@@ -1567,10 +1567,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float fpsShown = 0.0f;              // last averaged rate, for the panel
     float totalTime = 0.0f;
     const float shotAt = hasFlag(L"-shot") ? flagValue(L"-shot", 2.5f) : 0.0f;
+    // `-bench <frames>` times that many frames after a 120-frame warm-up,
+    // writes bench.txt (avg / p95 / max ms, present to present) and quits.
+    // Same fixed step and dead mouse as -shot, so every run draws the same
+    // frames; pair it with -novsync and -cam. tools/parity/parity.ps1 reads it.
+    const int benchFrames = hasFlag(L"-bench") ? (int)flagValue(L"-bench", 600.0f) : 0;
+    int benchSeen = 0;
+    LARGE_INTEGER benchPrev = {};
+    std::vector<float> benchMs;
     // Wall clock off, 60 Hz on. Automatic for -shot, since a screenshot that
     // cannot be reproduced is not evidence of anything.
     const float fixedStep = hasFlag(L"-realtime") ? 0.0f
-                          : (shotAt > 0.0f ? (1.0f / 60.0f) : 0.0f);
+                          : ((shotAt > 0.0f || benchFrames > 0) ? (1.0f / 60.0f) : 0.0f);
     // `-front` swings the boom round to look the character in the face and
     // keeps it there. Without the flag the window still opens on that face:
     // the chase camera sits far enough back that the head is a tan block.
@@ -4954,6 +4962,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             swprintf_s(shotPath, L"shot%03d.bmp", shotIndex++);
             gfx.saveScreenshot(shotPath);
             if (shotAt > 0.0f) break;       // taking one and leaving
+        }
+
+        // `-bench`: wall time from this present to the next, warm-up skipped.
+        if (benchFrames > 0) {
+            LARGE_INTEGER t;
+            QueryPerformanceCounter(&t);
+            if (++benchSeen > 120)
+                benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
+                                  (float)freq.QuadPart);
+            benchPrev = t;
+            if ((int)benchMs.size() >= benchFrames) {
+                std::vector<float> s = benchMs;
+                std::sort(s.begin(), s.end());
+                double sum = 0.0;
+                for (float v : s) sum += v;
+                const size_t p95 = (size_t)(0.95 * (double)s.size() + 0.999) - 1;
+                FILE* bf = nullptr;
+                if (_wfopen_s(&bf, L"bench.txt", L"w") == 0 && bf) {
+                    fprintf(bf, "frames %d\navg_ms %.3f\np95_ms %.3f\nmax_ms %.3f\n",
+                            (int)s.size(), sum / (double)s.size(), s[p95], s.back());
+                    fclose(bf);
+                }
+                break;
+            }
         }
 
         // ---- hud in the title bar -----------------------------------------
