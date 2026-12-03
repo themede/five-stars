@@ -28,11 +28,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#if PM_VULKAN
 #include "../gpu/Gfx.h"
-#else
-#include <d3d11.h>
-#endif
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -89,14 +85,9 @@ class DevUI {
 public:
     // `scale` 0 means "ask the display" - the panel then comes out the same
     // physical size on a 4K laptop as on a 1080p monitor.
-#if PM_VULKAN
     // `ctx` is the same device, kept so the call reads as it did under D3D.
     bool init(gpu::Device* dev, gpu::Device* ctx,
               const std::wstring& shaderDir, float scale = 0.0f);
-#else
-    bool init(ID3D11Device* dev, ID3D11DeviceContext* ctx,
-              const std::wstring& shaderDir, float scale = 0.0f);
-#endif
     // No device, no GPU resources: metrics only, for tests that drive the
     // widgets and inspect what they wrote.
     void initHeadless(float cellW = 9.0f, float cellH = 18.0f);
@@ -212,7 +203,6 @@ private:
     bool  focusStep(const Interaction& it, float* v, float mn, float mx, float step);
 
     // ---- GPU ----
-#if PM_VULKAN
     // No vertex buffer of its own: the frame's vertices go into the device's
     // per-frame ring at the draw. No state objects either - blend, depth and
     // rasterizer state are set by value right before the draw.
@@ -222,21 +212,6 @@ private:
     gpu::ConstantBuffer* m_cb = nullptr;
     gpu::Texture*        m_fontTex = nullptr;   // R8 coverage
     gpu::Sampler*        m_samp = nullptr;      // cached and owned by the device
-#else
-    ID3D11Device*        m_dev = nullptr;
-    ID3D11DeviceContext* m_ctx = nullptr;
-    GpuProgram m_prog;
-    std::wstring m_shaderDir;
-    ID3D11Buffer*             m_vb = nullptr;
-    uint32_t                  m_vbCapacity = 0;
-    ID3D11Buffer*             m_cb = nullptr;
-    ID3D11Texture2D*          m_fontTex = nullptr;
-    ID3D11ShaderResourceView* m_fontSRV = nullptr;
-    ID3D11BlendState*         m_blend = nullptr;
-    ID3D11DepthStencilState*  m_noDepth = nullptr;
-    ID3D11RasterizerState*    m_rs = nullptr;
-    ID3D11SamplerState*       m_samp = nullptr;
-#endif
 
     // ---- font atlas ----
     float m_cellW = 9.0f, m_cellH = 18.0f;   // one cell of the atlas grid

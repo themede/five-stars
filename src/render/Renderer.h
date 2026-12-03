@@ -1,7 +1,7 @@
 // =============================================================================
-//  Renderer.h - the game renderer (Vulkan with PM_VULKAN, else Direct3D 11).
-//    * swap chain + depth buffer
-//    * runtime HLSL compilation (shaders can be edited without rebuilding)
+//  Renderer.h - the game renderer, on Vulkan through the device in src/gpu/Gfx.h.
+//    * swap chain (owned by gpu::Device) + depth buffer
+//    * HLSL shaders as precompiled SPIR-V, recompiled at run time when edited
 //    * shadow map pass (orthographic, PCF)
 //    * GPU skinning via a bone matrix palette
 //    * debug line renderer (skeleton / IK visualisation)
@@ -20,9 +20,6 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#if !PM_VULKAN
-#include <d3d11.h>
-#endif
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -157,13 +154,8 @@ namespace Materials {
 
 // ---------------------------------------------------------- gpu resources ---
 struct GpuMesh {
-#if PM_VULKAN
     gpu::DeviceBuffer* vb = nullptr;
     gpu::DeviceBuffer* ib = nullptr;
-#else
-    ID3D11Buffer* vb = nullptr;
-    ID3D11Buffer* ib = nullptr;
-#endif
     uint32_t indexCount = 0;
     uint32_t stride = 0;
     // Bytes the buffers can hold. Only meshes made by updateDynamicMesh grow;
@@ -351,7 +343,6 @@ public:
     const PostFX& postfx() const { return m_postfx; }
     const IBL&    ibl()    const { return m_ibl; }
 
-#if PM_VULKAN
     // The device, for the few things outside src/render that make GPU
     // resources of their own (SurfaceTexture::load, SurfaceArray::init,
     // DevUI::init). Both are the same object; two names keep the old calls.
@@ -359,10 +350,6 @@ public:
     gpu::Device* context() { return &m_gpu; }
     // Validation layer messages since init (with -vkvalidate), for scripted runs.
     int validationMessages() const { return m_gpu.validationMessages(); }
-#else
-    ID3D11Device*        device()  { return m_device; }
-    ID3D11DeviceContext* context() { return m_ctx; }
-#endif
     const std::string&   lastError() const { return m_lastError; }
 
 private:
@@ -431,7 +418,6 @@ private:
     std::string  m_lastError;
     bool m_wireframe = false;
 
-#if PM_VULKAN
     bool compileProgram(const wchar_t* file, const char* vsEntry, const char* psEntry,
                         const gpu::VertexElement* layout, uint32_t layoutCount, Program& out);
     bool createDepth();
@@ -458,61 +444,6 @@ private:
     gpu::Sampler* m_sampShadow = nullptr;
     gpu::Sampler* m_sampShadowPoint = nullptr;   // raw depth, for the blocker search
     gpu::Sampler* m_sampDetail = nullptr;        // anisotropic, wrapping
-#else
-    bool createSwapChainResources();
-    void releaseSwapChainResources();
-    bool compileProgram(const wchar_t* file, const char* vsEntry, const char* psEntry,
-                        const D3D11_INPUT_ELEMENT_DESC* layout, UINT layoutCount,
-                        Program& out);
-    ID3D11Buffer* createConstantBuffer(UINT size);
-    void updateConstantBuffer(ID3D11Buffer* cb, const void* data, UINT size);
-
-    ID3D11Device*           m_device = nullptr;
-    ID3D11DeviceContext*    m_ctx = nullptr;
-    IDXGISwapChain*         m_swap = nullptr;
-    ID3D11RenderTargetView* m_rtv = nullptr;
-    ID3D11DepthStencilView* m_dsv = nullptr;
-    ID3D11Texture2D*        m_depthTex = nullptr;
-    ID3D11Texture2D*          m_irisTex = nullptr;
-    ID3D11ShaderResourceView* m_irisSRV = nullptr;
-
-    ID3D11Texture2D*          m_shadowTex = nullptr;
-    ID3D11DepthStencilView*   m_shadowDSV[kShadowCascades] = {};
-    ID3D11ShaderResourceView* m_shadowSRV = nullptr;
-
-    ID3D11Buffer* m_cbFrame   = nullptr;
-    ID3D11Buffer* m_cbObject  = nullptr;
-    ID3D11Buffer* m_cbBones   = nullptr;
-    ID3D11Buffer* m_cbWeather = nullptr;
-    ID3D11Buffer* m_cbWater   = nullptr;
-    ID3D11Buffer* m_cbShadowPass = nullptr;
-    ID3D11Buffer* m_cbLights = nullptr;
-
-    ID3D11Texture2D*          m_spotTex = nullptr;
-    ID3D11DepthStencilView*   m_spotDSV = nullptr;
-    ID3D11ShaderResourceView* m_spotSRV = nullptr;
-
-    ID3D11Texture2D*          m_pointTex = nullptr;
-    ID3D11DepthStencilView*   m_pointDSV[kMaxPointShadows * 6] = {};
-    ID3D11ShaderResourceView* m_pointSRV = nullptr;
-    ID3D11Buffer* m_lineVB    = nullptr;
-    uint32_t      m_lineVBCapacity = 0;
-    ID3D11Buffer* m_particleVB = nullptr;
-    uint32_t      m_particleVBCapacity = 0;
-
-    ID3D11RasterizerState*   m_rsSolid = nullptr;
-    ID3D11RasterizerState*   m_rsWire = nullptr;
-    ID3D11RasterizerState*   m_rsShadow = nullptr;
-    ID3D11RasterizerState*   m_rsNoCull = nullptr;
-    ID3D11DepthStencilState* m_dsDefault = nullptr;
-    ID3D11DepthStencilState* m_dsNoDepth = nullptr;
-    ID3D11DepthStencilState* m_dsNoWrite = nullptr;
-    ID3D11BlendState*        m_bsOpaque = nullptr;
-    ID3D11BlendState*        m_bsAlpha = nullptr;
-    ID3D11SamplerState*      m_sampShadow = nullptr;
-    ID3D11SamplerState*      m_sampShadowPoint = nullptr;   // raw depth, for the blocker search
-    ID3D11SamplerState*      m_sampDetail = nullptr;   // anisotropic, wrapping
-#endif
 };
 
 } // namespace pm

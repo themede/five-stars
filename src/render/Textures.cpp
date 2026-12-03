@@ -341,7 +341,6 @@ void generateSssLut(int size, std::vector<uint8_t>& pixels) {
 
 // ------------------------------------------------------------------- GPU ----
 // Everything above is the CPU making pixels; from here on they go to the GPU.
-#if PM_VULKAN
 
 bool DetailMaps::build(gpu::Device* dev, gpu::Device* /*ctx*/, int size) {
     m_size = size;
@@ -387,69 +386,5 @@ void DetailMaps::shutdown() {
     m_size = 0;
 }
 
-#else
-
-template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
-
-bool DetailMaps::build(ID3D11Device* dev, ID3D11DeviceContext* ctx, int size) {
-    m_size = size;
-    const int slices = (int)Detail::Count;
-    std::vector<std::vector<uint8_t>> pixels;
-    generateDetailSlices(size, pixels);
-
-    D3D11_TEXTURE2D_DESC td = {};
-    td.Width = td.Height = (UINT)size;
-    td.MipLevels = 0;                    // full chain, filled by GenerateMips
-    td.ArraySize = (UINT)slices;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_DEFAULT;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
-    if (FAILED(dev->CreateTexture2D(&td, nullptr, &m_tex))) return false;
-
-    if (FAILED(dev->CreateShaderResourceView(m_tex, nullptr, &m_srv))) return false;
-
-    // With MipLevels = 0 the surface count is not known until the texture
-    // exists, so mip 0 of every slice is uploaded rather than passed at create
-    // time, and the rest is filled in on the GPU.
-    D3D11_TEXTURE2D_DESC got;
-    m_tex->GetDesc(&got);
-    for (int s = 0; s < slices; ++s) {
-        UINT sub = D3D11CalcSubresource(0, (UINT)s, got.MipLevels);
-        ctx->UpdateSubresource(m_tex, sub, nullptr, pixels[(size_t)s].data(), (UINT)size * 4, 0);
-    }
-    ctx->GenerateMips(m_srv);
-
-    if (!buildSssLut(dev, 128)) return false;
-    return true;
-}
-
-void DetailMaps::shutdown() {
-    safeRelease(m_sssSrv); safeRelease(m_sssTex);
-    safeRelease(m_srv);
-    safeRelease(m_tex);
-    m_size = 0;
-}
-
-bool DetailMaps::buildSssLut(ID3D11Device* dev, int size) {
-    std::vector<uint8_t> pixels;
-    generateSssLut(size, pixels);
-
-    D3D11_TEXTURE2D_DESC td = {};
-    td.Width = td.Height = (UINT)size;
-    td.MipLevels = td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_IMMUTABLE;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    D3D11_SUBRESOURCE_DATA sr = {};
-    sr.pSysMem = pixels.data();
-    sr.SysMemPitch = (UINT)size * 4;
-    if (FAILED(dev->CreateTexture2D(&td, &sr, &m_sssTex))) return false;
-    return SUCCEEDED(dev->CreateShaderResourceView(m_sssTex, nullptr, &m_sssSrv));
-}
-
-#endif
 
 } // namespace pm

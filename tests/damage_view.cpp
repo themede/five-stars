@@ -17,16 +17,16 @@
 //  can run from a script.
 //
 //  Build:
-//    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /DUNICODE /D_UNICODE
+//    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE
 //       /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\"
-//       tests\damage_view.cpp src\core\Window.cpp src\render\Renderer.cpp
+//       tests\damage_view.cpp src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp
 //       src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
-//       src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp
+//       src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp
 //       src\game\CarBody.cpp src\damage\Deform.cpp src\damage\Debris.cpp
 //       src\damage\VehicleDamage.cpp src\damage\Breakable.cpp
 //       src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp
 //       /Fobuild\tobj\ /Fe:build\damage_view.exe
-//       /link d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib
+//       /link user32.lib gdi32.lib
 // =============================================================================
 #include <cstdio>
 #include <cmath>

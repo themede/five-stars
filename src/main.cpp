@@ -1,5 +1,5 @@
 ﻿// =============================================================================
-//  person - a small Direct3D 11 engine with a fully procedural third person
+//  person - a small Vulkan engine with a fully procedural third person
 //  character. No animation assets: the skeleton, the body mesh and every pose
 //  are generated in code.
 //
@@ -619,7 +619,7 @@ static void carAutopilot(float t, float along, float dt, CarDemoState& st, CarIn
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Window win;
-    if (!win.create(L"person - procedural locomotion (D3D11)", 1440, 810)) {
+    if (!win.create(L"person - procedural locomotion (Vulkan)", 1440, 810)) {
         MessageBoxW(nullptr, L"Failed to create the window", L"person", MB_ICONERROR);
         return 1;
     }

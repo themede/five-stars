@@ -15,10 +15,10 @@
 //  metrics and nothing else, and nothing in this file reaches the GPU.
 //
 //  Build:
-//    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\devui_panel.cpp
-//        src\render\DevUI.cpp src\render\ShaderUtil.cpp
+//    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\devui_panel.cpp
+//        src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp
 //        /Fobuild\tobj\ /Fe:build\devui_panel.exe
-//        user32.lib gdi32.lib d3d11.lib d3dcompiler.lib
+//        user32.lib gdi32.lib
 // =============================================================================
 #include <cstdio>
 #include <cmath>

@@ -14,7 +14,7 @@ namespace pm {
 
 #ifdef _WIN32
 // Enough of XInput to poll one pad without linking xinput.lib. The game's
-// CMake line is already a pile of D3D libs; a missing xinput on a build box
+// CMake line links almost nothing; a missing xinput on a build box
 // must not be the reason the exe does not link.
 struct XiVibration { unsigned short lo, hi; };
 struct XiGamepad {

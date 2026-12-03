@@ -1,18 +1,20 @@
-#if !PM_VULKAN   // the Direct3D 11 backend; the Vulkan one is RendererVk.cpp
+// Renderer.cpp - the game renderer on Vulkan (src/gpu/Gfx.h). See Renderer.h.
 #include "Renderer.h"
 #include "MeshOrient.h"
 #include "Png.h"
 #include <cstdio>
 #include <cstring>
-
-#pragma comment(lib, "d3d11.lib")
-#pragma comment(lib, "dxgi.lib")
+#include <cwchar>
 
 namespace pm {
 
-template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
+void GpuMesh::release() {
+    if (vb) { vb->release(); vb = nullptr; }
+    if (ib) { ib->release(); ib = nullptr; }
+    indexCount = 0; vbBytes = ibBytes = 0;
+}
 
-void GpuMesh::release() { safeRelease(vb); safeRelease(ib); indexCount = 0; vbBytes = ibBytes = 0; }
+template <class T> static void releaseObj(T*& p) { if (p) { p->release(); p = nullptr; } }
 
 // ---------------------------------------------------------------------------
 struct CBFrameGPU {
@@ -86,22 +88,11 @@ struct CBWaterGPU {
 };
 
 // ---------------------------------------------------------------------------
+// The .hlsl sources: the source tree first when the exe was built from one,
+// because that is where an edit is made and the SPIR-V is checked against it;
+// otherwise beside the executable. A shipped build may have no sources at all
+// and runs from its precompiled SPIR-V alone (see ShaderUtil.h).
 bool Renderer::findShaderDir() {
-    wchar_t exePath[MAX_PATH];
-    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-    std::wstring dir(exePath);
-    size_t slash = dir.find_last_of(L"\\/");
-    dir = (slash == std::wstring::npos) ? L"." : dir.substr(0, slash);
-
-    const wchar_t* rel[] = { L"\\shaders\\", L"\\..\\shaders\\", L"\\..\\..\\shaders\\",
-                             L"\\..\\..\\..\\shaders\\" };
-    for (const wchar_t* r : rel) {
-        std::wstring cand = dir + r;
-        if (GetFileAttributesW((cand + L"skinned.hlsl").c_str()) != INVALID_FILE_ATTRIBUTES) {
-            m_shaderDir = cand;
-            return true;
-        }
-    }
 #ifdef PM_SHADER_DIR
     {
         std::wstring cand = PM_SHADER_DIR;
@@ -111,296 +102,116 @@ bool Renderer::findShaderDir() {
         }
     }
 #endif
-    m_lastError = "shaders folder not found next to the executable";
-    return false;
-}
-
-ID3D11Buffer* Renderer::createConstantBuffer(UINT size) {
-    D3D11_BUFFER_DESC bd = {};
-    bd.ByteWidth = (size + 15) & ~15u;
-    bd.Usage = D3D11_USAGE_DYNAMIC;
-    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    ID3D11Buffer* b = nullptr;
-    m_device->CreateBuffer(&bd, nullptr, &b);
-    return b;
-}
-
-void Renderer::updateConstantBuffer(ID3D11Buffer* cb, const void* data, UINT size) {
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (SUCCEEDED(m_ctx->Map(cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, data, size);
-        m_ctx->Unmap(cb, 0);
+    wchar_t exePath[MAX_PATH];
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    std::wstring dir(exePath);
+    size_t slash = dir.find_last_of(L"\\/");
+    dir = (slash == std::wstring::npos) ? L"." : dir.substr(0, slash);
+    const wchar_t* rel[] = { L"\\shaders\\", L"\\..\\shaders\\", L"\\..\\..\\shaders\\",
+                             L"\\..\\..\\..\\shaders\\" };
+    for (const wchar_t* r : rel) {
+        std::wstring cand = dir + r;
+        if (GetFileAttributesW((cand + L"skinned.hlsl").c_str()) != INVALID_FILE_ATTRIBUTES) {
+            m_shaderDir = cand;
+            return true;
+        }
     }
+    // No sources anywhere: run from SPIR-V. The path only names the files.
+    m_shaderDir = dir + L"\\shaders\\";
+    return true;
 }
 
 bool Renderer::compileProgram(const wchar_t* file, const char* vsEntry, const char* psEntry,
-                              const D3D11_INPUT_ELEMENT_DESC* layout, UINT layoutCount,
-                              Program& out) {
-    return compileGpuProgram(m_device, m_shaderDir + file, vsEntry, psEntry,
-                             layout, layoutCount, out, m_lastError);
+                              const gpu::VertexElement* layout, uint32_t layoutCount, Program& out) {
+    return compileGpuProgram(&m_gpu, m_shaderDir + file, vsEntry, psEntry, layout, layoutCount, out, m_lastError);
 }
 
 // ---------------------------------------------------------------------------
 bool Renderer::init(HWND hwnd, int width, int height, int maxSamples) {
     m_hwnd = hwnd; m_width = width; m_height = height;
 
-    DXGI_SWAP_CHAIN_DESC sd = {};
-    sd.BufferCount       = 2;
-    sd.BufferDesc.Width  = width;
-    sd.BufferDesc.Height = height;
-    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    sd.BufferDesc.RefreshRate.Numerator = 0;
-    sd.BufferDesc.RefreshRate.Denominator = 1;
-    sd.BufferUsage  = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    sd.OutputWindow = hwnd;
-    // The back buffer is single sampled on purpose: MSAA now lives on the HDR
-    // target, because resolving after tone mapping would discard the range the
-    // whole pipeline exists to keep.
-    sd.SampleDesc.Count = 1;
-    sd.SampleDesc.Quality = 0;
-    sd.Windowed = TRUE;
-    sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
-
-    UINT flags = 0;
-#ifdef _DEBUG
-    flags |= D3D11_CREATE_DEVICE_DEBUG;
-#endif
-    D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1 };
-    D3D_FEATURE_LEVEL got;
-
-    HRESULT hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags,
-                                               levels, 2, D3D11_SDK_VERSION, &sd, &m_swap,
-                                               &m_device, &got, &m_ctx);
-    if (FAILED(hr)) {
-        // retry without the debug layer
-        hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
-                                           levels, 2, D3D11_SDK_VERSION, &sd, &m_swap,
-                                           &m_device, &got, &m_ctx);
-    }
-    if (FAILED(hr)) { m_lastError = "D3D11CreateDeviceAndSwapChain failed"; return false; }
-
-    // stop DXGI from swallowing alt+enter
-    {
-        IDXGIDevice* dxgiDev = nullptr;
-        if (SUCCEEDED(m_device->QueryInterface(__uuidof(IDXGIDevice), (void**)&dxgiDev))) {
-            IDXGIAdapter* ad = nullptr;
-            if (SUCCEEDED(dxgiDev->GetAdapter(&ad))) {
-                IDXGIFactory* fac = nullptr;
-                if (SUCCEEDED(ad->GetParent(__uuidof(IDXGIFactory), (void**)&fac))) {
-                    fac->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
-                    fac->Release();
-                }
-                ad->Release();
-            }
-            dxgiDev->Release();
-        }
-    }
+    // -vkvalidate: the Khronos validation layer, every message counted and, at
+    // shutdown, written to vk_validation.txt. Scripted runs require it silent.
+    m_validation = wcsstr(GetCommandLineW(), L"-vkvalidate") != nullptr;
+    gpu::Device::Desc desc;
+    desc.validation = m_validation;
+    desc.window.display = GetModuleHandleW(nullptr);
+    desc.window.window = hwnd;
+    desc.width = width; desc.height = height;
+    if (!m_gpu.init(desc)) { m_lastError = "Vulkan: " + m_gpu.lastError(); return false; }
 
     // The HDR back end decides the sample count, and the depth buffer has to
     // match it, so it is set up before any of the render targets.
     if (!findShaderDir()) return false;
-    if (!m_postfx.init(m_device, m_ctx, m_shaderDir, width, height, maxSamples)) {
+    if (!m_postfx.init(&m_gpu, &m_gpu, m_shaderDir, width, height, maxSamples)) {
         m_lastError = m_postfx.lastError();
         return false;
     }
-    if (!m_ibl.init(m_device, m_ctx, m_shaderDir)) {
+    if (!m_ibl.init(&m_gpu, &m_gpu, m_shaderDir)) {
         m_lastError = m_ibl.lastError();
         return false;
     }
-    if (!m_ssao.init(m_device, m_ctx, m_shaderDir, width, height, m_postfx.sampleCount())) {
+    if (!m_ssao.init(&m_gpu, &m_gpu, m_shaderDir, width, height, m_postfx.sampleCount())) {
         m_lastError = m_ssao.lastError();
         return false;
     }
+    if (!createDepth()) return false;
 
-    if (!createSwapChainResources()) return false;
-
-    // ---- shadow map ----
+    // ---- shadow maps: the sun's cascades, the spot atlas, the point cubes ----
     {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = kShadowSize; td.Height = kShadowSize;
-        td.MipLevels = 1; td.ArraySize = kShadowCascades;
-        td.Format = DXGI_FORMAT_R32_TYPELESS;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_device->CreateTexture2D(&td, nullptr, &m_shadowTex))) {
-            m_lastError = "shadow texture creation failed"; return false;
-        }
-        for (int i = 0; i < kShadowCascades; ++i) {
-            D3D11_DEPTH_STENCIL_VIEW_DESC dvd = {};
-            dvd.Format = DXGI_FORMAT_D32_FLOAT;
-            dvd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DARRAY;
-            dvd.Texture2DArray.MipSlice = 0;
-            dvd.Texture2DArray.FirstArraySlice = (UINT)i;
-            dvd.Texture2DArray.ArraySize = 1;
-            m_device->CreateDepthStencilView(m_shadowTex, &dvd, &m_shadowDSV[i]);
-        }
-
-        D3D11_SHADER_RESOURCE_VIEW_DESC svd = {};
-        svd.Format = DXGI_FORMAT_R32_FLOAT;
-        svd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
-        svd.Texture2DArray.MipLevels = 1;
-        svd.Texture2DArray.ArraySize = kShadowCascades;
-        m_device->CreateShaderResourceView(m_shadowTex, &svd, &m_shadowSRV);
+        gpu::TextureDesc td;
+        td.format = VK_FORMAT_D32_SFLOAT;
+        td.usage = gpu::UsageSampled | gpu::UsageDepth;
+        td.width = td.height = kShadowSize; td.layers = kShadowCascades;
+        m_shadowTex = m_gpu.createTexture(td);
+        td.width = td.height = kSpotAtlasSize; td.layers = 1;
+        m_spotTex = m_gpu.createTexture(td);
+        // Six layers per lamp, seen as a cube array: what makes the hardware
+        // filter across the face seams, the one thing an atlas of six tiles
+        // cannot do.
+        td.width = td.height = kPointShadowSize; td.layers = kMaxPointShadows * 6; td.cube = true;
+        m_pointTex = m_gpu.createTexture(td);
+        if (!m_shadowTex || !m_spotTex || !m_pointTex) { m_lastError = "shadow map creation failed"; return false; }
+        // Never drawn into until a light needs it, and read every frame: start
+        // them as "nothing in the way".
+        m_gpu.clearDepth(m_shadowTex->view(VK_IMAGE_VIEW_TYPE_2D_ARRAY, 0, 1, 0, kShadowCascades), 1.0f);
+        m_gpu.clearDepth(m_spotTex->target(), 1.0f);
+        m_gpu.clearDepth(m_pointTex->view(VK_IMAGE_VIEW_TYPE_2D_ARRAY, 0, 1, 0, kMaxPointShadows * 6), 1.0f);
     }
 
-    // ---- spot shadow atlas ----
+    // ---- samplers ----
     {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = kSpotAtlasSize;
-        td.MipLevels = 1; td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R32_TYPELESS;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_device->CreateTexture2D(&td, nullptr, &m_spotTex))) {
-            m_lastError = "spot shadow atlas creation failed"; return false;
-        }
-        D3D11_DEPTH_STENCIL_VIEW_DESC dvd = {};
-        dvd.Format = DXGI_FORMAT_D32_FLOAT;
-        dvd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
-        m_device->CreateDepthStencilView(m_spotTex, &dvd, &m_spotDSV);
-
-        D3D11_SHADER_RESOURCE_VIEW_DESC svd = {};
-        svd.Format = DXGI_FORMAT_R32_FLOAT;
-        svd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-        svd.Texture2D.MipLevels = 1;
-        m_device->CreateShaderResourceView(m_spotTex, &svd, &m_spotSRV);
-    }
-
-    // ---- point shadow cube array ----
-    {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = kPointShadowSize;
-        td.MipLevels = 1;
-        td.ArraySize = kMaxPointShadows * 6;
-        td.Format = DXGI_FORMAT_R32_TYPELESS;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
-        // Without this the six slices are six unrelated textures and the cube
-        // SRV below fails - which is also what makes the hardware filter across
-        // the face seams, the one thing an atlas of six tiles cannot do.
-        td.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
-        if (FAILED(m_device->CreateTexture2D(&td, nullptr, &m_pointTex))) {
-            m_lastError = "point shadow cube array creation failed"; return false;
-        }
-        for (int i = 0; i < kMaxPointShadows * 6; ++i) {
-            D3D11_DEPTH_STENCIL_VIEW_DESC dvd = {};
-            dvd.Format = DXGI_FORMAT_D32_FLOAT;
-            dvd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DARRAY;
-            dvd.Texture2DArray.MipSlice = 0;
-            dvd.Texture2DArray.FirstArraySlice = (UINT)i;
-            dvd.Texture2DArray.ArraySize = 1;
-            m_device->CreateDepthStencilView(m_pointTex, &dvd, &m_pointDSV[i]);
-        }
-        D3D11_SHADER_RESOURCE_VIEW_DESC svd = {};
-        svd.Format = DXGI_FORMAT_R32_FLOAT;
-        svd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBEARRAY;
-        svd.TextureCubeArray.MipLevels = 1;
-        svd.TextureCubeArray.NumCubes = kMaxPointShadows;
-        if (FAILED(m_device->CreateShaderResourceView(m_pointTex, &svd, &m_pointSRV))) {
-            m_lastError = "point shadow cube SRV creation failed"; return false;
-        }
-    }
-
-    // ---- states ----
-    {
-        D3D11_RASTERIZER_DESC rd = {};
-        rd.FillMode = D3D11_FILL_SOLID;
-        rd.CullMode = D3D11_CULL_BACK;
-        rd.FrontCounterClockwise = FALSE;
-        rd.DepthClipEnable = TRUE;
-        rd.MultisampleEnable = TRUE;
-        rd.AntialiasedLineEnable = TRUE;
-        m_device->CreateRasterizerState(&rd, &m_rsSolid);
-
-        rd.CullMode = D3D11_CULL_NONE;
-        m_device->CreateRasterizerState(&rd, &m_rsNoCull);
-
-        rd.FillMode = D3D11_FILL_WIREFRAME;
-        m_device->CreateRasterizerState(&rd, &m_rsWire);
-
-        rd.FillMode = D3D11_FILL_SOLID;
-        rd.CullMode = D3D11_CULL_NONE;
-        // Much smaller than it used to be: the normal offset in the shader does
-        // most of the work now, and a large depth bias is what detaches a
-        // shadow from the foot that casts it.
-        rd.DepthBias = 250;
-        rd.SlopeScaledDepthBias = 1.6f;
-        rd.DepthBiasClamp = 0.01f;
-        rd.MultisampleEnable = FALSE;
-        rd.AntialiasedLineEnable = FALSE;
-        m_device->CreateRasterizerState(&rd, &m_rsShadow);
-    }
-    {
-        D3D11_DEPTH_STENCIL_DESC dd = {};
-        dd.DepthEnable = TRUE;
-        dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
-        dd.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
-        m_device->CreateDepthStencilState(&dd, &m_dsDefault);
-
-        dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-        m_device->CreateDepthStencilState(&dd, &m_dsNoWrite);
-
-        dd.DepthEnable = FALSE;
-        m_device->CreateDepthStencilState(&dd, &m_dsNoDepth);
-    }
-    {
-        D3D11_BLEND_DESC bd = {};
-        bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-        m_device->CreateBlendState(&bd, &m_bsOpaque);
-
-        bd.RenderTarget[0].BlendEnable = TRUE;
-        bd.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
-        bd.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-        bd.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-        bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
-        bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
-        bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-        m_device->CreateBlendState(&bd, &m_bsAlpha);
-    }
-    {
-        D3D11_SAMPLER_DESC sd2 = {};
-        sd2.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
-        sd2.AddressU = sd2.AddressV = sd2.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
-        sd2.BorderColor[0] = sd2.BorderColor[1] = sd2.BorderColor[2] = sd2.BorderColor[3] = 1.0f;
-        sd2.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
-        sd2.MaxLOD = D3D11_FLOAT32_MAX;
-        m_device->CreateSamplerState(&sd2, &m_sampShadow);
+        gpu::SamplerDesc s;
+        s.filter = VK_FILTER_LINEAR; s.mip = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        s.address = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER; s.border = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+        s.compare = true; s.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+        m_sampShadow = m_gpu.sampler(s);
 
         // The blocker search reads raw depths rather than comparing them, so it
         // needs a plain sampler on the same texture.
-        D3D11_SAMPLER_DESC sd4 = {};
-        sd4.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
-        sd4.AddressU = sd4.AddressV = sd4.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-        sd4.MaxLOD = D3D11_FLOAT32_MAX;
-        m_device->CreateSamplerState(&sd4, &m_sampShadowPoint);
-    }
-    {
+        gpu::SamplerDesc p;
+        p.filter = VK_FILTER_NEAREST; p.mip = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        m_sampShadowPoint = m_gpu.sampler(p);
+
         // Detail maps tile across a surface many times per metre and are seen at
         // every grazing angle a body offers, which is exactly the case trilinear
         // filtering smears into mush.
-        D3D11_SAMPLER_DESC sd3 = {};
-        sd3.Filter = D3D11_FILTER_ANISOTROPIC;
-        sd3.MaxAnisotropy = 8;
-        sd3.AddressU = sd3.AddressV = sd3.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
-        sd3.MaxLOD = D3D11_FLOAT32_MAX;
-        m_device->CreateSamplerState(&sd3, &m_sampDetail);
+        gpu::SamplerDesc d;
+        d.address = VK_SAMPLER_ADDRESS_MODE_REPEAT; d.anisotropy = 8.0f;
+        m_sampDetail = m_gpu.sampler(d);
     }
 
-    m_cbFrame   = createConstantBuffer(sizeof(CBFrameGPU));
-    m_cbObject  = createConstantBuffer(sizeof(CBObjectGPU));
-    m_cbBones   = createConstantBuffer(sizeof(CBBonesGPU));
-    m_cbWeather = createConstantBuffer(sizeof(CBWeatherGPU));
-    m_cbWater   = createConstantBuffer(sizeof(CBWaterGPU));
-    m_cbShadowPass = createConstantBuffer(sizeof(CBShadowPassGPU));
-    m_cbLights     = createConstantBuffer(sizeof(CBLightsGPU));
+    m_cbFrame      = m_gpu.createConstantBuffer(sizeof(CBFrameGPU));
+    m_cbObject     = m_gpu.createConstantBuffer(sizeof(CBObjectGPU));
+    m_cbBones      = m_gpu.createConstantBuffer(sizeof(CBBonesGPU));
+    m_cbWeather    = m_gpu.createConstantBuffer(sizeof(CBWeatherGPU));
+    m_cbWater      = m_gpu.createConstantBuffer(sizeof(CBWaterGPU));
+    m_cbShadowPass = m_gpu.createConstantBuffer(sizeof(CBShadowPassGPU));
+    m_cbLights     = m_gpu.createConstantBuffer(sizeof(CBLightsGPU));
     setWeatherConstants(WeatherConstants());   // fair weather until told otherwise
     setWaterConstants(WaterConstants());       // ... and no sea at all
 
-    if (!m_detail.build(m_device, m_ctx)) {
+    if (!m_detail.build(&m_gpu, &m_gpu)) {
         m_lastError = "detail map generation failed"; return false;
     }
 
@@ -408,34 +219,48 @@ bool Renderer::init(HWND hwnd, int width, int height, int maxSamples) {
     return true;
 }
 
+bool Renderer::createDepth() {
+    // Depth is shared with the HDR colour target, so it takes its sample count
+    // from PostFX, not from the (single sampled) back buffer.
+    gpu::TextureDesc td;
+    td.width = (uint32_t)m_width; td.height = (uint32_t)m_height;
+    td.format = VK_FORMAT_D32_SFLOAT;
+    td.samples = (uint32_t)m_postfx.sampleCount();
+    td.usage = gpu::UsageDepth;
+    m_depthTex = m_gpu.createTexture(td);
+    if (!m_depthTex) { m_lastError = "depth buffer creation failed"; return false; }
+    return true;
+}
+
 bool Renderer::reloadShaders() {
-    static const D3D11_INPUT_ELEMENT_DESC skinLayout[] = {
-        { "POSITION",     0, DXGI_FORMAT_R32G32B32_FLOAT, 0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "NORMAL",       0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "COLOR",        0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "BLENDINDICES", 0, DXGI_FORMAT_R8G8B8A8_UINT,   0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "BLENDWEIGHT",  0, DXGI_FORMAT_R8G8B8A8_UNORM,  0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "TEXCOORD",     0, DXGI_FORMAT_R8G8B8A8_UNORM,  0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "TEXCOORD",     1, DXGI_FORMAT_R32G32_FLOAT,    0, 48, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "TANGENT",      0, DXGI_FORMAT_R8G8B8A8_SNORM,  0, 56, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    using E = gpu::VertexElement;
+    static const E skinLayout[] = {
+        { "POSITION",     0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
+        { "NORMAL",       0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
+        { "COLOR",        0, VK_FORMAT_R32G32B32_SFLOAT, 24 },
+        { "BLENDINDICES", 0, VK_FORMAT_R8G8B8A8_UINT,    36 },
+        { "BLENDWEIGHT",  0, VK_FORMAT_R8G8B8A8_UNORM,   40 },
+        { "TEXCOORD",     0, VK_FORMAT_R8G8B8A8_UNORM,   44 },
+        { "TEXCOORD",     1, VK_FORMAT_R32G32_SFLOAT,    48 },
+        { "TANGENT",      0, VK_FORMAT_R8G8B8A8_SNORM,   56 },
     };
-    static const D3D11_INPUT_ELEMENT_DESC simpleLayout[] = {
-        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "COLOR",    0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT,    0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "TANGENT",  0, DXGI_FORMAT_R8G8B8A8_SNORM,  0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    static const E simpleLayout[] = {
+        { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
+        { "NORMAL",   0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
+        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 24 },
+        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    36 },
+        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   44 },
     };
-    static const D3D11_INPUT_ELEMENT_DESC lineLayout[] = {
-        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    static const E lineLayout[] = {
+        { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,     0 },
+        { "COLOR",    0, VK_FORMAT_R32G32B32A32_SFLOAT, 12 },
     };
     // Every element is per-instance: one particle per instance, four corners
     // generated from SV_VertexID.
-    static const D3D11_INPUT_ELEMENT_DESC particleLayout[] = {
-        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0,  0, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-        { "TEXCOORD", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 12, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-        { "TEXCOORD", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 24, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+    static const E particleLayout[] = {
+        { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,     0, true },
+        { "TEXCOORD", 0, VK_FORMAT_R32G32B32_SFLOAT,    12, true },
+        { "TEXCOORD", 1, VK_FORMAT_R32G32B32A32_SFLOAT, 24, true },
     };
 
     // Post first: if only the HDR chain failed to compile there is no point in
@@ -470,83 +295,76 @@ bool Renderer::reloadShaders() {
     return true;
 }
 
-bool Renderer::createSwapChainResources() {
-    ID3D11Texture2D* back = nullptr;
-    if (FAILED(m_swap->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&back))) {
-        m_lastError = "swap chain GetBuffer failed"; return false;
-    }
-    m_device->CreateRenderTargetView(back, nullptr, &m_rtv);
-
-    D3D11_TEXTURE2D_DESC bd;
-    back->GetDesc(&bd);
-    back->Release();
-
-    // Depth is shared with the HDR colour target, so it takes its sample count
-    // from PostFX, not from the (single sampled) back buffer.
-    D3D11_TEXTURE2D_DESC dd = {};
-    dd.Width = bd.Width; dd.Height = bd.Height;
-    dd.MipLevels = 1; dd.ArraySize = 1;
-    dd.Format = DXGI_FORMAT_D32_FLOAT;
-    dd.SampleDesc.Count = (UINT)m_postfx.sampleCount();
-    dd.SampleDesc.Quality = 0;
-    dd.Usage = D3D11_USAGE_DEFAULT;
-    dd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-    if (FAILED(m_device->CreateTexture2D(&dd, nullptr, &m_depthTex))) {
-        m_lastError = "depth buffer creation failed"; return false;
-    }
-    m_device->CreateDepthStencilView(m_depthTex, nullptr, &m_dsv);
-    return true;
-}
-
-void Renderer::releaseSwapChainResources() {
-    safeRelease(m_rtv);
-    safeRelease(m_dsv);
-    safeRelease(m_depthTex);
-}
-
 void Renderer::resize(int width, int height) {
-    if (!m_swap || width <= 0 || height <= 0) return;
+    if (width <= 0 || height <= 0) return;
     m_width = width; m_height = height;
-    m_ctx->OMSetRenderTargets(0, nullptr, nullptr);
-    releaseSwapChainResources();
-    m_swap->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0);
+    m_gpu.resize(width, height);
     if (!m_postfx.resize(width, height)) m_lastError = m_postfx.lastError();
     if (!m_ssao.resize(width, height))   m_lastError = m_ssao.lastError();
-    createSwapChainResources();
+    releaseObj(m_depthTex);
+    createDepth();
 }
 
 void Renderer::shutdown() {
+    if (!m_cbFrame && !m_postfx.sceneRTV()) { m_gpu.shutdown(); return; }
+    m_gpu.flush();
     m_progSkin.release(); m_progGround.release(); m_progShadowSkin.release();
     m_progShadowStatic.release(); m_progLine.release(); m_progSky.release();
     m_progPrepassSkin.release(); m_progPrepassStatic.release();
     m_progParticle.release(); m_progWater.release();
-    safeRelease(m_cbFrame); safeRelease(m_cbObject); safeRelease(m_cbBones); safeRelease(m_lineVB);
-    safeRelease(m_cbWeather); safeRelease(m_cbWater);
-    safeRelease(m_cbShadowPass); safeRelease(m_cbLights);
-    safeRelease(m_particleVB); m_particleVBCapacity = 0;
-    safeRelease(m_rsSolid); safeRelease(m_rsWire); safeRelease(m_rsShadow); safeRelease(m_rsNoCull);
-    safeRelease(m_dsDefault); safeRelease(m_dsNoDepth); safeRelease(m_dsNoWrite);
-    safeRelease(m_bsOpaque); safeRelease(m_bsAlpha); safeRelease(m_sampShadow);
-    safeRelease(m_sampDetail);
+    releaseObj(m_cbFrame); releaseObj(m_cbObject); releaseObj(m_cbBones);
+    releaseObj(m_cbWeather); releaseObj(m_cbWater);
+    releaseObj(m_cbShadowPass); releaseObj(m_cbLights);
     m_detail.shutdown();
-    safeRelease(m_irisSRV);
-    safeRelease(m_irisTex);
-    safeRelease(m_shadowSRV);
-    for (int i = 0; i < kShadowCascades; ++i) safeRelease(m_shadowDSV[i]);
-    safeRelease(m_shadowTex);
-    safeRelease(m_spotSRV); safeRelease(m_spotDSV); safeRelease(m_spotTex);
-    safeRelease(m_pointSRV);
-    for (int i = 0; i < kMaxPointShadows * 6; ++i) safeRelease(m_pointDSV[i]);
-    safeRelease(m_pointTex);
-    safeRelease(m_sampShadowPoint);
+    releaseObj(m_irisTex);
+    releaseObj(m_shadowTex); releaseObj(m_spotTex); releaseObj(m_pointTex);
+    releaseObj(m_depthTex);
     m_ssao.shutdown();
     m_ibl.shutdown();
     m_postfx.shutdown();
-    releaseSwapChainResources();
-    safeRelease(m_swap);
-    if (m_ctx) { m_ctx->ClearState(); m_ctx->Flush(); }
-    safeRelease(m_ctx);
-    safeRelease(m_device);
+    m_gpu.shutdown();
+    if (m_validation) {
+        // After the device is gone, so the layer's own report of anything
+        // left alive is counted too.
+        FILE* f = nullptr;
+        if (fopen_s(&f, "vk_validation.txt", "w") == 0 && f) {
+            fprintf(f, "messages %d\n", m_gpu.validationMessages());
+            for (const std::string& m : m_gpu.vk().validationLog()) fprintf(f, "%s\n", m.c_str());
+            fclose(f);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The rasterizer states D3D had as objects. Wireframe never culls.
+void Renderer::setSolid() {
+    gpu::RasterState r;
+    if (m_wireframe) { r.fill = VK_POLYGON_MODE_LINE; r.cull = VK_CULL_MODE_NONE; }
+    m_gpu.setRaster(r);
+}
+void Renderer::setNoCull() {
+    gpu::RasterState r; r.cull = VK_CULL_MODE_NONE;
+    m_gpu.setRaster(r);
+}
+void Renderer::setShadowRaster() {
+    // Much smaller than it used to be: the normal offset in the shader does
+    // most of the work now, and a large depth bias is what detaches a shadow
+    // from the foot that casts it.
+    gpu::RasterState r;
+    r.cull = VK_CULL_MODE_NONE;
+    r.depthBias = 250.0f; r.slopeBias = 1.6f; r.biasClamp = 0.01f;
+    m_gpu.setRaster(r);
+}
+static const gpu::DepthState kDepthDefault = { true, true, VK_COMPARE_OP_LESS_OR_EQUAL };
+static const gpu::DepthState kDepthNoWrite = { true, false, VK_COMPARE_OP_LESS_OR_EQUAL };
+static const gpu::DepthState kDepthOff     = { false, false, VK_COMPARE_OP_LESS_OR_EQUAL };
+
+void Renderer::drawMesh(const GpuMesh& mesh, const Program& p) {
+    m_gpu.setProgram(p.prog);
+    m_gpu.setTopology(gpu::Topology::Triangles);
+    m_gpu.setVertexBuffer(mesh.vb, mesh.stride);
+    m_gpu.setIndexBuffer(mesh.ib);
+    m_gpu.drawIndexed(mesh.indexCount);
 }
 
 // ---------------------------------------------------------------------------
@@ -571,8 +389,7 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
 }
 
 bool Renderer::loadIris(const std::string& pngPath, std::string& error) {
-    safeRelease(m_irisSRV);
-    safeRelease(m_irisTex);
+    releaseObj(m_irisTex);
     error.clear();
     PngImage img;
     if (!loadPng(pngPath, img, error)) return false;
@@ -580,44 +397,24 @@ bool Renderer::loadIris(const std::string& pngPath, std::string& error) {
         error = "iris: " + pngPath + " decoded empty";
         return false;
     }
-    D3D11_TEXTURE2D_DESC td = {};
-    td.Width = (UINT)img.width;
-    td.Height = (UINT)img.height;
-    td.MipLevels = 1;
-    td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_IMMUTABLE;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    D3D11_SUBRESOURCE_DATA sd = {};
-    sd.pSysMem = img.rgba.data();
-    sd.SysMemPitch = (UINT)img.width * 4;
-    if (FAILED(m_device->CreateTexture2D(&td, &sd, &m_irisTex)) ||
-        FAILED(m_device->CreateShaderResourceView(m_irisTex, nullptr, &m_irisSRV))) {
-        error = "iris: GPU upload failed";
-        safeRelease(m_irisSRV);
-        safeRelease(m_irisTex);
-        return false;
-    }
+    gpu::TextureDesc td;
+    td.width = (uint32_t)img.width; td.height = (uint32_t)img.height;
+    td.format = VK_FORMAT_R8G8B8A8_SRGB;
+    const void* data[1] = { img.rgba.data() };
+    m_irisTex = m_gpu.createTexture(td, data);
+    if (!m_irisTex) { error = "iris: GPU upload failed"; return false; }
     return true;
 }
 
 void Renderer::bindSurface() {
-    ID3D11ShaderResourceView* srv[3] = { nullptr, nullptr, nullptr };
-    if (m_surface && m_surface->valid()) {
-        srv[0] = m_surface->albedo();
-        srv[1] = m_surface->normal();
-        srv[2] = m_surface->orm();
-    }
-    m_ctx->PSSetShaderResources(10, 3, srv);
-
-    ID3D11ShaderResourceView* arr[3] = { nullptr, nullptr, nullptr };
-    if (m_surfaceArray && m_surfaceArray->any()) {
-        arr[0] = m_surfaceArray->albedo();
-        arr[1] = m_surfaceArray->normal();
-        arr[2] = m_surfaceArray->orm();
-    }
-    m_ctx->PSSetShaderResources(13, 3, arr);
+    const bool s = m_surface && m_surface->valid();
+    m_gpu.setTexture(10, s ? m_surface->albedo() : nullptr);
+    m_gpu.setTexture(11, s ? m_surface->normal() : nullptr);
+    m_gpu.setTexture(12, s ? m_surface->orm() : nullptr);
+    const bool a = m_surfaceArray && m_surfaceArray->any();
+    m_gpu.setTexture(13, a ? m_surfaceArray->albedo() : nullptr);
+    m_gpu.setTexture(14, a ? m_surfaceArray->normal() : nullptr);
+    m_gpu.setTexture(15, a ? m_surfaceArray->orm() : nullptr);
 }
 
 void Renderer::fillSliceConstants(float out[(int)Detail::Count][4]) const {
@@ -663,9 +460,8 @@ void Renderer::setFrameConstants(const FrameConstants& fc) {
     memcpy(c.camRight, fc.camRight, sizeof(c.camRight));
     memcpy(c.camUp, fc.camUp, sizeof(c.camUp));
     memcpy(c.camFwd, fc.camFwd, sizeof(c.camFwd));
-    updateConstantBuffer(m_cbFrame, &c, sizeof(c));
-    m_ctx->VSSetConstantBuffers(0, 1, &m_cbFrame);
-    m_ctx->PSSetConstantBuffers(0, 1, &m_cbFrame);
+    m_cbFrame->update(&c, sizeof(c));
+    m_gpu.setCB(0, m_cbFrame);
 
     // The camera, for the reprojection motion blur and the depth of field. The
     // view-projection handed over is LAST frame's - this frame's becomes it.
@@ -691,9 +487,8 @@ void Renderer::setWeatherConstants(const WeatherConstants& wc) {
     memcpy(c.wet, wc.wet, sizeof(c.wet));
     memcpy(c.wind, wc.wind, sizeof(c.wind));
     memcpy(c.atmos, wc.atmos, sizeof(c.atmos));
-    updateConstantBuffer(m_cbWeather, &c, sizeof(c));
-    m_ctx->VSSetConstantBuffers(3, 1, &m_cbWeather);
-    m_ctx->PSSetConstantBuffers(3, 1, &m_cbWeather);
+    m_cbWeather->update(&c, sizeof(c));
+    m_gpu.setCB(3, m_cbWeather);
 
     memcpy(m_skyState.wet, wc.wet, sizeof(m_skyState.wet));
     memcpy(m_skyState.atmos, wc.atmos, sizeof(m_skyState.atmos));
@@ -711,11 +506,10 @@ void Renderer::setWaterConstants(const WaterConstants& wc) {
     memcpy(c.shoreB,  wc.shoreB,  sizeof(c.shoreB));
     memcpy(c.waveA,   wc.waveA,   sizeof(c.waveA));
     memcpy(c.waveB,   wc.waveB,   sizeof(c.waveB));
-    updateConstantBuffer(m_cbWater, &c, sizeof(c));
+    m_cbWater->update(&c, sizeof(c));
     // Both stages: the surface displaces vertices with it, and every pixel
     // shader in the engine uses it for the underwater fog and the caustics.
-    m_ctx->VSSetConstantBuffers(6, 1, &m_cbWater);
-    m_ctx->PSSetConstantBuffers(6, 1, &m_cbWater);
+    m_gpu.setCB(6, m_cbWater);
 }
 
 void Renderer::fitShadowCascades(const CascadeView& v) {
@@ -724,9 +518,7 @@ void Renderer::fitShadowCascades(const CascadeView& v) {
 
 void Renderer::beginShadowPass(int cascade) {
     cascade = (cascade < 0) ? 0 : (cascade >= kShadowCascades ? kShadowCascades - 1 : cascade);
-
-    ID3D11ShaderResourceView* nullSRV[1] = { nullptr };
-    m_ctx->PSSetShaderResources(0, 1, nullSRV);
+    m_gpu.setTexture(0, nullptr);
 
     // First point in the frame where both the frame and the weather constants
     // are uploaded, which is exactly what the capture pass needs to call
@@ -735,40 +527,33 @@ void Renderer::beginShadowPass(int cascade) {
 
     CBShadowPassGPU sp = {};
     sp.viewProj = m_cascades.viewProj(cascade);
-    updateConstantBuffer(m_cbShadowPass, &sp, sizeof(sp));
-    m_ctx->VSSetConstantBuffers(7, 1, &m_cbShadowPass);
+    m_cbShadowPass->update(&sp, sizeof(sp));
+    m_gpu.setCB(7, m_cbShadowPass);
 
-    m_ctx->OMSetRenderTargets(0, nullptr, m_shadowDSV[cascade]);
-    m_ctx->ClearDepthStencilView(m_shadowDSV[cascade], D3D11_CLEAR_DEPTH, 1.0f, 0);
-
-    D3D11_VIEWPORT vp = {};
-    vp.Width = (float)kShadowSize; vp.Height = (float)kShadowSize; vp.MaxDepth = 1.0f;
-    m_ctx->RSSetViewports(1, &vp);
-    m_ctx->RSSetState(m_rsShadow);
-    m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
+    gpu::View* dsv = m_shadowTex->target(0, (uint32_t)cascade);
+    m_gpu.setRenderTargets(nullptr, 0, dsv);
+    m_gpu.clearDepth(dsv, 1.0f);
+    m_gpu.setViewport(0, 0, (float)kShadowSize, (float)kShadowSize);
+    setShadowRaster();
+    m_gpu.setDepth(kDepthDefault);
+    m_gpu.setBlend(gpu::Blend::Opaque);
 }
 
 void Renderer::beginDepthPrepass() {
-    ID3D11ShaderResourceView* none[6] = {};
-    m_ctx->PSSetShaderResources(0, 6, none);
+    m_gpu.clearTextures(0, 6);
 
-    ID3D11RenderTargetView* rtv = m_ssao.prepassRTV();
-    m_ctx->OMSetRenderTargets(1, &rtv, m_dsv);
+    gpu::View* rtv = m_ssao.prepassRTV();
+    gpu::View* dsv = m_depthTex->target();
+    m_gpu.setRenderTargets(&rtv, 1, dsv);
     // Depth of zero means sky to every screen space pass downstream, so the
     // clear colour is not arbitrary.
-    float clear[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-    m_ctx->ClearRenderTargetView(rtv, clear);
-    m_ctx->ClearDepthStencilView(m_dsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
-
-    D3D11_VIEWPORT vp = {};
-    vp.Width = (float)m_width; vp.Height = (float)m_height; vp.MaxDepth = 1.0f;
-    m_ctx->RSSetViewports(1, &vp);
-    m_ctx->RSSetState(m_wireframe ? m_rsWire : m_rsSolid);
-    m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
+    const float clear[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    m_gpu.clearColor(rtv, clear);
+    m_gpu.clearDepth(dsv, 1.0f);
+    m_gpu.setViewport(0, 0, (float)m_width, (float)m_height);
+    setSolid();
+    m_gpu.setDepth(kDepthDefault);
+    m_gpu.setBlend(gpu::Blend::Opaque);
 
     m_prepassActive = true;
     m_prepassDone   = true;
@@ -842,34 +627,28 @@ int Renderer::prepareSpotShadows(const Vec3& cameraPos) {
 
 void Renderer::beginSpotShadowPass(int slot) {
     if (slot < 0 || slot >= m_spotShadowCount) return;
-
-    ID3D11ShaderResourceView* none[8] = {};
-    m_ctx->PSSetShaderResources(0, 8, none);
+    m_gpu.clearTextures(0, 8);
 
     CBShadowPassGPU sp = {};
     sp.viewProj = m_spotViewProj[slot];
-    updateConstantBuffer(m_cbShadowPass, &sp, sizeof(sp));
-    m_ctx->VSSetConstantBuffers(7, 1, &m_cbShadowPass);
+    m_cbShadowPass->update(&sp, sizeof(sp));
+    m_gpu.setCB(7, m_cbShadowPass);
 
-    m_ctx->OMSetRenderTargets(0, nullptr, m_spotDSV);
+    gpu::View* dsv = m_spotTex->target();
+    m_gpu.setRenderTargets(nullptr, 0, dsv);
     // The whole atlas is cleared once, on the first tile; clearing per tile
     // would wipe the lamps already rendered beside it.
-    if (slot == 0) m_ctx->ClearDepthStencilView(m_spotDSV, D3D11_CLEAR_DEPTH, 1.0f, 0);
+    if (slot == 0) m_gpu.clearDepth(dsv, 1.0f);
 
     const int perRow = kSpotAtlasSize / kSpotTile;
-    D3D11_VIEWPORT vp = {};
-    vp.TopLeftX = (float)((slot % perRow) * kSpotTile);
-    vp.TopLeftY = (float)((slot / perRow) * kSpotTile);
-    vp.Width = (float)kSpotTile; vp.Height = (float)kSpotTile;
-    vp.MaxDepth = 1.0f;
-    m_ctx->RSSetViewports(1, &vp);
-    m_ctx->RSSetState(m_rsShadow);
-    m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
+    m_gpu.setViewport((float)((slot % perRow) * kSpotTile), (float)((slot / perRow) * kSpotTile),
+                      (float)kSpotTile, (float)kSpotTile);
+    setShadowRaster();
+    m_gpu.setDepth(kDepthDefault);
+    m_gpu.setBlend(gpu::Blend::Opaque);
 }
 
-// The six faces of a D3D cube map, in the order the API numbers them:
+// The six faces of a cube map, in the order the API numbers them:
 // +X -X +Y -Y +Z -Z. The engine is left handed with Y up and +Z forward, which
 // is the convention these were written for, so they can be used as they are.
 static const Vec3 kCubeFwd[6] = {
@@ -932,72 +711,60 @@ int Renderer::preparePointShadows(const Vec3& cameraPos) {
 
 void Renderer::beginPointShadowPass(int slot, int face) {
     if (slot < 0 || slot >= m_pointShadowCount || face < 0 || face >= 6) return;
-
-    ID3D11ShaderResourceView* none[10] = {};
-    m_ctx->PSSetShaderResources(0, 10, none);
+    m_gpu.clearTextures(0, 10);
 
     CBShadowPassGPU sp = {};
     sp.viewProj = m_pointViewProj[slot * 6 + face];
-    updateConstantBuffer(m_cbShadowPass, &sp, sizeof(sp));
-    m_ctx->VSSetConstantBuffers(7, 1, &m_cbShadowPass);
+    m_cbShadowPass->update(&sp, sizeof(sp));
+    m_gpu.setCB(7, m_cbShadowPass);
 
-    ID3D11DepthStencilView* dsv = m_pointDSV[slot * 6 + face];
-    m_ctx->OMSetRenderTargets(0, nullptr, dsv);
-    // Each face is its own slice, so unlike the spot atlas every one of them
+    gpu::View* dsv = m_pointTex->target(0, (uint32_t)(slot * 6 + face));
+    m_gpu.setRenderTargets(nullptr, 0, dsv);
+    // Each face is its own layer, so unlike the spot atlas every one of them
     // does get cleared.
-    m_ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
-
-    D3D11_VIEWPORT vp = {};
-    vp.Width = (float)kPointShadowSize; vp.Height = (float)kPointShadowSize;
-    vp.MaxDepth = 1.0f;
-    m_ctx->RSSetViewports(1, &vp);
-    m_ctx->RSSetState(m_rsShadow);
-    m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
+    m_gpu.clearDepth(dsv, 1.0f);
+    m_gpu.setViewport(0, 0, (float)kPointShadowSize, (float)kPointShadowSize);
+    setShadowRaster();
+    m_gpu.setDepth(kDepthDefault);
+    m_gpu.setBlend(gpu::Blend::Opaque);
 }
 
 void Renderer::beginScenePass() {
     // Linear radiance from here on: nothing in the scene shaders tone maps or
     // clamps, they just write light into a float target.
-    ID3D11RenderTargetView* hdr = m_postfx.sceneRTV();
-    m_ctx->OMSetRenderTargets(1, &hdr, m_dsv);
-    float clear[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-    m_ctx->ClearRenderTargetView(hdr, clear);
+    gpu::View* hdr = m_postfx.sceneRTV();
+    gpu::View* dsv = m_depthTex->target();
+    m_gpu.setRenderTargets(&hdr, 1, dsv);
+    const float clear[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    m_gpu.clearColor(hdr, clear);
     // The prepass already laid down exact depths; clearing here would throw
     // away the early-Z it just paid for.
-    if (!m_prepassDone) m_ctx->ClearDepthStencilView(m_dsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
+    if (!m_prepassDone) m_gpu.clearDepth(dsv, 1.0f);
     m_prepassDone = false;
 
-    D3D11_VIEWPORT vp = {};
-    vp.Width = (float)m_width; vp.Height = (float)m_height; vp.MaxDepth = 1.0f;
-    m_ctx->RSSetViewports(1, &vp);
-    m_ctx->RSSetState(m_wireframe ? m_rsWire : m_rsSolid);
-    m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
+    m_gpu.setViewport(0, 0, (float)m_width, (float)m_height);
+    setSolid();
+    m_gpu.setDepth(kDepthDefault);
+    m_gpu.setBlend(gpu::Blend::Opaque);
 
-    m_ctx->PSSetShaderResources(0, 1, &m_shadowSRV);
-    m_ctx->PSSetSamplers(0, 1, &m_sampShadow);
-    m_ctx->PSSetSamplers(3, 1, &m_sampShadowPoint);
+    m_gpu.setTexture(0, m_shadowTex->srv());
+    m_gpu.setSampler(0, m_sampShadow);
+    m_gpu.setSampler(3, m_sampShadowPoint);
 
     // Ambient is no longer a constant colour: it is the captured sky. The old
     // ambient scalar survives as an intensity, so the weather engine still has
     // a handle on how much the sky contributes.
     m_ibl.bindForShading(m_skyState.lightDir[3]);
 
-    ID3D11ShaderResourceView* detail = m_detail.srv();
-    m_ctx->PSSetShaderResources(4, 1, &detail);
-    ID3D11ShaderResourceView* sssLut = m_detail.sssSrv();
-    m_ctx->PSSetShaderResources(8, 1, &sssLut);
-    m_ctx->PSSetSamplers(2, 1, &m_sampDetail);
+    m_gpu.setTexture(4, m_detail.srv());
+    m_gpu.setTexture(8, m_detail.sssSrv());
+    m_gpu.setSampler(2, m_sampDetail);
 
     m_postfx.setGeometry(m_ssao.geometrySRV());
 
-    ID3D11ShaderResourceView* ao = m_ssao.aoSRV();
-    m_ctx->PSSetShaderResources(5, 1, &ao);
-    m_ctx->PSSetShaderResources(7, 1, &m_spotSRV);
-    m_ctx->PSSetShaderResources(9, 1, &m_pointSRV);
+    m_gpu.setTexture(5, m_ssao.aoSRV());
+    m_gpu.setTexture(7, m_spotTex->srv());
+    m_gpu.setTexture(9, m_pointTex->srv());
 
     // Lights, packed and uploaded once for the whole pass.
     {
@@ -1031,59 +798,33 @@ void Renderer::beginScenePass() {
             lc.pointNearFar[s][0] = m_pointNearFar[s][0];
             lc.pointNearFar[s][1] = m_pointNearFar[s][1];
         }
-        updateConstantBuffer(m_cbLights, &lc, sizeof(lc));
-        m_ctx->PSSetConstantBuffers(8, 1, &m_cbLights);
+        m_cbLights->update(&lc, sizeof(lc));
+        m_gpu.setCB(8, m_cbLights);
     }
 }
 
 void Renderer::drawSky() {
-    m_ctx->OMSetDepthStencilState(m_dsNoDepth, 0);
-    m_ctx->RSSetState(m_rsNoCull);
-    m_ctx->IASetInputLayout(nullptr);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    ID3D11Buffer* nullVB[1] = { nullptr };
-    UINT z0 = 0, z1 = 0;
-    m_ctx->IASetVertexBuffers(0, 1, nullVB, &z0, &z1);
-    m_ctx->VSSetShader(m_progSky.vs, nullptr, 0);
-    m_ctx->PSSetShader(m_progSky.ps, nullptr, 0);
-    m_ctx->Draw(3, 0);
-    m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
-    m_ctx->RSSetState(m_wireframe ? m_rsWire : m_rsSolid);
+    m_gpu.setDepth(kDepthOff);
+    setNoCull();
+    m_gpu.setProgram(m_progSky.prog);
+    m_gpu.setTopology(gpu::Topology::Triangles);
+    m_gpu.draw(3);
+    m_gpu.setDepth(kDepthDefault);
+    setSolid();
 }
 
 void Renderer::present(bool vsync, float dt) {
-    m_postfx.render(m_rtv, m_width, m_height, dt);
+    gpu::View* bb = m_gpu.backbuffer()->target();
+    m_postfx.render(bb, m_width, m_height, dt);
     if (m_overlayFn) {
-        m_ctx->OMSetRenderTargets(1, &m_rtv, nullptr);
+        m_gpu.setRenderTargets(&bb, 1, nullptr);
+        m_gpu.setViewport(0, 0, (float)m_width, (float)m_height);
         m_overlayFn(m_overlayUser, m_width, m_height);
     }
-    m_swap->Present(vsync ? 1 : 0, 0);
+    m_gpu.present(vsync);
 }
 
 // ---------------------------------------------------------------------------
-static ID3D11Buffer* makeVB(ID3D11Device* dev, const void* data, UINT bytes) {
-    D3D11_BUFFER_DESC bd = {};
-    bd.ByteWidth = bytes;
-    bd.Usage = D3D11_USAGE_IMMUTABLE;
-    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA sr = {};
-    sr.pSysMem = data;
-    ID3D11Buffer* b = nullptr;
-    dev->CreateBuffer(&bd, &sr, &b);
-    return b;
-}
-static ID3D11Buffer* makeIB(ID3D11Device* dev, const void* data, UINT bytes) {
-    D3D11_BUFFER_DESC bd = {};
-    bd.ByteWidth = bytes;
-    bd.Usage = D3D11_USAGE_IMMUTABLE;
-    bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA sr = {};
-    sr.pSysMem = data;
-    ID3D11Buffer* b = nullptr;
-    dev->CreateBuffer(&bd, &sr, &b);
-    return b;
-}
-
 // Every mesh is turned to the one winding rule on its way to the GPU
 // (MeshOrient.h): whatever a generator did, a triangle's front is the side its
 // normals face.
@@ -1092,8 +833,9 @@ GpuMesh Renderer::createSkinMesh(const std::vector<SkinVertex>& v, const std::ve
     if (v.empty() || idx.empty()) return m;
     std::vector<uint32_t> i = idx;
     m_orient.add(orientToNormals(v.data(), v.size(), i.data(), i.size()));
-    m.vb = makeVB(m_device, v.data(), (UINT)(v.size() * sizeof(SkinVertex)));
-    m.ib = makeIB(m_device, i.data(), (UINT)(i.size() * sizeof(uint32_t)));
+    m.vb = m_gpu.createBuffer(v.size() * sizeof(SkinVertex), gpu::BufVertex, v.data());
+    m.ib = m_gpu.createBuffer(i.size() * sizeof(uint32_t), gpu::BufIndex, i.data());
+    if (!m.vb || !m.ib) { m.release(); return m; }
     m.indexCount = (uint32_t)i.size();
     m.stride = sizeof(SkinVertex);
     return m;
@@ -1104,8 +846,9 @@ GpuMesh Renderer::createSimpleMesh(const std::vector<SimpleVertex>& v, const std
     if (v.empty() || idx.empty()) return m;
     std::vector<uint32_t> i = idx;
     m_orient.add(orientToNormals(v.data(), v.size(), i.data(), i.size()));
-    m.vb = makeVB(m_device, v.data(), (UINT)(v.size() * sizeof(SimpleVertex)));
-    m.ib = makeIB(m_device, i.data(), (UINT)(i.size() * sizeof(uint32_t)));
+    m.vb = m_gpu.createBuffer(v.size() * sizeof(SimpleVertex), gpu::BufVertex, v.data());
+    m.ib = m_gpu.createBuffer(i.size() * sizeof(uint32_t), gpu::BufIndex, i.data());
+    if (!m.vb || !m.ib) { m.release(); return m; }
     m.indexCount = (uint32_t)i.size();
     m.stride = sizeof(SimpleVertex);
     return m;
@@ -1116,32 +859,21 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     if (v.empty() || idx.empty()) { m.indexCount = 0; return; }
     std::vector<uint32_t> i = idx;
     orientToNormals(v.data(), v.size(), i.data(), i.size());
-    const UINT vb = (UINT)(v.size() * sizeof(SimpleVertex));
-    const UINT ib = (UINT)(i.size() * sizeof(uint32_t));
+    const uint32_t vb = (uint32_t)(v.size() * sizeof(SimpleVertex));
+    const uint32_t ib = (uint32_t)(i.size() * sizeof(uint32_t));
     if (!m.vb || !m.ib || vb > m.vbBytes || ib > m.ibBytes) {
         m.release();
-        D3D11_BUFFER_DESC bd = {};
-        bd.ByteWidth = vb + vb / 2;
-        bd.Usage = D3D11_USAGE_DYNAMIC;
-        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        if (FAILED(m_device->CreateBuffer(&bd, nullptr, &m.vb))) { m.release(); return; }
-        m.vbBytes = bd.ByteWidth;
-        bd.ByteWidth = ib + ib / 2;
-        bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
-        if (FAILED(m_device->CreateBuffer(&bd, nullptr, &m.ib))) { m.release(); return; }
-        m.ibBytes = bd.ByteWidth;
+        // Half again as much room, so a mesh that grows a little each frame
+        // does not reallocate each frame.
+        m.vb = m_gpu.createBuffer(vb + vb / 2, gpu::BufVertex);
+        m.ib = m_gpu.createBuffer(ib + ib / 2, gpu::BufIndex);
+        if (!m.vb || !m.ib) { m.release(); return; }
+        m.vbBytes = vb + vb / 2;
+        m.ibBytes = ib + ib / 2;
         m.stride = sizeof(SimpleVertex);
     }
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (SUCCEEDED(m_ctx->Map(m.vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, v.data(), vb);
-        m_ctx->Unmap(m.vb, 0);
-    }
-    if (SUCCEEDED(m_ctx->Map(m.ib, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, i.data(), ib);
-        m_ctx->Unmap(m.ib, 0);
-    }
+    m_gpu.updateBuffer(m.vb, v.data(), vb);
+    m_gpu.updateBuffer(m.ib, i.data(), ib);
     m.indexCount = (uint32_t)i.size();
 }
 
@@ -1150,8 +882,8 @@ void Renderer::setBones(const Mat4* bones, int count) {
     int n = count < kMaxBones ? count : kMaxBones;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
-    updateConstantBuffer(m_cbBones, &c, sizeof(c));
-    m_ctx->VSSetConstantBuffers(2, 1, &m_cbBones);
+    m_cbBones->update(&c, sizeof(c));
+    m_gpu.setCB(2, m_cbBones);
 }
 
 void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass) {
@@ -1161,7 +893,7 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z;
     // 2 marks that gIris is bound. The skinned shader falls back to the
     // formula when this stays 1.
-    o.tint[3] = m_irisSRV ? 2.0f : 1.0f;
+    o.tint[3] = m_irisTex ? 2.0f : 1.0f;
     o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
     o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance;
     o.detail[0] = (float)(int)m_material.detail;
@@ -1170,23 +902,14 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     o.detail[3] = m_material.emissive;
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
-    updateConstantBuffer(m_cbObject, &o, sizeof(o));
+    m_cbObject->update(&o, sizeof(o));
     bindSurface();
-    ID3D11ShaderResourceView* iris = m_irisSRV;
-    m_ctx->PSSetShaderResources(16, 1, &iris);
-    m_ctx->VSSetConstantBuffers(1, 1, &m_cbObject);
-    m_ctx->PSSetConstantBuffers(1, 1, &m_cbObject);
+    m_gpu.setTexture(16, m_irisTex ? m_irisTex->srv() : nullptr);
+    m_gpu.setCB(1, m_cbObject);
 
     const Program& p = m_prepassActive ? m_progPrepassSkin
                                       : (shadowPass ? m_progShadowSkin : m_progSkin);
-    UINT stride = mesh.stride, offset = 0;
-    m_ctx->IASetInputLayout(p.il);
-    m_ctx->IASetVertexBuffers(0, 1, &mesh.vb, &stride, &offset);
-    m_ctx->IASetIndexBuffer(mesh.ib, DXGI_FORMAT_R32_UINT, 0);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->VSSetShader(p.vs, nullptr, 0);
-    m_ctx->PSSetShader(p.ps, nullptr, 0);
-    m_ctx->DrawIndexed(mesh.indexCount, 0, 0);
+    drawMesh(mesh, p);
 }
 
 void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
@@ -1203,21 +926,13 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     o.detail[3] = m_material.emissive;
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
-    updateConstantBuffer(m_cbObject, &o, sizeof(o));
+    m_cbObject->update(&o, sizeof(o));
     bindSurface();
-    m_ctx->VSSetConstantBuffers(1, 1, &m_cbObject);
-    m_ctx->PSSetConstantBuffers(1, 1, &m_cbObject);
+    m_gpu.setCB(1, m_cbObject);
 
     const Program& p = m_prepassActive ? m_progPrepassStatic
                                       : (shadowPass ? m_progShadowStatic : m_progGround);
-    UINT stride = mesh.stride, offset = 0;
-    m_ctx->IASetInputLayout(p.il);
-    m_ctx->IASetVertexBuffers(0, 1, &mesh.vb, &stride, &offset);
-    m_ctx->IASetIndexBuffer(mesh.ib, DXGI_FORMAT_R32_UINT, 0);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->VSSetShader(p.vs, nullptr, 0);
-    m_ctx->PSSetShader(p.ps, nullptr, 0);
-    m_ctx->DrawIndexed(mesh.indexCount, 0, 0);
+    drawMesh(mesh, p);
 }
 
 void Renderer::drawGround(const GpuMesh& mesh) {
@@ -1226,7 +941,7 @@ void Renderer::drawGround(const GpuMesh& mesh) {
 
 // ---------------------------------------------------------------- water -----
 void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep) {
-    if (!mesh.vb || !m_progWater.vs) return;
+    if (!mesh.vb || !m_progWater.prog) return;
 
     // The grid follows the camera, snapped to its own spacing. Without the snap
     // the vertices slide through the wave field as the camera moves and the
@@ -1244,97 +959,56 @@ void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep
     o.detail[0] = 0.0f; o.detail[1] = 1.0f; o.detail[2] = 0.0f; o.detail[3] = 0.0f;
     o.surface[0] = 1.0f; o.surface[1] = 1.0f; o.surface[2] = 0.0f; o.surface[3] = 0.0f;
     fillSliceConstants(o.slice);
-    updateConstantBuffer(m_cbObject, &o, sizeof(o));
-    m_ctx->VSSetConstantBuffers(1, 1, &m_cbObject);
-    m_ctx->PSSetConstantBuffers(1, 1, &m_cbObject);
+    m_cbObject->update(&o, sizeof(o));
+    m_gpu.setCB(1, m_cbObject);
 
     // How much water the light came through is the difference between the sea
     // bed's depth and the surface's, so the pass reads the prepass it is not
     // part of. Loaded, never filtered: it must not blur across a silhouette.
-    ID3D11ShaderResourceView* geo = m_ssao.geometrySRV();
-    m_ctx->PSSetShaderResources(6, 1, &geo);
+    m_gpu.setTexture(6, m_ssao.geometrySRV());
 
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsAlpha, bf, 0xFFFFFFFF);
+    m_gpu.setBlend(gpu::Blend::Alpha);
     // No culling: the surface is looked at from underneath as often as from
     // above, and there is only ever one layer of it in front of the eye.
-    m_ctx->RSSetState(m_wireframe ? m_rsWire : m_rsNoCull);
+    if (m_wireframe) setSolid(); else setNoCull();
+    drawMesh(mesh, m_progWater);
 
-    UINT stride = mesh.stride, offset = 0;
-    m_ctx->IASetInputLayout(m_progWater.il);
-    m_ctx->IASetVertexBuffers(0, 1, &mesh.vb, &stride, &offset);
-    m_ctx->IASetIndexBuffer(mesh.ib, DXGI_FORMAT_R32_UINT, 0);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->VSSetShader(m_progWater.vs, nullptr, 0);
-    m_ctx->PSSetShader(m_progWater.ps, nullptr, 0);
-    m_ctx->DrawIndexed(mesh.indexCount, 0, 0);
-
-    ID3D11ShaderResourceView* none = nullptr;
-    m_ctx->PSSetShaderResources(6, 1, &none);
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
-    m_ctx->RSSetState(m_wireframe ? m_rsWire : m_rsSolid);
+    m_gpu.setTexture(6, nullptr);
+    m_gpu.setBlend(gpu::Blend::Opaque);
+    setSolid();
 }
 
 // ------------------------------------------------------------ particles -----
 void Renderer::drawParticles(const std::vector<ParticleVertex>& particles) {
-    if (particles.empty() || !m_progParticle.vs) return;
+    if (particles.empty() || !m_progParticle.prog) return;
 
-    UINT needed = (UINT)particles.size();
-    if (needed > m_particleVBCapacity) {
-        safeRelease(m_particleVB);
-        m_particleVBCapacity = needed + 2048;
-        D3D11_BUFFER_DESC bd = {};
-        bd.ByteWidth = m_particleVBCapacity * sizeof(ParticleVertex);
-        bd.Usage = D3D11_USAGE_DYNAMIC;
-        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        if (FAILED(m_device->CreateBuffer(&bd, nullptr, &m_particleVB))) {
-            m_particleVBCapacity = 0;
-            return;
-        }
-    }
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (SUCCEEDED(m_ctx->Map(m_particleVB, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, particles.data(), particles.size() * sizeof(ParticleVertex));
-        m_ctx->Unmap(m_particleVB, 0);
-    }
-
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsAlpha, bf, 0xFFFFFFFF);
-    m_ctx->OMSetDepthStencilState(m_dsNoWrite, 0);   // sorted-free: no depth write
-    m_ctx->RSSetState(m_rsNoCull);
+    m_gpu.setBlend(gpu::Blend::Alpha);
+    m_gpu.setDepth(kDepthNoWrite);   // sorted-free: no depth write
+    setNoCull();
 
     // The prepass geometry, for the soft intersection with solid surfaces.
-    ID3D11ShaderResourceView* geo = m_ssao.geometrySRV();
-    m_ctx->PSSetShaderResources(6, 1, &geo);
+    m_gpu.setTexture(6, m_ssao.geometrySRV());
 
     // Particles are lit per particle, in the vertex shader - a raindrop covers
     // a handful of pixels, so shading it per pixel would be pure waste. That
-    // means the shadow map has to be readable from the vertex stage, where
-    // nothing else in the engine needs it.
-    m_ctx->VSSetShaderResources(0, 1, &m_shadowSRV);
-    m_ctx->VSSetSamplers(0, 1, &m_sampShadow);
-    m_ctx->VSSetSamplers(3, 1, &m_sampShadowPoint);
+    // means the shadow map has to be readable from the vertex stage. The two
+    // stages share one table here, and the scene pass already put the shadow
+    // map and its samplers in t0, s0 and s3 for the pixel shaders - which is
+    // also why t0 is left alone afterwards.
+    m_gpu.setTexture(0, m_shadowTex->srv());
+    m_gpu.setSampler(0, m_sampShadow);
+    m_gpu.setSampler(3, m_sampShadowPoint);
 
-    UINT stride = sizeof(ParticleVertex), offset = 0;
-    m_ctx->IASetInputLayout(m_progParticle.il);
-    m_ctx->IASetVertexBuffers(0, 1, &m_particleVB, &stride, &offset);
-    m_ctx->IASetIndexBuffer(nullptr, DXGI_FORMAT_R32_UINT, 0);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-    m_ctx->VSSetShader(m_progParticle.vs, nullptr, 0);
-    m_ctx->PSSetShader(m_progParticle.ps, nullptr, 0);
-    m_ctx->DrawInstanced(4, needed, 0, 0);
+    m_gpu.setVertexData(particles.data(), particles.size() * sizeof(ParticleVertex), sizeof(ParticleVertex));
+    m_gpu.setProgram(m_progParticle.prog);
+    m_gpu.setTopology(gpu::Topology::TriangleStrip);
+    m_gpu.drawInstanced(4, (uint32_t)particles.size());
 
-    // Let go of the prepass target: next frame it is a render target again, and
-    // a stale read binding would make D3D quietly drop it.
-    ID3D11ShaderResourceView* none = nullptr;
-    m_ctx->PSSetShaderResources(6, 1, &none);
-    m_ctx->VSSetShaderResources(0, 1, &none);
-
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
-    m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
-    m_ctx->RSSetState(m_wireframe ? m_rsWire : m_rsSolid);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    m_gpu.setTexture(6, nullptr);
+    m_gpu.setBlend(gpu::Blend::Opaque);
+    m_gpu.setDepth(kDepthDefault);
+    setSolid();
+    m_gpu.setTopology(gpu::Topology::Triangles);
 }
 
 // ---------------------------------------------------------------- lines -----
@@ -1360,122 +1034,68 @@ void Renderer::lineCircle(const Vec3& c, float r, const Vec3& col, int segs) {
     }
 }
 
-// ---------------------------------------------------------- screenshot -----
-// A staging copy of the back buffer, written out as the simplest file format
-// that needs no library: a 24 bit BMP, bottom up, rows padded to four bytes.
-bool Renderer::saveScreenshot(const wchar_t* path) {
-    if (!m_swap || !m_device || !m_ctx) return false;
-
-    ID3D11Texture2D* back = nullptr;
-    if (FAILED(m_swap->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&back)) || !back)
-        return false;
-
-    D3D11_TEXTURE2D_DESC desc = {};
-    back->GetDesc(&desc);
-    desc.Usage = D3D11_USAGE_STAGING;
-    desc.BindFlags = 0;
-    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    desc.MiscFlags = 0;
-    desc.SampleDesc.Count = 1;
-    desc.SampleDesc.Quality = 0;
-
-    ID3D11Texture2D* staging = nullptr;
-    bool ok = false;
-    if (SUCCEEDED(m_device->CreateTexture2D(&desc, nullptr, &staging)) && staging) {
-        m_ctx->CopyResource(staging, back);
-        D3D11_MAPPED_SUBRESOURCE map = {};
-        if (SUCCEEDED(m_ctx->Map(staging, 0, D3D11_MAP_READ, 0, &map))) {
-            const int w = (int)desc.Width, h = (int)desc.Height;
-            const int rowBytes = w * 3;
-            const int pad = (4 - (rowBytes & 3)) & 3;
-            const int stride = rowBytes + pad;
-            const uint32_t imageBytes = (uint32_t)(stride * h);
-
-            FILE* f = nullptr;
-            if (_wfopen_s(&f, path, L"wb") == 0 && f) {
-                uint8_t header[54] = {};
-                const uint32_t fileBytes = 54u + imageBytes;
-                header[0] = 'B'; header[1] = 'M';
-                std::memcpy(header + 2, &fileBytes, 4);
-                const uint32_t offset = 54;
-                std::memcpy(header + 10, &offset, 4);
-                const uint32_t infoSize = 40;
-                std::memcpy(header + 14, &infoSize, 4);
-                const int32_t iw = w, ih = h;
-                std::memcpy(header + 18, &iw, 4);
-                std::memcpy(header + 22, &ih, 4);
-                const uint16_t planes = 1, bits = 24;
-                std::memcpy(header + 26, &planes, 2);
-                std::memcpy(header + 28, &bits, 2);
-                std::memcpy(header + 34, &imageBytes, 4);
-                std::fwrite(header, 1, sizeof(header), f);
-
-                // The swap chain is RGBA; a BMP row is BGR, and its first row is
-                // the BOTTOM of the image.
-                std::vector<uint8_t> row((size_t)stride, 0);
-                const bool bgra = (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM ||
-                                   desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
-                for (int y = h - 1; y >= 0; --y) {
-                    const uint8_t* src = (const uint8_t*)map.pData + (size_t)y * map.RowPitch;
-                    for (int x = 0; x < w; ++x) {
-                        const uint8_t r = src[x * 4 + (bgra ? 2 : 0)];
-                        const uint8_t g = src[x * 4 + 1];
-                        const uint8_t b = src[x * 4 + (bgra ? 0 : 2)];
-                        row[(size_t)x * 3 + 0] = b;
-                        row[(size_t)x * 3 + 1] = g;
-                        row[(size_t)x * 3 + 2] = r;
-                    }
-                    std::fwrite(row.data(), 1, (size_t)stride, f);
-                }
-                std::fclose(f);
-                ok = true;
-            }
-            m_ctx->Unmap(staging, 0);
-        }
-        staging->Release();
-    }
-    back->Release();
-    return ok;
-}
-
 void Renderer::lineFlush(bool depthTest) {
     if (m_lines.empty()) return;
-    UINT needed = (UINT)m_lines.size();
-    if (needed > m_lineVBCapacity) {
-        safeRelease(m_lineVB);
-        m_lineVBCapacity = needed + 4096;
-        D3D11_BUFFER_DESC bd = {};
-        bd.ByteWidth = m_lineVBCapacity * sizeof(LineVertex);
-        bd.Usage = D3D11_USAGE_DYNAMIC;
-        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        m_device->CreateBuffer(&bd, nullptr, &m_lineVB);
-    }
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (SUCCEEDED(m_ctx->Map(m_lineVB, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, m_lines.data(), m_lines.size() * sizeof(LineVertex));
-        m_ctx->Unmap(m_lineVB, 0);
-    }
+    m_gpu.setBlend(gpu::Blend::Alpha);
+    m_gpu.setDepth(depthTest ? kDepthNoWrite : kDepthOff);
+    setNoCull();
+    m_gpu.setVertexData(m_lines.data(), m_lines.size() * sizeof(LineVertex), sizeof(LineVertex));
+    m_gpu.setProgram(m_progLine.prog);
+    m_gpu.setTopology(gpu::Topology::Lines);
+    m_gpu.draw((uint32_t)m_lines.size());
 
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsAlpha, bf, 0xFFFFFFFF);
-    m_ctx->OMSetDepthStencilState(depthTest ? m_dsNoWrite : m_dsNoDepth, 0);
-    m_ctx->RSSetState(m_rsNoCull);
-
-    UINT stride = sizeof(LineVertex), offset = 0;
-    m_ctx->IASetInputLayout(m_progLine.il);
-    m_ctx->IASetVertexBuffers(0, 1, &m_lineVB, &stride, &offset);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_LINELIST);
-    m_ctx->VSSetShader(m_progLine.vs, nullptr, 0);
-    m_ctx->PSSetShader(m_progLine.ps, nullptr, 0);
-    m_ctx->Draw((UINT)m_lines.size(), 0);
-
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
-    m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
-    m_ctx->RSSetState(m_wireframe ? m_rsWire : m_rsSolid);
+    m_gpu.setBlend(gpu::Blend::Opaque);
+    m_gpu.setDepth(kDepthDefault);
+    m_gpu.setTopology(gpu::Topology::Triangles);
+    setSolid();
     m_lines.clear();
 }
 
-} // namespace pm
+// ---------------------------------------------------------- screenshot -----
+// The finished image read back, written out as the simplest file format that
+// needs no library: a 24 bit BMP, bottom up, rows padded to four bytes.
+bool Renderer::saveScreenshot(const wchar_t* path) {
+    std::vector<uint8_t> rgba;
+    if (!m_gpu.backbuffer() || !m_gpu.readPixels(m_gpu.backbuffer(), rgba)) return false;
+    const int w = (int)m_gpu.backbuffer()->width(), h = (int)m_gpu.backbuffer()->height();
+    const int rowBytes = w * 3;
+    const int pad = (4 - (rowBytes & 3)) & 3;
+    const int stride = rowBytes + pad;
+    const uint32_t imageBytes = (uint32_t)(stride * h);
 
-#endif // !PM_VULKAN
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path, L"wb") != 0 || !f) return false;
+    uint8_t header[54] = {};
+    const uint32_t fileBytes = 54u + imageBytes;
+    header[0] = 'B'; header[1] = 'M';
+    std::memcpy(header + 2, &fileBytes, 4);
+    const uint32_t offset = 54;
+    std::memcpy(header + 10, &offset, 4);
+    const uint32_t infoSize = 40;
+    std::memcpy(header + 14, &infoSize, 4);
+    const int32_t iw = w, ih = h;
+    std::memcpy(header + 18, &iw, 4);
+    std::memcpy(header + 22, &ih, 4);
+    const uint16_t planes = 1, bits = 24;
+    std::memcpy(header + 26, &planes, 2);
+    std::memcpy(header + 28, &bits, 2);
+    std::memcpy(header + 34, &imageBytes, 4);
+    std::fwrite(header, 1, sizeof(header), f);
+
+    // The image is RGBA; a BMP row is BGR, and its first row is the BOTTOM of
+    // the image.
+    std::vector<uint8_t> row((size_t)stride, 0);
+    for (int y = h - 1; y >= 0; --y) {
+        const uint8_t* src = rgba.data() + (size_t)y * (size_t)w * 4;
+        for (int x = 0; x < w; ++x) {
+            row[(size_t)x * 3 + 0] = src[x * 4 + 2];
+            row[(size_t)x * 3 + 1] = src[x * 4 + 1];
+            row[(size_t)x * 3 + 2] = src[x * 4 + 0];
+        }
+        std::fwrite(row.data(), 1, (size_t)stride, f);
+    }
+    std::fclose(f);
+    return true;
+}
+
+} // namespace pm

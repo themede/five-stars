@@ -38,6 +38,11 @@
 namespace pm { namespace gpu {
 
 constexpr int kCBSlots   = 12;       // b0..b11
+// b1 (the object) and b2 (the bones) change with nearly every draw, so they
+// live in a set of their own, set 2: a draw rebinds two offsets rather than
+// twelve, and set 0 - everything else, which changes once a pass - stays bound.
+constexpr int kDrawCBFirst = 1, kDrawCBCount = 2;
+inline bool isDrawCB(int slot) { return slot >= kDrawCBFirst && slot < kDrawCBFirst + kDrawCBCount; }
 constexpr int kTexSlots  = 20;       // t0..t19
 constexpr int kSampSlots = 6;        // s0..s5
 constexpr int kMaxTargets = 4;
@@ -257,11 +262,18 @@ public:
     void clearColor(View* v, const float rgba[4]);
     void clearDepth(View* v, float depth);
     void setViewport(float x, float y, float w, float h);
-    void setRaster(const RasterState& r) { m_raster = r; }
-    void setDepth(const DepthState& d) { m_depthState = d; }
-    void setBlend(Blend b) { m_blend = b; }
-    void setTopology(Topology t) { m_topology = t; }
-    void setProgram(const Program* p) { m_program = p; }
+    void setRaster(const RasterState& r) {
+        if (r.fill != m_raster.fill) m_pipeDirty = true;
+        if (r.cull != m_raster.cull || r.depthBias != m_raster.depthBias || r.slopeBias != m_raster.slopeBias || r.biasClamp != m_raster.biasClamp) m_dynDirty = true;
+        m_raster = r;
+    }
+    void setDepth(const DepthState& d) {
+        if (d.test != m_depthState.test || d.write != m_depthState.write || d.func != m_depthState.func) m_dynDirty = true;
+        m_depthState = d;
+    }
+    void setBlend(Blend b) { if (b != m_blend) m_pipeDirty = true; m_blend = b; }
+    void setTopology(Topology t) { if (t != m_topology) { m_pipeDirty = true; m_dynDirty = true; } m_topology = t; }
+    void setProgram(const Program* p) { if (p != m_program) m_pipeDirty = true; m_program = p; }
     void setVertexBuffer(DeviceBuffer* b, uint32_t stride, uint32_t offset = 0);
     // Vertices that live for this draw only, out of the frame's ring.
     void setVertexData(const void* data, size_t bytes, uint32_t stride);
@@ -298,7 +310,7 @@ private:
     std::vector<Block> m_blocks;
 
     // ---- ring ----
-    struct Chunk { VkBuffer buf = VK_NULL_HANDLE; Allocation alloc; VkDeviceSize size = 0; VkDescriptorSet set = VK_NULL_HANDLE; };
+    struct Chunk { VkBuffer buf = VK_NULL_HANDLE; Allocation alloc; VkDeviceSize size = 0; VkDescriptorSet set = VK_NULL_HANDLE, set2 = VK_NULL_HANDLE; };
     struct Frame {
         VkCommandPool pool = VK_NULL_HANDLE;
         VkCommandBuffer cmd = VK_NULL_HANDLE, upload = VK_NULL_HANDLE;
@@ -350,7 +362,7 @@ private:
     std::string m_err;
     bool m_ready = false;
     int m_width = 0, m_height = 0;
-    VkDescriptorSetLayout m_set0 = VK_NULL_HANDLE, m_set1 = VK_NULL_HANDLE;
+    VkDescriptorSetLayout m_set0 = VK_NULL_HANDLE, m_set1 = VK_NULL_HANDLE, m_set2 = VK_NULL_HANDLE;
     VkPipelineLayout m_layout = VK_NULL_HANDLE;
     VkDescriptorPool m_pool = VK_NULL_HANDLE;
     VkPipelineCache m_cache = VK_NULL_HANDLE;
@@ -381,6 +393,31 @@ private:
     std::unordered_set<Program*> m_liveProg;
     std::unordered_set<ConstantBuffer*> m_liveCB;
 
+    // ---- PM_GFX_PROFILE=1: where a frame goes, written to gfx_profile.txt ----
+    // CPU time blocked in the device, GPU time between two timestamps around
+    // the frame's command buffer, and per frame counts of the work recorded.
+    // The first 120 frames (pipelines being made) are not counted.
+    struct Profile {
+        bool on = false;
+        uint64_t frames = 0, gpuFrames = 0;
+        double frameMs = 0, waitMs = 0, acquireMs = 0, submitMs = 0, presentMs = 0, gpuMs = 0, last = 0;
+        uint64_t draws = 0, pipes = 0, pushes = 0, barrierCalls = 0, barriers = 0, passes = 0, pipeCreates = 0;
+        VkQueryPool pool = VK_NULL_HANDLE;
+        bool stamped[kFrames] = {};
+    } m_prof;
+    void writeProfile();
+
+    // ---- what the last draw found, so the next one need not look again ----
+    // Thirteen thousand draws a frame mostly repeat the previous one's textures
+    // and pipeline. Every layout or write transition bumps the epoch; while it
+    // stands, a slot holding the same view as before is already in the state a
+    // read wants, and the pipeline only changes when one of its inputs did.
+    uint64_t m_layoutEpoch = 1, m_rdEpoch = 0;   // 0: nothing remembered
+    uint32_t m_rdProg = 0;
+    View* m_rdIn[kTexSlots] = {};
+    View* m_rdOut[kTexSlots] = {};
+    bool m_pipeDirty = true;
+
     // ---- frame and recording state ----
     uint64_t m_frame = 0;
     bool m_frameOpen = false;
@@ -408,11 +445,14 @@ private:
     bool m_rendering = false;
     VkPipeline m_boundPipe = VK_NULL_HANDLE;
     bool m_dynValid = false;
+    bool m_dynDirty = true;      // a dynamic state input changed since the last draw
     RasterState m_dynRaster; DepthState m_dynDepth; Topology m_dynTopo = Topology::Triangles;
     VkViewport m_dynViewport = {};
-    int m_boundChunk = -1;
+    int m_boundChunk = -1, m_boundChunk2 = -1;
+    uint32_t m_boundOffsets2[kDrawCBCount] = {};
     uint32_t m_boundOffsets[kCBSlots] = {};
     bool m_pushDirty = true;
+    bool m_bindDirty = true;     // a texture or sampler slot changed since the last push check
     const Program* m_pushedFor = nullptr;
     View* m_pushedTex[kTexSlots] = {};
     Sampler* m_pushedSamp[kSampSlots] = {};

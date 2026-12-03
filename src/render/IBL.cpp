@@ -1,11 +1,9 @@
-#if !PM_VULKAN   // the Direct3D 11 backend; the Vulkan one is IBLVk.cpp
+// IBL.cpp - image based lighting. See IBL.h.
 #include "IBL.h"
 #include <cmath>
 #include <algorithm>
 
 namespace pm {
-
-template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
 // Must match cbuffer CBIbl in ibl.hlsl and pbr.hlsli.
 struct CBIblGPU {
@@ -33,42 +31,11 @@ static bool skyMoved(const SkyState& a, const SkyState& b) {
 }
 
 // ---------------------------------------------------------------------------
-bool IBL::init(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstring& shaderDir) {
-    m_dev = dev; m_ctx = ctx; m_shaderDir = shaderDir;
-
-    {
-        D3D11_RASTERIZER_DESC rd = {};
-        rd.FillMode = D3D11_FILL_SOLID;
-        rd.CullMode = D3D11_CULL_NONE;
-        rd.DepthClipEnable = FALSE;
-        m_dev->CreateRasterizerState(&rd, &m_rs);
-    }
-    {
-        D3D11_DEPTH_STENCIL_DESC dd = {};
-        dd.DepthEnable = FALSE;
-        dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-        m_dev->CreateDepthStencilState(&dd, &m_dsOff);
-    }
-    {
-        D3D11_BLEND_DESC bd = {};
-        bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-        m_dev->CreateBlendState(&bd, &m_bsOpaque);
-    }
-    {
-        D3D11_SAMPLER_DESC sd = {};
-        sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-        sd.MaxLOD = D3D11_FLOAT32_MAX;
-        m_dev->CreateSamplerState(&sd, &m_samp);
-    }
-    {
-        D3D11_BUFFER_DESC bd = {};
-        bd.ByteWidth = sizeof(CBIblGPU);
-        bd.Usage = D3D11_USAGE_DYNAMIC;
-        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        m_dev->CreateBuffer(&bd, nullptr, &m_cb);
-    }
+bool IBL::init(gpu::Device* dev, gpu::Device*, const std::wstring& shaderDir) {
+    m_dev = dev; m_shaderDir = shaderDir;
+    gpu::SamplerDesc sd;                 // trilinear, clamped
+    m_samp = m_dev->sampler(sd);
+    m_cb = m_dev->createConstantBuffer(sizeof(CBIblGPU));
 
     if (!createResources()) return false;
     if (!reloadShaders()) return false;
@@ -78,116 +45,33 @@ bool IBL::init(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstring& 
 }
 
 bool IBL::createResources() {
+    gpu::TextureDesc td;
+    td.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    td.usage = gpu::UsageSampled | gpu::UsageColor;
+    td.layers = 6;
+    td.cube = true;
+
     // ---- sky capture: full mip chain, because the prefilter picks a mip per
     // sample to keep the sun disc from sparkling through the rough levels ----
-    {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = kSkySize;
-        td.MipLevels = 0;
-        td.ArraySize = 6;
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        td.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE | D3D11_RESOURCE_MISC_GENERATE_MIPS;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_skyTex))) {
-            m_err = "ibl: sky cube creation failed"; return false;
-        }
-        D3D11_SHADER_RESOURCE_VIEW_DESC sv = {};
-        sv.Format = td.Format;
-        sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
-        sv.TextureCube.MipLevels = (UINT)-1;
-        m_dev->CreateShaderResourceView(m_skyTex, &sv, &m_skySRV);
-
-        for (int f = 0; f < 6; ++f) {
-            D3D11_RENDER_TARGET_VIEW_DESC rv = {};
-            rv.Format = td.Format;
-            rv.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
-            rv.Texture2DArray.MipSlice = 0;
-            rv.Texture2DArray.FirstArraySlice = (UINT)f;
-            rv.Texture2DArray.ArraySize = 1;
-            m_dev->CreateRenderTargetView(m_skyTex, &rv, &m_skyRTV[f]);
-        }
-    }
+    td.width = td.height = kSkySize; td.mips = 0;
+    m_skyTex = m_dev->createTexture(td);
 
     // ---- prefiltered specular: one mip per roughness step ----
-    {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = kSpecSize;
-        td.MipLevels = kSpecMips;
-        td.ArraySize = 6;
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        td.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_specTex))) {
-            m_err = "ibl: specular cube creation failed"; return false;
-        }
-        D3D11_SHADER_RESOURCE_VIEW_DESC sv = {};
-        sv.Format = td.Format;
-        sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
-        sv.TextureCube.MipLevels = kSpecMips;
-        m_dev->CreateShaderResourceView(m_specTex, &sv, &m_specSRV);
-
-        for (int m = 0; m < kSpecMips; ++m)
-            for (int f = 0; f < 6; ++f) {
-                D3D11_RENDER_TARGET_VIEW_DESC rv = {};
-                rv.Format = td.Format;
-                rv.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
-                rv.Texture2DArray.MipSlice = (UINT)m;
-                rv.Texture2DArray.FirstArraySlice = (UINT)f;
-                rv.Texture2DArray.ArraySize = 1;
-                m_dev->CreateRenderTargetView(m_specTex, &rv, &m_specRTV[m][f]);
-            }
-    }
+    td.width = td.height = kSpecSize; td.mips = kSpecMips;
+    m_specTex = m_dev->createTexture(td);
 
     // ---- irradiance: tiny, because a cosine convolution has no detail left ----
-    {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = kIrrSize;
-        td.MipLevels = 1;
-        td.ArraySize = 6;
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        td.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_irrTex))) {
-            m_err = "ibl: irradiance cube creation failed"; return false;
-        }
-        D3D11_SHADER_RESOURCE_VIEW_DESC sv = {};
-        sv.Format = td.Format;
-        sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
-        sv.TextureCube.MipLevels = 1;
-        m_dev->CreateShaderResourceView(m_irrTex, &sv, &m_irrSRV);
-
-        for (int f = 0; f < 6; ++f) {
-            D3D11_RENDER_TARGET_VIEW_DESC rv = {};
-            rv.Format = td.Format;
-            rv.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2DARRAY;
-            rv.Texture2DArray.MipSlice = 0;
-            rv.Texture2DArray.FirstArraySlice = (UINT)f;
-            rv.Texture2DArray.ArraySize = 1;
-            m_dev->CreateRenderTargetView(m_irrTex, &rv, &m_irrRTV[f]);
-        }
-    }
+    td.width = td.height = kIrrSize; td.mips = 1;
+    m_irrTex = m_dev->createTexture(td);
 
     // ---- BRDF LUT ----
-    {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = kLutSize;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R16G16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_lutTex))) {
-            m_err = "ibl: BRDF LUT creation failed"; return false;
-        }
-        m_dev->CreateShaderResourceView(m_lutTex, nullptr, &m_lutSRV);
-        m_dev->CreateRenderTargetView(m_lutTex, nullptr, &m_lutRTV);
-    }
+    gpu::TextureDesc lt;
+    lt.width = lt.height = kLutSize;
+    lt.format = VK_FORMAT_R16G16_SFLOAT;
+    lt.usage = gpu::UsageSampled | gpu::UsageColor;
+    m_lutTex = m_dev->createTexture(lt);
+
+    if (!m_skyTex || !m_specTex || !m_irrTex || !m_lutTex) { m_err = "ibl: texture creation failed"; return false; }
     return true;
 }
 
@@ -206,24 +90,19 @@ bool IBL::reloadShaders() {
     m_err.clear();
 
     // The LUT only depends on the BRDF, but the BRDF just changed under it.
-    if (m_lutRTV) buildBrdfLut();
+    if (m_lutTex) buildBrdfLut();
     m_haveCapture = false;      // force a recapture with the new shaders
     return true;
 }
 
 void IBL::shutdown() {
-    for (int f = 0; f < 6; ++f) { safeRelease(m_skyRTV[f]); safeRelease(m_irrRTV[f]); }
-    for (int m = 0; m < kSpecMips; ++m)
-        for (int f = 0; f < 6; ++f) safeRelease(m_specRTV[m][f]);
-    safeRelease(m_skySRV);  safeRelease(m_skyTex);
-    safeRelease(m_specSRV); safeRelease(m_specTex);
-    safeRelease(m_irrSRV);  safeRelease(m_irrTex);
-    safeRelease(m_lutRTV);  safeRelease(m_lutSRV); safeRelease(m_lutTex);
+    for (gpu::Texture** t : { &m_skyTex, &m_specTex, &m_irrTex, &m_lutTex })
+        if (*t) { (*t)->release(); *t = nullptr; }
     m_progSkyFace.release(); m_progPrefilter.release();
     m_progIrradiance.release(); m_progLut.release();
-    safeRelease(m_cb); safeRelease(m_rs); safeRelease(m_dsOff);
-    safeRelease(m_bsOpaque); safeRelease(m_samp);
-    m_dev = nullptr; m_ctx = nullptr;
+    if (m_cb) { m_cb->release(); m_cb = nullptr; }
+    m_samp = nullptr;
+    m_dev = nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -235,85 +114,65 @@ void IBL::setGenConstants(int face, float roughness, float sourceMip, float sour
     c.gen[3] = sourceSize;
     c.params[0] = (float)m_specMips;
     c.params[1] = 1.0f;
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (SUCCEEDED(m_ctx->Map(m_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, &c, sizeof(c));
-        m_ctx->Unmap(m_cb, 0);
-    }
+    m_cb->update(&c, sizeof(c));
 }
 
-void IBL::pass(ID3D11RenderTargetView* rtv, int w, int h, const GpuProgram& prog) {
-    m_ctx->OMSetRenderTargets(1, &rtv, nullptr);
-    D3D11_VIEWPORT vp = {};
-    vp.Width = (float)w; vp.Height = (float)h; vp.MaxDepth = 1.0f;
-    m_ctx->RSSetViewports(1, &vp);
-    m_ctx->VSSetShader(prog.vs, nullptr, 0);
-    m_ctx->PSSetShader(prog.ps, nullptr, 0);
-    m_ctx->Draw(3, 0);
+// A full screen triangle into one face of one mip. Nothing here reads depth,
+// blends or culls.
+void IBL::pass(gpu::View* rtv, int w, int h, const GpuProgram& prog) {
+    m_dev->setRenderTargets(&rtv, 1, nullptr);
+    m_dev->setViewport(0, 0, (float)w, (float)h);
+    m_dev->setProgram(prog.prog);
+    m_dev->draw(3);
+}
 
-    // Same rule as in PostFX: the output of one pass is the input of the next,
-    // and D3D11 drops a shader resource binding that is still bound for output.
-    ID3D11RenderTargetView* noRTV[1] = { nullptr };
-    m_ctx->OMSetRenderTargets(1, noRTV, nullptr);
+static void fullscreenState(gpu::Device* dev) {
+    gpu::RasterState rs; rs.cull = VK_CULL_MODE_NONE;
+    dev->setRaster(rs);
+    gpu::DepthState ds; ds.test = false; ds.write = false;
+    dev->setDepth(ds);
+    dev->setBlend(gpu::Blend::Opaque);
+    dev->setTopology(gpu::Topology::Triangles);
 }
 
 void IBL::buildBrdfLut() {
-    if (!m_progLut.ps) return;
-    ID3D11Buffer* noVB[1] = { nullptr };
-    UINT zero = 0;
-    m_ctx->IASetInputLayout(nullptr);
-    m_ctx->IASetVertexBuffers(0, 1, noVB, &zero, &zero);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->RSSetState(m_rs);
-    m_ctx->OMSetDepthStencilState(m_dsOff, 0);
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
-    m_ctx->PSSetConstantBuffers(5, 1, &m_cb);
+    if (!m_progLut.prog) return;
+    fullscreenState(m_dev);
+    m_dev->setCB(5, m_cb);
     setGenConstants(0, 0.0f, 0.0f, (float)kSkySize);
-    pass(m_lutRTV, kLutSize, kLutSize, m_progLut);
+    pass(m_lutTex->target(), kLutSize, kLutSize, m_progLut);
 }
 
 bool IBL::update(const SkyState& sky, bool force) {
-    if (!m_progSkyFace.ps) return false;
+    if (!m_progSkyFace.prog) return false;
     if (!force && m_haveCapture && !skyMoved(sky, m_captured)) return false;
 
     m_captured = sky;
     m_haveCapture = true;
     ++m_rebuilds;
 
-    ID3D11Buffer* noVB[1] = { nullptr };
-    UINT zero = 0;
-    ID3D11ShaderResourceView* none = nullptr;
-
-    m_ctx->IASetInputLayout(nullptr);
-    m_ctx->IASetVertexBuffers(0, 1, noVB, &zero, &zero);
-    m_ctx->IASetIndexBuffer(nullptr, DXGI_FORMAT_R32_UINT, 0);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->RSSetState(m_rs);
-    m_ctx->OMSetDepthStencilState(m_dsOff, 0);
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
-    m_ctx->PSSetSamplers(1, 1, &m_samp);
-    m_ctx->PSSetConstantBuffers(5, 1, &m_cb);
+    fullscreenState(m_dev);
+    m_dev->setSampler(1, m_samp);
+    m_dev->setCB(5, m_cb);
 
     // ---- 1. capture the sky into a cube ----
     // The frame and weather constant buffers are already bound by the renderer,
     // so this really is the same skyColour() the background is drawn with.
-    m_ctx->PSSetShaderResources(4, 1, &none);
+    m_dev->setTexture(4, nullptr);
     for (int f = 0; f < 6; ++f) {
         setGenConstants(f, 0.0f, 0.0f, (float)kSkySize);
-        pass(m_skyRTV[f], kSkySize, kSkySize, m_progSkyFace);
+        pass(m_skyTex->target(0, (uint32_t)f), kSkySize, kSkySize, m_progSkyFace);
     }
-    m_ctx->GenerateMips(m_skySRV);
+    m_dev->generateMips(m_skyTex);
 
     // ---- 2. prefilter, roughness rising with the mip ----
-    m_ctx->PSSetShaderResources(4, 1, &m_skySRV);
+    m_dev->setTexture(4, m_skyTex->srv());
     for (int m = 0; m < m_specMips; ++m) {
         const float roughness = (m_specMips > 1) ? (float)m / (float)(m_specMips - 1) : 0.0f;
         const int size = std::max(1, kSpecSize >> m);
         for (int f = 0; f < 6; ++f) {
             setGenConstants(f, roughness, 0.0f, (float)kSkySize);
-            pass(m_specRTV[m][f], size, size, m_progPrefilter);
+            pass(m_specTex->target((uint32_t)m, (uint32_t)f), size, size, m_progPrefilter);
         }
     }
 
@@ -323,10 +182,10 @@ bool IBL::update(const SkyState& sky, bool force) {
     // free of noise.
     for (int f = 0; f < 6; ++f) {
         setGenConstants(f, 0.0f, 2.0f, (float)kSkySize);
-        pass(m_irrRTV[f], kIrrSize, kIrrSize, m_progIrradiance);
+        pass(m_irrTex->target(0, (uint32_t)f), kIrrSize, kIrrSize, m_progIrradiance);
     }
 
-    m_ctx->PSSetShaderResources(4, 1, &none);
+    m_dev->setTexture(4, nullptr);
     return true;
 }
 
@@ -336,17 +195,12 @@ void IBL::bindForShading(float intensity) {
     c.gen[3] = (float)kSkySize;
     c.params[0] = (float)m_specMips;
     c.params[1] = intensity;
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (SUCCEEDED(m_ctx->Map(m_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, &c, sizeof(c));
-        m_ctx->Unmap(m_cb, 0);
-    }
-    ID3D11ShaderResourceView* srvs[3] = { m_irrSRV, m_specSRV, m_lutSRV };
-    m_ctx->PSSetShaderResources(1, 3, srvs);
-    m_ctx->PSSetSamplers(1, 1, &m_samp);
-    m_ctx->PSSetConstantBuffers(5, 1, &m_cb);
+    m_cb->update(&c, sizeof(c));
+    m_dev->setTexture(1, m_irrTex->srv());
+    m_dev->setTexture(2, m_specTex->srv());
+    m_dev->setTexture(3, m_lutTex->srv());
+    m_dev->setSampler(1, m_samp);
+    m_dev->setCB(5, m_cb);
 }
 
 } // namespace pm
-
-#endif // !PM_VULKAN

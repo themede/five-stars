@@ -1,10 +1,9 @@
-#if !PM_VULKAN   // the Direct3D 11 backend; the Vulkan one is SSAOVk.cpp
+// SSAO.cpp - depth prepass targets, ambient occlusion and contact shadows.
+// See SSAO.h.
 #include "SSAO.h"
 #include <algorithm>
 
 namespace pm {
-
-template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
 // Must match cbuffer CBAO in ao.hlsl.
 struct CBAOGPU {
@@ -12,63 +11,23 @@ struct CBAOGPU {
     float screen[4];   // xy 1/size, zw size
 };
 
-bool SSAO::init(ID3D11Device* dev, ID3D11DeviceContext* ctx,
-                const std::wstring& shaderDir, int width, int height, int samples) {
-    m_dev = dev; m_ctx = ctx; m_shaderDir = shaderDir;
+bool SSAO::init(gpu::Device* dev, gpu::Device*, const std::wstring& shaderDir, int width, int height, int samples) {
+    m_dev = dev; m_shaderDir = shaderDir;
     m_samples = std::max(1, samples);
 
-    {
-        D3D11_RASTERIZER_DESC rd = {};
-        rd.FillMode = D3D11_FILL_SOLID;
-        rd.CullMode = D3D11_CULL_NONE;
-        rd.DepthClipEnable = FALSE;
-        m_dev->CreateRasterizerState(&rd, &m_rs);
-    }
-    {
-        D3D11_DEPTH_STENCIL_DESC dd = {};
-        dd.DepthEnable = FALSE;
-        dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-        m_dev->CreateDepthStencilState(&dd, &m_dsOff);
-    }
-    {
-        D3D11_BLEND_DESC bd = {};
-        bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-        m_dev->CreateBlendState(&bd, &m_bsOpaque);
-    }
-    {
-        // Point, not linear: a filtered normal or depth between two surfaces is
-        // a value that exists on neither of them, and the horizon search reacts
-        // to that as a hard occluder.
-        D3D11_SAMPLER_DESC sd = {};
-        sd.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
-        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-        sd.MaxLOD = D3D11_FLOAT32_MAX;
-        m_dev->CreateSamplerState(&sd, &m_samp);
-    }
-    {
-        D3D11_BUFFER_DESC bd = {};
-        bd.ByteWidth = sizeof(CBAOGPU);
-        bd.Usage = D3D11_USAGE_DYNAMIC;
-        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        m_dev->CreateBuffer(&bd, nullptr, &m_cb);
-    }
+    // Point, not linear: a filtered normal or depth between two surfaces is
+    // a value that exists on neither of them, and the horizon search reacts
+    // to that as a hard occluder.
+    gpu::SamplerDesc sd;
+    sd.filter = VK_FILTER_NEAREST; sd.mip = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    m_samp = m_dev->sampler(sd);
+    m_cb = m_dev->createConstantBuffer(sizeof(CBAOGPU));
     {
         const uint8_t white[4] = { 255, 255, 0, 255 };   // ao = 1, contact = 1
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = 1;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_IMMUTABLE;
-        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA sr = {};
-        sr.pSysMem = white;
-        sr.SysMemPitch = 4;
-        if (FAILED(m_dev->CreateTexture2D(&td, &sr, &m_whiteTex))) {
-            m_err = "ssao: white texture creation failed"; return false;
-        }
-        m_dev->CreateShaderResourceView(m_whiteTex, nullptr, &m_whiteSRV);
+        gpu::TextureDesc td;
+        const void* data[1] = { white };
+        m_whiteTex = m_dev->createTexture(td, data);
+        if (!m_whiteTex) { m_err = "ssao: white texture creation failed"; return false; }
     }
 
     if (!createTargets(width, height)) return false;
@@ -80,73 +39,32 @@ bool SSAO::createTargets(int width, int height) {
     m_width = std::max(1, width);
     m_height = std::max(1, height);
 
+    gpu::TextureDesc td;
+    td.width = (uint32_t)m_width; td.height = (uint32_t)m_height;
+    td.usage = gpu::UsageSampled | gpu::UsageColor;
+
     // ---- prepass: world normal in rgb, view depth in a ----
-    {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = (UINT)m_width; td.Height = (UINT)m_height;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;   // depth in metres needs the range
-        td.SampleDesc.Count = (UINT)m_samples;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_gbufTex))) {
-            m_err = "ssao: prepass target creation failed"; return false;
-        }
-        m_dev->CreateRenderTargetView(m_gbufTex, nullptr, &m_gbufRTV);
-
-        D3D11_SHADER_RESOURCE_VIEW_DESC sv = {};
-        sv.Format = td.Format;
-        if (m_samples > 1) {
-            sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
-        } else {
-            sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-            sv.Texture2D.MipLevels = 1;
-        }
-        m_dev->CreateShaderResourceView(m_gbufTex, &sv, &m_gbufSRV);
-    }
-
+    td.format = VK_FORMAT_R16G16B16A16_SFLOAT;   // depth in metres needs the range
+    td.samples = (uint32_t)m_samples;
+    m_gbufTex = m_dev->createTexture(td);
+    if (!m_gbufTex) { m_err = "ssao: prepass target creation failed"; return false; }
+    td.samples = 1;
     if (m_samples > 1) {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = (UINT)m_width; td.Height = (UINT)m_height;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_flatTex))) {
-            m_err = "ssao: prepass resolve target creation failed"; return false;
-        }
-        m_dev->CreateRenderTargetView(m_flatTex, nullptr, &m_flatRTV);
-        m_dev->CreateShaderResourceView(m_flatTex, nullptr, &m_flatSRV);
+        m_flatTex = m_dev->createTexture(td);
+        if (!m_flatTex) { m_err = "ssao: prepass resolve target creation failed"; return false; }
     }
 
     // ---- AO and its blurred copy ----
-    for (int i = 0; i < 2; ++i) {
-        ID3D11Texture2D** tex = i == 0 ? &m_aoTex : &m_blurTex;
-        ID3D11RenderTargetView** rtv = i == 0 ? &m_aoRTV : &m_blurRTV;
-        ID3D11ShaderResourceView** srv = i == 0 ? &m_aoSRV : &m_blurSRV;
-
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = (UINT)m_width; td.Height = (UINT)m_height;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, tex))) {
-            m_err = "ssao: AO target creation failed"; return false;
-        }
-        m_dev->CreateRenderTargetView(*tex, nullptr, rtv);
-        m_dev->CreateShaderResourceView(*tex, nullptr, srv);
-    }
+    td.format = VK_FORMAT_R8G8B8A8_UNORM;
+    m_aoTex = m_dev->createTexture(td);
+    m_blurTex = m_dev->createTexture(td);
+    if (!m_aoTex || !m_blurTex) { m_err = "ssao: AO target creation failed"; return false; }
     return true;
 }
 
 void SSAO::releaseTargets() {
-    safeRelease(m_gbufRTV); safeRelease(m_gbufSRV); safeRelease(m_gbufTex);
-    safeRelease(m_flatRTV); safeRelease(m_flatSRV); safeRelease(m_flatTex);
-    safeRelease(m_aoRTV);   safeRelease(m_aoSRV);   safeRelease(m_aoTex);
-    safeRelease(m_blurRTV); safeRelease(m_blurSRV); safeRelease(m_blurTex);
+    for (gpu::Texture** t : { &m_gbufTex, &m_flatTex, &m_aoTex, &m_blurTex })
+        if (*t) { (*t)->release(); *t = nullptr; }
 }
 
 bool SSAO::resize(int width, int height) {
@@ -172,27 +90,28 @@ bool SSAO::reloadShaders() {
 
 void SSAO::shutdown() {
     releaseTargets();
-    safeRelease(m_whiteSRV); safeRelease(m_whiteTex);
+    if (m_whiteTex) { m_whiteTex->release(); m_whiteTex = nullptr; }
     m_progResolve.release(); m_progAO.release(); m_progBlur.release();
-    safeRelease(m_cb); safeRelease(m_rs); safeRelease(m_dsOff);
-    safeRelease(m_bsOpaque); safeRelease(m_samp);
-    m_dev = nullptr; m_ctx = nullptr;
+    if (m_cb) { m_cb->release(); m_cb = nullptr; }
+    m_samp = nullptr;
+    m_dev = nullptr;
 }
 
-ID3D11ShaderResourceView* SSAO::geometrySRV() const {
+gpu::View* SSAO::geometrySRV() const {
     // Single sampled by construction: the resolve above flattens the MSAA copy
     // every frame, so a caller can Load() this without a per-sample path.
-    return (m_samples > 1) ? m_flatSRV : m_gbufSRV;
+    gpu::Texture* t = (m_samples > 1) ? m_flatTex : m_gbufTex;
+    return t ? t->srv() : nullptr;
 }
 
-ID3D11ShaderResourceView* SSAO::aoSRV() const {
+gpu::View* SSAO::aoSRV() const {
     // Always the full sized target, even when AO is off - it is cleared to white
     // instead. A 1x1 stand-in would look like the obvious saving and is a trap:
     // the shading pass reads this with Load(), which returns zero outside the
     // texture rather than clamping, so every pixel but one would come back
     // fully occluded.
-    if (!m_aoSRV) return m_whiteSRV;
-    return m_set.blur ? m_blurSRV : m_aoSRV;
+    if (!m_aoTex) return m_whiteTex ? m_whiteTex->srv() : nullptr;
+    return m_set.blur ? m_blurTex->srv() : m_aoTex->srv();
 }
 
 // ---------------------------------------------------------------------------
@@ -206,49 +125,27 @@ void SSAO::setConstants() {
     c.screen[1] = 1.0f / (float)m_height;
     c.screen[2] = (float)m_width;
     c.screen[3] = (float)m_height;
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (SUCCEEDED(m_ctx->Map(m_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, &c, sizeof(c));
-        m_ctx->Unmap(m_cb, 0);
-    }
+    m_cb->update(&c, sizeof(c));
 }
 
-void SSAO::pass(ID3D11RenderTargetView* rtv, int w, int h, const GpuProgram& prog) {
-    m_ctx->OMSetRenderTargets(1, &rtv, nullptr);
-    D3D11_VIEWPORT vp = {};
-    vp.Width = (float)w; vp.Height = (float)h; vp.MaxDepth = 1.0f;
-    m_ctx->RSSetViewports(1, &vp);
-    m_ctx->VSSetShader(prog.vs, nullptr, 0);
-    m_ctx->PSSetShader(prog.ps, nullptr, 0);
-    m_ctx->Draw(3, 0);
-
-    ID3D11RenderTargetView* noRTV[1] = { nullptr };
-    m_ctx->OMSetRenderTargets(1, noRTV, nullptr);
+void SSAO::pass(gpu::View* rtv, int w, int h, const GpuProgram& prog) {
+    m_dev->setRenderTargets(&rtv, 1, nullptr);
+    m_dev->setViewport(0, 0, (float)w, (float)h);
+    m_dev->setProgram(prog.prog);
+    m_dev->draw(3);
 }
 
 void SSAO::compute() {
-    if (!m_progAO.ps) return;
+    if (!m_progAO.prog) return;
 
-    // The prepass target is still bound for output here, exactly as in PostFX:
-    // release it before anything binds it for reading, or D3D11 silently drops
-    // the shader resource binding and every pass below samples black.
-    ID3D11RenderTargetView* noRTV[1] = { nullptr };
-    m_ctx->OMSetRenderTargets(1, noRTV, nullptr);
-
-    ID3D11Buffer* noVB[1] = { nullptr };
-    UINT zero = 0;
-    ID3D11ShaderResourceView* none = nullptr;
-
-    m_ctx->IASetInputLayout(nullptr);
-    m_ctx->IASetVertexBuffers(0, 1, noVB, &zero, &zero);
-    m_ctx->IASetIndexBuffer(nullptr, DXGI_FORMAT_R32_UINT, 0);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->RSSetState(m_rs);
-    m_ctx->OMSetDepthStencilState(m_dsOff, 0);
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
-    m_ctx->PSSetSamplers(1, 1, &m_samp);
-    m_ctx->PSSetConstantBuffers(10, 1, &m_cb);   // b10: b6 is the water
+    gpu::RasterState rs; rs.cull = VK_CULL_MODE_NONE;
+    m_dev->setRaster(rs);
+    gpu::DepthState ds; ds.test = false; ds.write = false;
+    m_dev->setDepth(ds);
+    m_dev->setBlend(gpu::Blend::Opaque);
+    m_dev->setTopology(gpu::Topology::Triangles);
+    m_dev->setSampler(1, m_samp);
+    m_dev->setCB(10, m_cb);   // b10: b6 is the water
     setConstants();
 
     // ---- 1. flatten the multisampled prepass ----
@@ -256,32 +153,30 @@ void SSAO::compute() {
     // AO pass's input any more, the weather particles read it to fade out
     // where they meet solid geometry.
     if (m_samples > 1) {
-        m_ctx->PSSetShaderResources(3, 1, &m_gbufSRV);
-        pass(m_flatRTV, m_width, m_height, m_progResolve);
-        m_ctx->PSSetShaderResources(3, 1, &none);
+        m_dev->setTexture(3, m_gbufTex->srv());
+        pass(m_flatTex->target(), m_width, m_height, m_progResolve);
+        m_dev->setTexture(3, nullptr);
     }
-    ID3D11ShaderResourceView* geo = geometrySRV();
+    gpu::View* geo = geometrySRV();
 
     if (!m_set.enabled) {
         const float unoccluded[4] = { 1.0f, 1.0f, 0.0f, 1.0f };
-        m_ctx->ClearRenderTargetView(m_aoRTV, unoccluded);
-        m_ctx->ClearRenderTargetView(m_blurRTV, unoccluded);
+        m_dev->clearColor(m_aoTex->target(), unoccluded);
+        m_dev->clearColor(m_blurTex->target(), unoccluded);
         return;
     }
 
     // ---- 2. AO and contact shadows ----
-    m_ctx->PSSetShaderResources(2, 1, &geo);
-    pass(m_aoRTV, m_width, m_height, m_progAO);
+    m_dev->setTexture(2, geo);
+    pass(m_aoTex->target(), m_width, m_height, m_progAO);
 
     // ---- 3. depth aware blur ----
     if (m_set.blur) {
-        m_ctx->PSSetShaderResources(4, 1, &m_aoSRV);
-        pass(m_blurRTV, m_width, m_height, m_progBlur);
-        m_ctx->PSSetShaderResources(4, 1, &none);
+        m_dev->setTexture(4, m_aoTex->srv());
+        pass(m_blurTex->target(), m_width, m_height, m_progBlur);
+        m_dev->setTexture(4, nullptr);
     }
-    m_ctx->PSSetShaderResources(2, 1, &none);
+    m_dev->setTexture(2, nullptr);
 }
 
 } // namespace pm
-
-#endif // !PM_VULKAN

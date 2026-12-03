@@ -15,7 +15,11 @@ if not exist "%OUT%\core" mkdir "%OUT%\core"
 if not exist "%OUT%\recipes" mkdir "%OUT%\recipes"
 set "SH=%HERE%..\shaders\"
 set "SH=%SH:\=/%"
-set BASE=/nologo /c /std:c++17 /EHsc /O2 /bigobj /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN
+rem Vulkan headers: VULKAN_SDK, else the newest C:\VulkanSDK\*. The loader and
+rem dxcompiler.dll are opened at run time, so nothing from the SDK is linked.
+if not defined VULKAN_SDK for /d %%d in ("C:\VulkanSDK\*") do set "VULKAN_SDK=%%d"
+if not exist "%VULKAN_SDK%\Include\vulkan\vulkan.h" (echo [forge] Vulkan SDK not found, set VULKAN_SDK & exit /b 1)
+set BASE=/nologo /c /std:c++17 /EHsc /O2 /bigobj /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I"%VULKAN_SDK%\Include"
 rem The core and the recipes use /fp:fast: the shipped soldier maps were baked with it.
 set FAST=%BASE% /W3 /fp:fast
 
@@ -25,7 +29,7 @@ if /i "%1"=="tests" goto libs
 goto recipes
 
 :libs
-cl %BASE% /W0 /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\render\Renderer.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\anim\Skeleton.cpp" "%R%\game\Physique.cpp" /Fo"%OUT%\engine\\" || exit /b 1
+cl %BASE% /W0 /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\gpu\Vk.cpp" "%R%\gpu\Gfx.cpp" "%R%\render\Renderer.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\anim\Skeleton.cpp" "%R%\game\Physique.cpp" /Fo"%OUT%\engine\\" || exit /b 1
 lib /nologo /OUT:"%OUT%\forge_engine.lib" "%OUT%\engine\*.obj" || exit /b 1
 cl %FAST% /MP "%HERE%core\*.cpp" "%HERE%lib\parts\*.cpp" /Fo"%OUT%\core\\" || exit /b 1
 lib /nologo /OUT:"%OUT%\forge_core.lib" "%OUT%\core\*.obj" || exit /b 1
@@ -46,7 +50,7 @@ exit /b 0
 :tests
 for %%f in ("%HERE%tests\*.cpp") do (
     cl %FAST% "%%f" /Fo"%OUT%\recipes\test_%%~nf.obj" || exit /b 1
-    link /nologo /SUBSYSTEM:CONSOLE "%OUT%\recipes\test_%%~nf.obj" "%OUT%\forge_core.lib" "%OUT%\forge_engine.lib" /OUT:"%OUT%\forge_test_%%~nf.exe" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib || exit /b 1
+    link /nologo /SUBSYSTEM:CONSOLE "%OUT%\recipes\test_%%~nf.obj" "%OUT%\forge_core.lib" "%OUT%\forge_engine.lib" /OUT:"%OUT%\forge_test_%%~nf.exe" user32.lib gdi32.lib || exit /b 1
     echo [forge] forge_test_%%~nf.exe
 )
 exit /b 0
@@ -54,6 +58,6 @@ exit /b 0
 :one
 set FOUND=1
 cl %FAST% "%~1" /Fo"%OUT%\recipes\%2.obj" || exit /b 1
-link /nologo /SUBSYSTEM:CONSOLE "%OUT%\recipes\%2.obj" "%OUT%\forge_core.lib" "%OUT%\forge_engine.lib" /OUT:"%OUT%\forge_%2.exe" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib || exit /b 1
+link /nologo /SUBSYSTEM:CONSOLE "%OUT%\recipes\%2.obj" "%OUT%\forge_core.lib" "%OUT%\forge_engine.lib" /OUT:"%OUT%\forge_%2.exe" user32.lib gdi32.lib || exit /b 1
 echo [forge] forge_%2.exe
 exit /b 0

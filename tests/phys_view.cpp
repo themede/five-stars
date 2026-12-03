@@ -43,7 +43,7 @@
 //       src\world\City.cpp src\world\Roads.cpp src\world\Sidewalks.cpp
 //       src\world\Ground.cpp src\world\Water.cpp
 //       /Fobuild\tobj\ /Fe:build\phys_view.exe
-//       /link d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib
+//       /link user32.lib gdi32.lib
 // =============================================================================
 #include <cstdio>
 #include <cmath>

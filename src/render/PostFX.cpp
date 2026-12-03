@@ -1,11 +1,10 @@
-#if !PM_VULKAN   // the Direct3D 11 backend; the Vulkan one is PostFXVk.cpp
+// PostFX.cpp - the HDR back end. See PostFX.h.
 #include "PostFX.h"
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 
 namespace pm {
-
-template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
 const char* tonemapperName(Tonemapper t) {
     switch (t) {
@@ -16,8 +15,6 @@ const char* tonemapperName(Tonemapper t) {
     }
 }
 
-// Must match cbuffer CBPost in post.hlsl. Four float4 registers, no padding
-// needed because every member lands inside one.
 // Must match cbuffer CBCamera in post.hlsl.
 struct CBCameraGPU {
     Mat4  prevViewProj;
@@ -32,6 +29,8 @@ struct CBCameraGPU {
     float taa[4];     // xy jitter in uv, z history feedback, w unused
 };
 
+// Must match cbuffer CBPost in post.hlsl. Five float4 registers, no padding
+// needed because every member lands inside one.
 struct CBPostGPU {
     float texel[2];
     float bloomStrength;
@@ -58,147 +57,62 @@ struct CBPostGPU {
     float sceneEV;
 };
 
-// ---------------------------------------------------------------------------
-bool PostFX::init(ID3D11Device* dev, ID3D11DeviceContext* ctx,
-                  const std::wstring& shaderDir, int width, int height,
-                  int maxSamples) {
-    m_dev = dev; m_ctx = ctx; m_shaderDir = shaderDir;
+template <class T> static void releaseTex(T*& t) { if (t) { t->release(); t = nullptr; } }
 
-    // How much MSAA the device will give us on a float target. The swap chain
-    // itself is single sampled now: multisampling belongs to the HDR buffer,
+// ---------------------------------------------------------------------------
+bool PostFX::init(gpu::Device* dev, gpu::Device*, const std::wstring& shaderDir, int width, int height, int maxSamples) {
+    m_dev = dev; m_shaderDir = shaderDir;
+
+    // How much MSAA the device will give us on a float target. The back buffer
+    // itself is single sampled: multisampling belongs to the HDR buffer,
     // because resolving after tone mapping is what would throw the extra range
     // away again.
     m_samples = 1;
-    for (int want = (maxSamples > 4 ? 4 : maxSamples); want >= 2; want >>= 1) {
-        UINT quality = 0;
-        if (SUCCEEDED(dev->CheckMultisampleQualityLevels(DXGI_FORMAT_R16G16B16A16_FLOAT,
-                                                         (UINT)want, &quality)) && quality > 0) {
-            m_samples = want;
-            break;
-        }
-    }
+    const int cap = (int)m_dev->maxSamples(VK_FORMAT_R16G16B16A16_SFLOAT);
+    for (int want = (maxSamples > 4 ? 4 : maxSamples); want >= 2; want >>= 1)
+        if (want <= cap) { m_samples = want; break; }
 
-    // ---- states ----
-    {
-        D3D11_RASTERIZER_DESC rd = {};
-        rd.FillMode = D3D11_FILL_SOLID;
-        rd.CullMode = D3D11_CULL_NONE;
-        rd.DepthClipEnable = FALSE;
-        m_dev->CreateRasterizerState(&rd, &m_rs);
-    }
-    {
-        D3D11_DEPTH_STENCIL_DESC dd = {};
-        dd.DepthEnable = FALSE;
-        dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-        m_dev->CreateDepthStencilState(&dd, &m_dsOff);
-    }
-    {
-        D3D11_BLEND_DESC bd = {};
-        bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-        m_dev->CreateBlendState(&bd, &m_bsOpaque);
-
-        bd.RenderTarget[0].BlendEnable = TRUE;
-        bd.RenderTarget[0].SrcBlend  = D3D11_BLEND_ONE;
-        bd.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
-        bd.RenderTarget[0].BlendOp   = D3D11_BLEND_OP_ADD;
-        bd.RenderTarget[0].SrcBlendAlpha  = D3D11_BLEND_ONE;
-        bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
-        bd.RenderTarget[0].BlendOpAlpha   = D3D11_BLEND_OP_ADD;
-        m_dev->CreateBlendState(&bd, &m_bsAdd);
-    }
-    {
-        D3D11_SAMPLER_DESC sd = {};
-        sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-        sd.MaxLOD = D3D11_FLOAT32_MAX;
-        m_dev->CreateSamplerState(&sd, &m_sampLinear);
-    }
-    {
-        D3D11_BUFFER_DESC bd = {};
-        bd.ByteWidth = sizeof(CBPostGPU);
-        bd.Usage = D3D11_USAGE_DYNAMIC;
-        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-        m_dev->CreateBuffer(&bd, nullptr, &m_cb);
-
-        bd.ByteWidth = sizeof(CBCameraGPU);
-        m_dev->CreateBuffer(&bd, nullptr, &m_cbCamera);
-    }
+    gpu::SamplerDesc sd;                 // trilinear, clamped
+    m_sampLinear = m_dev->sampler(sd);
+    m_cb = m_dev->createConstantBuffer(sizeof(CBPostGPU));
+    m_cbCamera = m_dev->createConstantBuffer(sizeof(CBCameraGPU));
 
     // A 1x1 black texture stands in for the bloom pyramid when bloom is off, so
     // the composite pass needs no second permutation.
     {
         const uint16_t zero[4] = { 0, 0, 0, 0 };   // half precision zeroes
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = 1;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_IMMUTABLE;
-        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA sr = {};
-        sr.pSysMem = zero;
-        sr.SysMemPitch = sizeof(zero);
-        if (FAILED(m_dev->CreateTexture2D(&td, &sr, &m_blackTex))) {
-            m_err = "post: black texture creation failed"; return false;
-        }
-        m_dev->CreateShaderResourceView(m_blackTex, nullptr, &m_blackSRV);
+        gpu::TextureDesc td; td.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+        const void* data[1] = { zero };
+        m_blackTex = m_dev->createTexture(td, data);
+        if (!m_blackTex) { m_err = "post: black texture creation failed"; return false; }
     }
 
-    // ---- metering: a 256x256 log luminance pyramid, averaged by GenerateMips ----
+    // ---- metering: a 256x256 log luminance pyramid, averaged by its mips ----
     {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = kLumSize;
-        td.MipLevels = 0;                    // 0 = full chain down to 1x1
-        td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_lumTex))) {
-            m_err = "post: luminance texture creation failed"; return false;
-        }
-        D3D11_TEXTURE2D_DESC got;
-        m_lumTex->GetDesc(&got);
-        m_lumMips = (int)got.MipLevels;
-
-        D3D11_RENDER_TARGET_VIEW_DESC rv = {};
-        rv.Format = DXGI_FORMAT_R16_FLOAT;
-        rv.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
-        rv.Texture2D.MipSlice = 0;
-        m_dev->CreateRenderTargetView(m_lumTex, &rv, &m_lumRTV);
-        m_dev->CreateShaderResourceView(m_lumTex, nullptr, &m_lumSRV);
+        gpu::TextureDesc td;
+        td.width = td.height = kLumSize;
+        td.mips = 0;                        // 0 = full chain down to 1x1
+        td.format = VK_FORMAT_R16_SFLOAT;
+        td.usage = gpu::UsageSampled | gpu::UsageColor;
+        m_lumTex = m_dev->createTexture(td);
+        if (!m_lumTex) { m_err = "post: luminance texture creation failed"; return false; }
+        m_lumMips = (int)m_lumTex->desc().mips;
     }
 
     // ---- adapted exposure: two 1x1 pixels, ping ponged ----
     for (int i = 0; i < 2; ++i) {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = 1;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R32_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_adaptTex[i]))) {
-            m_err = "post: adaptation texture creation failed"; return false;
-        }
-        m_dev->CreateRenderTargetView(m_adaptTex[i], nullptr, &m_adaptRTV[i]);
-        m_dev->CreateShaderResourceView(m_adaptTex[i], nullptr, &m_adaptSRV[i]);
-
+        gpu::TextureDesc td;
+        td.format = VK_FORMAT_R32_SFLOAT;
+        td.usage = gpu::UsageSampled | gpu::UsageColor;
+        m_adaptTex[i] = m_dev->createTexture(td);
+        if (!m_adaptTex[i]) { m_err = "post: adaptation texture creation failed"; return false; }
         // start already adapted to middle grey, so frame one is not a flash
         const float grey[4] = { -2.474f, 0.0f, 0.0f, 0.0f };   // log2(0.18)
-        m_ctx->ClearRenderTargetView(m_adaptRTV[i], grey);
+        m_dev->clearColor(m_adaptTex[i]->target(), grey);
     }
-    {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = td.Height = 1;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R32_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_STAGING;
-        td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        m_dev->CreateTexture2D(&td, nullptr, &m_readbackTex);
+    for (int i = 0; i < gpu::kFrames; ++i) {
+        m_readback[i] = m_dev->createBuffer(4, gpu::BufReadback);
+        m_readbackFrame[i] = ~0ull;
     }
 
     if (!createTargets(width, height)) return false;
@@ -210,7 +124,8 @@ bool PostFX::reloadShaders() {
     const std::wstring path = m_shaderDir + L"post.hlsl";
     GpuProgram resolve, lum, adapt, pre, down, up, comp;
 
-    if (!compileGpuProgram(m_dev, path, "VSFullscreen", "PSResolve",        nullptr, 0, resolve, m_err)) return false;
+    if (m_samples > 1 &&
+        !compileGpuProgram(m_dev, path, "VSFullscreen", "PSResolve",        nullptr, 0, resolve, m_err)) return false;
     if (!compileGpuProgram(m_dev, path, "VSFullscreen", "PSLuminance",      nullptr, 0, lum,     m_err)) return false;
     if (!compileGpuProgram(m_dev, path, "VSFullscreen", "PSAdapt",          nullptr, 0, adapt,   m_err)) return false;
     if (!compileGpuProgram(m_dev, path, "VSFullscreen", "PSBloomPrefilter", nullptr, 0, pre,     m_err)) return false;
@@ -229,7 +144,7 @@ bool PostFX::reloadShaders() {
     m_progDof.release();        m_progDof        = dof;
     m_progSsr.release();        m_progSsr        = ssr;
 
-    m_progResolve.release();   m_progResolve   = resolve;
+    if (m_samples > 1) { m_progResolve.release(); m_progResolve = resolve; }
     m_progLum.release();       m_progLum       = lum;
     m_progAdapt.release();     m_progAdapt     = adapt;
     m_progPrefilter.release(); m_progPrefilter = pre;
@@ -244,80 +159,34 @@ bool PostFX::createTargets(int width, int height) {
     m_width = std::max(1, width);
     m_height = std::max(1, height);
 
-    // ---- scene colour ----
-    {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = m_width; td.Height = m_height;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        td.SampleDesc.Count = (UINT)m_samples;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_hdrTex))) {
-            m_err = "post: HDR target creation failed"; return false;
-        }
-        m_dev->CreateRenderTargetView(m_hdrTex, nullptr, &m_hdrRTV);
+    gpu::TextureDesc td;
+    td.width = (uint32_t)m_width; td.height = (uint32_t)m_height;
+    td.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    td.usage = gpu::UsageSampled | gpu::UsageColor;
 
-        D3D11_SHADER_RESOURCE_VIEW_DESC sv = {};
-        sv.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        if (m_samples > 1) {
-            sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS;
-        } else {
-            sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-            sv.Texture2D.MipLevels = 1;
-        }
-        m_dev->CreateShaderResourceView(m_hdrTex, &sv, &m_hdrSRV);
-    }
-
-    // ---- resolve destination, only needed when the HDR target is multisampled ----
+    // ---- scene colour, and its resolve destination when multisampled ----
+    td.samples = (uint32_t)m_samples;
+    m_hdrTex = m_dev->createTexture(td);
+    if (!m_hdrTex) { m_err = "post: HDR target creation failed"; return false; }
+    td.samples = 1;
     if (m_samples > 1) {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = m_width; td.Height = m_height;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_resolvedTex))) {
-            m_err = "post: resolve target creation failed"; return false;
-        }
-        m_dev->CreateRenderTargetView(m_resolvedTex, nullptr, &m_resolvedRTV);
-        m_dev->CreateShaderResourceView(m_resolvedTex, nullptr, &m_resolvedSRV);
+        m_resolvedTex = m_dev->createTexture(td);
+        if (!m_resolvedTex) { m_err = "post: resolve target creation failed"; return false; }
     }
 
     // ---- full resolution ping pong for the camera effects ----
     for (int i = 0; i < 2; ++i) {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = (UINT)m_width; td.Height = (UINT)m_height;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_workTex[i]))) {
-            m_err = "post: camera effect target creation failed"; return false;
-        }
-        m_dev->CreateRenderTargetView(m_workTex[i], nullptr, &m_workRTV[i]);
-        m_dev->CreateShaderResourceView(m_workTex[i], nullptr, &m_workSRV[i]);
+        m_workTex[i] = m_dev->createTexture(td);
+        if (!m_workTex[i]) { m_err = "post: camera effect target creation failed"; return false; }
     }
 
     // ---- TAA history, one to read and one to write ----
+    // Same float format as the scene: the history holds linear radiance, and
+    // rounding it to 8 bit would put a floor under how much of a sub-pixel
+    // difference the accumulation can still represent.
     for (int i = 0; i < 2; ++i) {
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = (UINT)m_width; td.Height = (UINT)m_height;
-        td.MipLevels = td.ArraySize = 1;
-        // Same float format as the scene: the history holds linear radiance,
-        // and rounding it to 8 bit would put a floor under how much of a
-        // sub-pixel difference the accumulation can still represent.
-        td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_taaTex[i]))) {
-            m_err = "post: TAA history creation failed"; return false;
-        }
-        m_dev->CreateRenderTargetView(m_taaTex[i], nullptr, &m_taaRTV[i]);
-        m_dev->CreateShaderResourceView(m_taaTex[i], nullptr, &m_taaSRV[i]);
+        m_taaTex[i] = m_dev->createTexture(td);
+        if (!m_taaTex[i]) { m_err = "post: TAA history creation failed"; return false; }
     }
     // A resized history is a history of a different image.
     m_taaReset = true;
@@ -325,20 +194,15 @@ bool PostFX::createTargets(int width, int height) {
     // ---- bloom pyramid, each level half the previous one ----
     m_bloomLevels = 0;
     for (int i = 0; i < kBloomLevels; ++i) {
-        int w = m_width >> (i + 1);
-        int h = m_height >> (i + 1);
+        const int w = m_width >> (i + 1);
+        const int h = m_height >> (i + 1);
         if (w < 4 || h < 4) break;
-
-        D3D11_TEXTURE2D_DESC td = {};
-        td.Width = (UINT)w; td.Height = (UINT)h;
-        td.MipLevels = td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R11G11B10_FLOAT;   // bloom is positive and blurry
-        td.SampleDesc.Count = 1;
-        td.Usage = D3D11_USAGE_DEFAULT;
-        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, &m_bloomTex[i]))) break;
-        m_dev->CreateRenderTargetView(m_bloomTex[i], nullptr, &m_bloomRTV[i]);
-        m_dev->CreateShaderResourceView(m_bloomTex[i], nullptr, &m_bloomSRV[i]);
+        gpu::TextureDesc bd;
+        bd.width = (uint32_t)w; bd.height = (uint32_t)h;
+        bd.format = VK_FORMAT_B10G11R11_UFLOAT_PACK32;   // bloom is positive and blurry
+        bd.usage = gpu::UsageSampled | gpu::UsageColor;
+        m_bloomTex[i] = m_dev->createTexture(bd);
+        if (!m_bloomTex[i]) break;
         m_bloomW[i] = w; m_bloomH[i] = h;
         m_bloomLevels = i + 1;
     }
@@ -346,14 +210,11 @@ bool PostFX::createTargets(int width, int height) {
 }
 
 void PostFX::releaseTargets() {
-    for (int i = 0; i < 2; ++i) {
-        safeRelease(m_workRTV[i]); safeRelease(m_workSRV[i]); safeRelease(m_workTex[i]);
-        safeRelease(m_taaRTV[i]);  safeRelease(m_taaSRV[i]);  safeRelease(m_taaTex[i]);
-    }
-    safeRelease(m_hdrRTV); safeRelease(m_hdrSRV); safeRelease(m_hdrTex);
-    safeRelease(m_resolvedRTV); safeRelease(m_resolvedSRV); safeRelease(m_resolvedTex);
+    for (int i = 0; i < 2; ++i) { releaseTex(m_workTex[i]); releaseTex(m_taaTex[i]); }
+    releaseTex(m_hdrTex);
+    releaseTex(m_resolvedTex);
     for (int i = 0; i < kBloomLevels; ++i) {
-        safeRelease(m_bloomRTV[i]); safeRelease(m_bloomSRV[i]); safeRelease(m_bloomTex[i]);
+        releaseTex(m_bloomTex[i]);
         m_bloomW[i] = m_bloomH[i] = 0;
     }
     m_bloomLevels = 0;
@@ -367,20 +228,18 @@ bool PostFX::resize(int width, int height) {
 
 void PostFX::shutdown() {
     releaseTargets();
-    safeRelease(m_lumRTV); safeRelease(m_lumSRV); safeRelease(m_lumTex);
-    for (int i = 0; i < 2; ++i) {
-        safeRelease(m_adaptRTV[i]); safeRelease(m_adaptSRV[i]); safeRelease(m_adaptTex[i]);
-    }
-    safeRelease(m_readbackTex);
-    safeRelease(m_blackSRV); safeRelease(m_blackTex);
+    releaseTex(m_lumTex);
+    for (int i = 0; i < 2; ++i) releaseTex(m_adaptTex[i]);
+    for (int i = 0; i < gpu::kFrames; ++i) releaseTex(m_readback[i]);
+    releaseTex(m_blackTex);
     m_progResolve.release(); m_progLum.release(); m_progAdapt.release();
     m_progPrefilter.release(); m_progDown.release(); m_progUp.release();
     m_progComposite.release();
     m_progMotionBlur.release(); m_progDof.release(); m_progSsr.release();
     m_progTaa.release();
-    safeRelease(m_cb); safeRelease(m_cbCamera); safeRelease(m_rs); safeRelease(m_dsOff);
-    safeRelease(m_bsOpaque); safeRelease(m_bsAdd); safeRelease(m_sampLinear);
-    m_dev = nullptr; m_ctx = nullptr;
+    releaseTex(m_cb); releaseTex(m_cbCamera);
+    m_sampLinear = nullptr;
+    m_dev = nullptr;
 }
 
 float PostFX::exposure() const {
@@ -452,12 +311,7 @@ void PostFX::setCameraConstants() {
     // black is not "no history" - it is a dark frame that then takes a second
     // to fade out. Zero feedback for one frame instead.
     c.taa[2] = m_taaReset ? 0.0f : m_set.taaFeedback;
-
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (SUCCEEDED(m_ctx->Map(m_cbCamera, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, &c, sizeof(c));
-        m_ctx->Unmap(m_cbCamera, 0);
-    }
+    m_cbCamera->update(&c, sizeof(c));
 }
 
 void PostFX::setConstants(float texelX, float texelY, float dt) {
@@ -482,212 +336,168 @@ void PostFX::setConstants(float texelX, float texelY, float dt) {
     c.minExposure    = m_set.minExposure;
     c.maxExposure    = m_set.maxExposure;
     c.sceneEV        = m_set.sceneEV;
-
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (SUCCEEDED(m_ctx->Map(m_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
-        memcpy(ms.pData, &c, sizeof(c));
-        m_ctx->Unmap(m_cb, 0);
-    }
+    m_cb->update(&c, sizeof(c));
 }
 
-void PostFX::pass(ID3D11RenderTargetView* rtv, int w, int h, const GpuProgram& prog) {
-    m_ctx->OMSetRenderTargets(1, &rtv, nullptr);
-    D3D11_VIEWPORT vp = {};
-    vp.Width = (float)w; vp.Height = (float)h; vp.MaxDepth = 1.0f;
-    m_ctx->RSSetViewports(1, &vp);
-    m_ctx->VSSetShader(prog.vs, nullptr, 0);
-    m_ctx->PSSetShader(prog.ps, nullptr, 0);
-    m_ctx->Draw(3, 0);
-
-    // Release the target immediately. In a chain like this one the output of a
-    // pass is the input of the next, and D3D11 silently nulls a shader resource
-    // binding whose resource is still bound for output - which reads as a pass
-    // that samples pure black rather than as an error.
-    ID3D11RenderTargetView* noRTV[1] = { nullptr };
-    m_ctx->OMSetRenderTargets(1, noRTV, nullptr);
+// One full screen triangle into `rtv`. The constants are taken as they stand
+// at the draw, so a pass sees exactly what was set just before it.
+void PostFX::pass(gpu::View* rtv, int w, int h, const GpuProgram& prog) {
+    m_dev->setRenderTargets(&rtv, 1, nullptr);
+    m_dev->setViewport(0, 0, (float)w, (float)h);
+    m_dev->setProgram(prog.prog);
+    m_dev->draw(3);
 }
 
-void PostFX::unbindSRVs() {
-    ID3D11ShaderResourceView* none[6] = {};
-    m_ctx->PSSetShaderResources(0, 6, none);
-}
+void PostFX::render(gpu::View* dst, int dstW, int dstH, float dt) {
+    if (!m_progComposite.prog) return;
 
-void PostFX::render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt) {
-    if (!m_progComposite.ps) return;
-
-    // The scene target is still bound for output when we get here. It has to be
-    // let go before anything binds it for reading, because D3D11 resolves that
-    // conflict by dropping the shader resource binding - the pass then samples
-    // black and nothing anywhere reports an error.
-    ID3D11RenderTargetView* noRTV[1] = { nullptr };
-    m_ctx->OMSetRenderTargets(1, noRTV, nullptr);
-
-    // Nothing in this stage uses a vertex buffer or a depth buffer.
-    ID3D11Buffer* noVB[1] = { nullptr };
-    UINT zero = 0;
-    m_ctx->IASetInputLayout(nullptr);
-    m_ctx->IASetVertexBuffers(0, 1, noVB, &zero, &zero);
-    m_ctx->IASetIndexBuffer(nullptr, DXGI_FORMAT_R32_UINT, 0);
-    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->RSSetState(m_rs);
-    m_ctx->OMSetDepthStencilState(m_dsOff, 0);
-    float bf[4] = { 0, 0, 0, 0 };
-    m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
-    m_ctx->PSSetSamplers(1, 1, &m_sampLinear);
-    m_ctx->PSSetConstantBuffers(4, 1, &m_cb);
+    // Nothing in this stage uses a vertex buffer, a depth buffer or culling.
+    gpu::RasterState rs; rs.cull = VK_CULL_MODE_NONE;
+    m_dev->setRaster(rs);
+    gpu::DepthState ds; ds.test = false; ds.write = false;
+    m_dev->setDepth(ds);
+    m_dev->setBlend(gpu::Blend::Opaque);
+    m_dev->setTopology(gpu::Topology::Triangles);
+    m_dev->setSampler(1, m_sampLinear);
+    m_dev->setCB(4, m_cb);
 
     const float texelX = 1.0f / (float)m_width;
     const float texelY = 1.0f / (float)m_height;
-    ID3D11ShaderResourceView* none = nullptr;
 
     // ---- 1. resolve -------------------------------------------------------
     if (m_samples > 1) {
         setConstants(texelX, texelY, dt);
-        m_ctx->PSSetShaderResources(0, 1, &none);
-        m_ctx->PSSetShaderResources(1, 1, &m_hdrSRV);
-        pass(m_resolvedRTV, m_width, m_height, m_progResolve);
-        m_ctx->PSSetShaderResources(1, 1, &none);
+        m_dev->setTexture(0, nullptr);
+        m_dev->setTexture(1, m_hdrTex->srv());
+        pass(m_resolvedTex->target(), m_width, m_height, m_progResolve);
+        m_dev->setTexture(1, nullptr);
     }
 
-    ID3D11ShaderResourceView* scene = sceneSRV();
+    gpu::View* scene = sceneSRV();
 
     // ---- 1a. temporal AA --------------------------------------------------
     // Before the lens effects, not after. The history has to be of the SCENE:
     // accumulate after a depth of field pass and the blur compounds frame on
     // frame, because each frame blurs what the last one already blurred.
-    if (m_set.taa && m_progTaa.ps && m_geometry) {
-        m_ctx->PSSetConstantBuffers(9, 1, &m_cbCamera);
+    if (m_set.taa && m_progTaa.prog && m_geometry) {
+        m_dev->setCB(9, m_cbCamera);
         setCameraConstants();
         setConstants(texelX, texelY, dt);
         const int hist = m_taaIndex;
         const int next = m_taaIndex ^ 1;
-        m_ctx->PSSetShaderResources(0, 1, &scene);
-        m_ctx->PSSetShaderResources(5, 1, &m_geometry);
-        m_ctx->PSSetShaderResources(6, 1, &m_taaSRV[hist]);
-        pass(m_taaRTV[next], m_width, m_height, m_progTaa);
-        m_ctx->PSSetShaderResources(6, 1, &none);
-        m_ctx->PSSetShaderResources(5, 1, &none);
-        m_ctx->PSSetShaderResources(0, 1, &none);
+        m_dev->setTexture(0, scene);
+        m_dev->setTexture(5, m_geometry);
+        m_dev->setTexture(6, m_taaTex[hist]->srv());
+        pass(m_taaTex[next]->target(), m_width, m_height, m_progTaa);
+        m_dev->setTexture(6, nullptr);
+        m_dev->setTexture(5, nullptr);
+        m_dev->setTexture(0, nullptr);
         m_taaIndex = next;
         m_taaReset = false;
-        scene = m_taaSRV[next];
+        scene = m_taaTex[next]->srv();
     }
 
     // ---- 1b. camera effects ----------------------------------------------
-    // Motion blur then depth of field, chained through a ping pong. Both need
-    // the prepass geometry; without it they simply do not run, which is what
-    // keeps the chain valid on the frames before the prepass has filled it.
+    // Reflections, motion blur, then depth of field, chained through a ping
+    // pong. All need the prepass geometry; without it they simply do not run,
+    // which is what keeps the chain valid on the frames before the prepass has
+    // filled it.
     if (m_geometry) {
-        m_ctx->PSSetConstantBuffers(9, 1, &m_cbCamera);
-        m_ctx->PSSetShaderResources(5, 1, &m_geometry);
+        m_dev->setCB(9, m_cbCamera);
+        m_dev->setTexture(5, m_geometry);
         setCameraConstants();
         int cur = -1;
 
         // Reflections first: they belong to the scene, so the lens effects that
         // follow have to blur them along with everything else.
-        if (m_set.ssr && m_set.ssrIntensity > 1e-3f && m_progSsr.ps) {
-            m_ctx->PSSetShaderResources(0, 1, &scene);
-            pass(m_workRTV[0], m_width, m_height, m_progSsr);
-            m_ctx->PSSetShaderResources(0, 1, &none);
+        if (m_set.ssr && m_set.ssrIntensity > 1e-3f && m_progSsr.prog) {
+            m_dev->setTexture(0, scene);
+            pass(m_workTex[0]->target(), m_width, m_height, m_progSsr);
             cur = 0;
-            scene = m_workSRV[0];
+            scene = m_workTex[0]->srv();
         }
-
-        if (m_set.motionBlur && m_set.motionStrength > 1e-3f && m_progMotionBlur.ps) {
+        if (m_set.motionBlur && m_set.motionStrength > 1e-3f && m_progMotionBlur.prog) {
             const int next = (cur == 0) ? 1 : 0;
-            m_ctx->PSSetShaderResources(0, 1, &scene);
-            pass(m_workRTV[next], m_width, m_height, m_progMotionBlur);
-            m_ctx->PSSetShaderResources(0, 1, &none);
+            m_dev->setTexture(0, scene);
+            pass(m_workTex[next]->target(), m_width, m_height, m_progMotionBlur);
             cur = next;
-            scene = m_workSRV[next];
+            scene = m_workTex[next]->srv();
         }
-        if (m_set.dof && m_set.maxCoc > 1e-4f && m_progDof.ps) {
+        if (m_set.dof && m_set.maxCoc > 1e-4f && m_progDof.prog) {
             const int next = (cur == 0) ? 1 : 0;
-            m_ctx->PSSetShaderResources(0, 1, &scene);
-            pass(m_workRTV[next], m_width, m_height, m_progDof);
-            m_ctx->PSSetShaderResources(0, 1, &none);
-            scene = m_workSRV[next];
+            m_dev->setTexture(0, scene);
+            pass(m_workTex[next]->target(), m_width, m_height, m_progDof);
+            scene = m_workTex[next]->srv();
         }
-        m_ctx->PSSetShaderResources(5, 1, &none);
+        m_dev->setTexture(0, nullptr);
+        m_dev->setTexture(5, nullptr);
     }
 
     // ---- 2. metering ------------------------------------------------------
     setConstants(1.0f / (float)kLumSize, 1.0f / (float)kLumSize, dt);
-    m_ctx->PSSetShaderResources(0, 1, &scene);
-    pass(m_lumRTV, kLumSize, kLumSize, m_progLum);
-    m_ctx->PSSetShaderResources(0, 1, &none);
-    // Box filtering the pyramid down to 1x1 is the average. It has to happen
-    // with mip 0 no longer bound as a target, which pass() has already taken
-    // care of.
-    m_ctx->GenerateMips(m_lumSRV);
+    m_dev->setTexture(0, scene);
+    pass(m_lumTex->target(), kLumSize, kLumSize, m_progLum);
+    m_dev->setTexture(0, nullptr);
+    // Box filtering the pyramid down to 1x1 is the average.
+    m_dev->generateMips(m_lumTex);
 
     // ---- 3. eye adaptation, ping ponged so the read and the write differ ---
     const int prev = m_adaptIndex;
     const int cur  = m_adaptIndex ^ 1;
-    m_ctx->PSSetShaderResources(3, 1, &m_lumSRV);
-    m_ctx->PSSetShaderResources(4, 1, &m_adaptSRV[prev]);
-    pass(m_adaptRTV[cur], 1, 1, m_progAdapt);
-    m_ctx->PSSetShaderResources(3, 1, &none);
+    m_dev->setTexture(3, m_lumTex->srv());
+    m_dev->setTexture(4, m_adaptTex[prev]->srv());
+    pass(m_adaptTex[cur]->target(), 1, 1, m_progAdapt);
+    m_dev->setTexture(3, nullptr);
     m_adaptIndex = cur;
 
     // Everything downstream - the bloom threshold and the composite - reads the
     // exposure straight out of this pixel, so it stays bound for the rest of
     // the chain. Note it is the texture just written, not the one just read.
-    m_ctx->PSSetShaderResources(4, 1, &m_adaptSRV[cur]);
+    m_dev->setTexture(4, m_adaptTex[cur]->srv());
 
-    // Pull last frame's value back for the HUD. DO_NOT_WAIT means we never
-    // stall the pipeline on it; if the copy is not ready we keep the old number.
-    if (m_readbackTex) {
-        if (m_readbackPending) {
-            D3D11_MAPPED_SUBRESOURCE ms;
-            if (m_ctx->Map(m_readbackTex, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &ms) == S_OK) {
-                m_readbackLogLum = *(const float*)ms.pData;
-                m_ctx->Unmap(m_readbackTex, 0);
-                m_readbackPending = false;
-            }
-        }
-        if (!m_readbackPending) {
-            m_ctx->CopyResource(m_readbackTex, m_adaptTex[cur]);
-            m_readbackPending = true;
+    // Pull the value back for the HUD without ever waiting on it: the copy made
+    // kFrames frames ago is finished by now (the device waited for that frame
+    // before this one could start), so it is read, then the slot is reused.
+    {
+        const int slot = (int)(m_dev->frameNumber() % gpu::kFrames);
+        if (m_readback[slot]) {
+            float v = 0.0f;
+            if (m_readbackFrame[slot] != ~0ull && m_readback[slot]->read(&v, sizeof(v)) && std::isfinite(v))
+                m_readbackLogLum = v;
+            m_dev->copyToBuffer(m_adaptTex[cur], 0, 0, m_readback[slot]);
+            m_readbackFrame[slot] = m_dev->frameNumber();
         }
     }
 
     // ---- 4. bloom ---------------------------------------------------------
-    ID3D11ShaderResourceView* bloomResult = m_blackSRV;
+    gpu::View* bloomResult = m_blackTex->srv();
     if (m_set.bloom && m_bloomLevels > 0) {
         // down: level 0 thresholds the scene, the rest just shrink
         for (int i = 0; i < m_bloomLevels; ++i) {
-            ID3D11ShaderResourceView* src = (i == 0) ? scene : m_bloomSRV[i - 1];
-            float sx = (i == 0) ? texelX : 1.0f / (float)m_bloomW[i - 1];
-            float sy = (i == 0) ? texelY : 1.0f / (float)m_bloomH[i - 1];
+            gpu::View* src = (i == 0) ? scene : m_bloomTex[i - 1]->srv();
+            const float sx = (i == 0) ? texelX : 1.0f / (float)m_bloomW[i - 1];
+            const float sy = (i == 0) ? texelY : 1.0f / (float)m_bloomH[i - 1];
             setConstants(sx, sy, dt);
-            m_ctx->PSSetShaderResources(0, 1, &src);
-            pass(m_bloomRTV[i], m_bloomW[i], m_bloomH[i],
-                 (i == 0) ? m_progPrefilter : m_progDown);
-            m_ctx->PSSetShaderResources(0, 1, &none);
+            m_dev->setTexture(0, src);
+            pass(m_bloomTex[i]->target(), m_bloomW[i], m_bloomH[i], (i == 0) ? m_progPrefilter : m_progDown);
         }
         // up: tent blur each level onto the one above it, accumulating
-        m_ctx->OMSetBlendState(m_bsAdd, bf, 0xFFFFFFFF);
+        m_dev->setBlend(gpu::Blend::Additive);
         for (int i = m_bloomLevels - 1; i >= 1; --i) {
             setConstants(1.0f / (float)m_bloomW[i], 1.0f / (float)m_bloomH[i], dt);
-            m_ctx->PSSetShaderResources(0, 1, &m_bloomSRV[i]);
-            pass(m_bloomRTV[i - 1], m_bloomW[i - 1], m_bloomH[i - 1], m_progUp);
-            m_ctx->PSSetShaderResources(0, 1, &none);
+            m_dev->setTexture(0, m_bloomTex[i]->srv());
+            pass(m_bloomTex[i - 1]->target(), m_bloomW[i - 1], m_bloomH[i - 1], m_progUp);
         }
-        m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
-        bloomResult = m_bloomSRV[0];
+        m_dev->setBlend(gpu::Blend::Opaque);
+        bloomResult = m_bloomTex[0]->srv();
     }
 
     // ---- 5. tone map into the back buffer ---------------------------------
     setConstants(texelX, texelY, dt);
-    m_ctx->PSSetShaderResources(0, 1, &scene);
-    m_ctx->PSSetShaderResources(2, 1, &bloomResult);
+    m_dev->setTexture(0, scene);
+    m_dev->setTexture(2, bloomResult);
     pass(dst, dstW, dstH, m_progComposite);
-
-    // The HDR target becomes a render target again next frame, so it must not
-    // still be bound as a shader resource.
-    unbindSRVs();
-    m_ctx->OMSetRenderTargets(1, &dst, nullptr);
+    m_dev->clearTextures(0, 6);
 
     // Advance the jitter here rather than where it is read, so that every
     // read within one frame - the projection, then this stage - gets the
@@ -697,5 +507,3 @@ void PostFX::render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt) {
 }
 
 } // namespace pm
-
-#endif // !PM_VULKAN
