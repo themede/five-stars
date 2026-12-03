@@ -190,6 +190,12 @@ public:
     // After the sub steps: bounces, and the impulses kept for next step.
     void restitution(std::vector<RigidContact>& contacts);
     void storeContacts(const int* groups, int n, const std::vector<RigidContact>& contacts);
+    // Does anything in these groups turn more than refreshTurn in a sub step
+    // of h? Then the contacts found at the start of the step no longer cover
+    // it: a 5 cm box glancing off a post at 100 km/h spins at several hundred
+    // rad/s and turns right round in one step, and the corners that were at
+    // the back go into the post. PhysWorld then finds them again.
+    bool spinsFast(const int* groups, int n, float h) const;
     // How long the group has been still (0 while anything in it moves).
     float endGroup(int g, float stepDt);
     // Bodies resting on each other sleep together or not at all: a box that
@@ -217,6 +223,10 @@ public:
     // Points this close (plus what the bodies can travel in a step) are
     // contacts from the start of the step: they push only once they touch.
     float contactMargin = 0.01f;     // m
+    float refreshTurn = 0.08f;       // rad per sub step, see spinsFast()
+    // No body turns more than this in one sub step, whatever hit it: a
+    // safety net under the contacts, not a speed anything reaches in play.
+    float maxTurn = 0.25f * PI;      // rad per sub step
 
 private:
     struct Cand { int body; int shape; };   // shape -1 = ground

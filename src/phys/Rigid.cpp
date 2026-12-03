@@ -4,6 +4,7 @@
 //              all as rows of one sequential-impulse loop per sub step.
 // =============================================================================
 #include "Rigid.h"
+#include "Collide.h"
 #include <algorithm>
 #include <cmath>
 
@@ -337,6 +338,8 @@ void RigidSet::integratePositions(const int* groups, int n, float h) {
             b.qp = b.q;
             if (!b.awake) continue;
             b.x += b.v * h;
+            const float turn = length(b.w) * h;
+            if (turn > maxTurn) b.w = b.w * (maxTurn / turn);
             spin(b.q, b.w * h);
             refreshInertia(b);
         }
@@ -705,246 +708,38 @@ static inline Vec3 relVel(const RigidBody& a, const RigidBody* b, const RigidCon
     return v;
 }
 
-// ----------------------------------------------------------- box vs box ---
-// Separating axes and face clipping: the contact a box resting on a box (or
-// on a kerb, a step, a crate) actually has. Corner samples against the other
-// box cannot do it: a corner sitting exactly on the other box's edge is as
-// near its side face as its top, and gets pushed sideways (a stack of two
-// sank 3 cm and was held up only by friction that way).
-struct BoxPose { Vec3 c; Vec3 ax[3]; float h[3]; };
-
-static BoxPose boxPose(const Vec3& c, const Quat& q, const Vec3& half) {
-    BoxPose p;
-    p.c = c;
-    p.ax[0] = rotate(q, Vec3(1, 0, 0));
-    p.ax[1] = rotate(q, Vec3(0, 1, 0));
-    p.ax[2] = rotate(q, Vec3(0, 0, 1));
-    p.h[0] = half.x; p.h[1] = half.y; p.h[2] = half.z;
-    return p;
-}
-
-static inline float boxReach(const BoxPose& b, const Vec3& L) {
-    return b.h[0] * std::fabs(dot(b.ax[0], L)) + b.h[1] * std::fabs(dot(b.ax[1], L)) +
-           b.h[2] * std::fabs(dot(b.ax[2], L));
-}
-
-// Clip polygon `in` (n points) to dot(p, nrm) <= off. Returns the count.
-static int clipPlane(const Vec3* in, int n, const Vec3& nrm, float off, Vec3* out) {
-    int m = 0;
-    for (int i = 0; i < n; ++i) {
-        const Vec3& p = in[i];
-        const Vec3& q = in[(i + 1) % n];
-        const float dp = dot(p, nrm) - off, dq = dot(q, nrm) - off;
-        if (dp <= 0.0f) out[m++] = p;
-        if ((dp < 0.0f) != (dq < 0.0f) && dp != dq) out[m++] = p + (q - p) * (dp / (dp - dq));
-        if (m >= 15) break;
-    }
-    return m;
-}
-
-// Contacts of box A against box B closer than `margin`: points on A (pa) and
-// on B (pb), normal from B into A. Returns the count (0 = apart), at most 8.
-static int boxBox(const BoxPose& A, const BoxPose& B, Vec3& nOut, Vec3* pa, Vec3* pb, float margin) {
-    const Vec3 T = B.c - A.c;
-    float best = -1e30f;
-    int kind = -1, ia = 0, ib = 0;       // kind 0 = face of A, 1 = face of B, 2 = edges
-    Vec3 bestL;
-    auto consider = [&](Vec3 L, int k, int i, int j) -> bool {
-        const float len = length(L);
-        if (len < 1.0e-5f) return true;            // parallel edges: nothing to learn
-        L = L / len;
-        float d = dot(T, L);
-        const float s = std::fabs(d) - (boxReach(A, L) + boxReach(B, L));
-        if (s > margin) return false;              // a separating axis
-        if (d < 0.0f) L = -L;                      // from A towards B
-        // Prefer faces: an edge axis has to be clearly better to win, or a
-        // box lying flat would flicker between face and edge contacts.
-        const bool better = k == 2 ? s > best * 0.95f + 0.001f : (k == 1 ? s > best * 0.98f + 1.0e-4f : s > best);
-        if (better || kind < 0) { best = s; kind = k; ia = i; ib = j; bestL = L; }
-        return true;
-    };
-    for (int i = 0; i < 3; ++i) if (!consider(A.ax[i], 0, i, 0)) return 0;
-    for (int j = 0; j < 3; ++j) if (!consider(B.ax[j], 1, 0, j)) return 0;
-    for (int i = 0; i < 3; ++i)
-        for (int j = 0; j < 3; ++j)
-            if (!consider(cross(A.ax[i], B.ax[j]), 2, i, j)) return 0;
-    if (kind < 0) return 0;
-
-    if (kind == 2) {
-        const Vec3 L = bestL;
-        Vec3 ea = A.c, eb = B.c;
-        for (int k = 0; k < 3; ++k) {
-            if (k != ia) ea += A.ax[k] * (A.h[k] * signf(dot(A.ax[k], L)));
-            if (k != ib) eb -= B.ax[k] * (B.h[k] * signf(dot(B.ax[k], L)));
-        }
-        const Vec3 a0 = ea - A.ax[ia] * A.h[ia], a1 = ea + A.ax[ia] * A.h[ia];
-        const Vec3 b0 = eb - B.ax[ib] * B.h[ib], b1 = eb + B.ax[ib] * B.h[ib];
-        // closest points of two segments
-        const Vec3 d1 = a1 - a0, d2 = b1 - b0, r = a0 - b0;
-        const float aa = dot(d1, d1), ee = dot(d2, d2), ff = dot(d2, r), cc = dot(d1, r), bb = dot(d1, d2);
-        const float den = aa * ee - bb * bb;
-        float s = den > 1.0e-12f ? clampf((bb * ff - cc * ee) / den, 0.0f, 1.0f) : 0.0f;
-        float t = (bb * s + ff) / std::max(ee, 1.0e-12f);
-        if (t < 0.0f) { t = 0.0f; s = clampf(-cc / std::max(aa, 1.0e-12f), 0.0f, 1.0f); }
-        else if (t > 1.0f) { t = 1.0f; s = clampf((bb - cc) / std::max(aa, 1.0e-12f), 0.0f, 1.0f); }
-        pa[0] = a0 + d1 * s;
-        pb[0] = b0 + d2 * t;
-        nOut = -L;
-        return dot(nOut, pb[0] - pa[0]) > -margin ? 1 : 0;
-    }
-
-    // Face contact. Reference box R (whose face is the plane), incident box I.
-    const bool refA = kind == 0;
-    const BoxPose& R = refA ? A : B;
-    const BoxPose& I = refA ? B : A;
-    const int ri = refA ? ia : ib;
-    const Vec3 L = refA ? bestL : -bestL;          // out of R's face, towards I
-    const float refOff = dot(R.c, L) + R.h[ri];
-    // Incident face: the face of I most against L.
-    int ij = 0;
-    float most = 0.0f;
-    for (int j = 0; j < 3; ++j) {
-        const float d = std::fabs(dot(I.ax[j], L));
-        if (d > most) { most = d; ij = j; }
-    }
-    const Vec3 inN = I.ax[ij] * (dot(I.ax[ij], L) > 0.0f ? -1.0f : 1.0f);
-    const int u = (ij + 1) % 3, v = (ij + 2) % 3;
-    const Vec3 fc = I.c + inN * I.h[ij];
-    const Vec3 U = I.ax[u] * I.h[u], V = I.ax[v] * I.h[v];
-    Vec3 poly[16] = { fc - U - V, fc + U - V, fc + U + V, fc - U + V };
-    Vec3 tmp[16];
-    int np = 4;
-    for (int k = 0; k < 3 && np > 0; ++k) {
-        if (k == ri) continue;
-        const float c0 = dot(R.c, R.ax[k]);
-        np = clipPlane(poly, np, R.ax[k], c0 + R.h[k], tmp);
-        np = clipPlane(tmp, np, -R.ax[k], -(c0 - R.h[k]), poly);
-    }
-    // Keep at most four points, spread as wide as the patch: two boxes turned
-    // a hair against each other clip to an octagon, eight points close in
-    // pairs, and two neighbours both took the impulse one point had last step
-    // (a tower of ten buzzed at 2 mm/s that way). Deepest first, then the one
-    // farthest from it, then the two that make the biggest quad.
-    Vec3 cand[16];
-    float dep[16];
-    int nc = 0;
-    for (int k = 0; k < np; ++k) {
-        const float depth = refOff - dot(poly[k], L);
-        if (depth <= -margin) continue;
-        bool near = false;
-        for (int q = 0; q < nc; ++q) {
-            const Vec3 d = cand[q] - poly[k];
-            if (dot(d, d) < 1.0e-6f) { near = true; if (depth > dep[q]) { cand[q] = poly[k]; dep[q] = depth; } break; }
-        }
-        if (!near) { cand[nc] = poly[k]; dep[nc] = depth; ++nc; }
-    }
-    int pick[4] = { -1, -1, -1, -1 };
-    int np2 = 0;
-    if (nc <= 4) {
-        for (int k = 0; k < nc; ++k) pick[np2++] = k;
-    } else {
-        int i0 = 0;
-        for (int k = 1; k < nc; ++k) if (dep[k] > dep[i0]) i0 = k;
-        int i1 = -1;
-        float best1 = -1.0f;
-        for (int k = 0; k < nc; ++k) {
-            const Vec3 d = cand[k] - cand[i0];
-            if (k != i0 && dot(d, d) > best1) { best1 = dot(d, d); i1 = k; }
-        }
-        // signed area against the line i0-i1, along L
-        int i2 = -1, i3 = -1;
-        float hiA = 0.0f, loA = 0.0f;
-        for (int k = 0; k < nc; ++k) {
-            if (k == i0 || k == i1) continue;
-            const float a = dot(cross(cand[i1] - cand[i0], cand[k] - cand[i0]), L);
-            if (a > hiA) { hiA = a; i2 = k; }
-            if (a < loA) { loA = a; i3 = k; }
-        }
-        pick[np2++] = i0;
-        pick[np2++] = i1;
-        if (i2 >= 0) pick[np2++] = i2;
-        if (i3 >= 0) pick[np2++] = i3;
-    }
-    int n = 0;
-    for (int q = 0; q < np2; ++q) {
-        const int k = pick[q];
-        const Vec3 onI = cand[k];
-        const Vec3 onR = cand[k] + L * dep[k];
-        if (refA) { pa[n] = onR; pb[n] = onI; }
-        else      { pa[n] = onI; pb[n] = onR; }
-        ++n;
-    }
-    nOut = refA ? -L : L;                          // from B into A
-    return n;
-}
-
-// Closest points between segments [p1,q1] and [p2,q2].
-static void segSeg(const Vec3& p1, const Vec3& q1, const Vec3& p2, const Vec3& q2,
-                   Vec3& c1, Vec3& c2) {
-    const Vec3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
-    const float a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r);
-    float s, t;
-    if (a <= 1.0e-12f && e <= 1.0e-12f) { s = t = 0.0f; }
-    else if (a <= 1.0e-12f) { s = 0.0f; t = clampf(f / e, 0.0f, 1.0f); }
-    else {
-        const float c = dot(d1, r);
-        if (e <= 1.0e-12f) { t = 0.0f; s = clampf(-c / a, 0.0f, 1.0f); }
-        else {
-            const float bb = dot(d1, d2), den = a * e - bb * bb;
-            s = den > 1.0e-12f ? clampf((bb * f - c * e) / den, 0.0f, 1.0f) : 0.0f;
-            t = (bb * s + f) / e;
-            if (t < 0.0f) { t = 0.0f; s = clampf(-c / a, 0.0f, 1.0f); }
-            else if (t > 1.0f) { t = 1.0f; s = clampf((bb - c) / a, 0.0f, 1.0f); }
-        }
-    }
-    c1 = p1 + d1 * s;
-    c2 = p2 + d2 * t;
+// The axis of a round body: a capsule's segment, a sphere's centre twice.
+static void axisOf(const RigidBody& b, Vec3& p0, Vec3& p1) {
+    const Vec3 e = rotate(b.q, Vec3(0, b.shape == RigidShapeKind::Capsule ? b.half.y : 0.0f, 0));
+    p0 = b.x - e;
+    p1 = b.x + e;
 }
 
 // Contacts of body a against body b closer than `margin`: surface points on
-// each, normal from b into a. Returns the count, at most 8.
+// each, a normal per point from b into a. Returns the count, at most 4.
 static int pairContacts(const RigidBody& a, const RigidBody& b, Vec3* pa, Vec3* pb, Vec3* nEach,
                         float margin) {
     const bool aRound = a.shape != RigidShapeKind::Box, bRound = b.shape != RigidShapeKind::Box;
     if (!aRound && !bRound) {
         Vec3 n;
-        const int k = boxBox(boxPose(a.x, a.q, a.half), boxPose(b.x, b.q, b.half), n, pa, pb, margin);
+        const int k = collideBoxBox(boxPose(a.x, a.q, a.half), boxPose(b.x, b.q, b.half), margin, n, pa, pb);
         for (int i = 0; i < k; ++i) nEach[i] = n;
         return k;
     }
+    Vec3 a0, a1, b0, b1;
     if (aRound && bRound) {
-        const Vec3 ea = rotate(a.q, Vec3(0, a.shape == RigidShapeKind::Capsule ? a.half.y : 0.0f, 0));
-        const Vec3 eb = rotate(b.q, Vec3(0, b.shape == RigidShapeKind::Capsule ? b.half.y : 0.0f, 0));
-        Vec3 ca, cb;
-        segSeg(a.x - ea, a.x + ea, b.x - eb, b.x + eb, ca, cb);
-        const Vec3 d = ca - cb;
-        const float l = length(d);
-        if (a.radius + b.radius - l <= -margin) return 0;
-        const Vec3 nn = l > 1.0e-8f ? d / l : Vec3(0, 1, 0);
-        nEach[0] = nn;
-        pa[0] = ca - nn * a.radius;
-        pb[0] = cb + nn * b.radius;
-        return 1;
+        axisOf(a, a0, a1);
+        axisOf(b, b0, b1);
+        return collideCapsuleCapsule(a0, a1, a.radius, b0, b1, b.radius, margin, nEach, pa, pb);
     }
-    // One round, one box: the round one's sample spheres against the box.
-    const RigidBody& rnd = aRound ? a : b;
-    const RigidBody& box = aRound ? b : a;
-    Vec3 pts[8];
-    float rad[8];
-    const int ns = samples(rnd, pts, rad);
-    int n = 0;
-    for (int s = 0; s < ns; ++s) {
-        const Vec3 pw = rnd.x + rotate(rnd.q, pts[s]);
-        Vec3 surf, nn;
-        float dist;
-        pointVsBox(pw, box.x, box.half, box.q, surf, nn, dist);
-        if (rad[s] - dist <= -margin) continue;
-        const Vec3 onRound = pw - nn * rad[s];    // nn points out of the box
-        if (aRound) { nEach[n] = nn;  pa[n] = onRound; pb[n] = surf; }
-        else        { nEach[n] = -nn; pa[n] = surf;    pb[n] = onRound; }
-        ++n;
+    if (aRound) {
+        axisOf(a, a0, a1);
+        return collideCapsuleBox(a0, a1, a.radius, boxPose(b.x, b.q, b.half), margin, nEach, pa, pb);
     }
-    return n;
+    axisOf(b, b0, b1);
+    const int k = collideCapsuleBox(b0, b1, b.radius, boxPose(a.x, a.q, a.half), margin, nEach, pb, pa);
+    for (int i = 0; i < k; ++i) nEach[i] = -nEach[i];
+    return k;
 }
 
 // ------------------------------------------------------ finding contacts --
@@ -1002,17 +797,57 @@ void RigidSet::addContact(int ai, int bi, int shape, const Vec3& n, const Vec3& 
 void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float margin,
                               std::vector<RigidContact>& out) {
     RigidBody& b = m_bodies[(size_t)bi];
-    if (b.shape == RigidShapeKind::Box && shape >= 0) {
+    if (shape >= 0) {
+        // Every body shape against every static one, solved for what it is.
         const StaticShape& s = world.shape(shape);
-        if (s.kind == StaticKind::Box || s.kind == StaticKind::OBox) {
+        Vec3 n[4], pa[4], pb[4];
+        int k = 0;
+        if (b.shape == RigidShapeKind::Box) {
             const BoxPose A = boxPose(b.x, b.q, b.half);
-            const BoxPose B = boxPose(s.c, s.kind == StaticKind::OBox ? s.q : Quat::identity(), s.h);
-            Vec3 n, pa[8], pb[8];
-            const int k = boxBox(A, B, n, pa, pb, margin);
-            for (int i = 0; i < k; ++i) addContact(bi, -1, shape, n, pa[i], pb[i], out);
-            return;
+            switch (s.kind) {
+            case StaticKind::Box:
+            case StaticKind::OBox:
+                k = collideBoxBox(A, boxPose(s.c, s.kind == StaticKind::OBox ? s.q : Quat::identity(), s.h), margin,
+                                  n[0], pa, pb);
+                for (int i = 1; i < k; ++i) n[i] = n[0];
+                break;
+            case StaticKind::Capsule:
+                // the post is A here: swap the sides back
+                k = collideCapsuleBox(s.c, s.h, s.r, A, margin, n, pb, pa);
+                for (int i = 0; i < k; ++i) n[i] = -n[i];
+                break;
+            case StaticKind::Tri: {
+                const Vec3 t[3] = { s.c, s.h, s.t };
+                k = collideBoxTri(A, t, s.r, margin, n[0], pa, pb);
+                for (int i = 1; i < k; ++i) n[i] = n[0];
+                break;
+            }
+            }
+        } else {
+            Vec3 a0, a1;
+            axisOf(b, a0, a1);
+            switch (s.kind) {
+            case StaticKind::Box:
+            case StaticKind::OBox:
+                k = collideCapsuleBox(a0, a1, b.radius,
+                                      boxPose(s.c, s.kind == StaticKind::OBox ? s.q : Quat::identity(), s.h), margin,
+                                      n, pa, pb);
+                break;
+            case StaticKind::Capsule:
+                k = collideCapsuleCapsule(a0, a1, b.radius, s.c, s.h, s.r, margin, n, pa, pb);
+                break;
+            case StaticKind::Tri: {
+                const Vec3 t[3] = { s.c, s.h, s.t };
+                k = collideCapsuleTri(a0, a1, b.radius, t, s.r, margin, n, pa, pb);
+                break;
+            }
+            }
         }
+        for (int i = 0; i < k; ++i) addContact(bi, -1, shape, n[i], pa[i], pb[i], out);
+        return;
     }
+    // The ground: a height field, smooth under anything this size. Corners of
+    // a box, the ends and middle of a capsule.
     Vec3 pts[8];
     float rad[8];
     SurfaceHit hit;
@@ -1181,6 +1016,16 @@ void RigidSet::restitution(std::vector<RigidContact>& contacts) {
         c.lambdaN = lam;
         if (dl != 0.0f) contactImpulse(a, b, c, c.n * dl);
     }
+}
+
+bool RigidSet::spinsFast(const int* groups, int n, float h) const {
+    const float lim = refreshTurn / h;
+    for (int k = 0; k < n; ++k)
+        for (int bi : m_groupBodies[(size_t)groups[k]]) {
+            const RigidBody& b = m_bodies[(size_t)bi];
+            if (b.awake && dot(b.w, b.w) > lim * lim) return true;
+        }
+    return false;
 }
 
 void RigidSet::storeContacts(const int* groups, int n, const std::vector<RigidContact>& contacts) {

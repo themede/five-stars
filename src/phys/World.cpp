@@ -204,6 +204,12 @@ void PhysWorld::solveIsland(int ii) {
     if (ng) m_rigid.findContacts(groups.data(), ng, world, stepDt, contacts);
     for (int s = 0; s < isl.substeps; ++s) {
         for (SoftBody* b : softs) b->predict(h, gravity);
+        if (ng && s > 0 && m_rigid.spinsFast(groups.data(), ng, h)) {
+            // Something spun up this step: find the contacts again for the
+            // rest of it, warm started from the impulses so far.
+            m_rigid.storeContacts(groups.data(), ng, contacts);
+            m_rigid.findContacts(groups.data(), ng, world, h * (float)(isl.substeps - s), contacts);
+        }
         if (ng) {
             m_rigid.integrateVelocities(groups.data(), ng, h, gravity);
             m_rigid.warmJoints(groups.data(), ng);

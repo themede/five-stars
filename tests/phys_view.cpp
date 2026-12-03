@@ -35,7 +35,7 @@
 //       src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
 //       src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp
 //       src\render\Png.cpp src\render\Jpeg.cpp
-//       src\phys\Static.cpp src\phys\Soft.cpp src\phys\Rigid.cpp
+//       src\phys\Static.cpp src\phys\Soft.cpp src\phys\Rigid.cpp src\phys\Collide.cpp
 //       src\phys\World.cpp src\phys\Jobs.cpp
 //       /Fobuild\tobj\ /Fe:build\phys_view.exe
 //       /link d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib

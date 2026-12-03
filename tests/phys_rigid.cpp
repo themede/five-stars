@@ -21,7 +21,7 @@
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\phys_rigid.cpp
-//       src\phys\Static.cpp src\phys\Soft.cpp src\phys\Rigid.cpp
+//       src\phys\Static.cpp src\phys\Soft.cpp src\phys\Rigid.cpp src\phys\Collide.cpp
 //       src\phys\World.cpp src\phys\Jobs.cpp
 //       /Fobuild\tobj\ /Fe:build\phys_rigid.exe
 // =============================================================================
