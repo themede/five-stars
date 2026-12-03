@@ -1,0 +1,218 @@
+// =============================================================================
+//  Soft.h - a body made of nodes and beams that can bend and stay bent.
+//
+//  This is what a car is, structurally: a few hundred point masses joined by
+//  a couple of thousand beams. Each beam is a stiff spring that YIELDS - push
+//  it harder than its yield force and it stops pushing back any harder and
+//  shortens instead, for good. That one rule is the whole of crumpling: a
+//  front end that absorbs a crash is a set of beams in the load path all
+//  flowing at their yield force, and the energy it eats is those forces times
+//  how far they flowed. Nothing about crumple zones is written anywhere else.
+//
+//  The solver is XPBD with small sub steps: each sub step predicts where the
+//  nodes go under gravity and outside forces, moves them back to satisfy every
+//  beam once (a beam's stiffness is its compliance, not a number of
+//  iterations), pushes them out of whatever they are touching, and reads the
+//  velocity off the distance travelled. With sub steps short enough, one pass
+//  converges as well as many iterations of a long step would, and nothing
+//  stiff can blow up.
+//
+//  Kinds of beam, because a car is not one material:
+//
+//    Frame, Skin, Brace  - ordinary beams; they differ only in their numbers
+//    Support             - pushes back only when squeezed: keeps the engine
+//                          from passing through the bulkhead without holding
+//                          the two together
+//    Limit               - slack between lmin and lmax of its factory length,
+//                          stiff outside: a door check strap, a hinge stop
+//    Hinge, Latch, Mount - ordinary beams the damage layer watches: when the
+//                          latch goes a door hangs, when the hinge goes it is
+//                          on the road, when a mount goes the wheel is
+//    GlassFrame          - ordinary beams around a pane; their strain is what
+//                          bursts the glass
+//
+//  Everything is SI and world space. A body knows nothing about cars.
+// =============================================================================
+#pragma once
+#include <cstdint>
+#include <vector>
+#include "../core/Math.h"
+#include "Static.h"
+
+namespace pm {
+
+enum class BeamKind : uint8_t {
+    Frame = 0, Skin, Brace, Support, Limit, Hinge, Latch, Mount, GlassFrame, Count
+};
+const char* beamKindName(BeamKind k);
+bool beamKindFromName(const char* s, BeamKind& out);
+
+// Node flags.
+enum : uint32_t {
+    NodeSurface = 1u << 0,   // takes part in collisions
+    NodeHub     = 1u << 1,
+    NodeStrut   = 1u << 2,
+    NodeSteer   = 1u << 3,
+    NodeEngine  = 1u << 4,
+    NodeSeat    = 1u << 5,
+    NodeAxle    = 1u << 6,
+    NodePinned  = 1u << 7,   // infinite mass (tests, a wreck welded to a crane)
+};
+
+struct BeamSpec {
+    int      a = 0, b = 0;
+    BeamKind kind = BeamKind::Frame;
+    float    k = 1.0e6f;          // N/m
+    float    c = 0.0f;            // N s/m along the beam
+    float    yieldC = 0.0f;       // N of compression before it flows, 0 = never
+    float    yieldT = 0.0f;       // N of tension before it flows, 0 = never
+    float    harden = 0.0f;       // yield grows by this fraction per unit plastic strain
+    float    breakStrain = 0.0f;  // plastic strain (either way) that tears it, 0 = never
+    float    lmin = 1.0f, lmax = 1.0f;   // Limit: slack band, fractions of length
+    int      group = 0;
+};
+
+struct Beam {
+    uint16_t a = 0, b = 0;
+    BeamKind kind = BeamKind::Frame;
+    uint8_t  broken = 0;
+    int16_t  group = 0;
+    float    rest = 1.0f;         // what it is now, after any flow
+    float    rest0 = 1.0f;        // what it left the factory at
+    float    compliance = 1.0e-6f;
+    float    damp = 0.0f;
+    float    yc = 0.0f, yt = 0.0f;
+    float    harden = 0.0f;
+    float    brk = 0.0f;
+    float    lmin = 1.0f, lmax = 1.0f;
+    float    force = 0.0f;        // N on the last sub step, + = tension
+    // Worked out once per sub step length (prepare), not per sub step:
+    float    inv = 0.0f;          // 1 / (wa + wb + compliance / h^2)
+    float    kap = 0.0f;          // damping share, min(c h, 1 / (wa + wb))
+    float    lossK = 0.0f;        // J the damping takes per m^2 of travel
+};
+
+struct SoftTri {
+    uint16_t a = 0, b = 0, c = 0;
+    uint8_t  material = 0;
+    uint8_t  pad = 0;
+    int16_t  group = 0;
+};
+
+// Totals per group, so whoever cares (the damage layer) can ask "how much did
+// the radiator take" without walking the beams.
+struct SoftGroupStats {
+    float plasticWork = 0.0f;     // J
+    int   broken = 0;             // beams torn this session
+    int   beams = 0;
+};
+
+struct SoftBreak {                // a beam that tore this step
+    int beam = -1;
+    int group = 0;
+    BeamKind kind = BeamKind::Frame;
+};
+
+class SoftBody {
+public:
+    // ---- building ----------------------------------------------------------
+    void clear();
+    int  addNode(const Vec3& p, float mass, float radius = 0.0f, int group = 0,
+                 uint32_t flags = 0);
+    int  addBeam(const BeamSpec& s);
+    int  addTri(int a, int b, int c, int group = 0, uint8_t material = 0);
+    void setGroupCount(int n) { m_groups.assign((size_t)std::max(n, 1), SoftGroupStats()); }
+    // Masses to inverse masses, group totals. Call once after building.
+    void finalize();
+
+    // ---- placing -----------------------------------------------------------
+    void transform(const Quat& q, const Vec3& t);     // rest shape kept
+    void setVelocity(const Vec3& v, const Vec3& w = Vec3(), const Vec3& about = Vec3());
+    void pin(int node, bool on);
+
+    // ---- stepping (PhysWorld calls these) ----------------------------------
+    // Outer step: bounds, contact candidates for the whole step.
+    void beginStep(const StaticWorld& world, float stepDt);
+    void substep(const StaticWorld& world, float h, const Vec3& gravity) {
+        predict(h, gravity); solveBeams(h); solveWorld(world, h); finishSubstep(h);
+    }
+    // ... the same in its four phases, so a world with several bodies can put
+    // the contacts BETWEEN them in the right place: after everybody has
+    // predicted and before anybody reads a velocity.
+    void predict(float h, const Vec3& gravity);
+    void solveBeams(float h);
+    void solveWorld(const StaticWorld& world, float h);
+    void finishSubstep(float h);
+    void endStep(float stepDt);
+    // Per-beam constants for a sub step of length h (done on demand).
+    void prepare(float h);
+
+    // Outside force on a node for the coming outer step (suspension, a tyre,
+    // the wind). Cleared by endStep().
+    void addForce(int node, const Vec3& f) { m_force[(size_t)node] += f; }
+    // An impulse right now (kg m/s).
+    void addImpulse(int node, const Vec3& j);
+
+    // ---- what happened -----------------------------------------------------
+    int   nodeCount() const { return (int)x.size(); }
+    int   beamCount() const { return (int)beams.size(); }
+    float mass() const { return m_mass; }
+    Vec3  centerOfMass() const;
+    Vec3  momentum() const;
+    float kineticEnergy() const;
+    float elasticEnergy() const;          // sum of 1/2 k (L - rest)^2
+    float plasticWork() const { return m_plasticWork; }
+    float dampingLoss() const { return m_dampLoss; }
+    int   brokenBeams() const { return m_brokenTotal; }
+    const SoftGroupStats& group(int g) const { return m_groups[(size_t)g]; }
+    int   groupCount() const { return (int)m_groups.size(); }
+    std::vector<SoftBreak>& breaks() { return m_breaks; }
+
+    bool  awake() const { return m_awake; }
+    void  wake() { m_awake = true; m_still = 0.0f; }
+    void  sleep();
+    // Call after changing a beam's stiffness, damping or a node's mass by hand.
+    void  beamsChanged() { m_preparedH = 0.0f; }
+    float maxSpeed() const;
+    void  bounds(Vec3& lo, Vec3& hi) const { lo = m_lo; hi = m_hi; }
+    int   contactCount() const { return m_contactCount; }
+    Vec3  contactImpulse() const { return m_contactJ; }   // last outer step, N s
+
+    // ---- state, public so the car and the renderer can read it -------------
+    std::vector<Vec3>     x, xp, v;
+    std::vector<float>    w, nmass, radius;
+    std::vector<uint32_t> flags;
+    std::vector<int16_t>  ngroup;
+    std::vector<Beam>     beams;
+    std::vector<SoftTri>  tris;
+
+    // Tuning that is the same for the whole body.
+    float friction = 0.55f;       // against the world
+    float sleepSpeed = 0.04f;     // m/s
+    float sleepTime  = 0.5f;      // s below it before the body sleeps
+    bool  canSleep = true;
+    bool  collideWorld = true;
+
+private:
+    struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
+
+    std::vector<Vec3>       m_force;
+    std::vector<int>        m_cand;
+    std::vector<NodeShape>  m_pairs;
+    std::vector<SoftGroupStats> m_groups;
+    std::vector<SoftBreak>  m_breaks;
+    std::vector<uint16_t>   m_order;     // beams by colour: no two in a run share a node
+    void buildOrder();
+    float m_preparedH = 0.0f;            // the sub step inv/kap were worked out for
+    Vec3  m_lo, m_hi;
+    float m_mass = 0.0f;
+    float m_plasticWork = 0.0f;
+    float m_dampLoss = 0.0f;
+    float m_still = 0.0f;
+    int   m_brokenTotal = 0;
+    int   m_contactCount = 0;
+    Vec3  m_contactJ;
+    bool  m_awake = true;
+};
+
+} // namespace pm

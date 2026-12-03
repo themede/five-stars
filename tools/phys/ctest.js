@@ -1,0 +1,101 @@
+// =============================================================================
+//  ctest.js - build and run one hand-compiled module test, the way the header
+//  of every tests/*.cpp says to, but into a private build directory.
+//
+//    node tools\phys\ctest.js <name> [--no-run] [--wx] [--dir build_phys] [args...]
+//
+//  The cl line is not copied from the header verbatim: the sources, defines and
+//  link libraries are picked out of it and recompiled with /MP into
+//  <dir>\tobj\<name>\, so two tests (or two sessions) never share object files.
+//  The MSVC environment is captured once from vcvars64.bat and cached in
+//  <dir>\msvc_env.json, which makes a rebuild cost the compile and nothing else.
+// =============================================================================
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { execSync, spawnSync } = require('child_process');
+
+const root = path.resolve(__dirname, '..', '..');
+const args = process.argv.slice(2);
+let dir = 'build_phys', run = true, wx = false;
+const rest = [];
+let name = null;
+let fileArg = null;   // a .cpp outside tests/ (an experiment); name is then just a label
+for (let i = 0; i < args.length; ++i) {
+    const a = args[i];
+    if (a === '--no-run') run = false;
+    else if (a === '--wx') wx = true;
+    else if (a === '--dir') dir = args[++i];
+    else if (a === '--file') fileArg = args[++i];
+    else if (!name) name = a;
+    else rest.push(a);
+}
+if (!name) { console.error('usage: ctest.js <test name> [--no-run] [--wx] [--dir d] [args]'); process.exit(2); }
+
+const VCVARS = 'C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools\\VC\\Auxiliary\\Build\\vcvars64.bat';
+const outDir = path.join(root, dir);
+fs.mkdirSync(path.join(outDir, 'tobj', name), { recursive: true });
+
+function msvcEnv() {
+    const cache = path.join(outDir, 'msvc_env.json');
+    if (fs.existsSync(cache)) return JSON.parse(fs.readFileSync(cache, 'utf8'));
+    const txt = execSync(`cmd /s /c ""${VCVARS}" >nul 2>&1 && set"`, { encoding: 'utf8' });
+    const env = {};
+    for (const line of txt.split(/\r?\n/)) {
+        const k = line.indexOf('=');
+        if (k > 0) env[line.slice(0, k)] = line.slice(k + 1);
+    }
+    fs.writeFileSync(cache, JSON.stringify(env));
+    return env;
+}
+
+const testFile = fileArg ? path.resolve(fileArg) : path.join(root, 'tests', name + '.cpp');
+const src = fs.readFileSync(testFile, 'utf8').split(/\r?\n/);
+// The header block: every comment line from the first `cl /nologo` to the
+// first line that is no longer a comment.
+let text = '';
+let on = false;
+for (const line of src) {
+    if (!on && /\/\/.*\bcl \/nologo/.test(line)) on = true;
+    if (on) {
+        if (!/^\s*\/\//.test(line)) break;
+        text += ' ' + line.replace(/^\s*\/\/+/, '').replace(/\^\s*$/, '');
+    }
+}
+if (!text) { console.error('no cl line in the header of ' + testFile); process.exit(2); }
+
+const toks = text.split(/\s+/).filter(Boolean);
+const files = [], defs = [], libs = [];
+let inLink = false;
+for (const t of toks) {
+    if (t === '/link') { inLink = true; continue; }
+    if (inLink) { if (/\.lib$/i.test(t)) libs.push(t); continue; }
+    if (/^(tests|src)\\.*\.cpp$/i.test(t) && !files.includes(t)) files.push(t);
+    else if (/^\/D/.test(t)) defs.push(t);
+    else if (/\.cpp$/i.test(t) && fileArg && !files.includes(t)) files.push(t);
+    else if (/\.lib$/i.test(t)) libs.push(t);
+}
+const exe = path.join(dir, name + '.exe');
+const cl = ['cl', '/nologo', '/std:c++17', '/EHsc', '/W4', wx ? '/WX' : '', '/O2', '/MP',
+            ...defs, ...files, `/Fo${dir}\\tobj\\${name}\\`, `/Fe:${exe}`,
+            ...(libs.length ? ['/link', ...libs] : [])].filter(Boolean);
+
+const env = msvcEnv();
+env.VSLANG = '1033';
+const t0 = Date.now();
+const b = spawnSync(cl[0], cl.slice(1), { cwd: root, env, encoding: 'utf8', shell: false });
+const out = (b.stdout || '') + (b.stderr || '');
+const noise = out.split(/\r?\n/).filter(l => l.trim() && !/^\S+\.cpp$/.test(l.trim()));
+if (b.status !== 0) {
+    console.log(noise.join('\n'));
+    console.log(`BUILD FAILED ${name} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    process.exit(1);
+}
+if (noise.length) console.log(noise.join('\n'));
+console.log(`built ${exe} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+if (!run) process.exit(0);
+const r = spawnSync(path.join(root, exe), rest, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+process.stdout.write(r.stdout || '');
+process.stderr.write(r.stderr || '');
+console.log(`exit ${r.status}`);
+process.exit(r.status === null ? 1 : r.status);

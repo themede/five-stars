@@ -1,0 +1,111 @@
+// =============================================================================
+//  World.h - everything that moves, stepped together.
+//
+//  One clock for all of it: a fixed outer step of 1/240 s (the chassis' own
+//  rate), each chopped into sub steps by what is in it - a car in a crash
+//  wants 8, a body 4, a tumbling plank 2. Frames are fed through an
+//  accumulator, so the physics does the same thing at 30 and 300 fps, and a
+//  frame that took too long slows time down instead of spiralling.
+//
+//  Each outer step the moving things are grouped into ISLANDS: whatever is
+//  touching, or could touch before the step ends, or is jointed, solves
+//  together; everything else solves alone. Islands share nothing, so they go
+//  to the thread pool whole, biggest first, and the answer does not depend on
+//  the thread that got it.
+//
+//  An island that has been still for half a second goes to sleep and costs
+//  nothing until something wakes it.
+// =============================================================================
+#pragma once
+#include <cstdint>
+#include <vector>
+#include "../core/Math.h"
+#include "Static.h"
+#include "Soft.h"
+#include "Rigid.h"
+#include "Jobs.h"
+
+namespace pm {
+
+struct PhysStats {
+    double stepMs = 0.0;        // wall time of the last step() call
+    double worstMs = 0.0;       // worst single outer step in it
+    int    outerSteps = 0;      // outer steps in the last step() call
+    int    islands = 0;         // awake islands in the last outer step
+    int    awakeSoft = 0;
+    int    awakeRigid = 0;
+    int    pairs = 0;           // dynamic pairs (soft-soft, rigid-rigid, mixed)
+};
+
+class PhysWorld {
+public:
+    void init(StaticWorld* statics, int workers = -1);
+    void shutdown();
+
+    void add(SoftBody* b);
+    void remove(SoftBody* b);
+    int  softCount() const { return (int)m_soft.size(); }
+
+    RigidSet& rigids() { return m_rigid; }
+    const RigidSet& rigids() const { return m_rigid; }
+
+    // Feeds a frame. Returns the outer steps it ran.
+    int  step(float frameDt);
+    // One outer step, now. Tests call this directly.
+    void stepOnce();
+    // How far into the next outer step the frame ends, 0..1, for drawing.
+    float alpha() const { return m_acc / stepDt; }
+
+    Vec3  gravity = Vec3(0.0f, -9.81f, 0.0f);
+    float stepDt = 1.0f / 240.0f;
+    int   softSubsteps = 8;
+    int   rigidSubsteps = 4;
+    int   maxStepsPerFrame = 6;
+
+    const PhysStats& stats() const { return m_stats; }
+    JobPool& jobs() { return m_jobs; }
+    const StaticWorld& statics() const { return *m_static; }
+    double timeNow() const { return m_time; }
+
+private:
+    struct Unit {               // what an island is made of
+        int kind;               // 0 = soft body, 1 = rigid group
+        int index;
+    };
+    struct Island {
+        int first = 0, count = 0;   // range in m_islandUnits
+        int substeps = 1;
+        float cost = 0.0f;
+    };
+    int  find(int u);
+    void unite(int a, int b);
+    void buildIslands();
+    void solveIsland(int i);
+
+    StaticWorld* m_static = nullptr;
+    std::vector<SoftBody*> m_soft;
+    RigidSet m_rigid;
+    JobPool  m_jobs;
+
+    std::vector<Unit>   m_units;
+    std::vector<int>    m_parent;
+    std::vector<Island> m_islands;
+    std::vector<int>    m_islandUnits;
+    std::vector<int>    m_order;
+    // Island building (main thread only) and per-thread solving scratch,
+    // grown before the jobs start so a warmed-up step allocates nothing.
+    struct Box { Vec3 lo, hi; bool awake; int unit; };
+    std::vector<Box> m_boxes;
+    std::vector<int> m_root, m_islandOf, m_start, m_fill, m_sorted;
+    struct Scratch {
+        std::vector<int> groups;
+        std::vector<SoftBody*> softs;
+        std::vector<RigidContact> contacts;
+    };
+    std::vector<Scratch> m_scratch;
+    float  m_acc = 0.0f;
+    double m_time = 0.0;
+    PhysStats m_stats;
+};
+
+} // namespace pm
