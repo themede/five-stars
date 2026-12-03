@@ -31,7 +31,11 @@ struct SkyState {
 
 class IBL {
 public:
+#if PM_VULKAN
+    bool init(gpu::Device* dev, gpu::Device* ctx, const std::wstring& shaderDir);
+#else
     bool init(ID3D11Device* dev, ID3D11DeviceContext* ctx, const std::wstring& shaderDir);
+#endif
     void shutdown();
     bool reloadShaders();
 
@@ -56,8 +60,25 @@ private:
 
     bool createResources();
     void setGenConstants(int face, float roughness, float sourceMip, float sourceSize);
-    void pass(ID3D11RenderTargetView* rtv, int w, int h, const GpuProgram& prog);
     void buildBrdfLut();
+#if PM_VULKAN
+    void pass(gpu::View* rtv, int w, int h, const GpuProgram& prog);
+
+    gpu::Device* m_dev = nullptr;
+    std::wstring m_shaderDir;
+    std::string  m_err;
+    // Cubes are six layers seen as a cube; each face of each mip is rendered
+    // through its own one-layer view.
+    gpu::Texture* m_skyTex = nullptr;      // full mip chain, filled by blits
+    gpu::Texture* m_specTex = nullptr;
+    int           m_specMips = kSpecMips;
+    gpu::Texture* m_irrTex = nullptr;
+    gpu::Texture* m_lutTex = nullptr;
+    GpuProgram m_progSkyFace, m_progPrefilter, m_progIrradiance, m_progLut;
+    gpu::ConstantBuffer* m_cb = nullptr;
+    gpu::Sampler*        m_samp = nullptr;
+#else
+    void pass(ID3D11RenderTargetView* rtv, int w, int h, const GpuProgram& prog);
 
     ID3D11Device*        m_dev = nullptr;
     ID3D11DeviceContext* m_ctx = nullptr;
@@ -88,6 +109,7 @@ private:
     ID3D11DepthStencilState* m_dsOff = nullptr;
     ID3D11BlendState*        m_bsOpaque = nullptr;
     ID3D11SamplerState*      m_samp = nullptr;
+#endif
 
     SkyState m_captured;
     bool     m_haveCapture = false;

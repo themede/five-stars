@@ -1,3 +1,4 @@
+#if !PM_VULKAN   // the Direct3D 11 backend; the Vulkan one is RendererVk.cpp
 #include "Renderer.h"
 #include "MeshOrient.h"
 #include "Png.h"
@@ -1476,3 +1477,5 @@ void Renderer::lineFlush(bool depthTest) {
 }
 
 } // namespace pm
+
+#endif // !PM_VULKAN

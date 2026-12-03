@@ -13,6 +13,9 @@
 // =============================================================================
 #pragma once
 #include "ShaderUtil.h"
+#if PM_VULKAN
+#include "../gpu/Gfx.h"
+#endif
 #include <cstdint>
 #include <vector>
 
@@ -38,27 +41,48 @@ float detailTilesPerMetre(Detail d);
 
 class DetailMaps {
 public:
+#if PM_VULKAN
+    // `ctx` is the same device: the call keeps the shape it had under D3D,
+    // where creating and filling a texture went through two objects.
+    bool build(gpu::Device* dev, gpu::Device* ctx, int size = 256);
+#else
     bool build(ID3D11Device* dev, ID3D11DeviceContext* ctx, int size = 256);
+#endif
     void shutdown();
 
+#if PM_VULKAN
+    gpu::View* srv() const { return m_tex ? m_tex->srv() : nullptr; }
+#else
     ID3D11ShaderResourceView* srv() const { return m_srv; }
+#endif
     int size() const { return m_size; }
 
     // Pre-integrated subsurface scattering, the Penner lookup: how a diffuse
     // term actually falls off across a terminator once light has travelled
     // through skin and come back out. Indexed by (N.L, curvature).
     // Built once - it depends on the diffusion profile, not on the scene.
+#if PM_VULKAN
+    gpu::View* sssSrv() const { return m_sssTex ? m_sssTex->srv() : nullptr; }
+#else
     ID3D11ShaderResourceView* sssSrv() const { return m_sssSrv; }
+#endif
     // Curvature, in 1/metres, that the top of the table corresponds to.
     static float sssMaxCurvature() { return 12.0f; }
 
 private:
+#if PM_VULKAN
+    bool buildSssLut(gpu::Device* dev, int size);
+
+    gpu::Texture* m_tex = nullptr;       // the detail array, full mip chain
+    gpu::Texture* m_sssTex = nullptr;    // the SSS table, one mip
+#else
     bool buildSssLut(ID3D11Device* dev, int size);
 
     ID3D11Texture2D*          m_tex = nullptr;
     ID3D11ShaderResourceView* m_srv = nullptr;
     ID3D11Texture2D*          m_sssTex = nullptr;
     ID3D11ShaderResourceView* m_sssSrv = nullptr;
+#endif
     int m_size = 0;
 };
 

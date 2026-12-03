@@ -23,7 +23,11 @@
 // =============================================================================
 #pragma once
 #include "Textures.h"
+#if PM_VULKAN
+#include "../gpu/Gfx.h"
+#else
 #include <d3d11.h>
+#endif
 #include <string>
 
 namespace pm {
@@ -58,14 +62,28 @@ bool findSurfaceMaps(const std::string& folder, SurfaceMaps& out, std::string& e
 
 class SurfaceTexture {
 public:
+#if PM_VULKAN
+    // `ctx` is the same device, kept so the call reads as it did under D3D.
+    bool load(gpu::Device* dev, gpu::Device* ctx,
+              const SurfaceMaps& maps, std::string& error);
+#else
     bool load(ID3D11Device* dev, ID3D11DeviceContext* ctx,
               const SurfaceMaps& maps, std::string& error);
+#endif
     void release();
 
+#if PM_VULKAN
+    bool valid() const { return m_albedoTex || m_normalTex || m_ormTex; }
+    // Null when the folder had no such map.
+    gpu::View* albedo() const { return m_albedoTex ? m_albedoTex->srv() : nullptr; }
+    gpu::View* normal() const { return m_normalTex ? m_normalTex->srv() : nullptr; }
+    gpu::View* orm()    const { return m_ormTex    ? m_ormTex->srv()    : nullptr; }
+#else
     bool valid() const { return m_albedoSRV || m_normalSRV || m_ormSRV; }
     ID3D11ShaderResourceView* albedo() const { return m_albedoSRV; }
     ID3D11ShaderResourceView* normal() const { return m_normalSRV; }
     ID3D11ShaderResourceView* orm()    const { return m_ormSRV; }
+#endif
 
     float tilesPerMetre()  const { return m_tiles; }
     float normalStrength() const { return m_normalStrength; }
@@ -80,12 +98,18 @@ public:
     const std::string& name() const { return m_name; }
 
 private:
+#if PM_VULKAN
+    gpu::Texture* m_albedoTex = nullptr;     // sRGB
+    gpu::Texture* m_normalTex = nullptr;
+    gpu::Texture* m_ormTex = nullptr;
+#else
     ID3D11Texture2D*          m_albedoTex = nullptr;
     ID3D11ShaderResourceView* m_albedoSRV = nullptr;
     ID3D11Texture2D*          m_normalTex = nullptr;
     ID3D11ShaderResourceView* m_normalSRV = nullptr;
     ID3D11Texture2D*          m_ormTex = nullptr;
     ID3D11ShaderResourceView* m_ormSRV = nullptr;
+#endif
 
     float m_tiles = 1.0f;
     float m_normalStrength = 1.0f;
@@ -115,7 +139,11 @@ public:
     static const int kSize   = 512;
     static const int kSlices = (int)Detail::Count;
 
+#if PM_VULKAN
+    bool init(gpu::Device* dev, gpu::Device* ctx, std::string& error);
+#else
     bool init(ID3D11Device* dev, ID3D11DeviceContext* ctx, std::string& error);
+#endif
     // Loads one slice. Safe to call for some slices and not others; a slice
     // that was never given a scan keeps using the procedural detail map.
     bool setSlice(int slice, const SurfaceMaps& maps, std::string& error);
@@ -125,15 +153,29 @@ public:
     void release();
 
     bool any() const { return m_any; }
+#if PM_VULKAN
+    // Texture2DArray views, kSlices layers each.
+    gpu::View* albedo() const { return m_albedoTex ? m_albedoTex->srv() : nullptr; }
+    gpu::View* normal() const { return m_normalTex ? m_normalTex->srv() : nullptr; }
+    gpu::View* orm()    const { return m_ormTex    ? m_ormTex->srv()    : nullptr; }
+#else
     ID3D11ShaderResourceView* albedo() const { return m_albedoSRV; }
     ID3D11ShaderResourceView* normal() const { return m_normalSRV; }
     ID3D11ShaderResourceView* orm()    const { return m_ormSRV; }
+#endif
 
     // x tiles per metre, y normal strength, z which maps this slice has as a
-    // bit field (1 colour, 2 normal, 4 material), w unused.
+    // bit field (1 colour, 2 normal, 4 material), w linear mean of the colour.
     const float* sliceParams() const { return &m_params[0][0]; }
 
 private:
+#if PM_VULKAN
+    gpu::Device*  m_dev = nullptr;
+
+    gpu::Texture* m_albedoTex = nullptr;     // sRGB
+    gpu::Texture* m_normalTex = nullptr;
+    gpu::Texture* m_ormTex = nullptr;
+#else
     ID3D11Device*        m_dev = nullptr;
     ID3D11DeviceContext* m_ctx = nullptr;
 
@@ -143,6 +185,7 @@ private:
     ID3D11ShaderResourceView* m_normalSRV = nullptr;
     ID3D11Texture2D*          m_ormTex = nullptr;
     ID3D11ShaderResourceView* m_ormSRV = nullptr;
+#endif
 
     float m_params[kSlices][4] = {};
     bool  m_any = false;

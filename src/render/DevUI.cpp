@@ -40,61 +40,20 @@ static wchar_t glyphChar(int index) {
     return L' ';
 }
 
-template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
-
 // ------------------------------------------------------------------ init ----
-bool DevUI::init(ID3D11Device* dev, ID3D11DeviceContext* ctx,
-                 const std::wstring& shaderDir, float scale) {
-    m_dev = dev; m_ctx = ctx; m_shaderDir = shaderDir;
-
-    if (scale <= 0.0f) {
-        // The overlay is the one part of the frame measured in pixels rather
-        // than in metres, so it is the one part that has to care about DPI.
-        HDC screen = GetDC(nullptr);
-        int dpi = screen ? GetDeviceCaps(screen, LOGPIXELSY) : 96;
-        if (screen) ReleaseDC(nullptr, screen);
-        scale = clampf((float)dpi / 96.0f, 1.0f, 3.0f);
-    }
-    m_scale = scale;
-    m_style.pad     *= scale;
-    m_style.gap     *= scale;
-    m_style.rowPadY *= scale;
-
-    if (!createFont(scale)) return false;
-    if (!createStates()) return false;
-    if (!reloadShaders()) return false;
-
-    D3D11_BUFFER_DESC bd = {};
-    bd.ByteWidth = 16;
-    bd.Usage = D3D11_USAGE_DYNAMIC;
-    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_cb))) {
-        m_err = "dev ui constant buffer failed"; return false;
-    }
-    return true;
+// The overlay is the one part of the frame measured in pixels rather than in
+// metres, so it is the one part that has to care about DPI.
+static float displayScale() {
+    HDC screen = GetDC(nullptr);
+    int dpi = screen ? GetDeviceCaps(screen, LOGPIXELSY) : 96;
+    if (screen) ReleaseDC(nullptr, screen);
+    return clampf((float)dpi / 96.0f, 1.0f, 3.0f);
 }
 
 void DevUI::initHeadless(float cellW, float cellH) {
     m_cellW = cellW; m_cellH = cellH; m_advance = cellW;
     m_atlasW = cellW * kAtlasCols;
     m_atlasH = cellH * kAtlasRows + 4.0f;
-}
-
-bool DevUI::reloadShaders() {
-    if (!m_dev) return true;
-    const D3D11_INPUT_ELEMENT_DESC layout[] = {
-        { "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT,       0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,       0,  8, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    };
-    GpuProgram p;
-    if (!compileGpuProgram(m_dev, m_shaderDir + L"devui.hlsl", "VSMain", "PSMain",
-                           layout, 3, p, m_err))
-        return false;
-    m_prog.release();
-    m_prog = p;
-    return true;
 }
 
 // The atlas is rasterised by GDI, once. A hand rolled bitmap font would be a
@@ -171,16 +130,174 @@ bool DevUI::createFont(float scale) {
     m_whiteU = 2.0f / m_atlasW;
     m_whiteV = ((float)(chh * kAtlasRows) + 2.0f) / m_atlasH;
 
+    return createFontTexture(cov.data(), aw, ah);
+}
+
+// ------------------------------------------------------------------- GPU ----
+// Everything above is the CPU; these are the only functions that talk to the
+// device.
+#if PM_VULKAN
+
+bool DevUI::init(gpu::Device* dev, gpu::Device* /*ctx*/,
+                 const std::wstring& shaderDir, float scale) {
+    m_dev = dev; m_shaderDir = shaderDir;
+
+    if (scale <= 0.0f) scale = displayScale();
+    m_scale = scale;
+    m_style.pad     *= scale;
+    m_style.gap     *= scale;
+    m_style.rowPadY *= scale;
+
+    if (!createFont(scale)) return false;
+    if (!createStates()) return false;
+    if (!reloadShaders()) return false;
+
+    m_cb = m_dev->createConstantBuffer(16);
+    if (!m_cb) { m_err = "dev ui constant buffer failed"; return false; }
+    return true;
+}
+
+bool DevUI::reloadShaders() {
+    if (!m_dev) return true;
+    const gpu::VertexElement layout[] = {
+        { "POSITION", 0, VK_FORMAT_R32G32_SFLOAT,        0 },
+        { "TEXCOORD", 0, VK_FORMAT_R32G32_SFLOAT,        8 },
+        { "COLOR",    0, VK_FORMAT_R32G32B32A32_SFLOAT, 16 },
+    };
+    GpuProgram p;
+    if (!compileGpuProgram(m_dev, m_shaderDir + L"devui.hlsl", "VSMain", "PSMain",
+                           layout, 3, p, m_err))
+        return false;
+    m_prog.release();
+    m_prog = p;
+    return true;
+}
+
+bool DevUI::createFontTexture(const uint8_t* coverage, int width, int height) {
+    // One mip: the glyphs are only ever drawn at the size they were made.
+    gpu::TextureDesc td;
+    td.width = (uint32_t)width; td.height = (uint32_t)height;
+    td.format = VK_FORMAT_R8_UNORM;
+    const void* data[1] = { coverage };
+    m_fontTex = m_dev->createTexture(td, data);
+    if (!m_fontTex) { m_err = "dev ui font texture failed"; return false; }
+    return true;
+}
+
+bool DevUI::createStates() {
+    // Blend, depth and rasterizer state are plain values handed to the device
+    // at the draw (see render()), so the sampler is the only object to make.
+    // Point, because the glyphs are drawn at exactly the size they were
+    // rasterised: a filter here would only smear GDI's own antialiasing.
+    gpu::SamplerDesc sd;
+    sd.filter = VK_FILTER_NEAREST;
+    sd.mip = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    sd.address = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    m_samp = m_dev->sampler(sd);
+    if (!m_samp) { m_err = "dev ui sampler"; return false; }
+    return true;
+}
+
+void DevUI::shutdown() {
+    m_prog.release();
+    if (m_cb)      { m_cb->release();      m_cb = nullptr; }
+    if (m_fontTex) { m_fontTex->release(); m_fontTex = nullptr; }
+    m_samp = nullptr;                    // the device's: it frees its own samplers
+    m_dev = nullptr;
+}
+
+void DevUI::render(int width, int height) {
+    if (!m_dev || m_verts.empty() || !m_prog.prog || !m_fontTex || !m_cb) return;
+
+    const float cbData[4] = { (float)width, (float)height, 0.0f, 0.0f };
+    m_cb->update(cbData, sizeof(cbData));
+
+    // The target is the back buffer the renderer already bound; this pass
+    // leaves it alone and sets only what it draws with. The vertex and pixel
+    // stages share one table of slots with every other pass, so every slot
+    // the shader reads - b0, t0, s0 - is set here, right before the draw.
+    m_dev->setViewport(0.0f, 0.0f, (float)width, (float)height);
+    m_dev->setProgram(m_prog.prog);
+    // Straight alpha over the colour; the destination alpha accumulates
+    // coverage (one, one minus source alpha).
+    m_dev->setBlend(gpu::Blend::AlphaUI);
+    gpu::DepthState depth;
+    depth.test = false;
+    depth.write = false;
+    m_dev->setDepth(depth);
+    gpu::RasterState raster;
+    raster.fill = VK_POLYGON_MODE_FILL;  // survives F2 wireframe
+    raster.cull = VK_CULL_MODE_NONE;
+    m_dev->setRaster(raster);
+    m_dev->setTopology(gpu::Topology::Triangles);
+
+    // One frame, one batch of vertices, straight into the device's ring: there
+    // is no buffer to grow or map.
+    m_dev->setVertexData(m_verts.data(), m_verts.size() * sizeof(UIVertex), (uint32_t)sizeof(UIVertex));
+    m_dev->setCB(0, m_cb);
+    m_dev->setTexture(0, m_fontTex->srv());
+    m_dev->setSampler(0, m_samp);
+    m_dev->draw((uint32_t)m_verts.size());
+
+    m_dev->setTexture(0, nullptr);
+}
+
+#else
+
+template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
+
+bool DevUI::init(ID3D11Device* dev, ID3D11DeviceContext* ctx,
+                 const std::wstring& shaderDir, float scale) {
+    m_dev = dev; m_ctx = ctx; m_shaderDir = shaderDir;
+
+    if (scale <= 0.0f) scale = displayScale();
+    m_scale = scale;
+    m_style.pad     *= scale;
+    m_style.gap     *= scale;
+    m_style.rowPadY *= scale;
+
+    if (!createFont(scale)) return false;
+    if (!createStates()) return false;
+    if (!reloadShaders()) return false;
+
+    D3D11_BUFFER_DESC bd = {};
+    bd.ByteWidth = 16;
+    bd.Usage = D3D11_USAGE_DYNAMIC;
+    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    if (FAILED(m_dev->CreateBuffer(&bd, nullptr, &m_cb))) {
+        m_err = "dev ui constant buffer failed"; return false;
+    }
+    return true;
+}
+
+bool DevUI::reloadShaders() {
+    if (!m_dev) return true;
+    const D3D11_INPUT_ELEMENT_DESC layout[] = {
+        { "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT,       0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,       0,  8, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    };
+    GpuProgram p;
+    if (!compileGpuProgram(m_dev, m_shaderDir + L"devui.hlsl", "VSMain", "PSMain",
+                           layout, 3, p, m_err))
+        return false;
+    m_prog.release();
+    m_prog = p;
+    return true;
+}
+
+bool DevUI::createFontTexture(const uint8_t* coverage, int width, int height) {
     D3D11_TEXTURE2D_DESC td = {};
-    td.Width = (UINT)aw; td.Height = (UINT)ah;
+    td.Width = (UINT)width; td.Height = (UINT)height;
     td.MipLevels = 1; td.ArraySize = 1;
     td.Format = DXGI_FORMAT_R8_UNORM;
     td.SampleDesc.Count = 1;
     td.Usage = D3D11_USAGE_IMMUTABLE;
     td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
     D3D11_SUBRESOURCE_DATA sd = {};
-    sd.pSysMem = cov.data();
-    sd.SysMemPitch = (UINT)aw;
+    sd.pSysMem = coverage;
+    sd.SysMemPitch = (UINT)width;
     if (FAILED(m_dev->CreateTexture2D(&td, &sd, &m_fontTex))) {
         m_err = "dev ui font texture failed"; return false;
     }
@@ -231,28 +348,6 @@ void DevUI::shutdown() {
     m_dev = nullptr; m_ctx = nullptr;
 }
 
-// ----------------------------------------------------------------- frame ----
-void DevUI::begin(int screenW, int screenH, const DevUIInput& in) {
-    m_screenW = screenW; m_screenH = screenH;
-    m_in = in;
-    m_verts.clear();
-    m_widgetId = 0;
-    m_overPanel = false;
-    m_inPanel = false;
-    if (!in.mouseDown) m_active = -1;
-
-    if (m_widgetCount > 0) {
-        if (in.navDown) m_focus = (m_focus + 1) % m_widgetCount;
-        if (in.navUp)   m_focus = (m_focus + m_widgetCount - 1) % m_widgetCount;
-        if (m_focus >= m_widgetCount) m_focus = m_widgetCount - 1;
-    }
-    if (m_focus < 0) m_focus = 0;
-}
-
-void DevUI::end() {
-    m_widgetCount = m_widgetId;
-}
-
 void DevUI::render(int width, int height) {
     if (!m_dev || !m_ctx || m_verts.empty() || !m_prog.vs) return;
 
@@ -298,6 +393,30 @@ void DevUI::render(int width, int height) {
 
     ID3D11ShaderResourceView* none = nullptr;
     m_ctx->PSSetShaderResources(0, 1, &none);
+}
+
+#endif
+
+// ----------------------------------------------------------------- frame ----
+void DevUI::begin(int screenW, int screenH, const DevUIInput& in) {
+    m_screenW = screenW; m_screenH = screenH;
+    m_in = in;
+    m_verts.clear();
+    m_widgetId = 0;
+    m_overPanel = false;
+    m_inPanel = false;
+    if (!in.mouseDown) m_active = -1;
+
+    if (m_widgetCount > 0) {
+        if (in.navDown) m_focus = (m_focus + 1) % m_widgetCount;
+        if (in.navUp)   m_focus = (m_focus + m_widgetCount - 1) % m_widgetCount;
+        if (m_focus >= m_widgetCount) m_focus = m_widgetCount - 1;
+    }
+    if (m_focus < 0) m_focus = 0;
+}
+
+void DevUI::end() {
+    m_widgetCount = m_widgetId;
 }
 
 // ----------------------------------------------------------- primitives -----

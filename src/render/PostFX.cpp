@@ -1,3 +1,4 @@
+#if !PM_VULKAN   // the Direct3D 11 backend; the Vulkan one is PostFXVk.cpp
 #include "PostFX.h"
 #include <cmath>
 #include <algorithm>
@@ -696,3 +697,5 @@ void PostFX::render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt) {
 }
 
 } // namespace pm
+
+#endif // !PM_VULKAN

@@ -221,6 +221,7 @@ Texture* Device::createTexture(const TextureDesc& desc, const void* const* data,
     }
     vkBindImageMemory(m_ctx.device(), t->m_image, t->m_alloc.mem, t->m_alloc.offset);
     t->m_sub.resize((size_t)d.layers * d.mips);
+    m_liveTex.insert(t);
 
     if (data) {
         const VkDeviceSize layerBytes = (VkDeviceSize)d.width * d.height * texelBytes(d.format);
@@ -261,6 +262,7 @@ DeviceBuffer* Device::createBuffer(VkDeviceSize bytes, uint32_t usage, const voi
         : allocate(mr, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, true, b->m_alloc);
     if (!ok) { vkDestroyBuffer(m_ctx.device(), b->m_buf, nullptr); delete b; m_err = "out of GPU memory for a buffer"; return nullptr; }
     vkBindBufferMemory(m_ctx.device(), b->m_buf, b->m_alloc.mem, b->m_alloc.offset);
+    m_liveBuf.insert(b);
     if (data && bytes) updateBuffer(b, data, bytes);
     return b;
 }
@@ -288,8 +290,25 @@ void Device::updateBuffer(DeviceBuffer* b, const void* data, VkDeviceSize bytes)
                   VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT);
 }
 
+void Device::updateTexture(Texture* t, uint32_t layer, const void* data) {
+    if (!t || !data || layer >= t->m_desc.layers || !m_ready) return;
+    const VkDeviceSize bytes = (VkDeviceSize)t->m_desc.width * t->m_desc.height * texelBytes(t->m_desc.format);
+    int chunk; VkDeviceSize off; void* ptr;
+    if (!ringAlloc(bytes, 16, chunk, off, ptr)) return;
+    memcpy(ptr, data, (size_t)bytes);
+    endRendering();
+    VkCommandBuffer cmd = m_frames[frameSlot()].cmd;
+    use(cmd, t, 0, 1, layer, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, true);
+    flushBarriers(cmd);
+    VkBufferImageCopy r = {};
+    r.bufferOffset = off; r.imageSubresource = { t->m_aspect, 0, layer, 1 }; r.imageExtent = { t->m_desc.width, t->m_desc.height, 1 };
+    vkCmdCopyBufferToImage(cmd, m_chunks[(size_t)chunk].buf, t->m_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+    m_stagingBytes += bytes;
+}
+
 ConstantBuffer* Device::createConstantBuffer(uint32_t bytes) {
     ConstantBuffer* c = new ConstantBuffer; c->m_dev = this; c->m_data.assign(bytes, 0);
+    m_liveCB.insert(c);
     return c;
 }
 
@@ -495,6 +514,7 @@ Program* Device::createProgram(const std::vector<uint32_t>& vsCode, const char* 
     p->m_vs = module(vsCode);
     if (!psCode.empty()) p->m_ps = module(psCode);
     if (!p->m_vs || (!psCode.empty() && !p->m_ps)) { error = "vkCreateShaderModule failed"; destroyNow({ 0, nullptr, nullptr, p, nullptr }); return nullptr; }
+    m_liveProg.insert(p);
     return p;
 }
 
@@ -531,9 +551,10 @@ void Device::destroyNow(const Dead& d) {
     if (d.tex) {
         for (View* v : d.tex->m_views) { if (v->handle) vkDestroyImageView(dev, v->handle, nullptr); delete v; }
         if (!d.tex->m_external) { if (d.tex->m_image) vkDestroyImage(dev, d.tex->m_image, nullptr); freeAllocation(d.tex->m_alloc); }
+        m_liveTex.erase(d.tex);
         delete d.tex;
     }
-    if (d.buf) { if (d.buf->m_buf) vkDestroyBuffer(dev, d.buf->m_buf, nullptr); freeAllocation(d.buf->m_alloc); delete d.buf; }
+    if (d.buf) { if (d.buf->m_buf) vkDestroyBuffer(dev, d.buf->m_buf, nullptr); freeAllocation(d.buf->m_alloc); m_liveBuf.erase(d.buf); delete d.buf; }
     if (d.prog) {
         for (auto it = m_pipes.begin(); it != m_pipes.end();) {
             if (it->first.program == d.prog->m_id) { vkDestroyPipeline(dev, it->second, nullptr); it = m_pipes.erase(it); }
@@ -541,9 +562,10 @@ void Device::destroyNow(const Dead& d) {
         }
         if (d.prog->m_vs) vkDestroyShaderModule(dev, d.prog->m_vs, nullptr);
         if (d.prog->m_ps) vkDestroyShaderModule(dev, d.prog->m_ps, nullptr);
+        m_liveProg.erase(d.prog);
         delete d.prog;
     }
-    if (d.cb) delete d.cb;
+    if (d.cb) { m_liveCB.erase(d.cb); delete d.cb; }
 }
 void Device::collect(uint64_t completed) {
     size_t keep = 0;
@@ -660,6 +682,21 @@ void Device::shutdown() {
     for (Texture* t : { m_backbuffer, m_dummy2D, m_dummyArray, m_dummyCube, m_dummyCubeArray, m_dummyMS }) if (t) destroyLater(t);
     m_backbuffer = m_dummy2D = m_dummyArray = m_dummyCube = m_dummyCubeArray = m_dummyMS = nullptr;
     collect(~0ull);
+    // What the owners never released: freed here, the objects kept with no
+    // device so that a release() after this point does nothing.
+    for (Texture* t : m_liveTex) {
+        for (View* v : t->m_views) { if (v->handle) vkDestroyImageView(dev, v->handle, nullptr); v->handle = VK_NULL_HANDLE; }
+        if (!t->m_external && t->m_image) vkDestroyImage(dev, t->m_image, nullptr);
+        t->m_image = VK_NULL_HANDLE; t->m_alloc = Allocation(); t->m_dev = nullptr;
+    }
+    for (DeviceBuffer* b : m_liveBuf) { if (b->m_buf) vkDestroyBuffer(dev, b->m_buf, nullptr); b->m_buf = VK_NULL_HANDLE; b->m_alloc = Allocation(); b->m_dev = nullptr; }
+    for (Program* p : m_liveProg) {
+        if (p->m_vs) vkDestroyShaderModule(dev, p->m_vs, nullptr);
+        if (p->m_ps) vkDestroyShaderModule(dev, p->m_ps, nullptr);
+        p->m_vs = p->m_ps = VK_NULL_HANDLE; p->m_dev = nullptr;
+    }
+    for (ConstantBuffer* c : m_liveCB) c->m_dev = nullptr;
+    m_liveTex.clear(); m_liveBuf.clear(); m_liveProg.clear(); m_liveCB.clear();
     for (auto& p : m_pipes) vkDestroyPipeline(dev, p.second, nullptr);
     m_pipes.clear();
     for (auto& s : m_samplers) { vkDestroySampler(dev, s.second->handle, nullptr); delete s.second; }
@@ -1117,7 +1154,7 @@ VkPipeline Device::pipeline() {
                                    VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY, VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE,
                                    VK_DYNAMIC_STATE_DEPTH_COMPARE_OP, VK_DYNAMIC_STATE_DEPTH_BIAS, VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE,
                                    VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE };
-    VkPipelineDynamicStateCreateInfo dy = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dy.dynamicStateCount = (uint32_t)(sizeof(dyn) / sizeof(dyn[0])); dy.pDynamicStates = dyn;
+    VkPipelineDynamicStateCreateInfo dy = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO }; dy.dynamicStateCount = (uint32_t)(sizeof(dyn) / sizeof(dyn[0])) - (p->m_attrs.empty() ? 1u : 0u); dy.pDynamicStates = dyn;   // no vertices: no stride to set
     VkPipelineRenderingCreateInfo rc = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO };
     rc.colorAttachmentCount = (uint32_t)m_rtCount; rc.pColorAttachmentFormats = key.color; rc.depthAttachmentFormat = key.depth;
     VkGraphicsPipelineCreateInfo gc = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO }; gc.pNext = &rc;
@@ -1156,7 +1193,12 @@ bool Device::prepareDraw() {
     // ---- pipeline and dynamic state ----
     VkPipeline pipe = pipeline();
     if (!pipe) return false;
-    if (pipe != m_boundPipe) { vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe); m_boundPipe = pipe; }
+    if (pipe != m_boundPipe) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe); m_boundPipe = pipe;
+        // A pipeline without vertices has no dynamic stride, and binding it
+        // forgets the one set before: the next one with vertices sets it again.
+        if (p->m_attrs.empty()) m_boundVb = VK_NULL_HANDLE;
+    }
     if (!m_dynValid || memcmp(&m_viewport, &m_dynViewport, sizeof(VkViewport)) != 0) { vkCmdSetViewport(cmd, 0, 1, &m_viewport); m_dynViewport = m_viewport; }
     if (!m_dynValid || m_raster.cull != m_dynRaster.cull) vkCmdSetCullMode(cmd, m_raster.cull);
     const bool bias = m_raster.depthBias != 0.0f || m_raster.slopeBias != 0.0f;

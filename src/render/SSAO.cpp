@@ -1,3 +1,4 @@
+#if !PM_VULKAN   // the Direct3D 11 backend; the Vulkan one is SSAOVk.cpp
 #include "SSAO.h"
 #include <algorithm>
 
@@ -282,3 +283,5 @@ void SSAO::compute() {
 }
 
 } // namespace pm
+
+#endif // !PM_VULKAN

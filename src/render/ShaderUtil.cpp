@@ -1,3 +1,4 @@
+#if !PM_VULKAN   // the Direct3D 11 backend; the Vulkan one is ShaderUtilVk.cpp
 #include "ShaderUtil.h"
 #include <d3dcompiler.h>
 
@@ -58,3 +59,5 @@ bool compileGpuProgram(ID3D11Device* dev, const std::wstring& path,
 }
 
 } // namespace pm
+
+#endif // !PM_VULKAN

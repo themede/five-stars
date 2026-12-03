@@ -1,5 +1,5 @@
 // =============================================================================
-//  Renderer.h - Direct3D 11 renderer.
+//  Renderer.h - the game renderer (Vulkan with PM_VULKAN, else Direct3D 11).
 //    * swap chain + depth buffer
 //    * runtime HLSL compilation (shaders can be edited without rebuilding)
 //    * shadow map pass (orthographic, PCF)
@@ -20,7 +20,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#if !PM_VULKAN
 #include <d3d11.h>
+#endif
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -155,8 +157,13 @@ namespace Materials {
 
 // ---------------------------------------------------------- gpu resources ---
 struct GpuMesh {
+#if PM_VULKAN
+    gpu::DeviceBuffer* vb = nullptr;
+    gpu::DeviceBuffer* ib = nullptr;
+#else
     ID3D11Buffer* vb = nullptr;
     ID3D11Buffer* ib = nullptr;
+#endif
     uint32_t indexCount = 0;
     uint32_t stride = 0;
     // Bytes the buffers can hold. Only meshes made by updateDynamicMesh grow;
@@ -344,31 +351,30 @@ public:
     const PostFX& postfx() const { return m_postfx; }
     const IBL&    ibl()    const { return m_ibl; }
 
+#if PM_VULKAN
+    // The device, for the few things outside src/render that make GPU
+    // resources of their own (SurfaceTexture::load, SurfaceArray::init,
+    // DevUI::init). Both are the same object; two names keep the old calls.
+    gpu::Device* device()  { return &m_gpu; }
+    gpu::Device* context() { return &m_gpu; }
+    // Validation layer messages since init (with -vkvalidate), for scripted runs.
+    int validationMessages() const { return m_gpu.validationMessages(); }
+#else
     ID3D11Device*        device()  { return m_device; }
     ID3D11DeviceContext* context() { return m_ctx; }
+#endif
     const std::string&   lastError() const { return m_lastError; }
 
 private:
     using Program = GpuProgram;
 
-    bool createSwapChainResources();
-    void releaseSwapChainResources();
-    bool compileProgram(const wchar_t* file, const char* vsEntry, const char* psEntry,
-                        const D3D11_INPUT_ELEMENT_DESC* layout, UINT layoutCount,
-                        Program& out);
     bool findShaderDir();
-    ID3D11Buffer* createConstantBuffer(UINT size);
-    void updateConstantBuffer(ID3D11Buffer* cb, const void* data, UINT size);
+    void fillSurfaceConstants(float out[4]) const;
+    void fillSliceConstants(float out[(int)Detail::Count][4]) const;
+    void bindSurface();
 
     HWND m_hwnd = nullptr;
     int  m_width = 0, m_height = 0;
-
-    ID3D11Device*           m_device = nullptr;
-    ID3D11DeviceContext*    m_ctx = nullptr;
-    IDXGISwapChain*         m_swap = nullptr;
-    ID3D11RenderTargetView* m_rtv = nullptr;
-    ID3D11DepthStencilView* m_dsv = nullptr;
-    ID3D11Texture2D*        m_depthTex = nullptr;
 
     // Owns the HDR scene target, the bloom pyramid and the exposure state.
     PostFX m_postfx;
@@ -381,11 +387,6 @@ private:
     Material   m_material;
     const SurfaceTexture* m_surface = nullptr;
     const SurfaceArray*   m_surfaceArray = nullptr;
-    ID3D11Texture2D*          m_irisTex = nullptr;
-    ID3D11ShaderResourceView* m_irisSRV = nullptr;
-    void fillSurfaceConstants(float out[4]) const;
-    void fillSliceConstants(float out[(int)Detail::Count][4]) const;
-    void bindSurface();
     Mat4       m_prevViewProj = Mat4::identity();
     PunctualLight m_lights[kMaxLights];
     int           m_lightCount = 0;
@@ -396,52 +397,110 @@ private:
     bool m_prepassActive = false;   // overrides the program choice while drawing
     bool m_prepassDone   = false;   // tells the scene pass the depth is already there
 
-    ID3D11Texture2D*          m_shadowTex = nullptr;
-    ID3D11DepthStencilView*   m_shadowDSV[kShadowCascades] = {};
-    ID3D11ShaderResourceView* m_shadowSRV = nullptr;
-    ShadowCascades            m_cascades;
+    ShadowCascades m_cascades;
 
     Program m_progSkin, m_progGround, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky;
     Program m_progWater;
     Program m_progPrepassSkin, m_progPrepassStatic;
     Program m_progParticle;
 
-    ID3D11Buffer* m_cbFrame   = nullptr;
-    ID3D11Buffer* m_cbObject  = nullptr;
-    ID3D11Buffer* m_cbBones   = nullptr;
-    ID3D11Buffer* m_cbWeather = nullptr;
-    ID3D11Buffer* m_cbWater   = nullptr;
     WaterConstants m_water;
-    ID3D11Buffer* m_cbShadowPass = nullptr;
-    ID3D11Buffer* m_cbLights = nullptr;
 
     // Spot shadow atlas: one texture, one tile per shadowed light.
-    ID3D11Texture2D*          m_spotTex = nullptr;
-    ID3D11DepthStencilView*   m_spotDSV = nullptr;
-    ID3D11ShaderResourceView* m_spotSRV = nullptr;
     Mat4  m_spotViewProj[kMaxSpotShadows];
     float m_spotAtlas[kMaxSpotShadows][4];   // uv offset, uv scale
     int   m_spotLightIndex[kMaxSpotShadows] = {};
     int   m_spotShadowCount = 0;
 
     // Point shadow cube array: one slice of six faces per shadowed lamp.
-    ID3D11Texture2D*          m_pointTex = nullptr;
-    ID3D11DepthStencilView*   m_pointDSV[kMaxPointShadows * 6] = {};
-    ID3D11ShaderResourceView* m_pointSRV = nullptr;
     Mat4  m_pointViewProj[kMaxPointShadows * 6];
     float m_pointNearFar[kMaxPointShadows][2] = {};
     int   m_pointLightIndex[kMaxPointShadows] = {};
     int   m_pointShadowCount = 0;
     bool  m_pointShadowsOn = true;
+
+    struct { uint32_t triangles = 0, flipped = 0, unclear = 0, badIndex = 0;
+             template <class R> void add(const R& r) { triangles += r.triangles; flipped += r.flipped;
+                                                       unclear += r.unclear; badIndex += r.badIndex; } } m_orient;
+
+    OverlayFn m_overlayFn = nullptr;
+    void*     m_overlayUser = nullptr;
+
+    std::vector<LineVertex> m_lines;
+    std::wstring m_shaderDir;
+    std::string  m_lastError;
+    bool m_wireframe = false;
+
+#if PM_VULKAN
+    bool compileProgram(const wchar_t* file, const char* vsEntry, const char* psEntry,
+                        const gpu::VertexElement* layout, uint32_t layoutCount, Program& out);
+    bool createDepth();
+    // The rasterizer states D3D had as objects, as the device's plain structs.
+    void setSolid();                 // back faces culled, or wireframe
+    void setNoCull();                // no culling, or wireframe
+    void setShadowRaster();          // no culling, depth bias for the shadow maps
+    void drawMesh(const GpuMesh& mesh, const Program& p);
+
+    gpu::Device m_gpu;
+    bool        m_validation = false;
+    gpu::Texture* m_depthTex = nullptr;     // shares the HDR target's sample count
+    gpu::Texture* m_irisTex = nullptr;
+    gpu::Texture* m_shadowTex = nullptr;    // one layer per cascade
+    gpu::Texture* m_spotTex = nullptr;      // the atlas
+    gpu::Texture* m_pointTex = nullptr;     // cube array, six layers per lamp
+    gpu::ConstantBuffer* m_cbFrame = nullptr;
+    gpu::ConstantBuffer* m_cbObject = nullptr;
+    gpu::ConstantBuffer* m_cbBones = nullptr;
+    gpu::ConstantBuffer* m_cbWeather = nullptr;
+    gpu::ConstantBuffer* m_cbWater = nullptr;
+    gpu::ConstantBuffer* m_cbShadowPass = nullptr;
+    gpu::ConstantBuffer* m_cbLights = nullptr;
+    gpu::Sampler* m_sampShadow = nullptr;
+    gpu::Sampler* m_sampShadowPoint = nullptr;   // raw depth, for the blocker search
+    gpu::Sampler* m_sampDetail = nullptr;        // anisotropic, wrapping
+#else
+    bool createSwapChainResources();
+    void releaseSwapChainResources();
+    bool compileProgram(const wchar_t* file, const char* vsEntry, const char* psEntry,
+                        const D3D11_INPUT_ELEMENT_DESC* layout, UINT layoutCount,
+                        Program& out);
+    ID3D11Buffer* createConstantBuffer(UINT size);
+    void updateConstantBuffer(ID3D11Buffer* cb, const void* data, UINT size);
+
+    ID3D11Device*           m_device = nullptr;
+    ID3D11DeviceContext*    m_ctx = nullptr;
+    IDXGISwapChain*         m_swap = nullptr;
+    ID3D11RenderTargetView* m_rtv = nullptr;
+    ID3D11DepthStencilView* m_dsv = nullptr;
+    ID3D11Texture2D*        m_depthTex = nullptr;
+    ID3D11Texture2D*          m_irisTex = nullptr;
+    ID3D11ShaderResourceView* m_irisSRV = nullptr;
+
+    ID3D11Texture2D*          m_shadowTex = nullptr;
+    ID3D11DepthStencilView*   m_shadowDSV[kShadowCascades] = {};
+    ID3D11ShaderResourceView* m_shadowSRV = nullptr;
+
+    ID3D11Buffer* m_cbFrame   = nullptr;
+    ID3D11Buffer* m_cbObject  = nullptr;
+    ID3D11Buffer* m_cbBones   = nullptr;
+    ID3D11Buffer* m_cbWeather = nullptr;
+    ID3D11Buffer* m_cbWater   = nullptr;
+    ID3D11Buffer* m_cbShadowPass = nullptr;
+    ID3D11Buffer* m_cbLights = nullptr;
+
+    ID3D11Texture2D*          m_spotTex = nullptr;
+    ID3D11DepthStencilView*   m_spotDSV = nullptr;
+    ID3D11ShaderResourceView* m_spotSRV = nullptr;
+
+    ID3D11Texture2D*          m_pointTex = nullptr;
+    ID3D11DepthStencilView*   m_pointDSV[kMaxPointShadows * 6] = {};
+    ID3D11ShaderResourceView* m_pointSRV = nullptr;
     ID3D11Buffer* m_lineVB    = nullptr;
     uint32_t      m_lineVBCapacity = 0;
     ID3D11Buffer* m_particleVB = nullptr;
     uint32_t      m_particleVBCapacity = 0;
 
     ID3D11RasterizerState*   m_rsSolid = nullptr;
-    struct { uint32_t triangles = 0, flipped = 0, unclear = 0, badIndex = 0;
-             template <class R> void add(const R& r) { triangles += r.triangles; flipped += r.flipped;
-                                                       unclear += r.unclear; badIndex += r.badIndex; } } m_orient;
     ID3D11RasterizerState*   m_rsWire = nullptr;
     ID3D11RasterizerState*   m_rsShadow = nullptr;
     ID3D11RasterizerState*   m_rsNoCull = nullptr;
@@ -453,14 +512,7 @@ private:
     ID3D11SamplerState*      m_sampShadow = nullptr;
     ID3D11SamplerState*      m_sampShadowPoint = nullptr;   // raw depth, for the blocker search
     ID3D11SamplerState*      m_sampDetail = nullptr;   // anisotropic, wrapping
-
-    OverlayFn m_overlayFn = nullptr;
-    void*     m_overlayUser = nullptr;
-
-    std::vector<LineVertex> m_lines;
-    std::wstring m_shaderDir;
-    std::string  m_lastError;
-    bool m_wireframe = false;
+#endif
 };
 
 } // namespace pm

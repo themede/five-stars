@@ -33,6 +33,7 @@
 #include <vector>
 #include <unordered_map>
 #include <map>
+#include <unordered_set>
 
 namespace pm { namespace gpu {
 
@@ -228,6 +229,8 @@ public:
     Texture* createTexture(const TextureDesc& d, const void* const* data = nullptr, bool genMips = false);
     DeviceBuffer*  createBuffer(VkDeviceSize bytes, uint32_t usage, const void* data = nullptr);
     void     updateBuffer(DeviceBuffer* b, const void* data, VkDeviceSize bytes);
+    // Mip 0 of one layer, tightly packed rows, in order with the draws around it.
+    void     updateTexture(Texture* t, uint32_t layer, const void* data);
     ConstantBuffer* createConstantBuffer(uint32_t bytes);
     Sampler* sampler(const SamplerDesc& d);         // cached, owned by the device
     Program* createProgram(const std::vector<uint32_t>& vs, const char* vsEntry,
@@ -370,6 +373,13 @@ private:
     struct Dead { uint64_t frame; Texture* tex; DeviceBuffer* buf; Program* prog; ConstantBuffer* cb; };
     std::vector<Dead> m_dead;
     void destroyNow(const Dead& d);
+    // Everything alive, so that shutdown can free what its owner never released
+    // (the validation layer reports each leak as an error). The C++ objects are
+    // then left behind with no device, which makes a late release() harmless.
+    std::unordered_set<Texture*> m_liveTex;
+    std::unordered_set<DeviceBuffer*> m_liveBuf;
+    std::unordered_set<Program*> m_liveProg;
+    std::unordered_set<ConstantBuffer*> m_liveCB;
 
     // ---- frame and recording state ----
     uint64_t m_frame = 0;

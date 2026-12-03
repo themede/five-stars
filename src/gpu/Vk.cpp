@@ -121,6 +121,8 @@ bool Context::init(const Options& o) {
     VkPhysicalDeviceVulkan13Features u13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; u13.dynamicRendering = VK_TRUE; u13.synchronization2 = VK_TRUE; u13.maintenance4 = f13.maintenance4;
     // Out of range image reads return zero, as D3D's did: the renderer's shaders were written against that.
     u13.robustImageAccess = f13.robustImageAccess;
+    // HLSL discard compiles to a demote for Vulkan 1.3: the pixel stops writing but keeps feeding its neighbours derivatives.
+    u13.shaderDemoteToHelperInvocation = f13.shaderDemoteToHelperInvocation;
     VkPhysicalDeviceVulkan12Features u12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES }; u12.pNext = &u13; u12.timelineSemaphore = VK_TRUE;
     u12.descriptorIndexing = f12.descriptorIndexing; u12.runtimeDescriptorArray = f12.runtimeDescriptorArray; u12.shaderSampledImageArrayNonUniformIndexing = f12.shaderSampledImageArrayNonUniformIndexing;
     u12.descriptorBindingPartiallyBound = f12.descriptorBindingPartiallyBound; u12.scalarBlockLayout = f12.scalarBlockLayout; u12.shaderFloat16 = f12.shaderFloat16; u12.storageBuffer8BitAccess = f12.storageBuffer8BitAccess;

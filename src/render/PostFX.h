@@ -92,27 +92,45 @@ public:
     // `maxSamples` caps the MSAA the device is asked for. 1 turns it off
     // entirely, which TAA makes a reasonable thing to want: the jitter
     // antialiases the same edges, and it is the cheaper of the two.
+#if PM_VULKAN
+    bool init(gpu::Device* dev, gpu::Device* ctx,
+              const std::wstring& shaderDir, int width, int height,
+              int maxSamples = 4);
+#else
     bool init(ID3D11Device* dev, ID3D11DeviceContext* ctx,
               const std::wstring& shaderDir, int width, int height,
               int maxSamples = 4);
+#endif
     void shutdown();
     bool reloadShaders();
     bool resize(int width, int height);
 
     // The render target the scene pass draws into. MSAA if the device offers it.
+#if PM_VULKAN
+    gpu::View* sceneRTV() const { return m_hdrTex ? m_hdrTex->target() : nullptr; }
+#else
     ID3D11RenderTargetView* sceneRTV() const { return m_hdrRTV; }
+#endif
     int  sampleCount() const { return m_samples; }
 
     // Runs the whole chain and writes the finished image into `dst`.
     // The geometry buffer from the depth prepass (world normal, linear depth).
     // Depth of field and motion blur both need it; without it they switch off.
+#if PM_VULKAN
+    void setGeometry(gpu::View* geo) { m_geometry = geo; }
+#else
     void setGeometry(ID3D11ShaderResourceView* geo) { m_geometry = geo; }
+#endif
     // Last frame's view-projection, for the reprojection motion blur.
     void setCamera(const Mat4& prevViewProj, const Mat4& curViewProj, const Vec3& camPos,
                    const Vec3& fwd, const Vec3& right, const Vec3& up,
                    float aspect, float time);
 
+#if PM_VULKAN
+    void render(gpu::View* dst, int dstW, int dstH, float dt);
+#else
     void render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt);
+#endif
 
     // This frame's sub-pixel offset, in PIXELS, for the caller to fold into
     // its projection. Zero when TAA is off - a jitter nobody resolves is just
@@ -139,17 +157,56 @@ private:
     void releaseTargets();
     void setConstants(float texelX, float texelY, float dt);
     void setCameraConstants();
+    std::wstring m_shaderDir;
+    std::string  m_err;
+    PostSettings m_set;
+    int m_width = 0, m_height = 0, m_samples = 1;
+
+    GpuProgram m_progResolve, m_progLum, m_progAdapt;
+    GpuProgram m_progPrefilter, m_progDown, m_progUp, m_progComposite;
+    GpuProgram m_progMotionBlur, m_progDof, m_progSsr, m_progTaa;
+    int   m_bloomLevels = 0;
+    int   m_bloomW[kBloomLevels] = {};
+    int   m_bloomH[kBloomLevels] = {};
+    int   m_lumMips = 1;
+    int   m_adaptIndex = 0;
+    float m_readbackLogLum = -2.47f;
+    int   m_taaIndex = 0;
+    bool  m_taaReset = true;
+    int   m_frameIndex = 0;
+    Mat4  m_prevViewProj = Mat4::identity();
+    Mat4  m_curViewProj  = Mat4::identity();
+    Vec3  m_camPos, m_camFwd, m_camRight, m_camUp;
+    float m_aspect = 1.777f, m_time = 0.0f;
+
+#if PM_VULKAN
+    void pass(gpu::View* rtv, int w, int h, const GpuProgram& prog);
+    gpu::View* sceneSRV() const { return (m_samples > 1 ? m_resolvedTex : m_hdrTex)->srv(); }
+
+    gpu::Device*  m_dev = nullptr;
+    gpu::Texture* m_hdrTex = nullptr;       // multisampled when m_samples > 1
+    gpu::Texture* m_resolvedTex = nullptr;  // only then
+    gpu::Texture* m_bloomTex[kBloomLevels] = {};
+    gpu::Texture* m_lumTex = nullptr;       // full mip chain: the average is its last mip
+    gpu::Texture* m_adaptTex[2] = {};
+    // The metered value comes back through a host readable copy per frame in
+    // flight, read once the GPU is past the frame that wrote it.
+    gpu::DeviceBuffer* m_readback[gpu::kFrames] = {};
+    uint64_t      m_readbackFrame[gpu::kFrames] = {};
+    gpu::Texture* m_blackTex = nullptr;
+    gpu::Texture* m_taaTex[2] = {};
+    gpu::Texture* m_workTex[2] = {};
+    gpu::View*    m_geometry = nullptr;
+    gpu::ConstantBuffer* m_cb = nullptr;
+    gpu::ConstantBuffer* m_cbCamera = nullptr;
+    gpu::Sampler* m_sampLinear = nullptr;
+#else
     void pass(ID3D11RenderTargetView* rtv, int w, int h, const GpuProgram& prog);
     void unbindSRVs();
     ID3D11ShaderResourceView* sceneSRV() const { return m_samples > 1 ? m_resolvedSRV : m_hdrSRV; }
 
     ID3D11Device*        m_dev = nullptr;
     ID3D11DeviceContext* m_ctx = nullptr;
-    std::wstring m_shaderDir;
-    std::string  m_err;
-    PostSettings m_set;
-
-    int m_width = 0, m_height = 0, m_samples = 1;
 
     // scene colour, possibly multisampled, plus its resolved copy
     ID3D11Texture2D*          m_hdrTex = nullptr;
@@ -160,9 +217,6 @@ private:
     ID3D11ShaderResourceView* m_resolvedSRV = nullptr;
 
     // bloom pyramid, half resolution downwards
-    int                       m_bloomLevels = 0;
-    int                       m_bloomW[kBloomLevels] = {};
-    int                       m_bloomH[kBloomLevels] = {};
     ID3D11Texture2D*          m_bloomTex[kBloomLevels] = {};
     ID3D11RenderTargetView*   m_bloomRTV[kBloomLevels] = {};
     ID3D11ShaderResourceView* m_bloomSRV[kBloomLevels] = {};
@@ -171,30 +225,20 @@ private:
     ID3D11Texture2D*          m_lumTex = nullptr;
     ID3D11RenderTargetView*   m_lumRTV = nullptr;
     ID3D11ShaderResourceView* m_lumSRV = nullptr;
-    int                       m_lumMips = 1;
 
     ID3D11Texture2D*          m_adaptTex[2] = {};
     ID3D11RenderTargetView*   m_adaptRTV[2] = {};
     ID3D11ShaderResourceView* m_adaptSRV[2] = {};
-    int                       m_adaptIndex = 0;
     ID3D11Texture2D*          m_readbackTex = nullptr;
     bool                      m_readbackPending = false;
-    float                     m_readbackLogLum = -2.47f;
 
     ID3D11Texture2D*          m_blackTex = nullptr;
     ID3D11ShaderResourceView* m_blackSRV = nullptr;
-
-    GpuProgram m_progResolve, m_progLum, m_progAdapt;
-    GpuProgram m_progPrefilter, m_progDown, m_progUp, m_progComposite;
-    GpuProgram m_progMotionBlur, m_progDof, m_progSsr, m_progTaa;
 
     // TAA history, ping ponged: this frame reads one and writes the other.
     ID3D11Texture2D*          m_taaTex[2] = {};
     ID3D11RenderTargetView*   m_taaRTV[2] = {};
     ID3D11ShaderResourceView* m_taaSRV[2] = {};
-    int   m_taaIndex = 0;
-    bool  m_taaReset = true;
-    int   m_frameIndex = 0;
 
     // Full resolution ping pong for the camera effects, which chain.
     ID3D11Texture2D*          m_workTex[2] = {};
@@ -204,10 +248,6 @@ private:
 
     ID3D11ShaderResourceView* m_geometry = nullptr;
     ID3D11Buffer*             m_cbCamera = nullptr;
-    Mat4  m_prevViewProj = Mat4::identity();
-    Mat4  m_curViewProj  = Mat4::identity();
-    Vec3  m_camPos, m_camFwd, m_camRight, m_camUp;
-    float m_aspect = 1.777f, m_time = 0.0f;
 
     ID3D11Buffer*            m_cb = nullptr;
     ID3D11RasterizerState*   m_rs = nullptr;
@@ -215,6 +255,7 @@ private:
     ID3D11BlendState*        m_bsOpaque = nullptr;
     ID3D11BlendState*        m_bsAdd = nullptr;
     ID3D11SamplerState*      m_sampLinear = nullptr;
+#endif
 };
 
 } // namespace pm

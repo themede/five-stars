@@ -1,3 +1,4 @@
+#if !PM_VULKAN   // the Direct3D 11 backend; the Vulkan one is IBLVk.cpp
 #include "IBL.h"
 #include <cmath>
 #include <algorithm>
@@ -347,3 +348,5 @@ void IBL::bindForShading(float intensity) {
 }
 
 } // namespace pm
+
+#endif // !PM_VULKAN
