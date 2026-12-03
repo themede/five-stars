@@ -2957,6 +2957,43 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\soldier_hold.cpp
 Файл сетки (веса, кости, UV, нормали против обхода) и хват: в готовности, на
 спринте и в прицеле обе кисти должны лежать на оружии ближе 4 мм при любом росте.
 
+## GPU и Vulkan (`src/gpu/Vk.*`)
+
+Основной графический API — Vulkan, от DirectX уходим (решение 3 декабря, пункт 7
+в `docs/forge/PLAN.md`): низкий уровень и Linux/macOS. `src/gpu` — единственный
+слой, который говорит с видеокартой через Vulkan: экземпляр и устройство, буферы,
+картинки, барьеры synchronization2, compute-конвейеры, отправка с ожиданием,
+замер времени по меткам. Рендер игры пока на D3D11 и переезжает на этот слой.
+
+* **Vulkan грузится при запуске** (`vulkan-1.dll`, `libvulkan.so.1`,
+  `libvulkan.1.dylib`), а не линкуется: сборке нужны только заголовки. Вся
+  поверхность API, которой пользуется движок, — X-список функций в `Vk.h`;
+  новая функция — одна строка в нём.
+* **Нужен Vulkan 1.3** (dynamic rendering, synchronization2, timeline
+  semaphores в ядре). На этой машине: RTX 5070, драйвер с Vulkan 1.4.
+* **Слой проверки** включается `Context::Options::validation`; каждое
+  предупреждение и ошибка считаются (`validationMessages()`), тесты требуют ноль.
+* **Шейдеры — HLSL, собираются в SPIR-V** компилятором из Vulkan SDK
+  (`dxc` из Windows SDK собран без SPIR-V):
+  `dxc -T cs_6_0 -E main -spirv -fspv-target-env=vulkan1.3 file.hlsl -Fo file.spv`.
+* **Vulkan SDK** 1.4.363.1 стоит в `C:\VulkanSDK\1.4.363.1` (переменная
+  `VULKAN_SDK`): заголовки, `dxc`, `glslc`, слой проверки. Игроку SDK не нужен,
+  только драйвер.
+
+### Тест
+
+```
+dxc -T cs_6_0 -E hashFill   -spirv -fspv-target-env=vulkan1.3 tests\gpu_vk.hlsl -Fo build\gpu_vk_hash.spv
+dxc -T cs_6_0 -E noiseImage -spirv -fspv-target-env=vulkan1.3 tests\gpu_vk.hlsl -Fo build\gpu_vk_noise.spv
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\gpu_vk.cpp src\gpu\Vk.cpp
+   /Fobuild\tobj\ /Fe:build\gpu_vk.exe
+build\gpu_vk.exe
+```
+
+Устройство со слоем проверки; хэш шума кузницы на 16 млн значений совпадает с
+процессором бит в бит; градиентный шум в картинку 2048×2048 RGBA32F через
+storage image и обратное копирование совпадает до 1.3e-6; слой проверки молчит.
+
 ## Кузница (`forge/`)
 
 Свой инструмент для вещей игры: рецепт на C++ строит форму, ядро раскладывает
