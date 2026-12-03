@@ -119,14 +119,26 @@ bool Context::init(const Options& o) {
     if (!f13.dynamicRendering || !f13.synchronization2 || !f12.timelineSemaphore) return fail("the GPU lacks dynamic rendering, synchronization2 or timeline semaphores");
     // turn on what the engine uses, nothing more
     VkPhysicalDeviceVulkan13Features u13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES }; u13.dynamicRendering = VK_TRUE; u13.synchronization2 = VK_TRUE; u13.maintenance4 = f13.maintenance4;
+    // Out of range image reads return zero, as D3D's did: the renderer's shaders were written against that.
+    u13.robustImageAccess = f13.robustImageAccess;
     VkPhysicalDeviceVulkan12Features u12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES }; u12.pNext = &u13; u12.timelineSemaphore = VK_TRUE;
     u12.descriptorIndexing = f12.descriptorIndexing; u12.runtimeDescriptorArray = f12.runtimeDescriptorArray; u12.shaderSampledImageArrayNonUniformIndexing = f12.shaderSampledImageArrayNonUniformIndexing;
     u12.descriptorBindingPartiallyBound = f12.descriptorBindingPartiallyBound; u12.scalarBlockLayout = f12.scalarBlockLayout; u12.shaderFloat16 = f12.shaderFloat16; u12.storageBuffer8BitAccess = f12.storageBuffer8BitAccess;
     VkPhysicalDeviceFeatures2 u2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 }; u2.pNext = &u12;
     u2.features.samplerAnisotropy = f2.features.samplerAnisotropy; u2.features.textureCompressionBC = f2.features.textureCompressionBC; u2.features.fillModeNonSolid = f2.features.fillModeNonSolid;
     u2.features.shaderInt16 = f2.features.shaderInt16; u2.features.depthClamp = f2.features.depthClamp; u2.features.independentBlend = f2.features.independentBlend;
+    u2.features.depthBiasClamp = f2.features.depthBiasClamp; u2.features.shaderStorageImageWriteWithoutFormat = f2.features.shaderStorageImageWriteWithoutFormat;
+    u2.features.shaderStorageImageReadWithoutFormat = f2.features.shaderStorageImageReadWithoutFormat; u2.features.imageCubeArray = f2.features.imageCubeArray;
+    m_feat = u2.features;
     float prio = 1; VkDeviceQueueCreateInfo qc = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qc.queueFamilyIndex = m_family; qc.queueCount = 1; qc.pQueuePriorities = &prio;
     std::vector<const char*> dexts; if (o.surface) dexts.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    { uint32_t n = 0; vkEnumerateDeviceExtensionProperties(m_phys, nullptr, &n, nullptr); std::vector<VkExtensionProperties> ep(n); vkEnumerateDeviceExtensionProperties(m_phys, nullptr, &n, ep.data());
+      for (auto& x : ep) if (!strcmp(x.extensionName, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) { dexts.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME); m_pushDesc = true; } }
+    if (m_pushDesc) {
+        VkPhysicalDevicePushDescriptorPropertiesKHR pd = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR };
+        VkPhysicalDeviceProperties2 p2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; p2.pNext = &pd;
+        vkGetPhysicalDeviceProperties2(m_phys, &p2); m_maxPush = pd.maxPushDescriptors;
+    }
     VkDeviceCreateInfo dc = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO }; dc.pNext = &u2; dc.queueCreateInfoCount = 1; dc.pQueueCreateInfos = &qc;
     dc.enabledExtensionCount = (uint32_t)dexts.size(); dc.ppEnabledExtensionNames = dexts.data();
     r = vkCreateDevice(m_phys, &dc, nullptr, &m_device); if (r != VK_SUCCESS) return fail(std::string("vkCreateDevice: ") + resultName(r));
@@ -288,6 +300,23 @@ void ComputePipeline::dispatch(VkCommandBuffer cb, uint32_t gx, uint32_t gy, uin
     if (set) vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, 0, nullptr);
     if (push && pushBytes) vkCmdPushConstants(cb, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, pushBytes, push);
     vkCmdDispatch(cb, gx, gy, gz);
+}
+
+// ---------------------------------------------------------- platform seam ---
+bool createSurface(Context& c, const NativeWindow& w, VkSurfaceKHR& out, std::string& err) {
+    out = VK_NULL_HANDLE;
+#if defined(_WIN32)
+    if (!vkCreateWin32SurfaceKHR) { err = "no VK_KHR_win32_surface (create the context with Options::surface)"; return false; }
+    VkWin32SurfaceCreateInfoKHR sc = { VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR };
+    sc.hinstance = (HINSTANCE)w.display; sc.hwnd = (HWND)w.window;
+    VkResult r = vkCreateWin32SurfaceKHR(c.instance(), &sc, nullptr, &out);
+    if (r != VK_SUCCESS) { err = std::string("vkCreateWin32SurfaceKHR: ") + resultName(r); return false; }
+#else
+    (void)w; err = "no window surface on this platform yet (xcb/Wayland/Metal go here)"; return false;
+#endif
+    VkBool32 ok = VK_FALSE; vkGetPhysicalDeviceSurfaceSupportKHR(c.physical(), c.queueFamily(), out, &ok);
+    if (!ok) { vkDestroySurfaceKHR(c.instance(), out, nullptr); out = VK_NULL_HANDLE; err = "the graphics queue cannot present to this window"; return false; }
+    return true;
 }
 
 double timeGpu(Context& c, const std::function<void(VkCommandBuffer)>& rec) {

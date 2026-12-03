@@ -47,7 +47,7 @@ namespace pm { namespace gpu {
     X(vkEnumerateDeviceExtensionProperties) X(vkCreateDevice) X(vkGetDeviceProcAddr) \
     X(vkCreateDebugUtilsMessengerEXT) X(vkDestroyDebugUtilsMessengerEXT) \
     X(vkDestroySurfaceKHR) X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
-    X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR)
+    X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR) X(vkGetPhysicalDeviceProperties2)
 #if defined(_WIN32)
 #define PM_VK_INSTANCE_PLATFORM(X) X(vkCreateWin32SurfaceKHR)
 #else
@@ -62,7 +62,7 @@ namespace pm { namespace gpu {
     X(vkCreateShaderModule) X(vkDestroyShaderModule) \
     X(vkCreateDescriptorSetLayout) X(vkDestroyDescriptorSetLayout) X(vkCreatePipelineLayout) X(vkDestroyPipelineLayout) \
     X(vkCreateComputePipelines) X(vkCreateGraphicsPipelines) X(vkDestroyPipeline) \
-    X(vkCreateDescriptorPool) X(vkDestroyDescriptorPool) X(vkResetDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) \
+    X(vkCreateDescriptorPool) X(vkDestroyDescriptorPool) X(vkResetDescriptorPool) X(vkAllocateDescriptorSets) X(vkFreeDescriptorSets) X(vkUpdateDescriptorSets) \
     X(vkCreateCommandPool) X(vkDestroyCommandPool) X(vkResetCommandPool) X(vkAllocateCommandBuffers) X(vkFreeCommandBuffers) \
     X(vkBeginCommandBuffer) X(vkEndCommandBuffer) \
     X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdPushConstants) X(vkCmdDispatch) X(vkCmdPipelineBarrier2) \
@@ -72,7 +72,10 @@ namespace pm { namespace gpu {
     X(vkCreateFence) X(vkDestroyFence) X(vkWaitForFences) X(vkResetFences) \
     X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkWaitSemaphores) \
     X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp2) X(vkGetQueryPoolResults) \
-    X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR)
+    X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR) \
+    X(vkCmdSetCullMode) X(vkCmdSetFrontFace) X(vkCmdSetPrimitiveTopology) X(vkCmdSetDepthTestEnable) X(vkCmdSetDepthWriteEnable) \
+    X(vkCmdSetDepthCompareOp) X(vkCmdSetDepthBias) X(vkCmdSetDepthBiasEnable) X(vkCmdBindVertexBuffers2) X(vkCmdClearAttachments) \
+    X(vkCmdClearDepthStencilImage) X(vkCmdCopyImage) X(vkCreatePipelineCache) X(vkDestroyPipelineCache) X(vkCmdPushDescriptorSetKHR)
 
 #define PM_VK_DECLARE(f) extern PFN_##f f;
 PM_VK_GLOBAL(PM_VK_DECLARE) PM_VK_INSTANCE(PM_VK_DECLARE) PM_VK_INSTANCE_PLATFORM(PM_VK_DECLARE) PM_VK_DEVICE(PM_VK_DECLARE)
@@ -103,6 +106,10 @@ public:
     bool  validationOn() const { return m_validation; }
     int   validationMessages() const { return m_vmsgs; }            // warnings + errors since init
     const std::vector<std::string>& validationLog() const { return m_vlog; }
+    // Optional parts the renderer leans on, as found on this GPU and enabled.
+    bool     pushDescriptors() const { return m_pushDesc; }        // VK_KHR_push_descriptor
+    uint32_t maxPushDescriptors() const { return m_maxPush; }
+    const VkPhysicalDeviceFeatures& features() const { return m_feat; }
 
     // Memory type with all of `want` among the bits of `typeBits`; UINT32_MAX if none.
     uint32_t memoryType(uint32_t typeBits, VkMemoryPropertyFlags want) const;
@@ -122,7 +129,15 @@ private:
     uint32_t m_family = 0; VkPhysicalDeviceProperties m_props = {}; VkPhysicalDeviceMemoryProperties m_mem = {};
     VkCommandPool m_pool = VK_NULL_HANDLE; VkFence m_fence = VK_NULL_HANDLE;
     bool m_validation = false; int m_vmsgs = 0; std::vector<std::string> m_vlog; std::string m_error;
+    bool m_pushDesc = false; uint32_t m_maxPush = 0; VkPhysicalDeviceFeatures m_feat = {};
 };
+
+// ---------------------------------------------------------- platform seam ---
+// What a window hands the GPU layer. Win32: display = HINSTANCE, window = HWND.
+// Linux (xcb or Wayland) and macOS (a CAMetalLayer) fill the same two pointers,
+// and createSurface() is the one function with a branch per platform.
+struct NativeWindow { void* display = nullptr; void* window = nullptr; };
+bool createSurface(Context& c, const NativeWindow& w, VkSurfaceKHR& out, std::string& error);
 
 // ---------------------------------------------------------------- buffers ---
 enum class Mem { Device, Upload, Readback };       // GPU only; CPU writes, GPU reads; GPU writes, CPU reads

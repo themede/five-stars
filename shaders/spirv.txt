@@ -1,0 +1,46 @@
+# Every shader entry point the engine uses, one per line: file entry stage.
+# CMake compiles each into build/shaders/spv/<file>.<entry>.spv (SPIR-V for
+# Vulkan 1.3, see CMakeLists.txt); the renderer loads those, and compiles the
+# .hlsl itself (dxcompiler.dll from the Vulkan SDK) only when the source is
+# newer than its .spv or the .spv is missing. A new entry point goes here.
+skinned.hlsl  VSMain            vs
+skinned.hlsl  PSMain            ps
+ground.hlsl   VSMain            vs
+ground.hlsl   PSMain            ps
+shadow.hlsl   VSSkin            vs
+shadow.hlsl   VSStatic          vs
+shadow.hlsl   PSMain            ps
+line.hlsl     VSMain            vs
+line.hlsl     PSMain            ps
+sky.hlsl      VSMain            vs
+sky.hlsl      PSMain            ps
+weather.hlsl  VSMain            vs
+weather.hlsl  PSMain            ps
+prepass.hlsl  VSSkin            vs
+prepass.hlsl  VSStatic          vs
+prepass.hlsl  PSMain            ps
+water.hlsl    VSMain            vs
+water.hlsl    PSMain            ps
+post.hlsl     VSFullscreen      vs
+post.hlsl     PSResolve         ps
+post.hlsl     PSLuminance       ps
+post.hlsl     PSAdapt           ps
+post.hlsl     PSBloomPrefilter  ps
+post.hlsl     PSBloomDown       ps
+post.hlsl     PSBloomUp         ps
+post.hlsl     PSComposite       ps
+post.hlsl     PSMotionBlur      ps
+post.hlsl     PSDepthOfField    ps
+post.hlsl     PSReflections     ps
+post.hlsl     PSTaa             ps
+ibl.hlsl      VSFullscreen      vs
+ibl.hlsl      PSSkyFace         ps
+ibl.hlsl      PSPrefilter       ps
+ibl.hlsl      PSIrradiance      ps
+ibl.hlsl      PSBrdfLut         ps
+ao.hlsl       VSFullscreen      vs
+ao.hlsl       PSResolve         ps
+ao.hlsl       PSMain            ps
+ao.hlsl       PSBlur            ps
+devui.hlsl    VSMain            vs
+devui.hlsl    PSMain            ps
