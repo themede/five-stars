@@ -19,10 +19,14 @@
 //
 //  Scenes (one per stage that has something to look at):
 //    cubes   F1  twenty lattice cubes thrown onto steps, a post and a ramp
+//    tower   F2  ten boxes stacked; at 3 s a heavy ball knocks them down
+//    fall    F2  two bodies of sixteen parts: one dropped face down from a
+//                metre, one pushed off the top of a flight of steps
 //
 //  Beams are drawn as thin rods coloured by how far they have flowed for good:
 //  grey-blue = as built, yellow = 5% shorter or longer, red = 20% and more.
-//  Broken beams are not drawn. Rigid bodies are drawn as their boxes.
+//  Broken beams are not drawn. Rigid bodies are drawn as their shapes, orange
+//  while awake and grey once asleep.
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /DUNICODE /D_UNICODE
@@ -47,6 +51,7 @@
 #include "../src/core/Window.h"
 #include "../src/render/Renderer.h"
 #include "../src/phys/World.h"
+#include "phys_human.h"
 
 using namespace pm;
 
@@ -128,6 +133,59 @@ static void buildUnitBox(SimpleMeshData& out) {
     for (int f = 0; f < 6; ++f) {
         const Vec3 c = faces[f].n * 0.5f, u = faces[f].u * 0.5f, v = faces[f].v * 0.5f;
         pushQuad(out.verts, out.idx, c - u - v, c + u - v, c + u + v, c - u + v, faces[f].n, Vec3(1, 1, 1));
+    }
+}
+
+static void pushTri(SimpleMeshData& m, const Vec3& p0, const Vec3& p1, const Vec3& p2,
+                    const Vec3& n0, const Vec3& n1, const Vec3& n2) {
+    const uint32_t base = (uint32_t)m.verts.size();
+    const Vec3 ps[3] = { p0, p1, p2 }, ns[3] = { n0, n1, n2 };
+    for (int k = 0; k < 3; ++k) {
+        SimpleVertex sv;
+        sv.pos = ps[k];
+        sv.nrm = ns[k];
+        sv.col = Vec3(1, 1, 1);
+        sv.uv[0] = ps[k].x; sv.uv[1] = ps[k].y;
+        sv.tan[0] = 127; sv.tan[1] = 0; sv.tan[2] = 0; sv.tan[3] = 127;
+        m.verts.push_back(sv);
+    }
+    // front face: the geometric cross product points along the normal
+    if (dot(cross(p1 - p0, p2 - p0), n0 + n1 + n2) > 0.0f) {
+        m.idx.push_back(base); m.idx.push_back(base + 1); m.idx.push_back(base + 2);
+    } else {
+        m.idx.push_back(base); m.idx.push_back(base + 2); m.idx.push_back(base + 1);
+    }
+}
+
+// Diameter 1.
+static void buildUnitSphere(SimpleMeshData& out) {
+    out.verts.clear();
+    out.idx.clear();
+    const int st = 12, sl = 20;
+    auto P = [&](int i, int j) {
+        const float th = PI * (float)i / (float)st, ph = 2.0f * PI * (float)j / (float)sl;
+        return Vec3(std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph));
+    };
+    for (int i = 0; i < st; ++i)
+        for (int j = 0; j < sl; ++j) {
+            const Vec3 a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1);
+            if (i > 0) pushTri(out, a * 0.5f, b * 0.5f, d * 0.5f, a, b, d);
+            if (i < st - 1) pushTri(out, b * 0.5f, c * 0.5f, d * 0.5f, b, c, d);
+        }
+}
+
+// Diameter 1, height 1, along Y, open ends (capsules put spheres there).
+static void buildUnitCylinder(SimpleMeshData& out) {
+    out.verts.clear();
+    out.idx.clear();
+    const int sl = 20;
+    for (int j = 0; j < sl; ++j) {
+        const float a0 = 2.0f * PI * (float)j / (float)sl, a1 = 2.0f * PI * (float)(j + 1) / (float)sl;
+        const Vec3 n0(std::cos(a0), 0, std::sin(a0)), n1(std::cos(a1), 0, std::sin(a1));
+        const Vec3 b0 = n0 * 0.5f + Vec3(0, -0.5f, 0), b1 = n1 * 0.5f + Vec3(0, -0.5f, 0);
+        const Vec3 t0 = n0 * 0.5f + Vec3(0, 0.5f, 0), t1 = n1 * 0.5f + Vec3(0, 0.5f, 0);
+        pushTri(out, b0, t0, t1, n0, n0, n1);
+        pushTri(out, b0, t1, b1, n0, n1, n1);
     }
 }
 
@@ -284,9 +342,119 @@ static void sceneCubes(Scene& sc) {
     };
 }
 
+static float worstTilt(const RigidSet& rs, int first, int count) {
+    float w = 0.0f;
+    for (int k = first; k < first + count; ++k) {
+        const Vec3 up = rotate(rs.body(k).q, Vec3(0, 1, 0));
+        w = std::max(w, std::acos(clampf(up.y, -1.0f, 1.0f)) * RAD2DEG);
+    }
+    return w;
+}
+
+static void sceneTower(Scene& sc) {
+    // phys_rigid's tower, then knocked down.
+    sc.world.setGround(0.0f);
+    sc.world.build();
+    sc.pw.init(&sc.world, 0);
+    RigidSet& rs = sc.pw.rigids();
+    const float s = 0.2f;
+    for (int i = 0; i < 10; ++i) {
+        RigidBody b;
+        b.shape = RigidShapeKind::Box;
+        b.half = Vec3(s);
+        b.x = Vec3(0.0f, s + 2.0f * s * (float)i, 0.0f);
+        b.friction = 0.6f;
+        b.restitution = 0.0f;
+        rigidSetMass(b, 20.0f);
+        rs.addBody(b);
+    }
+    RigidBody ball;
+    ball.shape = RigidShapeKind::Sphere;
+    ball.radius = 0.25f;
+    ball.x = Vec3(-8.0f, 0.25f, 0.0f);       // waits out of the way
+    ball.friction = 0.5f;
+    ball.restitution = 0.2f;
+    rigidSetMass(ball, 80.0f);
+    rs.addBody(ball);
+    sc.tick = [](Scene& z, float t) {
+        if (t < 3.0f - 1.0e-4f || t > 3.0f + 1.0f / 120.0f) return;
+        RigidSet& r = z.pw.rigids();
+        RigidBody& b = r.body(10);
+        r.wakeGroup(b.group);
+        b.x = Vec3(-2.0f, 1.3f, 0.05f);
+        b.v = Vec3(9.0f, 1.2f, 0.0f);
+        b.w = Vec3();
+    };
+    sc.shots = { 1.0f, 2.9f, 3.25f, 3.6f, 4.5f, 8.0f };
+    sc.focus = Vec3(0.3f, 1.6f, 0.0f);
+    sc.camDist = 7.0f; sc.camHeight = 1.4f; sc.camAng = 0.35f;
+    sc.report = [](Scene& z, FILE* f, float t) {
+        const RigidSet& r = z.pw.rigids();
+        int awake = 0;
+        for (int k = 0; k < 10; ++k) awake += r.body(k).awake ? 1 : 0;
+        float top = 0.0f;
+        for (int k = 0; k < 10; ++k) top = std::max(top, r.body(k).x.y);
+        std::fprintf(f, "t=%5.2f  highest box %.3f m  worst tilt %.2f deg  awake %d/10  ball x %.2f y %.2f\n",
+                     t, top, worstTilt(r, 0, 10), awake, r.body(10).x.x, r.body(10).x.y);
+    };
+}
+
+static void sceneFall(Scene& sc) {
+    sc.world.setGround(0.0f);
+    // A flight of five steps going down towards +X, 18 cm each, top at 0.9 m.
+    for (int i = 0; i < 5; ++i) {
+        const float hgt = 0.18f * (float)(5 - i);
+        sc.world.addBox(Vec3(1.2f + 0.3f * (float)i, hgt * 0.5f, 2.0f), Vec3(0.15f, hgt * 0.5f, 1.0f));
+    }
+    sc.world.addBox(Vec3(0.3f, 0.45f, 2.0f), Vec3(0.75f, 0.45f, 1.0f));   // the landing at the top
+    sc.world.build();
+    sc.pw.init(&sc.world, 0);
+    RigidSet& rs = sc.pw.rigids();
+    // One face down from a metre, as phys_rigid drops it.
+    buildHuman(rs, Quat::rotX(0.5f * PI + 0.25f) * Quat::rotZ(0.3f), Vec3(0, 1.0f, -1.2f));
+    // One standing at the top edge of the steps, facing them, given a shove.
+    const int first = rs.bodyCount();
+    buildHuman(rs, Quat::rotY(0.5f * PI), Vec3(0.75f, 0.92f, 2.0f));
+    for (int k = first; k < rs.bodyCount(); ++k) {
+        RigidBody& b = rs.body(k);
+        b.v = Vec3(1.6f, 0.0f, 0.0f) * clampf((b.x.y - 0.9f) / 1.7f, 0.0f, 1.0f);   // shoulders first
+    }
+    sc.shots = { 0.3f, 0.7f, 1.1f, 1.6f, 2.5f, 5.0f };
+    sc.focus = Vec3(1.0f, 0.6f, 0.5f);
+    sc.camDist = 5.6f; sc.camHeight = 2.2f; sc.camAng = 2.35f;
+    sc.report = [](Scene& z, FILE* f, float t) {
+        const RigidSet& r = z.pw.rigids();
+        int awake = 0;
+        float lowest = 1e9f, gap = 0.0f;
+        for (int k = 0; k < r.bodyCount(); ++k) {
+            const RigidBody& b = r.body(k);
+            awake += b.awake ? 1 : 0;
+            if (b.shape != RigidShapeKind::Box) {
+                const float e = b.shape == RigidShapeKind::Capsule ? std::fabs(rotate(b.q, Vec3(0, b.half.y, 0)).y) : 0.0f;
+                lowest = std::min(lowest, b.x.y - e - b.radius);
+            } else {
+                for (int c = 0; c < 8; ++c)
+                    lowest = std::min(lowest, b.toWorld(Vec3((c & 1) ? b.half.x : -b.half.x, (c & 2) ? b.half.y : -b.half.y,
+                                                             (c & 4) ? b.half.z : -b.half.z)).y);
+            }
+        }
+        for (int i = 0; i < r.jointCount(); ++i) {
+            const Joint& j = r.joint(i);
+            const RigidBody& a = r.body(j.a);
+            const Vec3 pa = a.x + rotate(a.q, j.pa);
+            const Vec3 pb = j.b >= 0 ? r.body(j.b).x + rotate(r.body(j.b).q, j.pb) : j.pb;
+            gap = std::max(gap, length(pa - pb));
+        }
+        std::fprintf(f, "t=%5.2f  awake parts %d/32  lowest point %.3f m  worst joint gap %.4f m\n",
+                     t, awake, lowest, gap);
+    };
+}
+
 static bool makeScene(const std::string& name, Scene& sc) {
     sc.name = name;
     if (name == "cubes") { sceneCubes(sc); }
+    else if (name == "tower") { sceneTower(sc); }
+    else if (name == "fall") { sceneFall(sc); }
     else return false;
     sc.duration = sc.shots.empty() ? 1.0f : sc.shots.back();
     return true;
@@ -320,6 +488,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     GpuMesh ground = gfx.createSimpleMesh(md.verts, md.idx);
     buildUnitBox(md);
     GpuMesh box = gfx.createSimpleMesh(md.verts, md.idx);
+    buildUnitSphere(md);
+    GpuMesh sphere = gfx.createSimpleMesh(md.verts, md.idx);
+    buildUnitCylinder(md);
+    GpuMesh cylinder = gfx.createSimpleMesh(md.verts, md.idx);
     DynMesh softMesh;
     std::vector<SimpleVertex> vs;
     std::vector<uint32_t> is;
@@ -403,11 +575,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (int i = 0; i < rs.bodyCount(); ++i) {
                 const RigidBody& b = rs.body(i);
                 if (!b.alive) continue;
-                Vec3 ext = b.half * 2.0f;
-                if (b.shape != RigidShapeKind::Box)
-                    ext = Vec3(b.radius * 2.0f, b.half.y * 2.0f + b.radius * 2.0f, b.radius * 2.0f);
                 const Vec3 tint = b.awake ? Vec3(0.75f, 0.55f, 0.35f) : Vec3(0.45f, 0.45f, 0.50f);
-                gfx.drawStatic(box, matScale(ext) * b.matrix(), tint, shadowPass);
+                const float d = b.radius * 2.0f;
+                switch (b.shape) {
+                case RigidShapeKind::Box:
+                    gfx.drawStatic(box, matScale(b.half * 2.0f) * b.matrix(), tint, shadowPass);
+                    break;
+                case RigidShapeKind::Sphere:
+                    gfx.drawStatic(sphere, matScale(Vec3(d)) * b.matrix(), tint, shadowPass);
+                    break;
+                case RigidShapeKind::Capsule:
+                    gfx.drawStatic(cylinder, matScale(Vec3(d, b.half.y * 2.0f, d)) * b.matrix(), tint, shadowPass);
+                    gfx.drawStatic(sphere, matScale(Vec3(d)) * matFromQuatPos(b.q, b.toWorld(Vec3(0, b.half.y, 0))),
+                                   tint, shadowPass);
+                    gfx.drawStatic(sphere, matScale(Vec3(d)) * matFromQuatPos(b.q, b.toWorld(Vec3(0, -b.half.y, 0))),
+                                   tint, shadowPass);
+                    break;
+                }
             }
             if (!softMesh.empty()) {
                 if (!shadowPass) gfx.setMaterial(Materials::polymer());
@@ -455,6 +639,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     softMesh.release();
     ground.release();
     box.release();
+    sphere.release();
+    cylinder.release();
     gfx.shutdown();
     win.destroy();
     return 0;

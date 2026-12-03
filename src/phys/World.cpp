@@ -193,33 +193,43 @@ void PhysWorld::solveIsland(int ii) {
         else groups.push_back(un.index);
     }
     for (SoftBody* s : softs) { if (!s->awake()) s->wake(); s->beginStep(world, stepDt); }
-    for (int g : groups) { m_rigid.wakeGroup(g); m_rigid.beginGroup(g, world, stepDt); }
+    for (int g : groups) {
+        if (!m_rigid.groupAwake(g)) m_rigid.wakeGroup(g);   // only the sleepers: waking resets the still clock
+        m_rigid.beginGroup(g, world, stepDt);
+    }
 
     const float h = stepDt / (float)isl.substeps;
     const int ng = (int)groups.size();
+    contacts.clear();
+    if (ng) m_rigid.findContacts(groups.data(), ng, world, stepDt, contacts);
     for (int s = 0; s < isl.substeps; ++s) {
         for (SoftBody* b : softs) b->predict(h, gravity);
-        if (ng) m_rigid.integrate(groups.data(), ng, h, gravity);
+        if (ng) {
+            m_rigid.integrateVelocities(groups.data(), ng, h, gravity);
+            m_rigid.warmJoints(groups.data(), ng);
+            m_rigid.warmStart(contacts);
+            m_rigid.solveJoints(groups.data(), ng, h, true);
+            m_rigid.solveContacts(contacts, h, true);
+            m_rigid.integratePositions(groups.data(), ng, h);
+            m_rigid.solveJoints(groups.data(), ng, h, false);
+            m_rigid.solveContacts(contacts, h, false);
+        }
 
         for (SoftBody* b : softs) b->solveBeams(h);
-        if (ng) m_rigid.solveJoints(groups.data(), ng, h);
-
-        contacts.clear();
         for (SoftBody* b : softs) b->solveWorld(world, h);
-        if (ng) {
-            m_rigid.solveStatic(groups.data(), ng, world, h, contacts);
-            for (int i = 0; i < ng; ++i)
-                for (int j = i + 1; j < ng; ++j) m_rigid.solvePair(groups[(size_t)i], groups[(size_t)j], h, contacts);
-        }
-
         for (SoftBody* b : softs) b->finishSubstep(h);
-        if (ng) {
-            m_rigid.updateVelocities(groups.data(), ng, h);
-            m_rigid.velocityPass(contacts, h, gravity);
-        }
+    }
+    if (ng) {
+        m_rigid.restitution(contacts);
+        m_rigid.storeContacts(groups.data(), ng, contacts);
     }
     for (SoftBody* s : softs) s->endStep(stepDt);
-    for (int g : groups) m_rigid.endGroup(g, stepDt);
+    float still = 1.0e30f;
+    for (int g : groups) still = std::min(still, m_rigid.endGroup(g, stepDt));
+    bool softsAsleep = true;
+    for (SoftBody* s : softs) softsAsleep &= !s->awake();
+    if (ng && softsAsleep && still >= m_rigid.sleepTime)
+        for (int g : groups) m_rigid.sleepGroup(g);
 }
 
 void PhysWorld::stepOnce() {
