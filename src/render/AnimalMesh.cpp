@@ -79,6 +79,9 @@ void stitch(SkinMeshData& out, uint32_t r0, uint32_t r1, int segs) {
     }
 }
 
+// A fan closing a ring. The ring runs counter-clockwise about the tube direction,
+// so the unflipped fan faces along the tube: the end cap is unflipped, the start
+// cap flipped, and both face out of the solid (MeshOrient.h).
 void cap(SkinMeshData& out, uint32_t ring, int segs, const Vec3& centre, const Vec3& nrm,
          int bone, const Vec3& col, float rough, int slice, bool flip) {
     SkinVertex v = out.verts[ring];
@@ -140,13 +143,13 @@ void addTube(SkinMeshData& out, const std::vector<Node>& nodes, int segs,
         const Node& A = nodes.front();
         cap(out, firstRing, segs, A.pos,
             normalizeSafe(A.pos - nodes[1].pos, Vec3(0, -1, 0)), A.bone, A.low, A.rough,
-            A.slice, false);
+            A.slice, true);
     }
     if (capEnd) {
         const Node& B = nodes.back();
         cap(out, prev, segs, B.pos,
             normalizeSafe(B.pos - nodes[nodes.size() - 2].pos, Vec3(0, 1, 0)), B.bone,
-            B.low, B.rough, B.slice, true);
+            B.low, B.rough, B.slice, false);
     }
 }
 

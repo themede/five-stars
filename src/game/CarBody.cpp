@@ -1,4 +1,5 @@
 #include "CarBody.h"
+#include "../render/MeshOrient.h"
 #include <cmath>
 #include <algorithm>
 #include <cstring>
@@ -29,17 +30,19 @@ Vec3 superPoint(float theta, float ax, float ay, float n) {
 
 const int kRing = 20;
 
-// The renderer's convention (see MeshBuilder::buildBox): a front facing
-// triangle's geometric cross product points INTO the solid. Rather than hand
-// winding every quad of a lofted hull, each triangle is emitted against the
-// outward direction at its own centroid and flipped if it came out wrong -
-// which also hands us the outward normal to accumulate.
+// The renderer's convention (src/render/MeshOrient.h): a front facing
+// triangle's geometric cross product points OUT of the solid, along its normal.
+// Rather than hand winding every quad of a lofted hull, each triangle is
+// emitted against the outward direction at its own centroid and flipped if it
+// came out wrong - which also hands us the outward normal to accumulate.
+// (Before 2026-12-03 this emitted the opposite winding, and every car was drawn
+// from the inside.)
 void emitTri(SimpleMeshData& out, uint32_t a, uint32_t b, uint32_t c, const Vec3& outward) {
     const Vec3 pa = out.verts[a].pos, pb = out.verts[b].pos, pc = out.verts[c].pos;
     const Vec3 g = cross(pb - pa, pc - pa);
     if (lengthSq(g) < 1.0e-12f) return;
-    const bool flip = dot(g, outward) > 0.0f;
-    const Vec3 n = normalize(flip ? g : g * -1.0f);
+    const bool flip = dot(g, outward) < 0.0f;
+    const Vec3 n = normalize(flip ? g * -1.0f : g);
     if (flip) std::swap(b, c);
     out.idx.push_back(a); out.idx.push_back(b); out.idx.push_back(c);
     out.verts[a].nrm += n; out.verts[b].nrm += n; out.verts[c].nrm += n;
@@ -800,6 +803,9 @@ Vec3 carPaint(CarKind k) {
 bool DeformMesh::create(Renderer& gfx, const SimpleMeshData& d, const Vec3& pivot) {
     release();
     m_base = d;
+    // refresh() derives normals from the winding, so the winding has to be
+    // the engine's before the first dent, whoever built the mesh.
+    orientToNormals(m_base);
     m_work = d.verts;
     m_pivot = pivot;
     m_version = 0xFFFFFFFFu;
@@ -823,7 +829,7 @@ bool DeformMesh::create(Renderer& gfx, const SimpleMeshData& d, const Vec3& pivo
     ib.Usage = D3D11_USAGE_IMMUTABLE;
     ib.BindFlags = D3D11_BIND_INDEX_BUFFER;
     D3D11_SUBRESOURCE_DATA isd = {};
-    isd.pSysMem = d.idx.data();
+    isd.pSysMem = m_base.idx.data();
     if (FAILED(gfx.device()->CreateBuffer(&ib, &isd, &m_mesh.ib))) {
         release();
         return false;
@@ -866,14 +872,14 @@ void DeformMesh::refresh(Renderer& gfx, const DentField& field) {
         }
     }
 
-    // Normals from the deformed triangles. The winding convention is the one
-    // emitTri established: the geometric cross product points INTO the solid,
-    // so the outward normal is its negative.
+    // Normals from the deformed triangles. The winding is the engine's one
+    // rule, made sure of in create(): the geometric cross product points OUT
+    // of the solid, so it is the outward normal as it stands.
     for (size_t t = 0; t + 2 < m_base.idx.size(); t += 3) {
         const uint32_t a = m_base.idx[t], b = m_base.idx[t + 1], c = m_base.idx[t + 2];
         const Vec3 g = cross(m_work[b].pos - m_work[a].pos, m_work[c].pos - m_work[a].pos);
         if (lengthSq(g) < 1.0e-14f) continue;
-        const Vec3 nn = normalize(g * -1.0f);
+        const Vec3 nn = normalize(g);
         m_work[a].nrm += nn;
         m_work[b].nrm += nn;
         m_work[c].nrm += nn;

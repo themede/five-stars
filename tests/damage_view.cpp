@@ -95,10 +95,16 @@ static void buildUnitBox(SimpleMeshData& out) {
             sv.tan[0] = 127; sv.tan[1] = 0; sv.tan[2] = 0; sv.tan[3] = 127;
             out.verts.push_back(sv);
         }
-        // Same winding rule as the rest of the engine: the geometric cross
-        // product of a front facing triangle points INTO the solid.
-        out.idx.push_back(base); out.idx.push_back(base + 2); out.idx.push_back(base + 1);
-        out.idx.push_back(base); out.idx.push_back(base + 3); out.idx.push_back(base + 2);
+        // Same winding rule as the rest of the engine (src/render/MeshOrient.h):
+        // the geometric cross product of a front facing triangle points OUT of
+        // the solid, along the normal. (0,1,2) has cross u x v.
+        if (dot(cross(faces[f].u, faces[f].v), faces[f].n) > 0.0f) {
+            out.idx.push_back(base); out.idx.push_back(base + 1); out.idx.push_back(base + 2);
+            out.idx.push_back(base); out.idx.push_back(base + 2); out.idx.push_back(base + 3);
+        } else {
+            out.idx.push_back(base); out.idx.push_back(base + 2); out.idx.push_back(base + 1);
+            out.idx.push_back(base); out.idx.push_back(base + 3); out.idx.push_back(base + 2);
+        }
     }
 }
 

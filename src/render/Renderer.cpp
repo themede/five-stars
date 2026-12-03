@@ -1,4 +1,5 @@
 #include "Renderer.h"
+#include "MeshOrient.h"
 #include "Png.h"
 #include <cstdio>
 #include <cstring>
@@ -1079,9 +1080,14 @@ static ID3D11Buffer* makeIB(ID3D11Device* dev, const void* data, UINT bytes) {
     return b;
 }
 
-GpuMesh Renderer::createSkinMesh(const std::vector<SkinVertex>& v, const std::vector<uint32_t>& i) {
+// Every mesh is turned to the one winding rule on its way to the GPU
+// (MeshOrient.h): whatever a generator did, a triangle's front is the side its
+// normals face.
+GpuMesh Renderer::createSkinMesh(const std::vector<SkinVertex>& v, const std::vector<uint32_t>& idx) {
     GpuMesh m;
-    if (v.empty() || i.empty()) return m;
+    if (v.empty() || idx.empty()) return m;
+    std::vector<uint32_t> i = idx;
+    m_orient.add(orientToNormals(v.data(), v.size(), i.data(), i.size()));
     m.vb = makeVB(m_device, v.data(), (UINT)(v.size() * sizeof(SkinVertex)));
     m.ib = makeIB(m_device, i.data(), (UINT)(i.size() * sizeof(uint32_t)));
     m.indexCount = (uint32_t)i.size();
@@ -1089,9 +1095,11 @@ GpuMesh Renderer::createSkinMesh(const std::vector<SkinVertex>& v, const std::ve
     return m;
 }
 
-GpuMesh Renderer::createSimpleMesh(const std::vector<SimpleVertex>& v, const std::vector<uint32_t>& i) {
+GpuMesh Renderer::createSimpleMesh(const std::vector<SimpleVertex>& v, const std::vector<uint32_t>& idx) {
     GpuMesh m;
-    if (v.empty() || i.empty()) return m;
+    if (v.empty() || idx.empty()) return m;
+    std::vector<uint32_t> i = idx;
+    m_orient.add(orientToNormals(v.data(), v.size(), i.data(), i.size()));
     m.vb = makeVB(m_device, v.data(), (UINT)(v.size() * sizeof(SimpleVertex)));
     m.ib = makeIB(m_device, i.data(), (UINT)(i.size() * sizeof(uint32_t)));
     m.indexCount = (uint32_t)i.size();

@@ -1000,7 +1000,11 @@ static void addSculptedTorso(SkinMeshData& out, const HumanRig& rig, const BodyP
             float rough = neck ? kRoughSkin : (pants ? kRoughDenim : kRoughCloth);
             SkinVertex sv;
             sv.pos = p;
-            sv.nrm = normalizeSafe(cross(dv, du), Vec3(0, 1, 0));
+            // du runs round the body, dv up it: du x dv is OUT of the chest.
+            // (Until 2026-12-03 it was dv x du and the winding matched it, so
+            // the torso was consistently inside out and recomputeNormals at the
+            // end of buildCharacter could not tell.)
+            sv.nrm = normalizeSafe(cross(du, dv), Vec3(0, 1, 0));
             sv.col = col;
             sv.mat[0] = (uint8_t)clampf(rough * 255.0f + 0.5f, 0.0f, 255.0f);
             sv.mat[1] = 0;
@@ -1036,8 +1040,8 @@ static void addSculptedTorso(SkinMeshData& out, const HumanRig& rig, const BodyP
             uint32_t b = base + (uint32_t)(iv * NA + (ia + 1) % NA);
             uint32_t c = base + (uint32_t)((iv + 1) * NA + ia);
             uint32_t d = base + (uint32_t)((iv + 1) * NA + (ia + 1) % NA);
-            out.idx.push_back(a); out.idx.push_back(c); out.idx.push_back(b);
-            out.idx.push_back(b); out.idx.push_back(c); out.idx.push_back(d);
+            out.idx.push_back(a); out.idx.push_back(b); out.idx.push_back(c);
+            out.idx.push_back(b); out.idx.push_back(d); out.idx.push_back(c);
         }
     }
 }
@@ -1223,7 +1227,10 @@ static void addShirtShell(SkinMeshData& out, const HumanRig& rig, const BodyPale
             float yA, yB, yC, yD;
             Vec3 du = point(yaw + e, v, yA) - point(yaw - e, v, yB);
             Vec3 dv = point(yaw, clampf(v + e, 0.0f, 1.0f), yC) - point(yaw, clampf(v - e, 0.0f, 1.0f), yD);
-            Vec3 n = normalizeSafe(cross(dv, du), Vec3(std::sin(yaw), 0.0f, std::cos(yaw)));
+            // Out of the body (du x dv, as on the torso), so the cloth stands
+            // proud of it. It used to be dv x du, which sank the whole shell
+            // 16 mm INSIDE the torso and wound it inside out as well.
+            Vec3 n = normalizeSafe(cross(du, dv), Vec3(std::sin(yaw), 0.0f, std::cos(yaw)));
             const float collar = std::exp(-sq((v - 0.80f) / 0.018f));
             const float hem = std::exp(-sq((v - 0.175f) / 0.020f));
             const float sa = std::sin(yaw);
@@ -1272,8 +1279,8 @@ static void addShirtShell(SkinMeshData& out, const HumanRig& rig, const BodyPale
             uint32_t b = base + (uint32_t)(iv * NA + (ia + 1) % NA);
             uint32_t c = base + (uint32_t)((iv + 1) * NA + ia);
             uint32_t d = base + (uint32_t)((iv + 1) * NA + (ia + 1) % NA);
-            out.idx.push_back(a); out.idx.push_back(c); out.idx.push_back(b);
-            out.idx.push_back(b); out.idx.push_back(c); out.idx.push_back(d);
+            out.idx.push_back(a); out.idx.push_back(b); out.idx.push_back(c);
+            out.idx.push_back(b); out.idx.push_back(d); out.idx.push_back(c);
         }
     }
 }
@@ -1531,8 +1538,16 @@ void buildBox(const Vec3& h, const Vec3& color, SimpleMeshData& out) {
             v.tan[3] = 127;
             out.verts.push_back(v);
         }
-        out.idx.push_back(base + 0); out.idx.push_back(base + 2); out.idx.push_back(base + 1);
-        out.idx.push_back(base + 0); out.idx.push_back(base + 3); out.idx.push_back(base + 2);
+        // Outward, like every mesh (MeshOrient.h). The corners run round the
+        // face in the (u, v) plane, so (0,1,2) has cross u x v; the face table
+        // mixes both handednesses, hence the test rather than one fixed order.
+        if (dot(cross(F.u, F.v), F.n) > 0.0f) {
+            out.idx.push_back(base + 0); out.idx.push_back(base + 1); out.idx.push_back(base + 2);
+            out.idx.push_back(base + 0); out.idx.push_back(base + 2); out.idx.push_back(base + 3);
+        } else {
+            out.idx.push_back(base + 0); out.idx.push_back(base + 2); out.idx.push_back(base + 1);
+            out.idx.push_back(base + 0); out.idx.push_back(base + 3); out.idx.push_back(base + 2);
+        }
     }
 }
 

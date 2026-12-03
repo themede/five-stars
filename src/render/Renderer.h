@@ -255,6 +255,10 @@ public:
     // ---- geometry ----
     GpuMesh createSkinMesh(const std::vector<SkinVertex>& verts, const std::vector<uint32_t>& idx);
     GpuMesh createSimpleMesh(const std::vector<SimpleVertex>& verts, const std::vector<uint32_t>& idx);
+    // What the two above had to turn round so far (MeshOrient.h): triangles
+    // whose generator wound them against their own normals.
+    uint32_t orientedTriangles() const { return m_orient.triangles; }
+    uint32_t orientFlipped() const { return m_orient.flipped; }
 
     // Applies to every draw until the next call. The character ignores it: its
     // material travels per vertex.
@@ -425,6 +429,9 @@ private:
     uint32_t      m_particleVBCapacity = 0;
 
     ID3D11RasterizerState*   m_rsSolid = nullptr;
+    struct { uint32_t triangles = 0, flipped = 0, unclear = 0, badIndex = 0;
+             template <class R> void add(const R& r) { triangles += r.triangles; flipped += r.flipped;
+                                                       unclear += r.unclear; badIndex += r.badIndex; } } m_orient;
     ID3D11RasterizerState*   m_rsWire = nullptr;
     ID3D11RasterizerState*   m_rsShadow = nullptr;
     ID3D11RasterizerState*   m_rsNoCull = nullptr;

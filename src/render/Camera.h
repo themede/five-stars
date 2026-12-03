@@ -58,6 +58,15 @@ public:
 
     void setCollider(TraceFn fn, void* user) { m_trace = fn; m_traceUser = user; }
 
+    // A fixed lens for reproducible pictures (`-cam` on the command line):
+    // update() still runs the springs, then puts the camera exactly here.
+    // fovRad <= 0 keeps the gameplay lens.
+    void setFixedView(const Vec3& eye, const Vec3& target, float fovRad) {
+        m_fixedOn = true; m_fixedEye = eye; m_fixedTarget = target; m_fixedFov = fovRad;
+    }
+    void clearFixedView() { m_fixedOn = false; }
+    bool fixedView() const { return m_fixedOn; }
+
     Mat4 view() const;
     Mat4 proj(float aspect) const;
 
@@ -117,6 +126,10 @@ private:
     float m_orbitYaw = 0.0f, m_orbitPitch = 0.16f;
     TraceFn m_trace = nullptr;
     void*   m_traceUser = nullptr;
+    bool  m_fixedOn = false;
+    Vec3  m_fixedEye, m_fixedTarget;
+    float m_fixedFov = 0.0f;
+    void applyFixedView();
 };
 
 } // namespace pm

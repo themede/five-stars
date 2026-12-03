@@ -109,6 +109,10 @@ person.exe -join 127.0.0.1
 <градусы>` отводит этот же кадр вбок: черту, посаженную на кривую поверхность,
 анфас не проверить — она выглядит правильно независимо от того, лежит она на
 поверхности или висит рядом.
+Флаг `-cam ex,ey,ez,tx,ty,tz[,fov°]` ставит камеру в точку `e` и смотрит в точку
+`t`, что бы ни делал игрок: с `-shot` так снимают один и тот же угол дома или
+фонтан до и после правки (например `-shot 3 -nodof -cam -36,1.7,-30,-46,5,-41` —
+угол дома у парка).
 Флаг `-sea` ставит персонажа на песок у самой воды; вместе с `-demo` автопилот
 сам заходит в море, отплывает, ныряет, всплывает и возвращается на берег.
 
@@ -1776,6 +1780,16 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\water_swim.cpp src\world\Water.cpp
 Матрицы row-major, вектор-строка: `v' = v * M`. В HLSL — `row_major float4x4`
 и `mul(float4(p,1), M)`, без транспонирования на CPU.
 
+**Обход треугольников один на весь движок** (`src/render/MeshOrient.h`, с 3 декабря
+2026): у лицевого треугольника `cross(b - a, c - a)` смотрит туда же, куда нормали
+его вершин, то есть НАРУЖУ из тела. Растеризатор отсекает обратную сторону. Раньше
+половина генераторов (`buildBox`, `CarBody`, торс, деревья из коробок) крутила
+наоборот, и дома, машины и ящики рисовались изнанкой. Теперь `Renderer::create*Mesh`
+и `DeformMesh::create` разворачивают каждый треугольник по нормалям, так что от
+генератора требуется только одно: правильные нормали. Двусторонняя деталь (пряди,
+ухо, лист) — это ДВА слоя, задний со своими вершинами и перевёрнутыми нормалями.
+Тест: `tests/winding.cpp` (раздел «Рендер»).
+
 В bind-позе **все локальные повороты костей единичные**, а кости конечностей
 смотрят вдоль локального `-Y`. Поэтому `boneLook(dir, fwdRef)` из `Math.h`
 однозначно задаёт и направление кости, и её скрутку.
@@ -2858,6 +2872,28 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\devui_panel.cpp
 * земля — процедурная сетка с антиалиасингом через `fwidth` и затуханием по
   дальности;
 * отладочный рендер линий с динамическим буфером.
+
+### Тест обхода (`tests/winding.cpp`)
+
+Строит ящик, землю, человека, восемь зверей и семь машин (кузов, панели, стёкла,
+фары, хром, колесо, руль), режет каждую сетку на куски по сварке позиций и для
+каждого куска меряет, куда он смотрит от своего центра: по обходу и по нормалям.
+Кусок, у которого нормали смотрят внутрь, вывернут при любой загрузке. Допуск у
+человека 3 куска: внутренние слои ушей и нижняя губа честно смотрят к своему центру.
+
+```
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /DUNICODE /D_UNICODE
+   /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\" tests\winding.cpp
+   src\render\MeshBuilder.cpp src\render\AnimalMesh.cpp src\anim\Skeleton.cpp
+   src\anim\AnimalRig.cpp src\anim\AnimalGait.cpp src\game\Animal.cpp src\game\CarBody.cpp
+   src\damage\Deform.cpp src\damage\VehicleDamage.cpp src\vehicle\Chassis.cpp
+   src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp src\render\Renderer.cpp
+   src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp
+   src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp
+   src\core\Window.cpp /Fobuild\tobj\ /Fe:build\winding.exe
+   /link d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib
+build\winding.exe -v
+```
 
 ## Меш персонажа
 

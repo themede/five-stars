@@ -1830,7 +1830,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // the iris photograph are on screen. A look, the wheel, or a step hands
     // the boom back to the chase camera. `-shot` keeps the old framing so a
     // scripted picture of the street is still a picture of the street.
-    bool showPortrait = !faceCam && !inspect && shotAt <= 0.0f;
+    // `-cam ex,ey,ez,tx,ty,tz[,fovDeg]` puts the lens at a fixed eye looking at
+    // a fixed target, whatever the player does. With -shot it is how the same
+    // house corner or fountain is photographed before and after a change.
+    {
+        const std::string camText = flagText(L"-cam");
+        float c[7] = { 0, 0, 0, 0, 0, 0, 0 };
+        const int got = camText.empty() ? 0
+            : sscanf_s(camText.c_str(), "%f,%f,%f,%f,%f,%f,%f",
+                          &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
+        if (got >= 6)
+            cam.setFixedView(Vec3(c[0], c[1], c[2]), Vec3(c[3], c[4], c[5]),
+                             got >= 7 ? c[6] * PI / 180.0f : 0.0f);
+    }
+    bool showPortrait = !faceCam && !inspect && !cam.fixedView() && shotAt <= 0.0f;
     bool portraitSnapped = false;
     float savedDofRange = 9.0f;
     float savedDofCoc = 0.009f;

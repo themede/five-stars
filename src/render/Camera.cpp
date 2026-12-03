@@ -165,6 +165,17 @@ void ThirdPersonCamera::update(const CharacterState& cs, float mdx, float mdy, f
                + m_up    * (std::sin(m_bobPhase * 2.0f) * bobAmp * 0.55f);
         keepAboveFloor();
     }
+    if (m_fixedOn) applyFixedView();
+}
+
+void ThirdPersonCamera::applyFixedView() {
+    m_pos = m_fixedEye;
+    m_fwd = normalizeSafe(m_fixedTarget - m_fixedEye, Vec3(0, 0, 1));
+    m_right = normalizeSafe(cross(Vec3(0, 1, 0), m_fwd), Vec3(1, 0, 0));
+    m_up = cross(m_fwd, m_right);
+    if (m_fixedFov > 0.0f) m_fov = clampf(m_fixedFov, kFovMin, kFovMax);
+    m_occlude = 1.0f;                              // near plane 8 cm
+    m_focus.reset(m_fixedTarget);                  // focusDistance() = the target, for the DOF
 }
 
 void ThirdPersonCamera::snap(const CharacterState& cs) {
@@ -179,6 +190,7 @@ void ThirdPersonCamera::snap(const CharacterState& cs) {
     rebuildBasis();
     placeArm(1.0f / 60.0f);
     keepAboveFloor();
+    if (m_fixedOn) applyFixedView();
 }
 
 Mat4 ThirdPersonCamera::view() const {
