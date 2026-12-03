@@ -71,7 +71,9 @@ for (const t of toks) {
     if (t === '/link') { inLink = true; continue; }
     if (inLink) { if (/\.lib$/i.test(t)) libs.push(t); continue; }
     if (/^(tests|src)\\.*\.cpp$/i.test(t) && !files.includes(t)) files.push(t);
-    else if (/^\/D/.test(t)) defs.push(t);
+    // The header writes a string define the way a shell wants it typed,
+    // L\"...\"; spawn quotes arguments itself, so hand it the bare quotes.
+    else if (/^\/D/.test(t)) defs.push(t.replace(/\\"/g, '"'));
     else if (/\.cpp$/i.test(t) && fileArg && !files.includes(t)) files.push(t);
     else if (/\.lib$/i.test(t)) libs.push(t);
 }

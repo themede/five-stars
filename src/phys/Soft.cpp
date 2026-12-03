@@ -112,13 +112,24 @@ void SoftBody::buildOrder() {
 
 void SoftBody::prepare(float h) {
     const float invH2 = 1.0f / (h * h);
-    for (Beam& b : beams) {
+    m_hot.resize(m_order.size());
+    m_hotForce.assign(m_order.size(), 0.0f);
+    for (size_t k = 0; k < m_order.size(); ++k) {
+        const Beam& b = beams[m_order[k]];
+        HotBeam& hb = m_hot[k];
+        hb.a = b.a; hb.b = b.b;
+        hb.index = m_order[k];
+        hb.kind = (uint8_t)b.kind;
+        hb.live = b.broken ? 0 : 1;
+        hb.rest = b.rest;
+        hb.yc = b.yc; hb.yt = b.yt;
         const float ws = w[b.a] + w[b.b];
         const float at = b.compliance * invH2;
-        b.inv = (ws + at) > 0.0f ? 1.0f / (ws + at) : 0.0f;
-        b.kap = (ws > 0.0f && b.damp > 0.0f) ? std::min(b.damp * h, 1.0f / ws) : 0.0f;
+        hb.inv = (ws + at) > 0.0f ? 1.0f / (ws + at) : 0.0f;
+        if (hb.inv <= 0.0f) hb.live = 0;
+        hb.kap = (ws > 0.0f && b.damp > 0.0f) ? std::min(b.damp * h, 1.0f / ws) : 0.0f;
         // energy the damping takes, per (m of travel)^2: kap vrel^2 (1 - kap ws / 2)
-        b.lossK = b.kap * (1.0f - 0.5f * b.kap * ws) * invH2;
+        hb.lossK = hb.kap * (1.0f - 0.5f * hb.kap * ws) * invH2;
     }
     m_preparedH = h;
 }
@@ -264,36 +275,40 @@ void SoftBody::solveBeams(float h) {
     // the share kap = min(c h, 1/(wa+wb)) - never more than all of it, so it
     // can stop the two ends closing but never throw them apart.
     float dampLoss = 0.0f;
-    const size_t nb = m_order.size();
+    const size_t nb = m_hot.size();
+    HotBeam* hot = m_hot.data();
+    float* force = m_hotForce.data();
+    Vec3* X = x.data();
+    const Vec3* XP = xp.data();
+    const float* W = w.data();
+    const uint8_t kLimit = (uint8_t)BeamKind::Limit, kSupport = (uint8_t)BeamKind::Support;
     for (size_t k = 0; k < nb; ++k) {
-        const size_t bi = m_order[k];
-        Beam& b = beams[bi];
-        if (b.broken) continue;
-        const float wa = w[b.a], wb = w[b.b];
-        if (b.inv <= 0.0f) continue;
-        Vec3 d = x[b.b] - x[b.a];
+        HotBeam& hb = hot[k];
+        if (!hb.live) continue;
+        const float wa = W[hb.a], wb = W[hb.b];
+        Vec3 d = X[hb.b] - X[hb.a];
         const float L2 = lengthSq(d);
         if (L2 < 1.0e-14f) continue;
         const float L = std::sqrt(L2);
         d = d * (1.0f / L);
-        float C;
-        if (b.kind == BeamKind::Limit) {
+        float C = L - hb.rest;
+        if (hb.kind == kLimit) {
+            const Beam& b = beams[hb.index];
             const float lo = b.rest0 * b.lmin, hi = b.rest0 * b.lmax;
-            if (L < lo) C = L - lo;
-            else if (L > hi) C = L - hi;
-            else { b.force = 0.0f; C = 0.0f; }
-        } else {
-            C = L - b.rest;
-            if (b.kind == BeamKind::Support && C > 0.0f) { b.force = 0.0f; C = 0.0f; }
+            C = L < lo ? L - lo : (L > hi ? L - hi : 0.0f);
+        } else if (hb.kind == kSupport && C > 0.0f) {
+            C = 0.0f;
         }
         float dl = 0.0f;
+        float F = 0.0f;
         if (C != 0.0f) {
-            dl = -C * b.inv;
-            float F = -dl * invH2;                  // + = tension
+            dl = -C * hb.inv;
+            F = -dl * invH2;                        // + = tension
             bool flowed = false;
-            if (b.yt > 0.0f && F > b.yt) { F = b.yt; flowed = true; }
-            else if (b.yc > 0.0f && F < -b.yc) { F = -b.yc; flowed = true; }
+            if (hb.yt > 0.0f && F > hb.yt) { F = hb.yt; flowed = true; }
+            else if (hb.yc > 0.0f && F < -hb.yc) { F = -hb.yc; flowed = true; }
             if (flowed) {
+                Beam& b = beams[hb.index];
                 dl = -F * h * h;
                 // The length the beam ends this sub step at, and the length
                 // it would have to have to carry F elastically: the gap
@@ -301,34 +316,36 @@ void SoftBody::solveBeams(float h) {
                 // for good.
                 const float Lafter = L + (wa + wb) * dl;
                 const float newRest = Lafter - F * b.compliance;
-                const float dRest = newRest - b.rest;
+                const float dRest = newRest - hb.rest;
                 const float work = std::fabs(F * dRest);
                 m_plasticWork += work;
                 m_groups[(size_t)b.group].plasticWork += work;
-                b.rest = std::max(newRest, b.rest0 * 0.05f);
+                hb.rest = b.rest = std::max(newRest, b.rest0 * 0.05f);
                 if (b.harden > 0.0f) {
                     const float grow = 1.0f + b.harden * std::fabs(dRest) / b.rest0;
-                    b.yc *= grow; b.yt *= grow;
+                    hb.yc = b.yc = hb.yc * grow;
+                    hb.yt = b.yt = hb.yt * grow;
                 }
                 if (b.brk > 0.0f && std::fabs(b.rest - b.rest0) > b.brk * b.rest0) {
                     b.broken = 1;
+                    hb.live = 0;
                     ++m_brokenTotal;
                     m_groups[(size_t)b.group].broken++;
-                    if (m_breaks.size() < 256) m_breaks.push_back({ (int)bi, b.group, b.kind });
+                    if (m_breaks.size() < 256) m_breaks.push_back({ (int)hb.index, b.group, b.kind });
                 }
             }
-            b.force = F;
         }
-        if (b.kap > 0.0f) {
+        force[k] = F;
+        if (hb.kap > 0.0f) {
             // Travel along the beam this sub step, after the fix: its length
             // now (L + (wa+wb) dl) less its length at the start of the sub
             // step measured along today's direction.
-            const float rel = L + (wa + wb) * dl - dot(xp[b.b] - xp[b.a], d);   // m, + = opening
-            dl -= rel * b.kap;                            // pull the ends back together
-            dampLoss += b.lossK * rel * rel;
+            const float rel = L + (wa + wb) * dl - dot(XP[hb.b] - XP[hb.a], d);   // m, + = opening
+            dl -= rel * hb.kap;                           // pull the ends back together
+            dampLoss += hb.lossK * rel * rel;
         }
-        x[b.a] -= d * (wa * dl);
-        x[b.b] += d * (wb * dl);
+        X[hb.a] -= d * (wa * dl);
+        X[hb.b] += d * (wb * dl);
     }
     m_dampLoss += dampLoss;
 }
@@ -344,14 +361,24 @@ void SoftBody::solveWorld(const StaticWorld& world, float h) {
                                     : world.sphereVs(p.shape, x[i], radius[i], 0.0f, hit);
         if (!ok || hit.depth <= 0.0f) continue;
         const Vec3 nrm = hit.normal;
-        x[i] += nrm * hit.depth;
+        // Undo all of this sub step's travel into the surface, and at most
+        // maxDepenetration * h of whatever depth was there before it: pushing
+        // a node 30 cm out in 0.5 ms would launch it at 600 m/s.
+        const float travelIn = std::max(0.0f, -dot(x[i] - xp[i], nrm));
+        const float push = std::min(hit.depth, travelIn + maxDepenetration * h);
+        x[i] += nrm * push;
+        // The part of the push that clears old depth moves the node without
+        // giving it speed: xp goes with it. Otherwise every sub step's
+        // allowance would add another 2 m/s and the node leaves anyway.
+        const float old = push - travelIn;
+        if (old > 0.0f) xp[i] += nrm * old;
         const Vec3 dx = x[i] - xp[i];
         const Vec3 tang = dx - nrm * dot(dx, nrm);
         const float tl = length(tang);
-        const float lim = friction * hit.depth;
+        const float lim = friction * push;
         if (tl <= lim) x[i] -= tang;
         else if (tl > 1.0e-9f) x[i] -= tang * (lim / tl);
-        m_contactJ += nrm * (hit.depth * nmass[i] * invH);
+        m_contactJ += nrm * (push * nmass[i] * invH);
         ++m_contactCount;
     }
 }
@@ -367,6 +394,7 @@ void SoftBody::finishSubstep(float h) {
 void SoftBody::endStep(float stepDt) {
     for (auto& f : m_force) f = Vec3();
     if (!m_awake) return;
+    for (size_t k = 0; k < m_hot.size(); ++k) beams[m_hot[k].index].force = m_hotForce[k];
     if (canSleep && maxSpeed() < sleepSpeed) {
         m_still += stepDt;
         if (m_still >= sleepTime) sleep();

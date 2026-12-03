@@ -85,11 +85,7 @@ struct Beam {
     float    harden = 0.0f;
     float    brk = 0.0f;
     float    lmin = 1.0f, lmax = 1.0f;
-    float    force = 0.0f;        // N on the last sub step, + = tension
-    // Worked out once per sub step length (prepare), not per sub step:
-    float    inv = 0.0f;          // 1 / (wa + wb + compliance / h^2)
-    float    kap = 0.0f;          // damping share, min(c h, 1 / (wa + wb))
-    float    lossK = 0.0f;        // J the damping takes per m^2 of travel
+    float    force = 0.0f;        // N on the last sub step of the last outer step, + = tension
 };
 
 struct SoftTri {
@@ -171,7 +167,10 @@ public:
     bool  awake() const { return m_awake; }
     void  wake() { m_awake = true; m_still = 0.0f; }
     void  sleep();
-    // Call after changing a beam's stiffness, damping or a node's mass by hand.
+    // The solver works from its own packed copy of the beams. Call this after
+    // changing anything in `beams` (rest length, stiffness, damping, broken)
+    // or a node's mass by hand - a loaded save, a part cut off - or the
+    // change is not seen.
     void  beamsChanged() { m_preparedH = 0.0f; }
     float maxSpeed() const;
     void  bounds(Vec3& lo, Vec3& hi) const { lo = m_lo; hi = m_hi; }
@@ -188,6 +187,11 @@ public:
 
     // Tuning that is the same for the whole body.
     float friction = 0.55f;       // against the world
+    // A node found already deep inside something (spawned in a wall, pushed
+    // through by a bigger body) climbs out no faster than this. What it
+    // travelled INTO the surface this sub step is always undone in full, so
+    // a car at 100 km/h is still stopped by the wall in one sub step.
+    float maxDepenetration = 2.0f;   // m/s
     float sleepSpeed = 0.04f;     // m/s
     float sleepTime  = 0.5f;      // s below it before the body sleeps
     bool  canSleep = true;
@@ -203,6 +207,21 @@ private:
     std::vector<SoftBreak>  m_breaks;
     std::vector<uint16_t>   m_order;     // beams by colour: no two in a run share a node
     void buildOrder();
+    // What the inner loop reads, packed and in colour order: 32 bytes a beam
+    // read front to back, instead of 60 picked out of `beams` all over.
+    // Rest length and yield are copied back to `beams` whenever they move.
+    struct HotBeam {
+        uint16_t a = 0, b = 0;
+        uint16_t index = 0;          // into beams
+        uint8_t  kind = 0, live = 1;
+        float    rest = 1.0f;
+        float    inv = 0.0f;         // 1 / (wa + wb + compliance / h^2)
+        float    kap = 0.0f;         // damping share, min(c h, 1 / (wa + wb))
+        float    lossK = 0.0f;       // J the damping takes per m^2 of travel
+        float    yc = 0.0f, yt = 0.0f;
+    };
+    std::vector<HotBeam>    m_hot;
+    std::vector<float>      m_hotForce;
     float m_preparedH = 0.0f;            // the sub step inv/kap were worked out for
     Vec3  m_lo, m_hi;
     float m_mass = 0.0f;
