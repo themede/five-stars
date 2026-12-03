@@ -651,8 +651,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     StreetDirector beats;
     if (!devui.init(gfx.device(), gfx.context(), gfx.shaderDir()))
         MessageBoxA(win.hwnd(), devui.lastError().c_str(), "Dev UI", MB_ICONWARNING);
-    gfx.setOverlay([](void* user, ID3D11RenderTargetView* rtv, int w, int h) {
-        static_cast<DevUI*>(user)->render(rtv, w, h);
+    gfx.setOverlay([](void* user, int w, int h) {
+        static_cast<DevUI*>(user)->render(w, h);
     }, &devui);
 
     // ---- content -----------------------------------------------------------

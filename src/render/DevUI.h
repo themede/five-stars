@@ -97,8 +97,8 @@ public:
     void begin(int screenW, int screenH, const DevUIInput& in);
     void end();
     // Draws what the frame built. Called from the renderer's overlay hook, so
-    // the back buffer is already tone mapped and about to be presented.
-    void render(ID3D11RenderTargetView* rtv, int width, int height);
+    // the back buffer is already tone mapped, bound, and about to be presented.
+    void render(int width, int height);
 
     // True when the cursor is over a panel: the app should leave that click
     // alone, and must not take the mouse back for the camera.

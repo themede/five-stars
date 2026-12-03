@@ -253,8 +253,8 @@ void DevUI::end() {
     m_widgetCount = m_widgetId;
 }
 
-void DevUI::render(ID3D11RenderTargetView* rtv, int width, int height) {
-    if (!m_dev || !m_ctx || m_verts.empty() || !m_prog.vs || !rtv) return;
+void DevUI::render(int width, int height) {
+    if (!m_dev || !m_ctx || m_verts.empty() || !m_prog.vs) return;
 
     const uint32_t need = (uint32_t)m_verts.size();
     if (need > m_vbCapacity) {
@@ -281,7 +281,6 @@ void DevUI::render(ID3D11RenderTargetView* rtv, int width, int height) {
     D3D11_VIEWPORT vp = {};
     vp.Width = (float)width; vp.Height = (float)height; vp.MaxDepth = 1.0f;
     m_ctx->RSSetViewports(1, &vp);
-    m_ctx->OMSetRenderTargets(1, &rtv, nullptr);
     m_ctx->OMSetBlendState(m_blend, nullptr, 0xFFFFFFFF);
     m_ctx->OMSetDepthStencilState(m_noDepth, 0);
     m_ctx->RSSetState(m_rs);

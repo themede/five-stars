@@ -11,7 +11,7 @@ namespace pm {
 
 template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
-void GpuMesh::release() { safeRelease(vb); safeRelease(ib); indexCount = 0; }
+void GpuMesh::release() { safeRelease(vb); safeRelease(ib); indexCount = 0; vbBytes = ibBytes = 0; }
 
 // ---------------------------------------------------------------------------
 struct CBFrameGPU {
@@ -1052,7 +1052,10 @@ void Renderer::drawSky() {
 
 void Renderer::present(bool vsync, float dt) {
     m_postfx.render(m_rtv, m_width, m_height, dt);
-    if (m_overlayFn) m_overlayFn(m_overlayUser, m_rtv, m_width, m_height);
+    if (m_overlayFn) {
+        m_ctx->OMSetRenderTargets(1, &m_rtv, nullptr);
+        m_overlayFn(m_overlayUser, m_width, m_height);
+    }
     m_swap->Present(vsync ? 1 : 0, 0);
 }
 
@@ -1105,6 +1108,40 @@ GpuMesh Renderer::createSimpleMesh(const std::vector<SimpleVertex>& v, const std
     m.indexCount = (uint32_t)i.size();
     m.stride = sizeof(SimpleVertex);
     return m;
+}
+
+void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
+                                 const std::vector<uint32_t>& idx) {
+    if (v.empty() || idx.empty()) { m.indexCount = 0; return; }
+    std::vector<uint32_t> i = idx;
+    orientToNormals(v.data(), v.size(), i.data(), i.size());
+    const UINT vb = (UINT)(v.size() * sizeof(SimpleVertex));
+    const UINT ib = (UINT)(i.size() * sizeof(uint32_t));
+    if (!m.vb || !m.ib || vb > m.vbBytes || ib > m.ibBytes) {
+        m.release();
+        D3D11_BUFFER_DESC bd = {};
+        bd.ByteWidth = vb + vb / 2;
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (FAILED(m_device->CreateBuffer(&bd, nullptr, &m.vb))) { m.release(); return; }
+        m.vbBytes = bd.ByteWidth;
+        bd.ByteWidth = ib + ib / 2;
+        bd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+        if (FAILED(m_device->CreateBuffer(&bd, nullptr, &m.ib))) { m.release(); return; }
+        m.ibBytes = bd.ByteWidth;
+        m.stride = sizeof(SimpleVertex);
+    }
+    D3D11_MAPPED_SUBRESOURCE ms;
+    if (SUCCEEDED(m_ctx->Map(m.vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
+        memcpy(ms.pData, v.data(), vb);
+        m_ctx->Unmap(m.vb, 0);
+    }
+    if (SUCCEEDED(m_ctx->Map(m.ib, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
+        memcpy(ms.pData, i.data(), ib);
+        m_ctx->Unmap(m.ib, 0);
+    }
+    m.indexCount = (uint32_t)i.size();
 }
 
 void Renderer::setBones(const Mat4* bones, int count) {

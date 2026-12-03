@@ -247,7 +247,7 @@ void SSAO::compute() {
     float bf[4] = { 0, 0, 0, 0 };
     m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
     m_ctx->PSSetSamplers(1, 1, &m_samp);
-    m_ctx->PSSetConstantBuffers(6, 1, &m_cb);
+    m_ctx->PSSetConstantBuffers(10, 1, &m_cb);   // b10: b6 is the water
     setConstants();
 
     // ---- 1. flatten the multisampled prepass ----

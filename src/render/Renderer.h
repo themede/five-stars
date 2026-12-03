@@ -159,6 +159,9 @@ struct GpuMesh {
     ID3D11Buffer* ib = nullptr;
     uint32_t indexCount = 0;
     uint32_t stride = 0;
+    // Bytes the buffers can hold. Only meshes made by updateDynamicMesh grow;
+    // an immutable mesh is exactly its own size.
+    uint32_t vbBytes = 0, ibBytes = 0;
     void release();
 };
 
@@ -245,8 +248,10 @@ public:
     // and the flip, on the back buffer, so it is not exposed, bloomed, blurred
     // by the depth of field or smeared by TAA, and it does land in a
     // screenshot, because a screenshot is read back from that same buffer.
-    // The renderer knows nothing about what draws: one function pointer.
-    using OverlayFn = void (*)(void* user, ID3D11RenderTargetView* rtv, int width, int height);
+    // The renderer knows nothing about what draws: one function pointer. The
+    // finished image is already bound as the render target when it is called,
+    // so the hook names no API object at all.
+    using OverlayFn = void (*)(void* user, int width, int height);
     void setOverlay(OverlayFn fn, void* user) { m_overlayFn = fn; m_overlayUser = user; }
 
     // Where the .hlsl files were found, for a pass that compiles its own.
@@ -257,6 +262,11 @@ public:
     GpuMesh createSimpleMesh(const std::vector<SimpleVertex>& verts, const std::vector<uint32_t>& idx);
     // What the two above had to turn round so far (MeshOrient.h): triangles
     // whose generator wound them against their own normals.
+    // A mesh the CPU rewrites - a dented car body, a physics viewer's beams.
+    // Creates the buffers on first use, grows them when the data outgrows
+    // them, and uploads both. Turned to the winding rule like the others.
+    void updateDynamicMesh(GpuMesh& mesh, const std::vector<SimpleVertex>& verts,
+                           const std::vector<uint32_t>& idx);
     uint32_t orientedTriangles() const { return m_orient.triangles; }
     uint32_t orientFlipped() const { return m_orient.flipped; }
 

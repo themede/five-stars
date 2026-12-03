@@ -812,31 +812,10 @@ bool DeformMesh::create(Renderer& gfx, const SimpleMeshData& d, const Vec3& pivo
     m_frozen = false;
     if (d.verts.empty() || d.idx.empty()) return false;
 
-    // The buffer is written by the CPU whenever the car is hit, so it is
-    // DYNAMIC rather than the renderer's usual immutable mesh. Made here rather
-    // than through Renderer::createSimpleMesh for exactly that reason.
-    D3D11_BUFFER_DESC bd = {};
-    bd.ByteWidth = (UINT)(d.verts.size() * sizeof(SimpleVertex));
-    bd.Usage = D3D11_USAGE_DYNAMIC;
-    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    D3D11_SUBRESOURCE_DATA sd = {};
-    sd.pSysMem = d.verts.data();
-    if (FAILED(gfx.device()->CreateBuffer(&bd, &sd, &m_mesh.vb))) return false;
-
-    D3D11_BUFFER_DESC ib = {};
-    ib.ByteWidth = (UINT)(d.idx.size() * sizeof(uint32_t));
-    ib.Usage = D3D11_USAGE_IMMUTABLE;
-    ib.BindFlags = D3D11_BIND_INDEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA isd = {};
-    isd.pSysMem = m_base.idx.data();
-    if (FAILED(gfx.device()->CreateBuffer(&ib, &isd, &m_mesh.ib))) {
-        release();
-        return false;
-    }
-
-    m_mesh.indexCount = (uint32_t)d.idx.size();
-    m_mesh.stride = sizeof(SimpleVertex);
+    // The buffer is written by the CPU whenever the car is hit, so it is a
+    // dynamic mesh rather than the renderer's usual immutable one.
+    gfx.updateDynamicMesh(m_mesh, d.verts, m_base.idx);
+    if (!m_mesh.vb) { release(); return false; }
     return true;
 }
 
@@ -894,11 +873,7 @@ void DeformMesh::refresh(Renderer& gfx, const DentField& field) {
         m_work[i].tan[2] = (int8_t)clampf(tg.z * 127.0f, -127.0f, 127.0f);
     }
 
-    D3D11_MAPPED_SUBRESOURCE map = {};
-    if (SUCCEEDED(gfx.context()->Map(m_mesh.vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) {
-        std::memcpy(map.pData, m_work.data(), n * sizeof(SimpleVertex));
-        gfx.context()->Unmap(m_mesh.vb, 0);
-    }
+    gfx.updateDynamicMesh(m_mesh, m_work, m_base.idx);
 }
 
 } // namespace pm

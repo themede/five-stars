@@ -16,7 +16,10 @@
 // =============================================================================
 #include "common.hlsli"
 
-cbuffer CBAO : register(b6)
+// b10, not b6: b6 is CBWater (common.hlsli). Binding the AO constants there
+// left the scene pass reading them as the sea - 30% "under water" fog on
+// every frame, since the contact length landed in gWaterParams.z.
+cbuffer CBAO : register(b10)
 {
     float4 gAOParams;   // x radius (m), y intensity, z contact length (m), w steps
     float4 gAOScreen;   // xy = 1/size, zw = size

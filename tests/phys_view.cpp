@@ -135,43 +135,16 @@ static void buildUnitBox(SimpleMeshData& out) {
 // body as thin square rods, and their skin triangles if they have any.
 class DynMesh {
 public:
-    void release() { m_mesh.release(); m_vcap = m_icap = 0; }
+    void release() { m_mesh.release(); }
     const GpuMesh& gpu() const { return m_mesh; }
     bool empty() const { return m_mesh.indexCount == 0; }
 
     void upload(Renderer& gfx, const std::vector<SimpleVertex>& vs, const std::vector<uint32_t>& is) {
-        if (vs.empty() || is.empty()) { m_mesh.indexCount = 0; return; }
-        if (vs.size() > m_vcap || is.size() > m_icap) {
-            m_mesh.release();
-            m_vcap = vs.size() * 2;
-            m_icap = is.size() * 2;
-            D3D11_BUFFER_DESC bd = {};
-            bd.ByteWidth = (UINT)(m_vcap * sizeof(SimpleVertex));
-            bd.Usage = D3D11_USAGE_DYNAMIC;
-            bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-            bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-            gfx.device()->CreateBuffer(&bd, nullptr, &m_mesh.vb);
-            D3D11_BUFFER_DESC ib = bd;
-            ib.ByteWidth = (UINT)(m_icap * sizeof(uint32_t));
-            ib.BindFlags = D3D11_BIND_INDEX_BUFFER;
-            gfx.device()->CreateBuffer(&ib, nullptr, &m_mesh.ib);
-            m_mesh.stride = sizeof(SimpleVertex);
-        }
-        D3D11_MAPPED_SUBRESOURCE map = {};
-        if (SUCCEEDED(gfx.context()->Map(m_mesh.vb, 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) {
-            std::memcpy(map.pData, vs.data(), vs.size() * sizeof(SimpleVertex));
-            gfx.context()->Unmap(m_mesh.vb, 0);
-        }
-        if (SUCCEEDED(gfx.context()->Map(m_mesh.ib, 0, D3D11_MAP_WRITE_DISCARD, 0, &map))) {
-            std::memcpy(map.pData, is.data(), is.size() * sizeof(uint32_t));
-            gfx.context()->Unmap(m_mesh.ib, 0);
-        }
-        m_mesh.indexCount = (uint32_t)is.size();
+        gfx.updateDynamicMesh(m_mesh, vs, is);
     }
 
 private:
     GpuMesh m_mesh;
-    size_t m_vcap = 0, m_icap = 0;
 };
 
 static Vec3 strainColour(float s) {
