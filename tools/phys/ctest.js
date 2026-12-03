@@ -77,9 +77,22 @@ for (const t of toks) {
     else if (/\.cpp$/i.test(t) && fileArg && !files.includes(t)) files.push(t);
     else if (/\.lib$/i.test(t)) libs.push(t);
 }
+// The renderer's headers now include <vulkan/vulkan.h>, and the world's
+// headers include the renderer's: any test that touches the city needs the
+// SDK's Include folder. Taken from VULKAN_SDK, else the newest C:\VulkanSDK.
+const incs = [];
+(function vulkanInclude() {
+    let sdk = process.env.VULKAN_SDK;
+    const base = 'C:\\VulkanSDK';
+    if (!sdk && fs.existsSync(base)) {
+        const v = fs.readdirSync(base).filter(d => /^\d/.test(d)).sort();
+        if (v.length) sdk = path.join(base, v[v.length - 1]);
+    }
+    if (sdk && fs.existsSync(path.join(sdk, 'Include'))) incs.push('/I' + path.join(sdk, 'Include'));
+})();
 const exe = path.join(dir, name + '.exe');
 const cl = ['cl', '/nologo', '/std:c++17', '/EHsc', '/W4', wx ? '/WX' : '', '/O2', '/MP',
-            ...defs, ...files, `/Fo${dir}\\tobj\\${name}\\`, `/Fe:${exe}`,
+            ...defs, ...incs, ...files, `/Fo${dir}\\tobj\\${name}\\`, `/Fe:${exe}`,
             ...(libs.length ? ['/link', ...libs] : [])].filter(Boolean);
 
 const env = msvcEnv();

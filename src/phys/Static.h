@@ -2,9 +2,11 @@
 //  Static.h - the part of the world that does not move.
 //
 //  Everything the physics world can lean on but never push: houses, kerbs,
-//  walls, posts, the ground. It is a flat list of simple shapes under one tree
-//  of bounding boxes, built once (or once per streamed cell) and then only
-//  queried. A moving thing asks it two questions:
+//  walls, posts, the ground. It is a flat list of simple shapes, sorted into
+//  square CELLS of the map (64 m by default), each cell with its own tree of
+//  bounding boxes. A cell is built once, when it is loaded, and rebuilt alone
+//  when something in it changes; streaming a block in or out touches only
+//  its own cell. A moving thing asks it two questions:
 //
 //    1. which shapes are near this box?            (once per outer step)
 //    2. how far is this sphere inside that shape?  (every sub step, cheap)
@@ -29,6 +31,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 #include "../core/Math.h"
 
@@ -64,6 +67,7 @@ struct SurfaceHit {
 struct StaticEdge {
     Vec3 a, b;                       // the top line of a kerb or step
     float height = 0.15f;            // how far it stands above the low side
+    bool  alive = true;              // false once its cell is streamed out
 };
 
 class StaticWorld {
@@ -80,7 +84,7 @@ public:
     int addCapsule(const Vec3& a, const Vec3& b, float r, uint8_t mat = 0, int user = -1);
     int addTri(const Vec3& a, const Vec3& b, const Vec3& c, float thickness = 0.0f,
                uint8_t mat = 0, int user = -1);
-    void addEdge(const StaticEdge& e) { m_edges.push_back(e); }
+    int  addEdge(const StaticEdge& e);
 
     // A shape that has stopped existing (a wall that came down). It stays in
     // the list so indices do not move, and is never returned again.
@@ -90,12 +94,23 @@ public:
     // Move a box that is not really static (a crate the game re-plants).
     void moveBox(int shape, const Vec3& c, const Vec3& h);
 
-    // Builds the tree. Call after adding, and again after moveBox(). Cheap
-    // enough for a few thousand shapes to do at load.
+    // Builds the trees of the cells that changed since the last build. Call
+    // after adding, moveBox() or removeCell(); a cell that did not change is
+    // not touched.
     void build();
+    // Takes a whole cell out (streamed away): its shapes and edges stop
+    // existing, and their slots are reused by the next shapes added.
+    void removeCell(int ix, int iz);
+    // Which cell a point is in, and how many cells have anything in them.
+    void cellOf(const Vec3& p, int& ix, int& iz) const;
+    int  cellCount() const { return (int)m_cells.size(); }
+    int  cellsBuiltLastTime() const { return m_lastBuilt; }
 
     // Every enabled shape whose bounds overlap [lo, hi]. Appends to `out`.
     void query(const Vec3& lo, const Vec3& hi, std::vector<int>& out) const;
+    // Every kerb or step edge whose segment's bounds overlap [lo, hi]:
+    // indices into edges(). Appends to `out`.
+    void queryEdges(const Vec3& lo, const Vec3& hi, std::vector<int>& out) const;
 
     // A sphere at `p` of radius `r` against one shape. True if they touch
     // (depth > -margin), with the surface point, the normal and the depth.
@@ -109,6 +124,7 @@ public:
     bool raycast(const Vec3& from, const Vec3& to, SurfaceHit& out) const;
 
     int count() const { return (int)m_shapes.size(); }
+    float cellSize = 64.0f;            // m; set before adding anything
     const StaticShape& shape(int i) const { return m_shapes[(size_t)i]; }
     const std::vector<StaticEdge>& edges() const { return m_edges; }
     bool hasGround() const { return m_hasGround; }
@@ -118,21 +134,41 @@ private:
     struct Node {
         Vec3 lo, hi;
         int  left = -1, right = -1;  // children, or -1 for a leaf
-        int  first = 0, count = 0;   // leaf: range in m_order
+        int  first = 0, count = 0;   // leaf: range in order
+    };
+    // One square of the map: its shapes, its tree, its edges. Shapes wider
+    // than a cell live in the one big cell, looked at by every query.
+    struct Cell {
+        int ix = 0, iz = 0;
+        std::vector<int>  shapes;    // indices into m_shapes
+        std::vector<int>  order;     // the tree's leaf order
+        std::vector<Node> nodes;
+        std::vector<int>  edges;     // indices into m_edges
+        Vec3 lo, hi;                 // bounds of everything in it
+        bool dirty = true;
     };
     void bounds(StaticShape& s) const;
-    int  buildNode(int first, int count, int depth);
+    int  push(const StaticShape& s);
+    int  cellFor(const Vec3& lo, const Vec3& hi);
+    int  cellAt(int ix, int iz, bool make);
+    int  buildNode(Cell& c, int first, int count, int depth);
+    void buildCell(Cell& c);
+    template <class F> void forCells(const Vec3& lo, const Vec3& hi, F f) const;
 
     std::vector<StaticShape> m_shapes;
+    std::vector<int>         m_cellOfShape;
+    std::vector<int>         m_free;          // shape slots to reuse
     std::vector<StaticEdge>  m_edges;
-    std::vector<Node>        m_nodes;
-    std::vector<int>         m_order;
+    std::vector<int>         m_cellOfEdge;
+    std::vector<Cell>        m_cells;         // [0] is the big cell
+    std::unordered_map<int64_t, int> m_cellIndex;
+    float    m_reach = 0.0f;                  // how far a cell's things stick out of its square
+    int      m_lastBuilt = 0;
     HeightFn m_heightFn = nullptr;
     void*    m_heightUser = nullptr;
     float    m_groundY = 0.0f;
     uint8_t  m_groundMat = 0;
     bool     m_hasGround = true;
-    bool     m_dirty = true;
 };
 
 // Closest point on segment [a, b] to p, as the parameter along it.

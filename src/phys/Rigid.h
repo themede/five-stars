@@ -177,8 +177,10 @@ public:
     void beginGroup(int g, const StaticWorld& world, float stepDt);
     // Every contact of the listed groups (static world and each other), once
     // per outer step, with last step's impulses as the first guess.
-    void findContacts(const int* groups, int n, const StaticWorld& world, float stepDt,
-                      std::vector<RigidContact>& out);
+    // `pairs`: the island's groups whose bounds overlap, two ints a pair,
+    // from PhysWorld's grid - only those are tested body against body.
+    void findContacts(const int* groups, int n, const int* pairs, int npairs, const StaticWorld& world,
+                      float stepDt, std::vector<RigidContact>& out);
     // A sub step: velocities; warm start; solve joints and contacts; move;
     // relax joints and contacts.
     void integrateVelocities(const int* groups, int n, float h, const Vec3& gravity);

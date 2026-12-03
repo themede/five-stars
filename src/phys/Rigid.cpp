@@ -868,8 +868,8 @@ static inline float stepReach(const RigidBody& b, float dt) {
     return (length(b.v) + length(b.w) * (length(b.half) + b.radius)) * dt;
 }
 
-void RigidSet::findContacts(const int* groups, int n, const StaticWorld& world, float stepDt,
-                            std::vector<RigidContact>& out) {
+void RigidSet::findContacts(const int* groups, int n, const int* pairs, int npairs, const StaticWorld& world,
+                            float stepDt, std::vector<RigidContact>& out) {
     out.clear();
     prepareJoints(groups, n);
     for (int k = 0; k < n; ++k)
@@ -882,14 +882,15 @@ void RigidSet::findContacts(const int* groups, int n, const StaticWorld& world, 
         }
     }
     Vec3 pa[8], pb[8], ne[8];
-    for (int gi = 0; gi < n; ++gi) {
-        for (int gj = gi + 1; gj < n; ++gj) {
-            for (int ia : m_groupBodies[(size_t)groups[gi]]) {
+    for (int pi = 0; pi < npairs; ++pi) {
+        {
+            const int ga = pairs[2 * pi], gb = pairs[2 * pi + 1];
+            for (int ia : m_groupBodies[(size_t)ga]) {
                 RigidBody& a = m_bodies[(size_t)ia];
                 if (!a.alive) continue;
                 Vec3 alo, ahi;
                 bodyBounds(a, alo, ahi);
-                for (int ib : m_groupBodies[(size_t)groups[gj]]) {
+                for (int ib : m_groupBodies[(size_t)gb]) {
                     RigidBody& b = m_bodies[(size_t)ib];
                     if (!b.alive) continue;
                     if (a.invMass <= 0.0f && b.invMass <= 0.0f) continue;

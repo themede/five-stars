@@ -1,47 +1,95 @@
 // =============================================================================
-//  Static.cpp - shapes, the bounding box tree over them, and the sphere test.
+//  Static.cpp - shapes, the cells and their trees, and the sphere test.
 // =============================================================================
 #include "Static.h"
 #include <algorithm>
+#include <climits>
 #include <cmath>
 
 namespace pm {
 
 void StaticWorld::clear() {
     m_shapes.clear();
+    m_cellOfShape.clear();
+    m_free.clear();
     m_edges.clear();
-    m_nodes.clear();
-    m_order.clear();
-    m_dirty = true;
+    m_cellOfEdge.clear();
+    m_cells.clear();
+    m_cellIndex.clear();
+    m_reach = 0.0f;
 }
 
-static int pushShape(std::vector<StaticShape>& v, const StaticShape& s) {
-    v.push_back(s);
-    return (int)v.size() - 1;
+// ------------------------------------------------------------- cells ----
+void StaticWorld::cellOf(const Vec3& p, int& ix, int& iz) const {
+    ix = (int)std::floor(p.x / cellSize);
+    iz = (int)std::floor(p.z / cellSize);
+}
+
+static inline int64_t cellKey(int ix, int iz) {
+    return ((int64_t)ix << 32) ^ (int64_t)(uint32_t)iz;
+}
+
+int StaticWorld::cellAt(int ix, int iz, bool make) {
+    if (m_cells.empty()) { m_cells.push_back(Cell()); m_cells[0].ix = m_cells[0].iz = INT32_MIN; }
+    const auto it = m_cellIndex.find(cellKey(ix, iz));
+    if (it != m_cellIndex.end()) return it->second;
+    if (!make) return -1;
+    Cell c;
+    c.ix = ix;
+    c.iz = iz;
+    m_cells.push_back(c);
+    const int idx = (int)m_cells.size() - 1;
+    m_cellIndex[cellKey(ix, iz)] = idx;
+    return idx;
+}
+
+// A shape goes in the cell of its centre, or in the big cell if it is wider
+// than a cell (a sea wall, a long fence): the query then never has to look
+// further than one cell's width around itself.
+int StaticWorld::cellFor(const Vec3& lo, const Vec3& hi) {
+    if (m_cells.empty()) cellAt(0, 0, false);
+    if (hi.x - lo.x > cellSize || hi.z - lo.z > cellSize) return 0;
+    int ix, iz;
+    cellOf((lo + hi) * 0.5f, ix, iz);
+    return cellAt(ix, iz, true);
+}
+
+int StaticWorld::push(const StaticShape& s0) {
+    StaticShape s = s0;
+    bounds(s);
+    int idx;
+    if (!m_free.empty()) {
+        idx = m_free.back();
+        m_free.pop_back();
+        m_shapes[(size_t)idx] = s;
+    } else {
+        idx = (int)m_shapes.size();
+        m_shapes.push_back(s);
+        m_cellOfShape.push_back(-1);
+    }
+    const int ci = cellFor(s.lo, s.hi);
+    m_cellOfShape[(size_t)idx] = ci;
+    m_cells[(size_t)ci].shapes.push_back(idx);
+    m_cells[(size_t)ci].dirty = true;
+    return idx;
 }
 
 int StaticWorld::addBox(const Vec3& c, const Vec3& h, uint8_t mat, int user) {
     StaticShape s;
     s.kind = StaticKind::Box; s.c = c; s.h = h; s.material = mat; s.user = user;
-    bounds(s);
-    m_dirty = true;
-    return pushShape(m_shapes, s);
+    return push(s);
 }
 
 int StaticWorld::addOBox(const Vec3& c, const Vec3& h, const Quat& q, uint8_t mat, int user) {
     StaticShape s;
     s.kind = StaticKind::OBox; s.c = c; s.h = h; s.q = normalize(q); s.material = mat; s.user = user;
-    bounds(s);
-    m_dirty = true;
-    return pushShape(m_shapes, s);
+    return push(s);
 }
 
 int StaticWorld::addCapsule(const Vec3& a, const Vec3& b, float r, uint8_t mat, int user) {
     StaticShape s;
     s.kind = StaticKind::Capsule; s.c = a; s.h = b; s.r = r; s.material = mat; s.user = user;
-    bounds(s);
-    m_dirty = true;
-    return pushShape(m_shapes, s);
+    return push(s);
 }
 
 int StaticWorld::addTri(const Vec3& a, const Vec3& b, const Vec3& c, float thickness,
@@ -49,9 +97,17 @@ int StaticWorld::addTri(const Vec3& a, const Vec3& b, const Vec3& c, float thick
     StaticShape s;
     s.kind = StaticKind::Tri; s.c = a; s.h = b; s.t = c; s.r = thickness;
     s.material = mat; s.user = user;
-    bounds(s);
-    m_dirty = true;
-    return pushShape(m_shapes, s);
+    return push(s);
+}
+
+int StaticWorld::addEdge(const StaticEdge& e) {
+    const int idx = (int)m_edges.size();
+    m_edges.push_back(e);
+    const int ci = cellFor(minV(e.a, e.b), maxV(e.a, e.b));
+    m_cellOfEdge.push_back(ci);
+    m_cells[(size_t)ci].edges.push_back(idx);
+    m_cells[(size_t)ci].dirty = true;
+    return idx;
 }
 
 void StaticWorld::disable(int shape) { m_shapes[(size_t)shape].flags |= 1u; }
@@ -61,7 +117,31 @@ void StaticWorld::moveBox(int shape, const Vec3& c, const Vec3& h) {
     StaticShape& s = m_shapes[(size_t)shape];
     s.c = c; s.h = h;
     bounds(s);
-    m_dirty = true;
+    const int from = m_cellOfShape[(size_t)shape];
+    const int to = cellFor(s.lo, s.hi);
+    m_cells[(size_t)from].dirty = true;
+    if (to != from) {
+        std::vector<int>& v = m_cells[(size_t)from].shapes;
+        v.erase(std::remove(v.begin(), v.end(), shape), v.end());
+        m_cells[(size_t)to].shapes.push_back(shape);
+        m_cells[(size_t)to].dirty = true;
+        m_cellOfShape[(size_t)shape] = to;
+    }
+}
+
+void StaticWorld::removeCell(int ix, int iz) {
+    const int ci = cellAt(ix, iz, false);
+    if (ci <= 0) return;
+    Cell& c = m_cells[(size_t)ci];
+    for (int si : c.shapes) {
+        m_shapes[(size_t)si].flags |= 1u;
+        m_cellOfShape[(size_t)si] = -1;
+        m_free.push_back(si);
+    }
+    for (int ei : c.edges) m_edges[(size_t)ei].alive = false;
+    c.shapes.clear();
+    c.edges.clear();
+    c.dirty = true;
 }
 
 void StaticWorld::bounds(StaticShape& s) const {
@@ -89,21 +169,21 @@ void StaticWorld::bounds(StaticShape& s) const {
 }
 
 // ------------------------------------------------------------------ tree ----
-int StaticWorld::buildNode(int first, int count, int depth) {
+int StaticWorld::buildNode(Cell& cell, int first, int count, int depth) {
     Node n;
     n.lo = Vec3(1e30f); n.hi = Vec3(-1e30f);
     Vec3 clo(1e30f), chi(-1e30f);
     for (int i = 0; i < count; ++i) {
-        const StaticShape& s = m_shapes[(size_t)m_order[(size_t)(first + i)]];
+        const StaticShape& s = m_shapes[(size_t)cell.order[(size_t)(first + i)]];
         n.lo = minV(n.lo, s.lo); n.hi = maxV(n.hi, s.hi);
         const Vec3 c = (s.lo + s.hi) * 0.5f;
         clo = minV(clo, c); chi = maxV(chi, c);
     }
-    const int idx = (int)m_nodes.size();
-    m_nodes.push_back(n);
+    const int idx = (int)cell.nodes.size();
+    cell.nodes.push_back(n);
     if (count <= 4 || depth > 40) {
-        m_nodes[(size_t)idx].first = first;
-        m_nodes[(size_t)idx].count = count;
+        cell.nodes[(size_t)idx].first = first;
+        cell.nodes[(size_t)idx].count = count;
         return idx;
     }
     // Split at the middle of the longest axis of the centres; median if that
@@ -117,7 +197,7 @@ int StaticWorld::buildNode(int first, int count, int depth) {
     };
     const float mid = axis == 0 ? (clo.x + chi.x) * 0.5f
                     : (axis == 1 ? (clo.y + chi.y) * 0.5f : (clo.z + chi.z) * 0.5f);
-    int* b = m_order.data() + first;
+    int* b = cell.order.data() + first;
     int* e = b + count;
     int* m = std::partition(b, e, [&](int si) { return key(si) < mid; });
     int left = (int)(m - b);
@@ -125,22 +205,46 @@ int StaticWorld::buildNode(int first, int count, int depth) {
         left = count / 2;
         std::nth_element(b, b + left, e, [&](int x, int y) { return key(x) < key(y); });
     }
-    const int l = buildNode(first, left, depth + 1);
-    const int r = buildNode(first + left, count - left, depth + 1);
-    m_nodes[(size_t)idx].left = l;
-    m_nodes[(size_t)idx].right = r;
+    const int l = buildNode(cell, first, left, depth + 1);
+    const int r = buildNode(cell, first + left, count - left, depth + 1);
+    cell.nodes[(size_t)idx].left = l;
+    cell.nodes[(size_t)idx].right = r;
     return idx;
 }
 
-void StaticWorld::build() {
-    m_nodes.clear();
-    m_order.resize(m_shapes.size());
-    for (size_t i = 0; i < m_shapes.size(); ++i) {
-        bounds(m_shapes[i]);
-        m_order[i] = (int)i;
+void StaticWorld::buildCell(Cell& c) {
+    c.nodes.clear();
+    c.order = c.shapes;
+    c.lo = Vec3(1e30f);
+    c.hi = Vec3(-1e30f);
+    for (int si : c.shapes) {
+        bounds(m_shapes[(size_t)si]);
+        c.lo = minV(c.lo, m_shapes[(size_t)si].lo);
+        c.hi = maxV(c.hi, m_shapes[(size_t)si].hi);
     }
-    if (!m_shapes.empty()) buildNode(0, (int)m_shapes.size(), 0);
-    m_dirty = false;
+    for (int ei : c.edges) {
+        c.lo = minV(c.lo, minV(m_edges[(size_t)ei].a, m_edges[(size_t)ei].b));
+        c.hi = maxV(c.hi, maxV(m_edges[(size_t)ei].a, m_edges[(size_t)ei].b));
+    }
+    if (!c.order.empty()) buildNode(c, 0, (int)c.order.size(), 0);
+    c.dirty = false;
+}
+
+void StaticWorld::build() {
+    if (m_cells.empty()) cellAt(0, 0, false);
+    m_lastBuilt = 0;
+    for (Cell& c : m_cells)
+        if (c.dirty) { buildCell(c); ++m_lastBuilt; }
+    // How far anything sticks out of its cell's square, over all cells: a
+    // query looks that much further round itself.
+    m_reach = 0.0f;
+    for (size_t i = 1; i < m_cells.size(); ++i) {
+        const Cell& c = m_cells[i];
+        if (c.shapes.empty() && c.edges.empty()) continue;
+        const float x0 = (float)c.ix * cellSize, z0 = (float)c.iz * cellSize;
+        m_reach = std::max(m_reach, std::max(std::max(x0 - c.lo.x, c.hi.x - (x0 + cellSize)),
+                                             std::max(z0 - c.lo.z, c.hi.z - (z0 + cellSize))));
+    }
 }
 
 static inline bool overlap(const Vec3& alo, const Vec3& ahi, const Vec3& blo, const Vec3& bhi) {
@@ -148,31 +252,65 @@ static inline bool overlap(const Vec3& alo, const Vec3& ahi, const Vec3& blo, co
            alo.z <= bhi.z && ahi.z >= blo.z;
 }
 
-void StaticWorld::query(const Vec3& lo, const Vec3& hi, std::vector<int>& out) const {
-    if (m_nodes.empty()) {
-        // Not built yet: a linear pass is still correct, just slow.
-        for (size_t i = 0; i < m_shapes.size(); ++i)
-            if ((m_shapes[i].flags & 1u) == 0 && overlap(lo, hi, m_shapes[i].lo, m_shapes[i].hi))
-                out.push_back((int)i);
+// The big cell, then every cell whose square (grown by m_reach) the box
+// touches; a box spanning more cells than exist walks them all instead.
+template <class F> void StaticWorld::forCells(const Vec3& lo, const Vec3& hi, F f) const {
+    if (m_cells.empty()) return;
+    if (overlap(lo, hi, m_cells[0].lo, m_cells[0].hi)) f(m_cells[0]);
+    const int x0 = (int)std::floor((lo.x - m_reach) / cellSize), x1 = (int)std::floor((hi.x + m_reach) / cellSize);
+    const int z0 = (int)std::floor((lo.z - m_reach) / cellSize), z1 = (int)std::floor((hi.z + m_reach) / cellSize);
+    if ((int64_t)(x1 - x0 + 1) * (int64_t)(z1 - z0 + 1) >= (int64_t)m_cells.size()) {
+        for (size_t i = 1; i < m_cells.size(); ++i)
+            if (overlap(lo, hi, m_cells[i].lo, m_cells[i].hi)) f(m_cells[i]);
         return;
     }
-    int stack[96];
-    int sp = 0;
-    stack[sp++] = 0;
-    while (sp > 0) {
-        const Node& n = m_nodes[(size_t)stack[--sp]];
-        if (!overlap(lo, hi, n.lo, n.hi)) continue;
-        if (n.left < 0) {
-            for (int i = 0; i < n.count; ++i) {
-                const int si = m_order[(size_t)(n.first + i)];
+    for (int ix = x0; ix <= x1; ++ix)
+        for (int iz = z0; iz <= z1; ++iz) {
+            const auto it = m_cellIndex.find(cellKey(ix, iz));
+            if (it == m_cellIndex.end()) continue;
+            const Cell& c = m_cells[(size_t)it->second];
+            if (overlap(lo, hi, c.lo, c.hi)) f(c);
+        }
+}
+
+void StaticWorld::query(const Vec3& lo, const Vec3& hi, std::vector<int>& out) const {
+    forCells(lo, hi, [&](const Cell& c) {
+        if (c.dirty) {
+            // Not built yet: a linear pass is still correct, just slow.
+            for (int si : c.shapes) {
                 const StaticShape& s = m_shapes[(size_t)si];
                 if ((s.flags & 1u) == 0 && overlap(lo, hi, s.lo, s.hi)) out.push_back(si);
             }
-        } else if (sp + 2 <= 96) {
-            stack[sp++] = n.left;
-            stack[sp++] = n.right;
+            return;
         }
-    }
+        if (c.nodes.empty()) return;
+        int stack[96];
+        int sp = 0;
+        stack[sp++] = 0;
+        while (sp > 0) {
+            const Node& n = c.nodes[(size_t)stack[--sp]];
+            if (!overlap(lo, hi, n.lo, n.hi)) continue;
+            if (n.left < 0) {
+                for (int i = 0; i < n.count; ++i) {
+                    const int si = c.order[(size_t)(n.first + i)];
+                    const StaticShape& s = m_shapes[(size_t)si];
+                    if ((s.flags & 1u) == 0 && overlap(lo, hi, s.lo, s.hi)) out.push_back(si);
+                }
+            } else if (sp + 2 <= 96) {
+                stack[sp++] = n.left;
+                stack[sp++] = n.right;
+            }
+        }
+    });
+}
+
+void StaticWorld::queryEdges(const Vec3& lo, const Vec3& hi, std::vector<int>& out) const {
+    forCells(lo, hi, [&](const Cell& c) {
+        for (int ei : c.edges) {
+            const StaticEdge& e = m_edges[(size_t)ei];
+            if (e.alive && overlap(lo, hi, minV(e.a, e.b), maxV(e.a, e.b))) out.push_back(ei);
+        }
+    });
 }
 
 // ----------------------------------------------------------- the tests -----

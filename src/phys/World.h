@@ -35,6 +35,7 @@ struct PhysStats {
     int    awakeSoft = 0;
     int    awakeRigid = 0;
     int    pairs = 0;           // dynamic pairs (soft-soft, rigid-rigid, mixed)
+    double broadMs = 0.0;       // finding them and the islands, last outer step
 };
 
 class PhysWorld {
@@ -61,6 +62,7 @@ public:
     int   softSubsteps = 8;
     int   rigidSubsteps = 4;
     int   maxStepsPerFrame = 6;
+    float broadCell = 2.0f;     // m, the pair grid
 
     const PhysStats& stats() const { return m_stats; }
     JobPool& jobs() { return m_jobs; }
@@ -76,6 +78,7 @@ private:
         int first = 0, count = 0;   // range in m_islandUnits
         int substeps = 1;
         float cost = 0.0f;
+        int pairFirst = 0, pairCount = 0;   // its rigid group pairs in m_islandPairs
     };
     int  find(int u);
     void unite(int a, int b);
@@ -96,6 +99,15 @@ private:
     // grown before the jobs start so a warmed-up step allocates nothing.
     struct Box { Vec3 lo, hi; bool awake; int unit; };
     std::vector<Box> m_boxes;
+    // The grid the pairs are found in: every unit's fat bounds entered in
+    // each cell they cover, sorted by cell; units too big for it are tested
+    // against everyone.
+    struct Entry { uint64_t key; int box; };
+    std::vector<Entry> m_entries;
+    std::vector<int>   m_big;
+    std::vector<int>   m_pairA, m_pairB;       // overlapping units this step
+    std::vector<int>   m_islandPairs;          // rigid group pairs by island, 2 ints each
+    std::vector<int>   m_pairStart, m_pairFill;
     std::vector<int> m_root, m_islandOf, m_start, m_fill, m_sorted;
     struct Scratch {
         std::vector<int> groups;

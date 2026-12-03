@@ -96,25 +96,77 @@ void PhysWorld::buildIslands() {
         }
         boxes.push_back(b);
     }
-    std::sort(boxes.begin(), boxes.end(), [](const Box& a, const Box& b) {
-        return a.lo.x < b.lo.x || (a.lo.x == b.lo.x && a.unit < b.unit);
-    });
+    // Pairs: a hash grid by sorting. Each box goes into every cell of
+    // broadCell it covers; boxes sharing a cell are tested, and a pair is
+    // kept only in the cell holding the low corner of their overlap, so a
+    // pair sharing several cells is reported once. Sleeping pairs are skipped.
     m_stats.pairs = 0;
-    for (size_t i = 0; i < boxes.size(); ++i) {
-        for (size_t j = i + 1; j < boxes.size() && boxes[j].lo.x <= boxes[i].hi.x; ++j) {
-            const Box& a = boxes[i];
-            const Box& b = boxes[j];
-            if (!a.awake && !b.awake) continue;
-            if (a.lo.y > b.hi.y || a.hi.y < b.lo.y || a.lo.z > b.hi.z || a.hi.z < b.lo.z) continue;
-            // A sleeper something is about to touch wakes up now.
-            for (const Box* s : { &a, &b }) {
-                if (s->awake) continue;
-                const Unit& un = m_units[(size_t)s->unit];
-                if (un.kind == 0) m_soft[(size_t)un.index]->wake();
-                else m_rigid.wakeGroup(un.index);
+    m_pairA.clear();
+    m_pairB.clear();
+    m_entries.clear();
+    m_big.clear();
+    // Room for the world as it is, with slack: a warmed up step allocates
+    // nothing even when a tumbling box starts to cover more cells.
+    if (m_entries.capacity() < (size_t)nu * 16) m_entries.reserve((size_t)nu * 16);
+    if (m_pairA.capacity() < (size_t)nu * 8) { m_pairA.reserve((size_t)nu * 8); m_pairB.reserve((size_t)nu * 8); }
+    if (m_islandPairs.capacity() < (size_t)nu * 16) m_islandPairs.reserve((size_t)nu * 16);
+    if (m_big.capacity() < (size_t)nu) m_big.reserve((size_t)nu);
+    const float inv = 1.0f / broadCell;
+    auto cellKey = [](int ix, int iy, int iz) {
+        const uint64_t m = 0x1FFFFFu;
+        return (((uint64_t)(ix + (1 << 20)) & m) << 42) | (((uint64_t)(iy + (1 << 20)) & m) << 21) |
+               ((uint64_t)(iz + (1 << 20)) & m);
+    };
+    auto cellOf = [&](float v) { return (int)std::floor(v * inv); };
+    for (int i = 0; i < nu; ++i) {
+        const Box& b = boxes[(size_t)i];
+        const int x0 = cellOf(b.lo.x), x1 = cellOf(b.hi.x), y0 = cellOf(b.lo.y), y1 = cellOf(b.hi.y);
+        const int z0 = cellOf(b.lo.z), z1 = cellOf(b.hi.z);
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 64) { m_big.push_back(i); continue; }
+        for (int x = x0; x <= x1; ++x)
+            for (int y = y0; y <= y1; ++y)
+                for (int z = z0; z <= z1; ++z) m_entries.push_back({ cellKey(x, y, z), i });
+    }
+    std::sort(m_entries.begin(), m_entries.end(), [](const Entry& a, const Entry& b) {
+        return a.key < b.key || (a.key == b.key && a.box < b.box);
+    });
+    auto touch = [&](int ia, int ib) {
+        const Box& a = boxes[(size_t)ia];
+        const Box& b = boxes[(size_t)ib];
+        if (!a.awake && !b.awake) return;
+        if (a.lo.x > b.hi.x || a.hi.x < b.lo.x || a.lo.y > b.hi.y || a.hi.y < b.lo.y ||
+            a.lo.z > b.hi.z || a.hi.z < b.lo.z) return;
+        // A sleeper something is about to touch wakes up now.
+        for (const Box* s : { &a, &b }) {
+            if (s->awake) continue;
+            const Unit& un = m_units[(size_t)s->unit];
+            if (un.kind == 0) m_soft[(size_t)un.index]->wake();
+            else m_rigid.wakeGroup(un.index);
+        }
+        unite(a.unit, b.unit);
+        m_pairA.push_back(a.unit);
+        m_pairB.push_back(b.unit);
+        ++m_stats.pairs;
+    };
+    for (size_t r = 0; r < m_entries.size();) {
+        size_t e = r + 1;
+        while (e < m_entries.size() && m_entries[e].key == m_entries[r].key) ++e;
+        for (size_t i = r; i < e; ++i)
+            for (size_t j = i + 1; j < e; ++j) {
+                const Box& a = boxes[(size_t)m_entries[i].box];
+                const Box& b = boxes[(size_t)m_entries[j].box];
+                const Vec3 lo = maxV(a.lo, b.lo);
+                if (cellKey(cellOf(lo.x), cellOf(lo.y), cellOf(lo.z)) != m_entries[r].key) continue;
+                touch(m_entries[i].box, m_entries[j].box);
             }
-            unite(a.unit, b.unit);
-            ++m_stats.pairs;
+        r = e;
+    }
+    for (size_t k = 0; k < m_big.size(); ++k) {
+        for (int j = 0; j < nu; ++j) {
+            if (j == m_big[k]) continue;
+            // two big ones meet once
+            if (std::find(m_big.begin(), m_big.end(), j) != m_big.end() && j < m_big[k]) continue;
+            touch(m_big[k], j);
         }
     }
 
@@ -146,10 +198,31 @@ void PhysWorld::buildIslands() {
     fill.assign(start.begin(), start.end() - 1);
     sorted.resize((size_t)nu);
     for (int u = 0; u < nu; ++u) sorted[(size_t)fill[(size_t)islandOf[(size_t)root[(size_t)u]]]++] = u;
+    // The rigid group pairs, sorted by island the same way.
+    m_pairStart.reserve((size_t)nu + 1);
+    m_pairFill.reserve((size_t)nu + 1);
+    m_pairStart.assign((size_t)islands + 1, 0);
+    for (size_t p = 0; p < m_pairA.size(); ++p) {
+        if (m_units[(size_t)m_pairA[p]].kind != 1 || m_units[(size_t)m_pairB[p]].kind != 1) continue;
+        m_pairStart[(size_t)islandOf[(size_t)root[(size_t)m_pairA[p]]] + 1]++;
+    }
+    for (int i = 0; i < islands; ++i) m_pairStart[(size_t)i + 1] += m_pairStart[(size_t)i];
+    m_pairFill.assign(m_pairStart.begin(), m_pairStart.end() - 1);
+    m_islandPairs.resize((size_t)m_pairStart[(size_t)islands] * 2);
+    for (size_t p = 0; p < m_pairA.size(); ++p) {
+        const Unit& ua = m_units[(size_t)m_pairA[p]];
+        const Unit& ub = m_units[(size_t)m_pairB[p]];
+        if (ua.kind != 1 || ub.kind != 1) continue;
+        const int at = m_pairFill[(size_t)islandOf[(size_t)root[(size_t)m_pairA[p]]]]++;
+        m_islandPairs[(size_t)at * 2] = ua.index;
+        m_islandPairs[(size_t)at * 2 + 1] = ub.index;
+    }
     for (int ii = 0; ii < islands; ++ii) {
         Island isl;
         bool any = false;
         isl.first = (int)m_islandUnits.size();
+        isl.pairFirst = m_pairStart[(size_t)ii];
+        isl.pairCount = m_pairStart[(size_t)ii + 1] - m_pairStart[(size_t)ii];
         for (int k = start[(size_t)ii]; k < start[(size_t)ii + 1]; ++k) {
             const int u = sorted[(size_t)k];
             const Unit& un = m_units[(size_t)u];
@@ -201,14 +274,15 @@ void PhysWorld::solveIsland(int ii) {
     const float h = stepDt / (float)isl.substeps;
     const int ng = (int)groups.size();
     contacts.clear();
-    if (ng) m_rigid.findContacts(groups.data(), ng, world, stepDt, contacts);
+    const int* pairs = isl.pairCount ? &m_islandPairs[(size_t)isl.pairFirst * 2] : nullptr;
+    if (ng) m_rigid.findContacts(groups.data(), ng, pairs, isl.pairCount, world, stepDt, contacts);
     for (int s = 0; s < isl.substeps; ++s) {
         for (SoftBody* b : softs) b->predict(h, gravity);
         if (ng && s > 0 && m_rigid.spinsFast(groups.data(), ng, h)) {
             // Something spun up this step: find the contacts again for the
             // rest of it, warm started from the impulses so far.
             m_rigid.storeContacts(groups.data(), ng, contacts);
-            m_rigid.findContacts(groups.data(), ng, world, h * (float)(isl.substeps - s), contacts);
+            m_rigid.findContacts(groups.data(), ng, pairs, isl.pairCount, world, h * (float)(isl.substeps - s), contacts);
         }
         if (ng) {
             m_rigid.integrateVelocities(groups.data(), ng, h, gravity);
@@ -239,7 +313,9 @@ void PhysWorld::solveIsland(int ii) {
 }
 
 void PhysWorld::stepOnce() {
+    const auto t0 = std::chrono::steady_clock::now();
     buildIslands();
+    m_stats.broadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     m_stats.islands = (int)m_islands.size();
     m_scratch.resize((size_t)m_jobs.workers() + 1);
     for (Scratch& sc : m_scratch) {

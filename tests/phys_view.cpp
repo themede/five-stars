@@ -22,6 +22,8 @@
 //    tower   F2  ten boxes stacked; at 3 s a heavy ball knocks them down
 //    fall    F2  two bodies of sixteen parts: one dropped face down from a
 //                metre, one pushed off the top of a flight of steps
+//    city    F3  phys_city's thousand boxes, balls and capsules dropped on
+//                the district, seen from over the plaza heap
 //
 //  Beams are drawn as thin rods coloured by how far they have flowed for good:
 //  grey-blue = as built, yellow = 5% shorter or longer, red = 20% and more.
@@ -34,9 +36,12 @@
 //       tests\phys_view.cpp src\core\Window.cpp src\render\Renderer.cpp
 //       src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
 //       src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp
-//       src\render\Png.cpp src\render\Jpeg.cpp
+//       src\render\Png.cpp src\render\Jpeg.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp
+//       /I "%VULKAN_SDK%\Include"
 //       src\phys\Static.cpp src\phys\Soft.cpp src\phys\Rigid.cpp src\phys\Collide.cpp
 //       src\phys\World.cpp src\phys\Jobs.cpp
+//       src\world\City.cpp src\world\Roads.cpp src\world\Sidewalks.cpp
+//       src\world\Ground.cpp src\world\Water.cpp
 //       /Fobuild\tobj\ /Fe:build\phys_view.exe
 //       /link d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib
 // =============================================================================
@@ -52,6 +57,7 @@
 #include "../src/render/Renderer.h"
 #include "../src/phys/World.h"
 #include "phys_human.h"
+#include "phys_citydrop.h"
 
 using namespace pm;
 
@@ -276,6 +282,8 @@ struct Scene {
     Vec3  focus = Vec3(0, 0.5f, 0);
     float camDist = 7.0f, camHeight = 2.6f, camAng = 2.3f, camSpin = 0.0f;
     float rodThick = 0.012f;
+    float groundHalf = 60.0f;               // the drawn ground plane
+    Vec3  groundAt = Vec3();
     std::function<void(Scene&, float t)> tick;            // before each step
     std::function<void(Scene&, FILE*, float t)> report;   // at each shot
 
@@ -450,11 +458,45 @@ static void sceneFall(Scene& sc) {
     };
 }
 
+static void sceneCity(Scene& sc) {
+    City city;
+    city.buildGreenwichVillage();
+    Vec3 lo, hi;
+    citydrop::loadCity(city, sc.world, lo, hi);
+    sc.world.build();
+    sc.pw.init(&sc.world, -1);
+    citydrop::Rng rng;
+    citydrop::dropThousand(sc.world, lo, hi, sc.pw.rigids(), rng);
+    sc.shots = { 0.8f, 1.6f, 3.0f, 6.0f, 15.0f, 25.0f };
+    sc.focus = citydrop::heapCentre() + Vec3(0.0f, 2.0f, 0.0f);
+    sc.camDist = 22.0f; sc.camHeight = 11.0f; sc.camAng = 0.6f;
+    sc.groundHalf = 0.5f * std::max(hi.x - lo.x, hi.z - lo.z) + 20.0f;
+    sc.groundAt = (lo + hi) * 0.5f;
+    sc.groundAt.y = 0.0f;
+    sc.report = [](Scene& z, FILE* f, float t) {
+        const RigidSet& r = z.pw.rigids();
+        int awake = 0, inside = 0;
+        float lowest = 1e9f;
+        std::vector<int> cand;
+        for (int k = 0; k < r.bodyCount(); ++k) {
+            const RigidBody& b = r.body(k);
+            awake += b.awake ? 1 : 0;
+            lowest = std::min(lowest, citydrop::lowestPoint(b));
+            cand.clear();
+            z.world.query(b.x, b.x, cand);
+            for (int si : cand) inside += citydrop::sdStatic(z.world.shape(si), b.x) < -0.02f ? 1 : 0;
+        }
+        std::fprintf(f, "t=%5.2f  awake %d/%d  lowest point %.4f m  centres inside a block %d\n",
+                     t, awake, r.bodyCount(), lowest, inside);
+    };
+}
+
 static bool makeScene(const std::string& name, Scene& sc) {
     sc.name = name;
     if (name == "cubes") { sceneCubes(sc); }
     else if (name == "tower") { sceneTower(sc); }
     else if (name == "fall") { sceneFall(sc); }
+    else if (name == "city") { sceneCity(sc); }
     else return false;
     sc.duration = sc.shots.empty() ? 1.0f : sc.shots.back();
     return true;
@@ -484,7 +526,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     SimpleMeshData md;
-    buildPlane(60.0f, Vec3(0.36f, 0.40f, 0.32f), md);
+    buildPlane(sc.groundHalf, Vec3(0.36f, 0.40f, 0.32f), md);
     GpuMesh ground = gfx.createSimpleMesh(md.verts, md.idx);
     buildUnitBox(md);
     GpuMesh box = gfx.createSimpleMesh(md.verts, md.idx);
@@ -606,7 +648,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.beginDepthPrepass();
         if (sc.world.hasGround()) {
             gfx.setMaterial(Materials::dirt());
-            gfx.drawStatic(ground, Mat4::identity(), Vec3(1, 1, 1), true);
+            gfx.drawStatic(ground, matTranslate(sc.groundAt), Vec3(1, 1, 1), true);
         }
         drawScene(true);
         gfx.endDepthPrepass();
@@ -615,7 +657,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.drawSky();
         if (sc.world.hasGround()) {
             gfx.setMaterial(Materials::dirt());
-            gfx.drawStatic(ground, Mat4::identity(), Vec3(1, 1, 1), false);
+            gfx.drawStatic(ground, matTranslate(sc.groundAt), Vec3(1, 1, 1), false);
         }
         drawScene(false);
         gfx.present(false, kFrame);
