@@ -38,7 +38,7 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error) {
     // struct has to say so rather than skin noise.
     if (!in.read(head, 4) || head[0] != kMagic || head[1] != kVersion ||
         head[2] != (uint32_t)sizeof(SkinVertex) || head[3] != (uint32_t)kLods) {
-        error = "soldier: " + path + " was written for another build (run tools/soldier)";
+        error = "soldier: " + path + " was written for another build (rebuild it: forge/build.bat soldier, then forge_soldier -hi -export)";
         return false;
     }
 

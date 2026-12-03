@@ -1,95 +1,31 @@
-// core.h - geometry and unwrap core of the soldier generator
-#pragma once
-#include <cstdio>
-#include <cmath>
-#include <vector>
-#include <string>
-#include <functional>
-#include <algorithm>
-#include <atomic>
-#include <thread>
-#include <cstring>
-#include "../../src/core/Math.h"
-using namespace pm;
-static const float kPi = 3.14159265f;
-inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
+// shape.cpp - see shape.h. The arithmetic here is exactly what the soldier
+// generator (tools/soldier until stage 1) shipped with on 30 November; a
+// re-export of the soldier is compared with the shipped files bit for bit.
+#include "shape.h"
+#include <chrono>
 
-// ------------------------------------------------------------------ noise ---
-inline uint32_t hsh(int x, int y, int z) {
-    uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + (uint32_t)z * 2147483647u;
-    h = (h ^ (h >> 13)) * 1274126177u; h ^= h >> 16; h *= 2246822519u; return h ^ (h >> 13);
+namespace forge {
+int threadCount() { static int n = (int)std::max(1u, std::thread::hardware_concurrency()); return n; }
+void parallelFor(int n, const std::function<void(int)>& f) {
+    std::atomic<int> k(0); std::vector<std::thread> t;
+    for (int i = 0; i < threadCount(); ++i) t.emplace_back([&] { for (;;) { int j = k++; if (j >= n) break; f(j); } });
+    for (auto& x : t) x.join();
 }
-inline float hf(int x, int y, int z) { return (float)(hsh(x, y, z) & 0xffffff) / (float)0xffffff; }
-inline float noise(const Vec3& p) {
-    int x = (int)std::floor(p.x), y = (int)std::floor(p.y), z = (int)std::floor(p.z);
-    float fx = p.x - x, fy = p.y - y, fz = p.z - z;
-    float u = fx*fx*fx*(fx*(fx*6-15)+10), v = fy*fy*fy*(fy*(fy*6-15)+10), w = fz*fz*fz*(fz*(fz*6-15)+10);
-    auto g = [&](int i, int j, int k) {
-        uint32_t h = hsh(x+i, y+j, z+k) & 15;
-        float dx = fx - i, dy = fy - j, dz = fz - k;
-        float a = h < 8 ? dx : dy, b = h < 4 ? dy : ((h == 12 || h == 14) ? dx : dz);
-        return ((h & 1) ? -a : a) + ((h & 2) ? -b : b);
-    };
-    float x00 = lerpf(g(0,0,0), g(1,0,0), u), x10 = lerpf(g(0,1,0), g(1,1,0), u);
-    float x01 = lerpf(g(0,0,1), g(1,0,1), u), x11 = lerpf(g(0,1,1), g(1,1,1), u);
-    return lerpf(lerpf(x00, x10, v), lerpf(x01, x11, v), w);
-}
-inline float fbm(Vec3 p, int o) { float s = 0, a = 0.5f; for (int i = 0; i < o; ++i) { s += a * noise(p); p = p * 2.03f + Vec3(17.1f, 3.7f, 9.2f); a *= 0.5f; } return s; }
-inline float sst(float a, float b, float x) { float t = saturate((x - a) / (b - a)); return t*t*(3-2*t); }
-inline float fr(float x) { return x - std::floor(x); }
-inline Vec3 mulv(const Vec3& a, const Vec3& b) { return Vec3(a.x*b.x, a.y*b.y, a.z*b.z); }
-inline float worley(const Vec3& p) {   // 0 on a cell border
-    int x = (int)std::floor(p.x), y = (int)std::floor(p.y), z = (int)std::floor(p.z);
-    float d1 = 9, d2 = 9;
-    for (int k = -1; k <= 1; ++k) for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) {
-        int a = x+i, b = y+j, c = z+k;
-        Vec3 q(a + hf(a,b,c), b + hf(a+57,b,c), c + hf(a,b+91,c));
-        float d = length(q - p); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-    }
-    return d2 - d1;
+double now() { using namespace std::chrono; return duration<double>(steady_clock::now().time_since_epoch()).count(); }
 }
 
-// ------------------------------------------------------------------ types ---
-struct BW { int b[4] = {0,0,0,0}; float w[4] = {1,0,0,0}; };
-struct S { Vec3 P, N; float a, b, W, H, u, v, edge, d, ao; };
-struct M { Vec3 c = Vec3(.5f,.5f,.5f); float r = .8f, m = 0, h = 0, ao = 1; };
-typedef std::function<void(const S&, M&)> Paint;
-typedef std::function<BW(const Vec3&)> Wfn;
-typedef std::function<Vec3(const Vec3&)> Warp;
-typedef std::function<Vec3(float,float)> Surf;
-typedef std::function<float(float,float)> Disp;
-
-struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge = 0, sx = 1, sy = 1, ao = 1; BW w; };
-struct Piece {
-    int atlas = 0, group = 1; float dens = 1, W = 1, H = 1; bool rot = false;
-    std::vector<Vtx> v; std::vector<uint32_t> ix; Paint paint; Disp disp;
-    int px = 0, py = 0, pw = 0, ph = 0;
-    float ax(const Vtx& q) const { return rot ? q.b : q.a; }
-    float ay(const Vtx& q) const { return rot ? q.a : q.b; }
-    float AW() const { return rot ? H : W; }
-    float AH() const { return rot ? W : H; }
-};
-struct Ctx { int atlas = 0, group = 1; float dens = 1; Paint paint; Wfn w; Warp warp; float gstep = 0.016f; };
-static Ctx G;
-static std::vector<Piece> PCS;
-// Detail level being generated. Every level emits the same pieces in the same
-// order with the same unwrap, so the coarse ones reuse the atlas of the fine one.
-static int LOD = 0;
-static std::vector<uint8_t> ROT0;      // unwrap orientation chosen at level 0
-inline int lodDiv(int n, int lo) { return std::max(lo, LOD == 0 ? n : LOD == 1 ? (int)(n/1.75f) : (int)(n/3.6f)); }
-
-inline Warp frame(const Vec3& o, const Vec3& x, const Vec3& y, const Vec3& z) {
-    return [=](const Vec3& p) { return o + x * p.x + y * p.y + z * p.z; };
+Ctx G;
+std::vector<Piece> PCS;
+int LOD = 0;
+std::vector<uint8_t> ROT0;
+void resetBuild() { PCS.clear(); G = Ctx(); }
+void piecesBounds(Vec3& lo, Vec3& hi, int atlas) {
+    lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f;
+    for (const Piece& P : PCS) { if (atlas >= 0 && P.atlas != atlas) continue; for (const Vtx& v : P.v) { lo = minV(lo, v.p); hi = maxV(hi, v.p); } }
+    if (lo.x > hi.x) lo = hi = Vec3(0,0,0);
 }
-inline Warp at(const Vec3& o) { return frame(o, Vec3(1,0,0), Vec3(0,1,0), Vec3(0,0,1)); }
-inline Warp atRot(const Vec3& o, float rx, float ry, float rz) {
-    Quat q = Quat::rotY(ry) * Quat::rotX(rx) * Quat::rotZ(rz);
-    return frame(o, rotate(q, Vec3(1,0,0)), rotate(q, Vec3(0,1,0)), rotate(q, Vec3(0,0,1)));
-}
-inline Warp comp(const Warp& outer, const Warp& inner) { return [=](const Vec3& p) { return outer(inner(p)); }; }
-struct With { Ctx save; With() : save(G) {} ~With() { G = save; } };
 
-inline void finalizePiece(Piece& P) {
+void finalizePiece(Piece& P) {
     P.atlas = G.atlas; P.group = G.group; P.dens = G.dens; P.paint = G.paint; P.rot = P.H > P.W; if (LOD == 0) ROT0.push_back(P.rot); else if (PCS.size() < ROT0.size()) P.rot = ROT0[PCS.size()] != 0;
     if (G.warp) {
         const float e = 4e-4f;
@@ -130,8 +66,20 @@ inline void finalizePiece(Piece& P) {
     PCS.push_back(std::move(P));
 }
 
+void flipPiece(Piece& P) {
+    for (Vtx& v : P.v) { v.n = v.n*-1.f; v.tw = -v.tw; }
+    for (size_t i = 0; i+2 < P.ix.size(); i += 3) std::swap(P.ix[i+1],P.ix[i+2]);
+}
+bool faceOutward(const Vec3& out) {
+    Piece& P = PCS.back(); if (P.v.empty()) return false;
+    if (dot(P.v[P.v.size()/2].n, out) < 0) { flipPiece(P); return true; }
+    return false;
+}
+bool faceAwayFrom(const Vec3& c) { Piece& P = PCS.back(); return !P.v.empty() && faceOutward(P.v[P.v.size()/2].p - c); }
+bool faceToward(const Vec3& c)   { Piece& P = PCS.back(); return !P.v.empty() && faceOutward(c - P.v[P.v.size()/2].p); }
+
 // ------------------------------------------------------------------- grid ---
-inline void addGrid(int nu, int nv, float W, float H, bool closedU, const Surf& base, const Disp& disp, float sgn = 1.0f, float edgeBand = 0.0f) {
+void addGrid(int nu, int nv, float W, float H, bool closedU, const Surf& base, const Disp& disp, float sgn, float edgeBand) {
     nu = lodDiv(nu, closedU ? 8 : 4); nv = lodDiv(nv, 3);
     Piece P; P.W = W; P.H = H; P.disp = disp;
     auto nrm = [&](const Surf& f, float u, float v) {
@@ -160,65 +108,54 @@ inline void addGrid(int nu, int nv, float W, float H, bool closedU, const Surf& 
 }
 
 // ------------------------------------------------------------------- loft ---
-struct LN { Vec3 c; float rx, rz, pw, tilt; };
-struct Loft {
-    std::vector<LN> n; std::vector<float> s; float len = 0;
-    Disp shape;
-    Loft() {}
-    Loft(std::vector<LN> k) : n(std::move(k)) {
-        s.push_back(0);
-        for (size_t i = 1; i < n.size(); ++i) { len += length(n[i].c - n[i-1].c); s.push_back(len); }
-    }
-    static float cr(float a, float b, float c, float d, float t) {
-        float m1 = (c-a)*.5f, m2 = (d-b)*.5f, t2 = t*t, t3 = t2*t;
-        return (2*t3-3*t2+1)*b + (t3-2*t2+t)*m1 + (-2*t3+3*t2)*c + (t3-t2)*m2;
-    }
-    LN node(float t) const {
-        float x = saturate(t)*len; size_t i = 0; while (i+2 < n.size() && s[i+1] < x) ++i;
-        float k = (x - s[i]) / std::max(1e-6f, s[i+1]-s[i]);
-        const LN &a = n[i ? i-1 : 0], &b = n[i], &c = n[i+1], &d = n[std::min(i+2, n.size()-1)];
-        LN r; r.c = Vec3(cr(a.c.x,b.c.x,c.c.x,d.c.x,k), cr(a.c.y,b.c.y,c.c.y,d.c.y,k), cr(a.c.z,b.c.z,c.c.z,d.c.z,k));
-        r.rx = std::max(.0005f, cr(a.rx,b.rx,c.rx,d.rx,k)); r.rz = std::max(.0005f, cr(a.rz,b.rz,c.rz,d.rz,k));
-        r.pw = lerpf(b.pw,c.pw,k); r.tilt = cr(a.tilt,b.tilt,c.tilt,d.tilt,k);
-        return r;
-    }
-    Vec3 P(float u, float t) const {     // u: 0 back, .25 +x, .5 front, .75 -x
-        LN k = node(t); float ph = 2*kPi*u, x = std::sin(ph), z = -std::cos(ph);
-        auto se = [&](float c) { return signf(c)*std::pow(std::fabs(c), k.pw); };
-        float ex = shape ? shape(fr(u), t) : 0;
-        Vec3 F(0, std::sin(k.tilt), std::cos(k.tilt));
-        return k.c + Vec3(1,0,0)*((k.rx+ex)*se(x)) + F*((k.rz+ex)*se(z));
-    }
-    Vec3 N(float u, float t) const {
-        float e = .002f; Vec3 n = cross(P(u+e,t)-P(u-e,t), P(u,std::min(1.f,t+e))-P(u,std::max(0.f,t-e)));
-        n = normalizeSafe(n, Vec3(0,0,1)); Vec3 o = P(u,t) - node(t).c; if (dot(n,o) < 0) n = n*-1.f; return n;
-    }
-    float tOfY(float y) const {
-        float lo = 0, hi = 1; bool up = n.back().c.y > n.front().c.y;
-        for (int i = 0; i < 24; ++i) { float m = (lo+hi)*.5f; bool below = node(m).c.y < y; if (below == up) lo = m; else hi = m; }
-        return (lo+hi)*.5f;
-    }
-    float circ() const {
-        float s2 = 0;
-        for (int k = 1; k < 8; ++k) { float t = k/8.f, c = 0; Vec3 pr = P(0,t); for (int i = 1; i <= 48; ++i) { Vec3 q = P(i/48.f,t); c += length(q-pr); pr = q; } s2 = std::max(s2,c); }
-        return s2;
-    }
-    // local x along the circumference, y up, z out of the surface
-    Warp wrap(float uc, float yc, float off = 0) const {
-        std::vector<float> arc(513); float t = tOfY(yc); Vec3 pr = P(0,t); arc[0] = 0;
-        for (int i = 1; i <= 512; ++i) { Vec3 q = P(i/512.f,t); arc[i] = arc[i-1]+length(q-pr); pr = q; }
-        const Loft L = *this; float tot = arc[512];
-        float f0 = fr(uc)*512; int i0 = std::min(511,(int)f0); float s0 = lerpf(arc[i0],arc[i0+1],f0-i0);
-        return [=](const Vec3& p) {
-            float sv = s0 + p.x; float w = sv/tot; w -= std::floor(w); sv = w*tot;
-            int lo = 0, hi = 512; while (hi-lo > 1) { int m = (lo+hi)/2; if (arc[m] <= sv) lo = m; else hi = m; }
-            float u = (lo + (sv-arc[lo])/std::max(1e-6f,arc[hi]-arc[lo]))/512.f;
-            float tt = L.tOfY(yc + p.y);
-            return L.P(u,tt) + L.N(u,tt)*(p.z+off);
-        };
-    }
-};
-inline void addLoft(const Loft& L, float t0, float t1, float step, const Disp& disp, float off = 0) {
+Loft::Loft(std::vector<LN> k) : n(std::move(k)) {
+    s.push_back(0);
+    for (size_t i = 1; i < n.size(); ++i) { len += length(n[i].c - n[i-1].c); s.push_back(len); }
+}
+LN Loft::node(float t) const {
+    float x = saturate(t)*len; size_t i = 0; while (i+2 < n.size() && s[i+1] < x) ++i;
+    float k = (x - s[i]) / std::max(1e-6f, s[i+1]-s[i]);
+    const LN &a = n[i ? i-1 : 0], &b = n[i], &c = n[i+1], &d = n[std::min(i+2, n.size()-1)];
+    LN r; r.c = Vec3(cr(a.c.x,b.c.x,c.c.x,d.c.x,k), cr(a.c.y,b.c.y,c.c.y,d.c.y,k), cr(a.c.z,b.c.z,c.c.z,d.c.z,k));
+    r.rx = std::max(.0005f, cr(a.rx,b.rx,c.rx,d.rx,k)); r.rz = std::max(.0005f, cr(a.rz,b.rz,c.rz,d.rz,k));
+    r.pw = lerpf(b.pw,c.pw,k); r.tilt = cr(a.tilt,b.tilt,c.tilt,d.tilt,k);
+    return r;
+}
+Vec3 Loft::P(float u, float t) const {
+    LN k = node(t); float ph = 2*kPi*u, x = std::sin(ph), z = -std::cos(ph);
+    auto se = [&](float c) { return signf(c)*std::pow(std::fabs(c), k.pw); };
+    float ex = shape ? shape(fr(u), t) : 0;
+    Vec3 F(0, std::sin(k.tilt), std::cos(k.tilt));
+    return k.c + Vec3(1,0,0)*((k.rx+ex)*se(x)) + F*((k.rz+ex)*se(z));
+}
+Vec3 Loft::N(float u, float t) const {
+    float e = .002f; Vec3 n = cross(P(u+e,t)-P(u-e,t), P(u,std::min(1.f,t+e))-P(u,std::max(0.f,t-e)));
+    n = normalizeSafe(n, Vec3(0,0,1)); Vec3 o = P(u,t) - node(t).c; if (dot(n,o) < 0) n = n*-1.f; return n;
+}
+float Loft::tOfY(float y) const {
+    float lo = 0, hi = 1; bool up = n.back().c.y > n.front().c.y;
+    for (int i = 0; i < 24; ++i) { float m = (lo+hi)*.5f; bool below = node(m).c.y < y; if (below == up) lo = m; else hi = m; }
+    return (lo+hi)*.5f;
+}
+float Loft::circ() const {
+    float s2 = 0;
+    for (int k = 1; k < 8; ++k) { float t = k/8.f, c = 0; Vec3 pr = P(0,t); for (int i = 1; i <= 48; ++i) { Vec3 q = P(i/48.f,t); c += length(q-pr); pr = q; } s2 = std::max(s2,c); }
+    return s2;
+}
+Warp Loft::wrap(float uc, float yc, float off) const {
+    std::vector<float> arc(513); float t = tOfY(yc); Vec3 pr = P(0,t); arc[0] = 0;
+    for (int i = 1; i <= 512; ++i) { Vec3 q = P(i/512.f,t); arc[i] = arc[i-1]+length(q-pr); pr = q; }
+    const Loft L = *this; float tot = arc[512];
+    float f0 = fr(uc)*512; int i0 = std::min(511,(int)f0); float s0 = lerpf(arc[i0],arc[i0+1],f0-i0);
+    return [=](const Vec3& p) {
+        float sv = s0 + p.x; float w = sv/tot; w -= std::floor(w); sv = w*tot;
+        int lo = 0, hi = 512; while (hi-lo > 1) { int m = (lo+hi)/2; if (arc[m] <= sv) lo = m; else hi = m; }
+        float u = (lo + (sv-arc[lo])/std::max(1e-6f,arc[hi]-arc[lo]))/512.f;
+        float tt = L.tOfY(yc + p.y);
+        return L.P(u,tt) + L.N(u,tt)*(p.z+off);
+    };
+}
+void addLoft(const Loft& L, float t0, float t1, float step, const Disp& disp, float off) {
     float c = L.circ(), h = L.len*(t1-t0);
     int nu = std::max(12, (int)(c/step)), nv = std::max(2, (int)(h/step));
     float tm = (t0+t1)*.5f;
@@ -229,8 +166,7 @@ inline void addLoft(const Loft& L, float t0, float t1, float step, const Disp& d
 }
 
 // ------------------------------------------------------------ rounded box ---
-// faces: bit0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z
-inline void addBox(const Vec3& h, float r, int faces = 63, float puff = 0) {
+void addBox(const Vec3& h, float r, int faces, float puff) {
     r = std::min(r, std::min(h.x, std::min(h.y, h.z))*.999f);
     auto coords = [&](float hh) {
         std::vector<float> c; float in = hh - r; int n = std::max(1, (int)(2*in/(G.gstep*(LOD ? (LOD == 1 ? 2.f : 4.f) : 1.f))));
@@ -275,9 +211,7 @@ inline void addBox(const Vec3& h, float r, int faces = 63, float puff = 0) {
 }
 
 // --------------------------------------------------------------- extrude ---
-struct P2 { float x, y, r; };     // r = fillet radius
-struct PN { float x, y, nx, ny; };
-inline std::vector<PN> fillet(const std::vector<P2>& in) {
+std::vector<PN> fillet(const std::vector<P2>& in) {
     std::vector<PN> o; int n = (int)in.size();
     float area = 0; for (int i = 0; i < n; ++i) { const P2 &a = in[i], &b = in[(i+1)%n]; area += a.x*b.y - b.x*a.y; }
     float s = area > 0 ? 1.f : -1.f;
@@ -301,7 +235,7 @@ inline std::vector<PN> fillet(const std::vector<P2>& in) {
     }
     return o;
 }
-inline std::vector<uint32_t> earclip(const std::vector<PN>& p) {
+std::vector<uint32_t> earclip(const std::vector<PN>& p) {
     std::vector<int> id; int n = (int)p.size(); double area = 0;
     for (int i = 0; i < n; ++i) { const PN &a = p[i], &b = p[(i+1)%n]; area += (double)a.x*b.y-(double)b.x*a.y; }
     for (int i = 0; i < n; ++i) { int k = area > 0 ? i : n-1-i; if (!id.empty()) { const PN &q = p[id.back()]; if (std::fabs(q.x-p[k].x)+std::fabs(q.y-p[k].y) < 1e-6f) continue; } id.push_back(k); }
@@ -321,8 +255,7 @@ inline std::vector<uint32_t> earclip(const std::vector<PN>& p) {
     if (id.size() == 3) { out.push_back(id[0]); out.push_back(id[1]); out.push_back(id[2]); }
     return out;
 }
-// profile in local XY, extruded along Z by +-half. caps: bit0 +z, bit1 -z
-inline void addExtrude(std::vector<P2> prof, float half, float bev, int caps = 3) {
+void addExtrude(std::vector<P2> prof, float half, float bev, int caps) {
     bev = std::min(bev, half*.9f); for (P2& q : prof) q.r = std::max(q.r, bev*1.25f);
     std::vector<PN> o = fillet(prof); int n = (int)o.size(); bev = std::min(bev, half*.9f);
     Piece P; std::vector<float> s(n+1,0);
@@ -345,7 +278,8 @@ inline void addExtrude(std::vector<P2> prof, float half, float bev, int caps = 3
     }
     finalizePiece(P);
     std::vector<PN> in = o; for (PN& q : in) { q.x -= q.nx*bev; q.y -= q.ny*bev; }
-    std::vector<uint32_t> tri = earclip(in); if ((int)tri.size()/3 < n/2) { FILE* dbg = fopen("ear.log","a"); fprintf(dbg,"earclip %d of %d\n",(int)tri.size()/3,n); fclose(dbg); }
+    std::vector<uint32_t> tri = earclip(in);
+    if ((int)tri.size()/3 < n/2) fprintf(stderr, "earclip: %d triangles for %d outline points\n", (int)tri.size()/3, n);
     float x0=1e9f,x1=-1e9f,y0=1e9f,y1=-1e9f; for (PN& q : in) { x0=std::min(x0,q.x); x1=std::max(x1,q.x); y0=std::min(y0,q.y); y1=std::max(y1,q.y); }
     for (int c = 0; c < 2; ++c) {
         if (!(caps & (1<<c))) continue;
@@ -356,8 +290,7 @@ inline void addExtrude(std::vector<P2> prof, float half, float bev, int caps = 3
 }
 
 // ----------------------------------------------------------------- lathe ---
-// profile of (z, r) revolved round local Z
-inline void addLathe(const std::vector<std::pair<float,float>>& pr, int segs = 20) {
+void addLathe(const std::vector<std::pair<float,float>>& pr, int segs) {
     segs = lodDiv(segs, 6);
     Piece P; float mr = 0, len = 0; for (auto& q : pr) mr = std::max(mr,q.second);
     struct R { float z, r, nz, nr, s, e; }; std::vector<R> rows;
@@ -382,8 +315,7 @@ inline void addLathe(const std::vector<std::pair<float,float>>& pr, int segs = 2
 }
 
 // ----------------------------------------------------------------- sweep ---
-// rounded rectangle swept along a path; `out` points to the outer side
-inline void addSweep(const std::vector<Vec3>& pts, const std::vector<Vec3>& out, float hw, float ht, bool closed, float step = .01f, float rnd = -1) {
+void addSweep(const std::vector<Vec3>& pts, const std::vector<Vec3>& out, float hw, float ht, bool closed, float step, float rnd) {
     int n = (int)pts.size(); float L = 0; std::vector<float> cum(1,0);
     int segN = closed ? n : n-1;
     for (int i = 0; i < segN; ++i) { L += length(pts[(i+1)%n]-pts[i]); cum.push_back(L); }
@@ -417,7 +349,7 @@ inline void addSweep(const std::vector<Vec3>& pts, const std::vector<Vec3>& out,
     }
     finalizePiece(P);
 }
-inline void addCable(const std::vector<Vec3>& pts, float r, float step = .008f) {
+void addCable(const std::vector<Vec3>& pts, float r, float step) {
     std::vector<Vec3> o;
     for (size_t i = 0; i < pts.size(); ++i) {
         Vec3 t = normalizeSafe(pts[std::min(i+1,pts.size()-1)]-pts[i?i-1:0],Vec3(0,1,0));

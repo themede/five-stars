@@ -1,0 +1,59 @@
+@echo off
+rem Builds the forge.
+rem   build.bat            engine lib, core lib and every recipe
+rem   build.bat libs       just the two libraries
+rem   build.bat soldier    just one recipe (forge\recipes\*\soldier.cpp), libs must exist
+rem   build.bat tests      libs, then every forge\tests\*.cpp as forge_test_<name>.exe
+rem Output in build\forge: forge_engine.lib, forge_core.lib, forge_<recipe>.exe
+setlocal enabledelayedexpansion
+call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
+set "HERE=%~dp0"
+set "R=%HERE%..\src"
+set "OUT=%HERE%..\build\forge"
+if not exist "%OUT%\engine" mkdir "%OUT%\engine"
+if not exist "%OUT%\core" mkdir "%OUT%\core"
+if not exist "%OUT%\recipes" mkdir "%OUT%\recipes"
+set "SH=%HERE%..\shaders\"
+set "SH=%SH:\=/%"
+set BASE=/nologo /c /std:c++17 /EHsc /O2 /bigobj /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN
+rem The core and the recipes use /fp:fast: the shipped soldier maps were baked with it.
+set FAST=%BASE% /W3 /fp:fast
+
+if /i "%1"=="" goto libs
+if /i "%1"=="libs" goto libs
+if /i "%1"=="tests" goto libs
+goto recipes
+
+:libs
+cl %BASE% /W0 /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\render\Renderer.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\anim\Skeleton.cpp" "%R%\game\Physique.cpp" /Fo"%OUT%\engine\\" || exit /b 1
+lib /nologo /OUT:"%OUT%\forge_engine.lib" "%OUT%\engine\*.obj" || exit /b 1
+cl %FAST% /MP "%HERE%core\*.cpp" "%HERE%lib\parts\*.cpp" /Fo"%OUT%\core\\" || exit /b 1
+lib /nologo /OUT:"%OUT%\forge_core.lib" "%OUT%\core\*.obj" || exit /b 1
+echo [forge] libs ok
+if /i "%1"=="libs" exit /b 0
+if /i "%1"=="tests" goto tests
+
+:recipes
+set FOUND=0
+for /r "%HERE%recipes" %%f in (*.cpp) do (
+    set "NAME=%%~nf"
+    if /i "%1"=="" call :one "%%f" !NAME! || exit /b 1
+    if /i "%1"=="!NAME!" call :one "%%f" !NAME! || exit /b 1
+)
+if "%FOUND%"=="0" if not "%1"=="" echo [forge] no recipe called %1 & exit /b 1
+exit /b 0
+
+:tests
+for %%f in ("%HERE%tests\*.cpp") do (
+    cl %FAST% "%%f" /Fo"%OUT%\recipes\test_%%~nf.obj" || exit /b 1
+    link /nologo /SUBSYSTEM:CONSOLE "%OUT%\recipes\test_%%~nf.obj" "%OUT%\forge_core.lib" "%OUT%\forge_engine.lib" /OUT:"%OUT%\forge_test_%%~nf.exe" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib || exit /b 1
+    echo [forge] forge_test_%%~nf.exe
+)
+exit /b 0
+
+:one
+set FOUND=1
+cl %FAST% "%~1" /Fo"%OUT%\recipes\%2.obj" || exit /b 1
+link /nologo /SUBSYSTEM:CONSOLE "%OUT%\recipes\%2.obj" "%OUT%\forge_core.lib" "%OUT%\forge_engine.lib" /OUT:"%OUT%\forge_%2.exe" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib || exit /b 1
+echo [forge] forge_%2.exe
+exit /b 0

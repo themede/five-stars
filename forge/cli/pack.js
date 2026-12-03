@@ -1,4 +1,6 @@
-// recompress the stored PNGs with real filters, so the delivered set is a sane size
+// node forge/cli/pack.js <from> <to> <prefix>
+// Recompresses the forge's stored PNGs with real filters (lossless), so the delivered set is a sane size,
+// and names each map <prefix><Map>.png: soldier_Color.png with prefix soldier_body_ becomes soldier_body_Color.png.
 const fs=require('fs'),zlib=require('zlib'),path=require('path');
 const T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;T[n]=c>>>0;}
 const crc=b=>{let c=0xffffffff;for(const x of b)c=T[(c^x)&255]^(c>>>8);return(c^0xffffffff)>>>0;};
@@ -11,4 +13,4 @@ function re(src,dst){const f=fs.readFileSync(src);let o=8,hd,id=[];while(o<f.len
   out[y*(st+1)]=[1,2,4][best];cand[best].copy(out,y*(st+1)+1);}
  const z=zlib.deflateSync(out,{level:6});fs.writeFileSync(dst,Buffer.concat([f.subarray(0,8),chunk('IHDR',hd),chunk('IDAT',z),chunk('IEND',Buffer.alloc(0))]));
  console.log(path.basename(dst),w+'x'+h,(f.length/1048576).toFixed(1)+' -> '+(fs.statSync(dst).size/1048576).toFixed(1)+' MB');}
-const [,,from,to,pre]=process.argv;fs.mkdirSync(to,{recursive:true});for(const n of fs.readdirSync(from))re(path.join(from,n),path.join(to,n.replace('soldier_',pre)));
+const [,,from,to,pre]=process.argv;fs.mkdirSync(to,{recursive:true});for(const n of fs.readdirSync(from))if(/\.png$/i.test(n))re(path.join(from,n),path.join(to,n.replace(/^.*?_(Color|NormalDX|Roughness|Metallic|AmbientOcclusion)\./,pre+'$1.')));

@@ -1,36 +1,19 @@
-// body.h - uniform, boots, gloves, plate carrier, belt kit, helmet, rifle
-#pragma once
-#include "paint.h"
-#include "../../src/anim/Skeleton.h"
+// soldier.cpp - the player soldier: uniform, boots, gloves, plate carrier, belt
+// kit, scarf, helmet and rifle. Run: forge_soldier -hi -export (see docs/forge).
+#include "../../core/forge.h"
+#include "../../lib/parts/gear.h"
+#include "../../../src/anim/Skeleton.h"
 static HumanRig RIG;
 
-static const Vec3 cThread(.60f,.52f,.38f), cRanger(.335f,.320f,.235f), cCoyote(.47f,.385f,.265f), cBlack(.085f,.085f,.088f), cGear(.112f,.112f,.114f), cOrange(.90f,.43f,.12f);
+static const Vec3 cThread(.60f,.52f,.38f), cRanger(.335f,.320f,.235f), cCoyote(.47f,.385f,.265f), cOrange(.90f,.43f,.12f);
 enum { gT = 1, gH = 2, gAL = 4, gAR = 8, gLL = 16, gLR = 32, gGun = 64, gBoot = 128 };
 
 // ---------------------------------------------------------------- weights ---
-inline Wfn rigid(int b) { return [=](const Vec3&) { BW w; w.b[0] = b; return w; }; }
-struct CJ { int bone; float y, hw; };
-// chain from the top down: bone k takes over below y_k
-inline Wfn chain(std::vector<CJ> c, bool down) {
-    return [=](const Vec3& p) {
-        std::vector<float> w(c.size(),0); w[0] = 1;
-        for (size_t k = 1; k < c.size(); ++k) { float t = down ? sst(c[k].y+c[k].hw, c[k].y-c[k].hw, p.y) : sst(c[k].y-c[k].hw, c[k].y+c[k].hw, p.y); for (size_t j = 0; j < k; ++j) w[j] *= 1-t; w[k] = t; }
-        std::vector<int> id; for (size_t k = 0; k < c.size(); ++k) id.push_back((int)k);
-        std::sort(id.begin(), id.end(), [&](int a, int b) { return w[a] > w[b]; });
-        BW o; float s = 0; for (int k = 0; k < 4; ++k) { if (k < (int)id.size()) { o.b[k] = c[id[k]].bone; o.w[k] = w[id[k]]; } else o.w[k] = 0; s += o.w[k]; }
-        for (float& x : o.w) x /= s; return o;
-    };
-}
 inline Wfn wTorso() { return chain({{RIG.pelvis,0,0},{RIG.spine1,1.10f,.07f},{RIG.spine2,1.22f,.07f},{RIG.chest,1.34f,.07f},{RIG.neck,1.535f,.03f}}, false); }
 inline Wfn wNeck()  { return chain({{RIG.chest,0,0},{RIG.neck,1.525f,.035f},{RIG.head,1.60f,.03f}}, false); }
 inline Wfn wArm(int i) { return chain({{RIG.clav[i],0,0},{RIG.upperarm[i],1.475f,.065f},{RIG.lowerarm[i],1.17f,.055f},{RIG.hand[i],.925f,.02f}}, true); }
 inline Wfn wLeg(int i) { return chain({{RIG.pelvis,0,0},{RIG.thigh[i],.925f,.075f},{RIG.calf[i],.50f,.06f},{RIG.foot[i],.115f,.035f}}, true); }
 inline Wfn wBoot(int i) { return [=](const Vec3& p) { BW w; float a = sst(.085f,.175f,p.y), t = sst(.095f,.145f,p.z)*(1-a); w.b[0]=RIG.foot[i]; w.b[1]=RIG.calf[i]; w.b[2]=RIG.toe[i]; w.w[1]=a; w.w[2]=t; w.w[0]=1-a-t; return w; }; }
-
-inline float foldWave(const Vec3& P, const Vec3& dir, float wl, float seed, float warp = 1.5f) {
-    float ph = dot(P,dir)*2*kPi/wl + warp*2.2f*fbm(P*8.5f + Vec3(seed,seed*.7f,-seed),3);
-    float s = .5f+.5f*std::sin(ph); return std::pow(s,1.7f)-.38f;
-}
 // ------------------------------------------------------------------ lofts ---
 static Loft LTorso, LLeg[2], LArm[2], LHead, LBoot[2];
 inline void makeLofts() {
@@ -56,34 +39,6 @@ inline void makeLofts() {
         LBoot[i] = Loft({ {Vec3(x,.232f,-.010f),.050f,.056f,1,0},{Vec3(x,.200f,-.012f),.0505f,.057f,1,.02f},{Vec3(x,.155f,-.012f),.049f,.056f,1,.10f},{Vec3(x,.120f,-.008f),.047f,.067f,.98f,.36f},{Vec3(x,.085f,-.002f),.045f,.090f,.95f,.74f},
             {Vec3(x,.066f,.045f),.046f,.066f,.90f,1.15f},{Vec3(x,.055f,.085f),.049f,.050f,.86f,1.40f},{Vec3(x,.050f,.125f),.051f,.040f,.84f,1.52f},{Vec3(x,.047f,.160f),.047f,.035f,.86f,1.57f},{Vec3(x,.045f,.185f),.035f,.029f,.92f,1.57f},{Vec3(x,.043f,.195f),.018f,.016f,1,1.57f},{Vec3(x,.043f,.199f),.0006f,.0006f,1,1.57f} });
     }
-}
-// ------------------------------------------------------------ pouch makers ---
-// All of these work in "surface space": x along, y up, z out of `w`.
-inline void placed(const Warp& w, const Paint& p, const Vec3& c, const Vec3& h, float r, int faces = 63-32, float puff = 0, float rx = 0, float ry = 0, float rz = 0) {
-    With k; G.warp = comp(w, atRot(c,rx,ry,rz)); G.paint = p; addBox(h,r,faces,puff);
-}
-inline void pouch(const Warp& w, Vec3 col, const Vec3& c, const Vec3& h, float flap, bool tab) {
-    placed(w, nylon(col), c, h, .009f, 63-32, .006f);
-    if (flap > 0) {
-        placed(w, nylon(col*1.06f), c + Vec3(0,h.y-flap*.5f+.004f,.0055f), Vec3(h.x+.003f,flap*.5f,h.z), .007f, 63-32, .003f);
-        if (tab) { placed(w, strap(col*.8f), c + Vec3(0,h.y-flap-.006f,h.z+.0075f), Vec3(.011f,.018f,.0022f), .002f);
-                   placed(w, polymer(cGear,.6f), c + Vec3(0,h.y-flap-.028f,h.z+.0060f), Vec3(.012f,.006f,.004f), .002f); }
-    }
-}
-inline void magBody(const Warp& w, const Vec3& c, float hx, float hz, float len, Paint p) {
-    placed(w, p, c + Vec3(0,len*.5f,0), Vec3(hx,len*.5f,hz), .004f);
-    for (int k = 0; k < 3; ++k) placed(w, p, c + Vec3(0,len-.010f-.013f*k,0), Vec3(hx+.0012f,.0030f,hz+.0012f), .0018f);
-}
-inline void ringStrap(const Loft& L, float y, float off, float hw, float ht, Paint p, float tiltF = 0, float step = .012f) {
-    With k; G.paint = p; std::vector<Vec3> pts, out; int n = 48;
-    for (int i = 0; i < n; ++i) { float u = (float)i/n; float t = L.tOfY(y + tiltF*std::cos(2*kPi*u)); Vec3 N = L.N(u,t); pts.push_back(L.P(u,t) + N*off); out.push_back(N); }
-    addSweep(pts,out,hw,ht,true,step);
-}
-inline void buckle(const Warp& w, const Vec3& c, float hx, float hy) {
-    placed(w, polymer(cGear,.5f), c, Vec3(hx,hy,.0045f), .003f);
-    placed(w, polymer(cGear*.7f,.6f), c + Vec3(0,0,.0035f), Vec3(hx*.62f,hy*.55f,.0025f), .0015f);
-    placed(w, polymer(cGear,.5f), c + Vec3(hx*.92f,0,0), Vec3(hx*.14f,hy*1.12f,.0055f), .003f);
-    placed(w, polymer(cGear,.5f), c + Vec3(-hx*.92f,0,0), Vec3(hx*.14f,hy*1.12f,.0055f), .003f);
 }
 
 // ---------------------------------------------------------------- uniform ---
@@ -134,8 +89,8 @@ inline void uniform() {
         Paint pk = edged(camo(21+i,.004f), cThread);
         placed(w, pk, Vec3(0,0,.008f), Vec3(.072f,.085f,.013f), .010f, 63-32, .012f);
         placed(w, edged(camo(25+i,.004f), cThread), Vec3(0,.055f,.0180f), Vec3(.0745f,.0315f,.0060f), .0055f, 63-32, .0035f);
-        placed(w, flat(cGear,.5f), Vec3(-.045f,.040f,.0262f), Vec3(.007f,.007f,.002f), .0019f);
-        placed(w, flat(cGear,.5f), Vec3( .045f,.040f,.0262f), Vec3(.007f,.007f,.002f), .0019f);
+        placed(w, flat(kGear,.5f), Vec3(-.045f,.040f,.0262f), Vec3(.007f,.007f,.002f), .0019f);
+        placed(w, flat(kGear,.5f), Vec3( .045f,.040f,.0262f), Vec3(.007f,.007f,.002f), .0019f);
         // knee pad: moulded shell over a padded backing
         Warp kn = L.wrap(.5f,.505f,.002f);
         placed(kn, nylon(cCoyote), Vec3(0,0,.006f), Vec3(.066f,.092f,.010f), .009f, 63-32, .004f);
@@ -170,7 +125,7 @@ inline void uniform() {
         };
         { With dq; G.dens = 1.7f; placed(w, emb, Vec3(0,.022f,.0185f), Vec3(.029f,.029f,.0016f), .0012f, 31); }
         const char* tag = i ? "KV-07" : "B NEG";
-        Paint tp = [=](const S& q, M& m) { float th = std::sin(q.a*2*kPi/.0010f); m.c = Vec3(.10f,.10f,.095f)*(1+.1f*th); m.r = .9f; m.h = .0001f*th; float sz = q.H*.52f, tw = textW(tag,sz); if (q.W > .05f && q.H > .012f && text(tag,q.a-(q.W-tw)*.5f,q.b-(q.H-sz)*.5f,sz) > .5f) { m.c = Vec3(.82f,.77f,.64f); m.h += .0004f; } };
+        Paint tp = [=](const S& q, M& m) { float th = std::sin(q.a*2*kPi/.0010f); m.c = Vec3(.10f,.10f,.095f)*(1+.1f*th); m.r = .9f; m.h = .0001f*th; float sz = q.H*.52f, tw = pixTextW(tag,sz); if (q.W > .05f && q.H > .012f && pixText(tag,q.a-(q.W-tw)*.5f,q.b-(q.H-sz)*.5f,sz) > .5f) { m.c = Vec3(.82f,.77f,.64f); m.h += .0004f; } };
         { With dq; G.dens = 2.2f; placed(w, tp, Vec3(0,-.020f,.0180f), Vec3(.034f,.0095f,.0014f), .0010f, 31); }
         ringStrap(L,.972f,.0065f,.010f,.002f,strap(cCoyote*.8f),0,.008f);
     }
@@ -230,7 +185,7 @@ inline void gloves() {
         addLoft(wr,0,1,.006f,nullptr);
         // knuckle guard and back panel
         With kk;
-        { With q; Paint pg = polymer(cGear,.62f); G.paint = pg; G.warp = comp(base, atRot(Vec3(.024f,-.088f,.002f),0,kPi*.5f,0));
+        { With q; Paint pg = polymer(kGear,.62f); G.paint = pg; G.warp = comp(base, atRot(Vec3(.024f,-.088f,.002f),0,kPi*.5f,0));
           for (int j = 0; j < 4; ++j) { With qq; G.warp = comp(base, atRot(Vec3(.0225f-.002f*std::fabs(j-1.5f),-.090f+.003f*std::fabs(j-1.5f),.033f-.0215f*j),0,kPi*.5f,.0f)); addBox(Vec3(.0095f,.014f,.0065f),.006f,63,.002f); }
           G.warp = comp(base, atRot(Vec3(.0255f,-.048f,.002f),0,kPi*.5f,0)); G.paint = edged(lea,Vec3(.3f,.28f,.25f),.004f); addBox(Vec3(.030f,.024f,.005f),.0045f,63,.003f); }
         // wrist closure
@@ -270,7 +225,7 @@ inline void carrier() {
         if (back) { // hydration carrier, drag handle
             placed(w, withMolle(nylon(col*.96f), col*1.08f, .03f, 3), Vec3(0,-.020f,.052f), Vec3(.085f,.110f,.020f), .016f, 63-32, .012f);
             placed(w, strap(col*.8f), Vec3(0,.140f,.046f), Vec3(.050f,.011f,.005f), .004f);
-            Paint pt = [=](const S& q, M& m) { nylon(Vec3(.10f,.10f,.095f),0)(q,m); float sz = q.H*.5f; const char* t = "KV-07"; float tw = textW(t,sz); if (q.W > .05f && q.H > .012f && text(t,q.a-(q.W-tw)*.5f,q.b-(q.H-sz)*.5f,sz) > .5f) { m.c = Vec3(.80f,.75f,.62f); m.h += .0004f; } };
+            Paint pt = [=](const S& q, M& m) { nylon(Vec3(.10f,.10f,.095f),0)(q,m); float sz = q.H*.5f; const char* t = "KV-07"; float tw = pixTextW(t,sz); if (q.W > .05f && q.H > .012f && pixText(t,q.a-(q.W-tw)*.5f,q.b-(q.H-sz)*.5f,sz) > .5f) { m.c = Vec3(.80f,.75f,.62f); m.h += .0004f; } };
             placed(w, pt, Vec3(0,.050f,.085f), Vec3(.055f,.016f,.002f), .0015f);
         }
     }
@@ -303,7 +258,7 @@ inline void carrier() {
     placed(f1, nylon(col*1.02f), Vec3(0,-.012f,.012f), Vec3(.082f,.034f,.012f), .009f, 63-32, .004f);
     Paint velc = [=](const S& q, M& m) { m.c = col*.85f*(1+.25f*noise(q.P*1300.f)); m.r = .97f; m.h = .0004f*noise(q.P*1300.f); };
     placed(f1, velc, Vec3(-.030f,-.012f,.027f), Vec3(.045f,.024f,.0015f), .0012f);
-    Paint nm = [=](const S& q, M& m) { nylon(Vec3(.085f,.085f,.080f),0)(q,m); float sz = q.H*.5f; const char* t = "NORD-4"; float tw = textW(t,sz); if (q.W > .05f && q.H > .012f && text(t,q.a-(q.W-tw)*.5f,q.b-(q.H-sz)*.5f,sz) > .5f) { m.c = Vec3(.80f,.75f,.62f); m.h += .0004f; } };
+    Paint nm = [=](const S& q, M& m) { nylon(Vec3(.085f,.085f,.080f),0)(q,m); float sz = q.H*.5f; const char* t = "NORD-4"; float tw = pixTextW(t,sz); if (q.W > .05f && q.H > .012f && pixText(t,q.a-(q.W-tw)*.5f,q.b-(q.H-sz)*.5f,sz) > .5f) { m.c = Vec3(.80f,.75f,.62f); m.h += .0004f; } };
     { With dq; G.dens = 2.2f; placed(f1, nm, Vec3(-.030f,-.004f,.0295f), Vec3(.040f,.0115f,.0015f), .0012f, 31); }
     Paint bar = [=](const S& q, M& m) { m.c = fr((q.a+q.b)/.010f) < .5f ? cOrange*.9f : Vec3(.07f,.07f,.07f); m.r = .85f; };
     placed(f1, bar, Vec3(-.030f,-.028f,.0295f), Vec3(.040f,.0055f,.0013f), .0010f);
@@ -312,11 +267,11 @@ inline void carrier() {
     // radio on the left side (viewer's right), antenna, PTT and lead
     Warp rd = LTorso.wrap(.865f,1.30f,.030f);
     pouch(rd, col, Vec3(0,-.01f,.026f), Vec3(.036f,.072f,.024f), 0, false);
-    placed(rd, polymer(cGear,.55f), Vec3(0,.085f,.026f), Vec3(.029f,.032f,.017f), .005f);
-    { With q; G.paint = polymer(cGear,.5f); for (float dx : {-.016f,.010f}) { G.warp = comp(rd, atRot(Vec3(dx,.117f,.026f),-kPi*.5f,0,0)); addLathe({{0,.0085f},{.012f,.0085f},{.014f,.007f},{.014f,.0005f}},14); }
+    placed(rd, polymer(kGear,.55f), Vec3(0,.085f,.026f), Vec3(.029f,.032f,.017f), .005f);
+    { With q; G.paint = polymer(kGear,.5f); for (float dx : {-.016f,.010f}) { G.warp = comp(rd, atRot(Vec3(dx,.117f,.026f),-kPi*.5f,0,0)); addLathe({{0,.0085f},{.012f,.0085f},{.014f,.007f},{.014f,.0005f}},14); }
       Vec3 b = rd(Vec3(-.016f,.128f,.026f)); Vec3 d = normalize(Vec3(-.14f,1,-.06f)); G.paint = rubber(Vec3(.05f,.05f,.05f)); G.warp = nullptr; addCable({b,b+d*.05f,b+d*.11f,b+d*.18f},.0048f,.02f); addCable({b+d*.17f,b+d*.21f,b+d*.25f},.0030f,.02f); }
     Vec3 ptt = f1(Vec3(.075f,.046f,.020f));
-    placed(f1, polymer(cGear,.5f), Vec3(.075f,.046f,.012f), Vec3(.016f,.022f,.010f), .006f);
+    placed(f1, polymer(kGear,.5f), Vec3(.075f,.046f,.012f), Vec3(.016f,.022f,.010f), .006f);
     placed(f1, polymer(cOrange,.45f,.1f), Vec3(.075f,.050f,.023f), Vec3(.008f,.008f,.003f), .0025f);
     { With q; G.paint = rubber(Vec3(.05f,.05f,.05f)); Vec3 a = rd(Vec3(.008f,.118f,.030f)); addCable({a, a+Vec3(.005f,.03f,.0f), Vec3(-.118f,1.500f,-.075f), Vec3(-.124f,1.536f,-.030f), Vec3(-.125f,1.545f,.020f), Vec3(-.120f,1.530f,.070f), Vec3(-.106f,1.492f,.128f), ptt+Vec3(-.006f,.046f,.012f), ptt+Vec3(-.003f,.030f,.004f), ptt+Vec3(-.003f,.018f,-.002f)},.0026f,.006f);
       addCable({ptt+Vec3(.006f,.016f,-.002f), ptt+Vec3(.007f,.032f,.005f), ptt+Vec3(.004f,.056f,.012f), Vec3(-.096f,1.503f,.122f), Vec3(-.108f,1.540f,.090f), Vec3(-.114f,1.585f,.050f), Vec3(-.112f,1.645f,.015f)},.0028f,.008f); }
@@ -331,7 +286,7 @@ inline void belt() {
     { With q; float ta = L.tOfY(.972f), tb = L.tOfY(1.030f); Paint b = nylon(col); G.paint = [=](const S& s, M& m) { b(s,m); float f = s.v; if (f > .30f && f < .70f) { float rib = std::sin(s.a*2*kPi/.0020f); m.h += .0016f; m.c = Vec3(.065f,.065f,.064f)*(1+.12f*rib); m.h += .0001f*rib; } };
       addLoft(L,ta,tb,.010f,[](float,float v) { return .010f*std::pow(saturate(1-sq(2*v-1)),.3f); },.006f); }
     Warp f = L.wrap(.5f,1.001f,.016f); buckle(f, Vec3(0,0,.004f), .030f, .021f); placed(f, steel(Vec3(.22f,.22f,.22f),.4f), Vec3(0,0,.0105f), Vec3(.011f,.011f,.002f), .0015f);
-    { Warp w = L.wrap(.585f,.99f,.016f); for (int j = 0; j < 2; ++j) { Vec3 c(-.002f+j*.046f,-.012f,.018f); placed(w, polymer(cGear,.6f), c, Vec3(.0195f,.046f,.015f), .006f); magBody(w, c+Vec3(0,.030f,0), .0135f,.0095f,.034f, gunmetal(Vec3(.16f,.16f,.165f),.45f)); } }
+    { Warp w = L.wrap(.585f,.99f,.016f); for (int j = 0; j < 2; ++j) { Vec3 c(-.002f+j*.046f,-.012f,.018f); placed(w, polymer(kGear,.6f), c, Vec3(.0195f,.046f,.015f), .006f); magBody(w, c+Vec3(0,.030f,0), .0135f,.0095f,.034f, gunmetal(Vec3(.16f,.16f,.165f),.45f)); } }
     { Warp w = L.wrap(.405f,.985f,.016f); pouch(w, col, Vec3(0,-.012f,.022f), Vec3(.042f,.048f,.021f), .036f, true); }
     { Warp w = L.wrap(.84f,.98f,.016f); pouch(w, col, Vec3(0,-.010f,.028f), Vec3(.055f,.056f,.027f), .045f, true);
       Paint cr = [=](const S& q, M& m) { nylon(Vec3(.10f,.10f,.095f),0)(q,m); float x = std::fabs(q.u-.5f), y = std::fabs(q.v-.5f); if ((x < .14f && y < .40f) || (y < .14f && x < .40f)) { m.c = Vec3(.62f,.12f,.09f); m.h += .0004f; } }; placed(w, cr, Vec3(0,-.022f,.0605f), Vec3(.016f,.016f,.0015f), .0012f); }
@@ -345,7 +300,7 @@ inline void belt() {
     ringStrap(R,.835f,.008f,.015f,.0025f,strap(col*.85f)); ringStrap(R,.755f,.008f,.015f,.0025f,strap(col*.85f));
     buckle(R.wrap(.48f,.835f,.010f), Vec3(0,0,0), .022f, .016f); buckle(R.wrap(.48f,.755f,.010f), Vec3(0,0,0), .022f, .016f);
     Warp hw0 = comp(w, atRot(Vec3(.004f,.012f,.030f),0,0,-.12f)); Warp hw = [=](const Vec3& p) { return hw0(Vec3(-p.x,p.y,p.z)); };
-    { With h; G.paint = polymer(cGear,.60f,.3f); std::vector<P2> hp = { {-.026f,.055f,.006f},{.030f,.055f,.006f},{.030f,.010f,.010f},{.020f,-.015f,.015f},{.019f,-.105f,.010f},{-.022f,-.105f,.010f},{-.026f,-.02f,.02f} }; G.warp = hw; addExtrude(hp,.0185f,.007f);
+    { With h; G.paint = polymer(kGear,.60f,.3f); std::vector<P2> hp = { {-.026f,.055f,.006f},{.030f,.055f,.006f},{.030f,.010f,.010f},{.020f,-.015f,.015f},{.019f,-.105f,.010f},{-.022f,-.105f,.010f},{-.026f,-.02f,.02f} }; G.warp = hw; addExtrude(hp,.0185f,.007f);
       for (int j = 0; j < 3; ++j) { With h2; G.paint = steel(Vec3(.25f,.25f,.25f),.4f); G.warp = comp(hw, at(Vec3(j==0?-.015f:.012f, j==0?.04f:(j==1?.03f:-.085f), .0180f))); addLathe({{0,.0042f},{.0015f,.004f},{.0018f,.0020f},{.0008f,.0018f},{.0008f,.0003f}},10); }
       G.paint = gunmetal(Vec3(.15f,.15f,.155f),.42f); G.warp = comp(hw, at(Vec3(.000f,.066f,0))); addBox(Vec3(.0245f,.016f,.0125f),.004f);
       std::vector<P2> gp = { {.000f,.052f,.004f},{.028f,.052f,.006f},{.052f,.075f,.008f},{.094f,.118f,.006f},{.066f,.145f,.006f},{.022f,.090f,.012f},{.004f,.084f,.004f} };
@@ -373,17 +328,15 @@ inline void scarf() {
         G.paint = scarfP(2*kPi*(q.rx+q.rz)*.5f/.030f, 2*kPi*q.mr/.030f);
         addGrid(110,34,2*kPi*(q.rx+q.rz)*.5f,2*kPi*q.mr,true,b,dsp,1);
         // settle the side: outward from the ring centre
-        Piece& P = PCS.back(); float o = 0; for (size_t i = 0; i < P.v.size(); i += 37) { Vec3 d = P.v[i].p - Vec3(0,q.y,q.cz); Vec3 c0 = normalizeSafe(Vec3(d.x,0,d.z),Vec3(0,0,1)); Vec3 ring(c0.x*q.rx,q.y,c0.z*q.rz+q.cz); (void)ring; float vv = P.v[i].v; Vec3 out = normalize(c0+Vec3(0,.15f,0)); o += dot(P.v[i].n, out*std::cos(2*kPi*vv) + Vec3(0,std::sin(2*kPi*vv),0)); }
-        if (o < 0) for (Vtx& v : P.v) { v.n = v.n*-1.f; v.tw = -v.tw; }
-        if (o < 0) for (size_t i = 0; i+2 < P.ix.size(); i += 3) std::swap(P.ix[i+1],P.ix[i+2]);
+        Piece& P = PCS.back(); float o = 0; for (size_t i = 0; i < P.v.size(); i += 37) { Vec3 d = P.v[i].p - Vec3(0,q.y,q.cz); Vec3 c0 = normalizeSafe(Vec3(d.x,0,d.z),Vec3(0,0,1)); float vv = P.v[i].v; Vec3 out = normalize(c0+Vec3(0,.15f,0)); o += dot(P.v[i].n, out*std::cos(2*kPi*vv) + Vec3(0,std::sin(2*kPi*vv),0)); }
+        if (o < 0) flipPiece(P);
     }
     // bib: hangs over the top of the carrier, gathered to a point
     { With q; G.w = wNeck(); G.paint = scarfP(.26f/.030f,.17f/.030f);
       for (int side = 0; side < 2; ++side) {
         Surf b = [=](float u, float v) { float x = (u-.5f)*2, wd = lerpf(.112f,.030f,std::pow(v,1.1f)); float y = 1.535f - .135f*v - .018f*(1-x*x)*(1-v)*0; float z = .118f + .052f*std::sin(v*1.75f) - .075f*x*x*(1-.55f*v); return Vec3(x*wd, y, z - side*.006f); };
         Disp d = [=](float u, float v) { float x = (u-.5f)*2; Vec3 P = b(u,v); float ph = x*(7-2.5f*v) + 2.4f*fbm(P*12.f,3); float e = sst(0,.10f,u)*sst(1,.90f,u); return ((.5f+.5f*std::sin(ph*1.9f))*.011f + .004f*foldWave(P,Vec3(x*.8f,1,0),.028f,3))*(.35f+.65f*e)*(side ? -1.f : 1.f); };
-        addGrid(44,30,.25f,.17f,false,b,d,1); Piece& P = PCS.back(); bool fl = (dot(P.v[P.v.size()/2].n,Vec3(0,0,1)) > 0) == (side == 1);
-        if (fl) { for (Vtx& v : P.v) { v.n = v.n*-1.f; v.tw = -v.tw; } for (size_t i = 0; i+2 < P.ix.size(); i += 3) std::swap(P.ix[i+1],P.ix[i+2]); }
+        addGrid(44,30,.25f,.17f,false,b,d,1); faceOutward(Vec3(0,0,side ? -1.f : 1.f));
       }
     }
 }
@@ -407,7 +360,7 @@ inline void head() {
     };
     { With q; G.gstep = .0055f; placed(mw, mask, Vec3(0,0,.006f), Vec3(.106f,.047f,.0060f), .0055f, 63-32); }
     placed(mw, polymer(Vec3(.05f,.05f,.052f),.5f,.1f), Vec3(0,-.014f,.017f), Vec3(.013f,.013f,.0075f), .005f);
-    { With q; G.paint = polymer(cGear,.45f,.1f); for (float sx : {-1.f,1.f}) { G.warp = comp(mw, atRot(Vec3(sx*.058f,-.020f,.012f),0,sx*.35f,0)); addLathe({{-.004f,.0185f},{.010f,.0185f},{.014f,.0165f},{.014f,.0125f},{.011f,.0115f},{.011f,.0005f}},24);
+    { With q; G.paint = polymer(kGear,.45f,.1f); for (float sx : {-1.f,1.f}) { G.warp = comp(mw, atRot(Vec3(sx*.058f,-.020f,.012f),0,sx*.35f,0)); addLathe({{-.004f,.0185f},{.010f,.0185f},{.014f,.0165f},{.014f,.0125f},{.011f,.0115f},{.011f,.0005f}},24);
         With qq; G.paint = polymer(cOrange*.9f,.5f,.1f); G.warp = comp(mw, atRot(Vec3(sx*.058f,-.020f,.012f),0,sx*.35f,0)); addLathe({{.0110f,.0105f},{.0128f,.0100f},{.0128f,.0075f},{.0115f,.0070f}},24); } }
     // ---- goggles ----
     Warp g0 = LHead.wrap(.5f,1.697f,.004f);
@@ -417,7 +370,7 @@ inline void head() {
       G.paint = fr0; addSweep(p,o,.0065f,.0135f,true,.005f,.004f);
       Surf L = [=](float u, float v) { float r = v, x,y; rr(u,x,y); float b = .012f*(1-r*r); return g0(Vec3(x*r*1.0f,y*r,.019f+b)); };
       With qq; Paint gl = glass(Vec3(.95f,.42f,.06f),Vec3(.42f,.07f,.02f)); G.paint = [=](const S& s2, M& m) { m.c = lerp(Vec3(1.f,.72f,.26f),Vec3(.80f,.34f,.10f),sst(1.665f,1.725f,s2.P.y)); m.c = lerp(m.c, Vec3(.55f,.22f,.30f), .45f*sst(.035f,.085f,std::fabs(s2.P.x))); m.m = .95f; m.r = .06f+.05f*saturate(fbm(s2.P*60.f,3)+.15f); };
-      addGrid(48,10,.21f,.045f,true,L,nullptr,1); Piece& P = PCS.back(); if (dot(P.v[P.v.size()/2].n,Vec3(0,0,1)) < 0) { for (Vtx& v : P.v) { v.n = v.n*-1.f; v.tw = -v.tw; } for (size_t i = 0; i+2 < P.ix.size(); i += 3) std::swap(P.ix[i+1],P.ix[i+2]); }
+      addGrid(48,10,.21f,.045f,true,L,nullptr,1); faceOutward(Vec3(0,0,1));
       for (int j = 0; j < 5; ++j) placed(g0, polymer(Vec3(.05f,.05f,.05f),.6f,.1f), Vec3((j-2)*.026f,.0415f,.016f), Vec3(.0085f,.0030f,.007f), .0025f); }
     // ---- helmet ----
     Vec3 hc(0,1.722f,-.002f); float RX = .121f, RY = .118f, RZ = .146f;
@@ -434,8 +387,8 @@ inline void head() {
           float e = (1-s2.v)*s2.H; stitch(e-.010f,s2.a,m,cThread);  };
       Surf hx = [=](float u, float v) { if (v < .93f) return hs(u,v/.93f*1.0f); float k2 = (v-.93f)/.07f; return hs(u,1) - hN(u,.98f)*(.011f*k2) + Vec3(0,-.003f*std::sin(k2*kPi),0); };
       Disp dp = [=](float u, float v) { Vec3 P = hs(u,v); return v < .9f ? .0016f*foldWave(P,Vec3(.5f,1,.4f),.05f,21)*sst(.9f,.75f,v) : 0.f; };
-      addGrid(88,40,2*kPi*.13f,.215f,true,hx,dp,1); Piece& P = PCS.back(); size_t mid = P.v.size()/2; if (dot(P.v[mid].n,P.v[mid].p-hc) < 0) { for (Vtx& v : P.v) { v.n = v.n*-1.f; v.tw = -v.tw; } for (size_t i = 0; i+2 < P.ix.size(); i += 3) std::swap(P.ix[i+1],P.ix[i+2]); }
-      { With ql; G.paint = flat(Vec3(.10f,.098f,.09f),.95f); Surf in = [=](float u, float v) { return hs(u,v) - hN(u,clampf(v,.02f,.98f))*.0105f; }; addGrid(40,14,2*kPi*.12f*.4f,.2f*.4f,true,in,nullptr,1); Piece& Q = PCS.back(); size_t md = Q.v.size()/2; if (dot(Q.v[md].n,Q.v[md].p-hc) > 0) { for (Vtx& v : Q.v) { v.n = v.n*-1.f; v.tw = -v.tw; } for (size_t i = 0; i+2 < Q.ix.size(); i += 3) std::swap(Q.ix[i+1],Q.ix[i+2]); }
+      addGrid(88,40,2*kPi*.13f,.215f,true,hx,dp,1); faceAwayFrom(hc);
+      { With ql; G.paint = flat(Vec3(.10f,.098f,.09f),.95f); Surf in = [=](float u, float v) { return hs(u,v) - hN(u,clampf(v,.02f,.98f))*.0105f; }; addGrid(40,14,2*kPi*.12f*.4f,.2f*.4f,true,in,nullptr,1); faceToward(hc);
         placed(LHead.wrap(0.f,1.690f,.002f), nylon(Vec3(.12f,.118f,.11f),0), Vec3(0,0,.014f), Vec3(.062f,.040f,.016f), .012f, 63-32, .004f); }
       // edge trim
       std::vector<Vec3> p,o; for (int i = 0; i < 64; ++i) { float u = i/64.f; Vec3 n = hN(u,.98f); p.push_back(hs(u,1)-n*.004f+Vec3(0,-.001f,0)); o.push_back(normalize(n-Vec3(0,.2f,0))); } G.paint = rubber(Vec3(.085f,.080f,.070f)); addSweep(p,o,.0045f,.0078f,true,.008f,.004f);
@@ -445,15 +398,15 @@ inline void head() {
     for (float uu : {.16f,.84f}) placed(onH(uu,.45f,5.2f), vel, Vec3(0,0,.0012f), Vec3(.036f,.024f,.0016f), .0012f);
     // shroud and lamp at the brow
     Warp sh = onH(.5f,.80f,5.2f);
-    placed(sh, polymer(cGear,.5f), Vec3(0,.004f,.005f), Vec3(.026f,.028f,.0055f), .004f);
+    placed(sh, polymer(kGear,.5f), Vec3(0,.004f,.005f), Vec3(.026f,.028f,.0055f), .004f);
     placed(sh, gunmetal(Vec3(.15f,.15f,.155f),.45f), Vec3(0,.002f,.0125f), Vec3(.015f,.019f,.005f), .003f);
     placed(sh, polymer(Vec3(.03f,.03f,.03f),.6f,0), Vec3(0,.002f,.0170f), Vec3(.0085f,.012f,.002f), .001f);
     for (float sx : {-1.f,1.f}) { With q; G.paint = steel(Vec3(.22f,.22f,.22f),.4f); G.warp = comp(sh, at(Vec3(sx*.020f,.024f,.0105f))); addLathe({{0,.0035f},{.0012f,.0033f},{.0013f,.0005f}},10); }
     // side rails
     for (int i = 0; i < 2; ++i) {
-        float uc = i ? .25f : .75f; Warp r = onH(uc,.83f,5.0f); Paint rp = polymer(cGear,.52f,.3f);
+        float uc = i ? .25f : .75f; Warp r = onH(uc,.83f,5.0f); Paint rp = polymer(kGear,.52f,.3f);
         placed(r, rp, Vec3(0,.006f,.0055f), Vec3(.082f,.0125f,.0060f), .0035f);
-        placed(r, polymer(cGear*.6f,.6f,.1f), Vec3(0,.006f,.0105f), Vec3(.066f,.0048f,.0025f), .0012f);
+        placed(r, polymer(kGear*.6f,.6f,.1f), Vec3(0,.006f,.0105f), Vec3(.066f,.0048f,.0025f), .0012f);
         for (int j = 0; j < 7; ++j) placed(r, rp, Vec3(-.060f+.020f*j,.006f,.0120f), Vec3(.0042f,.0110f,.0030f), .0012f);
         for (float bx : {-.074f,.074f}) { With q; G.paint = steel(Vec3(.25f,.25f,.25f),.4f); G.warp = comp(r, at(Vec3(bx,.006f,.0112f))); addLathe({{0,.0040f},{.0012f,.0038f},{.0013f,.0005f}},10); }
         placed(onH(uc,.74f,5.f), strap(Vec3(.07f,.07f,.07f)), Vec3((i?1.f:-1.f)*.035f,.004f,.0030f), Vec3(.022f,.0075f,.0025f), .002f);
@@ -463,11 +416,11 @@ inline void head() {
         placed(e, rubber(Vec3(.05f,.05f,.05f)), Vec3(0,0,-.010f), Vec3(.033f,.041f,.014f), .012f, 63-32);
         Paint cup0 = polymer(Vec3(.075f,.074f,.070f),.50f,.2f); Paint cup = [=](const S& q2, M& m) { cup0(q2,m); if (q2.W > .05f && q2.H > .05f) { float x = std::fabs(q2.u-.5f)*q2.W, y = std::fabs(q2.v-.5f)*q2.H; float d = std::max(x-.019f,y-.026f); float g = 1-sst(.0010f,.0020f,std::fabs(d)); m.h -= .0014f*g; m.ao *= 1-.5f*g; } };
         placed(e, cup, Vec3(0,0,.009f), Vec3(.0285f,.0365f,.0135f), .009f, 63-32, .004f);
-        placed(e, polymer(cGear,.45f,.1f), Vec3(0,.004f,.026f), Vec3(.016f,.022f,.0035f), .003f);
+        placed(e, polymer(kGear,.45f,.1f), Vec3(0,.004f,.026f), Vec3(.016f,.022f,.0035f), .003f);
         placed(e, polymer(cOrange,.5f,.1f), Vec3(0,-.005f,.0292f), Vec3(.0105f,.0026f,.0014f), .001f);
-        for (float by : {.010f,.018f}) { With q2; G.paint = polymer(cGear,.5f,.1f); G.warp = comp(e, at(Vec3(0,by,.029f))); addLathe({{0,.0045f},{.002f,.0043f},{.0022f,.0005f}},12); }
+        for (float by : {.010f,.018f}) { With q2; G.paint = polymer(kGear,.5f,.1f); G.warp = comp(e, at(Vec3(0,by,.029f))); addLathe({{0,.0045f},{.002f,.0043f},{.0022f,.0005f}},12); }
         placed(e, gunmetal(Vec3(.18f,.18f,.18f),.45f), Vec3(0,.050f,.006f), Vec3(.0065f,.020f,.0030f), .002f);
-        placed(e, polymer(cGear,.5f,.2f), Vec3(0,.066f,.008f), Vec3(.014f,.010f,.008f), .004f);
+        placed(e, polymer(kGear,.5f,.2f), Vec3(0,.066f,.008f), Vec3(.014f,.010f,.008f), .004f);
         { With q2; G.paint = rubber(Vec3(.045f,.045f,.045f)); Vec3 a = ec+Vec3(s*.010f,-.036f,-.004f); addCable({a, a+Vec3(0,-.03f,-.01f), a+Vec3(-s*.015f,-.07f,-.02f), a+Vec3(-s*.03f,-.11f,-.015f)},.0030f,.01f); }
         // chin strap
         std::vector<Vec3> p,o; float uu = i ? .30f : .70f; Vec3 p0 = hs(uu,.99f)-hN(uu,.98f)*.010f; float us[5] = { i?.33f:.67f, i?.36f:.64f, i?.40f:.60f, i?.45f:.55f, .5f }; float ys[5] = { 1.665f,1.625f,1.592f,1.578f,1.572f };
@@ -482,8 +435,8 @@ inline void head() {
     { With q; G.paint = rubber(Vec3(.05f,.05f,.05f)); Vec3 a(-.112f,1.668f,.012f); addCable({a, Vec3(-.112f,1.640f,.050f), Vec3(-.098f,1.618f,.090f), Vec3(-.066f,1.606f,.122f), Vec3(-.040f,1.604f,.136f)},.0026f,.008f);
       G.paint = rubber(Vec3(.035f,.035f,.035f)); G.warp = atRot(Vec3(-.046f,1.604f,.134f),0,1.1f,0); addLathe({{-.004f,.0005f},{-.002f,.006f},{.006f,.0078f},{.018f,.0078f},{.025f,.006f},{.027f,.0005f}},14); }
     // counterweight pouch at the back, strobe on top
-    Warp bk = onH(0.f,.83f,5.2f); placed(bk, nylon(cRanger*1.05f), Vec3(0,0,.012f), Vec3(.044f,.022f,.0125f), .007f, 63-32, .004f); placed(bk, polymer(cGear,.5f), Vec3(0,.0f,.027f), Vec3(.026f,.011f,.005f), .003f);
-    Warp tp = onH(.06f,.30f,5.f); placed(tp, polymer(cGear,.5f,.2f), Vec3(0,0,.008f), Vec3(.020f,.013f,.008f), .006f); placed(tp, flat(Vec3(.75f,.72f,.66f),.2f), Vec3(.006f,0,.016f), Vec3(.009f,.009f,.004f), .0035f);
+    Warp bk = onH(0.f,.83f,5.2f); placed(bk, nylon(cRanger*1.05f), Vec3(0,0,.012f), Vec3(.044f,.022f,.0125f), .007f, 63-32, .004f); placed(bk, polymer(kGear,.5f), Vec3(0,.0f,.027f), Vec3(.026f,.011f,.005f), .003f);
+    Warp tp = onH(.06f,.30f,5.f); placed(tp, polymer(kGear,.5f,.2f), Vec3(0,0,.008f), Vec3(.020f,.013f,.008f), .006f); placed(tp, flat(Vec3(.75f,.72f,.66f),.2f), Vec3(.006f,0,.016f), Vec3(.009f,.009f,.004f), .0035f);
 }
 
 // ------------------------------------------------------------------ rifle ---
@@ -498,7 +451,7 @@ inline void rail(const Paint& p, const Vec3& c0, const Vec3& dir, const Vec3& up
 inline void rifle() {
     With k; G.atlas = 1; G.group = gGun; G.w = nullptr; G.gstep = .02f;
     Paint alu = gunmetal(Vec3(.205f,.205f,.210f),.42f), pol = polymer(Vec3(.105f,.105f,.105f),.58f,.25f), stl = gunmetal(Vec3(.235f,.235f,.238f),.36f,1.2f);
-    auto marked = [](Paint b, const char* t, float fx, float fy, float sz) { return Paint([=](const S& q, M& m) { b(q,m); if (text(t,q.a-fx*q.W,q.b-fy*q.H,sz) > .5f) { m.c = lerp(m.c,Vec3(.72f,.71f,.68f),.75f); m.h -= .0002f; } }); };
+    auto marked = [](Paint b, const char* t, float fx, float fy, float sz) { return Paint([=](const S& q, M& m) { b(q,m); if (pixText(t,q.a-fx*q.W,q.b-fy*q.H,sz) > .5f) { m.c = lerp(m.c,Vec3(.72f,.71f,.68f),.75f); m.h -= .0002f; } }); };
     { With q; G.warp = gx(Vec3(0,0,0)); G.paint = marked(alu,"KV-15",.40f,.36f,.0075f);
       addExtrude({ {-.058f,.026f,.004f},{.088f,.026f,.004f},{.092f,.004f,.003f},{.088f,-.030f,.004f},{.028f,-.034f,.006f},{.020f,-.010f,.008f},{-.010f,-.010f,.006f},{-.030f,-.012f,.010f},{-.060f,.000f,.008f} },.0125f,.0022f);
       G.paint = marked(alu,"M5.56",.52f,.30f,.006f); addExtrude({ {-.066f,.026f,.003f},{.100f,.026f,.003f},{.100f,.062f,.008f},{.0f,.064f,.006f},{-.066f,.062f,.010f} },.0160f,.0060f);
@@ -557,3 +510,58 @@ inline void rifle() {
     // sling plate
     { With q; G.paint = steel(Vec3(.2f,.2f,.2f),.4f); std::vector<Vec3> p,o; for (int i = 0; i < 12; ++i) { float a = 2*kPi*i/12; p.push_back(Vec3(-.020f+std::cos(a)*.009f*.3f,.018f+std::sin(a)*.011f,-.066f+std::cos(a)*.010f)); o.push_back(Vec3(0,std::sin(a),std::cos(a))); } addSweep(p,o,.0018f,.0018f,true,.004f); }
 }
+
+
+// ------------------------------------------------------------- preview pose ---
+// Two poses for the sheet: 0 walking at low ready, 1 standing. The rifle is a
+// rigid part held in a frame; the arms reach it by two-bone IK.
+static Vec3 gunO, gunX, gunY, gunZ;
+static void setPose(Pose& p, int kind) {
+    const Skeleton& sk = RIG.skel; p.init(sk); p.resetToBind(sk); p.computeWorld(sk);
+    bool walk = kind == 0;
+    p.localPos[RIG.pelvis] = sk.bones[RIG.pelvis].bindLocalPos + Vec3(0, walk ? -.045f : -.012f, 0);
+    p.localRot[RIG.pelvis] = Quat::rotY(walk ? -.10f : -.18f) * Quat::rotX(.04f);
+    p.localRot[RIG.spine1] = Quat::rotX(.05f); p.localRot[RIG.spine2] = Quat::rotY(walk ? .06f : .04f) * Quat::rotX(.05f); p.localRot[RIG.chest] = Quat::rotY(walk ? .08f : .10f) * Quat::rotX(.02f);
+    p.localRot[RIG.neck] = Quat::rotX(-.06f) * Quat::rotY(walk ? -.12f : -.05f); p.localRot[RIG.head] = Quat::rotY(walk ? -.22f : -.06f) * Quat::rotX(-.02f); p.computeWorld(sk);
+    auto leg = [&](int i, Vec3 ankle, float pitch, float yaw, float toe) {
+        solveTwoBoneIK(p, sk, RIG.thigh[i], RIG.calf[i], ankle, Vec3(i ? .18f : -.18f,0,1), RIG.thighLen, RIG.calfLen, 1); p.computeWorld(sk);
+        p.setWorldRot(sk, RIG.foot[i], Quat::rotY(yaw)*Quat::rotX(pitch)); p.localRot[RIG.toe[i]] = Quat::rotX(toe); p.computeWorld(sk); };
+    if (walk) { leg(0, Vec3(-.085f,.104f,.330f), -.20f, -.12f, .0f); leg(1, Vec3(.095f,.195f,-.330f), .72f, .16f, -.50f); }
+    else      { leg(0, Vec3(-.150f,.088f,.130f), 0, -.22f, 0); leg(1, Vec3(.150f,.088f,-.130f), 0, .42f, 0); }
+    // low ready, muzzle to the left and a little down
+    gunZ = normalize(walk ? Vec3(-.42f,-.20f,1.f) : Vec3(-.62f,-.30f,1.f)); Vec3 up = normalize(Vec3(-.10f,1,0)); gunX = normalize(cross(up,gunZ)); gunY = cross(gunZ,gunX);
+    gunO = walk ? Vec3(.120f,1.195f,.270f) : Vec3(.135f,1.150f,.255f);
+    auto G2 = [&](Vec3 l) { return gunO + gunX*l.x + gunY*l.y + gunZ*l.z; };
+    auto arm = [&](int i, Vec3 grip, Vec3 hx, Vec3 hy, Vec3 hz, Vec3 pole) {      // hand axes: x right-of-bind, y up the hand, z thumb side
+        float s = i ? 1.f : -1.f; Vec3 off(-s*.036f,-.083f,0); Vec3 wrist = grip - (hx*off.x + hy*off.y + hz*off.z);
+        Vec3 sh = p.worldPos[RIG.upperarm[i]]; float L1 = .28f, L2 = .25f; Vec3 d = wrist-sh; float dl = std::min(length(d),(L1+L2)*.995f); Vec3 u = normalize(d); Vec3 v = normalize(pole-u*dot(pole,u));
+        float ca = clampf((L1*L1+dl*dl-L2*L2)/(2*L1*dl),-1,1), sa = std::sqrt(1-ca*ca); Vec3 mid = sh+u*(L1*ca)+v*(L1*sa), end = sh+u*dl;
+        p.setWorldRot(sk, RIG.upperarm[i], boneLook(normalize(mid-sh), v*-1.f)); p.computeWorld(sk);
+        Vec3 fd = normalize(end-mid); Vec3 f1 = normalize(v*-1.f - fd*dot(v*-1.f,fd)), f2 = normalize(hz-fd*dot(hz,fd)); p.setWorldRot(sk, RIG.lowerarm[i], boneLook(fd, normalize(f1*.55f+f2*.45f))); p.computeWorld(sk);
+        p.setWorldRot(sk, RIG.hand[i], quatFromBasis(hx,hy,hz)); p.computeWorld(sk);
+    };
+    { Vec3 ax = normalize(gunY*1.f + gunZ*.28f), fx = gunX; Vec3 hy = normalize(cross(ax,fx)); fx = cross(hy,ax); arm(1, G2(Vec3(0,-.048f,-.030f)), fx, hy, ax, Vec3(.75f,-.75f,-.45f)); }   // right hand on the grip
+    { Vec3 hz = gunZ, hx = normalize(gunY*.85f + gunX*.5f); Vec3 hy = cross(hz,hx); arm(0, G2(Vec3(0,.036f,.225f)), hx, hy, hz, Vec3(-.65f,-.85f,-.1f)); }       // left hand under the handguard
+}
+
+// ----------------------------------------------------------------- recipe ---
+static Recipe soldier() {
+    Recipe r; r.name = "soldier";
+    r.setup = [] { RIG.build(); makeLofts(); };
+    r.build = [] { uniform(); boots(); gloves(); carrier(); belt(); scarf(); head(); rifle(); };
+    // who occludes whom: arms only themselves, legs the torso and boots too
+    r.ao.sees = [](int g) { switch (g) { case gT: return gT|gH; case gH: return gH|gT; case gAL: return (int)gAL; case gAR: return (int)gAR; case gLL: return gLL|gT|gBoot; case gLR: return gLR|gT|gBoot; case gBoot: return gBoot|gLL|gLR; default: return g; } };
+    r.ao.radius = [](const Piece& P) { return P.group == gGun ? .06f : .16f; };
+    r.atlases = { {4096, 2048, "tex_soldier", "soldier"}, {2048, 1024, "tex_rifle", "soldier"} };
+    r.meshFile = "soldier.mesh"; r.partNames = { "body", "rifle" };
+    r.view.title = "soldier"; r.view.poses = 2;
+    r.view.pose = [](int k, ViewPose& vp) {
+        Pose p; setPose(p, k); p.skinningMatrices(RIG.skel, vp.bones);
+        vp.rigid[1] = true; vp.o[1] = gunO; vp.x[1] = gunX; vp.y[1] = gunY; vp.z[1] = gunZ;
+    };
+    r.view.shots = { {"s0_front",0,-.62f,.05f,5.25f,.915f,22}, {"s1_side",0,.75f,.05f,5.25f,.915f,22,.06f,.10f}, {"s2_back",0,2.60f,.06f,5.25f,.915f,22},
+                     {"s3_torso",0,-.45f,.06f,2.7f,1.33f,20}, {"s4_head",0,-.55f,.02f,1.35f,1.625f,20}, {"s5_rifle",0,.55f,.10f,2.0f,1.22f,20,-.05f,.30f},
+                     {"s6_boots",0,-.75f,.12f,2.4f,.28f,20}, {"s7_stand",1,-.50f,.05f,5.25f,.915f,22}, {"s8_back2",1,2.75f,.05f,2.9f,1.30f,20}, {"s9_legs",0,.65f,.05f,2.5f,.74f,20} };
+    return r;
+}
+FORGE_MAIN(soldier)

@@ -5,8 +5,8 @@
 //  The mesh is authored on the engine's own rig (26 deform bones, bind pose,
 //  1.79 m), so it takes exactly the palette the lofted body takes: the gait, the
 //  seat of a car, a fall and a swim all drive it without knowing it is there.
-//  It is made by tools/soldier, which writes `soldier.mesh` and the two texture
-//  sets this loads from assets/character/soldier.
+//  It is made by the forge (forge/recipes/person/soldier.cpp), which writes
+//  `soldier.mesh` and the two texture sets this loads from assets/character/soldier.
 //
 //  Three levels of detail. The prepass and the scene must draw the same one -
 //  the scene tests against the depth the prepass wrote - and it depends only on

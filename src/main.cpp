@@ -1634,7 +1634,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     // ---- the player's look ----------------------------------------------------
-    // The soldier from assets/character/soldier (made by tools/soldier). Same
+    // The soldier from assets/character/soldier (made by the forge, forge/recipes/person/soldier.cpp). Same
     // rig and the same palette as the lofted body, so nothing above the draw
     // call knows which one is on. `-nosoldier` is the old body.
     Soldier soldier;
