@@ -1,0 +1,7 @@
+CesiumMan.glb - Khronos glTF sample asset (glTF-Sample-Assets, Cesium).
+Used here as the development fixture for the skinned importer: small, known
+good, and rigged. Licensed by Cesium under CC BY 4.0.
+
+It is deliberately NOT meant to be the game's character - it is the file the
+importer is tested against, so that a bug in the import can never be confused
+with a bug in whatever model is loaded next.

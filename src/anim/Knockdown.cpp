@@ -1,0 +1,706 @@
+#include "Knockdown.h"
+#include <cmath>
+
+namespace pm {
+
+static const float kGravity = 9.81f;
+
+void Knockdown::init(HumanRig* rig, uint32_t seed) {
+    m_rig = rig;
+    m_rng = seed ? seed : 1u;
+    if (rig && rig->height > 0.5f) cfg.bodyLength = rig->height;
+    reset();
+}
+
+void Knockdown::setBody(const Physique& p) {
+    cfg.bodyLength = p.height;
+    cfg.mass       = p.mass;
+    cfg.comHeight  = clampf(p.comHeight() / std::max(p.height, 0.5f), 0.35f, 0.70f);
+}
+
+void Knockdown::reset() {
+    m_phase = FallPhase::None;
+    m_tilt = m_tiltVel = m_lift = m_crouch = 0.0f;
+    m_timer = m_rise = 0.0f;
+    m_landing = 0.0f;
+    m_landed = false;
+    m_comX = m_comVel = m_footTravel = m_stepCycle = 0.0f;
+    m_slide = Vec3();
+    m_groundN = Vec3(0, 1, 0);
+    m_spine.reset(0.0f); m_head.reset(0.0f);
+    m_armRaise.reset(0.0f); m_armSpread.reset(0.0f); m_elbow.reset(0.0f);
+    m_hip.reset(0.0f); m_knee.reset(0.0f); m_legSpread.reset(0.0f);
+    m_crouchSpring.reset(0.0f);
+    m_stagger.reset(0.0f);
+}
+
+float Knockdown::rnd01() {
+    m_rng = m_rng * 1664525u + 1013904223u;
+    return (float)((m_rng >> 8) & 0xFFFFFF) / 16777216.0f;
+}
+
+// Which way the body turns is decided by WHERE it was hit, not by how hard.
+// The impulse acts about the centre of mass, so a hit above it throws the head
+// away from the blow and a hit below it - a bumper at the shins, a sweep at the
+// ankles - throws the feet out and drops the body back TOWARDS whatever hit it.
+// That is why a car scoops a pedestrian up rather than knocking them flat away.
+void Knockdown::aimFall(const Vec3& hitDir, float lever, float yaw) {
+    m_fallDir = (lever >= 0.0f) ? hitDir : hitDir * -1.0f;
+    // Which way they land decides the whole pose: hit from behind and you go
+    // down on your face, hit from the front and you land on your back.
+    const Vec3 fwd(std::sin(yaw), 0.0f, std::cos(yaw));
+    m_faceDown = dot(m_fallDir, fwd) > 0.0f;
+}
+
+void Knockdown::beginFall(Character& body, const Vec3& hitDir, float speed, float lever) {
+    const CharacterState& cs = body.state();
+    const Vec3 own(cs.velocity.x, 0.0f, cs.velocity.z);
+
+    m_yaw = cs.yaw;
+    m_pivot = Vec3(cs.pos.x, cs.pos.y, cs.pos.z);
+    followGround(body);
+    m_written = m_pivot;
+    aimFall(hitDir, lever, cs.yaw);
+
+    // Angular velocity from the impulse about the centre of mass, damped down
+    // from the free-body value because the feet are still on the ground and
+    // fighting it. A hit right at the centre of mass barely rotates the body
+    // at all: it just shoves them, and they topple slowly from there.
+    m_tiltVel = clampf(3.5f * speed * std::fabs(lever) / sq(cfg.bodyLength), 0.25f, 8.0f);
+    m_tilt = 0.02f;
+
+    // The body is carried along by the blow whichever way it is turning - so a
+    // low hit slides the feet forward while the shoulders go back - and it
+    // keeps whatever it was already doing. Tripping at a sprint throws you a
+    // long way; tripping at a walk drops you where you stood.
+    m_slide = hitDir * (speed * cfg.slideFromHit) + own * cfg.carryOwnSpeed;
+
+    m_restTime = lerpf(cfg.restMin, cfg.restMax, rnd01());
+    m_timer = 0.0f;
+    m_rise = 0.0f;
+    m_landed = false;
+    m_phase = FallPhase::Falling;
+    body.setDown(true);        // the controller lets go until we hand it back
+    body.setVelocity(m_slide); // the world has to see the body moving
+}
+
+bool Knockdown::knock(Character& body, const Vec3& dv, float height) {
+    const Vec3 flat(dv.x, 0.0f, dv.z);
+    const float speed = lengthXZ(flat);
+    if (speed < cfg.minKnockSpeed) return false;           // a shove, not a fall
+
+    const Vec3 hitDir = flat * (1.0f / speed);
+    const float h = clampf(height, 0.10f, cfg.bodyLength);
+    const float lever = h - cfg.bodyLength * cfg.comHeight;
+
+    // Hit while it is already on the floor: the blow lands, it just has
+    // nothing left to take away. It shoves the body along and buys it more
+    // time down there - and a kick to somebody halfway to their feet puts them
+    // straight back down.
+    if (m_phase == FallPhase::Down || m_phase == FallPhase::Rising) {
+        m_slide += hitDir * (speed * cfg.slideFromHit);
+        m_restTime = lerpf(cfg.restMin, cfg.restMax, rnd01());
+        m_timer = 0.0f;
+        if (m_phase == FallPhase::Rising) {
+            m_phase = FallPhase::Down;
+            m_rise = 0.0f;
+            m_tilt = HALF_PI;
+            m_tiltVel = 0.0f;
+        }
+        return false;                                      // it did not knock it down: it already was
+    }
+    if (m_phase == FallPhase::Falling) return false;       // on its way, leave it
+
+    beginFall(body, hitDir, speed, lever);
+    return true;
+}
+
+HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
+    const Vec3 flat(impulse.x, 0.0f, impulse.z);
+    const float J = lengthXZ(flat);
+    if (J < 1.0e-4f) return HitResult::None;
+
+    const Vec3 dir = flat * (1.0f / J);
+    const float dv = J / std::max(cfg.mass, 1.0f);         // what it does to THIS body
+
+    if (m_phase == FallPhase::Down || m_phase == FallPhase::Rising) {
+        knock(body, dir * std::max(dv, cfg.minKnockSpeed), height);
+        return HitResult::Fall;
+    }
+    if (m_phase == FallPhase::Falling) return HitResult::Fall;
+
+    if (dv < cfg.minStaggerSpeed) return HitResult::None;  // worn, not felt
+
+    const float h = clampf(height, 0.05f, cfg.bodyLength);
+    const float lever = h - comLength();
+
+    // Below the knees there is no race to run: what the hit took away is the
+    // support itself, and you cannot step with a leg that is no longer under
+    // you. Everything above that is a question of whether the feet are quick
+    // enough, and the answer comes out of the pendulum, not out of a constant.
+    if (h < cfg.sweepHeight * cfg.bodyLength) {
+        beginFall(body, dir, std::max(dv, cfg.minKnockSpeed * 0.6f), lever);
+        return HitResult::Fall;
+    }
+
+    // How much of the blow ends up as centre of mass speed. All of it is there
+    // as linear momentum; a high hit adds the rotation on top, which is why the
+    // same shove in the chest topples what the same shove in the hip does not.
+    const float leverFrac = saturate(lever / std::max(cfg.bodyLength - comLength(), 0.1f));
+    const float comSpeed = dv * (1.0f + 0.60f * leverFrac);
+
+    if (m_phase == FallPhase::Stagger) {
+        // Caught again while still fighting for it. Same race, worse odds: only
+        // the part of the new hit along the way it is already going counts.
+        m_comVel += comSpeed * dot(dir, m_fallDir);
+        return HitResult::Stagger;
+    }
+
+    const CharacterState& cs = body.state();
+    m_yaw = cs.yaw;
+    m_pivot = Vec3(cs.pos.x, cs.pos.y, cs.pos.z);
+    followGround(body);
+    m_written = m_pivot;
+
+    // A stagger goes where the centre of mass is going, which is where the hit
+    // pushed it - the lever decides how a FALL turns, not which way a step is
+    // taken. If the race is lost later the body keeps this direction rather
+    // than snapping round to face the other way halfway through.
+    aimFall(dir, 1.0f, cs.yaw);
+
+    m_comX = 0.0f;
+    m_comVel = comSpeed;
+    m_footTravel = 0.0f;
+    m_stepCycle = 0.0f;
+    m_tilt = 0.0f;
+    m_tiltVel = 0.0f;
+    m_slide = Vec3();
+    m_landed = false;
+    m_phase = FallPhase::Stagger;
+    body.setDown(true);
+    body.setVelocity(m_fallDir * m_comVel);
+    return HitResult::Stagger;
+}
+
+HitResult Knockdown::trip(Character& body, float strength) {
+    if (m_phase != FallPhase::None) return HitResult::None;
+
+    const CharacterState& cs = body.state();
+    const float speed = lengthXZ(cs.velocity);
+    const Vec3 dir = normalizeSafe(Vec3(cs.velocity.x, 0.0f, cs.velocity.z),
+                                   Vec3(std::sin(cs.yaw), 0.0f, std::cos(cs.yaw)));
+
+    // Catching a foot is the mirror image of being shoved: the body keeps
+    // going and the SUPPORT is what stops. So the impulse is its own momentum,
+    // applied at the ankle - which is exactly the sweep case, and why you go
+    // over the top of whatever you tripped on.
+    const float s = clampf(strength, 0.1f, 1.5f);
+    const Vec3 impulse = dir * (speed * cfg.mass * s);
+    return hit(body, impulse, cfg.bodyLength * 0.12f);
+}
+
+HitResult Knockdown::strike(Character& body, const Vec3& dv, float height) {
+    const Vec3 flat(dv.x, 0.0f, dv.z);
+    const float speed = lengthXZ(flat);
+    if (speed < 1.20f) return HitResult::None;
+    if (m_phase == FallPhase::Falling) return HitResult::Fall;
+
+    // A slow bumper is a hip shove: raise it out of the sweep band so the
+    // feet still get to run. Past a jog, the legs are gone and knock()
+    // owns it - that is the scoop over the bonnet.
+    if (speed < 2.85f) {
+        const float h = std::max(height, cfg.bodyLength * 0.48f);
+        return hit(body, flat * (cfg.mass * 0.72f), h);
+    }
+    knock(body, flat, height);
+    if (m_phase == FallPhase::Falling || m_phase == FallPhase::Down)
+        return HitResult::Fall;
+    return HitResult::Stagger;
+}
+
+void Knockdown::holdDown() {
+    if (m_phase == FallPhase::None) return;
+    if (m_phase == FallPhase::Stagger) {
+        m_tilt = std::max(m_tilt, 0.16f);
+        m_tiltVel = std::max(m_comVel / std::max(comLength(), 0.20f), 1.10f);
+        m_slide = m_slide + m_fallDir * (m_comVel * 0.45f);
+        m_phase = FallPhase::Falling;
+        return;
+    }
+    if (m_phase == FallPhase::Rising) {
+        m_phase = FallPhase::Down;
+        m_rise = 0.0f;
+        m_tilt = HALF_PI;
+        m_tiltVel = 0.0f;
+    }
+    m_timer = 0.0f;
+}
+
+static float knockdownHint(const Character& body, const Vec3& pivot) {
+    return std::max(body.state().pos.y, std::max(pivot.y, body.groundHeight()));
+}
+
+float Knockdown::groundAt(const Character& body, float x, float z) const {
+    const float terrain = m_heightFn ? m_heightFn(m_heightUser, x, z) : 0.0f;
+    if (m_lidFn) {
+        const float lid = m_lidFn(m_lidUser, x, z);
+        if (lid > terrain + 0.02f && knockdownHint(body, m_pivot) >= lid - 0.42f)
+            return lid;
+    }
+    if (m_heightFn) return terrain;
+    return body.groundHeight();
+}
+
+Vec3 Knockdown::sampleNormal(const Character& body, float x, float z) const {
+    if (m_lidFn && m_heightFn) {
+        const float terrain = m_heightFn(m_heightUser, x, z);
+        const float lid = m_lidFn(m_lidUser, x, z);
+        if (lid > terrain + 0.02f && knockdownHint(body, m_pivot) >= lid - 0.42f)
+            return Vec3(0, 1, 0);
+    }
+    if (m_heightFn) {
+        const float eps = 0.35f;
+        return heightFieldNormal(
+            m_heightFn(m_heightUser, x - eps, z),
+            m_heightFn(m_heightUser, x + eps, z),
+            m_heightFn(m_heightUser, x, z - eps),
+            m_heightFn(m_heightUser, x, z + eps), eps);
+    }
+    return body.groundNormal();
+}
+
+void Knockdown::followGround(Character& body) {
+    m_pivot.y = groundAt(body, m_pivot.x, m_pivot.z);
+    m_groundN = sampleNormal(body, m_pivot.x, m_pivot.z);
+    body.setGroundHeight(m_pivot.y);
+    body.setGroundNormal(m_groundN);
+}
+
+Vec3 Knockdown::visualUp() const {
+    // Standing is world-up (that is how the body walked here). Lying is
+    // the slope, or a body on a beach would hover on the downhill side
+    // and sink into the uphill one. The tilt itself blends the two.
+    const float flat = std::sin(clampf(m_tilt, 0.0f, HALF_PI));
+    return normalizeSafe(lerp(Vec3(0, 1, 0), m_groundN, flat), Vec3(0, 1, 0));
+}
+
+Vec3 Knockdown::lieDir() const {
+    // The pose tips toward this, not toward horizontal fallDir: on a
+    // hill that is the slope itself, otherwise a lying body is a
+    // horizontal rod through the dirt.
+    return normalizeSafe(projectOnPlane(m_fallDir, visualUp()), m_fallDir);
+}
+
+bool Knockdown::crownHits(const Character& body) const {
+    const float tilt = clampf(m_tilt, 0.0f, HALF_PI);
+    const Vec3 up = visualUp();
+    const Vec3 axis = up * std::cos(tilt) + lieDir() * std::sin(tilt);
+    const Vec3 crown = m_pivot + axis * cfg.bodyLength;
+    return crown.y <= groundAt(body, crown.x, crown.z) + cfg.lieHeight * 0.45f;
+}
+
+// A body sliding on the ground sheds speed to friction, whatever phase it is in.
+// One Coulomb: clothes on the ground hold `groundDrag` (μ g cosθ), gravity
+// on the plane is the rest. The walker's 0.85 shoe μ would hold a 40°
+// beach, which is why a lying body used to stop the moment the hit died.
+void Knockdown::slideStep(float dt, Character& body) {
+    followGround(body);
+    const Vec3 n = m_groundN;
+    const Vec3 gTan = projectOnPlane(Vec3(0.0f, -kGravity, 0.0f), n);
+    const Vec3 gXZ(gTan.x, 0.0f, gTan.z);
+    const float gH = lengthXZ(gXZ);
+    const float hold = cfg.groundDrag * body.traction() * std::max(n.y, 0.25f);
+
+    m_slide += gXZ * dt;
+    const float sl = lengthXZ(m_slide);
+    if (sl > 1.0e-4f)
+        m_slide = m_slide * (std::max(sl - hold * dt, 0.0f) / sl);
+    else if (gH <= hold)
+        m_slide = Vec3();
+
+    m_pivot.x += m_slide.x * dt;
+    m_pivot.z += m_slide.z * dt;
+    followGround(body);
+}
+
+// ---------------------------------------------------------------------------
+//  The race. The centre of mass is a linear inverted pendulum over the support
+//  point, so the ground reaction pushes it further away the further it gets -
+//  that is why standing still is not a stable state, only a controlled one.
+//  The control is the support: wherever the foot goes, the lean goes with it.
+// ---------------------------------------------------------------------------
+void Knockdown::updateStagger(float dt, Character& body) {
+    followGround(body);
+    const float l = std::max(comLength(), 0.20f);
+    const float w = std::sqrt(kGravity / l);
+
+    // Downhill leftover is more lean the feet have to buy. Ice on a
+    // beach is why the same shove that you catch on the yard puts you
+    // over here.
+    const Vec3 gTan = projectOnPlane(Vec3(0.0f, -kGravity, 0.0f), m_groundN);
+    const Vec3 gXZ(gTan.x, 0.0f, gTan.z);
+    const float hold = body.traction() * 0.85f * kGravity * std::max(m_groundN.y, 0.15f);
+    const float along = dot(gXZ, m_fallDir);
+    if (along > hold)
+        m_comVel += (along - hold) * dt;
+
+    m_comVel += (w * w) * m_comX * dt;
+    m_comX   += m_comVel * dt;
+
+    // The capture point: put a foot exactly here and the body comes exactly to
+    // rest. Further, and it sits back down on its heels; short, and it keeps
+    // falling. The feet aim for it every frame - but they can only travel so
+    // fast, and everything they fail to cover stays in the lean.
+    const float capture = m_comX + m_comVel / w;
+    const float move = clampf(capture, -stepSpeed() * dt, stepSpeed() * dt);
+
+    m_pivot = m_pivot + m_fallDir * move;
+    followGround(body);
+    m_comX -= move;
+    m_footTravel += std::fabs(move);
+    m_stepCycle = wrap01(m_stepCycle + std::fabs(move) /
+                                       std::max(0.42f * cfg.bodyLength, 0.15f));
+
+    m_tilt = std::asin(clampf(m_comX / l, -0.98f, 0.98f));
+
+    // Out of room. Real staggers end after a few steps whether the body is
+    // ready or not, because the ground is not an empty corridor and the legs
+    // are not fresh - and by then the lean has usually decided it anyway.
+    const float leanLimit = l * std::sin(cfg.contactAngle * 0.60f);
+    if (m_footTravel > cfg.staggerTravel * cfg.bodyLength || m_comX > leanLimit) {
+        m_tilt = std::max(m_tilt, 0.02f);
+        m_tiltVel = std::max(m_comVel / l, 0.25f);
+        m_slide = m_slide + m_fallDir * (m_comVel * 0.45f);
+        m_restTime = lerpf(cfg.restMin, cfg.restMax, rnd01());
+        m_timer = 0.0f;
+        m_rise = 0.0f;
+        m_phase = FallPhase::Falling;
+        return;
+    }
+
+    // Won it: the feet are back underneath and the body is barely moving.
+    if (std::fabs(m_comX) < 0.02f * cfg.bodyLength && std::fabs(m_comVel) < 0.30f)
+        m_phase = FallPhase::None;
+}
+
+void Knockdown::update(float dt, Character& body, Pose& pose) {
+    if (m_phase == FallPhase::None || !m_rig) return;
+    dt = clampf(dt, 1.0f / 480.0f, 1.0f / 15.0f);
+
+    // Anything that pushed the body while it was lying there (the crowd, a
+    // wall, the car) moved the controller, not the pivot. Carry it over.
+    const Vec3 nowPos = body.state().pos;
+    m_pivot += Vec3(nowPos.x - m_written.x, 0.0f, nowPos.z - m_written.z);
+    followGround(body);
+
+    // The pendulum: a rod pivoting on the ground, so the further it goes the
+    // harder gravity pulls it over. This is the whole fall.
+    const float k = 1.5f * kGravity / cfg.bodyLength;
+
+    switch (m_phase) {
+    case FallPhase::Stagger: {
+        updateStagger(dt, body);
+        if (m_phase == FallPhase::None) {
+            // Back on its feet under its own power. Hand the body over where
+            // the feet actually ended up, not where the hit found them.
+            followGround(body);
+            body.teleport(m_pivot);
+            m_written = body.state().pos;
+            body.setDown(false);
+            // They won the race on their feet: hand over what is left of the
+            // lean as a step, not a dead stop. The plants still have to
+            // catch that leftover - it is a hop the legs just ate.
+            body.setVelocity(m_fallDir * m_comVel);
+            body.absorbLand(2.80f + std::fabs(m_comVel) * 0.80f);
+            m_tilt = 0.0f;
+            m_lift = 0.0f;
+            buildPose(dt, pose);
+            return;
+        }
+        break;
+    }
+    case FallPhase::Falling: {
+        m_tiltVel += k * std::sin(m_tilt) * dt;
+        m_tilt += m_tiltVel * dt;
+        slideStep(dt, body);
+
+        if (m_tilt >= cfg.contactAngle || crownHits(body)) {
+            // Landed. Some of it comes back up, most of it does not - and how
+            // fast the shoulder was travelling when it arrived is the one thing
+            // anybody outside wants to know about the fall. Sliding into the
+            // ground is part of that arrival, not a separate event.
+            m_landing = m_tiltVel * cfg.bodyLength * cfg.comHeight
+                      + 0.25f * lengthXZ(m_slide);
+            m_landed = true;
+            m_tiltVel = -m_tiltVel * cfg.bounce;
+            m_timer = 0.0f;
+            m_phase = FallPhase::Down;
+        }
+        break;
+    }
+    case FallPhase::Down: {
+        // Still being pulled flat, and bouncing off the floor until it settles.
+        m_tiltVel += k * std::sin(m_tilt) * dt;
+        m_tilt += m_tiltVel * dt;
+        if (m_tilt > HALF_PI) {
+            m_tilt = HALF_PI;
+            m_tiltVel = (m_tiltVel > 0.35f) ? -m_tiltVel * cfg.bounce : 0.0f;
+        }
+        slideStep(dt, body);
+
+        m_timer += dt;
+        if (m_timer >= m_restTime && lengthXZ(m_slide) < 0.2f) {
+            // Where the feet will be once they are pulled under the hips: the
+            // body stands up roughly where it was lying, not where it fell
+            // from, which is why the pivot has to move during the rise.
+            m_standPos = m_pivot + m_fallDir * (cfg.bodyLength * 0.48f);
+            m_standPos.y = groundAt(body, m_standPos.x, m_standPos.z);
+            m_rise = 0.0f;
+            m_phase = FallPhase::Rising;
+        }
+        break;
+    }
+    case FallPhase::Rising: {
+        m_rise = saturate(m_rise + dt / std::max(cfg.riseTime, 0.2f));
+
+        // The first fifth is spent gathering - rolling in, planting the hands,
+        // tucking the knees - and only then does the body actually come up.
+        const float e = smootherstep01(saturate((m_rise - 0.20f) / 0.80f));
+        m_tilt = HALF_PI * (1.0f - e);
+        m_pivot = dampV(m_pivot, m_standPos, 2.0f + 6.0f * e, dt);
+        followGround(body);
+
+        if (m_rise >= 1.0f) {
+            m_phase = FallPhase::None;
+            m_tilt = 0.0f;
+            m_tiltVel = 0.0f;
+            followGround(body);
+            body.setDown(false);     // back on its feet, the controller has it
+            body.setVelocity(Vec3());
+            // Standing up is work the first plants have to finish. A
+            // hard landing is a heavier catch than a slow tip.
+            body.absorbLand(3.40f + m_landing * 0.55f);
+        }
+        break;
+    }
+    default: break;
+    }
+
+    // A lying body sits on top of the ground, not in it, and a standing one
+    // does not: the lift follows the tilt.
+    m_lift = (m_phase == FallPhase::Stagger)
+           ? 0.0f
+           : cfg.lieHeight * std::sin(clampf(m_tilt, 0.0f, HALF_PI));
+
+    // Report where the body ended up. While it is lying down the meaningful
+    // ground position is the middle of the body, not the soles of its feet -
+    // that is what the crowd has to walk around. On its feet and staggering it
+    // is the centre of mass, for the same reason.
+    Vec3 report;
+    if (m_phase == FallPhase::Stagger) {
+        report = m_pivot + m_fallDir * m_comX;
+    } else {
+        const float mid = (m_phase == FallPhase::Rising ? 0.30f : 0.42f) *
+                          cfg.bodyLength * std::sin(clampf(m_tilt, 0.0f, HALF_PI));
+        report = m_pivot + m_fallDir * mid;
+    }
+    body.teleport(report);
+    m_written = body.state().pos;
+
+    // Publish the motion the solver is applying. A stagger is the centre of
+    // mass running; a fall or a slide is the pivot being carried along.
+    // None has already handed the body back and written its own leftover.
+    if (m_phase == FallPhase::Stagger)
+        body.setVelocity(m_fallDir * m_comVel);
+    else if (m_phase == FallPhase::Rising)
+        body.setVelocity(m_slide * (1.0f - m_rise));
+    else if (m_phase != FallPhase::None)
+        body.setVelocity(m_slide);
+
+    buildPose(dt, pose);
+}
+
+// ---------------------------------------------------------------------------
+// The limbs. Every channel is a target that a critically damped spring chases,
+// so the difference between phases is a change of intent, never a jump.
+void Knockdown::buildPose(float dt, Pose& pose) {
+    const HumanRig& rig = *m_rig;
+    const Skeleton& sk = rig.skel;
+
+    float spine = 0.0f, head = 0.0f, armRaise = 0.0f, armSpread = 0.0f, elbow = 0.0f;
+    float hip = 0.0f, knee = 0.0f, legSpread = 0.0f, crouch = 0.0f;
+    float freq = 4.0f;
+    float stagger = 0.0f;
+
+    // The body turns about the axis through its own hips, so its local X stays
+    // horizontal however far over it goes - but its local Z swings from level
+    // to straight down (face first) or straight up (on its back). Anything
+    // that swings a limb along Z therefore has to be wound off as the body
+    // goes down, or the arms of a falling man end up a foot under the pavement.
+    const float flat = std::sin(clampf(m_tilt, 0.0f, HALF_PI));
+    const float zSafe = m_faceDown ? (1.0f - flat) : 1.0f;   // swings toward +Z
+    const float zBack = m_faceDown ? 1.0f : (1.0f - flat);   // ... and toward -Z
+
+    switch (m_phase) {
+    case FallPhase::Stagger: {
+        // Not a fall and not a walk: the arms come up and out to slow the
+        // rotation, the trunk pulls back against the direction it is going,
+        // and the whole thing reads as effort rather than as choreography.
+        const float lean = saturate(std::fabs(m_tilt) / 0.45f);
+        stagger = 1.0f;
+        spine = -0.24f * lean;
+        head = -0.22f * lean;
+        armRaise = 0.55f + 0.85f * lean;
+        armSpread = 0.55f + 0.55f * lean;
+        elbow = 0.65f + 0.35f * lean;
+        crouch = 0.055f * cfg.bodyLength * lean;   // dropping the hips to catch it
+        freq = 7.5f;
+        break;
+    }
+    case FallPhase::Falling:
+        // Arms go out and the chin tucks in - what a body does on the way down
+        // without being told to. Out to the SIDES as it flattens, because that
+        // is the only direction still above the ground.
+        spine = (m_faceDown ? 0.22f : -0.10f) * zSafe;
+        head = (m_faceDown ? 0.35f : 0.42f) * zSafe;
+        armRaise = (m_faceDown ? 1.15f : 0.75f) * zSafe;
+        armSpread = lerpf(0.45f, 1.15f, flat);
+        elbow = 0.55f * zSafe;
+        hip = 0.30f * zSafe;
+        knee = 0.55f * (0.3f + 0.7f * zBack);
+        legSpread = lerpf(0.14f, 0.34f, flat);
+        freq = 5.5f;
+        break;
+    case FallPhase::Down:
+        spine = (m_faceDown ? 0.10f : -0.06f) * zSafe;
+        head = 0.18f * zSafe;
+        armRaise = m_faceDown ? 0.22f : 0.55f;
+        armSpread = m_faceDown ? 1.05f : 0.70f;
+        elbow = (m_faceDown ? 0.30f : 0.40f) * zSafe;
+        hip = 0.16f * zSafe;
+        knee = (m_faceDown ? 0.22f : 0.30f) * zBack;
+        legSpread = 0.30f;
+        freq = 2.6f;
+        break;
+    case FallPhase::Rising: {
+        // Gather (hands under the shoulders, knees tucked), push, then unwind
+        // into a standing body.
+        const float gather = 1.0f - smoothstep01(saturate((m_rise - 0.15f) / 0.45f));
+        const float push = smoothstep01(saturate((m_rise - 0.10f) / 0.40f)) *
+                           (1.0f - smoothstep01(saturate((m_rise - 0.55f) / 0.45f)));
+        const float up = smootherstep01(saturate((m_rise - 0.45f) / 0.55f));
+
+        // Same rule as the fall: while the chest is still flat the arms can
+        // only work sideways, and they are free to come forward - under the
+        // shoulders, where a push comes from - as the body rises.
+        spine = lerpf(0.75f, 0.0f, up) * (0.4f + 0.6f * gather + 0.6f * push) * zSafe;
+        head = lerpf(0.30f, 0.0f, up) * zSafe;
+        armRaise = (0.95f * push + 0.25f * gather) * lerpf(zSafe, 1.0f, up);
+        armSpread = lerpf(0.85f, 0.35f, up) * (0.5f + 0.5f * push);
+        elbow = (1.25f * push + 0.5f * gather) * lerpf(0.35f + 0.65f * zSafe, 1.0f, up);
+        hip = lerpf(1.05f, 0.0f, up) * (0.5f + 0.5f * gather) * lerpf(zSafe, 1.0f, up);
+        knee = lerpf(1.70f, 0.0f, up) * (0.55f + 0.45f * gather) * lerpf(zBack, 1.0f, up);
+        legSpread = 0.22f * (1.0f - up);
+        // Deepest crouch in the middle of the move: it comes up through a
+        // squat, not straight from flat to standing.
+        crouch = 0.40f * cfg.bodyLength / 1.79f *
+                 std::sin(PI * saturate(m_rise * 0.92f + 0.05f)) * (1.0f - m_rise * 0.25f);
+        freq = 4.5f;
+        break;
+    }
+    default: break;
+    }
+
+    m_spine.updateCritical(spine, freq, dt);
+    m_head.updateCritical(head, freq, dt);
+    m_armRaise.updateCritical(armRaise, freq, dt);
+    m_armSpread.updateCritical(armSpread, freq, dt);
+    m_elbow.updateCritical(elbow, freq, dt);
+    m_hip.updateCritical(hip, freq, dt);
+    m_knee.updateCritical(knee, freq, dt);
+    m_legSpread.updateCritical(legSpread, freq, dt);
+    m_crouchSpring.updateCritical(crouch, 5.0f, dt);
+    m_stagger.updateCritical(stagger, 8.0f, dt);
+
+    pose.resetToBind(sk);
+
+    // One rotation does the entire fall: the body turns about the horizontal
+    // axis through its own feet. Tip, lie, rise - all of it is this angle, and
+    // a stagger is the same angle only small and going the other way.
+    const Vec3 up = visualUp();
+    const Vec3 axis = normalizeSafe(cross(up, lieDir()), Vec3(1, 0, 0));
+    pose.localPos[rig.root] = m_pivot + up * m_lift;
+    // Bind Y is world up. On a slope the body first stands on that
+    // slope and then tips along it - otherwise a lying body is a
+    // horizontal rod through the hill.
+    pose.localRot[rig.root] = Quat::axisAngle(axis, m_tilt)
+                            * fromTo(Vec3(0, 1, 0), up)
+                            * Quat::rotY(m_yaw);
+
+    const Vec3 bindPelvis = sk.bones[rig.pelvis].bindLocalPos;
+    pose.localPos[rig.pelvis] = bindPelvis - Vec3(0.0f, m_crouchSpring.value, 0.0f);
+
+    // A crouch has to be paid for by the knees. Drop the pelvis without
+    // bending the legs and the feet simply go through the floor - which is
+    // exactly what a body coming up off the ground would do on the last half
+    // metre. Both segments tilt by the same angle, so the ankle stays under
+    // the hip: (L1 + L2) cos(phi) = reach - crouch.
+    const float reach = std::max(rig.legReach, 0.10f);
+    const float phi = std::acos(clampf(1.0f - m_crouchSpring.value / reach, -1.0f, 1.0f));
+
+    const float s = m_spine.value;
+    pose.localRot[rig.spine1] = Quat::rotX(s * 0.40f);
+    pose.localRot[rig.spine2] = Quat::rotX(s * 0.35f);
+    pose.localRot[rig.chest]  = Quat::rotX(s * 0.25f);
+    pose.localRot[rig.neck]   = Quat::rotX(m_head.value * 0.45f);
+    pose.localRot[rig.head]   = Quat::rotX(m_head.value * 0.55f);
+
+    // While the feet are running to catch the body they are doing exactly what
+    // they do in a gait, only faster and without any say in where they land:
+    // one leg reaches ahead, the other is left behind, and the cycle turns
+    // with the ground the support has covered rather than with a clock.
+    const float sw = m_stagger.value;
+    const float cyc = m_stepCycle;
+
+    for (int i = 0; i < 2; ++i) {
+        const float side = (i == 0) ? -1.0f : 1.0f;   // 0 = left, on -X
+        // Limb bones point along local -Y, so a forward swing is -X rotation
+        // and a spread is a roll about Z away from the body's centre line.
+        pose.localRot[rig.clav[i]] = Quat::rotY(-side * m_armSpread.value * 0.25f);
+        pose.localRot[rig.upperarm[i]] =
+            Quat::rotX(-m_armRaise.value) * Quat::rotZ(side * m_armSpread.value);
+        pose.localRot[rig.lowerarm[i]] = Quat::rotX(-m_elbow.value);
+
+        float legHip = m_hip.value, legKnee = m_knee.value;
+        float footPitch = -m_knee.value * 0.25f * zSafe;
+
+        if (sw > 0.001f) {
+            const float u = wrap01(cyc + 0.5f * (float)i);
+            // Swing for the first four tenths of the cycle, stance for the
+            // rest - the same duty a fast walk has, which is what a recovery
+            // step is.
+            const float swing = (u < 0.40f) ? (u / 0.40f) : -1.0f;
+            const float stepHip = (swing >= 0.0f)
+                ? lerpf(-0.34f, 0.46f, smootherstep01(swing))
+                : lerpf(0.46f, -0.34f, smoothstep01((u - 0.40f) / 0.60f));
+            const float stepKnee = (swing >= 0.0f)
+                ? 0.95f * std::sin(PI * swing)          // pick the foot up to clear it
+                : 0.10f;
+            legHip = lerpf(legHip, stepHip, sw);
+            legKnee = lerpf(legKnee, stepKnee, sw);
+            footPitch = lerpf(footPitch, -stepKnee * 0.35f, sw);
+        }
+
+        pose.localRot[rig.thigh[i]] =
+            Quat::rotX(-legHip - phi) * Quat::rotZ(side * m_legSpread.value);
+        pose.localRot[rig.calf[i]] = Quat::rotX(legKnee + 2.0f * phi);
+        // The sole stays flat on the ground under the squat, and the toe
+        // sticks out along +Z - so pointing it while the body is face down is
+        // how you put a foot through the pavement.
+        pose.localRot[rig.foot[i]] = Quat::rotX(footPitch - phi);
+    }
+
+    pose.computeWorld(sk);
+}
+
+} // namespace pm

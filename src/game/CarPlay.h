@@ -1,0 +1,254 @@
+// =============================================================================
+//  CarPlay.h - the car as a thing in the game world.
+//
+//  `Vehicle` (src/vehicle) is pure physics: it has never heard of a renderer, a
+//  crowd or a player. This is the layer that gives it a body to look at, a seat
+//  to sit in, and wires it to everything else that is already running:
+//
+//    weather  -> grip and wind          (the same numbers the character gets)
+//    crowd    -> it is one of the solids the crowd meets (src/game/CarContact):
+//                people are shoved out of the way, and knocked over if it hurts
+//    weapons  -> the bodywork is a box in the trace world, so rounds hit it
+//    camera   -> the car hands out a CharacterState and the existing spring arm
+//                follows it without knowing it is following a car
+//
+//  The car mesh is generated here rather than in MeshBuilder: it is lofted from
+//  the very ChassisSpec the physics uses, so a longer wheelbase or a lower roof
+//  changes the shape and the handling together, and there is no second set of
+//  numbers to keep in sync.
+// =============================================================================
+#pragma once
+#include <string>
+#include <vector>
+#include "../vehicle/Chassis.h"
+#include "../vehicle/Locators.h"
+#include "../render/Renderer.h"
+#include "../anim/Seated.h"
+#include "../anim/VehicleEntry.h"
+#include "../anim/Knockdown.h"
+#include "../damage/VehicleDamage.h"
+#include "../damage/Debris.h"
+#include "../world/Ground.h"
+#include "CarBody.h"
+#include "Character.h"
+
+namespace pm {
+
+class TestWorld;
+class Water;
+
+class CarPlay {
+public:
+    bool init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw);
+    void release();
+    // Folder that contains cars/*.glb. Empty keeps the lofted hull.
+    void setAssetRoot(const std::string& root) { m_assetRoot = root; }
+
+    void setBlocks(const std::vector<SolidBox>* b) { m_car.setBlocks(b); }
+    // The AABB the bodywork occupies this frame. Debris hits this so a
+    // crate lands on the bonnet instead of falling through the cabin.
+    SolidBox hull() const;
+    // The body as it actually sits in the world: an oriented box that is
+    // moving. Debris rides this. The AABB from hull() stays on the traces.
+    MovingHull bodyHull() const;
+    // What the tyres and the springs stand on. Height per wheel (a beach is
+    // a slope, not a plane) and a Surface per corner (sand vs tarmac).
+    void setGround(const Ground* g);
+    // The same basin the walker swims in. Height, density and leftover
+    // transport go to the chassis each frame; splash and wake come back.
+    void setWater(Water* w) { m_water = w; }
+    void attachToWorld(TestWorld& world);      // so rounds hit the bodywork
+    void setKind(CarKind k);                   // swap the car, keep the spot
+
+    // ---- damage ------------------------------------------------------------
+    // Where the bits that come off end up. Without one the car still deforms,
+    // still loses its glass and still goes flat: it just has nowhere to put the
+    // door it has torn off, so the door vanishes instead of landing.
+    void setDebris(DebrisSystem* d) { m_debris = d; }
+    // What the car is allowed to demolish rather than bounce off.
+    void setBarriers(IBarrier* b) { m_car.setBarriers(b); }
+
+    VehicleDamage&       damage()       { return m_dmg; }
+    const VehicleDamage& damage() const { return m_dmg; }
+    void repair();                             // straight panels, new glass
+    // A Pay 'n' Spray chip. Rebuilds the body in that colour. Kind default
+    // comes back the next time setKind() swaps the car.
+    void setPaint(const Vec3& rgb);
+    const Vec3& paint() const { return m_paint; }
+
+    // ---- lights ------------------------------------------------------------
+    // The game decides when it is dark enough to need them; the car decides
+    // which of them still work. Brake lights come on by themselves - the car
+    // already knows the driver is on the pedal.
+    void setHeadlights(bool on) { m_lightsOn = on; }
+    bool headlights() const { return m_lightsOn; }
+    // Fills `out` with the lights this car is casting right now and returns how
+    // many. A broken lamp is simply not in the list, which is the whole point:
+    // shoot a headlight out and that side of the road goes dark.
+    int collectLights(PunctualLight* out, int maxOut) const;
+
+    // A round, or a blast, arriving in world space. Returns true if it was this
+    // car's problem. Energy is in joules, which is what the weapon system's
+    // Impact event already carries.
+    bool takeBullet(const Vec3& worldPos, const Vec3& worldDir, float energy);
+    bool takeBlast(const Vec3& worldCenter, float energy, float radius);
+    bool containsPoint(const Vec3& worldPos, float margin) const;
+
+    // grip and wind come straight from Weather, exactly like the character's.
+    void update(float dt, const CarInput& in, float grip, const Vec3& wind);
+
+    // A driver's right hand: keeps a manual gearbox in its band so the player
+    // only has to steer. Automatics already shift themselves.
+    void autoGear(CarInput& in) const;
+
+    // ---- the cockpit -------------------------------------------------------
+    // Seat, wheel and pedals, in car space (see `cockpitFor` in anim/Seated.h).
+    // The steering wheel mesh, the driver's hands and the seat all read this
+    // one struct, so they cannot drift apart.
+    const Cockpit& cockpit() const { return m_pit; }
+    Mat4 steeringMatrix() const;
+
+    // Hand the car the rig and it will pose a driver into the seat while
+    // somebody is behind the wheel. The mesh stays with whoever owns it: this
+    // only hands back the bone palette to draw it with.
+    // The driver's own skeleton, and the rig the body MESH was built around.
+    // They are not the same any more: a rig is built at the person's height,
+    // and the one mesh is scaled onto whichever of them is behind the wheel.
+    // Pass the same rig twice and nothing scales.
+    void setDriverRig(HumanRig* rig, const HumanRig* meshRig = nullptr);
+    // Photographed paint / rubber / trim. Null keeps the procedural material.
+    // Paint modulates so a red hatchback stays red. Rubber modulates too:
+    // replace painted the rim the same black as the tread and the wheel
+    // became a ring.
+    void setSurfaces(const SurfaceTexture* paint,
+                     const SurfaceTexture* rubber,
+                     const SurfaceTexture* trim) {
+        m_paintSurf = paint; m_rubberSurf = rubber; m_trimSurf = trim;
+    }
+    const std::vector<Mat4>& driverBones() const { return m_driverBones; }
+
+    // ---- the player --------------------------------------------------------
+    bool driving() const { return m_driving; }
+    bool nearDoor(const Vec3& feet, float* outDist = nullptr) const;
+    // Instant sit. Used by `-car` and anything else that wants the body already
+    // in the seat: the climb is a different call, because cutting to the seat
+    // is what this used to do for every F press.
+    bool enter();
+    // Walk to the door, open it, sit, shut it. False if already in, already
+    // climbing, or the car is moving too fast to board.
+    bool beginBoard(const Vec3& feet, float yaw);
+    Vec3 leave();               // starts the climb out; returns the stand spot
+
+    bool  entryActive() const { return m_entry.active(); }
+    bool  boarding() const { return m_entry.active() && !m_entry.inSeat(); }
+    bool  entering() const { return m_entry.entering(); }
+    Vec3  entryFeet() const { return m_entry.feet(); }
+    float entryYaw() const { return m_entry.yaw(); }
+    bool  consumeEntryFinished() { return m_entry.consumeFinished(); }
+    const Pose& driverPose() const { return m_driverPose; }
+
+    // What the third person camera follows. The camera only ever wanted a
+    // position, a facing and a speed - a car has all three.
+    CharacterState cameraState() const;
+
+    void draw(Renderer& gfx, bool shadowPass) const;
+    void debugDraw(Renderer& gfx) const;
+
+    // Rubber on the road and smoke off the tyres - both driven by the same
+    // `WheelState::skid` the tyre model already computes, so the effects are
+    // the physics drawing itself rather than a guess about what looks fast.
+    // Marks get their own line flush: they lie on the ground and have to be
+    // depth tested, while the debug overlay deliberately is not.
+    void drawEffects(Renderer& gfx);
+
+    Vehicle&       car()       { return m_car; }
+    const Vehicle& car() const { return m_car; }
+    CarKind        kind() const { return m_kind; }
+
+    // Named support points on this car, world matrices from the last update().
+    const VehicleLocators& locators() const { return m_loc; }
+
+private:
+    void buildMeshes(Renderer& gfx);
+    void releaseMeshes();
+    void rebuildCockpit();
+    Doorway makeDoorway(bool leftSide) const;
+    void    poseDriver(float dt, const CarInput& use);
+
+    Vehicle    m_car;
+    VehicleLocators m_loc;
+    CarKind    m_kind = CarKind::Hatchback;
+    Vec3       m_paint = Vec3(0.5f, 0.5f, 0.5f);
+    bool       m_customPaint = false;
+    bool       m_driving = false;
+    bool       m_leftDoor = true;
+    VehicleEntry m_entry;
+
+    // The bodywork, in the pieces a car is made of: one welded shell, eight
+    // bolted-on panels and four panes. Each one deforms with the dent field
+    // while it is still attached, and stops the moment it is not.
+    DeformMesh m_shell;
+    DeformMesh m_chrome;
+    DeformMesh m_panelMesh[PanelCount];
+    DeformMesh m_paneMesh[GlassCount];
+    DeformMesh m_lampMesh[LampCount];
+    GpuMesh    m_wheelMesh, m_steerMesh;
+
+    // Imported body from assets/cars. When this is valid the lofted shell,
+    // panels, panes and lamps stay hidden - the file is the car.
+    std::string m_assetRoot;
+    DeformMesh m_assetBody;
+    GpuMesh    m_assetWheel[WheelCount];
+    Vec3       m_assetWheelFit[WheelCount];
+    bool       m_useAsset = false;
+    bool       m_assetWheels = false;
+
+    VehicleDamage m_dmg;
+    DebrisSystem* m_debris = nullptr;
+    int   m_panelPiece[PanelCount] = {};      // debris slot a lost panel became
+    int   m_wheelPiece[WheelCount] = {};      // ... and a corner that let go
+    float m_baseDrag = 0.68f;                 // before the bodywork was folded
+    float m_engineSmoke = 0.0f;               // emitter phase, not a state
+    bool  m_lightsOn = false;
+    float m_brakeLight = 0.0f;                // 0..1, what the pedal is doing
+
+    void applyDamage(float dt, CarInput& use);
+    void drainDamageEvents();
+    void refreshMeshes();
+    Mat4 panelMatrix(int i) const;
+
+    Renderer*  m_gfx = nullptr;
+    TestWorld* m_world = nullptr;
+    const Ground* m_ground = nullptr;
+    Water*        m_water = nullptr;
+    float         m_prevWaterFrac = 0.0f;
+    int        m_worldBox = -1;
+
+    struct Mark { Vec3 a, b; float life = 0.0f, strength = 0.0f; };
+    struct Puff { Vec3 pos, vel; float life = 0.0f, age = 0.0f, rnd = 0.0f; };
+    void  updateEffects(float dt);
+    float rnd01();
+    std::vector<Mark> m_marks;
+    std::vector<Puff> m_smoke;
+    std::vector<ParticleVertex> m_particles;   // rebuilt per frame
+    int   m_markNext = 0;
+    Vec3  m_lastMark[WheelCount];
+    bool  m_marking[WheelCount] = { false, false, false, false };
+    float m_smokeTimer[WheelCount] = { 0, 0, 0, 0 };
+    Vec3  m_wind;                              // same wind the chassis gets
+    uint32_t m_rng = 0x9E3779B9u;
+
+    Cockpit    m_pit;
+    HumanRig*  m_rig = nullptr;
+    SeatedPose m_seated;
+    Pose       m_seatScratch;           // seated solve, so entry can blend onto it
+    Pose       m_driverPose;
+    std::vector<Mat4> m_driverBones;
+    const HumanRig*   m_meshRig = nullptr;
+    const SurfaceTexture* m_paintSurf  = nullptr;
+    const SurfaceTexture* m_rubberSurf = nullptr;
+    const SurfaceTexture* m_trimSurf   = nullptr;
+    Vec3       m_prevVel, m_accel;
+};
+
+} // namespace pm

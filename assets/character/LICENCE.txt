@@ -1,0 +1,14 @@
+Human Skin 5 — Share Textures (M. Tolga Arslan)
+https://www.sharetextures.com/textures/animals/human-skin-5
+https://files.sharetextures.com/file/Share-Textures/human_skin_5-1K.zip
+Licence: CC0. The 1K zip is JPEG. This folder's PNGs are that zip converted
+so the engine can load them: diffuse, normal (file name ends in normalgl so
+the green channel is flipped to this engine's DirectX convention), roughness
+(the pack's smoothness map, inverted), ambient occlusion. The metallic map
+was left out.
+
+brown eye — MakeHuman system assets, author makehuman_system
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+File used: https://opengameart.org/sites/default/files/brown_eye.png
+Licence: CC0. The sheet is two eyes. assets/character/eye/iris.png is one
+iris cropped from the sharper eye. It is not a scan of this character.

@@ -1,0 +1,600 @@
+// =============================================================================
+//  pbr.hlsli - the material model.
+//
+//  Cook-Torrance specular (GGX + height correlated Smith + Schlick) and Burley
+//  diffuse, parameterised the way every modern engine does it: base colour,
+//  roughness, metallic. Conventions worth knowing before touching anything here:
+//
+//   * roughness is PERCEPTUAL. The GGX alpha is roughness squared. Authoring
+//     against alpha directly makes every value below 0.5 feel identical.
+//   * metals have no diffuse and take their F0 from the base colour;
+//     dielectrics keep their colour in diffuse and reflect a flat 4%.
+//   * diffuse carries 1/PI. That makes surfaces about three times darker than
+//     the old ad-hoc Lambert, which is correct and is exactly what the auto
+//     exposure from stage 1 is there to absorb.
+//   * the ambient term is no longer a hemisphere guess - it is the real sky,
+//     captured and convolved in IBL.cpp.
+// =============================================================================
+#ifndef PM_PBR_HLSLI
+#define PM_PBR_HLSLI
+
+#include "common.hlsli"
+
+#define PM_PI 3.14159265359
+// Must match DetailMaps::sssMaxCurvature().
+#define PM_SSS_MAX_CURVATURE 12.0
+
+// Image based lighting, all generated from the engine's own analytic sky.
+TextureCube gIrradiance : register(t1);   // cosine convolved, already / PI
+TextureCube gSpecular   : register(t2);   // GGX prefiltered, roughness per mip
+Texture2D   gBrdfLut    : register(t3);   // split sum DFG term
+SamplerState gIblSamp   : register(s1);
+
+// Pre-integrated subsurface scattering, indexed by (N.L, curvature). See
+// Textures.cpp for what is in it and why.
+Texture2D gSssLut : register(t8);
+
+cbuffer CBIbl : register(b5)
+{
+    float4 gIblGen;      // generation only: x face, y roughness, z source mip
+    float4 gIblParams;   // x = specular mip count, y = intensity
+};
+
+// ------------------------------------------------------------------- terms --
+// GGX normal distribution. The float3 dance avoids the catastrophic
+// cancellation that shows up as banded highlights on smooth surfaces in fp16.
+float D_GGX(float NoH, float alpha)
+{
+    float a = NoH * alpha;
+    float k = alpha / max(1.0 - NoH * NoH + a * a, 1e-7);
+    return k * k * (1.0 / PM_PI);
+}
+
+// Height correlated Smith visibility - includes the 1/(4 NoL NoV) of the
+// microfacet denominator, so it is not written out separately below.
+float V_SmithGGXCorrelated(float NoV, float NoL, float alpha)
+{
+    float a2 = alpha * alpha;
+    float lv = NoL * sqrt(NoV * NoV * (1.0 - a2) + a2);
+    float ll = NoV * sqrt(NoL * NoL * (1.0 - a2) + a2);
+    return 0.5 / max(lv + ll, 1e-6);
+}
+
+float3 F_Schlick(float u, float3 f0)
+{
+    float f = pow(1.0 - u, 5.0);
+    return f0 + (1.0 - f0) * f;
+}
+
+float F_Schlick1(float u, float f0, float f90)
+{
+    return f0 + (f90 - f0) * pow(1.0 - u, 5.0);
+}
+
+// Burley diffuse: rough surfaces keep a little more light at grazing angles
+// than Lambert does. Subtle on its own, but it is what stops rough cloth from
+// reading as flat paper next to a smooth surface.
+float Fd_Burley(float NoV, float NoL, float LoH, float roughness)
+{
+    float f90 = 0.5 + 2.0 * roughness * LoH * LoH;
+    return F_Schlick1(NoL, 1.0, f90) * F_Schlick1(NoV, 1.0, f90) * (1.0 / PM_PI);
+}
+
+// ---------------------------------------------------------------- surface ---
+struct Surface {
+    float3 N;
+    float3 V;
+    float3 baseColor;
+    float  roughness;     // perceptual
+    float  metallic;
+    float  ao;
+    float  reflectance;   // dielectric F0 knob, 0.5 = the usual 4%
+    float  sss;           // 0 opaque, 1 skin
+    float  curvature;     // 1/metres, measured from the shading normal
+};
+
+Surface makeSurface(float3 N, float3 worldPos, float3 baseColor,
+                    float roughness, float metallic, float ao)
+{
+    Surface s;
+    s.N = normalize(N);
+    s.V = normalize(gCamPos.xyz - worldPos);
+    s.baseColor = baseColor;
+    s.roughness = clamp(roughness, 0.045, 1.0);   // below this GGX aliases badly
+    s.metallic  = saturate(metallic);
+    s.ao        = saturate(ao);
+    s.reflectance = 0.5;
+    s.sss = 0.0;
+
+    // Curvature straight off the derivatives: how fast the normal turns per
+    // metre of surface. It costs two fwidth calls and is what lets one lookup
+    // table serve a nose, a cheek and a forehead, which curve very differently.
+    s.curvature = length(fwidth(s.N)) / max(length(fwidth(worldPos)), 1e-5);
+    return s;
+}
+
+float3 diffuseColorOf(Surface s) { return s.baseColor * (1.0 - s.metallic); }
+
+float3 f0Of(Surface s)
+{
+    float dielectric = 0.16 * s.reflectance * s.reflectance;
+    return lerp(dielectric.xxx, s.baseColor, s.metallic);
+}
+
+// ------------------------------------------------------------ direct light --
+float3 directLight(Surface s, float3 L, float3 lightColor, float shadow)
+{
+    float3 H = normalize(s.V + L);
+    float rawNoL = dot(s.N, L);
+    float NoL = saturate(rawNoL);
+    // Skin still returns light a little past the terminator, so the usual early
+    // out on N.L would cut off the exact band the effect exists to produce.
+    if (shadow <= 0.0) return 0.0;
+    if (NoL <= 0.0 && s.sss <= 0.0) return 0.0;
+
+    float NoV = abs(dot(s.N, s.V)) + 1e-5;
+    float NoH = saturate(dot(s.N, H));
+    float LoH = saturate(dot(L, H));
+
+    float alpha = s.roughness * s.roughness;
+    float3 f0 = f0Of(s);
+    float3 Fr = D_GGX(NoH, alpha) * V_SmithGGXCorrelated(NoV, NoL, alpha) * F_Schlick(LoH, f0);
+    // One bounce between microfacets is all GGX integrates. The rest of the
+    // energy never comes back, and a rough metal goes dark because of it.
+    // The LUT already knows how much a perfect mirror returns at this view
+    // and roughness; what is missing is put back on the lobe. A dielectric
+    // barely moves - its F0 is four percent - which is why cloth stays put
+    // and a gunmetal barrel does not.
+    float2 dfg = gBrdfLut.SampleLevel(gIblSamp, float2(NoV, s.roughness), 0).rg;
+    float Ess = saturate(dfg.x + dfg.y);
+    Fr *= 1.0 + f0 * (1.0 / max(Ess, 0.20) - 1.0);
+    float3 Fd = diffuseColorOf(s) * Fd_Burley(NoV, NoL, LoH, s.roughness);
+
+    // The scattering table REPLACES N.L on the diffuse term - it already is the
+    // cosine falloff, only integrated through skin. Specular is untouched: an
+    // oily highlight sits on the surface and never goes under it.
+    float3 diffuseFall = NoL.xxx;
+    if (s.sss > 0.0)
+    {
+        float2 uv = float2(rawNoL * 0.5 + 0.5,
+                           saturate(s.curvature / PM_SSS_MAX_CURVATURE));
+        float3 wrapped = gSssLut.SampleLevel(gIblSamp, uv, 0).rgb;
+        diffuseFall = lerp(diffuseFall, wrapped, s.sss);
+    }
+
+    return (Fd * diffuseFall + Fr * NoL) * lightColor * shadow;
+}
+
+// ---------------------------------------------------------------- lights ----
+#define PM_MAX_LIGHTS 32
+
+struct PunctualGPU
+{
+    float4 posRange;   // xyz position, w range
+    float4 color;      // rgb colour, w intensity
+    float4 dirInner;   // xyz spot direction, w cos(inner)
+    float4 cone;       // x cos(outer), y 1 if spot
+};
+
+#define PM_MAX_SPOT_SHADOWS 8
+#define PM_MAX_POINT_SHADOWS 4
+#define PM_POINT_SHADOW_SIZE 512.0
+
+// Shadow atlas for the spot lights, one tile per shadowed lamp. t6 belongs to
+// the prepass geometry the particle pass reads for soft intersection.
+Texture2D gSpotShadow : register(t7);
+// One cube per shadowed point light. A cube rather than six atlas tiles for
+// one reason above all: the filter taps of a pixel near a face edge cross onto
+// the neighbouring face, and only the hardware cube path knows how to follow
+// them there. In an atlas they walk into whatever lamp was packed next door.
+TextureCubeArray gPointShadow : register(t9);
+
+cbuffer CBLights : register(b8)
+{
+    float4 gLightCount;
+    PunctualGPU gLights[PM_MAX_LIGHTS];
+    row_major float4x4 gSpotViewProj[PM_MAX_SPOT_SHADOWS];
+    float4 gSpotAtlas[PM_MAX_SPOT_SHADOWS];   // xy uv offset, zw uv scale
+    float4 gPointNearFar[PM_MAX_POINT_SHADOWS];   // x near, y far
+};
+
+// Inverse square, windowed to zero at the light's range. The falloff of a real
+// point light never reaches zero, so some cutoff is unavoidable; without the
+// window the light would visibly pop off as a surface crosses the boundary.
+float distanceAttenuation(float d2, float range)
+{
+    float inv = 1.0 / max(d2, 1e-4);
+    float t = saturate(d2 / (range * range));
+    float window = saturate(1.0 - t * t);
+    return inv * window * window;
+}
+
+// One tile of the atlas, sampled with the same comparison sampler the cascades
+// use. Normal offset again rather than a depth bias, for the same reason: a bias
+// big enough to kill the acne would lift the shadow off the feet.
+float spotShadowFactor(int slot, float3 worldPos, float3 N)
+{
+    float4 lp = mul(float4(worldPos + N * 0.035, 1.0), gSpotViewProj[slot]);
+    if (lp.w <= 0.0) return 1.0;
+    float3 sp = lp.xyz / lp.w;
+    if (sp.z <= 0.0 || sp.z >= 1.0) return 1.0;
+
+    float2 uv = float2(sp.x * 0.5 + 0.5, -sp.y * 0.5 + 0.5);
+    if (any(uv < 0.0) || any(uv > 1.0)) return 1.0;
+    uv = gSpotAtlas[slot].xy + uv * gSpotAtlas[slot].zw;
+
+    // The taps are scaled by the tile, not the atlas, or the filter would be
+    // four times wider than intended and reach into the neighbouring lamp.
+    float2 step = gSpotAtlas[slot].zw * (1.4 / SHADOW_SIZE);
+    float s = 0.0;
+    [unroll] for (int i = 0; i < 8; ++i)
+        s += gSpotShadow.SampleCmpLevelZero(gShadowSamp, uv + kPoisson[i * 2] * step,
+                                            sp.z - 0.0012);
+    return s * 0.125;
+}
+
+
+// A point light's shadow. The direction from the lamp to the pixel is the whole
+// lookup - no matrix, because all six faces share one projection and differ
+// only in which axis they call forward.
+float pointShadowFactor(int slot, float3 worldPos, float3 N, float3 lightPos)
+{
+    float3 d = worldPos + N * 0.035 - lightPos;
+    float zn = gPointNearFar[slot].x;
+    float zf = gPointNearFar[slot].y;
+
+    // The dominant axis IS the view depth of whichever face this direction
+    // lands on, which is what lets one line of arithmetic stand in for six
+    // projection matrices.
+    float3 a = abs(d);
+    float zview = max(a.x, max(a.y, a.z));
+    if (zview <= zn || zview >= zf) return 1.0;
+
+    // Bias in METRES and then project, rather than biasing the projected value.
+    // A constant offset in post-projection depth means half a millimetre at the
+    // far plane and several metres at the near one, which is how a lamp ends up
+    // with clean shadows across the room and acne directly under it.
+    float slope = 1.0 - saturate(dot(N, normalize(-d)));
+    float zb = zview + 0.02 + zview * (0.006 + 0.05 * slope);
+    float ref = zf * (1.0 - zn / zb) / (zf - zn);
+
+    float3 nd = d / max(length(d), 1e-5);
+    float3 up = (abs(nd.y) > 0.95) ? float3(1, 0, 0) : float3(0, 1, 0);
+    float3 u = normalize(cross(up, nd));
+    float3 v = cross(nd, u);
+    // Two texels of a face, expressed as an angle off the centre direction.
+    float r = 2.0 / PM_POINT_SHADOW_SIZE;
+
+    float sum = 0.0;
+    [unroll] for (int i = 0; i < 8; ++i)
+    {
+        float3 o = nd + (u * kPoisson[i * 2].x + v * kPoisson[i * 2].y) * r;
+        sum += gPointShadow.SampleCmpLevelZero(gShadowSamp, float4(o, (float)slot), ref);
+    }
+    return sum * 0.125;
+}
+
+float3 evalPunctualLights(Surface s, float3 worldPos)
+{
+    float3 sum = 0.0;
+    int n = min((int)gLightCount.x, PM_MAX_LIGHTS);
+
+    for (int i = 0; i < n; ++i)
+    {
+        float3 toL = gLights[i].posRange.xyz - worldPos;
+        float  d2  = dot(toL, toL);
+        float  range = gLights[i].posRange.w;
+        if (d2 >= range * range) continue;
+
+        float d = sqrt(max(d2, 1e-8));
+        float3 L = toL / d;
+
+        float atten = distanceAttenuation(d2, range);
+
+        if (gLights[i].cone.y > 0.5)
+        {
+            // Smooth cone edge between the inner and outer angles. Squared so
+            // the penumbra of a spot falls off like light, not like a ramp.
+            float cd = dot(-L, gLights[i].dirInner.xyz);
+            float outer = gLights[i].cone.x;
+            float t = saturate((cd - outer) / max(gLights[i].dirInner.w - outer, 1e-4));
+            atten *= t * t;
+        }
+        if (atten <= 1e-5) continue;
+
+        // Lights that were given a map this frame cast; the rest, which are the
+        // far and the faint ones, still light the scene but shine through walls.
+        float shadow = 1.0;
+        int slot = (int)gLights[i].cone.z;
+        if (slot >= 0) shadow = spotShadowFactor(slot, worldPos, s.N);
+        int pslot = (int)gLights[i].cone.w;
+        if (pslot >= 0)
+            shadow = pointShadowFactor(pslot, worldPos, s.N, gLights[i].posRange.xyz);
+        if (shadow <= 0.0) continue;
+
+        sum += directLight(s, L, gLights[i].color.rgb * gLights[i].color.w, shadow) * atten;
+    }
+    return sum;
+}
+
+// --------------------------------------------------------------------- IBL --
+// Rough surfaces should not take a sharp reflection of the sky through a crease
+// that the diffuse AO already darkened. Lagarde's approximation, which folds
+// roughness in so that mirrors stay unoccluded.
+float specularAO(float NoV, float ao, float roughness)
+{
+    return saturate(pow(NoV + ao, exp2(-16.0 * roughness - 1.0)) - 1.0 + ao);
+}
+
+// The mirror ray is the right lookup only for a smooth surface. A rough lobe
+// is centred closer to the normal, so sampling the mirror direction makes
+// concrete and cloth reflect the horizon when they should be reflecting the
+// sky above them. Frostbite's dominant direction, exact at roughness 0.
+float3 specularDominantDir(float3 N, float3 R, float roughness)
+{
+    float smoothness = saturate(1.0 - roughness);
+    float factor = smoothness * (sqrt(smoothness) + roughness);
+    return normalize(lerp(N, R, factor));
+}
+
+float3 evalIBL(Surface s)
+{
+    float NoV = saturate(dot(s.N, s.V));
+    float3 R  = reflect(-s.V, s.N);
+
+    float3 irradiance = gIrradiance.SampleLevel(gIblSamp, s.N, 0).rgb;
+
+    // Split sum, then the multi-scatter term the single integral left on the
+    // table (Fdez-Aguera). FssEss is one bounce. Ess is that same integral
+    // for a perfect mirror, so 1-Ess is the energy that bounced again.
+    float  lod = s.roughness * max(gIblParams.x - 1.0, 0.0);
+    float3 Rd  = specularDominantDir(s.N, R, s.roughness);
+    float3 pre = gSpecular.SampleLevel(gIblSamp, Rd, lod).rgb;
+    float3 f0  = f0Of(s);
+    float2 dfg = gBrdfLut.SampleLevel(gIblSamp, float2(NoV, s.roughness), 0).rg;
+    float3 FssEss = f0 * dfg.x + dfg.y;
+    float  Ess = saturate(dfg.x + dfg.y);
+    float  Ems = 1.0 - Ess;
+    float3 Favg = f0 + (1.0 - f0) * (1.0 / 21.0);
+    float3 Fms = FssEss * Favg / max(1.0 - Favg * Ems, 1e-4);
+    float3 specAlbedo = FssEss + Fms * Ems;
+    float3 specular = pre * specAlbedo;
+
+    // Whatever the specular lobe already carried away is not also diffuse.
+    // Without this a glossy dielectric keeps a full sky diffuse AND a full
+    // sky reflection, and the edge goes milky instead of dark-body-plus-glint.
+    float3 kD = saturate(1.0 - specAlbedo);
+    float3 diffuse = diffuseColorOf(s) * irradiance * (s.ao * kD);
+
+    return (diffuse + specular * specularAO(NoV, s.ao, s.roughness)) * gIblParams.y;
+}
+
+// -------------------------------------------------------------- detail -----
+// Procedural detail maps, one slice per material class (see Textures.cpp).
+//   rg  tangent space normal xy      b  roughness delta      a  cavity
+Texture2DArray gDetail     : register(t4);
+SamplerState   gDetailSamp : register(s2);
+
+// Screen space occlusion from the depth prepass: r = ambient occlusion,
+// g = contact shadow. Read by pixel, never filtered - it is already at full
+// resolution and already blurred.
+Texture2D gScreenAO : register(t5);
+
+// Perturbs the shading normal and modulates roughness and occlusion from the
+// detail map. This is where a lofted tube stops reading as a tube: the geometry
+// has no micro structure at all, so every crease, pore and thread on the whole
+// character comes from here.
+float3 applyDetail(float3 N, float3 T, float handedness, float2 uv,
+                   float slice, float tiles, float strength,
+                   inout float roughness, inout float ao)
+{
+    if (strength <= 0.0) return N;
+
+    float4 d = gDetail.Sample(gDetailSamp, float3(uv * tiles, slice));
+
+    // Gram-Schmidt: normals are recomputed after the mesh is lofted, so the
+    // stored tangent is not exactly perpendicular to the one being shaded with.
+    T = normalize(T - N * dot(N, T));
+    float3 B = cross(N, T) * handedness;
+
+    float2 nxy = (d.rg * 2.0 - 1.0) * strength;
+    float  nz  = sqrt(saturate(1.0 - dot(nxy, nxy)));
+    float3 Nd  = normalize(nxy.x * T + nxy.y * B + nz * N);
+
+    roughness = saturate(roughness + (d.b - 0.5) * 0.45 * strength);
+    ao       *= lerp(1.0, d.a, strength);
+    return Nd;
+}
+
+// ---- scanned surfaces ----
+// A photographed surface, three textures wide: colour, tangent space normal,
+// and occlusion/roughness/metalness packed into one. They sit here rather than
+// beside gDetail because they replace it rather than extend it - a surface that
+// has a real roughness map has no business also being given a procedural one.
+Texture2D gSurfAlbedo : register(t10);
+Texture2D gSurfNormal : register(t11);
+Texture2D gSurfOrm    : register(t12);
+
+// Returns the perturbed normal and folds the rest into the values passed in.
+// `uv` is in METRES, the same as the detail path, so one surface keeps its real
+// world scale across a mesh of any size.
+//
+// Walls and ground author a close-up scale (a real brick, a real cobble).
+// Past twenty metres that scale is smaller than a pixel, the mips average
+// it to mud, and the house reads as a crate. Stretching the UV made that
+// worse - one brick, one colour. Clamp the mip instead so the joint
+// survives as a grid. `wpos` is kept so a later pass can still key off
+// distance; the scale itself stays authored.
+// Fine scans (cloth, bark, leaves) use the same clamp; they already
+// tile fine enough that lod 2 is still a leaf, not a poster.
+float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos,
+                    inout float3 baseColor, inout float roughness,
+                    inout float metallic, inout float ao)
+{
+    if (gSurface.z < 0.5) return N;
+    float2 st = uv * gSurface.x;
+    float far = saturate((distance(gCamPos.xyz, wpos) - 14.0) / 40.0);
+    int maps = (int)(gSurface.w + 0.5);
+    // z == 1 replaces. z >= 1.5 modulates: the extra above 2 is the scan's
+    // own mean brightness, so a white cotton map does not bleach a blue shirt
+    // and a red brick map does not repaint every brownstone the same red.
+    bool modulate = gSurface.z > 1.5;
+    float mean = modulate ? max(gSurface.z - 2.0, 0.005) : 1.0;
+    // A 1K scan fifty metres away wants mip 6: one colour, the house is a
+    // crate. Never blur past the scale a joint still lives at. Closer in
+    // the cap is looser so a wall at twenty metres is not a shimmering
+    // grid; from the fountain it is the grid or it is a crate.
+    float lodCap = lerp(3.2, 1.50, far);
+    float lod = min(gSurfAlbedo.CalculateLevelOfDetail(gDetailSamp, st), lodCap);
+
+    // Default is REPLACE: whatever the mesh was carrying was a stand-in for
+    // exactly this measurement, and multiplying the two counts the surface's
+    // own darkness twice - which is subtle enough to be mistaken for the
+    // lighting being wrong. Modulate is the other contract: the mesh owns
+    // the colour (paint, brick tint, a shirt) and the scan owns the variation.
+    if (maps & 1)
+    {
+        float3 c = gSurfAlbedo.SampleLevel(gDetailSamp, st, lod).rgb;
+        if (modulate)
+        {
+            float3 ratio = c / mean;
+            // Walls need the mortar punched up; a dark leaf scan needs the
+            // opposite or one bright leaf becomes a poster on a black card.
+            if (gSurface.x < 2.2)
+            {
+                ratio = (ratio - 1.0) * lerp(1.45, 2.15, far) + 1.0;
+                // A storey is what the eye uses at fifty metres when the
+                // brick itself is smaller than a pixel. Walls only: a
+                // path at y=0 would pick up a phantom band.
+                if (abs(N.y) < 0.40)
+                {
+                    float storey = frac(wpos.y * (1.0 / 2.20));
+                    float band = smoothstep(0.00, 0.06, storey) *
+                                 smoothstep(0.16, 0.08, storey);
+                    baseColor *= lerp(1.0, 0.78, band * lerp(0.25, 0.85, far));
+                }
+            }
+            else
+                ratio = clamp(ratio, 0.42, 2.05);
+            baseColor *= ratio;
+        }
+        else
+        {
+            baseColor = c;
+        }
+    }
+
+    if (maps & 4)
+    {
+        float3 orm = gSurfOrm.SampleLevel(gDetailSamp, st, lod).rgb;
+        ao *= orm.r;
+        // The map replaces the material's roughness rather than nudging it. A
+        // scan measured this surface; the number in the material was a guess.
+        roughness = orm.g;
+        metallic = max(metallic, orm.b);
+    }
+
+    if (maps & 2)
+    {
+        // Gram-Schmidt for the same reason the detail path does it: the stored
+        // tangent is not exactly perpendicular to the normal being shaded with.
+        T = normalize(T - N * dot(N, T));
+        float3 B = cross(N, T) * handedness;
+        float2 nxy = (gSurfNormal.SampleLevel(gDetailSamp, st, lod).rg * 2.0 - 1.0) * gSurface.y;
+        float  nz  = sqrt(saturate(1.0 - dot(nxy, nxy)));
+        N = normalize(nxy.x * T + nxy.y * B + nz * N);
+    }
+    return N;
+}
+
+
+// The same three maps again, but as ARRAYS indexed by material slice. This is
+// how the character wears real surfaces: it is one mesh and one draw call, and
+// every vertex already carries which material it is, so a scan per slice costs
+// one array index rather than splitting the body into five meshes.
+Texture2DArray gSliceAlbedo : register(t13);
+Texture2DArray gSliceNormal : register(t14);
+Texture2DArray gSliceOrm    : register(t15);
+
+float3 applySliceSurface(float3 N, float3 T, float handedness, float2 uv, int slice,
+                         inout float3 baseColor, inout float roughness,
+                         inout float metallic, inout float ao, bool replaceColor)
+{
+    float4 p = gSlice[slice];
+    int maps = (int)(p.z + 0.5);
+    if (maps == 0) return N;
+
+    float3 st = float3(uv * p.x, (float)slice);
+
+    // Cloth keeps the mesh colour and takes only the weave. Bare skin is the
+    // photograph: the albedo replaces the vertex colour. Lips and gums pass
+    // replaceColor false so they stay the colour they were painted.
+    float lod = min(gSliceAlbedo.CalculateLevelOfDetail(gDetailSamp, st), 2.6);
+    if (maps & 1)
+    {
+        float3 alb = gSliceAlbedo.SampleLevel(gDetailSamp, st, lod).rgb;
+        if (replaceColor)
+            baseColor = alb;
+        else
+            baseColor *= clamp(alb / max(p.w, 0.005), 0.55, 1.65);
+    }
+
+    if (maps & 4)
+    {
+        float3 orm = gSliceOrm.SampleLevel(gDetailSamp, st, lod).rgb;
+        ao *= orm.r;
+        roughness = orm.g;
+        metallic = max(metallic, orm.b);
+    }
+
+    if (maps & 2)
+    {
+        T = normalize(T - N * dot(N, T));
+        float3 B = cross(N, T) * handedness;
+        float2 nxy = (gSliceNormal.SampleLevel(gDetailSamp, st, lod).rg * 2.0 - 1.0) * p.y;
+        float  nz  = sqrt(saturate(1.0 - dot(nxy, nxy)));
+        N = normalize(nxy.x * T + nxy.y * B + nz * N);
+    }
+    return N;
+}
+
+// ------------------------------------------------------------ the shading ---
+// One entry point for every opaque surface in the engine. The old version took
+// a specular power and an amount; this one takes the material, and the ambient
+// it adds is the actual sky rather than a hemisphere guess.
+float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
+                    float roughness, float metallic, float ao, float2 pixel,
+                    float sss)
+{
+    // Ambient occlusion multiplies the sky term; the contact shadow multiplies
+    // the sun. They are deliberately not the same channel - occluding direct
+    // light with AO is the classic mistake that makes a scene look muddy.
+    float2 screen = gScreenAO.Load(int3((int2)pixel, 0)).rg;
+    ao *= screen.r;
+
+    Surface s = makeSurface(N, worldPos, baseColor, roughness, metallic, ao);
+    s.sss = saturate(sss);
+
+    float ndl = saturate(dot(s.N, gLightDir.xyz));
+    float sh  = shadowFactor(worldPos, s.N, ndl) * screen.g;
+
+    float3 c = directLight(s, gLightDir.xyz, gLightColor.rgb, sh);
+    c += evalIBL(s);
+    // Lamps are not the sky. Ambient occlusion is "how much sky is blocked";
+    // multiplying a headlight by it is what muddies a night street. Their own
+    // shadow maps already decide whether the lamp reaches this pixel.
+    c += evalPunctualLights(s, worldPos);
+
+    // Lightning: a flat, shadowless burst from above. Not a light in the BRDF
+    // sense - it is over in two frames and reads as a flash, not a source.
+    c += diffuseColorOf(s) * gWet.z * float3(0.55, 0.60, 0.75)
+       * (0.45 + 0.55 * saturate(s.N.y * 0.5 + 0.5));
+
+    // If this surface is under the sea, the water above it has already filtered
+    // the light that got here - and focused it into caustics on the way.
+    c = applyWaterLight(c, worldPos, s.N, ndl * sh);
+
+    return c;
+}
+
+#endif

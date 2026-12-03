@@ -1,0 +1,43 @@
+# Build output
+build/
+build_*/
+build2/
+.vs/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.exe
+
+# Screenshots and scratch output
+*.bmp
+/shot*.png
+/*.log
+/scratch/
+
+# Third-party texture scans, downloaded by tools/fetch_assets.ps1 (CC0, ambientCG).
+# Re-runnable, so they are not kept in history.
+assets/_dl/
+assets/asphalt031/
+assets/bark001/
+assets/bricks092/
+assets/concrete034/
+assets/fabric062/
+assets/fabric077/
+assets/facade018a/
+assets/grass001/
+assets/ground037/
+assets/leaf001/
+assets/leather011/
+assets/metal032/
+assets/paintedmetal012/
+assets/pavingstones070/
+assets/plaster001/
+assets/plastic001/
+assets/rock023/
+assets/rubber004/
+assets/wood048/
+
+# Forge cache (compiled shaders, draft bakes)
+forge/.cache/

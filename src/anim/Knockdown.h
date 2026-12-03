@@ -1,0 +1,207 @@
+// =============================================================================
+//  Knockdown.h - losing your balance, hitting the ground, and getting back up.
+//
+//  A body that loses its balance is not an animation, it is a falling object:
+//  an inverted pendulum pivoting about its own feet. Gravity does the work,
+//  the hit only sets the initial angular velocity, and how long the fall takes
+//  therefore depends on how hard it was - a shoulder barge topples slowly, a
+//  car takes the legs out instantly. Nothing here is keyed to a clock.
+//
+//  But most hits do NOT put a person on the ground, and the interesting part
+//  is why. A standing person is an unstable pendulum that stays up by moving
+//  its feet, so a hit starts a race: the centre of mass falls away from the
+//  support, and the feet run to get back underneath it. There is a point on
+//  the ground - the capture point, com + comVel / sqrt(g/l) - where a foot
+//  planted now brings the body exactly to rest. Reach it and you stagger a few
+//  steps and walk away; miss it and nothing you do stops the fall.
+//
+//  That race is the whole difference between a stagger and a knockdown, and it
+//  is what decides it here: no threshold constant, no "was it a big hit". A
+//  short person with a short step loses a race a tall one wins. Take somebody
+//  at the shins and there is no race at all - the feet are gone.
+//
+//  Getting up is the part that cannot be physics: standing up is a decision,
+//  not a consequence. So the rise is a scripted PATH rather than a scripted
+//  pose - tilt, crouch and where the feet end up - and everything on top of it
+//  (spine, arms, legs) runs through the same critically damped springs the
+//  gait uses, so the body carries its own weight through the move.
+//
+//  The solver owns the body while it is off balance: it writes the position
+//  back through `Character::teleport`, because a body being carried by its own
+//  momentum is no longer following a movement controller.
+// =============================================================================
+#pragma once
+#include <cstdint>
+#include "Skeleton.h"
+#include "../game/Character.h"
+#include "../game/Physique.h"
+
+namespace pm {
+
+enum class FallPhase { None, Stagger, Falling, Down, Rising };
+
+// What a hit actually did. The caller usually only cares whether the body is
+// still on its feet, but a stagger is worth knowing about: it is the hit that
+// nearly worked.
+enum class HitResult { None, Stagger, Fall };
+
+struct KnockdownConfig {
+    // The rod that tips over: feet to crown. Its length sets how fast a body
+    // falls, through 3g/2L, and nothing else needs tuning for that.
+    float bodyLength    = 1.79f;
+    float mass          = 73.7f;   // kg - what turns an impulse into a speed
+    float comHeight     = 0.552f;  // centre of mass, as a fraction of the length:
+                                   // the pivot the hit's lever arm is measured from
+    float contactAngle  = 1.38f;   // rad, where a shoulder or hip reaches the ground
+    float lieHeight     = 0.16f;   // how far off the ground a lying body sits
+    float slideFromHit  = 0.60f;   // share of the hit speed the feet take with them
+    float carryOwnSpeed = 0.80f;   // ... and of the speed the body already had
+    float groundDrag    = 4.5f;    // m/s^2 a sliding body sheds
+    float bounce        = 0.16f;   // how much of the impact comes back
+    float restMin       = 0.55f;   // seconds lying still before trying to rise
+    float restMax       = 1.60f;
+    float riseTime      = 1.85f;   // seconds from lying to standing
+    float minKnockSpeed = 1.6f;    // under this knock() calls it a shove, not a fall
+
+    // --- staying on your feet ---
+    float minStaggerSpeed = 0.55f; // under this a hit is absorbed without a step
+    float stepSpeed       = 2.60f; // how fast the support can travel, m/s at 1.79 m
+    float staggerTravel   = 0.90f; // ... and how far it may, as a fraction of height
+    float sweepHeight     = 0.35f; // a hit below this share of the body is a sweep:
+                                   // there is no recovery step to take
+};
+
+class Knockdown {
+public:
+    void init(HumanRig* rig, uint32_t seed = 1u);
+    void reset();
+
+    // The body doing the falling. A pendulum's period is set by its length, so
+    // this is what makes a small person go down quickly and a tall one slowly,
+    // and the mass is what turns an impulse into a change of speed.
+    void setBody(const Physique& p);
+
+    // `dv` is the velocity change the hit gave the body (world, m/s) and
+    // `height` is where it landed, metres above the ground - a hit at the knees
+    // spins the body far harder than the same hit at the chest. This entry
+    // point does NOT run the balance race: it is for the things that simply
+    // take your feet away - a car, a tackle at a sprint. Returns false if it
+    // was not even enough for that.
+    bool knock(Character& body, const Vec3& dv, float height);
+
+    // A hit measured the way a hit actually arrives: an impulse in kg*m/s, at
+    // a height. The same shoulder that flattens a 50 kg body barely moves a
+    // 100 kg one, so the mass belongs here rather than at every call site.
+    // Whether the body goes down is decided by the race, not by this function.
+    HitResult hit(Character& body, const Vec3& impulse, float height);
+
+    // Balance lost with nobody to blame: a kerb, a step, somebody already
+    // lying on the pavement. The body pitches forward at whatever speed it was
+    // already travelling, so tripping at a sprint is a very different event
+    // from tripping at a walk. `strength` 0..1 scales how badly.
+    HitResult trip(Character& body, float strength);
+
+    // A moving thing arrived: a bumper, a crate, a body. Slow enough and
+    // the feet still have a race to run (a parking nudge is a stagger, not
+    // the pavement). Fast enough and the feet are simply gone.
+    HitResult strike(Character& body, const Vec3& dv, float height);
+
+    bool      active() const { return m_phase != FallPhase::None; }
+    bool      staggering() const { return m_phase == FallPhase::Stagger; }
+    bool      grounded() const { return m_phase == FallPhase::Down ||
+                                        m_phase == FallPhase::Rising; }
+    FallPhase phase()  const { return m_phase; }
+    float     tilt()   const { return m_tilt; }      // rad from upright
+    float     riseFrac() const { return m_rise; }    // 0..1 through the get up
+
+    // How hard the body last met the ground, m/s at the shoulder. Whoever owns
+    // the health reads it when the body lands: hitting the pavement hurts, and
+    // being put there by a car hurts more than tripping over a kerb.
+    float     landingSpeed() const { return m_landing; }
+
+    // True on the single frame the body reached the ground. Clears itself.
+    bool      consumeLanded() { bool l = m_landed; m_landed = false; return l; }
+
+    // Stay on the ground. Shock, blood, a hospital gurney: the body is
+    // not choosing to get up, so a rise that already started is put
+    // back down and a stagger is lost.
+    void holdDown();
+
+    // Health a landing at this shoulder speed is worth. A trip onto dirt is
+    // a bruise; a car dump onto the pavement is a hospital visit. Zero if
+    // the arrival was nothing.
+    static float landHurt(float landingSpeed) {
+        if (landingSpeed <= 1.8f) return 0.0f;
+        return 4.0f + 22.0f * saturate((landingSpeed - 1.8f) / 6.0f);
+    }
+
+    // Advances the stagger, the fall, the settle and the rise, writes the
+    // body's position back through the controller and fills the pose.
+    void update(float dt, Character& body, Pose& pose);
+
+    // The same (user, x, z) height the gait already reads. Without it a
+    // fall is a fall on a plane at Character::groundHeight(), so a body
+    // that starts on a roof lands on that roof, but one that slides onto
+    // a beach stays at the height it fell from. The callback is what
+    // lets the pivot follow the ground it is actually on.
+    using HeightFn = float (*)(void* user, float x, float z);
+    void setHeightQuery(HeightFn fn, void* user) { m_heightFn = fn; m_heightUser = user; }
+    // A crate lid under (x, z), or a very low number if there is none.
+    // A fall that started on a box stays on it; a slide off it finds the street.
+    void setLidQuery(HeightFn fn, void* user) { m_lidFn = fn; m_lidUser = user; }
+
+    KnockdownConfig cfg;
+
+private:
+    float rnd01();
+    void  buildPose(float dt, Pose& pose);
+    void  aimFall(const Vec3& hitDir, float lever, float yaw);
+    void  beginFall(Character& body, const Vec3& hitDir, float speed, float lever);
+    void  slideStep(float dt, Character& body);
+    void  updateStagger(float dt, Character& body);
+    void  followGround(Character& body);
+    float groundAt(const Character& body, float x, float z) const;
+    Vec3  sampleNormal(const Character& body, float x, float z) const;
+    bool  crownHits(const Character& body) const;
+    Vec3  visualUp() const;
+    Vec3  lieDir() const;
+    float comLength() const { return cfg.bodyLength * cfg.comHeight; }
+    float stepSpeed() const { return cfg.stepSpeed * std::sqrt(cfg.bodyLength / 1.79f); }
+
+    HumanRig* m_rig = nullptr;
+    FallPhase m_phase = FallPhase::None;
+    HeightFn  m_heightFn = nullptr;
+    void*     m_heightUser = nullptr;
+    HeightFn  m_lidFn = nullptr;
+    void*     m_lidUser = nullptr;
+    Vec3      m_groundN = Vec3(0, 1, 0);
+
+    Vec3  m_pivot;        // the ground point the body turns about
+    Vec3  m_written;      // what we last wrote, to notice outside pushes
+    Vec3  m_fallDir;      // where the crown is heading, horizontal
+    Vec3  m_slide;        // the pivot's own velocity along the ground
+    Vec3  m_standPos;     // where the feet end up once it is back on them
+    float m_yaw = 0.0f;
+    float m_tilt = 0.0f, m_tiltVel = 0.0f;
+    float m_lift = 0.0f;
+    float m_crouch = 0.0f;
+    float m_timer = 0.0f, m_restTime = 1.0f, m_rise = 0.0f;
+    float m_landing = 0.0f;
+    bool  m_landed = false;
+    bool  m_faceDown = true;
+
+    // --- the balance race ---
+    float m_comX = 0.0f;       // centre of mass ahead of the support, metres
+    float m_comVel = 0.0f;     // ... and how fast it is getting away
+    float m_footTravel = 0.0f; // how much ground the feet have already bought
+    float m_stepCycle = 0.0f;  // 0..1, which foot is under the body right now
+
+    // Posture channels, all critically damped so the limbs never snap.
+    Spring1 m_spine, m_head, m_armRaise, m_armSpread, m_elbow;
+    Spring1 m_hip, m_knee, m_legSpread, m_crouchSpring;
+    Spring1 m_stagger;         // 0..1, how much of the balance pose is showing
+
+    uint32_t m_rng = 1u;
+};
+
+} // namespace pm

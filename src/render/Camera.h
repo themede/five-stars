@@ -1,0 +1,122 @@
+// =============================================================================
+//  Camera.h - third person camera on a spring arm.
+//  The focus point leads the character, the arm lengthens and the FOV widens
+//  with speed, and the camera slowly settles behind the character while running.
+//  A world trace, if one is provided, shortens the arm before it goes through
+//  a wall; orbit locks and look-at are applied inside the update so a scripted
+//  face shot is not a frame late.
+// =============================================================================
+#pragma once
+#include "../core/Math.h"
+#include "../game/Character.h"
+
+namespace pm {
+
+class ThirdPersonCamera {
+public:
+    // Segment trace used to keep the boom out of walls. `tHit` is metres from
+    // `from` along the segment - the same convention IWorld::trace uses. Return
+    // false when the segment is clear. Characters are the caller's problem:
+    // ignore the player and anyone else the boom should be allowed to clip.
+    using TraceFn = bool (*)(void* user, const Vec3& from, const Vec3& to, float& tHit);
+
+    void init(const CharacterState& cs);
+    void update(const CharacterState& cs, float mouseDX, float mouseDY, float wheel, float dt);
+
+    // Recoil handed over by the weapon. Positive pitch kicks the view upwards;
+    // the weapon's own recovery arrives later as a negative delta.
+    void addAimPunch(float pitchRad, float yawRad) { m_pitch -= pitchRad; m_yaw = wrapPi(m_yaw + yawRad); }
+
+    // Snap the boom to an orbit. A scripted face shot calls lockOrbit so the
+    // mouse and the auto-align cannot walk it off that angle the same frame.
+    void setOrbit(float yawRad, float pitchRad);
+    void lockOrbit(float yawRad, float pitchRad);
+    void unlockOrbit() { m_orbitLocked = false; }
+    bool orbitLocked() const { return m_orbitLocked; }
+
+    // Point the boom so the camera looks from the follow target toward `world`.
+    void lookAt(const Vec3& world);
+
+    // 0 = free third person, 1 = fully shouldered. Pulls the arm in, moves the
+    // shoulder offset across and narrows the FOV by the optic magnification.
+    void setAim(float adsFrac, float zoom) { m_ads = saturate(adsFrac); m_zoom = std::max(zoom, 0.05f); }
+    float aimFrac() const { return m_ads; }
+
+    // Rate of view rotation, rad/s - the weapon uses it to drive sway.
+    float lookRate() const { return m_lookRate; }
+
+    // Snap the arm to a length. The zoom wheel owns this the rest of the time,
+    // but a person and a car do not want the same arm, so swapping what the
+    // camera follows has to be able to say so. The visible length still damps.
+    void setArmLength(float d) { m_distBase = clampf(d, minDistance, maxDistance); }
+
+    // Drop the springs so the next frame is already this arm, focus and lens.
+    // A portrait that eases in from the chase distance is a different picture
+    // for the first second, which is the second a person looking at the
+    // window actually sees.
+    void snap(const CharacterState& cs);
+
+    void setCollider(TraceFn fn, void* user) { m_trace = fn; m_traceUser = user; }
+
+    Mat4 view() const;
+    Mat4 proj(float aspect) const;
+
+    Vec3 position() const { return m_pos; }
+    Vec3 forward()  const { return m_fwd; }
+    Vec3 right()    const { return m_right; }
+    Vec3 up()       const { return m_up; }
+    float fov()     const { return m_fov; }
+    float yaw()     const { return m_yaw; }
+    float pitch()   const { return m_pitch; }
+    // Metres from the lens to the focus point - what a follow-cam autofocus
+    // would report, and what the DOF pass wants instead of a guessed constant.
+    float focusDistance() const { return std::max(length(m_pos - m_focus.value), 0.05f); }
+    float armLength() const { return m_occlude; }
+
+    float sensitivity = 0.0028f;
+    // The lowest the camera may go. Zero plus a margin while the world was one
+    // flat plane; over the sea it is the bed, so the boom can follow a diver
+    // under the surface.
+    float floorHeight = 0.25f;
+    // Chest height of the follow target, before aim lift and focusLift.
+    float focusHeight = 1.34f;
+    // Lifts the focus point off the chest. Zero while playing; a face shot
+    // raises it to the head, because the boom otherwise frames a sternum.
+    float focusLift = 0.0f;
+    // Positive replaces the speed-based lens. Zero keeps the gameplay FOV.
+    float fovOverride = 0.0f;
+    // Metres along camera right, added to the aim point. A portrait uses it
+    // so the face is not pinned under the crosshair or the minimap.
+    float frameShift = 0.0f;
+    float minDistance = 1.4f;
+    float maxDistance = 8.0f;
+    // How far short of a hit the lens sits, so the near plane is not inside
+    // the wall the trace just found.
+    float collisionRadius = 0.22f;
+    // Camera-side walk bob. Zero in a car, on a locked orbit, or while aiming.
+    float bobScale = 1.0f;
+
+private:
+    void applyLook(float mdx, float mdy, const CharacterState& cs, float dt);
+    void rebuildBasis();
+    void placeArm(float dt);
+    void keepAboveFloor();
+
+    float m_yaw = 0.0f, m_pitch = 0.16f;
+    float m_dist = 3.6f, m_distBase = 3.4f, m_occlude = 3.6f;
+    float m_fov = 1.05f;
+    Vec3  m_pos, m_fwd, m_right, m_up;
+    Spring3 m_focus;
+    Spring1 m_fovSpring;
+    float m_idleTime = 0.0f;
+    float m_ads = 0.0f, m_zoom = 1.0f;
+    float m_lookRate = 0.0f;
+    float m_shoulder = 0.0f;
+    float m_bobPhase = 0.0f;
+    bool  m_orbitLocked = false;
+    float m_orbitYaw = 0.0f, m_orbitPitch = 0.16f;
+    TraceFn m_trace = nullptr;
+    void*   m_traceUser = nullptr;
+};
+
+} // namespace pm

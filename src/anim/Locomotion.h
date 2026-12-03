@@ -1,0 +1,305 @@
+// =============================================================================
+//  Locomotion.h - fully procedural third-person locomotion.
+//
+//  There are no animation clips. The gait is driven by distance travelled, feet
+//  are locked to the ground while planted (so there is no sliding at any speed),
+//  and the rest of the body is derived FROM the feet: the pelvis follows the
+//  support centre, the spine counter-rotates against the pelvis, the arms swing
+//  opposite the legs, and everything passes through critically damped springs so
+//  it carries inertia instead of snapping.
+//
+//  Layers, in evaluation order:
+//    1. gait timing            (cadence / stride / duty factor from speed)
+//    2. foot placement         (plant lock, predicted touchdown, swing arc)
+//    3. turn laterality        (outer/inner plants, no crossing, bowed swing)
+//    4. body derivation        (support centre, pelvic rotation, arm swing)
+//    5. posture               (lean, spine chain, neck/head, arms)
+//    6. leg IK                 (two-bone solve + heel/toe roll)
+// =============================================================================
+#pragma once
+#include <vector>
+#include "Skeleton.h"
+#include "../game/Character.h"
+#include "../world/Ground.h"
+
+namespace pm {
+
+struct LocoConfig {
+    // --- gait ---
+    float strideBase    = 0.75f;   // cycle length at zero speed
+    float stridePerSpeed= 0.44f;   // extra cycle length per m/s
+    float strideMax     = 4.20f;
+    float dutyWalk      = 0.640f;  // stance fraction, slow
+    float dutyRun       = 0.360f;  // stance fraction, fast
+
+    // How far a planted foot is allowed to travel backwards relative to the
+    // body before it must leave the ground. This is the constraint that keeps
+    // the legs inside their reach: exceed it and the IK has to drag the pelvis
+    // down into a crouch. Shorter contact at speed is also what creates the
+    // flight phase of a run.
+    float contactTravelSlow = 0.80f;
+    float contactTravelFast = 0.66f;
+    float footLeadFraction  = 0.42f;  // share of the contact travel spent ahead of the hip
+
+    float stepHeightMin = 0.055f;
+    float stepHeightMax = 0.320f;
+    float stanceWidth   = 0.020f;  // extra width on top of the hip width
+    float stanceNarrow  = 0.58f;   // feet converge toward the centre line when fast
+    float stanceMinHalf = 0.058f;  // never plant closer to the midline than this
+    float footSepMin    = 0.145f;  // minimum XZ gap between the two plants
+    float swingCircumduct = 0.060f;// outward bow of a swing, metres at mid-step
+    float turnStrideCut = 0.30f;   // how much a sharp turn shortens the cycle
+    float plantGuardFrac= 0.48f;   // keep laterality for this fraction of stance
+    float twistLift     = 0.58f;   // planted yaw error (rad) that forces a step
+    float snagRise      = 0.14f;   // a lip taller than this, at speed, is a catch
+    float snagSpeed     = 2.80f;   // below a jog the foot just steps up
+    float toeOutAngle   = 0.12f;   // rad
+
+    // --- idle ---
+    float idleStepDist  = 0.150f;  // re-plant threshold while standing
+    float idleStepAngle = 0.320f;
+    float idleStepTime  = 0.300f;
+
+    // --- body ---
+    float pelvisFollowSupport = 0.42f;
+    float pelvisYawFromFeet   = 0.46f;
+    float spineCounterYaw     = 0.72f;
+    float armSwingGain        = 0.95f;
+    float elbowMin            = 0.24f;
+    float elbowMax            = 1.35f;
+    float leanTurnScale       = 0.55f;
+    float leanTurnMax         = 0.34f;
+    float leanAccelScale      = 0.055f;
+    float leanSpeedBase       = 0.15f;
+    float impactDip           = 0.030f;
+    float crouchAtSpeed       = 0.075f;
+
+    // --- springs (frequency in Hz) ---
+    float pelvisFreq   = 3.4f;
+    float leanFreq     = 1.7f;
+    float armFreq      = 3.0f;
+    float headFreq     = 2.0f;
+    float chestFreq    = 2.4f;
+};
+
+class Locomotion {
+public:
+    void init(HumanRig* rig);
+    void reset(const CharacterState& cs);
+    void update(const CharacterState& cs, float dt, Pose& pose);
+
+    // Aim layer: turns the torso onto the aim line and IKs both arms onto the
+    // weapon grip. Blended in and out, so it composes with the gait underneath
+    // instead of replacing it.
+    void setAim(bool active, const Vec3& aimDir) { m_aimActive = active; m_aimDir = aimDir; }
+
+    // Where the eyes want to be, world space. Standing, that is the
+    // camera; at a run the head comes back onto the path because that
+    // is where the next plant is. The neck will not do a 180 - it
+    // clamps, and the body has to turn for the rest.
+    void setLook(const Vec3& worldDir);
+    float lookYaw() const { return m_headYaw.value; }
+    float chestYaw() const { return m_chestYaw.value; }
+
+    // What the gait is carrying besides speed. Rain is in the clothes,
+    // comfort is the core (−1 cold, +1 hot), spent is the legs, armed
+    // is a gun that will not swing like an empty hand. The pose reads
+    // these; the controller already spent them on speed.
+    void setBurden(float rain, float comfort, float spent, float armed);
+    float hunch() const { return m_hunch; }
+
+    // A landing the feet just caught. The next plants are short and
+    // the pelvis drops; the controller already spent the same hit on
+    // speed.
+    void absorbLand(float amount);
+    float landW() const { return m_landW; }
+    float aimWeight() const { return m_aimWeight; }
+    const Vec3& gripPos() const { return m_gripPos; }   // world, right hand grip
+    const Quat& gripRot() const { return m_gripRot; }   // +Z along the bore
+
+    LocoConfig cfg;
+
+    // --- debug readout ---
+    struct LegDebug {
+        Vec3  ankleTarget;
+        Vec3  contact;
+        Vec3  predicted;
+        Vec3  knee;
+        bool  swinging = false;
+        float phase = 0;
+    };
+    const LegDebug& legDebug(int i) const { return m_dbg[i]; }
+    float gaitPhase() const { return m_phase; }
+    float cadence()   const { return m_cadence; }
+    float stride()    const { return m_stride; }
+    float duty()      const { return m_duty; }
+    float contactTravel() const { return m_contactTravel; }
+    bool  moving()    const { return m_moving; }
+    float gaitIntensity() const { return m_gaitIntensity; }
+
+    // The height the feet are planted at. Zero was a safe assumption until the
+    // world grew a beach to walk down; whoever owns the terrain sets it, and the
+    // whole gait - plant, roll, pelvis drop - follows it as one plane.
+    void  setGroundY(float y) { m_groundY = y; }
+    float groundY() const { return m_groundY; }
+
+    // What the contact patches are standing on. Weather ice is a Character
+    // traction number; this is sand vs tarmac vs stone - sink, a higher step,
+    // a softer landing, and a plant that is allowed to creep.
+    void  setFeel(const GroundFeel& f) { m_feel = f; }
+    void  setSurface(Surface s) { m_feel = groundFeel(s); }
+    const GroundFeel& feel() const { return m_feel; }
+
+    // Per-foot height. Without this both soles sit on one plane, so a slope
+    // or a kerb is walked as if it were flat. The callback is the same
+    // (user, x, z) shape Ground already publishes.
+    using HeightFn = float (*)(void* user, float x, float z);
+    void setHeightQuery(HeightFn fn, void* user) { m_heightFn = fn; m_heightUser = user; }
+
+    // A swing that caught a lip. Same consume pattern as a footstep: the
+    // gait reports it, whoever owns balance (Knockdown::trip) acts on it.
+    struct Snag {
+        int   side = 0;
+        Vec3  pos;
+        float rise = 0.0f;       // metres the lip rose under the swing
+        float speed = 0.0f;
+    };
+    bool consumeSnag(Snag& out);
+
+    // A hurt plant is a short one. `side` 0 is the left, 1 the right,
+    // -1 both (blood, or a drop that took the ankles together). The
+    // good leg stays down longer; the hurt one is picked up early and
+    // put down short of where a healthy step would have gone.
+    void  setLimp(float amount, int side) {
+        m_limp = saturate(amount);
+        m_limpSide = (side < 0) ? -1 : (side > 0 ? 1 : 0);
+    }
+    float limp() const { return m_limp; }
+    int   limpSide() const { return m_limpSide; }
+
+    // One landing, consumed by whoever wants a footstep (audio, dust, a HUD).
+    // False when nothing new has planted since the last call.
+    struct Footstep {
+        int     side = 0;            // 0 left, 1 right
+        Vec3    pos;
+        Surface surface = Surface::Dirt;
+        float   strength = 0.0f;     // 0..1 from speed
+        float   loudness = 0.0f;
+    };
+    bool consumeFootstep(Footstep& out);
+
+private:
+    struct Leg {
+        int   side = 0;            // 0 = left, 1 = right
+        float sideSign = -1.0f;    // left = -1 (-X), right = +1
+        float phaseOffset = 0.0f;
+
+        bool  swinging = false;
+        float swingT = 0.0f;       // 0..1
+        float swingDur = 0.3f;
+        Vec3  swingFrom;
+        Vec3  swingTo;
+
+        Vec3  contact;             // world position of the foot origin on the ground
+        float contactYaw = 0.0f;
+        float stanceW = 1.0f;      // smoothed stance weight
+        float pitch = 0.0f;        // foot pitch, + = toes down
+        float pivot = 0.0f;        // contact pivot along the foot, heel(-) .. toe(+)
+        Vec3  ankle;               // solved ankle target
+        float localFwd = 0.0f;     // foot position along the body forward axis
+        float plantedTime = 0.0f;  // seconds since the last landing
+        bool  justLanded = false;
+        // Armed once the leg's phase is inside its stance and fired when the
+        // phase leaves it. A latch, not an edge test: the duty factor moves
+        // while the body speeds up, and a leg that had its window slide past
+        // it in one frame would stay planted for a whole extra cycle - or,
+        // when the speed keeps climbing, for good.
+        bool  armed = true;
+        // One catch per swing. The lip is judged again as the plant is
+        // re-aimed, but it must not enqueue a snag every frame of the same step.
+        bool  snagged = false;
+    };
+
+    void   updateGaitTiming(const CharacterState& cs, float dt);
+    void   updateLegs(const CharacterState& cs, float dt);
+    void   startSwing(Leg& leg, const CharacterState& cs, float duration);
+    Vec3   predictPlant(const Leg& leg, const CharacterState& cs, float timeAhead) const;
+    Vec3   idlePlant(const Leg& leg, const CharacterState& cs) const;
+    float  minHalfStance() const;
+    float  turnSharpness(const CharacterState& cs) const;
+    Vec3   keepPlantClear(Vec3 plant, const Leg& leg,
+                          const Vec3& origin, float yaw) const;
+    Vec3   swingGroundPos(const Leg& leg, const Leg& other,
+                          const CharacterState& cs, float t) const;
+    void   chooseSteppingLeg(const CharacterState& cs, float dt, float lp[2]);
+    void   buildUpperBody(const CharacterState& cs, float dt, Pose& pose);
+    void   solveLegIK(const CharacterState& cs, Pose& pose);
+    void   applyAimLayer(const CharacterState& cs, Pose& pose);
+    float  footPitchStance(float u) const;
+    float  footPivotStance(float u) const;
+    float  sampleGround(float x, float z) const;
+    float  plantYAt(const Vec3& p) const { return sampleGround(p.x, p.z) - m_feel.sink; }
+    float  plantY() const { return m_groundY - m_feel.sink; }
+    void   pushFootstep(int side, const Vec3& pos, float speedNorm);
+    void   considerSnag(Leg& leg, const CharacterState& cs);
+    float  hurtOf(const Leg& leg) const;
+    float  dutyFor(const Leg& leg) const;
+
+    HumanRig* m_rig = nullptr;
+    Leg   m_legs[2];
+    LegDebug m_dbg[2];
+
+    float m_phase = 0.0f;
+    float m_cadence = 0.0f;
+    float m_stride = 1.0f;
+    float m_duty = 0.6f;
+    float m_contactTravel = 0.5f;
+    float m_footLead = 0.2f;
+    float m_stepHeight = 0.08f;
+    bool  m_moving = false;
+    float m_gaitIntensity = 0.0f;   // 0 = idle, 1 = full gait
+    float m_time = 0.0f;
+    float m_groundY = 0.0f;
+    HeightFn m_heightFn = nullptr;
+    void*    m_heightUser = nullptr;
+    GroundFeel m_feel;
+    Footstep m_steps[2];
+    int      m_stepN = 0;
+    Snag     m_snags[2];
+    int      m_snagN = 0;
+
+    // The body this gait belongs to, taken from the rig so it can never drift
+    // out of step with the bones: m_k scales every length, m_vk every speed.
+    // Legs are pendulums, so a leg k times longer swings at the same rate at
+    // sqrt(k) times the speed - which is why a tall person and a short one
+    // walking side by side take the same number of steps, not the same stride.
+    float m_k = 1.0f, m_vk = 1.0f;
+
+    // body state / springs
+    Spring1 m_leanFwd, m_leanSide, m_pelvisY, m_pelvisX, m_pelvisZ;
+    Spring1 m_armSwing[2], m_chestYaw, m_headYaw, m_headPitch, m_headRoll;
+    Spring1 m_pelvisYaw, m_angVelLag;
+    float   m_idleShift = 0.0f;
+    float   m_idleTimer = 0.0f;
+    float   m_idleHip = 1.0f;       // + right, − left - which hip is loaded
+    float   m_idleHipT = 0.0f;
+    bool    m_settleOffered = false; // one last plant under a dying coast
+    float   m_landW = 0.0f;
+    bool    m_lookOn = false;
+    Vec3    m_lookDir = Vec3(0, 0, 1);
+    float   m_rainIn = 0.0f, m_comfortIn = 0.0f, m_spentIn = 0.0f, m_armedIn = 0.0f;
+    float   m_rainW = 0.0f, m_comfortW = 0.0f, m_spentW = 0.0f, m_armedW = 0.0f;
+    float   m_hunch = 0.0f, m_shrug = 0.0f;
+    float   m_pelvisYOffset = 0.0f;
+    float   m_limp = 0.0f;
+    int     m_limpSide = -1;
+
+    // aim layer
+    bool  m_aimActive = false;
+    float m_aimWeight = 0.0f;
+    Vec3  m_aimDir = Vec3(0, 0, 1);
+    Vec3  m_gripPos;
+    Quat  m_gripRot;
+};
+
+} // namespace pm

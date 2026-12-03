@@ -1,0 +1,68 @@
+// =============================================================================
+//  Window.h - Win32 window + keyboard/mouse input (raw input for mouse look).
+// =============================================================================
+#pragma once
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <string>
+
+namespace pm {
+
+class Window {
+public:
+    bool create(const wchar_t* title, int width, int height);
+    void destroy();
+
+    // Pumps messages. Returns false when the app should quit.
+    bool pumpMessages();
+
+    HWND hwnd()   const { return m_hwnd; }
+    int  width()  const { return m_width; }
+    int  height() const { return m_height; }
+    bool resized();                        // consumes the resize flag
+    void setTitle(const std::wstring& s);
+
+    // ---- input ----
+    bool keyDown(int vk)     const { return m_keys[vk & 0xFF]; }
+    bool keyPressed(int vk)  const { return m_keys[vk & 0xFF] && !m_keysPrev[vk & 0xFF]; }
+    float mouseDX() const { return m_mouseDX; }
+    float mouseDY() const { return m_mouseDY; }
+    float wheel()   const { return m_wheel; }
+    // Cursor in client pixels. Only meaningful while the mouse is free: once it
+    // is captured it is pinned to the centre of the window every frame.
+    float mouseX()  const { return m_mouseX; }
+    float mouseY()  const { return m_mouseY; }
+
+    void beginFrame();                     // latch previous key state, clear deltas
+    void setMouseCaptured(bool capture);
+    bool mouseCaptured() const { return m_captured; }
+    // A click normally takes the mouse back for the camera. Anything that owns
+    // the free cursor - the dev panel - turns that off while it is up, or the
+    // first click on a checkbox would be spent grabbing the mouse instead.
+    void setClickToCapture(bool on) { m_clickToCapture = on; }
+    bool clickToCapture() const { return m_clickToCapture; }
+
+private:
+    static LRESULT CALLBACK wndProcStatic(HWND, UINT, WPARAM, LPARAM);
+    LRESULT wndProc(HWND, UINT, WPARAM, LPARAM);
+
+    HWND m_hwnd = nullptr;
+    int  m_width = 1280, m_height = 720;
+    bool m_shouldQuit = false;
+    bool m_resized = false;
+    bool m_captured = false;
+
+    bool  m_clickToCapture = true;
+
+    bool  m_keys[256]     = {};
+    bool  m_keysPrev[256] = {};
+    float m_mouseDX = 0, m_mouseDY = 0, m_wheel = 0;
+    float m_mouseX = -1, m_mouseY = -1;
+};
+
+} // namespace pm
