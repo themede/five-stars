@@ -228,6 +228,10 @@ public:
     // pass that follows gets early-Z and does not clear it.
     void beginDepthPrepass();
     void endDepthPrepass();
+    // Anything with levels of detail has to ask this: the prepass fills the depth
+    // buffer the scene pass then tests against, so it must draw the SAME mesh,
+    // while a shadow map is free to take a coarser one.
+    bool inDepthPrepass() const { return m_prepassActive; }
 
     void beginScenePass();
     void drawSky();

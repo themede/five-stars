@@ -1,0 +1,77 @@
+// =============================================================================
+//  WeaponHold.h - two hands on a gun, whatever the body underneath is doing.
+//
+//  The aim layer in Locomotion puts the WRIST on the grip and lets the hand
+//  hang from it, which is right for a box and wrong for anything with a pistol
+//  grip and a handguard. And with the aim off there was no hold at all: the gun
+//  hung off a swinging arm.
+//
+//  So this runs last, over a finished pose. It decides where the weapon is -
+//  low ready, port arms at a run, shouldered on the aim line - and then closes
+//  both hands round it: the hand meshes are modelled gripping a bar that runs
+//  along the hand bone's local Z, so a grip is a point and an axis, nothing
+//  else. The weapon leads and the arms follow, which is why the muzzle stays
+//  steady while the feet do not.
+//
+//  Nothing here knows which weapon it is. WeaponGrip is the whole contract.
+// =============================================================================
+#pragma once
+#include "Skeleton.h"
+
+namespace pm {
+
+// In weapon space: origin where the right hand holds it, +Z along the bore,
+// +Y up, +X to the right. Metres.
+struct WeaponGrip {
+    Vec3 right     = Vec3(0.0f, -0.048f, -0.030f);
+    Vec3 rightAxis = Vec3(0.0f,  1.0f,    0.28f);   // up the pistol grip
+    Vec3 left      = Vec3(0.0f,  0.036f,  0.225f);
+    Vec3 leftAxis  = Vec3(0.0f,  0.0f,    1.0f);    // along the handguard
+    Vec3 leftPalm  = Vec3(0.5f,  0.85f,   0.0f);    // which way that palm faces
+    // A short gun is held out in front of the sternum, a long one is carried
+    // across it.
+    bool longGun = true;
+};
+
+struct WeaponHoldInput {
+    bool  armed  = false;     // there is a weapon at all
+    bool  hands  = false;     // both hands are free to hold it
+    bool  slung  = false;     // it is on the back: swimming, climbing
+    float aim    = 0.0f;      // 1 = on the aim line
+    Vec3  aimDir = Vec3(0, 0, 1);
+    float sprint = 0.0f;      // 1 = flat out, weapon comes up across the chest
+};
+
+class WeaponHold {
+public:
+    void init(const HumanRig* rig);
+    void reset();
+
+    // `pose` must be complete. Arms are rewritten by `weight()`, world
+    // transforms are left valid.
+    void update(float dt, const WeaponHoldInput& in, const WeaponGrip& grip, Pose& pose);
+
+    const Vec3& gripPos() const { return m_pos; }   // weapon origin, world
+    const Quat& gripRot() const { return m_rot; }   // +Z along the bore
+    float weight() const { return m_weight; }
+    float aim()    const { return m_aim; }
+    // How far back along the handguard the support hand had to come, metres.
+    float leftSlide() const { return m_slide; }
+
+private:
+    void solveArm(Pose& p, int side, const Vec3& gripWorld,
+                  const Vec3& hx, const Vec3& hy, const Vec3& hz,
+                  const Vec3& pole) const;
+
+    const HumanRig* m_rig = nullptr;
+    float m_weight = 0.0f;
+    float m_aim    = 0.0f;
+    float m_sprint = 0.0f;
+    float m_sling  = 0.0f;
+    float m_slide  = 0.0f;
+    bool  m_fresh  = true;
+    Vec3  m_pos;
+    Quat  m_rot;
+};
+
+} // namespace pm

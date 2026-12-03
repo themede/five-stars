@@ -85,6 +85,9 @@ VSOut VSMain(VSIn i)
 #define SLICE_HAIR   4
 #define SLICE_HAIRCARD 12
 #define SLICE_NAIL 22
+// A model that brought its own unwrap and its own painted set (the soldier).
+// Not skin, not hair, not any detail slice: everything comes out of the maps.
+#define SLICE_UNIQUE 100
 
 // Fibre direction of a lofted strand. The stored tangent runs AROUND the
 // tube; the bitangent runs along it, which is the hair.
@@ -135,7 +138,16 @@ float4 PSMain(VSOut i) : SV_Target
     // photographed weave with invented weave laid over it.
     // Pores on an iris turn it into skin. Eyes stay smooth; everything else
     // takes the detail map it was authored with.
-    if (!eye && !nail)
+    if (raw == SLICE_UNIQUE)
+    {
+        if (gSurface.z > 0.5)
+        {
+            N = applyUniqueSurface(N, i.tan.xyz, i.tan.w, i.uv,
+                                   baseColor, roughness, metallic, ao);
+            baseColor *= gTint.rgb;      // the map just replaced it
+        }
+    }
+    else if (!eye && !nail)
     {
         if (gSlice[slice].z > 0.5)
         {
@@ -235,6 +247,18 @@ float4 PSMain(VSOut i) : SV_Target
         float thin = saturate((curv - 8.0) / 14.0);
         float back = saturate(-NoL);
         c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * 0.55;
+    }
+    else if (raw == SLICE_UNIQUE)
+    {
+        // The same fill the face gets, for the same reason: the one person the
+        // player looks at all day must not go to a black cut-out every time the
+        // sun is behind them. Sky on the side the sun misses, weighted up, and
+        // a thin rim of it so dark kit separates from a dark street.
+        float up = saturate(N.y * 0.5 + 0.5);
+        float fill = saturate(0.42 - NoL * 0.45) * lerp(0.35, 1.0, up) * ao;
+        c += gSky.rgb * baseColor * (1.0 - metallic) * fill * 0.60;
+        float rim = pow(1.0 - NoV, 3.0) * saturate(0.45 + NoL * 0.5) * ao;
+        c += gSky.rgb * rim * lerp(0.10, 0.22, saturate(1.0 - roughness));
     }
     else if (raw == SLICE_TONGUE)
     {

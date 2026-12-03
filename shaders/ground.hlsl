@@ -38,7 +38,10 @@ VSOut VSMain(VSIn i)
     float3 bW   = mul(float4(bL, 0.0), gWorld).xyz;
     float  su   = max(length(tW), 1e-6);
     float  sv   = max(length(bW), 1e-6);
-    o.uv   = float2(i.uv.x * su, i.uv.y * sv);
+    // A unique unwrap is not a length and must not be rescaled: the packed
+    // tangent is only unit to within a byte, and half a percent of a 2048
+    // atlas is ten texels of somebody else's chart.
+    o.uv   = gSurface.x < 0.0 ? i.uv : float2(i.uv.x * su, i.uv.y * sv);
     o.tan  = float4(tW / su, hand);
     o.clip = mul(float4(wp, 1.0), gViewProj);
     return o;
@@ -115,7 +118,11 @@ float4 PSMain(VSOut i) : SV_Target
     // both perturb the same normal and modulate the same roughness, and
     // running them together would be photographed gravel with invented gravel
     // on top of it.
-    if (gSurface.z > 0.5)
+    if (gSurface.z > 0.5 && gSurface.x < 0.0)
+    {
+        N = applyUniqueSurface(N, i.tan.xyz, i.tan.w, i.uv, base, roughness, metallic, ao);
+    }
+    else if (gSurface.z > 0.5)
     {
         N = applySurface(N, i.tan.xyz, i.tan.w, i.uv, i.wpos, base, roughness, metallic, ao);
     }

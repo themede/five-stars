@@ -143,6 +143,7 @@
 #include "anim/Melee.h"
 #include "game/Character.h"
 #include "game/BodyHeat.h"
+#include "game/Soldier.h"
 #include "game/Crowd.h"
 #include "game/Wildlife.h"
 #include "game/Spawner.h"
@@ -1066,6 +1067,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     fists.init(&heroRig, 0xF157u);
     fists.setBody(heroBody);
     bool unarmed = hasFlag(L"-fists");
+    // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
+    // starts with that gun in the hands.
+    const bool aimPose = hasFlag(L"-aim");
+    if (hasFlag(L"-weapon")) {
+        const int k = (int)flagValue(L"-weapon", 3.0f) - 1;
+        if (k >= 0 && k < (int)catalogue.size()) {
+            curWeapon = k;
+            gun.init(&catalogue[curWeapon], kPlayerEntity, 0xA11CEu + k);
+            gun.equip();
+        }
+    }
+    // Both hands on the gun. Only the soldier's hands are modelled to close
+    // round something, so only he gets it; the lofted body keeps the old hold.
+    WeaponHold heroHold;
+    heroHold.init(&heroRig);
+    float shotAge = 99.0f;          // seconds since the trigger was last down
     float heroHealth = 100.0f;
     BodyWounds heroWounds;
     heroWounds.init(heroBody);
@@ -1614,6 +1631,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 MessageBoxA(win.hwnd(), perr.c_str(), "Person", MB_ICONWARNING);
             }
         }
+    }
+
+    // ---- the player's look ----------------------------------------------------
+    // The soldier from assets/character/soldier (made by tools/soldier). Same
+    // rig and the same palette as the lofted body, so nothing above the draw
+    // call knows which one is on. `-nosoldier` is the old body.
+    Soldier soldier;
+    if (!hasFlag(L"-nosoldier")) {
+        std::string soldierErr;
+        if (!soldier.load(gfx, assetRoot + "\\character\\soldier", soldierErr))
+            OutputDebugStringA((soldierErr + "\n").c_str());
     }
 
     // ---- photographed surfaces ----------------------------------------------
@@ -3018,7 +3046,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool fistsUp = brawling && (guard || fists.busy());
         bool aiming = !driving && !carplay.entryActive() && !downed && !swimming &&
                       !heroVault.active() && !unarmed &&
-                      (demoAim || (win.mouseCaptured() && win.keyDown(VK_RBUTTON)));
+                      (demoAim || aimPose || (win.mouseCaptured() && win.keyDown(VK_RBUTTON)));
         hero.setAimLock(aiming || fistsUp, cam.yaw());
         if (aiming) gait = std::min(gait, 1);
         hero.setGaitCap(fistsUp ? 0 : 2);
@@ -3770,7 +3798,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // and lean all show up in the muzzle without any extra code.
         Vec3 gripPos = loco.gripPos();
         Quat gripRot = loco.gripRot();
-        Vec3 muzzlePos = gripPos + rotate(gripRot, gun.spec().muzzleOffset);
+        // The modelled rifle stands in for the AR; the other guns are still
+        // boxes, held by their own support point.
+        const bool modelRifle = soldier.valid() && gun.valid() &&
+                                gun.spec().cls == WeaponClass::Rifle;
+        if (soldier.valid()) {
+            const bool inCar = driving || carplay.entryActive();
+            const bool pulled = gun.valid() && !unarmed &&
+                (demoFire || (win.mouseCaptured() && win.keyDown(VK_LBUTTON)));
+            shotAge = pulled ? 0.0f : shotAge + dt;
+            WeaponHoldInput hi;
+            hi.armed  = !unarmed && gun.valid() && !inCar;
+            hi.slung  = swimming || heroVault.active();
+            hi.hands  = !inCar && !swimming && !heroVault.active() &&
+                        !heroFall.active() && !talk.talking();
+            // From the hip is still at something: the gun comes up to fire and
+            // stays up for a moment, the way the aimed one would.
+            hi.aim    = (aiming || shotAge < 0.70f) ? 1.0f : 0.0f;
+            hi.aimDir = cam.forward();
+            hi.sprint = (hero.gaitUsed() == 2 && !aiming)
+                      ? saturate((cs.speed - 3.4f) / 1.6f) : 0.0f;
+            WeaponGrip hg = Soldier::rifleGrip();
+            if (!modelRifle && gun.valid()) {
+                hg.right = Vec3(0.0f, -0.030f, -0.015f);
+                hg.left  = gun.spec().leftGripOffset;
+                hg.longGun = gun.spec().cls != WeaponClass::Pistol;
+            }
+            heroHold.update(dt, hi, hg, pose);
+            if (hi.armed) {
+                gripPos = heroHold.gripPos();
+                gripRot = heroHold.gripRot();
+            }
+        }
+        Vec3 muzzlePos = gripPos + rotate(gripRot, modelRifle ? Soldier::rifleMuzzle()
+                                                              : gun.spec().muzzleOffset);
         gun.setMuzzleTransform(muzzlePos, gripRot);
         // Slots follow the pose; the aimed grip is written over socket_weapon_r
         // so a future weapon mesh rides the same point the muzzle already uses.
@@ -4255,6 +4316,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         Mat4 barrelWorld = matFromQuatPos(gripRot, gripPos + rotate(gripRot, Vec3(0, 0.03f, 0.30f)));
         Vec3 gunTint(1, 1, 1);
 
+        // No weapon in the hands means no weapon in the world.
+        auto drawGun = [&](bool shadowPass) {
+            if (driving || unarmed) return;
+            if (modelRifle) {
+                soldier.drawRifle(gfx, gunWorld, length(cam.position() - gripPos), shadowPass);
+                return;
+            }
+            gfx.setMaterial(Materials::polymer());
+            gfx.drawStatic(gunBodyMesh, gunWorld, gunTint, shadowPass);
+            gfx.setMaterial(Materials::gunmetal());
+            gfx.drawStatic(gunBarrelMesh, barrelWorld, gunTint, shadowPass);
+        };
+
         // One draw per body: same mesh path, a different bone palette each time.
         auto drawCrowd = [&](bool shadowPass) {
             for (int i = 0; i < crowd.count(); ++i) {
@@ -4287,7 +4361,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                                              : bones;
             if (pal.empty()) return;
             gfx.setBones(pal.data(), (int)pal.size());
-            gfx.drawSkinned(bodyMesh[0], Vec3(1, 1, 1), shadowPass);
+            if (soldier.valid())
+                soldier.drawBody(gfx, length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))), shadowPass);
+            else
+                gfx.drawSkinned(bodyMesh[0], Vec3(1, 1, 1), shadowPass);
 
             // Imported character: retargeted onto this frame's hero pose when
             // the joints could be named, otherwise the bind pose it arrived in.
@@ -4365,12 +4442,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                 r->ctrl.state().pos, r->ctrl.state().yaw,
                                 r->steer * spec.steerMax, r->wheelSpin, r->paint);
             }
-            if (!driving && !unarmed) {
-                gfx.setMaterial(Materials::polymer());
-                gfx.drawStatic(gunBodyMesh, gunWorld, gunTint, true);
-                gfx.setMaterial(Materials::gunmetal());
-                gfx.drawStatic(gunBarrelMesh, barrelWorld, gunTint, true);
-            }
+            drawGun(true);
         };
 
         for (int c = 0; c < kShadowCascades; ++c) {
@@ -4549,13 +4621,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                             r->ctrl.state().pos, r->ctrl.state().yaw,
                             r->steer * spec.steerMax, r->wheelSpin, r->paint);
         }
-        // No weapon in the hands means no weapon in the world.
-        if (!driving && !unarmed) {
-            gfx.setMaterial(Materials::polymer());
-            gfx.drawStatic(gunBodyMesh, gunWorld, gunTint, false);
-            gfx.setMaterial(Materials::gunmetal());
-            gfx.drawStatic(gunBarrelMesh, barrelWorld, gunTint, false);
-        }
+        drawGun(false);
         gfx.setMaterial(Material());
         drawPlayer(false);
         drawCrowd(false);
@@ -5056,6 +5122,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     water.releaseMeshes();
     plants.releaseMeshes();
     boxMesh.release();
+    soldier.release();
     gunBodyMesh.release();
     gunBarrelMesh.release();
     carplay.release();

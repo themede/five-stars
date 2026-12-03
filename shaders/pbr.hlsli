@@ -508,6 +508,37 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
 }
 
 
+// A model with its own unwrap: every texel belongs to exactly one place on it.
+// Three things the tiling path does would be wrong here. The UV is 0..1 and not
+// metres, so nothing may rescale it. The colour is the colour - there is nothing
+// to modulate. And the mip is capped only where neighbouring charts of the atlas
+// would start to bleed into each other, not where a brick joint stops being seen.
+// A NEGATIVE tiling rate on the surface is what selects this.
+float3 applyUniqueSurface(float3 N, float3 T, float handedness, float2 uv,
+                          inout float3 baseColor, inout float roughness,
+                          inout float metallic, inout float ao)
+{
+    int maps = (int)(gSurface.w + 0.5);
+    float lod = min(gSurfAlbedo.CalculateLevelOfDetail(gDetailSamp, uv), 4.0);
+    if (maps & 1) baseColor = gSurfAlbedo.SampleLevel(gDetailSamp, uv, lod).rgb;
+    if (maps & 4)
+    {
+        float3 orm = gSurfOrm.SampleLevel(gDetailSamp, uv, lod).rgb;
+        ao *= orm.r;
+        roughness = orm.g;
+        metallic = orm.b;
+    }
+    if (maps & 2)
+    {
+        T = normalize(T - N * dot(N, T));
+        float3 B = cross(N, T) * handedness;
+        float2 nxy = (gSurfNormal.SampleLevel(gDetailSamp, uv, lod).rg * 2.0 - 1.0) * gSurface.y;
+        float  nz  = sqrt(saturate(1.0 - dot(nxy, nxy)));
+        N = normalize(nxy.x * T + nxy.y * B + nz * N);
+    }
+    return N;
+}
+
 // The same three maps again, but as ARRAYS indexed by material slice. This is
 // how the character wears real surfaces: it is one mesh and one draw call, and
 // every vertex already carries which material it is, so a scan per slice costs
