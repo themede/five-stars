@@ -802,6 +802,12 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
             const Ring& r = rings[(size_t)at[(size_t)i]];
             B.support(rows[0][(size_t)i], r.n[sLU], gHood);
             B.support(rows[2][(size_t)i], r.n[sRU], gHood);
+            // ... and held down on them, lightly: a closed bonnet does not lift
+            // off its stops in a corner (driven through a slalom it flapped at
+            // 3 m/s), and a crash still folds it up - these give at 2 kN and
+            // tear at 30%.
+            B.beam(rows[0][(size_t)i], r.n[sLU], BeamKind::Skin, kSkin, 2.0e3f, gHood, 0.3f);
+            B.beam(rows[2][(size_t)i], r.n[sRU], BeamKind::Skin, kSkin, 2.0e3f, gHood, 0.3f);
         }
         // Hinges at the cowl, latch at the radiator top.
         CarLattice::Hinge h;
@@ -904,6 +910,18 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         lat.hubOut[wk] = hout;
         lat.strut[wk] = strut;
         B.nodes[(size_t)strut].f |= NodeStrut;
+        // Across the car from rear strut top to rear strut top: the shelf
+        // behind the rear seats. Without it, a hard stop has the heavy hubs
+        // pull a tall side wall in: 100 km/h into a wall left both rear wheels
+        // leaning in by 8 degrees. Not at the front, which is the crumple
+        // zone: a brace there stood up in the crash and stretched the 60 km/h
+        // pulse from 108 to 138 ms.
+        if (!left && wk >= 2) {
+            const int other = lat.strut[wk - 1];
+            bool joined = false;
+            for (const BeamSpec& bs : B.beams) joined |= (bs.a == other && bs.b == strut) || (bs.a == strut && bs.b == other);
+            if (!joined) B.beam(other, strut, BeamKind::Brace, kBrace, 160.0e3f * fs, gBody);
+        }
         if (B.nodes[(size_t)strut].fit) B.nodes[(size_t)strut].w *= 5.0f;   // the strut tower
         const float my = 60.0e3f * fs;
         B.beam(hin, hout, BeamKind::Mount, kFrame, 200.0e3f * fs, gWheel[wk]);

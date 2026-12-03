@@ -17,11 +17,20 @@ void PhysWorld::init(StaticWorld* statics, int workers) {
 void PhysWorld::shutdown() {
     m_jobs.stop();
     m_soft.clear();
+    m_hooks.clear();
     m_rigid.clear();
 }
 
 void PhysWorld::add(SoftBody* b) {
     if (std::find(m_soft.begin(), m_soft.end(), b) == m_soft.end()) m_soft.push_back(b);
+}
+
+void PhysWorld::addHook(PhysStepHook* h) {
+    if (std::find(m_hooks.begin(), m_hooks.end(), h) == m_hooks.end()) m_hooks.push_back(h);
+}
+
+void PhysWorld::removeHook(PhysStepHook* h) {
+    m_hooks.erase(std::remove(m_hooks.begin(), m_hooks.end(), h), m_hooks.end());
 }
 
 void PhysWorld::remove(SoftBody* b) {
@@ -313,6 +322,7 @@ void PhysWorld::solveIsland(int ii) {
 }
 
 void PhysWorld::stepOnce() {
+    for (PhysStepHook* h : m_hooks) h->beforeStep(stepDt);
     const auto t0 = std::chrono::steady_clock::now();
     buildIslands();
     m_stats.broadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -330,6 +340,7 @@ void PhysWorld::stepOnce() {
     m_stats.awakeRigid = 0;
     for (int i = 0; i < m_rigid.bodyCount(); ++i)
         m_stats.awakeRigid += (m_rigid.body(i).alive && m_rigid.body(i).awake) ? 1 : 0;
+    for (PhysStepHook* h : m_hooks) h->afterStep(stepDt);
     m_time += stepDt;
 }
 

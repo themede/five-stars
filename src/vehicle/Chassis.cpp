@@ -177,16 +177,17 @@ void Vehicle::place(const Vec3& groundPos, float yaw) {
         const float comp = corner * kGravity / m_springK[i];
         // Damage survives a respawn: putting the car back on its wheels is the
         // game's business, and it does that by repairing it, not by moving it.
-        const float infl = w.inflation, cam = w.camber;
+        const float infl = w.inflation, cam = w.camber, toe = w.toe;
         const bool gone = w.lost;
         w = WheelState();
         w.inflation = infl;
         w.camber = cam;
+        w.toe = toe;
         w.lost = gone;
         w.compression = comp;
         w.load = corner * kGravity;
         w.contact = true;
-        w.pos = m_pos + rotate(m_rot, m_anchor[i]) -
+        w.pos = m_pos + rotate(m_rot, anchorOf(i)) -
                 rotate(m_rot, Vec3(0, 1, 0)) * (spec.sus.restLength - comp);
         w.contactPoint = w.pos - Vec3(0, tyreRadius(i), 0);
         w.rot = m_rot;
@@ -492,6 +493,7 @@ void Vehicle::update(float dt, const CarInput& in) {
     const float maxStep = 1.0f / 240.0f;
     int steps = (int)std::ceil(std::max(dt, 1.0e-5f) / maxStep);
     steps = std::min(std::max(steps, 1), 24);
+    if (m_external) steps = 1;   // the body does not move between them: one is all of it
     const float sub = dt / (float)steps;
 
     m_impacts.clear();
@@ -519,15 +521,17 @@ void Vehicle::step(float dt, const CarInput& in) {
     updateSteering(dt, in);
     updateAids(dt, in);
 
-    Vec3 F(0.0f, -spec.mass * kGravity, 0.0f);
+    const Vec3 gravity(0.0f, -spec.mass * kGravity, 0.0f);
+    Vec3 F = gravity;
     Vec3 T;
+    for (int i = 0; i < WheelCount; ++i) m_forces.spring[i] = m_forces.tyre[i] = Vec3();
 
     // ---- 1. suspension geometry -------------------------------------------
     // Where each wheel sits this step, and how far its spring is squashed.
     Vec3  contactN[WheelCount];
     for (int i = 0; i < WheelCount; ++i) {
         WheelState& w = m_wheels[i];
-        const Vec3 anchor = m_pos + rotate(m_rot, m_anchor[i]);
+        const Vec3 anchor = m_pos + rotate(m_rot, anchorOf(i));
         const float surf = surfaceUnder(anchor, anchor.y, m_wheelSink[i]);
         const Vec3 n = surfaceNormal(anchor, anchor.y);
         const Vec3 plane(anchor.x, surf, anchor.z);
@@ -574,6 +578,7 @@ void Vehicle::step(float dt, const CarInput& in) {
         const Vec3 f = contactN[i] * N;
         F += f;
         T += cross(w.contactPoint - m_pos, f);
+        m_forces.spring[i] = f;
     }
 
     // ---- 3. tyres ----------------------------------------------------------
@@ -631,7 +636,7 @@ void Vehicle::step(float dt, const CarInput& in) {
         }
 
         const Vec3 n = contactN[i];
-        Vec3 wf = normalizeSafe(projectOnPlane(rotate(m_rot * Quat::rotY(w.steer),
+        Vec3 wf = normalizeSafe(projectOnPlane(rotate(m_rot * Quat::rotY(w.steer + w.toe),
                                                       Vec3(0, 0, 1)), n), fwd);
         const Vec3 wr = normalizeSafe(cross(n, wf), right());
 
@@ -691,6 +696,7 @@ void Vehicle::step(float dt, const CarInput& in) {
         const Vec3 f = wf * fx + wr * fy;
         F += f;
         T += cross(w.contactPoint - m_pos, f);
+        m_forces.tyre[i] = f;
 
         // How hard the tyre resists a change in wheel speed. Past the peak the
         // derivative goes negative and is dropped: that is wheelspin, and it is
@@ -777,7 +783,16 @@ void Vehicle::step(float dt, const CarInput& in) {
         w.spin = wrapPi(w.spin + w.omega * dt);
         // Camber sits between the steering and the spin: the wheel is tilted on
         // its strut and then spins about its own - now tilted - axle.
-        w.rot = m_rot * Quat::rotY(w.steer) * Quat::rotZ(w.camber) * Quat::rotX(w.spin);
+        w.rot = m_rot * Quat::rotY(w.steer + w.toe) * Quat::rotZ(w.camber) * Quat::rotX(w.spin);
+    }
+
+    // What the wheels did, so the rest is told apart from it below.
+    Vec3 wheelF, wheelT;
+    for (int i = 0; i < WheelCount; ++i) {
+        m_forces.at[i] = m_wheels[i].contactPoint;
+        const Vec3 f = m_forces.spring[i] + m_forces.tyre[i];
+        wheelF += f;
+        wheelT += cross(m_wheels[i].contactPoint - m_pos, f);
     }
 
     // ---- 6. aero and water -------------------------------------------------
@@ -799,6 +814,19 @@ void Vehicle::step(float dt, const CarInput& in) {
     }
 
     // ---- 7. integrate ------------------------------------------------------
+    if (m_external) {
+        // Someone else moves the body: hand them the forces instead. A parked
+        // car is still held - as the force that would have bled it to rest.
+        m_forces.body = F - gravity - wheelF;
+        m_forces.bodyTorque = T - wheelT;
+        if (brake + hand > 0.3f && di.throttle < 0.05f && lengthXZ(m_vel) < 0.35f &&
+            !(m_waterFrac > 0.22f && airborne())) {
+            m_forces.body += Vec3(m_vel.x, 0.0f, m_vel.z) * (-12.0f * spec.mass);
+            const Vec3 wb = rotate(conjugate(m_rot), m_angVel);
+            m_forces.bodyTorque += rotate(m_rot, Vec3(wb.x * m_inertia.x, wb.y * m_inertia.y, wb.z * m_inertia.z)) * -12.0f;
+        }
+        return;
+    }
     m_vel += F * (dt / std::max(spec.mass, 1.0f));
 
     const Vec3 tb = rotate(conjugate(m_rot), T);
@@ -813,7 +841,7 @@ void Vehicle::step(float dt, const CarInput& in) {
     m_rot = normalize(Quat(m_rot.x + dq.x, m_rot.y + dq.y,
                            m_rot.z + dq.z, m_rot.w + dq.w));
 
-    solveCollisions(dt);
+    if (m_bodyCollide) solveCollisions(dt);
 
     // Parked cars must be parked. Below walking pace with the brake on, bleed
     // off what is left instead of letting the tyre model creep or shiver.

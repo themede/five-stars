@@ -38,6 +38,16 @@ struct PhysStats {
     double broadMs = 0.0;       // finding them and the islands, last outer step
 };
 
+// Something that has to act between outer steps, on the main thread: a car
+// hybrid puts its chassis' forces into its lattice before a step and reads
+// the body back out after it (CarHybrid.h).
+class PhysStepHook {
+public:
+    virtual ~PhysStepHook() = default;
+    virtual void beforeStep(float stepDt) = 0;
+    virtual void afterStep(float stepDt) = 0;
+};
+
 class PhysWorld {
 public:
     void init(StaticWorld* statics, int workers = -1);
@@ -46,6 +56,9 @@ public:
     void add(SoftBody* b);
     void remove(SoftBody* b);
     int  softCount() const { return (int)m_soft.size(); }
+
+    void addHook(PhysStepHook* h);
+    void removeHook(PhysStepHook* h);
 
     RigidSet& rigids() { return m_rigid; }
     const RigidSet& rigids() const { return m_rigid; }
@@ -87,6 +100,7 @@ private:
 
     StaticWorld* m_static = nullptr;
     std::vector<SoftBody*> m_soft;
+    std::vector<PhysStepHook*> m_hooks;
     RigidSet m_rigid;
     JobPool  m_jobs;
 

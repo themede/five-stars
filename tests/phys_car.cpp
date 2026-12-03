@@ -18,7 +18,7 @@
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\phys_car.cpp
-//       src\phys\CarLattice.cpp src\phys\Static.cpp src\phys\Soft.cpp src\phys\Rigid.cpp
+//       src\phys\CarLattice.cpp src\phys\CarHybrid.cpp src\phys\Static.cpp src\phys\Soft.cpp src\phys\Rigid.cpp
 //       src\phys\Collide.cpp src\phys\World.cpp src\phys\Jobs.cpp
 //       src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp
 //       /I src /Fobuild\tobj\ /Fe:build\phys_car.exe

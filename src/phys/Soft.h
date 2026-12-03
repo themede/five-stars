@@ -59,6 +59,10 @@ enum : uint32_t {
     NodeSeat    = 1u << 5,
     NodeAxle    = 1u << 6,
     NodePinned  = 1u << 7,   // infinite mass (tests, a wreck welded to a crane)
+    // Leaves the world alone for now: a wheel the chassis is carrying (the
+    // tyre is the chassis' contact with the road, CarHybrid), until it
+    // comes off and is a thing of its own again. Never written to a file.
+    NodeNoWorld = 1u << 8,
 };
 
 struct BeamSpec {
@@ -127,6 +131,12 @@ public:
     // ---- placing -----------------------------------------------------------
     void transform(const Quat& q, const Vec3& t);     // rest shape kept (world: q (origin + x) + t)
     void setVelocity(const Vec3& v, const Vec3& w = Vec3(), const Vec3& about = Vec3());
+    // Every node where a rigid body at (q, c) would carry it: `rest` is the
+    // shape about its centre of mass in the body's own axes, one point per
+    // node. Velocities are the rigid body's, v + w x r. Awake or asleep stays
+    // as it was: a sleeping car lattice is carried along by its chassis.
+    void placeRigid(const Quat& q, const Vec3& c, const std::vector<Vec3>& rest,
+                    const Vec3& vel, const Vec3& angVel);
     void pin(int node, bool on);
 
     // ---- stepping (PhysWorld calls these) ----------------------------------

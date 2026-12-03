@@ -172,6 +172,25 @@ void SoftBody::setVelocity(const Vec3& lin, const Vec3& ang, const Vec3& about) 
     wake();
 }
 
+void SoftBody::placeRigid(const Quat& q, const Vec3& c, const std::vector<Vec3>& rest,
+                          const Vec3& vel, const Vec3& angVel) {
+    origin = wholeMetresFar(c);
+    const Vec3 at = c - origin;
+    const size_t n = std::min(x.size(), rest.size());
+    Vec3 lo(1e30f), hi(-1e30f);
+    for (size_t i = 0; i < n; ++i) {
+        const Vec3 r = rotate(q, rest[i]);
+        x[i] = at + r;
+        xp[i] = x[i];
+        v[i] = vel + cross(angVel, r);
+        lo = minV(lo, x[i] - Vec3(radius[i]));
+        hi = maxV(hi, x[i] + Vec3(radius[i]));
+    }
+    // A sleeper is not stepped, so nothing else would move its bounds, and
+    // the world finds who is near it by them.
+    m_lo = lo; m_hi = hi;
+}
+
 void SoftBody::pin(int node, bool on) {
     m_preparedH = 0.0f;
     if (on) { flags[(size_t)node] |= NodePinned; w[(size_t)node] = 0.0f; v[(size_t)node] = Vec3(); }
@@ -259,7 +278,7 @@ void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
     world.query(origin + lo - Vec3(reach), origin + hi + Vec3(reach), m_cand);
     SurfaceHit hit;
     for (size_t i = 0; i < x.size(); ++i) {
-        if (!(flags[i] & NodeSurface) || w[i] <= 0.0f) continue;
+        if (!(flags[i] & NodeSurface) || (flags[i] & NodeNoWorld) || w[i] <= 0.0f) continue;
         const float r = radius[i];
         const float mi = std::sqrt(lengthSq(v[i])) * stepDt * 1.5f + 0.04f;
         if (world.sphereVsGroundAt(origin, x[i], r, mi, hit)) m_pairs.push_back({ (uint16_t)i, -1 });

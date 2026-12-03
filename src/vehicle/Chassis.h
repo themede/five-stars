@@ -178,6 +178,20 @@ struct WheelState {
     // grip and enormous drag at that corner, which is exactly how it behaves.
     float camber = 0.0f;
     bool  lost   = false;
+    // A corner knocked round on its mounts: steer the driver did not ask for,
+    // radians, the same sign as `steer`. The car pulls the way it points.
+    float toe    = 0.0f;
+};
+
+// Every force the chassis worked out in its last update(), for an owner who
+// moves the body itself (phys/CarHybrid: a crumpling lattice). Gravity is not
+// in it - whoever moves the body has their own.
+struct ChassisForces {
+    Vec3 at[WheelCount];               // contact patch, world
+    Vec3 spring[WheelCount];           // spring, damper, bump stop and bar there, N
+    Vec3 tyre[WheelCount];             // the tyre there, N
+    Vec3 body;                         // air, downforce, water, a parked car held, N
+    Vec3 bodyTorque;                   // ... and their torque about the centre of mass
 };
 
 // ------------------------------------------------------------- barriers -----
@@ -292,6 +306,12 @@ public:
     float tyreInflation(int i) const { return m_wheels[i].inflation; }
     void setWheelCamber(int i, float rad) { m_wheels[i].camber = clampf(rad, -0.6f, 0.6f); }
     void setWheelLost(int i, bool lost) { m_wheels[i].lost = lost; }
+    void setWheelToe(int i, float rad) { m_wheels[i].toe = clampf(rad, -0.6f, 0.6f); }
+    // How far a corner's mounts have been pushed, body space, metres: a
+    // shorter wheelbase, a narrower track, a corner sitting high. The spring
+    // and the wheel move with them.
+    void setWheelMount(int i, const Vec3& offset) { m_mount[i] = offset; }
+    const Vec3& wheelMount(int i) const { return m_mount[i]; }
     bool wheelLost(int i) const { return m_wheels[i].lost; }
     // What the tyre is actually rolling on: a flat one is a smaller wheel, a
     // missing one leaves the car down on its hub, and the corner drops onto its
@@ -344,6 +364,25 @@ public:
     Mat4 bodyMatrix() const { return matFromQuatPos(m_rot, m_pos); }
     Mat4 wheelMatrix(int i) const { return matFromQuatPos(m_wheels[i].rot, m_wheels[i].pos); }
     const WheelState& wheel(int i) const { return m_wheels[i]; }
+
+    // ---- a body that is not the chassis' own -------------------------------
+    // External: update() works out every force as usual - springs, tyres,
+    // the powertrain, the wheels' spin, the aids, the air - and keeps them in
+    // forces() instead of moving the car, one sub step per call; the owner
+    // moves the body and hands it back with setBodyState(). What the car has
+    // run into is then the owner's business too, so the boxes are not
+    // collided with (they are still the ground under the wheels).
+    void setExternalBody(bool on) { m_external = on; }
+    bool externalBody() const { return m_external; }
+    const ChassisForces& forces() const { return m_forces; }
+    void setBodyState(const Vec3& pos, const Quat& rot, const Vec3& vel, const Vec3& angVel) {
+        m_pos = pos; m_rot = rot; m_vel = vel; m_angVel = angVel;
+    }
+    // The body against the boxes, when the chassis moves it itself. Off for
+    // a car whose body is a lattice: the lattice meets the world, and wakes
+    // before it does.
+    void setBodyCollisions(bool on) { m_bodyCollide = on; }
+    const Vec3& inertia() const { return m_inertia; }   // body axes: pitch, yaw, roll
 
     // The car was hit by something outside the module (a shot, a prop).
     void addImpulse(const Vec3& j, const Vec3& worldPoint);
@@ -399,6 +438,11 @@ private:
     Quat  m_rot = Quat::identity();
 
     Vec3  m_anchor[WheelCount];      // suspension top mount, body space
+    Vec3  m_mount[WheelCount];       // how far the crash moved it (setWheelMount)
+    Vec3  anchorOf(int i) const { return m_anchor[i] + m_mount[i]; }
+    ChassisForces m_forces;
+    bool  m_external = false;
+    bool  m_bodyCollide = true;
     float m_springK[WheelCount] = {};
     float m_dampBump[WheelCount] = {};
     float m_dampReb[WheelCount] = {};

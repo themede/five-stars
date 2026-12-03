@@ -28,6 +28,10 @@
 //            F4  the hatchback's lattice into a rigid wall, as phys_car runs
 //                it, seen from the side; crash60x is the same without the
 //                skin, beams only
+//    corner50
+//            F5  the hatchback on its chassis, a quarter of the nose into a
+//                wall at 50 km/h; the last shot is the wheels from above
+//                (the chassis' tyres, drawn as blocks)
 //
 //  Beams are drawn as thin rods coloured by how far they have flowed for good:
 //  grey-blue = as built, yellow = 5% shorter or longer, red = 20% and more.
@@ -46,7 +50,7 @@
 //       src\phys\World.cpp src\phys\Jobs.cpp
 //       src\world\City.cpp src\world\Roads.cpp src\world\Sidewalks.cpp
 //       src\world\Ground.cpp src\world\Water.cpp
-//       src\phys\CarLattice.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp
+//       src\phys\CarLattice.cpp src\phys\CarHybrid.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp
 //       src\vehicle\Engine.cpp
 //       /Fobuild\tobj\ /Fe:build\phys_view.exe
 //       /link user32.lib gdi32.lib
@@ -294,10 +298,12 @@ struct Scene {
     Vec3  groundAt = Vec3();
     std::function<void(Scene&, float t)> tick;            // before each step
     std::function<void(Scene&, FILE*, float t)> report;   // at each shot
+    std::shared_ptr<CarHybrid> hybrid;      // after pw: leaves the world before it goes
 
     std::vector<SoftBody*> softList() const {
         std::vector<SoftBody*> v;
         for (auto& s : softs) v.push_back(s.get());
+        if (hybrid) v.push_back(&hybrid->body);
         return v;
     }
 };
@@ -539,6 +545,64 @@ static void sceneCrash(Scene& sc, float kmh) {
     };
 }
 
+// F5: the hatchback on its chassis with the lattice asleep, a quarter of its
+// nose into a wall at 50 km/h, as phys_hybrid runs it. It drives up from 70 m
+// out; the shots are timed from the moment the lattice wakes: the hit, the
+// nose folding, the car at rest, and the wheels from above without the skin.
+static void sceneCorner(Scene& sc) {
+    sc.world.setGround(0.0f);
+    sc.world.addBox(Vec3(-3.225f, 1.0f, 30.5f), Vec3(2.775f, 1.0f, 0.5f));   // x -6 .. -0.45
+    sc.world.build();
+    sc.pw.init(&sc.world, 0);
+    sc.hybrid = std::make_shared<CarHybrid>();
+    CarHybrid* h = sc.hybrid.get();
+    h->init(CarKind::Hatchback, sc.pw);
+    h->place(Vec3(0.0f, 0.0f, -40.0f), 0.0f);
+    sc.shots = { 100.0f, 101.0f, 102.0f, 103.0f, 104.0f };   // set at the hit
+    sc.camDist = 4.2f; sc.camHeight = 0.9f; sc.camAng = -0.5f * PI - 0.45f;
+    sc.groundHalf = 80.0f;
+    sc.rodThick = 0.010f;
+    auto hit = std::make_shared<float>(-1.0f);
+    sc.tick = [h, hit](Scene& s, float t) {
+        CarInput& in = h->input;
+        if (h->car.pt().gear() == 0) in.gearRequest = 1;
+        else if (!h->car.pt().spec().gearbox.automatic) {
+            const float rpm = h->car.out().engineRpm;
+            if (rpm > 6300.0f && h->car.pt().gear() < h->car.pt().gearCount()) in.shiftUp = true;
+            else if (rpm < 1250.0f && h->car.pt().gear() > 1) in.shiftDown = true;
+        }
+        if (*hit < 0.0f) {
+            in.throttle = h->car.speedKmh() < 50.0f ? 1.0f : 0.0f;
+            s.focus = h->car.position() + Vec3(0.0f, 0.2f, 0.0f);
+            if (h->latticeAwake()) {
+                *hit = t;
+                s.shots = { t + 0.02f, t + 0.06f, t + 0.15f, t + 1.5f, t + 2.5f };
+                s.focus = h->car.position() + Vec3(-0.6f, 0.2f, 1.2f);
+            }
+        } else {
+            in.throttle = 0.0f;
+            if (t > *hit + 2.0f) {
+                // straight down, lined up with the car, beams only: the
+                // wheels as the chassis now holds them
+                const Vec3 fw = h->car.forward();
+                s.focus = h->car.position();
+                s.skin = false;
+                s.camHeight = 6.5f; s.camDist = 0.4f; s.camAng = std::atan2(-fw.x, -fw.z);
+            }
+        }
+    };
+    sc.report = [h, hit](Scene&, FILE* f, float t) {
+        std::fprintf(f, "t=%5.3f (%.3f after the hit)  %.1f km/h  lattice %s  plastic %.1f kJ  torn %d |", t, t - *hit,
+                     h->car.speedKmh(), h->latticeAwake() ? "awake" : "asleep", h->body.plasticWork() / 1000.0f,
+                     h->body.brokenBeams());
+        const char* n[4] = { "fl", "fr", "rl", "rr" };
+        for (int k = 0; k < 4; ++k)
+            std::fprintf(f, " %s camber %+.1f toe %+.1f%s", n[k], h->wheel(k).camber / DEG2RAD, h->wheel(k).toe / DEG2RAD,
+                         h->wheel(k).lost ? " OFF" : "");
+        std::fprintf(f, "\n");
+    };
+}
+
 static bool makeScene(const std::string& name, Scene& sc) {
     sc.name = name;
     if (name == "cubes") { sceneCubes(sc); }
@@ -551,6 +615,7 @@ static bool makeScene(const std::string& name, Scene& sc) {
     else if (name == "crash100") { sceneCrash(sc, 100.0f); }
     else if (name == "crash30x") { sceneCrash(sc, 30.0f); sc.skin = false; }
     else if (name == "crash60top") { sceneCrash(sc, 60.0f); sc.skin = false; sc.camHeight = 3.2f; sc.camDist = 1.6f; sc.camAng = 0.5f * PI; }
+    else if (name == "corner50") { sceneCorner(sc); }
     else if (name == "crash30top") { sceneCrash(sc, 30.0f); sc.skin = false; sc.camHeight = 3.2f; sc.camDist = 1.6f; sc.camAng = 0.5f * PI; }
     else return false;
     sc.duration = sc.shots.empty() ? 1.0f : sc.shots.back();
@@ -688,6 +753,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     gfx.drawStatic(sphere, matScale(Vec3(d)) * matFromQuatPos(b.q, b.toWorld(Vec3(0, -b.half.y, 0))),
                                    tint, shadowPass);
                     break;
+                }
+            }
+            if (sc.hybrid) {
+                // The chassis' tyres, as it holds them: the lattice has hubs
+                // and no tyres, and a wheel knocked out of line shows here.
+                const CarHybrid& h = *sc.hybrid;
+                const float r = h.car.spec.tyre.radius, wdt = h.car.spec.tyre.width;
+                if (!shadowPass) gfx.setMaterial(Materials::gunmetal());
+                for (int k = 0; k < 4; ++k) {
+                    const WheelState& w = h.car.wheel(k);
+                    gfx.drawStatic(box, matScale(Vec3(wdt, 2.0f * r, 2.0f * r)) * matFromQuatPos(w.rot, w.pos),
+                                   Vec3(0.18f, 0.18f, 0.20f), shadowPass);
                 }
             }
             if (!softMesh.empty()) {
