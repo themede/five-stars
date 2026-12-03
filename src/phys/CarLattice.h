@@ -45,6 +45,30 @@ namespace pm {
 enum class CarShape : uint8_t { Hatch = 0, Saloon, Van };
 enum class CarEngine : uint8_t { Front = 0, Mid, Electric };
 
+struct CarZH { float z = 0.0f, h = 0.0f; };   // a point of a side view: z along the car, h above the ground
+
+// The drawn body a lattice is to wear (PLAN 3.6): where its glass, doors and
+// bonnet are, so the nodes that carry a drawn panel are the ones under it.
+// src/game/CarSkin measures it off the meshes. Unset, the lattice is built
+// from CarDims alone, which is every physics test's car. Only the skin moves:
+// the firewall, rails, engine and axles stay where CarDims puts them.
+struct CarProfile {
+    bool  set = false;
+    float sideX = 0.0f;              // |x| of the body's side, below the belt
+    float beltX = 0.0f, railX = 0.0f;   // |x| of a side window's foot and top
+    float yBelt = 0.0f, yRoof = 0.0f;   // heights above the ground
+    float doorFoot = 0.0f;           // a door's bottom edge, height
+    int   doors = 4;                 // 2: one a side
+    float zDoorF = 0.0f, zDoorR = 0.0f;  // front and rear edge of a side's door(s)
+    float zScreenTop = 0.0f;         // windscreen meets the roof
+    float zRearTop = 0.0f, zRearFoot = 0.0f;   // rear window: top and foot
+    std::vector<CarZH> top;          // the middle of the roof line, nose to tail
+    std::vector<CarZH> hood;         // the middle of the bonnet, nose to cowl
+    // The right-hand lamps' lenses, car axes (the left ones are mirrored).
+    // Unset (all zero), the lattice puts them at the corners.
+    Vec3  headLamp, tailLamp;
+};
+
 // The numbers a lattice is built from: ChassisSpec's, plus what it does not
 // say (where the engine is, what the back of the car looks like).
 struct CarDims {
@@ -57,6 +81,7 @@ struct CarDims {
     bool  rearSeats = true;           // four doors
     CarShape  shape = CarShape::Hatch;
     CarEngine engine = CarEngine::Front;
+    CarProfile profile;               // the drawn body, when the lattice is skinned with it
 
     // The inertia the chassis gives the same car (Chassis.cpp): pitch about
     // X, yaw about Y, roll about Z. The lattice must match it to 5%.
@@ -91,6 +116,24 @@ struct CarLattice {
         std::vector<int> latch;
     };
     std::vector<Hinge> hinges;
+    // A pane (PLAN 3.5, 5.1): its group, laminated (a windscreen: it cracks
+    // and stays) or tempered (it bursts into crumbs), and its frame - the
+    // nodes of the group's triangles, what bends it.
+    struct Glass {
+        int group = -1;
+        bool laminated = false;
+        std::vector<int> frame;
+        std::string part;                 // the drawn pane, if the file names one
+    };
+    std::vector<Glass> glass;
+    // A lamp: the skin triangle it sits in. Its id is VehicleDamage's lamp
+    // (head_l, head_r, tail_l, tail_r).
+    struct Lamp {
+        std::string id;
+        int tri = -1;
+        std::string part;
+    };
+    std::vector<Lamp> lamps;
     // How far the masses missed the chassis (worst of mass, centre of mass,
     // three inertias, as a share): 0 when the lattice can carry them.
     float fitMiss = 0.0f;

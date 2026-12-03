@@ -63,6 +63,11 @@ enum : uint32_t {
     // tyre is the chassis' contact with the road, CarHybrid), until it
     // comes off and is a thing of its own again. Never written to a file.
     NodeNoWorld = 1u << 8,
+    // No longer part of this body: cut out into a body of its own (a door
+    // that came off, CarParts). Massless, still, touches nothing, left out of
+    // the bounds; its index stays so nothing that names nodes has to change.
+    // Never written to a file.
+    NodeGone    = 1u << 9,
 };
 
 struct BeamSpec {
@@ -138,6 +143,15 @@ public:
     void placeRigid(const Quat& q, const Vec3& c, const std::vector<Vec3>& rest,
                     const Vec3& vel, const Vec3& angVel);
     void pin(int node, bool on);
+    // Takes `nodes` out of this body into `out` (cleared first): their places,
+    // speeds, masses and the beams and triangles among them, as they are now,
+    // with this body's tuning. Here they are gone (NodeGone) and every beam
+    // to them is broken. `map` comes back one per node of this body: its
+    // index in `out`, or -1. Every node of `out` meets the world.
+    void cutOut(const std::vector<int>& nodes, SoftBody& out, std::vector<int>& map);
+    // Only the second half: the nodes are gone, the beams to them broken.
+    void retire(const std::vector<int>& nodes);
+    bool gone(int node) const { return (flags[(size_t)node] & NodeGone) != 0; }
 
     // ---- stepping (PhysWorld calls these) ----------------------------------
     // Outer step: bounds, contact candidates for the whole step.

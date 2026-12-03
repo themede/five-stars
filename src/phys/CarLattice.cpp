@@ -294,7 +294,10 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     Build B(d, lat);
     B.fs = d.mass / 1350.0f;
     const float fs = B.fs;
-    const float W = d.width, H = d.height, cl = d.clearance;
+    const CarProfile& P = d.profile;
+    const bool prof = P.set;
+    const bool rearSeats = prof ? P.doors >= 4 : d.rearSeats;
+    const float W = d.width, H = prof ? P.yRoof : d.height, cl = d.clearance;
     const float y0 = -d.cgHeight;                    // the ground
     auto Y = [&](float h) { return y0 + h; };        // height above the ground -> car y
     const float zF = 0.5f * d.length, zR = -0.5f * d.length;
@@ -311,7 +314,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     const int gEngine = B.group("engine", "engine");
     const char* doorNames[4] = { "door_fl", "door_fr", "door_rl", "door_rr" };
     int gDoor[4] = { -1, -1, -1, -1 };
-    for (int k = 0; k < (d.rearSeats ? 4 : 2); ++k) gDoor[k] = B.group(doorNames[k], doorNames[k]);
+    for (int k = 0; k < (rearSeats ? 4 : 2); ++k) gDoor[k] = B.group(doorNames[k], doorNames[k]);
     const char* wheelNames[4] = { "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" };
     int gWheel[4];
     for (int k = 0; k < 4; ++k) gWheel[k] = B.group(wheelNames[k], wheelNames[k]);
@@ -326,12 +329,16 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     const float hoodF = van ? cl + 0.62f : std::max(cl + 0.40f, 0.47f * H);
     const float hoodR = van ? cl + 0.86f : std::max(hoodF + 0.10f, 0.62f * H);
     const float ySill = cl + 0.05f, yFloor = cl + 0.07f, yTunnel = cl + 0.13f;
-    const float yBelt = van ? hoodR + 0.10f : std::max(0.66f * H, hoodR + 0.05f);
+    const float yBelt = prof ? P.yBelt : (van ? hoodR + 0.10f : std::max(0.66f * H, hoodR + 0.05f));
+    // Across: the body's side, a side window's foot and top. A drawn body
+    // gives its own; otherwise they follow the width.
+    const float sideX = prof ? P.sideX : 0.5f * W - 0.04f;
+    const float beltX = prof ? P.beltX : 0.5f * W - 0.04f;
 
     // Stations: the firewall, the B and C pillars.
     const float zFW = frontEngine ? zAxF - 0.28f : zAxF - 0.12f;
-    const float zB = zFW - std::min(1.00f, 0.30f * d.length);
-    const float zC = d.rearSeats ? zB - 0.85f : zB - 0.32f;
+    const float zB = prof ? std::min(P.zDoorR - 0.03f, zFW - 0.60f) : zFW - std::min(1.00f, 0.30f * d.length);
+    const float zC = rearSeats ? zB - 0.85f : zB - 0.32f;
     // The top of the cabin along Z: windscreen, roof, rear window or tailgate.
     const float run = van ? (H - yBelt) * 0.55f : (H - yBelt) * 1.75f;
     float zRF = zFW - run, zRR, zDeck, yDeck;
@@ -340,7 +347,18 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     else { zRR = zC - 0.05f; zDeck = zRR - 0.55f; yDeck = yBelt + 0.07f; }
     zRR = std::min(zRR, zRF - 0.30f);
     zDeck = std::min(zDeck, zRR - 0.05f);
-    const std::vector<ZY> top = { { zFW, yBelt + 0.03f }, { zRF, H }, { zRR, H }, { zDeck, yDeck }, { zR, yDeck - 0.04f } };
+    std::vector<ZY> top = { { zFW, yBelt + 0.03f }, { zRF, H }, { zRR, H }, { zDeck, yDeck }, { zR, yDeck - 0.04f } };
+    std::vector<ZY> hoodLine;   // a drawn bonnet's middle, nose to cowl
+    if (prof) {
+        zRF = P.zScreenTop;
+        zRR = P.zRearTop;
+        zDeck = P.zRearFoot;
+        top.clear();
+        for (const CarZH& p : P.top) top.push_back({ p.z, p.h });
+        for (const CarZH& p : P.hood) hoodLine.push_back({ p.z, p.h });
+    }
+    // The roof's crown above its rails, by how far up the cabin the top is.
+    auto crown = [&](float s) { return 0.03f + 0.02f * s; };
 
     // ---- rings --------------------------------------------------------------
     std::vector<Ring> rings;
@@ -370,11 +388,15 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     const int nr = (int)rings.size();
 
     // Front rings.
-    const float xr = 0.30f * W, xu = 0.5f * W - 0.07f;
+    const float xr = 0.30f * W, xu = sideX - 0.03f;
+    // The front's upper edge, under the bonnet's side.
+    auto hoodEdge = [&](float z) {
+        if (prof) return lerpProfile(hoodLine, z) - 0.07f;
+        return lerpf(hoodF, hoodR, (zF - z) / (zF - zFW)) - 0.04f;
+    };
     for (int k = 0; k < firstCabin; ++k) {
         Ring& r = rings[(size_t)k];
-        const float t = (zF - r.z) / (zF - zFW);
-        const float he = lerpf(hoodF, hoodR, t) - 0.04f;
+        const float he = hoodEdge(r.z);
         const bool bumper = k == 0;
         const int g = bumper ? gBumperF : gBody;
         // An engine bay is dense: rails and subframe with the suspension on
@@ -391,9 +413,12 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     // Cabin and rear rings.
     for (int k = firstCabin; k < nr; ++k) {
         Ring& r = rings[(size_t)k];
-        const float yt = lerpProfile(top, r.z);
+        // A drawn roof line is the middle of the roof, the crown; the rails
+        // are below it.
+        float yt = lerpProfile(top, r.z);
         const float s = clampf((yt - yBelt) / std::max(H - yBelt, 0.05f), 0.0f, 1.0f);
-        const float xt = lerpf(0.5f * W - 0.24f, 0.5f * W - 0.15f, s);
+        if (prof) yt -= crown(s);
+        const float xt = prof ? lerpf(beltX - 0.04f, P.railX, s) : lerpf(0.5f * W - 0.24f, 0.5f * W - 0.15f, s);
         // Shares: light at the sides (the doors and the wheels are already
         // out there), heavier down the middle. An electric car's battery is
         // the floor between its axles; a van's tall sides and roof carry
@@ -404,18 +429,18 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         const float floorW = pack ? 1.2f : 1.0f, tunnelW = pack ? 3.0f : 1.0f;
         const float lowW = rearMotor ? 3.0f : (pack ? 2.0f : 1.0f);
         const float upW = van ? 1.8f : 1.0f;
-        r.n[sLS] = B.node(Vec3(-(0.5f * W - 0.05f), Y(ySill), r.z), 0.8f, true, gBody);
-        r.n[sRS] = B.node(Vec3(0.5f * W - 0.05f, Y(ySill), r.z), 0.8f, true, gBody);
+        r.n[sLS] = B.node(Vec3(-(sideX - 0.01f), Y(ySill), r.z), 0.8f, true, gBody);
+        r.n[sRS] = B.node(Vec3(sideX - 0.01f, Y(ySill), r.z), 0.8f, true, gBody);
         r.n[sLF] = B.node(Vec3(-0.20f * W, Y(yFloor), r.z), 1.3f * floorW, true, gBody, NodeSurface, 0.03f, 4.0f);
         r.n[sRF] = B.node(Vec3(0.20f * W, Y(yFloor), r.z), 1.3f * floorW, true, gBody, NodeSurface, 0.03f, 4.0f);
         r.n[sFC] = B.node(Vec3(0.0f, Y(yTunnel), r.z), 2.0f * tunnelW, true, gBody, NodeSurface, 0.03f, 4.0f);
-        r.n[sLB] = B.node(Vec3(-(0.5f * W - 0.04f), Y(yBelt), r.z), 0.5f * upW, true, gBody);
-        r.n[sRB] = B.node(Vec3(0.5f * W - 0.04f, Y(yBelt), r.z), 0.5f * upW, true, gBody);
+        r.n[sLB] = B.node(Vec3(-beltX, Y(yBelt), r.z), 0.5f * upW, true, gBody);
+        r.n[sRB] = B.node(Vec3(beltX, Y(yBelt), r.z), 0.5f * upW, true, gBody);
         r.n[sLT] = B.node(Vec3(-xt, Y(yt), r.z), 0.5f * upW, true, gBody);
         r.n[sRT] = B.node(Vec3(xt, Y(yt), r.z), 0.5f * upW, true, gBody);
         // Crowned everywhere, windscreen and deck included: a roof middle on
         // the straight line between the roof rails could fold either way.
-        r.n[sRC] = B.node(Vec3(0.0f, Y(yt + 0.03f + 0.02f * s), r.z), 1.4f * upW, true, gBody);
+        r.n[sRC] = B.node(Vec3(0.0f, Y(yt + crown(s)), r.z), 1.4f * upW, true, gBody);
         if (k == firstCabin)
             r.n[sBH] = B.node(Vec3(0.0f, Y(0.5f * (ySill + yBelt) + 0.05f), r.z), 1.5f, true, gBody);
         else {
@@ -554,7 +579,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
 
     // ---- cabin and rear -----------------------------------------------------
     auto doorBay = [&](int k) {   // a side bay that is a door opening
-        return (k >= firstCabin && k < ringB) || (d.rearSeats && k >= ringB && k < ringC);
+        return (k >= firstCabin && k < ringB) || (rearSeats && k >= ringB && k < ringC);
     };
     for (int k = firstCabin; k < nr; ++k) {
         const Ring& r = rings[(size_t)k];
@@ -775,12 +800,13 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         for (int i = 0; i < nrow; ++i) {
             const int k = at[(size_t)i];
             const Ring& r = rings[(size_t)k];
-            const float t = (zF - r.z) / (zF - zFW);
             const float th = (float)i / (float)std::max(nrow - 1, 1);
-            const float he = lerpf(hoodF, hoodR, t) - 0.04f + 0.025f;
+            // A drawn bonnet is measured down its middle; its sides fall away
+            // a few centimetres, and the panel sits a centimetre proud.
+            const float he = prof ? lerpProfile(hoodLine, r.z) - 0.04f : hoodEdge(r.z) + 0.025f;
             for (int c = 0; c < 3; ++c) {
                 const float x = (float)(c - 1) * xh;
-                const float y = he + (c == 1 ? 0.03f + 0.025f * std::sin(PI * th) : 0.0f);
+                const float y = he + (c == 1 ? (prof ? 0.03f : 0.03f + 0.025f * std::sin(PI * th)) : 0.0f);
                 rows[c].push_back(B.node(Vec3(x, Y(y), r.z), each, true, gHood));
             }
         }
@@ -836,10 +862,13 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         const int sl = left ? sLS : sRS, bl = left ? sLB : sRB;
         lat.aperture[dk][0] = ra.n[sl]; lat.aperture[dk][1] = ra.n[bl];
         lat.aperture[dk][2] = rb.n[sl]; lat.aperture[dk][3] = rb.n[bl];
-        const float x = side * (0.5f * W + 0.01f);
+        // Outside the body's side, where the skin is drawn: a drawn door is
+        // a panel a centimetre or two proud of the side.
+        const float x = side * (sideX + (prof ? 0.02f : 0.05f));
         const float each = (rear ? 10.0f : 12.0f) * std::sqrt(fs) / 4.0f;
-        const float yl = Y(ySill + 0.12f), yh = Y(yBelt - 0.03f);
-        const float za = ra.z - 0.03f, zb = rb.z + 0.03f;
+        const float yl = Y(prof ? P.doorFoot + 0.03f : ySill + 0.12f), yh = Y(yBelt - 0.03f);
+        const float za = (prof && !rear) ? std::min(P.zDoorF, ra.z + 0.10f) : ra.z - 0.03f;
+        const float zb = rb.z + 0.03f;
         const int fl = B.node(Vec3(x, yl, za), each, false, gDoor[dk]);
         const int fh = B.node(Vec3(x, yh, za), each, false, gDoor[dk]);
         const int rl = B.node(Vec3(x, yl, zb), each, false, gDoor[dk]);
@@ -944,6 +973,51 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         lat.cabin.push_back(r.n[sRF]);
     }
 
+    // ---- glass and lamps (PLAN 3.5) -----------------------------------------
+    // A pane's frame is the nodes its triangles stand on; the windscreen is
+    // laminated, the rest tempered.
+    for (int g : { gGlassF, gGlassR, gGlassL, gGlassRt }) {
+        CarLattice::Glass gl;
+        gl.group = g;
+        gl.laminated = g == gGlassF;
+        for (const TriDef& t : B.tris)
+            if (t.g == g)
+                for (int n : { t.a, t.b, t.c })
+                    if (std::find(gl.frame.begin(), gl.frame.end(), n) == gl.frame.end()) gl.frame.push_back(n);
+        std::sort(gl.frame.begin(), gl.frame.end());
+        if (!gl.frame.empty()) lat.glass.push_back(gl);
+    }
+    {
+        // Each lamp in the skin triangle nearest its lens: head lamps in the
+        // nose, tail lamps in the tail.
+        const bool drawnLamps = prof && lengthSq(P.headLamp) > 0.0f && lengthSq(P.tailLamp) > 0.0f;
+        const Vec3 head = drawnLamps ? P.headLamp : Vec3(0.5f * W - 0.20f, Y(hoodF - 0.10f), zF - 0.05f);
+        const Vec3 tail = drawnLamps ? P.tailLamp : Vec3(0.5f * W - 0.15f, Y(yBelt - 0.12f), zR + 0.05f);
+        auto nearestTri = [&](const Vec3& p, bool front) {
+            int best = -1;
+            float bd = 1e30f;
+            for (size_t t = 0; t < B.tris.size(); ++t) {
+                const TriDef& T = B.tris[t];
+                if (T.mat == 1) continue;   // glass
+                const std::string& k = lat.groups[(size_t)T.g].kind;
+                if (k != "body" && k != (front ? "bumper_f" : "bumper_r")) continue;
+                const Vec3 c = (B.nodes[(size_t)T.a].p + B.nodes[(size_t)T.b].p + B.nodes[(size_t)T.c].p) * (1.0f / 3.0f);
+                const float dd = lengthSq(c - p);
+                if (dd < bd) { bd = dd; best = (int)t; }
+            }
+            return best;
+        };
+        const char* ids[4] = { "head_l", "head_r", "tail_l", "tail_r" };
+        for (int k = 0; k < 4; ++k) {
+            Vec3 p = k < 2 ? head : tail;
+            if ((k & 1) == 0) p.x = -p.x;
+            CarLattice::Lamp L;
+            L.id = ids[k];
+            L.tri = nearestTri(p, k < 2);
+            if (L.tri >= 0) lat.lamps.push_back(L);
+        }
+    }
+
     // ---- masses, then the body ----------------------------------------------
     lat.fitMiss = fitMasses(B.nodes, d.mass, d.chassisInertia(), lat.fitMissEach);
     out.clear();
@@ -1006,6 +1080,17 @@ std::string writePhysCar(const SoftBody& b, const CarLattice& lat, const CarDims
     for (const CarLattice::Hinge& h : lat.hinges) {
         o << "hinge " << lat.groups[(size_t)h.group].name << " " << h.a << " " << h.b << " latch";
         for (int l : h.latch) o << " " << l;
+        o << "\n";
+    }
+    for (const CarLattice::Glass& g : lat.glass) {
+        o << "glass " << lat.groups[(size_t)g.group].name << (g.laminated ? " laminated" : " tempered") << " frame";
+        for (int n : g.frame) o << " " << n;
+        if (!g.part.empty()) o << " part " << g.part;
+        o << "\n";
+    }
+    for (const CarLattice::Lamp& l : lat.lamps) {
+        o << "lamp " << l.id << " tri " << l.tri;
+        if (!l.part.empty()) o << " part " << l.part;
         o << "\n";
     }
     auto mark = [&](const char* name, const std::vector<int>& ids) {
@@ -1120,6 +1205,33 @@ bool readPhysCar(const std::string& text, SoftBody& b, CarLattice& lat, std::str
             int l;
             while (ls >> l) h.latch.push_back(l);
             lat.hinges.push_back(h);
+        } else if (w == "glass") {
+            CarLattice::Glass g;
+            std::string gname, type, word;
+            if (!(ls >> gname >> type >> word) || word != "frame")
+                return fail("glass <group> <laminated|tempered> frame <nodes> [part <name>]");
+            if (!groupId(gname, g.group)) return fail("glass of an unknown group");
+            if (type == "laminated") g.laminated = true;
+            else if (type != "tempered") return fail("glass is laminated or tempered");
+            std::string tok;
+            while (ls >> tok) {
+                if (tok == "part") {
+                    if (!(ls >> g.part)) return fail("part needs a name");
+                    break;
+                }
+                char* end = nullptr;
+                const long n = std::strtol(tok.c_str(), &end, 10);
+                if (!end || *end || n < 0 || n >= b.nodeCount()) return fail("glass frame node out of range");
+                g.frame.push_back((int)n);
+            }
+            lat.glass.push_back(g);
+        } else if (w == "lamp") {
+            CarLattice::Lamp l;
+            std::string word, tok;
+            if (!(ls >> l.id >> word >> l.tri) || word != "tri") return fail("lamp <id> tri <triangle> [part <name>]");
+            if (l.tri < 0 || l.tri >= (int)b.tris.size()) return fail("lamp triangle out of range");
+            if (ls >> tok && (tok != "part" || !(ls >> l.part))) return fail("lamp <id> tri <triangle> [part <name>]");
+            lat.lamps.push_back(l);
         } else if (w == "mark") {
             std::string name;
             ls >> name;

@@ -159,7 +159,9 @@ void SoftBody::transform(const Quat& q, const Vec3& t) {
 
 void SoftBody::recentre() {
     Vec3 lo(1e30f), hi(-1e30f);
-    for (const Vec3& p : x) { lo = minV(lo, p); hi = maxV(hi, p); }
+    for (size_t i = 0; i < x.size(); ++i)
+        if (!(flags[i] & NodeGone)) { lo = minV(lo, x[i]); hi = maxV(hi, x[i]); }
+    if (lo.x > hi.x) return;
     const Vec3 s = wholeMetresFar((lo + hi) * 0.5f);
     if (s.x == 0.0f && s.y == 0.0f && s.z == 0.0f) return;
     for (size_t i = 0; i < x.size(); ++i) { x[i] -= s; xp[i] -= s; }
@@ -179,6 +181,7 @@ void SoftBody::placeRigid(const Quat& q, const Vec3& c, const std::vector<Vec3>&
     const size_t n = std::min(x.size(), rest.size());
     Vec3 lo(1e30f), hi(-1e30f);
     for (size_t i = 0; i < n; ++i) {
+        if (flags[i] & NodeGone) continue;
         const Vec3 r = rotate(q, rest[i]);
         x[i] = at + r;
         xp[i] = x[i];
@@ -198,6 +201,65 @@ void SoftBody::pin(int node, bool on) {
         flags[(size_t)node] &= ~NodePinned;
         w[(size_t)node] = nmass[(size_t)node] > 0.0f ? 1.0f / nmass[(size_t)node] : 0.0f;
     }
+}
+
+void SoftBody::retire(const std::vector<int>& nodes) {
+    for (int i : nodes) {
+        flags[(size_t)i] |= NodeGone | NodeNoWorld;
+        flags[(size_t)i] &= ~NodePinned;
+        nmass[(size_t)i] = 0.0f;
+        w[(size_t)i] = 0.0f;
+        v[(size_t)i] = Vec3();
+    }
+    // Broken, not torn: the group's count of torn beams stays what the crash
+    // did. A beam between a node that went and one that stayed was already
+    // torn, or the part would not have come off.
+    for (Beam& b : beams)
+        if ((flags[b.a] & NodeGone) || (flags[b.b] & NodeGone)) b.broken = 1;
+    m_mass = 0.0f;
+    for (float m : nmass) m_mass += m;
+    beamsChanged();
+}
+
+void SoftBody::cutOut(const std::vector<int>& nodes, SoftBody& out, std::vector<int>& map) {
+    out.clear();
+    map.assign(x.size(), -1);
+    for (int i : nodes) {
+        if (map[(size_t)i] >= 0 || (flags[(size_t)i] & NodeGone)) continue;
+        const uint32_t f = (flags[(size_t)i] | NodeSurface) & ~(NodeNoWorld | NodePinned);
+        map[(size_t)i] = out.addNode(x[(size_t)i], nmass[(size_t)i], std::max(radius[(size_t)i], 0.03f),
+                                     ngroup[(size_t)i], f);
+    }
+    out.origin = origin;
+    for (size_t i = 0; i < x.size(); ++i)
+        if (map[i] >= 0) { out.v[(size_t)map[i]] = v[i]; out.xp[(size_t)map[i]] = x[i]; }
+    for (const Beam& b : beams) {
+        if (map[b.a] < 0 || map[b.b] < 0) continue;
+        Beam c = b;
+        c.a = (uint16_t)map[b.a];
+        c.b = (uint16_t)map[b.b];
+        out.beams.push_back(c);
+    }
+    for (const SoftTri& t : tris) {
+        if (map[t.a] < 0 || map[t.b] < 0 || map[t.c] < 0) continue;
+        SoftTri c = t;
+        c.a = (uint16_t)map[t.a];
+        c.b = (uint16_t)map[t.b];
+        c.c = (uint16_t)map[t.c];
+        out.tris.push_back(c);
+    }
+    out.setGroupCount(groupCount());
+    out.friction = friction;
+    out.maxDepenetration = maxDepenetration;
+    out.dampCapSpeed = dampCapSpeed;
+    out.substeps = substeps;
+    out.sleepSpeed = sleepSpeed;
+    out.sleepTime = sleepTime;
+    out.canSleep = true;
+    out.collideWorld = true;
+    out.finalize();
+    out.wake();
+    retire(nodes);
 }
 
 void SoftBody::addImpulse(int node, const Vec3& j) {
@@ -262,10 +324,12 @@ void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
     Vec3 lo(1e30f), hi(-1e30f);
     float vmax = 0.0f;
     for (size_t i = 0; i < x.size(); ++i) {
+        if (flags[i] & NodeGone) continue;
         lo = minV(lo, x[i] - Vec3(radius[i]));
         hi = maxV(hi, x[i] + Vec3(radius[i]));
         vmax = std::max(vmax, lengthSq(v[i]));
     }
+    if (lo.x > hi.x) lo = hi = Vec3();
     m_lo = lo; m_hi = hi;
     m_pairs.clear();
     if (!m_awake || !collideWorld) return;

@@ -32,6 +32,11 @@
 //            F5  the hatchback on its chassis, a quarter of the nose into a
 //                wall at 50 km/h; the last shot is the wheels from above
 //                (the chassis' tyres, drawn as blocks)
+//    skin60, skin60q
+//            F6  the hatchback built to its drawn body into the wall at
+//                60 km/h, drawn as the game draws it: the lofted body carried
+//                by the lattice (src/game/CarSkin), no beams; skin60 from the
+//                side, skin60q from above the crushed corner
 //
 //  Beams are drawn as thin rods coloured by how far they have flowed for good:
 //  grey-blue = as built, yellow = 5% shorter or longer, red = 20% and more.
@@ -51,7 +56,8 @@
 //       src\world\City.cpp src\world\Roads.cpp src\world\Sidewalks.cpp
 //       src\world\Ground.cpp src\world\Water.cpp
 //       src\phys\CarLattice.cpp src\phys\CarHybrid.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp
-//       src\vehicle\Engine.cpp
+//       src\vehicle\Engine.cpp src\phys\SkinBind.cpp src\game\CarSkin.cpp src\game\CarBody.cpp
+//       src\damage\VehicleDamage.cpp src\damage\Deform.cpp
 //       /Fobuild\tobj\ /Fe:build\phys_view.exe
 //       /link user32.lib gdi32.lib
 // =============================================================================
@@ -69,16 +75,11 @@
 #include "phys_human.h"
 #include "phys_citydrop.h"
 #include "phys_car.h"
+#include "../src/game/CarSkin.h"
 
 using namespace pm;
 
 // ------------------------------------------------------- scene geometry -----
-// The same pair MeshBuilder.h calls SimpleMeshData, without including the
-// mesh builder (and the character rig behind it).
-struct SimpleMeshData {
-    std::vector<SimpleVertex> verts;
-    std::vector<uint32_t> idx;
-};
 
 static void buildPlane(float half, const Vec3& color, SimpleMeshData& out) {
     out.verts.clear();
@@ -299,6 +300,12 @@ struct Scene {
     std::function<void(Scene&, float t)> tick;            // before each step
     std::function<void(Scene&, FILE*, float t)> report;   // at each shot
     std::shared_ptr<CarHybrid> hybrid;      // after pw: leaves the world before it goes
+    // A lattice drawn as the game draws the car (F6): its drawn body, skinned.
+    SoftBody* skinCar = nullptr;
+    std::shared_ptr<CarLattice> skinLat;
+    std::vector<Vec3> skinRest;
+    CarKind skinKind = CarKind::Hatchback;
+    bool rods = true;                       // draw the soft bodies at all
 
     std::vector<SoftBody*> softList() const {
         std::vector<SoftBody*> v;
@@ -505,12 +512,18 @@ static void sceneCity(Scene& sc) {
     };
 }
 
-static void sceneCrash(Scene& sc, float kmh) {
+static void sceneCrash(Scene& sc, float kmh, bool drawn = false) {
     // phys_car's crash: the same car, wall, settling and speed.
-    const CarDims d = carDimsOf(CarKind::Hatchback);
+    const CarDims d = drawn ? skinnedCarDims(CarKind::Hatchback) : carDimsOf(CarKind::Hatchback);
     auto car = std::make_unique<SoftBody>();
     auto lat = std::make_shared<CarLattice>();
     buildCarLattice(d, *car, *lat);
+    if (drawn) {
+        sc.skinRest = car->x;
+        sc.skinLat = lat;
+        sc.skinCar = car.get();
+        sc.rods = false;
+    }
     car->transform(Quat::identity(), Vec3(0.0f, d.cgHeight, 0.0f));
     car->canSleep = false;
     float front = -1e9f;
@@ -616,6 +629,13 @@ static bool makeScene(const std::string& name, Scene& sc) {
     else if (name == "crash30x") { sceneCrash(sc, 30.0f); sc.skin = false; }
     else if (name == "crash60top") { sceneCrash(sc, 60.0f); sc.skin = false; sc.camHeight = 3.2f; sc.camDist = 1.6f; sc.camAng = 0.5f * PI; }
     else if (name == "corner50") { sceneCorner(sc); }
+    else if (name == "skin60") { sceneCrash(sc, 60.0f, true); sc.shots.push_back(1.0f); }
+    else if (name == "skin60q") {
+        sceneCrash(sc, 60.0f, true);
+        sc.shots = { 1.0f / 60.0f, 0.6f, 1.0f };
+        sc.camHeight = 1.9f; sc.camDist = 3.4f; sc.camAng = 0.5f * PI - 0.35f;
+        sc.focus = sc.focus + Vec3(0.0f, -0.2f, 0.9f);
+    }
     else if (name == "crash30top") { sceneCrash(sc, 30.0f); sc.skin = false; sc.camHeight = 3.2f; sc.camDist = 1.6f; sc.camAng = 0.5f * PI; }
     else return false;
     sc.duration = sc.shots.empty() ? 1.0f : sc.shots.back();
@@ -657,6 +677,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     DynMesh softMesh;
     std::vector<SimpleVertex> vs;
     std::vector<uint32_t> is;
+    CarSkin carSkin;
+    if (sc.skinCar) carSkin.create(gfx, sc.skinKind, *sc.skinCar, *sc.skinLat, sc.skinRest);
+    std::vector<Vec3> skinX;
+    Quat skinQ = Quat::identity();
+    Mat4 skinWorld = Mat4::identity();
 
     FILE* log = nullptr;
     fopen_s(&log, ("pv_" + sc.name + ".log").c_str(), "w");
@@ -673,8 +698,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         sc.pw.step(kFrame);
         t += kFrame;
 
-        buildSoftMesh(softs, sc.rodThick, sc.skin, vs, is);
-        softMesh.upload(gfx, vs, is);
+        if (sc.rods) {
+            buildSoftMesh(softs, sc.rodThick, sc.skin, vs, is);
+            softMesh.upload(gfx, vs, is);
+        }
+        if (carSkin.valid()) {
+            Vec3 c, c0;
+            carSpaceNodes(*sc.skinCar, sc.skinLat->cabin, sc.skinRest, skinX, &skinQ, &c, &c0);
+            carSkin.update(gfx, skinX);
+            skinWorld = matTranslate(c0 * -1.0f) * matFromQuatPos(skinQ, c);
+        }
 
         const Vec3 focus = sc.focus;
         const float ang = sc.camAng + t * sc.camSpin;
@@ -767,9 +800,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                    Vec3(0.18f, 0.18f, 0.20f), shadowPass);
                 }
             }
-            if (!softMesh.empty()) {
+            if (sc.rods && !softMesh.empty()) {
                 if (!shadowPass) gfx.setMaterial(Materials::polymer());
                 gfx.drawStatic(softMesh.gpu(), Mat4::identity(), Vec3(1, 1, 1), shadowPass);
+            }
+            // The drawn body, in CarPlay's materials: paint, chrome, glass, lamps.
+            for (int i = 0; i < carSkin.partCount(); ++i) {
+                const SkinPart& p = carSkin.part(i);
+                Material m;
+                switch (p.kind) {
+                case SkinPartKind::Shell:
+                case SkinPartKind::Panel: m.roughness = 0.26f; m.reflectance = 0.52f; break;
+                case SkinPartKind::Chrome: m.roughness = 0.14f; m.metallic = 1.0f; m.reflectance = 0.92f; break;
+                case SkinPartKind::Pane: m.roughness = 0.11f; m.reflectance = 0.65f; break;
+                case SkinPartKind::Lamp: m.roughness = 0.14f; m.reflectance = 0.6f; break;
+                }
+                if (!shadowPass) gfx.setMaterial(m);
+                gfx.drawStatic(carSkin.gpu(i), skinWorld, Vec3(1, 1, 1), shadowPass);
             }
         };
 
@@ -811,6 +858,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (log) std::fclose(log);
     sc.pw.shutdown();
     softMesh.release();
+    carSkin.release();
     ground.release();
     box.release();
     sphere.release();
