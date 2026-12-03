@@ -1,0 +1,121 @@
+# The forge, for an agent
+
+How to make a thing for the game with the forge and know it is right without a
+person looking. The plan is `docs/forge/PLAN.md`, what is done is
+`docs/forge/STATUS.md`, the core is described in `docs/README.md` (section
+«Кузница»). This page is the working loop.
+
+## Once
+
+```
+forge\build.bat                  libraries, forge.exe, every recipe
+forge\build.bat tests            and build\forge\forge_test_core.exe (run it: every check must say ok)
+```
+
+`build\forge\forge.exe` compiles recipes itself after that (it reads the Visual
+Studio environment once into `build\forge\vcenv.txt` and rebuilds the core
+libraries when a file in `forge\core` or `forge\lib\parts` is newer).
+
+## The loop
+
+```
+forge new  hydrant --from park_bench     copy a recipe (same folder, names replaced)
+forge look hydrant                       build, run, render: sheet.png + numbers.txt
+forge watch hydrant --grab               window that redoes everything on each save
+forge diff hydrant                       look again and compare with the last look
+forge vary hydrant height=0.6..1.0 x5    five values of a knob side by side
+forge check                              every recipe's checks, one line each
+```
+
+Everything a command writes goes to `build\forge\look\<recipe>\`:
+
+| File | What |
+| --- | --- |
+| `sheet.png` | all shots, the wire, unwrap and maps tiles, the numbers and every check line (red FAIL, yellow warn, green ok, grey n/a) |
+| `numbers.txt` | the same numbers and check lines as text, plus the knobs (`*` = set) |
+| `prev_sheet.png`, `prev_numbers.txt` | the look before (diff compares with it) |
+| `diff.png` | was / now / difference x4, per shot |
+| `vary.png` | one camera, one tile per value |
+| `window.png` | `watch --grab`: the window after each pass, status and errors included |
+
+**Look at `sheet.png` after every change that matters** (the Read tool shows
+it). Numbers say the mesh is closed; only the picture says it looks like the
+thing. Read the check lines too: a sheet can look fine and still FAIL.
+
+`look` exits 0 when no check fails, 2 when one does, 1 when the recipe does not
+build or run. `check` exits 1 if any recipe fails.
+
+### watch
+
+Each save of the recipe (or of the core) gets two passes:
+
+1. **quick draft** (`-quick`): occlusion with 16 rays, maps at half the draft
+   size, no levels of detail. Measured: bench 1.6 s from save to sheet,
+   soldier 3.6 s.
+2. **full draft** with every check, right after: bench 3.3 s, soldier 8.7 s.
+
+A save during either pass stops it and starts over. A compile error, a crash
+(the exception is named) or a run over 180 s leaves the last good picture on
+screen with the error in red. `--grab` writes `window.png` after each pass, so
+an agent can see what the window shows. Run it in the background and read the
+lines it prints (`quick sheet … s after the save`, `full sheet …`, `FAILED …`).
+
+## The checks
+
+| Line | FAIL / warn when | Usual cause |
+| --- | --- | --- |
+| `mesh` | FAIL: a closed part inside out, winding that flips between neighbours. warn: zero-area triangles, holes (a nearly closed part with a few open edges), edges with 3+ triangles | a piece mirrored without `flipPiece`, a profile drawn the wrong way round, rows that sit on one another (a sharp box made zero-area strips until stage 2) |
+| `unwrap` | FAIL: over 0.5% of texels claimed twice, over 5% of the area blurry (under half the atlas's texels per metre) or squeezed (texels twice as long one way); gap between pieces under 4 texels. warn: 0.01%, 1%, 8 texels | a warp that stretches a piece after its unwrap, a field chart with steep sides |
+| `colour` | warn: linear albedo under 0.02, darker than coal (over 5% of the area), or over 0.85, brighter than fresh snow (over 1%); metal with reflectance under 0.3, or metalness between 0.2 and 0.8 (over 5%) | sRGB colours picked by eye: sRGB 0.15 is linear 0.02 |
+| `skin` | FAIL: weights that do not sum to one, bones the skeleton does not have | a weight function that forgets a bone |
+| `seams` | warn: over 5% of the seam length on smooth surface jumps 20/255 above the texture's own grain | a paint that uses each piece's own unwrap (`s.a`, `s.b`) where the surface goes on; use `s.P` (position) for anything that crosses pieces |
+| `lod` | FAIL: over 5% of the silhouette changes by more than a pixel at the distance the level takes over (1080p, the game's lens); warn over 2%. FAIL also when a level builds a different number of pieces | `if (LOD) return;` around a piece: build every piece at every level, just coarser |
+| `budget` | FAIL: over the recipe's `budget` | n/a until budgets are set (they stay parameters for now) |
+| `thing` | FAIL: no mass, an action's socket missing, a facing that is not level, collision outside the bounds | |
+| `knobs` | warn: `--set` of a key the recipe never asked for, or not a number | a typo |
+
+Each failing line names one place (`one at x y z`, metres in the recipe's
+frame). `FORGE_DEBUG_LOD=1` makes the lod check write its silhouette masks
+(`lod<k>_dir<d>.png`, level 0 red, level k green) into the current folder.
+
+## Writing a recipe
+
+A recipe is one `.cpp` under `forge\recipes\<group>\` ending in
+`FORGE_MAIN(make)`; `make` fills a `Recipe` (`forge/core/run.h`):
+
+- `build` makes every piece and runs again for each level of detail with the
+  global `LOD` = 1, 2: make the same pieces, coarser.
+- `setup` runs once before (rigs, lofts, tables; read the knobs here).
+- `data` runs once after: `mass`, `sound`, `collideBox / Capsule / Sphere /
+  Hull` with a surface material, `edgeLine`, `socket`, `action` (`forge/core/thing.h`).
+- `atlases`: `{sizeHi, sizeLo, dir, prefix}` per atlas; drafts bake at
+  `sizeLo`, `-hi -export` at `sizeHi`.
+- `view.shots`: own shots, or none and the sheet frames five from the bounds.
+
+The context `G` carries what the next piece gets: `G.paint` (a `Paint`,
+`forge/core/paint.h`), `G.warp` (where it goes: `at`, `atRot`, `frame`,
+`comp`), `G.atlas`, `G.dens` (texel density factor), `G.gstep` (mesh step,
+metres), `G.w` (skin weights). `With k;` saves `G` and restores it at the end
+of the scope. Primitives: `addBox`, `addLathe`, `addExtrude`, `addLoft`,
+`addSweep`, `addCable`, `addGrid`, `addField` (any distance field, cut into
+charts), `addTriMesh`.
+
+Knobs instead of numbers for anything worth trying:
+
+```
+static float len; static int slats;
+r.setup = [] { len = param("length", 1.86f, 1.2f, 2.4f, "длина"); slats = iparam("seat_slats", 5, 3, 7); };
+```
+
+Then `forge look x --set length=2.4` and `forge vary x length=1.2..2.4 x5`.
+
+## Rules
+
+- Original work only: no downloads, no third-party code, no assets or designs
+  taken from other games or real brands.
+- Measure, do not estimate: put the number on the sheet or in the log.
+- A stage or a thing is done when the sheet was looked at, every check line
+  is ok or explained, and `forge_test_core` still passes.
+- `forge_soldier -hi -export` must keep giving the game's files (mesh byte for
+  byte, maps pixel for pixel, `docs/forge/STATUS.md` says how it is compared)
+  unless the change is meant to alter the soldier.

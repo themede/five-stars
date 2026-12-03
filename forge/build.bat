@@ -1,10 +1,13 @@
 @echo off
 rem Builds the forge.
-rem   build.bat            engine lib, core lib and every recipe
+rem   build.bat            engine lib, core lib, the forge program and every recipe
 rem   build.bat libs       just the two libraries
+rem   build.bat cli        just the forge program (forge\cli\forge.cpp), libs must exist
 rem   build.bat soldier    just one recipe (forge\recipes\*\soldier.cpp), libs must exist
 rem   build.bat tests      libs, then every forge\tests\*.cpp as forge_test_<name>.exe
-rem Output in build\forge: forge_engine.lib, forge_core.lib, forge_<recipe>.exe
+rem Output in build\forge: forge_engine.lib, forge_core.lib, forge.exe, forge_<recipe>.exe
+rem The forge program builds recipes itself (forge look / watch); this file is
+rem for the libraries, the program and a clean build of everything.
 setlocal enabledelayedexpansion
 call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
 set "HERE=%~dp0"
@@ -26,16 +29,23 @@ set FAST=%BASE% /W3 /fp:fast
 if /i "%1"=="" goto libs
 if /i "%1"=="libs" goto libs
 if /i "%1"=="tests" goto libs
+if /i "%1"=="cli" goto cli
 goto recipes
 
 :libs
-cl %BASE% /W0 /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\gpu\Vk.cpp" "%R%\gpu\Gfx.cpp" "%R%\render\Renderer.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\anim\Skeleton.cpp" "%R%\game\Physique.cpp" /Fo"%OUT%\engine\\" || exit /b 1
+cl %BASE% /W0 /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\gpu\Vk.cpp" "%R%\gpu\Gfx.cpp" "%R%\render\Renderer.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\render\DevUI.cpp" "%R%\render\Lighting.cpp" "%R%\anim\Skeleton.cpp" "%R%\game\Physique.cpp" /Fo"%OUT%\engine\\" || exit /b 1
 lib /nologo /OUT:"%OUT%\forge_engine.lib" "%OUT%\engine\*.obj" || exit /b 1
 cl %FAST% /MP "%HERE%core\*.cpp" "%HERE%lib\parts\*.cpp" /Fo"%OUT%\core\\" || exit /b 1
 lib /nologo /OUT:"%OUT%\forge_core.lib" "%OUT%\core\*.obj" || exit /b 1
 echo [forge] libs ok
 if /i "%1"=="libs" exit /b 0
 if /i "%1"=="tests" goto tests
+
+:cli
+cl %FAST% "%HERE%cli\forge.cpp" /Fo"%OUT%\recipes\forge_cli.obj" || exit /b 1
+link /nologo /SUBSYSTEM:CONSOLE "%OUT%\recipes\forge_cli.obj" "%OUT%\forge_core.lib" "%OUT%\forge_engine.lib" /OUT:"%OUT%\forge.exe" user32.lib gdi32.lib || exit /b 1
+echo [forge] forge.exe
+if /i "%1"=="cli" exit /b 0
 
 :recipes
 set FOUND=0

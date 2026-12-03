@@ -1,20 +1,12 @@
 // view.cpp - see view.h. Stage, light and post settings as the soldier preview had them.
 #include "view.h"
-#include "image.h"
+#include "draft.h"
 #include "../../src/core/Window.h"
 #include "../../src/render/Renderer.h"
 #include "../../src/render/MeshBuilder.h"
+#include "../../src/render/Lighting.h"
+#include "../../src/render/DevUI.h"
 
-static void packTan(SimpleVertex& v, const Vec3& t, float w) { auto b = [](float x) { return (int8_t)clampf(x*127+(x<0?-.5f:.5f),-127,127); }; v.tan[0]=b(t.x); v.tan[1]=b(t.y); v.tan[2]=b(t.z); v.tan[3]=w<0?-127:127; }
-static void posed(int atlas, const ViewPose& vp, SimpleMeshData& md) {
-    md.verts.clear(); md.idx.clear(); float N = (float)AT[atlas].N;
-    for (Piece& P : PCS) { if (P.atlas != atlas) continue; uint32_t base = (uint32_t)md.verts.size();
-        for (Vtx& q : P.v) { SimpleVertex s; Vec3 p = q.p, n = q.n, t = q.t;
-            if (!vp.rigid[atlas]) { p = n = t = Vec3(0,0,0); for (int k = 0; k < 4; ++k) { if (q.w.w[k] <= 0) continue; const Mat4& m = vp.bones[q.w.b[k]]; p = p+transformPoint(m,q.p)*q.w.w[k]; Vec3 o = transformPoint(m,Vec3(0,0,0)); n = n+(transformPoint(m,q.n)-o)*q.w.w[k]; t = t+(transformPoint(m,q.t)-o)*q.w.w[k]; } }
-            else { const Vec3 &O = vp.o[atlas], &X = vp.x[atlas], &Y = vp.y[atlas], &Z = vp.z[atlas]; p = O+X*q.p.x+Y*q.p.y+Z*q.p.z; n = X*q.n.x+Y*q.n.y+Z*q.n.z; t = X*q.t.x+Y*q.t.y+Z*q.t.z; }
-            s.pos = p; s.nrm = normalizeSafe(n,Vec3(0,1,0)); s.col = Vec3(1,1,1); s.uv[0] = (P.px+P.ax(q)/P.AW()*P.pw)/N; s.uv[1] = (P.py+P.ay(q)/P.AH()*P.ph)/N; packTan(s,normalizeSafe(t,Vec3(1,0,0)),q.tw); md.verts.push_back(s); }
-        for (uint32_t i : P.ix) md.idx.push_back(base+i); }
-}
 // floor and a curved backdrop that rises behind it
 static void stage(SimpleMeshData& gm, SimpleMeshData& cy, float sc) {
     const int n = 8; for (int z = 0; z <= n; ++z) for (int x = 0; x <= n; ++x) { SimpleVertex v; v.pos = Vec3(lerpf(-12.5f,12.5f,x/(float)n),0,lerpf(-12.5f,12.5f,z/(float)n))*sc; v.nrm = Vec3(0,1,0); v.col = Vec3(.30f,.315f,.345f); v.uv[0]=v.pos.x; v.uv[1]=v.pos.z; v.tan[0]=127; v.tan[1]=v.tan[2]=0; v.tan[3]=127; gm.verts.push_back(v); }
@@ -24,22 +16,35 @@ static void stage(SimpleMeshData& gm, SimpleMeshData& cy, float sc) {
     for (int j = 0; j < m; ++j) for (int i = 0; i < nc; ++i) { uint32_t A = j*(nc+1)+i,B = A+1,C = A+nc+1,D = C+1; uint32_t tt[2][3] = {{A,B,D},{A,D,C}}; for (auto& q : tt) { Vec3 g = cross(cy.verts[q[1]].pos-cy.verts[q[0]].pos,cy.verts[q[2]].pos-cy.verts[q[0]].pos); bool f = dot(g,cy.verts[q[0]].nrm) < 0; cy.idx.push_back(q[0]); cy.idx.push_back(f?q[2]:q[1]); cy.idx.push_back(f?q[1]:q[2]); } }
 }
 
-// Distance at which every corner of [lo,hi] fits a camera looking from dir at the box centre.
-static float fitDist(const Vec3& lo, const Vec3& hi, const Vec3& dir, float fov, float aspect) {
-    Vec3 c = (lo+hi)*.5f, fw = dir*-1.f, rg = normalizeSafe(cross(Vec3(0,1,0),fw),Vec3(1,0,0)), up = cross(fw,rg);
+// Distance at which every corner of [lo,hi] fits a camera looking from dir at c.
+static float fitDist(const Vec3& lo, const Vec3& hi, const Vec3& c, const Vec3& dir, float fov, float aspect) {
+    Vec3 fw = dir*-1.f, rg = normalizeSafe(cross(Vec3(0,1,0),fw),Vec3(1,0,0)), up = cross(fw,rg);
     float tv = std::tan(fov*.5f*DEG2RAD), th = tv*aspect, d = .2f;
     for (int k = 0; k < 8; ++k) { Vec3 q((k&1)?hi.x:lo.x,(k&2)?hi.y:lo.y,(k&4)?hi.z:lo.z); q = q-c;
         float x = std::fabs(dot(q,rg)), y = std::fabs(dot(q,up)), z = dot(q,fw); d = std::max(d, std::max(x/th, y/tv) - z); }
     return d*1.12f;
 }
-std::vector<ViewShot> autoShots(const Vec3& lo, const Vec3& hi, float aspect, float fov) {
-    struct A { const char* n; float yaw, pitch; bool ov; } as[] = {
-        {"a0_front34", .62f, .20f, false}, {"a1_front", 0, .08f, false}, {"a2_side", 1.5708f, .06f, false}, {"a3_back34", 2.55f, .24f, false},
-        {"a4_back", 3.1416f, .10f, false}, {"a5_top", .45f, 1.15f, false}, {"a6_low", -.75f, .02f, false}, {"a7_data", .62f, .42f, true} };
-    Vec3 c = (lo+hi)*.5f; std::vector<ViewShot> out;
-    for (const A& a : as) { Vec3 dir(std::sin(a.yaw)*std::cos(a.pitch),std::sin(a.pitch),std::cos(a.yaw)*std::cos(a.pitch));
-        ViewShot s; s.name = a.n; s.pose = 0; s.yaw = a.yaw; s.pitch = a.pitch; s.fov = fov; s.fx = c.x; s.fy = c.y; s.fz = c.z; s.overlay = a.ov;
-        s.dist = fitDist(lo,hi,dir,fov,aspect); if (a.pitch < .05f) s.fy = lo.y+(hi.y-lo.y)*.5f; out.push_back(s); }
+static Vec3 viewDir(float yaw, float pitch) { return Vec3(std::sin(yaw)*std::cos(pitch), std::sin(pitch), std::cos(yaw)*std::cos(pitch)); }
+static ViewShot framed(const char* name, float yaw, float pitch, const Vec3& lo, const Vec3& hi, float aspect, float fov) {
+    Vec3 c = (lo+hi)*.5f; ViewShot s; s.name = name; s.pose = 0; s.yaw = yaw; s.pitch = pitch; s.fov = fov; s.fx = c.x; s.fy = c.y; s.fz = c.z;
+    s.dist = fitDist(lo, hi, c, viewDir(yaw, pitch), fov, aspect); return s;
+}
+std::vector<ViewShot> autoShots(const Vec3& lo, const Vec3& hi, float aspect, float fov, const Vec3* focus) {
+    std::vector<ViewShot> out = { framed("front34", .62f, .20f, lo, hi, aspect, fov), framed("front", 0, .08f, lo, hi, aspect, fov), framed("side", 1.5708f, .06f, lo, hi, aspect, fov),
+                                  framed("back34", 2.55f, .24f, lo, hi, aspect, fov) };
+    // close-up: a third of the thing's size around the focus, from the front three quarter
+    Vec3 sz = hi - lo, f = focus ? *focus : Vec3(lo.x + sz.x*.70f, lo.y + sz.y*.72f, hi.z - sz.z*.15f); float r = std::max(.05f, std::max(sz.x, std::max(sz.y, sz.z)) * .17f);
+    Vec3 cl = f - Vec3(r,r,r), ch = f + Vec3(r,r,r); ViewShot c = framed("close", .45f, .18f, cl, ch, aspect, fov); c.fx = f.x; c.fy = f.y; c.fz = f.z; out.push_back(c);
+    return out;
+}
+std::vector<ViewShot> sheetShots(const std::vector<ViewShot>& own, const Vec3& lo, const Vec3& hi, float aspect, bool hasThing, const float lodDist[3], int levels, const Vec3* focus) {
+    const float fov = 30; std::vector<ViewShot> out = own.empty() ? autoShots(lo, hi, aspect, fov, focus) : own;
+    ViewShot b = framed("backlit", 2.8f, .10f, lo, hi, aspect, fov); b.light = kBacklit; out.push_back(b);
+    ViewShot n = framed("night", .62f, .16f, lo, hi, aspect, fov); n.light = kNight; out.push_back(n);
+    ViewShot f = framed("far15", .62f, .12f, lo, hi, aspect, fov); f.dist = std::max(15.f, f.dist);
+    int lv = 0; for (int k = 1; k < levels && k < 3; ++k) if (lodDist[k] > 0 && f.dist >= lodDist[k]) lv = k; f.lod = lv;
+    char nm[32]; snprintf(nm, sizeof nm, "far%.0f_lod%d", f.dist, lv); f.name = nm; out.push_back(f);
+    if (hasThing) { ViewShot d = framed("data", .62f, .42f, lo, hi, aspect, fov); d.overlay = true; out.push_back(d); }
     return out;
 }
 float stageFor(const Vec3& lo, const Vec3& hi) { float r = length(hi-lo)*.5f; return std::max(1.f, r/2.2f); }
@@ -69,45 +74,154 @@ static void drawThing(Renderer& g, const ThingData& t, float sc) {
         for (const Socket& s : t.sockets) if (s.name == a.socket) g.line(a.pos, s.pos, aCol, .5f); }
 }
 
-int runViewer(const ViewSetup& vsIn, FILE* lg) {
-    ViewSetup vs = vsIn;
-    Window win; std::wstring title(vs.title.begin(), vs.title.end());
-    if (!win.create(title.c_str(),vs.width,vs.height)) return 1;
-    Renderer gfx; if (!gfx.init(win.hwnd(),win.width(),win.height())) { fprintf(lg,"init: %s\n",gfx.lastError().c_str()); return 1; }
-    fprintf(lg,"window %dx%d\n",win.width(),win.height()); fflush(lg);
-    std::vector<SurfaceTexture> st(vs.atlases);
-    for (int k = 0; k < vs.atlases; ++k) { SurfaceMaps m; std::string e; if (!findSurfaceMaps(vs.mapDirs[k],m,e) || (m.tilesPerMetre = -1, !st[k].load(gfx.device(),gfx.context(),m,e))) { fprintf(lg,"surface: %s\n",e.c_str()); return 1; } }
-    Vec3 blo, bhi; piecesBounds(blo, bhi);
-    if (vs.shots.empty()) { vs.shots = autoShots(blo, bhi, (float)win.width()/win.height()); vs.stage = stageFor(blo, bhi); }
-    SimpleMeshData gm, cy; stage(gm, cy, vs.stage);
-    GpuMesh ground = gfx.createSimpleMesh(gm.verts,gm.idx), cyc = gfx.createSimpleMesh(cy.verts,cy.idx);
-    std::vector<std::vector<GpuMesh>> meshes(vs.poses, std::vector<GpuMesh>(vs.atlases));
-    for (int k = 0; k < vs.poses; ++k) { ViewPose vp; if (vs.pose) vs.pose(k, vp); else for (int a = 0; a < kMaxAtlases; ++a) { vp.rigid[a] = true; vp.o[a] = Vec3(0,0,0); vp.x[a] = Vec3(1,0,0); vp.y[a] = Vec3(0,1,0); vp.z[a] = Vec3(0,0,1); } for (int a = 0; a < vs.atlases; ++a) { SimpleMeshData md; posed(a,vp,md); meshes[k][a] = gfx.createSimpleMesh(md.verts,md.idx); } }
-    gfx.post().motionBlur = false; gfx.post().dof = false; gfx.post().grain = 0; gfx.post().autoExposure = true; gfx.post().exposureComp = .35f; gfx.post().contrast = 1.0f; gfx.post().saturation = 1.0f; gfx.ao().radius = .25f; gfx.ao().intensity = 1.4f; gfx.ao().contactLen = .08f;
-    const float step = 1/60.f; float t = 0; Vec3 ld = normalize(Vec3(-.50f,.80f,.62f));
-    Sheet sheet; sheet.cols = std::min(5, (int)vs.shots.size()); sheet.tileW = 360; sheet.tileH = (int)(360.f*win.height()/win.width());   // the window may come up smaller than asked
-    sheet.notes = vs.notes;
-    for (size_t si = 0; si < vs.shots.size(); ++si) {
-        if (vs.only >= 0 && (int)si != vs.only) continue; const ViewShot& s = vs.shots[si];
-        for (int f = 0; f < (si == 0 || vs.only >= 0 ? 110 : 70); ++f) {
-            if (!win.pumpMessages()) return 0; win.beginFrame(); t += step;
-            Vec3 foc(s.fx,s.fy,s.fz); { float ka = s.yaw+(s.yaw > 0 ? .65f : -.55f)*.9f; if (std::fabs(s.yaw) > 1.8f) ka = s.yaw-.6f; ld = normalize(Vec3(std::sin(ka)*.80f,.78f,std::cos(ka)*.80f)); } Vec3 dir(std::sin(s.yaw)*std::cos(s.pitch),std::sin(s.pitch),std::cos(s.yaw)*std::cos(s.pitch)); Vec3 eye = foc+dir*s.dist; float asp = (float)win.width()/win.height();
-            Mat4 V = matLookAtLH(eye,foc,Vec3(0,1,0)), PJ = matPerspectiveLH(s.fov*DEG2RAD,asp,.1f*vs.stage,300*vs.stage); Vec3 fw = normalize(foc-eye), rg = normalize(cross(Vec3(0,1,0),fw)), upv = cross(fw,rg);
-            CascadeView cv; cv.camPos = eye; cv.camFwd = fw; cv.camRight = rg; cv.camUp = upv; cv.tanHalfFovY = std::tan(s.fov*.5f*DEG2RAD); cv.aspect = asp; cv.nearZ = .3f; cv.farZ = 14*vs.stage; cv.lightDir = ld; gfx.fitShadowCascades(cv);
-            FrameConstants fc; fc.viewProj = V*PJ; fc.camPos[0]=eye.x; fc.camPos[1]=eye.y; fc.camPos[2]=eye.z; fc.camPos[3]=0; fc.lightDir[0]=ld.x; fc.lightDir[1]=ld.y; fc.lightDir[2]=ld.z; fc.lightDir[3]=1.0f; fc.lightColor[0]=1.55f; fc.lightColor[1]=1.47f; fc.lightColor[2]=1.34f; fc.lightColor[3]=.85f; fc.fog[0]=200; fc.fog[1]=900; fc.sky[0]=.46f; fc.sky[1]=.50f; fc.sky[2]=.56f;
-            fc.camRight[0]=rg.x; fc.camRight[1]=rg.y; fc.camRight[2]=rg.z; fc.camRight[3]=cv.tanHalfFovY*asp; fc.camUp[0]=upv.x; fc.camUp[1]=upv.y; fc.camUp[2]=upv.z; fc.camUp[3]=cv.tanHalfFovY; fc.camFwd[0]=fw.x; fc.camFwd[1]=fw.y; fc.camFwd[2]=fw.z; gfx.setFrameConstants(fc);
-            gfx.clearLights();
-            { PunctualLight L; L.position = Vec3(1.9f,2.4f,-1.9f); L.range = 9; L.color = Vec3(1,.93f,.82f); L.intensity = 16; gfx.addLight(L); L.position = Vec3(-2.6f,1.7f,-1.2f); L.color = Vec3(.72f,.84f,1); L.intensity = 10; gfx.addLight(L); }
-            auto things = [&](bool sh) { Material m; m.roughness = .8f; gfx.setMaterial(m); for (int a = 0; a < vs.atlases; ++a) { gfx.setSurface(&st[a]); gfx.drawStatic(meshes[s.pose][a],Mat4::identity(),Vec3(1,1,1),sh); } gfx.setSurface(nullptr); };
-            auto floorD = [&](bool sh) { Material m; m.roughness = .7f; m.detailStrength = 0; gfx.setMaterial(m); gfx.drawStatic(ground,Mat4::identity(),Vec3(.55f,.55f,.55f),sh); if (!sh) gfx.drawStatic(cyc,Mat4::identity(),Vec3(.55f,.55f,.55f),sh); };
-            for (int c = 0; c < kShadowCascades; ++c) { gfx.beginShadowPass(c); things(true); } gfx.prepareSpotShadows(eye);
-            gfx.beginDepthPrepass(); floorD(true); things(true); gfx.endDepthPrepass(); gfx.beginScenePass(); gfx.drawSky(); floorD(false); things(false);
-            if (s.overlay && vs.thing) { gfx.lineClear(); drawThing(gfx, *vs.thing, vs.stage); gfx.lineFlush(false); }
-            gfx.present(false,step);
+static std::wstring wide(const std::string& s) {
+    if (s.empty()) return std::wstring(); int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
+    std::wstring w(n, L'\0'); MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &w[0], n); return w;
+}
+static void toSimple(const DMesh& m, SimpleMeshData& md) {
+    md.verts.resize(m.v.size()); md.idx = m.ix;
+    for (size_t i = 0; i < m.v.size(); ++i) { const DVtx& q = m.v[i]; SimpleVertex& s = md.verts[i]; s.pos = q.p; s.nrm = q.n; s.col = Vec3(1,1,1); s.uv[0] = q.uv[0]; s.uv[1] = q.uv[1]; for (int k = 0; k < 4; ++k) s.tan[k] = q.tan[k]; }
+}
+
+struct Viewer::Impl {
+    Window win; Renderer gfx; DevUI ui; bool open = false, uiOk = false;
+    std::vector<SurfaceTexture> st; std::vector<std::vector<GpuMesh>> meshes, lods; GpuMesh ground, cyc;
+    float stageSc = 1; Vec3 lo, hi; ThingData thing; bool hasThing = false; bool loaded = false;
+    std::vector<ViewShot> shots;
+    // live camera
+    float yaw = .62f, pitch = .2f, dist = 3, fov = 30; Vec3 foc; int light = kDay; bool data = false; double t = 0;
+    void release() { for (auto& p : meshes) for (GpuMesh& g : p) g.release(); for (auto& p : lods) for (GpuMesh& g : p) g.release(); meshes.clear(); lods.clear();
+        for (SurfaceTexture& s : st) s.release(); st.clear(); ground.release(); cyc.release(); loaded = false; }
+    void draw(const ViewShot& s, float dt) {
+        win.beginFrame(); t += dt;
+        Vec3 foc(s.fx,s.fy,s.fz), dir = viewDir(s.yaw, s.pitch), eye = foc+dir*s.dist; float asp = (float)win.width()/win.height();
+        Mat4 V = matLookAtLH(eye,foc,Vec3(0,1,0)), PJ = matPerspectiveLH(s.fov*DEG2RAD,asp,.1f*stageSc,300*stageSc); Vec3 fw = normalize(foc-eye), rg = normalize(cross(Vec3(0,1,0),fw)), upv = cross(fw,rg);
+        FrameConstants fc; fc.viewProj = V*PJ; fc.camPos[0]=eye.x; fc.camPos[1]=eye.y; fc.camPos[2]=eye.z; fc.camPos[3]=0;
+        fc.camRight[0]=rg.x; fc.camRight[1]=rg.y; fc.camRight[2]=rg.z; fc.camRight[3]=std::tan(s.fov*.5f*DEG2RAD)*asp; fc.camUp[0]=upv.x; fc.camUp[1]=upv.y; fc.camUp[2]=upv.z; fc.camUp[3]=std::tan(s.fov*.5f*DEG2RAD); fc.camFwd[0]=fw.x; fc.camFwd[1]=fw.y; fc.camFwd[2]=fw.z;
+        Vec3 ld; gfx.clearLights(); gfx.post().sceneEV = 0;
+        if (s.light == kNight) {
+            LightingState L = evaluateLighting(23.f); applyLightingTo(fc.lightDir, fc.lightColor, fc.sky, fc.fog, L); fc.fog[0] = 200; fc.fog[1] = 900; gfx.post().sceneEV = L.exposureHint;
+            ld = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]);
+            Vec3 c = (lo+hi)*.5f, sz = hi-lo; PunctualLight P; P.position = Vec3(c.x - sz.x*.35f - .6f, hi.y + 1.9f, c.z + sz.z*.5f + 1.1f); P.range = 9*stageSc; P.color = Vec3(1,.78f,.52f); P.intensity = 26; gfx.addLight(P);
+        } else {
+            float ka = s.yaw+(s.yaw > 0 ? .65f : -.55f)*.9f; if (std::fabs(s.yaw) > 1.8f) ka = s.yaw-.6f; ld = normalize(Vec3(std::sin(ka)*.80f,.78f,std::cos(ka)*.80f));
+            if (s.light == kBacklit) ld = normalize(Vec3(-dir.x, 0, -dir.z)*.85f + Vec3(0,.42f,0));
+            fc.lightDir[0]=ld.x; fc.lightDir[1]=ld.y; fc.lightDir[2]=ld.z; fc.lightDir[3]=1.0f; fc.lightColor[0]=1.55f; fc.lightColor[1]=1.47f; fc.lightColor[2]=1.34f; fc.lightColor[3]=.85f; fc.fog[0]=200; fc.fog[1]=900; fc.sky[0]=.46f; fc.sky[1]=.50f; fc.sky[2]=.56f;
+            PunctualLight L; L.position = Vec3(1.9f,2.4f,-1.9f)*stageSc; L.range = 9*stageSc; L.color = Vec3(1,.93f,.82f); L.intensity = s.light == kBacklit ? 5.f : 16.f; gfx.addLight(L);
+            L.position = Vec3(-2.6f,1.7f,-1.2f)*stageSc; L.color = Vec3(.72f,.84f,1); L.intensity = s.light == kBacklit ? 3.f : 10.f; gfx.addLight(L);
         }
-        std::wstring nm(s.name.begin(), s.name.end()); nm += L".bmp"; gfx.saveScreenshot(nm.c_str());
-        Image im; if (readBmp(s.name + ".bmp", im)) sheet.add(im, s.name); else fprintf(lg,"cannot read back %s.bmp\n",s.name.c_str());
+        gfx.setFrameConstants(fc);
+        CascadeView cv; cv.camPos = eye; cv.camFwd = fw; cv.camRight = rg; cv.camUp = upv; cv.tanHalfFovY = std::tan(s.fov*.5f*DEG2RAD); cv.aspect = asp; cv.nearZ = .3f; cv.farZ = std::max(14*stageSc, s.dist*1.6f); cv.lightDir = ld; gfx.fitShadowCascades(cv);
+        int lv = (s.lod > 0 && s.lod < (int)lods.size() + 1 && !lods.empty()) ? s.lod : 0; int pose = std::min(s.pose, (int)meshes.size()-1);
+        const std::vector<GpuMesh>& M = lv ? lods[lv-1] : meshes[pose];
+        auto things = [&](bool sh) { Material m; m.roughness = .8f; gfx.setMaterial(m); for (size_t a = 0; a < M.size(); ++a) { gfx.setSurface(&st[a]); gfx.drawStatic(M[a],Mat4::identity(),Vec3(1,1,1),sh); } gfx.setSurface(nullptr); };
+        auto floorD = [&](bool sh) { Material m; m.roughness = .7f; m.detailStrength = 0; gfx.setMaterial(m); gfx.drawStatic(ground,Mat4::identity(),Vec3(.55f,.55f,.55f),sh); if (!sh) gfx.drawStatic(cyc,Mat4::identity(),Vec3(.55f,.55f,.55f),sh); };
+        for (int c = 0; c < kShadowCascades; ++c) { gfx.beginShadowPass(c); things(true); } gfx.prepareSpotShadows(eye);
+        gfx.beginDepthPrepass(); floorD(true); things(true); gfx.endDepthPrepass(); gfx.beginScenePass(); gfx.drawSky(); floorD(false); things(false);
+        if (s.overlay && hasThing) { gfx.lineClear(); drawThing(gfx, thing, stageSc); gfx.lineFlush(false); }
+        gfx.present(false, dt);
     }
-    if (!sheet.tiles.empty()) writePng(vs.sheet, sheet.compose());
-    win.destroy(); return 0;
+};
+
+Viewer::Viewer() : m(new Impl) {}
+Viewer::~Viewer() { close(); delete m; }
+int Viewer::width() const { return m->win.width(); }
+int Viewer::height() const { return m->win.height(); }
+bool Viewer::open(const std::string& title, int w, int h, std::string& err) {
+    if (m->open) return true;
+    if (!m->win.create(wide(title).c_str(), w, h)) { err = "cannot open the window"; return false; }
+    m->win.setClickToCapture(false);
+    if (!m->gfx.init(m->win.hwnd(), m->win.width(), m->win.height())) { err = "renderer: " + m->gfx.lastError(); m->win.destroy(); return false; }
+    PostSettings& p = m->gfx.post(); p.motionBlur = false; p.dof = false; p.grain = 0; p.autoExposure = true; p.exposureComp = .35f; p.contrast = 1.0f; p.saturation = 1.0f;
+    m->gfx.ao().radius = .25f; m->gfx.ao().intensity = 1.4f; m->gfx.ao().contactLen = .08f;
+    m->uiOk = m->ui.init(m->gfx.device(), m->gfx.device(), m->gfx.shaderDir());
+    m->open = true; return true;
+}
+void Viewer::close() { if (!m->open) return; m->release(); if (m->uiOk) m->ui.shutdown(); m->gfx.setOverlay(nullptr, nullptr); m->gfx.shutdown(); m->win.destroy(); m->open = false; }
+
+bool Viewer::load(const Draft& d, std::string& err) {
+    std::vector<SurfaceTexture> st(d.atlases);
+    for (int k = 0; k < d.atlases; ++k) { SurfaceMaps mp; std::string e; if (!findSurfaceMaps(d.mapDirs[k], mp, e) || (mp.tilesPerMetre = -1, !st[k].load(m->gfx.device(), m->gfx.device(), mp, e))) { for (SurfaceTexture& s : st) s.release(); err = "maps: " + e; return false; } }
+    m->release(); m->st = std::move(st);
+    for (auto& p : d.pose) { std::vector<GpuMesh> row; for (const DMesh& dm : p) { SimpleMeshData md; toSimple(dm, md); row.push_back(m->gfx.createSimpleMesh(md.verts, md.idx)); } m->meshes.push_back(row); }
+    for (size_t l = 1; l < d.lod.size(); ++l) { std::vector<GpuMesh> row; for (const DMesh& dm : d.lod[l]) { SimpleMeshData md; toSimple(dm, md); row.push_back(m->gfx.createSimpleMesh(md.verts, md.idx)); } m->lods.push_back(row); }
+    float sc = stageFor(d.lo, d.hi); if (sc != m->stageSc || !m->ground.vb) { SimpleMeshData gm, cy; stage(gm, cy, sc); m->ground = m->gfx.createSimpleMesh(gm.verts, gm.idx); m->cyc = m->gfx.createSimpleMesh(cy.verts, cy.idx); }
+    m->stageSc = sc; m->lo = d.lo; m->hi = d.hi; m->hasThing = d.hasThing; m->thing = d.thing; m->loaded = true;
+    return true;
+}
+void Viewer::setShots(const std::vector<ViewShot>& s) {
+    bool first = m->shots.empty(); m->shots = s;
+    if (first && !s.empty()) { m->yaw = s[0].yaw; m->pitch = s[0].pitch; m->dist = s[0].dist; m->fov = s[0].fov; m->foc = Vec3(s[0].fx, s[0].fy, s[0].fz); }
+}
+
+bool Viewer::shot(const ViewShot& s, Image& out, int frames) {
+    if (!m->open || !m->loaded) return false;
+    // Settled fast: exposure adapts at once, and the TAA history is a plain
+    // average of the jittered frames since the reset (feedback 1 - 1/n), so 16
+    // frames give 16 samples per pixel instead of the 70+ the default 0.94 needs.
+    PostSettings& p = m->gfx.post(); float up = p.adaptUp, down = p.adaptDown, fb = p.taaFeedback;
+    p.adaptUp = p.adaptDown = 400.f; m->gfx.setOverlay(nullptr, nullptr); m->gfx.postfx().resetHistory();
+    for (int f = 0; f < frames; ++f) { if (!m->win.pumpMessages()) { p.adaptUp = up; p.adaptDown = down; p.taaFeedback = fb; return false; }
+        p.taaFeedback = std::min(fb, 1.f - 1.f/(f+1)); m->draw(s, 1/60.f); }
+    p.adaptUp = up; p.adaptDown = down; p.taaFeedback = fb;
+    std::vector<uint8_t> rgba; gpu::Device* dev = m->gfx.device();
+    if (!dev->backbuffer() || !dev->readPixels(dev->backbuffer(), rgba)) return false;
+    int w = (int)dev->backbuffer()->width(), h = (int)dev->backbuffer()->height(); out = Image(w, h, 3);
+    for (size_t i = 0, n = (size_t)w*h; i < n; ++i) { out.px[i*3] = rgba[i*4]; out.px[i*3+1] = rgba[i*4+1]; out.px[i*3+2] = rgba[i*4+2]; }
+    return true;
+}
+
+bool Viewer::frame(const std::vector<std::string>& status, const std::vector<std::string>& errors, int* key) {
+    if (key) *key = 0; if (!m->open) return false;
+    if (!m->win.pumpMessages()) return false;
+    Window& w = m->win;
+    if (w.keyDown(VK_LBUTTON) && !(m->uiOk && m->ui.wantsMouse())) { m->yaw -= w.mouseDX()*.006f; m->pitch = clampf(m->pitch + w.mouseDY()*.005f, -.15f, 1.45f); }
+    if (w.keyDown(VK_RBUTTON)) { Vec3 dir = viewDir(m->yaw, m->pitch), fw = dir*-1.f, rg = normalizeSafe(cross(Vec3(0,1,0),fw),Vec3(1,0,0)), up = cross(fw,rg); float k = m->dist*.0012f; m->foc = m->foc - rg*(w.mouseDX()*k) + up*(w.mouseDY()*k); }
+    if (w.wheel() != 0) m->dist = clampf(m->dist * std::pow(.88f, w.wheel()), .05f, 400.f);
+    for (int i = 0; i < 9; ++i) if (w.keyPressed('1'+i) && i < (int)m->shots.size()) { const ViewShot& s = m->shots[i]; m->yaw = s.yaw; m->pitch = s.pitch; m->dist = s.dist; m->fov = s.fov; m->foc = Vec3(s.fx,s.fy,s.fz); m->light = s.light; m->data = s.overlay; }
+    if (w.keyPressed('L')) m->light = (m->light + 1) % 3;
+    if (w.keyPressed('D')) m->data = !m->data;
+    if (key) { if (w.keyPressed('R')) *key = 'R'; else if (w.keyPressed('S')) *key = 'S'; else if (w.keyPressed(VK_ESCAPE)) *key = 27; }
+    if (m->uiOk) {
+        DevUIInput in; in.mouseX = w.mouseX(); in.mouseY = w.mouseY();
+        m->ui.begin(w.width(), w.height(), in);
+        float y = 8, lh = m->ui.lineHeight() + 2, wd = 0; for (const std::string& s : status) wd = std::max(wd, m->ui.measureText(wide(s).c_str()));
+        if (!status.empty()) m->ui.fillRect(4, 4, wd + 12, lh*status.size() + 8, UiColor(0,0,0,.55f));
+        for (const std::string& s : status) { m->ui.textAt(10, y, wide(s).c_str(), UiColor(.92f,.94f,.98f)); y += lh; }
+        if (!errors.empty()) { float ey = y + 10, ew = 0; for (const std::string& s : errors) ew = std::max(ew, m->ui.measureText(wide(s).c_str()));
+            m->ui.fillRect(4, ey - 4, ew + 12, lh*errors.size() + 8, UiColor(.25f,0,0,.8f));
+            for (const std::string& s : errors) { m->ui.textAt(10, ey, wide(s).c_str(), UiColor(1,.55f,.5f)); ey += lh; } }
+        m->ui.textAt(10, (float)w.height() - lh - 6, L"mouse: left orbit, right pan, wheel zoom   1-9 shots  L light  D data  R rebuild  S sheet  Esc quit", UiColor(.75f,.78f,.84f));
+        m->ui.end(); m->gfx.setOverlay([](void* u, int ww, int hh) { ((DevUI*)u)->render(ww, hh); }, &m->ui);
+    }
+    if (m->loaded) { ViewShot s; s.name = "live"; s.pose = 0; s.yaw = m->yaw; s.pitch = m->pitch; s.dist = m->dist; s.fov = m->fov; s.fx = m->foc.x; s.fy = m->foc.y; s.fz = m->foc.z; s.light = m->light; s.overlay = m->data; m->draw(s, 1/60.f); }
+    else { m->win.beginFrame(); m->gfx.beginScenePass(); m->gfx.drawSky(); m->gfx.present(false, 1/60.f); }
+    return true;
+}
+
+bool Viewer::grab(Image& out) {
+    if (!m->open) return false; std::vector<uint8_t> rgba; gpu::Device* dev = m->gfx.device();
+    if (!dev->backbuffer() || !dev->readPixels(dev->backbuffer(), rgba)) return false;
+    int w = (int)dev->backbuffer()->width(), h = (int)dev->backbuffer()->height(); out = Image(w, h, 3);
+    for (size_t i = 0, n = (size_t)w*h; i < n; ++i) { out.px[i*3] = rgba[i*4]; out.px[i*3+1] = rgba[i*4+1]; out.px[i*3+2] = rgba[i*4+2]; }
+    return true;
+}
+
+void draftSoup(const Draft& d, int level, Soup& out) {
+    out = Soup(); const std::vector<DMesh>& row = (level > 0 && level < (int)d.lod.size()) ? d.lod[level] : d.pose[0];
+    for (const DMesh& m : row) { uint32_t b = (uint32_t)out.p.size(); for (const DVtx& v : m.v) out.p.push_back(v.p); for (uint32_t i : m.ix) out.ix.push_back(b + i); }
+}
+
+Image sheetImage(const Draft& d, const std::vector<std::string>& names, const std::vector<Image>& renders, const std::vector<std::string>& head) {
+    Sheet sh; int rw = renders.empty() ? 1000 : renders[0].w, rh = renders.empty() ? 1250 : renders[0].h;
+    sh.tileW = 360; sh.tileH = (int)(360.f*rh/rw); int n = (int)renders.size() + (int)d.tiles.size(); sh.cols = n <= 12 ? 4 : n <= 15 ? 5 : 6;
+    for (size_t i = 0; i < renders.size(); ++i) sh.add(renders[i], i < names.size() ? names[i] : "");
+    for (const DTile& t : d.tiles) sh.add(fitted(t.im, sh.tileW, sh.tileH), t.name);
+    for (const std::string& s : head) { sh.notes.push_back(s); sh.noteLevel.push_back(-1); }
+    for (const std::string& s : d.notes) { sh.notes.push_back(s); sh.noteLevel.push_back(-2); }
+    for (const CheckLine& l : d.report.lines) { char b[16]; snprintf(b, sizeof b, "%-5s", Report::levelName(l.level)); sh.notes.push_back(std::string(b) + " " + l.name + ": " + l.text); sh.noteLevel.push_back(l.level == kNA ? -1 : l.level); }
+    if (!d.params.empty()) { std::string s = "knobs:"; char b[96];
+        for (const Param& p : d.params) { if (p.integer) snprintf(b, sizeof b, " %s=%d [%d..%d]%s", p.key.c_str(), (int)p.value, (int)p.lo, (int)p.hi, p.set ? "*" : ""); else snprintf(b, sizeof b, " %s=%g [%g..%g]%s", p.key.c_str(), p.value, p.lo, p.hi, p.set ? "*" : ""); s += b; }
+        sh.notes.push_back(s); sh.noteLevel.push_back(-1); }
+    return sh.compose();
 }

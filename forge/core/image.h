@@ -19,16 +19,20 @@ bool readBmp(const std::string& path, Image& out);
 
 // Box-filtered resize (shrinking) of an RGB image.
 Image resized(const Image& src, int w, int h);
+// Scaled to fit inside w x h keeping its shape, centred on a background of grey `bg`.
+Image fitted(const Image& src, int w, int h, uint8_t bg = 24);
 // Copies src into dst with its top-left corner at (x,y), clipped.
 void blit(Image& dst, const Image& src, int x, int y);
 // Pixel-font label, `scale` screen pixels per font cell, colour rgb.
 void label(Image& dst, const char* text, int x, int y, int scale, const uint8_t rgb[3]);
 
 // A contact sheet: tiles of equal size in rows, each with a caption, plus free
-// text lines under the tiles. One PNG per check, always the same layout.
+// text lines under the tiles, wrapped to the sheet's width. A line's level
+// (noteLevel, parallel to notes, -2 when missing) colours it: 2 red, 1 yellow,
+// 0 green, -1 grey. One PNG per check, always the same layout.
 struct Sheet {
     int cols = 4, tileW = 480, tileH = 600;
-    std::vector<Image> tiles; std::vector<std::string> captions; std::vector<std::string> notes;
+    std::vector<Image> tiles; std::vector<std::string> captions; std::vector<std::string> notes; std::vector<int> noteLevel;
     void add(const Image& im, const std::string& caption) { tiles.push_back(im); captions.push_back(caption); }
     Image compose() const;
 };

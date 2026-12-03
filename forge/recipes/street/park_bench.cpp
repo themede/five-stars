@@ -5,15 +5,19 @@
 // surface nets and unwrapped by projection charts; the slats are rounded boxes.
 //
 // Thing frame: origin on the ground under the middle of the seat, +Z is the way
-// a sitter looks, +X along the bench. Data: three seats, a box per slat group
-// and per side, mass from the meshed volumes.
+// a sitter looks, +X along the bench. Data: a seat per 62 cm of length, a box
+// per slat group and per side, mass from the meshed volumes.
+// Knobs: length, seat_slats, weather (grey, split wood), chips (worn paint).
 #include "../../core/forge.h"
 #include "../../core/field.h"
 #include "../../core/charts.h"
 
-static const float kSideX = .80f;                 // where the cast sides stand
-static const float kHalfLen = .93f;               // slats run to +-0.93 m
-static const Vec3 kTeak(.46f,.29f,.16f), kEnamel(.055f,.085f,.07f);
+static float sideX = .80f;                        // where the cast sides stand: 13 cm in from the slat ends
+static float halfLen = .93f;                      // slats run to +-halfLen
+static int seatSlats = 5;
+static float weather = .55f, chips = .9f;
+// enamel: black-green park paint, about 0.035 in linear luminance (real black paint is 0.03 to 0.05)
+static const Vec3 kTeak(.46f,.29f,.16f), kEnamel(.17f,.22f,.19f);
 
 // ---- the cast side, drawn in its own (z, y) plane --------------------------
 static std::vector<Curve2> curves;
@@ -53,29 +57,31 @@ struct Slat { Vec3 o, n, t; Vec3 h; };            // centre, out normal, across 
 static std::vector<Slat> slats;
 static void slatLayout() {
     slats.clear();
-    for (int i = 0; i < 5; ++i) { float z = .212f - i*.090f, dz = .01f, sl = (railY(z+dz) - railY(z-dz))/(2*dz);
-        Vec3 t = normalize(Vec3(0, sl, 1)), n = normalize(Vec3(0, 1, -sl)); slats.push_back({Vec3(0, railY(z) + .015f, z), n, t, Vec3(kHalfLen, .015f, .034f)}); }
+    // the seat keeps its depth: fewer slats are wider boards
+    float pitch = .360f/(seatSlats - 1), hw = std::min(.075f, pitch*.5f - .011f);
+    for (int i = 0; i < seatSlats; ++i) { float z = .212f - i*pitch, dz = .01f, sl = (railY(z+dz) - railY(z-dz))/(2*dz);
+        Vec3 t = normalize(Vec3(0, sl, 1)), n = normalize(Vec3(0, 1, -sl)); slats.push_back({Vec3(0, railY(z) + .015f, z), n, t, Vec3(halfLen, .015f, hw)}); }
     // back slats on the front face of the upright, which leans back about 14 degrees
     Vec3 up = normalize(Vec3(0, .855f-.55f, -.300f+.228f)), n = normalize(cross(up, Vec3(1,0,0)));
     if (n.z < 0) n = n*-1.f;
-    for (int i = 0; i < 3; ++i) { float s = .045f + i*.098f; Vec3 base = Vec3(0, .55f, -.228f) + up*s; slats.push_back({base + n*(.019f + .014f), n, up, Vec3(kHalfLen, .014f, .040f)}); }
+    for (int i = 0; i < 3; ++i) { float s = .045f + i*.098f; Vec3 base = Vec3(0, .55f, -.228f) + up*s; slats.push_back({base + n*(.019f + .014f), n, up, Vec3(halfLen, .014f, .040f)}); }
 }
 static Warp slatFrame(const Slat& s) { Vec3 X(1,0,0), Y = s.n, Z = cross(X, Y); return frame(s.o, X, Y, Z); }
 
 static void build() {
     // slats: grain along the bench, each board from its own log
-    for (size_t i = 0; i < slats.size(); ++i) { With k; G.paint = wood(kTeak, Vec3(1,0,0), .55f, (int)i + 3); G.warp = slatFrame(slats[i]); G.gstep = .02f; addBox(slats[i].h, .006f); }
+    for (size_t i = 0; i < slats.size(); ++i) { With k; G.paint = wood(kTeak, Vec3(1,0,0), weather, (int)i + 3); G.warp = slatFrame(slats[i]); G.gstep = .02f; addBox(slats[i].h, .006f); }
     // cast sides
     for (int sd = 0; sd < 2; ++sd) {
-        With k; G.paint = castIron(kEnamel, .9f); G.group = 2;
-        TriMesh m = sideMesh; float x = sd ? kSideX : -kSideX; for (FV& q : m.v) q.p.x += x;
+        With k; G.paint = castIron(kEnamel, chips); G.group = 2;
+        TriMesh m = sideMesh; float x = sd ? sideX : -sideX; for (FV& q : m.v) q.p.x += x;
         addTriMesh(m);
     }
     // carriage bolt heads on top of every slat over each side
-    for (const Slat& s : slats) for (float x : {-kSideX, kSideX}) {
+    for (const Slat& s : slats) for (float x : {-sideX, sideX}) {
         With k; G.paint = galvanized(); Vec3 Z = s.n, X(1,0,0), Y = cross(Z, X);
         G.warp = frame(s.o + s.n*s.h.y + Vec3(x,0,0), X, Y, Z);
-        addLathe({{-.0005f,.0092f},{.0015f,.0088f},{.0030f,.0068f},{.0040f,.0036f},{.0044f,0}}, lodDiv(18, 8));
+        addLathe({{-.0005f,.0092f},{.0015f,.0088f},{.0030f,.0068f},{.0040f,.0036f},{.0044f,0.f}}, lodDiv(18, 8));
     }
 }
 
@@ -86,18 +92,21 @@ static void data() {
     mass(kg); sound("wood");
     // one box per slat group, one per side
     Vec3 seatLo(1e9f,1e9f,1e9f), seatHi = seatLo*-1.f;
-    for (int i = 0; i < 5; ++i) { seatLo = minV(seatLo, slats[i].o - Vec3(0,.02f,.04f)); seatHi = maxV(seatHi, slats[i].o + Vec3(0,.02f,.04f)); }
-    collideBox("wood", (seatLo+seatHi)*.5f, Vec3(kHalfLen, (seatHi.y-seatLo.y)*.5f, (seatHi.z-seatLo.z)*.5f));
-    { const Slat &a = slats[5], &b = slats[7]; Vec3 c = (a.o+b.o)*.5f; float half = length(b.o-a.o)*.5f + a.h.z;
-      collideBox("wood", c, Vec3(kHalfLen, a.h.y, half), quatFromBasis(Vec3(1,0,0), a.n, cross(Vec3(1,0,0), a.n))); }
+    for (int i = 0; i < seatSlats; ++i) { Vec3 e(0, .02f, slats[i].h.z + .006f); seatLo = minV(seatLo, slats[i].o - e); seatHi = maxV(seatHi, slats[i].o + e); }
+    collideBox("wood", (seatLo+seatHi)*.5f, Vec3(halfLen, (seatHi.y-seatLo.y)*.5f, (seatHi.z-seatLo.z)*.5f));
+    { const Slat &a = slats[seatSlats], &b = slats[seatSlats + 2]; Vec3 c = (a.o+b.o)*.5f; float half = length(b.o-a.o)*.5f + a.h.z;
+      collideBox("wood", c, Vec3(halfLen, a.h.y, half), quatFromBasis(Vec3(1,0,0), a.n, cross(Vec3(1,0,0), a.n))); }
     Vec3 lo, hi; sideMesh.bounds(lo, hi);
-    for (float x : {-kSideX, kSideX}) collideBox("metal", Vec3(x, (lo.y+hi.y)*.5f, (lo.z+hi.z)*.5f), Vec3(hi.x, (hi.y-lo.y)*.5f, (hi.z-lo.z)*.5f));
-    // three places to sit: stand in front, back to the bench, sit down onto the seat socket
-    const char* nm[3] = {"seat_0", "seat_1", "seat_2"};
-    for (int i = 0; i < 3; ++i) { float x = (i-1)*.52f; socket(nm[i], "seat", Vec3(x, railY(.03f) + .030f, .03f)); action("sit", Vec3(x, 0, .56f), Vec3(0,0,1), .30f, nm[i]); }
+    for (float x : {-sideX, sideX}) collideBox("metal", Vec3(x, (lo.y+hi.y)*.5f, (lo.z+hi.z)*.5f), Vec3(hi.x, (hi.y-lo.y)*.5f, (hi.z-lo.z)*.5f));
+    // a place to sit per 62 cm: stand in front, back to the bench, sit down onto the seat socket
+    int seats = std::max(1, std::min(5, (int)std::floor(2*halfLen/.62f + .5f))); float step = 2*halfLen/seats;
+    for (int i = 0; i < seats; ++i) { float x = -halfLen + step*(i + .5f); std::string nm = "seat_" + std::to_string(i); socket(nm, "seat", Vec3(x, railY(.03f) + .030f, .03f)); action("sit", Vec3(x, 0, .56f), Vec3(0,0,1), .30f, nm); }
 }
 
 static void setup() {
+    halfLen = param("length", 1.86f, 1.2f, 2.4f, "длина") * .5f; sideX = halfLen - .13f;
+    seatSlats = iparam("seat_slats", 5, 3, 7, "реек в сиденье");
+    weather = param("weather", .55f, 0, 1, "выветривание дерева"); chips = param("chips", .9f, 0, 1, "сколы краски");
     sideLayout(); slatLayout();
     double t0 = forge::now();
     profile.build(side2, -.385f, -.012f, .355f, .90f, .001f);

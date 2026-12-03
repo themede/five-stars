@@ -170,6 +170,8 @@ void addBox(const Vec3& h, float r, int faces, float puff) {
     r = std::min(r, std::min(h.x, std::min(h.y, h.z))*.999f);
     auto coords = [&](float hh) {
         std::vector<float> c; float in = hh - r; int n = std::max(1, (int)(2*in/(G.gstep*(LOD ? (LOD == 1 ? 2.f : 4.f) : 1.f))));
+        // sharp: no rounding rows (they would sit on the edge and make zero-area strips)
+        if (r < 1e-6f) { for (int i = 0; i <= n; ++i) c.push_back(-hh + 2*hh*i/n); return c; }
         if (LOD == 2) { c.push_back(-hh); for (int i = 1; i < n+1; ++i) c.push_back(-hh + 2*hh*i/(n+1)); c.push_back(hh); return c; }
         if (LOD == 1) { c.push_back(-hh); for (int i = 0; i <= n; ++i) c.push_back(-in + 2*in*i/n); c.push_back(hh); return c; }
         c.push_back(-hh); c.push_back(-hh + r*.45f);
@@ -309,7 +311,9 @@ void addLathe(const std::vector<std::pair<float,float>>& pr, int segs) {
     }
     for (size_t j = 0; j+1 < rows.size(); ++j) {
         if (rows[j+1].s-rows[j].s < 1e-7f) continue;
-        for (int i = 0; i < segs; ++i) { uint32_t a = (uint32_t)j*(segs+1)+i, b = a+1, c = a+segs+1, d = c+1; for (uint32_t k : {a,b,d,a,d,c}) P.ix.push_back(k); }
+        // a row of radius 0 is the pole: there the quad is one triangle, not two
+        bool p0 = rows[j].r < 1e-7f, p1 = rows[j+1].r < 1e-7f; if (p0 && p1) continue;
+        for (int i = 0; i < segs; ++i) { uint32_t a = (uint32_t)j*(segs+1)+i, b = a+1, c = a+segs+1, d = c+1; if (!p0) for (uint32_t k : {a,b,d}) P.ix.push_back(k); if (!p1) for (uint32_t k : {a,d,c}) P.ix.push_back(k); }
     }
     finalizePiece(P);
 }

@@ -37,7 +37,10 @@ struct MeshFile { std::vector<std::vector<MeshPart>> lods; };      // [level][pa
 void collectPart(int atlas, const std::vector<PieceRect>& rects, MeshPart& out, float minArea);
 // Builds levels 0..2 by re-running `build` with LOD set (level 0 must already be
 // built and baked) and writes the file. Logs one line per part.
-struct LodSpec { float minArea[3] = {0, 6.0e-5f, 4.0e-4f}; };
+// minArea: pieces smaller than this (W*H, m^2) leave the level. dist: metres the
+// game switches to the level from (the soldier uses 9 and 30); the forge checks
+// the silhouettes and picks the level of the 15 m shot with them.
+struct LodSpec { float minArea[3] = {0, 6.0e-5f, 4.0e-4f}; float dist[3] = {0, 9, 30}; };
 bool writeMeshLevels(const std::string& path, int parts, const std::function<void()>& build, const LodSpec& spec, FILE* log, const std::vector<std::string>& partNames);
 // The version 1 header does not record the part count: the reader is told.
 bool readMesh(const std::string& path, int parts, MeshFile& out, std::string& error);

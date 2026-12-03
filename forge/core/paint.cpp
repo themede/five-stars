@@ -164,7 +164,7 @@ Paint castIron(Vec3 paint, float chips) {
 Paint galvanized(float rough) {
     return [=](const S& s, M& m) {
         float sp = worley(s.P*260.f), n = fbm(s.P*90.f, 3);
-        m.c = Vec3(.56f,.57f,.58f)*(1 + .10f*(sp - .5f) + .10f*n); m.m = 1; m.r = rough + .10f*(sp - .5f) + .06f*n; m.h = .00002f*sp;
+        m.c = Vec3(.77f,.78f,.79f)*(1 + .08f*(sp - .5f) + .08f*n); m.m = 1;      // sRGB: zinc reflects about 0.55 to 0.6 m.r = rough + .10f*(sp - .5f) + .06f*n; m.h = .00002f*sp;
         dustOn(s, m, .25f);
     };
 }

@@ -54,10 +54,21 @@ void label(Image& d, const char* t, int x, int y, int sc, const uint8_t rgb[3]) 
             for (int j = 0; j < sc; ++j) for (int i = 0; i < sc; ++i) { int X = x + (k*6+gx)*sc + i, Y = y + gy*sc + j; if (X >= 0 && Y >= 0 && X < d.w && Y < d.h) for (int c = 0; c < 3 && c < d.ch; ++c) d.at(X,Y)[c] = rgb[c]; }
     }
 }
+Image fitted(const Image& s, int w, int h, uint8_t bg) {
+    Image o(w, h, 3, bg); if (!s.w || !s.h) return o;
+    float k = std::min((float)w / s.w, (float)h / s.h); int W = std::max(1, (int)(s.w*k)), H = std::max(1, (int)(s.h*k));
+    blit(o, (W == s.w && H == s.h) ? s : resized(s, W, H), (w - W)/2, (h - H)/2); return o;
+}
 Image Sheet::compose() const {
     int n = (int)tiles.size(), rows = (n + cols - 1)/std::max(1,cols), cap = 22, pad = 6;
-    int W = cols*(tileW+pad) + pad, H = rows*(tileH+cap+pad) + pad + (int)notes.size()*16 + (notes.empty() ? 0 : 10);
-    Image o(W, H, 3, 24); const uint8_t white[3] = {225,225,225}, grey[3] = {170,170,170};
+    int W = cols*(tileW+pad) + pad, perLine = std::max(20, (W - 2*pad - 4) / 12);
+    std::vector<std::pair<std::string,int>> lines;          // wrapped at spaces, continuation lines indented
+    for (size_t i = 0; i < notes.size(); ++i) { int lv = i < noteLevel.size() ? noteLevel[i] : -2; std::string s = notes[i]; bool first = true;
+        while (!s.empty()) { int room = first ? perLine : perLine - 4; if ((int)s.size() <= room) { lines.push_back({first ? s : "    " + s, lv}); break; }
+            size_t cut = s.rfind(' ', room); if (cut == std::string::npos || cut < (size_t)room/2) cut = room;
+            lines.push_back({first ? s.substr(0, cut) : "    " + s.substr(0, cut), lv}); s = s.substr(cut); while (!s.empty() && s[0] == ' ') s.erase(0, 1); first = false; } }
+    int H = rows*(tileH+cap+pad) + pad + (int)lines.size()*16 + (lines.empty() ? 0 : 10);
+    Image o(W, H, 3, 24); const uint8_t white[3] = {225,225,225};
     for (int i = 0; i < n; ++i) {
         int x = pad + (i%cols)*(tileW+pad), y = pad + (i/cols)*(tileH+cap+pad);
         const Image& t = tiles[i];
@@ -65,6 +76,7 @@ Image Sheet::compose() const {
         blit(o, s, x, y + cap); label(o, captions[i].c_str(), x + 2, y + 4, 2, white);
     }
     int y = pad + rows*(tileH+cap+pad) + 6;
-    for (const std::string& s : notes) { label(o, s.c_str(), pad + 2, y, 2, grey); y += 16; }
+    static const uint8_t col[5][3] = {{150,150,150},{170,170,170},{110,200,120},{235,205,80},{250,95,85}};
+    for (auto& l : lines) { label(o, l.first.c_str(), pad + 2, y, 2, col[std::max(-2, std::min(2, l.second)) + 2]); y += 16; }
     return o;
 }
