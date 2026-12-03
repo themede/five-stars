@@ -1,7 +1,6 @@
-| `G` | починить машину и поднять снесённые ограждения |
-# Движок `person` — D3D11, процедурная локомоция, оружие, погода, машина, море
+# Движок `person` — Vulkan, процедурная локомоция, оружие, погода, машина, море
 
-Маленький движок на C++17 и Direct3D 11. Персонаж от третьего лица идёт по
+Маленький движок на C++17 и Vulkan 1.3. Персонаж от третьего лица идёт по
 плоскости; **анимационных файлов нет вообще** — скелет, меш тела и каждая поза
 считаются кодом. Это и даёт «живость»: походка привязана к пройденному
 расстоянию, а не к таймеру клипа, поэтому на любой скорости и в любом повороте
@@ -17,10 +16,13 @@ build.bat
 run.bat
 ```
 
-Нужны: MSVC (Build Tools), Windows SDK, CMake. Скрипт сам находит `vcvars64.bat`,
-конфигурирует CMake с генератором Ninja и кладёт `person.exe` в `build\`.
-Шейдеры компилируются **в рантайме** — правишь `.hlsl`, жмёшь **F5** в игре,
-перезагрузка без пересборки.
+Нужны: MSVC (Build Tools), Windows SDK, CMake и Vulkan SDK (`VULKAN_SDK`; его
+`dxc` собирает шейдеры, его заголовки нужны коду). Скрипт сам находит
+`vcvars64.bat`, конфигурирует CMake с генератором Ninja и кладёт `person.exe` в
+`build\`. Шейдеры HLSL собираются в SPIR-V при сборке (`build\shaders\spv\`, список в
+`shaders/spirv.txt`), но
+правка тоже живая — правишь `.hlsl`, жмёшь **F5** в игре, `dxcompiler.dll`
+перекомпилирует и перезапишет `.spv`, без пересборки.
 
 ## Управление
 
@@ -121,7 +123,9 @@ person.exe -join 127.0.0.1
 ```
 src/core/Math.h          вектора, кватернионы, матрицы, пружины
 src/core/Window.*        окно Win32, raw input мыши
-src/render/Renderer.*    устройство D3D11, swap chain, shadow map, скининг, линии
+src/gpu/Vk.*             Vulkan: инстанс, устройство, очереди, swapchain, валидация
+src/gpu/Gfx.*            immediate-mode устройство поверх Vulkan: буферы, текстуры, пайплайны по требованию
+src/render/Renderer.*    рендер игры на gpu::Device: тени, скининг, сцена, линии, частицы
 src/render/PostFX.*      HDR-цель, замер, адаптация, bloom, тонмаппинг
 src/render/IBL.*         захват неба в кубмапу, префильтрация, BRDF LUT
 src/render/Textures.*    процедурные карты деталей (высота → нормаль)
@@ -129,7 +133,7 @@ src/render/SSAO.*        depth prepass, ambient occlusion, contact shadows
 src/render/Shadows.*     подгонка каскадов теней
 src/render/Gltf.*        импорт и экспорт glTF 2.0 (статическая геометрия)
 src/render/Json.*        маленький JSON-ридер, ровно под glTF
-src/render/ShaderUtil.*  компиляция HLSL в рантайме (общая для рендера и поста)
+src/render/ShaderUtil.*  HLSL → SPIR-V: готовые .spv, а при правке исходника — dxcompiler.dll в рантайме
 src/render/MeshBuilder.* процедурная геометрия тела и сцены
 src/render/Camera.*      камера от третьего лица на пружине
 src/render/DevUI.*       экранный оверлей: атлас шрифта, 2D-квады, immediate-mode виджеты
@@ -1025,7 +1029,7 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\damage_engine.cpp src\damage\Defor
 сообщает и этого.
 
 ```bash
-cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\" tests\damage_view.cpp src\core\Window.cpp src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\game\CarBody.cpp src\damage\Deform.cpp src\damage\Debris.cpp src\damage\VehicleDamage.cpp src\damage\Breakable.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp /Fobuild\tobj\ /Fe:build\damage_view.exe /link d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\" tests\damage_view.cpp src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp src\game\CarBody.cpp src\damage\Deform.cpp src\damage\Debris.cpp src\damage\VehicleDamage.cpp src\damage\Breakable.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp /Fobuild\tobj\ /Fe:build\damage_view.exe /link user32.lib gdi32.lib
 ```
 
 В самой игре: `-wreck` запускает машину уже разбитой, `G` чинит её и поднимает
@@ -2108,7 +2112,7 @@ person.exe -clear -shirt assets/fabric062 -jeans assets/fabric077 -shoes assets/
 
 **Две ошибки, на которых я потерял время, и обе выглядели как ошибки шейдера:**
 
-1. `D3D11CalcSubresource` индексирует `mip + array * mipLevels`, и передать туда
+1. (Ещё на D3D11.) `D3D11CalcSubresource` индексирует `mip + array * mipLevels`, и передать туда
    1 вместо реального числа мипов — значит записать каждый слой в МИП нулевого
    слоя. Сами слои остаются очищенными, то есть чёрными. Вся одежда вышла
    абсолютно чёрной, и это выглядит как проблема затенения, а не загрузки.
@@ -2836,9 +2840,9 @@ DPI монитора, и **кириллица идёт в комплекте** (
 ### Тест
 
 ```
-cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\devui_panel.cpp
-   src\render\DevUI.cpp src\render\ShaderUtil.cpp
-   /Fobuild\tobj\ /Fe:build\devui_panel.exe user32.lib gdi32.lib d3d11.lib d3dcompiler.lib
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\devui_panel.cpp
+   src\render\DevUI.cpp src\render\ShaderUtil.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp
+   /Fobuild\tobj\ /Fe:build\devui_panel.exe user32.lib gdi32.lib
 ```
 
 Устройство не создаётся вообще: `DevUI::initHeadless()` выдаёт метрики и больше
@@ -2882,16 +2886,16 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\devui_panel.cpp
 человека 3 куска: внутренние слои ушей и нижняя губа честно смотрят к своему центру.
 
 ```
-cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /DUNICODE /D_UNICODE
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE
    /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\" tests\winding.cpp
    src\render\MeshBuilder.cpp src\render\AnimalMesh.cpp src\anim\Skeleton.cpp
    src\anim\AnimalRig.cpp src\anim\AnimalGait.cpp src\game\Animal.cpp src\game\CarBody.cpp
    src\damage\Deform.cpp src\damage\VehicleDamage.cpp src\vehicle\Chassis.cpp
-   src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp src\render\Renderer.cpp
-   src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp
-   src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp
-   src\core\Window.cpp /Fobuild\tobj\ /Fe:build\winding.exe
-   /link d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib
+   src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp
+   src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
+   src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp
+   src\render\Jpeg.cpp src\core\Window.cpp /Fobuild\tobj\ /Fe:build\winding.exe
+   /link user32.lib gdi32.lib
 build\winding.exe -v
 ```
 
@@ -2957,13 +2961,15 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\soldier_hold.cpp
 Файл сетки (веса, кости, UV, нормали против обхода) и хват: в готовности, на
 спринте и в прицеле обе кисти должны лежать на оружии ближе 4 мм при любом росте.
 
-## GPU и Vulkan (`src/gpu/Vk.*`)
+## GPU и Vulkan (`src/gpu/Vk.*`, `src/gpu/Gfx.*`)
 
-Основной графический API — Vulkan, от DirectX уходим (решение 3 декабря, пункт 7
-в `docs/forge/PLAN.md`): низкий уровень и Linux/macOS. `src/gpu` — единственный
-слой, который говорит с видеокартой через Vulkan: экземпляр и устройство, буферы,
-картинки, барьеры synchronization2, compute-конвейеры, отправка с ожиданием,
-замер времени по меткам. Рендер игры пока на D3D11 и переезжает на этот слой.
+Графический API — только Vulkan (решение 3 декабря, пункт 7 в
+`docs/forge/PLAN.md`: низкий уровень и Linux/macOS). Direct3D 11 из кода удалён.
+`src/gpu` — единственный слой, который говорит с видеокартой. `Vk.*` — экземпляр
+и устройство, буферы, картинки, барьеры synchronization2, compute-конвейеры,
+отправка с ожиданием, замер времени по меткам. `Gfx.*` — `gpu::Device` поверх
+него, immediate-mode устройство, на котором стоит весь рендер игры
+(`Renderer`, `PostFX`, `IBL`, `SSAO`, `DevUI`), витрина и снимки кузницы.
 
 * **Vulkan грузится при запуске** (`vulkan-1.dll`, `libvulkan.so.1`,
   `libvulkan.1.dylib`), а не линкуется: сборке нужны только заголовки. Вся
@@ -2980,7 +2986,71 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\soldier_hold.cpp
   `VULKAN_SDK`): заголовки, `dxc`, `glslc`, слой проверки. Игроку SDK не нужен,
   только драйвер.
 
-### Тест
+### Устройство рендера (`Gfx.*`)
+
+Рендер пишет как раньше: ставит программу, текстуры, константы и состояние, потом
+рисует. `gpu::Device` превращает это в Vulkan 1.3 с dynamic rendering:
+
+* **Пайплайны строятся по требованию** из программы, формата вершин, растра,
+  смешивания, глубины и форматов целей, и кешируются. В кадре их не строится.
+* **Привязки — регистры HLSL, разложенные по трём наборам.** Набор 0 — общие
+  буферы констант `b0`, `b3`..`b11` (динамические смещения, раз на проход).
+  Набор 1 — push descriptors: текстуры `t0`..`t19` на привязках 0..19,
+  сэмплеры `s0`..`s5` на 20..25. Набор 2 — то, что меняется на каждом вызове:
+  объект `b1` и кости `b2`. Аргументы dxc для этого — `gpu::shaderArgs()`,
+  те же в `CMakeLists.txt`.
+* **Константы** пишутся в кольцевой буфер кадра, вызов получает только смещение.
+* **Быстрый путь вызова.** Если с прошлого вызова не менялись программа,
+  текстуры и состояние, устройство не ищет заново ни пайплайн, ни дескрипторы:
+  только новые смещения набора 2 и сам draw. Город — около 13 тысяч вызовов в
+  кадре, и именно это решает, быстрее ли кадр, чем на D3D11.
+* **Соглашения D3D сохранены** (`-fvk-use-dx-position-w`, вьюпорт с отрицательной
+  высотой, передняя грань по часовой): шейдеры и матрицы не менялись.
+
+**Шейдеры.** Каждая точка входа из `shaders/spirv.txt` собирается CMake в
+`build\shaders\spv\<файл>.<вход>.spv`. При запуске берётся `.spv`, если исходник
+и всё, что он включает, не новее. Иначе (или по `F5`) исходник компилирует
+`dxcompiler.dll` из SDK и перезаписывает `.spv`. Инструменты без CMake (тесты,
+кузница) так и наполняют свой кеш с первого запуска. Если устройство отвергает
+`.spv` — например, собранный под старую раскладку привязок, — он
+перекомпилируется из исходника.
+
+**Ключи и переменные:**
+* `-vkvalidate` — слой проверки Khronos, каждое сообщение считается и при выходе
+  пишется в `vk_validation.txt`. Скриптовый прогон требует ноль.
+* `PM_GFX_PROFILE=1` — `gfx_profile.txt`: время кадра, время GPU по меткам,
+  ожидание, acquire, submit и present, а на кадр — вызовы, смены пайплайна,
+  push дескрипторов, барьеры, проходы и новые пайплайны (первые 120 кадров
+  пропускаются).
+
+**Переезд с D3D11 (3 декабря).** Пять видов (`tools/parity/parity.ps1`: парк,
+дом, машина, человек, фонтан) совпадают со старым рендером без структурной
+разницы: среднее расхождение 0.4–1.3 из 255 на канал. Не бит в бит: каждый из
+двух сам с собой совпадает точно, а разница между ними — округление другого
+компилятора (fxc → dxc) и мипы сканов, построенные иначе. Слой проверки молчит в игре на всех пяти видах, в
+витрине, в `gpu_gfx` и `gpu_vk`. Время кадра, вид парка, `-novsync`, 600 кадров
+после 120 разогрева, медиана пяти прогонов вперемешку: Vulkan 5.02 мс (p95
+5.46), D3D11 5.18 мс (p95 5.67). GPU занят 1.34 мс, кадр упирается в процессор.
+Снимки и цифры — `docs/forge/proof/vulkan.md`.
+
+### Тест устройства рендера
+
+```
+set B=-spirv -fspv-target-env=vulkan1.3 -fvk-use-dx-layout -fvk-use-dx-position-w
+set R=-fvk-bind-register b1 0 0 2 -fvk-bind-register t3 0 3 1 -fvk-bind-register s2 0 22 1
+dxc -T vs_6_0 -E VSMain %B% %R% tests\gpu_gfx.hlsl -Fo build\gpu_gfx_vs.spv
+dxc -T ps_6_0 -E PSMain %B% %R% tests\gpu_gfx.hlsl -Fo build\gpu_gfx_ps.spv
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\gpu_gfx.cpp
+   src\gpu\Gfx.cpp src\gpu\Vk.cpp /Fobuild\tobj\ /Fe:build\gpu_gfx.exe
+build\gpu_gfx.exe
+```
+
+Без окна, под слоем проверки: вызов с буфером констант, текстурой с мипами и
+тестом глубины, соглашения D3D (ось y клипа вверх, передняя грань по часовой,
+входы пиксельного шейдера по семантике), смена состояния между вызовами и
+кадрами, чтение обратно.
+
+### Тест compute
 
 ```
 dxc -T cs_6_0 -E hashFill   -spirv -fspv-target-env=vulkan1.3 tests\gpu_vk.hlsl -Fo build\gpu_vk_hash.spv
@@ -3136,9 +3206,9 @@ stride`. Фаза двигается **пройденным расстояние
 `showcase.log` и выходит. Готовые кадры лежат в `docs/forge/proof/showcase_*.png`.
 
 Сборка: строка `cl` в шапке файла, запускать из корня в оболочке vcvars64.
-Exe кладётся в `build_showcase\`, а не в `build\`. Рендер берёт первую папку
-`shaders\`, которую найдёт вверх от exe, а `build\shaders` — копия CMake и
-бывает устаревшей: так было с `ao.hlsl`.
+Exe кладётся в `build_showcase\`, а не в `build\`. Исходники шейдеров рендер
+берёт из `PM_SHADER_DIR` (строка сборки указывает на `shaders\` в корне), а
+SPIR-V кладёт рядом с exe в `build_showcase\shaders\spv\`.
 
 Что витрина читает:
 * `build_showcase\bench\`: скамью при первом запуске выгружает
