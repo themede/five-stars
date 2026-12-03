@@ -229,7 +229,7 @@ void PhysWorld::buildIslands() {
             if (un.kind == 0) {
                 SoftBody& s = *m_soft[(size_t)un.index];
                 any |= s.awake();
-                isl.substeps = std::max(isl.substeps, softSubsteps);
+                isl.substeps = std::max(isl.substeps, s.substeps > 0 ? s.substeps : softSubsteps);
                 isl.cost += (float)(s.nodeCount() + s.beamCount());
             } else {
                 any |= m_rigid.groupAwake(un.index);

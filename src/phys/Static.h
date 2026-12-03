@@ -117,6 +117,13 @@ public:
     bool sphereVs(int shape, const Vec3& p, float r, float margin, SurfaceHit& out) const;
     // ... and against the ground.
     bool sphereVsGround(const Vec3& p, float r, float margin, SurfaceHit& out) const;
+    // The same for a point given as `origin` + `p`, the way a soft body keeps
+    // its nodes: the shape is brought to the origin first, so the sum is never
+    // rounded at the size of the world (a float a kilometre out is good to
+    // 0.06 mm, and a lattice node resting on a wall needs better). The hit
+    // point comes back relative to `origin`.
+    bool sphereVsAt(const Vec3& origin, int shape, const Vec3& p, float r, float margin, SurfaceHit& out) const;
+    bool sphereVsGroundAt(const Vec3& origin, const Vec3& p, float r, float margin, SurfaceHit& out) const;
     float groundAt(float x, float z) const;
     Vec3  groundNormal(float x, float z) const;
 

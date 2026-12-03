@@ -23,19 +23,28 @@ bool beamKindFromName(const char* s, BeamKind& out) {
     return false;
 }
 
+// Each coordinate of p that is 8 m or more from zero, to whole metres; the
+// others 0. A body near its origin keeps it, so one that never wanders far
+// (every test bench) keeps x in world space.
+static Vec3 wholeMetresFar(const Vec3& p) {
+    auto f = [](float a) { return std::fabs(a) < 8.0f ? 0.0f : std::floor(a + 0.5f); };
+    return Vec3(f(p.x), f(p.y), f(p.z));
+}
+
 // ---------------------------------------------------------------- build ----
 void SoftBody::clear() {
     x.clear(); xp.clear(); v.clear(); w.clear(); nmass.clear(); radius.clear();
+    origin = Vec3();
     flags.clear(); ngroup.clear(); beams.clear(); tris.clear();
     m_force.clear(); m_cand.clear(); m_pairs.clear(); m_breaks.clear();
     m_groups.assign(1, SoftGroupStats());
-    m_mass = m_plasticWork = m_dampLoss = m_still = 0.0f;
+    m_mass = m_plasticWork = m_dampLoss = m_contactLoss = m_still = 0.0f;
     m_brokenTotal = 0;
     m_awake = true;
 }
 
 int SoftBody::addNode(const Vec3& p, float m, float r, int group, uint32_t f) {
-    x.push_back(p); xp.push_back(p); v.push_back(Vec3());
+    x.push_back(p - origin); xp.push_back(p - origin); v.push_back(Vec3());
     nmass.push_back(m);
     w.push_back((m > 0.0f && !(f & NodePinned)) ? 1.0f / m : 0.0f);
     radius.push_back(r);
@@ -135,15 +144,31 @@ void SoftBody::prepare(float h) {
 }
 
 void SoftBody::transform(const Quat& q, const Vec3& t) {
+    // world q (origin + x) + t = q x + T: the whole metres of T become the
+    // new origin, the rest goes into x
+    const Vec3 T = rotate(q, origin) + t;
+    const Vec3 o = wholeMetresFar(T);
+    const Vec3 rest = T - o;
+    origin = o;
     for (size_t i = 0; i < x.size(); ++i) {
-        x[i] = rotate(q, x[i]) + t;
+        x[i] = rotate(q, x[i]) + rest;
         xp[i] = x[i];
         v[i] = rotate(q, v[i]);
     }
 }
 
+void SoftBody::recentre() {
+    Vec3 lo(1e30f), hi(-1e30f);
+    for (const Vec3& p : x) { lo = minV(lo, p); hi = maxV(hi, p); }
+    const Vec3 s = wholeMetresFar((lo + hi) * 0.5f);
+    if (s.x == 0.0f && s.y == 0.0f && s.z == 0.0f) return;
+    for (size_t i = 0; i < x.size(); ++i) { x[i] -= s; xp[i] -= s; }
+    origin += s;
+}
+
 void SoftBody::setVelocity(const Vec3& lin, const Vec3& ang, const Vec3& about) {
-    for (size_t i = 0; i < x.size(); ++i) v[i] = lin + cross(ang, x[i] - about);
+    const Vec3 a = about - origin;
+    for (size_t i = 0; i < x.size(); ++i) v[i] = lin + cross(ang, x[i] - a);
     wake();
 }
 
@@ -172,7 +197,7 @@ Vec3 SoftBody::centerOfMass() const {
     Vec3 c;
     float m = 0.0f;
     for (size_t i = 0; i < x.size(); ++i) { c += x[i] * nmass[i]; m += nmass[i]; }
-    return m > 0.0f ? c / m : c;
+    return origin + (m > 0.0f ? c / m : c);
 }
 
 Vec3 SoftBody::momentum() const {
@@ -187,18 +212,18 @@ float SoftBody::kineticEnergy() const {
     return e;
 }
 
+// From the force each beam carried in the last sub step, not from how far it
+// is out of length. With one solver pass a beam acts as its own compliance
+// in series with what its two masses allow in a sub step, h^2 (wa + wb): it
+// pushes with F = C / (compliance + h^2 (wa + wb)), and that is the spring
+// that gives the energy back. Out of length times k overstated a crashed
+// car's springback fifty times; F^2/2k alone understated it as many.
 float SoftBody::elasticEnergy() const {
+    const float h2 = m_preparedH * m_preparedH;
     float e = 0.0f;
     for (const Beam& b : beams) {
         if (b.broken || b.compliance <= 0.0f) continue;
-        const float L = length(x[b.b] - x[b.a]);
-        float C = L - b.rest;
-        if (b.kind == BeamKind::Support && C > 0.0f) continue;
-        if (b.kind == BeamKind::Limit) {
-            const float lo = b.rest0 * b.lmin, hi = b.rest0 * b.lmax;
-            C = L < lo ? L - lo : (L > hi ? L - hi : 0.0f);
-        }
-        e += 0.5f * C * C / b.compliance;
+        e += 0.5f * b.force * b.force * (b.compliance + h2 * (w[b.a] + w[b.b]));
     }
     return e;
 }
@@ -214,6 +239,7 @@ void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
     m_contactCount = 0;
     m_contactJ = Vec3();
     if (x.empty()) return;
+    recentre();
     Vec3 lo(1e30f), hi(-1e30f);
     float vmax = 0.0f;
     for (size_t i = 0; i < x.size(); ++i) {
@@ -230,19 +256,20 @@ void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
     // next outer step rebuilds the list.
     const float reach = std::sqrt(vmax) * stepDt * 1.5f + 0.05f;
     m_cand.clear();
-    world.query(lo - Vec3(reach), hi + Vec3(reach), m_cand);
+    world.query(origin + lo - Vec3(reach), origin + hi + Vec3(reach), m_cand);
     SurfaceHit hit;
     for (size_t i = 0; i < x.size(); ++i) {
         if (!(flags[i] & NodeSurface) || w[i] <= 0.0f) continue;
         const float r = radius[i];
         const float mi = std::sqrt(lengthSq(v[i])) * stepDt * 1.5f + 0.04f;
-        if (world.sphereVsGround(x[i], r, mi, hit)) m_pairs.push_back({ (uint16_t)i, -1 });
+        if (world.sphereVsGroundAt(origin, x[i], r, mi, hit)) m_pairs.push_back({ (uint16_t)i, -1 });
         for (int s : m_cand) {
             const StaticShape& sh = world.shape(s);
-            if (x[i].x + r + mi < sh.lo.x || x[i].x - r - mi > sh.hi.x ||
-                x[i].y + r + mi < sh.lo.y || x[i].y - r - mi > sh.hi.y ||
-                x[i].z + r + mi < sh.lo.z || x[i].z - r - mi > sh.hi.z) continue;
-            if (world.sphereVs(s, x[i], r, mi, hit)) m_pairs.push_back({ (uint16_t)i, s });
+            const Vec3 slo = sh.lo - origin, shi = sh.hi - origin;
+            if (x[i].x + r + mi < slo.x || x[i].x - r - mi > shi.x ||
+                x[i].y + r + mi < slo.y || x[i].y - r - mi > shi.y ||
+                x[i].z + r + mi < slo.z || x[i].z - r - mi > shi.z) continue;
+            if (world.sphereVsAt(origin, s, x[i], r, mi, hit)) m_pairs.push_back({ (uint16_t)i, s });
         }
     }
 }
@@ -251,11 +278,12 @@ void SoftBody::predict(float h, const Vec3& g) {
     if (!m_awake) return;
     const size_t n = x.size();
     // 1. predict
+    m_dx.resize(n);
     for (size_t i = 0; i < n; ++i) {
         xp[i] = x[i];
-        if (w[i] <= 0.0f) { v[i] = Vec3(); continue; }
+        if (w[i] <= 0.0f) { v[i] = Vec3(); m_dx[i] = Vec3(); continue; }
         v[i] += (g + m_force[i] * w[i]) * h;
-        x[i] += v[i] * h;
+        m_dx[i] = v[i] * h;   // x itself is put together at the end of the sub step
     }
 }
 
@@ -278,15 +306,19 @@ void SoftBody::solveBeams(float h) {
     const size_t nb = m_hot.size();
     HotBeam* hot = m_hot.data();
     float* force = m_hotForce.data();
-    Vec3* X = x.data();
-    const Vec3* XP = xp.data();
+    // Where a node is now: xp + DX. Only DX is written, so the loop reads the
+    // two and writes one (x is put together once, at the end of the sub step).
+    Vec3* __restrict DX = m_dx.data();
+    const Vec3* __restrict XP = xp.data();
     const float* W = w.data();
     const uint8_t kLimit = (uint8_t)BeamKind::Limit, kSupport = (uint8_t)BeamKind::Support;
+    const float relCap = dampCapSpeed * h;
     for (size_t k = 0; k < nb; ++k) {
         HotBeam& hb = hot[k];
         if (!hb.live) continue;
         const float wa = W[hb.a], wb = W[hb.b];
-        Vec3 d = X[hb.b] - X[hb.a];
+        const Vec3 moved = DX[hb.b] - DX[hb.a];          // this sub step, so far
+        Vec3 d = (XP[hb.b] - XP[hb.a]) + moved;
         const float L2 = lengthSq(d);
         if (L2 < 1.0e-14f) continue;
         const float L = std::sqrt(L2);
@@ -326,7 +358,7 @@ void SoftBody::solveBeams(float h) {
                     hb.yc = b.yc = hb.yc * grow;
                     hb.yt = b.yt = hb.yt * grow;
                 }
-                if (b.brk > 0.0f && std::fabs(b.rest - b.rest0) > b.brk * b.rest0) {
+                if (b.brk > 0.0f && b.rest - b.rest0 > b.brk * b.rest0) {
                     b.broken = 1;
                     hb.live = 0;
                     ++m_brokenTotal;
@@ -339,13 +371,16 @@ void SoftBody::solveBeams(float h) {
         if (hb.kap > 0.0f) {
             // Travel along the beam this sub step, after the fix: its length
             // now (L + (wa+wb) dl) less its length at the start of the sub
-            // step measured along today's direction.
-            const float rel = L + (wa + wb) * dl - dot(XP[hb.b] - XP[hb.a], d);   // m, + = opening
+            // step measured along today's direction, which is L less the
+            // travel so far along d.
+            float rel = (wa + wb) * dl + dot(moved, d);   // m, + = opening
+            if (relCap > 0.0f) rel = clampf(rel, -relCap, relCap);
             dl -= rel * hb.kap;                           // pull the ends back together
             dampLoss += hb.lossK * rel * rel;
         }
-        X[hb.a] -= d * (wa * dl);
-        X[hb.b] += d * (wb * dl);
+        const Vec3 ca = d * (wa * dl), cb = d * (wb * dl);
+        DX[hb.a] -= ca;
+        DX[hb.b] += cb;
     }
     m_dampLoss += dampLoss;
 }
@@ -357,28 +392,57 @@ void SoftBody::solveWorld(const StaticWorld& world, float h) {
     SurfaceHit hit;
     for (const NodeShape& p : m_pairs) {
         const size_t i = p.node;
-        const bool ok = p.shape < 0 ? world.sphereVsGround(x[i], radius[i], 0.0f, hit)
-                                    : world.sphereVs(p.shape, x[i], radius[i], 0.0f, hit);
+        x[i] = xp[i] + m_dx[i];
+        const bool ok = p.shape < 0 ? world.sphereVsGroundAt(origin, x[i], radius[i], 0.0f, hit)
+                                    : world.sphereVsAt(origin, p.shape, x[i], radius[i], 0.0f, hit);
         if (!ok || hit.depth <= 0.0f) continue;
         const Vec3 nrm = hit.normal;
+        const Vec3 x0 = x[i];
         // Undo all of this sub step's travel into the surface, and at most
         // maxDepenetration * h of whatever depth was there before it: pushing
         // a node 30 cm out in 0.5 ms would launch it at 600 m/s.
-        const float travelIn = std::max(0.0f, -dot(x[i] - xp[i], nrm));
+        const float travelIn = std::max(0.0f, -dot(m_dx[i], nrm));
         const float push = std::min(hit.depth, travelIn + maxDepenetration * h);
         x[i] += nrm * push;
+        m_dx[i] += nrm * push;
         // The part of the push that clears old depth moves the node without
         // giving it speed: xp goes with it. Otherwise every sub step's
         // allowance would add another 2 m/s and the node leaves anyway.
         const float old = push - travelIn;
-        if (old > 0.0f) xp[i] += nrm * old;
-        const Vec3 dx = x[i] - xp[i];
-        const Vec3 tang = dx - nrm * dot(dx, nrm);
-        const float tl = length(tang);
-        const float lim = friction * push;
-        if (tl <= lim) x[i] -= tang;
-        else if (tl > 1.0e-9f) x[i] -= tang * (lim / tl);
+        if (old > 0.0f) { xp[i] += nrm * old; m_dx[i] -= nrm * old; }
+        // A hub stands in for its wheel, and a wheel rolls: what it does
+        // along the road is the tyre's business, and the chassis puts the
+        // tyre's force into the hub (PLAN 3.5). No friction here.
+        if (!(flags[i] & NodeHub)) {
+            const Vec3 dx = m_dx[i];
+            const Vec3 tang = dx - nrm * dot(dx, nrm);
+            const float tl = length(tang);
+            const float lim = friction * push;
+            const Vec3 cut = tl <= lim ? tang : (tl > 1.0e-9f ? tang * (lim / tl) : Vec3());
+            x[i] -= cut;
+            m_dx[i] -= cut;
+        }
         m_contactJ += nrm * (push * nmass[i] * invH);
+        // What the contact took out of the speed the node brought with it
+        // (v is still the predicted velocity here). Not the change of
+        // (x - xp) across this fix: the beams pushed the node into the wall
+        // earlier in the same sub step, and a joint solve would have cancelled
+        // that push against the wall without any speed - counting it read
+        // ten times the real loss at the bottom of a crush.
+        {
+            const Vec3 dv = (x[i] - x0) * invH;               // the fix as a change of speed
+            const float vn = std::max(0.0f, -dot(v[i], nrm));  // speed into the surface
+            const float an = std::min(vn, std::max(0.0f, dot(dv, nrm)));
+            float loss = 0.5f * (vn * vn - (vn - an) * (vn - an));
+            const Vec3 vt = v[i] - nrm * dot(v[i], nrm);
+            const float vtl = length(vt);
+            if (vtl > 1.0e-6f) {
+                const Vec3 dir = vt * (1.0f / vtl);
+                const float at = std::min(vtl, std::max(0.0f, -dot(dv, dir)));
+                loss += 0.5f * (vtl * vtl - (vtl - at) * (vtl - at));
+            }
+            m_contactLoss += nmass[i] * loss;
+        }
         ++m_contactCount;
     }
 }
@@ -387,8 +451,13 @@ void SoftBody::finishSubstep(float h) {
     if (!m_awake) return;
     const size_t n = x.size();
     const float invH = 1.0f / h;
-    // 4. velocities from what the positions did
-    for (size_t i = 0; i < n; ++i) v[i] = (x[i] - xp[i]) * invH;
+    // 4. velocities from what the positions did - from the sub step's own
+    // travel, added up as it was made, not from x - xp: a node at rest moves
+    // a few hundredths of a millimetre in a sub step, where a position a
+    // metre or two from the origin is only good to a few ten-thousandths,
+    // and read off the difference the rounding came back as speed every sub
+    // step, a random walk that rolled a car off on its free wheels
+    for (size_t i = 0; i < n; ++i) { x[i] = xp[i] + m_dx[i]; v[i] = m_dx[i] * invH; }
 }
 
 void SoftBody::endStep(float stepDt) {

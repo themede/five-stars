@@ -24,6 +24,10 @@
 //                metre, one pushed off the top of a flight of steps
 //    city    F3  phys_city's thousand boxes, balls and capsules dropped on
 //                the district, seen from over the plaza heap
+//    crash30, crash60, crash100
+//            F4  the hatchback's lattice into a rigid wall, as phys_car runs
+//                it, seen from the side; crash60x is the same without the
+//                skin, beams only
 //
 //  Beams are drawn as thin rods coloured by how far they have flowed for good:
 //  grey-blue = as built, yellow = 5% shorter or longer, red = 20% and more.
@@ -42,6 +46,8 @@
 //       src\phys\World.cpp src\phys\Jobs.cpp
 //       src\world\City.cpp src\world\Roads.cpp src\world\Sidewalks.cpp
 //       src\world\Ground.cpp src\world\Water.cpp
+//       src\phys\CarLattice.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp
+//       src\vehicle\Engine.cpp
 //       /Fobuild\tobj\ /Fe:build\phys_view.exe
 //       /link user32.lib gdi32.lib
 // =============================================================================
@@ -58,6 +64,7 @@
 #include "../src/phys/World.h"
 #include "phys_human.h"
 #include "phys_citydrop.h"
+#include "phys_car.h"
 
 using namespace pm;
 
@@ -235,7 +242,7 @@ static void addRod(std::vector<SimpleVertex>& vs, std::vector<uint32_t>& is,
     }
 }
 
-static void buildSoftMesh(const std::vector<SoftBody*>& softs, float thick,
+static void buildSoftMesh(const std::vector<SoftBody*>& softs, float thick, bool skin,
                           std::vector<SimpleVertex>& vs, std::vector<uint32_t>& is) {
     vs.clear();
     is.clear();
@@ -243,11 +250,11 @@ static void buildSoftMesh(const std::vector<SoftBody*>& softs, float thick,
         for (const Beam& bm : b->beams) {
             if (bm.broken) continue;
             const float s = std::fabs(bm.rest - bm.rest0) / bm.rest0;
-            addRod(vs, is, b->x[bm.a], b->x[bm.b], thick, strainColour(s));
+            addRod(vs, is, b->pos(bm.a), b->pos(bm.b), thick, strainColour(s));
         }
         // Skin, both sides: a lattice has no inside the renderer could know.
-        for (const SoftTri& t : b->tris) {
-            const Vec3 p0 = b->x[t.a], p1 = b->x[t.b], p2 = b->x[t.c];
+        if (skin) for (const SoftTri& t : b->tris) {
+            const Vec3 p0 = b->pos(t.a), p1 = b->pos(t.b), p2 = b->pos(t.c);
             const Vec3 n = normalizeSafe(cross(p1 - p0, p2 - p0), Vec3(0, 1, 0));
             const uint32_t base = (uint32_t)vs.size();
             for (const Vec3& p : { p0, p1, p2 }) {
@@ -282,6 +289,7 @@ struct Scene {
     Vec3  focus = Vec3(0, 0.5f, 0);
     float camDist = 7.0f, camHeight = 2.6f, camAng = 2.3f, camSpin = 0.0f;
     float rodThick = 0.012f;
+    bool  skin = true;                      // draw the soft bodies' triangles
     float groundHalf = 60.0f;               // the drawn ground plane
     Vec3  groundAt = Vec3();
     std::function<void(Scene&, float t)> tick;            // before each step
@@ -491,12 +499,59 @@ static void sceneCity(Scene& sc) {
     };
 }
 
+static void sceneCrash(Scene& sc, float kmh) {
+    // phys_car's crash: the same car, wall, settling and speed.
+    const CarDims d = carDimsOf(CarKind::Hatchback);
+    auto car = std::make_unique<SoftBody>();
+    auto lat = std::make_shared<CarLattice>();
+    buildCarLattice(d, *car, *lat);
+    car->transform(Quat::identity(), Vec3(0.0f, d.cgHeight, 0.0f));
+    car->canSleep = false;
+    float front = -1e9f;
+    for (int i = 0; i < car->nodeCount(); ++i) front = std::max(front, car->pos(i).z + car->radius[(size_t)i]);
+    const float wallZ = front + 0.01f;
+    sc.world.setGround(0.0f);
+    sc.world.addBox(Vec3(0.0f, 1.5f, wallZ + 0.5f), Vec3(4.0f, 1.5f, 0.5f));
+    sc.world.build();
+    sc.pw.init(&sc.world, 0);
+    sc.pw.add(car.get());
+    for (int i = 0; i < 120; ++i) sc.pw.stepOnce();
+    car->setVelocity(Vec3(0.0f, 0.0f, kmh / 3.6f));
+    const float nose0 = front;
+    SoftBody* cp = car.get();
+    sc.softs.push_back(std::move(car));
+    sc.shots = { 1.0f / 30.0f, 2.0f / 30.0f, 3.0f / 30.0f, 5.0f / 30.0f, 8.0f / 30.0f, 0.6f };
+    sc.focus = Vec3(0.0f, 0.6f, wallZ - 1.2f);
+    sc.camDist = 3.6f; sc.camHeight = 0.6f; sc.camAng = 0.5f * PI + 0.30f;
+    sc.groundHalf = 20.0f;
+    sc.rodThick = 0.010f;
+    sc.report = [cp, lat, nose0](Scene&, FILE* f, float t) {
+        float nose = -1e9f;
+        for (int i = 0; i < cp->nodeCount(); ++i)
+            if (!(cp->flags[(size_t)i] & NodeHub)) nose = std::max(nose, cp->pos(i).z + cp->radius[(size_t)i]);
+        float gap = 1e9f, hood = -1e9f;
+        for (int c = 0; c < 4; ++c) gap = std::min(gap, cp->x[(size_t)lat->engine[(size_t)c]].z - cp->x[(size_t)lat->bulkhead].z);
+        for (int i : lat->hood) hood = std::max(hood, cp->pos(i).y);
+        const float bz = 0.5f * (cp->x[(size_t)lat->pillarB[0]].z + cp->x[(size_t)lat->pillarB[1]].z);
+        std::fprintf(f, "t=%5.3f  nose at %.3f (moved %.3f)  B pillar z %.3f  engine to bulkhead %.3f m  highest hood node %.3f m"
+                        "  plastic %.1f kJ  torn %d\n",
+                     t, nose, nose - nose0, bz, gap, hood, cp->plasticWork() / 1000.0f, cp->brokenBeams());
+    };
+}
+
 static bool makeScene(const std::string& name, Scene& sc) {
     sc.name = name;
     if (name == "cubes") { sceneCubes(sc); }
     else if (name == "tower") { sceneTower(sc); }
     else if (name == "fall") { sceneFall(sc); }
     else if (name == "city") { sceneCity(sc); }
+    else if (name == "crash30") { sceneCrash(sc, 30.0f); }
+    else if (name == "crash60") { sceneCrash(sc, 60.0f); }
+    else if (name == "crash60x") { sceneCrash(sc, 60.0f); sc.skin = false; }
+    else if (name == "crash100") { sceneCrash(sc, 100.0f); }
+    else if (name == "crash30x") { sceneCrash(sc, 30.0f); sc.skin = false; }
+    else if (name == "crash60top") { sceneCrash(sc, 60.0f); sc.skin = false; sc.camHeight = 3.2f; sc.camDist = 1.6f; sc.camAng = 0.5f * PI; }
+    else if (name == "crash30top") { sceneCrash(sc, 30.0f); sc.skin = false; sc.camHeight = 3.2f; sc.camDist = 1.6f; sc.camAng = 0.5f * PI; }
     else return false;
     sc.duration = sc.shots.empty() ? 1.0f : sc.shots.back();
     return true;
@@ -553,7 +608,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         sc.pw.step(kFrame);
         t += kFrame;
 
-        buildSoftMesh(softs, sc.rodThick, vs, is);
+        buildSoftMesh(softs, sc.rodThick, sc.skin, vs, is);
         softMesh.upload(gfx, vs, is);
 
         const Vec3 focus = sc.focus;

@@ -31,7 +31,9 @@
 //    GlassFrame          - ordinary beams around a pane; their strain is what
 //                          bursts the glass
 //
-//  Everything is SI and world space. A body knows nothing about cars.
+//  Everything is SI. Node positions are kept from the body's own origin, a
+//  point in whole metres that follows the body around (see origin): world
+//  space is origin + x. A body knows nothing about cars.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -67,7 +69,8 @@ struct BeamSpec {
     float    yieldC = 0.0f;       // N of compression before it flows, 0 = never
     float    yieldT = 0.0f;       // N of tension before it flows, 0 = never
     float    harden = 0.0f;       // yield grows by this fraction per unit plastic strain
-    float    breakStrain = 0.0f;  // plastic strain (either way) that tears it, 0 = never
+    float    breakStrain = 0.0f;  // plastic stretch that tears it, 0 = never. Crushed
+                                  // metal folds up and stays: only stretching tears.
     float    lmin = 1.0f, lmax = 1.0f;   // Limit: slack band, fractions of length
     int      group = 0;
 };
@@ -122,7 +125,7 @@ public:
     void finalize();
 
     // ---- placing -----------------------------------------------------------
-    void transform(const Quat& q, const Vec3& t);     // rest shape kept
+    void transform(const Quat& q, const Vec3& t);     // rest shape kept (world: q (origin + x) + t)
     void setVelocity(const Vec3& v, const Vec3& w = Vec3(), const Vec3& about = Vec3());
     void pin(int node, bool on);
 
@@ -153,12 +156,16 @@ public:
     int   nodeCount() const { return (int)x.size(); }
     int   beamCount() const { return (int)beams.size(); }
     float mass() const { return m_mass; }
-    Vec3  centerOfMass() const;
+    Vec3  centerOfMass() const;           // world space
+    Vec3  pos(int node) const { return origin + x[(size_t)node]; }   // world space
     Vec3  momentum() const;
     float kineticEnergy() const;
-    float elasticEnergy() const;          // sum of 1/2 k (L - rest)^2
+    float elasticEnergy() const;          // at each beam's last force, as the solver's spring
     float plasticWork() const { return m_plasticWork; }
     float dampingLoss() const { return m_dampLoss; }
+    // Kinetic energy taken by contacts with the world: the speed into a
+    // surface that a push-out stops, and what friction holds back (J).
+    float contactLoss() const { return m_contactLoss; }
     int   brokenBeams() const { return m_brokenTotal; }
     const SoftGroupStats& group(int g) const { return m_groups[(size_t)g]; }
     int   groupCount() const { return (int)m_groups.size(); }
@@ -173,11 +180,20 @@ public:
     // change is not seen.
     void  beamsChanged() { m_preparedH = 0.0f; }
     float maxSpeed() const;
-    void  bounds(Vec3& lo, Vec3& hi) const { lo = m_lo; hi = m_hi; }
+    void  bounds(Vec3& lo, Vec3& hi) const { lo = m_lo + origin; hi = m_hi + origin; }   // world space
     int   contactCount() const { return m_contactCount; }
     Vec3  contactImpulse() const { return m_contactJ; }   // last outer step, N s
 
     // ---- state, public so the car and the renderer can read it -------------
+    // Where x is measured from. The solver reads a node's velocity off how
+    // far it moved in a sub step, a few hundredths of a millimetre for a
+    // car at rest - and a float a hundred metres from zero only holds
+    // positions to 0.008 mm. Measured from the world origin, a car standing
+    // 100 m out sped up to 3 m/s on rounding alone, and at 1 km it crushed
+    // itself. So x stays within a few metres of zero: whenever the body has
+    // wandered off, the origin moves after it by whole metres (exact in a
+    // float out to 16 000 km) and x moves back by the same.
+    Vec3                  origin;
     std::vector<Vec3>     x, xp, v;
     std::vector<float>    w, nmass, radius;
     std::vector<uint32_t> flags;
@@ -192,6 +208,17 @@ public:
     // travelled INTO the surface this sub step is always undone in full, so
     // a car at 100 km/h is still stopped by the wall in one sub step.
     float maxDepenetration = 2.0f;   // m/s
+    // Beam damping acts on the speed at which a beam opens or closes up to
+    // this much and no more (0 = no limit). A lattice then stops ringing at
+    // rest as fast as a well damped one, while a crash - the ends closing
+    // at 25 m/s while the metal flows - loses next to nothing to it: crushed
+    // metal takes energy by yielding, not by being sticky.
+    float dampCapSpeed = 0.0f;       // m/s
+    // Sub steps this body needs at least (0: the world's softSubsteps). With
+    // one solver pass a stiff beam between light nodes is only as stiff as
+    // m/(2h^2), and a car hitting a wall puts hundreds of kN through a chain
+    // of them: at 8 its bulkhead gave 10 cm at 30 km/h, at 12 it holds.
+    int   substeps = 0;
     float sleepSpeed = 0.04f;     // m/s
     float sleepTime  = 0.5f;      // s below it before the body sleeps
     bool  canSleep = true;
@@ -201,12 +228,14 @@ private:
     struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
 
     std::vector<Vec3>       m_force;
+    std::vector<Vec3>       m_dx;        // this sub step's travel so far, per node
     std::vector<int>        m_cand;
     std::vector<NodeShape>  m_pairs;
     std::vector<SoftGroupStats> m_groups;
     std::vector<SoftBreak>  m_breaks;
     std::vector<uint16_t>   m_order;     // beams by colour: no two in a run share a node
     void buildOrder();
+    void recentre();
     // What the inner loop reads, packed and in colour order: 32 bytes a beam
     // read front to back, instead of 60 picked out of `beams` all over.
     // Rest length and yield are copied back to `beams` whenever they move.
@@ -227,6 +256,7 @@ private:
     float m_mass = 0.0f;
     float m_plasticWork = 0.0f;
     float m_dampLoss = 0.0f;
+    float m_contactLoss = 0.0f;
     float m_still = 0.0f;
     int   m_brokenTotal = 0;
     int   m_contactCount = 0;

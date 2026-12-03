@@ -361,7 +361,17 @@ void pointVsBox(const Vec3& p, const Vec3& c, const Vec3& h, const Quat& q,
 }
 
 bool StaticWorld::sphereVs(int shape, const Vec3& p, float r, float margin, SurfaceHit& out) const {
-    const StaticShape& s = m_shapes[(size_t)shape];
+    return sphereVsAt(Vec3(), shape, p, r, margin, out);
+}
+
+bool StaticWorld::sphereVsAt(const Vec3& origin, int shape, const Vec3& p, float r, float margin, SurfaceHit& out) const {
+    // Moved to the origin: corners and ends are points, half extents are not.
+    StaticShape s = m_shapes[(size_t)shape];
+    if (origin.x != 0.0f || origin.y != 0.0f || origin.z != 0.0f) {
+        s.c = s.c - origin;
+        if (s.kind == StaticKind::Capsule || s.kind == StaticKind::Tri) s.h = s.h - origin;
+        if (s.kind == StaticKind::Tri) s.t = s.t - origin;
+    }
     Vec3 surf, n;
     float dist = 0.0f;
     switch (s.kind) {
@@ -436,10 +446,18 @@ Vec3 StaticWorld::groundNormal(float x, float z) const {
 }
 
 bool StaticWorld::sphereVsGround(const Vec3& p, float r, float margin, SurfaceHit& out) const {
+    return sphereVsGroundAt(Vec3(), p, r, margin, out);
+}
+
+bool StaticWorld::sphereVsGroundAt(const Vec3& origin, const Vec3& p, float r, float margin, SurfaceHit& out) const {
     if (!m_hasGround) return false;
-    const float g = groundAt(p.x, p.z);
+    // Where on the map is looked up at the sum (the height field does not
+    // care about a tenth of a millimetre); the height is taken off the
+    // origin first and the small part added after.
+    const float wx = origin.x + p.x, wz = origin.z + p.z;
+    const float g = groundAt(wx, wz) - origin.y;
     if (p.y - r - g > margin) return false;
-    const Vec3 n = groundNormal(p.x, p.z);
+    const Vec3 n = groundNormal(wx, wz);
     // Height difference along the normal: exact on a plane, close enough on
     // anything a car or a person can stand on.
     const float dist = (p.y - g) * n.y;
