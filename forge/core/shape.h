@@ -35,6 +35,7 @@ struct Piece {
     int atlas = 0, group = 1; float dens = 1, W = 1, H = 1; bool rot = false;
     std::vector<Vtx> v; std::vector<uint32_t> ix; Paint paint; Disp disp;
     int px = 0, py = 0, pw = 0, ph = 0;                     // rectangle in the atlas, texels
+    int inst = -1;                                          // an instance: the piece whose rectangle and paint it shares
     float ax(const Vtx& q) const { return rot ? q.b : q.a; }
     float ay(const Vtx& q) const { return rot ? q.a : q.b; }
     float AW() const { return rot ? H : W; }
@@ -71,6 +72,11 @@ inline Warp comp(const Warp& outer, const Warp& inner) { return [=](const Vec3& 
 void finalizePiece(Piece& P);
 // Turns a finished piece inside out: normals, handedness and winding.
 void flipPiece(Piece& P);
+// Copies pieces [first, first+count) through the warp w (which may mirror):
+// the copies keep the unwrap, share the atlas rectangle of their original and
+// are painted once, by it. For parts a thing repeats: four wheels, bolts.
+// The paint must not depend on where the original sits (use its own frame).
+void instancePieces(int first, int count, const Warp& w);
 // Flips the last piece if its middle vertex faces against `out`. Returns true if it did.
 bool faceOutward(const Vec3& out);
 bool faceAwayFrom(const Vec3& centre);    // out = middle vertex - centre

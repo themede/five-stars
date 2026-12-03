@@ -70,9 +70,38 @@ int addTriMesh(const TriMesh& m, const ChartOptions& o) {
     }
     std::unordered_map<uint32_t,std::vector<uint32_t>> charts; std::vector<uint32_t> order;
     for (size_t t = 0; t < nt; ++t) { uint32_t r = fd((uint32_t)t); auto& c = charts[r]; if (c.empty()) order.push_back(r); c.push_back((uint32_t)t); }
+    // Sparse charts: a frame round a door opening, a ring, an L shape fill a
+    // small part of their rectangle, and the packer pays for the rectangle.
+    // Such a chart is cut in two across its longer side, each half split into
+    // its connected parts, again until every chart covers 45% of its rectangle
+    // (or is under 14 x 14 cm, or ten cuts deep).
+    std::vector<std::pair<int, std::vector<uint32_t>>> split;          // axis, triangles
+    {   auto components = [&](const std::vector<uint32_t>& tris) {
+            std::unordered_map<uint32_t,uint32_t> loc; for (uint32_t t : tris) loc[t] = (uint32_t)loc.size();
+            std::vector<uint32_t> p(tris.size()); for (size_t k = 0; k < p.size(); ++k) p[k] = (uint32_t)k;
+            auto f = [&](uint32_t x) { while (p[x] != x) { p[x] = p[p[x]]; x = p[x]; } return x; };
+            std::unordered_map<uint64_t,uint32_t> first;
+            for (uint32_t t : tris) for (int e = 0; e < 3; ++e) { uint32_t a = wid[m.i[t*3+e]], b = wid[m.i[t*3+(e+1)%3]]; if (a > b) std::swap(a,b); uint64_t key = ((uint64_t)a<<32)|b;
+                auto it = first.find(key); if (it == first.end()) first[key] = loc[t]; else p[f(loc[t])] = f(it->second); }
+            std::unordered_map<uint32_t,size_t> slot; std::vector<std::vector<uint32_t>> out;
+            for (uint32_t t : tris) { uint32_t r = f(loc[t]); auto it = slot.find(r); if (it == slot.end()) { slot[r] = out.size(); out.push_back({}); out.back().push_back(t); } else out[it->second].push_back(t); }
+            return out; };
+        std::function<void(int, std::vector<uint32_t>&, int)> cut = [&](int ax, std::vector<uint32_t>& tris, int depth) {
+            float a0 = 1e9f, b0 = 1e9f, a1 = -1e9f, b1 = -1e9f; double area = 0;
+            for (uint32_t t : tris) { area += ta[t]; for (int e = 0; e < 3; ++e) { float a, b; flatOf(ax, m.v[m.i[t*3+e]].p, a, b); a0 = std::min(a0,a); a1 = std::max(a1,a); b0 = std::min(b0,b); b1 = std::max(b1,b); } }
+            double box = (double)(a1-a0)*(b1-b0);
+            if (depth >= 10 || box < .02 || area >= .45*box) { split.push_back({ax, std::move(tris)}); return; }
+            bool alongA = (a1-a0) >= (b1-b0); float mid = alongA ? (a0+a1)*.5f : (b0+b1)*.5f;
+            std::vector<uint32_t> lo, hi;
+            for (uint32_t t : tris) { float s = 0; for (int e = 0; e < 3; ++e) { float a, b; flatOf(ax, m.v[m.i[t*3+e]].p, a, b); s += alongA ? a : b; } (s/3 < mid ? lo : hi).push_back(t); }
+            if (lo.empty() || hi.empty()) { split.push_back({ax, std::move(tris)}); return; }
+            for (std::vector<uint32_t>* h : {&lo, &hi}) for (std::vector<uint32_t>& c : components(*h)) cut(ax, c, depth + 1);
+        };
+        for (uint32_t r : order) cut(axis[r], charts[r], 0);
+    }
     int added = 0;
-    for (uint32_t r : order) {
-        const std::vector<uint32_t>& tris = charts[r]; int ax = axis[r];
+    for (auto& sp : split) {
+        const std::vector<uint32_t>& tris = sp.second; int ax = sp.first;
         TriMesh cm; std::unordered_map<uint32_t,uint32_t> remap; std::vector<float> ed;
         for (uint32_t t : tris) for (int e = 0; e < 3; ++e) { uint32_t q = m.i[t*3+e]; auto it = remap.find(q);
             if (it == remap.end()) { remap[q] = (uint32_t)cm.v.size(); cm.v.push_back(m.v[q]); ed.push_back(saturate(kmax[wid[q]]*o.edgeRadius)); cm.i.push_back((uint32_t)cm.v.size()-1); } else cm.i.push_back(it->second); }

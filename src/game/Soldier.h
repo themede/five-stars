@@ -21,11 +21,19 @@
 
 namespace pm {
 
+// What a forge person is called on disk. The soldier has a rifle as its second
+// part; a civilian (forge/recipes/person/civilian.cpp) is the body alone.
+struct ForgeLook {
+    std::string mesh = "soldier.mesh";
+    int parts = 2;                       // 1: body only, 2: body and rifle
+    std::string bodyMaps = "body", rifleMaps = "rifle";
+};
+
 class Soldier {
 public:
     // False with `error` set when the files are missing or do not match this
     // build; the caller keeps drawing the lofted body.
-    bool load(Renderer& gfx, const std::string& dir, std::string& error);
+    bool load(Renderer& gfx, const std::string& dir, std::string& error, const ForgeLook& look = ForgeLook());
     void release();
     bool valid() const { return m_lod[0].body.indexCount > 0; }
 

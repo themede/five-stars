@@ -2,9 +2,11 @@
 //  showcase.cpp - the engine's basics on one small stage, through the real
 //  pipeline.
 //
-//  A park bench from the forge, a street tree from the city tree generator, a
-//  person walking on the engine's own rig and gait, and a car built by
-//  CarBody, standing on a paved plaza. Lit by the sun and the sky the way the
+//  A park bench from the forge, the forge's plane tree (or a street tree from
+//  the city tree generator), a
+//  person walking on the engine's own rig and gait (the forge's civilian when
+//  it is there, otherwise the lofted body), and the forge's taxi (or a car
+//  built by CarBody), standing on a paved plaza. Lit by the sun and the sky the way the
 //  game lights itself (cascaded shadow maps, image based light, SSAO and
 //  contact shadows, the car's headlights as shadowed spots at night) and
 //  finished by the post chain (eye adaptation, bloom, TAA, depth of field,
@@ -36,8 +38,15 @@
 //    build_showcase\bench\   park_bench.mesh and tex_park_bench\ - the forge's
 //                            bench, exported on the first run by
 //                            build\forge\forge_park_bench.exe -hi -export
+//    build_showcase\plane_tree\  plane_tree.mesh, tex_plane_tree\ and
+//                            tex_plane_tree_leaf\ - the forge's plane tree, the
+//                            default tree (forge_plane_tree)
+//    build_showcase\sedan\   sedan.mesh, tex_sedan\ and tex_sedan_wheel\ - the
+//                            forge's taxi, exported the same way (forge_sedan)
+//    build_showcase\civilian\  civilian.mesh and tex_civilian\ - the forge's
+//                            civilian, the default look (forge_civilian)
 //    assets\city\trees\trees.pmtm   bark and leaf cards, city tree generator
-//    assets\character\soldier\      the player's modelled body (second look)
+//    assets\character\soldier\      the player's modelled body (the soldier look)
 //    assets\pavingstones070, grass001, bark001   scans, tools\fetch_assets.ps1
 //  Anything missing is reported on the panel; the rest still draws.
 //
@@ -279,11 +288,12 @@ bool readForgeMesh(const std::string& path, int parts, int level, int part,
     return found;
 }
 
-// The bench is made by the forge, not by hand: if the export is not there
-// yet, run the recipe once into our own folder (it takes about two seconds).
-bool exportBench(const std::string& root, const std::string& dir, std::string& err) {
-    const std::string exe = root + "build\\forge\\forge_park_bench.exe";
-    if (!fileExists(exe)) { err = "no " + exe + " (build it: forge\\build.bat park_bench)"; return false; }
+// The bench, the taxi and the civilian are made by the forge, not by hand: if
+// an export is not there yet, run its recipe once into our own folder (two to
+// ten seconds each). The recipe writes its own forge.log there.
+bool exportForge(const std::string& root, const std::string& recipe, const std::string& dir, std::string& err) {
+    const std::string exe = root + "build\\forge\\forge_" + recipe + ".exe";
+    if (!fileExists(exe)) { err = "no " + exe + " (build it: forge\\build.bat " + recipe + ")"; return false; }
     CreateDirectoryA((root + "build_showcase").c_str(), nullptr);
     CreateDirectoryA(dir.c_str(), nullptr);
     std::string cmd = "\"" + exe + "\" -hi -export";
@@ -297,13 +307,13 @@ bool exportBench(const std::string& root, const std::string& dir, std::string& e
         err = "cannot start " + exe;
         return false;
     }
-    const DWORD wait = WaitForSingleObject(pi.hProcess, 120000);
+    const DWORD wait = WaitForSingleObject(pi.hProcess, 300000);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     if (wait != WAIT_OBJECT_0 || code != 0) {
-        err = "forge_park_bench -hi -export failed, see " + dir + "forge.log";
+        err = "forge_" + recipe + " -hi -export failed, see " + dir + "forge.log";
         return false;
     }
     return true;
@@ -318,7 +328,7 @@ struct Bench {
     void load(Renderer& gfx, const std::string& root) {
         const std::string dir = root + "build_showcase\\bench\\";
         std::string err;
-        if (!fileExists(dir + "park_bench.mesh") && !exportBench(root, dir, err)) { status = err; return; }
+        if (!fileExists(dir + "park_bench.mesh") && !exportForge(root, "park_bench", dir, err)) { status = err; return; }
         SimpleMeshData md;
         if (!readForgeMesh(dir + "park_bench.mesh", 1, 0, 0, md, err)) { status = err; return; }
         if (!loadScan(gfx, dir + "tex_park_bench", -1.0f, false, maps, err)) { status = err; return; }
@@ -425,13 +435,59 @@ struct Tree {
     std::string status;
     float height = 0.0f, radius = 0.0f;
     uint32_t leafCount = 0;
+    // The forge's plane tree (forge/recipes/nature/plane_tree.cpp), the first
+    // choice when it is there: bark and leaves painted into their own atlases,
+    // three levels picked by distance (the shadow maps take the coarsest).
+    GpuMesh fBark[3], fLeaves[3];
+    SurfaceTexture fBarkMaps, fLeafMaps;
+    bool forge = false, useForge = false;
+    float fHeight = 0.0f, fRadius = 0.0f;
+    std::string forgeStatus;
 
-    bool ok() const { return bark.indexCount > 0; }
+    bool ok() const { return bark.indexCount > 0 || useForge; }
+    uint32_t barkTris() const { return useForge ? triangles(fBark[0]) : triangles(bark); }
+    uint32_t leafTris() const { return useForge ? triangles(fLeaves[0]) : triangles(leaves); }
+
+    void loadForge(Renderer& gfx, const std::string& root) {
+        const std::string dir = root + "build_showcase\\plane_tree\\", mesh = dir + "plane_tree.mesh";
+        std::string err;
+        if (!fileExists(mesh) && !exportForge(root, "plane_tree", dir, err)) { forgeStatus = "forge tree: " + err; return; }
+        for (int l = 0; l < 3; ++l) {
+            SimpleMeshData b, f;
+            if (!readForgeMesh(mesh, 2, l, 0, b, err) || !readForgeMesh(mesh, 2, l, 1, f, err)) { forgeStatus = "forge tree: " + err; return; }
+            if (l == 0) for (const SimpleVertex& v : b.verts) {
+                fHeight = std::max(fHeight, v.pos.y);
+                fRadius = std::max(fRadius, std::sqrt(v.pos.x * v.pos.x + v.pos.z * v.pos.z));
+            }
+            if (l == 0) for (const SimpleVertex& v : f.verts) {
+                fHeight = std::max(fHeight, v.pos.y);
+                fRadius = std::max(fRadius, std::sqrt(v.pos.x * v.pos.x + v.pos.z * v.pos.z));
+            }
+            fBark[l] = gfx.createSimpleMesh(b.verts, b.idx);
+            fLeaves[l] = gfx.createSimpleMesh(f.verts, f.idx);
+        }
+        if (!loadScan(gfx, dir + "tex_plane_tree", -1.0f, false, fBarkMaps, err) ||
+            !loadScan(gfx, dir + "tex_plane_tree_leaf", -1.0f, false, fLeafMaps, err)) { forgeStatus = "forge tree: " + err; return; }
+        forge = true;
+        forgeStatus = "forge plane tree, " + std::to_string((int)(fHeight * 10.0f + 0.5f) / 10) + "." +
+                      std::to_string((int)(fHeight * 10.0f + 0.5f) % 10) + " m: bark " + std::to_string(triangles(fBark[0])) +
+                      " tris, leaves " + std::to_string(triangles(fLeaves[0])) + " tris";
+    }
 
     void init(Renderer& gfx, const std::string& root) {
         std::string err;
         haveScan = loadScan(gfx, root + "assets\\bark001", 1.2f, true, barkScan, err);
-        if (!file.load(root + "assets\\city\\trees\\trees.pmtm", err)) { status = err; return; }
+        loadForge(gfx, root);
+        if (forge) {
+            wchar_t nm[64];
+            swprintf_s(nm, L"Платан из кузницы, %.1f м", fHeight);
+            names.push_back(nm);
+        }
+        if (!file.load(root + "assets\\city\\trees\\trees.pmtm", err)) {
+            status = err;
+            if (forge) { namePtrs.push_back(names[0].c_str()); build(gfx, 0); }
+            return;
+        }
         int perGroup[4] = {};
         for (int i = 0; i < (int)file.recs.size(); ++i) {
             const TreeRecord& r = file.recs[(size_t)i];
@@ -443,15 +499,23 @@ struct Tree {
             names.push_back(nm);
         }
         for (const std::wstring& s : names) namePtrs.push_back(s.c_str());
-        if (choices.empty()) { status = "trees.pmtm has no trees in it"; return; }
+        if (choices.empty() && !forge) { status = "trees.pmtm has no trees in it"; return; }
         build(gfx, 0);
     }
 
     void build(Renderer& gfx, int choice) {
-        if (choice < 0 || choice >= (int)choices.size()) return;
+        if (forge && choice == 0) {
+            bark.release(); leaves.release();
+            current = 0; useForge = true;
+            height = fHeight; radius = fRadius; leafCount = 0;
+            status = forgeStatus;
+            return;
+        }
+        const int rc = choice - (forge ? 1 : 0);
+        if (rc < 0 || rc >= (int)choices.size()) return;
         bark.release(); leaves.release();
-        current = choice;
-        const TreeRecord& r = file.recs[(size_t)choices[(size_t)choice]];
+        current = choice; useForge = false;
+        const TreeRecord& r = file.recs[(size_t)choices[(size_t)rc]];
         height = r.height; radius = r.radius;
         const Species sp = speciesOf(r.group);
 
@@ -565,9 +629,25 @@ struct Tree {
                  " tris, " + std::to_string(leafCount) + " leaves (" + std::to_string(triangles(leaves)) + " tris)";
     }
 
-    void draw(Renderer& gfx, bool depthOnly) const {
+    void draw(Renderer& gfx, bool depthOnly, float camDist) const {
         if (!ok()) return;
         const Mat4 world = matFromQuatPos(Quat::rotY(0.4f), kTreePos);
+        if (useForge) {
+            // the prepass and the scene must draw the same level; the shadow maps take the coarsest
+            const int l = (depthOnly && !gfx.inDepthPrepass()) ? 2 : (camDist < 9.0f ? 0 : camDist < 30.0f ? 1 : 2);
+            Material m;
+            m.roughness = 0.8f;        // the prepass reads it; the scene takes the maps'
+            m.detailStrength = 0.0f;
+            gfx.setMaterial(m);
+            gfx.setSurface(&fBarkMaps);
+            gfx.drawStatic(fBark[l], world, Vec3(1, 1, 1), depthOnly);
+            m.roughness = 0.55f;
+            gfx.setMaterial(m);
+            gfx.setSurface(&fLeafMaps);
+            gfx.drawStatic(fLeaves[l], world, Vec3(1, 1, 1), depthOnly);
+            gfx.setSurface(nullptr);
+            return;
+        }
         Material b;
         b.roughness = 0.88f;
         b.detail = Detail::Leather;
@@ -583,7 +663,11 @@ struct Tree {
         gfx.setMaterial(l);
         gfx.drawStatic(leaves, world, Vec3(1, 1, 1), depthOnly);
     }
-    void release() { bark.release(); leaves.release(); barkScan.release(); }
+    void release() {
+        bark.release(); leaves.release(); barkScan.release();
+        for (int l = 0; l < 3; ++l) { fBark[l].release(); fLeaves[l].release(); }
+        fBarkMaps.release(); fLeafMaps.release();
+    }
 };
 
 // ----------------------------------------------------------- the person -----
@@ -599,8 +683,9 @@ struct Person {
     std::vector<Mat4> bones;
     GpuMesh body;
     Soldier soldier;
+    Soldier civilian;                 // the forge's civilian: same rig, body only
     int variant = -1;
-    std::string status;
+    std::string status, civilianStatus;
 
     void init(Renderer& gfx, const std::string& root) {
         rig.build();
@@ -615,9 +700,17 @@ struct Person {
         setLook(gfx, 0);
         std::string err;
         if (!soldier.load(gfx, root + "assets\\character\\soldier", err)) status = "soldier look: " + err;
+        const std::string dir = root + "build_showcase\\civilian\\";
+        ForgeLook cl;
+        cl.mesh = "civilian.mesh"; cl.parts = 1; cl.bodyMaps = "tex_civilian";
+        err.clear();
+        if ((fileExists(dir + cl.mesh) || exportForge(root, "civilian", dir, err)) && civilian.load(gfx, dir, err, cl))
+            civilianStatus = "forge civilian, " + std::to_string(civilian.triangles(0)) + " triangles";
+        else
+            civilianStatus = "civilian look: " + err;
     }
     void setLook(Renderer& gfx, int v) {
-        if (v == variant || v >= 6) return;   // 6 is the soldier: no mesh to build
+        if (v == variant || v >= 6) return;   // 6 the soldier, 7 the civilian: no mesh to build
         body.release();
         SkinMeshData md;
         MeshBuilder::buildCharacter(rig, md, bodyPalette(v));
@@ -644,11 +737,16 @@ struct Person {
     void draw(Renderer& gfx, bool depthOnly, int look, float camDist) const {
         if (bones.empty()) return;
         gfx.setBones(bones.data(), (int)bones.size());
-        if (look == 6 && soldier.valid()) soldier.drawBody(gfx, camDist, depthOnly);
+        if (const Soldier* f = forgeLook(look)) f->drawBody(gfx, camDist, depthOnly);
         else if (body.indexCount) gfx.drawSkinned(body, Vec3(1, 1, 1), depthOnly);
     }
-    uint32_t tris(int look) const { return look == 6 && soldier.valid() ? soldier.triangles(0) : triangles(body); }
-    void release() { body.release(); soldier.release(); }
+    const Soldier* forgeLook(int look) const {
+        if (look == 6 && soldier.valid()) return &soldier;
+        if (look == 7 && civilian.valid()) return &civilian;
+        return nullptr;
+    }
+    uint32_t tris(int look) const { const Soldier* f = forgeLook(look); return f ? f->triangles(0) : triangles(body); }
+    void release() { body.release(); soldier.release(); civilian.release(); }
 };
 
 // -------------------------------------------------------------- the car -----
@@ -663,12 +761,38 @@ struct Car {
     Vec3 wheelLocal[WheelCount];
     GpuMesh body, glass, chrome, wheel, lamp[LampCount], table, tableRim;
     float yaw = 0.55f;
+    // The forge's taxi (forge/recipes/vehicle/sedan.cpp), the last choice: a
+    // modelled, unwrapped and painted car in place of CarBody's, wheels in place,
+    // lamps and glass painted into the one surface. x right, y up from the
+    // ground, z forward.
+    GpuMesh taxiBody, taxiWheels;
+    SurfaceTexture taxiMaps, taxiWheelMaps;
+    std::string taxiStatus;
+    static const int kTaxi = (int)CarKind::Count;
+    bool taxiOk() const { return taxiBody.indexCount > 0; }
+    bool showTaxi() const { return kind == kTaxi && taxiOk(); }
+
+    void loadTaxi(Renderer& gfx, const std::string& root) {
+        const std::string dir = root + "build_showcase\\sedan\\";
+        std::string err;
+        SimpleMeshData b, w;
+        if ((!fileExists(dir + "sedan.mesh") && !exportForge(root, "sedan", dir, err)) ||
+            !readForgeMesh(dir + "sedan.mesh", 2, 0, 0, b, err) || !readForgeMesh(dir + "sedan.mesh", 2, 0, 1, w, err) ||
+            !loadScan(gfx, dir + "tex_sedan", -1.0f, false, taxiMaps, err) ||
+            !loadScan(gfx, dir + "tex_sedan_wheel", -1.0f, false, taxiWheelMaps, err)) {
+            taxiStatus = "taxi: " + err;
+            return;
+        }
+        taxiBody = gfx.createSimpleMesh(b.verts, b.idx);
+        taxiWheels = gfx.createSimpleMesh(w.verts, w.idx);
+        taxiStatus = "forge taxi, " + std::to_string(triangles(taxiBody) + triangles(taxiWheels)) + " triangles";
+    }
 
     void build(Renderer& gfx, int k) {
         if (k == kind) return;
         release();
         kind = k;
-        spec = carChassis((CarKind)k);
+        spec = carChassis((CarKind)std::min(k, kTaxi - 1));   // the taxi borrows a chassis for the lamps' light
         const float wb = std::max(spec.wheelbase, 0.5f);
         const float fw = clampf(spec.frontWeight, 0.2f, 0.8f);
         const float toRear = fw * wb, toFront = wb - toRear;
@@ -719,6 +843,21 @@ struct Car {
         const Mat4 tw = matFromQuatPos(rot, kCarPos);
         gfx.drawStatic(table, tw, Vec3(1, 1, 1), depthOnly);
         gfx.drawStatic(tableRim, tw, Vec3(1, 1, 1), depthOnly);
+        if (showTaxi()) {
+            const Mat4 cw = matFromQuatPos(rot, kCarPos + Vec3(0, kTableHeight, 0));
+            Material m;
+            m.roughness = 0.35f;       // the prepass reads it; the scene takes the maps'
+            m.reflectance = 0.5f; m.detailStrength = 0.0f;
+            gfx.setMaterial(m);
+            gfx.setSurface(&taxiMaps);
+            gfx.drawStatic(taxiBody, cw, Vec3(1, 1, 1), depthOnly);
+            m.roughness = 0.7f;
+            gfx.setMaterial(m);
+            gfx.setSurface(&taxiWheelMaps);
+            gfx.drawStatic(taxiWheels, cw, Vec3(1, 1, 1), depthOnly);
+            gfx.setSurface(nullptr);
+            return;
+        }
 
         Material paint;
         paint.roughness = 0.26f; paint.reflectance = 0.52f; paint.detailStrength = 0.0f;
@@ -756,6 +895,10 @@ struct Car {
             PunctualLight p;
             p.position = bodyOrigin() + rotate(rot, lg.pos + lg.dir * 0.06f);
             p.direction = normalizeSafe(rotate(rot, lg.dir) + Vec3(0, -0.12f, 0), Vec3(0, 0, 1));
+            if (showTaxi()) {          // the taxi's lenses, read off its nose; the borrowed chassis's beam
+                p.position = kCarPos + Vec3(0, kTableHeight, 0) + rotate(rot, Vec3(lg.pos.x < 0 ? -0.62f : 0.62f, 0.67f, 2.12f));
+                p.direction = normalizeSafe(rotate(rot, Vec3(0, -0.12f, 1)), Vec3(0, 0, 1));
+            }
             p.color = lg.color;
             p.intensity = lg.intensity * 2.2f * night;
             p.range = lg.range;
@@ -766,6 +909,7 @@ struct Car {
         }
     }
     uint32_t tris() const {
+        if (showTaxi()) return triangles(taxiBody) + triangles(taxiWheels);
         uint32_t t = triangles(body) + triangles(glass) + triangles(chrome) + 4 * triangles(wheel);
         for (const GpuMesh& m : lamp) t += triangles(m);
         return t;
@@ -774,6 +918,7 @@ struct Car {
         body.release(); glass.release(); chrome.release(); wheel.release(); table.release(); tableRim.release();
         for (GpuMesh& m : lamp) m.release();
     }
+    void releaseAll() { release(); taxiBody.release(); taxiWheels.release(); taxiMaps.release(); taxiWheelMaps.release(); }
 };
 
 // ------------------------------------------------------------ the ground ----
@@ -930,8 +1075,13 @@ struct App {
         person.init(gfx, root);
         logf("person: lofted body %s", std::to_string(triangles(person.body)).c_str());
         logf(" tris; %s\n", person.soldier.valid() ? "soldier look loaded" : person.status.c_str());
+        logf("person: %s\n", person.civilianStatus.c_str());
+        if (person.civilian.valid()) look = 7;
+        car.loadTaxi(gfx, root);
+        logf("car: %s\n", car.taxiStatus.c_str());
+        if (car.taxiOk()) carKind = Car::kTaxi;
         car.build(gfx, carKind);
-        logf("car: %s", carName((CarKind)carKind));
+        logf("car: %s", car.showTaxi() ? "forge taxi" : carName((CarKind)carKind));
         logf(" %s tris\n", std::to_string(car.tris()).c_str());
 
         postDefaults = gfx.post();
@@ -1030,14 +1180,16 @@ struct App {
         static const wchar_t* const kGaits[] = { L"стоит", L"шаг", L"трусца" };
         ui.option(L"Походка", &gait, kGaits, 3);
         static const wchar_t* const kLooks[] = { L"синяя рубашка", L"вариант 2", L"вариант 3", L"вариант 4",
-                                                 L"вариант 5", L"вариант 6", L"боец" };
-        if (ui.option(L"Облик", &look, kLooks, person.soldier.valid() ? 7 : 6)) person.setLook(gfx, look);
+                                                 L"вариант 5", L"вариант 6", L"боец", L"горожанин" };
+        const int looks = person.civilian.valid() ? 8 : (person.soldier.valid() ? 7 : 6);
+        if (ui.option(L"Облик", &look, kLooks, looks)) person.setLook(gfx, look);
         ui.separator();
         static const wchar_t* const kCars[] = { L"хэтчбек", L"горячий хэтч", L"спорткар", L"маскл-кар",
-                                                L"раллийная", L"фургон", L"электро" };
-        if (ui.option(L"Машина", &carKind, kCars, (int)CarKind::Count)) car.build(gfx, carKind);
+                                                L"раллийная", L"фургон", L"электро", L"такси" };
+        static_assert(sizeof(kCars) / sizeof(kCars[0]) == Car::kTaxi + 1, "one name per car, and the taxi");
+        if (ui.option(L"Машина", &carKind, kCars, car.taxiOk() ? Car::kTaxi + 1 : Car::kTaxi)) car.build(gfx, carKind);
         ui.checkbox(L"Поворотный стол", &turntable);
-        if (!tree.choices.empty() &&
+        if (!tree.namePtrs.empty() &&
             ui.option(L"Дерево", &treeChoice, tree.namePtrs.data(), (int)tree.namePtrs.size())) {
             tree.build(gfx, treeChoice);
             if (framing == FrameTree) frame(FrameTree, false);
@@ -1093,8 +1245,9 @@ struct App {
         ui.valuef(L"Кадр", L"%.1f мс  (%.0f к/с)", frameMs, 1000.0f / std::max(frameMs, 0.1f));
         ui.valuef(L"Экспозиция", L"×%.2f", gfx.postfx().exposure());
         ui.valuef(L"Скамья", bench.ok() ? L"%u треуг." : L"нет", triangles(bench.mesh));
-        ui.valuef(L"Дерево, кора", tree.ok() ? L"%u треуг." : L"нет", triangles(tree.bark));
-        ui.valuef(L"Дерево, листья", L"%u (%u треуг.)", tree.leafCount, triangles(tree.leaves));
+        ui.valuef(L"Дерево, кора", tree.ok() ? L"%u треуг." : L"нет", tree.barkTris());
+        if (tree.useForge) ui.valuef(L"Дерево, листья", L"%u треуг.", tree.leafTris());
+        else ui.valuef(L"Дерево, листья", L"%u (%u треуг.)", tree.leafCount, triangles(tree.leaves));
         ui.valuef(L"Человек", L"%u треуг., %d костей", person.tris(look), (int)person.bones.size());
         ui.valuef(L"Машина", L"%u треуг.", car.tris());
         ui.valuef(L"Шаг / каданс", L"%.2f м, %.2f Гц", person.loco.stride(), person.loco.cadence());
@@ -1102,6 +1255,8 @@ struct App {
         if (!bench.ok()) ui.label(widen("скамья: " + bench.status).c_str(), true);
         if (!tree.ok()) ui.label(widen("дерево: " + tree.status).c_str(), true);
         if (!person.soldier.valid()) ui.label(widen(person.status).c_str(), true);
+        if (!person.civilian.valid()) ui.label(widen(person.civilianStatus).c_str(), true);
+        if (!car.taxiOk()) ui.label(widen(car.taxiStatus).c_str(), true);
         if (!ground.havePaving || !ground.haveTurf)
             ui.label(L"сканы земли: tools\\fetch_assets.ps1", true);
         ui.label(L"F5 - перечитать шейдеры, F12 - снимок", true);
@@ -1211,11 +1366,12 @@ struct App {
         car.addLights(gfx, nightAmt);
 
         const float personDist = length(person.position() + Vec3(0, 1.0f, 0) - eye);
+        const float treeDist = std::max(0.0f, length(kTreePos + Vec3(0, tree.height * 0.5f, 0) - eye) - tree.radius);
         // shadowMap: a shadow map pass (sun or spot); depthOnly: any depth pass.
         auto drawAll = [&](bool depthOnly, bool shadowMap) {
             ground.draw(gfx, depthOnly, shadowMap);
             bench.draw(gfx, depthOnly);
-            tree.draw(gfx, depthOnly);
+            tree.draw(gfx, depthOnly, treeDist);
             car.draw(gfx, depthOnly, nightAmt);
             person.draw(gfx, depthOnly, look, personDist);
         };
@@ -1345,7 +1501,7 @@ struct App {
     }
 
     void shutdown() {
-        ground.release(); bench.release(); tree.release(); person.release(); car.release();
+        ground.release(); bench.release(); tree.release(); person.release(); car.releaseAll();
         ui.shutdown();
         gfx.shutdown();
         win.destroy();

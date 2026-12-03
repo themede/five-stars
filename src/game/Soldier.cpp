@@ -23,12 +23,12 @@ bool loadMaps(Renderer& gfx, const std::string& dir, SurfaceTexture& out, std::s
 
 } // namespace
 
-bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error) {
+bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, const ForgeLook& look) {
     release();
     error.clear();
 
     File in;
-    const std::string path = dir + "\\soldier.mesh";
+    const std::string path = dir + "\\" + look.mesh;
     if (fopen_s(&in.f, path.c_str(), "rb") != 0 || !in.f) {
         error = "soldier: " + path + " is missing";
         return false;
@@ -43,7 +43,7 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error) {
     }
 
     for (int l = 0; l < kLods; ++l) {
-        for (int part = 0; part < 2; ++part) {
+        for (int part = 0; part < look.parts; ++part) {
             uint32_t n[2] = {};
             if (!in.read(n, 2) || n[0] > 2000000u || n[1] > 12000000u) {
                 error = "soldier: " + path + " is damaged"; release(); return false;
@@ -81,8 +81,8 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error) {
         }
     }
 
-    if (!loadMaps(gfx, dir + "\\body", m_bodyMaps, error) ||
-        !loadMaps(gfx, dir + "\\rifle", m_rifleMaps, error)) {
+    if (!loadMaps(gfx, dir + "\\" + look.bodyMaps, m_bodyMaps, error) ||
+        (look.parts > 1 && !loadMaps(gfx, dir + "\\" + look.rifleMaps, m_rifleMaps, error))) {
         release();
         return false;
     }

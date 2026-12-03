@@ -91,7 +91,7 @@ void checkMesh(Report& r) {
 // -------------------------------------------------------------- coverage ---
 std::vector<uint8_t> coverage(int atlas) {
     int N = AT[atlas].N; std::vector<uint8_t> c((size_t)N*N, 0); if (!N) return c;
-    std::vector<int> ids; for (size_t i = 0; i < PCS.size(); ++i) if (PCS[i].atlas == atlas) ids.push_back((int)i);
+    std::vector<int> ids; for (size_t i = 0; i < PCS.size(); ++i) if (PCS[i].atlas == atlas && PCS[i].inst < 0) ids.push_back((int)i);
     // Pieces own disjoint rectangles, so they can be filled in parallel.
     forge::parallelFor((int)ids.size(), [&](int k) {
         const Piece& P = PCS[ids[k]];
@@ -144,7 +144,7 @@ void checkUnwrap(Report& r, int atlases, const std::vector<std::vector<uint8_t>>
     for (int k = 0; k < atlases; ++k) {
         const Atlas& A = AT[k]; size_t covered = 0, over = 0; for (uint8_t c : cover[k]) { covered += c >= 1; over += c >= 2; }
         double total = 0, bad = 0, squeezed = 0, dense = 0; size_t collapsed = 0; float dmin = 1e9f, dmax = 0; std::vector<const Piece*> pcs;
-        for (const Piece& P : PCS) { if (P.atlas != k) continue; pcs.push_back(&P); dmin = std::min(dmin, P.dens); dmax = std::max(dmax, P.dens);
+        for (const Piece& P : PCS) { if (P.atlas != k || P.inst >= 0) continue; pcs.push_back(&P); dmin = std::min(dmin, P.dens); dmax = std::max(dmax, P.dens);
             float target = A.ppm * P.dens;
             for (size_t t = 0; t + 2 < P.ix.size(); t += 3) { float s1, s2, a3; triStretch(P, P.v[P.ix[t]], P.v[P.ix[t+1]], P.v[P.ix[t+2]], s1, s2, a3); if (a3 < 1e-12f) continue;
                 total += a3; if (s2 <= 1e-6f) { ++collapsed; bad += a3; continue; }
@@ -318,7 +318,7 @@ Image wireImage(const Soup& s, const ViewShot& v, int w, int h) {
 
 Image unwrapImage(int atlas, int size, const std::vector<uint8_t>& cover) {
     const Atlas& A = AT[atlas]; int N = A.N; Image full(N, N, 3, 0); for (size_t i = 0; i < full.px.size(); i += 3) { full.px[i] = 30; full.px[i+1] = 32; full.px[i+2] = 37; }
-    std::vector<int> ids; for (size_t i = 0; i < PCS.size(); ++i) if (PCS[i].atlas == atlas) ids.push_back((int)i);
+    std::vector<int> ids; for (size_t i = 0; i < PCS.size(); ++i) if (PCS[i].atlas == atlas && PCS[i].inst < 0) ids.push_back((int)i);
     forge::parallelFor((int)ids.size(), [&](int k) { const Piece& P = PCS[ids[k]]; float target = A.ppm * P.dens;
         for (size_t t = 0; t + 2 < P.ix.size(); t += 3) { const Vtx &a = P.v[P.ix[t]], &b = P.v[P.ix[t+1]], &c = P.v[P.ix[t+2]]; float s1, s2, a3; triStretch(P, a, b, c, s1, s2, a3);
             float dev = s2 > 1e-6f ? std::max(std::max(s1/target, target/s2), s1/s2) : 9.f; uint8_t col[3];

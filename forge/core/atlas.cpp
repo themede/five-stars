@@ -6,7 +6,7 @@
 Atlas AT[kMaxAtlases];
 
 bool packAtlas(int atlas, int N, float ppm, bool commit) {
-    std::vector<int> id; for (size_t i = 0; i < PCS.size(); ++i) if (PCS[i].atlas == atlas) id.push_back((int)i);
+    std::vector<int> id; for (size_t i = 0; i < PCS.size(); ++i) if (PCS[i].atlas == atlas && PCS[i].inst < 0) id.push_back((int)i);
     auto sz = [&](int i, int& w, int& h) { w = std::max(3,(int)std::ceil(PCS[i].AW()*ppm*PCS[i].dens)); h = std::max(3,(int)std::ceil(PCS[i].AH()*ppm*PCS[i].dens)); };
     std::sort(id.begin(), id.end(), [&](int a, int b) { return PCS[a].AH()*PCS[a].dens > PCS[b].AH()*PCS[b].dens; });
     const int pad = 5; // skyline packer
@@ -14,13 +14,14 @@ bool packAtlas(int atlas, int N, float ppm, bool commit) {
     for (int i : id) { int w,h; sz(i,w,h); int W = w+2*pad, Hh = h+2*pad; if (W > N) return false; int bx = -1, by = 1<<30;
         for (int x = 0; x+W <= N; x += 4) { int y = 0; for (int k = 0; k < W; k += 2) y = std::max(y,sky[x+k]); y = std::max(y,sky[x+W-1]); if (y < by) { by = y; bx = x; } }
         if (by+Hh > N) return false; for (int k = 0; k < W; ++k) sky[bx+k] = by+Hh; if (commit) { PCS[i].px = bx+pad; PCS[i].py = by+pad; PCS[i].pw = w; PCS[i].ph = h; } }
+    if (commit) for (Piece& P : PCS) if (P.atlas == atlas && P.inst >= 0) { const Piece& S = PCS[(size_t)P.inst]; P.px = S.px; P.py = S.py; P.pw = S.pw; P.ph = S.ph; P.rot = S.rot; }
     return true;
 }
 
 void bakeAtlas(int atlas, int N) {
     Atlas& A = AT[atlas]; A.N = N; float lo = 50, hi = 12000; for (int i = 0; i < 12; ++i) { float m = std::sqrt(lo*hi); if (packAtlas(atlas,N,m,false)) lo = m; else hi = m; } packAtlas(atlas,N,lo,true); A.ppm = lo;
     size_t T = (size_t)N*N; A.c.assign(T,Vec3(.3f,.3f,.3f)); A.r.assign(T,.8f); A.m.assign(T,0); A.ao.assign(T,1); A.nx.assign(T,0); A.ny.assign(T,0); A.ok.assign(T,0);
-    std::vector<int> id; double area = 0; for (size_t i = 0; i < PCS.size(); ++i) if (PCS[i].atlas == atlas) { id.push_back((int)i); area += (double)PCS[i].pw*PCS[i].ph; } A.fill = (float)(area/T);
+    std::vector<int> id; double area = 0; for (size_t i = 0; i < PCS.size(); ++i) if (PCS[i].atlas == atlas && PCS[i].inst < 0) { id.push_back((int)i); area += (double)PCS[i].pw*PCS[i].ph; } A.fill = (float)(area/T);
     std::sort(id.begin(), id.end(), [&](int a, int b) { return PCS[a].pw*PCS[a].ph > PCS[b].pw*PCS[b].ph; });
     forge::parallelFor((int)id.size(), [&](int k) {
         Piece& P = PCS[id[k]]; int w = P.pw, h = P.ph; std::vector<float> H((size_t)w*h,0), SX((size_t)w*h,1), SY((size_t)w*h,1); std::vector<uint8_t> ok((size_t)w*h,0);

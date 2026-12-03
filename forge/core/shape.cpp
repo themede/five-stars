@@ -66,6 +66,15 @@ void finalizePiece(Piece& P) {
     PCS.push_back(std::move(P));
 }
 
+void instancePieces(int first, int count, const Warp& w) {
+    for (int k = 0; k < count; ++k) {
+        int src = first + k; Piece P = PCS[(size_t)src]; if (P.inst >= 0) src = P.inst;
+        With keep; G.warp = w; G.atlas = P.atlas; G.group = P.group; G.dens = P.dens; G.paint = P.paint; G.w = nullptr;
+        bool rot = PCS[(size_t)src].rot; finalizePiece(P);
+        Piece& Q = PCS.back(); Q.inst = src; Q.rot = rot; if (LOD == 0 && !ROT0.empty()) ROT0.back() = rot;
+    }
+}
+
 void flipPiece(Piece& P) {
     for (Vtx& v : P.v) { v.n = v.n*-1.f; v.tw = -v.tw; }
     for (size_t i = 0; i+2 < P.ix.size(); i += 3) std::swap(P.ix[i+1],P.ix[i+2]);
