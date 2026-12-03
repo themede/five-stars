@@ -23,6 +23,12 @@
 //  the overtaking code that was already there. Nothing special is needed to make
 //  traffic cope with a pile up.
 //
+//  Who is driving is the class of the car first and the person second. A table
+//  in Traffic.cpp says how many of each class there are and how that sort of car
+//  is driven; each car then carries its own DriverTraits, and everything above
+//  reads those. A cab, a bus and a box truck are the same code with other
+//  numbers in it - the only things a class DOES of its own are in kerbside().
+//
 //  The car in front is found through per-lane queues rebuilt every frame, so a
 //  follower never searches more than its own lane and the one it is turning
 //  into. A car in a junction registers in the lane it came FROM, at a distance
@@ -96,6 +102,33 @@ enum class DriveState : int {
     Wrecked          // off the rail: a free body with a velocity and a spin
 };
 
+// How one driver drives, as multiples of the settings everybody shares: 1 is
+// the average driver of an average car, and TrafficSettings stays the one place
+// to make the whole town quicker or calmer. The class of car sets most of it -
+// a cab is not driven like a box truck - and the person inside, who is the
+// car's own seed, sets the rest. Nothing in here knows what class it came from.
+struct DriverTraits {
+    float headway    = 1.0f;    // x headway: seconds of gap they keep
+    float minGap     = 1.0f;    // x minGap: how close they stop behind somebody
+    float accel      = 1.0f;    // x accelMax: what they, or the engine, will do
+    float brake      = 1.0f;    // x brakeComf. Never x brakeMax: an emergency
+                                // stop is the tyres' business, not a temper's
+    float pedal      = 1.0f;    // x accelLag: how fast the right foot moves
+    float corner     = 1.0f;    // x turnLatAccel
+    float changeTime = 1.0f;    // x changeTime: a truck takes longer to move over
+    float changeWait = 1.0f;    // x changeWait: how soon they will do it again
+    float patience   = 0.9f;    // s behind somebody slow before pulling out
+    float heldUp     = 0.82f;   // share of their own speed that counts as slow
+    float squeeze    = 0.5f;    // 0..1, how small a gap they will move into
+    float hunt       = 0.0f;    // m more road in the next lane that is worth moving
+                                // for, 0 = does not look until they are held up
+    float keepRight  = 40.0f;   // m of clear kerb lane that brings them back to it
+                                // once they are past whatever they pulled out for
+    bool  kerbLane   = false;   // ... and they would rather be there to begin with
+    float courtesy   = 0.5f;    // 0..1: eases off early for a crossing, and gives
+                                // back a junction it cannot use
+};
+
 struct TrafficCar {
     // ---- where it is on the network ----------------------------------------
     LaneRef  lane;              // the lane it belongs to (the one it is leaving,
@@ -124,6 +157,7 @@ struct TrafficCar {
     float changeFrom = 0.0f, changeTo = 0.0f;
     float cooldown = 0.0f;      // no second lane change until this runs out
     float patience = 0.0f;      // seconds held up behind somebody slow
+    bool  passing = false;      // pulled out for somebody, and not back in yet
     float blinker = 0.0f;       // -1 left, +1 right, 0 off, 2 = hazards
     int   intentTurn = -2;      // -1 left, 0 straight, +1 right, -2 = not yet
     float horn = 0.0f;          // seconds left of a honk
@@ -131,6 +165,18 @@ struct TrafficCar {
     float clock = 0.0f;         // seconds alive, for the blinker flash
     float scare = 0.0f;         // seconds of extra caution after a near miss
     float claimHold = 0.0f;     // how long this claim has been sat on
+    float noseWait = 0.0f;      // ... and how long with the bonnet over the line
+
+    // ---- business at the kerb -----------------------------------------------
+    // A bus has stops and a cab looks for fares. Both happen in the kerb lane of
+    // a road with another lane beside it, and both are only ever a speed and a
+    // place to be: the car behind sees somebody slow and drives round them with
+    // the overtaking it already has.
+    float stopAt   = -1.0f;     // where along this lane they mean to pull up, or -1
+    float stopHold = 0.0f;      // how long they will stand there, seconds left
+    float fareT    = 0.0f;      // seconds left of crawling along the kerb
+    float fareWait = 0.0f;      // ... and until the next time it crosses their mind
+    float kerbPull = 0.0f;      // where in the lane they want to be, m to the right
 
     // ---- the driver ---------------------------------------------------------
     float desiredSpeed = 14.0f;
@@ -140,6 +186,7 @@ struct TrafficCar {
                                 // driver doing anything about it
     float startWait = 0.0f;     // how long they have been sat at a standstill
                                 // with a reason to move
+    DriverTraits drive;         // the rest of them: gaps, pedals, lanes, manners
 
     // ---- the car ------------------------------------------------------------
     CarKind kind = CarKind::Hatchback;
@@ -152,6 +199,12 @@ struct TrafficCar {
     float wheelSpin = 0.0f;
     float steer = 0.0f;         // front wheel angle, radians, for the render
     float brakeLight = 0.0f;    // 0..1
+    uint32_t seed = 0;          // this car, for as long as it exists: whatever the
+                                // renderer wants to vary - plate, dirt, rims
+    uint32_t dice = 1u;         // its own stream. Everything that makes a car one
+                                // of its class is rolled here and not on the
+                                // traffic's, which the streaming depends on
+    bool  reversing = false;    // for the white lamps; nothing backs up yet
 
     // ---- once it has gone wrong ---------------------------------------------
     Vec3  vel;                  // free body velocity while wrecked
@@ -164,6 +217,9 @@ struct TrafficCar {
     Vec3  forward() const { return Vec3(std::sin(yaw), 0.0f, std::cos(yaw)); }
     Vec3  right()   const { return Vec3(std::cos(yaw), 0.0f, -std::sin(yaw)); }
     bool  wrecked() const { return state == DriveState::Wrecked; }
+    // Has a stop of its own to make in this lane. Standing at it, hazards on,
+    // once there is no speed left.
+    bool  stopping() const { return stopAt >= 0.0f && stopHold > 0.0f && state == DriveState::Cruise; }
 };
 
 struct TrafficSettings {
@@ -188,6 +244,11 @@ struct TrafficSettings {
     float wreckLife    = 26.0f; // seconds before a wreck is towed away
     float recklessFrac = 0.12f; // share of drivers who will run a yellow
     float turnLatAccel = 3.2f;  // m/s^2 they are willing to corner at
+
+    // Vans, trucks and minibuses alive at once, as a share of maxCars. They are
+    // slow off a line, long in a queue and nobody can see round them, so a run
+    // of bad luck in the draw is enough to plug a district of one lane streets.
+    float longShare = 0.14f;
 
     // The driver is not a servo. `accelLag` is how fast the right foot itself
     // moves, and react* is the pause between the road in front changing and a
@@ -316,6 +377,9 @@ private:
 
     void  index();                       // rebuild the lane queues and the claims
     void  think(int i, float dt);        // one driver's decisions
+    // Bus stops and fares. Fills `kerb` with a place to stop at, and returns what
+    // to multiply the speed they would like by.
+    float kerbside(int i, const Ahead& lead, float toEnd, float dt, Ahead& kerb);
     void  advance(int i, float dt);      // integrate, and change span at the end
     void  placeOnPath(int i);            // position and yaw from the path
     void  driveWreck(int i, float dt);   // a free body sliding to a stop

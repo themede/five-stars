@@ -21,19 +21,23 @@ static Quat lookAlongZ(const Vec3& z, const Vec3& upHint = Vec3(0, 1, 0)) {
     return quatFromBasis(bx, by, bz);
 }
 
-// Panel and lamp centres. Same millimetres VehicleDamage::init writes, so a
-// `hood` here is the bonnet the damage model already owns.
+// Panel and lamp centres. Same fractions VehicleDamage::init writes, so a
+// `hood` here is the bonnet the damage model already owns. Measured from the
+// middle of the body, which only an evenly loaded car keeps at its CG.
 static Vec3 bodyPoint(const ChassisSpec& ch, float yH, float zL) {
-    return Vec3(0.0f, -ch.cgHeight + yH * ch.bodyHeight, zL * ch.bodyLength);
+    return Vec3(0.0f, -ch.cgHeight + yH * ch.bodyHeight,
+                ch.bodyOffsetZ + zL * ch.bodyLength);
 }
 static void lampAt(const ChassisSpec& ch, bool head, bool right, Vec3& pos, Vec3& dir) {
     const float sx = right ? 1.0f : -1.0f;
     const float g = -ch.cgHeight;
     if (head) {
-        pos = Vec3(sx * 0.34f * ch.bodyWidth, g + 0.46f * ch.bodyHeight,  0.505f * ch.bodyLength);
+        pos = Vec3(sx * 0.34f * ch.bodyWidth, g + 0.46f * ch.bodyHeight,
+                   ch.bodyOffsetZ + 0.505f * ch.bodyLength);
         dir = normalize(Vec3(sx * 0.10f, -0.16f, 1.0f));
     } else {
-        pos = Vec3(sx * 0.35f * ch.bodyWidth, g + 0.47f * ch.bodyHeight, -0.455f * ch.bodyLength);
+        pos = Vec3(sx * 0.35f * ch.bodyWidth, g + 0.47f * ch.bodyHeight,
+                   ch.bodyOffsetZ - 0.455f * ch.bodyLength);
         dir = Vec3(0.0f, 0.0f, -1.0f);
     }
 }

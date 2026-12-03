@@ -2,6 +2,8 @@
 #include "Png.h"
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
+#include <unordered_map>
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -11,6 +13,71 @@ namespace pm {
 template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
 void GpuMesh::release() { safeRelease(vb); safeRelease(ib); indexCount = 0; }
+
+void GpuInstances::release() { safeRelease(vb); cpu.clear(); boundsRadius = 0.0f; }
+
+InstanceData InstanceData::from(const Mat4& w, const Vec3& tint, float user) {
+    InstanceData d;
+    for (int c = 0; c < 4; ++c) {
+        d.row0[c] = w.m[c][0];
+        d.row1[c] = w.m[c][1];
+        d.row2[c] = w.m[c][2];
+    }
+    d.tint[0] = tint.x; d.tint[1] = tint.y; d.tint[2] = tint.z; d.tint[3] = user;
+    return d;
+}
+
+// ---------------------------------------------------------------------------
+//  A module's own program: the description, kept so that F5 can compile it
+//  again, and the three compiled pairs.
+struct Renderer::CustomProgram {
+    std::wstring file;
+    std::string  vsScene, psScene, vsPrepass, psPrepass, vsShadow, psShadow;
+    std::vector<D3D11_INPUT_ELEMENT_DESC> layout;
+    std::vector<std::string> semantics;      // owns the names the layout points at
+    bool instanced = false, twoSided = false;
+    GpuProgram scene, prepass;
+    ID3D11VertexShader* shadowVS = nullptr;
+    ID3D11PixelShader*  shadowPS = nullptr;
+    ID3D11InputLayout*  shadowIL = nullptr;
+    void release() {
+        scene.release(); prepass.release();
+        safeRelease(shadowVS); safeRelease(shadowPS); safeRelease(shadowIL);
+    }
+};
+
+// ---------------------------------------------------------------------------
+//  Last frame's transforms, for per object velocity. Nobody hands the renderer
+//  an object id, so an object is recognised by its mesh and by being within a
+//  step of where that mesh was drawn a frame ago. A static prop is found by an
+//  exact match, which is why it costs a hash lookup and no search.
+struct Renderer::Motion {
+    struct Body { Vec3 pivot; std::vector<Mat4> bones; };
+    struct MeshList {
+        std::vector<Mat4> worlds;
+        std::vector<Body> bodies;
+        std::unordered_map<uint64_t, int> exact;   // hash of the matrix -> index
+    };
+    std::unordered_map<const void*, MeshList> prev, cur;
+
+    static uint64_t hash(const Mat4& m) {
+        uint64_t h = 1469598103934665603ull;
+        const uint32_t* p = (const uint32_t*)&m.m[0][0];
+        for (int i = 0; i < 16; ++i) { h ^= p[i]; h *= 1099511628211ull; }
+        return h;
+    }
+    void nextFrame() {
+        std::swap(prev, cur);
+        for (auto& kv : cur) {
+            kv.second.worlds.clear();
+            kv.second.bodies.clear();
+            kv.second.exact.clear();
+        }
+    }
+};
+
+Renderer::Renderer() : m_motion(new Motion()) {}
+Renderer::~Renderer() { delete m_motion; }
 
 // ---------------------------------------------------------------------------
 struct CBFrameGPU {
@@ -26,6 +93,12 @@ struct CBFrameGPU {
     float camFwd[4];
     float cascadeSplits[4];
     float shadowTexel[4];
+    Mat4  viewProjClean;       // without the TAA jitter
+    Mat4  prevViewProj;        // last frame's, likewise
+    float shadowDepth[4];      // world depth range of each cascade, metres
+    float sunLight[4];         // rgb irradiance of the key light, w = its sin elevation
+    float sunState[4];         // x sin of the SUN's elevation, y daylight, z cloud cover, w frame
+    float screen[4];           // size, 1/size
 };
 
 // One light, as the shader sees it.
@@ -60,6 +133,13 @@ struct CBObjectGPU {
     float detail[4];     // x slice, y tiles per metre, z strength
     float surface[4];    // x tiles per metre, y normal strength, z on, w maps
     float slice[(int)Detail::Count][4];   // per material slice, see SurfaceArray
+    float fx[4];         // x alpha cut, y translucency, z sway, w two sided
+    Mat4  prevWorld;     // where this object was last frame, prepass only
+};
+// What a depth-only draw of an opaque mesh needs. A quarter of the full buffer,
+// and this is the one uploaded tens of thousands of times a second.
+struct CBObjectSmallGPU {
+    Mat4  world;
 };
 struct CBBonesGPU {
     Mat4 bones[kMaxBones];
@@ -194,6 +274,8 @@ bool Renderer::init(HWND hwnd, int width, int height, int maxSamples) {
             dxgiDev->Release();
         }
     }
+
+    m_profiler.init(m_device, m_ctx);
 
     // The HDR back end decides the sample count, and the depth buffer has to
     // match it, so it is set up before any of the render targets.
@@ -330,6 +412,9 @@ bool Renderer::init(HWND hwnd, int width, int height, int maxSamples) {
         rd.DepthBiasClamp = 0.01f;
         rd.MultisampleEnable = FALSE;
         rd.AntialiasedLineEnable = FALSE;
+        // A caster nearer the sun than the near plane is flattened onto it
+        // rather than clipped away: a tower outside the slice still casts.
+        rd.DepthClipEnable = FALSE;
         m_device->CreateRasterizerState(&rd, &m_rsShadow);
     }
     {
@@ -357,6 +442,11 @@ bool Renderer::init(HWND hwnd, int width, int height, int maxSamples) {
         bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
         bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
         bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        // The HDR target's alpha is not coverage: it carries how the surface
+        // reflects (see packReflect in common.hlsli), and a raindrop in front
+        // of a wet street must not overwrite it.
+        bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
+        bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
         m_device->CreateBlendState(&bd, &m_bsAlpha);
     }
     {
@@ -395,6 +485,8 @@ bool Renderer::init(HWND hwnd, int width, int height, int maxSamples) {
     m_cbWater   = createConstantBuffer(sizeof(CBWaterGPU));
     m_cbShadowPass = createConstantBuffer(sizeof(CBShadowPassGPU));
     m_cbLights     = createConstantBuffer(sizeof(CBLightsGPU));
+    m_cbObjectSmall = createConstantBuffer(sizeof(CBObjectSmallGPU));
+    m_cbPrevBones   = createConstantBuffer(sizeof(CBBonesGPU));
     setWeatherConstants(WeatherConstants());   // fair weather until told otherwise
     setWaterConstants(WaterConstants());       // ... and no sea at all
 
@@ -423,6 +515,17 @@ bool Renderer::reloadShaders() {
         { "COLOR",    0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0 },
         { "TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT,    0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0 },
         { "TANGENT",  0, DXGI_FORMAT_R8G8B8A8_SNORM,  0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    };
+    static const D3D11_INPUT_ELEMENT_DESC instLayout[] = {
+        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "COLOR",    0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT,    0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TANGENT",  0, DXGI_FORMAT_R8G8B8A8_SNORM,  0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "INSTANCE", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1,  0, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+        { "INSTANCE", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+        { "INSTANCE", 2, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 32, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+        { "INSTANCE", 3, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 48, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
     };
     static const D3D11_INPUT_ELEMENT_DESC lineLayout[] = {
         { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
@@ -453,6 +556,32 @@ bool Renderer::reloadShaders() {
     if (!compileProgram(L"prepass.hlsl", "VSSkin",  "PSMain", skinLayout, 8, preSkin))   return false;
     if (!compileProgram(L"prepass.hlsl", "VSStatic","PSMain", simpleLayout, 5, preStatic))return false;
     if (!compileProgram(L"water.hlsl",   "VSMain", "PSMain", simpleLayout, 5, water))    return false;
+
+    Program gInst, gCut, gInstCut, pInst, pCut, pInstCut, sInst, sCut, sInstCut;
+    if (!compileProgram(L"ground.hlsl",  "VSInst",   "PSMain",    instLayout,   9, gInst))    return false;
+    if (!compileProgram(L"ground.hlsl",  "VSMain",   "PSMainCut", simpleLayout, 5, gCut))     return false;
+    if (!compileProgram(L"ground.hlsl",  "VSInst",   "PSMainCut", instLayout,   9, gInstCut)) return false;
+    if (!compileProgram(L"prepass.hlsl", "VSInst",   "PSMain",    instLayout,   9, pInst))    return false;
+    if (!compileProgram(L"prepass.hlsl", "VSStatic", "PSCut",     simpleLayout, 5, pCut))     return false;
+    if (!compileProgram(L"prepass.hlsl", "VSInst",   "PSCut",     instLayout,   9, pInstCut)) return false;
+    if (!compileProgram(L"shadow.hlsl",  "VSInst",   "PSMain",    instLayout,   9, sInst))    return false;
+    if (!compileProgram(L"shadow.hlsl",  "VSStatic", "PSCut",     simpleLayout, 5, sCut))     return false;
+    if (!compileProgram(L"shadow.hlsl",  "VSInst",   "PSCut",     instLayout,   9, sInstCut)) return false;
+
+    // The modules' own. A failure here names the module's file and keeps the
+    // old programs running, the same as a failure in one of ours.
+    for (CustomProgram& c : m_custom)
+        if (!compileCustom(c)) return false;
+
+    m_progGroundInst.release();       m_progGroundInst = gInst;
+    m_progGroundCut.release();        m_progGroundCut = gCut;
+    m_progGroundInstCut.release();    m_progGroundInstCut = gInstCut;
+    m_progPrepassInst.release();      m_progPrepassInst = pInst;
+    m_progPrepassStaticCut.release(); m_progPrepassStaticCut = pCut;
+    m_progPrepassInstCut.release();   m_progPrepassInstCut = pInstCut;
+    m_progShadowInst.release();       m_progShadowInst = sInst;
+    m_progShadowStaticCut.release();  m_progShadowStaticCut = sCut;
+    m_progShadowInstCut.release();    m_progShadowInstCut = sInstCut;
 
     m_progParticle.release();     m_progParticle = particle;
     m_progSkin.release();         m_progSkin = skin;
@@ -518,11 +647,20 @@ void Renderer::shutdown() {
     m_progShadowStatic.release(); m_progLine.release(); m_progSky.release();
     m_progPrepassSkin.release(); m_progPrepassStatic.release();
     m_progParticle.release(); m_progWater.release();
+    m_progGroundInst.release(); m_progGroundCut.release(); m_progGroundInstCut.release();
+    m_progPrepassInst.release(); m_progPrepassStaticCut.release(); m_progPrepassInstCut.release();
+    m_progShadowInst.release(); m_progShadowStaticCut.release(); m_progShadowInstCut.release();
+    for (CustomProgram& c : m_custom) c.release();
+    m_custom.clear();
+    safeRelease(m_instRing); m_instRingSize = m_instRingPos = 0;
+    safeRelease(m_cbObjectSmall); safeRelease(m_cbPrevBones);
+    m_profiler.shutdown();
     safeRelease(m_cbFrame); safeRelease(m_cbObject); safeRelease(m_cbBones); safeRelease(m_lineVB);
     safeRelease(m_cbWeather); safeRelease(m_cbWater);
     safeRelease(m_cbShadowPass); safeRelease(m_cbLights);
     safeRelease(m_particleVB); m_particleVBCapacity = 0;
     safeRelease(m_rsSolid); safeRelease(m_rsWire); safeRelease(m_rsShadow); safeRelease(m_rsNoCull);
+    safeRelease(m_rsShadowTwoSided);
     safeRelease(m_dsDefault); safeRelease(m_dsNoDepth); safeRelease(m_dsNoWrite);
     safeRelease(m_bsOpaque); safeRelease(m_bsAlpha); safeRelease(m_sampShadow);
     safeRelease(m_sampDetail);
@@ -629,8 +767,17 @@ void Renderer::fillSliceConstants(float out[(int)Detail::Count][4]) const {
 }
 
 void Renderer::setFrameConstants(const FrameConstants& fc) {
-    CBFrameGPU c;
+    ++m_frameCounter;
+    m_profiler.beginFrame();
+    m_motion->nextFrame();
+    m_program = -1;
+    m_camPos = Vec3(fc.camPos[0], fc.camPos[1], fc.camPos[2]);
+    m_frameViewProj = fc.viewProj;
+
+    CBFrameGPU c = {};
     c.viewProj = fc.viewProj;
+    c.viewProjClean = fc.viewProj;
+    c.prevViewProj = (m_frameCounter > 1) ? m_prevViewProj : fc.viewProj;
 
     // TAA's sub-pixel jitter goes in HERE, as a translation in clip space, so
     // that the scene pass and the depth prepass are offset by the same amount
@@ -649,9 +796,10 @@ void Renderer::setFrameConstants(const FrameConstants& fc) {
         }
     }
     for (int i = 0; i < kShadowCascades; ++i) {
-        c.lightViewProj[i]  = m_cascades.viewProj(i);
+        c.lightViewProj[i]  = m_cascadeSlot[i].viewProj;
         c.cascadeSplits[i]  = m_cascades.split(i);
-        c.shadowTexel[i]    = m_cascades.texelWorld(i);
+        c.shadowTexel[i]    = m_cascadeSlot[i].texel;
+        c.shadowDepth[i]    = m_cascadeSlot[i].depth;
     }
     memcpy(c.camPos, fc.camPos, sizeof(c.camPos));
     memcpy(c.lightDir, fc.lightDir, sizeof(c.lightDir));
@@ -661,6 +809,12 @@ void Renderer::setFrameConstants(const FrameConstants& fc) {
     memcpy(c.camRight, fc.camRight, sizeof(c.camRight));
     memcpy(c.camUp, fc.camUp, sizeof(c.camUp));
     memcpy(c.camFwd, fc.camFwd, sizeof(c.camFwd));
+    c.sunLight[0] = fc.lightColor[0]; c.sunLight[1] = fc.lightColor[1]; c.sunLight[2] = fc.lightColor[2];
+    c.sunLight[3] = fc.lightDir[1];
+    c.sunState[0] = fc.lightDir[1]; c.sunState[1] = 1.0f; c.sunState[2] = 0.0f;
+    c.sunState[3] = (float)(m_frameCounter % 64u);
+    c.screen[0] = (float)m_width; c.screen[1] = (float)m_height;
+    c.screen[2] = 1.0f / (float)m_width; c.screen[3] = 1.0f / (float)m_height;
     updateConstantBuffer(m_cbFrame, &c, sizeof(c));
     m_ctx->VSSetConstantBuffers(0, 1, &m_cbFrame);
     m_ctx->PSSetConstantBuffers(0, 1, &m_cbFrame);
@@ -716,8 +870,98 @@ void Renderer::setWaterConstants(const WaterConstants& wc) {
     m_ctx->PSSetConstantBuffers(6, 1, &m_cbWater);
 }
 
+// The near cascades are redrawn every frame. The two far ones cover ground the
+// player cannot see move by a pixel in a frame, so they take turns - unless the
+// camera has turned or travelled far enough that last frame's map no longer
+// covers what this frame looks at.
 void Renderer::fitShadowCascades(const CascadeView& v) {
     m_cascades.fit(v, kShadowSize);
+    static const uint32_t kPeriod[4] = { 1, 1, 2, 4 };
+    for (int i = 0; i < kShadowCascades; ++i) {
+        CascadeSlot& s = m_cascadeSlot[i];
+        const uint32_t period = (i < 4) ? kPeriod[i] : 4;
+        const uint32_t phase = (m_frameCounter + (uint32_t)i) % period;
+        const bool due   = phase == 0;
+        const bool moved = length(m_cascades.center(i) - s.center) > m_cascades.radius(i) * 0.04f;
+        s.redraw = due || moved || !s.drawn;
+        if (s.redraw) {
+            s.viewProj = m_cascades.viewProj(i);
+            s.texel    = m_cascades.texelWorld(i);
+            s.depth    = m_cascades.depthRange(i);
+            s.center   = m_cascades.center(i);
+            s.radius   = m_cascades.radius(i);
+            s.drawn    = true;
+        }
+    }
+}
+
+// ------------------------------------------------------------- pass state ---
+// Gribb-Hartmann, for a row vector matrix: the planes are sums of columns.
+void Renderer::setPassFrustum(const Mat4& m, bool dropNear) {
+    float raw[6][4];
+    for (int i = 0; i < 4; ++i) {
+        raw[0][i] = m.m[i][3] + m.m[i][0];
+        raw[1][i] = m.m[i][3] - m.m[i][0];
+        raw[2][i] = m.m[i][3] + m.m[i][1];
+        raw[3][i] = m.m[i][3] - m.m[i][1];
+        raw[4][i] = m.m[i][3] - m.m[i][2];
+        raw[5][i] = m.m[i][2];
+    }
+    m_planeCount = dropNear ? 5 : 6;
+    for (int p = 0; p < m_planeCount; ++p) {
+        const float l = std::sqrt(raw[p][0] * raw[p][0] + raw[p][1] * raw[p][1] + raw[p][2] * raw[p][2]);
+        const float inv = l > 1e-9f ? 1.0f / l : 0.0f;
+        for (int i = 0; i < 4; ++i) m_planes[p][i] = raw[p][i] * inv;
+    }
+}
+
+bool Renderer::visible(const Vec3& c, float r) const {
+    for (int p = 0; p < m_planeCount; ++p)
+        if (m_planes[p][0] * c.x + m_planes[p][1] * c.y + m_planes[p][2] * c.z + m_planes[p][3] < -r)
+            return false;
+    // Smaller than a shadow texel: it would be one flickering dot in the map.
+    if (m_passTexel > 0.0f && r < m_passTexel * 0.7f) return false;
+    return true;
+}
+
+bool Renderer::visibleBox(const Vec3& mn, const Vec3& mx) const {
+    const Vec3 c = (mn + mx) * 0.5f, e = (mx - mn) * 0.5f;
+    for (int p = 0; p < m_planeCount; ++p) {
+        const float* q = m_planes[p];
+        const float r = std::fabs(q[0]) * e.x + std::fabs(q[1]) * e.y + std::fabs(q[2]) * e.z;
+        if (q[0] * c.x + q[1] * c.y + q[2] * c.z + q[3] < -r) return false;
+    }
+    if (m_passTexel > 0.0f && length(e) < m_passTexel * 0.7f) return false;
+    return true;
+}
+
+static float maxScaleOf(const Mat4& w) {
+    float s2 = 0.0f;
+    for (int r = 0; r < 3; ++r)
+        s2 = std::max(s2, w.m[r][0] * w.m[r][0] + w.m[r][1] * w.m[r][1] + w.m[r][2] * w.m[r][2]);
+    return std::sqrt(s2);
+}
+
+bool Renderer::cullMesh(const GpuMesh& mesh, const Mat4& world) const {
+    if (mesh.boundsRadius < 0.0f || m_planeCount == 0) return false;
+    return !visible(transformPoint(world, mesh.boundsCenter), mesh.boundsRadius * maxScaleOf(world));
+}
+
+bool Renderer::depthOnlyPass(bool shadowPass) const {
+    return shadowPass && !m_prepassActive;
+}
+
+void Renderer::beginPass(RenderPass p, GpuPass timer) {
+    m_pass = p;
+    m_passSkip = false;
+    m_passTexel = 0.0f;
+    m_profiler.begin(timer);
+    // Every pass, so that a module's alpha test finds the same sampler at the
+    // same slot whichever pass it is running in.
+    ID3D11SamplerState* samp[4] = { m_sampShadow, m_sampDetail, m_sampDetail, m_sampShadowPoint };
+    m_ctx->PSSetSamplers(0, 1, &samp[0]);
+    m_ctx->PSSetSamplers(2, 2, &samp[2]);
+    m_ctx->VSSetSamplers(2, 1, &samp[2]);
 }
 
 void Renderer::beginShadowPass(int cascade) {
@@ -729,10 +973,20 @@ void Renderer::beginShadowPass(int cascade) {
     // First point in the frame where both the frame and the weather constants
     // are uploaded, which is exactly what the capture pass needs to call
     // skyColour(). It is a no-op on the frames where the sky has not moved.
-    if (cascade == 0) m_ibl.update(m_skyState);
+    if (cascade == 0) {
+        m_profiler.begin(GpuPass::Sky);
+        m_ibl.update(m_skyState);
+    }
+
+    beginPass(RenderPass::Shadow, GpuPass::Shadow);
+    const CascadeSlot& slot = m_cascadeSlot[cascade];
+    m_passSkip = !slot.redraw;
+    if (m_passSkip) return;
+    m_passTexel = cascade > 0 ? slot.texel : 0.0f;
+    setPassFrustum(slot.viewProj, true);
 
     CBShadowPassGPU sp = {};
-    sp.viewProj = m_cascades.viewProj(cascade);
+    sp.viewProj = slot.viewProj;
     updateConstantBuffer(m_cbShadowPass, &sp, sizeof(sp));
     m_ctx->VSSetConstantBuffers(7, 1, &m_cbShadowPass);
 
@@ -752,12 +1006,18 @@ void Renderer::beginDepthPrepass() {
     ID3D11ShaderResourceView* none[6] = {};
     m_ctx->PSSetShaderResources(0, 6, none);
 
-    ID3D11RenderTargetView* rtv = m_ssao.prepassRTV();
-    m_ctx->OMSetRenderTargets(1, &rtv, m_dsv);
+    beginPass(RenderPass::Prepass, GpuPass::Prepass);
+    setPassFrustum(m_frameViewProj, false);
+
+    ID3D11RenderTargetView* rtv[2] = { m_ssao.prepassRTV(), m_ssao.velocityRTV() };
+    m_ctx->OMSetRenderTargets(2, rtv, m_dsv);
     // Depth of zero means sky to every screen space pass downstream, so the
-    // clear colour is not arbitrary.
+    // clear colour is not arbitrary. The velocity clears to a number no pixel
+    // can move by: "nobody wrote this, reproject it from the depth instead".
     float clear[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-    m_ctx->ClearRenderTargetView(rtv, clear);
+    float clearVel[4] = { 8.0f, 8.0f, 0.0f, 0.0f };
+    m_ctx->ClearRenderTargetView(rtv[0], clear);
+    if (rtv[1]) m_ctx->ClearRenderTargetView(rtv[1], clearVel);
     m_ctx->ClearDepthStencilView(m_dsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
 
     D3D11_VIEWPORT vp = {};
@@ -774,6 +1034,8 @@ void Renderer::beginDepthPrepass() {
 
 void Renderer::endDepthPrepass() {
     m_prepassActive = false;
+    m_pass = RenderPass::None;
+    m_profiler.begin(GpuPass::AO);
     m_ssao.compute();
 }
 
@@ -843,6 +1105,9 @@ void Renderer::beginSpotShadowPass(int slot) {
 
     ID3D11ShaderResourceView* none[8] = {};
     m_ctx->PSSetShaderResources(0, 8, none);
+
+    beginPass(RenderPass::SpotShadow, GpuPass::SpotShadow);
+    setPassFrustum(m_spotViewProj[slot], false);
 
     CBShadowPassGPU sp = {};
     sp.viewProj = m_spotViewProj[slot];
@@ -934,6 +1199,9 @@ void Renderer::beginPointShadowPass(int slot, int face) {
     ID3D11ShaderResourceView* none[10] = {};
     m_ctx->PSSetShaderResources(0, 10, none);
 
+    beginPass(RenderPass::PointShadow, GpuPass::PointShadow);
+    setPassFrustum(m_pointViewProj[slot * 6 + face], false);
+
     CBShadowPassGPU sp = {};
     sp.viewProj = m_pointViewProj[slot * 6 + face];
     updateConstantBuffer(m_cbShadowPass, &sp, sizeof(sp));
@@ -959,6 +1227,12 @@ void Renderer::beginScenePass() {
     // Linear radiance from here on: nothing in the scene shaders tone maps or
     // clamps, they just write light into a float target.
     ID3D11RenderTargetView* hdr = m_postfx.sceneRTV();
+    beginPass(RenderPass::Scene, GpuPass::Scene);
+    setPassFrustum(m_frameViewProj, false);
+    // The AO pass used to leave its own constants in the water's slot, and every
+    // scene shader then read "thirty per cent under water" out of them.
+    m_ctx->VSSetConstantBuffers(6, 1, &m_cbWater);
+    m_ctx->PSSetConstantBuffers(6, 1, &m_cbWater);
     m_ctx->OMSetRenderTargets(1, &hdr, m_dsv);
     float clear[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
     m_ctx->ClearRenderTargetView(hdr, clear);
@@ -1050,8 +1324,14 @@ void Renderer::drawSky() {
 }
 
 void Renderer::present(bool vsync, float dt) {
+    m_pass = RenderPass::None;
+    m_planeCount = 0;
+    m_postfx.setVelocity(m_ssao.velocitySRV());
+    m_postfx.setProfiler(&m_profiler);
     m_postfx.render(m_rtv, m_width, m_height, dt);
+    m_profiler.begin(GpuPass::Overlay);
     if (m_overlayFn) m_overlayFn(m_overlayUser, m_rtv, m_width, m_height);
+    m_profiler.endFrame();
     m_swap->Present(vsync ? 1 : 0, 0);
 }
 
@@ -1079,6 +1359,16 @@ static ID3D11Buffer* makeIB(ID3D11Device* dev, const void* data, UINT bytes) {
     return b;
 }
 
+template <class V>
+static void meshBounds(const std::vector<V>& v, GpuMesh& m) {
+    Vec3 mn = v[0].pos, mx = v[0].pos;
+    for (const V& p : v) { mn = minV(mn, p.pos); mx = maxV(mx, p.pos); }
+    m.boundsCenter = (mn + mx) * 0.5f;
+    float r2 = 0.0f;
+    for (const V& p : v) r2 = std::max(r2, lengthSq(p.pos - m.boundsCenter));
+    m.boundsRadius = std::sqrt(r2);
+}
+
 GpuMesh Renderer::createSkinMesh(const std::vector<SkinVertex>& v, const std::vector<uint32_t>& i) {
     GpuMesh m;
     if (v.empty() || i.empty()) return m;
@@ -1086,6 +1376,7 @@ GpuMesh Renderer::createSkinMesh(const std::vector<SkinVertex>& v, const std::ve
     m.ib = makeIB(m_device, i.data(), (UINT)(i.size() * sizeof(uint32_t)));
     m.indexCount = (uint32_t)i.size();
     m.stride = sizeof(SkinVertex);
+    meshBounds(v, m);
     return m;
 }
 
@@ -1096,82 +1387,459 @@ GpuMesh Renderer::createSimpleMesh(const std::vector<SimpleVertex>& v, const std
     m.ib = makeIB(m_device, i.data(), (UINT)(i.size() * sizeof(uint32_t)));
     m.indexCount = (uint32_t)i.size();
     m.stride = sizeof(SimpleVertex);
+    meshBounds(v, m);
     return m;
 }
 
 void Renderer::setBones(const Mat4* bones, int count) {
     CBBonesGPU c;
     int n = count < kMaxBones ? count : kMaxBones;
+    for (int i = 0; i < n; ++i) m_bonesCopy[i] = bones[i];
+    m_bonesCount = n;
+    if (m_passSkip) return;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
     updateConstantBuffer(m_cbBones, &c, sizeof(c));
     m_ctx->VSSetConstantBuffers(2, 1, &m_cbBones);
 }
 
-void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass) {
-    if (!mesh.vb) return;
+// Where this mesh was a frame ago. Exact match first - that is every static
+// prop, and "did not move" is the answer - then the nearest copy within a step.
+Mat4 Renderer::previousWorld(const GpuMesh& mesh, const Mat4& world) {
+    Motion::MeshList& now = m_motion->cur[mesh.vb];
+    now.exact[Motion::hash(world)] = (int)now.worlds.size();
+    now.worlds.push_back(world);
+
+    auto it = m_motion->prev.find(mesh.vb);
+    if (it == m_motion->prev.end()) return world;
+    Motion::MeshList& was = it->second;
+    if (was.exact.count(Motion::hash(world))) return world;
+    // A list this long is a static batch whose members were culled in and out,
+    // not a fleet of moving things; searching it would cost more than it shows.
+    if (was.worlds.size() > 256) return world;
+    float best = 1.6f * 1.6f;              // 96 m/s at 60 fps
+    int found = -1;
+    for (size_t i = 0; i < was.worlds.size(); ++i) {
+        const Mat4& w = was.worlds[i];
+        const float dx = w.m[3][0] - world.m[3][0], dy = w.m[3][1] - world.m[3][1],
+                    dz = w.m[3][2] - world.m[3][2];
+        float d = dx * dx + dy * dy + dz * dz;
+        // The same place but another orientation is another object (two wheels
+        // of one axle drawn from one mesh never are, they are a metre apart).
+        for (int r = 0; r < 3; ++r) {
+            const float ex = w.m[r][0] - world.m[r][0], ey = w.m[r][1] - world.m[r][1],
+                        ez = w.m[r][2] - world.m[r][2];
+            d += 0.05f * (ex * ex + ey * ey + ez * ez);
+        }
+        if (d < best) { best = d; found = (int)i; }
+    }
+    return found >= 0 ? was.worlds[(size_t)found] : world;
+}
+
+void Renderer::uploadPreviousBones(const GpuMesh& mesh) {
+    const Vec3 pivot = transformPoint(m_bonesCopy[0], mesh.boundsCenter);
+    Motion::MeshList& now = m_motion->cur[mesh.vb];
+    Motion::Body body;
+    body.pivot = pivot;
+    body.bones.assign(m_bonesCopy, m_bonesCopy + m_bonesCount);
+    now.bodies.push_back(std::move(body));
+
+    CBBonesGPU c;
+    const Mat4* src = m_bonesCopy;
+    auto it = m_motion->prev.find(mesh.vb);
+    if (it != m_motion->prev.end()) {
+        float best = 1.0f;
+        for (const Motion::Body& b : it->second.bodies) {
+            const float d = lengthSq(b.pivot - pivot);
+            if (d < best && (int)b.bones.size() == m_bonesCount) { best = d; src = b.bones.data(); }
+        }
+    }
+    for (int i = 0; i < m_bonesCount; ++i) c.bones[i] = src[i];
+    for (int i = m_bonesCount; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
+    updateConstantBuffer(m_cbPrevBones, &c, sizeof(c));
+    m_ctx->VSSetConstantBuffers(12, 1, &m_cbPrevBones);
+}
+
+void Renderer::uploadObject(const Mat4& world, const Vec3& tint, float tintW, bool depthOnly) {
+    if (depthOnly && m_material.alphaCut <= 0.0f && m_program < 0) {
+        CBObjectSmallGPU o;
+        o.world = world;
+        updateConstantBuffer(m_cbObjectSmall, &o, sizeof(o));
+        m_ctx->VSSetConstantBuffers(1, 1, &m_cbObjectSmall);
+        return;
+    }
     CBObjectGPU o;
-    o.world = Mat4::identity();
-    o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z;
-    // 2 marks that gIris is bound. The skinned shader falls back to the
-    // formula when this stays 1.
-    o.tint[3] = m_irisSRV ? 2.0f : 1.0f;
+    o.world = world;
+    o.prevWorld = world;
+    o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z; o.tint[3] = tintW;
     o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
     o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance;
     o.detail[0] = (float)(int)m_material.detail;
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
     o.detail[3] = m_material.emissive;
+    o.fx[0] = m_material.alphaCut;
+    o.fx[1] = m_material.translucency;
+    o.fx[2] = m_material.sway;
+    o.fx[3] = m_material.twoSided ? 1.0f : 0.0f;
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
+    if (m_prepassActive) o.prevWorld = m_prevWorldForDraw;
     updateConstantBuffer(m_cbObject, &o, sizeof(o));
-    bindSurface();
-    ID3D11ShaderResourceView* iris = m_irisSRV;
-    m_ctx->PSSetShaderResources(16, 1, &iris);
     m_ctx->VSSetConstantBuffers(1, 1, &m_cbObject);
     m_ctx->PSSetConstantBuffers(1, 1, &m_cbObject);
+    bindSurface();
+}
 
-    const Program& p = m_prepassActive ? m_progPrepassSkin
-                                      : (shadowPass ? m_progShadowSkin : m_progSkin);
-    UINT stride = mesh.stride, offset = 0;
-    m_ctx->IASetInputLayout(p.il);
-    m_ctx->IASetVertexBuffers(0, 1, &mesh.vb, &stride, &offset);
+void Renderer::drawIndexed(const GpuMesh& mesh, ID3D11VertexShader* vs, ID3D11PixelShader* ps,
+                           ID3D11InputLayout* il, ID3D11Buffer* instVB, uint32_t instCount,
+                           uint32_t instFirst, bool twoSided, bool noWrite) {
+    m_ctx->IASetInputLayout(il);
+    if (instVB) {
+        ID3D11Buffer* vbs[2] = { mesh.vb, instVB };
+        UINT strides[2] = { mesh.stride, (UINT)sizeof(InstanceData) };
+        UINT offsets[2] = { 0, 0 };
+        m_ctx->IASetVertexBuffers(0, 2, vbs, strides, offsets);
+    } else {
+        UINT stride = mesh.stride, offset = 0;
+        m_ctx->IASetVertexBuffers(0, 1, &mesh.vb, &stride, &offset);
+    }
     m_ctx->IASetIndexBuffer(mesh.ib, DXGI_FORMAT_R32_UINT, 0);
     m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->VSSetShader(p.vs, nullptr, 0);
-    m_ctx->PSSetShader(p.ps, nullptr, 0);
-    m_ctx->DrawIndexed(mesh.indexCount, 0, 0);
+    m_ctx->VSSetShader(vs, nullptr, 0);
+    m_ctx->PSSetShader(ps, nullptr, 0);
+
+    const bool camera = m_pass == RenderPass::Prepass || m_pass == RenderPass::Scene;
+    if (twoSided && camera && !m_wireframe) m_ctx->RSSetState(m_rsNoCull);
+    if (noWrite) m_ctx->OMSetDepthStencilState(m_dsNoWrite, 0);
+
+    if (instVB) m_ctx->DrawIndexedInstanced(mesh.indexCount, instCount, 0, 0, instFirst);
+    else        m_ctx->DrawIndexed(mesh.indexCount, 0, 0);
+    m_profiler.countDraw(mesh.indexCount / 3 * (instVB ? instCount : 1u));
+
+    if (twoSided && camera && !m_wireframe) m_ctx->RSSetState(m_rsSolid);
+    if (noWrite) m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
+}
+
+void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass) {
+    if (!mesh.vb || m_passSkip) return;
+    // A pose can stretch well past the bind pose's sphere, and bone zero is the
+    // pelvis on every rig here, so the sphere follows it with room to spare.
+    if (mesh.boundsRadius >= 0.0f && m_planeCount > 0 && m_bonesCount > 0 &&
+        !visible(transformPoint(m_bonesCopy[0], mesh.boundsCenter), mesh.boundsRadius * 1.5f + 0.4f)) {
+        m_profiler.countCulled();
+        return;
+    }
+    if (m_prepassActive) uploadPreviousBones(mesh);
+    m_prevWorldForDraw = Mat4::identity();
+
+    const bool depthOnly = depthOnlyPass(shadowPass);
+    const CustomProgram* cp = (m_program >= 0 && m_program < (int)m_custom.size())
+                            ? &m_custom[(size_t)m_program] : nullptr;
+    // 2 marks that gIris is bound. The skinned shader falls back to the
+    // formula when this stays 1.
+    uploadObject(Mat4::identity(), tint, m_irisSRV ? 2.0f : 1.0f, depthOnly);
+    if (!depthOnly) {
+        ID3D11ShaderResourceView* iris = m_irisSRV;
+        m_ctx->PSSetShaderResources(16, 1, &iris);
+    }
+    if (cp) {
+        if (m_prepassActive) {
+            if (!cp->prepass.vs) return;
+            drawIndexed(mesh, cp->prepass.vs, cp->prepass.ps, cp->prepass.il, nullptr, 0, 0, cp->twoSided, false);
+        } else if (depthOnly) {
+            if (!cp->shadowVS) return;
+            drawIndexed(mesh, cp->shadowVS, cp->shadowPS, cp->shadowIL, nullptr, 0, 0, false, false);
+        } else {
+            drawIndexed(mesh, cp->scene.vs, cp->scene.ps, cp->scene.il, nullptr, 0, 0, cp->twoSided,
+                        cp->prepass.vs != nullptr);
+        }
+        return;
+    }
+    const Program& p = m_prepassActive ? m_progPrepassSkin
+                                      : (shadowPass ? m_progShadowSkin : m_progSkin);
+    drawIndexed(mesh, p.vs, p.ps, p.il, nullptr, 0, 0, false, false);
 }
 
 void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
                           float gridAmount) {
-    if (!mesh.vb) return;
-    CBObjectGPU o;
-    o.world = world;
-    o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z; o.tint[3] = gridAmount;
-    o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
-    o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance;
-    o.detail[0] = (float)(int)m_material.detail;
-    o.detail[1] = detailTilesPerMetre(m_material.detail);
-    o.detail[2] = m_material.detailStrength;
-    o.detail[3] = m_material.emissive;
-    fillSurfaceConstants(o.surface);
-    fillSliceConstants(o.slice);
-    updateConstantBuffer(m_cbObject, &o, sizeof(o));
-    bindSurface();
-    m_ctx->VSSetConstantBuffers(1, 1, &m_cbObject);
-    m_ctx->PSSetConstantBuffers(1, 1, &m_cbObject);
+    if (!mesh.vb || m_passSkip) return;
+    if (cullMesh(mesh, world)) { m_profiler.countCulled(); return; }
+    const bool depthOnly = depthOnlyPass(shadowPass);
+    const bool cut = m_material.alphaCut > 0.0f;
+    const CustomProgram* cp = (m_program >= 0 && m_program < (int)m_custom.size())
+                            ? &m_custom[(size_t)m_program] : nullptr;
+    if (cp && cp->instanced) {
+        const InstanceData one = InstanceData::from(world, tint, gridAmount);
+        drawStaticInstanced(mesh, &one, 1, shadowPass);
+        return;
+    }
+    if (m_prepassActive) m_prevWorldForDraw = previousWorld(mesh, world);
+    uploadObject(world, tint, gridAmount, depthOnly);
 
-    const Program& p = m_prepassActive ? m_progPrepassStatic
-                                      : (shadowPass ? m_progShadowStatic : m_progGround);
-    UINT stride = mesh.stride, offset = 0;
-    m_ctx->IASetInputLayout(p.il);
-    m_ctx->IASetVertexBuffers(0, 1, &mesh.vb, &stride, &offset);
-    m_ctx->IASetIndexBuffer(mesh.ib, DXGI_FORMAT_R32_UINT, 0);
+    if (cp) {
+        if (m_prepassActive) {
+            if (!cp->prepass.vs) return;
+            drawIndexed(mesh, cp->prepass.vs, cp->prepass.ps, cp->prepass.il, nullptr, 0, 0, cp->twoSided, false);
+        } else if (depthOnly) {
+            if (!cp->shadowVS) return;
+            drawIndexed(mesh, cp->shadowVS, cp->shadowPS, cp->shadowIL, nullptr, 0, 0, false, false);
+        } else {
+            drawIndexed(mesh, cp->scene.vs, cp->scene.ps, cp->scene.il, nullptr, 0, 0, cp->twoSided,
+                        cp->prepass.vs != nullptr);
+        }
+        return;
+    }
+
+    const Program& p = m_prepassActive ? (cut ? m_progPrepassStaticCut : m_progPrepassStatic)
+                     : depthOnly       ? (cut ? m_progShadowStaticCut : m_progShadowStatic)
+                                       : (cut ? m_progGroundCut : m_progGround);
+    // An opaque caster needs no pixel shader at all.
+    drawIndexed(mesh, p.vs, (depthOnly && !cut) ? nullptr : p.ps, p.il, nullptr, 0, 0,
+                m_material.twoSided, cut && m_pass == RenderPass::Scene);
+}
+
+// ------------------------------------------------------------- instancing ---
+GpuInstances Renderer::createInstances(const std::vector<InstanceData>& inst) {
+    GpuInstances g;
+    if (inst.empty()) return g;
+    g.cpu = inst;
+    D3D11_BUFFER_DESC bd = {};
+    bd.ByteWidth = (UINT)(inst.size() * sizeof(InstanceData));
+    bd.Usage = D3D11_USAGE_IMMUTABLE;
+    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA sr = {};
+    sr.pSysMem = inst.data();
+    m_device->CreateBuffer(&bd, &sr, &g.vb);
+
+    Vec3 mn = inst[0].origin(), mx = mn;
+    float s2 = 0.0f;
+    for (const InstanceData& d : inst) {
+        mn = minV(mn, d.origin()); mx = maxV(mx, d.origin());
+        for (int c = 0; c < 3; ++c)
+            s2 = std::max(s2, d.row0[c] * d.row0[c] + d.row1[c] * d.row1[c] + d.row2[c] * d.row2[c]);
+    }
+    g.boundsCenter = (mn + mx) * 0.5f;
+    g.boundsRadius = length(mx - mn) * 0.5f;
+    g.maxScale = std::sqrt(s2);
+    return g;
+}
+
+ID3D11Buffer* Renderer::streamInstances(const InstanceData* data, uint32_t count, uint32_t& first) {
+    if (count > m_instRingSize) {
+        safeRelease(m_instRing);
+        m_instRingSize = std::max(count * 2u, 16384u);
+        m_instRingPos = 0;
+        D3D11_BUFFER_DESC bd = {};
+        bd.ByteWidth = m_instRingSize * (UINT)sizeof(InstanceData);
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (FAILED(m_device->CreateBuffer(&bd, nullptr, &m_instRing))) { m_instRingSize = 0; return nullptr; }
+    }
+    D3D11_MAP how = D3D11_MAP_WRITE_NO_OVERWRITE;
+    if (m_instRingPos == 0 || m_instRingPos + count > m_instRingSize) {
+        how = D3D11_MAP_WRITE_DISCARD;
+        m_instRingPos = 0;
+    }
+    D3D11_MAPPED_SUBRESOURCE ms;
+    if (FAILED(m_ctx->Map(m_instRing, 0, how, 0, &ms))) return nullptr;
+    memcpy((uint8_t*)ms.pData + (size_t)m_instRingPos * sizeof(InstanceData), data,
+           (size_t)count * sizeof(InstanceData));
+    m_ctx->Unmap(m_instRing, 0);
+    first = m_instRingPos;
+    m_instRingPos += count;
+    return m_instRing;
+}
+
+uint32_t Renderer::cullInstances(const GpuMesh& mesh, const InstanceData* src, uint32_t count,
+                                 std::vector<InstanceData>& out) const {
+    out.clear();
+    if (mesh.boundsRadius < 0.0f || m_planeCount == 0) {
+        out.assign(src, src + count);
+        return count;
+    }
+    const Vec3 bc = mesh.boundsCenter;
+    for (uint32_t i = 0; i < count; ++i) {
+        const InstanceData& d = src[i];
+        const Vec3 c(d.row0[0] * bc.x + d.row0[1] * bc.y + d.row0[2] * bc.z + d.row0[3],
+                     d.row1[0] * bc.x + d.row1[1] * bc.y + d.row1[2] * bc.z + d.row1[3],
+                     d.row2[0] * bc.x + d.row2[1] * bc.y + d.row2[2] * bc.z + d.row2[3]);
+        float s2 = 0.0f;
+        for (int k = 0; k < 3; ++k)
+            s2 = std::max(s2, d.row0[k] * d.row0[k] + d.row1[k] * d.row1[k] + d.row2[k] * d.row2[k]);
+        if (visible(c, mesh.boundsRadius * std::sqrt(s2) + m_material.sway)) out.push_back(d);
+    }
+    return (uint32_t)out.size();
+}
+
+void Renderer::drawInstancedBuffer(const GpuMesh& mesh, ID3D11Buffer* vb, uint32_t first,
+                                   uint32_t count, bool shadowPass) {
+    const bool depthOnly = depthOnlyPass(shadowPass);
+    const bool cut = m_material.alphaCut > 0.0f;
+    const CustomProgram* cp = (m_program >= 0 && m_program < (int)m_custom.size())
+                            ? &m_custom[(size_t)m_program] : nullptr;
+    m_prevWorldForDraw = Mat4::identity();
+    uploadObject(Mat4::identity(), Vec3(1, 1, 1), 0.0f, depthOnly && m_material.sway <= 0.0f);
+
+    if (cp) {
+        if (!cp->instanced) return;          // its layout has no slot 1
+        if (m_prepassActive) {
+            if (!cp->prepass.vs) return;
+            drawIndexed(mesh, cp->prepass.vs, cp->prepass.ps, cp->prepass.il, vb, count, first, cp->twoSided, false);
+        } else if (depthOnly) {
+            if (!cp->shadowVS) return;
+            drawIndexed(mesh, cp->shadowVS, cp->shadowPS, cp->shadowIL, vb, count, first, false, false);
+        } else {
+            drawIndexed(mesh, cp->scene.vs, cp->scene.ps, cp->scene.il, vb, count, first, cp->twoSided,
+                        cp->prepass.vs != nullptr);
+        }
+        return;
+    }
+    const Program& p = m_prepassActive ? (cut ? m_progPrepassInstCut : m_progPrepassInst)
+                     : depthOnly       ? (cut ? m_progShadowInstCut : m_progShadowInst)
+                                       : (cut ? m_progGroundInstCut : m_progGroundInst);
+    drawIndexed(mesh, p.vs, (depthOnly && !cut) ? nullptr : p.ps, p.il, vb, count, first,
+                m_material.twoSided, cut && m_pass == RenderPass::Scene);
+}
+
+void Renderer::drawStaticInstanced(const GpuMesh& mesh, const GpuInstances& inst, bool shadowPass) {
+    if (!mesh.vb || !inst.vb || inst.cpu.empty() || m_passSkip) return;
+    const float meshR = mesh.boundsRadius >= 0.0f
+        ? (length(mesh.boundsCenter) + mesh.boundsRadius) * inst.maxScale + m_material.sway : 0.0f;
+    if (mesh.boundsRadius >= 0.0f && m_planeCount > 0 &&
+        !visible(inst.boundsCenter, inst.boundsRadius + meshR)) {
+        m_profiler.countCulled(inst.count());
+        return;
+    }
+    // Wholly inside the pass: the immutable buffer as it is. Otherwise the
+    // survivors are streamed - copying 64 bytes is far cheaper than transforming
+    // a mesh nobody will see.
+    bool inside = m_planeCount == 0 || mesh.boundsRadius < 0.0f;
+    if (!inside && m_passTexel <= 0.0f) {
+        inside = true;
+        for (int p = 0; p < m_planeCount && inside; ++p) {
+            const float d = m_planes[p][0] * inst.boundsCenter.x + m_planes[p][1] * inst.boundsCenter.y +
+                            m_planes[p][2] * inst.boundsCenter.z + m_planes[p][3];
+            inside = d > inst.boundsRadius + meshR;
+        }
+    }
+    if (inside || inst.cpu.size() == 1) {
+        drawInstancedBuffer(mesh, inst.vb, 0, inst.count(), shadowPass);
+        return;
+    }
+    const uint32_t n = cullInstances(mesh, inst.cpu.data(), inst.count(), m_instScratch);
+    m_profiler.countCulled(inst.count() - n);
+    if (!n) return;
+    uint32_t first = 0;
+    ID3D11Buffer* vb = streamInstances(m_instScratch.data(), n, first);
+    if (vb) drawInstancedBuffer(mesh, vb, first, n, shadowPass);
+}
+
+void Renderer::drawStaticInstanced(const GpuMesh& mesh, const InstanceData* inst, uint32_t count,
+                                   bool shadowPass) {
+    if (!mesh.vb || !inst || !count || m_passSkip) return;
+    const uint32_t n = cullInstances(mesh, inst, count, m_instScratch);
+    m_profiler.countCulled(count - n);
+    if (!n) return;
+    uint32_t first = 0;
+    ID3D11Buffer* vb = streamInstances(m_instScratch.data(), n, first);
+    if (vb) drawInstancedBuffer(mesh, vb, first, n, shadowPass);
+}
+
+void Renderer::drawStaticInstanced(const GpuMesh& mesh, const std::vector<Mat4>& worlds,
+                                   const Vec3& tint, bool shadowPass) {
+    if (worlds.empty() || m_passSkip) return;
+    std::vector<InstanceData> tmp;
+    tmp.reserve(worlds.size());
+    for (const Mat4& w : worlds) tmp.push_back(InstanceData::from(w, tint));
+    drawStaticInstanced(mesh, tmp.data(), (uint32_t)tmp.size(), shadowPass);
+}
+
+// --------------------------------------------------------- module programs ---
+int Renderer::registerProgram(const ShaderProgramDesc& d) {
+    if (!d.file || !m_device) { m_lastError = "registerProgram: no file"; return -1; }
+    static const D3D11_INPUT_ELEMENT_DESC kSimple[] = {
+        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "COLOR",    0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT,    0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TANGENT",  0, DXGI_FORMAT_R8G8B8A8_SNORM,  0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "INSTANCE", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1,  0, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+        { "INSTANCE", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+        { "INSTANCE", 2, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 32, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+        { "INSTANCE", 3, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 48, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+    };
+    const D3D11_INPUT_ELEMENT_DESC* layout = d.layout ? d.layout : kSimple;
+    const uint32_t n = d.layout ? d.layoutCount : (d.instanced ? 9u : 5u);
+
+    CustomProgram c;
+    c.file = d.file;
+    auto str = [](const char* p) { return p ? std::string(p) : std::string(); };
+    c.vsScene = str(d.vsScene);     c.psScene = str(d.psScene);
+    c.vsPrepass = str(d.vsPrepass); c.psPrepass = str(d.psPrepass);
+    c.vsShadow = str(d.vsShadow);   c.psShadow = str(d.psShadow);
+    c.instanced = d.instanced;
+    c.twoSided = d.twoSided;
+    // The names are copied: a description built on the stack may be gone by F5.
+    c.layout.assign(layout, layout + n);
+    c.semantics.resize(n);
+    for (uint32_t i = 0; i < n; ++i) c.semantics[i] = layout[i].SemanticName ? layout[i].SemanticName : "";
+    if (!compileCustom(c)) return -1;
+    m_custom.push_back(std::move(c));
+    return (int)m_custom.size() - 1;
+}
+
+bool Renderer::compileCustom(CustomProgram& c) {
+    std::vector<D3D11_INPUT_ELEMENT_DESC> layout = c.layout;
+    for (size_t i = 0; i < layout.size(); ++i) layout[i].SemanticName = c.semantics[i].c_str();
+    const std::wstring path = m_shaderDir + c.file;
+    const UINT n = (UINT)layout.size();
+    const D3D11_INPUT_ELEMENT_DESC* il = n ? layout.data() : nullptr;
+
+    GpuProgram scene, prepass, shadow;
+    if (!compileGpuProgram(m_device, path, c.vsScene.c_str(), c.psScene.c_str(), il, n, scene, m_lastError))
+        return false;
+    if (!c.vsPrepass.empty() &&
+        !compileGpuProgram(m_device, path, c.vsPrepass.c_str(), c.psPrepass.c_str(), il, n, prepass, m_lastError)) {
+        scene.release();
+        return false;
+    }
+    if (!c.vsShadow.empty() &&
+        !compileGpuProgram(m_device, path, c.vsShadow.c_str(), c.psShadow.empty() ? nullptr : c.psShadow.c_str(),
+                           il, n, shadow, m_lastError)) {
+        scene.release(); prepass.release();
+        return false;
+    }
+    c.release();
+    c.scene = scene;
+    c.prepass = prepass;
+    c.shadowVS = shadow.vs; c.shadowPS = shadow.ps; c.shadowIL = shadow.il;
+    return true;
+}
+
+bool Renderer::bindProgram(int program) {
+    if (program < 0 || program >= (int)m_custom.size() || m_passSkip) return false;
+    const CustomProgram& c = m_custom[(size_t)program];
+    ID3D11VertexShader* vs = nullptr; ID3D11PixelShader* ps = nullptr; ID3D11InputLayout* il = nullptr;
+    const bool camera = m_pass == RenderPass::Prepass || m_pass == RenderPass::Scene;
+    if (m_pass == RenderPass::Prepass)    { vs = c.prepass.vs; ps = c.prepass.ps; il = c.prepass.il; }
+    else if (m_pass == RenderPass::Scene) { vs = c.scene.vs;   ps = c.scene.ps;   il = c.scene.il; }
+    else                                  { vs = c.shadowVS;   ps = c.shadowPS;   il = c.shadowIL; }
+    if (!vs) return false;
+    m_prevWorldForDraw = Mat4::identity();
+    const int keep = m_program;
+    m_program = program;
+    uploadObject(Mat4::identity(), Vec3(1, 1, 1), 0.0f, false);
+    m_program = keep;
+    m_ctx->IASetInputLayout(il);
     m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    m_ctx->VSSetShader(p.vs, nullptr, 0);
-    m_ctx->PSSetShader(p.ps, nullptr, 0);
-    m_ctx->DrawIndexed(mesh.indexCount, 0, 0);
+    m_ctx->VSSetShader(vs, nullptr, 0);
+    m_ctx->PSSetShader(ps, nullptr, 0);
+    if (camera) m_ctx->RSSetState(m_wireframe ? m_rsWire : (c.twoSided ? m_rsNoCull : m_rsSolid));
+    m_ctx->OMSetDepthStencilState(
+        (m_pass == RenderPass::Scene && c.prepass.vs) ? m_dsNoWrite : m_dsDefault, 0);
+    return true;
 }
 
 void Renderer::drawGround(const GpuMesh& mesh) {
@@ -1181,6 +1849,9 @@ void Renderer::drawGround(const GpuMesh& mesh) {
 // ---------------------------------------------------------------- water -----
 void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep) {
     if (!mesh.vb || !m_progWater.vs) return;
+    m_profiler.begin(GpuPass::Transparent);
+    // A module that drew through context() may have left something behind.
+    m_ctx->OMSetDepthStencilState(m_dsDefault, 0);
 
     // The grid follows the camera, snapped to its own spacing. Without the snap
     // the vertices slide through the wave field as the camera moves and the
@@ -1190,8 +1861,9 @@ void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep
     const float sx = std::floor(camPos.x / step) * step;
     const float sz = std::floor(camPos.z / step) * step;
 
-    CBObjectGPU o;
+    CBObjectGPU o = {};
     o.world = matTranslate(Vec3(sx, 0.0f, sz));
+    o.prevWorld = o.world;
     o.tint[0] = o.tint[1] = o.tint[2] = 1.0f; o.tint[3] = 0.0f;
     o.material[0] = 0.04f; o.material[1] = 0.0f;      // water is very smooth
     o.material[2] = 1.0f;  o.material[3] = 0.5f;      // and a plain dielectric
@@ -1232,6 +1904,7 @@ void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep
 // ------------------------------------------------------------ particles -----
 void Renderer::drawParticles(const std::vector<ParticleVertex>& particles) {
     if (particles.empty() || !m_progParticle.vs) return;
+    m_profiler.begin(GpuPass::Transparent);
 
     UINT needed = (UINT)particles.size();
     if (needed > m_particleVBCapacity) {

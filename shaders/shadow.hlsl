@@ -1,5 +1,5 @@
 // Depth-only pass rendered from the sun into the shadow map.
-#include "common.hlsli"
+#include "passes.hlsli"
 
 struct SkinIn
 {
@@ -19,13 +19,6 @@ struct VSOut
     float  slice : TEXCOORD1;
 };
 
-struct StaticIn
-{
-    float3 pos : POSITION;
-    float3 nrm : NORMAL;
-    float3 col : COLOR;
-};
-
 VSOut VSSkin(SkinIn i)
 {
     VSOut o;
@@ -43,12 +36,23 @@ VSOut VSSkin(SkinIn i)
     return o;
 }
 
-VSOut VSStatic(StaticIn i)
+VSOut VSStatic(PMVertex i)
 {
     VSOut o;
     float3 wp = mul(float4(i.pos, 1.0), gWorld).xyz;
     o.clip = mul(float4(wp, 1.0), gShadowViewProj);
-    o.uv = 0.0;
+    o.uv = surfaceUv(i.uv, i.nrm, i.tan, (float3x3)gWorld);
+    o.slice = 0.0;
+    return o;
+}
+
+VSOut VSInst(PMVertex i, PMInstance inst)
+{
+    VSOut o;
+    float3 wp = instancePoint(inst, i.pos);
+    wp = swayPoint(wp, instanceOrigin(inst), gFx.z, gCamPos.w);
+    o.clip = mul(float4(wp, 1.0), gShadowViewProj);
+    o.uv = surfaceUv(i.uv, i.nrm, i.tan, instanceBasis(inst));
     o.slice = 0.0;
     return o;
 }
@@ -56,4 +60,9 @@ VSOut VSStatic(StaticIn i)
 void PSMain(VSOut i)
 {
     if (hairCardClip(i.uv, i.slice)) clip(-1);
+}
+
+void PSCut(VSOut i)
+{
+    clip(surfaceAlpha(i.uv) - gFx.x);
 }

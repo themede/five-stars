@@ -220,6 +220,13 @@ void Vegetation::update(float dt, const Wind& wind, const Vec3& viewPos) {
         p.sway.update(wind, sample, dt);
         m_maxBend = std::max(m_maxBend, p.sway.bend());
     }
+    // The pavement trees sway in the same field; nothing else knows them.
+    for (Plant& p : m_street) {
+        const float dx = p.base.x - viewPos.x;
+        const float dz = p.base.z - viewPos.z;
+        if (dx * dx + dz * dz > range2) continue;
+        p.sway.update(wind, Vec3(p.base.x, p.base.y + p.height, p.base.z), dt);
+    }
 }
 
 int Vegetation::countOf(PlantKind k) const {

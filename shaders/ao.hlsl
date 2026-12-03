@@ -16,7 +16,7 @@
 // =============================================================================
 #include "common.hlsli"
 
-cbuffer CBAO : register(b6)
+cbuffer CBAO : register(b10)
 {
     float4 gAOParams;   // x radius (m), y intensity, z contact length (m), w steps
     float4 gAOScreen;   // xy = 1/size, zw = size
@@ -49,6 +49,11 @@ VSOut VSFullscreen(uint vid : SV_VertexID)
 float4 PSResolve(VSOut i) : SV_Target
 {
     return gPrepassMS.Load(int2(i.clip.xy), 0);
+}
+
+float2 PSResolveVelocity(VSOut i) : SV_Target
+{
+    return gPrepassMS.Load(int2(i.clip.xy), 0).rg;
 }
 
 // The ray through a pixel, scaled so its forward component is exactly 1. Then

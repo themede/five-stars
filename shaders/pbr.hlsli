@@ -373,7 +373,6 @@ float3 evalIBL(Surface s)
 // Procedural detail maps, one slice per material class (see Textures.cpp).
 //   rg  tangent space normal xy      b  roughness delta      a  cavity
 Texture2DArray gDetail     : register(t4);
-SamplerState   gDetailSamp : register(s2);
 
 // Screen space occlusion from the depth prepass: r = ambient occlusion,
 // g = contact shadow. Read by pixel, never filtered - it is already at full
@@ -411,7 +410,6 @@ float3 applyDetail(float3 N, float3 T, float handedness, float2 uv,
 // and occlusion/roughness/metalness packed into one. They sit here rather than
 // beside gDetail because they replace it rather than extend it - a surface that
 // has a real roughness map has no business also being given a procedural one.
-Texture2D gSurfAlbedo : register(t10);
 Texture2D gSurfNormal : register(t11);
 Texture2D gSurfOrm    : register(t12);
 

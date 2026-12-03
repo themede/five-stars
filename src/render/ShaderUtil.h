@@ -27,7 +27,8 @@ struct GpuProgram {
 // Compiles one file into a program. `layout` may be null for passes that build
 // their vertices from SV_VertexID. On failure `error` holds the compiler output
 // and `out` is left untouched - that is what lets a failed F5 keep the old
-// shaders running instead of dropping to a black screen.
+// shaders running instead of dropping to a black screen. A null `psEntry` is a
+// depth-only program.
 bool compileGpuProgram(ID3D11Device* dev, const std::wstring& path,
                        const char* vsEntry, const char* psEntry,
                        const D3D11_INPUT_ELEMENT_DESC* layout, UINT layoutCount,

@@ -62,11 +62,16 @@ cbuffer CBCamera : register(b9)
     float4 gGrade;        // x contrast, y saturation, z grain, w aspect
     float4 gGrade2;       // x elapsed time
     float4 gSsr;          // x max roughness, y thickness, z first step, w intensity
-    float4 gTaa;          // xy this frame's jitter in uv, z history feedback
+    float4 gTaa;          // xy this frame's jitter in uv, z history feedback, w frame number
+    float4 gLens;         // x sharpening, y vignette, z near blur scale, w 1 = velocity is bound
 };
 
 // Last frame's resolved image, in the same linear radiance the scene is in.
 Texture2D gHistory : register(t6);
+
+// How far every pixel moved since last frame, in uv. Eight or more means nobody
+// wrote it (the sky, a program that does not), and the depth answers instead.
+Texture2D gVelocity : register(t7);
 
 struct VSOut
 {
@@ -98,14 +103,19 @@ float4 PSResolve(VSOut i) : SV_Target
 
     float3 sum  = 0.0;
     float  wsum = 0.0;
+    float  refl = -2.0;
     for (uint s = 0; s < samples; ++s)
     {
-        float3 v = max(gSrcMS.Load(px, s).rgb, 0.0);
+        float4 raw = gSrcMS.Load(px, s);
+        float3 v = max(raw.rgb, 0.0);
         float  k = 1.0 / (1.0 + luma(v));
         sum  += v * k;
         wsum += k;
+        // Roughness and metal are packed by sign, so an average of two samples
+        // is a surface that is neither. The duller one wins.
+        refl = max(refl, raw.a);
     }
-    return float4(sum / max(wsum, 1e-5), 1.0);
+    return float4(sum / max(wsum, 1e-5), refl);
 }
 
 // ============================================================== metering ====
@@ -119,8 +129,16 @@ float4 PSLuminance(VSOut i) : SV_Target
              + gSrc.SampleLevel(gLinear, i.uv + float2(-o.x,  o.y), 0).rgb
              + gSrc.SampleLevel(gLinear, i.uv + float2( o.x,  o.y), 0).rgb;
 
-    float l = max(luma(c * 0.25), 1e-5);
-    return clamp(log2(l), gMinLogLum, gMaxLogLum);
+    float l = clamp(log2(max(luma(c * 0.25), 1e-5)), gMinLogLum, gMaxLogLum);
+
+    // Weighted, the way a camera meters. The middle and the lower half of the
+    // frame are what the picture is of; the sky is what makes an unweighted
+    // meter close the iris and turn the person in front of it into a cutout.
+    float2 q = (i.uv - float2(0.5, 0.56)) * float2(1.25, 1.5);
+    float w = exp(-dot(q, q) * 1.6) + 0.10;
+    float z = gGeometry.SampleLevel(gLinear, i.uv, 0).w;
+    if (z <= 0.0) w *= 0.18;
+    return float4(l * w, w, 0.0, 0.0);
 }
 
 // Adaptation runs in log space - that is what makes the eye take the same time
@@ -128,8 +146,8 @@ float4 PSLuminance(VSOut i) : SV_Target
 // ponged against the previous frame.
 float4 PSAdapt(VSOut i) : SV_Target
 {
-    float target = clamp(gLum.SampleLevel(gLinear, float2(0.5, 0.5), gLumTopMip).r,
-                         gMinLogLum, gMaxLogLum);
+    float2 m = gLum.SampleLevel(gLinear, float2(0.5, 0.5), gLumTopMip).rg;
+    float target = clamp(m.r / max(m.g, 1e-4), gMinLogLum, gMaxLogLum);
 
     float prev = gAdapt.Load(int3(0, 0, 0)).r;
     if (!isfinite(prev)) prev = target;
@@ -145,6 +163,10 @@ float exposureFromLogLum(float logLum)
     // where +1 halves the light that reaches the sensor. sceneEV is the
     // weather/clock hint (snow, wet night) and is clamped with the rest so a
     // void night sky cannot open the iris without a ceiling.
+    // The eye does not adapt all the way: a night stays darker than a day and a
+    // snow field stays brighter. The meter is pulled part of the way towards the
+    // brightness of an ordinary daylight street before it is believed.
+    logLum = lerp(logLum, -1.6, 0.22);
     float autoExp   = gMiddleGrey / max(exp2(logLum), 1e-5);
     float manualExp = exp2(-gManualEV);
     float e = lerp(manualExp, autoExp, saturate(gAutoExposure))
@@ -298,6 +320,38 @@ float3 tonemapReinhard(float3 c)
     return (c * (1.0 + c / (W * W))) / (1.0 + c);
 }
 
+// The default. Two things ACES does that this scene cannot afford: it crushes
+// the bottom stop and a half, where a street's shade lives, and it pushes
+// saturated reds and greens outwards before it bends them.
+//
+// The curve is a plain contrast/shoulder rational, pinned so that middle grey
+// comes out where it went in. It runs on channels that have first been pulled a
+// little towards each other and are pushed most of the way back afterwards:
+// that is what takes a bright colour towards white along its own hue instead of
+// letting one channel clip and turn it neon.
+float3 tonemapNatural(float3 c)
+{
+    const float k = 0.075;                            // how far channels mix
+    float3 m = c * (1.0 - 2.0 * k) + (c.gbr + c.brg) * k;
+
+    const float a = 1.22, d = 0.975, hdrMax = 18.0, midIn = 0.18, midOut = 0.18;
+    const float ma = pow(midIn, a), mad = pow(midIn, a * d);
+    const float ha = pow(hdrMax, a), had = pow(hdrMax, a * d);
+    const float b = (-ma + ha * midOut) / ((had - mad) * midOut);
+    const float e = (had * ma - ha * mad * midOut) / ((had - mad) * midOut);
+    float3 x = pow(max(m, 1e-6), a);
+    float3 y = x / (pow(x, d) * b + e);
+
+    const float o = 0.058;                            // and how far back
+    const float det = 1.0 - 3.0 * o;
+    float3 r = (y * (1.0 - o) - (y.gbr + y.brg) * o) / det;
+    // Out of gamut after the push back: towards grey, not clipped per channel.
+    float g = luma(r);
+    float lo = min(r.r, min(r.g, r.b));
+    if (lo < 0.0) r = g + (r - g) * saturate(g / max(g - lo, 1e-5));
+    return saturate(r);
+}
+
 // ============================================================== display =====
 float3 linearToSrgb(float3 c)
 {
@@ -347,9 +401,37 @@ float3 filmGrain(float2 uv, float2 pix)
     return n.xxx;
 }
 
+// Contrast adaptive sharpening: what TAA softened is given back, but only up to
+// what the neighbourhood already holds, so an edge never grows a halo. Worked in
+// 1/(1+luma) space, or one specular pixel decides for all its neighbours.
+float3 fetchScene(float2 uv)
+{
+    float3 c = max(gSrc.SampleLevel(gLinear, uv, 0).rgb, 0.0);
+    return c / (1.0 + luma(c));
+}
+
+float3 sharpenedScene(float2 uv)
+{
+    float3 c = fetchScene(uv);
+    if (gLens.x > 0.001)
+    {
+        float3 n = fetchScene(uv + float2(0, -gTexel.y));
+        float3 s = fetchScene(uv + float2(0,  gTexel.y));
+        float3 w = fetchScene(uv + float2(-gTexel.x, 0));
+        float3 e = fetchScene(uv + float2( gTexel.x, 0));
+        float3 mn = min(c, min(min(n, s), min(w, e)));
+        float3 mx = max(c, max(max(n, s), max(w, e)));
+        float3 amp = sqrt(saturate(min(mn, 1.0 - mx) / max(mx, 1e-4)));
+        float  k = -0.20 * gLens.x * amp.g;
+        c = max((c + (n + s + w + e) * k) / (1.0 + 4.0 * k), 0.0);
+        c = clamp(c, mn * 0.85, mx * 1.05);
+    }
+    return c / max(1.0 - luma(c), 1e-3);
+}
+
 float4 PSComposite(VSOut i) : SV_Target
 {
-    float3 scene = max(gSrc.SampleLevel(gLinear, i.uv, 0).rgb, 0.0) * sceneExposure();
+    float3 scene = sharpenedScene(i.uv) * sceneExposure();
     float3 bloom = max(gBloom.SampleLevel(gLinear, i.uv, 0).rgb, 0.0);
 
     // A lens adds the scattered highlight; it does not crossfade the picture
@@ -357,12 +439,17 @@ float4 PSComposite(VSOut i) : SV_Target
     // sides are already exposed, and the meter absorbs the extra halo.
     float3 c = scene + bloom * saturate(gBloomStrength);
 
+    // A lens passes a little less at its corners. A fifth of a stop, not a frame.
+    float2 vq = (i.uv - 0.5) * float2(1.0, 0.8);
+    c *= 1.0 - gLens.y * smoothstep(0.10, 0.62, dot(vq, vq) * 2.0);
+
     c = grade(c);
 
     int op = (int)gTonemapper;
     if      (op == 0) c = tonemapACES(c);
     else if (op == 1) c = tonemapHable(c);
     else if (op == 2) c = tonemapReinhard(c);
+    else if (op == 4) c = tonemapNatural(c);
 
     c = linearToSrgb(c);
     c += filmGrain(i.uv, i.clip.xy) * gGrade.z;
@@ -454,27 +541,49 @@ float3 sampleHistory(float2 uv, float2 texel)
     return max(r, 0.0);
 }
 
+// Where this pixel was last frame, in uv. The velocity of the NEAREST surface
+// in the 3x3 around it: an antialiased edge belongs to the thing in front, and
+// taking the background's motion there is what leaves a torn outline behind a
+// walking person.
+float2 motionAt(float2 uv, int2 px)
+{
+    float bestZ = 1e9;
+    int2 best = px;
+    [unroll] for (int y = -1; y <= 1; ++y)
+    [unroll] for (int x = -1; x <= 1; ++x)
+    {
+        float z = gGeometry.Load(int3(px + int2(x, y), 0)).w;
+        if (z > 0.0 && z < bestZ) { bestZ = z; best = px + int2(x, y); }
+    }
+    if (gLens.w > 0.5)
+    {
+        float2 v = gVelocity.Load(int3(best, 0)).rg;
+        if (v.x < 4.0) return v;
+    }
+    // The sky has no depth written, so it is reprojected at a long distance
+    // rather than skipped: it does not move in the world but it certainly moves
+    // on the screen, and a camera turning is when there is most to fix.
+    float depth = bestZ < 1e8 ? bestZ : 5000.0;
+    float3 world = gCamPosT.xyz + rayThroughPixel(uv) * depth;
+    float4 prev = mul(float4(world, 1.0), gPrevViewProj);
+    if (prev.w <= 1e-5) return float2(4.0, 4.0);
+    float2 pndc = prev.xy / prev.w;
+    return uv - float2(pndc.x * 0.5 + 0.5, 0.5 - pndc.y * 0.5);
+}
+
 float4 PSTaa(VSOut i) : SV_Target
 {
-    float3 here = gSrc.SampleLevel(gLinear, i.uv, 0).rgb;
+    int2 px = int2(i.clip.xy);
+    float4 src = gSrc.Load(int3(px, 0));
+    float3 here = src.rgb;
     float feedback = gTaa.z;
-    if (feedback <= 0.0) return float4(here, 1.0);
+    if (feedback <= 0.0) return src;
 
-    // Where this pixel was last frame. The sky has no depth written, so it is
-    // reprojected at a long distance rather than skipped: it does not move in
-    // the world but it certainly moves on the screen, and a camera turning is
-    // exactly when there is most for this pass to fix.
-    float4 g = gGeometry.SampleLevel(gLinear, i.uv, 0);
-    float  depth = (g.w > 0.0) ? g.w : 5000.0;
-    float3 world = gCamPosT.xyz + rayThroughPixel(i.uv) * depth;
-    float4 prev = mul(float4(world, 1.0), gPrevViewProj);
-    if (prev.w <= 1e-5) return float4(here, 1.0);
-
-    float2 pndc = prev.xy / prev.w;
-    float2 puv = float2(pndc.x * 0.5 + 0.5, 0.5 - pndc.y * 0.5);
+    float2 motion = motionAt(i.uv, px);
+    float2 puv = i.uv - motion;
     // Off the edge of last frame means there IS no history here, which is not
     // the same as a history of black.
-    if (any(puv < 0.0) || any(puv > 1.0)) return float4(here, 1.0);
+    if (any(puv < 0.0) || any(puv > 1.0)) return src;
 
     // The 3x3 neighbourhood of THIS frame is the only evidence available about
     // what this pixel is allowed to be. Anything the history claims outside
@@ -488,7 +597,7 @@ float4 PSTaa(VSOut i) : SV_Target
         [unroll] for (int x = -1; x <= 1; ++x)
         {
             if (x == 0 && y == 0) continue;
-            float3 n = rgbToYCoCg(gSrc.SampleLevel(gLinear, i.uv + float2(x, y) * gTexel, 0).rgb);
+            float3 n = rgbToYCoCg(gSrc.Load(int3(px + int2(x, y), 0)).rgb);
             mn = min(mn, n);
             mx = max(mx, n);
             m1 += n;
@@ -501,116 +610,138 @@ float4 PSTaa(VSOut i) : SV_Target
     // strict min/max clamp lets ghosts through; and on a nearly still silhouette
     // it is the opposite problem - one odd neighbour widens the box and the
     // history stops being corrected at all. Mean plus a standard deviation or
-    // so describes the same neighbourhood much more tightly.
+    // so describes the same neighbourhood much more tightly - and the faster the
+    // thing moves, the tighter it has to be.
+    float travel = length(motion / gTexel);
+    float gamma = lerp(1.35, 0.85, saturate(travel * 0.10));
     float3 mu = m1 / 9.0;
     float3 sigma = sqrt(max(m2 / 9.0 - mu * mu, 0.0));
-    float3 lo = max(mu - 1.25 * sigma, mn);
-    float3 hi = min(mu + 1.25 * sigma, mx);
+    float3 lo = max(mu - gamma * sigma, mn);
+    float3 hi = min(mu + gamma * sigma, mx);
 
-    float3 hist = yCoCgToRgb(clipToBox(lo, hi, rgbToYCoCg(sampleHistory(puv, gTexel))));
-    hist = max(hist, 0.0);
+    float3 raw = rgbToYCoCg(sampleHistory(puv, gTexel));
+    float3 clipped = clipToBox(lo, hi, raw);
+    float3 hist = max(yCoCgToRgb(clipped), 0.0);
 
-    // The further the reprojection had to travel, the more likely what it found
-    // belongs to something else. Measured in pixels, so it does not change
-    // meaning with the resolution. Gentle, because the clip above is the real
-    // defence - lean on this one and the image stops accumulating the moment
-    // the camera moves, which is most of the time.
-    float travel = length((i.uv - puv) / gTexel);
-    feedback *= saturate(1.0 - travel * 0.006);
+    // How far the clip had to pull says how wrong the history was. A history
+    // that agrees is kept for longer, which is what settles foliage and fine
+    // wire; one that did not is let go at once.
+    float pulled = length(raw - clipped) / max(0.10 + raw.x, 1e-3);
+    feedback = lerp(feedback, feedback * 0.82, saturate(pulled * 1.5));
+    feedback *= saturate(1.0 - travel * 0.004);
 
     // Weighted in inverse luma (Karis). Without it a single very bright sample
     // dominates the average and flickers: the arithmetic mean of HDR values is
     // not what the eye averages, and one firefly survives eight frames of it.
     float wc = (1.0 - feedback) / (1.0 + luma(here));
     float wh = feedback / (1.0 + luma(hist));
-    return float4((here * wc + hist * wh) / max(wc + wh, 1e-5), 1.0);
+    return float4((here * wc + hist * wh) / max(wc + wh, 1e-5), src.a);
 }
 
 // --------------------------------------------------------- motion blur ------
-// Reprojection blur: where this pixel was last frame decides the direction and
-// the length of the streak. It only knows about the CAMERA moving, because
-// nothing here stores per object velocity - which is honest for a camera that
-// swings around a character, and wrong for a car crossing the frame.
-#define MB_TAPS 9
+// Along the velocity the prepass wrote, so a car crossing the frame streaks and
+// the player the camera is tracking does not. Two things keep it from reading as
+// a smear: nothing that moved less than a pixel and a half is touched - a camera
+// breathing at rest is not a shutter - and a tap only counts if what it landed
+// on is moving too, or lies behind.
+#define MB_TAPS 10
 
 float4 PSMotionBlur(VSOut i) : SV_Target
 {
-    float4 g = gGeometry.SampleLevel(gLinear, i.uv, 0);
-    float3 here = gSrc.SampleLevel(gLinear, i.uv, 0).rgb;
-    if (g.w <= 0.0) return float4(here, 1.0);     // sky: nothing to reproject
+    int2 px = int2(i.clip.xy);
+    float4 here = gSrc.Load(int3(px, 0));
+    float2 size = 1.0 / gTexel;
 
-    float3 world = gCamPosT.xyz + rayThroughPixel(i.uv) * g.w;
-    float4 prev = mul(float4(world, 1.0), gPrevViewProj);
-    if (prev.w <= 1e-5) return float4(here, 1.0);
+    float2 vel = motionAt(i.uv, px);
+    if (abs(vel.x) > 3.0) return here;
+    vel *= gCamPosT.w;
+    float len = length(vel * size);
+    if (len < 1.5) return here;
+    float keep = saturate((len - 1.5) / 2.0);
+    vel *= min(len, 26.0) / len;
 
-    float2 pndc = prev.xy / prev.w;
-    float2 puv = float2(pndc.x * 0.5 + 0.5, 0.5 - pndc.y * 0.5);
-
-    float2 velocity = (i.uv - puv) * gCamPosT.w;
-    // A cap, or a fast flick smears the whole frame into mush and the cost of
-    // the taps stops buying anything.
-    float len = length(velocity);
-    if (len < 1e-4) return float4(here, 1.0);
-    velocity *= min(len, 0.04) / len;
-
-    float3 sum = here;
-    [unroll] for (int s = 1; s < MB_TAPS; ++s)
+    float z0 = gGeometry.Load(int3(px, 0)).w;
+    if (z0 <= 0.0) z0 = 1e5;
+    float jitter = ign(i.clip.xy) - 0.5;
+    float3 sum = here.rgb;
+    float  wsum = 1.0;
+    [unroll] for (int s = 0; s < MB_TAPS; ++s)
     {
-        float t = (float)s / (float)(MB_TAPS - 1) - 0.5;
-        sum += gSrc.SampleLevel(gLinear, i.uv + velocity * t, 0).rgb;
+        float t = ((float)s + 0.5 + jitter) / (float)MB_TAPS - 0.5;
+        float2 suv = i.uv + vel * t;
+        float4 g = gGeometry.SampleLevel(gLinear, suv, 0);
+        float z = g.w > 0.0 ? g.w : 1e5;
+        float w = 1.0;
+        if (z < z0 - 0.4 && gLens.w > 0.5)
+        {
+            // In front of us: it may smear over us only if it moves itself.
+            float2 v = gVelocity.SampleLevel(gLinear, suv, 0).rg;
+            w = (v.x < 4.0) ? saturate(length(v * size * gCamPosT.w) / max(len, 1.0)) : 1.0;
+        }
+        sum  += gSrc.SampleLevel(gLinear, suv, 0).rgb * w;
+        wsum += w;
     }
-    return float4(sum / (float)MB_TAPS, 1.0);
+    return float4(lerp(here.rgb, sum / wsum, keep), here.a);
 }
 
 // ------------------------------------------------------ depth of field ------
-// Circle of confusion from the distance to the focal plane, gathered with a
-// Poisson disc. Each tap is weighted by ITS OWN blur radius, not the centre's:
-// that is what stops a sharp foreground from being smeared by the blurred
-// background behind it, while still letting the background bleed over its edge.
-#define DOF_TAPS 16
-
-static const float2 kDofDisc[DOF_TAPS] = {
-    float2( 0.0000,  0.0000), float2( 0.5400,  0.1700), float2(-0.3000,  0.4700),
-    float2(-0.4200, -0.3500), float2( 0.2100, -0.5300), float2( 0.8400, -0.2600),
-    float2(-0.7600,  0.3900), float2( 0.1200,  0.9100), float2(-0.1800, -0.8800),
-    float2( 0.6600,  0.6400), float2(-0.8900, -0.2100), float2( 0.3400, -0.9000),
-    float2(-0.6100, -0.7200), float2( 0.9500,  0.2200), float2(-0.0500,  0.6200),
-    float2( 0.4400, -0.1300)
-};
-
+// A thin lens, near enough: in focus over a generous band around the focal
+// plane, softening behind it and - more slowly - in front of it. The gather is a
+// golden angle spiral, dense enough for its radius that no tap shows as a tap;
+// sixteen scattered points over a forty pixel disc is how a traffic light became
+// a burst of sparks hanging in the air.
 float cocFor(float viewZ)
 {
-    if (viewZ <= 0.0) return gCamRayY.w;            // sky sits at infinity
     float focus = gCamRay0.w;
     float range = max(gCamRayX.w, 0.01);
-    return saturate(abs(viewZ - focus) / range) * gCamRayY.w;
+    if (viewZ <= 0.0) viewZ = focus + range * 3.0;          // sky sits at infinity
+    float d = viewZ - focus;
+    float t = d >= 0.0 ? saturate((d - range * 0.20) / (range * 1.3))
+                       : saturate((-d - focus * 0.45) / max(focus * 0.55, 0.05)) * gLens.z;
+    return t * t * (3.0 - 2.0 * t) * gCamRayY.w;
+}
+
+float4 gatherDof(float2 uv, float centreZ, float radius, int taps)
+{
+    float aspect = gGrade.w;
+    float4 sum = 0.0;
+    float  wsum = 0.0;
+    for (int t = 0; t < taps; ++t)
+    {
+        float r = sqrt(((float)t + 0.5) / (float)taps);
+        float a = (float)t * 2.39996323;
+        float2 off = float2(cos(a), sin(a) * aspect) * r * radius;
+        float2 suv = uv + off;
+        float  z = gGeometry.SampleLevel(gLinear, suv, 0).w;
+        float  coc = cocFor(z);
+        // A tap reaches us if its own circle is as wide as the distance to us.
+        // What lies behind us is held to our own circle as well, or the sharp
+        // edge of a shoulder bleeds into the street behind it.
+        bool behind = (z <= 0.0) || (centreZ > 0.0 && z > centreZ + 0.25);
+        float reach = behind ? min(coc, max(radius, 1e-5)) : coc;
+        float w = saturate((reach - r * radius) / max(radius * 0.25, 1e-5) + 1.0);
+        float3 c = gSrc.SampleLevel(gLinear, suv, 0).rgb;
+        // Firefly weight: a highlight blooms into a disc, not into a dotted one.
+        w *= 1.0 / (1.0 + luma(c) * 0.15);
+        sum.rgb += c * w;
+        wsum += w;
+    }
+    return float4(sum.rgb / max(wsum, 1e-4), 1.0);
 }
 
 float4 PSDepthOfField(VSOut i) : SV_Target
 {
-    float centreZ = gGeometry.SampleLevel(gLinear, i.uv, 0).w;
-    float centreCoc = cocFor(centreZ);
-
-    float3 sum = 0.0;
-    float  wsum = 0.0;
-    float  aspect = gGrade.w;
-
-    [unroll] for (int t = 0; t < DOF_TAPS; ++t)
-    {
-        float2 off = kDofDisc[t] * float2(1.0, aspect) * max(centreCoc, 1e-5);
-        float2 suv = i.uv + off;
-        float  z = gGeometry.SampleLevel(gLinear, suv, 0).w;
-        float  coc = cocFor(z);
-
-        // A tap contributes if its own circle reaches back to us. Behind the
-        // focal plane that is true, in front of it it is not - which is the
-        // asymmetry a real lens has.
-        float w = saturate(coc / max(centreCoc, 1e-5));
-        if (z > 0.0 && centreZ > 0.0 && z < centreZ) w = min(w, 1.0);
-        sum  += gSrc.SampleLevel(gLinear, suv, 0).rgb * w;
-        wsum += w;
-    }
-    return float4(wsum > 1e-4 ? sum / wsum : gSrc.SampleLevel(gLinear, i.uv, 0).rgb, 1.0);
+    int2 px = int2(i.clip.xy);
+    float4 here = gSrc.Load(int3(px, 0));
+    float centreZ = gGeometry.Load(int3(px, 0)).w;
+    float coc = cocFor(centreZ);
+    // A circle in pixels, measured across the width.
+    float pixels = coc / gTexel.x;
+    if (pixels < 0.6) return here;
+    float4 c;
+    if (pixels < 4.0) c = gatherDof(i.uv, centreZ, coc, 18);
+    else              c = gatherDof(i.uv, centreZ, coc, 56);
+    return float4(lerp(here.rgb, c.rgb, saturate((pixels - 0.6) / 0.8)), here.a);
 }
 
 // =============================================================================
@@ -622,8 +753,17 @@ float4 PSDepthOfField(VSOut i) : SV_Target
 //  hit, borrows that pixel. Cheap, and completely bounded by what is on screen:
 //  anything outside the frame, behind the camera, or hidden behind something
 //  else simply has no reflection, which is the honest limit of the technique.
+//
+//  What a pixel reflects comes from the SCENE pass, in the alpha channel of the
+//  colour itself, and not from the prepass: the prepass draws with whatever
+//  material the last draw of the previous frame left behind, and dry cobbles
+//  that inherited a pane of glass mirrored the whole square.
+//
+//  It runs before TAA, so the ray may be jittered inside the surface's lobe and
+//  the accumulation does the averaging - which is also what blurs a reflection
+//  on a surface that is not a mirror.
 // =============================================================================
-#define SSR_STEPS 28
+#define SSR_STEPS 32
 
 // Same pack as shaders/common.hlsli. post.hlsl does not include that file
 // (its constant buffers are its own), so the decode lives here too.
@@ -658,46 +798,58 @@ float2 uvOfWorld(float3 worldPos)
 
 float4 PSReflections(VSOut i) : SV_Target
 {
-    float3 scene = gSrc.SampleLevel(gLinear, i.uv, 0).rgb;
+    int2 px = int2(i.clip.xy);
+    float4 src = gSrc.Load(int3(px, 0));
+    float3 scene = src.rgb;
 
-    float4 g = gGeometry.SampleLevel(gLinear, i.uv, 0);
+    float4 g = gGeometry.Load(int3(px, 0));
     float viewZ = g.a;
-    if (viewZ <= 0.0) return float4(scene, 1.0);            // sky reflects nothing
+    if (viewZ <= 0.0) return src;            // sky reflects nothing
 
     // Rough surfaces would need a prefiltered, many tap gather to look like
     // anything but noise, and the IBL already gives them a believable blurred
     // sky. SSR earns its cost only on the smooth end.
     float roughness, metallic;
-    unpackRoughMetal(g.b, roughness, metallic);
-    // Metals stay worth a ray a bit past the dielectric cut: a 0.34 barrel
-    // (gunmetal) used to be rejected as "too rough" before Fresnel ever ran,
-    // which is why packing metallic alone would not have shown on the gun.
+    unpackRoughMetal(src.a, roughness, metallic);
+    // Metals stay worth a ray a bit past the dielectric cut.
     float cut = lerp(gSsr.x, max(gSsr.x, 0.45), metallic);
-    if (roughness > cut) return float4(scene, 1.0);
+    if (roughness > cut) return src;
 
     float3 N = octDecodeP(g.rg);
     float3 P = gCamPosT.xyz + rayThroughPixel(i.uv) * viewZ;
     float3 V = normalize(gCamPosT.xyz - P);
-    float3 R = reflect(-V, N);
+
+    // One ray per frame inside the lobe; TAA is the average.
+    float n1 = ign(i.clip.xy + gTaa.w * 5.588238);
+    float n2 = frac(n1 * 7.31 + gTaa.w * 0.618034);
+    float alpha = roughness * roughness;
+    float3 up = abs(N.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0);
+    float3 tx = normalize(cross(up, N));
+    float3 ty = cross(N, tx);
+    float spread = alpha * 0.55 * sqrt(n1);
+    float3 H = normalize(N + (tx * cos(n2 * 6.2831853) + ty * sin(n2 * 6.2831853)) * spread);
+    float3 R = reflect(-V, H);
+    if (dot(R, N) < 0.02) R = reflect(-V, N);
 
     // A ray heading back towards the camera can only hit things already in
     // front of the surface, so it is pure cost.
     float towards = dot(R, gCamRay0.xyz);
-    if (towards < -0.15) return float4(scene, 1.0);
+    if (towards < -0.15) return src;
 
     // Start off the surface, then grow the step geometrically: fine where the
     // contact reflection lives and coarse out at the far end, which is where a
     // fixed stride spends all its samples for nothing.
     float  step = gSsr.z;
-    float3 pos  = P + N * 0.025;
-    float3 hit  = 0.0;
+    float3 pos  = P + N * (0.02 + viewZ * 0.002) + R * step * n2;
+    float3 last = pos;
     float  found = 0.0;
     float2 hitUv = 0.0;
 
     [loop] for (int s = 0; s < SSR_STEPS; ++s)
     {
+        last = pos;
         pos  += R * step;
-        step *= 1.22;
+        step *= 1.17;
 
         float2 uv = uvOfWorld(pos);
         if (any(uv < 0.0) || any(uv > 1.0)) break;
@@ -711,15 +863,29 @@ float4 PSReflections(VSOut i) : SV_Target
         // A depth buffer records a surface, not a solid. The thickness window
         // is the guess about how deep that surface goes; without it every ray
         // that passes behind a thin object reports a hit on it.
-        if (diff > 0.0 && diff < gSsr.y + step)
+        if (diff > 0.0 && diff < gSsr.y + step * 0.6)
         {
-            hit = gSrc.SampleLevel(gLinear, uv, 0).rgb;
-            hitUv = uv;
+            // Halve the last stride until the hit is under the pixel, or every
+            // reflected edge is a staircase of strides.
+            float3 a = last, b = pos;
+            [unroll] for (int r = 0; r < 5; ++r)
+            {
+                float3 m = (a + b) * 0.5;
+                float2 muv = uvOfWorld(m);
+                float mz = gGeometry.SampleLevel(gLinear, muv, 0).a;
+                float mr = dot(m - gCamPosT.xyz, gCamRay0.xyz);
+                if (mz > 0.0 && mr > mz) b = m; else a = m;
+            }
+            hitUv = uvOfWorld(b);
             found = 1.0;
             break;
         }
     }
-    if (found <= 0.0) return float4(scene, 1.0);
+    if (found <= 0.0) return src;
+
+    float3 hit = max(gSrc.SampleLevel(gLinear, hitUv, 0).rgb, 0.0);
+    // One ray is one sample: a lamp it happens to hit must not be a spark.
+    hit = min(hit, luma(scene) * 12.0 + 6.0);
 
     // Fade at the screen border, or reflections vanish in a hard line exactly
     // where the frame ends and the eye is drawn straight to it.
@@ -730,20 +896,20 @@ float4 PSReflections(VSOut i) : SV_Target
     fade *= saturate((towards + 0.15) * 3.0);
     // Sharp surfaces get the full effect, the ones near the cutoff taper off.
     // Same cut as the early-out, or a 0.34 barrel would trace and then fade
-    // itself to zero against the dielectric 0.32 threshold.
-    fade *= saturate(1.0 - roughness / max(cut, 1e-3));
+    // itself to zero against the dielectric threshold.
+    fade *= saturate((1.0 - roughness / max(cut, 1e-3)) * 2.0);
 
     // Schlick. Dielectrics stay at F0 = 0.04; metals take almost everything,
     // which is the whole reason the barrel used to look like painted plastic
     // in the reflection - the prepass had thrown the metallic bit away.
     float NoV = saturate(dot(N, V));
     float F0 = lerp(0.04, 1.00, metallic);
-    float F = F0 + (1.0 - F0) * pow(1.0 - NoV, 5.0);
+    float F = F0 + (1.0 - F0) * pow(1.0 - NoV, 5.0) * (1.0 - alpha);
 
     // The shaded pixel already contains the IBL mirror of the sky. Adding the
     // traced hit on top stacks two reflections and blows out paint and wet
     // stone. The weight replaces that environment specular with the thing
     // actually on screen; where the ray faded out, the IBL term is what remains.
     float w = saturate(F * fade * gSsr.w);
-    return float4(lerp(scene, hit, w), 1.0);
+    return float4(lerp(scene, hit, w), src.a);
 }

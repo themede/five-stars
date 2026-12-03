@@ -31,25 +31,27 @@ bool compileGpuProgram(ID3D11Device* dev, const std::wstring& path,
     }
     safeRelease(err);
 
-    hr = D3DCompileFromFile(path.c_str(), nullptr, D3D_COMPILE_STANDARD_FILE_INCLUDE,
-                            psEntry, "ps_5_0", flags, 0, &psb, &err);
-    if (FAILED(hr)) {
-        error = err ? (const char*)err->GetBufferPointer() : "pixel shader compile failed";
-        safeRelease(err); safeRelease(vsb); safeRelease(psb);
-        return false;
+    if (psEntry) {
+        hr = D3DCompileFromFile(path.c_str(), nullptr, D3D_COMPILE_STANDARD_FILE_INCLUDE,
+                                psEntry, "ps_5_0", flags, 0, &psb, &err);
+        if (FAILED(hr)) {
+            error = err ? (const char*)err->GetBufferPointer() : "pixel shader compile failed";
+            safeRelease(err); safeRelease(vsb); safeRelease(psb);
+            return false;
+        }
+        safeRelease(err);
     }
-    safeRelease(err);
 
     GpuProgram p;
     dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &p.vs);
-    dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &p.ps);
+    if (psb) dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &p.ps);
     if (layout && layoutCount) {
         dev->CreateInputLayout(layout, layoutCount, vsb->GetBufferPointer(),
                                vsb->GetBufferSize(), &p.il);
     }
     safeRelease(vsb); safeRelease(psb);
 
-    if (!p.vs || !p.ps) { p.release(); error = "shader object creation failed"; return false; }
+    if (!p.vs || (psEntry && !p.ps)) { p.release(); error = "shader object creation failed"; return false; }
 
     out.release();
     out = p;

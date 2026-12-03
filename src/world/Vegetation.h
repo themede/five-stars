@@ -26,6 +26,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <string>
 #include <vector>
 #include "../core/Math.h"
 #include "Wind.h"
@@ -61,6 +62,13 @@ struct VegetationSettings {
     float updateRange  = 72.0f;     // sway is only stepped this close to the camera
     float drawRange    = 88.0f;
     int   maxPlants    = 520;
+};
+
+// What the last scene pass drew. A readout for the panel and the viewer.
+struct VegetationStats {
+    uint32_t draws = 0;
+    uint32_t instances = 0;
+    uint64_t triangles = 0;
 };
 
 class Vegetation {
@@ -104,10 +112,25 @@ public:
     float maxBend() const { return m_maxBend; }
 
     // ---- rendering --------------------------------------------------------
+    // The meshes and the atlases come from assets/city/trees, grown and painted
+    // by tools/city_trees. If they are missing nothing is drawn and lastError()
+    // says why; the simulation does not care.
     bool createMeshes(Renderer& r);
     void releaseMeshes();
-    void setLeafSurface(const SurfaceTexture* s) { m_leafSurf = s; }
-    void setBarkSurface(const SurfaceTexture* s) { m_barkSurf = s; }
+    bool reloadShaders(Renderer& r);           // tree.hlsl, for the hot reload key
+    void setAssetRoot(const std::string& dir) { m_assetRoot = dir; }   // ends in a slash
+    const std::string& lastError() const { return m_error; }
+    const VegetationStats& stats() const;
+
+    // A young tree in a pavement pit, stakes, grille and all. Only a picture: it
+    // is not in count(), the wind does not see it and nothing collides with it.
+    int  addStreetTree(const Vec3& at, float yaw);
+    void clearStreetTrees() { m_street.clear(); }
+    int  streetTrees() const { return (int)m_street.size(); }
+
+    // Kept for the callers; the plants bring their own painted sets now.
+    void setLeafSurface(const SurfaceTexture*) {}
+    void setBarkSurface(const SurfaceTexture*) {}
     void draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const;
     void debugDraw(Renderer& r) const;
 
@@ -124,15 +147,17 @@ private:
     float stillDepth(float x, float z) const;
     bool  tryAdd(PlantKind k, float x, float z, float yaw);
     void  addHedgeRow(float x, float z);
+    void  buildLooks() const;                   // VegetationRender.cpp
 
     const Water*   m_water = nullptr;
     const WalkNet* m_walk = nullptr;
     std::vector<KeepOut> m_keep;
     std::vector<Plant>   m_plants;
+    std::vector<Plant>   m_street;             // pictures only, see addStreetTree
+    std::string m_assetRoot;
+    std::string m_error;
     uint32_t m_rng = 1u;
     float    m_maxBend = 0.0f;
-    const SurfaceTexture* m_leafSurf = nullptr;
-    const SurfaceTexture* m_barkSurf = nullptr;
 
     // GPU meshes live in VegetationRender.cpp so a headless test never sees D3D.
     struct Draw;

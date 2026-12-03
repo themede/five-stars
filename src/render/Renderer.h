@@ -32,6 +32,7 @@
 #include "Textures.h"
 #include "SSAO.h"
 #include "Shadows.h"
+#include "GpuProfiler.h"
 
 namespace pm {
 
@@ -129,6 +130,17 @@ struct Material {
     // Radiance the surface emits on its own. Unbounded on purpose: a lamp that
     // is meant to bloom has to sit well above white before the threshold sees it.
     float   emissive       = 0.0f;
+    // ---- foliage and grilles, all off by default ----
+    // Alpha test against the bound surface's colour alpha, in every pass. Zero
+    // is off and costs nothing.
+    float   alphaCut       = 0.0f;
+    // Light let through from behind: a leaf, an awning, a paper lamp. 0..1.
+    float   translucency   = 0.0f;
+    // Metres of sway at the top of an instanced mesh, driven by the weather
+    // wind. Height above the instance origin is the weight. Instanced draws only.
+    float   sway           = 0.0f;
+    // Draw both sides, with the normal turned towards the viewer.
+    bool    twoSided       = false;
 };
 
 namespace Materials {
@@ -159,7 +171,59 @@ struct GpuMesh {
     ID3D11Buffer* ib = nullptr;
     uint32_t indexCount = 0;
     uint32_t stride = 0;
+    // Bounding sphere in mesh space, filled in by createSkinMesh and
+    // createSimpleMesh. A negative radius means "unknown" and is never culled,
+    // which is what a mesh put together by hand gets.
+    Vec3  boundsCenter;
+    float boundsRadius = -1.0f;
     void release();
+};
+
+// ------------------------------------------------------------- instancing ---
+// One copy of a mesh. The world matrix is stored as three rows of a 3x4 (the
+// transposed upper part of the engine's Mat4), so an instance is 64 bytes.
+struct InstanceData {
+    float row0[4] = { 1, 0, 0, 0 };
+    float row1[4] = { 0, 1, 0, 0 };
+    float row2[4] = { 0, 0, 1, 0 };
+    float tint[4] = { 1, 1, 1, 0 };   // rgb multiplies the colour, w is the module's own
+    static InstanceData from(const Mat4& world, const Vec3& tint = Vec3(1, 1, 1),
+                             float user = 0.0f);
+    Vec3 origin() const { return Vec3(row0[3], row1[3], row2[3]); }
+};
+
+// A batch that does not change from frame to frame. Keeps a copy on the CPU so
+// that a batch half outside the pass can be culled copy by copy.
+struct GpuInstances {
+    ID3D11Buffer* vb = nullptr;
+    std::vector<InstanceData> cpu;
+    Vec3  boundsCenter;              // over the instance origins
+    float boundsRadius = 0.0f;
+    float maxScale = 1.0f;
+    uint32_t count() const { return (uint32_t)cpu.size(); }
+    void release();
+};
+
+// ------------------------------------------------------- module programs ----
+// Which pass the draw calls are landing in right now.
+enum class RenderPass : int { None = 0, Shadow, SpotShadow, PointShadow, Prepass, Scene };
+
+// A module's own shaders for the three kinds of pass. Registered once, compiled
+// then and again on F5, and selected with setProgram() exactly like a material.
+// shaders/passes.hlsli says what each entry point has to produce.
+struct ShaderProgramDesc {
+    const wchar_t* file = nullptr;          // file name inside the shaders folder
+    const char* vsScene   = "VSMain";
+    const char* psScene   = "PSMain";
+    const char* vsPrepass = "VSPrepass";    // null = not in the prepass
+    const char* psPrepass = "PSPrepass";
+    const char* vsShadow  = "VSShadow";     // null = casts no shadow
+    const char* psShadow  = nullptr;        // null = depth only, no pixel shader
+    // Null = SimpleVertex, plus InstanceData in slot 1 when `instanced`.
+    const D3D11_INPUT_ELEMENT_DESC* layout = nullptr;
+    uint32_t layoutCount = 0;
+    bool instanced = false;
+    bool twoSided  = false;
 };
 
 // ------------------------------------------------------- frame constants ----
@@ -207,6 +271,9 @@ struct WaterConstants {
 
 class Renderer {
 public:
+    Renderer();
+    ~Renderer();
+
     bool init(HWND hwnd, int width, int height, int maxSamples = 4);
     void shutdown();
     void resize(int width, int height);
@@ -296,6 +363,48 @@ public:
                     float gridAmount = 0.0f);
     void drawGround(const GpuMesh& mesh);
 
+    // ---- instancing: many copies of one mesh in one draw, in every pass ----
+    // Takes the material, surface and program a drawStatic would take. Copies
+    // outside the current pass are dropped here, so a module does not have to
+    // know about cascades and cube faces.
+    GpuInstances createInstances(const std::vector<InstanceData>& inst);
+    void drawStaticInstanced(const GpuMesh& mesh, const GpuInstances& inst, bool shadowPass);
+    // The same for copies that move: streamed through a ring buffer.
+    void drawStaticInstanced(const GpuMesh& mesh, const InstanceData* inst, uint32_t count,
+                             bool shadowPass);
+    void drawStaticInstanced(const GpuMesh& mesh, const std::vector<Mat4>& worlds,
+                             const Vec3& tint, bool shadowPass);
+
+    // ---- a module's own shaders ----
+    // Returns a handle, or -1 with lastError() set.
+    int  registerProgram(const ShaderProgramDesc& desc);
+    // Applies to the draws that follow until setProgram(-1).
+    void setProgram(int program) { m_program = program; }
+    int  program() const { return m_program; }
+    // For a module that issues its own Draw through context(): binds shaders,
+    // layout and states of that program for the current pass. False = this
+    // program does not draw in this pass.
+    bool bindProgram(int program);
+
+    // ---- the current pass, for level of detail and culling ----
+    RenderPass pass() const { return m_pass; }
+    // False while this pass is being skipped this frame (a far cascade keeping
+    // last frame's map). Draw calls are ignored anyway; asking first saves the
+    // module walking its lists.
+    bool passActive() const { return !m_passSkip; }
+    // Is a sphere inside the pass being drawn? In a shadow pass also false for
+    // a caster too small to fill a texel.
+    bool visible(const Vec3& center, float radius) const;
+    bool visibleBox(const Vec3& mn, const Vec3& mx) const;
+    // World size of one shadow texel in this pass, 0 outside shadow passes.
+    float passTexel() const { return m_passTexel; }
+    const Vec3& cameraPos() const { return m_camPos; }
+    uint32_t frameIndex() const { return m_frameCounter; }
+
+    // ---- timings: GPU and CPU milliseconds, draws and triangles per pass ----
+    const GpuProfiler& profiler() const { return m_profiler; }
+    GpuProfiler&       profiler()       { return m_profiler; }
+
     // The sea surface. Transparent, drawn after everything opaque and NOT part
     // of the depth prepass: the water shader reads the prepass depth to find out
     // how much water the light had to travel through, which it could not do if
@@ -336,6 +445,69 @@ public:
 
 private:
     using Program = GpuProgram;
+
+    struct CustomProgram;
+    struct Motion;
+
+    // Everything a draw has to decide before it touches the GPU.
+    bool cullMesh(const GpuMesh& mesh, const Mat4& world) const;
+    void setPassFrustum(const Mat4& viewProj, bool dropNear);
+    void beginPass(RenderPass p, GpuPass timer);
+    void uploadObject(const Mat4& world, const Vec3& tint, float tintW, bool depthOnly);
+    void drawIndexed(const GpuMesh& mesh, ID3D11VertexShader* vs, ID3D11PixelShader* ps,
+                     ID3D11InputLayout* il, ID3D11Buffer* instVB, uint32_t instCount,
+                     uint32_t instFirst, bool twoSided, bool noWrite);
+    bool compileCustom(CustomProgram& c);
+    ID3D11Buffer* streamInstances(const InstanceData* data, uint32_t count, uint32_t& first);
+    uint32_t cullInstances(const GpuMesh& mesh, const InstanceData* src, uint32_t count,
+                           std::vector<InstanceData>& out) const;
+    void drawInstancedBuffer(const GpuMesh& mesh, ID3D11Buffer* vb, uint32_t first,
+                             uint32_t count, bool shadowPass);
+    bool depthOnlyPass(bool shadowPass) const;
+    Mat4 previousWorld(const GpuMesh& mesh, const Mat4& world);
+    void uploadPreviousBones(const GpuMesh& mesh);
+
+    RenderPass m_pass = RenderPass::None;
+    bool   m_passSkip = false;
+    float  m_passTexel = 0.0f;
+    float  m_planes[6][4] = {};
+    int    m_planeCount = 0;
+    Vec3   m_camPos;
+    uint32_t m_frameCounter = 0;
+    int    m_program = -1;
+    std::vector<CustomProgram> m_custom;
+    GpuProfiler m_profiler;
+    Motion*     m_motion = nullptr;      // last frame's transforms, for velocity
+
+
+    // A cascade that is not redrawn this frame keeps the matrix it was drawn
+    // with, so what is sampled always matches what is in the map.
+    struct CascadeSlot {
+        Mat4  viewProj;
+        float texel = 0.0f;
+        float depth = 1.0f;
+        Vec3  center;
+        float radius = 0.0f;
+        bool  drawn  = false;
+        bool  redraw = true;
+    };
+    CascadeSlot m_cascadeSlot[kShadowCascades];
+
+    Program m_progGroundInst, m_progGroundCut, m_progGroundInstCut;
+    Program m_progPrepassInst, m_progPrepassStaticCut, m_progPrepassInstCut;
+    Program m_progShadowInst, m_progShadowStaticCut, m_progShadowInstCut;
+
+    ID3D11Buffer* m_instRing = nullptr;
+    uint32_t      m_instRingSize = 0, m_instRingPos = 0;
+    ID3D11Buffer* m_cbObjectSmall = nullptr;   // world only, for opaque shadow casters
+    ID3D11Buffer* m_cbPrevBones = nullptr;
+    Mat4          m_bonesCopy[kMaxBones];
+    int           m_bonesCount = 0;
+    Mat4          m_frameViewProj = Mat4::identity();
+    Mat4          m_prevWorldForDraw = Mat4::identity();
+    std::vector<InstanceData> m_instScratch;
+    ID3D11RasterizerState* m_rsShadowTwoSided = nullptr;
+    ID3D11BlendState*      m_bsAlphaKeepA = nullptr;
 
     bool createSwapChainResources();
     void releaseSwapChainResources();

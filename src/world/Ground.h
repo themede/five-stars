@@ -128,6 +128,11 @@ public:
     void addPath(float x0, float z0, float x1, float z1);
     void clearPaths() { m_paths.clear(); }
 
+    // The same rectangles, for whoever draws them (world/Terrain).
+    struct Area { float x0, z0, x1, z1; };
+    const std::vector<Area>& lawns() const { return m_lawns; }
+    const std::vector<Area>& paths() const { return m_paths; }
+
     const Water*   water() const { return m_water; }
     const WalkNet* walk()  const { return m_walk; }
     const RoadNet* roads() const { return m_roads; }
@@ -155,9 +160,8 @@ private:
     const WalkNet* m_walk  = nullptr;
     const RoadNet* m_roads = nullptr;
 
-    struct Lawn { float x0, z0, x1, z1; };
-    std::vector<Lawn> m_lawns;
-    std::vector<Lawn> m_paths;
+    std::vector<Area> m_lawns;
+    std::vector<Area> m_paths;
 };
 
 } // namespace pm

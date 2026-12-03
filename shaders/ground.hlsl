@@ -1,14 +1,6 @@
 // Ground plane with a procedural, derivative-antialiased grid.
 #include "pbr.hlsli"
-
-struct VSIn
-{
-    float3 pos : POSITION;
-    float3 nrm : NORMAL;
-    float3 col : COLOR;
-    float2 uv  : TEXCOORD1;   // metres across the surface
-    float4 tan : TANGENT;
-};
+#include "passes.hlsli"
 
 struct VSOut
 {
@@ -20,7 +12,7 @@ struct VSOut
     float4 tan  : TEXCOORD4;
 };
 
-VSOut VSMain(VSIn i)
+VSOut VSMain(PMVertex i)
 {
     VSOut o;
     float3 wp = mul(float4(i.pos, 1.0), gWorld).xyz;
@@ -47,6 +39,22 @@ VSOut VSMain(VSIn i)
     return o;
 }
 
+// The same vertex, placed by its instance instead of by gWorld.
+VSOut VSInst(PMVertex i, PMInstance inst)
+{
+    VSOut o;
+    float3 wp = instancePoint(inst, i.pos);
+    wp = swayPoint(wp, instanceOrigin(inst), gFx.z, gCamPos.w);
+    o.wpos = wp;
+    o.nrm  = normalize(instanceVector(inst, i.nrm));
+    o.col  = i.col * inst.tint.rgb;
+    o.uv   = surfaceUv(i.uv, i.nrm, i.tan, instanceBasis(inst));
+    float3 tW = instanceVector(inst, i.tan.xyz);
+    o.tan  = float4(tW / max(length(tW), 1e-6), i.tan.w < 0.0 ? -1.0 : 1.0);
+    o.clip = mul(float4(wp, 1.0), gViewProj);
+    return o;
+}
+
 // Antialiased line mask with period `period` and half-width `width` (world units).
 float gridMask(float2 p, float period, float width)
 {
@@ -56,9 +64,10 @@ float gridMask(float2 p, float period, float width)
     return saturate(max(m.x, m.y));
 }
 
-float4 PSMain(VSOut i) : SV_Target
+float4 shadeStatic(VSOut i, bool front)
 {
     float3 N = normalize(i.nrm);
+    if (gFx.w > 0.5 && !front) N = -N;
     float2 p = i.wpos.xz;
 
     // distance based fade so the grid does not alias into noise far away
@@ -146,5 +155,20 @@ float4 PSMain(VSOut i) : SV_Target
     c += base * gDetailParams.w;
 
     c = applyFog(c, i.wpos);
-    return float4(c, 1.0);
+    return float4(c, packReflect(roughness, metallic));
+}
+
+float4 PSMain(VSOut i, bool front : SV_IsFrontFace) : SV_Target
+{
+    return shadeStatic(i, front);
+}
+
+// The prepass already wrote the depth of what survives the cut, so the test can
+// run before this shader does - which is the whole saving on a tree's worth of
+// overlapping leaves.
+[earlydepthstencil]
+float4 PSMainCut(VSOut i, bool front : SV_IsFrontFace) : SV_Target
+{
+    clip(surfaceAlpha(i.uv) - gFx.x);
+    return shadeStatic(i, front);
 }

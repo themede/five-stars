@@ -22,9 +22,11 @@ constexpr int kVehicleLocatorMax = 28;
 inline Vec3 vehicleLocatorColor() { return Vec3(0.95f, 0.30f, 0.88f); }
 
 // A hatch and a van have a second row. A sports car that sits on the road
-// does not, even when the body is long enough to look like it might.
+// does not, even when the body is long enough to look like it might - and what
+// is behind the driver of a box truck is a box.
 inline bool chassisHasRearSeats(const ChassisSpec& spec) {
-    return spec.bodyHeight >= 1.35f && spec.bodyLength >= 4.20f;
+    return spec.bodyHeight >= 1.35f && spec.bodyHeight < 2.80f &&
+           spec.bodyLength >= 4.00f;
 }
 
 // ---- shared layout (body space, CG origin) --------------------------------

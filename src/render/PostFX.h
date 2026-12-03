@@ -16,11 +16,12 @@
 #pragma once
 #include "ShaderUtil.h"
 #include "../core/Math.h"
+#include "GpuProfiler.h"
 #include <string>
 
 namespace pm {
 
-enum class Tonemapper : int { ACES = 0, Hable, Reinhard, None, Count };
+enum class Tonemapper : int { ACES = 0, Hable, Reinhard, None, Natural, Count };
 const char* tonemapperName(Tonemapper t);
 
 struct PostSettings {
@@ -55,11 +56,14 @@ struct PostSettings {
     // finite time. The eye reads the absence of either as synthetic.
     bool  dof         = true;
     float focusDist   = 0.0f;    // metres; 0 = lock onto whatever is centre screen
-    float focusRange  = 9.0f;    // how fast it goes soft either side of focus
-    float maxCoc      = 0.009f;  // blur radius as a fraction of screen width
+    // The defaults are for play: the street stays readable end to end and only
+    // the far distance loses its last edge. A portrait sets its own, short ones.
+    float focusRange  = 90.0f;   // how fast it goes soft either side of focus
+    float maxCoc      = 0.0009f; // blur radius as a fraction of screen width
+    float nearBlur    = 0.7f;    // how much of that a thing in front of focus gets
 
     bool  motionBlur     = true;
-    float motionStrength = 0.6f;
+    float motionStrength = 0.40f;   // shutter, as a fraction of the frame
 
     // ---- screen space reflections ----
     // Only worth it on smooth surfaces: rough ones would need a prefiltered
@@ -80,10 +84,12 @@ struct PostSettings {
     float taaFeedback = 0.94f;   // how much of the history survives a frame
 
     // ---- output ----
-    Tonemapper tonemap = Tonemapper::ACES;
-    float contrast   = 1.06f;   // around middle grey, in log2
-    float saturation = 1.05f;
-    float grain      = 0.020f;
+    Tonemapper tonemap = Tonemapper::Natural;
+    float contrast   = 1.00f;   // around middle grey, in log2
+    float saturation = 0.96f;
+    float grain      = 0.008f;
+    float sharpen    = 0.55f;   // gives back what TAA softened, 0..1
+    float vignette   = 0.16f;   // light lost in the corners, 0..1
     bool  dither     = true;    // triangular noise, kills 8 bit banding
 };
 
@@ -107,6 +113,9 @@ public:
     // The geometry buffer from the depth prepass (world normal, linear depth).
     // Depth of field and motion blur both need it; without it they switch off.
     void setGeometry(ID3D11ShaderResourceView* geo) { m_geometry = geo; }
+    // Where every pixel was last frame, in uv, from the same prepass.
+    void setVelocity(ID3D11ShaderResourceView* vel) { m_velocity = vel; }
+    void setProfiler(GpuProfiler* p) { m_profiler = p; }
     // Last frame's view-projection, for the reprojection motion blur.
     void setCamera(const Mat4& prevViewProj, const Mat4& curViewProj, const Vec3& camPos,
                    const Vec3& fwd, const Vec3& right, const Vec3& up,
@@ -203,6 +212,9 @@ private:
     int                       m_workCur = -1;   // -1 = still the resolved copy
 
     ID3D11ShaderResourceView* m_geometry = nullptr;
+    ID3D11ShaderResourceView* m_velocity = nullptr;
+    GpuProfiler*              m_profiler = nullptr;
+    void mark(GpuPass p) { if (m_profiler) m_profiler->begin(p); }
     ID3D11Buffer*             m_cbCamera = nullptr;
     Mat4  m_prevViewProj = Mat4::identity();
     Mat4  m_curViewProj  = Mat4::identity();

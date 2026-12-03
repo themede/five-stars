@@ -51,6 +51,9 @@ struct SuspensionSpec {
     float antiRollFront = 0.45f;  // roll bar rate, as a fraction of the corner rate
     float antiRollRear  = 0.28f;
     float bumpStopRate  = 14.0f;  // multiplier on the rate past `travel`
+    float dampFront     = 1.0f;   // damping of one axle on its own. A pair of
+    float dampRear      = 1.0f;   // cart springs with nothing in the bed is a
+                                  // rear axle at half of this, and it hops.
 };
 
 // ------------------------------------------------------------------ tyre ----
@@ -67,6 +70,22 @@ struct TyreSpec {
     float relaxLat   = 0.45f;   // relaxation length, m: lateral force needs
                                 // rolling distance to build, not just time
     float rollResist = 0.014f;
+
+    // One end of the car on different rubber. Rear above front is a car that
+    // ploughs; rear below front is one that has to be driven.
+    float gripFront  = 1.0f;    // multipliers on mu
+    float gripRear   = 1.0f;
+    float gripLong   = 1.0f;    // along the wheel only: a tread block holds
+                                // better end on than it does across, which is
+                                // why a car stops in less than it corners.
+
+    // How much of the slip is ONE slip. At 0 the tyre is asked for drive and
+    // for cornering separately and only the total is capped, so a wheel
+    // spinning at three times road speed still corners at most of its grip. At
+    // 1 the force points along the slip and nowhere else: light the tyre up
+    // and there is nothing left to hold the tail with. Between the two is how
+    // much warning the driver gets.
+    float combined   = 0.0f;
 };
 
 // --------------------------------------------------------------- chassis ----
@@ -83,6 +102,11 @@ struct ChassisSpec {
     float bodyHeight  = 1.42f;
     float groundClearance = 0.17f;  // the collision box starts here, not at the
                                     // ground: below it the wheels do the work
+    float bodyOffsetZ = 0.0f;    // middle of that box, relative to the CG. The
+                                 // CG follows the weight and the bumpers follow
+                                 // the sheet metal: a mid engined car carries
+                                 // its box well ahead of the CG, a saloon well
+                                 // behind it.
     float rollInertiaScale = 0.70f;  // mass sits low, not spread like a box
 
     float steerMax     = 35.0f * DEG2RAD;  // inner wheel, at a standstill
@@ -109,6 +133,13 @@ struct ChassisSpec {
     float tcsSlip = 0.20f;        // slip ratio that trips TCS
     float escYaw   = 0.18f;       // rad/s of yaw error before ESC bites
     float escBrake = 0.40f;       // extra brake, as a fraction of brakeTorque
+    float escCut   = 0.0f;        // and how much of the pedal it takes away
+                                  // while it is at it. A foot held flat in a
+                                  // slide is most of why the slide goes on.
+
+    float speedLimit     = 0.0f;  // m/s where the pedal fades out, 0 = only the
+                                  // air says no. A governed van, a gentleman's
+                                  // agreement - never more than a lift.
 
     float dragArea       = 0.68f; // Cd * A, m^2
     float downforceFront = 0.05f; // Cl * A at the front axle
@@ -122,6 +153,10 @@ struct ChassisSpec {
 
     SuspensionSpec sus;
     TyreSpec       tyre;
+
+    // Where the bumpers really are, along z from the CG.
+    float noseZ() const { return bodyOffsetZ + bodyLength * 0.5f; }
+    float tailZ() const { return bodyOffsetZ - bodyLength * 0.5f; }
 };
 
 ChassisSpec carChassis(CarKind k);
@@ -433,6 +468,7 @@ private:
     float m_absHold[WheelCount] = {};
     float m_tcsCut[WheelCount]  = {};
     float m_escBrake[WheelCount]= {};
+    float m_escDemand = 0.0f;        // how hard ESC is working, 0..1
     bool  m_absLit = false, m_tcsLit = false, m_escLit = false;
 };
 

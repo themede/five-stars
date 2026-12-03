@@ -119,6 +119,23 @@ bool SSAO::createTargets(int width, int height) {
         m_dev->CreateShaderResourceView(m_flatTex, nullptr, &m_flatSRV);
     }
 
+    // ---- velocity ----
+    for (int i = 0; i < (m_samples > 1 ? 2 : 1); ++i) {
+        D3D11_TEXTURE2D_DESC td = {};
+        td.Width = (UINT)m_width; td.Height = (UINT)m_height;
+        td.MipLevels = td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R16G16_FLOAT;
+        td.SampleDesc.Count = i == 0 ? (UINT)m_samples : 1u;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        ID3D11Texture2D** tex = i == 0 ? &m_velTex : &m_velFlatTex;
+        if (FAILED(m_dev->CreateTexture2D(&td, nullptr, tex))) {
+            m_err = "ssao: velocity target creation failed"; return false;
+        }
+        m_dev->CreateRenderTargetView(*tex, nullptr, i == 0 ? &m_velRTV : &m_velFlatRTV);
+        m_dev->CreateShaderResourceView(*tex, nullptr, i == 0 ? &m_velSRV : &m_velFlatSRV);
+    }
+
     // ---- AO and its blurred copy ----
     for (int i = 0; i < 2; ++i) {
         ID3D11Texture2D** tex = i == 0 ? &m_aoTex : &m_blurTex;
@@ -144,6 +161,8 @@ bool SSAO::createTargets(int width, int height) {
 void SSAO::releaseTargets() {
     safeRelease(m_gbufRTV); safeRelease(m_gbufSRV); safeRelease(m_gbufTex);
     safeRelease(m_flatRTV); safeRelease(m_flatSRV); safeRelease(m_flatTex);
+    safeRelease(m_velRTV);  safeRelease(m_velSRV);  safeRelease(m_velTex);
+    safeRelease(m_velFlatRTV); safeRelease(m_velFlatSRV); safeRelease(m_velFlatTex);
     safeRelease(m_aoRTV);   safeRelease(m_aoSRV);   safeRelease(m_aoTex);
     safeRelease(m_blurRTV); safeRelease(m_blurSRV); safeRelease(m_blurTex);
 }
@@ -156,13 +175,18 @@ bool SSAO::resize(int width, int height) {
 
 bool SSAO::reloadShaders() {
     const std::wstring path = m_shaderDir + L"ao.hlsl";
-    GpuProgram res, ao, blur;
+    GpuProgram res, resVel, ao, blur;
     if (m_samples > 1 &&
         !compileGpuProgram(m_dev, path, "VSFullscreen", "PSResolve", nullptr, 0, res, m_err)) return false;
+    if (m_samples > 1 &&
+        !compileGpuProgram(m_dev, path, "VSFullscreen", "PSResolveVelocity", nullptr, 0, resVel, m_err)) return false;
     if (!compileGpuProgram(m_dev, path, "VSFullscreen", "PSMain", nullptr, 0, ao,   m_err)) return false;
     if (!compileGpuProgram(m_dev, path, "VSFullscreen", "PSBlur", nullptr, 0, blur, m_err)) return false;
 
-    if (m_samples > 1) { m_progResolve.release(); m_progResolve = res; }
+    if (m_samples > 1) {
+        m_progResolve.release();    m_progResolve = res;
+        m_progResolveVel.release(); m_progResolveVel = resVel;
+    }
     m_progAO.release();   m_progAO   = ao;
     m_progBlur.release(); m_progBlur = blur;
     m_err.clear();
@@ -172,7 +196,7 @@ bool SSAO::reloadShaders() {
 void SSAO::shutdown() {
     releaseTargets();
     safeRelease(m_whiteSRV); safeRelease(m_whiteTex);
-    m_progResolve.release(); m_progAO.release(); m_progBlur.release();
+    m_progResolve.release(); m_progResolveVel.release(); m_progAO.release(); m_progBlur.release();
     safeRelease(m_cb); safeRelease(m_rs); safeRelease(m_dsOff);
     safeRelease(m_bsOpaque); safeRelease(m_samp);
     m_dev = nullptr; m_ctx = nullptr;
@@ -247,7 +271,9 @@ void SSAO::compute() {
     float bf[4] = { 0, 0, 0, 0 };
     m_ctx->OMSetBlendState(m_bsOpaque, bf, 0xFFFFFFFF);
     m_ctx->PSSetSamplers(1, 1, &m_samp);
-    m_ctx->PSSetConstantBuffers(6, 1, &m_cb);
+    // Not slot 6: that one is the sea's, and leaving these constants in it told
+    // every shader of the scene pass that the camera was partly under water.
+    m_ctx->PSSetConstantBuffers(10, 1, &m_cb);
     setConstants();
 
     // ---- 1. flatten the multisampled prepass ----
@@ -257,6 +283,8 @@ void SSAO::compute() {
     if (m_samples > 1) {
         m_ctx->PSSetShaderResources(3, 1, &m_gbufSRV);
         pass(m_flatRTV, m_width, m_height, m_progResolve);
+        m_ctx->PSSetShaderResources(3, 1, &m_velSRV);
+        pass(m_velFlatRTV, m_width, m_height, m_progResolveVel);
         m_ctx->PSSetShaderResources(3, 1, &none);
     }
     ID3D11ShaderResourceView* geo = geometrySRV();

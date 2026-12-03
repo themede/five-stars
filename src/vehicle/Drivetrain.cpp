@@ -65,6 +65,25 @@ GearboxSpec gearboxSpec(GearboxKind k) {
         g.shiftTime = 0.0f;
         break;
 
+    case GearboxKind::Auto6:
+        g.name = "6 speed automatic"; g.gearCount = 6;
+        setRatios(g, { 0.0f, 4.05f, 2.55f, 1.75f, 1.25f, 0.95f, 0.75f });
+        g.reverse = 3.60f; g.finalDrive = 3.90f; g.efficiency = 0.87f;
+        g.inertia = 0.032f;
+        g.shiftTime = 0.45f; g.shiftCut = 0.40f; g.automatic = true;
+        g.upshiftRpm = 5900.0f; g.downshiftRpm = 1150.0f;
+        g.shiftHold = 0.80f; g.downshiftSport = 0.55f;
+        break;
+
+    case GearboxKind::Robot6:
+        g.name = "6 speed automated manual"; g.gearCount = 6;
+        setRatios(g, { 0.0f, 3.90f, 2.28f, 1.46f, 1.02f, 0.77f, 0.62f });
+        g.reverse = 3.60f; g.finalDrive = 4.20f;
+        g.shiftTime = 0.55f; g.shiftCut = 0.85f; g.automatic = true;
+        g.upshiftRpm = 3900.0f; g.downshiftRpm = 1150.0f;
+        g.shiftHold = 0.70f; g.downshiftSport = 0.45f;
+        break;
+
     default: break;
     }
     return g;
@@ -73,49 +92,110 @@ GearboxSpec gearboxSpec(GearboxKind k) {
 // ------------------------------------------------------------- car specs ----
 const char* carName(CarKind k) {
     static const char* names[] = { "Hatchback", "HotHatch", "Sports", "Muscle",
-                                   "Rally", "Van", "EV" };
+                                   "Rally", "Van", "EV", "Sedan", "Executive",
+                                   "Estate", "SUV", "Pickup", "Taxi", "Police",
+                                   "Minibus", "BoxTruck" };
     int i = (int)k;
     return (i >= 0 && i < (int)CarKind::Count) ? names[i] : "?";
+}
+
+// What a converter has become since: it gets the car off the line and then it
+// is a clutch, in every gear and with the foot anywhere.
+static void modernAuto(PowertrainSpec& p) {
+    p.coupling = CouplingKind::Converter;
+    p.converter.lockupMinGear = 1;
+    p.converter.lockupSR = 0.70f;
+    p.converter.lockupTime = 0.10f;
+    p.converter.lockupPedal = 1.1f;
+    p.converter.lockupMinRpm = 1800.0f;
+    p.converter.lockupCapacity = 2.8f;
+}
+
+// The same diesel block in four sizes. `nm` is the naturally aspirated peak: the
+// turbo puts another two thirds on top of it.
+//
+// None of them is mated to a plain manual. The hand that works one of those pulls
+// the lever by the petrol tacho, and a hand that waits for 6400 never leaves first
+// on an engine that stops at 4600.
+static EngineSpec dieselTuned(const char* name, float nm, float inertia) {
+    EngineSpec e = engineSpec(EngineKind::Diesel);
+    e.name = name;
+    e.peakTorque = nm;
+    e.inertia = inertia;
+    return e;
 }
 
 PowertrainSpec carSpec(CarKind k) {
     PowertrainSpec p;
     switch (k) {
     case CarKind::Hatchback:
+        // Enough engine for a city and not one horse more: it has to be rowed.
         p.engine  = engineSpec(EngineKind::InlineFour);
-        p.gearbox = gearboxSpec(GearboxKind::Manual6);
+        p.engine.name = "1.5 I4";
+        p.engine.peakTorque = 152.0f; p.engine.inertia = 0.15f;
+        p.engine.frictionNm = 7.0f;   p.engine.frictionPerRad = 0.010f;
+        p.engine.pumpingNm = 30.0f;
+        p.gearbox = gearboxSpec(GearboxKind::Manual5);
+        p.gearbox.shiftTime = 0.34f;
         p.layout  = DriveLayout::FWD;
+        p.clutch.engageTime = 0.14f;
+        p.clutch.launchRpm = 1300.0f;
         break;
 
     case CarKind::HotHatch:
         p.engine  = engineSpec(EngineKind::HotHatch);
+        p.engine.peakTorque = 215.0f; p.engine.spoolTime = 0.34f;
         p.gearbox = gearboxSpec(GearboxKind::DSG7);
+        // Long first and second: the front tyres are the limit in both, and a
+        // shorter gear would only be more smoke.
+        setRatios(p.gearbox, { 0.0f, 3.10f, 2.16f, 1.58f, 1.21f, 0.97f, 0.80f, 0.66f });
+        p.gearbox.finalDrive = 3.95f;
         p.layout  = DriveLayout::FWD;
         p.frontDiff.kind = DiffKind::LSD;
+        p.frontDiff.coastLock = 0.05f;      // open on the overrun: the lift has
+                                            // to be able to turn it in
+        p.clutch.launchRpm = 2500.0f;
+        p.clutch.engageTime = 0.08f; p.clutch.capacity = 2.5f;
         break;
 
     case CarKind::Sports:
         p.engine  = engineSpec(EngineKind::V6Turbo);
+        p.engine.peakTorque = 254.0f;
+        p.engine.inertia = 0.17f;           // light flywheel, it snaps up
+        p.engine.spoolTime = 0.26f;
         p.gearbox = gearboxSpec(GearboxKind::Manual6);
         p.gearbox.finalDrive = 3.55f;
+        p.gearbox.shiftTime = 0.18f;
         p.layout  = DriveLayout::RWD;
         p.rearDiff.kind = DiffKind::LSD;
         p.rearDiff.powerLock = 0.45f;
-        p.clutch.capacity = 1.7f;
+        p.clutch.capacity = 2.6f;           // held against the boosted torque
+        p.clutch.engageTime = 0.08f;
+        p.clutch.launchRpm = 3000.0f;
         break;
 
     case CarKind::Muscle:
         p.engine   = engineSpec(EngineKind::V8Muscle);
+        p.engine.name = "6.6 V8";
+        p.engine.peakTorque = 650.0f;
         p.gearbox  = gearboxSpec(GearboxKind::Auto8);
+        p.gearbox.finalDrive = 3.30f;
+        p.gearbox.shiftTime = 0.28f; p.gearbox.downshiftSport = 0.55f;
+        p.gearbox.kickdown = 1.1f;          // there is always enough in this one
         p.layout   = DriveLayout::RWD;
-        p.coupling = CouplingKind::Converter;
+        modernAuto(p);
+        p.converter.lockupMinGear = 3;      // slipping in the first two: the
+                                            // stall is half of the burnout
         p.rearDiff.kind = DiffKind::LSD;
+        p.rearDiff.preload = 60.0f;         // both rears go together
+        p.rearDiff.powerLock = 0.55f;
         break;
 
     case CarKind::Rally:
         p.engine  = engineSpec(EngineKind::HotHatch);
         p.engine.name = "2.0 turbo, anti lag";
-        p.engine.boostMax = 1.45f; p.engine.spoolTime = 0.28f;
+        p.engine.peakTorque = 205.0f;
+        p.engine.boostMax = 1.55f; p.engine.spoolTime = 0.24f;
         p.engine.antiLag = 1.0f;
         p.engine.limiterRpm = 7200.0f; p.engine.redlineRpm = 7000.0f;
         p.gearbox = gearboxSpec(GearboxKind::Close6);
@@ -123,23 +203,137 @@ PowertrainSpec carSpec(CarKind k) {
         p.frontSplit = 0.40f;
         p.frontDiff.kind = DiffKind::LSD;
         p.rearDiff.kind  = DiffKind::Locked;
-        p.clutch.capacity = 2.0f; p.clutch.engageTime = 0.12f;
+        p.clutch.capacity = 2.8f; p.clutch.engageTime = 0.08f;
+        p.clutch.launchRpm = 3600.0f;
         break;
 
     case CarKind::Van:
-        p.engine  = engineSpec(EngineKind::Diesel);
-        p.gearbox = gearboxSpec(GearboxKind::Manual6);
-        p.gearbox.finalDrive = 4.40f;
+        p.engine  = dieselTuned("2.0 TDI", 250.0f, 0.34f);
+        p.gearbox = gearboxSpec(GearboxKind::Robot6);
         p.layout  = DriveLayout::FWD;
-        p.clutch.capacity = 1.8f;
+        p.clutch.capacity = 2.4f;
+        p.clutch.engageTime = 0.12f; p.clutch.releaseTime = 0.05f;
         break;
 
     case CarKind::EV:
         p.engine   = engineSpec(EngineKind::Electric);
+        p.engine.peakTorque = 455.0f;       // two motors' worth over two axles
+        p.engine.curve.pts = { {0.0f, 1.0f}, {3800.0f, 1.0f}, {5600.0f, 0.68f},
+                               {9000.0f, 0.42f}, {12000.0f, 0.31f}, {15000.0f, 0.25f} };
+        p.engine.regenTorque = 0.30f;
         p.gearbox  = gearboxSpec(GearboxKind::Single);
         p.layout   = DriveLayout::AWD;
         p.coupling = CouplingKind::Direct;
         p.frontSplit = 0.45f;
+        break;
+
+    case CarKind::Sedan:
+        p.engine  = engineSpec(EngineKind::InlineFour);
+        p.engine.peakTorque = 222.0f;
+        p.gearbox = gearboxSpec(GearboxKind::Manual6);
+        p.gearbox.shiftTime = 0.27f;
+        p.layout  = DriveLayout::FWD;
+        p.clutch.engageTime = 0.11f;
+        p.clutch.launchRpm = 1500.0f;
+        break;
+
+    case CarKind::Executive:
+        p.engine   = engineSpec(EngineKind::V6Turbo);
+        p.engine.name = "3.0 V6 turbo";
+        p.engine.peakTorque = 280.0f;
+        p.gearbox  = gearboxSpec(GearboxKind::Auto8);
+        p.gearbox.finalDrive = 3.15f;
+        p.gearbox.upshiftRpm = 6200.0f;
+        p.gearbox.shiftTime = 0.24f;        // quick, and it hides it
+        p.layout   = DriveLayout::RWD;
+        modernAuto(p);
+        break;
+
+    case CarKind::Estate:
+        p.engine  = dieselTuned("2.0 TDI", 245.0f, 0.30f);
+        p.gearbox = gearboxSpec(GearboxKind::DSG7);
+        p.gearbox.finalDrive = 3.20f;
+        p.gearbox.upshiftRpm = 3900.0f; p.gearbox.downshiftRpm = 1150.0f;
+        p.gearbox.downshiftSport = 0.45f;
+        p.layout  = DriveLayout::FWD;
+        p.clutch.capacity = 2.4f;
+        p.clutch.engageTime = 0.10f; p.clutch.releaseTime = 0.05f;
+        break;
+
+    case CarKind::SUV:
+        p.engine   = engineSpec(EngineKind::HotHatch);
+        p.engine.name = "2.0 turbo, long stroke";
+        p.engine.peakTorque = 226.0f; p.engine.inertia = 0.24f;
+        p.gearbox  = gearboxSpec(GearboxKind::Auto8);
+        p.gearbox.finalDrive = 3.45f;
+        p.gearbox.upshiftRpm = 5800.0f;
+        p.gearbox.downshiftSport = 0.55f;
+        p.layout   = DriveLayout::AWD;
+        p.frontSplit = 0.45f;
+        modernAuto(p);
+        p.converter.capacityK = 125.0f;
+        break;
+
+    case CarKind::Pickup:
+        // A truck V8: everything it has is below four thousand.
+        p.engine   = engineSpec(EngineKind::V8Muscle);
+        p.engine.name = "5.3 V8";
+        p.engine.peakTorque = 540.0f;
+        p.engine.peakTorqueRpm = 3800.0f; p.engine.peakPowerRpm = 5200.0f;
+        p.engine.redlineRpm = 5600.0f;    p.engine.limiterRpm = 5900.0f;
+        p.gearbox  = gearboxSpec(GearboxKind::Auto8);
+        p.gearbox.finalDrive = 3.42f;
+        p.gearbox.upshiftRpm = 5200.0f;
+        p.gearbox.downshiftSport = 0.55f;
+        p.layout   = DriveLayout::RWD;      // open diff: one leg or the other
+        modernAuto(p);
+        break;
+
+    case CarKind::Taxi:
+        p.engine   = engineSpec(EngineKind::InlineFour);
+        p.engine.name = "2.0 I4, tired";
+        p.engine.peakTorque = 222.0f; p.engine.frictionNm = 12.0f;
+        p.gearbox  = gearboxSpec(GearboxKind::Auto6);
+        p.layout   = DriveLayout::FWD;
+        p.coupling = CouplingKind::Converter;
+        p.converter.capacityK = 150.0f;     // a loose one, worn looser
+        break;
+
+    case CarKind::Police:
+        p.engine   = engineSpec(EngineKind::V6Turbo);
+        p.engine.name = "3.0 V6 turbo, pursuit";
+        p.engine.peakTorque = 256.0f;
+        p.gearbox  = gearboxSpec(GearboxKind::Auto8);
+        p.gearbox.finalDrive = 3.27f;
+        p.gearbox.upshiftRpm = 6400.0f;
+        p.gearbox.shiftTime = 0.22f;
+        p.layout   = DriveLayout::AWD;
+        p.frontSplit = 0.35f;
+        modernAuto(p);
+        p.rearDiff.kind = DiffKind::LSD;
+        break;
+
+    case CarKind::Minibus:
+        p.engine  = dieselTuned("2.2 TDI", 268.0f, 0.38f);
+        p.gearbox = gearboxSpec(GearboxKind::Robot6);
+        p.gearbox.finalDrive = 4.40f;
+        p.gearbox.shiftTime = 0.60f;
+        p.layout  = DriveLayout::RWD;
+        p.clutch.capacity = 2.4f;
+        p.clutch.engageTime = 0.14f; p.clutch.releaseTime = 0.05f;
+        break;
+
+    case CarKind::BoxTruck:
+        p.engine  = dieselTuned("3.0 turbodiesel", 365.0f, 0.75f);
+        p.engine.limiterRpm = 4100.0f; p.engine.redlineRpm = 3800.0f;
+        p.engine.throttleLag = 6.0f;
+        p.gearbox = gearboxSpec(GearboxKind::Robot6);
+        p.gearbox.finalDrive = 5.10f;
+        p.gearbox.upshiftRpm = 3500.0f; p.gearbox.shiftTime = 0.75f;
+        p.gearbox.inertia = 0.06f;
+        p.layout  = DriveLayout::RWD;
+        p.clutch.capacity = 2.4f;
+        p.clutch.engageTime = 0.26f; p.clutch.releaseTime = 0.05f;
         break;
 
     default: break;
@@ -291,7 +485,7 @@ void Powertrain::autoShift(const DriveInput& in) {
 
     // Lift off and it short shifts; stand on it and it holds on to the limiter.
     float up   = lerpf(gb.upshiftRpm * 0.60f, gb.upshiftRpm, sport);
-    float down = lerpf(gb.downshiftRpm, gb.upshiftRpm * 0.70f, sport);
+    float down = lerpf(gb.downshiftRpm, gb.upshiftRpm * gb.downshiftSport, sport);
 
     if (m_gear < gb.gearCount && rpm > up) { requestShift(+1, true); return; }
 
@@ -355,7 +549,9 @@ float Powertrain::clutchEngagement(float dt, const DriveInput& in, float inputOm
         }
     }
 
-    m_engage = damp(m_engage, target, 1.0f / std::max(c.engageTime, 0.01f), dt);
+    const float time = (target < m_engage && c.releaseTime > 0.0f) ? c.releaseTime
+                                                                    : c.engageTime;
+    m_engage = damp(m_engage, target, 1.0f / std::max(time, 0.01f), dt);
     return m_engage;
 }
 
@@ -452,11 +648,12 @@ const PowertrainOut& Powertrain::update(float dt, const DriveInput& in, const Ax
             float sr = we > 1.0f ? saturate(win / we) : 0.0f;
             bool  canLock = m_gear >= m_spec.converter.lockupMinGear &&
                             m_shiftTimer <= 0.0f && sr > m_spec.converter.lockupSR &&
-                            pedal < 0.85f && m_engine.running();
+                            pedal < m_spec.converter.lockupPedal && m_engine.running() &&
+                            m_engine.rpm() >= m_spec.converter.lockupMinRpm;
             m_lockup = damp(m_lockup, canLock ? 1.0f : 0.0f,
                             1.0f / std::max(m_spec.converter.lockupTime, 0.01f), dt);
 
-            float capL = 1.4f * m_spec.engine.peakTorque * m_lockup;
+            float capL = m_spec.converter.lockupCapacity * m_spec.engine.peakTorque * m_lockup;
             float TcL  = clampf(Teq, -capL, capL);
 
             float crankLoad = lerpf(engineLoad, TcL, m_lockup);
@@ -519,13 +716,17 @@ void Powertrain::splitRear(float axleTorque, float wl, float wr, float& l, float
 void TestCar::init(CarKind k) {
     TestCarSetup s;
     switch (k) {
-    case CarKind::Hatchback: break;
+    case CarKind::Hatchback:
+        s.mass = 1120.0f; s.wheelRadius = 0.305f; s.wheelInertia = 0.75f;
+        s.drivenWeight = 0.62f; s.mu = 0.98f; s.dragArea = 0.66f;
+        s.brakeTorque = 2400.0f;
+        break;
     case CarKind::HotHatch:
         s.mass = 1420.0f; s.mu = 1.10f; s.brakeTorque = 3000.0f;
         break;
     case CarKind::Sports:
-        s.mass = 1520.0f; s.wheelRadius = 0.34f; s.wheelInertia = 1.10f;
-        s.drivenWeight = 0.55f; s.mu = 1.15f; s.dragArea = 0.62f;
+        s.mass = 1180.0f; s.wheelRadius = 0.32f; s.wheelInertia = 1.00f;
+        s.drivenWeight = 0.59f; s.mu = 1.25f; s.dragArea = 0.70f;
         s.brakeTorque = 3400.0f;
         break;
     case CarKind::Muscle:
@@ -546,6 +747,45 @@ void TestCar::init(CarKind k) {
         s.mass = 1900.0f; s.wheelRadius = 0.34f; s.wheelInertia = 1.20f;
         s.drivenWheels = 4; s.drivenWeight = 1.0f;
         s.mu = 1.05f; s.dragArea = 0.58f; s.brakeTorque = 3600.0f;
+        break;
+    case CarKind::Sedan:
+        s.mass = 1430.0f; s.drivenWeight = 0.60f; s.dragArea = 0.64f;
+        break;
+    case CarKind::Executive:
+        s.mass = 1820.0f; s.wheelRadius = 0.345f; s.wheelInertia = 1.35f;
+        s.drivenWeight = 0.48f; s.dragArea = 0.62f; s.brakeTorque = 3800.0f;
+        break;
+    case CarKind::Estate:
+        s.mass = 1530.0f; s.drivenWeight = 0.57f; s.dragArea = 0.66f;
+        s.brakeTorque = 3000.0f;
+        break;
+    case CarKind::SUV:
+        s.mass = 1920.0f; s.wheelRadius = 0.37f; s.wheelInertia = 1.70f;
+        s.drivenWheels = 4; s.drivenWeight = 1.0f;
+        s.mu = 0.98f; s.dragArea = 0.92f; s.brakeTorque = 3800.0f;
+        break;
+    case CarKind::Pickup:
+        s.mass = 2200.0f; s.wheelRadius = 0.385f; s.wheelInertia = 2.00f;
+        s.drivenWeight = 0.41f; s.mu = 0.93f; s.dragArea = 1.15f;
+        s.brakeTorque = 4000.0f;
+        break;
+    case CarKind::Taxi:
+        s.mass = 1480.0f; s.drivenWeight = 0.59f; s.mu = 0.98f; s.dragArea = 0.70f;
+        break;
+    case CarKind::Police:
+        s.mass = 1680.0f; s.wheelInertia = 1.10f;
+        s.drivenWheels = 4; s.drivenWeight = 1.0f;
+        s.mu = 1.12f; s.dragArea = 0.72f; s.brakeTorque = 4200.0f;
+        break;
+    case CarKind::Minibus:
+        s.mass = 2850.0f; s.wheelRadius = 0.35f; s.wheelInertia = 1.60f;
+        s.drivenWeight = 0.48f; s.mu = 0.85f; s.dragArea = 1.75f;
+        s.rollResist = 0.018f; s.brakeTorque = 4600.0f;
+        break;
+    case CarKind::BoxTruck:
+        s.mass = 4200.0f; s.wheelRadius = 0.385f; s.wheelInertia = 3.20f;
+        s.drivenWeight = 0.56f; s.mu = 0.80f; s.dragArea = 3.40f;
+        s.rollResist = 0.016f; s.brakeTorque = 7000.0f;
         break;
     default: break;
     }

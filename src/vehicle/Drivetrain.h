@@ -27,6 +27,9 @@ namespace pm {
 struct ClutchSpec {
     float capacity  = 1.55f;   // holding torque, as a multiple of peak torque
     float engageTime= 0.20f;   // how fast the auto clutch moves, seconds
+    float releaseTime = 0.0f;  // ... and how fast it comes out again, 0 = the
+                               // same. A foot is quicker down than up, and it
+                               // is what keeps a panic stop from stalling it.
     float bite      = 0.35f;   // pedal fraction where it starts to grab
     float lockTol   = 6.0f;    // rad/s under which it is allowed to report lock
     float launchRpm = 900.0f;  // rpm over idle it aims for on a full throttle launch
@@ -44,6 +47,15 @@ struct ConverterSpec {
     float lockupSR      = 0.85f;   // lockup clutch takes over from here up
     int   lockupMinGear = 3;
     float lockupTime    = 0.35f;
+    float lockupPedal   = 0.85f;   // foot further down than this and it opens
+                                   // again for the torque. Above 1 it never
+                                   // does: a modern box locks and stays locked,
+                                   // and that is most of why it is quicker.
+    float lockupMinRpm  = 0.0f;    // crank speed it lets go at. Anything that
+                                   // locks in first gear needs one: a locked
+                                   // converter stalls like a clutch does.
+    float lockupCapacity = 1.4f;   // holding torque, in peak torques BEFORE
+                                   // boost - a turbo wants nearer three
 };
 
 enum class CouplingKind { Clutch, Converter, Direct };   // Direct = EV, no clutch
@@ -66,10 +78,19 @@ struct GearboxSpec {
     float downshiftRpm = 1300.0f;
     float shiftHold    = 0.60f;    // minimum seconds between shifts
     float kickdown     = 0.78f;    // pedal above this asks for a lower gear
+    float downshiftSport = 0.70f;  // foot down, it drops a gear below this much
+                                   // of upshiftRpm. Has to sit under the revs an
+                                   // upshift lands on or the box goes looking
+                                   // for the gear it has just left: a wide
+                                   // ratio diesel wants 0.45.
 };
 
 enum class GearboxKind : int {
-    Manual5 = 0, Manual6, Close6, DSG7, Auto8, Bike6, Single, Count
+    Manual5 = 0, Manual6, Close6, DSG7, Auto8, Bike6, Single,
+    Auto6,      // six ratios and a lazy converter
+    Robot6,     // a manual with a robot on the lever: cheap, and every shift
+                // is a pause in the drive you can count
+    Count
 };
 GearboxSpec gearboxSpec(GearboxKind k);
 
@@ -104,13 +125,26 @@ struct PowertrainSpec {
 };
 
 enum class CarKind : int {
-    Hatchback = 0,  // FWD 2.0 NA, 6 speed manual, open diff
+    Hatchback = 0,  // FWD 1.4 NA, 5 speed manual, open diff
     HotHatch,       // FWD 2.0 turbo, 7 speed DSG, LSD
     Sports,         // RWD V6 twin turbo, 6 speed manual, LSD
     Muscle,         // RWD V8, 8 speed auto with a converter
     Rally,          // AWD 2.0 turbo, close ratio 6 speed, locked diffs
-    Van,            // FWD diesel, tall 6 speed
+    Van,            // FWD diesel, 6 speed robot
     EV,             // AWD electric, single speed
+    // Everything below was appended. The numbers are in save files, in the
+    // garage and on the wire, so a new kind goes at the end and nowhere else.
+    Sedan,          // FWD 2.0 NA, 6 speed manual: the family car
+    Executive,      // RWD V6 turbo, 8 speed auto: long, quiet, quick
+    Estate,         // FWD diesel, 7 speed dual clutch
+    SUV,            // AWD turbo four, 8 speed auto
+    Pickup,         // RWD V8, 8 speed auto, nothing over the back axle
+    Taxi,           // the sedan with an old automatic, softened by three
+                    // hundred thousand km
+    Police,         // the sedan with the pursuit engine, rear biased AWD and
+                    // the stiff springs
+    Minibus,        // RWD diesel, six metres of passengers
+    BoxTruck,       // RWD diesel, a box on a ladder frame
     Count
 };
 const char*    carName(CarKind k);

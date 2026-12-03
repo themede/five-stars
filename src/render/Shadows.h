@@ -41,11 +41,19 @@ public:
     // World size of one shadow texel in that cascade - the scale the normal
     // offset bias has to be expressed in.
     float texelWorld(int i) const { return m_texel[i]; }
+    // The sphere the cascade was fitted to, and how many metres of depth its
+    // zero to one range spans - what turns a depth difference into a distance.
+    const Vec3& center(int i) const { return m_center[i]; }
+    float radius(int i)     const { return m_radius[i]; }
+    float depthRange(int i) const { return m_depth[i]; }
 
 private:
     Mat4  m_viewProj[kShadowCascades];
     float m_split[kShadowCascades] = {};
     float m_texel[kShadowCascades] = {};
+    Vec3  m_center[kShadowCascades];
+    float m_radius[kShadowCascades] = {};
+    float m_depth[kShadowCascades] = {};
 };
 
 } // namespace pm

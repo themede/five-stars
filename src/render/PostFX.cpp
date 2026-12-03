@@ -11,6 +11,7 @@ const char* tonemapperName(Tonemapper t) {
         case Tonemapper::ACES:     return "ACES";
         case Tonemapper::Hable:    return "Hable";
         case Tonemapper::Reinhard: return "Reinhard";
+        case Tonemapper::Natural:  return "Natural";
         default:                   return "none";
     }
 }
@@ -28,7 +29,8 @@ struct CBCameraGPU {
     float grade[4];   // x contrast, y saturation, z grain, w aspect
     float grade2[4];  // x elapsed time
     float ssr[4];     // x max roughness, y thickness, z stride, w intensity
-    float taa[4];     // xy jitter in uv, z history feedback, w unused
+    float taa[4];     // xy jitter in uv, z history feedback, w frame number
+    float lens[4];    // x sharpening, y vignette, z near blur, w velocity bound
 };
 
 struct CBPostGPU {
@@ -150,7 +152,7 @@ bool PostFX::init(ID3D11Device* dev, ID3D11DeviceContext* ctx,
         td.Width = td.Height = kLumSize;
         td.MipLevels = 0;                    // 0 = full chain down to 1x1
         td.ArraySize = 1;
-        td.Format = DXGI_FORMAT_R16_FLOAT;
+        td.Format = DXGI_FORMAT_R16G16_FLOAT;   // weighted log luminance, weight
         td.SampleDesc.Count = 1;
         td.Usage = D3D11_USAGE_DEFAULT;
         td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
@@ -163,7 +165,7 @@ bool PostFX::init(ID3D11Device* dev, ID3D11DeviceContext* ctx,
         m_lumMips = (int)got.MipLevels;
 
         D3D11_RENDER_TARGET_VIEW_DESC rv = {};
-        rv.Format = DXGI_FORMAT_R16_FLOAT;
+        rv.Format = DXGI_FORMAT_R16G16_FLOAT;
         rv.ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D;
         rv.Texture2D.MipSlice = 0;
         m_dev->CreateRenderTargetView(m_lumTex, &rv, &m_lumRTV);
@@ -383,7 +385,9 @@ void PostFX::shutdown() {
 }
 
 float PostFX::exposure() const {
-    float autoExp   = m_set.middleGrey / std::max(std::exp2(m_readbackLogLum), 1e-5f);
+    // The same partial adaptation the shader does, see exposureFromLogLum.
+    const float logLum = lerpf(m_readbackLogLum, -1.6f, 0.22f);
+    float autoExp   = m_set.middleGrey / std::max(std::exp2(logLum), 1e-5f);
     float manualExp = std::exp2(-m_set.manualEV);
     float e = (m_set.autoExposure ? autoExp : manualExp)
             * std::exp2(m_set.exposureComp + m_set.sceneEV);
@@ -451,6 +455,11 @@ void PostFX::setCameraConstants() {
     // black is not "no history" - it is a dark frame that then takes a second
     // to fade out. Zero feedback for one frame instead.
     c.taa[2] = m_taaReset ? 0.0f : m_set.taaFeedback;
+    c.taa[3] = (float)(m_frameIndex % 64);
+    c.lens[0] = m_set.sharpen;
+    c.lens[1] = m_set.vignette;
+    c.lens[2] = m_set.nearBlur;
+    c.lens[3] = m_velocity ? 1.0f : 0.0f;
 
     D3D11_MAPPED_SUBRESOURCE ms;
     if (SUCCEEDED(m_ctx->Map(m_cbCamera, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) {
@@ -507,8 +516,8 @@ void PostFX::pass(ID3D11RenderTargetView* rtv, int w, int h, const GpuProgram& p
 }
 
 void PostFX::unbindSRVs() {
-    ID3D11ShaderResourceView* none[6] = {};
-    m_ctx->PSSetShaderResources(0, 6, none);
+    ID3D11ShaderResourceView* none[8] = {};
+    m_ctx->PSSetShaderResources(0, 8, none);
 }
 
 void PostFX::render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt) {
@@ -539,7 +548,11 @@ void PostFX::render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt) {
     const float texelY = 1.0f / (float)m_height;
     ID3D11ShaderResourceView* none = nullptr;
 
+    // Bound for the whole chain; a pass that does not read it does not care.
+    m_ctx->PSSetShaderResources(7, 1, &m_velocity);
+
     // ---- 1. resolve -------------------------------------------------------
+    mark(GpuPass::Taa);
     if (m_samples > 1) {
         setConstants(texelX, texelY, dt);
         m_ctx->PSSetShaderResources(0, 1, &none);
@@ -550,49 +563,49 @@ void PostFX::render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt) {
 
     ID3D11ShaderResourceView* scene = sceneSRV();
 
-    // ---- 1a. temporal AA --------------------------------------------------
+    // ---- 1a. reflections ---------------------------------------------------
+    // Before the accumulation, not after: the ray is jittered inside the
+    // surface's lobe and it is TAA that turns one ray a frame into a blur.
+    if (m_geometry) {
+        m_ctx->PSSetConstantBuffers(9, 1, &m_cbCamera);
+        setCameraConstants();
+        setConstants(texelX, texelY, dt);
+        m_ctx->PSSetShaderResources(5, 1, &m_geometry);
+        if (m_set.ssr && m_set.ssrIntensity > 1e-3f && m_progSsr.ps) {
+            mark(GpuPass::Reflections);
+            m_ctx->PSSetShaderResources(0, 1, &scene);
+            pass(m_workRTV[0], m_width, m_height, m_progSsr);
+            m_ctx->PSSetShaderResources(0, 1, &none);
+            scene = m_workSRV[0];
+            mark(GpuPass::Taa);
+        }
+    }
+
+    // ---- 1b. temporal AA --------------------------------------------------
     // Before the lens effects, not after. The history has to be of the SCENE:
     // accumulate after a depth of field pass and the blur compounds frame on
     // frame, because each frame blurs what the last one already blurred.
     if (m_set.taa && m_progTaa.ps && m_geometry) {
-        m_ctx->PSSetConstantBuffers(9, 1, &m_cbCamera);
-        setCameraConstants();
-        setConstants(texelX, texelY, dt);
         const int hist = m_taaIndex;
         const int next = m_taaIndex ^ 1;
         m_ctx->PSSetShaderResources(0, 1, &scene);
-        m_ctx->PSSetShaderResources(5, 1, &m_geometry);
         m_ctx->PSSetShaderResources(6, 1, &m_taaSRV[hist]);
         pass(m_taaRTV[next], m_width, m_height, m_progTaa);
         m_ctx->PSSetShaderResources(6, 1, &none);
-        m_ctx->PSSetShaderResources(5, 1, &none);
         m_ctx->PSSetShaderResources(0, 1, &none);
         m_taaIndex = next;
         m_taaReset = false;
         scene = m_taaSRV[next];
     }
 
-    // ---- 1b. camera effects ----------------------------------------------
+    // ---- 1c. camera effects ----------------------------------------------
     // Motion blur then depth of field, chained through a ping pong. Both need
     // the prepass geometry; without it they simply do not run, which is what
     // keeps the chain valid on the frames before the prepass has filled it.
     if (m_geometry) {
-        m_ctx->PSSetConstantBuffers(9, 1, &m_cbCamera);
-        m_ctx->PSSetShaderResources(5, 1, &m_geometry);
-        setCameraConstants();
-        int cur = -1;
-
-        // Reflections first: they belong to the scene, so the lens effects that
-        // follow have to blur them along with everything else.
-        if (m_set.ssr && m_set.ssrIntensity > 1e-3f && m_progSsr.ps) {
-            m_ctx->PSSetShaderResources(0, 1, &scene);
-            pass(m_workRTV[0], m_width, m_height, m_progSsr);
-            m_ctx->PSSetShaderResources(0, 1, &none);
-            cur = 0;
-            scene = m_workSRV[0];
-        }
-
+        int cur = (scene == m_workSRV[0]) ? 0 : -1;
         if (m_set.motionBlur && m_set.motionStrength > 1e-3f && m_progMotionBlur.ps) {
+            mark(GpuPass::MotionBlur);
             const int next = (cur == 0) ? 1 : 0;
             m_ctx->PSSetShaderResources(0, 1, &scene);
             pass(m_workRTV[next], m_width, m_height, m_progMotionBlur);
@@ -601,20 +614,22 @@ void PostFX::render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt) {
             scene = m_workSRV[next];
         }
         if (m_set.dof && m_set.maxCoc > 1e-4f && m_progDof.ps) {
+            mark(GpuPass::DepthOfField);
             const int next = (cur == 0) ? 1 : 0;
             m_ctx->PSSetShaderResources(0, 1, &scene);
             pass(m_workRTV[next], m_width, m_height, m_progDof);
             m_ctx->PSSetShaderResources(0, 1, &none);
             scene = m_workSRV[next];
         }
-        m_ctx->PSSetShaderResources(5, 1, &none);
     }
 
     // ---- 2. metering ------------------------------------------------------
+    mark(GpuPass::Bloom);
     setConstants(1.0f / (float)kLumSize, 1.0f / (float)kLumSize, dt);
     m_ctx->PSSetShaderResources(0, 1, &scene);
     pass(m_lumRTV, kLumSize, kLumSize, m_progLum);
     m_ctx->PSSetShaderResources(0, 1, &none);
+    m_ctx->PSSetShaderResources(5, 1, &none);
     // Box filtering the pyramid down to 1x1 is the average. It has to happen
     // with mip 0 no longer bound as a target, which pass() has already taken
     // care of.
@@ -678,6 +693,7 @@ void PostFX::render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt) {
     }
 
     // ---- 5. tone map into the back buffer ---------------------------------
+    mark(GpuPass::Composite);
     setConstants(texelX, texelY, dt);
     m_ctx->PSSetShaderResources(0, 1, &scene);
     m_ctx->PSSetShaderResources(2, 1, &bloomResult);
@@ -686,6 +702,7 @@ void PostFX::render(ID3D11RenderTargetView* dst, int dstW, int dstH, float dt) {
     // The HDR target becomes a render target again next frame, so it must not
     // still be bound as a shader resource.
     unbindSRVs();
+    m_ctx->PSSetShaderResources(7, 1, &none);
     m_ctx->OMSetRenderTargets(1, &dst, nullptr);
 
     // Advance the jitter here rather than where it is read, so that every

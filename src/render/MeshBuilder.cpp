@@ -1531,8 +1531,12 @@ void buildBox(const Vec3& h, const Vec3& color, SimpleMeshData& out) {
             v.tan[3] = 127;
             out.verts.push_back(v);
         }
-        out.idx.push_back(base + 0); out.idx.push_back(base + 2); out.idx.push_back(base + 1);
-        out.idx.push_back(base + 0); out.idx.push_back(base + 3); out.idx.push_back(base + 2);
+        // Clockwise seen from outside, which is what the rasterizer calls the
+        // front: the geometric cross product points OUT of the box. It used to be
+        // the other way round, and every crate and house in the city was drawn as
+        // the inside of its own far walls.
+        out.idx.push_back(base + 0); out.idx.push_back(base + 1); out.idx.push_back(base + 2);
+        out.idx.push_back(base + 0); out.idx.push_back(base + 2); out.idx.push_back(base + 3);
     }
 }
 

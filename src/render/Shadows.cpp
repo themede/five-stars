@@ -63,8 +63,12 @@ void ShadowCascades::fit(const CascadeView& v, int mapSize) {
         // usual casualty of getting this wrong.
         const float back = radius + 40.0f;
         const Vec3 eye = center + lightDir * back;
+        const float zFar = back + radius * 2.0f;
         m_viewProj[i] = matLookAtLH(eye, center, upRef) *
-                        matOrthoLH(2.0f * radius, 2.0f * radius, 0.05f, back + radius * 2.0f);
+                        matOrthoLH(2.0f * radius, 2.0f * radius, 0.05f, zFar);
+        m_center[i] = center;
+        m_radius[i] = radius;
+        m_depth[i]  = zFar - 0.05f;
 
         near_ = far_;
     }

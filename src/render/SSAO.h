@@ -37,6 +37,9 @@ public:
 
     // Target for the prepass geometry, multisampled to match the depth buffer.
     ID3D11RenderTargetView* prepassRTV() const { return m_gbufRTV; }
+    // Screen space motion of every pixel, in uv, written beside it.
+    ID3D11RenderTargetView*   velocityRTV() const { return m_velRTV; }
+    ID3D11ShaderResourceView* velocitySRV() const { return m_samples > 1 ? m_velFlatSRV : m_velSRV; }
 
     // Resolve, then AO, then blur. Leaves nothing bound.
     void compute();
@@ -75,6 +78,14 @@ private:
     ID3D11RenderTargetView*   m_flatRTV = nullptr;
     ID3D11ShaderResourceView* m_flatSRV = nullptr;
 
+    // velocity, the same two
+    ID3D11Texture2D*          m_velTex = nullptr;
+    ID3D11RenderTargetView*   m_velRTV = nullptr;
+    ID3D11ShaderResourceView* m_velSRV = nullptr;
+    ID3D11Texture2D*          m_velFlatTex = nullptr;
+    ID3D11RenderTargetView*   m_velFlatRTV = nullptr;
+    ID3D11ShaderResourceView* m_velFlatSRV = nullptr;
+
     // AO, and the blurred copy the shading pass actually reads
     ID3D11Texture2D*          m_aoTex = nullptr;
     ID3D11RenderTargetView*   m_aoRTV = nullptr;
@@ -88,7 +99,7 @@ private:
     ID3D11Texture2D*          m_whiteTex = nullptr;
     ID3D11ShaderResourceView* m_whiteSRV = nullptr;
 
-    GpuProgram m_progResolve, m_progAO, m_progBlur;
+    GpuProgram m_progResolve, m_progResolveVel, m_progAO, m_progBlur;
 
     ID3D11Buffer*            m_cb = nullptr;
     ID3D11RasterizerState*   m_rs = nullptr;

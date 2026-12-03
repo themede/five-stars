@@ -23,6 +23,12 @@ cbuffer CBFrame : register(b0)
     float4 gCamFwd;        // xyz = camera forward
     float4 gCascadeSplits; // far distance of each cascade, along camera forward
     float4 gShadowTexel;   // world size of one shadow texel, per cascade
+    row_major float4x4 gViewProjClean;  // gViewProj without the TAA jitter
+    row_major float4x4 gPrevViewProj;   // last frame's, likewise
+    float4 gShadowDepth;   // world depth range of each cascade, metres
+    float4 gSunLight;      // rgb = irradiance of the key light, w = sin of its elevation
+    float4 gSunState;      // x sin of the sun's own elevation, y daylight, z cloud cover, w frame
+    float4 gScreen;        // xy size in pixels, zw one over it
 };
 
 // Changes between shadow passes, so it is not part of the frame constants. It
@@ -52,6 +58,10 @@ cbuffer CBObject : register(b1)
     // bit field, w unused. Zero in z means this slice has no scan and
     // falls back to the procedural detail map.
     float4 gSlice[PM_DETAIL_SLICES];
+    // x alpha cut (0 = off), y translucency, z sway, w two sided
+    float4 gFx;
+    // Where the object was last frame. Filled in for the prepass only.
+    row_major float4x4 gPrevWorld;
 };
 
 cbuffer CBBones : register(b2)
@@ -61,6 +71,12 @@ cbuffer CBBones : register(b2)
 
 // Weather. All zero = fair weather, so every shader behaves exactly as it did
 // before the weather system existed.
+// The same palette a frame ago, for the velocity the prepass writes.
+cbuffer CBPrevBones : register(b12)
+{
+    row_major float4x4 gPrevBones[MAX_BONES];
+};
+
 cbuffer CBWeather : register(b3)
 {
     float4 gWet;     // x = wetness, y = snow cover, z = lightning flash, w = precipitation
@@ -132,6 +148,11 @@ float waterCaustics(float2 p, float t)
 Texture2DArray gShadowMap : register(t0);         // one slice per cascade
 SamplerComparisonState gShadowSamp : register(s0);
 SamplerState gShadowPoint : register(s3);          // raw depth, blocker search
+SamplerState gDetailSamp  : register(s2);          // anisotropic, wrapping
+
+// Colour of the bound surface. Declared here rather than in pbr.hlsli because
+// the alpha test needs it in the depth-only passes too.
+Texture2D gSurfAlbedo : register(t10);
 
 // ---------------------------------------------------------------- shadows ---
 // Poisson disc rather than a grid: a regular kernel turns a soft edge into
@@ -637,6 +658,32 @@ void unpackRoughMetal(float packed, out float roughness, out float metallic)
         roughness = saturate(packed);
         metallic  = 0.0;
     }
+}
+
+// The scene target's alpha channel: how this pixel reflects, for the screen
+// space reflections. Same packing as the prepass - roughness, or -(roughness+1)
+// for a metal - and 1 means "no reflection", which is what a shader that just
+// returns alpha 1 gets.
+float packReflect(float roughness, float metallic) { return packRoughMetal(roughness, metallic); }
+
+// Alpha test against the bound surface, with the coordinates the colour itself
+// is sampled with.
+float surfaceAlpha(float2 uv)
+{
+    float2 st = gSurface.x < 0.0 ? uv : uv * gSurface.x;
+    return gSurfAlbedo.Sample(gDetailSamp, st).a;
+}
+
+// Metres across the surface, rescaled by the object's own scale; a unique unwrap
+// is left alone. Shared by every pass, or an alpha test would cut the shadow
+// out of a different part of the leaf than the picture.
+float2 surfaceUv(float2 uv, float3 nrm, float4 tan, float3x3 world)
+{
+    if (gSurface.x < 0.0) return uv;
+    float  hand = tan.w < 0.0 ? -1.0 : 1.0;
+    float3 bL = cross(nrm, tan.xyz) * hand;
+    return float2(uv.x * max(length(mul(tan.xyz, world)), 1e-6),
+                  uv.y * max(length(mul(bL, world)), 1e-6));
 }
 
 #endif

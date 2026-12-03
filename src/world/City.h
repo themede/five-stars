@@ -30,6 +30,20 @@ struct CityBox {
     Vec3    tint = Vec3(1.0f, 1.0f, 1.0f);
     Surface surface = Surface::Concrete;
     float   yaw = 0.0f;            // radians about Y; collision stays AABB
+    int     building = -1;         // index into buildings(); -1 = street furniture
+};
+
+// What a run of boxes adds up to. The boxes stay the collision and the fallback
+// picture; Facades reads this and draws a house in their place.
+enum class CityBuildingKind : int { House = 0, Institution, Church };
+
+struct CityBuilding {
+    CityBuildingKind kind = CityBuildingKind::House;
+    Vec3 center;                   // of the main mass, whatever stands in front of it
+    Vec3 half;
+    Vec3 out = Vec3(0, 0, 1);      // the street side, axis aligned
+    int  variant = 0;
+    bool detail = false;           // has rails, a cellar box, an escape, a shop
 };
 
 enum class CityPlantKind : int { Grass = 0, Hedge, Sapling };
@@ -80,6 +94,7 @@ public:
     bool onPath(const Vec3& p) const;
 
     const std::vector<CityBox>&   boxes()  const { return m_boxes; }
+    const std::vector<CityBuilding>& buildings() const { return m_buildings; }
     const std::vector<CityLamp>&  lamps()  const { return m_lamps; }
     const std::vector<CityPlant>& plants() const { return m_plants; }
 
@@ -90,6 +105,8 @@ private:
 
     void addBox(const Vec3& center, const Vec3& half, const Vec3& tint, Surface s,
                 float yaw = 0.0f);
+    void beginBuilding(CityBuildingKind kind, const Vec3& center, const Vec3& half,
+                       const Vec3& out, int variant, bool detail);
     void addBrownstone(float x, float z, float hx, float hy, float hz,
                        int variant, Face face, bool detail);
     void addNyuBlock(float x, float z);
@@ -114,6 +131,8 @@ private:
     float   m_lawnX0 = 0.0f, m_lawnZ0 = 0.0f, m_lawnX1 = 0.0f, m_lawnZ1 = 0.0f;
 
     std::vector<CityBox>   m_boxes;
+    std::vector<CityBuilding> m_buildings;
+    int  m_building = -1;          // the one addBox() is adding to
     std::vector<CityLamp>  m_lamps;
     std::vector<CityPlant> m_plants;
     std::vector<Rect>      m_paths;

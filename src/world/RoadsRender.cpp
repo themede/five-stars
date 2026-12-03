@@ -5,15 +5,21 @@
 //  Water.cpp: the graph, the lane geometry and the light cycle can then be built
 //  and driven on with nothing but Math.h, and the traffic can be tested headless.
 //
-//  There is no road mesh authored anywhere. The surface, the centre lines, the
-//  lane dashes and the stop lines are all generated from the same numbers the
-//  drivers read - so a road widened by giving it another lane is wider on screen,
-//  its dashes move over, and its stop line grows, without a second edit.
+//  There is no road mesh authored anywhere. Everything is generated from the same
+//  numbers the drivers read - so a road widened by giving it another lane is wider
+//  on screen, its dashes move over, and its stop line grows, without a second edit.
+//
+//  The street itself is RoadsLayout (what is where) and RoadsVisual (how it is
+//  drawn). What is built in this file is the plain version - flat asphalt, flat
+//  paint, a box for a light - used when the painted sets are not on disk.
 // =============================================================================
 #include "Roads.h"
+#include "RoadsVisual.h"
 #include "../render/MeshBuilder.h"
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <memory>
 
 namespace pm {
 namespace {
@@ -72,6 +78,26 @@ void addDashes(SimpleMeshData& out, const Vec3& a, const Vec3& b, float halfWide
 // ================================ meshes =====================================
 bool RoadNet::createMeshes(Renderer& r) {
     releaseMeshes();
+
+    {
+        std::vector<std::string> roots;
+        if (!m_assetRoot.empty()) roots.push_back(m_assetRoot);
+        std::string dir;
+        for (wchar_t c : r.shaderDir()) dir += (char)c;          // ascii paths only, like every asset path here
+        roots.push_back(dir + "../assets");
+        roots.push_back(dir + "../../assets");
+        roots.push_back("assets");
+        std::unique_ptr<RoadsVisual> v(new RoadsVisual());
+        std::string error;
+        for (const std::string& root : roots) {
+            std::error_code ec;
+            if (!std::filesystem::is_directory(root + "/city/roads", ec)) continue;
+            if (v->init(r, *this, m_paving, root, error)) { m_visual = v.release(); return true; }
+            OutputDebugStringA(error.c_str());
+            break;
+        }
+        m_lastVisualError = error;
+    }
 
     SimpleMeshData road, paint;
 
@@ -145,7 +171,21 @@ bool RoadNet::createMeshes(Renderer& r) {
     return m_asphalt.indexCount > 0;
 }
 
+bool RoadNet::reloadShaders(Renderer& r) {
+    if (!m_visual) return false;
+    std::string error;
+    const bool ok = m_visual->reloadShaders(r, error);
+    m_lastVisualError = error;
+    if (!ok) OutputDebugStringA(error.c_str());
+    return ok;
+}
+
 void RoadNet::releaseMeshes() {
+    if (m_visual) {
+        m_visual->release();
+        delete m_visual;
+        m_visual = nullptr;
+    }
     m_asphalt.release();
     m_markings.release();
     m_headMesh.release();
@@ -154,6 +194,7 @@ void RoadNet::releaseMeshes() {
 
 // ================================ drawing ====================================
 void RoadNet::draw(Renderer& r, bool shadowPass) const {
+    if (m_visual) { m_visual->drawSurface(r, shadowPass); return; }
     if (m_asphalt.indexCount == 0) return;
 
     if (!shadowPass) {
@@ -179,6 +220,7 @@ void RoadNet::draw(Renderer& r, bool shadowPass) const {
 }
 
 void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
+    if (m_visual) { m_visual->drawSignals(r, *this, shadowPass); return; }
     if (m_headMesh.indexCount == 0) return;
 
     for (const SignalHead& h : m_heads) {

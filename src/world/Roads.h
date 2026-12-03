@@ -31,6 +31,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <string>
 #include <vector>
 #include "../core/Math.h"
 #include "../render/Renderer.h"
@@ -120,6 +121,20 @@ struct SignalSpec {
     float cycle() const { return 2.0f * (green + yellow + allRed); }
 };
 
+// An opening in the sidewalk with soil in it. A street tree stands in one.
+struct RoadTreePit {
+    Vec3  pos;
+    float yaw = 0.0f;              // along the kerb
+};
+
+// What the sidewalk round one block is laid with, and a point inside that block.
+struct RoadPaving {
+    Vec3 inside;
+    int  style = 0;                // 0 concrete flags, 1 bluestone, 2 hexagonal block
+};
+
+class RoadsVisual;                 // RoadsVisual.h
+
 class RoadNet {
 public:
     void clear();
@@ -195,7 +210,24 @@ public:
     bool spotNear(const Vec3& p, float minR, float maxR, uint32_t& rng,
                   LaneRef& lane, float& s, int tries = 48) const;
 
-    // ---- rendering (RoadsRender.cpp) --------------------------------------
+    // ---- the street as a surface (RoadsLayout.cpp) ------------------------
+    // Where the sidewalk has been left open for trees, derived from the graph
+    // like everything else. Headless.
+    void treePits(std::vector<RoadTreePit>& out) const;
+    // What the sidewalk round the block containing `inside` is laid with:
+    // 0 concrete flags, 1 bluestone, 2 hexagonal block. Call before
+    // createMeshes; a block nobody named picks its own.
+    void setPaving(const Vec3& inside, int style);
+
+    // ---- rendering (RoadsRender.cpp, RoadsVisual.cpp) ---------------------
+    // Where the painted sets live ("...\assets"). Optional: without it they
+    // are looked for next to the shaders.
+    void setAssetRoot(const std::string& dir) { m_assetRoot = dir; }
+    // Recompiles shaders/road.hlsl - F5, next to Renderer::reloadShaders().
+    bool reloadShaders(Renderer& r);
+    // Why the painted street is not being drawn; empty when it is.
+    const std::string& visualError() const { return m_lastVisualError; }
+    const RoadsVisual* visual() const { return m_visual; }
     bool createMeshes(Renderer& r);
     void releaseMeshes();
     void setAsphaltSurface(const SurfaceTexture* s) { m_asphaltSurf = s; }
@@ -226,6 +258,11 @@ private:
     GpuMesh m_headMesh;    // one light housing, drawn per approach
     GpuMesh m_poleMesh;
     const SurfaceTexture* m_asphaltSurf = nullptr;
+
+    RoadsVisual* m_visual = nullptr;            // owned, see releaseMeshes()
+    std::string  m_assetRoot;
+    std::string  m_lastVisualError;
+    std::vector<RoadPaving> m_paving;
 };
 
 } // namespace pm
