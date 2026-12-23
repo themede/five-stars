@@ -1,0 +1,392 @@
+vehicle 1
+name tractor
+class tractor
+frame ladder
+powertrain van
+mass 7700
+cg 0 0.93 0.6287
+size 7.3 2.5 2.98
+clearance 0.3
+front 3.88
+
+axle 2.63
+    track 2.06
+    tyre 0.51 0.295
+    steer 1
+    brake 0.32
+    load 4350
+    rated 5450
+    spring solid_leaf
+    wheel 155
+
+axle -1.31
+    track 1.83
+    tyre 0.51 0.295
+    dual
+    drive
+    brake 0.34
+    handbrake
+    load 1675
+    rated 7700
+    spring solid_air
+    wheel 250
+
+axle -2.63
+    track 1.83
+    tyre 0.51 0.295
+    dual
+    drive
+    brake 0.34
+    handbrake
+    load 1675
+    rated 7700
+    spring solid_air
+    wheel 250
+
+part rails
+    kind frame
+    at 0 0.86 0.12
+    half 0.43 0.14 3.54
+    kg 1106.2
+    of high_steel
+
+part bumper_f
+    kind bumper_front
+    on rails
+    at 0 0.57 3.78
+    half 1.21 0.19 0.1
+    kg 70
+    of steel
+    held bolted 45000
+    point -0.43 0.74 3.68
+    point 0.43 0.74 3.68
+
+part cab
+    kind cabin
+    on rails
+    at 0 1.975 1.595
+    half 1.05 0.995 0.665
+    kg 959.9
+    of aluminium
+    held mounted 80000
+    point -0.43 1 2.14
+    point 0.43 1 2.14
+    point -0.43 1 1.05
+    point 0.43 1 1.05
+
+part engine
+    kind engine
+    on rails
+    at 0 1.02 2.68
+    half 0.4 0.5 0.65
+    kg 1150.9
+    of iron
+    held mounted 180000
+    point -0.42 0.9 3.08
+    point 0.42 0.9 3.08
+    point -0.42 0.9 2.13
+    point 0.42 0.9 2.13
+
+part gearbox
+    kind gearbox
+    on engine
+    at 0 0.88 1.66
+    half 0.28 0.28 0.38
+    kg 300
+    of aluminium
+    held bolted 250000
+
+part radiator
+    kind radiator
+    on rails
+    at 0 1.22 3.46
+    half 0.5 0.48 0.08
+    kg 110
+    of aluminium
+    held bolted 18000
+
+part hood
+    kind hood
+    on rails
+    at 0 1.45 3.005
+    half 0.62 0.45 0.715
+    kg 90
+    of fibreglass
+    held hinged 20000
+    point -0.4 1.01 3.68
+    point 0.4 1.01 3.68
+    axis 1 0 0
+    open 1.35
+    latch -0.58 1.06 2.31
+    latch 0.58 1.06 2.31
+    latched 6000
+
+part grille
+    kind grille
+    on hood
+    at 0 1.37 3.74
+    half 0.46 0.33 0.03
+    kg 9
+    of plastic
+    held bolted 2500
+
+part fender_l
+    kind fender
+    on hood
+    at -0.91 0.97 2.7
+    half 0.29 0.35 0.63
+    kg 24
+    of fibreglass
+    side left
+    held bolted 8000
+    point -0.62 1.2 2.33
+    point -0.62 1.2 3.13
+
+part head_l
+    kind head_lamp
+    on fender_l
+    at -0.92 1 3.35
+    half 0.17 0.12 0.1
+    kg 5
+    of plastic
+    side left
+    held bolted 2500
+
+part door_fl
+    kind door
+    on cab
+    at -1.03 1.5 1.545
+    half 0.05 0.44 0.495
+    kg 45
+    of aluminium
+    side left
+    held hinged 20000
+    point -1.03 1.2 2.04
+    point -1.03 1.82 2.04
+    axis 0 1 0
+    open 1.25
+    latch -1.03 1.5 1.05
+    latched 20000
+
+part glass_fl
+    kind side_window
+    on door_fl
+    at -1.012 2.345 1.545
+    half 0.004 0.375 0.445
+    kg 6.5
+    of tempered
+    side left
+    held glued 2200
+
+part mirror_l
+    kind mirror
+    on door_fl
+    at -1.24 2.12 2.02
+    half 0.13 0.28 0.07
+    kg 7
+    of plastic
+    side left
+    held bolted 1800
+
+part seat_l
+    kind seat
+    on cab
+    at -0.58 1.55 1.29
+    half 0.27 0.45 0.3
+    kg 38
+    of steel
+    side left
+    held bolted 40000
+
+part fuel_tank_l
+    kind fuel_tank
+    on rails
+    at -0.8 0.68 1.25
+    half 0.32 0.32 0.7
+    kg 330
+    of aluminium
+    side left
+    held bolted 45000
+
+part tail_l
+    kind tail_lamp
+    on rails
+    at -0.3 0.86 -3.4
+    half 0.11 0.08 0.03
+    kg 2
+    of plastic
+    side left
+    held bolted 2500
+
+part fender_r
+    kind fender
+    on hood
+    at 0.91 0.97 2.7
+    half 0.29 0.35 0.63
+    kg 24
+    of fibreglass
+    side right
+    held bolted 8000
+    point 0.62 1.2 2.33
+    point 0.62 1.2 3.13
+
+part head_r
+    kind head_lamp
+    on fender_r
+    at 0.92 1 3.35
+    half 0.17 0.12 0.1
+    kg 5
+    of plastic
+    side right
+    held bolted 2500
+
+part door_fr
+    kind door
+    on cab
+    at 1.03 1.5 1.545
+    half 0.05 0.44 0.495
+    kg 45
+    of aluminium
+    side right
+    held hinged 20000
+    point 1.03 1.2 2.04
+    point 1.03 1.82 2.04
+    axis 0 -1 0
+    open 1.25
+    latch 1.03 1.5 1.05
+    latched 20000
+
+part glass_fr
+    kind side_window
+    on door_fr
+    at 1.012 2.345 1.545
+    half 0.004 0.375 0.445
+    kg 6.5
+    of tempered
+    side right
+    held glued 2200
+
+part mirror_r
+    kind mirror
+    on door_fr
+    at 1.24 2.12 2.02
+    half 0.13 0.28 0.07
+    kg 7
+    of plastic
+    side right
+    held bolted 1800
+
+part seat_r
+    kind seat
+    on cab
+    at 0.58 1.55 1.29
+    half 0.27 0.45 0.3
+    kg 38
+    of steel
+    side right
+    held bolted 40000
+
+part fuel_tank_r
+    kind fuel_tank
+    on rails
+    at 0.8 0.68 1.25
+    half 0.32 0.32 0.7
+    kg 330
+    of aluminium
+    side right
+    held bolted 45000
+
+part tail_r
+    kind tail_lamp
+    on rails
+    at 0.3 0.86 -3.4
+    half 0.11 0.08 0.03
+    kg 2
+    of plastic
+    side right
+    held bolted 2500
+
+part battery
+    kind battery
+    on rails
+    at -0.71 0.72 0.08
+    half 0.24 0.2 0.3
+    kg 130
+    of plastic
+    side left
+    held bolted 30000
+
+part windscreen
+    kind windscreen
+    on cab
+    at 0 2.32 2.05243
+    half 0.94 0.46 0.004
+    turn -0.2084599 0 0 0.9780309
+    kg 26
+    of laminated
+    held glued 6000
+
+part rear_window
+    kind rear_window
+    on cab
+    at 0 2.32 0.94
+    half 0.55 0.26 0.004
+    kg 7
+    of tempered
+    held glued 2500
+
+part steer_wheel
+    kind steer_wheel
+    on cab
+    at -0.58 1.82 1.79
+    half 0.23 0.11 0.23
+    kg 6
+    of aluminium
+    side left
+    held bolted 9000
+
+part axle_0
+    kind axle
+    on rails
+    at 0 0.51 2.63
+    half 0.8625 0.0867 0.102
+    kg 300
+    of iron
+    held mounted 200000
+    point -0.43 0.5967 2.63
+    point 0.43 0.5967 2.63
+
+part axle_1
+    kind axle
+    on rails
+    at 0 0.51 -1.31
+    half 0.57788 0.153 0.1632
+    kg 520
+    of iron
+    held mounted 280000
+    point -0.43 0.663 -1.31
+    point 0.43 0.663 -1.31
+
+part axle_2
+    kind axle
+    on rails
+    at 0 0.51 -2.63
+    half 0.57788 0.153 0.1632
+    kg 490
+    of iron
+    held mounted 280000
+    point -0.43 0.663 -2.63
+    point 0.43 0.663 -2.63
+
+part fifth_wheel
+    kind fifth_wheel
+    on rails
+    at 0 1.1 -1.8
+    half 0.46 0.1 0.46
+    kg 200
+    of iron
+    held bolted 160000
+    point -0.43 1.02 -1.45
+    point 0.43 1.02 -1.45
+    point -0.43 1.02 -2.15
+    point 0.43 1.02 -2.15

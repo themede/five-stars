@@ -10,7 +10,7 @@
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\vehicle_def.cpp
-//       src\vehicle\VehicleDef.cpp src\vehicle\Chassis.cpp
+//       src\vehicle\VehicleDef.cpp src\vehicle\VehicleFile.cpp src\vehicle\Chassis.cpp
 //       src\vehicle\Locators.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp
 //       /I src /Fobuild\tobj\ /Fe:build\vehicle_def.exe
 // =============================================================================
@@ -19,7 +19,10 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <fstream>
+#include <sstream>
 #include "../src/vehicle/VehicleDef.h"
+#include "../src/vehicle/VehicleFile.h"
 #include "../src/vehicle/Chassis.h"
 
 using namespace pm;
@@ -227,11 +230,141 @@ static void testRejects() {
     check(wrong == 0, "broken defs turned away for the wrong reason", wrong);
 }
 
-int main() {
+// ------------------------------------------------------------------ text ---
+static std::string slurp(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    std::ostringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+
+static bool sameBits(const VehicleDef& a, const VehicleDef& b, std::string& why) {
+    auto v3 = [](const Vec3& p, const Vec3& q) { return p.x == q.x && p.y == q.y && p.z == q.z; };
+    auto all = [&](const std::vector<Vec3>& p, const std::vector<Vec3>& q) {
+        if (p.size() != q.size()) return false;
+        for (size_t i = 0; i < p.size(); ++i) if (!v3(p[i], q[i])) return false;
+        return true;
+    };
+    if (a.name != b.name || a.cls != b.cls || a.frame != b.frame || a.mass != b.mass || !v3(a.cg, b.cg) || a.length != b.length || a.width != b.width ||
+        a.height != b.height || a.clearance != b.clearance || a.zFront != b.zFront || a.hasPowertrain != b.hasPowertrain || a.cargo != b.cargo ||
+        (a.hasPowertrain && a.powertrain != b.powertrain)) { why = "the head"; return false; }
+    if (a.axles.size() != b.axles.size() || a.parts.size() != b.parts.size()) { why = "a count"; return false; }
+    for (size_t i = 0; i < a.axles.size(); ++i) {
+        const AxleDef &p = a.axles[i], &q = b.axles[i];
+        if (p.z != q.z || p.track != q.track || p.tyreRadius != q.tyreRadius || p.tyreWidth != q.tyreWidth || p.dual != q.dual || p.steered != q.steered ||
+            p.driven != q.driven || p.steerShare != q.steerShare || p.brakeShare != q.brakeShare || p.handbrake != q.handbrake || p.load != q.load ||
+            p.ratedLoad != q.ratedLoad || p.suspension != q.suspension || p.wheelMass != q.wheelMass) { why = "axle " + std::to_string(i); return false; }
+    }
+    for (size_t i = 0; i < a.parts.size(); ++i) {
+        const PartDef &p = a.parts[i], &q = b.parts[i];
+        const PartJoint &j = p.joint, &k = q.joint;
+        if (p.name != q.name || p.kind != q.kind || p.parent != q.parent || !v3(p.center, q.center) || !v3(p.half, q.half) || p.rot.x != q.rot.x ||
+            p.rot.y != q.rot.y || p.rot.z != q.rot.z || p.rot.w != q.rot.w || p.mass != q.mass || p.material != q.material || p.strength != q.strength ||
+            p.side != q.side || j.kind != k.kind || j.strength != k.strength || !v3(j.axis, k.axis) || j.open != k.open || j.latchStrength != k.latchStrength ||
+            !all(j.at, k.at) || !all(j.latch, k.latch)) { why = p.name; return false; }
+    }
+    return true;
+}
+
+static void testText(bool write) {
+    std::printf("a def as text\n");
+    int defs = 0, texts = 0, files = 0;
+    std::string err;
+    for (const std::string& n : vehicleNames()) {
+        const VehicleDef d = vehicleDef(n);
+        const std::string t = writeVehicleDef(d), path = "assets/vehicles/" + n + ".txt";
+        VehicleDef e;
+        std::string why;
+        if (!readVehicleDef(t, e, err)) { std::printf("        %s: %s\n", n.c_str(), err.c_str()); ++defs; ++texts; }
+        else {
+            if (!sameBits(d, e, why)) { std::printf("        %s comes back different: %s\n", n.c_str(), why.c_str()); ++defs; }
+            if (writeVehicleDef(e) != t) ++texts;
+        }
+        if (write && !saveVehicleFile(path, d)) std::printf("        could not write %s\n", path.c_str());
+        if (slurp(path) != t) { std::printf("        %s is not what the catalogue says (vehicle_def.exe --write)\n", path.c_str()); ++files; }
+        VehicleDef f;
+        if (!loadVehicleFile(path, f, err)) { std::printf("        %s\n", err.c_str()); ++files; }
+    }
+    check(defs == 0, "defs that came back different, to the last bit", defs);
+    check(texts == 0, "texts that came back different, to the letter", texts);
+    check(files == 0, "files in assets/vehicles that are not the catalogue's", files);
+
+    // Mistakes a person makes, each with the line it is on and what it says.
+    struct Slip { const char* from; const char* to; const char* says; };
+    const Slip slips[] = {
+        { "vehicle 1", "vehicel 1", "starts with" }, { "vehicle 1", "vehicle 7", "version 1" },
+        { "class truck", "class lorry", "no \"lorry\" here; one of: car suv" }, { "mass 4700", "mass heavy", "\"heavy\" is not a number" },
+        { "mass 4700", "mass", "takes one number, 0 given" }, { "cg 0 1.08", "cg 1.08", "takes three numbers, 2 given" },
+        { "mass 4700", "mass nan", "is not a number" }, { "mass 4700", "weight 4700", "says nothing about a vehicle" },
+        { "    dual", "    dual 2", "takes nothing" }, { "    drive", "    driven", "says nothing about an axle" },
+        { "part engine", "part cab", "a second part called cab" }, { "    kind engine", "    kind motor", "no \"motor\" here" },
+        { "    on engine", "    on motor", "no part called motor above gearbox" }, { "    on engine", "    on gearbox", "cannot be on itself" },
+        { "    of iron", "    of cheese", "no \"cheese\" here" }, { "    side left", "    side near", "left or right" },
+        { "    held hinged 18000", "    held hinged", "how and how many N, 1 given" }, { "    open 1.2", "    opens 1.2", "says nothing about a part" },
+    };
+    const std::string good = writeVehicleDef(vehicleDef("box_truck"));
+    int missed = 0;
+    for (const Slip& s : slips) {
+        const size_t at = good.find(std::string(s.from) + (std::string(s.from).find("cg") == 0 ? "" : "\n"));
+        if (at == std::string::npos) { std::printf("        the text has no \"%s\"\n", s.from); ++missed; continue; }
+        std::string t = good;
+        t.replace(at, std::string(s.from).size(), s.to);
+        int line = 1;
+        for (size_t i = 0; i < at; ++i) line += good[i] == '\n';
+        VehicleDef d;
+        const bool read = readVehicleDef(t, d, err);
+        const std::string where = "line " + std::to_string(line) + ": ";
+        if (read || err.find(where) != 0 || err.find(s.says) == std::string::npos) {
+            std::printf("        \"%s\" on line %d: %s\n", s.to, line, read ? "read without a word" : err.c_str());
+            ++missed;
+        }
+    }
+    check(missed == 0, ("mistakes not named with their line, of " + std::to_string(sizeof slips / sizeof slips[0])).c_str(), missed);
+}
+
+// A vehicle nobody wrote code for: words and numbers only.
+static void testByHand() {
+    std::printf("a vehicle made in a text editor\n");
+    const char* text =
+        "vehicle 1          # a garden trailer: a deck, one axle and a drawbar\n"
+        "name cart\n"
+        "class trailer\n"
+        "frame ladder\n"
+        "powertrain none\n"
+        "mass 620\n"
+        "cg 0 0.66 0.123\n"
+        "size 4.9 1.9 1.0\n"
+        "clearance 0.3\n"
+        "front 3.0\n"
+        "\n"
+        "axle 0\n"
+        "  track 1.62\n  tyre 0.32 0.2\n  brake 1\n  rated 1500\n  spring solid_leaf\n  wheel 30\n"
+        "part rails\n  kind frame\n  at 0 0.62 0.45\n  half 0.4 0.06 2.35\n  kg 210\n  of high_steel\n"
+        "part deck\n  kind flat_bed\n  on rails\n  at 0 0.84 -0.1\n  half 0.95 0.16 1.8\n  kg 280\n  of steel\n  held bolted 20000\n"
+        "part axle_0\n  kind axle\n  on rails\n  at 0 0.32 0\n  half 0.68 0.05 0.05\n  kg 60\n  of iron\n  held mounted 40000\n"
+        "part tow_eye\n  kind hitch\n  on rails\n  at 0 0.62 2.9\n  half 0.06 0.05 0.1\n  kg 6\n  of steel\n  held bolted 60000\n"
+        "part tail_l\n  kind tail_lamp\n  on deck\n  at -0.8 0.74 -1.88\n  half 0.1 0.05 0.03\n  kg 2\n  of plastic\n  side left\n  held bolted 1000\n"
+        "part tail_r\n  kind tail_lamp\n  on deck\n  at 0.8 0.74 -1.88\n  half 0.1 0.05 0.03\n  kg 2\n  of plastic\n  side right\n  held bolted 1000\n";
+    VehicleDef d;
+    std::string err;
+    const bool read = readVehicleDef(text, d, err);
+    if (!read) std::printf("        %s\n", err.c_str());
+    check(read, "it reads", read);
+    const std::vector<std::string> bad = checkVehicleDef(d);
+    for (const std::string& b : bad) std::printf("        %s\n", b.c_str());
+    check(bad.empty(), "and can be built", (double)bad.size());
+    float nose = 0.0f;
+    const std::vector<float> load = axleLoads(d, &nose);
+    check(!load.empty() && nose > 0.04f * d.mass && nose < 0.15f * d.mass, "a drawbar's usual share of it on the eye, 4 to 15%, kg", nose);
+}
+
+int main(int argc, char** argv) {
     testCatalogue();
     testChassis();
     testCoupling();
     testRejects();
+    testText(argc > 1 && !std::strcmp(argv[1], "--write"));
+    testByHand();
     std::printf(g_fail ? "\nFAILED (%d failures)\n" : "\nall good (%d failures)\n", g_fail);
     return g_fail ? 1 : 0;
 }

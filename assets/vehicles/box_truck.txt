@@ -1,0 +1,364 @@
+vehicle 1
+name box_truck
+class truck
+frame ladder
+powertrain van
+mass 4700
+cg 0 1.08 0.20553
+size 7.6 2.3 3.25
+clearance 0.32
+front 3.25
+
+axle 2.1
+    track 1.9
+    tyre 0.4 0.225
+    steer 1
+    brake 0.5
+    load 2580
+    rated 3200
+    spring solid_leaf
+    wheel 62
+
+axle -2.1
+    track 1.72
+    tyre 0.4 0.225
+    dual
+    drive
+    brake 0.5
+    handbrake
+    load 2120
+    rated 5300
+    spring solid_leaf
+    wheel 120
+
+part rails
+    kind frame
+    at 0 0.72 -0.61
+    half 0.43 0.11 3.64
+    kg 1045.9
+    of high_steel
+
+part cab
+    kind cabin
+    on rails
+    at 0 1.52 2.35
+    half 1.02 0.8 0.85
+    kg 748.5
+    of steel
+    held mounted 60000
+    point -0.43 0.78 2.95
+    point 0.43 0.78 2.95
+    point -0.43 0.78 1.62
+    point 0.43 0.78 1.62
+
+part door_fl
+    kind door
+    on cab
+    at -1 1.3 2.47
+    half 0.05 0.42 0.5
+    kg 42
+    of steel
+    side left
+    held hinged 18000
+    point -1 1.05 2.97
+    point -1 1.6 2.97
+    axis 0 1 0
+    open 1.2
+    latch -1 1.3 1.97
+    latched 18000
+
+part glass_fl
+    kind side_window
+    on door_fl
+    at -0.99 1.98 2.47
+    half 0.004 0.24 0.46
+    kg 5
+    of tempered
+    side left
+    held glued 2000
+
+part mirror_l
+    kind mirror
+    on door_fl
+    at -1.2 1.95 3.07
+    half 0.12 0.24 0.06
+    kg 5.5
+    of plastic
+    side left
+    held bolted 1600
+
+part head_l
+    kind head_lamp
+    on cab
+    at -0.78 0.92 3.15
+    half 0.17 0.1 0.08
+    kg 4
+    of plastic
+    side left
+    held bolted 2500
+
+part seat_l
+    kind seat
+    on cab
+    at -0.612 1.3 2.05
+    half 0.26 0.42 0.28
+    kg 32
+    of steel
+    side left
+    held bolted 40000
+
+part door_fr
+    kind door
+    on cab
+    at 1 1.3 2.47
+    half 0.05 0.42 0.5
+    kg 42
+    of steel
+    side right
+    held hinged 18000
+    point 1 1.05 2.97
+    point 1 1.6 2.97
+    axis 0 -1 0
+    open 1.2
+    latch 1 1.3 1.97
+    latched 18000
+
+part glass_fr
+    kind side_window
+    on door_fr
+    at 0.99 1.98 2.47
+    half 0.004 0.24 0.46
+    kg 5
+    of tempered
+    side right
+    held glued 2000
+
+part mirror_r
+    kind mirror
+    on door_fr
+    at 1.2 1.95 3.07
+    half 0.12 0.24 0.06
+    kg 5.5
+    of plastic
+    side right
+    held bolted 1600
+
+part head_r
+    kind head_lamp
+    on cab
+    at 0.78 0.92 3.15
+    half 0.17 0.1 0.08
+    kg 4
+    of plastic
+    side right
+    held bolted 2500
+
+part seat_r
+    kind seat
+    on cab
+    at 0.612 1.3 2.05
+    half 0.26 0.42 0.28
+    kg 32
+    of steel
+    side right
+    held bolted 40000
+
+part windscreen
+    kind windscreen
+    on cab
+    at 0 1.9 3.15
+    half 0.94 0.36 0.004
+    turn -0.059964005 0 0 0.99820054
+    kg 24
+    of laminated
+    held glued 6000
+
+part grille
+    kind grille
+    on cab
+    at 0 1.24 3.19
+    half 0.8 0.2 0.03
+    kg 9
+    of plastic
+    held bolted 2500
+
+part steer_wheel
+    kind steer_wheel
+    on cab
+    at -0.612 1.5 2.53
+    half 0.22 0.1 0.22
+    kg 5
+    of aluminium
+    side left
+    held bolted 9000
+
+part engine
+    kind engine
+    on rails
+    at 0 0.84 2.2
+    half 0.34 0.38 0.48
+    kg 460
+    of iron
+    held mounted 90000
+    point -0.4 0.76 2.5
+    point 0.4 0.76 2.5
+    point -0.4 0.76 1.8
+    point 0.4 0.76 1.8
+
+part gearbox
+    kind gearbox
+    on engine
+    at 0 0.74 1.4
+    half 0.22 0.22 0.32
+    kg 140
+    of aluminium
+    held bolted 120000
+
+part radiator
+    kind radiator
+    on rails
+    at 0 0.95 2.87
+    half 0.36 0.34 0.05
+    kg 32
+    of aluminium
+    held bolted 9000
+
+part battery
+    kind battery
+    on rails
+    at -0.66 0.68 0.35
+    half 0.18 0.16 0.26
+    kg 78
+    of plastic
+    side left
+    held bolted 16000
+
+part fuel_tank
+    kind fuel_tank
+    on rails
+    at 0.72 0.66 0.1
+    half 0.25 0.24 0.42
+    kg 115
+    of steel
+    side right
+    held bolted 22000
+
+part axle_0
+    kind axle
+    on rails
+    at 0 0.4 2.1
+    half 0.8175 0.068 0.08
+    kg 190
+    of iron
+    held mounted 120000
+    point -0.43 0.468 2.1
+    point 0.43 0.468 2.1
+
+part axle_1
+    kind axle
+    on rails
+    at 0 0.4 -2.1
+    half 0.59813 0.12 0.128
+    kg 290
+    of iron
+    held mounted 160000
+    point -0.43 0.52 -2.1
+    point 0.43 0.52 -2.1
+
+part box
+    kind cargo_box
+    on rails
+    at 0 2.05 -1.46
+    half 1.15 1.19 2.84
+    kg 800.6
+    of aluminium
+    held bolted 40000
+    point -0.43 0.88 1.1
+    point 0.43 0.88 1.1
+    point -0.43 0.88 -0.56667
+    point 0.43 0.88 -0.56667
+    point -0.43 0.88 -2.23333
+    point 0.43 0.88 -2.23333
+    point -0.43 0.88 -3.9
+    point 0.43 0.88 -3.9
+
+part roll_door
+    kind roll_door
+    on box
+    at 0 2.05 -4.29
+    half 1.05 1.05 0.03
+    kg 85
+    of aluminium
+    held sliding 9000
+    point -1.05 2.05 -4.29
+    point 1.05 2.05 -4.29
+    axis 0 1 0
+    open 2
+    latch 0 1.02 -4.29
+    latched 9000
+
+part bumper_f
+    kind bumper_front
+    on rails
+    at 0 0.58 3.15
+    half 1.08 0.17 0.09
+    kg 58
+    of steel
+    held bolted 30000
+    point -0.43 0.66 3.05
+    point 0.43 0.66 3.05
+
+part underrun
+    kind underrun_bar
+    on rails
+    at 0 0.52 -4.23
+    half 1.05 0.08 0.06
+    kg 46
+    of steel
+    held bolted 50000
+    point -0.43 0.6 -4.19
+    point 0.43 0.6 -4.19
+
+part tail_l
+    kind tail_lamp
+    on underrun
+    at -0.9 0.66 -4.27
+    half 0.16 0.07 0.04
+    kg 2
+    of plastic
+    side left
+    held bolted 2500
+
+part skirt_l
+    kind side_skirt
+    on box
+    at -1.08 0.62 -0.6
+    half 0.02 0.22 0.55
+    kg 14
+    of aluminium
+    side left
+    held bolted 5000
+    point -1.08 0.84 -0.15
+    point -1.08 0.84 -1.05
+
+part tail_r
+    kind tail_lamp
+    on underrun
+    at 0.9 0.66 -4.27
+    half 0.16 0.07 0.04
+    kg 2
+    of plastic
+    side right
+    held bolted 2500
+
+part skirt_r
+    kind side_skirt
+    on box
+    at 1.08 0.62 -0.6
+    half 0.02 0.22 0.55
+    kg 14
+    of aluminium
+    side right
+    held bolted 5000
+    point 1.08 0.84 -0.15
+    point 1.08 0.84 -1.05
