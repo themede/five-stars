@@ -520,7 +520,9 @@ const char* sideName(const char* stem, int side, char* buf, size_t n) {
 
 } // namespace
 
-// The seven cars, from the numbers they already drive on.
+// The seven cars, from the numbers they already drive on. Their lattice was
+// there first (phys/CarLattice, tuned against crash tests), so the bulkhead,
+// the pillars, the belt, the bonnet and the engine are where it has them.
 VehicleDef vehicleDefOf(CarKind kind) {
     const ChassisSpec c = carChassis(kind);
     Maker B;
@@ -535,7 +537,7 @@ VehicleDef vehicleDefOf(CarKind kind) {
     d.zFront = d.cg.z + 0.5f * c.bodyLength;
     const bool midEngine = kind == CarKind::Sports, electric = kind == CarKind::EV, van = d.cls == VehicleClass::Van;
     const bool hatch = kind == CarKind::Hatchback || kind == CarKind::HotHatch || kind == CarKind::Rally;
-    const bool fourDoors = chassisHasRearSeats(c) && !van;
+    const bool fourDoors = chassisHasRearSeats(c);
     for (int a = 0; a < 2; ++a) {
         AxleDef x;
         x.z = (a ? -0.5f : 0.5f) * c.wheelbase;
@@ -553,46 +555,58 @@ VehicleDef vehicleDefOf(CarKind kind) {
 
     const float W = c.bodyWidth, H = c.bodyHeight, L = c.bodyLength, lo = c.groundClearance;
     const float zF = d.zFront, zR = zF - L, zAxF = d.axles[0].z, zAxR = d.axles[1].z;
-    const float belt = lo + 0.56f * (H - lo);                       // where the glass starts
-    const float zWall = zAxF - c.tyre.radius - 0.10f;               // the bulkhead, behind the front wheels
-    // Behind the rear seats; ahead of an engine that stands before the rear axle.
-    const float zBack = van ? zR + 0.10f : midEngine ? zAxR + 0.64f : std::max(zAxR + 0.05f, zR + 0.55f);
-    const float zMid = 0.5f * (zWall + zBack);
+    const float hoodF = van ? lo + 0.62f : std::max(lo + 0.40f, 0.47f * H);       // the bonnet at the nose
+    const float hoodR = van ? lo + 0.86f : std::max(hoodF + 0.10f, 0.62f * H);    // ... and at the windscreen
+    const float belt = van ? hoodR + 0.10f : std::max(0.66f * H, hoodR + 0.05f);  // where the glass starts
+    const float zWall = zAxF - (midEngine ? 0.12f : 0.28f);                       // the bulkhead
+    const float zB = zWall - std::min(1.00f, 0.30f * L), zC = zB - (fourDoors ? 0.85f : 0.32f);
+    const float zBack = van ? zR + 0.10f : zC - 0.05f;                            // behind the last seats
+    // The windscreen's foot and head; the end of the roof and the glass's foot behind.
+    const Vec3 screenFoot(0.0f, belt + 0.02f, zWall), screenTop(0.0f, H - 0.03f, zWall - (H - belt) * (van ? 0.55f : 1.75f));
+    const Vec3 rearTop(0.0f, H - 0.04f, zC - 0.05f), rearFoot(0.0f, belt + 0.06f, zC - 0.60f);
     // A hatch's tailgate: one slope from the end of the roof down to the bumper.
-    const Vec3 gateTop(0.0f, H - 0.07f, zR + 0.46f), gateFoot(0.0f, lo + 0.36f, zR + 0.06f);
+    const Vec3 gateTop(0.0f, H - 0.06f, zR + 0.38f), gateFoot(0.0f, lo + 0.38f, zR + 0.06f);
     const float gateRake = std::atan2(gateTop.z - gateFoot.z, gateTop.y - gateFoot.y);
     auto gateAt = [&](float y) { return gateTop.z - (gateTop.y - y) * std::tan(gateRake); };
-    const float zCabin = hatch ? gateAt(belt) : zBack;              // a hatch's roof goes on over the boot
+    const float zCabin = hatch ? gateAt(belt) : van ? zBack : rearFoot.z;         // the roof goes on over the boot
     char nm[32];
 
     B.span("floor", PartKind::Frame, nullptr, -0.5f * W, 0.5f * W, lo, lo + 0.16f, zR + 0.12f, zF - 0.12f, 0.200f * c.mass, PartMaterial::HighSteel);
-    B.span("front_end", PartKind::FrontEnd, "floor", -0.44f * W, 0.44f * W, lo + 0.05f, belt - 0.05f, zWall, zF - 0.10f, 0.080f * c.mass);
+    B.span("front_end", PartKind::FrontEnd, "floor", -0.44f * W, 0.44f * W, lo + 0.05f, hoodR - 0.08f, zWall, zF - 0.10f, 0.080f * c.mass);
     B.span("cabin", PartKind::Cabin, "floor", -0.5f * W, 0.5f * W, lo + 0.10f, H, zCabin, zWall, 0.190f * c.mass, PartMaterial::HighSteel);
     if (!van) B.span("rear_end", PartKind::RearEnd, "floor", -0.48f * W, 0.48f * W, lo + 0.05f, belt, zR + 0.08f, zBack, 0.080f * c.mass);
 
-    const float zEng = midEngine ? zAxR + 0.35f : zAxF + 0.02f, yEng = std::min(lo + 0.34f, c.cgHeight + 0.02f);
+    // Across the nose with the gearbox beside it; or behind the seats with the gearbox behind.
+    const float engFront = midEngine ? zC - 0.10f : std::min(zAxF + (electric ? 0.18f : 0.55f), zF - 0.45f);
+    const float engBack = midEngine ? engFront - 0.55f : electric ? engFront - 0.36f : std::max(engFront - 0.55f, zWall + 0.10f);
+    const float zEng = 0.5f * (engFront + engBack), hEng = 0.5f * (engFront - engBack);
+    const float yEng = electric ? lo + 0.235f : std::min(lo + 0.325f, c.cgHeight + 0.02f), tall = electric ? 0.145f : 0.24f;
     const char* bay = midEngine ? "rear_end" : "front_end";
-    B.add("engine", PartKind::Engine, bay, Vec3(0.0f, yEng, zEng), Vec3(0.32f, 0.26f, 0.26f),
+    B.add("engine", PartKind::Engine, bay, Vec3(0.0f, yEng, zEng), Vec3(0.30f, tall, hEng),
           electric ? 90.0f : (kind == CarKind::Muscle ? 230.0f : 150.0f), PartMaterial::Iron);
-    B.hold(HoldKind::Mounted, 45000.0f, { Vec3(-0.34f, yEng, zEng), Vec3(0.34f, yEng, zEng), Vec3(0.0f, yEng - 0.22f, zEng - 0.24f) });
-    B.add("gearbox", PartKind::Gearbox, "engine", Vec3(0.28f, yEng - 0.12f, zEng - 0.20f), Vec3(0.20f, 0.16f, 0.18f), electric ? 25.0f : 55.0f, PartMaterial::Aluminium);
+    B.hold(HoldKind::Mounted, 45000.0f, { Vec3(-0.32f, yEng, zEng), Vec3(0.32f, yEng, zEng), Vec3(0.0f, yEng - tall + 0.04f, engBack + 0.03f) });
+    if (midEngine) B.add("gearbox", PartKind::Gearbox, "engine", Vec3(0.0f, yEng - 0.06f, engBack - 0.22f), Vec3(0.18f, 0.16f, 0.22f), 55.0f, PartMaterial::Aluminium);
+    else B.add("gearbox", PartKind::Gearbox, "engine", Vec3(0.34f, yEng - 0.08f, zEng - 0.06f), Vec3(0.18f, electric ? 0.10f : 0.16f, 0.16f), electric ? 25.0f : 55.0f, PartMaterial::Aluminium);
     B.hold(HoldKind::Bolted, 90000.0f);
-    B.add("radiator", PartKind::Radiator, "front_end", Vec3(0.0f, lo + 0.33f, zF - 0.26f), Vec3(0.34f, 0.22f, 0.03f), 9.0f, PartMaterial::Aluminium);
+    B.add("radiator", PartKind::Radiator, "front_end", Vec3(0.0f, lo + 0.31f, zF - 0.20f), Vec3(0.34f, 0.20f, 0.03f), 9.0f, PartMaterial::Aluminium);
     B.hold(HoldKind::Bolted, 5000.0f);
     if (electric) {
         B.add("battery", PartKind::Battery, "floor", Vec3(0.0f, lo + 0.09f, 0.0f), Vec3(0.62f, 0.07f, 0.85f), 420.0f, PartMaterial::Aluminium);
         B.bolts(HoldKind::Bolted, 30000.0f, 0.60f, lo + 0.12f, 0.75f, -0.75f, 4);
     } else {
-        B.add("battery", PartKind::Battery, "front_end", Vec3(-0.52f, lo + 0.48f, zAxF + 0.28f), Vec3(0.12f, 0.10f, 0.09f), 16.0f, PartMaterial::Plastic);
+        B.add("battery", PartKind::Battery, "front_end", Vec3(-0.52f, hoodF - 0.16f, zWall + 0.22f), Vec3(0.12f, 0.10f, 0.09f), 16.0f, PartMaterial::Plastic);
         B.hold(HoldKind::Bolted, 3000.0f);
-        // Ahead of the rear axle, and ahead of an engine that stands there.
-        B.add("fuel_tank", PartKind::FuelTank, "floor", Vec3(0.0f, lo + 0.14f, zAxR + (midEngine ? 0.87f : 0.42f)), Vec3(0.42f, 0.11f, 0.24f), 48.0f, PartMaterial::Plastic);
+        // Under the rear seats; in a mid-engined car between the seats and the engine.
+        if (midEngine) B.add("fuel_tank", PartKind::FuelTank, "floor", Vec3(0.0f, lo + 0.18f, zC + 0.10f), Vec3(0.45f, 0.14f, 0.12f), 42.0f, PartMaterial::Plastic);
+        else B.add("fuel_tank", PartKind::FuelTank, "floor", Vec3(0.0f, lo + 0.14f, zAxR + 0.45f), Vec3(0.42f, 0.11f, 0.24f), 48.0f, PartMaterial::Plastic);
         B.hold(HoldKind::Bolted, 25000.0f);
     }
 
-    const float zCowl = zWall + 0.06f, hoodLen = zF - 0.10f - zCowl;
-    B.add("hood", PartKind::Hood, "front_end", Vec3(0.0f, belt - 0.02f, zCowl + 0.5f * hoodLen), Vec3(0.41f * W, 0.03f, 0.5f * hoodLen), 17.0f);
-    B.hinge(Vec3(-0.36f * W, belt, zCowl), Vec3(0.36f * W, belt, zCowl), Vec3(-1, 0, 0), 1.05f, { Vec3(0.0f, belt - 0.04f, zF - 0.12f) }, 9000.0f, 6000.0f);
+    // The bonnet slopes down to the nose.
+    const Vec3 cowl(0.0f, hoodR - 0.02f, zWall + 0.04f), nose(0.0f, hoodF - 0.01f, zF - 0.10f);
+    B.add("hood", PartKind::Hood, "front_end", (cowl + nose) * 0.5f, Vec3(0.41f * W, 0.025f, 0.5f * length(nose - cowl)), 17.0f);
+    B.last().rot = Quat::rotX(std::atan2(cowl.y - nose.y, nose.z - cowl.z));
+    B.hinge(cowl + Vec3(-0.36f * W, 0, 0), cowl + Vec3(0.36f * W, 0, 0), Vec3(-1, 0, 0), 1.05f, { nose + Vec3(0, -0.02f, -0.03f) }, 9000.0f, 6000.0f);
     if (van) {
         // Two doors across the back, each on its own corner; they shut on one another.
         for (int s = -1; s <= 1; s += 2) {
@@ -602,43 +616,49 @@ VehicleDef vehicleDefOf(CarKind kind) {
                     { Vec3(s * 0.01f, lo + 0.6f, zR + 0.05f) }, 8000.0f, 9000.0f);
         }
     } else if (hatch) {
-        const Vec3 mid = (gateTop + gateFoot) * 0.5f;
-        B.add("trunk", PartKind::Tailgate, "cabin", mid, Vec3(0.41f * W, 0.5f * length(gateTop - gateFoot), 0.03f), 22.0f);
+        B.add("trunk", PartKind::Tailgate, "cabin", (gateTop + gateFoot) * 0.5f, Vec3(0.41f * W, 0.5f * length(gateTop - gateFoot), 0.03f), 22.0f);
         B.last().rot = Quat::rotX(gateRake);
         B.hinge(gateTop + Vec3(-0.30f * W, 0, 0), gateTop + Vec3(0.30f * W, 0, 0), Vec3(1, 0, 0), 1.25f, { gateFoot + Vec3(0, 0.04f, 0.02f) }, 8000.0f, 7000.0f);
     } else {
-        B.span("trunk", PartKind::Trunk, "rear_end", -0.40f * W, 0.40f * W, belt - 0.03f, belt + 0.03f, zR + 0.07f, zBack - 0.01f, 16.0f);
-        B.hinge(Vec3(-0.34f * W, belt, zBack - 0.03f), Vec3(0.34f * W, belt, zBack - 0.03f), Vec3(1, 0, 0), 1.2f, { Vec3(0.0f, belt - 0.03f, zR + 0.09f) }, 8000.0f, 7000.0f);
+        const Vec3 front(0.0f, belt + 0.05f, rearFoot.z - 0.02f), tail(0.0f, belt + 0.02f, zR + 0.07f);
+        B.add("trunk", PartKind::Trunk, "rear_end", (front + tail) * 0.5f, Vec3(0.40f * W, 0.025f, 0.5f * length(front - tail)), 16.0f);
+        B.last().rot = Quat::rotX(-std::atan2(front.y - tail.y, front.z - tail.z));
+        B.hinge(front + Vec3(-0.34f * W, 0, 0), front + Vec3(0.34f * W, 0, 0), Vec3(1, 0, 0), 1.2f, { tail + Vec3(0, -0.02f, 0.02f) }, 8000.0f, 7000.0f);
     }
-    // Doors: hinged on their front edge, latched on the pillar behind.
-    const float zDoorF = zWall - 0.05f, doorEnd = van ? zDoorF - 1.05f : (fourDoors ? zMid - 0.02f : zMid - 0.25f);
+    // Doors: hinged on their front edge, latched on the pillar behind. A van's
+    // second pair is blind, for the load.
     for (int s = -1; s <= 1; s += 2) {
-        const float x = s * (0.5f * W - 0.045f), y0 = lo + 0.14f;
+        const float x = s * (0.5f * W - 0.045f), y0 = lo + 0.15f, y1 = belt - 0.01f;
         for (int row = 0; row < (fourDoors ? 2 : 1); ++row) {
-            const float z1 = row ? doorEnd - 0.04f : zDoorF, z0 = row ? zBack + 0.12f : doorEnd;
+            const float z1 = row ? zB - 0.02f : zWall - 0.02f, z0 = row ? zC + 0.02f : zB + 0.02f;
             char dn[32];
             std::snprintf(dn, sizeof dn, "door_%c%c", row ? 'r' : 'f', s < 0 ? 'l' : 'r');
-            B.add(dn, PartKind::Door, "cabin", Vec3(x, 0.5f * (y0 + belt), 0.5f * (z0 + z1)), Vec3(0.05f, 0.5f * (belt - y0), 0.5f * (z1 - z0)), row ? 23.0f : 28.0f,
+            B.add(dn, PartKind::Door, "cabin", Vec3(x, 0.5f * (y0 + y1), 0.5f * (z0 + z1)), Vec3(0.05f, 0.5f * (y1 - y0), 0.5f * (z1 - z0)), row ? 23.0f : 28.0f,
                   PartMaterial::Steel, s);
-            B.hinge(Vec3(x, y0 + 0.12f, z1), Vec3(x, belt - 0.10f, z1), Vec3(0, (float)-s, 0), 1.15f, { Vec3(x, 0.5f * (y0 + belt), z0) }, 16000.0f, 16000.0f);
+            B.hinge(Vec3(x, y0 + 0.12f, z1), Vec3(x, y1 - 0.10f, z1), Vec3(0, (float)-s, 0), 1.15f, { Vec3(x, 0.5f * (y0 + y1), z0) }, 16000.0f, 16000.0f);
+            if (van && row) continue;
             char wn[32];
             std::snprintf(wn, sizeof wn, "glass_%c%c", row ? 'r' : 'f', s < 0 ? 'l' : 'r');
-            B.add(wn, PartKind::SideWindow, dn, Vec3(s * 0.46f * W, 0.5f * (belt + H) - 0.03f, 0.5f * (z0 + z1)), Vec3(0.004f, 0.5f * (H - belt) - 0.07f, 0.5f * (z1 - z0) - 0.05f),
+            const float g0 = belt + 0.03f, g1 = (van ? belt + 0.62f : H - 0.07f);
+            B.add(wn, PartKind::SideWindow, dn, Vec3(s * 0.46f * W, 0.5f * (g0 + g1), 0.5f * (z0 + z1)), Vec3(0.004f, 0.5f * (g1 - g0), 0.5f * (z1 - z0) - 0.04f),
                   3.6f, PartMaterial::Tempered, s);
             B.hold(HoldKind::Glued, 1500.0f);
         }
-        B.add(sideName("mirror", s, nm, sizeof nm), PartKind::Mirror, s < 0 ? "door_fl" : "door_fr", Vec3(s * (0.5f * W + 0.10f), belt + 0.06f, zDoorF - 0.12f), Vec3(0.10f, 0.07f, 0.05f), 1.1f,
+        B.add(sideName("mirror", s, nm, sizeof nm), PartKind::Mirror, s < 0 ? "door_fl" : "door_fr", Vec3(s * (0.5f * W + 0.10f), belt + 0.06f, zWall - 0.24f), Vec3(0.10f, 0.07f, 0.05f), 1.1f,
               PartMaterial::Plastic, s);
         B.hold(HoldKind::Bolted, 900.0f);
-        B.add(sideName("fender", s, nm, sizeof nm), PartKind::Fender, "front_end", Vec3(s * 0.48f * W, 0.5f * (lo + belt) + 0.12f, 0.5f * (zWall + zF) - 0.02f),
-              Vec3(0.03f, 0.5f * (belt - lo) - 0.10f, 0.5f * (zF - zWall) - 0.10f), 4.0f, PartMaterial::Steel, s);
+        B.span(sideName("fender", s, nm, sizeof nm), PartKind::Fender, "front_end", s * 0.45f * W, s * 0.495f * W, lo + 0.18f, hoodR - 0.02f, zWall + 0.01f, zF - 0.12f, 4.0f, PartMaterial::Steel, s);
         B.hold(HoldKind::Bolted, 3500.0f);
-        B.add(sideName("head", s, nm, sizeof nm), PartKind::HeadLamp, "front_end", Vec3(s * 0.36f * W, lo + 0.42f, zF - 0.10f), Vec3(0.16f, 0.07f, 0.08f), 2.4f, PartMaterial::Plastic, s);
+        B.add(sideName("head", s, nm, sizeof nm), PartKind::HeadLamp, "front_end", Vec3(s * 0.36f * W, hoodF - 0.09f, zF - 0.10f), Vec3(0.16f, 0.06f, 0.08f), 2.4f, PartMaterial::Plastic, s);
         B.hold(HoldKind::Bolted, 1500.0f);
         if (van) B.add(sideName("tail", s, nm, sizeof nm), PartKind::TailLamp, "cabin", Vec3(s * 0.465f * W, lo + 0.95f, zR + 0.06f), Vec3(0.028f * W, 0.22f, 0.05f), 1.2f, PartMaterial::Plastic, s);
-        else B.add(sideName("tail", s, nm, sizeof nm), PartKind::TailLamp, "rear_end", Vec3(s * 0.40f * W, lo + 0.55f, zR + 0.05f), Vec3(0.10f, 0.08f, 0.05f), 1.2f, PartMaterial::Plastic, s);
+        else B.add(sideName("tail", s, nm, sizeof nm), PartKind::TailLamp, "rear_end", Vec3(s * 0.40f * W, belt - 0.13f, zR + 0.05f), Vec3(0.12f, 0.08f, 0.05f), 1.2f, PartMaterial::Plastic, s);
         B.hold(HoldKind::Bolted, 1500.0f);
-        B.add(sideName("seat", s, nm, sizeof nm), PartKind::Seat, "cabin", Vec3(s * 0.21f * W, lo + (H < 1.25f ? 0.31f : 0.38f), zMid + (fourDoors ? 0.30f : 0.10f)), Vec3(0.24f, 0.30f, 0.27f), 18.0f, PartMaterial::Steel, s);
+        B.add(sideName("seat", s, nm, sizeof nm), PartKind::Seat, "cabin", Vec3(s * 0.21f * W, lo + (H < 1.25f ? 0.36f : van ? 0.62f : 0.46f), zB + 0.24f), Vec3(0.24f, van ? 0.42f : 0.34f, 0.28f), 18.0f, PartMaterial::Steel, s);
+        B.hold(HoldKind::Bolted, 40000.0f);
+    }
+    if (fourDoors && !van) {
+        B.add("seat_rear", PartKind::Seat, "cabin", Vec3(0.0f, lo + 0.46f, zC + 0.24f), Vec3(0.36f * W, 0.34f, 0.28f), 26.0f);
         B.hold(HoldKind::Bolted, 40000.0f);
     }
     B.add("bumper_f", PartKind::BumperFront, "front_end", Vec3(0.0f, lo + 0.25f, zF - 0.06f), Vec3(0.48f * W, 0.13f, 0.06f), 9.0f, PartMaterial::Plastic);
@@ -646,22 +666,18 @@ VehicleDef vehicleDefOf(CarKind kind) {
     B.add("bumper_r", PartKind::BumperRear, van ? "floor" : "rear_end", Vec3(0.0f, lo + 0.27f, zR + 0.06f), Vec3(0.48f * W, 0.13f, 0.06f), 8.0f, PartMaterial::Plastic);
     B.hold(HoldKind::Bolted, 5000.0f);
 
-    const float rakeF = van ? 0.75f : 0.95f;
-    B.add("windscreen", PartKind::Windscreen, "cabin", Vec3(0.0f, 0.5f * (belt + H) - 0.02f, zWall - 0.32f), Vec3(0.40f * W, 0.5f * (H - belt) / std::cos(rakeF) - 0.05f, 0.004f), 13.0f, PartMaterial::Laminated);
-    B.last().rot = Quat::rotX(-rakeF);
-    B.hold(HoldKind::Glued, 4000.0f);
+    auto pane = [&](const char* name, PartKind k, const char* on, const Vec3& top, const Vec3& foot, float hw, float kg, PartMaterial m, float N) {
+        B.add(name, k, on, (top + foot) * 0.5f, Vec3(hw, 0.5f * length(top - foot) - 0.02f, 0.004f), kg, m);
+        B.last().rot = Quat::rotX(std::atan2(top.z - foot.z, top.y - foot.y));
+        B.hold(HoldKind::Glued, N);
+    };
+    pane("windscreen", PartKind::Windscreen, "cabin", screenTop, screenFoot, 0.40f * W, 13.0f, PartMaterial::Laminated, 4000.0f);
     if (hatch) {
-        const float y = 0.5f * (belt + H) - 0.02f;
-        B.add("rear_window", PartKind::RearWindow, "trunk", Vec3(0.0f, y, gateAt(y) - 0.015f), Vec3(0.36f * W, 0.5f * (H - belt) - 0.07f, 0.004f), 7.0f, PartMaterial::Tempered);
-        B.last().rot = Quat::rotX(gateRake);
-        B.hold(HoldKind::Glued, 2500.0f);
-    } else if (!van) {
-        const float rakeR = 0.85f, half = 0.5f * (H - belt) / std::cos(rakeR) - 0.05f;
-        B.add("rear_window", PartKind::RearWindow, "cabin", Vec3(0.0f, 0.5f * (belt + H) - 0.02f, zBack + half * std::sin(rakeR)), Vec3(0.38f * W, half, 0.004f), 8.0f, PartMaterial::Tempered);
-        B.last().rot = Quat::rotX(rakeR);
-        B.hold(HoldKind::Glued, 2500.0f);
-    }
-    B.add("steer_wheel", PartKind::SteerWheel, "cabin", Vec3(-0.21f * W, belt - 0.05f, zMid + 0.68f), Vec3(0.18f, 0.18f, 0.04f), 3.0f, PartMaterial::Aluminium, -1);
+        const Vec3 off(0.0f, 0.0f, -0.012f);
+        const float y0 = belt + 0.05f, y1 = H - 0.14f;
+        pane("rear_window", PartKind::RearWindow, "trunk", Vec3(0, y1, gateAt(y1)) + off, Vec3(0, y0, gateAt(y0)) + off, 0.35f * W, 7.0f, PartMaterial::Tempered, 2500.0f);
+    } else if (!van) pane("rear_window", PartKind::RearWindow, "cabin", rearTop, rearFoot, 0.38f * W, 8.0f, PartMaterial::Tempered, 2500.0f);
+    B.add("steer_wheel", PartKind::SteerWheel, "cabin", Vec3(-0.21f * W, van ? belt - 0.02f : belt - 0.11f, zB + 0.68f), Vec3(0.18f, 0.18f, 0.04f), 3.0f, PartMaterial::Aluminium, -1);
     B.hold(HoldKind::Bolted, 9000.0f);
     if (van) B.axleBeam(1, "floor", 72.0f, 0.55f, 60000.0f);
     if (van) B.balance({ "floor", "front_end", "cabin" });
