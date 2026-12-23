@@ -21,7 +21,8 @@ struct BW { int b[4] = {0,0,0,0}; float w[4] = {1,0,0,0}; };            // bones
 // What a paint sees at one texel: position and normal (model space), unwrap
 // coordinates in metres (a,b) and 0..1 (u,v), piece size, edge factor,
 // displacement already in the mesh (d) and baked occlusion.
-struct S { Vec3 P, N; float a, b, W, H, u, v, edge, d, ao; };
+// fw: how wide one atlas texel is, in unwrap metres (what a swatch filters to).
+struct S { Vec3 P, N; float a, b, W, H, u, v, edge, d, ao; float fw = 0; };
 // What a paint writes: sRGB colour, roughness, metalness, height in metres, extra occlusion.
 struct M { Vec3 c = Vec3(.5f,.5f,.5f); float r = .8f, m = 0, h = 0, ao = 1; };
 typedef std::function<void(const S&, M&)> Paint;
@@ -30,9 +31,15 @@ typedef std::function<Vec3(const Vec3&)> Warp;
 typedef std::function<Vec3(float,float)> Surf;
 typedef std::function<float(float,float)> Disp;
 
-struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge = 0, sx = 1, sy = 1, ao = 1; BW w; };
+struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge = 0, sx = 1, sy = 1, ao = 1; BW w; float rootToTip = 0, lockLength = 0; };
+// shade: the byte the game's skinned shader reads to know how a surface lights
+// (Renderer.h SkinVertex::mat[3]): 100 the maps alone, 101 skin (the maps, then
+// scatter, oil and blood in the shade), 103 an eye (the maps, then a wet cornea).
+// 102 cloth (the maps, then a sheen of fibres at grazing angles: velvet, wool, denim).
+enum { kShadeMaps = 100, kShadeSkin = 101, kShadeCloth = 102, kShadeEye = 103,
+       kShadeFaceMan = 104, kShadeFaceWoman = 105, kShadeStrand = 106 };
 struct Piece {
-    int atlas = 0, group = 1; float dens = 1, W = 1, H = 1; bool rot = false;
+    int atlas = 0, group = 1, shade = kShadeMaps; float dens = 1, W = 1, H = 1; bool rot = false;
     std::vector<Vtx> v; std::vector<uint32_t> ix; Paint paint; Disp disp;
     int px = 0, py = 0, pw = 0, ph = 0;                     // rectangle in the atlas, texels
     int inst = -1;                                          // an instance: the piece whose rectangle and paint it shares
@@ -41,7 +48,7 @@ struct Piece {
     float AW() const { return rot ? H : W; }
     float AH() const { return rot ? W : H; }
 };
-struct Ctx { int atlas = 0, group = 1; float dens = 1; Paint paint; Wfn w; Warp warp; float gstep = 0.016f; };
+struct Ctx { int atlas = 0, group = 1, shade = kShadeMaps; float dens = 1; Paint paint; Wfn w; Warp warp; float gstep = 0.016f; };
 
 // --------------------------------------------------------------- context ---
 extern Ctx G;                        // the current context
