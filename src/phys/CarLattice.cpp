@@ -1,4 +1,5 @@
 #include "CarLattice.h"
+#include "LatticeBuild.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -9,15 +10,6 @@
 #include <sstream>
 
 namespace pm {
-
-// Beam damping in a car stops at 0.5 m/s of closing speed (Soft.h): enough
-// to settle the body on its wheels, nothing to speak of in a crash.
-static const float kCarDampCap = 0.5f;
-// Sub steps a car asks for (Soft.h): its crash loads need them.
-static const int kCarSubsteps = 12;
-// What is left of a bay crushed solid: a folded box column bottoms out at a
-// fifth to a quarter of its length.
-static const float kFolded = 0.22f;
 
 Vec3 CarDims::chassisInertia() const {
     const float W = width, H = height, L = length;
@@ -70,99 +62,7 @@ struct Ring {
     Ring() { for (int& k : n) k = -1; }
 };
 
-struct NodeDef {
-    Vec3 p;
-    float w;          // fitted node: share weight; fixed node: kg
-    bool fit;
-    int g;
-    uint32_t f;
-    float r;
-    float span = 2.5f;   // a fitted node stays within [share/span, share*span]
-};
-
-struct TriDef { int a, b, c, g; uint8_t mat; };
-struct FoldDef { int p, a, b, c; float gap, yield; int g; };
-
 struct ZY { float z, y; };   // a point of a profile along the car
-
-struct Build {
-    const CarDims& d;
-    CarLattice& lat;
-    std::vector<NodeDef> nodes;
-    std::vector<BeamSpec> beams;
-    std::vector<TriDef> tris;
-    std::vector<FoldDef> folds;
-    float fs = 1.0f;          // structure strength scale: the car's mass over the hatch's
-
-    Build(const CarDims& dd, CarLattice& l) : d(dd), lat(l) {}
-
-    int group(const char* name, const char* kind) {
-        lat.groups.push_back({ name, kind });
-        return (int)lat.groups.size() - 1;
-    }
-    int node(const Vec3& p, float w, bool fit, int g, uint32_t f = NodeSurface, float r = 0.03f, float span = 2.5f) {
-        nodes.push_back({ p, w, fit, g, f, r, span });
-        return (int)nodes.size() - 1;
-    }
-    float len(int a, int b) const { return length(nodes[(size_t)b].p - nodes[(size_t)a].p); }
-    int beam(int a, int b, BeamKind k, float stiff, float yc, int g, float brk = 0.0f,
-             float harden = 0.3f, float damp = 400.0f) {
-        if (a < 0 || b < 0 || a == b) return -1;
-        BeamSpec s;
-        s.a = a; s.b = b; s.kind = k; s.k = stiff; s.c = damp;
-        s.yieldC = yc; s.yieldT = yc * 1.5f; s.harden = harden; s.breakStrain = brk; s.group = g;
-        beams.push_back(s);
-        return (int)beams.size() - 1;
-    }
-    // Pushes back only once a has closed on b along the car to `gap`: what
-    // keeps a crushed front end from passing through the engine, and the
-    // engine through the bulkhead, without holding them together. The pair
-    // may sit apart across the car (an engine corner and the middle of the
-    // bulkhead), so the limit is the distance they would have with only the
-    // gap left along Z, not the gap itself, which they would never reach.
-    int stop(int a, int b, float gap, int g) {
-        if (a < 0 || b < 0) return -1;
-        const float L = len(a, b);
-        const float dz = std::fabs(nodes[(size_t)b].p.z - nodes[(size_t)a].p.z);
-        const float touch = std::sqrt(std::max(L * L - dz * dz + gap * gap, gap * gap));
-        BeamSpec s;
-        s.a = a; s.b = b; s.kind = BeamKind::Limit; s.k = 3.0e7f; s.c = 30.0f;
-        s.lmin = clampf(touch / std::max(L, 1.0e-3f), 0.02f, 0.98f);
-        s.lmax = 1000.0f;
-        s.group = g;
-        beams.push_back(s);
-        return (int)beams.size() - 1;
-    }
-    int support(int a, int b, int g) {
-        if (a < 0 || b < 0) return -1;
-        BeamSpec s;
-        s.a = a; s.b = b; s.kind = BeamKind::Support; s.k = 1.0e7f; s.c = 30.0f; s.group = g;
-        beams.push_back(s);
-        return (int)beams.size() - 1;
-    }
-    void tri(int a, int b, int c, int g, uint8_t mat) {
-        if (a < 0 || b < 0 || c < 0 || a == b || b == c || a == c) return;
-        tris.push_back({ a, b, c, g, mat });
-    }
-    void quad(int a, int b, int c, int e, int g, uint8_t mat) { tri(a, b, c, g, mat); tri(a, c, e, g, mat); }
-
-    // Yield forces for the beams of one bay, so that together they give way
-    // at `force` along the car: each takes its share, divided by how far it
-    // leans from the car's axis (a diagonal at 45 degrees must yield at 1.4x
-    // its share to push back its share along Z).
-    void bay(const std::vector<int>& ids, const std::vector<float>& share, float force) {
-        float total = 0.0f;
-        for (float s : share) total += s;
-        for (size_t k = 0; k < ids.size(); ++k) {
-            if (ids[k] < 0) continue;
-            BeamSpec& s = beams[(size_t)ids[k]];
-            const Vec3 dd = nodes[(size_t)s.b].p - nodes[(size_t)s.a].p;
-            const float c = std::max(std::fabs(dd.z) / std::max(length(dd), 1.0e-4f), 0.25f);
-            s.yieldC = force * share[k] / total / c;
-            s.yieldT = s.yieldC * 1.5f;
-        }
-    }
-};
 
 float lerpProfile(const std::vector<ZY>& pts, float z) {
     // pts sorted by decreasing z (front to back)
@@ -174,6 +74,8 @@ float lerpProfile(const std::vector<ZY>& pts, float z) {
         }
     return pts.back().y;
 }
+
+} // namespace
 
 // The masses of the fitted nodes, such that the whole car weighs `total`,
 // has its centre of mass on the origin and the chassis's three inertias about
@@ -292,11 +194,22 @@ float fitMasses(std::vector<NodeDef>& nodes, float total, const Vec3& target, fl
     return (float)worst;
 }
 
-} // namespace
+void Build::finish(SoftBody& out, float total, const Vec3& inertia) {
+    lat.fitMiss = fitMasses(nodes, total, inertia, lat.fitMissEach);
+    out.clear();
+    for (const NodeDef& n : nodes) out.addNode(n.p, n.w, n.r, n.g, n.f);
+    out.setGroupCount((int)lat.groups.size());
+    for (const BeamSpec& b : beams) out.addBeam(b);
+    for (const TriDef& t : tris) out.addTri(t.a, t.b, t.c, t.g, t.mat);
+    for (const FoldDef& f : folds) out.addFold(f.p, f.a, f.b, f.c, f.gap, 2.0e7f, f.yield, f.g);
+    out.dampCapSpeed = kCarDampCap;
+    out.substeps = kCarSubsteps;
+    out.finalize();
+}
 
 void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     lat = CarLattice();
-    Build B(d, lat);
+    Build B(lat);
     B.fs = d.mass / 1350.0f;
     const float fs = B.fs;
     const CarProfile& P = d.profile;
@@ -1048,16 +961,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     }
 
     // ---- masses, then the body ----------------------------------------------
-    lat.fitMiss = fitMasses(B.nodes, d.mass, d.chassisInertia(), lat.fitMissEach);
-    out.clear();
-    for (const NodeDef& n : B.nodes) out.addNode(n.p, n.w, n.r, n.g, n.f);
-    out.setGroupCount((int)lat.groups.size());
-    for (const BeamSpec& s : B.beams) out.addBeam(s);
-    for (const TriDef& t : B.tris) out.addTri(t.a, t.b, t.c, t.g, t.mat);
-    for (const FoldDef& f : B.folds) out.addFold(f.p, f.a, f.b, f.c, f.gap, 2.0e7f, f.yield, f.g);
-    out.dampCapSpeed = kCarDampCap;
-    out.substeps = kCarSubsteps;
-    out.finalize();
+    B.finish(out, d.mass, d.chassisInertia());
 }
 
 // ================================================================ the file ==
