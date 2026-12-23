@@ -551,6 +551,7 @@ private:
 
     // Per-corner hold 0..1: 0 = the pedal is what the driver asked, 1 = the
     // aid has dumped it. ABS dumps brake, TCS dumps drive, ESC adds brake.
+    Vec3  m_stick[kMaxWheels];       // how far a parked tyre has wound up, along and across, m
     float m_absHold[kMaxWheels] = {};
     float m_tcsCut[kMaxWheels]  = {};
     float m_escBrake[kMaxWheels]= {};

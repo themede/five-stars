@@ -260,6 +260,8 @@ private:
     float m_lockup     = 0.0f;      // converter lockup, 0..1
     float m_axleOmega  = 0.0f;      // the driven wheels, as last told
     float m_rpmWas     = 0.0f;
+    float m_sinceUp    = 10.0f;     // s since the box last went up
+    float m_hillTimer  = 0.0f;      // ... and until it may try again, having failed
     float m_rpmRate    = 0.0f;      // how fast the revs climb in gear, rpm/s: how heavy it is
 };
 

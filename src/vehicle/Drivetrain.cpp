@@ -164,7 +164,7 @@ DieselDrive dieselDrive(DieselKind k) {
     case DieselKind::Bus:
         d.litres = 7.7f; d.torque = 1200.0f; d.torqueFrom = 1100.0f; d.torqueTo = 1600.0f;
         d.powerKW = 220.0f; d.ratedRpm = 2200.0f; d.engineBrakeKW = 200.0f;
-        d.gears = 6; d.firstGear = 3.36f; d.topGear = 0.62f; d.finalDrive = 5.77f;
+        d.gears = 6; d.firstGear = 3.36f; d.topGear = 0.62f; d.finalDrive = 6.20f;
         d.converter = true;
         break;
     default:
@@ -200,7 +200,9 @@ PowertrainSpec dieselPowertrain(const DieselDrive& d) {
     // Half of what it makes is boost, and the turbine is awake from idle.
     e.boostMax = 2.0f; e.boostTorque = 0.5f;
     e.spoolRpm = 0.75f * e.idleRpm; e.spoolFullRpm = d.torqueFrom;
-    e.spoolTime = 0.45f; e.blowoffTime = 0.25f;
+    // A big rotor: slow to wake and slow to die, so most of the boost is still
+    // there when the next gear is in.
+    e.spoolTime = 0.45f; e.blowoffTime = 0.90f;
     // The plate's torque is what leaves the crank: its own losses come on top.
     const float half = 1.0f + e.boostMax * e.boostTorque;
     e.peakTorque = d.torque / half;
@@ -227,7 +229,7 @@ PowertrainSpec dieselPowertrain(const DieselDrive& d) {
         g.ratios[i] = d.firstGear * std::pow(d.topGear / d.firstGear, (float)(i - 1) / (float)std::max(g.gearCount - 1, 1));
     g.reverse = 0.92f * d.firstGear;
     g.finalDrive = d.finalDrive;
-    g.efficiency = 0.92f;
+    g.efficiency = 0.94f;                      // 0.97 in the box, 0.97 in the axle
     g.inertia = 0.012f * d.litres;
     g.automatic = true;
     g.upshiftRpm = 0.97f * d.ratedRpm;
@@ -298,7 +300,8 @@ void Powertrain::init(const PowertrainSpec& s, bool engineRunning) {
     m_engage = (s.coupling == CouplingKind::Direct) ? 1.0f : 0.0f;
     m_lockup = 0.0f;
     m_timedShift = s.gearbox.automatic;
-    m_axleOmega = m_rpmWas = m_rpmRate = 0.0f;
+    m_axleOmega = m_rpmWas = m_rpmRate = m_hillTimer = 0.0f;
+    m_sinceUp = 10.0f;
 }
 
 // ------------------------------------------------------------- ratios -------
@@ -398,6 +401,16 @@ void Powertrain::autoShift(const DriveInput& in) {
         return;
     }
     if (m_gear <= 0) return;
+    // An engine brake is strongest near the redline: with the lever right down
+    // the box finds the lowest gear that stays under it.
+    if (in.engineBrake > 0.8f && pedal < 0.05f && m_spec.engine.brakeTorque > 0.0f) {
+        const float top = m_spec.engine.redlineRpm;
+        int to = m_gear;
+        if (engineRpmAt(m_axleOmega, m_gear) > 0.97f * top) to = std::min(m_gear + 1, gb.gearCount);
+        else while (to > 1 && engineRpmAt(m_axleOmega, to - 1) < 0.88f * top) --to;
+        if (to != m_gear) requestShift(to - m_gear, true);
+        return;
+    }
     if (gb.skips) { pickGear(pedal); return; }
 
     // Lift off and it short shifts; stand on it and it holds on to the limiter.
@@ -432,13 +445,18 @@ void Powertrain::pickGear(float pedal) {
     if (rpm > up && m_gear < gb.gearCount) {
         // Revs that climb fast are a light load or a steep ratio: the gear
         // between would last less than the change into it.
-        to = m_gear + (m_rpmRate > 800.0f ? 3 : m_rpmRate > 220.0f ? 2 : 1);
+        to = m_gear + (m_rpmRate > 500.0f ? 3 : m_rpmRate > 130.0f ? 2 : 1);
         to = std::min(to, gb.gearCount);
         while (to > m_gear + 1 && engineRpmAt(m_axleOmega, to) < 1.08f * down) --to;
     } else if (rpm < down && m_gear > 1) {
         to = m_gear - 1;
         while (to > 1 && engineRpmAt(m_axleOmega, to) < 1.10f * down) --to;
     }
+    // On a steep hill the change itself costs the speed the next gear needs. A
+    // box that has just been sent back down stays there a while.
+    if (to > m_gear && m_hillTimer > 0.0f) to = rpm > 0.98f * m_spec.engine.limiterRpm ? m_gear + 1 : m_gear;
+    if (to < m_gear && m_sinceUp < 3.0f) m_hillTimer = 12.0f;
+    if (to > m_gear) m_sinceUp = 0.0f;
     if (to != m_gear) requestShift(to - m_gear, true);
 }
 
@@ -477,6 +495,8 @@ float Powertrain::clutchEngagement(float dt, const DriveInput& in, float inputOm
                               pedal < 0.08f && we < idleW * 1.45f;
         if (stopping) {
             target = 0.0f;
+        } else if (m_spec.gearbox.skips && inputOmega > std::max(we, idleW)) {
+            target = 1.0f;                      // rolling along faster than the crank: it has only to be let in
         } else if (std::fabs(we - inputOmega) < c.lockTol && we > idleW * 0.9f) {
             target = 1.0f;                      // already synced, just hold it
         } else {
@@ -526,16 +546,18 @@ const PowertrainOut& Powertrain::update(float dt, const DriveInput& in, const Ax
     m_timedShift = gb.automatic || in.autoClutch;
 
     // ---- gear selection ----
+    m_axleOmega = axle.omega;
     if (gb.skips) {
         // Only with the drive taken up: a slipping clutch or a change says
         // nothing about the weight behind it.
-        m_axleOmega = axle.omega;
         const float r = engineRpmAt(axle.omega, m_gear);
         const float rate = (m_shiftTimer > 0.0f || !m_out.locked) ? 0.0f : (r - m_rpmWas) / dt;
         m_rpmRate = damp(m_rpmRate, clampf(rate, -4000.0f, 4000.0f), 5.0f, dt);
         m_rpmWas = r;
     }
     if (m_holdTimer > 0.0f) m_holdTimer -= dt;
+    if (m_hillTimer > 0.0f) m_hillTimer -= dt;
+    m_sinceUp += dt;
     if (in.gearRequest != kGearKeep) selectGear(in.gearRequest);
     if (in.shiftUp)   shiftUp();
     if (in.shiftDown) shiftDown();
@@ -553,6 +575,9 @@ const PowertrainOut& Powertrain::update(float dt, const DriveInput& in, const Ax
         // limiter and re-engages with a bang.
         float cut = gb.automatic ? gb.shiftCut : (in.autoClutch ? 0.85f : 0.0f);
         pedal *= (1.0f - saturate(cut));
+        // Going down it blips the crank up to where the lower gear will want it.
+        if (gb.skips && m_pendingGear > 0)
+            pedal = std::max(pedal, saturate((engineRpmAt(m_axleOmega, m_pendingGear) - m_engine.rpm() - 40.0f) / 300.0f));
     }
     m_engine.setEngineBrake(m_shiftTimer > 0.0f ? 0.0f : in.engineBrake);
     m_engine.prepare(dt, pedal);
