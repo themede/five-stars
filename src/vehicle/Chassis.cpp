@@ -962,7 +962,8 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         const float comp = ax.restLength - reach;
         const float slack = ax.droop > 0.0f ? -ax.droop : 0.0f;
 
-        w.contact = comp > slack;
+        // Past seventy degrees of lean it is the box that lies on the road.
+        w.contact = comp > slack && (!m_def || up.y > 0.34f);
         w.compression = clampf(comp, slack, ax.restLength);
         w.pos = anchor - up * (ax.restLength - w.compression);
         contactN[i] = n;
