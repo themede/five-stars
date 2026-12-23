@@ -15,6 +15,9 @@ namespace pm {
 static const float kCarDampCap = 0.5f;
 // Sub steps a car asks for (Soft.h): its crash loads need them.
 static const int kCarSubsteps = 12;
+// What is left of a bay crushed solid: a folded box column bottoms out at a
+// fifth to a quarter of its length.
+static const float kFolded = 0.22f;
 
 Vec3 CarDims::chassisInertia() const {
     const float W = width, H = height, L = length;
@@ -78,6 +81,7 @@ struct NodeDef {
 };
 
 struct TriDef { int a, b, c, g; uint8_t mat; };
+struct FoldDef { int p, a, b, c; float gap, yield; int g; };
 
 struct ZY { float z, y; };   // a point of a profile along the car
 
@@ -87,6 +91,7 @@ struct Build {
     std::vector<NodeDef> nodes;
     std::vector<BeamSpec> beams;
     std::vector<TriDef> tris;
+    std::vector<FoldDef> folds;
     float fs = 1.0f;          // structure strength scale: the car's mass over the hatch's
 
     Build(const CarDims& dd, CarLattice& l) : d(dd), lat(l) {}
@@ -458,10 +463,12 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     // ---- crush curve --------------------------------------------------------
     // Front bays give way at a force that grows going back: bumper and crash
     // boxes, rails, rails beside the engine. With a hatch's 1350 kg these put
-    // 30 km/h in the bumper, boxes and the first of the rails (19 cm), 60 km/h
-    // up to the engine (62 cm), 100 km/h through it into the bulkhead (92 cm,
+    // 30 km/h in the bumper, boxes and the first of the rails (17 cm), 60 km/h
+    // up to the engine (56 cm), 100 km/h through it into the bulkhead (1 m,
     // footwell in 11 cm) (PLAN F4). Heavier cars are stronger in proportion,
-    // so they crush about as far.
+    // so they crush about as far. The rails beside the engine get little more
+    // than those before it: the folds stacking up (kFolded) stiffen the nose
+    // there by themselves.
     // A front engine sits about half a metre behind the bumper (radiator and
     // fans in between), over or ahead of the axle: at 60 km/h the crushed
     // front reaches it and the car stacks up against it.
@@ -473,10 +480,10 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     auto frontForce = [&](float s) {
         if (s < 0.12f) return 240.0e3f * fs;
         if (s < 0.32f) return 420.0e3f * fs;
-        if (s < sEngine) return 560.0e3f * fs;
-        return 800.0e3f * fs;
+        if (s < sEngine) return 500.0e3f * fs;
+        return 550.0e3f * fs;
     };
-    const float footwellForce = 950.0e3f * fs;
+    const float footwellForce = 850.0e3f * fs;
     const float cabinForce = 2.6e6f * fs;
     const float rearForce = 320.0e3f * fs;
 
@@ -550,6 +557,19 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         }
     }
     B.quad(rings[0].n[sLR], rings[0].n[sLU], rings[0].n[sRU], rings[0].n[sRR], gBumperF, 2);
+    // The four rails are box sections, not rods on ball joints: they fold
+    // along themselves, whatever hits them from which side (SoftFold). The
+    // sideways strength is a rail's plastic moment, some 7 kN m, over half a
+    // bay of 13 cm.
+    for (int k = 0; k + 1 < firstCabin; ++k) {
+        const Ring& r = rings[(size_t)k];
+        const Ring& q = rings[(size_t)k + 1];
+        const float ry = 100.0e3f * fs, uy = 80.0e3f * fs, gap = kFolded * (r.z - q.z);
+        B.folds.push_back({ r.n[sLR], q.n[sLR], q.n[sLU], q.n[sRR], gap, ry, gBody });
+        B.folds.push_back({ r.n[sRR], q.n[sRR], q.n[sRU], q.n[sLR], gap, ry, gBody });
+        B.folds.push_back({ r.n[sLU], q.n[sLU], q.n[sLR], q.n[sRU], gap, uy, gBody });
+        B.folds.push_back({ r.n[sRU], q.n[sRU], q.n[sRR], q.n[sLU], gap, uy, gBody });
+    }
     // The last front ring into the firewall ring: rails into the floor,
     // aprons into the A pillars.
     {
@@ -776,8 +796,6 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
             for (int bnode : backNodes)
                 for (int c = 0; c < 4; ++c) B.stop(lat.engine[(size_t)c], bnode, 0.03f, gEngine);
         } else {
-            const int frontNodes[3] = { rings[0].n[sLR], rings[0].n[sMid], rings[0].n[sRR] };
-            for (int fnode : frontNodes) B.stop(fnode, fw.n[sBH], 0.15f, gBody);
             const Ring& rc = rings[(size_t)ringC];
             const int wall[3] = { rc.n[sFC], rc.n[sLF], rc.n[sRF] };
             for (int wnode : wall)
@@ -1025,6 +1043,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     out.setGroupCount((int)lat.groups.size());
     for (const BeamSpec& s : B.beams) out.addBeam(s);
     for (const TriDef& t : B.tris) out.addTri(t.a, t.b, t.c, t.g, t.mat);
+    for (const FoldDef& f : B.folds) out.addFold(f.p, f.a, f.b, f.c, f.gap, 2.0e7f, f.yield, f.g);
     out.dampCapSpeed = kCarDampCap;
     out.substeps = kCarSubsteps;
     out.finalize();
@@ -1064,6 +1083,11 @@ std::string writePhysCar(const SoftBody& b, const CarLattice& lat, const CarDims
         std::snprintf(line, sizeof(line), " %.6g %.6g %.6g %.6g %.6g %.6g %s\n",
                       bm.compliance > 0.0f ? 1.0 / (double)bm.compliance : 0.0, (double)bm.damp, (double)bm.yc,
                       (double)bm.yt, (double)bm.harden, (double)bm.brk, lat.groups[(size_t)bm.group].name.c_str());
+        o << line;
+    }
+    for (const SoftFold& f : b.folds) {
+        std::snprintf(line, sizeof(line), "fold %d %d %d %d %.5f %.6g %.6g %s\n", f.p, f.a, f.b, f.c, (double)f.gap,
+                      f.compliance > 0.0f ? 1.0 / (double)f.compliance : 0.0, (double)f.yield, lat.groups[(size_t)f.group].name.c_str());
         o << line;
     }
     for (const SoftTri& t : b.tris)
@@ -1177,6 +1201,14 @@ bool readPhysCar(const std::string& text, SoftBody& b, CarLattice& lat, std::str
             if (ls >> gname) { if (!groupId(gname, s.group)) return fail("beam in an unknown group"); }
             if (s.a < 0 || s.b < 0 || s.a >= b.nodeCount() || s.b >= b.nodeCount()) return fail("beam node out of range");
             b.addBeam(s);
+        } else if (w == "fold") {
+            int p, a, c, e, g;
+            float gap, k, yield;
+            std::string gname;
+            if (!(ls >> p >> a >> c >> e >> gap >> k >> yield >> gname)) return fail("fold needs p a b c gap k yield group");
+            if (!groupId(gname, g)) return fail("fold in an unknown group");
+            for (int i : { p, a, c, e }) if (i < 0 || i >= b.nodeCount()) return fail("fold node out of range");
+            b.addFold(p, a, c, e, gap, k, yield, g);
         } else if (w == "tri") {
             int a, c, e, mat;
             std::string gname;
