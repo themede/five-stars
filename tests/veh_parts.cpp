@@ -240,11 +240,23 @@ static void testBonnetFlies() {
         if (flew == 0.0f && a > 0.5f) flew = s.car.car.speedKmh();
         if (flew > 0.0f && a > 0.9f) break;
     }
-    hold(s, 0.5f);
+    // It beats up and down over its strap and its stops, or tears off: it does
+    // not go down through them into the engine.
+    float lowest = 1.0f;
+    for (int i = 0; i < 240 * 10; ++i) {
+        CarInput in;
+        autoShift(s.car.car, in);
+        in.throttle = s.car.car.speedKmh() < 110.0f ? 1.0f : 0.2f;
+        s.step(in);
+        lowest = std::min(lowest, s.parts.opening(h));
+    }
+    hold(s, 8.0f);
     std::printf("        lies still up to 50 km/h (%.1f deg), flies up at %.0f km/h; then loose %d, off %d\n", at50 / DEG2RAD, flew,
                 s.count(CrashEventType::PartLoose, h), s.count(CrashEventType::PartOff, h));
     check(at50 < 0.1f, "lies on its stops at 50 km/h (under 6 deg), deg", at50 / DEG2RAD);
     check(flew > 60.0f && flew < 140.0f, "flies up on a fast road (60 to 140 km/h), km/h", flew);
+    check(lowest > -0.12f, "10 s at 110 km/h: never below where it shuts (7 deg), deg", lowest / DEG2RAD);
+    check(!s.car.latticeAwake(), "stopped, the car sleeps under it", s.car.latticeAwake());
 }
 
 // ---------------------------------------------------------------- leaving ---
@@ -357,7 +369,7 @@ static std::function<void(StaticWorld&)> obstacle(const Hit& h) {
 static void testGlass() {
     std::printf("[what breaks in which crash]\n");
     const Hit hits[] = { { "wall 5", 5, 0 }, { "wall 30", 30, 0 }, { "wall 60", 60, 0 }, { "wall 100", 100, 0 },
-                         { "post 50", 50, 1 }, { "side wall 30", 30, 2 }, { "side post 50", 50, 3 }, { "side post 60", 60, 3 } };
+                         { "post 50", 50, 1 }, { "side wall 30", 30, 2 }, { "side post 30", 30, 3 }, { "side post 50", 50, 3 }, { "side post 60", 60, 3 } };
     const char* panes[] = { "windscreen", "glass_fl", "glass_rl", "glass_fr", "glass_rr", "rear_window" };
     const char* lamps[] = { "head_l", "head_r", "tail_l", "tail_r" };
     std::printf("        %-13s", "");
@@ -398,13 +410,19 @@ static void testGlass() {
             check(s.parts.lampBroken(s.part("head_l")) && s.parts.lampBroken(s.part("head_r")) && !s.parts.lampBroken(s.part("tail_l")),
                   "... both headlamps go, the tail lamps do not", s.count(CrashEventType::LampBroken));
         if (h.how == 2) check(sideL, "side on into a wall at 30: the near window bursts", sideL);
-        if (h.how == 3) check(wind && sideL, "side on into a post: windscreen cracks, the near window bursts", wind + sideL);
+        if (h.how == 3 && h.kmh == 30) {
+            check(sideL && s.parts.glass(s.part("glass_fr")) == GlassState::Whole, "side on into a post at 30: only the near window bursts", sideL);
+            check(s.count(CrashEventType::PartLoose) + s.count(CrashEventType::PartOff) == 0, "... and no door comes open, doors",
+                  s.count(CrashEventType::PartLoose));
+        }
+        if (h.how == 3 && h.kmh > 30) check(wind && sideL, "side on into a post: windscreen cracks, the near window bursts", wind + sideL);
         if (h.how == 3 && h.kmh == 60) {
             const int fr = s.part("door_fr");
             check(s.parts.state(fr) == PartState::Loose, "... and at 60 the far door's latch goes and it hangs", (int)s.parts.state(fr));
             for (int i = 0; i < 240 * 6; ++i) s.step();
             check(!s.car.latticeAwake(), "it hangs on a car that sleeps", s.car.latticeAwake());
-            std::printf("        it stands %.1f deg open\n", s.parts.opening(fr) / DEG2RAD);
+            const float a = s.parts.opening(fr);
+            check(a > 0.0f && a < 1.4f, "... outside, not in the cabin (0 to 80 deg open), deg", a / DEG2RAD);
         }
     }
 }
@@ -473,6 +491,7 @@ static void testSave() {
         a.parts.tearWheel(1);
         for (int i = 0; i < 40; ++i) a.step();
         a.parts.tearOff(a.part("door_rr"));
+        a.parts.unlatch(a.part("door_fr"));
         for (int i = 0; i < (when ? 240 * 6 : 40); ++i) a.step();
         std::vector<float> file, again;
         a.car.save(file);

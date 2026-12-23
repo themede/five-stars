@@ -87,8 +87,9 @@ public:
     // within one outer step.
     float crackStretch = 0.012f, crackJerk = 8.0f;   // laminated; m/s
     // Tempered; m/s. Ф6 had 5 from the bare lattice. Measured again on the
-    // whole car, four kinds of it: into a wall at 45 at most 5.3 and at 60
-    // mostly 4 to 6 (they stay whole), beside a post at 30 to 50 it is 8 to 15.
+    // whole car, four kinds of it: into a wall at 60 at most 5.9 but for the
+    // sports car's 9; side on into a post at 30, 7.5 to 12 beside it and at
+    // most 6.3 on the far side, where the glass stays in.
     float burstJerk = 7.5f;
     float lampBend = 0.015f, lampJerk = 8.0f;        // a side of its triangle, m; m/s
     // What each has been through at worst so far, whether it broke or not.
@@ -120,6 +121,7 @@ private:
         float inertia = 0.0f, mass = 0.0f, still = 0.0f;
         std::vector<Vec3> base;           // its nodes as handed over
         std::vector<Vec3> rel;            // awake: their speed against the car, body axes
+        PanelShape shape;                 // awake: what it keeps to
         Vec3  pushed, turned;             // its momentum against the car, last step (world)
     };
     struct Pane {
@@ -145,6 +147,7 @@ private:
     struct Where { int piece = -1, index = -1; Vec3 at; };
 
     void build(CarHybrid& car);
+    void addStops(CarHybrid& car);
     void addStraps(CarHybrid& car);
     void addKeepers(CarHybrid& car);
     void clearPieces();
@@ -184,6 +187,7 @@ private:
     std::vector<Lamp> m_lamps;
     std::vector<std::unique_ptr<SoftBody>> m_pieces;
     std::vector<int>   m_pieceItem;       // by piece: the item that came off
+    std::vector<PanelShape> m_pieceShape;
     std::vector<Where> m_where;           // by node
     std::vector<int>   m_map;             // scratch for cutOut
     std::vector<Vec3>  m_at;              // ... and for the nodes in body axes

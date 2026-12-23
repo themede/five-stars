@@ -73,6 +73,18 @@ NodeMotion nodeMotion(const SoftBody& b, const std::vector<int>& nodes);
 // Drags the nodes toward that common motion for the coming step, `rate` 1/s:
 // it takes the shaking out of them and neither pushes nor turns the lot.
 void dampInside(SoftBody& b, const std::vector<int>& nodes, float rate);
+// A panel by itself. The lattice has one layer of nodes for a door or a
+// bonnet, and a sheet of beams bends as cloth does: shut, its frame holds it
+// flat; hanging or lying in the road it has to be its own ribs. This is their
+// stiffness: every node drawn to where it is in the shape the panel had when
+// it was taken, turned as the panel is now turned. Bent further than kRibGive
+// it stays bent.
+struct PanelShape {
+    std::vector<Vec3> at;              // about the centre of mass, as taken
+    Quat q = Quat::identity();         // how it has turned since
+};
+void takeShape(const SoftBody& b, const std::vector<int>& nodes, PanelShape& s);
+void keepShape(SoftBody& b, const std::vector<int>& nodes, PanelShape& s);
 // Turns them as one with this torque (N m) for the coming step.
 void twist(SoftBody& b, const std::vector<int>& nodes, const Vec3& torque);
 

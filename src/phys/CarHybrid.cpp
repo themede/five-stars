@@ -57,6 +57,22 @@ void addInertia(Vec3& r0, Vec3& r1, Vec3& r2, const Vec3& p, float m) {
     r2 += Vec3(-p.x * p.z, -p.y * p.z, p.x * p.x + p.y * p.y) * m;
 }
 
+// The turn q that best fits A = sum m x r^T (its columns a0, a1, a2): the
+// rotation-extraction iteration of Mueller et al. 2016, from q as it stands.
+void extractTurn(Quat& q, const Vec3& a0, const Vec3& a1, const Vec3& a2) {
+    for (int it = 0; it < 20; ++it) {
+        const Vec3 e0 = rotate(q, Vec3(1, 0, 0)), e1 = rotate(q, Vec3(0, 1, 0)), e2 = rotate(q, Vec3(0, 0, 1));
+        const Vec3 om = (cross(e0, a0) + cross(e1, a1) + cross(e2, a2)) *
+                        (1.0f / (std::fabs(dot(e0, a0) + dot(e1, a1) + dot(e2, a2)) + 1.0e-9f));
+        const float wl = length(om);
+        if (wl < 1.0e-7f) break;
+        q = normalize(Quat::axisAngle(om * (1.0f / wl), wl) * q);
+    }
+}
+
+const float kRibs = 80.0f;             // rad/s, a bonnet's first bending mode (13 Hz)
+const float kRibGive = 0.05f;          // m
+
 // Out of the reach of the road: a corner with no wheel on it.
 const Vec3 kNoWheel(0.0f, 1.0f, 0.0f);
 
@@ -91,6 +107,41 @@ void dampInside(SoftBody& b, const std::vector<int>& nodes, float rate) {
         const Vec3 rel = b.v[(size_t)i] - (r.v + cross(r.w, b.x[(size_t)i] - r.c));
         b.addForce(i, rel * (-rate * b.nmass[(size_t)i]));
     }
+}
+
+void takeShape(const SoftBody& b, const std::vector<int>& nodes, PanelShape& s) {
+    const Vec3 c = nodeMotion(b, nodes).c;
+    s.at.clear();
+    for (int i : nodes) s.at.push_back(b.x[(size_t)i] - c);
+    s.q = Quat::identity();
+}
+
+void keepShape(SoftBody& b, const std::vector<int>& nodes, PanelShape& s) {
+    const NodeMotion r = nodeMotion(b, nodes);
+    Vec3 a0, a1, a2;
+    for (size_t k = 0; k < nodes.size(); ++k) {
+        const Vec3 p = (b.x[(size_t)nodes[k]] - r.c) * b.nmass[(size_t)nodes[k]];
+        a0 += p * s.at[k].x;
+        a1 += p * s.at[k].y;
+        a2 += p * s.at[k].z;
+    }
+    extractTurn(s.q, a0, a1, a2);
+    const Quat qi = conjugate(s.q);
+    Vec3 moved;
+    for (size_t k = 0; k < nodes.size(); ++k) {
+        const int i = nodes[k];
+        Vec3 off = r.c + rotate(s.q, s.at[k]) - b.x[(size_t)i];
+        const float d = length(off);
+        if (d > kRibGive) {
+            const Vec3 stays = off * (kRibGive / d);
+            s.at[k] -= rotate(qi, off - stays);
+            moved += rotate(qi, off - stays) * b.nmass[(size_t)i];
+            off = stays;
+        }
+        b.addForce(i, off * (kRibs * kRibs * b.nmass[(size_t)i]));
+    }
+    if (lengthSq(moved) > 0.0f)               // its middle is still its middle
+        for (Vec3& p : s.at) p += moved * (1.0f / r.m);
 }
 
 void twist(SoftBody& b, const std::vector<int>& nodes, const Vec3& torque) {
@@ -645,8 +696,7 @@ float CarHybrid::readBack() {
 
     // The turn: the rotation that best carries the rest shape of the body
     // (not the wheels, which may be bent) onto what it is now. Polar part of
-    // A = sum m (x - xc)(r - rc)^T, by the rotation-extraction iteration of
-    // Mueller et al. 2016, warm started from the last step's. Matched three
+    // A = sum m (x - xc)(r - rc)^T, warm started from the last step's. Matched three
     // times over, each time trusting a node less the further it is from where
     // the last turn puts it: a crushed nose otherwise drags the car's axes
     // round by a few degrees, and the chassis would then see both rear
@@ -679,14 +729,7 @@ float CarHybrid::readBack() {
             a1 += p * r.y;
             a2 += p * r.z;
         }
-        for (int it = 0; it < 20; ++it) {
-            const Vec3 e0 = rotate(q, Vec3(1, 0, 0)), e1 = rotate(q, Vec3(0, 1, 0)), e2 = rotate(q, Vec3(0, 0, 1));
-            const Vec3 om = (cross(e0, a0) + cross(e1, a1) + cross(e2, a2)) *
-                            (1.0f / (std::fabs(dot(e0, a0) + dot(e1, a1) + dot(e2, a2)) + 1.0e-9f));
-            const float wl = length(om);
-            if (wl < 1.0e-7f) break;
-            q = normalize(Quat::axisAngle(om * (1.0f / wl), wl) * q);
-        }
+        extractTurn(q, a0, a1, a2);
         m_xc = xc;
         m_rc = rc;
     }

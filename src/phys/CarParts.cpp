@@ -142,6 +142,7 @@ void CarParts::attach(CarHybrid& car) {
     m_car = &car;
     m_world = car.world();
     build(car);
+    addStops(car);
     addStraps(car);
     addKeepers(car);
     m_awake = car.latticeAwake();
@@ -166,6 +167,7 @@ void CarParts::clearPieces() {
     }
     m_pieces.clear();
     m_pieceItem.clear();
+    m_pieceShape.clear();
     for (int& b : m_wheelBody) b = -1;
 }
 
@@ -338,6 +340,42 @@ void CarParts::addLamp(CarHybrid& car, int part) {
     m_lamps.push_back(l);
 }
 
+// A panel is bigger than its opening and cannot go in through it. The lattice's
+// own stops are beams a few centimetres long to the edge of the opening: 5 cm
+// in, a node is past them and they push it on inward. In a side hit at 60 km/h
+// the far door went into the cabin that way, and tore its latch going. So the
+// edge it latches at also leans on something far behind it, which stays behind
+// it however the opening bends: a door on the middle of the floor and roof.
+void CarParts::addStops(CarHybrid& car) {
+    const std::vector<Vec3>& at = car.factory();
+    for (size_t i = 0; i < m_items.size(); ++i) {
+        Item& it = m_items[i];
+        Vec3 p, u;
+        if (car.def.parts[(size_t)it.part].joint.kind != HoldKind::Hinged || it.latch.empty() || !hingeLine(it, at, p, u)) continue;
+        for (int e : it.latch) {
+            const Beam bm = car.body.beams[(size_t)e];
+            const bool aIn = m_nodeItem[bm.a] >= 0 && carries((int)i, m_nodeItem[bm.a]);
+            const int in = aIn ? bm.a : bm.b;
+            const Vec3 shuts = normalizeSafe(cross(at[(size_t)in] - p, u), Vec3());
+            BeamSpec s;
+            float best = 0.7f;
+            for (int q = 0; q < car.body.nodeCount(); ++q) {
+                if (m_nodeItem[(size_t)q] != it.parent || (car.body.flags[(size_t)q] & NodeHub)) continue;
+                const Vec3 d = at[(size_t)q] - at[(size_t)in];
+                const float len = length(d), along = dot(d, shuts) / std::max(len, 1.0e-4f);
+                if (len > 0.3f && len < 1.2f && along > best) { best = along; s.b = q; }
+            }
+            if (best <= 0.7f) continue;
+            s.a = in;
+            s.kind = BeamKind::Support;
+            s.k = 3.0e5f;                 // 3 cm to a door slammed at 5 m/s: its flange, its seal
+            s.c = 30.0f;
+            s.group = it.group;
+            it.stops.push_back(car.body.addBeam(s));
+        }
+    }
+}
+
 // What stops a door opening past what it is made for: a strap from its latch
 // edge to where it latches, slack until then. A lattice that has its own keeps
 // it.
@@ -469,6 +507,7 @@ void CarParts::letSwing(CarHybrid& car, Item& it) {
         }
     b.beamsChanged();
     it.rel.assign(it.nodes.size(), Vec3());
+    takeShape(b, it.nodes, it.shape);
     car.setLoose(it.nodes, true);
     m_anyLoose = true;
 }
@@ -542,6 +581,10 @@ void CarParts::leave(CarHybrid& car, Item& it, bool tell) {
     m_pieceItem.push_back(self);
     car.body.cutOut(nodes, *m_pieces.back(), m_map);
     for (int n : nodes) { m_where[(size_t)n].piece = at; m_where[(size_t)n].index = m_map[(size_t)n]; }
+    m_pieceShape.emplace_back();
+    m_map.clear();
+    for (int i = 0; i < m_pieces.back()->nodeCount(); ++i) m_map.push_back(i);
+    takeShape(*m_pieces.back(), m_map, m_pieceShape.back());
     m_world->add(m_pieces.back().get());
     car.partLeft(nodes);
     m_anyLoose = false;
@@ -908,9 +951,10 @@ void CarParts::beforeStep(CarHybrid& car, float dt) {
         bodyAxes(car, m_at);
         const Quat q = car.car.rotation(), qi = conjugate(q);
         const Vec3 vb = rotate(qi, car.car.velocity()), wb = rotate(qi, car.car.angularVel());
-        for (const Item& it : m_items) {
+        for (Item& it : m_items) {
             if (it.state != PartState::Loose) continue;
             dampInside(b, it.nodes, car.internalDamping);
+            if (!it.tris.empty()) keepShape(b, it.nodes, it.shape);
             Vec3 p, u;
             const bool line = hingeLine(it, m_at, p, u);
             if (line && !it.hinge.empty()) {
@@ -951,7 +995,9 @@ void CarParts::beforeStep(CarHybrid& car, float dt) {
         for (int i = 0; i < s.nodeCount(); ++i) m_map.push_back(i);
         dampInside(s, m_map, car.internalDamping);
         // A door does not stand on its edge: its weight is behind its skin.
-        const Item& it = m_items[(size_t)m_pieceItem[(size_t)(&pp - m_pieces.data())]];
+        const size_t at = (size_t)(&pp - m_pieces.data());
+        const Item& it = m_items[(size_t)m_pieceItem[at]];
+        if (!it.tris.empty()) keepShape(s, m_map, m_pieceShape[at]);
         if (it.behind != 0.0f) {
             Vec3 n;
             for (const SoftTri& tr : s.tris) n += cross(s.x[tr.b] - s.x[tr.a], s.x[tr.c] - s.x[tr.a]);
@@ -984,6 +1030,7 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
             for (Pane& p : m_panes)
                 if (p.carrier < 0 || m_items[(size_t)p.carrier].state != PartState::Off) p.rel.assign(p.frame.size(), Vec3());
             for (Lamp& l : m_lamps) l.rel[0] = l.rel[1] = l.rel[2] = Vec3();
+            for (Item& it : m_items) if (it.state == PartState::Loose) takeShape(b, it.nodes, it.shape);
             m_awake = true;
         }
         watch(car);
@@ -1050,6 +1097,13 @@ void CarParts::save(std::vector<float>& out) const {
         out.push_back((float)it.piece);
         out.push_back(it.vel);
     }
+    // The beams laid here, which the car does not know of.
+    const SoftBody& b = m_car->body;
+    for (int e = m_car->asBuilt().beamCount(); e < b.beamCount(); ++e) {
+        out.push_back((float)b.beams[(size_t)e].broken);
+        out.push_back(b.beams[(size_t)e].rest);
+        out.push_back(b.beams[(size_t)e].rest0);
+    }
     for (const Pane& p : m_panes) { out.push_back((float)p.state); out.push_back(p.stretch); out.push_back(p.jerk); }
     for (const Lamp& l : m_lamps) out.push_back(l.broken ? 1.0f : 0.0f);
     out.push_back((float)m_pieces.size());
@@ -1097,6 +1151,13 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         it.piece = (int)num();
         vel.push_back(num());
     }
+    for (int e = car.asBuilt().beamCount(); e < car.body.beamCount(); ++e) {
+        Beam& bm = car.body.beams[(size_t)e];
+        bm.broken = (uint8_t)num();
+        bm.rest = num();
+        bm.rest0 = num();
+    }
+    car.body.beamsChanged();
     for (Pane& p : m_panes) { p.state = (GlassState)(int)num(); p.stretch = num(); p.jerk = num(); }
     for (Lamp& l : m_lamps) l.broken = num() != 0.0f;
     const int pieces = (int)num();
@@ -1130,6 +1191,10 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         if (num() != (float)s.beamCount()) return false;
         for (Beam& bm : s.beams) { bm.broken = (uint8_t)num(); bm.rest = num(); bm.yc = num(); bm.yt = num(); }
         s.beamsChanged();
+        m_pieceShape.emplace_back();
+        m_map.clear();
+        for (int i = 0; i < n; ++i) m_map.push_back(i);
+        takeShape(s, m_map, m_pieceShape.back());
         if (!awake) s.sleep();
         m_world->add(&s);
     }
