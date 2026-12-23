@@ -35,7 +35,8 @@ static Vec3 wholeMetresFar(const Vec3& p) {
 void SoftBody::clear() {
     x.clear(); xp.clear(); v.clear(); w.clear(); nmass.clear(); radius.clear();
     origin = Vec3();
-    flags.clear(); ngroup.clear(); beams.clear(); tris.clear();
+    flags.clear(); ngroup.clear(); beams.clear(); tris.clear(); edges.clear(); tyres.clear();
+    m_triSegs.clear(); m_triSegsWas.clear(); m_tyreShapes.clear();
     m_force.clear(); m_cand.clear(); m_pairs.clear(); m_breaks.clear();
     m_groups.assign(1, SoftGroupStats());
     m_mass = m_plasticWork = m_dampLoss = m_contactLoss = m_still = 0.0f;
@@ -87,7 +88,41 @@ void SoftBody::finalize() {
     m_breaks.reserve(64);
     m_pairs.reserve(x.size() * 4);
     m_cand.reserve(256);
+    m_triSegs.reserve(512);
+    m_triSegsWas.reserve(512);
+    m_tyreShapes.reserve(64);
     buildOrder();
+    skinChanged();
+}
+
+void SoftBody::skinChanged() {
+    // Every side of every triangle in the skin, sorted by its two nodes: the
+    // same side twice is a seam, once is a free edge.
+    struct Side { uint32_t key; uint32_t tri; uint8_t bit; };
+    std::vector<Side> sides;
+    sides.reserve(tris.size() * 3);
+    for (size_t i = 0; i < tris.size(); ++i) {
+        SoftTri& t = tris[i];
+        t.bits &= TriGone;
+        if ((flags[t.a] | flags[t.b] | flags[t.c]) & NodeGone) t.bits |= TriGone;
+        if (t.bits & TriGone) continue;
+        const uint16_t nv[3] = { t.a, t.b, t.c };
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t p = nv[k], q = nv[(k + 1) % 3];
+            sides.push_back({ (std::min(p, q) << 16) | std::max(p, q), (uint32_t)i, (uint8_t)(1u << k) });
+        }
+    }
+    std::sort(sides.begin(), sides.end(), [](const Side& p, const Side& q) {
+        return p.key != q.key ? p.key < q.key : (p.tri != q.tri ? p.tri < q.tri : p.bit < q.bit);
+    });
+    edges.clear();
+    for (size_t i = 0; i < sides.size();) {
+        size_t e = i + 1;
+        while (e < sides.size() && sides[e].key == sides[i].key) ++e;
+        if (e - i == 1) tris[sides[i].tri].bits |= sides[i].bit;
+        edges.push_back({ (uint16_t)(sides[i].key >> 16), (uint16_t)(sides[i].key & 0xFFFFu) });
+        i = e;
+    }
 }
 
 void SoftBody::buildOrder() {
@@ -219,6 +254,7 @@ void SoftBody::retire(const std::vector<int>& nodes) {
     m_mass = 0.0f;
     for (float m : nmass) m_mass += m;
     beamsChanged();
+    skinChanged();
 }
 
 void SoftBody::cutOut(const std::vector<int>& nodes, SoftBody& out, std::vector<int>& map) {
@@ -543,16 +579,12 @@ void SoftBody::finishSubstep(float h) {
     for (size_t i = 0; i < n; ++i) { x[i] = xp[i] + m_dx[i]; v[i] = m_dx[i] * invH; }
 }
 
-void SoftBody::endStep(float stepDt) {
+float SoftBody::endStep(float stepDt) {
     for (auto& f : m_force) f = Vec3();
-    if (!m_awake) return;
+    if (!m_awake) return m_still;
     for (size_t k = 0; k < m_hot.size(); ++k) beams[m_hot[k].index].force = m_hotForce[k];
-    if (canSleep && maxSpeed() < sleepSpeed) {
-        m_still += stepDt;
-        if (m_still >= sleepTime) sleep();
-    } else {
-        m_still = 0.0f;
-    }
+    m_still = canSleep && maxSpeed() < sleepSpeed ? m_still + stepDt : 0.0f;
+    return m_still;
 }
 
 } // namespace pm

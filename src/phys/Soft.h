@@ -103,8 +103,35 @@ struct Beam {
 struct SoftTri {
     uint16_t a = 0, b = 0, c = 0;
     uint8_t  material = 0;
-    uint8_t  pad = 0;
+    uint8_t  bits = 0;            // TriOpen*, TriGone
     int16_t  group = 0;
+};
+
+enum : uint8_t {
+    // This side of the triangle has no neighbour: something may go round it.
+    // Worked out by skinChanged(), read by the contacts (SoftContact.cpp).
+    TriOpenAB = 1u << 0,
+    TriOpenBC = 1u << 1,
+    TriOpenCA = 1u << 2,
+    // Out of the skin: touches nothing (a pane that burst). Whoever sets it
+    // calls skinChanged() after.
+    TriGone   = 1u << 3,
+};
+
+struct SoftEdge { uint16_t a = 0, b = 0; };   // a side of a triangle, once
+
+// A wheel somebody else carries (the chassis, CarHybrid): a cylinder fixed to
+// the axle line of two hub nodes. It does not meet the ground here - that is
+// the suspension's - but walls, posts, other cars and crates do, and push on
+// the hub through it. Only used while its outer hub node is NodeNoWorld; a
+// wheel that came off is its own thing again.
+struct SoftTyre {
+    int   in = -1, out = -1;      // hub nodes
+    float radius = 0.3f, halfWidth = 0.1f;
+    // Where its middle is from the outer hub node and which way its axle
+    // points (unit), world axes, for the coming outer step. Zero axis: on the
+    // hub line, middle at the outer node.
+    Vec3  offset, axis;
 };
 
 // Totals per group, so whoever cares (the damage layer) can ask "how much did
@@ -130,8 +157,11 @@ public:
     int  addBeam(const BeamSpec& s);
     int  addTri(int a, int b, int c, int group = 0, uint8_t material = 0);
     void setGroupCount(int n) { m_groups.assign((size_t)std::max(n, 1), SoftGroupStats()); }
+    void addTyre(const SoftTyre& t) { tyres.push_back(t); }
     // Masses to inverse masses, group totals. Call once after building.
     void finalize();
+    // Call after changing `tris` by hand: finds the sides without a neighbour.
+    void skinChanged();
 
     // ---- placing -----------------------------------------------------------
     void transform(const Quat& q, const Vec3& t);     // rest shape kept (world: q (origin + x) + t)
@@ -166,7 +196,9 @@ public:
     void solveBeams(float h);
     void solveWorld(const StaticWorld& world, float h);
     void finishSubstep(float h);
-    void endStep(float stepDt);
+    // How long it has been still, s. PhysWorld puts bodies that touch to
+    // sleep together: one asleep alone would be woken by its neighbour.
+    float endStep(float stepDt);
     // Per-beam constants for a sub step of length h (done on demand).
     void prepare(float h);
 
@@ -224,6 +256,11 @@ public:
     std::vector<int16_t>  ngroup;
     std::vector<Beam>     beams;
     std::vector<SoftTri>  tris;
+    std::vector<SoftEdge> edges;          // of the skin, each once (skinChanged)
+    std::vector<SoftTyre> tyres;
+
+    // Which rigid bodies it meets: both must agree (RigidBody::layer, collideMask).
+    uint32_t layer = 1u, collideMask = 0xFFFFFFFFu;
 
     // Tuning that is the same for the whole body.
     float friction = 0.55f;       // against the world
@@ -249,12 +286,19 @@ public:
     bool  collideWorld = true;
 
 private:
+    friend class SoftContacts;                        // the skin against everything (SoftContact.h)
     struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
+    // A side of a static shape (a post's axis, a box's edge) near a triangle.
+    // key: shape, which side, triangle. p, d from the body's origin.
+    struct TriSeg { uint64_t key = 0; int8_t side = 0; Vec3 p, d; float r = 0.0f; };
+    struct TyreShape { int tyre; int shape; };
 
     std::vector<Vec3>       m_force;
     std::vector<Vec3>       m_dx;        // this sub step's travel so far, per node
     std::vector<int>        m_cand;
     std::vector<NodeShape>  m_pairs;
+    std::vector<TriSeg>     m_triSegs, m_triSegsWas;
+    std::vector<TyreShape>  m_tyreShapes;
     std::vector<SoftGroupStats> m_groups;
     std::vector<SoftBreak>  m_breaks;
     std::vector<uint16_t>   m_order;     // beams by colour: no two in a run share a node
