@@ -463,9 +463,9 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     // ---- crush curve --------------------------------------------------------
     // Front bays give way at a force that grows going back: bumper and crash
     // boxes, rails, rails beside the engine. With a hatch's 1350 kg these put
-    // 30 km/h in the bumper, boxes and the first of the rails (17 cm), 60 km/h
-    // up to the engine (56 cm), 100 km/h through it into the bulkhead (1 m,
-    // footwell in 11 cm) (PLAN F4). Heavier cars are stronger in proportion,
+    // 30 km/h in the bumper, boxes and the first of the rails (16 cm), 60 km/h
+    // up to the engine (64 cm), 100 km/h through it into the bulkhead (1.07 m,
+    // footwell in 18 cm) (PLAN F4). Heavier cars are stronger in proportion,
     // so they crush about as far. The rails beside the engine get little more
     // than those before it: the folds stacking up (kFolded) stiffen the nose
     // there by themselves.
@@ -478,8 +478,9 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     // yield together, and with one solver pass a bay is springier than its
     // beams), measured on the hatch at 30 and 60 km/h.
     // A mid-engined car stops in a nose half as long, so that nose is made
-    // stiffer for its mass.
-    const float nose = frontEngine ? 1.0f : 1.2f;
+    // stiffer for its mass; an electric one has no block filling its nose and
+    // can take its time.
+    const float nose = d.engine == CarEngine::Mid ? 1.2f : (d.engine == CarEngine::Electric ? 0.85f : 1.0f);
     auto frontForce = [&](float s) {
         if (s < 0.12f) return 240.0e3f * fs;
         if (s < 0.32f) return 470.0e3f * fs * nose;
@@ -489,7 +490,8 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     // The cabin holds some 75 g of its own car: an occupant cell stands about
     // twice what the nose does, no more. Three times stronger, a nose
     // crushed solid stopped the floor at 150 g.
-    const float footwellForce = (frontEngine ? 720.0e3f : 600.0e3f) * fs;
+    // An electric car's footwell has the battery's frame under it.
+    const float footwellForce = (d.engine == CarEngine::Electric ? 660.0e3f : 605.0e3f) * fs;
     const float cabinForce = 1.0e6f * fs;
     const float rearForce = 320.0e3f * fs;
 
@@ -555,7 +557,10 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
             // friction and the car pitching over its nose push across it):
             // given a good share, so the bay crushes along the car before
             // it folds.
-            std::vector<float> share = { 3.0f, 3.0f, 1.2f, 1.2f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f };
+            // The aprons hold their own: weaker than this, they and the
+            // bulkhead behind them give way before the rails do, and a nose
+            // that hits a corner is left leaning back over its rails.
+            std::vector<float> share = { 2.7f, 2.7f, 1.35f, 1.35f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f };
             while (ids.size() > share.size()) share.push_back(share.size() < 12 ? 0.5f : 0.3f);
             B.bay(ids, share, force);
             B.quad(r.n[sLR], q.n[sLR], q.n[sLU], r.n[sLU], gBody, 0);
