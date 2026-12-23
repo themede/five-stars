@@ -93,6 +93,14 @@ void dampInside(SoftBody& b, const std::vector<int>& nodes, float rate) {
     }
 }
 
+void twist(SoftBody& b, const std::vector<int>& nodes, const Vec3& torque) {
+    const NodeMotion r = nodeMotion(b, nodes);
+    Vec3 r0, r1, r2;
+    for (int i : nodes) addInertia(r0, r1, r2, b.x[(size_t)i] - r.c, b.nmass[(size_t)i]);
+    const Vec3 al = solveSym(r0, r1, r2, torque);
+    for (int i : nodes) b.addForce(i, cross(al, b.x[(size_t)i] - r.c) * b.nmass[(size_t)i]);
+}
+
 CarHybrid::~CarHybrid() { shutdown(); }
 
 void CarHybrid::shutdown() {

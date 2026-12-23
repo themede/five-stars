@@ -70,6 +70,7 @@ public:
     // stone through the glass.
     void unlatch(int part);
     void tearOff(int part);
+    void tearWheel(int station);            // off with the next step
     void breakGlass(int part);
 
     void attach(CarHybrid& car) override;
@@ -81,11 +82,14 @@ public:
     bool load(CarHybrid& car, const float* in, int count) override;
 
     // ---- thresholds (docs/physics/STATUS.md, Ф6) ---------------------------
-    // How much a beam of a pane's frame has flowed, as a share of its length,
-    // and how hard one of the frame's nodes was jerked against the car within
-    // one outer step.
+    // How much a beam that holds a pane's frame has flowed, as a share of its
+    // length, and how hard one of the frame's nodes was jerked against the car
+    // within one outer step.
     float crackStretch = 0.012f, crackJerk = 8.0f;   // laminated; m/s
-    float burstJerk = 5.0f;                          // tempered; m/s
+    // Tempered; m/s. Ф6 had 5 from the bare lattice. Measured again on the
+    // whole car, four kinds of it: into a wall at 45 at most 5.3 and at 60
+    // mostly 4 to 6 (they stay whole), beside a post at 30 to 50 it is 8 to 15.
+    float burstJerk = 7.5f;
     float lampBend = 0.015f, lampJerk = 8.0f;        // a side of its triangle, m; m/s
     // What each has been through at worst so far, whether it broke or not.
     float glassStretch(int part) const;
@@ -100,7 +104,12 @@ private:
         std::vector<int> hinge, latch;    // its fasteners (a Mount counts as a hinge)
         std::vector<int> press;           // the rest that ties it on; torn with the latch
         std::vector<int> stops;           // Support and Limit beams to the rest
+        std::vector<int> keep;            // what makes its hinges hinges once it hangs: addKeepers
         std::vector<int> tris;            // skin within it: what the air pushes
+        // A panel is a sheet to the lattice, but what it weighs with sits
+        // behind its skin: this far, along the sheet's own normal (the sum of
+        // its triangles' as they wind). 0 for what is no sheet.
+        float behind = 0.0f;
         PartState state = PartState::On;
         int  piece = -1;                  // what it is in once off
         // Swinging, asleep: about the line p + u, body axes. Angles from where
@@ -116,7 +125,7 @@ private:
     struct Pane {
         int part = -1, glass = -1;        // def.parts, lat.glass (-1: the lattice has none for it)
         bool laminated = false;
-        std::vector<int> frame, beams;
+        std::vector<int> frame, beams;    // the nodes round it, the beams that hold those
         GlassState state = GlassState::Whole;
         std::vector<Vec3> rel;            // its frame's speeds against the car, last step
         float stretch = 0.0f, jerk = 0.0f;
@@ -137,12 +146,15 @@ private:
 
     void build(CarHybrid& car);
     void addStraps(CarHybrid& car);
+    void addKeepers(CarHybrid& car);
     void clearPieces();
     int  itemAt(int part) const;                    // its own item, or what carries it; -1 the body
     void loosen(CarHybrid& car, Item& it);
+    void letSwing(CarHybrid& car, Item& it);        // its beams from then on
     void leave(CarHybrid& car, Item& it, bool tell);
     void wheelOff(CarHybrid& car, int k, bool tell);
     void addWheelBody(CarHybrid& car, int k, const Vec3& x, const Quat& q, const Vec3& v, const Vec3& w);
+    void pushWheels();
     void addPane(CarHybrid& car, int part);
     void addLamp(CarHybrid& car, int part);
     void watch(CarHybrid& car);                     // glass and lamps, lattice awake
@@ -176,6 +188,7 @@ private:
     std::vector<int>   m_map;             // scratch for cutOut
     std::vector<Vec3>  m_at;              // ... and for the nodes in body axes
     int  m_wheelBody[kMaxWheels];
+    float m_wheelBehind[kMaxWheels] = {};  // its weight is this far along its axle from its middle: the hub, m
     int  m_wheelGroup[kMaxWheels];        // the rigid group each wheel uses, kept for the next time
     bool m_awake = false;                 // the lattice, last step
     bool m_anyLoose = false;

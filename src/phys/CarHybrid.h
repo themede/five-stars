@@ -73,6 +73,8 @@ NodeMotion nodeMotion(const SoftBody& b, const std::vector<int>& nodes);
 // Drags the nodes toward that common motion for the coming step, `rate` 1/s:
 // it takes the shaking out of them and neither pushes nor turns the lot.
 void dampInside(SoftBody& b, const std::vector<int>& nodes, float rate);
+// Turns them as one with this torque (N m) for the coming step.
+void twist(SoftBody& b, const std::vector<int>& nodes, const Vec3& torque);
 
 class CarHybrid : public PhysStepHook {
 public:

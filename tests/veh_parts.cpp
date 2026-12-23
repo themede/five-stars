@@ -73,16 +73,470 @@ struct Scene {
     }
 };
 
-int main() {
+// ----------------------------------------------------------------- driving --
+static void autoShift(const Vehicle& car, CarInput& in) {
+    if (car.pt().gear() == 0) { in.gearRequest = 1; return; }
+    if (car.pt().spec().gearbox.automatic) return;
+    const float rpm = car.out().engineRpm;
+    if (rpm > 0.95f * car.pt().spec().engine.redlineRpm && car.pt().gear() < car.pt().gearCount()) in.shiftUp = true;
+    else if (rpm < 1250.0f && car.pt().gear() > 1) in.shiftDown = true;
+}
+
+static void hold(Scene& s, float seconds) {
+    CarInput in;
+    in.handbrake = 1.0f;
+    for (int i = 0; i < (int)(seconds / kDt); ++i) s.step(in);
+}
+
+static void speedUp(Scene& s, float kmh) {
+    for (int i = 0; i < 240 * 40 && s.car.car.speedKmh() < kmh; ++i) {
+        CarInput in;
+        autoShift(s.car.car, in);
+        in.throttle = 1.0f;
+        s.step(in);
+    }
+}
+
+// Speed held, wheel turned.
+static void bend(Scene& s, float kmh, float steer) {
+    CarInput in;
+    autoShift(s.car.car, in);
+    in.steer = steer;
+    in.throttle = s.car.car.speedKmh() < kmh ? 0.5f : 0.1f;
+    s.step(in);
+}
+
+// Everything there is, car and pieces and wheels: momentum and kinetic energy.
+struct Sum { Vec3 p; float e = 0.0f; };
+static Sum total(const Scene& s) {
+    Sum r;
+    r.p = s.car.body.momentum();
+    r.e = s.car.body.kineticEnergy();
+    std::vector<const SoftBody*> seen;
+    for (size_t i = 0; i < s.car.def.parts.size(); ++i) {
+        const SoftBody* b = s.parts.piece((int)i);
+        if (!b || std::find(seen.begin(), seen.end(), b) != seen.end()) continue;
+        seen.push_back(b);
+        r.p += b->momentum();
+        r.e += b->kineticEnergy();
+    }
+    for (int k = 0; k < s.car.lat.wheels; ++k) {
+        if (s.parts.wheelBody(k) < 0) continue;
+        const RigidBody& b = s.pw.rigids().body(s.parts.wheelBody(k));
+        r.p += b.v * (1.0f / b.invMass);
+        const Vec3 w = rotate(conjugate(b.q), b.w);
+        r.e += 0.5f * lengthSq(b.v) / b.invMass + 0.5f * (w.x * w.x / b.invI.x + w.y * w.y / b.invI.y + w.z * w.z / b.invI.z);
+    }
+    return r;
+}
+
+// ---------------------------------------------------------------- hanging ---
+static void testDoorSwings() {
+    std::printf("[a door whose latch has gone]\n");
+    const float open = 1.15f;      // what the def's doors are made to
+    // Standing: ajar, and no further.
+    {
+        Scene s(CarKind::Hatchback);
+        hold(s, 1.0f);
+        const int d = s.part("door_fl");
+        s.parts.unlatch(d);
+        hold(s, 3.0f);
+        const float a = s.parts.opening(d);
+        check(s.parts.state(d) == PartState::Loose && s.count(CrashEventType::PartLoose, d) == 1, "it is loose, told once",
+              s.count(CrashEventType::PartLoose));
+        check(a > 0.005f && a < 0.1f, "on the flat it stands ajar (0.3 to 6 deg), deg", a / DEG2RAD);
+        check(!s.car.latticeAwake() && s.car.wakes == 0, "the lattice did not wake for it", s.car.wakes);
+    }
+    // In a bend, lattice asleep and lattice awake.
+    float at[2] = {}, worst[2] = {}, last[2] = {};
+    for (int m = 0; m < 2; ++m) {
+        Scene s(CarKind::Hatchback);
+        const int d = s.part("door_fl");
+        speedUp(s, 50.0f);
+        if (m) { s.car.allowSleep = false; s.car.wakeNow(); bend(s, 50.0f, 0.0f); }
+        s.parts.unlatch(d);
+        for (int i = 0; i < 240 * 6; ++i) {
+            bend(s, 50.0f, 0.3f);
+            const float a = s.parts.opening(d);
+            if (at[m] == 0.0f && a > 0.785f) at[m] = i * kDt;
+            worst[m] = std::max(worst[m], a);
+            last[m] = a;
+        }
+    }
+    std::printf("        right bend, 50 km/h, 0.8 g: 45 deg open after %.2f s asleep, %.2f awake; furthest %.1f and %.1f deg;"
+                " settles at %.1f and %.1f\n", at[0], at[1], worst[0] / DEG2RAD, worst[1] / DEG2RAD, last[0] / DEG2RAD, last[1] / DEG2RAD);
+    // A plate 1.04 m wide on its edge, thrown by 8 m/s^2: sqrt(2 a L 2/3 / g').
+    const float plate = std::sqrt(2.0f * 0.785f * 0.69f / 7.9f);
+    check(at[0] > plate && at[0] < 2.5f * plate, "opens in the time a plate does (1 to 2.5 times 0.37 s), s", at[0]);
+    check(worst[0] < open + 0.1f && worst[1] < open + 0.1f, "its strap stops it (under 72 deg), deg",
+          std::max(worst[0], worst[1]) / DEG2RAD);
+    check(std::fabs(at[0] - at[1]) < 0.15f * at[1], "the same asleep as awake: time to open within 15%, %",
+          100.0f * std::fabs(at[0] - at[1]) / at[1]);
+    check(std::fabs(last[0] - last[1]) < 0.09f, "... and where it settles within 5 deg, deg", std::fabs(last[0] - last[1]) / DEG2RAD);
+    // The brakes throw it open: its weight is behind its hinges.
+    {
+        Scene s(CarKind::Hatchback);
+        const int d = s.part("door_fl");
+        speedUp(s, 50.0f);
+        s.parts.unlatch(d);
+        float most = 0.0f;
+        for (int i = 0; i < 240 * 4; ++i) {
+            CarInput in;
+            in.brake = 0.7f;
+            s.step(in);
+            most = std::max(most, s.parts.opening(d));
+        }
+        check(most > 0.5f && most < open + 0.1f, "hard on the brakes from 50 it flies open (over 30 deg), deg", most / DEG2RAD);
+    }
+    // A bend the other way keeps it shut.
+    {
+        Scene s(CarKind::Hatchback);
+        const int d = s.part("door_fl");
+        speedUp(s, 50.0f);
+        s.parts.unlatch(d);
+        for (int i = 0; i < 240 * 3; ++i) bend(s, 50.0f, -0.3f);
+        check(s.parts.opening(d) < 0.05f, "a bend the other way keeps it shut (under 3 deg), deg", s.parts.opening(d) / DEG2RAD);
+    }
+    // On a hill: gravity along the car's floor swings it like a pendulum about
+    // where it hangs, 30 degrees open. The car itself does not know (its
+    // chassis has its own gravity), so it stands.
+    {
+        Scene s(CarKind::Hatchback);
+        const int d = s.part("door_fl");
+        hold(s, 1.0f);
+        const float slope = 15.0f * DEG2RAD, g = 9.81f * std::sin(slope);
+        s.pw.gravity = Vec3(-g * std::sin(0.524f), -9.81f * std::cos(slope), -g * std::cos(0.524f));
+        s.parts.unlatch(d);
+        float t = 0.0f, a = 0.0f;
+        for (int i = 0; i < 240 * 10; ++i) {
+            hold(s, kDt * 1.01f);
+            const float now = s.parts.opening(d);
+            if (now > 0.3f && now < a) { t = i * kDt; break; }
+            a = now;
+        }
+        hold(s, 12.0f);
+        const float plateT = 3.14159f * std::sqrt(0.69f / g);
+        std::printf("        on a 15 deg slope: first swing to %.1f deg in %.2f s (a plate as wide: %.2f), comes to rest at %.1f\n",
+                    a / DEG2RAD, t, plateT, s.parts.opening(d) / DEG2RAD);
+        check(t > 0.8f * plateT && t < 1.3f * plateT, "half a swing takes what a plate's does (0.8 to 1.3 of it)", t / plateT);
+        check(a > 0.524f && a < 1.05f, "it swings past where it hangs and not twice as far (30 to 60 deg), deg", a / DEG2RAD);
+        check(std::fabs(s.parts.opening(d) - 0.524f) < 0.35f, "and stops near where it hangs (30 +- 20 deg), deg", s.parts.opening(d) / DEG2RAD);
+    }
+}
+
+static void testBonnetFlies() {
+    std::printf("[a bonnet whose latch has gone]\n");
     Scene s(CarKind::Hatchback);
-    CarInput hb; hb.handbrake = 1.0f;
-    for (int i = 0; i < 240; ++i) s.step(hb);
-    std::printf("asleep %d parts %d\n", !s.car.latticeAwake(), (int)s.car.def.parts.size());
-    const int d = s.part("door_fl");
-    s.parts.unlatch(d);
-    for (int i = 0; i < 480; ++i) { s.step(hb); if (i % 60 == 0) std::printf("%.2f open %.4f awake %d\n", i * kDt, s.parts.opening(d), s.car.latticeAwake()); }
+    const int h = s.part("hood");
+    s.parts.unlatch(h);
+    float at50 = 0.0f, flew = 0.0f;
+    for (int i = 0; i < 240 * 40 && s.car.car.speedKmh() < 150.0f; ++i) {
+        CarInput in;
+        autoShift(s.car.car, in);
+        in.throttle = 1.0f;
+        s.step(in);
+        const float a = s.parts.opening(h);
+        if (s.car.car.speedKmh() < 50.0f) at50 = std::max(at50, a);
+        if (flew == 0.0f && a > 0.5f) flew = s.car.car.speedKmh();
+        if (flew > 0.0f && a > 0.9f) break;
+    }
+    hold(s, 0.5f);
+    std::printf("        lies still up to 50 km/h (%.1f deg), flies up at %.0f km/h; then loose %d, off %d\n", at50 / DEG2RAD, flew,
+                s.count(CrashEventType::PartLoose, h), s.count(CrashEventType::PartOff, h));
+    check(at50 < 0.1f, "lies on its stops at 50 km/h (under 6 deg), deg", at50 / DEG2RAD);
+    check(flew > 60.0f && flew < 140.0f, "flies up on a fast road (60 to 140 km/h), km/h", flew);
+}
+
+// ---------------------------------------------------------------- leaving ---
+static void testPartLeaves() {
+    std::printf("[a door off at 50 km/h]\n");
+    Scene s(CarKind::Hatchback);
+    const int d = s.part("door_fl"), glass = s.part("glass_fl"), mirror = s.part("mirror_l");
+    speedUp(s, 50.0f);
+    const Vec3 p0 = s.car.body.momentum();
+    const float e0 = s.car.body.kineticEnergy(), kg = s.car.car.spec.mass;
+    const Vec3 at = s.car.body.pos(s.car.lat.hubOut[0]);
     s.parts.tearOff(d);
-    for (int i = 0; i < 960; ++i) { s.step(hb); if (i % 60 == 0) std::printf("%.2f piece y %.3f awake %d car %d state %d\n", i * kDt, s.parts.piece(d)->centerOfMass().y, s.parts.piece(d)->awake(), s.car.latticeAwake(), (int)s.parts.state(d)); }
+    const Sum now = total(s);
+    const float dp = length(now.p - p0) / length(p0), de = now.e / e0 - 1.0f;
+    std::printf("        momentum moved %.4f%%, energy %+.4f%%; the car %.0f kg, was %.0f\n", 100.0 * dp, 100.0 * de, s.car.car.spec.mass, kg);
+    check(dp < 0.01f, "momentum kept as it leaves (under 1%), %", 100.0f * dp);
+    check(de < 0.001f, "no energy made (under 0.1%), %", 100.0f * de);
+    check(std::fabs(kg - s.car.car.spec.mass - s.parts.piece(d)->mass()) < 0.5f, "the car is lighter by the door, kg off",
+          std::fabs(kg - s.car.car.spec.mass - s.parts.piece(d)->mass()));
+    check(s.parts.state(glass) == PartState::Off && s.parts.state(mirror) == PartState::Off &&
+          s.parts.piece(glass) == s.parts.piece(d), "its window and its mirror went with it", (int)s.parts.state(glass));
+    float slept = -1.0f, fastest = 0.0f;
+    for (int i = 0; i < 240 * 20 && slept < 0.0f; ++i) {
+        CarInput in;
+        in.brake = 0.5f;
+        s.step(in);
+        fastest = std::max(fastest, s.parts.piece(d)->maxSpeed());
+        if (!s.parts.piece(d)->awake()) slept = i * kDt;
+    }
+    const float slid = lengthXZ(s.parts.piece(d)->centerOfMass() - at);
+    std::printf("        it slid %.1f m and slept after %.1f s, %.3f m up; car asleep %d\n", slid, slept,
+                s.parts.piece(d)->centerOfMass().y, !s.car.latticeAwake());
+    // v^2 / 2 mu g with steel on asphalt between 0.3 and 0.9.
+    check(slid > 10.0f && slid < 40.0f, "slides as steel on asphalt does from 50 km/h (10 to 40 m), m", slid);
+    check(slept > 0.0f && slept < 10.0f, "and sleeps (within 10 s), s", slept);
+    check(s.parts.piece(d)->centerOfMass().y < 0.15f, "flat on the road (middle under 15 cm), m", s.parts.piece(d)->centerOfMass().y);
+    check(!s.car.latticeAwake(), "the car's lattice went back to sleep", s.car.latticeAwake());
+    check(s.count(CrashEventType::PartOff) == 1, "told once", s.count(CrashEventType::PartOff));
+}
+
+static void testWheelLeaves(CarKind kind) {
+    std::printf("[%s: a front wheel off at 60 km/h]\n", carName(kind));
+    Scene s(kind);
+    speedUp(s, 60.0f);
+    const float y0 = s.car.car.position().y;
+    s.parts.tearWheel(0);
+    const Sum was = total(s);
+    s.step();
+    const Sum now = total(s);
+    const int b = s.parts.wheelBody(0);
+    check(b >= 0 && s.count(CrashEventType::WheelOff) == 1, "off, told once", s.count(CrashEventType::WheelOff));
+    if (b < 0) return;
+    const RigidBody& w = s.pw.rigids().body(b);
+    const float dp = length(now.p - was.p) / length(was.p);
+    // The spin is not in the lattice before: a wheel of 11 kg at 60 km/h turning.
+    std::printf("        momentum moved %.3f%%; wheel %.0f kg at %.1f m/s turning %.0f rad/s\n", 100.0 * dp, 1.0f / w.invMass, length(w.v), length(w.w));
+    check(dp < 0.01f, "momentum kept through the step (under 1%), %", 100.0f * dp);
+    const Vec3 at = w.x;
+    const float v0 = length(w.v);
+    float vMax = 0.0f, fell = -1.0f, stopped = -1.0f, carStill = -1.0f, carSlept = -1.0f;
+    for (int i = 0; i < 240 * 120; ++i) {
+        CarInput in;
+        in.brake = 1.0f;
+        s.step(in);
+        const float t = i * kDt;
+        vMax = std::max(vMax, length(w.v));
+        if (fell < 0.0f && std::fabs(rotate(w.q, Vec3(1, 0, 0)).y) > 0.8f) fell = t;
+        if (carStill < 0.0f && s.car.car.speedKmh() < 0.5f) carStill = t;
+        if (carStill >= 0.0f && carSlept < 0.0f && !s.car.latticeAwake()) carSlept = t;
+        if (!w.awake) { stopped = t; break; }
+    }
+    const float rolled = lengthXZ(w.x - at);
+    std::printf("        the wheel rolled %.0f m, fell over after %.1f s, slept after %.1f s, its middle %.2f m up; fastest %.1f m/s\n",
+                rolled, fell, stopped, w.x.y, vMax);
+    std::printf("        the car stopped after %.1f s, asleep %.1f s later, that corner down: %.0f mm at the middle\n", carStill,
+                carSlept - carStill, 1000.0f * (y0 - s.car.car.position().y));
+    check(rolled > 40.0f && rolled < 400.0f, "a wheel off at 60 rolls 40 to 400 m, m", rolled);
+    check(stopped > 0.0f, "then lies and sleeps (within 2 min), s", stopped);
+    check(vMax < 1.05f * v0, "never faster than it left (5%), m/s", vMax);
+    check(w.x.y < 0.75f * w.radius, "on its side (middle under 3/4 of its radius up), m", w.x.y);
+    check(carSlept >= 0.0f && carSlept - carStill < 3.0f, "the car sleeps within 3 s of stopping, s", carSlept - carStill);
+    check(!s.car.latticeAwake(), "and stays asleep", s.car.latticeAwake());
+}
+
+// ------------------------------------------------------- glass and lamps ---
+struct Hit {
+    const char* name;
+    float kmh;
+    int   how;             // 0 wall ahead, 1 post ahead, 2 wall at the left side, 3 post at the left side
+};
+
+// Thrown at it from a metre away, no driving.
+static void throwAt(Scene& s, const Hit& h) {
+    s.car.place(Vec3(), 0.0f);
+    const float v = h.kmh / 3.6f;
+    s.car.car.setBodyState(s.car.car.position(), s.car.car.rotation(), h.how >= 2 ? Vec3(-v, 0, 0) : Vec3(0, 0, v), Vec3());
+    CarInput in;
+    for (int i = 0; i < 240 * 2; ++i) s.step(in);
+}
+
+static std::function<void(StaticWorld&)> obstacle(const Hit& h) {
+    return [h](StaticWorld& w) {
+        if (h.how == 0) w.addBox(Vec3(0, 1.5f, 4.0f), Vec3(5.0f, 1.5f, 0.5f));
+        else if (h.how == 1) w.addCapsule(Vec3(0, -0.5f, 3.6f), Vec3(0, 4.0f, 3.6f), 0.15f);
+        else if (h.how == 2) w.addBox(Vec3(-2.5f, 1.5f, 0), Vec3(0.5f, 1.5f, 5.0f));
+        else w.addCapsule(Vec3(-1.6f, -0.5f, 0.27f), Vec3(-1.6f, 4.0f, 0.27f), 0.15f);   // the middle of the front door
+    };
+}
+
+static void testGlass() {
+    std::printf("[what breaks in which crash]\n");
+    const Hit hits[] = { { "wall 5", 5, 0 }, { "wall 30", 30, 0 }, { "wall 60", 60, 0 }, { "wall 100", 100, 0 },
+                         { "post 50", 50, 1 }, { "side wall 30", 30, 2 }, { "side post 50", 50, 3 }, { "side post 60", 60, 3 } };
+    const char* panes[] = { "windscreen", "glass_fl", "glass_rl", "glass_fr", "glass_rr", "rear_window" };
+    const char* lamps[] = { "head_l", "head_r", "tail_l", "tail_r" };
+    std::printf("        %-13s", "");
+    for (const char* p : panes) std::printf(" %-16s", p);
+    std::printf(" lamps fl fr rl rr   loose / off / wheels\n");
+    for (const Hit& h : hits) {
+        Scene s(CarKind::Hatchback, obstacle(h));
+        throwAt(s, h);
+        std::printf("        %-13s", h.name);
+        for (const char* p : panes) {
+            const int i = s.part(p);
+            const GlassState g = s.parts.glass(i);
+            std::printf(" %-5s %4.1f%% %4.1f", g == GlassState::Whole ? "-" : (g == GlassState::Cracked ? "CRACK" : "BURST"),
+                        100.0f * s.parts.glassStretch(i), s.parts.glassJerk(i));
+        }
+        std::printf("      ");
+        for (const char* l : lamps) std::printf("  %s", s.parts.lampBroken(s.part(l)) ? "x" : "-");
+        std::printf("   ");
+        for (const CrashEvent& e : s.log)
+            if (e.type == CrashEventType::PartLoose || e.type == CrashEventType::PartOff)
+                std::printf(" %s%s", e.type == CrashEventType::PartOff ? "OFF:" : "", s.car.def.parts[(size_t)e.part].name.c_str());
+            else if (e.type == CrashEventType::WheelOff) std::printf(" WHEEL%d", e.index);
+        std::printf("\n");
+        // Each thing breaks once.
+        int most = 0;
+        for (const CrashEvent& a : s.log) {
+            int n = 0;
+            for (const CrashEvent& b : s.log) n += a.type == b.type && a.part == b.part && a.index == b.index;
+            most = std::max(most, n);
+        }
+        if (most > 1) check(false, "every event came once", most);
+        const bool wind = s.parts.glass(s.part("windscreen")) == GlassState::Cracked;
+        const bool sideL = s.parts.glass(s.part("glass_fl")) == GlassState::Burst;
+        if (h.kmh == 5) check(s.log.empty(), "5 km/h into a wall: nothing breaks, events", (double)s.log.size());
+        if (h.how == 0 && h.kmh == 30) check(!wind && !sideL, "30 km/h into a wall: windscreen and side glass whole", wind + sideL);
+        if (h.how == 0 && h.kmh >= 60) check(wind, "60 km/h and more into a wall: the windscreen cracks", wind);
+        if (h.how == 0 && h.kmh >= 60)
+            check(s.parts.lampBroken(s.part("head_l")) && s.parts.lampBroken(s.part("head_r")) && !s.parts.lampBroken(s.part("tail_l")),
+                  "... both headlamps go, the tail lamps do not", s.count(CrashEventType::LampBroken));
+        if (h.how == 2) check(sideL, "side on into a wall at 30: the near window bursts", sideL);
+        if (h.how == 3) check(wind && sideL, "side on into a post: windscreen cracks, the near window bursts", wind + sideL);
+        if (h.how == 3 && h.kmh == 60) {
+            const int fr = s.part("door_fr");
+            check(s.parts.state(fr) == PartState::Loose, "... and at 60 the far door's latch goes and it hangs", (int)s.parts.state(fr));
+            for (int i = 0; i < 240 * 6; ++i) s.step();
+            check(!s.car.latticeAwake(), "it hangs on a car that sleeps", s.car.latticeAwake());
+            std::printf("        it stands %.1f deg open\n", s.parts.opening(fr) / DEG2RAD);
+        }
+    }
+}
+
+// ------------------------------------------------------ repair, save, load ---
+static float runApart(Scene& a, Scene& b, float seconds) {
+    // How far two cars in two worlds driven alike drift apart, m.
+    float worst = 0.0f;
+    for (int i = 0; i < (int)(seconds / kDt); ++i) {
+        CarInput in;
+        in.throttle = 0.6f;
+        in.steer = i > 240 ? 0.2f : 0.0f;
+        CarInput ia = in, ib = in;
+        autoShift(a.car.car, ia);
+        autoShift(b.car.car, ib);
+        a.step(ia);
+        b.step(ib);
+        worst = std::max(worst, length(a.car.car.position() - b.car.car.position()));
+    }
+    return worst;
+}
+
+static void testRepair() {
+    std::printf("[wrecked and repaired twenty times]\n");
+    const Hit h = { "side post 50", 50, 3 };
+    Scene s(CarKind::Hatchback, obstacle(h));
+    const int nodes = s.car.body.nodeCount(), beams = s.car.body.beamCount();
+    const float kg = s.car.car.spec.mass;
+    int bodies = 0, groups = 0, softs = 0;
+    for (int i = 0; i < 20; ++i) {
+        throwAt(s, h);
+        s.parts.tearWheel(1);
+        s.parts.tearOff(s.part("hood"));
+        for (int k = 0; k < 24; ++k) s.step();
+        s.car.repair();
+        if (i == 0) { bodies = s.pw.rigids().bodyCount(); groups = s.pw.rigids().groupCount(); softs = s.pw.softCount(); }
+    }
+    check(s.car.body.nodeCount() == nodes && s.car.body.beamCount() == beams, "the lattice is as many beams as built", s.car.body.beamCount());
+    check(s.pw.rigids().bodyCount() == bodies && s.pw.rigids().groupCount() == groups && s.pw.softCount() == softs && softs == 1,
+          "nothing is left in the world: bodies more than after the first", s.pw.rigids().bodyCount() - bodies);
+    check(s.car.car.spec.mass == kg && !s.car.wheel(1).lost, "its weight and its wheels are back, kg", s.car.car.spec.mass);
+    // It drives as a new one does, side by side.
+    Scene fresh(CarKind::Hatchback);
+    Scene mended(CarKind::Hatchback);
+    mended.parts.tearWheel(0);
+    mended.parts.tearOff(mended.part("door_fl"));
+    for (int k = 0; k < 480; ++k) mended.step();
+    mended.car.repair();
+    mended.car.place(Vec3(), 0.0f);
+    fresh.car.place(Vec3(), 0.0f);
+    // The powertrain is where the wreck left it: stand both a moment.
+    hold(fresh, 2.0f);
+    hold(mended, 2.0f);
+    const float apart = runApart(fresh, mended, 6.0f);
+    check(apart < 0.05f, "repaired it drives as new: 6 s side by side (under 5 cm), m apart", apart);
+}
+
+static void testSave() {
+    std::printf("[saved and loaded]\n");
+    const Hit h = { "side post 50", 50, 3 };
+    // Once while it all still flies, once when it has settled.
+    for (int when = 0; when < 2; ++when) {
+        Scene a(CarKind::Hatchback, obstacle(h)), b(CarKind::Hatchback, obstacle(h));
+        a.car.place(Vec3(), 0.0f);
+        a.car.car.setBodyState(a.car.car.position(), a.car.car.rotation(), Vec3(-50.0f / 3.6f, 0, 0), Vec3());
+        a.parts.tearWheel(1);
+        for (int i = 0; i < 40; ++i) a.step();
+        a.parts.tearOff(a.part("door_rr"));
+        for (int i = 0; i < (when ? 240 * 6 : 40); ++i) a.step();
+        std::vector<float> file, again;
+        a.car.save(file);
+        const bool ok = b.car.load(file.data(), (int)file.size());
+        b.car.save(again);
+        float worst = file.size() == again.size() ? 0.0f : 1.0e9f;
+        for (size_t i = 0; i < file.size() && i < again.size(); ++i) worst = std::max(worst, std::fabs(file[i] - again[i]));
+        check(ok && worst < 1.0e-3f, when ? "settled: what is loaded saves the same (1 mm), worst number off"
+                                          : "in mid crash: what is loaded saves the same (1 mm), worst number off", worst);
+        int same = 0;
+        const int parts = (int)a.car.def.parts.size();
+        for (int i = 0; i < parts; ++i)
+            same += a.parts.state(i) == b.parts.state(i) && a.parts.glass(i) == b.parts.glass(i) && a.parts.lampBroken(i) == b.parts.lampBroken(i);
+        check(same == parts, "every part in the same state, of 34", same);
+        for (int i = 0; i < 240 * 2; ++i) { a.step(); b.step(); }
+        float apart = 0.0f;
+        for (int i = 0; i < a.car.body.nodeCount(); ++i) apart = std::max(apart, length(a.parts.nodePos(i) - b.parts.nodePos(i)));
+        std::printf("        %d numbers; 2 s later the furthest node, on the car or off it, is %.3f m apart\n", (int)file.size(), apart);
+        check(apart < (when ? 0.01f : 0.25f), when ? "and two seconds later (under 1 cm), m" : "and two seconds later (under 25 cm), m", apart);
+        // Numbers that are not this car's.
+        file.resize(file.size() / 2);
+        const bool half = b.car.load(file.data(), (int)file.size());
+        check(!half && b.parts.state(b.part("door_rr")) == PartState::On && b.pw.softCount() == 1,
+              "half a file is refused and leaves the car whole", half);
+    }
+}
+
+// -------------------------------------------------------------------- cost ---
+static void testCost() {
+    std::printf("[what it costs asleep]\n");
+    auto time = [](Scene& s) {
+        double best = 1.0e9;
+        for (int k = 0; k < 7; ++k) {
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < 960; ++i) s.step();
+            const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 960.0;
+            best = std::min(best, us);
+        }
+        return best;
+    };
+    Scene bare(CarKind::Hatchback, nullptr, false), with(CarKind::Hatchback), torn(CarKind::Hatchback);
+    torn.parts.unlatch(torn.part("door_fl"));
+    torn.parts.tearOff(torn.part("door_fr"));
+    torn.parts.tearWheel(3);
+    for (int i = 0; i < 240 * 12; ++i) torn.step();
+    hold(bare, 1.0f);
+    hold(with, 1.0f);
+    const double b = time(bare), w = time(with), t = time(torn);
+    std::printf("        a step of a sleeping car: %.2f us without parts, %.2f with, %.2f with a door hanging, a door and a wheel off\n", b, w, t);
+    check(!torn.car.latticeAwake(), "the torn car sleeps", torn.car.latticeAwake());
+    check(w - b < 2.0, "parts on a sleeping car (under 2 us a step), us", w - b);
+    check(t - b < 10.0, "... with things hanging and lying about (under 10), us", t - b);
+}
+
+int main() {
+    testDoorSwings();
+    testBonnetFlies();
+    testPartLeaves();
+    testWheelLeaves(CarKind::Hatchback);
+    testWheelLeaves(CarKind::Van);
+    testGlass();
+    testRepair();
+    testSave();
+    testCost();
     std::printf("\n%s (%d failures)\n", g_fail ? "FAILED" : "all good", g_fail);
     return g_fail ? 1 : 0;
 }

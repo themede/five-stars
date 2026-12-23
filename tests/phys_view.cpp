@@ -805,6 +805,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     gfx.drawStatic(sphere, matScale(Vec3(d)) * matFromQuatPos(b.q, b.toWorld(Vec3(0, -b.half.y, 0))),
                                    tint, shadowPass);
                     break;
+                case RigidShapeKind::Wheel:
+                    gfx.drawStatic(cylinder, matScale(Vec3(d, b.half.x * 2.0f, d)) *
+                                                 matFromQuatPos(b.q * Quat::rotZ(0.5f * PI), b.x), tint, shadowPass);
+                    gfx.drawStatic(box, matScale(Vec3(b.half.x * 1.9f, d * 0.9f, d * 0.2f)) * b.matrix(), tint, shadowPass);
+                    break;
                 }
             }
             if (sc.hybrid) {
@@ -814,6 +819,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const float r = h.car.spec.tyre.radius, wdt = h.car.spec.tyre.width;
                 if (!shadowPass) gfx.setMaterial(Materials::gunmetal());
                 for (int k = 0; k < 4; ++k) {
+                    if (h.wheel(k).gone) continue;
                     const WheelState& w = h.car.wheel(k);
                     gfx.drawStatic(box, matScale(Vec3(wdt, 2.0f * r, 2.0f * r)) * matFromQuatPos(w.rot, w.pos),
                                    Vec3(0.18f, 0.18f, 0.20f), shadowPass);
