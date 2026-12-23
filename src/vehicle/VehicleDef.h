@@ -124,16 +124,24 @@ struct VehicleDef {
     float zFront = 2.16f;             // the front face; the back is zFront - length
     std::vector<AxleDef> axles;       // front to back
     std::vector<PartDef> parts;       // a parent always before its children; [0] is the root
-    CarKind powertrain = CarKind::Hatchback;   // until trucks have their own (Drivetrain.h)
+    CarKind powertrain = CarKind::Hatchback;   // a car's, unless it has a diesel of its own:
+    DieselDrive diesel;               // litres > 0 (Drivetrain.h: dieselDrive() has the usual four)
     float cargo = 0.0f;               // kg on board now, spread over the cargo part
     bool  hasPowertrain = true;       // a trailer has none
+    float steerLock = 0.61f;          // the inner front wheel at full lock, radians
+    float brakeDelay = 0.0f;          // s from the pedal to three quarters of the force: air. 0: hydraulic
 
     int  wheelCount() const { return (int)axles.size() * 2; }
     int  part(const char* partName) const;            // -1 if none
     int  firstOf(PartKind k, int side = 2) const;     // 2: any side
     Vec3 wheelAt(int station) const;                  // hub centre, def axes
+    // With what is on board: `mass` and `cg` above are the empty vehicle's.
+    float totalMass() const { return mass + cargo; }
+    int   cargoPart() const;                          // what it rides in or on, -1 if nothing does
+    Vec3  cargoCentre() const;                        // of the load, def axes
+    Vec3  totalCg() const { return cargo > 0.0f ? (cg * mass + cargoCentre() * cargo) / totalMass() : cg; }
     // A point of the def in the physics' axes: the same turn, from the centre of mass.
-    Vec3 toBody(const Vec3& p) const { return p - cg; }
+    Vec3 toBody(const Vec3& p) const { return p - totalCg(); }
 };
 
 // ------------------------------------------------------------------ slots ----

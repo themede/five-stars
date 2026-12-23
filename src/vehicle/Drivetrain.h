@@ -44,15 +44,18 @@ struct ConverterSpec {
     float lockupSR      = 0.85f;   // lockup clutch takes over from here up
     int   lockupMinGear = 3;
     float lockupTime    = 0.35f;
+    float lockupPedal   = 0.85f;   // a deeper pedal than this opens it again
 };
 
 enum class CouplingKind { Clutch, Converter, Direct };   // Direct = EV, no clutch
 
 // ------------------------------------------------------------- gearbox ------
+constexpr int kMaxGears = 16;
+
 struct GearboxSpec {
     const char* name = "6 speed manual";
     int   gearCount  = 6;
-    float ratios[9]  = { 0.0f, 3.55f, 2.05f, 1.42f, 1.08f, 0.87f, 0.72f, 0.0f, 0.0f };
+    float ratios[kMaxGears + 1] = { 0.0f, 3.55f, 2.05f, 1.42f, 1.08f, 0.87f, 0.72f, 0.0f, 0.0f };
     float reverse    = 3.40f;
     float finalDrive = 3.90f;
     float efficiency = 0.93f;
@@ -66,6 +69,10 @@ struct GearboxSpec {
     float downshiftRpm = 1300.0f;
     float shiftHold    = 0.60f;    // minimum seconds between shifts
     float kickdown     = 0.78f;    // pedal above this asks for a lower gear
+    // A truck's twelve are a finger apart and every change is most of a second
+    // without drive: its box goes straight to the gear it wants, past the ones
+    // between, and to first when the truck has stopped.
+    bool  skips        = false;
 };
 
 enum class GearboxKind : int {
@@ -98,10 +105,38 @@ struct PowertrainSpec {
     ClutchSpec    clutch;
     ConverterSpec converter;
     DiffSpec      frontDiff, rearDiff;
+    DiffSpec      interAxle;           // between the driven axles of a bogie
     DriveLayout   layout     = DriveLayout::RWD;
     CouplingKind  coupling   = CouplingKind::Clutch;
     float         frontSplit = 0.0f;   // AWD: share of the torque sent forward
 };
+
+// ------------------------------------------------------ trucks and buses ----
+// A diesel and its box in catalogue numbers, the ones on the vehicle's plate;
+// the rest of a PowertrainSpec follows from them.
+struct DieselDrive {
+    float litres = 0.0f;           // 0: none, the vehicle has a car's powertrain
+    float torque = 0.0f;           // Nm at the crank, flat from
+    float torqueFrom = 900.0f;     // ... this rpm
+    float torqueTo   = 1400.0f;    // ... to this one
+    float powerKW = 0.0f;          // held from there to
+    float ratedRpm = 1800.0f;      // ... here, where the governor starts to shut
+    float engineBrakeKW = 0.0f;    // at 1.25 of the rated rpm
+    int   gears = 0;
+    float firstGear = 1.0f, topGear = 1.0f;   // the ones between are an even row
+    float finalDrive = 1.0f;
+    bool  converter = false;       // a bus's automatic; otherwise an automated clutch
+};
+
+enum class DieselKind : int {
+    Light = 0,      // 4.6 l, 6 gears: a 7.5 tonne box truck
+    Medium,         // 9 l, 9 gears: three axles, 26 tonnes
+    Heavy,          // 12.8 l, 12 gears: a tractor at 40 tonnes
+    Bus,            // 7.7 l behind a converter and 6 gears: a 12 m city bus
+    Count
+};
+DieselDrive    dieselDrive(DieselKind k);
+PowertrainSpec dieselPowertrain(const DieselDrive& d);
 
 // Wheel stations a vehicle may have: six axles, one a side. A pair of dual
 // tyres is one station (AxleDef::dual). Station 2a is the left end of axle a,
@@ -133,6 +168,7 @@ struct DriveInput {
     bool  ignition   = true;
     bool  starter    = false;
     bool  autoClutch = true;         // let the box work the clutch for you
+    float engineBrake= 0.0f;         // 0..1, where the engine has one
 };
 
 // What the chassis knows about the driven end of the car.
@@ -195,6 +231,8 @@ public:
     // ---- wheels ----
     void splitFront(float axleTorque, float wl, float wr, float& l, float& r) const;
     void splitRear(float axleTorque, float wl, float wr, float& l, float& r) const;
+    // One torque over the `n` driven axles of a bogie, by their speeds.
+    void splitAxles(float torque, const float* omega, int n, float* out) const;
 
     Engine&       engine()       { return m_engine; }
     const Engine& engine() const { return m_engine; }
@@ -205,6 +243,7 @@ private:
     void  requestShift(int delta, bool timed);
     void  advanceShift(float dt);
     void  autoShift(const DriveInput& in);
+    void  pickGear(float pedal);
     float clutchEngagement(float dt, const DriveInput& in, float inputOmega);
     float converterTorque(float pumpW, float turbineW, float& engineLoad) const;
 
@@ -219,6 +258,9 @@ private:
     float m_holdTimer  = 0.0f;
     float m_engage     = 0.0f;      // auto clutch position, 0..1
     float m_lockup     = 0.0f;      // converter lockup, 0..1
+    float m_axleOmega  = 0.0f;      // the driven wheels, as last told
+    float m_rpmWas     = 0.0f;
+    float m_rpmRate    = 0.0f;      // how fast the revs climb in gear, rpm/s: how heavy it is
 };
 
 // =============================== TestCar ====================================
