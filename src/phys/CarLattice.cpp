@@ -477,14 +477,20 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     // The lattice gives about three quarters of these (its bays never all
     // yield together, and with one solver pass a bay is springier than its
     // beams), measured on the hatch at 30 and 60 km/h.
+    // A mid-engined car stops in a nose half as long, so that nose is made
+    // stiffer for its mass.
+    const float nose = frontEngine ? 1.0f : 1.2f;
     auto frontForce = [&](float s) {
         if (s < 0.12f) return 240.0e3f * fs;
-        if (s < 0.32f) return 420.0e3f * fs;
-        if (s < sEngine) return 500.0e3f * fs;
-        return 550.0e3f * fs;
+        if (s < 0.32f) return 470.0e3f * fs * nose;
+        if (s < sEngine) return 560.0e3f * fs * nose;
+        return 560.0e3f * fs;
     };
-    const float footwellForce = 850.0e3f * fs;
-    const float cabinForce = 2.6e6f * fs;
+    // The cabin holds some 75 g of its own car: an occupant cell stands about
+    // twice what the nose does, no more. Three times stronger, a nose
+    // crushed solid stopped the floor at 150 g.
+    const float footwellForce = (frontEngine ? 720.0e3f : 600.0e3f) * fs;
+    const float cabinForce = 1.0e6f * fs;
     const float rearForce = 320.0e3f * fs;
 
     // ---- front end ----------------------------------------------------------
