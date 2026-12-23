@@ -34,8 +34,10 @@
 #pragma once
 #include <vector>
 #include "CarLattice.h"
+#include "CarSystem.h"
 #include "World.h"
 #include "../vehicle/Chassis.h"
+#include "../vehicle/VehicleDef.h"
 
 namespace pm {
 
@@ -56,8 +58,19 @@ public:
     ~CarHybrid() override;
     // Builds the chassis and the lattice and joins the world: from then on the
     // world's outer steps drive the car, through beforeStep and afterStep.
-    void init(CarKind kind, PhysWorld& world);
+    // `lattice`: the numbers to build it from when they are not the chassis' own
+    // (skinnedCarDims, a lattice under a drawn body).
+    void init(CarKind kind, PhysWorld& world, const CarDims* lattice = nullptr);
+    // Any vehicle, from what it is made of: chassis and lattice both from the
+    // def. False (and nothing joined) if either cannot be built yet.
+    bool init(const VehicleDef& def, PhysWorld& world);
     void shutdown();
+    // Parts, glass, mechanics: see CarSystem.h. Not owned; must outlive the car
+    // or be removed. Added after init() it is attached at once.
+    void addSystem(CarSystem* s);
+    void removeSystem(CarSystem* s);
+    // What happened, oldest first. Whoever reads it clears it.
+    std::vector<CrashEvent> events;
     // On its wheels, at rest, lattice asleep. Damage stays (as Vehicle::place).
     void place(const Vec3& groundPos, float yaw);
 
@@ -69,6 +82,7 @@ public:
     SoftBody   body;
     CarLattice lat;
     CarDims    dims;
+    VehicleDef def;                      // what it is made of; its parts' groups are lat.groupOfPart
 
     bool  latticeAwake() const { return m_awake; }
     // Wake it before the next step whatever it is touching (a shot, a test).
@@ -104,22 +118,26 @@ private:
     float readBack();            // returns the worst node speed against the rigid motion
     void updateWheels(float stepDt);
 
+    static constexpr int kBody = kMaxWheels;
+    void join(PhysWorld& world);         // chassis and lattice are built: the rest
+
     PhysWorld* m_world = nullptr;
+    std::vector<CarSystem*> m_systems;
     bool  m_awake = false;
     bool  m_wakeAsked = false;
     float m_calm = 0.0f;
 
     std::vector<Vec3>    m_rest;       // body axes, about the centre of mass: what it sleeps as
     std::vector<Vec3>    m_factory;    // the same, as it left the factory
-    std::vector<uint8_t> m_wheelOf;    // 0..3, or 4 for the body
+    std::vector<uint8_t> m_wheelOf;    // the station, or kBody for the body
     std::vector<uint8_t> m_inCar;      // 0 for the nodes of a wheel that came off
     std::vector<int>     m_core;       // body nodes: what the turn is matched on
     std::vector<int>     m_wakeNodes;  // surface nodes of the body: what wakes it
-    std::vector<int>     m_mounts[4];  // each wheel's beams from a hub node to the body
+    std::vector<int>     m_mounts[kMaxWheels];  // each wheel's beams from a hub node to the body
     std::vector<int>     m_cand;
     std::vector<float>   m_wgt;        // how far each body node is trusted in the match
     Vec3  m_xc, m_rc;                  // the weighted centres the match used, now and at rest
-    HybridWheel m_wheel[4];
+    HybridWheel m_wheel[kMaxWheels];
 
     // The rigid body read out of the lattice after the last step, in the
     // lattice's own frame (origin + local): centre, velocity, spin, turn.

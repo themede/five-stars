@@ -27,6 +27,8 @@
 
 namespace pm {
 
+struct VehicleDef;
+
 enum WheelId { WheelFL = 0, WheelFR, WheelRL, WheelRR, WheelCount };
 inline bool wheelIsFront(int i) { return i < WheelRL; }
 inline bool wheelIsLeft(int i)  { return (i & 1) == 0; }
@@ -254,6 +256,11 @@ class Vehicle {
 public:
     void init(CarKind k);
     void init(const PowertrainSpec& pt, const ChassisSpec& ch, bool running = true);
+    // Any vehicle, from what it is made of (VehicleDef.h). False if this chassis
+    // cannot carry it.
+    bool init(const VehicleDef& def);
+    // How many of the wheel arrays are in use.
+    int  wheelCount() const { return WheelCount; }
 
     // Drops the car on the ground with the springs already at static load, so
     // it does not bounce on spawn.

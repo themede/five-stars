@@ -317,7 +317,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     for (int k = 0; k < (rearSeats ? 4 : 2); ++k) gDoor[k] = B.group(doorNames[k], doorNames[k]);
     const char* wheelNames[4] = { "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" };
     int gWheel[4];
-    for (int k = 0; k < 4; ++k) gWheel[k] = B.group(wheelNames[k], wheelNames[k]);
+    for (int k = 0; k < 4; ++k) lat.wheelGroup[k] = gWheel[k] = B.group(wheelNames[k], wheelNames[k]);
     const int gGlassF = B.group("glass_front", "glass_front");
     const int gGlassR = B.group("glass_rear", "glass_rear");
     const int gGlassL = B.group("glass_side_l", "glass_side_l");
@@ -1197,6 +1197,7 @@ bool readPhysCar(const std::string& text, SoftBody& b, CarLattice& lat, std::str
             for (int j = 0; j < 4; ++j) if (pos == wn[j]) k = j;
             if (k < 0) return fail("unknown wheel");
             lat.hubIn[k] = hin; lat.hubOut[k] = hout; lat.strut[k] = strut;
+            lat.wheelGroup[k] = b.ngroup[(size_t)hout];
         } else if (w == "hinge") {
             CarLattice::Hinge h;
             std::string gname, word;

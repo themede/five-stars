@@ -1,4 +1,5 @@
 #include "Chassis.h"
+#include "VehicleDef.h"
 #include <cmath>
 
 namespace pm {
@@ -95,6 +96,13 @@ CarSetup carSetup(CarKind k) {
 }
 
 // ============================== setup =======================================
+// Two axles and a car's powertrain for now; more axles are the running gear's work.
+bool Vehicle::init(const VehicleDef& def) {
+    if (def.axles.size() != 2 || def.frame != FrameKind::Unibody || !def.hasPowertrain) return false;
+    init(def.powertrain);
+    return true;
+}
+
 void Vehicle::init(CarKind k) {
     CarSetup s = carSetup(k);
     init(s.pt, s.ch, true);

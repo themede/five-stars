@@ -1,0 +1,169 @@
+// =============================================================================
+//  VehicleDef.h - what a vehicle is made of.
+//
+//  The skeleton every machine in the game is built on: a hatchback, a van, a
+//  box truck, a tractor with a trailer. It says nothing about looks. It is a
+//  list of PARTS (frame, cab, engine, doors, bonnet, bumpers, glass, lamps, a
+//  cargo box) with where each one is, what it weighs, what it is made of and
+//  how it is held on, plus a list of AXLES. Everything else is made from it:
+//
+//    phys/VehicleLattice   the nodes and beams that bend and tear
+//    vehicle/Chassis       the axles, springs and tyres it drives on
+//    phys/CarParts         what hangs when a latch goes and what falls off
+//    phys/CarMech          what stops working when which part is crushed
+//    game/VehicleShell     what is drawn: every part is a SLOT (below), filled
+//                          with a plain panel until somebody puts a model and
+//                          textures in it
+//
+//  A new vehicle is a new VehicleDef and nothing else: no code knows a truck
+//  from a car except by what its def says.
+//
+//  Axes of the def (the author's, docs/physics/PLAN.md 5.1): +X right, +Y up,
+//  +Z forward, y = 0 the road under the standing vehicle, z = 0 halfway
+//  between the first and the last axle. Units are SI. The physics works from
+//  the centre of mass; toBody() goes there.
+// =============================================================================
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+#include "../core/Math.h"
+#include "Drivetrain.h"
+
+namespace pm {
+
+enum class VehicleClass : uint8_t { Car = 0, Suv, Pickup, Van, Truck, Tractor, Bus, Trailer, Count };
+
+// What carries the load. A unibody's shell IS the structure: crush it and the
+// car is bent. A ladder frame is two rails the cab and the box only sit on:
+// the cab folds or tips and the rails stay straight, until they do not.
+enum class FrameKind : uint8_t { Unibody = 0, Ladder, Count };
+
+enum class PartKind : uint8_t {
+    // structure
+    Frame = 0,       // the ladder's rails, or a unibody's floor and sills
+    FrontEnd,        // rails, aprons, crash boxes: what is meant to fold
+    Cabin,           // the cell people sit in (a truck's cab)
+    RearEnd,         // a unibody behind the cabin
+    CargoBox, FlatBed, Tank,
+    // what makes it go
+    Engine, Gearbox, Radiator, Battery, FuelTank,
+    // what opens and what bolts on
+    Hood, Trunk, Tailgate, Door, SlideDoor, RollDoor,
+    BumperFront, BumperRear, Fender, Mirror, Grille, SideSkirt, UnderrunBar,
+    // glass and light
+    Windscreen, RearWindow, SideWindow, HeadLamp, TailLamp, Indicator,
+    // inside, and couplings
+    Seat, SteerWheel, Hitch, FifthWheel,
+    Count
+};
+
+enum class PartMaterial : uint8_t {
+    Steel = 0, HighSteel, Aluminium, Plastic, Fibreglass, Laminated, Tempered, Rubber, Wood, Iron, Count
+};
+
+enum class HoldKind : uint8_t {
+    Welded = 0,      // one piece with its parent: goes when the metal goes
+    Bolted,          // a few points: tears off when they do
+    Hinged,          // turns on `axis`, shut by a latch
+    Sliding,         // runs along `axis`, shut by a latch
+    Mounted,         // on rubber: an engine, a cab on its frame
+    Glued,           // glass in its frame
+    Count
+};
+
+// How a part is held to its parent. Points are in the def's axes.
+struct PartJoint {
+    HoldKind kind = HoldKind::Welded;
+    std::vector<Vec3> at;             // hinges, bolts, mounts; empty: along the shared face
+    Vec3  axis = Vec3(0, 1, 0);       // Hinged: positive turn opens it. Sliding: the way it opens
+    float open = 0.0f;                // how far it opens: radians, or metres
+    float strength = 0.0f;            // N each point holds before it tears; 0: from the material
+    std::vector<Vec3> latch;          // where it is shut
+    float latchStrength = 0.0f;       // N each latch holds
+};
+
+struct PartDef {
+    std::string name;                 // unique: "door_fl", "cab", "box". Also its slot's name
+    PartKind kind = PartKind::Frame;
+    int   parent = -1;                // index into parts; -1: this is the root (the frame)
+    Vec3  center, half;               // its box
+    Quat  rot = Quat::identity();     // the box's turn (a windscreen's rake)
+    float mass = 0.0f;                // kg
+    PartMaterial material = PartMaterial::Steel;
+    // Against the plain part of its kind: 1 as usual, 2 twice as hard to fold.
+    float strength = 1.0f;
+    PartJoint joint;
+    int   side = 0;                   // -1 left, +1 right, 0 middle
+};
+
+enum class SuspensionKind : uint8_t { Strut = 0, Wishbone, TwistBeam, SolidLeaf, SolidAir, Bogie, Count };
+
+struct AxleDef {
+    float z = 0.0f;
+    float track = 1.55f;              // centre to centre of the wheel stations
+    float tyreRadius = 0.32f, tyreWidth = 0.21f;   // of one tyre
+    bool  dual = false;               // two tyres a side
+    bool  steered = false, driven = false;
+    float steerShare = 1.0f;          // of the front axle's angle; negative steers the other way
+    float brakeShare = 0.5f;          // of the whole brake torque
+    bool  handbrake = false;
+    float load = 0.0f;                // kg it carries standing, unladen; 0: from the mass and cg
+    float ratedLoad = 0.0f;           // kg it is built for
+    SuspensionKind suspension = SuspensionKind::Strut;
+    float wheelMass = 18.0f;          // kg of one station: rims, tyres, hub
+};
+
+struct VehicleDef {
+    std::string  name;                // "hatch", "box_truck": what files and tests call it
+    VehicleClass cls = VehicleClass::Car;
+    FrameKind    frame = FrameKind::Unibody;
+    float mass = 1350.0f;             // kerb, kg: everything, wheels too
+    Vec3  cg = Vec3(0, 0.52f, 0);     // centre of mass, def axes
+    float length = 4.32f, width = 1.80f, height = 1.42f, clearance = 0.17f;
+    float zFront = 2.16f;             // the front face; the back is zFront - length
+    std::vector<AxleDef> axles;       // front to back
+    std::vector<PartDef> parts;       // a parent always before its children; [0] is the root
+    CarKind powertrain = CarKind::Hatchback;   // until trucks have their own (Drivetrain.h)
+    float cargo = 0.0f;               // kg on board now, spread over the cargo part
+    bool  hasPowertrain = true;       // a trailer has none
+
+    int  wheelCount() const { return (int)axles.size() * 2; }
+    int  part(const char* partName) const;            // -1 if none
+    int  firstOf(PartKind k, int side = 2) const;     // 2: any side
+    Vec3 wheelAt(int station) const;                  // hub centre, def axes
+    // A point of the def in the physics' axes: the same turn, from the centre of mass.
+    Vec3 toBody(const Vec3& p) const { return p - cg; }
+};
+
+// ------------------------------------------------------------------ slots ----
+// Where a model goes. Every part is one, under its own name, and so is every
+// wheel station ("wheel_0" ...). A model made for a slot is authored about
+// `origin` with the slot's axes and fits in `size`; bound to the part's
+// lattice nodes it bends, hangs and falls off with the part.
+struct VehicleSlot {
+    std::string name;
+    int   part = -1;                  // index into parts, -1 for a wheel
+    int   wheel = -1;                 // station, -1 for a part
+    Vec3  origin;                     // def axes: the hinge for what hinges, the centre otherwise
+    Quat  rot = Quat::identity();
+    Vec3  size;                       // full extents along the slot's axes
+};
+std::vector<VehicleSlot> vehicleSlots(const VehicleDef& d);
+
+// -------------------------------------------------------------- catalogue ----
+std::vector<std::string> vehicleNames();
+// An unknown name gives a def with no axles.
+VehicleDef vehicleDef(const std::string& name);
+// The def of one of the cars the game already drives, from its ChassisSpec.
+VehicleDef vehicleDefOf(CarKind k);
+
+// Everything wrong with a def, in words; empty when it can be built. The
+// lattice, the chassis and the shell may assume a def that passes.
+std::vector<std::string> checkVehicleDef(const VehicleDef& d);
+
+// Names used in files and logs.
+const char* partKindName(PartKind k);
+const char* vehicleClassName(VehicleClass c);
+
+} // namespace pm

@@ -73,7 +73,8 @@ for (const t of toks) {
     if (/^(tests|src)\\.*\.cpp$/i.test(t) && !files.includes(t)) files.push(t);
     // The header writes a string define the way a shell wants it typed,
     // L\"...\"; spawn quotes arguments itself, so hand it the bare quotes.
-    else if (/^\/D/.test(t)) defs.push(t.replace(/\\"/g, '"'));
+    // The headers name the main checkout; a worktree must load its own shaders.
+    else if (/^\/D/.test(t)) defs.push(t.replace(/\\"/g, '"').replace(/C:\/projects\/person\//gi, root.replace(/\\/g, '/') + '/'));
     else if (/\.cpp$/i.test(t) && fileArg && !files.includes(t)) files.push(t);
     else if (/\.lib$/i.test(t)) libs.push(t);
 }
@@ -89,6 +90,38 @@ const incs = [];
         if (v.length) sdk = path.join(base, v[v.length - 1]);
     }
     if (sdk && fs.existsSync(path.join(sdk, 'Include'))) incs.push('/I' + path.join(sdk, 'Include'));
+})();
+// A header names the sources its test was written with. When one of them grows
+// a dependency (CarHybrid on a new CarParts), every test that links it would
+// need its header edited: instead, follow the includes, and any header of the
+// CPU-only modules below brings the .cpp beside it.
+(function closure() {
+    const own = /^src[\\/](phys|vehicle|damage)[\\/]/i;
+    const seen = new Set();
+    const have = new Set(files.map(f => path.normalize(f).toLowerCase()));
+    const queue = files.slice();
+    while (queue.length) {
+        const f = path.normalize(queue.pop());
+        if (seen.has(f.toLowerCase()) || !fs.existsSync(path.join(root, f))) continue;
+        seen.add(f.toLowerCase());
+        for (const m of fs.readFileSync(path.join(root, f), 'utf8').matchAll(/^\s*#include\s+"([^"]+)"/gm)) {
+            let h = path.normalize(path.join(path.dirname(f), m[1]));
+            if (!fs.existsSync(path.join(root, h))) h = path.normalize(path.join('src', m[1]));
+            if (!fs.existsSync(path.join(root, h))) continue;
+            queue.push(h);
+            const c = h.replace(/\.(h|inl)$/i, '.cpp');
+            if (c !== h && own.test(c) && fs.existsSync(path.join(root, c)) && !have.has(c.toLowerCase())) {
+                have.add(c.toLowerCase());
+                files.push(c);
+                queue.push(c);
+            }
+        }
+        // A scene file of the viewer names what else it draws with:  //@src src\game\X.cpp
+        for (const m of fs.readFileSync(path.join(root, f), 'utf8').matchAll(/^\/\/@src\s+(\S+\.cpp)/gm)) {
+            const c = path.normalize(m[1]);
+            if (!have.has(c.toLowerCase())) { have.add(c.toLowerCase()); files.push(c); queue.push(c); }
+        }
+    }
 })();
 const exe = path.join(dir, name + '.exe');
 const cl = ['cl', '/nologo', '/std:c++17', '/EHsc', '/W4', wx ? '/WX' : '', '/O2', '/MP',

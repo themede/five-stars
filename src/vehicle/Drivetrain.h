@@ -103,6 +103,11 @@ struct PowertrainSpec {
     float         frontSplit = 0.0f;   // AWD: share of the torque sent forward
 };
 
+// Wheel stations a vehicle may have: six axles, one a side. A pair of dual
+// tyres is one station (AxleDef::dual). Station 2a is the left end of axle a,
+// 2a + 1 the right: a car's are WheelFL, FR, RL, RR as they always were.
+constexpr int kMaxWheels = 12;
+
 enum class CarKind : int {
     Hatchback = 0,  // FWD 2.0 NA, 6 speed manual, open diff
     HotHatch,       // FWD 2.0 turbo, 7 speed DSG, LSD

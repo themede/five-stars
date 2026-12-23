@@ -39,6 +39,7 @@
 #include <string>
 #include <vector>
 #include "Soft.h"
+#include "../vehicle/Drivetrain.h"   // kMaxWheels
 
 namespace pm {
 
@@ -98,9 +99,16 @@ struct CarGroup {
 // code asks about.
 struct CarLattice {
     std::vector<CarGroup> groups;
-    int hubIn[4] = { -1, -1, -1, -1 };   // inner hub node
-    int hubOut[4] = { -1, -1, -1, -1 };  // outer hub node: the wheel, tyre sized
-    int strut[4] = { -1, -1, -1, -1 };   // body node the strut top sits on
+    int wheels = 4;                      // stations in use (VehicleDef::wheelCount)
+    int hubIn[kMaxWheels];               // inner hub node, -1 where there is none
+    int hubOut[kMaxWheels];              // outer hub node: the wheel, tyre sized
+    int strut[kMaxWheels];               // body node the strut top sits on
+    int wheelGroup[kMaxWheels];          // the group of each wheel's nodes
+    // The group each part of the VehicleDef became, by its index there; -1 for
+    // a part with no nodes of its own (it goes with its parent). Empty for a
+    // lattice that was not built from a def.
+    std::vector<int> groupOfPart;
+    CarLattice() { for (int k = 0; k < kMaxWheels; ++k) hubIn[k] = hubOut[k] = strut[k] = wheelGroup[k] = -1; }
     std::vector<int> engine;              // the block
     int bulkhead = -1;                    // middle of the firewall
     int pillarB[2] = { -1, -1 };          // foot of each B pillar: what crush is measured from

@@ -306,6 +306,11 @@ struct Scene {
     std::vector<Vec3> skinRest;
     CarKind skinKind = CarKind::Hatchback;
     bool rods = true;                       // draw the soft bodies at all
+    // A scene with meshes of its own (tests/view/*.inl): made once the
+    // renderer is up, refreshed after every physics frame, drawn in every
+    // pass (shadow = depth only), let go at the end.
+    std::function<void(Scene&, Renderer&)> gfxInit, gfxFrame, gfxDone;
+    std::function<void(Scene&, Renderer&, bool shadow)> gfxDraw;
 
     std::vector<SoftBody*> softList() const {
         std::vector<SoftBody*> v;
@@ -616,6 +621,15 @@ static void sceneCorner(Scene& sc) {
     };
 }
 
+// One file of scenes per part of the car, so the people working on them do
+// not meet in this one. Each defines  static bool view<Part>(name, sc)  and
+// says what it shows in its own header; //@src lines there name sources.
+#include "view/kit.inl"
+#include "view/lattice.inl"
+#include "view/parts.inl"
+#include "view/contact.inl"
+#include "view/running.inl"
+
 static bool makeScene(const std::string& name, Scene& sc) {
     sc.name = name;
     if (name == "cubes") { sceneCubes(sc); }
@@ -637,6 +651,8 @@ static bool makeScene(const std::string& name, Scene& sc) {
         sc.focus = sc.focus + Vec3(0.0f, -0.2f, 0.9f);
     }
     else if (name == "crash30top") { sceneCrash(sc, 30.0f); sc.skin = false; sc.camHeight = 3.2f; sc.camDist = 1.6f; sc.camAng = 0.5f * PI; }
+    else if (viewKit(name, sc) || viewLattice(name, sc) || viewParts(name, sc) || viewContact(name, sc) ||
+             viewRunning(name, sc)) {}
     else return false;
     sc.duration = sc.shots.empty() ? 1.0f : sc.shots.back();
     return true;
@@ -679,6 +695,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<uint32_t> is;
     CarSkin carSkin;
     if (sc.skinCar) carSkin.create(gfx, sc.skinKind, *sc.skinCar, *sc.skinLat, sc.skinRest);
+    if (sc.gfxInit) sc.gfxInit(sc, gfx);
     std::vector<Vec3> skinX;
     Quat skinQ = Quat::identity();
     Mat4 skinWorld = Mat4::identity();
@@ -708,6 +725,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             carSkin.update(gfx, skinX);
             skinWorld = matTranslate(c0 * -1.0f) * matFromQuatPos(skinQ, c);
         }
+
+        if (sc.gfxFrame) sc.gfxFrame(sc, gfx);
 
         const Vec3 focus = sc.focus;
         const float ang = sc.camAng + t * sc.camSpin;
@@ -804,6 +823,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (!shadowPass) gfx.setMaterial(Materials::polymer());
                 gfx.drawStatic(softMesh.gpu(), Mat4::identity(), Vec3(1, 1, 1), shadowPass);
             }
+            if (sc.gfxDraw) sc.gfxDraw(sc, gfx, shadowPass);
             // The drawn body, in CarPlay's materials: paint, chrome, glass, lamps.
             for (int i = 0; i < carSkin.partCount(); ++i) {
                 const SkinPart& p = carSkin.part(i);
@@ -857,6 +877,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     if (log) std::fclose(log);
     sc.pw.shutdown();
+    if (sc.gfxDone) sc.gfxDone(sc, gfx);
     softMesh.release();
     carSkin.release();
     ground.release();

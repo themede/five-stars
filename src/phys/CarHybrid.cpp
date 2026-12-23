@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include "../vehicle/Locators.h"
+#include "VehicleLattice.h"
 
 namespace pm {
 
@@ -56,8 +57,6 @@ void addInertia(Vec3& r0, Vec3& r1, Vec3& r2, const Vec3& p, float m) {
     r2 += Vec3(-p.x * p.z, -p.y * p.z, p.x * p.x + p.y * p.y) * m;
 }
 
-const char* kWheelKinds[4] = { "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" };
-
 } // namespace
 
 CarHybrid::~CarHybrid() { shutdown(); }
@@ -69,15 +68,39 @@ void CarHybrid::shutdown() {
     m_world = nullptr;
 }
 
-void CarHybrid::init(CarKind kind, PhysWorld& world) {
+void CarHybrid::addSystem(CarSystem* s) {
+    m_systems.push_back(s);
+    if (m_world) s->attach(*this);
+}
+
+void CarHybrid::removeSystem(CarSystem* s) {
+    m_systems.erase(std::remove(m_systems.begin(), m_systems.end(), s), m_systems.end());
+}
+
+void CarHybrid::init(CarKind kind, PhysWorld& world, const CarDims* lattice) {
     shutdown();
     car.init(kind);
+    def = vehicleDefOf(kind);
+    dims = lattice ? *lattice : carDims(car.spec, kind);
+    buildCarLattice(dims, body, lat);
+    nameCarParts(def, lat);
+    join(world);
+}
+
+bool CarHybrid::init(const VehicleDef& d, PhysWorld& world) {
+    shutdown();
+    if (!car.init(d) || !buildVehicleLattice(d, body, lat)) return false;
+    def = d;
+    dims = carDims(car.spec, d.powertrain);
+    join(world);
+    return true;
+}
+
+void CarHybrid::join(PhysWorld& world) {
     // The lattice meets the world; the chassis keeps the boxes only as the
     // ground under its wheels.
     car.setBodyCollisions(false);
     car.setGroundHeightFn(groundOf, const_cast<StaticWorld*>(&world.statics()));
-    dims = carDims(car.spec, kind);
-    buildCarLattice(dims, body, lat);
     // The hybrid decides when the lattice sleeps: it is still while it is
     // being carried, and would otherwise doze off under a moving car.
     body.canSleep = false;
@@ -85,15 +108,14 @@ void CarHybrid::init(CarKind kind, PhysWorld& world) {
     const int n = body.nodeCount();
     m_rest = body.x;
     m_factory = m_rest;
-    m_wheelOf.assign((size_t)n, 4);
+    m_wheelOf.assign((size_t)n, (uint8_t)kBody);
     m_inCar.assign((size_t)n, 1);
     m_core.clear();
     m_wakeNodes.clear();
     for (int i = 0; i < n; ++i) {
-        const std::string& kindName = lat.groups[(size_t)body.ngroup[(size_t)i]].kind;
-        for (int k = 0; k < 4; ++k)
-            if (kindName == kWheelKinds[k]) m_wheelOf[(size_t)i] = (uint8_t)k;
-        if (m_wheelOf[(size_t)i] < 4) {
+        for (int k = 0; k < lat.wheels; ++k)
+            if (body.ngroup[(size_t)i] == lat.wheelGroup[k]) m_wheelOf[(size_t)i] = (uint8_t)k;
+        if (m_wheelOf[(size_t)i] < kBody) {
             body.flags[(size_t)i] |= NodeNoWorld;
             continue;
         }
@@ -101,7 +123,7 @@ void CarHybrid::init(CarKind kind, PhysWorld& world) {
         if (body.flags[(size_t)i] & NodeSurface) m_wakeNodes.push_back(i);
     }
     m_wgt.assign(m_core.size(), 0.0f);
-    for (int k = 0; k < 4; ++k) {
+    for (int k = 0; k < kMaxWheels; ++k) {
         m_mounts[k].clear();
         m_wheel[k] = HybridWheel();
     }
@@ -109,8 +131,8 @@ void CarHybrid::init(CarKind kind, PhysWorld& world) {
         const Beam& bm = body.beams[(size_t)b];
         if (bm.kind != BeamKind::Mount) continue;
         const int wa = m_wheelOf[bm.a], wb = m_wheelOf[bm.b];
-        if (wa < 4 && wb == 4) m_mounts[wa].push_back(b);
-        else if (wb < 4 && wa == 4) m_mounts[wb].push_back(b);
+        if (wa < kBody && wb == kBody) m_mounts[wa].push_back(b);
+        else if (wb < kBody && wa == kBody) m_mounts[wb].push_back(b);
     }
     m_mass = body.mass();
     m_toeSign = rotate(Quat::rotY(0.5f), Vec3(0.0f, 0.0f, 1.0f)).x > 0.0f ? 1.0f : -1.0f;
@@ -118,6 +140,8 @@ void CarHybrid::init(CarKind kind, PhysWorld& world) {
     world.add(&body);
     world.addHook(this);
     place(Vec3(), 0.0f);
+    events.clear();
+    for (CarSystem* s : m_systems) s->attach(*this);
 }
 
 void CarHybrid::place(const Vec3& groundPos, float yaw) {
@@ -192,6 +216,7 @@ bool CarHybrid::approaching(float dt) {
 // ------------------------------------------------------------------ steps --
 void CarHybrid::beforeStep(float dt) {
     if (!m_world) return;
+    for (CarSystem* s : m_systems) s->beforeStep(*this, dt);
     if (!m_awake && (m_wakeAsked || body.awake() || approaching(dt))) wake();
     m_wakeAsked = false;
     car.setExternalBody(m_awake);
@@ -211,7 +236,7 @@ void CarHybrid::afterStep(float dt) {
         internal = readBack();
         updateWheels(dt);
         bool lost = false;
-        for (const HybridWheel& w : m_wheel) lost |= w.lost;
+        for (int k = 0; k < lat.wheels; ++k) lost |= m_wheel[k].lost;
         const bool still = length(m_v) < 0.1f && length(m_w) < 0.1f;
         const bool touching = body.contactCount() > 0;
         // A wheel that came off is a body of its own now, and cannot be
@@ -227,6 +252,7 @@ void CarHybrid::afterStep(float dt) {
         m_w = car.angularVel();
         body.placeRigid(m_q, m_c, m_rest, m_v, m_w);
     }
+    for (CarSystem* s : m_systems) s->afterStep(*this, dt);
 }
 
 // The chassis' forces into the lattice, for the step about to run.
@@ -254,7 +280,7 @@ void CarHybrid::applyForces() {
         body.addForce(node, f);
         got += cross(body.x[(size_t)node] - cl, f);
     };
-    for (int k = 0; k < 4; ++k) {
+    for (int k = 0; k < lat.wheels; ++k) {
         const Vec3& fs = F.spring[k];
         const Vec3& ft = F.tyre[k];
         want += cross((F.at[k] - o) - cl, fs + ft);
@@ -381,7 +407,7 @@ void CarHybrid::updateWheels(float dt) {
     const Vec3 cl = m_c - body.origin;
     const float a = std::min(1.0f, dt / 0.05f);   // a lattice still ringing is not a bent wheel
     const Vec3 up(0.0f, 1.0f, 0.0f);
-    for (int k = 0; k < 4; ++k) {
+    for (int k = 0; k < lat.wheels; ++k) {
         HybridWheel& hw = m_wheel[k];
         int torn = 0;
         for (int b : m_mounts[k]) torn += body.beams[(size_t)b].broken ? 1 : 0;
