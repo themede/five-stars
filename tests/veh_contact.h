@@ -76,18 +76,75 @@ struct Pileup {
     void step() { pw.stepOnce(); t += pw.stepDt; }
 };
 
-// A node's place in the car, as its cabin floor stands (carFrame).
+// A node's place in the car, as its cabin floor stands (carFrame): x to the
+// right, y above the road it was standing on, z from its centre of mass.
 struct InCar {
     std::vector<Vec3> rest;
     void factory(const CarHybrid& h) {
         const Quat qi = conjugate(h.car.rotation());
         rest.resize((size_t)h.body.nodeCount());
-        for (int i = 0; i < h.body.nodeCount(); ++i) rest[(size_t)i] = rotate(qi, h.body.pos(i) - h.car.position());
+        for (int i = 0; i < h.body.nodeCount(); ++i) rest[(size_t)i] = rotate(qi, h.body.pos(i) - h.car.position()) + Vec3(0.0f, h.car.spec.cgHeight, 0.0f);
     }
     void now(const CarHybrid& h, std::vector<Vec3>& out) const {
         Quat q = h.car.rotation();
         carSpaceNodes(h.body, h.lat.cabin, rest, out, &q);
     }
 };
+
+// The outline of the skin as one looks at it along an axis, at one height: how
+// far in each place across it has been pushed. How a crash investigator
+// measures a crushed car, with a rod at bumper or sill height.
+struct Outline {
+    static constexpr int N = 121;
+    float span = 1.2f;                 // across, either side of the middle, m
+    float in[N];                       // m in from where it was; < 0: nothing there now
+    float at(int i) const { return -span + 2.0f * span * (float)i / (float)(N - 1); }
+};
+
+// axis 0: seen from +x (`sign` 1) or -x; axis 2: from the front or from behind.
+inline void silhouette(const SoftBody& b, const std::vector<Vec3>& x, int axis, float sign, float y, float mid, float span, float* out) {
+    auto in = [&](const Vec3& p) { return axis == 0 ? p.x : p.z; };
+    auto across = [&](const Vec3& p) { return axis == 0 ? p.z : p.x; };
+    for (int i = 0; i < Outline::N; ++i) {
+        const float u = mid - span + 2.0f * span * (float)i / (float)(Outline::N - 1);
+        float best = -1.0e9f;
+        for (const SoftTri& t : b.tris) {
+            if (t.bits & TriGone) continue;
+            const Vec3 &p = x[t.a], &q = x[t.b], &r = x[t.c];
+            const float x0 = across(p), x1 = across(q), x2 = across(r), y0 = p.y, y1 = q.y, y2 = r.y;
+            const float den = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+            if (std::fabs(den) < 1.0e-7f) continue;
+            const float s = ((u - x0) * (y2 - y0) - (x2 - x0) * (y - y0)) / den;
+            const float v = ((x1 - x0) * (y - y0) - (u - x0) * (y1 - y0)) / den;
+            if (s < -1.0e-4f || v < -1.0e-4f || s + v > 1.0002f) continue;
+            best = std::max(best, sign * (in(p) + (in(q) - in(p)) * s + (in(r) - in(p)) * v));
+        }
+        out[i] = best;
+    }
+}
+inline Outline crush(const SoftBody& b, const std::vector<Vec3>& rest, const std::vector<Vec3>& now, int axis, float sign,
+                     float y, float mid, float span) {
+    Outline o;
+    o.span = span;
+    float was[Outline::N], is[Outline::N];
+    silhouette(b, rest, axis, sign, y, mid, span, was);
+    silhouette(b, now, axis, sign, y, mid, span, is);
+    for (int i = 0; i < Outline::N; ++i) o.in[i] = was[i] < -1.0e8f || is[i] < -1.0e8f ? -1.0f : was[i] - is[i];
+    return o;
+}
+// The deepest place, and how wide the dent is where it is half as deep.
+inline float deepest(const Outline& o, float* where = nullptr) {
+    float d = 0.0f;
+    for (int i = 0; i < Outline::N; ++i) if (o.in[i] > d) { d = o.in[i]; if (where) *where = o.at(i); }
+    return d;
+}
+inline float halfWidth(const Outline& o) {
+    int top = 0;
+    for (int i = 0; i < Outline::N; ++i) if (o.in[i] > o.in[top]) top = i;
+    int a = top, b = top;
+    while (a > 0 && o.in[a - 1] > 0.5f * o.in[top]) --a;
+    while (b < Outline::N - 1 && o.in[b + 1] > 0.5f * o.in[top]) ++b;
+    return o.at(b) - o.at(a);
+}
 
 } // namespace pm
