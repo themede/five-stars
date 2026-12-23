@@ -36,6 +36,7 @@ struct SkinPart {
     std::vector<int> groups;          // ... and by index, once bound
     SimpleMeshData mesh;              // car space, triangles facing their normals
     std::vector<SkinBind> binds;      // one per vertex
+    std::vector<Vec3> surface;        // its triangles' normals as built (SkinBind.h, surfaceNormals)
     float worstReach = 0.0f;          // metres to the nearest carrying node, worst vertex
     float meanReach = 0.0f;
     Vec3  lampDir;                    // a lamp: where its beam goes, car space

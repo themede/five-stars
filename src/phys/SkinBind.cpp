@@ -7,16 +7,15 @@
 
 namespace pm {
 
-void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig) {
+static void findNeighbours(const SoftBody& b, SkinRig& rig) {
     const int n = b.nodeCount();
-    rig.rest = rest;
-    rig.q.assign((size_t)n, Quat::identity());
+    const std::vector<Vec3>& rest = rig.rest;
     // Beams that hold shape. A stop (Limit) is slack until it bottoms out and
     // a support only pushes: neither says how a node's surroundings turned.
     auto holds = [](const Beam& e) { return e.kind != BeamKind::Limit && e.kind != BeamKind::Support; };
     std::vector<std::vector<int>> same((size_t)n), any((size_t)n);
     for (const Beam& e : b.beams) {
-        if (!holds(e)) continue;
+        if (!holds(e) || e.broken) continue;
         any[e.a].push_back(e.b);
         any[e.b].push_back(e.a);
         if (b.ngroup[e.a] == b.ngroup[e.b]) {
@@ -42,6 +41,14 @@ void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig
     }
     rig.start[(size_t)n] = (int)rig.nbr.size();
 }
+
+void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig) {
+    rig.rest = rest;
+    rig.q.assign((size_t)b.nodeCount(), Quat::identity());
+    findNeighbours(b, rig);
+}
+
+void dropTorn(const SoftBody& b, SkinRig& rig) { findNeighbours(b, rig); }
 
 void updateSkinRig(SkinRig& rig, const std::vector<Vec3>& x) {
     const int n = (int)rig.rest.size();
