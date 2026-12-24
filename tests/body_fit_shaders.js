@@ -1,7 +1,7 @@
 // =============================================================================
-//  body_fit_shaders.js - a copy of shaders/ with the changes textures.md asks
-//  for, so they can be compiled and photographed before anybody edits the real
-//  ones. The lines are taken out of the document itself: what is tested is what
+//  body_fit_shaders.js - a copy of shaders/ with the changes textures-rounds.md
+//  (textures.md once merged) asks for, so they can be compiled and photographed
+//  before anybody edits the real ones. The lines are taken out of the document itself: what is tested is what
 //  is written there.
 //
 //    node tests\body_fit_shaders.js [out folder]      default build_skel_mesh\shaders
@@ -13,9 +13,11 @@ const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '..');
 const out = path.resolve(root, process.argv[2] || 'build_skel_mesh/shaders');
-const doc = fs.readFileSync(path.join(root, 'docs/skeleton/textures.md'), 'utf8').replace(/\r\n/g, '\n');
+// textures-rounds.md holds the newest lines until it is merged into textures.md.
+const page = ['textures-rounds.md', 'textures.md'].find(f => fs.existsSync(path.join(root, 'docs/skeleton', f)));
+const doc = fs.readFileSync(path.join(root, 'docs/skeleton', page), 'utf8').replace(/\r\n/g, '\n');
 const blocks = [...doc.matchAll(/```hlsl\n([\s\S]*?)```/g)].map(m => m[1]);
-if (blocks.length !== 4) throw new Error('textures.md: expected 4 hlsl blocks, found ' + blocks.length);
+if (blocks.length !== 4) throw new Error(page + ': expected 4 hlsl blocks, found ' + blocks.length);
 const [shape, normal, scene, depth] = blocks;
 
 const call = '    skin(i.weight, i.bones, bindPos, bindNrm, p, n);\n';

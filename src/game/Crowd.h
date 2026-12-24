@@ -28,7 +28,12 @@
 #include "../anim/Locomotion.h"
 #include "../anim/Knockdown.h"
 #include "../anim/Melee.h"
+#include "../touch/BodyContact.h"
+#include "../touch/Brush.h"
+#include "../touch/Fist.h"
+#include <memory>
 #include "../anim/Skeleton.h"
+#include "../touch/Underfoot.h"
 #include "Pedestrian.h"
 
 namespace pm {
@@ -57,13 +62,33 @@ struct PunchHit {
     Vec3  where;
 };
 
+// The player's body for the fists: entity 0 is not in the crowd. All of it lives
+// in main and outlives the crowd.
+struct CrowdPlayer {
+    const HumanRig* rig = nullptr;
+    const Physique* phys = nullptr;
+    Pose*      pose = nullptr;
+    Melee*     fists = nullptr;
+    FistState* aim = nullptr;
+    float      yaw = 0.0f;              // refreshed every frame
+    bool       hands = false;           // unarmed and free to fight
+    bool       present = true;          // a body in the street: not in a car
+};
+
 struct Actor {
     Physique   phys;            // how tall, how heavy - the source of the rest
     HumanRig   rig;             // ... and a skeleton built at that height
     Character  ctrl;
     Locomotion loco;
     Knockdown  fall;            // owns the body while it is off its feet
+    Underfoot  under;           // the feet over whoever lies in the way
     Melee      fists;
+    Brush      brush;           // shoulders, arms and head against other people
+    FistState  aim;             // what the fists are aimed at, on a living body
+    // The part that was hit gives way. By pointer: body/HitReact.h and
+    // vehicle/Chassis.h both define a pm::BodyImpact and cannot meet in one file.
+    // Empty = no reaction; the contact and the count do not need it.
+    std::shared_ptr<HitReact> react;
     Pose       pose;
     std::vector<Mat4> bones;
 
@@ -75,6 +100,7 @@ struct Actor {
     Vec3  goal;
     float goalTimer = 0.0f;
     float idleTimer = 0.0f;
+    bool  held = false;         // stands where they are, for staged pictures; hit, they still fight or run
     int   gait = 1;
     float speedMul = 1.0f;
     // What the legs are actually being asked for, after the avoidance has had
@@ -155,6 +181,15 @@ public:
     // that T-bones the driver's door has hit the CAR, and it must not also
     // knock the driver over inside it.
     void setPlayerAboard(bool aboard) { m_playerAboard = aboard; }
+    // The body the player is drawn with, so that people step over it too; set
+    // every frame before resolve(). Null: the player is out of it (swimming, in
+    // a car). `raised` is their Underfoot::raised().
+    void setPlayerGround(const HumanRig* rig, Pose* pose, float raised) {
+        m_playerRig = rig; m_playerPose = pose; m_playerRaised = raised;
+    }
+    const FloorPeople& floor() const { return m_floor; }
+    // Who met whom in the last resolve(). a and b are actor numbers; count() is the player.
+    const std::vector<BodyTouch>& touches() const { return m_bodies.touches(); }
 
     // The same (user, x, z) height the player's gait already reads. Without
     // it every NPC sole sits on one plane, so a beach or a kerb is walked
@@ -197,6 +232,10 @@ public:
 
     // 3. animate on the corrected positions, so the feet never lag a push.
     void animate(float dt);
+    // 3b. shoulders, arms and heads of whoever is close, the player included
+    //     (null = nobody), then the matrices to draw with. After everybody's
+    //     gait and fists, the player's too.
+    void touch(float dt, const BrushBody* player = nullptr);
 
     // 4. every fist that is live this frame against every body in its way -
     //    the player's fists against the crowd, and the crowd's against the
@@ -206,6 +245,15 @@ public:
     float resolveFight(Character& player, Knockdown& playerFall, Melee& playerFists,
                        const Physique& playerBody, float& playerHealth,
                        BodyWounds* playerWounds = nullptr);
+
+    // Without it nobody can hit the player and the player aims at nothing.
+    void setPlayerBody(const CrowdPlayer& p);
+    // The button: at whoever stands before the camera, else at the air.
+    void playerPunch(bool heavy, const Vec3& look);
+    // Every frame before the player's Melee::update.
+    void playerAim(float dt);
+    // And after it, on the finished pose: what a blow did to them.
+    void playerReact(float dt);
 
     // One strike against the crowd, from whoever threw it. Exposed because the
     // player is not in the crowd and has to come in through the front door.
@@ -261,7 +309,6 @@ private:
     float rndRange(float a, float b);
     Vec3  pickGoal();
     bool  canPlace(const Actor& actor, const Vec3& spot) const;
-    void  pushApart(Character& a, float ra, float ma, Character& b, float rb, float mb);
     float pushOutOfWorld(Character& c, float r, Vec3* outN = nullptr);
     void  impactWall(Character& body, Knockdown& fall, float height,
                      float into, const Vec3& n);
@@ -277,6 +324,10 @@ private:
                     float horizon = 3.2f) const;
     void  startFight(Actor& a, int foe, const Vec3& foePos);
     void  plantOnGround(Actor& a);
+    bool  shapeOf(int entity, BodyShape& out);
+    void  skin(Actor& a);
+    void  offended(Actor& a, int attacker, const Vec3& attackerPos, float attackerMass,
+                   const PunchHit& h);
 
     HumanRig* m_rig = nullptr;          // the mesh's rig, not anybody's body
     Locomotion::HeightFn m_heightFn = nullptr;
@@ -295,7 +346,19 @@ private:
     int m_carContacts = 0, m_carHits = 0, m_runOvers = 0;
     float m_playerCarHitT = 0.0f;
     bool  m_playerAboard = false;
+    FloorPeople m_floor;                 // who is on the ground, this frame
+    std::vector<FloorMan> m_floorMen;
+    const HumanRig* m_playerRig = nullptr;
+    Pose*           m_playerPose = nullptr;
+    Pose            m_noPose;            // whoever has none is a cylinder
+    BodyParting     m_bodies;
+    std::vector<BrushBody> m_brushBodies;
+    float           m_playerRaised = 0.0f;
     Vec3 m_playerPos;
+    CrowdPlayer m_hero;
+    std::shared_ptr<HitReact> m_heroReact;
+    int   m_heroFoe = -1;
+    float m_dt = 1.0f / 60.0f;          // of the last animate, for resolveFight
 };
 
 } // namespace pm

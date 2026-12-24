@@ -15,7 +15,7 @@
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\slow_frames.cpp
 //        src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp
-//        src\anim\Skeleton.cpp src\anim\Jump.cpp src\game\Crowd.cpp
+//        src\anim\Skeleton.cpp src\anim\Jump.cpp src\game\Crowd.cpp src\touch\BodyContact.cpp src\touch\Brush.cpp src\touch\Fist.cpp src\body\HitReact.cpp src\anim\BodyPlan.cpp src\touch\Underfoot.cpp src\touch\BodyShape.cpp src\body\BodyTypes.cpp
 //        src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp
 //        src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp
 //        src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp
@@ -193,7 +193,7 @@ static void testABrawl() {
                 loco.update(player.state(), dt, pose);
                 fists.update(dt, player.state(), pose);
             }
-            crowd.animate(dt);
+            { crowd.animate(dt); crowd.touch(dt); }
             const float was = health;
             crowd.resolveFight(player, fall, fists, body, health, &wounds);
             if (health < was) ++hits;
