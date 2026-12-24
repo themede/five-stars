@@ -157,7 +157,7 @@ struct Limestone : Ashlar {
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
         const At a = locate(u, v, 0); const int id = a.id; const float t = tone(a.row,a.col), q = tint(a.row,a.col);
-        Vec3 c = lerp(Vec3(.692f,.661f,.585f), Vec3(.748f,.716f,.636f), t) + Vec3(.007f,.001f,-.010f)*(2*q-1);
+        Vec3 c = lerp(Vec3(.703f,.672f,.595f), Vec3(.737f,.705f,.626f), t) + Vec3(.007f,.001f,-.010f)*(2*q-1);
         const float cloud = fbm2(u,v, 16,24,4,id+20), bedding = fbm2(u + .010f*noise2(u,v,9,9,id+19),v + .006f*noise2(u,v,7,9,id+18), 9,90,4,id+21), fine = fbm2(u,v, 480,480,2,seed+22);
         c = c*(1 + .085f*cloud + .055f*bedding + .12f*fine);
         // broken shell: short pale and dark flecks lying along the bed
