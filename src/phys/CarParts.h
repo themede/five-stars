@@ -79,7 +79,7 @@ public:
     void unlatch(int part);
     void tearOff(int part);                 // glass and lamps in something else break instead
     void tearWheel(int station);            // off with the next step
-    void breakGlass(int part);
+    void breakGlass(int part, const Vec3* at = nullptr);   // `at`: where it was hit, world
 
     void attach(CarHybrid& car) override;
     void detach(CarHybrid& car) override;
@@ -142,6 +142,7 @@ private:
         std::vector<Vec3> rel;            // its frame's speeds against the car, last step
         float stretch = 0.0f, jerk = 0.0f;
         int carrier = -1;                 // the item it sits in, -1 the body
+        int from = -1;                    // the node of its frame that took the worst of it
     };
     struct Lamp {
         int part = -1, lamp = -1;
@@ -176,7 +177,7 @@ private:
     void watch(CarHybrid& car);                     // glass and lamps, lattice awake
     void watchPieces(CarHybrid& car);               // glass that left with its door
     void settlePieces(float dt);
-    void breakPane(CarHybrid& car, Pane& p);
+    void breakPane(CarHybrid& car, Pane& p, const Vec3* at = nullptr);
     void breakLamp(CarHybrid& car, Lamp& l);
     void moveGlass(int item);                       // into the item's own nodes: its frame is no longer the body
     bool carries(int item, int other) const;        // other is item or rides on it

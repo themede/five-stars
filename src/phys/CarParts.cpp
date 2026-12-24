@@ -559,8 +559,8 @@ void CarParts::tearWheel(int station) {
     m_car->wakeNow();
 }
 
-void CarParts::breakGlass(int part) {
-    for (Pane& p : m_panes) if (p.part == part) breakPane(*m_car, p);
+void CarParts::breakGlass(int part, const Vec3* at) {
+    for (Pane& p : m_panes) if (p.part == part) breakPane(*m_car, p, at);
 }
 
 void CarParts::letSwing(CarHybrid& car, Item& it) {
@@ -709,9 +709,11 @@ void CarParts::addWheelBody(CarHybrid& car, int k, const Vec3& x, const Quat& q,
     r.rolling = 0.025f * r.radius;        // as a lever: a tyre's 0.015 and what drags behind it
     r.group = m_wheelGroup[k];
     rigidSetMass(r, m);
-    // What spins is the rim and the tyre, mostly out at the edge; the hub,
-    // the brake and what is left of the arms are heavy but turn with nothing.
-    // Of a station's kilos rim and tyre are a little over half.
+    // The whole station leaves, its arms being what tears: hub, disc and
+    // knuckle go with it. By weight a car's 32 kg are 9 of tyre turning at 0.87
+    // of the radius, 8 of rim at 0.6, 8 of disc and hub at 0.3 and the rest not
+    // turning at all: 0.34 of m r^2. The cars' chassis have 0.26 to 0.37, a
+    // truck's 180 kg on a drum come to 0.36.
     const float spin = 0.33f * ax.wheelMass * r.radius * r.radius;
     const float tilt = 0.5f * spin + m * r.half.x * r.half.x / 3.0f;
     r.invI = Vec3(1.0f / spin, 1.0f / tilt, 1.0f / tilt);
@@ -753,14 +755,17 @@ void CarParts::wheelOff(CarHybrid& car, int k, bool tell) {
 }
 
 // --------------------------------------------------------- glass and lamps ---
-void CarParts::breakPane(CarHybrid& car, Pane& p) {
+void CarParts::breakPane(CarHybrid& car, Pane& p, const Vec3* at) {
     if (p.state != GlassState::Whole) return;
     p.state = p.laminated ? GlassState::Cracked : GlassState::Burst;
     CrashEvent e;
     e.type = p.laminated ? CrashEventType::GlassCracked : CrashEventType::GlassBurst;
     e.index = p.glass;
     e.part = p.part;
-    e.point = middle(p.frame);
+    // Where it started: under the stone, or at the corner of the frame that
+    // took the blow.
+    e.point = at ? *at : (p.from >= 0 ? nodePos(p.from) : middle(p.frame));
+    e.value = p.jerk;
     car.events.push_back(e);
 }
 
@@ -803,12 +808,17 @@ void CarParts::watch(CarHybrid& car) {
             const int n = p.frame[k];
             if (b.gone(n)) continue;
             const Vec3 now = against(n);
-            p.jerk = std::max(p.jerk, length(now - p.rel[k]));
+            const float j = length(now - p.rel[k]);
+            if (j > p.jerk) { p.jerk = j; if (j > 0.5f * (p.laminated ? crackJerk : burstJerk)) p.from = n; }
             p.rel[k] = now;
         }
         for (int e : p.beams) {
             const Beam& bm = b.beams[(size_t)e];
-            p.stretch = std::max(p.stretch, std::fabs(bm.rest - bm.rest0) / bm.rest0);
+            const float s = std::fabs(bm.rest - bm.rest0) / bm.rest0;
+            if (s <= p.stretch) continue;
+            p.stretch = s;
+            if (p.laminated && s > crackStretch && p.jerk <= crackJerk)
+                p.from = std::find(p.frame.begin(), p.frame.end(), (int)bm.a) != p.frame.end() ? bm.a : bm.b;
         }
         if (p.laminated ? (p.stretch > crackStretch || p.jerk > crackJerk) : p.jerk > burstJerk) breakPane(car, p);
     }
@@ -834,7 +844,7 @@ void CarParts::watchPieces(CarHybrid& car) {
         if (it.state != PartState::Off || !m_pieces[(size_t)it.piece]->awake()) continue;
         for (size_t k = 0; k < p.frame.size(); ++k) {
             const Vec3 now = nodeVel(p.frame[k]);
-            p.jerk = std::max(p.jerk, length(now - p.rel[k]));
+            if (length(now - p.rel[k]) > p.jerk) { p.jerk = length(now - p.rel[k]); p.from = p.frame[k]; }
             p.rel[k] = now;
         }
         if (p.jerk > (p.laminated ? crackJerk : burstJerk)) breakPane(car, p);
