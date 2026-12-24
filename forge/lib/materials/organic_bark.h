@@ -100,14 +100,16 @@ inline void drawPlaneBark(Swatch& sw, float L, int seed) {
         }
         // Under a flake lies one smooth layer: older rims inside it are gone.
         q.h = lerpf(q.h, -.0011f - .0013f*(1 - f.age), sst(0.f, .0013f, in));
-        q.k = f.age;
+        q.k = saturate(f.age + .10f*sst(.0060f, 0.f, in));
     });
     sw.field([&](float x, float y, Pixel& p) {
-        static const Vec3 scale[6] = { Vec3(.665f,.640f,.535f), Vec3(.610f,.598f,.485f), Vec3(.545f,.545f,.445f),
-                                       Vec3(.505f,.490f,.415f), Vec3(.480f,.448f,.390f), Vec3(.445f,.408f,.358f) };
+        static const Vec3 scale[6] = { Vec3(.620f,.595f,.510f), Vec3(.585f,.570f,.478f), Vec3(.540f,.533f,.448f),
+                                       Vec3(.512f,.496f,.426f), Vec3(.490f,.464f,.408f), Vec3(.462f,.430f,.382f) };
         const float u = x/L, v = y/L, age = p.k;
         const float blotch = fbUV(u, v, 12, 9, 3, seed + 5), micro = fbUV(u, v, 210, 170, 3, seed + 6);
-        const float t = saturate(age*.98f + .10f*blotch)*4.999f; const int i = (int)t;
+        // Weather does not age a scar evenly: it greys in clouds and from the rim.
+        const float cloud = fbUV(u, v, 23, 15, 4, seed + 13);
+        const float t = saturate(age*.98f + .08f*blotch + .16f*cloud)*4.999f; const int i = (int)t;
         Vec3 c = mix(scale[i], scale[i+1], t - i);
         // Old bark cracks into small scales; young bark only wrinkles across.
         const float old = sst(.45f, .85f, age);
