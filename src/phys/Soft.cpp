@@ -190,7 +190,10 @@ void SoftBody::prepare(float h) {
     m_hotForce.assign(m_order.size(), 0.0f);
     m_panel.reserve(m_order.size());
     m_selfWatch = false;
-    if (!panels.empty()) m_joined.assign((x.size() * x.size() + 63) / 64, 0);
+    if (!panels.empty()) {
+        m_joined.assign((x.size() * x.size() + 63) / 64, 0);
+        m_bolted.assign(panels.size() * panels.size(), 0);
+    }
     for (size_t k = 0; k < m_order.size(); ++k) {
         const Beam& b = beams[m_order[k]];
         HotBeam& hb = m_hot[k];
@@ -199,6 +202,10 @@ void SoftBody::prepare(float h) {
         hb.kind = (uint8_t)b.kind;
         hb.live = b.broken ? 0 : 1;
         if (!panels.empty()) {
+            if (b.kind != BeamKind::Support && b.kind != BeamKind::Limit) {
+                const size_t g = (size_t)ngroup[b.a], q = (size_t)ngroup[b.b];
+                m_bolted[g * panels.size() + q] = m_bolted[q * panels.size() + g] = 1;
+            }
             m_selfWatch |= b.broken != 0;
             if (!b.broken) for (size_t at : { (size_t)b.a * x.size() + b.b, (size_t)b.b * x.size() + b.a }) m_joined[at >> 6] |= 1ull << (at & 63);
         }

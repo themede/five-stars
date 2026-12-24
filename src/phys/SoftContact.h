@@ -108,7 +108,6 @@ private:
         bool asked = false;
         bool born = false;                              // made this step
         std::vector<int> inside;                        // rigid bodies that began in a's skin and are not out yet
-        bool fresh = false;                         // a body with itself: looked for in the step before
         std::vector<uint8_t> rubs;                  // a body with itself: groups pressed in the last step
         std::vector<Near> onTri[2], onTriWas;           // [0]: a's nodes on b's triangles
         std::vector<Near> edge, edgeWas;                // a's edges across b's

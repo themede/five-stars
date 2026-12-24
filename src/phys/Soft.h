@@ -335,6 +335,7 @@ public:
 
 private:
     void solveFolds(float h);
+    bool bolted(int g, int h) const { return (m_bolted[(size_t)g * panels.size() + (size_t)h]) != 0; }
     bool joined(int a, int b) const { return (m_joined[((size_t)a * x.size() + (size_t)b) >> 6] >> (((size_t)a * x.size() + (size_t)b) & 63)) & 1; }
     struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
     // A side of a static shape (a post's axis, a box's edge) near a triangle.
@@ -371,6 +372,7 @@ private:
     std::vector<HotBeam>    m_hot;
     std::vector<float>      m_hotForce;
     std::vector<uint64_t>   m_joined;    // node by node: a beam between them that holds (selfTouches)
+    std::vector<uint8_t>    m_bolted;    // group by group: beams hold them together, or did
     bool                    m_selfWatch = false;
     int                     m_selfPair = -1;     // SoftContacts' for this outer step
     float                   m_flowedAt = 0.0f;   // plastic work when the outer step began
