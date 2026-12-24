@@ -749,20 +749,25 @@ static void testSave() {
 
 // -------------------------------------------------------------------- cost ---
 static void testCost() {
-    std::printf("[what it costs asleep]\n");
-    // Awake, for the record: nothing here depends on it.
+    std::printf("[what it costs]\n");
+    // Awake. The two by turns, the best of each: the machine is shared, and
+    // one after the other a compiler starting up looked like 40 us of parts.
     {
-        double us[2];
-        for (int k = 0; k < 2; ++k) {
-            Scene s(CarKind::Hatchback, nullptr, k > 0);
-            s.car.allowSleep = false;
-            s.car.wakeNow();
-            hold(s, 0.5f);
+        double us[2] = { 1.0e9, 1.0e9 };
+        Scene s0(CarKind::Hatchback, nullptr, false), s1(CarKind::Hatchback);
+        Scene* s[2] = { &s0, &s1 };
+        for (Scene* c : s) {
+            c->car.allowSleep = false;
+            c->car.wakeNow();
+            hold(*c, 0.5f);
+        }
+        for (int k = 0; k < 40; ++k) {
             const auto t0 = std::chrono::steady_clock::now();
-            for (int i = 0; i < 480; ++i) s.step();
-            us[k] = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 480.0;
+            for (int i = 0; i < 60; ++i) s[k & 1]->step();
+            us[k & 1] = std::min(us[k & 1], std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 60.0);
         }
         std::printf("        a step of an awake car: %.0f us without parts, %.0f with\n", us[0], us[1]);
+        check(us[1] < 1.2 * us[0], "parts on an awake car (under a fifth of its step), %", 100.0 * (us[1] / us[0] - 1.0));
     }
     auto time = [](Scene& s) {
         double best = 1.0e9;
