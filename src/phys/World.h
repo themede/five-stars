@@ -78,6 +78,7 @@ public:
     int   maxStepsPerFrame = 6;
     float broadCell = 2.0f;     // m, the pair grid
 
+    SoftContacts& skins() { return m_skins; }
     // The rigid contacts of the last outer step, for whoever turns them into
     // sounds or cracks (PhysStepHook::afterStep). Off unless asked for. The
     // order does not depend on the threads.

@@ -80,7 +80,7 @@ struct Scene {
         if (in.shiftUp) ci.shiftUp = true;
         if (in.shiftDown) ci.shiftDown = true;
         pw.stepOnce();
-        log.insert(log.end(), car.events.begin(), car.events.end());
+        for (const CrashEvent& e : car.events) if (e.type != CrashEventType::Scrape) log.push_back(e);      // a scrape breaks nothing
         car.events.clear();
     }
     int part(const char* n) const { return car.def.part(n); }

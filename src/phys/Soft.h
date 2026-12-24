@@ -165,6 +165,23 @@ struct SoftEdge { uint16_t a = 0, b = 0; int beam = -1; uint16_t l = 0, r = 0; }
 // the suspension's - but walls, posts, other cars and crates do, and push on
 // the hub through it. Only used while its outer hub node is NodeNoWorld; a
 // wheel that came off is its own thing again.
+// Where the skin was rubbed in the last outer step, and how hard.
+struct SoftRub {
+    int   node = -1;       // the nearest
+    Vec3  at;              // body frame
+    Vec3  n;               // out of what it met, times N s
+    Vec3  slid;            // m the skin went along it
+    float work = 0.0f;     // J of friction
+};
+
+// A shut panel lies flush with what is round it, though here it may stand
+// some centimetres proud: a door's front edge took a post passing along the
+// car end on, 145 kN of it, and was torn out. Met from outside, such a rim
+// turns the thing away over the sheet instead: `n` (out of the thing, into
+// the panel) is laid to within a fifth of the sheet's own normal. Met end on
+// it stays what it is. `face`: out of the sheet, zero for none.
+Vec3 flushNormal(const Vec3& n, const Vec3& face);
+
 struct SoftTyre {
     int   in = -1, out = -1;      // hub nodes
     float radius = 0.3f, halfWidth = 0.1f;
@@ -172,6 +189,8 @@ struct SoftTyre {
     // points (unit), world axes, for the coming outer step. Zero axis: on the
     // hub line, middle at the outer node.
     Vec3  offset, axis;
+    float tread = 0.0f;           // m/s its tread goes round at
+    bool  stands = false;         // on the road: what presses it down presses on that
 };
 
 class SoftBody {
@@ -215,6 +234,7 @@ public:
 
     // ---- stepping (PhysWorld calls these) ----------------------------------
     // Outer step: bounds, contact candidates for the whole step.
+    const Vec3* sheetFaces() const { return m_face.size() == x.size() ? m_face.data() : nullptr; }
     void beginStep(const StaticWorld& world, float stepDt);
     void substep(const StaticWorld& world, float h, const Vec3& gravity) {
         predict(h, gravity); solveBeams(h); solveWorld(world, h); finishSubstep(h);
@@ -269,6 +289,7 @@ public:
     void  bounds(Vec3& lo, Vec3& hi) const { lo = m_lo + origin; hi = m_hi + origin; }   // world space
     int   contactCount() const { return m_contactCount; }
     int   touching() const { return m_touching; }
+    int   selfTouching() const { return m_selfTouching; }      // its own parts on each other
     // How a node really went over the last outer step, m/s. Not v where things
     // press on each other: what the beams push into a contact and the contact
     // puts back is speed to the solver, sub step after sub step, and goes
@@ -295,6 +316,15 @@ public:
     std::vector<Beam>     beams;
     std::vector<SoftTri>  tris;
     std::vector<SoftFold> folds;
+    // Its own parts against each other (SoftContacts::beginSelf): by group, does
+    // it hang or bolt on in front of the rest - a bonnet, a door, a bumper. Those
+    // meet everything that is not theirs. Empty: nothing does. `built`: x as
+    // built, which says how near to each other the parts belong.
+    std::vector<uint8_t> panels;
+    std::vector<uint8_t> hanging;     // by group: a panel off its latch, its rim bare
+    bool  keepRubs = false;      // fill `rubs` (not by its own parts)
+    std::vector<SoftRub> rubs;
+    std::vector<Vec3>    built;
 
     // Tuning that is the same for the whole body.
     float friction = 0.55f;       // against the world
@@ -326,6 +356,10 @@ public:
 
 private:
     void solveFolds(float h);
+    void rubbed(const SoftRub& r);
+    void facePanels();
+    bool bolted(int g, int h) const { return (m_bolted[(size_t)g * panels.size() + (size_t)h]) != 0; }
+    bool joined(int a, int b) const { return (m_joined[((size_t)a * x.size() + (size_t)b) >> 6] >> (((size_t)a * x.size() + (size_t)b) & 63)) & 1; }
     struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
     // A side of a static shape (a post's axis, a box's edge) near a triangle.
     // key: shape, which side, triangle. p, d from the body's origin.
@@ -335,6 +369,7 @@ private:
 
     friend class SoftContacts;                        // the skin against everything (SoftContact.h)
     std::vector<Vec3>       m_force;
+    std::vector<Vec3>       m_face;      // out of the sheet at a shut panel's nodes; zero elsewhere
     std::vector<Vec3>       m_dx;        // this sub step's travel so far, per node
     std::vector<int>        m_cand;
     std::vector<NodeShape>  m_pairs;
@@ -360,6 +395,10 @@ private:
     };
     std::vector<HotBeam>    m_hot;
     std::vector<float>      m_hotForce;
+    std::vector<uint64_t>   m_joined;    // node by node: a beam between them that holds (selfTouches)
+    std::vector<uint8_t>    m_bolted;    // group by group: beams hold them together, or did
+    bool                    m_selfWatch = false;
+    int                     m_selfPair = -1;     // SoftContacts' for this outer step
     float                   m_flowedAt = 0.0f;   // plastic work when the outer step began
     bool                    m_flows = false;     // metal gave way in the step before
     std::vector<std::pair<uint16_t, Vec3>> m_panel;   // solveBeams: skin beams of this pass and their directions
@@ -372,6 +411,7 @@ private:
     float m_still = 0.0f;
     int   m_brokenTotal = 0;
     int   m_contactCount = 0;
+    int   m_selfTouching = 0;
     int   m_touching = 0;             // of those, with other bodies (SoftContacts)
     std::vector<Vec3> m_was;          // x at the start of the outer step
     float m_perStep = 0.0f;
