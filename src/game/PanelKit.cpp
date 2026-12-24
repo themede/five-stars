@@ -101,7 +101,7 @@ uint32_t PanelPen::vert(const Vec3& p, const Vec3& n, float u, float v, const Ve
     s.nrm = rotate(q, normalizeSafe(n, Vec3(0, 1, 0)));
     s.col = c;
     s.uv[0] = u;
-    s.uv[1] = v;
+    s.uv[1] = -v;                         // up on a shape is up in the picture
     mesh->verts.push_back(s);
     return (uint32_t)mesh->verts.size() - 1;
 }

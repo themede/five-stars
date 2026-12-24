@@ -157,8 +157,7 @@ struct Panels : Pens {
 
     Panels(const VehicleDef& def, int part, const Vec3& col)
         : d(def), sh(def), id(part), p(def.parts[(size_t)part]), paint(col), lo(p.center - p.half), hi(p.center + p.half) {
-        // A frame's bays grow with its length, and so does what can be seen to fold.
-        cell = clampf(d.length / 16.0f, 0.30f, 0.60f);
+        cell = panelCell(d);
     }
 
     // A pen in the part's own box: the origin at its centre.
@@ -368,6 +367,9 @@ struct Panels : Pens {
         }
     }
 
+    // A box behind a cab is white whatever the cab is; with no cab it is what
+    // there is to paint.
+    Vec3 boxColour() const { return sh.cab < 0 ? paint : kBody; }
     void cargoBox() {
         const float yb = lo.y, yt = hi.y;
         std::vector<Poly> back;
@@ -377,12 +379,12 @@ struct Panels : Pens {
                 back.push_back(rectPoly(q.center.x - q.half.x - kShut, q.center.x + q.half.x + kShut, q.center.y - q.half.y - kShut, q.center.y + q.half.y + kShut));
         }
         const float X = p.half.x - 0.004f;
-        const Vec3 in(0.45f, 0.42f, 0.36f);
+        const Vec3 in(0.45f, 0.42f, 0.36f), body = boxColour();
         for (int s = -1; s <= 1; s += 2)
-            flat(pen(ShellLook::Paint, kBody), rectPoly(lo.z, hi.z, yb, yt), {}, [=](float u, float v) { return Vec3(s * X, v, u); }, Vec3((float)s, 0, 0), 0.04f, in);
-        flat(pen(ShellLook::Paint, kBody), rectPoly(-X, X, yb, yt), {}, [=](float u, float v) { return Vec3(u, v, hi.z); }, Vec3(0, 0, 1), 0.04f, in);
-        flat(pen(ShellLook::Paint, kBody), rectPoly(-X, X, yb, yt), back, [=](float u, float v) { return Vec3(u, v, lo.z + 0.004f); }, Vec3(0, 0, -1), 0.05f, in);
-        flat(pen(ShellLook::Paint, kBody), rectPoly(-X, X, lo.z, hi.z), {}, [=](float u, float v) { return Vec3(u, yt, v); }, Vec3(0, 1, 0), 0.03f, in);
+            flat(pen(ShellLook::Paint, body), rectPoly(lo.z, hi.z, yb, yt), {}, [=](float u, float v) { return Vec3(s * X, v, u); }, Vec3((float)s, 0, 0), 0.04f, in);
+        flat(pen(ShellLook::Paint, body), rectPoly(-X, X, yb, yt), {}, [=](float u, float v) { return Vec3(u, v, hi.z); }, Vec3(0, 0, 1), 0.04f, in);
+        flat(pen(ShellLook::Paint, body), rectPoly(-X, X, yb, yt), back, [=](float u, float v) { return Vec3(u, v, lo.z + 0.004f); }, Vec3(0, 0, -1), 0.05f, in);
+        flat(pen(ShellLook::Paint, body), rectPoly(-X, X, lo.z, hi.z), {}, [=](float u, float v) { return Vec3(u, yt, v); }, Vec3(0, 1, 0), 0.03f, in);
         flat(pen(ShellLook::Trim, kRail), rectPoly(-X, X, lo.z, hi.z), {}, [=](float u, float v) { return Vec3(u, yb, v); }, Vec3(0, -1, 0), 0.06f, in);
         // Aluminium along the edges.
         PanelPen m = pen(ShellLook::Metal, kSteel);
@@ -562,7 +564,7 @@ struct Panels : Pens {
         if (h.z < h.x) {
             // One leaf of a pair across the back: its lock bars stand proud.
             const bool cargo = sh.cab < 0 || p.parent != sh.cab;
-            own(ShellLook::Paint, cargo ? kBody : paint).box(Vec3(-h.x, -h.y, -0.45f * h.z), h, 0.008f);
+            own(ShellLook::Paint, cargo ? boxColour() : paint).box(Vec3(-h.x, -h.y, -0.45f * h.z), h, 0.008f);
             if (cargo) for (float x : { -0.45f, 0.45f }) {
                 own(ShellLook::Metal, kSteel).tube(Vec3(x * h.x, -0.97f * h.y, -0.8f * h.z), Vec3(x * h.x, 0.97f * h.y, -0.8f * h.z), 0.014f, -1, 8);
                 own(ShellLook::Metal, kSteel).box(Vec3(x * h.x - 0.015f, -0.35f * h.y, -h.z), Vec3(x * h.x + 0.22f, -0.35f * h.y + 0.035f, -0.7f * h.z));
@@ -841,6 +843,14 @@ std::vector<PanelMesh> finish(Pens& p) {
         if (m.mesh.idx.empty()) continue;
         orientToNormals(m.mesh.verts.data(), m.mesh.verts.size(), m.mesh.idx.data(), m.mesh.idx.size());
         uvTangents(m.mesh);
+        // A picture reads the right way round from where it is seen: u to the
+        // right, v down, on the left side of the vehicle as on the right.
+        for (SimpleVertex& v : m.mesh.verts) {
+            if (v.tan[3] > 0) continue;
+            v.uv[0] = -v.uv[0];
+            for (int k = 0; k < 3; ++k) v.tan[k] = (int8_t)-v.tan[k];
+            v.tan[3] = 127;
+        }
         out.push_back(std::move(m));
     }
     return out;
@@ -900,6 +910,8 @@ std::vector<PanelMesh> plainWheel(const VehicleDef& d, int station) {
     }
     return finish(out);
 }
+
+float panelCell(const VehicleDef& d) { return clampf(d.length / 16.0f, 0.30f, 0.60f); }
 
 Vec3 usualPaint(const VehicleDef& d) {
     switch (d.cls) {

@@ -29,6 +29,10 @@ std::vector<PanelMesh> plainPart(const VehicleDef& d, int part, const Vec3& pain
 // One wheel station, in its slot's axes (+X its outside).
 std::vector<PanelMesh> plainWheel(const VehicleDef& d, int station);
 
+// Nothing on a panel of this vehicle that can fold has a longer straight run:
+// as far apart as the bays of its frame.
+float panelCell(const VehicleDef& d);
+
 // The colour such a vehicle is usually in.
 Vec3 usualPaint(const VehicleDef& d);
 

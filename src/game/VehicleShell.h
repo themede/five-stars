@@ -11,6 +11,7 @@
 //      VehicleShell shell;
 //      shell.build(def, usualPaint(def));
 //      shell.bind(body, lattice, rest);            // once, as built
+//      skins.dress(shell);                         // what is in the vehicle's folder (VehicleSkin.h), or by hand:
 //      shell.put("door_fl", { { mesh, paint } });  // about the slot's origin and axes
 //      each frame the lattice moved:
 //          shell.pose(x);                          // its nodes, car space
@@ -42,19 +43,32 @@
 
 namespace pm {
 
+// What everything of one look is made of: paint, rubber, glass.
+struct ShellCoat {
+    Material material;
+    const SurfaceTexture* surface = nullptr;      // the caller's, for as long as it is drawn
+    float uv = 1.0f;                      // the UVs times this: the panels' are metres
+};
+
 // One mesh of a model, in the axes of the slot it is for and about its origin.
 struct ShellModel {
     SimpleMeshData mesh;
     Material material;
-    const SurfaceTexture* surface = nullptr;      // the caller's, for as long as it is drawn
+    const SurfaceTexture* surface = nullptr;      // as above
+    // Not Count: made of what the vehicle has for that look, once it has any.
+    // Its UVs are metres then, like the panels'.
+    ShellLook look = ShellLook::Count;
+    bool painted = false;                 // in the vehicle's own colour, its vertices' white being all of it
 };
 
 struct ShellPiece {
     int  slot = -1;
     bool model = false;                   // put there, not the plain panel
+    ShellLook look = ShellLook::Count;
     SimpleMeshData mesh;                  // as built: car space, a wheel's in its slot's axes
     Material material;
     const SurfaceTexture* surface = nullptr;
+    float uv = 1.0f;                      // what its UVs have been multiplied by
     std::vector<SkinBind> binds;          // empty: goes as one piece
     std::vector<Vec3> flat;               // surfaceNormals as built
     std::vector<SimpleVertex> now;        // as the lattice has it, once posed
@@ -68,6 +82,9 @@ public:
 
     // False if there is no such slot. An empty model brings the panel back.
     bool put(const std::string& slot, const std::vector<ShellModel>& model);
+    // What a look is made of from now on, on every panel and model that has
+    // it: in one slot, or (-1) wherever the slot has no coat of its own.
+    void coat(ShellLook look, const ShellCoat& c, int slot = -1);
 
     // Beams have torn since the last pose.
     void torn(const SoftBody& b);
@@ -114,6 +131,7 @@ private:
     };
     void addPlain(int slot);
     void bindPiece(ShellPiece& p);
+    void wear(ShellPiece& p) const;
     Mat4 byHand(int slot) const;
 
     VehicleDef m_def;
@@ -121,6 +139,8 @@ private:
     std::vector<VehicleSlot> m_slots;
     std::vector<Place> m_place;
     std::vector<ShellPiece> m_pieces;
+    struct Coat { int slot = -1; ShellLook look = ShellLook::Count; ShellCoat c; };
+    std::vector<Coat> m_coats;
     SkinRig m_rig;
     bool m_bound = false;
     float m_poseMs = 0.0f;
