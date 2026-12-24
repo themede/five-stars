@@ -320,11 +320,22 @@ static void testPopulation() {
     for (int i = 0; i < n; ++i) {
         const Person p = randomPerson(rng);
         h.v.push_back(p.phys.height); w.v.push_back(p.phys.mass); age.v.push_back(p.spec.age);
+        all.push_back(p);
         women += p.spec.female > 0.5f; minors += p.spec.age < 18.0f;
     }
     mh = h.mean(); mw = w.mean();
     double shh = 0, sww = 0, shw = 0;
     for (int i = 0; i < n; ++i) { const double a = h.v[(size_t)i] - mh, b = w.v[(size_t)i] - mw; shh += a * a; sww += b * b; shw += a * b; }
+    // planFor draws nobody above build 1.6: the weight people of that build
+    // should have had. Zero once BodySpec carries the index itself.
+    int cut = 0;
+    double meant = 0;
+    for (const Person& p : all) {
+        const double m = bodyMassIndexFor(p.spec.age, p.spec.female, p.spec.build) * p.phys.height * p.phys.height;
+        meant += m / n;
+        cut += m > p.phys.mass * 1.01;
+    }
+    std::printf("      meant to weigh %.1f kg on average; %.1f%% of them are drawn and weighed lighter than they are\n", meant, 100.0 * cut / n);
     std::printf("      default street: %.2f +- %.3f m, %.1f +- %.1f kg, height and mass together %.2f, women %.2f, median age %.0f\n",
                 mh, std::sqrt(shh / n), mw, std::sqrt(sww / n), shw / std::sqrt(shh * sww), (double)women / n, age.at(0.5));
     check(minors == 0, "no children unless somebody asks", minors);
@@ -430,6 +441,15 @@ static void testBytes() {
     check(!unpackSpec(b, 15, keep) && !unpackSpec(nullptr, 16, keep) && sameSpec(keep, s), "a short record is refused and touches nothing", 0);
     b[0] = 2;
     check(!unpackSpec(b, 16, keep), "so is a version nobody knows", 0);
+    double index = 0;
+    for (float age : { 4.0f, 12.0f, 30.0f, 70.0f })
+        for (float bmi : { 16.0f, 22.0f, 27.0f }) {
+            BodySpec w;
+            w.age = age; w.female = 1.0f; w.bmi = bmi;
+            const float back = makePerson(w).phys.bmi();
+            index = std::max(index, (double)std::fabs(back - clampf(bmi, bodyMassIndexFor(age, 1.0f, kMinBuild), bodyMassIndexFor(age, 1.0f, kMaxBuild))));
+        }
+    check(index < 0.01, "somebody whose index is said outright has it", index);
     BodySpec nan;
     nan.age = std::nanf(""); nan.height = std::nanf(""); nan.build = std::nanf(""); nan.legs = std::nanf("");
     check(sane(makePerson(nan)), "not-a-number becomes an ordinary man", makePerson(nan).phys.height);

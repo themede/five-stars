@@ -73,7 +73,9 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
     // The hand is as long as the hand is; where the weapon is held goes across by
     // the shoulders, up by the trunk and out by the arm. The weapon stays its size.
     const float k = rig.handScale;
-    const float kx = rig.shoulderScale, ky = rig.trunkScale, kz = rig.armScale;
+    // Short arms do not let it in through the ribs: half way at most.
+    const float kx = rig.shoulderScale, ky = rig.trunkScale;
+    const float kz = std::max(rig.armScale, 0.5f * (rig.armScale + rig.scale));
 
     const bool hold = in.armed && in.hands && !in.slung;
     if (m_fresh) {
@@ -119,9 +121,9 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
         readyPos = chest + cu * (lerpf(-0.190f, -0.150f, m_sprint) * ky) + cf * out;
         // Crouched, the knees come up to where it is.
         const float lap = std::max(pose.worldPos[rig.calf[0]].y, pose.worldPos[rig.calf[1]].y)
-                        + 0.075f * rig.plan.at(BodyZone::Thigh).z + 0.045f * k;
+                        + 0.080f * rig.plan.at(BodyZone::Thigh).z + 0.065f * k;
         readyPos.y += clampf(lap - readyPos.y, 0.0f, 0.20f * ky);
-        readyRot = basis(Vec3(cf.x, cf.y * 0.4f, cf.z), Vec3(0, 1, 0));
+        readyRot = basis(Vec3(cf.x, cf.y * 0.1f, cf.z), Vec3(0, 1, 0));
     }
 
     // The aim line, held to what a torso can turn to: past that the body has to

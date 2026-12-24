@@ -105,6 +105,7 @@
 //                -shot <seconds> (save one frame that far in, then quit)
 //                -ultra (1920 x 1080, full effects, 4x MSAA where supported)
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
+//                -touchdemo <1..4> (shoulder, head on, punches, somebody lying down)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
@@ -1176,6 +1177,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     Locomotion loco;
     loco.init(&heroRig);
+    Underfoot heroUnder;                 // their feet over whoever lies in the way
+    heroUnder.init(&heroRig);
+    Brush heroBrush;                     // shoulders and arms against other people
+    heroBrush.init(&heroRig);
     loco.reset(hero.state());
 
     // Fists. Unarmed only - you do not punch with a rifle in your hands, and
@@ -1183,8 +1188,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Melee fists;
     fists.init(&heroRig, 0xF157u);
     fists.setBody(heroBody);
+    fists.cfg.clench = true;
+    FistState heroAim;
     const bool crouchDemo = hasFlag(L"-crouchdemo");
-    const bool walkDemo = crouchDemo || hasFlag(L"-walkdemo");
+    // `-touchdemo <1..4>` puts somebody in the player's way, for pictures of how
+    // two people meet: 1 a shoulder at a walk, 2 straight on at a jog, 3 punches,
+    // 4 somebody lying down.
+    const int  touchDemo = hasFlag(L"-touchdemo") ? (int)flagValue(L"-touchdemo", 1.0f) : 0;
+    const bool walkDemo = crouchDemo || touchDemo > 0 || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
@@ -2491,6 +2502,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             moveDir = (walkTime >= 2.05f && walkTime < 4.45f)
                       ? Vec3(std::sin(spawnYaw),0,std::cos(spawnYaw)) : Vec3();
             if (walkTime >= 7.f) demo = false;
+        } else if (demo && touchDemo > 0 && !selecting && crowd.count() > 0) {
+            Actor& other = crowd.actor(0);
+            const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw)), side(fwd.z, 0, -fwd.x);
+            const Vec3 spot = spawnPos + (touchDemo == 3 ? fwd * 0.70f
+                              : fwd * 3.2f + side * (touchDemo == 2 ? 0.0f : 0.28f));
+            const float setBy = touchDemo == 4 ? 0.3f : 1.2f;
+            other.held = walkTime < 7.0f;
+            if (walkTime < setBy) {
+                other.ctrl.teleport(Vec3(spot.x, other.pos().y, spot.z));
+                other.ctrl.setVelocity(Vec3());
+                other.ctrl.setYaw(spawnYaw + (touchDemo == 4 ? PI * 0.5f : PI));
+                other.loco.reset(other.ctrl.state());
+            }
+            walkTime += dt;
+            moveDir = Vec3();
+            if (touchDemo == 4 && walkTime > setBy && walkTime < 7.0f) {
+                if (!other.fall.active() && walkTime < setBy + 0.2f)
+                    other.fall.knock(other.ctrl, side * 3.0f, 1.2f);
+                other.fall.holdDown();
+            }
+            gait = touchDemo == 2 ? 1 : 0;
+            if (touchDemo != 3 && walkTime >= 1.6f && walkTime < 5.5f) moveDir = fwd;
+            if (touchDemo == 3) {
+                const float beat = std::fmod(walkTime, 1.2f);
+                demoPunch = walkTime > 1.5f && beat < dt * 1.5f;
+            }
         } else if (demo && walkDemo && !selecting) {
             // Exercise normal controller inputs, including coasting into a stop.
             // The path stays on the plaza, south of the fountain.
@@ -3349,15 +3386,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                               !downed && !swimming && !heroVault.active() &&
                               !fate.locked();
         bool guard = false;
+        {
+            CrowdPlayer me;
+            me.rig = &heroRig; me.pose = &pose; me.fists = &fists;
+            me.aim = &heroAim; me.phys = &heroBody;
+            me.yaw = hero.state().yaw; me.hands = brawling;
+            me.present = !driving && !carplay.entryActive();
+            crowd.setPlayerBody(me);
+        }
         if (brawling) {
             const bool held = win.mouseCaptured();
+            const Vec3 punchAt = touchDemo > 0 && demo
+                ? Vec3(std::sin(spawnYaw), 0, std::cos(spawnYaw)) : cam.forward();
             guard = demoGuard || (held && win.keyDown(VK_RBUTTON));
             fists.setGuard(guard);
             // A punch thrown from behind the guard is a jab; drop the hands and
             // step into it and it is a cross or a hook. You cannot have both.
             if (demoPunch || (held && win.keyPressed(VK_LBUTTON)))
-                fists.throwPunch(!guard);
-            fists.setTarget(true, cam.forward());
+                crowd.playerPunch(!guard, punchAt);
+            fists.setTarget(true, punchAt);
         } else {
             fists.setGuard(false);
             fists.setTarget(false, Vec3(0, 0, 1));
@@ -3370,7 +3417,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         bool aiming = !driving && !carplay.entryActive() && !downed && !swimming &&
                       !heroVault.active() && !unarmed &&
                       (demoAim || aimPose || (win.mouseCaptured() && win.keyDown(VK_RBUTTON)));
-        hero.setAimLock(aiming || fistsUp, cam.yaw());
+        hero.setAimLock(aiming || fistsUp, touchDemo > 0 && demo ? spawnYaw : cam.yaw());
         if (aiming) gait = std::min(gait, 1);
         hero.setGaitCap(fistsUp ? 0 : 2);
         hero.setCrouch(requestCrouch && !selecting && !driving && !carplay.entryActive() &&
@@ -3450,7 +3497,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else                   heroFall.trip(hero, 1.0f);
         }
 
+        // Walking, they go round a trunk by themselves; at a sprint nobody looks down.
+        if (gait < 2 && !driving && !swimming)
+            moveDir = crowd.floor().bend(0, hero.state().pos, moveDir);
         hero.update(moveDir, gait, dt);
+        const bool brushOff = heroFall.active() || heroVault.active() || swimming || brawling ||
+                              driving || carplay.entryActive() || taxi.seated();
+        if (!brushOff) hero.addImpulse(heroBrush.push(dt, hero.state().velocity));
         guardAfter("hero.update");
         if (heroStand.ok && !driving && !swimming &&
             !jumper.airborne() && !heroVault.active()) {
@@ -3605,6 +3658,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const int pedN = crowd.count() < 48 ? crowd.count() : 48;
         for (int i = 0; i < pedN; ++i) pedHp[i] = crowd.actor(i).health;
         crowd.setPlayerAboard(driving || carplay.entryActive() || taxi.seated());
+        {
+            const bool away = driving || carplay.entryActive() || taxi.seated() || swimming ||
+                              jumper.airborne() || heroVault.active();
+            crowd.setPlayerGround(away ? nullptr : &heroRig, &pose, heroUnder.raised());
+        }
         crowd.resolve(hero, kPlayerRadius, dt, &heroFall);
         guardAfter("crowd.resolve");
         // The crate already took its share. Give that fraction of the
@@ -3921,6 +3979,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // Off its feet the gait has nothing to say, and once the body is
             // back up the gait has to be restarted from where it now stands.
             heroFall.update(dt, hero, pose);
+            heroUnder.fall(dt, crowd.floor(), 0, heroFall, pose);
             if (heroFall.consumeLanded()) {
                 heroHealth = std::max(0.0f, heroHealth -
                     Knockdown::landHurt(heroFall.landingSpeed()));
@@ -3951,6 +4010,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (jumper.state().landed)
                 loco.absorbLand(hero.recover());
             loco.update(cs, dt, pose);
+            heroUnder.walk(dt, crowd.floor(), 0, cs, loco, pose);
+            {
+                float met = 0.0f;
+                if (heroUnder.consumeTrip(met) && !heroFall.active()) heroFall.trip(hero, met);
+            }
             {
                 Locomotion::Snag sn;
                 while (loco.consumeSnag(sn)) {
@@ -3975,11 +4039,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             // The punch layer goes on last, over a finished pose, exactly like
             // the aim layer: it wants the shoulder where the gait put it.
-            if (brawling) fists.update(dt, cs, pose);
-            else          fists.reset();
+            if (brawling) { crowd.playerAim(dt); fists.update(dt, cs, pose); }
+            else          { fists.reset(); heroAim.reset(); }
+            crowd.playerReact(dt);
         }
         guardAfter("hero pose and fall");
         crowd.animate(dt);
+        {
+            heroBrush.setHandsBusy(!unarmed, !unarmed);
+            const float heroPace = gait <= 0 ? hero.config.walkSpeed : hero.config.jogSpeed;
+            const BrushBody heroTouch{ &heroBrush, &heroRig, &pose, hero.state().velocity,
+                                       moveDir * heroPace, hero.mass(), brushOff };
+            crowd.touch(dt, &heroTouch);
+        }
         guardAfter("crowd.animate");
         remotes.animate(dt);
         for (int i = 0; i < crowd.count(); ++i) {
@@ -4449,6 +4521,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.focusHeight = .965f - .155f*cs.crouch;
             cam.lockOrbit(spawnYaw + PI + 1.11f, .074f);
             cam.setArmLength(2.60f);
+        } else if (touchDemo > 0 && demo && !driving && !cam.fixedView()) {
+            cam.focusHeight = 1.0f;
+            cam.lockOrbit(spawnYaw + PI * 0.5f, .10f);
+            cam.setArmLength(3.0f);
         } else if (walkDemo && demo && !driving && !cam.fixedView()) {
             // Hold the camera on the same side of the path through the turn.
             cam.focusHeight = 1.02f;
@@ -4568,6 +4644,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The player's pose belongs to the player's rig; the mesh is the
         // shared one, scaled onto it. Same call the crowd makes.
         pose.skinningMatrices(rig.skel, heroRig.scale / rig.scale, bones);
+        fistClench(rig, fists, bones);
         const bool seated = carplay.driving() || carplay.entryActive();
         const std::vector<Mat4>& playerBones = seated ? carplay.driverBones() : bones;
         if ((int)playerBones.size() > rig.head) {

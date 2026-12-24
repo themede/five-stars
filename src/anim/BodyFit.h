@@ -56,7 +56,9 @@ HeadMarks portraitMarks(bool woman);     // forge's people: assets/character/{ma
 HeadMarks marksForTag(int tag);
 
 // ---------------------------------------------------------------------------
-//  The reference head reshaped to an age. Identity for a grown person.
+//  The mesh's head reshaped to an age, with its chin, eyes and crown at the
+//  heights the plan gives them. Off for a person who is the mesh's own rig
+//  times one number.
 // ---------------------------------------------------------------------------
 struct HeadShape {
     bool  on = false;
@@ -68,7 +70,7 @@ struct HeadShape {
     float front[5] = { 1, 1, 1, 1, 1 };      // spacing of the features on the face
     float deep[5]  = { 1, 1, 1, 1, 1 };      // how far forward it stands; the crown's is the back's too
     float eyeX = 0.03f, eyeZ = 0.09f;
-    float eyeGrow = 0.0f;                    // eyes against the head they sit in
+    float eyeGrow = 0.0f, eyeTall = 0.0f;    // eyes against the head they sit in; and their height alone, to stay round
     float nose = 0.0f, cheek = 0.0f, brow = 0.0f;   // metres: bridge back, cheek out, forehead out
     float ridge = 0.0f, corner = 0.0f;       // brow ridge back, metres; angle of the jaw in, a share
     // Under the line of the jaw a head-weighted point goes where the neck takes
@@ -108,6 +110,14 @@ public:
     void build(const HumanRig& mesh, const HumanRig& person,
                const HeadMarks& marks = HeadMarks());
     bool valid() const { return !m_local.empty(); }
+    // build(), but only when the person's rig is not the one seen last time.
+    // Cheap enough to say every frame, so a body can grow while it walks.
+    void follow(const HumanRig& mesh, const HumanRig& person, const HeadMarks& marks = HeadMarks()) {
+        if (valid() && m_seen == person.version && m_crown == marks.crownY) return;
+        build(mesh, person, marks);
+        m_seen = person.version;
+        m_crown = marks.crownY;
+    }
     // The person is the mesh's rig times one number: everything below then
     // gives exactly what Pose::skinningMatrices(mesh, scale) gives.
     bool uniform() const { return m_uniform; }
@@ -143,7 +153,8 @@ private:
     std::vector<Vec3> m_stretch;
     HeadShape m_head;
     bool m_uniform = true;
-    float m_scale = 1.0f;
+    float m_scale = 1.0f, m_crown = 0.0f;
+    uint64_t m_seen = 0;
 };
 
 // The normal under a linear map given by its rows: n * inverse-transpose, up
