@@ -2,7 +2,8 @@
 //  parts.inl - phys_view scenes: doors, bonnet, boot, bumpers and wheels that hang and come off.
 //  Included by tests/phys_view.cpp after Scene and its helpers.
 //
-//  Drawn from CarParts alone: the lattice's skin, every node where nodePos()
+//  The partsSwipe and partsClip ones are drawn as the game does (CrashShell), all
+//  of the struck side. The rest are drawn from CarParts alone: the lattice's skin, every node where nodePos()
 //  says it is, on the car or off it. Doors blue, bonnet and bumpers yellow, the
 //  body red; glass dark while it is whole, white when it has cracked, gone when
 //  it has burst; a lamp yellow, or black once broken.
@@ -15,6 +16,11 @@
 //    partsCrush    side on into a post at 90: the near door rammed in, the far one hanging
 //    partsTruck    the box truck brakes from 50 with its doors unlatched, then loses its box
 //    partsTruckWall  ... into a wall at 80
+//    partsSwipe    60 km/h along a wall it meets at 12 degrees: the hatchback's near side
+//    partsClip     60 km/h past a post that takes 12 cm of its bumper's corner
+//    partsClipVan  ... the van, the post 5 cm outside its side: the mirror
+//    partsSwipeVan  the van along the wall
+//    partsSwipePickup, partsClipPickup  the same two for the pickup, whose bumper peels off from one end
 //    partsBumper   the pickup with its bumper left on the bolts of one side
 // =============================================================================
 #include "../../src/phys/CarParts.h"
@@ -230,6 +236,40 @@ static void partsTruck(Scene& sc, bool wall) {
     };
 }
 
+// Close up on the near side, front three quarters, from beside the wall's line.
+static void partsSwipe(Scene& sc, const char* def, int how) {
+    const VehicleDef d = vehicleDef(def);
+    const float half = 0.5f * d.width;
+    const float yaw = how == 0 ? -12.0f * DEG2RAD : 0.0f, v = 60.0f / 3.6f;
+    // The wall ends before the car stops, or it would hide what it did.
+    if (how == 0) sc.world.addBox(Vec3(-half - 1.6f, 0.6f, 7.0f), Vec3(0.3f, 0.6f, 7.0f));
+    else {
+        const float x = how == 1 ? -half - 0.10f + 0.12f : -half - 0.15f;
+        sc.world.addCapsule(Vec3(x, -0.5f, d.zFront + 3.0f), Vec3(x, 2.2f, d.zFront + 3.0f), 0.10f);
+    }
+    if (!kitWreck(sc, def)) return;                  // drawn as the game draws it
+    CarHybrid* h = sc.hybrid.get();
+    sc.groundHalf = 200.0f;
+    h->place(Vec3(), yaw);
+    h->car.setBodyState(h->car.position(), h->car.rotation(), h->car.forward() * v, Vec3());
+    // Two on the way, then stopped, all of the struck side: from its front
+    // corner, square on, and close to the bumper and to the door.
+    sc.shots = { how == 0 ? 0.45f : 0.32f, how == 0 ? 0.80f : 0.50f, 6.0f, 6.1f, 6.2f, 6.3f };
+    const float nose = d.zFront;
+    sc.tick = [h, nose](Scene& s, float t) {
+        const Vec3 f = h->car.forward();
+        const float yaw = std::atan2(f.x, f.z);
+        s.camSpin = 0.0f;
+        const Vec3 at = h->car.position();
+        if (t < 2.0f) { s.focus = at + f * 0.9f; s.camDist = 3.6f; s.camHeight = 1.3f; s.camAng = yaw - 0.35f; }
+        else if (t < 6.05f) { s.focus = at + f * 0.5f; s.camDist = 4.0f; s.camHeight = 1.2f; s.camAng = yaw - 0.8f; }
+        else if (t < 6.15f) { s.focus = at; s.camDist = 4.4f; s.camHeight = 0.9f; s.camAng = yaw - 0.5f * PI; }
+        else if (t < 6.25f) { s.focus = at + f * (nose - 0.3f) + Vec3(0, -0.25f, 0); s.camDist = 2.2f; s.camHeight = 0.7f; s.camAng = yaw - 0.6f; }
+        else { s.focus = at + f * 0.5f; s.camDist = 2.4f; s.camHeight = 0.7f; s.camAng = yaw - 1.2f; }
+        h->input.brake = t > 1.4f ? 0.6f : 0.0f;
+    };
+}
+
 static void partsBumper(Scene& sc) {
     auto pv = partsScene(sc, "pickup");
     CarHybrid* h = sc.hybrid.get();
@@ -256,6 +296,12 @@ static bool viewParts(const std::string& name, Scene& sc) {
     else if (name == "partsCrush") partsPost(sc, 90.0f);
     else if (name == "partsTruck") partsTruck(sc, false);
     else if (name == "partsTruckWall") partsTruck(sc, true);
+    else if (name == "partsSwipe") partsSwipe(sc, "hatch", 0);
+    else if (name == "partsClip") partsSwipe(sc, "hatch", 1);
+    else if (name == "partsSwipePickup") partsSwipe(sc, "pickup", 0);
+    else if (name == "partsClipPickup") partsSwipe(sc, "pickup", 1);
+    else if (name == "partsClipVan") partsSwipe(sc, "van", 2);
+    else if (name == "partsSwipeVan") partsSwipe(sc, "van", 0);
     else if (name == "partsBumper") partsBumper(sc);
     else if (name == "partsWheel") partsWheel(sc);
     else if (name == "partsSwing") partsSwing(sc);

@@ -1,4 +1,5 @@
 #include "CarPlay.h"
+#include "CrashCar.h"
 #include "CarBody.h"
 #include "CarAsset.h"
 #include "../world/Water.h"
@@ -11,16 +12,24 @@ namespace pm {
 
 
 // ================================ setup =====================================
+CarPlay::CarPlay(bool newCar, const std::string& vehicle) : m_crash(newCar ? new CrashCar : nullptr), m_named(vehicle), m_car(m_crash ? m_crash->car() : m_own) {}
+CarPlay::~CarPlay() = default;
+
 bool CarPlay::init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw) {
     m_gfx = &gfx;
     m_kind = kind;
     m_customPaint = false;
     m_paint = carPaint(kind);
-    m_car.init(kind);
-    m_car.place(groundPos, yaw);
+    if (m_crash) {
+        m_namedFor = kind;
+        if (!m_crash->make(&gfx, m_named, kind, m_error, m_paint, m_assetRoot, groundPos, yaw)) return false;
+    } else {
+        m_car.init(kind);
+        m_car.place(groundPos, yaw);
+    }
     buildMeshes(gfx);
     m_loc.evaluate(m_car);
-    return m_shell.valid() || m_assetBody.valid();
+    return m_crash || m_shell.valid() || m_assetBody.valid();
 }
 
 void CarPlay::buildMeshes(Renderer& gfx) {
@@ -48,7 +57,7 @@ void CarPlay::buildMeshes(Renderer& gfx) {
     CarAsset asset;
     std::string aerr;
     const std::string path = carAssetPath(m_kind, m_assetRoot);
-    if (!path.empty() && loadCarAsset(path, m_car.spec, asset, aerr) && asset.valid() && !asset.starterMesh) {
+    if (!m_crash && !path.empty() && loadCarAsset(path, m_car.spec, asset, aerr) && asset.valid() && !asset.starterMesh) {
         m_useAsset = m_assetBody.create(gfx, asset.body, Vec3());
         if (m_useAsset && asset.hasWheels) {
             m_assetWheels = true;
@@ -63,12 +72,28 @@ void CarPlay::buildMeshes(Renderer& gfx) {
     if (!m_useAsset) {
         CarBody::CityModel model;
         CarBody::buildCityModel(m_kind,m_car.spec,paint,true,model);
-        m_shell.create(gfx,model.shell,Vec3());
-        m_chrome.create(gfx,model.metal,Vec3());
+        if (m_crash) {
+            // Its seats are the shell's. Of the old cabin only the dash is wanted.
+            const Vec3 hub = cockpitFor(m_car.spec.cgHeight, m_car.spec.groundClearance, m_car.spec.bodyWidth).wheelHub;
+            std::vector<uint32_t> dash;
+            for (size_t t = 0; t + 2 < model.cabin.idx.size(); t += 3) {
+                bool ahead = true;
+                for (int k = 0; k < 3; ++k) {
+                    const Vec3 at = model.cabin.verts[model.cabin.idx[t + (size_t)k]].pos - hub;
+                    ahead &= at.z > -0.02f && at.z < 0.55f && at.y > -0.35f && at.y < 0.10f && std::fabs(at.x + hub.x) < 0.42f * m_car.spec.bodyWidth;
+                }
+                if (ahead) for (int k = 0; k < 3; ++k) dash.push_back(model.cabin.idx[t + (size_t)k]);
+            }
+            model.cabin.idx.swap(dash);
+        }
         m_interiorMesh = gfx.createSimpleMesh(model.cabin.verts,model.cabin.idx);
         m_displayMesh = gfx.createSimpleMesh(model.glow.verts,model.glow.idx);
         m_needleMesh = gfx.createSimpleMesh(model.needle.verts,model.needle.idx);
         for (int i=0;i<2;++i) m_dial[i] = model.dial[i];
+        // The new car has its own body, and only wants the dash and the rim.
+        if (!m_crash) {
+        m_shell.create(gfx,model.shell,Vec3());
+        m_chrome.create(gfx,model.metal,Vec3());
 
         for (int i = 0; i < PanelCount; ++i) {
             pivot = m_dmg.panelGeom(i).pivot;
@@ -82,8 +107,9 @@ void CarPlay::buildMeshes(Renderer& gfx) {
         for (int i = 0; i < LampCount; ++i) {
             m_lampMesh[i].create(gfx,model.lamp[i],m_dmg.lampGeom(i).pos);
         }
+        }
     }
-    if (!m_assetWheels) {
+    if (!m_assetWheels && !m_crash) {
         CarBody::buildCityWheel(m_car.spec.tyre.radius, m_car.spec.tyre.width, true, d);
         m_wheelMesh = gfx.createSimpleMesh(d.verts, d.idx);
     }
@@ -110,6 +136,7 @@ void CarPlay::releaseMeshes() {
 
 void CarPlay::repair() {
     m_dmg.reset();
+    if (m_crash) { m_crash->repair(); return; }
     for (int i = 0; i < PanelCount; ++i) {
         m_panelPiece[i] = -1;
         m_panelMesh[i].thaw();
@@ -127,6 +154,18 @@ void CarPlay::repair() {
 void CarPlay::rebuildCockpit() {
     const ChassisSpec& s = m_car.spec;
     m_pit = cockpitFor(s.cgHeight, s.groundClearance, s.bodyWidth);
+    m_cabinShift = Vec3();
+    if (m_crash) {
+        // Behind the rim this body has, and under its roof: a tall man sitting
+        // up is 0.92 m from the seat to the top of his hair.
+        m_cabinShift = m_crash->rimAt() - m_pit.wheelHub;
+        m_cabinShift.y = std::min(m_cabinShift.y, m_crash->roof() - 0.92f - m_pit.hip.y);
+        m_pit.hip += m_cabinShift;
+        m_pit.pedal[0] += m_cabinShift;
+        m_pit.pedal[1] += m_cabinShift;
+        m_pit.wheelHub = m_crash->rimAt();
+        m_pit.wheelRadius = m_crash->rimRadius();
+    }
     m_loc.bind(s);
 }
 
@@ -158,12 +197,14 @@ Mat4 CarPlay::steeringMatrix() const {
 
 void CarPlay::release() {
     releaseMeshes();
+    if (m_crash) m_crash->release();
     m_gfx = nullptr;
 }
 
 void CarPlay::setPaint(const Vec3& rgb) {
     m_paint = rgb;
     m_customPaint = true;
+    if (m_crash) { m_crash->paint(m_gfx, rgb); return; }
     if (m_gfx) buildMeshes(*m_gfx);
 }
 
@@ -173,15 +214,27 @@ void CarPlay::setKind(CarKind k) {
     m_kind = k;
     m_customPaint = false;
     m_paint = carPaint(k);
-    m_car.init(k);
-    m_car.place(Vec3(p.x, 0.0f, p.z), yaw);
+    if (m_crash) m_crash->make(m_gfx, k == m_namedFor ? m_named : std::string(), k, m_error, m_paint, m_assetRoot, Vec3(p.x, 0.0f, p.z), yaw);
+    else {
+        m_car.init(k);
+        m_car.place(Vec3(p.x, 0.0f, p.z), yaw);
+    }
     if (m_gfx) buildMeshes(*m_gfx);
     else m_loc.bind(m_car.spec);
     m_loc.evaluate(m_car);
 }
 
+void CarPlay::setBlocks(const std::vector<SolidBox>* b) { if (m_crash) m_crash->setBlocks(b); else m_car.setBlocks(b); }
+void CarPlay::setBarriers(IBarrier* b) { if (m_crash) m_crash->setBarriers(b); else m_car.setBarriers(b); }
+void CarPlay::setMovers(const MovingHull* hulls, int count) { if (m_crash) m_crash->setMovers(hulls, count); }
+void CarPlay::place(const Vec3& at, float yaw) { if (m_crash) m_crash->place(at, yaw); else m_car.place(at, yaw); }
+void CarPlay::push(const Vec3& j, const Vec3& at) { if (m_crash) m_crash->push(j, at); else m_car.addImpulse(j, at); }
+const std::vector<BodyImpact>& CarPlay::impacts() const { return m_crash ? m_crash->impacts() : m_car.impacts(); }
+float CarPlay::severity() const { return m_crash ? m_crash->severity() : m_dmg.severity(); }
+
 void CarPlay::setGround(const Ground* g) {
     m_ground = g;
+    if (m_crash) { m_crash->setGround(g); return; }
     if (g) m_car.setGroundHeightFn(&Ground::heightCb, const_cast<Ground*>(g));
     else   m_car.setGroundHeightFn(nullptr, nullptr);
 }
@@ -242,13 +295,16 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
     // as a fudge on the output: a dying engine is a smaller throttle, a flat is
     // a softer tyre, a bent front is a steering wheel that is no longer
     // straight. The physics never learns that any of it is damage.
-    applyDamage(dt, use);
+    m_brakeLight = damp(m_brakeLight, saturate(use.brake + use.handbrake * 0.7f), 22.0f,
+                        std::max(dt, 1.0e-5f));
+    if (!m_crash) applyDamage(dt, use);
     // A grille under the surface is a drowned motor. Flooded cabins stay
     // dead until the water has left the bay - the key being on is not a
     // restart.
     if (m_car.intakeWet() || m_car.flood() > 0.22f)
         use.ignition = false;
-    m_car.update(dt, use);
+    if (m_crash) m_crash->update(dt, use);
+    else m_car.update(dt, use);
     m_loc.evaluate(m_car);
 
     if (m_water && m_car.waterFraction() > 0.03f) {
@@ -302,9 +358,19 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
 
     // A hanging door swings on the acceleration the car has just measured, so
     // this has to come after it, not next to the impacts that tore it loose.
-    m_dmg.update(dt, rotate(qInv, m_accel), std::fabs(m_car.speed()));
-    drainDamageEvents();
-    refreshMeshes();
+    if (m_crash) {
+        // The door in the driver's hand is the shell's to turn.
+        const float open = m_entry.active() ? m_entry.doorAngle() : 0.0f;
+        m_crash->door(true, m_leftDoor ? open : 0.0f);
+        m_crash->door(false, m_leftDoor ? 0.0f : open);
+        m_crash->rim(m_pit.wheelRot * Quat::rotZ(-rimAngle(m_car)));
+        m_crash->lights(m_lightsOn, m_brakeLight > 0.25f);
+        if (m_gfx) m_crash->upload(*m_gfx);
+    } else {
+        m_dmg.update(dt, rotate(qInv, m_accel), std::fabs(m_car.speed()));
+        drainDamageEvents();
+        refreshMeshes();
+    }
 
     updateEffects(dt);
 
@@ -355,11 +421,6 @@ void CarPlay::applyDamage(float dt, CarInput& use) {
         m_car.setWheelCamber(i, m_dmg.tyre(i).camber);
         m_car.setWheelLost(i, m_dmg.tyre(i).lost);
     }
-
-    // The brake lights are not a damage feature, but they are the other half of
-    // the lamps, and this is where the pedal is known.
-    m_brakeLight = damp(m_brakeLight, saturate(use.brake + use.handbrake * 0.7f), 22.0f,
-                        std::max(dt, 1.0e-5f));
 
     // A folded nose and a door standing open are not slippery.
     m_car.spec.dragArea = m_baseDrag * m_dmg.dragScale();
@@ -517,6 +578,8 @@ int CarPlay::collectLights(PunctualLight* out, int maxOut) const {
         const float lit = lampOutput(m_dmg, i, m_lightsOn, m_brakeLight);
         if (lit <= 0.01f) continue;
         const LampGeom& lg = m_dmg.lampGeom(i);
+        Vec3 at = o + rotate(q, lg.pos), way = rotate(q, lg.dir);
+        if (m_crash && !m_crash->lamp(lg.head, i == LampHeadL || i == LampTailL, at, way)) continue;
         // A brake light is SEEN in daylight, it does not light anything: twenty
         // watts of red against the sun. So the lens still glows in the draw,
         // but the lamp only casts once it is dark enough to matter.
@@ -524,8 +587,8 @@ int CarPlay::collectLights(PunctualLight* out, int maxOut) const {
         PunctualLight p;
         // Cast from a little way in front of the lens, or the beam lights the
         // bodywork it is bolted to more than the road.
-        p.position = o + rotate(q, lg.pos + lg.dir * 0.12f);
-        p.direction = rotate(q, lg.dir);
+        p.position = at + way * 0.12f;
+        p.direction = way;
         p.color = lg.color;
         p.intensity = lg.intensity * lit;
         p.range = lg.range;
@@ -566,6 +629,7 @@ bool CarPlay::containsPoint(const Vec3& worldPos, float margin) const {
 
 bool CarPlay::takeBullet(const Vec3& worldPos, const Vec3& worldDir, float energy) {
     if (!containsPoint(worldPos, 0.30f)) return false;
+    if (m_crash) { m_crash->bullet(worldPos, worldDir, energy); return true; }
     const Quat qi = conjugate(m_car.rotation());
     m_dmg.bullet(rotate(qi, worldPos - m_car.position()), rotate(qi, worldDir), energy);
     drainDamageEvents();
@@ -575,6 +639,7 @@ bool CarPlay::takeBullet(const Vec3& worldPos, const Vec3& worldDir, float energ
 
 bool CarPlay::takeBlast(const Vec3& worldCenter, float energy, float radius) {
     if (!containsPoint(worldCenter, radius)) return false;
+    if (m_crash) { m_crash->blast(worldCenter, energy, radius); return true; }
     const Quat qi = conjugate(m_car.rotation());
     m_dmg.blast(rotate(qi, worldCenter - m_car.position()), energy, radius);
     drainDamageEvents();
@@ -774,7 +839,8 @@ Doorway CarPlay::makeDoorway(bool leftSide) const {
                                       Vec3(1, 0, 0));
         d.standSpot = Vec3(d.handleOuter.x, gy, d.handleOuter.z) - in * 0.40f;
     }
-    d.openAngle = (m_dmg.panel(pid).state == PanelState::Detached) ? 0.0f : 1.05f;
+    const bool gone = m_crash ? m_crash->doorOff(leftSide) : m_dmg.panel(pid).state == PanelState::Detached;
+    d.openAngle = gone ? 0.0f : 1.05f;
     return d;
 }
 
@@ -873,6 +939,11 @@ CharacterState CarPlay::cameraState() const {
 // ================================ render ====================================
 void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
     const Mat4 body = m_car.bodyMatrix();
+    if (m_crash) {
+        m_crash->draw(gfx, shadowPass);
+        drawCabin(gfx, shadowPass, matTranslate(m_cabinShift) * body);
+        return;
+    }
 
     if (!shadowPass) {
         Material paint;
@@ -1016,6 +1087,10 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         gfx.drawStatic(*mesh, w, Vec3(1, 1, 1), shadowPass);
     }
 
+    drawCabin(gfx, shadowPass, body);
+}
+
+void CarPlay::drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body) const {
     if (m_interiorMesh.indexCount) {
         const Vec3 white(1,1,1);
         if (!shadowPass) {
@@ -1048,7 +1123,7 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         gfx.setMaterial(trim);
         gfx.setSurface(nullptr);
     }
-    gfx.drawStatic(m_steerMesh, steeringMatrix(), Vec3(1, 1, 1), shadowPass);
+    if (!m_crash) gfx.drawStatic(m_steerMesh, steeringMatrix(), Vec3(1, 1, 1), shadowPass);
     if (!shadowPass) gfx.setSurface(nullptr);
 }
 

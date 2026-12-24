@@ -296,13 +296,20 @@ private:
     struct Target { int thing = -1, lump = -1; uint32_t serial = 0; Mode mode = Mode::Blow; };
 
     // What a body or a piece looks like to a blow.
-    struct Geo { bool cap = false; BoxPose box; Vec3 a0, a1; float r = 0.0f; };
+    struct Geo {
+        bool cap = false;
+        BoxPose box;
+        Vec3 a0, a1;
+        float r = 0.0f;
+        void bounds(Vec3& lo, Vec3& hi) const;
+    };
     // Everything that moves and might touch, once per step.
     struct Unit { int body = -1, lump = -1; Vec3 lo, hi, v; float rim = 0.0f, speed = 0.0f, im = 0.0f; };
     struct Side {
         int   unit = -1;                    // m_units, or
         int   given = -1;                   // m_given: a blow or mover from outside
         Vec3  x, v, w, v1, w1;              // v1, w1: before the target is met
+        Vec3  v0, w0;                       // as they are before anything has met
         float im = 0.0f;
         Vec3  ii[3];
         float k = 1.0e6f;                   // N/m
@@ -375,7 +382,6 @@ private:
 
     void regroup(int ti, int li);                       // after bonds gave: who is still joined to whom
     void hang(int ti);                                  // joints for what hangs
-    void splitGroups();
     void lay(int li);
     void settleDown();
     void dropHinges(int ti, int li);
@@ -406,7 +412,7 @@ private:
     int  partAt(const Built& w, const Vec3& at, int lump) const;
     void firstEdge(uint32_t seed);
     bool work(const Target& g, float dt);
-    void settle(const Target& g, float share);          // the impulses go to whoever they belong to
+    float settle(const Target& g, float share);         // the impulses go to whoever they belong to; the share that went
     void drain(float dt);
     void push(int ti, int li, Mode mode = Mode::Blow);
     void weighSoon(int ti, bool fresh = false);
@@ -420,7 +426,6 @@ private:
     std::vector<int>   m_freeThings;
     std::vector<Lump>  m_lumps;
     std::vector<int>   m_freeLumps;
-    std::vector<int>   m_groups;                        // groups of the rigid set we emptied
     std::vector<int>   m_ofBody;                        // by body: lump
     std::vector<int>   m_shapeThing, m_shapePiece;      // by static shape
     std::vector<int>   m_asked;                         // things whose steady load is to be looked at
@@ -438,6 +443,7 @@ private:
     std::vector<std::pair<float, int>> m_near;          // of m_units, the one with the most in it first
     bool                m_listed = false;
     bool                m_muted = false;                // work() was not done: the same as a moment ago
+    int                 m_waited = 0;                   // steps since anything was weighed
     std::vector<Side>   m_sides;
     std::vector<Touch>  m_touch;
     std::vector<Given>  m_given;
@@ -449,7 +455,6 @@ private:
     struct Heap { int up = 0, group = 0; bool calm = true, still = true, rest = false, borne = false; Vec3 lo, hi; float m = 0.0f, e = 0.0f; int quiet = 1 << 20; };
     std::vector<Heap>   m_heap;                         // awake groups, those that touch joined up
     std::vector<int>    m_heapOf;                       // by group
-    std::vector<int>    m_loosened;                     // groups of bodies that lost a hinge
     std::vector<int>    m_nodeOf, m_nodes, m_order, m_bondAt, m_bondList, m_linkBond, m_loadOf, m_root;
     std::vector<NetLink> m_links;
     std::vector<NetForce> m_forces;

@@ -32,6 +32,8 @@
 //  it but upload(), draw() and release() is CPU only.
 // =============================================================================
 #pragma once
+#include <array>
+#include <map>
 #include <string>
 #include <vector>
 #include "../phys/CarLattice.h"
@@ -71,9 +73,17 @@ struct ShellPiece {
     Material material;
     const SurfaceTexture* surface = nullptr;
     float uv = 1.0f;                      // what its UVs have been multiplied by
+    size_t built = 0;                     // of its vertices, what it came with: finer ones follow (fold)
+    std::vector<uint32_t> whole;          // its triangles before that
     std::vector<SkinBind> binds;          // empty: goes as one piece
     std::vector<Vec3> flat;               // surfaceNormals as built
+    std::vector<Vec3> crease;             // skinCrease of each vertex, of what is sheet metal
+    std::vector<uint8_t> under;           // of the front end: 1 it was below the bonnet, 2 behind the grille
     std::vector<SimpleVertex> now;        // as the lattice has it, once posed
+    // Scratches in another piece: each vertex a place in one of its triangles.
+    int  over = -1;
+    std::vector<uint32_t> on;             // three of its vertices for each
+    std::vector<Vec3> share;              // and how much of each
 };
 
 class VehicleShell {
@@ -92,7 +102,10 @@ public:
     void torn(const SoftBody& b, const std::vector<int>* home = nullptr);
     // They are whole again: every node turned as it was built.
     void mended(const SoftBody& b);
-    void pose(const std::vector<Vec3>& x);
+    // `live`: one of a run of them, a frame apart. What a frame cannot see it
+    // may leave to the next: half of what has hardly moved, and all but the
+    // worst of the panels that want more vertices.
+    void pose(const std::vector<Vec3>& x, bool live = false);
     // Where a wheel is, car space, turned and rolled (WheelState::rot turns
     // both sides alike; the slot's half turn on the left is added here). Until
     // this is called the wheel follows its hub's nodes.
@@ -103,10 +116,23 @@ public:
     // A rolling door this far up its track, m (0: shut), slat after slat round
     // the bend. False if the slot is no such door.
     bool roll(int slot, float open);
-    void show(int slot, bool on) { m_place[(size_t)slot].hidden = !on; }
+    void show(int slot, bool on) { m_place[(size_t)slot].hidden = !on; m_place[(size_t)slot].drift = 1.0f; }
     // Cracks over the glass in a slot, running out from the point of it nearest
     // `from` (car space, as built); null takes them away again.
     void crack(int slot, const Vec3* from);
+    // Something has slid along the skin near `at`, the car having gone `along`
+    // past it (car space, as the car is now): streaks that far along it, `width`
+    // across, down to the primer or, the harder it pressed (0..1), bare metal.
+    // They are in the metal: they bend with the panel, fall off with it, and
+    // are there on a model as on the plain one. Only on a slot carried by
+    // `node`, if one is given. False if nothing is there to scratch.
+    bool scratch(const Vec3& at, const Vec3& along, float width, float press, int node = -1);
+    // The crash is over: metal sprang back, and what is fine enough for how it
+    // was at its worst is made for how it is. A car loaded so looks the same.
+    void rest();
+    // Draws those made since, of as many slots as it is worth in one frame.
+    void layScratches(int most = 1 << 30);
+    void polish();                        // all of them gone
     // How brightly a slot's lenses glow of themselves, and how much of their
     // colour is left (1: all).
     void light(int slot, float glow, float left = 1.0f);
@@ -130,6 +156,9 @@ public:
     void upload(Renderer& gfx);           // what has changed since the last time
     void draw(Renderer& gfx, const Mat4& carToWorld, const Vec3& tint, bool shadow) const;
     void release();
+    // Panes to be seen through: queued for Renderer::flushGlass(), which the
+    // caller's frame has to have. Without it they are dark, for whoever has none.
+    bool clearGlass = false;
 
 private:
     struct Place {                        // of a slot
@@ -140,6 +169,11 @@ private:
         Quat q = Quat::identity();        // by hand
         Vec3 shift;
         std::vector<int> nodes;
+        float bent = 0.0f;                // how bent its nodes were, together, when last made finer (fold)
+        bool  scratched = false;          // more than is drawn
+        bool  waits = false;              // its turn is the next pose
+        float drift = 1.0f;               // how far they may have gone since it was last skinned, m
+        float step = 1.0f;                // and in the last pose alone
         Quat wq = Quat::identity();       // a wheel: where it is
         Vec3 wp;
         int  hub[2] = { -1, -1 };
@@ -148,6 +182,14 @@ private:
     void bindPiece(ShellPiece& p);
     void wear(ShellPiece& p) const;
     Mat4 byHand(int slot) const;
+    bool sheet(const ShellPiece& p) const;
+    void fold(int most);                          // finer where it is being crumpled
+    float bentOf(int slot) const;
+    void findUnder(ShellPiece& p) const;
+    void keepUnder();                     // nothing inside comes out through the bonnet or the nose
+    void layScratch(ShellPiece& p) const;
+    void makeScratches(int slot);
+    void liftScratches();
 
     VehicleDef m_def;
     Vec3 m_paint;
@@ -159,6 +201,15 @@ private:
     SkinRig m_rig;
     bool m_bound = false;
     float m_poseMs = 0.0f;
+    unsigned m_turn = 0;
+    float m_worst = 0.0f;                 // SkinRig::bent, the most when last looked at
+    std::vector<Vec3> m_was;              // nodes and their turns at the last pose
+    std::vector<Quat> m_wasQ;
+    std::vector<uint8_t> m_away;          // by slot: in a body of its own
+    // Scratches by the slot: cells of a grid over the car as built, along each
+    // of its six sides. `level`: how far out the skin was there.
+    struct Scratch { float press = 0.0f, level = 0.0f; };
+    std::vector<std::map<std::array<int, 4>, Scratch>> m_scratch;    // side, which way they run, across, along
     std::vector<GpuMesh> m_gpu;           // by piece
     std::vector<uint8_t> m_stale;         // the GPU has something else
 };

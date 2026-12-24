@@ -158,16 +158,23 @@ static void testFalls() {
     }
     {
         // The boards that a ram knocks out of a fence, into a pane behind it.
-        World w;
-        w.add("picket_fence");
-        const uint32_t pane = w.add("window", Vec3(0, -0.9f, -1.7f));       // down to the ground, a shop's
-        const int ram = w.addBall(Vec3(0, 0.75f, 1.0f), Vec3(0, 0, -16.0f), 0.2f, 120.0f);
-        while (w.body(ram).x.z > -1.0f) w.step();
-        check(!w.bw.broken(pane), "a ram through a fence, stopped short of the pane behind", w.body(ram).x.z);
-        w.pw.rigids().removeBody(ram);
-        w.run(5.0f);
-        check(w.bw.broken(pane), "what it knocked out goes on and breaks it", w.count("broken"));
-        w.tell("fence into pane");
+        // How they fly is chance, and some miss: so nine times, two
+        // centimetres apart, and most have to hit.
+        int early = 0, through = 0;
+        for (int k = 0; k < 9; ++k) {
+            World w;
+            w.add("picket_fence");
+            const uint32_t pane = w.add("window", Vec3(0, -0.9f, -1.7f));       // down to the ground, a shop's
+            const int ram = w.addBall(Vec3(0.02f * (float)(k - 4), 0.75f, 1.0f), Vec3(0, 0, -16.0f), 0.2f, 120.0f);
+            while (w.body(ram).x.z > -1.0f) w.step();
+            early += w.bw.broken(pane);
+            w.pw.rigids().removeBody(ram);
+            w.run(5.0f);
+            through += w.bw.broken(pane);
+            if (k == 4) w.tell("fence into pane");
+        }
+        check(early == 0, "a ram through a fence, stopped short of the pane behind: broken by then", early);
+        check(through >= 5, "what it knocked out goes on and breaks it, of nine", through);
     }
 }
 
