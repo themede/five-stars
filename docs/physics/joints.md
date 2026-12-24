@@ -132,6 +132,11 @@
   до 30 кН. В переборе случайных узлов 5 зёрен из 368 дают рывок 50–77 м/с.
   Пробовал не толкать и звенья, упёртые в грань торцом: тяга 23 кН вместо 31,
   но скорости 7,7 м/с вместо 4,4, поэтому не взял.
+- Known red since `owed` came in (2026-12-24): "a crate run through by a tight
+  rope", 15.1 m/s against 7.3. One position of 60 (number 3, a chain): a link pops
+  out of the crate's side and is slower than the bound again within four steps; the
+  crate stays under 1 m/s. `owed` is counted right in every place the rope asks
+  for a gap, so no simple cause was found. The bound stays.
 - Рвётся верёвка с настоящей отдачей: толстый трос под сотнями кН хлещет
   на 100 м/с и быстрее, один раз видел 489 м/с на один шаг.
 - Верёвка к **кинематическому** телу не даёт грузу уснуть: `World.cpp`,
