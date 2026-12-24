@@ -13,8 +13,12 @@ namespace {
 // Half the thickness of the skin where no node says: what two edges keep
 // apart, twice over. The car's nodes are 3 cm.
 const float kSkin = 0.03f;
-// Kept as a candidate this much further off than it can get this step, m.
-const float kPad = 0.03f;
+// Kept as a candidate this much further off than it can get this step, m. Not
+// more: one found a step late is still in the skin's own thickness, and every
+// centimetre here is a hundred things looked at in vain each sub step.
+const float kPad = 0.01f;
+// How near a sleeper something has to come to wake it, m, beyond its way in two steps.
+const float kNear = 0.03f;
 // Deeper than this behind a triangle is not a contact that slipped, it is a
 // thing on the other side: shoving it back through would tear the skin.
 const float kLost = 0.20f;
@@ -551,9 +555,8 @@ SoftContacts::Pair* SoftContacts::find(SoftBody* a, SoftBody* b, int group, int&
         p.bodyTriWas.reserve(1024);
         p.bodyTyre.reserve(64);
         p.nodes.reserve(512);
-        p.tris.reserve(1024);
-        p.edgesA.reserve(1024);
         p.edgesB.reserve(1024);
+        p.edgeBoxB.reserve(1024);
     }
     Pair& p = *m_pairs[(size_t)free];
     p.a = a;
@@ -584,13 +587,13 @@ int SoftContacts::candidates(int pair) const {
 
 static bool near2(float dist, const Vec3& vrel, const Vec3& towards, float dt) {
     const float in = dot(vrel, towards);
-    return in > kWake && dist < kPad + in * dt * 2.0f;
+    return in > kWake && dist < kNear + in * dt * 2.0f;
 }
 
 bool SoftContacts::closing(const SoftBody& a, const SoftBody& b, float dt) {
     const Vec3 off = b.origin - a.origin;
     // Only what is in both bodies' bounds, grown by the way both can go.
-    const float r = kPad + (a.maxSpeed() + b.maxSpeed()) * dt * 2.0f;
+    const float r = kNear + (a.maxSpeed() + b.maxSpeed()) * dt * 2.0f;
     Vec3 alo, ahi, blo, bhi;
     a.bounds(alo, ahi);
     b.bounds(blo, bhi);
@@ -648,7 +651,7 @@ bool SoftContacts::closing(const SoftBody& a, const RigidSet& rs, int group, flo
         const Core K = coreOf(rb, o);
         const Vec3 c = rb.x - o;
         const float size = length(rb.half) + rb.radius;
-        const float r = size + kPad + (va + length(rb.v) + length(rb.w) * size) * dt * 2.0f;
+        const float r = size + kNear + (va + length(rb.v) + length(rb.w) * size) * dt * 2.0f;
         const Vec3 lo = c - Vec3(r), hi = c + Vec3(r);
         for (const SoftTri& t : a.tris) {
             if (t.bits & TriGone) continue;
@@ -696,7 +699,7 @@ bool SoftContacts::tyreClosing(const SoftBody& b, const StaticWorld& world, cons
         if (!tyreLive(b, t)) continue;
         const Vec3& v = b.v[(size_t)t.out];
         const Core W = tyreCore(t, b.x[(size_t)t.in], b.x[(size_t)t.out]);
-        const Vec3 r(t.radius + t.halfWidth + kPad + length(v) * dt * 2.0f);
+        const Vec3 r(t.radius + t.halfWidth + kNear + length(v) * dt * 2.0f);
         const Vec3 lo = b.origin + W.c - r, hi = b.origin + W.c + r;
         for (int s : cand) {
             const StaticShape& sh = world.shape(s);
@@ -912,6 +915,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
     P.edge.swap(P.edgeWas);
     P.edge.clear();
     P.edgesB.clear();
+    P.edgeBoxB.clear();
     auto edgeBox = [&](int k, const SoftEdge& e) {
         const Box &x = P.box[k][e.a], &y = P.box[k][e.b];
         return Box{ minV(x.lo, y.lo), maxV(x.hi, y.hi) };
@@ -919,7 +923,9 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
     for (size_t j = 0; j < P.b->edges.size(); ++j) {
         const Box e = edgeBox(1, P.b->edges[j]);
         if (P.b->edges[j].beam >= 0 && P.b->beams[(size_t)P.b->edges[j].beam].broken) continue;
-        if (!apart(e.lo, e.hi, rlo, rhi) && !flat(*P.b, P.b->edges[j])) P.edgesB.push_back((uint16_t)j);
+        if (apart(e.lo, e.hi, rlo, rhi) || flat(*P.b, P.b->edges[j])) continue;
+        P.edgesB.push_back((uint16_t)j);
+        P.edgeBoxB.push_back(e);
     }
     for (size_t i = 0; i < a.edges.size(); ++i) {
         const SoftEdge& ea = a.edges[i];
@@ -930,10 +936,10 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
         e.hi += pad;
         const Vec3 a0 = a.x[ea.a], a1 = a.x[ea.b];
         const Vec3 av = 0.5f * (a.v[ea.a] + a.v[ea.b]);
-        for (uint16_t j : P.edgesB) {
+        for (size_t n = 0; n < P.edgesB.size(); ++n) {
+            if (apart(e.lo, e.hi, P.edgeBoxB[n].lo, P.edgeBoxB[n].hi)) continue;
+            const uint16_t j = P.edgesB[n];
             const SoftEdge& eb = P.b->edges[j];
-            const Box f = edgeBox(1, eb);
-            if (apart(e.lo, e.hi, f.lo, f.hi)) continue;
             const Vec3 b0 = P.b->x[eb.a] + off[1], b1 = P.b->x[eb.b] + off[1];
             Vec3 c1, c2;
             segSeg(a0, a1, b0, b1, c1, c2);
