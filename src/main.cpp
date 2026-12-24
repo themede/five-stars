@@ -175,6 +175,7 @@
 #include "world/CityRender.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
+#include "game/StateGuard.h"
 #include "game/Wanted.h"
 #include "game/Interior.h"
 #include "game/Taxi.h"
@@ -2224,6 +2225,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
 
+    // One value that is not a number used to end a session: from the player it
+    // is in the camera, the weather and the exposure within two frames. After
+    // each stage below the guard puts back whatever broke and logs the stage.
+    StateGuard stateGuard({ hero, loco, heroFall, fists, pose, heroHealth, heroWounds, heroHeat },
+                          crowd, weather, cam);
+    const auto guardAfter = [&](const char* stage) {
+        if (!stateGuard.after(stage)) return;
+        jumper.reset();
+        jumpPose.reset();
+    };
+
     while (true) {
         win.beginFrame();
         if (!win.pumpMessages()) break;
@@ -2241,6 +2253,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // That is the whole reason this exists: it makes -shot repeatable.
         if (fixedStep > 0.0f) dt = fixedStep;
         totalTime += dt;
+        stateGuard.begin(dt);
 
         online.setClock(timeOfDay);
         online.setWeather((uint8_t)weather.kind());
@@ -2765,6 +2778,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Weather first: it decides how much grip the character has this frame
         // and which way the wind is pushing the bullets.
         weather.update(dt, cam.position(), cam.forward());
+        guardAfter("weather");
         feetGround = ground.sample(hero.state().pos);
         hero.setTraction(combinedTraction(weather.traction(), feetGround.feel));
         if (weather.rainRate() > 0.8f)
@@ -3327,6 +3341,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hero.absorbLand(-jumper.state().landVy);
         }
 
+        guardAfter("cars, impacts, swim and jump");
         const bool downed = heroFall.active();
         // Hands are either on a weapon or free. Unarmed, the mouse buttons mean
         // something else entirely: left throws a punch, right puts the guard up.
@@ -3436,6 +3451,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
 
         hero.update(moveDir, gait, dt);
+        guardAfter("hero.update");
         if (heroStand.ok && !driving && !swimming &&
             !jumper.airborne() && !heroVault.active()) {
             const Vec3 p = hero.state().pos;
@@ -3590,6 +3606,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (int i = 0; i < pedN; ++i) pedHp[i] = crowd.actor(i).health;
         crowd.setPlayerAboard(driving || carplay.entryActive() || taxi.seated());
         crowd.resolve(hero, kPlayerRadius, dt, &heroFall);
+        guardAfter("crowd.resolve");
         // The crate already took its share. Give that fraction of the
         // cancelled inward speed back so a walk-push is still a walk.
         auto giveBack = [](Character& c, const Vec3& before, float y) {
@@ -3961,7 +3978,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (brawling) fists.update(dt, cs, pose);
             else          fists.reset();
         }
+        guardAfter("hero pose and fall");
         crowd.animate(dt);
+        guardAfter("crowd.animate");
         remotes.animate(dt);
         for (int i = 0; i < crowd.count(); ++i) {
             Locomotion::Footstep st;
@@ -3992,6 +4011,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (int i = 0; i < fistN; ++i) fistHp[i] = crowd.actor(i).health;
         heroHealth -= crowd.resolveFight(hero, heroFall, fists, heroBody, heroHealth,
                                          &heroWounds);
+        guardAfter("crowd.resolveFight");
         if (unarmed && fists.strike().live) {
             uint8_t hitId = 0;
             float hitDmg = 0.0f;
@@ -4516,6 +4536,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         cam.update(camFollow, camFrozen ? 0.0f : win.mouseDX(),
                    camFrozen ? 0.0f : win.mouseDY(),
                    camFrozen ? 0.0f : win.wheel(), dt);
+        guardAfter("camera");
 
         // The ear sits at the camera. Walls are the same boxes the crowd
         // walks around, so a bang behind the shed is the Hearing number.

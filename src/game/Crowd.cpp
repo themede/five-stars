@@ -836,7 +836,10 @@ void Crowd::pushApart(Character& ca, float ra, float ma, Character& cb, float rb
     d.y = 0.0f;
     float dist = lengthXZ(d);
     float minD = ra + rb;
-    if (dist >= minD) return;
+    // The way round matters, here and in every reject below: a body that is not
+    // a number is touching nobody. Asked as dist >= minD it stood inside
+    // everybody at once and shoved the whole street about.
+    if (!(dist < minD)) return;
 
     Vec3 n;
     if (dist > 1e-4f) {
@@ -872,8 +875,8 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN) {
 
         float into = 0.0f;
         Vec3 n;
+        if (!(dist < r)) continue;
         if (dist > 1e-4f) {
-            if (dist >= r) continue;
             n = d * (1.0f / dist);
             into = c.pushOut(n * (r - dist), n);
             ++m_contacts;
@@ -899,7 +902,7 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN) {
 // along the contact normal, and Knockdown decides stagger vs pavement.
 void Crowd::impactWall(Character& body, Knockdown& fall, float height,
                        float into, const Vec3& n) {
-    if (into < 1.95f) return;
+    if (!(into >= 1.95f)) return;
     if (fall.grounded() || fall.phase() == FallPhase::Falling) return;
     const float J = body.mass() * into * 0.40f;
     fall.hit(body, n * J, height);
@@ -913,14 +916,14 @@ void Crowd::bowlInto(Character& hitter, float hitterMass,
                      float reach, Actor* victimActor) {
     if (victimFall.grounded() || victimFall.phase() == FallPhase::Falling) return;
     const Vec3 d = victim.state().pos - hitter.state().pos;
-    if (lengthXZ(d) > reach) return;
+    if (!(lengthXZ(d) <= reach)) return;
     const Vec3 n = normalizeSafe(Vec3(d.x, 0.0f, d.z), Vec3(0, 0, 1));
     // Who is actually running at whom. Relative closing alone would blame
     // a standing body for being arrived at, and knock the sprinter over.
     const float approach = dot(hitter.state().velocity, n);
-    if (approach < 1.05f) return;
+    if (!(approach >= 1.05f)) return;
     const float closing = approach - dot(victim.state().velocity, n);
-    if (closing < 1.05f) return;
+    if (!(closing >= 1.05f)) return;
 
     if (victimActor) {
         victimActor->flinch = std::max(victimActor->flinch, saturate(closing / 2.40f));
@@ -1179,17 +1182,20 @@ void Crowd::animate(float dt) {
 // Does this strike reach that body, and where. The body is a standing cylinder;
 // on the ground it is a low, wide one instead, because a body lying down is
 // still something you can hit.
+//
+// Every test is asked as "is it inside", never as "is it outside": a fist that
+// is not a number fails the first and used to slip through the second.
 static bool fistReaches(const Melee::Strike& s, const Vec3& feet, const Physique& p,
                         float radius, bool grounded, float& heightOut) {
     const float dist = lengthXZ(Vec3(s.pos.x - feet.x, 0.0f, s.pos.z - feet.z));
     const float h = s.pos.y - feet.y;
     if (grounded) {
-        if (dist > radius + p.height * 0.32f + kFistRadius) return false;
-        if (h < -0.05f || h > 0.75f) return false;
+        if (!(dist <= radius + p.height * 0.32f + kFistRadius)) return false;
+        if (!(h >= -0.05f && h <= 0.75f)) return false;
     } else {
-        if (dist > radius + kFistRadius) return false;
+        if (!(dist <= radius + kFistRadius)) return false;
         // Shins are not what a fist is for; above the crown is a miss.
-        if (h < p.height * 0.28f || h > p.height * 1.03f) return false;
+        if (!(h >= p.height * 0.28f && h <= p.height * 1.03f)) return false;
     }
     heightOut = clampf(h, 0.05f, p.height);
     return true;

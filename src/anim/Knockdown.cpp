@@ -148,7 +148,7 @@ void Knockdown::beginFall(Character& body, const Vec3& hitDir, float speed, floa
 bool Knockdown::knock(Character& body, const Vec3& dv, float height) {
     const Vec3 flat(dv.x, 0.0f, dv.z);
     const float speed = lengthXZ(flat);
-    if (speed < cfg.minKnockSpeed) return false;           // a shove, not a fall
+    if (!(speed >= cfg.minKnockSpeed)) return false;       // a shove, not a fall (nor a NaN)
 
     const Vec3 hitDir = flat * (1.0f / speed);
     const float h = clampf(height, 0.10f, cfg.bodyLength);
@@ -179,7 +179,8 @@ bool Knockdown::knock(Character& body, const Vec3& dv, float height) {
 HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
     const Vec3 flat(impulse.x, 0.0f, impulse.z);
     const float J = lengthXZ(flat);
-    if (J < 1.0e-4f) return HitResult::None;
+    // Written so that a NaN is no hit: a race started with one never ends.
+    if (!(J >= 1.0e-4f)) return HitResult::None;
 
     const Vec3 dir = flat * (1.0f / J);
     const float dv = J / std::max(cfg.mass, 1.0f);         // what it does to THIS body
@@ -258,7 +259,7 @@ HitResult Knockdown::trip(Character& body, float strength) {
 HitResult Knockdown::strike(Character& body, const Vec3& dv, float height) {
     const Vec3 flat(dv.x, 0.0f, dv.z);
     const float speed = lengthXZ(flat);
-    if (speed < 1.20f) return HitResult::None;
+    if (!(speed >= 1.20f)) return HitResult::None;
     if (m_phase == FallPhase::Falling) return HitResult::Fall;
 
     // A slow bumper is a hip shove: raise it out of the sweep band so the
