@@ -160,7 +160,37 @@ void VehicleShell::bindPiece(ShellPiece& p) {
     surfaceNormals(p.mesh.verts, p.mesh.idx, p.flat);
 }
 
-void VehicleShell::torn(const SoftBody& b) { if (m_bound) dropTorn(b, m_rig); }
+void VehicleShell::torn(const SoftBody& b, const std::vector<int>* home) { if (m_bound) dropTorn(b, m_rig, home); }
+
+void VehicleShell::mended(const SoftBody& b) {
+    if (!m_bound) return;
+    const std::vector<Vec3> rest = m_rig.rest;
+    buildSkinRig(b, rest, m_rig);
+}
+
+void VehicleShell::light(int slot, float glow, float left) {
+    m_place[(size_t)slot].glow = glow;
+    m_place[(size_t)slot].left = left;
+}
+
+void VehicleShell::crack(int slot, const Vec3* from) {
+    const size_t before = m_pieces.size();
+    m_pieces.erase(std::remove_if(m_pieces.begin(), m_pieces.end(), [slot](const ShellPiece& p) { return p.slot == slot && p.crack; }), m_pieces.end());
+    if (m_pieces.size() != before) release();
+    if (!from) return;
+    for (size_t i = 0; i < before && i < m_pieces.size(); ++i) {
+        if (m_pieces[i].slot != slot || m_pieces[i].look != ShellLook::Glass) continue;
+        ShellPiece p;
+        p.slot = slot;
+        p.crack = true;
+        p.mesh = crackPane(m_pieces[i].mesh, *from, 1u + (uint32_t)slot);
+        if (p.mesh.idx.empty()) continue;
+        p.material = shellMaterial(ShellLook::Glass);
+        p.material.roughness = 0.45f;     // broken edges, not a mirror
+        bindPiece(p);
+        m_pieces.push_back(std::move(p));
+    }
+}
 
 void VehicleShell::pose(const std::vector<Vec3>& x) {
     if (!m_bound || x.size() != m_rig.rest.size()) return;
@@ -220,11 +250,9 @@ Mat4 VehicleShell::matrix(int i) const {
 
 // ------------------------------------------------------------------- GPU ---
 void VehicleShell::upload(Renderer& gfx) {
-    if (m_gpu.size() != m_pieces.size()) {
-        release();
-        m_gpu.resize(m_pieces.size());
-        m_stale.assign(m_pieces.size(), 1);
-    }
+    // Pieces taken out had them all let go; what is new is at the end.
+    m_gpu.resize(m_pieces.size());
+    m_stale.resize(m_pieces.size(), 1);
     for (size_t i = 0; i < m_pieces.size(); ++i) {
         if (!m_stale[i]) continue;
         gfx.updateDynamicMesh(m_gpu[i], verts((int)i), m_pieces[i].mesh.idx);
@@ -236,8 +264,15 @@ void VehicleShell::draw(Renderer& gfx, const Mat4& carToWorld, const Vec3& tint,
     for (size_t i = 0; i < m_gpu.size(); ++i) {
         if (!visible((int)i)) continue;
         const ShellPiece& p = m_pieces[i];
-        if (!shadow) { gfx.setMaterial(p.material); gfx.setSurface(p.surface); }
-        gfx.drawStatic(m_gpu[i], matrix((int)i) * carToWorld, tint, shadow);
+        const Place& at = m_place[(size_t)p.slot];
+        const bool lens = p.look == ShellLook::Lens;
+        if (!shadow) {
+            Material m = p.material;
+            if (lens) m.emissive = at.glow;
+            gfx.setMaterial(m);
+            gfx.setSurface(p.surface);
+        }
+        gfx.drawStatic(m_gpu[i], matrix((int)i) * carToWorld, lens ? tint * at.left : tint, shadow);
     }
     if (!shadow) gfx.setSurface(nullptr);
 }

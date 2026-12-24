@@ -13,6 +13,11 @@
 //                and with all it has standing open
 //    kit_skin    what is in assets/vehicles worn: models and pictures in slots
 //                of six vehicles, then each close up
+//    kit_break   a rally car half its width into a wall at 64 km/h, lights on, as
+//                the game would have it (CrashShell): what bends, hangs, falls
+//                off, cracks and goes dark
+//    kit_side_on a hatchback side on into a post at 60 km/h: glass
+//    kit_shed    doors, bonnet, bumper and a wheel off at 40 km/h, then how they lie
 //    kit_crash   a hatchback into the edge of a wall at 80 km/h, drawn by its
 //                shell on its lattice. Its bonnet and left front door
 //                are models put in those slots (striped), the rest is
@@ -20,6 +25,8 @@
 //
 //@src src\game\VehicleShell.cpp
 //@src src\game\VehicleSkin.cpp
+//@src src\game\CrashShell.cpp
+//@src src\phys\CarParts.cpp
 //@src src\render\Gltf.cpp
 //@src src\render\Json.cpp
 //@src src\render\Surface.cpp
@@ -27,6 +34,7 @@
 //@src src\game\PanelKit.cpp
 //@src src\phys\VehicleLattice.cpp
 // =============================================================================
+#include "../../src/game/CrashShell.h"
 #include "../../src/game/VehicleShell.h"
 #include "../../src/game/VehicleSkin.h"
 #include "../../src/phys/VehicleLattice.h"
@@ -309,12 +317,123 @@ static void sceneKitCrash(Scene& sc) {
     sc.report = [st](Scene&, FILE* f, float t) { std::fprintf(f, "t=%.2f  %d beams torn, shell posed in %.2f ms\n", t, st->broken, st->shell.lastPoseMs()); };
 }
 
+struct KitWreck {
+    CarParts parts;
+    CrashShell view;
+    VehicleSkins skins;
+    float drawn = 0.0f;                   // the time of the last picture
+    size_t told = 0;
+};
+
+static std::shared_ptr<KitWreck> kitWreck(Scene& sc, const char* name) {
+    sc.world.setGround(0.0f);
+    sc.world.build();
+    sc.pw.init(&sc.world, 0);
+    auto st = std::make_shared<KitWreck>();
+    sc.hybrid = std::make_shared<CarHybrid>();
+    CarHybrid* h = sc.hybrid.get();
+    if (!h->init(vehicleDef(name), sc.pw)) return nullptr;
+    h->addSystem(&st->parts);
+    h->place(Vec3(), 0.0f);
+    st->view.build(*h, st->parts, usualPaint(h->def));
+    st->skins.load(h->def, kitAssets());
+    st->skins.dress(st->view.shell);
+    st->view.lights(true, false);
+    sc.rods = false;
+    sc.ownWheels = true;
+    sc.gfxInit = [st](Scene&, Renderer& gfx) { st->skins.upload(gfx); st->view.follow(0.0f); st->view.upload(gfx); };
+    sc.gfxFrame = [st, h](Scene& s, Renderer& gfx) {
+        const float now = (float)s.pw.timeNow();
+        st->view.lights(true, h->input.brake > 0.0f);
+        st->view.follow(now - st->drawn);
+        st->drawn = now;
+        st->view.upload(gfx);
+    };
+    sc.gfxDone = [st](Scene&, Renderer&) { st->view.release(); st->skins.release(); };
+    sc.gfxDraw = [st](Scene&, Renderer& gfx, bool shadow) { st->view.draw(gfx, Vec3(1, 1, 1), shadow); };
+    sc.report = [st, h](Scene&, FILE* f, float t) {
+        std::fprintf(f, "t=%5.3f  %.0f km/h, %d crumbs, followed in %.2f ms |", t, h->car.speedKmh(), (int)st->view.crumbs().size(), st->view.lastMs());
+        for (; st->told < h->events.size(); ++st->told) {
+            const CrashEvent& e = h->events[st->told];
+            const char* what[] = { "", "", "loose", "off", "wheel off", "cracked", "burst", "lamp" };
+            if (e.type >= CrashEventType::PartLoose && e.type <= CrashEventType::LampBroken) std::fprintf(f, " %s %s;", e.part >= 0 ? h->def.parts[(size_t)e.part].name.c_str() : "", what[(int)e.type]);
+        }
+        std::fprintf(f, "\n");
+    };
+    return st;
+}
+
+static void sceneKitBreak(Scene& sc) {
+    sc.world.addBox(Vec3(-1.95f, 0.75f, 4.6f), Vec3(1.9f, 0.75f, 0.5f));
+    if (!kitWreck(sc, "rally")) return;
+    CarHybrid* h = sc.hybrid.get();
+    h->car.setBodyState(h->car.position(), h->car.rotation(), Vec3(0, 0, 64.0f / 3.6f), Vec3());
+    sc.shots = { 0.02f, 0.16f, 0.24f, 0.60f, 2.4f, 2.5f, 2.6f, 2.7f };
+    sc.tick = [h](Scene& s, float t) {
+        const Vec3 fw = h->car.forward();
+        const float yaw = std::atan2(fw.x, fw.z);
+        s.focus = h->car.position() + Vec3(0, 0.1f, 0) + fw * 0.6f;
+        s.camDist = 4.8f; s.camHeight = 1.6f; s.camSpin = 0.0f;
+        s.camAng = t < 1.0f ? 0.95f : yaw + (t < 2.45f ? 0.8f : t < 2.55f ? -0.8f : 0.3f);
+        if (t > 2.55f) { s.focus = h->car.position() + fw * 0.9f + Vec3(0, 0.4f, 0); s.camDist = 2.3f; s.camHeight = 1.5f; }
+        if (t > 2.65f) { s.camAng = yaw - 0.25f; }
+    };
+}
+
+static void sceneKitSideOn(Scene& sc) {
+    sc.world.addCapsule(Vec3(-1.9f, -0.5f, 0.3f), Vec3(-1.9f, 4.0f, 0.3f), 0.15f);
+    if (!kitWreck(sc, "hatch")) return;
+    CarHybrid* h = sc.hybrid.get();
+    h->car.setBodyState(h->car.position(), h->car.rotation(), Vec3(-60.0f / 3.6f, 0, 0), Vec3());
+    sc.shots = { 0.05f, 0.09f, 0.14f, 0.25f, 3.0f, 3.1f };
+    sc.tick = [h](Scene& s, float t) {
+        const Vec3 fw = h->car.forward();
+        const float yaw = std::atan2(fw.x, fw.z);
+        s.focus = h->car.position() + Vec3(0, 0.1f, 0);
+        s.camDist = 4.0f; s.camHeight = 1.5f; s.camAng = t < 1.0f ? yaw - 0.75f : t < 3.05f ? yaw - 1.3f : yaw + 1.2f;
+    };
+}
+
+static void sceneKitShed(Scene& sc) {
+    auto st = kitWreck(sc, "hatch");
+    if (!st) return;
+    CarHybrid* h = sc.hybrid.get();
+    h->car.setBodyState(h->car.position(), h->car.rotation(), Vec3(0, 0, 40.0f / 3.6f), Vec3());
+    h->input.brake = 1.0f;
+    sc.shots = { 0.10f, 0.30f, 0.60f, 5.0f, 5.1f, 5.2f, 5.3f, 5.4f };
+    sc.tick = [h, st](Scene& s, float t) {
+        CarParts& p = st->parts;
+        if (st->told == 0 && t > 0.05f && p.state(h->def.part("door_fl")) == PartState::On) {
+            for (const char* n : { "door_fl", "hood", "bumper_f" }) p.tearOff(h->def.part(n));
+            p.tearWheel(1);
+            p.unlatch(h->def.part("door_fr"));
+            p.breakGlass(h->def.part("windscreen"));
+            p.breakGlass(h->def.part("rear_window"));
+        }
+        s.focus = h->car.position() + Vec3(0, 0.1f, 0);
+        s.camDist = 5.0f; s.camHeight = 1.9f; s.camAng = -0.8f;
+        if (t < 5.05f) return;
+        const int k = t < 5.15f ? 0 : t < 5.25f ? 1 : t < 5.35f ? 2 : 3;
+        const char* n[] = { "door_fl", "hood", "bumper_f" };
+        s.camDist = 2.4f; s.camHeight = 1.1f;
+        if (k < 3) {
+            Vec3 mid;
+            const SoftBody* b = p.piece(h->def.part(n[k]));
+            if (b) for (int i = 0; i < b->nodeCount(); ++i) mid += b->pos(i) / (float)b->nodeCount();
+            s.focus = mid;
+        } else if (p.wheelBody(1) >= 0) s.focus = s.pw.rigids().body(p.wheelBody(1)).x;
+    };
+}
+
 static bool viewKit(const std::string& name, Scene& sc) {
     if (name == "kit_row") sceneKitRow(sc);
     else if (name == "kit_side") sceneKitSide(sc);
     else if (name == "kit_parts") sceneKitParts(sc);
     else if (name == "kit_skin") sceneKitSkin(sc);
     else if (name == "kit_crash") sceneKitCrash(sc);
+    else if (name == "kit_break") sceneKitBreak(sc);
+    else if (name == "kit_side_on") sceneKitSideOn(sc);
+    else if (name == "kit_shed") sceneKitShed(sc);
     else if (name.rfind("kit_one_", 0) == 0) sceneKitOne(sc, name.substr(8));
     else return false;
     return !sc.shots.empty();

@@ -306,6 +306,7 @@ struct Scene {
     std::vector<Vec3> skinRest;
     CarKind skinKind = CarKind::Hatchback;
     bool rods = true;                       // draw the soft bodies at all
+    bool ownWheels = false;                 // gfxDraw draws them, on the car and off it
     // A scene with meshes of its own (tests/view/*.inl): made once the
     // renderer is up, refreshed after every physics frame, drawn in every
     // pass (shadow = depth only), let go at the end.
@@ -820,11 +821,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                    tint, shadowPass);
                     break;
                 case RigidShapeKind::Wheel:
-                    drawWheel(gfx, box, b.q, b.x, b.radius, 2.0f * b.half.x, tint, shadowPass);
+                    if (!sc.ownWheels) drawWheel(gfx, box, b.q, b.x, b.radius, 2.0f * b.half.x, tint, shadowPass);
                     break;
                 }
             }
-            if (sc.hybrid) {
+            if (sc.hybrid && !sc.ownWheels) {
                 // The chassis' tyres, as it holds them: the lattice has hubs
                 // and no tyres, and a wheel knocked out of line shows here.
                 const CarHybrid& h = *sc.hybrid;

@@ -58,13 +58,17 @@ struct SkinRig {
     std::vector<int>  as;            // the node it turns with: itself, but for those pieces
     std::vector<Vec3> row;           // of such a piece, at its first node; zero for the rest
     std::vector<Quat> q;             // each node's turn
+    std::vector<uint8_t> torn;       // by beam: no longer says anything
     std::vector<SkinFrame> at;       // and with where it is, for the vertices
 };
 
 void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig);
 // Beams have torn since: neighbours across them no longer count. The turns
-// found so far are kept.
-void dropTorn(const SoftBody& b, SkinRig& rig);
+// found so far are kept. A part cut out of the lattice (SoftBody::cutOut) has
+// every beam there broken, its own too, and goes on holding its shape in a
+// body of its own. `home` says which one each node is in: a beam between two
+// nodes that left together counts for as long as it did when they left.
+void dropTorn(const SoftBody& b, SkinRig& rig, const std::vector<int>* home = nullptr);
 // Each node's turn, with the nodes now at `x` (car space).
 void updateSkinRig(SkinRig& rig, const std::vector<Vec3>& x);
 

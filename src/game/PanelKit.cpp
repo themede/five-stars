@@ -358,4 +358,96 @@ void uvTangents(SimpleMeshData& m) {
     }
 }
 
+// --------------------------------------------------------- broken glass ---
+SimpleMeshData crackPane(const SimpleMeshData& pane, const Vec3& at, uint32_t seed) {
+    SimpleMeshData out;
+    auto rnd = [&seed]() { seed = seed * 1664525u + 1013904223u; return (float)(seed >> 8) / 16777216.0f; };
+    // The outer face is the one the biggest triangle is on, or its twin
+    // behind: the one further out along itself.
+    Vec3 n, mid;
+    float most = 0.0f;
+    for (size_t t = 0; t + 2 < pane.idx.size(); t += 3) {
+        const Vec3 &a = pane.verts[pane.idx[t]].pos, &b = pane.verts[pane.idx[t + 1]].pos, &c = pane.verts[pane.idx[t + 2]].pos, g = cross(b - a, c - a);
+        if (length(g) > most) { most = length(g); n = g / most; mid = a; }
+    }
+    if (most <= 0.0f) return out;
+    // Out of the vehicle, whose middle is the origin.
+    if (dot(n, mid) < 0.0f) n = n * -1.0f;
+    const Vec3 v = normalizeSafe(Vec3(0, 1, 0) - n * n.y, Vec3(0, 0, 1)), u = cross(v, n);
+    auto flat = [&](const Vec3& p) { return P2{ dot(p, u), dot(p, v) }; };
+    // Struck where the pane is, not past its edge.
+    std::vector<uint32_t> face;
+    P2 lo{ 1.0e9f, 1.0e9f }, hi{ -1.0e9f, -1.0e9f }, hit{};
+    float nearest = 1.0e9f;
+    for (size_t t = 0; t + 2 < pane.idx.size(); t += 3) {
+        const SimpleVertex *x[3] = { &pane.verts[pane.idx[t]], &pane.verts[pane.idx[t + 1]], &pane.verts[pane.idx[t + 2]] };
+        if (dot(x[0]->nrm + x[1]->nrm + x[2]->nrm, n) < 1.5f) continue;
+        face.push_back((uint32_t)t);
+        const Vec3 c = (x[0]->pos + x[1]->pos + x[2]->pos) / 3.0f;
+        if (length(c - at) < nearest) { nearest = length(c - at); hit = flat(c); }
+        for (const SimpleVertex* q : x) { const P2 p = flat(q->pos); lo = { std::min(lo.u, p.u), std::min(lo.v, p.v) }; hi = { std::max(hi.u, p.u), std::max(hi.v, p.v) }; }
+    }
+    if (face.empty()) return out;
+    const float reach = std::sqrt(sq(std::max(hit.u - lo.u, hi.u - hit.u)) + sq(std::max(hit.v - lo.v, hi.v - hit.v)));
+    // Rays that wander a little, their points on circles further and further
+    // apart; between neighbours a ring's piece, whole near the middle and
+    // fewer and fewer further out.
+    const int rays = 13 + (int)(5.0f * rnd());
+    std::vector<float> r = { 0.012f };
+    while (r.back() < reach) r.push_back(r.back() * 1.45f + 0.012f);
+    std::vector<std::vector<P2>> ray((size_t)rays);
+    for (int k = 0; k < rays; ++k) {
+        float a = TWO_PI * ((float)k + 0.7f * (rnd() - 0.5f)) / (float)rays;
+        const float end = rnd() < 0.35f ? reach * (0.35f + 0.4f * rnd()) : reach;
+        for (float d : r) {
+            if (d > end) break;
+            ray[(size_t)k].push_back({ hit.u + d * std::cos(a), hit.v + d * std::sin(a) });
+            a += 0.16f * (rnd() - 0.5f);
+        }
+    }
+    std::vector<Poly> strips;
+    auto strip = [&](const P2& a, const P2& b, float wa, float wb) {
+        const float du = b.u - a.u, dv = b.v - a.v, l = std::sqrt(du * du + dv * dv);
+        if (l < 1.0e-5f) return;
+        const P2 s{ -dv / l, du / l };
+        strips.push_back({ { a.u - s.u * wa, a.v - s.v * wa }, { b.u - s.u * wb, b.v - s.v * wb }, { b.u + s.u * wb, b.v + s.v * wb }, { a.u + s.u * wa, a.v + s.v * wa } });
+    };
+    for (int k = 0; k < rays; ++k) {
+        const std::vector<P2>&a = ray[(size_t)k], &b = ray[(size_t)((k + 1) % rays)];
+        for (size_t i = 0; i < a.size(); ++i) {
+            const float w = 0.0009f + 0.0012f * std::exp(-r[i] / 0.15f);
+            if (i + 1 < a.size()) strip(a[i], a[i + 1], w, 0.0009f + 0.0012f * std::exp(-r[i + 1] / 0.15f));
+            if (i < b.size() && rnd() < std::exp(-r[i] / 0.35f)) strip(a[i], b[i], 0.8f * w, 0.8f * w);
+        }
+    }
+    // Crushed white where it was hit.
+    strips.push_back(roundPoly(hit.u, hit.v, 0.016f, 7));
+    for (uint32_t t : face) {
+        const SimpleVertex *x[3] = { &pane.verts[pane.idx[t]], &pane.verts[pane.idx[t + 1]], &pane.verts[pane.idx[t + 2]] };
+        Poly tri = { flat(x[0]->pos), flat(x[1]->pos), flat(x[2]->pos) };
+        const float area = polyArea(tri);
+        if (std::fabs(area) < 1.0e-8f) continue;
+        const P2 o = tri[0], e = { tri[1].u - o.u, tri[1].v - o.v }, f = { tri[2].u - o.u, tri[2].v - o.v };
+        const float det = e.u * f.v - e.v * f.u;
+        if (area < 0.0f) std::swap(tri[1], tri[2]);
+        for (const Poly& s : strips) {
+            const Poly cut = clipPoly(s, tri);
+            if (cut.size() < 3 || polyArea(cut) < 1.0e-8f) continue;
+            const uint32_t base = (uint32_t)out.verts.size();
+            for (const P2& p : cut) {
+                const float b = ((p.u - o.u) * f.v - (p.v - o.v) * f.u) / det, c = (e.u * (p.v - o.v) - e.v * (p.u - o.u)) / det;
+                SimpleVertex q = *x[0];
+                q.nrm = normalizeSafe(x[0]->nrm * (1.0f - b - c) + x[1]->nrm * b + x[2]->nrm * c, n);
+                q.pos = x[0]->pos * (1.0f - b - c) + x[1]->pos * b + x[2]->pos * c + q.nrm * 0.0015f;
+                q.col = Vec3(0.62f, 0.67f, 0.68f);
+                q.uv[0] = p.u; q.uv[1] = -p.v;
+                out.verts.push_back(q);
+            }
+            for (uint32_t k = 1; k + 1 < (uint32_t)cut.size(); ++k) for (uint32_t i : { base, base + k, base + k + 1 }) out.idx.push_back(i);
+        }
+    }
+    uvTangents(out);
+    return out;
+}
+
 } // namespace pm
