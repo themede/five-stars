@@ -161,6 +161,10 @@ float Melee::recoverOf(PunchKind k) const {
 // second three phases used to lose a whole frame between them.
 void Melee::next(Arm& a, ArmPhase to, float dur) const {
     a.t = clampf(a.t - a.dur, 0.0f, 0.040f);
+    if (to == ArmPhase::Recover) {      // home from where it is, broken off or not
+        a.load = loadOf(a, a.ext);
+        a.ext = outOf(a, a.ext);
+    }
     a.phase = to;
     a.dur = dur;
     a.from = a.ext;
@@ -198,13 +202,31 @@ Vec3 Melee::inFront(const Vec3& aim, const Pose& pose, float most) const {
 // Loading: back a little and out to the side the elbow is on. Straight back is
 // where the chest is. Going out, the fist swings from there into the blow; it does
 // not come back to the chin first.
+float Melee::loadOf(const Arm& a, float ext) const {
+    if (a.phase == ArmPhase::Recover) return a.load * a.pull;
+    if (a.phase != ArmPhase::Strike) return std::max(-ext, 0.0f);
+    return -std::min(a.from, 0.0f) * smoothstep01((0.45f - ext) / (0.45f - a.from));
+}
+
 Vec3 Melee::loadBack(const Arm& a, int hand, const Vec3& flat, float ext) const {
-    const float load = a.phase == ArmPhase::Strike ? -std::min(a.from, 0.0f) * smoothstep01((0.45f - ext) / (0.45f - a.from))
-                                                   : std::max(-ext, 0.0f);
+    const float load = loadOf(a, ext);
     const Vec3 side = rightOf(flat) * ((hand == 0) ? -1.0f : 1.0f);
     const Vec3 back = (a.kind == PunchKind::Hook) ? flat * -0.25f + side * 0.60f
                                                 : flat * -0.35f + side * 0.60f - Vec3(0, 0.35f, 0);
     return back * (load * m_phys.armLength());
+}
+
+// How far along its way out a fist is, 0 = guard. A strike sets off from the load
+// and not from the guard: measured from the guard, the fist stood still through the
+// load and was at full speed in the frame it passed zero, and the elbow went 13 cm.
+float Melee::outOf(const Arm& a, float ext) const {
+    if (a.phase != ArmPhase::Strike || a.from >= 0.0f) return std::max(ext, 0.0f);
+    const float r = fullExt(a.kind);
+    return std::max(0.0f, r * (ext - a.from) / (r - a.from));
+}
+
+float Melee::fullExt(PunchKind k) const {
+    return (k == PunchKind::Jab) ? cfg.reachJab : (k == PunchKind::Cross) ? cfg.reachCross : cfg.reachHook;
 }
 
 // ---------------------------------------------------------------------------
@@ -235,6 +257,7 @@ Vec3 Melee::fistTarget(const Arm& a, int hand, const CharacterState& cs,
     // From the very place the guard keeps it, or it jumps there when it is home.
     const Vec3 guard = guardPoint(hand, flat, pose);
     const Vec3 load = loadBack(a, hand, flat, ext);
+    ext = outOf(a, ext);
     if (ext <= 0.0f) return guard + load;
 
     Vec3 end;
@@ -336,6 +359,7 @@ Vec3 Melee::spotPath(const Arm& a, int hand, const Vec3& flat, const Pose& pose,
     const Vec3 P = S + inFront(m_spot - S, pose, 1.10f);
     const Vec3 load = loadBack(a, hand, flat, ext);
 
+    ext = outOf(a, ext);
     if (ext <= 0.0f) return G + load;
     if (a.kind == PunchKind::Hook) {
         // Round the side, across the target and out past it.
@@ -530,7 +554,10 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
             const float u = saturate(a.t / std::max(a.dur, 0.01f));
             // Home by the end of it, whatever the frame rate: what was left of the
             // way used to be jumped over in the last frame.
-            const auto home = [&](float rate) { return std::max(0.0f, std::exp(-rate * a.t) - std::exp(-rate * a.dur) * u); };
+            // It has to turn round first: at full speed from the first frame the arm
+            // was 11 cm back in one.
+            const auto eased = [](float t) { return t * t / (t + 0.030f); };
+            const auto home = [&](float rate) { return std::max(0.0f, std::exp(-rate * eased(a.t)) - std::exp(-rate * eased(a.dur)) * u); };
             a.ext = a.from * home(9.0f);
             a.pull = home(11.0f);
             armW[i] = lerpf(a.w0, upW, smoothstep01(u));
@@ -638,7 +665,7 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
         // vertical and the fist sits above the wrist, and by full extension the
         // whole arm is one line from the shoulder to the knuckles.
         const Vec3 outward = normalizeSafe(knuckles - pose.worldPos[rig.upperarm[i]], aim);
-        const float out = a.met ? saturate(std::max(a.pull, a.ext) * 1.7f) : saturate(a.ext * 1.7f);
+        const float out = a.met ? saturate(std::max(a.pull, a.ext) * 1.7f) : saturate(outOf(a, a.ext) * 1.7f);
         const Vec3 fistAxis = normalizeSafe(lerp(up, outward, out), outward);
 
         // Elbows tucked in under the hands at the guard, down and out through a

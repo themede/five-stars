@@ -230,6 +230,7 @@ private:
         float dur = 0.1f;        // how long this phase lasts
         float ext = 0.0f;        // 0 = guard, 1 = full extension
         float from = 0.0f;       // ... when this phase began
+        float load = 0.0f;       // how far back it still was when the way home began
         float w = 0.0f;          // how much of the arm is this layer's, 0 = the gait has it
         float w0 = 0.0f;         // ... when the punch or the way home began
         float up = 0.0f, rise = 0.1f;   // seconds since the button, and until it is all ours
@@ -253,6 +254,9 @@ private:
     Vec3  loadBack(const Arm& a, int hand, const Vec3& flat, float ext) const;
     void  next(Arm& a, ArmPhase to, float dur) const;
     float recoverOf(PunchKind k) const;
+    float fullExt(PunchKind k) const;
+    float outOf(const Arm& a, float ext) const;
+    float loadOf(const Arm& a, float ext) const;
     Vec3  spotPath(const Arm& a, int hand, const Vec3& flat, const Pose& pose, float ext) const;
     void  writeArm(Pose& pose, int hand, const Vec3& knuckles, const Vec3& fistAxis,
                    const Vec3& pole, const Vec3& aim, float w) const;
