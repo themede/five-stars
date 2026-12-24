@@ -109,6 +109,69 @@ r.setup = [] { len = param("length", 1.86f, 1.2f, 2.4f, "длина"); slats = i
 
 Then `forge look x --set length=2.4` and `forge vary x length=1.2..2.4 x5`.
 
+## Textures
+
+`forge textures` bakes the tileable materials of `forge/lib/materials/*.h` and
+draws them. Three families: `walls`, `ground`, `organic`.
+
+```
+forge textures                        all materials on one sheet, 2x2 repeats
+forge textures brick,oak              those two, each with its own pictures
+forge textures walls                  a family
+forge textures brick --seed 7         another seed (0..65535), same recipe
+forge textures brick --size 512       smaller and faster while you try things
+forge textures brick --at .25,.7      where the true-size crop looks (u,v of the tile)
+forge textures brick --export         also write the game's maps to assets/materials
+```
+
+After a change to a material header: `forge\build.bat cli`, then the command.
+
+Pictures of one material go to `build\forge\look\textures\<name>\`:
+
+| File | What |
+| --- | --- |
+| `sheet.png` | the tile, 2x2 with the seams in the middle, 4x4, two crops at true pixel size (one on the seams), the four maps |
+| `crop.png` | 1024x1024 texels, one picture pixel per texel |
+| `repeat.png` | 4x4 repeat, 1536 px: look here for anything the eye catches again and again |
+| `diff.png` | was / now / difference x4: tile, 4x4, crop, normal, roughness |
+| `now\`, `prev\`, `pin\` | the maps themselves (`_s7` added for seed 7) |
+
+A run compares with the bake before it. Baking the same thing twice does not
+lose the earlier one: `prev` changes only when the maps do. For a longer piece
+of work keep a fixed reference:
+
+```
+forge textures brick --pin            keep this bake; later runs compare with it
+forge textures brick                  was = the pinned one
+forge textures brick --base prev      was = the bake before
+forge textures brick --base game      was = the maps the game has now
+```
+
+### In the game's light
+
+The flat sheets cannot show shine or relief. `--light` renders the maps with the
+game's own renderer on a wall, a ground plane, a ball and a column:
+
+```
+forge textures asphalt --light        light.png: day, wall close, ground against the sun,
+                                      night under a lamp, wall from far, wet day, ground
+                                      from above, wet night; light_diff.png: was / now
+forge textures --light                light.png and far.png with every material
+```
+
+Cameras, sun, lamp and exposure never move, so two pictures differ only by the
+maps. The day is the game's clear sky (blue shade is right), wet shots use its
+rain. The three cards are 4, 18 and 80 % reflectance: nothing natural is darker
+than the first or brighter than the last. Tiles under 0.2 m (cloth, skin, hair)
+get the same stage at a quarter of its size; the line under the sheet gives the
+distances. Colours are the map's own; tinting by the game is not applied. Look
+at `far.png` for repeats, at the ball for shine, at the night shots for relief.
+
+### Seeds
+
+Seeds are kept apart, so pin seeds 1, 2 and 3 before a change and compare each
+with itself after it.
+
 ## Rules
 
 - Original work only: no downloads, no third-party code, no assets or designs
