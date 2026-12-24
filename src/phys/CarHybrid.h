@@ -204,6 +204,7 @@ private:
     float m_calm = 0.0f;
     std::vector<Vec3> m_stood;   // where its nodes were when it last stirred, body axes
     float m_stoodFor = 0.0f;
+    bool  looseLies() const;
     bool  stirred();             // has any gone a millimetre from there?
 
     std::vector<Vec3>    m_rest;       // body axes, about the centre of mass: what it sleeps as

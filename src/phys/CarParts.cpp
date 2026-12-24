@@ -1279,7 +1279,7 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
                 if (it.state != PartState::Loose) continue;
                 // Come to rest on whatever it lies against, the road included,
                 // it stays: only the lattice knows that is there.
-                const bool settled = it.still > 0.2f;
+                const bool settled = it.still > 0.2f || car.propped();
                 hang(car, it);
                 it.resting = settled;
             }

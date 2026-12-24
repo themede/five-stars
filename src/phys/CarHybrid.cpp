@@ -534,9 +534,13 @@ void CarHybrid::sleepNow(float jump) {
     m_propForce = unheld();
     m_propOff = 0;
     m_propped = length(m_v) < 0.1f && length(m_w) < 0.1f &&
-                length(m_propForce) > 0.03f * car.spec.mass * length(m_world->gravity);
+                (length(m_propForce) > 0.03f * car.spec.mass * length(m_world->gravity) || looseLies());
     if (m_propped) car.setBodyState(m_c, m_q, Vec3(), Vec3());
 }
+
+// A bumper hanging down on to the road takes next to nothing off the wheels,
+// but with that given back to the springs it would be in the road and wake it.
+bool CarHybrid::looseLies() const { return m_anyLoose && body.contactCount() > 0; }
 
 Vec3 CarHybrid::unheld() const {
     const ChassisForces& F = car.forces();
@@ -625,9 +629,13 @@ void CarHybrid::afterStep(float dt) {
         const bool touching = body.contactCount() > 0;
         // A wheel that came off cannot be carried by the car: until it is
         // cut out of the lattice (CarParts) such a car stays awake.
-        if (allowSleep && !lost && internal < calmSpeed && (!touching || still)) m_calm += dt;
+        bool swinging = false;         // what hangs and lies on something comes to rest first
+        if (looseLies() && still)
+            for (size_t i = 0; i < m_loose.size() && !swinging; ++i)
+                swinging = m_loose[i] && m_inCar[i] && lengthSq(body.v[i] - m_v) > sq(2.0f * calmSpeed);
+        if (allowSleep && !lost && !swinging && internal < calmSpeed && (!touching || still)) m_calm += dt;
         else m_calm = 0.0f;
-        m_stoodFor = allowSleep && !lost && still && internal >= calmSpeed && !stirred() ? m_stoodFor + dt : 0.0f;
+        m_stoodFor = allowSleep && !lost && !swinging && still && internal >= calmSpeed && !stirred() ? m_stoodFor + dt : 0.0f;
         if (m_calm >= sleepAfter) sleepNow(internal);
         else if (m_stoodFor >= sleepAfter) sleepNow(0.001f / sleepAfter);
     }
