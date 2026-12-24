@@ -694,14 +694,15 @@ int DevUI::buttons(const wchar_t* const* labels, int count) {
 }
 
 void DevUI::fillRect(float x, float y, float w, float h, const UiColor& c) {
-    quad(Rect{ x, y, w, h }, c);
+    quad(Rect{ x, y, w, h }, tint(c));
 }
 
 void DevUI::strokeRect(float x, float y, float w, float h, const UiColor& c, float t) {
-    frame(Rect{ x, y, w, h }, c, t);
+    frame(Rect{ x, y, w, h }, tint(c), t);
 }
 
-void DevUI::line2(float x0, float y0, float x1, float y1, const UiColor& c, float t) {
+void DevUI::line2(float x0, float y0, float x1, float y1, const UiColor& colour, float t) {
+    const UiColor c = tint(colour);
     const float dx = x1 - x0, dy = y1 - y0;
     const float len = std::sqrt(dx * dx + dy * dy);
     if (len < 0.25f || t <= 0.0f || c.a <= 0.0f) return;
@@ -720,10 +721,10 @@ void DevUI::line2(float x0, float y0, float x1, float y1, const UiColor& c, floa
 }
 
 void DevUI::textAt(float x, float y, const wchar_t* s, const UiColor& c) {
-    drawText(x, y, s, c);
+    drawText(x, y, s, tint(c));
 }
 void DevUI::textRight(float right, float y, const wchar_t* s, const UiColor& c) {
-    drawTextRight(right, y, s, c);
+    drawTextRight(right, y, s, tint(c));
 }
 float DevUI::measureText(const wchar_t* s) const {
     return textWidth(s);

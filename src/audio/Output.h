@@ -50,6 +50,10 @@ public:
 
     void setGain(float g) { m_gain = saturate(g); }
 
+    // Adds its own stereo block to each one rendered here.
+    using Extra = void (*)(void* user, short* pcm, int frames);
+    void setExtra(Extra fn, void* user) { m_extra = fn; m_extraUser = user; }
+
     // Interleaved stereo PCM. Safe without init().
     void render(short* dst, int frames, const AudioMix& mix);
     void reset();
@@ -64,7 +68,10 @@ private:
 
     static const int kRate = 44100;
     static const int kBufSamples = 512;
-    static const int kBufCount = 3;
+    // Rendered on the game's thread: what is queued has to outlast a slow frame.
+    static const int kBufCount = 6, kQueued = 4;
+    Extra m_extra = nullptr;
+    void* m_extraUser = nullptr;
     short m_buf[kBufCount][kBufSamples * 2] = {};
     int   m_next = 0;
     float m_gain = 0.70f;

@@ -175,9 +175,17 @@ public:
     int   focusIndex()  const { return m_focus; }
     void  setFocus(int i) { m_focus = i; }
     DevUIStyle& style() { return m_style; }
+    // Every colour of the 2D calls below goes through this: palettes and contrast.
+    using Recolor = UiColor (*)(const UiColor&, int palette, bool contrast);
+    void setRecolor(Recolor f, int palette, bool contrast) { m_recolor = f; m_palette = palette; m_contrast = contrast; }
     const std::string& lastError() const { return m_err; }
 
 private:
+    Recolor m_recolor = nullptr;
+    int     m_palette = 0;
+    bool    m_contrast = false;
+    UiColor tint(const UiColor& c) const { return m_recolor ? m_recolor(c, m_palette, m_contrast) : c; }
+
     struct UIVertex { float x, y, u, v, r, g, b, a; };
 
     bool createFont(float scale);

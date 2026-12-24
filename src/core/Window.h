@@ -30,8 +30,10 @@ public:
     // ---- input ----
     // While muted every one of these reads as nobody touching anything: a full
     // screen page (the map) owns the input and the game under it keeps running.
-    bool keyDown(int vk)     const { return !m_muted && m_keys[vk & 0xFF]; }
-    bool keyPressed(int vk)  const { return !m_muted && m_keys[vk & 0xFF] && !m_keysPrev[vk & 0xFF]; }
+    bool keyDown(int vk)     const { return !m_muted && m_keys[physical(vk)]; }
+    bool keyPressed(int vk)  const { return !m_muted && m_keys[physical(vk)] && !m_keysPrev[physical(vk)]; }
+    // map[what is asked for] = the key to look at: 256 bytes that outlive this, or null.
+    void setKeyMap(const uint8_t* map) { m_map = map; }
     float mouseDX() const { return m_muted ? 0.0f : m_mouseDX; }
     float mouseDY() const { return m_muted ? 0.0f : m_mouseDY; }
     float wheel()   const { return m_muted ? 0.0f : m_wheel; }
@@ -51,6 +53,8 @@ public:
     bool clickToCapture() const { return m_clickToCapture; }
 
 private:
+    int physical(int vk) const { return m_map ? m_map[vk & 0xFF] : vk & 0xFF; }
+    const uint8_t* m_map = nullptr;
     static LRESULT CALLBACK wndProcStatic(HWND, UINT, WPARAM, LPARAM);
     LRESULT wndProc(HWND, UINT, WPARAM, LPARAM);
 
