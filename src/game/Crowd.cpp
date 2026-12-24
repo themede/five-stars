@@ -855,8 +855,8 @@ Vec3 Crowd::avoidance(const Actor& a, int self, const Vec3& dir, float pace,
 // ---------------------------------------------------------------------------
 //  Collision
 // ---------------------------------------------------------------------------
-float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN) {
-    float worst = 0.0f;
+float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN, float* outTop) {
+    float worst = 0.0f, worstTop = 0.0f;
     Vec3  worstN;
     if (!m_obs) return 0.0f;
     for (const Obstacle& o : *m_obs) {
@@ -890,9 +890,10 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN) {
             into = c.pushOut(n * (best + r), n);
             ++m_contacts;
         }
-        if (into > worst) { worst = into; worstN = n; }
+        if (into > worst) { worst = into; worstN = n; worstTop = mx.y - p.y; }
     }
     if (outN && worst > 0.0f) *outN = worstN;
+    if (outTop) *outTop = worstTop;
     return worst;
 }
 
@@ -1000,7 +1001,7 @@ void Crowd::meetCars(Character& body, float radius, Knockdown* fall,
             ++m_carHits;
         } else if (t.walkingIn > 1.95f && t.arriving < 0.5f && !lying) {
             // They ran into it. A wall like any other: Knockdown::slam.
-            fall->slam(body, t.walkingIn, t.normal);
+            fall->slam(body, t.walkingIn, t.normal, 1.0f);      // a wing or a door
             if (entity == 0 && t.walkingIn > m_playerInto) { m_playerInto = t.walkingIn; m_playerWall = t.normal; }
             hitT = 0.5f;
         } else if (actor && t.arriving > 0.25f) {
@@ -1086,16 +1087,18 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
 
     for (Actor& a : m_actors) {
         Vec3 n;
-        const float into = pushOutOfWorld(a.ctrl, a.radius, &n);
-        a.fall.slam(a.ctrl, into, n);
+        float top = 0.0f;
+        const float into = pushOutOfWorld(a.ctrl, a.radius, &n, &top);
+        a.fall.slam(a.ctrl, into, n, top);
         meetCars(a.ctrl, a.radius, &a.fall, a.entity, &a, dt, a.carHitT);
         pushOutOfRoad(a);
     }
     {
         Vec3 n;
-        m_playerInto = pushOutOfWorld(player, playerRadius, &n);
+        float top = 0.0f;
+        m_playerInto = pushOutOfWorld(player, playerRadius, &n, &top);
         m_playerWall = n;
-        if (playerFall) playerFall->slam(player, m_playerInto, n);
+        if (playerFall) playerFall->slam(player, m_playerInto, n, top);
         // Entity 0. Their own car says so through its rider; any other car is
         // nothing to a body that is sitting in one.
         if (!m_playerAboard)

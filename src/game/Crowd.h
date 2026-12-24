@@ -314,7 +314,8 @@ private:
     float rndRange(float a, float b);
     Vec3  pickGoal();
     bool  canPlace(const Actor& actor, const Vec3& spot) const;
-    float pushOutOfWorld(Character& c, float r, Vec3* outN = nullptr);
+    // `outTop`: how high above the feet the thing that took the most ends.
+    float pushOutOfWorld(Character& c, float r, Vec3* outN = nullptr, float* outTop = nullptr);
     void  bowlInto(Character& hitter, float hitterMass,
                    Character& victim, Knockdown& victimFall, float victimChest,
                    float reach, Actor* victimActor = nullptr);

@@ -146,8 +146,11 @@ public:
     // He ran into a wall himself: `into` is the speed it took out of him, `n`
     // faces out of it. The hands and a step hold a jog; a sprint straight into
     // masonry is a step or two back, and only somebody hurt, spent or on ice
-    // loses that race.
-    HitResult slam(Character& body, float into, const Vec3& n);
+    // loses that race. `top` is how high the thing stands above his feet, m: what
+    // is below the hips stops the legs, and the trunk folds over it.
+    HitResult slam(Character& body, float into, const Vec3& n, float top = 9.0f);
+    // Legs that will not catch what a sound pair does without a thought.
+    static bool unsteady(const Character& body);
 
     // A toe caught a lip `rise` metres high (Locomotion::Snag). Sound legs on dry
     // ground catch it - a dip and a few short strides, Stagger, with the stick
@@ -220,7 +223,6 @@ public:
     KnockdownConfig cfg;
 
 private:
-    static bool unsteady(const Character& body);
     float rnd01();
     void  buildPose(float dt, Pose& pose);
     void  aimFall(const Vec3& hitDir, float lever, float yaw);
@@ -268,6 +270,7 @@ private:
     Spring1 m_spine, m_head, m_armRaise, m_armSpread, m_elbow;
     Spring1 m_hip, m_knee, m_legSpread, m_crouchSpring;
     Spring1 m_stagger;         // 0..1, how much of the balance pose is showing
+    float   m_over = 0.0f;     // rad the trunk is over what stopped the legs, fading
 
     // --- from one owner of the pose to the next ---
     std::vector<Quat> m_wasRot;

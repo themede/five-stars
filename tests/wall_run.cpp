@@ -13,6 +13,17 @@
 //    in     m the drawn body (head, hands, feet, chest) is inside the thing
 //    snap   m a bone jumps in the frame the pose changes owner
 //
+//  testHits() asks whether the reaction fits the hit, at every frame rate by
+//  itself: along the thing at an angle, straight on into something high and into
+//  something low, at a jog and at a sprint:
+//
+//    back   m he goes back from it, and time s until he stands again
+//    steps  how often a foot comes down on the way
+//    bow    rad the trunk goes forward past where the run had it; lean, back
+//    held   s the stick is not listened to
+//    quick  m/s, the fastest bone against the body: a pose swapped in one frame
+//           is 40 and more at 144 frames a second, whoever owns it
+//
 //  The frame below is main.cpp's, in its order. `wall_run table` prints every
 //  row. Compiled with /DWALLS_BEFORE it is the frame as it was before WallMeet.
 //
@@ -64,6 +75,7 @@ struct Scene {
     float turnAt = 1.0e9f;
     float seconds = 6.0f;
     bool  armed = false;
+    float traction = 1.0f;
 };
 
 struct Result {
@@ -74,7 +86,13 @@ struct Result {
     float past = -1.0e9f;        // the furthest z he got to
     float palms = 0.0f;          // s a palm was within 6 cm of the thing
     bool  fell = false;
-    std::string what;      // which bone went deepest
+    float back = 0.0f, backTime = 0.0f, bow = 0.0f, lean = 0.0f, held = 0.0f, quick = 0.0f, dip = 0.0f;
+    float keep = 1.0e9f;         // the slowest he was in the second after the touch, share of the run
+    float handOver = 1.0e9f;     // m, the lowest a hand was above the top of the thing, while over it
+    float slowest = 0.0f;
+    int   steps = 0;
+    float quickAt = 0.0f;
+    std::string what, quickBone;      // which bone went deepest
 };
 
 static float heightOf(void* u, float, float z) {
@@ -99,6 +117,7 @@ static Result play(const Scene& scene, int gait, int fps) {
     const Physique body = makePhysique(1.82f, 0.15f);
     HumanRig rig; rig.build(body.height);
     Character me; me.init(sc.start, std::atan2(sc.dir.x, sc.dir.z)); me.applyPhysique(body);
+    me.setTraction(sc.traction);
     Locomotion loco; loco.init(&rig); loco.reset(me.state());
     loco.setHeightQuery(&heightOf, (void*)&sc);
     Knockdown fall; fall.init(&rig, 0xFA11u); fall.setBody(body);
@@ -127,6 +146,9 @@ static Result play(const Scene& scene, int gait, int fps) {
     Vec3 touchPos, lastRel[64];
     float freeSpeed = 0.0f, lastYaw = me.state().yaw, lastTurn = 0.0f, stuckFor = 0.0f;
     bool  wasActive = false, have = false, stuckOver = false;
+    float near = 1.0e9f, nearT = 0.0f, runBow = 0.0f, runHip = 0.0f, lift[2] = { 0.0f, 0.0f };
+    bool  inAir[2] = { false, false };
+    std::vector<Vec3> lastAll;
     const int bones[9] = { rig.head, rig.hand[0], rig.hand[1], rig.foot[0], rig.foot[1], rig.chest, rig.calf[0], rig.calf[1], rig.pelvis };
 
     for (float t = 0.0f; t < sc.seconds; t += dt) {
@@ -155,6 +177,7 @@ static Result play(const Scene& scene, int gait, int fps) {
 #else
         walls.shoved(me, fall, vel, hit);
         walls.met(crowd.playerInto(), crowd.playerWall());
+        loco.absorbLand(walls.blow());
 #endif
         debris.update(dt);
         loose.sync();
@@ -220,6 +243,46 @@ static Result play(const Scene& scene, int gait, int fps) {
                 out.away = t - out.touch - sc.turnAt;
         }
         lastYaw = cs.yaw;
+
+        // ---- the hit itself
+        {
+            const Vec3 up = pose.worldPos[(size_t)rig.neck] - pose.worldPos[(size_t)rig.pelvis];
+            const Vec3 f(std::sin(cs.yaw), 0, std::cos(cs.yaw));
+            const float bow = std::atan2(dot(up, f), up.y), hip = pose.worldPos[(size_t)rig.pelvis].y - cs.pos.y;
+            if (out.touch < 0.0f) {
+                runBow = lerpf(runBow, bow, 1.0f - std::exp(-6.0f * dt));
+                runHip = lerpf(runHip, hip, 1.0f - std::exp(-6.0f * dt));
+            } else if (t < out.touch + 1.6f) {
+                out.bow = std::max(out.bow, bow - runBow);
+                out.lean = std::max(out.lean, -bow);
+                out.dip = std::max(out.dip, runHip - hip);
+                if (t < out.touch + 1.0f) out.keep = std::min(out.keep, cs.speed / std::max(freeSpeed, 0.1f));
+                if (gap < near - 0.001f && out.back < 0.05f) { near = gap; nearT = t; }
+                if (gap - near > out.back + 0.004f) { out.back = gap - near; out.backTime = t - nearT; }
+                for (int i = 0; i < 2; ++i) {
+                    lift[i] = pose.worldPos[(size_t)rig.foot[i]].y - rig.skel.bindWorldPos[(size_t)rig.foot[i]].y - cs.pos.y;
+                    const bool air = lift[i] > 0.030f;
+                    if (!air && inAir[i] && t > nearT && t < nearT + 0.80f) ++out.steps;
+                    inAir[i] = air;
+                }
+                for (const Obstacle& o : obs)
+                    for (int i = 0; i < 2; ++i) {
+                        const Vec3& h = pose.worldPos[(size_t)rig.handEnd[i]];
+                        if (std::fabs(h.x - o.center.x) < o.half.x + 0.05f && std::fabs(h.z - o.center.z) < o.half.z + 0.05f)
+                            out.handOver = std::min(out.handOver, h.y - o.center.y - o.half.y);
+                    }
+#ifndef WALLS_BEFORE
+                if (turned && (walls.goingBack() || fall.active())) out.held += dt;
+#endif
+                if (!lastAll.empty())
+                    for (int b : { rig.head, rig.chest, rig.pelvis, rig.hand[0], rig.hand[1], rig.lowerarm[0], rig.lowerarm[1] }) {
+                        const float v = length(pose.worldPos[(size_t)b] - cs.pos - lastAll[(size_t)b]) / dt;
+                        if (v > out.quick) { out.quick = v; out.quickAt = t - out.touch; out.quickBone = rig.skel.bones[(size_t)b].name; }
+                    }
+            }
+            lastAll.resize(pose.worldPos.size());
+            for (size_t b = 0; b < lastAll.size(); ++b) lastAll[b] = pose.worldPos[b] - cs.pos;
+        }
         bool palm = false;
         for (const Obstacle& o : obs) {
             if (!o.blocksBody()) continue;
@@ -459,9 +522,132 @@ static void testRise() {
 }
 
 #ifndef WALLS_BEFORE
+static void testHits() {
+    std::printf("\n[the reaction fits the hit]\n");
+    char what[160];
+    struct Thing { const char* n; Box b; bool low; };
+    const Thing things[] = {
+        { "wall",    { Vec3(0, 2.0f, 0.5f),    Vec3(30.0f, 2.0f, 0.5f) },    false },
+        { "planter", { Vec3(0, 0.285f, 0.78f), Vec3(1.60f, 0.285f, 0.78f) }, true },
+        { "bench",   { Vec3(0, 0.435f, 0.35f), Vec3(1.27f, 0.435f, 0.35f) }, true },
+    };
+    // ---- straight on, the stick held; and again with the stick pulled aside at the touch
+    float wentBack[3][3] = {};
+    for (int k = 0; k < 3; ++k)
+        for (int g = 1; g < 3; ++g) {
+            float least = 1.0e9f, most = 0.0f;
+            for (int fps : kFps) {
+                const Thing& th = things[k];
+                Scene s; s.boxes.push_back(th.b);
+                const Result r = play(s, g, fps);
+                s.then = Vec3(1, 0, 0); s.turnAt = 0.0f;
+                const Result a = play(s, g, fps);
+                s.then = Vec3(0, 0, -1);
+                const Result b = play(s, g, fps);
+                if (g_table)
+                    std::printf("    %-8s %-6s %3d  back %.2f in %.2f s, %d steps  bow %.2f lean %.2f dip %.2f  hand %+.2f  quick %.1f %s @%.2f  held %.2f aside %.2f away %.2f  in %.3f %s\n",
+                                th.n, kGait[g], fps, r.back, r.backTime, r.steps, r.bow, r.lean, r.dip,
+                                r.handOver > 9.0f ? 9.0f : r.handOver, r.quick, r.quickBone.c_str(), r.quickAt, std::max(a.held, b.held), a.away, b.away, r.in, r.what.c_str());
+                least = std::min(least, r.back); most = std::max(most, r.back);
+                wentBack[k][g] = std::max(wentBack[k][g], r.back);
+                char at[64]; std::snprintf(at, sizeof at, "%s, %s, %d fps", th.n, kGait[g], fps);
+                std::snprintf(what, sizeof what, "%s: he keeps his feet and Knockdown is not asked", at);
+                check(!r.fell && r.lost <= 0.0f, what, r.lost + (r.fell ? 10.0f : 0.0f));
+                if (g == 1) {
+                    std::snprintf(what, sizeof what, "%s: one short step back, m", at);
+                    check(r.back > 0.18f && r.back < 0.42f, what, r.back);
+                    std::snprintf(what, sizeof what, "%s: ... in about 0.4 s", at);
+                    check(r.backTime > 0.20f && r.backTime < 0.50f, what, r.backTime);
+                    std::snprintf(what, sizeof what, "%s: the stick is always his", at);
+                    check(std::max(a.held, b.held) <= 1.5f / (float)fps, what, std::max(a.held, b.held));
+                } else {
+                    std::snprintf(what, sizeof what, "%s: thrown back, m", at);
+                    check(r.back > 0.50f && r.back < 0.95f, what, r.back);
+                    std::snprintf(what, sizeof what, "%s: ... on more than one step", at);
+                    check(r.steps >= 2, what, r.steps);
+                    std::snprintf(what, sizeof what, "%s: the stick is his again within 0.45 s", at);
+                    check(std::max(a.held, b.held) < 0.45f, what, std::max(a.held, b.held));
+                }
+                std::snprintf(what, sizeof what, "%s: off along the thing, s after the touch", at);
+                check(a.away >= 0.0f && a.away < (g == 1 ? 0.80f : 1.15f), what, a.away);
+                if (th.low) {
+                    std::snprintf(what, sizeof what, "%s: the trunk goes on over it, rad", at);
+                    check(r.bow > (g == 1 ? 0.18f : 0.30f), what, r.bow);
+                } else {
+                    std::snprintf(what, sizeof what, "%s: it does not go over, rad", at);
+                    check(r.bow < 0.22f, what, r.bow);
+                }
+                std::snprintf(what, sizeof what, "%s: no bone jumps, m/s against the body", at);
+                check(r.quick < 9.0f, what, r.quick);
+                std::snprintf(what, sizeof what, "%s: nothing of him is in it, m", at);
+                check(r.in < 0.05f && r.bodyIn < 0.01f, what, std::max(r.in, r.bodyIn));
+            }
+            std::snprintf(what, sizeof what, "%s, %s: as far back at any frame rate, m", things[k].n, kGait[g]);
+            check(most - least < 0.08f, what, most - least);
+        }
+
+    // ---- and at an angle: along it, on the run
+    for (int k = 0; k < 2; ++k)
+        for (int g = 1; g < 3; ++g)
+            for (float deg : { 45.0f, 60.0f })
+                for (int fps : kFps) {
+                    Scene s = wallAt(deg);
+                    if (k) s.boxes[0] = { Vec3(0, 0.285f, 0.78f), Vec3(30.0f, 0.285f, 0.78f) };
+                    const Result r = play(s, g, fps);
+                    if (g_table)
+                        std::printf("    %-8s %-6s %3d  at %.0f: slowest %.2f of the run, along %.2f  bow %.2f lean %.2f  quick %.1f %s\n",
+                                    things[k].n, kGait[g], fps, deg, r.keep, r.along, r.bow, r.lean, r.quick, r.quickBone.c_str());
+                    char at[64]; std::snprintf(at, sizeof at, "%s at %.0f deg, %s, %d fps", things[k].n, deg, kGait[g], fps);
+                    std::snprintf(what, sizeof what, "%s: he runs on, the slowest of it", at);
+                    check(r.keep > (deg < 50.0f ? 0.60f : 0.75f) && r.lost <= 0.0f, what, r.keep);
+                    std::snprintf(what, sizeof what, "%s: a shoulder at most, rad", at);
+                    check(r.bow < 0.20f && r.lean < 0.20f, what, std::max(r.bow, r.lean));
+                }
+
+    // ---- the only one that puts him down: a sprint on legs that will not catch it
+    for (int fps : kFps)
+        for (int g = 1; g < 3; ++g) {
+            Scene s = wallAt(0.0f);
+            s.start = Vec3(0, 0, -22.0f); s.traction = 0.30f; s.seconds = 12.0f;
+            const Result r = play(s, g, fps);
+            std::snprintf(what, sizeof what, "on ice, %s, %d fps: %s", kGait[g], fps, g == 2 ? "that one puts him down" : "the arms still hold it");
+            check(r.fell == (g == 2), what, r.lost);
+        }
+}
+
 // Straight into Knockdown, without the hands: whoever has none to spare, and
 // what a body looks like in the frames where one owner of the pose gives it to
-// the next.
+// the next. This is what the crowd gets.
+static void testSlamLow() {
+    std::printf("\n[the crowd: a low thing hits low]\n");
+    float far[2], over[2];
+    for (int k = 0; k < 2; ++k) {
+        const Physique body = makePhysique(1.82f, 0.15f);
+        HumanRig rig; rig.build(body.height);
+        Character me; me.init(Vec3(), 0.0f); me.applyPhysique(body);
+        Locomotion loco; loco.init(&rig); loco.reset(me.state());
+        Knockdown fall; fall.init(&rig, 3u); fall.setBody(body);
+        Pose pose; pose.init(rig.skel);
+        const float dt = 1.0f / 60.0f;
+        for (int i = 0; i < 90; ++i) { me.setVelocity(Vec3(0, 0, 5.6f)); me.update(Vec3(0, 0, 1), 2, dt); loco.update(me.state(), dt, pose); }
+        me.setVelocity(Vec3());
+        const Vec3 from = me.state().pos;
+        fall.slam(me, 5.6f, Vec3(0, 0, -1), k ? 0.57f : 3.0f);
+        over[k] = -9.0f;
+        bool fell = false;
+        for (int i = 0; i < 240 && fall.active(); ++i) {
+            me.update(Vec3(), 1, dt); fall.update(dt, me, pose);
+            const Vec3 up = pose.worldPos[(size_t)rig.neck] - pose.worldPos[(size_t)rig.pelvis];
+            if (i > 6) over[k] = std::max(over[k], std::atan2(up.z, up.y));
+            fell = fell || fall.grounded();
+        }
+        far[k] = from.z - me.state().pos.z;
+        check(!fell, k ? "a planter: a stagger" : "a wall: a stagger", fell);
+    }
+    check(far[1] < 0.95f * far[0], "a planter throws him less far back than a wall, m less", far[0] - far[1]);
+    check(over[1] > over[0] + 0.25f, "and the trunk goes over it, rad more", over[1] - over[0]);
+}
+
 static void testSlam() {
     std::printf("\n[no hands: the wall gets all of it]\n");
     struct Legs { const char* n; float traction, hurt; };
@@ -523,6 +709,8 @@ int main(int argc, char** argv) {
     testCar();
     testKerb();
 #ifndef WALLS_BEFORE
+    testHits();
+    testSlamLow();
     testSlam();
 #endif
     testRise();

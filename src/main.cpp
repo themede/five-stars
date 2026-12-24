@@ -114,7 +114,7 @@
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
 //                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up;
 //                 -wallgait 0..2 is how fast)
-//                -walldemo [deg off square] -wallkind 0|1|2 (building, post, bench end)
+//                -walldemo [deg off square] -wallkind 0..4 (building, post, bench end, low and broad, planter)
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -man (default) -woman -select -portrait
@@ -1244,7 +1244,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // the whole of it, to where the ground is clear.
     const bool runDemo = hasFlag(L"-rundemo");
     // `-walldemo [degrees off square]` runs the player into the nearest building and
-    // away again after two seconds; `-wallkind 1` a bollard, `2` the end of a bench;
+    // away again after two seconds; `-wallkind 1` a bollard, `2` the end of a bench,
+    // `3` the broad side of a bench or a table, `4` a planter;
     // `-wallgait <0..2>` how fast.
     const bool wallDemo = hasFlag(L"-walldemo");
     const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || wallDemo || hasFlag(L"-walkdemo");
@@ -3991,6 +3992,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         giveBack(hero, heroVel, heroYield);
         heroWalls.shoved(hero, heroFall, heroVel, heroHit);
         heroWalls.met(crowd.playerInto(), crowd.playerWall());
+        loco.absorbLand(heroWalls.blow());
         for (int i = 0; i < nShove; ++i) {
             giveBack(crowd.actor(i).ctrl, npcVel[i], npcYield[i]);
             if (lengthXZ(npcHit[i]) > 0.05f)

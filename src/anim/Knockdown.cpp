@@ -95,6 +95,7 @@ void Knockdown::reset() {
     m_stagger.reset(0.0f);
     m_mixT = 0.0f;
     m_catch = false;
+    m_over = 0.0f;
 }
 
 float Knockdown::rnd01() {
@@ -231,6 +232,7 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
 
     m_race.setBody(cfg);
     m_race.start(comSpeed);
+    m_over = 0.0f;
     m_stepCycle = 0.0f;
     m_tilt = 0.0f;
     m_tiltVel = 0.0f;
@@ -278,13 +280,18 @@ HitResult Knockdown::slip(Character& body, float strength) {
     return loseFeet(body, strength, 1.0f);
 }
 
-HitResult Knockdown::slam(Character& body, float into, const Vec3& n) {
+HitResult Knockdown::slam(Character& body, float into, const Vec3& n, float top) {
     if (!(into >= cfg.slamSpeed) || m_phase != FallPhase::None) return HitResult::None;
     // What the arms did not take comes back. Sound legs answer it with a step.
-    return hit(body, n * (cfg.mass * (unsteady(body) ? 0.40f : 0.13f) * into), cfg.bodyLength * 0.70f);
+    // It lands as high as the thing is and no higher than the chest. Not under
+    // the knees either: the legs are stopped by it, not taken away.
+    const float at = clampf(0.90f * top, (cfg.sweepHeight + 0.01f) * cfg.bodyLength, 0.70f * cfg.bodyLength);
+    const HitResult r = hit(body, n * (cfg.mass * (unsteady(body) ? 0.40f : 0.13f) * into), at);
+    if (r == HitResult::Stagger)
+        m_over = 1.25f * (1.0f - saturate((top / cfg.bodyLength - 0.36f) / 0.22f)) * saturate(into / 6.0f);
+    return r;
 }
 
-// Legs that will not catch what a sound pair does without a thought.
 bool Knockdown::unsteady(const Character& body) {
     return body.traction() < 0.50f || body.hurtScale() < 0.55f || body.strain() > 0.72f;
 }
@@ -695,8 +702,9 @@ void Knockdown::buildPose(float dt, Pose& pose) {
         // and the whole thing reads as effort rather than as choreography.
         const float lean = saturate(std::fabs(m_tilt) / 0.45f);
         stagger = 1.0f;
-        spine = -0.24f * lean;
-        head = -0.22f * lean;
+        spine = -0.24f * lean + m_over;
+        head = -0.22f * lean - 0.5f * m_over;
+        m_over = damp(m_over, 0.0f, 4.5f, dt);
         armRaise = 0.55f + 0.85f * lean;
         armSpread = 0.55f + 0.55f * lean;
         elbow = 0.65f + 0.35f * lean;
