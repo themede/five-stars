@@ -19,12 +19,13 @@ struct Options {
     std::vector<std::string> names;             // materials and families as typed
     int size = 0, seed = 1;
     int seeds = 0, steps = 5;                   // --seeds N: seeds 1..N; xN: how many values --vary shows
-    bool publish = false, pin = false, light = false, check = false;
+    bool publish = false, pin = false, light = false, check = false, watch = false, grab = false;
     std::string knobs;                          // " -set key=value ..." as setParams reads it
     std::vector<Vary> vary;                     // one knob, or two: columns and rows
     std::string maps;                           // look at these maps instead of baking: game, pin, prev
     std::string base;                           // prev, pin, game; empty: pin if there is one, else prev
     float atU = .5f, atV = .5f;                 // centre of the crop
+    bool close = false;                         // --at was given: --vary shows that crop, not the 2x2 repeat
 };
 
 struct Family { const char* name; std::vector<TileRecipe> tiles; };
@@ -60,6 +61,8 @@ inline bool parse(int argc, char** argv, Options& o) {
         else if (arg == "--pin") o.pin = true;
         else if (arg == "--light") o.light = true;
         else if (arg == "--check") o.check = true;
+        else if (arg == "--watch") o.watch = true;
+        else if (arg == "--grab") o.grab = true;
         else if (arg == "--maps") {
             o.maps = next();
             if (o.maps != "prev" && o.maps != "pin" && o.maps != "game") return fail(arg, "prev, pin or game");
@@ -91,6 +94,7 @@ inline bool parse(int argc, char** argv, Options& o) {
         } else if (arg == "--at") {
             char tail = 0;
             if (sscanf_s(next(), "%f,%f%c", &o.atU, &o.atV, &tail, 1) != 2) return fail(arg, "u,v from 0 to 1, for example 0.25,0.7");
+            o.close = true;
         } else if (!arg.empty() && arg[0] != '-') {
             for (size_t p = 0; p <= arg.size();) {
                 size_t q = arg.find(',', p);
@@ -105,6 +109,7 @@ inline bool parse(int argc, char** argv, Options& o) {
     }
     // What the game gets must come out of the source as it stands.
     if (o.publish && !o.knobs.empty()) { fprintf(stderr, "--export takes no --set: write the value into the material, then export\n"); return false; }
+    if (o.watch && (o.names.empty() || o.check || !o.vary.empty() || o.seeds || o.publish || !o.maps.empty())) { fprintf(stderr, "--watch needs a name and takes --set, --size, --seed and --at\n"); return false; }
     if (!o.maps.empty() && (!o.knobs.empty() || !o.vary.empty() || o.publish)) { fprintf(stderr, "--maps looks at finished files: no --set, --vary or --export\n"); return false; }
     return true;
 }

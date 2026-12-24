@@ -72,14 +72,15 @@ public:
     }
 
     // Maps from a folder with the game's names. `metres` is the tile's period.
-    bool load(const std::string& folder, float metres, std::string& error) {
+    bool load(const std::string& folder, float metres, std::string& error) { return load(folder, metres, m_surface, error); }
+    bool load(const std::string& folder, float metres, SurfaceTexture& to, std::string& error) {
         SurfaceMaps maps;
         if (!findSurfaceMaps(folder, maps, error)) return false;
         // Cloth, skin and hair are seen from a step away, walls from across a
         // street: small tiles get the same stage at a quarter of the size.
         m_scale = metres < .2f ? .25f : 1.f;
         maps.tilesPerMetre = m_scale / metres;
-        return m_surface.load(m_gfx.device(), m_gfx.device(), maps, error);
+        return to.load(m_gfx.device(), m_gfx.device(), maps, error);
     }
     float scale() const { return m_scale; }
     // The line under a sheet that says how big and how far things are.
@@ -108,10 +109,11 @@ public:
         return true;
     }
 
-private:
+protected:
     Window m_win;
     Renderer m_gfx;
     SurfaceTexture m_surface;
+    SurfaceTexture* m_shown = &m_surface;       // what the stage is made of
     GpuMesh m_wall, m_ground, m_ball, m_column, m_cards[3];
     float m_scale = 1;
     bool m_open = false;
@@ -186,7 +188,7 @@ private:
         });
     }
 
-    void draw(const SceneShot& s) {
+    void draw(const SceneShot& s, bool vsync = false) {
         m_win.beginFrame();
         const float aspect = (float)m_win.width() / m_win.height(), tanV = std::tan(s.fov * .5f * DEG2RAD);
         const Vec3 fwd = normalize(s.look - s.eye), right = normalize(cross(Vec3(0, 1, 0), fwd)), up = cross(fwd, right);
@@ -238,7 +240,7 @@ private:
             Material m;
             m.roughness = .8f;
             m_gfx.setMaterial(m);
-            m_gfx.setSurface(&m_surface);
+            m_gfx.setSurface(m_shown);
             for (const GpuMesh* g : { &m_wall, &m_ground, &m_ball, &m_column }) m_gfx.drawStatic(*g, Mat4::identity(), Vec3(1, 1, 1), depthOnly);
             m_gfx.setSurface(nullptr);
             const float card[3] = { .04f, .18f, .80f };
@@ -253,7 +255,7 @@ private:
         m_gfx.beginScenePass();
         m_gfx.drawSky();
         stage(false);
-        m_gfx.present(false, 1 / 60.f);
+        m_gfx.present(vsync, 1 / 60.f);
     }
 };
 
