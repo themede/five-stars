@@ -214,7 +214,9 @@ std::vector<std::string> checkSlotModel(const VehicleDef& d, const VehicleSlot& 
         return { b };
     }
     const float past[6] = { room.lo.x - is.lo.x, is.hi.x - room.hi.x, room.lo.y - is.lo.y, is.hi.y - room.hi.y, room.lo.z - is.lo.z, is.hi.z - room.hi.z };
-    for (int k = 0; k < 6; ++k) if (past[k] > 0.03f) {
+    // Outwards there is air: a spoiler, a bar across the nose. Not much of it,
+    // for what is hit is still the part's box.
+    for (int k = 0; k < 6; ++k) if (past[k] > (s.shut & (1 << k) ? 0.25f : 0.03f)) {
         std::snprintf(b, sizeof b, "%s: %.0f cm past its room, %s", s.name.c_str(), 100.0f * past[k], kSides[k]);
         out.push_back(b);
     }
@@ -333,7 +335,7 @@ std::string pictureOf(const Json& root, const Json& tex, const std::string& dir,
         else name.push_back(uri[i]);
     }
     std::error_code ec;
-    const std::string path = dir + "/" + name;
+    const std::string path = fs::path(dir + "/" + name).lexically_normal().string();
     if (!uri.empty() && uri.compare(0, 5, "data:") && lowered(fs::path(name).extension().string()) == ".png" && fs::exists(path, ec)) return path;
     unread = true;
     return "";

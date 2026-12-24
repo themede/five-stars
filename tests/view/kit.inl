@@ -11,18 +11,32 @@
 //                is held to
 //    kit_one_X   vehicle X of the catalogue close up: from ahead, from behind,
 //                and with all it has standing open
+//    kit_skin    what is in assets/vehicles worn: models and pictures in slots
+//                of six vehicles, then each close up
 //    kit_crash   a hatchback into the edge of a wall at 80 km/h, drawn by its
 //                shell on its lattice. Its bonnet and left front door
 //                are models put in those slots (striped), the rest is
 //                plain panels: they have to go together
 //
 //@src src\game\VehicleShell.cpp
+//@src src\game\VehicleSkin.cpp
+//@src src\render\Gltf.cpp
+//@src src\render\Json.cpp
+//@src src\render\Surface.cpp
 //@src src\game\VehiclePanels.cpp
 //@src src\game\PanelKit.cpp
 //@src src\phys\VehicleLattice.cpp
 // =============================================================================
 #include "../../src/game/VehicleShell.h"
+#include "../../src/game/VehicleSkin.h"
 #include "../../src/phys/VehicleLattice.h"
+
+// The checkout's, found by where its shaders are.
+static std::string kitAssets() {
+    std::string s;
+    for (const wchar_t* c = PM_SHADER_DIR; *c; ++c) s.push_back((char)*c);
+    return s + "../assets/vehicles";
+}
 
 struct KitStage {
     struct Stand { VehicleShell shell; Vec3 at; float turn = 0.0f; int set = 0; };
@@ -30,12 +44,19 @@ struct KitStage {
     struct Look { std::vector<int> sets; Vec3 focus; float dist, height, ang; bool black; };
     std::vector<Look> looks;              // one a shot
     size_t now = 0;
+    VehicleSkins skins;
+    bool dressed = false;                 // what is added wears what is in its folder
 
     Stand& add(const std::string& name, const Vec3& at, int set, float turn = 0.0f) {
         stands.push_back(std::make_unique<Stand>());
         Stand& s = *stands.back();
         const VehicleDef d = vehicleDef(name);
         s.shell.build(d, usualPaint(d));
+        if (dressed) {
+            skins.load(d, kitAssets());
+            skins.dress(s.shell);
+            for (const std::string& n : skins.notes(name)) std::printf("%s\n", n.c_str());
+        }
         s.at = at + Vec3(0.0f, d.cg.y, 0.0f);
         s.turn = turn;
         s.set = set;
@@ -56,8 +77,8 @@ static void kitStage(Scene& sc, std::shared_ptr<KitStage> st) {
         const KitStage::Look& l = st->looks[st->now];
         s.focus = l.focus; s.camDist = l.dist; s.camHeight = l.height; s.camAng = l.ang; s.camSpin = 0.0f;
     };
-    sc.gfxInit = [st](Scene&, Renderer& gfx) { for (auto& s : st->stands) s->shell.upload(gfx); };
-    sc.gfxDone = [st](Scene&, Renderer&) { for (auto& s : st->stands) s->shell.release(); };
+    sc.gfxInit = [st](Scene&, Renderer& gfx) { st->skins.upload(gfx); for (auto& s : st->stands) s->shell.upload(gfx); };
+    sc.gfxDone = [st](Scene&, Renderer&) { for (auto& s : st->stands) s->shell.release(); st->skins.release(); };
     sc.gfxDraw = [st](Scene&, Renderer& gfx, bool shadow) {
         const KitStage::Look& l = st->looks[st->now];
         for (auto& s : st->stands)
@@ -128,6 +149,25 @@ static void sceneKitSide(Scene& sc) {
     }
     // Colour first, then the outlines.
     std::stable_partition(st->looks.begin(), st->looks.end(), [](const KitStage::Look& l) { return !l.black; });
+    kitStage(sc, st);
+}
+
+static void sceneKitSkin(Scene& sc) {
+    auto st = std::make_shared<KitStage>();
+    st->dressed = true;
+    const char* names[2][3] = { { "hatch", "sports", "rally" }, { "box_truck", "tipper", "tractor" } };
+    for (int g = 0; g < 2; ++g) for (int k = 0; k < 3; ++k) st->add(names[g][k], Vec3((k - 1) * (g ? 4.4f : 3.0f), 0, 0), g);
+    for (int k = 0; k < 3; ++k) for (int g = 0; g < 2; ++g) st->add(names[g][k], Vec3(), 2 + 2 * k + g);
+    st->looks.push_back({ { 0 }, Vec3(0, 0.6f, 0), 8.0f, 2.2f, 0.55f, false });
+    st->looks.push_back({ { 1 }, Vec3(0, 1.4f, 0), 12.0f, 3.0f, 0.55f, false });
+    auto close = [&](int set, const Vec3& at, float dist, float height, float ang) { st->looks.push_back({ { set }, at, dist, height, ang, false }); };
+    close(6, Vec3(-0.8f, 0.7f, 0.2f), 3.0f, 1.0f, -HALF_PI + 0.35f);       // the livery from the left ...
+    close(6, Vec3(0.6f, 0.7f, 0.9f), 3.2f, 1.6f, 0.9f);                    // ... and from the right, ahead
+    close(2, Vec3(0.75f, 0.35f, 1.2f), 1.6f, 0.5f, HALF_PI - 0.35f);       // the wheel
+    close(4, Vec3(0, 0.8f, -1.6f), 2.6f, 1.2f, PI - 0.6f);                 // the spoiler
+    close(3, Vec3(1.1f, 1.7f, -1.0f), 3.6f, 1.9f, HALF_PI - 0.5f);         // ribs and dirt
+    close(5, Vec3(1.2f, 1.6f, -1.5f), 4.0f, 2.4f, HALF_PI + 0.45f);        // worn steel
+    close(7, Vec3(1.0f, 0.8f, 0.2f), 3.4f, 1.3f, HALF_PI + 0.3f);          // brushed metal
     kitStage(sc, st);
 }
 
@@ -273,6 +313,7 @@ static bool viewKit(const std::string& name, Scene& sc) {
     if (name == "kit_row") sceneKitRow(sc);
     else if (name == "kit_side") sceneKitSide(sc);
     else if (name == "kit_parts") sceneKitParts(sc);
+    else if (name == "kit_skin") sceneKitSkin(sc);
     else if (name == "kit_crash") sceneKitCrash(sc);
     else if (name.rfind("kit_one_", 0) == 0) sceneKitOne(sc, name.substr(8));
     else return false;
