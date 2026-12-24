@@ -162,6 +162,10 @@ public:
     // a shove and a few short strides: always upright, and the stick stays his.
     HitResult bumped(Character& body, const Vec3& impulse, float height);
     HitResult overSomebody(Character& body, float strength);
+    // Sure of his feet: the player in a jump of his own and for a moment after it.
+    // trip() and slip() are nothing then; a blow (hit, strike, knock) is a blow.
+    void setSure(bool on) { m_sure = on; }
+    bool sure() const { return m_sure; }
 
     // A moving thing arrived: a bumper, a crate, a body. Slow enough and
     // the feet still have a race to run (a parking nudge is a stagger, not
@@ -242,6 +246,7 @@ private:
 
     HumanRig* m_rig = nullptr;
     FallPhase m_phase = FallPhase::None;
+    bool      m_sure = false;
     HeightFn  m_heightFn = nullptr;
     void*     m_heightUser = nullptr;
     HeightFn  m_lidFn = nullptr;

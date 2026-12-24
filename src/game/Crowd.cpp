@@ -1395,7 +1395,7 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
         if (playerLow || m_floor.low(a.entity)) continue;
         bowlInto(player, playerMass, a.ctrl, a.fall, a.phys.height * 0.64f,
                  a.radius + 0.55f, &a);
-        if (playerFall)
+        if (playerFall && !playerFall->sure())
             bowlInto(a.ctrl, a.mass(), player, *playerFall, playerChest,
                      a.radius + playerRadius + 0.25f, nullptr);
     }

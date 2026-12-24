@@ -80,6 +80,7 @@ void Knockdown::setBody(const Physique& p) {
 
 void Knockdown::reset() {
     m_phase = FallPhase::None;
+    m_sure = false;
     m_tilt = m_tiltVel = m_lift = m_crouch = 0.0f;
     m_timer = m_rise = 0.0f;
     m_landing = 0.0f;
@@ -248,7 +249,7 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
 // The support goes and the body does not: `way` is where the feet go, seen from
 // where the body is heading. -1, they are held back; +1, they run on ahead.
 HitResult Knockdown::loseFeet(Character& body, float strength, float way) {
-    if (m_phase != FallPhase::None) return HitResult::None;
+    if (m_phase != FallPhase::None || m_sure) return HitResult::None;
 
     const CharacterState& cs = body.state();
     const float speed = lengthXZ(cs.velocity);
@@ -281,7 +282,7 @@ HitResult Knockdown::slip(Character& body, float strength) {
 }
 
 HitResult Knockdown::slam(Character& body, float into, const Vec3& n, float top) {
-    if (!(into >= cfg.slamSpeed) || m_phase != FallPhase::None) return HitResult::None;
+    if (!(into >= cfg.slamSpeed) || m_phase != FallPhase::None || m_sure) return HitResult::None;
     // What the arms did not take comes back. Sound legs answer it with a step.
     // It lands as high as the thing is and no higher than the chest. Not under
     // the knees either: the legs are stopped by it, not taken away.
@@ -297,7 +298,7 @@ bool Knockdown::unsteady(const Character& body) {
 }
 
 HitResult Knockdown::stumble(Character& body, float rise) {
-    if (m_phase != FallPhase::None) return HitResult::None;
+    if (m_phase != FallPhase::None || m_sure) return HitResult::None;
     const float pace = body.state().speed / std::max(body.config.sprintSpeed, 0.5f);
     if (unsteady(body) || (body.winded() && pace > 0.80f))
         return trip(body, clampf(rise / 0.22f, 0.35f, 1.15f));
@@ -318,7 +319,7 @@ HitResult Knockdown::bumped(Character& body, const Vec3& impulse, float height) 
 
 HitResult Knockdown::overSomebody(Character& body, float strength) {
     if (!cfg.peopleProof) return trip(body, strength);
-    if (m_phase != FallPhase::None) return HitResult::None;
+    if (m_phase != FallPhase::None || m_sure) return HitResult::None;
     body.absorbLand(2.60f + 0.60f * saturate(strength));   // under what costs him the sprint
     return HitResult::Stagger;
 }
