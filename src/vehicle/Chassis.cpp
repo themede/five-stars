@@ -430,16 +430,8 @@ bool Vehicle::rebuildFromDef() {
     spec.frontWeight = 2.0f * m_axle[0].load / std::max(carried, 1.0f);
 
     // Its parts say how it is spread; a def without them is a box.
-    Vec3 I;
-    auto add = [&](const Vec3& c, const Vec3& h, float m) {
-        I += Vec3(sq(h.y) + sq(h.z), sq(h.x) + sq(h.z), sq(h.x) + sq(h.y)) * (m / 3.0f) +
-             Vec3(sq(c.y) + sq(c.z), sq(c.x) + sq(c.z), sq(c.x) + sq(c.y)) * m;
-    };
-    for (const PartDef& p : d.parts) add(p.center - cg, p.half, p.mass);
-    for (int w = 0; w < m_wheelsN; ++w) add(d.wheelAt(w) - cg, Vec3(0.1f, 0.5f, 0.5f) * m_axle[w / 2].tyre.radius, d.axles[(size_t)(w / 2)].wheelMass);
-    if (d.cargo > 0.0f && d.cargoPart() >= 0) add(d.cargoCentre() - cg, d.parts[(size_t)d.cargoPart()].half, d.cargo);
-    if (d.parts.empty()) I = Vec3(sq(d.height) + sq(d.length), sq(d.width) + sq(d.length), sq(d.width) + sq(d.height)) * (spec.mass / 12.0f);
-    m_inertia = I;
+    m_inertia = d.parts.empty() ? Vec3(sq(d.height) + sq(d.length), sq(d.width) + sq(d.length), sq(d.width) + sq(d.height)) * (spec.mass / 12.0f)
+                                : vehicleInertia(d);
     return true;
 }
 
@@ -1163,6 +1155,12 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         const float dShape = tyre.Clong * tyre.Blong *
                              std::cos(tyre.Clong * std::atan(bk)) / (1.0f + bk * bk);
         tyreK[i] = std::max(mu * w.load * dShape, 0.0f) * (r / ref) * r;
+        // But the road may only stop the slip, not throw the wheel out the other
+        // side of it: a light wheel past the peak did, and then a car standing
+        // still pushed against itself with half its weight, a new way every
+        // step. (On the move the seven cars are tuned with it.)
+        const float slipW = std::fabs(w.omega - vLong / r);
+        if (slipW > 1.0e-4f && std::fabs(vLong) < 0.5f && m_drivePedal < 0.05f) tyreK[i] = std::max(tyreK[i], std::fabs(fx) * r / slipW - tyre.inertia / dt);
 
         const float roll = -tyre.rollResist * flatRoll * m_wheelRoll[i] * w.load * r *
                            clampf(w.omega * 2.0f, -1.0f, 1.0f);

@@ -12,6 +12,7 @@
 //      still has and what he has not;
 //    * a truck's air: filled as fast as it must be, eight pushes on the pedal,
 //      the lamp, the springs that come on by themselves [4], [5];
+//    * trucks and a bus on their own lattices, by the same rules;
 //    * every event once; repair() gives back a car that drives to the last bit
 //      like a new one, save() and load() one that goes on breaking where it was;
 //      an undamaged car drives to the last bit as one without any of this;
@@ -68,14 +69,25 @@ struct Scene {
     CarMech mech;
     std::vector<CrashEvent> log;
     explicit Scene(CarKind kind, bool withMech = true) {
-        world.setGround(0.0f);
-        world.addBox(Vec3(0, 1, kWall + 0.5f), Vec3(5, 1, 0.5f));
-        world.build();
-        pw.init(&world, 0);
+        ground();
         car.init(kind, pw);
         car.addSystem(&parts);
         if (withMech) car.addSystem(&mech);
         away();
+    }
+    explicit Scene(const VehicleDef& def) {
+        ground();
+        ok = car.init(def, pw);
+        car.addSystem(&parts);
+        car.addSystem(&mech);
+        away();
+    }
+    bool ok = true;
+    void ground() {
+        world.setGround(0.0f);
+        world.addBox(Vec3(0, 2, kWall + 0.5f), Vec3(5, 2, 0.5f));
+        world.build();
+        pw.init(&world, 0);
     }
     ~Scene() { car.shutdown(); pw.shutdown(); }
     // Off to the side of the wall, with the road free ahead.
@@ -204,7 +216,9 @@ static void testCrashes() {
             check(t < 3600.0f, name + " at 60: the engine is finished within the hour, s", t);
             check(there || t > 40.0f, name + " at 60: ... and not of a sudden later, s", t);
             check(s.count(CrashEventType::EngineDead) == 1, name + " at 60: ... said once", s.count(CrashEventType::EngineDead));
-            check(s.mech.coolant() < 0.02f || ev, name + " at 60: its water is gone, share left", s.mech.coolant());
+            // Smashed where it stands, it has had no time to run dry.
+            for (int i = 0; i < 240 * 600 && s.mech.coolant() >= 0.02f; ++i) s.step();
+            check(s.mech.coolant() < 0.02f || ev, name + " at 60: its water is gone ten minutes on, share left", s.mech.coolant());
         }
         {
             Scene s(kind);
@@ -333,6 +347,40 @@ static void testSteering() {
     check(both > 5.0f, "whole: degrees a second", both);
     check(one > 0.05f * both && one < 0.9f * both, "the left one off: it still turns, but less", one);
     check(std::fabs(none) < 0.05f * both, "both off: it goes straight on", none);
+
+    // Straight on only as long as nothing pushes it. A road falls 2% to its
+    // edge; the front wheels follow and hold nothing, so the car goes down it
+    // as a ball would: a lane (3.65 m) in sqrt(2 d / (g 0.02)) = 6.1 s.
+    std::printf("\na road that falls 2%% to the side, 60 km/h, the driver steering for his lane\n");
+    auto lane = [](CarKind k, bool off, bool esc, float& left) {
+        Vehicle v;
+        v.init(k);
+        v.setEsc(esc);
+        v.setGroundHeightFn([](void*, float x, float) { return -0.02f * x; }, nullptr);
+        v.place(Vec3(), 0.0f);
+        Driver d;
+        d.kmh = 60.0f; d.x = 0.0f;
+        for (int i = 0; i < 240 * 15; ++i) v.update(kDt, d.at(v));
+        ChassisFaults f = v.faults();
+        if (off) { f.tieRod[0] = f.tieRod[1] = true; f.brakeLine[0] = f.brakeLine[1] = 0.0f; }
+        v.setFaults(f);
+        left = 99.0f;
+        d.off = 0.0f;
+        for (int i = 0; i < 240 * 15; ++i) {
+            v.update(kDt, d.at(v));
+            if (left > 90.0f && d.off > 3.65f) left = (float)i * kDt;
+        }
+        return d.off;
+    };
+    for (CarKind k : { CarKind::Sports, CarKind::Hatchback }) {
+        const std::string n = carName(k);
+        float left;
+        check(lane(k, false, false, left) < 0.2f, n + " whole: keeps to it within, m", lane(k, false, false, left));
+        lane(k, true, false, left);
+        check(std::fabs(left / 6.1f - 1.0f) < 0.20f, n + ", rods and front brakes off, no ESC: a lane off after, s (6.1)", left);
+        const float held = lane(k, true, true, left);
+        std::printf("  ..    %s, the same with ESC, which steers with the brakes it has left: off by %.2f m in 15 s\n", n.c_str(), held);
+    }
 }
 
 static void testElectrics() {
@@ -597,6 +645,56 @@ static void testAir() {
 }
 
 // ================================ the cost ===================================
+// The same system on a truck's own lattice. Its radiator stands in its nose and
+// its engine right behind it, so a wall at 60 empties it like a car; the bus has
+// both at the back and a wall in front is none of their business.
+static void testTrucks() {
+    std::printf("\ntrucks and a bus into a wall\n");
+    for (const char* name : { "box_truck", "tipper", "tractor", "bus" }) {
+        const std::string n = name;
+        const VehicleDef d = vehicleDef(n);
+        const bool bus = n == "bus";
+        auto wheels = [](const Scene& s) {
+            int k = 0;
+            for (int i = 0; i < s.car.lat.wheels; ++i) k += !s.car.wheel(i).lost;
+            return k;
+        };
+        auto goes = [](Scene& s) {
+            s.away();
+            const Vec3 from = s.car.car.position();
+            drive(s, 50.0f, 60.0f, [] { return false; });
+            return length(s.car.car.position() - from);
+        };
+        float whole = 0.0f;
+        for (float kmh : { 30.0f, 60.0f }) {
+            Scene s(d);
+            if (!s.ok) { check(false, n + ": it has a lattice", 0.0); break; }
+            if (whole == 0.0f) { Scene fresh(d); whole = goes(fresh); }
+            s.crash(kmh);
+            const std::string at = n + " at " + std::to_string((int)kmh);
+            std::printf("  -- %s, %.0f km/h: %s\n", name, kmh, whatBroke(s.mech).c_str());
+            check(wheels(s) == s.car.lat.wheels, at + ": every wheel is on, of " + std::to_string(s.car.lat.wheels), wheels(s));
+            check(s.mech.air()->springs() == 0.0f, at + ": the air holds, bar", s.mech.air()->pressure(AirBrakes::Park));
+            if (kmh < 45.0f || bus) {
+                check(s.mechEvents() == 0, at + ": nothing mechanical broke, events", s.mechEvents());
+                const float went = goes(s);
+                check(went > 0.95f * whole, at + ": drives on, m in 60 s against " + std::to_string((int)whole) + " whole", went);
+            } else {
+                check(s.mech.broken(MechPart::Radiator) && s.count(CrashEventType::RadiatorLeak) == 1, at + ": the radiator leaks, said once", s.mech.leaking(MechPart::Radiator));
+                s.away();
+                const float t = drive(s, 50.0f, 3600.0f, [&] { return s.count(CrashEventType::EngineDead) > 0; });
+                check(t < 3600.0f && s.count(CrashEventType::EngineDead) == 1, at + ": the engine is finished within the hour, s", t);
+            }
+        }
+        if (!bus) continue;
+        Scene s(d);
+        s.crash(50.0f, true);
+        std::printf("  -- %s, backwards 50 km/h: %s\n", name, whatBroke(s.mech).c_str());
+        check(s.mech.strain(MechPart::Engine) > 0.5f, "bus backwards: its engine takes it, strain", s.mech.strain(MechPart::Engine));
+        check(!s.mech.broken(MechPart::Battery), "bus backwards: its battery amidships does not know, strain", s.mech.strain(MechPart::Battery));
+    }
+}
+
 static void testCost() {
     std::printf("\nwhat it costs\n");
     Scene s(CarKind::Hatchback);
@@ -631,6 +729,7 @@ int main() {
     testElectrics();
     testKeeping();
     testAir();
+    testTrucks();
     testCost();
     std::printf("\n%d failure(s)\n", g_fail);
     return g_fail ? 1 : 0;

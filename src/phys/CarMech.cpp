@@ -128,7 +128,7 @@ void CarMech::attach(CarHybrid& car) {
     const Vehicle& v = car.car;
     for (Part& p : m_part) p = Part();
     for (int l = 0; l < (int)MechLink::Count; ++l)
-        for (int k = 0; k < kMaxWheels; ++k) { m_link[l][k] = false; m_strain[l][k] = 0.0f; }
+        for (int k = 0; k < kMaxWheels; ++k) { m_link[l][k] = false; m_strain[l][k] = m_pull[l][k] = 0.0f; }
     m_prop = m_hurt = m_told[0] = m_told[1] = false;
     m_propStrain = 0.0f;
     m_water = m_oil = m_fuel = Fluid();
@@ -225,7 +225,7 @@ void CarMech::repair(CarHybrid& car) {
 }
 
 // ------------------------------------------------------- reading the lattice --
-void CarMech::look(CarHybrid& car) {
+void CarMech::look(CarHybrid& car, float dt) {
     // Something it leaned on has come off: ask what is left.
     auto see = [&](Spot& s, const std::vector<int>& nodes) {
         if (measure(car, s)) return;
@@ -264,6 +264,10 @@ void CarMech::look(CarHybrid& car) {
 
     const Quat qi = conjugate(car.car.rotation());
     const Vec3 c = car.car.position() - car.body.origin;
+    // The lattice's arms are springs and swing a hub out six centimetres and
+    // back; steel ones do not. What stays is what pulls on a link, as it is
+    // what bends a wheel (CarHybrid::updateWheels).
+    const float settle = std::min(1.0f, dt / 0.05f);
     for (int k = 0; k < car.lat.wheels; ++k) {
         const int hub = car.lat.hubIn[k];
         if (hub < 0) continue;
@@ -288,8 +292,10 @@ void CarMech::look(CarHybrid& car) {
         const bool has[] = { ax.driven, ax.steer != 0.0f, true };
         for (int l = 0; l < (int)MechLink::Count; ++l) {
             if (!has[l]) continue;
-            m_strain[l][k] = std::max(m_strain[l][k], s[l]);
-            if (s[l] >= 1.0f && !m_link[l][k]) failLink(car, (MechLink)l, k);
+            float& now = m_pull[l][k];
+            now = s[l] > 50.0f ? s[l] : now + (s[l] - now) * settle;
+            m_strain[l][k] = std::max(m_strain[l][k], now);
+            if (now >= 1.0f && !m_link[l][k]) failLink(car, (MechLink)l, k);
         }
     }
 
@@ -452,7 +458,7 @@ void CarMech::beforeStep(CarHybrid& car, float dt) {
 }
 
 void CarMech::afterStep(CarHybrid& car, float dt) {
-    if (car.latticeAwake()) look(car);
+    if (car.latticeAwake()) look(car, dt);
     run(car, dt);
 }
 

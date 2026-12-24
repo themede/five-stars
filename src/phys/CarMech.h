@@ -113,7 +113,7 @@ private:
 
     void aim(const CarHybrid& car, Spot& s, const std::vector<int>& nodes, const Vec3& at, const Vec3& half);
     bool measure(const CarHybrid& car, Spot& s) const;
-    void look(CarHybrid& car);
+    void look(CarHybrid& car, float dt);
     void strainPart(CarHybrid& car, MechPart p, float strain);
     void fail(CarHybrid& car, MechPart p);
     void failLink(CarHybrid& car, MechLink l, int wheel);
@@ -127,6 +127,7 @@ private:
     Part  m_part[(int)MechPart::Count];
     bool  m_link[(int)MechLink::Count][kMaxWheels] = {};
     float m_strain[(int)MechLink::Count][kMaxWheels] = {};
+    float m_pull[(int)MechLink::Count][kMaxWheels] = {};      // the strain now, its ringing taken out
     bool  m_prop = false;
     float m_propStrain = 0.0f;
     Fluid m_water, m_oil, m_fuel;
