@@ -99,6 +99,13 @@ public:
     // sports car's 9; side on into a post at 30, 7.5 to 12 beside it and at
     // most 6.3 on the far side, where the glass stays in.
     float burstJerk = 7.5f;
+    // ... or how far its frame has gone out of true, m between any two of its
+    // corners, and stayed there: tempered glass does not bend with it, but it
+    // does ride out a body that springs back, in its rubber. Over six vehicles
+    // in walls and posts at 30 to 80 a body springs past 40 mm for up to
+    // 130 ms and is back; one that is bent stays past it.
+    float burstBend = 0.04f;
+    float burstBendTime = 0.15f;          // s
     float lampBend = 0.015f, lampJerk = 8.0f;        // a side of its triangle, m; m/s
     // What each has been through at worst so far, whether it broke or not.
     float glassStretch(int part) const;
@@ -124,6 +131,7 @@ private:
         // Swinging, asleep: about the line p + u, body axes. Angles from where
         // it was handed over.
         bool  slides = false;             // on rails, along u: ang and vel are metres, inertia its mass
+        int   cut = 0;                    // of its bolts' beams, last step
         bool  bolted = false;             // held at more than a line can hold, by nothing that opens
         bool  swings = false, resting = false;
         Vec3  p, u;
@@ -143,6 +151,7 @@ private:
         float stretch = 0.0f, jerk = 0.0f;
         int carrier = -1;                 // the item it sits in, -1 the body
         int from = -1;                    // the node of its frame that took the worst of it
+        float bentFor = 0.0f;             // s its frame has been out of true
     };
     struct Lamp {
         int part = -1, lamp = -1;
@@ -167,6 +176,7 @@ private:
     bool opposes(const Item& it, const Beam& bm, const Vec3& p, const Vec3& u, float open) const;
     int  itemAt(int part) const;                    // its own item, or what carries it; -1 the body
     void loosen(CarHybrid& car, Item& it);
+    bool byOneEnd(CarHybrid& car, Item& it);
     void letSwing(CarHybrid& car, Item& it);        // its beams from then on
     void leave(CarHybrid& car, Item& it, bool tell);
     void wheelOff(CarHybrid& car, int k, bool tell);
@@ -174,7 +184,7 @@ private:
     void pushWheels();
     void addPane(CarHybrid& car, int part);
     void addLamp(CarHybrid& car, int part);
-    void watch(CarHybrid& car);                     // glass and lamps, lattice awake
+    void watch(CarHybrid& car, float dt);                     // glass and lamps, lattice awake
     void watchPieces(CarHybrid& car);               // glass that left with its door
     void settlePieces(float dt);
     void breakPane(CarHybrid& car, Pane& p, const Vec3* at = nullptr);
@@ -214,7 +224,6 @@ private:
     int  m_wheelGroup[kMaxWheels];        // the rigid group each wheel uses, kept for the next time
     bool m_awake = false;                 // the lattice, last step
     bool m_anyLoose = false;
-    int  m_broken = 0;                    // beams torn up to the last step
     Vec3 m_pv, m_pw;                      // the car's speeds last step
 };
 

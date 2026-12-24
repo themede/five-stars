@@ -156,7 +156,10 @@ public:
     // rigid body: what a panel swinging on it does to it.
     void pushAsleep(const Vec3& lin, const Vec3& ang);
 
-    // Calm: every node within calmSpeed of the rigid motion for sleepAfter, and
+    // Calm: every node within calmSpeed of the rigid motion for sleepAfter (or,
+    // on a car that stands, not a millimetre from its place all that time: a
+    // node pinched in crushed metal between two beams that only push has a
+    // speed at the end of every sub step and goes nowhere), and
     // nothing touching (or the car standing still). Then it sleeps.
     float calmSpeed = 0.05f;     // m/s
     float sleepAfter = 0.25f;    // s
@@ -199,6 +202,9 @@ private:
     Vec3  m_propForce;                 // unheld() as it fell asleep
     int   m_propOff = 0;               // steps running that it has been different
     float m_calm = 0.0f;
+    std::vector<Vec3> m_stood;   // where its nodes were when it last stirred, body axes
+    float m_stoodFor = 0.0f;
+    bool  stirred();             // has any gone a millimetre from there?
 
     std::vector<Vec3>    m_rest;       // body axes, about the centre of mass: what it sleeps as
     std::vector<Vec3>    m_factory;    // the same, as it left the factory

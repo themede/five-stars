@@ -526,7 +526,7 @@ void CarHybrid::sleepNow(float jump) {
     lastSleepJump = jump;
     body.sleep();
     m_awake = false;
-    m_calm = 0.0f;
+    m_calm = m_stoodFor = 0.0f;
     ++sleeps;
     // Standing, and its wheels do not carry all of it: something under the
     // body does, and that is the lattice's contact, which has just gone to
@@ -599,6 +599,18 @@ void CarHybrid::beforeStep(float dt) {
     }
 }
 
+bool CarHybrid::stirred() {
+    const Quat qi = conjugate(m_q);
+    const Vec3 cl = m_c - body.origin;
+    bool moved = m_stoodFor == 0.0f || m_stood.size() != body.x.size();
+    if (moved) m_stood.resize(body.x.size());
+    for (size_t i = 0; i < m_stood.size() && !moved; ++i)
+        moved = m_inCar[i] && !m_loose[i] && lengthSq(rotate(qi, body.x[i] - cl) - m_stood[i]) > sq(0.001f);
+    if (!moved) return false;
+    for (size_t i = 0; i < m_stood.size(); ++i) m_stood[i] = rotate(qi, body.x[i] - cl);
+    return m_stoodFor > 0.0f;      // the first look only takes the picture
+}
+
 void CarHybrid::afterStep(float dt) {
     if (!m_world) return;
     // Something woke it during the step (a body that came close): it has
@@ -615,7 +627,9 @@ void CarHybrid::afterStep(float dt) {
         // cut out of the lattice (CarParts) such a car stays awake.
         if (allowSleep && !lost && internal < calmSpeed && (!touching || still)) m_calm += dt;
         else m_calm = 0.0f;
+        m_stoodFor = allowSleep && !lost && still && internal >= calmSpeed && !stirred() ? m_stoodFor + dt : 0.0f;
         if (m_calm >= sleepAfter) sleepNow(internal);
+        else if (m_stoodFor >= sleepAfter) sleepNow(0.001f / sleepAfter);
     }
     if (!m_awake) {
         m_c = car.position();
