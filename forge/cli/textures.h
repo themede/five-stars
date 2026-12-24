@@ -20,6 +20,7 @@
 #include "tex_pictures.h"
 #include "tex_store.h"
 #include "tex_scene.h"
+#include "tex_check.h"
 #include <charconv>
 
 namespace tex {
@@ -27,7 +28,8 @@ namespace tex {
 struct Options {
     std::vector<std::string> names;             // materials and families as typed
     int size = 0, seed = 1;
-    bool publish = false, pin = false, light = false;
+    bool publish = false, pin = false, light = false, check = false;
+    std::string maps;                           // look at these maps instead of baking: game, pin, prev
     std::string base;                           // prev, pin, game; empty: pin if there is one, else prev
     float atU = .5f, atV = .5f;                 // centre of the crop
 };
@@ -58,6 +60,11 @@ inline bool parse(int argc, char** argv, Options& o) {
         if (arg == "--export") o.publish = true;
         else if (arg == "--pin") o.pin = true;
         else if (arg == "--light") o.light = true;
+        else if (arg == "--check") o.check = true;
+        else if (arg == "--maps") {
+            o.maps = next();
+            if (o.maps != "prev" && o.maps != "pin" && o.maps != "game") return fail(arg, "prev, pin or game");
+        }
         else if (arg == "--size") { if (!wholeNumber(next(), o.size) || !tileSizeValid(o.size)) return fail(arg, "a power of two from 64 to 2048"); }
         else if (arg == "--seed") { if (!wholeNumber(next(), o.seed) || o.seed < 0 || o.seed > 65535) return fail(arg, "an integer from 0 to 65535"); }
         else if (arg == "--base") {
@@ -104,14 +111,6 @@ inline bool choose(const Options& o, std::vector<TileRecipe>& out) {
     return true;
 }
 
-// Mean colour in linear light, back in sRGB 0..255: what the game divides a
-// tinted material by.
-inline Vec3 meanColour(const Image& c) {
-    double sum[3] = {};
-    for (size_t i = 0; i < c.px.size(); i += 3) for (int k = 0; k < 3; ++k) sum[k] += std::pow(c.px[i + k] / 255.0, 2.2);
-    auto back = [&](double s) { return (float)(255 * std::pow(s / (c.px.size() / 3.0), 1 / 2.2)); };
-    return Vec3(back(sum[0]), back(sum[1]), back(sum[2]));
-}
 inline float meanOf(const Image& m) {
     double s = 0;
     for (uint8_t v : m.px) s += v;
@@ -151,7 +150,7 @@ inline Image diffSheet(const TileMaps& was, const TileMaps& now, const Options& 
     return sh.compose();
 }
 
-inline Image tileSheet(const TileMaps& m, const Options& o, const std::string& title) {
+inline Image tileSheet(const TileMaps& m, const Options& o, const std::string& title, const Checked& c) {
     Sheet sh;
     sh.cols = 3;
     sh.tileW = sh.tileH = 512;
@@ -167,7 +166,9 @@ inline Image tileSheet(const TileMaps& m, const Options& o, const std::string& t
     sh.add(resized(m.normal, n, n), "NormalDX");
     sh.add(resized(m.roughness, n, n), "Roughness");
     sh.add(resized(m.occlusion, n, n), "Ambient occlusion");
+    addPictures(sh, m, c.found, n);
     sh.notes.push_back(describe(m));
+    addLines(sh, c.report);
     return sh.compose();
 }
 
@@ -264,11 +265,41 @@ inline bool quickLight(Scene& scene, const std::string& scratch, const TileMaps&
     return false;
 }
 
+// The maps to look at: a fresh bake, or the ones named by --maps. False with
+// an empty error: there are none, go on without this material.
+inline bool obtain(const TileRecipe& recipe, const Options& o, const std::string& dir, Baked& out, std::string& error) {
+    if (o.maps.empty()) return bake(recipe, o.size ? o.size : recipe.size, o.seed, out, error);
+    const std::string from = o.maps == "game" ? gameDir(recipe.name) : slotDir(dir, o.maps.c_str(), o.seed);
+    return !from.empty() && readMaps(from, out.maps);
+}
+
+// --check: numbers alone, no pictures. Exit code 2 when something fails.
+inline int checkOnly(const Options& o, const std::vector<TileRecipe>& chosen, const std::string& root) {
+    std::vector<Checked> all;
+    for (const TileRecipe& recipe : chosen) {
+        Baked b;
+        std::string error;
+        if (!obtain(recipe, o, root + "\\" + recipe.name, b, error)) {
+            if (error.empty()) { printf("%-16s no %s maps\n", recipe.name, o.maps.c_str()); continue; }
+            fprintf(stderr, "%s: %s\n", recipe.name, error.c_str());
+            return 1;
+        }
+        all.push_back(check(recipe, b, o.maps != "game"));
+    }
+    const std::string text = table(all), path = root + "\\checks.txt";
+    printf("%s", text.c_str());
+    writeText(path, text);
+    printf("table: %s\n", shortPath(path).c_str());
+    for (const Checked& c : all) if (c.report.worst() == kFail) return 2;
+    return 0;
+}
+
 inline int look(const Options& o) {
     std::vector<TileRecipe> chosen;
     if (!choose(o, chosen)) return 1;
     const bool each = !o.names.empty();
     const std::string root = outDir("textures");
+    if (o.check) return checkOnly(o, chosen, root);
     Scene scene;
     Sheet sheet, four, day, distant;
     four.cols = day.cols = distant.cols = sheet.cols = std::min(4, std::max(1, (int)chosen.size()));
@@ -276,27 +307,27 @@ inline int look(const Options& o) {
     day.tileW = distant.tileW = 512;
     day.tileH = distant.tileH = 512 * 500 / 760;
     for (const TileRecipe& recipe : chosen) {
-        const int n = o.size ? o.size : recipe.size;
-        const double start = forge::now();
-        TileMaps maps;
+        const std::string dir = root + "\\" + recipe.name;
+        Baked b;
         std::string error;
-        if (!bakeTile(recipe, n, o.seed, maps, error)) {
+        if (!obtain(recipe, o, dir, b, error)) {
+            if (error.empty()) { printf("%-16s no %s maps\n", recipe.name, o.maps.c_str()); continue; }
             fprintf(stderr, "%s: %s\n", recipe.name, error.c_str());
             return 1;
         }
-        const double baked = forge::now() - start;
+        const TileMaps& maps = b.maps;
         if (o.publish) {
-            const std::string dir = ROOT + "\\assets\\materials\\" + recipe.name;
-            mkdirs(dir);
-            if (!maps.write(dir)) {
-                fprintf(stderr, "could not write maps to %s\n", dir.c_str());
+            const std::string to = ROOT + "\\assets\\materials\\" + recipe.name;
+            mkdirs(to);
+            if (!maps.write(to)) {
+                fprintf(stderr, "could not write maps to %s\n", to.c_str());
                 return 1;
             }
         }
-        char caption[128];
-        snprintf(caption, sizeof caption, "%s  %.4g m  %d px", recipe.name, recipe.metres, n);
-        printf("%-40s  seed %d  %.2fs%s\n", caption, o.seed, baked, o.publish ? "  exported" : "");
-        maps.lit = litFromMaps(maps);
+        char caption[128], cost[32];
+        snprintf(caption, sizeof caption, "%s  %.4g m  %d px", recipe.name, recipe.metres, maps.color.w);
+        snprintf(cost, sizeof cost, "%.2fs", b.wall);
+        printf("%-40s  seed %d  %s%s\n", caption, o.seed, o.maps.empty() ? cost : (o.maps + " maps").c_str(), o.publish ? "  exported" : "");
         sheet.add(repeats(maps.lit, 2, sheet.tileW), caption);
         four.add(repeats(maps.lit, 4, four.tileW), caption);
         std::vector<Image> lit;
@@ -305,19 +336,27 @@ inline int look(const Options& o) {
             if (o.light) { day.add(lit[0], recipe.name); distant.add(lit[4], recipe.name); }
             continue;
         }
-        const std::string dir = root + "\\" + recipe.name;
         mkdirs(dir);
-        const Kept kept = keepAndCompare(dir, maps, recipe.name, o);
+        Kept kept;
+        if (o.maps.empty()) kept = keepAndCompare(dir, maps, recipe.name, o);
+        else kept.now = o.maps == "game" ? gameDir(recipe.name) : slotDir(dir, o.maps.c_str(), o.seed);
+        const Checked checked = check(recipe, b, o.maps != "game");
+        std::string numbers = std::string(caption) + "\n";
+        for (const CheckLine& l : checked.report.lines) {
+            numbers += lineOf(l) + "\n";
+            if (chosen.size() == 1 || l.level >= kWarn) printf("  %s\n", lineOf(l).c_str());
+        }
         for (const std::string& l : kept.lines) printf("  %s\n", l.c_str());
-        if (!writePng(dir + "\\sheet.png", tileSheet(maps, o, caption)) ||
+        if (!writePng(dir + "\\sheet.png", tileSheet(maps, o, caption, checked)) ||
             !writePng(dir + "\\crop.png", crop(maps.lit, o.atU, o.atV, 1024, 1024)) ||
-            !writePng(dir + "\\repeat.png", repeats(maps.lit, 4, 1536))) return 1;
+            !writePng(dir + "\\repeat.png", repeats(maps.lit, 4, 1536)) ||
+            !writeText(dir + "\\numbers.txt", numbers)) return 1;
         if (o.light && !lightSheets(scene, dir, kept, recipe.metres, caption, lit)) return 1;
         if (o.light) { day.add(lit[0], recipe.name); distant.add(lit[4], recipe.name); }
-        printf("  sheet: %s   (crop.png 1:1, repeat.png 4x4 beside it)\n", shortPath(dir + "\\sheet.png").c_str());
+        printf("  checks: %s   sheet: %s\n", countsOf(checked.report).c_str(), shortPath(dir + "\\sheet.png").c_str());
         fflush(stdout);
     }
-    if (each && chosen.size() == 1) return 0;
+    if ((each && chosen.size() == 1) || sheet.tiles.empty()) return 0;
     sheet.notes.push_back("Seed " + std::to_string(o.seed) + "   /   2x2 repeats");
     const std::string path = root + "\\sheet.png";
     if (!writePng(path, sheet.compose()) || !writePng(root + "\\repeat.png", four.compose())) return 1;
