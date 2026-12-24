@@ -1207,7 +1207,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const int  touchDemo = hasFlag(L"-touchdemo") ? (int)flagValue(L"-touchdemo", 1.0f) : 0;
     // `-rundemo [degrees]` runs the player through what a stick does: a jog with a
     // corner each way and back, the same at a sprint, and a stop. The degrees turn
-    // the whole of it, to where the ground is clear.
+    // the whole of it, to where the ground is clear. With `-sides [s]` it is left and
+    // right instead, every s seconds: walked, jogged, sprinted.
     const bool runDemo = hasFlag(L"-rundemo");
     const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
@@ -2676,6 +2677,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // Ends about where it began, short of the benches and the bollards.
             moveDir = leg < 0.0f ? Vec3() : leg < 1.3f ? fwd : leg < 2.0f ? side * -1.0f : leg < 2.6f ? fwd
                     : leg < 3.3f ? side : leg < 5.1f ? fwd * -1.0f : Vec3();
+            // `-sides [s]`: left and right instead, changing every s seconds -
+            // walked, jogged, sprinted, five seconds each with a stop between.
+            // With `-aim` or a raised gun that is a side step.
+            if (hasFlag(L"-sides")) {
+                const float every = std::max(0.1f, flagValue(L"-sides", 0.6f));
+                const float into = walkTime - 0.5f, part = std::fmod(std::max(0.0f, into), 5.0f);
+                gait = std::min(2, (int)(std::max(0.0f, into) / 5.0f));
+                moveDir = into < 0.0f || part > 4.2f ? Vec3()
+                        : side * (((int)(part / every) & 1) ? 1.0f : -1.0f);
+            }
             if (walkTime >= 15.0f) demo = false;
         } else if (demo && walkDemo && !selecting) {
             // Exercise normal controller inputs, including coasting into a stop.
@@ -4664,6 +4675,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.lockOrbit(camState.yaw + PI + 0.85f, 0.06f);
         } else if (runDemo && demo && faceCam && !driving) {
             // From one side of the street, whichever way he turns.
+            cam.setAim(0.0f, 1.0f);             // with -aim the legs stay in the picture
             cam.bobScale = 0.0f;
             cam.focusHeight = 0.95f;
             cam.focusLift = 0.0f;
