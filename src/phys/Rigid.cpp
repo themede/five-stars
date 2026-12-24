@@ -17,6 +17,8 @@ float rigidVolume(const RigidBody& b) {
     case RigidShapeKind::Capsule: return PI * b.radius * b.radius * (2.0f * b.half.y) +
                                          4.0f / 3.0f * PI * b.radius * b.radius * b.radius;
     case RigidShapeKind::Box:     return 8.0f * b.half.x * b.half.y * b.half.z;
+    case RigidShapeKind::Hull:
+    case RigidShapeKind::Compound: return b.shapes ? b.shapes->volume : 0.0f;
     }
     return 0.0f;
 }
@@ -46,6 +48,13 @@ void rigidSetMass(RigidBody& b, float m) {
         I = Vec3(m / 3.0f * (h.y * h.y + h.z * h.z), m / 3.0f * (h.x * h.x + h.z * h.z),
                  m / 3.0f * (h.x * h.x + h.y * h.y));
         break;
+    }
+    case RigidShapeKind::Hull:
+    case RigidShapeKind::Compound: {
+        // Its own floor: a crumb of glass weighs two grams and still tumbles.
+        const Vec3 k = b.shapes ? b.shapes->inertia * m : Vec3(1, 1, 1);
+        b.invI = Vec3(1.0f / std::max(k.x, 1.0e-9f), 1.0f / std::max(k.y, 1.0e-9f), 1.0f / std::max(k.z, 1.0e-9f));
+        return;
     }
     }
     b.invI = Vec3(1.0f / std::max(I.x, 1.0e-6f), 1.0f / std::max(I.y, 1.0e-6f),
@@ -139,6 +148,7 @@ static inline Vec3 rotVec(Quat q) {
 void RigidSet::clear() {
     m_bodies.clear(); m_joints.clear(); m_memo.clear(); m_jpose.clear();
     m_groupBodies.clear(); m_groupJoints.clear(); m_groupCand.clear(); m_groupShapes.clear();
+    m_groupReports.clear();
     m_free.clear();
 }
 
@@ -147,6 +157,7 @@ int RigidSet::newGroup() {
     m_groupJoints.emplace_back();
     m_groupCand.emplace_back();
     m_groupShapes.emplace_back();
+    m_groupReports.emplace_back();
     return (int)m_groupBodies.size() - 1;
 }
 
@@ -246,6 +257,18 @@ static void bodyBounds(const RigidBody& b, Vec3& lo, Vec3& hi) {
                  std::fabs(ax.y) * b.half.x + std::fabs(ay.y) * b.half.y + std::fabs(az.y) * b.half.z,
                  std::fabs(ax.z) * b.half.x + std::fabs(ay.z) * b.half.y + std::fabs(az.z) * b.half.z);
         break;
+    }
+    case RigidShapeKind::Hull:
+    case RigidShapeKind::Compound: {
+        if (!b.shapes) break;
+        const Vec3 m = (b.shapes->lo + b.shapes->hi) * 0.5f, h = (b.shapes->hi - b.shapes->lo) * 0.5f;
+        const Vec3 ax = rotate(b.q, Vec3(1, 0, 0)), ay = rotate(b.q, Vec3(0, 1, 0)), az = rotate(b.q, Vec3(0, 0, 1));
+        const Vec3 c = b.x + ax * m.x + ay * m.y + az * m.z;
+        e = Vec3(std::fabs(ax.x) * h.x + std::fabs(ay.x) * h.y + std::fabs(az.x) * h.z,
+                 std::fabs(ax.y) * h.x + std::fabs(ay.y) * h.y + std::fabs(az.y) * h.z,
+                 std::fabs(ax.z) * h.x + std::fabs(ay.z) * h.y + std::fabs(az.z) * h.z);
+        lo = c - e; hi = c + e;
+        return;
     }
     }
     lo = b.x - e; hi = b.x + e;

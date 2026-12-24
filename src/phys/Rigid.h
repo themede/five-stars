@@ -19,14 +19,14 @@
 //  version projected positions, XPBD style, like the soft bodies; resting
 //  boxes rocked and a hand on the ground crawled - see STATUS.md, stage F2.)
 //
-//  Shapes are kept to three, because three is what bodies and debris need: a
-//  sphere, a capsule (along the body's local Y), and a box. A box against a
-//  box (another body, a kerb, a step) gets the real face contact by separating
-//  axes and clipping; anything else samples spheres - corners for a box, ends
-//  and middle for a capsule - against the surface.
+//  Most bodies are one simple shape: a sphere, a capsule (along the body's
+//  local Y) or a box, and those stay as cheap as they were. Anything else - a
+//  shard, a table, a bracket - is a Compound: a shared list of convex pieces,
+//  hulls among them, made by makeBody() (Hull.h).
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <memory>
 #include <vector>
 #include "../core/Math.h"
 #include "Static.h"
@@ -34,8 +34,34 @@
 namespace pm {
 
 class SoftBody;
+struct Hull;
 
-enum class RigidShapeKind : uint8_t { Sphere, Capsule, Box };
+// Compound is a body's only: its shapes are in RigidBody::shapes. Hull is a
+// piece's only: a body that is one hull is a Compound of one.
+enum class RigidShapeKind : uint8_t { Sphere, Capsule, Box, Hull, Compound };
+
+// One convex piece of a body, placed in the body's axes.
+struct RigidShape {
+    RigidShapeKind kind = RigidShapeKind::Box;
+    uint8_t material = 0;                   // PhysMaterial.h; 0 = the body's
+    int16_t piece = -1;                     // whose it is: comes back in contacts and queries
+    Vec3  c;                                // centre
+    Quat  q = Quat::identity();
+    Vec3  half = Vec3(0.1f, 0.1f, 0.1f);    // box; capsule: half.y = half length
+    float radius = 0.0f;                    // sphere, capsule
+    std::shared_ptr<const Hull> hull;       // hull: corners about c, turned by q
+    float reach = 0.0f;                     // the farthest point from c
+};
+
+// The pieces of a body, shared by every body like it. Never changed once made.
+struct RigidShapes {
+    std::vector<RigidShape> list;
+    Vec3  lo, hi;                           // bounds in the body's axes
+    float reach = 0.0f;                     // the farthest point from the centre of mass
+    float thin = 0.0f;                      // half the smallest width of the thinnest piece
+    float volume = 0.0f;                    // m^3
+    Vec3  inertia = Vec3(1, 1, 1);          // principal moments per kilogram, m^2
+};
 
 struct RigidBody {
     // ---- state ----
@@ -46,7 +72,9 @@ struct RigidBody {
     Vec3  invI = Vec3(1, 1, 1);             // inverse principal inertia, local axes
     // ---- shape ----
     RigidShapeKind shape = RigidShapeKind::Box;
-    Vec3  half = Vec3(0.1f, 0.1f, 0.1f);   // box half extents; capsule: half.y = half length
+    // Box half extents; capsule: half.y = half length; Compound: half the size
+    // of a box round the centre of mass that holds all of it.
+    Vec3  half = Vec3(0.1f, 0.1f, 0.1f);
     float radius = 0.05f;                   // sphere / capsule radius
     // ---- surface ----
     float friction = 0.6f;
@@ -55,7 +83,16 @@ struct RigidBody {
     // is a patch, not a point, and a ball, a capsule limb or a head on the
     // ground stops rolling and spinning in place because of it.
     float rolling = 0.005f;
+    // PhysMaterial.h. 0: the three numbers above are the surface. Anything
+    // else: the table's are, and these are not looked at.
     uint8_t material = 0;
+    int16_t piece = -1;                     // of a body that is one simple shape: see RigidShape::piece
+    // ---- several pieces, or a hull (shape == Compound) ----
+    std::shared_ptr<const RigidShapes> shapes;
+    // Where the axes the thing was modelled in are, in the body's own (which
+    // are its principal axes about its centre of mass).
+    Vec3  modelAt;
+    Quat  modelQ = Quat::identity();
     // ---- bookkeeping ----
     int   group = -1;                       // jointed set; bodies in one group do not collide
     int   user = -1;
@@ -73,6 +110,12 @@ struct RigidBody {
     Vec3 toWorld(const Vec3& local) const { return x + rotate(q, local); }
     Vec3 pointVel(const Vec3& world) const { return v + cross(w, world - x); }
     Mat4 matrix() const { return matFromQuatPos(q, x); }
+    Vec3 modelPos() const { return x + rotate(q, modelAt); }
+    Quat modelRot() const { return q * modelQ; }
+    void placeModel(const Vec3& pos, const Quat& rot) {
+        q = normalize(rot * conjugate(modelQ));
+        x = pos - rotate(q, modelAt);
+    }
     float mass() const { return invMass > 0.0f ? 1.0f / invMass : 0.0f; }
 };
 
@@ -145,6 +188,24 @@ struct RigidContact {
     float rolling = 0.0f;                   // m
     float vn0 = 0.0f;                       // normal speed when found (< 0 closing)
     float friction = 0.5f, restitution = 0.0f;
+    float sumN = 0.0f;                      // normal impulse over the whole outer step
+    Vec3  sumT;                             // friction impulse over it, on a (world)
+    int16_t pieceA = -1, pieceB = -1;       // RigidShape::piece of the two
+    uint8_t matA = 0, matB = 0;
+};
+
+// What one point of contact did over the last outer step, for whoever listens
+// to it: a sound, a scratch, a load on the nails of a crate.
+struct ContactReport {
+    int   a = -1, b = -1;                   // bodies; b = -1: the static world
+    int   shape = -1;                       // static shape, -1 the ground (only if b = -1)
+    int16_t pieceA = -1, pieceB = -1;       // RigidShape::piece
+    uint8_t matA = 0, matB = 0;
+    Vec3  p, n;                             // where (world), and out of b into a
+    float impulse = 0.0f;                   // N s along n, on a (and back on b)
+    Vec3  friction;                         // N s across, on a
+    float approach = 0.0f;                  // m/s it was closing at when found, 0 if it was not
+    float slide = 0.0f;                     // m/s across, at the end of the step
 };
 
 class RigidSet {
@@ -171,6 +232,10 @@ public:
     void applyImpulse(int body, const Vec3& impulse, const Vec3& worldPoint);
     void groupBounds(int g, float reach, Vec3& lo, Vec3& hi) const;
     float groupCost(int g) const;
+    // The contacts that pushed in the last outer step group g was awake for,
+    // held by the group of ContactReport::a. Read them between steps
+    // (PhysStepHook::afterStep), all groups to see all of them.
+    const std::vector<ContactReport>& contacts(int g) const { return m_groupReports[(size_t)g]; }
 
     // ---- stepping, per island (called by PhysWorld) ------------------------
     // Contact candidates against the static world for every body of a group.
@@ -234,7 +299,7 @@ private:
     struct Cand { int body; int shape; };   // shape -1 = ground
     // The contact points a body ended last step with, for the warm start.
     struct ContactMemo {
-        static const int kMax = 12;
+        static const int kMax = 24;
         struct Point { int other; Vec3 la; float lambdaN; Vec3 jt; Vec3 jr; };
         int n = 0;
         uint32_t used = 0;                   // matched this step
@@ -254,6 +319,7 @@ private:
     std::vector<std::vector<int>> m_groupJoints;
     std::vector<std::vector<Cand>> m_groupCand;
     std::vector<std::vector<int>>  m_groupShapes;   // query scratch, one per group
+    std::vector<std::vector<ContactReport>> m_groupReports;
     std::vector<int> m_free;
 };
 
