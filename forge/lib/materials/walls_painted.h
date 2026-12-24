@@ -78,7 +78,7 @@ struct PaintedIron {
     PaintedIron(Tile spec, int size, int s) : seed(s), L(spec.metres), scratch(size) {
         std::fill(scratch.v.begin(), scratch.v.end(), -.01f);
         for (int i = 0; i < 12; ++i)
-            kit::stroke(scratch, L, L*fr(.382f*i + .2f*hf(i,1,s)), L*fr(.618f*i*.77f + .2f*hf(i,2,s)), 6.28f*hf(i,3,s), .02f + .11f*sq(hf(i,4,s)), .0004f + .0005f*hf(i,5,s), .06f, s*19+i, 0);
+            kit::stroke(scratch, L, L*fr(.382f*i + .2f*hf(i,1,s)), L*fr(.618f*i*.77f + .2f*hf(i,2,s)), 6.28f*hf(i,3,s), .02f + .07f*sq(hf(i,4,s)), .0004f + .0003f*hf(i,5,s), .06f, s*19+i, 0);
     }
     // metres inside the nearest wound; negative outside
     float wound(float u, float v) const {
@@ -87,7 +87,7 @@ struct PaintedIron {
         // a round blot torn into the shape of a wound: pulled about at its own size
         const float x = fu + .022f*fbm2(fu,fv, 17,17,3,seed+2), y = fv + .022f*fbm2(fu,fv, 17,17,3,seed+3);   // tears of a few centimetres
         const float s = fu + .008f*fbm2(fu,fv, 60,60,2,seed+2), t = fv + .008f*fbm2(fu,fv, 60,60,2,seed+3);
-        const float big = blot(x,y, 9,seed+4, .13f, .02f,.085f)*L/9, least = blot(s,t, 28,seed+5, .018f, .04f,.20f)*L/28;
+        const float big = blot(x,y, 9,seed+4, .16f, .02f,.050f)*L/9, least = blot(s,t, 28,seed+5, .018f, .04f,.20f)*L/28;
         return std::max(big, least) + .0007f*noise2(fu,fv, 120,120,seed+6);
     }
     void shape(float u, float v, kit::Body& b) const {
@@ -119,9 +119,9 @@ struct PaintedIron {
         // rust-stained water below each wound, and a halo around it
         const float halo = sst(-.0070f,-.0002f,w), run = saturate(around.run)*saturate(.55f + .9f*fbm2(u,v, 210,9,2,seed+24));
         paint = lerp(paint, mulv(paint, Vec3(1.04f,.82f,.64f)), saturate(.45f*halo*halo + .55f*run));
-        const Vec3 primer = Vec3(.440f,.262f,.212f)*(1 + .12f*fine);
+        const Vec3 primer = Vec3(.415f,.285f,.245f)*(1 + .12f*fine);
         const float scale = fbm2(u,v, 190,190,3,seed+13), flecks = fbm2(u,v, 70,70,3,seed+25);
-        static const Vec3 oxide[4] = { Vec3(.190f,.128f,.106f), Vec3(.290f,.180f,.125f), Vec3(.405f,.248f,.150f), Vec3(.520f,.340f,.205f) };
+        static const Vec3 oxide[4] = { Vec3(.235f,.180f,.155f), Vec3(.310f,.220f,.170f), Vec3(.390f,.272f,.195f), Vec3(.470f,.340f,.240f) };
         const Vec3 rust = ramp(oxide, .42f + .62f*flecks + .50f*scale)*(1 + .16f*fine);
         const float primerAt = sst(-.0001f,.0002f, w + .0002f*fine), rustAt = sst(.0004f,.0016f, w + .0012f*flecks);
         Vec3 c = lerp(lerp(paint, primer, primerAt), rust, rustAt);
@@ -147,7 +147,7 @@ struct PaintedBrick : Brickwork {
         const At a = locate(u,v); const float share = hue(a.row, a.col);        // spread, so bald bricks do not gather
         float fu = u, fv = v; flake(fu, fv, 330, seed+60, .85f);
         const float damp = fbm2(fu,fv, 6,8,3,seed+61), local = fbm2(fu,fv, 30,42,3,b.id+62), bits = fbm2(fu,fv, 150,150,2,seed+63);
-        return .10f*damp + .55f*local + .26f*bits + .30f*(share-.62f) + .105f*sst(.010f,.0005f,b.m[2]) - .055f*(1-b.m[0]) - .185f;
+        return .08f*damp + .46f*local + .28f*bits + .18f*(share-.52f) + .105f*sst(.010f,.0005f,b.m[2]) - .055f*(1-b.m[0]) - .165f;
     }
     void shape(float u, float v, kit::Body& b) const {
         Brickwork::shape(u, v, b);

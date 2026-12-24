@@ -11,32 +11,100 @@ namespace grown {
 struct Boards {
     int rows = 10;                  // boards across the tile
     int joints = 2;                 // butt joints along a row
-    float gap = .0028f;             // metres between two boards
+    int joists = 0;                 // beams under the tile: joints and nails lie on them. 0 = a glued floor
+    float gap = .0026f;             // metres between two rows of boards
+    float butt = .0012f;            // metres between two boards of a row: ends are pushed tight
     float edge = .0025f;            // how far a board's edge is rounded
     float ring = .0036f;            // a year's growth, metres
     float knots = .22f;             // knots on a board, on average
+    float knotLo = .0045f, knotHi = .0135f;     // their radius, metres
     int checks = 0;                 // long drying cracks on the face of a board
 };
 
-// A point on a board: metres from the board's left end and its centre line.
-struct OnBoard { int id = 0; float x = 0, y = 0, len = 1, width = .1f; float toEnd = 1, toEdge = 1; };
+// The boards of one tile, laid once per bake. Tone, warmth and wear run evenly
+// from -1 to 1 over all of them and are dealt out so that dark boards never
+// gather: a heap of them is what the eye finds again in the next repeat.
+struct Piece { int id = 0; float start = 0, len = 1; float tone = 0, warm = 0, wear = 0; };
+struct Stack {
+    Boards kind; float L = 1; int seed = 0;
+    std::vector<Piece> all;                         // rows after rows, `joints` in each
+    const Piece* row(int r) const { return &all[(size_t)r*kind.joints]; }
+};
 
-inline OnBoard boardAt(const Boards& b, float u, float v, float L, int seed) {
-    OnBoard o;
-    o.width = L/b.rows;
-    const float r = v*b.rows;
-    const int row = wrapi((int)std::floor(r), b.rows);
-    o.y = (fr(r) - .5f)*o.width;
-    // Joints step along from row to row, so no two neighbours line up.
-    const float shift = (fr(row*.618f) + .10f*rnd(row, 3, seed))/b.joints;
-    float x = fr(u + shift), start = 0;
-    int k = 0;
-    for (; k < b.joints; ++k) {
-        const float end = k + 1 == b.joints ? 1.f : (k + 1 + .5f*(rnd(row, k + 11, seed) - .5f))/b.joints;
-        if (x < end) { o.x = (x - start)*L; o.len = (end - start)*L; break; }
-        start = end;
+inline void balance(Stack& st, float Piece::*what, int salt) {
+    const int n = (int)st.all.size(), fine = 64, cells = 8, span = fine/cells;
+    // How much of every piece lies in each square of an 8 by 8 grid, and of the same grid moved by half.
+    std::vector<float> w((size_t)n*cells*cells*2, 0.f), sum((size_t)cells*cells*2, 0.f);
+    for (int y = 0; y < fine; ++y) for (int x = 0; x < fine; ++x) {
+        const int r = y*st.kind.rows/fine; const float at = (x + .5f)/fine*st.L; int own = 0;
+        for (int k = 0; k < st.kind.joints; ++k) { const Piece& q = st.row(r)[k]; if (fr((at - q.start)/st.L)*st.L < q.len) own = r*st.kind.joints + k; }
+        w[((size_t)(y/span)*cells + x/span)*n + own] += 1;
+        w[((size_t)cells*cells + (size_t)(((y + span/2) % fine)/span)*cells + ((x + span/2) % fine)/span)*n + own] += 1;
     }
-    o.id = row*16 + k;
+    under::Rng rng(st.seed, 300 + salt);
+    for (int i = 0; i < n; ++i) st.all[(size_t)i].*what = (i + .5f)/n*2 - 1;
+    for (int i = n - 1; i > 0; --i) std::swap(st.all[(size_t)i].*what, st.all[(size_t)(rng()*(i + .999f))].*what);
+    for (size_t c = 0; c < sum.size(); ++c) for (int i = 0; i < n; ++i) sum[c] += w[c*n + i]*(st.all[(size_t)i].*what);
+    for (int pass = 0; pass < 40*n; ++pass) {
+        const int a = (int)(rng()*(n - .001f)), b = (int)(rng()*(n - .001f));
+        const float d = st.all[(size_t)b].*what - st.all[(size_t)a].*what;
+        float gain = 0;
+        for (size_t c = 0; c < sum.size(); ++c) { const float m = (w[c*n + a] - w[c*n + b])*d; gain += m*(2*sum[c] + m); }
+        if (gain >= 0) continue;
+        for (size_t c = 0; c < sum.size(); ++c) sum[c] += (w[c*n + a] - w[c*n + b])*d;
+        std::swap(st.all[(size_t)a].*what, st.all[(size_t)b].*what);
+    }
+}
+
+inline Stack stackOf(const Boards& b, float L, int seed) {
+    Stack st; st.kind = b; st.L = L; st.seed = seed;
+    under::Rng rng(seed, 299);
+    std::vector<int> cut, before;                   // the beams this row is cut on, and the row below it
+    for (int r = 0; r < b.rows; ++r) {
+        const float shift = fr(r*.618f) + .10f*rnd(r, 3, seed);     // joints step along from row to row
+        cut.clear();
+        for (int k = 0; k < b.joints; ++k) {
+            Piece q; q.id = r*16 + k;
+            q.start = fr((shift + k + (k ? .5f*(rnd(r, k + 10, seed) - .5f) : 0.f))/b.joints)*L;
+            if (b.joists) {                         // no two neighbours are cut on the same beam
+                int j = (int)(q.start/L*b.joists);
+                for (int t = 0; t < b.joists; ++t, j = (j + 1) % b.joists) {
+                    bool taken = false;
+                    for (int o : cut) taken |= o == j || (b.joints*2 < b.joists && (o + 1) % b.joists == j);
+                    for (int o : before) taken |= o == j;
+                    if (!taken) break;
+                }
+                cut.push_back(j); q.start = (j + .5f)*L/b.joists;       // never on the seam of the tile
+            }
+            st.all.push_back(q);
+        }
+        Piece* row = &st.all[(size_t)r*b.joints];
+        std::sort(row, row + b.joints, [](const Piece& x, const Piece& y) { return x.start < y.start; });
+        for (int k = 0; k < b.joints; ++k) {
+            const float next = k + 1 < b.joints ? row[k + 1].start : row[0].start + L;
+            row[k].len = next - row[k].start; row[k].id = r*16 + k;
+        }
+        before = cut;
+    }
+    balance(st, &Piece::tone, 1); balance(st, &Piece::warm, 2); balance(st, &Piece::wear, 3);
+    return st;
+}
+
+// A point on a board: metres from the board's left end and its centre line.
+struct OnBoard { int id = 0; float x = 0, y = 0, len = 1, width = .1f; float toEnd = 1, toEdge = 1; Piece of; };
+
+inline OnBoard boardAt(const Stack& st, float u, float v) {
+    OnBoard o;
+    const Boards& b = st.kind;
+    o.width = st.L/b.rows;
+    const float r = v*b.rows;
+    const Piece* row = st.row(wrapi((int)std::floor(r), b.rows));
+    o.y = (fr(r) - .5f)*o.width;
+    for (int k = 0; k < b.joints; ++k) {
+        const float x = fr(u - row[k].start/st.L)*st.L;
+        if (x < row[k].len || k + 1 == b.joints) { o.of = row[k]; o.x = std::min(x, row[k].len); break; }
+    }
+    o.len = o.of.len; o.id = o.of.id;
     o.toEnd = std::min(o.x, o.len - o.x);
     o.toEdge = o.width*.5f - std::fabs(o.y);
     return o;
@@ -62,7 +130,7 @@ inline Grain grainAt(const Boards& b, const OnBoard& o, int seed) {
     for (int k = 0; k < 2; ++k) {
         if (R(20 + k, 0, 1) > count*(k ? .45f : 1.f)) continue;
         const float kx = R(22 + k, .12f, .88f)*o.len, ky = R(24 + k, -.34f, .34f)*o.width;
-        const float a = R(26 + k, .0045f, .0135f), stretch = R(28 + k, 1.25f, 1.7f);
+        const float a = R(26 + k, b.knotLo, b.knotHi), stretch = R(28 + k, 1.25f, 1.7f);
         const float dx = (o.x - kx)/stretch, dy = o.y - ky;
         const float wob = 1 + .13f*gn(std::atan2(dy, dx)*1.3f, (float)k, 0, 0, s + 5);
         const float d = std::sqrt(dx*dx + dy*dy)/(a*wob);
@@ -117,8 +185,8 @@ inline Grain grainAt(const Boards& b, const OnBoard& o, int seed) {
         const float reach = R(44 + e*2 + k, .02f, .11f), from = e ? o.len - o.x : o.x;
         if (from > reach) continue;
         const float yc = R(48 + e*2 + k, -.4f, .4f)*o.width + .003f*gn(from*45, (float)k, 0, 0, s + 26 + e);
-        const float half = .0010f*(1 - from/reach) + .0002f;
-        g.crack = std::max(g.crack, sst(half + .0009f, half*.4f, std::fabs(y - yc))*sst(reach, reach*.7f, from));
+        const float half = .0006f*(1 - from/reach) + .0001f;
+        g.crack = std::max(g.crack, .8f*sst(half + .0009f, half*.4f, std::fabs(y - yc))*sst(reach, reach*.7f, from));
     }
     // And along the face, once the sun has been at it.
     for (int k = 0; k < b.checks; ++k) {
@@ -132,12 +200,20 @@ inline Grain grainAt(const Boards& b, const OnBoard& o, int seed) {
     return g;
 }
 
-inline void oak(float u, float v, int seed, Pixel& p, float L) {
-    static const Boards kind;
-    const OnBoard o = boardAt(kind, u, v, L, seed);
+// The gap between boards, the round of their edges and the dirt beside it.
+struct Seam { float gap = 0, round = 0, grime = 0; };
+inline Seam seamAt(const Boards& b, const OnBoard& o, float reach, float rag) {
+    const float in = std::min(o.toEdge - b.gap*.5f, o.toEnd - b.butt*.5f);      // metres into the board
+    return { sst(.0006f, -.0006f, in), sst(b.edge, 0.f, in), sst(reach, 0.f, in)*(.6f + .4f*rag) };
+}
+
+inline Boards floorBoards() { Boards b; b.knots = .30f; b.knotLo = .0030f; b.knotHi = .0068f; return b; }
+inline void oak(const Stack& st, float u, float v, Pixel& p) {
+    const Boards& kind = st.kind; const int seed = st.seed;
+    const OnBoard o = boardAt(st, u, v);
     const Grain g = grainAt(kind, o, seed);
     const int id = o.id;
-    const float tone = 1 + rndIn(id, 60, seed, -.075f, .075f), warm = rndIn(id, 61, seed, -1, 1);
+    const float tone = 1 + .075f*o.of.tone, warm = o.of.warm;
 
     Vec3 light = Vec3(.575f,.510f,.440f), dark = Vec3(.455f,.388f,.325f);
     Vec3 c = mix(light, dark, saturate(.85f*g.late + .10f));
@@ -147,9 +223,8 @@ inline void oak(float u, float v, int seed, Pixel& p, float L) {
     c = c*(1 - .16f*g.halo*(1 - g.knot));
     c = mulv(c, Vec3(1 + .012f*warm, 1, 1 - .026f*warm))*tone;
 
-    const float edge = std::min(o.toEdge, o.toEnd), half = kind.gap*.5f;
-    const float gap = sst(half + .0006f, half - .0006f, edge), round = sst(half + kind.edge, half, edge);
-    const float grime = sst(.012f, .001f, edge)*(.6f + .4f*g.fibre);
+    const Seam m = seamAt(kind, o, .012f, g.fibre);
+    const float gap = m.gap, round = m.round, grime = m.grime;
     c = c*(1 - .13f*grime)*(1 - .62f*g.crack);
     c = mix(c, Vec3(.10f,.085f,.075f), gap*.92f);
     p.c = c;
@@ -159,22 +234,17 @@ inline void oak(float u, float v, int seed, Pixel& p, float L) {
     p.r = .56f - .05f*g.late + .13f*g.pore + .05f*g.streak - .10f*g.fleck + .06f*g.knot + .10f*grime + .20f*std::max(g.crack, gap);
 }
 
-// The gap between boards, the round of their edges and the dirt beside it.
-struct Seam { float gap = 0, round = 0, grime = 0; };
-inline Seam seamAt(const Boards& b, const OnBoard& o, float reach, float rag) {
-    const float edge = std::min(o.toEdge, o.toEnd), half = b.gap*.5f;
-    return { sst(half + .0006f, half - .0006f, edge), sst(half + b.edge, half, edge), sst(reach, .001f, edge)*(.6f + .4f*rag) };
-}
-
-// Nails hold a board near each end, two by two. Distance to the nearest one,
-// metres, and where it lies from here.
+// Two nails hold a board on every beam it crosses; where it ends on one, they
+// stand back from the end. The nearest: metres to it, and where it lies.
 struct Nail { float d = 1, dx = 0, dy = 0; int id = 0; };
-inline Nail nailAt(const OnBoard& o, int seed) {
+inline Nail nailAt(const Stack& st, const OnBoard& o) {
     Nail n;
-    for (int e = 0; e < 2; ++e) for (int k = 0; k < 2; ++k) {
-        const int id = o.id*4 + e*2 + k;
-        const float nx = (e ? o.len - .032f : .032f) + rndIn(id, 1, seed + 500, -.006f, .006f);
-        const float ny = (k ? .30f : -.30f)*o.width + rndIn(id, 2, seed + 500, -.005f, .005f);
+    const float beam = st.L/st.kind.joists;
+    const int at = (int)std::lround(o.x/beam), last = (int)std::lround(o.len/beam);     // boards start on a beam
+    for (int k = 0; k < 2; ++k) {
+        const int id = o.id*64 + at*2 + k;
+        const float nx = at*beam + (at == 0 ? .024f : at == last ? -.024f : 0.f) + rndIn(id, 1, st.seed + 500, -.006f, .006f);
+        const float ny = (k ? .30f : -.30f)*o.width + rndIn(id, 2, st.seed + 500, -.005f, .005f);
         const float dx = o.x - nx, dy = o.y - ny, d = std::sqrt(dx*dx + dy*dy);
         if (d < n.d) n = { d, dx, dy, id };
     }
@@ -184,15 +254,16 @@ inline Nail nailAt(const OnBoard& o, int seed) {
 // Boards left outside: the sun turns them silver and rain washes the soft
 // spring wood out from between the hard rings. Boardwalks, fences, roof tanks.
 struct Grey { Vec3 c; float h, r; Grain g; Seam m; OnBoard o; Nail n; };
-inline Grey greyWood(const Boards& kind, float u, float v, int seed, float L) {
+inline Grey greyWood(const Stack& st, float u, float v) {
     Grey w;
-    w.o = boardAt(kind, u, v, L, seed);
+    const Boards& kind = st.kind; const int seed = st.seed;
+    w.o = boardAt(st, u, v);
     w.g = grainAt(kind, w.o, seed);
     const OnBoard& o = w.o; const Grain& g = w.g;
     const int id = o.id;
     w.m = seamAt(kind, o, .016f, g.fibre);
-    w.n = nailAt(o, seed);
-    const float tone = 1 + rndIn(id, 60, seed, -.085f, .085f), brown = rndIn(id, 61, seed, .05f, .42f);
+    w.n = nailAt(st, o);
+    const float tone = 1 + .085f*o.of.tone, brown = .235f + .185f*o.of.warm;
     const float patch = fbUV(u, v, 7, 9, 3, seed + 70);
     const float washed = saturate(.70f*g.early + .18f - .30f*g.fibre);       // how much is gone here
     Vec3 c = mix(Vec3(.565f,.548f,.520f), Vec3(.470f,.445f,.412f), saturate(.55f*g.late + .55f*washed*washed));
@@ -217,23 +288,27 @@ inline Grey greyWood(const Boards& kind, float u, float v, int seed, float L) {
     w.c = c; w.h = h; w.r = r;
     return w;
 }
-inline Boards deckBoards() { Boards b; b.rows = 11; b.joints = 1; b.gap = .0055f; b.edge = .0040f; b.ring = .0042f; b.knots = .34f; b.checks = 4; return b; }
-
-inline void greyBoards(float u, float v, int seed, Pixel& p, float L) {
-    const Grey w = greyWood(deckBoards(), u, v, seed, L);
+inline Boards deckBoards() {
+    Boards b; b.rows = 16; b.joints = 1; b.joists = 6; b.gap = .0055f; b.butt = .0022f; b.edge = .0040f; b.ring = .0042f; b.knots = .5f; b.knotLo = .0045f; b.knotHi = .0095f; b.checks = 4; return b;
+}
+inline void greyBoards(const Stack& st, float u, float v, Pixel& p) {
+    const Grey w = greyWood(st, u, v);
     p.c = w.c; p.h = w.h; p.r = w.r;
 }
 
 // Painted long ago: the film cracks along the grain, lifts at the cracks, and
 // comes away first over hard rings, knots, nails and board ends. Under the last
 // coat an older one shows round every bare place.
-inline void paintedBoards(float u, float v, int seed, Pixel& p, float L) {
-    Boards kind; kind.rows = 14; kind.joints = 1; kind.gap = .0030f; kind.edge = .0030f; kind.ring = .0040f; kind.knots = .30f; kind.checks = 3;
-    const Grey w = greyWood(kind, u, v, seed, L);
+inline Boards sidingBoards() {
+    Boards b; b.rows = 20; b.joints = 1; b.joists = 6; b.gap = .0030f; b.butt = .0010f; b.edge = .0030f; b.ring = .0040f; b.knots = .4f; b.knotLo = .0045f; b.knotHi = .0085f; b.checks = 3; return b;
+}
+inline void paintedBoards(const Stack& st, float u, float v, Pixel& p) {
+    const int seed = st.seed;
+    const Grey w = greyWood(st, u, v);
     const Grain& g = w.g; const OnBoard& o = w.o;
     const float x = o.x, y = o.y; const int s = seed*17 + o.id*5;
     const float broad = fbUV(u, v, 5, 6, 3, seed + 80), tongue = fb(x/.120f, y/.0140f, 0, 0, 3, s + 81), chip = fb(x/.026f, y/.0085f, 0, 0, 2, s + 82);
-    float hold = .34f + rndIn(o.id, 64, seed, -.14f, .14f) - .55f*broad + .42f*tongue + .17f*chip - .16f*g.late - .55f*g.crack - .35f*g.knot;
+    float hold = .33f - .13f*o.of.wear - .20f*broad + .42f*tongue + .17f*chip - .16f*g.late - .55f*g.crack - .35f*g.knot;
     hold -= .40f*sst(.018f, .002f, std::min(o.toEdge*1.6f, o.toEnd*.7f)) + .30f*sst(.013f, .003f, w.n.d);
     const float film = sst(-.012f, .012f, hold), old = sst(-.110f, -.085f, hold + .05f*chip);
     // Cracks in what still holds: long ones with the grain, short ones between.
@@ -243,7 +318,7 @@ inline void paintedBoards(float u, float v, int seed, Pixel& p, float L) {
     const float lift = sst(.10f, .012f, hold)*film;                       // the lip along a loss stands off the wood
     const float dirt = fbUV(u, v, 9, 11, 3, seed + 85), brush = gn(x/.16f, y/.0016f, 0, 0, s + 86);
 
-    const Vec3 coat = Vec3(.690f,.680f,.645f)*(1 + .035f*brush + .055f*dirt + rndIn(o.id, 65, seed, -.025f, .025f));
+    const Vec3 coat = Vec3(.690f,.680f,.645f)*(1 + .035f*brush + .055f*dirt - .025f*o.of.warm);
     const Vec3 under = Vec3(.505f,.535f,.485f)*(1 + .06f*chip);
     Vec3 c = mix(w.c, under, old*.92f); c = mix(c, coat*(1 - .42f*craze)*(1 - .16f*w.m.grime), film);
     c = c*(1 - .22f*sst(-.055f, -.005f, hold)*(1 - film));                 // the shade under the lip
@@ -257,22 +332,38 @@ inline void paintedBoards(float u, float v, int seed, Pixel& p, float L) {
 // Dark boards under varnish: the inside of a bar, a front door, a counter. The
 // varnish fills the pores, so the figure lies under a nearly flat gloss that
 // hands and elbows have dulled.
-inline void varnished(float u, float v, int seed, Pixel& p, float L) {
-    Boards kind; kind.rows = 8; kind.joints = 1; kind.gap = .0009f; kind.edge = .0011f; kind.ring = .0062f; kind.knots = .02f;
-    const OnBoard o = boardAt(kind, u, v, L, seed);
+inline Boards counterBoards() { Boards b; b.rows = 8; b.joints = 1; b.gap = b.butt = .0009f; b.edge = .0011f; b.ring = .0062f; b.knots = .02f; return b; }
+inline void varnished(const Stack& st, float u, float v, Pixel& p) {
+    const Boards& kind = st.kind; const int seed = st.seed;
+    const OnBoard o = boardAt(st, u, v);
     const Grain g = grainAt(kind, o, seed);
     const Seam m = seamAt(kind, o, .006f, g.fibre);
     const int id = o.id, s = seed*19 + id*3;
     const float ink = fb(o.x/.70f, (o.y + .004f*g.streak)/.0125f, 0, 0, 3, s + 90);      // the smoky veins of walnut
     const float curl = gn(o.x/.032f + 1.2f*g.streak, o.y/.11f, 0, 0, s + 91)*rndIn(id, 66, seed, 0.f, 1.f);
     Vec3 c = mix(Vec3(.430f,.300f,.215f), Vec3(.275f,.180f,.128f), saturate(.60f*g.late + .20f + .42f*ink));
-    c = c*(1 + rndIn(id, 60, seed, -.085f, .085f) + .09f*g.fibre + .07f*g.streak + .06f*curl - .30f*g.pore);
+    c = c*(1 + .06f*o.of.tone + .09f*g.fibre + .07f*g.streak + .06f*curl - .30f*g.pore);
     c = mix(c, Vec3(.16f,.105f,.08f), .8f*std::max(g.knot*.7f, g.knotRim));
     const float worn = fbUV(u, v, 4, 5, 4, seed + 92), smear = fbUV(u, v, 13, 21, 3, seed + 93);
     p.c = mix(c*(1 - .12f*m.grime), Vec3(.085f,.06f,.05f), m.gap*.8f);
     p.h = .000018f*g.fibre - .00005f*g.pore + .00012f*fbUV(u, v, 12, 19, 2, seed + 94) + rndIn(id, 62, seed, -.00015f, .00015f)
         - .0006f*m.round*m.round - .0011f*m.gap;
     p.r = clampf(.27f + .09f*sst(-.1f, .6f, worn) + .05f*smear + .10f*g.pore + .20f*m.gap, .16f, .9f);
+}
+
+// Boards baked into a tile. `calm`: tones wider than so many metres are taken out.
+using BoardPaint = void (*)(const Stack&, float u, float v, Pixel&);
+inline TileRecipe laid(Tile spec, Boards kind, float radius, float calm, BoardPaint paint) {
+    return {spec.name, spec.metres, spec.size, [=](int size, int seed) {
+        const float L = spec.metres;
+        const Stack st = stackOf(kind, L, seed);
+        Swatch s;
+        s.begin(L, L, L/size);
+        s.field([&](float x, float y, Pixel& p) { paint(st, x/L, y/L, p); });
+        under::even(s, calm, .75f, 0);
+        settle(s, radius, 1.15f);
+        return s;
+    }};
 }
 
 } // namespace grown

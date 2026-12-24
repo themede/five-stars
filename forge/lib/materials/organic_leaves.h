@@ -60,7 +60,7 @@ inline void drawLeaves(Swatch& sw, float L, int seed, const Bush& b) {
             Vec3 c = mix(Vec3(.455f,.515f,.415f), Vec3(.600f,.640f,.470f), young);
             if (under) c = mix(c, Vec3(.60f,.63f,.55f), .6f);
             if (rng.chance(.035f)) c = mix(c, Vec3(.62f,.56f,.36f), rng.in(.3f, .8f));
-            l.tone = c*rng.in(.91f, 1.09f); l.matte = under ? .84f : rng.in(.54f, .68f);
+            l.tone = c*rng.in(.91f, 1.09f); l.matte = under ? .86f : rng.in(.62f, .76f);
             l.veins = under ? 1.6f : 1.f; l.id = (int)all.size();
             all.push_back(l);
             x += cx*step; y += cy*step; dir += curl + rng.in(-.12f, .12f); side = -side;

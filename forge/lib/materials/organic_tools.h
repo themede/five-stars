@@ -138,18 +138,66 @@ struct Tracer {
     }
 };
 
+// A normal map holds slopes, not cliffs: at true height the rim of a leaf or a
+// plank turns into a white line and a black one. What stands out keeps its
+// shape and what lies at its foot is filled up to a bank of `slope`.
+inline void gentle(Swatch& sw, float slope) {
+    std::vector<float>& h = sw.lv[0].h;
+    const int n = sw.Nx, N = sw.Ny, block = 64;
+    const float dx = slope*sw.Lx/n, dy = slope*sw.Ly/N;
+    forge::parallelFor(N, [&](int y) {
+        float* r = &h[(size_t)y*n];
+        for (int i = 1; i < 2*n; ++i) r[i % n] = std::max(r[i % n], r[(i - 1) % n] - dx);
+        for (int i = 2*n - 2; i >= 0; --i) r[i % n] = std::max(r[i % n], r[(i + 1) % n] - dx);
+    });
+    forge::parallelFor((n + block - 1)/block, [&](int b) {
+        const int x0 = b*block, x1 = std::min(n, x0 + block);
+        auto pull = [&](int to, int from) {
+            float* a = &h[(size_t)(to % N)*n]; const float* q = &h[(size_t)(from % N)*n];
+            for (int x = x0; x < x1; ++x) a[x] = std::max(a[x], q[x] - dy);
+        };
+        for (int i = 1; i < 2*N; ++i) pull(i, i - 1);
+        for (int i = 2*N - 2; i >= 0; --i) pull(i, i + 1);
+    });
+}
+// finish() for a surface with cliffs: shade by the true depth, slopes by gentle().
+inline void settle(Swatch& sw, float radius, float slope) {
+    sw.finish(radius);
+    if (slope <= 0) return;
+    std::vector<float> shade = sw.lv[0].ao;
+    gentle(sw, slope);
+    sw.lv.resize(1);
+    sw.finish(0);
+    sw.lv[0].ao.swap(shade);
+}
+
+// surface() with settle(), and with tones wider than `calm` metres taken out:
+// they are what is left of a wall from across the street.
+template<class PaintFn>
+TileRecipe grew(Tile spec, float radius, float slope, float calm, PaintFn paint) {
+    return {spec.name, spec.metres, spec.size, [=](int size, int seed) {
+        const float L = spec.metres;
+        Swatch s;
+        s.begin(L, L, L/size);
+        s.field([&](float x, float y, Pixel& p) { paint(x/L, y/L, seed, p); });
+        if (calm > 0) under::even(s, calm, .8f, 0);
+        settle(s, radius, slope);
+        return s;
+    }};
+}
+
 // Drawn `k` times finer than the map, then filtered: thin things (a hair, a
 // thread, a leaf's edge) keep their smooth outline. `draw` fills a swatch that
 // is already begun; `radius` is how far occlusion looks.
 template<class DrawFn>
-TileRecipe drawn(Tile spec, int k, float radius, DrawFn draw) {
+TileRecipe drawn(Tile spec, int k, float radius, DrawFn draw, float slope = 0) {
     return {spec.name, spec.metres, spec.size, [=](int size, int seed) {
         const float L = spec.metres;
         const int fine = std::min(size*k, 4096);
         Swatch big;
         big.begin(L, L, L/fine);
         draw(big, L, seed);
-        big.finish(radius);
+        settle(big, radius, slope);
         if (fine == size) return big;
         Swatch s;
         s.begin(L, L, L/size);
@@ -158,7 +206,15 @@ TileRecipe drawn(Tile spec, int k, float radius, DrawFn draw) {
             p = big.at(x, y, texel);
             p.r = widen(p.r, p.var, .5f);
         });
-        s.finish(radius);
+        s.finish(slope > 0 ? 0 : radius);
+        if (slope > 0) forge::parallelFor(size, [&](int y) {              // the shade of the fine drawing, averaged
+            const int q = fine/size;
+            for (int x = 0; x < size; ++x) {
+                float sum = 0;
+                for (int j = 0; j < q; ++j) for (int i = 0; i < q; ++i) sum += big.lv[0].ao[(size_t)(y*q + j)*fine + x*q + i];
+                s.lv[0].ao[(size_t)y*size + x] = sum/(q*q);
+            }
+        });
         return s;
     }};
 }
