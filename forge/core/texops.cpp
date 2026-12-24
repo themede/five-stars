@@ -126,19 +126,63 @@ Map occlusion(const Map& h, float radius) {
     // the surface, so it reads the height blurred to that width: single high
     // texels then leave no rings and spokes. What a step sees fades out towards
     // the end of the reach.
-    const int D = 16, S = 7, n = h.n; const float t = h.texel(), R = std::max(1.3f*radius, 1.5f*t);
-    struct Ring { Map m; float f, r, w; float ox[16], oy[16]; }; std::vector<Ring> ring;
-    for (int k = 0; k < S; ++k) { const float r = R*std::pow((k + .8f)/S, 1.7f); if (r < .8f*t && k + 1 < S) continue;
-        Ring g; g.r = std::max(r, t); g.w = 1 - sq(std::min(1.f, g.r/R))*.85f; const float sig = .28f*g.r/t; int f = 1; while (f*2 <= sig*1.4f && n/(f*2) >= 32) f *= 2;
-        const Map soft = sig > .35f ? blur(h, sig*t) : h; g.f = (float)f; g.m = Map(n/f, h.L);
-        if (f == 1) g.m.v = soft.v; else for (int y = 0; y < n/f; ++y) for (int x = 0; x < n/f; ++x) g.m.v[(size_t)y*(n/f) + x] = .25f*(soft.px(x*f + f/2, y*f + f/2) + soft.px(x*f + f/2 - 1, y*f + f/2) + soft.px(x*f + f/2, y*f + f/2 - 1) + soft.px(x*f + f/2 - 1, y*f + f/2 - 1));
-        for (int d = 0; d < D; ++d) { const float a = 2*kPi*(d + .5f*(k & 1))/D; g.ox[d] = std::cos(a)*g.r/t; g.oy[d] = std::sin(a)*g.r/t; } ring.push_back(std::move(g)); }
+    const int D = 16, S = 7, n = h.n;
+    const float t = h.texel(), R = std::max(1.3f*radius, 1.5f*t);
+    struct Ring { Map m; int f; float k, ox[D], oy[D]; };       // f: how many times coarser than h, a power of two
+    std::vector<Ring> ring;
+    for (int s = 0; s < S; ++s) {
+        const float far = R*std::pow((s + .8f)/S, 1.7f);
+        if (far < .8f*t && s + 1 < S) continue;
+        Ring g;
+        const float r = std::max(far, t), sig = .28f*r/t;
+        g.f = 1;
+        while (g.f*2 <= sig*1.4f && n/(g.f*2) >= 32) g.f *= 2;
+        g.k = 1.25f*(1 - sq(std::min(1.f, r/R))*.85f)/r;        // 1.25: as dark on average as the plain search in Swatch::finish
+        const Map soft = sig > .35f ? blur(h, sig*t) : h;
+        g.m = Map(n/g.f, h.L);
+        if (g.f == 1) g.m.v = soft.v;
+        else each(g.m, [&](float, float, int i, float& v) {
+            const int x = i % g.m.n*g.f + g.f/2, y = i/g.m.n*g.f + g.f/2;
+            v = .25f*(soft.px(x, y) + soft.px(x - 1, y) + soft.px(x, y - 1) + soft.px(x - 1, y - 1));
+        });
+        for (int d = 0; d < D; ++d) { const float a = 2*kPi*(d + .5f*(s & 1))/D; g.ox[d] = std::cos(a)*r/t; g.oy[d] = std::sin(a)*r/t; }
+        ring.push_back(std::move(g));
+    }
     Map o(n, h.L);
-    parallelFor(n, [&](int y) { std::vector<float> best((size_t)n*D, 0.f);
-        for (const Ring& g : ring) { const float k = 1.25f*g.w/g.r, inv = 1/g.f;      // 1.25: as dark on average as the plain search in Swatch::finish
-            for (int d = 0; d < D; ++d) { const float fy = (y + .5f + g.oy[d])*inv - .5f;
-            for (int x = 0; x < n; ++x) { const float s = (g.m.texelAt((x + .5f + g.ox[d])*inv - .5f, fy) - h.v[(size_t)y*n + x])*k; float& b = best[(size_t)x*D + d]; if (s > b) b = s; } } }
-        for (int x = 0; x < n; ++x) { float occ = 0; for (int d = 0; d < D; ++d) { const float b = best[(size_t)x*D + d]; occ += b/std::sqrt(1 + b*b); } o.v[(size_t)y*n + x] = 1 - occ/D; } });
+    parallelFor(n, [&](int y) {
+        // A row at a time: the weights between the texels of a ring come round
+        // again every f texels, so they are worked out once.
+        std::vector<float> best((size_t)n*D, 0.f), line((size_t)n + 2), part((size_t)n);
+        std::vector<int> cell((size_t)n);
+        const float* own = &h.v[(size_t)y*n];
+        for (const Ring& g : ring) {
+            const int c = g.m.n, f = g.f;
+            const float inv = 1.f/f;
+            for (int d = 0; d < D; ++d) {
+                const float fy = (y + .5f + g.oy[d])*inv - .5f, x0 = (.5f + g.ox[d])*inv - .5f;
+                const int Y = (int)std::floor(fy), X = (int)std::floor(x0);
+                const float *a = &g.m.v[(size_t)(Y & (c-1))*c], *b = &g.m.v[(size_t)((Y+1) & (c-1))*c], wy = fy - Y, k = g.k;
+                for (int i = 0; i < c + 2; ++i) { const int j = (X + i) & (c-1); line[i] = a[j] + (b[j] - a[j])*wy; }
+                float* top = &best[(size_t)d*n];
+                const float* l = line.data();
+                if (f == 1) {
+                    const float wx = x0 - X;
+                    for (int x = 0; x < n; ++x) { const float s = (l[x] + (l[x+1] - l[x])*wx - own[x])*k; top[x] = s > top[x] ? s : top[x]; }
+                    continue;
+                }
+                for (int i = 0; i < f; ++i) { const float p = x0 - X + i*inv; cell[i] = p >= 1; part[i] = p - cell[i]; }
+                for (int q = 0; q < c; ++q) for (int i = 0; i < f; ++i) {
+                    const float *e = l + q + cell[i], s = (e[0] + (e[1] - e[0])*part[i] - own[q*f + i])*k;
+                    float& w = top[q*f + i];
+                    w = s > w ? s : w;
+                }
+            }
+        }
+        float* out = &o.v[(size_t)y*n];
+        std::vector<float> occ((size_t)n, 0.f);
+        for (int d = 0; d < D; ++d) { const float* b = &best[(size_t)d*n]; for (int x = 0; x < n; ++x) occ[x] += b[x]/std::sqrt(1 + b[x]*b[x]); }
+        for (int x = 0; x < n; ++x) out[x] = 1 - occ[x]/D;
+    });
     return o;
 }
 
