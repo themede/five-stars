@@ -145,8 +145,8 @@ static void testCars() {
 static void testLoads() {
     std::printf("\nstatic axle loads\n");
     struct L { const char* n; VehicleDef d; float cargo; };
-    const L all[] = { { "box truck", vehicleDef("box_truck"), 2800.0f }, { "26 t rigid", rigid3(), 15800.0f }, { "6x4 tractor", tractor64(), 0.0f },
-                      { "4x2 tractor", tractor42(), 0.0f }, { "bus", bus12(), 6000.0f } };
+    const L all[] = { { "box truck", vehicleDef("box_truck"), 2800.0f }, { "26 t rigid", vehicleDef("tipper"), 13900.0f }, { "6x4 tractor", vehicleDef("tractor"), 0.0f },
+                      { "4x2 tractor", tractor42(), 0.0f }, { "bus", vehicleDef("bus"), 6000.0f } };
     for (const L& l : all) for (int full = 0; full < (l.cargo > 0.0f ? 2 : 1); ++full) {
         Machine m(l.d, full ? l.cargo : 0.0f);
         char what[96];
@@ -165,7 +165,7 @@ static void testLoads() {
     }
     // The published combination: 7 t trailer, 25.9 t on board, tractor plated
     // 8 t in front and 11.5 t behind, the trailer's three for 24 t together.
-    Machine m(tractor42(), semi3(), 25880.0f);
+    Machine m(tractor42(), vehicleDef("semi_trailer"), 25680.0f);
     for (int i = 0; i < 480; ++i) { CarInput in; in.brake = 1.0f; m.step(in); }
     auto axle = [](const Vehicle& v, int a) { return (v.wheel(2 * a).load + v.wheel(2 * a + 1).load) / G / 1000.0f; };
     const float bogie = axle(m.b, 0) + axle(m.b, 1) + axle(m.b, 2);
@@ -182,7 +182,7 @@ static float plank(void*, float, float z) { return std::fabs(z - g_plank) < 0.45
 static void testBogies() {
     std::printf("\nload sharing, one axle of the bogie on a 6 cm plank\n");
     struct B { const char* n; VehicleDef d; float cargo; int first, count; };
-    const B all[] = { { "tandem on a balancer (26 t rigid)", rigid3(), 15800.0f, 1, 2 }, { "tandem on air (6x4 tractor)", tractor64(), 0.0f, 1, 2 } };
+    const B all[] = { { "tandem on a balancer (26 t rigid)", vehicleDef("tipper"), 13900.0f, 1, 2 }, { "tandem on air (6x4 tractor)", vehicleDef("tractor"), 0.0f, 1, 2 } };
     auto most = [](const Vehicle& v, int first, int count) {
         float top = 0.0f, sum = 0.0f;
         for (int a = first; a < first + count; ++a) { const float f = v.wheel(2 * a).load + v.wheel(2 * a + 1).load; top = std::fmax(top, f); sum += f; }
@@ -196,7 +196,7 @@ static void testBogies() {
         const float k = most(m.a, b.first, b.count);
         check(k < 1.10f, b.n, k, "heaviest axle / mean, < 1.10");
     }
-    Machine m(tractor42(), semi3(), 25880.0f);
+    Machine m(tractor42(), vehicleDef("semi_trailer"), 25680.0f);
     g_plank = m.b.position().z + m.b.axle(1).z;
     m.surface(plank);
     for (int i = 0; i < 960; ++i) { CarInput in; in.brake = in.handbrake = 1.0f; m.step(in); }
@@ -208,7 +208,7 @@ static void testBogies() {
 static void testPower() {
     std::printf("\nspeed and grades\n");
     {   // the road test, on its own numbers
-        Machine m(tractor42(), semi3(), 25880.0f);
+        Machine m(tractor42(), vehicleDef("semi_trailer"), 25680.0f);
         m.place();
         float t = 0.0f, at[4] = { -1, -1, -1, -1 };
         const float mark[4] = { 32.0f, 48.0f, 64.0f, 80.0f };
@@ -226,9 +226,9 @@ static void testPower() {
     // 0-60 and top speed: the class' range. Grades: [4] for the heavy ones; a
     // light truck is asked for the 20% of its data sheets.
     all.push_back({ "box truck laden", std::make_unique<Machine>(vehicleDef("box_truck"), 2800.0f), 11.0f, 20.0f, 105.0f, 145.0f, 0.20f });
-    all.push_back({ "26 t rigid laden", std::make_unique<Machine>(rigid3(), 15800.0f), 20.0f, 35.0f, 90.0f, 130.0f, 0.12f });
-    all.push_back({ "bus laden", std::make_unique<Machine>(bus12(), 6000.0f), 14.0f, 25.0f, 75.0f, 120.0f, 0.12f });
-    all.push_back({ "6x4 rig, 40 t", std::make_unique<Machine>(tractor64(), semi3(), 24100.0f), 20.0f, 40.0f, 90.0f, 140.0f, 0.12f });
+    all.push_back({ "26 t rigid laden", std::make_unique<Machine>(vehicleDef("tipper"), 13900.0f), 20.0f, 35.0f, 90.0f, 130.0f, 0.12f });
+    all.push_back({ "bus laden", std::make_unique<Machine>(vehicleDef("bus"), 6000.0f), 14.0f, 25.0f, 75.0f, 120.0f, 0.12f });
+    all.push_back({ "6x4 rig, 40 t", std::make_unique<Machine>(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f), 20.0f, 40.0f, 90.0f, 140.0f, 0.12f });
     for (P& p : all) {
         Machine& m = *p.m;
         char what[96];
@@ -270,7 +270,7 @@ static void testPower() {
         m.surface(nullptr);
     }
     {   // 7% down at 30 km/h on the engine brake alone
-        Machine m(tractor64(), semi3(), 24100.0f);
+        Machine m(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f);
         upTo(m, 30.0f);
         g_grade = -0.07f;
         m.surface(slope);
@@ -322,13 +322,13 @@ static void testBrakes() {
     std::vector<B> all;
     all.push_back({ "box truck empty", std::make_unique<Machine>(vehicleDef("box_truck")) });
     all.push_back({ "box truck laden", std::make_unique<Machine>(vehicleDef("box_truck"), 2800.0f) });
-    all.push_back({ "26 t rigid empty", std::make_unique<Machine>(rigid3()) });
-    all.push_back({ "26 t rigid laden", std::make_unique<Machine>(rigid3(), 15800.0f) });
-    all.push_back({ "bus empty", std::make_unique<Machine>(bus12()) });
-    all.push_back({ "bus laden", std::make_unique<Machine>(bus12(), 6000.0f) });
-    all.push_back({ "6x4 tractor alone", std::make_unique<Machine>(tractor64()) });
-    all.push_back({ "6x4 rig empty", std::make_unique<Machine>(tractor64(), semi3(), 0.0f) });
-    all.push_back({ "6x4 rig, 40 t", std::make_unique<Machine>(tractor64(), semi3(), 24100.0f) });
+    all.push_back({ "26 t rigid empty", std::make_unique<Machine>(vehicleDef("tipper")) });
+    all.push_back({ "26 t rigid laden", std::make_unique<Machine>(vehicleDef("tipper"), 13900.0f) });
+    all.push_back({ "bus empty", std::make_unique<Machine>(vehicleDef("bus")) });
+    all.push_back({ "bus laden", std::make_unique<Machine>(vehicleDef("bus"), 6000.0f) });
+    all.push_back({ "6x4 tractor alone", std::make_unique<Machine>(vehicleDef("tractor")) });
+    all.push_back({ "6x4 rig empty", std::make_unique<Machine>(vehicleDef("tractor"), vehicleDef("semi_trailer"), 0.0f) });
+    all.push_back({ "6x4 rig, 40 t", std::make_unique<Machine>(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f) });
     for (B& b : all) {
         const Stop s = brakeFrom(*b.m, 60.0f);
         const float v = s.v0 * 3.6f;
@@ -383,7 +383,7 @@ static Swept sweep(Machine& m, float radius, const Vec3& lead) {
 }
 static Vec3 corner(const Machine& m) { const VehicleDef& d = *m.a.def(); return Vec3(-0.5f * d.width, 0.0f, d.zFront); }
 // Kerb to kerb at full lock, m across.
-static void lockCircle(Machine m, const char* what, float least, float most) {
+static float lockCircle(Machine m) {
     m.place();
     Vec3 lo(1e9f), hi(-1e9f);
     for (float t = 0.0f; t < 90.0f; t += DT) {
@@ -392,6 +392,10 @@ static void lockCircle(Machine m, const char* what, float least, float most) {
         lo = minV(lo, m.a.wheel(0).pos); hi = maxV(hi, m.a.wheel(0).pos);
     }
     const float across = 0.5f * ((hi.x - lo.x) + (hi.z - lo.z)) + m.a.axle(0).tyre.width;
+    return across;
+}
+static void lockCircle(Machine m, const char* what, float least, float most) {
+    const float across = lockCircle(std::move(m));
     char want[48];
     std::snprintf(want, sizeof want, "%g - %g", least, most);
     check(across > least && across < most, what, across, want);
@@ -400,9 +404,10 @@ static void testTurning() {
     std::printf("\nturning circles\n");
     // Data sheets of the classes.
     lockCircle(Machine(vehicleDef("box_truck")), "box truck, kerb to kerb, m", 12.0f, 16.5f);
-    lockCircle(Machine(rigid3(), 15800.0f), "26 t rigid, kerb to kerb, m", 16.0f, 21.0f);
+    lockCircle(Machine(vehicleDef("tipper"), 13900.0f), "26 t rigid, kerb to kerb, m", 16.0f, 21.0f);
     lockCircle(Machine(bus12(), 6000.0f), "12 m bus, kerb to kerb, m", 17.0f, 22.0f);
     lockCircle(Machine(tractor42()), "4x2 tractor alone, kerb to kerb, m", 12.0f, 16.0f);
+    note("40 ft bus of the catalogue, kerb to kerb, m", lockCircle(Machine(vehicleDef("bus"), 6000.0f)), "7.2 m between its axles, not 5.9: no 12.5 m circle for it");
     {
         Machine b(bus12(), 6000.0f);
         const Swept s = sweep(b, 12.45f, corner(b));
@@ -410,20 +415,21 @@ static void testTurning() {
     }
     {   // A trailer is judged by itself, its pin taken round at 12.5 - 2.04 m:
         // the tractor in front of it is taken to need that much.
-        Machine m(tractor42(), semi3(), 25880.0f);
+        Machine m(tractor42(), vehicleDef("semi_trailer"), 25680.0f);
         const Swept s = sweep(m, 10.46f, m.a.def()->parts[(size_t)m.a.def()->firstOf(PartKind::FifthWheel)].center);
         check(s.in > 5.3f, "13.6 m trailer, pin round at 10.46 m: its inner side at, m", s.in, "> 5.3");
         note("... bent at the pin by, degrees", s.bend * RAD2DEG, "and never touches the cab");
-        Machine q(tractor42(), semi3(), 25880.0f);
+        Machine q(tractor42(), vehicleDef("semi_trailer"), 25680.0f);
         const Swept w = sweep(q, 12.45f, corner(q));
         note("the whole rig with the corner of its cab at 12.5: inner side, m", w.in, "this cab's corner is square, a real one is round");
     }
     {   // Off-tracking in a steady turn: the trailer's axles run inside the
         // pin's circle by the length of the trailer, Pythagoras' way.
-        Machine m(tractor42(), semi3(), 25880.0f);
+        Machine m(tractor42(), vehicleDef("semi_trailer"), 25680.0f);
         m.place();
         const float R = 25.0f;
         std::vector<Vec3> pin, mid;
+        const float pinAhead = m.b.def()->parts[(size_t)m.b.def()->firstOf(PartKind::Hitch)].center.z;   // of the middle axle
         float i = 0.0f;
         for (float t = 0.0f; t < 130.0f; t += DT) {
             CarInput in; hold(m, in, 10.0f); shift(m.a, in);
@@ -438,7 +444,7 @@ static void testTurning() {
             mid.push_back(m.b.position() + rotate(m.b.rotation(), e2.toBody(Vec3())));
         }
         auto radius = [](const std::vector<Vec3>& p) { Vec3 lo(1e9f), hi(-1e9f); for (const Vec3& q : p) { lo = minV(lo, q); hi = maxV(hi, q); } return 0.25f * ((hi.x - lo.x) + (hi.z - lo.z)); };
-        const float rp = radius(pin), rt = radius(mid), want = std::sqrt(rp * rp - 7.8f * 7.8f);
+        const float rp = radius(pin), rt = radius(mid), want = std::sqrt(rp * rp - sq(pinAhead));
         check(std::fabs((rp - rt) / (rp - want) - 1.0f) < 0.10f, "rig at R 25: trailer cuts in by, m", rp - rt, "sqrt law within 10%");
         note("... the law itself, m", rp - want, "R - sqrt(R^2 - L^2)");
     }
@@ -476,10 +482,11 @@ static void testTipping() {
         check(t.over && t.lift > 0.35f && t.lift < 0.50f, what, t.lift, "inner wheels off at 0.35 - 0.5, then over");
     };
     { Machine m(rigid3(), 15800.0f); laden("26 t rigid laden", m); }
-    { Machine m(tractor64(), semi3(), 24100.0f); laden("6x4 rig, 40 t", m); }
+    { Machine m(vehicleDef("tipper"), 13900.0f); const Tip t = wind(m); note("tipper laden: inner wheels lift at, g", t.lift, "its load lies half a metre lower than in a box"); }
+    { Machine m(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f); laden("6x4 rig, 40 t", m); }
     { Machine m(vehicleDef("box_truck"), 2800.0f); const Tip t = wind(m); note("box truck laden: inner rear wheel lifts at, g", t.lift, t.over ? "and goes over" : "and slides"); }
-    { Machine m(tractor64(), semi3(), 0.0f); const Tip t = wind(m); check(!t.over && t.most > 0.5f, "6x4 rig empty: most it holds, g", t.most, "slides, does not go over"); }
-    { Machine m(bus12(), 6000.0f); const Tip t = wind(m); check(!t.over && t.most > 0.5f, "bus laden: most it holds, g", t.most, "slides, does not go over"); }
+    { Machine m(vehicleDef("tractor"), vehicleDef("semi_trailer"), 0.0f); const Tip t = wind(m); check(!t.over && t.most > 0.5f, "6x4 rig empty: most it holds, g", t.most, "slides, does not go over"); }
+    { Machine m(vehicleDef("bus"), 6000.0f); const Tip t = wind(m); check(!t.over && t.most > 0.5f, "bus laden: most it holds, g", t.most, "slides, does not go over"); }
     for (CarKind k : { CarKind::Hatchback, CarKind::Van }) {
         Machine m(k);
         const Tip t = wind(m);
@@ -495,7 +502,7 @@ static void testRig() {
     {   // The classic one: a trailer whose brakes do not work pushes a tractor
         // whose wheels have locked. Locked wheels hold nothing sideways, and
         // it comes round. With ABS they still do, and it does not.
-        Machine off(tractor64(), semi3(), 24100.0f), on(tractor64(), semi3(), 24100.0f), empty(tractor64(), semi3(), 0.0f);
+        Machine off(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f), on(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f), empty(vehicleDef("tractor"), vehicleDef("semi_trailer"), 0.0f);
         for (Machine* m : { &off, &on, &empty }) m->grip(0.45f);
         off.b.spec.brakeTorque = on.b.spec.brakeTorque = 0.0f;
         const Stop a = brakeFrom(off, 60.0f, false, 0.08f), b = brakeFrom(on, 60.0f, true, 0.08f), e = brakeFrom(empty, 60.0f, true, 0.12f);
@@ -509,7 +516,7 @@ static void testRig() {
         // semi-trailer passes it on about as it is; doubles are the ones that
         // crack the whip (1.0 against 2 and more, from memory). Checked where
         // the wheels are; up at the load the body's swing comes on top.
-        Machine m(tractor64(), semi3(), 24100.0f);
+        Machine m(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f);
         upTo(m, 88.0f);
         float front = 0.0f, back = 0.0f, high = 0.0f, sa = 0.0f, sb = 0.0f, sh = 0.0f;
         auto steerAxle = [&]() { return m.a.velocity() + cross(m.a.angularVel(), rotate(m.a.rotation(), Vec3(0.0f, 0.0f, m.a.axle(0).z))); };
@@ -531,7 +538,7 @@ static void testRig() {
         check(m.sane() && m.tail().up().y > 0.95f && std::fabs(m.c.angle()) < 0.1f, "... and runs straight again, degrees", m.c.angle() * RAD2DEG, "< 6");
     }
     {   // Let go: the trailer stands on its legs, the tractor drives off.
-        Machine m(tractor64(), semi3(), 24100.0f);
+        Machine m(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f);
         m.place();
         for (int i = 0; i < 240; ++i) { CarInput in; in.brake = 1.0f; m.step(in); }
         const Vec3 at = m.b.position();
