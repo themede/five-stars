@@ -323,6 +323,7 @@ void Weather::update(float dt, const Vec3& camPos, const Vec3& camFwd) {
     m_out.ambient        = m_cur.ambient;
     m_out.shadowStrength = m_cur.shadow;
     m_out.temperature    = m_cur.temperature;
+    m_out.cloudiness     = m_cur.cloudiness;
 
     float d = saturate(m_cur.fogDensity);
     // Falling rain scatters: a downpour eats range beyond the cloud preset.

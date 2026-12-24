@@ -1,5 +1,6 @@
 // Renderer.cpp - the game renderer on Vulkan (src/gpu/Gfx.h). See Renderer.h.
 #include "Renderer.h"
+#include "../anim/HairMotion.h"
 #include "MeshOrient.h"
 #include "Png.h"
 #include <cstdio>
@@ -67,7 +68,9 @@ struct CBObjectGPU {
 };
 struct CBBonesGPU {
     Mat4 bones[kMaxBones];
+    HairPose hair;
 };
+static_assert(sizeof(HairPose) == 2 * 4 * sizeof(float), "CBBones hair must match two float4s");
 struct CBWeatherGPU {
     float wet[4];
     float wind[4];
@@ -385,6 +388,10 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->albedo()) maps |= 1;
     if (m_surface->normal()) maps |= 2;
     if (m_surface->orm())    maps |= 4;
+    if (m_surface->fitsBox()) maps |= 8;
+    if (m_surface->weathering()) maps |= 16;
+    if (m_surface->foliage())    maps |= 32;
+    if (m_surface->worn())       maps |= 64;
     out[3] = (float)maps;
 }
 
@@ -784,7 +791,7 @@ void Renderer::beginScenePass() {
             const bool spot = s.outerDeg > 0.01f;
             d.dirInner[3] = std::cos(s.innerDeg * DEG2RAD);
             d.cone[0] = std::cos(s.outerDeg * DEG2RAD);
-            d.cone[1] = spot ? 1.0f : 0.0f;
+            d.cone[1] = spot ? 1.0f + s.sourceRadius : 0.0f;
             d.cone[2] = -1.0f;                 // spot shadow slot, filled in below
             d.cone[3] = -1.0f;                 // point shadow slot, likewise
         }
@@ -877,8 +884,9 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     m.indexCount = (uint32_t)i.size();
 }
 
-void Renderer::setBones(const Mat4* bones, int count) {
+void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair) {
     CBBonesGPU c;
+    if (hair) c.hair = *hair;
     int n = count < kMaxBones ? count : kMaxBones;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
@@ -886,7 +894,7 @@ void Renderer::setBones(const Mat4* bones, int count) {
     m_gpu.setCB(2, m_cbBones);
 }
 
-void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass) {
+void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech) {
     if (!mesh.vb) return;
     CBObjectGPU o;
     o.world = Mat4::identity();
@@ -895,11 +903,11 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     // formula when this stays 1.
     o.tint[3] = m_irisTex ? 2.0f : 1.0f;
     o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
-    o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance;
+    o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance + (m_material.clearCoat ? 2.0f : 0.0f);
     o.detail[0] = (float)(int)m_material.detail;
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
-    o.detail[3] = m_material.emissive;
+    o.detail[3] = speech;  // skinned pass uses this slot for jaw activation
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));
@@ -919,7 +927,7 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     o.world = world;
     o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z; o.tint[3] = gridAmount;
     o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
-    o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance;
+    o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance + (m_material.clearCoat ? 2.0f : 0.0f);
     o.detail[0] = (float)(int)m_material.detail;
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
@@ -933,6 +941,34 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     const Program& p = m_prepassActive ? m_progPrepassStatic
                                       : (shadowPass ? m_progShadowStatic : m_progGround);
     drawMesh(mesh, p);
+}
+
+void Renderer::queueGlass(const GpuMesh& mesh, const Mat4& world) {
+    if (mesh.vb) m_glass.push_back({ &mesh, world });
+}
+
+void Renderer::flushGlass(const Vec3& eye) {
+    if (m_glass.empty()) return;
+    auto far2 = [&](const GlassPane& g) {
+        return lengthSq(transformPoint(g.world, Vec3(0, 0, 0)) - eye);
+    };
+    std::stable_sort(m_glass.begin(), m_glass.end(),
+                     [&](const GlassPane& a, const GlassPane& b) { return far2(a) > far2(b); });
+    const Material before = m_material;
+    Material pane;
+    pane.roughness = 0.05f;
+    pane.reflectance = 4.5f;                    // 4 and up: see carGlass in ground.hlsl
+    setMaterial(pane);
+    setSurface(nullptr);
+    m_gpu.setBlend(gpu::Blend::Alpha);
+    m_gpu.setDepth(kDepthNoWrite);
+    if (m_wireframe) setSolid(); else setNoCull();
+    for (const GlassPane& g : m_glass) drawStatic(*g.mesh, g.world, Vec3(1, 1, 1), false);
+    m_glass.clear();
+    m_gpu.setBlend(gpu::Blend::Opaque);
+    m_gpu.setDepth(kDepthDefault);
+    setSolid();
+    setMaterial(before);
 }
 
 void Renderer::drawGround(const GpuMesh& mesh) {

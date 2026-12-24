@@ -8,10 +8,13 @@
 //  the slot has gone to another one.
 //
 //  Two sets of axes. A prop is modelled in its own (y = 0 is what it stands
-//  on); a body turns about its middle. For a thing of several pieces that is
-//  still the middle of the box round it, not its centre of mass (PropMass::com):
-//  a hammer spins about its handle until bodies take many shapes. pos() /
-//  rot() / matrix() are the model's, and are what to draw with and to save.
+//  on); a body turns about its centre of mass, wherever in the thing that is.
+//  pos() / rot() / matrix() are the model's, and are what to draw with and to
+//  save.
+//
+//  A thing of several pieces is collided with piece by piece: one can crawl
+//  under a table. One with a shell (PropDef::shell) is collided with as that:
+//  a crate of thirty boards is one box.
 //
 //  The physics runs at 240 steps a second whatever the screen does, so a
 //  frame ends part way between two steps. matrix(h, world.alpha()) is the
@@ -45,7 +48,7 @@ struct PropMass {
     float mass = 0.0f;          // kg
     Vec3  com;                  // centre of mass, prop axes
     Vec3  lo, hi;               // bounds, prop axes
-    float outside = 0.0f;       // m^3, the volume of the shape the body gets
+    float outside = 0.0f;       // m^3, of the one shape it is, or of the box round all of them
     float solid = 0.0f;         // m^3 of the stuff itself
     Vec3  face;                 // m^2 the air meets, along each of the prop's axes
     float airDrag = 1.05f;      // its drag coefficient: a ball 0.47, a box 1.05
@@ -54,9 +57,8 @@ struct PropMass {
 PropMass propMass(const PropDef& def);
 
 // The body of a described thing with its model axes at pos / rot, not yet in
-// a RigidSet. `modelAt`, `modelQ`: the model's axes in the body's.
-bool propBody(const PropDef& def, const PropMass& m, const Vec3& pos, const Quat& rot, RigidBody& out,
-              Vec3& modelAt, Quat& modelQ);
+// a RigidSet.
+bool propBody(const PropDef& def, const PropMass& m, const Vec3& pos, const Quat& rot, RigidBody& out);
 // How much of its material's bounce a thing keeps: all of it as a ball, less
 // as a box, which lands on one corner after another, and least nailed together.
 float propBounce(const PropDef& def);
@@ -67,7 +69,7 @@ struct PropState {
     int   user = -1;
     Vec3  pos;                  // model axes
     Quat  rot = Quat::identity();
-    Vec3  vel, spin;            // of the body's middle
+    Vec3  vel, spin;            // of its centre of mass
     float water = 0.0f;         // m^3 it has taken on (Buoyancy.h)
     bool  asleep = false;
     bool  hasHome = false;      // where reset() puts it, if the line says
@@ -143,7 +145,7 @@ public:
     void afterStep(float) override {}
 
 private:
-    struct Type { PropDef def; PropMass mass; };
+    struct Type { PropDef def; PropMass mass; RigidBody body; };    // the body: one to copy
     struct Item {
         int      body = -1;
         int      type = -1;
@@ -151,15 +153,11 @@ private:
         uint32_t gen = 1;
         Vec3     homePos;
         Quat     homeRot = Quat::identity();
-        Vec3     modelAt;                   // the model's axes in the body's
-        Quat     modelQ = Quat::identity();
         int      homeGroup = -1;            // the RigidSet group its body went into
         Vec3     px;                        // the body's pose before the last step
         Quat     pq = Quat::identity();
         Wet      wet;
     };
-    void toBody(const Item& it, const Vec3& pos, const Quat& rot, Vec3& x, Quat& q) const;
-
     PhysWorld* m_world = nullptr;
     std::vector<std::unique_ptr<Type>> m_types;
     std::vector<Item> m_items;

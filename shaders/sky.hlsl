@@ -23,6 +23,13 @@ float4 PSMain(VSOut i) : SV_Target
                          + gCamUp.xyz    * (i.ndc.y * gCamUp.w));
     float3 c = skyColour(dir);
 
+    // Fog stands in front of the sky as well as in front of the buildings, or a
+    // gap between two towers shows as a hole in it. The air of a clear day is
+    // already part of the sky colour, so only what is thicker than that counts.
+    float extra = max(gFog.z - 0.0022, 0.0) * exp(-max(gCamPos.y, 0.0) / 85.0);
+    c = lerp(c, airLight(dir) + gWet.z * 0.5,
+             1.0 - exp(-extra * 85.0 / max(dir.y, 0.03)));
+
     // From under the surface there is no sky, only the far water: the mesh
     // covers most of the view, and this is what fills in past its edge.
     if (gWaterParams.z > 0.001)

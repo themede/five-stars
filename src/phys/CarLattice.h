@@ -94,6 +94,11 @@ struct CarDims {
     float wheelKg = 18.0f;                // one, with its hub
     float doorLatch = 16.0e3f;            // N it holds a door shut with
 
+    // Where the engine and the gearbox are, car axes, and what they weigh: the
+    // def's (carHangs), there is no other source for them.
+    struct Lump { Vec3 at, half; float kg = 0.0f; };
+    Lump engineBox, gearbox;
+
     // The inertia the chassis gives the same car (Chassis.cpp): pitch about
     // X, yaw about Y, roll about Z. The lattice must match it to 5%.
     Vec3 chassisInertia() const;

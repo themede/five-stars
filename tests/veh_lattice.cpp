@@ -229,6 +229,20 @@ static RestResult rest(const VehicleDef& d, const Vec3& off, bool print) {
     return r;
 }
 
+// What the beams of one kind that hold a part give along `way` before they
+// stay bent, against what the def says its points hold together.
+static float holdsOfDef(const VehicleDef& d, const SoftBody& b, const CarLattice& lat, size_t part, BeamKind kind, const Vec3& way) {
+    const PartJoint& j = d.parts[part].joint;
+    const float made = kind == BeamKind::Latch ? j.latchStrength * (float)j.latch.size() : j.strength * (float)j.at.size();
+    float f = 0.0f;
+    for (const Beam& m : b.beams) {
+        if (m.kind != kind || m.group != lat.groupOfPart[part]) continue;
+        const float s = dot(normalize(b.x[m.b] - b.x[m.a]), way) * (b.ngroup[m.a] == m.group ? -1.0f : 1.0f);
+        f += s > 0.0f ? m.yt * s : -m.yc * s;
+    }
+    return made > 0.0f ? f / made : 1.0f;
+}
+
 static bool isPane(PartKind k) { return k == PartKind::Windscreen || k == PartKind::RearWindow || k == PartKind::SideWindow; }
 
 static void testLaws(const char* only) {
@@ -308,6 +322,16 @@ static void testLaws(const char* only) {
         for (float e : lat.fitMissEach) std::printf(" %.4f", e);
         std::printf("\n");
         check(worstPart < 0.35f, "a part's nodes against its weight in the def, worst share", worstPart);
+        float off1 = 0.0f;
+        for (size_t i = 0; i < d.parts.size(); ++i) {
+            if (d.parts[i].kind != PartKind::Door || d.parts[i].side == 0 || d.parts[i].half.x > d.parts[i].half.z || lat.groupOfPart[i] < 0) continue;
+            for (BeamKind k : { BeamKind::Latch, BeamKind::Hinge }) {
+                const float h = holdsOfDef(d, b, lat, i, k, Vec3((float)d.parts[i].side, 0, 0));
+                if (std::fabs(h - 1.0f) > 0.3f) std::printf("        %s: its %ss hold %.2f of the def's\n", d.parts[i].name.c_str(), beamKindName(k), h);
+                off1 = std::max(off1, std::fabs(h - 1.0f));
+            }
+        }
+        check(off1 < 0.3f, "side doors' latches and hinges pulled outward against the def (30%), worst share off", off1);
         int hubs = 0;
         for (int s = 0; s < lat.wheels; ++s) {
             int mounts = 0;

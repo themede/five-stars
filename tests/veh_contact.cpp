@@ -570,6 +570,28 @@ static void ownParts() {
         check(slept > 0.0f, "     and sleeps (within 12 s), s", slept);
         check(a.body.plasticWork() - bent < 100.0f, "     bending nothing on the way (under 100 J), J", a.body.plasticWork() - bent);
     }
+
+    std::printf("[a bumper torn off a crushed nose, the ends of the rails in it: it falls]\n");
+    for (const char* n : { "pickup", "suv", "hatch" }) {
+        Vec3 lo, hi;
+        reach(n, lo, hi);
+        Pileup s;
+        s.world.addBox(Vec3(0, 1.5f, hi.z + 1.0f), Vec3(5, 1.5f, 0.5f));
+        s.go();
+        CarHybrid& a = s.add(n, Vec3(), 0.0f, 50.0f);
+        const int part = a.def.part("bumper_f");
+        for (int i = 0; i < 240 * 4; ++i) {
+            a.input.brake = i > 200 ? 1.0f : 0.0f;
+            if (i == 360) { a.wakeNow(); s.parts[0]->tearOff(part); }
+            s.step();
+        }
+        const SoftBody* b = s.parts[0]->piece(part);
+        float low = 1.0e9f;
+        for (int k = 0; b && k < b->nodeCount(); ++k) low = std::min(low, b->pos(k).y - b->radius[(size_t)k]);
+        char what[96];
+        std::snprintf(what, sizeof(what), "%s: 2.5 s on it lies on the road, its lowest at (0.05), m", n);
+        check(low < 0.05f, what, low);
+    }
 }
 
 // ------------------------------------------------------- waking and sleeping --
