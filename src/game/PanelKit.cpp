@@ -1,0 +1,323 @@
+// =============================================================================
+//  PanelKit.cpp - see PanelKit.h.
+// =============================================================================
+#include "PanelKit.h"
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace pm {
+
+// --------------------------------------------------------------- polygons ---
+float polyArea(const Poly& p) {
+    float a = 0.0f;
+    for (size_t i = 0; i < p.size(); ++i) {
+        const P2 &s = p[i], &t = p[(i + 1) % p.size()];
+        a += s.u * t.v - t.u * s.v;
+    }
+    return 0.5f * a;
+}
+
+Poly rectPoly(float u0, float u1, float v0, float v1) {
+    if (u0 > u1) std::swap(u0, u1);
+    if (v0 > v1) std::swap(v0, v1);
+    return { { u0, v0 }, { u1, v0 }, { u1, v1 }, { u0, v1 } };
+}
+
+Poly roundPoly(float u, float v, float r, int sides) {
+    Poly p;
+    for (int i = 0; i < sides; ++i) {
+        const float a = TWO_PI * (float)i / (float)sides;
+        p.push_back({ u + r * std::cos(a), v + r * std::sin(a) });
+    }
+    return p;
+}
+
+Poly hullPoly(std::vector<P2> pts) {
+    std::sort(pts.begin(), pts.end(), [](const P2& a, const P2& b) { return a.u < b.u || (a.u == b.u && a.v < b.v); });
+    Poly h;
+    auto turn = [](const P2& a, const P2& b, const P2& c) { return (b.u - a.u) * (c.v - a.v) - (b.v - a.v) * (c.u - a.u); };
+    for (int pass = 0; pass < 2; ++pass) {
+        const size_t base = h.size();
+        for (const P2& p : pts) {
+            while (h.size() >= base + 2 && turn(h[h.size() - 2], h.back(), p) <= 1.0e-6f) h.pop_back();
+            h.push_back(p);
+        }
+        h.pop_back();
+        std::reverse(pts.begin(), pts.end());
+    }
+    return h;
+}
+
+Poly halfPoly(const Poly& p, const P2& a, const P2& b) {
+    auto side = [&](const P2& q) { return (b.u - a.u) * (q.v - a.v) - (b.v - a.v) * (q.u - a.u); };
+    Poly out;
+    for (size_t i = 0; i < p.size(); ++i) {
+        const P2 &s = p[i], &t = p[(i + 1) % p.size()];
+        const float ds = side(s), dt = side(t);
+        if (ds >= 0.0f) out.push_back(s);
+        if ((ds > 0.0f && dt < 0.0f) || (ds < 0.0f && dt > 0.0f)) {
+            const float k = ds / (ds - dt);
+            out.push_back({ s.u + (t.u - s.u) * k, s.v + (t.v - s.v) * k });
+        }
+    }
+    return out;
+}
+
+Poly clipPoly(const Poly& p, const Poly& by) {
+    Poly out = p;
+    for (size_t i = 0; i < by.size() && !out.empty(); ++i) out = halfPoly(out, by[i], by[(i + 1) % by.size()]);
+    return out;
+}
+
+Poly insetPoly(const Poly& p, float by) {
+    Poly out = p;
+    for (size_t i = 0; i < p.size() && !out.empty(); ++i) {
+        const P2 &a = p[i], &b = p[(i + 1) % p.size()];
+        const float l = std::sqrt(sq(b.u - a.u) + sq(b.v - a.v));
+        if (l < 1.0e-6f) continue;
+        const P2 n = { -(b.v - a.v) / l * by, (b.u - a.u) / l * by };
+        out = halfPoly(out, { a.u + n.u, a.v + n.v }, { b.u + n.u, b.v + n.v });
+    }
+    return out;
+}
+
+Poly roundedRect(float hu, float hv, float r) {
+    r = std::min(r, std::min(hu, hv) * 0.98f);
+    Poly p;
+    const float cu[4] = { hu - r, -hu + r, -hu + r, hu - r }, cv[4] = { hv - r, hv - r, -hv + r, -hv + r };
+    for (int c = 0; c < 4; ++c)
+        for (int k = 0; k < 3; ++k) {
+            const float a = HALF_PI * ((float)c + 0.5f * (float)k);
+            p.push_back({ cu[c] + r * std::cos(a), cv[c] + r * std::sin(a) });
+        }
+    return p;
+}
+
+// ------------------------------------------------------------------- pen ---
+uint32_t PanelPen::vert(const Vec3& p, const Vec3& n, float u, float v, const Vec3& c) {
+    SimpleVertex s;
+    s.pos = o + rotate(q, p);
+    s.nrm = rotate(q, normalizeSafe(n, Vec3(0, 1, 0)));
+    s.col = c;
+    s.uv[0] = u;
+    s.uv[1] = v;
+    const Vec3 t = normalizeSafe(cross(std::fabs(s.nrm.y) < 0.9f ? Vec3(0, 1, 0) : Vec3(0, 0, 1), s.nrm), Vec3(1, 0, 0));
+    s.tan[0] = (int8_t)(t.x * 127.0f); s.tan[1] = (int8_t)(t.y * 127.0f); s.tan[2] = (int8_t)(t.z * 127.0f); s.tan[3] = 127;
+    mesh->verts.push_back(s);
+    return (uint32_t)mesh->verts.size() - 1;
+}
+
+void PanelPen::sheet(const PanelSheet& s) {
+    if (s.outline.size() < 3) return;
+    float u0 = 1e9f, u1 = -1e9f, v0 = 1e9f, v1 = -1e9f;
+    for (const P2& p : s.outline) { u0 = std::min(u0, p.u); u1 = std::max(u1, p.u); v0 = std::min(v0, p.v); v1 = std::max(v1, p.v); }
+    const int nu = std::max(1, (int)std::ceil((u1 - u0) / s.cell - 0.01f)), nv = std::max(1, (int)std::ceil((v1 - v0) / s.cell - 0.01f));
+
+    // The grid, less what is outside, less the holes: convex pieces all the way.
+    std::vector<Poly> pieces;
+    for (int j = 0; j < nv; ++j)
+        for (int i = 0; i < nu; ++i) {
+            const Poly c = clipPoly(rectPoly(lerpf(u0, u1, (float)i / nu), lerpf(u0, u1, (float)(i + 1) / nu), lerpf(v0, v1, (float)j / nv), lerpf(v0, v1, (float)(j + 1) / nv)), s.outline);
+            if (c.size() >= 3 && polyArea(c) > 1.0e-6f) pieces.push_back(c);
+        }
+    for (const Poly& h : s.holes) {
+        std::vector<Poly> left;
+        for (const Poly& p : pieces) {
+            const Poly in = clipPoly(p, h);
+            if (in.size() < 3 || polyArea(in) < 1.0e-6f) { left.push_back(p); continue; }
+            Poly rest = p;
+            for (size_t i = 0; i < h.size() && rest.size() >= 3; ++i) {
+                const P2 &a = h[i], &b = h[(i + 1) % h.size()];
+                const Poly off = halfPoly(rest, b, a);
+                if (off.size() >= 3 && polyArea(off) > 1.0e-6f) left.push_back(off);
+                rest = halfPoly(rest, a, b);
+            }
+        }
+        pieces.swap(left);
+    }
+
+    const float e = 0.004f;
+    auto du = [&](float u, float v) { return s.at(u + e, v) - s.at(u - e, v); };
+    auto dv = [&](float u, float v) { return s.at(u, v + e) - s.at(u, v - e); };
+    // Which way round is out is asked once, in the middle: an arch turns over.
+    P2 mid;
+    for (const P2& p : s.outline) { mid.u += p.u / (float)s.outline.size(); mid.v += p.v / (float)s.outline.size(); }
+    const float way = dot(cross(du(mid.u, mid.v), dv(mid.u, mid.v)), s.out) < 0.0f ? -1.0f : 1.0f;
+    auto normal = [&](float u, float v) { return normalizeSafe(cross(du(u, v), dv(u, v)) * way, s.out); };
+    // Shared corners are one vertex, so a bent sheet stays closed and smooth.
+    std::map<std::pair<int, int>, std::pair<uint32_t, uint32_t>> seen;
+    auto corner = [&](const P2& p) {
+        const std::pair<int, int> key((int)std::lround(p.u * 4000.0f), (int)std::lround(p.v * 4000.0f));
+        auto it = seen.find(key);
+        if (it != seen.end()) return it->second;
+        const Vec3 x = s.at(p.u, p.v), n = normal(p.u, p.v);
+        const uint32_t a = vert(x, n, p.u, p.v, col), b = vert(x - n * s.thick, n * -1.0f, p.u, p.v, s.back);
+        return seen[key] = std::make_pair(a, b);
+    };
+    for (const Poly& p : pieces) {
+        std::vector<std::pair<uint32_t, uint32_t>> c;
+        for (const P2& t : p) c.push_back(corner(t));
+        for (size_t i = 1; i + 1 < c.size(); ++i) {
+            for (uint32_t k : { c[0].first, c[i].first, c[i + 1].first }) mesh->idx.push_back(k);
+            for (uint32_t k : { c[0].second, c[i + 1].second, c[i].second }) mesh->idx.push_back(k);
+        }
+    }
+
+    // The rim: wherever a piece's side lies on the outline's or on a hole's.
+    struct Side { P2 a, b; float away; };
+    std::vector<Side> sides;
+    for (size_t i = 0; i < s.outline.size(); ++i) sides.push_back({ s.outline[i], s.outline[(i + 1) % s.outline.size()], 1.0f });
+    for (const Poly& h : s.holes) for (size_t i = 0; i < h.size(); ++i) sides.push_back({ h[i], h[(i + 1) % h.size()], -1.0f });
+    for (const Poly& p : pieces)
+        for (size_t i = 0; i < p.size(); ++i) {
+            const P2 &a = p[i], &b = p[(i + 1) % p.size()];
+            if (sq(a.u - b.u) + sq(a.v - b.v) < 1.0e-7f) continue;
+            for (const Side& r : sides) {
+                const float lu = r.b.u - r.a.u, lv = r.b.v - r.a.v, l = std::sqrt(lu * lu + lv * lv);
+                if (l < 1.0e-6f) continue;
+                auto on = [&](const P2& t) {
+                    const float along = ((t.u - r.a.u) * lu + (t.v - r.a.v) * lv) / l;
+                    return std::fabs((t.v - r.a.v) * lu - (t.u - r.a.u) * lv) / l < 2.0e-4f && along > -2.0e-4f && along < l + 2.0e-4f;
+                };
+                if (!on(a) || !on(b)) continue;
+                // To the right of a counter-clockwise side is out of the outline, and into the metal round a hole.
+                const float nu2 = lv / l * r.away, nv2 = -lu / l * r.away;
+                const P2 m = { 0.5f * (a.u + b.u), 0.5f * (a.v + b.v) };
+                const Vec3 n = du(m.u, m.v) * nu2 + dv(m.u, m.v) * nv2;
+                const Vec3 xa = s.at(a.u, a.v), xb = s.at(b.u, b.v), ba = normal(a.u, a.v) * s.thick, bb = normal(b.u, b.v) * s.thick;
+                const uint32_t k0 = vert(xa, n, a.u, a.v, col), k1 = vert(xb, n, b.u, b.v, col);
+                const uint32_t k2 = vert(xb - bb, n, b.u, b.v, col), k3 = vert(xa - ba, n, a.u, a.v, col);
+                for (uint32_t k : { k0, k1, k2, k0, k2, k3 }) mesh->idx.push_back(k);
+                break;
+            }
+        }
+}
+
+void PanelPen::box(const Vec3& lo, const Vec3& hi, float r) {
+    const float a[3] = { lo.x, lo.y, lo.z }, b[3] = { hi.x, hi.y, hi.z };
+    r = std::min(r, 0.49f * std::min(b[0] - a[0], std::min(b[1] - a[1], b[2] - a[2])));
+    std::vector<float> cut[3];
+    for (int k = 0; k < 3; ++k) {
+        const float p = a[k] + r, s = b[k] - r;
+        if (r > 0.0f) cut[k].push_back(a[k]);
+        const int n = std::max(1, (int)std::ceil((s - p) / cell - 0.01f));
+        for (int i = 0; i <= n; ++i) cut[k].push_back(lerpf(p, s, (float)i / n));
+        if (r > 0.0f) cut[k].push_back(b[k]);
+    }
+    for (int ax = 0; ax < 3; ++ax) {
+        const int iu = (ax + 1) % 3, iv = (ax + 2) % 3;
+        for (int s = 0; s < 2; ++s) {
+            const uint32_t base = (uint32_t)mesh->verts.size();
+            for (float v : cut[iv])
+                for (float u : cut[iu]) {
+                    float p[3];
+                    p[ax] = s ? b[ax] : a[ax];
+                    p[iu] = u;
+                    p[iv] = v;
+                    Vec3 x(p[0], p[1], p[2]), n;
+                    (ax == 0 ? n.x : ax == 1 ? n.y : n.z) = s ? 1.0f : -1.0f;
+                    if (r > 0.0f) {
+                        const Vec3 in(clampf(x.x, lo.x + r, hi.x - r), clampf(x.y, lo.y + r, hi.y - r), clampf(x.z, lo.z + r, hi.z - r));
+                        n = normalize(x - in);
+                        x = in + n * r;
+                    }
+                    vert(x, n, u, v, col);
+                }
+            const uint32_t w = (uint32_t)cut[iu].size();
+            for (uint32_t j = 0; j + 1 < (uint32_t)cut[iv].size(); ++j)
+                for (uint32_t i = 0; i + 1 < w; ++i) {
+                    const uint32_t c = base + j * w + i;
+                    for (uint32_t k : { c, c + 1, c + w + 1, c, c + w + 1, c + w }) mesh->idx.push_back(k);
+                }
+        }
+    }
+}
+
+void PanelPen::sweep(const std::vector<Vec3>& path0, const Vec3& side, const Poly& section, bool closed) {
+    // Straight runs longer than a cell get points of their own.
+    std::vector<Vec3> path;
+    for (size_t i = 0; i < path0.size(); ++i) {
+        path.push_back(path0[i]);
+        if (i + 1 == path0.size()) break;
+        const int n = (int)std::ceil(length(path0[i + 1] - path0[i]) / cell - 0.01f);
+        for (int k = 1; k < n; ++k) path.push_back(lerp(path0[i], path0[i + 1], (float)k / n));
+    }
+    const size_t np = path.size(), ns = section.size();
+    if (np < 2 || ns < 3) return;
+    const Vec3 S = normalize(side);
+    std::vector<P2> sn(ns);
+    for (size_t k = 0; k < ns; ++k) {
+        const P2 &a = section[(k + ns - 1) % ns], &b = section[k], &c = section[(k + 1) % ns];
+        auto out = [](const P2& s, const P2& t) { const float l = std::max(std::sqrt(sq(t.u - s.u) + sq(t.v - s.v)), 1.0e-9f); return P2{ (t.v - s.v) / l, -(t.u - s.u) / l }; };
+        const P2 n0 = out(a, b), n1 = out(b, c);
+        sn[k] = { n0.u + n1.u, n0.v + n1.v };
+    }
+    std::vector<Vec3> N(np);
+    float run = 0.0f;
+    const uint32_t base = (uint32_t)mesh->verts.size();
+    for (size_t i = 0; i < np; ++i) {
+        const Vec3 &a = path[i ? i - 1 : (closed ? np - 1 : 0)], &b = path[i + 1 < np ? i + 1 : (closed ? 0 : np - 1)];
+        N[i] = normalizeSafe(cross(b - a, S), Vec3(0, 1, 0));
+        if (i) run += length(path[i] - path[i - 1]);
+        for (size_t k = 0; k < ns; ++k)
+            vert(path[i] + S * section[k].u + N[i] * section[k].v, S * sn[k].u + N[i] * sn[k].v, run, (float)k / (float)ns, col);
+    }
+    const size_t rings = closed ? np : np - 1;
+    for (size_t i = 0; i < rings; ++i)
+        for (size_t k = 0; k < ns; ++k) {
+            const uint32_t a = base + (uint32_t)(i * ns + k), b = base + (uint32_t)(i * ns + (k + 1) % ns);
+            const uint32_t c = base + (uint32_t)(((i + 1) % np) * ns + (k + 1) % ns), d = base + (uint32_t)(((i + 1) % np) * ns + k);
+            for (uint32_t t : { a, b, c, a, c, d }) mesh->idx.push_back(t);
+        }
+    if (closed) return;
+    for (int end = 0; end < 2; ++end) {
+        const size_t i = end ? np - 1 : 0;
+        const Vec3 n = end ? path[i] - path[i - 1] : path[0] - path[1];
+        const uint32_t cap = (uint32_t)mesh->verts.size();
+        for (size_t k = 0; k < ns; ++k) vert(path[i] + S * section[k].u + N[i] * section[k].v, n, section[k].u, section[k].v, col);
+        for (size_t k = 1; k + 1 < ns; ++k) for (uint32_t t : { cap, cap + (uint32_t)k, cap + (uint32_t)k + 1 }) mesh->idx.push_back(t);
+    }
+}
+
+void PanelPen::tube(const Vec3& a, const Vec3& b, float ra, float rb, int sides) {
+    const float len = length(b - a);
+    if (len < 1.0e-6f) return;
+    if (rb < 0.0f) rb = ra;
+    PanelPen t = *this;
+    t.o = o + rotate(q, a);
+    t.q = normalize(q * fromTo(Vec3(1, 0, 0), (b - a) / len));
+    std::vector<P2> p = { { 0, 0 }, { 0, ra } };
+    const int n = std::max(1, (int)std::ceil(len / cell - 0.01f));
+    for (int i = 1; i <= n; ++i) p.push_back({ len * (float)i / n, lerpf(ra, rb, (float)i / n) });
+    p.push_back({ len, 0 });
+    t.lathe(p, sides);
+}
+
+void PanelPen::lathe(const std::vector<P2>& p, int sides) {
+    // Going along +u the outside of the profile is up: the side of larger radius.
+    std::vector<P2> dirs;
+    for (size_t i = 0; i + 1 < p.size(); ++i) {
+        const float du = p[i + 1].u - p[i].u, dv = p[i + 1].v - p[i].v, l = std::max(std::sqrt(du * du + dv * dv), 1.0e-9f);
+        dirs.push_back({ -dv / l, du / l });
+    }
+    for (size_t i = 0; i + 1 < p.size(); ++i) {
+        // Smooth over a shallow angle, sharp over a corner.
+        P2 n0 = dirs[i], n1 = dirs[i];
+        if (i && dirs[i - 1].u * dirs[i].u + dirs[i - 1].v * dirs[i].v > 0.70f) n0 = { dirs[i].u + dirs[i - 1].u, dirs[i].v + dirs[i - 1].v };
+        if (i + 2 < p.size() && dirs[i + 1].u * dirs[i].u + dirs[i + 1].v * dirs[i].v > 0.70f) n1 = { dirs[i].u + dirs[i + 1].u, dirs[i].v + dirs[i + 1].v };
+        const uint32_t base = (uint32_t)mesh->verts.size();
+        for (int k = 0; k <= sides; ++k) {
+            const float a = TWO_PI * (float)k / (float)sides, c = std::cos(a), s = std::sin(a);
+            vert(Vec3(p[i].u, p[i].v * c, p[i].v * s), Vec3(n0.u, n0.v * c, n0.v * s), (float)k / sides, p[i].u, col);
+            vert(Vec3(p[i + 1].u, p[i + 1].v * c, p[i + 1].v * s), Vec3(n1.u, n1.v * c, n1.v * s), (float)k / sides, p[i + 1].u, col);
+        }
+        for (int k = 0; k < sides; ++k) {
+            const uint32_t a = base + (uint32_t)k * 2;
+            if (p[i].v > 1.0e-6f) for (uint32_t t : { a, a + 1, a + 2 }) mesh->idx.push_back(t);
+            if (p[i + 1].v > 1.0e-6f) for (uint32_t t : { a + 2, a + 1, a + 3 }) mesh->idx.push_back(t);
+        }
+    }
+}
+
+} // namespace pm
