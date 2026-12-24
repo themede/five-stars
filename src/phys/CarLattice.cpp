@@ -492,7 +492,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
     // beams), measured on the hatch at 30 and 60 km/h.
     // An electric car has no block filling its nose and can take its time over
     // the whole of it.
-    const float nose = d.engine == CarEngine::Electric ? 0.80f : (d.engine == CarEngine::Mid ? 0.96f : 1.05f);
+    const float nose = d.engine == CarEngine::Electric ? 0.80f : (d.engine == CarEngine::Mid ? 0.78f : 1.05f);
     auto frontForce = [&](float s) {
         if (s < 0.12f) return 240.0e3f * fs;
         if (s < 0.32f) return 470.0e3f * fs * nose;
@@ -503,7 +503,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
     // twice what the nose does, no more. Three times stronger, a nose
     // crushed solid stopped the floor at 150 g.
     // An electric car's footwell has the battery's frame under it.
-    const float footwellForce = (d.engine != CarEngine::Front ? 690.0e3f : 622.0e3f) * fs;
+    const float footwellForce = (d.engine == CarEngine::Electric ? 690.0e3f : d.engine == CarEngine::Mid ? 575.0e3f : 622.0e3f) * fs;
     const float cabinForce = 1.0e6f * fs;
     const float rearForce = 320.0e3f * fs;
 
@@ -1040,6 +1040,14 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
             B.beam(hub, strut, BeamKind::Mount, 2.0e7f, my, gWheel[wk], 0.2f);
             B.beam(hub, la, BeamKind::Mount, 2.0e7f, my, gWheel[wk], 0.2f);
             B.beam(hub, lb, BeamKind::Mount, 2.0e7f, my, gWheel[wk], 0.2f);
+        }
+        // The arms splay only a hand's width across the car. What holds a hub
+        // sideways is the subframe they are bolted to, side to side: an arm on
+        // to the far one.
+        if (front) {
+            const Ring& rs = rings[(size_t)nearestRing(zAx, false, false)];
+            const int far = rs.cabin ? rs.n[left ? sRF : sLF] : rs.n[left ? sRR : sLR];
+            B.beam(hin, far, BeamKind::Mount, 2.0e7f, 25.0e3f * fs, gWheel[wk], 0.2f);
         }
     }
 
