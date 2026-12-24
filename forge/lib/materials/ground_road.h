@@ -73,14 +73,14 @@ inline void roadCracks(Swatch& sw, int seed, int count, float length, float widt
     Rng rng(seed, 23);
     for (int i = 0; i < count; ++i) {
         float len = length*rng.in(.5f, 1.2f), dir = rng()*2*kPi;
-        Path w = wander(rng()*sw.Lx, rng()*sw.Ly, dir, len, .011f, .42f, .16f, rng);
+        Path w = split(rng()*sw.Lx, rng()*sw.Ly, dir, len, .009f, rng);
         auto wide = [&](float t) { return width*(.35f + .65f*std::sin(kPi*saturate(t*.94f + .03f))); };
         auto deep = [&](float t) { return depth*sst(0.f, .12f, t)*sst(1.f, .75f, t); };
         bits(b, w, i, wide, deep);
         for (int f = 0; f < 2; ++f) {
             if (rng.chance(.35f)) continue;
             const Vec3 at = w.p[(size_t)(w.p.size()*rng.in(.2f, .8f))];
-            Path fork = wander(at.x, at.y, dir + (rng.chance(.5f) ? 1.f : -1.f)*rng.in(.5f, 1.2f), len*rng.in(.15f, .45f), .010f, .45f, .16f, rng);
+            Path fork = split(at.x, at.y, dir + (rng.chance(.5f) ? 1.f : -1.f)*rng.in(.5f, 1.2f), len*rng.in(.15f, .45f), .008f, rng);
             bits(b, fork, i, [&](float t) { return width*.8f*(1 - .7f*t); }, [&](float t) { return depth*(1 - t); });
         }
     }

@@ -18,6 +18,32 @@ struct Texel { Vec3& c; float& h; float& r; float& k; };
 
 inline float wrapm(float x, float L) { x = std::fmod(x, L); return x < 0 ? x + L : x; }
 
+// Gradient noise on a flat lattice, about -1..1, with its own period per axis:
+// brushed and rolled surfaces need long cells one way and short ones the other.
+inline float noise2(float x, float y, int px, int py, int seed) {
+    int i = (int)std::floor(x), j = (int)std::floor(y);
+    float fx = x - i, fy = y - j, u = fx*fx*fx*(fx*(fx*6-15)+10), v = fy*fy*fy*(fy*(fy*6-15)+10);
+    auto g = [&](int a, int b) {
+        uint32_t h = hsh(wrapi(i + a, px), wrapi(j + b, py), seed);
+        float gx = (float)(h & 1023)/511.5f - 1, gy = (float)((h >> 10) & 1023)/511.5f - 1;
+        return gx*(fx - a) + gy*(fy - b);
+    };
+    return 1.5f*lerpf(lerpf(g(0,0), g(1,0), u), lerpf(g(0,1), g(1,1), u), v);
+}
+// The nearest of scattered points: its number (0..1, one per cell) and how far
+// the border with the next cell is, in cells.
+inline float cell2(float x, float y, int px, int py, int seed, float& border) {
+    int i = (int)std::floor(x), j = (int)std::floor(y);
+    float d1 = 9, d2 = 9, id = 0;
+    for (int b = -1; b <= 1; ++b) for (int a = -1; a <= 1; ++a) {
+        uint32_t h = hsh(wrapi(i + a, px), wrapi(j + b, py), seed);
+        float dx = i + a + (h & 1023)/1023.f - x, dy = j + b + ((h >> 10) & 1023)/1023.f - y, d = dx*dx + dy*dy;
+        if (d < d1) { d2 = d1; d1 = d; id = (float)(h >> 20)/4095.f; } else if (d < d2) d2 = d;
+    }
+    border = std::sqrt(d2) - std::sqrt(d1);
+    return id;
+}
+
 // Draws `items` in their order. An item has x, y (its middle) and reach (half
 // the side of the square it may touch). The tile is cut into bands of rows, so
 // threads never share a texel and the order inside a texel is kept.
@@ -141,6 +167,17 @@ inline Path wander(float x, float y, float dir, float length, float step, float 
     }
     return w;
 }
+// A crack: short straight breaks to and fro about a slowly drifting course.
+inline Path split(float x, float y, float dir, float length, float step, Rng& rng) {
+    Path w; float drift = 0; int n = std::max(3, (int)(length/step));
+    for (int i = 0; i <= n; ++i) {
+        w.p.push_back(Vec3(x, y, (float)i/n));
+        drift = drift*.93f + rng.in(-.14f, .14f);
+        float a = dir + drift + rng.in(-.75f, .75f), l = step*rng.in(.5f, 1.5f);
+        x += std::cos(a)*l; y += std::sin(a)*l;
+    }
+    return w;
+}
 struct Bit { float x, y, reach; float ax, ay, bx, by, wa, wb, za, zb, sa, sb; int id; };   // a piece of a line
 inline void bits(std::vector<Bit>& out, const Path& w, int id, const std::function<float(float)>& width, const std::function<float(float)>& height) {
     float s = 0;
@@ -163,6 +200,37 @@ inline bool onBit(const Bit& k, float dx, float dy, float& t, float& across, flo
     if (d >= w) return false;
     across = (vx*ey - vy*ex < 0 ? -d : d)/w;
     return true;
+}
+
+// Flat round blots with a wavering edge: chewing gum trodden in, spills.
+struct Blot { float x, y, reach; float r, wob[3], ph[3]; Vec3 c; float a; int id; };
+inline Blot blot(float x, float y, float r, float wobble, Rng& rng) {
+    Blot b; b.x = x; b.y = y; b.r = r; b.reach = r*(1.25f + wobble); b.a = 1; b.id = 0;
+    for (int i = 0; i < 3; ++i) { b.wob[i] = wobble*rng.in(.2f, 1.f)/(i + 1.5f); b.ph[i] = rng()*2*kPi; }
+    return b;
+}
+// Distance to the rim over the radius: 1 in the middle, 0 on the rim.
+inline float inBlot(const Blot& b, float dx, float dy) {
+    float a = std::atan2(dy, dx), r = b.r*(1 + b.wob[0]*std::sin(2*a + b.ph[0]) + b.wob[1]*std::sin(3*a + b.ph[1]) + b.wob[2]*std::sin(5*a + b.ph[2]));
+    return 1 - std::sqrt(dx*dx + dy*dy)/r;
+}
+inline void gum(Swatch& sw, int seed, float perMetre2) {
+    Rng rng(seed, 61);
+    std::vector<Blot> all;
+    std::vector<float> r = sizes((int)(perMetre2*sw.Lx*sw.Ly), .0065f, .0185f, 1.3f, rng);
+    for (const Place& p : pack(sw.Lx, r, 2.2f, 20, rng)) {
+        Blot b = blot(p.x, p.y, p.r, .30f, rng);
+        b.c = rng.chance(.86f) ? Vec3(.255f, .25f, .245f)*rng.in(.85f, 1.35f) : Vec3(.60f, .575f, .56f);
+        b.a = rng.in(.50f, .86f); b.id = p.id; all.push_back(b);
+    }
+    const int mott = (int)(sw.Lx/.007f);
+    lay(sw, all, [&](const Blot& b, float dx, float dy, Texel& q) {
+        float in = inBlot(b, dx, dy);
+        if (in <= 0) return;
+        float n = noise2((b.x + dx)/sw.Lx*mott, (b.y + dy)/sw.Ly*mott, mott, mott, seed + 5), m = sst(0.f, .22f, in);
+        q.c = lerp(q.c, b.c*(1 + .10f*n), m*b.a); q.r = lerpf(q.r, .62f, m*b.a);
+        q.h = lerpf(q.h, q.h*.35f + .0007f, m);              // it fills the pores and lies a little proud
+    });
 }
 
 // Takes out what is larger than about `wave` metres: a cloud or a dip that size
