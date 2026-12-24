@@ -741,12 +741,18 @@ float SoftBody::endStep(float stepDt) {
     if (!m_awake) return m_still;
     for (size_t k = 0; k < m_hot.size(); ++k) beams[m_hot[k].index].force = m_hotForce[k];
     bool rests = canSleep ? maxSpeed() < sleepSpeed : restful;
-    if (canSleep && !rests && m_touching > 0) {
+    bool rocks = false;
+    if (canSleep && !rests && (m_touching > 0 || m_contactCount > 0)) {
         float most = 0.0f;
         for (int i = 0; i < nodeCount(); ++i) most = std::max(most, lengthSq(went(i)));
         rests = most < sleepSpeed * sleepSpeed;
+        // A bonnet on two of its corners, a door leant on the car: it rocks where
+        // it is, slow again and again. A small swing holds its clock and does not
+        // set it back, or it would be watched for as long as it rocks.
+        rocks = most < 4.0f * sleepSpeed * sleepSpeed;
     }
-    m_still = rests ? m_still + stepDt : 0.0f;
+    if (rests) m_still += stepDt;
+    else if (!rocks) m_still = 0.0f;
     return m_still;
 }
 
