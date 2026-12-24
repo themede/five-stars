@@ -284,7 +284,7 @@ float3 evalPunctualLights(Surface s, float3 worldPos)
     {
         // One answer for all the lamps together: how much of what they send gets here.
         int3 px;
-        if (rtPixelOf(worldPos, px)) seen = gRtLight.Load(int4(px.xy, 1, 0)).rgb;
+        if (rtPixelOf(worldPos, px)) seen = rtLight(px.xy, 1).rgb;
     }
     int n = min((int)gLightCount.x, PM_MAX_LIGHTS);
 
@@ -355,7 +355,7 @@ float4 rtMirror(float3 worldPos, float roughness)
 {
     int3 px;
     if (!rtOn(RT_MIRROR) || !rtPixelOf(worldPos, px)) return 0.0;
-    const float4 m = gRtLight.Load(int4(px.xy, 0, 0));
+    const float4 m = rtLight(px.xy, 0);
     if (m.a < 1.0) return 0.0;
     const float traced = m.a - 1.0;
     return float4(m.rgb, (1.0 - smoothstep(0.26, 0.38, traced)) * (1.0 - smoothstep(0.12, 0.28, abs(traced - roughness))));
@@ -382,7 +382,7 @@ float3 evalIBL(Surface s, float3 worldPos)
         int3 px;
         if (rtOn(RT_AMBIENT) && rtPixelOf(worldPos, px))
         {
-            const float3 all = gRtLight.Load(int4(px.xy, 2, 0)).rgb;
+            const float3 all = rtLight(px.xy, 2).rgb;
             irradiance *= all;
             // A rough surface mirrors the same half of the world it gathers from.
             pre *= lerp(1.0, all, smoothstep(0.10, 0.60, s.roughness) * 0.85);

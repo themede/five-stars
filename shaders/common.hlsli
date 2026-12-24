@@ -477,7 +477,13 @@ Texture2D gScreenAO : register(t5);
 // Ray traced light, by pixel. Layer 0 reflections (a = 1 + the roughness traced,
 // 0 = none), 1 lamps, seen over sent, 2 light from all round, over the open sky's.
 // t6 is the depth prepass in the water and the weather, which come later.
+// PM_NO_RT_LIGHT leaves it out where t6 is taken: the water.
+#ifdef PM_NO_RT_LIGHT
+float4 rtLight(int2 px, int layer) { return layer == 0 ? 0.0 : 1.0; }
+#else
 Texture2DArray gRtLight : register(t6);
+float4 rtLight(int2 px, int layer) { return gRtLight.Load(int4(px, layer, 0)); }
+#endif
 #define RT_SUN     1
 #define RT_LAMPS   2
 #define RT_AMBIENT 4
