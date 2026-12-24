@@ -562,9 +562,10 @@ int collideCapsuleTri(const Vec3& a0, const Vec3& a1, float r, const Vec3* t, fl
             if (side < -0.25f) return false;
             if (side >= 0.0f) { nn = l > 1.0e-7f ? d / l : nT; dist = l; }
             else {
-                // came through: out the front, unless it is beside the thing
+                // Came through: out the front. Beside the triangle and not
+                // even touching it, it did not.
                 const Vec3 off = d - nT * side;
-                if (dot(off, off) > r * r) return false;
+                if (l > r && dot(off, off) > 1.0e-8f) return false;
                 nn = nT;
                 dist = side;
             }
@@ -1629,7 +1630,8 @@ bool sweep(const ConvexShape& A, const ConvexShape& B, const Vec3& d, float& t, 
     const double r = (double)ra + rb, len = length(by), tol = 1.0e-4;
     double s = 0;
     Vec3d qa, qb;
-    for (int it = 0; it < 64; ++it) {
+    // (a handful do; a line brushing a round rim may take a hundred)
+    for (int it = 0; it < 200; ++it) {
         const double dist = closest(a, na, by * s, b, nb, qa, qb);
         if (it == 0 && dist - r <= tol) {
             Vec3d out;
@@ -1659,6 +1661,111 @@ bool sweep(const ConvexShape& A, const ConvexShape& B, const Vec3& d, float& t, 
     }
     t = (float)s;
     return true;
+}
+
+// In between: a line and a set of planes about `o`, `d` (n . p <= reach inside).
+struct Slabs {
+    double in = -1.0e300, out = 1.0e300;
+    int    by = -1;                                 // the plane it came in through
+    bool cut(double at, double rate, double reach, int which) {
+        const double gap = at - reach;              // > 0: outside of this one
+        if (std::fabs(rate) < 1.0e-300) return gap <= 0.0;
+        const double s = -gap / rate;
+        if (rate < 0.0) { if (s > in) { in = s; by = which; } }
+        else            { out = std::min(out, s); }
+        return in <= out;
+    }
+};
+
+bool castRay(const ConvexShape& B, const Vec3& from, const Vec3& way, float& t, Vec3& n, bool& inside) {
+    const Vec3d d(way);
+    inside = false;
+    const auto within = [&]() { t = 0.0f; n = normalizeSafe(-way, Vec3(0, 1, 0)); inside = true; return true; };
+    switch (B.kind) {
+    case ConvexShape::Box: {
+        const Vec3d o = Vec3d(from) - Vec3d(B.box.c);
+        Slabs s;
+        for (int k = 0; k < 3; ++k) {
+            const Vec3d ax(B.box.ax[k]);
+            const double at = dot(o, ax), rate = dot(d, ax);
+            if (!s.cut(at, rate, B.box.h[k], 2 * k) || !s.cut(-at, -rate, B.box.h[k], 2 * k + 1)) return false;
+        }
+        if (s.in > 1.0 || s.out < 0.0) return false;
+        if (s.in < 0.0) return within();
+        t = (float)s.in;
+        n = (s.by & 1) ? -B.box.ax[s.by >> 1] : B.box.ax[s.by >> 1];
+        return true;
+    }
+    case ConvexShape::Hull: {
+        const Vec3d w = Vec3d(from) - Vec3d(B.hull.c);
+        const Vec3d ax[3] = { Vec3d(B.hull.ax[0]), Vec3d(B.hull.ax[1]), Vec3d(B.hull.ax[2]) };
+        const Vec3d o(dot(w, ax[0]), dot(w, ax[1]), dot(w, ax[2])), r(dot(d, ax[0]), dot(d, ax[1]), dot(d, ax[2]));
+        Slabs s;
+        const std::vector<Hull::Face>& faces = B.hull.h->faces;
+        for (size_t i = 0; i < faces.size(); ++i) {
+            const Vec3d fn(faces[i].n);
+            if (!s.cut(dot(o, fn), dot(r, fn), faces[i].d, (int)i)) return false;
+        }
+        if (s.in > 1.0 || s.out < 0.0) return false;
+        if (s.in < 0.0) return within();
+        t = (float)s.in;
+        const Vec3& fn = faces[(size_t)s.by].n;
+        n = B.hull.ax[0] * fn.x + B.hull.ax[1] * fn.y + B.hull.ax[2] * fn.z;
+        return true;
+    }
+    case ConvexShape::Round: {
+        // The nearest of: the side of the cylinder between the ends, a ball at
+        // each. Whichever is met first is the skin of the whole.
+        const Vec3d ends[2] = { Vec3d(from) - Vec3d(B.a0), Vec3d(from) - Vec3d(B.a1) };
+        const Vec3d ax = Vec3d(B.a1) - Vec3d(B.a0);
+        const double r2 = (double)B.r * B.r, dd = dot(d, d), aa = dot(ax, ax);
+        const double u = aa > 0.0 ? std::min(1.0, std::max(0.0, dot(ends[0], ax) / aa)) : 0.0;
+        const Vec3d off = ends[0] - ax * u;
+        if (dot(off, off) < r2) return within();
+        double best = 2.0;
+        Vec3d out;
+        // o + d s at the distance r: the first root, if ahead
+        auto root = [&](double a, double b, double c) { const double q = b * b - a * c; return a <= 0.0 || q < 0.0 || b >= 0.0 ? 2.0 : (-b - std::sqrt(q)) / a; };
+        if (aa > 0.0) {
+            const double da = dot(d, ax) / aa, oa = dot(ends[0], ax) / aa;
+            const Vec3d dp = d - ax * da, op = ends[0] - ax * oa;
+            const double s = root(dot(dp, dp), dot(op, dp), dot(op, op) - r2), h = oa + da * s;
+            if (s >= 0.0 && s <= 1.0 && h >= 0.0 && h <= 1.0) { best = s; out = op + dp * s; }
+        }
+        for (const Vec3d& o : ends) {
+            const double s = root(dd, dot(o, d), dot(o, o) - r2);
+            if (s >= 0.0 && s < best) { best = s; out = o + d * s; }
+        }
+        if (best > 1.0) return false;
+        t = (float)best;
+        n = normalizeSafe(out.f(), Vec3(0, 1, 0));
+        return true;
+    }
+    case ConvexShape::Tri: {
+        if (B.r > 0.0f) {
+            ConvexShape point;
+            point.a0 = point.a1 = from;
+            Vec3 at;
+            if (!sweep(point, B, way, t, n, at)) return false;
+            inside = t <= 0.0f;
+            return true;
+        }
+        const Vec3d a = Vec3d(B.t[0]) - Vec3d(from), b = Vec3d(B.t[1]) - Vec3d(from), c = Vec3d(B.t[2]) - Vec3d(from);
+        const Vec3d nT = cross(b - a, c - a);
+        const double rate = dot(nT, d);
+        if (rate >= 0.0) return false;
+        const double s = dot(nT, a) / rate;
+        if (s < 0.0 || s > 1.0) return false;
+        // Which side of each edge it goes by. The neighbour over that edge has
+        // the same product with the other sign, to the last bit.
+        const double e0 = dot(d, cross(a, b)), e1 = dot(d, cross(b, c)), e2 = dot(d, cross(c, a));
+        if (e0 > 0.0 || e1 > 0.0 || e2 > 0.0) return false;
+        t = (float)s;
+        n = normalizeSafe(nT.f(), Vec3(0, 1, 0));
+        return true;
+    }
+    }
+    return false;
 }
 
 } // namespace pm

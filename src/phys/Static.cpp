@@ -559,23 +559,164 @@ bool StaticWorld::sphereVsGroundAt(const Vec3& origin, const Vec3& p, float r, f
     return out.depth >= -margin;
 }
 
-bool StaticWorld::raycast(const Vec3& from, const Vec3& to, SurfaceHit& out) const {
-    // Marched with the sphere test: rays are rare (a foot probe, a round) and
-    // this keeps the shape code in one place. Step = 2 cm.
-    const Vec3 d = to - from;
-    const float len = length(d);
+void StaticWorld::along(const Vec3& from, const Vec3& way, const Vec3& half, float& upto, Seen seen, void* user) const {
+    const Vec3 inv(way.x != 0.0f ? 1.0f / way.x : 1.0e30f, way.y != 0.0f ? 1.0f / way.y : 1.0e30f, way.z != 0.0f ? 1.0f / way.z : 1.0e30f);
+    // Where on the way it comes into a box, or more than 1. (Grown by a hair,
+    // for the rounding of the bounds.)
+    const float hair = 1.0e-4f + 2.0e-7f * (std::fabs(from.x) + std::fabs(from.y) + std::fabs(from.z));
+    const Vec3 a = from - half - Vec3(hair), b = from + half + Vec3(hair);
+    auto enter = [&](const Vec3& lo, const Vec3& hi) {
+        const float x0 = (lo.x - b.x) * inv.x, x1 = (hi.x - a.x) * inv.x;
+        const float y0 = (lo.y - b.y) * inv.y, y1 = (hi.y - a.y) * inv.y;
+        const float z0 = (lo.z - b.z) * inv.z, z1 = (hi.z - a.z) * inv.z;
+        const float in = std::max(std::max(std::min(x0, x1), std::min(y0, y1)), std::min(z0, z1));
+        const float out = std::min(std::min(std::max(x0, x1), std::max(y0, y1)), std::max(z0, z1));
+        return in <= out && out >= 0.0f ? std::max(in, 0.0f) : 2.0f;
+    };
+    auto look = [&](const Cell& c) {
+        if (c.dirty || c.nodes.empty()) {           // not built yet: all of them
+            for (int si : c.shapes) {
+                const StaticShape& s = m_shapes[(size_t)si];
+                if ((s.flags & 1u) == 0 && enter(s.lo, s.hi) <= upto) seen(user, si, upto);
+            }
+            return;
+        }
+        struct Wait { int node; float at; } stack[96];
+        int sp = 0;
+        stack[sp++] = { 0, enter(c.nodes[0].lo, c.nodes[0].hi) };
+        while (sp > 0) {
+            const Wait w = stack[--sp];
+            if (w.at > upto) continue;
+            const Node& n = c.nodes[(size_t)w.node];
+            if (n.left < 0) {
+                for (int i = 0; i < n.count; ++i) {
+                    const int si = c.order[(size_t)(n.first + i)];
+                    const StaticShape& s = m_shapes[(size_t)si];
+                    if ((s.flags & 1u) == 0 && enter(s.lo, s.hi) <= upto) seen(user, si, upto);
+                }
+            } else if (sp + 2 <= 96) {
+                Wait l = { n.left, enter(c.nodes[(size_t)n.left].lo, c.nodes[(size_t)n.left].hi) };
+                Wait r = { n.right, enter(c.nodes[(size_t)n.right].lo, c.nodes[(size_t)n.right].hi) };
+                if (l.at < r.at) std::swap(l, r);   // the nearer on top
+                if (l.at <= upto) stack[sp++] = l;
+                if (r.at <= upto) stack[sp++] = r;
+            }
+        }
+    };
+    if (m_cells.empty()) return;
+    if (enter(m_cells[0].lo, m_cells[0].hi) <= upto) look(m_cells[0]);
+    const Vec3 to = from + way * upto;
+    const float rx = m_reach + half.x + hair, rz = m_reach + half.z + hair;
+    const int x0 = (int)std::floor((std::min(from.x, to.x) - rx) / cellSize), x1 = (int)std::floor((std::max(from.x, to.x) + rx) / cellSize);
+    const int z0 = (int)std::floor((std::min(from.z, to.z) - rz) / cellSize), z1 = (int)std::floor((std::max(from.z, to.z) + rz) / cellSize);
+    if ((int64_t)(x1 - x0 + 1) * (int64_t)(z1 - z0 + 1) >= (int64_t)m_cells.size()) {
+        for (size_t i = 1; i < m_cells.size(); ++i)
+            if (enter(m_cells[i].lo, m_cells[i].hi) <= upto) look(m_cells[i]);
+        return;
+    }
+    // Strip by strip of the map, nearest first, and of a strip only the cells
+    // the way is over while it crosses it.
+    const int step = way.x < 0.0f ? -1 : 1;
+    for (int ix = step > 0 ? x0 : x1; ix >= x0 && ix <= x1; ix += step) {
+        float s0 = ((float)ix * cellSize - rx - from.x) * inv.x, s1 = ((float)(ix + 1) * cellSize + rx - from.x) * inv.x;
+        if (s0 > s1) std::swap(s0, s1);
+        s0 = std::max(s0, 0.0f); s1 = std::min(s1, upto);
+        if (s0 > s1) continue;
+        const float za = from.z + way.z * s0, zb = from.z + way.z * s1;
+        const int k0 = (int)std::floor((std::min(za, zb) - rz) / cellSize), k1 = (int)std::floor((std::max(za, zb) + rz) / cellSize);
+        for (int iz = k0; iz <= k1; ++iz) {
+            const auto it = m_cellIndex.find(cellKey(ix, iz));
+            if (it == m_cellIndex.end()) continue;
+            const Cell& c = m_cells[(size_t)it->second];
+            if (enter(c.lo, c.hi) <= upto) look(c);
+        }
+    }
+}
+
+bool StaticWorld::castGround(const Vec3& from, const Vec3& way, const Vec3* pts, const float* rad, int n, float& t, SurfaceHit& out) const {
+    if (!m_hasGround || n <= 0) return false;
+    // How far the nearest of them is from the ground at the share s, or less.
+    int who = 0;
+    auto clear = [&](float s) {
+        float least = 1.0e30f;
+        for (int i = 0; i < n; ++i) {
+            const Vec3 p = pts[i] + way * s;
+            const float x = from.x + p.x, z = from.z + p.z, h = p.y - (groundAt(x, z) - from.y);
+            float c = h - rad[i];
+            if (rad[i] > 0.0f && m_heightFn) c = h < rad[i] * 1.5f + 0.1f ? h * groundNormal(x, z).y - rad[i] : h - rad[i] * 1.42f;
+            if (c < least) { least = c; who = i; }
+        }
+        return least;
+    };
+    auto found = [&](float s, bool in) {
+        const Vec3 p = pts[who] + way * s;
+        out.normal = groundNormal(from.x + p.x, from.z + p.z);
+        out.point = p - out.normal * rad[who];
+        out.shape = -1;
+        out.material = m_groundMat;
+        out.depth = in ? 1.0f : 0.0f;
+        t = s;
+        return true;
+    };
+    float c = clear(0.0f);
+    if (c < -0.001f) return found(0.0f, true);
+    const bool on = c < 1.0e-4f;
+    if (on) {                                       // free to go along or away
+        const Vec3 p = pts[who];
+        if (dot(groundNormal(from.x + p.x, from.z + p.z), way) < -0.001f * length(way)) return found(0.0f, false);
+    }
+    if (!m_heightFn) {
+        if (way.y >= 0.0f) return false;
+        const float s = std::max(c, 0.0f) / -way.y;
+        return s <= t ? found(s, false) : false;
+    }
+    // Strides as long as ground no steeper than one in one allows, and no
+    // shorter than five centimetres; once under it, back to where it went in.
+    const float len = length(way), rate = std::fabs(way.y) + std::sqrt(way.x * way.x + way.z * way.z);
     if (len < 1.0e-6f) return false;
-    std::vector<int> cand;
-    query(minV(from, to) - Vec3(0.05f), maxV(from, to) + Vec3(0.05f), cand);
-    const int steps = std::max(1, (int)std::ceil(len / 0.02f));
-    for (int i = 0; i <= steps; ++i) {
-        const Vec3 p = from + d * ((float)i / (float)steps);
-        SurfaceHit h;
-        if (sphereVsGround(p, 0.0f, 0.0f, h) && h.depth >= 0.0f) { out = h; out.point = p; return true; }
-        for (int si : cand)
-            if (sphereVs(si, p, 0.0f, 0.0f, h) && h.depth >= 0.0f) { out = h; out.point = p; return true; }
+    const float least = std::max(0.05f / len, t / 2048.0f);
+    float s = 0.0f;
+    while (s < t) {
+        const float was = s;
+        s = std::min(t, s + std::max(least, c / rate));
+        c = clear(s);
+        if (c > (on ? -0.001f : 0.0f)) continue;
+        float a = was, b = s;
+        for (int i = 0; i < 16; ++i) {
+            const float m = 0.5f * (a + b);
+            if (clear(m) > 0.0f) a = m; else b = m;
+        }
+        clear(b);
+        return found(b, false);
     }
     return false;
+}
+
+bool StaticWorld::raycast(const Vec3& from, const Vec3& to, SurfaceHit& out) const {
+    const Vec3 way = to - from, zero;
+    const float none = 0.0f;
+    float t = 1.0f;
+    bool hit = castGround(from, way, &zero, &none, 1, t, out);
+    struct Look { const StaticWorld* w; Vec3 from, way; SurfaceHit* out; bool hit; } look = { this, from, way, &out, false };
+    along(from, way, Vec3(), t, [](void* user, int shape, float& upto) {
+        Look& l = *(Look*)user;
+        ConvexShape s;
+        l.w->shapeAt(shape, l.from, s);
+        float at;
+        Vec3 n;
+        bool in;
+        if (!castRay(s, Vec3(), l.way, at, n, in) || at > upto) return;
+        upto = at;
+        l.hit = true;
+        l.out->normal = n;
+        l.out->point = l.way * at;
+        l.out->shape = shape;
+        l.out->material = l.w->shape(shape).material;
+        l.out->depth = in ? 1.0f : 0.0f;
+    }, &look);
+    hit |= look.hit;
+    if (hit) out.point += from;
+    return hit;
 }
 
 } // namespace pm

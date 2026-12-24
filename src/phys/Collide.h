@@ -146,4 +146,11 @@ float distanceBetween(const ConvexShape& A, const ConvexShape& B, Vec3& pa, Vec3
 // only.
 bool sweep(const ConvexShape& A, const ConvexShape& B, const Vec3& d, float& t, Vec3& n, Vec3& at);
 
+// A straight line from `from`, all of `way` long, against B: true if it comes
+// in, with the share of the way (0..1) and the normal there. One that starts
+// inside comes in at 0, `inside` set and the normal back along the way. The
+// same rule for one-sided triangles; between two that share an edge there is
+// no crack to slip through.
+bool castRay(const ConvexShape& B, const Vec3& from, const Vec3& way, float& t, Vec3& n, bool& inside);
+
 } // namespace pm

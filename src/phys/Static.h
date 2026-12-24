@@ -131,8 +131,19 @@ public:
     float groundAt(float x, float z) const;
     Vec3  groundNormal(float x, float z) const;
 
-    // Segment cast against everything (rounds, line of sight, a foot probe).
+    // Segment cast against everything (rounds, line of sight, a foot probe):
+    // where it comes in, exactly. depth is 0, or 1 if it started inside.
+    // Moving bodies as well: Query.h.
     bool raycast(const Vec3& from, const Vec3& to, SurfaceHit& out) const;
+    // Every enabled shape whose bounds, grown by `half`, the way meets within
+    // the share `upto` of it (0..1), near ones first by and large. `seen` may
+    // bring `upto` nearer. Takes no memory, so any number may ask at once.
+    using Seen = void (*)(void* user, int shape, float& upto);
+    void along(const Vec3& from, const Vec3& way, const Vec3& half, float& upto, Seen seen, void* user) const;
+    // Balls at from + pts[i], together, against the ground: the share of the
+    // way where the first of them touches (within `t` as given). The point
+    // comes back relative to `from`.
+    bool castGround(const Vec3& from, const Vec3& way, const Vec3* pts, const float* rad, int n, float& t, SurfaceHit& out) const;
 
     int count() const { return (int)m_shapes.size(); }
     float cellSize = 64.0f;            // m; set before adding anything
