@@ -266,6 +266,8 @@ public:
     // Runs the HDR chain into the back buffer, then flips. dt drives the eye
     // adaptation, the one part of the renderer with state in time.
     void present(bool vsync, float dt);
+    // The last frame again with a fresh overlay: a menu over a stopped world.
+    void presentHeld(bool vsync, float dt) { m_postfx.holdFrame(); present(vsync, dt); }
 
     // Anything that has to be drawn on the finished image rather than in the
     // scene - the dev panel - hooks in here. It runs between the tone mapper

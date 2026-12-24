@@ -61,7 +61,7 @@ recompiles and overwrites the `.spv`, with no rebuild.
 | `` ` `` | **studio panel**: weather, time of day, world, graphics, debugging. While it is open, the mouse belongs to it; `Esc` closes the panel first |
 | `F12` | save a frame to `shot<n>.bmp` (from the swap chain, not from the screen) |
 | `F9` | reset |
-| `Esc` | release the mouse, a second time — quit |
+| `Esc` | pause menu (`-menu <page>` starts in it): go on, controls, picture and sound, save, quit |
 
 Online (two windows on one machine or two machines on a LAN):
 
@@ -2792,6 +2792,24 @@ frame earlier, which is the bug a screenshot cannot show: drawn here, tested the
 the slider's groove and its number, option arrows, buttons, folding, tabs, dragging, the
 keyboard, and for the window: scrolling to both ends, rows out of sight not answering, the
 focus always brought into view, the rail, the cross and the choice grid.
+
+## Pause menu and the player's keys
+
+`Esc` opens `src/game/PauseMenu`. The game asks for keys by their default name
+(`win.keyDown('W')` is "forward"), and `Window` looks the real one up in `src/core/KeyMap.h`,
+so code that reads input knows nothing about rebinding. A new key needs one line in
+`kKeyActions` to appear in the menu. Menus read `rawDown`/`rawPressed`: arrows, Enter and
+Escape never move. No two actions share a key: taking a used one swaps the two, and a debug
+shortcut on a taken key is off meanwhile. `Esc`, `F1`..`F12` and the backtick cannot be taken.
+Every change is written at once to `controls.txt` in the working folder, beside `person.sav`
+(the launcher starts the game in the player's folder, which survives updates and removal).
+
+The world is paused by not running it: the loop shows the last frame again
+(`Renderer::presentHeld`) under the menu, because a zero time step divides by zero in many
+places. Online it keeps running. Picture and sound set here last until the game is closed;
+the launcher's settings are the lasting ones.
+
+Test: `tests/pause_menu.cpp`.
 
 ## Launcher (`launcher/`)
 

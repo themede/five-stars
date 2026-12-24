@@ -1,4 +1,5 @@
 #include "Talk.h"
+#include "../core/KeyMap.h"
 #include "../render/DevUI.h"
 #include <cwchar>
 #include <cstdio>
@@ -107,10 +108,11 @@ void TalkWorld::draw(DevUI& ui, float screenW, float screenH) const {
     wchar_t w[48];
     asciiToWide(p, w, 48);
     const float s = std::max(ui.scale(), 0.75f);
-    const float tw = ui.measureText(w);
+    const std::wstring own = keyMap().prompt(w);
+    const float tw = ui.measureText(own.c_str());
     ui.textAt(screenW * 0.5f - tw * 0.5f,
               screenH - 52.0f * s,
-              w, UiColor(0.85f, 0.88f, 0.92f, 0.82f));
+              own.c_str(), UiColor(0.85f, 0.88f, 0.92f, 0.82f));
 }
 
 } // namespace pm
