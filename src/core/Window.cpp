@@ -27,6 +27,14 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         m_shouldQuit = true;
         return 0;
 
+    // Windows keeps a window inside the desktop. A measurement asks for the size
+    // it means, and 1440p has to be measurable on a 1080p monitor.
+    case WM_GETMINMAXINFO:
+        if (wcsstr(GetCommandLineW(), L"-bench")) {
+            reinterpret_cast<MINMAXINFO*>(lp)->ptMaxTrackSize = { 16384, 16384 };
+            return 0;
+        }
+        break;
     case WM_SIZE:
         if (wp != SIZE_MINIMIZED) {
             int w = LOWORD(lp), h = HIWORD(lp);

@@ -5893,8 +5893,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const size_t p95 = (size_t)(0.95 * (double)s.size() + 0.999) - 1;
                 FILE* bf = nullptr;
                 if (_wfopen_s(&bf, L"bench.txt", L"w") == 0 && bf) {
-                    fprintf(bf, "frames %d\navg_ms %.3f\np95_ms %.3f\nmax_ms %.3f\n",
-                            (int)s.size(), sum / (double)s.size(), s[p95], s.back());
+                    fprintf(bf, "frames %d\navg_ms %.3f\nmedian_ms %.3f\np95_ms %.3f\nmax_ms %.3f\n",
+                            (int)s.size(), sum / (double)s.size(), s[s.size() / 2], s[p95], s.back());
                     constexpr double MiB = 1024.0 * 1024.0;
                     fprintf(bf, "gpu %s\nresolution %dx%d\nmsaa %d\ntaa %d\nssr %d\n",
                             gfx.device()->vk().props().deviceName, win.width(), win.height(),

@@ -104,6 +104,8 @@ Command line flags: `-demo -skel -ik -wire -car -sea -fists -noscan`
 screenshots), `-weapon <1..6>` (which weapon to start with)
 (`-fists` — start with empty hands; under `-demo` the character works the punching bag by
 itself)
+`-rt off|low|high` turns on ray tracing on a card that can, see
+[render/RAYTRACING.md](render/RAYTRACING.md);
 and the weather: `-clear -cloudy -overcast -fog -rain -storm -snow -blizzard`.
 The `-night` flag starts at 21:30, when the lamps are lit.
 The `-dev` flag opens the dev panel right at startup (`-dev 3` — right on the needed
@@ -135,6 +137,8 @@ src/render/PostFX.*      HDR target, metering, adaptation, bloom, tonemapping
 src/render/IBL.*         sky capture into a cubemap, prefiltering, BRDF LUT
 src/render/Textures.*    procedural detail maps (height → normal)
 src/render/SSAO.*        depth prepass, ambient occlusion, contact shadows
+src/render/RtEffects.*   ray traced shadows, reflections, ambient light, and their denoiser
+src/gpu/RayScene.*       acceleration structures over the renderer's own meshes
 src/render/Shadows.*     shadow cascade fitting
 src/render/Gltf.*        glTF 2.0 import and export (static geometry)
 src/render/Json.*        a small JSON reader, just enough for glTF
@@ -201,6 +205,7 @@ shaders/pbr.hlsli        BRDF, IBL, shadeSurface
 shaders/ibl.hlsl         environment generation
 shaders/prepass.hlsl     depth and normals
 shaders/ao.hlsl          AO and contact shadows
+shaders/rt_*             ray tracing: the scene, the traced passes, the denoiser, skinning
 shaders/post.hlsl        the whole HDR back end in one file
 shaders/water.hlsl       sea surface: Gerstner, reflection, absorption, foam
 shaders/                 the rest of the HLSL
