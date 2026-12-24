@@ -12,8 +12,9 @@ bool writePng(const std::string& path, int w, int h, int ch, const std::vector<u
     std::vector<uint8_t> raw; raw.reserve((size_t)h*(w*ch+1)); for (int y = 0; y < h; ++y) { raw.push_back(0); raw.insert(raw.end(), px.begin()+(size_t)y*w*ch, px.begin()+(size_t)(y+1)*w*ch); }
     std::vector<uint8_t> z; z.reserve(raw.size()+raw.size()/60000*5+64); z.push_back(0x78); z.push_back(1); uint32_t a = 1, b2 = 0;
     for (size_t o = 0; o < raw.size();) { size_t n = std::min<size_t>(65535,raw.size()-o); z.push_back(o+n >= raw.size()); z.push_back(n&255); z.push_back((uint8_t)(n>>8)); z.push_back(~n&255); z.push_back((~n>>8)&255); z.insert(z.end(),raw.begin()+o,raw.begin()+o+n); for (size_t i = 0; i < n; ++i) { a = (a+raw[o+i])%65521; b2 = (b2+a)%65521; } o += n; }
-    z.resize(z.size()+4); be((b2<<16)|a,&z[z.size()-4]); chunk("IDAT",z); chunk("IEND",{}); fclose(f);
-    return true;
+    z.resize(z.size()+4); be((b2<<16)|a,&z[z.size()-4]); chunk("IDAT",z); chunk("IEND",{});
+    const bool ok = !ferror(f);
+    return fclose(f) == 0 && ok;
 }
 
 bool readBmp(const std::string& path, Image& out) {

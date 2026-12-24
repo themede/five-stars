@@ -94,6 +94,7 @@ struct WeatherOutput {
     float ambient = 1.0f;
     float shadowStrength = 1.0f;
     float fogStart = 25.0f, fogEnd = 140.0f;
+    float cloudiness = 0.0f;        // 0..1, how much of the sky is covered
 
     Vec3  wind;                     // current mean wind vector, m/s
     float gust = 0.0f;              // 0..1 gust envelope

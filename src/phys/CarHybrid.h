@@ -111,6 +111,7 @@ public:
     void removeSystem(CarSystem* s);
     // What happened, oldest first. Whoever reads it clears it.
     std::vector<CrashEvent> events;
+    float scrapeOver = 20.0f;          // J: a touch of less is no Scrape
     // On its wheels, at rest, lattice asleep. Damage stays (as Vehicle::place).
     void place(const Vec3& groundPos, float yaw);
     // As it left the factory, standing where it is: lattice, wheels, chassis,
@@ -203,6 +204,12 @@ private:
     bool  m_propped = false;
     Vec3  m_propForce;                 // unheld() as it fell asleep
     int   m_propOff = 0;               // steps running that it has been different
+    // Scrapes under way, a place each (CrashEventType::Scrape).
+    struct Rubbing { int node; Vec3 at, slid; float work, since; bool now; };      // `at` times the work so far
+    std::vector<Rubbing> m_rubbing;
+    void tellScrapes(float dt);
+    int  partOf(int group, const Vec3& at) const;      // whose metal it is there, car space as built
+
     float m_calm = 0.0f;
     std::vector<Vec3> m_stood;   // where its nodes were when it last stirred, body axes
     float m_stoodFor = 0.0f;

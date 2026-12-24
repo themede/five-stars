@@ -174,6 +174,8 @@ bool CarTyres::step(Vehicle& car, SoftBody& body, bool awake, float dt) {
             SoftTyre& t = body.tyres[(size_t)m_tyre[k]];
             t.radius = car.tyreRadius(k);
             t.axis = rotate(w.rot, Vec3(1.0f, 0.0f, 0.0f));
+            t.tread = w.omega * t.radius;
+            t.stands = w.contact;
             t.offset = rotate(car.rotation(), m_at[k] + Vec3(0.0f, w.compression - m_stood[k], 0.0f));
         }
         if (w.lost || !w.contact || m_near[k].empty()) continue;

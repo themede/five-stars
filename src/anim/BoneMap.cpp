@@ -115,10 +115,12 @@ static const char* aliasLookup(const std::string& n) {
         { "leg_joint_l_5", "toe_l" },
     };
 
-    static std::unordered_map<std::string, const char*> map;
-    if (map.empty()) {
-        for (const auto& row : kTab) map[row.alias] = row.engine;
-    }
+    // Filled as it is made, so two threads that load people at once are safe.
+    static const std::unordered_map<std::string, const char*> map = [] {
+        std::unordered_map<std::string, const char*> m;
+        for (const auto& row : kTab) m[row.alias] = row.engine;
+        return m;
+    }();
     auto it = map.find(n);
     return (it == map.end()) ? nullptr : it->second;
 }

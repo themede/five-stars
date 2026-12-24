@@ -36,7 +36,7 @@ void WeaponHold::solveArm(Pose& p, int side, const Vec3& gripWorld,
                           const Vec3& pole) const {
     const HumanRig& rig = *m_rig;
     const Skeleton& sk = rig.skel;
-    const float k = rig.scale;
+    const float k = rig.handScale;
     const float in = ((side == 1) ? -kBarIn : kBarIn) * k;
     const Vec3 wrist = gripWorld - hx * in + hy * (kBarDown * k);
 
@@ -70,17 +70,20 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
     if (!m_rig) return;
     const HumanRig& rig = *m_rig;
     const Skeleton& sk = rig.skel;
-    const float k = rig.scale;
+    // The hand is as long as the hand is; where the weapon is held goes across by
+    // the shoulders, up by the trunk and out by the arm. The weapon stays its size.
+    const float k = rig.handScale;
+    const float kx = rig.shoulderScale, ky = rig.trunkScale, kz = rig.armScale;
 
     const bool hold = in.armed && in.hands && !in.slung;
     if (m_fresh) {
         // First frame: be there, do not swing up from a hanging arm.
         m_weight = hold ? 1.0f : 0.0f;
-        m_aim = in.aim; m_sprint = in.sprint; m_sling = in.slung ? 1.0f : 0.0f;
+        m_aim = grip.carry ? 0.0f : in.aim; m_sprint = in.sprint; m_sling = in.slung ? 1.0f : 0.0f;
         m_fresh = false;
     }
     m_weight = damp(m_weight, hold ? 1.0f : 0.0f, hold ? 11.0f : 16.0f, dt);
-    m_aim    = damp(m_aim, hold ? saturate(in.aim) : 0.0f, in.aim > m_aim ? 16.0f : 8.0f, dt);
+    m_aim    = damp(m_aim, hold && !grip.carry ? saturate(in.aim) : 0.0f, in.aim > m_aim ? 16.0f : 8.0f, dt);
     m_sprint = damp(m_sprint, saturate(in.sprint), 7.0f, dt);
     m_sling  = damp(m_sling, in.slung ? 1.0f : 0.0f, 9.0f, dt);
     if (m_weight > 0.998f) m_weight = 1.0f;
@@ -106,8 +109,20 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
     const Vec3 sprintDir = grip.longGun ? Vec3(-0.90f, 0.42f, 0.62f)    : Vec3(-0.45f, 0.30f, 0.90f);
     readyOff = lerp(readyOff, sprintOff, m_sprint);
     readyDir = normalize(lerp(normalize(readyDir), normalize(sprintDir), m_sprint));
-    const Vec3 readyPos = chest + C(readyOff * k);
-    const Quat readyRot = basis(C(readyDir), C(Vec3(-0.10f, 1.0f, 0.0f)));
+    Vec3 readyPos = chest + C(Vec3(readyOff.x * kx, readyOff.y * ky, readyOff.z * kz));
+    Quat readyRot = basis(C(readyDir), C(Vec3(-0.10f, 1.0f, 0.0f)));
+    if (grip.carry) {
+        // In front of the belly and clear of it, level whatever the back does;
+        // a little higher and closer at a run.
+        const float belly = 0.125f * std::max(rig.plan.at(BodyZone::Belly).z, rig.plan.at(BodyZone::Waist).z);
+        const float out = std::max(belly + grip.half.z + 0.015f, lerpf(0.30f, 0.26f, m_sprint) * kz);
+        readyPos = chest + cu * (lerpf(-0.190f, -0.150f, m_sprint) * ky) + cf * out;
+        // Crouched, the knees come up to where it is.
+        const float lap = std::max(pose.worldPos[rig.calf[0]].y, pose.worldPos[rig.calf[1]].y)
+                        + 0.075f * rig.plan.at(BodyZone::Thigh).z + 0.045f * k;
+        readyPos.y += clampf(lap - readyPos.y, 0.0f, 0.20f * ky);
+        readyRot = basis(Vec3(cf.x, cf.y * 0.4f, cf.z), Vec3(0, 1, 0));
+    }
 
     // The aim line, held to what a torso can turn to: past that the body has to
     // come round first, and until it does the muzzle waits at the limit.
@@ -118,8 +133,8 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
     const Quat aimRot = basis(aim, Vec3(0, 1, 0));
     const Vec3 ar = rotate(aimRot, Vec3(1, 0, 0));
     const Vec3 aimPos = grip.longGun
-        ? chest + ar * (0.095f * k) + cu * (0.030f * k) + aim * (0.230f * k)
-        : chest + ar * (0.030f * k) + cu * (0.060f * k) + aim * (0.400f * k);
+        ? chest + ar * (0.095f * kx) + cu * (0.030f * ky) + aim * (0.230f * kz)
+        : chest + ar * (0.030f * kx) + cu * (0.060f * ky) + aim * (0.400f * kz);
 
     const float s = smoothstep01(m_aim);
     Vec3 want = lerp(readyPos, aimPos, s);
@@ -202,7 +217,7 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
 
         if (m_sling > 0.001f) {
             // Across the back, muzzle down past the left hip.
-            const Vec3 sp = chest + C(Vec3(0.085f, 0.010f, -0.285f) * k);
+            const Vec3 sp = chest + C(Vec3(0.085f * kx, 0.010f * ky, -0.285f * rig.plan.at(BodyZone::Chest).z));
             const Quat sr = basis(C(Vec3(-0.42f, -0.90f, 0.06f)), C(Vec3(0.90f, -0.42f, -0.25f)));
             const float t = smoothstep01(m_sling);
             pos = lerp(pos, sp, t);

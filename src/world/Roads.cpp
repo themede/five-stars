@@ -203,7 +203,7 @@ Vec3 RoadNet::lanePoint(const LaneRef& r, float s) const {
     const Vec3 right  = laneRight(r);
     const Vec3 start  = (r.dir == 0) ? m_nodes[L.a].pos + L.dir * L.trim[0]
                                      : m_nodes[L.b].pos - L.dir * L.trim[1];
-    return start + right * ((0.5f + (float)r.index) * L.laneWidth) + travel * s;
+    return start + right * L.laneOffset(r.dir, r.index) + travel * s;
 }
 
 PathSpan RoadNet::laneSpan(const LaneRef& r) const {

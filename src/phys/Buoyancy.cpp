@@ -2,6 +2,7 @@
 //  Buoyancy.cpp - cutting a shape by the surface, and the forces that follow.
 // =============================================================================
 #include "Buoyancy.h"
+#include "Hull.h"
 #include <algorithm>
 #include <cmath>
 
@@ -76,15 +77,22 @@ void Buoyancy::addShape(Type& t, const PropShape& s, const Vec3& at, const Quat&
         o.volume = PI * r * r * (2.0f * h + 4.0f / 3.0f * r);
         const float k = std::cbrt(o.volume / V);
         for (Vec3& p : o.v) p = p * k;
+    } else if (s.kind == PropShapeKind::Hull) {
+        const auto h = makeHull(s.points);
+        if (!h) return;
+        o.v = h->verts;
+        for (Vec3& p : o.v) p += h->com;
+        // In fans of at most ten corners: as many as a cut face has room for.
+        for (const Hull::Face& f : h->faces)
+            for (int k = 1; k + 1 < f.count; k += 8) {
+                const int n = std::min(9, (int)f.count - k);
+                o.faces.push_back({ (int)o.idx.size(), n + 1, f.count <= 4 });
+                o.idx.push_back(h->loop[f.first]);
+                for (int j = 0; j < n; ++j) o.idx.push_back(h->loop[(size_t)(f.first + k + j)]);
+            }
+        o.volume = h->volume;
     } else {
-        // Until bodies take hulls: the box round its corners.
-        Vec3 lo = -s.half, hi = s.half;
-        if (s.kind == PropShapeKind::Hull) {
-            lo = Vec3(1e30f);
-            hi = Vec3(-1e30f);
-            for (const Vec3& p : s.points) { lo = minV(lo, p); hi = maxV(hi, p); }
-            if (s.points.empty()) return;
-        }
+        const Vec3 lo = -s.half, hi = s.half;
         for (int i = 0; i < 8; ++i) o.v.push_back(Vec3(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z));
         face({ 0, 4, 6, 2 }, true);
         face({ 1, 3, 7, 5 }, true);
@@ -115,12 +123,13 @@ static bool evenlySpread(const PropDef& def, const PropMass& m) {
     for (const PropPiece& p : def.pieces)
         for (const PropShape& s : p.shapes) {
             // By the shape's own box, near enough for sharing it out.
-            const Vec3 x = rotate(s.q, Vec3(s.half.x, 0, 0)), y = rotate(s.q, Vec3(0, s.half.y, 0)), z = rotate(s.q, Vec3(0, 0, s.half.z));
-            Vec3 e(std::fabs(x.x) + std::fabs(y.x) + std::fabs(z.x), std::fabs(x.y) + std::fabs(y.y) + std::fabs(z.y),
-                   std::fabs(x.z) + std::fabs(y.z) + std::fabs(z.z));
-            if (s.kind == PropShapeKind::Sphere) e = Vec3(s.radius);
-            if (s.kind == PropShapeKind::Capsule) e += Vec3(s.radius);
-            const Vec3 lo = s.c - e, hi = s.c + e;
+            Vec3 c, h;
+            Quat q;
+            propShapeBox(s, c, q, h);
+            const Vec3 x = rotate(q, Vec3(h.x, 0, 0)), y = rotate(q, Vec3(0, h.y, 0)), z = rotate(q, Vec3(0, 0, h.z));
+            const Vec3 e(std::fabs(x.x) + std::fabs(y.x) + std::fabs(z.x), std::fabs(x.y) + std::fabs(y.y) + std::fabs(z.y),
+                         std::fabs(x.z) + std::fabs(y.z) + std::fabs(z.z));
+            const Vec3 lo = c - e, hi = c + e;
             auto side = [](float l, float h, float c, int up) {
                 return clampf(up ? (h - c) / std::max(h - l, 1e-6f) : (c - l) / std::max(h - l, 1e-6f), 0.0f, 1.0f);
             };
@@ -166,7 +175,10 @@ const Buoyancy::Type& Buoyancy::typeOf(int type, PropHandle h) {
     }
     t->room = clampf(def.hollow, 0.0f, 0.999f) * m.outside;
     t->leak = def.leak;
-    t->half = (m.hi - m.lo) * 0.5f;
+    const Vec3 e = (m.hi - m.lo) * 0.5f, hx = rotate(q, Vec3(e.x, 0, 0)), hy = rotate(q, Vec3(0, e.y, 0)), hz = rotate(q, Vec3(0, 0, e.z));
+    t->half = Vec3(std::fabs(hx.x) + std::fabs(hy.x) + std::fabs(hz.x), std::fabs(hx.y) + std::fabs(hy.y) + std::fabs(hz.y),
+                   std::fabs(hx.z) + std::fabs(hy.z) + std::fabs(hz.z));
+    t->reach = rigidReach(b);
     m_types[(size_t)type] = std::move(t);
     return *m_types[(size_t)type];
 }
@@ -415,7 +427,7 @@ Vec3 Buoyancy::insideAt(const Type& t, const RigidBody& b, const Vec3& x, const 
     State flat;
     flat.ox = x.x;
     flat.oz = x.z;
-    const float R = length(t.half);
+    const float R = t.reach;
     Cut c;
     for (int i = 0; i < 4; ++i) {
         flat.h = x.y + s.pool;
@@ -579,7 +591,7 @@ void Buoyancy::beforeStep(float stepDt) {
             continue;
         }
         s.left -= dt;
-        if (!b.awake && !(s.left <= 0.0f && moved(b, s, length(m_props->massOf(m_props->type(h)).hi - m_props->massOf(m_props->type(h)).lo) * 0.5f))) { s.slept = true; continue; }
+        if (!b.awake && !(s.left <= 0.0f && moved(b, s, rigidReach(b)))) { s.slept = true; continue; }
         if (!b.awake) rs.wakeGroup(b.group);
         if (s.slept) {
             // Something woke it: what was known of the water may be old, and a
@@ -630,7 +642,7 @@ void Buoyancy::overWater(PropHandle h, RigidBody& b, const Type& t, State& s, fl
         return;
     }
     // Well over it: nothing to work out, and no hurry to look again.
-    const float over = b.x.y - length(t.half) - (s.h + s.gx * (b.x.x - s.ox) + s.gz * (b.x.z - s.oz));
+    const float over = b.x.y - t.reach - (s.h + s.gx * (b.x.x - s.ox) + s.gz * (b.x.z - s.oz));
     if (over > 0.3f && !s.heavy) {
         s.left = std::max(s.left, std::min(0.25f, over / (length(b.v) + 5.0f)));
         if (s.left > kLook) s.known = false;

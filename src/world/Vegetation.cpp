@@ -51,9 +51,9 @@ void Vegetation::clear() {
     m_maxBend = 0.0f;
 }
 
-int Vegetation::plant(PlantKind k, const Vec3& at, float yaw) {
+int Vegetation::plant(PlantKind k, const Vec3& at, float yaw, bool plantedBed) {
     const int before = (int)m_plants.size();
-    if (!tryAdd(k, at.x, at.z, yaw)) return -1;
+    if (!tryAdd(k, at.x, at.z, yaw, plantedBed)) return -1;
     if (before >= 0 && before < (int)m_plants.size())
         m_plants[(size_t)before].base.y = at.y;
     return before;
@@ -94,9 +94,9 @@ float Vegetation::stillDepth(float x, float z) const {
     return m_water ? m_water->stillDepth(x, z) : 0.0f;
 }
 
-bool Vegetation::tryAdd(PlantKind k, float x, float z, float yaw) {
+bool Vegetation::tryAdd(PlantKind k, float x, float z, float yaw, bool plantedBed) {
     if ((int)m_plants.size() >= settings.maxPlants) return false;
-    if (hardGround(x, z)) return false;
+    if (plantedBed ? (m_walk && m_walk->onRoadway(Vec3(x,0,z))) : hardGround(x, z)) return false;
 
     const float depth = stillDepth(x, z);
     if (k == PlantKind::Reed) {
@@ -113,22 +113,22 @@ bool Vegetation::tryAdd(PlantKind k, float x, float z, float yaw) {
     case PlantKind::Grass:
         p.height = rndRange(0.22f, 0.48f);
         p.radius = rndRange(0.10f, 0.20f);
-        p.color = Vec3(rndRange(0.22f, 0.36f), rndRange(0.36f, 0.50f), rndRange(0.12f, 0.22f));
+        p.color = Vec3(rndRange(0.15f, 0.24f), rndRange(0.21f, 0.29f), rndRange(0.08f, 0.13f));
         break;
     case PlantKind::Reed:
         p.height = rndRange(0.70f, 1.25f);
         p.radius = rndRange(0.03f, 0.06f);
-        p.color = Vec3(rndRange(0.30f, 0.42f), rndRange(0.36f, 0.46f), rndRange(0.16f, 0.26f));
+        p.color = Vec3(rndRange(0.21f, 0.29f), rndRange(0.23f, 0.29f), rndRange(0.11f, 0.17f));
         break;
     case PlantKind::Hedge:
         p.height = rndRange(0.85f, 1.25f);
         p.radius = rndRange(0.38f, 0.55f);
-        p.color = Vec3(rndRange(0.28f, 0.40f), rndRange(0.48f, 0.62f), rndRange(0.18f, 0.28f));
+        p.color = Vec3(rndRange(0.14f, 0.20f), rndRange(0.21f, 0.27f), rndRange(0.08f, 0.12f));
         break;
     case PlantKind::Sapling:
         p.height = rndRange(1.6f, 2.6f);
         p.radius = rndRange(0.35f, 0.55f);
-        p.color = Vec3(rndRange(0.32f, 0.48f), rndRange(0.50f, 0.68f), rndRange(0.22f, 0.34f));
+        p.color = Vec3(rndRange(0.17f, 0.25f), rndRange(0.24f, 0.32f), rndRange(0.09f, 0.14f));
         break;
     default:
         break;

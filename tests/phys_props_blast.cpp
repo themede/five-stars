@@ -143,27 +143,6 @@ static void spin() {
     }
 }
 
-static PropDef table() {
-    PropDef d;
-    d.name = "table";
-    PropPiece top;
-    top.material = PhysMat::Plank;
-    PropShape s;
-    s.half = Vec3(0.6f, 0.02f, 0.4f);
-    s.c = Vec3(0, 0.73f, 0);
-    top.shapes.push_back(s);
-    d.pieces.push_back(top);
-    for (int i = 0; i < 4; ++i) {
-        PropPiece leg;
-        leg.material = PhysMat::Plank;
-        s.half = Vec3(0.03f, 0.355f, 0.03f);
-        s.c = Vec3(i & 1 ? 0.55f : -0.55f, 0.355f, i & 2 ? 0.35f : -0.35f);
-        leg.shapes.push_back(s);
-        d.pieces.push_back(leg);
-    }
-    return d;
-}
-
 static void insideOut() {
     std::printf("inside the box round a thing\n");
     {

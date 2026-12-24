@@ -34,6 +34,8 @@
 
 namespace pm {
 
+struct HairPose;
+
 constexpr int kMaxBones   = 96;
 constexpr int kShadowSize = 2048;
 
@@ -105,6 +107,7 @@ constexpr int kPointShadowSize = 512;
 struct PunctualLight {
     Vec3  position  = Vec3(0, 2, 0);
     float range     = 10.0f;      // metres; beyond this the light is skipped
+    float sourceRadius = 0.0f;    // metres; spots only. How big the lit thing is
     Vec3  color     = Vec3(1, 1, 1);
     float intensity = 20.0f;      // radiant power, before the inverse square
     // A spot when outerDeg > 0, a point light otherwise.
@@ -123,6 +126,7 @@ struct Material {
     float   metallic      = 0.0f;
     float   ao            = 1.0f;
     float   reflectance   = 0.5f;   // dielectric F0 knob, 0.5 = the usual 4%
+    bool    clearCoat     = false;  // lacquer over the paint: a car, not a toy
     Detail  detail        = Detail::Concrete;
     float   detailStrength = 0.0f;  // 0 = flat, 1 = the map's full relief
     // Radiance the surface emits on its own. Unbounded on purpose: a lamp that
@@ -303,8 +307,8 @@ public:
     void setPointShadows(bool on) { m_pointShadowsOn = on; }
     bool pointShadows() const { return m_pointShadowsOn; }
 
-    void setBones(const Mat4* bones, int count);
-    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass);
+    void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr);
+    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech = 0);
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
                     float gridAmount = 0.0f);
     void drawGround(const GpuMesh& mesh);
@@ -316,6 +320,12 @@ public:
     // on the origin; it is moved onto the camera here, snapped so the vertices
     // do not crawl.
     void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep);
+
+    // ---- panes you can see through -------------------------------------------
+    // Queued with the object they belong to and drawn by flushGlass() after
+    // everything opaque, far to near, so that what is behind them is there.
+    void queueGlass(const GpuMesh& mesh, const Mat4& world);
+    void flushGlass(const Vec3& eye);
 
     // ---- weather particles (alpha blended, depth tested, no depth write) ----
     void drawParticles(const std::vector<ParticleVertex>& particles);
@@ -372,6 +382,8 @@ private:
     IBL        m_ibl;
     SkyState   m_skyState;
     Material   m_material;
+    struct GlassPane { const GpuMesh* mesh; Mat4 world; };
+    std::vector<GlassPane> m_glass;
     const SurfaceTexture* m_surface = nullptr;
     const SurfaceArray*   m_surfaceArray = nullptr;
     Mat4       m_prevViewProj = Mat4::identity();

@@ -1,22 +1,16 @@
 // =============================================================================
-//  vault.cpp - does a body actually go over the box?
+//  vault_climb.cpp - does a body actually go over the box?
 //
 //  The failures that matter here are all numbers: a 1.9 m wall offered as a
 //  vault, a landing inside another crate, a "vault" that teleports through
 //  the lip, a short person clearing a rail a tall one needs. Nothing here
 //  opens D3D.
 //
-//  Build (from the repo root, inside a VS x64 developer prompt).
-//  tests\vault.cpp and src\anim\Vault.cpp collide on a case-insensitive /Fo,
-//  so the objects are named explicitly:
-//      cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /c tests\vault.cpp
-//         /Fobuild\tobj\vault_test.obj
-//      cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /c src\anim\Vault.cpp
-//         /Fobuild\tobj\Vault_mod.obj
-//      cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /c src\anim\Skeleton.cpp
-//         /Fobuild\tobj\skel_vault.obj
-//      cl /nologo build\tobj\vault_test.obj build\tobj\Vault_mod.obj
-//         build\tobj\skel_vault.obj /Fe:build\vault.exe
+//  Build (the file is not called vault.cpp because its object would then
+//  overwrite the one of src\anim\Vault.cpp):
+//      cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\vault_climb.cpp
+//         src\anim\Vault.cpp src\anim\Skeleton.cpp
+//         /Fobuild\tobj\ /Fe:build\vault_climb.exe
 // =============================================================================
 #include <cstdio>
 #include <cmath>

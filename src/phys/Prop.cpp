@@ -2,6 +2,8 @@
 //  Prop.cpp - things in and out of the world, their state as text, and the ray.
 // =============================================================================
 #include "Prop.h"
+#include "Collide.h"
+#include "Hull.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -10,26 +12,6 @@
 namespace pm {
 
 // ------------------------------------------------------- weight and size ---
-static float shapeVolume(const PropShape& s) {
-    RigidBody b;
-    b.half = s.half;
-    b.radius = s.radius;
-    switch (s.kind) {
-    case PropShapeKind::Sphere:  b.shape = RigidShapeKind::Sphere; break;
-    case PropShapeKind::Capsule: b.shape = RigidShapeKind::Capsule; break;
-    case PropShapeKind::Box:     b.shape = RigidShapeKind::Box; break;
-    case PropShapeKind::Hull: {
-        // Until bodies take hulls: the box round its corners.
-        Vec3 lo(1e30f), hi(-1e30f);
-        for (const Vec3& p : s.points) { lo = minV(lo, p); hi = maxV(hi, p); }
-        if (s.points.empty()) return 0.0f;
-        const Vec3 d = hi - lo;
-        return d.x * d.y * d.z;
-    }
-    }
-    return rigidVolume(b);
-}
-
 static void shapeBounds(const PropShape& s, Vec3& lo, Vec3& hi) {
     if (s.kind == PropShapeKind::Hull) {
         for (const Vec3& p : s.points) {
@@ -54,9 +36,15 @@ static void shapeBounds(const PropShape& s, Vec3& lo, Vec3& hi) {
 }
 
 static const PropShape* onlyShape(const PropDef& def) {
-    if (def.pieces.size() != 1 || def.pieces[0].shapes.size() != 1) return nullptr;
-    const PropShape& s = def.pieces[0].shapes[0];
-    return s.kind == PropShapeKind::Hull ? nullptr : &s;
+    return def.pieces.size() == 1 && def.pieces[0].shapes.size() == 1 ? &def.pieces[0].shapes[0] : nullptr;
+}
+
+// Of the volume drawn, how much is stuff. A barrel drawn as one solid shape is
+// mostly air: the shell is what is left of it. A crate drawn as six boards
+// already is only its boards.
+static float stuffShare(const PropDef& def, float drawn, float outside) {
+    const float room = (1.0f - clampf(def.hollow, 0.0f, 0.999f)) * outside;
+    return drawn > room ? room / drawn : 1.0f;
 }
 
 PropMass propMass(const PropDef& def) {
@@ -67,7 +55,7 @@ PropMass propMass(const PropDef& def) {
     for (const PropPiece& p : def.pieces)
         for (const PropShape& s : p.shapes) {
             shapeBounds(s, m.lo, m.hi);
-            stuff += shapeVolume(s);
+            stuff += propShapeVolume(s);
         }
     if (stuff <= 0.0f) { m.lo = m.hi = Vec3(); return m; }
     const Vec3 d = m.hi - m.lo;
@@ -82,28 +70,20 @@ PropMass propMass(const PropDef& def) {
         }
     m.face = minV(m.face, Vec3(d.y * d.z, d.x * d.z, d.x * d.y));
     if (const PropShape* one = onlyShape(def)) {
-        if (one->kind != PropShapeKind::Box) { m.face = m.face * (0.25f * PI); m.airDrag = one->kind == PropShapeKind::Sphere ? 0.47f : 0.8f; }
+        if (one->kind == PropShapeKind::Sphere || one->kind == PropShapeKind::Capsule) { m.face = m.face * (0.25f * PI); m.airDrag = one->kind == PropShapeKind::Sphere ? 0.47f : 0.8f; }
     }
     m.outside = onlyShape(def) ? stuff : d.x * d.y * d.z;
-    // A barrel drawn as one solid shape is mostly air: the shell is what is
-    // left of it. A crate drawn as six boards already is only its boards.
-    const float room = (1.0f - clampf(def.hollow, 0.0f, 0.999f)) * m.outside;
-    const float share = stuff > room ? room / stuff : 1.0f;
+    const float share = stuffShare(def, stuff, m.outside);
     float heaviest = 0.0f;
     for (const PropPiece& p : def.pieces) {
         float v = 0.0f;
-        Vec3 c;
-        for (const PropShape& s : p.shapes) {
-            const float sv = shapeVolume(s);
-            v += sv;
-            c += s.c * sv;
-        }
+        for (const PropShape& s : p.shapes) v += propShapeVolume(s);
         if (v <= 0.0f) continue;
         const float rho = physMaterial(p.material).density;
         const float kg = p.mass > 0.0f ? p.mass : v * share * rho;
         m.mass += kg;
         m.solid += kg / rho;
-        m.com += c * (kg / v);
+        m.com += pieceMass(p).com * kg;
         if (kg > heaviest) { heaviest = kg; m.material = p.material; }
     }
     m.com = m.com / m.mass;
@@ -116,101 +96,74 @@ float propBounce(const PropDef& def) {
     return def.pieces.size() > 1 ? 0.30f : 0.45f;
 }
 
-// One box round everything, or the one plain shape the thing is. When bodies
-// take many shapes (Hull.h, makeBody) this becomes a call to it, and modelAt /
-// modelQ what it reports.
-bool propBody(const PropDef& def, const PropMass& m, const Vec3& pos, const Quat& rot, RigidBody& out,
-              Vec3& modelAt, Quat& modelQ) {
+bool propBody(const PropDef& def, const PropMass& m, const Vec3& pos, const Quat& rot, RigidBody& out) {
     out = RigidBody();
     if (m.mass <= 0.0f) return false;
-    Vec3 c = (m.lo + m.hi) * 0.5f;
-    Quat q = Quat::identity();
-    if (const PropShape* one = onlyShape(def)) {
-        c = one->c;
-        q = one->q;
-        out.half = one->half;
-        out.radius = one->radius;
-        out.shape = one->kind == PropShapeKind::Sphere ? RigidShapeKind::Sphere
-                  : one->kind == PropShapeKind::Capsule ? RigidShapeKind::Capsule : RigidShapeKind::Box;
-        if (out.shape == RigidShapeKind::Box) out.radius = 0.0f;
-        if (out.shape == RigidShapeKind::Sphere) out.half = Vec3();
-        rigidSetMass(out, m.mass);
-        // A shell turns harder than a lump: five thirds as hard, for a thin
+    float drawn = 0.0f, shell = 0.0f;
+    for (const PropPiece& p : def.pieces)
+        for (const PropShape& s : p.shapes) drawn += propShapeVolume(s);
+    for (const PropShape& s : def.shell) shell += propShapeVolume(s);
+    const float share = stuffShare(def, drawn, m.outside);
+    std::vector<ShapeIn> in;
+    auto put = [&](const PropShape& s, PhysMat mat, float kg, int piece) {
+        ShapeIn k;
+        k.shape = &s;
+        k.material = mat;
+        k.mass = kg;
+        k.piece = piece;
+        in.push_back(k);
+    };
+    SolidMass all;
+    for (size_t i = 0; i < def.pieces.size(); ++i) {
+        const PropPiece& p = def.pieces[i];
+        float v = 0.0f;
+        for (const PropShape& s : p.shapes) v += propShapeVolume(s);
+        if (v <= 0.0f) continue;
+        const float kg = p.mass > 0.0f ? p.mass : v * share * physMaterial(p.material).density;
+        if (shell <= 0.0f) {
+            for (const PropShape& s : p.shapes)
+                if (propShapeVolume(s) > 0.0f) put(s, p.material, kg * propShapeVolume(s) / v, (int)i);
+            continue;
+        }
+        SolidMass one = pieceMass(p);
+        const float k = kg / one.mass;
+        one.mass = kg;
+        one.I *= k;
+        one.P *= k;
+        all = massAdd(all, one);
+    }
+    // The shell is what is met, its middle what it turns about: the same body
+    // BreakWorld makes of it, so a crate does not jump when it goes over there.
+    if (shell > 0.0f)
+        for (const PropShape& s : def.shell)
+            if (propShapeVolume(s) > 0.0f) put(s, m.material, m.mass * propShapeVolume(s) / shell, -1);
+    if (!makeBody(in.data(), (int)in.size(), pos, rot, out)) return false;
+    if (shell > 0.0f) {
+        // But it turns as hard as the boards do.
+        const Quat back = conjugate(out.modelQ);
+        const Vec3 d = rotate(back, -out.modelAt) - all.com;
+        auto about = [&](const Vec3& e) {
+            const Vec3 a = rotate(back, e);
+            const Vec3 Ia(all.I.x * a.x + all.P.x * a.y + all.P.y * a.z, all.P.x * a.x + all.I.y * a.y + all.P.z * a.z,
+                          all.P.y * a.x + all.P.z * a.y + all.I.z * a.z);
+            return 1.0f / std::max(dot(a, Ia) + all.mass * (dot(d, d) - sq(dot(d, a))), 1e-6f);
+        };
+        out.invI = Vec3(about(Vec3(1, 0, 0)), about(Vec3(0, 1, 0)), about(Vec3(0, 0, 1)));
+    } else if (in.size() == 1) {
+        // Hollow, it turns harder than a lump: five thirds as hard, for a thin
         // cube or ball.
         out.invI = out.invI / lerpf(1.0f, 1.0f + 2.0f / 3.0f, saturate(def.hollow));
-    } else {
-        out.shape = RigidShapeKind::Box;
-        out.half = (m.hi - m.lo) * 0.5f;
-        out.radius = 0.0f;
-        rigidSetMass(out, m.mass);
-        // The pieces where they are, about the middle: boards on the outside
-        // turn harder than a block of the same weight.
-        Vec3 I;
-        const float room = (1.0f - clampf(def.hollow, 0.0f, 0.999f)) * m.outside;
-        float stuff = 0.0f;
-        for (const PropPiece& p : def.pieces)
-            for (const PropShape& s : p.shapes) stuff += shapeVolume(s);
-        const float share = stuff > room ? room / stuff : 1.0f;
-        for (const PropPiece& p : def.pieces) {
-            float v = 0.0f;
-            for (const PropShape& s : p.shapes) v += shapeVolume(s);
-            if (v <= 0.0f) continue;
-            const float kg = p.mass > 0.0f ? p.mass : v * share * physMaterial(p.material).density;
-            for (const PropShape& s : p.shapes) {
-                const float k = kg * shapeVolume(s) / v;
-                Vec3 lo(1e30f), hi(-1e30f);
-                shapeBounds(s, lo, hi);
-                const Vec3 h = (hi - lo) * 0.5f, r = (lo + hi) * 0.5f - c;
-                I.x += k * ((h.y * h.y + h.z * h.z) / 3.0f + r.y * r.y + r.z * r.z);
-                I.y += k * ((h.x * h.x + h.z * h.z) / 3.0f + r.x * r.x + r.z * r.z);
-                I.z += k * ((h.x * h.x + h.y * h.y) / 3.0f + r.x * r.x + r.y * r.y);
-            }
-        }
-        out.invI = Vec3(1.0f / std::max(I.x, 1e-6f), 1.0f / std::max(I.y, 1e-6f), 1.0f / std::max(I.z, 1e-6f));
     }
-    modelQ = conjugate(q);
-    modelAt = rotate(modelQ, -c);
-    out.x = pos + rotate(rot, c);
-    out.q = normalize(rot * q);
     const PhysMaterial& mat = physMaterial(m.material);
     out.friction = mat.friction;
-    out.restitution = mat.restitution * propBounce(def);
+    out.bounce = propBounce(def);
+    out.restitution = mat.restitution * out.bounce;
     out.rolling = mat.rolling;
     out.material = (uint8_t)m.material;
     return true;
 }
 
 // ----------------------------------------------------------- the world ----
-static void bodyBox(const RigidBody& b, Vec3& lo, Vec3& hi) {
-    Vec3 e(b.shape == RigidShapeKind::Box ? 0.0f : b.radius);
-    const Vec3 y = rotate(b.q, Vec3(0, b.half.y, 0));
-    if (b.shape == RigidShapeKind::Capsule) e += Vec3(std::fabs(y.x), std::fabs(y.y), std::fabs(y.z));
-    if (b.shape == RigidShapeKind::Box) {
-        const Vec3 x = rotate(b.q, Vec3(b.half.x, 0, 0)), z = rotate(b.q, Vec3(0, 0, b.half.z));
-        e = Vec3(std::fabs(x.x) + std::fabs(y.x) + std::fabs(z.x), std::fabs(x.y) + std::fabs(y.y) + std::fabs(z.y),
-                 std::fabs(x.z) + std::fabs(y.z) + std::fabs(z.z));
-    }
-    lo = b.x - e;
-    hi = b.x + e;
-}
-
-// What lay against something that is no longer there has to notice: a
-// sleeping box on a crate that was taken away would hang in the air.
-static void wakeAround(RigidSet& rs, int body) {
-    Vec3 lo, hi;
-    bodyBox(rs.body(body), lo, hi);
-    lo -= Vec3(0.05f);
-    hi += Vec3(0.05f);
-    for (int i = 0; i < rs.bodyCount(); ++i) {
-        const RigidBody& b = rs.body(i);
-        if (i == body || !b.alive || b.awake) continue;
-        Vec3 l, h;
-        bodyBox(b, l, h);
-        if (l.x > hi.x || h.x < lo.x || l.y > hi.y || h.y < lo.y || l.z > hi.z || h.z < lo.z) continue;
-        rs.wakeGroup(b.group);
-    }
-}
-
 void PropWorld::init(PhysWorld& world) {
     shutdown();
     m_world = &world;
@@ -242,7 +195,7 @@ int PropWorld::define(const PropDef& def) {
     auto t = std::make_unique<Type>();
     t->def = def;
     t->mass = propMass(def);
-    if (t->mass.mass <= 0.0f) return -1;
+    if (!propBody(def, t->mass, Vec3(), Quat::identity(), t->body)) return -1;
     m_types.push_back(std::move(t));
     return (int)m_types.size() - 1;
 }
@@ -267,8 +220,8 @@ PropHandle PropWorld::spawn(int type, const Vec3& pos, const Quat& rot, int user
     it.homePos = pos;
     it.homeRot = rot;
     RigidSet& rs = m_world->rigids();
-    RigidBody b;
-    propBody(def(type), massOf(type), pos, rot, b, it.modelAt, it.modelQ);
+    RigidBody b = m_types[(size_t)type]->body;
+    b.placeModel(pos, rot);
     b.user = slot;
     // The group the last thing in this slot had, if nobody is in it: groups
     // are never given back, and a street that keeps breaking and restocking
@@ -287,7 +240,6 @@ PropHandle PropWorld::spawn(int type, const Vec3& pos, const Quat& rot, int user
 void PropWorld::remove(PropHandle h) {
     if (!alive(h)) return;
     Item& it = m_items[(size_t)h.index];
-    wakeAround(m_world->rigids(), it.body);
     m_world->rigids().removeBody(it.body);
     m_ofBody[(size_t)it.body] = -1;
     it.body = -1;
@@ -306,20 +258,12 @@ PropHandle PropWorld::ofBody(int body) const {
     return at(m_ofBody[(size_t)body]);
 }
 
-void PropWorld::toBody(const Item& it, const Vec3& pos, const Quat& rot, Vec3& x, Quat& q) const {
-    q = normalize(rot * conjugate(it.modelQ));
-    x = pos - rotate(q, it.modelAt);
-}
-
 Vec3 PropWorld::pos(PropHandle h) const {
-    const Item& it = m_items[(size_t)h.index];
-    const RigidBody& b = m_world->rigids().body(it.body);
-    return b.x + rotate(b.q, it.modelAt);
+    return m_world->rigids().body(body(h)).modelPos();
 }
 
 Quat PropWorld::rot(PropHandle h) const {
-    const Item& it = m_items[(size_t)h.index];
-    return normalize(m_world->rigids().body(it.body).q * it.modelQ);
+    return normalize(m_world->rigids().body(body(h)).modelRot());
 }
 
 Mat4 PropWorld::matrix(PropHandle h, float alpha) const {
@@ -327,16 +271,19 @@ Mat4 PropWorld::matrix(PropHandle h, float alpha) const {
     const RigidBody& b = m_world->rigids().body(it.body);
     const Vec3 x = b.awake ? lerp(it.px, b.x, saturate(alpha)) : b.x;
     const Quat q = b.awake ? nlerp(it.pq, b.q, saturate(alpha)) : b.q;
-    return matFromQuatPos(normalize(q * it.modelQ), x + rotate(q, it.modelAt));
+    return matFromQuatPos(normalize(q * b.modelQ), x + rotate(q, b.modelAt));
 }
 
 void PropWorld::place(PropHandle h, const Vec3& pos, const Quat& rot) {
     if (!alive(h)) return;
     Item& it = m_items[(size_t)h.index];
     RigidSet& rs = m_world->rigids();
-    wakeAround(rs, it.body);
     RigidBody& b = rs.body(it.body);
-    toBody(it, pos, rot, b.x, b.q);
+    // What lay on it has to notice that it is no longer there.
+    Vec3 lo, hi;
+    rigidBounds(b, lo, hi);
+    rs.wakeIn(lo, hi);
+    b.placeModel(pos, rot);
     b.xp = it.px = b.x;
     b.qp = it.pq = b.q;
     b.v = b.w = Vec3();
@@ -372,7 +319,7 @@ void PropWorld::beforeStep(float dt) {
         if (v2 + 0.1f * w2 < 1.0f || airDensity <= 0.0f) continue;
         const PropMass& m = m_types[(size_t)it.type]->mass;
         const float w = std::sqrt(w2), k = 0.5f * airDensity * m.airDrag;
-        const Vec3 d = rotate(conjugate(b.q * it.modelQ), b.v);
+        const Vec3 d = rotate(conjugate(b.modelRot()), b.v);
         const float c = k * (std::fabs(d.x) * m.face.x + std::fabs(d.y) * m.face.y + std::fabs(d.z) * m.face.z);
         b.force -= b.v * (c / (1.0f + c * b.invMass * dt));
         // Turning, its sides go through the air half its length out.
@@ -590,16 +537,18 @@ static bool rayTri(const Vec3& o, const Vec3& d, const StaticShape& s, float& t,
 }
 
 bool physRayBody(const RigidBody& b, const Vec3& from, const Vec3& to, float& t, Vec3& normal) {
-    const Quat iq = conjugate(b.q);
-    const Vec3 o = rotate(iq, from - b.x), d = rotate(iq, to - from);
-    Vec3 n;
     bool hit = false;
-    switch (b.shape) {
-    case RigidShapeKind::Box:     hit = rayBox(o, d, b.half, t, n); break;
-    case RigidShapeKind::Sphere:  hit = raySphere(o, d, b.radius, t, n); break;
-    case RigidShapeKind::Capsule: hit = rayCapsule(o, d, Vec3(0, -b.half.y, 0), Vec3(0, b.half.y, 0), b.radius, t, n); break;
+    for (int i = 0, n = rigidShapeCount(b); i < n; ++i) {
+        ConvexShape s;
+        rigidShapeAt(b, i, b.x, s);
+        float k = t;
+        Vec3 nn;
+        bool in = false;
+        if (!castRay(s, from - b.x, to - from, k, nn, in) || in || k > t) continue;
+        t = k;
+        normal = nn;
+        hit = true;
     }
-    if (hit) normal = rotate(b.q, n);
     return hit;
 }
 
@@ -680,7 +629,7 @@ bool physRay(const PhysWorld& world, const Vec3& from, const Vec3& to, PhysRayHi
     for (int i = 0; i < rs.bodyCount(); ++i) {
         const RigidBody& b = rs.body(i);
         if (!b.alive || i == skip) continue;
-        const float r = length(b.half) + b.radius;
+        const float r = rigidReach(b);
         if (b.x.x + r < lo.x || b.x.x - r > hi.x || b.x.y + r < lo.y || b.x.y - r > hi.y || b.x.z + r < lo.z ||
             b.x.z - r > hi.z) continue;
         float t = out.t;

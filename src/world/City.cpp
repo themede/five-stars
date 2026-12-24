@@ -3,9 +3,8 @@
 //             same metres the traffic and the crowd already walk.
 //
 //  The first view is the park: a stone walk, the fountain, the arch on
-//  Waverly. Buildings facing the square are stacked (stoop, door, windows,
-//  cornice, fire escape) because MeshBuilder only has a box - one cube per
-//  house reads as a crate, a cornice reads as a street.
+//  Waverly. The old boxes remain the source of collision and navigation.
+//  CityRender replaces groups of them with a single mesh per material.
 // =============================================================================
 #include "City.h"
 #include "Roads.h"
@@ -30,12 +29,12 @@ constexpr float kFountainZ = -66.0f;
 constexpr float kArchZ     = -40.0f;
 
 const Vec3 kBrick[] = {
-    Vec3(0.48f, 0.30f, 0.24f),
-    Vec3(0.40f, 0.26f, 0.22f),
-    Vec3(0.55f, 0.36f, 0.28f),
-    Vec3(0.62f, 0.50f, 0.40f),
-    Vec3(0.32f, 0.22f, 0.20f),
-    Vec3(0.50f, 0.42f, 0.36f),
+    Vec3(0.68f, 0.34f, 0.19f),
+    Vec3(0.39f, 0.17f, 0.13f),
+    Vec3(0.89f, 0.65f, 0.40f),
+    Vec3(0.33f, 0.34f, 0.41f),
+    Vec3(0.43f, 0.61f, 0.53f),
+    Vec3(0.85f, 0.80f, 0.69f),
 };
 constexpr int kBrickN = (int)(sizeof(kBrick) / sizeof(kBrick[0]));
 
@@ -98,10 +97,16 @@ void City::addPathRing(float cx, float cz, float r, float half, int n) {
     }
 }
 
+void City::batchFrom(std::size_t first) {
+    for (; first < m_boxes.size(); ++first) m_boxes[first].batched = true;
+}
+
 void City::addLampPost(const Vec3& at, const Vec3& color) {
+    const auto first = m_boxes.size();
     addBox(Vec3(at.x, 1.55f, at.z), Vec3(0.07f, 1.55f, 0.07f), kIron, Surface::Metal);
     addBox(Vec3(at.x, 3.20f, at.z), Vec3(0.22f, 0.10f, 0.22f), kIron, Surface::Metal);
     addBox(Vec3(at.x, 3.42f, at.z), Vec3(0.16f, 0.14f, 0.16f), color, Surface::Metal);
+    batchFrom(first);
 }
 
 void City::addBrownstone(float x, float z, float hx, float hy, float hz,
@@ -112,6 +117,7 @@ void City::addBrownstone(float x, float z, float hx, float hy, float hz,
     addBox(Vec3(x, hy * 2.0f + 0.22f, z),
            Vec3(hx + 0.22f, 0.22f, hz + 0.22f), kCornice, Surface::Stone);
 
+    const auto first = m_boxes.size();
     // Belt courses. From the fountain the brick is a pixel; a limestone
     // band at each floor is a storey. Without it the house is a crate
     // with a hat.
@@ -126,6 +132,7 @@ void City::addBrownstone(float x, float z, float hx, float hy, float hz,
     if (face == South) out = Vec3(0, 0, -1);
     if (face == East)  out = Vec3(1, 0, 0);
     if (face == West)  out = Vec3(-1, 0, 0);
+    m_facades.push_back({Vec3(x, hy, z), Vec3(hx, hy, hz), out, variant, detail});
 
     const bool ew = (face == East || face == West);
     const float faceDist = ew ? hx : hz;
@@ -161,6 +168,7 @@ void City::addBrownstone(float x, float z, float hx, float hy, float hz,
         }
     }
 
+    batchFrom(first);
     if ((variant % 3) == 0) {
         const Vec3 chim = Vec3(x, hy * 2.0f + 0.85f, z) - out * (faceDist * 0.35f);
         addBox(chim, Vec3(0.35f, 0.70f, 0.35f), brick * Vec3(0.85f, 0.85f, 0.85f),
@@ -168,6 +176,7 @@ void City::addBrownstone(float x, float z, float hx, float hy, float hz,
     }
 
     if (!detail) return;
+    const auto trim = m_boxes.size();
 
     // Iron stoop rails, a basement areaway, and on some lots a fire escape.
     // These are the bits a cube house is missing when you stand in the park.
@@ -217,6 +226,7 @@ void City::addBrownstone(float x, float z, float hx, float hy, float hz,
                ew ? Vec3(0.55f, 0.08f, 1.05f) : Vec3(1.05f, 0.08f, 0.55f),
                kAwning, Surface::Wood);
     }
+    batchFrom(trim);
 }
 
 void City::addNyuBlock(float x, float z) {
@@ -226,6 +236,9 @@ void City::addNyuBlock(float x, float z) {
     addBox(Vec3(x, 10.4f, z), Vec3(8.6f, 10.4f, 8.2f), kLimestone, Surface::Stone);
     addBox(Vec3(x, 21.15f, z), Vec3(8.95f, 0.40f, 8.55f), kStone, Surface::Stone);
     addBox(Vec3(x, 21.85f, z), Vec3(8.40f, 0.32f, 8.00f), kStoneDark, Surface::Stone);
+    m_facades.push_back({Vec3(x,10.4f,z), Vec3(8.6f,10.4f,8.2f),
+                         Vec3(-1,0,0), 5, true, CityFacade::Campus});
+    const auto first = m_boxes.size();
     for (float y = 3.5f; y < 19.0f; y += 3.6f)
         addBox(Vec3(x, y, z), Vec3(8.72f, 0.10f, 8.32f), kStone, Surface::Stone);
 
@@ -240,6 +253,7 @@ void City::addNyuBlock(float x, float z) {
         }
     }
 
+    batchFrom(first);
     // Portico: four columns, a lintel, steps down toward the park.
     for (int i = 0; i < 4; ++i) {
         const float zz = z - 3.6f + (float)i * 2.4f;
@@ -277,6 +291,7 @@ void City::addChurch(float x, float z) {
 }
 
 void City::addParkFurniture() {
+    m_hasParkArch = true;
     // Washington Square Arch, scaled so it reads from the fountain walk:
     // plinths, piers with niches, a stepped opening, entablature, attic.
     addBox(Vec3(-5.15f, 0.48f, kArchZ), Vec3(1.25f, 0.48f, 1.15f), kStoneDark, Surface::Stone);
@@ -290,8 +305,10 @@ void City::addParkFurniture() {
            kStoneDark, Surface::Stone);
     addBox(Vec3(-5.05f, 12.15f, kArchZ), Vec3(1.18f, 0.32f, 0.98f), kStoneDark, Surface::Stone);
     addBox(Vec3( 5.05f, 12.15f, kArchZ), Vec3(1.18f, 0.32f, 0.98f), kStoneDark, Surface::Stone);
+    const auto arch = m_boxes.size();
     addBox(Vec3(-2.85f, 11.15f, kArchZ), Vec3(1.30f, 0.62f, 0.78f), kStone, Surface::Stone);
     addBox(Vec3( 2.85f, 11.15f, kArchZ), Vec3(1.30f, 0.62f, 0.78f), kStone, Surface::Stone);
+    batchFrom(arch);
     addBox(Vec3( 0.00f, 12.20f, kArchZ), Vec3(6.20f, 0.48f, 0.90f), kStone, Surface::Stone);
     addBox(Vec3( 0.00f, 13.25f, kArchZ), Vec3(6.45f, 0.55f, 0.98f), kStoneDark, Surface::Stone);
     addBox(Vec3( 0.00f, 14.55f, kArchZ), Vec3(6.00f, 0.78f, 0.80f), kStone, Surface::Stone);
@@ -300,6 +317,7 @@ void City::addParkFurniture() {
     addBox(Vec3( 0.00f, 13.25f, kArchZ - 0.92f), Vec3(3.40f, 0.28f, 0.08f),
            kStone, Surface::Stone);
     addBox(Vec3( 0.00f, 10.55f, kArchZ), Vec3(0.38f, 0.70f, 0.95f), kStoneDark, Surface::Stone);
+    m_boxes.back().batched = true;
 
     // Wing walls that pin the arch to the north fence.
     addBox(Vec3(-14.5f, 0.55f, -37.8f), Vec3(8.2f, 0.55f, 0.28f), kStoneDark, Surface::Stone);
@@ -307,6 +325,7 @@ void City::addParkFurniture() {
 
     // Fountain: sixteen rim boxes so the basin reads as a ring from spawn,
     // an inner lip, a water sheet, a jet.
+    const auto basin = m_boxes.size();
     for (int i = 0; i < 16; ++i) {
         const float a = TWO_PI * (float)i / 16.0f;
         addBox(Vec3(std::cos(a) * 3.35f, 0.36f, kFountainZ + std::sin(a) * 3.35f),
@@ -317,6 +336,7 @@ void City::addParkFurniture() {
         addBox(Vec3(std::cos(a) * 2.15f, 0.22f, kFountainZ + std::sin(a) * 2.15f),
                Vec3(0.55f, 0.16f, 0.22f), kStoneDark, Surface::Stone, a);
     }
+    batchFrom(basin);
     addBox(Vec3(0.0f, 0.12f, kFountainZ), Vec3(2.05f, 0.12f, 2.05f), kWater, Surface::Stone);
     addBox(Vec3(0.0f, 0.42f, kFountainZ), Vec3(0.62f, 0.14f, 0.62f), kFountain, Surface::Stone);
     addBox(Vec3(0.0f, 1.15f, kFountainZ), Vec3(0.12f, 1.15f, 0.12f), kFountain, Surface::Stone);
@@ -565,10 +585,7 @@ void City::addParkPlants() {
 }
 
 void City::buildGreenwichVillage() {
-    m_boxes.clear();
-    m_lamps.clear();
-    m_plants.clear();
-    m_paths.clear();
+    *this = City{};
 
     m_lawnX0 = -26.0f;
     m_lawnX1 =  26.0f;
@@ -606,6 +623,7 @@ void City::buildGreenwichVillage() {
 
 void City::installRoads(RoadNet& net) const {
     net.clear();
+    if (m_plan.roads) return m_plan.roads(net);
 
     const float xs[4] = { kSixth, kMacDougal, kUniversity, kBroadway };
     const float zs[3] = { kBleecker, kWest4th, kWaverly };
@@ -648,16 +666,20 @@ void City::installRoads(RoadNet& net) const {
 }
 
 void City::installLawns(Ground& ground) const {
-    ground.addLawn(m_lawnX0, m_lawnZ0, m_lawnX1, m_lawnZ1);
+    ground.clearLawns();
+    if (m_lawnX0 < m_lawnX1) ground.addLawn(m_lawnX0, m_lawnZ0, m_lawnX1, m_lawnZ1);
 }
 
 void City::installPaths(Ground& ground) const {
+    ground.clearPaths();
     for (const Rect& r : m_paths)
         ground.addPath(r.x0, r.z0, r.x1, r.z1);
+    for (const CityBox& box : m_boxes)
+        if (box.tread) ground.addTread(box.center, box.half);
 }
 
 bool City::inPark(const Vec3& p) const {
-    return p.x >= m_lawnX0 && p.x <= m_lawnX1 &&
+    return m_lawnX0 < m_lawnX1 && p.x >= m_lawnX0 && p.x <= m_lawnX1 &&
            p.z >= m_lawnZ0 && p.z <= m_lawnZ1;
 }
 
@@ -669,6 +691,7 @@ bool City::onPath(const Vec3& p) const {
 }
 
 const char* City::placeName(const Vec3& p) const {
+    if (m_plan.place) return m_plan.place(p);
     if (inPark(p)) return parkName();
 
     struct Named { const char* name; float x, z, nx, nz; };

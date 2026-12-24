@@ -309,6 +309,8 @@ bool SurfaceTexture::load(gpu::Device* dev, gpu::Device* /*ctx*/,
     m_tiles = maps.tilesPerMetre;
     m_normalStrength = maps.normalStrength;
     m_modulate = maps.modulate;
+    m_fitBox = maps.fitBox;
+    m_weathering = maps.weathering;
     m_albedoMean = 1.0f;
 
     SurfaceImages img;
@@ -340,6 +342,7 @@ void SurfaceTexture::release() {
     m_width = m_height = 0;
     m_albedoMean = 1.0f;
     m_modulate = false;
+    m_fitBox = m_weathering = false;
     m_name.clear();
 }
 
@@ -381,7 +384,7 @@ bool SurfaceArray::setSlice(int slice, const SurfaceMaps& maps, std::string& err
 
     m_params[slice][0] = maps.tilesPerMetre;
     m_params[slice][1] = maps.normalStrength;
-    m_params[slice][2] = (float)img.bits;
+    m_params[slice][2] = (float)(img.bits | (maps.modulate ? 8 : 0));
     m_params[slice][3] = img.meanLin;
     m_any = true;
     return true;

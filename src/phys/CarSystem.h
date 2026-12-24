@@ -23,7 +23,10 @@ class CarHybrid;
 
 enum class CrashEventType : uint8_t {
     Hit,             // the body met something: value = J taken this step
-    Scrape,          // sliding along something: value = J of friction this step
+    Scrape,          // its skin slid along something: every tenth of a second at a
+                     // place, and when it is over. index = lattice node, dir = the
+                     // stretch of the thing it went along (world, m), value = J of
+                     // friction since the last of it, point = the middle of it on the skin
     PartLoose,       // a panel off its latch: index = lattice group
     PartOff,         // ... and gone: index = lattice group, value = m/s it left at.
                      // What it carries (a door's window and mirror) goes with it

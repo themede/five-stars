@@ -18,6 +18,8 @@ void Character::init(const Vec3& pos, float yaw) {
     m_gaitCap = 2;
     m_recover = 0.0f;
     m_down = false;
+    m_crouchHeld = false;
+    m_crouchDrive = 0;
     m_aimLock = false;
     m_groundN = Vec3(0, 1, 0);
     m_slideExcess = 0.0f;
@@ -90,6 +92,8 @@ void Character::absorbLand(float impactVy) {
 void Character::setDown(bool down) {
     m_down = down;
     if (!down) return;
+    m_crouchHeld = false;
+    m_st.crouch = m_crouchDrive = 0;
     // Keep the velocity. The knockdown solver is about to carry the body
     // with it - a stagger is a few running steps, a fall slides - and if
     // this zeroes the speed the rest of the world sees a ghost. Steering
@@ -157,6 +161,19 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     if (hasInput) moveDir = moveDir * (1.0f / inputMag);
     inputMag = clampf(inputMag, 0.0f, 1.0f);
 
+    // Brake before getting low. Two damped stages let a released key
+    // reverse the motion in mid-squat without snapping the joints.
+    const bool lowering = m_crouchHeld && !m_floating;
+    if (lowering || m_st.crouch > .35f) gait = 0;
+    if (lowering || m_crouchDrive > 0 || m_st.crouch > 0) {
+        const float speed = m_st.speed / std::max(config.walkSpeed,.25f);
+        const float target = lowering ? 1.f-smoothstep01(saturate((speed-1.15f)*.63f)) : 0.f;
+        const float rate = lowering ? 11.5f : 9.5f;
+        m_crouchDrive = damp(m_crouchDrive,target,rate,dt);
+        m_st.crouch = damp(m_st.crouch,m_crouchDrive,rate,dt);
+        if (!lowering && m_st.crouch < .0001f) m_st.crouch = m_crouchDrive = 0;
+    }
+
     // The legs are not a tap. Sprinting is work, and a body that has been
     // doing it cannot keep the top gait. Recovery is faster standing still
     // than jogging it off.
@@ -199,6 +216,7 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     else if (useGait >= 2)
         gaitSpeed *= lerpf(1.0f, 0.84f, saturate((m_effort - 0.55f) / 0.35f));
     gaitSpeed *= lerpf(1.0f, 0.70f, m_recover);
+    gaitSpeed *= lerpf(1.0f, .64f, m_st.crouch);
 
     m_st.hasInput = hasInput;
     m_st.maxSpeed = config.sprintSpeed;
@@ -235,6 +253,7 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // Poor grip means the feet cannot deliver the sideways force a turn needs.
     const float grip = soleGrip();
     maxTurnRate *= lerpf(0.55f, 1.0f, grip) * m_mediumTurn;
+    maxTurnRate *= lerpf(1.f, .79f, m_st.crouch);
     // A gale weathervanes the body. The feet still plant the turn, they
     // just cannot plant it as fast.
     maxTurnRate *= lerpf(1.0f, 0.72f, saturate((lengthXZ(m_wind) - 4.0f) / 16.0f));
