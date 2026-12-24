@@ -72,6 +72,11 @@ struct RoadLink {
 
     int   laneCount() const { return lanes[0] + lanes[1]; }
     float halfWidth() const { return 0.5f * (float)laneCount() * laneWidth; }
+    // Signed offset from the centre in the direction's right vector. With
+    // one-way traffic the lanes occupy the full width of the asphalt.
+    float laneOffset(int dirIndex, int lane) const {
+        return halfWidth() - ((float)(lanes[dirIndex] - lane) - 0.5f) * laneWidth;
+    }
 };
 
 // A lane, as three integers. `dir` is 0 for a -> b and 1 for b -> a; `index` is
@@ -199,6 +204,7 @@ public:
     bool createMeshes(Renderer& r);
     void releaseMeshes();
     void setAsphaltSurface(const SurfaceTexture* s) { m_asphaltSurf = s; }
+    void setSidewalkSurface(const SurfaceTexture* s) { m_sidewalkSurf = s; }
     void draw(Renderer& r, bool shadowPass) const;
     // The light heads themselves, lit by what they are showing. Drawn apart from
     // the asphalt because each one carries its own emissive material.
@@ -222,10 +228,12 @@ private:
     std::vector<SignalHead> m_heads;
 
     GpuMesh m_asphalt;     // the road surface and the junction patches
+    GpuMesh m_sidewalk;
     GpuMesh m_markings;    // lane lines, centre lines, stop lines
     GpuMesh m_headMesh;    // one light housing, drawn per approach
     GpuMesh m_poleMesh;
     const SurfaceTexture* m_asphaltSurf = nullptr;
+    const SurfaceTexture* m_sidewalkSurf = nullptr;
 };
 
 } // namespace pm

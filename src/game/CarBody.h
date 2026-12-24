@@ -65,6 +65,20 @@ private:
 
 namespace CarBody {
 
+// Local coordinates follow the chassis. A traffic instance uses the same
+// panels but merges stationary pieces and skips the close-up instruments.
+struct CityModel {
+    SimpleMeshData shell, metal, cabin, glow, needle;
+    SimpleMeshData panel[PanelCount], glass[GlassCount], lamp[LampCount];
+    // The panes themselves, drawn see-through after everything opaque. `glass`
+    // above is what holds them: seals, edges and wipers.
+    SimpleMeshData clear[GlassCount];
+    Vec3 dial[2];
+};
+void buildCityModel(CarKind kind, const ChassisSpec& spec, const Vec3& paint,
+                    bool detailed, CityModel& out);
+void buildCityWheel(float radius, float width, bool detailed, SimpleMeshData& out);
+
 // The shell: the hull, the fender arches and the greenhouse frame. Everything
 // that is welded on and stays.
 void buildShell(const ChassisSpec& s, const Vec3* wheelLocal, const Vec3& paint,

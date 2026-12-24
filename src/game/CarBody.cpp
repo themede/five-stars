@@ -1,5 +1,6 @@
 #include "CarBody.h"
 #include "../render/MeshOrient.h"
+#include "../vehicle/Locators.h"
 #include <cmath>
 #include <algorithm>
 #include <cstring>
@@ -705,15 +706,23 @@ void CarBody::buildSteeringWheel(float radius, SimpleMeshData& out) {
     const Vec3 hubCol(0.16f, 0.16f, 0.18f);
 
     sweepArc(Vec3(), Vec3(0, 0, 1), Vec3(1, 0, 0), Vec3(0, 1, 0),
-             radius, 0.0f, TWO_PI, 22, 0.019f, 0.019f, dark, out);
+             radius, 0.0f, TWO_PI, 52, 0.017f, 0.017f, dark, out);
 
     for (int i = 0; i < 3; ++i) {
-        const float a = HALF_PI + (float)i * (TWO_PI / 3.0f);
+        const float a = i == 0 ? -.10f : i == 1 ? PI+.10f : -HALF_PI;
         const Quat rot = Quat::rotZ(a);
         addBox(out, Vec3(std::cos(a), std::sin(a), 0.0f) * (radius * 0.5f),
                Vec3(radius * 0.5f, 0.013f, 0.010f), rot, dark);
     }
-    addBox(out, Vec3(0, 0, 0.012f), Vec3(0.045f, 0.045f, 0.022f), Quat::identity(), hubCol);
+    addBox(out, Vec3(0, 0, 0.012f), Vec3(0.061f, 0.043f, 0.019f), Quat::identity(), hubCol);
+    for (float side : {-1.f,1.f}) {
+        const Quat rot = Quat::rotZ(-.10f*side);
+        addBox(out, Vec3(side*.103f,-.021f,.012f),Vec3(.050f,.004f,.004f),rot,kChrome);
+        for (int i=0;i<3;++i) addBox(out, Vec3(side*(.074f+.018f*i),-.009f,.013f),
+                                     Vec3(.007f,.006f,.003f),rot,hubCol);
+    }
+    sweepArc(Vec3(0,0,.032f),Vec3(0,0,1),Vec3(1,0,0),Vec3(0,1,0),.021f,0,TWO_PI,24,.003f,.003f,kChrome,out);
+    addBox(out,Vec3(0,radius,0),Vec3(.005f,.0178f,.0178f),Quat::identity(),Vec3(.95f,.35f,.074f));
     finishMesh(out, 0);
 }
 
@@ -798,6 +807,8 @@ Vec3 carPaint(CarKind k) {
     default:                 return Vec3(0.5f, 0.5f, 0.5f);
     }
 }
+
+#include "CarDesign.inl"
 
 // ============================= DeformMesh ===================================
 bool DeformMesh::create(Renderer& gfx, const SimpleMeshData& d, const Vec3& pivot) {

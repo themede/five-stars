@@ -43,7 +43,8 @@ namespace pm { namespace gpu {
     X(vkCreateInstance) X(vkEnumerateInstanceLayerProperties) X(vkEnumerateInstanceExtensionProperties) X(vkEnumerateInstanceVersion)
 #define PM_VK_INSTANCE(X) \
     X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceFeatures2) \
-    X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties) X(vkGetPhysicalDeviceFormatProperties) \
+    X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties) X(vkGetPhysicalDeviceMemoryProperties2) \
+    X(vkGetPhysicalDeviceFormatProperties) \
     X(vkEnumerateDeviceExtensionProperties) X(vkCreateDevice) X(vkGetDeviceProcAddr) \
     X(vkCreateDebugUtilsMessengerEXT) X(vkDestroyDebugUtilsMessengerEXT) \
     X(vkDestroySurfaceKHR) X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
@@ -110,6 +111,8 @@ public:
     bool     pushDescriptors() const { return m_pushDesc; }        // VK_KHR_push_descriptor
     uint32_t maxPushDescriptors() const { return m_maxPush; }
     const VkPhysicalDeviceFeatures& features() const { return m_feat; }
+    bool hasMemoryBudget() const { return m_memoryBudget; }         // VK_EXT_memory_budget
+    const VkPhysicalDeviceMemoryProperties& memoryProperties() const { return m_mem; }
 
     // Memory type with all of `want` among the bits of `typeBits`; UINT32_MAX if none.
     uint32_t memoryType(uint32_t typeBits, VkMemoryPropertyFlags want) const;
@@ -130,6 +133,7 @@ private:
     VkCommandPool m_pool = VK_NULL_HANDLE; VkFence m_fence = VK_NULL_HANDLE;
     bool m_validation = false; int m_vmsgs = 0; std::vector<std::string> m_vlog; std::string m_error;
     bool m_pushDesc = false; uint32_t m_maxPush = 0; VkPhysicalDeviceFeatures m_feat = {};
+    bool m_memoryBudget = false;
 };
 
 // ---------------------------------------------------------- platform seam ---

@@ -7,7 +7,11 @@
 namespace pm {
 
 float Ground::heightAt(float x, float z) const {
-    return m_water ? m_water->bedHeight(x, z) : 0.0f;
+    float y = m_water ? m_water->bedHeight(x, z) : 0.0f;
+    for (const Tread& t : m_treads)
+        if (x >= t.min.x && x <= t.max.x && z >= t.min.z && z <= t.max.z)
+            y = std::max(y, t.max.y);
+    return y;
 }
 
 Vec3 Ground::normalAt(float x, float z) const {

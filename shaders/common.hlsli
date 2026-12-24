@@ -16,11 +16,13 @@ cbuffer CBFrame : register(b0)
     float4 gCamPos;        // xyz = camera position, w = time
     float4 gLightDir;      // xyz = direction TO the light, w = ambient intensity
     float4 gLightColor;    // rgb = sun colour,           w = shadow strength
-    float4 gFog;           // x = fog start, y = fog end
-    float4 gSky;           // rgb = horizon colour
+    float4 gFog;           // x = fog start, y = fog end (what the CPU culls and
+                           // fits shadows by), z = haze per metre at street
+                           // level, w = night 0..1
+    float4 gSky;           // rgb = horizon colour,       w = cloud cover 0..1
     float4 gCamRight;      // xyz = camera right, w = tan(fov/2) * aspect
     float4 gCamUp;         // xyz = camera up,    w = tan(fov/2)
-    float4 gCamFwd;        // xyz = camera forward
+    float4 gCamFwd;        // xyz = camera forward, w = how built up the district is
     float4 gCascadeSplits; // far distance of each cascade, along camera forward
     float4 gShadowTexel;   // world size of one shadow texel, per cascade
 };
@@ -39,17 +41,17 @@ cbuffer CBObject : register(b1)
 {
     row_major float4x4 gWorld;
     float4 gTint;
-    float4 gMaterial;   // x roughness, y metallic, z ao, w reflectance
+    float4 gMaterial;   // x roughness, y metallic, z ao, w reflectance, + 2 under a clear coat
     float4 gDetailParams; // x slice, y tiles per metre, z strength, w emissive
     // x tiles per metre (negative = the mesh has its own 0..1 unwrap and the
     // set is painted for it, see applyUniqueSurface), y normal strength,
     // z 0 = off, 1 = replace colour, 2+mean = modulate by colour/mean,
     // w which of its maps exist as a bit field (1 colour, 2 normal,
-    // 4 material) - a missing map must not be sampled as black.
+    // 4 material), 8 fit a panel onto a unit box, 16 world weathering.
     float4 gSurface;
     // One per material slice, for the scans the character wears:
     // x tiles per metre, y normal strength, z which maps exist as a
-    // bit field, w unused. Zero in z means this slice has no scan and
+    // bit field (8 keeps skin tint), w linear mean. Zero in z means this slice has no scan and
     // falls back to the procedural detail map.
     float4 gSlice[PM_DETAIL_SLICES];
 };
@@ -57,6 +59,8 @@ cbuffer CBObject : register(b1)
 cbuffer CBBones : register(b2)
 {
     row_major float4x4 gBones[MAX_BONES];
+    float4 gHairOffset;  // xyz head-local tip travel, w flutter energy
+    float4 gHairTurn;    // xyz head-local angular lag, w wind exposure
 };
 
 // Weather. All zero = fair weather, so every shader behaves exactly as it did
@@ -227,11 +231,89 @@ void applyBlink(inout float3 pos, inout float3 nrm, float sliceByte)
     nrm = normalize(nrm);
 }
 
+// The two portrait surfaces have their own eye lines, lip seams and scale.
+// All distances in the local expression profile are measured in millimetres.
+float3 portraitLocal(float3 p, int tag) {
+    return (p - float3(0,1.678,0)) * (tag == 105 ? 1000.0/.958 : 1000.0);
+}
+float blinkWeight(float time) {
+    float t = frac((time+1.75)/7.37)*7.37;
+    float phase = min(abs(t-2.75),min(abs(t-5.34),abs(t-5.67)));
+    return 1-smoothstep(.018,.112,phase);
+}
+float jawAmount(float time) {
+    float syllable = .49 + .34*sin(time*19.4) + .25*sin(time*26.1+.7);
+    return saturate(gDetailParams.w)*saturate(syllable);
+}
+
+void movePortrait(inout float3 pos, inout float3 nrm, int tag) {
+    float3 p = portraitLocal(pos,tag);
+    if (p.z<18 || p.y>40 || p.y< -116) return;
+    float x = abs(p.x), t = gCamPos.w, front = smoothstep(18,59,p.z);
+    float blink = blinkWeight(t);
+    float lip = -62.0;
+    float talk = jawAmount(t);
+    float lower = (1-smoothstep(lip-2,lip+1.1,p.y))*(1-smoothstep(17,45,x));
+    float opening = smoothstep(-116,-102,p.y)*front*(.005 + .004*sin(t*1.7) + talk*.091);
+    float a = opening * lerp(lower,1-smoothstep(-98,-45,p.y),.31);
+    float3 pivot = float3(0,1.65,.015);
+    float3 d = pos-pivot;
+    float sn=sin(a), cs=cos(a);
+    pos = pivot + float3(d.x,d.y*cs-d.z*sn,d.y*sn+d.z*cs);
+    nrm.yz = float2(nrm.y*cs-nrm.z*sn,nrm.y*sn+nrm.z*cs);
+    float mouth = exp(-.0019*(p.y-lip)*(p.y-lip)) * (1-smoothstep(24,47,x));
+    pos.x += sign(p.x)*mouth*front*.0019*sin(t*13)*gDetailParams.w*smoothstep(0,18,x);
+    float dx = x-(tag==105 ? 32.2:31.7);
+    float orbit = exp(-.004*dx*dx-.009*p.y*p.y)*front;
+    pos.z += .00145*blink*orbit;
+    pos.y -= .0018*blink*orbit*smoothstep(1,6,p.y);
+    float brow = exp(-.0022*dx*dx-.014*(p.y-14)*(p.y-14))*front;
+    pos.y += brow*(.00062*sin(1.61*t+sign(p.x)*.42) + .0019*talk - .001*blink);
+}
+
 void applyFaceMotion(inout float3 pos, inout float3 nrm, float sliceByte)
 {
+    int tag = (int)round(sliceByte*255.0);
+    if (tag==104 || tag==105) { movePortrait(pos,nrm,tag); return; }
     applyEyeGaze(pos, nrm, sliceByte);
     applyJaw(pos, nrm, sliceByte);
     applyBlink(pos, nrm, sliceByte);
+}
+
+// Forge strand vertices store distance from the pinned root and length.
+// All passes use this bind-space displacement before the actual head skinning.
+void applyHairMotion(inout float3 pos, float sliceByte, float3 strand)
+{
+    if ((int)round(sliceByte*255.0) != 106 || strand.x <= 0.0) return;
+    float t = saturate(strand.x);
+    float len = saturate(strand.y);
+    float bend = t*t*(1.5-.5*t) * len*sqrt(len);
+    float3 arm = pos - float3(0,1.720,-.008);
+    float3 d = gHairOffset.xyz + cross(gHairTurn.xyz, arm);
+
+    // A ripple travels down the lock. Wind is world-space, so project it
+    // through the current head axes before adding it to local motion.
+    float3 air = mul((float3x3)gBones[6], gWind.xyz);
+    air *= gHairTurn.w * rsqrt(25.0 + dot(air,air));
+    float phase = gCamPos.w * 14.3 - 4.2*t + 29.0*pos.x + 13.0*pos.z;
+    float wave = sin(phase) + .34*sin(1.71*phase + 11.0*pos.y);
+    d += .0028*wave*air;
+    d += .0038*gHairOffset.w*float3(sin(phase+.6), .36*wave, cos(phase));
+    d *= bend;
+
+    if (len > .55) {
+        // Long locks stay outside the cheek and ear. Lift the ends a little
+        // as they swing out to preserve length along the hanging arc.
+        float side = pos.x < 0 ? -1.0 : 1.0;
+        float cheek = lerp(.054,.080,smoothstep(1.553,1.644,pos.y));
+        d.x = side*max(side*d.x, -max(0.0,abs(pos.x)-cheek));
+        d.y += min(.016, dot(d.xz,d.xz)*2.85);
+    } else {
+        // Short wisps slide along the scalp and cannot move into it.
+        float3 outward = normalize(pos - float3(0,1.702,-.012));
+        d -= outward*min(0.0,dot(d,outward));
+    }
+    pos += d;
 }
 
 // Fingers have no joints of their own: they share the hand bone. Slices
@@ -423,28 +505,213 @@ float shadowFactor(float3 worldPos, float3 N, float ndotl)
 }
 
 // ------------------------------------------------------------------- sky ----
-float3 skyColour(float3 d)
+//
+//  Three callers, one sky:
+//    skyColour()   what the eye sees: air, clouds, the disc, the stars
+//    skyAmbient()  what lights the scene through the environment capture. No
+//                  disc in it: directLight() already is the sun, and a disc in
+//                  the cube is the same sun again, this time without a shadow.
+//                  That second copy is what used to wash every shadow out.
+//    airLight()    what haze scatters towards the eye along a ray
+//
+float skyHash(float2 p)
+{
+    float3 q = frac(float3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.x + q.y) * q.z);
+}
+
+float skyNoise(float2 p)
+{
+    float2 i = floor(p), f = frac(p);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return lerp(lerp(skyHash(i), skyHash(i + float2(1, 0)), f.x),
+                lerp(skyHash(i + float2(0, 1)), skyHash(i + float2(1, 1)), f.x), f.y);
+}
+
+// The clear air on its own. Zenith and horizon are ratios of gSky, so weather
+// and night take the whole dome with them.
+float3 airColour(float3 d)
 {
     float up = saturate(d.y);
-    // Zenith and ground bounce are derived from the horizon colour instead of
-    // being fixed, so that scaling gSky towards night takes the whole dome with
-    // it. The ratios reproduce the old constants exactly for a clear day.
+    float cover = saturate(gSky.w);
     float3 horizon = gSky.rgb;
-    float3 zenith  = horizon * float3(0.345, 0.571, 0.907);
-    float3 below   = horizon * float3(0.414, 0.357, 0.314);
+    // Under a closed deck there is no blue and no dark zenith: light comes out
+    // of the cloud, a little stronger overhead.
+    float3 zenith = horizon * lerp(float3(0.190, 0.430, 0.960), float3(1.02, 1.04, 1.08),
+                                   smoothstep(0.35, 0.90, cover));
+    float3 c = lerp(horizon, zenith, pow(up, 0.42));
 
-    float3 c = lerp(horizon, zenith, pow(up, 0.55));
-    c = lerp(below, c, saturate(d.y * 14.0 + 0.5));
+    // Forward scattering: a broad brightening of the half of the sky the sun
+    // is in, tight and warm where the air is thickest.
+    float mu = dot(d, gLightDir.xyz);
+    float open = 1.0 - 0.75 * cover;
+    float low = exp(-up * 5.0);
+    c += gLightColor.rgb * open * (0.030 * pow(saturate(mu * 0.5 + 0.5), 4.0) * (0.35 + 0.65 * low)
+                                 + 0.055 * pow(saturate(mu), 18.0));
 
-    float sd = saturate(dot(d, gLightDir.xyz));
-    // the sun disc is swallowed by thick cloud, the glow survives it
+    // A low sun reaches the eye through so much air that only the red end is
+    // left: a band of it along the horizon, strongest under the sun, and a
+    // faint rose on the side of the sky that faces it.
+    float dusk = (1.0 - smoothstep(0.05, 0.42, gLightDir.y)) * (1.0 - gFog.w) * open;
+    if (dusk > 0.0)
+    {
+        float toward = saturate(mu * 0.5 + 0.5);
+        float band = exp(-up * 4.2);
+        float3 ember = float3(1.00, 0.44, 0.14) * (0.62 * pow(toward, 3.5) * band)
+                     + float3(1.00, 0.62, 0.30) * (0.50 * pow(saturate(mu), 10.0))
+                     + float3(0.55, 0.26, 0.30) * (0.20 * pow(1.0 - toward, 2.0) * exp(-up * 6.0));
+        c = c * lerp(1.0, float3(0.80, 0.74, 0.78), dusk * band) + ember * dusk;
+    }
+
+    // The glow a city puts into its own night haze.
+    c += float3(0.0200, 0.0150, 0.0125) * gFog.w * low;
+    return c;
+}
+
+// Light coming up from the ground: a mid grey street under this sun and sky.
+float3 groundColour()
+{
+    float open = 1.0 - 0.8 * saturate(gSky.w);
+    return 0.21 * (gLightColor.rgb * (saturate(gLightDir.y) * 0.318 * open) + gSky.rgb * 0.62);
+}
+
+// Fair weather cumulus thickening into a deck, on one plane overhead. rgb is
+// what the cloud sends to the eye, a is how much of the sky it hides.
+float4 cloudLayer(float3 d, int octaves)
+{
+    float cover = saturate(gSky.w);
+    if (d.y < 0.015) return 0.0;
+    // The plane is bent down towards the horizon, or the far clouds collapse
+    // into lines there.
+    float2 p = d.xz / (d.y + 0.10) * 0.95 + gCamPos.w * 0.0022 * float2(1.0, 0.45);
+    float2 toSun = gLightDir.xz / (abs(gLightDir.y) + 0.25) * 0.11;
+
+    float2 warp = float2(skyNoise(p * 0.7 + 7.1), skyNoise(p * 0.7 + 31.7)) - 0.5;
+    float n = 0.0, s = 0.0, amp = 0.5, norm = 0.0;
+    float2 q = p + warp * 0.55;
+    [loop] for (int k = 0; k < octaves; ++k)
+    {
+        n += amp * skyNoise(q);
+        s += amp * skyNoise(q + toSun);
+        norm += amp;
+        amp *= 0.52;
+        q = q * 2.07 + float2(13.7, 5.3);
+    }
+    n /= norm; s /= norm;
+
+    float edge = lerp(0.640, 0.12, pow(cover, 0.75));
+    float dens = saturate((n - edge) * lerp(5.5, 2.6, cover));
+    float a = dens * dens * (3.0 - 2.0 * dens);
+    // Thickness towards the sun: the side that faces it is bright, the side
+    // with more cloud in the way is grey.
+    float thick = saturate((s - edge) * 3.4);
+    float lit = exp(-thick * 1.9) * lerp(1.0, 0.35, cover);
+
+    float mu = saturate(dot(d, gLightDir.xyz));
+    float silver = pow(mu, 9.0) * (1.0 - a) * 0.9;
+    float3 c = gLightColor.rgb * (0.235 * lit + silver * 0.22)
+             + gSky.rgb * lerp(0.62, 0.86, cover) * lerp(1.0, 0.72, thick);
+    c += float3(0.0100, 0.0082, 0.0078) * gFog.w;         // lit from below by the city
+
+    a *= smoothstep(0.015, 0.16, d.y) * lerp(0.94, 1.0, cover);
+    return float4(c, a);
+}
+
+float3 starField(float3 d)
+{
+    if (d.y < 0.03) return 0.0;
+    float2 p = d.xz / (1.0 + d.y) * 150.0;
+    float2 cell = floor(p);
+    float h = skyHash(cell);
+    if (h < 0.955) return 0.0;
+    float2 at = float2(skyHash(cell + 11.3), skyHash(cell + 47.9)) * 0.7 + 0.15;
+    float2 o = frac(p) - at;
+    float mag = pow((h - 0.955) / 0.045, 5.0) * 0.9 + 0.10;
+    float glow = exp(-dot(o, o) * 260.0);
+    float3 tint = lerp(float3(1.0, 0.82, 0.62), float3(0.70, 0.82, 1.0), skyHash(cell + 5.1));
+    float twinkle = 0.8 + 0.2 * sin(gCamPos.w * 3.0 + h * 900.0);
+    return tint * (glow * mag * twinkle * 0.50 * smoothstep(0.03, 0.35, d.y));
+}
+
+float3 skyColour(float3 d)
+{
+    float3 c = airColour(d);
+
+    float mu = dot(d, gLightDir.xyz);
+    // Half a degree across, drawn a little larger: at a game's field of view
+    // the true size is six pixels.
+    float ang = acos(clamp(mu, -1.0, 1.0));
     float veil = 1.0 - saturate(gAtmos.x * 1.4);
-    // Far above white. In an LDR buffer this would just clip to 1; here it is
-    // what the bloom threshold is for, and what makes the disc bleed.
-    c += gLightColor.rgb * pow(sd, 700.0) * 60.0 * veil;
-    c += gLightColor.rgb * pow(sd, 14.0) * 0.16;
+    if (gFog.w > 0.5)
+    {
+        c += starField(d) * saturate(gFog.w * 2.0 - 1.0);
+        float disc = 1.0 - smoothstep(0.0105, 0.0118, ang);
+        float2 m = (d.xz - gLightDir.xz) * 170.0;
+        float maria = 0.72 + 0.28 * skyNoise(m + 3.7);
+        c = lerp(c, float3(0.92, 0.90, 0.82) * maria, disc * veil);
+        c += gLightColor.rgb * 0.30 * exp(-ang * 26.0) * veil;
+    }
+    else
+    {
+        // Far above white: the tone curve and the bloom need to be told how
+        // much brighter than paper a sun is.
+        float disc = 1.0 - smoothstep(0.0075, 0.0095, ang);
+        c += gLightColor.rgb * (disc * 38.0 + 0.55 * exp(-ang * 30.0)) * veil;
+    }
+
+    float4 cl = cloudLayer(d, 6);
+    c = lerp(c, cl.rgb, cl.a);
+
+    // Sky all the way down to the horizon; what is under it is only seen where
+    // the world ends, and over the sea nothing is.
+    if (!waterExists()) c = lerp(groundColour(), c, saturate(d.y * 26.0 + 1.0));
     c += float3(0.60, 0.65, 0.80) * gWet.z;          // lightning lights the whole dome
     return c;
+}
+
+// The skyline as the environment sees it. A street is lit by the sky between
+// the buildings and by the buildings: leaving them out is why shade used to be
+// as blue as the open sky, and why a car door mirrored nothing.
+float3 skyAmbient(float3 d)
+{
+    float3 c = airColour(d);
+    // An eye standing in shade adapts to it and a camera's white balance does
+    // too, part of the way. Without this every shadow is dyed blue.
+    c = lerp(dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, c, 0.45);
+    float4 cl = cloudLayer(d, 4);
+    c = lerp(c, cl.rgb, cl.a);
+
+    if (!waterExists())
+    {
+        float az = atan2(d.x, d.z) * 5.0929582;               // 32 blocks round
+        float block = floor(az);
+        float h = 0.10 + 0.42 * skyHash(float2(block, 3.0));
+        float reach2 = max(length(d.xz), 1e-4);
+        float rise = d.y / reach2;
+        float wall = 1.0 - smoothstep(h - 0.02, h + 0.02, rise);
+        float2 facing = -d.xz / reach2;
+        float face = saturate(dot(facing, gLightDir.xz)) * (1.0 - 0.8 * saturate(gSky.w));
+        float tone = 0.20 + 0.16 * skyHash(float2(block, 9.0));
+        float3 brick = tone * lerp(float3(1.10, 0.96, 0.84), float3(0.90, 0.98, 1.06),
+                                   skyHash(float2(block, 17.0)));
+        float3 w = brick * (gSky.rgb * 0.55 + gLightColor.rgb * face * 0.318);
+        w += float3(0.030, 0.022, 0.013) * gFog.w;            // windows, by night
+        c = lerp(c, w, wall * 0.85);
+    }
+
+    c = lerp(groundColour(), c, saturate(d.y * 14.0 + 0.5));
+    c += float3(0.60, 0.65, 0.80) * gWet.z;
+    return c;
+}
+
+float3 airLight(float3 ray)
+{
+    float3 d = normalize(float3(ray.x, max(ray.y, 0.0) * 0.5 + 0.02, ray.z));
+    float mu = saturate(dot(ray, gLightDir.xyz));
+    float open = 1.0 - 0.8 * saturate(gSky.w);
+    return airColour(d) * lerp(0.86, 1.0, saturate(gSky.w))
+         + gLightColor.rgb * (0.050 * pow(mu, 6.0) * open);
 }
 
 // -------------------------------------------------------------- weather -----
@@ -590,10 +857,17 @@ float3 applyFog(float3 c, float3 worldPos)
         c = lerp(c, under, saturate(gWaterParams.z));
     }
 
-    float f = saturate((d - gFog.x) / max(gFog.y - gFog.x, 0.001));
-    f = f * f;
+    // Haze, not a wall. Extinction per metre at street level, thinning out with
+    // height, integrated along the ray in closed form: the foot of a far tower
+    // sinks into it and the top stays clear.
+    const float scaleH = 85.0;
+    float3 ray = (worldPos - gCamPos.xyz) / max(d, 1e-3);
+    float rise = clamp((worldPos.y - gCamPos.y) / scaleH, -4.0, 8.0);
+    float thin = abs(rise) < 1e-3 ? 1.0 : (1.0 - exp(-rise)) / rise;
+    float tau = gFog.z * d * thin * exp(-max(gCamPos.y, 0.0) / scaleH);
+    float f = 1.0 - exp(-tau);
     f *= 1.0 - saturate(gWaterParams.z);                        // no haze under water
-    float3 fogCol = lerp(gSky.rgb, gLightColor.rgb, 0.10) + gWet.z * 0.5;
+    float3 fogCol = airLight(ray) + gWet.z * 0.5;
     return lerp(c, fogCol, f);
 }
 
