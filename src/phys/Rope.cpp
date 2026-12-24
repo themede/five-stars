@@ -10,10 +10,11 @@
 namespace pm {
 
 RopeSpec ropeSpec(RopeKind kind, float diameter) {
-    // Catalogue figures all go as the square of the diameter d in millimetres
-    // (its fourth power for bending, which for a stranded rope is its wires
-    // sliding on each other, far less than a solid bar's).
-    const float d = diameter * 1000.0f, d2 = d * d, d4 = d2 * d2;
+    // Catalogue figures all go as the square of the diameter d in millimetres.
+    // No catalogue has the bending: far less than a solid bar's, for the
+    // strands slide on each other, and that friction goes as the cube. The
+    // numbers are by eye: 30 cm of 12 mm rope held out level droops by 10.
+    const float d = diameter * 1000.0f, d2 = d * d, d3 = d2 * d, d4 = d2 * d2;
     RopeSpec s;
     s.radius = 0.5f * diameter;
     switch (kind) {
@@ -21,7 +22,7 @@ RopeSpec ropeSpec(RopeKind kind, float diameter) {
         s.mass = 0.00072f * d2;
         s.strength = 73.0f * d2;
         s.stretch = 560.0f * d2;
-        s.bend = 1.0e-6f * d4;
+        s.bend = 6.0e-6f * d3;
         s.friction = 0.6f;
         s.settle = 0.008f;
         s.material = (uint8_t)PhysMat::Cloth;
@@ -48,7 +49,7 @@ RopeSpec ropeSpec(RopeKind kind, float diameter) {
         s.mass = 0.0016f * d2;
         s.strength = 14.0f * d2;
         s.stretch = 5000.0f * d2;
-        s.bend = 1.0e-5f * d4;
+        s.bend = 2.0e-5f * d3;
         s.friction = 0.5f;
         s.material = (uint8_t)PhysMat::Rubber;
         break;
