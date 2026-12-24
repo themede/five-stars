@@ -97,8 +97,18 @@ float3 rtNormal(RtRecord r, uint64_t v, uint i)
     return rtF3(v + 12);
 }
 
-float4 rtTexel(uint tex, float2 uv, float slice, float lod)
+float4 rtTexelAt(uint tex, float2 uv, float slice, float lod)
 {
+    return gRtTex[NonUniformResourceIndex(tex)].SampleLevel(gRtSamp, float3(uv, slice), lod);
+}
+
+// `foot` is log2 of the ray's footprint in uv: how many texels that is, only
+// the texture knows. `most` keeps an atlas from running its tiles together.
+float4 rtTexel(uint tex, float2 uv, float slice, float foot, float most)
+{
+    uint tw, th, tl, levels;
+    gRtTex[NonUniformResourceIndex(tex)].GetDimensions(0, tw, th, tl, levels);
+    const float lod = min(foot + log2((float)max(tw, th)), most);
     return gRtTex[NonUniformResourceIndex(tex)].SampleLevel(gRtSamp, float3(uv, slice), lod);
 }
 
@@ -114,7 +124,7 @@ bool rtSolid(uint instance, uint prim, float2 bary)
     float2 uv = rtF2(r.vb + (uint64_t)i.x * stride + at) * w.x + rtF2(r.vb + (uint64_t)i.y * stride + at) * w.y
               + rtF2(r.vb + (uint64_t)i.z * stride + at) * w.z;
     float slice = r.format == RTF_TREE ? floor(rtUnorm8(rtU(r.vb + (uint64_t)i.x * stride + 28)).x * 255.0 + 0.5) : 0.0;
-    return rtTexel(r.tex.x, uv, slice, 1.0).a > 0.42;
+    return rtTexelAt(r.tex.x, uv, slice, 1.0).a > 0.42;
 }
 
 // True when nothing stands between.
@@ -217,7 +227,7 @@ void rtFacadeSurface(RtRecord r, uint64_t v0, float2 uv, float3 T, inout RtSurf 
     if (code == 33)
     {
         float board = floor(saturate(r.uv.w) * 15.99), col = floor(board / 8.0), row = board - col * 8.0;
-        s.base = rtTexel(r.tex.w, float2((uv.x * 0.984 + 0.008 + col) * 0.5, (uv.y * 0.94 + 0.03 + row) * 0.125), 0.0, 2.0).rgb;
+        s.base = rtTexelAt(r.tex.w, float2((uv.x * 0.984 + 0.008 + col) * 0.5, (uv.y * 0.94 + 0.03 + row) * 0.125), 0.0, 2.0).rgb;
         s.rough = 0.5; return;
     }
     if (code == 34) { s.base = 0.6; s.glow = float3(1.0, 0.72, 0.42) * 2.0 * night; return; }
@@ -225,8 +235,8 @@ void rtFacadeSurface(RtRecord r, uint64_t v0, float2 uv, float3 T, inout RtSurf 
     float2 m = uv;
     if (r.uv.x < -0.5) m = float2(dot(s.P, T), dot(s.P, cross(s.N, T)));
     const float k = 1.0 / kRtFacMetres[code];
-    float4 t = code < 3 ? rtTexel(r.tex.x, m * k, (float)code, lodAt + log2(k * 2048.0))
-                        : rtTexel(r.tex.y, m * k, (float)(code - 3), lodAt + log2(k * 1024.0));
+    float4 t = code < 3 ? rtTexel(r.tex.x, m * k, (float)code, lodAt + log2(k), 16.0)
+                        : rtTexel(r.tex.y, m * k, (float)(code - 3), lodAt + log2(k), 16.0);
     float3 tint = rtFacTint(slot, r.tex.z, b);
     s.base = t.rgb * lerp(1.0, tint / 0.35, smoothstep(0.03, 0.25, t.a));
     s.rough = code >= 8 && code <= 9 ? 0.55 : 0.85;
@@ -251,8 +261,12 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
     if (dot(s.N, d) > 0.0) s.N = -s.N;                      // a sheet has two sides
 
     const float2 uv = rtF2(v0 + uvAt) * w.x + rtF2(v1 + uvAt) * w.y + rtF2(v2 + uvAt) * w.z;
-    // Width of the ray's footprint on the surface, as a mip of a one metre, one texel tile.
+    // log2 of the ray's footprint on the surface, in metres, and of uv to the
+    // metre there: a billboard stretches one tile over a house front.
     const float lodAt = log2(max(h.t * cone, 1e-4) / max(abs(dot(s.N, d)), 0.15));
+    const float3 p0 = rtF3(v0), e1 = mul(h.o2w, rtF3(v1) - p0), e2 = mul(h.o2w, rtF3(v2) - p0);
+    const float2 u0 = rtF2(v0 + uvAt), a1 = rtF2(v1 + uvAt) - u0, a2 = rtF2(v2 + uvAt) - u0;
+    const float uvAtFoot = lodAt + 0.5 * log2(max(abs(a1.x * a2.y - a1.y * a2.x), 1e-9) / max(length(cross(e1, e2)), 1e-9));
     s.base = 0.5;
 
     if (r.format == RTF_SIMPLE || r.format == RTF_SKIN)
@@ -278,7 +292,7 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
             const float k = abs(r.uv.x);
             float2 st = uv * k;
             if (maps & 8 && uv.x <= 1.5 && !interior) st = (uv + 0.5) * k;
-            float3 t = rtTexel(r.tex.x, r.uv.x < 0.0 ? uv : st, 0.0, lodAt + (r.uv.x < 0.0 ? 10.0 : log2(max(k, 1e-3) * 2048.0))).rgb;
+            float3 t = rtTexel(r.tex.x, r.uv.x < 0.0 ? uv : st, 0.0, uvAtFoot + (r.uv.x < 0.0 ? 0.0 : log2(max(k, 1e-3))), 16.0).rgb;
             const bool modulate = r.uv.y > 1.5;
             const float mean = max(r.uv.y - 2.0, 0.005);
             if (r.format == RTF_SKIN) s.base = r.uv.x < 0.0 ? t * r.tint : s.base;
@@ -286,7 +300,7 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
         }
         if ((maps & 4) && r.tex.y != ~0u && r.format == RTF_SIMPLE)
         {
-            const float3 orm = rtTexel(r.tex.y, r.uv.x < 0.0 ? uv : uv * abs(r.uv.x), 0.0, lodAt + log2(max(abs(r.uv.x), 1e-3) * 2048.0)).rgb;
+            const float3 orm = rtTexel(r.tex.y, r.uv.x < 0.0 ? uv : uv * abs(r.uv.x), 0.0, uvAtFoot + (r.uv.x < 0.0 ? 0.0 : log2(max(r.uv.x, 1e-3))), 16.0).rgb;
             s.ao *= orm.r; s.rough = orm.g; s.metal = max(s.metal, orm.b);
         }
         if (interior)
@@ -294,7 +308,6 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
             // A pane of the city's towers: interior.hlsli in one line.
             const float pane = 1.0 - smoothstep(0.15, 0.56, s.rough);
             const float2 id = floor(uv);
-            const bool office = c.z * 0.0 + 1.0 > 0.0;
             const float lit = step(0.55, weatherHash(id.yx + 3.5));
             const float3 lamp = lerp(float3(1, .55, .26), float3(.66, .84, 1), weatherHash(id.yx + 17.5) * 0.7);
             const float night = r.emissive;
@@ -312,8 +325,8 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
     else if (r.format == RTF_PROPS)
     {
         const float4 c0 = rtUnorm8(rtU(v0 + 40)), c1 = rtUnorm8(rtU(v0 + 44));
-        const float4 a = rtTexel(r.tex.x, uv, 0.0, min(lodAt + 11.0, 5.0));
-        const float3 orm = rtTexel(r.tex.y, uv, 0.0, min(lodAt + 11.0, 5.0)).rgb;
+        const float4 a = rtTexel(r.tex.x, uv, 0.0, uvAtFoot, 5.0);
+        const float3 orm = rtTexel(r.tex.y, uv, 0.0, uvAtFoot, 5.0).rgb;
         s.base = a.rgb * c1.rgb * 2.0 * lerp(1.0, r.tint, c0.b);
         s.ao = c0.r * orm.r; s.rough = orm.g; s.metal = orm.b;
         s.glow = s.base * r.tint * (r.emissive * c0.g);
@@ -321,7 +334,7 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
     else if (r.format == RTF_TREE)
     {
         const float slice = floor(rtUnorm8(rtU(v0 + 28)).x * 255.0 + 0.5);
-        s.base = rtTexel(r.tex.x, uv, slice, clamp(lodAt + 10.0, 0.0, 7.0)).rgb * (s.leaf ? r.tint : 1.0);
+        s.base = rtTexel(r.tex.x, uv, slice, uvAtFoot, 7.0).rgb * (s.leaf ? r.tint : 1.0);
         s.ao = 0.7; s.rough = 0.7;
     }
     else if (r.format == RTF_ROAD)
@@ -330,7 +343,7 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
         // asphalt, gutter, kerb, walk, soil, iron: the tile and its metres
         const float layer = m == 0 ? 1.0 : m == 1 ? 4.0 : m == 2 ? 7.0 : m == 3 ? 5.0 : m == 4 ? 8.0 : 9.0;
         const float k = 1.0 / (m == 0 ? 0.9 : m == 1 || m == 3 ? 1.2 : 0.8);
-        s.base = rtTexel(r.tex.x, uv * k, layer, lodAt + log2(k * 1024.0)).rgb;
+        s.base = rtTexel(r.tex.x, uv * k, layer, lodAt + log2(k), 16.0).rgb;
         s.rough = m == 5 ? 0.5 : 0.85; s.metal = m == 5 ? 1.0 : 0.0;
     }
     else

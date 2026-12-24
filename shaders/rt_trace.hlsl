@@ -201,6 +201,22 @@ float4 PSView(FullOut i) : SV_Target
         const float off = (h.hit ? mine : 1000.0) - p.z, tol = 0.01 + p.z * 0.003;
         return float4(abs(off) < tol ? float3(0, 0.25, 0) : off < 0.0 ? float3(1, 0, 0) : float3(0, 0, 1), 1);
     }
+    // From the prepass, as the effects start: 6 its roughness, 7 what a perfect
+    // mirror there would show, 8 how far what hides the sun is (blue near, red 200 m).
+    if (mode >= 6)
+    {
+        RtPixel p = rtPixelAt(i.clip.xy);
+        if (p.z <= 0.0) return 0.0;
+        if (mode == 6) return float4(p.rough.xxx, 1);
+        if (mode == 8)
+        {
+            const float t = rtBlocker(lift(p), gLightDir.xyz, 0.002, 600.0, RTM_ALL);
+            return t < 0.0 ? float4(0, 1, 0, 1) : float4(saturate(t / 200.0), 0, 1.0 - saturate(t / 200.0), 1);
+        }
+        const float3 m = reflect(p.ray, p.N), o = lift(p);
+        h = rtTrace(o, m, 0.004, 260.0, RTM_ALL);
+        return float4(h.hit ? rtShade(rtSurface(h, o, m, 0.0012), m, 0.5, 1.0) : rtSky(m, 0.0), 1);
+    }
     if (!h.hit) return float4(rtSky(d, 0.0), 1);
     RtSurf s = rtSurface(h, gCamPos.xyz, d, 0.001);
     if (mode == 2) return float4(s.base, 1);

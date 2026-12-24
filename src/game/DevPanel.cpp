@@ -264,6 +264,7 @@ DevPanel::Look DevPanel::readLook(Renderer& g) {
     k.post = g.post();
     k.ao = g.ao().enabled;
     k.pointShadows = g.pointShadows();
+    k.rays = g.rays();
     return k;
 }
 
@@ -291,6 +292,32 @@ void DevPanel::pageRender(DevUI& ui, DevBindings& b) {
     ui.checkbox(L"Смаз движения", &post.motionBlur);
     if (post.motionBlur)
         ui.slider(L"Сила смаза", &post.motionStrength, 0.0f, 1.0f, L"%.2f", 0.05f);
+    ui.endCard();
+
+    ui.beginCard(L"Трассировка лучей RTX", uiicon::Sun);
+    if (!g.raysAvailable()) {
+        static const wchar_t* const kNames[] = { L"Тени от солнца", L"Тени от ламп", L"Отражения",
+                                                 L"Затенение углов", L"Отражённый свет" };
+        for (const wchar_t* n : kNames) ui.value(n, L"недоступно");
+        ui.label(L"Видеокарта или драйвер не умеют лучи", true);
+    } else {
+        RtSettings& rt = g.rays();
+        static const wchar_t* const kPresets[] = { L"Выкл.", L"Низкая", L"Высокая" };
+        int preset = rtPresetOf(rt);
+        if (ui.choice(&preset, kPresets, 3, 3)) applyRtPreset((RtPreset)preset, rt);
+        // The captions differ from the ones above: a row is known by its name.
+        ui.checkbox(L"Лучи: тени от солнца", &rt.sun);
+        ui.checkbox(L"Лучи: тени от ламп", &rt.lamps);
+        ui.checkbox(L"Лучи: отражения", &rt.reflections);
+        if (ui.checkbox(L"Лучи: затенение углов", &rt.ambient) && !rt.ambient) rt.bounce = false;
+        if (ui.checkbox(L"Лучи: отражённый свет", &rt.bounce) && rt.bounce) rt.ambient = true;
+        if (rt.any()) {
+            const auto& st = g.rayStats();
+            constexpr double MiB = 1024.0 * 1024.0;
+            ui.stat(L"Объектов в лучах", L"%d", (int)st.instances);
+            ui.stat(L"Память лучей", L"%.0f МиБ", (st.bytes + g.rayTargetBytes()) / MiB);
+        }
+    }
     ui.endCard();
 
     ui.beginCard(L"Камера и цвет", uiicon::Camera);
@@ -326,6 +353,7 @@ void DevPanel::pageRender(DevUI& ui, DevBindings& b) {
         post.grain = d.grain;
         g.ao().enabled = m_look.ao;
         g.setPointShadows(m_look.pointShadows);
+        g.rays() = m_look.rays;
     }
     ui.endCard();
 
