@@ -22,6 +22,8 @@ void Jumper::reset() {
     m_apex = 0.0f;
     m_airTime = 0.0f;
     m_jumped = false;
+    m_bend = 0.0f;
+    m_bending = false;
 }
 
 void Jumper::setBody(const Physique& p) {
@@ -40,8 +42,25 @@ float Jumper::absorbSpeed(float grip, float limp, float horizSpeed) const {
     return std::max(a, 2.20f);
 }
 
+float Jumper::giveWay(float grip, float limp, float horizSpeed) const {
+    float v = 7.40f;                                       // a drop of 2.8 m
+    v *= lerpf(0.42f, 1.0f, saturate((grip - 0.14f) / 0.46f));
+    v *= lerpf(1.0f, 0.62f, saturate(limp));
+    v *= lerpf(1.0f, 0.90f, saturate((horizSpeed - 1.50f) / 4.50f));
+    return v;
+}
+
+float Jumper::landingEffort(float impactVy) const {
+    // His own best jump, off a run, costs him nothing.
+    const float own = 1.05f * takeoffSpeed() * (1.0f + cfg.runBoost);
+    if (impactVy <= own) return 0.0f;
+    return 1.80f + 1.30f * (impactVy - own);
+}
+
 void Jumper::cancel(Character* body) {
     const bool wasAir = m_air;
+    m_bend = 0.0f;
+    m_bending = false;
     m_st = JumpState();
     m_air = false;
     m_vy = 0.0f;
@@ -65,6 +84,7 @@ void Jumper::beginAir(float y, float vy, bool jumped) {
     m_apex = 0.0f;
     m_airTime = 0.0f;
     m_jumped = jumped;
+    m_bending = false;
     if (jumped) {
         m_buffer = 0.0f;
         m_coyote = 0.0f;
@@ -84,6 +104,7 @@ void Jumper::update(float dt, Character& body, const JumpInput& in) {
     m_st.tookOff = false;
     m_st.landed = false;
     m_st.landVy = 0.0f;
+    m_st.windup = 0.0f;
 
     // A body on the ground belongs to the knockdown solver. Holding a hop
     // across that would float the ragdoll a metre up.
@@ -121,9 +142,24 @@ void Jumper::update(float dt, Character& body, const JumpInput& in) {
 
     if (!m_air) {
         m_coyote = cfg.coyote;
+        // A stair, a kerb, the foot of a ramp: a leg is long enough for that.
+        if (y - ground > cfg.stepOff && y - ground <= cfg.stepDown) y = ground;
+
+        // Standing, a jump comes out of bent knees. The bend is short, the stick
+        // works all through it, and somebody already moving does not have one.
+        bool go = m_buffer > 0.0f;
+        if (go && !m_bending && cfg.windup > 0.0f && body.state().speed < 0.6f) {
+            m_bending = true;
+            m_bend = 0.0f;
+        }
+        if (m_bending) {
+            m_bend += dt;
+            go = m_bend >= cfg.windup;
+            m_st.windup = saturate(m_bend / std::max(cfg.windup, 1.0e-3f));
+        }
         if (y - ground > cfg.stepOff) {
             beginAir(y, 0.0f, false);
-        } else if (m_buffer > 0.0f) {
+        } else if (go) {
             takeoff();
         } else {
             m_st.airborne = false;

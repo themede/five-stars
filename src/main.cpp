@@ -110,6 +110,8 @@
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
 //                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up)
 //                -crouchdemo (lower, walk low, stop, rise)
+//                -jumpdemo [degrees] (jumps from a stand, a walk, a jog and a sprint)
+//                -stairdemo (up the red steps of Times Square at a jog, down at a walk)
 //                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
 //                -noscan (flat materials, skip the ambientCG folders)
@@ -198,7 +200,7 @@
 #include "net/Remotes.h"
 #include "game/Jumper.h"
 #include "anim/Swim.h"
-#include "anim/Jump.h"
+#include "anim/HeroMotion.h"
 #include "anim/Vault.h"
 #include "weapon/Ballistics.h"
 #include "weapon/Weapon.h"
@@ -1160,13 +1162,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The shore and vault demos have their own starting points.
     const bool seaDemo = hasFlag(L"-sea");
     const bool vaultDemo = hasFlag(L"-vault");
+    const bool stairDemo = hasFlag(L"-stairdemo");
     const bool wasteDemo = hasFlag(L"-wasted");
     const bool taxiDemo = hasFlag(L"-taxi");
     const bool streetDemo = hasFlag(L"-street");
     const Vec3 spawnPos = seaDemo   ? Vec3(0.0f, 0.0f, 21.0f)
                         : vaultDemo ? Vec3(1.05f, 0.0f, 14.20f)
+                        : stairDemo ? Vec3(-15.0f, 0.0f, -3.0f)
                                     : village.spawn();
-    const float spawnYaw = seaDemo || vaultDemo ? 0.0f : village.spawnYaw();
+    const float spawnYaw = seaDemo || vaultDemo || stairDemo ? 0.0f : village.spawnYaw();
 
     // The player is a person with a height and a weight like anybody else, and
     // like anybody else they get a skeleton built at that height. `rig` above
@@ -1209,7 +1213,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // corner each way and back, the same at a sprint, and a stop. The degrees turn
     // the whole of it, to where the ground is clear.
     const bool runDemo = hasFlag(L"-rundemo");
-    const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || hasFlag(L"-walkdemo");
+    // `-jumpdemo [degrees]`: a jump standing, at a walk, at a jog back and at a sprint.
+    const bool jumpDemo = hasFlag(L"-jumpdemo") || stairDemo;
+    const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || jumpDemo || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
@@ -1243,13 +1249,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SwimPose swimPose;
     swimPose.init(&heroRig);
 
-    // The hop. Same split as the swim: Jumper owns the vertical, JumpPose is
-    // what the body looks like once the feet have left the ground.
+    // The hop. Same split as the swim: Jumper owns the vertical, HeroMotion is
+    // what the body looks like in the air and how the gait hands it over and
+    // takes it back. It also owns what the gait knows of the ground.
     Jumper jumper;
     jumper.init();
     jumper.setBody(heroBody);
-    JumpPose jumpPose;
-    jumpPose.init(&heroRig);
+    jumper.cfg.windup = 0.07f;
+    HeroMotion heroMotion;
+    heroMotion.init(&heroRig, &loco);
+    // A toe on a kerb is a stumble nobody asked for: the player steps up.
+    loco.cfg.snagSpeed = 1.0e3f;
 
     // Over a lip, Space is a climb, not a hop. Same split as the jump: the
     // probe is geometry, the pose is a path of feet and hands.
@@ -1481,7 +1491,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     world.setGroundSurfaceFn(&Ground::surfaceCb, &ground);
     carplay.setGround(&ground);
     carplay.setWater(&water);
-    loco.setHeightQuery(&Ground::heightCb, &ground);
+    // On a crate the lid is the floor, all the way to its edge.
+    struct HeroFloor { Ground* g; LooseWorld* loose; bool onLid; } heroFloor{ &ground, &loose, false };
+    heroMotion.setHeightQuery([](void* user, float x, float z) -> float {
+        const HeroFloor* f = static_cast<const HeroFloor*>(user);
+        const float h = Ground::heightCb(f->g, x, z);
+        LooseWorld::Support s;
+        return f->onLid && f->loose->lidAt(x, z, s) && s.ok ? std::max(h, s.y) : h;
+    }, &heroFloor);
     heroFall.setHeightQuery(&Ground::heightCb, &ground);
     crowd.setHeightQuery(&Ground::heightCb, &ground);
     remotes.setHeightQuery(&Ground::heightCb, &ground);
@@ -2228,6 +2245,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             swimmer.reset();
             jumper.reset();
             heroVault.reset();
+            heroMotion.reset();
             fists.reset();
             loco.reset(hero.state());
             talk.loadDemo(sav.feet);
@@ -2383,7 +2401,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const auto guardAfter = [&](const char* stage) {
         if (!stateGuard.after(stage)) return;
         jumper.reset();
-        jumpPose.reset();
+        heroMotion.reset();
     };
 
     while (true) {
@@ -2517,7 +2535,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             heroFall.reset();
             swimmer.reset();
             jumper.reset();
-            jumpPose.reset();
+            heroMotion.reset();
             heroVault.reset();
             talk.loadDemo(spawnPos);
             fists.reset();
@@ -2632,7 +2650,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         if (!selecting && win.keyPressed('T')) { demo = !demo; walkTime = 0; }
         bool demoAim = false, demoFire = false, demoPunch = false, demoGuard = false;
-        bool demoDive = false, demoAscend = false;
+        bool demoDive = false, demoAscend = false, demoJump = false;
         bool requestCrouch = !demo && win.mouseCaptured() && win.keyDown('C');
         if (demo && crouchDemo && !selecting) {
             walkTime += dt;
@@ -2677,6 +2695,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             moveDir = leg < 0.0f ? Vec3() : leg < 1.3f ? fwd : leg < 2.0f ? side * -1.0f : leg < 2.6f ? fwd
                     : leg < 3.3f ? side : leg < 5.1f ? fwd * -1.0f : Vec3();
             if (walkTime >= 15.0f) demo = false;
+        } else if (demo && jumpDemo && !selecting) {
+            const float to = spawnYaw + flagValue(L"-jumpdemo", 0.0f) * DEG2RAD;
+            const Vec3 fwd(std::sin(to), 0, std::cos(to));
+            const float was = walkTime;
+            walkTime += dt;
+            gait = walkTime < 4.2f ? 0 : walkTime < 6.4f ? 1 : 2;
+            moveDir = walkTime < 2.2f || walkTime > 9.0f ? Vec3() : gait == 1 ? fwd * -1.0f : fwd;
+            if (stairDemo) {
+                gait = walkTime < 4.0f ? 1 : 0;
+                moveDir = walkTime < 1.0f || walkTime > 9.5f ? Vec3() : gait == 1 ? fwd : fwd * -1.0f;
+            } else for (float at : { 1.0f, 3.2f, 5.4f, 7.9f }) demoJump |= was < at && walkTime >= at;
+            if (walkTime >= 10.5f) demo = false;
         } else if (demo && walkDemo && !selecting) {
             // Exercise normal controller inputs, including coasting into a stop.
             // The path stays on the plaza, south of the fountain.
@@ -3496,17 +3526,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                          hero.groundHeight(),
                                          vaultWorld.empty() ? nullptr : vaultWorld.data(),
                                          (int)vaultWorld.size(),
-                                         vaultFloorCb, &vaultFloor);
+                                         vaultFloorCb, &vaultFloor, hero.state().speed);
         } else {
             vaultOffer = heroVault.offer();
         }
-        const bool spaceTap = win.mouseCaptured() && win.keyPressed(VK_SPACE);
+        const bool spaceTap = demoJump || (win.mouseCaptured() && win.keyPressed(VK_SPACE));
         const bool autoVault = vaultDemo && !heroVault.active() && vaultOffer.ok &&
                                totalTime > 0.35f && totalTime < 0.55f;
         if ((spaceTap || autoVault) && vaultOffer.ok && !heroVault.active() &&
             !driving && !carplay.entryActive() && !swimming &&
             !heroFall.active() && !jumper.airborne() && !fate.locked()) {
-            heroVault.begin(vaultOffer, hero.state().pos, hero.state().yaw);
+            heroVault.begin(vaultOffer, hero.state().pos, hero.state().yaw, hero.state().speed);
         }
         if (heroFall.active() && heroVault.active())
             heroVault.reset();
@@ -3528,7 +3558,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // Catch the hop this frame, before the controller shoves
             // a sprint into legs that have just taken the plane.
             if (jumper.state().landed && !jumper.airborne())
-                hero.absorbLand(-jumper.state().landVy);
+                hero.absorbLand(jumper.landingEffort(-jumper.state().landVy));
         }
 
         guardAfter("cars, impacts, swim and jump");
@@ -3677,21 +3707,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             interiors.update(dt, feet);
         }
 
-        // The feet have to catch the hop. A standing jump on dry ground
-        // is under what they can hold; the same hop on ice, a metre
-        // drop, or leftover run speed is not. Hard is also a bruise.
+        // The feet have to catch the hop. His own jump on dry ground, at any
+        // gait, is under what they can hold; the same hop on ice or a drop of
+        // two metres is not. Hard is also a bruise.
         if (jumper.state().landed) {
             const float vy = -jumper.state().landVy;
             const float grip = hero.traction();
             const float limp = heroWounds.limp();
-            const float hold = jumper.absorbSpeed(grip, limp, hero.state().speed);
+            const float hold = jumper.giveWay(grip, limp, hero.state().speed);
             if (jumper.hardLand()) {
                 const float excess = saturate((vy - jumper.cfg.landHard) / 4.0f);
                 heroHealth = std::max(0.0f, heroHealth - (8.0f + 18.0f * excess));
                 heroWounds.hit(HitZone::Foot, WoundKind::Blunt,
                                90.0f + 220.0f * excess, 0);
-            } else if (vy > 4.20f) {
-                const float excess = saturate((vy - 4.20f) / 3.0f);
+            } else if (vy > jumper.cfg.landHurt) {
+                const float excess = saturate((vy - jumper.cfg.landHurt) / 3.0f);
                 heroHealth = std::max(0.0f, heroHealth - (3.0f + 8.0f * excess));
                 heroWounds.hit(HitZone::Foot, WoundKind::Blunt,
                                40.0f + 100.0f * excess, 0);
@@ -4051,16 +4081,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     vaultLand.ok)
                     loose.load(vaultLand.slot, heroVault.feet(), hero.mass(),
                                heroVault.leftoverVel(), dt, -L.landVy);
-                hero.absorbLand(-L.landVy);
-                if (-L.landVy > 3.80f) {
+                hero.absorbLand(jumper.landingEffort(-L.landVy));
+                if (-L.landVy > jumper.cfg.landHurt) {
                     heroHealth = std::max(0.0f,
                         heroHealth - Knockdown::landHurt(-L.landVy) * 0.85f);
-                    const float excess = saturate((-L.landVy - 3.80f) / 4.0f);
+                    const float excess = saturate((-L.landVy - jumper.cfg.landHurt) / 4.0f);
                     heroWounds.hit(HitZone::Foot, WoundKind::Blunt,
                                    55.0f + 180.0f * excess, 0);
                 }
                 if (!heroFall.active() &&
-                    heroVault.shouldTrip(hero.traction(), heroWounds.limp()))
+                    -L.landVy > jumper.giveWay(hero.traction(), heroWounds.limp(), hero.state().speed))
                     heroFall.trip(hero, heroVault.tripStrength(
                         hero.traction(), heroWounds.limp()));
             } else
@@ -4072,7 +4102,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool speaking = talk.talking() || (expressionDemo && totalTime > 1.25f && totalTime < 5.4f);
         speech += ((speaking ? 1.f : 0.f) - speech) * (1.f - std::exp(-dt*18.f));
 
-        loco.setAim(aiming, cam.forward());
+        heroMotion.setAim(aiming, cam.forward());
         {
             const float rainOn = interiors.indoors() ? 0.0f
                                 : saturate(weather.rainRate() / 12.0f);
@@ -4080,7 +4110,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             float armed = 0.0f;
             if (!unarmed && gun.valid()) armed = aiming ? 0.45f : 1.0f;
             if (fistsUp) armed = std::max(armed, 0.55f);
-            loco.setBurden(rainOn, heroHeat.comfort(), spent, armed);
+            heroMotion.setBurden(rainOn, heroHeat.comfort(), spent, armed);
         }
         {
             Vec3 look = cam.forward();
@@ -4100,7 +4130,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     + .49f * (transition((t-3.16f)*2.9f)-transition((t-4.62f)*3.f));
                 look = Vec3(std::sin(cs.yaw+glance), -.075f+.063f*std::sin(t*3.65f),std::cos(cs.yaw+glance));
             }
-            loco.setLook(look);
+            heroMotion.setLook(look);
         }
         // Whatever the feet are standing on, the gait is planted on it: on the
         // beach that is a slope, not the plane the engine used to assume.
@@ -4118,7 +4148,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 stepFeel.stepMul = 1.0f;
                 stepFeel.traction = std::max(stepFeel.traction, 1.0f);
             }
-            loco.setGroundY(plantY);
+            heroFloor.onLid = plantY > feetGround.height + 0.02f;
+            loco.setGroundY(heroMotion.floorUnder(cs, plantY, !driving && !swimming && !vaultOwned &&
+                                                  !heroFall.active() && !jumper.airborne(), dt));
             loco.setFeel(stepFeel);
         }
         if (swimming) {
@@ -4126,12 +4158,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // whole body, and the gait is reset so that standing back up in the
             // shallows starts from where the feet actually are.
             swimPose.update(swimmer.state(), dt, pose);
+            heroMotion.forget();
             loco.reset(cs);
             fists.reset();
         } else if (heroFall.active()) {
             // Off its feet the gait has nothing to say, and once the body is
             // back up the gait has to be restarted from where it now stands.
             heroFall.update(dt, hero, pose);
+            heroMotion.forget();
             heroUnder.fall(dt, crowd.floor(), 0, heroFall, pose);
             if (heroFall.consumeLanded()) {
                 heroHealth = std::max(0.0f, heroHealth -
@@ -4148,21 +4182,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         } else if (carplay.driving() || carplay.entryActive()) {
             pose = carplay.driverPose();
+            heroMotion.forget();
             fists.reset();
         } else if (vaultOwned) {
             fists.reset();
+            heroMotion.finish(MoveMode::Vault, cs, 0.0f, dt, pose);
             if (!heroVault.active()) {
-                loco.reset(hero.state());
+                heroMotion.land(cs, heroVault.lead(), 0.0f);
                 loco.absorbLand(hero.recover());
             }
         } else if (jumper.airborne()) {
-            jumpPose.update(jumper.state(), cs, dt, pose);
-            loco.reset(cs);
+            heroMotion.air(jumper.state(), cs, dt, pose);
+            heroMotion.finish(MoveMode::Air, cs, 0.0f, dt, pose);
             fists.reset();
         } else {
-            if (jumper.state().landed)
+            if (jumper.state().landed) {
+                heroMotion.land(cs, heroMotion.lead(), dt);
                 loco.absorbLand(hero.recover());
+            }
             loco.update(cs, dt, pose);
+            heroMotion.finish(MoveMode::Gait, cs, jumper.state().windup, dt, pose);
             heroUnder.walk(dt, crowd.floor(), 0, cs, loco, pose);
             {
                 float met = 0.0f;
@@ -4302,7 +4341,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroFall.reset();
                 swimmer.reset();
                 jumper.reset();
-                jumpPose.reset();
+                heroMotion.reset();
                 heroVault.reset();
                 fists.reset();
                 heroHealth = 100.0f;
@@ -4685,6 +4724,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.focusHeight = 1.0f;
             cam.lockOrbit(spawnYaw + PI * 0.5f, .10f);
             cam.setArmLength(3.0f);
+        } else if (jumpDemo && demo && !driving && !cam.fixedView()) {
+            cam.bobScale = 0.0f;
+            cam.focusHeight = 1.0f;
+            cam.lockOrbit(spawnYaw + flagValue(L"-jumpdemo", 0.0f) * DEG2RAD + PI * 0.5f + faceTurn, .06f);
+            cam.setArmLength(faceDist > 0.0f ? faceDist : 3.6f);
         } else if (walkDemo && demo && !driving && !cam.fixedView()) {
             // Hold the camera on the same side of the path through the turn.
             cam.focusHeight = 1.02f;

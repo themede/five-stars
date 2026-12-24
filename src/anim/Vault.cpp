@@ -4,9 +4,13 @@
 //  The probe is the whole of the intelligence: four faces, a height, a
 //  thickness, and whether the far side is empty. The move itself is four
 //  windows on one curve - plant, hang, swing, land - scaled by how high and
-//  how thick the thing was. Hands go to the lip because the lip is where the
-//  weight is; the feet never both leave the world at once on a step, and
-//  both clear together only on a thin rail, which is what a vault is.
+//  how thick the thing was and by how fast the body came. Something with a top
+//  to stand on is gone over by a foot on it: the lead foot up, the other one
+//  past it to the ground, the lead after. A thin rail has no such place, so the
+//  hands take the weight and both legs go round the side.
+//
+//  The feet decide the path, not the other way round: a foot is over the top
+//  before it is over the edge, and stays there until it is past the far one.
 // =============================================================================
 #include "Vault.h"
 #include <cmath>
@@ -17,11 +21,8 @@ namespace pm {
 static Vec3 yawFwd(float yaw)   { return Vec3(std::sin(yaw), 0.0f, std::cos(yaw)); }
 static Vec3 yawRight(float yaw) { return Vec3(std::cos(yaw), 0.0f, -std::sin(yaw)); }
 
-static Vec3 swingArc(const Vec3& a, const Vec3& b, float u, float lift) {
-    Vec3 p = lerp(a, b, smootherstep01(u));
-    p.y += 4.0f * u * (1.0f - u) * lift;
-    return p;
-}
+// 0 before a, 1 after b, soft at both ends.
+static float ramp(float a, float b, float u) { return smoothstep01((u - a) / std::max(b - a, 1.0e-4f)); }
 
 const char* vaultKindName(VaultKind k) {
     switch (k) {
@@ -179,6 +180,7 @@ void Vault::reset() {
     m_clear = 0.0f;
     m_leftover = Vec3();
     m_lead = 1;
+    m_yaw0 = m_yaw1 = m_speed = 0.0f;
     m_finished = false;
     m_landing = Landing();
 }
@@ -197,35 +199,43 @@ void Vault::setBody(float height, float mass) {
 VaultOffer Vault::probe(const Vec3& feet, float yaw, float groundY,
                         const VaultBox* boxes, int count,
                         float (*heightFn)(void*, float, float),
-                        void* heightUser) const {
-    return findVault(feet, yaw, groundY, m_height, boxes, count, cfg,
+                        void* heightUser, float speed) const {
+    // A runner has to decide earlier: a tenth of a second of his way more.
+    VaultConfig c = cfg;
+    c.reach += 0.11f * std::max(0.0f, speed - 1.5f);
+    return findVault(feet, yaw, groundY, m_height, boxes, count, c,
                      heightFn, heightUser);
 }
 
-bool Vault::begin(const VaultOffer& o, const Vec3& feet, float yaw) {
+bool Vault::begin(const VaultOffer& o, const Vec3& feet, float yaw, float speed) {
     if (!m_rig || !o.ok || m_stage != VaultStage::None) return false;
     m_offer = o;
     m_startFeet = feet;
-    m_yaw = wrapPi(yaw);
+    m_yaw = m_yaw0 = wrapPi(yaw);
+    m_speed = std::max(speed, 0.0f);
     // Lead with the foot that is already closer to the lip, so a body that
     // arrived off-centre does not cross its own legs on the way over.
     const Vec3 R = yawRight(m_yaw);
     m_lead = (dot(feet - o.approach, R) >= 0.0f) ? 1 : 0;
     m_startStance[0] = stanceFoot(feet, m_yaw, 0);
     m_startStance[1] = stanceFoot(feet, m_yaw, 1);
-    m_landStance[0]  = stanceFoot(o.land, m_yaw, 0);
-    m_landStance[1]  = stanceFoot(o.land, m_yaw, 1);
+    // He comes off it facing the way it was gone over.
+    m_yaw1 = std::atan2(-o.normal.x, -o.normal.z);
+    m_landStance[0]  = stanceFoot(o.land, m_yaw1, 0);
+    m_landStance[1]  = stanceFoot(o.land, m_yaw1, 1);
     m_feet = feet;
     m_t = 0.0f;
     m_u = 0.0f;
     m_clear = 0.0f;
     m_finished = false;
     m_stage = VaultStage::Plant;
-    // The path's own XZ speed, not a dead stop and not the sprint you
-    // arrived with: hanging on the lip spent that. The gait inherits this.
+    // The path's own XZ speed from a stand; a runner keeps most of his. The
+    // gait inherits this.
     {
         const Vec3 d(o.land.x - feet.x, 0.0f, o.land.z - feet.z);
-        m_leftover = d * (1.0f / std::max(moveTime(), 0.20f));
+        const float path = lengthXZ(d) / std::max(moveTime(), 0.20f);
+        const float keep = o.kind == VaultKind::Step ? 0.92f : o.kind == VaultKind::Vault ? 0.82f : 0.72f;
+        m_leftover = normalizeSafe(d, o.normal * -1.0f) * std::max(path, keep * m_speed);
     }
     writeLanding();
     return true;
@@ -296,6 +306,17 @@ float Vault::moveTime() const {
     t *= lerpf(0.88f, 1.22f, saturate((m_offer.height - 0.25f) / 1.15f));
     t *= lerpf(1.00f, 1.14f, saturate((m_offer.thickness - 0.12f) / 1.00f));
     t *= lerpf(0.92f, 1.10f, saturate((m_height - 1.55f) / 0.40f));
+    // A bench is not a wall: nobody hangs on it.
+    if (m_offer.kind == VaultKind::Mantle)
+        t *= lerpf(0.62f, 1.0f, saturate((m_offer.height - 0.40f) / 0.45f));
+    // The run does part of the work.
+    if (m_speed > 1.5f) {
+        const float way = lengthXZ(m_offer.land - m_startFeet);
+        const float least = m_offer.kind == VaultKind::Step ? 0.32f
+                          : m_offer.kind == VaultKind::Vault ? 0.52f
+                          : lerpf(0.56f, 0.92f, saturate((m_offer.height - 0.45f) / 0.65f));
+        t = std::min(t, std::max(least, way / (0.68f * m_speed)));
+    }
     return std::max(t, 0.28f);
 }
 
@@ -347,114 +368,136 @@ void Vault::advance() {
     }
 }
 
-float Vault::hipY(float groundY) const {
-    const float h = m_rig ? m_rig->hipHeight : m_height * 0.52f;
-    return groundY + h;
-}
-
 Vec3 Vault::stanceFoot(const Vec3& at, float yaw, int side) const {
     const float w = m_rig ? (m_rig->hipHalfWidth + 0.02f) : 0.12f;
     return at + yawRight(yaw) * ((side == 0) ? -w : w);
 }
 
+// A foot from one place to another. Over the box it is over the top of it.
+Vec3 Vault::footArc(const Vec3& a, const Vec3& b, float e, float clear) const {
+    const VaultOffer& o = m_offer;
+    e = saturate(e);
+    // How far past the front face, metres.
+    const auto past = [&](const Vec3& p) { return dot(Vec3(o.lip.x - p.x, 0.0f, o.lip.z - p.z), o.normal); };
+    const float sa = past(a), sb = past(b);
+    const auto along = [](float x) { return smoothstep01(x) * 0.5f + smootherstep01(x) * 0.5f; };
+    // When it comes to the front edge, and when it is past the far one.
+    float in = 0.0f, out = 1.0f;
+    for (int i = 0; i <= 40; ++i) {
+        const float x = i / 40.0f, s = lerpf(sa, sb, along(x));
+        if (s < -0.16f) in = x;
+        if (s < o.thickness + 0.09f) out = x;
+    }
+    in = clampf(in, 0.10f, 0.85f);
+    out = clampf(out, in, 0.80f);
+    const float ankle = m_rig ? m_rig->ankleHeight : 0.08f;
+    const float top = o.lip.y + ankle;
+    Vec3 p = lerp(a, b, along(e));
+    const bool from = sa < -0.05f, to = sb > o.thickness + 0.05f;    // off the box at that end
+    const float up = from ? a.y : top, down = to ? b.y : top;
+    const float high = std::max(top, std::max(a.y, b.y)) + clear;
+    p.y = e < out ? lerpf(up, high, std::sin(HALF_PI * saturate(e / in))) : high;
+    p.y = lerpf(p.y, down, ramp(to ? out : 0.55f, 1.0f, e));
+    return p;
+}
+
 void Vault::evaluate(Targets& t) const {
     const VaultOffer& o = m_offer;
-    const float u = saturate(m_u);
-    const float gy = o.approach.y;
-    const Vec3 N = o.normal;
-    const Vec3 along = yawFwd(m_yaw);
+    const float u = saturate(m_u), T = moveTime();
+    const Vec3 ahead = o.normal * -1.0f;
+    const Vec3 side = yawRight(m_yaw1);
+    const float k = m_height / kRefHeight;
+    const float hip = m_rig ? m_rig->hipHeight : m_height * 0.52f;
+    const float ankle = m_rig ? m_rig->ankleHeight : 0.08f * k;
+    const float top = o.lip.y, th = o.thickness;
+    const bool rail = o.kind == VaultKind::Vault;
 
-    const Vec3 standP(m_startFeet.x, hipY(gy), m_startFeet.z);
-    const Vec3 landP (o.land.x,      hipY(o.land.y), o.land.z);
+    // ---- the hips along the way: they come in and go out at their own speed
+    const Vec3 way(o.land.x - m_startFeet.x, 0.0f, o.land.z - m_startFeet.z);
+    const float d = std::max(lengthXZ(way), 0.05f);
+    const float in = std::min(m_speed * T, 2.4f * d), out = std::min(lengthXZ(m_leftover) * T, 2.4f * d);
+    const float u2 = u * u, u3 = u2 * u;
+    float go = (in * (u3 - 2.0f * u2 + u) + out * (u3 - u2)) / d + (3.0f * u2 - 2.0f * u3);
+    // A chest high crate has to be got up before it can be got over.
+    const float climbs = rail ? 0.0f : saturate((o.height - 0.55f) / 0.45f);
+    const float s0 = -dot(Vec3(m_startFeet.x - o.lip.x, 0.0f, m_startFeet.z - o.lip.z), o.normal);
+    const float wait = saturate((-0.30f * k - s0) / d);
+    const float held = wait * ramp(0.0f, 0.30f, u) + (1.0f - wait) * ramp(0.34f, 1.0f, u);
+    go = lerpf(go, held, climbs);
+    Vec3 at = m_startFeet + way * go;
+    const float s = dot(Vec3(o.lip.x - at.x, 0.0f, o.lip.z - at.z), o.normal);
 
-    // How high the pelvis has to rise to clear the lip. A step barely lifts;
-    // a vault goes over; a mantle sits on the top and then drops.
-    float over = 0.10f;
-    if (o.kind == VaultKind::Step)        over = 0.04f;
-    else if (o.kind == VaultKind::Mantle) over = 0.16f;
+    // ---- and up
+    const float ground = lerpf(m_startFeet.y, o.land.y, ramp(-0.05f, th + 0.30f, s));
+    const float peak = rail ? top + 0.27f * k
+                            : top + hip * lerpf(0.90f, 0.64f, saturate((o.height - 0.30f) / 0.70f));
+    const float rise = lerpf(0.36f, 0.48f, climbs);
+    const float over = ramp(0.0f, rise, u) * (1.0f - ramp(rail ? 0.62f : lerpf(0.66f, 0.71f, climbs), 1.0f, u));
+    t.pelvis = Vec3(at.x, lerpf(ground + hip * 0.985f, std::max(peak, ground + hip * 0.80f), over), at.z);
+    t.bodyRot = Quat::rotY(m_yaw);
 
-    const Vec3 hangP = o.lip + N * 0.10f + Vec3(0.0f, over, 0.0f);
-    const Vec3 overP = o.lip - N * 0.08f + Vec3(0.0f, over + 0.02f, 0.0f);
-
-    float crouch = 0.0f;
-    float lean = 0.0f;
-    float handW = 0.0f;
-    Vec3 pelvis = standP;
-
-    if (u < 0.22f) {
-        const float s = smootherstep01(u / 0.22f);
-        pelvis = lerp(standP, hangP, s * 0.35f);
-        crouch = s * 0.22f;
-        lean = s * 0.18f;
-        handW = s;
-    } else if (u < 0.50f) {
-        const float s = smootherstep01((u - 0.22f) / 0.28f);
-        pelvis = lerp(lerp(standP, hangP, 0.35f), hangP, s);
-        crouch = lerpf(0.22f, 0.55f, s);
-        lean = lerpf(0.18f, 0.42f, s);
-        handW = 1.0f;
-    } else if (u < 0.78f) {
-        const float s = smootherstep01((u - 0.50f) / 0.28f);
-        pelvis = lerp(hangP, overP, s);
-        crouch = lerpf(0.55f, 0.28f, s);
-        lean = lerpf(0.42f, 0.08f, s);
-        handW = lerpf(1.0f, 0.35f, s);
+    // ---- the feet
+    const int lead = m_lead, trail = 1 - lead;
+    const Vec3 lift(0.0f, ankle, 0.0f);
+    const Vec3 a[2] = { m_startStance[0] + lift, m_startStance[1] + lift };
+    const Vec3 b[2] = { m_landStance[0] + lift, m_landStance[1] + lift };
+    const float sgn = lead == 0 ? -1.0f : 1.0f;
+    const auto pitch = [&](int f, float from, float to) {
+        const float e = saturate((u - from) / (to - from));
+        t.pitch[f] = 0.55f * std::sin(PI * e) * (1.0f - 0.6f * e);
+    };
+    if (rail) {
+        const float ends[2] = { 0.84f, 0.95f };
+        for (int n = 0; n < 2; ++n) {
+            const int f = n == 0 ? lead : trail;
+            const float from = 0.05f + 0.07f * n, e = saturate((u - from) / (ends[n] - from));
+            // Round the side of the hands, and nearly as high as the hips.
+            t.foot[f] = footArc(a[f], b[f], e, 0.07f * k)
+                      + side * (sgn * (n == 0 ? 0.40f : 0.46f) * k * std::sin(PI * e) * std::sin(PI * e));
+            pitch(f, from, ends[n]);
+        }
+    } else if (th < 0.24f) {
+        t.foot[lead]  = footArc(a[lead], b[lead], (u - 0.02f) / 0.66f, 0.06f * k);
+        t.foot[trail] = footArc(a[trail], b[trail], (u - 0.26f) / 0.70f, 0.07f * k);
+        pitch(lead, 0.02f, 0.68f);
+        pitch(trail, 0.26f, 0.96f);
     } else {
-        const float s = smootherstep01((u - 0.78f) / 0.22f);
-        pelvis = lerp(overP, landP, s);
-        crouch = lerpf(0.28f, 0.0f, s);
-        lean = lerpf(0.08f, 0.0f, s);
-        handW = lerpf(0.35f, 0.0f, s);
+        const Vec3 up = Vec3(o.lip.x, top + ankle, o.lip.z) + ahead * clampf(th * 0.45f, 0.10f, 0.45f)
+                      + side * dot(b[lead] - Vec3(o.lip.x, 0, o.lip.z), side);
+        const float on = lerpf(0.36f, 0.44f, climbs), off = 0.70f;
+        // On to a high one the hips go first: a foot cannot be up beside them.
+        const float start = 0.12f * climbs;
+        t.foot[lead] = u < off ? footArc(a[lead], up, (u - start) / (on - start), 0.05f * k)
+                               : footArc(up, b[lead], (u - off) / (1.0f - off), 0.05f * k);
+        const float from = lerpf(0.30f, 0.34f, climbs), to = lerpf(0.90f, 0.84f, climbs);
+        t.foot[trail] = footArc(a[trail], b[trail], (u - from) / (to - from), 0.07f * k);
+        if (u < off) pitch(lead, start, on); else pitch(lead, off, 1.0f);
+        pitch(trail, from, to);
     }
-
-    t.pelvis = pelvis;
-    t.bodyRot = Quat::rotY(m_yaw) * Quat::rotX(-lean);
-    t.crouch = crouch;
-    t.lean = lean;
-    t.handW = handW;
-
-    const int lead = m_lead;
-    const int trail = 1 - lead;
-    const float lift = (o.kind == VaultKind::Step) ? 0.10f
-                     : (o.kind == VaultKind::Mantle) ? 0.22f : 0.28f;
-
-    // Lead foot goes first and lands first. Trail stays planted until the
-    // hang, then clears - that is the difference between stepping over a
-    // crate and skating through it.
-    if (u < 0.20f) {
-        const float s = saturate(u / 0.20f);
-        t.foot[lead]  = swingArc(m_startStance[lead],
-                                 Vec3(o.lip.x, gy + o.height * 0.55f, o.lip.z) + N * 0.04f,
-                                 s, lift);
-        t.foot[trail] = m_startStance[trail];
-    } else if (u < 0.55f) {
-        const float s = saturate((u - 0.20f) / 0.35f);
-        const Vec3 midLead = Vec3(o.lip.x, o.lip.y + 0.04f, o.lip.z) - N * 0.02f;
-        t.foot[lead]  = swingArc(Vec3(o.lip.x, gy + o.height * 0.55f, o.lip.z) + N * 0.04f,
-                                 midLead, s, lift * 0.4f);
-        t.foot[trail] = swingArc(m_startStance[trail],
-                                 Vec3(o.lip.x, gy + o.height * 0.45f, o.lip.z) + N * 0.02f,
-                                 s * 0.55f, lift);
-    } else if (u < 0.82f) {
-        const float s = saturate((u - 0.55f) / 0.27f);
-        t.foot[lead]  = swingArc(Vec3(o.lip.x, o.lip.y + 0.04f, o.lip.z) - N * 0.02f,
-                                 m_landStance[lead], s, lift * 0.55f);
-        t.foot[trail] = swingArc(Vec3(o.lip.x, gy + o.height * 0.45f, o.lip.z) + N * 0.02f,
-                                 m_landStance[trail], s, lift);
-    } else {
-        const float s = saturate((u - 0.82f) / 0.18f);
-        t.foot[lead]  = lerp(m_landStance[lead],  m_landStance[lead],  s);
-        t.foot[trail] = lerp(m_landStance[trail], m_landStance[trail], s);
-        // Plant hard on the far side so the last frames are a stance, not a
-        // hover, and the gait can take over without a pop.
-        t.foot[lead]  = m_landStance[lead];
-        t.foot[trail] = m_landStance[trail];
+    // A leg folds only so far. Off the box the foot is lower down for it.
+    if (!rail) for (int f = 0; f < 2; ++f) {
+        const Vec3 h = t.pelvis + side * (dot(b[f] - b[1 - f], side) * 0.5f);
+        const float r = 0.44f * k, flat = lengthXZ(t.foot[f] - h);
+        const float s1 = dot(Vec3(o.lip.x - t.foot[f].x, 0.0f, o.lip.z - t.foot[f].z), o.normal);
+        const float low = h.y - std::sqrt(std::max(r * r - flat * flat, 0.0f));
+        if (flat < r) t.foot[f].y = lerpf(std::min(t.foot[f].y, std::max(low, ground + ankle)), t.foot[f].y, ramp(-0.34f, -0.16f, s1) * (1.0f - ramp(th + 0.09f, th + 0.24f, s1)));
     }
+    t.poleOut = rail ? sgn * 0.9f * over : 0.0f;
 
-    const Vec3 handL = o.lip + yawRight(m_yaw) * -0.11f + along * 0.02f;
-    const Vec3 handR = o.lip + yawRight(m_yaw) *  0.11f + along * 0.02f;
-    t.hand[0] = handL;
-    t.hand[1] = handR;
+    // ---- the trunk goes down to the hands, the hands hold the edge
+    t.lean = rail ? 0.95f * over : lerpf(0.22f, 0.55f, climbs) * ramp(0.02f, 0.30f, u) * (1.0f - ramp(0.55f, 0.95f, u));
+    t.roll = rail ? -sgn * 0.22f * over : 0.0f;
+    const Vec3 edge = Vec3(o.lip.x, top + 0.035f * k, o.lip.z) + ahead * std::min(0.06f, th * 0.5f);
+    t.hand[0] = edge - side * (0.21f * k);
+    t.hand[1] = edge + side * (0.21f * k);
+    const float touch = ramp(0.0f, 0.32f, u);
+    if (rail) {
+        // The legs need the room on their side: that hand goes first.
+        t.handW[trail] = touch * (1.0f - ramp(0.62f, 0.86f, u));
+        t.handW[lead] = touch * (1.0f - ramp(0.24f, 0.46f, u));
+    } else if (o.height > 0.62f) {
+        t.handW[0] = t.handW[1] = touch * (1.0f - ramp(0.44f, 0.62f, u));
+    }
 }
 
 void Vault::buildPose(const Targets& t, Pose& pose) const {
@@ -462,48 +505,56 @@ void Vault::buildPose(const Targets& t, Pose& pose) const {
     const Skeleton& sk = rig.skel;
     pose.resetToBind(sk);
 
-    pose.localPos[rig.root] = t.pelvis;
+    pose.localPos[rig.root] = m_feet;
     pose.localRot[rig.root] = t.bodyRot;
-    pose.localPos[rig.pelvis] = Vec3();
-    pose.localRot[rig.pelvis] = Quat::rotX(-0.08f - t.crouch * 0.28f);
-
-    pose.localRot[rig.spine1] = Quat::rotX(0.10f + t.lean * 0.35f);
-    pose.localRot[rig.spine2] = Quat::rotX(0.06f + t.lean * 0.20f);
-    pose.localRot[rig.chest]  = Quat::rotX(0.04f);
-    pose.localRot[rig.neck]   = Quat::rotX(-t.lean * 0.15f);
-    pose.localRot[rig.head]   = Quat::rotX(-t.lean * 0.10f);
+    const Vec3 hip = pose.localPos[rig.pelvis];
+    pose.localPos[rig.pelvis] = rotate(conjugate(t.bodyRot), t.pelvis - m_feet);
+    pose.localPos[rig.pelvis].x += hip.x;
+    // Half of the lean is the hips folding, the rest goes up the spine.
+    pose.localRot[rig.pelvis] = Quat::rotZ(t.roll) * Quat::rotX(0.40f * t.lean);
+    pose.localRot[rig.spine1] = Quat::rotX(0.24f * t.lean);
+    pose.localRot[rig.spine2] = Quat::rotX(0.20f * t.lean);
+    pose.localRot[rig.chest]  = Quat::rotX(0.16f * t.lean);
+    pose.localRot[rig.neck]   = Quat::rotX(-0.30f * t.lean);
+    pose.localRot[rig.head]   = Quat::rotX(-0.36f * t.lean);
     pose.computeWorld(sk);
 
-    const Vec3 up  = rotate(t.bodyRot, Vec3(0, 1, 0));
+    const Vec3 up(0, 1, 0);
     const Vec3 fwd = rotate(t.bodyRot, Vec3(0, 0, 1));
     const Vec3 right = rotate(t.bodyRot, Vec3(1, 0, 0));
 
     for (int i = 0; i < 2; ++i) {
-        const Vec3 pole = up * 0.80f + fwd * 0.35f + right * ((i == 0) ? -0.28f : 0.28f);
+        // A knee is a hinge: forward under a hanging leg, up over one held out.
+        const Vec3 leg = normalizeSafe(t.foot[i] - pose.worldPos[rig.thigh[i]], -up);
+        const float out = dot(leg, right);
+        const Vec3 pole = cross(leg, right) + up * (0.8f * out * out)
+                        + right * ((i == 0 ? -0.16f : 0.16f) + t.poleOut);
         solveTwoBoneIK(pose, sk, rig.thigh[i], rig.calf[i], t.foot[i], pole,
                        rig.thighLen, rig.calfLen, 1.0f);
-        const Quat footWorld = Quat::rotY(m_yaw) * Quat::rotX(0.10f + t.crouch * 0.25f);
+        const Quat footWorld = t.bodyRot * Quat::rotX(t.pitch[i]);
         pose.localRot[rig.foot[i]] = conjugate(pose.worldRot[rig.calf[i]]) * footWorld;
     }
 
     for (int i = 0; i < 2; ++i) {
-        const float side = (i == 0) ? -1.0f : 1.0f;
-        pose.localRot[rig.upperarm[i]] = Quat::rotX(-0.10f) * Quat::rotZ(side * 0.12f);
-        pose.localRot[rig.lowerarm[i]] = Quat::rotX(-0.20f);
+        // Free, an arm hangs a little out and bent: it is balancing.
+        const float s = (i == 0) ? -1.0f : 1.0f;
+        pose.localRot[rig.upperarm[i]] = Quat::rotX(0.25f - 0.5f * t.lean) * Quat::rotZ(s * (0.30f + 0.35f * t.lean));
+        pose.localRot[rig.lowerarm[i]] = Quat::rotX(-0.75f);
     }
     pose.computeWorld(sk);
 
-    if (t.handW > 0.02f) {
-        for (int i = 0; i < 2; ++i) {
-            const float s = (i == 0) ? -1.0f : 1.0f;
-            const Vec3 pole = up * -0.55f + right * (s * 0.55f) + fwd * 0.15f;
-            const float L1 = sk.boneLength(rig.lowerarm[i]);
-            const float L2 = sk.boneLength(rig.hand[i]);
-            solveTwoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i],
-                           t.hand[i], pole, L1, L2, t.handW);
-        }
-        pose.computeWorld(sk);
+    for (int i = 0; i < 2; ++i) {
+        const float s = (i == 0) ? -1.0f : 1.0f;
+        const Vec3 pole = up * -0.25f + right * (s * 0.55f) - fwd * 0.45f;
+        // The hand is led to its place, not the joints: half way between two sets
+        // of joints an arm goes round the wrong way.
+        const Vec3 shoulder = pose.worldPos[rig.upperarm[i]], free = pose.worldPos[rig.hand[i]];
+        const Vec3 bent = pose.worldPos[rig.lowerarm[i]] - lerp(shoulder, free, 0.5f);
+        solveTwoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], lerp(free, t.hand[i], t.handW[i]),
+                       lerp(normalizeSafe(bent, pole), normalizeSafe(pole, up), t.handW[i]),
+                       sk.boneLength(rig.lowerarm[i]), sk.boneLength(rig.hand[i]), 1.0f);
     }
+    pose.computeWorld(sk);
 }
 
 void Vault::update(float dt, Pose& out) {
@@ -521,27 +572,21 @@ void Vault::update(float dt, Pose& out) {
     while (m_u + 1.0e-5f >= stageEnd() && m_stage != VaultStage::None && guard++ < 6)
         advance();
 
-    if (m_stage == VaultStage::None) {
-        Targets t;
-        t.pelvis = Vec3(m_offer.land.x, hipY(m_offer.land.y), m_offer.land.z);
-        t.bodyRot = Quat::rotY(m_yaw);
-        t.foot[0] = m_landStance[0];
-        t.foot[1] = m_landStance[1];
-        m_feet = m_offer.land;
-        m_clear = 0.0f;
-        buildPose(t, out);
-        return;
-    }
+    if (m_stage == VaultStage::None) m_u = 1.0f;
+    m_yaw = wrapPi(m_yaw0 + wrapPi(m_yaw1 - m_yaw0) * ramp(0.0f, 0.40f, m_u));
 
     Targets t;
     evaluate(t);
-    m_feet = Vec3(t.pelvis.x, m_offer.approach.y, t.pelvis.z);
-    // During the hang the body is over the box: keep the published feet on
-    // the path rather than on the lip, so a collision resolve cannot shove
-    // the climb back to the approach side.
-    if (m_u > 0.50f)
-        m_feet = lerp(m_offer.approach, m_offer.land, smootherstep01((m_u - 0.50f) / 0.50f));
+    // The published feet are the ground under the hips, on whichever bank that is.
+    const float s = dot(Vec3(m_offer.lip.x - t.pelvis.x, 0.0f, m_offer.lip.z - t.pelvis.z), m_offer.normal);
+    m_feet = Vec3(t.pelvis.x, lerpf(m_startFeet.y, m_offer.land.y, ramp(-0.05f, m_offer.thickness + 0.30f, s)), t.pelvis.z);
     m_clear = t.pelvis.y - m_offer.lip.y;
+    if (m_stage == VaultStage::None) {
+        // The move ends inside the frame; the rest of the frame is already the run.
+        const Vec3 on = m_leftover * clampf(m_t - T, 0.0f, dt);
+        m_feet = m_offer.land + on;
+        t.pelvis += on;
+    }
     buildPose(t, out);
 }
 

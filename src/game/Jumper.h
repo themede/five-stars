@@ -36,13 +36,16 @@ struct JumpConfig {
     float takeoff     = 3.55f;    // standing vy, m/s. apex = v^2 / 2g ~ 0.64 m
     float gravity     = 9.81f;
     float coyote      = 0.10f;    // seconds after leaving a ledge
-    float buffer      = 0.12f;    // press slightly early still fires
+    float buffer      = 0.20f;    // press slightly early still fires
     float runBoost    = 0.14f;    // extra takeoff from a sprint, as a fraction
     float airSpeed    = 1.00f;    // keep the horizontal speed you took off with
     float airAccel    = 0.28f;    // how much Character can still steer
     float airTurn     = 0.50f;
-    float stepOff     = 0.14f;    // a drop bigger than this starts a fall, m
+    float stepOff     = 0.14f;    // a drop bigger than this is not a slope, m
+    float stepDown    = 0.36f;    // ... and up to this one it is a stair: the leg just reaches down
     float landHard    = 7.00f;    // |vy| that is a hard landing, m/s
+    float landHurt    = 5.60f;    // |vy| that begins to bruise, m/s: a drop of 1.6 m
+    float windup      = 0.00f;    // s a standing body bends its knees first; a run never waits
 };
 
 struct JumpState {
@@ -55,6 +58,7 @@ struct JumpState {
     bool  landed   = false;       // true the frame the feet met the ground
     bool  tookOff  = false;       // true the frame the impulse was applied
     bool  falling  = false;       // airborne with no jump this hop (a drop)
+    float windup   = 0.0f;        // 0..1, how far down the knees are before a standing jump
 };
 
 struct JumpInput {
@@ -79,6 +83,14 @@ public:
     bool  airborne() const { return m_st.airborne; }
     bool  hardLand() const { return m_st.landed && -m_st.landVy >= cfg.landHard; }
     const JumpState& state() const { return m_st; }
+
+    // Three things a landing can be. Up to absorbSpeed() the feet catch it; over
+    // that the next strides are short (landingEffort), and only over giveWay() do
+    // the legs fold. A jump the body made itself is never more than the first on
+    // dry ground: landing on your own feet is not an accident.
+    float giveWay(float grip, float limp, float horizSpeed) const;
+    // What Character::absorbLand should hear of a landing at `impactVy`, m/s down.
+    float landingEffort(float impactVy) const;
 
     // How fast a landing these shoes and this limp can catch, m/s into
     // the plane. A standing hop is under this on dry ground; the same
@@ -109,6 +121,8 @@ private:
     float m_apex = 0.0f;
     float m_airTime = 0.0f;
     bool  m_jumped = false;
+    float m_bend = 0.0f;          // s of the wind-up already done
+    bool  m_bending = false;
 };
 
 } // namespace pm
