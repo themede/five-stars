@@ -83,10 +83,10 @@ static Swatch demoCobbles(int n, int seed) {
         p.c = lerp(lerp(Vec3(.36f,.36f,.37f), Vec3(.52f,.49f,.45f), c.rnd(2))*(1 + .3f*g), Vec3(.55f,.47f,.36f)*(1 + .4f*g), sand[i]); p.c = lerp(p.c, Vec3(.25f,.32f,.12f)*(1 + .5f*g), moss); p.h = h[i] + .0015f*moss; p.r = lerpf(.7f, .95f, std::max(sand[i], moss)); });
     return s;
 }
-// Two finished swatches laid over each other: paint that stays on the brick and leaves the joints.
+// Two finished swatches laid over each other: what is left of the old render, longest in the joints.
 static Swatch demoOver(int n, int seed) {
     Swatch s = demoBrick(n, seed), top = tex::canvas(s.Lx, n); const tex::Map soft = tex::blur(tex::height(s), .0008f); tex::each(top, [&](float u, float v, int i, Px& p) { const float g = tex::fbm2(u, v, 70, 70, 3, seed + 31); p.h = .006f + .35f*(soft[i] - .006f) + .0005f*g; p.c = Vec3(.74f,.73f,.68f)*(1 + .06f*g); p.r = .5f; });
-    tex::over(s, top, tex::make(n, s.Lx, [&](float u, float v) { return .56f + .30f*tex::fbm2(u, v, 5, 5, 5, seed + 30); }), .0008f); return s;
+    tex::over(s, top, tex::make(n, s.Lx, [&](float u, float v) { return .42f + .75f*tex::fbm2(u, v, 4, 4, 6, seed + 30); }), .0008f); return s;
 }
 static int demoSheet(const std::string& dir, int seed) {
     Sheet sh; sh.cols = 4; sh.tileW = sh.tileH = 512; const int n = 512; const float L = 1;

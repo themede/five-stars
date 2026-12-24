@@ -306,40 +306,91 @@ Swatch finer(float metres, int size, int k, float reach, const std::function<voi
 }
 
 // ------------------------------------------------------------- erosion ---
-// Water as a thin film on the grid ("virtual pipes"): every texel hands water to
-// its lower neighbours, fast water lifts material, slow water drops it. All
-// texels change at once from the state before, so the tile's edge and the order
-// of the threads leave no trace. Worked out on a grid no finer than `scale`; the
-// detail below that is kept and put back on top.
+// Drops of water, one after another. A drop rolls downhill with a little
+// momentum, takes material while it is fast and carries less than it could, and
+// drops it where the ground flattens. Both go through a round brush a few texels
+// wide, so a drop leaves a groove and not a row of pits. Worked out on a grid no
+// finer than `scale` and no larger than 512; the detail below that is kept and
+// put back on top.
 Worn erode(const Map& h, const Weather& e, int seed) {
-    int g = h.n; while (g > 64 && h.L/(g/2) <= std::max(e.scale, 1e-5f)*.75f) g /= 2; const int f = h.n/g, N = g - 1; const float t = h.L/g;
-    Map a(g, h.L); if (f == 1) a = h; else { const Map s = blur(h, .45f*t); each(a, [&](float u, float v, int, float& x) { x = s.at(u, v); }); }
-    const Map was = a; const size_t T = (size_t)g*g; Map silt(g, h.L), path(g, h.L);
-    // heights in texels from here on: the same numbers then work at any size
-    each(a, [&](float, float, int, float& x) { x /= t; }); Map b = a; std::vector<float> water(T, 0), load(T, 0), w2(T), l2(T), out(T), dig(T);
-    static const int ox[8] = { 1,-1,0,0,1,1,-1,-1 }, oy[8] = { 0,0,1,-1,1,-1,1,-1 }; static const float far8[8] = { 1,1,1,1,1.4142f,1.4142f,1.4142f,1.4142f };
+    int g = h.n;
+    while (g > 512 || (g > 64 && h.L/(g/2) <= e.scale)) g /= 2;
+    const int f = h.n/g, N = g - 1;
+    const float t = h.L/g;
+    Map a(g, h.L);
+    if (f == 1) a = h;
+    else { const Map s = blur(h, .45f*t); each(a, [&](float u, float v, int, float& x) { x = s.at(u, v); }); }
+    const Map was = a;
+    const size_t T = (size_t)g*g;
+    Map silt(g, h.L), path(g, h.L);
+    each(a, [&](float, float, int, float& x) { x /= t; });        // in texels: the same numbers then work at any size
     auto at = [&](int x, int y) { return (size_t)(y & N)*g + (x & N); };
-    const int rounds = (int)(90*saturate(e.wash)); const float rain = .006f, dry = .035f, carry = 3.2f, take = .30f, drop = .22f;
-    for (int q = 0; q < rounds; ++q) {
-        // how much each texel gives away in all, and what the flow does to the ground
-        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) { const size_t i = at(x, y); const float lv = a.v[i] + water[i]; float sum = 0, steep = 0;
-            for (int k = 0; k < 8; ++k) { const size_t j = at(x + ox[k], y + oy[k]); const float d = (lv - a.v[j] - water[j])/far8[k]; if (d > 0) { sum += d; steep = std::max(steep, d); } }
-            out[i] = sum; const float flow = water[i]*std::min(1.f, sum), can = carry*flow*std::min(1.f, steep + .02f), have = load[i];
-            const float d = have > can ? -(have - can)*drop : std::min((can - have)*take, .25f*steep); dig[i] = d; path.v[i] += flow; } });
-        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) { const size_t i = at(x, y); a.v[i] -= dig[i]; load[i] += dig[i]; if (dig[i] < 0) silt.v[i] -= dig[i]; else silt.v[i] = std::max(0.f, silt.v[i] - dig[i]); } });
-        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) { const size_t i = at(x, y); float w = 0, l = 0; const float mine = a.v[i] + dig[i] + water[i];   // heights before this round's digging
-            for (int k = 0; k < 8; ++k) { const size_t j = at(x + ox[k], y + oy[k]); if (out[j] <= 0) continue; const float d = (a.v[j] + dig[j] + water[j] - mine)/far8[k]; if (d <= 0) continue; const float share = d/out[j]*std::min(1.f, .5f*out[j] + .02f); w += water[j]*share; l += load[j]*share; }
-            const float gone = out[i] > 0 ? std::min(1.f, .5f*out[i] + .02f) : 0; w2[i] = (water[i]*(1 - gone) + w)*(1 - dry) + rain*(.5f + hf(x, y, seed*31 + q)); l2[i] = load[i]*(1 - gone) + l; } });
-        water.swap(w2); load.swap(l2);
+
+    struct Dab { int x, y; float w; };
+    std::vector<Dab> brush;
+    float whole = 0;
+    for (int y = -3; y <= 3; ++y) for (int x = -3; x <= 3; ++x) {
+        const float w = std::max(0.f, 3 - std::sqrt((float)(x*x + y*y)));
+        if (w > 0) { brush.push_back({ x, y, w }); whole += w; }
     }
-    for (size_t i = 0; i < T; ++i) { a.v[i] += load[i]; silt.v[i] += load[i]; }            // what is still in the water settles where it is
+    for (Dab& b : brush) b.w /= whole;
+    auto put = [&](float px, float py, float amount) {            // > 0 lays down, < 0 takes away
+        const int x = (int)std::lround(px), y = (int)std::lround(py);
+        for (const Dab& b : brush) { const size_t i = at(x + b.x, y + b.y); a.v[i] += amount*b.w; silt.v[i] = std::max(0.f, silt.v[i] + amount*b.w); }
+    };
+    const int drops = (int)(.5f*T*saturate(e.wash));
+    for (int q = 0; q < drops; ++q) {
+        float x = hf(q, 1, seed + 71)*g, y = hf(q, 2, seed + 72)*g, dx = 0, dy = 0, speed = 1, water = 1, load = 0;
+        for (int step = 0; step < 48; ++step) {
+            const int x0 = (int)std::floor(x), y0 = (int)std::floor(y);
+            const float fx = x - x0, fy = y - y0;
+            const size_t i00 = at(x0, y0), i10 = at(x0+1, y0), i01 = at(x0, y0+1), i11 = at(x0+1, y0+1);
+            const float a00 = a.v[i00], a10 = a.v[i10], a01 = a.v[i01], a11 = a.v[i11];
+            const float gx = lerpf(a10 - a00, a11 - a01, fy), gy = lerpf(a01 - a00, a11 - a10, fx);
+            dx = dx*.1f - gx*.9f; dy = dy*.1f - gy*.9f;
+            const float len = std::sqrt(dx*dx + dy*dy);
+            if (len < 1e-5f) break;
+            dx /= len; dy /= len;
+            const float nx = x + dx, ny = y + dy;
+            const int x1 = (int)std::floor(nx), y1 = (int)std::floor(ny);
+            const float now = lerpf(lerpf(a00, a10, fx), lerpf(a01, a11, fx), fy);
+            const float next = lerpf(lerpf(a.v[at(x1, y1)], a.v[at(x1+1, y1)], nx - x1), lerpf(a.v[at(x1, y1+1)], a.v[at(x1+1, y1+1)], nx - x1), ny - y1);
+            const float fallen = now - next, can = std::max(fallen, .01f)*speed*water*3;
+            path.v[i00] += water;
+            if (fallen < 0) { const float d = std::min(load, -fallen); put(x, y, d); load -= d; }         // a pit: fill it
+            else if (load > can) { const float d = (load - can)*.3f; put(x, y, d); load -= d; }
+            else { const float d = std::min((can - load)*.3f, fallen); put(x, y, -d); load += d; }
+            speed = std::sqrt(std::max(0.f, speed*speed*.9f + fallen*3)); water *= .97f;
+            x = nx; y = ny;
+        }
+        put(x, y, load);
+    }
+    // what is steeper than the angle of rest slides down
+    static const int ox[8] = { 1,-1,0,0,1,1,-1,-1 }, oy[8] = { 0,0,1,-1,1,-1,1,-1 };
+    static const float far8[8] = { 1,1,1,1,1.4142f,1.4142f,1.4142f,1.4142f };
+    Map b = a;
     for (int q = 0, n = (int)(60*saturate(e.crumble)); q < n; ++q) {
         auto slides = [&](int x, int y, int k) { const float d = a.v[at(x, y)] - a.v[at(x + ox[k], y + oy[k])] - e.rest*far8[k]; return d > 0 ? d*.09f : 0.f; };
-        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) { const size_t i = at(x, y); float d = 0; for (int k = 0; k < 8; ++k) d += slides(x + ox[k], y + oy[k], k ^ (k < 4 ? 1 : 3)) - slides(x, y, k); b.v[i] = a.v[i] + d; if (d > 0) l2[i] = d; else l2[i] = 0; } });
-        a.v.swap(b.v); for (size_t i = 0; i < T; ++i) silt.v[i] += l2[i]; }
+        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) {
+            const size_t i = at(x, y);
+            float d = 0;
+            for (int k = 0; k < 8; ++k) d += slides(x + ox[k], y + oy[k], k ^ (k < 4 ? 1 : 3)) - slides(x, y, k);
+            b.v[i] = a.v[i] + d;
+            silt.v[i] = std::max(0.f, silt.v[i] + d);
+        } });
+        a.v.swap(b.v);
+    }
     each(a, [&](float, float, int i, float& x) { x = x*t - was.v[i]; });                    // the change alone, added to the full detail
-    Worn o; o.h = h; o.silt = Map(h.n, h.L); o.path = Map(h.n, h.L); const float ks = 1/std::max(quantile(silt, .97f), 1e-6f), kp = 1/std::max(quantile(path, .99f), 1e-6f);
-    each(o.h, [&](float u, float v, int i, float& x) { x += a.at(u, v); o.silt.v[i] = saturate(silt.at(u, v)*ks); o.path.v[i] = saturate(path.at(u, v)*kp); }); return o;
+    silt = blur(silt, 1.2f*t); path = blur(path, .8f*t);
+    Worn o;
+    o.h = h; o.silt = Map(h.n, h.L); o.path = Map(h.n, h.L);
+    const float ks = 1/std::max(quantile(silt, .97f), .02f), kp = 1/std::max(quantile(path, .99f), 1e-6f);
+    each(o.h, [&](float u, float v, int i, float& x) {
+        x += a.at(u, v);
+        o.silt.v[i] = saturate(silt.at(u, v)*ks);
+        o.path.v[i] = saturate(path.at(u, v)*kp);
+    });
+    return o;
 }
 
 // ----------------------------------------------------- less repetition ---

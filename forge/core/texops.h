@@ -224,9 +224,9 @@ Map fill(Map& h, float level, float soft);
 Map fill(Map& h, const Map& level, float soft);
 // Lays one finished swatch over another: `where` 0..1 says how much of the top
 // layer there is, and the relief of both decides the edge. At .5 the top shows
-// only where it is higher, so paint stays on the brick and leaves the joints,
-// grass comes through between the cobbles. All channels are blended.
-//   Swatch wall = brick(...), coat = paint(...);
+// only where it is higher: a flat coat of render over brick stays longest in the
+// joints, grass comes up between the cobbles. All channels are blended.
+//   Swatch wall = brick(...), coat = render(...);
 //   tex::over(wall, coat, tex::norm(patches), .0008f);
 void over(Swatch& base, const Swatch& top, const Map& where, float soft);
 // Draws a swatch `k` times finer and filters it down: threads, blades, leaf
@@ -243,7 +243,7 @@ Swatch finer(float metres, int size, int k, float reach, const std::function<voi
 // and gravel, broken plaster. The mass stays the same.
 //   tex::Weather e; e.wash = .6f;   tex::Worn w = tex::erode(h, e, seed);
 //   p.h = w.h[i];   p.c = lerp(rock, silt, w.silt[i]);
-struct Weather { float wash = .5f, crumble = .3f, rest = .7f, scale = .004f; };        // strengths 0..1; scale: the finest gully, metres
+struct Weather { float wash = .5f, crumble = .3f, rest = .7f, scale = .004f; };        // strengths 0..1; scale: metres between grid points, a gully is about five
 struct Worn { Map h, silt, path; };                 // the new height; where material settled and where water ran, 0..1
 Worn erode(const Map& h, const Weather& e, int seed);
 
