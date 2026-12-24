@@ -17,6 +17,7 @@
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\body_size.cpp
 //        src\game\Physique.cpp src\game\Character.cpp src\anim\Skeleton.cpp
 //        src\anim\Locomotion.cpp src\anim\Knockdown.cpp
+//        src\game\Person.cpp src\anim\BodyPlan.cpp
 //        /Fobuild\tobj\ /Fe:build\body_size.exe
 // =============================================================================
 #include <cstdio>
@@ -24,6 +25,7 @@
 #include <vector>
 #include "../src/anim/Locomotion.h"
 #include "../src/anim/Knockdown.h"
+#include "../src/game/Person.h"
 #include "../src/game/Physique.h"
 
 using namespace pm;
@@ -282,7 +284,48 @@ static void testFallingSizeAndWeight() {
     check(outcome[1] == 1, "the heavy one rides it out", (double)outcome[1]);
 }
 
+// ---------------------------------------------------------------------------
+// The same question for a person of any age: the skeleton, the mass and the
+// controller have to be talking about one body.
+static void testAnyAgeIsOneBody() {
+    std::printf("[the bones, the weight and the controller are the same person]\n");
+    struct Who { float age, female, height; };
+    const Who row[] = { { 2, 0, 0 }, { 4, 1, 0 }, { 6, 0, 0 }, { 8, 1, 0 }, { 10, 0, 0 }, { 12, 1, 0 }, { 14, 0, 0 }, { 16, 1, 0 },
+                        { 30, 1, 1.50f }, { 30, 0, 1.63f }, { 30, 1, 1.76f }, { 30, 0, 1.90f }, { 30, 0, 2.05f }, { 75, 1, 0 }, { 75, 0, 0 } };
+    double crown = 0, leg = 0, eye = 0, arm = 0, shoulder = 0;
+    float lastMass = 0.0f;
+    bool grows = true;
+    for (const Who& w : row) {
+        BodySpec s;
+        s.age = w.age; s.female = w.female; s.height = w.height;
+        const Person p = makePerson(s);
+        HumanRig r;
+        r.build(p.plan);
+        const auto& at = r.skel.bindWorldPos;
+        crown    = std::max(crown, (double)std::fabs(at[r.headEnd].y - p.phys.height));
+        leg      = std::max(leg, (double)std::fabs(at[r.thigh[0]].y - p.phys.legLength()));
+        shoulder = std::max(shoulder, (double)std::fabs(at[r.upperarm[0]].y - p.phys.shoulderHeight()));
+        arm      = std::max(arm, (double)std::fabs(at[r.upperarm[0]].y - at[r.handEnd[0]].y - p.phys.armLength()));
+        eye      = std::max(eye, (double)std::fabs(p.plan.eyeY - p.phys.eyeHeight()));
+        if (w.age <= 16.0f) { grows = grows && p.phys.mass > lastMass; lastMass = p.phys.mass; }
+
+        Character c;
+        c.init(Vec3(), 0.0f);
+        c.applyPhysique(p.phys);
+        std::printf("      %2.0f y %s %.2f m %5.1f kg  leg %.2f arm %.2f  radius %.2f  walks %.2f m/s, accelerates %.1f, turns %.1f\n",
+                    w.age, w.female > 0.5f ? "f" : "m", p.phys.height, p.phys.mass, p.phys.legLength(), p.phys.armLength(),
+                    p.phys.radius(), c.config.walkSpeed, c.config.accelGround, c.config.turnRateStand);
+    }
+    check(crown < 1e-4, "crown of the rig against the height, metres", crown);
+    check(leg < 1e-4, "hip joint against the leg of the physique", leg);
+    check(shoulder < 1e-4, "shoulder joint against its shoulder", shoulder);
+    check(arm < 1e-4, "arm, shoulder to fingertip", arm);
+    check(eye < 1e-6, "eyes", eye);
+    check(grows, "every older child of the row is heavier", lastMass);
+}
+
 int main() {
+    testAnyAgeIsOneBody();
     testTheRigIsTheHeight();
     testWeightFollowsHeight();
     testStrengthAndSpeed();

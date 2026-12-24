@@ -675,6 +675,27 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\fall_and_rise.cpp src\anim\Knockdo
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\melee_fight.cpp src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /Fe:build\melee_fight.exe
 ```
 
+### Низкая частота кадров и NaN (`tests/slow_frames.cpp`, `tests/state_guard.cpp`)
+
+Все «живые» движения держатся на пружинах `Spring1`/`Spring3` из `core/Math.h`.
+Шаг у них точный: это готовое решение уравнения за `dt`, а не прибавка скорости.
+Прибавка (`vel += a * dt`) устойчива только пока `omega * dt < 0.83`: пружина 5 Гц
+в бёдрах бойца ниже 38 кадров в секунду раскачивалась, уходила в бесконечность и
+становилась NaN. Дальше такой кулак «доставал» до игрока, потому что любое
+сравнение с NaN ложно, а от игрока NaN шёл в камеру, погоду и экспозицию.
+Новую пружину пишите через `Spring1`, а отказы в проверках контакта — как
+`if (!(dist < r)) return`, а не `if (dist >= r) return`.
+
+Второй рубеж — `game/StateGuard`: после каждого этапа кадра он проверяет игрока,
+толпу, камеру и погоду, возвращает сломанное к состоянию на начало кадра и пишет в
+`state_guard.log`, после какого этапа и у кого это случилось. Файла нет — значит,
+ничего не ломалось. Если появился, искать ошибку надо в названном этапе.
+
+```bat
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\slow_frames.cpp src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\anim\Jump.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /Fe:build\slow_frames.exe
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /Gy /I%VULKAN_SDK%\Include tests\state_guard.cpp src\game\StateGuard.cpp src\game\BodyHeat.cpp src\render\Camera.cpp src\world\Weather.cpp src\world\Wind.cpp src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /link /OPT:REF /OUT:build\state_guard.exe
+```
+
 ## Машина
 
 Три слоя, каждый ничего не знает о слое выше: `Engine` (мотор сам по себе) →

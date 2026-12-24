@@ -22,11 +22,14 @@ void collectPart(int atlas, const std::vector<PieceRect>& rects, MeshPart& out, 
         const PieceRect& r = rects[k]; uint32_t base = (uint32_t)out.v.size();
         for (Vtx& q : P.v) {
             MeshVertex s; s.pos = q.p; s.nrm = normalizeSafe(q.n,Vec3(0,1,0)); s.col = Vec3(1,1,1);
+            // Mapped strands have no vertex tint. Send the binding along the
+            // guide and the strand length to all three skinned shader passes.
+            if (P.shade == kShadeStrand) s.col = Vec3(q.rootToTip,q.lockLength,1);
             float sum = 0; int w[4], tot = 0; for (int i = 0; i < 4; ++i) sum += q.w.w[i];
             for (int i = 0; i < 4; ++i) { w[i] = (int)(q.w.w[i]/std::max(1e-6f,sum)*255+.5f); tot += w[i]; }
             int big = 0; for (int i = 1; i < 4; ++i) if (w[i] > w[big]) big = i; w[big] += 255-tot;
             for (int i = 0; i < 4; ++i) { s.bone[i] = (uint8_t)(w[i] ? q.w.b[i] : 0); s.weight[i] = (uint8_t)w[i]; }
-            s.mat[0] = (uint8_t)clampf(r.rough*255+.5f,0,255); s.mat[1] = (uint8_t)clampf(r.metal*255+.5f,0,255); s.mat[2] = 255; s.mat[3] = 100;
+            s.mat[0] = (uint8_t)clampf(r.rough*255+.5f,0,255); s.mat[1] = (uint8_t)clampf(r.metal*255+.5f,0,255); s.mat[2] = 255; s.mat[3] = (uint8_t)P.shade;
             s.uv[0] = (r.px+P.ax(q)/P.AW()*r.pw)/N; s.uv[1] = (r.py+P.ay(q)/P.AH()*r.ph)/N;
             Vec3 t = normalizeSafe(q.t,Vec3(1,0,0)); s.tan[0] = s8(t.x); s.tan[1] = s8(t.y); s.tan[2] = s8(t.z); s.tan[3] = q.tw < 0 ? -127 : 127;
             out.v.push_back(s);

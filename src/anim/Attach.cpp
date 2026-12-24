@@ -194,23 +194,23 @@ bool AssetKit::rigidWorld(SlotKind k, Mat4& out) const {
     return true;
 }
 
-Vec3 AssetKit::placeholderHalf(SlotKind k) {
+Vec3 AssetKit::placeholderHalf(SlotKind k, float scale) {
     switch (k) {
-        case SlotKind::Hair:     return Vec3(0.07f, 0.05f, 0.08f);
-        case SlotKind::Hat:      return Vec3(0.09f, 0.04f, 0.10f);
-        case SlotKind::Face:     return Vec3(0.06f, 0.02f, 0.03f);
+        case SlotKind::Hair:     return Vec3(0.07f, 0.05f, 0.08f) * scale;
+        case SlotKind::Hat:      return Vec3(0.09f, 0.04f, 0.10f) * scale;
+        case SlotKind::Face:     return Vec3(0.06f, 0.02f, 0.03f) * scale;
         case SlotKind::WeaponR:
         case SlotKind::WeaponL:  return Vec3(0.03f, 0.03f, 0.18f);
         case SlotKind::HolsterR:
         case SlotKind::HolsterL: return Vec3(0.03f, 0.05f, 0.08f);
-        case SlotKind::Back:     return Vec3(0.12f, 0.14f, 0.06f);
-        case SlotKind::Belt:     return Vec3(0.10f, 0.03f, 0.04f);
-        case SlotKind::ChestRig: return Vec3(0.12f, 0.08f, 0.04f);
+        case SlotKind::Back:     return Vec3(0.12f, 0.14f, 0.06f) * scale;
+        case SlotKind::Belt:     return Vec3(0.10f, 0.03f, 0.04f) * scale;
+        case SlotKind::ChestRig: return Vec3(0.12f, 0.08f, 0.04f) * scale;
         case SlotKind::PropR:
         case SlotKind::PropL:    return Vec3(0.03f, 0.03f, 0.05f);
         case SlotKind::Saddle:   return Vec3(0.14f, 0.05f, 0.18f);
         case SlotKind::Pack:     return Vec3(0.10f, 0.10f, 0.12f);
-        case SlotKind::Mouth:    return Vec3(0.03f, 0.02f, 0.04f);
+        case SlotKind::Mouth:    return Vec3(0.03f, 0.02f, 0.04f) * scale;
         default:                 return Vec3(0.04f, 0.04f, 0.04f);
     }
 }

@@ -174,7 +174,8 @@ bool propBody(const PropDef& def, const PropMass& m, const Vec3& pos, const Quat
     out.q = normalize(rot * q);
     const PhysMaterial& mat = physMaterial(m.material);
     out.friction = mat.friction;
-    out.restitution = mat.restitution * propBounce(def);
+    out.bounce = propBounce(def);
+    out.restitution = mat.restitution * out.bounce;
     out.rolling = mat.rolling;
     out.material = (uint8_t)m.material;
     return true;

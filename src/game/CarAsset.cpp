@@ -209,6 +209,11 @@ bool loadCarAsset(const std::string& path, const ChassisSpec& spec,
     }
 
     xformMesh(body, rot, mirrorX, s, t);
+    // The original fleet shares identical low-poly wheel geometry and an
+    // opaque cabin. Keep GLB overrides, including replacement body files.
+    out.starterMesh = allWheels && body.idx.size() <= 900*3;
+    for (int i = 0; i < WheelCount; ++i)
+        out.starterMesh = out.starterMesh && wheelPart[i].idx.size() == 332*3;
     out.body = std::move(body);
 
     if (allWheels) {

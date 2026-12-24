@@ -1,5 +1,6 @@
 // Ground plane with a procedural, derivative-antialiased grid.
 #include "pbr.hlsli"
+#include "interior.hlsli"
 
 struct VSIn
 {
@@ -42,9 +43,36 @@ VSOut VSMain(VSIn i)
     // tangent is only unit to within a byte, and half a percent of a 2048
     // atlas is ten texels of somebody else's chart.
     o.uv   = gSurface.x < 0.0 ? i.uv : float2(i.uv.x * su, i.uv.y * sv);
+    if (((int)gSurface.w & 8) != 0) o.uv = i.uv + 0.5;
     o.tan  = float4(tW / su, hand);
     o.clip = mul(float4(wp, 1.0), gViewProj);
     return o;
+}
+
+// A car's window: mostly not there. What you see of it is the street it mirrors,
+// more the flatter you look along it, and the slight darkening of tinted glass.
+float4 carGlass(VSOut i)
+{
+    float3 V = gCamPos.xyz - i.wpos;
+    float dist = length(V);
+    V /= max(dist, 1e-4);
+    float3 N = normalize(i.nrm);
+    if (dot(N, V) < 0.0) N = -N;
+    float NoV = saturate(dot(N, V)) + 1e-4;
+    float F = 0.080 + 0.92 * pow(1.0 - NoV, 5.0);
+    float3 env = streetMirror(i.wpos, reflect(-V, N), 0.3, 0.45) * gIblParams.y;
+    float3 L = gLightDir.xyz, H = normalize(V + L);
+    float NoL = saturate(dot(N, L));
+    float3 sun = 0.0;
+    if (NoL > 0.0)
+        sun = gLightColor.rgb * min(D_GGX(saturate(dot(N, H)), 0.004) * V_SmithGGXCorrelated(NoV, NoL, 0.004), 400.0)
+            * F * NoL * shadowFactor(i.wpos, N, NoL);
+    // From the driver's seat the pane all but vanishes.
+    float outside = smoothstep(0.9, 2.2, dist);
+    const float tint = 0.34;
+    float a = max((1.0 - (1.0 - F) * (1.0 - tint)) * lerp(0.12, 1.0, outside), 0.01);
+    float3 c = (env * F + float3(0.010, 0.014, 0.013) * gSky.rgb) / (1.0 - (1.0 - F) * (1.0 - tint)) + sun;
+    return float4(applyFog(c, i.wpos), a);
 }
 
 // Antialiased line mask with period `period` and half-width `width` (world units).
@@ -58,6 +86,7 @@ float gridMask(float2 p, float period, float width)
 
 float4 PSMain(VSOut i) : SV_Target
 {
+    if (gMaterial.w >= 4.0) return carGlass(i);
     float3 N = normalize(i.nrm);
     float2 p = i.wpos.xz;
 
@@ -67,6 +96,11 @@ float4 PSMain(VSOut i) : SV_Target
     float fadeCoarse = saturate(1.0 - (dist - 35.0) / 90.0);
 
     float3 base = i.col;
+    // RoadsRender marks its own vertices: 100 the road, 200 the paint on it.
+    const bool paint = i.col.z > 150.0, road = i.col.z > 50.0 && !paint;
+    if (paint) base = i.col - 200.0;
+    if (road)  base = float3(0.085, 0.088, 0.095);
+    const float3 marking = base;
 
     // The soft patches and the grid are both stand-ins for a surface: they
     // exist so the eye can read motion and scale across an otherwise blank
@@ -125,6 +159,15 @@ float4 PSMain(VSOut i) : SV_Target
     else if (gSurface.z > 0.5)
     {
         N = applySurface(N, i.tan.xyz, i.tan.w, i.uv, i.wpos, base, roughness, metallic, ao);
+        float crack = 0.0;
+        if (road || paint) crack = roadWear(i.wpos, road ? i.col.xy : 0.0, base, roughness, ao);
+        if (paint)
+        {
+            float left = paintLeft(i.wpos) * (1.0 - 0.85 * smoothstep(0.70, 1.0, crack));
+            float dirt = finishFbm(i.wpos.xz * 1.3 + 4.0);
+            base = lerp(base, marking * lerp(0.88, 0.52, dirt), left);
+            roughness = lerp(roughness, 0.66, left);
+        }
     }
     else
     {
@@ -133,17 +176,54 @@ float4 PSMain(VSOut i) : SV_Target
         N = applyDetail(N, i.tan.xyz, i.tan.w, i.uv,
                         gDetailParams.x, gDetailParams.y, gDetailParams.z, roughness, ao);
     }
+    // Glass is smooth in the sash tile. Read its mask before wet weather
+    // also smooths the wood, or a downpour will dissolve the window frame.
+    float paneMask = 1.0 - smoothstep(.15, .56, roughness);
     applyWeatherSurface(base, roughness, metallic, N, i.wpos);
 
     // The wet street mirroring the sky used to be a hand-written Fresnel over
     // skyColour(). It is not needed any more: a low roughness surface picks the
     // sharp mip of the prefiltered environment, and the Fresnel comes out of
     // the BRDF - correctly, including at grazing angles.
+    float polish = 1.0;
+    if (gMaterial.w >= 2.0)
+    {
+        // Lacquer deepens what is under it, and the road throws itself at the
+        // sills. The film is laid out on the car, not the world, so it travels.
+        base *= 0.40 + 0.56 * base;
+        float film = exp(-max(i.wpos.y - 0.10, 0.0) * 3.4)
+                   * (0.30 + 0.95 * finishFbm(i.uv * float2(2.3, 5.1) + 7.0));
+        film = saturate(film * 0.75) + 0.05;
+        base = lerp(base, float3(0.135, 0.122, 0.105), film);
+        roughness = lerp(roughness, 0.78, film);
+        polish = 1.0 - 0.9 * film;
+    }
     float3 c = shadeSurface(N, i.wpos, base, roughness, metallic, ao, i.clip.xy, 0.0);
+
+    if (gMaterial.w >= 2.0) c = clearCoat(c, normalize(i.nrm), i.wpos, ao, i.clip.xy, polish);
+
+    // A leaf is a filter, not a wall: about a third of the sun comes out of the
+    // other side, yellower than it went in. The crown shadows itself, so the
+    // test is made from the sunward edge of the crown rather than from the leaf,
+    // which leaves a tree in a building's shade dark.
+    if (((int)gSurface.w & 32) != 0)
+    {
+        float3 L = gLightDir.xyz;
+        float3 V = normalize(gCamPos.xyz - i.wpos);
+        float reach = shadowFactor(i.wpos + L * 1.1, L, 1.0);
+        float through = saturate(-dot(N, L)) * 0.75 + 0.22;
+        float glow = 1.0 + 2.2 * pow(saturate(dot(-V, L)), 5.0);
+        c += base * float3(1.25, 1.15, 0.45) * gLightColor.rgb
+           * (0.130 * through * glow * reach * ao);
+    }
 
     // Emission is added after shading and before fog: a lamp is not lit by the
     // scene, it IS the scene's light, and it still has to sit behind the haze.
-    c += base * gDetailParams.w;
+    if (((int)gSurface.w & 8) != 0 && i.uv.x > 1.5)
+        c = interiorThroughGlass(c, i.wpos, i.nrm, i.tan.xyz, i.uv, i.col,
+                                 paneMask, gDetailParams.w, dist, ao);
+    else
+        c += base * gDetailParams.w;
 
     c = applyFog(c, i.wpos);
     return float4(c, 1.0);

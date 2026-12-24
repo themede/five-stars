@@ -84,9 +84,9 @@ public:
     // so installObstacles() can tell the wind about them afterwards.
     void populate(const Vec3& centre, float radius);
 
-    // One plant, exactly here. False if the ground is hard or the sea is too
-    // deep for that kind. Tests and a scripted clump both use this.
-    int plant(PlantKind k, const Vec3& at, float yaw = 0.0f);
+    // A planted bed provides its own soil inside an otherwise solid prop.
+    // Return -1 on unsuitable ground or when the plant budget is exhausted.
+    int plant(PlantKind k, const Vec3& at, float yaw = 0.0f, bool plantedBed = false);
 
     // Hedges (and a leaky sapling crown) become WindObstacles. Call once
     // after populate(), after the weather has already hung its roofs, or a
@@ -122,7 +122,7 @@ private:
     bool  insideKeep(float x, float z) const;
     float groundY(float x, float z) const;
     float stillDepth(float x, float z) const;
-    bool  tryAdd(PlantKind k, float x, float z, float yaw);
+    bool  tryAdd(PlantKind k, float x, float z, float yaw, bool plantedBed = false);
     void  addHedgeRow(float x, float z);
 
     const Water*   m_water = nullptr;

@@ -108,7 +108,9 @@ public:
     bool rigidWorld(SlotKind k, Mat4& out) const;
 
     // Half-extents of the empty-slot marker, so F1 can show where art will go.
-    static Vec3 placeholderHalf(SlotKind k);
+    // `scale` is that of the person who wears it (HumanRig::scale), a rifle is as
+    // long in anybody's hands.
+    static Vec3 placeholderHalf(SlotKind k, float scale = 1.0f);
 
 private:
     void addSocket(const char* name, int bone);

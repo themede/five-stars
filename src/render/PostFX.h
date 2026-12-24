@@ -81,8 +81,8 @@ struct PostSettings {
 
     // ---- output ----
     Tonemapper tonemap = Tonemapper::ACES;
-    float contrast   = 1.06f;   // around middle grey, in log2
-    float saturation = 1.05f;
+    float contrast   = 1.13f;   // around middle grey, in log2
+    float saturation = 1.10f;
     float grain      = 0.020f;
     bool  dither     = true;    // triangular noise, kills 8 bit banding
 };

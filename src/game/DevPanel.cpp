@@ -312,6 +312,12 @@ void DevPanel::pageRender(DevUI& ui, DevBindings& b) {
     ui.valuef(L"сцена", L"%+.2f EV", post.sceneEV);
     ui.valuef(L"замер", L"%+.2f EV", g.postfx().meteredLogLum());
     ui.valuef(L"MSAA / env", L"%dx / %d", g.postfx().sampleCount(), g.ibl().rebuildCount());
+    const auto memory = g.device()->memoryStats();
+    constexpr double MiB = 1024.0 * 1024.0;
+    ui.valuef(L"Пик блоков Vulkan", L"%.0f / 8192 МиБ", memory.localPeak / MiB);
+    if (memory.hasBudget)
+        ui.valuef(L"VRAM / бюджет драйвера", L"%.0f / %.0f МиБ",
+                  memory.localUsage / MiB, memory.localBudget / MiB);
 }
 
 // --------------------------------------------------------------- debug ------

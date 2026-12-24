@@ -26,7 +26,7 @@ void piecesBounds(Vec3& lo, Vec3& hi, int atlas) {
 }
 
 void finalizePiece(Piece& P) {
-    P.atlas = G.atlas; P.group = G.group; P.dens = G.dens; P.paint = G.paint; P.rot = P.H > P.W; if (LOD == 0) ROT0.push_back(P.rot); else if (PCS.size() < ROT0.size()) P.rot = ROT0[PCS.size()] != 0;
+    P.atlas = G.atlas; P.group = G.group; P.shade = G.shade; P.dens = G.dens; P.paint = G.paint; P.rot = P.H > P.W; if (LOD == 0) ROT0.push_back(P.rot); else if (PCS.size() < ROT0.size()) P.rot = ROT0[PCS.size()] != 0;
     if (G.warp) {
         const float e = 4e-4f;
         for (Vtx& q : P.v) {
@@ -69,7 +69,7 @@ void finalizePiece(Piece& P) {
 void instancePieces(int first, int count, const Warp& w) {
     for (int k = 0; k < count; ++k) {
         int src = first + k; Piece P = PCS[(size_t)src]; if (P.inst >= 0) src = P.inst;
-        With keep; G.warp = w; G.atlas = P.atlas; G.group = P.group; G.dens = P.dens; G.paint = P.paint; G.w = nullptr;
+        With keep; G.warp = w; G.atlas = P.atlas; G.group = P.group; G.shade = P.shade; G.dens = P.dens; G.paint = P.paint; G.w = nullptr;
         bool rot = PCS[(size_t)src].rot; finalizePiece(P);
         Piece& Q = PCS.back(); Q.inst = src; Q.rot = rot; if (LOD == 0 && !ROT0.empty()) ROT0.back() = rot;
     }

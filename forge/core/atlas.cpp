@@ -34,7 +34,7 @@ void bakeAtlas(int atlas, int N) {
             for (int y = iy0; y <= iy1; ++y) for (int x = ix0; x <= ix1; ++x) {
                 size_t o = (size_t)y*w+x; float X = x+.5f, Y = y+.5f; float b1 = ((X-x0)*(y2-y0)-(x2-x0)*(Y-y0))/det, b2 = ((x1-x0)*(Y-y0)-(X-x0)*(y1-y0))/det, b0 = 1-b1-b2;
                 float mn = std::min(b0,std::min(b1,b2)); bool inside = mn >= -1e-4f; if (!inside && (ok[o] || mn < -.6f)) continue; if (ok[o] == 2) continue;
-                S s; s.P = A0.p*b0+A1.p*b1+A2.p*b2; s.N = normalizeSafe(A0.n*b0+A1.n*b1+A2.n*b2,A0.n);
+                S s; s.P = A0.p*b0+A1.p*b1+A2.p*b2; s.N = normalizeSafe(A0.n*b0+A1.n*b1+A2.n*b2,A0.n); s.fw = 1.f/std::sqrt(kx*ky);
                 auto L = [&](float a, float b, float c) { return a*b0+b*b1+c*b2; };
                 s.a = L(A0.a,A1.a,A2.a); s.b = L(A0.b,A1.b,A2.b); s.u = L(A0.u,A1.u,A2.u); s.v = L(A0.v,A1.v,A2.v); s.W = P.W; s.H = P.H; s.edge = saturate(L(A0.edge,A1.edge,A2.edge)); float di = L(A0.d,A1.d,A2.d); s.ao = saturate(L(A0.ao,A1.ao,A2.ao)); s.d = di;
                 float extra = 0; if (P.disp) { float dt = P.disp(fr(s.u),saturate(s.v)); extra = dt-di; s.d = dt; }
