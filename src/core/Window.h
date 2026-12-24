@@ -10,6 +10,7 @@
 #endif
 #include <windows.h>
 #include <string>
+#include "../input/Keys.h"
 
 namespace pm {
 
@@ -28,8 +29,8 @@ public:
     void setTitle(const std::wstring& s);
 
     // ---- input ----
-    bool keyDown(int vk)     const { return m_keys[vk & 0xFF]; }
-    bool keyPressed(int vk)  const { return m_keys[vk & 0xFF] && !m_keysPrev[vk & 0xFF]; }
+    bool keyDown(int vk)     const { return m_keys.down(vk); }
+    bool keyPressed(int vk)  const { return m_keys.pressed(vk); }
     float mouseDX() const { return m_mouseDX; }
     float mouseDY() const { return m_mouseDY; }
     float wheel()   const { return m_wheel; }
@@ -38,7 +39,7 @@ public:
     float mouseX()  const { return m_mouseX; }
     float mouseY()  const { return m_mouseY; }
 
-    void beginFrame();                     // latch previous key state, clear deltas
+    void beginFrame();                     // forget the presses already seen, clear deltas
     void setMouseCaptured(bool capture);
     bool mouseCaptured() const { return m_captured; }
     // A click normally takes the mouse back for the camera. Anything that owns
@@ -59,8 +60,7 @@ private:
 
     bool  m_clickToCapture = true;
 
-    bool  m_keys[256]     = {};
-    bool  m_keysPrev[256] = {};
+    Keys  m_keys;
     float m_mouseDX = 0, m_mouseDY = 0, m_wheel = 0;
     float m_mouseX = -1, m_mouseY = -1;
 };
