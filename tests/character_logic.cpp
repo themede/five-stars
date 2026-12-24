@@ -95,6 +95,17 @@ static void testSprintWinds() {
           (double)c.gaitUsed());
     check(c.effort() > 0.85f, "effort is near empty", c.effort());
 
+    // Shift held for forty seconds more: never slower than a jog, and the legs
+    // come back while jogging.
+    float slowest = 99.0f, fastest = 0.0f;
+    for (int i = 0; i < (int)(40.0f / dt); ++i) {
+        c.update(Vec3(0.0f, 0.0f, 1.0f), 2, dt);
+        slowest = std::min(slowest, c.state().speed);
+        fastest = std::max(fastest, c.state().speed);
+    }
+    check(slowest > 0.97f * c.config.jogSpeed, "held on, it never gets slower than a jog, m/s", slowest);
+    check(fastest > 0.80f * c.config.sprintSpeed, "and it sprints again once the breath is back, m/s", fastest);
+
     c.setGaitCap(0);
     c.update(Vec3(0.0f, 0.0f, 1.0f), 2, dt);
     check(c.gaitUsed() == 0, "a punch cap forces a walk even on shift",

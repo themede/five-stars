@@ -14,6 +14,7 @@ void Character::init(const Vec3& pos, float yaw) {
     m_hurtScale = 1.0f;
     m_heatScale = 1.0f;
     m_winded = false;
+    m_panting = 0.0f;
     m_gaitUsed = 1;
     m_gaitCap = 2;
     m_recover = 0.0f;
@@ -177,15 +178,23 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // The legs are not a tap. Sprinting is work, and a body that has been
     // doing it cannot keep the top gait. Recovery is faster standing still
     // than jogging it off.
-    if (hasInput && gait >= 2)
+    // It is the sprinting that costs, not the wish: a winded runner still asked
+    // to sprint is jogging, pants for a while and then gets his breath back in it.
+    if (hasInput && gait >= 2 && !m_winded)
         m_effort = saturate(m_effort + dt / 9.0f);
-    else if (hasInput)
+    else if (hasInput && gait >= 2) {
+        m_panting = std::max(0.0f, m_panting - dt);
+        if (m_panting <= 0.0f) m_effort = saturate(m_effort - dt / 9.0f);
+    } else if (hasInput)
         m_effort = saturate(m_effort - dt / 5.5f);
     else
         m_effort = saturate(m_effort - dt / 3.2f);
 
     const float spent = saturate(m_effort + 0.70f * m_strain);
-    if (spent > 0.90f) m_winded = true;
+    if (spent > 0.90f) {
+        if (!m_winded) m_panting = 3.0f;
+        m_winded = true;
+    }
     if (spent < 0.52f) m_winded = false;
 
     if (!m_down) {
@@ -208,11 +217,11 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // the gait does.
     gaitSpeed *= m_mediumSpeed * m_hurtScale * m_heatScale;
 
-    // A winded jog is not a fresh one. As the legs empty out the body sinks
-    // toward a walk rather than clipping from a sprint to a jog in one frame.
+    // Somebody hurt who has run himself empty sinks toward a walk. Healthy legs
+    // still jog: a sprint that ends slower than a jog is no use to anybody.
     if (useGait == 1 && spent > 0.75f)
         gaitSpeed = lerpf(gaitSpeed, config.walkSpeed * m_mediumSpeed * m_hurtScale * m_heatScale,
-                          saturate((spent - 0.75f) / 0.25f));
+                          saturate((spent - 0.75f) / 0.25f) * saturate(m_strain / 0.40f));
     else if (useGait >= 2)
         gaitSpeed *= lerpf(1.0f, 0.84f, saturate((m_effort - 0.55f) / 0.35f));
     gaitSpeed *= lerpf(1.0f, 0.70f, m_recover);

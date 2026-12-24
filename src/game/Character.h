@@ -258,6 +258,7 @@ private:
     bool  m_haveBase = false;
 
     float m_effort = 0.0f;
+    float m_panting = 0.0f;     // seconds before a winded runner starts to recover on the move
     float m_strain = 0.0f;
     float m_hurtScale = 1.0f;
     float m_heatScale = 1.0f;
