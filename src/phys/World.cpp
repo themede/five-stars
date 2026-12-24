@@ -216,6 +216,14 @@ void PhysWorld::buildIslands() {
     // In the order of the bodies, whichever cell of the grid found them.
     std::sort(m_skinPairs.begin(), m_skinPairs.end(),
               [](const Skins& x, const Skins& y) { return x.a != y.a ? x.a < y.a : x.b < y.b; });
+    // Groups tied by a rope or a spring can hit each other, so they
+    // stay two, but they are solved together.
+    auto unitOf = [&](int g) {
+        return (int)(std::lower_bound(m_units.begin() + (int)m_soft.size(), m_units.end(), g,
+                                      [](const Unit& u, int v) { return u.index < v; }) - m_units.begin());
+    };
+    for (int i = 0, ga, gb; i < m_rigid.tieCount(); ++i)
+        if (m_rigid.tie(i, ga, gb)) unite(unitOf(ga), unitOf(gb));
 
     // Collect islands of awake units.
     m_islands.clear();
@@ -358,7 +366,7 @@ void PhysWorld::solveIsland(int ii) {
             m_rigid.integrateVelocities(groups.data(), ng, h, gravity);
             m_rigid.warmJoints(groups.data(), ng);
             m_rigid.warmStart(contacts);
-            m_rigid.solveJoints(groups.data(), ng, h, true);
+            m_rigid.solveJoints(groups.data(), ng, h, true, &contacts);
             m_rigid.solveContacts(contacts, h, true);
             m_rigid.integratePositions(groups.data(), ng, h);
             m_rigid.solveJoints(groups.data(), ng, h, false);
@@ -429,6 +437,7 @@ void PhysWorld::stepOnce() {
     auto job = [this](int i) { solveIsland(i); };
     m_jobs.forEach((int)m_islands.size(), job);
     m_rigid.dropLoads();
+    m_rigid.settleJoints();
     m_stats.awakeSoft = 0;
     for (SoftBody* s : m_soft) m_stats.awakeSoft += s->awake() ? 1 : 0;
     m_stats.awakeRigid = 0;
