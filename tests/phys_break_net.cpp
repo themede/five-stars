@@ -95,22 +95,21 @@ int main() {
                 else if (std::fabs(d.y - h) < 0.01f && std::fabs(d.x) < w * 0.75f)
                     l.push_back(link(a, b, (c[a] + c[b]) * 0.5f, c, Vec3(0, 1, 0), 2.0e7f, 1.0e5f));
             }
-        const auto t0 = std::chrono::steady_clock::now();
-        int rounds = 0;
-        double ms = 0.0;
-        while (ms < 40.0) {
+        // The quickest of many: the machine has other things to do as well.
+        double ms = 1.0e9;
+        for (int round = 0; round < 200; ++round) {
+            const auto t0 = std::chrono::steady_clock::now();
             net.build(n, l.data(), (int)l.size());
             x.assign((size_t)n * 6, 0.0);
             for (int i = 0; i < n; ++i) x[(size_t)i * 6 + 1] = -kg * 9.81;
             net.solve(x);
-            ++rounds;
-            ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            ms = std::min(ms, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
         }
         float held = 0.0f;
         for (const NetLink& k : l) if (k.b < 0) held += net.force(k, x).f.y;
         const float weight = kg * 9.81f * (float)n;
         check(std::fabs(held / weight - 1.0f) < 1.0e-4f, "the ground holds all of it, of its weight", held / weight);
-        check(ms / rounds < 3.0, "setting up and solving 48 bricks, ms", ms / rounds);
+        check(ms < 0.5, "setting up and solving 48 bricks, ms", ms);
     }
 
     std::printf("a dumbbell in the air: nothing holds it, and pulls at its ends stretch the bar\n");

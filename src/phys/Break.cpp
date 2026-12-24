@@ -85,6 +85,9 @@ int     cellOf(float v) { return (int)std::floor(v / kCell); }
 // call a broken one of ours is written over by the next.
 template <class S> auto dropJoint(S& s, int j, int) -> decltype(s.removeJoint(j), void()) { s.removeJoint(j); }
 template <class S> void dropJoint(S& s, int j, long) { s.joint(j).broken = true; }
+// ... and where there is, what the joint held apart goes separate ways by itself.
+template <class S> auto splitsUp(S& s, int) -> decltype(s.removeJoint(0), bool()) { return true; }
+template <class S> bool splitsUp(S&, long) { return false; }
 template <class S> auto putJoint(S& s, const Joint& j, int) -> decltype(s.removeJoint(0), int()) { return s.addJoint(j); }
 template <class S> int  putJoint(S& s, const Joint& j, long) {
     for (int i : s.groupJoints(s.body(j.a).group)) {
@@ -837,10 +840,53 @@ void BreakWorld::dropHinges(int ti, int li) {
     for (size_t i = 0; i < t.hinges.size();) {
         Hinge& h = t.hinges[i];
         if (h.la != li && h.lb != li) { ++i; continue; }
-        if (!rs.joint(h.joint).broken) dropJoint(rs, h.joint, 0);
+        const int other = h.la == li ? h.lb : h.la;
+        if (other >= 0 && !splitsUp(rs, 0)) m_loosened.push_back(rs.body(m_lumps[(size_t)other].bodies[0]).group);
+        dropJoint(rs, h.joint, 0);
         h = t.hinges.back();
         t.hinges.pop_back();
     }
+}
+
+// Bodies that were ever joined stay one group: they do not touch each other
+// and sleep only together. Made anew they are strangers again.
+void BreakWorld::splitGroups() {
+    RigidSet& rs = m_world->rigids();
+    std::sort(m_loosened.begin(), m_loosened.end());
+    m_loosened.erase(std::unique(m_loosened.begin(), m_loosened.end()), m_loosened.end());
+    std::vector<int> lumps, things;
+    for (size_t k = 0; k < m_loosened.size(); ++k) {
+        lumps.clear();
+        things.clear();
+        for (int b : rs.groupBodies(m_loosened[k])) {
+            const int li = b < (int)m_ofBody.size() ? m_ofBody[(size_t)b] : -1;
+            if (li < 0 || m_lumps[(size_t)li].foreign) continue;
+            if (std::find(lumps.begin(), lumps.end(), li) == lumps.end()) lumps.push_back(li);
+        }
+        if (lumps.size() < 2) continue;
+        const bool awake = rs.groupAwake(m_loosened[k]);
+        for (int li : lumps) {
+            const int ti = m_lumps[(size_t)li].thing;
+            std::vector<Hinge>& hs = m_things[(size_t)ti].hinges;
+            for (size_t i = 0; i < hs.size();) {
+                if (hs[i].la != li && hs[i].lb != li) { ++i; continue; }
+                dropJoint(rs, hs[i].joint, 0);
+                hs[i] = hs.back();
+                hs.pop_back();
+            }
+            Vec3 v, w;
+            velocity(li, v, w);
+            readPose(li);
+            killBodies(li);
+            m_groups.erase(std::remove(m_groups.begin(), m_groups.end(), m_loosened[k]), m_groups.end());
+            makeBodies(li, v, w);
+            if (std::find(things.begin(), things.end(), ti) == things.end()) things.push_back(ti);
+        }
+        if (rs.groupBodies(m_loosened[k]).empty()) m_groups.push_back(m_loosened[k]);
+        for (int ti : things) hang(ti);
+        if (!awake) for (int li : lumps) rs.sleepGroup(rs.body(m_lumps[(size_t)li].bodies[0]).group);
+    }
+    m_loosened.clear();
 }
 
 void BreakWorld::hang(int ti) {
@@ -2104,6 +2150,8 @@ void BreakWorld::afterStep(float dt) {
             ev.at = m_lumps[(size_t)h.la].P + rotate(m_lumps[(size_t)h.la].R, b.at);
             ev.size = b.area;
             events.push_back(ev);
+            if (h.lb >= 0 && !splitsUp(rs, 0)) m_loosened.push_back(rs.body(m_lumps[(size_t)h.la].bodies[0]).group);
+            dropJoint(rs, h.joint, 0);
             t.hinges[i] = t.hinges.back();
             t.hinges.pop_back();
             weighSoon(ti);
@@ -2113,6 +2161,7 @@ void BreakWorld::afterStep(float dt) {
         m_hung[k] = m_hung.back();
         m_hung.pop_back();
     }
+    splitGroups();
     m_stats.things = (int)(m_things.size() - m_freeThings.size());
     m_stats.ms += (float)std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }

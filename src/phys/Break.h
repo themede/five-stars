@@ -346,6 +346,7 @@ private:
 
     void regroup(int ti, int li);                       // after bonds gave: who is still joined to whom
     void hang(int ti);                                  // joints for what hangs
+    void splitGroups();
     void dropHinges(int ti, int li);
 
     // a blow
@@ -411,6 +412,7 @@ private:
     std::vector<Target> m_todo;
     std::vector<char>   m_off;                          // by piece: no longer held, not sorted out yet
     std::vector<int>    m_loadHead;
+    std::vector<int>    m_loosened;                     // groups of bodies that lost a hinge
     std::vector<int>    m_nodeOf, m_nodes, m_bondAt, m_bondList, m_linkBond, m_loadOf, m_root;
     std::vector<NetLink> m_links;
     std::vector<NetForce> m_forces;
