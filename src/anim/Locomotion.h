@@ -15,6 +15,12 @@
 //    4. body derivation        (support centre, pelvic rotation, arm swing)
 //    5. posture               (lean, spine chain, neck/head, arms)
 //    6. leg IK                 (two-bone solve + heel/toe roll)
+//
+//  A run is not a fast walk. Above the speed where people break into one the hips
+//  ride a spring instead of being hung from the feet: they fall into the stance
+//  and are thrown out of it, both feet leave the ground, the leg in the air folds
+//  and drives its knee, and the arms work bent. m_run says how much of that there
+//  is; at a walk it is exactly 0 and none of it is computed.
 // =============================================================================
 #pragma once
 #include <vector>
@@ -145,8 +151,9 @@ public:
     // --- debug readout ---
     struct LegDebug {
         Vec3  ankleTarget;
-        Vec3  contact;
+        Vec3  contact;             // the sole; in the air, the lowest of it
         Vec3  predicted;
+        float left = 0.0f;         // seconds to the landing while it swings
         Vec3  knee;
         bool  swinging = false;
         float phase = 0;
@@ -156,6 +163,7 @@ public:
     float cadence()   const { return m_cadence; }
     float stride()    const { return m_stride; }
     float duty()      const { return m_duty; }
+    float running()   const { return m_run; }      // 0 walks, 1 runs
     float contactTravel() const { return m_contactTravel; }
     bool  moving()    const { return m_moving; }
     float gaitIntensity() const { return m_gaitIntensity; }
@@ -220,6 +228,8 @@ private:
         bool  swinging = false;
         float swingT = 0.0f;       // 0..1
         float swingDur = 0.3f;
+        float left = 0.3f;         // seconds to the landing
+        float ran = 0.0f;          // the most of a run this swing has had in it
         Vec3  swingFrom;
         Vec3  swingTo;
         float liftPitch = 0.0f;    // actual roll at lift-off, including an early exit
@@ -234,6 +244,13 @@ private:
         Vec3  ankle;               // solved ankle target
         float localFwd = 0.0f;     // foot position along the body forward axis
         float plantedTime = 0.0f;  // seconds since the last landing
+        // The leg as angles in the plane it runs in, radians: thigh forward of
+        // straight down, knee bent, toes pointed against the shank; and how fast.
+        // A running swing starts from these and not from a place on the ground.
+        float thigh = 0.0f, knee = 0.0f, point = 0.0f;
+        float thighVel = 0.0f, kneeVel = 0.0f, pointVel = 0.0f;
+        float thigh0 = 0.0f, knee0 = 0.0f, point0 = 0.0f;      // ... at lift-off
+        float thighVel0 = 0.0f, kneeVel0 = 0.0f, pointVel0 = 0.0f;
         bool  justLanded = false;
         // Armed once the leg's phase is inside its stance and fired when the
         // phase leaves it. A latch, not an edge test: the duty factor moves
@@ -260,9 +277,14 @@ private:
                           const CharacterState& cs, float t) const;
     void   chooseSteppingLeg(const CharacterState& cs, float dt, float lp[2]);
     void   buildUpperBody(const CharacterState& cs, float dt, Pose& pose);
+    void   planRun(const CharacterState& cs, float dt);
+    float  runBounce(float beat) const;
+    float  runToeFlex(const Leg& leg) const;
+    void   swingRunningLegs(const CharacterState& cs, float dt, Pose& pose);
     void   solveLegIK(const CharacterState& cs, Pose& pose);
-    void   keepArmsClear(float dt, Pose& pose);
+    void   keepArmsClear(const CharacterState& cs, float dt, Pose& pose);
     void   applyAimLayer(const CharacterState& cs, Pose& pose);
+    float  heelUp() const;                       // share of the stance the heel stays down
     float  footPitchStance(float u) const;
     float  footPivotStance(float u) const;
     float  sampleGround(float x, float z) const;
@@ -284,6 +306,22 @@ private:
     float m_contactTravel = 0.5f;
     float m_footLead = 0.2f;
     float m_stepHeight = 0.08f;
+
+    // The run of this body at this speed, worked out by planRun().
+    float m_run = 0.0f;            // 0 = walks, 1 = runs
+    float m_runBody = 0.0f;        // the same for the trunk and the arms, which take their time
+    float m_runLead = 0.0f;        // touchdown ahead of the hips, metres
+    float m_runTravel = 0.5f;      // contact travel a straight push-off leaves room for
+    float m_runHip = 0.0f;         // hip joint over the ground as the foot lands and leaves
+    float m_runStrike = 0.0f, m_runPush = 0.9f;   // sole at touchdown and at toe-off, rad
+    float m_runThigh = 0.6f, m_runKneeIn = 0.27f, m_runKnee = 1.6f;    // peaks of the swing, rad
+    float m_runLean = 0.1f;
+    float m_runArm = 0.5f, m_runArmMid = -0.2f, m_runElbow = 1.6f, m_runElbowSwing = 0.2f;
+    float m_runHips = 0.1f, m_runChest = 0.17f;   // turn of the pelvis and of the shoulders, rad
+    float m_beat = 0.0f;           // the gait clock without its jumps: hips and arms go by it
+    float m_hop = 0.0f;            // the same, quicker to come round: the feet need the hips in time
+    float m_bounce = 0.0f;         // where the spring has the hips now, metres
+
     bool  m_moving = false;
     float m_gaitIntensity = 0.0f;   // 0 = idle, 1 = full gait
     float m_time = 0.0f;
@@ -330,6 +368,9 @@ private:
     Spring1 m_pelvisYaw;
     float   m_forearmFollow[2] = {};
     float   m_armOut[2] = {};      // rad the shoulder opens to pass the thigh
+    Vec3    m_wristWas[2];         // in the chest's frame, before that opening
+    Vec3    m_kneeWas[2];          // the same frame
+    bool    m_wristSeen = false;
     float   m_brace = 0.0f;        // weight still travelling over a braking plant
     float   m_turnLead = 0.0f;     // anticipation smoothed independently of the root
     float   m_breathPhase = 0.0f;  // radians, integrated at the current effort

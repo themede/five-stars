@@ -506,9 +506,13 @@ void Underfoot::walk(float dt, const FloorPeople& floor, int self, const Charact
         }
         if (leg.swinging) {
             f.t += dt;
+            // A runner's leg comes down when it is due, not when the clock of a walk says.
+            if (loco.running() > 0.0f) f.dur = clampf(f.t + leg.left, 0.11f, 0.80f);
             Vec3 plant = leg.predicted;
             plant.y = floorY;
-            f.want = freeSpot(plant, yaw, cs, i, other, f.want, cap, n);
+            // With a tenth of a second to go a running foot has no other place to go to.
+            if (!(f.over && loco.running() > 0.5f && f.dur - f.t < 0.10f))
+                f.want = freeSpot(plant, yaw, cs, i, other, f.want, cap, n);
             const Vec3 to = plant + f.want;
             if (!f.over) {
                 // The first frame somebody is in the way of this step: from here
