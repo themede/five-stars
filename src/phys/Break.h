@@ -55,7 +55,8 @@ struct BreakEvent {
         PieceBroke,     // a board, a brick, a pane went to bits
         PieceCracked,   // laminated glass: a web, still in one sheet
         Held,           // a blow that could have broken something and did not
-        Gone            // a loose piece was cleared away
+        Gone,           // a loose piece was cleared away
+        Pierced         // a round went in: a hole at `at`, size m^2 across it
     };
     Kind     kind = Held;
     PhysMat  mat = PhysMat::Default;
@@ -95,6 +96,7 @@ struct BreakMover {
     float mass = 1350.0f;
     Vec3  inertia = Vec3(400, 1800, 1700);      // about its own axes, kg m^2
     PhysMat mat = PhysMat::SheetSteel;
+    Vec3  push;                 // comes back: how far to move it, besides v dt, out of what still stands
 };
 
 // One piece as it is now, to draw or to look at.
@@ -130,7 +132,9 @@ public:
 
     // Stands or lies the thing at pos / rot (the prop's axes). With a bond to
     // the ground it is part of the scenery until it breaks, without one it is
-    // a body at once. The number is never 0 and never used twice.
+    // a body at once. 0: a number in the def or the place is not one, or the
+    // pool is full of things still whole. A number comes round again only after
+    // 65 thousand things in the same slot.
     uint32_t add(const PropDef& def, const Vec3& pos, const Quat& rot = Quat::identity(), int user = -1);
     // A loose thing whose body somebody else made and looks after, its def's
     // axes at bodyPos / bodyRot in the body's. When it breaks `onTake` is
@@ -149,13 +153,15 @@ public:
     // ---- blows that are not rigid bodies: between steps, main thread --------
     BreakAnswer strike(const BreakBlow& b);
     // Before the mover is moved by dt: what is in its way gives or does not,
-    // and v and w come back changed by what that cost. True if anything broke.
+    // and v and w come back changed by what that cost. Then x += v dt + push.
+    // True if anything broke.
     bool sweep(BreakMover& m, float dt);
     // A pressure wave: `impulse` N s per m^2 facing it a metre away, falling
     // off as the square of the distance. How many things broke.
     int  blast(const Vec3& at, float impulse, float radius);
-    // A steady pull on one point of a thing (a rope, a tow bar): it gives now
-    // or it does not at all. True if something gave.
+    // A steady pull on one point of a thing (a rope, a tow bar), N: what it
+    // breaks goes at once, one thing after another, until a part comes off or
+    // all that is left holds. True if something gave.
     bool pull(uint32_t id, const Vec3& at, const Vec3& force);
 
     // ---- once a frame -------------------------------------------------------
@@ -176,6 +182,9 @@ public:
     float farAway = 150.0f;                 // m, past which what is out of sight is cleared
     float crumbLife = 6.0f;                 // s a crumb or sliver lies there
     float fadeTime = 1.2f;                  // s it takes to go
+    // What a body the game moves by hand weighs, kg: somebody walking, a lift.
+    // Empty: 80, a person.
+    std::function<float(int body)> massOf;
     float calmAfter = 2.0f;                 // s without a brisk move after which slow things are slowed further
     int   shardsMost = 32;                  // of one piece
 
@@ -226,12 +235,13 @@ private:
         Built   fresh;
         Vec3    lo, hi;
         float   least = 0.0f;               // J: nothing in it gives for less
+        bool    borne = false;              // standing upright it bears its own weight
     };
     struct Cut { int piece = -1; ShatterBlow blow; };
     struct Hinge { int bond = -1, joint = -1, la = -1, lb = -1; float age = 0.0f; };
-    struct Shape { int piece = -1, shape = -1; };
+    struct Shape { int piece = -1, shape = -1; Vec3 lo, hi; };  // with its bounds when it was put there
     // The last blow it had and stood, J, and when; what it is asked this step.
-    struct Stood { float e = 0.0f, ask = 0.0f; int tick = -1000, asked = -1; };
+    struct Stood { float e = 0.0f, ask = 0.0f; int tick = -1000, asked = -1; uint32_t key = 0; };
     struct Thing {
         uint32_t gen = 0;
         bool  live = false;
@@ -247,7 +257,10 @@ private:
         std::vector<int>   lumps;
         int   sore = -1;                    // a piece next to the last break
         bool  asked = false;                // its steady load is to be looked at
+        bool  fresh = false;                // for the first time, with nothing on it
         int   weighed = -1000;              // when it last was
+        int   held = -1000;                 // when it last said that it held, and what
+        float heldE = 0.0f;
         bool  hung = false;                 // it is in m_hung
         Stood stood;
     };
@@ -271,6 +284,7 @@ private:
         float apart = 0.0f;                 // tempered: 0 one clump, 1 crumbs all over
         int   quiet = 0;                    // looks in a row its heap was at rest
         bool  laid = false;                 // asleep, and seen to be out of the ground
+        bool  lies = false;                 // on something that stands still, and nobody is moving it
         Vec3  lo, hi;                       // bounds, prop axes
         float reach = 0.0f;                 // from the centre of mass to its farthest corner
         float least = 0.0f;                 // J: nothing in it gives for less
@@ -329,6 +343,9 @@ private:
     const Built& built(const Thing& t) const { return t.own ? *t.own : m_kinds[(size_t)t.kind]->fresh; }
     Built& mine(Thing& t);
     int  kindOf(const PropDef& def);
+    float moverMass(int body) const;
+    bool still(const Shape& s) const;                   // the scenery has it as we put it
+    bool pierce(const BreakBlow& b, const Vec3& dir, int ti, int lump, int piece);
     static void finishBond(Bond& b, const PropBond& p, const Built& w);
     static int  cutPiece(Built& w, const Cut& c);       // the first of the new pieces, -1: it did not come apart
     static float least(const Piece& p);
@@ -392,7 +409,7 @@ private:
     void settle(const Target& g, float share);          // the impulses go to whoever they belong to
     void drain(float dt);
     void push(int ti, int li, Mode mode = Mode::Blow);
-    void weighSoon(int ti);
+    void weighSoon(int ti, bool fresh = false);
     void shove(int li, float dt);
     int  nearest(const Vec3& at, float reach, int& piece, int& lump) const;
 
@@ -418,7 +435,9 @@ private:
 
     // scratch, kept so that a warmed up step allocates nothing
     std::vector<Unit>   m_units;                        // what is awake, by its low x
+    std::vector<std::pair<float, int>> m_near;          // of m_units, the one with the most in it first
     bool                m_listed = false;
+    bool                m_muted = false;                // work() was not done: the same as a moment ago
     std::vector<Side>   m_sides;
     std::vector<Touch>  m_touch;
     std::vector<Given>  m_given;
@@ -427,7 +446,7 @@ private:
     std::vector<Target> m_todo;
     std::vector<char>   m_off;                          // by piece: no longer held, not sorted out yet
     std::vector<int>    m_loadHead;
-    struct Heap { int up = 0, group = 0; bool calm = true, still = true, rest = false; Vec3 lo, hi; float m = 0.0f, e = 0.0f; int quiet = 1 << 20; };
+    struct Heap { int up = 0, group = 0; bool calm = true, still = true, rest = false, borne = false; Vec3 lo, hi; float m = 0.0f, e = 0.0f; int quiet = 1 << 20; };
     std::vector<Heap>   m_heap;                         // awake groups, those that touch joined up
     std::vector<int>    m_heapOf;                       // by group
     std::vector<int>    m_loosened;                     // groups of bodies that lost a hinge

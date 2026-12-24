@@ -310,10 +310,10 @@ void blockCrumble(const Vec3& half, PhysMat mat, const ShatterBlow& b, Shattered
     Rnd r(b.seed);
     const float sizes[3] = { half.x, half.y, half.z };
     const float least = *std::min_element(sizes, sizes + 3), most = *std::max_element(sizes, sizes + 3);
-    // As many chunks as the energy pays for, and none smaller than a fist.
+    // As many chunks as the energy pays for, and none smaller than a fist, 7 cm.
     const float section = 8.0f * half.x * half.y * half.z / (2.0f * most);
     const float pays = b.energy / std::max(physMaterial(mat).breakEnergy * section, 0.05f);
-    const float room = 8.0f * half.x * half.y * half.z / 1.2e-4f;
+    const float room = 8.0f * half.x * half.y * half.z / 3.0e-4f;
     const int n = (int)clampf(2.0f + std::sqrt(pays) * 0.25f, 2.0f, std::max(2.0f, std::min((float)std::min(b.most, 14), room)));
     const Vec3 hit = maxV(minV(b.at, half * 0.95f), half * -0.95f);
     std::vector<Vec3> seed;

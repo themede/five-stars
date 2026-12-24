@@ -102,9 +102,10 @@ static void testHard() {
         w.tell("");
         check(most < v, "a second later nothing goes faster than the blow did, m/s", most);
         check(w.gain < 5.0f, "no step adds energy, the most, J", w.gain);
-        // A slab on its flat with friction 0.5 slides v^2 / 2 mu g.
+        // A slab on its flat with friction 0.5 slides v^2 / 2 mu g, after the
+        // 0.7 s a board takes to come down from above the fence.
         const float slide = v * v / (2.0f * 0.5f * 9.81f);
-        check(w.farthest() < slide + 15.0f, "nor lies farther off than it could slide, m", w.farthest());
+        check(w.farthest() < slide + 0.7f * v + 5.0f, "nor lies farther off than it could slide, m", w.farthest());
         check(w.awake() == 0, "all asleep, still awake", w.awake());
     }
 }
@@ -253,7 +254,7 @@ static void testSweep() {
     bool broke = false;
     for (int i = 0; i < 240; ++i) {
         broke |= w.bw.sweep(m, dt);
-        m.x += m.v * dt;
+        m.x += m.v * dt + m.push;
         w.step();
     }
     const float lost = 1.0f - length(m.v) / 8.33f;
@@ -266,9 +267,11 @@ static void testSweep() {
     k.x = Vec3(0, 0.62f, 3.5f);
     k.v = Vec3(0, 0, -8.33f);
     k.half = Vec3(0.88f, 0.36f, 2.05f);
-    for (int i = 0; i < 240; ++i) { v.bw.sweep(k, dt); k.x += k.v * dt; v.step(); }
+    for (int i = 0; i < 240; ++i) { v.bw.sweep(k, dt); k.x += k.v * dt + k.push; v.step(); }
     std::printf("    into two tonnes of concrete: going on at %.2f m/s, got to %.2f\n", -k.v.z, k.x.z);
     check(-k.v.z < 4.5f, "a concrete block takes at least half of it", -k.v.z);
+    // Its nose meets the block's face 0.3 m before the middle; crumpled plate is not ours.
+    check(k.x.z - 2.05f > -0.6f, "and does not let it through: its nose, past the middle", 2.05f - k.x.z);
 }
 
 static void testAdopt() {

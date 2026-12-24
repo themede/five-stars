@@ -207,8 +207,43 @@ static void testWood() {
     check(a.shards.empty(), "sheet steel does not shatter", (double)a.shards.size());
 }
 
+static void testCrumbs() {
+    std::printf("[crumbs to draw a tempered pane with]\n");
+    const Vec3 pane(0.4f, 0.5f, 0.002f);
+    ShatterBlow b;
+    b.energy = 60.0f;
+    b.seed = 5;
+    Shattered o;
+    shatterBox(pane, PhysMat::TemperedGlass, b, o);
+    check(o.crumb >= 0.008f && o.crumb <= 0.02f, "a crumb is about three thicknesses, m", o.crumb);
+    double area = 0.0, spread = 0.0, off = 0.0;
+    size_t n = 0;
+    for (const Shard& s : o.shards) {
+        std::vector<Crumb> k, far_;
+        shardCrumbs(s, o.crumb, 0.0f, k);
+        shardCrumbs(s, o.crumb, 1.0f, far_);
+        if (k.size() != far_.size()) { check(false, "as many lying about as in the pane", (double)far_.size()); return; }
+        n += k.size();
+        Vec3 c;
+        for (const Vec3& a : s.outline) c += a * (1.0f / (float)s.outline.size());
+        float r0 = 0.0f, r1 = 0.0f;
+        for (size_t i = 0; i < k.size(); ++i) {
+            area += 4.0 * k[i].half.x * k[i].half.y;
+            r0 = std::max(r0, length(k[i].at - c));
+            r1 = std::max(r1, length(far_[i].at - c));
+            off = std::max(off, (double)std::fabs(far_[i].at.z));
+        }
+        spread = std::max(spread, (double)(r1 / std::max(r0, 1.0e-3f)));
+    }
+    check(area > 0.65 * 0.8 && area < 0.8, "they fill the pane but for the cracks, m^2 of 0.8", area);
+    check(spread > 1.2 && spread < 2.6, "and lie wider than the clump was, times", spread);
+    check(off < 0.001, "flat, off the plane by m", off);
+    check(n > 2000 && n < 9000, "how many", (double)n);
+}
+
 int main() {
     testAddsUp();
+    testCrumbs();
     testGlass();
     testWood();
     std::printf(g_fail ? "\nFAILED (%d failures)\n" : "\nall good (%d failures)\n", g_fail);

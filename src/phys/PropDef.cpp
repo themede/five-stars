@@ -256,20 +256,21 @@ bool readShape(Words& w, const std::string& kind, PropShape& s) {
         if (!w.number(v)) { s.q = Quat::identity(); return true; }
         s.q.x = v;
         if (!w.number(s.q.y) || !w.number(s.q.z) || !w.number(s.q.w)) return false;
+        if (s.q.x * s.q.x + s.q.y * s.q.y + s.q.z * s.q.z + s.q.w * s.q.w < 1.0e-6f) return false;
         s.q = normalize(s.q);
         return true;
     };
-    if (kind == "box") { s.kind = PropShapeKind::Box; return w.vec(s.c) && w.vec(s.half) && turn(); }
-    if (kind == "sphere") { s.kind = PropShapeKind::Sphere; return w.vec(s.c) && w.number(s.radius); }
+    if (kind == "box") { s.kind = PropShapeKind::Box; return w.vec(s.c) && w.vec(s.half) && s.half.x > 0.0f && s.half.y > 0.0f && s.half.z > 0.0f && turn(); }
+    if (kind == "sphere") { s.kind = PropShapeKind::Sphere; return w.vec(s.c) && w.number(s.radius) && s.radius > 0.0f; }
     if (kind == "capsule") {
         s.kind = PropShapeKind::Capsule;
         s.half = Vec3();
-        return w.vec(s.c) && w.number(s.radius) && w.number(s.half.y) && turn();
+        return w.vec(s.c) && w.number(s.radius) && w.number(s.half.y) && s.radius > 0.0f && s.half.y >= 0.0f && turn();
     }
     if (kind == "hull") {
         s.kind = PropShapeKind::Hull;
         float n = 0.0f;
-        if (!w.number(n) || n < 4.0f || n > 64.0f) return false;
+        if (!w.number(n) || n < 4.0f || n > 64.0f || n != std::floor(n)) return false;
         s.points.resize((size_t)n);
         s.c = Vec3();
         for (Vec3& p : s.points) { if (!w.vec(p)) return false; s.c += p; }
@@ -330,7 +331,7 @@ bool propRead(const char* text, PropDef& out, std::string* error) {
         ++line;
         k = w.next();
         if (k.empty()) continue;
-        if (k == "prop") { out.name = w.next(); }
+        if (k == "prop") { out.name = w.next(); if (out.name.empty()) return fail("a prop wants a name"); }
         else if (k == "material") {
             const int m = physMaterialIndex(w.next().c_str());
             if (m < 0) return fail("no such material");
@@ -347,7 +348,7 @@ bool propRead(const char* text, PropDef& out, std::string* error) {
             PropPiece p;
             p.material = mat;
             float id = 0.0f;
-            if (!w.number(id)) return fail("a piece wants a number");
+            if (!w.number(id) || id != std::floor(id) || std::fabs(id) > 1.0e6f) return fail("a piece wants a whole number");
             if (pieceOf(std::to_string((int)id)) >= 0) return fail("two pieces with one number");
             p.name = w.next();
             PropShape s;
@@ -355,9 +356,8 @@ bool propRead(const char* text, PropDef& out, std::string* error) {
             p.shapes.push_back(s);
             for (std::string o = w.next(); !o.empty(); o = w.next()) {
                 if (o == "mass") {
-                    const std::string v = w.next();
-                    p.mass = v == "auto" ? 0.0f : (float)std::atof(v.c_str());
-                    if (v != "auto" && p.mass <= 0.0f) return fail("mass wants kg or auto");
+                    p.mass = 0.0f;
+                    if (!w.number(p.mass) ? w.next() != "auto" : p.mass <= 0.0f) return fail("mass wants kg or auto");
                 } else if (o == "material") {
                     const int m = physMaterialIndex(w.next().c_str());
                     if (m < 0) return fail("no such material");
@@ -396,14 +396,22 @@ bool propRead(const char* text, PropDef& out, std::string* error) {
             out.bonds.push_back(b);
         }
         else return fail("unknown word");
+        if (!w.next().empty()) return fail("something more after the end of the line");
     }
     if (out.pieces.empty()) return fail("no pieces");
     return true;
 }
 
+// Words in the text end at a blank.
+static std::string word(std::string s) {
+    for (char& c : s) if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '#') c = '_';
+    return s;
+}
+
 std::string propWrite(const PropDef& d) {
+    for (const PropPiece& p : d.pieces) if (p.shapes.empty()) return std::string();
     std::string s = "phys_break 1\n";
-    if (!d.name.empty()) s += "prop " + d.name + "\n";
+    if (!d.name.empty()) s += "prop " + word(d.name) + "\n";
     if (d.hollow > 0.0f) put(s, "hollow %.9g\n", d.hollow);
     if (d.leak > 0.0f) put(s, "leak %.9g\n", d.leak);
     for (const PropShape& h : d.shell) { s += "shell"; putShape(s, h); s += "\n"; }
@@ -412,7 +420,7 @@ std::string propWrite(const PropDef& d) {
         const PropPiece& p = d.pieces[i];
         if (p.material != mat) { mat = p.material; s += std::string("material ") + physMaterial(mat).name + "\n"; }
         put(s, "piece %d ", (int)i);
-        s += p.name.empty() ? "-" : p.name;
+        s += p.name.empty() ? "-" : word(p.name);
         putShape(s, p.shapes[0]);
         if (p.mass > 0.0f) put(s, " mass %.9g", p.mass); else s += " mass auto";
         if (p.laminated) s += " laminated";
@@ -456,6 +464,12 @@ int propCheck(const PropDef& d, std::vector<std::string>* said, float meshVolume
     };
     const int n = (int)d.pieces.size();
     if (!n) say("no pieces");
+    for (int i = 0; i < n; ++i)
+        for (const PropShape& s : d.pieces[(size_t)i].shapes) {
+            float sum = s.c.x + s.c.y + s.c.z + s.half.x + s.half.y + s.half.z + s.radius + s.q.x + s.q.y + s.q.z + s.q.w + d.pieces[(size_t)i].mass;
+            for (const Vec3& p : s.points) sum += p.x + p.y + p.z;
+            if (!std::isfinite(sum)) { say("piece %d (%s) has a number that is none", i, d.pieces[(size_t)i].name.c_str()); return bad; }
+        }
     float volume = 0.0f;
     for (int i = 0; i < n; ++i) {
         const PropPiece& p = d.pieces[(size_t)i];

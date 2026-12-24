@@ -107,7 +107,7 @@ struct World {
         worst = std::max(worst, bw.stats().ms);
         spent += bw.stats().ms;
         ++steps;
-        static const char* k[] = { "gone", "bent", "broken", "cracked", "held", "cleared" };
+        static const char* k[] = { "gone", "bent", "broken", "cracked", "held", "cleared", "pierced" };
         for (const BreakEvent& e : bw.events) ++happened[k[e.kind]];
         bw.events.clear();
     }
