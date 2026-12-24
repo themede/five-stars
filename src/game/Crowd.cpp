@@ -896,17 +896,6 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN) {
     return worst;
 }
 
-// A walk into a crate is a stop. A jog or a sprint into one has to run the
-// balance race: the wall hands back the cancelled inward speed as an impulse
-// along the contact normal, and Knockdown decides stagger vs pavement.
-void Crowd::impactWall(Character& body, Knockdown& fall, float height,
-                       float into, const Vec3& n) {
-    if (!(into >= 1.95f)) return;
-    if (fall.grounded() || fall.phase() == FallPhase::Falling) return;
-    const float J = body.mass() * into * 0.40f;
-    fall.hit(body, n * J, height);
-}
-
 // A walk into somebody is a shoulder, not a ghost. The shove is the
 // cancelled close; the look is who just hit you; the stagger only
 // starts once it is a jog. A sprint is still a tackle.
@@ -930,7 +919,7 @@ void Crowd::bowlInto(Character& hitter, float hitterMass,
         victimActor->glanceT = std::max(victimActor->glanceT, 0.85f + 0.55f * saturate(closing / 3.0f));
     }
     hitter.addImpulse(n * (-closing * 0.35f));
-    victimFall.hit(victim, n * (closing * hitterMass * 0.55f), victimChest);
+    victimFall.bumped(victim, n * (closing * hitterMass * 0.55f), victimChest);
 }
 
 // A car is a solid, standing or moving, and it is the same solid for the
@@ -951,7 +940,7 @@ void Crowd::bowlInto(Character& hitter, float hitterMass,
 //  * the body is already lying in the road: it is under the bumper line, and
 //    the car goes over it rather than bulldozing it down the street in front
 //    of the grille. The wheels are what it feels, once per pass.
-void Crowd::meetCars(Character& body, float radius, float height, Knockdown* fall,
+void Crowd::meetCars(Character& body, float radius, Knockdown* fall,
                      int entity, Actor* actor, float dt, float& hitT) {
     if (!m_city.cars) return;
     // Kept clear beyond the radius, so the next frame of a creeping car is
@@ -1010,7 +999,9 @@ void Crowd::meetCars(Character& body, float radius, float height, Knockdown* fal
             hitT = 0.5f;
             ++m_carHits;
         } else if (t.walkingIn > 1.95f && t.arriving < 0.5f && !lying) {
-            impactWall(body, *fall, height * 0.70f, t.walkingIn, t.normal);
+            // They ran into it. A wall like any other: Knockdown::slam.
+            fall->slam(body, t.walkingIn, t.normal);
+            if (entity == 0 && t.walkingIn > m_playerInto) { m_playerInto = t.walkingIn; m_playerWall = t.normal; }
             hitT = 0.5f;
         } else if (actor && t.arriving > 0.25f) {
             // A bumper nosing into your legs gets a look, and a step back.
@@ -1096,19 +1087,19 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
     for (Actor& a : m_actors) {
         Vec3 n;
         const float into = pushOutOfWorld(a.ctrl, a.radius, &n);
-        impactWall(a.ctrl, a.fall, a.phys.height * 0.70f, into, n);
-        meetCars(a.ctrl, a.radius, a.phys.height, &a.fall, a.entity, &a, dt, a.carHitT);
+        a.fall.slam(a.ctrl, into, n);
+        meetCars(a.ctrl, a.radius, &a.fall, a.entity, &a, dt, a.carHitT);
         pushOutOfRoad(a);
     }
     {
         Vec3 n;
-        const float into = pushOutOfWorld(player, playerRadius, &n);
-        if (playerFall)
-            impactWall(player, *playerFall, player.physique().height * 0.70f, into, n);
+        m_playerInto = pushOutOfWorld(player, playerRadius, &n);
+        m_playerWall = n;
+        if (playerFall) playerFall->slam(player, m_playerInto, n);
         // Entity 0. Their own car says so through its rider; any other car is
         // nothing to a body that is sitting in one.
         if (!m_playerAboard)
-            meetCars(player, playerRadius, player.physique().height, playerFall, 0,
+            meetCars(player, playerRadius, playerFall, 0,
                      nullptr, dt, m_playerCarHitT);
     }
 }
@@ -1189,13 +1180,14 @@ void Crowd::animate(float dt) {
                 a.loco.setLook(look);
             }
             a.loco.update(a.ctrl.state(), dt, a.pose);
+            a.fall.handOver(dt, a.ctrl, a.pose);
             a.under.walk(dt, m_floor, a.entity, a.ctrl.state(), a.loco, a.pose);
             float met = 0.0f;
             if (a.under.consumeTrip(met)) a.fall.trip(a.ctrl, met);
             Locomotion::Snag sn;
             while (a.loco.consumeSnag(sn)) {
-                if (!a.fall.active())
-                    a.fall.trip(a.ctrl, clampf(sn.rise / 0.22f, 0.35f, 1.15f));
+                if (!a.fall.active() && a.fall.stumble(a.ctrl, sn.rise) == HitResult::Stagger)
+                    a.loco.absorbLand(a.ctrl.recover());
             }
             if (!a.fall.active() && a.ctrl.slideExcess() > 3.60f &&
                 a.ctrl.traction() < 0.62f)
