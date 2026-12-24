@@ -8,7 +8,15 @@
 // Pictures of <name> go to build\forge\look\textures\<name>\, the sheet of a
 // run over several materials to build\forge\look\textures\sheet.png.
 #pragma once
+// windows.h (forge.cpp has it) makes `near` and `far` empty words. Materials are
+// written without knowing that, so the two are put aside while they are read.
+#pragma push_macro("near")
+#pragma push_macro("far")
+#undef near
+#undef far
 #include "../lib/materials.h"
+#pragma pop_macro("far")
+#pragma pop_macro("near")
 #include "tex_pictures.h"
 #include "tex_store.h"
 #include "tex_scene.h"
