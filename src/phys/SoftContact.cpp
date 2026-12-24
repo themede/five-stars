@@ -1060,6 +1060,7 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
             a.m_contactLoss += p.loss;
             ++a.m_contactCount;
             ++a.m_touching;
+            have = -1;      // old depth coming out has moved it: the next contact must not push that far again
         };
         auto bodyGrip = [&](RigidBody& rb, const Vec3& at) {
             Grip g;

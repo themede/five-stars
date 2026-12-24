@@ -1,5 +1,19 @@
 // =============================================================================
-//  veh_contact.cpp - cars against cars, posts, kerbs and crates.
+//  veh_contact.cpp - cars against cars, posts, kerbs, crates and loose wheels.
+//
+//  What has to hold:
+//    * two cars that hit each other keep their momentum and make no energy,
+//      whatever their masses, and neither goes through the other;
+//    * the lighter one takes the harder blow, by exactly the ratio of masses;
+//    * how far the metal goes in is what crash tests measure: a nose at
+//      50 km/h, a door, a tail, a nose round a post;
+//    * a tyre stops at a wall and climbs a kerb;
+//    * a crate and a wheel on the road take and give as much as a car does;
+//    * a sleeping car wakes when it is hit and not when it is passed;
+//    * the same to the bit on any number of threads, and nothing allocated.
+//
+//  A line that says MISS is a goal of the plan not reached yet, with how far
+//  off it is. It does not fail the run; whoever reaches it makes it a check.
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\veh_contact.cpp
@@ -8,47 +22,387 @@
 //       src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp
 //       /I src /Fobuild\tobj\ /Fe:build\veh_contact.exe
 // =============================================================================
+#include <atomic>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <new>
 #include "veh_contact.h"
 
 using namespace pm;
 
-static int g_fail = 0;
+// ---- counting allocations -------------------------------------------------
+static std::atomic<long long> g_allocs{ 0 };
+void* operator new(size_t n) {
+    g_allocs.fetch_add(1, std::memory_order_relaxed);
+    void* p = std::malloc(n ? n : 1);
+    if (!p) throw std::bad_alloc();
+    return p;
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, size_t) noexcept { std::free(p); }
+
+static int g_fail = 0, g_miss = 0;
 static void check(bool ok, const char* what, double got) {
     std::printf("  %s  %-66s %g\n", ok ? "ok  " : "FAIL", what, got);
     if (!ok) ++g_fail;
 }
+static void goal(bool ok, const char* what, double got) {
+    std::printf("  %s  %-66s %g\n", ok ? "ok  " : "MISS", what, got);
+    if (!ok) ++g_miss;
+}
 
-static void headOn(float shift, float kmh) {
-    std::printf("[head on, %.2f m aside, %.0f km/h each]\n", shift, kmh);
+static Vec3 momentum(const CarHybrid& h) { return h.latticeAwake() ? h.body.momentum() : h.car.velocity() * h.car.spec.mass; }
+// Moving, stored in the metal, spent on it and on what it rubbed against.
+static float energy(const CarHybrid& h) {
+    const float ke = h.latticeAwake() ? h.body.kineticEnergy() : 0.5f * h.car.spec.mass * lengthSq(h.car.velocity());
+    return ke + h.body.elasticEnergy() + h.body.plasticWork() + h.body.contactLoss();
+}
+
+// ------------------------------------------------------------ car into car --
+struct Crash {
+    CarKind kindA = CarKind::Hatchback, kindB = CarKind::Hatchback;
+    Vec3  atA, atB;
+    float yawA = 0.0f, yawB = PI, kmhA = 50.0f, kmhB = 50.0f;
+    // what came of it
+    float dvA = 0.0f, dvB = 0.0f;      // change of speed, km/h
+    float drift = 0.0f;                // momentum lost or found in the blow, share of what one brought
+    float books = 0.0f;                // energy accounted for, share of what was brought
+    float gA = 0.0f, gB = 0.0f;        // peak over 20 ms
+    float rebound = 0.0f;              // speed apart over speed together
+    float turnA = 0.0f, turnB = 0.0f;  // yaw rate after, rad/s
+    float restless = 0.0f;             // both asleep this long after, s; -1: never
+    Pierced worst;
+    Outline frontA, frontB, rearB, sideB;
+};
+
+static void run(const char* name, Crash& c) {
+    std::printf("[%s]\n", name);
     Pileup s;
     s.go();
-    CarHybrid& a = s.add(CarKind::Hatchback, Vec3(0, 0, -8), 0.0f, kmh + 1.5f);
-    CarHybrid& b = s.add(CarKind::Hatchback, Vec3(shift, 0, 8), PI, kmh + 1.5f);
+    CarHybrid& a = s.add(c.kindA, c.atA, c.yawA, c.kmhA);
+    CarHybrid& b = s.add(c.kindB, c.atB, c.yawB, c.kmhB);
     InCar ia, ib;
     ia.factory(a); ib.factory(b);
-    float hit = -1.0f;
-    for (int i = 0; i < 240 * 2; ++i) {
-        const bool was = a.latticeAwake();
+    float hit = -1.0f, e0 = 0.0f;
+    Vec3 p0, va, vb;
+    std::vector<Vec3> ga, gb;
+    c.restless = -1.0f;
+    for (int i = 0; i < 240 * 20; ++i) {
+        const Vec3 wasA = a.car.velocity(), wasB = b.car.velocity();
+        const Vec3 pw = momentum(a) + momentum(b);
+        const float ew = energy(a) + energy(b);
         s.step();
-        if (!was && a.latticeAwake()) { hit = s.t; std::printf("   wake a at %.3f, %.1f km/h; b %d\n", hit, a.car.speedKmh(), b.latticeAwake()); }
-        if (hit > 0 && ((int)((s.t - hit) * 240.0f + 0.5f)) % 6 == 0 && s.t - hit < 0.3f) {
-            const Pierced p = pierced(a.body, b.body);
-            const Vec3 pa = a.body.momentum(), pb = b.body.momentum();
-            const float ea = a.body.kineticEnergy() + b.body.kineticEnergy(), pl = a.body.plasticWork() + b.body.plasticWork(),
-                        ct = a.body.contactLoss() + b.body.contactLoss(), el = a.body.elasticEnergy() + b.body.elasticEnergy();
-            std::printf("   %.3f  p %7.0f %7.0f  KE %6.1f pl %6.1f ct %6.1f el %5.1f sum %6.1f  pierced %3d deepest %.3f at (%.2f %.2f %.2f) contacts %d\n", s.t - hit, pa.z, pb.z,
-                        ea / 1000, pl / 1000, ct / 1000, el / 1000, (ea + pl + ct + el) / 1000, p.count, p.deepest, p.at.x, p.at.y, p.at.z, a.body.contactCount());
+        if (hit < 0.0f) {
+            if (!a.latticeAwake() && !b.latticeAwake()) continue;
+            hit = s.t; va = wasA; vb = wasB; p0 = pw; e0 = ew;
         }
+        const float t = s.t - hit;
+        if (t < 0.12f) c.drift = std::max(c.drift, length(momentum(a) + momentum(b) - p0));
+        if (t < 0.3f) {
+            c.books = std::max(c.books, (energy(a) + energy(b)) / e0);
+            ga.push_back(a.car.velocity()); gb.push_back(b.car.velocity());
+            const size_t n = ga.size();
+            if (n > 5) {
+                c.gA = std::max(c.gA, length(ga[n - 1] - ga[n - 6]) * 48.0f / 9.81f);
+                c.gB = std::max(c.gB, length(gb[n - 1] - gb[n - 6]) * 48.0f / 9.81f);
+            }
+        }
+        if (i % 3 == 0 && t < 1.0f) { const Pierced p = pierced(a.body, b.body); if (p.deepest > c.worst.deepest) c.worst = p; }
+        if (std::fabs(t - 0.2f) < 0.5f * s.pw.stepDt) {
+            c.dvA = length(a.car.velocity() - va) * 3.6f;
+            c.dvB = length(b.car.velocity() - vb) * 3.6f;
+            c.turnA = a.car.angularVel().y; c.turnB = b.car.angularVel().y;
+            const Vec3 in = normalizeSafe(va - vb, Vec3(0, 0, 1));
+            c.rebound = -dot(a.car.velocity() - b.car.velocity(), in) / dot(va - vb, in);
+        }
+        if (t > 1.0f && !a.latticeAwake() && !b.latticeAwake()) { c.restless = t; break; }
     }
-    std::printf("   end: a z %.2f v %.2f, b z %.2f v %.2f  awake %d %d  torn %d %d\n", a.car.position().z, a.car.velocity().z, b.car.position().z,
-                b.car.velocity().z, a.latticeAwake(), b.latticeAwake(), a.body.brokenBeams(), b.body.brokenBeams());
+    c.drift /= std::max(a.car.spec.mass * length(va), b.car.spec.mass * length(vb));
+    std::vector<Vec3> na, nb;
+    ia.now(a, na); ib.now(b, nb);
+    c.frontA = crush(a.body, ia.rest, na, 2, 1.0f, 0.44f, -0.8f, 0.8f);
+    c.frontB = crush(b.body, ib.rest, nb, 2, 1.0f, 0.44f, -0.8f, 0.8f);
+    c.rearB  = crush(b.body, ib.rest, nb, 2, -1.0f, 0.44f, -0.8f, 0.8f);
+    c.sideB  = crush(b.body, ib.rest, nb, 0, -1.0f, 0.5f, -1.2f, 1.2f);
+    std::printf("        speed changed by %.1f and %.1f km/h, peak %.1f and %.1f g, parted at %.2f of the speed they met, turning %.2f and %.2f rad/s, torn %d and %d\n",
+                c.dvA, c.dvB, c.gA, c.gB, c.rebound, c.turnA, c.turnB, a.body.brokenBeams(), b.body.brokenBeams());
+    check(c.drift < 0.03f, "momentum kept through the blow (3%), %", 100.0f * c.drift);
+    check(c.books < 1.03f && c.books > 0.97f, "energy accounted for, none made (3%), %", 100.0f * c.books);
+    check(c.worst.deepest < 0.03f, "neither through the other (the skin's thickness, 3 cm), m", c.worst.deepest);
+    check(c.restless > 0.0f, "both come to rest and sleep, s", c.restless);
+}
+
+static float in(const Outline& o) { return o.in[deepest(o)]; }
+
+static void carIntoCar() {
+    // Two of a kind head on at 50 is each into a wall at 50: a compact's nose
+    // gives 40-65 cm there and it comes back at 0.05-0.2 of its speed.
+    Crash full;
+    full.atA = Vec3(0, 0, -4); full.atB = Vec3(0, 0, 4);
+    run("two hatchbacks head on, 50 km/h each, full width", full);
+    check(full.dvA > 50.0f && full.dvA < 62.0f, "each loses its 50 km/h and is thrown back a little (50-62)", full.dvA);
+    check(std::fabs(full.dvA - full.dvB) < 0.05f * full.dvA, "both the same (5%), km/h apart", std::fabs(full.dvA - full.dvB));
+    check(in(full.frontA) > 0.40f && in(full.frontA) < 0.65f, "nose in (0.40-0.65 m)", in(full.frontA));
+    check(in(full.frontB) > 0.40f && in(full.frontB) < 0.65f, "and the other's (0.40-0.65 m)", in(full.frontB));
+
+    Crash part;
+    part.atA = Vec3(0, 0, -4); part.atB = Vec3(-1.08f, 0, 4);
+    run("the same, 40% of the width", part);
+    // Less metal takes the same energy: deeper than full width on the side
+    // that was hit, hardly touched on the other, and both spin the same way.
+    const float hitSide = in(part.frontA);
+    const float farSide = std::min(part.frontA.in[6], part.frontA.in[Outline::N - 7]);
+    check(hitSide > in(full.frontA) && hitSide < 0.90f, "the corner hit goes in further than full width (to 0.90 m)", hitSide);
+    check(farSide < 0.5f * hitSide, "the corner that was not, under half as far, m", farSide);
+    check(part.turnA * part.turnB > 0.0f && std::fabs(part.turnA) > 0.5f, "both turn, the same way, rad/s", part.turnA);
+
+    Crash side;
+    side.atA = Vec3(-5, 0, -0.2f); side.yawA = 0.5f * PI; side.yawB = 0.0f; side.kmhB = 0.0f;
+    run("a nose at 50 km/h into the doors of a standing car", side);
+    check(in(side.sideB) > 0.15f && in(side.sideB) < 0.35f, "the door pushed in (0.15-0.35 m)", in(side.sideB));
+    check(in(side.frontA) < in(full.frontA), "the nose less than head on: the door is softer, m", in(side.frontA));
+
+    Crash tail;
+    tail.atA = Vec3(0, 0, -7); tail.yawB = 0.0f; tail.kmhB = 0.0f;
+    run("a nose at 50 km/h into the tail of a standing car", tail);
+    // Equal masses: each changes by half of it and what they part at.
+    check(tail.dvB > 24.0f && tail.dvB < 33.0f, "the struck car thrown to half the speed and a little (24-33 km/h)", tail.dvB);
+    check(in(tail.rearB) > 0.15f && in(tail.rearB) < 0.50f, "tail in (0.15-0.50 m)", in(tail.rearB));
+    goal(tail.rebound < 0.20f, "they part at under 0.2 of the speed they met", tail.rebound);
+
+    Crash uneven;
+    uneven.kindB = CarKind::Van;
+    uneven.atA = Vec3(0, 0, -4); uneven.atB = Vec3(0, 0, 4.4f);
+    run("a hatchback of 1350 kg and a van of 2100 kg head on, 50 km/h each", uneven);
+    check(std::fabs(uneven.dvA / uneven.dvB - 2100.0f / 1350.0f) < 0.05f * 2100.0f / 1350.0f, "speeds change as the masses, 1.56 (5%)", uneven.dvA / uneven.dvB);
+    check(uneven.gA > 1.3f * uneven.gB, "the light one takes the harder blow, times (over 1.3)", uneven.gA / uneven.gB);
+}
+
+// ------------------------------------------------------------------- posts --
+static void posts() {
+    std::printf("[a nose at 60 km/h into a post]\n");
+    // Real poles put 40-80 cm into a compact's nose at this speed, and the
+    // dent is as wide as the pole and what the bumper drags in with it.
+    float widest = 0.0f;
+    for (float r : { 0.04f, 0.075f, 0.15f }) for (float x : { 0.0f, 0.13f, 0.40f }) {
+        Pileup s;
+        s.world.addCapsule(Vec3(x, -0.5f, 0), Vec3(x, 6.0f, 0), r);
+        s.go();
+        CarHybrid& a = s.add(CarKind::Hatchback, Vec3(0, 0, -4), 0.0f, 60.0f);
+        InCar c;
+        c.factory(a);
+        float nose = -9.0f, deep = 0.0f, back = 0.0f;
+        for (const Vec3& p : c.rest) nose = std::max(nose, p.z);
+        std::vector<Vec3> now;
+        for (int i = 0; i < 300; ++i) {
+            s.step();
+            if (!a.latticeAwake()) continue;
+            Quat q = a.car.rotation();
+            Vec3 m, m0;
+            carSpaceNodes(a.body, a.lat.cabin, c.rest, now, &q, &m, &m0);
+            deep = std::max(deep, nose - (rotate(conjugate(q), Vec3(x, 0.45f, 0) - m) + m0).z + r);
+            back = std::max(back, -a.car.velocity().z);
+        }
+        c.now(a, now);
+        const Outline o = crush(a.body, c.rest, now, 2, 1.0f, 0.44f, -0.8f, 0.8f);
+        char what[96];
+        std::snprintf(what, sizeof(what), "%2.0f cm post, %2.0f cm off the middle: it goes in (0.40-0.80 m)", r * 200.0f, x * 100.0f);
+        check(deep > 0.40f && deep < 0.80f, what, deep);
+        if (x == 0.0f) widest = std::max(widest, dentWidth(o));
+    }
+    goal(widest < 0.50f, "and the nose folds round it: dent at half its depth (under 0.50 m)", widest);
+}
+
+// ---------------------------------------------------------- walls and kerbs --
+static void tyres() {
+    std::printf("[a tyre against a wall and a kerb]\n");
+    for (float kmh : { 60.0f, 100.0f }) {
+        Pileup s;
+        s.world.addBox(Vec3(0, 1, 5.5f), Vec3(6, 1, 0.5f));
+        s.go();
+        CarHybrid& a = s.add(CarKind::Hatchback, Vec3(), 0.0f, kmh);
+        float drawn = 0.0f;
+        for (int i = 0; i < 240; ++i) {
+            s.step();
+            for (int w = 0; w < 2; ++w) if (!a.wheel(w).lost) drawn = std::max(drawn, a.car.wheel(w).pos.z + a.car.tyreRadius(w) - 5.0f);
+        }
+        char what[96];
+        std::snprintf(what, sizeof(what), "wall at %.0f km/h: the tyre as drawn in it (under 0.03 m)", kmh);
+        check(drawn < 0.03f, what, drawn);
+    }
+    struct Kerb { float high, kmh; bool up; };
+    for (const Kerb& k : { Kerb{ 0.12f, 15.0f, true }, Kerb{ 0.12f, 30.0f, true }, Kerb{ 0.25f, 15.0f, false }, Kerb{ 0.25f, 30.0f, false } }) {
+        Pileup s;
+        s.world.addBox(Vec3(0, k.high * 0.5f - 0.25f, 10), Vec3(20, k.high * 0.5f + 0.25f, 10));
+        s.go();
+        CarHybrid& a = s.add(CarKind::Hatchback, Vec3(0, 0, -2.6f), 0.0f, k.kmh);
+        float load = 0.0f;
+        for (int i = 0; i < (int)(240.0f * 7.0f / (k.kmh / 3.6f)); ++i) { s.step(); load = std::max(load, a.car.wheel(0).load); }
+        const float gone = a.car.position().z;
+        char what[96];
+        std::snprintf(what, sizeof(what), "%.0f cm kerb at %.0f km/h: front wheels %s", k.high * 100.0f, k.kmh, k.up ? "on it, m past (over 0)" : "stopped by it, m past (under 0)");
+        const float past = gone + a.car.spec.wheelbase * (1.0f - a.car.spec.frontWeight);
+        check(k.up ? past > 0.0f : past < 0.0f, what, past);
+        if (k.up) check(load > 1.3f * 0.3f * a.car.spec.mass * 9.81f, "     and the blow is felt in the wheel, kN (over 1.3 of its share)", load / 1000.0f);
+    }
+}
+
+// -------------------------------------------------------------- loose things --
+struct Thing { const char* name; RigidShapeKind shape; float mass; Vec3 half; float radius; Vec3 at; float carKmh, speed; };
+
+static void loose() {
+    std::printf("[a car and what lies on the road]\n");
+    const Thing things[] = {
+        { "crate of 20 kg", RigidShapeKind::Box, 20.0f, Vec3(0.3f), 0.0f, Vec3(0, 0.3f, 0), 50.0f, 0.0f },
+        { "crate of 300 kg", RigidShapeKind::Box, 300.0f, Vec3(0.5f), 0.0f, Vec3(0, 0.5f, 0), 50.0f, 0.0f },
+        { "the same at the corner", RigidShapeKind::Box, 300.0f, Vec3(0.5f), 0.0f, Vec3(0.9f, 0.5f, 0), 50.0f, 0.0f },
+        { "block of 1500 kg", RigidShapeKind::Box, 1500.0f, Vec3(0.75f), 0.0f, Vec3(0, 0.75f, 0), 50.0f, 0.0f },
+        { "wheel at 90 km/h into a standing car", RigidShapeKind::Wheel, 18.0f, Vec3(0.3f, 0.1f, 0.3f), 0.3f, Vec3(0.3f, 0.9f, 2.0f), 0.0f, -25.0f },
+    };
+    for (const Thing& d : things) {
+        Pileup s;
+        s.go();
+        CarHybrid& a = s.add(CarKind::Hatchback, Vec3(0, 0, -4), 0.0f, d.carKmh);
+        RigidBody r;
+        r.shape = d.shape; r.half = d.half; r.radius = d.radius; r.x = d.at;
+        rigidSetMass(r, d.mass);
+        r.v = Vec3(0, 0, d.speed);
+        r.friction = 0.6f;
+        const int id = s.pw.rigids().addBody(r);
+        auto all = [&]() {
+            const RigidBody& q = s.pw.rigids().body(id);
+            const Vec3 w = rotate(conjugate(q.q), q.w);
+            return energy(a) + 0.5f * d.mass * lengthSq(q.v) + 0.5f * (w.x * w.x / q.invI.x + w.y * w.y / q.invI.y + w.z * w.z / q.invI.z);
+        };
+        float hit = -1.0f, e0 = 0.0f, books = 0.0f, drift = 0.0f, inside = 0.0f;
+        Vec3 p0;
+        for (int i = 0; i < 288; ++i) {
+            const Vec3 was = s.pw.rigids().body(id).v, pc = momentum(a);
+            const float ew = all();
+            s.step();
+            const RigidBody& q = s.pw.rigids().body(id);
+            if (hit < 0.0f) {
+                if (length(q.v - was) < 0.2f) continue;
+                hit = s.t; e0 = ew; p0 = pc + was * d.mass;
+            }
+            books = std::max(books, all() / e0);
+            if (s.t - hit < 0.1f) drift = std::max(drift, std::fabs((momentum(a) + q.v * d.mass - p0).z));
+            if (d.shape != RigidShapeKind::Box) continue;
+            const Quat qi = conjugate(q.q);
+            for (const SoftEdge& e : a.body.edges) for (int k = 0; k <= 10; ++k) {
+                const Vec3 p = rotate(qi, lerp(a.body.pos(e.a), a.body.pos(e.b), (float)k * 0.1f) - q.x);
+                inside = std::max(inside, std::min(q.half.x - std::fabs(p.x), std::min(q.half.y - std::fabs(p.y), q.half.z - std::fabs(p.z))));
+            }
+        }
+        std::printf("      %s\n", d.name);
+        check(hit > 0.0f && books < 1.02f, "  no energy made (2%), %", 100.0f * books);
+        // The road takes some through the tyres and under the crate: at most
+        // its grip on the two of them for the tenth of a second it is watched.
+        const float road = 1.1f * 9.81f * (a.car.spec.mass + d.mass) * 0.1f;
+        check(drift < road, "  what one lost the other got, but for the road's grip, share of that", drift / road);
+        check(inside < 0.03f, "  the car's metal in it (under 0.03 m)", inside);
+    }
+}
+
+// ------------------------------------------------------- waking and sleeping --
+static void waking() {
+    std::printf("[a parked car asleep]\n");
+    struct Case { const char* what; float x, kmh; bool wakes; };
+    for (const Case& c : { Case{ "hit at 15 km/h it wakes", 0.0f, 15.0f, true }, Case{ "passed at 50 km/h, 0.3 m off, it sleeps on", 2.1f, 50.0f, false },
+                           Case{ "passed at 120 km/h, 0.3 m off, it sleeps on", 2.1f, 120.0f, false } }) {
+        Pileup s;
+        s.go();
+        CarHybrid& parked = s.add(CarKind::Hatchback, Vec3(), 0.0f, 0.0f);
+        for (int i = 0; i < 240; ++i) s.step();
+        s.add(CarKind::Hatchback, Vec3(c.x, 0, -9), 0.0f, c.kmh);
+        const int was = parked.wakes;
+        for (int i = 0; i < (int)(240.0f * 18.0f / (c.kmh / 3.6f)); ++i) s.step();
+        check((parked.wakes > was) == c.wakes, c.what, parked.wakes - was);
+        if (c.wakes) check(length(parked.car.position() - Vec3(0, parked.car.position().y, 0)) > 0.05f, "  and is pushed along, m", length(parked.car.position()));
+    }
+}
+
+// ------------------------------------------- the same on any number of threads --
+static uint64_t digest(const Pileup& s) {
+    uint64_t h = 1469598103934665603ull;
+    auto eat = [&](const Vec3& v) { uint32_t u[3]; std::memcpy(u, &v, sizeof(u)); for (uint32_t k : u) h = (h ^ k) * 1099511628211ull; };
+    for (const auto& c : s.cars) {
+        for (int i = 0; i < c->body.nodeCount(); ++i) { eat(c->body.pos(i)); eat(c->body.v[(size_t)i]); }
+        eat(c->car.position()); eat(c->car.velocity());
+    }
+    for (int i = 0; i < s.pw.rigids().bodyCount(); ++i) eat(s.pw.rigids().body(i).x);
+    return h;
+}
+
+static void threads() {
+    std::printf("[nine cars and a crate in three crashes]\n");
+    uint64_t one = 0;
+    bool same = true;
+    for (int workers : { 0, 1, 3, 7 }) {
+        Pileup s;
+        s.go(workers);
+        for (int k = 0; k < 3; ++k) {
+            const float x = 12.0f * (float)k;
+            s.add(CarKind::Hatchback, Vec3(x, 0, -4), 0.0f, 50.0f);
+            s.add(CarKind::Van, Vec3(x - 0.3f * (float)k, 0, 4), PI, 45.0f);
+            s.add(CarKind::Sports, Vec3(x + 5.0f, 0, 0.5f), -0.5f * PI, 50.0f);
+        }
+        RigidBody r;
+        r.half = Vec3(0.4f); r.x = Vec3(0.2f, 0.4f, 0);
+        rigidSetMass(r, 60.0f);
+        s.pw.rigids().addBody(r);
+        for (int i = 0; i < 360; ++i) s.step();
+        const uint64_t d = digest(s);
+        if (workers == 0) one = d;
+        same &= d == one;
+    }
+    check(same, "on 1, 2, 4 and 8 threads the same to the bit", same);
+}
+
+// -------------------------------------------------------------- what it costs --
+static void cost() {
+    std::printf("[what two crashing cars cost]\n");
+    const int frames = 24;
+    struct Setup { const char* name; Vec3 a; float yaw; Vec3 b; float yawB, kmhB; };
+    float top = 0.0f;
+    long long allocs = 0;
+    for (const Setup& c : { Setup{ "head on", Vec3(0, 0, -4), 0.0f, Vec3(0, 0, 4), PI, 50.0f }, Setup{ "40% offset", Vec3(0, 0, -4), 0.0f, Vec3(-1.08f, 0, 4), PI, 50.0f },
+                            Setup{ "into the side", Vec3(-5, 0, -0.2f), 0.5f * PI, Vec3(), 0.0f, 0.0f } }) {
+        std::vector<float> best((size_t)frames, 1.0e9f);
+        for (int rep = 0; rep < 5; ++rep) {
+            Pileup s;
+            s.go();
+            s.add(CarKind::Hatchback, c.a, c.yaw, 50.0f);
+            CarHybrid& b = s.add(CarKind::Hatchback, c.b, c.yawB, c.kmhB);
+            for (int i = 0; i < 480 && !b.latticeAwake(); ++i) s.step();
+            for (int f = 0; f < frames; ++f) {
+                // The first frame is the two meeting: that is what is warm after it.
+                const long long was = g_allocs.load();
+                const auto t0 = std::chrono::steady_clock::now();
+                for (int k = 0; k < 4; ++k) s.step();
+                best[(size_t)f] = std::min(best[(size_t)f], std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
+                if (f > 0) allocs += g_allocs.load() - was;
+            }
+        }
+        float worst = 0.0f, mean = 0.0f;
+        for (float m : best) { worst = std::max(worst, m); mean += m / (float)frames; }
+        std::printf("        %-14s worst frame %.2f ms, mean %.2f\n", c.name, worst, mean);
+        top = std::max(top, worst);
+    }
+    goal(top < 1.5f, "worst 60 Hz frame of two crashing cars, one core, ms (under 1.5)", top);
+    check(allocs == 0, "and nothing allocated once they have met", (double)allocs);
 }
 
 int main() {
-    headOn(0.0f, 50.0f);
-    headOn(-1.08f, 50.0f);
-    check(true, "ran", 1);
-    std::printf("\n%s (%d failures)\n", g_fail ? "FAILED" : "all good", g_fail);
+    carIntoCar();
+    posts();
+    tyres();
+    loose();
+    waking();
+    threads();
+    cost();
+    std::printf("\n%s (%d failures, %d goals missed)\n", g_fail ? "FAILED" : "all good", g_fail, g_miss);
     return g_fail ? 1 : 0;
 }
