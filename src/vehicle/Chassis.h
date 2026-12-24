@@ -2,8 +2,8 @@
 //  Chassis.h - the car itself: suspension, tyres, steering, brakes, aero and
 //              the rigid body they all push on.
 //
-//  Drivetrain.h stops at the driven axle. This is everything around it: four
-//  wheels on springs, a Pacejka shaped tyre at each contact patch, and a six
+//  Drivetrain.h stops at the driven axle. This is everything around it: one to
+//  six axles on springs, a Pacejka shaped tyre at each contact patch, and a six
 //  degree of freedom body that every force is applied to AT THE POINT WHERE IT
 //  REALLY ACTS. Weight transfer, body roll, understeer on turn in, wheelspin
 //  out of a corner, a handbrake slide and a hull that floats then floods are
@@ -22,11 +22,16 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <memory>
 #include <vector>
 #include "Drivetrain.h"
 
 namespace pm {
 
+struct VehicleDef;
+
+// A car's four. Anything may have more: Vehicle::wheelCount() of them, station
+// 2a the left end of axle a and 2a + 1 the right.
 enum WheelId { WheelFL = 0, WheelFR, WheelRL, WheelRR, WheelCount };
 inline bool wheelIsFront(int i) { return i < WheelRL; }
 inline bool wheelIsLeft(int i)  { return (i & 1) == 0; }
@@ -67,6 +72,35 @@ struct TyreSpec {
     float relaxLat   = 0.45f;   // relaxation length, m: lateral force needs
                                 // rolling distance to build, not just time
     float rollResist = 0.014f;
+};
+
+// ------------------------------------------------------------------ axle ----
+// One axle as the chassis runs it. A car's two are filled from its ChassisSpec,
+// anybody else's from its VehicleDef, and from there on nothing asks which.
+struct ChassisAxle {
+    float z = 0.0f;            // from the centre of mass, + forward
+    float track = 1.55f;
+    TyreSpec tyre;             // what one station rolls on: a dual pair is one tyre here
+    bool  dual = false;
+    bool  driven = false;
+    float steer = 0.0f;        // share of the front wheels' angle, - the other way
+    float steerArm = 2.6f;     // m to the line the vehicle turns about
+    float brake = 0.0f;        // share of the whole brake torque
+    float hand = 0.0f;         // ... and of the parking brake's
+    // Axles of one number hang on one balancer (or one air line) and share what
+    // stands on them, whatever the road does under each.
+    int   bogie = 0;
+    float even = 0.0f;         // how well: 0 each on its own spring, 1 perfectly
+
+    float restLength = 0.34f;  // spring length at full droop, m
+    float travel = 0.22f;      // compression where the bump stop starts
+    float droop = 0.0f;        // how far below that the balancer lets a wheel follow a hole
+    float springK = 0.0f, dampBump = 0.0f, dampReb = 0.0f, arb = 0.0f;   // a station: N/m, N s/m
+    float anchorY = 0.0f;      // top mount, from the centre of mass
+    float load = 0.0f;         // N a station stands with
+    float stand = 0.0f;        // ... and how far that squashes its spring, m
+    float nominal = 3300.0f;   // N a station: what mu is quoted at
+    float mass = 337.5f;       // kg a station's tyre may be asked to stop sideways
 };
 
 // --------------------------------------------------------------- chassis ----
@@ -144,6 +178,7 @@ struct CarInput {
     int   gearRequest = kGearKeep;
     float clutch    = 0.0f;   // manual only
     bool  autoClutch= true;
+    float engineBrake = 0.0f; // 0..1 the lever; the brake pedal works it too
     bool  ignition  = true;
     bool  starter   = false;
 };
@@ -183,14 +218,30 @@ struct WheelState {
     float toe    = 0.0f;
 };
 
+// What a crash has left of the ways to stop, drive and steer it, from whoever
+// keeps track (phys/CarMech, vehicle/AirBrakes). As built, none of it changes
+// anything.
+struct ChassisFaults {
+    // How much of the full pressure can still reach each wheel's brake: 1 all,
+    // 0 a torn hose.
+    float brakeLine[kMaxWheels] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+    // Its half shaft (or all that is before it) is broken: the stub spins for
+    // nothing, and an open differential gives the other wheel no more than that.
+    bool  shaft[kMaxWheels] = {};
+    // Its tie rod is off: the wheel trails wherever the road takes it.
+    bool  tieRod[kMaxWheels] = {};
+    // The parking brake put on by itself, 0..1: springs with no air against them.
+    float parking = 0.0f;
+};
+
 // Every force the chassis worked out in its last update(), for an owner who
 // moves the body itself (phys/CarHybrid: a crumpling lattice). Gravity is not
 // in it - whoever moves the body has their own.
 struct ChassisForces {
-    Vec3 at[WheelCount];               // contact patch, world
-    Vec3 spring[WheelCount];           // spring, damper, bump stop and bar there, N
-    Vec3 tyre[WheelCount];             // the tyre there, N
-    Vec3 body;                         // air, downforce, water, a parked car held, N
+    Vec3 at[kMaxWheels];               // contact patch, world
+    Vec3 spring[kMaxWheels];           // spring, damper, bump stop and bar there, N
+    Vec3 tyre[kMaxWheels];             // the tyre there, N
+    Vec3 body;                         // air, downforce, water, a trailer's legs, a parked car held, N
     Vec3 bodyTorque;                   // ... and their torque about the centre of mass
 };
 
@@ -254,6 +305,22 @@ class Vehicle {
 public:
     void init(CarKind k);
     void init(const PowertrainSpec& pt, const ChassisSpec& ch, bool running = true);
+    // Any vehicle, from what it is made of (VehicleDef.h): one to six axles,
+    // each with its own tyres, springs, brakes and drive. False if this chassis
+    // cannot carry it. The def of one of the game's own cars gives that car, to
+    // the last digit.
+    bool init(const VehicleDef& def);
+    // How many of the wheel arrays are in use.
+    int  wheelCount() const { return m_wheelsN; }
+    int  axleCount() const { return m_wheelsN / 2; }
+    const ChassisAxle& axle(int a) const { return m_axle[a]; }
+    const ChassisAxle& axleOf(int wheel) const { return m_axle[wheel / 2]; }
+    bool powered() const { return m_powered; }
+    // Null for a car made from a ChassisSpec.
+    const VehicleDef* def() const { return m_def.get(); }
+    // The brakes' air, 0..1 of what the pedal can ask for. The pedal itself
+    // where they are hydraulic.
+    float brakePressure() const { return m_brake; }
 
     // Drops the car on the ground with the springs already at static load, so
     // it does not bounce on spawn.
@@ -313,12 +380,16 @@ public:
     void setWheelMount(int i, const Vec3& offset) { m_mount[i] = offset; }
     const Vec3& wheelMount(int i) const { return m_mount[i]; }
     bool wheelLost(int i) const { return m_wheels[i].lost; }
+    // Kept until said otherwise (or the car is made anew).
+    void setFaults(const ChassisFaults& f) { m_faults = f; }
+    const ChassisFaults& faults() const { return m_faults; }
     // What the tyre is actually rolling on: a flat one is a smaller wheel, a
     // missing one leaves the car down on its hub, and the corner drops onto its
     // bump stops because of it.
     float tyreRadius(int i) const {
-        if (m_wheels[i].lost) return std::max(spec.tyre.radius * 0.42f, 0.04f);
-        return std::max(spec.tyre.radius * lerpf(0.90f, 1.0f, m_wheels[i].inflation), 0.05f);
+        const float r = m_axle[i / 2].tyre.radius;
+        if (m_wheels[i].lost) return std::max(r * 0.42f, 0.04f);
+        return std::max(r * lerpf(0.90f, 1.0f, m_wheels[i].inflation), 0.05f);
     }
 
     // Long frames are chopped into fixed sub steps, so the handling does not
@@ -358,7 +429,7 @@ public:
     // arch has to be built around, since the arch belongs to the body and does
     // not move with the suspension.
     Vec3 wheelRestLocal(int i) const {
-        return Vec3(m_anchor[i].x, spec.tyre.radius - spec.cgHeight, m_anchor[i].z);
+        return Vec3(m_anchor[i].x, m_axle[i / 2].tyre.radius - spec.cgHeight, m_anchor[i].z);
     }
 
     Mat4 bodyMatrix() const { return matFromQuatPos(m_rot, m_pos); }
@@ -378,11 +449,24 @@ public:
     void setBodyState(const Vec3& pos, const Quat& rot, const Vec3& vel, const Vec3& angVel) {
         m_pos = pos; m_rot = rot; m_vel = vel; m_angVel = angVel;
     }
+    // A loaded car's wheels turn and stand as they did when it was saved; on
+    // standing ones it would brake for a moment.
+    void setWheelMotion(int i, float omega, float compression, float slipAngle) {
+        m_wheels[i].omega = omega; m_wheels[i].compression = compression; m_wheels[i].slipAngle = slipAngle;
+    }
     // The body against the boxes, when the chassis moves it itself. Off for
     // a car whose body is a lattice: the lattice meets the world, and wakes
     // before it does.
     void setBodyCollisions(bool on) { m_bodyCollide = on; }
     const Vec3& inertia() const { return m_inertia; }   // body axes: pitch, yaw, roll
+    // What is left of the car after something came off it. The springs stay as
+    // they were built, so it rides higher on them.
+    void setMass(float kg, const Vec3& inertia) { spec.mass = kg; m_inertia = inertia; }
+    // ... and where its centre of mass has gone from where it was built, body
+    // axes: the pin and a trailer's legs stand where they did. The wheels are
+    // the owner's to move (setWheelMount).
+    void setCentre(const Vec3& moved) { m_hitch -= moved - m_centre; m_centre = moved; }
+    void setLegs(bool there) { m_legsGone = !there; }
 
     // The car was hit by something outside the module (a shot, a prop).
     void addImpulse(const Vec3& j, const Vec3& worldPoint);
@@ -417,9 +501,25 @@ public:
     ChassisSpec spec;
 
 private:
-    void  rebuild();                       // derive rates, inertia, anchors
+    friend class Coupling;                 // steps two of them as one (Coupling.h)
+
+    void  rebuild();                       // derive rates, inertia, anchors: a car's
+    bool  rebuildFromDef();                // ... anybody else's, for what stands on it now
+    void  clearFrame();
     void  step(float dt, const CarInput& in);
+    // The three parts of a step, apart so that a coupling can put its own
+    // force between the second and the third.
+    void  solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T);
+    void  moveVelocity(float dt, const Vec3& F, const Vec3& T);
+    void  movePosition(float dt, const CarInput& in);
+    void  springForces(Vec3& F, Vec3& T, const Vec3* contactN);
+    void  balance(float* held);
+    void  addLegs(Vec3& F, Vec3& T);
+    void  touchGround(float dt);
+    float airPressure(float dt, float pedal);
     void  updateSteering(float dt, const CarInput& in);
+    void  trailWheel(float dt, int i);
+    float parkingBrake(const CarInput& in) const { return std::max(saturate(in.handbrake), m_faults.parking); }
     void  updateAids(float dt, const CarInput& in);
     void  applyFluid(float dt, Vec3& F, Vec3& T);
     void  solveCollisions(float dt);
@@ -432,23 +532,39 @@ private:
     Vec3  pointVel(const Vec3& worldPoint) const;
 
     Powertrain m_pt;
-    WheelState m_wheels[WheelCount];
+    WheelState m_wheels[kMaxWheels];
+    ChassisAxle m_axle[kMaxWheels / 2];
+    int   m_wheelsN = WheelCount;
+    std::shared_ptr<const VehicleDef> m_def;
+    bool  m_powered = true;
+    float m_bodyMid = 0.0f;          // the box's middle, ahead of the centre of mass
+    float m_sink = 0.0f, m_pitch = 0.0f;   // how a load on board makes it stand
+
+    // What stands on it that is not its own: the coupling's pull at `m_hitch`
+    // (body axes), N upward on the vehicle. A trailer on its own has legs there.
+    Vec3  m_hitch;
+    float m_hitchUp = 0.0f;
+    bool  m_coupled = false;
+    float m_legK = 0.0f, m_legZ = 0.0f;
+    bool  m_legsGone = false;
+    Vec3  m_centre;                  // setCentre
+
+    float m_brake = 0.0f, m_airLine = 0.0f, m_brakeDelay = 0.0f;
+    float m_drivePedal = 0.0f;       // throttle after the aids, this sub step
+    float m_driveTorque[kMaxWheels] = {};   // what the shafts brought each wheel last, N m
+    ChassisFaults m_faults;
+    float m_stub[kMaxWheels] = {};   // rad/s of what is left of a broken half shaft
 
     Vec3  m_pos, m_vel, m_angVel;
     Quat  m_rot = Quat::identity();
 
-    Vec3  m_anchor[WheelCount];      // suspension top mount, body space
-    Vec3  m_mount[WheelCount];       // how far the crash moved it (setWheelMount)
+    Vec3  m_anchor[kMaxWheels];      // suspension top mount, body space
+    Vec3  m_mount[kMaxWheels];       // how far the crash moved it (setWheelMount)
     Vec3  anchorOf(int i) const { return m_anchor[i] + m_mount[i]; }
     ChassisForces m_forces;
     bool  m_external = false;
     bool  m_bodyCollide = true;
-    float m_springK[WheelCount] = {};
-    float m_dampBump[WheelCount] = {};
-    float m_dampReb[WheelCount] = {};
-    float m_arb[WheelCount] = {};
     Vec3  m_inertia = Vec3(1, 1, 1);
-    float m_nominalLoad = 3300.0f;   // N per corner, what mu is quoted at
 
     float m_steer = 0.0f;            // -1..1, filtered input
     float m_groundY = 0.0f;
@@ -457,9 +573,9 @@ private:
     GroundHeightFn m_lidFn = nullptr;
     void* m_lidUser = nullptr;
     float m_grip = 1.0f;
-    float m_wheelGrip[WheelCount] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    float m_wheelRoll[WheelCount] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    float m_wheelSink[WheelCount] = {};
+    float m_wheelGrip[kMaxWheels] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+    float m_wheelRoll[kMaxWheels] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+    float m_wheelSink[kMaxWheels] = {};
     Vec3  m_wind;
     float m_waterY = -1.0e9f;
     float m_waterRho = 1025.0f;
@@ -474,9 +590,10 @@ private:
 
     // Per-corner hold 0..1: 0 = the pedal is what the driver asked, 1 = the
     // aid has dumped it. ABS dumps brake, TCS dumps drive, ESC adds brake.
-    float m_absHold[WheelCount] = {};
-    float m_tcsCut[WheelCount]  = {};
-    float m_escBrake[WheelCount]= {};
+    Vec3  m_stick[kMaxWheels];       // how far a parked tyre has wound up, along and across, m
+    float m_absHold[kMaxWheels] = {};
+    float m_tcsCut[kMaxWheels]  = {};
+    float m_escBrake[kMaxWheels]= {};
     bool  m_absLit = false, m_tcsLit = false, m_escLit = false;
 };
 

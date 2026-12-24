@@ -1,0 +1,132 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "sample_art.js"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "wheel",
+   "mesh": 0,
+   "translation": [
+    -0.07500001596552111,
+    0,
+    0
+   ],
+   "scale": [
+    0.5999996717488858,
+    1.0666666242811431,
+    1.0666666242811431
+   ]
+  }
+ ],
+ "meshes": [
+  {
+   "name": "wheel",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "colormap",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 0
+    },
+    "metallicFactor": 0,
+    "roughnessFactor": 0.7
+   }
+  }
+ ],
+ "textures": [
+  {
+   "source": 0
+  }
+ ],
+ "images": [
+  {
+   "uri": "colormap.png"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 528,
+   "type": "VEC3",
+   "min": [
+    -0.05000000074505806,
+    -0.30000001192092896,
+    -0.30000001192092896
+   ],
+   "max": [
+    0.3000001907348633,
+    0.30000001192092896,
+    0.30000001192092896
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 528,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 528,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5125,
+   "count": 996,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 6336
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 6336,
+   "byteLength": 6336
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 12672,
+   "byteLength": 4224
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 16896,
+   "byteLength": 3984
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "wheel.bin",
+   "byteLength": 20880
+  }
+ ]
+}

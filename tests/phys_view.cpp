@@ -13,6 +13,8 @@
 //  compared between builds.
 //
 //    phys_view.exe <scene>
+//    phys_view.exe <scene> live      for eyes, not for files: at the pace of the
+//                                    clock until a key says otherwise (tools/phys/live.js)
 //
 //  writes pv_<scene>_<k>.bmp at the scene's shot times and pv_<scene>.log
 //  with the numbers at each shot, into the working directory.
@@ -66,11 +68,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 #include "../src/core/Window.h"
 #include "../src/render/Renderer.h"
+#include "../src/phys/Hull.h"
 #include "../src/phys/World.h"
 #include "phys_human.h"
 #include "phys_citydrop.h"
@@ -134,6 +138,34 @@ static void pushQuad(std::vector<SimpleVertex>& vs, std::vector<uint32_t>& is,
         is.push_back(base); is.push_back(base + 2); is.push_back(base + 1);
         is.push_back(base); is.push_back(base + 3); is.push_back(base + 2);
     }
+}
+
+static void pushTri(SimpleMeshData& out, const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& n, const Vec3& col) {
+    const uint32_t base = (uint32_t)out.verts.size();
+    const Vec3 tg = normalizeSafe(p1 - p0, Vec3(1, 0, 0));
+    for (const Vec3& p : { p0, p1, p2 }) {
+        SimpleVertex sv;
+        sv.pos = p;
+        sv.nrm = n;
+        sv.col = col;
+        sv.uv[0] = dot(p, tg);
+        sv.uv[1] = dot(p, cross(n, tg));
+        sv.tan[0] = (int8_t)(tg.x * 127.0f); sv.tan[1] = (int8_t)(tg.y * 127.0f);
+        sv.tan[2] = (int8_t)(tg.z * 127.0f); sv.tan[3] = 127;
+        out.verts.push_back(sv);
+    }
+    const bool along = dot(cross(p1 - p0, p2 - p0), n) > 0.0f;      // pushQuad's winding
+    out.idx.push_back(base);
+    out.idx.push_back(base + (along ? 1 : 2));
+    out.idx.push_back(base + (along ? 2 : 1));
+}
+
+static void buildHullMesh(const Hull& h, SimpleMeshData& out) {
+    out.verts.clear();
+    out.idx.clear();
+    for (const Hull::Face& fc : h.faces)
+        for (int k = 1; k + 1 < (int)fc.count; ++k)
+            pushTri(out, h.verts[h.loop[fc.first]], h.verts[h.loop[(size_t)(fc.first + k)]], h.verts[h.loop[(size_t)(fc.first + k + 1)]], fc.n, Vec3(1, 1, 1));
 }
 
 static void buildUnitBox(SimpleMeshData& out) {
@@ -306,6 +338,13 @@ struct Scene {
     std::vector<Vec3> skinRest;
     CarKind skinKind = CarKind::Hatchback;
     bool rods = true;                       // draw the soft bodies at all
+    bool ownWheels = false;                 // gfxDraw draws them, on the car and off it
+    bool bodies = true;                     // draw the rigid ones as their shapes
+    // A scene with meshes of its own (tests/view/*.inl): made once the
+    // renderer is up, refreshed after every physics frame, drawn in every
+    // pass (shadow = depth only), let go at the end.
+    std::function<void(Scene&, Renderer&)> gfxInit, gfxFrame, gfxDone;
+    std::function<void(Scene&, Renderer&, bool shadow)> gfxDraw;
 
     std::vector<SoftBody*> softList() const {
         std::vector<SoftBody*> v;
@@ -616,6 +655,28 @@ static void sceneCorner(Scene& sc) {
     };
 }
 
+// One file of scenes per part of the car, so the people working on them do
+// not meet in this one. Each defines  static bool view<Part>(name, sc)  and
+// says what it shows in its own header; //@src lines there name sources.
+#include "view/kit.inl"
+#include "view/lattice.inl"
+#include "view/parts.inl"
+#include "view/contact.inl"
+#include "view/running.inl"
+#include "view/solid.inl"
+#include "view/joints.inl"
+#include "view/props.inl"
+#include "view/breaks.inl"
+
+// A wheel, its axle along the box's X: four slabs an eighth of a turn apart,
+// solid from the side as well (the cylinder has no ends), and one spoke
+// proud of them so its turning shows.
+static void drawWheel(Renderer& gfx, const GpuMesh& box, const Quat& q, const Vec3& at, float r, float width, const Vec3& tint, bool shadowPass) {
+    for (int k = 0; k < 4; ++k)
+        gfx.drawStatic(box, matScale(Vec3(width, 1.96f * r, 0.812f * r)) * matFromQuatPos(q * Quat::rotX(0.25f * PI * (float)k), at), tint, shadowPass);
+    gfx.drawStatic(box, matScale(Vec3(width * 1.06f, 1.2f * r, 0.2f * r)) * matFromQuatPos(q, at), tint * 2.2f, shadowPass);
+}
+
 static bool makeScene(const std::string& name, Scene& sc) {
     sc.name = name;
     if (name == "cubes") { sceneCubes(sc); }
@@ -637,6 +698,9 @@ static bool makeScene(const std::string& name, Scene& sc) {
         sc.focus = sc.focus + Vec3(0.0f, -0.2f, 0.9f);
     }
     else if (name == "crash30top") { sceneCrash(sc, 30.0f); sc.skin = false; sc.camHeight = 3.2f; sc.camDist = 1.6f; sc.camAng = 0.5f * PI; }
+    else if (viewKit(name, sc) || viewLattice(name, sc) || viewParts(name, sc) || viewContact(name, sc) ||
+             viewRunning(name, sc) || viewSolid(name, sc) || viewJoints(name, sc) || viewProps(name, sc) ||
+             viewBreaks(name, sc)) {}
     else return false;
     sc.duration = sc.shots.empty() ? 1.0f : sc.shots.back();
     return true;
@@ -658,7 +722,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     Window win;
-    if (!win.create(L"phys view", 1280, 720)) return 1;
+    const bool live = __argc > 2 && std::wcscmp(__wargv[2], L"live") == 0;
+    int leave = 0;                          // live: what the next scene is to be (see live.js)
+    if (!win.create(live ? L"Space - next   Backspace - back   R - again   S - slow   arrows, wheel - camera   Esc - quit" : L"phys view", 1280, 720)) return 1;
     Renderer gfx;
     if (!gfx.init(win.hwnd(), win.width(), win.height())) {
         MessageBoxA(win.hwnd(), gfx.lastError().c_str(), "renderer", MB_ICONERROR);
@@ -674,11 +740,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     GpuMesh sphere = gfx.createSimpleMesh(md.verts, md.idx);
     buildUnitCylinder(md);
     GpuMesh cylinder = gfx.createSimpleMesh(md.verts, md.idx);
+    // The triangles of the static world, as they are when the scene starts.
+    md.verts.clear(); md.idx.clear();
+    for (int i = 0; i < sc.world.count(); ++i) {
+        const StaticShape& s = sc.world.shape(i);
+        if (s.kind == StaticKind::Tri)
+            pushTri(md, s.c, s.h, s.t, normalizeSafe(cross(s.h - s.c, s.t - s.c), Vec3(0, 1, 0)), Vec3(1, 1, 1));
+    }
+    GpuMesh tris;
+    if (!md.idx.empty()) tris = gfx.createSimpleMesh(md.verts, md.idx);
+    std::map<const Hull*, GpuMesh> hulls;           // made as they turn up
     DynMesh softMesh;
     std::vector<SimpleVertex> vs;
     std::vector<uint32_t> is;
     CarSkin carSkin;
     if (sc.skinCar) carSkin.create(gfx, sc.skinKind, *sc.skinCar, *sc.skinLat, sc.skinRest);
+    if (sc.gfxInit) sc.gfxInit(sc, gfx);
     std::vector<Vec3> skinX;
     Quat skinQ = Quat::identity();
     Mat4 skinWorld = Mat4::identity();
@@ -691,12 +768,38 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float t = 0.0f;
     const std::vector<SoftBody*> softs = sc.softList();
 
-    while (nextShot < sc.shots.size()) {
+    float turned = 0.0f;
+    LARGE_INTEGER hz, due;
+    QueryPerformanceFrequency(&hz);
+    QueryPerformanceCounter(&due);
+    while (live || nextShot < sc.shots.size()) {
         win.beginFrame();
         if (!win.pumpMessages()) break;
+        float dt = kFrame;
+        if (live) {
+            if (win.keyDown(VK_ESCAPE)) break;
+            if (win.keyPressed(VK_SPACE)) leave = 10;
+            if (win.keyPressed(VK_BACK)) leave = 11;
+            if (win.keyPressed('R')) leave = 12;
+            if (leave) break;
+            if (win.keyDown('S')) dt *= 0.2f;
+            turned += (win.keyDown(VK_RIGHT) ? 0.025f : 0.0f) - (win.keyDown(VK_LEFT) ? 0.025f : 0.0f);
+            sc.camHeight = std::max(0.2f, sc.camHeight + (win.keyDown(VK_UP) ? 0.05f : 0.0f) - (win.keyDown(VK_DOWN) ? 0.05f : 0.0f));
+            sc.camDist = std::min(60.0f, std::max(1.0f, sc.camDist * (1.0f - 0.1f * win.wheel())));
+            if (win.resized() && win.width() > 0 && win.height() > 0) gfx.resize(win.width(), win.height());
+            // Sixty frames a second, and no catching up after a slow one.
+            due.QuadPart += hz.QuadPart / 60;
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            if (now.QuadPart > due.QuadPart) due = now;
+            while (now.QuadPart < due.QuadPart) {
+                if (due.QuadPart - now.QuadPart > hz.QuadPart / 400) Sleep(1);
+                QueryPerformanceCounter(&now);
+            }
+        }
         if (sc.tick) sc.tick(sc, t);
-        sc.pw.step(kFrame);
-        t += kFrame;
+        sc.pw.step(dt);
+        t += dt;
 
         if (sc.rods) {
             buildSoftMesh(softs, sc.rodThick, sc.skin, vs, is);
@@ -709,8 +812,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             skinWorld = matTranslate(c0 * -1.0f) * matFromQuatPos(skinQ, c);
         }
 
+        if (sc.gfxFrame) sc.gfxFrame(sc, gfx);
+
         const Vec3 focus = sc.focus;
-        const float ang = sc.camAng + t * sc.camSpin;
+        const float ang = sc.camAng + turned + t * sc.camSpin;
         const Vec3 eye = focus + Vec3(std::sin(ang) * sc.camDist, sc.camHeight, std::cos(ang) * sc.camDist);
         const float aspect = (float)win.width() / (float)std::max(1, win.height());
         const Mat4 viewM = matLookAtLH(eye, focus, Vec3(0, 1, 0));
@@ -765,9 +870,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                             matFromQuatPos(q, (s.c + s.h) * 0.5f), tint, shadowPass);
                 }
             }
+            if (tris.vb) gfx.drawStatic(tris, Mat4::identity(), Vec3(0.72f, 0.70f, 0.66f), shadowPass);
             if (!shadowPass) gfx.setMaterial(Materials::gunmetal());
             const RigidSet& rs = sc.pw.rigids();
-            for (int i = 0; i < rs.bodyCount(); ++i) {
+            for (int i = 0; sc.bodies && i < rs.bodyCount(); ++i) {
                 const RigidBody& b = rs.body(i);
                 if (!b.alive) continue;
                 const Vec3 tint = b.awake ? Vec3(0.75f, 0.55f, 0.35f) : Vec3(0.45f, 0.45f, 0.50f);
@@ -786,24 +892,50 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     gfx.drawStatic(sphere, matScale(Vec3(d)) * matFromQuatPos(b.q, b.toWorld(Vec3(0, -b.half.y, 0))),
                                    tint, shadowPass);
                     break;
+                case RigidShapeKind::Hull:
+                case RigidShapeKind::Compound:
+                    if (!b.shapes) break;
+                    for (const RigidShape& p : b.shapes->list) {
+                        const Quat q = b.q * p.q;
+                        const Vec3 at = b.toWorld(p.c), end = rotate(q, Vec3(0, p.half.y, 0));
+                        const float w = p.radius * 2.0f;
+                        if (p.hull) {
+                            GpuMesh& m = hulls[p.hull.get()];
+                            if (!m.vb) { SimpleMeshData hd; buildHullMesh(*p.hull, hd); m = gfx.createSimpleMesh(hd.verts, hd.idx); }
+                            gfx.drawStatic(m, matFromQuatPos(q, at), tint, shadowPass);
+                        } else if (p.kind == RigidShapeKind::Box) {
+                            gfx.drawStatic(box, matScale(p.half * 2.0f) * matFromQuatPos(q, at), tint, shadowPass);
+                        } else if (p.kind == RigidShapeKind::Sphere) {
+                            gfx.drawStatic(sphere, matScale(Vec3(w)) * matFromQuatPos(q, at), tint, shadowPass);
+                        } else {
+                            gfx.drawStatic(cylinder, matScale(Vec3(w, p.half.y * 2.0f, w)) * matFromQuatPos(q, at), tint, shadowPass);
+                            gfx.drawStatic(sphere, matScale(Vec3(w)) * matFromQuatPos(q, at + end), tint, shadowPass);
+                            gfx.drawStatic(sphere, matScale(Vec3(w)) * matFromQuatPos(q, at - end), tint, shadowPass);
+                        }
+                    }
+                    break;
+                case RigidShapeKind::Wheel:
+                    if (!sc.ownWheels) drawWheel(gfx, box, b.q, b.x, b.radius, 2.0f * b.half.x, tint, shadowPass);
+                    break;
                 }
             }
-            if (sc.hybrid) {
+            if (sc.hybrid && !sc.ownWheels) {
                 // The chassis' tyres, as it holds them: the lattice has hubs
                 // and no tyres, and a wheel knocked out of line shows here.
                 const CarHybrid& h = *sc.hybrid;
-                const float r = h.car.spec.tyre.radius, wdt = h.car.spec.tyre.width;
                 if (!shadowPass) gfx.setMaterial(Materials::gunmetal());
-                for (int k = 0; k < 4; ++k) {
+                for (int k = 0; k < h.lat.wheels; ++k) {
+                    if (h.wheel(k).gone) continue;
                     const WheelState& w = h.car.wheel(k);
-                    gfx.drawStatic(box, matScale(Vec3(wdt, 2.0f * r, 2.0f * r)) * matFromQuatPos(w.rot, w.pos),
-                                   Vec3(0.18f, 0.18f, 0.20f), shadowPass);
+                    const TyreSpec& ty = h.car.axle(k / 2).tyre;
+                    drawWheel(gfx, box, w.rot, w.pos, ty.radius, ty.width, Vec3(0.18f, 0.18f, 0.20f), shadowPass);
                 }
             }
             if (sc.rods && !softMesh.empty()) {
                 if (!shadowPass) gfx.setMaterial(Materials::polymer());
                 gfx.drawStatic(softMesh.gpu(), Mat4::identity(), Vec3(1, 1, 1), shadowPass);
             }
+            if (sc.gfxDraw) sc.gfxDraw(sc, gfx, shadowPass);
             // The drawn body, in CarPlay's materials: paint, chrome, glass, lamps.
             for (int i = 0; i < carSkin.partCount(); ++i) {
                 const SkinPart& p = carSkin.part(i);
@@ -841,7 +973,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         drawScene(false);
         gfx.present(false, kFrame);
 
-        if (t >= sc.shots[nextShot] - 1.0e-4f) {
+        if (!live && t >= sc.shots[nextShot] - 1.0e-4f) {
             wchar_t file[128];
             swprintf_s(file, L"pv_%hs_%d.bmp", sc.name.c_str(), (int)nextShot);
             const bool ok = gfx.saveScreenshot(file);
@@ -857,13 +989,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     if (log) std::fclose(log);
     sc.pw.shutdown();
+    if (sc.gfxDone) sc.gfxDone(sc, gfx);
     softMesh.release();
     carSkin.release();
     ground.release();
     box.release();
     sphere.release();
     cylinder.release();
+    tris.release();
+    for (auto& h : hulls) h.second.release();
     gfx.shutdown();
     win.destroy();
-    return 0;
+    return leave;
 }

@@ -212,6 +212,7 @@ void bindSkinParts(const SoftBody& b, const CarLattice& lat, const SkinRig& rig,
         std::vector<int> nodes = skinNodes(b, p.groups);
         if (nodes.size() < 4) nodes = bodyNodes;
         p.binds.assign(p.mesh.verts.size(), SkinBind());
+        surfaceNormals(p.mesh.verts, p.mesh.idx, p.surface);
         p.worstReach = 0.0f;
         double sum = 0.0;
         for (size_t i = 0; i < p.mesh.verts.size(); ++i) {
@@ -229,59 +230,8 @@ void buildSkinParts(CarKind kind, const SoftBody& b, const CarLattice& lat, cons
     bindSkinParts(b, lat, rig, out);
 }
 
-namespace {
-
-// Normals off the triangles, summed per vertex (the mesh faces its normals,
-// so a triangle's cross product points out), area weighted, not normalized.
-void faceNormals(const std::vector<SimpleVertex>& v, const std::vector<uint32_t>& idx, std::vector<Vec3>& out) {
-    out.assign(v.size(), Vec3());
-    for (size_t t = 0; t + 2 < idx.size(); t += 3) {
-        const uint32_t a = idx[t], b = idx[t + 1], c = idx[t + 2];
-        const Vec3 g = cross(v[b].pos - v[a].pos, v[c].pos - v[a].pos);
-        out[a] += g; out[b] += g; out[c] += g;
-    }
-}
-
-} // namespace
-
-void skinPart(const SkinPart& p, const SkinRig& rig, const std::vector<Vec3>& x, std::vector<SimpleVertex>& out) {
-    const size_t n = p.mesh.verts.size();
-    out.resize(n);
-    // Where each vertex goes and how its surroundings turned it.
-    std::vector<Quat> turn(n);
-    for (size_t i = 0; i < n; ++i) {
-        const SimpleVertex& v0 = p.mesh.verts[i];
-        const SkinBind& s = p.binds[i];
-        Vec3 pos;
-        Quat q(0, 0, 0, 0);
-        for (int k = 0; k < 4; ++k) {
-            const float w = s.w[k];
-            if (w <= 0.0f) continue;
-            const int j = s.n[k];
-            Quat qj = rig.q[(size_t)j];
-            if (dot(qj, q) < 0.0f) qj = Quat(-qj.x, -qj.y, -qj.z, -qj.w);
-            pos += (x[(size_t)j] + rotate(rig.q[(size_t)j], v0.pos - rig.rest[(size_t)j])) * w;
-            q = Quat(q.x + qj.x * w, q.y + qj.y * w, q.z + qj.z * w, q.w + qj.w * w);
-        }
-        turn[i] = normalize(q);
-        out[i] = v0;
-        out[i].pos = pos;
-    }
-    // The normal it was drawn with, turned, plus whatever the bending did to
-    // the surface since: a car carried whole keeps its own normals exactly,
-    // a crease shades as a crease.
-    static thread_local std::vector<Vec3> g0, g1;
-    faceNormals(p.mesh.verts, p.mesh.idx, g0);
-    faceNormals(out, p.mesh.idx, g1);
-    for (size_t i = 0; i < n; ++i) {
-        const Vec3 n0 = rotate(turn[i], normalizeSafe(p.mesh.verts[i].nrm, Vec3(0, 1, 0)));
-        // A vertex whose triangles have next to no area between them (a
-        // slab's rim, a fan's centre) has no surface normal to go by.
-        const float a0 = lengthSq(g0[i]), a1 = lengthSq(g1[i]);
-        if (a0 < 1.0e-12f || a1 < 1.0e-12f) { out[i].nrm = n0; continue; }
-        const Vec3 bentBy = g1[i] * (1.0f / std::sqrt(a1)) - rotate(turn[i], g0[i] * (1.0f / std::sqrt(a0)));
-        out[i].nrm = normalizeSafe(n0 + bentBy, n0);
-    }
+void skinPart(const SkinPart& p, const SkinRig& rig, std::vector<SimpleVertex>& out) {
+    skinMesh(p.mesh.verts, p.mesh.idx, p.binds, p.surface, rig, out);
 }
 
 // ================================ CarSkin ===================================
@@ -307,7 +257,7 @@ void CarSkin::update(Renderer& gfx, const std::vector<Vec3>& x) {
     const auto t0 = std::chrono::high_resolution_clock::now();
     updateSkinRig(m_rig, x);
     for (size_t i = 0; i < m_parts.size(); ++i) {
-        skinPart(m_parts[i], m_rig, x, m_work);
+        skinPart(m_parts[i], m_rig, m_work);
         gfx.updateDynamicMesh(m_gpu[i], m_work, m_parts[i].mesh.idx);
     }
     m_lastMs = std::chrono::duration<float, std::milli>(std::chrono::high_resolution_clock::now() - t0).count();
