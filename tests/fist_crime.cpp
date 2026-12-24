@@ -183,20 +183,37 @@ static void testThePlayersOwnFists() {
     }
 }
 
+// The two of them drift about and fall over, so how often the player gets one of
+// them in a single brawl is luck. Of the blows thrown at somebody on his feet and
+// within the arm's length most land, over many brawls.
 static void testThePlayerJoinsIn() {
-    std::printf("[the player hits one of two who are fighting]\n");
-    Street s(6, 0x99u);
-    s.put(0, Vec3(-0.35f, 0.0f, 0.75f));
-    s.put(1, Vec3(0.45f, 0.0f, 0.95f));
-    for (int f = 0; f < 60 * 30; ++f) {
-        for (int i = 0; i < 2; ++i) s.crowd.actor(i).health = 100.0f;
-        s.health = 100.0f;
-        s.quarrel(0, 1);
-        s.step(f % 90 == 45, s.towards(0));
+    std::printf("[the player hits one of two who are fighting, 24 brawls]\n");
+    int others = 0, mine = 0, reports = 0, near = 0, landed = 0;
+    for (uint32_t seed = 1; seed <= 24; ++seed) {
+        Street s(6, seed * 7919u);
+        s.put(0, Vec3(-0.35f, 0.0f, 0.75f));
+        s.put(1, Vec3(0.45f, 0.0f, 0.95f));
+        bool within = false;
+        int before = 0;
+        for (int f = 0; f < 60 * 30; ++f) {
+            for (int i = 0; i < 2; ++i) s.crowd.actor(i).health = 100.0f;
+            s.health = 100.0f;
+            s.quarrel(0, 1);
+            const bool press = f % 90 == 45;
+            if (press) {
+                const Actor& a = s.crowd.actor(0);
+                within = !s.fall.active() && !a.fall.active() && lengthXZ(a.pos() - s.me.state().pos) < 0.90f;
+                before = s.mine;
+            }
+            s.step(press, s.towards(0));
+            if (f % 90 == 44 && within) { ++near; landed += s.mine > before ? 1 : 0; within = false; }
+        }
+        others += s.others; mine += s.mine; reports += s.reports;
     }
-    check(s.others > 3, "they went on hitting each other", s.others);
-    check(s.mine > 3, "the player hit them too", s.mine);
-    check(s.reports == s.mine, "and only the player's blows were reported", s.reports);
+    check(others > 24 * 3, "they went on hitting each other", others);
+    check(near > 40, "the player had somebody within reach", near);
+    check(landed > near * 7 / 10, "... and hit most of them", landed);
+    check(reports == mine, "and only the player's blows were reported", reports);
 }
 
 int main() {
