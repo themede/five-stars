@@ -75,6 +75,7 @@ void Character::applyPhysique(const Physique& p) {
 
     const float t = p.turnScale();
     config.turnRateStand *= t;
+    config.turnRateDash  *= t;
     config.turnRateWalk  *= t;
     config.turnRateJog   *= t;
     config.turnRateRun   *= t;
@@ -258,7 +259,9 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     const float runs = (m_aimLock ? 0.0f : 1.0f) * smoothstep01(jogU) * (1.0f - m_st.crouch);
     const float overJog = saturate((m_st.speed - config.jogSpeed) /
                                    std::max(config.sprintSpeed - config.jogSpeed, 0.25f));
-    float maxTurnRate = lerpf(config.turnRateStand,
+    // Somebody told to run off the other way throws himself round to it.
+    const bool dash = hasInput && useGait > 0 && !m_aimLock && m_st.crouch < 0.05f;
+    float maxTurnRate = lerpf(dash ? config.turnRateDash : config.turnRateStand,
                               lerpf(lerpf(config.turnRateWalk, 0.82f * config.turnRateWalk, runU),
                                     lerpf(config.turnRateJog, config.turnRateRun, overJog), runs),
                               smoothstep01(walkU));
@@ -282,7 +285,8 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
         desiredAngVel = clampf(turnError * lerpf(config.turnGain, config.turnGainRun, runs),
                                -maxTurnRate, maxTurnRate);
 
-    m_st.angVel = damp(m_st.angVel, desiredAngVel, lerpf(config.turnAccel, config.turnAccelRun, runs), dt);
+    m_st.angVel = damp(m_st.angVel, desiredAngVel,
+                       lerpf(config.turnAccel, config.turnAccelRun, dash ? std::max(runs, 1.0f - walkU) : runs), dt);
     m_st.yaw = wrapPi(m_st.yaw + m_st.angVel * dt);
 
     const Vec3 before = m_st.velocity;

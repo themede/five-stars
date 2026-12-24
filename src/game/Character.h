@@ -61,6 +61,7 @@ struct MoveConfig {
     float turnGain    = 6.0f;     // how hard the character steers at the input
     float turnGainRun = 10.0f;
     float turnRateStand = 4.6f;   // max rad/s at a standstill - steps, not a turret
+    float turnRateDash  = 6.4f;   // the same with a run to come out of it
     float turnRateWalk  = 3.10f;  // max rad/s at a walk - the gait can still plant this
     float turnRateJog   = 5.4f;   // a runner turns on every plant, and in the air between
     float turnRateRun   = 4.2f;   // max rad/s at full speed
