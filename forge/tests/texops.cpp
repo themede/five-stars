@@ -108,8 +108,33 @@ static void testEven() {
     check(tex::canvas(2.3f, 1024).Nx == 1024 && tex::canvas(.0777f, 2048).Nx == 2048, "canvas has the size it is asked for");
 }
 
+static void testLayers() {
+    const Map g = grain(256, 1, 8, 6); Map h = g; tex::each(h, [](float, float, int, float& x) { x *= .02f; }); const Map was = h; const float level = tex::quantile(h, .4f); const Map w = tex::fill(h, level, .0005f); bool ok = true; double share = 0;
+    for (size_t i = 0; i < h.v.size(); ++i) { share += w[i]; if (was[i] > level + .0006f) ok = ok && h[i] == was[i] && w[i] < .01f; if (was[i] < level - .0006f) ok = ok && h[i] == level && w[i] == 1; ok = ok && h[i] >= was[i] - 1e-7f; }
+    check(ok && std::fabs(share/h.v.size() - .4) < .03, "fill covers what lies below its level and nothing above", "%.2f of .40", share/h.v.size());
+    Swatch a = tex::canvas(1, 256), b = tex::canvas(1, 256, Vec3(1,0,0)); tex::each(a, [&](float, float, int i, Swatch::Px& p) { p.h = was[i]; p.c = Vec3(0,0,1); }); tex::each(b, [&](float, float, int, Swatch::Px& p) { p.h = 0; p.m = 1; });
+    auto red = [&](float v) { Swatch s = a; tex::over(s, b, Map(256, 1, v), .0003f); return tex::meanColour(s).x; }; Swatch s = a; tex::over(s, b, Map(256, 1, .5f), .0003f); bool low = true; for (size_t i = 0; i < was.v.size(); ++i) if (std::fabs(was[i]) > .0004f) low = low && s.lv[0].m[i] == (was[i] < 0 ? 1 : 0);
+    check(red(0) == 0 && red(1) == 1 && red(.3f) < red(.6f) && low, "over: at one half the higher layer shows", "%.2f %.2f", red(.3f), red(.6f));
+    // black and white stripes one fine texel wide become grey, their relief becomes roughness
+    const Swatch f = tex::finer(1, 128, 4, .01f, [](Swatch& q) { tex::each(q, [&](float, float, int i, Swatch::Px& p) { const int x = i % q.Nx; p.c = Vec3(1,1,1)*(float)(x/2 & 1); p.h = .0005f*(x/2 & 1); p.r = .3f; }); });
+    // every slope is .5 mm over two texels of 1.95 mm, one way or the other
+    const float want = std::pow(sq(sq(.3f)) + sq(.0005f*512/2), .25f);
+    check(f.Nx == 128 && std::fabs(f.lv[0].c[777].x - .5f) < 1e-3f && std::fabs(f.lv[0].r[777] - want) < .005f && f.lv.back().nx == 1, "finer: detail below a texel becomes tone and roughness", "tone %.2f, roughness .30 -> %.3f, by the formula %.3f", f.lv[0].c[777].x, f.lv[0].r[777], want);
+}
+static void testErosion() {
+    const Map h = tex::make(256, 1, [](float u, float v) { return .08f*tex::fbm2(u, v, 4, 4, 5, 3); }); tex::Weather e; const tex::Worn a = tex::erode(h, e, 1), b = tex::erode(h, e, 1); check(gap(a.h, b.h) == 0, "erosion follows the seed"); check(std::fabs(tex::mean(a.h) - tex::mean(h)) < 2e-5f, "erosion loses no material", "%.6f m", tex::mean(a.h) - tex::mean(h)); check(seam(a.h) < 1.3f, "eroded ground tiles", "seam %.2f", seam(a.h));
+    double hs = 0, all = 0; for (size_t i = 0; i < h.v.size(); ++i) if (a.silt[i] > .5f) { hs += h[i]; ++all; } check(all > 100 && hs/all < tex::mean(h) - .3f*stddev(h), "silt lies low", "%.4f against %.4f", hs/all, tex::mean(h));
+    // a tower with upright walls falls into a heap no steeper than its angle of rest
+    e.wash = 0; e.crumble = 1; e.rest = .7f; const tex::Worn c = tex::erode(tex::make(128, 1, [](float u, float v) { return std::max(std::fabs(u - .5f), std::fabs(v - .5f)) < .06f ? .04f : 0.f; }), e, 1); float steep = 0; for (int y = 0; y < 128; ++y) for (int x = 0; x < 128; ++x) steep = std::max(steep, std::fabs(c.h.px(x,y) - c.h.px(x+1,y))*128); check(steep < 1.0f, "a tower crumbles to a heap", "slope 5.12 -> %.2f", steep);
+}
+static void testCalm() {
+    auto make = [](bool spot) { Swatch s = tex::canvas(1, 256); tex::each(s, [&](float u, float v, int, Swatch::Px& p) { p.c = Vec3(.5f,.45f,.4f)*(1 + .15f*tex::fbm2(u, v, 40, 40, 2, 1) - (spot ? .7f*sst(.02f, .012f, std::hypot(u - .3f, v - .6f)) : 0)); }); return s; };
+    Swatch s = make(true); const Map was = tex::tone(s); tex::calm(s, .1f); const Map now = tex::tone(s); float moved = 0; for (int y = 0; y < 256; ++y) for (int x = 128; x < 256; ++x) moved = std::max(moved, std::fabs(now.px(x,y) - was.px(x,y)));
+    check(was.at(.3f,.6f) < .16f && now.at(.3f,.6f) > .3f && moved < .02f, "calm softens a lone spot and leaves the rest", "%.2f -> %.2f, elsewhere %.3f", was.at(.3f,.6f), now.at(.3f,.6f), moved);
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && !strcmp(argv[1], "demo")) return demoSheet(argc > 2 ? argv[2] : "build\\forge\\look\\texops", argc > 3 ? atoi(argv[3]) : 1);
-    testNoise(); testFilters(); testShape(); testScatter(); testLines(); testEven();
+    testNoise(); testFilters(); testShape(); testScatter(); testLines(); testLayers(); testErosion(); testCalm(); testEven();
     printf("%d failed\n", failures); return failures ? 1 : 0;
 }

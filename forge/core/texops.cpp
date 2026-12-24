@@ -276,7 +276,79 @@ Map scratches(int n, float L, const Scratch& c, int seed) {
     Map o = draw(n, L, s); each(o, [](float, float, int, float& x) { x = saturate(x); }); return o;
 }
 
+// -------------------------------------------------------------- layers ---
+Map fill(Map& h, const Map& level, float soft) {
+    Map o(h.n, h.L); const float s = std::max(soft, 1e-6f);
+    each(h, [&](float, float, int i, float& x) { const float d = (level.v[i] - x)/s; o.v[i] = sst(-.5f, 1, d);
+        x = d <= -1 ? x : d >= 1 ? level.v[i] : x + s*.25f*sq(d + 1); });             // a parabola joins the shape and the level without a crease
+    return o;
+}
+Map fill(Map& h, float level, float soft) { return fill(h, Map(h.n, h.L, level), soft); }
+
+void over(Swatch& base, const Swatch& top, const Map& where, float soft) {
+    // the lift that moves the top layer from wholly under to wholly over the base, whatever their heights are
+    const Swatch::Level& T = top.lv[0]; Swatch::Level& B = base.lv[0]; Map d(base.Nx, base.Lx); each(d, [&](float, float, int i, float& x) { x = T.h[i] - B.h[i]; });
+    const float lo = quantile(d, .001f), hi = quantile(d, .999f), s = std::max(soft, 1e-6f);
+    each(base, [&](float, float, int i, Swatch::Px& p) { const float w = saturate(where.v[i]); if (w <= 0) return;
+        const float lift = w < .5f ? lerpf(-hi - s, 0, w*2) : lerpf(0, -lo + s, w*2 - 1), a = w >= 1 ? 1 : sst(-s, s, d.v[i] + lift); if (a <= 0) return;
+        p.c = lerp(p.c, T.c[i], a); p.h = lerpf(p.h, T.h[i], a); p.r = lerpf(p.r, T.r[i], a); p.k = lerpf(p.k, T.k[i], a); p.m = lerpf(p.m, T.m[i], a); });
+}
+
+Swatch finer(float metres, int size, int k, float reach, const std::function<void(Swatch&)>& draw) {
+    int f = 1; while (f < k && size*f*2 <= 4096) f *= 2;
+    Swatch s = canvas(metres, size*f); draw(s); if (f == 1) { s.finish(reach); return s; }
+    Swatch o = canvas(metres, size); const Swatch::Level& A = s.lv[0]; const float inv = 1.f/(f*f), t = s.texel(); const int n = s.Nx;
+    each(o, [&](float, float, int i, Swatch::Px& p) { const int x0 = (i % size)*f, y0 = (i/size)*f; Vec3 c(0,0,0); float h = 0, r = 0, m = 0, q = 0, sx = 0, sy = 0, ss = 0;
+        for (int y = y0; y < y0 + f; ++y) for (int x = x0; x < x0 + f; ++x) { const size_t j = (size_t)y*n + x; c = c + A.c[j]*inv; h += A.h[j]*inv; r += A.r[j]*inv; m += A.m[j]*inv; q += A.k[j]*inv;
+            const float gx = clampf((A.h[(size_t)y*n + ((x+1) & (n-1))] - A.h[(size_t)y*n + ((x-1) & (n-1))])/(2*t), -1, 1), gy = clampf((A.h[(size_t)((y+1) & (n-1))*n + x] - A.h[(size_t)((y-1) & (n-1))*n + x])/(2*t), -1, 1); sx += gx*inv; sy += gy*inv; ss += (gx*gx + gy*gy)*inv; }
+        p.c = c; p.h = h; p.k = q; p.m = m; p.r = widen(r, std::max(0.f, ss - sx*sx - sy*sy)); });       // the slopes the texel lost
+    o.finish(reach); return o;
+}
+
+// ------------------------------------------------------------- erosion ---
+// Water as a thin film on the grid ("virtual pipes"): every texel hands water to
+// its lower neighbours, fast water lifts material, slow water drops it. All
+// texels change at once from the state before, so the tile's edge and the order
+// of the threads leave no trace. Worked out on a grid no finer than `scale`; the
+// detail below that is kept and put back on top.
+Worn erode(const Map& h, const Weather& e, int seed) {
+    int g = h.n; while (g > 64 && h.L/(g/2) <= std::max(e.scale, 1e-5f)*.75f) g /= 2; const int f = h.n/g, N = g - 1; const float t = h.L/g;
+    Map a(g, h.L); if (f == 1) a = h; else { const Map s = blur(h, .45f*t); each(a, [&](float u, float v, int, float& x) { x = s.at(u, v); }); }
+    const Map was = a; const size_t T = (size_t)g*g; Map silt(g, h.L), path(g, h.L);
+    // heights in texels from here on: the same numbers then work at any size
+    each(a, [&](float, float, int, float& x) { x /= t; }); Map b = a; std::vector<float> water(T, 0), load(T, 0), w2(T), l2(T), out(T), dig(T);
+    static const int ox[8] = { 1,-1,0,0,1,1,-1,-1 }, oy[8] = { 0,0,1,-1,1,-1,1,-1 }; static const float far8[8] = { 1,1,1,1,1.4142f,1.4142f,1.4142f,1.4142f };
+    auto at = [&](int x, int y) { return (size_t)(y & N)*g + (x & N); };
+    const int rounds = (int)(90*saturate(e.wash)); const float rain = .006f, dry = .035f, carry = 3.2f, take = .30f, drop = .22f;
+    for (int q = 0; q < rounds; ++q) {
+        // how much each texel gives away in all, and what the flow does to the ground
+        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) { const size_t i = at(x, y); const float lv = a.v[i] + water[i]; float sum = 0, steep = 0;
+            for (int k = 0; k < 8; ++k) { const size_t j = at(x + ox[k], y + oy[k]); const float d = (lv - a.v[j] - water[j])/far8[k]; if (d > 0) { sum += d; steep = std::max(steep, d); } }
+            out[i] = sum; const float flow = water[i]*std::min(1.f, sum), can = carry*flow*std::min(1.f, steep + .02f), have = load[i];
+            const float d = have > can ? -(have - can)*drop : std::min((can - have)*take, .25f*steep); dig[i] = d; path.v[i] += flow; } });
+        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) { const size_t i = at(x, y); a.v[i] -= dig[i]; load[i] += dig[i]; if (dig[i] < 0) silt.v[i] -= dig[i]; else silt.v[i] = std::max(0.f, silt.v[i] - dig[i]); } });
+        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) { const size_t i = at(x, y); float w = 0, l = 0; const float mine = a.v[i] + dig[i] + water[i];   // heights before this round's digging
+            for (int k = 0; k < 8; ++k) { const size_t j = at(x + ox[k], y + oy[k]); if (out[j] <= 0) continue; const float d = (a.v[j] + dig[j] + water[j] - mine)/far8[k]; if (d <= 0) continue; const float share = d/out[j]*std::min(1.f, .5f*out[j] + .02f); w += water[j]*share; l += load[j]*share; }
+            const float gone = out[i] > 0 ? std::min(1.f, .5f*out[i] + .02f) : 0; w2[i] = (water[i]*(1 - gone) + w)*(1 - dry) + rain*(.5f + hf(x, y, seed*31 + q)); l2[i] = load[i]*(1 - gone) + l; } });
+        water.swap(w2); load.swap(l2);
+    }
+    for (size_t i = 0; i < T; ++i) { a.v[i] += load[i]; silt.v[i] += load[i]; }            // what is still in the water settles where it is
+    for (int q = 0, n = (int)(60*saturate(e.crumble)); q < n; ++q) {
+        auto slides = [&](int x, int y, int k) { const float d = a.v[at(x, y)] - a.v[at(x + ox[k], y + oy[k])] - e.rest*far8[k]; return d > 0 ? d*.09f : 0.f; };
+        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) { const size_t i = at(x, y); float d = 0; for (int k = 0; k < 8; ++k) d += slides(x + ox[k], y + oy[k], k ^ (k < 4 ? 1 : 3)) - slides(x, y, k); b.v[i] = a.v[i] + d; if (d > 0) l2[i] = d; else l2[i] = 0; } });
+        a.v.swap(b.v); for (size_t i = 0; i < T; ++i) silt.v[i] += l2[i]; }
+    each(a, [&](float, float, int i, float& x) { x = x*t - was.v[i]; });                    // the change alone, added to the full detail
+    Worn o; o.h = h; o.silt = Map(h.n, h.L); o.path = Map(h.n, h.L); const float ks = 1/std::max(quantile(silt, .97f), 1e-6f), kp = 1/std::max(quantile(path, .99f), 1e-6f);
+    each(o.h, [&](float u, float v, int i, float& x) { x += a.at(u, v); o.silt.v[i] = saturate(silt.at(u, v)*ks); o.path.v[i] = saturate(path.at(u, v)*kp); }); return o;
+}
+
 // ----------------------------------------------------- less repetition ---
+void calm(Swatch& s, float radius, float limit) {
+    // the usual contrast is the median over the tile of the contrast in a patch
+    const Map t = tone(s), low = blur(t, .5f*radius); Map d(t.n, t.L); each(d, [&](float, float, int i, float& x) { x = sq(t.v[i] - low.v[i]); });
+    Map e = blur(d, .4f*radius); each(e, [&](float, float, int, float& x) { x = std::sqrt(std::max(0.f, x)); }); const float most = limit*std::max(quantile(e, .5f), 1e-5f);
+    std::vector<Vec3>& c = s.lv[0].c; each(e, [&](float, float, int i, float& x) { if (x <= most) return; const float k = most/x, want = low.v[i] + (t.v[i] - low.v[i])*k; c[i] = c[i]*(want/std::max(t.v[i], .02f)); });
+}
 Map even(const Map& m, float radius, float keep) {
     const Map b = blur(m, .3f*radius); const float a = mean(m); Map o = m; each(o, [&](float, float, int i, float& x) { x -= (1 - keep)*(b.v[i] - a); }); return o;
 }
