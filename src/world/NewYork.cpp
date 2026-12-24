@@ -97,6 +97,7 @@ void NewYork::setShore(Shore& s) {
     s.normal = kEast;
     s.distance = kShoreX;
     s.wobbleAmp = 0.0f;            // a bulkhead, not a beach
+    s.ripple = 0.0f;               // the bed is drawn as sheets: stand on what is seen
     s.slopeLen = 1.0f;
     s.maxDepth = 11.0f;
     s.farBank = kings::kBankX;
