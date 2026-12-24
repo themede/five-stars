@@ -396,7 +396,7 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
                 bright = i.c->lit;
                 Material l;
                 l.roughness = 0.35f;
-                l.emissive = 0.2f + 26.0f * (bright ? 1.0f : lampDim);
+                l.emissive = 0.2f + (bright ? 7.0f : 26.0f * lampDim);        // seen from a metre off, not across a street
                 gfx.setMaterial(l);
             }
             gfx.drawStatic(m, *i.at, Vec3(1), depthOnly);

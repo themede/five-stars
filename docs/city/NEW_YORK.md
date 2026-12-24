@@ -229,3 +229,24 @@ Row. Not yet done there: a subway ride.
 Not good yet: seats cannot be sat on; lift doors do not move; the escalators at Hamilton
 Green stand still; the rides at the fair only move by themselves; frame time with all of
 this in has only been taken on a busy machine (4.5-4.9 ms in the street, 7.4 ms underground).
+
+### People, story, rides and games (2026-12-24, later)
+
+| Piece | Where | What |
+|---|---|---|
+| Folk | `src/game/Folk*` | up to 80 people near the eye in halls, shops, platforms, trains and the park, by hour and rain; 49 poses with two-bone IK; 0.13 ms a frame; not solid |
+| Story | `src/game/Story*` | 31 missions in four chapters, two branches, four endings, 15 strangers; `/` opens the notebook; `-story n` begins one |
+| Rides | `src/game/CityRides*`, `src/world/NyPlay*` | ferry, excursion boat, helicopter, carousel, swings; a motor boat and a rowing boat to steer |
+| Games | `src/game/CityGames*` | basketball, handball, fishing; chess, draughts, darts, pool, arcade on Pier 19 and in the park |
+
+`folk.survey` must run before `nycRender.create`, which takes the geometry away.
+`-press F@2;F@4` presses keys by itself; `-subway` starts aboard.
+
+Seen in the running game: terminal, diner and subway car with people; first mission's
+card and panel; chess and pool pages; motor boat under way from the float. Not yet: a
+whole mission, the ferry, the helicopter, a game played to its end - those only in their
+own tests (story_play, city_rides, city_games: 0 failed). No sound for rides and games;
+the player stands where he should sit.
+
+Frame time could not be taken: other programs held the card (its budget fell under what
+the game uses), and the same place gave 5.4 to 8.6 ms.
