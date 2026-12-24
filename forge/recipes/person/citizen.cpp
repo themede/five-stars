@@ -349,6 +349,48 @@ static Vec3 fitSleeve(const Vec3& p) {
     float under = formArm(p) - formBody(p);
     return pressOut(p, form, .0105f - .005f*sst(-.004f, .012f, under), sst(.034f, .010f, under)*sst(1.24f, 1.30f, p.y), false);
 }
+// Press the tube just added. The normals come from the pressed mesh: pushing has
+// edges, and a normal taken across one shows as a crack in the cloth.
+static void fitLast(Vec3 (*fit)(const Vec3&), float relaxAbove = 9, float side = 0) {
+    Piece& P = PCS.back(); size_t w = 1; while (w < P.v.size() && P.v[w].v == P.v[0].v) ++w;
+    for (Vtx& q : P.v) q.p = fit(q.p);
+    // The rings of the cap are pushed out by different amounts and bunch up: even them out on the form.
+    const size_t rows = P.v.size()/w;
+    if (side != 0) {                                                 // the cap is cast from the middle of the shoulder, so it cannot fold
+        const Vec3 c(side*(FEMALE ? .160f : .172f), 1.392f, 0); size_t j0 = 1; while (j0 + 1 < rows && P.v[j0*w + w/4].p.y > c.y) ++j0;
+        for (size_t j = 0; j < j0; ++j) for (size_t i = 0; i < w; ++i) {
+            float ph = 2*kPi*i/(w - 1), th = .5f*kPi*(j0 - j)/j0; Vec3 d = normalize(Vec3(std::sin(ph), 0, -std::cos(ph))*std::cos(th) + Vec3(-side*.25f, .97f, 0)*std::sin(th));
+            float lo = 0, hi = .088f;
+            for (int it = 0; it < 14; ++it) { float m = (lo + hi)*.5f; Vec3 q = c + d*m; if (form(q) < .0105f - .005f*sst(-.004f, .012f, formArm(q) - formBody(q))) lo = m; else hi = m; }
+            P.v[j*w+i].p = c + d*lo;
+        }
+    }
+    for (int pass = 0; relaxAbove < 5 && pass < 30; ++pass) {
+        std::vector<Vec3> o(P.v.size()); for (size_t i = 0; i < o.size(); ++i) o[i] = P.v[i].p;
+        for (size_t j = 1; j + 1 < rows; ++j) for (size_t i = 0; i < w; ++i) {
+            size_t l = i ? i - 1 : w - 2, r = i + 1 < w ? i + 1 : 1; Vec3 a = (o[j*w+l] + o[j*w+r] + o[(j-1)*w+i] + o[(j+1)*w+i])*.25f;
+            P.v[j*w+i].p = lerp(o[j*w+i], a, .5f*sst(relaxAbove, relaxAbove + .05f, o[j*w+i].y));
+        }
+        if (pass % 10 == 9) for (Vtx& q : P.v) q.p = fit(q.p);
+    }
+    for (Vtx& q : P.v) q.w = G.w(q.p);
+    // The loft was folded at the cap and its triangles there were turned one by one: wind the grid afresh.
+    {   float way = 0; P.ix.clear();
+        for (size_t j = 0; j + 1 < rows; ++j) for (size_t i = 0; i + 1 < w; ++i) {
+            uint32_t a = (uint32_t)(j*w + i), b = a + 1, c = a + (uint32_t)w, d = c + 1; for (uint32_t k : {a, b, d, a, d, c}) P.ix.push_back(k);
+            if (j > rows/2) way += dot(cross(P.v[b].p - P.v[a].p, P.v[d].p - P.v[a].p), P.v[a].n) > 0 ? 1.f : -1.f;
+        }
+        if (way < 0) for (size_t i = 0; i + 2 < P.ix.size(); i += 3) std::swap(P.ix[i+1], P.ix[i+2]); }
+    std::vector<Vec3> n(P.v.size(), Vec3(0,0,0));
+    for (size_t i = 0; i + 2 < P.ix.size(); i += 3) {
+        const uint32_t a = P.ix[i], b = P.ix[i+1], c = P.ix[i+2]; Vec3 g = cross(P.v[b].p - P.v[a].p, P.v[c].p - P.v[a].p);
+        for (uint32_t k : {a, b, c}) n[k] = n[k] + g;
+    }
+    for (size_t j = 0; j + w <= P.v.size(); j += w) { Vec3 s = n[j] + n[j+w-1]; n[j] = n[j+w-1] = s; }      // the seam of the tube
+    for (size_t i = 0; i < P.v.size(); ++i) {
+        Vtx& q = P.v[i]; q.n = normalizeSafe(n[i], q.n); q.t = normalizeSafe(q.t - q.n*dot(q.t, q.n), q.t);
+    }
+}
 // One set of weights on both sides of the seam, or it opens when the arm moves.
 static Wfn wGarment(int sleeve) {
     Wfn t = wTorso(), a0 = wArm(0), a1 = wArm(1);
@@ -390,9 +432,8 @@ static void jumper() {
           float side = sst(.11f, .15f, std::fabs(q.P.x))*sst(1.02f, 1.12f, y)*sst(1.36f, 1.26f, y); pills(q, m, side);
           dustOn(q, m, .06f);
       };
-      if (RESIDENT) G.warp = fitBody;
       addLoft(L, L.tOfY(RESIDENT ? .925f : .945f), L.tOfY(1.52f), .006f, torsoFold());
-      G.warp = nullptr;
+      if (RESIDENT) fitLast(fitBody);
       // crew neck: a ribbed band from the jumper's edge to the neck, its top rolled
       float t0 = L.tOfY(1.52f); Vec3 nc(0, 1.53f, -.02f*(RESIDENT ? portrait::scale(FEMALE) : SK.k));
       Surf col = [=](float u, float v) {
@@ -413,7 +454,7 @@ static void jumper() {
         G.w = [=](const Vec3& p) { float d = SK.sdf(SK.local(p)); return mixBW(sw(p), nw(p), sst(1.1f, .35f, d)); }; }
       addGrid(lodDiv(120, 50), lodDiv(10, 5), .50f, .05f, true, col, nullptr, 1); faceAwayFrom(nc - Vec3(0, .05f, 0)); }
     for (int i = 0; i < 2; ++i) {
-        With k; G.group = i ? gAR : gAL; G.w = RESIDENT ? wGarment(i) : wArm(i); G.shade = kShadeCloth; if (RESIDENT) G.warp = fitSleeve;
+        With k; G.group = i ? gAR : gAL; G.w = RESIDENT ? wGarment(i) : wArm(i); G.shade = kShadeCloth;
         float innerU = i ? .75f : .25f;                                                                       // the side that rubs the body
         G.paint = [innerU](const S& q, M& m) {
             float y = q.P.y; bool rib = y < .992f;
@@ -427,6 +468,7 @@ static void jumper() {
             dustOn(q, m, .06f);
         };
         addLoft(LSleeve[i], 0, LSleeve[i].tOfY(.945f), .0060f, sleeveFold(i));
+        if (RESIDENT) fitLast(fitSleeve, 1.33f, i ? 1.f : -1.f);
     }
 }
 
