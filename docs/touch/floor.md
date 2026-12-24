@@ -143,24 +143,29 @@ or `BodyContact`) → `meet` → gait or fall → `Underfoot` → `consumeTrip`.
 - **The player has to be handed over** with `setPlayerBody`. Without it they walk
   through people lying down: the cylinders are off for those pairs.
 
-### Separately: whoever trips falls on their back
+### Trips go forward now: `body/trip-forward`
 
-`src/anim/Knockdown.cpp`, `Knockdown::trip`. The comment promises that the support
-stops and the body goes over it, but the impulse at the ankle points forward, so it
-is the feet that fly forward. It takes one sign:
+A trip used to throw people on their backs. The body session fixed it in 3393c10
+(local branch `body/trip-forward`, 24 December 2026): `Knockdown::trip()` goes over
+forwards, and sliding on ice, where the back is right, is a function of its own,
+`Knockdown::slip()`. The fix is theirs; the script here no longer has a `trip` key.
 
-```cpp
-const Vec3 impulse = dir * (-speed * cfg.mass * s);
-```
+Tried on a copy: the working files, then 3393c10, then `touch_floor_wire.js`. The
+script applies cleanly on top, both `slip()` calls stay, and `fall_and_rise` (67 ok),
+`street_bodies`, `crowd_collision` and `melee_fight` have no FAIL. What changes here:
 
-On the copy the person falls forward onto their hands; `fall_and_rise` and
-`street_bodies` have no FAIL. The price: falling over the hips, a forearm goes in
-7.5 cm for 6 frames (it was 0.5), a third FAIL in `touch_floor`. Kerb snags and
-slides on ice go through the same function and were not checked separately.
+| | without 3393c10 | with it |
+| --- | --- | --- |
+| the fall over the lying person | on the back, up to 1.3 cm | forward onto the hands, up to 0.4 cm |
+| getting up 0.25 m from a stander | 2.0 cm | **6.6 cm, 48 frames deeper than 3**: a new FAIL |
+| walk over the shins, runs deeper than 3 cm | 4 of 36, 4.3 cm | 5 of 36, 4.3 cm |
+| jog over the shins, runs deeper than 3 cm | 2 of 36, 3.7 cm | 3 of 36, 3.7 cm |
+| walk over the hips | 2.8 cm | 2.8 cm |
+| crowd 40, 10 lying: frames deeper than 3 cm | 52 (0.1 %) | 277 (0.6 %), up to 13.2 cm |
 
-`Knockdown.*` belongs to the body session, which was asked for this edit on
-24 December 2026; nothing here depends on it. Do not run the script with its `trip`
-key, which makes the edit, before that session agrees.
+The body session measured 3.7 cm for the walk over the hips, on a different base; it
+did not come up here. Nothing in `Underfoot` has been tuned to the new poses: the
+getting up and the crowd line are what to look at first once 3393c10 is on main.
 
 ### The exact edits
 
