@@ -1,168 +1,168 @@
-# tex-walls: стены и то, что в них вставлено
+# tex-walls: walls and what is set into them
 
-Файлы: `walls.h` (список материалов), `walls_kit.h` (инструменты),
-`walls_masonry.h` (кирпич и камень), `walls_painted.h` (всё под краской).
+Files: `walls.h` (the list of materials), `walls_kit.h` (tools),
+`walls_masonry.h` (brick and stone), `walls_painted.h` (everything under paint).
 
-Просмотр у меня свой, во временной папке: свет как на улице (солнце сверху
-слева, небо, блик, металл), тайл целиком, кусок 1:1 и повтор 4×4, старое и новое
-рядом. Верх картинки это верх стены.
+I have my own viewing, in a temporary folder: light as in the street (sun from the upper
+left, sky, highlight, metal), the whole tile, a 1:1 piece and a 4×4 repeat, old and new
+side by side. The top of the picture is the top of the wall.
 
-Числа. «Пятна» это разброс средней яркости по сетке 8×8 внутри тайла: чем
-меньше, тем слабее виден повтор на большой стене. «Контраст» это разброс яркости
-по всем точкам.
+The numbers. "Blotches" is the spread of mean brightness over an 8×8 grid inside the tile: the
+smaller it is, the less the repeat is visible on a large wall. "Contrast" is the spread of brightness
+over all points.
 
-## Круг 1: материал из двух проходов
+## Round 1: a material in two passes
 
-Слабее всего было: штукатурка (два-три одинаковых пятна в каждом повторе),
-железо (серая муть с рыжими крапинками), кирпич (все кромки одинаковые, тёмные
-кирпичи сбиваются в полосы).
+The weakest were: plaster (two or three identical spots in every repeat),
+iron (grey murk with rusty speckles), brick (all edges identical, dark
+bricks clump into stripes).
 
-Главное изменение: материал теперь делается в том порядке, что и настоящий.
-Сначала **форма** (кирпичи, швы, сколы), потом **отделка** (краска, копоть,
-потёртость), и отделка знает, что вокруг точки: выпуклая кромка, углубление или
-подтёк сверху. Кирпичи и блоки раздаются по тону так, что похожие не стоят рядом.
+The main change: a material is now made in the same order as the real one.
+First the **form** (bricks, joints, chips), then the **finish** (paint, soot,
+wear), and the finish knows what is around a point: a convex edge, a hollow or
+a drip from above. Bricks and blocks are handed out by tone so that similar ones do not stand next to each other.
 
-| Материал | Что стало | Пятна, было → стало | Контраст |
+| Material | What it became | Blotches, before → after | Contrast |
 | --- | --- | --- | --- |
-| brick | перевязка с тычковым рядом через пять ложковых, у каждого кирпича свой обжиг, посадка, кромка и сколы; шов вогнутый и вымытый | 0,0436 → 0,0224 | 0,200 → 0,213 |
-| limestone | след зубчатого резца внутри гладкой рамки, ракушка, копоть у швов; 1024 → 2048 | 0,0442 → 0,0369 | 0,085 → 0,098 |
-| plaster | песок, след тёрки, волосяные трещины, мелкие осыпи; 512 → 2048 | 0,0154 → 0,0084 | 0,032 → 0,029 |
-| iron | металл, сурик, краска; рваные сколы с ржавым подтёком, царапины до металла; 512 → 1024 | 0,0089 → 0,0170 | 0,026 → 0,061 |
+| brick | bond with a header course every five stretcher courses, each brick has its own firing, seating, edge and chips; the joint is concave and washed out | 0.0436 → 0.0224 | 0.200 → 0.213 |
+| limestone | the trace of a toothed chisel inside a smooth margin, shells, soot at the joints; 1024 → 2048 | 0.0442 → 0.0369 | 0.085 → 0.098 |
+| plaster | sand, trace of the float, hairline cracks, small flaking; 512 → 2048 | 0.0154 → 0.0084 | 0.032 → 0.029 |
+| iron | metal, red lead, paint; ragged chips with a rusty streak, scratches to the metal; 512 → 1024 | 0.0089 → 0.0170 | 0.026 → 0.061 |
 
-Новые: `brownstone` (песчаник, который слезает листами) и `brickpaint` (кирпич под
-двумя слоями краски). Средний цвет четырёх старых материалов совпадает с прежним
-до единицы из 255, это теперь держит сама выпечка (`Finish::mean`).
+New: `brownstone` (sandstone that comes off in sheets) and `brickpaint` (brick under
+two coats of paint). The mean colour of the four old materials matches the previous one
+to within one unit of 255, this is now held by the baking itself (`Finish::mean`).
 
-Проверено на seed 1, 2 и 7. Выпечка 2048: 0,6–0,7 с.
+Checked on seed 1, 2 and 7. Baking 2048: 0.6–0.7 s.
 
-У железа пятна выросли: ржавчины стало больше, она заметнее. Это к кругу 4.
+The blotches of the iron grew: there is more rust, it is more noticeable. That goes to round 4.
 
-Ошибка круга: параметр с именем `near` ломал сборку `forge.cpp`, потому что в
-`windows.h` это макрос. Мой просмотрщик `windows.h` не подключал и ошибку не видел;
-теперь подключает.
+The mistake of the round: a parameter named `near` broke the build of `forge.cpp`, because in
+`windows.h` it is a macro. My viewer did not include `windows.h` and did not see the error;
+now it does.
 
-## Круг 2: окна, двери и новая улица
+## Round 2: windows, doors and a new street
 
-Слабее всего было: окно и дверь (512 точек, мыльные, дерево без рисунка), нет
-бетона, плитки и листового металла, без которых улица Нью-Йорка не собирается.
+The weakest were: the window and door (512 points, soapy, wood without a pattern), there was no
+concrete, tile or sheet metal, without which a New York street cannot be put together.
 
-- `window` (512 → 1024): две створки одна над другой, верхняя стоит ближе и
-  бросает тень на нижнюю; замазка вокруг стекла, стыки брусков, мазки кисти вдоль
-  каждого бруска, мелкие облупленные места. Занавеска и жалюзи со стекла убраны:
-  комнату за стеклом теперь рисует сама игра, выходило два слоя.
-- `storefront`: рама из анодированного алюминия с резиновым уплотнителем, пыль
-  снизу, следы рук и скребка на стекле.
-- `door` (512 → 1024): древесина с годовыми кольцами от `tex-organic`
-  (`grown::grainAt`), у каждого бруска своё направление волокна; филёнки с
-  профилем; лак стёрт у ручки, внизу и на кромках; латунная пластина от ударов
-  ногой, ручка и скважина.
-- Новые: `castconcrete` (швы опалубки, отверстия от стяжек, пузыри, потёки),
-  `glazedtile` (плитка 75×150, трещинки глазури, сколы до глины), `corrugated`
-  (цинковый узор, саморезы, ржавчина на срезах), `brushedsteel`, `rollgate`
-  (рольставня: краска стёрта в замках, под ней цинк, потом ржавчина).
+- `window` (512 → 1024): two sashes one above the other, the upper one stands closer and
+  casts a shadow on the lower; putty around the glass, joints of the bars, brush strokes along
+  each bar, small peeled places. The curtain and blinds are removed from the glass:
+  the game itself now draws the room behind the glass, it was coming out as two layers.
+- `storefront`: a frame of anodised aluminium with a rubber seal, dust
+  at the bottom, traces of hands and a scraper on the glass.
+- `door` (512 → 1024): timber with annual rings from `tex-organic`
+  (`grown::grainAt`), each bar has its own grain direction; panels with a
+  profile; the varnish is worn at the handle, at the bottom and on the edges; a brass plate against
+  kicks, a handle and a keyhole.
+- New: `castconcrete` (formwork joints, tie holes, bubbles, streaks),
+  `glazedtile` (75×150 tile, glaze crazing, chips down to the clay), `corrugated`
+  (zinc spangle, self-tapping screws, rust on the cuts), `brushedsteel`, `rollgate`
+  (roller shutter: the paint is worn off at the interlocks, zinc under it, then rust).
 
-Все панели считаются в настоящих метрах вещи: окно 1,2×1,7, дверь 1,0×2,1.
+All panels are computed in the true metres of the thing: window 1.2×1.7, door 1.0×2.1.
 
-| Стекло | Было | Стало |
+| Glass | Before | After |
 | --- | --- | --- |
-| шероховатость `window` | 0,115 | 0,098–0,143 |
-| шероховатость `storefront` | 0,087 и выше у грязных краёв | 0,072–0,142 |
+| roughness of `window` | 0.115 | 0.098–0.143 |
+| roughness of `storefront` | 0.087 and higher at the dirty edges | 0.072–0.142 |
 
-Раньше грязь на краях витрины поднимала шероховатость выше 0,15, и игра считала
-это место непрозрачным. Рамы теперь не ниже 0,56, то есть полностью непрозрачные.
+Before, the dirt on the edges of the shop front raised roughness above 0.15, and the game considered
+that place opaque. The frames are now no lower than 0.56, that is, fully opaque.
 
 
-## Круг 3: взгляд с другой стороны улицы
+## Round 3: the view from across the street
 
-Рендер игры (`--light` от `tex-view`) показал то, чего не видно вблизи. Слабее
-всего было: пятна повтора с 15 м на известняке, браунстоуне и крашеном кирпиче;
-железо, похожее на бетон с рыжим крапом; металл не был отдельным каналом.
+The game's renderer (`--light` from `tex-view`) showed what cannot be seen close up. The weakest
+were: repeat blotches from 15 m on limestone, brownstone and painted brick;
+iron that looks like concrete with rusty speckles; metal was not a separate channel.
 
-- В выпечку добавлено выравнивание (`Finish::even`): светлые и тёмные места шире
-  полуметра убираются, мелкий рисунок остаётся. Приём подсмотрен у `tex-ground`.
-- Облупившиеся кирпичи раздаются по стене тем же способом, что и тон, поэтому не
-  собираются в кучи. Слезшие листы браунстоуна отличаются оттенком, а не яркостью.
-- Железо: гладкая масляная краска, разница в блеске, а не в цвете; видны старые
-  закрашенные сколы и подтёки краски; ржавых мест втрое меньше.
-- Металл пишется в новый канал `Swatch::Px::m` от `tex-core`.
+- Levelling was added to baking (`Finish::even`): light and dark places wider than
+  half a metre are removed, the fine pattern stays. The trick was spotted in `tex-ground`.
+- Peeled bricks are handed out over the wall the same way as tone, so they do not
+  gather in clumps. Fallen sheets of brownstone differ in hue, not in brightness.
+- Iron: smooth oil paint, a difference in gloss rather than colour; old
+  painted-over chips and paint runs are visible; three times fewer rusty places.
+- Metal is written into the new `Swatch::Px::m` channel from `tex-core`.
 
-| Пятна | После круга 1 | Сейчас |
+| Blotches | After round 1 | Now |
 | --- | --- | --- |
-| limestone | 0,0369 | 0,0212 |
-| brownstone | 0,0425 | 0,0249 |
-| brickpaint | 0,0196 | 0,0109 |
-| iron | 0,0170 | 0,0104 |
+| limestone | 0.0369 | 0.0212 |
+| brownstone | 0.0425 | 0.0249 |
+| brickpaint | 0.0196 | 0.0109 |
+| iron | 0.0170 | 0.0104 |
 
 
-## Круг 4: проверка чужими глазами
+## Round 4: checking by other eyes
 
-После слияния у `tex-view` появились автоматические проверки
-(`forge textures walls --check`), и они нашли то, что глаз пропустил. Слабее всего
-было: шов на бетоне и витрине, слишком глубокие окно и дверь, ржавая точка железа,
-которая узнавалась в каждом повторе.
+After the merge, `tex-view` had automatic checks
+(`forge textures walls --check`), and they found what the eye had let through. The weakest
+were: a seam on the concrete and the shop front, a window and door that were too deep, a rusty point on the iron
+that was recognisable in every repeat.
 
-- Бетон: стык опалубки лежал ровно на краю тайла, шероховатость там не сходилась.
-  Стыки сдвинуты внутрь. Витрина: наружные миллиметры рамы теперь плоские.
-- Окно и дверь: уступы стали склонами, глубина окна 48 мм → 30, двери 43 → 25.
-- Железо: ран меньше, ржавчина бурая, а не оранжевая. Крашеный кирпич: больше нет
-  кирпичей, облезших целиком, край краски не ступенькой.
-- Браунстоун: сколы были похожи на линии высот на карте, теперь слезают рваными
-  листами. Известняк ровнее, без облаков. Штукатурка: видны песчинки.
+- Concrete: the formwork joint lay exactly on the tile edge, the roughness did not meet there.
+  The joints are shifted inwards. Shop front: the outer millimetres of the frame are now flat.
+- Window and door: ledges became slopes, window depth 48 mm → 30, door 43 → 25.
+- Iron: fewer wounds, the rust is brown rather than orange. Painted brick: there are no more
+  bricks peeled entirely, the paint edge is not a step.
+- Brownstone: the chips looked like contour lines on a map, now they come off in ragged
+  sheets. Limestone is more even, without clouds. Plaster: sand grains are visible.
 
-| Проверка (зерно 1) | В игре сейчас | Первый запуск, середина круга | Стало |
+| Check (seed 1) | In the game now | First run, middle of the round | After |
 | --- | --- | --- | --- |
-| шов `castconcrete` | нет в игре | 9,74 FAIL | 0,93 |
-| шов `storefront` | 0,86 | 3,08 FAIL | 1,00 |
-| крутизна `window` | 71° | 84° FAIL | 69° |
-| крутизна `door` | 77° | 84° FAIL | 69° |
-| повтор `iron` | 2,63 FAIL | 2,18 FAIL | 1,37 |
-| повтор `limestone` | 2,91 FAIL | 1,77 | 1,51 |
-| повтор `brick` | 1,77 | 1,07 | 1,07 |
-| повтор `plaster` | 1,75 | 0,73 | 0,73 |
-| повтор `brickpaint`, худшее из трёх зёрен | нет в игре | 2,03 FAIL | 1,61 |
+| seam `castconcrete` | not in the game | 9.74 FAIL | 0.93 |
+| seam `storefront` | 0.86 | 3.08 FAIL | 1.00 |
+| steepness `window` | 71° | 84° FAIL | 69° |
+| steepness `door` | 77° | 84° FAIL | 69° |
+| repeat `iron` | 2.63 FAIL | 2.18 FAIL | 1.37 |
+| repeat `limestone` | 2.91 FAIL | 1.77 | 1.51 |
+| repeat `brick` | 1.77 | 1.07 | 1.07 |
+| repeat `plaster` | 1.75 | 0.73 | 0.73 |
+| repeat `brickpaint`, worst of three seeds | not in the game | 2.03 FAIL | 1.61 |
 
-Зёрна 1, 2 и 7: провалов нет ни у одного из 14 материалов. Предупреждения остались у
-десяти-одиннадцати: повтор у семи-восьми, крутые края у окна, двери и рольставни,
-блеск издалека у плитки и рольставни, дверь на 19% светлее игровой, у стали рельеф
-почти не ловит свет.
+Seeds 1, 2 and 7: not one of the 14 materials has a failure. Warnings remain on
+ten or eleven: repeat on seven or eight, steep edges on the window, door and roller shutter,
+shine from afar on the tile and roller shutter, the door is 19% lighter than the game's, the relief of the steel
+hardly catches light.
 
 
-## Круг 5: свет игры
+## Round 5: the game's lighting
 
-Рендер игры после слияния (`--light`, стены уже не вверх ногами) показал последнее,
-что резало глаз: слишком жёлтую латунь на двери, тёмные полосы на бетоне у каждого
-стыка, сталь без следов шлифовки, рыжий браунстоун с дымными разводами.
+The game's renderer after the merge (`--light`, the walls no longer upside down) showed the last things
+that hurt the eye: too yellow brass on the door, dark stripes on the concrete at every
+joint, steel without traces of grinding, rusty brownstone with smoky streaks.
 
-- Дверь: латунь состаренная, щели и обвязка светлее, поэтому средний цвет снова
-  совпадает с игровым (было на 19% светлее). Рельеф филёнок без вертикальных стенок.
-- Бетон: стык опалубки теперь линия, а не полоса; гравий в раковинах мягче.
-- Сталь: видна шлифовка. Браунстоун шоколадный, разводы вдвое слабее.
-- Плитка: сколы мельче, тон ровнее. Гофролист: саморезы ржавеют примерно одинаково.
-- Штукатурка: песок мельче и тише, вблизи больше не похож на рис.
+- Door: the brass is aged, the gaps and rails and stiles are lighter, so the mean colour again
+  matches the game's (it was 19% lighter). The panel relief has no vertical walls.
+- Concrete: the formwork joint is now a line, not a stripe; the gravel in the voids is softer.
+- Steel: the grinding is visible. Brownstone is chocolate-coloured, the streaks are half as strong.
+- Tile: chips are smaller, tone is more even. Corrugated sheet: the screws rust about equally.
+- Plaster: the sand is finer and quieter, close up it no longer looks like rice.
 
-| Проверка, худшее из зёрен 1, 2, 7 | После круга 4 | Стало |
+| Check, worst of seeds 1, 2, 7 | After round 4 | After |
 | --- | --- | --- |
-| повтор `glazedtile` | 1,70 | 1,22 |
-| повтор `castconcrete` | 1,76 | 1,22 |
-| повтор `corrugated` | 1,74 | 1,65 |
-| повтор `brownstone` | 1,60 | 1,54 |
-| повтор `limestone` | 1,51 | 1,48 |
-| цвет `door` против игры (зерно 1) | 4,3, на 19% светлее | в норме |
+| repeat `glazedtile` | 1.70 | 1.22 |
+| repeat `castconcrete` | 1.76 | 1.22 |
+| repeat `corrugated` | 1.74 | 1.65 |
+| repeat `brownstone` | 1.60 | 1.54 |
+| repeat `limestone` | 1.51 | 1.48 |
+| colour `door` against the game (seed 1) | 4.3, 19% lighter | within norm |
 
-Провалов нет ни у одного из 14 материалов на всех трёх зёрнах. Средний цвет кирпича,
-известняка, штукатурки и железа прежний: 150 106 85, 183 175 155, 202 192 174, 123 125 126.
+Not one of the 14 materials has a failure on any of the three seeds. The mean colour of brick,
+limestone, plaster and iron is as before: 150 106 85, 183 175 155, 202 192 174, 123 125 126.
 
-Осталось слабым: повтор ещё узнаётся у семи материалов (предупреждение, не
-провал), сильнее всего у гофролиста и крашеного кирпича; у окна, двери и рольставни
-крутые края; плитка и рольставня издалека блестят сильнее, чем должны.
+What remained weak: the repeat is still recognisable on seven materials (a warning, not a
+failure), most strongly on the corrugated sheet and painted brick; the window, door and roller shutter have
+steep edges; the tile and roller shutter shine more from afar than they should.
 
-Лист «было / стало»: `docs/forge/proof/tex_walls.png`. «Было» выпечено прежними
-рецептами в нынешнем размере карт; в игре штукатурка сейчас 512 точек, известняк 1024.
+The "before / after" sheet: `docs/forge/proof/tex_walls.png`. "Before" is baked with the previous
+recipes at the current map size; in the game plaster is now 512 points, limestone 1024.
 
 
-## Просьбы
+## Requests
 
-- Рендеру: у `glazedtile` и `rollgate` вдали теряется рельеф, а шероховатость остаётся
-  прежней, поэтому они блестят. Нужна шероховатость в мипах с учётом потерянных наклонов.
-- Закрыто: три провала `forge_test_tilecheck` после слияния веток `tex-core` и `tex-view`
-  в круге 4 исправлены соседями, после последнего слияния 69 ok, 0 FAIL.
+- To the renderer: `glazedtile` and `rollgate` lose relief in the distance while roughness stays
+  the same, so they shine. Roughness in mips that accounts for the lost slopes is needed.
+- Closed: the three failures of `forge_test_tilecheck` after merging the `tex-core` and `tex-view`
+  branches were fixed by the neighbours in round 4; after the last merge 69 ok, 0 FAIL.

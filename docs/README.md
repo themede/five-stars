@@ -1,12 +1,12 @@
-# Движок `person` — Vulkan, процедурная локомоция, оружие, погода, машина, море
+# The `person` engine — Vulkan, procedural locomotion, weapons, weather, a car, the sea
 
-Маленький движок на C++17 и Vulkan 1.3. Персонаж от третьего лица идёт по
-плоскости; **анимационных файлов нет вообще** — скелет, меш тела и каждая поза
-считаются кодом. Это и даёт «живость»: походка привязана к пройденному
-расстоянию, а не к таймеру клипа, поэтому на любой скорости и в любом повороте
-ступни не скользят.
+A small engine in C++17 and Vulkan 1.3. A third-person character walks across a plane;
+**there are no animation files at all** — the skeleton, the body mesh and every pose are
+computed by code. That is what gives the "life": the gait is tied to the distance
+travelled rather than to a clip timer, so at any speed and in any turn the feet do not
+slide.
 
-## Сборка и запуск
+## Building and running
 
 ```bash
 build.bat
@@ -16,53 +16,54 @@ build.bat
 run.bat
 ```
 
-Нужны: MSVC (Build Tools), Windows SDK, CMake и Vulkan SDK (`VULKAN_SDK`; его
-`dxc` собирает шейдеры, его заголовки нужны коду). Скрипт сам находит
-`vcvars64.bat`, конфигурирует CMake с генератором Ninja и кладёт `person.exe` в
-`build\`. Шейдеры HLSL собираются в SPIR-V при сборке (`build\shaders\spv\`, список в
-`shaders/spirv.txt`), но
-правка тоже живая — правишь `.hlsl`, жмёшь **F5** в игре, `dxcompiler.dll`
-перекомпилирует и перезапишет `.spv`, без пересборки.
+You need: MSVC (Build Tools), Windows SDK, CMake and the Vulkan SDK (`VULKAN_SDK`; its
+`dxc` compiles the shaders, and the code needs its headers). The script finds
+`vcvars64.bat` by itself, configures CMake with the Ninja generator and puts `person.exe`
+in `build\`. The HLSL shaders are compiled to SPIR-V during the build
+(`build\shaders\spv\`, the list is in
+`shaders/spirv.txt`), but
+editing is live too — you edit a `.hlsl`, press **F5** in the game, `dxcompiler.dll`
+recompiles and overwrites the `.spv`, with no rebuild.
 
-## Управление
+## Controls
 
 | | |
 |---|---|
-| `WASD` | движение относительно камеры |
-| `Shift` / `Ctrl` | спринт / шаг |
-| мышь, колесо | камера, зум |
-| `F1` | скелет (кости + оси суставов) |
+| `WASD` | movement relative to the camera |
+| `Shift` / `Ctrl` | sprint / walk |
+| mouse, wheel | camera, zoom |
+| `F1` | skeleton (bones + joint axes) |
 | `F2` | wireframe |
-| `F3` | отладка IK: точки опоры, предсказанная постановка стопы, колени; заодно граф дорог, трафик, пешеходный граф и **точки кузова** (покой / скольжение / удар) |
-| `F4` | ambient occlusion и contact shadows вкл/выкл |
-| `F10` | экранные отражения (SSR) вкл/выкл |
-| `F11` | тени точечных ламп вкл/выкл |
-| `Y` | временное сглаживание (TAA) вкл/выкл |
-| `F5` | перекомпиляция шейдеров |
-| `F6` | bloom вкл/выкл |
-| `F7` | авто-экспозиция вкл/выкл (при выключении подхватывает текущий стоп) |
-| `F8` | тонмаппер: ACES → Hable → Reinhard → без кривой |
-| `[` / `]` | экспозиция на четверть стопа темнее / светлее |
-| `,` / `.` | время суток на полчаса назад / вперёд |
-| `N` | запустить/остановить часы (сутки за ~16 минут) |
-| ПКМ | прицеливание (корпус разворачивается на камеру, открывается стрейф) |
-| ЛКМ | огонь |
-| `R` / `B` | перезарядка / смена режима огня |
-| `0` | убрать оружие / достать обратно. С пустыми руками мышь означает другое: |
-| ЛКМ (без оружия) | удар. Из-под блока — джеб, с опущенными руками — кросс или хук |
-| ПКМ (без оружия) | блок: держит удар по рукам, но бить из него нельзя |
-| `1`..`6` | пистолет, ПП, автомат, дробовик, снайперка, гранатомёт |
-| `K` / `L` | следующий пресет погоды / вернуть авто-цикл |
-| `F` | сесть в машину / выйти (нужно стоять рядом) |
-| `V` | сменить припаркованную машину на следующую из семи |
-| `G` | починить машину и поднять снесённые ограждения |
-| `T` | демо-автопилот (проходит все аллюры, повороты и стрельбу сам; за рулём — свой автопилот) |
-| `` ` `` | **dev-панель**: погода, время суток, рендер, отладка. Пока она открыта, мышь принадлежит ей; `Esc` сначала закрывает панель |
-| `F12` | сохранить кадр в `shot<n>.bmp` (из swap chain, а не с экрана) |
-| `F9` | сброс |
-| `Esc` | отпустить мышь, второй раз — выход |
+| `F3` | IK debugging: contact points, predicted foot placement, knees; also the road graph, the traffic, the pedestrian graph and the **car body points** (rest / sliding / impact) |
+| `F4` | ambient occlusion and contact shadows on/off |
+| `F10` | screen-space reflections (SSR) on/off |
+| `F11` | point light shadows on/off |
+| `Y` | temporal anti-aliasing (TAA) on/off |
+| `F5` | recompile the shaders |
+| `F6` | bloom on/off |
+| `F7` | auto exposure on/off (when turned off it picks up the current stop) |
+| `F8` | tonemapper: ACES → Hable → Reinhard → no curve |
+| `[` / `]` | exposure a quarter stop darker / brighter |
+| `,` / `.` | time of day half an hour back / forward |
+| `N` | start/stop the clock (a day in about 16 minutes) |
+| RMB | aiming (the torso turns to the camera, strafing opens up) |
+| LMB | fire |
+| `R` / `B` | reload / change fire mode |
+| `0` | put the weapon away / take it out again. With empty hands the mouse means something else: |
+| LMB (no weapon) | punch. From behind the guard — a jab, with the hands down — a cross or a hook |
+| RMB (no weapon) | block: takes hits on the arms, but you cannot punch out of it |
+| `1`..`6` | pistol, SMG, assault rifle, shotgun, sniper rifle, grenade launcher |
+| `K` / `L` | next weather preset / return to the auto cycle |
+| `F` | get into a car / get out (you have to stand next to it) |
+| `V` | swap the parked car for the next of the seven |
+| `G` | repair the car and raise the knocked-down barriers |
+| `T` | demo autopilot (goes through all the gaits, turns and shooting by itself; at the wheel it has its own autopilot) |
+| `` ` `` | **dev panel**: weather, time of day, render, debugging. While it is open, the mouse belongs to it; `Esc` closes the panel first |
+| `F12` | save a frame to `shot<n>.bmp` (from the swap chain, not from the screen) |
+| `F9` | reset |
+| `Esc` | release the mouse, a second time — quit |
 
-Онлайн (два окна на одной машине или две машины в LAN):
+Online (two windows on one machine or two machines on a LAN):
 
 ```
 person.exe -host
@@ -71,1244 +72,1234 @@ person.exe -join 127.0.0.1
 
 | | |
 |---|---|
-| `-host [порт]` | открыть город, порт по умолчанию 27015 |
-| `-join хост[:порт]` | войти в чужой город |
-| `-lan` | найти хост в локальной сети и зайти |
-| `-name Ник` | как тебя видно остальным |
+| `-host [port]` | open a city, the default port is 27015 |
+| `-join host[:port]` | join someone else's city |
+| `-lan` | find a host on the local network and join it |
+| `-name Nick` | how the others see you |
 
-В панели (`\`, вкладка «Мир») — Хост / LAN / Выйти, без флагов.
+In the panel (`\`, the «Мир» tab) — Host / LAN / Leave, without flags.
 
-За рулём:
-
-| | |
-|---|---|
-| `W` / `S` | газ / тормоз; на стоящей машине `S` включает заднюю, `W` — обратно вперёд |
-| `A` / `D` | руль |
-| `Space` | ручник |
-| мышь, колесо | камера (штанга длиннее, чем у пешехода), зум |
-
-В воде:
+At the wheel:
 
 | | |
 |---|---|
-| `WASD` | грести (на мели — те же шаги, только медленнее) |
-| `Shift` | кроль во всю силу |
-| `Ctrl` | нырять: выдох и гребок вниз |
-| `Space` | толчок наверх, за воздухом |
+| `W` / `S` | throttle / brake; on a stationary car `S` engages reverse, `W` goes forward again |
+| `A` / `D` | steering |
+| `Space` | handbrake |
+| mouse, wheel | camera (the boom is longer than the pedestrian's), zoom |
 
-Флаги командной строки: `-demo -skel -ik -wire -car -sea -fists -noscan`
-`-nosoldier` (прежнее тело игрока), `-aim` (держать прицел без мыши, для снимков),
-`-weapon <1..6>` (с каким оружием начать)
-(`-fists` — начать с пустыми руками; под `-demo` персонаж сам работает по мешку)
-и погода: `-clear -cloudy -overcast -fog -rain -storm -snow -blizzard`.
-Флаг `-night` стартует в 21:30, когда горят лампы.
-Флаг `-dev` открывает dev-панель сразу на старте (`-dev 3` — сразу на нужной
-вкладке) — иначе она не попадёт в
-`-shot`, потому что в скриншотном прогоне некому нажать `` ` ``.
-Флаг `-front` разворачивает камеру в лицо персонажу — штанга всегда идёт
-следом, и без этого лицо из скрипта не посмотреть. `-front <метры>` вдобавок
-подтягивает штангу и поднимает точку внимания на линию глаз, а `-turn
-<градусы>` отводит этот же кадр вбок: черту, посаженную на кривую поверхность,
-анфас не проверить — она выглядит правильно независимо от того, лежит она на
-поверхности или висит рядом.
-Флаг `-cam ex,ey,ez,tx,ty,tz[,fov°]` ставит камеру в точку `e` и смотрит в точку
-`t`, что бы ни делал игрок: с `-shot` так снимают один и тот же угол дома или
-фонтан до и после правки (например `-shot 3 -nodof -cam -36,1.7,-30,-46,5,-41` —
-угол дома у парка).
-Флаг `-sea` ставит персонажа на песок у самой воды; вместе с `-demo` автопилот
-сам заходит в море, отплывает, ныряет, всплывает и возвращается на берег.
+In the water:
 
-## Структура
+| | |
+|---|---|
+| `WASD` | swim (in the shallows — the same steps, only slower) |
+| `Shift` | front crawl at full effort |
+| `Ctrl` | dive: exhale and a stroke downwards |
+| `Space` | push upwards, for air |
+
+Command line flags: `-demo -skel -ik -wire -car -sea -fists -noscan`
+`-nosoldier` (the previous player body), `-aim` (hold the aim without a mouse, for
+screenshots), `-weapon <1..6>` (which weapon to start with)
+(`-fists` — start with empty hands; under `-demo` the character works the punching bag by
+itself)
+and the weather: `-clear -cloudy -overcast -fog -rain -storm -snow -blizzard`.
+The `-night` flag starts at 21:30, when the lamps are lit.
+The `-dev` flag opens the dev panel right at startup (`-dev 3` — right on the needed
+tab) — otherwise it does not get into
+`-shot`, because in a screenshot run there is nobody to press `` ` ``.
+The `-front` flag turns the camera to face the character — the boom always follows from
+behind, and without this the face cannot be looked at from a script. `-front <metres>`
+additionally pulls the boom in and raises the point of attention to eye level, and `-turn
+<degrees>` swings that same shot to the side: a feature placed on a curved surface cannot
+be checked head-on — it looks right regardless of whether it lies on the surface or hangs
+next to it.
+The `-cam ex,ey,ez,tx,ty,tz[,fov°]` flag puts the camera at point `e` and looks at point
+`t`, whatever the player is doing: with `-shot` this is how the same corner of a house or
+a fountain is shot before and after a change (for example
+`-shot 3 -nodof -cam -36,1.7,-30,-46,5,-41` — the corner of the house by the park).
+The `-sea` flag puts the character on the sand right by the water; together with `-demo`
+the autopilot walks into the sea by itself, swims out, dives, surfaces and comes back to
+the shore.
+
+## Structure
 
 ```
-src/core/Math.h          вектора, кватернионы, матрицы, пружины
-src/core/Window.*        окно Win32, raw input мыши
-src/gpu/Vk.*             Vulkan: инстанс, устройство, очереди, swapchain, валидация
-src/gpu/Gfx.*            immediate-mode устройство поверх Vulkan: буферы, текстуры, пайплайны по требованию
-src/render/Renderer.*    рендер игры на gpu::Device: тени, скининг, сцена, линии, частицы
-src/render/PostFX.*      HDR-цель, замер, адаптация, bloom, тонмаппинг
-src/render/IBL.*         захват неба в кубмапу, префильтрация, BRDF LUT
-src/render/Textures.*    процедурные карты деталей (высота → нормаль)
+src/core/Math.h          vectors, quaternions, matrices, springs
+src/core/Window.*        Win32 window, raw mouse input
+src/gpu/Vk.*             Vulkan: instance, device, queues, swapchain, validation
+src/gpu/Gfx.*            immediate-mode device over Vulkan: buffers, textures, pipelines on demand
+src/render/Renderer.*    game rendering on gpu::Device: shadows, skinning, scene, lines, particles
+src/render/PostFX.*      HDR target, metering, adaptation, bloom, tonemapping
+src/render/IBL.*         sky capture into a cubemap, prefiltering, BRDF LUT
+src/render/Textures.*    procedural detail maps (height → normal)
 src/render/SSAO.*        depth prepass, ambient occlusion, contact shadows
-src/render/Shadows.*     подгонка каскадов теней
-src/render/Gltf.*        импорт и экспорт glTF 2.0 (статическая геометрия)
-src/render/Json.*        маленький JSON-ридер, ровно под glTF
-src/render/ShaderUtil.*  HLSL → SPIR-V: готовые .spv, а при правке исходника — dxcompiler.dll в рантайме
-src/render/MeshBuilder.* процедурная геометрия тела и сцены
-src/render/Camera.*      камера от третьего лица на пружине
-src/render/DevUI.*       экранный оверлей: атлас шрифта, 2D-квады, immediate-mode виджеты
-src/game/DevPanel.*      dev-панель: погода, часы, рендер, отладка — что она показывает
-src/game/Hud.*           игровой оверлей: прицел это конус, спидометр это шасси
-src/anim/Skeleton.*      иерархия костей, поза, риг человека (26 костей, под рост)
-src/anim/Melee.*         удары руками: джеб, кросс, хук, блок
-src/anim/WeaponHold.*    хват оружия двумя руками поверх любой позы
-src/game/Soldier.*       вид игрока: боец с развёрткой, LOD и автоматом
-src/game/Physique.*      рост и вес человека и всё, что из них следует
-src/anim/Locomotion.*    вся процедурная анимация
-src/anim/Seated.*        поза за рулём: кокпит, руки на ободе, педали
-src/anim/Knockdown.*     сбивание с ног: падение, лежание, подъём
-src/anim/Vault.*         перелезание: путь через губу, посадка на ту сторону
-src/game/Character.*     контроллер движения с инерцией
-src/game/BodyHeat.*      тепловой баланс: ядро и кожа, ватты, не слайдер
-src/game/Crowd.*         NPC: рулевое поведение и расталкивание тел
-src/game/CarContact.*    человек против машины: коробка, которая едет и поворачивает
-src/game/Pedestrian.*    мозг пешехода: маршрут, кромка тротуара, окно в потоке
-src/game/CarPlay.*       машина как объект игры: меш, посадка, стыковка со всем
-src/world/Roads.*        дорожный граф: полосы, дуги перекрёстков, светофоры
-src/world/RoadsRender.*  тот же граф: асфальт, разметка, головы светофоров
-src/world/Sidewalks.*    второй граф: тротуары, углы, переходы, маршруты по ним
-src/world/SidewalksRender.* тот же граф в отладке (F3)
-src/game/Traffic.*       движок трафика: водители, обгоны, приоритет, аварии
-src/game/TrafficRender.* тот же трафик: кузова по видам машин, фары, стопы
-src/world/Wind.*         движок ветра: поле, порывы, турбулентность, ветровая тень
-src/world/Weather.*      движок погоды (отдельная команда)
-src/world/Fire.*         поле огня: топливо, искра, ветер, дождь
-src/world/Water.*        движок воды: волны, дно, плавучесть (симуляция)
-src/world/WaterRender.*  та же вода: сетка поверхности, константы, брызги
-src/game/Swimmer.*       тело в воде: фазы, плавучесть, лёгкие, дыхание
-src/game/Jumper.*        отрыв и посадка: импульс по нормали, падение с уступа
-src/game/Animal.*        тело животного: шаг, полёт, Кулон, sink, ветер
-src/game/AnimalAI.*      мозг: страх, охота, стая
-src/game/Wildlife.*      популяция: спавн, стриминг, земля под лапами
-src/anim/AnimalGait.*    походка и крылья от числа Фруда
-src/anim/AnimalRig.*     скелет четвероногого / птицы
-src/anim/Swim.*          поза плавания: кроль, «на месте», нырок, планирование
-src/weapon/*             движок оружия и баллистики (отдельная команда)
-src/vehicle/Engine.*     мотор: кривая момента, турбо, термика (отдельная команда)
-src/vehicle/Drivetrain.* сцепление, гидротрансформатор, коробка, дифференциал
-src/vehicle/Chassis.*    подвеска, шины, руль, тормоза, аэро, твёрдое тело
-src/damage/Deform.*      поле вмятин: пластическая деформация кузова
-src/damage/VehicleDamage.* панели, стёкла, шины, мотор: что делает с машиной авария
-src/damage/Debris.*      обломки: всё, что от чего-то отвалилось и теперь само по себе
-src/damage/Breakable.*   разрушаемые ограждения: забор, отбойник, столбы
-src/game/CarBody.*       геометрия машины по деталям: кузов, панели, стёкла
-src/net/Wire.h           пакеты: поза, рукопожатие, удар — числа, не JSON
-src/net/Socket.*         один UDP-датаграмм
-src/net/Session.*        хост / вход / LAN, снимок 20 Гц, интерполяция
-src/net/Remotes.*        чужой игрок как Character + Locomotion в этом городе
+src/render/Shadows.*     shadow cascade fitting
+src/render/Gltf.*        glTF 2.0 import and export (static geometry)
+src/render/Json.*        a small JSON reader, just enough for glTF
+src/render/ShaderUtil.*  HLSL → SPIR-V: prebuilt .spv, and when the source is edited — dxcompiler.dll at runtime
+src/render/MeshBuilder.* procedural geometry of the body and the scene
+src/render/Camera.*      third-person camera on a spring
+src/render/DevUI.*       on-screen overlay: font atlas, 2D quads, immediate-mode widgets
+src/game/DevPanel.*      dev panel: weather, clock, render, debugging — what it shows
+src/game/Hud.*           game overlay: the crosshair is the cone, the speedometer is the chassis
+src/anim/Skeleton.*      bone hierarchy, pose, human rig (26 bones, scaled to height)
+src/anim/Melee.*         hand strikes: jab, cross, hook, block
+src/anim/WeaponHold.*    two-handed weapon grip on top of any pose
+src/game/Soldier.*       the player's look: a soldier with an unwrap, LODs and an assault rifle
+src/game/Physique.*      a person's height and weight and everything that follows from them
+src/anim/Locomotion.*    all the procedural animation
+src/anim/Seated.*        pose at the wheel: cockpit, hands on the rim, pedals
+src/anim/Knockdown.*     knockdown: falling, lying, getting up
+src/anim/Vault.*         climbing over: the path over the lip, landing on the other side
+src/game/Character.*     movement controller with inertia
+src/game/BodyHeat.*      heat balance: core and skin, watts, not a slider
+src/game/Crowd.*         NPCs: steering behaviour and pushing bodies apart
+src/game/CarContact.*    person against car: a box that drives and turns
+src/game/Pedestrian.*    the pedestrian's brain: route, kerb, a gap in the traffic
+src/game/CarPlay.*       the car as a game object: mesh, getting in, wiring into everything
+src/world/Roads.*        road graph: lanes, junction arcs, traffic lights
+src/world/RoadsRender.*  the same graph: asphalt, markings, traffic light heads
+src/world/Sidewalks.*    a second graph: pavements, corners, crossings, routes along them
+src/world/SidewalksRender.* the same graph in debug view (F3)
+src/game/Traffic.*       traffic engine: drivers, overtaking, right of way, crashes
+src/game/TrafficRender.* the same traffic: car bodies by vehicle type, headlights, brake lights
+src/world/Wind.*         wind engine: field, gusts, turbulence, wind shadow
+src/world/Weather.*      weather engine (a separate team)
+src/world/Fire.*         fire field: fuel, spark, wind, rain
+src/world/Water.*        water engine: waves, bed, buoyancy (simulation)
+src/world/WaterRender.*  the same water: surface mesh, constants, spray
+src/game/Swimmer.*       body in water: phases, buoyancy, lungs, breathing
+src/game/Jumper.*        take-off and landing: impulse along the normal, falling off a ledge
+src/game/Animal.*        an animal's body: step, flight, Coulomb, sink, wind
+src/game/AnimalAI.*      brain: fear, hunting, flocking
+src/game/Wildlife.*      population: spawning, streaming, the ground under the paws
+src/anim/AnimalGait.*    gait and wings from the Froude number
+src/anim/AnimalRig.*     quadruped / bird skeleton
+src/anim/Swim.*          swimming pose: front crawl, treading water, dive, glide
+src/weapon/*             weapon and ballistics engine (a separate team)
+src/vehicle/Engine.*     motor: torque curve, turbo, thermals (a separate team)
+src/vehicle/Drivetrain.* clutch, torque converter, gearbox, differential
+src/vehicle/Chassis.*    suspension, tyres, steering, brakes, aero, rigid body
+src/damage/Deform.*      dent field: plastic deformation of the car body
+src/damage/VehicleDamage.* panels, glass, tyres, motor: what a crash does to a car
+src/damage/Debris.*      debris: everything that has come off something and is now on its own
+src/damage/Breakable.*   destructible barriers: fence, guard rail, posts
+src/game/CarBody.*       car geometry by part: car body, panels, glass
+src/net/Wire.h           packets: pose, handshake, hit — numbers, not JSON
+src/net/Socket.*         a single UDP datagram
+src/net/Session.*        host / join / LAN, 20 Hz snapshot, interpolation
+src/net/Remotes.*        the other player as Character + Locomotion in this city
 shaders/pbr.hlsli        BRDF, IBL, shadeSurface
-shaders/ibl.hlsl         генерация окружения
-shaders/prepass.hlsl     глубина и нормали
-shaders/ao.hlsl          AO и contact shadows
-shaders/post.hlsl        весь HDR-бэкенд одним файлом
-shaders/water.hlsl       поверхность моря: Герстнер, отражение, поглощение, пена
-shaders/                 остальной HLSL
+shaders/ibl.hlsl         environment generation
+shaders/prepass.hlsl     depth and normals
+shaders/ao.hlsl          AO and contact shadows
+shaders/post.hlsl        the whole HDR back end in one file
+shaders/water.hlsl       sea surface: Gerstner, reflection, absorption, foam
+shaders/                 the rest of the HLSL
 ```
 
-## Как состыкованы модули
+## How the modules are wired together
 
-Оружие, погода, машина и вода писались отдельно и **ничего не знают ни друг о друге,
-ни о персонаже** — всё сведение живёт в `main.cpp` (у машины — в тонкой
-прослойке `src/game/CarPlay.*`, см. раздел «Машина»). Точки стыковки:
+Weapons, weather, the car and water were written separately and **know nothing about each
+other or about the character** — all the joining lives in `main.cpp` (for the car — in a
+thin layer `src/game/CarPlay.*`, see the section "Car"). The wiring points:
 
-**Один набор пропсов — три системы.** `struct Prop` (центр + полуразмеры)
-одновременно: рисуется рендером, добавляется в `TestWorld` как коробка для
-трассировки пуль и регистрируется в погоде как `Shelter` — под навесом дождь не
-идёт. Одна правка геометрии — согласованы все три.
+**One set of props — three systems.** `struct Prop` (centre + half extents) is at the
+same time: drawn by the renderer, added to `TestWorld` as a box for bullet tracing, and
+registered in the weather as a `Shelter` — no rain falls under an awning. One geometry
+edit — all three agree.
 
-**Погода → рендер.** `weather.applyTo(fc)` перебивает небо, цвет солнца,
-ambient, силу теней и туман; `gfx.setWeatherConstants(weather.constants())`
-кладёт влажность/снег/вспышку/ветер в `b3`, откуда их читают все шейдеры;
-`weather.render(gfx, camPos)` рисует осадки инстансингом.
+**Weather → render.** `weather.applyTo(fc)` overrides the sky, the sun colour, ambient,
+shadow strength and fog; `gfx.setWeatherConstants(weather.constants())` puts
+wetness/snow/flash/wind into `b3`, from where all the shaders read them;
+`weather.render(gfx, camPos)` draws the precipitation with instancing.
 
-**Погода → персонаж.** `weather.traction()` идёт в `Character::setTraction()`:
-на льду режется ускорение, торможение и скорость поворота — заносит.
+**Weather → character.** `weather.traction()` goes into `Character::setTraction()`: on
+ice, acceleration, braking and turn rate are cut — you skid.
 
-**Погода → баллистика.** `wsys.setWind(weather.out().wind)` — в шторм при 17 м/с
-дальние выстрелы сносит.
+**Weather → ballistics.** `wsys.setWind(weather.out().wind)` — in a storm at 17 m/s
+long-range shots drift off.
 
-**Погода → ветер → всё, что в воздухе.** Погода не владеет ветром, а задаёт его
-(`src/world/Wind.*`, см. раздел «Ветер») и отдаёт ему навесы как препятствия.
-Дальше одно поле кормит всех: осадки и пыль летят в нём (`airAt`), пули сносит,
-машину качает, а под навесом и за стеной — затишье, потому что ветровая тень
-считается из тех же коробок `Prop`. Тем, кому мало одного вектора, —
-`weather.windField()`: порыв в точке, глубина затишья, скоростной напор, `Sway`.
+**Weather → wind → everything in the air.** The weather does not own the wind, it sets it
+(`src/world/Wind.*`, see the section "Wind") and hands it the awnings as obstacles.
+From there one field feeds everyone: precipitation and dust fly in it (`airAt`), bullets
+drift, the car rocks, and under an awning and behind a wall there is a lull, because the
+wind shadow is computed from the same `Prop` boxes. For those who need more than one
+vector — `weather.windField()`: the gust at a point, the depth of the lull, dynamic
+pressure, `Sway`.
 
-**Анимация → оружие.** Ствол не приклеен к камере: `Locomotion` отдаёт
-`gripPos()/gripRot()`, а `main` считает из них дуло и зовёт
-`gun.setMuzzleTransform()`. Поэтому дыхание, шаг и наклон корпуса автоматически
-попадают в трассеры.
+**Animation → weapons.** The gun is not glued to the camera: `Locomotion` hands out
+`gripPos()/gripRot()`, and `main` computes the muzzle from them and calls
+`gun.setMuzzleTransform()`. That is why breathing, stepping and torso lean automatically
+end up in the tracers.
 
-**Оружие → камера.** `gun.consumeAimPunch()` → `cam.addAimPunch()` (отдача, и
-возврат приходит тем же каналом с обратным знаком), `gun.adsFrac()/zoom()` →
-`cam.setAim()` (камера подъезжает к плечу и сужает FOV).
+**Weapons → camera.** `gun.consumeAimPunch()` → `cam.addAimPunch()` (recoil, and the
+return comes through the same channel with the opposite sign), `gun.adsFrac()/zoom()` →
+`cam.setAim()` (the camera moves in to the shoulder and narrows the FOV).
 
-**Аим-слой анимации.** При ПКМ `Character` переключается в `aimLock`: корпус
-пинится к камере, а скорость отвязывается от направления взгляда — только так
-стрейф не ломает инерционную модель. `Locomotion::applyAimLayer()` доворачивает
-грудь и голову по возвышению прицела и решает двухкостный IK **обеих рук** на
-рукоять и цевьё. Слой считается последним, поверх уже готовой походки, и
-вблендивается весом — поэтому шаг под ним продолжает жить.
+**The aim layer of the animation.** On RMB `Character` switches into `aimLock`: the torso
+is pinned to the camera, and velocity is decoupled from the facing direction — only this
+way does strafing not break the inertial model. `Locomotion::applyAimLayer()` turns the
+chest and head further to the aim elevation and solves two-bone IK of **both arms** to
+the grip and the fore-end. The layer is computed last, on top of the finished gait, and
+is blended in by weight — so the step underneath it carries on living.
 
-**Погода → море.** `water.setWind(weather.out().wind)`: ветер строит спектр волн,
-и море идёт за ним с настоящей задержкой — шторм поднимает волну не сразу и
-ложится тоже не сразу. Дождь при этом рябит поверхность.
+**Weather → sea.** `water.setWind(weather.out().wind)`: the wind builds the wave
+spectrum, and the sea follows it with a real delay — a storm does not raise the waves at
+once and does not let them settle at once either. Meanwhile rain ripples the surface.
 
-**Море → земля.** Дно и берег — одна аналитическая функция, и **она же** рельеф:
-по ней строится меш земли, по ней ставит ноги локомоция, на неё падают капли.
-Пляж, отмель и дно не могут разъехаться, потому что это одно и то же.
+**Sea → ground.** The bed and the shore are one analytic function, and it is **also** the
+terrain: the ground mesh is built from it, locomotion plants the feet by it, drops fall
+on it. The beach, the sandbar and the bed cannot drift apart, because they are one and
+the same.
 
-**Море → персонаж.** Вода — это среда: три множителя в `Character::setMedium`
-(скорость, ускорение, поворот) и высота тела через `setFloating`. Контроллер
-остаётся тем же самым — он и на суше, и в воде поворачивает к направлению ввода.
+**Sea → character.** Water is a medium: three multipliers in `Character::setMedium`
+(speed, acceleration, turning) and body height via `setFloating`. The controller stays
+the same — both on land and in water it turns towards the input direction.
 
-**Земля → персонаж.** Высота — где стоят ноги. Нормаль — куда их толкает склон:
-в гору та же мышца покупает меньше скорости, с горы — больше. Стоя, это уже
-не «тормоз ходьбы», а трение подошвы: `μ g cosθ`. Круче, чем держит подошва
-(лёд на крутом пляже), — тело едет вниз. `GroundFeel::sink` — это метры, не
-поза: песок сажает ступню и пятно шины ниже корки, ящик по-прежнему выигрывает
-как более высокая поверхность. Толпа читает ту же нормаль из той же
-функции высоты. Копыта и лапы — тот же Кулон (`μ ≈ 0.70`), и та же земля:
-погода × `feel.traction`, `sink` сажает подушечку ниже корки, ящик по-прежнему
-крышка. Лёд на склоне везёт оленя вниз, сухие копыта тот холм держат, а губа
-выше 35 см — падение, не телепорт. Подстреленная птица падает, а не висит.
-Ветер — тот же `½ ρ Cd A |v| v`, что у подошвы: в морду это работа, сильнее
-чем держат подушечки — leftover. У птицы `speed` — воздушная, земляной след
-есть воздух плюс ветер.
+**Ground → character.** The height is where the feet stand. The normal is where the slope
+pushes them: uphill the same muscle buys less speed, downhill more. Standing still, this
+is no longer a "brake on walking" but the friction of the sole: `μ g cosθ`. Steeper than
+the sole can hold (ice on a steep beach) — the body slides down. `GroundFeel::sink` is
+metres, not a pose: sand sets the foot and the tyre patch below the crust, a crate still
+wins as the higher surface. The crowd reads the same normal from the same height
+function. Hooves and paws get the same Coulomb (`μ ≈ 0.70`), and the same ground:
+weather × `feel.traction`, `sink` sets the pad below the crust, a crate is still the lid.
+Ice on a slope carries a deer down, dry hooves hold that hill, and a lip higher than
+35 cm is a fall, not a teleport. A shot bird falls rather than hangs. The wind is the
+same `½ ρ Cd A |v| v` as for the sole: into the muzzle it is work, stronger than the pads
+can hold — leftover. For a bird `speed` is airspeed, the ground track is air plus wind.
 
-**Тепло → ноги и руки.** `BodyHeat` — два узла (ядро / кожа) и ватты между
-ними и миром: метаболизм, одежда, конвекция, испарение, погружение (~25×).
-Воздух и вода — температура погоды, ветер — тот же `windAt`, солнце — часы,
-тень — комната. Огонь — не второе солнце: `heatAt` жжёт кожу, тень его не
-прячет. Граната и горящий бак льют бензин на асфальт, трава горит сама.
-`staminaMul` идёт в шаг (`heatScale`), `dexterity` — в перезарядку и кулак.
-Ядро ниже 32 °C или выше 40 °C — тело падает.
+**Heat → legs and hands.** `BodyHeat` is two nodes (core / skin) and the watts between
+them and the world: metabolism, clothing, convection, evaporation, immersion (~25×). Air
+and water are the weather's temperature, the wind is the same `windAt`, the sun is the
+clock, shade is the room. Fire is not a second sun: `heatAt` burns the skin, shade does
+not hide it. A grenade and a burning tank spill petrol on the asphalt, grass burns by
+itself. `staminaMul` goes into the step (`heatScale`), `dexterity` into the reload and
+the fist. Core below 32 °C or above 40 °C — the body collapses.
 
-**Тело → всё остальное.** `Physique` (рост + вес) — это вход, а не карточка
-персонажа: `Character::applyPhysique` берёт из него скорости и ускорение,
-`HumanRig::build(рост)` — длины костей, `Knockdown::setBody` — длину маятника и
-массу, `Melee::setBody` — длину руки и вес удара, толпа — радиус тела. Один
-бросок кубика на человека, дальше всё согласовано само.
+**Body → everything else.** `Physique` (height + weight) is an input, not a character
+card: `Character::applyPhysique` takes speeds and acceleration from it,
+`HumanRig::build(height)` the bone lengths, `Knockdown::setBody` the pendulum length and
+mass, `Melee::setBody` the arm length and punch weight, the crowd the body radius. One
+roll of the dice per person, from then on everything agrees by itself.
 
-**Удар → сбивание с ног.** `Melee` не знает слова «урон». Он отдаёт кулак с
-позицией, скоростью и эффективной массой; мир считает из них **импульс** и
-отдаёт его в `Knockdown::hit` — тот же вход, которым пользуется бампер машины.
-Поэтому кулак и «Шкода» отличаются величиной, а не кодом.
+**Punch → knockdown.** `Melee` does not know the word "damage". It hands out a fist with
+a position, velocity and effective mass; the world computes an **impulse** from them and
+passes it to `Knockdown::hit` — the same entry the car's bumper uses. That is why a fist
+and a "Škoda" differ in magnitude, not in code.
 
-**События.** `WeaponSystem` — это очередь: `events()` читается раз в кадр
-(трассеры, попадания, рикошеты) и обязательно чистится `clearEvents()`, иначе
-растёт без предела.
+**Events.** `WeaponSystem` is a queue: `events()` is read once a frame (tracers, hits,
+ricochets) and must be cleared with `clearEvents()`, otherwise it grows without limit.
 
-**Толпа ↔ трафик — через переходы, и больше никак.** Движок трафика по-прежнему
-не знает слова «пешеход», а движок пешеходов — слова «машина трафика». Между ними
-стоит третий объект: **переход** (`src/world/Sidewalks.h`). Пешеход пишет на нём
-два числа — «я тут стою» и «я сейчас пойду», — а водитель их читает и видит
-стоящую машину на стоп-линии, то есть ровно то же, чем для него уже является
-красный свет. Обратно людям отдают список машин с позицией и **предсказанием**,
-где машина будет через секунду (`Traffic::predict`), а не с её курсом: машина в
-повороте смотрит в бордюр, а едет на переход, и человек, читающий курс, шагает
-ей под колёса.
+**Crowd ↔ traffic — through crossings, and no other way.** The traffic engine still does
+not know the word "pedestrian", and the pedestrian engine the words "traffic car".
+Between them stands a third object: the **crossing** (`src/world/Sidewalks.h`). A
+pedestrian writes two numbers on it — "I am standing here" and "I am about to go" — and
+the driver reads them and sees a stationary car at the stop line, that is, exactly what a
+red light already is to him. In the other direction people are given a list of cars with
+a position and a **prediction** of where the car will be in a second
+(`Traffic::predict`), not with its heading: a car in a turn faces the kerb but is driving
+onto the crossing, and a person reading the heading steps under its wheels.
 
-**Трафик → всё остальное.** Тем же каналом и в той же валюте. Трафику раз в кадр
-дают список кругов (машина игрока, игрок, толпа) — он не знает, кто это, у него
-только радиус и id. Обратно он отдаёт удары в **джоулях**, и они уходят туда же,
-куда уже уходит энергия пули: импульс — в `Vehicle::addImpulse`, вмятина — в
-движок повреждений. А вот человек с машиной встречается не здесь: трафик про
-людей сообщает, но отвечает за тело `Crowd::resolve` — там каждая машина улицы
-(своя, трафика, чужого игрока, разбитая) это твёрдое тело, и удар бампером уходит
-в тот же solver, который роняет людей от кулака. Ни одной новой двери.
+**Traffic → everything else.** Through the same channel and in the same currency. Once a
+frame the traffic is given a list of circles (the player's car, the player, the crowd) —
+it does not know who they are, it has only a radius and an id. In return it hands out
+impacts in **joules**, and they go where bullet energy already goes: the impulse into
+`Vehicle::addImpulse`, the dent into the damage engine. But a person and a car do not
+meet here: traffic reports about people, but `Crowd::resolve` is responsible for the body
+— there every car in the street (your own, traffic, another player's, a wrecked one) is a
+rigid body, and a bumper hit goes into the same solver that drops people from a fist. Not
+a single new door.
 
-## Рост и вес (`src/game/Physique.*`)
+## Height and weight (`src/game/Physique.*`)
 
-У каждого человека — игрока и любого NPC — **два** числа: рост в метрах и вес в
-килограммах. Всё остальное из них выводится, а не настраивается отдельно. Три
-куска физики делают всю работу:
+Every person — the player and any NPC — has **two** numbers: height in metres and weight
+in kilograms. Everything else is derived from them rather than tuned separately. Three
+pieces of physics do all the work:
 
-* **объём тела.** Человек — это вода: `масса / 1010 кг/м³`. Отсюда ширина тела,
-  то есть радиус, которым он сталкивается в толпе. Тяжёлый занимает больше места
-  не потому, что так записано, а потому, что его больше.
-* **число Фруда.** Нога — маятник, одинаковой походке отвечает одинаковое
-  `v²/gL`, поэтому удобная скорость идёт как `sqrt(длины ноги)`. Высокий идёт
-  быстрее **тем же числом шагов** — ровно то, что происходит, когда высокий и
-  низкий идут рядом.
-* **масштаб силы.** Сила мышцы растёт как сечение (`масса^2/3`), а двигать
-  приходится всю массу. Поэтому ускорение и темп поворота падают с весом, а лёгкий
-  стартует резче.
+* **body volume.** A person is water: `mass / 1010 kg/m³`. Hence the body width, that
+  is, the radius with which they collide in a crowd. A heavy person takes up more room
+  not because it is written that way, but because there is more of them.
+* **the Froude number.** A leg is a pendulum, the same gait corresponds to the same
+  `v²/gL`, so the comfortable speed goes as `sqrt(leg length)`. A tall person walks
+  faster **with the same number of steps** — exactly what happens when a tall one and a
+  short one walk side by side.
+* **strength scaling.** Muscle strength grows with cross-section (`mass^2/3`), while the
+  whole mass has to be moved. So acceleration and turn rate fall with weight, and a light
+  person gets off the mark more sharply.
 
-Один бросок кубика задаёт рост, второй — телосложение (`build`, −1 худой …
-+1 плотный), из них ИМТ и масса. Дальше: `Character::applyPhysique` гнёт скорости,
-ускорение, торможение и поворот; `HumanRig::build(рост)` строит **свой скелет**
-той длины; `Knockdown::setBody` берёт длину маятника и массу; `Melee::setBody` —
-длину руки и вес удара.
+One roll of the dice sets the height, a second the build (`build`, −1 thin … +1 stocky),
+and from them the BMI and mass. Then: `Character::applyPhysique` bends the speeds,
+acceleration, braking and turning; `HumanRig::build(height)` builds **its own skeleton** of
+that length; `Knockdown::setBody` takes the pendulum length and mass; `Melee::setBody`
+the arm length and punch weight.
 
-**Почему свой скелет, а не масштаб матриц.** Раньше рост был косметикой: походка
-считалась на риге 1.79 м, а матрицы скининга домножались на масштаб относительно
-ступней. Выглядит правильно и **едет**: опорная ступня в мировых координатах
-стоит, но на экране она — `корень + s·(ступня − корень)`, а корень уезжает с
-полной скоростью, так что нога скользит на `(1−s)` от скорости ходьбы. У человека
-1.55 м это 13 % — невидимо и неправильно.
+**Why its own skeleton and not a scale on the matrices.** Height used to be cosmetic: the
+gait was computed on a 1.79 m rig, and the skinning matrices were multiplied by a scale
+about the feet. It looks right and it **slides**: the stance foot stands still in world
+coordinates, but on screen it is `root + s·(foot − root)`, and the root moves away
+at full speed, so the foot slips at `(1−s)` of the walking speed. For a 1.55 m person
+that is 13 % — invisible and wrong.
 
-Теперь у каждого свой `HumanRig`, построенный под его рост, и вся походка —
-длина шага, ширина стойки, высота подъёма стопы, досягаемость ноги — считается в
-его собственных размерах. Меш при этом остаётся **один**: `Pose::skinningMatrices`
-берёт `invBind` того рига, вокруг которого меш нарисован, масштабирует геометрию
-уже **в системе кости** (единственное место, где равномерный масштаб не рвёт
-сустав) и ставит её туда, где стоит кость этого тела.
+Now everyone has their own `HumanRig`, built for their height, and the whole gait —
+stride length, stance width, foot lift height, leg reach — is computed in their own
+dimensions. The mesh, meanwhile, stays **one**: `Pose::skinningMatrices` takes the
+`invBind` of the rig around which the mesh was drawn, scales the geometry already **in
+bone space** (the only place where uniform scaling does not tear a joint) and puts it
+where this body's bone is.
 
-## Толпа и столкновения
+## Crowd and collisions
 
-Каждый NPC — **тот же** `Character` + `Locomotion` + `Melee`, что и у игрока: та
-же инерционная модель, та же походка, тот же IK ног, те же кулаки. Отличается
-только источник направления движения — вместо WASD маленький рулевой мозг.
-Никакого отдельного «упрощённого» кода для NPC нет.
+Every NPC is **the same** `Character` + `Locomotion` + `Melee` as the player: the same
+inertial model, the same gait, the same leg IK, the same fists. Only the source of the
+movement direction differs — a small steering brain instead of WASD. There is no separate
+"simplified" code for NPCs.
 
-Чтобы толпа не читалась как клоны, у каждого свои рост и вес (см. выше), а
-сверху — свои скорости, темп поворота, длина шага, размах рук, ширина стойки,
-разворот стоп, характер (`nerve` — полезет драться или убежит), спешка,
-осторожность, отношение к светофору — и одна из шести расцветок.
+So that the crowd does not read as clones, each one has their own height and weight (see
+above), and on top of that their own speeds, turn rate, stride length, arm swing, stance
+width, toe-out, character (`nerve` — will wade into a fight or run away), hurry, caution,
+attitude to traffic lights — and one of six colour schemes.
 
-**В городе тот же мозг получает карту.** `Crowd::setCity` подменяет прогулку по
-кругу пешеходом: маршрут по тротуарам, ожидание у кромки, окно в потоке, уход
-из-под машины — всё в `src/game/Pedestrian.*`, см. раздел «Пешеходы». Тело,
-контроллер, походка и кулаки при этом те же самые: меняется только источник
-ответа на вопрос «куда шагать».
+**In the city the same brain gets a map.** `Crowd::setCity` replaces walking in circles
+with a pedestrian: a route along the pavements, waiting at the kerb, a gap in the
+traffic, getting out from under a car — all of it in `src/game/Pedestrian.*`, see the
+section "Pedestrians". The body, controller, gait and fists are the very same: only the
+source of the answer to the question "where to step" changes.
 
-**Порядок кадра важен:** сначала рулевое поведение и контроллеры
-(`think`), потом расталкивание всех тел (`resolve`), и только потом анимация
-(`animate`). Если анимировать до разрешения столкновений, ступни встанут на
-позицию, которой уже нет, и поедут.
+**The order within a frame matters:** first the steering behaviour and controllers
+(`think`), then pushing all bodies apart (`resolve`), and only then animation
+(`animate`). If you animate before resolving collisions, the feet will be planted at a
+position that no longer exists, and will slide.
 
-Два уровня:
+Two levels:
 
-1. **Уклонение — прогноз, а не поле.** Раньше тут было поле отталкивания в
-   полтора метра: оно включалось, когда человек уже почти упёрся, и каждый кадр
-   тянуло то влево, то вправо — толпа ходила как машинки на автодроме. Теперь
-   каждый, кто впереди, встречается сначала в голове: два круга на прямых либо
-   встретятся, либо нет, `|x − v·t| = R` даёт **время до касания**, а точка
-   наибольшего сближения — насколько мимо. Боковая скорость, которая к моменту
-   касания превращает промах в `R` (оба радиуса плюс 20 см на плечи), и есть
-   ответ — ровно такой величины, какая нужна, поэтому он не дёргается от кадра к
-   кадру. Горизонт — 3.2 с, то есть шаг в сторону начинается метров за пять.
-   Двое, которые оба уклоняются, берут по половине; игрок не уклоняется, и NPC
-   берёт весь промах на себя.
-   * **Правило стороны.** От того, с какой стороны другой уже идёт; лоб в лоб —
-     вправо. Оба видят одну геометрию и применяют одно правило, поэтому
-     расходятся с первого раза: «танец на тротуаре» — это двое с разными
-     правилами.
-   * **Коробки** — ящик, киоск, машина поперёк тротуара, стена — обходятся по
-     ближнему краю: углы проецируются на путь и поперёк него. Выбор стороны
-     запоминается (`passBias`), чтобы коробку по центру не обходили то слева, то
-     справа. Стоящие и ползущие (до 2.5 м/с) машины обходятся так же; едущая —
-     это уже `Dodge` пешехода.
-   * **Уступить дорогу.** Стоящий, на которого идут (игрок или прохожий),
-     делает полшага в сторону — вбок, не разворачиваясь, по той же геометрии, но
-     только для того, кто дойдёт за 1.6 с: иначе стоящая толпа переминалась бы от
-     каждого прохожего в десяти метрах.
-   * **Не на проезжую часть.** Кто не переходит дорогу, тот ни уклоном, ни
-     шагом в сторону на асфальт не выходит: боковая часть обхода, ведущая с
-     тротуара, отбрасывается (остаётся торможение), шаг «уступить» — в сторону
-     тротуара.
-   * **Очередь у кромки.** Если место, к которому ожидающий у перехода
-     подходит, уже занял стоящий человек — он и есть начало очереди, и в него не
-     давят.
-   * **Плавно.** Итог не подаётся на ноги напрямую, а догоняется
-     (`Actor::steer`, 6.5/с, в опасности 16/с). Длина этого вектора — газ,
-     поэтому разворот проходит через медленное место, то есть это пивот, а не
-     рывок. Тормоз действует только на движение вперёд, не на шаг в сторону —
-     иначе двое в дверном проёме давили бы друг в друга на малом ходу, не в
-     силах разойтись.
-   * **Застрял — передумал.** 2.4 с упора без движения: обход с другой стороны
-     и новый маршрут.
-2. **Разрешение** — тела как круги в XZ. Пара расталкивается на глубину
-   проникновения, **взвешенно по настоящей массе** — привилегированной массы
-   больше ни у кого нет, раньше у игрока стояло 3, теперь он весит столько,
-   сколько весит, и 100 кг раздвигают 50 кг ровно вдвое сильнее, чем наоборот.
-   Скорость, направленная внутрь контакта, **гасится** —
-   иначе тело скрипело бы в стену. Два прохода релаксации: одного хватает на
-   пару, второй разбирает кучу. Блоки мира — круг против AABB, и блок считается
-   твёрдым только если реально стоит на высоте тела: под высоким навесом
-   проходишь.
+1. **Avoidance is a forecast, not a field.** There used to be a repulsion field of a
+   metre and a half here: it switched on when a person was already almost up against
+   someone, and every frame pulled now left, now right — the crowd moved like bumper
+   cars. Now everyone ahead is first met in the head: two circles on straight lines
+   either will meet or will not, `|x − v·t| = R` gives the **time to contact**, and the
+   point of closest approach gives by how much they miss. The lateral velocity which by
+   the moment of contact turns the miss into `R` (both radii plus 20 cm for the
+   shoulders) is the answer — exactly as large as needed, so it does not jitter from
+   frame to frame. The horizon is 3.2 s, that is, the step aside begins some five metres
+   away. Two who both avoid take half each; the player does not avoid, and the NPC takes
+   the whole miss on itself.
+   * **The side rule.** By which side the other is already coming from; head on — to the
+     right. Both see the same geometry and apply the same rule, so they part on the first
+     try: the "pavement dance" is two people with different rules.
+   * **Boxes** — a crate, a kiosk, a car across the pavement, a wall — are passed by the
+     near edge: the corners are projected onto the path and across it. The choice of side
+     is remembered (`passBias`), so that a box in the middle is not passed now on the
+     left, now on the right. Stationary and crawling (up to 2.5 m/s) cars are passed the
+     same way; a moving one is already the pedestrian's `Dodge`.
+   * **Giving way.** A standing person who is being walked at (by the player or a
+     passer-by) takes half a step aside — sideways, without turning, by the same
+     geometry, but only for someone who will get there within 1.6 s: otherwise a
+     standing crowd would shuffle for every passer-by ten metres away.
+   * **Not onto the carriageway.** Whoever is not crossing the road does not go out onto
+     the asphalt either by avoiding or by stepping aside: the lateral part of the detour
+     that leads off the pavement is discarded (braking remains), and the "give way" step
+     is towards the pavement.
+   * **Queue at the kerb.** If the spot that a person waiting at a crossing is walking up
+     to is already taken by someone standing, that someone is the start of the queue, and
+     nobody pushes into them.
+   * **Smoothly.** The result is not fed to the legs directly but is caught up with
+     (`Actor::steer`, 6.5/s, in danger 16/s). The length of this vector is the throttle,
+     so a turnaround goes through a slow spot, that is, it is a pivot, not a jerk. The
+     brake acts only on forward motion, not on a step aside — otherwise two people in a
+     doorway would press into each other at low speed, unable to part.
+   * **Stuck — changed their mind.** 2.4 s of pushing without moving: go round the other
+     side and take a new route.
+2. **Resolution** — bodies as circles in XZ. A pair is pushed apart by the penetration
+   depth, **weighted by real mass** — nobody has a privileged mass any more, the player
+   used to have 3, now he weighs as much as he weighs, and 100 kg move 50 kg exactly
+   twice as hard as the other way round. Velocity directed into the contact is
+   **cancelled** — otherwise the body would grind into the wall. Two relaxation passes:
+   one is enough for a pair, the second sorts out a heap. World blocks are circle against
+   AABB, and a block counts as solid only if it really stands at body height: you walk
+   under a high awning.
 
-**Машина — твёрдое тело, для всех и всегда** (`src/game/CarContact.*`,
-`Crowd::meetCars`). Раньше машина была тремя разными вещами: для трафика —
-рельс с коробкой, для машины игрока — коробка, выталкивающая людей по ближней
-грани, для толпы — стена, пока стоит, и **призрак**, как только поедет быстрее
-шага. Очередь, подползающая к переходу, проходила сквозь стоящих на нём, а
-игрок, которого в этом списке не было вообще, проходил сквозь любую машину
-трафика. Теперь машина — одна вещь: коробка в плоскости земли, которая едет и
-поворачивает, и каждая машина улицы (своя, трафика, чужого игрока, обломок)
-встречает каждое тело (игрока и NPC) одним кодом:
+**A car is a rigid body, for everyone and always** (`src/game/CarContact.*`,
+`Crowd::meetCars`). A car used to be three different things: for traffic — a rail with a
+box, for the player's car — a box pushing people out by the nearest face, for the crowd —
+a wall while it stood still, and a **ghost** as soon as it went faster than walking pace.
+A queue creeping up to a crossing passed through the people standing on it, and the
+player, who was not in that list at all, passed through any traffic car. Now a car is one
+thing: a box in the ground plane that drives and turns, and every car in the street (your
+own, traffic, another player's, a wreck) meets every body (player and NPC) with one piece
+of code:
 
-* скорость кузова берётся **в точке касания**: `v + ω × r`. Машина, выезжающая из
-  переулка, заносит корму вбок со скоростью, которой у её центра нет, — и корма
-  задевает стоящего на бордюре. У трафика на рельсе `yawRate` — это кривизна
-  пути, умноженная на скорость;
-* тело **несёт**, а не гасит в ноль: убирается только та скорость, с которой
-  тело входит в кузов быстрее, чем кузов уходит (`Character::pushOut` с
-  поверхностной скоростью). Бампер на скорости шага пятит человека, а не
-  проглатывает его;
-* быстрая машина за кадр проходит больше ширины тела. Если центр тела уже
-  внутри, грань, через которую оно вошло, находится **отматыванием одного кадра
-  относительного движения** — иначе капот на 50 км/ч выдавливал бы человека через
-  борт, которого не касался;
-* удар — это **один** удар: бампер, пришедший быстрее 1.2 м/с, уходит в
-  `Knockdown::strike` на высоте бампера, после чего полсекунды машина тело только
-  выталкивает. Раньше трафик сообщал о касании каждый кадр перекрытия, а игра
-  каждый кадр била заново — ползущая очередь снимала со стоящего перед ней по
-  тридцать ударов в секунду. И скорость при ударе передаётся только через
-  solver: «нести» тело бампером и одновременно бить его отбрасывало вдвое дальше;
-* лежащий на дороге — ниже бампера: машина **переезжает**, а не толкает его
-  перед решёткой по улице. Колёса он чувствует, раз за проезд;
-* водитель своей машиной не выталкивается (`VehicleSense::rider`), а кого сбил
-  именно игрок — видно по `Actor::hitByRider`, это читает розыск.
+* the car body's velocity is taken **at the point of contact**: `v + ω × r`. A car pulling
+  out of a side street swings its tail sideways with a speed its centre does not have —
+  and the tail catches someone standing on the kerb. For traffic on a rail `yawRate` is
+  the path curvature multiplied by the speed;
+* the body is **carried**, not damped to zero: only the speed with which the body enters
+  the car body faster than the car body moves away is removed (`Character::pushOut` with
+  a surface velocity). A bumper at walking pace backs a person up rather than swallowing
+  them;
+* a fast car travels more than a body width per frame. If the centre of the body is
+  already inside, the face it came in through is found by **rewinding one frame of
+  relative motion** — otherwise a bonnet at 50 km/h would squeeze a person out through a
+  side it never touched;
+* a hit is **one** hit: a bumper that arrived faster than 1.2 m/s goes into
+  `Knockdown::strike` at bumper height, after which for half a second the car only pushes
+  the body out. Traffic used to report a touch on every frame of overlap, and the game hit
+  again every frame — a crawling queue took thirty hits a second off the person standing
+  in front of it. And velocity on impact is transferred only through the solver:
+  "carrying" the body with the bumper and hitting it at the same time threw it twice as
+  far;
+* someone lying on the road is below the bumper: the car **drives over** them rather than
+  pushing them along the street in front of the grille. They feel the wheels, once per
+  pass;
+* a driver is not pushed out by their own car (`VehicleSense::rider`), and whom exactly
+  the player knocked down can be seen from `Actor::hitByRider`, which the wanted system
+  reads.
 
-Стоящий в очереди трафика больше не «сообщает о столкновении» каждый кадр — его
-просто нет внутри кузова.
+Someone standing in a traffic queue no longer "reports a collision" every frame — they are
+simply not inside the car body.
 
-В weapon-мир NPC зарегистрированы капсулами, позиции обновляются каждый кадр —
-пули по ним реально попадают. На событие `Damage` приходит вздрагивание
-(подсветка), отбрасывание импульсом и ~4 секунды бегства от стрелявшего.
-Смерти нет — здоровье просто регенерирует. А вот с ног сбивают по-настоящему:
-машина и игрок на спринте кладут человека на землю, и он встаёт сам — см.
-раздел «Сбивание с ног». Полного рэгдолла по-прежнему нет: тело падает как
-цельный маятник, а не как цепь костей.
+NPCs are registered in the weapon world as capsules, positions are updated every frame —
+bullets really do hit them. The `Damage` event brings a flinch (highlight), a knock-back
+by impulse and ~4 seconds of fleeing from the shooter. There is no death — health simply
+regenerates. But they really are knocked off their feet: the car and a sprinting player
+put a person on the ground, and they get up by themselves — see the section "Knockdown".
+There is still no full ragdoll: the body falls as a single pendulum, not as a chain of
+bones.
 
-### Тест
+### Test
 
-Уклонение работает настолько хорошо, что в обычном прогоне тела почти не
-соприкасаются, и код разрешения остался бы непроверенным. Поэтому он проверяется
-напрямую — `tests/crowd_collision.cpp`: куча из 8 тел в одной точке должна
-разойтись, тяжёлое тело должно сдвигать лёгкое сильнее, чем сдвигается само, два
-одинаковых — поровну, стена должна выталкивать и гасить скорость, навес — не
-мешать, и 16 тел в тесной области за 30 секунд не должны дать проникновение
-глубже пары сантиметров. (Там же видно, что дал прогноз вместо поля: за те же
-30 секунд касаний тел стало 181 вместо 2066.)
+Avoidance works so well that in an ordinary run bodies hardly touch, and the resolution
+code would remain untested. So it is tested directly — `tests/crowd_collision.cpp`: a
+heap of 8 bodies at one point must come apart, a heavy body must move a light one more
+than it moves itself, two identical ones equally, a wall must push out and cancel
+velocity, an awning must not get in the way, and 16 bodies in a tight area over 30 seconds
+must not produce penetration deeper than a couple of centimetres. (The same test shows
+what the forecast gave instead of the field: over the same 30 seconds there were 181 body
+contacts instead of 2066.)
 
 ```bash
 cl /nologo /std:c++17 /EHsc /O2 tests\crowd_collision.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\anim\Knockdown.cpp src\anim\Melee.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /Fe:build\crowd_collision.exe
 ```
 
-Люди против машин и люди против людей — `tests/street_bodies.cpp`. Сама геометрия
-контакта: тело, уже оказавшееся внутри быстрой машины, выходит через капот, а не
-через ближний борт; корма машины, поворачивающей на месте, движется со
-скоростью `ω·L`. Игрок, бегущий в борт припаркованной машины, останавливается
-у борта, а не проходит сквозь; водителя собственная машина не выталкивает.
-Ползущий бампер пятит стоящего перед ним и не роняет его, а NPC сам отходит с
-его пути. Машина на 32 км/ч сбивает человека — **одним** ударом, не протаскивая
-его по улице и не оставаясь внутри кузова, пока тот на ногах; лежащего она
-переезжает, а не толкает. Корма поворачивающей машины толкает стоящего туда,
-куда движется. И руление: двое, идущие лоб в лоб, расходятся без касания,
-каждый вправо, начиная за 4+ м и без «танца»; стоящий уступает игроку полшага
-вбок, не разворачиваясь; два потока по шесть человек пересекаются под прямым
-углом без единого касания; машину поперёк пути обходят, ни разу не
-навалившись на кузов.
+People against cars and people against people — `tests/street_bodies.cpp`. The contact
+geometry itself: a body already inside a fast car leaves over the bonnet and not through
+the near side; the tail of a car turning on the spot moves at speed `ω·L`. A player
+running into the side of a parked car stops at the side instead of passing through; a
+driver is not pushed out by their own car. A crawling bumper backs up the person standing
+in front of it without dropping them, and an NPC steps out of its way by itself. A car at
+32 km/h knocks a person down — with **one** hit, without dragging them along the street
+and without their staying inside the car body while on their feet; someone lying down it
+drives over rather than pushes. The tail of a turning car pushes a standing person the way
+it is moving. And steering: two walking head on part without touching, each to the right,
+starting from 4+ m and without a "dance"; a standing person gives the player half a step
+sideways without turning; two streams of six people cross at right angles without a single
+touch; a car across the path is walked round without ever leaning on the car body.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\street_bodies.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\anim\Knockdown.cpp src\anim\Melee.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /Fe:build\street_bodies.exe
 ```
 
-Как это выглядит на длинной дистанции (тот же город, что в `city_life`: 14 человек
-и 18 машин, 72 прогона по две минуты, старое поведение → новое): сбитых
-машинами людей 47 кадров удара → 0; кадров, где человек на ногах стоит внутри
-кузова, 142 → 0; перекрытий тел примерно вдвое меньше; смен направления
-поворота на ходу (то самое «рыскание») почти втрое меньше; выходов на проезжую часть
-без дела почти вдвое меньше; время ожидания у переходов то же.
+How it looks over the long run (the same city as in `city_life`: 14 people and 18 cars,
+72 runs of two minutes each, old behaviour → new): people knocked down by cars, 47 hit
+frames → 0; frames where a person on their feet stands inside a car body, 142 → 0; about
+half as many body overlaps; almost three times fewer reversals of turn direction while
+moving (that very "yawing"); almost half as many pointless excursions onto the
+carriageway; waiting time at crossings the same.
 
-А то, что рост и вес действительно доходят до всех систем, а не остаются числом
-на карточке, проверяет `tests/body_size.cpp` — 28 проверок, почти все
-**сравнения двух людей**: риг ростом ровно с человека и с теми же пропорциями,
-вес из роста и телосложения, ширина из объёма, высокий быстрее и шагает шире,
-тяжёлый хуже разгоняется и медленнее поворачивается, маленькое тело падает
-быстрее большого, один и тот же толчок кладёт лёгкого и не кладёт тяжёлого — и
-главное, **опорная ступня не едет ни при каком росте**: измеряется не поза, а
-позиция кости меша после скининга, потому что старую ошибку поза как раз прятала.
+And the fact that height and weight really do reach all the systems, rather than staying a
+number on a card, is checked by `tests/body_size.cpp` — 28 checks, almost all of them
+**comparisons of two people**: a rig exactly the person's height and with the same
+proportions, weight from height and build, width from volume, the tall one faster and with
+a longer stride, the heavy one accelerating worse and turning more slowly, a small body
+falling faster than a big one, one and the same shove putting the light one down and not
+the heavy one — and above all, **the stance foot does not slide at any height**: what is
+measured is not the pose but the position of a mesh bone after skinning, because the pose
+was precisely what hid the old bug.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\body_size.cpp src\game\Physique.cpp src\game\Character.cpp src\anim\Skeleton.cpp src\anim\Locomotion.cpp src\anim\Knockdown.cpp /Fobuild\tobj\ /Fe:build\body_size.exe
 ```
 
-## Сбивание с ног (`src/anim/Knockdown.*`)
+## Knockdown (`src/anim/Knockdown.*`)
 
-Тело, потерявшее равновесие, — не анимация, а **падающий предмет**: обратный
-маятник, вращающийся вокруг собственных ступней. Работу делает гравитация, удар
-только задаёт начальную угловую скорость, поэтому длительность падения зависит
-от силы удара, а не от таймера клипа. Ничего не заскриптовано. Длина маятника —
-**рост этого человека**, так что маленькое тело достаёт до земли заметно раньше
-большого от одного и того же толчка.
+A body that has lost its balance is not an animation but a **falling object**: an inverted
+pendulum rotating about its own feet. Gravity does the work, the hit only sets the initial
+angular velocity, so the duration of the fall depends on the strength of the hit, not on a
+clip timer. Nothing is scripted. The pendulum length is **this person's height**, so a
+small body reaches the ground noticeably sooner than a big one from the same shove.
 
-**Но большинство ударов человека не роняет, и интересно — почему.** Стоящий
-человек — неустойчивый маятник, который держится тем, что переставляет ноги.
-Поэтому удар начинает **гонку**: центр масс уходит от опоры, а ступни бегут
-обратно под него. На земле есть точка — **capture point**, `com + com'/√(g/l)`, —
-куда если поставить ногу сейчас, тело остановится ровно в ноль. Успел до неё —
-шатнулся, сделал пару шагов и пошёл дальше; не успел — уже ничто не поможет.
+**But most hits do not drop a person, and it is interesting why.** A standing person is an
+unstable pendulum that stays up by moving its feet. So a hit starts a **race**: the centre
+of mass moves away from the support, and the feet run back under it. There is a point on
+the ground — the **capture point**, `com + com'/√(g/l)` — where, if you put a foot there
+now, the body stops at exactly zero. Got there in time — staggered, took a couple of steps
+and walked on; did not — nothing can help any more.
 
-Эта гонка и есть вся разница между «зашатался» и «упал», и решает её она, а не
-пороговая константа: у низкого шаг короче, и он проигрывает гонку там, где
-высокий выигрывает; у избитого ноги не несут, и он падает от удара, который
-свежего только качнул (`cfg.stepSpeed` режется здоровьем). А удар ниже колена
-гонки не устраивает вовсе — переставлять нечего, ноги и есть то, что забрали.
+This race is the whole difference between "staggered" and "fell", and it is what decides,
+not a threshold constant: a short person has a shorter step and loses the race where a
+tall one wins; a beaten person's legs do not carry them, and they fall from a hit that
+would only rock a fresh one (`cfg.stepSpeed` is cut by health). And a hit below the knee
+starts no race at all — there is nothing to move, the legs are what was taken away.
 
-Отсюда два входа в солвер вместо одного:
+Hence two entries into the solver instead of one:
 
-* `knock(dv, height)` — «ноги забрали», без гонки: машина, подсечка, плечо на
-  полном спринте. Ровно то, что было раньше.
-* `hit(impulse, height)` — удар как он есть, **импульсом в кг·м/с**. Делится на
-  массу этого тела, поэтому одно и то же плечо кладёт 50 кг и почти не двигает
-  100 кг — и дальше гонка решает, `None`, `Stagger` или `Fall`.
-* `trip(strength)` — равновесие потеряно без обидчика: бордюр, ступенька, лежащий
-  на асфальте. Импульс — собственный импульс тела, приложенный по щиколотку, то
-  есть тот же случай подсечки; поэтому на спринте летишь далеко, а шагом просто
-  садишься.
+* `knock(dv, height)` — "the legs are taken away", no race: a car, a leg sweep, a
+  shoulder at full sprint. Exactly what there was before.
+* `hit(impulse, height)` — the hit as it is, **as an impulse in kg·m/s**. It is divided
+  by this body's mass, so one and the same shoulder puts down 50 kg and hardly moves
+  100 kg — and then the race decides, `None`, `Stagger` or `Fall`.
+* `trip(strength)` — balance lost without an offender: a kerb, a step, someone lying on
+  the asphalt. The impulse is the body's own momentum applied at the ankle, that is, the
+  same case as a leg sweep; so at a sprint you fly far, and at a walk you just sit down.
 
-Падая, тело **уносит и собственную скорость** (`carryOwnSpeed`), а лежачего можно
-ударить ещё раз: удар по лежащему сдвигает его и заново заводит таймер, а удар по
-встающему роняет его обратно.
+While falling, the body **carries off its own velocity too** (`carryOwnSpeed`), and a
+downed person can be hit again: a hit on someone lying shifts them and restarts the timer,
+and a hit on someone getting up drops them back.
 
-**Куда человек полетит, решает высота удара, а не его сила.** Импульс действует
-относительно центра масс (0.55 роста), и знак плеча решает всё:
+**Where a person flies is decided by the height of the hit, not by its strength.** The
+impulse acts relative to the centre of mass (0.55 of the height), and the sign of the
+lever arm decides everything:
 
-* выше центра масс (толчок в грудь, плечо на бегу) — голова уходит **от** удара,
-  человек падает лицом вперёд;
-* ниже центра масс (бампер по голеням, подсечка) — ноги выбивает вперёд, и тело
-  заваливается **назад, на то, что его ударило**. Именно поэтому машина
-  подхватывает пешехода на капот, а не отбрасывает плашмя;
-* точно в центр масс — почти не вращает: человека просто толкает, и он валится
-  медленно, уже от собственного дисбаланса.
+* above the centre of mass (a push in the chest, a shoulder on the run) — the head goes
+  **away** from the hit, the person falls face forward;
+* below the centre of mass (a bumper on the shins, a leg sweep) — the legs are knocked
+  forward, and the body topples **backwards, onto what hit it**. That is exactly why a car
+  scoops a pedestrian onto the bonnet rather than throwing them flat;
+* exactly at the centre of mass — hardly rotates: the person is just pushed, and topples
+  slowly, from their own imbalance by then.
 
-Корпус при этом **в любом случае уносит по направлению удара** — поэтому при
-ударе бампером ступни едут вперёд, а плечи назад.
+The torso, meanwhile, is **in any case carried in the direction of the hit** — which is
+why on a bumper hit the feet travel forwards and the shoulders backwards.
 
-**Подъём — не физика, а решение.** Встать — это намерение, поэтому вместо позы
-скриптуется **траектория**: наклон, глубина приседа и куда встанут ступни. Тело
-поднимается там, где лежал таз, а не там, где его сбили: ноги подтягиваются под
-себя. Сам присед оплачен коленями — таз опускается, и оба сегмента ноги
-наклоняются на `phi`, где `(L1+L2)·cos(phi) = reach − присед`. Без этого ступни
-просто уходят сквозь пол на последних полуметра.
+**Getting up is not physics but a decision.** Standing up is an intention, so instead of a
+pose what is scripted is a **trajectory**: the lean, the depth of the crouch and where the
+feet will go. The body rises where the pelvis lay, not where it was knocked down: the legs
+are drawn in underneath. The crouch itself is paid for by the knees — the pelvis lowers,
+and both leg segments tilt by `phi`, where `(L1+L2)·cos(phi) = reach − crouch`. Without
+this the feet simply go through the floor in the last half metre.
 
-**Одна важная геометрическая деталь.** Тело поворачивается вокруг горизонтальной
-оси, поэтому его локальный X всегда остаётся горизонтальным, а локальный Z
-разворачивается из «вперёд» в «вниз» (лицом) или «вверх» (на спину). Значит,
-любое движение конечности вдоль Z надо **гасить по мере укладывания**, иначе у
-падающего руки оказываются на полметра под асфальтом. Руки поэтому разводятся
-**вбок** тем сильнее, чем более плашмя лежит тело.
+**One important geometric detail.** The body rotates about a horizontal axis, so its local
+X always stays horizontal, while local Z turns from "forward" into "down" (face down) or
+"up" (on the back). So any limb movement along Z has to be **damped as the body lies
+down**, otherwise the hands of a falling person end up half a metre under the asphalt. The
+arms are therefore spread **sideways** the more, the flatter the body lies.
 
-Все каналы позы (позвоночник, голова, плечи, локти, бёдра, колени) идут через
-те же критически задемпфированные пружины, что и походка, — смена фазы это
-смена намерения, а не скачок.
+All the pose channels (spine, head, shoulders, elbows, hips, knees) go through the same
+critically damped springs as the gait — a change of phase is a change of intention, not a
+jump.
 
-**Стыковка.** `Character::setDown()` — контроллер полностью отдаёт тело солверу,
-пока оно на земле, а солвер возвращает позицию через `teleport()`. Толкнули
-лежащего (толпа, машина, стена) — сдвиг переносится на ось вращения, тело едет
-целиком. Сбивают: машина (`Crowd::meetCars`, любая, по высоте бампера), любой, кто
-налетел на бегу (`Crowd::resolve` считает настоящий импульс `масса × сближение`
-и отдаёт его в `hit`), и кулаки (`Crowd::resolveFight`).
+**Wiring.** `Character::setDown()` — the controller hands the body entirely to the solver
+while it is on the ground, and the solver returns the position through `teleport()`. If
+someone lying down is pushed (crowd, car, wall) — the shift is transferred to the rotation
+axis, the body moves as a whole. What knocks down: a car (`Crowd::meetCars`, any, at
+bumper height), anyone who ran into you (`Crowd::resolve` computes a real impulse
+`mass × closing speed` and passes it to `hit`), and fists (`Crowd::resolveFight`).
 
-### Тест
+### Test
 
-`tests/fall_and_rise.cpp` — толчок ≠ падение, время падения от силы
-и высоты удара, тело лежит **на** земле (тест называет самую глубокую кость —
-это он поймал руки и носок под асфальтом), лежит вытянутым, а не сложенным,
-встаёт там, где лежал таз, направление падения от высоты удара, независимость от
-частоты кадров, перенос тела при толчке лежачего, и скольжение по уклону
-(одежда держит Coulomb, лишнее — это склон). Гонку за равновесие проверяют
-`tests/body_size.cpp` (один толчок, два веса) и `tests/melee_fight.cpp` (свежего
-не роняет, избитого роняет).
+`tests/fall_and_rise.cpp` — a shove ≠ a fall, fall time from the strength and height of
+the hit, the body lies **on** the ground (the test names the deepest bone — that is how it
+caught the hands and the toe under the asphalt), lies stretched out rather than folded,
+gets up where the pelvis lay, fall direction from the height of the hit, frame rate
+independence, the body moving when a downed one is pushed, and sliding down a slope
+(clothing holds by Coulomb, the excess is the slope). The race for balance is checked by
+`tests/body_size.cpp` (one shove, two weights) and `tests/melee_fight.cpp` (does not drop
+a fresh one, drops a beaten one).
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\fall_and_rise.cpp src\anim\Knockdown.cpp src\anim\Skeleton.cpp src\game\Character.cpp src\game\Physique.cpp /Fobuild\tobj\ /Fe:build\fall_and_rise.exe
 ```
 
-## Драка (`src/anim/Melee.*`)
+## Fighting (`src/anim/Melee.*`)
 
-Удар — это тоже не клип. Это кисть, едущая в точку, и корпус, доворачивающийся,
-чтобы вложить в неё вес. Всё интересное отсюда и следует:
+A punch is not a clip either. It is a hand travelling to a point, and a torso turning
+further to put its weight into it. Everything interesting follows from that:
 
-* **докуда достаёшь** — это твоя рука. Высокий бьёт оттуда, куда низкий не
-  дотягивается, и низкому приходится сначала сократить дистанцию;
-* **как быстро летит кулак** — сила на массу руки: `√(сила_на_кг × рост)`.
-  Крупный бьёт сильнее и медленнее, лёгкий — быстрее и слабее;
-* **как тяжело приходит** — эффективная масса за костяшками на их скорость.
-  Джеб — это рука. Кросс — рука с доворотом плеча. Хук — рука со всем корпусом,
-  поэтому он медленный, короткий и именно он кладёт.
+* **how far you reach** is your arm. A tall person hits from where a short one cannot
+  reach, and the short one has to close the distance first;
+* **how fast the fist flies** is strength per arm mass: `√(strength_per_kg × height)`. A big one
+  hits harder and slower, a light one faster and weaker;
+* **how heavy it lands** is the effective mass behind the knuckles times their speed. A
+  jab is the arm. A cross is the arm with a turn of the shoulder. A hook is the arm with
+  the whole torso, which is why it is slow, short and the one that puts people down.
 
-Три удара, блок и всё:
+Three punches, a block and that is all:
 
-| | вес за ударом | досягаемость | скорость кулака | импульс (75 кг) |
+| | weight behind the punch | reach | fist speed | impulse (75 kg) |
 |---|---|---|---|---|
-| джеб | 3.2 % массы | полная | ~12 м/с | ~40 Н·с |
-| кросс | 7.0 % | полная | ~11 м/с | ~80 Н·с |
-| хук | 12.5 % | 80 % (локоть не разгибается) | ~7 м/с | ~90 Н·с |
+| jab | 3.2 % of mass | full | ~12 m/s | ~40 N s |
+| cross | 7.0 % | full | ~11 m/s | ~80 N s |
+| hook | 12.5 % | 80 % (the elbow does not straighten) | ~7 m/s | ~90 N s |
 
-**Никаких цифр урона в модуле нет.** Слой отдаёт кулак с позицией, скоростью и
-эффективной массой, а мир превращает это в **импульс** — ту же валюту, которую
-`Knockdown` уже принимает от бампера. Удар и «Шкода» отличаются на два порядка,
-а не кодом, по которому идут.
+**There are no damage figures in the module.** The layer hands out a fist with a position,
+velocity and effective mass, and the world turns that into an **impulse** — the same
+currency `Knockdown` already accepts from a bumper. A punch and a "Škoda" differ by two
+orders of magnitude, not by the code they go through.
 
-Отсюда важное следствие, и оно правильное: **один удар не кладёт здорового
-человека**. 90 Н·с на 75 кг — это 1.2 м/с центру масс, а гонку за равновесие
-проигрывают примерно с 2.3 м/с. Человека шатает, он делает пару шагов и стоит.
-Кладёт его то, что избитое тело **не успевает переставить ногу**: здоровье режет
-`stepSpeed`, и тот же хук, который свежего только качнул, выигрывает гонку у
-уставшего. На нуле здоровья ноги отказывают совсем.
+Hence an important consequence, and a correct one: **one punch does not put down a healthy
+person**. 90 N s on 75 kg is 1.2 m/s for the centre of mass, and the race for balance is
+lost from about 2.3 m/s. The person is rocked, takes a couple of steps and stands. What
+puts them down is that a beaten body **does not manage to move a foot in time**: health
+cuts `stepSpeed`, and the same hook that only rocked a fresh one wins the race against a
+tired one. At zero health the legs give out altogether.
 
-**Блок** — честный размен: держит ~70 % импульса и весь нокдаун, но бить из него
-нельзя, и работает он только против того, кто перед тобой.
+**The block** is an honest trade: it holds ~70 % of the impulse and all of the knockdown,
+but you cannot punch out of it, and it works only against someone in front of you.
 
-**Слой поверх походки.** `Melee::update` идёт **последним**, по готовой позе, как
-и аим-слой: он читает плечо там, куда его поставила походка — с дыханием, шагом и
-наклоном. Таз и ноги он не трогает вообще, поэтому под ударом тело продолжает
-идти, а IK ног ниже остаётся нетронутым. Корпус доворачивается через пружины, и
-грудь приходит на такт позже бёдер — это и есть кинетическая цепь, и поэтому удар
-с потерянного равновесия ничего не весит.
+**A layer on top of the gait.** `Melee::update` runs **last**, on the finished pose, like
+the aim layer: it reads the shoulder where the gait put it — with breathing, step and
+lean. It does not touch the pelvis and legs at all, so under a punch the body keeps
+walking, and the leg IK below stays untouched. The torso turns further through springs,
+and the chest arrives a beat later than the hips — that is the kinetic chain, and so a
+punch thrown off lost balance weighs nothing.
 
-**NPC дерутся сами.** У каждого есть `nerve`: получив по лицу, он либо лезет
-отвечать, либо убегает — решают характер, разница в весе и сколько от него
-осталось. В драке он держит дистанцию своей руки, бьёт с рваным ритмом и держит
-блок между ударами. Иногда двое заводятся сами по себе. Кто упал — того не бьют.
+**NPCs fight by themselves.** Each one has a `nerve`: having been hit in the face, they
+either wade in to answer or run away — character, the difference in weight and how much is
+left of them decide. In a fight they keep the distance of their arm, punch with a ragged
+rhythm and hold the block between punches. Sometimes two start up on their own. Whoever
+has fallen is not hit.
 
-**Стыковка.** `Crowd::resolveFight` вызывается **после** `animate`, по той же
-причине, по которой `resolve` идёт после `think`: удар наносит поза, значит поза
-должна существовать. Игрок приходит туда же с улицы — он не в толпе, но кулак у
-него тот же.
+**Wiring.** `Crowd::resolveFight` is called **after** `animate`, for the same reason that
+`resolve` comes after `think`: the pose delivers the punch, so the pose has to exist. The
+player arrives there from the street — he is not in the crowd, but his fist is the same.
 
-### Тест
+### Test
 
-`tests/melee_fight.cpp` — 39 проверок: кулак уходит на длину руки и возвращается,
-джеб быстрее хука, хук тяжелее кросса, хук короче, импульс в десятках ньютон-секунд
-(а не в тысячах), крупный достаёт дальше и бьёт тяжелее медленнее, 30 fps против
-240, удар находит тело и не находит воздух, блок срезает урон и не даёт упасть,
-свежий устоял — избитый упал, двое дерутся и одному становится плохо, и шестнадцать
-человек двадцать секунд остаются людьми и не проваливаются под асфальт.
+`tests/melee_fight.cpp` — 39 checks: the fist goes out to arm's length and comes back, a
+jab is faster than a hook, a hook is heavier than a cross, a hook is shorter, impulse in
+tens of newton-seconds (not thousands), a big one reaches farther and hits heavier and
+slower, 30 fps against 240, a punch finds a body and does not find air, a block cuts the
+damage and does not let you fall, a fresh one stayed up — a beaten one fell, two fight and
+one of them gets the worse of it, and sixteen people remain people for twenty seconds and
+do not fall through the asphalt.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\melee_fight.cpp src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /Fe:build\melee_fight.exe
 ```
 
-### Низкая частота кадров и NaN (`tests/slow_frames.cpp`, `tests/state_guard.cpp`)
+### Low frame rate and NaN (`tests/slow_frames.cpp`, `tests/state_guard.cpp`)
 
-Все «живые» движения держатся на пружинах `Spring1`/`Spring3` из `core/Math.h`.
-Шаг у них точный: это готовое решение уравнения за `dt`, а не прибавка скорости.
-Прибавка (`vel += a * dt`) устойчива только пока `omega * dt < 0.83`: пружина 5 Гц
-в бёдрах бойца ниже 38 кадров в секунду раскачивалась, уходила в бесконечность и
-становилась NaN. Дальше такой кулак «доставал» до игрока, потому что любое
-сравнение с NaN ложно, а от игрока NaN шёл в камеру, погоду и экспозицию.
-Новую пружину пишите через `Spring1`, а отказы в проверках контакта — как
-`if (!(dist < r)) return`, а не `if (dist >= r) return`.
+All the "living" movements rest on the springs `Spring1`/`Spring3` from `core/Math.h`.
+Their step is exact: it is the closed-form solution of the equation over `dt`, not a
+velocity increment. The increment (`vel += a * dt`) is stable only while
+`omega * dt < 0.83`: a 5 Hz spring in the soldier's hips swung up below 38 frames per
+second, went off to infinity and became NaN. From there such a fist "reached" the player,
+because any comparison with NaN is false, and from the player the NaN went into the
+camera, the weather and the exposure. Write a new spring through `Spring1`, and write
+rejections in contact checks as `if (!(dist < r)) return`, not
+`if (dist >= r) return`.
 
-Второй рубеж — `game/StateGuard`: после каждого этапа кадра он проверяет игрока,
-толпу, камеру и погоду, возвращает сломанное к состоянию на начало кадра и пишет в
-`state_guard.log`, после какого этапа и у кого это случилось. Файла нет — значит,
-ничего не ломалось. Если появился, искать ошибку надо в названном этапе.
+The second line of defence is `game/StateGuard`: after every stage of the frame it checks
+the player, the crowd, the camera and the weather, returns whatever broke to its state at
+the start of the frame and writes to `state_guard.log` after which stage and to whom it
+happened. No file means nothing broke. If it appeared, look for the bug in the named
+stage.
 
 ```bat
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\slow_frames.cpp src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\anim\Jump.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /Fe:build\slow_frames.exe
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /Gy /I%VULKAN_SDK%\Include tests\state_guard.cpp src\game\StateGuard.cpp src\game\BodyHeat.cpp src\render\Camera.cpp src\world\Weather.cpp src\world\Wind.cpp src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /link /OPT:REF /OUT:build\state_guard.exe
 ```
 
-## Машина
+## Car
 
-Три слоя, каждый ничего не знает о слое выше: `Engine` (мотор сам по себе) →
-`Drivetrain` (сцепление, коробка, дифференциал) → `Chassis` (четыре колеса на
-пружинах и кузов между ними) → `CarPlay` (всё, что делает её объектом игры).
-У мотора холодное масло гуще — растёт вязкое трение, и тот же газ на холодную
-тянет слабее не только из-за смеси. Турбо крутит **выхлоп** (`cylinderFill ×`
-оборот), а не положение заслонки: приоткрытый дроссель на 4000 об даёт наддув,
-полностью открытый на холостых — нет.
+Three layers, each knowing nothing about the layer above: `Engine` (the motor on its own)
+→ `Drivetrain` (clutch, gearbox, differential) → `Chassis` (four wheels on springs and
+the car body between them) → `CarPlay` (everything that makes it a game object). A cold
+motor has thicker oil — viscous friction grows, and the same throttle when cold pulls
+weaker not only because of the mixture. The turbo is spun by the **exhaust**
+(`cylinderFill ×` revs), not by the throttle position: a part-open throttle at 4000 rpm
+gives boost, a fully open one at idle does not.
 
-**Шасси — не «машина едет вперёд», а шесть степеней свободы.** Каждая сила
-прикладывается **в той точке, где она реально действует**: пружина и шина — в
-пятне контакта, аэро — на осях. Поэтому перенос веса при торможении, крен в
-повороте, недостаточная поворачиваемость под газом и занос на ручнике
-получаются сами, и ни одного из них нет в коде отдельным случаем.
+**The chassis is not "a car drives forward" but six degrees of freedom.** Every force is
+applied **at the point where it really acts**: spring and tyre at the contact patch, aero
+at the axles. So weight transfer under braking, roll in a corner, understeer on the
+throttle and a handbrake slide come out by themselves, and none of them exists in the code
+as a separate case.
 
-* **Жёсткость пружин не вводится руками.** Задаётся частота хода (1.35 Гц
-  спереди, 1.5 сзади) и из массы на углу считается `k = m·(2πf)²`. Поэтому
-  машина остаётся адекватной при любой массе, а верхняя опора стойки ставится
-  так, чтобы на статической нагрузке центр масс оказался ровно на `cgHeight` —
-  спавн не превращается в проверку амортизаторов падением.
-* **Стабилизатор** работает на **разности** сжатия по оси: добавляет нагрузку
-  нагруженному (внешнему) колесу и снимает с внутреннего. Это и есть та ручка,
-  которой балансируют машину.
-* **Шина** — формула Пачейки по продольному скольжению и по углу увода, потом
-  оба усилия обрезаются одним **кругом трения**: у пятна контакта один бюджет
-  сцепления на всё. Плюс **чувствительность к нагрузке**: чем сильнее прижата
-  шина, тем меньше она отдаёт на ньютон — отсюда то, что перенос веса всегда
-  стоит общего сцепления. `GroundFeel::sink` опускает пятно в песок; ящик
-  выше корки остаётся ящиком.
-* **Боковое усилие нарастает по пройденному пути, а не по времени** (релаксация
-  0.45 м) и ограничено тем, что физически может погасить боковую скорость угла
-  за шаг. Без этих двух вещей жёсткая шина на малой скорости звенит на частоте
-  шага.
-* **Колесо интегрируется полунеявно**: жёсткость шины и тормоза уходят в
-  знаменатель. Явно они настолько жёсткие, что за один шаг протаскивают
-  колесо 0.9 кг·м² через весь рабочий диапазон скольжения.
-* **Тормоза заданы так, что могут заблокировать колесо** (6–8.6 кН·м на обе
-  оси). Блокируется оно или нет, решает модель шины, а не ограничитель: со 100
-  км/ч спорткар останавливается за ~41 м, и это результат, а не константа.
-* Шаг фиксированный, 240 Гц с чанкованием кадра, поэтому на 30 и на 240 fps
-  машина едет одинаково.
-* **Нормаль пятна — с рельефа.** Высота под каждым колесом уже была своей,
-  но пружина и шина толкали вертикально, поэтому машина на пляже наклонялась
-  и стояла: у гравитации не было компоненты вниз по склону. Теперь нормаль
-  считается центральными разностями той же функции высоты (и крышек коробок).
-  Стойка пересекает эту плоскость, сила идёт вдоль нормали. Затянутый ручник
-  держит десятипроцентный уклон, нейтраль катится сама.
+* **Spring stiffness is not typed in by hand.** The ride frequency is set (1.35 Hz front,
+  1.5 rear) and `k = m·(2πf)²` is computed from the mass on the corner. So the car stays
+  sensible at any mass, and the top mount of the strut is placed so that under static load
+  the centre of mass ends up exactly at `cgHeight` — spawning does not turn into a drop
+  test of the dampers.
+* **The anti-roll bar** works on the **difference** of compression across an axle: it adds
+  load to the loaded (outer) wheel and takes it off the inner one. That is the very knob
+  used to balance a car.
+* **The tyre** is the Pacejka formula on longitudinal slip and on slip angle, then both
+  forces are clipped by a single **friction circle**: the contact patch has one grip
+  budget for everything. Plus **load sensitivity**: the harder a tyre is pressed, the less
+  it gives per newton — hence weight transfer always costs total grip.
+  `GroundFeel::sink` lowers the patch into sand; a crate above the crust stays a crate.
+* **Lateral force builds up with distance travelled, not with time** (relaxation 0.45 m)
+  and is limited by what can physically cancel the corner's lateral velocity in a step.
+  Without these two things a stiff tyre at low speed rings at the step frequency.
+* **The wheel is integrated semi-implicitly**: tyre stiffness and brakes go into the
+  denominator. Explicitly they are so stiff that in one step they drag a 0.9 kg·m² wheel
+  through the whole working slip range.
+* **The brakes are set so that they can lock a wheel** (6–8.6 kN m on both axles). Whether
+  it locks or not is decided by the tyre model, not by a limiter: from 100 km/h the sports
+  car stops in ~41 m, and that is a result, not a constant.
+* The step is fixed, 240 Hz with the frame chunked, so at 30 and at 240 fps the car drives
+  the same.
+* **The patch normal comes from the terrain.** The height under each wheel was already its
+  own, but the spring and the tyre pushed vertically, so a car on the beach tilted and
+  stood: gravity had no component down the slope. Now the normal is computed by central
+  differences of the same height function (and of crate lids). The strut intersects that
+  plane, the force goes along the normal. A tightened handbrake holds a ten per cent
+  slope, neutral rolls by itself.
 
-**Кузов против мира — прямоугольник в XZ по теореме о разделяющей оси**, а не
-«лежит ли угол кузова внутри коробки». Столб тоньше машины помещается между
-углами, и проверка по углам пропускает его насквозь — ровно это и случилось с
-подпорками навеса. Вертикаль при этом не трогается вообще: земля и бордюры —
-дело подвески, иначе кузов и пружины начинают драться за одну и ту же верхнюю
-грань и машина дребезжит на бордюре. Высота проверяется отдельно, поэтому под
-высокий навес машина проезжает, а в стену упирается.
+**Car body against the world is a rectangle in XZ by the separating axis theorem**, not
+"does a corner of the car body lie inside a box". A post thinner than the car fits between
+the corners, and a corner test lets it straight through — exactly that happened with the
+awning's props. The vertical is not touched at all: ground and kerbs are the suspension's
+business, otherwise the car body and the springs start fighting over the same top face and
+the car rattles on a kerb. Height is checked separately, so the car drives under a high
+awning and runs into a wall.
 
-**Стыковка ровно в тех же точках, что у остальных модулей.** `Weather::traction()`
-идёт в `Vehicle::setGrip` (на льду launch в три раза медленнее), ветер — в
-`setWind`, пропсы — в `setBlocks` тем же списком коробок, что и у толпы, кузов
-каждый кадр обновляет свою AABB в `TestWorld`, так что пули по машине реально
-попадают (`Surface::ThinMetal` — прошивают двери). Толпа расталкивается кузовом
-**после** `Crowd::resolve` и **до** `animate` — по той же причине, по которой
-толпа сама так устроена: ступни должны встать на финальную позицию.
+**Wiring is at exactly the same points as for the other modules.** `Weather::traction()`
+goes into `Vehicle::setGrip` (on ice the launch is three times slower), the wind into
+`setWind`, the props into `setBlocks` as the same list of boxes as for the crowd, the car
+body updates its AABB in `TestWorld` every frame, so bullets really do hit the car
+(`Surface::ThinMetal` — they go through the doors). The crowd is pushed apart by the car
+body **after** `Crowd::resolve` and **before** `animate` — for the same reason the crowd
+itself is arranged that way: the feet must be planted at the final position.
 
-**Камера не знает, что следит за машиной.** `CarPlay::cameraState()` отдаёт той
-же пружинной штанге обычный `CharacterState`, только со скоростями машины:
-`speedNorm` считается от 30 м/с вместо 6, поэтому FOV раскрывается на разгоне
-сам. Меняется только длина штанги — у машины 7.5 м вместо 3.4.
+**The camera does not know it is following a car.** `CarPlay::cameraState()` hands the
+same spring boom an ordinary `CharacterState`, only with the car's speeds: `speedNorm` is
+computed from 30 m/s instead of 6, so the FOV opens up under acceleration by itself. Only
+the boom length changes — 7.5 m for the car instead of 3.4.
 
-**Спидометр — это шасси, а не картинка.** За рулём HUD рисует кластер: стрелка
-скорости (0–240 км/ч), стрелка оборотов до отсечки, передача, лампы ABS / TCS /
-ESC. Угол стрелки считается из тех же `speedKmh` и `engineRpm`, которые уже
-есть у `Vehicle`. Те же числа стоят на вкладке «Мир» в dev-панели.
+**The speedometer is the chassis, not a picture.** At the wheel the HUD draws a cluster: a
+speed needle (0–240 km/h), a rev needle up to the limiter, the gear, ABS / TCS / ESC
+lamps. The needle angle is computed from the same `speedKmh` and `engineRpm` that
+`Vehicle` already has. The same numbers are on the «Мир» tab in the dev panel.
 
-**Меш машины лофтится из того же `ChassisSpec`, которым считается физика.** Семь
-кузовов (хэтч, хот-хэтч, спорткар, маслкар, ралли, фургон, электро) отличаются
-не отдельными моделями, а числами: фургон высокий и валкий потому, что у него
-высокий `bodyHeight` и центр масс, а не потому, что ему нарисовали другой силуэт.
+**The car mesh is lofted from the same `ChassisSpec` the physics is computed with.** The
+seven car bodies (hatch, hot hatch, sports car, muscle car, rally, van, electric) differ
+not by separate models but by numbers: the van is tall and wallowy because it has a high
+`bodyHeight` and centre of mass, not because a different silhouette was drawn for it.
 
-### Водитель
+### Driver
 
-За рулём сидит **тот же персонаж и тот же меш**, просто с другой палитрой
-костей. `src/anim/Seated.*` — отдельный маленький солвер, а не походка с
-выключенными ногами: у `Locomotion` тело выводится **из стоп**, а сидя задача
-обратная — таз прибит к сиденью, а четыре конечности должны дотянуться до трёх
-фиксированных точек (руль, который крутится, и две педали).
+At the wheel sits **the same character and the same mesh**, just with a different bone
+palette. `src/anim/Seated.*` is a separate small solver, not the gait with the legs
+switched off: in `Locomotion` the body is derived **from the feet**, while seated the
+problem is the reverse — the pelvis is nailed to the seat, and four limbs have to reach
+three fixed points (the wheel, which turns, and two pedals).
 
-* **Кокпит считается из спецификации шасси** (`cockpitFor` по `cgHeight`,
-  клиренсу и ширине), поэтому низкий спорткар и высокий фургон сажают водителя
-  правильно без ручной подгонки. Меш руля, руки и сиденье читают одну и ту же
-  структуру — разъехаться не могут.
-* **Руки на ободе по построению**: точка хвата считается от угла на ободе, этот
-  же угол вычитается в матрице руля. Но только до ~60°: дальше настоящий
-  водитель перехватывает, а не выворачивает плечо, поэтому угол клампится —
-  иначе IK молча упирается в предел руки и ладонь отрывается от обода.
-* **Тело кидает настоящим ускорением машины**, а не «анимацией торможения»:
-  `m_accel` переводится в систему кузова, проходит через пружину и разворачивает
-  таз, позвоночник и голову. Знак важен: тормозим — ускорение назад, корпус
-  бросает **вперёд**.
-* Корень скелета ставится в кузовной фрейм, поэтому крен и дифферент машины
-  водитель получает даром, без единой строчки про крен.
-* Глаза ведут в поворот — та же идея, что и у походки.
+* **The cockpit is computed from the chassis specification** (`cockpitFor` by `cgHeight`,
+  ground clearance and width), so the low sports car and the tall van seat the driver
+  correctly without manual fitting. The steering wheel mesh, the hands and the seat read
+  one and the same structure — they cannot drift apart.
+* **The hands are on the rim by construction**: the grip point is computed from an angle
+  on the rim, and the same angle is subtracted in the steering wheel matrix. But only up
+  to ~60°: beyond that a real driver shuffles their grip rather than twisting a shoulder,
+  so the angle is clamped — otherwise IK silently hits the arm's limit and the palm comes
+  off the rim.
+* **The body is thrown by the car's real acceleration**, not by a "braking animation":
+  `m_accel` is converted into the car body's frame, passes through a spring and turns the
+  pelvis, spine and head. The sign matters: braking means acceleration backwards, the
+  torso is thrown **forward**.
+* The skeleton root is placed in the car body frame, so the driver gets the car's roll and
+  pitch for free, without a single line about roll.
+* The eyes lead into the turn — the same idea as in the gait.
 
-### Следы и дым
+### Skid marks and smoke
 
-Оба эффекта берут `WheelState::skid` — то самое число, которое модель шины уже
-посчитала. Это не «эффект скорости», а физика, рисующая саму себя: резина
-ложится только там, где пятно реально вышло за предел, а дым идёт тем плотнее,
-чем сильнее его туда загнали. Кольцевые буферы — старое гаснет само, ничего не
-растёт без предела. Следы рисуются **своим** flush с depth-тестом: они лежат на
-земле, а отладочный оверлей намеренно рисуется поверх всего.
+Both effects take `WheelState::skid` — the very number the tyre model has already
+computed. This is not a "speed effect" but physics drawing itself: rubber is laid down
+only where the patch really went past the limit, and the smoke is thicker the harder it
+was driven there. Ring buffers — the old fades by itself, nothing grows without limit. The
+marks are drawn with **their own** flush with a depth test: they lie on the ground, while
+the debug overlay is deliberately drawn on top of everything.
 
-### Тест
+### Test
 
-`tests/seated_pose.cpp` — 21 проверка позы: руки точно на ободе (в том числе при
-вывернутом руле и повёрнутой машине), ступни на педалях, голова под крышей,
-колени гнутся вверх, локти вниз, торможение кидает грудь вперёд, поворот —
-вбок. Именно он поймал два дефекта, которые на скриншоте выглядели нормально:
-макушка на сантиметр в крыше и корпус, откидывающийся при торможении назад.
+`tests/seated_pose.cpp` — 21 checks of the pose: hands exactly on the rim (including with
+the wheel turned over and the car rotated), feet on the pedals, head under the roof, knees
+bend up, elbows down, braking throws the chest forward, a turn sideways. It was this test
+that caught two defects that looked fine in a screenshot: the crown of the head a
+centimetre into the roof and a torso leaning back under braking.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\seated_pose.cpp src\anim\Seated.cpp src\anim\Skeleton.cpp /Fobuild\tobj\ /Fe:build\seated_pose.exe
 ```
 
-`tests/vehicle_chassis.cpp` — шасси плюс контакты кузова: статическая высота и
-развесовка, 0–100 для трёх машин, тормозной путь и перенос веса на нос,
-установившийся поворот, занос на ручнике, независимость от частоты кадров,
-удар в стену и заезд на бордюр, запуск на льду, уклон под колёсами (наклон
-кузова, нормаль пятна, нейтраль катится, ручник держит), и отдельно — удар
-это точка на носу, прижатие к стене это покой, коридор это два скольжения.
-Вода: сухой корпус держит ~45% осадки, брод по ступицы ещё едет и не глушит
-мотор, через `floodTime` кабина набирает воду и машина тонет, течение несёт
-плавающий кузов, решётка под водой — это мокрый впуск.
+`tests/vehicle_chassis.cpp` — the chassis plus car body contacts: static ride height and
+weight distribution, 0–100 for three cars, braking distance and weight transfer to the
+nose, steady-state cornering, handbrake slide, frame rate independence, hitting a wall and
+driving up a kerb, launching on ice, a slope under the wheels (car body tilt, patch
+normal, neutral rolls, handbrake holds), and separately — a hit is a point on the nose,
+pressing against a wall is rest, a corridor is two slides. Water: a dry hull holds ~45% of
+the draught, a ford up to the hubs can still be driven and does not stall the motor, after
+`floodTime` the cabin fills with water and the car sinks, the current carries a floating
+car body, the grille under water is a wet intake.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\vehicle_chassis.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp /Fobuild\tobj\ /Fe:build\vehicle_chassis.exe
 ```
 
-## Повреждения и разрушение (`src/damage/*`)
+## Damage and destruction (`src/damage/*`)
 
-Пять вещей, которые в жизни происходят одним ударом, поэтому и в коде живут
-рядом: мнётся кузов, отрывает детали, лопаются стёкла, пробивает колёса и
-сносит ограждение. Разнести их по пяти системам значило бы пять раз отвечать на
-один и тот же вопрос — **куда именно пришёлся удар**.
+Five things that in life happen with one impact, and so live side by side in the code too:
+the car body dents, parts are torn off, glass breaks, tyres are punctured and a barrier is
+knocked down. Spreading them over five systems would mean answering one and the same
+question five times — **where exactly did the hit land**.
 
-Вся валюта модуля — **джоули**. Не «урон», не проценты: шасси уже считает
-эффективную массу и скорость сближения в контакте, оружие уже знает, сколько
-энергии осталось у пули. Ничего не пересчитывается и не выдумывается на стыке.
+The module's only currency is **joules**. Not "damage", not per cent: the chassis already
+computes the effective mass and closing speed at a contact, the weapon already knows how
+much energy a bullet has left. Nothing is recomputed or made up at the seam.
 
-### Вмятины — поле, а не другой меш (`Deform.*`)
+### Dents are a field, not another mesh (`Deform.*`)
 
-Разбитая машина — это тот же меш, в который вдавлено несколько кратеров.
-`DentField` хранит до 40 вмятин: точка, направление и глубина **в системе
-кузова**, с гладким затуханием вокруг. Любая вершина спрашивает поле, куда её
-сдвинуло, и ответ непрерывен — панели никогда не рвутся по шву, как это
-происходит при попиксельном или потреугольном повреждении.
+A wrecked car is the same mesh with a few craters pressed into it. `DentField` stores up
+to 40 dents: point, direction and depth **in the car body's frame**, with smooth falloff
+around. Any vertex asks the field where it has been moved, and the answer is continuous —
+panels never tear along a seam, as happens with per-pixel or per-triangle damage.
 
-Два свойства важнее формы затухания:
+Two properties matter more than the shape of the falloff:
 
-* **Пластичность.** Вмятина не выправляется сама, а повторный удар в то же
-  место **углубляет** первый, а не ставит рядом второй такой же. Поэтому стена,
-  в которую тыкаешь раз за разом, в итоге сминает крыло, а не покрывает его
-  одинаковыми ямками. Платится только *дополнительный* ход металла: два удара
-  по 20 км/ч — не один удар на 40.
-* **Ограниченность.** Сталь складывается, а не течёт: глубже `maxDepth` панели
-  нечего отдавать, и остаток энергии обязан уйти куда-то ещё — в скорость тела
-  или в отрыв панели. Это решение принимает `VehicleDamage`, а не поле.
+* **Plasticity.** A dent does not straighten itself, and a repeat hit on the same spot
+  **deepens** the first rather than putting a second identical one next to it. So a wall
+  you poke again and again ends up crumpling a wing instead of covering it with identical
+  pits. Only the *additional* metal travel is paid for: two hits at 20 km/h are not one
+  hit at 40.
+* **Boundedness.** Steel folds, it does not flow: deeper than `maxDepth` a panel has
+  nothing to give, and the remaining energy must go somewhere else — into the body's
+  velocity or into tearing the panel off. That decision is made by `VehicleDamage`, not by
+  the field.
 
-Глубина от энергии — экспонента `maxDepth·(1 − e^(−E/(k·S)))`. Важна именно
-форма: первые джоули складывают металл легко, последние почти не двигают его,
-потому что зона деформации уже спрессована. Линейный закон означал бы, что удар
-на 100 км/ч проходит машину насквозь. Зоны смятия заданы геометрией: передок и
-корма складываются на 30 см, салон — на 13, крыша — на 6.
+Depth from energy is an exponential `maxDepth·(1 − e^(−E/(k·S)))`. It is the shape that
+matters: the first joules fold metal easily, the last hardly move it, because the crumple
+zone is already compressed. A linear law would mean that a hit at 100 km/h goes right
+through the car. The crumple zones are set by geometry: the nose and tail fold by 30 cm,
+the cabin by 13, the roof by 6.
 
-Четверть хода — не складка, а **морщина**: детерминированный хеш от позиции
-вершины, поэтому она не ползёт при каждой пересборке меша.
+A quarter of the travel is not a fold but a **wrinkle**: a deterministic hash of the
+vertex position, so it does not crawl on every mesh rebuild.
 
-### Что делает с машиной авария (`VehicleDamage.*`)
+### What a crash does to a car (`VehicleDamage.*`)
 
-Один класс держит пять состояний, и они не независимы — тот же удар, что
-сложил крыло, открывает дверь, рвёт шину под ней и уводит руль.
+One class holds five states, and they are not independent — the same hit that folded a
+wing opens a door, bursts the tyre under it and pulls the steering off.
 
-* **Панели** — бамперы, капот, крышка багажника, двери, зеркала. У каждой своя
-  прочность, своя петля и три состояния: на машине → висит → оторвана.
-  Интересное — среднее: висящая дверь качается **на собственном ускорении
-  машины** (под тормоз распахивается, под газ захлопывается — это решает знак
-  оси петли), стучит об ограничитель, изнашивается на скорости и в конце
-  отрывается сама.
-* **Стекло** не мнётся — поэтому его нет в поле вмятин. Оно целое ровно до того
-  момента, когда перестаёт быть целым: триплекс держит две-три пробоины, а
-  потом отдаёт всю панель разом. Погнутая на 5.5 см рама высаживает стекло,
-  в которое никто не стрелял.
-* **Шины.** Пробоина — это **течь**: колесо садится, пока на нём едут, и тем
-  быстрее, чем быстрее едут. Порез от бордюра — сразу разрыв. Спущенное колесо
-  не особый случай: это колесо меньшего радиуса, с меньшим сцеплением и
-  вшестеро большим сопротивлением качению (`WheelState::inflation`). Увод машины
-  в сторону пробитого колеса **ниоткуда не берётся** — его нет в коде: просто
-  один угол катится тяжелее остальных трёх.
-* **Мотор.** Удар в передок идёт через радиатор в блок: сначала пар, потом
-  потеря мощности с перебоями, потом остановка. В шасси это приходит как
-  **вход** (меньше газа, выключено зажигание, руль не по центру), а не как
-  поправка к результату — физика вообще не знает, что что-то сломано.
+* **Panels** — bumpers, bonnet, boot lid, doors, mirrors. Each has its own strength, its
+  own hinge and three states: on the car → hanging → torn off. The interesting one is the
+  middle: a hanging door swings **on the car's own acceleration** (flies open under
+  braking, slams shut on the throttle — decided by the sign of the hinge axis), bangs
+  against the stop, wears out at speed and finally tears off by itself.
+* **Glass** does not dent — which is why it is not in the dent field. It is whole exactly
+  up to the moment it stops being whole: laminated glass takes two or three holes, and
+  then gives up the whole pane at once. A frame bent by 5.5 cm knocks out glass nobody
+  shot at.
+* **Tyres.** A puncture is a **leak**: the wheel goes down while it is being driven on,
+  and the faster it is driven, the faster. A cut from a kerb is an immediate burst. A flat
+  wheel is not a special case: it is a wheel of smaller radius, with less grip and six
+  times the rolling resistance (`WheelState::inflation`). The car's pull towards the
+  punctured wheel **does not come from anywhere** — it is not in the code: one corner
+  simply rolls more heavily than the other three.
+* **Motor.** A hit on the nose goes through the radiator into the block: first steam, then
+  power loss with misfires, then a stop. In the chassis this arrives as an **input** (less
+  throttle, ignition off, steering off centre), not as a correction to the result — the
+  physics does not know at all that something is broken.
 
-### Обломки (`Debris.*`)
+### Debris (`Debris.*`)
 
-Оторванная дверь, стекло с ветрового окна и куски разбитого забора — одна и та
-же задача: небольшая коробка кувыркается на землю и там остаётся. Решатель
-намеренно **по-угловой**, восемь контактов на кусок, а не сфера в центре:
-именно это заставляет дверь лечь плашмя, качнуться и замереть, а не укатиться
-мячом. Лежание на грани — устойчивое состояние, которое получается из
-арифметики, а не из правила.
+A torn-off door, windscreen glass and pieces of a broken fence are one and the same
+problem: a small box tumbles to the ground and stays there. The solver is deliberately
+**per-corner**, eight contacts per piece, not a sphere at the centre: that is what makes a
+door lie down flat, rock and come to rest, rather than roll away like a ball. Lying on a
+face is a stable state that comes out of the arithmetic, not out of a rule.
 
-Пул фиксированного размера, старое спящее вытесняется первым, стекло само
-гаснет через несколько секунд. Куски сносит тем же ветром, что и всё остальное.
+A pool of fixed size, old asleep ones are evicted first, glass fades by itself after a few
+seconds. Pieces are blown by the same wind as everything else.
 
-### Ограждения (`Breakable.*`)
+### Barriers (`Breakable.*`)
 
-Разрушаемый барьер — это три вещи сразу, и меняться они обязаны **в один и тот
-же момент**: кусок материала с запасом прочности, солид, с которым сталкиваются
-машина, толпа и пули, и куча обломков, когда он перестал быть первыми двумя.
+A destructible barrier is three things at once, and they must change **at one and the same
+moment**: a piece of material with a strength reserve, a solid that the car, the crowd and
+bullets collide with, and a heap of debris once it has stopped being the first two.
 
-Поэтому `BreakableWorld` сам реализует `IBarrier`, который шасси спрашивает
-**внутри** своего решателя столкновений: «этот блок меня переживёт?» — ответ
-уничтожает барьер на месте, и машина проезжает сквозь пустоту. Если бы солид
-пережил барьер хотя бы на один подшаг физики, машина отскакивала бы от забора,
-который только что снесла. Игре об этом сообщают одним колбэком, потому что
-солид лежит сразу в нескольких списках, и какие именно — знает только игра.
+So `BreakableWorld` itself implements `IBarrier`, which the chassis asks **inside** its
+collision solver: "will this block survive me?" — the answer destroys the barrier on the
+spot, and the car drives through empty space. If the solid outlived the barrier by even
+one physics sub step, the car would bounce off a fence it had just knocked down. The game
+is told about this by a single callback, because the solid lies in several lists at once,
+and only the game knows which.
 
-Материалы откалиброваны по одному ориентиру: 1.5 т на 30 км/ч — это ~52 кДж, и
-столько обязано сносить деревянный забор, складывать отбойник и **проигрывать**
-бетонному блоку.
+The materials are calibrated against one landmark: 1.5 t at 30 km/h is ~52 kJ, and that
+much must knock down a wooden fence, fold a guard rail and **lose** to a concrete block.
 
-### Ширина удара приходит от препятствия, а не от энергии
+### The width of a hit comes from the obstacle, not from the energy
 
-Одно число, которое больше всего влияет на то, как выглядит авария:
-`BodyImpact::radius` — ширина контакта, взятая с **грани того, во что въехали**.
-Столб пропускает всё через одну точку, стена размазывает ту же энергию по всему
-носу. Из энергии это не вывести, и без этого числа забор «накрывает» фары, а
-болард оставляет ту же вмятину, что и бетонный блок.
+The one number that most affects what a crash looks like: `BodyImpact::radius` — the
+contact width, taken from the **face of what was driven into**. A post passes everything
+through one point, a wall spreads the same energy over the whole nose. This cannot be
+derived from the energy, and without this number a fence "blankets" the headlights, and a
+bollard leaves the same dent as a concrete block.
 
-Отсюда бесплатно получаются вещи, которые иначе пришлось бы прописывать
-отдельными правилами: удар в стену на 25 км/ч — широкая мелкая складка на весь
-перед и **обе фары вдребезги**; тот же удар в болард — узкий глубокий кратер
-между фарами, и **обе целы**; проезд сквозь дощатый забор — широкая вмятина в
-7 см и ни одной разбитой фары.
+This gives for free things that would otherwise have to be written as separate rules:
+hitting a wall at 25 km/h — a wide shallow fold across the whole front and **both
+headlights smashed**; the same hit into a bollard — a narrow deep crater between the
+headlights, and **both intact**; driving through a plank fence — a wide 7 cm dent and not
+one broken headlight.
 
-### Фары и фонари (`LampGeom`)
+### Headlights and lamps (`LampGeom`)
 
-Лампа — это три вещи в одном месте: линза, которую рисуют, коробка, в которую
-попадают, и свет, который она льёт. Разбитая фара обязана перестать светить в
-том же кадре, в котором перестала гореть, и ничто в движке не должно это
-устраивать вручную.
+A lamp is three things in one place: a lens that is drawn, a box that gets hit, and light
+that it casts. A broken headlight must stop shining in the same frame in which it stopped
+being lit, and nothing in the engine should have to arrange that by hand.
 
-Стекло лампы не мнётся: оно целое, пока металл вокруг него не сложился. Правило
-то же, что высаживает боковое стекло от погнутой рамы — `depthAt(позиция лампы)`,
-плюс прямое попадание. Ночью это видно сразу: простреленная правая фара — и
-машина едет на одной левой.
+Lamp glass does not dent: it is whole until the metal around it folds. The rule is the
+same one that knocks out a side window because of a bent frame — `depthAt(lamp position)`,
+plus a direct hit. At night this shows at once: the right headlight shot out — and the car
+drives on the left one alone.
 
-Стоп-сигналы — единственная лампа на машине, которая слушается органов
-управления: `CarPlay` уже знает, что водитель на педали. Днём линза **горит, но
-не светит** — двадцать ватт красного против солнца не освещают дорогу, и в
-список источников света фонарь попадает только когда стемнело.
+The brake lights are the only lamp on the car that obeys the controls: `CarPlay` already
+knows that the driver is on the pedal. By day the lens **is lit but casts no light** —
+twenty watts of red against the sun do not light the road, and the lamp gets into the list
+of light sources only once it has got dark.
 
-### Углы (`TyreDamage::camber`, `lost`)
+### Corners (`TyreDamage::camber`, `lost`)
 
-Удар в колесо выше 18 кДж выбивает геометрию, выше 62 кДж — отрывает ступицу.
+A hit on a wheel above 18 kJ knocks the geometry out, above 62 kJ tears off the hub.
 
-Развал — не косметика. Наклонённая шина толкает вбок **в сторону наклона**
-(camber thrust), даже когда едет строго прямо: `fy += mu·N·0.55·camber`. Поэтому
-после аварии машина не едет прямо, как её ни держи, — и это одна строка в модели
-шины, а не «увод», дописанный поверх. Колеса нет — на его месте голая ступица:
-радиус 0.42 от исходного, сцепление 0.14, сопротивление качению ×26.
+Camber is not cosmetic. A tilted tyre pushes sideways **towards the lean** (camber
+thrust), even when driving dead straight: `fy += mu·N·0.55·camber`. So after a crash the
+car does not drive straight however you hold it — and that is one line in the tyre model,
+not a "pull" written on top. No wheel — in its place is a bare hub: radius 0.42 of the
+original, grip 0.14, rolling resistance ×26.
 
-### Голый металл
+### Bare metal
 
-Краска не складывается. Глубже пары сантиметров хода она содрана со складки, и
-под ней сталь с грунтом — `DeformMesh::refresh` смешивает цвет вершины в серый с
-детерминированным зерном. Без этого гладкая деформация идеально покрашенной
-панели с некоторых ракурсов читается как блик, а не как повреждение.
+Paint does not fold. Deeper than a couple of centimetres of travel it is stripped off the
+fold, and under it is steel with primer — `DeformMesh::refresh` blends the vertex colour
+into grey with a deterministic grain. Without this, the smooth deformation of a perfectly
+painted panel reads from some angles as a glint rather than as damage.
 
-### Обломки сбивают людей
+### Debris knocks people down
 
-Кусок забора, летящий на уровне головы, роняет человека **на тех же условиях,
-что и машина**: тот же решатель падения, с той высоты, на которой его достали.
-Порог — 80 Дж, чтобы осколок стекла никого не ронял. Отскочив от тела, кусок
-теряет почти всю скорость: иначе один бросок укладывает всю улицу.
+A piece of fence flying at head height drops a person **on the same terms as a car**: the
+same fall solver, from the height at which they were reached. The threshold is 80 J, so
+that a shard of glass drops nobody. Having bounced off a body, a piece loses almost all
+its speed: otherwise one throw would lay out the whole street.
 
 
-### Стыковка
+### Wiring
 
-Ничего нового не заводится ради этого модуля:
+Nothing new is introduced for the sake of this module:
 
-* `Vehicle::impacts()` — что кузов **ударил** за кадр, в джоулях (эффективная
-  масса контакта × скорость сближения). Удар в лоб мнёт, скользящий — царапает.
-* `Vehicle::contacts()` — чем кузов **касается** прямо сейчас: покой, скольжение
-  или тот же удар. Углы, которые сидят в коробке, идут отдельными точками, SAT
-  по-прежнему один на блок. Трафик пишет сюда через `noteContact`, не вторым
-  ударом.
-* `WeaponEventType::Impact::value` — энергия, оставшаяся у пули. Та же валюта.
-* Взрыв → `blast()`: стёкла наружу, колёса рядом, панели прочь.
-* Отвалившаяся панель → `DebrisPiece` со скоростью машины, рисуется **своим**
-  мешем по трансформу обломка (`meshId` говорит остальным не рисовать поверх
-  неё коробку).
+* `Vehicle::impacts()` — what the car body **hit** during the frame, in joules (effective
+  contact mass × closing speed). A head-on hit dents, a glancing one scratches.
+* `Vehicle::contacts()` — what the car body is **touching** right now: rest, sliding or
+  that same impact. Corners sitting in a box go as separate points, SAT is still one per
+  block. Traffic writes here through `noteContact`, not as a second impact.
+* `WeaponEventType::Impact::value` — the energy the bullet has left. The same currency.
+* Explosion → `blast()`: glass outwards, nearby wheels, panels away.
+* A detached panel → `DebrisPiece` with the car's velocity, drawn with **its own** mesh by
+  the debris transform (`meshId` tells the others not to draw a box on top of it).
 
-### Геометрия по деталям (`src/game/CarBody.*`)
+### Geometry by part (`src/game/CarBody.*`)
 
-Раньше кузов был одним лофтом внутри `CarPlay.cpp`. Он обязан был развалиться в
-тот день, когда развалиться смог сам: бампер, который отлетает, должен быть
-отдельным мешем со своей осью, а лопнувшее стекло — панелью, а не полосой
-треугольников посреди крыши.
+The car body used to be a single loft inside `CarPlay.cpp`. It was bound to fall apart on
+the day it became able to fall apart itself: a bumper that flies off must be a separate
+mesh with its own axis, and burst glass a pane, not a strip of triangles in the middle of
+the roof.
 
-Всё строится **в системе самой машины** — в той, которую мнёт `DentField`, —
-поэтому деформированная панель это она же со всеми вершинами, прогнанными через
-`displace`, и ничего не нужно преобразовывать дважды.
+Everything is built **in the car's own frame** — the one that `DentField` crumples — so a
+deformed panel is that same panel with all its vertices run through `displace`, and
+nothing needs to be transformed twice.
 
-Работают две формы: лофт (сечения вдоль длины — это оболочка) и **вырез** того
-же лофта по (z, углу), поднятый на сантиметр и с толщиной. Капот, обшивка двери
-и ветровое стекло — это один и тот же вырез одной и той же поверхности, поэтому
-они лежат **на** машине, а не рядом с ней, для любого `CarKind` и бесплатно.
-Стёкла и модель повреждений читают одну таблицу `paneSpan` — во что стреляешь,
-то и видишь.
+Two shapes are at work: a loft (cross-sections along the length — that is the shell) and a
+**cut-out** of the same loft by (z, angle), raised by a centimetre and given thickness.
+The bonnet, the door skin and the windscreen are one and the same cut-out of one and the
+same surface, so they lie **on** the car, not next to it, for any `CarKind` and for free.
+The glass and the damage model read one `paneSpan` table — what you shoot at is what you
+see.
 
-Меши деформируемых частей лежат в динамических вершинных буферах и
-пересобираются **только когда поле вмятин изменилось**: целая машина не стоит
-ничего, а разбитая — один проход по нескольким сотням вершин в момент удара.
-Нормали пересчитываются по деформированным треугольникам: вмятина со старыми
-нормалями читается как наклейка, а не как повреждение.
+The meshes of deformable parts lie in dynamic vertex buffers and are rebuilt **only when
+the dent field has changed**: an intact car costs nothing, and a wrecked one costs one
+pass over a few hundred vertices at the moment of impact. Normals are recomputed from the
+deformed triangles: a dent with the old normals reads as a sticker, not as damage.
 
-### Тест
+### Test
 
-`tests/damage_engine.cpp` — 102 проверки на числа, которые компилятор не
-проверит, а глаз на скриншоте не рассудит: на сколько складывает нос удар на
-30 км/ч, углубляет ли второй удар первый, за сколько секунд садится простреленное
-колесо, уводит ли машину с пробитым передним колесом **влево** на выбеге,
-успевает ли висящая дверь оторваться сама, ложится ли дверь на землю и остаётся
-ли лежать, бьёт ли удар в стену обе фары там, где болард не бьёт ни одной,
-тащит ли погнутый угол машину с прямого, и проигрывает ли деревянный забор
-машине, которой не по зубам бетон.
+`tests/damage_engine.cpp` — 102 checks on numbers that the compiler will not check and the
+eye cannot judge from a screenshot: by how much a hit at 30 km/h folds the nose, whether a
+second hit deepens the first, in how many seconds a shot-through wheel goes down, whether
+a car with a punctured front wheel pulls **left** when coasting, whether a hanging door
+manages to tear off by itself, whether a door settles on the ground and stays lying there,
+whether a hit into a wall breaks both headlights where a bollard breaks neither, whether a
+bent corner drags the car off straight, and whether a wooden fence loses to a car that
+concrete is too much for.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\damage_engine.cpp src\damage\Deform.cpp src\damage\Debris.cpp src\damage\VehicleDamage.cpp src\damage\Breakable.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp /Fobuild\tobj\ /Fe:build\damage_engine.exe
 ```
 
-`tests/damage_view.cpp` — то же самое, но картинкой: машина разгоняется, ей
-простреливают стекло, колесо и правую фару, она проламывает забор и упирается
-в бетон, а потом садится солнце - и последний кадр она встречает на одной левой
-фаре. Шесть BMP и строка состояния на каждый. Специально **не линкует** ничего
-из `src/anim`, `src/game` (кроме `CarBody`) и `src/world`: визуальный тест,
-живущий в одном процессе с половиной движка, сообщает, что движок запустился, а
-не что работает проверяемое — а когда чужой модуль в середине правки, не
-сообщает и этого.
+`tests/damage_view.cpp` — the same, but as a picture: the car accelerates, its glass, a
+wheel and the right headlight are shot through, it breaks through a fence and runs into
+concrete, then the sun sets - and it meets the last frame on its left headlight alone. Six
+BMPs and a status line for each. It deliberately **does not link** anything from
+`src/anim`, `src/game` (except `CarBody`) and `src/world`: a visual test living in one
+process with half the engine reports that the engine started, not that the thing under test
+works — and when someone else's module is mid-edit, it does not report even that.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\" tests\damage_view.cpp src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp src\game\CarBody.cpp src\damage\Deform.cpp src\damage\Debris.cpp src\damage\VehicleDamage.cpp src\damage\Breakable.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp /Fobuild\tobj\ /Fe:build\damage_view.exe /link user32.lib gdi32.lib
 ```
 
-В самой игре: `-wreck` запускает машину уже разбитой, `G` чинит её и поднимает
-ограждения обратно, `F12` (и `-shot <секунды>`) сохраняет кадр **из swap chain**
-— в файл попадает то, что нарисовал рендер, что бы ни лежало поверх окна.
+In the game itself: `-wreck` starts the car already wrecked, `G` repairs it and raises the
+barriers back, `F12` (and `-shot <seconds>`) saves a frame **from the swap chain** — what
+the renderer drew gets into the file, whatever lies on top of the window.
 
-**`-shot` воспроизводим.** Прогон со скриншотом идёт фиксированным шагом 1/60 и
-не слушает мышь — иначе «кадр на 3.0 секунде» каждый раз оказывается другим
-кадром: другая камера, другая фаза шага, другой трафик, — и вычитать два таких
-кадра бессмысленно. Мышь тут была главной причиной: она захвачена, так что
-камеру наводило то, куда её успело сдвинуть за время прогона. Сейчас два прогона
-с одинаковыми флагами сходятся попиксельно (max 3 из 765 на канальной сумме —
-остаток адаптации экспозиции и дизеринга), и разницу от любой правки видно
-прямым вычитанием. `-realtime` возвращает старое поведение.
+**`-shot` is reproducible.** A screenshot run goes at a fixed step of 1/60 and does not
+listen to the mouse — otherwise "the frame at second 3.0" turns out to be a different
+frame every time: another camera, another step phase, other traffic — and subtracting two
+such frames is meaningless. The mouse was the main cause here: it is captured, so the
+camera was aimed by wherever it had been moved during the run. Now two runs with the same
+flags match pixel for pixel (max 3 out of 765 on the channel sum — the remainder of
+exposure adaptation and dithering), and the difference from any change is visible by
+direct subtraction. `-realtime` brings back the old behaviour.
 
-## Трафик (`src/world/Roads.*`, `src/game/Traffic.*`)
+## Traffic (`src/world/Roads.*`, `src/game/Traffic.*`)
 
-Седьмой движок: город, по которому едут чужие машины. Как и остальные, он ничего
-не знает ни о персонаже, ни о толпе, ни о машине игрока — ему дают круги с
-идентификаторами и он возвращает то, во что врезался.
+The seventh engine: a city where other people's cars drive. Like the rest, it knows
+nothing about the character, the crowd or the player's car: it is given circles with
+identifiers and returns what it ran into.
 
-Разделён надвое по той же линии, что вода: **`Roads`** — граф, геометрия полос и
-циклы светофоров (только `Math.h`), **`Traffic`** — водители. Рендер каждого
-вынесен в отдельный файл (`RoadsRender.cpp`, `TrafficRender.cpp`), поэтому вся
-езда собирается и гоняется headless — см. тест ниже.
+It is split in two along the same line as the water: **`Roads`** is the graph, the lane
+geometry and the traffic light cycles (only `Math.h`), **`Traffic`** is the drivers. The
+rendering of each is moved into a separate file (`RoadsRender.cpp`, `TrafficRender.cpp`),
+so all the driving builds and runs headless; see the test below.
 
-### Полоса не хранится, а вычисляется
+### A lane is not stored, it is computed
 
-Дорога — это **ребро** между двумя **узлами** с числом полос в каждую сторону.
-Полоса не имеет ни вершин, ни сплайна: это три числа, `LaneRef{ребро,
-направление, индекс}`, а её геометрия считается из позиций двух узлов в момент
-вопроса. Отсюда всё остальное:
+A road is an **edge** between two **nodes** with a number of lanes in each direction.
+A lane has no vertices and no spline: it is three numbers, `LaneRef{edge, direction,
+index}`, and its geometry is computed from the positions of the two nodes at the moment
+of asking. Everything else follows from this:
 
-* машина — это **скаляр на прямой**: `LaneRef` плюс пройденное по ней расстояние.
-  Не точка, которую потом надо сопоставлять с дорогой;
-* сто машин, спрашивающих «где я» шестьдесят раз в секунду, стоят ничего;
-* дорогу двигают, двигая узел.
+* a car is a **scalar on a straight line**: a `LaneRef` plus the distance travelled along
+  it. Not a point that then has to be matched to the road;
+* a hundred cars asking "where am I" sixty times a second cost nothing;
+* a road is moved by moving a node.
 
-Полосы нумеруются **от осевой наружу**: индекс 0 идёт вдоль встречки и он же
-обгонный, самый большой индекс — у бордюра. Движение правостороннее, поэтому
-«выйти на обгон» — это `индекс - 1`, а «вернуться в свой ряд» — `+ 1`.
+Lanes are numbered **from the centre line outwards**: index 0 runs next to oncoming
+traffic and is also the overtaking one, the highest index is by the kerb. Traffic keeps to
+the right, so "pull out to overtake" is `index - 1`, and "return to your lane" is `+ 1`.
 
-Прямая полоса и дуга через перекрёсток — **одна и та же фигура** (`PathSpan`,
-квадратичный Безье). Поэтому левый поворот через перекрёсток нигде не является
-частным случаем: тот же код едет и по полосе, и по дуге.
+A straight lane and an arc through a junction are **one and the same shape** (`PathSpan`,
+a quadratic Bezier). So a left turn across a junction is nowhere a special case: the same
+code drives both along a lane and along an arc.
 
-Лишнее у узла срезано: полосы заканчиваются за `radius` до центра, и асфальт
-внутри принадлежит всем ветвям сразу — там и стоит стоп-линия.
+The excess at a node is cut off: lanes end `radius` short of the centre, and the asphalt
+inside belongs to all branches at once; that is where the stop line is.
 
-### Светофоры
+### Traffic lights
 
-Фаза у перекрёстка одна на ось: пока у одной оси зелёный, у другой красный,
-между ними жёлтый и **общий красный** (1.8 с) — чтобы успел доехать тот, кто уже
-повернул. Цикл короткий (8 / 2.4 / 1.8 с): квартал 60–70 метров, и длинный
-зелёный успевает накопить на встречной оси очередь, которая упирается в
-предыдущий перекрёсток.
+A junction has one phase per axis: while one axis has green, the other has red, and
+between them there is amber and an **all-red** (1.8 s), so that whoever has already turned
+has time to get through. The cycle is short (8 / 2.4 / 1.8 s): a block is 60–70 metres,
+and a long green has time to build up a queue on the cross axis that backs up into the
+previous junction.
 
-Светофоры ставятся не везде, а там, где они нужны: три и более ветвей **и**
-хотя бы одна многополосная дорога. Т-образный перекрёсток двух однополосных
-улиц остаётся нерегулируемым — и это отдельный кусок кода, ради которого он и
-существует (см. «приоритет» ниже).
+Traffic lights are not placed everywhere, only where they are needed: three or more
+branches **and** at least one multi-lane road. A T-junction of two single-lane streets
+stays unsignalled, and that is a separate piece of code, which is the reason it exists
+(see "priority" below).
 
-Жёлтый — не украшение, а окно, в котором водитель принимает решение: успеваю ли
-я проехать, а если нет — успею ли остановиться. Кто не может ни того, ни
-другого, выбирает; примерно каждый восьмой (`recklessFrac`) выбирает неправильно.
+Amber is not decoration but a window in which the driver makes a decision: can I get
+through, and if not, can I stop in time. Whoever can do neither chooses; roughly every
+eighth one (`recklessFrac`) chooses wrong.
 
-### Продольная модель: IDM
+### The longitudinal model: IDM
 
-Скорость считает Intelligent Driver Model. Одна формула даёт свободный поток,
-езду в потоке, плавную остановку у красного и очередь, которая трогается с
-головы, — и всё это лишь потому, что ей каждый раз подсовывают «зазор и скорость
-того, что впереди». Поэтому в движке **красный свет — это стоящая машина**,
-разбитая машина — стоящая машина, а человек на дороге — очень медленная машина.
-Частных случаев нет ни для одного из них.
+Speed is computed by the Intelligent Driver Model. One formula gives free flow, driving
+in traffic, a smooth stop at a red and a queue that sets off from the head, and all this
+only because every time it is fed "the gap to and speed of whatever is ahead". So in the
+engine **a red light is a standing car**, a crashed car is a standing car, and a person on
+the road is a very slow car. There are no special cases for any of them.
 
-Останавливается машина **носом** у стоп-линии, а не центром: перекрёсток шириной
-в несколько метров, и машина, замершая поперёк собственной стоп-линии, стоит на
-пути той дороги, которую ждёт.
+A car stops with its **nose** at the stop line, not its centre: a junction is several
+metres wide, and a car frozen astride its own stop line stands in the way of the very road
+it is waiting for.
 
-### Кто впереди
+### Who is ahead
 
-Очереди строятся по полосам заново каждый кадр, поэтому водитель смотрит только
-в свою полосу и в ту, в которую поворачивает. Машина, уже въехавшая на
-перекрёсток, числится в очереди **той полосы, с которой съехала**, на расстоянии
-за её концом — поэтому «впереди кто-то в перекрёстке» ищется тем же перебором,
-что и «впереди кто-то в моей полосе», и знать про перекрёстки этому коду не надо.
-Машина в процессе перестроения числится **в обеих** полосах: для всех, кто сзади,
-она и есть в обеих.
+Queues are built per lane anew every frame, so a driver looks only at their own lane and
+at the one they are turning into. A car that has already entered a junction is listed in
+the queue of **the lane it left**, at a distance beyond its end; so "someone ahead in the
+junction" is found by the same scan as "someone ahead in my lane", and this code does not
+need to know about junctions. A car in the middle of a lane change is listed **in both**
+lanes: for everyone behind, it is in both.
 
-### Обгон
+### Overtaking
 
-Водителю надоедает: пока впереди кто-то медленнее его и близко, копится
-`patience`, и через секунду-полторы (агрессивные — быстрее) он идёт в обгонный
-ряд, если там есть окно. Окно считается на **всё перестроение**, а не на его
-начало: догоняющий сзади на 8 м/с съедает двенадцать метров, пока мы едем боком.
-Свободную дорогу водитель отдаёт обратно — уходит правее, когда впереди чисто.
+The driver gets fed up: while there is someone ahead who is slower than them and close,
+`patience` builds up, and after a second or a second and a half (aggressive ones sooner)
+they move to the overtaking lane if there is a window there. The window is computed for
+**the whole lane change**, not its start: someone catching up from behind at 8 m/s eats
+twelve metres while we move sideways. The driver gives the clear road back: they move to
+the right when it is clear ahead.
 
-Перестроение — это поперечное смещение, которое доезжает до конца и **становится**
-новой полосой; руль и корпус доворачиваются на скорость этого смещения, поэтому
-обгон видно по машине, а не только по её траектории.
+A lane change is a lateral offset that travels to the end and **becomes** the new lane;
+the steering wheel and body turn further by the rate of that offset, so an overtake is
+visible from the car, not only from its trajectory.
 
-### Перекрёстки: три правила, ноль случайных аварий
+### Junctions: three rules, zero random crashes
 
-1. **Дисциплина рядов.** Направо поворачивают из крайнего правого ряда, налево —
-   из левого. Это не вежливость: иначе две машины с одного подъезда уезжают по
-   дугам, которые пересекаются в середине перекрёстка. На изгибе дороги (узел с
-   двумя ветвями) ряды, наоборот, сохраняются — иначе оба слились бы в один.
-2. **«Посмотри перед выездом».** Зелёный говорит, что остановили встречную ось, а
-   не что перекрёсток пуст. Перед выездом дуга сравнивается с дугами тех, кто уже
-   внутри (и тех, кто на той же секунде решил ехать): пересекаются — стоим.
-3. **Не въезжай туда, откуда не выедешь.** Если за перекрёстком нет места на
-   длину дуги плюс машину, машина ждёт перед стоп-линией. Без этого очередь
-   паркует машину посреди перекрёстка, и следующий зелёный на другой оси едет
-   прямо в неё.
+1. **Lane discipline.** Right turns are made from the rightmost lane, left turns from the
+   leftmost. This is not politeness: otherwise two cars from one approach leave along arcs
+   that cross in the middle of the junction. On a bend in the road (a node with two
+   branches) lanes are, on the contrary, preserved; otherwise both would merge into one.
+2. **"Look before you pull out".** Green says that the cross axis has been stopped, not
+   that the junction is empty. Before pulling out, the arc is compared with the arcs of
+   those already inside (and of those who decided to go in the same second): if they
+   cross, we wait.
+3. **Do not enter where you cannot leave.** If there is no room beyond the junction for
+   the length of the arc plus a car, the car waits before the stop line. Without this the
+   queue parks a car in the middle of the junction, and the next green on the other axis
+   drives straight into it.
 
-На нерегулируемом перекрёстке к этому добавляется приоритет по прибытию: машина
-занимает перекрёсток перед въездом и отпускает на выезде.
+At an unsignalled junction priority by arrival is added to this: a car claims the junction
+before entering and releases it on exit.
 
-### Пропустить пешехода
+### Giving way to a pedestrian
 
-Переход лежит **на стоп-линии** — там же, где кончается полоса. Это не
-совпадение, а причина, по которой пропускание не стало отдельным кодом: машина,
-которая тормозит перед красным, и машина, которая тормозит перед переходом,
-останавливаются в одной и той же точке, и обе делают это одной строкой — «впереди
-стоящая машина». Разница только в отступе: перед светофором встают носом почти на
-линию, перед занятым переходом — на полтора метра дальше, потому что по белым
-полосам сейчас пойдут, а бампер, припаркованный на них, придётся обходить.
+A crossing lies **on the stop line**, the same place where the lane ends. This is not a
+coincidence but the reason giving way did not become separate code: a car braking before a
+red and a car braking before a crossing stop at the same point, and both do it with one
+line: "a standing car ahead". The only difference is the offset: before a traffic light
+they stop with the nose almost on the line, before an occupied crossing a metre and a half
+further back, because people are about to walk on the white stripes, and a bumper parked
+on them would have to be walked around.
 
-Правил три, и каждое отвечает на свой вопрос:
+There are three rules, and each answers its own question:
 
-1. **Переход на моём подъезде занят** — стою, насколько бы поздно я это ни
-   заметил. На то и тормоза.
-2. **На нём кто-то стоит и собирается пойти** — пропускаю, если ещё успеваю
-   остановиться спокойно, и только там, где это **некому решить иначе**: на
-   регулируемом переходе очередь уже назначена светофором, и водитель, жмущий
-   на тормоз на зелёном перед каждым, кто стоит у кромки, — это не вежливость,
-   это пробка.
-3. **Переход на той дороге, куда я поворачиваю** — пропускаю и стоящего тоже:
-   тот же зелёный, который отправил меня в поворот, для него — зелёный человек.
-   Причём **не въезжая на перекрёсток**: машина, замершая посреди поворота,
-   перекрывает и ту дорогу, с которой съехала. Если же на переход шагнули, когда
-   поворот уже начат, машина останавливается прямо в перекрёстке — альтернатива
-   хуже.
+1. **The crossing on my approach is occupied**: I stop, however late I noticed it. That is
+   what brakes are for.
+2. **Someone is standing at it and is about to walk**: I give way if I can still stop
+   calmly, and only where there is **no one else to decide it**: at a signalled crossing
+   the order is already assigned by the light, and a driver braking on green for everyone
+   standing at the kerb is not politeness, it is a traffic jam.
+3. **The crossing is on the road I am turning into**: I give way to a waiting person too:
+   the same green that sent me into the turn is a green man for them. And **without
+   entering the junction**: a car frozen in the middle of a turn blocks the road it left
+   as well. But if someone steps onto the crossing when the turn has already begun, the
+   car stops right in the junction; the alternative is worse.
 
-Человек, оказавшийся на проезжей части **не** на переходе (побежал от драки,
-упал, обходит аварию), в эту схему не попадает и не должен: он уже виден
-водителям как круг в коридоре перед бампером — тем же механизмом, который был
-написан для игрока и его машины.
+A person who ends up on the carriageway **not** at a crossing (ran from a fight, fell, is
+walking around a crash) does not fit this scheme and should not: drivers already see them
+as a circle in the corridor ahead of the bumper, by the same mechanism that was written
+for the player and their car.
 
-### Водитель — не сервопривод
+### A driver is not a servo
 
-Две задержки, и это разные вещи. **Педаль** движется с человеческой скоростью
-(`accelLag`), поэтому машина не переходит от нуля к полному ускорению за кадр. И
-**реакция**: стоящий водитель трогается не в тот момент, когда тронулся
-передний, а через свои 0.35–1.05 с (агрессивные — быстрее). Именно поэтому
-очередь на зелёном разъезжается **волной**, а не блоком, и четвёртая машина
-перекрёсток проезжает, а восьмая — нет.
+Two delays, and they are different things. The **pedal** moves at human speed
+(`accelLag`), so a car does not go from zero to full acceleration in one frame. And
+**reaction**: a standing driver sets off not at the moment the one in front does, but
+their own 0.35–1.05 s later (aggressive ones sooner). That is exactly why a queue at a
+green pulls away **as a wave**, not as a block, and the fourth car gets through the
+junction while the eighth does not.
 
-Ни одна из задержек **не касается торможения**. Водитель, который медлит с
-тормозом, — это водитель, который во что-то въедет, а это другой сорт
-реализма.
+Neither delay **affects braking**. A driver who is slow on the brake is a driver who will
+drive into something, and that is a different sort of realism.
 
-Сцепление (`setGrip`) приходит из погоды — то же число, что получают ноги
-персонажа и колёса машины игрока. В дождь падает желаемая скорость, растёт
-дистанция (дистанция, а не рефлексы, — так делают живые люди) и падает
-допустимое боковое ускорение в повороте.
+Grip (`setGrip`) comes from the weather: the same number the character's feet and the
+wheels of the player's car get. In rain the desired speed drops, the following distance
+grows (distance, not reflexes; that is what real people do) and the permitted lateral
+acceleration in a turn drops.
 
-### Авария — это сход с рельсов
+### A crash is going off the rails
 
-Пока всё хорошо, машина — скаляр на полосе. В момент удара она перестаёт им быть:
-получает скорость, угловую скорость от плеча удара и едет уже как свободное тело.
-Заблокированные колёса держат `μ g cosθ` — то же Кулон, что подошва и лежащее
-тело: на сухом асфальте это ~0.78 g, погода × `feel.traction`, и на льду та
-же авария едет дальше, на уклоне, который резина не держит, — вниз.
-`GroundFeel::sink` сажает коробку в песок, не на корку. Высота больше не
-`cgHeight` над нулём: коробка садится на ту же функцию земли, что ноги и
-шины, иначе выезд на пляж повисает в воздухе.
+While all is well, a car is a scalar on a lane. At the moment of impact it stops being
+one: it gets a velocity and an angular velocity from the lever arm of the impact, and from
+then on moves as a free body. Locked wheels hold `μ g cosθ`, the same Coulomb as a shoe
+sole and a lying body: on dry asphalt that is ~0.78 g, times weather × `feel.traction`,
+and on ice the same crash travels further, and on a slope the rubber cannot hold,
+downhill. `GroundFeel::sink` sets the box down into sand, not onto the crust. Height is no
+longer `cgHeight` above zero: the box sits on the same ground function as feet and tyres,
+otherwise driving out onto the beach hangs in the air.
 
-В очереди своей полосы она при этом **остаётся**, со скоростью ноль. Поэтому
-ничего специального для «объехать аварию» писать не пришлось: сзади копится
-очередь, водителям надоедает, и они объезжают тем же кодом обгона. Разбитая
-машина дополнительно видна всем как препятствие в коридоре перед бампером — это
-на случай, когда её развернуло поперёк или вынесло на перекрёсток.
+It also **stays** in the queue of its lane, with zero speed. So nothing special had to be
+written for "drive around the crash": a queue builds up behind, the drivers get fed up,
+and they go around using the same overtaking code. A crashed car is additionally visible
+to everyone as an obstacle in the corridor ahead of the bumper; that is for when it has
+been spun sideways or thrown into a junction.
 
-Столкновения считаются как OBB против OBB в плоскости земли (SAT по четырём
-осям): машина вдвое длиннее, чем шире, и круг вместо неё врёт именно там, где
-происходят касания в очереди. Лёгкий тычок разводится позиционно, удар со
-сближением быстрее 2 м/с — уже авария, обеим машинам.
+Collisions are computed as OBB against OBB in the ground plane (SAT on four axes): a car
+is twice as long as it is wide, and a circle in its place lies exactly where the touches
+in a queue happen. A light nudge is separated positionally, a hit with a closing speed
+above 2 m/s is already a crash, for both cars.
 
-**Машина игрока — тоже коробка** (`TrafficObstacle::halfLength/halfWidth/fwd`).
-Раньше трафику её отдавали кругом радиусом в полторы ширины: у дверей он на метр
-шире машины, у бамперов — на полметра короче, то есть врёт ровно там, где машины
-касаются. Трафик «бился» о машину игрока, стоящую в полуметре, и не замечал
-её бампера в своём. Теперь это тот же прямоугольник, что и между машинами
-трафика (`Traffic::collideBox`). И касание ниже скорости аварии больше не
-остаётся только на стороне трафика: раньше машина трафика отодвигалась по своему
-рельсу, а машина игрока просто проезжала сквозь стоящую на малом ходу. Рельс
-позволяет машине трафика уступить только вдоль полосы, поэтому она берёт
-половину перекрытия, если в неё уткнулись в торец, и ничего — если в дверь;
-остальное уходит игре как **мягкий** `TrafficImpact` (`soft`, `depth`), и
-`main` выталкивает машину игрока (`Vehicle::nudge`) и гасит её сближение
-импульсом в точке касания.
+**The player's car is a box too** (`TrafficObstacle::halfLength/halfWidth/fwd`).
+It used to be given to traffic as a circle with a radius of one and a half widths: at the
+doors it is a metre wider than the car, at the bumpers half a metre shorter, that is, it
+lies exactly where cars touch. Traffic "crashed" into the player's car standing half a
+metre away, and did not notice its bumper in its own. Now it is the same rectangle as
+between traffic cars (`Traffic::collideBox`). And a touch below crash speed no longer stays
+on the traffic side only: before, the traffic car moved back along its rail, while the
+player's car simply drove through a standing one at low speed. The rail lets a traffic car
+yield only along the lane, so it takes half of the overlap if it was hit end-on, and
+nothing if in the door; the rest goes to the game as a **soft** `TrafficImpact` (`soft`,
+`depth`), and `main` pushes the player's car out (`Vehicle::nudge`) and kills its closing
+speed with an impulse at the point of contact.
 
-**Нос за стоп-линией.** Машина, затормозившая поздно, стоит носом в перекрёстке
-— и при этом всё ещё числится на своей полосе, так что ни очередь, ни проверка
-перекрёстка её не видят, а зелёный на поперечной улице въезжал ей в капот. Теперь
-этот нос (только нос — круг на бампере, а не вокруг всей машины) виден в коридоре
-перед бампером тем, у кого он на пути.
+**Nose over the stop line.** A car that braked late stands with its nose in the junction,
+and yet is still listed in its lane, so neither the queue nor the junction check sees it,
+and a green on the cross street drove into its bonnet. Now that nose (only the nose, a
+circle at the bumper, not around the whole car) is visible in the corridor ahead of the
+bumper to those whose way it is in.
 
-### Спавн и деспавн
+### Spawn and despawn
 
-Машины появляются в кольце 55–135 м от камеры и только там, где игрок не увидит
-появления: либо вне конуса обзора, либо дальше 90 м. Исчезают за спиной (дальше
-90 м вне конуса) или дальше 170 м в любую сторону. Обломки убирают только когда
-на них никто не смотрит — машины не испаряются в зеркале заднего вида.
+Cars appear in a ring 55–135 m from the camera and only where the player will not see them
+appear: either outside the view cone or further than 90 m. They disappear behind your back
+(beyond 90 m outside the cone) or beyond 170 m in any direction. Wrecks are removed only
+when nobody is looking at them; cars do not evaporate in the rear-view mirror.
 
-Спавн не имеет права ставить машину в безвыходное положение: появиться в двадцати
-метрах перед красным на пятидесяти километрах в час — это не ошибка водителя, а
-ошибка стриминга, поэтому начальная скорость режется тормозным путём до ближайшей
-стоп-линии.
+Spawn has no right to put a car in a hopeless position: appearing twenty metres before a
+red at fifty kilometres an hour is not a driver's mistake but a streaming mistake, so the
+initial speed is cut down by the braking distance to the nearest stop line.
 
-### Как это рисуется
+### How it is drawn
 
-Дороги, разметка и стоп-линии генерируются из тех же чисел, которые читают
-водители: шире дорога — шире асфальт, больше полос — дальше разошлись пунктиры.
+Roads, markings and stop lines are generated from the same numbers the drivers read: a
+wider road means wider asphalt, more lanes mean the dashed lines are spread further apart.
 
-Кузова — не новая геометрия: каждая машина трафика лофтится из того же
-`ChassisSpec`, что и машина игрока, теми же функциями `CarBody`. Разница в
-дроблении: `CarPlay` рисует тринадцать мешей на машину, потому что у игрока
-отваливается дверь и лопается стекло, а машине трафика это не нужно — её кузов,
-восемь панелей и четыре стекла **слиты в один меш на вид машины** при старте.
-Пять вызовов на машину вместо семнадцати — именно это и делает двадцать пять
-машин в шести проходах кадра посильными. Цвет приходит тинтом, поэтому мешей
-семь (по числу видов), а машин на улице — сколько угодно.
+The car bodies are not new geometry: every traffic car is lofted from the same
+`ChassisSpec` as the player's car, by the same `CarBody` functions. The difference is in
+the subdivision: `CarPlay` draws thirteen meshes per car, because the player's door falls
+off and glass shatters, while a traffic car does not need that: its body, eight panels and
+four windows are **merged into one mesh per kind of car** at startup. Five calls per car
+instead of seventeen is exactly what makes twenty-five cars in six passes of the frame
+affordable. The colour comes as a tint, so there are seven meshes (by the number of
+kinds), and as many cars on the street as you like.
 
-Ночью загораются фары: ближним пяти машинам достаётся настоящий источник света,
-остальным — эмиссивные стёкла фар, что на ста метрах и есть вся фара. Стоп-сигналы
-горят и днём — это то, по чему водитель читает поток впереди, — а у разбитой
-машины мигает аварийка.
+At night the headlights come on: the five nearest cars get a real light source, the rest
+get emissive headlight glass, which at a hundred metres is the whole headlight. Brake
+lights are lit in the daytime too (that is what a driver reads the flow ahead by), and a
+crashed car flashes its hazard lights.
 
-### Стыковка
+### Wiring
 
-`main.cpp` раз в кадр собирает список препятствий: машина игрока (коробкой),
-сам игрок (если он не за рулём) и вся толпа (кругами). Обратно приходит
-`TrafficImpact` — точка, нормаль, скорость сближения и энергия **в джоулях**, то
-есть в той же валюте, в которой уже говорят и оружие, и движок повреждений.
-Поэтому удар трафика в машину игрока уходит в те же двери, что и попадание из
-гранатомёта: импульс в `Vehicle`, энергия — во вмятину; мягкое касание —
-выталкивание и импульс без вмятины.
+Once a frame `main.cpp` gathers the list of obstacles: the player's car (as a box), the
+player (if not at the wheel) and the whole crowd (as circles). Back comes a
+`TrafficImpact`: point, normal, closing speed and energy **in joules**, that is, in the
+same currency that both the weapons and the damage engine already speak. So a traffic hit
+on the player's car goes through the same doors as a grenade launcher hit: the impulse into
+`Vehicle`, the energy into a dent; a soft touch gives a push-out and an impulse without a
+dent.
 
-О людях трафик по-прежнему сообщает (и сам тормозит и пугается), но **тело**
-отвечает не здесь: встреча человека с машиной — это `Crowd::resolve`, где все
-машины улицы из того же списка `VehicleSense` (с мгновенной скоростью кузова и
-`yawRate`) — твёрдые тела, а удар бампером один раз уходит в тот же solver,
-который роняет людей от кулака. Раньше `main` бил сбитого на каждом кадре
-перекрытия заново.
+Traffic still reports about people (and brakes and gets scared itself), but the **body**
+does not answer here: a meeting of a person and a car is `Crowd::resolve`, where all the
+cars of the street from the same `VehicleSense` list (with the body's instantaneous
+velocity and `yawRate`) are rigid bodies, and a bumper hit goes once into the same solver
+that drops people from a punch. Before, `main` hit the run-over person on every frame
+of overlap, all over again.
 
-### Тест
+### Test
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\traffic_flow.cpp ^
@@ -1318,144 +1309,143 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\traffic_flow.cpp ^
    /Fobuild\tobj\ /Fe:build\traffic_flow.exe
 ```
 
-Проверяется то, что из окна машины не увидишь: сходятся ли дуги перекрёстков с
-полосами до сантиметра, не бывает ли зелёного сразу на двух пересекающихся
-дорогах, держится ли город без единой аварии полторы тысячи машино-секунд, тот же
-ли поток на 30 и 120 Гц, обгоняет ли быстрая машина медленную и возвращается ли в
-ряд, пропускают ли друг друга на нерегулируемом Т-образном, останавливается ли
-разбитая машина и убирают ли её потом, едет ли она на льду дальше, чем на сухом,
-держит ли сухая резина тот уклон, с которого ледяная съезжает, садится ли
-коробка в песок, а не на корку, и не появляется ли ничего на глазах у игрока. И
-машина игрока как коробка: стоящая в 40 см от двери не касается (круг касался),
-прижатая к двери на малом ходу — мягкий контакт, который целиком достаётся
-машине игрока и не сдвигает машину трафика вбок с рельса, а удар в корму на
-6 м/с — авария с возвращённым перекрытием.
+It checks what you cannot see from a car window: whether junction arcs meet the lanes to
+within a centimetre, whether there is ever green on two crossing roads at once, whether
+the city holds out without a single crash for fifteen hundred car-seconds, whether the
+flow is the same at 30 and 120 Hz, whether a fast car overtakes a slow one and returns to
+its lane, whether cars give way to each other at an unsignalled T-junction, whether a
+crashed car stops and is later removed, whether it travels further on ice than on dry,
+whether dry rubber holds the slope that an icy one slides off, whether the box settles
+into sand and not onto the crust, and whether nothing appears in front of the player's
+eyes. And the player's car as a box: standing 40 cm from the door it does not touch (the
+circle did), pressed against the door at low speed it is a soft contact that goes wholly
+to the player's car and does not shift the traffic car sideways off its rail, while a hit
+to the rear at 6 m/s is a crash with the overlap returned.
 
-Проверка «never seizes up completely» (минимальная средняя скорость города выше
-1.5 м/с) не проходила и до этих изменений (1.44) — это давнее поведение
-перекрёстков, а не пешеходов.
+The check "never seizes up completely" (minimum average city speed above 1.5 m/s) did not
+pass before these changes either (1.44): this is long-standing behaviour of the junctions,
+not of the pedestrians.
 
-В самой игре: `-town` ставит игрока на тротуар у первой авеню, `-notraffic`
-выключает трафик целиком, `F3` рисует граф — осевые линии полос со стрелками
-направления, дугу, на которую машина уже решилась, и прямоугольник, которым она
-на самом деле сталкивается.
+In the game itself: `-town` puts the player on the pavement by the first avenue,
+`-notraffic` turns traffic off entirely, `F3` draws the graph: lane centre lines with
+direction arrows, the arc the car has already committed to, and the rectangle it actually
+collides with.
 
 
-## Пешеходы (`src/world/Sidewalks.*`, `src/game/Pedestrian.*`)
+## Pedestrians (`src/world/Sidewalks.*`, `src/game/Pedestrian.*`)
 
-Над той же землёй лежат **два графа**, и они разной формы. У машин — полосы,
-односторонние, с перекрёстками, которые их дозируют. У людей — **кромка** вдоль
-каждой дороги, сшитая по углам, и единственные места, где два графа касаются, —
-**переходы**. Из этого следует всё остальное, поэтому толпа и стала городской не
-от нового поведения, а от нового понятия: земля больше не однородная.
+Above the same ground lie **two graphs**, and they have different shapes. Cars have lanes,
+one-way, with junctions that meter them. People have a **kerb line** along every road,
+stitched at the corners, and the only places where the two graphs touch are the
+**crossings**. Everything else follows from this, so the crowd became an urban one not
+from new behaviour but from a new notion: the ground is no longer uniform.
 
-### Второй граф тоже выводится, а не рисуется
+### The second graph is also derived, not drawn
 
-Четыре угла на дорогу (две стороны × два конца), тротуар вдоль каждой стороны,
-переход поперёк каждой ветви каждого узла — и «филейки», сшивающие углы. Ничего
-не авторится: подвинули узел дороги — тротуары уехали за ним.
+Four corners per road (two sides × two ends), a pavement along each side, a crossing
+across each branch of each node, and "fillets" stitching the corners. Nothing is authored:
+move a road node and the pavements follow it.
 
-Единственное место, где есть мысль, — как раз филейки. Очевидный способ (взять
-углы перекрёстка, отсортировать по углу вокруг центра и соединить соседние)
-**выглядит правильно и неверен**: на крестовине два угла по разные стороны одной
-ветви соседями по углу не являются, и такое ребро уводит людей прямо посередине
-той дороги, которую они собирались переходить. Поэтому сортируются **ветви**, и
-каждая соседняя пара ветвей даёт ровно один угол — тот, что между ними. А если
-между соседними ветвями больше полуоборота (внешняя сторона поворота, «спина»
-Т-образного), прямая снова срезала бы через асфальт — туда ставится
-промежуточная точка на биссектрисе, за пределами перекрёстка.
+The only place with any thought in it is precisely the fillets. The obvious way (take the
+junction corners, sort them by angle around the centre and connect neighbours) **looks
+right and is wrong**: at a crossroads two corners on opposite sides of one branch are not
+neighbours by angle, and such an edge leads people right down the middle of the very road
+they were about to cross. So it is the **branches** that are sorted, and each adjacent
+pair of branches gives exactly one corner, the one between them. And if there is more than
+half a turn between adjacent branches (the outer side of a bend, the "back" of a
+T-junction), a straight line would again cut across the asphalt, so an intermediate point
+is placed there on the bisector, outside the junction.
 
-Маршрут — Дейкстра по этому графу, и переход стоит **дороже своей длины**:
-регулируемый +7 м, нерегулируемый +16 м. Поэтому маршрут идёт по своей стороне
-улицы, а не виляет туда-сюда, и ради светофора делает крюк — человек ведь и
-правда считает переход не «четырьмя метрами тротуара», а решением.
+A route is Dijkstra over this graph, and a crossing costs **more than its length**:
+signalled +7 m, unsignalled +16 m. So a route keeps to its own side of the street instead
+of zigzagging, and makes a detour for the sake of a traffic light; after all, a person
+really does count a crossing not as "four metres of pavement" but as a decision.
 
-### Пять состояний
+### Five states
 
 | | |
 |---|---|
-| `Walk` | идёт по маршруту: тротуары, углы, держась правой стороны |
-| `Wait` | стоит у кромки, повернув голову на поток, и решает |
-| `Cross` | на переходе, и не намерен там задерживаться |
-| `Retreat` | оказался на проезжей части без дела — назад на ближайшую кромку |
-| `Dodge` | машина будет здесь через полторы секунды |
+| `Walk` | follows the route: pavements, corners, keeping to the right side |
+| `Wait` | stands at the kerb, head turned to the traffic, and decides |
+| `Cross` | on the crossing, and not intending to linger there |
+| `Retreat` | ended up on the carriageway with no business there: back to the nearest kerb |
+| `Dodge` | a car will be here in a second and a half |
 
-Порядок проверок в кадре — это и есть поведение: **сначала** что на меня едет,
-**потом** где мне вообще можно стоять, и только **затем** куда я шёл. Человек,
-который сверяется с маршрутом раньше, чем с автобусом, — это человек, которого
-сбивают, а толпа таких читается как толпа лунатиков.
+The order of checks in a frame is the behaviour itself: **first** what is coming at me,
+**then** where I am allowed to stand at all, and only **after that** where I was going. A
+person who consults their route before the bus is a person who gets run over, and a crowd
+of those reads as a crowd of sleepwalkers.
 
-### Решение на кромке — это окно, а не таймер
+### The decision at the kerb is a window, not a timer
 
-Переход «проходится» сначала в голове: он делится на точки, и для каждой человек
-сравнивает, **когда там буду я** и **когда там будет ближайшая машина**.
-Наименьшая разница — это и есть окно, которое ему предлагают. Отсюда бесплатно
-получается то, чего никто не писал: широкую дорогу переходят по большему окну,
-чем узкую, а низкий и медленный — по большему, чем высокий, потому что скорость
-берётся его собственная.
+A crossing is first "walked" in the head: it is divided into points, and for each the
+person compares **when I will be there** with **when the nearest car will be there**.
+The smallest difference is the window they are being offered. This gives for free what
+nobody wrote: a wide road is crossed on a larger window than a narrow one, and a short and
+slow person on a larger one than a tall one, because the speed used is their own.
 
-Зелёный (точнее — красный для той дороги) **не отменяет проверку**, а только
-уменьшает запас вдвое: светофор говорит, что встречную ось остановили, а не что
-перекрёсток пуст, — и машина, поворачивающая через переход, едет на своём
-зелёном. Стоящая машина, наоборот, в расчёт не идёт: перед стоящими переходят
-каждый день, и машина, вставшая **чтобы пропустить**, иначе оказалась бы ровно
-тем, что мешает пройти. Считается она только если реально стоит **на** переходе —
-тогда её обходят, а не идут в борт. «На» — значит полосы под кузовом, а не нос,
-заехавший за линию на ладонь: такой нос обходят (переход и так обходит нос, а
-машина теперь твёрдая). Раньше этот нос считался стеной, и вся кромка стояла
-зелёный за зелёным — а вместе с ней и поворачивающая машина, которая ждала,
-пока они пойдут. Угрозой стоящая машина не считается вообще: угроза — то, что
-едет; иначе прошёл мимо борта припаркованной — и отпрыгиваешь от неё бегом.
+Green (more precisely, red for that road) **does not cancel the check** but only halves
+the margin: the light says that the cross axis has been stopped, not that the junction is
+empty, and a car turning across the crossing is driving on its own green. A standing car,
+on the other hand, does not count: people cross in front of standing cars every day, and a
+car that stopped **to give way** would otherwise turn out to be exactly what prevents
+crossing. It counts only if it really is standing **on** the crossing; then people walk
+around it instead of walking into its side. "On" means the stripes are under the body, not
+a nose a hand's breadth over the line: such a nose is walked around (the crossing goes
+around the nose anyway, and the car is now solid). Before, that nose was counted as a wall,
+and the whole kerb stood there green after green, and with it the turning car that was
+waiting for them to go. A standing car is not counted as a threat at all: a threat is what
+is moving; otherwise you walk past the side of a parked one and leap away from it at a
+run.
 
-У кромки стоят **в полушаге от края**, а не на нём: по линии бордюра проходит
-угол поворачивающей машины. Корпус развёрнут к переходу и держится, голова
-смотрит по сторонам и на то, что едет (раньше смотрел весь корпус — человек
-вращался на месте туда-сюда, как поливалка). Кто подходит к кромке, где уже
-стоят, встаёт за ними, а не вдавливается.
+At the kerb people stand **half a step from the edge**, not on it: the corner of a turning
+car passes over the kerb line. The body is turned to the crossing and holds there, the head
+looks to the sides and at what is coming (before, the whole body looked: the person spun
+back and forth on the spot like a sprinkler). Whoever comes up to a kerb where people are
+already standing lines up behind them rather than pressing into them.
 
-Запас тает со временем ожидания: к двадцатой секунде самый осторожный человек в
-толпе берёт то окно, которое самый смелый взял на первой. Примерно каждый шестой
-вообще не смотрит на светофор — ждёт окна, а не человечка.
+The margin melts with waiting time: by the twentieth second the most cautious person in
+the crowd takes the window that the boldest took in the first. Roughly every sixth one
+does not look at the traffic light at all: they wait for a window, not for the green man.
 
-Широкую дорогу (и любую регулируемую) переходят **трусцой**, и главное здесь то,
-что и окно, и остаток зелёного считаются по **этой** скорости: план, составленный
-на прогулочном шаге, — это ровно то, из-за чего человека застаёт на осевой.
+A wide road (and any signalled one) is crossed **at a jog**, and the main thing here is
+that both the window and the remaining green are computed at **this** speed: a plan made
+at a strolling pace is exactly what gets a person caught on the centre line.
 
-### Что-то пошло не так
+### Something went wrong
 
-`Dodge` — не «убежать», а **уйти с траектории**. Куда — решается один раз, когда
-машину заметили, и **проигрыванием**: поперёк её пути в обе стороны, дальше как
-шёл и назад — каждый вариант прогоняется в голове на полторы секунды с той
-скоростью, которая у ног уже есть, против того места, где машина **будет** по
-своему пути (а не куда смотрит её нос: поворачивающая налево машина нацелена в
-одну улицу, а приезжает из другой). Побеждает вариант, дальше всего от
-бампера; кромка в конце добавляет немного. Раньше выбирался «поперёк текущего
-курса», и человек, бегущий через дорогу, разворачивался навстречу повороту.
-И это **отскок**, а не разворот: корпус остаётся лицом к машине, ноги идут
-прямо туда, куда посланы. Разворачиваясь на бегу, человек описывал дугу — вдоль
-полосы, в ту самую машину.
+`Dodge` is not "run away" but **get off the trajectory**. Where to is decided once, when
+the car is noticed, and by **playing it out**: across its path in both directions, onwards
+as they were going, and back; each option is run through in the head for a second and a
+half at the speed the legs already have, against where the car **will be** along its path
+(not where its nose points: a car turning left is aimed into one street but arrives from
+another). The option furthest from the bumper wins; a kerb at the end adds a little.
+Before, "across the current heading" was chosen, and a person running across the road
+turned around to meet the turn. And it is a **hop aside**, not a turn: the body stays
+facing the car, the legs go straight where they are sent. Turning while running, a person
+described an arc: along the lane, into that very car.
 
-На переходе окно **перепроверяется на ходу**, против того, что едет: машина
-повернула, или была ближе, чем казалось. Проверка угрозы в точке, где человек
-стоит, видит машину, только когда он уже шагнул в её полосу, — поэтому если
-здесь безопасно, а полоса впереди нет, человек **останавливается на линии** и
-пропускает, как все делают на широкой улице. Не дольше пяти секунд — потом
-назад на кромку.
+On the crossing the window is **rechecked on the move**, against what is driving: the car
+has turned, or was closer than it seemed. A threat check at the point where the person
+stands sees a car only when they have already stepped into its lane, so if it is safe here
+but the lane ahead is not, the person **stops on the line** and lets it pass, as everyone
+does on a wide street. For no longer than five seconds; then back to the kerb.
 
-Дальше человек либо возвращается на тротуар (`Retreat`), либо идёт дальше —
-маршрут при этом выбрасывается, потому что он был построен оттуда, где человека
-уже нет. Сбитый с ног теряет маршрут по той же причине.
+After that the person either returns to the pavement (`Retreat`) or goes on; the route is
+thrown away in the process, because it was built from a place where the person no longer
+is. Someone knocked off their feet loses the route for the same reason.
 
-### Шестнадцать человек на город
+### Sixteen people for a city
 
-Толпа **следует за игроком**: кого оставили дальше 75 м за спиной, того тихо
-переносят обратно, на тротуар в 26–58 м, но не в поле зрения и не ближе 46 м, —
-тот же приём и та же причина, что у трафика. Город жив там, где на него смотрят.
+The crowd **follows the player**: whoever was left more than 75 m behind is quietly moved
+back, onto a pavement 26–58 m away, but not into the field of view and no closer than
+46 m; the same trick and the same reason as for traffic. The city is alive where it is
+being looked at.
 
-Без `setCity` ничего этого не происходит: толпа гуляет по кругу, как гуляла, —
-именно это нужно пустому миру и половине тестов.
+Without `setCity` none of this happens: the crowd strolls in a circle as it used to, which
+is exactly what an empty world and half of the tests need.
 
-### Тест
+### Test
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\city_life.cpp ^
@@ -1468,49 +1458,48 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\city_life.cpp ^
    /Fobuild\tobj\ /Fe:build\city_life.exe
 ```
 
-Проверяется то, что с тротуара не увидишь: лежит ли хоть один метр пешеходного
-графа на асфальте (та самая ошибка с филейками ловится именно здесь), стоит ли
-переход точно на стоп-линии, использует ли маршрут на ту сторону ровно один
-переход, а вдоль своей стороны — ни одного; шагает ли человек под едущую машину
-(нет: минимальное время до неё за весь прогон — бесконечность), дожидается ли он
-её проезда и переходит ли потом, не сходит ли законопослушный с кромки на
-зелёном для машин; встаёт ли поток перед занятым переходом и не бьются ли они при
-этом друг в друга. И главное — **двадцать восемь человеко-минут** толпы и
-восемнадцати машин на одних улицах (**три разных сида**, потому что поведение,
-которое работает на одном наборе людей, — это не поведение, а совпадение): пятая
-часть времени человека проходит на проезжей части (столько и стоит сетка
-кварталов), но **без причины** — доли процента, и за две минуты не сбит никто,
-а стоящий на ногах ни на кадр не оказывается внутри кузова. Машины людям здесь
-отдаются так же, как в игре, — после того как трафик сдвинулся, и с мгновенной
-скоростью кузова.
+It checks what you cannot see from the pavement: whether even one metre of the pedestrian
+graph lies on asphalt (that very fillet mistake is caught exactly here), whether a
+crossing sits exactly on the stop line, whether a route to the other side uses exactly one
+crossing and one along its own side uses none; whether a person steps under a moving car
+(no: the minimum time to it over the whole run is infinity), whether they wait for it to
+pass and then cross, whether a law-abiding one steps off the kerb on green for cars;
+whether the flow stops before an occupied crossing and whether the cars crash into each
+other while doing so. And the main thing: **twenty-eight person-minutes** of a crowd and
+eighteen cars on the same streets (**three different seeds**, because behaviour that works
+on one set of people is not behaviour but coincidence): a fifth of a person's time is
+spent on the carriageway (that is what the grid of blocks costs), but **for no reason**,
+fractions of a percent, and in two minutes nobody is run over, and nobody on their feet is
+inside a car body for a single frame. Cars are handed to people here the same way as in
+the game: after traffic has moved, and with the body's instantaneous velocity.
 
-## Онлайн (`src/net/*`)
+## Online (`src/net/*`)
 
-Город уже один и тот же на каждой машине: Greenwich Village — это код, не файл
-карты. Чего не было — другого тела на той же улице.
+The city is already one and the same on every machine: Greenwich Village is code, not a
+map file. What was missing was another body on the same street.
 
-Хост слушает UDP (по умолчанию 27015). Клиент шлёт Hello, получает слот и точку
-спавна вокруг якоря хоста. Дальше каждый двадцать раз в секунду публикует свою
-позу — метры, скорость, курс, здоровье, флаги (прицел, падение, за рулём) и,
-если за рулём, вид машины и угол руля. Хост повторяет чужие позы остальным:
-звезда, не сетка, чтобы не решать NAT в каждом кадре. Сама поза остаётся
-хозяйской — хост не перематывает чужую походку.
+The host listens on UDP (27015 by default). The client sends Hello, gets a slot and a spawn
+point around the host's anchor. From then on everyone publishes their pose twenty times a
+second: metres, velocity, heading, health, flags (aiming, falling, at the wheel) and, if at
+the wheel, the kind of car and the steering angle. The host repeats others' poses to the
+rest: a star, not a mesh, so as not to solve NAT in every frame. The pose itself stays its
+owner's: the host does not rewind someone else's gait.
 
-`Roster` несёт имена всех слотов, иначе клиент B никогда не узнает, как зовут
-клиента A: Hello видит только хост. `World` раз в полсекунды везёт часы и
-погоду хоста, так что вечер на одной машине — вечер на другой.
+`Roster` carries the names of all slots, otherwise client B would never learn client A's
+name: only the host sees Hello. `World` carries the host's clock and weather once every
+half second, so an evening on one machine is an evening on the other.
 
-На приёмнике поза — два снимка и часы. Выборка `сейчас − 100 мс` держит шаг,
-когда датаграмм потерялся; короткая экстраполяция по скорости не даёт человеку
-замёрзнуть на дороге. Тело при этом то же, что у толпы: `Character` +
-`Locomotion`, поэтому чужой игрок идёт с поставленными стопами, а не скользит
-капсулой. За рулём — та же lofted-машина, что у трафика, и `SeatedPose` в
-кабине. Столкновение толкает только нас и NPC — чужую позу следующий пакет
-всё равно перезапишет. Удар или пуля уходят пакетом `Hit` на машину цели, и
-здоровье она публикует сама. Имя висит над головой, пока человек в кадре.
+On the receiver a pose is two snapshots and a clock. Sampling at `now − 100 ms` keeps the
+step when a datagram is lost; a short extrapolation by velocity keeps the person from
+freezing on the road. The body is the same as the crowd's: `Character` + `Locomotion`, so
+another player walks with planted feet instead of sliding as a capsule. At the wheel it is
+the same lofted car as traffic's, with `SeatedPose` in the cabin. A collision pushes only
+us and the NPCs: the next packet will overwrite the other player's pose anyway. A punch or
+a bullet goes as a `Hit` packet to the target's machine, and that machine publishes the
+health itself. The name hangs over the head while the person is in frame.
 
-LAN: `-lan` шлёт Discover в broadcast, хост отвечает Announce, клиент заходит
-на первый отозвавшийся адрес. Хост и выход есть и в панели «Мир».
+LAN: `-lan` broadcasts Discover, the host replies with Announce, the client joins the first
+address that answers. Host and exit are also in the "Мир" ("World") panel.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\online_city.cpp ^
@@ -1518,711 +1507,700 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\online_city.cpp ^
    /Fobuild\tobj\ /Fe:build\online_city.exe /link ws2_32.lib
 ```
 
-Проверяется то, чего не видно с тротуара: метры позы переживают упаковку, хост
-на loopback выдаёт слот, ходьба гостя приходит на хост, выборка между двумя
-снимками лежит между ними, тишина снимает слот, удар приходит тому, в кого
-целились.
+It checks what cannot be seen from the pavement: the pose's metres survive packing, the
+host on loopback hands out a slot, the guest's walking arrives at the host, a sample
+between two snapshots lies between them, silence frees the slot, a hit reaches the one who
+was aimed at.
 
-## Ветер (`src/world/Wind.*`)
+## Wind (`src/world/Wind.*`)
 
-Ветер — отдельный движок, а не вектор внутри погоды. Погода им **управляет**
-(скорость, направление, порывистость, турбулентность) и отдаёт ему навесы как
-препятствия; все остальные спрашивают у него поле: «куда идёт воздух здесь и
-сейчас». Модуль не знает ни о рендере, ни о персонаже — только `core/Math.h`.
+Wind is a separate engine, not a vector inside the weather. The weather **controls** it
+(speed, direction, gustiness, turbulence) and gives it the canopies as obstacles; everyone
+else asks it for the field: "where is the air going here and now". The module knows about
+neither the renderer nor the character, only `core/Math.h`.
 
-Поле — чистая функция `(точка, время)` плюс список препятствий: состояние между
-кадрами не копится, при одном seed две машины видят один и тот же порыв в одну и
-ту же секунду, и сэмплить его можно откуда угодно.
+The field is a pure function of `(point, time)` plus a list of obstacles: no state
+accumulates between frames, with the same seed two machines see the same gust in the same
+second, and it can be sampled from anywhere.
 
-**Что в нём есть и зачем:**
+**What is in it and why:**
 
-1. **Средний поток.** Скорость на опорной высоте 10 м (как в метеосводках) и
-   направление; оба медленно гуляют, и тем сильнее, чем грубее воздух.
-2. **Пограничный слой.** `u(h) = u₁₀ · ln(h/z₀) / ln(10/z₀)`. Ветер спадает к
-   земле не линейно, а логарифмически — поэтому на уровне головы ещё свежо,
-   когда трава едва шевелится. `z₀` — шероховатость поверхности:
-   `roughnessLength(Terrain::…)`, от 0.0002 м (вода) до 1.6 м (город). Разница
-   между ними — это разница между «на набережной сдувает» и «во дворе тихо».
-   С высотой направление ещё и слегка доворачивает (спираль Экмана).
-3. **Порывы.** Не глобальный скаляр: узор затиший и шквалов **вморожен** в
-   воздух и несётся вместе с потоком (гипотеза Тейлора). Порыв доходит до точки
-   в 40 м по ветру ровно через `40/U` секунд — сначала гнёт дерево, потом флаг
-   за ним. Ради этого смещение узора интегрируется (`m_advect`), а не считается
-   как `скорость · время`: иначе при смене ветра щёлкнули бы разом все порывы
-   мира. Порыв приходит ещё и с довёрнутым направлением.
-4. **Турбулентность.** Набор фурье-мод, у каждой направление перпендикулярно
-   своему волновому вектору — поэтому дивергенция суммы **тождественно нулевая**
-   при любом числе мод. Это не украшение: поле со сжатием собирает частицы в
-   кучки и выедает пустоты, на пыли это видно сразу (тест меряет `div v` — он на
-   уровне шума округления). Амплитуды идут каскадом Колмогорова (−5/3, октава к
-   октаве `2^(−1/3)`), время оборота — `k^(−2/3)`, так что мелкие вихри мельтешат,
-   крупные катятся медленно. Интенсивность растёт к земле как `1/ln(h/z₀)`,
-   поэтому `σ` поперёк слоя почти постоянна — ровно как у анемометра.
-5. **Препятствия.** За тупым телом — спутный след: дефицит импульса, глубокий
-   на первых двух высотах тела и затухающий к шести (сплошной забор оставляет за
-   собой пятую часть ветра — ради этого их и ставят), возвратное течение прямо у
-   подветренной стены (мусор липнет к ней, дым сносит **обратно** к стене),
-   подпор и восходящий поток на наветренной грани, и разгон над гребнем — на
-   крыше в шторм хуже, чем рядом с ней. `porosity` делает из стены живую
-   изгородь: 0 — глухая стена, 0.55 — щит, который вдвое слабее.
+1. **Mean flow.** Speed at a reference height of 10 m (as in weather reports) and a
+   direction; both wander slowly, the more so the rougher the air.
+2. **Boundary layer.** `u(h) = u₁₀ · ln(h/z₀) / ln(10/z₀)`. Wind falls off towards the
+   ground not linearly but logarithmically, so at head height it is still fresh when the
+   grass barely stirs. `z₀` is the surface roughness: `roughnessLength(Terrain::…)`, from
+   0.0002 m (water) to 1.6 m (city). The difference between them is the difference between
+   "it blows you away on the embankment" and "it is calm in the courtyard". With height
+   the direction also turns slightly (the Ekman spiral).
+3. **Gusts.** Not a global scalar: the pattern of lulls and squalls is **frozen** into the
+   air and carried along with the flow (Taylor's hypothesis). A gust reaches a point 40 m
+   downwind exactly `40/U` seconds later: first it bends the tree, then the flag behind it.
+   For this the pattern offset is integrated (`m_advect`) instead of being computed as
+   `speed · time`: otherwise a change of wind would snap all the gusts of the world at
+   once. A gust also arrives with a somewhat turned direction.
+4. **Turbulence.** A set of Fourier modes, each with a direction perpendicular to its wave
+   vector, so the divergence of the sum is **identically zero** for any number of modes.
+   This is not decoration: a field with compression gathers particles into clumps and eats
+   out voids, which shows at once on dust (the test measures `div v`; it is at the level of
+   rounding noise). Amplitudes follow the Kolmogorov cascade (−5/3, octave to octave
+   `2^(−1/3)`), turnover time is `k^(−2/3)`, so small eddies flicker and large ones roll
+   slowly. Intensity grows towards the ground as `1/ln(h/z₀)`, so `σ` across the layer is
+   almost constant, exactly as on an anemometer.
+5. **Obstacles.** Behind a bluff body there is a wake: a momentum deficit, deep for the
+   first two body heights and fading by six (a solid fence leaves a fifth of the wind
+   behind it, which is what fences are put up for), a return flow right at the leeward
+   wall (litter sticks to it, smoke is carried **back** to the wall), back-pressure and an
+   updraught on the windward face, and a speed-up over the ridge: on a roof in a storm it
+   is worse than beside it. `porosity` makes a hedge out of a wall: 0 is a blank wall, 0.55
+   a screen that is half as strong.
 
-**Запросы:**
+**Queries:**
 
 | | |
 |---|---|
-| `velocity(p)` | всё поле, включая препятствия |
-| `velocityFast(p)` | то же без перебора коробок — для тысяч частиц |
-| `sample(p)` | скорость, порыв, интенсивность, затенение и скоростной напор разом |
-| `force(p, area, cd)` / `forceOn(p, vel, area, cd)` | лобовое сопротивление, Н; второе — по **относительному** ветру |
-| `speedAt(h)`, `gustAt(p)`, `shelterAt(p)` | профиль, огибающая порыва, глубина ветровой тени |
-| `beaufort()`, `chill(t)`, `loudness(p)` | балл Бофорта, ветрохолодовой индекс (Environment Canada), громкость для аудио |
+| `velocity(p)` | the whole field, obstacles included |
+| `velocityFast(p)` | the same without going through the boxes, for thousands of particles |
+| `sample(p)` | velocity, gust, intensity, shelter and velocity pressure at once |
+| `force(p, area, cd)` / `forceOn(p, vel, area, cd)` | drag, N; the second by **relative** wind |
+| `speedAt(h)`, `gustAt(p)`, `shelterAt(p)` | profile, gust envelope, wind shadow depth |
+| `beaufort()`, `chill(t)`, `loudness(p)` | Beaufort number, wind chill index (Environment Canada), loudness for audio |
 
-`Sway` — отклик одной гибкой вещи (ветка, флаг, камыш, антенна): затухающий
-осциллятор в горизонтальной плоскости, который гонит скоростной напор **того**
-ветра, что в этой точке, плюс флаттер поперёк потока. Поэтому фронт порыва,
-проходя вдоль ряда деревьев, гнёт их по очереди — бесплатно. `lean()` отдаёт
-готовый кватернион наклона, `tip()` — куда уехал конец.
+`Sway` is the response of one flexible thing (a branch, a flag, a reed, an aerial): a
+damped oscillator in the horizontal plane, driven by the velocity pressure of **the** wind
+that is at this point, plus flutter across the flow. So a gust front passing along a row
+of trees bends them one after another, for free. `lean()` returns a ready tilt quaternion,
+`tip()` returns where the end has moved to.
 
-**Стыковка.** `Weather::updateWind()` только заполняет `WindParams` и зовёт
-`Wind::update(dt, камера)`; `windAt/airAt/windForce` — тонкие обёртки.
-`addShelter()` регистрирует коробку и как навес от дождя, и как препятствие для
-воздуха, `setGroundHeightFn()` пробрасывается туда же — пограничный слой
-считается от земли. `weather.windField()` отдаёт движок наружу тем, кому мало
-одного вектора. Отладочная сетка стрелок (клавиша отладки погоды) красит
-стрелку по глубине ветровой тени: зелёная — чистый поток, красная — за навесом.
+**Wiring.** `Weather::updateWind()` only fills in `WindParams` and calls
+`Wind::update(dt, camera)`; `windAt/airAt/windForce` are thin wrappers. `addShelter()`
+registers a box both as a canopy against rain and as an obstacle for the air,
+`setGroundHeightFn()` is passed through to the same place: the boundary layer is measured
+from the ground. `weather.windField()` hands the engine out to those for whom one vector
+is not enough. The debug grid of arrows (the weather debug key) colours an arrow by the
+depth of the wind shadow: green is clean flow, red is behind a canopy.
 
-### Тест
+### Test
 
-`tests/wind_field.cpp` — 55 проверок: логарифмический профиль против формулы и
-против шероховатости (город против открытой воды), средняя за десять минут
-равна заказанной при порывах ±60%, полная детерминированность по seed и
-совпадение 30 и 240 fps, нулевая дивергенция, приход порыва вниз по ветру
-именно через `distance/speed` (корреляция 0.96 против 0.47 на нулевом лаге),
-`σ_u` равна заказанной интенсивности, ветровая тень/подпор/возвратное течение/
-разгон над гребнем/живая изгородь, сила `½ρc_dAv²` (51 Н на человека при
-10 м/с, вчетверо при удвоении, ноль при беге по ветру с его скоростью), таблица
-Бофорта и ветрохолодовой индекс, и `Sway`: установившийся угол равен
-статическому, гнёт по ветру, не разносит камыш в ураган и совпадает на 10 и
-240 fps.
+`tests/wind_field.cpp` is 55 checks: the logarithmic profile against the formula and
+against roughness (city against open water), the ten-minute mean equals the requested one
+with gusts of ±60%, full determinism by seed and agreement of 30 and 240 fps, zero
+divergence, a gust arriving downwind precisely after `distance/speed` (correlation 0.96
+against 0.47 at zero lag), `σ_u` equals the requested intensity, wind
+shadow/back-pressure/return flow/speed-up over the ridge/hedge, the force `½ρc_dAv²`
+(51 N on a person at 10 m/s, four times on doubling, zero when running downwind at its
+speed), the Beaufort table and the wind chill index, and `Sway`: the settled angle equals
+the static one, it bends downwind, does not throw a reed about wildly in a hurricane and
+agrees at 10 and 240 fps.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\wind_field.cpp src\world\Wind.cpp /Fobuild\tobj\ /Fe:build\wind_field.exe
 ```
 
-## Вода и плавание
+## Water and swimming
 
-Пятый движок в проекте, собранный так же, как остальные: физика отдельно,
-«тело в ней» отдельно, поза отдельно.
+The fifth engine in the project, assembled like the others: physics separately, "the body
+in it" separately, the pose separately.
 
 ```
-src/world/Water.*        волны, дно, плавучесть, брызги — про людей не знает
-src/world/WaterRender.*  та же вода со стороны рендера (см. «Как это рисуется»)
-src/game/Swimmer.*       тело в воде: фазы, лёгкие, дыхание — аналог CarPlay
-src/anim/Swim.*          как это выглядит — аналог Seated и Knockdown
-shaders/water.hlsl       поверхность
+src/world/Water.*        waves, bed, buoyancy, spray: knows nothing about people
+src/world/WaterRender.*  the same water from the renderer's side (see "How it is drawn")
+src/game/Swimmer.*       body in water: phases, lungs, breathing: the counterpart of CarPlay
+src/anim/Swim.*          how it looks: the counterpart of Seated and Knockdown
+shaders/water.hlsl       the surface
 ```
 
-Машина пьёт тот же бассейн, не второй: `CarPlay::setWater` каждый кадр отдаёт
-шасси высоту, плотность и перенос, а шасси отвечает Архимедом, квадратичным
-сопротивлением и затопленной кабиной. Решётка под водой глушит зажигание.
+A car drinks from the same pool, not a second one: every frame `CarPlay::setWater` gives
+the chassis the height, density and drift, and the chassis answers with Archimedes,
+quadratic drag and a flooded cabin. A grille under water kills the ignition.
 
-### Спектр: море делает ветер, а не ползунок
+### Spectrum: the wind makes the sea, not a slider
 
-Амплитуды волн нигде не вбиты. Шесть компонент Герстнера берут энергию из
-спектра Пирсона–Московица для текущего ветра: пик на `ω_p = 0.855 g / U`,
-значимая высота `Hs = 0.21 U²/g`. Поэтому усиление ветра одновременно поднимает
-и **удлиняет** волну — при 3 м/с это рябь высотой 20 см, при 14 м/с — валы за
-четыре метра с длиной в сотни метров.
+Wave amplitudes are not hard-coded anywhere. Six Gerstner components take their energy
+from the Pierson–Moskowitz spectrum for the current wind: peak at `ω_p = 0.855 g / U`,
+significant height `Hs = 0.21 U²/g`. So strengthening the wind both raises the wave and
+**lengthens** it: at 3 m/s it is a ripple 20 cm high, at 14 m/s rollers of about four
+metres with a length of hundreds of metres.
 
-Ветер приходит из погодного движка (`water.setWind(weather.out().wind)`), и
-море идёт за ним с задержкой: `seaStateLag` — потому что настоящее море
-разгоняется и ложится часами, а не за кадр. Спектр пересобирается только когда
-состояние реально сдвинулось.
+The wind comes from the weather engine (`water.setWind(weather.out().wind)`), and the sea
+follows it with a delay: `seaStateLag`, because a real sea builds up and settles over
+hours, not in one frame. The spectrum is rebuilt only when the state has really shifted.
 
-Крутизна каждой компоненты нормируется так, чтобы `Σ Q k A ≤ 1`: ровно на этой
-границе гребни становятся острыми, но поверхность ещё не заворачивается сама в
-себя.
+The steepness of each component is normalised so that `Σ Q k A ≤ 1`: exactly at this
+limit the crests become sharp, but the surface does not yet fold over into itself.
 
-### Бассейн: береговая линия и дно
+### The pool: shoreline and bed
 
-Берег — прямая с «гуляющей» линией (два синуса вдоль берега), дно падает от неё
-экспонентой: `bed(d) = -maxDepth · (1 - e^(-d/slopeLen))`, где `d` — расстояние
-в море. На суше функция возвращает ровно 0, поэтому **она же является рельефом
-земли**: `MeshBuilder::buildGround` строит по ней меш, `Character::setGroundHeight`
-ставит на неё ноги, `Locomotion::setGroundY` — стопы, погодный движок роняет на
-неё капли. Одна формула — пляж, мелководье, дно и то, по чему ходят.
+The shore is a straight line with a "wandering" edge (two sines along the shore), the bed
+drops away from it exponentially: `bed(d) = -maxDepth · (1 - e^(-d/slopeLen))`, where `d`
+is the distance into the sea. On land the function returns exactly 0, so **it is also the
+relief of the ground**: `MeshBuilder::buildGround` builds the mesh from it,
+`Character::setGroundHeight` puts legs on it, `Locomotion::setGroundY` the feet, the
+weather engine drops raindrops on it. One formula is the beach, the shallows, the bed and
+what people walk on.
 
-Уровень воды на 35 см **ниже** плоскости земли. Эта разница и есть пляж: полоса
-мокрого песка, по которой ходит накат.
+The water level is 35 cm **below** the ground plane. That difference is the beach: a strip
+of wet sand that the swash runs over.
 
-### Откуда берутся отмель, рефракция и прибой
+### Where shoals, refraction and surf come from
 
-Ничего из этого не нарисовано вручную. Есть один факт: на мелководье период
-волны сохраняется, а скорость — нет. `Water::localise()` решает полное
-дисперсионное соотношение `ω² = g k th(kd)` неподвижной точкой (4 итерации), и
-дальше всё выпадает само:
+None of this is drawn by hand. There is one fact: in shallow water the period of a wave is
+preserved, and the speed is not. `Water::localise()` solves the full dispersion relation
+`ω² = g k th(kd)` by fixed point (4 iterations), and everything else falls out by itself:
 
-* **отмель** — отношение групповых скоростей, `A = A₀ √(c_g0 / c_g)`: у берега
-  волна вырастает;
-* **рефракция** — Снеллиус по изобатам, `sin θ / c = const`: гребни
-  разворачиваются к пляжу, **как бы ни дул ветер**. Именно поэтому волна на
-  берег всегда приходит почти параллельно берегу;
-* **обрушение** — волна не бывает выше ~0.78 глубины (критерий Маккоуна).
-  Амплитуда подрезается этим потолком, а всё, что за него вышло, становится
-  пеной. Белеет при этом **море, а не отдельная компонента**: шесть волн по
-  15 см — это метр движущейся воды, и в метре глубины они ломаются все вместе.
+* **shoaling**: the ratio of group velocities, `A = A₀ √(c_g0 / c_g)`: near the shore the
+  wave grows;
+* **refraction**: Snell along the depth contours, `sin θ / c = const`: the crests turn
+  towards the beach, **however the wind blows**. That is exactly why a wave always comes
+  ashore almost parallel to the shore;
+* **breaking**: a wave is never higher than ~0.78 of the depth (the McCowan criterion).
+  The amplitude is clipped at this ceiling, and everything that went over it becomes foam.
+  What turns white is **the sea, not a single component**: six waves of 15 cm each are a
+  metre of moving water, and in a metre of depth they all break together.
 
-Пена живёт на **гребне**: между гребнями вода остаётся прозрачной, иначе весь
-прибой превращается в сплошную белую простыню.
+Foam lives on the **crest**: between crests the water stays transparent, otherwise the
+whole surf turns into a solid white sheet.
 
-### Накат
+### Swash
 
-Разбившаяся волна не останавливается на урезе — она вбегает на песок и стекает
-обратно. Это отдельное слагаемое: одно колебание на периоде пика, высотой
-примерно в половину высоты бурунa (правило Ханта), затухающее вглубь моря.
+A broken wave does not stop at the waterline: it runs up the sand and drains back. This is
+a separate term: one oscillation at the peak period, about half the bore height high
+(Hunt's rule), fading out into the sea.
 
-Накат **обрезан уровнем земли**. Причина не океанографическая, а геометрическая:
-суша здесь — одна плоскость на y = 0, и вода, поднявшаяся выше неё, залила бы
-мир до горизонта. Поэтому урез гуляет по пляжу, но никогда его не переступает.
+The swash is **clipped at ground level**. The reason is not oceanographic but geometric:
+the land here is one plane at y = 0, and water that rose above it would flood the world to
+the horizon. So the waterline wanders along the beach but never steps over it.
 
-### Плавучесть, лёгкие и дыхание (`Swimmer`)
+### Buoyancy, lungs and breathing (`Swimmer`)
 
-Никакой «анимации плавания с физикой сверху». Тело — 78 кг плотностью 985 кг/м³
-против морских 1025: человек плавает, выставив из воды около 4% себя. Отсюда
-сразу два следствия, которые и делают поведение живым:
+No "swimming animation with physics on top". The body is 78 kg at a density of 985 kg/m³
+against the sea's 1025: a person floats with about 4% of themselves out of the water. Two
+consequences follow at once, and they are what make the behaviour alive:
 
-* **Лёгкие — это балласт.** Полный вдох — лишние 2.5 литра вытеснения; выдох —
-  и то же тело тонет. Поэтому нырок здесь не кнопка «вниз», а выдох плюс
-  гребок, и оставаться внизу стоит воздуха.
-* **Держаться на плаву — работа.** Тело всплывает макушкой, а лицо остаётся под
-  водой; поэтому пловец, который ничего не делает, всё время слегка подрабатывает
-  ногами, чтобы рот был в воздухе. Это маленький регулятор, а не константа.
+* **The lungs are ballast.** A full breath is an extra 2.5 litres of displacement;
+  breathe out and the same body sinks. So a dive here is not a "down" button but an exhale
+  plus a stroke, and staying down costs air.
+* **Keeping afloat is work.** The body surfaces crown first while the face stays under
+  water; so a swimmer who is doing nothing keeps working their legs slightly all the time
+  to hold the mouth in the air. This is a small regulator, not a constant.
 
-Воздух тратится быстрее под нагрузкой, а когда он кончается, управление
-ныряющей клавишей отбирается: тело идёт наверх само (`panicking`), делает вдох —
-и только потом слушается снова.
+Air is spent faster under load, and when it runs out, control by the dive key is taken
+away: the body goes up by itself (`panicking`), takes a breath, and only then obeys again.
 
-Фазу решает **глубина дна**, а не триггерный объём: пока ноги достают — идёшь
-(`Wading`), перестали — плывёшь (`Surface`/`Under`). Пороги разведены
-(1.42 / 1.15 м), иначе на каждой волне тело вставало бы и ложилось. Столб
-воды под телом — это ещё не заплыв: прыжок над каналом держит Y, пока ступни
-не встретят поверхность, и вход наследует вертикальную скорость прыжка.
+The phase is decided by **the depth of the bed**, not by a trigger volume: while the feet
+reach, you walk (`Wading`); once they stop reaching, you swim (`Surface`/`Under`). The
+thresholds are spread apart (1.42 / 1.15 m), otherwise the body would stand up and lie down
+on every wave. A column of water under the body is not yet a swim: a jump over a canal
+holds Y until the soles meet the surface, and the entry inherits the vertical speed of the
+jump.
 
-Горизонталь при этом по-прежнему считает обычный `Character`: вода — это три
-множителя (`setMedium`: скорость, ускорение, поворот), а не второй контроллер.
-Высоту тела отдаёт `setFloating`, ровно как `Knockdown` отдаёт положение лежащего.
-`Jumper` пишет туда же: ноги толкают землю по нормали, посадка оставляет
-касательную, а `liftVel` — это скорость, с которой тело потом входит в воду.
-`Vault` — путь, не прыжок, но земля с двух сторон забора разная, и походка
-наследует скорость пути, а не ноль.
+The horizontal is still computed by the ordinary `Character`: water is three multipliers
+(`setMedium`: speed, acceleration, turning), not a second controller. The body height is
+given by `setFloating`, just as `Knockdown` gives the position of a lying person. `Jumper`
+writes there too: the legs push the ground along the normal, the landing keeps the
+tangential part, and `liftVel` is the speed with which the body then enters the water.
+`Vault` is a path, not a jump, but the ground on the two sides of a fence differs, and the
+gait inherits the speed of the path, not zero.
 
-### Поза (`src/anim/Swim.*`)
+### Pose (`src/anim/Swim.*`)
 
-Поза строится в **вертикальном bind-фрейме** и кладётся набок корнем. В этом
-фрейме `+Y` — вдоль позвоночника, то есть «вперёд» у лежащего тела, а `+Z` —
-из груди, то есть «вниз». Поэтому кроль здесь буквально «рука заносится над
-головой и тянет вниз мимо бедра» — чем он и является, если лечь.
+The pose is built in a **vertical bind frame** and laid on its side by the root. In this
+frame `+Y` is along the spine, that is, "forward" for a lying body, and `+Z` is out of the
+chest, that is, "down". So a crawl here is literally "the arm swings over the head and
+pulls down past the hip", which is what it is if you lie down.
 
-Фаза гребка идёт от **пройденного расстояния**, как и шаг: плывёшь быстрее —
-руки оборачиваются чаще, и никто этого не задаёт. Дальше: локоть всегда выше
-кисти (уроненный локоть — единственное, что превращает плавание в утопание),
-тело катится на гребущую руку, голова поворачивается на вдох в такт проносу,
-ноги бьют шестиударным кролем с запаздыванием колена (это и есть хлыст), а
-`prone` плавно переводит всё это в «топтание воды» стоя.
+The stroke phase comes from the **distance travelled**, like the step: you swim faster, the
+arms go round more often, and nobody sets that. Further: the elbow is always above the
+hand (a dropped elbow is the only thing that turns swimming into drowning), the body rolls
+onto the pulling arm, the head turns for a breath in time with the recovery, the legs beat
+a six-beat crawl kick with a lag at the knee (that is the whip), and `prone` smoothly
+turns all of this into "treading water" upright.
 
-### Как это рисуется
+### How it is drawn
 
-Поверхность — сетка, которая едет за камерой, с шагом, растущим квадратично:
-55 см у лица пловца и десятки метров у горизонта при 181×181 вершинах. Вершинный
-шейдер считает **тот же** набор волн и **ту же** формулу, что и `Water::sample`
-на CPU (`localiseWave` — построчное зеркало `Water::localise`). Это и есть
-контракт: никто ничего не синхронизирует, поверхность одна, просто считается в
-двух местах — поэтому пловец плавает именно по той воде, которую видно.
+The surface is a grid that travels with the camera, with a step growing quadratically:
+55 cm at the swimmer's face and tens of metres at the horizon with 181×181 vertices. The
+vertex shader computes **the same** set of waves and **the same** formula as
+`Water::sample` on the CPU (`localiseWave` is a line-by-line mirror of `Water::localise`).
+That is the contract: nobody synchronises anything, there is one surface, it is just
+computed in two places, so the swimmer swims in exactly the water that is visible.
 
-Остальное:
+The rest:
 
-* **LOD.** Волна короче нескольких ячеек сетки не рисуется, а гасится, и нормаль
-  с расстоянием заваливается к вертикали. То, что мельче пикселя, уходит в
-  шероховатость — иначе море превращается в муар.
-* **Отражение считается своим френелем**, а не через split-sum LUT движка: почти
-  всё море видно под углом в два-три градуса, а это ровно тот угол, где у LUT
-  кончается разрешение и вода становится асфальтом. Для одной гладкой границы
-  диэлектрика Шлик и так точен (F₀ = 0.02).
-* **Поглощение.** Depth prepass говорит, как далеко за поверхностью лежит дно;
-  это и есть длина пути света в воде. Отсюда бирюза на мели и почти чернота на
-  глубине, без единой текстуры. Вода поэтому **не участвует в prepass** — иначе
-  она закрыла бы от себя же собственное дно.
-* **Под водой** всё меняется: `applyFog` превращается в поглощение и рассеяние
-  (красного нет уже через пару метров), `shadeSurface` добавляет каустики и
-  фильтрует свет столбом воды над точкой, а сама поверхность снизу — зеркало с
-  кругом неба посередине (окно Снеллиуса, 48.6°).
-* **Брызги, пена и пузыри** идут через тот же инстансный шейдер, что и осадки
-  (`shaders/weather.hlsl`, виды 5–7), то есть одним draw call'ом.
+* **LOD.** A wave shorter than a few grid cells is not drawn but damped, and the normal
+  tips towards the vertical with distance. Whatever is smaller than a pixel goes into
+  roughness; otherwise the sea turns into moire.
+* **Reflection uses its own Fresnel**, not the engine's split-sum LUT: almost the whole
+  sea is seen at an angle of two or three degrees, which is exactly the angle where the
+  LUT runs out of resolution and the water becomes asphalt. For a single smooth dielectric
+  boundary Schlick is accurate anyway (F₀ = 0.02).
+* **Absorption.** The depth prepass says how far behind the surface the bed lies; that is
+  the length of the light's path in the water. Hence turquoise in the shallows and near
+  black in the deep, without a single texture. The water therefore **does not take part in
+  the prepass**, otherwise it would hide its own bed from itself.
+* **Under water** everything changes: `applyFog` turns into absorption and scattering
+  (there is no red after just a couple of metres), `shadeSurface` adds caustics and
+  filters the light by the column of water above the point, and the surface itself from
+  below is a mirror with a circle of sky in the middle (Snell's window, 48.6°).
+* **Spray, foam and bubbles** go through the same instanced shader as precipitation
+  (`shaders/weather.hlsl`, kinds 5–7), that is, in one draw call.
 
-Что осталось: поверхность снизу всё ещё муарит — это геометрический алиасинг
-сетки, который правится TAA (стадия 5b в плане рендера), а не шейдером; и
-преломления через поверхность нет, только поглощение — для него нужна копия
-цветовой цели.
+What remains: the surface from below still shows moire; this is geometric aliasing of the
+grid, which is fixed by TAA (stage 5b in the renderer plan), not by the shader; and there
+is no refraction through the surface, only absorption: it needs a copy of the colour
+target.
 
-### Стыковка
+### Wiring
 
-* **Погода → вода.** Ветер строит спектр; дождь рябит поверхность.
-* **Вода → земля.** Дно — это рельеф: меш, шаги, капли дождя.
-* **Вода → персонаж.** Три множителя среды, высота тела, снос течением и
-  орбитальной скоростью волны. Столб воды под телом — это не заплыв: пока
-  ступни над поверхностью, прыжок держит Y, а вход наследует его `liftVel`.
-* **Вода → камера.** `cam.floorHeight` опускается до дна, иначе камера не
-  нырнёт за телом.
-* **Вода → все шейдеры.** `b6`: уровень, волны, берег, погружение камеры.
+* **Weather → water.** The wind builds the spectrum; rain ripples the surface.
+* **Water → ground.** The bed is relief: the mesh, the steps, the raindrops.
+* **Water → character.** Three medium multipliers, body height, drift by the current and
+  the orbital velocity of the wave. A column of water under the body is not a swim: while
+  the soles are above the surface, the jump holds Y, and the entry inherits its `liftVel`.
+* **Water → camera.** `cam.floorHeight` drops to the bed, otherwise the camera will not
+  dive after the body.
+* **Water → all shaders.** `b6`: level, waves, shore, camera submersion.
 
-### Тест
+### Test
 
-`tests/water_swim.cpp` — 44 проверки, от спектра до позы: `Hs` совпадает с
-ветром, сумма крутизн не заворачивает поверхность, дно стыкуется с сушей ровно
-на линии берега, инверсия Герстнера попадает в свой столб воды с точностью до
-сантиметра, мелкая волна ограничена глубиной и белеет, пассивное тело
-устанавливается ровно на отношении плотностей (Архимед), полный цикл
-«зашёл — поплыл — нырнул — всплыл — вышел» проходит целиком, воздух кончается и
-тело всплывает само, прыжок над бассейном не становится заплывом, пока ступни
-не встретят поверхность, результат не зависит от частоты кадров (30 против 120),
-а поза лежит горизонтально и гребёт.
+`tests/water_swim.cpp` is 44 checks, from the spectrum to the pose: `Hs` matches the wind,
+the sum of steepnesses does not fold the surface over, the bed joins the land exactly on
+the shoreline, the Gerstner inversion hits its own water column to within a centimetre, a
+shallow-water wave is limited by the depth and turns white, a passive body settles exactly
+at the density ratio (Archimedes), the full cycle "walked in, swam, dived, surfaced,
+walked out" runs to the end, the air runs out and the body surfaces by itself, a jump over
+the pool does not become a swim until the soles meet the surface, the result does not
+depend on the frame rate (30 against 120), and the pose lies horizontal and strokes.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\water_swim.cpp src\world\Water.cpp src\game\Swimmer.cpp src\game\Character.cpp src\anim\Swim.cpp src\anim\Skeleton.cpp /Fobuild\tobj\ /Fe:build\water_swim.exe
 ```
 
-### Что крутить
+### What to tune
 
-`WaterSettings` и `Shore` в `src/world/Water.h` — уровень, ветер, крутизна,
-число волн, течение; форма пляжа: `distance` (где начинается спуск),
-`slopeLen` (как круто), `maxDepth`, `wobbleAmp` (насколько берег кривой).
-`SwimConfig` в `src/game/Swimmer.h` — плотность тела, объём лёгких, пороги
-«достают ли ноги», сила гребка и запас воздуха.
+`WaterSettings` and `Shore` in `src/world/Water.h`: level, wind, steepness, number of
+waves, current; the shape of the beach: `distance` (where the descent starts), `slopeLen`
+(how steep), `maxDepth`, `wobbleAmp` (how crooked the shore is). `SwimConfig` in
+`src/game/Swimmer.h`: body density, lung volume, "can the feet reach" thresholds, stroke
+force and air supply.
 
-## Соглашения
+## Conventions
 
-Левосторонняя система (как в D3D): **+X вправо, +Y вверх, +Z вперёд**.
-Матрицы row-major, вектор-строка: `v' = v * M`. В HLSL — `row_major float4x4`
-и `mul(float4(p,1), M)`, без транспонирования на CPU.
+Left-handed system (as in D3D): **+X right, +Y up, +Z forward**. Matrices are row-major,
+row vector: `v' = v * M`. In HLSL it is `row_major float4x4` and `mul(float4(p,1), M)`,
+with no transposing on the CPU.
 
-**Обход треугольников один на весь движок** (`src/render/MeshOrient.h`, с 3 декабря
-2026): у лицевого треугольника `cross(b - a, c - a)` смотрит туда же, куда нормали
-его вершин, то есть НАРУЖУ из тела. Растеризатор отсекает обратную сторону. Раньше
-половина генераторов (`buildBox`, `CarBody`, торс, деревья из коробок) крутила
-наоборот, и дома, машины и ящики рисовались изнанкой. Теперь `Renderer::create*Mesh`
-и `DeformMesh::create` разворачивают каждый треугольник по нормалям, так что от
-генератора требуется только одно: правильные нормали. Двусторонняя деталь (пряди,
-ухо, лист) — это ДВА слоя, задний со своими вершинами и перевёрнутыми нормалями.
-Тест: `tests/winding.cpp` (раздел «Рендер»).
+**There is one triangle winding for the whole engine** (`src/render/MeshOrient.h`, since
+3 December 2026): for a front-facing triangle `cross(b - a, c - a)` points the same way as
+the normals of its vertices, that is, OUTWARDS from the body. The rasteriser culls the
+back face. Before, half of the generators (`buildBox`, `CarBody`, the torso, trees made of
+boxes) wound the other way, and houses, cars and crates were drawn inside out. Now
+`Renderer::create*Mesh` and `DeformMesh::create` turn every triangle according to the
+normals, so only one thing is required of a generator: correct normals. A two-sided part
+(strands, an ear, a leaf) is TWO layers, the back one with its own vertices and flipped
+normals. Test: `tests/winding.cpp` (the "Renderer" section).
 
-В bind-позе **все локальные повороты костей единичные**, а кости конечностей
-смотрят вдоль локального `-Y`. Поэтому `boneLook(dir, fwdRef)` из `Math.h`
-однозначно задаёт и направление кости, и её скрутку.
+In the bind pose **all local bone rotations are identity**, and the limb bones point along
+local `-Y`. So `boneLook(dir, fwdRef)` from `Math.h` unambiguously sets both the direction
+of a bone and its twist.
 
-## Материалы и освещение (`shaders/pbr.hlsli`, `src/render/IBL.*`)
+## Materials and lighting (`shaders/pbr.hlsli`, `src/render/IBL.*`)
 
-Модель — Cook-Torrance: GGX + height-correlated Smith + Schlick на спекуляре,
-Burley на диффузе. Параметризация стандартная: **base color, roughness,
+The model is Cook-Torrance: GGX + height-correlated Smith + Schlick on the specular,
+Burley on the diffuse. The parametrisation is standard: **base color, roughness,
 metallic**.
 
-Что важно знать, прежде чем править:
+What is important to know before editing:
 
-* **roughness перцептуальная**, альфа GGX = roughness². Если крутить альфу
-  напрямую, всё ниже 0.5 ощущается одинаково.
-* у металлов нет диффуза, а F0 берётся из base color; у диэлектриков цвет
-  остаётся в диффузе, а отражается плоские 4%.
-* **диффуз несёт 1/π.** Поверхности от этого примерно втрое темнее, чем при
-  старом самодельном Ламберте. Это правильно, и ровно это гасит авто-экспозиция
-  из этапа 1 — заодно поэтому `middleGrey` опустился до фотографических 0.18.
-* `shadeSurface()` переехал из `common.hlsli` в `pbr.hlsli` — туда, где лежит
-  BRDF, который ему нужен.
+* **roughness is perceptual**, GGX alpha = roughness². If you turn alpha directly,
+  everything below 0.5 feels the same.
+* metals have no diffuse, and F0 is taken from base color; for dielectrics the colour stays
+  in the diffuse, and a flat 4% is reflected.
+* **the diffuse carries 1/π.** Surfaces are about three times darker from this than with
+  the old home-made Lambert. That is correct, and exactly this is cancelled by the auto
+  exposure from stage 1, which is also why `middleGrey` came down to the photographic 0.18.
+* `shadeSurface()` moved from `common.hlsli` to `pbr.hlsli`, to where the BRDF it needs
+  lives.
 
-### Откуда берётся окружение
+### Where the environment comes from
 
-Классический IBL начинается с HDRI-фотографии. Здесь её нет и не нужно: **небо
-уже аналитическая функция**, поэтому окружение рендерится из самой
-`skyColour()` в кубмапу. Отсюда главное свойство: свет не может разъехаться с
-фоном — когда движок погоды делает небо штормово-серым, ambient на персонаже
-сереет в том же кадре, и нет второго набора чисел, который надо держать в
-согласии.
+Classic IBL starts with an HDRI photograph. There is none here and none is needed: **the
+sky is already an analytic function**, so the environment is rendered from `skyColour()`
+itself into a cubemap. Hence the main property: the light cannot drift apart from the
+background: when the weather engine makes the sky stormy grey, the ambient on the
+character turns grey in the same frame, and there is no second set of numbers that has to
+be kept in agreement.
 
-Три продукта, которые читают шейдеры:
+Three products that the shaders read:
 
-| слот | что | как получено |
+| slot | what | how it is obtained |
 |---|---|---|
-| `t1` | irradiance cube 16² | косинусная свёртка, **уже делённая на π** |
-| `t2` | prefiltered cube 128², 6 мипов | GGX, roughness растёт с мипом |
-| `t3` | BRDF LUT 128² RG16F | split-sum DFG, от сцены не зависит, строится один раз |
+| `t1` | irradiance cube 16² | cosine convolution, **already divided by π** |
+| `t2` | prefiltered cube 128², 6 mips | GGX, roughness grows with the mip |
+| `t3` | BRDF LUT 128² RG16F | split-sum DFG, independent of the scene, built once |
 
-Детали, которые легко потерять:
+Details that are easy to lose:
 
-* Префильтр сэмплит **мип, выбранный по плотности сэмплов**, а не мип 0. Без
-  этого диск солнца — несколько очень ярких текселей — пролезает в шероховатые
-  мипы россыпью искрящихся точек.
-* Свёртка irradiance идёт **косинусным importance sampling**, поэтому оценка
-  сразу равна E/π — ровно тот множитель, который нужен Ламберту, и экономит
-  деление в каждом шейдере.
-* Захват сидит в начале shadow-пасса: это первая точка кадра, где уже залиты и
-  frame-, и weather-константы, без которых `skyColour()` не посчитать.
-* Пересборка идёт **только когда небо сдвинулось** (сравниваются `lightDir`,
-  `lightColor`, `sky`, `wet`, `atmos`). При статичной погоде это 1 пересборка за
-  запуск; в шторм — несколько раз в секунду, потому что молнии реально меняют
-  освещение сцены.
-* Старый ambient-скаляр `gLightDir.w` выжил как **интенсивность IBL**, чтобы у
-  движка погоды остался рычаг.
+* The prefilter samples **a mip chosen by the sample density**, not mip 0. Without this the
+  sun disc, a few very bright texels, leaks into the rough mips as a scatter of sparkling
+  dots.
+* The irradiance convolution uses **cosine importance sampling**, so the estimate is
+  directly equal to E/π, exactly the factor Lambert needs, and it saves a division in every
+  shader.
+* The capture sits at the start of the shadow pass: it is the first point of the frame
+  where both the frame and the weather constants are already uploaded, without which
+  `skyColour()` cannot be computed.
+* Rebuilding happens **only when the sky has moved** (`lightDir`, `lightColor`, `sky`,
+  `wet`, `atmos` are compared). In static weather that is 1 rebuild per run; in a storm,
+  several times a second, because lightning really does change the scene's lighting.
+* The old ambient scalar `gLightDir.w` survived as **IBL intensity**, so that the weather
+  engine still has a lever.
 
-### Материалы
+### Materials
 
-Per-draw через `Renderer::setMaterial()` — земля, пропсы, оружие. У персонажа
-материал едет **в вершинах** (`SkinVertex::mat`): тело это один меш, но кожа,
-ткань, волосы и кожа обуви — совсем не один материал. Числа в
+Per-draw through `Renderer::setMaterial()`: ground, props, weapons. On the character the
+material travels **in the vertices** (`SkinVertex::mat`): the body is one mesh, but skin,
+fabric, hair and shoe leather are by no means one material. The numbers are in
 `MeshBuilder.cpp`, `kRough*`.
 
-### Карты деталей (`src/render/Textures.cpp`)
+### Detail maps (`src/render/Textures.cpp`)
 
-Файлов текстур по-прежнему нет. Микрорельеф генерируется на старте как **поле
-высот**, из которого центральными разностями считается нормаль — это и меньше,
-чем возить картинки, и позволяет описать материал теми несколькими числами,
-которые его на самом деле определяют.
+There are still no texture files. Micro-relief is generated at startup as a **height
+field**, from which the normal is computed by central differences; this is less than
+carrying pictures around, and lets a material be described by the few numbers that really
+define it.
 
-Один `Texture2DArray`, по слою на класс материала. Каналы: `rg` — нормаль в
-тангентном пространстве, `b` — дельта roughness, `a` — cavity.
+One `Texture2DArray`, a layer per material class. Channels: `rg` is the normal in tangent
+space, `b` the roughness delta, `a` cavity.
 
-| слой | как сделан |
+| layer | how it is made |
 |---|---|
-| Skin | Worley-ямки (поры — это всегда углубление, никогда бугор) плюс широкое поле морщин, чтобы блик не ездил по идеальной сфере |
-| Cloth | полотняное переплетение: две системы нитей, и **верхняя чередуется** по клеткам — отсюда сетка коротких штрихов, а не решётка точек |
-| Denim | то же переплетение со сдвигом — саржа |
-| Leather | Worley-гребни между ячейками, глубокая cavity в трещинах |
-| Hair | шум **анизотропный**: быстрый поперёк волокон, медленный вдоль. Изотропный шум на голове читается как грязь, а не как волосы |
-| Concrete | заполнитель Worley + поры fbm |
-| Ground | двухмасштабный fbm |
+| Skin | Worley pits (a pore is always a depression, never a bump) plus a broad field of wrinkles, so that the highlight does not ride over a perfect sphere |
+| Cloth | plain weave: two systems of threads, and **the top one alternates** cell by cell, hence a grid of short strokes rather than a lattice of dots |
+| Denim | the same weave with a shift: twill |
+| Leather | Worley ridges between cells, deep cavity in the cracks |
+| Hair | the noise is **anisotropic**: fast across the fibres, slow along. Isotropic noise on a head reads as dirt, not as hair |
+| Concrete | Worley aggregate + fbm pores |
+| Ground | two-scale fbm |
 
-Всё тайлится: шов в карте, повторённой двадцать раз на рубашке, виден сразу,
-поэтому и value-noise, и Worley заворачивают координаты по периоду.
+Everything tiles: a seam in a map repeated twenty times on a shirt is visible at once, so
+both value noise and Worley wrap the coordinates by the period.
 
-### Тангентное пространство
+### Tangent space
 
-`SkinVertex` и `SimpleVertex` несут **UV в метрах** и тангент (signed bytes,
-`w` — знак битангента). Метрические UV — ключевое решение: одна частота тайлинга
-на материал работает и на бедре, и на пальце, потому что U идёт по длине
-окружности кольца, а V — по пройденной длине цепочки.
+`SkinVertex` and `SimpleVertex` carry **UVs in metres** and a tangent (signed bytes, `w`
+is the sign of the bitangent). Metric UVs are the key decision: one tiling frequency per
+material works both on a thigh and on a finger, because U runs along the circumference of
+the ring, and V along the travelled length of the chain.
 
-* тангент **скиннится вместе с позицией**, иначе деталь плавала бы по коже при
-  сгибе конечности;
-* в шейдере он ортогонализуется по Граму-Шмидту — нормали пересчитываются уже
-  после лофтинга, так что записанный тангент не строго перпендикулярен той
-  нормали, с которой идёт затенение;
-* у пропсов `gWorld` несёт масштаб, поэтому тангент и битангент сначала
-  переносятся **ненормализованными**, и их длины домножают UV — иначе коробка,
-  растянутая до четырёх метров, показала бы фактуру вчетверо крупнее.
+* the tangent is **skinned together with the position**, otherwise the detail would float
+  over the skin when a limb bends;
+* in the shader it is orthogonalised by Gram-Schmidt: normals are recomputed after
+  lofting, so the recorded tangent is not strictly perpendicular to the normal the shading
+  uses;
+* for props `gWorld` carries scale, so the tangent and bitangent are first transformed
+  **unnormalised**, and their lengths multiply the UVs; otherwise a box stretched to four
+  metres would show a texture four times coarser.
 
-Именно отсюда на теле берётся вся микроструктура: у геометрии её нет вообще,
-это лофтнутые трубки.
+This is where all the microstructure on the body comes from: the geometry has none at all,
+it is lofted tubes.
 
-Мокрая поверхность больше не подкручивает specPower/specAmt: вода делает ровно
-две вещи — темнит альбедо (плёнка удерживает свет, который иначе рассеялся бы
-наружу) и сглаживает микрорельеф. В roughness/metallic это по одному параметру
-на каждое, и корректное поведение на скользящих углах получается само. Ручной
-Френель «мокрый асфальт зеркалит небо» из `ground.hlsl` удалён — его теперь
-делает BRDF.
+A wet surface no longer tweaks specPower/specAmt: water does exactly two things: it darkens
+the albedo (the film holds light that would otherwise scatter out) and smooths the
+micro-relief. In roughness/metallic that is one parameter for each, and the correct
+behaviour at grazing angles comes out by itself. The hand-written Fresnel "wet asphalt
+mirrors the sky" from `ground.hlsl` is removed: the BRDF does it now.
 
-## Локальный свет и время суток
+## Local light and time of day
 
-До этого во всём мире был один источник — солнце. Теперь есть **punctual
-lights**: точечные и прожекторы, до 32 штук в константном буфере, цикл по ним
-прямо в пиксельном шейдере (`evalPunctualLights` в `pbr.hlsli`). Кластеризация
-не нужна: она начинает окупаться на сотнях источников, а на десятках дешевле
-просто отсечь по дальности.
+Before this there was one source in the whole world, the sun. Now there are **punctual
+lights**: point lights and spotlights, up to 32 in a constant buffer, looped over right in
+the pixel shader (`evalPunctualLights` in `pbr.hlsli`). Clustering is not needed: it starts
+to pay off at hundreds of sources, and at tens it is cheaper to just cull by range.
 
-* **Затухание** — обратный квадрат, окно́м сведённый к нулю на границе дальности.
-  У настоящего источника спад не достигает нуля никогда, поэтому какой-то обрез
-  неизбежен; без окна лампа заметно **щёлкает**, когда поверхность пересекает её
-  радиус.
-* **Конус прожектора** сглажен между внутренним и внешним углом, в квадрате —
-  чтобы полутень спадала как свет, а не как линейная рампа. Углы задаются в
-  градусах и переводятся в косинусы на CPU, чтобы шейдер не звал `acos` на
-  пиксель.
-* **Тени от прожекторов есть**, от точечных — нет. Прожекторам хватает одной
-  перспективной карты, точечным нужна кубическая: шесть проходов на источник
-  ради маленькой низкой лампы. Подробности ниже.
-* **Эмиссия** (`Material::emissive`) — чтобы сама лампа светилась, а не свет
-  появлялся из пустоты, и чтобы bloom было от чего растекаться. Добавляется
-  после затенения, но **до тумана**: лампа не освещается сценой, она и есть её
-  свет, но за дымкой всё равно должна быть.
+* **Attenuation** is inverse square, windowed to zero at the range limit. A real source's
+  falloff never reaches zero, so some cut-off is inevitable; without the window a lamp
+  noticeably **clicks** when a surface crosses its radius.
+* **The spotlight cone** is smoothed between the inner and outer angle, squared, so that
+  the penumbra falls off like light and not like a linear ramp. The angles are given in
+  degrees and converted to cosines on the CPU, so that the shader does not call `acos` per
+  pixel.
+* **Spotlights have shadows**, point lights do not. One perspective map is enough for
+  spotlights, point lights need a cube one: six passes per source for the sake of a small
+  low lamp. Details below.
+* **Emission** (`Material::emissive`): so that the lamp itself glows, rather than light
+  appearing out of nowhere, and so that bloom has something to spread from. It is added
+  after shading but **before the fog**: the lamp is not lit by the scene, it is its own
+  light, but behind the haze it still has to be.
 
-### Тени прожекторов
+### Spotlight shadows
 
-Один атлас 2048², сетка 4×4 из тайлов 512², до 8 теневых прожекторов за кадр.
-Источников в сцене обычно больше, чем тайлов, поэтому слоты раздаются
-**ближайшим к камере**: лампа за спиной — та, отсутствия тени у которой никто
-не заметит.
+One 2048² atlas, a 4×4 grid of 512² tiles, up to 8 shadow-casting spotlights per frame.
+There are usually more sources in a scene than tiles, so the slots are handed to **the
+ones nearest the camera**: a lamp behind your back is the one whose missing shadow nobody
+will notice.
 
-Что здесь легко сломать:
+What is easy to break here:
 
-* поле зрения проекции равно **полному** внешнему углу конуса, а не половинному
-  — иначе фрустум не покрывает то, что лампа освещает, и тень обрезается
-  кольцом;
-* лампа смотрит строго вниз, ровно туда, где вырождается обычный мировой up —
-  поэтому опорный вектор переключается у полюсов;
-* атлас чистится **один раз**, на нулевом тайле. Чистка на каждом стёрла бы
-  соседние лампы, уже отрисованные рядом;
-* тайл ужат на полтора текселя внутрь. Сравнивающий сэмплер фильтрует через
-  границу, и без отступа в тень одной лампы протекает содержимое соседней;
-* шаг PCF масштабируется **размером тайла**, а не атласа, иначе фильтр вышел бы
-  вчетверо шире задуманного.
+* the projection's field of view equals the **full** outer angle of the cone, not the half
+  angle; otherwise the frustum does not cover what the lamp lights, and the shadow is cut
+  off in a ring;
+* the lamp looks straight down, exactly where the usual world up degenerates, so the
+  reference vector switches near the poles;
+* the atlas is cleared **once**, on tile zero. Clearing on each would wipe the neighbouring
+  lamps already drawn next to it;
+* a tile is shrunk inwards by one and a half texels. The comparison sampler filters across
+  the boundary, and without the inset the neighbouring lamp's contents leak into one lamp's
+  shadow;
+* the PCF step is scaled by **the tile size**, not the atlas size, otherwise the filter
+  would come out four times wider than intended.
 
-Смещение по нормали, как и у каскадов, и по той же причине: depth bias,
-достаточный чтобы убрать акне, оторвал бы тень от ног.
+Offset along the normal, as with the cascades, and for the same reason: a depth bias large
+enough to remove acne would tear the shadow away from the feet.
 
-### Тени точечных ламп
+### Point light shadows
 
-Цветные заливки у пола — точечные, и им тень нужнее всех: они висят на высоте
-колена, поэтому стоящий в такой заливке освещён снизу и кладёт тень длиной во
-весь пол. Без неё цвет просто проходит сквозь тело, и человек перестаёт стоять
-на земле.
+The coloured fills near the floor are point lights, and they need a shadow more than any:
+they hang at knee height, so someone standing in such a fill is lit from below and casts a
+shadow the length of the whole floor. Without it the colour simply passes through the
+body, and the person stops standing on the ground.
 
-Каждой такой лампе достаётся **настоящий куб** — шесть граней в одном слое
-`TextureCubeArray` 512², до четырёх ламп за кадр, ближайшие к камере. Это шесть
-depth-проходов на лампу, самая дорогая вещь в кадре по числу вызовов отрисовки,
-поэтому слотов мало и раздаются они так же, как тайлы прожекторов.
+Each such lamp gets a **real cube**, six faces in one layer of a 512² `TextureCubeArray`,
+up to four lamps per frame, the nearest to the camera. That is six depth passes per lamp,
+the most expensive thing in the frame by number of draw calls, so there are few slots and
+they are handed out the same way as the spotlight tiles.
 
-Почему куб, а не две параболоидные плитки в том же атласе (втрое дешевле и
-обычно первое, что приходит в голову): параболоидное искажение применяется **на
-вершине**, а земля и стены здесь — десяток очень больших треугольников, так что
-всё искажение попало бы между ними и тень оказалась бы просто неправильной.
-Второй довод — швы: отсчёты фильтра у края грани уходят на соседнюю грань, и
-пройти туда умеет только аппаратный кубический путь. В атласе из шести плиток
-они уходят в ту лампу, которую упаковали рядом.
+Why a cube and not two paraboloid tiles in the same atlas (three times cheaper and usually
+the first thing that comes to mind): the paraboloid distortion is applied **at the
+vertex**, while the ground and walls here are a dozen very large triangles, so all the
+distortion would fall between vertices and the shadow would simply be wrong. The second
+argument is seams: filter taps at the edge of a face go over to the neighbouring face, and
+only the hardware cube path knows how to get there. In an atlas of six tiles they go into
+whichever lamp was packed next to it.
 
-При выборке матрица не нужна вовсе — направление от лампы к пикселю **и есть**
-запрос. Все шесть граней делят одну проекцию и различаются только тем, какую ось
-называют «вперёд», поэтому глубину, записанную гранью, восстанавливает одна
-строка арифметики: доминирующая ось вектора — это и есть view z той грани.
-Шейдеру достаточно знать near и far.
+No matrix is needed at all when sampling: the direction from the lamp to the pixel **is**
+the query. All six faces share one projection and differ only in which axis they call
+"forward", so the depth written by a face is reconstructed by one line of arithmetic: the
+dominant axis of the vector is the view z of that face. The shader only needs to know near
+and far.
 
-Смещение задаётся **в метрах и только потом проецируется**, а не прибавляется к
-спроецированному значению. Постоянный сдвиг в post-projection depth — это доли
-миллиметра у дальней плоскости и несколько метров у ближней; именно так лампа
-получает чистые тени через всю комнату и акне прямо под собой.
+The bias is given **in metres and only then projected**, not added to the projected value.
+A constant shift in post-projection depth is fractions of a millimetre at the far plane
+and several metres at the near one; that is exactly how a lamp gets clean shadows across
+the whole room and acne right under itself.
 
-`F11` выключает их, `-nopoint` — то же самое из командной строки.
+`F11` turns them off, `-nopoint` is the same from the command line.
 
-### Время суток
+### Time of day
 
-Движок погоды владеет цветом неба и солнца, но **направление солнца оставляет
-приложению**. Поэтому цикл дня надстроен сверху: он двигает солнце и
-масштабирует то, что уже выдала погода, — и погоде о нём знать не нужно.
+The weather engine owns the colour of the sky and the sun, but **leaves the direction of
+the sun to the application**. So the day cycle is built on top: it moves the sun and
+scales what the weather has already produced, and the weather does not need to know about
+it.
 
-Небо тоже пришлось переделать: зенит и подсветка снизу были константами, теперь
-они **выводятся из цвета горизонта** (коэффициенты подобраны так, что для ясного
-дня воспроизводят прежние числа точно). Иначе к ночи горизонт темнел, а купол
-оставался синим.
+The sky had to be redone too: the zenith and the light from below were constants, now they
+are **derived from the horizon colour** (the coefficients are chosen so that for a clear
+day they reproduce the former numbers exactly). Otherwise towards night the horizon
+darkened while the dome stayed blue.
 
-Ночное небо не чёрное, а очень тёмно-синее — намеренно: чистый чёрный
-замерился бы как пустота и утащил бы экспозицию в потолок.
+The night sky is not black but very dark blue, deliberately: pure black would be metered as
+emptiness and drag the exposure up to the ceiling.
 
-Лампы поднимаются по мере захода солнца, и не переключателем: сумерки, где и
-солнце, и лампы слабы, — самый интересный свет за сутки, и экспозиция должна
-проехать через него.
+The lamps come up as the sun sets, and not with a switch: dusk, where both the sun and the
+lamps are weak, is the most interesting light of the day, and the exposure has to ride
+through it.
 
-## Текстуры (`src/render/Png.*`, `src/render/Surface.*`)
+## Textures (`src/render/Png.*`, `src/render/Surface.*`)
 
-Движок читает PNG сам. Сторонних библиотек в проекте нет ни одной, а
-альтернатива — гнать каждую текстуру через offline-конвертацию, прежде чем на
-неё можно будет посмотреть. Текстура, которую надо сначала конвертировать, — это
-текстура, с которой перестают пробовать.
+The engine reads PNG itself. There is not a single third-party library in the project,
+and the alternative is to push every texture through an offline conversion before you can
+even look at it. A texture that has to be converted first is a texture people stop
+experimenting with.
 
-PNG, а не JPEG: карта нормалей JPEG не переживает, блочные артефакты становятся
-складками в освещении, а библиотеки сканов PNG предлагают всегда. Плюс декодер
-JPEG был бы кратно больше — Хаффман, обратное DCT и апсемплинг хромы против
-Хаффмана и LZ77 здесь.
+PNG, not JPEG: a normal map does not survive JPEG, block artefacts become creases in the
+lighting, and scan libraries always offer PNG. Besides, a JPEG decoder would be several
+times larger: Huffman, the inverse DCT and chroma upsampling against just Huffman and
+LZ77 here.
 
-Поддержано: глубины 8 и 16 бит, цветовые типы 0 (серый), 2 (RGB), 3 (палитра,
-8-битные индексы), 4 (серый+альфа) и 6 (RGBA). Не поддержано: чересстрочность
-Adam7 и палитра уже 8 бит — то и другое отвергается с сообщением, а не
-декодируется неправильно. Inflate написан полностью (RFC 1951: stored,
-фиксированный и динамический Хаффман) плюс zlib-обёртка с проверкой adler32.
+Supported: bit depths 8 and 16, colour types 0 (grey), 2 (RGB), 3 (palette, 8-bit
+indices), 4 (grey+alpha) and 6 (RGBA). Not supported: Adam7 interlacing and palettes
+narrower than 8 bits. Both are rejected with a message rather than decoded incorrectly.
+Inflate is written in full (RFC 1951: stored, fixed and dynamic Huffman) plus the zlib
+wrapper with the adler32 check.
 
-### Как это проверено
+### How this was verified
 
-Декодер можно проверить только **чужим** декодером: самосогласованный тест с
-удовольствием согласится с собственной ошибкой в inflate.
+A decoder can only be checked against **someone else's** decoder: a self-consistent test
+will happily agree with its own bug in inflate.
 
 ```
 cl /nologo /std:c++17 /EHsc /W4 /O2 tests\png_decode.cpp src\render\Png.cpp /Fobuild\tobj\ /Fe:build\png_decode.exe
 build\png_decode.exe assets\asphalt031\*.png
 ```
 
-Тест пишет декодированный RGBA сырым файлом рядом; дальше тот же PNG читается
-System.Drawing и сравнивается попиксельно. На наборе из шести карт 2048²:
-четыре 8-битные совпали **точно, 0 из 4 194 304 пикселей**, две 16-битные
-расходятся ровно на 1/255 — System.Drawing в одном из своих путей отбрасывает
-младший байт, а здесь он округляется. Это шум, и округление правильнее.
+The test writes the decoded RGBA to a raw file alongside; then the same PNG is read by
+System.Drawing and compared pixel by pixel. On a set of six 2048² maps: the four 8-bit
+ones matched **exactly, 0 of 4,194,304 pixels**, the two 16-bit ones differ by exactly
+1/255: one of the System.Drawing paths drops the low byte, while here it is rounded. That
+is noise, and rounding is the more correct choice.
 
-### Поверхности
+### Surfaces
 
-`SurfaceTexture` берёт папку с распакованным набором (ambientCG, Poly Haven,
-Megascans) и находит карты по именам: Color/Albedo/BaseColor/Diffuse,
-NormalDX/NormalGL/Normal, Roughness, AmbientOcclusion, Metallic.
+`SurfaceTexture` takes a folder with an unpacked set (ambientCG, Poly Haven, Megascans)
+and finds the maps by name: Color/Albedo/BaseColor/Diffuse, NormalDX/NormalGL/Normal,
+Roughness, AmbientOcclusion, Metallic.
 
-Сканы из `assets/` грузятся сами: одежда (и волосы — тот же хлопок, иначе
-макушка остаётся пластиком), грязь на участках, трава на газоне, плитка
-дорожек, асфальт, кирпич на стенах, камень на арке и фонтане, кора на
-стволах и листва на крестах кроны, дерево, металл, резина и апельсиновая
-корка на краске машины. Кузов — Kenney Car Kit (CC0) из `assets/cars`,
-если папка на месте; иначе лофченный меш. У стен мип кладки режется, а
-между этажами известковый пояс — иначе с фонтана дом снова ящик. Флаги
-ниже по-прежнему перекрывают конкретную папку. `-noscan` возвращает
-плоский процедурный вид.
+The scans in `assets/` load by themselves: clothing (and hair, the same cotton, otherwise
+the top of the head stays plastic), dirt on the plots, grass on the lawn, paving tiles on
+the paths, asphalt, brick on the walls, stone on the arch and the fountain, bark on the
+trunks and leaves on the crown cards, wood, metal, rubber and orange peel on the car
+paint. The car body is the Kenney Car Kit (CC0) from `assets/cars`, if the folder is
+there; otherwise a lofted mesh. On walls the brickwork mip is cut, and between the floors
+there is a lime band, otherwise from the fountain the house is a box again. The flags
+below still override a particular folder. `-noscan` brings back the flat procedural look.
 
 ```
 person.exe -clear -ground assets/asphalt031 -groundtiles 0.5
 ```
 
-`-groundtiles` — сколько раз набор повторяется на метр. Это единственное число,
-которого в файлах нет: скан знает своё разрешение, но не размер того, что
-сфотографировали.
+`-groundtiles` is how many times the set repeats per metre. It is the only number that is
+not in the files: a scan knows its resolution but not the size of what was photographed.
 
-Три решения, каждое из которых в обратную сторону — классическая ошибка:
+Three decisions, each of which done the other way round is a classic mistake:
 
-* **Цвет грузится как `_SRGB`, всё остальное как `UNORM`.** Карта шероховатости,
-  прочитанная через sRGB-кривую, врёт примерно на ступень в полутонах, а карта
-  нормалей, прочитанная так же, загибает каждую поверхность к зрителю.
-* **Шероховатость, затенение и металличность пакуются в одну RGBA-текстуру**
-  (порядок glTF: r окклюзия, g шероховатость, b металл). Три серых файла — это
-  три выборки и три цепочки мипов ради одного байта каждая.
-* **Скан цвет ЗАМЕНЯЕТ, а не домножает** — для земли и асфальта. То, что нёс
-  меш, было заменителем ровно этого измерения, и перемножение считает
-  собственную темноту поверхности дважды — достаточно тонко, чтобы принять
-  это за ошибку в освещении. У кирпича, дерева, металла и резины скан
-  **модулирует** цвет меша (как одежда): коричневый фасад остаётся
-  коричневым, красная машина — красной. `SurfaceMaps::modulate`.
+* **Colour is loaded as `_SRGB`, everything else as `UNORM`.** A roughness map read
+  through the sRGB curve is off by about a stop in the midtones, and a normal map read
+  the same way bends every surface towards the viewer.
+* **Roughness, occlusion and metalness are packed into one RGBA texture** (glTF order: r
+  occlusion, g roughness, b metal). Three grey files are three samples and three mip
+  chains for one byte each.
+* **A scan REPLACES the colour rather than multiplying it**, for ground and asphalt.
+  What the mesh carried was a stand-in for exactly this measurement, and multiplying
+  counts the surface's own darkness twice: subtly enough to be taken for a lighting bug.
+  For brick, wood, metal and rubber the scan **modulates** the mesh colour (like
+  clothing): a brown facade stays brown, a red car stays red. `SurfaceMaps::modulate`.
 
-Мипы генерируются (`GENERATE_MIPS`), а не грузятся: скан их почти никогда не
-содержит, а поверхность без мипов метрах в четырёх превращается в шум.
+Mips are generated (`GENERATE_MIPS`) rather than loaded: a scan almost never contains
+them, and a surface without mips turns into noise at about four metres.
 
-### Сканы на персонаже
+### Scans on the character
 
-Персонаж — один вызов отрисовки, и каждая вершина уже несёт номер своего
-материала (кожа, ткань, джинса, кожа обуви, волосы). Поэтому текстуры приходят
-**массивами**, проиндексированными тем же номером, — ровно та же форма, что у
-процедурных карт деталей, которые они заменяют. Привязывать по одной поверхности
-означало бы разрезать персонажа на пять мешей ради одного индекса.
+The character is a single draw call, and every vertex already carries the number of its
+material (skin, cloth, denim, shoe leather, hair). So the textures come as **arrays**
+indexed by that same number: exactly the same shape as the procedural detail maps they
+replace. Binding one surface at a time would mean cutting the character into five meshes
+for the sake of one index.
 
 ```
 person.exe -clear -shirt assets/fabric062 -jeans assets/fabric077 -shoes assets/leather011
 ```
 
-Без этих флагов те же три папки подхватываются сами, если они лежат в `assets/`.
+Without these flags the same three folders are picked up automatically if they are in
+`assets/`.
 
-Флаги: `-skin`, `-shirt`, `-jeans`, `-shoes`, `-hair`, плюс `-weartiles <n>` —
-общий множитель повторов.
+Flags: `-skin`, `-shirt`, `-jeans`, `-shoes`, `-hair`, plus `-weartiles <n>`, a common
+multiplier for the repeats.
 
-Всё приводится к одному размеру при загрузке (512²), потому что слои массива
-обязаны совпадать. Это реальная потеря — 4K-скан в слое 512 теряет детали — и
-здесь она того стоит: ткань повторяется несколько раз на метр, так что текселей
-на сантиметр выходит гораздо больше, чем можно подумать по размеру файла.
+Everything is brought to one size at load time (512²), because the layers of an array
+must match. This is a real loss (a 4K scan in a 512 layer loses detail), and here it is
+worth it: the cloth repeats several times per metre, so there are far more texels per
+centimetre than the file size might suggest.
 
-**Скан здесь МОДУЛИРУЕТ цвет, а не заменяет его** — в отличие от земли, и
-намеренно. Асфальт — это асфальт, его скан и есть цвет. А рубашка синяя потому,
-что персонаж носит синюю рубашку, и скан белого хлопка не должен перекрашивать
-её в белое. Деление на собственную среднюю яркость скана (считается в линейном
-свете при загрузке и лежит в `w` параметров слоя) оставляет ровно его
-**вариацию** — переплетение, износ, грязь — а цвет берётся из меша.
+**Here a scan MODULATES the colour rather than replacing it**, unlike on the ground, and
+deliberately so. Asphalt is asphalt, its scan is the colour. But a shirt is blue because
+the character wears a blue shirt, and a scan of white cotton must not repaint it white.
+Dividing by the scan's own mean luminance (computed in linear light at load time and kept
+in `w` of the layer parameters) leaves exactly its **variation** (weave, wear, dirt),
+while the colour comes from the mesh.
 
-**Две ошибки, на которых я потерял время, и обе выглядели как ошибки шейдера:**
+**Two mistakes I lost time on, and both looked like shader bugs:**
 
-1. (Ещё на D3D11.) `D3D11CalcSubresource` индексирует `mip + array * mipLevels`, и передать туда
-   1 вместо реального числа мипов — значит записать каждый слой в МИП нулевого
-   слоя. Сами слои остаются очищенными, то есть чёрными. Вся одежда вышла
-   абсолютно чёрной, и это выглядит как проблема затенения, а не загрузки.
-2. Первые значения повторов были **в семь раз мельче** нужного. При десяти
-   повторах на метр переплетение мельче, чем экран способен разрешить,
-   мип-цепочка его усредняет, и рубашка возвращается идеально гладкой — что
-   читается как «текстура не загрузилась», а не как «она слишком мелкая».
-   Проверять это надо съёмкой одного кадра при нескольких масштабах подряд: при
-   ×0.15 плетение видно отчётливо, при ×0.7 его нет вовсе.
+1. (Back on D3D11.) `D3D11CalcSubresource` indexes `mip + array * mipLevels`, and passing
+   1 there instead of the real mip count means writing every layer into a MIP of layer
+   zero. The layers themselves stay cleared, that is, black. All the clothing came out
+   completely black, and it looks like a shading problem, not a loading one.
+2. The first repeat values were **seven times finer** than needed. At ten repeats per
+   metre the weave is finer than the screen can resolve, the mip chain averages it out,
+   and the shirt comes back perfectly smooth, which reads as "the texture did not load"
+   rather than "it is too fine". This has to be checked by shooting one frame at several
+   scales in a row: at ×0.15 the weave is clearly visible, at ×0.7 it is not there at all.
 
-### Какая конвенция у карты нормалей
+### Which convention the normal map uses
 
-DirectX (зелёный = −dh/dv в порядке строк изображения) — та же, что у собственных
-процедурных карт движка. На глаз это не проверить: перевёрнутый зелёный делает
-каждую вмятину бугром, и выглядит правдоподобно, пока что-нибудь не отбросит
-тень. Проверяется градиентом карты высот из того же набора: по 84 681 выборке
-NormalDX совпал по знаку и с −dh/du, и с −dh/dv, а NormalGL по зелёному
-противоположен. Загрузчик поэтому предпочитает файл `NormalDX`, а зелёный
-переворачивает только для `NormalGL`.
+DirectX (green = −dh/dv in image row order), the same as the engine's own procedural
+maps. You cannot check this by eye: a flipped green turns every dent into a bump, and it
+looks plausible until something casts a shadow. It is checked against the gradient of the
+height map from the same set: over 84,681 samples NormalDX matched in sign with both
+−dh/du and −dh/dv, while NormalGL is opposite in green. So the loader prefers the
+`NormalDX` file, and flips green only for `NormalGL`.
 
-### Что это даёт
+### What this gives
 
-Сцена с асфальтом меряется на **0.97 EV темнее** (экспозиция открывается с 0.64×
-до 1.26×) — то есть альбедо скана действительно участвует в освещении, а не
-просто рисуется. Ровно этого и ждёшь: у асфальта отражательная способность
-около 0.08, а процедурная плоскость была бледной.
+The scene with asphalt meters **0.97 EV darker** (the exposure opens from 0.64× to
+1.26×), which means the scan's albedo really takes part in the lighting and is not just
+drawn. That is exactly what you expect: asphalt has a reflectance of about 0.08, and the
+procedural plane was pale.
 
-Чего пока нет: JPEG, DDS с блочным сжатием, и чтения текстур в glTF-импортёре —
-он по-прежнему берёт из материала только числа.
+Not there yet: JPEG, block-compressed DDS, and texture reading in the glTF importer,
+which still takes only numbers from the material.
 
-## Импорт glTF (`src/render/Gltf.*`)
+## glTF import (`src/render/Gltf.*`)
 
 
 ```bash
 person.exe -model path/to/thing.gltf
 ```
 
-Читает `.gltf` с внешним `.bin`, `.gltf` со встроенным base64-буфером и
-бинарный `.glb`. Берёт позиции, нормали, UV, тангенты, индексы и параметры
-материала (base color, metallic, roughness), проходит сцену по узлам и
-**запекает трансформ узла в вершины**.
+Reads `.gltf` with an external `.bin`, `.gltf` with an embedded base64 buffer and binary
+`.glb`. It takes positions, normals, UVs, tangents, indices and material parameters (base
+color, metallic, roughness), walks the scene by nodes and **bakes the node transform into
+the vertices**.
 
-### Область: меши, а не персонажи
+### Scope: meshes, not characters
 
-Скелет импортировать бессмысленно. Движок анимирует на **своём риге из 26
-костей**, и каждая поза в нём вычисляется, а не проигрывается — чужой скелет
-пришлось бы ретаргетить на этот риг, прежде чем персонаж сделает хоть шаг. Это
-отдельный этап. Загружается то, что само не двигается: реквизит, машины,
-здания, окружение — чего движку без пайплайна ассетов как раз и не хватает.
+Importing a skeleton is pointless. The engine animates on **its own rig of 26 bones**,
+and every pose in it is computed, not played back: a foreign skeleton would have to be
+retargeted onto this rig before the character takes a single step. That is a separate
+stage. What gets loaded is what does not move by itself: props, cars, buildings,
+environment, which is exactly what an engine without an asset pipeline lacks.
 
-### Системы координат
+### Coordinate systems
 
-glTF правосторонний, Y вверх, вперёд −Z. Движок **левосторонний**, Y вверх,
-вперёд +Z. Поэтому у каждой импортируемой позиции и нормали инвертируется Z
-**и** разворачивается намотка треугольника. Сделать одно без другого — получить
-модель вывернутой наизнанку.
+glTF is right-handed, Y up, forward −Z. The engine is **left-handed**, Y up, forward +Z.
+So for every imported position and normal Z is inverted **and** the triangle winding is
+reversed. Do one without the other and you get the model inside out.
 
-Матрицы узлов в glTF — column-major для вектор-столбца; здесь row-major для
-вектор-строки, то есть транспонированные. Ошибка тут особенно неприятна тем,
-что повороты продолжают выглядеть правильно, а сдвиг уезжает.
+Node matrices in glTF are column-major for a column vector; here they are row-major for a
+row vector, that is, transposed. A mistake here is especially nasty because rotations
+keep looking right while translation drifts off.
 
-### Экспортёр и почему он есть
+### The exporter and why it exists
 
-`saveGltf()` пишет меш обратно. Он появился не как фича, а как **способ
-протестировать импортёр**: в репозитории нет ни одного ассета, и без него
-загрузчик остался бы непроверенным — именно поэтому я его столько откладывал.
-Тест `tests/gltf_roundtrip.cpp` пишет известный куб, читает обратно и сверяет
-всё, включая две вещи, которые ломаются молча: переход между системами
-координат и намотку.
+`saveGltf()` writes a mesh back. It appeared not as a feature but as **a way to test the
+importer**: there is not a single asset in the repository, and without it the loader
+would have stayed unverified, which is exactly why I put it off for so long. The test
+`tests/gltf_roundtrip.cpp` writes a known cube, reads it back and compares everything,
+including the two things that break silently: the change of coordinate system and the
+winding.
 
-Попутно экспортёр полезен сам по себе: процедурного персонажа можно вынести в
-Blender и посмотреть.
+Along the way the exporter is useful in its own right: the procedural character can be
+taken out into Blender and looked at.
 
 ```bash
 cl /nologo /std:c++17 /EHsc /O2 tests\gltf_roundtrip.cpp src\render\Gltf.cpp src\render\Json.cpp /Fobuild\tobj\ /Fe:build\gltf_roundtrip.exe
 ```
 
-**Замечание по ходу дела.** Тест сообщает, что у куба из `MeshBuilder::buildBox`
-**8 из 12** треугольников намотаны против собственных нормалей по мерке
-`cross(b-a, c-a)`. Базис граней в таблице смешивает хиральность: у граней ±Y
-`cross(u,v) = -n`, у остальных `+n`. Визуально коробки целы, так что на экранную
-намотку это, похоже, не влияет — но всякий, кто вздумает выводить нормали из
-намотки, на этом споткнётся.
+**A side note.** The test reports that in the cube from `MeshBuilder::buildBox` **8 of
+12** triangles are wound against their own normals as measured by `cross(b-a, c-a)`. The
+face basis in the table mixes chirality: for the ±Y faces `cross(u,v) = -n`, for the rest
+`+n`. Visually the boxes are intact, so this apparently does not affect on-screen
+winding, but anyone who decides to derive normals from the winding will trip over it.
 
-### Эталонная таблица материалов (`assets/material_grid.gltf`)
+### The reference material table (`assets/material_grid.gltf`)
 
-Первый настоящий файл-ассет в проекте, и генерируется он же:
-`tests/make_material_grid.cpp` пишет ряд диэлектрических сфер и ряд
-металлических, шероховатость от 0.05 до 0.95 поперёк каждого, на плите.
+The first real asset file in the project, and it is generated too:
+`tests/make_material_grid.cpp` writes a row of dielectric spheres and a row of metal
+ones, roughness from 0.05 to 0.95 across each, on a slab.
 
 ```
 cl /nologo /std:c++17 /EHsc /O2 tests\make_material_grid.cpp src\render\Gltf.cpp src\render\Json.cpp /Fobuild\tobj\ /Fe:build\make_material_grid.exe
@@ -2230,635 +2208,619 @@ build\make_material_grid.exe
 person.exe -clear -model assets/material_grid.gltf -inspect
 ```
 
-`-inspect` наводит камеру на импортированную модель вместо персонажа: эталон
-бесполезен, если в фокусе стоит тот, кто его загораживает.
+`-inspect` points the camera at the imported model instead of the character: a reference
+is useless if whoever is blocking it is standing in focus.
 
-Зачем: все сферы — одна форма под одним светом, поэтому всё, чем они отличаются,
-и есть BRDF. Блик, который не расширяется плавно слева направо, — сломанный
-ремап шероховатости; ряд металла, похожий на серый пластик, — F0, не взятый из
-базового цвета; первая сфера, не зеркалящая сцену, — порог отражений, а не
-материал. Развёртка линейна по **перцептивной** шероховатости: движок сам
-возводит её в квадрат ради GGX-альфы, и развёртка, линейная по альфе, потратила
-бы пять шагов из семи на матовое.
+Why: all the spheres are one shape under one light, so everything they differ by is the
+BRDF. A highlight that does not widen smoothly from left to right is a broken roughness
+remap; a metal row that looks like grey plastic is F0 not taken from the base colour; a
+first sphere that does not mirror the scene is the reflection threshold, not the
+material. The sweep is linear in **perceptual** roughness: the engine itself squares it
+for the GGX alpha, and a sweep linear in alpha would spend five steps out of seven on
+matte.
 
-Заодно это тот случай, который одиночный блоб не покрывает: пятнадцать
-примитивов с пятнадцатью материалами сразу скажут, доехал ли материал примитива
-3 до примитива 3. Ради этого в экспортёр добавлена перегрузка `saveGltf` для
-нескольких частей.
+It is also the case a single blob does not cover: fifteen primitives with fifteen
+materials will tell at once whether the material of primitive 3 made it to primitive 3.
+For this a `saveGltf` overload for several parts was added to the exporter.
 
-**На чём я тут поскользнулся, дважды подряд.** Сфера ушла вывернутой намоткой —
-и это почти незаметно: силуэт сферы остаётся кругом, как её ни выверни, видно
-только что свет какой-то перевёрнутый. А у коробки пары треугольников `(0,2,1)`
-и `(1,2,3)` при циклическом обходе четырёх углов дают **противоположную
-ориентацию** половинкам одной грани, так что ровно половина каждой грани смотрит
-внутрь. Ни то, ни другое не видно в каркасе и не меняет силуэт.
+**Where I slipped up here, twice in a row.** The sphere came out with its winding
+inverted, and this is almost unnoticeable: the silhouette of a sphere stays a circle
+however you turn it inside out, all you see is that the light is somehow flipped. And in
+the box the triangle pairs `(0,2,1)` and `(1,2,3)`, with the four corners walked
+cyclically, give the halves of one face **opposite orientation**, so exactly half of
+every face looks inwards. Neither shows up in wireframe or changes the silhouette.
 
-Поэтому генератор сам себя и проверяет: читает записанный файл обратно и, кроме
-позиций, материалов и нормалей, сверяет **каждый треугольник с нормалями его
-собственных вершин**. Это и поймало обе ошибки — 41670 из 41676, потом 6 из
-41676. Правильный ответ: `0 of 41676`.
+So the generator checks itself: it reads the written file back and, besides positions,
+materials and normals, checks **every triangle against the normals of its own
+vertices**. That is what caught both mistakes: 41670 of 41676, then 6 of 41676. The
+correct answer: `0 of 41676`.
 
-### Скиннутый импорт: чужой персонаж
+### Skinned import: someone else's character
 
-`loadGltfSkinned` в `src/render/Gltf.*` читает модель со скелетом и весами —
-то, ради чего всё это и затевалось: чтобы в движке мог ходить персонаж, которого
-сделал кто-то другой.
+`loadGltfSkinned` in `src/render/Gltf.*` reads a model with a skeleton and weights, which
+is what all this was started for: so that a character made by someone else can walk in
+the engine.
 
 ```
 person.exe -clear -person assets/people/CesiumMan.glb
 ```
 
-Плюс `-personheight <м>` и `-personat <м>`. Масштаб задаётся **по росту**:
-модель могли смоделировать в любых единицах, и единственное, в чём можно быть
-уверенным про человека, — какого он роста.
+Plus `-personheight <m>` and `-personat <m>`. The scale is set **by height**: the model
+may have been modelled in any units, and the only thing you can be sure of about a person
+is how tall they are.
 
-**Меш и скелет не обязаны начинать в одном пространстве, и это главная ловушка.**
-Вершина живёт в собственном пространстве меша, а обратная bind-матрица переносит
-её в кость. Значит `inverseBind * bindWorld` — это и есть преобразование
-«меш → мир», и оно **одинаково для всех костей**, что как раз делает его
-проверяемым. CesiumMan показывает это в лоб: его меш смоделирован Z-вверх, а
-скелет несёт узел, который ставит всё вертикально, — и до импорта эти двое
-расходятся на девяносто градусов. Импортёр вычисляет это преобразование, сверяет
-согласие всех костей и запекает его в вершины, после чего всё дальше живёт в
-одном пространстве.
+**The mesh and the skeleton do not have to start in the same space, and this is the main
+trap.** A vertex lives in the mesh's own space, and the inverse bind matrix carries it
+into the bone. So `inverseBind * bindWorld` is the "mesh → world" transform, and it is
+**the same for all bones**, which is exactly what makes it checkable. CesiumMan shows
+this head-on: its mesh is modelled Z-up, while the skeleton carries a node that stands
+everything upright, and before import the two are ninety degrees apart. The importer
+computes this transform, checks that all the bones agree and bakes it into the vertices,
+after which everything further lives in one space.
 
-**Хиральность касается и скелета.** glTF правосторонний. Конвертировать нужно
-позиции, нормали **и каждую матрицу кости** — последние сопряжением с
-diag(1,1,−1), то есть меняя знак тех элементов, у которых ровно один индекс
-равен двум. Перевести меш и забыть матрицы — получить модель, отражённую
-зеркально, но с правильной позой; это читается как ошибка анимации и ею не
-является.
+**Chirality applies to the skeleton too.** glTF is right-handed. You have to convert
+positions, normals **and every bone matrix**, the latter by conjugation with
+diag(1,1,−1), that is, by flipping the sign of those elements that have exactly one index
+equal to two. Convert the mesh and forget the matrices and you get a mirrored model with
+the correct pose; it reads as an animation bug and is not one.
 
-Веса перенормируются: экспортёр, квантовавший их в байты, часто оставляет сумму
-чуть меньше единицы, и тогда меш незаметно стягивается к началу координат.
+Weights are renormalised: an exporter that quantised them to bytes often leaves the sum
+slightly below one, and then the mesh is imperceptibly pulled towards the origin.
 
-### Чем это проверено
+### How this was checked
 
 ```
 cl /nologo /std:c++17 /EHsc /O2 tests\gltf_skin.cpp src\render\Gltf.cpp src\render\Json.cpp src\render\Png.cpp /Fobuild\tobj\ /Fe:build\gltf_skin.exe
 build\gltf_skin.exe assets\people\CesiumMan.glb
 ```
 
-Четыре проверки, и первая делает почти всю работу:
+Four checks, and the first does almost all the work:
 
-1. **В бинд-позе `bindWorld * inverseBind` обязана быть единичной.** Одно это
-   тождество разом проверяет иерархию узлов, порядок перемножения, транспонирование
-   из столбцового в строчный вид и конвертацию хиральности — а каждая из этих
-   ошибок оставляет модель правдоподобной на вид и неправильной по существу.
-2. Композиция `bindLocal` вверх по родителям обязана вернуть `bindWorld` —
-   ловит родительскую ссылку, указывающую не на ту кость, чего первая проверка
-   не видит.
-3. Ровно один корень (иначе в родительских ссылках цикл).
-4. Веса в сумме дают 255.
+1. **In the bind pose `bindWorld * inverseBind` must be the identity.** This one identity
+   checks at once the node hierarchy, the multiplication order, the transposition from
+   column to row form and the chirality conversion, and each of these mistakes leaves the
+   model plausible to look at and wrong in substance.
+2. Composing `bindLocal` up the parents must give back `bindWorld`: this catches a parent
+   reference pointing at the wrong bone, which the first check does not see.
+3. Exactly one root (otherwise there is a cycle in the parent references).
+4. The weights add up to 255.
 
-На CesiumMan: 3273 вершины, 4672 треугольника, 19 костей, рост 1.507 м,
-все четыре проверки по нулям.
+On CesiumMan: 3273 vertices, 4672 triangles, 19 bones, height 1.507 m, all four checks at
+zero.
 
-Чего ещё нет: **JPEG**, а текстура у этой модели именно JPEG и лежит внутри
-`.glb`, так что персонаж пока без карты цвета. И **ретаргетинг** — модель
-рисуется в бинд-позе, потому что следующий кусок работы это заставить
-собственную анимацию движка двигать чужой скелет.
+What is still missing: **JPEG**, and this model's texture is precisely a JPEG and lives
+inside the `.glb`, so the character has no colour map for now. And **retargeting**: the
+model is drawn in the bind pose, because the next piece of work is to make the engine's
+own animation move a foreign skeleton.
 
-## Форма тела
+## Body shape
 
-Конечность, описанная двумя концами, — это конус, а конус читается палкой, как
-его ни освещай. Человека делает то, где конечность **самая толстая**, и в двух
-местах это не там, где кажется:
+A limb described by its two ends is a cone, and a cone reads as a stick however you light
+it. What makes a person is where the limb is **thickest**, and in two places that is not
+where it seems:
 
-* **предплечье в брюшке шире локтя**, а локоть шире руки прямо над ним — он
-  костяной, и не продолжает сужение, а выступает из него;
-* **икра шире колена** и сидит **высоко**, в верхней трети голени, а не
-  посередине, и она глубже спереди назад, чем шире поперёк.
+* **the forearm at its belly is wider than the elbow**, and the elbow is wider than the
+  arm right above it: it is bony, and does not continue the taper but sticks out of it;
+* **the calf is wider than the knee** and sits **high**, in the upper third of the shin,
+  not in the middle, and it is deeper front to back than it is wide.
 
-Убери эти два — и всё равномерно сужается от плеча к запястью и от бедра к
-щиколотке. Это и есть палка.
+Remove these two and everything tapers evenly from shoulder to wrist and from hip to
+ankle. That is the stick.
 
-Торс — не бочка, и все три признака про **отношение** ширины к глубине, а не про
-размер: грудная клетка заметно шире, чем глубже, талия куда меньше; талия —
-самое узкое место и сидит **высоко**, прямо под рёбрами; плечи — почти плоская
-полка сверху. Последнее важнее прочего: если идти от кольца груди сразу к шее,
-получается конический воротник и складка там, где крепятся руки. Полка задаётся
-кольцом с низкой степенью суперэллипса (0.62), чтобы верх был плоскостью, а не
-дугой.
+The torso is not a barrel, and all three cues are about the **ratio** of width to depth,
+not about size: the ribcage is noticeably wider than it is deep, the waist much less so;
+the waist is the narrowest point and sits **high**, right under the ribs; the shoulders
+are an almost flat shelf on top. The last matters more than the rest: if you go from the
+chest ring straight to the neck, you get a conical collar and a fold where the arms
+attach. The shelf is set by a ring with a low superellipse exponent (0.62), so that the
+top is a plane and not an arc.
 
-### Кисть
+### The hand
 
-На расстоянии вытянутой руки кисть — это тридцать пикселей, и тридцать пикселей
-конуса — самый громкий сигнал «это манекен», какой есть у тела: громче лица,
-потому что кистей две и они всегда в кадре.
+At arm's length a hand is thirty pixels, and thirty pixels of cone is the loudest "this
+is a mannequin" signal a body has: louder than the face, because there are two hands and
+they are always in frame.
 
-Нужны не детали. Нужно, чтобы в **силуэте были дыры**. Четыре отдельных пальца с
-воздухом между ними читаются кистью на любом расстоянии, на котором гладкий блоб
-читается варежкой. Два числа решают всё: палец около 16 мм в поперечнике, и
-сидят они в 21 мм друг от друга. При 22 мм и 20 мм они сливаются в одну массу, и
-дальше никакая анатомия не помогает — промежутки уже закрылись.
+Detail is not what is needed. What is needed is **holes in the silhouette**. Four
+separate fingers with air between them read as a hand at any distance at which a smooth
+blob reads as a mitten. Two numbers decide everything: a finger is about 16 mm across,
+and they sit 21 mm apart. At 22 mm and 20 mm they merge into one mass, and from there no
+anatomy helps: the gaps have already closed.
 
-Рука висит, значит ладонь смотрит в бедро. Это задаёт оси: пальцы расходятся
-спереди назад, толщина ладони — поперёк тела, большой палец смотрит вперёд.
-Наоборот — и кисть повёрнута на девяносто градусов, что выглядит сломанным, а не
-просто простым. Практически: `ringFrame` для вертикальной конечности даёт
-r1 вдоль X (поперёк тела) и r2 вдоль Z (спереди назад), так что запястье — это
-`r1 < r2`, а не наоборот.
+The arm hangs, so the palm faces the thigh. That sets the axes: the fingers spread front
+to back, the palm's thickness runs across the body, the thumb points forward. The other
+way round and the hand is turned ninety degrees, which looks broken, not merely simple.
+In practice: `ringFrame` for a vertical limb gives r1 along X (across the body) and r2
+along Z (front to back), so a wrist is `r1 < r2`, not the reverse.
 
-## Лицо
+## The face
 
 
 
-Всё остальное на этом теле — конечность, а конечность честно является трубой.
-Голова — нет. Яйцо с линией волос читается как манекен с любой дистанции, и
-именно это держало персонажа синтетическим, как бы ни улучшался свет.
+Everything else on this body is a limb, and a limb honestly is a tube. The head is not.
+An egg with a hairline reads as a mannequin from any distance, and that is what kept the
+character synthetic however much the lighting improved.
 
-Файлов ассетов по-прежнему нет. Череп — тот же лофт, но кольца формуются
-поуровнево: **ширина и глубина задаются отдельными числами на каждом уровне**, и
-в этом вся разница между головой и яйцом — узко у подбородка, шире всего на
-скулах, глубже чем шире по всей высоте.
+There are still no asset files. The skull is the same loft, but the rings are shaped
+level by level: **width and depth are given as separate numbers at every level**, and
+that is the whole difference between a head and an egg: narrow at the chin, widest at the
+cheekbones, deeper than wide over the whole height.
 
-То, что лофт выразить не может — торчащий нос, посаженные глаза — сделано
-отдельными мелкими кусками, приваренными к той же кости головы, так что они
-следуют за шеей без всякой дополнительной оснастки: нос, надбровья, глазные
-яблоки с радужкой, губы, уши.
+What a loft cannot express (a protruding nose, set-in eyes) is made as separate small
+pieces welded to the same head bone, so they follow the neck without any extra rigging:
+nose, brow ridges, eyeballs with irises, lips, ears.
 
-### Грабли
+### Traps
 
-Первая версия поставила все черты **внутрь черепа**. Передняя поверхность лица
-лежит на `z = центр кольца + его радиус глубины` — около 0.103 на уровне глаз.
-Глаза я посадил на 0.073, и они целиком оказались внутри головы; наружу торчал
-только кончик носа, выглядевший как нашлёпка. Отсюда константа `kFaceZ` и
-комментарий над ней: любую черту надо мерить от поверхности, а не от оси.
+The first version put all the features **inside the skull**. The front surface of the
+face lies at `z = the ring centre + its depth radius`, about 0.103 at eye level. I placed
+the eyes at 0.073, and they ended up entirely inside the head; only the tip of the nose
+stuck out, looking like a patch stuck on. Hence the constant `kFaceZ` and the comment
+above it: every feature must be measured from the surface, not from the axis.
 
-Вторая правка — размер глаз. Настоящий глаз показывает **полоску** белка, а не
-полусферу; с крупным ярким белком модель таращится. Первая попытка ушла в
-другую крайность: радужку раздуло почти во весь глаз, и лицо стало кукольным.
-Рабочее соотношение — радужка 12 мм на яблоке 23 мм, а полоску белка открывают
-веки, а не размер зрачка.
+The second fix was the size of the eyes. A real eye shows a **strip** of white, not a
+hemisphere; with a large bright white the model goggles. The first attempt went to the
+other extreme: the iris was blown up to nearly the whole eye, and the face became
+doll-like. The working ratio is a 12 mm iris on a 23 mm eyeball, and the strip of white
+is opened by the lids, not by the size of the pupil.
 
-### Веки, ресничная линия и брови
+### Eyelids, lash line and eyebrows
 
-Глаз без век — бусина, лежащая на щеке. Читаемым настоящий глаз делают две
-вещи: кожа **перекрывает** яблоко сверху и снизу, и это перекрытие кончается
-тёмной линией. Основную работу делает ресничная линия, само веко в основном
-даёт тень над ней.
+An eye without lids is a bead lying on the cheek. Two things make a real eye readable:
+the skin **overlaps** the eyeball from above and below, and that overlap ends in a dark
+line. Most of the work is done by the lash line; the lid itself mainly provides the
+shadow above it.
 
-Поэтому всё вокруг глаза считается от самого яблока, а не от лица. Центр и
-радиус названы один раз (`kEyeR`, `kEyeX`, `kEyeY`, `kEyeZ`), веки и ресницы
-живут на сфере чуть большего радиуса, а таблицы их узлов записаны **в радиусах
-глаза**, не в метрах. Меняется размер глаза — веки едут следом.
+So everything around the eye is computed from the eyeball itself, not from the face. The
+centre and radius are named once (`kEyeR`, `kEyeX`, `kEyeY`, `kEyeZ`), the lids and
+lashes live on a sphere of slightly larger radius, and the tables of their nodes are
+written **in eye radii**, not in metres. Change the size of the eye and the lids follow.
 
-Два числа, которые задают выражение:
+Two numbers that set the expression:
 
-* **радужка 12 мм на яблоке 23 мм.** Ошибись в большую сторону — и
-  единственное, что лицо умеет изображать, это удивление.
-* **край верхнего века (центр минус полувысота) обязан пересекать верх
-  радужки.** Веко, которое радужку не задевает, — это ровно то, что имеют в
-  виду, когда говорят, что модель таращится.
+* **a 12 mm iris on a 23 mm eyeball.** Err on the large side and the only thing the face
+  can express is surprise.
+* **the edge of the upper lid (centre minus half-height) must cross the top of the
+  iris.** A lid that does not touch the iris is exactly what people mean when they say
+  the model is goggling.
 
-Ресничная линия ставится не на фиксированном отступе, а **на собственном краю
-века**, так что перенастройка века тащит ресницы за собой. Нижние ресницы
-заметно легче верхних: нарисованные тем же весом, они дают лицу подводку.
+The lash line is placed not at a fixed offset but **on the lid's own edge**, so retuning
+the lid drags the lashes along. The lower lashes are noticeably lighter than the upper
+ones: drawn with the same weight, they give the face eyeliner.
 
-### Брови и надбровная дуга
+### Eyebrows and the brow ridge
 
-Дуга — то, что реально отбрасывает тень, читаемую как лицо, но труба с большим
-вертикальным радиусом торчит наружу и сверху тоже, и тогда это уже не дуга, а
-гусеница, лежащая на лице. Дуга сделана низкой и утопленной: наружу выходит
-только её средняя полоса.
+The ridge is what really casts the shadow that reads as a face, but a tube with a large
+vertical radius sticks out at the top too, and then it is no longer a ridge but a
+caterpillar lying on the face. The ridge is made low and sunk in: only its middle band
+comes out.
 
-Бровь — единственная черта наверху, форма которой не повторяет череп, поэтому
-на ней держится выражение. Внутренние концы разведены на 35 мм: ближе — и лицо
-хмурится постоянно, как его ни лепи.
+The eyebrow is the only feature up there whose shape does not repeat the skull, so the
+expression rests on it. The inner ends are set 35 mm apart: closer, and the face frowns
+permanently, however you sculpt it.
 
-Волос брови ставится **через поверхность самой дуги** (`ridgeSurface`), а не
-своим набором чисел. Дуга при этом описана как данные (`ridge[]`), и тюбик, и
-бровь читают один и тот же массив.
+The eyebrow hair is placed **through the surface of the ridge itself** (`ridgeSurface`),
+not by its own set of numbers. The ridge is described as data (`ridge[]`), and both the
+tube and the eyebrow read the same array.
 
-### Грабли: кольцо наклоняется
+### Traps: the ring tilts
 
-Первая версия `ridgeSurface` считала, что кольцо дуги стоит вертикально на
-заданном `x`, и брала точку как `z + радиус глубины`. Но дуга уходит назад к
-виску, `addTube` строит кольца **перпендикулярно касательной**, и наружу от
-середины кольцо заметно наклонено. Внешняя половина каждой брови оказалась
-внутри дуги.
+The first version of `ridgeSurface` assumed that the ridge ring stands vertically at a
+given `x`, and took the point as `z + depth radius`. But the ridge goes back towards the
+temple, `addTube` builds rings **perpendicular to the tangent**, and outwards from the
+middle the ring is noticeably tilted. The outer half of each eyebrow ended up inside the
+ridge.
 
-Анфас это выглядело прилично. Стоило отвести камеру на 38° — и бровь
-рассыпалась на три отдельных чёрточки. Ровно поэтому появился `-turn`: черту,
-посаженную на кривую поверхность, анфас проверить нельзя.
+Head-on it looked decent. Move the camera by 38° and the eyebrow fell apart into three
+separate little strokes. That is exactly why `-turn` appeared: a feature set on a curved
+surface cannot be checked head-on.
 
-Лечится тем, что `ridgeSurface` строит **тот же фрейм кольца**, что и
-`addTube` (`ringFrame` от направления сегмента), и берёт точку по углу на
-кольце, а не по высоте над осью.
+The cure is for `ridgeSurface` to build **the same ring frame** as `addTube` (`ringFrame`
+from the segment direction) and to take the point by angle on the ring, not by height
+above the axis.
 
-### Как посмотреть
+### How to look at it
 
 ```bash
 person.exe -clear -front 0.55 -shot 3.0
 person.exe -clear -front 0.55 -turn 38 -shot 3.0
 ```
 
-`-front` разворачивает камеру в лицо (штанга всегда идёт следом), число после
-него — длина штанги в метрах: она же поднимает точку внимания с груди на линию
-глаз, иначе всё лицо занимает девяносто пикселей и веко не разглядеть. `-turn`
-отводит кадр вбок — **второй кадр обязателен**, всё, что посажено на кривую
-поверхность, анфас выглядит правильно в любом случае. `-shot` сохраняет кадр и
-выходит.
+`-front` turns the camera round to the face (the boom always follows), and the number
+after it is the boom length in metres: it also raises the point of attention from the
+chest to eye level, otherwise the whole face takes up ninety pixels and an eyelid cannot
+be made out. `-turn` swings the frame to the side: **the second frame is mandatory**,
+since anything set on a curved surface looks right head-on in any case. `-shot` saves the
+frame and exits.
 
 
-## Экранные отражения (SSR)
+## Screen-space reflections (SSR)
 
-Сцена уже содержит все нужные отражения — лампу, вывеску, человека — просто
-не в том месте. SSR пускает отражённый луч по буферу глубины и, найдя
-поверхность, в которую луч попал бы, забирает оттуда пиксель. Дёшево и жёстко
-ограничено тем, что есть на экране: всё за кадром, за спиной камеры или
-перекрытое чем-то другим отражения просто не имеет. Это честный предел метода.
+The scene already contains all the reflections needed (the lamp, the sign, the person),
+just not in the right place. SSR shoots the reflected ray through the depth buffer and,
+having found the surface the ray would hit, takes the pixel from there. Cheap, and
+strictly limited to what is on screen: anything off frame, behind the camera or blocked
+by something else simply has no reflection. That is the honest limit of the method.
 
-Переключается на `F10`.
+Toggled with `F10`.
 
-### Префасс переупакован
+### The prepass was repacked
 
-Чтобы отражение знало, насколько ему быть резким, понадобился roughness на
-пиксель. Вместо второй render target нормаль упакована **октаэдрально** в две
-канала — освободившийся третий занял roughness:
+For a reflection to know how sharp it should be, per-pixel roughness was needed. Instead
+of a second render target, the normal is packed **octahedrally** into two channels, and
+roughness took the freed third:
 
 ```
-rg  нормаль, октаэдральная
+rg  normal, octahedral
 b   perceptual roughness
-a   линейная глубина по оси взгляда
+a   linear depth along the view axis
 ```
 
-Ошибка октаэдрального кодирования на 16 битах далеко ниже того, что способны
-показать отражение или окклюзия, а второй резолв MSAA и лишняя полоса памяти
-не понадобились вовсе.
+The error of octahedral encoding in 16 bits is far below what a reflection or occlusion
+can show, and a second MSAA resolve and an extra strip of memory were not needed at all.
 
-### Грабли, на которые я наступил
+### The trap I stepped into
 
-Первая версия **не делала ничего**, и выглядело это убедительно. Префасс писал
-roughness материала — у земли 0.94 — а порог SSR стоит на 0.32. То есть на
-мокром асфальте, ровно там, ради чего всё и затевалось, трассировка не
-запускалась ни разу. Яркая полоса на полу, которую я принял за отражение,
-оказалась старым бликом: она была видна и при выключенном SSR.
+The first version **did nothing**, and it looked convincing. The prepass wrote the
+material's roughness (0.94 for the ground), while the SSR threshold is at 0.32. That is,
+on wet asphalt, exactly what all this was started for, tracing never ran even once. The
+bright streak on the floor that I took for a reflection turned out to be the old
+highlight: it was visible with SSR off too.
 
-Лечится тем, что префасс **обязан** прогонять `applyWeatherSurface()` — ту же
-самую функцию, что и пасс затенения. Дождь превращает 0.9 в 0.08, и именно это
-решает, трассировать ли. Без этого мокрая улица сообщает о себе как сухой мел.
+The cure is that the prepass **must** run `applyWeatherSurface()`, the very same function
+as the shading pass. Rain turns 0.9 into 0.08, and that is what decides whether to trace.
+Without it a wet street reports itself as dry chalk.
 
-Проверял потом не на глаз: переключение `F10` меняет нижнюю половину кадра
-вдвое сильнее, чем 300 мс анимации сцены.
+I then checked not by eye: toggling `F10` changes the lower half of the frame twice as
+much as 300 ms of scene animation.
 
-### Что ещё стоит знать
+### What else is worth knowing
 
-* Затухание на краю экрана обязательно — иначе отражения обрываются жёсткой
-  линией ровно там, где кончается кадр, и глаз цепляется именно за неё.
-* Окно толщины: буфер глубины хранит поверхность, а не тело. Без предположения
-  о её толщине любой луч, прошедший за тонким объектом, отчитается о попадании
-  в него.
-* Шаг растёт геометрически: мелкий там, где живёт контактное отражение, и
-  крупный вдаль, где фиксированный шаг тратит все отсчёты впустую.
-* **Металлы не отличаются** — в префассе не осталось канала под metallic, так
-  что зеркальный металл отражает те же 4%, что и диэлектрик. Заметно только на
-  стволе.
+* A fade at the screen edge is mandatory, otherwise reflections break off in a hard line
+  exactly where the frame ends, and the eye catches on precisely that.
+* The thickness window: the depth buffer stores a surface, not a body. Without an
+  assumption about its thickness, any ray passing behind a thin object will report a hit
+  on it.
+* The step grows geometrically: fine where the contact reflection lives, and coarse in
+  the distance, where a fixed step wastes all the samples.
+* **Metals are not distinguished**: the prepass has no channel left for metallic, so a
+  mirror metal reflects the same 4% as a dielectric. Noticeable only on the gun barrel.
 
-## Камера: DOF, motion blur, цветокор, зерно
+## Camera: DOF, motion blur, colour grading, grain
 
-Настоящий объектив фокусируется на одной дистанции, а настоящий затвор открыт
-конечное время. Отсутствие и того, и другого глаз читает как синтетику — это и
-есть разница между «рендером» и «съёмкой». Всё живёт в `PostFX` и питается
-геометрическим буфером префасса; без него оба эффекта просто не включаются.
+A real lens focuses at one distance, and a real shutter is open for a finite time. The
+eye reads the absence of both as synthetic: that is the difference between a "render" and
+a "shot". All of it lives in `PostFX` and is fed by the prepass geometry buffer; without
+it both effects simply do not switch on.
 
-**Motion blur** — репроекционный: где пиксель был в прошлом кадре, то и задаёт
-направление и длину смаза. Он знает только о движении **камеры**, потому что
-поскоростных векторов на объект нигде не хранится. Для камеры, которая ходит
-вокруг персонажа, это честно; для машины, пересекающей кадр, — неверно. Длина
-смаза ограничена сверху, иначе резкий рывок мышью растирает весь кадр в кашу, а
-стоимость отсчётов перестаёт что-либо покупать.
+**Motion blur** is reprojection based: where the pixel was in the previous frame sets the
+direction and length of the smear. It knows only about **camera** motion, because
+per-object velocity vectors are not stored anywhere. For a camera circling the character
+that is honest; for a car crossing the frame it is wrong. The smear length is capped,
+otherwise a sharp mouse jerk rubs the whole frame into mush, and the cost of the samples
+stops buying anything.
 
-**Depth of field** — круг нерезкости от расстояния до фокальной плоскости,
-собирается диском Пуассона. Ключевая деталь: каждый отсчёт взвешивается
-**своим собственным** радиусом размытия, а не центральным. Именно это не даёт
-размытому фону смазать резкий передний план, но при этом позволяет фону
-растекаться за свой край — асимметрия, которая есть у настоящего объектива.
-Фокус приходит из `main.cpp` и держится на том, за кем следует камера.
+**Depth of field** is the circle of confusion from the distance to the focal plane,
+gathered with a Poisson disc. The key detail: each sample is weighted by **its own** blur
+radius, not the centre one. That is what stops a blurred background smearing a sharp
+foreground, while still letting the background spill past its own edge: the asymmetry a
+real lens has. Focus comes from `main.cpp` and holds on whoever the camera follows.
 
-**Цветокор идёт в линейном свете, до тоновой кривой.** Если делать его после, по
-отображаемым значениям, получается вид «фотография с фильтром»: кривая уже
-решила, какой в кадре контраст, и грейд начинает с ней спорить. Контраст здесь
-поворачивается вокруг серого 0.18 в log2 — поэтому он симметрично открывает тени
-и закрывает света, а не просто масштабирует.
+**Colour grading happens in linear light, before the tone curve.** Do it afterwards, on
+display values, and you get the look of "a photo with a filter": the curve has already
+decided what contrast the frame has, and the grade starts arguing with it. Contrast here
+pivots around 0.18 grey in log2, so it opens the shadows and closes the highlights
+symmetrically instead of just scaling.
 
-**Зерно** растёт в тенях. У настоящей плёнки наоборот, но на экране именно
-тёмный конец показывает полосы и плоские градиенты, и шум там окупается больше
-всего.
+**Grain** grows in the shadows. Real film is the other way round, but on screen it is the
+dark end that shows banding and flat gradients, and noise pays off most there.
 
-## Каскадные тени (`src/render/Shadows.*`)
+## Cascaded shadows (`src/render/Shadows.*`)
 
-Одна карта теней, растянутая на всю дальность, тратит почти всё разрешение на
-землю, которую камера едва видит. Поэтому фрустум режется по расстоянию на
-четыре среза, и у каждого своя карта — `Texture2DArray` на четыре слоя.
+A single shadow map stretched over the whole range spends almost all its resolution on
+ground the camera barely sees. So the frustum is cut by distance into four slices, each
+with its own map: a `Texture2DArray` of four layers.
 
-Два решения определяющие, и оба про **стабильность**, а не про качество:
+Two decisions are the defining ones, and both are about **stability**, not quality:
 
-* каскад подгоняется по **ограничивающей сфере** среза фрустума, а не по его
-  углам. Сфера не меняет размер при повороте камеры, поэтому проекция под
-  вращением постоянна. Подгонка по углам даёт тень, которая ползёт каждый раз,
-  когда игрок поворачивает голову.
-* центр затем **прижимается к целым текселям** этого каскада. Без этого карта
-  каждый кадр сдвигается на доли текселя, и любая граница тени мерцает — что
-  отвлекает куда сильнее, чем чуть более мягкий край.
+* a cascade is fitted to the **bounding sphere** of the frustum slice, not to its
+  corners. The sphere does not change size when the camera turns, so the projection is
+  constant under rotation. Fitting to corners gives a shadow that crawls every time the
+  player turns their head.
+* the centre is then **snapped to whole texels** of that cascade. Without this the map
+  shifts by fractions of a texel every frame and every shadow boundary shimmers, which is
+  far more distracting than a slightly softer edge.
 
-Разрез — смесь логарифмического (правильного для перспективы) и равномерного
-(не дающего первому каскаду схлопнуться в сантиметры), lambda 0.75.
+The split is a mix of logarithmic (correct for perspective) and uniform (which stops the
+first cascade collapsing into centimetres), lambda 0.75.
 
-### Смещение по нормали вместо depth bias
+### Normal offset instead of depth bias
 
-Точка выборки сдвигается наружу вдоль нормали примерно на тексель каскада. Это
-убирает акне в источнике — приёмник перестаёт попадать внутрь собственной
-квантованной глубины — и, в отличие от depth bias, **не отрывает тень от
-предмета**, который её отбрасывает. Аппаратный bias урезан с 900/2.5 до 250/1.6:
-всю работу теперь делает смещение по нормали.
+The sample point is shifted outwards along the normal by about one cascade texel. This
+removes acne at the source (the receiver stops falling inside its own quantised depth)
+and, unlike depth bias, **does not detach the shadow from the object** casting it. The
+hardware bias is cut from 900/2.5 to 250/1.6: the normal offset now does all the work.
 
 ### PCSS
 
-Сначала поиск блокеров (8 отсчётов), потом PCF по диску Пуассона (16). Для
-направленного света полутень просто пропорциональна расстоянию между
-блокером и приёмником — поэтому тень резкая там, где предмет касается земли, и
-мягкая выше. Диск Пуассона, а не сетка: регулярное ядро превращает мягкий край
-в видимые полосы, а разбросанные отсчёты — в зерно, которое глаз принимает за
-шум.
+First a blocker search (8 samples), then PCF over a Poisson disc (16). For a directional
+light the penumbra is simply proportional to the distance between blocker and receiver,
+so the shadow is sharp where an object touches the ground and soft higher up. A Poisson
+disc, not a grid: a regular kernel turns a soft edge into visible bands, while scattered
+samples turn it into grain, which the eye takes for noise.
 
-Номер текущего каскада едет **отдельным константным буфером** (`b7`), а не в
-кадровом: он меняется между проходами, а кадровые константы — нет.
+The number of the current cascade travels in a **separate constant buffer** (`b7`), not
+in the frame one: it changes between passes, and the frame constants do not.
 
-## Depth prepass, AO и contact shadows (`src/render/SSAO.*`)
+## Depth prepass, AO and contact shadows (`src/render/SSAO.*`)
 
-Перед затенением сцена рисуется ещё раз — только глубина и нормали. Буфер
-несёт **мировую нормаль в rgb и ЛИНЕЙНУЮ глубину по оси взгляда в a**, а не
-аппаратный depth. Это сознательно: аппаратный буфер нелинеен и для обращения
-требует констант проекции, а линейная глубина в той же выборке, что и нормаль,
-позволяет восстановить мировую позицию **одним чтением текстуры и умножением** —
-луч через пиксель нормируется так, что его forward-компонента ровно 1, и
-`worldPos = camPos + ray * viewZ`. Ни одной обратной матрицы.
+Before shading, the scene is drawn once more: depth and normals only. The buffer carries
+**the world normal in rgb and LINEAR depth along the view axis in a**, not hardware
+depth. This is deliberate: the hardware buffer is non-linear and needs projection
+constants to invert, while linear depth in the same sample as the normal lets you
+reconstruct the world position with **one texture read and a multiply**: the ray through
+the pixel is normalised so that its forward component is exactly 1, and
+`worldPos = camPos + ray * viewZ`. Not a single inverse matrix.
 
-Попутно префасс заполняет настоящий depth-буфер, поэтому пасс затенения
-получает early-Z, и `beginScenePass()` глубину уже **не чистит**.
+Along the way the prepass fills the real depth buffer, so the shading pass gets early-Z,
+and `beginScenePass()` **no longer clears** depth.
 
-Два эффекта из одного буфера:
+Two effects from one buffer:
 
-* **AO** — horizon-based (HBAO): идём наружу по нескольким экранным
-  направлениям и следим за максимальным углом, который сэмпл поднимает над
-  касательной плоскостью. Выбран вместо полусферического сэмплера потому, что не
-  требует случайного ядра и деградирует в плавный градиент, а не в шум.
-* **Contact shadows** — короткий экранный луч к солнцу, ловит окклюдеры, которые
-  карта теней 2048² на тринадцать метров разрешить не в состоянии. Это то, что
-  ставит ступню **на** пол, а не над ним.
+* **AO** is horizon-based (HBAO): walk outwards along several screen directions and track
+  the maximum angle a sample raises above the tangent plane. Chosen over a hemisphere
+  sampler because it needs no random kernel and degrades into a smooth gradient, not into
+  noise.
+* **Contact shadows** are a short screen-space ray towards the sun that catches occluders
+  a 2048² shadow map over thirteen metres cannot resolve. This is what puts a foot **on**
+  the floor rather than above it.
 
-Три вещи, на которых легко ошибиться, и как здесь сделано:
+Three things that are easy to get wrong, and how it is done here:
 
-1. **AO множит ambient, contact — солнце.** Это разные каналы намеренно: гасить
-   прямой свет с помощью AO — классическая ошибка, от которой сцена мутнеет.
-2. **Сэмплер точечный, а не линейный.** Отфильтрованная нормаль или глубина
-   между двумя поверхностями — значение, которого нет ни на одной из них, и
-   поиск горизонта реагирует на него как на твёрдый окклюдер.
-3. **Резолв MSAA берёт сэмпл 0, а не среднее.** Усреднение силуэта дало бы
-   глубину, не принадлежащую ни переднему, ни заднему плану, а AO отвечает на
-   такую ложную глубину тёмным ореолом.
+1. **AO multiplies ambient, contact multiplies the sun.** These are different channels on
+   purpose: dimming direct light with AO is a classic mistake that turns the scene muddy.
+2. **The sampler is point, not linear.** A filtered normal or depth between two surfaces
+   is a value that exists on neither of them, and the horizon search reacts to it as to a
+   solid occluder.
+3. **The MSAA resolve takes sample 0, not the average.** Averaging a silhouette would
+   give a depth belonging to neither foreground nor background, and AO answers such a
+   false depth with a dark halo.
 
-Когда AO выключен, буфер **чистится в белый**, а не подменяется текстурой 1×1.
-Экономия на 1×1 выглядит очевидной и является ловушкой: шейдер читает буфер
-через `Load()`, который за пределами текстуры возвращает ноль, а не зажимает
-координату — то есть все пиксели, кроме одного, оказались бы полностью
-затенёнными. Именно так это и выглядело, пока не починил.
+When AO is off, the buffer is **cleared to white** rather than replaced with a 1×1
+texture. The saving from 1×1 looks obvious and is a trap: the shader reads the buffer
+through `Load()`, which returns zero outside the texture instead of clamping the
+coordinate, so every pixel but one would be fully occluded. That is exactly how it looked
+until I fixed it.
 
-Настройки — `AOSettings` в `src/render/SSAO.h`.
+The settings are `AOSettings` in `src/render/SSAO.h`.
 
-## Временное сглаживание (TAA)
+## Temporal anti-aliasing (TAA)
 
-Проекция каждый кадр сдвигается на доли пикселя, и кадры усредняются — за
-несколько кадров пиксель оказывается просеян по всей своей площади. Смещение
-берётся из последовательности Халтона (основания 2 и 3, период 8): любой её
-префикс уже разложен по пикселю равномерно, поэтому среднее непредвзято и после
-четырёх кадров, а не только в конце полного цикла. Регулярная сетка ползла бы.
+The projection is shifted by fractions of a pixel every frame, and the frames are
+averaged: over a few frames the pixel ends up sifted over its whole area. The offset
+comes from the Halton sequence (bases 2 and 3, period 8): any prefix of it is already
+spread evenly over the pixel, so the average is unbiased after four frames too, not only
+at the end of the full cycle. A regular grid would crawl.
 
-Джиттер вставляется **в `setFrameConstants`**, как сдвиг в clip space, — чтобы
-основной проход и depth prepass были смещены одинаково и не расходились в том,
-что где лежит. Теневые проходы проецируются своими матрицами и намеренно не
-трогаются: карта теней фильтруется в собственном пространстве, и джиттер там
-только заставит её края ползать. Соглашение строчных векторов, так что это
-«viewProj, а затем сдвиг», и сдвиг умножается на w — именно поэтому он равен
-постоянному числу пикселей, а не уменьшается с расстоянием.
+The jitter is inserted **in `setFrameConstants`**, as a shift in clip space, so that the
+main pass and the depth prepass are offset identically and do not disagree about what
+lies where. Shadow passes project with their own matrices and are deliberately left
+alone: the shadow map is filtered in its own space, and jitter there would only make its
+edges crawl. The convention is row vectors, so it is "viewProj, then the shift", and the
+shift is multiplied by w, which is exactly why it equals a constant number of pixels and
+does not shrink with distance.
 
-Сам резолв стоит **перед** линзовыми эффектами, не после. История должна быть
-историей СЦЕНЫ: если накапливать после DOF, размытие складывается из кадра в
-кадр, потому что каждый кадр размывает уже размытое предыдущим.
+The resolve itself sits **before** the lens effects, not after. The history must be the
+history of the SCENE: if you accumulate after DOF, the blur compounds from frame to
+frame, because each frame blurs what the previous one already blurred.
 
-Что делает его сносным, а не «мыльным»:
+What makes it tolerable rather than "soapy":
 
-* **Отсечение по дисперсии, а не по min/max.** Крайние значения девяти сэмплов
-  задают коробку заметно больше, чем набор реально присутствующих цветов, и
-  через такую коробку проходят призраки; а на почти неподвижном силуэте
-  получается обратная беда — один странный сосед расширяет коробку, и история
-  перестаёт корректироваться вовсе. Среднее плюс-минус ~одно стандартное
-  отклонение описывает ту же окрестность гораздо плотнее.
-* **Clip, а не clamp.** Двигать историю по прямой к текущему цвету — значит
-  сохранить её оттенок; зажимать каналы поодиночке — выдумать цвет, которого не
-  было ни в одном кадре, что на цветной лампе читается как кайма.
-* **YCoCg.** Коробка выровнена по осям, а в RGB такая коробка плохо описывает
-  набор цветов окрестности. В YCoCg основную изменчивость несёт ось яркости, и
-  коробка ложится по ней.
-* **Catmull-Rom при чтении истории.** Билинейная выборка — и есть причина, по
-  которой TAA обычно ругают за мыло: каждый кадр историю пересэмплируют с
-  дробным сдвигом и чуть размывают, и это размытие накапливается. Пять
-  билинейных отсчётов вместо девяти — стандартный приём.
-* **Вес по обратной яркости (Karis).** Иначе один очень яркий сэмпл истории
-  доминирует в среднем и мерцает: арифметическое среднее HDR-значений — не то,
-  что усредняет глаз, и одна «светлячок»-точка переживает восемь кадров.
-* **Первый кадр после сброса идёт с нулевым feedback.** История из чёрного — это
-  не «нет истории», а тёмный кадр, который потом секунду выцветает. `F9`
-  (телепорт) сбрасывает её же.
+* **Clipping by variance, not by min/max.** The extreme values of nine samples give a box
+  noticeably larger than the set of colours actually present, and ghosts pass through
+  such a box; and on an almost still silhouette you get the opposite trouble: one odd
+  neighbour widens the box, and the history stops being corrected at all. The mean plus
+  or minus ~one standard deviation describes the same neighbourhood much more tightly.
+* **Clip, not clamp.** Moving the history along a straight line towards the current
+  colour keeps its hue; clamping the channels one by one invents a colour that was in no
+  frame, which on a coloured lamp reads as fringing.
+* **YCoCg.** The box is axis-aligned, and in RGB such a box describes the neighbourhood's
+  colour set poorly. In YCoCg the luma axis carries most of the variation, and the box
+  lies along it.
+* **Catmull-Rom when reading the history.** Bilinear sampling is the reason TAA is
+  usually blamed for softness: every frame the history is resampled with a fractional
+  shift and blurred a little, and that blur accumulates. Five bilinear samples instead of
+  nine is the standard trick.
+* **Inverse luminance weighting (Karis).** Otherwise one very bright history sample
+  dominates the average and flickers: the arithmetic mean of HDR values is not what the
+  eye averages, and one "firefly" dot survives eight frames.
+* **The first frame after a reset goes with zero feedback.** A history of black is not
+  "no history" but a dark frame that then takes a second to fade out. `F9` (teleport)
+  resets it too.
 
-Скоростей объектов в движке нет, поэтому репроекция знает только о камере, а
-движущийся персонаж спасается отсечением по окрестности. Это честно для камеры,
-облетающей героя, и это же — граница: per-object velocity остаётся следующим
-шагом, и он же чинит motion blur, который сегодня тоже умеет только камеру.
+There are no object velocities in the engine, so reprojection knows only about the camera,
+and a moving character is saved by neighbourhood clipping. That is honest for a camera
+flying round the hero, and it is also the limit: per-object velocity remains the next
+step, and it will also fix motion blur, which today likewise handles only the camera.
 
-### Сколько это даёт
+### How much this gives
 
-Замерено на силуэте персонажа (сумма вторых разностей яркости по вертикали —
-лесенка даёт много, гладкий край почти ничего), кадр `-night -clear -shot 3.0`:
+Measured on the character's silhouette (sum of second differences of luminance along the
+vertical: a staircase gives a lot, a smooth edge almost nothing), frame
+`-night -clear -shot 3.0`:
 
-| | «лесенка» |
+| | "staircase" |
 |---|---|
-| без сглаживания | 4.51 |
+| no anti-aliasing | 4.51 |
 | 4×MSAA | 4.36 |
-| только TAA | 4.00 |
+| TAA only | 4.00 |
 | 4×MSAA + TAA | 3.95 |
 
-То есть **TAA в одиночку делает втрое больше, чем 4×MSAA**, и это ожидаемо: MSAA
-сглаживает края геометрии и слеп к блику, ползущему по мокрому бордюру, потому
-что тот целиком внутри одного треугольника.
+That is, **TAA on its own does three times more than 4×MSAA**, and this is expected: MSAA
+smooths geometry edges and is blind to a highlight crawling along a wet kerb, because
+that is entirely inside one triangle.
 
-По цене (`-novsync`, ночь, ясно): 4×MSAA без TAA — 748 fps, 4×MSAA + TAA — 610,
-без MSAA + TAA — 618. То есть TAA стоит около 0.3 мс, а снятие MSAA не окупается:
-на этой сцене всё упирается в процессор задолго до видеокарты, так что MSAA почти
-бесплатен. Поэтому по умолчанию оставлены оба. `-msaa <n>` ограничивает
-мультисэмплинг, `-msaa 1` снимает его совсем; `Y` и `-notaa` выключают TAA.
+In cost (`-novsync`, night, clear): 4×MSAA without TAA 748 fps, 4×MSAA + TAA 610, no
+MSAA + TAA 618. So TAA costs about 0.3 ms, and removing MSAA does not pay off: on this
+scene everything is bound by the CPU long before the GPU, so MSAA is almost free. That is
+why both are left on by default. `-msaa <n>` limits multisampling, `-msaa 1` removes it
+entirely; `Y` and `-notaa` switch TAA off.
 
-## HDR-бэкенд (`src/render/PostFX.*`, `shaders/post.hlsl`)
+## HDR backend (`src/render/PostFX.*`, `shaders/post.hlsl`)
 
-Сцена рисуется **не в бэкбуфер**, а в `R16G16B16A16_FLOAT` с линейной радиансой,
-которая нигде не клампится: диск солнца сидит на 60, и это нормально. Дальше
-цепочка:
+The scene is drawn **not into the backbuffer** but into `R16G16B16A16_FLOAT` with linear
+radiance that is clamped nowhere: the sun disc sits at 60, and that is fine. Then comes
+the chain:
 
 ```
-MSAA resolve → замер яркости → адаптация глаза → bloom → тонмаппинг → sRGB
+MSAA resolve → luminance metering → eye adaptation → bloom → tonemapping → sRGB
 ```
 
-Отсюда два следствия, которые легко упустить. Первое: **ни один шейдер сцены
-больше не тонмапит** — они выдают свет, а не пиксели; `tonemap()` из
-`common.hlsli` удалён намеренно. Второе: sRGB-кодирование в самом конце —
-единственная гамма во всём движке, поэтому вся арифметика освещения наконец
-идёт в линейном пространстве, где сложить два источника действительно значит
-сложить два источника.
+Two consequences follow that are easy to miss. First: **no scene shader tonemaps any
+more**: they output light, not pixels; `tonemap()` from `common.hlsli` was removed on
+purpose. Second: the sRGB encoding at the very end is the only gamma in the whole engine,
+so all the lighting arithmetic finally happens in linear space, where adding two light
+sources really means adding two light sources.
 
-* **MSAA переехал на HDR-цель**, swap chain теперь одно-сэмпловый: резолвить
-  после тонмаппинга значило бы выбросить тот самый диапазон, ради которого всё
-  и делалось. Резолв — свой, с весом `1/(1+luma)`: при обычном усреднении один
-  пересвеченный сэмпл утаскивает весь пиксель в белое и сглаживание этого края
-  пропадает.
-* **Замер** — лог-яркость в пирамиду 256², усреднённую `GenerateMips`. Среднее
-  логарифмов — это среднее геометрическое, то самое, которое не даёт одной лампе
-  решать экспозицию всей комнаты.
-* **Адаптация** считается в логарифме и пинг-понгается через текстуру 1×1,
-  поэтому один стоп проходится за одно и то же время в тёмной и в светлой сцене.
-  Вверх быстрее, вниз медленнее — как глаз.
-* **Экспозиция** ставит замеренное среднее на `middleGrey` = фотографические
-  `0.18`. Это стало правильным значением по умолчанию только с приходом PBR:
-  при диффузе с 1/π и настоящем BRDF связь между радиансой сцены и корректно
-  экспонированным кадром — та же, что у камеры. До этого стояло 0.5.
-* **Bloom** — пирамида на 6 уровней, вниз 13-тапами Jimenez с Karis-усреднением
-  (без него однопиксельный блик доживает до самого низа и мерцает жирной
-  кляксой), вверх — 3×3 tent с аддитивным блендом. Порог берётся **после**
-  экспозиции, то есть измеряется в стопах над белым на экране, а не в сырой
-  радиансе — иначе одна и та же настройка значила бы разное при разном свете.
-* **ACES** (фит Стивена Хилла) взят не ради плеча, а ради цветового пути: яркие
-  насыщенные цвета уходят в белое как плёнка, а не клиппятся по одному каналу,
-  превращаясь в неон.
-* **Дизеринг** треугольным шумом на выходе — в тёмной части кривой соседние
-  8-битные коды расходятся достаточно, чтобы полосить.
+* **MSAA moved to the HDR target**, the swap chain is now single-sample: resolving after
+  tonemapping would mean throwing away the very range all this was done for. The resolve
+  is our own, weighted by `1/(1+luma)`: with plain averaging one blown-out sample drags
+  the whole pixel to white and the anti-aliasing of that edge is lost.
+* **Metering** is log luminance into a 256² pyramid averaged by `GenerateMips`. The mean
+  of logarithms is the geometric mean, the very one that stops a single lamp deciding the
+  exposure of the whole room.
+* **Adaptation** is computed in logarithm and ping-ponged through a 1×1 texture, so one
+  stop takes the same time in a dark scene and in a bright one. Faster upwards, slower
+  downwards, like the eye.
+* **Exposure** puts the metered average at `middleGrey` = the photographic `0.18`. This
+  became the correct default only with the arrival of PBR: with diffuse at 1/π and a real
+  BRDF, the relation between scene radiance and a correctly exposed frame is the same as
+  for a camera. Before that it was 0.5.
+* **Bloom** is a 6-level pyramid, down with the 13-tap Jimenez filter with Karis
+  averaging (without it a single-pixel highlight survives to the very bottom and flickers
+  as a fat blob), up with a 3×3 tent and additive blending. The threshold is taken
+  **after** exposure, that is, measured in stops above white on screen, not in raw
+  radiance; otherwise the same setting would mean different things under different light.
+* **ACES** (Stephen Hill's fit) was taken not for the shoulder but for the colour path:
+  bright saturated colours go to white like film rather than clipping one channel at a
+  time and turning into neon.
+* **Dithering** with triangular noise on output: in the dark part of the curve adjacent
+  8-bit codes are far enough apart to band.
 
-Все настройки — `PostSettings` в `src/render/PostFX.h`.
+All the settings are `PostSettings` in `src/render/PostFX.h`.
 
-Известное ограничение: отладочные линии и трассеры рисуются **до** пост-обработки,
-то есть проходят через экспозицию и тонмаппинг вместе со сценой. Трассерам это
-на пользу (они блумят), отладочному оверлею — не очень: в очень тёмной сцене он
-становится ярче. Тот самый «отдельный LDR-проход после `present`» теперь есть —
-его занимает dev-панель (ниже), и при желании через него же можно пустить линии.
+A known limitation: debug lines and tracers are drawn **before** post-processing, that
+is, they go through exposure and tonemapping together with the scene. This suits the
+tracers (they bloom), but not so much the debug overlay: in a very dark scene it gets
+brighter. That "separate LDR pass after `present`" now exists: the dev panel (below)
+occupies it, and the lines could be sent through it too if wanted.
 
-## Dev-панель (`src/render/DevUI.*`, `src/game/DevPanel.*`)
+## Dev panel (`src/render/DevUI.*`, `src/game/DevPanel.*`)
 
-Открывается клавишей `` ` `` (или флагом `-dev`, иначе её не поймать в скриншот;
-`-dev 3` сразу открывает четвёртую вкладку). Пять вкладок — **Погода, Время,
-Мир, Рендер, Отладка** — мышью и стрелками, прямо в кадре. Панель таскается за
-заголовок, чтобы не закрывала то, на что смотришь.
+Opened with the `` ` `` key (or the `-dev` flag, otherwise you cannot catch it in a
+screenshot; `-dev 3` opens the fourth tab at once). Five tabs, **Weather, Time, World,
+Render, Debug**, with mouse and arrows, right in the frame. The panel is dragged by its
+title so that it does not cover what you are looking at.
 
-Всё это и раньше висело на клавишах: `K` листал погоду, запятая крутила часы,
-восемь функциональных клавиш переключали восемь флагов рендера. Панель добавляет
-не власть, а **видимость**: какой пресет стоит сейчас, докуда дошёл переход,
-включена ли авто-экспозиция, куда дует ветер. Хоткей об этом не говорит ничего,
-а в заголовок окна нельзя ткнуть.
+All of this hung on keys before too: `K` cycled the weather, the comma wound the clock,
+eight function keys toggled eight render flags. What the panel adds is not power but
+**visibility**: which preset is set now, how far the transition has got, whether
+auto-exposure is on, where the wind is blowing. A hotkey says nothing about that, and you
+cannot poke a finger at the window title.
 
-### Куда она рисуется
+### Where it is drawn
 
-В **бэкбуфер, после тонмаппинга и перед `Present`** — через хук
-`Renderer::setOverlay(fn, user)`, один указатель на функцию; рендер не знает,
-что за ним стоит. Это принципиально: панель не часть сцены, её не должно
-экспонировать, блумить, размывать глубиной резкости и размазывать TAA. Цвета в
-ней — прямой sRGB, они попадают в кадр как есть. И **в скриншот F12 она
-попадает**, потому что скриншот читается из того же бэкбуфера.
+Into the **backbuffer, after tonemapping and before `Present`**, through the hook
+`Renderer::setOverlay(fn, user)`, a single function pointer; the renderer does not know
+what is behind it. This matters in principle: the panel is not part of the scene and must
+not be exposed, bloomed, blurred by depth of field or smeared by TAA. Its colours are
+straight sRGB and go into the frame as they are. And **it does appear in the F12
+screenshot**, because the screenshot is read from the same backbuffer.
 
-### Шрифт
+### Font
 
-Атлас растеризует GDI — один раз, при старте, в DIB: `Consolas` нужного кегля,
-белым по чёрному, `ANTIALIASED_QUALITY`, затем любой канал берётся как покрытие
-и заливается в `R8_UNORM`. Самодельный битмап-шрифт был бы таблицей магических
-чисел на одну только латиницу; здесь это тридцать строк, настоящая гарнитура в
-DPI монитора, и **кириллица идёт в комплекте** (в атласе ASCII, `°`, `•` и весь
-блок `А`…`ё`, 164 глифа в сетке 16×11).
+The atlas is rasterised by GDI, once, at startup, into a DIB: `Consolas` at the required
+size, white on black, `ANTIALIASED_QUALITY`, then any channel is taken as coverage and
+uploaded into `R8_UNORM`. A home-made bitmap font would be a table of magic numbers for
+the Latin alphabet alone; here it is thirty lines, a real typeface at the monitor's DPI,
+and **Cyrillic comes included** (the atlas has ASCII, `°`, `•` and the whole `А`…`ё`
+block, 164 glyphs in a 16×11 grid).
 
-В последних четырёх строках атласа лежит блок чистого белого: **прямоугольник —
-это тот же квад, только с UV в этот блок**. Поэтому вся панель — один вызов
-отрисовки с одной настройкой состояния. Сэмплер точечный: глифы рисуются ровно
-того размера, каким растеризованы, фильтр только размазал бы сглаживание GDI.
+In the last four rows of the atlas lies a block of pure white: **a rectangle is the same
+quad, only with UVs into that block**. So the whole panel is one draw call with one state
+setup. The sampler is point: glyphs are drawn at exactly the size they were rasterised,
+and filtering would only smear GDI's anti-aliasing.
 
-Строки — **широкие везде** (`const wchar_t*`). Узкий литерал в UTF-8 исходнике
-компилятор переводит в кодировку исполнения, а это системная кодовая страница,
-то есть кириллица в `const char*` зависит от настройки сборки. UTF-16 — нет.
+Strings are **wide everywhere** (`const wchar_t*`). The compiler converts a narrow
+literal in a UTF-8 source into the execution charset, which is the system code page, so
+Cyrillic in `const char*` depends on the build settings. UTF-16 does not.
 
 ### Immediate mode
 
-Ретейна нет: каждый кадр вызывающая сторона говорит, что хочет видеть, виджет
-читает мышь и клавиатуру, **пишет прямо в ту переменную, которую ему дали**, и
-выкладывает свои вершины. Никакой теневой копии — поэтому значение, изменённое
-старым хоткеем, видно в панели тем же кадром, а не «когда-нибудь синхронизуется».
+There is no retained state: every frame the caller says what it wants to see, the widget
+reads the mouse and keyboard, **writes straight into the variable it was given**, and
+lays out its vertices. There is no shadow copy, so a value changed by an old hotkey is
+visible in the panel the same frame, not "synced some day".
 
-Фон панели нельзя выдать, пока не выложена последняя строка, поэтому он
-эмитится плейсхолдером, а `endPanel()` вписывает углы в уже готовые вершины.
-Дешевле, чем раскладывать панель дважды, и не требует второго вызова отрисовки.
+The panel background cannot be emitted until the last row has been laid out, so it is
+emitted as a placeholder, and `endPanel()` writes the corners into the already finished
+vertices. Cheaper than laying out the panel twice, and needs no second draw call.
 
-Страницы — **вкладки, одна за раз**. Не из любви к вкладкам: пять развёрнутых
-разделов вдвое выше окна, а строка, до которой надо доскроллить за нижний край,
-— это строка, которую не найдут. Панель высотой со свою самую длинную страницу,
-а не с их сумму. `section()` со сворачиванием тоже остался — он для вложенных
-групп внутри страницы.
+Pages are **tabs, one at a time**. Not out of love for tabs: five expanded sections are
+twice the height of the window, and a row you have to scroll past the bottom edge to
+reach is a row nobody will find. The panel is as tall as its longest page, not as their
+sum. The collapsible `section()` also stayed: it is for nested groups inside a page.
 
-Заголовок — ручка перетаскивания, поэтому позиция панели передаётся
-**указателями** (`beginPanel(title, &x, &y, w)`): панель двигается, записывая в
-переменные вызывающей стороны, и остаётся там, куда её утащили. Ручка
-специально **не виджет** — её нет в порядке обхода клавиатурой, потому что
-никто не «переходит стрелками» на край окна. При перетаскивании позиция
-зажимается так, чтобы полоска заголовка всегда оставалась на экране: уехавшую
-за край панель было бы нечем вернуть.
+The title is the drag handle, so the panel position is passed **by pointer**
+(`beginPanel(title, &x, &y, w)`): the panel moves by writing into the caller's variables
+and stays where it was dragged. The handle is deliberately **not a widget**: it is not in
+the keyboard traversal order, because nobody "arrows over" to the edge of a window. While
+dragging, the position is clamped so that the title strip always stays on screen: there
+would be no way to get back a panel that had gone past the edge.
 
-График (`plot`) — тоже не виджет: он рисует кольцевой буфер и не берёт ввод.
-Кольцо разворачивается от головы, поэтому старое всегда слева; столбик выше
-шкалы красится в цвет предупреждения, а поперёк графика рисуется линия бюджета.
-Вопрос, на который отвечает график кадра, — не «сколько миллисекунд», а «уложились
-или нет», и без линии 16.7 мс он на него не отвечает.
+The graph (`plot`) is not a widget either: it draws a ring buffer and takes no input. The
+ring is unrolled from the head, so the old data is always on the left; a bar above the
+scale is painted in the warning colour, and a budget line is drawn across the graph. The
+question a frame graph answers is not "how many milliseconds" but "did we fit or not",
+and without the 16.7 ms line it does not answer it.
 
-Строка с хоткеем показывает его сама (`keyHint`): подсказка ставится в правый
-край колонки подписи, где ничего не рисуется. Панель, которая прячет клавиши,
-отучает ими пользоваться — а клавиша быстрее панели.
+A row with a hotkey shows it itself (`keyHint`): the hint is placed at the right edge of
+the label column, where nothing is drawn. A panel that hides the keys trains you out of
+using them, and a key is faster than a panel.
 
-### Мышь
+### Mouse
 
-Панель забирает курсор: `Window::setClickToCapture(false)` на время, пока она
-открыта, иначе первый клик по чекбоксу уходил бы на захват мыши камерой. Игровой
-ввод от этого не страдает — стрельба и удары и так висят на `mouseCaptured()`.
-Колесо, пока панель открыта, принадлежит ей (подкрутить слайдер под курсором),
-а не зуму камеры. `Esc` сначала закрывает панель и только потом означает
-«отпустить мышь» и «выйти».
+The panel takes the cursor: `Window::setClickToCapture(false)` for as long as it is open,
+otherwise the first click on a checkbox would go to the camera capturing the mouse. Game
+input does not suffer: shooting and punching hang on `mouseCaptured()` anyway. The wheel,
+while the panel is open, belongs to it (nudging the slider under the cursor), not to
+camera zoom. `Esc` first closes the panel and only then means "release the mouse" and
+"quit".
 
-### Что на ней есть
+### What is on it
 
-| вкладка | что крутится |
+| tab | what can be turned |
 |---|---|
-| Погода | пресет (все восемь) `K` и четыре быстрые кнопки, авто-цикл `L`, сдвиг температуры, направление и множитель ветра, **скорость накопления** (за сколько набегают лужи и сугробы), кнопка «молния сейчас»; показания: температура, ядро и кожа тела, огонь (клетки и жар), ветер, осадки мм/ч, влага и плёнка воды, снег, сцепление, частицы |
-| Время | час (шаг — минута, подпись `чч:мм`) `, .`, рассвет/полдень/закат/ночь, ход часов `N` и его скорость («сутки за N секунд»), высота солнца и в каком из трёх режимов света кадр |
-| Мир | починить машину и ограждения `G`, сменить машину `V`, демо-автопилот `T`, граф дорог `F3`; показания: трафик (машин, км/ч, стоят, битые), люди, обломки, море (Hs, состояние, уровень, брызги) |
-| Рендер | bloom `F6` и его сила, TAA `Y`, SSR `F10`, AO `F4`, DOF, смаз движения и его сила, тени точечных ламп `F11`, wireframe `F2`, тонмаппер `F8`, авто-экспозиция `F7` и поправка `[ ]`, контраст, насыщенность, зерно; показания: экспозиция, замер, MSAA, пересборки окружения |
-| Отладка | **график времени кадра** с линией 16.7 мс, скелет `F1`, IK-оверлей `F3`, демо `T`; кнопки «Сброс» `F9`, «Кадр» `F12`, «Шейдеры» `F5`; худший кадр в кольце, fps, люди и машины |
+| Weather | preset (all eight) `K` and four quick buttons, auto cycle `L`, temperature offset, wind direction and multiplier, **accumulation speed** (how long puddles and snowdrifts take to build up), a "lightning now" button; readouts: temperature, body core and skin, fire (cells and heat), wind, precipitation mm/h, moisture and water film, snow, grip, particles |
+| Time | hour (step of one minute, label `hh:mm`) `, .`, dawn/noon/sunset/night, running clock `N` and its speed ("a day in N seconds"), sun height and which of the three light modes the frame is in |
+| World | repair car and barriers `G`, change car `V`, demo autopilot `T`, road graph `F3`; readouts: traffic (cars, km/h, stopped, wrecked), people, debris, sea (Hs, state, level, spray) |
+| Render | bloom `F6` and its strength, TAA `Y`, SSR `F10`, AO `F4`, DOF, motion blur and its strength, point lamp shadows `F11`, wireframe `F2`, tonemapper `F8`, auto exposure `F7` and compensation `[ ]`, contrast, saturation, grain; readouts: exposure, metering, MSAA, environment rebuilds |
+| Debug | **frame time graph** with a 16.7 ms line, skeleton `F1`, IK overlay `F3`, demo `T`; buttons "Reset" `F9`, "Frame" `F12`, "Shaders" `F5`; worst frame in the ring, fps, people and cars |
 
-Панель ничего не делает сама: сброс, скриншот, перекомпиляция шейдеров, ремонт
-машины и смена машины — она только **просит** их флагом в `DevBindings`, а
-выполняет приложение ровно там же, где обрабатывает `F9`, `F12`, `F5`, `G` и
-`V`. Иначе поведение кнопки и поведение клавиши разъедутся — и панель, которая
-сама пересоздаёт персонажа из середины отрисовки, дотягивается до всего
-приложения. По той же причине трафик и обломки приходят на панель **числами**, а
-не указателями на свои движки: чтобы напечатать, сколько машин на дороге, не
-нужно включать модуль трафика.
+The panel does nothing by itself: reset, screenshot, shader recompile, car repair and car
+change it only **requests** with a flag in `DevBindings`, and the application carries
+them out in exactly the same place where it handles `F9`, `F12`, `F5`, `G` and `V`.
+Otherwise the behaviour of the button and of the key would drift apart, and a panel that
+recreates the character itself from the middle of drawing reaches into the whole
+application. For the same reason traffic and debris arrive at the panel as **numbers**,
+not as pointers to their engines: printing how many cars are on the road does not require
+including the traffic module.
 
-График кадра пишется **всегда**, открыта панель или нет: провал, который
-начинает записываться только после открытия панели, — это провал, за которым
-уже не вернуться.
+The frame graph is **always** recorded, whether the panel is open or not: a hitch that
+starts being recorded only after the panel is opened is a hitch you can no longer go back
+for.
 
-### Тест
+### Test
 
 ```
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\devui_panel.cpp
@@ -2866,45 +2828,45 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\devui_panel
    /Fobuild\tobj\ /Fe:build\devui_panel.exe user32.lib gdi32.lib
 ```
 
-Устройство не создаётся вообще: `DevUI::initHeadless()` выдаёт метрики и больше
-ничего, ни одна строка теста не доходит до GPU. Проверяется класс ошибок,
-которого не видно на скриншоте: **строка рисуется там, а попадание считает
-здесь**. Immediate-mode виджет раскладывает себя и проверяет попадание в одном
-и том же вызове — поэтому промах на строку так легко сделать и так трудно
-заметить: панель выглядит идеально, а переключается чекбокс этажом выше.
+No device is created at all: `DevUI::initHeadless()` supplies the metrics and nothing
+else, and not a single line of the test reaches the GPU. What is checked is a class of
+errors a screenshot does not show: **the row is drawn there, and the hit is computed
+here**. An immediate-mode widget lays itself out and tests the hit in one and the same
+call, which is why being off by a row is so easy to do and so hard to notice: the panel
+looks perfect, and the checkbox one row up gets toggled.
 
-Каждая проверка целится синтетическим кликом в тот прямоугольник, который
-раскладка сама вернула кадром раньше (`DevUI::lastRow()`) — ровно как человек:
-увидел, ткнул. Отдельно проверяются перетаскивание слайдера (значение должно
-следовать за курсором и за пределами строки), стрелки `<` `>` с заворотом,
-независимость кнопок в ряду, что удержание — не второе нажатие, навигация
-клавиатурой, сворачивание раздела (строки внутри перестают существовать, панель
-становится ниже), вкладки (страница, которой нет, не кликается; график не
-занимает места в порядке обхода), перетаскивание панели за заголовок вместе с
-зажимом у края экрана и `wantsMouse()` — знает ли приложение, что клик уже чужой.
+Each check aims a synthetic click at the rectangle the layout itself returned a frame
+earlier (`DevUI::lastRow()`), exactly like a person: saw it, poked it. Checked
+separately: dragging a slider (the value must follow the cursor outside the row as well),
+the `<` `>` arrows with wrap-around, independence of buttons in a row, that holding is
+not a second press, keyboard navigation, collapsing a section (the rows inside cease to
+exist, the panel gets shorter), tabs (a page that is not there cannot be clicked; the
+graph takes no place in the traversal order), dragging the panel by its title together
+with clamping at the screen edge, and `wantsMouse()`: whether the application knows that
+the click is already taken.
 
-## Рендер
+## Renderer
 
-* swap chain одно-сэмпловый, 4x MSAA на HDR-цели (с откатом на 1x, если драйвер
-  не даёт);
-* тени: 4 каскада 2048², подгонка по сфере, привязка к текселям, смещение по
-  нормали и PCSS — подробности в разделе «Каскадные тени»;
-* скининг на GPU: палитра из 96 матриц `invBind * boneWorld`, 4 веса на вершину
-  (индексы `R8G8B8A8_UINT`, веса `R8G8B8A8_UNORM`), плюс материал тем же
-  `R8G8B8A8_UNORM`, метрические UV и тангент `R8G8B8A8_SNORM` — вершина 60 байт;
-* небо — полноэкранный треугольник из `SV_VertexID`, луч восстанавливается из
-  базиса камеры;
-* земля — процедурная сетка с антиалиасингом через `fwidth` и затуханием по
-  дальности;
-* отладочный рендер линий с динамическим буфером.
+* the swap chain is single-sample, 4x MSAA on the HDR target (falling back to 1x if the
+  driver does not provide it);
+* shadows: 4 cascades of 2048², sphere fitting, texel snapping, normal offset and PCSS;
+  details in the section "Cascaded shadows";
+* skinning on the GPU: a palette of 96 `invBind * boneWorld` matrices, 4 weights per
+  vertex (indices `R8G8B8A8_UINT`, weights `R8G8B8A8_UNORM`), plus the material in the
+  same `R8G8B8A8_UNORM`, metric UVs and a `R8G8B8A8_SNORM` tangent: a vertex is 60 bytes;
+* the sky is a fullscreen triangle from `SV_VertexID`, the ray is reconstructed from the
+  camera basis;
+* the ground is a procedural grid with anti-aliasing through `fwidth` and distance fade;
+* debug line rendering with a dynamic buffer.
 
-### Тест обхода (`tests/winding.cpp`)
+### Winding test (`tests/winding.cpp`)
 
-Строит ящик, землю, человека, восемь зверей и семь машин (кузов, панели, стёкла,
-фары, хром, колесо, руль), режет каждую сетку на куски по сварке позиций и для
-каждого куска меряет, куда он смотрит от своего центра: по обходу и по нормалям.
-Кусок, у которого нормали смотрят внутрь, вывернут при любой загрузке. Допуск у
-человека 3 куска: внутренние слои ушей и нижняя губа честно смотрят к своему центру.
+Builds a box, the ground, a person, eight animals and seven cars (body, panels, glass,
+headlights, chrome, wheel, steering wheel), cuts every mesh into pieces by welding
+positions, and for each piece measures where it faces from its own centre: by winding and
+by normals. A piece whose normals face inwards is inside out under any loading. The
+allowance for a person is 3 pieces: the inner layers of the ears and the lower lip
+honestly face their own centre.
 
 ```
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE
@@ -2920,58 +2882,61 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNIC
 build\winding.exe -v
 ```
 
-## Меш персонажа
+## Character mesh
 
-Тело **лофтится прямо по скелету** в bind-позе: каждая часть — цепочка узлов
-(позиция, ведущая кость, полуразмеры сечения, «квадратность» суперэллипса).
-Кольца между двумя узлами смешивают веса у сустава — именно поэтому колени и
-локти гнутся, а не схлопываются. Обувь — та же процедура с сечением, близким к
-прямоугольному. Нормали пересчитываются по готовой геометрии.
+The body is **lofted straight along the skeleton** in the bind pose: each part is a chain
+of nodes (position, driving bone, cross-section half sizes, superellipse "squareness").
+The rings between two nodes blend the weights at the joint, which is exactly why knees
+and elbows bend rather than collapse. The shoes are the same procedure with a
+near-rectangular cross-section. The normals are recomputed from the finished geometry.
 
-## Боец (`src/game/Soldier.*`, `src/anim/WeaponHold.*`, `forge/recipes/person/soldier.cpp`)
+## Soldier (`src/game/Soldier.*`, `src/anim/WeaponHold.*`, `forge/recipes/person/soldier.cpp`)
 
-Игрок — смоделированный боец с собственной развёрткой, а не лофт. Сетка сделана
-на том же риге (26 костей, bind-поза, 1.79 м), поэтому берёт ту же палитру костей:
-походка, машина, падение и плавание ведут её, не зная, что она другая. Толпа и
-сетевые игроки по-прежнему лофт. Файлы лежат в `assets/character/soldier`:
-`soldier.mesh` (три LOD тела и автомата), `body/` 4096 и `rifle/` 2048. Нет
-файлов или другая сборка `SkinVertex` — рисуется прежнее тело, игра не падает.
+The player is a modelled soldier with its own unwrap, not a loft. The mesh is made on the
+same rig (26 bones, bind pose, 1.79 m), so it takes the same bone palette: gait, car,
+falling and swimming drive it without knowing it is different. The crowd and network
+players are still lofts. The files are in `assets/character/soldier`: `soldier.mesh`
+(three LODs of the body and the rifle), `body/` 4096 and `rifle/` 2048. If there are no
+files, or the `SkinVertex` build differs, the old body is drawn and the game does not
+crash.
 
-Что важно знать, если это трогать:
+What matters to know if you touch it:
 
-* **Уникальная развёртка — это отрицательный `tilesPerMetre`.** Тогда шейдеры
-  берут `applyUniqueSurface`: UV не масштабируется, цвет заменяется, мип ограничен
-  там, где соседние куски атласа начали бы смешиваться. В `ground.hlsl` обычный
-  путь умножает UV на длину int8-тангенса; для атласа это сдвиг на десяток текселей.
-* **LOD.** Prepass и сцена обязаны рисовать одну сетку: сцена проверяет глубину,
-  которую записал prepass. Тени всегда берут самую грубую. Отличить проходы можно
-  по `Renderer::inDepthPrepass()`. Уровни: 296 / 94 / 24 тыс. треугольников.
-* **Заливка небом** в `skinned.hlsl` для среза 100 — та же идея, что у лица: иначе
-  тёмная экипировка против солнца становится чёрным силуэтом.
+* **A unique unwrap is a negative `tilesPerMetre`.** Then the shaders take
+  `applyUniqueSurface`: UVs are not scaled, the colour is replaced, the mip is limited
+  where neighbouring atlas pieces would start to blend. In `ground.hlsl` the normal path
+  multiplies UV by the length of the int8 tangent; for an atlas that is a shift of a dozen
+  texels.
+* **LOD.** The prepass and the scene must draw the same mesh: the scene tests against the
+  depth the prepass wrote. Shadows always take the coarsest one. The passes can be told
+  apart by `Renderer::inDepthPrepass()`. Levels: 296 / 94 / 24 thousand triangles.
+* **Sky fill** in `skinned.hlsl` for slice 100 is the same idea as for the face:
+  otherwise dark gear against the sun becomes a black silhouette.
 
-**Хват.** Слой прицеливания в `Locomotion` кладёт на рукоять запястье, а без
-прицела оружие просто висело на машущей руке. `WeaponHold` работает последним,
-по готовой позе: решает, где оружие (низкая готовность, поперёк груди на спринте,
-линия прицела), и смыкает на нём обе кисти. Кисти смоделированы сжатыми вокруг
-оси Z кости, поэтому хват — это точка и ось (`WeaponGrip`). Ведёт оружие, руки
-следуют. Если левая рука не достаёт, она сначала берётся короче, и только потом
-оружие подтягивается к телу. В воде и при перелезании автомат за спиной, в падении
-остаётся в правой руке. Выстрел без прицела поднимает ствол на 0.7 с.
+**Grip.** The aiming layer in `Locomotion` puts the wrist on the pistol grip, but without
+aiming the weapon just hung on a swinging arm. `WeaponHold` runs last, on the finished
+pose: it decides where the weapon is (low ready, across the chest when sprinting, the
+line of sight) and closes both hands on it. The hands are modelled clenched around the Z
+axis of the bone, so a grip is a point and an axis (`WeaponGrip`). The weapon leads, the
+hands follow. If the left arm does not reach, it first takes hold shorter, and only then
+is the weapon drawn towards the body. In water and when climbing over, the rifle is on
+the back; when falling it stays in the right hand. A shot without aiming raises the
+barrel for 0.7 s.
 
-Модель есть только у автомата; остальные пять стволов пока прежние коробки.
+Only the rifle has a model; the other five weapons are still the old boxes.
 
-### Генератор
+### Generator
 
-Бойца делает кузница: рецепт `forge/recipes/person/soldier.cpp` на общем ядре
-`forge/core` (раздел «Кузница» ниже). `forge\build.bat soldier` собирает
-`build\forge\forge_soldier.exe`; запуск с `-hi -export` пишет `soldier.mesh` и
-карты в текущую папку, `-hi` без экспорта снимает бойца с десяти сторон в
-`sheet.png`. `node forge/cli/pack.js <откуда> <куда> <префикс>` сжимает PNG без
-потерь (`soldier_body_`, `soldier_rifle_`). Повторная выгрузка совпадает с
-файлами в `assets/character/soldier` байт в байт, вместе со сжатием. LOD
-получаются повторной сборкой с меньшей сеткой и той же укладкой атласа.
+The soldier is made by The Forge: the recipe `forge/recipes/person/soldier.cpp` on the
+shared core `forge/core` (section "The Forge" below). `forge\build.bat soldier` builds
+`build\forge\forge_soldier.exe`; running it with `-hi -export` writes `soldier.mesh` and
+the maps into the current folder, `-hi` without export shoots the soldier from ten sides
+into `sheet.png`. `node forge/cli/pack.js <from> <to> <prefix>` compresses the PNGs
+losslessly (`soldier_body_`, `soldier_rifle_`). A repeated export matches the files in
+`assets/character/soldier` byte for byte, compression included. LODs are obtained by
+building again with a smaller mesh and the same atlas packing.
 
-### Тест
+### Test
 
 ```
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\soldier_hold.cpp
@@ -2979,82 +2944,80 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\soldier_hold.cpp
    /Fobuild\tobj\ /Fe:build\soldier_hold.exe
 ```
 
-Файл сетки (веса, кости, UV, нормали против обхода) и хват: в готовности, на
-спринте и в прицеле обе кисти должны лежать на оружии ближе 4 мм при любом росте.
+The mesh file (weights, bones, UVs, normals against winding) and the grip: at the ready,
+when sprinting and when aiming both hands must lie on the weapon closer than 4 mm at any
+height.
 
-## GPU и Vulkan (`src/gpu/Vk.*`, `src/gpu/Gfx.*`)
+## GPU and Vulkan (`src/gpu/Vk.*`, `src/gpu/Gfx.*`)
 
-Графический API — только Vulkan (решение 3 декабря, пункт 7 в
-`docs/forge/PLAN.md`: низкий уровень и Linux/macOS). Direct3D 11 из кода удалён.
-`src/gpu` — единственный слой, который говорит с видеокартой. `Vk.*` — экземпляр
-и устройство, буферы, картинки, барьеры synchronization2, compute-конвейеры,
-отправка с ожиданием, замер времени по меткам. `Gfx.*` — `gpu::Device` поверх
-него, immediate-mode устройство, на котором стоит весь рендер игры
-(`Renderer`, `PostFX`, `IBL`, `SSAO`, `DevUI`), витрина и снимки кузницы.
+The only graphics API is Vulkan (decision of 3 December, item 7 in `docs/forge/PLAN.md`:
+low level and Linux/macOS). Direct3D 11 has been removed from the code. `src/gpu` is the
+only layer that talks to the graphics card. `Vk.*` is the instance and device, buffers,
+images, synchronization2 barriers, compute pipelines, submit with wait, timing by
+timestamps. `Gfx.*` is `gpu::Device` on top of it, an immediate-mode device on which the
+whole game renderer (`Renderer`, `PostFX`, `IBL`, `SSAO`, `DevUI`), the Showcase and The
+Forge's snapshots stand.
 
-* **Vulkan грузится при запуске** (`vulkan-1.dll`, `libvulkan.so.1`,
-  `libvulkan.1.dylib`), а не линкуется: сборке нужны только заголовки. Вся
-  поверхность API, которой пользуется движок, — X-список функций в `Vk.h`;
-  новая функция — одна строка в нём.
-* **Нужен Vulkan 1.3** (dynamic rendering, synchronization2, timeline
-  semaphores в ядре). На этой машине: RTX 5070, драйвер с Vulkan 1.4.
-* **Слой проверки** включается `Context::Options::validation`; каждое
-  предупреждение и ошибка считаются (`validationMessages()`), тесты требуют ноль.
-* **Шейдеры — HLSL, собираются в SPIR-V** компилятором из Vulkan SDK
-  (`dxc` из Windows SDK собран без SPIR-V):
+* **Vulkan is loaded at run time** (`vulkan-1.dll`, `libvulkan.so.1`,
+  `libvulkan.1.dylib`) rather than linked: the build needs only the headers. The whole API
+  surface the engine uses is an X-list of functions in `Vk.h`; a new function is one line
+  in it.
+* **Vulkan 1.3 is needed** (dynamic rendering, synchronization2, timeline semaphores in
+  core). On this machine: RTX 5070, a driver with Vulkan 1.4.
+* **The validation layer** is switched on by `Context::Options::validation`; every
+  warning and error is counted (`validationMessages()`), the tests require zero.
+* **Shaders are HLSL, compiled to SPIR-V** by the compiler from the Vulkan SDK (the `dxc`
+  from the Windows SDK is built without SPIR-V):
   `dxc -T cs_6_0 -E main -spirv -fspv-target-env=vulkan1.3 file.hlsl -Fo file.spv`.
-* **Vulkan SDK** 1.4.363.1 стоит в `C:\VulkanSDK\1.4.363.1` (переменная
-  `VULKAN_SDK`): заголовки, `dxc`, `glslc`, слой проверки. Игроку SDK не нужен,
-  только драйвер.
+* **Vulkan SDK** 1.4.363.1 is installed in `C:\VulkanSDK\1.4.363.1` (the `VULKAN_SDK`
+  variable): headers, `dxc`, `glslc`, the validation layer. A player does not need the
+  SDK, only a driver.
 
-### Устройство рендера (`Gfx.*`)
+### How the render device works (`Gfx.*`)
 
-Рендер пишет как раньше: ставит программу, текстуры, константы и состояние, потом
-рисует. `gpu::Device` превращает это в Vulkan 1.3 с dynamic rendering:
+The renderer writes as before: it sets the program, textures, constants and state, then
+draws. `gpu::Device` turns this into Vulkan 1.3 with dynamic rendering:
 
-* **Пайплайны строятся по требованию** из программы, формата вершин, растра,
-  смешивания, глубины и форматов целей, и кешируются. В кадре их не строится.
-* **Привязки — регистры HLSL, разложенные по трём наборам.** Набор 0 — общие
-  буферы констант `b0`, `b3`..`b11` (динамические смещения, раз на проход).
-  Набор 1 — push descriptors: текстуры `t0`..`t19` на привязках 0..19,
-  сэмплеры `s0`..`s5` на 20..25. Набор 2 — то, что меняется на каждом вызове:
-  объект `b1` и кости `b2`. Аргументы dxc для этого — `gpu::shaderArgs()`,
-  те же в `CMakeLists.txt`.
-* **Константы** пишутся в кольцевой буфер кадра, вызов получает только смещение.
-* **Быстрый путь вызова.** Если с прошлого вызова не менялись программа,
-  текстуры и состояние, устройство не ищет заново ни пайплайн, ни дескрипторы:
-  только новые смещения набора 2 и сам draw. Город — около 13 тысяч вызовов в
-  кадре, и именно это решает, быстрее ли кадр, чем на D3D11.
-* **Соглашения D3D сохранены** (`-fvk-use-dx-position-w`, вьюпорт с отрицательной
-  высотой, передняя грань по часовой): шейдеры и матрицы не менялись.
+* **Pipelines are built on demand** from the program, vertex format, raster, blending,
+  depth and target formats, and are cached. None are built during a frame.
+* **Bindings are HLSL registers laid out over three sets.** Set 0 is the shared constant
+  buffers `b0`, `b3`..`b11` (dynamic offsets, once per pass). Set 1 is push descriptors:
+  textures `t0`..`t19` at bindings 0..19, samplers `s0`..`s5` at 20..25. Set 2 is what
+  changes on every call: the object `b1` and the bones `b2`. The dxc arguments for this
+  are `gpu::shaderArgs()`, the same ones as in `CMakeLists.txt`.
+* **Constants** are written into the frame's ring buffer, a call gets only the offset.
+* **The fast draw path.** If the program, textures and state have not changed since the
+  previous call, the device does not look up either the pipeline or the descriptors again:
+  only the new set 2 offsets and the draw itself. The city is about 13 thousand calls a
+  frame, and this is exactly what decides whether the frame is faster than on D3D11.
+* **D3D conventions are kept** (`-fvk-use-dx-position-w`, a viewport with negative
+  height, front face clockwise): shaders and matrices did not change.
 
-**Шейдеры.** Каждая точка входа из `shaders/spirv.txt` собирается CMake в
-`build\shaders\spv\<файл>.<вход>.spv`. При запуске берётся `.spv`, если исходник
-и всё, что он включает, не новее. Иначе (или по `F5`) исходник компилирует
-`dxcompiler.dll` из SDK и перезаписывает `.spv`. Инструменты без CMake (тесты,
-кузница) так и наполняют свой кеш с первого запуска. Если устройство отвергает
-`.spv` — например, собранный под старую раскладку привязок, — он
-перекомпилируется из исходника.
+**Shaders.** Every entry point from `shaders/spirv.txt` is built by CMake into
+`build\shaders\spv\<file>.<entry>.spv`. At startup the `.spv` is taken if the source and
+everything it includes are no newer. Otherwise (or on `F5`) the source is compiled by
+`dxcompiler.dll` from the SDK and the `.spv` is overwritten. Tools without CMake (tests,
+The Forge) fill their cache this way from the first run. If the device rejects a `.spv`
+(for example, one built for the old binding layout), it is recompiled from source.
 
-**Ключи и переменные:**
-* `-vkvalidate` — слой проверки Khronos, каждое сообщение считается и при выходе
-  пишется в `vk_validation.txt`. Скриптовый прогон требует ноль.
-* `PM_GFX_PROFILE=1` — `gfx_profile.txt`: время кадра, время GPU по меткам,
-  ожидание, acquire, submit и present, а на кадр — вызовы, смены пайплайна,
-  push дескрипторов, барьеры, проходы и новые пайплайны (первые 120 кадров
-  пропускаются).
+**Switches and variables:**
+* `-vkvalidate`: the Khronos validation layer, every message is counted and written to
+  `vk_validation.txt` on exit. A scripted run requires zero.
+* `PM_GFX_PROFILE=1`: `gfx_profile.txt` with frame time, GPU time by timestamps, wait,
+  acquire, submit and present, and per frame the draw calls, pipeline changes, descriptor
+  pushes, barriers, passes and new pipelines (the first 120 frames are skipped).
 
-**Переезд с D3D11 (3 декабря).** Пять видов (`tools/parity/parity.ps1`: парк,
-дом, машина, человек, фонтан) совпадают со старым рендером без структурной
-разницы: среднее расхождение 0.4–1.3 из 255 на канал. Не бит в бит: каждый из
-двух сам с собой совпадает точно, а разница между ними — округление другого
-компилятора (fxc → dxc) и мипы сканов, построенные иначе. Слой проверки молчит в игре на всех пяти видах, в
-витрине, в `gpu_gfx` и `gpu_vk`. Время кадра, вид парка, `-novsync`, 600 кадров
-после 120 разогрева, медиана пяти прогонов вперемешку: Vulkan 5.02 мс (p95
-5.46), D3D11 5.18 мс (p95 5.67). GPU занят 1.34 мс, кадр упирается в процессор.
-Снимки и цифры — `docs/forge/proof/vulkan.md`.
+**The move from D3D11 (3 December).** Five views (`tools/parity/parity.ps1`: park, house,
+car, person, fountain) match the old renderer with no structural difference: the mean
+deviation is 0.4–1.3 out of 255 per channel. Not bit for bit: each of the two matches
+itself exactly, and the difference between them is the rounding of a different compiler
+(fxc → dxc) and scan mips built differently. The validation layer is silent in the game
+on all five views, in the Showcase, in `gpu_gfx` and `gpu_vk`. Frame time, park view,
+`-novsync`, 600 frames after 120 of warm-up, median of five interleaved runs: Vulkan
+5.02 ms (p95 5.46), D3D11 5.18 ms (p95 5.67). The GPU is busy 1.34 ms, the frame is bound
+by the CPU. Screenshots and numbers: `docs/forge/proof/vulkan.md`.
 
-### Тест устройства рендера
+### Render device test
 
 ```
 set B=-spirv -fspv-target-env=vulkan1.3 -fvk-use-dx-layout -fvk-use-dx-position-w
@@ -3066,12 +3029,11 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\gpu_gfx.cpp
 build\gpu_gfx.exe
 ```
 
-Без окна, под слоем проверки: вызов с буфером констант, текстурой с мипами и
-тестом глубины, соглашения D3D (ось y клипа вверх, передняя грань по часовой,
-входы пиксельного шейдера по семантике), смена состояния между вызовами и
-кадрами, чтение обратно.
+No window, under the validation layer: a call with a constant buffer, a texture with mips
+and a depth test, D3D conventions (clip y axis up, front face clockwise, pixel shader
+inputs by semantic), state changes between calls and frames, readback.
 
-### Тест compute
+### Compute test
 
 ```
 dxc -T cs_6_0 -E hashFill   -spirv -fspv-target-env=vulkan1.3 tests\gpu_vk.hlsl -Fo build\gpu_vk_hash.spv
@@ -3081,203 +3043,202 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\gpu_vk.cpp 
 build\gpu_vk.exe
 ```
 
-Устройство со слоем проверки; хэш шума кузницы на 16 млн значений совпадает с
-процессором бит в бит; градиентный шум в картинку 2048×2048 RGBA32F через
-storage image и обратное копирование совпадает до 1.3e-6; слой проверки молчит.
+A device with the validation layer; The Forge's noise hash over 16 million values matches
+the CPU bit for bit; gradient noise into a 2048×2048 RGBA32F image through a storage
+image and the copy back matches to within 1.3e-6; the validation layer is silent.
 
-## Кузница (`forge/`)
+## The Forge (`forge/`)
 
-Свой инструмент для вещей игры: рецепт на C++ строит форму, ядро раскладывает
-развёртку, считает затенение, запекает карты, пишет сетку с тремя LOD и файл
-игровых данных, снимает вещь через рендер игры. План и ход работ:
+Our own tool for the game's things: a C++ recipe builds the shape, the core lays out the
+unwrap, computes occlusion, bakes the maps, writes a mesh with three LODs and a game data
+file, and shoots the thing through the game's renderer. Plan and progress:
 `docs/forge/PLAN.md`, `docs/forge/STATUS.md`.
 
 ```
-forge\build.bat            библиотеки, forge.exe и все рецепты
-forge\build.bat park_bench один рецепт (forge\recipes\*\park_bench.cpp)
-forge\build.bat tests      библиотеки и forge\tests\*.cpp
-build\forge\forge_test_core.exe         проверки ядра, с числами
-build\forge\forge_park_bench.exe -hi -export   карты в полный размер, .mesh и .thing
+forge\build.bat            libraries, forge.exe and all recipes
+forge\build.bat park_bench a single recipe (forge\recipes\*\park_bench.cpp)
+forge\build.bat tests      libraries and forge\tests\*.cpp
+build\forge\forge_test_core.exe         core checks, with numbers
+build\forge\forge_park_bench.exe -hi -export   full-size maps, .mesh and .thing
 ```
 
-Работают с рецептами через `build\forge\forge.exe` — он сам компилирует рецепт
-и запускает его отдельным процессом, так что ошибка или падение рецепта не
-роняет окно:
+Recipes are worked with through `build\forge\forge.exe`: it compiles the recipe itself
+and runs it as a separate process, so an error or a crash in a recipe does not bring down
+the window:
 
 ```
-forge look  <рецепт> [--set k=v] [--hi] [--nolod]   лист снимков, цифры, проверки
-forge watch <рецепт> [--grab]                       окно, пересборка на каждое сохранение
-forge diff  <рецепт>                                было / стало / разница по кадрам
-forge vary  <рецепт> ключ=a..b x5                   варианты ручки на одном листе
-forge check [<рецепт>...]                           проверки всех рецептов
-forge new   <имя> --from <рецепт>                   копия рецепта под новым именем
+forge look  <recipe> [--set k=v] [--hi] [--nolod]   sheet of snapshots, numbers, checks
+forge watch <recipe> [--grab]                       window, rebuild on every save
+forge diff  <recipe>                                before / after / difference by frame
+forge vary  <recipe> key=a..b x5                    variants of a knob on one sheet
+forge check [<recipe>...]                           checks of all recipes
+forge new   <name> --from <recipe>                  copy of a recipe under a new name
 ```
 
-Всё пишется в `build\forge\look\<рецепт>\` (`sheet.png`, `numbers.txt`, `diff.png`,
-`vary.png`, `window.png`). `watch` на каждое сохранение делает быстрый черновик
-(затенение 16 лучей, карты вполовину, без LOD) и сразу за ним полный; новое
-сохранение останавливает идущий прогон. Как этим пользоваться агенту —
-`forge/AGENT.md`.
+Everything is written into `build\forge\look\<recipe>\` (`sheet.png`, `numbers.txt`,
+`diff.png`, `vary.png`, `window.png`). On every save `watch` makes a quick draft (16-ray
+occlusion, half-size maps, no LOD) and right after it the full one; a new save stops the
+run in progress. How an agent should use this: `forge/AGENT.md`.
 
-Ключи самого рецепта: `-draft <папка>` (черновик для forge.exe), `-quick`,
-`-hi` (полный размер атласа), `-export` (сетка и `.thing`, без окна),
-`-nowrite` (не писать карты), `-nolod`, `-set ключ=значение`, `-noview`. Каждый
-запуск пишет `forge.log` со временем каждого шага.
+The recipe's own switches: `-draft <folder>` (draft for forge.exe), `-quick`, `-hi` (full
+atlas size), `-export` (mesh and `.thing`, no window), `-nowrite` (do not write maps),
+`-nolod`, `-set key=value`, `-noview`. Every run writes `forge.log` with the time of each
+step.
 
-**Ядро** (`forge/core`): `shape` — куски и примитивы (коробка, лофт, выдавливание,
-тело вращения, протяжка, трос), контекст `G` в областях `With k;`; `field` —
-поля расстояний, сетка по полю (surface nets), упрощение, вырез, отгиб кромки,
-профили на плоскости (`curve2`, `Sampled2`, `sdExtrude`); `charts` — любая сетка
-в куски с развёрткой проекцией по осям (обрезки на стыках трёх осей
-приклеиваются к соседу), LOD упрощает внутри куска с закреплённой границей;
-`ao` — затенение лучами по BVH; `atlas` — укладка и запекание; `paint` —
-материалы (ткань, пластик, металл, дерево, чугун под эмалью, цинк);
-`mesh` — файл `PMSK`; `thing` — игровые данные; `param` — ручки рецепта
-(`param`, `iparam`, `-set`); `check` — проверки (сетка, развёртка, цвет,
-скиннинг, швы, LOD, бюджет) и плитки листа (каркас, развёртка, карты);
-`draft` — черновик, который рецепт отдаёт программе `forge`; `view` —
-просмотрщик и лист снимков; `run` — стандартный прогон рецепта.
+**Core** (`forge/core`): `shape` is pieces and primitives (box, loft, extrusion, body of
+revolution, sweep, cable), the context `G` in `With k;` scopes; `field` is distance
+fields, a mesh from a field (surface nets), simplification, cutout, edge flange, profiles
+on a plane (`curve2`, `Sampled2`, `sdExtrude`); `charts` turns any mesh into pieces with
+an unwrap by projection along the axes (scraps at three-axis junctions are glued to a
+neighbour), LOD simplifies inside a piece with a pinned boundary; `ao` is occlusion by
+rays over a BVH; `atlas` is packing and baking; `paint` is materials (cloth, plastic,
+metal, wood, enamelled cast iron, zinc); `mesh` is the `PMSK` file; `thing` is the game
+data; `param` is the recipe's knobs (`param`, `iparam`, `-set`); `check` is the checks
+(mesh, unwrap, colour, skinning, seams, LOD, budget) and the sheet tiles (wireframe,
+unwrap, maps); `draft` is the draft the recipe hands to the `forge` program; `view` is the
+viewer and the sheet of snapshots; `run` is the standard recipe run.
 
-**Вещь** — это сетка и данные для мира. Рецепт заполняет `Recipe::data`:
-масса, звук, формы столкновения (коробка, капсула, сфера, выпуклая) с
-материалом поверхности (`wood`, `metal`, … как `Surface` в движке), кромки,
-гнёзда (имя, вид, положение, поворот) и точки действия (где встать, куда
-смотреть, какое гнездо). При `-export` рядом с `.mesh` пишется текстовый
-`<имя>.thing` (формат в `forge/core/thing.h`), а `checkThing` проверяет данные:
-масса задана, гнёзда действий существуют, взгляд горизонтален, столкновение не
-выходит за габарит. Ошибка в данных — код возврата 2.
+**A thing** is a mesh plus data for the world. The recipe fills `Recipe::data`: mass,
+sound, collision shapes (box, capsule, sphere, convex) with a surface material (`wood`,
+`metal`, … as `Surface` in the engine), edges, sockets (name, kind, position, rotation)
+and action points (where to stand, where to look, which socket). With `-export`, next to
+the `.mesh` a text `<name>.thing` is written (format in `forge/core/thing.h`), and
+`checkThing` checks the data: mass is set, the action sockets exist, the gaze is
+horizontal, the collision does not go outside the bounds. An error in the data is return
+code 2.
 
-**Снимки.** Рецепт без своих кадров получает пять, кадрированных по габариту
-(три четверти спереди, спереди, сбоку, три четверти сзади, крупно). Дальше на
-листе всегда одни и те же: против света, ночь (луна и фонарь), 15 м с тем LOD,
-который игра показывает с такого расстояния, и кадр данных — данные линиями
-(столкновение голубым, кромки жёлтым, места действий зелёным со стрелкой
-взгляда, гнёзда осями). За кадрами — каркас, развёртка с плотностью текселей
-цветом и сетка карт. Сцена (пол, фон, дальность теней) растягивается под размер
-вещи. Два прогона одного рецепта дают одинаковые кадры до пикселя.
+**Snapshots.** A recipe without its own frames gets five, framed to the bounds (three
+quarters front, front, side, three quarters back, close-up). After them the sheet always
+has the same ones: against the light, night (moon and lamp), 15 m with the LOD the game
+shows from that distance, and a data frame: the data as lines (collision in light blue,
+edges in yellow, action points in green with a gaze arrow, sockets as axes). Behind the
+frames are the wireframe, the unwrap with texel density as colour and the map grid. The
+scene (floor, background, shadow distance) stretches to fit the size of the thing. Two
+runs of one recipe give frames identical to the pixel.
 
-## Контроллер (`Character.cpp`)
+## Controller (`Character.cpp`)
 
-Персонаж **не стрейфится**. Он доворачивает в сторону ввода, а скорость следует
-за направлением взгляда:
+The character **does not strafe**. It turns towards the input, and velocity follows the
+facing direction:
 
-* скорость поворота падает со скоростью движения — стоя разворот резкий, на
-  спринте дуга широкая;
-* угловая скорость сама идёт через демпфер, поэтому поворот разгоняется и
-  затухает, а не включается мгновенно;
-* при почти развороте (>~90°) разрешается более резкий поворот, но скорость за
-  это платит — «пивот»;
-* на крутом повороте целевая скорость режется: на вираже не спринтуют.
+* turn rate falls with movement speed: standing, the turn is sharp; at a sprint the arc
+  is wide;
+* angular velocity itself goes through a damper, so a turn accelerates and dies away
+  rather than switching on instantly;
+* on a near about-turn (>~90°) a sharper turn is allowed, but speed pays for it: a
+  "pivot";
+* on a sharp turn the target speed is cut: nobody sprints through a bend.
 
-## Локомоция (`Locomotion.cpp`)
+## Locomotion (`Locomotion.cpp`)
 
-Слои считаются по порядку.
+The layers are computed in order.
 
-**1. Тайминг.** Длина цикла `stride` растёт со скоростью, каденс = `speed /
-stride`. Фаза двигается **пройденным расстоянием**, не временем.
+**1. Timing.** The cycle length `stride` grows with speed, cadence = `speed / stride`.
+The phase is advanced by **distance travelled**, not by time.
 
-**2. Постановка стоп.** Опорная стопа жёстко зафиксирована в мире — скольжения
-нет по построению. Момент отрыва ограничен не только долей опоры от скорости, но
-и **максимальным путём опорной стопы** (`contactTravel`): если стопа уезжает
-назад дальше, чем дотягивается нога, IK начинает тянуть таз вниз и персонаж
-навсегда приседает. Этот лимит же и создаёт фазу полёта бега.
+**2. Foot placement.** The stance foot is rigidly fixed in the world: there is no sliding
+by construction. The lift-off moment is limited not only by the stance fraction as a
+function of speed but also by the **maximum travel of the stance foot** (`contactTravel`):
+if the foot drifts back further than the leg can reach, IK starts pulling the pelvis down
+and the character crouches forever. This same limit also creates the flight phase of
+running.
 
-Точка следующей постановки предсказывается каждый кадр: положение тела
-интегрируется вперёд **по дуге поворота** (4 подшага с текущей угловой
-скоростью), так что нога ведёт в поворот, а не волочится боком. На скорости
-стопы сходятся к средней линии, а на вираже ставятся внутрь — под наклон.
+The next placement point is predicted every frame: the body position is integrated
+forward **along the turn arc** (4 sub steps with the current angular velocity), so the
+leg leads into the turn instead of dragging sideways. At speed the feet converge towards
+the centre line, and in a bend they are placed inwards, for the lean.
 
-Перекат стопы настоящий: касание пяткой → плоско → отрыв через носок, причём
-точка опоры (pivot) едет от пятки к носку, и лодыжка считается **относительно
-этой точки**. Это же почти полностью компенсирует просадку таза на длинном шаге.
+The foot roll is a real one: heel contact → flat → lift-off over the toe, with the pivot
+travelling from heel to toe, and the ankle computed **relative to that point**. This also
+almost entirely compensates for the pelvis sag on a long step.
 
-**3. Стоя на месте** нога переставляется по событию: если текущая опора уехала
-от желаемой стойки дальше порога (по расстоянию или по углу) — короткий
-шаг-подшаг. Отсюда разворот на месте переступанием, а не вращением по полу.
+**3. Standing still**, a foot is moved on an event: if the current support has drifted
+from the desired stance by more than a threshold (in distance or angle), a short
+adjusting step. Hence turning on the spot is done by stepping over, not by spinning on
+the floor.
 
-**4. Тело выводится из стоп.** Не наоборот:
+**4. The body is derived from the feet.** Not the other way round:
 
-* таз тянется к центру опоры (взвешенному по фазам опоры) — отсюда раскачка;
-* поворот таза берётся из разницы продольных позиций стоп;
-* грудь контр-вращается против таза и **отстаёт** на быстром повороте, голова
-  ведёт — классическое «тело догоняет взгляд»;
-* руки махают противофазно одноимённой ноге, тоже из позиций стоп;
-* наклон в вираж — из реальной центростремительной формулы
-  `atan(v·ω / g)`, наклон вперёд — из продольного ускорения;
-* при касании стопы в вертикальную пружину таза вбрасывается импульс — удар и
-  отработка приземления;
-* высота таза потом дожимается итеративно: опускается ровно настолько, чтобы
-  обе ноги дотянулись. Естественная «покачка» получается сама, без кривой.
+* the pelvis is drawn towards the centre of support (weighted by stance phases), hence
+  the sway;
+* the pelvis rotation is taken from the difference of the feet's fore-and-aft positions;
+* the chest counter-rotates against the pelvis and **lags** on a fast turn, the head
+  leads: the classic "the body catches up with the gaze";
+* the arms swing in antiphase to the leg on the same side, also from the foot positions;
+* the lean into a bend comes from the real centripetal formula `atan(v·ω / g)`, the
+  forward lean from the longitudinal acceleration;
+* at foot contact an impulse is thrown into the vertical pelvis spring: the impact and
+  the absorbing of the landing;
+* the pelvis height is then squeezed down iteratively: it drops just enough for both legs
+  to reach. A natural "bob" comes out by itself, without a curve.
 
-Почти всё это проходит через критически задемпфированные пружины (`Spring1`,
-`Spring3`) — поэтому движения имеют инерцию и не щёлкают.
+Almost all of this goes through critically damped springs (`Spring1`, `Spring3`), which
+is why movements have inertia and do not snap.
 
-**5. IK ног** — двухкостное решение по теореме косинусов, полюс колена смотрит
-вперёд и слегка наружу, в фазе переноса — сильнее вперёд. Пальцы догибаются на
-отрыве.
+**5. Leg IK** is a two-bone solution by the law of cosines, the knee pole points forward
+and slightly outwards, more strongly forward in the swing phase. The toes bend further at
+lift-off.
 
-## Что настраивать
+## What to tune
 
-`LocoConfig` в `src/anim/Locomotion.h` и `MoveConfig` в `src/game/Character.h` —
-там все числа походки и управления, с комментариями. Самые заметные:
-`contactTravelSlow/Fast` (длина шага против просадки таза), `armSwingGain`,
+`LocoConfig` in `src/anim/Locomotion.h` and `MoveConfig` in `src/game/Character.h` hold
+all the gait and control numbers, with comments. The most noticeable:
+`contactTravelSlow/Fast` (step length against pelvis sag), `armSwingGain`,
 `leanTurnScale`, `spineCounterYaw`, `turnRateStand/Run`.
 
-## Витрина (tests/showcase.cpp)
+## Showcase (tests/showcase.cpp)
 
-Отдельное окно: основные вещи движка стоят на одной маленькой мощёной площади
-и освещены настоящим конвейером (каскадные тени, свет неба IBL, SSAO и
-контактные тени, пост-обработка). Там стоят скамья из кузницы, платан
-городского генератора деревьев, человек, идущий на своём скелете и своей
-походке (скиннинг на GPU), и машина CarBody на поворотном столе. Ночью фары
-светят как прожекторы с тенями. Витрина пользуется только публичным API
-`Renderer` и `DevUI` и линкует только модули этих четырёх вещей: без мира,
-толпы и игрового цикла.
+A separate window: the engine's main things stand on one small paved square and are lit
+by the real pipeline (cascaded shadows, IBL sky light, SSAO and contact shadows,
+post-processing). There stand a bench from The Forge, a plane tree from the city tree
+generator, a person walking on their own skeleton with their own gait (skinning on the
+GPU), and a CarBody car on a turntable. At night the headlights shine as spotlights with
+shadows. The Showcase uses only the public API of `Renderer` and `DevUI` and links only
+the modules of these four things: without the world, the crowd and the game loop.
 
-Управление:
-* левая кнопка мыши вращает камеру, правая сдвигает, колесо приближает;
-* `1`..`5`: всё, скамья, дерево, человек, машина;
-* пробел ставит анимацию на паузу, `Tab` прячет панель;
-* `F5` перезагружает шейдеры, `F12` делает снимок, `Esc` выходит.
+Controls:
+* the left mouse button rotates the camera, the right one pans, the wheel zooms;
+* `1`..`5`: everything, bench, tree, person, car;
+* space pauses the animation, `Tab` hides the panel;
+* `F5` reloads shaders, `F12` takes a screenshot, `Esc` quits.
 
-Вкладки панели:
-* **Сцена:** кадр, FOV, анимация и её скорость, походка, облик (шесть палитр и
-  боец), модель машины, поворотный стол, выбор дерева.
-* **Свет:** время суток, поворот солнца, сила солнца и неба.
-* **Рендер:** экспозиция, bloom, SSAO, контактные тени, TAA, DOF, размытие
-  движения, SSR, каркас, тональная кривая, контраст, насыщенность, зерно.
-* **Сведения:** время кадра, треугольники, шаг и каденс, чего не хватает.
+Panel tabs:
+* **Scene:** frame, FOV, animation and its speed, gait, appearance (six palettes and the
+  soldier), car model, turntable, choice of tree.
+* **Light:** time of day, sun rotation, sun and sky strength.
+* **Render:** exposure, bloom, SSAO, contact shadows, TAA, DOF, motion blur, SSR,
+  wireframe, tone curve, contrast, saturation, grain.
+* **Info:** frame time, triangles, step and cadence, what is missing.
 
-`showcase.exe -shot 3` делает 3 секунды шагов по 1/60 с. Потом пишет в рабочую
-папку `showcase_overview`, `_bench`, `_tree`, `_person`, `_car` (.bmp) и
-`showcase.log` и выходит. Готовые кадры лежат в `docs/forge/proof/showcase_*.png`.
+`showcase.exe -shot 3` runs 3 seconds of 1/60 s steps. Then it writes
+`showcase_overview`, `_bench`, `_tree`, `_person`, `_car` (.bmp) and `showcase.log` into
+the working folder and exits. Finished frames are in `docs/forge/proof/showcase_*.png`.
 
-Сборка: строка `cl` в шапке файла, запускать из корня в оболочке vcvars64.
-Exe кладётся в `build_showcase\`, а не в `build\`. Исходники шейдеров рендер
-берёт из `PM_SHADER_DIR` (строка сборки указывает на `shaders\` в корне), а
-SPIR-V кладёт рядом с exe в `build_showcase\shaders\spv\`.
+Build: the `cl` line in the file header, run from the root in a vcvars64 shell. The exe
+is put into `build_showcase\`, not `build\`. The renderer takes shader sources from
+`PM_SHADER_DIR` (the build line points to `shaders\` in the root), and puts SPIR-V next to
+the exe in `build_showcase\shaders\spv\`.
 
-Что витрина читает:
-* `build_showcase\bench\`: скамью при первом запуске выгружает
+What the Showcase reads:
+* `build_showcase\bench\`: on the first run the bench is exported by
   `build\forge\forge_park_bench.exe -hi -export`;
 * `assets\city\trees\trees.pmtm`;
 * `assets\character\soldier\`;
-* сканы `pavingstones070`, `grass001`, `bark001`.
+* the scans `pavingstones070`, `grass001`, `bark001`.
 
-Если чего-то нет, об этом пишет панель, а остальное рисуется.
+If something is missing, the panel says so, and the rest is drawn.
 
-Заметки:
-* В рендере нет альфа-теста, поэтому листья сделаны геометрией. По карточкам
-  листвы генератора разбросаны настоящие листья: 6 вершин и 4 треугольника на
-  лист. Нормаль листа смешана с изогнутой нормалью кроны, а окклюзия
-  запечена из дерева.
-* Открытая площадь видит всё небо, а улица — только полоску между домами. При
-  игровом балансе небо здесь забивает солнце, и тени не видны. Поэтому по
-  умолчанию солнце ×3.5, небо ×0.6 (вкладка «Свет»).
-* Солнце по часам весь день стоит на стороне −Z, то есть за сценой. Поворот на
-  100° выводит его к камере.
-* Полоса резкости DOF растёт с расстоянием камеры. Иначе общий план наполовину
-  размыт.
-* Человек идёт по кругу и смотрит внутрь поворота, поэтому снимается с этой
-  стороны. В режиме `-shot` кадр делается, когда круг повернул его лицом к
-  солнцу.
+Notes:
+* The renderer has no alpha test, so the leaves are made as geometry. Real leaves are
+  scattered over the generator's foliage cards: 6 vertices and 4 triangles per leaf. The
+  leaf normal is blended with the bent normal of the crown, and occlusion is baked from
+  the tree.
+* An open square sees the whole sky, while a street sees only a strip between the houses.
+  With the game's balance the sky here overpowers the sun, and the shadows are not
+  visible. So by default the sun is ×3.5 and the sky ×0.6 (the "Light" tab).
+* The clock-driven sun stays on the −Z side all day, that is, behind the scene. A 100°
+  rotation brings it round to the camera.
+* The DOF sharpness band grows with camera distance. Otherwise the wide shot is half
+  blurred.
+* The person walks in a circle and looks into the turn, so they are shot from that side.
+  In `-shot` mode the frame is taken when the circle has turned them to face the sun.

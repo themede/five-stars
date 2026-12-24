@@ -1,82 +1,83 @@
-# Генератор текстур: пять сессий, пять кругов
+# Texture generator: five sessions, five rounds
 
-Задача от пользователя (23 декабря 2026): улучшить движок, который создаёт
-текстуры. Пять сессий работают одновременно, каждая проходит пять кругов.
-Всё удачное, что появилось у одной, забирают остальные, и остаётся лучший
-вариант. Подтверждений по ходу не ждать, технические решения принимать самим.
+The task from the user (23 December 2026): improve the engine that creates textures.
+Five sessions work at the same time, each goes through five rounds. Everything good that
+one of them produces is taken by the others, and the best variant stays. Do not wait for
+confirmations along the way; make technical decisions yourselves.
 
-Начальная точка: ветка `tex/base`. Двадцать материалов, `forge textures`
-печёт их все за 6,7 с. Карты совпадают с теми, что лежат в игре.
+Starting point: the `tex/base` branch. Twenty materials, `forge textures` bakes them all
+in 6.7 s. The maps match those in the game.
 
-## Кто чем владеет
+## Who owns what
 
-Править можно только свои файлы. Нужна правка в чужом файле: запишите просьбу
-в свой журнал в раздел «Просьбы» с именем сессии, владелец прочтёт её при
-обмене.
+You may edit only your own files. If an edit is needed in someone else's file, write the
+request in your journal in the "Requests" section with the session's name; the owner
+will read it at the exchange.
 
-| Сессия | Файлы | О чём |
+| Session | Files | About |
 | --- | --- | --- |
-| `tex-core` | `forge/core/noise.h`, `swatch.*`, `tile.*`, новые `forge/core/texops.*`, `forge/tests/tile.cpp`, `forge/tests/texops.cpp` | инструменты, из которых делают материалы, и выпечка карт |
-| `tex-view` | `forge/cli/textures.h`, новые `forge/cli/tex_*.h`, `forge/core/tilecheck.*`, `forge/tests/tilecheck.cpp`, раздел о текстурах в `forge/AGENT.md` | просмотр, сравнение, ручки, автоматические проверки |
-| `tex-walls` | `forge/lib/materials/walls.h`, новые `forge/lib/materials/walls_*.h`, раздел walls в `src/render/MaterialTiles.h` | кирпич, камень, штукатурка, металл, окна, двери |
-| `tex-ground` | `forge/lib/materials/ground.h`, новые `ground_*.h`, раздел ground в `MaterialTiles.h` | асфальт, тротуар, брусчатка, земля, газон |
-| `tex-organic` | `forge/lib/materials/organic.h`, новые `organic_*.h`, раздел organic в `MaterialTiles.h` | дерево, кора, листва, кожа, ткани, волосы |
+| `tex-core` | `forge/core/noise.h`, `swatch.*`, `tile.*`, new `forge/core/texops.*`, `forge/tests/tile.cpp`, `forge/tests/texops.cpp` | the tools materials are made from, and map baking |
+| `tex-view` | `forge/cli/textures.h`, new `forge/cli/tex_*.h`, `forge/core/tilecheck.*`, `forge/tests/tilecheck.cpp`, the textures section in `forge/AGENT.md` | viewing, comparison, knobs, automatic checks |
+| `tex-walls` | `forge/lib/materials/walls.h`, new `forge/lib/materials/walls_*.h`, the walls section in `src/render/MaterialTiles.h` | brick, stone, plaster, metal, windows, doors |
+| `tex-ground` | `forge/lib/materials/ground.h`, new `ground_*.h`, the ground section in `MaterialTiles.h` | asphalt, pavement, cobbles, soil, lawn |
+| `tex-organic` | `forge/lib/materials/organic.h`, new `organic_*.h`, the organic section in `MaterialTiles.h` | wood, bark, foliage, skin, fabrics, hair |
 
-Общие `forge/lib/materials.h`, `forge/lib/materials/common.h`,
-`forge/cli/forge.cpp`, `forge/build.bat` и этот файл не трогает никто.
-Файлы `.cpp` в `forge/core` и `forge/tests` сборка подхватывает сама.
+Nobody touches the common `forge/lib/materials.h`, `forge/lib/materials/common.h`,
+`forge/cli/forge.cpp`, `forge/build.bat` and this file.
+The build picks up `.cpp` files in `forge/core` and `forge/tests` by itself.
 
-## Один круг
+## One round
 
-1. **Посмотреть.** Испечь свои материалы и открыть картинки: один тайл,
-   повтор 2×2 и 4×4, крупный кусок в натуральный размер. Записать три самых
-   слабых места.
-2. **Улучшить.** Исправить их или добавить возможность, которой не хватает.
-3. **Сравнить.** Старое и новое рядом при одном и том же `--seed` и ещё на двух
-   других. Новое хуже: вернуть старое и записать, почему.
-4. **Проверить.** `forge_test_tile.exe` и все новые тесты проходят, швов нет.
-5. **Записать.** Строка в журнале `docs/forge/textures/<сессия>.md`: что
-   изменилось, число до и после. Затем коммит в свою ветку.
-6. **Обменяться.** Влить в свою ветку последние коммиты четырёх соседних веток
-   и на следующем круге пользоваться тем, что появилось. Соседей не ждать:
-   берётся то, что уже закоммичено.
+1. **Look.** Bake your materials and open the pictures: one tile, a 2×2 and 4×4 repeat,
+   a large piece at actual size. Write down the three weakest spots.
+2. **Improve.** Fix them or add a capability that is missing.
+3. **Compare.** Old and new side by side with the same `--seed` and two others. If the
+   new one is worse, bring back the old one and write down why.
+4. **Check.** `forge_test_tile.exe` and all new tests pass, there are no seams.
+5. **Record.** A line in the journal `docs/forge/textures/<session>.md`: what changed,
+   the number before and after. Then commit to your branch.
+6. **Exchange.** Merge into your branch the latest commits of the four neighbouring
+   branches and use what appeared in the next round. Do not wait for the neighbours:
+   take what is already committed.
 
-Соседние ветки: `git for-each-ref --format="%(refname)" refs/heads | grep -E "tex-(core|view|walls|ground|organic)"`.
-Файлы не пересекаются, поэтому конфликт означает, что кто-то вышел за свои
-границы: оставьте вариант владельца файла.
+Neighbouring branches: `git for-each-ref --format="%(refname)" refs/heads | grep -E "tex-(core|view|walls|ground|organic)"`.
+The files do not overlap, so a conflict means that someone went outside their bounds:
+keep the file owner's version.
 
-После обмена соберите заново и убедитесь, что соседи ничего у вас не сломали.
+After the exchange, rebuild and make sure the neighbours have not broken anything of
+yours.
 
-## Правила
+## Rules
 
-- Только своя работа: ничего не скачивать, чужой код и текстуры не брать,
-  настоящих марок и надписей не изображать.
-- Работать только в своём рабочем дереве. В `C:\projects\person` ничего не
-  писать: там одновременно работают другие сессии. Читать можно.
-- `assets/materials` в коммиты не добавлять, это 185 МБ. Добавляйте файлы по
-  имени, без `git add -A`.
-- Сообщение коммита: одна строка вида `forge: ...`, без тела и без подписи.
-  Ничего не отправлять на сервер и не вливать в `main` и `tex/base`.
-- Один и тот же `seed` даёт одну и ту же текстуру. Тайл бесшовный по обеим осям.
-- Размер карты не больше 2048. Один материал печётся не дольше 3 с.
-- Процессор общий с другими сессиями. В цикле пеките только свои материалы
-  и собирайте только нужное: после правки материалов достаточно
-  `forge\build.bat cli`. Библиотеки (`libs`) собираются один раз в начале и
-  после изменений в `forge/core`.
+- Only your own work: download nothing, do not take others' code or textures, do not
+  depict real brands or lettering.
+- Work only in your own working tree. Write nothing in `C:\projects\person`: other
+  sessions are working there at the same time. Reading is allowed.
+- Do not add `assets/materials` to commits, it is 185 MB. Add files by name, without
+  `git add -A`.
+- Commit message: one line of the form `forge: ...`, without a body and without a
+  signature. Push nothing to the server and do not merge into `main` or `tex/base`.
+- One and the same `seed` gives one and the same texture. A tile is seamless along both
+  axes.
+- Map size no more than 2048. One material bakes in no longer than 3 s.
+- The processor is shared with other sessions. In the loop, bake only your own materials
+  and build only what is needed: after editing materials, `forge\build.bat cli` is
+  enough. The libraries (`libs`) are built once at the start and after changes in
+  `forge/core`.
 
-## Как текстуры попадают в игру
+## How textures get into the game
 
-Код загрузки пока не закоммичен, его можно прочитать в основной папке:
-`C:\projects\person\src\main.cpp`, поиск по `loadTile`.
+The loading code is not committed yet; it can be read in the main folder:
+`C:\projects\person\src\main.cpp`, search for `loadTile`.
 
-- Кирпич, известняк, штукатурка, тротуар, дуб, кора, листва и железо
-  **подкрашиваются**: игра делит карту на её средний цвет и умножает на цвет
-  объекта. Средний цвет держите близким к нынешнему.
-- Асфальт, брусчатка, земля и газон показываются в своём цвете.
-- Кожа, шерсть, джинса, кожа обуви и волосы красятся палитрой персонажа,
-  поэтому остаются нейтральными.
-- Окно, витрина и дверь накладываются целиком на один объект. По низкой
-  шероховатости стекла шейдер узнаёт прозрачную часть (`shaders/interior.hlsli`
-  в основной папке), её значение не повышать.
-- Имена существующих тайлов, их размер в метрах и имена файлов карт не менять.
-  Новые материалы добавлять можно; к игре их подключат после слияния.
+- Brick, limestone, plaster, pavement, oak, bark, foliage and iron are **tinted**: the
+  game divides the map by its average colour and multiplies by the object's colour. Keep
+  the average colour close to the current one.
+- Asphalt, cobbles, soil and lawn are shown in their own colour.
+- Skin, wool, denim, shoe leather and hair are coloured by the character's palette, so
+  they stay neutral.
+- The window, shopfront and door are applied whole to a single object. The shader
+  recognises the transparent part by the low roughness of the glass
+  (`shaders/interior.hlsli` in the main folder); do not raise its value.
+- Do not change the names of existing tiles, their size in metres or the map file names.
+  New materials may be added; they will be connected to the game after the merge.

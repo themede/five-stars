@@ -1,94 +1,97 @@
-# Кузница: план редактора ассетов
+# The Forge: plan for an asset editor
 
-Инструмент, в котором делаются материалы, модели и текстуры для любых наших игр.
-Им пользуются двое: Claude через команды и рецепты, вы через окно с ползунками.
-Движок свой, на Vulkan (до 3 декабря был D3D11), без Unreal и без чужого кода.
+A tool for making materials, models and textures for any of our games. It has two users:
+Claude, through commands and recipes, and you, through a window with sliders. The engine
+is our own, on Vulkan (it was D3D11 until 3 December), with no Unreal and no third-party
+code.
 
-Составлен 1 декабря 2026. Это план, код по нему ещё не писался.
+Written 1 December 2026. This is a plan; no code has been written from it yet.
 
 ---
 
-## 1. Зачем: что тормозит сейчас
+## 1. Why: what slows us down now
 
-Замеры на этой машине (RTX 5070, Core Ultra 7 265KF, 64 ГБ), боец 4096:
+Measurements on this machine (RTX 5070, Core Ultra 7 265KF, 64 GB), Soldier 4096:
 
-| Шаг одной правки | Сейчас | Цель |
+| Step of one edit | Now | Target |
 | --- | --- | --- |
-| Компиляция генератора | 7.1 с | 0 для материала, до 1.5 с для формы |
-| Затенение (AO) | 2.3 с | до 0.3 с на видеокарте |
-| Запекание карт | 5–11 с | до 0.5 с, черновик до 0.1 с |
-| Запись PNG | 1–2.6 с | 0 в черновике |
-| Снимки, 10 ракурсов | 11–19 с | до 1 с, один общий лист |
-| **Круг целиком** | **30–45 с** | **2–3 с** |
+| Compiling the generator | 7.1 s | 0 for a material, up to 1.5 s for a shape |
+| Occlusion (AO) | 2.3 s | up to 0.3 s on the GPU |
+| Baking the maps | 5–11 s | up to 0.5 s, draft up to 0.1 s |
+| Writing PNG | 1–2.6 s | 0 in a draft |
+| Shots, 10 angles | 11–19 s | up to 1 s, one combined sheet |
+| **The whole loop** | **30–45 s** | **2–3 s** |
 
-| Объём работы | Сейчас | Цель |
+| Amount of work | Now | Target |
 | --- | --- | --- |
-| Кода на героя или область | 640–1730 строк | 50–150 строк на вещь |
-| Кода на новый материал | 10–20 строк C++ и пересборка | 10–20 строк текста |
-| Картинок на одну проверку | 5–10 | 1 |
-| Ошибки сетки | видны глазами, после съёмки | ловит проверка до съёмки |
+| Code per hero or area | 640–1730 lines | 50–150 lines per thing |
+| Code per new material | 10–20 lines of C++ and a rebuild | 10–20 lines of text |
+| Pictures per check | 5–10 | 1 |
+| Mesh errors | seen by eye, after shooting | a check catches them before shooting |
 
-Столбец «Цель» это ориентир для приёмки этапов, а не обещание.
+The "Target" column is a guideline for accepting stages, not a promise.
 
-Главная потеря даже не секунды, а повторы. 30 ноября восемь сессий за вечер
-написали восемь генераторов, почти 9700 строк. Шум есть в 7 из 8, запись PNG в 6,
-укладка атласа в 5, затенение, лофты, тела вращения и просмотрщик в 4.
+The main loss is not even the seconds but the repetition. On 30 November eight sessions
+wrote eight generators in one evening, almost 9700 lines. Noise is there in 7 of 8, PNG
+writing in 6, atlas packing in 5, occlusion, lofts, solids of revolution and a viewer in 4.
 
-## 2. Что решено
+## 2. What has been decided
 
-1. **Один общий инструмент**, а не генератор на каждую область. Лежит в `forge/`,
-   от игры не зависит, пишет в `assets/` любого проекта.
-2. **Материал это текст, который превращается в шейдер** и считается на видеокарте.
-   Тело слоя пишется обычными выражениями HLSL, поэтому свой язык изобретать не надо.
-3. **Форма это короткий рецепт на C++**, который перезагружается на ходу. Полная
-   мощь языка, ноль работы на интерпретатор. Тяжёлая библиотека собрана заранее с
-   оптимизацией, рецепт компилируется отдельно и быстро.
-4. **Параметры объявляются один раз** (`param("износ", 0.3, 0, 1)`). Из них сами
-   получаются ползунки в окне, ключи в командной строке и варианты.
-5. **Просмотр через рендер игры.** Что видно в кузнице, то и будет в игре.
-6. **Исходник это рецепт, а не PNG.** Карты всегда можно перезапечь в любом размере.
-   Ручные правки (кисть, наклейки) хранятся отдельным слоем и не теряются.
-7. **Основной графический API — Vulkan, от DirectX уходим** (решение пользователя
-   3 декабря). Причины: низкий уровень даёт полный контроль над тем, как рисуется
-   и запекается каждая вещь, и Vulkan работает на Linux и macOS (через MoltenVK), а
-   не только на Windows. Шейдеры остаются на HLSL и собираются в SPIR-V
-   компилятором `dxc -spirv` из Vulkan SDK, так что 3,8 тыс. строк нынешних
-   шейдеров переезжают почти как есть. Запекание на видеокарте и сжатие текстур
-   (этапы 3–4) пишутся сразу на Vulkan compute. Просмотрщик кузницы рисует через
-   рендер игры, поэтому переходит на Vulkan вместе с игрой. Окно и ввод уходят за
-   свой слой платформы (сейчас Win32, дальше Linux и macOS).
+1. **One common tool**, not a generator per area. It lives in `forge/`, does not depend
+   on the game, and writes into the `assets/` of any project.
+2. **A material is text that turns into a shader** and is computed on the GPU. A layer
+   body is written in ordinary HLSL expressions, so there is no need to invent a
+   language of our own.
+3. **A shape is a short C++ recipe** that is reloaded on the fly. The full power of the
+   language, zero work on an interpreter. The heavy library is built in advance with
+   optimisation; a recipe compiles separately and quickly.
+4. **Parameters are declared once** (`param("wear", 0.3, 0, 1)`). The sliders in the
+   window, the command-line keys and the variants all come from them by themselves.
+5. **Viewing goes through the game's renderer.** What you see in the forge is what will
+   be in the game.
+6. **The source is the recipe, not the PNG.** The maps can always be rebaked at any
+   size. Manual edits (brush, decals) are stored as a separate layer and are not lost.
+7. **The main graphics API is Vulkan; we are leaving DirectX** (the user's decision of
+   3 December). Reasons: the low level gives full control over how each thing is drawn
+   and baked, and Vulkan works on Linux and macOS (through MoltenVK), not only on
+   Windows. The shaders stay in HLSL and are compiled to SPIR-V with `dxc -spirv` from
+   the Vulkan SDK, so the 3.8 thousand lines of the current shaders move over almost as
+   they are. GPU baking and texture compression (stages 3–4) are written on Vulkan
+   compute from the start. The forge viewer draws through the game's renderer, so it
+   moves to Vulkan together with the game. The window and input go behind our own
+   platform layer (Win32 now, Linux and macOS later).
 
-## 3. Как это устроено
-
-```
-рецепт материала (.fmat) ──► генератор HLSL ──► слои на GPU ─┐
-                                                             ├─► запекание ─► карты ─► сжатие BC ─► .fpk
-рецепт формы (.cpp) ──► сетка ──► развёртка ──► LOD ─────────┘        │
-                                   │                                  ▼
-                                   └──► проверки ──► отчёт     лист снимков, окно, игра (на лету)
-```
-
-### Папки
+## 3. How it is built
 
 ```
-forge/core/        математика, шум, сетка, развёртка, LOD, запекание, файлы
-forge/gpu/         шейдеры запекания и библиотека функций материалов
-forge/editor/      окно: вьюпорт, слои, ползунки, библиотека
-forge/cli/         команды для Claude и скриптов
-forge/lib/materials/*.fmat     библиотека материалов
-forge/lib/parts/*.cpp          библиотека деталей
-forge/recipes/<игра>/*.cpp     рецепты вещей конкретной игры
-forge/AGENT.md     инструкция для Claude: команды, функции, правила, примеры
+material recipe (.fmat) ──► HLSL generator ──► layers on GPU ─┐
+                                                              ├─► baking ──► maps ──► BC compression ─► .fpk
+shape recipe (.cpp) ──► mesh ──► unwrap ──► LOD ──────────────┘        │
+                                   │                                   ▼
+                                   └──► checks ──► report      sheet of shots, window, game (live)
 ```
 
-### Рецепт материала
+### Folders
+
+```
+forge/core/        maths, noise, mesh, unwrap, LOD, baking, files
+forge/gpu/         baking shaders and the material function library
+forge/editor/      window: viewport, layers, sliders, library
+forge/cli/         commands for Claude and scripts
+forge/lib/materials/*.fmat     material library
+forge/lib/parts/*.cpp          part library
+forge/recipes/<game>/*.cpp     recipes for the things of a particular game
+forge/AGENT.md     instructions for Claude: commands, functions, rules, examples
+```
+
+### Material recipe
 
 ```
 material painted_metal
 param color = #7a1f1f
-param wear  = 0.35  [0..1]   "Сколы по краям"
-param rust  = 0.20  [0..1]   "Ржавчина"
-param dust  = 0.30  [0..1]   "Пыль"
+param wear  = 0.35  [0..1]   "Edge chips"
+param rust  = 0.20  [0..1]   "Rust"
+param dust  = 0.30  [0..1]   "Dust"
 
 layer steel  { color #8c8f94  metal 1  rough 0.35  height brushed(0.4mm)*0.02mm }
 layer paint  { color color*(1+0.06*fbm(8mm))  rough 0.45+0.1*fbm(30mm)
@@ -98,20 +101,20 @@ layer rust   { color #6b3a1e  rough 0.9
 layer dust   { color #9a8a6e  rough 0.95  mask dust*(0.6*up + 0.4*cavity)*fbm(60mm) }
 ```
 
-Всё в миллиметрах и метрах, поэтому материал одинаков на болте и на стене.
-Входы, доступные каждому слою: `pos`, `normal`, `up`, `edge` (кривизна),
-`cavity` (затенение), `thickness`, `height_above_ground`, `part_id`, `uv_mm`.
+Everything is in millimetres and metres, so a material is the same on a bolt and on a
+wall. Inputs available to every layer: `pos`, `normal`, `up`, `edge` (curvature),
+`cavity` (occlusion), `thickness`, `height_above_ground`, `part_id`, `uv_mm`.
 
-Функции в поставке: шум и фрактал, ячейки, волокна, ткань (полотно, саржа,
-рипстоп, трикотаж), камуфляж, кирпич и плитка, доски, чешуя краски, сколы,
-царапины, потёки, пятна, трещины, строчка, перфорация, текст, наклейки.
+Functions supplied: noise and fractal, cells, fibres, cloth (plain weave, twill, ripstop,
+knit), camouflage, brick and tile, planks, paint flaking, chips, scratches, drips,
+stains, cracks, stitching, perforation, text, decals.
 
-### Рецепт формы
+### Shape recipe
 
 ```cpp
 ASSET(park_bench) {
-    float len   = param("длина", 1.8f, 1.2f, 3.0f);
-    int   slats = param("реек", 7, 4, 10);
+    float len   = param("length", 1.8f, 1.2f, 3.0f);
+    int   slats = param("slats", 7, 4, 10);
     mat("oiled_oak");
     repeat(slats, [&](int i) { box(len, 90_mm, 35_mm).round(4_mm).at(seat(i)); });
     mat("cast_iron");
@@ -120,255 +123,261 @@ ASSET(park_bench) {
 }
 ```
 
-Примитивы: коробка, выдавливание профиля, тело вращения, протяжка по кривой, лофт,
-сетка-поверхность, поле расстояний с гладким слиянием, поверхность подразделения,
-рост (деревья), складки ткани. Операции: зеркало, повтор, по кривой, обёртка вокруг
-поверхности, вырез, вмятина, разрезание на панели, сборка из деталей по гнёздам.
+Primitives: box, profile extrusion, solid of revolution, sweep along a curve, loft,
+surface mesh, distance field with smooth union, subdivision surface, growth (trees),
+cloth folds. Operations: mirror, repeat, along a curve, wrap around a surface, cut,
+dent, cutting into panels, assembly from parts by sockets.
 
-### Каким способом красить
+### Which way to paint
 
-| Что | Способ | Почему |
+| What | Method | Why |
 | --- | --- | --- |
-| Герой, оружие, машина игрока | своя развёртка, 2–4K | смотрят в упор |
-| Мебель, столбы, мелочь | общий атлас на набор | сотни вещей, одна текстура |
-| Дома, дороги, земля | плитка + маски + наклейки | иначе не хватит памяти ни на какой город |
-| Толпа | общий атлас + цвет по номеру | разные люди из одного набора |
+| Hero, weapon, player's car | own unwrap, 2–4K | looked at point blank |
+| Furniture, posts, small stuff | shared atlas per set | hundreds of things, one texture |
+| Buildings, roads, ground | tile + masks + decals | otherwise there is not enough memory for any city |
+| Crowd | shared atlas + colour by number | different people from one set |
 
-Четыре пути нужны все. Сейчас есть только первый.
+All four paths are needed. Right now only the first exists.
 
-### Открытый мир: главное требование
+### Open world: the main requirement
 
-Слова пользователя от 3 декабря: мир открытый, люди ходят, садятся в машины и так
-далее. Значит, кузница делает не картинки, а вещи для мира, по которому ходят без
-загрузок. Из этого следует:
+The user's words of 3 December: the world is open, people walk, get into cars and so on.
+So the forge makes not pictures but things for a world that is walked without loading
+screens. It follows that:
 
-- **Ячейки и подгрузка.** Мир режется на ячейки, вещи ячейки подгружаются в фоне
-  без экрана загрузки. Пакет `.fpk` устроен под это: мипы и LOD грузятся отдельно,
-  сначала грубые.
-- **Дальние копии кварталов.** Кроме LOD каждой вещи нужен общий упрощённый вид
-  целого квартала для дальних планов, кузница строит его сама.
-- **Бюджеты на ячейку**: треугольники, вызовы рисования, видеопамять. Проверка
-  `forge check` их считает.
-- **Вещь несёт игровые данные**, а не только сетку: столкновение, массу, материал
-  для звука шагов и попаданий, гнёзда (шарнир двери, сиденье, руль, ступица колеса,
-  рукоять), точки действия (сесть на скамейку, открыть дверь, сесть в машину).
-- **Машины**: открываемые двери на шарнирах, видимый салон, сиденья и руль как
-  гнёзда, чтобы человек садился, держал руль и выходил без склейки.
-- **Люди**: десятки и сотни на экране. Общий атлас, LOD для скелетных сеток до
-  плоской копии, разнообразие по номеру.
-- **Погода и время суток**: мокрые и сухие варианты, ночная подсветка окон и фар
-  заложены в материал, а не дорисовываются потом.
+- **Cells and streaming.** The world is cut into cells; a cell's things are loaded in
+  the background with no loading screen. The `.fpk` package is designed for this: mips
+  and LOD are loaded separately, coarse ones first.
+- **Distant copies of blocks.** Besides the LOD of each thing, a common simplified view
+  of a whole block is needed for the far distance; the forge builds it itself.
+- **Per-cell budgets**: triangles, draw calls, video memory. The `forge check` check
+  counts them.
+- **A thing carries game data**, not only a mesh: collision, mass, material for the
+  sound of footsteps and hits, sockets (door hinge, seat, steering wheel, wheel hub,
+  grip), action points (sit on a bench, open a door, get into a car).
+- **Cars**: opening doors on hinges, a visible interior, seats and steering wheel as
+  sockets, so that a person can sit down, hold the wheel and get out without a cut.
+- **People**: tens and hundreds on screen. A shared atlas, LOD for skeletal meshes down
+  to a flat copy, variety by number.
+- **Weather and time of day**: wet and dry variants and the night lighting of windows
+  and headlights are built into the material rather than painted on later.
 
-Пользователь назвал число «5–10». Что именно (игроки в сети? километры мира? что-то
-ещё) надо спросить у него, прежде чем закладывать бюджеты.
+The user named the number "5–10". What exactly (network players? kilometres of world?
+something else) has to be asked before budgets are set.
 
-### Город: аналог Нью-Йорка (цель для наполнения)
+### City: a New York analogue (the target for content)
 
-Решение пользователя от 3 декабря (вечером, вместо утреннего Майами): город-пример
-игры — аналог Нью-Йорка, по дизайну как настоящий. Это цель для этапа наполнения,
-когда делаются ассеты. Нынешний Гринвич-Виллидж уже нью-йоркский, на нём и
-проверяем вещи; его код ради кузницы не переписываем, а наполняем её вещами.
+The user's decision of 3 December (in the evening, replacing the morning's Miami): the
+game's example city is a New York analogue, designed like the real one. This is the goal
+for the content stage, when the assets are made. The current Greenwich Village is already
+New York, and that is where we try things out; we do not rewrite its code for the forge,
+we fill it with the forge's things.
 
-- Настоящие улицы, планировка и архитектура — можно. Настоящие марки, логотипы и
-  вывески магазинов — нет, заменяем своими.
-- Ничего из игр, действие которых идёт в Нью-Йорке или его аналоге: ни дизайна, ни
-  карт, ни персонажей, ни названий.
-- Данные о настоящей местности (OpenStreetMap под ODbL, контуры домов и высоты из
-  открытых данных города) — это скачивание с условиями лицензии. Перед ним спросить
-  пользователя.
+- Real streets, layout and architecture are allowed. Real brands, logos and shop signs
+  are not; we replace them with our own.
+- Nothing from games set in New York or its analogue: no design, no maps, no characters,
+  no names.
+- Data about real places (OpenStreetMap under ODbL, building outlines and heights from
+  the city's open data) is a download with licence terms. Ask the user before it.
 
-## 4. Как этим буду пользоваться я
+## 4. How I will use it
 
-Команды (каждая печатает одну страницу итогов и пишет один лист картинок):
+Commands (each prints one page of results and writes one sheet of pictures):
 
 ```
-forge new    park_bench --from bench          заготовка из шаблона
-forge look   park_bench                       черновик 1024, лист снимков, проверки
-forge look   park_bench --set wear=0.8        тот же рецепт с другим параметром
-forge vary   painted_metal rust=0..1 x6       ряд вариантов на одном листе
-forge diff   park_bench                       было / стало / разница
-forge bake   park_bench --size 2048           чистовик, LOD, сжатие, пакет для игры
-forge check  --all                            проверка всей библиотеки
-forge watch                                   следит за файлами, игра обновляется сама
+forge new    park_bench --from bench          a blank from a template
+forge look   park_bench                       draft 1024, sheet of shots, checks
+forge look   park_bench --set wear=0.8        the same recipe with another parameter
+forge vary   painted_metal rust=0..1 x6       a row of variants on one sheet
+forge diff   park_bench                       before / after / difference
+forge bake   park_bench --size 2048           final bake, LOD, compression, package for the game
+forge check  --all                            check the whole library
+forge watch                                   watches files, the game updates itself
 ```
 
-**Лист снимков** один PNG: спереди, сбоку, сзади, три четверти, крупный план,
-против света, ночь, 15 метров, все карты, сетка, растянутость развёртки, таблица
-чисел. Одинаковые ракурсы и свет всегда, иначе правки нельзя сравнивать.
+**The sheet of shots** is one PNG: front, side, back, three quarters, close-up, against
+the light, night, 15 metres, all maps, mesh, unwrap stretch, a table of numbers. Always
+the same angles and light, otherwise edits cannot be compared.
 
-**Проверки**, которые сегодня ловятся глазами или не ловятся:
+**Checks** for what today is caught by eye or not caught at all:
 
-- треугольники вывернуты, вырождены, дырки в сетке;
-- развёртка перекрывается, растянута, куски слишком близко;
-- плотность текселей неровная;
-- веса не сходятся, кости нет на скелете;
-- цвет вне физических границ (слишком чёрный, слишком белый), металл наполовину;
-- плитка заметно повторяется;
-- шов виден на стыке кусков;
-- превышен бюджет треугольников, текстуры, памяти;
-- LOD отличается силуэтом больше порога.
+- triangles inverted or degenerate, holes in the mesh;
+- unwrap overlapping or stretched, pieces too close;
+- uneven texel density;
+- weights do not add up, a bone is missing from the skeleton;
+- colour outside physical limits (too black, too white), half metal;
+- the tile repeats noticeably;
+- a seam is visible where pieces join;
+- the triangle, texture or memory budget is exceeded;
+- the LOD differs in silhouette by more than the threshold.
 
-## 5. Как этим будете пользоваться вы
+## 5. How you will use it
 
-Окно редактора, русский интерфейс:
+The editor window, with a Russian interface:
 
-- **Библиотека:** материалы, детали, вещи. Картинки, поиск, метки, избранное.
-- **Вьюпорт:** рендер игры, вращение, свет и время суток, дождь, фон, сравнение двух
-  версий со шторкой.
-- **Слои:** включить, выключить, переставить, прозрачность, маска.
-- **Свойства:** ползунки и цвета из рецепта, случайный вариант, сохранить как.
-- **Кисть:** рисовать маску поверх модели (грязь, потёртость, кровь, краска).
-- **Наклейки и текст:** номер, логотип, нашивка, граффити. Положить мышью.
-- **Камуфляж и узоры:** свои палитры, загрузка картинки как узора.
-- **Фото в материал:** загрузили снимок стены, получили бесшовную плитку с рельефом.
-- **Отмена и повтор** без ограничений, история версий.
-- **В игру:** одна кнопка, запущенная игра подхватывает сразу.
+- **Library:** materials, parts, things. Pictures, search, tags, favourites.
+- **Viewport:** the game's renderer, rotation, light and time of day, rain, background,
+  comparison of two versions with a wipe.
+- **Layers:** turn on, turn off, reorder, opacity, mask.
+- **Properties:** sliders and colours from the recipe, random variant, save as.
+- **Brush:** paint a mask on top of the model (dirt, wear, blood, paint).
+- **Decals and text:** number, logo, patch, graffiti. Placed with the mouse.
+- **Camouflage and patterns:** your own palettes, loading a picture as a pattern.
+- **Photo to material:** load a shot of a wall, get a seamless tile with relief.
+- **Undo and redo** without limits, version history.
+- **To the game:** one button, the running game picks it up at once.
 
-## 6. Этапы
+## 6. Stages
 
-Каждый этап сам по себе полезен: остановиться можно после любого. Оценка в рабочих
-сессиях приблизительная.
+Each stage is useful by itself: you can stop after any of them. The estimate in working
+sessions is approximate.
 
-### Этап 0. Порядок в проекте (0.5 сессии)
-- Завести git, первый коммит до правок сессий 30 ноября, второй с бойцом.
-- Сложить недоделанное сессиями в отдельную ветку, `main` снова собирается.
-- Исправить вывернутые сетки (ящики, дома, машины): причина известна.
-- **Готово, когда:** чистая сборка одной командой, игра запускается, дома не
-  вывернуты, вернуться к любой версии можно одной командой.
+### Stage 0. Order in the project (0.5 session)
+- Set up git, first commit before the edits of the 30 November sessions, second with the
+  Soldier.
+- Put what the sessions left unfinished into a separate branch; `main` builds again.
+- Fix the inside-out meshes (crates, buildings, cars): the cause is known.
+- **Done when:** a clean build with one command, the game starts, the buildings are not
+  inside out, and you can return to any version with one command.
 
-### Этап 1. Общее ядро (1–2 сессии)
-- Собрать `forge/core` из лучшего, что уже написано (таблица в разделе 7).
-- Один просмотрщик, один снимок, один формат сетки. Тесты на каждую часть.
-- Перенести на ядро бойца: карты и сетка совпадают с нынешними.
-- **Готово, когда:** боец собирается из ядра, `tools/soldier` похудел в разы.
+### Stage 1. Common core (1–2 sessions)
+- Assemble `forge/core` from the best of what has already been written (table in
+  section 7).
+- One viewer, one shot, one mesh format. Tests for every part.
+- Move the Soldier onto the core: maps and mesh match the current ones.
+- **Done when:** the Soldier builds from the core and `tools/soldier` has shrunk several
+  times over.
 
-### Этап 2. Быстрый круг (1–2 сессии). Самый большой выигрыш для меня
-- Перезагрузка рецептов форм на ходу, без перезапуска и с показом ошибки.
-- Команды `look`, `diff`, `vary`, лист снимков, проверки из раздела 4.
+### Stage 2. Fast loop (1–2 sessions). The biggest win for me
+- Reloading shape recipes on the fly, without a restart and with the error shown.
+- The `look`, `diff`, `vary` commands, the sheet of shots, the checks from section 4.
 - `forge/AGENT.md`.
-- **Готово, когда:** правка формы видна на листе не дольше чем через 4 секунды.
+- **Done when:** a shape edit is visible on the sheet within 4 seconds.
 
-### Этап 3. Материалы на видеокарте (2–3 сессии)
-- Разбор `.fmat`, генерация HLSL, библиотека функций с тестом на каждую.
-- Запекание: позиции, нормали, кривизна, затенение, толщина, слои, швы.
-- Первые 20 материалов, в том числе все с бойца.
-- **Готово, когда:** 4096 со всеми картами быстрее секунды, боец не хуже нынешнего.
+### Stage 3. Materials on the GPU (2–3 sessions)
+- Parsing `.fmat`, generating HLSL, a function library with a test for each.
+- Baking: positions, normals, curvature, occlusion, thickness, layers, seams.
+- The first 20 materials, including all of the Soldier's.
+- **Done when:** 4096 with all maps takes under a second and the Soldier is no worse than
+  now.
 
-### Этап 4. Пакет и движок (2 сессии)
-- Сжатие BC1/BC5/BC7 на видеокарте, мипы, формат `.fpk`, потоковая подгрузка.
-- Один загрузчик модели на всю игру вместо отдельного в каждом модуле.
-- Обновление в запущенной игре.
-- **Готово, когда:** боец занимает в видеопамяти вчетверо меньше, запуск игры не
-  дольше, чем был до бойца.
+### Stage 4. Package and engine (2 sessions)
+- BC1/BC5/BC7 compression on the GPU, mips, the `.fpk` format, streaming.
+- One model loader for the whole game instead of a separate one in each module.
+- Update in a running game.
+- **Done when:** the Soldier takes four times less video memory and the game starts no
+  slower than it did before the Soldier.
 
-### Этап 5. Окно редактора (3 сессии)
-- Вырастить из `DevUI` полноценный интерфейс: ввод текста, списки, деревья,
-  выбор цвета, перетаскивание, отмена.
-- Библиотека, вьюпорт, слои, ползунки, варианты, кнопка «в игру».
-- **Готово, когда:** вы без меня меняете бойцу камуфляж, износ и нашивку и видите
-  это в игре.
+### Stage 5. Editor window (3 sessions)
+- Grow a full interface out of `DevUI`: text input, lists, trees, colour picking,
+  drag and drop, undo.
+- Library, viewport, layers, sliders, variants, the "to the game" button.
+- **Done when:** without me, you change the Soldier's camouflage, wear and patch and see
+  it in the game.
 
-### Этап 6. Плитка, маски, наклейки (2 сессии)
-- Слоёные материалы прямо в игре: до четырёх плиток по маскам с переходом по высоте.
-- Наклейки на геометрию, общий атлас, атлас отделки (карнизы, рамы, бордюры).
-- Борьба с повторами.
-- **Готово, когда:** один дом и кусок улицы на этом пути держат уровень бойца и
-  укладываются в 60 кадров.
+### Stage 6. Tiles, masks, decals (2 sessions)
+- Layered materials right in the game: up to four tiles by masks with a height-based
+  transition.
+- Decals on geometry, a shared atlas, a trim atlas (cornices, frames, kerbs).
+- Fighting repetition.
+- **Done when:** one building and a piece of street done this way hold the Soldier's
+  level and fit into 60 frames.
 
-### Этап 7. Библиотека (2–3 сессии, дальше пополняется)
-- 60 материалов: металл, краска, дерево, камень, бетон, кирпич, ткань, кожа,
-  пластик, резина, стекло, земля, листва.
-- 100 деталей: крепёж, петли, пряжки, ручки, колёса, окна, двери, фонари, решётки.
-- Сразу то, что нужно городу-аналогу Нью-Йорка, чтобы оно было готово к наполнению:
-  - материалы: бурый песчаник (браунстоун) и его шелушение, красный и жёлтый кирпич
-    с копотью и высолами, известняк, терракота, чугун под многими слоями краски,
-    гранит бордюров, бетонные плиты тротуара со смоляными швами и заплатами,
-    асфальт с латками и разметкой, брусчатка, стеклоблоки тротуарных люков, сталь
-    мостов и эстакад с заклёпками, рубероид и битум крыш, дерево водонапорных баков;
-  - дома: браунстоуны с крыльцом-«ступом» и коваными перилами, доходные дома с
-    пожарными лестницами, чугунные фасады, карнизы и сандрики, витрины первых этажей
-    с маркизами, водонапорные баки на крышах, ар-деко высотки с уступами;
-  - улица: пожарные гидранты и сухотрубы, люки с паром, фонари, светофоры на
-    растяжках и консолях, газетные киоски, тележки с едой, строительные леса и
-    навесы над тротуаром, входы в метро с перилами, опоры эстакады, приствольные
-    решётки, урны, скамейки парков, решётки и ограды;
-  - растения: платан, гледичия, гинкго, плющ на фасадах, газоны и живые изгороди
-    парков.
-- **Готово, когда:** скамейка, урна и фонарь собраны каждая меньше чем за 80 строк.
+### Stage 7. Library (2–3 sessions, then it keeps growing)
+- 60 materials: metal, paint, wood, stone, concrete, brick, cloth, leather, plastic,
+  rubber, glass, soil, foliage.
+- 100 parts: fasteners, hinges, buckles, handles, wheels, windows, doors, lamps, gratings.
+- Right away, what the New York analogue city needs, so that it is ready to be filled:
+  - materials: brownstone and its peeling, red and yellow brick with soot and
+    efflorescence, limestone, terracotta, cast iron under many layers of paint, granite
+    kerbs, concrete pavement slabs with tar joints and patches, asphalt with patches and
+    markings, cobbles, glass blocks of pavement vault lights, the riveted steel of
+    bridges and elevated lines, roofing felt and bitumen on roofs, the wood of water
+    tanks;
+  - buildings: brownstones with a "stoop" porch and wrought railings, tenements with
+    fire escapes, cast-iron facades, cornices and window pediments, ground-floor
+    shopfronts with awnings, water tanks on roofs, Art Deco towers with setbacks;
+  - street: fire hydrants and standpipes, steaming manholes, street lamps, traffic
+    lights on span wires and mast arms, news stands, food carts, scaffolding and
+    sidewalk sheds, subway entrances with railings, elevated line piers, tree pit
+    grates, litter bins, park benches, gratings and fences;
+  - plants: plane tree, honey locust, ginkgo, ivy on facades, park lawns and hedges.
+- **Done when:** a bench, a litter bin and a lamp are each built in under 80 lines.
 
-### Этап 8. Кисть, наклейки, фото в материал (2 сессии)
-- Рисование масок по модели, слой ручных правок переживает перезапекание.
-- Бесшовная плитка и рельеф из фотографии.
+### Stage 8. Brush, decals, photo to material (2 sessions)
+- Painting masks on the model; the layer of manual edits survives rebaking.
+- A seamless tile and relief from a photograph.
 
-### Этап 9. Импорт (1–2 сессии)
-- glTF со скелетом (уже есть), сканы материалов, перенос на нашу развёртку.
-- Упрощение чужих сеток для LOD.
-- Записи движений, подготовка к отдельному плану по анимации.
+### Stage 9. Import (1–2 sessions)
+- glTF with a skeleton (already there), material scans, transfer onto our unwrap.
+- Simplifying third-party meshes for LOD.
+- Motion recordings, preparation for a separate animation plan.
 
-### Этап 9б. Вещи для открытого мира (2 сессии)
-- Игровые данные в пакете: столкновение, масса, звук, гнёзда, точки действия.
-  Физика — в формате `docs/physics/PLAN.md`, раздел 5 (`phys_car`, `phys_ragdoll`,
-  `phys_break`, `phys_materials`, статика с кромками): `.fphys` входит в `.fpk`
-  секцией как есть. Гнёзда машины (сиденье, руль, петли дверей, ступицы) не
-  дублируем: берём узлы из `phys_car`. Эталоны для тестов движок пишет в `assets/phys/`.
-  Выгрузка проверяет правила формата и отказывается писать файл, который их
-  нарушает: в `phys_car` массы двух узлов одной балки различаются не больше чем
-  в 20 раз, текучесть балок задана силой в ньютонах; в `phys_ragdoll` 16 частей
-  (таблица 5.2). Сами числа и таблицы — только в плане физики, здесь не копируются.
-- Ячейки, фоновая подгрузка, дальний вид квартала, бюджеты на ячейку.
-- **Готово, когда:** человек идёт два квартала, садится на скамейку, садится в
-  машину и уезжает, без остановки кадра на подгрузку.
+### Stage 9b. Things for an open world (2 sessions)
+- Game data in the package: collision, mass, sound, sockets, action points.
+  Physics is in the format of `docs/physics/PLAN.md`, section 5 (`phys_car`,
+  `phys_ragdoll`, `phys_break`, `phys_materials`, statics with edges): `.fphys` goes into
+  `.fpk` as a section, unchanged. Car sockets (seat, steering wheel, door hinges, hubs)
+  are not duplicated: we take the nodes from `phys_car`. The engine writes the references
+  for tests into `assets/phys/`. The export checks the format rules and refuses to write
+  a file that breaks them: in `phys_car` the masses of the two nodes of one beam differ
+  by no more than 20 times, and beam yield is given as a force in newtons; `phys_ragdoll`
+  has 16 parts (table 5.2). The numbers and tables themselves are only in the physics
+  plan and are not copied here.
+- Cells, background streaming, the distant view of a block, per-cell budgets.
+- **Done when:** a person walks two blocks, sits on a bench, gets into a car and drives
+  away, without a frame stall for loading.
 
-### Этап 10. Приёмка (1 сессия)
-Две маленькие сцены на одном и том же инструменте:
-1. два квартала открытого мира — нью-йоркская улица: браунстоуны с крыльцами,
-   угловая лавка, доходный дом с пожарной лестницей, деревья в решётках, гидрант,
-   дорога, машина, скамейка, люди; человек проходит их, садится на скамейку, потом в
-   машину и уезжает;
-2. футбольные ворота: газон, сетка, мяч, форма игрока с номером.
+### Stage 10. Acceptance (1 session)
+Two small scenes made with one and the same tool:
+1. two blocks of an open world, a New York street: brownstones with stoops, a corner
+   shop, a tenement with a fire escape, trees in grates, a hydrant, a road, a car, a
+   bench, people; a person walks through them, sits on the bench, then gets into the car
+   and drives away;
+2. a football goal: turf, net, ball, a player's kit with a number.
 
-Если обе сделаны кузницей без правок её кода, она универсальна.
+If both are made with the forge without changes to its code, it is universal.
 
-**Порядок по выгоде:** 0 → 1 → 2 → 3 → 4, затем 5 и 6 параллельно, потом остальное.
-Основной прирост моей скорости дают этапы 2 и 3; окно для вас это этап 5.
+**Order by payoff:** 0 → 1 → 2 → 3 → 4, then 5 and 6 in parallel, then the rest.
+Stages 2 and 3 give the main gain in my speed; the window for you is stage 5.
 
-## 7. Что забираем из уже написанного
+## 7. What we take from what is already written
 
-| Откуда | Что берём |
+| From | What we take |
 | --- | --- |
-| `tools/soldier` | примитивы, укладка атласа, затенение, LOD той же развёрткой, материалы ткани и металла |
-| `tools/city_cars` | поля расстояний, сетка по полю, упрощение, разрезание на панели |
-| `tools/city_props` | дерево преобразований, рельеф, повтор деталей, шрифт |
-| `tools/city_roads`, `tools/city_facades` | бесшовный шум, затенение по высоте, текст полем расстояний, трещины |
-| `tools/city_trees` | рост ветвей, листья, дальние копии |
-| `tools/people` | одежда и части тела (проверить, черновик) |
-| `src/render` (ветка сессии движка) | инстансинг, вырез по альфе, свои программы модулей, замер времени на GPU |
+| `tools/soldier` | primitives, atlas packing, occlusion, LOD with the same unwrap, cloth and metal materials |
+| `tools/city_cars` | distance fields, meshing a field, simplification, cutting into panels |
+| `tools/city_props` | transform tree, relief, part repetition, font |
+| `tools/city_roads`, `tools/city_facades` | seamless noise, height-based occlusion, text by distance field, cracks |
+| `tools/city_trees` | branch growth, leaves, distant copies |
+| `tools/people` | clothes and body parts (to be checked, a draft) |
+| `src/render` (engine session branch) | instancing, alpha cutout, modules' own programs, GPU timing |
 
-Код сессий не проверен: рантайм улиц, например, ни разу не компилировался. Берём по
-частям, с тестом на каждую, а не целиком.
+The sessions' code has not been checked: the street runtime, for one, was never even
+compiled. We take it piece by piece, with a test for each, not wholesale.
 
-## 8. Чего кузница не решит
+## 8. What the forge will not solve
 
-- **Живые лица и волосы.** Нужна заготовка головы высокого качества и отдельный план.
-- **Движения людей.** Для футбола это главное. Нужны записи движений и система
-  анимации, кузница только примет их.
-- **Вкус.** Инструмент ускоряет правки, но решает, что красиво, человек. Поэтому вам
-  нужны шторка «было / стало» и быстрые варианты.
-- **Объём.** Большой город это сотни вещей. Кузница делает каждую дешевле, но не
-  бесплатной.
+- **Living faces and hair.** A high-quality head blank and a separate plan are needed.
+- **People's movement.** For football this is the main thing. Motion recordings and an
+  animation system are needed; the forge will only accept them.
+- **Taste.** The tool speeds up edits, but a person decides what is beautiful. That is
+  why you need the "before / after" wipe and quick variants.
+- **Volume.** A big city is hundreds of things. The forge makes each one cheaper, but not
+  free.
 
-## 9. Риски
+## 9. Risks
 
-| Риск | Что делаем |
+| Risk | What we do |
 | --- | --- |
-| Расползание: редактор ради редактора | этап сдаётся только с числом из «Готово, когда» |
-| Долгий расчёт на GPU роняет драйвер | дробим на плитки, лимит времени на вызов |
-| Шейдер материала медленно компилируется | кэш по содержимому, черновик без дорогих слоёв |
-| Всё начинает выглядеть одинаково | варианты по номеру, свои палитры, ручной слой |
-| Параллельные сессии снова мешают друг другу | git, одна вещь это один файл рецепта, ядро правит одна сессия |
+| Sprawl: an editor for the editor's sake | a stage is handed in only with the number from "Done when" |
+| A long computation on the GPU crashes the driver | split into tiles, a time limit per call |
+| A material shader compiles slowly | cache by content, a draft without the expensive layers |
+| Everything starts to look the same | variants by number, own palettes, a manual layer |
+| Parallel sessions get in each other's way again | git, one thing is one recipe file, one session edits the core |
 
-## 10. Что понадобится от вас
+## 10. What is needed from you
 
-1. Решение по git: завести его в этой папке.
-2. После этапов 3 и 5: полчаса посмотреть и сказать, что не нравится.
-3. Позже: откуда брать записи движений (купить, снять, бесплатные наборы).
+1. A decision on git: set it up in this folder.
+2. After stages 3 and 5: half an hour to look and say what you do not like.
+3. Later: where to get motion recordings (buy, capture, free sets).

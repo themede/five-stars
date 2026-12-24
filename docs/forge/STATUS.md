@@ -1,397 +1,393 @@
-# Кузница: ход работ
+# The Forge: progress of the work
 
-Что сделано по `PLAN.md`, этап за этапом, с замерами на этой машине
-(RTX 5070, Core Ultra 7 265KF, 64 ГБ, Windows 11, MSVC 18 + Ninja).
-Этап считается сданным, только когда его «Готово, когда» доказано числом,
-снимком или тестом.
-
----
-
-## Этап 0. Порядок в проекте — СДАН 3 декабря 2026
-
-### Что сделано
-
-**Git.** Репозиторий в `C:\projects\person`, ветка `main`:
-
-| Коммит | Что внутри |
-| --- | --- |
-| `92c27e1` | исходники 30 ноября до бойца и до городских сессий (снимок `person_snapshots/2026-11-30_before_city` + тесты, скрипты сборки и ассеты того времени) |
-| `8fe057b` | боец: правки из `soldier_edit_scripts` (eng1–eng3, doc) применены к снимку точь-в-точь — результат совпал с файлами дерева байт в байт; плюс `Soldier.*`, `WeaponHold.*`, `tests/soldier_hold.cpp`, `tools/soldier`, `assets/character/soldier`, этот план |
-| следующий | вывернутые сетки (ниже) |
-
-Ветка `wip/city-sessions` (`1d8325e`): всё, что написали восемь остановленных
-сессий, одним коммитом: 85 новых файлов и 35 изменённых (`src/world/*`,
-`src/render/*`, `src/vehicle/*`, `CarBodyModel.*`, `Traffic.*`, шейдеры,
-`tools/city_*`, `tools/people`, `docs/city`, два новых теста). В `main` их нет.
-Их папки `build_*` удалены после коммита.
-
-Вернуться к любой версии: `git checkout <коммит>` (список: `git log --oneline --all`).
-
-**Что не попало в историю и почему** (лежит на диске, ничего не потеряно):
-
-- `assets/city/` — 237 МБ текстур городских сессий. Больше порога в 200 МБ,
-  поэтому исключено локально (`.git/info/exclude`) до решения пользователя.
-- 19 папок сканов ambientCG (`assets/asphalt031` … `assets/wood048`, 205 МБ) и
-  `assets/_dl` — скачанные CC0-сканы, их заново кладёт `tools/fetch_assets.ps1`;
-  в `.gitignore`.
-- В `main` из ассетов: боец 81 МБ, кожа 15 МБ, глаз, машины Kenney, CesiumMan —
-  всего около 105 МБ.
-
-**Сборка `main`.** `build.bat` из пустой папки `build\`: 114 шагов, 17 с,
-0 ошибок, 0 предупреждений. `tests/soldier_hold.cpp`: все проверки ok.
-Игра стартует с бойцом (`-shot 3`: кадр за 14 с, выход 0).
-
-**Вывернутые сетки.** Причина подтверждена замером: обход треугольников в
-движке был смешанный. Новый тест `tests/winding.cpp` режет каждую сетку на
-куски и меряет, куда смотрит каждый кусок по обходу и по нормалям:
-
-| Генератор | До | После |
-| --- | --- | --- |
-| `buildBox` (дома, ящики, скамейки, деревья, фонтан) | 4 боковые грани из 6 внутрь (8 из 12 треугольников) | 0 |
-| `CarBody`, все 7 машин: кузов, панели, стёкла, фары, хром, колёса, руль | 100% треугольников внутрь (1664 из 1664 у кузова) | 0 |
-| человек: торс и рубашка | 1496 треугольников внутрь, и нормали тоже внутрь (рубашка вдобавок утоплена на 16 мм в торс) | 0 |
-| звери: крышки трубок (лапы, морда, хвост) | 66–70 треугольников на зверя внутрь (дырки) | 0; ещё 26–41 на изгибах трубок разворачивает загрузка |
-
-Исправлено в источниках (`buildBox`, `CarBody::emitTri` и пересчёт нормалей
-вмятин, `addSculptedTorso`, `addShirtShell`, крышки в `AnimalMesh`), и
-введено одно правило на весь движок (`src/render/MeshOrient.h`): лицевая
-сторона треугольника — та, куда смотрят нормали его вершин. `Renderer::
-createSkinMesh/createSimpleMesh` и `DeformMesh::create` разворачивают по нему
-каждый треугольник при загрузке, так что новый генератор отвечает только за
-нормали. Двусторонние детали (пряди, ухо) уже были двумя слоями с
-перевёрнутыми нормалями; тест это подтвердил. Растеризатор не трогали.
-
-Новый флаг `-cam ex,ey,ez,tx,ty,tz[,fov]` ставит камеру в точку: так сняты
-одинаковые кадры до и после.
-
-Доказательство: `docs/forge/proof/stage0_winding.png` (слева до, справа после):
-парк с камеры за спиной, угол дома, `-car`, прохожий вблизи (`-nosoldier`),
-фонтан. Дома, машина, ящики, скамейки, камни фонтана и кроны теперь целые; у
-прохожего пропала чёрная дыра в груди.
-
-### Что осталось и замечено по пути
-
-- Кирпич после исправления смотрится насыщенно-оранжевым: раньше его прятала
-  изнанка с нормалями от камеры. Это вопрос цвета материала, не геометрии,
-  решается библиотекой материалов (этап 7).
-- Рубашка лофтового тела теперь стоит на 16–28 мм поверх торса, как и задумано
-  в её коде; на толпе это видно как более объёмная одежда.
-- Вопрос пользователю: класть ли `assets/city` (237 МБ) в ветку
-  `wip/city-sessions` и сканы ambientCG (205 МБ) в историю.
+What has been done under `PLAN.md`, stage by stage, with measurements on this machine
+(RTX 5070, Core Ultra 7 265KF, 64 GB, Windows 11, MSVC 18 + Ninja).
+A stage counts as handed in only when its "Done when" is proven by a number, a shot or a
+test.
 
 ---
 
-## Этап 1. Общее ядро — СДАН 3 декабря 2026
+## Stage 0. Order in the project — DONE 3 December 2026
 
-### Что сделано
+### What was done
 
-**Ядро `forge/core`** (2258 строк): куски и примитивы (`shape`), шум (`noise`),
-материалы (`paint`), шрифты (`text`), затенение по BVH (`ao`), укладка и
-запекание атласа (`atlas`), PNG и лист снимков (`image`), файл сетки `PMSK` с
-тремя LOD (`mesh`), поля расстояний и сетка по полю из `tools/city_cars`
-(`field`, после чтения и тестов), развёртка любой сетки проекцией по осям
-(`charts`), игровые данные вещи (`thing`), один просмотрщик через рендер игры
-(`view`), стандартный прогон рецепта (`run`). Сборка: `forge\build.bat`.
+**Git.** Repository in `C:\projects\person`, branch `main`:
 
-**Вещь, а не картинка.** Рецепт кроме формы заполняет `data`: масса, звук,
-столкновение (коробка, капсула, сфера, выпуклая) с материалом поверхности,
-кромки, гнёзда, точки действия. С `-export` рядом с `.mesh` пишется текстовый
-`.thing`; `checkThing` ловит ошибки в данных. Рецепт без своих кадров получает
-восемь, кадрированных по габариту; последний рисует данные линиями.
-
-**Боец перенесён на ядро** (`forge/recipes/person/soldier.cpp`) и совпадает с
-тем, что лежит в игре:
-
-| Что | Результат |
+| Commit | What is inside |
 | --- | --- |
-| `soldier.mesh` (3 LOD тела и автомата) | байт в байт, 22 328 056 байт |
-| 10 карт (тело 4096, автомат 2048) | 0 отличающихся пикселей в каждой |
-| карты автомата после `forge/cli/pack.js` | файлы байт в байт с `assets/character/soldier/rifle` |
-| полный прогон `-hi -export` | 7.5 с (старый генератор 9.8 с) |
-| просмотр, 10 кадров и лист | 9.8 с |
+| `92c27e1` | the sources of 30 November before the Soldier and before the city sessions (snapshot `person_snapshots/2026-11-30_before_city` + tests, build scripts and assets of that time) |
+| `8fe057b` | the Soldier: the edits from `soldier_edit_scripts` (eng1–eng3, doc) applied to the snapshot exactly — the result matched the tree's files byte for byte; plus `Soldier.*`, `WeaponHold.*`, `tests/soldier_hold.cpp`, `tools/soldier`, `assets/character/soldier`, this plan |
+| the next one | inside-out meshes (below) |
 
-**`tools/soldier` удалён.** Было 1455 строк (`core.h` 428, `body.h` 559,
-`paint.h` 187, `main.cpp` 251, сборка и упаковка). Стало: рецепт бойца 567
-строк и его детали `forge/lib/parts/gear.*` 49 строк, то есть своего у бойца в
-2.4 раза меньше, а остальное — общее ядро, на котором собрана и скамейка.
-`pack.js` переехал в `forge/cli` и стал общим.
+Branch `wip/city-sessions` (`1d8325e`): everything the eight stopped sessions wrote, in
+one commit: 85 new files and 35 changed (`src/world/*`, `src/render/*`,
+`src/vehicle/*`, `CarBodyModel.*`, `Traffic.*`, shaders, `tools/city_*`,
+`tools/people`, `docs/city`, two new tests). They are not in `main`.
+Their `build_*` folders were deleted after the commit.
 
-**Пример общего пути — скамейка парка** (`forge/recipes/street/park_bench.cpp`,
-120 строк): рейки твёрдого дерева, чугунные боковины из одного поля
-расстояний (гладкие кривые профиля, завиток подлокотника, кольцо под ним),
-оцинкованные головки болтов. Новые материалы библиотеки: `wood` (годичные
-кольца по оси бревна, волокна, поры, трещины усушки, серое выветривание),
-`castIron` (литейная корка, «апельсиновая корка» эмали, сколы до железа,
-ржавые потёки), `galvanized`.
+Return to any version: `git checkout <commit>` (list: `git log --oneline --all`).
 
-| Замер скамейки | Число |
-| --- | --- |
-| профиль боковины (2D-поле 740×912 на всех ядрах) | 0.03 с |
-| боковина: сетка по полю и упрощение | 0.23 с, 29 282 треугольника, замкнута, род 4 |
-| сборка всех кусков | 0.33 с, 162 куска |
-| запекание атласа 2048 | 0.31 с |
-| `-hi -export` целиком | 1.5 с |
-| LOD | 96 832 / 32 344 / 22 511 треугольников |
-| масса по объёмам | 79 кг (дерево 690 кг/м³, чугун 7150 кг/м³) |
-| данные | 4 коробки столкновения, 3 гнезда `seat`, 3 действия `sit` |
+**What did not get into history and why** (it lies on disk, nothing is lost):
 
-**Тесты** (`forge\build.bat tests`, `build\forge\forge_test_core.exe`): 53
-проверки на каждую часть ядра, все проходят за 0.47 с. Среди них: шум и
-бесшовность, обход у всех примитивов и у кусков из поля один и тот же, площадь
-коробки, затенение у стыка куба с полом, укладка без наложений, PNG читается
-декодером движка без потерь, файл сетки читается обратно байт в байт, сфера по
-полю замкнута (Эйлер 2, площадь и объём в пределах 1%), упрощение держит
-поверхность в 0.01 мм, вырез и отгиб кромки, острова, шесть карт на сфере
-(обрезки на стыках трёх осей приклеиваются к соседу), LOD сохраняет куски,
-файл `.thing` туда и обратно, проверка данных, кадры охватывают габарит.
+- `assets/city/` — 237 MB of the city sessions' textures. Over the 200 MB threshold, so
+  excluded locally (`.git/info/exclude`) until the user decides.
+- 19 folders of ambientCG scans (`assets/asphalt031` … `assets/wood048`, 205 MB) and
+  `assets/_dl` — downloaded CC0 scans, `tools/fetch_assets.ps1` puts them there again;
+  in `.gitignore`.
+- Of the assets in `main`: the Soldier 81 MB, skin 15 MB, eye, Kenney cars, CesiumMan —
+  about 105 MB in all.
 
-**Время круга.** Сборка кузницы из пустой папки 5.8 с, пересборка одного рецепта
-1.8 с; правка скамейки → лист из восьми кадров ≈ 7 с (было 30–45 с у бойца).
-Цель этапа 2 — не больше 4 с.
+**Build of `main`.** `build.bat` from an empty `build\` folder: 114 steps, 17 s,
+0 errors, 0 warnings. `tests/soldier_hold.cpp`: all checks ok.
+The game starts with the Soldier (`-shot 3`: a frame in 14 s, exit 0).
 
-Снимки: `docs/forge/proof/stage1_park_bench.png` (восемь кадров, последний с
-данными), `docs/forge/proof/stage1_soldier.png` (боец с ядра).
+**Inside-out meshes.** The cause is confirmed by measurement: the triangle winding in the
+engine was mixed. A new test `tests/winding.cpp` cuts each mesh into pieces and measures
+where each piece faces by winding and by normals:
 
-### Что изменилось в плане
+| Generator | Before | After |
+| --- | --- | --- |
+| `buildBox` (buildings, crates, benches, trees, fountain) | 4 side faces out of 6 inward (8 of 12 triangles) | 0 |
+| `CarBody`, all 7 cars: car body, panels, glass, headlights, chrome, wheels, steering wheel | 100% of triangles inward (1664 of 1664 for the car body) | 0 |
+| person: torso and shirt | 1496 triangles inward, and the normals inward too (the shirt was also sunk 16 mm into the torso) | 0 |
+| animals: tube caps (paws, muzzle, tail) | 66–70 triangles per animal inward (holes) | 0; another 26–41 on tube bends are flipped by the loader |
 
-- Город-пример теперь аналог Нью-Йорка (решение пользователя вечером 3 декабря
-  вместо утреннего Майами): раздел плана, список библиотеки этапа 7 и сцена
-  приёмки этапа 10 переписаны.
-- Пользователь сказал, что основной графический API — Vulkan. Переезд сделан
-  3 декабря: рендер игры, витрина и снимки кузницы идут через `src/gpu/Gfx.*`,
-  D3D11 из кода удалён. Цифры и снимки — `docs/forge/proof/vulkan.md`.
+Fixed at the sources (`buildBox`, `CarBody::emitTri` and the recalculation of dent
+normals, `addSculptedTorso`, `addShirtShell`, the caps in `AnimalMesh`), and one rule was
+introduced for the whole engine (`src/render/MeshOrient.h`): the front side of a
+triangle is the one its vertex normals face. `Renderer::
+createSkinMesh/createSimpleMesh` and `DeformMesh::create` turn every triangle by it at
+load time, so a new generator is responsible only for the normals. Double-sided parts
+(strands, ear) were already two layers with flipped normals; the test confirmed this. The
+rasteriser was not touched.
+
+A new flag `-cam ex,ey,ez,tx,ty,tz[,fov]` puts the camera at a point: that is how the
+identical before and after frames were taken.
+
+Proof: `docs/forge/proof/stage0_winding.png` (before on the left, after on the right):
+the park from the camera behind the back, the corner of a building, `-car`, a passer-by
+up close (`-nosoldier`), the fountain. The buildings, car, crates, benches, fountain
+stones and tree crowns are now whole; the black hole in the passer-by's chest is gone.
+
+### What remains and was noticed along the way
+
+- After the fix the brick looks a saturated orange: before, it was hidden by the back
+  side with normals away from the camera. This is a question of material colour, not of
+  geometry, and is solved by the material library (stage 7).
+- The shirt of the lofted body now stands 16–28 mm above the torso, as intended in its
+  code; on a crowd this shows as bulkier clothing.
+- A question for the user: should `assets/city` (237 MB) go into the `wip/city-sessions`
+  branch and the ambientCG scans (205 MB) into history.
 
 ---
 
-## Этап 2. Быстрый круг — СДАН 3 декабря 2026
+## Stage 1. Common core — DONE 3 December 2026
 
-### Что сделано
+### What was done
 
-**Программа `forge`** (`forge/cli/forge.cpp`, `build\forge\forge.exe`) — одна
-команда на всё: `look`, `watch`, `diff`, `vary`, `check`, `new`. Она сама
-компилирует рецепт (окружение Visual Studio читается один раз и хранится в
-`build\forge\vcenv.txt`) и запускает его отдельным процессом с `-draft`; рецепт
-пишет черновик (`forge/core/draft.*`: сетки во всех позах и LOD, карты, данные,
-цифры, проверки, ручки), а окно и рендер живут в `forge.exe` и только читают
-черновики. Поэтому ошибка компиляции, падение или зависание рецепта не роняют
-окно: в нём остаётся последняя удачная сборка, ошибка — красным поверх.
+**The `forge/core` core** (2258 lines): pieces and primitives (`shape`), noise (`noise`),
+materials (`paint`), fonts (`text`), BVH occlusion (`ao`), atlas packing and baking
+(`atlas`), PNG and the sheet of shots (`image`), the `PMSK` mesh file with three LOD
+(`mesh`), distance fields and meshing a field from `tools/city_cars` (`field`, after
+reading and tests), unwrap of any mesh by axis projection (`charts`), a thing's game data
+(`thing`), one viewer through the game's renderer (`view`), the standard recipe run
+(`run`). Build: `forge\build.bat`.
 
-**`watch`** на каждое сохранение рецепта или ядра делает два прохода:
-быстрый черновик (`-quick`: затенение 16 лучей вместо 96, карты вполовину, без
-LOD) и сразу за ним полный со всеми проверками. Новое сохранение останавливает
-идущий прогон.
+**A thing, not a picture.** Besides the shape, a recipe fills `data`: mass, sound,
+collision (box, capsule, sphere, convex) with a surface material, edges, sockets, action
+points. With `-export` a text `.thing` is written next to the `.mesh`; `checkThing`
+catches errors in the data. A recipe without its own frames gets eight, framed to the
+bounds; the last one draws the data as lines.
 
-| Правка → лист (замер скриптом: сохранение файла → новый `sheet.png`) | Быстрый | Полный |
-| --- | --- | --- |
-| скамейка, 6 правок радиуса кольца | **1.66 с** (1.62–1.66): сборка 0.66 (cl 0.53 + link 0.12), прогон 0.57, кадры 0.35 | 3.36 с (3.26–3.41) |
-| боец, 4 правки цвета нитки | **3.65 с** (3.60–3.75): сборка 1.44 (cl 1.32 + link 0.12), прогон 1.50, кадры 0.66 | 8.70 с (8.58–8.79) |
-| до быстрого прохода, один полный | скамейка 2.39 с, боец 6.49 с | |
-| этап 1 | скамейка ≈ 7 с | |
+**The Soldier moved to the core** (`forge/recipes/person/soldier.cpp`) and matches what
+is in the game:
 
-Условие этапа — не дольше 4 с — выполнено на обоих рецептах; у бойца запас
-0.25 с, его съест запекание на видеокарте этапа 3.
-
-| Сбой в `watch` (рецепт-проба, окно снято `--grab`) | Что видно |
+| What | Result |
 | --- | --- |
-| ошибка компиляции | через 0.31 с: `zz_probe.cpp(122): error C2065: undefined_thing: необъявленный идентификатор` |
-| падение рецепта | через 0.99 с: `zz_probe crashed: access violation (0xC0000005)` |
-| вечный цикл, затем сохранение | прогон остановлен через 0.04–0.07 с, лист через 1.6 с |
-| сохранение во время полного прохода (боец) | полный остановлен через 0.09 с, быстрый лист через 3.7 с |
+| `soldier.mesh` (3 LOD of body and rifle) | byte for byte, 22 328 056 bytes |
+| 10 maps (body 4096, rifle 2048) | 0 differing pixels in each |
+| rifle maps after `forge/cli/pack.js` | files byte for byte with `assets/character/soldier/rifle` |
+| full `-hi -export` run | 7.5 s (old generator 9.8 s) |
+| viewing, 10 frames and a sheet | 9.8 s |
 
-Сообщения компилятора приходят в кодировке консоли (866) — теперь
-переводятся в UTF-8, и в окне русский текст читается.
+**`tools/soldier` removed.** It was 1455 lines (`core.h` 428, `body.h` 559, `paint.h`
+187, `main.cpp` 251, build and packing). Now: the Soldier recipe is 567 lines and its
+parts `forge/lib/parts/gear.*` 49 lines, so the Soldier has 2.4 times less code of its
+own, and the rest is the common core on which the bench is built too.
+`pack.js` moved to `forge/cli` and became shared.
 
-**Лист снимков.** Пять кадров по габариту (или свои кадры рецепта), против
-света, ночь, 15 м с тем LOD, который игра показывает оттуда (`far15_lod1`),
-кадр данных; затем каркас через ближний кадр, развёртка с плотностью текселей
-цветом (зелёный — как задумано, жёлтый 1.5×, красный 2×, синий — мало,
-фиолетовый — лишнее, пурпурный — наложение) и сетка шести карт (пустые тексели
-притушены, чтобы были видны куски). Под картинками — цифры и каждая проверка
-своим цветом. Два прогона одного рецепта дают кадры, одинаковые до пикселя
-(`diff`: 0.00% изменившихся пикселей во всех девяти кадрах).
+**An example of the common path is the park bench**
+(`forge/recipes/street/park_bench.cpp`, 120 lines): hardwood slats, cast iron end frames
+from one distance field (smooth profile curves, the armrest scroll, a ring under it),
+galvanised bolt heads. New library materials: `wood` (growth rings along the log axis,
+fibres, pores, shrinkage cracks, grey weathering), `castIron` (casting skin, the enamel's
+"orange peel", chips down to the iron, rusty drips), `galvanized`.
 
-**Проверки раздела 4** (`forge/core/check.*`), у каждой строка с уровнем
-ok / warn / FAIL / n/a, числами и одним местом в метрах:
-
-- сетка: вывернутые части, обход, меняющийся между соседями, вырожденные
-  треугольники, дыры, рёбра на 3+ треугольника;
-- развёртка: наложение (точное правило заливки, общее ребро отдаётся одной
-  стороне), размытые и сплющенные участки, лишняя плотность, зазор;
-- цвет: альбедо темнее угля и светлее снега, металл тёмный или «наполовину»;
-- скиннинг: сумма весов, кости, которых нет;
-- швы: скачок цвета поперёк шва сверх собственного зерна текстуры;
-- LOD: силуэт каждого уровня против нулевого с той дистанции, с которой он
-  включается, в пикселях экрана 1080p;
-- бюджет: n/a, пока бюджеты не заданы (остаются параметрами до ответа про
-  «5-10»);
-- данные вещи; плитка — n/a до этапа 6.
-
-**Ручки рецепта** (`forge/core/param.*`): `param("length", 1.86f, 1.2f, 2.4f)`
-вместо числа; `look --set length=2.4`, `vary length=1.2..2.4 x5`. Значение вне
-пределов прижимается, опечатка в ключе — предупреждение `knobs`. У скамейки
-четыре ручки: длина, число реек сиденья, выветривание, сколы. При длине 2.4 м —
-85.4 кг и 4 места вместо 3.
-
-| Команда | Замер |
+| Bench measurement | Number |
 | --- | --- |
-| `look park_bench` | 2.6 с без компиляции, 3.2 с с ней |
-| `look soldier` | 6.1 с без компиляции, 7.3 с с ней |
-| `diff park_bench` (длина 2.4 → 1.86) | 9–49% пикселей изменились по кадрам, цифры «было / стало» |
-| `vary park_bench seat_slats=3..7 x5` | 5.35 с, пять вариантов одной камерой, все проверки ok |
-| `check` | скамейка ok (6 ok, 3 n/a, 1.3 с); боец FAIL (ниже, 4.1 с) |
+| end frame profile (2D field 740×912 on all cores) | 0.03 s |
+| end frame: meshing the field and simplification | 0.23 s, 29,282 triangles, closed, genus 4 |
+| assembling all pieces | 0.33 s, 162 pieces |
+| baking the 2048 atlas | 0.31 s |
+| `-hi -export` in full | 1.5 s |
+| LOD | 96,832 / 32,344 / 22,511 triangles |
+| mass from volumes | 79 kg (wood 690 kg/m³, cast iron 7150 kg/m³) |
+| data | 4 collision boxes, 3 `seat` sockets, 3 `sit` actions |
 
-**Что проверки нашли и что исправлено:**
+**Tests** (`forge\build.bat tests`, `build\forge\forge_test_core.exe`): 53 checks on
+every part of the core, all pass in 0.47 s. Among them: noise and seamlessness, the
+winding of all primitives and of pieces from a field is the same, box area, occlusion
+where a cube meets the floor, packing without overlaps, PNG is read by the engine's
+decoder without loss, the mesh file reads back byte for byte, a sphere from a field is
+closed (Euler 2, area and volume within 1%), simplification holds the surface to 0.01 mm,
+cutout and bending of an edge, islands, six maps on a sphere (scraps at the junctions of
+three axes are glued to a neighbour), LOD keeps the pieces, the `.thing` file there and
+back, the data check, the frames cover the bounds.
 
-| Где | Находка | Исправление |
+**Loop time.** Building the forge from an empty folder 5.8 s, rebuilding one recipe
+1.8 s; a bench edit → a sheet of eight frames ≈ 7 s (it was 30–45 s for the Soldier).
+The goal of stage 2 is no more than 4 s.
+
+Shots: `docs/forge/proof/stage1_park_bench.png` (eight frames, the last with the data),
+`docs/forge/proof/stage1_soldier.png` (the Soldier from the core).
+
+### What changed in the plan
+
+- The example city is now a New York analogue (the user's decision on the evening of
+  3 December, replacing the morning's Miami): the plan section, the stage 7 library list
+  and the stage 10 acceptance scene have been rewritten.
+- The user said that the main graphics API is Vulkan. The move was made on 3 December:
+  the game's renderer, the showcase and the forge shots go through `src/gpu/Gfx.*`, D3D11
+  has been removed from the code. Numbers and shots are in `docs/forge/proof/vulkan.md`.
+
+---
+
+## Stage 2. Fast loop — DONE 3 December 2026
+
+### What was done
+
+**The `forge` program** (`forge/cli/forge.cpp`, `build\forge\forge.exe`) is one command
+for everything: `look`, `watch`, `diff`, `vary`, `check`, `new`. It compiles the recipe
+itself (the Visual Studio environment is read once and stored in `build\forge\vcenv.txt`)
+and runs it as a separate process with `-draft`; the recipe writes a draft
+(`forge/core/draft.*`: meshes in all poses and LOD, maps, data, numbers, checks, knobs),
+while the window and renderer live in `forge.exe` and only read drafts. So a compile
+error, a crash or a hang of a recipe does not bring down the window: the last successful
+build stays in it, with the error in red on top.
+
+**`watch`** makes two passes on every save of a recipe or the core: a quick draft
+(`-quick`: occlusion with 16 rays instead of 96, maps at half size, no LOD) and right
+after it a full one with all checks. A new save stops the run in progress.
+
+| Edit → sheet (measured by script: file saved → new `sheet.png`) | Quick | Full |
 | --- | --- | --- |
-| скамейка | 288 вырожденных треугольников на полюсах тел вращения (болты) | `addLathe` не строит треугольники в точку радиуса 0 |
-| скамейка | чугун темнее угля на 19.9% площади, оцинковка тёмная | цвет эмали и цинка; теперь цвет 0% |
-| ядро (тест) | острая коробка (`addBox` с r = 0) — 1568 нулевых треугольников из 3656 | ряды скругления не ставятся при r = 0: 2088 треугольников, ни одного нулевого |
-| боец | сетка FAIL: обход меняется на 332 рёбрах, 160 вырожденных, 29 дыр; развёртка автомата FAIL: размыто 5.02%, наложение 0.065%; тело: размыто 3.74%, сплющено 5.1%; цвет: темнее угля 24.1%, металл автомата тёмный на 99.9% и «наполовину» на 55.2% | оставлено этапу 3: сейчас боец должен совпадать с файлами игры |
+| bench, 6 edits of the ring radius | **1.66 s** (1.62–1.66): build 0.66 (cl 0.53 + link 0.12), run 0.57, frames 0.35 | 3.36 s (3.26–3.41) |
+| Soldier, 4 edits of the thread colour | **3.65 s** (3.60–3.75): build 1.44 (cl 1.32 + link 0.12), run 1.50, frames 0.66 | 8.70 s (8.58–8.79) |
+| before the quick pass, one full pass | bench 2.39 s, Soldier 6.49 s | |
+| stage 1 | bench ≈ 7 s | |
 
-Скамейка теперь проходит всё: сетка, развёртка, цвет, швы (1.2% длины), LOD
-(0.0% силуэта), данные (79.1 кг, 4 формы столкновения, 3 гнезда, 3 действия).
+The stage condition — no longer than 4 s — is met on both recipes; the Soldier has
+0.25 s to spare, which the GPU baking of stage 3 will use up.
 
-**Боец не изменился.** После всех правок этапа `forge_soldier -hi -export`:
-`soldier.mesh` байт в байт с `assets/character/soldier` (22 328 056 байт),
-во всех 10 картах 0 отличающихся пикселей.
+| Failure in `watch` (a probe recipe, window captured with `--grab`) | What is seen |
+| --- | --- |
+| compile error | after 0.31 s: `zz_probe.cpp(122): error C2065: undefined_thing: необъявленный идентификатор` |
+| recipe crash | after 0.99 s: `zz_probe crashed: access violation (0xC0000005)` |
+| endless loop, then a save | the run is stopped after 0.04–0.07 s, a sheet after 1.6 s |
+| a save during the full pass (Soldier) | the full one stopped after 0.09 s, a quick sheet after 3.7 s |
+Compiler messages arrive in the console code page (866); they are now converted to UTF-8,
+and Russian text is readable in the window.
 
-**Тесты** (`build\forge\forge_test_core.exe`): 83 проверки (было 53), все
-проходят за 0.55 с. Новые: ручки (прижим, округление, первая декларация,
-опечатка), проверка сетки (шесть граней свариваются в одну замкнутую часть,
-перевёрнутая грань и вывернутая коробка — FAIL, два выбитых треугольника —
-дыра, снятая грань — не дыра), развёртка (наложений нет, сложенный кусок —
-FAIL), цвет, швы (один цвет — ok, цвет по своей развёртке — warn), LOD (сдвиг
-0.2 мм проходит, потеря бруска 40×20 см — FAIL), бюджет, файл черновика туда и
-обратно и отказ на обрезанном файле, состав листа.
+**Sheet of shots.** Five frames by the bounds (or the recipe's own frames), against the
+light, night, 15 m with the LOD that the game shows from there (`far15_lod1`), the data
+frame; then a wireframe over the near frame, the unwrap with texel density in colour
+(green is as intended, yellow 1.5×, red 2×, blue too little, violet excess, magenta
+overlap) and a grid of the six maps (empty texels are dimmed so that the pieces are
+visible). Under the pictures are the numbers and each check in its own colour. Two runs
+of one recipe give frames identical to the pixel (`diff`: 0.00% of pixels changed in all
+nine frames).
 
-**`forge/AGENT.md`** — как агенту делать вещь: цикл команд, что где лежит,
-как читать лист, таблица проверок с типичными причинами, как писать рецепт.
+**The checks of section 4** (`forge/core/check.*`), each with a line with the level
+ok / warn / FAIL / n/a, numbers and one place in metres:
 
-Снимки: `docs/forge/proof/stage2_park_bench.png`, `stage2_soldier.png` (листы),
-`stage2_watch_errors.png` (окно при ошибке компиляции и при падении),
+- mesh: inside-out parts, winding that changes between neighbours, degenerate triangles,
+  holes, edges with 3+ triangles;
+- unwrap: overlap (exact fill rule, a shared edge is given to one side), blurred and
+  squashed areas, excess density, padding;
+- colour: albedo darker than coal and lighter than snow, metal dark or "half";
+- skinning: sum of weights, bones that do not exist;
+- seams: a colour jump across a seam beyond the texture's own grain;
+- LOD: the silhouette of each level against level zero from the distance at which it
+  switches in, in pixels of a 1080p screen;
+- budget: n/a while budgets are not set (they stay parameters until the answer about
+  "5-10");
+- thing data; tile is n/a until stage 6.
+
+**Recipe knobs** (`forge/core/param.*`): `param("length", 1.86f, 1.2f, 2.4f)` instead of
+a number; `look --set length=2.4`, `vary length=1.2..2.4 x5`. A value outside the limits
+is clamped, a typo in the key is a `knobs` warning. The bench has four knobs: length,
+number of seat slats, weathering, chips. At a length of 2.4 m it is 85.4 kg and 4 places
+instead of 3.
+
+| Command | Measurement |
+| --- | --- |
+| `look park_bench` | 2.6 s without compiling, 3.2 s with it |
+| `look soldier` | 6.1 s without compiling, 7.3 s with it |
+| `diff park_bench` (length 2.4 → 1.86) | 9–49% of pixels changed per frame, "before / after" numbers |
+| `vary park_bench seat_slats=3..7 x5` | 5.35 s, five variants with one camera, all checks ok |
+| `check` | bench ok (6 ok, 3 n/a, 1.3 s); Soldier FAIL (below, 4.1 s) |
+
+**What the checks found and what was fixed:**
+
+| Where | Finding | Fix |
+| --- | --- | --- |
+| bench | 288 degenerate triangles at the poles of solids of revolution (bolts) | `addLathe` does not build triangles into a point of radius 0 |
+| bench | cast iron darker than coal over 19.9% of the area, galvanising dark | colour of the enamel and the zinc; colour is now 0% |
+| core (test) | a sharp box (`addBox` with r = 0) has 1568 zero triangles out of 3656 | rounding rows are not placed when r = 0: 2088 triangles, not one zero |
+| Soldier | mesh FAIL: winding changes on 332 edges, 160 degenerate, 29 holes; rifle unwrap FAIL: blurred 5.02%, overlap 0.065%; body: blurred 3.74%, squashed 5.1%; colour: darker than coal 24.1%, rifle metal dark on 99.9% and "half" on 55.2% | left to stage 3: for now the Soldier must match the game's files |
+
+The bench now passes everything: mesh, unwrap, colour, seams (1.2% of length), LOD (0.0%
+of silhouette), data (79.1 kg, 4 collision shapes, 3 sockets, 3 actions).
+
+**The Soldier has not changed.** After all the edits of the stage
+`forge_soldier -hi -export`: `soldier.mesh` is byte for byte with
+`assets/character/soldier` (22 328 056 bytes), 0 differing pixels in all 10 maps.
+
+**Tests** (`build\forge\forge_test_core.exe`): 83 checks (there were 53), all pass in
+0.55 s. New: knobs (clamping, rounding, first declaration, typo), mesh check (six faces
+weld into one closed part, a flipped face and an inside-out box are FAIL, two knocked-out
+triangles are a hole, a removed face is not a hole), unwrap (no overlaps, a folded piece
+is FAIL), colour, seams (one colour is ok, a colour from its own unwrap is warn), LOD (a
+0.2 mm shift passes, the loss of a 40×20 cm bar is FAIL), budget, the draft file there
+and back and a refusal on a truncated file, the composition of the sheet.
+
+**`forge/AGENT.md`** — how an agent makes a thing: the command cycle, what lies where,
+how to read the sheet, a table of checks with typical causes, how to write a recipe.
+
+Shots: `docs/forge/proof/stage2_park_bench.png`, `stage2_soldier.png` (sheets),
+`stage2_watch_errors.png` (the window on a compile error and on a crash),
 `stage2_diff.png`, `stage2_vary.png`.
 
-### Что осталось и замечено по пути
+### What remains and was noticed along the way
 
-- У бойца быстрый лист 3.65 с при пороге 4 с: компиляция его рецепта 1.3 с,
-  затенение и запекание — остальное; этап 3 переносит запекание на видеокарту.
-- При падении рецепта видно имя исключения, но не место; адрес и строка —
-  позже.
-- `vary` идёт без LOD ради скорости; проверка LOD — в `look`.
-- Находки на бойце (выше) — работа этапа 3, вместе с его материалами.
-- Бюджеты не заданы: нужен ответ, что значит «5-10».
+- The Soldier's quick sheet is 3.65 s against a threshold of 4 s: compiling its recipe
+  is 1.3 s, occlusion and baking are the rest; stage 3 moves baking to the GPU.
+- On a recipe crash the name of the exception is visible but not the place; address and
+  line come later.
+- `vary` runs without LOD for speed; the LOD check is in `look`.
+- The findings on the Soldier (above) are work for stage 3, together with its materials.
+- Budgets are not set: an answer is needed on what "5-10" means.
 
 ---
 
-## Между этапами 2 и 3: витрина на уровне бойца — 4 декабря 2026
+## Between stages 2 and 3: the showcase at the Soldier's level — 4 December 2026
 
-Пользователь попросил, прежде чем идти дальше по плану, довести до уровня
-бойца то, что в витрине выглядело «скелетом»: машину, человека, дерево.
-Этап 3 (запекание на видеокарте) отложен до этого показа.
+The user asked, before going further with the plan, to bring up to the Soldier's level
+what looked like a "skeleton" in the showcase: the car, the person, the tree. Stage 3
+(GPU baking) is postponed until after this showing.
 
-### Что сделано
+### What was done
 
-Всё сделано рецептами кузницы, так же как боец: модель, развёртка,
-нарисованные карты, три LOD. При первом запуске витрина сама выгружает каждый
-рецепт в `build_showcase\<имя>\` (функция `exportForge`). Выгрузка с `-hi`
-(карты 4096) занимает 5–11 с.
+Everything was made with forge recipes, the same way as the Soldier: model, unwrap,
+painted maps, three LOD. On first launch the showcase itself exports each recipe into
+`build_showcase\<name>\` (the `exportForge` function). Exporting with `-hi` (4096 maps)
+takes 5–11 s.
 
-| Вещь | Рецепт | Куски | Треугольники, LOD 0 / 1 / 2 | Текселей на метр (4096) | Выгрузка |
+| Thing | Recipe | Pieces | Triangles, LOD 0 / 1 / 2 | Texels per metre (4096) | Export |
 | --- | --- | --- | --- | --- | --- |
-| такси | `forge/recipes/vehicle/sedan.cpp` | 4265 | 192 269 / 139 906 / 119 153 (кузов + колёса) | кузов 530, колесо 1206 | 9.8 с |
-| горожанин | `forge/recipes/person/civilian.cpp` | 259 | 139 517 / 46 964 / 14 967 | 1706 | 5.0 с |
-| платан | `forge/recipes/nature/plane_tree.cpp` | 13 511 | 586 226 / 312 656 / 190 788 (кора 97 016 + листья 489 210) | кора 402, листья 938 | 11.2 с |
+| taxi | `forge/recipes/vehicle/sedan.cpp` | 4265 | 192 269 / 139 906 / 119 153 (car body + wheels) | body 530, wheel 1206 | 9.8 s |
+| townsman | `forge/recipes/person/civilian.cpp` | 259 | 139 517 / 46 964 / 14 967 | 1706 | 5.0 s |
+| plane tree | `forge/recipes/nature/plane_tree.cpp` | 13 511 | 586 226 / 312 656 / 190 788 (bark 97 016 + leaves 489 210) | bark 402, leaves 938 | 11.2 s |
 
-**Такси.** Форма взята из генератора машин городских сессий
-(`wip/city-sessions`, их собственный код). Он перенесён в `forge/lib/car/`
-в пространство имён `cc`; перед подключением код прочитан и проверен листами.
-Исправлено при переносе:
-- дыра под багажником: поверхность салона выходила за корму, теперь
-  обрезается по ней;
-- генератор делал номера, но не ставил их: теперь передний стоит на бампере,
-  задний — в нише;
-- надписи на табло крыши и на переднем номере были зеркальные.
+**Taxi.** The shape is taken from the car generator of the city sessions
+(`wip/city-sessions`, their own code). It was moved to `forge/lib/car/` into the `cc`
+namespace; before it was wired in, the code was read and checked with sheets. Fixed
+during the move:
+- a hole under the boot: the interior surface came out past the stern, now it is trimmed
+  to it;
+- the generator made number plates but did not place them: now the front one stands on
+  the bumper, the rear one in its recess;
+- the lettering on the roof sign and on the front plate was mirrored.
 
-Рецепт сам красит машину: такси с шашечками и своим бортовым номером 7K42,
-грязь от колёс, пыль сверху; чужих марок нет. Колесо нарисовано одно, остальные
-три — его копии (см. ядро ниже).
+The recipe paints the car itself: a taxi with chequers and its own fleet number 7K42,
+dirt from the wheels, dust on top; there are no third-party brands. One wheel is painted,
+the other three are copies of it (see the core below).
 
-**Горожанин.** Тело и лофты бойца вынесены в `forge/lib/parts/body.h`.
-`soldier.cpp` теперь берёт их оттуда, и числа его листа совпали до знака:
-1541 кусок, 326 000 / 103 458 / 26 988 треугольников, 618 и 1218 текселей на
-метр.
+**Townsman.** The Soldier's body and lofts were moved out into `forge/lib/parts/body.h`.
+`soldier.cpp` now takes them from there, and the numbers of its sheet matched to the
+digit: 1541 pieces, 326 000 / 103 458 / 26 988 triangles, 618 and 1218 texels per metre.
 
-Голова — генератор людей городских сессий (`tools/people`), перенесённый в
-`forge/lib/people/` без весов вершин. Линия волос остановлена у челюсти,
-у щетины появилась ручка.
+The head is the city sessions' people generator (`tools/people`), moved to
+`forge/lib/people/` without vertex weights. The hairline is stopped at the jaw, and the
+stubble got a knob.
 
-На нём: толстовка с треснувшим принтом EASTPORT и резинками, джинсы с потёртостями
-и двойными швами, белые кеды с перфорацией и тиснением MERIDIAN, вязаные
-перчатки. Ручки рецепта: `face` (лицо 0..11) и цвет толстовки. Мелкие узоры
-(саржа, трикотаж) сделаны направленным шумом, а не периодикой: шаг меньше трёх
-текселей давал муар. Шаг резинки не меньше 3.2 мм.
+He wears: a hoodie with a cracked EASTPORT print and ribbed bands, jeans with wear and
+double seams, white trainers with perforation and MERIDIAN embossing, knitted gloves.
+Recipe knobs: `face` (faces 0..11) and the hoodie colour. Fine patterns (twill, knit) are
+made with directional noise rather than a periodic function: a pitch of less than three
+texels gave moiré. The pitch of the ribbing is no less than 3.2 mm.
 
-**Платан** — уличное дерево, выращенное из семени, а не вылепленное.
-- Ствол и четыре порядка ветвей растут вверх, наружу и к концу вниз. Рост
-  останавливает оболочка кроны, поэтому голова круглая.
-- Кора на стволе и толстых ветвях — пятнистые пластины платана: отстающая
-  серо-бурая и под ней кремовая, оливковая, охра, с рваными краями. На тонких
-  ветвях кора гладкая, с чечевичками. У корней — расширение и почва.
-- Лист — настоящая сетка, обе стороны в одном куске, потому что в рендере нет
-  альфа-теста. Пять лопастей, черешок, жилки сверху, светлая изнанка.
-- Шесть прототипов веточки (веточка и пять листьев) нарисованы один раз и
-  размножены по 2127 местам: 10 635 листьев.
-- Листья повёрнуты вверх и наружу от центра кроны, как у настоящей кроны.
-  Пока они смотрели строго вверх, сбоку была видна только тёмная изнанка.
-- LOD 1 и 2 у листа оставляют только кончики лопастей и выемки, без черешка;
-  развёртка та же.
+**Plane tree** — a street tree grown from a seed rather than sculpted.
+- The trunk and four orders of branches grow up, outward and down towards the end. The
+  crown envelope stops the growth, so the head is round.
+- The bark on the trunk and thick branches is the plane tree's mottled plates: peeling
+  grey-brown and under it cream, olive, ochre, with ragged edges. On thin branches the
+  bark is smooth, with lenticels. At the roots there is a flare and soil.
+- A leaf is a real mesh, both sides in one piece, because the renderer has no alpha
+  test. Five lobes, a petiole, veins on top, a light underside.
+- Six prototypes of a sprig (a twig and five leaves) are painted once and multiplied to
+  2127 places: 10,635 leaves.
+- The leaves are turned up and outward from the crown centre, as in a real crown. While
+  they faced strictly up, only the dark underside was visible from the side.
+- LOD 1 and 2 of a leaf keep only the lobe tips and notches, without the petiole; the
+  unwrap is the same.
 
-Ручки: `seed`, `height`, `twigs`.
+Knobs: `seed`, `height`, `twigs`.
 
-**Ядро кузницы.**
-- `instancePieces`: копии кусков через преобразование, у копии тот же
-  прямоугольник атласа и та же краска. Упаковщик, запекание, покрытие и
-  проверка развёртки копии пропускают.
-- `addTriMesh` режет разреженные карты (рамка, кольцо, буква Г) пополам, пока
-  карта не займёт 45% своего прямоугольника.
-- Боец не изменился (числа выше); `forge_test_core` — 83 проверки, 0 ошибок.
+**Forge core.**
+- `instancePieces`: copies of pieces through a transform; a copy has the same atlas
+  rectangle and the same paint. The packer, baking, coverage and the unwrap check skip
+  copies.
+- `addTriMesh` cuts sparse charts (a frame, a ring, an L shape) in half until a chart
+  occupies 45% of its rectangle.
+- The Soldier has not changed (numbers above); `forge_test_core` — 83 checks, 0 errors.
 
-**Витрина** (`tests/showcase.cpp`): платан, горожанин и такси стоят по
-умолчанию, старые варианты остались в списках.
-- `Soldier::load` принимает `ForgeLook`: имя меша, число частей, папки карт.
-  Значения по умолчанию — боец, как был.
-- Платан берёт LOD по расстоянию; карты теней всегда берут LOD 2.
+**Showcase** (`tests/showcase.cpp`): the plane tree, the townsman and the taxi stand
+there by default; the old variants remain in the lists.
+- `Soldier::load` takes a `ForgeLook`: mesh name, number of parts, map folders. The
+  default values are the Soldier, as before.
+- The plane tree picks LOD by distance; shadow maps always take LOD 2.
 
-Снимки `showcase.exe -shot 3` просмотрены:
+The `showcase.exe -shot 3` shots were reviewed:
 - `docs/forge/proof/looks_overview.png`
 - `looks_tree.png`
 - `looks_person.png`
 - `looks_car.png`
 
-Лог прогона:
+Run log:
 ```
 tree: forge plane tree, 9.7 m: bark 97016 tris, leaves 489210 tris
 person: forge civilian, 139517 triangles
 car: forge taxi, 192269 triangles
 ```
 
-### Что осталось и замечено по пути
+### What remains and was noticed along the way
 
-- Платан тяжёлый: 586 тыс. треугольников вблизи, 191 тыс. в тенях. Для
-  витрины это годится, для города нет. Бюджет ждёт ответа про «5-10».
-- Теневая сторона кроны тёмная: в рендере нет просвечивания листа, светлая
-  изнанка его только изображает. Копии веточек делят затенение прототипа,
-  поэтому затенения по глубине кроны у листьев нет.
-- Проверка сетки ругается на открытые края. У дерева это задумано: концы
-  ветвей уходят в родителя, лист — тонкая пластина. У такси открытые края
-  пришли из геометрии городского генератора.
-- Такси: фары-прожекторы стоят примерно (±0.62, 0.67, 2.12). Ночью фонари
-  не светятся сами, потому что стекло нарисовано в общую карту. Стиль
-  колеса 9 вывернут наизнанку, взят стиль 0.
-- Горожанин: волосы чуть похожи на шлем и блестят; на шаге плечо рукава
-  выпирает.
-- Игра не пересобиралась: `Soldier.h` изменился только параметром по
-  умолчанию. Его `.cpp` собран в витрине с `/W4 /WX`.
-- Выгрузки лежат в `build_showcase\`, в git их нет: такси 209 МБ, горожанин
-  154 МБ, платан 259 МБ.
+- The plane tree is heavy: 586 thousand triangles up close, 191 thousand in shadows. For
+  the showcase this will do, for a city it will not. The budget awaits the answer about
+  "5-10".
+- The shadow side of the crown is dark: the renderer has no leaf translucency, the light
+  underside only imitates it. Sprig copies share the prototype's occlusion, so the leaves
+  have no occlusion by depth of the crown.
+- The mesh check complains about open edges. For the tree this is intended: branch ends
+  go into the parent, a leaf is a thin plate. For the taxi the open edges came from the
+  geometry of the city generator.
+- Taxi: the headlamp spotlights are at about (±0.62, 0.67, 2.12). At night the lamps do
+  not glow by themselves, because the glass is painted into the common map. Wheel style 9
+  is inside out; style 0 is used.
+- Townsman: the hair looks a little like a helmet and shines; in mid-step the sleeve
+  shoulder bulges.
+- The game was not rebuilt: `Soldier.h` changed only by a default parameter. Its `.cpp`
+  is compiled into the showcase with `/W4 /WX`.
+- The exports lie in `build_showcase\`, they are not in git: taxi 209 MB, townsman
+  154 MB, plane tree 259 MB.

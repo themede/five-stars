@@ -1,526 +1,530 @@
-# Физика: где мы
+# Physics: where we are
 
-План: [PLAN.md](PLAN.md). Здесь только то, что сделано и чем доказано.
-Тесты собираются в свою папку: `node tools\phys\ctest.js <тест> [--wx]`
-(строку `cl` берёт из шапки теста, кладёт всё в `build_phys\`).
+The plan: [PLAN.md](PLAN.md). Here is only what has been done and how it was proved.
+The tests are built into their own folder: `node tools\phys\ctest.js <test> [--wx]`
+(it takes the `cl` line from the test's header and puts everything into `build_phys\`).
 
-## Ф0. Исходные замеры (2026-12-03)
+## Ph0. Initial measurements (2026-12-03)
 
-Тесты игры до любых правок физики, своя сборка `build_phys`. Полные выводы
-лежат в `build_phys\baseline\*.txt` (не в git).
+The game's tests before any physics changes, in a separate `build_phys` build. The full
+output is in `build_phys\baseline\*.txt` (not in git).
 
-| Тест | Итог | Числа, за которыми следим |
+| Test | Result | Numbers we watch |
 | --- | --- | --- |
-| `vehicle_chassis` | зелёный | 0–100 км/ч: хэтчбек 10.9 с, спорткар 5.1 с; торможение со 100: 36.0 м; стена: стоит в 15.3 м от старта, столб 13.6 м |
-| `vehicle_entry` | зелёный | |
-| `seated_pose` | зелёный | |
-| `damage_engine` | **3 провала до нас** | «a hard swipe pops the latch», «it swings open on the way», «in seconds, not minutes» — замок двери не открывается от удара вскользь; нос на 30 км/ч смят на 0.233 |
-| `debris_collide` | зелёный | |
-| `object_physics` | зелёный | |
-| `fall_and_rise` | зелёный | сбит машиной: 0.415 с до земли; встаёт за 3.64 с |
-| `body_size` | **1 провал до нас** | «tall walker's head» 1.8777 м |
-| `melee_fight` | зелёный | |
-| `crowd_collision` | зелёный | |
-| `street_bodies` | зелёный | |
-| `save_load` | зелёный | |
-| `online_city` | зелёный | |
-| `city_life` | не снят | снимем по 36 зёрнам перед Ф7, когда машины начнут жить в трафике |
+| `vehicle_chassis` | green | 0–100 km/h: hatchback 10.9 s, sports car 5.1 s; braking from 100: 36.0 m; wall: stands 15.3 m from the start, pole 13.6 m |
+| `vehicle_entry` | green | |
+| `seated_pose` | green | |
+| `damage_engine` | **3 failures from before us** | "a hard swipe pops the latch", "it swings open on the way", "in seconds, not minutes" — the door latch does not open on a glancing hit; the nose at 30 km/h is crushed by 0.233 |
+| `debris_collide` | green | |
+| `object_physics` | green | |
+| `fall_and_rise` | green | hit by a car: 0.415 s to the ground; gets up in 3.64 s |
+| `body_size` | **1 failure from before us** | "tall walker's head" 1.8777 m |
+| `melee_fight` | green | |
+| `crowd_collision` | green | |
+| `street_bodies` | green | |
+| `save_load` | green | |
+| `online_city` | green | |
+| `city_life` | not taken | we will take it over 36 seeds before Ph7, when cars start living in traffic |
 
-Провалы `damage_engine` и `body_size` не наши, их не трогаем; после наших этапов
-их число не должно вырасти.
+The `damage_engine` and `body_size` failures are not ours and we leave them alone; after
+our stages their number must not grow.
 
-Просмотрщик `tests/phys_view.cpp`: `phys_view.exe <сцена>` пишет
-`pv_<сцена>_<k>.bmp` и `pv_<сцена>.log` в рабочую папку (запускать из
-`build_phys\shots`, там связка `assets`). Линкует только физику, окно и
-рендер. Балки рисуются стержнями: серо-синий как построено, жёлтый 5% течения,
-красный 20% и больше. Твёрдые тела: оранжевые не спят, серые спят. Сцены:
-`cubes` (Ф1) — 20 кубов-решёток на ступени; `tower` (Ф2) — башня из 10
-коробок, в которую на 3 с влетает шар 80 кг; `fall` (Ф2) — два человека из 16
-частей, один брошен лицом вниз, второго толкают с пяти ступеней.
+The viewer `tests/phys_view.cpp`: `phys_view.exe <scene>` writes
+`pv_<scene>_<k>.bmp` and `pv_<scene>.log` into the working folder (run it from
+`build_phys\shots`, where there is an `assets` junction). It links only physics, the window
+and rendering. Beams are drawn as rods: grey-blue as built, yellow at 5% yield, red at 20%
+and more. Rigid bodies: orange are awake, grey are asleep. Scenes:
+`cubes` (Ph1) — 20 lattice cubes on steps; `tower` (Ph2) — a tower of 10
+boxes, into which an 80 kg ball flies at 3 s; `fall` (Ph2) — two people of 16
+parts, one thrown face down, the other pushed off five steps.
 
-## Ф1. Ядро (2026-12-03)
+## Ph1. The core (2026-12-03)
 
-Файлы: `src/phys/Static.*` (статика мира и дерево), `src/phys/Soft.*` (узлы и
-балки), `src/phys/Rigid.*` (твёрдые тела и суставы, проверяются на Ф2),
-`src/phys/World.*` (часы, острова), `src/phys/Jobs.*` (пул потоков).
-Тест `tests/phys_core.cpp`, все проверки зелёные:
+Files: `src/phys/Static.*` (world statics and the tree), `src/phys/Soft.*` (nodes and
+beams), `src/phys/Rigid.*` (rigid bodies and joints, tested in Ph2),
+`src/phys/World.*` (the clock, islands), `src/phys/Jobs.*` (thread pool).
+Test `tests/phys_core.cpp`, all checks green:
 
-| Проверка | Цель | Получено |
+| Check | Target | Got |
 | --- | --- | --- |
-| маятник, потеря энергии в секунду, доля m g L | < 1% | 0.87% |
-| маятник, рост энергии на любом шаге | 0 | 0 |
-| цепочка, груз в 100 раз тяжелее звеньев: растяжение | < 0.5% | 0.35% |
-| она же: самый быстрый узел за последнюю секунду | < 1 см/с | 0.04 см/с |
-| цепочка 1:1000: растяжение | < 6% | 2.3% |
-| куб-решётка 60 с в покое без сна: уход узлов | < 1 мм | 0.0005 мм |
-| куб засыпает | < 3 с | 1.05 с |
-| 49 Н на балку с текучестью 100 Н: длина покоя | не меняется | 1.000 |
-| 196 Н: балка течёт, новая длина покоя | меньше 1 | 0.805 м |
-| работа пластики = текучесть × течение | равны | 19.52 Дж = 100 Н × 0.195 м |
-| упрочняемая балка перестаёт течь | останавливается | после 0.106 м |
-| замок 300 Н под грузом 490 Н рвётся, разрыв сообщён с группой | да | через 0.15 с |
-| 20 кубов на ступенях, 1 поток против 8 | бит в бит | совпали |
-| выделений памяти за 480 шагов после разогрева | 0 | 0 |
-| куб, начавший на 15 см внутри блока: самый быстрый узел, пока вылезает | < 3 м/с | 2.6 м/с |
-| он же: вылез и лежит сверху, пластика | 0 | 0 |
-| решётка 240 узлов, 2400 балок, 8 подшагов, мс на кадр 60 Гц, одно ядро (лучшая из 3 с) | < 0.5 | 0.45–0.48 |
+| pendulum, energy loss per second, fraction of m g L | < 1% | 0.87% |
+| pendulum, energy growth on any step | 0 | 0 |
+| chain, a load 100 times heavier than the links: stretch | < 0.5% | 0.35% |
+| the same: fastest node over the last second | < 1 cm/s | 0.04 cm/s |
+| 1:1000 chain: stretch | < 6% | 2.3% |
+| lattice cube 60 s at rest without sleep: node drift | < 1 mm | 0.0005 mm |
+| the cube falls asleep | < 3 s | 1.05 s |
+| 49 N on a beam with 100 N yield: rest length | does not change | 1.000 |
+| 196 N: the beam yields, new rest length | less than 1 | 0.805 m |
+| work of plasticity = yield force × yield | equal | 19.52 J = 100 N × 0.195 m |
+| a hardening beam stops yielding | stops | after 0.106 m |
+| a 300 N latch under a 490 N load breaks, the break is reported with its group | yes | after 0.15 s |
+| 20 cubes on steps, 1 thread against 8 | bit for bit | matched |
+| memory allocations over 480 steps after warm-up | 0 | 0 |
+| a cube that started 15 cm inside a block: fastest node while getting out | < 3 m/s | 2.6 m/s |
+| the same: got out and lies on top, plasticity | 0 | 0 |
+| lattice of 240 nodes, 2400 beams, 8 sub steps, ms per 60 Hz frame, one core (best of 3 s) | < 0.5 | 0.45–0.48 |
 
-Что выяснилось по дороге:
+What came out along the way:
 
-* **Чередовать порядок балок нельзя.** Две очерёдности оставляют узлы в двух
-  чуть разных местах, узел скачет между ними каждый подшаг и «летит» метры в
-  секунду: цепочка 1:50 в покое гудела на 7 м/с, в одном порядке стоит.
-* **Порядок по цветам вдвое быстрее.** В порядке постройки соседние балки делят
-  узел, и каждая ждёт, пока предыдущая запишет его. Жадная раскраска (у двух
-  балок одного цвета нет общих узлов) даёт процессору независимые балки подряд:
-  0.66 → 0.34 мс на кадр без демпфирования.
-* **Демпфирование в том же проходе**, а не отдельным циклом по скоростям, и
-  упакованная копия балок (32 байта, по порядку цветов) вместо 60-байтных
-  записей вразброс: 1.15 → 0.45 мс вместе со всем остальным.
-* **Узел глубоко внутри чего-то вылетал на сотнях м/с.** Кадры `cubes` это
-  показали (два куба стартовали внутри ступени, пластика в логе росла быстрее,
-  чем было энергии). Теперь то, что узел прошёл в поверхность за подшаг,
-  снимается целиком (машину на 100 км/ч стена по-прежнему останавливает за
-  подшаг), а старая глубина уходит не быстрее 2 м/с и без скорости. Новый тест.
-* **1:1000 не стоит при одном проходе на подшаг.** Балка между узлами массы m
-  не жёстче m/(2h²), каким бы ни было k: звенья 0.1 кг на 1920 Гц дают
-  ~1.8·10⁵ Н/м, и груз 100 кг на десяти таких звеньях качается с периодом
-  ~0.5 с. Машине это не нужно: в формат решётки добавлено правило «массы узлов
-  одной балки различаются не больше чем в 20 раз» (PLAN 5.1), а критерий Ф1
-  переписан честно: 1:100 стоит, 1:1000 ограничена.
-* **Маятник: 1% за 10 с недостижимо**, 1% в секунду да. Потеря первого порядка
-  по подшагу: 8 подшагов 8.7% за 10 с, 16 — 6%, 32 — ±1.7% (дальше шум float).
-  Ни дверь, ни падающее тело этого не покажут; критерий в PLAN исправлен.
+* **The order of beams must not be alternated.** Two orderings leave the nodes in two
+  slightly different places, a node jumps between them every sub step and "flies" at metres
+  per second: a 1:50 chain at rest hummed at 7 m/s, in one order it stands still.
+* **Ordering by colours is twice as fast.** In construction order neighbouring beams share
+  a node, and each waits until the previous one has written it. Greedy colouring (two beams
+  of one colour have no common nodes) gives the processor independent beams in a row:
+  0.66 → 0.34 ms per frame without damping.
+* **Damping in the same pass**, not as a separate loop over velocities, and a
+  packed copy of the beams (32 bytes, in colour order) instead of 60-byte
+  records scattered about: 1.15 → 0.45 ms together with everything else.
+* **A node deep inside something was shot out at hundreds of m/s.** The `cubes` frames
+  showed it (two cubes started inside a step, plasticity in the log grew faster
+  than there was energy). Now whatever a node went into a surface during a sub step
+  is removed entirely (a car at 100 km/h is still stopped by the wall within
+  a sub step), while old depth goes away no faster than 2 m/s and without velocity.
+  A new test.
+* **1:1000 does not stand with one pass per sub step.** A beam between nodes of mass m
+  is no stiffer than m/(2h²), whatever k may be: 0.1 kg links at 1920 Hz give
+  ~1.8·10⁵ N/m, and a 100 kg load on ten such links swings with a period of
+  ~0.5 s. A car does not need this: the lattice format got the rule "the node masses
+  of one beam differ by no more than 20 times" (PLAN 5.1), and the Ph1 criterion
+  was rewritten honestly: 1:100 stands, 1:1000 is bounded.
+* **Pendulum: 1% over 10 s is unattainable**, 1% per second is attainable. The loss is
+  first order in the sub step: 8 sub steps 8.7% over 10 s, 16 — 6%, 32 — ±1.7% (beyond
+  that float noise). Neither a door nor a falling body will show this; the criterion in
+  PLAN has been corrected.
 
-Игра собирается с ядром (`src/phys` попадает в неё по маске CMake), но пока его
-не вызывает.
+The game builds with the core (`src/phys` gets into it by the CMake mask), but does not
+call it yet.
 
-## Ф2. Твёрдые тела и суставы (2026-12-03)
+## Ph2. Rigid bodies and joints (2026-12-03)
 
-Файлы: `src/phys/Rigid.*` (переписан), `src/phys/World.cpp` (цикл острова,
-сон острова). Тест `tests/phys_rigid.cpp`, тело человека для тестов и
-просмотрщика `tests/phys_human.h` (16 частей, 75 кг). Все проверки зелёные:
+Files: `src/phys/Rigid.*` (rewritten), `src/phys/World.cpp` (the island loop,
+island sleep). Test `tests/phys_rigid.cpp`, the human body for tests and the
+viewer `tests/phys_human.h` (16 parts, 75 kg). All checks green:
 
-| Проверка | Цель | Получено |
+| Check | Target | Got |
 | --- | --- | --- |
-| башня из 10 коробок 30 с: уход верхней вбок | < 1 см | 0.1 мм |
-| она же: просадка, наклон худшей коробки | < 1 см, < 1° | 1.7 мм, 0° |
-| она же на 30-й секунде без сна: самая быстрая коробка | < 1 мм/с | 0.02 мм/с |
-| шарнир −30…45°, раскачан и пнут: выход за предел | < 1° | 0.004° |
-| он же: увод с оси, зазор в оси | < 1°, < 2 мм | 0.000003°, 0.5 мм |
-| конус 30° с кручением 20°, раскручен: качание, кручение | < 31°, < 21° | 30.04°, 20.02° |
-| стопа на овальном пределе 45×20° и 70×25° без тяжести: энергия / начальная | ≤ 1 | 1.000 (было 5–20) |
-| она же: закрытое кручение | < 1° | 0.18° |
-| склон 20°, μ 0.6: проехала за 1 с | < 5 мм | 0.0003 мм |
-| склон 35°: путь и скорость за 1 с против v0 + a/2 и v0 + a | ±5% | 0.484 (0.484), 0.886 (0.886) м/с |
-| мяч с упругостью 0.5 с 1 м: отскок | 0.25 ± 0.05 м | 0.247 м |
-| человек брошен лицом вниз с метра: засыпает | < 6 с | 1.3 с |
-| он же: зазор в суставах, колени и локти за пределом, ниже земли | < 5 мм, < 2°, > −1 см | 0.08 мм, 0.014°, −0.1 мм |
-| он же без сна, 8-я секунда: самая быстрая точка | < 1 мм/с | 0.04 мм/с |
-| человек столкнут с пяти ступеней по 18 см: энергия / начальная | ≤ 1 | 1.000 (1487 → 126 Дж) |
-| он же: самый большой рост энергии за шаг (мягкое выталкивание) | < 2% | 0.9% |
-| он же: зазор в суставах в кувырке и в покое | < 2 см, < 2 мм | 1.5 см, 0.2 мм |
-| он же: скатился вниз, заснул | таз дальше 2 м, < 6 с | 2.78 м, 3.2 с |
-| 10 человек без сна (160 частей), мс на кадр 60 Гц, одно ядро | < 3 | 1.27 |
-| 10 башен по 10 коробок без сна, то же | < 3 | 1.05 |
+| tower of 10 boxes for 30 s: sideways drift of the top one | < 1 cm | 0.1 mm |
+| the same: sag, tilt of the worst box | < 1 cm, < 1° | 1.7 mm, 0° |
+| the same at the 30th second without sleep: fastest box | < 1 mm/s | 0.02 mm/s |
+| hinge −30…45°, swung and kicked: overshoot past the limit | < 1° | 0.004° |
+| the same: drift off the axis, play in the axis | < 1°, < 2 mm | 0.000003°, 0.5 mm |
+| 30° cone with 20° twist, spun up: swing, twist | < 31°, < 21° | 30.04°, 20.02° |
+| foot on 45×20° and 70×25° oval limits without gravity: energy / initial | ≤ 1 | 1.000 (was 5–20) |
+| the same: locked twist | < 1° | 0.18° |
+| 20° slope, μ 0.6: travel over 1 s | < 5 mm | 0.0003 mm |
+| 35° slope: distance and speed over 1 s against v0 + a/2 and v0 + a | ±5% | 0.484 (0.484), 0.886 (0.886) m/s |
+| ball with restitution 0.5 from 1 m: bounce | 0.25 ± 0.05 m | 0.247 m |
+| a person thrown face down from a metre: falls asleep | < 6 s | 1.3 s |
+| the same: gap in the joints, knees and elbows past the limit, below ground | < 5 mm, < 2°, > −1 cm | 0.08 mm, 0.014°, −0.1 mm |
+| the same without sleep, 8th second: fastest point | < 1 mm/s | 0.04 mm/s |
+| a person pushed off five 18 cm steps: energy / initial | ≤ 1 | 1.000 (1487 → 126 J) |
+| the same: largest energy growth per step (soft push-out) | < 2% | 0.9% |
+| the same: gap in the joints while tumbling and at rest | < 2 cm, < 2 mm | 1.5 cm, 0.2 mm |
+| the same: rolled down, fell asleep | pelvis farther than 2 m, < 6 s | 2.78 m, 3.2 s |
+| 10 people without sleep (160 parts), ms per 60 Hz frame, one core | < 3 | 1.27 |
+| 10 towers of 10 boxes without sleep, the same | < 3 | 1.05 |
 
-Кадры `tower` и `fall` просмотрены: башня стоит, шар её рушит, к 8 с всё спит;
-первый человек лёг и уснул к 1.6 с, второй кувыркается головой вниз, ноги
-вверх у нижней ступени, лёг у подножия и уснул к 5 с; ничего не проваливается.
+The `tower` and `fall` frames were looked through: the tower stands, the ball brings it down,
+by 8 s everything is asleep; the first person lay down and fell asleep by 1.6 s, the second
+tumbles head down, legs up at the bottom step, lay down at the foot and fell asleep by 5 s;
+nothing falls through.
 
-Что выяснилось по дороге:
+What came out along the way:
 
-* **Тела по позициям (XPBD) не держат стопку.** Позиционный контакт не может
-  поделить вес между четырьмя углами за один проход и не может вернуть сдвиг,
-  уже сделанный суставом: коробки в покое качались, башня из 10 падала, рука
-  лежащего человека ползла по земле (суставы двигали её позициями, трение
-  держало скоростями). Решатель тел переписан на импульсы по скоростям с
-  мягкой пружиной (частота 120 Гц, демпфирование 10, выход не быстрее 2 м/с),
-  тёплым стартом и проходом расслабления; суставы тоже по скоростям, в том же
-  цикле. Решётки машин остались на XPBD — там это верно (PLAN 3.1).
-* **Контакт с запасом.** Коробка, стоящая на 1 мкм над полом, на одном шаге
-  контакт находила, на другом нет, и тёплый старт терялся. Контакты ищутся раз
-  за внешний шаг с запасом 1 см плюс путь за шаг, далёкие решаются как
-  «спекулятивные» (не дают подойти больше, чем осталось).
-* **Пятно контакта — не больше четырёх точек.** Две коробки, чуть повёрнутые
-  друг к другу, дают восьмиугольник; восемь точек близко парами, и тёплый
-  старт одной точки доставался двум соседям: башня гудела на 2 мм/с. Берётся
-  самая глубокая, самая далёкая от неё и две, дающие наибольший
-  четырёхугольник; каждая запомненная точка греет не больше одной новой.
-* **Сопротивление качению и верчению** (0.5 см по умолчанию): шар-голова иначе
-  вечно перекатывается на месте и не даёт острову уснуть.
-* **Будить только спящих.** Мир будил каждую группу на каждом шаге, и часы
-  покоя сбрасывались: человек не засыпал никогда. Засыпает весь остров сразу,
-  когда каждая его группа спокойна дольше `sleepTime`: башня иначе будила сама
-  себя — уснувшая коробка будила соседку.
-* **Ось скорости кручения** — биссектриса осей X двух тел, делённая на
-  1 + cos качания; собственная ось ребёнка читает часть быстрого качания как
-  кручение (конус уходил за предел кручения на 2.7°).
-* **Овальный предел толкает по нормали к краю, а не по радиусу.** На эллипсе
-  радиальный толчок имеет часть вдоль края: стопа, кружащая по краю предела
-  голеностопа 45×20°, разгонялась на каждом касании — 50 → 170 рад/с за кувырок
-  со ступеней, в тесте без тяжести энергия росла в 5–20 раз. Круглый конус
-  этого не показывает, поэтому прежний тест конуса ошибку пропустил. Теперь
-  толчок идёт по градиенту ρ = |(sy/a, sz/b)|, и энергия не растёт; человек со
-  ступеней засыпает к 3.5 с вместо 6.5.
-* **Локоть, зажатый между грудью и ребром ступени, тянется** на несколько шагов:
-  4–8 мм в большинстве из 12 толчков, до 15 мм в отдельных. Ни лишний проход
-  суставов, ни второй проход контактов, ни 6–8 подшагов этого не убирают —
-  кувырок хаотичен, и выброс просто переезжает в другой толчок. Критерий
-  поставлен честно: < 2 см в кувырке, < 2 мм в покое.
-* **Цена.** Мировая обратная инерция считается раз на подшаг и хранится в теле
-  (`iiw`), позы суставов — раз на подшаг (`JointPose`): 10 человек
-  4.3 → 1.3 мс на кадр, 10 башен 2.1 → 1.05 мс.
+* **Position-based bodies (XPBD) do not hold a stack.** A positional contact cannot
+  split the weight between four corners in one pass and cannot take back a shift
+  already made by a joint: boxes swayed at rest, a tower of 10 fell, the arm of a
+  lying person crawled over the ground (the joints moved it by positions, friction
+  held it by velocities). The body solver was rewritten to velocity impulses with a
+  soft spring (frequency 120 Hz, damping 10, exit no faster than 2 m/s),
+  a warm start and a relaxation pass; joints also work on velocities, in the same
+  loop. The car lattices stayed on XPBD — there it is right (PLAN 3.1).
+* **Contact with a margin.** A box standing 1 µm above the floor found the contact on one
+  step and not on the next, and the warm start was lost. Contacts are searched once
+  per outer step with a margin of 1 cm plus the path over the step, distant ones are solved
+  as "speculative" (they do not let the bodies come closer than what is left).
+* **A contact patch has no more than four points.** Two boxes slightly rotated
+  relative to each other give an octagon; eight points are close in pairs, and the warm
+  start of one point went to two neighbours: the tower hummed at 2 mm/s. What is taken
+  is the deepest one, the one farthest from it and two that give the largest
+  quadrilateral; each remembered point warms no more than one new one.
+* **Rolling and spinning resistance** (0.5 cm by default): otherwise the ball head
+  rolls on the spot forever and does not let the island fall asleep.
+* **Wake only the sleeping.** The world woke every group on every step, and the rest
+  timers were reset: a person never fell asleep. The whole island falls asleep at once,
+  when each of its groups has been calm longer than `sleepTime`: otherwise the tower woke
+  itself — a box that had fallen asleep woke its neighbour.
+* **The twist velocity axis** is the bisector of the X axes of the two bodies, divided by
+  1 + cos of the swing; the child's own axis reads part of a fast swing as
+  twist (the cone went past the twist limit by 2.7°).
+* **An oval limit pushes along the normal to the edge, not along the radius.** On an
+  ellipse a radial push has a part along the edge: a foot circling along the edge of a
+  45×20° ankle limit sped up at every touch — 50 → 170 rad/s over a tumble
+  down the steps, in the test without gravity the energy grew 5–20 times. A round cone
+  does not show this, so the earlier cone test missed the bug. Now
+  the push goes along the gradient of ρ = |(sy/a, sz/b)|, and energy does not grow; a
+  person off the steps falls asleep by 3.5 s instead of 6.5.
+* **An elbow pinched between the chest and the edge of a step stretches** for a few steps:
+  4–8 mm in most of 12 pushes, up to 15 mm in individual ones. Neither an extra joint
+  pass, nor a second contact pass, nor 6–8 sub steps remove this —
+  the tumble is chaotic, and the spike simply moves to another push. The criterion
+  is set honestly: < 2 cm while tumbling, < 2 mm at rest.
+* **Cost.** The world inverse inertia is computed once per sub step and stored in the body
+  (`iiw`), the joint poses once per sub step (`JointPose`): 10 people
+  4.3 → 1.3 ms per frame, 10 towers 2.1 → 1.05 ms.
 
-Игра собирается с новым `Rigid`, но пока его не вызывает (люди и обломки
-переходят на него на Ф8 и Ф10).
+The game builds with the new `Rigid`, but does not call it yet (people and debris
+move over to it in Ph8 and Ph10).
 
-## Ф3. Столкновения мира (2026-12-03)
+## Ph3. World collisions (2026-12-03)
 
-Файлы: `src/phys/Collide.*` (новый: пары форм), `src/phys/Static.*` (ячейки),
-`src/phys/World.*` (сетка пар), `src/phys/Rigid.*` (разбор пар, быстрое
-вращение). Тесты `tests/phys_collide.cpp` и `tests/phys_city.cpp`, общий для
-теста и просмотрщика сброс тел на город `tests/phys_citydrop.h`, сцена `city`
-в `phys_view`. Все проверки зелёные:
+Files: `src/phys/Collide.*` (new: shape pairs), `src/phys/Static.*` (cells),
+`src/phys/World.*` (pair grid), `src/phys/Rigid.*` (pair handling, fast
+rotation). Tests `tests/phys_collide.cpp` and `tests/phys_city.cpp`, the drop of bodies
+onto the city shared by the test and the viewer `tests/phys_citydrop.h`, scene `city`
+in `phys_view`. All checks green:
 
-| Проверка | Цель | Получено |
+| Check | Target | Got |
 | --- | --- | --- |
-| коробка, шар, капсула в покое на земле, коробке, повёрнутой коробке, двух рейках-капсулах, тонких и толстых треугольниках, коробке-теле (21 пара): высота | ±1 см | ±0.05 мм |
-| они же: уснули за 4 с | 21 из 21 | 21 |
-| коробка в столб 8 см на 5 м/с: дальше грани | −0.34 м | −0.340003 |
-| капсула переваливается через ребро коробки: вошла внутрь | < 5 мм | 0.04 мм |
-| 100 км/ч, узел решётки r 3 см, коробка 5 см, шар, капсула, крутящаяся доска: в стене 10 см | < 2 см | 0 |
-| они же в столбе 8 см (хуже всех доска) | < 2 см | 9.4 мм |
-| они же в одностороннем треугольнике (хуже всех коробка 5 см) | < 2 см, не насквозь | 6.3 мм, не насквозь |
-| 1000 тел на Гринвич-Виллидж (1458 коробок кварталов в 18 ячейках): поиск пар и островов, все проснуты | < 0.5 мс на внешний шаг | 0.17 мс (худший 0.4–0.75) |
-| они же: весь внешний шаг, 19 потоков | — | 0.29 мс (1.2 мс на кадр 60 Гц) |
-| они же через 15 с: самая низкая точка, центров внутри домов | > −2 см, 0 | −0.2 мм, 0 |
-| коробки и капсулы уснули | < 15 с | 12.9 с |
-| всё уснуло (мячи, отскочившие с крыш, катятся по улицам) | < 40 с | 22.4 с |
-| 2000 запросов к дереву ячеек и 1000 к бордюрам против перебора | 0 расхождений | 0 и 0 |
-| сдвинута одна коробка: перестроено ячеек | 1 | 1 (0.013 мс) |
-| ячейка выгружена: отвечает её форм; загружена снова: форм | 0; как было | 0; 195 из 195 |
+| box, ball, capsule at rest on the ground, a box, a rotated box, two slat capsules, thin and thick triangles, a box body (21 pairs): height | ±1 cm | ±0.05 mm |
+| the same: fell asleep within 4 s | 21 of 21 | 21 |
+| a box into an 8 cm pole at 5 m/s: farther than the face | −0.34 m | −0.340003 |
+| a capsule rolls over the edge of a box: went inside | < 5 mm | 0.04 mm |
+| 100 km/h, a lattice node r 3 cm, a 5 cm box, a ball, a capsule, a spinning board: 10 cm into a wall | < 2 cm | 0 |
+| the same into an 8 cm pole (the board is the worst) | < 2 cm | 9.4 mm |
+| the same into a one-sided triangle (the 5 cm box is the worst) | < 2 cm, not through | 6.3 mm, not through |
+| 1000 bodies on Greenwich Village (1458 block boxes in 18 cells): pair and island search, all awake | < 0.5 ms per outer step | 0.17 ms (worst 0.4–0.75) |
+| the same: the whole outer step, 19 threads | — | 0.29 ms (1.2 ms per 60 Hz frame) |
+| the same after 15 s: lowest point, centres inside buildings | > −2 cm, 0 | −0.2 mm, 0 |
+| boxes and capsules fell asleep | < 15 s | 12.9 s |
+| everything fell asleep (balls bounced off roofs roll along the streets) | < 40 s | 22.4 s |
+| 2000 queries to the cell tree and 1000 to the kerbs against brute force | 0 mismatches | 0 and 0 |
+| one box moved: cells rebuilt | 1 | 1 (0.013 ms) |
+| a cell unloaded: its shapes answer; loaded again: shapes | 0; as it was | 0; 195 of 195 |
 
-Кадры `city` просмотрены: столб из двухсот тел падает на памятник посреди
-площади и рассыпается вокруг, разбросанные тела лежат на земле между домами;
-к 25 с всё спит; ничего не ушло под землю и в дома.
+The `city` frames were looked through: a column of two hundred bodies falls onto the
+monument in the middle of the square and scatters around it, the scattered bodies lie on
+the ground between the buildings; by 25 s everything is asleep; nothing went under the
+ground or into the buildings.
 
-Что выяснилось по дороге:
+What came out along the way:
 
-* **Пары форм по-честному.** Коробка с коробкой, капсулой, треугольником и
-  капсула с капсулой и треугольником ищутся разделяющими осями и отсечением
-  граней (`Collide.cpp`), а не точками-образцами: коробка на двух рейках раньше
-  стояла на одной точке на рейку и качалась вечно, теперь на двух — ось
-  капсулы обрезается плитами грани коробки.
-* **Предпочтение грани ребру считалось от знака.** Допуск `best*0.95` при
-  положительном (спекулятивном) зазоре переворачивался: коробка 5 см на
-  100 км/ч получала у стены одну точку вместо четырёх и раскручивалась до
-  420 рад/с. Теперь допуск от |best|; это касалось любой коробки, садящейся
-  плашмя.
-* **Быстро крутящееся тело ищет контакты заново внутри шага**, если хоть одно
-  тело острова поворачивается больше чем на 0.08 рад за подшаг, и поворот за
-  подшаг ограничен четвертью π: доска, раскрученная столбом, уходила в него на
-  4.5 см.
-* **Статика по ячейкам 64 м**, у каждой своё дерево; формы шире ячейки — в
-  общей большой ячейке. Пересобираются только тронутые ячейки, ячейку можно
-  выгрузить целиком (под подгрузку города), бордюры хранятся там же и
-  выдаются запросом.
-* **Пары тел — сортированная хеш-сетка 2 м** вместо прохода по оси X: пара
-  засчитывается в ячейке, где лежит нижний угол пересечения, поэтому без
-  повторов; огромные тела (больше 64 ячеек) идут отдельным списком. Пары
-  раскладываются по островам, и остров проверяет только свои. Буферы
-  зарезервированы — прогретый шаг по-прежнему ничего не выделяет.
-* **«Пробой» доски сквозь панель был ошибкой замера:** угол доски уходил за
-  край панели, а мерилась глубина под плоскостью. Теперь считаются только
-  точки над самой панелью.
-* **Заголовки города тянут Vulkan:** `Water.h` включает `Renderer.h`, а тот
-  теперь `vulkan/vulkan.h`. `tools/phys/ctest.js` сам добавляет папку
-  `Include` из SDK; в строке сборки `phys_view` прибавлены `src/gpu/*.cpp`.
+* **Shape pairs done properly.** Box against box, capsule, triangle, and
+  capsule against capsule and triangle are found by separating axes and face
+  clipping (`Collide.cpp`), not by sample points: a box on two slats used to
+  stand on one point per slat and rock forever, now it stands on two — the capsule's
+  axis is clipped by the slabs of the box face.
+* **The preference of a face over an edge was computed from the sign.** The tolerance
+  `best*0.95` flipped with a positive (speculative) gap: a 5 cm box at
+  100 km/h got one point at the wall instead of four and spun up to
+  420 rad/s. Now the tolerance is taken from |best|; this concerned any box landing
+  flat.
+* **A fast spinning body searches for contacts again inside the step** if at least one
+  body of the island turns by more than 0.08 rad per sub step, and the rotation per
+  sub step is limited to a quarter of π: a board spun up by the pole went into it by
+  4.5 cm.
+* **Statics in 64 m cells**, each with its own tree; shapes wider than a cell are in
+  a common large cell. Only the touched cells are rebuilt, a cell can be
+  unloaded whole (for city streaming), kerbs are stored there too and
+  are returned by a query.
+* **Body pairs are a sorted 2 m hash grid** instead of a sweep along the X axis: a pair
+  is counted in the cell where the lower corner of the intersection lies, so there are no
+  duplicates; huge bodies (more than 64 cells) go in a separate list. The pairs are
+  distributed over islands, and an island checks only its own. The buffers are
+  reserved — a warmed-up step still allocates nothing.
+* **The "punch through" of the board through a panel was a measurement error:** the corner
+  of the board went past the edge of the panel, while the depth under the plane was
+  measured. Now only points over the panel itself are counted.
+* **The city headers drag in Vulkan:** `Water.h` includes `Renderer.h`, and that one
+  now includes `vulkan/vulkan.h`. `tools/phys/ctest.js` adds the SDK's `Include`
+  folder itself; `src/gpu/*.cpp` was added to the `phys_view` build line.
 
-Игра собирается (`build_phys\game.bat`), физику пока не вызывает.
+The game builds (`build_phys\game.bat`), it does not call the physics yet.
 
-## Ф4. Решётка машины и удар в стену (2026-12-03)
+## Ph4. Car lattice and a hit into a wall (2026-12-03)
 
-Файлы: `src/phys/CarLattice.*` (новый: генератор решётки из `ChassisSpec` для
-всех семи `CarKind`, запись и чтение текста `phys_car`), `src/phys/Soft.*`
-(подшаги на тело, учёт энергии, своё начало координат у тела, точный ход
-узла за подшаг), `src/phys/Static.*` (запросы от начала тела:
-`sphereVsAt`, `sphereVsGroundAt`), `src/phys/World.cpp` (остров берёт
-наибольшее число подшагов своих тел). Тест `tests/phys_car.cpp` (общий с
-просмотрщиком код машины и стены — `tests/phys_car.h`), сцены `crash30`,
-`crash60`, `crash100` (и `…x` без обшивки, `…top` сверху) в `phys_view`.
-Все проверки зелёные:
+Files: `src/phys/CarLattice.*` (new: the lattice generator from `ChassisSpec` for
+all seven `CarKind`, writing and reading the `phys_car` text), `src/phys/Soft.*`
+(sub steps per body, energy accounting, a body's own origin of coordinates, the exact
+node travel per sub step), `src/phys/Static.*` (queries from the body's origin:
+`sphereVsAt`, `sphereVsGroundAt`), `src/phys/World.cpp` (an island takes the
+largest sub step count of its bodies). Test `tests/phys_car.cpp` (the car and wall code
+shared with the viewer is `tests/phys_car.h`), scenes `crash30`,
+`crash60`, `crash100` (and `…x` without the skin, `…top` from above) in `phys_view`.
+All checks green:
 
-| Проверка | Цель | Получено |
+| Check | Target | Got |
 | --- | --- | --- |
-| семь машин: масса, центр масс, три момента инерции против `ChassisSpec` | 1%, 1 см, 5% | 0, 9e-9 м, 0 |
-| узлы вне графа; самая короткая балка; `surface`-узлы вне 2–5 см | 0; ≥ 2 см; 0 | 0; 5.5 см; 0 |
-| массы двух узлов одной балки, хуже всех | ≤ 20 раз | 18.9 |
-| 1 с в покое на колёсах: увод узла кузова, хуже всех семи | < 1 мм | 0.106 мм |
-| балок, потёкших в покое | 0 | 0 |
-| запись в `phys_car` и чтение назад: решёток не той же | 0 | 0 |
-| хэтчбек стоит 3 с в нуле и в (1000, 0, −1000): узлы расходятся | < 1 мм | 0.04 мм |
-| он же в километре: кинетическая энергия через 3 с | < 0.05 Дж | 0.0048 Дж |
-| **30 км/ч:** смятие носа, пик, длительность | 8–20 см, 15–35 g, 60–120 мс | 19.2 см, 28.2 g, 71 мс |
-| 30 км/ч: щит вдавлен; проём двери искажён (дверь откроется) | < 1 см; < 1 см | 0.66 см; 4.7 мм |
-| **60 км/ч:** смятие, пик, длительность | 40–70 см, 30–60 g, 70–120 мс | 62.0 см, 42.7 g, 108 мс |
-| 60 км/ч: капот встал домиком | > 3 см | 36.3 см |
-| **100 км/ч:** смятие, пик, длительность | 85–130 см, 45–90 g, 70–120 мс | 92.2 см, 82.4 g, 96 мс |
-| 100 км/ч: мотор в щите (зазор); салон вдавлен; передние колёса назад | < 5 см; 10–40 см; > 5 см | −28 см; 11.4 см; 16.2 см |
-| смятие растёт со скоростью | 30 < 60 < 100 | 19 < 62 < 92 см |
-| баланс энергии на мелком шаге (384 подшага, первые 150 мс), хуже из трёх | < 5% | 4.2% (3.8, 2.4, 4.2) |
-| баланс на игровом шаге (12 подшагов): энергия не рождается; своя потеря проекции | > −5%; < 20% | 12.1%; 15.8% |
+| seven cars: mass, centre of mass, three moments of inertia against `ChassisSpec` | 1%, 1 cm, 5% | 0, 9e-9 m, 0 |
+| nodes outside the graph; shortest beam; `surface` nodes outside 2–5 cm | 0; ≥ 2 cm; 0 | 0; 5.5 cm; 0 |
+| masses of the two nodes of one beam, worst of all | ≤ 20 times | 18.9 |
+| 1 s at rest on the wheels: drift of a car body node, worst of the seven | < 1 mm | 0.106 mm |
+| beams that yielded at rest | 0 | 0 |
+| writing to `phys_car` and reading back: lattices that are not the same | 0 | 0 |
+| a hatchback stands 3 s at zero and at (1000, 0, −1000): the nodes diverge | < 1 mm | 0.04 mm |
+| the same a kilometre out: kinetic energy after 3 s | < 0.05 J | 0.0048 J |
+| **30 km/h:** nose crush, peak, duration | 8–20 cm, 15–35 g, 60–120 ms | 19.2 cm, 28.2 g, 71 ms |
+| 30 km/h: firewall pushed in; door opening distorted (the door will open) | < 1 cm; < 1 cm | 0.66 cm; 4.7 mm |
+| **60 km/h:** crush, peak, duration | 40–70 cm, 30–60 g, 70–120 ms | 62.0 cm, 42.7 g, 108 ms |
+| 60 km/h: the bonnet rose into a tent | > 3 cm | 36.3 cm |
+| **100 km/h:** crush, peak, duration | 85–130 cm, 45–90 g, 70–120 ms | 92.2 cm, 82.4 g, 96 ms |
+| 100 km/h: engine into the firewall (gap); cabin pushed in; front wheels moved back | < 5 cm; 10–40 cm; > 5 cm | −28 cm; 11.4 cm; 16.2 cm |
+| crush grows with speed | 30 < 60 < 100 | 19 < 62 < 92 cm |
+| energy balance at a fine step (384 sub steps, first 150 ms), worst of three | < 5% | 4.2% (3.8, 2.4, 4.2) |
+| balance at the game step (12 sub steps): energy is not created; the projection's own loss | > −5%; < 20% | 12.1%; 15.8% |
 
-Куда ушла энергия на игровом шаге (кДж): 30 км/ч — 47 на входе, пластика 28.0,
-контакты и трение 2.8, движение 7.2, упругая 1.6; 60 км/ч — 188: 129.5, 18.1,
-2.8, 10.8; 100 км/ч — 521: 355.4, 74.8, 9.9, 18.3. Балки не рвались ни
-разу (разрыв и отрыв деталей — Ф6). Цена: разбивающаяся машина 0.48 мс на
-кадр 60 Гц на одном потоке (в покое 0.37), в бюджете 0.5 мс.
+Where the energy went at the game step (kJ): 30 km/h — 47 in, plasticity 28.0,
+contacts and friction 2.8, motion 7.2, elastic 1.6; 60 km/h — 188: 129.5, 18.1,
+2.8, 10.8; 100 km/h — 521: 355.4, 74.8, 9.9, 18.3. The beams did not break a single
+time (breaking and parts coming off is Ph6). Cost: a crashing car 0.48 ms per
+60 Hz frame on one thread (0.37 at rest), within the 0.5 ms budget.
 
-Кадры `crash30`, `crash60`, `crash100` (и без обшивки, и сверху) просмотрены:
-на 30 км/ч нос короче на 19 см, капот приподнят, салон и двери не тронуты;
-на 60 км/ч нос сложился гармошкой до мотора и капот встал домиком, двери и
-крыша целы; на 100 км/ч от носа остался смятый обрубок перед лобовой
-стойкой. Машина отскакивает от стены на
-1.4–3.7 м/с.
+The `crash30`, `crash60`, `crash100` frames (also without the skin, and from above) were
+looked through: at 30 km/h the nose is 19 cm shorter, the bonnet is raised, the cabin and
+doors are untouched; at 60 km/h the nose folded like an accordion up to the engine and the
+bonnet rose into a tent, doors and roof are intact; at 100 km/h a crumpled stump in front
+of the windscreen pillar was left of the nose. The car rebounds from the wall at
+1.4–3.7 m/s.
 
-Отступления от плана:
+Departures from the plan:
 
-* **5% баланса — только на мелком шаге.** Решатель делает один проход на
-  подшаг, и проекция сама теряет энергию, пропорционально шагу: на 100 км/ч
-  12% при 12 подшагах, 8% при 24, 6% при 96, 4% при 384. Поэтому баланс
-  проверяется дважды: на 384 подшагах (сходится до 5% — значит, учёт верен) и
-  на игровом шаге (энергия не рождается, потеря проекции меньше пятой части).
-* **Колёса назад проверяются на 100 км/ч, а не на 60.** На 60 км/ч нос
-  хэтчбека сминается на 62 см и до колёс не доходит (сдвиг 2 мм); в настоящих
-  машинах так же — колесо уходит назад, когда смята вся передняя часть.
-* **Увод в покое — по секундным средним и только по кузову.** Кузов качается
-  на решётчатых креплениях колёс около 7 Гц; пока нет амортизаторов (Ф5),
-  мгновенные положения гуляют на доли миллиметра. Снимаются снос целиком и
-  малый поворот, сравниваются положения, усреднённые за 1 с.
-* **Машине 12 подшагов** (у остального мира 8): на 8 после удара на
-  100 км/ч в смятой решётке остаётся зажатой 49 кДж упругой энергии (на 12 —
-  18), металл продолжает течь и через секунду после удара, и рвутся три
-  балки, которые рваться не должны.
-* **Длительность импульса — по количеству движения всей машины**, а пик —
-  по салону, сглаженный за 12.5 мс: пол салона звенит и после того, как
-  машина отошла от стены, и по полу импульс выходил втрое длиннее толчка
-  стены.
-* **На 30 км/ч капот поднимается на 23 см.** Проверки на 30 км/ч этого не
-  требуют и не запрещают, но для такой скорости это много; посмотреть ещё раз,
-  когда в Ф6 капот получит петли и замок.
+* **The 5% balance holds only at a fine step.** The solver makes one pass per
+  sub step, and the projection itself loses energy, in proportion to the step: at 100 km/h
+  12% at 12 sub steps, 8% at 24, 6% at 96, 4% at 384. So the balance is
+  checked twice: at 384 sub steps (converges to 5% — so the accounting is right) and
+  at the game step (energy is not created, the projection's loss is less than a fifth).
+* **Wheels moving back are checked at 100 km/h, not at 60.** At 60 km/h the hatchback's
+  nose is crushed by 62 cm and does not reach the wheels (shift of 2 mm); it is the same
+  in real cars — the wheel goes back when the whole front end is crushed.
+* **Drift at rest is by one-second averages and only for the car body.** The body sways
+  on the lattice wheel mounts at about 7 Hz; while there are no dampers (Ph5),
+  the instantaneous positions wander by fractions of a millimetre. The bulk translation and
+  the small rotation are removed, and positions averaged over 1 s are compared.
+* **A car gets 12 sub steps** (the rest of the world has 8): at 8, after a hit at
+  100 km/h the crushed lattice keeps 49 kJ of elastic energy trapped in it (at 12 —
+  18), the metal keeps yielding even a second after the hit, and three
+  beams break that should not break.
+* **The duration of the impulse is taken from the momentum of the whole car**, and the peak
+  from the cabin, smoothed over 12.5 ms: the cabin floor rings even after
+  the car has moved away from the wall, and by the floor the impulse came out three times
+  longer than the wall's push.
+* **At 30 km/h the bonnet rises by 23 cm.** The 30 km/h checks neither require nor
+  forbid this, but for such a speed it is a lot; look again when the bonnet gets
+  hinges and a latch in Ph6.
 
-Что выяснилось по дороге:
+What came out along the way:
 
-* **Машина в ста метрах от нуля сама разгонялась до 3 м/с, в километре
-  сминала сама себя.** У float на 1 км шаг 0.06 мм, а гравитация за подшаг
-  1/2880 с сдвигает узел на 1e-6 м — меньше шага, и каждое `x += v·h`
-  округляется по-своему. Два исправления: у тела своё начало координат в
-  целых метрах (`SoftBody::origin`, узлы хранятся от него, `pos(i)` даёт
-  мир), и статика отвечает на запрос «от начала» — форму сдвигают к нему, а
-  не точку к миру; и ход узла за подшаг копится отдельно (`m_dx`), балки
-  читают и правят только его, а `x = xp + dx` складывается один раз в конце
-  подшага. Теперь машина в километре стоит так же, как в нуле (0.04 мм за
-  3 с), и даже в нуле перестала медленно блуждать. Мелкие шаги (48 и больше
-  подшагов) до этого были вообще непригодны.
-* **Узел, все балки которого лежат в одной плоскости, не держится поперёк
-  неё** и гудит или качается: верх радиатора, середина крыши, плоская палуба
-  кузова фургона, узлы пояса фургона (бок качался на 6 Гц, палуба гудела на
-  60 Гц). Лечится раскосами из плоскости — в генераторе это правило.
-* **Учёт энергии.** Потеря на контакте считается только по скорости,
-  с которой узел сам входил в поверхность, а не по выталкиванию; упругая —
-  ½F²(α + h²·Σw) с поправкой на подшаг. Счёт демпфирования, читающий балки
-  посреди прохода, врёт в разы — из отчёта убран.
-* **Массы узлов — гладкое поле наибольшей энтропии** под заданные массу,
-  центр и моменты инерции: попадает в `ChassisSpec` точно и держит отношение
-  масс на балке ниже 20.
-* **Упоры по касанию.** Смятый нос не проходит сквозь мотор, а мотор сквозь
-  щит, потому что между ними стоят балки-ограничители, которые толкают,
-  только когда пара сошлась вдоль машины до зазора, и не держат её вместе.
-  Длина упора — расстояние, которое было бы между узлами при одном зазоре
-  вдоль машины: пара, разнесённая поперёк (угол мотора и середина щита), до
-  самого зазора не сошлась бы никогда.
+* **A car a hundred metres from zero sped up to 3 m/s by itself, and a kilometre out
+  it crushed itself.** A float at 1 km has a step of 0.06 mm, and gravity over a sub step
+  of 1/2880 s shifts a node by 1e-6 m — less than the step, and every `x += v·h`
+  is rounded in its own way. Two fixes: a body has its own origin of coordinates in
+  whole metres (`SoftBody::origin`, the nodes are stored from it, `pos(i)` gives
+  world coordinates), and the statics answer a query "from the origin" — the shape is moved
+  to it rather than the point to the world; and the node's travel over a sub step is
+  accumulated separately (`m_dx`), the beams read and correct only it, while `x = xp + dx`
+  is added up once at the end of the sub step. Now a car a kilometre out stands the same way
+  as at zero (0.04 mm over 3 s), and even at zero it stopped slowly wandering. Fine steps
+  (48 sub steps and more) were not usable at all before this.
+* **A node whose beams all lie in one plane is not held across it** and hums or sways:
+  the top of the radiator, the middle of the roof, the flat deck of the van body, the nodes
+  of the van's waist line (the side swayed at 6 Hz, the deck hummed at 60 Hz). The cure is
+  out-of-plane braces — in the generator this is a rule.
+* **Energy accounting.** The loss at a contact is counted only from the speed with which
+  the node itself entered the surface, not from the push-out; the elastic energy is
+  ½F²(α + h²·Σw) with a correction for the sub step. A damping count that reads the beams
+  in the middle of a pass is off several times over — removed from the report.
+* **The node masses are a maximum-entropy smooth field** for the given mass,
+  centre and moments of inertia: it hits `ChassisSpec` exactly and keeps the mass ratio
+  on a beam below 20.
+* **Stops that act on touch.** The crushed nose does not pass through the engine, nor the
+  engine through the firewall, because there are limiter beams between them that push
+  only when the pair has closed along the car down to the gap, and do not hold it
+  together. The length of a stop is the distance there would be between the nodes with
+  only the gap along the car: a pair spread apart sideways (a corner of the engine and the
+  middle of the firewall) would never close to the gap itself.
 
-Игра собирается (`build_phys\game.bat`), физику пока не вызывает.
+The game builds (`build_phys\game.bat`), it does not call the physics yet.
 
-## Ф5. Гибрид с шасси (2026-12-03)
+## Ph5. Hybrid with the chassis (2026-12-03)
 
-Файлы: `src/phys/CarHybrid.*` (новый: машина — это шасси `Vehicle` плюс
-решётка; кто из них ведёт тело, сон и пробуждение, силы подвески и шин в
-узлы, обратный вывод жёсткого тела, погнутые колёса в шасси; `carDims` —
-числа решётки из `ChassisSpec`, теперь и для тестов),
-`src/vehicle/Chassis.*` (только добавления: внешний режим, где шасси считает
-силы и не двигает кузов сам, `forces()`, `setBodyState`, смещение крепления
-колеса и схождение, `inertia()`; без гибрида шасси едет как раньше),
-`src/phys/Soft.*` (`placeRigid` — решётку несут жёстко; флаг `NodeNoWorld` —
-узел не касается мира), `src/phys/World.*` (крючки до и после внешнего шага),
-`src/phys/CarLattice.cpp` (полка между задними стойками, капот прижат к
-опорам). Тест `tests/phys_hybrid.cpp`, сцена `corner50` в `phys_view`.
-Все проверки зелёные:
+Files: `src/phys/CarHybrid.*` (new: a car is the `Vehicle` chassis plus
+a lattice; which of them drives the body, sleep and waking, suspension and tyre forces
+into the nodes, deriving the rigid body back, bent wheels into the chassis; `carDims` —
+the lattice numbers from `ChassisSpec`, now for the tests too),
+`src/vehicle/Chassis.*` (additions only: an external mode where the chassis computes
+forces and does not move the body itself, `forces()`, `setBodyState`, the wheel mount
+offset and toe, `inertia()`; without the hybrid the chassis drives as before),
+`src/phys/Soft.*` (`placeRigid` — the lattice is carried rigidly; the `NodeNoWorld` flag —
+a node does not touch the world), `src/phys/World.*` (hooks before and after the outer
+step), `src/phys/CarLattice.cpp` (the parcel shelf between the rear pillars, the bonnet
+pressed onto its rests). Test `tests/phys_hybrid.cpp`, scene `corner50` in `phys_view`.
+All checks green:
 
-| Проверка | Цель | Получено |
+| Check | Target | Got |
 | --- | --- | --- |
-| решётка спит: посадка, развесовка, 0–100, 100–0, поворот (рыск, g, крен), конец слалома против голого шасси | до 2% | 0 (ни разу не проснулась) |
-| решётка не спит всё время: те же числа | до 5% | 0.99% хуже всех (тормозной путь 42.35 → 42.77 м) |
-| слалом с неспящей решёткой кончается там же | < 0.5 м вбок | 0.04 м |
-| будится каждые 3 с слалома и засыпает: раз | 8 и 8 | 8 и 8 |
-| скачок скорости на переключении (вторая разность) | < 0.05 м/с | 0.0006 (без переключений до 0.0034) |
-| скачок вращения на 2 м от центра | < 0.05 м/с | 0.0015 |
-| худший узел против жёсткого движения в момент засыпания | < 0.05 м/с | 0.003 |
-| **30 км/ч в стену:** скорость удара; пластика | 27–32 км/ч; > 10 кДж | 30.6; 28.7 кДж |
-| после него решётка засыпает | да | да |
-| и машина уезжает задом своим ходом, 4 с | > 3 м | 27.5 м (44.7 км/ч) |
-| **угол носа (0.45 м из 1.8) в стену на 50 км/ч:** скорость удара | 46–53 км/ч | 49.7 |
-| переднее левое колесо погнуто (развал или схождение) | > 2° | схождение −32.6°, вынесено на 10 см наружу |
-| целая машина с прямым рулём едет прямо | радиус > 5 км | прямо (∞) |
-| погнутая сама поворачивает; уходит с линии за 30 м | радиус < 200 м; > 0.5 м | 13.1 м; 23.0 м |
-| **100 км/ч в стену:** переднее колесо оторвано или вывернуто | > 10° | вывернуто 24.6° и 23.2°, сдвинуты на 10 см |
+| lattice asleep: ride height, weight distribution, 0–100, 100–0, turning (yaw, g, roll), end of the slalom against the bare chassis | within 2% | 0 (did not wake once) |
+| lattice awake the whole time: the same numbers | within 5% | 0.99% worst of all (braking distance 42.35 → 42.77 m) |
+| the slalom with an awake lattice ends in the same place | < 0.5 m sideways | 0.04 m |
+| woken every 3 s of the slalom and falls asleep: times | 8 and 8 | 8 and 8 |
+| velocity jump at a switch (second difference) | < 0.05 m/s | 0.0006 (without switches up to 0.0034) |
+| rotation jump 2 m from the centre | < 0.05 m/s | 0.0015 |
+| worst node against rigid motion at the moment of falling asleep | < 0.05 m/s | 0.003 |
+| **30 km/h into a wall:** impact speed; plasticity | 27–32 km/h; > 10 kJ | 30.6; 28.7 kJ |
+| after it the lattice falls asleep | yes | yes |
+| and the car drives away backwards under its own power, 4 s | > 3 m | 27.5 m (44.7 km/h) |
+| **corner of the nose (0.45 m of 1.8) into a wall at 50 km/h:** impact speed | 46–53 km/h | 49.7 |
+| front left wheel bent (camber or toe) | > 2° | toe −32.6°, pushed 10 cm outwards |
+| an intact car with the steering straight drives straight | radius > 5 km | straight (∞) |
+| the bent one turns by itself; leaves the line within 30 m | radius < 200 m; > 0.5 m | 13.1 m; 23.0 m |
+| **100 km/h into a wall:** front wheel torn off or turned out | > 10° | turned out 24.6° and 23.2°, shifted by 10 cm |
 
-`phys_car` (Ф4) после правок решётки тоже зелёный: 30 км/ч — 18.7 см,
-28.6 g, 71 мс; 60 — 58.9 см, 43.0 g, 117 мс; 100 — 92.4 см, 80.4 g, 96 мс.
-На 60 и 100 км/ч теперь рвутся 10 балок — это новые прижимы капота, которые
-так и задуманы (держат 2 кН, рвутся на 30%). `phys_core`, `phys_collide`,
-`phys_rigid`, `phys_city`, `object_physics`, `vehicle_chassis` — зелёные.
+`phys_car` (Ph4) is also green after the lattice edits: 30 km/h — 18.7 cm,
+28.6 g, 71 ms; 60 — 58.9 cm, 43.0 g, 117 ms; 100 — 92.4 cm, 80.4 g, 96 ms.
+At 60 and 100 km/h 10 beams now break — these are the new bonnet hold-downs, which
+are meant to (they hold 2 kN, break at 30%). `phys_core`, `phys_collide`,
+`phys_rigid`, `phys_city`, `object_physics`, `vehicle_chassis` are green.
 
-Цена на одном потоке: спящая решётка 0.013 мс на кадр 60 Гц на машину (голое
-шасси 0.002), неспящая 0.40 мс.
+Cost on one thread: a sleeping lattice 0.013 ms per 60 Hz frame per car (the bare
+chassis 0.002), an awake one 0.40 ms.
 
-Кадры `corner50` просмотрены: нос входит в стену левым углом и сминается
-наискось, левое переднее колесо уходит назад к щиту; через полторы секунды
-машина отошла от стены с повёрнутым носом; сверху без обшивки видно смятый
-левый угол, левое переднее колесо выпирает из кузова и стоит носком наружу,
-задние прямые. Колёса в сцене — шины шасси, нарисованные брусками: своих шин у
-решётки нет.
+The `corner50` frames were looked through: the nose goes into the wall with its left corner
+and is crushed at a slant, the left front wheel moves back towards the firewall; after a
+second and a half the car has moved away from the wall with its nose turned; from above
+without the skin you can see the crumpled left corner, the left front wheel sticks out of
+the car body and stands toe-out, the rear ones are straight. The wheels in the scene are
+the chassis tyres, drawn as bars: the lattice has no tyres of its own.
 
-Как устроено (PLAN 3.5):
+How it works (PLAN 3.5):
 
-* **Спит:** шасси едет само, решётку каждый шаг ставят жёстко по его телу
-  (`placeRigid`, скорости узлов v + ω×r). Просыпается, когда узел обшивки
-  подходит к статике или земле быстрее 5 см/с ближе 3 см + запас на шаг, когда
-  её будит `PhysWorld` (подлетело тело) или `wakeNow()`.
-* **Не спит:** шасси во внешнем режиме считает подвеску, шины, привод и воздух,
-  но кузов не двигает. Пружина — в узел верха стойки, шина — пополам в две
-  ступицы, остальная сила и поправка момента — как жёсткий толчок и поворот
-  всей решётки (f = m(F/M + α×r)), что ничего не гнёт. После шага из решётки
-  выводится тело: центр масс, импульс, ω = I⁻¹L, поворот — полярное
-  разложение (Müller 2016) по узлам кузова с весом, падающим у смятых мест
-  (три прохода), — и отдаётся шасси через `setBodyState`.
-* **Засыпает,** когда худший узел движется против жёсткого движения медленнее
-  5 см/с 0.25 с подряд и (контактов нет или машина стоит); новая форма покоя —
-  текущая, в осях тела. Машина с оторванным колесом не засыпает, пока Ф6 не
-  отделит колесо.
-* **Колёса в шасси** каждый неспящий шаг, сглаженно за 0.05 с: крепление —
-  сдвиг внешней ступицы от заводского места; развал и схождение — из оси
-  ступица–ступица; оторвано — когда порваны 4 из 6 креплений ступицы к кузову.
-  Узлы колёс не касаются мира (`NodeNoWorld`), пока колесо держит шасси: земли
-  касается шина.
+* **Asleep:** the chassis drives by itself, and every step the lattice is placed rigidly on
+  its body (`placeRigid`, node velocities v + ω×r). It wakes up when a skin node
+  approaches statics or the ground faster than 5 cm/s closer than 3 cm + a margin for the
+  step, when `PhysWorld` wakes it (a body has flown up to it) or on `wakeNow()`.
+* **Awake:** the chassis in external mode computes suspension, tyres, drive and air,
+  but does not move the car body. The spring goes into the node at the top of the strut,
+  the tyre half and half into the two hubs, the remaining force and the moment correction
+  as a rigid push and turn of the whole lattice (f = m(F/M + α×r)), which bends nothing.
+  After the step the body is derived from the lattice: centre of mass, momentum, ω = I⁻¹L,
+  rotation — a polar decomposition (Müller 2016) over the car body nodes with a weight that
+  falls at crushed places (three passes) — and handed to the chassis via `setBodyState`.
+* **It falls asleep** when the worst node moves against rigid motion slower than
+  5 cm/s for 0.25 s in a row and (there are no contacts or the car is standing); the new
+  rest shape is the current one, in body axes. A car with a torn-off wheel does not fall
+  asleep until Ph6 separates the wheel.
+* **Wheels into the chassis** every awake step, smoothed over 0.05 s: the mount is
+  the shift of the outer hub from its factory place; camber and toe come from the
+  hub–hub axis; torn off is when 4 of the 6 hub mounts to the car body are broken.
+  The wheel nodes do not touch the world (`NodeNoWorld`) while the chassis holds the
+  wheel: it is the tyre that touches the ground.
 
-Отступления от плана:
+Departures from the plan:
 
-* **Руль не из узла рулевой тяги.** Схождение берётся из оси ступицы, и
-  погнутая тяга, и погнутый рычаг дают одно и то же; отдельного узла тяги в
-  решётке нет. Вернуться, если понадобится руль, который тянет в сторону.
-* **Распорка стоек только сзади.** Без неё на 100 км/ч тяжёлые ступицы тянули
-  высокий бок внутрь и оба задних колеса вставали с развалом 8°. Спереди такая
-  же распорка вставала в смятии колом: импульс на 60 км/ч вырос с 108 до
-  138 мс (предел 120); спереди её нет.
-* **Внутреннее демпфирование 30 1/с** относительно жёсткого движения (силы
-  и момента на машину не даёт). При 6 капот, оставшийся после 30 км/ч на
-  одной опоре, звенел с частотой 34 Гц и решётка не засыпала; цена — 2 кДж
-  пластики на 30 км/ч (30.5 → 28.6).
-* **Форма покоя при первом пробуждении — без провиса под весом.** Решётка,
-  разбуженная в повороте, оседает на подвеске и полторы секунды гудит, пока
-  не успокоится; числа езды это не портит (до 1%). После первого засыпания
-  форма покоя уже с провисом.
+* **The steering is not taken from a track-rod node.** Toe comes from the hub axis, and
+  a bent rod and a bent arm give the same thing; there is no separate rod node in the
+  lattice. Come back to this if steering that pulls to one side is needed.
+* **A strut brace at the rear only.** Without it at 100 km/h the heavy hubs pulled
+  the tall side inwards and both rear wheels ended up with 8° of camber. At the front the
+  same brace stood like a stake in the crush zone: the impulse at 60 km/h grew from 108 to
+  138 ms (limit 120); there is none at the front.
+* **Internal damping of 30 1/s** relative to rigid motion (it gives no force
+  or moment on the car). At 6 the bonnet, left on one rest after 30 km/h,
+  rang at 34 Hz and the lattice did not fall asleep; the price is 2 kJ of
+  plasticity at 30 km/h (30.5 → 28.6).
+* **The rest shape at the first waking is without sag under weight.** A lattice
+  woken in a corner settles on the suspension and hums for a second and a half until
+  it calms down; this does not spoil the driving numbers (up to 1%). After the first
+  falling asleep the rest shape already includes the sag.
 
-Что выяснилось по дороге:
+What came out along the way:
 
-* **Пружину нельзя вводить в ступицы.** Отбойник даёт на угол до шести весов
-  машины; крепления ступицы на это не рассчитаны, стойка — да.
-* **Смятый нос перекашивает оси.** Поворот по всем узлам с равным весом
-  поворачивал машину вслед за смятой мордой, и оба задних колеса получали
-  одинаковое «схождение». Вес узла падает с его отходом от формы покоя
-  (m/(1 + (d/2 см)²)), три прохода.
-* **Капот хлопал на слаломе до 3 м/с:** закрытый капот лежит на опорах и
-  ничем к ним не прижат. Прижимы держат его в повороте и рвутся в аварии.
-* **Шина не касается стены.** Стену видит только решётка, узлы колеса — нет;
-  на 50 км/ч в угол шина шасси на кадре входит в стену на несколько
-  сантиметров, пока нос сминается. Колесо как цилиндр против статики — в Ф7
-  вместе с узлом против треугольника.
+* **The spring must not be fed into the hubs.** The bump stop gives up to six car weights
+  per corner; the hub mounts are not designed for that, the strut is.
+* **A crushed nose skews the axes.** A rotation over all nodes with equal weight
+  turned the car after the crumpled front, and both rear wheels got
+  the same "toe". A node's weight falls with its departure from the rest shape
+  (m/(1 + (d/2 cm)²)), three passes.
+* **The bonnet slapped on the slalom at up to 3 m/s:** a closed bonnet lies on its rests
+  and nothing presses it to them. The hold-downs keep it in turns and break in a crash.
+* **The tyre does not touch the wall.** Only the lattice sees the wall, the wheel nodes do
+  not; at 50 km/h into the corner the chassis tyre on the frame goes a few
+  centimetres into the wall while the nose is crushing. The wheel as a cylinder against
+  statics is in Ph7 together with the node against triangle.
 
-Игра собирается (`build_phys\game.bat`), гибрид пока не вызывает (машина в
-игре — после Ф6).
+The game builds (`build_phys\game.bat`), it does not call the hybrid yet (the car in
+the game comes after Ph6).
 
-## Ф6. Рендер по решётке, детали, стёкла (в работе, 2026-12-03)
+## Ph6. Rendering from the lattice, parts, glass (in progress, 2026-12-03)
 
-Сделана первая половина: нарисованный кузов едет и мнётся вместе с решёткой.
-Вторая половина (детали: висят и отрываются, стёкла, фары) остановлена на
-проекте, см. ниже.
+The first half is done: the drawn car body drives and crumples together with the lattice.
+The second half (parts: hanging and coming off, glass, lamps) stopped at the
+design, see below.
 
-Файлы: `src/phys/SkinBind.*` (новый: вершину несут четыре ближайших узла её
-детали, у каждого узла свой поворот по балкам-соседям),
-`src/game/CarSkin.*` (новый: детали `CarBody` — кузов, хром, бамперы,
-капот, двери, зеркала, стёкла, фары — привязаны к своим группам решётки;
-`measureCarProfile` меряет с мешей, где стёкла, двери, капот, крыша и фары;
-`skinnedCarDims` — решётка под нарисованный кузов),
-`src/phys/CarLattice.*` (`CarProfile`: без него решётка та же, что в Ф4/Ф5,
-числа `phys_car` не сдвинулись; в решётке и в файле `phys_car` теперь есть
-`glass <группа> <laminated|tempered> frame <узлы>` и `lamp <id> tri
-<треугольник>`, необязательный хвост `part <имя>`),
-`src/phys/Soft.*` (флаг `NodeGone`, `retire`, `cutOut` — вырезать часть
-узлов в отдельное тело; задел под оторванные детали, ещё не вызывается).
-Тест `tests/phys_skin.cpp`, сцены `skin60` и `skin60q` в `phys_view`.
-`phys_core`, `phys_car`, `phys_hybrid` после этого зелёные с прежними числами.
+Files: `src/phys/SkinBind.*` (new: a vertex is carried by the four nearest nodes of its
+part, each node has its own rotation from the neighbouring beams),
+`src/game/CarSkin.*` (new: the `CarBody` parts — car body, chrome, bumpers,
+bonnet, doors, mirrors, glass, lamps — are bound to their lattice groups;
+`measureCarProfile` measures from the meshes where the glass, doors, bonnet, roof and lamps
+are; `skinnedCarDims` — the lattice to fit the drawn car body),
+`src/phys/CarLattice.*` (`CarProfile`: without it the lattice is the same as in Ph4/Ph5,
+the `phys_car` numbers have not moved; the lattice and the `phys_car` file now have
+`glass <group> <laminated|tempered> frame <nodes>` and `lamp <id> tri
+<triangle>`, an optional tail `part <name>`),
+`src/phys/Soft.*` (the `NodeGone` flag, `retire`, `cutOut` — cut some of the
+nodes out into a separate body; groundwork for torn-off parts, not called yet).
+Test `tests/phys_skin.cpp`, scenes `skin60` and `skin60q` in `phys_view`.
+`phys_core`, `phys_car`, `phys_hybrid` are green after this with the previous numbers.
 
-| Проверка | Цель | Получено |
+| Check | Target | Got |
 | --- | --- | --- |
-| привязка, худший вид машины | < 10 мс | 2.4 мс (фургон) |
-| веса вершины в сумме 1; вершина на узле чужой детали | 0; 0 | 0; 0 |
-| вся машина повёрнута на 37° и сдвинута: вершина; нормаль | < 0.1 мм; < 0.1° | 0.006 мм; 0.03° |
-| левая дверь открыта на 60° по петлям: кожа двери; кузов рядом | < 1 мм; < 0.1 мм | 0.001 мм; 0.000 мм |
-| машина согнута бананом, R = 6 м: средняя вершина; 99% | < 5 мм; < 25 мм | 3.6 мм; 19.1 мм |
-| хэтчбек под нарисованный кузов в стену 30/60/100 км/ч: смятие, g, импульс в полосах Ф4 | да | 17/57/98 см, 28/43/88 g, 71/92/79 мс |
-| кожа после 60 км/ч: не числа; ушла с носом; рёбра длиннее 2.5× или короче 0.25× | 0; > 30 см; < 1% | 0; 93 см; 0.17% |
-| кадр скиннинга смятой машины, CPU | < 0.5 мс | 0.17 мс |
+| binding, worst car kind | < 10 ms | 2.4 ms (van) |
+| vertex weights sum to 1; a vertex on a node of another part | 0; 0 | 0; 0 |
+| the whole car rotated by 37° and shifted: vertex; normal | < 0.1 mm; < 0.1° | 0.006 mm; 0.03° |
+| left door opened 60° on its hinges: door skin; the car body next to it | < 1 mm; < 0.1 mm | 0.001 mm; 0.000 mm |
+| car bent like a banana, R = 6 m: average vertex; 99% | < 5 mm; < 25 mm | 3.6 mm; 19.1 mm |
+| hatchback to fit the drawn car body into a wall at 30/60/100 km/h: crush, g, impulse within the Ph4 bands | yes | 17/57/98 cm, 28/43/88 g, 71/92/79 ms |
+| skin after 60 km/h: not-a-numbers; went with the nose; edges longer than 2.5× or shorter than 0.25× | 0; > 30 cm; < 1% | 0; 93 cm; 0.17% |
+| skinning frame of a crushed car, CPU | < 0.5 ms | 0.17 ms |
 
-Кадры `skin60`, `skin60q` просмотрены: нос смят о стену, капот и бампер
-сложились, кожа без вылетевших вершин. Колёс на этих кадрах нет — их рисует
-не решётка.
+The `skin60`, `skin60q` frames were looked through: the nose is crushed against the wall,
+the bonnet and bumper have folded, the skin has no vertices flying off. There are no wheels
+in these frames — they are not drawn by the lattice.
 
-Отступления от плана (записаны в PLAN 3.6):
+Departures from the plan (written down in PLAN 3.6):
 
-* **Не шейдер, а CPU.** Привязка к треугольнику решётки давала в среднем
-  9 см: решётка слишком грубая для лофта. Узловой скиннинг считается на CPU
-  и только пока решётка движется; спящая машина ничего не стоит. Проверка
-  «шейдер против CPU до 1 мм» и «40 машин < 0.3 мс GPU» отпадают; вместо
-  них — 0.17 мс CPU на машину в аварии и ноль на спящую.
-* **Решётка под нарисованный кузов** (`CarProfile`): иначе узлы двери и
-  стёкол оказывались не под нарисованной дверью.
-* **Модели Кенни** (`assets/cars`) в 1.5–1.8 раза больше габарита
-  `ChassisSpec`; что рисовать в игре поверх решётки — Ф12.
+* **Not a shader but the CPU.** Binding to a lattice triangle gave 9 cm on average:
+  the lattice is too coarse for the loft. Node skinning is computed on the CPU
+  and only while the lattice is moving; a sleeping car costs nothing. The checks
+  "shader against CPU to within 1 mm" and "40 cars < 0.3 ms GPU" are dropped; instead
+  of them — 0.17 ms CPU per car in a crash and zero for a sleeping one.
+* **A lattice to fit the drawn car body** (`CarProfile`): otherwise the door and
+  glass nodes ended up not under the drawn door.
+* **The Kenney models** (`assets/cars`) are 1.5–1.8 times larger than the `ChassisSpec`
+  envelope; what to draw in the game on top of the lattice is Ph12.
 
-Что осталось в Ф6 (замеры для этого уже сделаны):
+What is left in Ph6 (the measurements for it are already made):
 
-* `src/phys/CarParts.*`: дверь, капот, багажник висят, когда порваны все
-  балки замка, и отрываются, когда порваны все держащие балки (кроме опор
-  и упоров); бампер — когда порваны все балки к кузову. Оторванная деталь —
-  отдельное мягкое тело (`cutOut`), колесо — твёрдый шар; тогда машина с
-  оторванным колесом может уснуть. Висящая дверь при спящей решётке —
-  тело на шарнире с одной степенью свободы (гравитация, разгон машины,
-  встречный воздух, упор рамы и ограничитель).
-* Пороги стекла по замерам на хэтчбеке (30/60/100 в стену, бок в стену и в
-  столб на 30/50): лобовое трескается, когда пластика держащих балок у его
-  рамы > 1.2% (0.3% на 30, 2.5% на 60, 5.0% на 100, 2.9% столб 50) или рывок
-  узла рамы относительно машины > 8 м/с за шаг; закалённые сыплются при
-  рывке > 5 м/с (лоб 30: 3.8, лоб 60: 3.6, лоб 100: 14.5; бок в стену 30:
-  ближний 5.9, дальний 4.4; столб 50: 16). Деформация рёбер рамы по
-  геометрии не годится: решётка звенит, бок на 30 км/ч даёт 4%.
-* Фара бьётся, когда балка у её треугольника изменила длину на 1.5 см или
-  её узлы дёрнуло.
-* Замки в лобовых не рвутся ни на какой скорости (капот складывается, рвутся
-  прижимы). Висящая дверь получается в боковом ударе в столб посередине
-  двери на 50 км/ч: рвутся оба замка дальней двери, ближние стёкла сыплются,
-  лобовое трескается — это сцена для кадров.
-* `CarSkin`: не рисовать осыпавшееся стекло, трещины поверх треснувшего,
-  тёмные разбитые фары, оторванные детали по их телу, крошка стекла.
-* `DentField` поверх скиннинга: сдвиг вершины покоя до скиннинга.
+* `src/phys/CarParts.*`: a door, the bonnet, the boot hang when all the latch
+  beams are broken, and come off when all the holding beams are broken (except rests
+  and stops); a bumper — when all its beams to the car body are broken. A torn-off part is
+  a separate soft body (`cutOut`), a wheel is a rigid ball; then a car with a
+  torn-off wheel can fall asleep. A hanging door with a sleeping lattice is a
+  body on a hinge with one degree of freedom (gravity, the car's acceleration,
+  the oncoming air, the frame stop and the check strap).
+* Glass thresholds from measurements on the hatchback (30/60/100 into a wall, side into a
+  wall and into a pole at 30/50): the windscreen cracks when the plasticity of the holding
+  beams at its frame is > 1.2% (0.3% at 30, 2.5% at 60, 5.0% at 100, 2.9% pole 50) or the
+  jerk of a frame node relative to the car is > 8 m/s per step; tempered panes shatter at a
+  jerk > 5 m/s (head-on 30: 3.8, head-on 60: 3.6, head-on 100: 14.5; side into a wall 30:
+  near 5.9, far 4.4; pole 50: 16). The deformation of the frame edges by
+  geometry will not do: the lattice rings, the side at 30 km/h gives 4%.
+* A lamp breaks when a beam at its triangle has changed length by 1.5 cm or
+  its nodes have been jerked.
+* The latches do not break in head-on hits at any speed (the bonnet folds, the
+  hold-downs break). A hanging door comes about in a side hit into a pole in the middle of
+  the door at 50 km/h: both latches of the far door break, the near panes shatter,
+  the windscreen cracks — this is the scene for the frames.
+* `CarSkin`: do not draw shattered glass, cracks over cracked glass,
+  dark broken lamps, torn-off parts from their bodies, glass crumbs.
+* `DentField` on top of skinning: a shift of the rest vertex before skinning.

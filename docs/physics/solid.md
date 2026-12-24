@@ -1,192 +1,207 @@
-# solid: формы, контакт, запросы
+# solid: shapes, contact, queries
 
-Ветка `claude/phys-solid-c20401`. Файлы: `src/phys/Rigid.*` (кроме суставов),
-`Collide.*`, `Static.*`, новые `Hull.*` и `Query.*`; тесты `tests/phys_solid_*.cpp`;
-сцены `tests/view/solid.inl`.
+Branch `claude/phys-solid-c20401`. Files: `src/phys/Rigid.*` (except joints),
+`Collide.*`, `Static.*`, new `Hull.*` and `Query.*`; tests `tests/phys_solid_*.cpp`;
+scenes `tests/view/solid.inl`.
 
-Чужого кода здесь нет. Методы общеизвестные: разделяющие оси, отсечение грани
-гранью, шаг по расстоянию до касания, поворот по моменту импульса.
+There is no one else's code here. The methods are well known: separating axes, face by
+face clipping, stepping by distance to touch, rotation by angular momentum.
 
-## Цель и что получено
+## Goal and what was got
 
-Числа с одной машины, одно ядро, если не сказано другое. «Кадр» = 1/60 с.
+Numbers from one machine, one core, unless said otherwise. "Frame" = 1/60 s.
 
-| Цель | Получено | Чем проверено |
+| Goal | Got | Checked by |
 | --- | --- | --- |
-| Выпуклая оболочка: объём, центр, инерция | сходится со справочником для коробки, цилиндра, тетраэдра, конуса; 200 случайных облаков без нарушений; до 32 вершин | `phys_solid_hull` |
-| Оболочка против всего | 10 000 случайных пар каждого вида: выход не длиннее лучшего из полного перебора осей; разнесённые тела не «касаются» ни разу | `phys_solid_touch` |
-| Не больше 4 точек, и они не прыгают | вещь любого вида на любой опоре стоит, спит, без сна не ползёт | `phys_solid_touch` |
-| Несколько форм на теле | стол, кронштейн, молоток: масса, центр, инерция по теореме Штейнера; табуреты стоят друг на друге | `phys_solid_hull`, `_heap` |
-| Старые тела с одной формой как были | `phys_rigid`, `phys_collide`, `phys_city` зелёные без правки границ. Одно отличие нарочно, см. «Что изменилось у старых тел» | они же |
-| Трение и отскок по паре материалов | угол начала скольжения в пределах 0,5° от таблицы, высота отскока в пределах 8 мм от e²h | `phys_solid_heap` |
-| Башня 20, пирамида 10 рядов, куча 150 | стоят и спят; башня засыпает за 0,56 с, куча за 3,8–4,9 с (4 зерна), сползание не больше 0,6 мм | `phys_solid_heap` |
-| Тяжёлое на лёгком | 50:1: перекрытие 2,7 мм, столб осел на 10,4 мм, не разъехался | `phys_solid_heap` |
-| Осколок 3 см не пролетает | 40, 100, 300 м/с, пять целей, 67 500 лишних выстрелов на трёх зёрнах: насквозь 0 | `phys_solid_fast` |
-| и не отскакивает от воздуха у кромки | 0 из 800 на стену, в 4–12 мм от края | `phys_solid_fast` |
-| Удар не делает энергии | не больше 1% на каждом виде цели | `phys_solid_fast` |
-| Доска 2 м не уходит концом в пол | худший угол 3,8 мм на 4800 бросков (4 зерна) | `phys_solid_throw` |
-| Мяч тормозит качением | 0,379 м/с² при 1,5–25 м/с, расчёт 0,379 | `phys_solid_throw` |
-| Швы сетки не рёбра | ящик по 768 треугольникам: 1,633 м без подскока, как на одной коробке | `phys_solid_mesh` |
-| Луч, протяжка, объём | совпадают с перебором всех вещей; 200 000 лучей в сетку без щелей | `phys_solid_query` |
-| Сотни запросов за кадр | 500 тел: `refresh` 0,06 мс, 300 лучей по 80 м 0,30, 100 протяжек 0,06, 10 объёмов 0,02 | `phys_solid_query` |
-| Память | шаг и запросы не выделяют ничего после разогрева; тело, которое едет по улице, тоже (118 → 0 за полсекунды) | `_heap`, `_query`, разовый замер |
-| 1 км от начала | осколки, доски, мяч, запросы, швы как у начала. **Кучи и башни красные**, ждут `owed` | `phys_solid_far` |
-| Цена Ф2 не больше +10% | люди 1,263 → 1,307 мс, башни 1,043 → 1,071, 150 коробок 1,669 → 1,704 (+2–3%) | лучший из 6 чередованных запусков старого и нового кода |
-| **150 движущихся до 0,5 мс** | **наполовину**: рассыпанные по 50 местам на 4 потоках 0,46 мс (на одном 1,59), по 10 кучам 0,72; **одна сплошная куча не укладывается**: 2,7–3,3 мс, смешанная в яме 4,1, и потоки не помогают | разовый замер, медиана 120 кадров |
+| Convex hull: volume, centre, inertia | agrees with the handbook for box, cylinder, tetrahedron, cone; 200 random clouds without violations; up to 32 vertices | `phys_solid_hull` |
+| Hull against everything | 10,000 random pairs of each kind: the way out is no longer than the best from a full search of axes; separated bodies never "touch" | `phys_solid_touch` |
+| No more than 4 points, and they do not jump | a thing of any kind on any support stands, sleeps, does not creep without sleep | `phys_solid_touch` |
+| Several shapes on a body | table, bracket, hammer: mass, centre, inertia by the parallel axis theorem; stools stand on each other | `phys_solid_hull`, `_heap` |
+| Old single-shape bodies as before | `phys_rigid`, `phys_collide`, `phys_city` green without changing bounds. One difference is deliberate, see "What changed for old bodies" | the same |
+| Friction and bounce by material pair | the angle where sliding starts within 0.5° of the table, bounce height within 8 mm of e²h | `phys_solid_heap` |
+| Tower of 20, pyramid of 10 rows, heap of 150 | stand and sleep; the tower falls asleep in 0.56 s, the heap in 3.8–4.9 s (4 seeds), creep no more than 0.6 mm | `phys_solid_heap` |
+| Heavy on light | 50:1: overlap 2.7 mm, the column settled by 10.4 mm, did not come apart | `phys_solid_heap` |
+| A 3 cm shard does not fly through | 40, 100, 300 m/s, five targets, 67,500 extra shots on three seeds: 0 went through | `phys_solid_fast` |
+| and does not bounce off air at an edge | 0 of 800 onto a wall, 4–12 mm from the edge | `phys_solid_fast` |
+| A hit creates no energy | no more than 1% on each kind of target | `phys_solid_fast` |
+| A 2 m plank does not sink an end into the floor | worst corner 3.8 mm over 4800 throws (4 seeds) | `phys_solid_throw` |
+| A ball slows by rolling | 0.379 m/s² at 1.5–25 m/s, calculated 0.379 | `phys_solid_throw` |
+| Mesh seams are not edges | a crate over 768 triangles: 1.633 m without a hop, as on a single box | `phys_solid_mesh` |
+| Ray, sweep, volume | match brute force over all things; 200,000 rays into a mesh with no gaps | `phys_solid_query` |
+| Hundreds of queries per frame | 500 bodies: `refresh` 0.06 ms, 300 rays of 80 m 0.30, 100 sweeps 0.06, 10 volumes 0.02 | `phys_solid_query` |
+| Memory | a step and queries allocate nothing after warm-up; a body driving down the street too (118 → 0 per half second) | `_heap`, `_query`, a one-off measurement |
+| 1 km from the origin | shards, planks, ball, queries, seams as at the origin. **Heaps and towers are red**, waiting for `owed` | `phys_solid_far` |
+| Ph2 cost no more than +10% | people 1.263 → 1.307 ms, towers 1.043 → 1.071, 150 boxes 1.669 → 1.704 (+2–3%) | best of 6 alternating runs of old and new code |
+| **150 moving within 0.5 ms** | **half met**: scattered over 50 places on 4 threads 0.46 ms (on one 1.59), in 10 heaps 0.72; **one solid heap does not fit**: 2.7–3.3 ms, a mixed one in a pit 4.1, and threads do not help | a one-off measurement, median of 120 frames |
 
-## Круги: было → стало
+## Rounds: was → became
 
-1. **Точки и швы.** Ящик по полу из треугольников: 0,343 м с подскоком 53,7 мм →
-   1,633 м без подскока. Точки скакали между углами, куча не спала → 16 куч из 16
-   заснули.
-2. **Цена.** Пара оболочка–коробка 3,1 → 1,1 мкс, оболочка–оболочка 6,8 → 3,9 мкс;
-   спящая куча 0,216 → 0,019 мс.
-3. **Осколки.** Насквозь до 66 из 900 → 0; энергия удара +37–45% → не больше 1%;
-   отскок от воздуха у кромки → 0 из 800.
-4. **Доска и мяч** (жалобы props). Худшее погружение доски 294 → 3,8 мм. Мяч на
-   12 м/с не тормозил вовсе → 0,379 м/с². Причина у мяча: точка касания крутилась
-   вместе с кожей, и решатель думал, что мяч в воздухе.
-5. **Свежий разбор** (отдельный агент, код видел впервые, десять находок с пробами). Исправлено
-   восемь, на каждую есть проверка в `phys_solid_life`, кроме последней:
-   * осколки застывали на ребре: до 94 из 100 на траве → 0. Рычаг качения из таблицы (4–20 мм)
-     держал мелочь, как мяч; у вещей с углами он теперь не больше 2% толщины;
-   * новое тело в освободившемся номере получало удар старого: 819 м/с вместо 17 → 18,2;
-   * забор из 100 штакетин проваливался сквозь плиту (дальше 96 точек не считали) → лежит,
-     глубже 0,4 мм не уходит; четыре поддона по 20 досок: наклон 1,1° и без сна → 0°, спят;
-   * кинематическая стена проходила сквозь спящее → толкает; на стоящей платформе никто не
-     засыпал → спят; платформа в одиночку не ехала по своей скорости → едет;
-   * убрали опору, спящий висел в воздухе → падает;
-   * сила на спящем копилась и срабатывала разом: 1,23 м/с → 0;
-   * `kinematic` после `makeBody` давал падающую платформу → стоит;
-   * коробочка 1 см вращалась в 94 раза медленнее, чем должна → по формуле (разовый замер).
+1. **Points and seams.** A crate over a floor of triangles: 0.343 m with a 53.7 mm hop →
+   1.633 m without a hop. Points jumped between corners, the heap did not sleep → 16
+   heaps of 16 fell asleep.
+2. **Cost.** A hull–box pair 3.1 → 1.1 us, hull–hull 6.8 → 3.9 us;
+   a sleeping heap 0.216 → 0.019 ms.
+3. **Shards.** Through: up to 66 of 900 → 0; hit energy +37–45% → no more than 1%;
+   bouncing off air at an edge → 0 of 800.
+4. **Plank and ball** (complaints from props). Worst plank sinking 294 → 3.8 mm. A ball
+   at 12 m/s did not slow down at all → 0.379 m/s². The cause with the ball: the contact
+   point spun with the skin, and the solver thought the ball was in the air.
+5. **A fresh review** (a separate agent, seeing the code for the first time, ten findings
+   with probes). Eight are fixed, each has a check in `phys_solid_life`, except the last:
+   * shards froze on an edge: up to 94 of 100 on grass → 0. The rolling arm from the
+     table (4–20 mm) held small bits like a ball; for things with corners it is now no
+     more than 2% of the thickness;
+   * a new body in a freed slot received the old one's hit: 819 m/s instead of 17 → 18.2;
+   * a fence of 100 pickets fell through a slab (points beyond 96 were not counted) → lies,
+     goes no deeper than 0.4 mm; four pallets of 20 boards: tilt 1.1° and no sleep → 0°,
+     asleep;
+   * a kinematic wall passed through sleepers → pushes; on a standing platform no one
+     fell asleep → they sleep; a platform on its own did not move at its velocity → moves;
+   * the support was removed, the sleeper hung in the air → falls;
+   * force on a sleeper piled up and fired all at once: 1.23 m/s → 0;
+   * `kinematic` after `makeBody` gave a falling platform → stands;
+   * a 1 cm little box spun 94 times slower than it should → by the formula (a one-off
+     measurement).
 
-   Не исправлено: рельеф под коробкой в запросах и группы удалённых тел (см. ниже).
+   Not fixed: terrain under a box in queries, and groups of removed bodies (see below).
 
-Пробовал и отменил: контакт вдвое жёстче, 240 Гц вместо 120 (башня осаживается на 2,1 мм
-вместо 8,4, зато высокие стопки дрожат 0,05–0,1 м/с и пирамида ползёт на 36 мм); вес глубины
-100 × размер пятна при отборе четырёх точек (куча не засыпала, сползание 92 мм; взято
-min(50, 400 × размер)).
+Tried and undone: contact twice as stiff, 240 Hz instead of 120 (the tower settles by
+2.1 mm instead of 8.4, but tall stacks jitter at 0.05–0.1 m/s and the pyramid creeps by
+36 mm); depth weight of 100 × patch size when picking four points (the heap did not fall
+asleep, creep 92 mm; min(50, 400 × size) was taken).
 
-## Что видно на кадрах
+## What the frames show
 
-`node tools\phys\shots.js <сцена>`, лист в `build_phys\shots\<сцена>.png`.
+`node tools\phys\shots.js <scene>`, the sheet is in `build_phys\shots\<scene>.png`.
 
-| Сцена | Видно | Плохое |
+| Scene | Seen | Bad |
 | --- | --- | --- |
-| `solid_heap` | 150 вещей шести видов ложатся в кучу, через 6 с спят все | ничего не заметил |
-| `solid_stacks` | башня, пирамида, бочки, табуреты, 100 кг на столбе из ящиков; спят к 3,9 с | ничего не заметил |
-| `solid_fall` | шар 80 кг выбивает бок пирамиды, верх падает | верх около секунды валится **одним куском**, не рассыпаясь. Опоры у него в это время почти нет, так что это похоже на правду, но глаз цепляется |
-| `solid_slide` | плита под 32°: кирпич и резина держатся, лёд, стекло, сталь, дерево съезжают | ничего не заметил |
-| `solid_burst` | 90 осколков на 100 м/с в закрытой комнате, наружу 0 | за два кадра видно мало: осколки мелкие |
-| `solid_query` | отметки лежат на поверхностях, нормали наружу | ничего не заметил |
+| `solid_heap` | 150 things of six kinds settle into a heap, after 6 s all sleep | noticed nothing |
+| `solid_stacks` | tower, pyramid, barrels, stools, 100 kg on a column of crates; asleep by 3.9 s | noticed nothing |
+| `solid_fall` | an 80 kg ball knocks out the side of a pyramid, the top falls | for about a second the top comes down **as one piece**, without scattering. It has almost no support at that moment, so it looks plausible, but the eye catches on it |
+| `solid_slide` | a slab at 32°: brick and rubber hold, ice, glass, steel, wood slide off | noticed nothing |
+| `solid_burst` | 90 shards at 100 m/s in a closed room, 0 got outside | little is visible in two frames: the shards are small |
+| `solid_query` | marks lie on surfaces, normals point outwards | noticed nothing |
 
-## Что изменилось у старых тел
+## What changed for old bodies
 
-* Шар или капсула **сзади** от одностороннего треугольника и сбоку от него, не касаясь,
-  контакта больше не получает. Раньше такой мяч отскакивал от воздуха у края сетки.
-* Быстрое вращение (от 2 рад/с) идёт по моменту импульса: энергия за 4 с свободного
-  полёта держится в 2,2%, момент в 1%.
-* Быстрый мяч тормозит качением (круг 4).
-* Длинная тонкая вещь, пока крутится, ищет контакты каждый подшаг. Стоит это только
-  группе, где она есть.
+* A ball or capsule **behind** a one-sided triangle and to the side of it, without
+  touching, no longer gets a contact. Previously such a ball bounced off air at the edge
+  of a mesh.
+* Fast rotation (from 2 rad/s) goes by angular momentum: over 4 s of free flight energy
+  holds within 2.2%, momentum within 1%.
+* A fast ball slows by rolling (round 4).
+* A long thin thing, while spinning, searches for contacts every sub step. This costs
+  only the group that has it.
 
-## Что не вышло и известные слабости
+## What did not work out and known weaknesses
 
-* **1 км от начала**: кучи не засыпают (5 из 8 за 20 с). С правкой `owed` на копии 8 из 8 за
-  3,5–4,7 с, но башня из 20 дрожит 0,0105 м/с при границе 0,005.
-* **Бюджет 0,5 мс на 150** в одной сплошной куче не достигнут. 2,4 из 4,1 мс смешанной кучи уходит на поиск
-  контактов; остальное (решатель, пары) около 1,8 мс, поэтому запоминание контактов
-  у лежащих пар само по себе бюджет не спасёт. Одна куча = один остров = одно
-  ядро. Спасает сон: через 4–5 с куча стоит 0,02 мс.
-* Коробка и оболочка видят **рельеф** только под своими углами, и в решателе, и в запросах: горб
-  1 м под плитой 2 м незаметен. Шар и капсула видят. Записано в `Query.h`.
-* **Колесо** из `car/base` к другим телам и в запросах остаётся шаром. Дёшево не вышло:
-  нужна своя оболочка на каждый размер.
-* Лист толщиной 0,2 мм и длиной 2 м может потерять до 4% контура при построении оболочки.
-* Две коробки и всё, что встречается с треугольником, могут не увидеть заранее встречу
-  угол в угол.
-* Доска, упавшая на **стык двух кусков** одной составной плиты: ближайшее место там ребро к
-  ребру, одна точка, и другой конец ловится шагом позже. 12–20 мм на один шаг 1/240 с,
-  3 броска из 2400. Плита из одного куска держит 1,7 мм.
-* У толстых треугольников углы прямые, а не скруглённые.
-* Без затухания в суставах висящая рука или нога не засыпает никогда (для joints).
-* 30 к/с: `maxStepsPerFrame = 6` мало, мир идёт в 3/4 скорости. Нужно 8. Файл не мой.
+* **1 km from the origin**: heaps do not fall asleep (5 of 8 within 20 s). With the
+  `owed` change on a copy, 8 of 8 within 3.5–4.7 s, but the tower of 20 jitters at
+  0.0105 m/s against a bound of 0.005.
+* **The 0.5 ms budget for 150** in one solid heap is not reached. 2.4 of 4.1 ms of a
+  mixed heap goes into searching for contacts; the rest (solver, pairs) is about 1.8 ms,
+  so remembering contacts of resting pairs will not by itself save the budget. One heap =
+  one island = one core. Sleep saves it: after 4–5 s the heap costs 0.02 ms.
+* A box and a hull see **terrain** only under their corners, both in the solver and in
+  queries: a 1 m hump under a 2 m slab is not noticed. A ball and a capsule see it.
+  Recorded in `Query.h`.
+* The **wheel** from `car/base` remains a ball towards other bodies and in queries. It did
+  not come cheap: it needs its own hull for every size.
+* A sheet 0.2 mm thick and 2 m long can lose up to 4% of its outline when the hull is
+  built.
+* Two boxes, and anything that meets a triangle, may fail to see a corner-to-corner
+  meeting in advance.
+* A plank fallen onto the **joint of two pieces** of one composite slab: the nearest
+  place there is edge to edge, one point, and the other end is caught a step later.
+  12–20 mm for one step of 1/240 s, 3 throws out of 2400. A slab of one piece holds
+  1.7 mm.
+* Thick triangles have sharp corners, not rounded ones.
+* Without damping in joints a hanging arm or leg never falls asleep (for joints).
+* 30 fps: `maxStepsPerFrame = 6` is too few, the world runs at 3/4 speed. It needs 8.
+  The file is not mine.
 
-## Стыковка
+## Wiring
 
-### Сделать вещь
+### Make a thing
 
 ```cpp
 RigidBody b;
-if (makeBody(def, pos, rot, b)) {            // Hull.h; PropDef, PropPiece или ShapeIn[]
+if (makeBody(def, pos, rot, b)) {            // Hull.h; PropDef, PropPiece or ShapeIn[]
     b.layer = ...; b.collideMask = ...; b.v = ...;
     const int i = world.rigids().addBody(b);
 }
 ```
 
-* Масса, центр и главные оси считаются сами. Своя масса: переписать `invMass`, `invI` после
-  `makeBody` (тело уже в главных осях).
-* **Меш рисовать по `b.modelPos()`, `b.modelRot()`**, а не по `b.x`, `b.q`. Переставить вещь:
-  `b.placeModel(pos, rot)`.
-* Одна коробка, шар или капсула остаётся простым телом. Оболочка или несколько форм:
-  `shape == Compound`, список в `b.shapes->list`, у каждой `c`, `q`, `material`, `piece`.
-* `makeBody` вернёт `false`, если объёма нет (плоский осколок, меньше 4 точек).
+* Mass, centre and principal axes are computed automatically. Own mass: overwrite
+  `invMass`, `invI` after `makeBody` (the body is already in principal axes).
+* **Draw the mesh by `b.modelPos()`, `b.modelRot()`**, not by `b.x`, `b.q`. To move a
+  thing: `b.placeModel(pos, rot)`.
+* A single box, ball or capsule remains a simple body. A hull or several shapes:
+  `shape == Compound`, the list is in `b.shapes->list`, each has `c`, `q`, `material`,
+  `piece`.
+* `makeBody` returns `false` if there is no volume (a flat shard, fewer than 4 points).
 
-### Спросить мир
+### Ask the world
 
 ```cpp
-PhysQuery q;                                  // один на мир, хранить
-q.refresh(world.statics(), world.rigids());   // раз в кадр, после world.step()
+PhysQuery q;                                  // one per world, keep it
+q.refresh(world.statics(), world.rigids());   // once per frame, after world.step()
 QueryFilter f; f.ignoreGroup = shooterGroup;
 QueryHit h;
-if (q.ray(eye, eye + look * 200.0f, f, h)) ...            // пуля, взгляд
-q.rayAll(a, b, f, hits, max);                             // пробивание насквозь
-q.sweep(PhysQuery::capsule(lo, hi, r), at, way, f, h);    // шаг персонажа, камера
-q.overlap(PhysQuery::ball(3.0f), at, f, hits, max);       // взрыв, что под рукой
+if (q.ray(eye, eye + look * 200.0f, f, h)) ...            // bullet, gaze
+q.rayAll(a, b, f, hits, max);                             // piercing through
+q.sweep(PhysQuery::capsule(lo, hi, r), at, way, f, h);    // character step, camera
+q.overlap(PhysQuery::ball(3.0f), at, f, hits, max);       // blast, what is within reach
 ```
 
-После `refresh` и до следующего шага спрашивать можно из любых потоков. Мягких тел (кузова,
-шины) в ответах нет. Тело, добавленное после `refresh`, не находится.
+After `refresh` and until the next step you can ask from any threads. Soft bodies (car
+bodies, tyres) are not in the answers. A body added after `refresh` is not found.
 
-### Прочитать удар
+### Read a hit
 
-В `RigidContact`: `sumN` (Н·с по нормали за внешний шаг), `sumT` (трение, на тело `a`),
-`pieceA`/`pieceB` (кто именно), `matA`/`matB`, `hit` (быстрое тело, тепло не несёт), `vn0` < 0
-(скорость сближения). Поля, на которые опирается props, не переименованы.
+In `RigidContact`: `sumN` (N·s along the normal over the outer step), `sumT` (friction,
+on body `a`), `pieceA`/`pieceB` (who exactly), `matA`/`matB`, `hit` (a fast body, carries
+no warm start), `vn0` < 0 (closing speed). The fields props relies on are not renamed.
 
-### Правила, о которых легко забыть
+### Rules that are easy to forget
 
-* **Убрал статику** (`StaticWorld::disable`, `removeCell`): позови `rigids().wakeIn(lo, hi)`, иначе
-  спавшее на ней повиснет. `removeBody` будит соседей сам.
-* **Кинематическое тело** (лифт, дверь): ставь `v` и `w`. Если ставишь ещё и `x`, скорость должна
-  ему соответствовать: без неё оно проходит сквозь вещи, а не толкает.
-* Сила на спящем не хранится и его не будит: сильный ветер должен позвать `wakeGroup`.
+* **Removed statics** (`StaticWorld::disable`, `removeCell`): call
+  `rigids().wakeIn(lo, hi)`, otherwise whatever slept on it will hang. `removeBody` wakes
+  the neighbours by itself.
+* **A kinematic body** (lift, door): set `v` and `w`. If you also set `x`, the velocity
+  must correspond to it: without it the body passes through things instead of pushing.
+* A force on a sleeper is not stored and does not wake it: a strong wind must call
+  `wakeGroup`.
 
-### Соседям
+### To the neighbours
 
-* **props**: пары материалов включены: `material` не 0 у обеих сторон → `physFriction`,
-  `physRestitution`. `physRay` и `physRayBody` заменить на `PhysQuery::ray`. Доска и мяч
-  исправлены (круг 4).
-* **break**: номер куска в контакте, нормальный и касательный импульс за шаг, своя масса есть.
-* **joints**: `collideCapsuleBox` с двумя спорящими нормалями проверил на палке r 1,5 см,
-  300 бросков в край стола и ящика: худшее 6,4 мм, засыпают все. Чинить не стал; для
-  верёвки тоньше остаётся как у вас.
+* **props**: material pairs are on: `material` non-zero on both sides → `physFriction`,
+  `physRestitution`. Replace `physRay` and `physRayBody` with `PhysQuery::ray`. Plank and
+  ball are fixed (round 4).
+* **break**: the piece number in the contact, normal and tangential impulse per step, own
+  mass exist.
+* **joints**: checked `collideCapsuleBox` with two disputing normals on a stick of
+  r 1.5 cm, 300 throws onto the edge of a table and a crate: worst 6.4 mm, all fall
+  asleep. Did not fix; for a thinner rope it stays as you have it.
 
-### При слиянии (ведущему)
+### At merge (for the lead)
 
-`car/base` с колесом уже влит сюда. Гироскопический шаг колеса заменён общим поворотом по моменту
-импульса; `veh_parts` зелёный. Строки «goal» в `phys_car` и `veh_contact` совпадают с чистым `car/base`
-до последней цифры.
+`car/base` with the wheel is already merged in here. The gyroscopic step of the wheel is
+replaced by the general rotation by angular momentum; `veh_parts` is green. The "goal"
+lines in `phys_car` and `veh_contact` match a clean `car/base` to the last digit.
 
-1. `RigidBody::owed`: три места, `solid-owed-at-merge.md` в общей папке. **Без строки в
-   `gapNow` далёким кучам не помогает.** У меня `gapNow` теперь меряет от `c.ga`/`c.gb`, строка
-   та же: `+ a.owed`. Проверка: `phys_solid_far`.
-2. `World.cpp`, `buildIslands`: четыре строки, спящие вне границ всего бодрствующего
-   пропускаются. Без них спящая куча стоит 0,216 мс вместо 0,019. И строка `dropLoads()` в
-   `stepOnce` после решения островов.
-3. `tests/phys_view.cpp`: рисование оболочек, составных тел и треугольников; у props там же
-   три своих строки.
-4. **Группы удалённых тел** здесь не возвращаются в оборот: 100 000 рождённых и убранных
-   осколков оставляют 100 000 групп, и кадр, где ничего не движется, стоит 0,315 мс. Сессия
-   joints это уже исправила (`m_freeGroups`), второго не завожу. После слияния проверить.
-5. `Query.cpp` добавить в сборку игры и в списки `src` тестов, которые его зовут.
+1. `RigidBody::owed`: three places, `solid-owed-at-merge.md` in the shared folder.
+   **Without the line in `gapNow` it does not help distant heaps.** In my code `gapNow`
+   now measures from `c.ga`/`c.gb`, the line is the same: `+ a.owed`. Check:
+   `phys_solid_far`.
+2. `World.cpp`, `buildIslands`: four lines, sleepers outside the bounds of everything
+   awake are skipped. Without them a sleeping heap costs 0.216 ms instead of 0.019. And
+   the line `dropLoads()` in `stepOnce` after the islands are solved.
+3. `tests/phys_view.cpp`: drawing of hulls, compound bodies and triangles; props has
+   three lines of its own there too.
+4. **Groups of removed bodies** are not returned to circulation here: 100,000 shards born
+   and removed leave 100,000 groups, and a frame where nothing moves costs 0.315 ms. The
+   joints session has already fixed this (`m_freeGroups`), I am not adding a second one.
+   Check after merge.
+5. Add `Query.cpp` to the game build and to the `src` lists of the tests that call it.

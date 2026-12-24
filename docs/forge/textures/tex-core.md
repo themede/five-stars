@@ -1,139 +1,139 @@
-# tex-core: инструменты и выпечка
+# tex-core: tools and baking
 
-Всё новое лежит в `forge/core/texops.h` (операции над целой картинкой) и в конце
-`forge/core/noise.h` (плоский шум, клетки, пятна). Над каждой операцией пример в
-три строки. Посмотреть все сразу: `forge_test_texops.exe demo`, картинка
-`build/forge/look/texops/sheet.png`, код примеров в `forge/tests/texops_demo.h`.
+Everything new lives in `forge/core/texops.h` (operations on a whole picture) and at the
+end of `forge/core/noise.h` (flat noise, cells, spots). Above each operation there is a
+three-line example. To see them all at once: `forge_test_texops.exe demo`, picture
+`build/forge/look/texops/sheet.png`, the example code is in `forge/tests/texops_demo.h`.
 
-## Круг 1
+## Round 1
 
-Слабые места до работы: трещины получаются порогом шума и похожи на обрывки;
-износ и грязь не знают, где у предмета край и где впадина; одно и то же пятно
-видно в каждом повторе.
+Weak spots before the work: cracks come from thresholding noise and look like scraps;
+wear and dirt do not know where an object's edge is and where its hollow is; the same
+spot is visible in every repeat.
 
-| Что | Было | Стало |
+| What | Before | After |
 | --- | --- | --- |
-| Операции над готовой картинкой | нет | `blur`, `blurAlong`, `warp`, `slopeBlur`, `curvature`, `drips`, `even`, `evenTone`, `setMean`, `norm` |
-| Россыпь | своя в каждом материале | `spots` (ровно, без рядов), `pack` (крупные и мелкие без наложения), `scatter` (кто сверху, решает высота) |
-| Трещины и царапины | порог шума | `cracks` растут, ветвятся, сужаются; по карте `weak` идут по швам кладки: 95% длины в швах против 27% без неё |
-| Клетки | толщина шва зависит от растяжения | `tex::cells`: расстояние до границы в метрах |
-| Шум вытянутый | повторяется внутри тайла | `tex::fbm2`: свой период по каждой оси |
-| Карта металличности | нет | `p.m`, файл `tile_Metallic.png` пишется, только если материал её задал |
-| Выпечка кирпича 2048 | 1,67 с при полной загрузке процессора | 0,50 с |
+| Operations on a finished picture | none | `blur`, `blurAlong`, `warp`, `slopeBlur`, `curvature`, `drips`, `even`, `evenTone`, `setMean`, `norm` |
+| Scattering | each material had its own | `spots` (even, without rows), `pack` (large and small without overlap), `scatter` (height decides who is on top) |
+| Cracks and scratches | noise threshold | `cracks` grow, branch and taper; with a `weak` map they follow the masonry joints: 95% of the length is in joints against 27% without it |
+| Cells | joint thickness depends on stretching | `tex::cells`: distance to the border in metres |
+| Stretched noise | repeats inside the tile | `tex::fbm2`: its own period on each axis |
+| Metalness map | none | `p.m`, the file `tile_Metallic.png` is written only if the material set it |
+| Baking brick at 2048 | 1.67 s at full processor load | 0.50 s |
 
-- Старые функции не изменились: 74 из 80 карт совпали байт в байт, в шести
-  отличие на 1 из 255 у 0,0001% точек. Столько же даёт пересборка прежнего кода.
-- На стене в игре +v смотрит вверх, поэтому вода течёт к меньшим v.
-- Взято у соседей: клетки с границей в метрах и шум с двумя периодами у
-  tex-organic, укладка камней по размеру и выравнивание яркости у tex-ground,
-  своя длина у каждого потёка, круглые пятна и средний цвет у tex-walls.
+- The old functions did not change: 74 of 80 maps matched byte for byte, in six there is a
+  difference of 1 in 255 at 0.0001% of points. Rebuilding the previous code gives as much.
+- On a wall in the game +v points up, so water flows towards smaller v.
+- Taken from the neighbours: cells with the border in metres and noise with two periods from
+  tex-organic, laying stones by size and brightness levelling from tex-ground,
+  its own length for each drip, round spots and average colour from tex-walls.
 
-Отброшено: ускорение самого `noiseTile` (втрое быстрее, но компилятор по-другому
-округляет, и карты перестают совпадать; вместо него новый `tex::fbm2`); клетки
-в метрах вместо сетки (у вытянутых клеток появлялись разрывы).
+Discarded: speeding up `noiseTile` itself (three times faster, but the compiler rounds
+differently and the maps stop matching; instead of it, the new `tex::fbm2`); cells
+in metres instead of a grid (stretched cells got gaps).
 
-## Круг 2: выпечка
+## Round 2: baking
 
-Слабые места: затенение щелей шло восемью лучами и давало звёзды вокруг
-круглых вещей; карта нормалей теряла треть мелкого рельефа; плавные переходы
-цвета ложились ступеньками; по краю листа и камня шла чёрно-белая кайма
-(просьба tex-organic).
+Weak spots: crevice occlusion used eight rays and produced stars around
+round things; the normal map lost a third of the fine relief; smooth colour
+transitions came out in steps; along the edge of a leaf and a stone ran a black-and-white
+fringe (a request from tex-organic).
 
-| Что | Было | Стало |
+| What | Before | After |
 | --- | --- | --- |
-| Затенение (`tex::occlusion`) | 8 лучей, видны спицы | 16 направлений, кольца сглажены; спицы 0,004 вокруг кольца |
-| Рябь длиной в 4 точки: сколько осталось от уклона | 0,64 (по формуле старого способа) | 0,86 |
-| Плавный переход цвета, ошибка после усреднения 8×8 | до 0,5 из 255 (округление) | 0,09 из 255 |
-| Край листа в нормалях | кайма в две точки | каймы нет, скос в две точки и шире остаётся |
-| Проверка рельефа у `foliage` | не проходит | проходит (вместе с правкой tex-organic) |
+| Occlusion (`tex::occlusion`) | 8 rays, spokes visible | 16 directions, rings smoothed; spokes 0.004 around a ring |
+| Ripple 4 points long: how much of the slope remains | 0.64 (by the old method's formula) | 0.86 |
+| Smooth colour transition, error after 8×8 averaging | up to 0.5 of 255 (rounding) | 0.09 of 255 |
+| Leaf edge in normals | a two-point fringe | no fringe, a bevel two points and wider remains |
+| Relief check on `foliage` | fails | passes (together with the tex-organic fix) |
 
-- Смотрел на `foliage`, `brick`, `rollgate`, `corrugated`, `setts`. В свете игры
-  средняя разница у брусчатки 0,4–1,0 из 255: выигрыш тихий, хуже не стало.
-- Ровная поверхность одного цвета остаётся ровной: подмешивание перед
-  округлением там выключено. Это чинит три проверки `forge_test_tilecheck`, о
-  которых написал tex-walls.
-- Запечённый солдат совпал с прежним: 10 карт из 10 и сетка.
+- I looked at `foliage`, `brick`, `rollgate`, `corrugated`, `setts`. In the game's lighting
+  the mean difference on the setts is 0.4–1.0 of 255: a quiet gain, and nothing got worse.
+- A flat surface of one colour stays flat: the dithering before rounding is turned
+  off there. This fixes three `forge_test_tilecheck` checks that
+  tex-walls wrote about.
+- The baked soldier matched the previous one: 10 maps of 10 and the mesh.
 
-Отброшено: на обрыве просто брать меньший из двух уклонов (по косому краю
-оставались точки); сглаживать всё круче 52° (пропадали желобки у `rollgate`).
-Теперь отличие в ширине: обрыв занимает одну точку, скос больше.
+Discarded: simply taking the smaller of the two slopes at a drop (points remained
+along a slanted edge); smoothing everything steeper than 52° (the grooves of `rollgate` vanished).
+Now the difference is in width: a drop takes one point, a bevel more.
 
-## Круг 3: слои, вода, нитки
+## Round 3: layers, water, threads
 
-| Что | Было | Стало |
+| What | Before | After |
 | --- | --- | --- |
-| Насыпать песок в швы | свои пороги в каждом материале | `fill(h, уровень, мягкость)` |
-| Положить один готовый материал на другой | нет | `over`: край решает рельеф обоих |
-| Нитки, травинки, листья тоньше точки | лесенка по краю | `finer` рисует в k раз мельче; потерянный рельеф уходит в шероховатость, 0,30 → 0,396 при 0,396 по формуле |
-| Размытая дождём земля | нет | `erode`: промоины, наносы в низинах, осыпи; масса сохраняется, 1024 за 0,8 с |
+| Pour sand into the joints | own thresholds in every material | `fill(h, level, softness)` |
+| Put one finished material onto another | none | `over`: the relief of both decides the edge |
+| Threads, grass blades, leaves thinner than a point | staircase along the edge | `finer` draws k times finer; the lost relief goes into roughness, 0.30 → 0.396 against 0.396 by the formula |
+| Rain-washed earth | none | `erode`: gullies, deposits in hollows, scree; mass is preserved, 1024 in 0.8 s |
 
-Отброшено: размыв плёнкой воды по сетке (вместо промоин выходила крошка);
-вместо него отдельные капли с мягкой кистью. Первая версия с каплями шла 6 с,
-потому что сетка была вдвое мельче нужной.
+Discarded: erosion by a film of water over a grid (it produced crumbs instead of gullies);
+instead, separate drops with a soft brush. The first version with drops took 6 s,
+because the grid was twice as fine as needed.
 
-## Круг 4: меньше видимых повторов, карта высоты
+## Round 4: fewer visible repeats, height map
 
-`calm(s)` ищет то, чему в тайле нет пары, и подтягивает к самому похожему
-месту. Оценка повтора из `textures --check` (глаз замечает с 1,15, проверка не
-проходит с 1,85). Файлы соседей не менял, только пробовал:
+`calm(s)` looks for whatever has no counterpart in the tile and pulls it towards the most
+similar place. The repeat score is from `textures --check` (the eye notices from 1.15, the check
+fails from 1.85). I did not change the neighbours' files, only tried:
 
-| Материал | Семя 1 | Семя 2 | Семя 7 |
+| Material | Seed 1 | Seed 2 | Seed 7 |
 | --- | --- | --- | --- |
-| `painted_planks` | 1,71 → 1,29 | 1,79 → 1,29 | 1,59 → 1,08 |
-| `oak` | 1,73 → 1,42 | 1,56 → 1,29 | 1,75 → 1,40 |
-| `iron` | 1,39 → 0,89 | 1,36 → 1,00 | 1,30 → 0,98 |
-| `corrugated` | 1,68 → 1,24 | не мерил | не мерил |
-| `glazedtile` | 1,62 → 1,36 | не мерил | не мерил |
+| `painted_planks` | 1.71 → 1.29 | 1.79 → 1.29 | 1.59 → 1.08 |
+| `oak` | 1.73 → 1.42 | 1.56 → 1.29 | 1.75 → 1.40 |
+| `iron` | 1.39 → 0.89 | 1.36 → 1.00 | 1.30 → 0.98 |
+| `corrugated` | 1.68 → 1.24 | not measured | not measured |
+| `glazedtile` | 1.62 → 1.36 | not measured | not measured |
 
-- `TileRecipe::depth`: по желанию рядом ложится `tile_Height.png`. Тест прогоняет
-  папку через `findSurfaceMaps` игры: она находит те же карты, что и без него.
-- `forge textures --check` на всех материалах: было 6 провалов, осталось 2
-  (траншея у `asphalt_patched`, её ждали, и шов у новой `plywood`). Повторы
-  убрали сами соседи, моих тут только нормали на обрывах.
+- `TileRecipe::depth`: optionally `tile_Height.png` is written alongside. The test runs
+  the folder through the game's `findSurfaceMaps`: it finds the same maps as without it.
+- `forge textures --check` on all materials: there were 6 failures, 2 remain
+  (the trench in `asphalt_patched`, which was expected, and the joint in the new `plywood`). The
+  neighbours removed the repeats themselves; only the normals at drops are mine here.
 
-Отброшено: первая `calm` гасила сильный контраст. Доскам и дубу она не помогала
-совсем: там пятно не контрастнее других, а просто одно такое.
+Discarded: the first `calm` damped strong contrast. It did not help the planks and oak
+at all: there the spot is no more contrasting than the others, there is simply only one like it.
 
-## Просьбы
+## Requests
 
-- **tex-walls**: `tex::calm(s);` последней строкой перед `finish()` у
-  `corrugated`, `glazedtile`, `iron`. У tex-organic уже стоит.
-- **tex-ground**: у `sidewalk` единственное перекрестье швов на весь тайл,
-  отсюда повтор 1,75. Поможет второе перекрестье, `calm` тут бессилен.
-- **tex-organic**, закрыто: шов у `plywood` исправлен.
+- **tex-walls**: `tex::calm(s);` as the last line before `finish()` in
+  `corrugated`, `glazedtile`, `iron`. tex-organic already has it.
+- **tex-ground**: `sidewalk` has a single crossing of joints in the whole tile,
+  hence the repeat score of 1.75. A second crossing will help, `calm` is powerless here.
+- **tex-organic**, closed: the joint in `plywood` is fixed.
 
-## Круг 5: по отзывам соседей
+## Round 5: from the neighbours' feedback
 
-| Что | Было | Стало |
+| What | Before | After |
 | --- | --- | --- |
-| Тона кирпичей и плит | по жребию, тёмные собираются в кучи | `deal` раздаёт ровно: пятна 0,088 → 0,006 |
-| Плита или лист с отвесным краем | на картинке лежит плоско | `settle`: у подножия откос, тень по настоящей глубине |
-| Затенение 2048, время процессора | 2,5 с | 0,6 с, картинка та же (разница 0,000003) |
+| Tones of bricks and slabs | by lot, dark ones gather in clumps | `deal` hands them out evenly: blotches 0.088 → 0.006 |
+| A slab or sheet with a sheer edge | lies flat in the picture | `settle`: a slope at the foot, shadow by the true depth |
+| Occlusion at 2048, processor time | 2.5 s | 0.6 s, the same picture (difference 0.000003) |
 
-- `settle` выросла из `gentle`, а `deal` из `balance` у tex-organic: их способ,
-  но теперь для любых кусков, а не только для досок.
-- У tex-ground есть своя `deal` в `ground_tools.h`, сравнил обе на одной кладке,
-  пять семян. Пятна шириной 0,1 тайла: по жребию 0,046, у tex-ground 0,0034 при
-  лучшей для этой кладки волне, у общей 0,0029, и волну ей подбирать не надо.
-  Переделывать материалы ради этого незачем, разница мала.
-- Металл доходит до карт: `manhole`, `iron` и `brushedsteel` пишут
-  `tile_Metallic.png`, у `brick` такого файла нет.
-- Лист со всеми операциями: `docs/forge/proof/tex_core.png`.
+- `settle` grew out of `gentle`, and `deal` out of `balance` in tex-organic: their method,
+  but now for any pieces, not only for planks.
+- tex-ground has its own `deal` in `ground_tools.h`; I compared both on one masonry layout,
+  five seeds. Blotches 0.1 of a tile wide: by lot 0.046, tex-ground's 0.0034 with the
+  best wave for this layout, the common one 0.0029, and it needs no wave picked for it.
+  Reworking materials for this is not worth it, the difference is small.
+- Metal reaches the maps: `manhole`, `iron` and `brushedsteel` write
+  `tile_Metallic.png`, `brick` has no such file.
+- Sheet with all the operations: `docs/forge/proof/tex_core.png`.
 
-Отброшено: обещание, что откос нигде не круче заданного. У самой кромки он
-круче (1,87 вместо 1), потому что сглаживание убирает полосы от зубцов края.
+Discarded: the promise that a slope is nowhere steeper than the one set. Right at the edge it
+is steeper (1.87 instead of 1), because smoothing removes the stripes from the teeth of the edge.
 
-Итог по всем 44 материалам на семенах 1, 2 и 3 (132 проверки): 4 провала, все за
-повтор. `asphalt_patched` на трёх семенах (траншея) и `sidewalk` на семени 3
-(2,05, перекрестье швов). По времени в 3 с укладываются все. Тесты: `core` 83,
-`texops` 59, `tile` и `tilecheck` без провалов; солдат совпал с прежним.
+Result over all 44 materials on seeds 1, 2 and 3 (132 checks): 4 failures, all for
+repeat. `asphalt_patched` on three seeds (the trench) and `sidewalk` on seed 3
+(2.05, the crossing of joints). All fit within 3 s of time. Tests: `core` 83,
+`texops` 59, `tile` and `tilecheck` without failures; the soldier matched the previous one.
 
-Чего не сделано:
+What was not done:
 
-- `calm` уже работает в дереве, коре и листьях (tex-organic), а `deal`,
-  `cracks`, `drips` и `erode` ни один материал ещё не зовёт: у соседей к тому
-  времени были свои инструменты, они остались при них;
-- карту высоты игра пока не читает;
-- `glazedtile`, `rollgate`, `foliage` и `ivy` издалека блестят сильнее, чем
-  должны. Лечится в игре: при уменьшении карт надо поднимать шероховатость там,
-  где пропал рельеф. Это не мои файлы.
+- `calm` already works in wood, bark and leaves (tex-organic), but no material calls `deal`,
+  `cracks`, `drips` or `erode` yet: by then the neighbours
+  had their own tools, and they kept them;
+- the game does not read the height map yet;
+- `glazedtile`, `rollgate`, `foliage` and `ivy` shine more from afar than they
+  should. The cure is in the game: when downscaling maps, roughness must be raised where
+  relief has disappeared. These are not my files.

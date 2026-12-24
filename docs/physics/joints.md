@@ -1,246 +1,250 @@
-# Соединения: верёвки, пружины, двери, блоки, сварка
+# Joints: ropes, springs, doors, pulleys, welding
 
-Ветка `claude/phys-joints-003b8d` (от `car/base` 385e976), 24.12.2026. Код свой:
-`src/phys/Constraint.*`, `src/phys/Rope.*`, суставная часть `src/phys/Rigid.*`.
-Чужого кода (Source SDK, утечек, других движков) нет: формулы из учебника механики.
+Branch `claude/phys-joints-003b8d` (from `car/base` 385e976), 24.12.2026. The code is our
+own: `src/phys/Constraint.*`, `src/phys/Rope.*`, the joint part of `src/phys/Rigid.*`.
+There is no other people's code (Source SDK, leaks, other engines): the formulas are from
+a mechanics textbook.
 
-Всё решается в том же цикле, что и контакты: с тёплым стартом, сном и островами.
+Everything is solved in the same loop as contacts: with warm start, sleep and islands.
 
-## Что есть
+## What there is
 
-| что | вызов |
+| what | call |
 |---|---|
-| предел длины, жёсткая штанга | `jointRope`, `jointRod` |
-| пружина с гашением, в Гц или Н/м | `jointSpring`, `jointSpringK` |
-| ползун с упорами, шарнир, шар, сварка | `jointSlider`, `jointHinge`, `jointBall`, `jointWeld` |
-| мотор, доводчик/сервопривод, трение | `jointMotor`, `jointServo`, `jointFriction` |
-| блок с передаточным числом, лебёдка, шестерни и рейка | `jointPulley`, `jointWinch`, `jointGear` |
-| прочность по силе и моменту, событие о разрыве | `Joint::breakForce`, `breakTorque`, `jointEvents()` |
-| верёвка, которую видно и можно задеть | `makeRope`, `makeRopeAlong`, `cutRope`, `removeRope` |
-| привязать вещь в середину верёвки, отпустить | `tieRope`, `untieRope` |
-| точки для рисования | `ropePoints`, `ropeCurve`, `jointAnchorA/B` |
+| length limit, rigid rod | `jointRope`, `jointRod` |
+| spring with damping, in Hz or N/m | `jointSpring`, `jointSpringK` |
+| slider with stops, hinge, ball, weld | `jointSlider`, `jointHinge`, `jointBall`, `jointWeld` |
+| motor, door closer/servo, friction | `jointMotor`, `jointServo`, `jointFriction` |
+| pulley with a ratio, winch, gears and rack | `jointPulley`, `jointWinch`, `jointGear` |
+| strength by force and torque, break event | `Joint::breakForce`, `breakTorque`, `jointEvents()` |
+| a rope that can be seen and touched | `makeRope`, `makeRopeAlong`, `cutRope`, `removeRope` |
+| tie a thing into the middle of a rope, let go | `tieRope`, `untieRope` |
+| points for drawing | `ropePoints`, `ropeCurve`, `jointAnchorA/B` |
 
-Верёвка — цепочка коротких капсул. Звенья решаются все разом от конца до конца,
-поэтому груз может быть в тысячи раз тяжелее звена.
+A rope is a chain of short capsules. The links are all solved at once from end to end,
+so the load can be thousands of times heavier than a link.
 
-## Цель и получено
+## Target and what was got
 
-| проверка | должно быть | получено | за 1 км от начала |
+| check | should be | got | 1 km from the origin |
 |---|---|---|---|
-| период маятника на верёвке | 2,88197 с | 2,88199 с | −0,05% |
-| маятник: лишняя энергия, в худший миг | 0 | 0,11% (не копится) | 0,004% |
-| пружина 640 Н/м, 4 кг | 2,01317 Гц | +0,00% | +0,00% |
-| Атвуд 12 и 8 кг, скорость через 1,5 с | 2,943 м/с | −0,00% | −0,00% |
-| полиспаст 2:1 | 2,80286 м/с | −0,00% | −0,00% |
-| ползун с трением 30 Н, через 1 с | 6,81 м/с | −0,00% | −0,00% |
-| дверь: мотор 5 Н·м, через 0,5 с | 0,370188 рад/с | −0,00% | +0,54% |
-| дверь останавливается от трения | 1,6208 рад | −0,04% | −0,87% |
-| лебёдка 0,5 м/с со 100 кг | 0,5 м/с | −0,02% | −0,02% |
-| шестерни 20 и 60 зубьев | 6,42857 рад/с | −0,00% | −0,00% |
-| сварка рвётся на | 500 Н, 100 Н·м | +0,02% | +0,02% |
-| провис 11 м верёвки на 10 м | 2,00301 м | +0,04% | +0,07% |
-| 100 кг на 12-мм верёвке, груз в 6366 раз тяжелее звена: растяжение | ≤ 1–2% | 1,18% | 1,18% |
-| 1 т на 10-мм тросе (в 18403 раза): растяжение | ≤ 1–2% | 0,25% | 0,25% |
-| 6-мм верёвка рвётся на | 2628 Н | +0,10% | +0,10% |
-| трение вокруг круглой балки (Эйлер), μ = 0,3 | 0,3 | 0,292–0,312 | то же |
-| без трения через острое ребро, 40 против 20 кг | 3,27 м/с² | **−11,4%** | −11,4% |
-| 100 кг, привязанные в середину верёвки: натяжение | 1558 Н | +0,13% | не мерил |
-| 30, 60, 144 кадра/с (3 с качания) | одинаково | разница 0 | не мерил |
-| шестнадцать верёвок, повтор и 8 потоков | бит в бит | да | не мерил |
+| period of a pendulum on a rope | 2.88197 s | 2.88199 s | −0.05% |
+| pendulum: extra energy, at the worst moment | 0 | 0.11% (does not accumulate) | 0.004% |
+| spring 640 N/m, 4 kg | 2.01317 Hz | +0.00% | +0.00% |
+| Atwood 12 and 8 kg, speed after 1.5 s | 2.943 m/s | −0.00% | −0.00% |
+| 2:1 block and tackle | 2.80286 m/s | −0.00% | −0.00% |
+| slider with 30 N friction, after 1 s | 6.81 m/s | −0.00% | −0.00% |
+| door: motor 5 N m, after 0.5 s | 0.370188 rad/s | −0.00% | +0.54% |
+| door stops from friction | 1.6208 rad | −0.04% | −0.87% |
+| winch 0.5 m/s with 100 kg | 0.5 m/s | −0.02% | −0.02% |
+| gears of 20 and 60 teeth | 6.42857 rad/s | −0.00% | −0.00% |
+| weld breaks at | 500 N, 100 N m | +0.02% | +0.02% |
+| sag of 11 m of rope over 10 m | 2.00301 m | +0.04% | +0.07% |
+| 100 kg on a 12 mm rope, load 6366 times heavier than a link: stretch | ≤ 1–2% | 1.18% | 1.18% |
+| 1 t on a 10 mm cable (18403 times): stretch | ≤ 1–2% | 0.25% | 0.25% |
+| a 6 mm rope breaks at | 2628 N | +0.10% | +0.10% |
+| friction around a round beam (Euler), μ = 0.3 | 0.3 | 0.292–0.312 | same |
+| without friction over a sharp edge, 40 against 20 kg | 3.27 m/s² | **−11.4%** | −11.4% |
+| 100 kg tied into the middle of a rope: tension | 1558 N | +0.13% | not measured |
+| 30, 60, 144 frames/s (3 s of swinging) | the same | difference 0 | not measured |
+| sixteen ropes, repeat and 8 threads | bit for bit | yes | not measured |
 
-Цена на одном ядре, на кадр 1/60 с:
+Cost on one core, per 1/60 s frame:
 
-| что | цель | получено |
+| what | target | got |
 |---|---|---|
-| 10 башен (Ф2), до и после, лучшее из 6 чередующихся прогонов | не дороже +10% | 1,065 → 1,056 мс (−1%) |
-| 10 людей (Ф2), так же | не дороже +10% | 1,271 → 1,308 мс (+3%) |
-| висящие верёвки, на 150 тел | 0,5 мс | 0,46–0,49 мс, впритык |
-| **верёвки, натянутые через балку, на 150 тел** | 0,5 мс | **0,69–0,70 мс, не уложился** |
-| всё уснуло, 434 тела | 0 | 0,03 мс |
-| выделений памяти за шаг после прогрева | 0 | 0 |
+| 10 towers (Ph2), before and after, best of 6 alternating runs | no more than +10% dearer | 1.065 → 1.056 ms (−1%) |
+| 10 people (Ph2), the same way | no more than +10% dearer | 1.271 → 1.308 ms (+3%) |
+| hanging ropes, per 150 bodies | 0.5 ms | 0.46–0.49 ms, only just |
+| **ropes stretched over a beam, per 150 bodies** | 0.5 ms | **0.69–0.70 ms, did not fit** |
+| everything asleep, 434 bodies | 0 | 0.03 ms |
+| memory allocations per step after warm-up | 0 | 0 |
 
-Числа `phys_rigid` (кукла человека в том числе) кроме миллисекунд совпали с
-исходными до последней цифры.
+The `phys_rigid` numbers (the human doll included), except the milliseconds, matched the
+original ones to the last digit.
 
-## Круги: было → стало
+## Rounds: before → after
 
-1. **Верёвка на ребре и при ударе.** Проваливалась в ребро на 45 мм → 0. Две вещи,
-   столкнувшиеся со слабиной между ними: энергия росла в 4,6 раза → 1,000.
-   Из 420 столкновений 2 взрыва и 3 ложных обрыва → 0 и 0.
-2. **Цена.** Висящие 4640 → около 1680 тыс. тактов; через балку 7919 → 3800–4370.
-   За километр от начала не засыпала никогда → засыпает за 2 с.
-3. **Вид.** На ящике верёвка вставала дугой → ложится по рёбрам. Груз,
-   привязанный в середину, разгонялся до 782 м/с → держится с зазором 1,7 мм.
-   Ящик на верёвке не засыпал → 1,6 с.
-4. **Свежий разбор чужими глазами**: 15 доказанных дефектов, все исправлены и
-   перепроверены программами, которые их нашли. Главные: удаление тела с
-   несколькими суставами портило списки; верёвка после удаления ящика действовала
-   на чужой сустав с тем же номером; выключенная пружина продолжала толкать;
-   сервопривод на двух свободных телах качался 3,97 Гц вместо 2; верёвка нулевой
-   длины роняла программу; слабый мотор засыпал, не разогнавшись. На большую
-   часть заведены тесты (`odds and ends`, `tied into the middle`).
+1. **A rope on an edge and on impact.** It sank into an edge by 45 mm → 0. Two things
+   colliding with slack between them: energy grew 4.6 times → 1.000.
+   Out of 420 collisions 2 explosions and 3 false breaks → 0 and 0.
+2. **Cost.** Hanging 4640 → about 1680 thousand cycles; over a beam 7919 → 3800–4370.
+   A kilometre from the origin it never fell asleep → falls asleep within 2 s.
+3. **Looks.** On a box the rope stood in an arch → it lies along the edges. A load
+   tied into the middle sped up to 782 m/s → it holds with a gap of 1.7 mm.
+   A box on a rope did not fall asleep → 1.6 s.
+4. **A fresh review by other eyes**: 15 proven defects, all fixed and
+   rechecked by the programs that found them. The main ones: removing a body with
+   several joints corrupted the lists; after a box was removed a rope acted
+   on another joint with the same number; a switched-off spring kept pushing;
+   a servo on two free bodies swung at 3.97 Hz instead of 2; a rope of zero
+   length crashed the program; a weak motor fell asleep before getting up to speed. Tests
+   were set up for most of them (`odds and ends`, `tied into the middle`).
 
-5. **Узлы в середине верёвки** появились после снимка, который смотрел разбор,
-   поэтому я проверил их случайными действиями: вязать, отпускать, резать,
-   удалять ящики. Нашлось: при завязывании верёвка распадалась на две группы, и
-   если первой шла группа с её началом, решение считалось по матрице прошлого
-   шага: кусок улетал на 108 км/с. Теперь верёвка с узлами — одна группа и
-   делится только там, где порвалась. Ещё: номер удалённого узла мог достаться
-   соседнему, и верёвка считала его дважды. Стало: 96 прогонов, 1074 узла, списки
-   целы, в тесте с непорванными верёвками не быстрее 39 м/с.
+5. **Knots in the middle of a rope** appeared after the snapshot the review looked at,
+   so I checked them with random actions: tying, letting go, cutting,
+   removing boxes. Found: on tying, the rope split into two groups, and
+   if the group with its start went first, the solution was computed from the previous
+   step's matrix: a piece flew off at 108 km/s. Now a rope with knots is one group and
+   is divided only where it has broken. Also: the number of a removed knot could go to
+   the neighbouring one, and the rope counted it twice. Now: 96 runs, 1074 knots, the
+   lists are intact, in the test with unbroken ropes nothing faster than 39 m/s.
 
-6. **Рывок после `untieRope` на слитом дереве: 124,5 → 22,7 м/с** (граница 45).
-   Звенья, соседние с привязанным ящиком, с ним не сталкиваются. Узел развязали —
-   верёвка осталась внутри ящика 64 кг. Глубокие контакты такого звена отпускались
-   («проходит насквозь»), но у точки, где его ось пересекает грань, глубина всегда
-   ровно радиус, и она считалась обычной опорой. Два соседних звена выталкивало
-   через противоположные грани, тяга за два шага выросла с 2 до 151 кН и ушла в
-   скорость. Теперь «насквозь» решают все контакты пары вместе (`layChains`).
-   Слияние ошибку не внесло, а только вывело на неё случай: в 368 других
-   зёрнах быстрее 45 м/с летало 7 до слияния, 12 после него, 5 сейчас.
-   Заодно `onRope` узнаёт все звенья (`RigidBody::ropePiece`), и крайние, и
-   отрезанные: раньше те шли быстрым путём solid и тёрлись как ткань.
-   Тест: «a crate run through by a tight rope» (на старом коде 33,7 м/с, 290 кН).
+6. **A jerk after `untieRope` on the merged tree: 124.5 → 22.7 m/s** (limit 45).
+   Links next to a tied box do not collide with it. The knot was untied —
+   the rope was left inside a 64 kg box. Deep contacts of such a link were released
+   ("passes through"), but at the point where its axis crosses a face the depth is always
+   exactly the radius, and it counted as an ordinary support. Two neighbouring links were
+   pushed out through opposite faces, the pull grew from 2 to 151 kN in two steps and went
+   into velocity. Now all the contacts of a pair decide "through" together (`layChains`).
+   The merge did not introduce the bug, it only led a case onto it: in 368 other
+   seeds, 7 flew faster than 45 m/s before the merge, 12 after it, 5 now.
+   Along the way `onRope` recognises all links (`RigidBody::ropePiece`), both the end ones
+   and the cut-off ones: before, those went by the fast path of solid and rubbed like cloth.
+   Test: "a crate run through by a tight rope" (on the old code 33.7 m/s, 290 kN).
 
-## Что видно на кадрах
+## What the frames show
 
-`build_phys/shots/joint_*.png`, снять заново: `node tools/phys/shots.js <сцена>`.
+`build_phys/shots/joint_*.png`, to take again: `node tools/phys/shots.js <scene>`.
 
-| сцена | хорошо | плохо |
+| scene | good | bad |
 |---|---|---|
-| `joint_rope` | верёвка обнимает ящик, провисает между столбами, качели висят | бухта цепи схлопывается в одно кольцо: верёвка проходит сквозь себя |
-| `joint_close` | то же вблизи | |
-| `joint_hang` | цепь, лампа, качели, доска-качалка | лампа через 40 с ещё качается на 0,33 м |
-| `joint_crane` | шар на тросе проламывает стену | стена рушится местами, верхние кирпичи висят на соседях |
-| `joint_works` | пружины, подъёмник, блок, лебёдка, шестерни | |
-| `joint_door` | дверь с трением стоит, с доводчиком закрывается | |
-| `joint_weld` | полка отрывается примерно на восьмом ящике | |
-| `joint_tow` | буксир огибает столб, слабая верёвка рвётся | груз на слабой верёвке частью за краем кадра |
-| `joint_tied` | мост из досок держит ящик 80 кг, гирлянда, кукла висит на руке | под ящиком доски встают углом, между ними щель |
+| `joint_rope` | the rope hugs a box, sags between posts, the swing hangs | the coil of chain collapses into one ring: the rope passes through itself |
+| `joint_close` | the same up close | |
+| `joint_hang` | chain, lamp, swing, seesaw plank | after 40 s the lamp still swings by 0.33 m |
+| `joint_crane` | a ball on a cable breaks through a wall | the wall comes down in places, the upper bricks hang on their neighbours |
+| `joint_works` | springs, lift, pulley, winch, gears | |
+| `joint_door` | the door with friction stays put, with the closer it shuts | |
+| `joint_weld` | the shelf tears off at about the eighth box | |
+| `joint_tow` | the tug goes around a post, the weak rope breaks | the load on the weak rope is partly off the edge of the frame |
+| `joint_tied` | a plank bridge holds an 80 kg box, a garland, a doll hangs by its arm | under the box the planks stand at an angle, there is a gap between them |
 
-## Что не вышло и чего не делать
+## What did not work out and what not to do
 
-- Натянутая через балку верёвка дороже цели: 0,70 мс вместо 0,5 на 150 тел.
-- Через острое ребро без трения верёвка идёт на 11% медленнее: звено не гнётся.
-  Перед ребром бывает горб в половину звена. На круглой балке бери `link` не
-  больше трети её радиуса.
-- Верёвка не сталкивается сама с собой: узлов и бухт нет.
-- Прижатая двумя телами верёвка уступает: они сойдутся вплотную.
-- Тяжёлый груз на верёвке долго качается и потому долго не спит (мост — 18 с).
-- Лёгкая шестерня с тяжёлой рейкой набирает ход 20–40 мс.
-- Ящик, сквозь который прошла тугая верёвка, может на ней застрять, распирая её
-  до 30 кН. В переборе случайных узлов 5 зёрен из 368 дают рывок 50–77 м/с.
-  Пробовал не толкать и звенья, упёртые в грань торцом: тяга 23 кН вместо 31,
-  но скорости 7,7 м/с вместо 4,4, поэтому не взял.
-- Рвётся верёвка с настоящей отдачей: толстый трос под сотнями кН хлещет
-  на 100 м/с и быстрее, один раз видел 489 м/с на один шаг.
-- Верёвка к **кинематическому** телу не даёт грузу уснуть: `World.cpp`,
-  `solveIsland`, каждый шаг будит группы, где нет бодрых. Привязывай к миру (`-1`)
-  или к неподвижному телу.
-- К кускам верёвки ничего тяжёлого не вешать через `jointBall`: разлетится.
-  Для этого `tieRope`.
+- A rope stretched over a beam is dearer than the target: 0.70 ms instead of 0.5 per
+  150 bodies.
+- Over a sharp edge without friction a rope goes 11% slower: a link does not bend.
+  There is sometimes a hump of half a link before the edge. On a round beam take `link` no
+  more than a third of its radius.
+- A rope does not collide with itself: there are no knots or coils.
+- A rope pressed by two bodies gives way: they will close up tight.
+- A heavy load on a rope swings for a long time and therefore does not sleep for a long
+  time (the bridge — 18 s).
+- A light gear with a heavy rack takes 20–40 ms to get up to speed.
+- A box through which a tight rope has passed can get stuck on it, stretching it
+  to 30 kN. In a sweep of random knots 5 seeds of 368 give a jerk of 50–77 m/s.
+  I tried also not pushing links butted end-on into a face: a pull of 23 kN instead of 31,
+  but speeds of 7.7 m/s instead of 4.4, so I did not take it.
+- A rope breaks with real recoil: a thick cable under hundreds of kN lashes
+  at 100 m/s and faster, once I saw 489 m/s for one step.
+- A rope to a **kinematic** body does not let the load fall asleep: `World.cpp`,
+  `solveIsland`, every step wakes groups that have no awake ones. Tie to the world (`-1`)
+  or to a fixed body.
+- Do not hang anything heavy on rope pieces with `jointBall`: it will fly apart.
+  That is what `tieRope` is for.
 
-## Стыковка
+## Wiring
 
-### Вызовы
+### Calls
 
 ```cpp
 RigidSet& rs = world.rigids();
 
-// Лампа на проводе; верёвка между столбом и ящиком.
+// A lamp on a wire; a rope between a post and a crate.
 Rope r = makeRope(rs, ropeSpec(RopeKind::Wire, 0.008f), { hook }, { lampTop, lamp });
 Rope t = makeRope(rs, ropeSpec(RopeKind::Rope, 0.024f), { post }, { cratePoint, crate }, 5.0f);
 
-// Каждый кадр: рисовать трубкой радиуса r.spec.radius. starts - начала частей.
+// Every frame: draw as a tube of radius r.spec.radius. starts - the starts of the parts.
 ropePoints(rs, r, points, starts);
 
-// Рука схватилась за верёвку в `at` метрах от начала и отпустила.
-int knot = tieRope(rs, t, at, handBody);        // -1: не вышло
+// A hand grabbed the rope `at` metres from its start and let go.
+int knot = tieRope(rs, t, at, handBody);        // -1: it did not work
 if (knot >= 0) untieRope(rs, t, knot);
 
-cutRope(rs, t, at);                             // выстрел, нож
-removeRope(rs, t);                              // убрать совсем
+cutRope(rs, t, at);                             // a shot, a knife
+removeRope(rs, t);                              // remove altogether
 
-// Дверь: трение, доводчик, мотор.
+// A door: friction, closer, motor.
 int d = jointHinge(rs, door, -1, hingePoint, Vec3(0, 1, 0), 0.0f, 1.9f);
-jointFriction(rs, d, 3.0f);                     // Н м
-jointServo(rs, d, 0.0f, 0.5f, 1.0f, 40.0f);     // цель, Гц, гашение, предел Н м
+jointFriction(rs, d, 3.0f);                     // N m
+jointServo(rs, d, 0.0f, 0.5f, 1.0f, 40.0f);     // target, Hz, damping, limit N m
 
-// Полка на сварке: 500 Н, 100 Н м.
+// A welded shelf: 500 N, 100 N m.
 int w = jointWeld(rs, shelf, -1, at, 500.0f, 100.0f);
 rs.joint(w).user = shelfId;
 
-// После PhysWorld::step, раз в кадр.
+// After PhysWorld::step, once a frame.
 for (const JointEvent& e : rs.jointEvents()) onBroken(e.user, e.at, e.force);
 rs.clearJointEvents();
 ```
 
-- Точка привязки должна быть на поверхности вещи, а не внутри неё.
-- Прежде чем удалить вещь, привязанную в середину, позови `untieRope`: иначе
-  верёвка в этом месте порвётся.
-- Порванный сустав держит номер до `removeJoint`. После `removeJoint` и
-  `removeBody` номер достаётся следующему: не храни его дальше.
-- `cutRope` на верёвке из одного куска отвязывает его ближний конец.
-- Поменял поля сустава руками — позови `wakeJoint`.
-- Провод, до которого не достать: только `ropeCurve`, без физики.
-- Трос крана, который наматывается: `jointWinch`, рисовать прямой или `ropeCurve`.
+- The attachment point must be on the surface of the thing, not inside it.
+- Before removing a thing tied into the middle, call `untieRope`: otherwise
+  the rope will break at that place.
+- A broken joint keeps its number until `removeJoint`. After `removeJoint` and
+  `removeBody` the number goes to the next one: do not keep it beyond that.
+- `cutRope` on a rope of one piece unties its near end.
+- If you changed joint fields by hand, call `wakeJoint`.
+- A wire that cannot be reached: only `ropeCurve`, without physics.
+- A crane cable that winds up: `jointWinch`, draw it straight or with `ropeCurve`.
 
-### Правки в чужих местах
+### Edits in other people's places
 
 `World.cpp`:
-1. `buildIslands`, перед «Collect islands»: `unitOf` и цикл по `tieCount()` —
-   группы на одной верёвке попадают в один остров.
+1. `buildIslands`, before "Collect islands": `unitOf` and the loop over `tieCount()` —
+   groups on one rope get into one island.
 2. `solveIsland`: `solveJoints(..., true, &contacts)`.
-3. `stepOnce`, сразу после `m_jobs.forEach`: `m_rigid.settleJoints();` — разрывы
-   и разделение групп с главного потока.
+3. `stepOnce`, right after `m_jobs.forEach`: `m_rigid.settleJoints();` — breaks
+   and group separation from the main thread.
 
-`Rigid.cpp`, контактная сторона (хозяин solid): `clear`, `newGroup` (берёт
-освободившиеся группы), `addBody` (три строки размеров), `removeBody` →
-`bodyGone`, `solveContacts` (строка `if (c.held)`), `endGroup` (`pieceRests` и
-`jointsBusy`). `Rigid.h`: признак `RigidBody::ropePiece`, его ставит `makeRope`.
+`Rigid.cpp`, the contact side (the owner is solid): `clear`, `newGroup` (takes
+freed groups), `addBody` (three lines of sizes), `removeBody` →
+`bodyGone`, `solveContacts` (the line `if (c.held)`), `endGroup` (`pieceRests` and
+`jointsBusy`). `Rigid.h`: the `RigidBody::ropePiece` flag, set by `makeRope`.
 
-### При слиянии с `RigidBody::owed` (body-core)
+### When merging with `RigidBody::owed` (body-core)
 
-`jointPose` получит добавку от body-core. Но у меня точка сустава считается ещё в
-нескольких местах, и там её тоже надо учесть: `prepareAxis` (`Distance`,
-`Pulley`), `holds`, `sweepChain`, `gapOf` в `Constraint.cpp`. После слияния прогнать
-`phys_joints` и `phys_joints_rope`: у них есть части за 1 км.
+`jointPose` will get an addition from body-core. But I compute the joint point in several
+more places, and it has to be taken into account there too: `prepareAxis` (`Distance`,
+`Pulley`), `holds`, `sweepChain`, `gapOf` in `Constraint.cpp`. After the merge run
+`phys_joints` and `phys_joints_rope`: they have parts 1 km out.
 
-### Верёвка к мягкой решётке машины (предложение, кода нет, не проверено)
+### A rope to a car's soft lattice (a proposal, no code, not checked)
 
-**Сначала, без правок решателя.** Проушина — маленькое кинематическое тело.
-В `PhysStepHook::beforeStep`:
-1. место и скорость проушины взять из узлов решётки вокруг буксирного крюка
-   (среднее по 3–4 узлам);
-2. верёвка привязана к проушине обычным `makeRope`;
-3. силу с прошлого шага (`joint(k).accP / h` у концевого сустава верёвки,
-   со знаком «от верёвки на крюк») раздать этим узлам через
-   `SoftBody::addForce`; пока решётка спит и машину везёт шасси — той же силой
-   толкнуть шасси.
+**First, without solver edits.** The eye is a small kinematic body.
+In `PhysStepHook::beforeStep`:
+1. take the position and velocity of the eye from the lattice nodes around the towing hook
+   (the average over 3–4 nodes);
+2. the rope is tied to the eye with an ordinary `makeRope`;
+3. hand the force from the previous step (`joint(k).accP / h` of the rope's end joint,
+   with the sign "from the rope on the hook") out to these nodes via
+   `SoftBody::addForce`; while the lattice is asleep and the chassis carries the car —
+   push the chassis with the same force.
 
-Сила запаздывает на один шаг, 1/240 с. Для машины целиком это мало (верёвка
-качает её на ~10 рад/с, за шаг 0,04 рад), а для одного узла в 5 кг уже много
-(~0,5 рад), поэтому узлов нужно несколько, и проверять надо энергию при рывке.
-Кинематическая проушина не даёт спать: у стоящей машины сделать её неподвижной.
+The force lags by one step, 1/240 s. For the car as a whole that is little (the rope
+swings it at ~10 rad/s, 0.04 rad per step), but for a single 5 kg node it is already a lot
+(~0.5 rad), so several nodes are needed, and the energy on a jerk has to be checked.
+A kinematic eye does not let things sleep: for a standing car make it fixed.
 
-**Если крюк должен вырываться с мясом** — сустав прямо с узлом: у `Joint` второй
-стороной узел (`SoftBody*`, номер), он входит в последнее звено с массой узла, а
-`buildIslands` объединяет решётку и верёвку. Это правка `World.*` и порядка фаз
-(`predict` решётки идёт раньше суставов), делать вместе с хозяином машин.
+**If the hook has to be ripped out bodily** — a joint straight to a node: a `Joint` has a
+node (`SoftBody*`, number) as its second side, it enters the last link with the node's
+mass, and `buildIslands` unites the lattice and the rope. This is an edit of `World.*` and
+of the phase order (the lattice's `predict` comes before the joints), to be done together
+with the owner of the cars.
 
-## Заметил по дороге, не чинил
+## Noticed along the way, did not fix
 
-- `World.h`: `maxStepsPerFrame = 6`, а 30 кадров/с требуют 8 шагов. Ниже 40
-  кадров/с физика идёт медленнее времени: при 30 — на 75% скорости.
-- `collideCapsuleBox`: если ось капсулы пересекает ребро коробки, возвращаются
-  две точки с нормалями разных граней. Верёвка это обходит у себя.
-- Очень малые числа (denormals) заметно замедляют `integrateVelocities`; стоит
-  включить FTZ/DAZ в потоках `JobPool`.
+- `World.h`: `maxStepsPerFrame = 6`, while 30 frames/s need 8 steps. Below 40
+  frames/s physics runs slower than time: at 30 — at 75% speed.
+- `collideCapsuleBox`: if the capsule's axis crosses an edge of the box, two points with
+  the normals of different faces are returned. The rope works around this on its side.
+- Very small numbers (denormals) noticeably slow down `integrateVelocities`; it is worth
+  turning on FTZ/DAZ in the `JobPool` threads.
 
-## Тесты
+## Tests
 
 ```
 node tools/phys/ctest.js phys_joints --wx
-node tools/phys/ctest.js phys_joints_rope --wx      # или с номером части 1..12
+node tools/phys/ctest.js phys_joints_rope --wx      # or with a part number 1..12
 node tools/phys/suite.js --jobs 3 --wx
 ```

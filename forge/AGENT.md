@@ -3,7 +3,7 @@
 How to make a thing for the game with the forge and know it is right without a
 person looking. The plan is `docs/forge/PLAN.md`, what is done is
 `docs/forge/STATUS.md`, the core is described in `docs/README.md` (section
-«Кузница»). This page is the working loop.
+"The Forge"). This page is the working loop.
 
 ## Once
 
@@ -104,7 +104,7 @@ Knobs instead of numbers for anything worth trying:
 
 ```
 static float len; static int slats;
-r.setup = [] { len = param("length", 1.86f, 1.2f, 2.4f, "длина"); slats = iparam("seat_slats", 5, 3, 7); };
+r.setup = [] { len = param("length", 1.86f, 1.2f, 2.4f, "length"); slats = iparam("seat_slats", 5, 3, 7); };
 ```
 
 Then `forge look x --set length=2.4` and `forge vary x length=1.2..2.4 x5`.
