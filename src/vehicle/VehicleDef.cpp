@@ -28,6 +28,23 @@ Vec3 VehicleDef::wheelAt(int station) const {
     return Vec3((station & 1) ? 0.5f * a.track : -0.5f * a.track, a.tyreRadius, a.z);
 }
 
+int VehicleDef::cargoPart() const {
+    for (PartKind k : { PartKind::CargoBox, PartKind::Tank, PartKind::FlatBed, PartKind::Cabin }) {
+        const int i = firstOf(k);
+        if (i >= 0) return i;
+    }
+    return -1;
+}
+
+// A box or a tank is full from end to end, a flat bed carries its load on top,
+// a bus's is the people in it.
+Vec3 VehicleDef::cargoCentre() const {
+    const int i = cargoPart();
+    if (i < 0) return cg;
+    const PartDef& p = parts[(size_t)i];
+    return p.kind == PartKind::FlatBed ? p.center + Vec3(0.0f, p.half.y + 0.55f, 0.0f) : p.center;
+}
+
 const char* partKindName(PartKind k) {
     static const char* n[(int)PartKind::Count] = {
         "frame", "front_end", "cabin", "rear_end", "cargo_box", "flat_bed", "tank",
@@ -299,7 +316,9 @@ static VehicleDef boxTruck() {
     d.frame = FrameKind::Ladder;
     d.mass = 4700.0f;
     d.length = 7.60f; d.width = 2.30f; d.height = 3.25f; d.clearance = 0.32f;
-    d.powertrain = CarKind::Van;
+    d.diesel = dieselDrive(DieselKind::Light);
+    d.steerLock = 0.87f;
+    d.brakeDelay = 0.25f;
     const float wb = 4.20f;
     AxleDef f;
     f.z = 0.5f * wb; f.track = 1.90f; f.tyreRadius = 0.40f; f.tyreWidth = 0.225f; f.steered = true;

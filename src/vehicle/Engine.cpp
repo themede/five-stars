@@ -233,6 +233,15 @@ float Engine::cylinderFill(float rpm, float throttle) const {
     return saturate(throttle * (1.0f + m_spec.lowEndFill * (1.0f - rpmN)));
 }
 
+// The valves open at the top of the compression stroke: every stroke is a
+// brake, so it grows with the revs and is gone before the idle governor would
+// have to fight it.
+float Engine::engineBrakeTorque(float rpm) const {
+    if (m_spec.brakeTorque <= 0.0f || m_brakeLever <= 0.0f || m_pedal > 0.05f) return 0.0f;
+    return m_spec.brakeTorque * m_brakeLever * clampf(rpm / std::max(m_spec.redlineRpm, 1.0f), 0.0f, 1.2f) *
+           saturate((rpm - m_spec.idleRpm * 1.25f) / 200.0f);
+}
+
 float Engine::brakingTorque(float rpm) const {
     // Same losses prepare() subtracts at this rpm, so a HUD or an AI that
     // asks "how hard will it pull back" matches the crank this frame.
@@ -249,7 +258,7 @@ float Engine::brakingTorque(float rpm) const {
         regen = m_spec.peakTorque * m_spec.regenTorque *
                 (1.0f - saturate(m_pedal / 0.08f)) * saturate(rpm / 900.0f);
     }
-    return -(fric + pump + regen);
+    return -(fric + pump + regen + engineBrakeTorque(rpm));
 }
 
 float Engine::peakOutputKW() const {
@@ -395,6 +404,11 @@ void Engine::prepare(float dt, float pedal) {
 
     float T = fires ? wotTorque(r) * fill : 0.0f;
     T -= fric + pump;
+
+    if (m_spec.brakeTorque > 0.0f) {
+        m_pedal = pedal;
+        T -= engineBrakeTorque(r);
+    }
 
     // One-pedal regen: the motor becomes a generator the moment the current
     // demand drops. It has to fade out near rest or the car creeps backwards
