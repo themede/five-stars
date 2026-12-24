@@ -146,4 +146,31 @@ inline Kept keepAndCompare(const std::string& dir, const TileMaps& maps, const T
     return out;
 }
 
+// Everything about one bake that needs no renderer: kept, compared, checked and
+// drawn into the material's folder.
+struct Study { Checked checked; Kept kept; TileMaps seen; std::string caption; };
+inline std::string captionOf(const TileRecipe& recipe, const TileMaps& m) {
+    char b[128];
+    snprintf(b, sizeof b, "%s  %.4g m  %d px", recipe.name, recipe.metres, m.color.w);
+    return b;
+}
+inline bool study(const TileRecipe& recipe, const Baked& b, const Options& o, const std::string& dir, Study& s) {
+    const std::string name = recipe.name;
+    s.seen = shown(b.maps, name);
+    s.caption = captionOf(recipe, b.maps);
+    Options at = o;                 // the crop is asked for in the coordinates of the files
+    if (stands(name)) { at.atU = 1 - o.atU; at.atV = 1 - o.atV; }
+    mkdirs(dir);
+    if (o.maps.empty()) s.kept = keepAndCompare(dir, b.maps, s.seen, name, at);
+    else s.kept.now = o.maps == "game" ? gameDir(name) : slotDir(dir, o.maps.c_str(), o.seed);
+    s.checked = check(recipe, b, o.maps != "game");
+    std::string numbers = s.caption + "\n";
+    for (const CheckLine& l : s.checked.report.lines) numbers += lineOf(l) + "\n";
+    for (const Param& p : b.knobs) numbers += "knob " + knobLine(p) + "\n";
+    return writePng(dir + "\\sheet.png", tileSheet(s.seen, at, s.caption, s.checked)) &&
+           writePng(dir + "\\crop.png", crop(s.seen.lit, at.atU, at.atV, 1024, 1024)) &&
+           writePng(dir + "\\repeat.png", repeats(s.seen.lit, 4, 1536)) &&
+           writeText(dir + "\\numbers.txt", numbers);
+}
+
 } // namespace tex
