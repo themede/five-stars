@@ -244,6 +244,7 @@ static void testRejects() {
         { "a vehicle longer than its parts", "bus", [](VehicleDef& d) { d.length += 0.5f; }, "its parts only" },
         { "a tank on the road", "box_truck", [&](VehicleDef& d) { P(d, "fuel_tank").center.y -= 0.35f; }, "off the road" },
         { "a tank in the rear wheels", "tractor", [&](VehicleDef& d) { P(d, "fuel_tank_l").center.z -= 2.3f; }, "in the way of wheel" },
+        { "an engine up against the bonnet", "hatch", [&](VehicleDef& d) { P(d, "engine").center.y += 0.05f; }, "under hood, it needs" },
         { "a lamp on the wrong side", "hatch", [&](VehicleDef& d) { P(d, "head_l").center.x *= -1; }, "on the other side" },
         { "a door hinged half a metre ahead of itself", "hatch", [&](VehicleDef& d) { for (Vec3& v : P(d, "door_fl").joint.at) v.z += 0.5f; }, "away from itself" },
         { "a latch in the middle of the roof", "hatch", [&](VehicleDef& d) { P(d, "door_fl").joint.latch[0] = Vec3(0, 1.4f, 0); }, "its latch is" },

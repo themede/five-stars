@@ -18,7 +18,7 @@ axle 1.29
     load 728
     rated 975
     spring strut
-    wheel 18
+    wheel 31.858297
 
 axle -1.29
     track 1.6
@@ -29,13 +29,13 @@ axle -1.29
     load 572
     rated 975
     spring twist_beam
-    wheel 18
+    wheel 31.858297
 
 part floor
     kind frame
     at 0 0.3 0.1548
     half 0.9 0.08 2.04
-    kg 349.3
+    kg 273.2
     of high_steel
 
 part front_end
@@ -43,7 +43,7 @@ part front_end
     on floor
     at 0 0.5352 1.6124
     half 0.792 0.2652 0.6024
-    kg 47.9
+    kg 64
     of steel
 
 part cabin
@@ -51,7 +51,7 @@ part cabin
     on floor
     at 0 0.87 -0.39661
     half 0.9 0.55 1.40661
-    kg 130.8
+    kg 177.8
     of high_steel
 
 part rear_end
@@ -59,25 +59,25 @@ part rear_end
     on floor
     at 0 0.6036 -1.4076
     half 0.864 0.3336 0.5176
-    kg 142.7
+    kg 118.9
     of steel
 
 part engine
     kind engine
     on front_end
-    at 0 0.545 1.565
-    half 0.3 0.24 0.275
-    kg 150
+    at 0 0.44117 1.565
+    half 0.3 0.19117 0.275
+    kg 131.44829
     of iron
     held mounted 45000
-    point -0.32 0.545 1.565
-    point 0.32 0.545 1.565
-    point 0 0.345 1.32
+    point -0.32 0.44117 1.565
+    point 0.32 0.44117 1.565
+    point 0 0.29 1.32
 
 part gearbox
     kind gearbox
     on engine
-    at 0.34 0.465 1.505
+    at 0.34 0.36117 1.505
     half 0.18 0.16 0.16
     kg 55
     of aluminium
@@ -86,8 +86,8 @@ part gearbox
 part radiator
     kind radiator
     on front_end
-    at 0 0.53 2.1148
-    half 0.34 0.2 0.03
+    at 0 0.46711 2.1148
+    half 0.34 0.15711 0.03
     kg 9
     of aluminium
     held bolted 5000

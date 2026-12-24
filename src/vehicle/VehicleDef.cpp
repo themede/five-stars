@@ -385,6 +385,24 @@ std::vector<std::string> checkVehicleDef(const VehicleDef& d) {
         }
     }
 
+    // --- what is under the bonnet clears it ---
+    // An engine rocks on its mounts: 5 cm over it, or it knocks on the bonnet.
+    // (A truck's nose that tilts is a box with the engine in it.)
+    for (const PartDef& hood : d.parts) {
+        if (hood.kind != PartKind::Hood || hood.half.y >= 0.15f) continue;
+        for (const PartDef& p : d.parts) {
+            const bool engine = p.kind == PartKind::Engine;
+            if (!engine && p.kind != PartKind::Gearbox && p.kind != PartKind::Radiator && p.kind != PartKind::Battery) continue;
+            float room = 1.0e9f;
+            for (int k = 0; k < 4; ++k) {
+                const Vec3 top = p.center + rotate(p.rot, Vec3(k & 1 ? p.half.x : -p.half.x, p.half.y, k & 2 ? p.half.z : -p.half.z));
+                const Vec3 l = rotate(conjugate(hood.rot), top - hood.center);
+                if (std::fabs(l.x) <= hood.half.x && std::fabs(l.z) <= hood.half.z) room = std::min(room, -hood.half.y - l.y);
+            }
+            if (room < (engine ? 0.05f : 0.0f)) say(p.name + fmt(": %.3f m under ", room) + hood.name + (engine ? ", it needs 0.05" : ""));
+        }
+    }
+
     // --- where the parts are ---
     const float zBack = d.zFront - d.length;
     Vec3 lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f);
@@ -617,6 +635,9 @@ VehicleDef vehicleDefOf(CarKind kind) {
         x.handbrake = a == 1;
         x.suspension = a == 0 ? SuspensionKind::Strut : (van ? SuspensionKind::SolidLeaf : SuspensionKind::TwistBeam);
         x.ratedLoad = c.mass * 0.75f;
+        // Rim and tyre grow with the tyre, 17 kg for a hatch's; the hub, the
+        // disc, the caliper and the knuckle are 14 more. From memory.
+        x.wheelMass = 14.0f + 17.0f * sq(x.tyreRadius / 0.316f) * (x.tyreWidth / 0.205f);
         d.axles.push_back(x);
     }
 
@@ -643,19 +664,30 @@ VehicleDef vehicleDefOf(CarKind kind) {
     B.span("cabin", PartKind::Cabin, "floor", -0.5f * W, 0.5f * W, lo + 0.10f, H, zCabin, zWall, 0.190f * c.mass, PartMaterial::HighSteel);
     if (!van) B.span("rear_end", PartKind::RearEnd, "floor", -0.48f * W, 0.48f * W, lo + 0.05f, belt, zR + 0.08f, zBack, 0.080f * c.mass);
 
+    // The bonnet slopes down to the nose, and what is under it has to fit.
+    const Vec3 cowl(0.0f, hoodR - 0.02f, zWall + 0.04f), nose(0.0f, hoodF - 0.01f, zF - 0.10f);
+    const float hoodRake = std::atan2(cowl.y - nose.y, nose.z - cowl.z);
+    auto underHood = [&](float z) { return cowl.y - (z - cowl.z) * std::tan(hoodRake) - 0.025f / std::cos(hoodRake); };
+
     // Across the nose with the gearbox beside it; or behind the seats with the gearbox behind.
     const float engFront = midEngine ? zC - 0.10f : std::min(zAxF + (electric ? 0.18f : 0.55f), zF - 0.45f);
     const float engBack = midEngine ? engFront - 0.55f : electric ? engFront - 0.36f : std::max(engFront - 0.55f, zWall + 0.10f);
     const float zEng = 0.5f * (engFront + engBack), hEng = 0.5f * (engFront - engBack);
-    const float yEng = electric ? lo + 0.235f : std::min(lo + 0.325f, c.cgHeight + 0.02f), tall = electric ? 0.145f : 0.24f;
+    // It rocks on its mounts: 6 cm and a bit under the bonnet, and as low as the car is.
+    const float engLow = electric ? lo + 0.09f : midEngine ? lo + 0.085f : lo + 0.03f;
+    const float engTop = electric ? lo + 0.38f : midEngine ? std::min(lo + 0.565f, c.cgHeight + 0.26f) : std::min(lo + 0.565f, underHood(engFront) - 0.065f);
+    const float yEng = 0.5f * (engTop + engLow), tall = 0.5f * (engTop - engLow);
     const char* bay = midEngine ? "rear_end" : "front_end";
     B.add("engine", PartKind::Engine, bay, Vec3(0.0f, yEng, zEng), Vec3(0.30f, tall, hEng),
-          electric ? 90.0f : (kind == CarKind::Muscle ? 230.0f : 150.0f), PartMaterial::Iron);
+          // With its gearbox what the crash lattice's block weighs, but a V8's
+          // and a mid engine's, which are heavier than that.
+          electric ? 90.0f : kind == CarKind::Muscle ? 230.0f : midEngine ? 150.0f : 190.0f * std::sqrt(c.mass / 1350.0f) - 55.0f, PartMaterial::Iron);
     B.hold(HoldKind::Mounted, 45000.0f, { Vec3(-0.32f, yEng, zEng), Vec3(0.32f, yEng, zEng), Vec3(0.0f, yEng - tall + 0.04f, engBack + 0.03f) });
     if (midEngine) B.add("gearbox", PartKind::Gearbox, "engine", Vec3(0.0f, yEng - 0.06f, engBack - 0.22f), Vec3(0.18f, 0.16f, 0.22f), 55.0f, PartMaterial::Aluminium);
     else B.add("gearbox", PartKind::Gearbox, "engine", Vec3(0.34f, yEng - 0.08f, zEng - 0.06f), Vec3(0.18f, electric ? 0.10f : 0.16f, 0.16f), electric ? 25.0f : 55.0f, PartMaterial::Aluminium);
     B.hold(HoldKind::Bolted, 90000.0f);
-    B.add("radiator", PartKind::Radiator, "front_end", Vec3(0.0f, lo + 0.31f, zF - 0.20f), Vec3(0.34f, 0.20f, 0.03f), 9.0f, PartMaterial::Aluminium);
+    const float radTop = std::min(lo + 0.51f, underHood(zF - 0.17f) - 0.02f), radLow = lo + 0.09f;
+    B.add("radiator", PartKind::Radiator, "front_end", Vec3(0.0f, 0.5f * (radTop + radLow), zF - 0.20f), Vec3(0.34f, 0.5f * (radTop - radLow), 0.03f), 9.0f, PartMaterial::Aluminium);
     B.hold(HoldKind::Bolted, 5000.0f);
     if (electric) {
         B.add("battery", PartKind::Battery, "floor", Vec3(0.0f, lo + 0.09f, 0.0f), Vec3(0.62f, 0.07f, 0.85f), 420.0f, PartMaterial::Aluminium);
@@ -669,10 +701,8 @@ VehicleDef vehicleDefOf(CarKind kind) {
         B.hold(HoldKind::Bolted, 25000.0f);
     }
 
-    // The bonnet slopes down to the nose.
-    const Vec3 cowl(0.0f, hoodR - 0.02f, zWall + 0.04f), nose(0.0f, hoodF - 0.01f, zF - 0.10f);
     B.add("hood", PartKind::Hood, "front_end", (cowl + nose) * 0.5f, Vec3(0.41f * W, 0.025f, 0.5f * length(nose - cowl)), 17.0f);
-    B.last().rot = Quat::rotX(std::atan2(cowl.y - nose.y, nose.z - cowl.z));
+    B.last().rot = Quat::rotX(hoodRake);
     B.hinge(cowl + Vec3(-0.36f * W, 0, 0), cowl + Vec3(0.36f * W, 0, 0), Vec3(-1, 0, 0), 1.05f, { nose + Vec3(0, -0.02f, -0.03f) }, 9000.0f, 6000.0f);
     if (van) {
         // Two doors across the back, each on its own corner; they shut on one another.
@@ -812,7 +842,7 @@ static VehicleDef bodyOnFrame(bool pickup) {
     }
 
     const float zEng = f.z - 0.02f;
-    B.add("engine", PartKind::Engine, "rails", Vec3(0.0f, 0.80f, zEng), Vec3(0.34f, 0.30f, 0.36f), 235.0f, PartMaterial::Iron);
+    B.add("engine", PartKind::Engine, "rails", Vec3(0.0f, 0.77f, zEng), Vec3(0.34f, 0.29f, 0.36f), 235.0f, PartMaterial::Iron);
     B.hold(HoldKind::Mounted, 60000.0f, { Vec3(-0.38f, 0.60f, zEng), Vec3(0.38f, 0.60f, zEng), Vec3(0.0f, 0.54f, zEng - 0.34f) });
     B.add("gearbox", PartKind::Gearbox, "engine", Vec3(0.0f, 0.61f, zEng - 0.78f), Vec3(0.21f, 0.18f, 0.44f), 140.0f, PartMaterial::Aluminium);
     B.hold(HoldKind::Bolted, 110000.0f);

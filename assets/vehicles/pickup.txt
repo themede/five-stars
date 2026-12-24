@@ -34,7 +34,7 @@ part rails
     kind frame
     at 0 0.51 -0.15
     half 0.42 0.09 2.835
-    kg 553.3
+    kg 542.5
     of high_steel
 
 part front_end
@@ -42,7 +42,7 @@ part front_end
     on rails
     at 0 0.82 2.0225
     half 0.9 0.32 0.6825
-    kg 134.1
+    kg 134.2
     of steel
     held mounted 40000
     point -0.42 0.58 1.44
@@ -55,7 +55,7 @@ part cabin
     on rails
     at 0 1.185 0.0525
     half 0.995 0.765 1.2875
-    kg 347.2
+    kg 356.9
     of high_steel
     held mounted 45000
     point -0.42 0.58 1.22
@@ -70,7 +70,7 @@ part bed
     on rails
     at 0 0.98 -2.135
     half 0.995 0.36 0.86
-    kg 76.1
+    kg 77.2
     of steel
     held bolted 35000
     point -0.42 0.62 -1.435
@@ -101,8 +101,8 @@ part tailgate
 part engine
     kind engine
     on rails
-    at 0 0.8 1.825
-    half 0.34 0.3 0.36
+    at 0 0.77 1.825
+    half 0.34 0.29 0.36
     kg 235
     of iron
     held mounted 60000

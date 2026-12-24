@@ -115,7 +115,7 @@ struct AxleDef {
     float load = 0.0f;                // kg it carries standing, unladen; 0: from the mass and cg
     float ratedLoad = 0.0f;           // kg it is built for
     SuspensionKind suspension = SuspensionKind::Strut;
-    float wheelMass = 18.0f;          // kg of one station: rims, tyres, hub
+    float wheelMass = 18.0f;          // kg of one station: rims, tyres, hub, brake, knuckle
 };
 
 struct VehicleDef {
