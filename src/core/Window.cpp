@@ -60,6 +60,11 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_RBUTTONDOWN: m_keys[VK_RBUTTON] = true;  return 0;
     case WM_RBUTTONUP:   m_keys[VK_RBUTTON] = false; return 0;
 
+    case WM_MBUTTONDOWN: m_keys[VK_MBUTTON] = true;  return 0;
+    case WM_MBUTTONUP:   m_keys[VK_MBUTTON] = false; return 0;
+    case WM_XBUTTONDOWN: m_keys[GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2] = true;  return TRUE;
+    case WM_XBUTTONUP:   m_keys[GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2] = false; return TRUE;
+
     case WM_MOUSEWHEEL:
         m_wheel += (float)GET_WHEEL_DELTA_WPARAM(wp) / (float)WHEEL_DELTA;
         return 0;

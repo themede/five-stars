@@ -61,7 +61,7 @@ recompiles and overwrites the `.spv`, with no rebuild.
 | `` ` `` | **studio panel**: weather, time of day, world, graphics, debugging. While it is open, the mouse belongs to it; `Esc` closes the panel first |
 | `F12` | save a frame to `shot<n>.bmp` (from the swap chain, not from the screen) |
 | `F9` | reset |
-| `Esc` | release the mouse, a second time — quit |
+| `Esc` | pause menu (`-menu <page>` starts in it): go on, controls, picture and sound, save, quit |
 
 Online (two windows on one machine or two machines on a LAN):
 
@@ -2793,6 +2793,24 @@ the slider's groove and its number, option arrows, buttons, folding, tabs, dragg
 keyboard, and for the window: scrolling to both ends, rows out of sight not answering, the
 focus always brought into view, the rail, the cross and the choice grid.
 
+## Pause menu and the player's keys
+
+`Esc` opens `src/game/PauseMenu`. The game asks for keys by their default name
+(`win.keyDown('W')` is "forward"), and `Window` looks the real one up in `src/core/KeyMap.h`,
+so code that reads input knows nothing about rebinding. A new key needs one line in
+`kKeyActions` to appear in the menu. Menus read `rawDown`/`rawPressed`: arrows, Enter and
+Escape never move. No two actions share a key: taking a used one swaps the two, and a debug
+shortcut on a taken key is off meanwhile. `Esc`, `F1`..`F12` and the backtick cannot be taken.
+Every change is written at once to `controls.txt` in the working folder, beside `person.sav`
+(the launcher starts the game in the player's folder, which survives updates and removal).
+
+The world is paused by not running it: the loop shows the last frame again
+(`Renderer::presentHeld`) under the menu, because a zero time step divides by zero in many
+places. Online it keeps running. Picture and sound set here last until the game is closed;
+the launcher's settings are the lasting ones.
+
+Test: `tests/pause_menu.cpp`.
+
 ## Launcher (`launcher/`)
 
 Installs, updates, checks, configures and starts the game. **Rust (Tauri 2)** does the work,
@@ -2810,15 +2828,17 @@ npx tauri build          src-tauri/target/release/five-stars-launcher.exe and an
 
 ```
 build.bat Release package
+node tools/release/launcher.js
 node tools/release/pack.js 0.1.0 "what is new"
 ```
 
-`build_pkg/release/` then holds the zip and `manifest.json` with the hash of every file. Upload
-**both** to a GitHub release: the launcher reads
+`build_pkg/release/` then holds the zip, `manifest.json` with the hash of every file, and the
+installer as `FiveStars-Setup.exe`, the name the download link in the root README.md uses. Upload
+**all three** to a GitHub release, not marked as a pre-release (`latest` skips those): the launcher reads
 `releases/latest/download/manifest.json`. The Files page can point it at any other https
 address or at a `manifest.json` on the disk, and can start a `person.exe` of one's own instead.
 A packaged build (`PM_PACKAGE`) has no source paths in it and runs from its SPIR-V alone. Only
-assets tracked by git are packed.
+assets tracked by git are packed, without `assets/people` (test fixtures, one of them CC BY).
 
 ### What it promises
 

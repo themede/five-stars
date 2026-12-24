@@ -53,7 +53,8 @@ constexpr wchar_t None = 0,          Weather = 0xE753, Clock = 0xE823,  Globe = 
                   Refresh = 0xE72C,  Repair = 0xE90F,  Bolt = 0xE945,   People = 0xE716,
                   Sun = 0xE706,      Moon = 0xE708,    Drop = 0xEB42,   Close = 0xE711,
                   Left = 0xE76B,     Right = 0xE76C,   Down = 0xE70D,   Undo = 0xE7A7,
-                  Link = 0xE71B,     Eye = 0xE7B3,     Sliders = 0xE9E9, Speed = 0xEC4A;
+                  Link = 0xE71B,     Eye = 0xE7B3,     Sliders = 0xE9E9, Speed = 0xEC4A,
+                  Play = 0xE768,     Keyboard = 0xE765, Volume = 0xE767;
 }
 
 // Everything the widgets need to know about the pointer and the keyboard this
@@ -129,6 +130,8 @@ public:
     // True when the cursor is over a panel: the app should leave that click
     // alone, and must not take the mouse back for the camera.
     bool wantsMouse() const { return m_overPanel; }
+    // A slider is being held.
+    bool dragging() const { return m_active >= 0; }
 
     // ---- the studio window ----
     // A rail of pages on the left, a header, and a body that scrolls when the
@@ -189,6 +192,9 @@ public:
     bool button(const wchar_t* label);
     // A row of small buttons. Returns the index pressed, or -1.
     int  buttons(const wchar_t* const* labels, int count);
+    // A control and the key it is on. `waiting` lights the key up while the new
+    // one is being asked for; `moved` marks one that is not on its usual key.
+    bool keyRow(const wchar_t* label, const wchar_t* key, bool waiting, bool moved);
     // The same choice as option(), with every name in sight: a grid of cells,
     // the chosen one lit. `v` may hold -1 for "none of them".
     bool choice(int* v, const wchar_t* const* names, int count, int columns);

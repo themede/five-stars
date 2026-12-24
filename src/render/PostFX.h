@@ -109,6 +109,9 @@ public:
     // The geometry buffer from the depth prepass (world normal, linear depth).
     // Depth of field and motion blur both need it; without it they switch off.
     void setGeometry(gpu::View* geo) { m_geometry = geo; }
+    // The next render() shows the frame before it once more: same jitter, and
+    // no motion since, or the history would slide and the blur never end.
+    void holdFrame() { m_prevViewProj = m_curViewProj; --m_frameIndex; }
     // Times the stages of the chain, if there is a profiler running.
     void setProfiler(GpuProfiler* p) { m_profiler = p; }
     // Last frame's view-projection, for the reprojection motion blur.

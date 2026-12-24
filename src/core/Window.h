@@ -10,6 +10,7 @@
 #endif
 #include <windows.h>
 #include <string>
+#include "KeyMap.h"
 
 namespace pm {
 
@@ -27,11 +28,20 @@ public:
     int  width()  const { return m_width; }
     int  height() const { return m_height; }
     bool resized();                        // consumes the resize flag
+    bool resizePending() const { return m_resized; }
     void setTitle(const std::wstring& s);
 
     // ---- input ----
-    bool keyDown(int vk)     const { return m_keys[vk & 0xFF]; }
-    bool keyPressed(int vk)  const { return m_keys[vk & 0xFF] && !m_keysPrev[vk & 0xFF]; }
+    // By the default name of the key: the player may have moved it (KeyMap.h).
+    bool keyDown(int vk)     const { return !m_muted && rawDown(keyMap().physical(vk)); }
+    bool keyPressed(int vk)  const { return !m_muted && rawPressed(keyMap().physical(vk)); }
+    // The key itself, for menus: arrows, Enter, Escape and the click on a
+    // button stay where they are whatever the game's keys are set to.
+    bool rawDown(int vk)     const { return m_keys[vk & 0xFF]; }
+    bool rawPressed(int vk)  const { return m_keys[vk & 0xFF] && !m_keysPrev[vk & 0xFF]; }
+    int  anyPressed()        const { for (int i = 1; i < 256; ++i) if (rawPressed(i)) return i; return 0; }
+    // While a menu is up the game hears no keys at all.
+    void setKeysMuted(bool on) { m_muted = on; }
     float mouseDX() const { return m_mouseDX; }
     float mouseDY() const { return m_mouseDY; }
     float wheel()   const { return m_wheel; }
@@ -60,6 +70,7 @@ private:
     bool m_captured = false;
 
     bool  m_clickToCapture = true;
+    bool  m_muted = false;
 
     bool  m_keys[256]     = {};
     bool  m_keysPrev[256] = {};

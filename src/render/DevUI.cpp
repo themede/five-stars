@@ -29,7 +29,7 @@ static const wchar_t kIcons[] = {
     uiicon::Car, uiicon::Camera, uiicon::Refresh, uiicon::Repair, uiicon::Bolt,
     uiicon::People, uiicon::Sun, uiicon::Moon, uiicon::Drop, uiicon::Close,
     uiicon::Left, uiicon::Right, uiicon::Down, uiicon::Undo, uiicon::Link,
-    uiicon::Eye, uiicon::Sliders, uiicon::Speed,
+    uiicon::Eye, uiicon::Sliders, uiicon::Speed, uiicon::Play, uiicon::Keyboard, uiicon::Volume,
 };
 
 static std::vector<wchar_t> faceChars(UiFont f) {
@@ -1016,6 +1016,20 @@ int DevUI::buttons(const wchar_t* const* labels, int count) {
         if (pressed) hitIndex = i;
     }
     return hitIndex;
+}
+
+bool DevUI::keyRow(const wchar_t* text, const wchar_t* key, bool waiting, bool moved) {
+    const float in = 2.0f * m_scale;
+    const Rect row = nextRowPx(rowHeight() + in * 2.0f);
+    const Interaction it = beginWidget(row);
+    const bool pressed = it.clicked || (it.focused && m_in.navActivate);
+    drawLabel(row, text, m_style.text);
+    const float w = std::max(textWidth(key) + 20.0f * m_scale, 44.0f * m_scale);
+    const Rect cap{ row.x + row.w - w, row.y + in, w, row.h - in * 2.0f };
+    shape(cap, m_style.radius, waiting ? m_style.accent : m_style.slot);
+    drawText(cap.x + (w - textWidth(key)) * 0.5f, cap.y + (cap.h - m_cellH) * 0.5f, key,
+             waiting ? m_style.onAccent : moved ? m_style.accent : m_style.text);
+    return pressed;
 }
 
 bool DevUI::choice(int* v, const wchar_t* const* names, int count, int columns) {

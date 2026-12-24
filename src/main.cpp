@@ -94,7 +94,9 @@
 //    ` ............... dev panel: weather, clock, renderer, debug overlays.
 //                      It takes the mouse while it is up; Esc closes it first.
 //    Tab ............. preview residents, arrows switch, Enter accepts, Esc cancels
-//    Esc ............. release the mouse, then quit
+//    Esc ............. pause menu: go on, controls, settings, save, quit
+//                      The keys above are the usual ones: the menu moves them,
+//                      and controls.txt in the working folder remembers.
 //
 //  Command line: -demo -skel -ik -wire -car -sea -wreck -spray
 //                -times (Times Square, default) -village or -town (Washington Square)
@@ -115,6 +117,7 @@
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
+//                -menu <page> (start in the pause menu)
 //                -noscan (flat materials, skip the ambientCG folders)
 //                -clear -cloudy -overcast -fog -rain -storm -snow -blizzard
 //                -nowild -noveg -radio
@@ -140,6 +143,7 @@
 #include "render/Quality.h"
 #include "render/DevUI.h"
 #include "game/DevPanel.h"
+#include "game/PauseMenu.h"
 #include "game/Hud.h"
 #include "game/Save.h"
 #include "game/Talk.h"
@@ -1439,9 +1443,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     AudioMix earMix;
+    const float mixLevel = earMix.master();
+    float volume = 1.0f;
     // `-volume 0..100`, where 100 is the level the game is mixed at.
-    if (hasFlag(L"-volume"))
-        earMix.setMaster(earMix.master() * saturate(flagValue(L"-volume", 100.0f) / 100.0f));
+    if (hasFlag(L"-volume")) volume = saturate(flagValue(L"-volume", 100.0f) / 100.0f);
+    earMix.setMaster(mixLevel * volume);
     AudioOut earOut;
     earOut.init();
     int carKind = (int)CarKind::Sports;
@@ -2336,6 +2342,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     devBind.showIK       = &showIK;
     devBind.demo         = &demo;
 
+    bool resumeCapture = false;      // take the mouse back once its buttons are up
+    bool saveAsked = false;
+    DevUIInput pauseIn;
+
     // Opening the panel hands it the mouse; closing it gives the mouse back to
     // the camera. Both have to happen together, so neither key path does it
     // by hand.
@@ -2345,10 +2355,62 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         win.setMouseCaptured(!on);
     };
 
+    // The pause menu. The player's keys are read here, once, before the first
+    // frame asks for any.
+    KeyMap& keys = keyMap();
+    keys.load(KeyMap::fileName());
+    PauseMenu pause;
+    PauseRequest pauseAsk;
+    bool quitAsked = false;
+    int  liveFrames = 0;             // how many the world still runs under the menu
+    auto showPause = [&](bool on, int page = 0) {
+        if (on) { pause.open(page); liveFrames = 1; }
+        else pause.close();
+        win.setKeysMuted(on);
+        win.setClickToCapture(!on);
+        if (on) win.setMouseCaptured(false);
+        else resumeCapture = true;   // once the button that said "go on" is up
+    };
+    // Before the menu is laid out: the key a row is waiting for.
+    auto pauseKeys = [&] {
+        const int vk = win.anyPressed();
+        const bool asked = pause.waiting();
+        if (asked && vk) pause.takeKey(vk, keys, KeyMap::fileName());
+        else if (win.rawPressed(VK_ESCAPE)) pauseAsk.resume = true;
+        return asked;                // that press was not meant for the widgets
+    };
+    auto buildPause = [&](bool inert) {
+        DevUIInput& in = pauseIn;
+        in = DevUIInput();
+        in.mouseX = win.mouseX(); in.mouseY = win.mouseY();
+        if (inert) return;
+        in.mouseDown    = win.rawDown(VK_LBUTTON);
+        in.mouseClicked = win.rawPressed(VK_LBUTTON);
+        in.wheel        = win.wheel();
+        in.navUp        = win.rawPressed(VK_UP);
+        in.navDown      = win.rawPressed(VK_DOWN);
+        in.navLeft      = win.rawPressed(VK_LEFT);
+        in.navRight     = win.rawPressed(VK_RIGHT);
+        in.navActivate  = win.rawPressed(VK_RETURN) || win.rawPressed(VK_SPACE);
+        in.navFast      = win.rawDown(VK_SHIFT);
+    };
+    auto drawPause = [&] {
+        pauseAsk.quality = currentQuality(gfx);
+        pauseAsk.volume = volume;
+        pause.build(devui, win.width(), win.height(), keys, KeyMap::fileName(), online.active(), pauseAsk);
+    };
+    auto answerPause = [&] {
+        if (pauseAsk.qualityChanged) { applyQuality(gfx, pauseAsk.quality); liveFrames = 2; }
+        if (pauseAsk.volumeChanged)  { volume = pauseAsk.volume; earMix.setMaster(mixLevel * volume); }
+        if (pauseAsk.save)           { saveAsked = true; liveFrames = 1; }
+        if (pauseAsk.quit)           quitAsked = true;
+        if (pauseAsk.resume)         showPause(false);
+        pauseAsk = PauseRequest();
+    };
+
     // Preview changes the displayed skin only. Cancel returns to the same
     // character, camera angle, zoom and mouse mode the player had on entry.
     bool selecting = false, previewWoman = woman;
-    bool resumeCapture = false;
     ThirdPersonCamera gameCamera;
     auto showSelection = [&](bool on) {
         if (on) {
@@ -2382,6 +2444,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         showDevPanel(true);
         devpanel.setTab((int)flagValue(L"-dev", 0.0f));
     } else if (hasFlag(L"-select")) showSelection(true);
+    else if (hasFlag(L"-menu")) showPause(true, (int)flagValue(L"-menu", 0.0f));
 
     // `-wasted` drops the bar once so a shot run can catch the banner
     // without having to win a fight against the crowd.
@@ -2445,6 +2508,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         float dt = (float)(now.QuadPart - prev.QuadPart) / (float)freq.QuadPart;
         prev = now;
         dt = clampf(dt, 0.0f, 0.1f);
+
+        // ---- paused --------------------------------------------------------
+        // The world stops by not being run at all: a step of zero length is a
+        // division by zero in a dozen places. The last frame is shown again
+        // under the menu. Whatever has to be drawn anew - another size of
+        // window, another picture preset - lets one or two real frames through.
+        bool pauseInert = false;
+        if (pause.visible()) {
+            pauseInert = pauseKeys();
+            if (!online.active() && liveFrames <= 0 && !win.resizePending() && shotAt <= 0.0f) {
+                buildPause(pauseInert);
+                pauseIn.dt = dt;
+                devui.begin(win.width(), win.height(), pauseIn);
+                drawPause();
+                devui.end();
+                gfx.presentHeld(true, dt);
+                if (win.rawPressed(VK_F12)) {
+                    wchar_t shotPath[64];
+                    swprintf_s(shotPath, L"shot%03d.bmp", shotIndex++);
+                    gfx.saveScreenshot(shotPath);
+                }
+                earOut.setGain(0.0f);
+                earOut.update(earMix);
+                answerPause();
+                if (quitAsked) break;
+                continue;
+            }
+            if (liveFrames > 0) --liveFrames;
+        }
+
         GroundSample feetGround;
         // A screenshot run advances the world by a FIXED step instead. With a
         // real clock, 'the frame at 3.0 seconds' is a different frame on every
@@ -2511,19 +2604,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (win.resized()) gfx.resize(win.width(), win.height());
 
         // ---- input ---------------------------------------------------------
-        // The tilde key opens the dev panel, and Escape closes it before it
-        // means anything else: the panel has the mouse, so without this the
-        // reflex to back out of it would quit the game.
-        if (selecting) {
-            if (win.keyPressed(VK_ESCAPE) || win.keyPressed(VK_TAB)) {
+        // The tilde key opens the dev panel. Escape closes whatever is open,
+        // and with nothing open it is the pause menu.
+        if (pause.visible()) {
+            // Its keys were read at the top of the frame.
+        } else if (selecting) {
+            if (win.rawPressed(VK_ESCAPE) || win.keyPressed(VK_TAB)) {
                 showSelection(false);
             } else {
-                if (win.keyPressed(VK_LEFT) || win.keyPressed(VK_RIGHT) ||
-                    win.keyPressed(VK_UP) || win.keyPressed(VK_DOWN)) {
+                if (win.rawPressed(VK_LEFT) || win.rawPressed(VK_RIGHT) ||
+                    win.rawPressed(VK_UP) || win.rawPressed(VK_DOWN)) {
                     previewWoman = !previewWoman;
                     gfx.postfx().resetHistory();
                 }
-                if (win.keyPressed(VK_RETURN) && residents[previewWoman].valid()) {
+                if (win.rawPressed(VK_RETURN) && residents[previewWoman].valid()) {
                     woman = previewWoman;
                     showSelection(false);
                 }
@@ -2534,12 +2628,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             showDevPanel(!devpanel.visible());
         } else if (win.keyPressed(VK_ESCAPE)) {
             if (devpanel.visible()) showDevPanel(false);
-            else if (win.mouseCaptured()) win.setMouseCaptured(false);
-            else break;
+            else showPause(true);
         }
         // A held button in the selector must never fire on the way back.
-        if (!selecting && resumeCapture && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
-            if (!devpanel.visible() && GetForegroundWindow() == win.hwnd())
+        if (!selecting && resumeCapture && !win.rawDown(VK_LBUTTON) && !win.rawDown(VK_RBUTTON)) {
+            if (!devpanel.visible() && !pause.visible() && GetForegroundWindow() == win.hwnd())
                 win.setMouseCaptured(true);
             resumeCapture = false;
         }
@@ -2581,7 +2674,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // them across the new view for a second.
             gfx.postfx().resetHistory();
         }
-        if (!selecting && win.keyPressed('U')) {
+        if (!selecting && (win.keyPressed('U') || saveAsked)) {
+            saveAsked = false;
             WorldSave sav;
             sav.feet = hero.state().pos;
             sav.yaw = hero.state().yaw;
@@ -4802,12 +4896,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         // While the panel is up the wheel is its: it is how a slider is nudged
         // without aiming at it, and a zoom on top of that would be a surprise.
-        const bool camFrozen = scripted || devpanel.visible() || selecting;
+        const bool camFrozen = scripted || devpanel.visible() || selecting || pause.visible();
+        const float lookX = win.mouseDX() * keys.mouseSpeed;
+        const float lookY = win.mouseDY() * (keys.invertY ? -keys.mouseSpeed : keys.mouseSpeed);
         const bool inCabin = cockpitView && carplay.driving() && !selecting;
         if (inCabin) {
             if (!camFrozen && win.mouseCaptured()) {
-                cabinYaw = clampf(cabinYaw + win.mouseDX() * .0024f, -1.5f, 1.5f);
-                cabinPitch = clampf(cabinPitch - win.mouseDY() * .0024f, -.75f, .48f);
+                cabinYaw = clampf(cabinYaw + lookX * .0024f, -1.5f, 1.5f);
+                cabinPitch = clampf(cabinPitch - lookY * .0024f, -.75f, .48f);
             }
             const Vehicle& vehicle = carplay.car();
             const Quat q = vehicle.rotation();
@@ -4819,8 +4915,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.snap(camFollow);
         }
         cockpitActive = inCabin;
-        cam.update(camFollow, camFrozen ? 0.0f : win.mouseDX(),
-                   camFrozen ? 0.0f : win.mouseDY(),
+        cam.update(camFollow, camFrozen ? 0.0f : lookX,
+                   camFrozen ? 0.0f : lookY,
                    camFrozen ? 0.0f : win.wheel(), dt);
         guardAfter("camera");
 
@@ -5542,18 +5638,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             DevUIInput uin;
             uin.mouseX       = win.mouseX();
             uin.mouseY       = win.mouseY();
-            uin.mouseDown    = win.keyDown(VK_LBUTTON);
-            uin.mouseClicked = win.keyPressed(VK_LBUTTON);
+            uin.mouseDown    = win.rawDown(VK_LBUTTON);
+            uin.mouseClicked = win.rawPressed(VK_LBUTTON);
             uin.dt           = dt;
             if (devpanel.visible()) {
                 uin.wheel       = win.wheel();
-                uin.navUp       = win.keyPressed(VK_UP);
-                uin.navDown     = win.keyPressed(VK_DOWN);
-                uin.navLeft     = win.keyPressed(VK_LEFT);
-                uin.navRight    = win.keyPressed(VK_RIGHT);
-                uin.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
-                uin.navFast     = win.keyDown(VK_SHIFT);
+                uin.navUp       = win.rawPressed(VK_UP);
+                uin.navDown     = win.rawPressed(VK_DOWN);
+                uin.navLeft     = win.rawPressed(VK_LEFT);
+                uin.navRight    = win.rawPressed(VK_RIGHT);
+                uin.navActivate = win.rawPressed(VK_RETURN) || win.rawPressed(VK_SPACE);
+                uin.navFast     = win.rawDown(VK_SHIFT);
             }
+            if (pause.visible()) { buildPause(pauseInert); pauseIn.dt = dt; uin = pauseIn; }
             devui.begin(win.width(), win.height(), uin);
             if (selecting) {
                 drawResidentChoice(devui, (float)win.width(), (float)win.height(),
@@ -5651,10 +5748,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 if (garage.near() || garage.phase() != GaragePhase::Idle) {
                     wchar_t gline[96];
-                    swprintf_s(gline, L"garage %d/%d  %hs",
+                    swprintf_s(gline, L"garage %d/%d  %ls  %hs",
                                garage.filled(), garage.capacity(),
-                               garage.canStore() ? "8 store" :
-                               (garage.canTake() ? "8 take" : garageDenyName(garage.deny())));
+                               garage.canStore() || garage.canTake() ? KeyMap::keyName(keys.physical('8')).c_str() : L"",
+                               garage.canStore() ? "store" :
+                               (garage.canTake() ? "take" : garageDenyName(garage.deny())));
                     const float s = devui.scale();
                     devui.textAt(16.0f * s, 108.0f * s, gline,
                                  UiColor(0.70f, 0.78f, 0.92f, 0.88f));
@@ -5714,7 +5812,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 devBind.trafficStopped = traffic.stopped();
                 devBind.trafficWrecks  = traffic.wrecks();
             }
-            devpanel.build(devui, devBind);
+            if (!pause.visible()) devpanel.build(devui, devBind);
             if (devBind.closePanel) { devBind.closePanel = false; showDevPanel(false); }
             if (showMinimap && !selecting) {
                 const Vec3 mapPos = (carplay.driving() || carplay.entryActive())
@@ -5740,8 +5838,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const float side = 168.0f * devui.scale();
                 minimap.draw(devui, (float)win.width() - side - 14.0f, 14.0f, side);
             }
+            if (pause.visible()) drawPause();
             devui.end();
+            if (pause.visible()) answerPause();
         }
+        if (quitAsked) break;
 
         gfx.present(vsync, dt);
 
