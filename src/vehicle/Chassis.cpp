@@ -121,6 +121,7 @@ bool Vehicle::init(const VehicleDef& def) {
     m_def = std::make_shared<const VehicleDef>(def);
     m_coupled = false;
     m_hitchUp = 0.0f;
+    m_faults = ChassisFaults();
     if (!rebuildFromDef()) { init(CarKind::Hatchback); return false; }
     place(Vec3(0, 0, 0), 0.0f);
     return true;
@@ -139,6 +140,7 @@ void Vehicle::init(const PowertrainSpec& ptSpec, const ChassisSpec& ch, bool run
     m_wheelsN = WheelCount;
     m_bodyMid = m_sink = m_pitch = m_hitchUp = m_legK = m_brakeDelay = 0.0f;
     m_pt.init(ptSpec, running);
+    m_faults = ChassisFaults();
     rebuild();
     place(Vec3(0, 0, 0), 0.0f);
 }
@@ -468,7 +470,7 @@ void Vehicle::place(const Vec3& groundPos, float yaw) {
         m_tcsCut[i] = 0.0f;
         m_escBrake[i] = 0.0f;
         m_stick[i] = Vec3();
-        m_driveTorque[i] = 0.0f;
+        m_driveTorque[i] = m_stub[i] = 0.0f;
     }
     m_absLit = m_tcsLit = m_escLit = false;
     m_waterFrac = 0.0f;
@@ -689,9 +691,21 @@ void Vehicle::updateSteering(float dt, const CarInput& in) {
             const float geo = std::atan(ax.steerArm / (radius + ax.track));
             outer = signf(inner) * lerpf(std::fabs(inner), geo, saturate(spec.ackermann));
         }
-        r.steer = right ? inner : outer;
-        l.steer = right ? outer : inner;
+        const float rs = right ? inner : outer, ls = right ? outer : inner;
+        if (m_faults.tieRod[2 * a + 1]) trailWheel(dt, 2 * a + 1); else r.steer = rs;
+        if (m_faults.tieRod[2 * a]) trailWheel(dt, 2 * a); else l.steer = ls;
     }
+}
+
+// With nothing to steer it a wheel is a castor: the road turns it to the way
+// it is being dragged, within half a metre of rolling, and it holds no corner.
+void Vehicle::trailWheel(float dt, int i) {
+    WheelState& w = m_wheels[i];
+    const Vec3 v = rotate(conjugate(m_rot), pointVel(w.contactPoint));
+    const float fast = std::sqrt(v.x * v.x + v.z * v.z);
+    if (fast < 0.05f) return;
+    const float along = clampf(std::atan2(v.x, std::fabs(v.z)) * (v.z < 0.0f ? -1.0f : 1.0f) - w.toe, -spec.steerMax, spec.steerMax);
+    w.steer += (along - w.steer) * saturate(fast * dt / 0.5f);
 }
 
 // Air takes its time: the valve, the line and the chamber are two lags in a
@@ -710,7 +724,7 @@ float Vehicle::airPressure(float dt, float pedal) {
 // and a valve are concerned.
 void Vehicle::updateAids(float dt, const CarInput& in) {
     const float brake = m_brake;
-    const float hand  = saturate(in.handbrake);
+    const float hand  = parkingBrake(in);
     const float pedal = saturate(in.throttle);
     const float v     = lengthXZ(m_vel);
 
@@ -932,7 +946,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     const Vec3  up = rotate(m_rot, Vec3(0, 1, 0));
     const Vec3  fwd = forward();
     const float brake = m_brake = airPressure(dt, saturate(in.brake));
-    const float hand = saturate(in.handbrake);
+    const float hand = parkingBrake(in);
 
     updateSteering(dt, in);
     updateAids(dt, in);
@@ -985,9 +999,18 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     float brakeMag[kMaxWheels] = {};
 
     // Standing on its brakes: come to rest as a whole (a patch may be still for
-    // an instant in the middle of a spin), and not asked to go. A hull that has
-    // left the bed is not: no brake holds a current.
-    const bool parked = brake + hand > 0.01f && m_drivePedal < 0.05f &&
+    // an instant in the middle of a spin), and not asked to go, or asked by less
+    // than the brakes of the driven wheels hold. A hull that has left the bed
+    // is not: no brake holds a current.
+    bool idle = m_drivePedal < 0.05f;
+    if (!idle && hand > 0.01f) {
+        idle = true;
+        for (int i = 0; i < m_wheelsN; ++i) {
+            const ChassisAxle& ax = m_axle[i / 2];
+            if (ax.driven && std::fabs(m_driveTorque[i]) >= 0.5f * ax.hand * hand * spec.handbrake) idle = false;
+        }
+    }
+    const bool parked = brake + hand > 0.01f && idle &&
                         lengthXZ(m_vel) + 2.0f * std::fabs(m_angVel.y) < 0.15f && !(m_waterFrac > 0.22f && airborne());
 
     for (int i = 0; i < m_wheelsN; ++i) {
@@ -1023,9 +1046,9 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         }
 
         float bt = spec.brakeTorque * 0.5f *
-                   ax.brake * brake *
+                   ax.brake * std::min(brake, m_faults.brakeLine[i]) *
                    (1.0f - m_absHold[i]);
-        bt += spec.brakeTorque * spec.escBrake * m_escBrake[i];
+        bt += spec.brakeTorque * spec.escBrake * m_escBrake[i] * m_faults.brakeLine[i];
         if (ax.hand > 0.0f) bt += spec.handbrake * 0.5f * ax.hand * hand;   // never ABS'd
         brakeMag[i] = bt;
 
@@ -1152,11 +1175,13 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     AxleState ax;
     int driven = 0;
     float sumOmega = 0.0f, sumInertia = 0.0f, sumLoad = 0.0f;
+    float shaftOmega[kMaxWheels] = {};   // of what the differential is turning
     for (int i = 0; i < m_wheelsN; ++i) {
         if (!m_axle[i / 2].driven) continue;
-        sumOmega += m_wheels[i].omega;
+        const bool cut = m_faults.shaft[i];
+        sumOmega += shaftOmega[i] = cut ? m_stub[i] : m_wheels[i].omega;
         sumInertia += m_axle[i / 2].tyre.inertia;
-        sumLoad += roadTorque[i];
+        if (!cut) sumLoad += roadTorque[i];
         ++driven;
     }
     ax.omega = driven ? sumOmega / (float)driven : 0.0f;
@@ -1196,19 +1221,27 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     if (m_powered) {
         const PowertrainOut& o = m_pt.update(dt, di, ax);
         if (m_axle[0].driven)
-            m_pt.splitFront(o.frontTorque, m_wheels[WheelFL].omega, m_wheels[WheelFR].omega,
+            m_pt.splitFront(o.frontTorque, shaftOmega[WheelFL], shaftOmega[WheelFR],
                             driveTorque[WheelFL], driveTorque[WheelFR]);
         // The axles behind it, however many are driven, then each one's wheels.
         int rear[kMaxWheels / 2], rears = 0;
         float turn[kMaxWheels / 2], share[kMaxWheels / 2];
         for (int a = 1; a < m_wheelsN / 2; ++a)
-            if (m_axle[a].driven) { turn[rears] = 0.5f * (m_wheels[2 * a].omega + m_wheels[2 * a + 1].omega); rear[rears++] = 2 * a; }
+            if (m_axle[a].driven) { turn[rears] = 0.5f * (shaftOmega[2 * a] + shaftOmega[2 * a + 1]); rear[rears++] = 2 * a; }
         if (rears) m_pt.splitAxles(o.rearTorque, turn, rears, share);
         for (int k = 0; k < rears; ++k)
-            m_pt.splitRear(share[k], m_wheels[rear[k]].omega, m_wheels[rear[k] + 1].omega,
+            m_pt.splitRear(share[k], shaftOmega[rear[k]], shaftOmega[rear[k] + 1],
                            driveTorque[rear[k]], driveTorque[rear[k] + 1]);
         for (int i = 0; i < m_wheelsN; ++i)
             driveTorque[i] *= (1.0f - m_tcsCut[i]);
+        // What is left of a broken shaft is a wheel off the ground: it takes
+        // the torque that turns it and the car gets none.
+        for (int i = 0; i < m_wheelsN; ++i) {
+            if (!m_faults.shaft[i]) { m_stub[i] = m_wheels[i].omega; continue; }
+            m_stub[i] += driveTorque[i] / m_axle[i / 2].tyre.inertia * dt;
+            m_stub[i] = damp(m_stub[i], 0.0f, 0.5f, dt);
+            driveTorque[i] = 0.0f;
+        }
     }
     for (int i = 0; i < m_wheelsN; ++i) m_driveTorque[i] = driveTorque[i];
 
@@ -1297,7 +1330,7 @@ void Vehicle::movePosition(float dt, const CarInput& in) {
     // off what is left instead of letting the tyre model creep or shiver.
     // A hull that has left the bed is not parked: the handbrake cannot hold
     // a current, and damping XZ here would cancel Archimedes' leftover.
-    if (!m_def && m_brake + saturate(in.handbrake) > 0.3f && m_drivePedal < 0.05f && lengthXZ(m_vel) < 0.35f &&
+    if (!m_def && m_brake + parkingBrake(in) > 0.3f && m_drivePedal < 0.05f && lengthXZ(m_vel) < 0.35f &&
         !(m_waterFrac > 0.22f && airborne())) {
         m_vel = Vec3(damp(m_vel.x, 0.0f, 12.0f, dt), m_vel.y,
                      damp(m_vel.z, 0.0f, 12.0f, dt));

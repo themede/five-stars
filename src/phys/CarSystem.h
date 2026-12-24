@@ -41,9 +41,13 @@ enum class CrashEventType : uint8_t {
     BatteryDead,
     EngineStalled,   // stopped, may start again
     EngineDead,      // stopped, will not
-    DrivelineBroken, // a half shaft or the propshaft: index = 0..3, or 4
+    DrivelineBroken, // a half shaft: index = wheel station. The gearbox (its
+                     // `part`) or the propshaft: -1
     FireStarted,
     FireOut,
+    SteeringBroken,  // a tie rod: index = wheel station
+    BeltBroken,      // the alternator and the water pump stand still
+    AirLost,         // a truck's: its spring brakes are on. value = bar left
 };
 
 struct CrashEvent {

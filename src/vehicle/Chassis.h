@@ -218,6 +218,22 @@ struct WheelState {
     float toe    = 0.0f;
 };
 
+// What a crash has left of the ways to stop, drive and steer it, from whoever
+// keeps track (phys/CarMech, vehicle/AirBrakes). As built, none of it changes
+// anything.
+struct ChassisFaults {
+    // How much of the full pressure can still reach each wheel's brake: 1 all,
+    // 0 a torn hose.
+    float brakeLine[kMaxWheels] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+    // Its half shaft (or all that is before it) is broken: the stub spins for
+    // nothing, and an open differential gives the other wheel no more than that.
+    bool  shaft[kMaxWheels] = {};
+    // Its tie rod is off: the wheel trails wherever the road takes it.
+    bool  tieRod[kMaxWheels] = {};
+    // The parking brake put on by itself, 0..1: springs with no air against them.
+    float parking = 0.0f;
+};
+
 // Every force the chassis worked out in its last update(), for an owner who
 // moves the body itself (phys/CarHybrid: a crumpling lattice). Gravity is not
 // in it - whoever moves the body has their own.
@@ -364,6 +380,9 @@ public:
     void setWheelMount(int i, const Vec3& offset) { m_mount[i] = offset; }
     const Vec3& wheelMount(int i) const { return m_mount[i]; }
     bool wheelLost(int i) const { return m_wheels[i].lost; }
+    // Kept until said otherwise (or the car is made anew).
+    void setFaults(const ChassisFaults& f) { m_faults = f; }
+    const ChassisFaults& faults() const { return m_faults; }
     // What the tyre is actually rolling on: a flat one is a smaller wheel, a
     // missing one leaves the car down on its hub, and the corner drops onto its
     // bump stops because of it.
@@ -489,6 +508,8 @@ private:
     void  touchGround(float dt);
     float airPressure(float dt, float pedal);
     void  updateSteering(float dt, const CarInput& in);
+    void  trailWheel(float dt, int i);
+    float parkingBrake(const CarInput& in) const { return std::max(saturate(in.handbrake), m_faults.parking); }
     void  updateAids(float dt, const CarInput& in);
     void  applyFluid(float dt, Vec3& F, Vec3& T);
     void  solveCollisions(float dt);
@@ -519,6 +540,8 @@ private:
     float m_brake = 0.0f, m_airLine = 0.0f, m_brakeDelay = 0.0f;
     float m_drivePedal = 0.0f;       // throttle after the aids, this sub step
     float m_driveTorque[kMaxWheels] = {};   // what the shafts brought each wheel last, N m
+    ChassisFaults m_faults;
+    float m_stub[kMaxWheels] = {};   // rad/s of what is left of a broken half shaft
 
     Vec3  m_pos, m_vel, m_angVel;
     Quat  m_rot = Quat::identity();

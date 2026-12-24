@@ -165,7 +165,30 @@ void Engine::init(const EngineSpec& s, bool running) {
     m_fuelUsed = 0.0f; m_fuelFlow = 0.0f;
     m_cutTimer = 0.0f; m_crankTimer = 0.0f; m_stallTimer = 0.0f;
     m_starterOn = false; m_autoStarter = false;
+    m_care = EngineCare();
+    m_seized = m_saving = false;
+    m_bearing = m_coolant;
     m_audio = EngineAudio();
+}
+
+void Engine::mend() {
+    const float used = m_fuelUsed;
+    init(EngineSpec(m_spec), true);
+    m_fuelUsed = used;
+}
+
+void Engine::seize() {
+    m_seized = true;
+    stall();
+    m_starterOn = m_autoStarter = false;
+}
+
+void Engine::putHeat(float coolantC, float bearingC, bool seized, bool running) {
+    m_coolant = coolantC;
+    m_bearing = bearingC;
+    m_seized = seized;
+    m_running = running && !seized;
+    m_omega = m_running ? std::max(m_omega, rpmToRad(m_spec.idleRpm)) : 0.0f;
 }
 
 void Engine::setIgnition(bool on) {
@@ -174,14 +197,14 @@ void Engine::setIgnition(bool on) {
         m_running = false;
         m_starterOn = m_autoStarter = false;
         m_idleTrim = 0.0f;
-    } else if (m_spec.kind == EngineKind::Electric) {
+    } else if (m_spec.kind == EngineKind::Electric && !m_seized) {
         m_running = true;
     }
 }
 
 void Engine::crank() {
     m_ignition = true;
-    if (m_running) return;
+    if (m_running || m_seized || !m_care.starter) return;
     m_starterOn = m_autoStarter = true;
     m_crankTimer = 0.0f;
 }
@@ -344,7 +367,46 @@ void Engine::updateTurbo(float dt, float pedal) {
 }
 
 // ------------------------------------------------------------ thermal -------
+// The balance an engine keeps with its radiator holed or its pump stopped. A
+// good quarter of what the fuel holds ends in the walls; the radiator was
+// sized to carry that away flat out; what is left of it carries its share, and
+// the air round the block very little.
+void Engine::updateHeat(float dt) {
+    const bool  ev = m_spec.kind == EngineKind::Electric;
+    const float flatOut = peakOutputKW() * 1000.0f;
+    const float in = !m_running ? 0.0f : ev ? 0.08f * std::fabs(m_torque) * m_omega : 0.28f * 43.0e6f * m_fuelFlow;
+    const float most = ev ? 0.08f * flatOut : 0.28f * 43.0e6f * m_spec.bsfc * flatOut;
+    const float perK = 1.2f * most / std::max(m_spec.coolantRunC - m_spec.ambientC, 1.0f);
+    const float over = m_coolant - m_spec.ambientC;
+    const float open = saturate((m_coolant - m_spec.coolantRunC + 8.0f) / 8.0f);   // the thermostat
+    const float out = (m_care.cooling * perK * open + 12.0f) * over;
+    // The share the radiator carries is stiff against so little metal.
+    m_coolant += (in - out) * dt / (m_care.heatMass + (m_care.cooling * perK * open + 12.0f) * dt);
+    if (ev) {
+        if (m_coolant > m_spec.coolantRunC + 50.0f) m_saving = true;
+        else if (m_coolant < m_spec.coolantRunC + 10.0f) m_saving = false;
+    } else if (m_coolant > m_spec.coolantRunC + 110.0f) {
+        seize();                             // the pistons have grown into the bores
+    }
+}
+
+// Without pressure the crank rubs on its shells: several times the friction,
+// all of it into a few kilos of metal, and the hotter they are the harder they
+// rub. Idling that takes minutes, at speed under one.
+void Engine::updateBearings(float dt) {
+    const float dry = 1.0f - m_care.oil;
+    if (dry <= 0.0f || m_spec.kind == EngineKind::Electric) { m_bearing = m_coolant; return; }
+    const float over = std::max(m_bearing - m_coolant, 0.0f);
+    const float rub = (m_spec.frictionNm + m_spec.frictionPerRad * m_omega) * m_omega;
+    const float shells = 0.17f * m_care.heatMass;
+    const float smeared = std::max(m_bearing - m_spec.coolantRunC, 0.0f) / 40.0f;
+    m_bearing += (6.0f * dry * rub * (1.0f + smeared) / shells - over / 60.0f) * dt;
+    if (m_bearing > m_spec.coolantRunC + 140.0f) seize();
+}
+
 void Engine::updateThermal(float dt) {
+    updateBearings(dt);
+    if (m_care.cooling < 1.0f) { updateHeat(dt); return; }
     float rest = m_running ? m_spec.coolantRunC : m_spec.ambientC;
     float rate = m_spec.warmupRate *
                  (m_running ? (0.35f + 0.50f * m_loadNorm) : 0.25f);
@@ -390,7 +452,8 @@ void Engine::prepare(float dt, float pedal) {
 
     const float r    = rpm();
     const bool  ev   = m_spec.kind == EngineKind::Electric;
-    const bool  fires= m_running && m_ignition && m_cutTimer <= 0.0f;
+    const bool  fed  = m_care.fed && !m_saving;
+    const bool  fires= m_running && m_ignition && m_cutTimer <= 0.0f && fed;
 
     // Losses. Both fade out near zero speed so a stopped engine sits still
     // instead of buzzing against the integrator.
@@ -404,6 +467,8 @@ void Engine::prepare(float dt, float pedal) {
 
     float T = fires ? wotTorque(r) * fill : 0.0f;
     T -= fric + pump;
+    if (m_care.oil < 1.0f) T -= 2.0f * (1.0f - m_care.oil) * fric;
+    if (m_seized) T = -4.0f * m_spec.peakTorque * saturate(m_omega * 0.1f);
 
     if (m_spec.brakeTorque > 0.0f) {
         m_pedal = pedal;
@@ -413,7 +478,7 @@ void Engine::prepare(float dt, float pedal) {
     // One-pedal regen: the motor becomes a generator the moment the current
     // demand drops. It has to fade out near rest or the car creeps backwards
     // after it has already stopped.
-    if (ev && m_running && m_ignition && m_spec.regenTorque > 0.0f) {
+    if (ev && m_running && m_ignition && fed && m_spec.regenTorque > 0.0f) {
         float coast = saturate(1.0f - m_throttle * 1.55f);
         float roll  = saturate((r - 60.0f) / 420.0f);
         T -= m_spec.peakTorque * m_spec.regenTorque * coast * roll;
@@ -421,9 +486,9 @@ void Engine::prepare(float dt, float pedal) {
 
     // Starter motor: strong while barely turning, gone by cranking speed.
     if (!m_running && m_starterOn && m_ignition && !ev) {
-        T += m_spec.starterTorque * saturate(1.0f - r / std::max(m_spec.starterRpm, 1.0f));
+        if (m_care.starter && !m_seized) T += m_spec.starterTorque * saturate(1.0f - r / std::max(m_spec.starterRpm, 1.0f));
         m_crankTimer += dt;
-        if (m_crankTimer >= m_spec.crankTime && r > m_spec.starterRpm * 0.55f) {
+        if (m_crankTimer >= m_spec.crankTime && r > m_spec.starterRpm * 0.55f && fed) {
             m_running = true;
             m_crankTimer = 0.0f;
             // It caught: the first firing strokes throw it clear of stalling.
@@ -483,7 +548,7 @@ void Engine::postStep(float dt, float load) {
     const bool coasting = !ev && m_throttle < 0.07f &&
                           r > idleTarget + 400.0f && load < -8.0f;
     const bool dfco = coasting && m_spec.antiLag < 0.15f;
-    bool fires = m_running && m_ignition && m_cutTimer <= 0.0f && !dfco;
+    bool fires = m_running && m_ignition && m_cutTimer <= 0.0f && !dfco && m_care.fed;
     if (fires && m_spec.bsfc > 0.0f) {
         float work = std::max(wotTorque(r) * cylinderFill(r, m_throttle), 0.0f) *
                      m_omega * dt;
