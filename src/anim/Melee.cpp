@@ -1,4 +1,5 @@
 #include "Melee.h"
+#include "TrunkClear.h"
 #include <cmath>
 
 namespace pm {
@@ -54,11 +55,11 @@ void Melee::reset() {
     m_recoil = 0.0f;
     m_strain = 0.0f;
     m_chain = 0.0f;
-    m_guardW = 0.0f;
+    m_guardW = m_guardT = 0.0f;
     m_wantGuard = false;
     m_hasSpot = false;
     m_open = 0.0f;
-    m_ready = 0.0f;
+    m_ready = m_readyT = 0.0f;
     for (int i = 0; i < 2; ++i) { m_clench[i] = 0.0f; m_blockOn[i] = false; m_blockW[i] = 0.0f; m_blockOff[i] = Vec3(); }
     m_hipTwist.reset(0.0f);
     m_chestTwist.reset(0.0f);
@@ -112,6 +113,12 @@ bool Melee::punch(int hand, PunchKind kind) {
     // Nobody throws the same punch twice. A tenth either way is the difference
     // between a fighter and a metronome.
     a.dur *= (0.85f + 0.30f * rnd01()) * windScale();
+    // Hands that hang are not at the chin the moment the button goes down: they
+    // come up through the load and the first part of the way out.
+    a.w0 = a.w;
+    a.up = 0.0f;
+    a.rise = a.dur + 0.038f;
+    a.from = a.ext;
     m_lastHand = hand;
     m_cool = cfg.cooldown * (1.0f - 0.45f * m_chain);
     return true;
@@ -140,13 +147,64 @@ void Melee::reportContact() {
         Arm& a = m_arm[i];
         if (a.phase != ArmPhase::Strike) continue;
         // It stopped on something. No follow through into empty air.
-        a.phase = ArmPhase::Recover;
+        next(a, ArmPhase::Recover, recoverOf(a.kind));
         a.t = 0.0f;
-        a.dur = (a.kind == PunchKind::Jab)   ? cfg.recoverJab
-              : (a.kind == PunchKind::Cross) ? cfg.recoverCross
-                                             : cfg.recoverHook;
     }
     m_strike.live = false;
+}
+
+float Melee::recoverOf(PunchKind k) const {
+    return (k == PunchKind::Jab) ? cfg.recoverJab : (k == PunchKind::Cross) ? cfg.recoverCross : cfg.recoverHook;
+}
+
+// The time a phase ran over by belongs to the next one: at thirty frames a
+// second three phases used to lose a whole frame between them.
+void Melee::next(Arm& a, ArmPhase to, float dur) const {
+    a.t = clampf(a.t - a.dur, 0.0f, 0.040f);
+    a.phase = to;
+    a.dur = dur;
+    a.from = a.ext;
+    if (to == ArmPhase::Recover) a.w0 = a.w;
+}
+
+void Melee::drop() {
+    m_wantGuard = false;
+    m_hasSpot = false;
+    for (int i = 0; i < 2; ++i) {
+        Arm& a = m_arm[i];
+        a.spent = true;
+        if (a.phase == ArmPhase::Idle || a.phase == ArmPhase::Recover) continue;
+        next(a, ArmPhase::Recover, 0.16f);
+        a.t = 0.0f;
+    }
+    m_strike.live = false;
+}
+
+// The hands go up before the chest and the blow leaves from there, whatever the
+// eyes are on: turned to something behind him, a man brings the body round and
+// not his arms through it.
+Vec3 Melee::inFront(const Vec3& aim, const Pose& pose, float most) const {
+    const Vec3 f = rotate(pose.worldRot[m_rig->chest], Vec3(0, 0, 1));
+    const float has = std::atan2(f.x, f.z), wants = std::atan2(aim.x, aim.z);
+    const float off = wrapPi(wants - has);
+    if (std::fabs(off) <= most) return aim;
+    // Straight behind is neither left nor right: from there on it comes back to the middle.
+    const float back = saturate((PI - std::fabs(off)) / 0.9f);
+    const float yaw = has + (off < 0.0f ? -most : most) * smoothstep01(back);
+    const float flat = std::sqrt(aim.x * aim.x + aim.z * aim.z);
+    return Vec3(std::sin(yaw) * flat, aim.y, std::cos(yaw) * flat);
+}
+
+// Loading: back a little and out to the side the elbow is on. Straight back is
+// where the chest is. Going out, the fist swings from there into the blow; it does
+// not come back to the chin first.
+Vec3 Melee::loadBack(const Arm& a, int hand, const Vec3& flat, float ext) const {
+    const float load = a.phase == ArmPhase::Strike ? -std::min(a.from, 0.0f) * smoothstep01((0.45f - ext) / (0.45f - a.from))
+                                                   : std::max(-ext, 0.0f);
+    const Vec3 side = rightOf(flat) * ((hand == 0) ? -1.0f : 1.0f);
+    const Vec3 back = (a.kind == PunchKind::Hook) ? flat * -0.25f + side * 0.60f
+                                                : flat * -0.35f + side * 0.60f - Vec3(0, 0.35f, 0);
+    return back * (load * m_phys.armLength());
 }
 
 // ---------------------------------------------------------------------------
@@ -165,6 +223,7 @@ Vec3 Melee::fistTarget(const Arm& a, int hand, const CharacterState& cs,
     Vec3 aim = fwd;
     if (m_hasTarget)
         aim = normalizeSafe(m_target, fwd);
+    aim = inFront(aim, pose);
     // The hook still travels across the body in the horizontal plane: an
     // elevated hook that also climbs is a haymaker, not a hook.
     const Vec3 flat = normalizeSafe(Vec3(aim.x, 0.0f, aim.z), fwd);
@@ -173,11 +232,10 @@ Vec3 Melee::fistTarget(const Arm& a, int hand, const CharacterState& cs,
 
     const float L = m_phys.armLength();
 
-    // Hands up by the chin, elbows in, forearms vertical. This is where a fist
-    // lives when it is not going anywhere, and it is close in: a guard held out
-    // at arm's length guards nothing.
-    const Vec3 guard = shoulder + flat * (0.14f * k) + up * (0.17f * k)
-                                - right * (side * 0.03f * k);
+    // From the very place the guard keeps it, or it jumps there when it is home.
+    const Vec3 guard = guardPoint(hand, flat, pose);
+    const Vec3 load = loadBack(a, hand, flat, ext);
+    if (ext <= 0.0f) return guard + load;
 
     Vec3 end;
     float bulge = 0.0f;
@@ -189,7 +247,7 @@ Vec3 Melee::fistTarget(const Arm& a, int hand, const CharacterState& cs,
         end = shoulder + aim * (L * cfg.reachHook * 0.82f)
                        - right * (side * L * cfg.reachHook * 0.46f)
                        + up * (0.04f * k + elev * L * 0.28f);
-        bulge = L * 0.24f;
+        bulge = L * 0.30f;
     } else {
         const float r = (a.kind == PunchKind::Jab) ? cfg.reachJab : cfg.reachCross;
         // Elevation lives in `aim`. Camera pitch is often modest, so a little
@@ -200,7 +258,7 @@ Vec3 Melee::fistTarget(const Arm& a, int hand, const CharacterState& cs,
         end = shoulder + aim * (L * r) + up * (0.02f * k + elev * L * 0.35f);
     }
 
-    Vec3 p = lerp(guard, end, ext);
+    Vec3 p = lerp(guard, end, ext) + load;
     if (bulge > 0.0f)
         p = p + right * (side * bulge * std::sin(PI * saturate(ext)));
     return p;
@@ -274,14 +332,11 @@ Vec3 Melee::spotPath(const Arm& a, int hand, const Vec3& flat, const Pose& pose,
     const Vec3 S = pose.worldPos[m_rig->upperarm[hand]];
     const float L = rigArm(*m_rig, cfg.clench) * 0.985f;
     const Vec3 G = guardPoint(hand, flat, pose);
-    const Vec3 P = m_spot;
+    // Out of the chest's reach to a side it waits for the body to come round.
+    const Vec3 P = S + inFront(m_spot - S, pose, 1.10f);
+    const Vec3 load = loadBack(a, hand, flat, ext);
 
-    if (ext < 0.0f) {
-        // Loading: straight back for a straight one, back and out for a hook.
-        const Vec3 back = (a.kind == PunchKind::Hook) ? flat * -0.55f + right * (side * 0.85f)
-                                                      : flat * -0.75f + right * (side * 0.35f);
-        return G + back * (-ext * L);
-    }
+    if (ext <= 0.0f) return G + load;
     if (a.kind == PunchKind::Hook) {
         // Round the side, across the target and out past it.
         const float u = saturate(ext / cfg.reachHook);
@@ -289,7 +344,7 @@ Vec3 Melee::spotPath(const Arm& a, int hand, const Vec3& flat, const Pose& pose,
         const Vec3 E = P + across * (0.20f * L / 0.67f);
         const Vec3 C = P * 1.125f - G * 0.125f - across * (0.40f * L / 0.67f);
         const float v = 1.0f - u;
-        Vec3 p = G * (v * v) + C * (2.0f * u * v) + E * (u * u);
+        Vec3 p = G * (v * v) + C * (2.0f * u * v) + E * (u * u) + load;
         const Vec3 d = p - S;
         const float len = length(d);
         return len > L ? S + d * (L / len) : p;
@@ -304,7 +359,7 @@ Vec3 Melee::spotPath(const Arm& a, int hand, const Vec3& flat, const Pose& pose,
     Vec3 E = disc > 0.0f && c < 0.0f ? G + dir * (-b + std::sqrt(disc))
                                      : S + normalizeSafe(P - S, flat) * R;
     if (length(P - S) > R) E = S + normalizeSafe(P - S, flat) * R;
-    return lerp(G, E, saturate(ext / r));
+    return lerp(G, E, saturate(ext / r)) + load;
 }
 
 void Melee::writeArm(Pose& pose, int i, const Vec3& knuckles, const Vec3& fistAxis,
@@ -322,13 +377,31 @@ void Melee::writeArm(Pose& pose, int i, const Vec3& knuckles, const Vec3& fistAx
         const Vec3 flat = normalizeSafe(Vec3(aim.x, 0.0f, aim.z), Vec3(0, 0, 1));
         const float side = (i == 0) ? -1.0f : 1.0f;
         const float round = 4.0f * w * (1.0f - w) * rig.scale;
-        wrist = lerp(W, wrist, w) + (flat * 0.12f + rightOf(flat) * (side * 0.05f)) * round;
+        const Vec3 goal = wrist;
+        wrist = lerp(W, goal, w);
+        wrist.y = lerpf(W.y, goal.y, w * (2.0f - w));       // up first, then out: not from under a guard
+        wrist = wrist + (flat * 0.12f + rightOf(flat) * (side * 0.05f)) * round;
         bend = lerp(normalizeSafe(E - (S + W) * 0.5f, pole), normalizeSafe(pole, pole), w) +
                rightOf(flat) * (side * 0.35f * round);
-        ik = saturate(w / 0.25f);
+        ik = smoothstep01(w / 0.06f);
     }
-    solveTwoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], wrist, bend,
-                   sk.boneLength(rig.lowerarm[0]), sk.boneLength(rig.hand[0]), ik);
+    const float L1 = sk.boneLength(rig.lowerarm[0]), L2 = sk.boneLength(rig.hand[0]);
+    {
+        // Neither the wrist nor the elbow behind it goes through the ribs.
+        const TrunkClear trunk(rig, pose);
+        const Vec3 sh = pose.worldPos[rig.upperarm[i]];
+        const float cuff = 0.045f * rig.plan.at(BodyZone::Forearm).x;
+        for (int it = 0; it < 3; ++it) {
+            Vec3 out;
+            const float in = trunk.inside(wrist, cuff, &out);
+            if (in <= 0.001f) break;
+            wrist = wrist + out * (in * ik);
+        }
+        const Vec3 u = normalizeSafe(wrist - sh, Vec3(0, -1, 0));
+        const Vec3 v = normalizeSafe(bend - u * dot(bend, u), Vec3(0, -1, 0));
+        bend = clearElbow(trunk, rig, rotate(pose.worldRot[rig.chest], Vec3(1, 0, 0)), i, sh, wrist, L1, L2, v, ik);
+    }
+    solveArmIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], wrist, bend, L1, L2, ik);
     // The hand carries on along the punch rather than dangling.
     const Quat handWorld = boneLook(fistAxis, aim);
     const Quat handLocal = conjugate(pose.worldRot[rig.lowerarm[i]]) * handWorld;
@@ -346,7 +419,7 @@ void Melee::placeFist(Pose& pose, int hand, const Vec3& knuckles) const {
     Vec3 pole = E - (S + W) * 0.5f;
     if (lengthSq(pole) < 1.0e-6f) pole = Vec3(0, -1, 0);
     const Quat keep = pose.worldRot[rig.hand[i]];
-    solveTwoBoneIK(pose, rig.skel, rig.upperarm[i], rig.lowerarm[i],
+    solveArmIK(pose, rig.skel, rig.upperarm[i], rig.lowerarm[i],
                    knuckles - axis * handLen(i), pole,
                    rig.skel.boneLength(rig.lowerarm[0]), rig.skel.boneLength(rig.hand[0]), 1.0f);
     pose.localRot[rig.hand[i]] = conjugate(pose.worldRot[rig.lowerarm[i]]) * keep;
@@ -363,7 +436,11 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
 
     m_cool = std::max(0.0f, m_cool - dt);
     m_recoil = damp(m_recoil, 0.0f, 6.0f, dt);
-    m_guardW = damp(m_guardW, m_wantGuard ? 1.0f : 0.0f, 11.0f, dt);
+    const auto ramp = [dt](float& t, bool on, float up, float down) {
+        t = on ? std::min(1.0f, t + dt / up) : std::max(0.0f, t - dt / down);
+        return smoothstep01(t);
+    };
+    m_guardW = ramp(m_guardT, m_wantGuard, 0.17f, 0.24f);
     m_chain = damp(m_chain, 0.0f, cfg.chainDecay, dt);
 
     // Fist speed out of the same strength scaling everything else uses: the
@@ -377,14 +454,14 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
 
     float drive = 0.0f;       // -1..1, which way the torso is turning
     // A fighter with one arm out keeps the other by the chin.
-    m_ready = damp(m_ready, (m_hasSpot && busy()) ? 1.0f : 0.0f, m_hasSpot ? 16.0f : 5.0f, dt);
+    m_ready = ramp(m_readyT, m_hasSpot && busy(), 0.16f, 0.45f);
     const float upW = std::max(m_guardW, m_ready * 0.92f);
     float armW[2] = { upW, upW };
 
     for (int i = 0; i < 2; ++i) {
         Arm& a = m_arm[i];
-        a.prevExt = a.ext;
         a.swing = a.phase == ArmPhase::Strike;
+        if (a.phase != ArmPhase::Idle) armW[i] = a.w;
 
         const float kindSpeed = (a.kind == PunchKind::Jab)   ? 1.00f
                               : (a.kind == PunchKind::Cross) ? 0.86f
@@ -399,11 +476,8 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
             // and a hook loads further than a jab because it has further to go.
             a.ext = -0.22f * ((a.kind == PunchKind::Jab) ? 0.5f : 1.0f) *
                     smoothstep01(saturate(a.t / std::max(a.dur, 0.01f)));
-            armW[i] = 1.0f;
             if (a.t >= a.dur) {
-                a.phase = ArmPhase::Strike;
-                a.t = 0.0f;
-                a.dur = strikeDur;
+                next(a, ArmPhase::Strike, strikeDur);
                 a.spotted = m_hasSpot;
                 if (a.spotted) {
                     // As long as this very way takes at this arm's speed.
@@ -431,14 +505,10 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
             const float r = (a.kind == PunchKind::Jab)   ? cfg.reachJab
                           : (a.kind == PunchKind::Cross) ? cfg.reachCross
                                                          : cfg.reachHook;
-            a.ext = lerpf(-0.22f, r, a.spotted ? spotEase(u) : strikeEase(u));
-            armW[i] = 1.0f;
+            a.ext = lerpf(a.from, r, a.spotted ? spotEase(u) : strikeEase(u));
             if (a.t >= a.dur) {
-                a.phase = ArmPhase::Recover;
-                a.t = 0.0f;
-                a.dur = (a.kind == PunchKind::Jab)   ? cfg.recoverJab
-                      : (a.kind == PunchKind::Cross) ? cfg.recoverCross
-                                                     : cfg.recoverHook;
+                a.w = armW[i] = 1.0f;
+                next(a, ArmPhase::Recover, recoverOf(a.kind));
                 // A miss spends the pocket. A landed punch already called
                 // consumeStrike and the chain is still warm.
                 if (!a.spent) {
@@ -451,27 +521,24 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
         }
         case ArmPhase::Land:
             a.t += dt;
-            armW[i] = 1.0f;
             // What is left of the speed goes into the other person.
             a.held = a.held + a.heldDir * (0.9f * std::exp(-a.t * 30.0f) * dt);
-            if (a.t >= a.dur) {
-                a.phase = ArmPhase::Recover;
-                a.t = 0.0f;
-                a.dur = (a.kind == PunchKind::Jab)   ? cfg.recoverJab
-                      : (a.kind == PunchKind::Cross) ? cfg.recoverCross
-                                                     : cfg.recoverHook;
-            }
+            if (a.t >= a.dur) next(a, ArmPhase::Recover, recoverOf(a.kind));
             break;
         case ArmPhase::Recover: {
             a.t += dt;
             const float u = saturate(a.t / std::max(a.dur, 0.01f));
-            a.ext = lerpf(a.ext, 0.0f, 1.0f - std::exp(-9.0f * dt));
-            a.pull = lerpf(a.pull, 0.0f, 1.0f - std::exp(-11.0f * dt));
-            armW[i] = lerpf(1.0f, upW, smoothstep01(u));
+            // Home by the end of it, whatever the frame rate: what was left of the
+            // way used to be jumped over in the last frame.
+            const auto home = [&](float rate) { return std::max(0.0f, std::exp(-rate * a.t) - std::exp(-rate * a.dur) * u); };
+            a.ext = a.from * home(9.0f);
+            a.pull = home(11.0f);
+            armW[i] = lerpf(a.w0, upW, smoothstep01(u));
             if (a.t >= a.dur) {
                 a.phase = ArmPhase::Idle;
                 a.ext = 0.0f;
                 a.hadFist = false;
+                armW[i] = upW;
                 a.spent = false;
                 a.met = false;
             }
@@ -481,6 +548,12 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
             a.ext = 0.0f;
             break;
         }
+
+        if (a.phase == ArmPhase::Wind || a.phase == ArmPhase::Strike || a.phase == ArmPhase::Land) {
+            a.up += dt;
+            armW[i] = lerpf(a.w0, 1.0f, smoothstep01(a.up / a.rise));
+        }
+        a.w = armW[i];
 
         const float side = (i == 0) ? -1.0f : 1.0f;
         if (a.phase != ArmPhase::Idle) drive += side * saturate(a.ext + 0.22f);
@@ -516,6 +589,7 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
     const Vec3 fwd = yawFwd(cs.yaw);
     Vec3 aim = fwd;
     if (m_hasTarget) aim = normalizeSafe(m_target, fwd);
+    aim = inFront(aim, pose);
     const Vec3 flat = normalizeSafe(Vec3(aim.x, 0.0f, aim.z), fwd);
     const Vec3 right = rightOf(flat);
     const Vec3 up(0.0f, 1.0f, 0.0f);
@@ -529,13 +603,10 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
         const float shove = saturate(a.ext) * (a.phase == ArmPhase::Idle ? 0.0f : 1.0f);
         const Quat clav = Quat::rotY(-side * (0.10f + 0.22f * shove)) *
                           Quat::rotX(-0.06f * shove);
-        // Aimed at a place, the shoulder has to be where it will be BEFORE the
-        // arm is solved, or the fist arrives next to it.
-        const bool precise = m_hasSpot || a.met || a.phase == ArmPhase::Idle;
-        if (precise) {
-            pose.localRot[rig.clav[i]] = slerp(pose.localRot[rig.clav[i]], clav, w);
-            pose.computeWorld(sk);
-        }
+        // The shoulder has to be where it will be BEFORE the arm is solved, or the
+        // fist arrives next to the place and not at it.
+        pose.localRot[rig.clav[i]] = slerp(pose.localRot[rig.clav[i]], clav, w);
+        pose.computeWorld(sk);
 
         if (a.met && a.phase == ArmPhase::Recover && !a.rel) {
             a.held = a.held - pose.worldPos[rig.upperarm[i]];
@@ -575,15 +646,11 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
         // makes a hook read as a hook at all.
         const Vec3 poleGuard = up * (-1.0f) + right * (side * 0.10f) - aim * 0.15f;
         const Vec3 poleOut = (a.kind == PunchKind::Hook && a.phase != ArmPhase::Idle)
-                           ? (right * (side * 0.95f) + up * 0.15f - aim * 0.10f)
+                           ? (right * (side * 0.80f) + up * 0.10f - aim * 0.45f)
                            : (right * (side * 0.45f) - up * 0.80f - aim * 0.20f);
         Vec3 pole = lerp(poleGuard, poleOut, out);
 
         writeArm(pose, i, knuckles, fistAxis, pole, aim, w);
-
-        // The shoulder goes with the punch: that last few centimetres of reach
-        // is the clavicle, not the arm.
-        if (!precise) pose.localRot[rig.clav[i]] = slerp(pose.localRot[rig.clav[i]], clav, w);
     }
 
     pose.computeWorld(sk);

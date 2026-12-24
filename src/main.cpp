@@ -1213,6 +1213,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
+    // `-aimyaw <degrees>` points the aim and the fists that far off the start
+    // direction instead of down the lens, so that they can be seen from the side.
+    const bool aimAside = hasFlag(L"-aimyaw");
+    const float aimAsideYaw = aimAside ? flagValue(L"-aimyaw", 0.0f) * PI / 180.0f : 0.0f;
+    // `-fire` clicks the trigger from the hip every second and a half.
+    const bool firePose = hasFlag(L"-fire");
     bool weaponDrawn = (!walkDemo || runDemo) && !hasFlag(L"-fists") &&
                        (aimPose || hasFlag(L"-weapon") || hasFlag(L"-demo"));
     if (hasFlag(L"-weapon")) {
@@ -1227,6 +1233,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     WeaponHold heroHold;
     heroHold.init(&heroRig);
     float shotAge = 99.0f;          // seconds since the trigger was last down
+    float fireWait = 0.0f;          // how long the first round has waited for the barrel
+    bool  fireOpen = false, fireClick = false;
+    float punchAsked = 99.0f;       // seconds since the punch button, kept until the hands are free
+    bool  punchHeavy = false;
     float heroHealth = 100.0f;
     BodyWounds heroWounds;
     heroWounds.init(heroBody);
@@ -3539,6 +3549,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                               !downed && !swimming && !heroVault.active() &&
                               !fate.locked();
         bool guard = false;
+        const float aimYaw = aimAside ? spawnYaw + aimAsideYaw
+                           : touchDemo > 0 && demo ? spawnYaw : cam.yaw();
+        const Vec3 aimDir = aimAside ? Vec3(std::sin(aimYaw), 0, std::cos(aimYaw)) : cam.forward();
         {
             CrowdPlayer me;
             me.rig = &heroRig; me.pose = &pose; me.fists = &fists;
@@ -3550,15 +3563,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (brawling) {
             const bool held = win.mouseCaptured();
             const Vec3 punchAt = touchDemo > 0 && demo
-                ? Vec3(std::sin(spawnYaw), 0, std::cos(spawnYaw)) : cam.forward();
+                ? Vec3(std::sin(spawnYaw), 0, std::cos(spawnYaw)) : aimDir;
             guard = demoGuard || (held && win.keyDown(VK_RBUTTON));
             fists.setGuard(guard);
             // A punch thrown from behind the guard is a jab; drop the hands and
             // step into it and it is a cross or a hook. You cannot have both.
-            if (demoPunch || (held && win.keyPressed(VK_LBUTTON)))
-                crowd.playerPunch(!guard, punchAt);
+            // Pressed while the last one is still out, it waits for the hands: asking
+            // the crowd at once would change the target of the punch in flight.
+            if (demoPunch || (held && win.keyPressed(VK_LBUTTON))) {
+                punchAsked = 0.0f;
+                punchHeavy = !guard;
+            }
+            if (punchAsked < 0.25f && fists.ready()) {
+                crowd.playerPunch(punchHeavy, punchAt);
+                punchAsked = 99.0f;
+            }
+            punchAsked += dt;
             fists.setTarget(true, punchAt);
         } else {
+            punchAsked = 99.0f;
             fists.setGuard(false);
             fists.setTarget(false, Vec3(0, 0, 1));
         }
@@ -3570,8 +3593,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         bool aiming = !driving && !carplay.entryActive() && !downed && !swimming &&
                       !heroVault.active() && !unarmed &&
                       (demoAim || aimPose || (win.mouseCaptured() && win.keyDown(VK_RBUTTON)));
-        hero.setAimLock(aiming || fistsUp, touchDemo > 0 && demo ? spawnYaw : cam.yaw());
-        if (aiming) gait = std::min(gait, 1);
+        // Fired from the hip the body turns to the shot as well: the arms alone
+        // cannot reach behind it. The camera stays where it is.
+        const bool trigger = gun.valid() && !unarmed && !driving && !carplay.entryActive() &&
+            !downed && !swimming && !talk.talking() && !heroVault.active() && !fate.locked() &&
+            (demoFire || (firePose && std::fmod(totalTime, 1.5f) < 0.05f) ||
+             (win.mouseCaptured() && win.keyDown(VK_LBUTTON)));
+        const bool aimed = aiming || trigger ||
+            (shotAge < 0.70f && !unarmed && !driving && !carplay.entryActive() &&
+             !downed && !swimming && !heroVault.active());
+        hero.setAimLock(aimed || fistsUp, aimYaw);
+        if (aimed) gait = std::min(gait, 1);
         hero.setGaitCap(fistsUp ? 0 : 2);
         hero.setCrouch(requestCrouch && !selecting && !driving && !carplay.entryActive() &&
                        !downed && !swimming && !heroVault.active() && !jumper.airborne() &&
@@ -4072,20 +4104,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool speaking = talk.talking() || (expressionDemo && totalTime > 1.25f && totalTime < 5.4f);
         speech += ((speaking ? 1.f : 0.f) - speech) * (1.f - std::exp(-dt*18.f));
 
-        loco.setAim(aiming, cam.forward());
+        loco.setAim(aimed, aimDir);
         {
             const float rainOn = interiors.indoors() ? 0.0f
                                 : saturate(weather.rainRate() / 12.0f);
             const float spent = saturate(hero.effort() + 0.55f * hero.strain());
             float armed = 0.0f;
-            if (!unarmed && gun.valid()) armed = aiming ? 0.45f : 1.0f;
+            if (!unarmed && gun.valid()) armed = aimed ? 0.45f : 1.0f;
             if (fistsUp) armed = std::max(armed, 0.55f);
             loco.setBurden(rainOn, heroHeat.comfort(), spent, armed);
         }
         {
             Vec3 look = cam.forward();
             Vec3 att;
-            if (!aiming && crowd.attention(cs.pos, cs.yaw, 5.20f, att))
+            if (!aimed && crowd.attention(cs.pos, cs.yaw, 5.20f, att))
                 look = att;
             // The portrait camera looks back at the face. Feeding that
             // direction in here yaws the head away from the lens.
@@ -4193,7 +4225,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // The punch layer goes on last, over a finished pose, exactly like
             // the aim layer: it wants the shoulder where the gait put it.
             if (brawling) { crowd.playerAim(dt); fists.update(dt, cs, pose); }
-            else          { fists.reset(); heroAim.reset(); }
+            else {
+                // A gun drawn with the fists up: they come down on the way to it.
+                if (!unarmed && fists.raised() && !driving && !carplay.entryActive() &&
+                    !downed && !swimming && !heroVault.active() && !fate.locked()) {
+                    fists.drop();
+                    fists.update(dt, cs, pose);
+                } else fists.reset();
+                heroAim.reset();
+            }
             crowd.playerReact(dt);
         }
         guardAfter("hero pose and fall");
@@ -4370,9 +4410,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         Quat gripRot = loco.gripRot();
         if (resident.valid()) {
             const bool inCar = driving || carplay.entryActive();
-            const bool pulled = gun.valid() && !unarmed &&
-                (demoFire || (win.mouseCaptured() && win.keyDown(VK_LBUTTON)));
-            shotAge = pulled ? 0.0f : shotAge + dt;
+            shotAge = trigger ? 0.0f : shotAge + dt;
             WeaponHoldInput hi;
             hi.armed  = !unarmed && gun.valid() && !inCar;
             hi.slung  = swimming || heroVault.active();
@@ -4380,9 +4418,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         !heroFall.active() && !talk.talking();
             // From the hip is still at something: the gun comes up to fire and
             // stays up for a moment, the way the aimed one would.
-            hi.aim    = (aiming || shotAge < 0.70f) ? 1.0f : 0.0f;
-            hi.aimDir = cam.forward();
-            hi.sprint = (hero.gaitUsed() == 2 && !aiming)
+            hi.aim    = aimed ? 1.0f : 0.0f;
+            hi.aimDir = aimDir;
+            hi.sprint = (hero.gaitUsed() == 2 && !aimed)
                       ? saturate((cs.speed - 3.4f) / 1.6f) : 0.0f;
             WeaponGrip hg;
             if (gun.valid()) {
@@ -4418,9 +4456,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         sh.crouched  = cs.crouch > .75f && !sh.airborne && !swimming && !vaultOwned;
         sh.velocity.y = jumper.state().vy;
 
-        gun.setTrigger(!driving && !carplay.entryActive() && !downed && !swimming && !unarmed &&
-                       !talk.talking() && !heroVault.active() && !fate.locked() &&
-                       (demoFire || (win.mouseCaptured() && win.keyDown(VK_LBUTTON))));
+        // The first round waits until the gun has come up to where it is going, a
+        // tenth of a second from the hip and never over 0.35; a click is remembered.
+        if (!aimed || unarmed) { fireOpen = fireClick = false; fireWait = 0.0f; }
+        else if (!fireOpen) {
+            fireClick = fireClick || trigger;
+            if (fireClick) fireWait += dt;
+            fireOpen = fireClick && (fireWait > 0.35f ||
+                       dot(rotate(gripRot, Vec3(0, 0, 1)), aimDir) > 0.978f);
+        }
+        gun.setTrigger(fireOpen && (trigger || fireClick));
+        if (fireOpen) fireClick = false;
         gun.update(dt, sh, wsys);
         wsys.update(dt);
 
@@ -4619,7 +4665,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         gun.consumeAimPunch(punchPitch, punchYaw);
         cam.addAimPunch(punchPitch, punchYaw);
-        cam.setAim(gun.adsFrac(), gun.zoom());
+        cam.setAim(aimAside ? 0.0f : gun.adsFrac(), aimAside ? 1.0f : gun.zoom());
 
         // The camera does not know what it is following: a car hands it the
         // same CharacterState a person does, only with a car's speeds in it.

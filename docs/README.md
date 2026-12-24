@@ -249,7 +249,8 @@ is pinned to the camera, and velocity is decoupled from the facing direction —
 way does strafing not break the inertial model. `Locomotion::applyAimLayer()` turns the
 chest and head further to the aim elevation and solves two-bone IK of **both arms** to
 the grip and the fore-end. The layer is computed last, on top of the finished gait, and
-is blended in by weight — so the step underneath it carries on living.
+is blended in by weight — so the step underneath it carries on living. Guns and fists on the
+move, with the numbers: [movement/arms.md](movement/arms.md), `tests/arms_move.cpp`.
 
 **Weather → sea.** `water.setWind(weather.out().wind)`: the wind builds the wave
 spectrum, and the sea follows it with a real delay — a storm does not raise the waves at

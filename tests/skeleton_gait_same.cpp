@@ -12,6 +12,7 @@
 //  four rows on foot were taken once more that day: the old gait was removed
 //  and the adult of build(float) walks and runs like everybody else. A last time
 //  when he learned to run and to take a corner (docs/skeleton/motion.md, "The run").
+//  The two "armed" rows only: the gun came out of the chest (docs/movement/arms.md).
 //
 //  `--print` writes the table instead of checking it. Only do that for a change
 //  of the movement that is meant, or the check checks nothing.
