@@ -213,11 +213,11 @@ void VehicleShell::crack(int slot, const Vec3* from) {
 
 static constexpr float kSeen = 0.0004f;     // gone less than this, nobody sees it
 
-void VehicleShell::pose(const std::vector<Vec3>& x) {
+void VehicleShell::pose(const std::vector<Vec3>& x, bool live) {
     if (!m_bound || x.size() != m_rig.rest.size()) return;
     const auto t0 = std::chrono::high_resolution_clock::now();
     updateSkinRig(m_rig, x);
-    fold();
+    fold(live ? 1 : 1 << 30);
     // Most of a crumpling car is not: what has gone less than can be seen since
     // it was last worked out stays as it is.
     std::vector<float> gone(x.size(), 1.0f);
@@ -248,7 +248,8 @@ void VehicleShell::pose(const std::vector<Vec3>& x) {
     for (size_t i = 0; i < m_place.size(); ++i) {
         const PartKind k = m_slots[i].part < 0 ? PartKind::Count : m_def.parts[(size_t)m_slots[i].part].kind;
         const bool inside = k == PartKind::Frame || (k >= PartKind::Engine && k <= PartKind::FuelTank) || k == PartKind::Seat || k == PartKind::SteerWheel;
-        m_place[i].waits = inside && ((unsigned)i + m_turn) % 2 && m_place[i].step < 0.2f;
+        // Live, so will it for a panel that has gone less than a centimetre.
+        m_place[i].waits = ((unsigned)i + m_turn) % 2 && m_place[i].step < (inside ? 0.2f : live ? 0.01f : 0.0f);
     }
     auto still = [&](const ShellPiece& p) { return !p.now.empty() && (m_place[(size_t)p.slot].waits || m_place[(size_t)p.slot].drift < kSeen); };
     for (size_t i = 0; i < m_pieces.size(); ++i) {
@@ -298,17 +299,22 @@ float VehicleShell::bentOf(int slot) const {
 
 // A plain panel has a vertex every hand's breadth or three, which will do until
 // it is crumpled. Then it gets as many as a crease needs, where it is.
-void VehicleShell::fold() {
+void VehicleShell::fold(int most) {
     float worst = 0.0f;
     for (float b : m_rig.bent) worst = std::max(worst, b);
     m_worst = worst;
     if (worst < kFrom) return;
     std::vector<uint8_t> again(m_place.size(), 0);
+    std::vector<std::pair<float, int>> want;
     for (size_t i = 0; i < m_place.size(); ++i) {
         const float all = bentOf((int)i);
-        if (all < 1.1f * m_place[i].bent + 0.05f) continue;
-        m_place[i].bent = all;
-        again[i] = 1;
+        if (all >= 1.1f * m_place[i].bent + 0.05f) want.push_back({ all - m_place[i].bent, (int)i });
+    }
+    std::sort(want.begin(), want.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (size_t i = 0; i < want.size() && (int)i < most; ++i) {
+        const int s = want[i].second;
+        m_place[(size_t)s].bent = bentOf(s);
+        again[(size_t)s] = 1;
     }
     for (ShellPiece& p : m_pieces) {
         // A rolling door's slats are worked out from it as it was shut.
@@ -316,9 +322,9 @@ void VehicleShell::fold() {
         if (p.crease.empty() || !again[(size_t)p.slot] || p.look == ShellLook::Metal || p.mesh.idx.size() > 60000 || m_def.parts[(size_t)m_slots[(size_t)p.slot].part].kind == PartKind::RollDoor) continue;
         const size_t had = p.mesh.verts.size();
         std::vector<float> bent(had);
-        float most = 0.0f;
-        for (size_t i = 0; i < had; ++i) most = std::max(most, bent[i] = skinBent(p.binds[i], m_rig));
-        if (most < kFrom) continue;
+        float sharp = 0.0f;
+        for (size_t i = 0; i < had; ++i) sharp = std::max(sharp, bent[i] = skinBent(p.binds[i], m_rig));
+        if (sharp < kFrom) continue;
         if (p.whole.empty()) p.whole = p.mesh.idx;
         // The big smooth panels are what is looked at.
         const PartKind k = m_def.parts[(size_t)m_slots[(size_t)p.slot].part].kind;
@@ -785,6 +791,10 @@ void VehicleShell::draw(Renderer& gfx, const Mat4& carToWorld, const Vec3& tint,
         const ShellPiece& p = m_pieces[i];
         const Place& at = m_place[(size_t)p.slot];
         const bool lens = p.look == ShellLook::Lens;
+        if (clearGlass && p.look == ShellLook::Glass && !p.crack && !p.model) {
+            if (!shadow) gfx.queueGlass(m_gpu[i], matrix((int)i) * carToWorld);
+            continue;
+        }
         if (!shadow) {
             Material m = p.material;
             if (lens) m.emissive = at.glow;

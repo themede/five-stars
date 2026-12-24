@@ -100,6 +100,8 @@
 //                -times (Times Square, default) -village or -town (Washington Square)
 //                -notraffic -front -load (person.sav) -vault -wasted -taxi
 //                -radio -street
+//                -newcar (the player's car from the crash engine)
+//                -carat <x,z,yaw[,km/h[,steer[,throttle]]]> (start driving there)
 //                -radio -phone -garage
 //                -host [port]  -join host[:port]  -lan  -name <nick>
 //                -shot <seconds> (save one frame that far in, then quit)
@@ -1030,6 +1032,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         obstacles.push_back(p.tread ? Obstacle{Vec3(0,-1000,0), Vec3()} : Obstacle{p.center, p.half});
         carBlocks.push_back(SolidBox{ p.center, p.half });
     }
+    if (FILE* f = nullptr; !fopen_s(&f, "boxes_tmp.txt", "w")) { for (const Prop& p : props) fprintf(f, "%.2f %.2f %.2f %.2f %.2f %.2f %d\n", p.center.x, p.center.y, p.center.z, p.half.x, p.half.y, p.half.z, (int)p.tread); fclose(f); } //TMP
 
 
     // ---- weather -----------------------------------------------------------
@@ -1323,7 +1326,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // src/game/CarPlay: the body mesh, the seat, and the wiring to the crowd,
     // the weather and the weapon world.
     const std::string assetRoot = findAssetRoot();
-    CarPlay carplay;
+    // -newcar: the player's car is the crash engine's (game/CrashCar.h).
+    CarPlay carplay(hasFlag(L"-newcar"));
     carplay.setAssetRoot(assetRoot);
     if (!carplay.init(gfx, CarKind::Sports, village.carPad().pos, village.carPad().yaw)) {
         MessageBoxA(win.hwnd(), "Failed to build the car meshes", "person", MB_ICONERROR);
@@ -1667,6 +1671,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool cockpitActive = false;
     float cabinYaw = 0.f, cabinPitch = -.125f;
     if (cockpitView || hasFlag(L"-car") || hasFlag(L"-radio")) carplay.enter();
+    // `-carat x,z,yawDeg[,kmh[,steer[,throttle]]]` puts the car there with
+    // the driver in it, already rolling, and holds the controls so: the same
+    // crash every time, for -shot and -sequence.
+    float carAt[6] = { 0, 0, 0, 0, 0, 0 };
+    const bool carScript = sscanf_s(flagText(L"-carat").c_str(), "%f,%f,%f,%f,%f,%f", &carAt[0], &carAt[1],
+                                    &carAt[2], &carAt[3], &carAt[4], &carAt[5]) >= 3;
+    if (carScript) {
+        carplay.enter();
+        carplay.place(Vec3(carAt[0], ground.heightAt(carAt[0], carAt[1]), carAt[1]), carAt[2] * PI / 180.0f);
+        Vehicle& v = carplay.car();
+        const float speed = carAt[3] / 3.6f;
+        carplay.push(v.forward() * (v.spec.mass * speed), v.position());
+        for (int i = 0; i < WheelCount; ++i) v.setWheelMotion(i, speed / v.tyreRadius(i), v.wheel(i).compression, 0.0f);
+    }
     cameraFollowsCar(carplay.driving());
     if (hasFlag(L"-radio")) dash.setStation(1);
 
@@ -2087,7 +2105,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             weather.setWindDirection(sav.windDirDeg);
             if (sav.carKind >= 0 && sav.carKind < (int)CarKind::Count)
                 carplay.setKind((CarKind)sav.carKind);
-            carplay.car().place(Vec3(sav.carPos.x, 0.0f, sav.carPos.z), sav.carYaw);
+            carplay.place(Vec3(sav.carPos.x, 0.0f, sav.carPos.z), sav.carYaw);
             if (carplay.driving() && !sav.driving)
                 hero.teleport(carplay.leave());
             else if (!carplay.driving() && sav.driving)
@@ -2537,7 +2555,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!selecting && win.keyPressed('P')) navToCar = !navToCar;
 
         // ---- car -----------------------------------------------------------
-        if (!selecting && win.keyPressed('F')) {
+        static int tmpF = 0; const bool tmpNow = hasFlag(L"-getout") && ((tmpF == 0 && totalTime > 1.0f) || (tmpF == 1 && totalTime > 4.5f)); if (tmpNow) ++tmpF; //TMP
+        if (!selecting && (tmpNow || win.keyPressed('F'))) { //TMPF
             if (carplay.driving()) {
                 carplay.leave();
                 fists.reset();
@@ -2667,6 +2686,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 drv.handbrake = win.keyDown(VK_SPACE) ? 1.0f : 0.0f;
             }
             if (demo) carAutopilot(totalTime, carplay.car().speed(), dt, carDemo, drv);
+            if (carScript) { drv = CarInput(); drv.steer = carAt[4]; drv.throttle = carAt[5]; }
             carplay.autoGear(drv);
             if (win.keyPressed('C')) dash.next();
             if (win.keyPressed('X')) dash.prev();
@@ -2721,7 +2741,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gc.halfL = v.spec.bodyLength * 0.5f;
             gc.halfW = v.spec.bodyWidth * 0.5f;
             gc.kind  = (int)carplay.kind();
-            gc.wreck = carplay.damage().severity();
+            gc.wreck = carplay.severity();
             garage.sense(dt, &gc, hero.state().pos, !driving && !carplay.entryActive());
             if (!devpanel.visible() && fate.phase() == WastedPhase::Alive &&
                 win.keyPressed('8')) {
@@ -2735,8 +2755,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                             carKind = k;
                             carplay.setKind((CarKind)k);
                             const GarageBooth& bay = garage.booth();
-                            carplay.car().place(Vec3(bay.center.x, 0.0f, bay.center.z),
-                                                bay.yaw);
+                            carplay.place(Vec3(bay.center.x, 0.0f, bay.center.z), bay.yaw);
                         }
                     }
                 }
@@ -2837,7 +2856,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     + 0.28f * heroWounds.limp(), 0.28f, 1.05f));
             }
         }
-        for (const BodyImpact& im : carplay.car().impacts()) {
+        for (const BodyImpact& im : carplay.impacts()) {
             if (im.energy > 450.0f)
                 wildlife.startle(im.point, 16.0f + std::min(im.energy * 0.0035f, 36.0f), 0.65f);
             if (im.energy > 280.0f)
@@ -3011,7 +3030,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const TrafficImpact& im : traffic.impacts()) {
                 if (im.energy > 700.0f)
                     wildlife.startle(im.point, 14.0f + std::min(im.energy * 0.0025f, 28.0f), 0.55f);
-                if (im.obstacleId == kCarObstacleId && im.soft) {
+                if (im.obstacleId == kCarObstacleId && carplay.crash()) {
+                    // The new car meets traffic in its own physics, as solid
+                    // boxes (setMovers below), and has had this already.
+                } else if (im.obstacleId == kCarObstacleId && im.soft) {
                     // A lean, not a crash: take the overlap the traffic car's
                     // rail could not, and stop the approach. The traffic car
                     // does not give way sideways, so this car takes all of
@@ -3091,12 +3113,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         }
         debris.setHulls(hulls, nHull);
+        carplay.setMovers(hulls + 1, nHull - 1);
         loose.buryCarSolids();
         debris.update(dt);
         {
             const Vec3 j = debris.hullImpulse(0);
             if (lengthSq(j) > 4.0f)
-                carplay.car().addImpulse(j, debris.hullPoint(0));
+                carplay.push(j, debris.hullPoint(0));
             const float he = debris.hullEnergy(0);
             if (he > 450.0f) {
                 carplay.takeBlast(debris.hullPoint(0), he * 0.22f, 0.50f);
@@ -5262,7 +5285,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hf.gear      = carplay.car().out().gear;
                 hf.rpm       = carplay.car().out().engineRpm;
                 hf.rpmMax    = carplay.car().pt().engine().spec().redlineRpm;
-                hf.wreck     = carplay.damage().severity();
+                hf.wreck     = carplay.severity();
                 hf.absLit    = carplay.car().absWorking();
                 hf.tcsLit    = carplay.car().tcsWorking();
                 hf.escLit    = carplay.car().escWorking();
