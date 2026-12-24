@@ -436,6 +436,13 @@ bool RigidSet::strayed(const RigidBody& b, float h) const {
     return dot(b.v, b.v) * t2 > thin * thin && dot(dv, dv) * t2 > std::max(contactMargin * contactMargin, 0.25f * thin * thin);
 }
 
+// Long and thin, and turning: its ends go many times its thickness in a step,
+// and what was found is one side of it, while the next to come down is another.
+bool RigidSet::swings(const RigidBody& b, float h) const {
+    const float ends = 4.0f * h * rigidReach(b), wide = std::max(rigidThin(b), contactMargin);
+    return dot(b.w, b.w) * ends * ends > 9.0f * wide * wide;
+}
+
 void RigidSet::integratePositions(const int* groups, int n, float h) {
     for (int k = 0; k < n; ++k) {
         for (int bi : m_groupBodies[(size_t)groups[k]]) {
@@ -833,8 +840,8 @@ void RigidSet::solveJoints(const int* groups, int n, float h, bool useBias) {
 // summed from how far each has moved since, never from where they are: a
 // kilometre out two such places a hair apart are the same float.
 static inline float gapNow(const RigidBody& a, const RigidBody* b, const RigidContact& c) {
-    float s = c.gap0 + dot(c.n, (a.x - a.foundX) + rotate(a.q, c.la));
-    if (b) s -= dot(c.n, (b->x - b->foundX) + rotate(b->q, c.lb));
+    float s = c.gap0 + dot(c.n, (a.x - a.foundX) + rotate(a.q, c.ga));
+    if (b) s -= dot(c.n, (b->x - b->foundX) + rotate(b->q, c.gb));
     return s;
 }
 
@@ -941,6 +948,17 @@ void RigidSet::warmFrom(int body, int other, const Vec3& at, RigidContact& c) {
 
 // One contact point: anchors, effective masses along the normal and two
 // tangents, the surfaces, and the impulses it starts from.
+// A ball that turns fast: the point it touches with is a new one all the time,
+// and how far that is from the floor does not change. Followed on the skin, it
+// goes up and round, the ball seems to have left the floor, and there is no
+// friction to stop it.
+static bool rolls(const RigidBody& b, float fast) {
+    return (b.shape == RigidShapeKind::Sphere || b.shape == RigidShapeKind::Capsule) && dot(b.w, b.w) > fast * fast;
+}
+static Vec3 axisPoint(const RigidBody& b, const Vec3& l) {
+    return Vec3(0, b.shape == RigidShapeKind::Capsule ? clampf(l.y, -b.half.y, b.half.y) : 0.0f, 0);
+}
+
 // How heavy the two are at a contact, along it and across.
 static void weighContact(const RigidBody& a, const RigidBody* b, RigidContact& c) {
     auto mass = [&](const Vec3& d) {
@@ -965,7 +983,12 @@ void RigidSet::addContact(int ai, int bi, int shape, const Touch& t, bool hit, s
     c.rb = b ? t.pb - (b->x - a.x) : Vec3();
     c.la = rotate(conjugate(a.q), c.ra);
     c.lb = b ? rotate(conjugate(b->q), c.rb) : a.x + t.pb;
-    c.gap0 = dot(n, t.pa - t.pb) - dot(n, c.ra) + (b ? dot(n, c.rb) : 0.0f);
+    c.ga = c.la;
+    c.gb = c.lb;
+    Vec3 ga = c.ra, gb = c.rb;
+    if (rolls(a, whirlSpin)) { c.ga = axisPoint(a, c.la); ga = rotate(a.q, c.ga); }
+    if (b && rolls(*b, whirlSpin)) { c.gb = axisPoint(*b, c.lb); gb = rotate(b->q, c.gb); }
+    c.gap0 = dot(n, t.pa - t.pb) - dot(n, ga) + (b ? dot(n, gb) : 0.0f);
     c.hit = hit;
     c.pieceA = t.pieceA;
     c.pieceB = t.pieceB;
@@ -1037,6 +1060,7 @@ static inline bool wayMeets(const Vec3& lo, const Vec3& hi, const Vec3& go, floa
 // So it is moved along its way until it touches, and the contact is what it
 // touches there, waiting for it at the distance it still has to go.
 int RigidSet::sweptContacts(const ConvexShape& A, const ConvexShape& B, const Vec3& go,
+                            const Vec3& turnA, const Vec3& turnB, const Vec3& atB,
                             float margin, float whole, Touch* t, int room) const {
     Vec3 n[4], pa[4], pb[4], hitN, at;
     float s = 0.0f;
@@ -1054,16 +1078,35 @@ int RigidSet::sweptContacts(const ConvexShape& A, const ConvexShape& B, const Ve
         if (k == 0 && !(B.kind == ConvexShape::Tri && B.inner)) { k = 1; n[0] = hitN; pa[0] = pb[0] = at; }
     } else {
         // It misses, or is through the front of a triangle by its middle, which
-        // is no way to hit it. What is found by looking ahead may still say it
-        // does not, for the plane across the nearest points goes on past the
-        // end of the thing: only planes this way stays clear of are kept,
-        // those it slides along now, and what it is in already. (Well clear: one it only just does not cross it
-        // would brush against by rounding, and a brush pays the whole bounce.)
-        const int found = collide(A, B, margin, n, pa, pb);
+        // is no way to hit it, or it is its turning that will bring it there:
+        // the end of a plank comes down on the floor sooner than its middle's
+        // way says. What is found by looking ahead may still be nothing, for
+        // the plane across the nearest points goes on past the end of the
+        // thing. So each point is followed on its own way, and left out if it
+        // comes to its plane where there is nothing. (Two millimetres early:
+        // one it only just does not come to it would brush by rounding, and a
+        // brush pays the whole bounce. And a quarter longer than the step, for
+        // the last relax pass looks one sub step past the end of it.)
+        const int found = collide(A, B, margin + length(go), n, pa, pb);
         k = 0;
         for (int i = 0; i < found; ++i) {
-            const float near = dot(n[i], go), gap = dot(n[i], pa[i] - pb[i]);
-            if (gap > 0.0f && near < -0.001f && gap + near < 0.002f) continue;
+            // (the skin of something round stays where it is as it turns)
+            const Vec3 arm = A.kind == ConvexShape::Round ? pa[i] + n[i] * A.r : pa[i];
+            const Vec3 armB = (B.kind == ConvexShape::Round ? pb[i] - n[i] * B.r : pb[i]) - atB;
+            const Vec3 way = go + cross(turnA, arm) - cross(turnB, armB);
+            const float near = dot(n[i], way), gap = dot(n[i], pa[i] - pb[i]);
+            if (gap > 0.0f && near < -0.001f && gap + 1.25f * near < 0.002f) {
+                // Either a point of this comes to that, or one of that to this:
+                // the other of the two may be off its own thing's end.
+                const Vec3 all = way * std::min(1.25f, gap / -near);
+                const auto off = [](const Vec3& p, const ConvexShape& S) {
+                    ConvexShape point;
+                    point.a0 = point.a1 = p;
+                    Vec3 qa, qb, qn;
+                    return distanceBetween(point, S, qa, qb, qn) > 0.0025f;
+                };
+                if ((off(pa[i] + all, B) || off(pa[i], A)) && (off(pb[i] - all, A) || off(pb[i], B))) continue;
+            }
             n[k] = n[i]; pa[k] = pa[i]; pb[k] = pb[i];
             ++k;
         }
@@ -1099,7 +1142,7 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
                     lo.z > shi.z + margin || hi.z < slo.z - margin) continue;
                 int got;
                 if (quick && !wayMeets(lo, hi, go, contactMargin + turn, slo, shi)) continue;
-                if (quick) got = sweptContacts(A, B, go, contactMargin + turn, 2.0f * rigidReach(b), t + k, kTouch - k);
+                if (quick) got = sweptContacts(A, B, go, b.w * stepDt, Vec3(), Vec3(), contactMargin + turn, 2.0f * rigidReach(b), t + k, kTouch - k);
                 else {
                     Vec3 n[4], pa[4], pb[4];
                     got = collide(A, B, margin, n, pa, pb);
@@ -1110,7 +1153,7 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
                     t[k].matA = rigidShapeMaterial(b, i);
                 }
             }
-            if (several) k = thinOut(t, k, bi, -10 - shape);
+            if (several && !swings(b, 0.25f * stepDt)) k = thinOut(t, k, bi, -10 - shape);
         } else {
             // Every simple shape against every static one, solved for what it is.
             Vec3 n[4], pa[4], pb[4];
@@ -1212,7 +1255,8 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
             ++k;
         }
     }
-    if (several) k = thinOut(t, k, bi, -10 - shape);
+    // (of something quick or turning fast any corner may be the next one down)
+    if (several && !quick && !swings(b, 0.25f * stepDt)) k = thinOut(t, k, bi, -10 - shape);
     for (int i = 0; i < k; ++i) addContact(bi, -1, shape, t[i], quick, out);
 }
 
@@ -1299,7 +1343,7 @@ void RigidSet::findContacts(const int* groups, int n, const int* pairs, int npai
                                 lo.z > bhi.z + mg || hi.z < blo.z - mg) continue;
                             int got;
                             if (quick && !wayMeets(lo, hi, go, turn, blo, bhi)) continue;
-                            if (quick) got = sweptContacts(A, B, go, turn, 2.0f * std::min(rigidReach(a), rigidReach(b)), t + k, kTouch - k);
+                            if (quick) got = sweptContacts(A, B, go, a.w * stepDt, b.w * stepDt, b.x - a.x, turn, 2.0f * std::min(rigidReach(a), rigidReach(b)), t + k, kTouch - k);
                             else {
                                 Vec3 pa[4], pb[4], ne[4];
                                 got = collide(A, B, mg, ne, pa, pb);
@@ -1459,7 +1503,7 @@ bool RigidSet::spinsFast(const int* groups, int n, float h) const {
             const RigidBody& b = m_bodies[(size_t)bi];
             if (!b.awake) continue;
             if (dot(b.w, b.w) > lim * lim) return true;
-            if (strayed(b, h)) return true;
+            if (strayed(b, h) || swings(b, h)) return true;
         }
     return false;
 }

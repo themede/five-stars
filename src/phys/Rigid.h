@@ -194,7 +194,9 @@ struct RigidContact {
     int   shape = -2;                       // static shape, -1 ground, -2 = body b
     Vec3  la, lb;                           // anchors: on a (a's local), on b (b's local, or world if static)
     Vec3  ra, rb;                           // the anchors' offsets from the centres when found (world)
-    float gap0 = 0.0f;                      // separation when found, less what ra and rb have in it
+    Vec3  ga, gb;                           // the points the gap is followed by: la and lb, or on the axis of
+                                            // something round that rolls
+    float gap0 = 0.0f;                      // separation when found, less what those have in it
     Vec3  n;                                // from b into a
     Vec3  t1, t2;                           // tangents
     float massN = 0.0f, massT1 = 0.0f, massT2 = 0.0f;   // effective masses
@@ -328,8 +330,9 @@ private:
     void staticContacts(int body, int shape, const StaticWorld& world, float stepDt,
                         std::vector<RigidContact>& out);
     int  sweptContacts(const ConvexShape& A, const ConvexShape& B, const Vec3& go,
-                       float margin, float whole, Touch* t, int room) const;
+                       const Vec3& turnA, const Vec3& turnB, const Vec3& atB, float margin, float whole, Touch* t, int room) const;
     bool strayed(const RigidBody& b, float h) const;
+    bool swings(const RigidBody& b, float h) const;
     void addContact(int a, int b, int shape, const Touch& t, bool hit, std::vector<RigidContact>& out);
     void warmFrom(int body, int other, const Vec3& at, RigidContact& c);
     void solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
