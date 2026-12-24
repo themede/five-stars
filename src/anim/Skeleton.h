@@ -10,12 +10,17 @@
 //  (socket_*) and support locators (plant / com / look / sit / pole). Both
 //  ride a parent so hair, weapons, foot plants and aim can be queried later
 //  without changing those 26 indices or any animation that writes them.
+//
+//  What a mesh or a texture may rely on for good: docs/skeleton/rig.md.
+//  Is a rig sound: RigCheck.h. Changing a living person's size: RigMorph.h.
 // =============================================================================
 #pragma once
+#include <cstdint>
 #include <string>
 #include <vector>
 #include "../core/Math.h"
 #include "../game/Physique.h"
+#include "BodyPlan.h"
 
 namespace pm {
 
@@ -89,6 +94,17 @@ struct Pose {
 // pose already had there, so an IK layer composes with the animation under it
 // instead of replacing it. Shared because the legs, the aim and the fists all
 // want exactly the same solve.
+//
+// The end never comes closer to the root than kIkMinReach metres, or than
+// kIkMinShare of the limb when the limb is a small child's. The shortest limb
+// build(height) can make, the arm at 1.20 m, is 0.355 m: past the point where
+// the two meet, so every such rig keeps the 6 cm it always had. An elbow bent
+// as far as elbows go still leaves 0.31 of the arm, so at any size the limit
+// lies under what a body can do and only keeps the solve away from zero.
+constexpr float kIkMinReach = 0.06f, kIkMinShare = 0.1695f;
+inline float ikMinReach(float L1, float L2) {
+    return std::min(kIkMinReach, kIkMinShare * (L1 + L2));
+}
 void solveTwoBoneIK(Pose& pose, const Skeleton& sk, int boneA, int boneB,
                     const Vec3& target, const Vec3& poleHint,
                     float L1, float L2, float weight);
@@ -133,12 +149,64 @@ struct HumanRig {
     float hipHeight = 0, ankleHeight = 0, hipHalfWidth = 0;
     float height = kRefHeight;     // crown of the head in bind pose, metres
     float scale  = 1.0f;           // ... as a fraction of the reference rig
+    BodyPlan plan;                 // the joints this rig was built from
+
+    // How long each part is against the reference rig. This is what code that
+    // says `0.05f * rig.scale` almost always means, and in a child the parts
+    // are far apart: the head of a two year old is most of an adult head, the
+    // leg is less than half an adult leg. For a rig made by build(height) every
+    // one of them IS `scale`, to the last bit, so putting the right one in
+    // place of `scale` cannot move an adult.
+    float legScale   = 1.0f;       // hip joint to ankle: strides, knees, crouch
+    float armScale   = 1.0f;       // shoulder to wrist: swings, guards, grips
+    float trunkScale = 1.0f;       // hip joints to the head joint: leans, bows
+    float headScale  = 1.0f;       // head joint to crown: looks, headgear
+    float handScale  = 1.0f;       // wrist to fingertip: anything held
+    float footScale  = 1.0f;       // ankle to ball: rolls, plants, shoes
+    float hipScale   = 1.0f;       // hip joint to midline: stance width
+    float shoulderScale = 1.0f;    // shoulder joint to midline
+    float upperArmLen = 0, forearmLen = 0, armReach = 0;
+
+    // A number for the shape: it differs whenever a joint, a marker or the
+    // flesh differs, and is the same for two rigs that are the same. Whoever
+    // copies lengths out of the rig keeps it beside them:
+    //
+    //     if (m_seen != rig->version) { readLengths(); m_seen = rig->version; }
+    //
+    // Then a person who grows (RigMorph) reaches the gait, the fists and the
+    // physics without anybody having to call them. 0 = never built.
+    uint64_t version = 0;
 
     // Builds the rig at a given stature. Every bone offset is the reference
     // rig's taken to that height, so the proportions are identical and every
     // length the animation reads - leg reach, hip width, ankle height - comes
     // out of the bones rather than out of a constant somewhere else.
     void build(float bodyHeight = kRefHeight);
+
+    // Builds the rig of one particular person: a child, a long-legged adult.
+    // Same bones, same indices, same names; only the places differ. `scale` is
+    // still stature over reference stature, so it no longer says how long a leg
+    // or an arm is - ask legScale, armScale and the lengths above for that.
+    //
+    // Building over a rig that is already built moves its bones and allocates
+    // nothing, so it may be done every frame.
+    void build(const BodyPlan& p);
+
+private:
+    void lay();                    // the bone list, if it is not there already
+    void settle();                 // offsets, inverse bind, lengths, version
 };
+
+// One row of the list every human rig is made from: 26 deform bones, then the
+// sockets, then the locators. The only place where a bone's name, its parent
+// and where it is on the reference body are written down.
+struct HumanBone {
+    const char* name;
+    int   parent;
+    float x, y, z;                 // reference body, bind pose, metres
+    bool  socket, locator;
+};
+constexpr int kHumanBoneCount = 52;
+const HumanBone& humanBone(int index);
 
 } // namespace pm
