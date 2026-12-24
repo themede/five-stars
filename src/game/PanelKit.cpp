@@ -358,6 +358,49 @@ void uvTangents(SimpleMeshData& m) {
     }
 }
 
+void refineMesh(SimpleMeshData& m, float longest, std::vector<float>* rough, float over) {
+    for (int pass = 0; pass < 10 && m.idx.size() < 600000; ++pass) {
+        std::map<std::pair<uint32_t, uint32_t>, uint32_t> half;
+        std::vector<uint32_t> out;
+        out.reserve(m.idx.size() * 2);
+        for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
+            const uint32_t v[3] = { m.idx[t], m.idx[t + 1], m.idx[t + 2] };
+            uint32_t mid[3];
+            int cut = 0;
+            for (int e = 0; e < 3; ++e) {
+                const uint32_t a = v[e], b = v[(e + 1) % 3];
+                mid[e] = UINT32_MAX;
+                if (length(m.verts[b].pos - m.verts[a].pos) <= longest || (rough && std::max((*rough)[a], (*rough)[b]) < over)) continue;
+                const auto at = half.emplace(std::minmax(a, b), (uint32_t)m.verts.size());
+                if (at.second) {
+                    SimpleVertex x = m.verts[a];
+                    const SimpleVertex& y = m.verts[b];
+                    x.pos = (x.pos + y.pos) * 0.5f;
+                    x.nrm = normalizeSafe(x.nrm + y.nrm, x.nrm);
+                    x.col = (x.col + y.col) * 0.5f;
+                    x.uv[0] = 0.5f * (x.uv[0] + y.uv[0]); x.uv[1] = 0.5f * (x.uv[1] + y.uv[1]);
+                    m.verts.push_back(x);
+                    if (rough) { const float r = 0.5f * ((*rough)[a] + (*rough)[b]); rough->push_back(r); }
+                }
+                mid[e] = at.first->second;
+                ++cut;
+            }
+            auto tri = [&](uint32_t a, uint32_t b, uint32_t c) { out.push_back(a); out.push_back(b); out.push_back(c); };
+            if (cut == 0) { tri(v[0], v[1], v[2]); continue; }
+            if (cut == 3) { tri(v[0], mid[0], mid[2]); tri(mid[0], v[1], mid[1]); tri(mid[2], mid[1], v[2]); tri(mid[0], mid[1], mid[2]); continue; }
+            // Turned so that the first edge is cut, and with two the last is not.
+            int r = 0;
+            while (mid[r] == UINT32_MAX || (cut == 2 && mid[(r + 1) % 3] == UINT32_MAX)) ++r;
+            const uint32_t a = v[r], b = v[(r + 1) % 3], c = v[(r + 2) % 3], ab = mid[r], bc = mid[(r + 1) % 3];
+            if (cut == 1) { tri(a, ab, c); tri(ab, b, c); }
+            else { tri(ab, b, bc); tri(a, ab, bc); tri(a, bc, c); }
+        }
+        const bool done = out.size() == m.idx.size();
+        m.idx.swap(out);
+        if (done) return;
+    }
+}
+
 // --------------------------------------------------------- broken glass ---
 SimpleMeshData crackPane(const SimpleMeshData& pane, const Vec3& at, uint32_t seed) {
     SimpleMeshData out;

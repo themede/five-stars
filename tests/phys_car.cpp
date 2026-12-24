@@ -75,6 +75,8 @@ static void testKinds() {
         std::vector<int> p((size_t)b.nodeCount());
         for (int i = 0; i < b.nodeCount(); ++i) p[(size_t)i] = i;
         for (const Beam& bm : b.beams) p[(size_t)findRoot(p, bm.a)] = findRoot(p, bm.b);
+        // A panel's point hangs on its fold, not on beams.
+        for (const SoftFold& f : b.folds) if (f.press > 0.0f) p[(size_t)findRoot(p, f.p)] = findRoot(p, f.a);
         for (int i = 0; i < b.nodeCount(); ++i) if (findRoot(p, i) != findRoot(p, 0)) ++disconnected;
         float kindRatio = 0.0f;
         int ra = 0, rb = 0;
