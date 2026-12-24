@@ -218,6 +218,76 @@ void Build::share(float total, const Vec3& inertia, bool groups) {
     }
 }
 
+std::vector<int> Build::fasten(int c, const std::vector<int>& to, float force, BeamKind kind, float slip, int g) {
+    // Sides, edges and corners of a cube: there and back is the same.
+    static const float way[13][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 1, 0 }, { 1, -1, 0 }, { 1, 0, 1 }, { 1, 0, -1 },
+                                      { 0, 1, 1 }, { 0, 1, -1 }, { 1, 1, 1 }, { 1, 1, -1 }, { 1, -1, 1 }, { -1, 1, 1 } };
+    // The nearest will do, unless they all lie in one wall.
+    constexpr int kNear = 9, kFar = 14;
+    std::vector<std::pair<float, int>> by;
+    for (int n : to) if (n != c && len(c, n) >= 0.03f) by.push_back({ len(c, n), n });
+    std::sort(by.begin(), by.end());
+    by.erase(std::unique(by.begin(), by.end()), by.end());
+    int N = std::min((int)by.size(), kFar);
+    if (N == 0) return {};
+    float A[kFar][13], G[kFar][kFar], r[kFar];     // how much of each beam a way takes
+    for (int i = 0; i < N; ++i) {
+        const Vec3 e = (nodes[(size_t)by[(size_t)i].second].p - nodes[(size_t)c].p) / by[(size_t)i].first;
+        r[i] = 0.0f;
+        for (int k = 0; k < 13; ++k) r[i] += A[i][k] = std::fabs(dot(e, normalize(Vec3(way[k][0], way[k][1], way[k][2]))));
+    }
+    for (int i = 0; i < N; ++i) for (int j = 0; j < N; ++j) { G[i][j] = 0.0f; for (int k = 0; k < 13; ++k) G[i][j] += A[i][k] * A[j][k]; }
+    const int all = N, take = std::min(N, 4);
+    N = std::min(all, kNear);
+    std::vector<int> best;
+    std::vector<float> share;
+    float bs = 1e30f, off = 1.0f;
+    std::vector<int> pick((size_t)take);
+    for (int i = 0; i < take; ++i) pick[(size_t)i] = i;
+    for (;;) {
+        // Shares no less than nothing, closest to one in every direction.
+        float w[4] = { 0.5f, 0.5f, 0.5f, 0.5f };
+        for (int it = 0; it < 24; ++it)
+            for (int a = 0; a < take; ++a) {
+                float have = 1.0e-6f;
+                for (int b = 0; b < take; ++b) have += G[pick[(size_t)a]][pick[(size_t)b]] * w[b];
+                w[a] *= r[pick[(size_t)a]] / have;
+            }
+        float worst = 0.0f, far = 0.0f;
+        for (int k = 0; k < 13; ++k) {
+            float h = 0.0f;
+            for (int a = 0; a < take; ++a) h += w[a] * A[pick[(size_t)a]][k];
+            worst = std::max(worst, std::fabs(h - 1.0f));
+        }
+        for (int a = 0; a < take; ++a) far += by[(size_t)pick[(size_t)a]].first / (float)take;
+        const float score = worst + 0.25f * far;
+        if (score < bs) { bs = score; off = worst; best = pick; share.assign(w, w + take); }
+        int a = take - 1;                      // the next choice of `take` out of N
+        while (a >= 0 && pick[(size_t)a] == N - take + a) --a;
+        if (a < 0) {
+            if (off < 0.3f || N == all) break;
+            N = all;
+            for (int i = 0; i < take; ++i) pick[(size_t)i] = i;
+            continue;
+        }
+        ++pick[(size_t)a];
+        for (int b = a + 1; b < take; ++b) pick[(size_t)b] = pick[(size_t)b - 1] + 1;
+    }
+    std::vector<int> ids;
+    for (int a = 0; a < take; ++a) {
+        if (share[(size_t)a] < 0.05f) continue;
+        const int n = by[(size_t)best[(size_t)a]].second;
+        const float each = force * share[(size_t)a];
+        // A bracket and its bolts give some millimetres before they stay bent:
+        // a box's floor works on its rails as they bow under a load. It does not
+        // harden: a bolt is as strong as it is.
+        const int id = beam(c, n, kind, std::min(kFrame, each / 0.003f), each, g, clampf(slip / len(c, n), 0.05f, 1.0f), 0.0f);
+        beams[(size_t)id].yieldT = each;
+        ids.push_back(id);
+    }
+    return ids;
+}
+
 void Build::finish(SoftBody& out, float total, const Vec3& inertia) {
     lat.fitMiss = fitMasses(nodes, total, inertia, lat.fitMissEach);
     out.clear();
@@ -422,7 +492,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
     // beams), measured on the hatch at 30 and 60 km/h.
     // An electric car has no block filling its nose and can take its time over
     // the whole of it.
-    const float nose = d.engine == CarEngine::Electric ? 0.80f : (d.engine == CarEngine::Mid ? 0.96f : 1.08f);
+    const float nose = d.engine == CarEngine::Electric ? 0.80f : (d.engine == CarEngine::Mid ? 0.96f : 1.05f);
     auto frontForce = [&](float s) {
         if (s < 0.12f) return 240.0e3f * fs;
         if (s < 0.32f) return 470.0e3f * fs * nose;

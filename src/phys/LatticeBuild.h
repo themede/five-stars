@@ -98,38 +98,11 @@ struct Build {
     }
     void quad(int a, int b, int c, int e, int g, uint8_t mat) { tri(a, b, c, g, mat); tri(a, c, e, g, mat); }
 
-    // Holds node c to a part at `force` newtons whichever way it is pulled:
-    // four beams to nodes around it, each picked near and well apart in
-    // direction from those before it.
-    // It gives way by `slip` metres and tears.
-    std::vector<int> fasten(int c, const std::vector<int>& to, float force, BeamKind kind, float slip, int g) {
-        std::vector<int> picked, ids;
-        std::vector<Vec3> dir;
-        for (int k = 0; k < 4; ++k) {
-            int best = -1;
-            float bs = 1e30f;
-            for (int n : to) {
-                const Vec3 r = nodes[(size_t)n].p - nodes[(size_t)c].p;
-                const float L = length(r);
-                if (n == c || L < 0.03f || std::find(picked.begin(), picked.end(), n) != picked.end()) continue;
-                float along = 0.0f;
-                for (const Vec3& e : dir) along = std::max(along, std::fabs(dot(e, r / L)));
-                const float score = (L + 0.05f) * (1.0f + 3.0f * along * along);
-                if (score < bs) { bs = score; best = n; }
-            }
-            if (best < 0) break;
-            picked.push_back(best);
-            dir.push_back(normalize(nodes[(size_t)best].p - nodes[(size_t)c].p));
-        }
-        // Along each axis the beams together hold the sum of their cosines.
-        Vec3 sum;
-        for (const Vec3& e : dir) sum += Vec3(std::fabs(e.x), std::fabs(e.y), std::fabs(e.z));
-        const float each = force / std::max((sum.x + sum.y + sum.z) / 3.0f, 0.5f);
-        // A bracket and its bolts give some millimetres before they stay bent:
-        // a box's floor works on its rails as they bow under a load.
-        for (int n : picked) ids.push_back(beam(c, n, kind, std::min(kFrame, each / 0.003f), each, g, clampf(slip / len(c, n), 0.05f, 1.0f)));
-        return ids;
-    }
+    // Holds node c to a part at `force` newtons whichever way it is pulled or
+    // pushed, and lets go after `slip` metres: beams to up to four of the nodes
+    // around it, chosen near and yielding so that together, as c is dragged off,
+    // they hold that much in every direction, not a multiple of it in some.
+    std::vector<int> fasten(int c, const std::vector<int>& to, float force, BeamKind kind, float slip, int g);
 
     // Yield forces for the beams of one bay, so that together they give way
     // at `force` along the car: each takes its share, divided by how far it
