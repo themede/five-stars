@@ -201,3 +201,31 @@ Frame time on 2026-12-24, `-bench 400 -novsync`, three alternating rounds: the w
 Look at `driver_budget_mib` in bench.txt before believing a slow run: with another
 program on the card it fell under what the game uses and every place, the west
 included, took 55-77 ms.
+
+## Inside, underground and to do (2026-12-24)
+
+| Piece | Where | What |
+|---|---|---|
+| Subway | `NySubway*`, `src/game/TrainRide.h` | eight stations, one closed; seven trains on two lines, a pure function of time like the elevated |
+| Shops | `NyShops*`, `src/game/Shops.*`, `ShopMenu.*` | 59 rooms of 20 kinds; F at the counter buys |
+| Landmarks inside | `NyHallsA*`, `NyHallsB*` | all ten; lifts to a deck at 254 m, a club at 163 m, a roof bar at 82 m |
+| Work | `src/game/Jobs*`, `JobBoard*`, `JobProps*` | twelve kinds and a hunt for tiles; key 9 |
+| Menu | `PauseMenu*`, `Settings`, `SaveSlots`, `Journal`, `Hints` | Escape; ten slots, keys, sound, places found |
+| Sound | `src/audio/City*`, `src/game/CitySoundFeed.*` | trains, traffic, sirens, gulls, bells; measured, not yet listened to |
+| Standing people | `src/game/StandIns.*` | clerks behind counters, people met on jobs |
+
+`NyPlace` in a part says that a counter, bench or lift is there; main.cpp decides what F
+does. Glow and lamps in a `NyRoom` burn by day. Walls that are mostly in a room take no
+street soot (`NyPart::clean`). `nyIndoors` is the one question all of them ask.
+
+Start flags for looking: `-at x,y,z,degrees`, `-afoot` (the car stays at its pad),
+`-cam`, `-walkto`, `-pause t -page n`, `-board`, `-job kind[,offer]`, `-slot n`.
+
+Checked: `ny_pool` asks for the collision pool at 10,790 places on two levels; at most
+1,043 boxes of 1,400. ny_roads 0 of 14 and ny_drive 0 of 65 failed with everything in.
+Walked in the running game: street, stair, turnstile, to the platform stair of Orchard
+Row. Not yet done there: a subway ride.
+
+Not good yet: seats cannot be sat on; lift doors do not move; the escalators at Hamilton
+Green stand still; the rides at the fair only move by themselves; frame time with all of
+this in has only been taken on a busy machine (4.5-4.9 ms in the street, 7.4 ms underground).

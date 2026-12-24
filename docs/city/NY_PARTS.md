@@ -58,7 +58,7 @@ x east, z north, y up. Left handed: `cross(up, dir)` is the right hand side of
 * Glass: `CityRender::bakeFacade` makes real window panes with lit rooms, but needs
   the whole engine to link. A part that has glass of its own uses `NySkin::Metal`,
   tint about (.05,.07,.09), slightly set back from its frame.
-* `glow`: anything that shines at night, coloured by its light. Off in the day.
+* `glow`: anything that shines at night, coloured by its light. Off in the day, except in a `NyRoom` or below the pavement.
 * Lettering is geometry too: build letters from strokes when a sign must read.
 
 ## What it may cost
