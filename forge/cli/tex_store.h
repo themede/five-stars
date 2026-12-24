@@ -7,7 +7,7 @@
 // Seed 1 has these names; other seeds add _s<seed>, so every seed is compared
 // with itself. The maps are ordinary PNG files with the game's names.
 #pragma once
-#include "../core/tile.h"
+#include "../core/tilecheck.h"
 #include "../../src/render/Png.h"
 
 namespace tex {
@@ -20,23 +20,6 @@ inline bool readMap(const std::string& path, int channels, Image& out) {
     for (size_t i = 0, n = (size_t)out.w * out.h; i < n; ++i)
         for (int c = 0; c < channels; ++c) out.px[i * channels + c] = png.rgba[i * 4 + c];
     return true;
-}
-
-// The picture of a tile lit from the upper left, made from the finished maps,
-// so an old bake read from disk and a new one are drawn the same way.
-inline Image litFromMaps(const TileMaps& m) {
-    Image out(m.color.w, m.color.h);
-    const Vec3 light = normalize(Vec3(-.65f, -.55f, .62f));
-    forge::parallelFor(out.h, [&](int y) {
-        for (int x = 0; x < out.w; ++x) {
-            const uint8_t *c = m.color.at(x, y), *n = m.normal.at(x, y);
-            const Vec3 nn = Vec3(n[0], n[1], n[2]) * (2.f / 255) - Vec3(1, 1, 1);
-            const float ao = m.occlusion.at(x, y)[0] / 255.f;
-            const float k = std::sqrt((.32f + 1.15f * std::max(0.f, dot(nn, light))) * ao);
-            for (int i = 0; i < 3; ++i) out.at(x, y)[i] = (uint8_t)std::min(255.f, c[i] * k + .5f);
-        }
-    });
-    return out;
 }
 
 inline bool readMaps(const std::string& dir, TileMaps& out) {
