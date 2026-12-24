@@ -32,6 +32,9 @@ public:
     // screen page (the map) owns the input and the game under it keeps running.
     bool keyDown(int vk)     const { return !m_muted && m_keys[physical(vk)]; }
     bool keyPressed(int vk)  const { return !m_muted && m_keys[physical(vk)] && !m_keysPrev[physical(vk)]; }
+    // As if the key went down this frame, for runs nobody sits at. After pumpMessages.
+    void tapKey(int vk) { m_keys[physical(vk)] = true; m_keysPrev[physical(vk)] = false; m_tapped = vk; }
+    void endTap() { if (m_tapped) m_keys[physical(m_tapped)] = false; m_tapped = 0; }
     // map[what is asked for] = the key to look at: 256 bytes that outlive this, or null.
     void setKeyMap(const uint8_t* map) { m_map = map; }
     float mouseDX() const { return m_muted ? 0.0f : m_mouseDX; }
@@ -64,6 +67,7 @@ private:
     bool m_resized = false;
     bool m_captured = false;
     bool m_muted = false;
+    int  m_tapped = 0;
 
     bool  m_clickToCapture = true;
 

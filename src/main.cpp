@@ -1618,6 +1618,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool wasOnTrain = false;
     double nycSeconds = 0.0;              // the railway's and the boats' clock
     if (newYork && hasFlag(L"-train")) { train.train = 0; train.index = 2; }
+    if (newYork && hasFlag(L"-subway")) { train.under = true; train.train = 0; train.index = 2; }
     int  wasRiding = -1;
     float ridingYaw = 0.0f;
     auto cabStops = [&]() {
@@ -1705,6 +1706,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     GroundProbe heroProbe, carProbe;
     heroProbe.ground = carProbe.ground = &ground;
     heroProbe.refY = spawnPos.y;
+    if (train.aboard()) {                                    // -train, -subway: already in the car, not falling into it
+        hero.setGroundHeight(train.where(0.0).y);
+        hero.teleport(train.where(0.0));
+        heroProbe.refY = train.where(0.0).y;
+    }
     if (newYork) {
         heroProbe.decks = carProbe.decks = &nyc.decks();
         nyc.standTops(nycTops);
@@ -1982,6 +1988,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     int   fpsFrames = 0;
     float fpsShown = 0.0f;              // last averaged rate, for the panel
     float totalTime = 0.0f;
+    // `-press F@4;F@9.5`: keys that go down by themselves at those seconds.
+    struct Press { int key; float at; };
+    std::vector<Press> presses;
+    {
+        const std::string keys = flagText(L"-press");
+        for (const char* p = keys.c_str(); p && *p; p = std::strchr(p, ';') ? std::strchr(p, ';') + 1 : nullptr) {
+            Press k{ *p, 0.0f };
+            if (std::sscanf(p + 1, "@%f", &k.at) == 1) presses.push_back(k);
+        }
+    }
     const float shotAt = hasFlag(L"-shot") ? flagValue(L"-shot", 2.5f) : 0.0f;
     // With -shot, optionally record every other 60 Hz tick for motion review.
     const bool sequence = shotAt > 0 && hasFlag(L"-sequence");
@@ -2743,6 +2759,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // That is the whole reason this exists: it makes -shot repeatable.
         if (fixedStep > 0.0f) dt = fixedStep;
         totalTime += dt;
+        win.endTap();
+        for (Press& k : presses)
+            if (k.at > 0.0f && totalTime >= k.at) { win.tapKey(k.key); k.at = 0.0f; }
         // The menu stops the day, unless others are living it too. Not quite to
         // nothing: speeds are worked out by dividing by this.
         const bool paused = menu.isOpen() && !online.active();
@@ -3133,7 +3152,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const bool onFoot = newYork && busAboard < 0 && !carplay.driving() && !fate.locked() && !carplay.entryActive() && !heroFall.active();
             if (train.aboard()) {
                 Vec3 off;
-                if (train.leave(nycSeconds, off)) hero.teleport(off);
+                if (train.leave(nycSeconds, off)) { hero.setGroundHeight(off.y); hero.teleport(off); }
             } else if (onFoot && TrainRide::find(nycSeconds, hero.state().pos, board_)) {
                 train = board_;
                 fists.reset();
@@ -3145,11 +3164,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     board.open();
                     takeMouse(true);
                 } else if (placeHere->use == NyUse::Lift) {
+                    hero.setGroundHeight(placeHere->to.y);        // teleport keeps the old floor
                     hero.teleport(placeHere->to);
-                    hero.setYaw(placeHere->yaw);
+                    // Out of the car the way one goes: as that floor's own lift place looks.
+                    float out = placeHere->yaw;
+                    for (const NyPlace& p : nycDetail.places)
+                        if (p.use == NyUse::Lift && length(p.pos - placeHere->to) < 2.5f) out = p.yaw;
+                    hero.setYaw(out);
                     heroProbe.refY = placeHere->to.y;
                     refreshPool(placeHere->to);
                     interiors.snap(placeHere->to);
+                    cam.setOrbit(hero.state().yaw, 0.12f);
                     cam.snap(hero.state());
                     gfx.postfx().resetHistory();
                 }

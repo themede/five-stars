@@ -37,7 +37,7 @@ struct TrainRide {
         return false;
     }
     Vec3 where(double t) const {
-        if (under) return nysub::inside(nysub::car(t, train, index), 0, 0, along);
+        if (under) return nysub::inside(nysub::car(t, train, index), 0.42f, 0, along);
         const nyel::Car c = nyel::car(t, train, index);
         return Vec3(c.pos.x, nyel::kFloorY, c.pos.z + along);
     }

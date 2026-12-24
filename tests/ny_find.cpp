@@ -20,6 +20,9 @@ int main(int argc, char** argv) {
             if (std::fabs(k.center.x - x) < k.half.x + r && std::fabs(k.center.z - z) < k.half.z + r)
                 std::printf("box %.2f %.2f %.2f half %.2f %.2f %.2f tint %.2f %.2f %.2f skin %d zone %d\n", k.center.x, k.center.y, k.center.z,
                             k.half.x, k.half.y, k.half.z, k.tint.x, k.tint.y, k.tint.z, (int)k.skin, (int)b.zone);
+    for (const NyPlace& k : d.places)
+        if (std::fabs(k.pos.x - x) < r && std::fabs(k.pos.z - z) < r)
+            std::printf("place %d id %d at %.2f %.2f %.2f to %.2f %.2f %.2f  %s\n", (int)k.use, k.id, k.pos.x, k.pos.y, k.pos.z, k.to.x, k.to.y, k.to.z, k.name);
     for (const NewYork::Solid& k : d.solids)
         if (std::fabs(k.center.x - x) < k.half.x + r && std::fabs(k.center.z - z) < k.half.z + r)
             std::printf("solid %.2f %.2f %.2f half %.2f %.2f %.2f\n", k.center.x, k.center.y, k.center.z, k.half.x, k.half.y, k.half.z);
