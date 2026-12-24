@@ -13,7 +13,7 @@ namespace pm {
 // the same thing, so whoever asks for "engine" or "door_fl" gets it on both.
 static const char* groupKind(const PartDef& p) {
     switch (p.kind) {
-    case PartKind::Frame: return "body";
+    case PartKind::Frame: return p.parent < 0 ? "body" : p.name.c_str();
     case PartKind::Hood: return "hood";
     case PartKind::Engine: return "engine";
     case PartKind::Radiator: return "radiator";
@@ -37,7 +37,7 @@ static bool isShell(PartKind k) {
 }
 static bool isPanel(PartKind k) {
     return k == PartKind::Door || k == PartKind::SlideDoor || k == PartKind::RollDoor || k == PartKind::Hood ||
-           k == PartKind::Trunk || k == PartKind::Tailgate;
+           k == PartKind::Trunk || k == PartKind::Tailgate || k == PartKind::Fender;
 }
 static bool isBar(PartKind k) {
     return k == PartKind::BumperFront || k == PartKind::BumperRear || k == PartKind::UnderrunBar;
@@ -47,7 +47,8 @@ static bool isGlass(PartKind k) {
 }
 // A lump of its own only if it is heavy enough beside the frame's nodes.
 static bool isBlock(const PartDef& p) {
-    if (p.kind == PartKind::Engine || p.kind == PartKind::Gearbox) return true;
+    if (p.kind == PartKind::Engine || p.kind == PartKind::Gearbox || p.kind == PartKind::Axle || p.kind == PartKind::LandingGear ||
+        p.kind == PartKind::FifthWheel) return true;
     return (p.kind == PartKind::Radiator || p.kind == PartKind::Battery || p.kind == PartKind::FuelTank) && p.mass >= 15.0f;
 }
 
@@ -130,12 +131,12 @@ struct Generator {
     Build B;
     std::vector<std::vector<int>> nodes;       // of each part
     std::vector<std::vector<ShellRing>> shells;
-    std::vector<FrameRing> frame;
-    float chord = 0.0f;                        // N a rail's upper or lower half holds
+    std::vector<std::vector<FrameRing>> frames;     // [0]: the vehicle's own; a trailer has deeper beams under it
 
     Generator(const VehicleDef& dd, CarLattice& l) : d(dd), cg(dd.totalCg()), mass(dd.totalMass()), lat(l), B(l) {
         nodes.resize(d.parts.size());
         shells.resize(d.parts.size());
+        frames.resize(d.parts.size());
     }
 
     const Vec3& at(int n) const { return B.nodes[(size_t)n].p; }
@@ -240,7 +241,7 @@ struct Generator {
         return 0.5f * ((k ? z[k - 1] - z[k] : 0.0f) + (k + 1 < z.size() ? z[k] - z[k + 1] : 0.0f));
     }
 
-    void buildFrame();
+    void buildFrame(size_t i);
     void buildShell(size_t i);
     void buildLoad();
     void buildBlock(size_t i);
@@ -257,22 +258,23 @@ struct Generator {
 };
 
 // ------------------------------------------------------------------ frame ----
-void Generator::buildFrame() {
-    const PartDef& p = d.parts[0];
-    const int g = group(0);
+void Generator::buildFrame(size_t i) {
+    const PartDef& p = d.parts[i];
+    const int g = group(i);
+    std::vector<FrameRing>& frame = frames[i];
     const Vec3 c = d.toBody(p.center);
     const float zF = c.z + p.half.z, zR = c.z - p.half.z, h = 2.0f * p.half.y;
     // A channel rail: web a 36th of its depth thick, flanges a third of it
     // wide. Its plastic moment over its depth is what each chord holds
     // (0.22 m of 500 MPa steel: 84 kN m, 380 kN).
-    chord = 0.0158f * h * h * metal(p.material) * p.strength;
+    const float chord = 0.0158f * h * h * metal(p.material) * p.strength;
     const float reach = 0.45f;                 // spring hangers either side of an axle
     std::vector<float> want;
     for (const AxleDef& a : d.axles)
         for (float o : { reach, -reach }) want.push_back(a.z - cg.z + o);
-    for (size_t i = 1; i < d.parts.size(); ++i)
-        if (d.parts[(size_t)d.parts[i].parent].kind == PartKind::Frame)
-            for (const Vec3& q : d.parts[i].joint.at) want.push_back(q.z - cg.z);
+    for (const PartDef& q : d.parts)
+        if (q.parent == (int)i)
+            for (const Vec3& a : q.joint.at) want.push_back(a.z - cg.z);
     // Ahead of the first axle is what a head-on crash folds: short bays there.
     const float zCrush = d.axles[0].z - cg.z;
     const std::vector<float> zs = stations(zF, zR, want, 0.16f, [&](float z) { return z > zCrush ? 0.24f : 0.60f; });
@@ -283,10 +285,10 @@ void Generator::buildFrame() {
         r.z = z;
         for (int k = 0; k < 4; ++k)
             r.n[k] = B.node(Vec3(c.x + (k & 1 ? x : -x), k < 2 ? y0 : y1, z), w, true, g, NodeSurface, 0.04f, 2.5f);
-        nodes[0].insert(nodes[0].end(), r.n, r.n + 4);
+        nodes[i].insert(nodes[i].end(), r.n, r.n + 4);
         frame.push_back(r);
     }
-    lat.rails = nodes[0];
+    if (i == 0) lat.rails = nodes[0];
     for (size_t k = 0; k < frame.size(); ++k) {
         const FrameRing& r = frame[k];
         // The web and a crossmember.
@@ -320,6 +322,9 @@ void Generator::buildFrame() {
         B.folds.push_back({ r.n[2], q.n[2], q.n[0], q.n[3], gap, shear, g });
         B.folds.push_back({ r.n[3], q.n[3], q.n[1], q.n[2], gap, shear, g });
     }
+    if (i > 0)                                 // welded on, all along
+        for (const FrameRing& r : frame)
+            for (int k : { 2, 3 }) fasten(r.n[k], nodes[(size_t)holder(p.parent)], holdOf(p.joint), BeamKind::Mount, 0.20f, g);
 }
 
 // ----------------------------------------------------------------- shells ----
@@ -357,7 +362,11 @@ void Generator::buildShell(size_t i) {
     const float most = h.z > 1.5f ? 1.05f : 0.55f;
     const std::vector<float> zs = stations(zF, zR, want, 0.20f, [&](float) { return most; });
 
-    const bool low = h.y < 0.35f;            // a bed: a floor with something under or round it
+    const std::vector<FrameRing>& frame = frames[0];
+    // A bed: a deck, or a tub with nothing over it, its back the tailgate's.
+    const bool low = h.y < 0.35f, open = p.kind == PartKind::FlatBed && !low;
+    bool gate = false;
+    for (const PartDef& q : d.parts) gate = gate || (q.kind == PartKind::Tailgate && q.parent == (int)i);
     const float in = std::min(0.04f, 0.2f * h.x), x = h.x - in;
     const float y0 = c.y - h.y + 0.02f, y1 = c.y + h.y - 0.02f;
     const float ym = belt > y0 + 0.2f && belt < y1 - 0.2f ? belt : lerpf(y0, y1, 0.5f);
@@ -385,8 +394,8 @@ void Generator::buildShell(size_t i) {
         if (!low) { put(hML, -x, ym, 1.0f); put(hMR, x, ym, 1.0f); }
         put(hTL, -x, y1, low ? 1.5f : 1.1f); put(hTR, x, y1, low ? 1.5f : 1.1f);
         // A roof is crowned: flat, its middle could go either way.
-        if (!low) put(hTC, 0.0f, y1 + 0.03f, 0.9f);
-        const bool end = at0 == 0 || at0 + 1 == zs.size();
+        if (!low && !open) put(hTC, 0.0f, y1 + 0.03f, 0.9f);
+        const bool end = at0 == 0 || (at0 + 1 == zs.size() && !(open && gate));
         if (end && !low) put(hEnd, 0.0f, ym, 1.0f);
         R.push_back(r);
         for (int n : r.n) if (n >= 0) nodes[i].push_back(n);
@@ -400,7 +409,7 @@ void Generator::buildShell(size_t i) {
     const Vec3 mid = c;
     for (size_t k = 0; k < R.size(); ++k) {
         const ShellRing& r = R[k];
-        const bool end = k == 0 || k + 1 == R.size();
+        const bool end = r.n[hEnd] >= 0;
         const float ry = 0.35f * force;
         auto link = [&](int a, int b, BeamKind kind, float st) { B.beam(r.n[a], r.n[b], kind, st, ry, g); };
         link(hFL, hIL, BeamKind::Frame, kFrame); link(hIL, hFC, BeamKind::Frame, kFrame);
@@ -414,13 +423,18 @@ void Generator::buildShell(size_t i) {
         } else {
             link(hFL, hML, BeamKind::Frame, kFrame); link(hFR, hMR, BeamKind::Frame, kFrame);
             link(hML, hTL, BeamKind::Frame, kFrame); link(hMR, hTR, BeamKind::Frame, kFrame);
-            link(hTL, hTC, BeamKind::Frame, kFrame); link(hTC, hTR, BeamKind::Frame, kFrame);
-            link(hTL, hTR, BeamKind::Frame, kFrame);
             // Knees: side and roof nodes have nothing else across their panel.
             link(hML, hIL, BeamKind::Brace, kBrace); link(hMR, hIR, BeamKind::Brace, kBrace);
-            link(hML, hTC, BeamKind::Brace, kBrace); link(hMR, hTC, BeamKind::Brace, kBrace);
+            if (open) {                       // walls that stand on the floor alone, on posts
+                link(hTL, hIL, BeamKind::Brace, kBrace); link(hTR, hIR, BeamKind::Brace, kBrace);
+                if (end) link(hTL, hTR, BeamKind::Frame, kFrame);
+            } else {
+                link(hTL, hTC, BeamKind::Frame, kFrame); link(hTC, hTR, BeamKind::Frame, kFrame);
+                link(hTL, hTR, BeamKind::Frame, kFrame);
+                link(hML, hTC, BeamKind::Brace, kBrace); link(hMR, hTC, BeamKind::Brace, kBrace);
+            }
             if (end) {
-                for (int s : { hFL, hFC, hFR, hML, hMR, hTL, hTC, hTR }) link(hEnd, s, BeamKind::Frame, kFrame);
+                for (int s : { hFL, hFC, hFR, hML, hMR, hTL, hTC, hTR }) if (r.n[s] >= 0) link(hEnd, s, BeamKind::Frame, kFrame);
                 face(r.n[hFL], r.n[hFC], r.n[hEnd], r.n[hML], g, 0, mid);
                 face(r.n[hFC], r.n[hFR], r.n[hMR], r.n[hEnd], g, 0, mid);
             }
@@ -447,7 +461,8 @@ void Generator::buildShell(size_t i) {
             cross2(hFL, hTL, 0.4f); cross2(hFR, hTR, 0.4f); cross2(hTL, hTR, 0.3f);
         } else {
             cross2(hFL, hML, 0.4f); cross2(hFR, hMR, 0.4f); cross2(hML, hTL, 0.3f); cross2(hMR, hTR, 0.3f);
-            cross2(hTL, hTC, 0.3f); cross2(hTR, hTC, 0.3f);
+            if (open) { cross2(hTL, hIL, 0.2f); cross2(hTR, hIR, 0.2f); }
+            else { cross2(hTL, hTC, 0.3f); cross2(hTR, hTC, 0.3f); }
             // The end walls are drum skins on their own ring: tie their
             // middles back to the next one.
             if (k == 0) for (int s : { hFC, hML, hMR, hTC }) along(hEnd, s, BeamKind::Brace, kBrace, 0.4f);
@@ -489,6 +504,7 @@ void Generator::buildShell(size_t i) {
         return false;
     };
     if (low) return;
+    // A tub is loaded from above and drawn from inside too: no lid.
     for (size_t k = 0; k + 1 < R.size(); ++k) {
         const ShellRing &r = R[k], &q = R[k + 1];
         const float zm = 0.5f * (r.z + q.z);
@@ -497,6 +513,8 @@ void Generator::buildShell(size_t i) {
     }
     for (int e = 0; e < 2; ++e) {
         const ShellRing& r = e ? R.back() : R.front();
+        if (r.n[hEnd] < 0) continue;
+        if (r.n[hTC] < 0) { face(r.n[hML], r.n[hMR], r.n[hTR], r.n[hTL], g, 0, mid); continue; }
         if (glazed(e ? PartKind::RearWindow : PartKind::Windscreen, 0, 0.0f)) continue;
         face(r.n[hML], r.n[hEnd], r.n[hTC], r.n[hTL], g, 0, mid);
         face(r.n[hEnd], r.n[hMR], r.n[hTR], r.n[hTC], g, 0, mid);
@@ -603,7 +621,12 @@ void Generator::buildPanel(size_t i) {
     for (int r = 0; r < rows; ++r)
         for (int s = -1; s <= 1; s += 2)
             N.push_back(B.node(c + out + el * lerpf(-1.0f, 1.0f, (float)r / (float)(rows - 1)) + ew * (float)s,
-                               p.mass / (float)(2 * rows), true, g, NodeSurface, 0.025f, 2.5f));
+                               p.mass / (float)(rows == 3 ? 6 : 5), true, g, NodeSurface, 0.025f, 2.5f));
+    // Pressed to a crown, not a flat sheet: four nodes in one plane cannot
+    // tell which way they have turned.
+    const Vec3 crown = normalize(out) * 0.04f;
+    if (rows == 3) for (size_t k = 2; k < 4; ++k) B.nodes[(size_t)N[k]].p += crown;
+    else N.push_back(B.node(c + out + crown, p.mass / 5.0f, true, g, NodeSurface, 0.025f, 2.5f));
     // A stamped panel with an inner frame: folds in the hand of a crash, not
     // under a boot.
     const float yield = 25.0e3f * p.strength * clampf(p.mass / 25.0f, 0.3f, 2.0f);
@@ -616,6 +639,7 @@ void Generator::buildPanel(size_t i) {
         face(N[(size_t)(2 * r)], N[(size_t)(2 * r + 1)], N[(size_t)(2 * r + 3)], N[(size_t)(2 * r + 2)], g, 0, body);
     }
     if (rows == 3) for (int s = 0; s < 2; ++s) B.beam(N[(size_t)s], N[(size_t)(4 + s)], BeamKind::Skin, kSkin, yield, g);
+    else for (int s = 0; s < 4; ++s) B.beam(N[4], N[(size_t)s], BeamKind::Skin, kSkin, yield, g);
     if (p.kind == PartKind::Hood && lat.hood.empty()) lat.hood = N;
 
     CarLattice::Hinge H;
@@ -625,6 +649,9 @@ void Generator::buildPanel(size_t i) {
     // The hinges are on an edge: the nodes nearest the line through them take
     // turns, so two hinges never hang on one node.
     std::vector<int> freeN = N;
+    if (rows == 2) freeN.pop_back();
+    if (j.at.empty() && j.latch.empty())       // a wing: bolted round its edge
+        for (int n : freeN) fasten(n, on, holdOf(j), BeamKind::Mount, 0.06f, g);
     auto take = [&](const Vec3& q) {
         const int n = nearest(B.nodes, freeN, q);
         if (freeN.size() > 1) freeN.erase(std::find(freeN.begin(), freeN.end(), n));
@@ -700,7 +727,7 @@ void Generator::buildBar(size_t i) {
 // ------------------------------------------------------------------ joints ---
 void Generator::hold(size_t i) {
     const PartDef& p = d.parts[i];
-    if (nodes[i].empty() || isPanel(p.kind) || isGlass(p.kind)) return;
+    if (nodes[i].empty() || isPanel(p.kind) || isGlass(p.kind) || p.kind == PartKind::Frame) return;
     const int on = holder(p.parent);
     if (on < 0) return;
     const std::vector<int>& to = nodes[(size_t)on];
@@ -709,6 +736,36 @@ void Generator::hold(size_t i) {
     // A bolt has torn out of its hole after some centimetres, rubber and its
     // bracket after twice that; a weld drags its plate along.
     const float slip = j.kind == HoldKind::Bolted ? 0.06f : (j.kind == HoldKind::Welded ? 0.20f : 0.12f);
+    if (p.kind == PartKind::Axle && !j.at.empty()) {
+        // A spring takes hold of the beam ahead of it and behind it, or the
+        // axle would roll over under its own brakes.
+        for (const Vec3& q : j.at)
+            for (int z = 0; z < 2; ++z)
+                fasten(nodes[i][(size_t)(2 + (q.x > p.center.x ? 1 : 0) + 4 * z)], to, 0.5f * holdOf(j), BeamKind::Mount, slip, g);
+        return;
+    }
+    if (!j.at.empty() && !j.latch.empty() && !shells[i].empty()) {
+        // A bed that tips: on its hinges at one end, locked down at the other,
+        // lying on the rails between.
+        CarLattice::Hinge H;
+        H.group = g;
+        std::vector<int> freeN = nodes[i];
+        auto take = [&](const Vec3& q) {
+            const int n = nearest(B.nodes, freeN, d.toBody(q));
+            freeN.erase(std::find(freeN.begin(), freeN.end(), n));
+            return n;
+        };
+        for (const Vec3& q : j.at) {
+            fasten(take(q), to, holdOf(j), BeamKind::Hinge, 0.10f, g);
+            (H.a < 0 ? H.a : H.b) = nearest(B.nodes, to, d.toBody(q));
+        }
+        for (const Vec3& q : j.latch)
+            for (int id : fasten(take(q), to, j.latchStrength > 0.0f ? j.latchStrength : holdOf(j), BeamKind::Latch, 0.06f, g)) H.latch.push_back(id);
+        lat.hinges.push_back(H);
+        for (const ShellRing& r : shells[i])
+            for (int s : { hIL, hIR }) B.support(r.n[s], nearest(B.nodes, to, at(r.n[s])), g);
+        return;
+    }
     if (!j.at.empty()) {
         std::vector<int> freeN = nodes[i];
         for (const Vec3& q : j.at) {
@@ -741,6 +798,28 @@ void Generator::hold(size_t i) {
 void Generator::buildGlass(size_t i) {
     const PartDef& p = d.parts[i];
     int s = p.parent;
+    const PartDef& on = d.parts[(size_t)s];
+    if (isPanel(on.kind) && std::fabs(p.center.y - on.center.y) < on.half.y && nodes[(size_t)s].size() == 6) {
+        // Set in a panel (a tall tailgate): it opens with it. The half of the
+        // panel it is in is glass.
+        const std::vector<int>& N = nodes[(size_t)s];
+        const Vec3 c = d.toBody(p.center);
+        const bool upper = lengthSq(at(N[4]) + at(N[5]) - c * 2.0f) < lengthSq(at(N[0]) + at(N[1]) - c * 2.0f);
+        const int g = group(i);
+        CarLattice::Glass gl;
+        gl.group = g;
+        gl.laminated = p.material == PartMaterial::Laminated;
+        gl.part = p.name;
+        for (int k = 0; k < 4; ++k) gl.frame.push_back(N[(size_t)(k + (upper ? 2 : 0))]);
+        std::sort(gl.frame.begin(), gl.frame.end());
+        for (TriDef& t : B.tris) {
+            bool in = true;
+            for (int n : { t.a, t.b, t.c }) in = in && std::find(gl.frame.begin(), gl.frame.end(), n) != gl.frame.end();
+            if (in) { t.g = g; t.mat = 1; }
+        }
+        lat.glass.push_back(gl);
+        return;
+    }
     while (s >= 0 && shells[(size_t)s].empty()) s = d.parts[(size_t)s].parent;
     if (s < 0 || shells[(size_t)s][0].n[hML] < 0) return;
     const std::vector<ShellRing>& R = shells[(size_t)s];
@@ -781,6 +860,13 @@ void Generator::buildWheels() {
         lat.wheelGroup[s] = g;
         const Vec3 hub = d.toBody(d.wheelAt(s));
         const float side = hub.x < 0.0f ? -1.0f : 1.0f;
+        // The beam it stands on the end of, if the def has one, and the frame
+        // that hangs from.
+        size_t beam = 0;
+        for (size_t i = 1; i < d.parts.size(); ++i)
+            if (d.parts[i].kind == PartKind::Axle && std::fabs(d.parts[i].center.z - a.z) < 0.3f) beam = i;
+        const int under = d.parts[beam].parent;
+        const std::vector<FrameRing>& frame = beam && !frames[(size_t)under].empty() ? frames[(size_t)under] : frames[0];
         auto ringAt = [&](float z) {
             size_t best = 0;
             for (size_t k = 1; k < frame.size(); ++k) if (std::fabs(frame[k].z - z) < std::fabs(frame[best].z - z)) best = k;
@@ -803,6 +889,15 @@ void Generator::buildWheels() {
         const float carry = 0.5f * std::max(a.ratedLoad, std::max(a.load, mass / (float)d.axles.size())) * 9.81f;
         const float my = clampf(4.0f * carry, 40.0e3f, 400.0e3f);
         B.beam(hin, hout, BeamKind::Mount, kFrame, 4.0f * my, g);
+        if (beam) {
+            // Three of the four corners at that end: the bearing's pull goes
+            // into the beam, the springs' into the frame (hold).
+            const std::vector<int>& E = nodes[beam];
+            const size_t x = side > 0.0f ? 1 : 0;
+            for (int h : { hin, hout })
+                for (int n : { E[x], E[x + 2], E[x + (h == hin ? 4u : 6u)] }) B.beam(h, n, BeamKind::Mount, kFrame, 2.0f * my, g, 0.3f);
+            continue;
+        }
         for (int h : { hin, hout })
             for (int n : { strut, la, lb }) B.beam(h, n, BeamKind::Mount, kBrace, my, g, 0.2f);
         const bool solidAxle = a.suspension != SuspensionKind::Strut && a.suspension != SuspensionKind::Wishbone;
@@ -812,6 +907,7 @@ void Generator::buildWheels() {
 
 // ---------------------------------------------------- what must not mingle ---
 void Generator::keepApart() {
+    const std::vector<FrameRing>& frame = frames[0];
     const int root = lat.groupOfPart[0];
     // The station at least `reach` ahead of z (or behind, if negative).
     auto railAt = [&](float z, float reach) {
@@ -852,15 +948,22 @@ void Generator::keepApart() {
         }
     }
     if (engine < d.parts.size() && frame.size() > 2) {
-        // Radiator and fans between, folded flat.
+        // Radiator and fans between, folded flat. A bus has its engine at the
+        // other end, and is run into there.
         const std::vector<int>& E = nodes[engine];
-        for (size_t k = 0; k < frame.size() && at(frame[k].n[0]).z > at(E[4]).z + 0.12f && k < 2; ++k)
-            for (int n : frame[k].n) offWall(n, E[4], E[5], E[6], E[7], 0.08f, lat.groupOfPart[engine]);
+        const bool rear = d.parts[engine].center.z < d.axles.back().z;
+        const size_t e = rear ? 0 : 4;
+        const float zE = at(E[e]).z, dir = rear ? -1.0f : 1.0f;
+        const int g = lat.groupOfPart[engine];
+        auto off = [&](int n, float gap) { if (n >= 0 && (at(n).z - zE) * dir > gap + 0.02f) offWall(n, E[e], E[e + 1], E[e + 2], E[e + 3], gap, g); };
+        for (size_t k = 0; k < 2; ++k)
+            for (int n : frame[rear ? frame.size() - 1 - k : k].n) off(n, 0.08f);
         for (size_t i = 1; i < d.parts.size(); ++i) {
-            if (d.parts[i].kind == PartKind::BumperFront)
-                for (size_t k = 1; k < 3; ++k) for (size_t c = 0; c < 2; ++c) offWall(nodes[i][3 * k + c], E[4], E[5], E[6], E[7], 0.10f, lat.groupOfPart[engine]);
-            if (d.parts[i].kind == PartKind::Cabin && shells[i].front().z > at(E[4]).z + 0.12f)
-                for (int s : { hIL, hFC, hIR }) offWall(shells[i].front().n[s], E[4], E[5], E[6], E[7], 0.10f, lat.groupOfPart[engine]);
+            if (d.parts[i].kind == (rear ? PartKind::BumperRear : PartKind::BumperFront))
+                for (size_t k = 1; k < 3; ++k) for (size_t c = 0; c < 2; ++c) off(nodes[i][3 * k + c], 0.10f);
+            if (shells[i].empty() || d.parts[i].kind == PartKind::FlatBed || d.parts[i].kind == PartKind::CargoBox) continue;
+            const ShellRing& r = rear ? shells[i].back() : shells[i].front();
+            for (int s : { hIL, hFC, hIR }) off(r.n[s], 0.10f);
         }
     }
     // Shells one behind the other: a box that breaks its bolts runs into the cab.
@@ -869,7 +972,7 @@ void Generator::keepApart() {
             if (i == j || shells[i].empty() || shells[j].empty()) continue;
             const ShellRing &a = shells[i].back(), &b = shells[j].front();     // i ahead of j
             const float clear = a.z - b.z;
-            if (clear < 0.0f || clear > 1.0f || a.n[hML] < 0) continue;
+            if (clear < 0.0f || clear > 1.0f || a.n[hML] < 0 || a.n[hEnd] < 0) continue;
             for (int n : b.n)
                 if (n >= 0) offBack(n, a, std::min(0.03f, 0.5f * clear), lat.groupOfPart[i]);
         }
@@ -957,12 +1060,13 @@ void Generator::named() {
         lat.pillarB[1] = R[rear].n[hFR];
         for (const ShellRing& r : R) for (int s : { hIL, hFC, hIR }) lat.cabin.push_back(r.n[s]);
     } else {                                  // a trailer: the frame is all there is to measure from
+        const std::vector<FrameRing>& frame = frames[0];
         const FrameRing& m = frame[frame.size() / 2];
         lat.pillarB[0] = m.n[0];
         lat.pillarB[1] = m.n[1];
         for (const FrameRing& r : frame) for (int k = 0; k < 2; ++k) lat.cabin.push_back(r.n[k]);
     }
-    if (lat.front.empty()) lat.front = { frame[0].n[0], frame[0].n[1] };
+    if (lat.front.empty()) lat.front = { frames[0][0].n[0], frames[0][0].n[1] };
     int seen[2][2] = {};
     for (const PartDef& p : d.parts) {
         if (p.kind != PartKind::HeadLamp && p.kind != PartKind::TailLamp) continue;
@@ -985,10 +1089,11 @@ void Generator::named() {
 
 void Generator::build(SoftBody& out) {
     lat.groupOfPart.assign(d.parts.size(), -1);
-    buildFrame();
+    buildFrame(0);
     for (size_t i = 1; i < d.parts.size(); ++i) {
         const PartDef& p = d.parts[i];
-        if (isShell(p.kind)) buildShell(i);
+        if (p.kind == PartKind::Frame) buildFrame(i);
+        else if (isShell(p.kind)) buildShell(i);
         else if (isBlock(p)) buildBlock(i);
         else if (isPanel(p.kind)) buildPanel(i);
         else if (isBar(p.kind)) buildBar(i);

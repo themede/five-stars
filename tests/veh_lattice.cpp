@@ -1,9 +1,9 @@
 // =============================================================================
 //  veh_lattice.cpp - lattices of vehicles on a frame, and a truck into a wall.
 //
-//  The box truck, and the same truck changed the ways a def can be changed: an
-//  axle more, no box, rails three metres longer, a flat bed, a trailer with
-//  neither cab nor engine. Each keeps the laws the car lattices keep
+//  Everything on a frame the catalogue has, empty and loaded; the box truck
+//  changed in ways it has not (no box, rails three metres longer, a deck); and
+//  defs of a handful of parts. Each keeps the laws the car lattices keep
 //  (phys_car, PLAN 5.1): the mass, centre and inertia it was asked for, one
 //  structure, no beam between masses 20 times apart, no node whose beams all
 //  lie in one plane, a second at rest without creeping a millimetre or
@@ -69,6 +69,9 @@ static void weigh(VehicleDef& d) {
     for (int s = 0; s < d.wheelCount(); ++s) { const float w = d.axles[(size_t)s / 2].wheelMass; m += w; c += d.wheelAt(s) * w; }
     d.mass = m;
     d.cg = c / m;
+    for (AxleDef& a : d.axles) a.load = 0.0f;
+    const std::vector<float> stand = axleLoads(d);
+    for (size_t i = 0; i < d.axles.size(); ++i) { d.axles[i].load = stand[i]; d.axles[i].ratedLoad = std::max(d.axles[i].ratedLoad, stand[i]); }
 }
 
 static void drop(VehicleDef& d, const std::string& name) {
@@ -86,19 +89,26 @@ static void drop(VehicleDef& d, const std::string& name) {
     d.parts = left;
 }
 
-static std::vector<VehicleDef> variations() {
+static std::vector<VehicleDef> vehicles() {
     std::vector<VehicleDef> v;
+    // With what they are made to carry beside empty: the box truck at its
+    // plated 7.5 t, a tipper's load, a full semi-trailer, a bus with 65 people.
+    auto both = [&](const VehicleDef& d, float kg) {
+        v.push_back(d);
+        v.push_back(d);
+        v.back().name += "_loaded";
+        v.back().cargo = kg;
+    };
+    both(vehicleDef("pickup"), 700.0f);
+    v.push_back(vehicleDef("suv"));
     const VehicleDef truck = vehicleDef("box_truck");
-    v.push_back(truck);
+    both(truck, 2800.0f);
+    both(vehicleDef("tipper"), 13000.0f);
+    v.push_back(vehicleDef("tractor"));
+    both(vehicleDef("semi_trailer"), 20000.0f);
+    both(vehicleDef("bus"), 4500.0f);
 
-    VehicleDef three = truck;                 // a tag axle behind the driven one
-    three.name = "three_axles";
-    AxleDef tag = three.axles.back();
-    tag.z -= 1.15f; tag.driven = false;
-    three.axles.push_back(tag);
-    weigh(three);
-    v.push_back(three);
-
+    // What the catalogue has not.
     VehicleDef bare = truck;                  // cab and rails
     bare.name = "no_box";
     drop(bare, "box");
@@ -125,44 +135,20 @@ static std::vector<VehicleDef> variations() {
     weigh(lng);
     v.push_back(lng);
 
-    VehicleDef bed = bare;                    // a steel flat bed bolted where the box was
-    bed.name = "flat_bed";
+    VehicleDef deck = bare;                   // a steel deck bolted where the box was
+    deck.name = "flat_bed";
     {
         PartDef p = truck.parts[(size_t)truck.part("box")];
         p.name = "bed"; p.kind = PartKind::FlatBed; p.material = PartMaterial::Steel;
-        p.center.y = 1.05f; p.half.y = 0.12f; p.mass = 620.0f;
-        bed.parts.push_back(p);
+        p.center.y = 1.0f; p.half.y = 0.12f; p.mass = 620.0f;
+        deck.parts.push_back(p);
     }
-    weigh(bed);
-    v.push_back(bed);
+    weigh(deck);
+    both(deck, 2500.0f);
 
-    VehicleDef trail = lng;                   // the back of it alone, on two axles
-    trail.name = "trailer";
-    trail.cls = VehicleClass::Trailer;
-    trail.hasPowertrain = false;
-    for (const char* p : { "cab", "engine", "radiator", "battery", "fuel_tank", "bumper_f" }) drop(trail, p);
-    trail.axles = { lng.axles.back(), lng.axles.back() };
-    trail.axles[0].z += 1.30f;
-    for (AxleDef& a : trail.axles) a.driven = false;
-    weigh(trail);
-    v.push_back(trail);
-
-    // With what they are made to carry: the box truck at its plated 7.5 t, a
-    // tipper's load on three axles, a full semi-trailer, a bus with 70 people.
-    // The stand-ins balance where the road tests they come from say, which is
-    // not where their few parts do.
-    auto loaded = [&](VehicleDef d, float kg) { d.name += "_loaded"; d.cargo = kg; v.push_back(d); };
-    auto standIn = [&](VehicleDef d) { weigh(d); return d; };
-    loaded(truck, 2800.0f);
-    loaded(bed, 2500.0f);
-    v.push_back(standIn(vehdefs::rigid3()));
-    loaded(standIn(vehdefs::rigid3()), 14000.0f);
-    v.push_back(standIn(vehdefs::tractor64()));
-    v.push_back(standIn(vehdefs::tractor42()));
-    v.push_back(standIn(vehdefs::semi3()));
-    loaded(standIn(vehdefs::semi3()), 24000.0f);
-    v.push_back(standIn(vehdefs::bus12()));
-    loaded(standIn(vehdefs::bus12()), 4800.0f);
+    // Defs with no more than the few parts a chassis needs: no axle beams, no
+    // joints, no bumpers.
+    for (VehicleDef d : { vehdefs::rigid3(), vehdefs::tractor42(), vehdefs::bus12() }) { weigh(d); v.push_back(d); }
     return v;
 }
 
@@ -243,7 +229,7 @@ static RestResult rest(const VehicleDef& d, const Vec3& off, bool print) {
 
 static void testLaws(const char* only) {
     std::printf("[a lattice for every vehicle on a frame]\n");
-    for (const VehicleDef& d : variations()) {
+    for (const VehicleDef& d : vehicles()) {
         if (only && d.name != only) continue;
         const std::vector<std::string> bad = checkVehicleDef(d);
         for (const std::string& s : bad) std::printf("        %s\n", s.c_str());
@@ -301,7 +287,9 @@ static void testLaws(const char* only) {
             const PartKind k = d.parts[i].kind;
             const bool own = k == PartKind::Frame || k == PartKind::Cabin || k == PartKind::CargoBox || k == PartKind::FlatBed || k == PartKind::Engine ||
                              k == PartKind::Gearbox || k == PartKind::Radiator || k == PartKind::Battery || k == PartKind::FuelTank || k == PartKind::Door ||
-                             k == PartKind::RollDoor || k == PartKind::BumperFront || k == PartKind::UnderrunBar || k == PartKind::Windscreen || k == PartKind::SideWindow;
+                             k == PartKind::RollDoor || k == PartKind::BumperFront || k == PartKind::UnderrunBar || k == PartKind::Windscreen || k == PartKind::SideWindow ||
+                             k == PartKind::Axle || k == PartKind::LandingGear || k == PartKind::FifthWheel || k == PartKind::Fender || k == PartKind::FrontEnd ||
+                             k == PartKind::SlideDoor || k == PartKind::Hood || k == PartKind::Tailgate || k == PartKind::BumperRear || k == PartKind::RearWindow;
             if (own && lat.groupOfPart[i] < 0) { ++missing; std::printf("        %s has no group\n", d.parts[i].name.c_str()); }
             int at = (int)i;
             while (at > 0 && (lat.groupOfPart[(size_t)at] < 0 || d.parts[(size_t)at].kind == PartKind::Windscreen || d.parts[(size_t)at].kind == PartKind::SideWindow)) at = d.parts[(size_t)at].parent;
