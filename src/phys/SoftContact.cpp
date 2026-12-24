@@ -361,6 +361,24 @@ int bite(const Vec3& p, const Vec3& d, float R, const Vec3* t, int8_t& side, Bit
     return 1;
 }
 
+// Two lines a + da s and b + db t where they pass each other: d from the
+// second to the first there, l its length, `now` which side that is. False if
+// they do so beyond an end of either (whatever touches there is a node's),
+// or lie side by side (their nodes', too: now 0).
+inline bool cross2(const Vec3& a, const Vec3& da, const Vec3& b, const Vec3& db, float& s, float& t, Vec3& d, float& l, int8_t& now) {
+    const Vec3 r = a - b;
+    const float A = lengthSq(da), E = lengthSq(db), F = dot(db, r), C = dot(da, r), G = dot(da, db);
+    const float den = A * E - G * G;
+    if (den < 0.01f * A * E) return false;
+    s = (G * F - C * E) / den;
+    t = (A * F - C * G) / den;
+    d = (a + da * s) - (b + db * t);
+    now = signOf(dot(cross(da, db), d));
+    if (s <= 0.0f || s >= 1.0f || t <= 0.0f || t >= 1.0f) return false;
+    l = length(d);
+    return l > 1.0e-6f;
+}
+
 inline bool apart(const Vec3& alo, const Vec3& ahi, const Vec3& blo, const Vec3& bhi) {
     return alo.x > bhi.x || ahi.x < blo.x || alo.y > bhi.y || ahi.y < blo.y || alo.z > bhi.z || ahi.z < blo.z;
 }
@@ -773,10 +791,12 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
     };
     for (size_t j = 0; j < P.b->edges.size(); ++j) {
         const Box e = edgeBox(1, P.b->edges[j]);
+        if (P.b->edges[j].beam >= 0 && P.b->beams[(size_t)P.b->edges[j].beam].broken) continue;
         if (!apart(e.lo, e.hi, rlo, rhi)) P.edgesB.push_back((uint16_t)j);
     }
     for (size_t i = 0; i < a.edges.size(); ++i) {
         const SoftEdge& ea = a.edges[i];
+        if (ea.beam >= 0 && a.beams[(size_t)ea.beam].broken) continue;
         Box e = edgeBox(0, ea);
         if (apart(e.lo, e.hi, rlo, rhi)) continue;
         e.lo -= pad;
@@ -824,6 +844,21 @@ void SoftContacts::beginSkin(SoftBody& b, const StaticWorld& world, float dt) {
                 if (apart(minV(x0, minV(x1, x2)) - g, maxV(x0, maxV(x1, x2)) + g, llo, lhi)) continue;
                 SoftBody::TriSeg c;
                 c.key = ((uint64_t)(uint32_t)si << 20) | ((uint64_t)l << 16) | (uint64_t)ti;
+                c.p = p;
+                c.d = d;
+                c.r = K.round;
+                b.m_triSegs.push_back(c);
+            }
+            // Bars come last in the list of edges.
+            for (size_t ei = b.edges.size(); ei-- > 0 && b.edges[ei].beam >= 0;) {
+                const SoftEdge& e = b.edges[ei];
+                if (b.beams[(size_t)e.beam].broken) continue;
+                const Vec3 &x0 = b.x[e.a], &x1 = b.x[e.b];
+                const Vec3 g(std::sqrt(std::max(lengthSq(b.v[e.a]), lengthSq(b.v[e.b]))) * dt * kReach + kPad + kSkin);
+                if (apart(minV(x0, x1) - g, maxV(x0, x1) + g, llo, lhi)) continue;
+                SoftBody::TriSeg c;
+                c.key = (1ull << 60) | ((uint64_t)(uint32_t)si << 20) | ((uint64_t)l << 16) | (uint64_t)ei;
+                c.side = signOf(dot(cross(x1 - x0, d), x0 - p));
                 c.p = p;
                 c.d = d;
                 c.r = K.round;
@@ -1009,21 +1044,13 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
     for (Near& c : P.edge) {
         const SoftEdge &ea = a.edges[c.key >> 16], &eb = b.edges[c.key & 0xFFFFu];
         const Vec3 a0 = va.at(ea.a), a1 = va.at(ea.b), b0 = vb.at(eb.a) + off, b1 = vb.at(eb.b) + off;
-        const Vec3 da = a1 - a0, db = b1 - b0, r = a0 - b0;
-        const float A = lengthSq(da), E = lengthSq(db), F = dot(db, r), C = dot(da, r), G = dot(da, db);
-        const float den = A * E - G * G;
-        if (den < 0.01f * A * E) continue;                      // side by side: their nodes do it
-        const float s = (G * F - C * E) / den, t = (A * F - C * G) / den;
-        // Lines crossing beyond an end: whatever touches there is a node's.
-        const bool inside = s > 0.0f && s < 1.0f && t > 0.0f && t < 1.0f;
-        const Vec3 d = (a0 + da * s) - (b0 + db * t);
-        const int8_t now = signOf(dot(cross(da, db), d));
-        if (!inside) { c.side = now; continue; }
-        const float l = length(d);
+        float s = 0.0f, t = 0.0f, l = 0.0f;
+        Vec3 d;
+        int8_t now = 0;
+        if (!cross2(a0, a1 - a0, b0, b1 - b0, s, t, d, l, now)) { if (now) c.side = now; continue; }
         const float dist = now == c.side ? l : -l;
         if (dist >= kSkin) continue;
         if (dist < -kLost) { c.side = now; continue; }
-        if (l < 1.0e-6f) continue;
         Grip ga, gb;
         ga.s = &va; ga.n = 2; ga.id[0] = ea.a; ga.id[1] = ea.b; ga.b[0] = 1.0f - s; ga.b[1] = s;
         gb.s = &vb; gb.n = 2; gb.id[0] = eb.a; gb.id[1] = eb.b; gb.b[0] = 1.0f - t; gb.b[1] = t;
@@ -1103,6 +1130,22 @@ void SoftContacts::solveSkin(SoftBody& b, const StaticWorld& world, float h) {
         ++b.m_contactCount;
     };
     for (SoftBody::TriSeg& c : b.m_triSegs) {
+        if (c.key >> 60) {
+            // A bar against a post's axis or a box's edge.
+            const SoftEdge& e = b.edges[(size_t)(c.key & 0xFFFFu)];
+            const Vec3 x0 = v.at(e.a), dx = v.at(e.b) - x0;
+            float s = 0.0f, n1 = 0.0f, l = 0.0f;
+            Vec3 d;
+            int8_t now = 0;
+            if (!cross2(x0, dx, c.p, c.d, s, n1, d, l, now)) { if (now) c.side = now; continue; }
+            const float R = c.r + kSkin, dist = now == c.side ? l : -l;
+            if (dist >= R) continue;
+            if (dist < -kLost - c.r) { c.side = now; continue; }
+            Grip g;
+            g.s = &v; g.n = 2; g.id[0] = e.a; g.id[1] = e.b; g.b[0] = 1.0f - s; g.b[1] = s;
+            took(press(g, Grip(), d * ((now == c.side ? 1.0f : -1.0f) / l), R - dist, b.friction, h));
+            continue;
+        }
         const SoftTri& t = b.tris[(size_t)(c.key & 0xFFFFu)];
         Bite bt[2];
         for (int k = 0; k < 2; ++k) {

@@ -82,6 +82,7 @@ struct BeamSpec {
                                   // metal folds up and stays: only stretching tears.
     float    lmin = 1.0f, lmax = 1.0f;   // Limit: slack band, fractions of length
     int      group = 0;
+    bool     bar = false;         // stands bare: touches things like a side of the skin does
 };
 
 struct Beam {
@@ -98,6 +99,7 @@ struct Beam {
     float    brk = 0.0f;
     float    lmin = 1.0f, lmax = 1.0f;
     float    force = 0.0f;        // N on the last sub step of the last outer step, + = tension
+    uint8_t  bar = 0;             // BeamSpec::bar
 };
 
 enum : uint8_t {
@@ -132,7 +134,7 @@ struct SoftBreak {                // a beam that tore this step
     BeamKind kind = BeamKind::Frame;
 };
 
-struct SoftEdge { uint16_t a = 0, b = 0; };   // a side of a triangle, once
+struct SoftEdge { uint16_t a = 0, b = 0; int beam = -1; };   // a side of a triangle, once; or a bar
 
 // A wheel somebody else carries (the chassis, CarHybrid): a cylinder fixed to
 // the axle line of two hub nodes. It does not meet the ground here - that is
@@ -254,7 +256,7 @@ public:
     std::vector<float>    w, nmass, radius;
     std::vector<uint32_t> flags;
     std::vector<int16_t>  ngroup;
-    std::vector<SoftEdge> edges;          // of the skin, each once (skinChanged)
+    std::vector<SoftEdge> edges;          // of the skin, each once, then the bars (skinChanged)
     std::vector<SoftTyre> tyres;
     std::vector<Beam>     beams;
     std::vector<SoftTri>  tris;
@@ -288,6 +290,7 @@ private:
     struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
     // A side of a static shape (a post's axis, a box's edge) near a triangle.
     // key: shape, which side, triangle. p, d from the body's origin.
+    // Bit 60 set: near a bar instead.
     struct TriSeg { uint64_t key = 0; int8_t side = 0; Vec3 p, d; float r = 0.0f; };
     struct TyreShape { int tyre; int shape; };
 

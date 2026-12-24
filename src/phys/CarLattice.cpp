@@ -902,6 +902,15 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         h.latch.push_back(B.beam(rl, rb.n[sl], BeamKind::Latch, kFrame, 10.0e3f * fs, gDoor[dk], 0.25f));
         h.latch.push_back(B.beam(rh, rb.n[bl], BeamKind::Latch, kFrame, 10.0e3f * fs, gDoor[dk], 0.25f));
         lat.hinges.push_back(h);
+        // The frame of the opening is no skin, and is all there is behind the
+        // door to stop a nose that has pushed it in.
+        auto bar = [&](int a, int b) {
+            for (BeamSpec& s : B.beams)
+                if (s.kind == BeamKind::Frame && ((s.a == a && s.b == b) || (s.a == b && s.b == a))) s.bar = true;
+        };
+        bar(ra.n[sl], ra.n[bl]);
+        bar(rb.n[sl], rb.n[bl]);
+        for (int k = rear ? ringB : firstCabin; k < (rear ? ringC : ringB); ++k) bar(rings[(size_t)k].n[sl], rings[(size_t)k + 1].n[sl]);
         // Resting on the body all along: it cannot be pushed into the car.
         for (int k = rear ? ringB : firstCabin; k <= (rear ? ringC : ringB); ++k) {
             const Ring& r = rings[(size_t)k];
@@ -1070,9 +1079,10 @@ std::string writePhysCar(const SoftBody& b, const CarLattice& lat, const CarDims
             std::snprintf(line, sizeof(line), " %.5f %.5f", (double)bm.lmin, (double)bm.lmax);
             o << line;
         }
-        std::snprintf(line, sizeof(line), " %.6g %.6g %.6g %.6g %.6g %.6g %s\n",
+        std::snprintf(line, sizeof(line), " %.6g %.6g %.6g %.6g %.6g %.6g %s%s\n",
                       bm.compliance > 0.0f ? 1.0 / (double)bm.compliance : 0.0, (double)bm.damp, (double)bm.yc,
-                      (double)bm.yt, (double)bm.harden, (double)bm.brk, lat.groups[(size_t)bm.group].name.c_str());
+                      (double)bm.yt, (double)bm.harden, (double)bm.brk, lat.groups[(size_t)bm.group].name.c_str(),
+                      bm.bar ? " bar" : "");
         o << line;
     }
     for (const SoftTri& t : b.tris)
@@ -1184,6 +1194,7 @@ bool readPhysCar(const std::string& text, SoftBody& b, CarLattice& lat, std::str
             std::string gname;
             if (!(ls >> s.k >> s.c >> s.yieldC >> s.yieldT >> s.harden >> s.breakStrain)) return fail("beam numbers");
             if (ls >> gname) { if (!groupId(gname, s.group)) return fail("beam in an unknown group"); }
+            if (ls >> gname) { if (gname != "bar") return fail("unknown word after a beam's group"); s.bar = true; }
             if (s.a < 0 || s.b < 0 || s.a >= b.nodeCount() || s.b >= b.nodeCount()) return fail("beam node out of range");
             b.addBeam(s);
         } else if (w == "tri") {

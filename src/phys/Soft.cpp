@@ -68,6 +68,7 @@ int SoftBody::addBeam(const BeamSpec& s) {
     b.harden = s.harden;
     b.brk = s.breakStrain;
     b.lmin = s.lmin; b.lmax = s.lmax;
+    b.bar = s.bar ? 1 : 0;
     beams.push_back(b);
     if ((size_t)s.group >= m_groups.size()) m_groups.resize((size_t)s.group + 1);
     m_groups[(size_t)s.group].beams++;
@@ -123,6 +124,15 @@ void SoftBody::skinChanged() {
         if (e - i == 1) tris[sides[i].tri].bits |= sides[i].bit;
         edges.push_back({ (uint16_t)(sides[i].key >> 16), (uint16_t)(sides[i].key & 0xFFFFu) });
         i = e;
+    }
+    const size_t skin = edges.size();
+    for (size_t i = 0; i < beams.size(); ++i) {
+        const Beam& b = beams[i];
+        if (!b.bar || b.broken || ((flags[b.a] | flags[b.b]) & NodeGone)) continue;
+        const uint16_t lo = std::min(b.a, b.b), hi = std::max(b.a, b.b);
+        bool have = false;
+        for (size_t k = 0; k < skin && !have; ++k) have = edges[k].a == lo && edges[k].b == hi;
+        if (!have) edges.push_back({ lo, hi, (int)i });
     }
 }
 
