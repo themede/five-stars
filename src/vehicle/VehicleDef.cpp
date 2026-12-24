@@ -587,7 +587,7 @@ VehicleDef vehicleDefOf(CarKind kind) {
     const float belt = van ? hoodR + 0.10f : std::max(0.66f * H, hoodR + 0.05f);  // where the glass starts
     const float zWall = zAxF - (midEngine ? 0.12f : 0.28f);                       // the bulkhead
     const float zB = zWall - std::min(1.00f, 0.30f * L), zC = zB - (fourDoors ? 0.85f : 0.32f);
-    const float zBack = van ? zR + 0.10f : zC - 0.05f;                            // behind the last seats
+    const float zBack = van ? zR + 0.055f : zC - 0.05f;                            // behind the last seats
     // The windscreen's foot and head; the end of the roof and the glass's foot behind.
     const Vec3 screenFoot(0.0f, belt + 0.02f, zWall), screenTop(0.0f, H - 0.03f, zWall - (H - belt) * (van ? 0.55f : 1.75f));
     const Vec3 rearTop(0.0f, H - 0.04f, zC - 0.05f), rearFoot(0.0f, belt + 0.06f, zC - 0.60f);
@@ -653,14 +653,15 @@ VehicleDef vehicleDefOf(CarKind kind) {
         B.hinge(front + Vec3(-0.34f * W, 0, 0), front + Vec3(0.34f * W, 0, 0), Vec3(1, 0, 0), 1.2f, { tail + Vec3(0, -0.02f, 0.02f) }, 8000.0f, 7000.0f);
     }
     // Doors: hinged on their front edge, latched on the pillar behind. A van's
-    // second pair is blind, for the load.
+    // second pair is blind and tall, for the load.
     for (int s = -1; s <= 1; s += 2) {
-        const float x = s * (0.5f * W - 0.045f), y0 = lo + 0.15f, y1 = belt - 0.01f;
+        const float x = s * (0.5f * W - 0.045f), y0 = lo + 0.15f;
         for (int row = 0; row < (fourDoors ? 2 : 1); ++row) {
+            const float y1 = van && row ? H - 0.35f : belt - 0.01f;
             const float z1 = row ? zB - 0.02f : zWall - 0.02f, z0 = row ? zC + 0.02f : zB + 0.02f;
             char dn[32];
             std::snprintf(dn, sizeof dn, "door_%c%c", row ? 'r' : 'f', s < 0 ? 'l' : 'r');
-            B.add(dn, PartKind::Door, "cabin", Vec3(x, 0.5f * (y0 + y1), 0.5f * (z0 + z1)), Vec3(0.05f, 0.5f * (y1 - y0), 0.5f * (z1 - z0)), row ? 23.0f : 28.0f,
+            B.add(dn, PartKind::Door, "cabin", Vec3(x, 0.5f * (y0 + y1), 0.5f * (z0 + z1)), Vec3(0.05f, 0.5f * (y1 - y0), 0.5f * (z1 - z0)), row ? (van ? 34.0f : 23.0f) : 28.0f,
                   PartMaterial::Steel, s);
             B.hinge(Vec3(x, y0 + 0.12f, z1), Vec3(x, y1 - 0.10f, z1), Vec3(0, (float)-s, 0), 1.15f, { Vec3(x, 0.5f * (y0 + y1), z0) }, 16000.0f, 16000.0f);
             if (van && row) continue;
@@ -676,10 +677,12 @@ VehicleDef vehicleDefOf(CarKind kind) {
         B.hold(HoldKind::Bolted, 900.0f);
         B.span(sideName("fender", s, nm, sizeof nm), PartKind::Fender, "front_end", s * 0.45f * W, s * 0.495f * W, lo + 0.18f, hoodR - 0.02f, zWall + 0.01f, zF - 0.12f, 4.0f, PartMaterial::Steel, s);
         B.hold(HoldKind::Bolted, 3500.0f);
-        B.add(sideName("head", s, nm, sizeof nm), PartKind::HeadLamp, "front_end", Vec3(s * 0.36f * W, hoodF - 0.09f, zF - 0.10f), Vec3(0.16f, 0.06f, 0.08f), 2.4f, PartMaterial::Plastic, s);
+        B.add(sideName("head", s, nm, sizeof nm), PartKind::HeadLamp, "front_end", Vec3(s * 0.36f * W, hoodF - 0.09f, zF - 0.15f), Vec3(0.16f, 0.06f, 0.08f), 2.4f, PartMaterial::Plastic, s);
         B.hold(HoldKind::Bolted, 1500.0f);
         if (van) B.add(sideName("tail", s, nm, sizeof nm), PartKind::TailLamp, "cabin", Vec3(s * 0.465f * W, lo + 0.95f, zR + 0.06f), Vec3(0.028f * W, 0.22f, 0.05f), 1.2f, PartMaterial::Plastic, s);
-        else B.add(sideName("tail", s, nm, sizeof nm), PartKind::TailLamp, "rear_end", Vec3(s * 0.40f * W, belt - 0.13f, zR + 0.05f), Vec3(0.12f, 0.08f, 0.05f), 1.2f, PartMaterial::Plastic, s);
+        // Upright beside a tailgate, lying across under a boot lid.
+        else if (hatch) B.add(sideName("tail", s, nm, sizeof nm), PartKind::TailLamp, "rear_end", Vec3(s * 0.448f * W, belt - 0.13f, gateAt(belt - 0.13f) + 0.01f), Vec3(0.034f * W, 0.12f, 0.05f), 1.2f, PartMaterial::Plastic, s);
+        else B.add(sideName("tail", s, nm, sizeof nm), PartKind::TailLamp, "rear_end", Vec3(s * 0.40f * W, belt - 0.13f, zR + 0.07f), Vec3(0.12f, 0.08f, 0.05f), 1.2f, PartMaterial::Plastic, s);
         B.hold(HoldKind::Bolted, 1500.0f);
         B.add(sideName("seat", s, nm, sizeof nm), PartKind::Seat, "cabin", Vec3(s * 0.21f * W, lo + (H < 1.25f ? 0.36f : van ? 0.62f : 0.46f), zB + 0.24f), Vec3(0.24f, van ? 0.42f : 0.34f, 0.28f), 18.0f, PartMaterial::Steel, s);
         B.hold(HoldKind::Bolted, 40000.0f);

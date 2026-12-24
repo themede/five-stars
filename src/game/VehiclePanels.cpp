@@ -284,10 +284,10 @@ struct Panels : Pens {
             const PartDef& b = sh.part(boot);
             const float w = h.sideX(top) - 0.002f, zf = hi.z, zc = h.z0;
             const Vec3 f = b.center + rotate(b.rot, Vec3(0, b.half.y, b.half.z)), t = b.center + rotate(b.rot, Vec3(0, b.half.y, -b.half.z));
-            const float yf = f.y, yt = t.y, zF2 = f.z, zT = t.z;
+            const float yf = f.y, yt = t.y, zF2 = f.z, zT = t.z, lid = b.half.x;
             // The deck round the boot lid; what is under the cabin's glass is its own.
             flat(pen(ShellLook::Paint, paint), rectPoly(-w, w, lo.z, std::min(zf, zc + 0.02f)), { rectPoly(-b.half.x - kShut, b.half.x + kShut, zT - kShut, zF2 + kShut) },
-                 [=, &h](float u, float v) { return Vec3(u * h.taper(v), lerpf(yt, yf, saturate((v - zT) / (zF2 - zT))) - 0.03f * std::fabs(u) / w, v); }, Vec3(0, 1, 0), 0.02f, kTrim);
+                 [=, &h](float u, float v) { return Vec3(u * h.taper(v), lerpf(lerpf(yt, yf, saturate((v - zT) / (zF2 - zT))) - 0.002f, top, saturate((std::fabs(u) - lid) / (w - lid))), v); }, Vec3(0, 1, 0), 0.02f, kTrim);
         }
         const float in = 0.5f * d.axles.back().track - 0.5f * d.axles.back().tyreWidth - 0.06f;
         flat(pen(ShellLook::Trim, kRail), rectPoly(-in, in, lo.z + 0.02f, hi.z), {}, [=](float u, float v) { return Vec3(u, lo.y + 0.12f, v); }, Vec3(0, -1, 0), 0.02f);
@@ -590,11 +590,19 @@ struct Panels : Pens {
         const int s = p.kind == PartKind::BumperFront ? 1 : -1;
         const bool car = p.material == PartMaterial::Plastic || sh.carLike;
         const float depth = std::min(h.z, 0.05f), back = car ? 2.0f * (h.z - depth) + 0.05f : 0.0f;
+        // Across, and round the corners back to the wheel arch (or a hand's
+        // breadth, where there is nothing to meet).
+        const AxleDef& a = s > 0 ? d.axles.front() : d.axles.back();
+        const float corner = p.center.z + s * (h.z - depth - back), room = s * (corner - a.z) - sh.archR(a) - 0.03f;
+        const float wrap = clampf(room, 0.0f, sh.carLike && d.cls != VehicleClass::Pickup ? 0.60f : 0.26f);
+        auto wide = [&](float z) { return (sh.carLike ? sh.sideX(p.center.y + h.y) * sh.taper(z) + 0.02f : h.x) - depth; };
         std::vector<Vec3> path;
+        for (int k = 0; k <= 3 && wrap > 0.05f; ++k) { const float z = corner - s * wrap * (1.0f - (float)k / 4); path.push_back(Vec3(-wide(z), p.center.y, z)); }
         for (int k = 0; k <= 14; ++k) {
-            const float t = lerpf(-1.0f, 1.0f, (float)k / 14), a = saturate((std::fabs(t) - 0.62f) / 0.38f);
-            path.push_back(p.center + Vec3(t * (h.x - 0.01f), 0, s * (h.z - depth - back * a * a)));
+            const float t = lerpf(-1.0f, 1.0f, (float)k / 14), bend = saturate((std::fabs(t) - 0.62f) / 0.38f);
+            path.push_back(Vec3(t * wide(corner), p.center.y, p.center.z + s * (h.z - depth - back * bend * bend)));
         }
+        for (int k = 3; k >= 0 && wrap > 0.05f; --k) { const float z = corner - s * wrap * (1.0f - (float)k / 4); path.push_back(Vec3(wide(z), p.center.y, z)); }
         const Vec3 col = d.cls == VehicleClass::Car || d.cls == VehicleClass::Bus || d.cls == VehicleClass::Truck ? paint : kTrim;
         pen(ShellLook::Paint, col).sweep(path, Vec3(0, 1, 0), roundedRect(h.y, depth, 0.04f));
         // The dark opening low in a front one, a plate on either.

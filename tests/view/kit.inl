@@ -9,6 +9,8 @@
 //                on the sky: a class has to be told by its outline alone
 //    kit_parts   six of them taken apart, every part moved away from what it
 //                is held to
+//    kit_one_X   vehicle X of the catalogue close up: from ahead, from behind,
+//                and with all it has standing open
 //
 //@src src\game\VehicleShell.cpp
 //@src src\game\VehiclePanels.cpp
@@ -144,8 +146,34 @@ static void sceneKitParts(Scene& sc) {
         kitApart(s.shell, 0.55f);
         const Vec3 mid(0, 2.0f, s.shell.def().zFront - 0.5f * len);
         s.at.z = 0.0f;
-        st->looks.push_back({ { set++ }, mid, 4.2f + 0.78f * len, 2.0f + 0.25f * len, 0.85f, false });
+        st->looks.push_back({ { set++ }, mid, 2.6f + 0.72f * len, 1.6f + 0.22f * len, 0.85f, false });
     }
+    kitStage(sc, st);
+}
+
+// What is hinged or slides, opened by hand as far as the def lets it.
+static void kitOpen(VehicleShell& sh) {
+    const VehicleDef& d = sh.def();
+    for (size_t i = 0; i < d.parts.size(); ++i) {
+        const PartJoint& j = d.parts[i].joint;
+        if (j.open <= 0.0f) continue;
+        if (j.kind == HoldKind::Hinged) sh.hold((int)i, Quat::axisAngle(normalize(j.axis), j.open), Vec3());
+        if (j.kind == HoldKind::Sliding) sh.hold((int)i, Quat::identity(), normalize(j.axis) * j.open);
+    }
+}
+
+static void sceneKitOne(Scene& sc, const std::string& name) {
+    auto st = std::make_shared<KitStage>();
+    const VehicleDef d = vehicleDef(name);
+    if (d.axles.empty()) return;
+    const float mid = d.zFront - 0.5f * d.length, dist = 1.6f + 0.95f * std::max(d.length, 1.4f * d.height);
+    for (int k = 0; k < 2; ++k) st->add(name, Vec3(0, 0, -mid), k);
+    kitOpen(st->stands[1]->shell);
+    const Vec3 at(0, 0.45f * d.height, 0);
+    st->looks.push_back({ { 0 }, at, dist, 0.9f + 0.25f * d.height, 0.75f, false });
+    st->looks.push_back({ { 0 }, at, dist, 0.9f + 0.25f * d.height, PI + 0.75f, false });
+    st->looks.push_back({ { 1 }, at, dist * 1.1f, 1.2f + 0.45f * d.height, 0.75f, false });
+    st->looks.push_back({ { 1 }, at, dist * 1.1f, 1.2f + 0.45f * d.height, PI - 0.75f, false });
     kitStage(sc, st);
 }
 
@@ -153,6 +181,7 @@ static bool viewKit(const std::string& name, Scene& sc) {
     if (name == "kit_row") sceneKitRow(sc);
     else if (name == "kit_side") sceneKitSide(sc);
     else if (name == "kit_parts") sceneKitParts(sc);
+    else if (name.rfind("kit_one_", 0) == 0) sceneKitOne(sc, name.substr(8));
     else return false;
-    return true;
+    return !sc.shots.empty();
 }

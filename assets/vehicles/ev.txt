@@ -59,7 +59,7 @@ part rear_end
     on floor
     at 0 0.5852 -1.5
     half 0.9024 0.3652 0.77
-    kg 219.6
+    kg 219.5
     of steel
 
 part engine
@@ -216,7 +216,7 @@ part fender_l
 part head_l
     kind head_lamp
     on front_end
-    at -0.6768 0.5868 2.25
+    at -0.6768 0.5868 2.2
     half 0.16 0.06 0.08
     kg 2.4
     of plastic
@@ -226,7 +226,7 @@ part head_l
 part tail_l
     kind tail_lamp
     on rear_end
-    at -0.752 0.8204 -2.3
+    at -0.752 0.8204 -2.28
     half 0.12 0.08 0.05
     kg 1.2
     of plastic
@@ -318,7 +318,7 @@ part fender_r
 part head_r
     kind head_lamp
     on front_end
-    at 0.6768 0.5868 2.25
+    at 0.6768 0.5868 2.2
     half 0.16 0.06 0.08
     kg 2.4
     of plastic
@@ -328,7 +328,7 @@ part head_r
 part tail_r
     kind tail_lamp
     on rear_end
-    at 0.752 0.8204 -2.3
+    at 0.752 0.8204 -2.28
     half 0.12 0.08 0.05
     kg 1.2
     of plastic
