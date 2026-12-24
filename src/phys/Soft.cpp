@@ -731,6 +731,10 @@ void SoftBody::finishSubstep(float h) {
     for (size_t i = 0; i < n; ++i) { x[i] = xp[i] + m_dx[i]; v[i] = m_dx[i] * invH; }
 }
 
+// m/s and 1/s: what lies against something and moves slower than this loses its
+// speed at this rate.
+static const float kRocking = 0.5f, kRub = 2.0f;
+
 float SoftBody::endStep(float stepDt) {
     for (auto& f : m_force) f = Vec3();
     if (!m_awake) return m_still;
@@ -740,6 +744,14 @@ float SoftBody::endStep(float stepDt) {
         float most = 0.0f;
         for (int i = 0; i < nodeCount(); ++i) most = std::max(most, lengthSq(went(i)));
         rests = most < sleepSpeed * sleepSpeed;
+        // Rocking on two or three points, a thing slides nowhere, and no contact
+        // takes anything from it: a door that leaned on its car swung for ever.
+        // Sheet and trim rub at the points it stands on.
+        if (!rests && most < kRocking * kRocking) {
+            const float keep = 1.0f - kRub * stepDt;
+            m_contactLoss += kineticEnergy() * (1.0f - keep * keep);
+            for (Vec3& vi : v) vi *= keep;
+        }
     }
     m_still = rests ? m_still + stepDt : 0.0f;
     return m_still;

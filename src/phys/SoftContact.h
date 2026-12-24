@@ -28,8 +28,10 @@
 //  Nothing here needs to know which way a triangle is wound.
 //
 //  Two bodies that are in each other when they first meet did not collide: one
-//  has just been cut out of the other. What overlaps then passes until it has
-//  been clear once.
+//  has just been cut out of the other. What overlaps deeply then passes until it
+//  has been clear once; what only shares some of the skin's thickness stays as
+//  near as it was built and is not shoved off: a centimetre and a half of
+//  shoving is five kilojoules of bent rail.
 //
 //  Who meets whom is PhysWorld's business: it asks closing() before it wakes a
 //  sleeper, and keeps a pair for every two things near each other. Pairs live
@@ -81,7 +83,9 @@ public:
     static constexpr float kClimb = 0.65f;
 
 private:
-    struct Near  { uint32_t key; int8_t side; };        // two indices, high and low half
+    // Two indices, high and low half. thin: how much of the skin's thickness, in
+    // kThin, was already used up when the two first met; given back as they part.
+    struct Near  { uint32_t key; int8_t side; uint8_t thin = 0; };
     struct NearB { uint64_t key; int8_t side; };        // ... of a body, a side of it (kDisc: a wheel), a triangle
     struct NodeBody { int body; uint16_t node; };
     struct Box { Vec3 lo, hi; };
@@ -94,7 +98,7 @@ private:
         std::vector<int> inside;                        // rigid bodies that began in a's skin and are not out yet
         std::vector<Near> onTri[2], onTriWas;           // [0]: a's nodes on b's triangles
         std::vector<Near> edge, edgeWas;                // a's edges across b's
-        std::vector<Near> tyreNode[2], tyreTri[2], tyreTyre;   // [0]: a's tyres
+        std::vector<Near> tyreNode[2], tyreNodeWas, tyreTri[2], tyreTyre;   // [0]: a's tyres
         std::vector<NodeBody> onBody;
         std::vector<NearB> bodyTri, bodyTriWas;
         std::vector<Near> bodyTyre;

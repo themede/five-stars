@@ -172,6 +172,8 @@ struct SoftTyre {
     // points (unit), world axes, for the coming outer step. Zero axis: on the
     // hub line, middle at the outer node.
     Vec3  offset, axis;
+    float tread = 0.0f;           // m/s its tread goes round at
+    bool  stands = false;         // on the road: what presses it down presses on that
 };
 
 class SoftBody {
