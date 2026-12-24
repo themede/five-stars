@@ -44,7 +44,7 @@ public:
 private:
     void pageGame(DevUI& ui, bool online, PauseRequest& req);
     void pageControls(DevUI& ui, KeyMap& map, const char* path);
-    void pageSettings(DevUI& ui, PauseRequest& req);
+    void pageSettings(DevUI& ui, KeyMap& map, const char* path, PauseRequest& req);
     void store(const KeyMap& map, const char* path, const std::wstring& done);
 
     bool  m_open = false;

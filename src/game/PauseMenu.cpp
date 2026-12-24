@@ -1,4 +1,5 @@
 ﻿#include "PauseMenu.h"
+#include "../core/Lang.h"
 #include <algorithm>
 #include <cmath>
 
@@ -23,7 +24,7 @@ void PauseMenu::takeKey(int vk, KeyMap& map, const char* path) {
     if (other < 0) { m_note = L"Эта клавиша занята игрой, выберите другую"; return; }   // still waiting
     m_wait = -1;
     if (other == action) store(map, path, L"Сохранено");
-    else store(map, path, std::wstring(L"Сохранено. «") + kKeyActions[other].label + L"» теперь: " +
+    else store(map, path, std::wstring(L"Сохранено  ·  ") + kKeyActions[other].label + L"  →  " +
                           KeyMap::keyName(map.keyOf(other)));
 }
 
@@ -48,7 +49,7 @@ void PauseMenu::build(DevUI& ui, int screenW, int screenH, KeyMap& map, const ch
     switch (m_page) {
     case 0:  pageGame(ui, online, req);       break;
     case 1:  pageControls(ui, map, path);     break;
-    default: pageSettings(ui, req);           break;
+    default: pageSettings(ui, map, path, req); break;
     }
     ui.endWindow();
 }
@@ -92,7 +93,16 @@ void PauseMenu::pageControls(DevUI& ui, KeyMap& map, const char* path) {
     ui.endCard();
 }
 
-void PauseMenu::pageSettings(DevUI& ui, PauseRequest& req) {
+void PauseMenu::pageSettings(DevUI& ui, KeyMap& map, const char* path, PauseRequest& req) {
+    ui.beginCard(L"Язык", uiicon::Globe);
+    static const wchar_t* const kLanguages[] = { L"English", L"Русский" };   // each in its own words
+    int chosen = (int)language();
+    if (ui.choice(&chosen, kLanguages, 2, 2)) {
+        language() = (Lang)chosen;
+        map.language = chosen;
+        store(map, path, L"Сохранено");
+    }
+    ui.endCard();
     ui.beginCard(L"Картинка", uiicon::Palette);
     if (ui.choice(&req.quality, kQualityNames, 4, 4)) req.qualityChanged = true;
     ui.endCard();
@@ -101,7 +111,7 @@ void PauseMenu::pageSettings(DevUI& ui, PauseRequest& req) {
     if (ui.slider(L"Громкость", &percent, 0.0f, 100.0f, L"%.0f%%", 5.0f)) { req.volume = percent / 100.0f; req.volumeChanged = true; }
     ui.endCard();
     ui.beginCard();
-    ui.label(L"Действует до выхода из игры. Насовсем это меняют в лаунчере.", true);
+    ui.label(L"Картинка и звук: до выхода. Насовсем их меняют в лаунчере.", true);
     ui.endCard();
 }
 

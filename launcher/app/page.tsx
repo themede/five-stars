@@ -3,6 +3,7 @@ import { FolderOpen, Minus, Play, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { asFailure, loadApi, type Api, type Failure, type Progress, type Release, type Settings, type Snapshot } from "@/lib/api";
 import { bytes, explain, left, stages, validAddress } from "@/lib/text";
+import { note, t, useLanguage } from "@/lib/lang";
 import { Choice, Row, Stars, Switch } from "./controls";
 
 type View = "play" | "settings" | "files";
@@ -51,7 +52,7 @@ export default function Launcher() {
       setSettings((await refresh(a)).settings);
       off = a.onExit((code) => {
         setRunning(false);
-        if (code !== 0) setNotice({ text: `Игра закрылась с ошибкой (код ${code}).`, bad: true });
+        if (code !== 0) setNotice({ text: t("Игра закрылась с ошибкой (код {}).", code), bad: true });
         void refresh(a);
       });
       void check(a);
@@ -89,6 +90,7 @@ export default function Launcher() {
     } catch (e) { fail(e); }
   }, [api, settings, flush, refresh, check, fail]);
 
+  const language = useLanguage(settings?.language ?? "");
   if (!api || !snap || !settings) return <main className="shell" data-view="play">{notice && <p className="toast bad">{notice.text}</p>}</main>;
 
   const own = settings.customExe !== "";
@@ -103,12 +105,12 @@ export default function Launcher() {
     setJob(null);
     await refresh(api).catch(fail);
   };
-  const install = () => run(async () => { setRelease(await api.install(setJob)); setNotice({ text: "Игра установлена.", bad: false }); }, "download");
+  const install = () => run(async () => { setRelease(await api.install(setJob)); setNotice({ text: t("Игра установлена."), bad: false }); }, "download");
   const verify = () => run(async () => {
     const broken = await api.verify(setJob);
     setNotice(broken.length
-      ? { text: `Повреждено файлов: ${broken.length}. Нажмите «Переустановить», сохранения останутся.`, bad: true, detail: broken.slice(0, 8).join("\n") }
-      : { text: "Все файлы на месте.", bad: false });
+      ? { text: t("Повреждено файлов: {}. Нажмите «Переустановить», сохранения останутся.", broken.length), bad: true, detail: broken.slice(0, 8).join("\n") }
+      : { text: t("Все файлы на месте."), bad: false });
   }, "check");
   const play = async () => {
     setNotice(null);
@@ -121,36 +123,36 @@ export default function Launcher() {
     <main className="shell" data-view={view}>
       <header data-tauri-drag-region>
         <div className="brand" data-tauri-drag-region>Five Stars</div>
-        <nav aria-label="Разделы">
-          {([["play", "Играть"], ["settings", "Настройки"], ["files", "Файлы"]] as const).map(([v, t]) => (
-            <button key={v} aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>{t}</button>
+        <nav aria-label={t("Разделы")}>
+          {([["play", "Играть"], ["settings", "Настройки"], ["files", "Файлы"]] as const).map(([v, text]) => (
+            <button key={v} aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>{t(text)}</button>
           ))}
         </nav>
         <div className="window-buttons">
-          <button aria-label="Свернуть" onClick={api.minimize}><Minus size={16} /></button>
-          <button aria-label="Закрыть" className="close" onClick={api.close}><X size={16} /></button>
+          <button aria-label={t("Свернуть")} onClick={api.minimize}><Minus size={16} /></button>
+          <button aria-label={t("Закрыть")} className="close" onClick={api.close}><X size={16} /></button>
         </div>
       </header>
 
       {view === "play" && (
         <section className="play">
           <div className="start">
-            <h1>{settings.online === "solo" ? "Город ждёт" : settings.online === "host" ? "Откройте свой город" : "Город на всех"}</h1>
+            <h1>{settings.online === "solo" ? t("Город ждёт") : settings.online === "host" ? t("Откройте свой город") : t("Город на всех")}</h1>
             <div className="options">
-              <Row label="Персонаж"><Choice label="Персонаж" value={settings.character} onChange={(character) => change({ character })} options={[["man", "Мужчина"], ["woman", "Женщина"]]} /></Row>
-              <Row label="Район"><Choice label="Район" value={settings.district} onChange={(district) => change({ district })} options={[["times", "Таймс-сквер"], ["village", "Виллидж"]]} /></Row>
-              <Row label="Время"><Choice label="Время" value={settings.time} onChange={(time) => change({ time })} options={[["day", "День"], ["night", "Ночь"]]} /></Row>
-              <Row label="Погода">
-                <select aria-label="Погода" value={settings.weather} onChange={(e) => change({ weather: e.target.value })}>
-                  {WEATHER.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+              <Row label={t("Персонаж")}><Choice label={t("Персонаж")} value={settings.character} onChange={(character) => change({ character })} options={[["man", t("Мужчина")], ["woman", t("Женщина")]]} /></Row>
+              <Row label={t("Район")}><Choice label={t("Район")} value={settings.district} onChange={(district) => change({ district })} options={[["times", t("Таймс-сквер")], ["village", t("Виллидж")]]} /></Row>
+              <Row label={t("Время")}><Choice label={t("Время")} value={settings.time} onChange={(time) => change({ time })} options={[["day", t("День")], ["night", t("Ночь")]]} /></Row>
+              <Row label={t("Погода")}>
+                <select aria-label={t("Погода")} value={settings.weather} onChange={(e) => change({ weather: e.target.value })}>
+                  {WEATHER.map(([v, text]) => <option key={v} value={v}>{t(text)}</option>)}
                 </select>
               </Row>
-              <Row label="Игра"><Choice label="Игра" value={settings.online} onChange={(online) => change({ online })} options={[["solo", "Один"], ["host", "Открыть город"], ["lan", "Найти в сети"], ["join", "По адресу"]]} /></Row>
+              <Row label={t("Игра")}><Choice label={t("Игра")} value={settings.online} onChange={(online) => change({ online })} options={[["solo", t("Один")], ["host", t("Открыть город")], ["lan", t("Найти в сети")], ["join", t("По адресу")]]} /></Row>
               {settings.online === "join" && (
-                <Row label="Адрес"><input type="text" aria-label="Адрес" placeholder="192.168.1.5:27015" spellCheck={false} aria-invalid={settings.address !== "" && badAddress} value={settings.address} onChange={(e) => change({ address: e.target.value })} /></Row>
+                <Row label={t("Адрес")}><input type="text" aria-label={t("Адрес")} placeholder="192.168.1.5:27015" spellCheck={false} aria-invalid={settings.address !== "" && badAddress} value={settings.address} onChange={(e) => change({ address: e.target.value })} /></Row>
               )}
               {snap.hasSave && (
-                <Row label="Продолжить с сохранения" hint="Место, время, погода и персонаж возьмутся из него"><Switch label="Продолжить с сохранения" value={settings.resume} onChange={(resume) => change({ resume })} /></Row>
+                <Row label={t("Продолжить с сохранения")} hint={t("Место, время, погода и персонаж возьмутся из него")}><Switch label={t("Продолжить с сохранения")} value={settings.resume} onChange={(resume) => change({ resume })} /></Row>
               )}
             </div>
           </div>
@@ -160,31 +162,31 @@ export default function Launcher() {
               <>
                 <Stars part={job.total ? job.done / job.total : 0} />
                 <div className="status">
-                  <strong>{stages[job.stage]}</strong>
-                  <span>{job.stage === "download" && job.total > 1 ? `${bytes(job.done)} из ${bytes(job.total)}  ${left(job)}` : `${Math.floor(100 * job.done / (job.total || 1))}%`}</span>
+                  <strong>{t(stages[job.stage])}</strong>
+                  <span>{job.stage === "download" && job.total > 1 ? `${t("{} из {}", bytes(job.done), bytes(job.total))}  ${left(job)}` : `${Math.floor(100 * job.done / (job.total || 1))}%`}</span>
                 </div>
-                <button className="quiet" onClick={() => void api.cancel()}>Остановить</button>
+                <button className="quiet" onClick={() => void api.cancel()}>{t("Остановить")}</button>
               </>
             ) : (
               <>
                 {canPlay ? (
-                  <button className="primary" disabled={running} onClick={play}><Play size={20} fill="currentColor" />{running ? "Игра запущена" : "Играть"}</button>
+                  <button className="primary" disabled={running} onClick={play}><Play size={20} fill="currentColor" />{running ? t("Игра запущена") : t("Играть")}</button>
                 ) : (
-                  <button className="primary" disabled={!release || own} onClick={install}>{checking ? "Ищем сборку" : "Установить"}</button>
+                  <button className="primary" disabled={!release || own} onClick={install}>{checking ? t("Ищем сборку") : t("Установить")}</button>
                 )}
-                {outdated && <button className="quiet" disabled={running} onClick={install}>Обновить до {release.version}</button>}
+                {outdated && <button className="quiet" disabled={running} onClick={install}>{t("Обновить до {}", release.version)}</button>}
                 <div className="status">
                   {own ? (
-                    <><strong>Своя сборка</strong><span className="path">{snap.customOk ? settings.customExe : "Файл не найден. Выберите его заново на вкладке «Файлы»."}</span></>
+                    <><strong>{t("Своя сборка")}</strong><span className="path">{snap.customOk ? settings.customExe : t("Файл не найден. Выберите его заново на вкладке «Файлы».")}</span></>
                   ) : snap.installed ? (
-                    <><strong>Версия {snap.installed.version}</strong><span>{outdated ? `Обновление весит ${bytes(release.download)}` : release ? "Обновлений нет" : checkFailed && checkFailed.code !== "not_published" ? "Не удалось проверить обновления" : ""}</span></>
+                    <><strong>{t("Версия {}", snap.installed.version)}</strong><span>{outdated ? t("Обновление весит {}", bytes(release.download)) : release ? t("Обновлений нет") : checkFailed && checkFailed.code !== "not_published" ? t("Не удалось проверить обновления") : ""}</span></>
                   ) : release ? (
-                    <><strong>Версия {release.version}</strong><span>Скачать {bytes(release.download)}, на диске займёт {bytes(release.unpacked)}</span></>
+                    <><strong>{t("Версия {}", release.version)}</strong><span>{t("Скачать {}, на диске займёт {}", bytes(release.download), bytes(release.unpacked))}</span></>
                   ) : checkFailed ? (
-                    <><strong>Игра не установлена</strong><span>{checkFailed.code === "network" ? "Нет связи с сервером. Проверьте интернет." : explain(checkFailed)}</span></>
+                    <><strong>{t("Игра не установлена")}</strong><span>{checkFailed.code === "network" ? t("Нет связи с сервером. Проверьте интернет.") : explain(checkFailed)}</span></>
                   ) : null}
                 </div>
-                {!canPlay && !release && !checking && <button className="quiet" onClick={() => setView("files")}>Указать сборку</button>}
+                {!canPlay && !release && !checking && <button className="quiet" onClick={() => setView("files")}>{t("Указать сборку")}</button>}
               </>
             )}
           </div>
@@ -193,40 +195,42 @@ export default function Launcher() {
 
       {view === "settings" && (
         <section className="page">
-          <h2>Экран</h2>
-          <Row label="Режим"><Choice label="Режим" value={settings.fullscreen ? "full" : "window"} onChange={(v) => change({ fullscreen: v === "full" })} options={[["full", "Во весь экран"], ["window", "В окне"]]} /></Row>
+          <Row label={language === "ru" ? "Язык · Language" : "Language · Язык"}><Choice label={t("Язык")} value={language} onChange={(v) => { setNotice(null); change({ language: v }); }} options={[["en", "English"], ["ru", "Русский"]]} /></Row>
+
+          <h2>{t("Экран")}</h2>
+          <Row label={t("Режим")}><Choice label={t("Режим")} value={settings.fullscreen ? "full" : "window"} onChange={(v) => change({ fullscreen: v === "full" })} options={[["full", t("Во весь экран")], ["window", t("В окне")]]} /></Row>
           {!settings.fullscreen && (
-            <Row label="Размер окна">
-              <select aria-label="Размер окна" value={`${settings.width}x${settings.height}`} onChange={(e) => { const [width, height] = e.target.value.split("x").map(Number); change({ width, height }); }}>
+            <Row label={t("Размер окна")}>
+              <select aria-label={t("Размер окна")} value={`${settings.width}x${settings.height}`} onChange={(e) => { const [width, height] = e.target.value.split("x").map(Number); change({ width, height }); }}>
                 {[...new Set([...snap.resolutions.map((r) => r.join("x")), `${settings.width}x${settings.height}`])].map((r) => <option key={r} value={r}>{r.replace("x", " × ")}</option>)}
               </select>
             </Row>
           )}
-          <Row label="Вертикальная синхронизация" hint="Убирает разрывы кадра и держит частоту монитора"><Switch label="Вертикальная синхронизация" value={settings.vsync} onChange={(vsync) => change({ vsync })} /></Row>
+          <Row label={t("Вертикальная синхронизация")} hint={t("Убирает разрывы кадра и держит частоту монитора")}><Switch label={t("Вертикальная синхронизация")} value={settings.vsync} onChange={(vsync) => change({ vsync })} /></Row>
 
-          <h2>Графика</h2>
-          <Row label="Качество" hint={{ low: "Без отражений и мягких теней: для слабых видеокарт", medium: "Мягкие тени в углах и свечение", high: "Отражения на мокром асфальте и смаз движения", ultra: "Всё сразу, с тенями от каждой лампы" }[settings.quality]}>
-            <Choice label="Качество" value={settings.quality} onChange={(quality) => change({ quality })} options={[["low", "Низкое"], ["medium", "Среднее"], ["high", "Высокое"], ["ultra", "Ультра"]]} />
+          <h2>{t("Графика")}</h2>
+          <Row label={t("Качество")} hint={{ low: t("Без отражений и мягких теней: для слабых видеокарт"), medium: t("Мягкие тени в углах и свечение"), high: t("Отражения на мокром асфальте и смаз движения"), ultra: t("Всё сразу, с тенями от каждой лампы") }[settings.quality]}>
+            <Choice label={t("Качество")} value={settings.quality} onChange={(quality) => change({ quality })} options={[["low", t("Низкое")], ["medium", t("Среднее")], ["high", t("Высокое")], ["ultra", t("Ультра")]]} />
           </Row>
-          <Row label="Сглаживание краёв" hint="MSAA, сильно нагружает видеокарту"><Choice label="Сглаживание краёв" value={settings.msaa} onChange={(msaa) => change({ msaa })} options={[[1, "Выкл."], [2, "2×"], [4, "4×"]]} /></Row>
+          <Row label={t("Сглаживание краёв")} hint={t("MSAA, сильно нагружает видеокарту")}><Choice label={t("Сглаживание краёв")} value={settings.msaa} onChange={(msaa) => change({ msaa })} options={[[1, t("Выкл.")], [2, "2×"], [4, "4×"]]} /></Row>
 
-          <h2>Звук и игрок</h2>
-          <Row label="Громкость"><input type="range" aria-label="Громкость" min={0} max={100} step={5} value={settings.volume} style={{ "--part": `${settings.volume}%` } as React.CSSProperties} onChange={(e) => change({ volume: Number(e.target.value) })} /><output>{settings.volume}%</output></Row>
-          <Row label="Имя в сети" hint="До 15 латинских букв, цифр и _"><input type="text" aria-label="Имя в сети" maxLength={15} spellCheck={false} placeholder="Имя Windows" value={settings.nick} onChange={(e) => change({ nick: e.target.value.replace(/[^A-Za-z0-9_]/g, "") })} /></Row>
-          <Row label="Сворачивать лаунчер во время игры"><Switch label="Сворачивать лаунчер во время игры" value={settings.minimize} onChange={(minimize) => change({ minimize })} /></Row>
+          <h2>{t("Звук и игрок")}</h2>
+          <Row label={t("Громкость")}><input type="range" aria-label={t("Громкость")} min={0} max={100} step={5} value={settings.volume} style={{ "--part": `${settings.volume}%` } as React.CSSProperties} onChange={(e) => change({ volume: Number(e.target.value) })} /><output>{settings.volume}%</output></Row>
+          <Row label={t("Имя в сети")} hint={t("До 15 латинских букв, цифр и _")}><input type="text" aria-label={t("Имя в сети")} maxLength={15} spellCheck={false} placeholder={t("Имя Windows")} value={settings.nick} onChange={(e) => change({ nick: e.target.value.replace(/[^A-Za-z0-9_]/g, "") })} /></Row>
+          <Row label={t("Сворачивать лаунчер во время игры")}><Switch label={t("Сворачивать лаунчер во время игры")} value={settings.minimize} onChange={(minimize) => change({ minimize })} /></Row>
         </section>
       )}
 
       {view === "files" && (
         <Files {...{ api, snap, settings, release, busy: job !== null || running, job, install, verify, relocate, fail }}
           check={() => check(api)} checking={checking}
-          uninstall={() => run(async () => { await api.uninstall(); setNotice({ text: "Игра удалена. Сохранения и снимки остались.", bad: false }); }, "check")} />
+          uninstall={() => run(async () => { await api.uninstall(); setNotice({ text: t("Игра удалена. Сохранения и снимки остались."), bad: false }); }, "check")} />
       )}
 
       {notice && (
         <div className={notice.bad ? "toast bad" : "toast"} role={notice.bad ? "alert" : "status"}>
           <span title={notice.detail}>{notice.text}</span>
-          <button aria-label="Скрыть" onClick={() => setNotice(null)}><X size={16} /></button>
+          <button aria-label={t("Скрыть")} onClick={() => setNotice(null)}><X size={16} /></button>
         </div>
       )}
     </main>
@@ -246,43 +250,43 @@ function Files({ api, snap, settings, release, busy, job, install, verify, unins
   };
   return (
     <section className="page">
-      <h2>Установленная игра</h2>
-      <Row label={snap.installed ? `Версия ${snap.installed.version}` : "Не установлена"} hint={snap.installed ? `${bytes(snap.installed.unpacked)} на диске` : undefined}>
-        {job ? <><span className="hint">{stages[job.stage]}</span><Stars part={job.total ? job.done / job.total : 0} size={22} /><button className="quiet" onClick={() => void api.cancel()}>Остановить</button></>
+      <h2>{t("Установленная игра")}</h2>
+      <Row label={snap.installed ? t("Версия {}", snap.installed.version) : t("Не установлена")} hint={snap.installed ? t("{} на диске", bytes(snap.installed.unpacked)) : undefined}>
+        {job ? <><span className="hint">{t(stages[job.stage])}</span><Stars part={job.total ? job.done / job.total : 0} size={22} /><button className="quiet" onClick={() => void api.cancel()}>{t("Остановить")}</button></>
           : snap.installed ? <>
-            <button className="quiet" disabled={busy} onClick={verify}>Проверить файлы</button>
-            <button className="quiet" disabled={busy || !release} onClick={install}>Переустановить</button>
+            <button className="quiet" disabled={busy} onClick={verify}>{t("Проверить файлы")}</button>
+            <button className="quiet" disabled={busy || !release} onClick={install}>{t("Переустановить")}</button>
             {asking
-              ? <><button className="quiet danger" onClick={() => { setAsking(false); uninstall(); }}>Да, удалить</button><button className="quiet" onClick={() => setAsking(false)}>Оставить</button></>
-              : <button className="quiet" disabled={busy} onClick={() => setAsking(true)}>Удалить</button>}
-          </> : <button className="quiet" disabled={busy || !release} onClick={install}>Установить</button>}
+              ? <><button className="quiet danger" onClick={() => { setAsking(false); uninstall(); }}>{t("Да, удалить")}</button><button className="quiet" onClick={() => setAsking(false)}>{t("Оставить")}</button></>
+              : <button className="quiet" disabled={busy} onClick={() => setAsking(true)}>{t("Удалить")}</button>}
+          </> : <button className="quiet" disabled={busy || !release} onClick={install}>{t("Установить")}</button>}
       </Row>
-      <Row label="Папка игры" hint={snap.gameDir}>
-        {snap.installed ? <button className="quiet" onClick={() => void api.openFolder("game").catch(fail)}><FolderOpen size={16} />Открыть</button>
-          : <button className="quiet" disabled={busy} onClick={() => pick(api.pickFolder, (installDir) => ({ installDir }))}>Выбрать другую</button>}
+      <Row label={t("Папка игры")} hint={snap.gameDir}>
+        {snap.installed ? <button className="quiet" onClick={() => void api.openFolder("game").catch(fail)}><FolderOpen size={16} />{t("Открыть")}</button>
+          : <button className="quiet" disabled={busy} onClick={() => pick(api.pickFolder, (installDir) => ({ installDir }))}>{t("Выбрать другую")}</button>}
       </Row>
-      <Row label="Сохранения и снимки экрана" hint={snap.userDir}><button className="quiet" onClick={() => void api.openFolder("player").catch(fail)}><FolderOpen size={16} />Открыть</button></Row>
+      <Row label={t("Сохранения и снимки экрана")} hint={snap.userDir}><button className="quiet" onClick={() => void api.openFolder("player").catch(fail)}><FolderOpen size={16} />{t("Открыть")}</button></Row>
 
       {release && release.notes.length > 0 && <>
-        <h2>Что нового в {release.version}</h2>
-        <ul className="news">{release.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+        <h2>{t("Что нового в {}", release.version)}</h2>
+        <ul className="news">{release.notes.map((n) => <li key={n}>{note(n)}</li>)}</ul>
       </>}
 
-      <h2>Своя сборка</h2>
-      <Row label={settings.customExe ? "Запускается своя сборка" : "Запускается установленная игра"} hint={settings.customExe || "Для разработки: укажите person.exe, и «Играть» запустит его"}>
-        <button className="quiet" disabled={busy} onClick={() => pick(api.pickProgram, (customExe) => ({ customExe }))}>Выбрать файл</button>
-        {settings.customExe && <button className="quiet" disabled={busy} onClick={() => void relocate({ customExe: "" })}>Не использовать</button>}
+      <h2>{t("Своя сборка")}</h2>
+      <Row label={settings.customExe ? t("Запускается своя сборка") : t("Запускается установленная игра")} hint={settings.customExe || t("Для разработки: укажите person.exe, и «Играть» запустит его")}>
+        <button className="quiet" disabled={busy} onClick={() => pick(api.pickProgram, (customExe) => ({ customExe }))}>{t("Выбрать файл")}</button>
+        {settings.customExe && <button className="quiet" disabled={busy} onClick={() => void relocate({ customExe: "" })}>{t("Не использовать")}</button>}
       </Row>
 
-      <h2>Откуда брать сборки</h2>
+      <h2>{t("Откуда брать сборки")}</h2>
       <form className="source" onSubmit={(e) => { e.preventDefault(); void relocate({ source }); }}>
-        <input type="text" aria-label="Адрес manifest.json" spellCheck={false} value={source} onChange={(e) => setSource(e.target.value)} />
-        <button type="button" className="quiet" disabled={busy} onClick={() => pick(api.pickManifest, (s) => ({ source: s }))}>С диска</button>
+        <input type="text" aria-label={t("Адрес manifest.json")} spellCheck={false} value={source} onChange={(e) => setSource(e.target.value)} />
+        <button type="button" className="quiet" disabled={busy} onClick={() => pick(api.pickManifest, (s) => ({ source: s }))}>{t("С диска")}</button>
         {source !== settings.source
-          ? <button className="quiet" disabled={busy}>Сохранить</button>
-          : <button type="button" className="quiet" disabled={busy || checking} onClick={check}>{checking ? "Проверяем" : "Проверить"}</button>}
+          ? <button className="quiet" disabled={busy}>{t("Сохранить")}</button>
+          : <button type="button" className="quiet" disabled={busy || checking} onClick={check}>{checking ? t("Проверяем") : t("Проверить")}</button>}
       </form>
-      <p className="hint">{release ? `Доступна версия ${release.version}. ` : checking ? "" : "По этому адресу сборка не найдена. "}Лаунчер {snap.launcher}</p>
+      <p className="hint">{release ? t("Доступна версия {}. ", release.version) : checking ? "" : t("По этому адресу сборка не найдена. ")}{t("Лаунчер {}", snap.launcher)}</p>
     </section>
   );
 }

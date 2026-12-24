@@ -2811,6 +2811,18 @@ the launcher's settings are the lasting ones.
 
 Test: `tests/pause_menu.cpp`.
 
+### English and Russian
+
+The text in the code stays as it was written: menus in Russian, what is on screen during play in
+English. `DevUI` passes every string it draws or measures through `tr()` in `src/core/Lang.h`,
+which has a table for each direction. A number is written `#` there, and parts divided by two
+spaces are looked up one by one. A string in no table is drawn as it is, so **a new string needs a
+line there**; `node tests/lang_coverage.js` names the Russian ones that have none.
+
+The language is the one picked in the pause menu (`language` in `controls.txt`), else the
+launcher's `-lang en|ru`, else that of Windows. The launcher has its own table,
+`launcher/lib/lang.ts`, where a missing line does not compile.
+
 ## Launcher (`launcher/`)
 
 Installs, updates, checks, configures and starts the game. **Rust (Tauri 2)** does the work,
@@ -2829,7 +2841,7 @@ npx tauri build          src-tauri/target/release/five-stars-launcher.exe and an
 ```
 build.bat Release package
 node tools/release/launcher.js
-node tools/release/pack.js 0.1.0 "what is new"
+node tools/release/pack.js 0.1.0 "what is new | что нового"
 ```
 
 `build_pkg/release/` then holds the zip, `manifest.json` with the hash of every file, and the
@@ -2857,7 +2869,7 @@ Everything lives in `%LOCALAPPDATA%\com.fivestars.launcher`; `FIVE_STARS_HOME` m
 ### Flags it uses
 
 `-fullscreen` (borderless), `-res 1600x900`, `-quality low|medium|high|ultra`, `-msaa`,
-`-volume 0..100`, `-novsync`, and the existing `-name`, `-man`, `-woman`, `-times`, `-village`,
+`-volume 0..100`, `-novsync`, `-lang en|ru`, and the existing `-name`, `-man`, `-woman`, `-times`, `-village`,
 `-night`, the weather, `-load`, `-host`, `-lan`, `-join`. Flags are matched as whole words after
 the program's own path, so a folder called `my-car` no longer starts the game at the wheel.
 

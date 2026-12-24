@@ -8,6 +8,8 @@ pub const DEFAULT_SOURCE: &str =
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
+    /// "en", "ru", or empty while nobody has chosen: Windows decides then.
+    pub language: String,
     pub fullscreen: bool,
     pub width: u32,
     pub height: u32,
@@ -38,6 +40,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            language: String::new(),
             fullscreen: true,
             width: 1920,
             height: 1080,
@@ -84,6 +87,7 @@ impl Settings {
     /// Puts every field back inside what the game accepts. The file can be
     /// edited by hand and the values end up on a command line.
     pub fn sanitized(mut self) -> Self {
+        one_of(&mut self.language, &["", "en", "ru"]);
         one_of(&mut self.quality, &["high", "low", "medium", "ultra"]);
         one_of(&mut self.character, &["man", "woman"]);
         one_of(&mut self.district, &["times", "village"]);
@@ -120,6 +124,10 @@ impl Settings {
         }
         push(&["-quality", &self.quality, "-msaa", &self.msaa.to_string()]);
         push(&["-volume", &self.volume.to_string()]);
+        // The game asks Windows by itself, and its own menu outranks this.
+        if !self.language.is_empty() {
+            push(&["-lang", &self.language]);
+        }
         if !self.vsync {
             push(&["-novsync"]);
         }
@@ -175,6 +183,7 @@ mod tests {
     #[test]
     fn nothing_typed_by_hand_becomes_a_flag() {
         let s = Settings {
+            language: "ru -shot 1".into(),
             nick: "-shot 1 Аня_7".into(),
             weather: "rain -shot 1".into(),
             online: "join".into(),
@@ -183,6 +192,7 @@ mod tests {
             ..Default::default()
         }
         .sanitized();
+        assert_eq!(s.language, "");
         assert_eq!(s.nick, "shot1_7");
         assert_eq!(s.weather, "auto");
         assert_eq!(s.msaa, 4);
@@ -206,6 +216,13 @@ mod tests {
         assert!(s.args(true).contains(&"-load".to_string()));
         assert!(!s.args(true).contains(&"-night".to_string()));
         assert!(s.args(false).contains(&"-night".to_string()));
+    }
+
+    #[test]
+    fn the_game_speaks_the_launchers_language() {
+        assert!(!Settings::default().args(false).contains(&"-lang".to_string()));
+        let a = Settings { language: "en".into(), ..Default::default() }.sanitized().args(false);
+        assert!(a.windows(2).any(|w| w == ["-lang", "en"]), "{a:?}");
     }
 
     #[test]

@@ -1,17 +1,18 @@
 import type { Failure, Progress } from "./api";
+import { decimal, t, type Text } from "./lang";
 
 export function bytes(n: number) {
-  if (n >= 1e9) return `${(n / 1e9).toFixed(1).replace(".", ",")} ГБ`;
-  return `${Math.max(1, Math.round(n / 1e6))} МБ`;
+  if (n >= 1e9) return t("{} ГБ", decimal((n / 1e9).toFixed(1)));
+  return t("{} МБ", Math.max(1, Math.round(n / 1e6)));
 }
 
 export function left(p: Progress) {
   if (p.perSecond < 1) return "";
   const s = Math.ceil((p.total - p.done) / p.perSecond);
-  return s >= 90 ? `ещё ${Math.round(s / 60)} мин` : `ещё ${s} с`;
+  return s >= 90 ? t("ещё {} мин", Math.round(s / 60)) : t("ещё {} с", s);
 }
 
-export const stages: Record<Progress["stage"], string> = {
+export const stages: Record<Progress["stage"], Text> = {
   download: "Скачиваем игру",
   verify: "Проверяем архив",
   unpack: "Распаковываем",
@@ -19,7 +20,7 @@ export const stages: Record<Progress["stage"], string> = {
 };
 
 // What happened, and what to do about it.
-const failures: Record<string, string> = {
+const failures: Record<string, Text> = {
   not_published: "Готовой сборки пока нет. Можно указать свою на вкладке «Файлы».",
   network: "Связь прервалась. Нажмите ещё раз: загрузка продолжится с того же места.",
   corrupt: "Файл пришёл повреждённым, поэтому ничего не менялось. Попробуйте ещё раз.",
@@ -38,6 +39,6 @@ const failures: Record<string, string> = {
   bad_address: "Проверьте адрес города: нужен вид 192.168.1.5 или 192.168.1.5:27015.",
   io: "Не получилось записать или прочитать файлы.",
 };
-export const explain = (f: Failure) => failures[f.code] ?? `Что-то пошло не так: ${f.detail}`;
+export const explain = (f: Failure) => f.code in failures ? t(failures[f.code]) : t("Что-то пошло не так: {}", f.detail);
 
 export const validAddress = (s: string) => /^[a-z0-9][a-z0-9.-]{0,99}(:\d{1,5})?$/i.test(s.trim());

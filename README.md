@@ -1,31 +1,33 @@
 # Five Stars
 
-Игра про большой город: ходите пешком, садитесь за руль, попадайте в дождь и ночные огни.
-Сейчас это ранняя версия, она часто обновляется.
+A game about a big city: walk its streets, get behind the wheel, get caught in the rain and the night lights.
+This is an early version, and it is updated often.
 
-![Ночной город под дождём](launcher/public/city.jpg)
+![The city at night in the rain](launcher/public/city.jpg)
 
-## [⬇ Скачать для Windows](https://github.com/themede/five-stars/releases/latest/download/FiveStars-Setup.exe)
+## [⬇ Download for Windows](https://github.com/themede/five-stars/releases/latest/download/FiveStars-Setup.exe)
 
-1. Скачайте и откройте файл.
-2. В лаунчере нажмите «Установить». Он сам скачает игру, а потом будет её обновлять.
-3. Нажмите «Играть».
+1. Download the file and open it.
+2. Press “Install” in the launcher. It downloads the game and keeps it up to date.
+3. Press “Play”.
 
-Windows может предупредить о неизвестном издателе: у программы пока нет цифровой подписи.
+Windows may warn about an unknown publisher: the program is not digitally signed yet.
 
-**Что нужно:** Windows 10 или 11 (64-бит), видеокарта с поддержкой Vulkan 1.3 и свежим драйвером.
+**You need:** Windows 10 or 11 (64-bit) and a graphics card with Vulkan 1.3 and a recent driver.
 
-## Управление
+The game and the launcher speak **English and Russian**: pick the language in the settings of either.
 
-| Клавиша | Что делает |
+## Controls
+
+| Key | What it does |
 |---|---|
-| `W` `A` `S` `D` и мышь | идти и смотреть |
-| `Shift` | бежать |
-| `F` | сесть в машину или выйти |
-| Левая и правая кнопки мыши | стрелять и целиться, без оружия — удар и блок |
-| `1`–`6`, `0` | выбрать оружие, убрать его |
-| `Esc` | пауза и настройки: там можно поменять любую клавишу |
+| `W` `A` `S` `D` and the mouse | walk and look around |
+| `Shift` | run |
+| `F` | get in or out of a car |
+| Left and right mouse buttons | shoot and aim; unarmed, punch and block |
+| `1`–`6`, `0` | choose a weapon, put it away |
+| `Esc` | pause and settings: any key can be changed there |
 
-Нашли ошибку? [Напишите нам](https://github.com/themede/five-stars/issues).
+Found a bug? [Tell us](https://github.com/themede/five-stars/issues).
 
-<sub>Разработчикам: [how the engine works and how to build it](docs/README.md). Машины: Kenney Car Kit (CC0).</sub>
+<sub>For developers: [how the engine works and how to build it](docs/README.md). Cars: Kenney Car Kit (CC0).</sub>

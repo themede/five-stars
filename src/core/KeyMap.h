@@ -20,6 +20,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "Lang.h"
 #include <windows.h>
 #include <cstdint>
 #include <cstdio>
@@ -82,6 +83,9 @@ public:
     // The mouse, kept in the same file because it is the same page.
     float mouseSpeed = 1.0f;       // times the camera's own sensitivity
     bool  invertY = false;
+    // 0 English, 1 Russian, -1 never chosen: the launcher or Windows decides.
+    // Not a key either, and "default keys" leaves it alone.
+    int   language = -1;
 
     KeyMap() { reset(); }
 
@@ -124,6 +128,7 @@ public:
         FILE* f = nullptr;
         if (fopen_s(&f, tmp.c_str(), "wb") != 0 || !f) return false;
         bool ok = std::fprintf(f, "person-controls 1\nmouse %.3f\ninvert %d\n", mouseSpeed, invertY ? 1 : 0) > 0;
+        if (language >= 0) ok = std::fprintf(f, "language %d\n", language) > 0 && ok;
         for (int i = 0; i < kKeyActionCount; ++i)
             ok = std::fprintf(f, "%s %d\n", kKeyActions[i].id, m_key[i]) > 0 && ok;
         ok = std::fclose(f) == 0 && ok;
@@ -134,6 +139,7 @@ public:
         FILE* f = nullptr;
         if (fopen_s(&f, path, "rb") != 0 || !f) return false;
         reset();
+        language = -1;
         char line[128];
         int version = 0;
         const bool ours = std::fgets(line, sizeof(line), f) &&
@@ -145,6 +151,7 @@ public:
             if (!(v >= 0.0f && v < 256.0f)) continue;
             if (!std::strcmp(name, "mouse"))  { mouseSpeed = v < kSlowest ? kSlowest : v > kFastest ? kFastest : v; continue; }
             if (!std::strcmp(name, "invert")) { invertY = v != 0.0f; continue; }
+            if (!std::strcmp(name, "language")) { language = v != 0.0f ? 1 : 0; continue; }
             for (int i = 0; i < kKeyActionCount; ++i)
                 if (!std::strcmp(name, kKeyActions[i].id)) assign(i, (int)v);
         }
@@ -177,10 +184,10 @@ public:
     }
 
     // The prompts on screen are written with the default keys: "F  get in",
-    // "E / Q  reply", "$4  Pier  H skip $9". This puts the player's own in.
+    // "E / Q  reply", "$4  Pier  H  skip $9". This puts the player's own in.
     std::wstring prompt(const wchar_t* text) const {
         std::wstring s = text ? text : L"";
-        const size_t skip = s.find(L"  H skip");
+        const size_t skip = s.find(L"  H  skip");
         if (skip != std::wstring::npos) put(s, skip + 2);
         if (s.size() > 5 && s.compare(1, 3, L" / ") == 0 && s[5] == L' ') put(s, 4);
         if (s.size() > 1 && s[1] == L' ') put(s, 0);
@@ -190,7 +197,7 @@ public:
 private:
     void put(std::wstring& s, size_t at) const {
         for (int i = 0; i < kKeyActionCount; ++i)
-            if ((wchar_t)kKeyActions[i].key == s[at] && s[at] > L' ') { s.replace(at, 1, keyName(m_key[i])); return; }
+            if ((wchar_t)kKeyActions[i].key == s[at] && s[at] > L' ') { s.replace(at, 1, tr(keyName(m_key[i]))); return; }
     }
     void rebuild() {
         for (int i = 0; i < 256; ++i) m_table[i] = (uint8_t)i;

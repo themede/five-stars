@@ -1,6 +1,8 @@
 #include "Talk.h"
 #include "../core/KeyMap.h"
+#include "../core/Lang.h"
 #include "../render/DevUI.h"
+#include <algorithm>
 #include <cwchar>
 #include <cstdio>
 
@@ -41,6 +43,14 @@ void TalkPlayer::draw(DevUI& ui, float screenW, float screenH) const {
     revealed(vis, 256);
     wchar_t bodyW[256];
     asciiToWide(vis, bodyW, 256);
+    // The other language is as long as it is: the same share of it is out.
+    wchar_t fullW[256];
+    asciiToWide(text(), fullW, 256);
+    const std::wstring other = tr(std::wstring(fullW));
+    if (fullW[0] && other != fullW) {
+        const size_t shown = (other.size() * wcslen(bodyW) + wcslen(fullW) - 1) / wcslen(fullW);
+        wcsncpy_s(bodyW, other.c_str(), std::min(shown, (size_t)255));
+    }
 
     // Word wrap against the box, so a long line does not run off the edge.
     const float textX = x + 12.0f * s;
@@ -84,17 +94,17 @@ void TalkPlayer::draw(DevUI& ui, float screenW, float screenH) const {
         for (int i = 0; i < choiceCount(); ++i) {
             const TalkChoice* c = choice(i);
             if (!c) continue;
-            wchar_t lab[64], row[80];
+            wchar_t lab[64];
             asciiToWide(c->label, lab, 64);
-            std::swprintf(row, 80, L"%s  %s", i == 0 ? L"E" : L"Q", lab);
-            ui.textAt(textX, ty, row, UiColor(0.70f, 0.86f, 1.00f, 0.95f));
+            const std::wstring row = KeyMap::keyName(keyMap().physical(i == 0 ? 'E' : 'Q')) + L"  " + lab;
+            ui.textAt(textX, ty, row.c_str(), UiColor(0.70f, 0.86f, 1.00f, 0.95f));
             ty += ui.lineHeight();
         }
     } else {
-        const wchar_t* hint = lineOpen() ? L"E  continue" : L"E  skip";
+        const std::wstring hint = keyMap().prompt(lineOpen() ? L"E  continue" : L"E  skip");
         ui.textRight(x + boxW - 12.0f * s,
                      y + boxH - ui.lineHeight() - 6.0f * s,
-                     hint, UiColor(0.55f, 0.60f, 0.66f, 0.85f));
+                     hint.c_str(), UiColor(0.55f, 0.60f, 0.66f, 0.85f));
     }
 }
 

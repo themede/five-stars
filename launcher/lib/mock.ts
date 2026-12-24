@@ -8,10 +8,11 @@ export function mock(): Api {
   const state = new URLSearchParams(location.search).get("state") ?? "ready";
   const release: Release = {
     version: "0.2.0", date: "2026-12-24", download: 268_000_000, unpacked: 301_000_000,
-    notes: ["Пример списка изменений", "Вторая строка примера"],
+    notes: ["A sample note | Пример списка изменений", "The second one | Вторая строка примера"],
   };
   let installed: Release | null = state === "ready" ? release : state === "update" ? { ...release, version: "0.1.0" } : null;
   let settings: Settings = {
+    language: "",
     fullscreen: true, width: 1920, height: 1080, quality: "high", msaa: 4, vsync: true, volume: 100, nick: "",
     character: "man", district: "times", time: "day", weather: "auto", resume: false, online: "solo", address: "",
     minimize: true, source: "https://example.com/manifest.json", installDir: "", customExe: "",

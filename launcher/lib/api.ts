@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 
 export type Settings = {
+  language: "" | "en" | "ru";
   fullscreen: boolean; width: number; height: number;
   quality: "low" | "medium" | "high" | "ultra";
   msaa: number; vsync: boolean; volume: number;

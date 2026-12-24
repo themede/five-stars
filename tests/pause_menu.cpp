@@ -50,12 +50,27 @@ int main() {
           "Escape, F5 and ` are refused and nothing moves");
     check(m.assign(action("jump"), VK_XBUTTON1) >= 0, "a side button of the mouse will do");
 
+    std::printf("the language\n");
+    {
+        const Lang was = language();
+        language() = Lang::English;
+        check(tr(L"Продолжить") == L"Continue" && tr(L"get in") == L"get in", "menus turn English, play text is English already");
+        check(tr(L"72%, 3.5 мм") == L"72%, 3.5 mm" && tr(L"сутки за 1440 с") == L"a day in 1440 s", "numbers come through");
+        check(tr(L"Сохранено  ·  Бежать  →  Пробел") == L"Saved  ·  Run  →  Space", "a line in parts, word by word");
+        check(tr(L"нет такой строки 7") == L"нет такой строки 7" && tr(L"").empty(), "what is in no table stays");
+        check(tr(KeyMap::keyName(200)) != KeyMap::keyName(200) || KeyMap::keyName(200).find(L"Клавиша") != 0, "a key without a name");
+        language() = Lang::Russian;
+        check(tr(L"F  get in") == L"F  сесть в машину" && tr(L"Продолжить") == L"Продолжить", "and Russian");
+        check(tr(L"M9  single  12 | 90") == L"M9  одиночный  12 | 90", "the ammunition line");
+        language() = was;
+    }
+
     std::printf("the file\n");
-    m.mouseSpeed = 1.5f; m.invertY = true;
+    m.mouseSpeed = 1.5f; m.invertY = true; m.language = 0;
     check(m.save(kFile), "written");
     KeyMap r;
     check(r.load(kFile), "read");
-    bool equal = r.mouseSpeed == 1.5f && r.invertY;
+    bool equal = r.mouseSpeed == 1.5f && r.invertY && r.language == 0;
     for (int i = 0; i < kKeyActionCount; ++i) equal = equal && r.keyOf(i) == m.keyOf(i);
     check(equal, "and it is the same map");
     write("person-controls 1\nforward 27\nback 82\nleft 82\nmouse 900\nmouse nan\nnonsense 5\nrun\nright -4\n");
@@ -71,7 +86,7 @@ int main() {
     check(r.prompt(L"F  get in") == L"K  get in", "F  get in");
     check(r.prompt(L"E / Q  reply") == L"Пробел / Q  reply", "E / Q  reply");
     r.assign(action("taxiskip"), 'Y');
-    check(r.prompt(L"$4.00  Pier  H skip $9.00") == L"$4.00  Pier  Y skip $9.00", "the skip in a cab");
+    check(r.prompt(L"$4.00  Pier  H  skip $9.00") == L"$4.00  Pier  Y  skip $9.00", "the skip in a cab");
     check(r.prompt(L"Fast food") == L"Fast food" && r.prompt(L"").empty(), "words are left alone");
 
     std::printf("the menu\n");
@@ -114,6 +129,23 @@ int main() {
     const DevUI::Rect p = ui.viewport();
     for (float y = p.y + 4.0f; y < p.y + p.h && !ask.resume; y += 6.0f) { frame(p.x + p.w * 0.5f, y, true); frame(-1, -1, false); }
     check(ask.resume && !ask.quit, "the first button is 'go on'");
+
+    // The language: the right half is Russian, the left English.
+    language() = Lang::English;
+    k.reset(); k.language = -1;
+    auto pick = [&](float across, Lang want) {
+        menu.open(2);
+        frame(-1, -1, false); frame(-1, -1, false);
+        const DevUI::Rect q = ui.viewport();
+        for (float y = q.y + 4.0f; y < q.y + 80.0f && language() != want; y += 6.0f) { frame(q.x + q.w * across, y, true); frame(-1, -1, false); }
+        KeyMap disk;
+        return language() == want && disk.load(kFile) && disk.language == (int)want;
+    };
+    check(pick(0.75f, Lang::Russian), "Russian at a click, and on the disk");
+    k.reset();
+    check(k.language == 1, "the default keys do not take the language away");
+    check(pick(0.25f, Lang::English), "and English again");
+    std::remove(kFile);
 
     std::printf(g_fail ? "FAILED (%d)\n" : "all good\n", g_fail);
     return g_fail ? 1 : 0;

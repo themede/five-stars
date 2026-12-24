@@ -1,4 +1,5 @@
 #include "DevUI.h"
+#include "../core/Lang.h"
 #include "../core/Math.h"
 #include <algorithm>
 #include <cstdarg>
@@ -398,6 +399,8 @@ void DevUI::glyphQuad(const Rect& r, const Glyph& g, const UiColor& c) {
 
 float DevUI::textWidth(UiFont f, const wchar_t* s) const {
     if (!s) return 0.0f;
+    std::wstring room;
+    s = tr(s, room);
     const Face& face = m_face[(int)f];
     float w = 0.0f;
     for (const wchar_t* p = s; *p; ++p) {
@@ -410,6 +413,8 @@ float DevUI::textWidth(UiFont f, const wchar_t* s) const {
 
 void DevUI::drawText(UiFont f, float x, float y, const wchar_t* s, const UiColor& c) {
     if (!s) return;
+    std::wstring room;
+    s = tr(s, room);
     const Face& face = m_face[(int)f];
     // Whole pixels: the glyphs are drawn at the size they were rasterised.
     x = std::floor(x + 0.5f); y = std::floor(y + 0.5f);

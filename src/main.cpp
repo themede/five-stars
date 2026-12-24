@@ -116,7 +116,7 @@
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
-//                -menu <page> (start in the pause menu)
+//                -menu <page> (start in the pause menu)  -lang en|ru
 //                -noscan (flat materials, skip the ambientCG folders)
 //                -clear -cloudy -overcast -fog -rain -storm -snow -blizzard
 //                -nowild -noveg -radio
@@ -137,6 +137,7 @@
 #include <algorithm>
 
 #include "core/Window.h"
+#include "core/Lang.h"
 #include "core/Math.h"
 #include "render/Renderer.h"
 #include "render/Quality.h"
@@ -2339,6 +2340,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // frame asks for any.
     KeyMap& keys = keyMap();
     keys.load(KeyMap::fileName());
+    // What the player picked here, else what the launcher runs in, else Windows.
+    {
+        wchar_t want[8] = {};
+        if (keys.language >= 0) language() = (Lang)keys.language;
+        else if (flagText(L"-lang", want, 8) && want[0]) language() = _wcsicmp(want, L"ru") == 0 ? Lang::Russian : Lang::English;
+        else language() = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_RUSSIAN ? Lang::Russian : Lang::English;
+    }
     PauseMenu pause;
     PauseRequest pauseAsk;
     bool quitAsked = false;
