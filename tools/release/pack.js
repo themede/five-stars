@@ -27,7 +27,9 @@ files.push([path.join(build, "person.exe"), "person.exe"]);
 const spv = path.join(build, "shaders", "spv");
 for (const f of fs.readdirSync(spv)) if (f.endsWith(".spv")) files.push([path.join(spv, f), `shaders/spv/${f}`]);
 const tracked = execFileSync("git", ["-C", root, "ls-files", "-z", "assets"], { maxBuffer: 1 << 26 });
-for (const f of tracked.toString("utf8").split("\0")) if (f) files.push([path.join(root, f), f]);
+// assets/people only feeds the importer tests, and its model is CC BY: it stays out.
+for (const f of tracked.toString("utf8").split("\0"))
+  if (f && !f.startsWith("assets/people/")) files.push([path.join(root, f), f]);
 
 // The C++ runtime goes beside the program: a player's machine may not have it.
 const vs = "C:/Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Redist/MSVC";
@@ -58,6 +60,10 @@ const manifest = {
 };
 fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify(manifest, null, 1));
 fs.rmSync(stage, { recursive: true, force: true });
+// The installer goes out under a name without a version: README.md links to it.
+const setup = path.join(root, "launcher/src-tauri/target/release/bundle/nsis");
+const conf = JSON.parse(fs.readFileSync(path.join(root, "launcher/src-tauri/tauri.conf.json"), "utf8"));
+fs.copyFileSync(path.join(setup, `${conf.productName}_${conf.version}_x64-setup.exe`), path.join(out, "FiveStars-Setup.exe"));
 const mb = (n) => (n / 1e6).toFixed(0) + " MB";
 console.log(`${zipName}: ${list.length} files, ${mb(list.reduce((s, f) => s + f.size, 0))} -> ${mb(z.length)}`);
 console.log(out);

@@ -2810,15 +2810,17 @@ npx tauri build          src-tauri/target/release/five-stars-launcher.exe and an
 
 ```
 build.bat Release package
+cd launcher && npx tauri build && cd ..
 node tools/release/pack.js 0.1.0 "what is new"
 ```
 
-`build_pkg/release/` then holds the zip and `manifest.json` with the hash of every file. Upload
-**both** to a GitHub release: the launcher reads
+`build_pkg/release/` then holds the zip, `manifest.json` with the hash of every file, and the
+installer as `FiveStars-Setup.exe`, the name the download link in the root README.md uses. Upload
+**all three** to a GitHub release, not marked as a pre-release (`latest` skips those): the launcher reads
 `releases/latest/download/manifest.json`. The Files page can point it at any other https
 address or at a `manifest.json` on the disk, and can start a `person.exe` of one's own instead.
 A packaged build (`PM_PACKAGE`) has no source paths in it and runs from its SPIR-V alone. Only
-assets tracked by git are packed.
+assets tracked by git are packed, without `assets/people` (test fixtures, one of them CC BY).
 
 ### What it promises
 
