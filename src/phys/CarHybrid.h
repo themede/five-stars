@@ -35,6 +35,7 @@
 #include <vector>
 #include "CarLattice.h"
 #include "CarSystem.h"
+#include "CarTyres.h"
 #include "World.h"
 #include "../vehicle/Chassis.h"
 #include "../vehicle/VehicleDef.h"
@@ -122,6 +123,7 @@ private:
     void join(PhysWorld& world);         // chassis and lattice are built: the rest
 
     PhysWorld* m_world = nullptr;
+    CarTyres m_tyres;                  // its wheels against kerbs and walls
     std::vector<CarSystem*> m_systems;
     bool  m_awake = false;
     bool  m_wakeAsked = false;

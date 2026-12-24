@@ -38,10 +38,6 @@ CarDims carDims(const ChassisSpec& c, CarKind k) {
 
 namespace {
 
-float groundOf(void* user, float x, float z) {
-    return static_cast<const StaticWorld*>(user)->groundAt(x, z);
-}
-
 // A symmetric 3x3 system M x = b, M given by its rows (= its columns).
 Vec3 solveSym(const Vec3& r0, const Vec3& r1, const Vec3& r2, const Vec3& b) {
     const Vec3 c0 = cross(r1, r2), c1 = cross(r2, r0), c2 = cross(r0, r1);
@@ -100,7 +96,7 @@ void CarHybrid::join(PhysWorld& world) {
     // The lattice meets the world; the chassis keeps the boxes only as the
     // ground under its wheels.
     car.setBodyCollisions(false);
-    car.setGroundHeightFn(groundOf, const_cast<StaticWorld*>(&world.statics()));
+    m_tyres.fit(car, body, lat, world.statics());
     // The hybrid decides when the lattice sleeps: it is still while it is
     // being carried, and would otherwise doze off under a moving car.
     body.canSleep = false;
@@ -156,6 +152,7 @@ void CarHybrid::place(const Vec3& groundPos, float yaw) {
     m_v = Vec3();
     m_w = Vec3();
     body.placeRigid(m_q, m_c, m_rest, m_v, m_w);
+    m_tyres.placed(car, body);
 }
 
 // ---------------------------------------------------------------- switches --
@@ -210,7 +207,7 @@ bool CarHybrid::approaching(float dt) {
             if (W.sphereVsAt(o, s, p, r, m, hit) && into(hit)) return true;
         }
     }
-    return false;
+    return SoftContacts::tyreClosing(body, W, m_cand, dt);
 }
 
 // ------------------------------------------------------------------ steps --
@@ -220,7 +217,9 @@ void CarHybrid::beforeStep(float dt) {
     if (!m_awake && (m_wakeAsked || body.awake() || approaching(dt))) wake();
     m_wakeAsked = false;
     car.setExternalBody(m_awake);
+    m_tyres.look(car, dt);
     car.update(dt, input);
+    if (m_tyres.step(car, body, m_awake, dt)) m_wakeAsked = true;
     input.shiftUp = input.shiftDown = false;
     input.starter = false;
     input.gearRequest = kGearKeep;

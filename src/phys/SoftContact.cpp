@@ -580,7 +580,7 @@ bool SoftContacts::closing(const SoftBody& a, const RigidSet& rs, int group, flo
             Vec3 pa, pb, n;
             float dist = 0.0f;
             if (!between(W, W.c, K, pa, pb, n, dist)) return true;
-            if (near2(dist, a.v[(size_t)ty.out] - rb.pointVel(pb + o), -n, dt)) return true;
+            if (n.y < 1.0f - kClimb && near2(dist, a.v[(size_t)ty.out] - rb.pointVel(pb + o), -n, dt)) return true;
         }
         // Nodes with no skin on them (an engine block, a bare cube).
         for (int i = 0; i < a.nodeCount(); ++i) {
@@ -595,18 +595,19 @@ bool SoftContacts::closing(const SoftBody& a, const RigidSet& rs, int group, flo
     return false;
 }
 
-bool SoftContacts::tyreClosing(const SoftBody& b, const StaticWorld& world, std::vector<int>& cand, float dt) {
+bool SoftContacts::tyreClosing(const SoftBody& b, const StaticWorld& world, const std::vector<int>& cand, float dt) {
     for (const SoftTyre& t : b.tyres) {
         if (!tyreLive(b, t)) continue;
         const Vec3& v = b.v[(size_t)t.out];
         const Core W = tyreCore(t, b.x[(size_t)t.in], b.x[(size_t)t.out]);
-        const Vec3 r(t.radius + kPad + length(v) * dt * 2.0f);
-        cand.clear();
-        world.query(b.origin + W.c - r, b.origin + W.c + r, cand);
+        const Vec3 r(t.radius + t.halfWidth + kPad + length(v) * dt * 2.0f);
+        const Vec3 lo = b.origin + W.c - r, hi = b.origin + W.c + r;
         for (int s : cand) {
+            const StaticShape& sh = world.shape(s);
+            if (apart(lo, hi, sh.lo, sh.hi)) continue;
             Vec3 pa, pb, n;
             float dist = 0.0f;
-            if (!between(W, W.c, coreOf(world.shape(s), b.origin), pa, pb, n, dist)) return true;
+            if (!between(W, W.c, coreOf(sh, b.origin), pa, pb, n, dist)) return true;
             if (n.y < 1.0f - kClimb && near2(dist, v, -n, dt)) return true;
         }
     }
@@ -938,7 +939,7 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
             const Core W = tyreCore(ty, in, out);
             Vec3 pa, pb, n;
             float dist = 0.0f;
-            if (!between(W, W.c, K, pa, pb, n, dist) || dist >= 0.0f) continue;
+            if (!between(W, W.c, K, pa, pb, n, dist) || dist >= 0.0f || n.y > 1.0f - kClimb) continue;
             const Vec3 at = pb + n * K.round;
             const bool tread = std::fabs(dot(n, W.d)) < 0.7f;
             took(rb, press(tyreGrip(va, ty, in, out, at), bodyGrip(rb, at), n, -dist, std::sqrt(a.friction * rb.friction), h,

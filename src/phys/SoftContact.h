@@ -56,8 +56,9 @@ public:
     // half a metre away does not.
     bool closing(const SoftBody& a, const SoftBody& b, float dt);
     bool closing(const SoftBody& a, const RigidSet& rs, int group, float dt);
-    // A tyre moving into something standing that it cannot climb.
-    static bool tyreClosing(const SoftBody& b, const StaticWorld& world, std::vector<int>& cand, float dt);
+    // A tyre moving into something standing that it cannot climb. `cand`: the
+    // shapes near the body.
+    static bool tyreClosing(const SoftBody& b, const StaticWorld& world, const std::vector<int>& cand, float dt);
 
     // ---- one island, one thread --------------------------------------------
     // After beginStep: what could touch this outer step.
@@ -72,7 +73,7 @@ public:
     int  pairCount() const { return (int)m_pairs.size(); }
 
     // A wheel climbs a step up to this share of its radius (the chassis' springs
-    // do it, TyreGround.h); anything higher stops it.
+    // do it, CarTyres.h); anything higher stops it.
     static constexpr float kClimb = 0.65f;
 
 private:
