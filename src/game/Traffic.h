@@ -112,6 +112,7 @@ struct TrafficCar {
     // ---- motion -------------------------------------------------------------
     Vec3  pos;                  // centre of mass, world
     float yaw = 0.0f;
+    float pitch = 0.0f;         // nose up, radians: a ramp's slope
     float speed = 0.0f;         // along the path, m/s
     float accel = 0.0f;
     float lateral = 0.0f;       // offset from the lane centre, m
@@ -134,6 +135,7 @@ struct TrafficCar {
 
     // ---- the driver ---------------------------------------------------------
     float desiredSpeed = 14.0f;
+    float temper = 1.0f;        // that, as a share of the limit where they started
     float aggression = 0.5f;    // 0 = timid, 1 = tailgates and takes gaps
     bool  reckless = false;     // runs a yellow it should have stopped for
     float reaction = 0.6f;      // seconds between the road changing and this
@@ -174,6 +176,11 @@ struct TrafficSettings {
     float despawn   = 170.0f;   // gone at any angle past this
     float behind    = 90.0f;    // ... or this, once it is out of the view cone
     float viewCos   = 0.40f;    // what counts as "in front of the camera"
+    float popDist   = 90.0f;    // a car may appear in view from here out
+    // On a highway a driver plans further ahead and moves over more slowly.
+    float fastLook  = 170.0f;   // m of road scanned for the car in front
+    float fastPlan  = 420.0f;   // m before the exit at which they pick it
+    float fastChangeTime = 2.6f;
 
     // The car following model (IDM).
     float minGap    = 2.4f;     // bumper to bumper at a standstill, m
@@ -288,7 +295,9 @@ public:
                  CarKind kind, const Vec3& pos, float yaw, float steer,
                  float wheelSpin, const Vec3& paint,
                  float brakeLight = 0.0f, float damage = 0.0f,
-                 float clock = 0.0f, float blinker = 0.0f) const;
+                 float clock = 0.0f, float blinker = 0.0f, float pitch = 0.0f) const;
+    // How far away the last car is drawn.
+    float drawFar = 180.0f;
     // Headlights and tail lights, for once the sun is down. `dim` is the same
     // 0..1 the street lamps come up with, and the budget is shared with them -
     // only the few nearest cars get a real light, the rest stay emissive.
@@ -321,6 +330,9 @@ private:
     void  driveWreck(int i, float dt);   // a free body sliding to a stop
     float groundAt(float x, float z) const;
     Vec3  groundNormal(float x, float z) const;
+    float changeTime(const TrafficCar& c) const {
+        return m_net->fast(c.lane) ? cfg.fastChangeTime : cfg.changeTime;
+    }
     void  collide();                     // traffic against traffic, and the world
     void  collideBox(int i, const TrafficObstacle& o);   // ... a car that is not ours
     // Is the junction clear of anything whose path crosses mine? This is what a

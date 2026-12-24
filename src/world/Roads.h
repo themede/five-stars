@@ -31,6 +31,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <string>
 #include <vector>
 #include "../core/Math.h"
 #include "../render/Renderer.h"
@@ -43,6 +44,27 @@ constexpr int kMaxLegs = 6;        // roads meeting at one junction
 // driver has to decide in, and the reason some of them get it wrong.
 enum class Light : int { Green = 0, Yellow, Red };
 
+// What a road is for. Streets and avenues are flat and meet at junctions with
+// crossings; a highway and its ramps have a height, a shape, no pavements, and
+// meet each other at nodes nobody stops at.
+enum class RoadClass : int { Street = 0, Avenue, Highway, Ramp };
+
+// The centre line of a road that is not a straight flat line: evenly spaced
+// points with the right vector at each, so an offset lane, the deck under it and
+// the paint on it are all the same mitred strip and none of them has a seam.
+struct RoadShape {
+    std::vector<Vec3> p;           // y is the road surface
+    std::vector<Vec3> right;       // unit, in the ground plane
+    float step = 1.0f;             // metres in the ground plane between points
+    float length = 0.0f;
+
+    Vec3 at(float s, float offset) const;
+    Vec3 tangent(float s) const;   // unit, in the ground plane
+    float grade(float s) const;    // rise per metre
+    // Resamples `line` evenly (about `want` metres apart).
+    static RoadShape make(const std::vector<Vec3>& line, float want = 5.0f);
+};
+
 // A junction, or just a point where the road bends. `radius` is how far back
 // from the centre the lanes stop - the asphalt inside it belongs to every leg,
 // which is why the stop line is there and not at the node itself.
@@ -53,6 +75,8 @@ struct RoadNode {
     float radius = 6.0f;
     bool  signalled = false;
     float phase = 0.0f;            // seconds into the cycle this one starts at
+    bool  freeFlow = false;        // only highway and ramps meet here: no lights,
+                                   // no crossings, nobody gives way at a line
 };
 
 // One road. lanes[0] run a -> b, lanes[1] run b -> a; either may be zero for a
@@ -62,6 +86,11 @@ struct RoadLink {
     int   lanes[2] = { 1, 1 };
     float laneWidth = 3.5f;
     float speed     = 14.0f;       // limit, m/s
+    float median    = 0.0f;        // strip between the two directions, metres
+    RoadClass cls   = RoadClass::Street;
+    int   shape     = -1;          // RoadNet::shape(), or -1 for straight and flat
+    int   name      = -1;          // RoadNet::streetName(), or -1
+    bool  fast() const { return cls == RoadClass::Highway || cls == RoadClass::Ramp; }
 
     // derived by finish()
     Vec3  dir   = Vec3(0, 0, 1);   // unit, a -> b
@@ -71,7 +100,7 @@ struct RoadLink {
     int   laneBase = 0;            // first lane id, for per-lane bookkeeping
 
     int   laneCount() const { return lanes[0] + lanes[1]; }
-    float halfWidth() const { return 0.5f * (float)laneCount() * laneWidth; }
+    float halfWidth() const { return 0.5f * (float)laneCount() * laneWidth + 0.5f * median; }
     // Signed offset from the centre in the direction's right vector. With
     // one-way traffic the lanes occupy the full width of the asphalt.
     float laneOffset(int dirIndex, int lane) const {
@@ -133,6 +162,18 @@ public:
     // Returns the link id. A one way street is a link with no lanes coming back.
     int  addLink(int a, int b, int lanesAB = 1, int lanesBA = 1,
                  float laneWidth = 3.5f, float speed = 14.0f);
+    // A node that keeps its height: a highway's.
+    int  addNodeAt(const Vec3& pos);
+    // A road along `line`, whose points carry the height of the surface. It runs
+    // from a to b, but its ends need not touch the nodes: a ramp joins a highway
+    // beside the centre line, not on it.
+    int  addShapedLink(int a, int b, const std::vector<Vec3>& line, RoadClass cls,
+                       int lanesAB, int lanesBA, float laneWidth, float speed,
+                       float median = 0.0f);
+    void setClass(int linkId, RoadClass c) { m_links[linkId].cls = c; }
+    void setMedian(int linkId, float m) { m_links[linkId].median = m; }
+    int  addName(const std::string& n) { m_names.push_back(n); return (int)m_names.size() - 1; }
+    void setName(int linkId, int nameId) { m_links[linkId].name = nameId; }
     // Derives every cached number: directions, lengths, junction radii, lane
     // ids and which junctions get lights. Call once the graph is complete.
     void finish(uint32_t seed = 0x120AD5u);
@@ -156,6 +197,19 @@ public:
     int laneCount() const { return m_laneCount; }
     const RoadNode& node(int i) const { return m_nodes[i]; }
     const RoadLink& link(int i) const { return m_links[i]; }
+    const RoadShape& shape(int i) const { return m_shapes[i]; }
+    int nameCount() const { return (int)m_names.size(); }
+    const char* streetName(int linkId) const {
+        const int n = m_links[linkId].name;
+        return (n >= 0) ? m_names[n].c_str() : "";
+    }
+    // Links whose box comes within `radius` of p. Uses a grid on a large net.
+    void linksNear(const Vec3& p, float radius, std::vector<int>& out) const;
+    // The road under or nearest to p, within `reach` of its edge; -1 if none.
+    // Of two roads one above the other it is the one nearest p.y.
+    int  nearestLink(const Vec3& p, float reach) const;
+    // Metres along the centre line and to the right of it, for a point near it.
+    void project(int linkId, const Vec3& p, float& s, float& side) const;
 
     // ---- lanes ------------------------------------------------------------
     int   laneId(const LaneRef& r) const;
@@ -165,6 +219,11 @@ public:
     float laneSpeed(const LaneRef& r) const { return m_links[r.link].speed; }
     Vec3  laneDir(const LaneRef& r) const;               // unit, way of travel
     Vec3  laneRight(const LaneRef& r) const;             // right of travel
+    // The same two where the road is `s` metres in: only a shaped road differs.
+    Vec3  laneDirAt(const LaneRef& r, float s) const;
+    Vec3  laneRightAt(const LaneRef& r, float s) const;
+    float laneGrade(const LaneRef& r, float s) const;    // rise per metre of travel
+    bool  fast(const LaneRef& r) const { return m_links[r.link].fast(); }
     Vec3  lanePoint(const LaneRef& r, float s) const;    // centre of the lane
     PathSpan laneSpan(const LaneRef& r) const;
     int   nodeAhead(const LaneRef& r) const;             // junction it runs into
@@ -206,6 +265,8 @@ public:
     void setAsphaltSurface(const SurfaceTexture* s) { m_asphaltSurf = s; }
     void setSidewalkSurface(const SurfaceTexture* s) { m_sidewalkSurf = s; }
     void draw(Renderer& r, bool shadowPass) const;
+    // Signals past `radius` of `p` are not drawn. 0 draws them all.
+    void setSignalView(const Vec3& p, float radius) { m_viewP = p; m_viewR = radius; }
     // The light heads themselves, lit by what they are showing. Drawn apart from
     // the asphalt because each one carries its own emissive material.
     void drawSignals(Renderer& r, bool shadowPass) const;
@@ -216,6 +277,20 @@ public:
 private:
     int   axisGroup(int linkId) const;   // 0 = mostly x, 1 = mostly z
     float junctionRadius(int nodeId) const;
+    void  buildGridIndex();
+    int   gridCell(float x, float z) const;
+    // At a node only highways and ramps meet at: which lane of `out` a car in
+    // `in` runs into, or -1 when it cannot go there.
+    int   freeFlowLane(const LaneRef& in, int outLink, int outDir) const;
+
+    std::vector<RoadShape> m_shapes;
+    std::vector<std::string> m_names;
+    // Links by 64 m cell, only for a net too large to scan.
+    std::vector<std::vector<int>> m_grid;
+    float m_gx = 0.0f, m_gz = 0.0f;
+    int   m_gw = 0, m_gh = 0;
+    Vec3  m_viewP;
+    float m_viewR = 0.0f;
 
     std::vector<RoadNode> m_nodes;
     std::vector<RoadLink> m_links;

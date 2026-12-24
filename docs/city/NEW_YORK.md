@@ -1,0 +1,102 @@
+# The New York district
+
+A large district of the New York analogue: `person.exe -newyork`. Real layout
+rules and architecture, invented names on every shop and sign, nothing taken from
+a game set in New York. The layout is written by hand; no map data was downloaded.
+
+## What was there, and why the size is what it is
+
+| | Village | Times Square | New York |
+|---|---|---|---|
+| extent, m | 224 x 136 | 264 x 468 | 1230 x 1920 of blocks, 2.0 x 1.9 km with the river and bridge |
+| roads | 9 streets | 1 avenue pair, 14 streets | 6 avenues, 24 streets, 2 highways |
+| highest thing driven on | 0 m | 0 m | 15 m deck, over a 7 m deck, over a street |
+
+Block sizes are Manhattan's own: avenues about 270 m apart, streets 80 m. A
+smaller grid is what made the old map feel like a set: nothing was ever far away.
+Two things bounded the size. The world draws everything it has every frame, so
+nothing that large could be one mesh; and the camera's far plane was 400 m. Both
+are changed below. How big the *open world* should be is still the user's "5-10",
+meaning unknown, so every budget is a number in `NewYorkSettings`.
+
+## Layout
+
+x runs east, z runs north. West edge x = -600, river from x = 765.
+
+* **Avenues** (x): Tenth -600, Eighth -330, Fifth -60, Madison 200, Third 430, First 630.
+* **Streets** (z): every 80 m from -960 to 960, except where the crosstown
+  highway takes a 160 m strip at z = 240. Every fourth or so is a wide one.
+* **River Drive**, north to south at x = 705: rises from the street at the south
+  end, 7 m up on steel, three interchanges, comes down again at the north end.
+* **Crosstown Expressway**, west to east at z = 240: rises from Tenth Avenue,
+  crosses every avenue 7 m up, two interchanges, climbs to 15 m, passes over
+  River Drive and becomes the **Kings Bridge**: a suspension bridge to a rock in
+  the river with a toll plaza, where the road turns round. No road in the district
+  is a dead end, so nobody ever has to make a U-turn on a deck.
+
+### Elements chosen
+
+| Element | Why it is here |
+|---|---|
+| Elevated expressway on steel bents | the physics has suspension, tyres and lids to drive under; a stacked road shows them all |
+| Suspension bridge with two towers | the one silhouette that says New York from any street |
+| Ramps at 5-6 % | long enough to feel, inside what the car's height query follows |
+| Brownstones with stoops, tenements with fire escapes and water towers | already in `CityRender`, tested, and climbable |
+| Setback towers in the middle, low rows at the edges | the 1916 zoning profile; gives a skyline to steer by |
+| Waterfront: bulkhead, promenade, park | the swimming and the sea already work |
+| A park four blocks long | open ground, trees, somewhere without cars |
+
+## Road hierarchy
+
+| Class | Lanes each way | Limit | Notes |
+|---|---|---|---|
+| Street | 1 | 11 m/s | parking lane's width of asphalt either side |
+| Avenue and wide street | 2 | 14 m/s | signalled where it meets anything |
+| Highway | 2, and 3 between an on ramp and the next off ramp | 23 m/s | median barrier, no crossings, no lights |
+| Ramp | 1, one way | 14 m/s | ends at a signalled junction |
+
+The third lane always starts at an on ramp and always ends at an off ramp. A car
+that fails to merge leaves the highway, so there is no lane that runs out.
+
+## Height
+
+Everything used to ask one question: how high is the ground at (x, z). A bridge
+has two answers. `Decks` keeps the highways as strips of quads and answers a
+different one: the highest road at (x, z) *that is not above me*. Each body asks
+with its own height (`GroundProbe`), so the player's car, the player and a wreck
+can be on three levels at the same place. Everything that asks the old question
+still gets the ground, which is why the old districts do not change.
+
+Clear height under a deck is 5.5 m or more. Parapets for the car are solved
+against the curve of the road itself, not against boxes, so there is no joint
+between two boxes for a bumper to catch on.
+
+## Streaming and budgets
+
+* The district is cut into blocks. Every block has a **far** mesh, always loaded:
+  walls and plain windows. Blocks near the camera also have a **near** mesh with
+  the full facades, stoops, fire escapes and shop fronts, built on a worker thread.
+* Blocks outside the view are not drawn; shadows take the near ones only.
+* Collision boxes live in a fixed pool filled from the blocks around the player.
+* Traffic and people appear and disappear around the player as they did before;
+  the ring is wider because a highway is seen from further away.
+
+## What changes in existing modules
+
+| Module | Change |
+|---|---|
+| `Roads` | node heights, shaped links, classes, free-flow nodes, lane mapping, a grid |
+| `Traffic` | highway behaviour, height, a deck query for wrecks |
+| `Sidewalks`, `RoadsRender` | skip highways; look roads up in the grid |
+| `Save` | optional `district` line; old files still load |
+| `Minimap`, `Hud` | scale, road classes, street names |
+| new `Highway`, `NewYork`, `NewYorkRender`, `CityMap` | the rest |
+
+## Stages
+
+1. Slice: one highway, ramps, a few blocks, traffic on it.
+2. The map screen, the minimap and the HUD.
+3. The whole district, the bridge, landmarks, the park.
+4. Tests and measurements.
+
+Results are at the end of this file.

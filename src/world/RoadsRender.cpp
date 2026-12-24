@@ -110,6 +110,7 @@ bool RoadNet::createMeshes(Renderer& r) {
 
     // ---- the surface --------------------------------------------------------
     for (const RoadLink& L : m_links) {
+        if (L.fast()) continue;                  // HighwayRender builds those
         const Vec3 a = m_nodes[L.a].pos, b = m_nodes[L.b].pos;
         const Vec3 side = L.right * L.halfWidth();
         const Vec3 a0(a.x, kRoadY, a.z), b0(b.x, kRoadY, b.z);
@@ -130,6 +131,7 @@ bool RoadNet::createMeshes(Renderer& r) {
     // A patch over every junction, so the corners of a crossing are filled in and
     // a bend does not show the grass through the inside of it.
     for (const RoadNode& N : m_nodes) {
+        if (N.freeFlow) continue;
         float half = N.radius;
         for (int i = 0; i < N.legs; ++i) half = std::max(half, m_links[N.leg[i]].halfWidth());
         const Vec3 c(N.pos.x, kRoadY, N.pos.z);
@@ -140,6 +142,7 @@ bool RoadNet::createMeshes(Renderer& r) {
     // ---- the paint ----------------------------------------------------------
     for (int li = 0; li < (int)m_links.size(); ++li) {
         const RoadLink& L = m_links[li];
+        if (L.fast()) continue;
         const Vec3 from = m_nodes[L.a].pos + L.dir * L.trim[0];
         const Vec3 to   = m_nodes[L.b].pos - L.dir * L.trim[1];
 
@@ -264,6 +267,7 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
     if (!shadowPass) r.setSurface(nullptr);
 
     for (const SignalHead& h : m_heads) {
+        if (m_viewR > 0.0f && lengthXZ(h.pos - m_viewP) > m_viewR) continue;
         if (!shadowPass) {
             Material m;
             m.roughness = 0.55f;
@@ -271,7 +275,8 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
             r.setMaterial(m);
         }
         const RoadLink& link=m_links[h.link];
-        const Vec3 facing=link.a==h.node ? link.dir : -link.dir;
+        const LaneRef in{h.link, link.a==h.node ? 1 : 0, 0};
+        const Vec3 facing=-laneDirAt(in, laneLength(in));
         const Quat rotation=Quat::rotY(std::atan2(facing.x,facing.z));
         r.drawStatic(m_poleMesh,matFromQuatPos(rotation,h.pos),Vec3(1),shadowPass);
 

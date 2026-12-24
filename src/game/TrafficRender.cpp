@@ -138,21 +138,21 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
                       CarKind kind, const Vec3& pos, float yaw, float steer,
                       float wheelSpin, const Vec3& paint,
                       float brakeLight, float damage,
-                      float clock, float blinker) const {
+                      float clock, float blinker, float pitch) const {
     const int ki = (int)kind;
     if (ki < 0 || ki >= (int)CarKind::Count) return;
     const KindMesh& km = m_mesh[ki];
     if (km.body.indexCount == 0) return;
 
     const float dist = lengthXZ(pos - viewPos);
-    if (dist > 180.0f) return;
+    if (dist > drawFar) return;
     if (shadowPass && dist > 55.0f) return;
 
     const float lean = damage * 0.12f;
     const bool wrecked = damage > 0.55f;
     const Quat rot = Quat::rotY(yaw) *
-                     (wrecked ? Quat::rotZ(lean) * Quat::rotX(-lean * 0.5f)
-                              : Quat::identity());
+                     (wrecked ? Quat::rotZ(lean) * Quat::rotX(-lean * 0.5f - pitch)
+                              : Quat::rotX(-pitch));
     const Mat4 body = matFromQuatPos(rot, pos);
 
     if (!shadowPass) {
@@ -245,7 +245,7 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
 void Traffic::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
     for (const TrafficCar& c : m_cars) {
         drawCar(r, shadowPass, viewPos, c.kind, c.pos, c.yaw, c.steer,
-                c.wheelSpin, c.paint, c.brakeLight, c.damage, c.clock, c.blinker);
+                c.wheelSpin, c.paint, c.brakeLight, c.damage, c.clock, c.blinker, c.pitch);
     }
 }
 
