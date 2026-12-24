@@ -66,14 +66,14 @@ struct Leaf {
         return best;
     }
 };
-inline Leaf leaf(float x, float y, int kind, float size, Rng& rng) {
+// `t` 0..1 picks how far the leaf has turned.
+inline Leaf leaf(float x, float y, int kind, float size, float t, Rng& rng) {
     Leaf f; f.x = x; f.y = y; f.kind = kind; f.R = size*.62f; f.reach = f.R*1.55f; f.id = 0;
     float a = rng()*2*kPi; f.cs = std::cos(a); f.sn = std::sin(a);
     auto lobe = [&](int i, float ang, float len, float wid) { ang += rng.in(-.09f, .09f); f.ax[i] = std::sin(ang); f.ay[i] = std::cos(ang); f.len[i] = len*rng.in(.92f, 1.06f); f.wid[i] = wid*rng.in(.9f, 1.1f); };
     if (kind == 0) { f.n = 5; lobe(0, 0, 1.62f, .40f); lobe(1, .78f, 1.32f, .33f); lobe(2, -.78f, 1.32f, .33f); lobe(3, 1.52f, .82f, .23f); lobe(4, -1.52f, .82f, .23f); }
     else if (kind == 1) { f.n = 1; lobe(0, 0, 1.70f, .30f); }
     else { f.n = 1; lobe(0, 0, 1.60f, kind == 2 ? .36f : .3f); }
-    float t = rng();
     Vec3 brown = lerp(Vec3(.415f, .315f, .222f), Vec3(.590f, .475f, .345f), rng());
     Vec3 yellow = lerp(Vec3(.640f, .540f, .325f), Vec3(.590f, .535f, .345f), rng());
     f.c = t < .72f ? brown : t < .87f ? lerp(yellow, brown, rng.in(.05f, .60f)) : t < .95f ? Vec3(.470f, .335f, .240f)*rng.in(.85f, 1.15f) : lerp(yellow, Vec3(.445f, .445f, .300f), rng.in(.3f, .8f));
@@ -87,7 +87,10 @@ inline void leavesTile(Swatch& sw, int seed) {
     Earth e; e.dark = Vec3(.315f, .265f, .205f); e.pale = Vec3(.500f, .435f, .350f); e.twigs = 1.6f; e.stones = .7f; earth(sw, seed, e);
     std::vector<Leaf> all; Rng rng(seed, 81);
     auto drop = [&](int n, int kind, float s0, float s1, float gap) {
-        for (const Place& p : pack(L, sizes(n, s0*.5f, s1*.5f, 1.f, rng), gap, 10, rng)) all.push_back(leaf(p.x, p.y, kind, p.r*2, rng));
+        std::vector<Place> at = pack(L, sizes(n, s0*.5f, s1*.5f, 1.f, rng), gap, 10, rng); std::vector<Seat> seats;
+        for (const Place& p : at) seats.push_back({ p.x, p.y, p.r*p.r });
+        std::vector<float> t = deal(seats, L, .7f, rng);
+        for (size_t i = 0; i < at.size(); ++i) all.push_back(leaf(at[i].x, at[i].y, kind, at[i].r*2, t[i], rng));
     };
     // Old crumbs first, then the big leaves of plane trees, small ones on top.
     drop(420, 2, .020f, .036f, 1.2f); drop(105, 0, .070f, .150f, .72f); drop(60, 1, .075f, .125f, 1.0f);
@@ -101,8 +104,8 @@ inline void leavesTile(Swatch& sw, int seed) {
         if (d <= 0) return;
         float r2 = (dx*dx + dy*dy)/sq(f.R), cx = dx*f.cs + dy*f.sn;
         float c = noise2(u*cr, v*cr, cr, cr, seed + 20 + f.id%13), g = noise2(u*fine, v*fine, fine, fine, seed + 3);
-        float small = f.R/.045f, rib = sst(.035f, .004f, vein);
-        float h = f.lift + f.curl*r2*(.5f + .5f*c)*.45f + f.fold*std::fabs(cx)/f.R*.45f + .0017f*small*c*sst(0.f, .3f, d) - .0004f*rib*small;
+        float bulk = f.R/.045f, rib = sst(.035f, .004f, vein);
+        float h = f.lift + f.curl*r2*(.5f + .5f*c)*.45f + f.fold*std::fabs(cx)/f.R*.45f + .0017f*bulk*c*sst(0.f, .3f, d) - .0004f*rib*bulk;
         h = lerpf(std::min(h, q.h + .0011f), h, sst(0.f, .16f, d));        // the rim comes down to what it lies on
         q.h = std::max(q.h + .0003f, h);
         float dry = sst(.22f, .0f, d + .07f*n), spot = sst(.40f, .75f, n + .5f*g)*f.spots;

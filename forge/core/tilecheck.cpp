@@ -1,0 +1,447 @@
+// tilecheck.cpp - see tilecheck.h.
+#include "tilecheck.h"
+#include <complex>
+
+namespace {
+
+float toLinear(float s) { return s <= .04045f ? s / 12.92f : std::pow((s + .055f) / 1.055f, 2.4f); }
+float toSrgb(float l) { return l <= .0031308f ? l * 12.92f : 1.055f * std::pow(l, 1 / 2.4f) - .055f; }
+const float* linearTable() {
+    static float t[256];
+    static const bool made = [] { for (int i = 0; i < 256; ++i) t[i] = toLinear(i / 255.f); return true; }();
+    (void)made;
+    return t;
+}
+float luminance(const Vec3& c) { return .2126f * c.x + .7152f * c.y + .0722f * c.z; }
+
+// CIE Lab: equal steps look about equally strong, 1 is just visible side by side.
+Vec3 lab(const Vec3& c) {
+    auto f = [](float t) { return t > .008856f ? std::cbrt(t) : 7.787f * t + 16 / 116.f; };
+    const float x = f((.4124f * c.x + .3576f * c.y + .1805f * c.z) / .9505f);
+    const float y = f(luminance(c));
+    const float z = f((.0193f * c.x + .1192f * c.y + .9505f * c.z) / 1.089f);
+    return Vec3(116 * y - 16, 500 * (x - y), 200 * (y - z));
+}
+
+// A square periodic picture of vectors; halving averages 2x2.
+struct Plane {
+    int n = 0;
+    std::vector<Vec3> v;
+    explicit Plane(int N = 0) : n(N), v((size_t)N * N) {}
+    const Vec3& at(int x, int y) const { return v[(size_t)(y & (n - 1)) * n + (x & (n - 1))]; }
+    Vec3& at(int x, int y) { return v[(size_t)(y & (n - 1)) * n + (x & (n - 1))]; }
+};
+Plane halved(const Plane& p) {
+    Plane o(p.n / 2);
+    forge::parallelFor(o.n, [&](int y) {
+        for (int x = 0; x < o.n; ++x) o.at(x, y) = (p.at(2*x, 2*y) + p.at(2*x+1, 2*y) + p.at(2*x, 2*y+1) + p.at(2*x+1, 2*y+1)) * .25f;
+    });
+    return o;
+}
+Plane inLab(Plane p) { for (Vec3& c : p.v) c = lab(c); return p; }
+Vec3 meanOf(const Plane& p) { Vec3 s(0,0,0); for (const Vec3& c : p.v) s = s + c; return s * (1.f / p.v.size()); }
+float spread(const Plane& p) {      // rms distance from the mean
+    const Vec3 m = meanOf(p);
+    double s = 0;
+    for (const Vec3& c : p.v) s += dot(c - m, c - m);
+    return (float)std::sqrt(s / p.v.size());
+}
+float bandBetween(const Plane& fine, const Plane& coarse) {    // rms of what halving takes away
+    double s = 0;
+    for (int y = 0; y < fine.n; ++y) for (int x = 0; x < fine.n; ++x) { const Vec3 d = fine.at(x, y) - coarse.at(x / 2, y / 2); s += dot(d, d); }
+    return (float)std::sqrt(s / fine.v.size());
+}
+float quantile(std::vector<float>& v, double f) {
+    if (v.empty()) return 0;
+    const size_t k = std::min(v.size() - 1, (size_t)(f * (v.size() - 1) + .5));
+    std::nth_element(v.begin(), v.begin() + k, v.end());
+    return v[k];
+}
+
+Plane colourPlane(const Image& c) {
+    const float* L = linearTable();
+    Plane p(c.w);
+    forge::parallelFor(c.h, [&](int y) { for (int x = 0; x < c.w; ++x) { const uint8_t* q = c.at(x, y); p.at(x, y) = Vec3(L[q[0]], L[q[1]], L[q[2]]); } });
+    return p;
+}
+const Vec3 kPreviewLight(-.65f, -.55f, .62f);
+Vec3 normalAt(const Image& m, int x, int y) { const uint8_t* n = m.at(x, y); return Vec3(n[0], n[1], n[2]) * (2.f / 255) - Vec3(1, 1, 1); }
+// What the eye gets: colour, shaded by relief and occlusion, linear light.
+Plane litPlane(const TileMaps& m) {
+    const Vec3 light = normalize(kPreviewLight);
+    Plane p = colourPlane(m.color);
+    forge::parallelFor(p.n, [&](int y) { for (int x = 0; x < p.n; ++x)
+        p.at(x, y) = p.at(x, y) * ((.32f + 1.15f * std::max(0.f, dot(normalAt(m.normal, x, y), light))) * m.occlusion.at(x, y)[0] / 255.f); });
+    return p;
+}
+
+// ------------------------------------------------------------------ seam ---
+// For every line between two columns (then rows) the jump across it, averaged
+// over runs of 1/64 of the tile and divided by how lively the texture is right
+// beside it. The wrap is one of those lines. It must not stand out: FAIL when
+// it is well above the liveliest one line in a hundred and nothing inside looks
+// like it (the edges of joints and frames do, and come more than once).
+struct SeamResult { float ratio = 0, jump = 0; const char* where = ""; bool alone = false; };
+SeamResult seamOf(const Image& im, int channel, const char* label) {
+    SeamResult worst;
+    const int n = im.w, seg = std::max(4, n / 64), segs = n / seg, reach = 5;
+    static thread_local char names[8][32];
+    for (int axis = 0; axis < 2; ++axis) {
+        std::vector<float> mean((size_t)n * segs);      // mean step across line x (between x-1 and x) per run
+        forge::parallelFor(n, [&](int x) {
+            for (int s = 0; s < segs; ++s) {
+                int sum = 0;
+                for (int k = s * seg; k < (s + 1) * seg; ++k) {
+                    const int a = (x + n - 1) % n;
+                    sum += axis ? (int)im.at(k, x)[channel] - im.at(k, a)[channel] : (int)im.at(x, k)[channel] - im.at(a, k)[channel];
+                }
+                mean[(size_t)x * segs + s] = sum / (float)seg;
+            }
+        });
+        std::vector<float> score(n), jump(n);
+        for (int x = 0; x < n; ++x) {
+            double s2 = 0, j2 = 0;
+            for (int s = 0; s < segs; ++s) {
+                auto step = [&](int k) { return mean[(size_t)((x + k + n) % n) * segs + s]; };
+                float around = 0;
+                for (int k = 1; k <= reach; ++k) around += step(k) * step(k) + step(-k) * step(-k);
+                const float j = step(0) - .5f * (step(1) + step(-1));
+                const float r = std::min(20.f, std::fabs(j) / (std::sqrt(around / (2 * reach)) + .5f));
+                s2 += r * r;
+                j2 += j * j;
+            }
+            score[x] = (float)std::sqrt(s2 / segs);
+            jump[x] = (float)std::sqrt(j2 / segs);
+        }
+        std::vector<float> inside;
+        for (int x = reach + 1; x < n - reach; ++x) inside.push_back(score[x]);
+        std::vector<float> sorted = inside;
+        const float ref = std::max(.2f, quantile(sorted, .99));
+        const float ratio = score[0] / ref;
+        int alike = 0;                                  // places inside that jump about as hard
+        for (int x = reach + 1, last = -100; x < n - reach; ++x) if (score[x] >= .8f * score[0] && jump[x] >= .7f * jump[0] && x - last > 8) { ++alike; last = x; }
+        if (ratio > worst.ratio) {
+            static std::atomic<int> turn{ 0 };
+            char* name = names[turn++ & 7];
+            snprintf(name, 32, "%s, %s edge", label, axis ? "top/bottom" : "left/right");
+            worst.ratio = ratio; worst.jump = jump[0]; worst.where = name; worst.alone = alike < 2;
+        }
+    }
+    return worst;
+}
+void checkSeam(Report& r, const TileMaps& m, TileFindings& f) {
+    Image grey(m.color.w, m.color.h, 1);
+    for (size_t i = 0; i < grey.px.size(); ++i) grey.px[i] = (uint8_t)((54 * m.color.px[i*3] + 183 * m.color.px[i*3+1] + 19 * m.color.px[i*3+2]) >> 8);
+    SeamResult w;
+    // A joint that runs along the edge is a strong line with doubles inside: it
+    // counts as no more than they do.
+    auto weight = [](const SeamResult& s) { return s.alone && s.jump > .8f ? s.ratio : std::min(1.f, s.ratio); };
+    for (const SeamResult& s : { seamOf(grey, 0, "colour"), seamOf(m.normal, 0, "relief"), seamOf(m.normal, 1, "relief"), seamOf(m.roughness, 0, "roughness") })
+        if (weight(s) > weight(w) || !*w.where) w = s;
+    f.seam = weight(w);
+    // Under 0.8 of 255 nobody sees a line, however even the texture is.
+    r.add("seam", f.seam > 1.6f ? kFail : f.seam > 1.2f ? kWarn : kOk, "%.2f of the liveliest lines inside (warn 1.2, FAIL 1.6), jump %.1f of 255 in %s%s", f.seam, w.jump, w.where,
+          w.ratio > 1.2f && !w.alone ? ", a joint like others inside" : "");
+}
+
+// ---------------------------------------------------------------- repeat ---
+// Two things give a repeat away, both measured on the lit tile in Lab.
+//
+// Blotches: tone areas wider than 1/8 of the tile. From across the street they
+// are all that is left, and they come back at every period. A lively fine
+// pattern hides them a little, hence the division.
+//
+// Lone spots: for every patch of 1/21 of the tile, how far the most similar
+// patch elsewhere in the tile is. A joint, a knit stitch, a grain of asphalt
+// has a double; one crack among even grain has none, and the eye finds it again
+// in every repeat. The number is how far the loneliest patches stand above the
+// typical one.
+//
+// Scaled so that 1 of either is where the eye begins to catch it in the 4x4
+// sheets of 23 December 2026 (plaster and leather just over, oak and bark just
+// under; skin, wool and denim even). The two add up like the sides of a right angle.
+const float kBlotchSeen = .85f, kLoneSeen = .70f;
+void checkRepeat(Report& r, const std::vector<Plane>& pyramid, const TileCheckInfo& info, TileFindings& f) {
+    // pyramid: 128, 64, 32, 16, 8 in Lab
+    const float b1 = bandBetween(pyramid[0], pyramid[1]), b2 = bandBetween(pyramid[1], pyramid[2]), b3 = bandBetween(pyramid[2], pyramid[3]);
+    const float fine = std::sqrt(b1*b1 + b2*b2 + b3*b3), coarse = spread(pyramid[4]);
+    f.blotches = coarse / (1 + .08f * fine) / kBlotchSeen;
+
+    const Plane& p = pyramid[0];
+    const int B = 6, step = 3, n = p.n, side = (n + step - 1) / step;
+    std::vector<float> lonely((size_t)side * side);
+    forge::parallelFor(side * side, [&](int i) {
+        const int px = i % side * step, py = i / side * step;
+        float best = 1e9f;
+        for (int ty = 0; ty < n; ++ty) for (int tx = 0; tx < n; ++tx) {
+            if (std::min(tx, n - tx) < B && std::min(ty, n - ty) < B) continue;     // itself
+            float e = 0;
+            for (int j = 0; j < B && e < best; ++j) for (int k = 0; k < B; ++k) { const Vec3 d = p.at(px + k, py + j) - p.at(px + tx + k, py + ty + j); e += dot(d, d); }
+            best = std::min(best, e);
+        }
+        lonely[i] = std::sqrt(best / (B * B));
+    });
+    std::vector<float> sorted = lonely;
+    const float typical = quantile(sorted, .5), top = quantile(sorted, .998);
+    f.lone = (top - typical) / (typical + 1) / kLoneSeen;
+    // The spots themselves, strongest first, two patches apart at least.
+    std::vector<int> order((size_t)side * side);
+    for (size_t i = 0; i < order.size(); ++i) order[i] = (int)i;
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return lonely[a] > lonely[b]; });
+    f.spots.clear();
+    for (int i : order) {
+        const float strength = (lonely[i] - typical) / (typical + 1) / kLoneSeen;
+        if (strength < .75f || f.spots.size() >= 8) break;
+        const float u = std::fmod((i % side * step + B * .5f) / n, 1.f), v = std::fmod((i / side * step + B * .5f) / n, 1.f);
+        bool close = false;
+        for (const TileFindings::Spot& s : f.spots) {
+            const float du = std::fabs(s.u - u), dv = std::fabs(s.v - v);
+            close |= std::max(std::min(du, 1 - du), std::min(dv, 1 - dv)) < 2.f * B / n;
+        }
+        if (!close) f.spots.push_back({ u, v, (float)B / n, strength });
+    }
+    const float lone = std::min(2.5f, f.lone);      // a dozen rust dots are not ten times worse than one crack
+    f.repeat = std::sqrt(f.blotches * f.blotches + lone * lone);
+
+    // The blotches as a picture, spread to the full range around grey.
+    const Plane& q = pyramid[3];
+    f.blur = Image(256, 256, 1);
+    const Vec3 m = meanOf(q);
+    for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) {
+        const float sx = (x + .5f) / 256 * q.n - .5f, sy = (y + .5f) / 256 * q.n - .5f;
+        const int ix = (int)std::floor(sx), iy = (int)std::floor(sy);
+        const float fx = sx - ix, fy = sy - iy;
+        const float L = lerp(lerp(q.at(ix, iy).x, q.at(ix+1, iy).x, fx), lerp(q.at(ix, iy+1).x, q.at(ix+1, iy+1).x, fx), fy) - m.x;
+        f.blur.at(x, y)[0] = (uint8_t)clampf(128 + L * 16, 0, 255);
+    }
+
+    if (info.panel) { r.add("repeat", kNA, "one picture on one object"); return; }
+    char where[96] = "";
+    if (!f.spots.empty() && f.lone > .6f) snprintf(where, sizeof where, "; loneliest spot at %.2f,%.2f", f.spots[0].u, f.spots[0].v);
+    r.add("repeat", f.repeat >= 1.85f ? kFail : f.repeat >= 1.15f ? kWarn : kOk, "%.2f (warn 1.15, FAIL 1.85): blotches %.2f, lone spots %.2f%s", f.repeat, f.blotches, f.lone, where);
+}
+
+// ---------------------------------------------------------------- albedo ---
+// Coal reflects 2 %, fresh snow 85 %. The game lights with real ratios, so a
+// colour outside is a hole or a lamp. The same limits as `colour` in check.cpp.
+void checkAlbedo(Report& r, const Plane& colour) {
+    std::vector<float> Y(colour.v.size());
+    size_t dark = 0, bright = 0;
+    for (size_t i = 0; i < Y.size(); ++i) { Y[i] = luminance(colour.v[i]); dark += Y[i] < .02f; bright += Y[i] > .85f; }
+    const double d = 100.0 * dark / Y.size(), b = 100.0 * bright / Y.size();
+    const float lo = quantile(Y, .01), mid = quantile(Y, .5), hi = quantile(Y, .99);
+    r.add("albedo", d > 40 || b > 20 ? kFail : d > 5 || b > 1 ? kWarn : kOk, "linear %.3f .. %.3f .. %.3f; under 0.02: %.1f%%, over 0.85: %.1f%%", lo, mid, hi, d, b);
+}
+
+// ----------------------------------------------------------------- rough ---
+void checkRough(Report& r, const TileMaps& m, const TileCheckInfo& info) {
+    std::vector<float> v(m.roughness.px.size());
+    size_t mirror = 0;
+    double sum = 0;
+    for (size_t i = 0; i < v.size(); ++i) { v[i] = m.roughness.px[i] / 255.f; sum += v[i]; mirror += v[i] < .06f; }
+    const float lo = quantile(v, .01), hi = quantile(v, .99);
+    const double shiny = 100.0 * mirror / v.size();
+    // Below 0.06 the highlight of the sun is smaller than a pixel and flickers.
+    // A spread under 0.03 could be one number instead of a map.
+    const char* why = shiny > 1 && !info.panel ? "; mirror-like texels flicker" : hi - lo < .03f ? "; one number would do" : "";
+    r.add("rough", hi < .06f ? kFail : *why ? kWarn : kOk, "%.2f .. %.2f, mean %.2f; under 0.06: %.1f%%%s", lo, hi, sum / v.size(), shiny, why);
+}
+
+// ------------------------------------------------------------------ maps ---
+void checkMaps(Report& r, const TileMaps& m) {
+    auto stuck = [](const Image& im, int value) { size_t n = 0; for (size_t i = 0; i < im.px.size(); i += im.ch) { bool any = false; for (int c = 0; c < im.ch; ++c) any |= im.px[i + c] == value; n += any; } return 100.0 * n / (im.px.size() / im.ch); };
+    auto deviation = [](const Image& im) { double s = 0, s2 = 0; for (uint8_t p : im.px) { s += p; s2 += (double)p * p; } const double n = (double)im.px.size(); return std::sqrt(std::max(0.0, s2 / n - s * s / n / n)); };
+    const double c0 = stuck(m.color, 0), c1 = stuck(m.color, 255), r0 = stuck(m.roughness, 0), r1 = stuck(m.roughness, 255), a0 = stuck(m.occlusion, 0);
+    // Roughness at its full 1 is chalk and rarely matters; the rest is lost shape.
+    const double worst = std::max(std::max(c0, c1), std::max(std::max(r0, r1 / 8), a0));
+    // A map without any change is a map somebody forgot. Occlusion may be all white on a flat thing.
+    std::string flat;
+    double grey = 0;
+    for (int c = 0; c < 3; ++c) { double s = 0, s2 = 0; for (size_t i = c; i < m.color.px.size(); i += 3) { s += m.color.px[i]; s2 += (double)m.color.px[i] * m.color.px[i]; } const double n = m.color.px.size() / 3.0; grey = std::max(grey, std::sqrt(std::max(0.0, s2/n - s*s/n/n))); }
+    if (grey < .4) flat += " colour";
+    if (deviation(m.roughness) < .4) flat += " roughness";
+    const int level = worst > 5 || flat == " colour roughness" ? kFail : worst > .5 || !flat.empty() ? kWarn : kOk;
+    r.add("maps", level, "stuck at the end of the scale: colour %.1f%% black %.1f%% white, roughness %.1f%% / %.1f%%, occlusion %.1f%%%s%s", c0, c1, r0, r1, a0, flat.empty() ? "" : "; no variation in", flat.c_str());
+}
+
+// ---------------------------------------------------------------- relief ---
+typedef std::complex<float> Cx;
+void fft(Cx* a, int n, bool back) {
+    for (int i = 1, j = 0; i < n; ++i) { int b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) std::swap(a[i], a[j]); }
+    for (int len = 2; len <= n; len <<= 1) {
+        const float ang = (back ? 2 : -2) * kPi / len;
+        const Cx w(std::cos(ang), std::sin(ang));
+        for (int i = 0; i < n; i += len) { Cx t(1); for (int k = 0; k < len / 2; ++k) { const Cx u = a[i+k], v = a[i+k+len/2] * t; a[i+k] = u + v; a[i+k+len/2] = u - v; t *= w; } }
+    }
+    if (back) for (int i = 0; i < n; ++i) a[i] /= (float)n;
+}
+void fft2(std::vector<Cx>& a, int n, bool back) {
+    forge::parallelFor(n, [&](int y) { fft(&a[(size_t)y * n], n, back); });
+    forge::parallelFor(n, [&](int x) { std::vector<Cx> c(n); for (int y = 0; y < n; ++y) c[y] = a[(size_t)y*n + x]; fft(c.data(), n, back); for (int y = 0; y < n; ++y) a[(size_t)y*n + x] = c[y]; });
+}
+// Slopes 1 = 45 degrees. x and y of the plane are -dh/dx and -dh/dy.
+Plane slopes(const Image& normal) {
+    Plane p(normal.w);
+    forge::parallelFor(p.n, [&](int y) { for (int x = 0; x < p.n; ++x) { const Vec3 q = normalAt(normal, x, y); const float z = std::max(.06f, q.z); p.at(x, y) = Vec3(q.x / z, q.y / z, 0); } });
+    return p;
+}
+void checkRelief(Report& r, const TileMaps& m, const Plane& full, const TileCheckInfo& info, TileFindings& f) {
+    std::vector<float> s(full.v.size());
+    double sum = 0;
+    for (size_t i = 0; i < s.size(); ++i) { const Vec3& q = full.v[i]; const float t = q.x*q.x + q.y*q.y; sum += t; s[i] = std::sqrt(t); }
+    const float typical = std::atan((float)std::sqrt(sum / s.size())) / DEG2RAD, steep = std::atan(quantile(s, .99)) / DEG2RAD;
+
+    // The height whose slopes these are, by least squares in the frequency
+    // domain, and the share of the slopes no height explains.
+    const Plane& p = full;
+    const int n = p.n;
+    std::vector<Cx> X(p.v.size()), Y(p.v.size()), H(p.v.size());
+    for (size_t i = 0; i < p.v.size(); ++i) { X[i] = p.v[i].x; Y[i] = p.v[i].y; }
+    fft2(X, n, false); fft2(Y, n, false);
+    double all = 0, left = 0;
+    const float dx = info.metres / n;
+    for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x) {
+        const size_t i = (size_t)y * n + x;
+        // Slopes were taken as central differences.
+        const Cx kx(0, -std::sin(2 * kPi * x / n) / dx), ky(0, -std::sin(2 * kPi * y / n) / dx);
+        const float k2 = std::norm(kx) + std::norm(ky);
+        if (k2 < 1e-6f / (dx * dx)) { H[i] = 0; continue; }
+        H[i] = (std::conj(kx) * X[i] + std::conj(ky) * Y[i]) / k2;
+        all += std::norm(X[i]) + std::norm(Y[i]);
+        left += std::norm(X[i] - kx * H[i]) + std::norm(Y[i] - ky * H[i]);
+    }
+    fft2(H, n, true);
+    const double odd = all > 0 ? 100 * left / all : 0;
+    std::vector<float> h(H.size());
+    for (size_t i = 0; i < h.size(); ++i) h[i] = H[i].real();
+    std::vector<float> sorted = h;
+    const float lo = quantile(sorted, .005), hi = quantile(sorted, .995);
+    f.height = Image(std::min(n, 512), std::min(n, 512), 1);
+    for (int y = 0; y < f.height.h; ++y) for (int x = 0; x < f.height.w; ++x) f.height.at(x, y)[0] = (uint8_t)(255 * saturate((h[(size_t)(y * n / f.height.h) * n + x * n / f.height.w] - lo) / std::max(1e-9f, hi - lo)) + .5f);
+    // Hollows are the shaded places: height above its surroundings and
+    // occlusion rise together, unless the relief is inside out.
+    double sh = 0, sa = 0, shh = 0, saa = 0, sha = 0;
+    const int R = std::max(2, n / 64), hop = std::max(2, n / 256);
+    for (int y = 0; y < n; y += hop) for (int x = 0; x < n; x += hop) {
+        auto at = [&](int i, int j) { return h[(size_t)((j + n) % n) * n + (i + n) % n]; };
+        const double a = m.occlusion.at(x, y)[0], q = at(x, y) - .25f * (at(x+R, y) + at(x-R, y) + at(x, y+R) + at(x, y-R));
+        sh += q; sa += a; shh += q*q; saa += a*a; sha += q*a;
+    }
+    const double c = (double)(n / hop) * (n / hop), vh = shh/c - sh*sh/c/c, va = saa/c - sa*sa/c/c;
+    const double agree = vh > 0 && va > .25 ? (sha/c - sh*sa/c/c) / std::sqrt(vh * va) : 0;
+
+    int level = kOk;
+    std::string why;
+    auto say = [&](int lv, const char* text) { level = std::max(level, lv); why += std::string("; ") + text; };
+    if (typical < .15f) say(kFail, "flat: no relief at all");
+    else if (typical < .8f) say(kWarn, "too faint to catch the light");
+    if (steep > 80) say(kFail, "cliffs: a normal map cannot hold them"); else if (steep > 65) say(kWarn, "very steep edges, lit as thin white and black lines");
+    // Clipping and rounding leave 1 to 10 %; a flipped channel leaves half.
+    if (typical >= .15f && odd > 35) say(kFail, "no surface has such slopes (a channel flipped, or maps of two materials)"); else if (typical >= .8f && odd > 20) say(kWarn, "partly not the slopes of a surface");
+    if (agree < -.15) say(kFail, "inside out: the hollows are lit and the bumps shaded");
+    r.add("relief", level, "slopes %.1f typical, %.0f steepest, %.2g mm deep; unexplained %.0f%%, agrees with occlusion %+.2f%s", typical, steep, (hi - lo) * 1000, odd, agree, why.c_str());
+}
+
+// ---------------------------------------------------------- detail, mips ---
+// A pixel of a 1080p screen covers distance x 1.07 mm (60 degrees high).
+const float kPixel = .00107f;
+void checkDetail(Report& r, const TileMaps& m, const Plane& colour, const Plane& slope, const TileCheckInfo& info) {
+    const int n = m.color.w;
+    const float texel = info.metres / n, sharp = texel / kPixel;
+    // What the finest octave holds: colour in Lab, relief in degrees.
+    const Plane labFull = inLab(colour), labHalf = halved(labFull), slopeHalf = halved(slope);
+    const float c = bandBetween(labFull, labHalf), s = std::atan(bandBetween(slope, slopeHalf)) / DEG2RAD;
+    const bool empty = c < .35f && s < .35f;
+    // Things of the street are looked at from about two metres.
+    const bool soft = info.metres > .2f && sharp > 3;
+    r.add("detail", empty || soft ? kWarn : kOk, "texel %.2g mm, sharp from %.2g m on; finest octave holds %.1f colour, %.1f degrees%s", texel * 1000, sharp, c, s,
+          empty ? "; half the size would look the same" : soft ? "; blurred at arm's length, raise the size" : "");
+}
+void checkMips(Report& r, const TileMaps& m, const Plane& colour, const Plane& slope, const TileCheckInfo& info) {
+    const bool small = info.metres < .2f;
+    const float dist = small ? 3.f : 15.f, pixel = dist * kPixel;
+    Plane c = colour, s = slope;
+    const float near = spread(inLab(c));
+    double before = 0, after = 0;
+    for (const Vec3& q : s.v) before += dot(q, q);
+    before /= s.v.size();
+    while (c.n > 8 && info.metres / c.n < pixel * .75f) { c = halved(c); s = halved(s); }
+    for (const Vec3& q : s.v) after += dot(q, q);
+    after /= s.v.size();
+    const float far = spread(inLab(c));
+    double rough = 0;
+    for (uint8_t p : m.roughness.px) rough += p;
+    rough /= 255.0 * m.roughness.px.size();
+    const float lost = (float)std::max(0.0, before - after), want = widen((float)rough, lost), gap = want - (float)rough;
+    // Averaged normals point straight up, so a rough wall turns glossy with
+    // distance unless its roughness already carries the lost slopes. Glass is meant to shine.
+    const bool flat = !small && far < .6f, glossy = gap > .12f && !info.panel;
+    r.add("mips", flat || glossy ? kWarn : kOk, "colour contrast %.1f near, %.1f from %.0f m; roughness there should be %.2f, the map gives %.2f%s%s", near, far, dist, want, rough,
+          flat ? "; one flat colour from there" : "", glossy ? "; will shine from afar" : "");
+}
+
+// ----------------------------------------------------------- drift, time ---
+void checkDrift(Report& r, const TileMaps& m, const TileMaps* game) {
+    if (!game || !game->color.w) { r.add("drift", kNA, "the game has no such tile yet"); return; }
+    auto mean = [](const Image& c) { const Vec3 s = meanColour(c) * (1 / 255.f); return Vec3(toLinear(s.x), toLinear(s.y), toLinear(s.z)); };
+    const Vec3 a = mean(game->color), b = mean(m.color);
+    const float d = length(lab(a) - lab(b));
+    // The game tints most tiles by dividing by this mean: objects painted for
+    // the old one shift by as much.
+    r.add("drift", d > 8 ? kFail : d > 3 ? kWarn : kOk, "mean colour %.1f from the game's (3 is noticed side by side), %.0f%% as bright", d, 100 * luminance(b) / std::max(1e-4f, luminance(a)));
+}
+void checkTime(Report& r, const TileCheckInfo& info) {
+    if (info.wall < 0) { r.add("time", kNA, "not baked now"); return; }
+    // Other work on the machine stretches the clock, not the processor time.
+    const double alone = info.cpu >= 0 ? std::min(info.wall, info.cpu / forge::threadCount() * 1.25) : info.wall;
+    r.add("time", alone > 3 ? kFail : alone > 2 ? kWarn : kOk, "%.2f s by the clock, about %.2f s on a free machine (limit 3)", info.wall, alone);
+}
+
+} // namespace
+
+Vec3 meanColour(const Image& c) {
+    const float* L = linearTable();
+    double s[3] = {};
+    for (size_t i = 0; i + 2 < c.px.size(); i += 3) for (int k = 0; k < 3; ++k) s[k] += L[c.px[i + k]];
+    const double n = std::max<size_t>(1, c.px.size() / 3);
+    return Vec3(toSrgb((float)(s[0] / n)), toSrgb((float)(s[1] / n)), toSrgb((float)(s[2] / n))) * 255.f;
+}
+
+Image litFromMaps(const TileMaps& m) {
+    Image out(m.color.w, m.color.h);
+    const Vec3 light = normalize(kPreviewLight);
+    forge::parallelFor(out.h, [&](int y) {
+        for (int x = 0; x < out.w; ++x) {
+            const uint8_t* c = m.color.at(x, y);
+            const float k = std::sqrt((.32f + 1.15f * std::max(0.f, dot(normalAt(m.normal, x, y), light))) * m.occlusion.at(x, y)[0] / 255.f);
+            for (int i = 0; i < 3; ++i) out.at(x, y)[i] = (uint8_t)std::min(255.f, c[i] * k + .5f);
+        }
+    });
+    return out;
+}
+
+void checkTile(Report& r, const TileMaps& m, const TileCheckInfo& info, TileFindings* found) {
+    TileFindings local, &f = found ? *found : local;
+    const int n = m.color.w;
+    const size_t px = (size_t)n * n;
+    if (!tileSizeValid(n) || m.color.px.size() != px * 3 || m.normal.px.size() != px * 3 || m.roughness.px.size() != px || m.occlusion.px.size() != px) {
+        r.add("maps", kFail, "a map is missing or of another size");
+        return;
+    }
+    Plane lit = litPlane(m);
+    if (lit.n < 128) { Plane up(128); for (int y = 0; y < 128; ++y) for (int x = 0; x < 128; ++x) up.at(x, y) = lit.at(x * lit.n / 128, y * lit.n / 128); lit = up; }
+    while (lit.n > 128) lit = halved(lit);
+    std::vector<Plane> pyramid;
+    for (; lit.n >= 8; lit = halved(lit)) pyramid.push_back(inLab(lit));
+    const Plane colour = colourPlane(m.color), slope = slopes(m.normal);
+    checkSeam(r, m, f);
+    checkRepeat(r, pyramid, info, f);
+    checkAlbedo(r, colour);
+    checkRough(r, m, info);
+    checkMaps(r, m);
+    checkRelief(r, m, slope, info, f);
+    checkDetail(r, m, colour, slope, info);
+    checkMips(r, m, colour, slope, info);
+    checkDrift(r, m, info.game);
+    checkTime(r, info);
+}

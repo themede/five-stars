@@ -121,9 +121,9 @@ inline void patchedTile(Swatch& sw, int seed) {
     fresh.binder = Vec3(.168f, .170f, .178f); fresh.bare = .34f; fresh.coarse = .30f; fresh.mid = .40f; fresh.depth = .0008f; fresh.pits = .004f;
     roadMix(sw, seed, old);
     // The breaking corner: a net of cracks, the pieces a little loose.
-    const int net = (int)(L/.105f), far = (int)(L/.9f), wob = (int)(L/.05f), rag = (int)(L/.012f);
+    const int net = (int)(L/.105f), zone = (int)(L/.9f), wob = (int)(L/.05f), rag = (int)(L/.012f);
     sw.field([&](float x, float y, Swatch::Px& p) {
-        float u = x/L, v = y/L, where = noise2(u*far, v*far, far, far, seed + 41);
+        float u = x/L, v = y/L, where = noise2(u*zone, v*zone, zone, zone, seed + 41);
         float amount = sst(.46f, .74f, where + .10f*sst(.9f, .4f, std::fabs(y - L*.5f))); if (amount <= 0) return;
         float wx = .30f*noise2(u*wob, v*wob, wob, wob, seed + 42) + .10f*noise2(u*rag, v*rag, rag, rag, seed + 44), wy = .30f*noise2(u*wob, v*wob, wob, wob, seed + 43) + .10f*noise2(u*rag, v*rag, rag, rag, seed + 45), b;
         float id = cell2(u*net + wx, v*net + wy, net, net, seed + 46, b);

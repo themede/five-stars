@@ -34,11 +34,11 @@ struct CastConcrete {
                 + .0012f*leak*sst(.0030f,.0006f,edge) - .0010f*(1-leak)*sst(.0024f,.0008f,edge);
         // air: many pinholes, few big ones, more of them towards the top of a lift
         const float rise = .5f + .9f*a.y/side, wu = u + .0010f*mid, wv = v + .0010f*sand;
-        const float fine = spots(wu,wv, 330,330,seed+7, .055f*rise, .10f,.42f), big = spots(wu,wv, 92,92,seed+8, .075f*rise, .07f,.34f);
+        const float fine = spots(wu,wv, 330,330,seed+7, .045f*rise, .10f,.42f), big = spots(wu,wv, 92,92,seed+8, .050f*rise, .05f,.28f);
         const float air = std::max(sst(0.f,.55f,fine)*.5f, sst(0.f,.45f,big));
         h -= .0011f*sst(0.f,.55f,fine) + .0032f*sst(0.f,.6f,big);
         // the grout ran out here and left the stones showing
-        const float lost = sst(.02f,.16f, fbm2(u,v, 34,34,3,seed+9) - .34f + .17f*sst(.05f,0.f,a.joint));
+        const float lost = sst(.02f,.16f, fbm2(u,v, 26,26,3,seed+9) - .56f + .30f*sst(.06f,0.f,a.joint)*saturate(.5f+1.4f*noise2(u,v,6,6,seed+12)));
         const Cell stone = cells(u,v, 210,210,seed+10, .9f); h -= lost*(.0028f - .0022f*sst(.55f,.15f,stone.d1));
         // the tie: a cone, open or filled with a dab of mortar
         const bool filled = rnd(a.hole,2) < .45f; const float t = a.tie + .0006f*mid;
@@ -111,13 +111,13 @@ struct GlazedTile {
         const float worn = saturate(.5f + fbm2(u,v, 16,16,3,seed+4));
         const float grout = -.0012f - .0009f*worn + .00016f*fbm2(u,v, 420,420,2,seed+5) - .5f*std::max(a.d,0.f);
         b.h = std::max(face,grout); b.id = a.id; b.m[0] = sst(-.0001f,.0002f,face-grout); b.m[1] = off; b.m[2] = a.d;
-        b.m[3] = std::fabs(a.ly) > .5f*L/rows - .003f ? sst(.10f,.5f, noise2(u,.5f,90,1,seed+6+a.row)) : 0;
+        b.m[3] = std::fabs(a.ly) > .5f*L/rows - .003f ? sst(.22f,.62f, noise2(u,.5f,90,1,seed+6+a.row))*saturate(.35f+1.3f*noise2(u,v,6,8,seed+7)) : 0;
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
         const At a = locate(u,v); const int id = a.id; const float t = tone(a.row,a.col);
         const float pool = fbm2(u,v, 30,36,3,id+20), fine = fbm2(u,v, 500,500,2,seed+21), air = fbm2(u,v, 5,5,4,seed+22);
-        Vec3 c = lerp(Vec3(.800f,.785f,.715f), Vec3(.862f,.850f,.795f), t); if (rnd(id,14) < .05f) c = Vec3(.800f,.815f,.790f);   // a later repair
+        Vec3 c = lerp(Vec3(.800f,.785f,.715f), Vec3(.862f,.850f,.795f), t); if (rnd(id,14) < .05f) c = Vec3(.845f,.845f,.815f);   // a later repair
         c = c*(1 + .025f*pool);
         // the glaze is thin on the arrises, the clay shows through
         c = lerp(c, Vec3(.70f,.60f,.47f), .34f*sst(.0022f,.0004f,b.m[2]));
@@ -177,13 +177,13 @@ struct Corrugated {
         const Cell z = cells(u + .003f*noise2(u,v,90,90,seed+10), v + .003f*noise2(u,v,90,90,seed+11), 96,96,seed+12);
         const float turn = 6.28f*rnd(z.id,1), along = std::cos(turn)*z.dx + std::sin(turn)*z.dy, across = -std::sin(turn)*z.dx + std::cos(turn)*z.dy;
         const float feather = std::sin(38*across + 9*std::fabs(along))*sst(.7f,.2f,z.d1), bright = rnd(z.id,2)-.5f;
-        const float cloud = fbm2(u,v, 6,8,4,seed+13), fine = fbm2(u,v, 420,420,2,seed+14), dull = saturate(.50f + .9f*cloud - .25f*(b.m[0]-.5f));
+        const float cloud = fbm2(u,v, 6,8,4,seed+13), fine = fbm2(u,v, 420,420,2,seed+14), dull = saturate(.50f + .55f*cloud - .30f*(b.m[0]-.5f));
         Vec3 c = Vec3(.655f,.668f,.670f)*(1 + (.17f*bright + .035f*feather)*(1-.55f*dull) + .05f*fine);
         c = lerp(c, Vec3(.590f,.598f,.592f)*(1+.05f*fine), .6f*dull);
         float r = .34f + .13f*(rnd(z.id,3)-.5f) + .20f*dull + .04f*fine, metal = 1 - .25f*dull;
         // white rust lies in the troughs where water stood
-        const float white = sst(.10f,.42f, fbm2(u,v, 30,16,4,seed+15) + .16f*(1-b.m[0]) - .06f)*saturate(.6f+.9f*fbm2(u,v,170,170,2,seed+16));
-        c = lerp(c, Vec3(.745f,.750f,.735f), .55f*white); r = lerpf(r,.78f,.8f*white); metal *= 1 - .8f*white;
+        const float white = sst(.12f,.46f, fbm2(u,v, 64,22,4,seed+15) + .22f*(1-b.m[0]) - .10f)*saturate(.6f+.9f*fbm2(u,v,170,170,2,seed+16));
+        c = lerp(c, Vec3(.735f,.742f,.728f), .38f*white); r = lerpf(r,.78f,.8f*white); metal *= 1 - .8f*white;
         // and red rust starts at every cut edge and hole
         const float flecks = fbm2(u,v, 110,110,3,seed+17), run = saturate(around.run)*saturate(.50f + 1.0f*fbm2(u,v, 230,7,3,seed+18));
         const float ring = sst(.0135f,.0080f, a.screw + .0035f*flecks)*(a.screw > .0048f ? 1.f : .35f)*(.35f + .65f*rnd(a.id + (v > .5f ? 50 : 0) + seed,6));
@@ -195,7 +195,7 @@ struct Corrugated {
         if (a.screw < .0085f && a.screw > .0048f) { c = lerp(Vec3(.17f,.165f,.16f), c, .3f*rust); r = .8f; metal = 0; }
         const float deep = saturate(-around.relief/.0060f), soot = saturate(.5f*(1-b.m[0]) + .5f*deep)*saturate(.45f+.8f*cloud);
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.66f,.635f,.60f), soot)); r += .08f*soot;
-        p.c = c; p.r = r; p.k = metal;
+        p.c = c; p.r = r; p.m = metal;
     }
 };
 
@@ -225,7 +225,7 @@ struct BrushedSteel {
         const float film = saturate(.45f*smear + .5f*print + .5f*drip);
         Vec3 c = Vec3(.640f,.632f,.612f)*(1 + .10f*b.m[0] + .03f*cloud);
         c = lerp(c, Vec3(.540f,.528f,.500f), .45f*film); c = lerp(c, Vec3(.74f,.735f,.72f), .55f*b.m[1]);
-        p.c = c; p.r = .285f + .055f*b.m[0] + .13f*film + .02f*cloud + .08f*b.m[1]; p.k = 1 - .15f*film;
+        p.c = c; p.r = .285f + .055f*b.m[0] + .13f*film + .02f*cloud + .08f*b.m[1]; p.m = 1 - .15f*film;
     }
 };
 
@@ -276,8 +276,7 @@ struct RollGate {
         const float flecks = fbm2(u,v, 90,90,3,seed+26), rust = sst(.055f,.085f, l + .05f*flecks);
         Vec3 bare = lerp(Vec3(.600f,.608f,.605f)*(1+.08f*fine), Vec3(.42f,.255f,.165f)*(1+.5f*flecks), rust); bare = bare*(1 - .45f*deep);
         c = lerp(bare, c, on); r = lerpf(lerpf(.46f,.90f,rust), r, on); metal = (1-on)*(1-rust);
-        c = c*(1 - .22f*sst(-.012f,0.f,l)*on*0.f);
-        p.c = c; p.r = r; p.k = metal;
+        p.c = c; p.r = r; p.m = metal;
     }
 };
 } // namespace materials
