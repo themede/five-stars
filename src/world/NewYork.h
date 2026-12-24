@@ -56,6 +56,9 @@ float streetHalf(int k);                       // centre line to building line
 constexpr float kAvenueHalf = 12.0f;
 const char* avenueName(int i);
 void  streetName(int k, char* out, int n);
+// The elevated railway stands over Third Avenue here (NyElevated): no trees, and
+// lamp posts short enough to stand under the steel.
+constexpr bool underElevated(float x, float z) { return x > 418.5f && x < 441.5f && z > -936.0f && z < 149.0f; }
 // The park, in place of four blocks and the three streets between them.
 constexpr float kParkX0 = -318.0f, kParkX1 = -72.0f, kParkZ0 = 411.0f, kParkZ1 = 709.0f;
 }

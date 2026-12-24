@@ -557,10 +557,11 @@ void NewYork::furnish(NyBlock& b, const RoadNet&, uint32_t& rng) {
         };
         for (float d = 12.0f; d < s.len - 10.0f; d += s.avenue ? 27.0f : 34.0f) {
             const Vec3 p = spot(d, 0.55f);
-            const float h = s.avenue ? 7.2f : 4.4f;
+            const float h = 7.2f;
             if (!open(p)) continue;
-            b.lamps.push_back({ Vec3(p.x, h, p.z), Vec3(1.0f, .80f, .56f), s.avenue ? 420.0f : 230.0f,
-                                s.avenue ? 27.0f : 20.0f, 66, 26 });
+            const bool low = !s.avenue || underElevated(p.x, p.z);
+            b.lamps.push_back({ Vec3(p.x, low ? 4.4f : h, p.z), Vec3(1.0f, .80f, .56f), low ? 230.0f : 420.0f,
+                                low ? 20.0f : 27.0f, 66, 26 });
         }
         if (homes)
             for (float d = 17.0f + pick(rng, 0, 4); d < s.len - 14.0f; d += pick(rng, 9.5f, 16.0f)) {
@@ -568,6 +569,8 @@ void NewYork::furnish(NyBlock& b, const RoadNet&, uint32_t& rng) {
                 if (std::fabs(std::fmod(d - 12.0f, s.avenue ? 27.0f : 34.0f)) < 2.0f || !open(p)) continue;
                 b.trees.push_back({ p, pick(rng, 6.5f, 9.5f), pick(rng, 1.7f, 2.4f), dice(rng, 1000) });
             }
+        b.trees.erase(std::remove_if(b.trees.begin(), b.trees.end(),
+                                     [](const NyTree& t) { return underElevated(t.pos.x, t.pos.z); }), b.trees.end());
         const size_t first = b.fixtures.size();
         b.fixtures.push_back({ FixtureKind::Hydrant, spot(7.5f, 0.6f), out, 0 });
         b.fixtures.push_back({ FixtureKind::Bin, spot(5.0f, 0.75f), out, 0 });

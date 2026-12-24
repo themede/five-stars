@@ -184,6 +184,7 @@
 #include "world/NyParts.h"
 #include "world/NyFleetRender.h"
 #include "game/CityFleet.h"
+#include "game/TrainRide.h"
 #include "world/CityRender.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
@@ -1571,6 +1572,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     CityFleet fleet;
     int  busAboard = newYork && hasFlag(L"-bus") ? 1 : -1;     // the bus the player is riding
     int  cabFor = -1;                     // the fare's stop the cab was sent to
+    TrainRide train;
+    bool wasOnTrain = false;
+    double nycSeconds = 0.0;              // the railway's and the boats' clock
+    if (newYork && hasFlag(L"-train")) { train.train = 0; train.index = 2; }
     int  wasRiding = -1;
     float ridingYaw = 0.0f;
     auto cabStops = [&]() {
@@ -2189,7 +2194,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (!screens.create(gfx, village, assetRoot, screenError))
         OutputDebugStringA((screenError+"\n").c_str());
     CityRender cityRender;
-    if (!cityRender.create(gfx, village, lamps, stoneSurface, windowSurface, doorSurface,
+    if (!cityRender.create(gfx, village, newYork ? nyc.lamps() : lamps, stoneSurface, windowSurface, doorSurface,
                            woodSurface, metalSurface, shopSigns, wayfinding)) {
         // Keep the original geometry visible if the static buffers failed to upload.
         for (Prop& p : props) p.batched = false;
@@ -2198,7 +2203,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     NyFleetRender fleetRender;
     std::vector<std::unique_ptr<NyMover>> nycMovers;
     std::vector<std::vector<int>> nycMoverIds;
-    double nycSeconds = 0.0;
     if (newYork) {
         NyTiles t;
         auto use = [](const SurfaceTexture& s) { return s.valid() ? &s : nullptr; };
@@ -2673,6 +2677,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             fate.reset();
             interiors.snap(spawnPos);
             busAboard = -1;
+            train.train = -1;
             devBind.resetCharacter = false;
             hero.init(spawnPos, spawnYaw);
             hero.applyPhysique(heroBody);
@@ -2853,7 +2858,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!selecting && win.keyPressed('F')) {
             const int bus = newYork && busAboard < 0 && !carplay.driving() && !fate.locked() && !carplay.entryActive() &&
                                     !heroFall.active() ? fleet.boardable(hero.state().pos) : -1;
-            if (busAboard >= 0) {
+            int trainAt = -1, carAt = 0;
+            float doorAt = 0.0f;
+            const bool onFoot = newYork && busAboard < 0 && !carplay.driving() && !fate.locked() && !carplay.entryActive() && !heroFall.active();
+            if (train.aboard()) {
+                Vec3 off;
+                if (train.leave(nycSeconds, off)) hero.teleport(off);
+            } else if (onFoot && train.find(nycSeconds, hero.state().pos, trainAt, carAt, doorAt)) {
+                train.train = trainAt;
+                train.index = carAt;
+                train.along = doorAt;
+                fists.reset();
+            } else if (busAboard >= 0) {
                 if (fleet.poses()[(size_t)busAboard + 1].doors) {
                     hero.teleport(fleet.stepOff(busAboard));
                     busAboard = -1;
@@ -3026,7 +3042,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             moveDir = Vec3(0, 0, 0);
             gait = 1;
         }
-        if (taxi.seated() || busAboard >= 0) {
+        if (taxi.seated() || busAboard >= 0 || train.aboard()) {
             moveDir = Vec3(0, 0, 0);
             gait = 1;
         }
@@ -3144,8 +3160,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroOnDeck = true;
                 hero.setGroundHeight(deck.y);
             }
-            if (busAboard >= 0) {                     // the bus has a floor of its own
-                feetGround.height = fleet.aboard(busAboard).y;
+            if (busAboard >= 0 || train.aboard()) {   // these have floors of their own
+                feetGround.height = train.aboard() ? nyel::kFloorY : fleet.aboard(busAboard).y;
                 feetGround.normal = Vec3(0, 1, 0);
                 heroOnDeck = true;
                 hero.setGroundHeight(feetGround.height);
@@ -4034,7 +4050,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         float pedHp[48];
         const int pedN = crowd.count() < 48 ? crowd.count() : 48;
         for (int i = 0; i < pedN; ++i) pedHp[i] = crowd.actor(i).health;
-        crowd.setPlayerAboard(driving || carplay.entryActive() || taxi.seated() || busAboard >= 0);
+        crowd.setPlayerAboard(driving || carplay.entryActive() || taxi.seated() || busAboard >= 0 || train.aboard());
         crowd.resolve(hero, kPlayerRadius, dt, &heroFall);
         guardAfter("crowd.resolve");
         // The crate already took its share. Give that fraction of the
@@ -4839,6 +4855,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (riding != wasRiding && (riding == 0 || wasRiding == 0) && !carplay.driving()) cameraFollowsCar(riding == 0);
         wasRiding = riding;
         if (riding >= 0) ridingYaw = fleet.poses()[(size_t)riding].yaw;
+        if (train.aboard()) {
+            const Vec3 in = train.where(nycSeconds + dt);
+            hero.teleport(in);
+            hero.setYaw(train.yaw(nycSeconds + dt));
+            if (!wasOnTrain) cam.setOrbit(hero.state().yaw, 0.12f);
+        }
+        wasOnTrain = train.aboard();
         if (busAboard >= 0) {
             hero.teleport(fleet.aboard(busAboard));
             hero.setYaw(fleet.poses()[(size_t)busAboard + 1].yaw);
@@ -5790,7 +5813,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     hf.turnOnto = t.valid ? t.onto : "";
                 }
                 char fleetLine[128];
-                if (newYork && busAboard >= 0) {
+                int ta = 0, tb = 0;
+                float tc = 0.0f;
+                if (train.aboard()) {
+                    train.line(nycSeconds, fleetLine, 128);
+                    hf.note(fleetLine);
+                } else if (newYork && !carplay.driving() && train.find(nycSeconds, cs.pos, ta, tb, tc)) hf.note("F  board the train");
+                else if (newYork && busAboard >= 0) {
                     const bool open = fleet.poses()[(size_t)busAboard + 1].doors;
                     sprintf_s(fleetLine, open ? "%s  -  F to get off" : "next stop  %s", fleet.nextStop(busAboard).name.c_str());
                     hf.note(fleetLine);
