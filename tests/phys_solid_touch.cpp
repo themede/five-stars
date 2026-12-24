@@ -295,7 +295,8 @@ static void testDistance() {
                 worst = std::max(worst, std::fabs(got - d));
                 ++n;
                 if (tries % 3) continue;
-                // The sweep, against 400 small steps and then halving.
+                // The sweep, against strides no longer than what is still between
+                // them by the slow measure, and a fifth of a millimetre at the end.
                 const Vec3 go = r.in(2.0f);
                 const float len = length(go);
                 float t = 1.0f;
@@ -310,18 +311,16 @@ static void testDistance() {
                     core.r = 0.0f;
                     return b.r > 0.0f && bestGap(m, core) > 0.0f ? farApart(m, b) : g;
                 };
-                ++sweeps;
-                float first = 2.0f;
-                for (int s = 1; s <= 120; ++s)
-                    if (gapAt((float)s / 120.0f) <= 0.0f) {
-                        float lo = (float)(s - 1) / 120.0f, hi = (float)s / 120.0f;
-                        for (int q = 0; q < 14; ++q) { const float m = 0.5f * (lo + hi); (gapAt(m) <= 0.0f ? hi : lo) = m; }
-                        first = hi;
-                        break;
-                    }
                 const bool thinBack = B.kind == ConvexShape::Tri && B.r <= 0.0f && dot(go, b.f[0].n) >= 0.0f;
                 const bool behind = B.kind == ConvexShape::Tri && B.r <= 0.0f && gapAlong(a, b, b.f[0].n) < 0.0f;
                 if (thinBack || behind) continue;               // met from behind: one sided, not met
+                ++sweeps;
+                float first = 2.0f;
+                for (float s = 0.0f; s <= 1.0f;) {
+                    const float g = gapAt(s);
+                    if (g <= 0.0f) { first = s; break; }
+                    s += std::max(g, 0.0002f) / len;
+                }
                 if (first < 1.5f && !hit) ++missed; else if (hit && first > 1.5f) {
                     // the small steps may have jumped over a graze
                     if (gapAt(t) > 0.002f) ++ghost;
