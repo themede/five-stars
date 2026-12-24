@@ -226,5 +226,5 @@ function models() {
 
 pictures();
 models();
-fs.writeFileSync(path.join(out, 'LICENCE.txt'),
+fs.writeFileSync(path.join(out, 'LICENCE'),
     'hatch/wheel (model and colormap.png) and the spoiler in sports/trunk: Car Kit by Kenney\n(www.kenney.nl), CC0, see ../cars/LICENCE.txt. Everything else here was made for this game by\ntools/vehicle/sample_art.js and the engine\'s own templates.\n');

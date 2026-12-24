@@ -63,7 +63,7 @@ const char* partKindName(PartKind k) {
         "hood", "trunk", "tailgate", "door", "slide_door", "roll_door",
         "bumper_front", "bumper_rear", "fender", "mirror", "grille", "side_skirt", "underrun_bar",
         "windscreen", "rear_window", "side_window", "head_lamp", "tail_lamp", "indicator",
-        "seat", "steer_wheel", "hitch", "fifth_wheel", "axle", "landing_gear" };
+        "seat", "steer_wheel", "hitch", "fifth_wheel", "axle", "landing_gear", "spoiler" };
     return nameIn(n, k);
 }
 
@@ -686,6 +686,14 @@ VehicleDef vehicleDefOf(CarKind kind) {
         B.add("trunk", PartKind::Tailgate, "cabin", (gateTop + gateFoot) * 0.5f, Vec3(0.41f * W, 0.5f * length(gateTop - gateFoot), 0.03f), 22.0f);
         B.last().rot = Quat::rotX(gateRake);
         B.hinge(gateTop + Vec3(-0.30f * W, 0, 0), gateTop + Vec3(0.30f * W, 0, 0), Vec3(1, 0, 0), 1.25f, { gateFoot + Vec3(0, 0.04f, 0.02f) }, 8000.0f, 7000.0f);
+        // A lip over the glass, or a rally car's wing, level with the roof.
+        if (kind == CarKind::HotHatch) {
+            B.add("spoiler", PartKind::Spoiler, "trunk", gateTop + Vec3(0, 0.015f, -0.09f), Vec3(0.38f * W, 0.022f, 0.10f), 1.8f, PartMaterial::Plastic);
+            B.hold(HoldKind::Bolted, 2000.0f);
+        } else if (kind == CarKind::Rally) {
+            B.add("spoiler", PartKind::Spoiler, "trunk", gateTop + Vec3(0, -0.05f, -0.18f), Vec3(0.42f * W, 0.10f, 0.17f), 4.5f, PartMaterial::Plastic);
+            B.hold(HoldKind::Bolted, 2500.0f);
+        }
     } else {
         const Vec3 front(0.0f, belt + 0.05f, rearFoot.z - 0.02f), tail(0.0f, belt + 0.02f, zR + 0.07f);
         B.add("trunk", PartKind::Trunk, "rear_end", (front + tail) * 0.5f, Vec3(0.40f * W, 0.025f, 0.5f * length(front - tail)), 16.0f);
@@ -995,7 +1003,7 @@ static VehicleDef tipper() {
     d.cls = VehicleClass::Truck;
     d.frame = FrameKind::Ladder;
     d.mass = 12100.0f;
-    d.length = 7.55f; d.width = 2.55f; d.height = 2.98f; d.clearance = 0.32f;
+    d.length = 7.55f; d.width = 2.55f; d.height = 3.10f; d.clearance = 0.32f;
     d.diesel = dieselDrive(DieselKind::Medium);
     d.steerLock = 0.84f;
     d.brakeDelay = 0.30f;
@@ -1010,7 +1018,7 @@ static VehicleDef tipper() {
     d.axles = { f, r, r2 };
     B.brakesByPlate();
     d.zFront = f.z + 1.475f;
-    d.cg = Vec3(0.0f, 1.20f, (5500.0f * f.z + 6600.0f * 0.5f * (r.z + r2.z)) / d.mass);   // 5.5 t on the front axle
+    d.cg = Vec3(0.0f, 1.24f, (5500.0f * f.z + 6600.0f * 0.5f * (r.z + r2.z)) / d.mass);   // 5.5 t on the front axle
     const float zF = d.zFront, zR = zF - d.length;
     char nm[32];
 
@@ -1034,15 +1042,15 @@ static VehicleDef tipper() {
     B.axleBeam(0, "rails", 330.0f, 0.43f, 220000.0f);
     B.axleBeam(1, "rails", 720.0f, 0.43f, 300000.0f);        // its share of the bogie's springs and rods too
     B.axleBeam(2, "rails", 690.0f, 0.43f, 300000.0f);
-    // The tub, 4.85 m: its load has to sit well back, or 26 t are more than the
+    // The tub, 4.85 m, on a subframe a hand and a half high over the rails: its load has to sit well back, or 26 t are more than the
     // front axle bears. Its headboard stands as high as the box, its sides as high as
     // the tailgate. It turns on two pivots behind the bogie; the ram and the
     // hold-downs at its front are its latch.
-    B.span("bed", PartKind::FlatBed, "rails", -1.25f, 1.25f, 1.10f, 2.90f, zR + 0.09f, zR + 4.94f, 2700.0f);
+    B.span("bed", PartKind::FlatBed, "rails", -1.25f, 1.25f, 1.08f, 3.08f, zR + 0.09f, zR + 4.94f, 2700.0f);
     B.hinge(Vec3(-0.43f, 1.12f, zR + 0.25f), Vec3(0.43f, 1.12f, zR + 0.25f), Vec3(-1, 0, 0), 0.87f,
             { Vec3(-0.43f, 1.12f, zR + 4.67f), Vec3(0.43f, 1.12f, zR + 4.67f) }, 400000.0f, 150000.0f);
-    B.span("tailgate", PartKind::Tailgate, "bed", -1.18f, 1.18f, 1.28f, 2.38f, zR + 0.01f, zR + 0.09f, 190.0f);
-    B.hinge(Vec3(-1.15f, 2.36f, zR + 0.05f), Vec3(1.15f, 2.36f, zR + 0.05f), Vec3(1, 0, 0), 1.2f, { Vec3(-0.95f, 1.30f, zR + 0.05f), Vec3(0.95f, 1.30f, zR + 0.05f) }, 40000.0f, 35000.0f);
+    B.span("tailgate", PartKind::Tailgate, "bed", -1.18f, 1.18f, 1.48f, 2.56f, zR + 0.01f, zR + 0.09f, 190.0f);
+    B.hinge(Vec3(-1.15f, 2.54f, zR + 0.05f), Vec3(1.15f, 2.54f, zR + 0.05f), Vec3(1, 0, 0), 1.2f, { Vec3(-0.95f, 1.50f, zR + 0.05f), Vec3(0.95f, 1.50f, zR + 0.05f) }, 40000.0f, 35000.0f);
     B.span("underrun", PartKind::UnderrunBar, "rails", -1.15f, 1.15f, 0.48f, 0.78f, zR + 0.06f, zR + 0.18f, 85.0f);
     B.hold(HoldKind::Bolted, 90000.0f, { Vec3(-0.43f, 0.78f, zR + 0.12f), Vec3(0.43f, 0.78f, zR + 0.12f) });
     for (int s = -1; s <= 1; s += 2) {
@@ -1273,6 +1281,11 @@ static VehicleDef cityBus() {
     B.balance({ "rails", "cabin", "engine" });
     return B.done();
 }
+
+// Where the trucks' weights come from: all of them - whole vehicles, axle
+// loads, engines, axles, cabs, bodies - are from memory of what such vehicles
+// weigh, not from a data sheet. tests/vehicle_def.cpp holds them to the ranges
+// of their class, and those are from memory too.
 
 // -------------------------------------------------------------- catalogue ---
 namespace {

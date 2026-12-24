@@ -34,7 +34,7 @@ part floor
     kind frame
     at 0 0.25 0.312
     half 0.9 0.08 2.04
-    kg 408.3
+    kg 410.5
     of high_steel
 
 part front_end
@@ -42,7 +42,7 @@ part front_end
     on floor
     at 0 0.5102 1.696
     half 0.792 0.2902 0.676
-    kg 101.8
+    kg 101.7
     of steel
 
 part cabin
@@ -50,7 +50,7 @@ part cabin
     on floor
     at 0 0.845 -0.30752
     half 0.9 0.575 1.32752
-    kg 171.3
+    kg 168.5
     of high_steel
 
 part rear_end
@@ -58,7 +58,7 @@ part rear_end
     on floor
     at 0 0.5786 -1.324
     half 0.864 0.3586 0.444
-    kg 113.8
+    kg 112.8
     of steel
 
 part engine
@@ -140,6 +140,15 @@ part trunk
     open 1.25
     latch 0 0.59 -1.768
     latched 7000
+
+part spoiler
+    kind spoiler
+    on trunk
+    at 0 1.375 -1.558
+    half 0.684 0.022 0.1
+    kg 1.8
+    of plastic
+    held bolted 2000
 
 part door_fl
     kind door

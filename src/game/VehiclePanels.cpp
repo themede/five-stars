@@ -266,8 +266,25 @@ struct Panels : Pens {
              [=, &h](float u, float v) { return Vec3(u * h.taper(zf), v, lerpf(zb, zf, saturate((v - yb) / (f.y - yb)))); }, Vec3(0, 0, 1), 0.015f);
     }
 
+    // Wider tyres and longer travel want more metal over them: a band round the
+    // arch. A plain car has none, a rally car the widest.
+    void flares(int s, float z0, float z1) {
+        const float wide = d.powertrain == CarKind::Rally ? 0.055f : d.powertrain == CarKind::HotHatch ? 0.030f : 0.0f;
+        if (wide <= 0.0f || !sh.carLike) return;
+        for (const AxleDef& a : d.axles) {
+            if (a.z < z0 || a.z > z1) continue;
+            const float r = sh.archR(a) + 0.025f;
+            std::vector<Vec3> arc;
+            for (int k = 0; k <= 14; ++k) {
+                const float g = lerpf(0.05f, PI - 0.05f, (float)k / 14), y = a.tyreRadius + r * std::sin(g), z = a.z + r * std::cos(g);
+                if (z > lo.z - 0.04f && z < hi.z + 0.04f) arc.push_back(sh.sideAt(s, z, y, 0.4f * wide));
+            }
+            if (arc.size() > 2) pen(ShellLook::Paint, paint).sweep(arc, Vec3((float)s, 0, 0), roundedRect(0.6f * wide, 0.032f, 0.010f));
+        }
+    }
     void rearEnd() {
         wells(lo.y - 0.05f, lo.z, hi.z);
+        for (int s = -1; s <= 1; s += 2) flares(s, lo.z - 0.1f, hi.z + 0.3f);
         P2 gf, gt;
         const bool gate = sh.gateLine(gf, gt);
         const Shape& h = sh;
@@ -359,6 +376,12 @@ struct Panels : Pens {
             flat(pen(under || bulkhead ? ShellLook::Trim : ShellLook::Paint, under || bulkhead ? kRail : paint), face, holes,
                  [=](float u, float v) { return Vec3(u, a.v + dy * v + camber * (1.0f - sq(u / std::max(wa, wb))), a.u + dz * v); }, out, 0.025f);
         }
+        // A rally car breathes through its roof.
+        if (d.powertrain == CarKind::Rally && h.carLike) {
+            const float z = lerpf(h.z0, h.z1, 0.52f);
+            pen(ShellLook::Paint, paint).box(Vec3(-0.20f, hi.y, z - 0.42f), Vec3(0.20f, hi.y + 0.045f, z), 0.02f);
+            pen(ShellLook::Trim, kTrim).box(Vec3(-0.16f, hi.y + 0.012f, z - 0.03f), Vec3(0.16f, hi.y + 0.036f, z + 0.006f), 0.01f);
+        }
         // Under the screen, the dashboard.
         for (int c : h.children(id)) if (h.part(c).kind == PartKind::Windscreen) {
             const Vec3 foot = h.part(c).center - rotate(h.part(c).rot, Vec3(0, h.part(c).half.y, 0));
@@ -419,7 +442,8 @@ struct Panels : Pens {
         const float wall = gate >= 0 ? sh.part(gate).center.y + sh.part(gate).half.y : (p.half.y > 0.25f ? hi.y : lo.y + 0.45f * (hi.y - lo.y));
         const Vec3 col = pickup ? paint : kTub;
         const Shape& h = sh;
-        const float X = p.half.x - 0.005f, y0 = lo.y, yFloor = lo.y + (pickup ? 0.10f : 0.12f);
+        // A tub stands on a subframe of its own: its floor is a hand under its tailgate.
+        const float X = p.half.x - 0.005f, y0 = pickup || gate < 0 ? lo.y : std::max(lo.y, sh.part(gate).center.y - sh.part(gate).half.y - 0.18f), yFloor = y0 + (pickup ? 0.10f : 0.12f);
         if (pickup) wells(lo.y - 0.08f, lo.z, hi.z);
         for (int s = -1; s <= 1; s += 2) {
             std::function<Vec3(float, float)> at = [=](float u, float v) { return Vec3(s * X, v, u); };
@@ -435,6 +459,8 @@ struct Panels : Pens {
             }
             m.box(Vec3(s > 0 ? X - 0.05f : -X - 0.05f, wall - 0.06f, lo.z), Vec3(s > 0 ? X + 0.05f : -X + 0.05f, wall + 0.02f, hi.z), 0.012f);
         }
+        if (y0 > lo.y + 0.05f) for (int s = -1; s <= 1; s += 2)
+            pen(ShellLook::Metal, kRail).box(Vec3(s * 0.39f - 0.04f, lo.y, lo.z + 0.10f), Vec3(s * 0.39f + 0.04f, y0, hi.z - 0.15f));
         const float w = X - 0.03f;
         std::vector<Poly> holes;
         if (pickup) for (const AxleDef& a : d.axles) {
@@ -546,6 +572,17 @@ struct Panels : Pens {
             const Vec3 a = q.center + rotate(q.rot, Vec3(0, h.y + 0.012f * (1.0f - sq(u / h.x)), v));
             return Vec3(u * s.taper(a.z), a.y, a.z);
         }, Vec3(0, 1, 0), 0.025f, kTrim);
+    }
+    void spoiler() {
+        const Vec3 h = p.half;
+        PanelPen w = own(ShellLook::Paint, paint);
+        if (h.y < 0.05f) { w.box(-h, h, 0.012f); return; }
+        // A wing: a blade between end plates, on two posts.
+        w.box(Vec3(-h.x + 0.02f, h.y - 0.05f, -h.z), Vec3(h.x - 0.02f, h.y - 0.015f, h.z - 0.03f), 0.012f);
+        for (int s = -1; s <= 1; s += 2) {
+            w.box(Vec3(s * (h.x - 0.012f) - 0.012f, -0.2f * h.y, -h.z), Vec3(s * (h.x - 0.012f) + 0.012f, h.y, h.z));
+            own(ShellLook::Trim, kTrim).box(Vec3(s * 0.6f * h.x - 0.012f, -h.y, -0.4f * h.z), Vec3(s * 0.6f * h.x + 0.012f, h.y - 0.04f, h.z));
+        }
     }
     void tailgate() {
         cell = 0.25f;                      // it is seen curved
@@ -699,6 +736,7 @@ struct Panels : Pens {
         Poly wall = rectPoly(lo.z, hi.z, lo.y, hi.y + 0.05f);
         if (q.hood >= 0) { const Vec3 f = q.hoodEnd(true), b = q.hoodEnd(false); wall = halfPoly(wall, { f.z, f.y - 0.004f }, { b.z, b.y - 0.004f }); }
         flat(pen(ShellLook::Paint, paint), wall, arches(), [=, &q](float u, float v) { return q.sideAt(s, u, v); }, Vec3((float)s, 0, 0), 0.015f, kTrim);
+        flares(s, lo.z - 0.3f, hi.z);
     }
     void mirror() {
         const Vec3 h = p.half;
@@ -850,6 +888,7 @@ struct Panels : Pens {
         case PartKind::Door: door(); break;
         case PartKind::SlideDoor: slideDoor(); break;
         case PartKind::RollDoor: rollDoor(); break;
+        case PartKind::Spoiler: spoiler(); break;
         case PartKind::BumperFront:
         case PartKind::BumperRear: bumper(); break;
         case PartKind::Fender: fender(); break;

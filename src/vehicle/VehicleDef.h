@@ -58,6 +58,7 @@ enum class PartKind : uint8_t {
     // under a truck: the beam between two wheel stations (its springs bolt to
     // the parent), and the legs a trailer stands on without a tractor
     Axle, LandingGear,
+    Spoiler,                              // a lip or a wing over the tail
     Count
 };
 
