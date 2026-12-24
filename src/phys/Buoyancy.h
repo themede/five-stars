@@ -95,7 +95,8 @@ private:
         float room = 0.0f;              // m^3 of air water could take the place of
         float leak = 0.0f;              // m^2
         float skin = 0.0f;              // m^2 of outside
-        Vec3  half;                     // body axes, of the whole
+        Vec3  half;                     // body axes, half the size of the whole
+        float reach = 0.0f;             // m, its farthest point from the body's middle
     };
     struct State {
         uint32_t gen = 0;

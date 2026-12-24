@@ -1445,7 +1445,7 @@ void buildGround(float halfSize, int divisions, const Vec3& color, SimpleMeshDat
             }
             v.col = color;
             v.uv[0] = v.pos.x; v.uv[1] = v.pos.z;   // metres, so detail tiles by distance
-            v.tan[0] = 127; v.tan[1] = 0; v.tan[2] = 0; v.tan[3] = 127;
+            v.tan[0] = 127; v.tan[1] = 0; v.tan[2] = 0; v.tan[3] = -127;
             out.verts.push_back(v);
         }
     }
@@ -1535,7 +1535,7 @@ void buildBox(const Vec3& h, const Vec3& color, SimpleMeshData& out) {
             v.tan[0] = (int8_t)clampf(F.u.x * 127.0f, -127.0f, 127.0f);
             v.tan[1] = (int8_t)clampf(F.u.y * 127.0f, -127.0f, 127.0f);
             v.tan[2] = (int8_t)clampf(F.u.z * 127.0f, -127.0f, 127.0f);
-            v.tan[3] = 127;
+            v.tan[3] = dot(cross(F.n, F.u), F.v) < 0 ? -127 : 127;
             out.verts.push_back(v);
         }
         // Outward, like every mesh (MeshOrient.h). The corners run round the

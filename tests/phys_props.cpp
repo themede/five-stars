@@ -35,14 +35,13 @@ static void weights() {
     within("1 m steel box, 99.5% air, kg", propMass(block("b", Vec3(1.0f), PhysMat::Steel, 0.0f, 0.995f)).mass, 39.0, 39.2);
     // a shell turns harder than a lump: 5/3 for a thin cube
     RigidBody a, b;
-    Vec3 at; Quat q;
     const PropDef lump = block("l", Vec3(0.5f), PhysMat::Wood, 10.0f), shell = block("s", Vec3(0.5f), PhysMat::Wood, 10.0f, 0.999f);
-    propBody(lump, propMass(lump), Vec3(), Quat::identity(), a, at, q);
-    propBody(shell, propMass(shell), Vec3(), Quat::identity(), b, at, q);
+    propBody(lump, propMass(lump), Vec3(), Quat::identity(), a);
+    propBody(shell, propMass(shell), Vec3(), Quat::identity(), b);
     within("a shell's inertia over a lump's", a.invI.y / b.invI.y, 1.64, 1.68);
     // the crate by its boards: between the two
     const PropDef c = crate();
-    propBody(c, propMass(c), Vec3(), Quat::identity(), b, at, q);
+    propBody(c, propMass(c), Vec3(), Quat::identity(), b);
     const float solidI = propMass(c).mass * 0.36f / 6.0f;
     within("a crate's inertia over a lump's", 1.0f / b.invI.y / solidI, 1.45, 1.67);
 }
@@ -116,6 +115,46 @@ static void drawn() {
         char s[80];
         std::snprintf(s, sizeof(s), "at %d fps, a frame's move off by at most, mm", fps);
         check(worst < 1.0e-4f, s, worst * 1000.0f);
+    }
+}
+
+// The bounce in the table is a ball's. A crate keeps a share of it, whoever
+// makes the contact and whatever it lands on; a ball on a crate keeps its own.
+static void bounces() {
+    std::printf("bounces\n");
+    auto drop = [](Town& t, const PropDef& d, float y) {
+        const PropHandle h = t.props.spawn(d, Vec3(0, y, 0));
+        float in = 0.0f, out = 0.0f;
+        for (int i = 0; i < 240; ++i) {
+            const float was = t.body(h).v.y;
+            t.pw.stepOnce();
+            const float now = t.body(h).v.y;
+            if (now - was > 1.0f && in == 0.0f) { in = -was; out = now; }
+        }
+        return in > 0.0f ? out / in : -1.0f;
+    };
+    const float table = physRestitution(PhysMat::Plank, PhysMat::Concrete);
+    {
+        Town t;
+        within("a crate dropped flat comes back at, of its speed (0.3 of a ball's)", drop(t, crate(), 1.0f), 0.0, 0.4f * table);
+    }
+    {
+        Town t;
+        const PropHandle under = t.props.spawn(crate(), Vec3());
+        t.run(1.0f);
+        within("... on another crate too", drop(t, crate("upper"), 1.6f), -0.1, 0.4f * physRestitution(PhysMat::Plank, PhysMat::Plank));
+        t.props.remove(under);
+    }
+    {
+        Town t;
+        within("a wooden ball on concrete", drop(t, ball("ball", 0.1f, PhysMat::Plank), 1.0f), 0.9f * table, 1.1f * table);
+    }
+    {
+        Town t;
+        t.props.spawn(block("safe", Vec3(0.8f), PhysMat::Steel, 500.0f, 0.9f), Vec3());
+        t.run(1.0f);
+        const float e = physRestitution(PhysMat::Rubber, PhysMat::Steel);
+        within("a rubber ball on a safe: its own, not the safe's", drop(t, ball("ball", 0.1f, PhysMat::Rubber, 0.5f), 1.8f), 0.85f * e, 1.1f * e);
     }
 }
 
@@ -211,6 +250,7 @@ int main() {
     weights();
     handles();
     drawn();
+    bounces();
     rays();
     cost();
     air();

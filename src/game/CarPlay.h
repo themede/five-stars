@@ -191,8 +191,11 @@ private:
     DeformMesh m_chrome;
     DeformMesh m_panelMesh[PanelCount];
     DeformMesh m_paneMesh[GlassCount];
+    GpuMesh    m_clearMesh[GlassCount];
     DeformMesh m_lampMesh[LampCount];
     GpuMesh    m_wheelMesh, m_steerMesh;
+    GpuMesh    m_interiorMesh, m_displayMesh, m_needleMesh;
+    Vec3       m_dial[2];
 
     // Imported body from assets/cars. When this is valid the lofted shell,
     // panels, panes and lamps stay hidden - the file is the car.

@@ -1,223 +1,238 @@
-# Ф10: ломающиеся вещи (сессия break, 2026-12-24)
+# Ph10: breakable things (session break, 2026-12-24)
 
-Файлы: `src/phys/PropDef.*` (что такое вещь, её вес, текст, каталог), `BreakNet.*`
-(куда идёт нагрузка), `Shatter.*` (на что распадается кусок), `Break.*` (всё вместе,
-живёт в мире). Тесты `tests/phys_break_*.cpp`, сцены `tests/view/breaks.inl`.
+Files: `src/phys/PropDef.*` (what a prop is, its weight, text, catalogue), `BreakNet.*`
+(where the load goes), `Shatter.*` (what a piece falls apart into), `Break.*` (all of it
+together, lives in the world). Tests `tests/phys_break_*.cpp`, scenes `tests/view/breaks.inl`.
 
-## Как это устроено
+## How it works
 
-У вещи нет «здоровья». Есть куски (доска, стойка, кирпич) и связи (гвозди, шип, шов,
-столб в земле), у каждой связи своя прочность на отрыв, сдвиг и изгиб и своя работа
-разрушения в джоулях. Когда на вещь что-то налетает:
+A prop has no "health". There are pieces (a plank, a post, a brick) and bonds (nails, a
+tenon, a seam, a post in the ground), each bond has its own strength in pull-off, shear and
+bending and its own work of fracture in joules. When something runs into a prop:
 
-1. **Удар.** За шаг до касания считается один общий неупругий удар всех, кто друг друга
-   касается (машина, за ней доска, за ней перекладина): какие были бы импульсы, если бы
-   вещь не поддалась, и сколько энергии это съест.
-2. **Нагрузка.** Импульсы расходятся по кускам и связям, как по раме, и у каждого гвоздя
-   выходят свои отрыв, сдвиг и изгиб.
-3. **Слабейшее сдаёт** и забирает свою энергию у удара: гвоздь вылез, петля согнулась,
-   доска лопнула там, где изгиб больше. Нагрузка идёт в обход, сдаёт следующее, и так до
-   конца энергии.
-4. Кто ударил, теряет ровно столько, сколько съедено. Всё, что больше ничем не держится,
-   уходит отдельным телом со своей массой, инерцией, скоростью и вращением.
+1. **Impact.** One step before contact, a single common inelastic impact of everyone who
+   touches each other is computed (the car, behind it a plank, behind that a rail): what
+   the impulses would be if the prop did not give way, and how much energy that would eat.
+2. **Load.** The impulses spread over pieces and bonds, as over a frame, and every nail
+   gets its own pull-off, shear and bending.
+3. **The weakest gives** and takes its energy out of the impact: a nail came out, a hinge
+   bent, a plank snapped where the bending is greater. The load goes around, the next one
+   gives, and so on until the energy runs out.
+4. Whoever hit loses exactly as much as was eaten. Everything no longer held by anything
+   goes off as a separate body with its own mass, inertia, velocity and rotation.
 
-Поэтому забор не бывает «стеной на один шаг»: сколько он стоит машине, получается из
-гвоздей и досок. Постоянный груз (человек на столе, доска на одном гвозде, трос) идёт тем
-же путём, только вместо энергии у него сила.
+That is why a fence is never a "wall for one step": how much it costs a car comes out of
+the nails and planks. A constant load (a person on a table, a plank on a single nail, a
+cable) goes the same way, only instead of energy it has a force.
 
-Целая вещь на земле это несколько статических коробок и ноль цены. Целая незакреплённая
-это одно тело. Связь со словом `hangs`, согнувшись, становится шарниром: перекладина
-висит на соседнем столбе, дверь без защёлки распахивается.
+An intact prop on the ground is several static boxes and zero cost. An intact loose one is
+a single body. A bond with the word `hangs`, once bent, becomes a hinge: a rail hangs on
+the neighbouring post, a door without a latch swings open.
 
-## Текст `phys_break 1`
+## The `phys_break 1` text
 
 ```
 phys_break 1
-prop door                 имя
-material wood             для кусков ниже, пока не сменят
-hollow 0.8                доля воздуха внутри (как плавает)
-leak 0.002                м² щелей, через которые набирается вода
-shell box ...             чем вещь сталкивается, пока цела (у ящика одна коробка вместо 28 досок)
-piece <n> <имя> box  <центр> <полуразмеры> [кватернион]   mass <кг|auto> [material <м>] [laminated]
-                sphere <центр> <радиус> | capsule <центр> <радиус> <полудлина> [кватернион] | hull <n> <вершины>
-shape <n> box ...         ещё одна форма того же куска
-bond <a> <b|ground> at <точка> normal <нормаль> area <м²> strength <Дж>
-                [tension <Н>] [shear <Н>] [moment <Н м>] [hangs]
+prop door                 name
+material wood             for the pieces below, until changed
+hollow 0.8                share of air inside (how it floats)
+leak 0.002                m² of gaps through which water gets in
+shell box ...             what the prop collides with while intact (a crate has one box instead of 28 planks)
+piece <n> <name> box   <centre> <half sizes> [quaternion]   mass <kg|auto> [material <m>] [laminated]
+                sphere <centre> <radius> | capsule <centre> <radius> <half length> [quaternion] | hull <n> <vertices>
+shape <n> box ...         one more shape of the same piece
+bond <a> <b|ground> at <point> normal <normal> area <m²> strength <J>
+                [tension <N>] [shear <N>] [moment <N m>] [hangs]
 ```
 
-Отличия от PLAN 5.3. `strength` это энергия в джоулях, как там. `shear` не джоули, а
-ньютоны, и рядом стоят `tension` и `moment`: одной энергии мало, чтобы решить, что
-сдаст первым. Гвоздь на отрыв слабый, а работы ест много; клей наоборот. Чего не
-написано, берётся из материала и площади.
+Differences from PLAN 5.3. `strength` is energy in joules, as there. `shear` is not joules
+but newtons, and next to it stand `tension` and `moment`: energy alone is not enough to
+decide what gives first. A nail is weak in pull-off but eats a lot of work; glue is the
+opposite. Whatever is not written is taken from the material and the area.
 
-`propCheck` проверяет размеры и имена, каждую связь на обоих её кусках, связность до
-земли, куски друг в друге, массу против плотности (10%) и, если дать объём сетки, объём
-кусков против неё (3%). `propRead` не берёт `nan`, отрицательные размеры, нулевой
-кватернион и лишние слова в конце строки, имена без пробелов. Капсула вдоль своей Y.
+`propCheck` checks sizes and names, every bond on both its pieces, connectivity to the
+ground, pieces inside one another, mass against density (10%) and, if the mesh volume is
+given, the volume of the pieces against it (3%). `propRead` does not accept `nan`, negative
+sizes, a zero quaternion and extra words at the end of a line, names have no spaces. A
+capsule is along its Y.
 
-Каталог, `propBuild("имя")`, список в `propNames()`:
+The catalogue, `propBuild("name")`, the list is in `propNames()`:
 
-| вещь | кусков | связей | кг | | вещь | кусков | связей | кг |
+| prop | pieces | bonds | kg | | prop | pieces | bonds | kg |
 |---|---|---|---|---|---|---|---|---|
 | crate | 28 | 56 | 13.9 | | cardboard_box | 6 | 12 | 0.5 |
 | fence_bay | 20 | 53 | 72.4 | | plastic_barrier | 1 | 0 | 10.0 |
-| fence_run (10 секций) | 191 | 521 | 608 | | brick_wall | 78 | 204 | 320 |
+| fence_run (10 bays) | 191 | 521 | 608 | | brick_wall | 78 | 204 | 320 |
 | picket_fence | 17 | 32 | 21.8 | | concrete_block | 1 | 0 | 1988 |
 | bench | 10 | 27 | 76.7 | | pallet | 20 | 33 | 22.6 |
 | chair | 11 | 16 | 6.1 | | window, window_tempered | 5 | 16 | 18.1 |
 | table | 9 | 16 | 25.1 | | window_laminated | 5 | 16 | 24.5 |
 | door | 7 | 18 | 25.5 | | | | | |
 
-## Цель и что получено
+## Target and what was got
 
-Числа с моей ветки; в скобках то же в сводной копии, куда влиты ветки solid, joints и
-props. Где серия, там среднее по шести наездам со сдвигом на ладонь.
+The numbers are from my branch; in brackets the same in the combined copy, into which the
+solid, joints and props branches are merged. Where it is a series, it is the average over
+six run-ins offset by a palm's width.
 
-| цель | получено |
+| target | got |
 |---|---|
-| 1.35 т на 30 км/ч сквозь секцию забора теряет 5-20% скорости | со стороны досок 6.4% (7.1%), со стороны перекладин 5.1% (5.6%), самое большее 8.1% (9.0%). Это у самого низа цели |
-| ничто ломкое не останавливает намертво | 320 наездов на пять вещей (4-30 м/с, сдвиг ±0.75 м, поворот ±0.15): больше 30% за один шаг не теряет никто, самое большее 21% (23%) о стену на 4 м/с. Было 49 из 320 |
-| секция разлетается на доски и столбы | 32-35 кусков: доски, перекладины, щепа |
-| скамейка разлетается, но держит кулак | кулак ничего не сделал; от машины 24 части, машина теряет 7.5% |
-| бетонный блок останавливает | машина-тело встала, не дойдя 1.1 м до середины блока; через `sweep()` проталкивает его на 0.66 м и встаёт, нос не внутри (было 2.2-3.4 м насквозь) |
-| всё спит через 10 с, ничего под землёй | 0 бодрствующих; самый низкий угол на 0-2 мм ниже земли |
-| импульс и вращение сохраняются | ядро в летящий ящик: импульс до 0.05%, вращение до 0.23% |
-| лишней энергии нет | самое большее 0.8 Дж за шаг (4.6; один раз 27 Дж из 112 кДж, см. «Слияние») |
-| летящее и едущее не «спит» | ящик на подъёмнике и на тележке 8 с: отстал на 0-9 см, битый в воздухе падает |
-| человек не машина | 80 кг шагом: забор, дверь, стул целы; 1500 кг бегом: ломает |
-| пуля 8 г, 850 м/с | доска берёт 152 Дж, дверь 160, бетон всё; ничего не отваливается, стекло бьётся |
-| масса сохраняется | до 0.2% |
-| выдернутый столб оставляет перекладины висеть | после рывка 3.7 кН стоят 30 перекладин из 30; столб выбит совсем: падают его две секции, иногда с соседней, дальше забор стоит |
-| стол без двух ножек падает | край столешницы с 0.72 м на 0.03 м |
-| 30, 60, 144 кадра и за 1 км | потеря скорости 7.5 / 7.9 / 7.9%; за километр 8.08% против 8.12% здесь |
-| пул 512, мелочь гаснет, крупное лежит, далёкое уходит | проверено с пулом 48: не больше 48, щепы нет через 7 с, 18 крупных остались, за спиной в 80 м убраны |
-| сохранить и поднять | все куски на месте до 0.1 мкм; половина записи не принимается и ничего не портит |
-| спящие ничего не стоят | 100 нетронутых вещей: 0 мс |
-| 150 движущихся до 0.5 мс на кадр | мои хуки: обломки ряда из десяти секций 0.31 мс (0.19). **Весь шаг с решателем больше**: 150 падающих ящиков 1.1 мс на кадр, 150 стульев 14 мс, а с `Hull.h` после слияния 1.3 мс |
-| самый дорогой шаг | наезд на забор 2.9-3.1 мс (3.5-4.5), стена 6-9 мс, 60 окон за один шаг 9-14 мс (22-31) |
-| без выделений памяти в разогретом шаге | 0 за 240 шагов, пока ничего не ломается |
+| 1.35 t at 30 km/h through a fence bay loses 5-20% of speed | from the plank side 6.4% (7.1%), from the rail side 5.1% (5.6%), at most 8.1% (9.0%). This is at the very bottom of the target |
+| nothing breakable stops you dead | 320 run-ins into five props (4-30 m/s, offset ±0.75 m, turn ±0.15): none loses more than 30% in one step, at most 21% (23%) against the wall at 4 m/s. Was 49 of 320 |
+| the bay flies apart into planks and posts | 32-35 pieces: planks, rails, splinters |
+| a bench flies apart but withstands a fist | the fist did nothing; from a car 24 parts, the car loses 7.5% |
+| a concrete block stops you | the car body stood 1.1 m short of the middle of the block; through `sweep()` it pushes it by 0.66 m and stops, the nose not inside (was 2.2-3.4 m right through) |
+| everything asleep after 10 s, nothing under the ground | 0 awake; the lowest corner is 0-2 mm below ground |
+| momentum and rotation are conserved | a cannonball into a flying crate: momentum to within 0.05%, rotation to within 0.23% |
+| no extra energy | at most 0.8 J per step (4.6; once 27 J out of 112 kJ, see "Merge") |
+| what flies and rides does not "sleep" | a crate on a lift and on a cart for 8 s: lagged by 0-9 cm, broken in the air it falls |
+| a person is not a car | 80 kg at walking pace: fence, door, chair intact; 1500 kg running: breaks them |
+| bullet 8 g, 850 m/s | a plank takes 152 J, a door 160, concrete all of it; nothing falls off, glass breaks |
+| mass is conserved | to within 0.2% |
+| a pulled-out post leaves the rails hanging | after a 3.7 kN jerk 30 rails of 30 stand; a post knocked out completely: its two bays fall, sometimes with the neighbouring one, the fence stands beyond that |
+| a table without two legs falls | the edge of the top from 0.72 m to 0.03 m |
+| 30, 60, 144 frames and 1 km out | speed loss 7.5 / 7.9 / 7.9%; a kilometre out 8.08% against 8.12% here |
+| pool of 512, small stuff fades out, large stays, far goes away | checked with a pool of 48: no more than 48, no splinters after 7 s, 18 large ones stayed, those 80 m behind your back were removed |
+| save and load | all pieces in place to within 0.1 µm; half a record is not accepted and spoils nothing |
+| sleeping ones cost nothing | 100 untouched props: 0 ms |
+| 150 moving within 0.5 ms per frame | my hooks: debris of a ten-bay run 0.31 ms (0.19). **The whole step with the solver is more**: 150 falling crates 1.1 ms per frame, 150 chairs 14 ms, and with `Hull.h` after the merge 1.3 ms |
+| the most expensive step | a run into a fence 2.9-3.1 ms (3.5-4.5), a wall 6-9 ms, 60 windows in one step 9-14 ms (22-31) |
+| no memory allocations in a warmed-up step | 0 over 240 steps, while nothing is breaking |
 
-## Круги: было → стало
+## Rounds: before → after
 
-1. **Цена удара.** Самый дорогой шаг наезда на забор 19.7 мс → 2.8 мс, обломки 0.30 →
-   0.06 мс на шаг. Сеть связей решается по близким кускам (32 вместо всех), матрица
-   упорядочена, вещь, которая устояла, не считается заново 6 шагов подряд, грубый проход
-   кончается раньше.
-2. **Покой.** Кучи шевелились «8 с или без конца» → спят через 2-5 с. Поза скреплённой
-   кучи бралась с одного тела и уползала; теперь по всем телам сразу. Куча, чья энергия
-   на килограмм секунду мала, засыпает целиком. Самый низкий угол под землёй 25-37 мм →
-   0-2 мм: уснувший кусок один раз кладётся по настоящим углам.
-3. **Лишняя энергия.** Сильный удар по столбу раскидывал доски на 200 м: скорость кучи
-   считалась по «бумажной» инерции, а не по инерции тел, и каждый шаг раскручивал её на
-   десятую часть. Стало: прибавка за шаг меньше 1 Дж. Тогда же я решил, что этим
-   вылечены и остановки намертво. Это было неверно, см. круг 5.
-4. **Вид.** Закалённое стекло падало плитками по 13 см → сетка трещин в раме и россыпь
-   крошки по 12 мм на земле (физика та же, 30 комков).
+1. **Cost of an impact.** The most expensive step of a run into the fence 19.7 ms → 2.8 ms,
+   debris 0.30 → 0.06 ms per step. The bond network is solved over the nearby pieces (32
+   instead of all), the matrix is ordered, a prop that held is not recomputed for 6 steps
+   in a row, the coarse pass ends earlier.
+2. **Rest.** Heaps stirred "for 8 s or endlessly" → asleep after 2-5 s. The pose of a
+   bonded heap was taken from one body and crept away; now from all bodies at once. A heap
+   whose energy per kilogram stays small for a second falls asleep as a whole. The lowest
+   corner under the ground 25-37 mm → 0-2 mm: a piece that has fallen asleep is once laid
+   down by its real corners.
+3. **Extra energy.** A strong hit on a post scattered planks 200 m: the velocity of a
+   heap was computed with a "paper" inertia instead of the inertia of the bodies, and every
+   step spun it up by a tenth. Now: the gain per step is less than 1 J. At the time I also
+   decided that this had cured the dead stops too. That was wrong, see round 5.
+4. **Looks.** Tempered glass fell as 13 cm tiles → a web of cracks in the frame and a
+   scatter of 12 mm crumbs on the ground (the physics is the same, 30 lumps).
 
-5. **Свежий разбор** (отдельный читатель гонял свои пробы, нашёл 15 мест). Починено:
-   * остановка намертво: 49 из 320 → 0. Вещь, устоявшая перед одним ударом, 6 шагов не
-     замечала других; теперь пропускается только тот же удар по тем же кускам. Шар 800 кг:
-     1 из 32 → 0, в список из 14 соседей среди кирпичей он не попадал, теперь первыми идут
-     самые сильные;
-   * сверх 20 ударов за шаг остальное было стеной: 20 окон из 60 целы → 0;
-   * битое засыпало в воздухе и на подъёмнике → засыпает только лежащее на неподвижном;
-   * идущая капсула считалась за 1500 кг → 80 кг, или сколько скажет `massOf`;
-   * `sweep()` пускал сквозь блок → возвращает `push`;
-   * чужие стены после выгрузки клетки принимались за свои, две вещи с одним именем за
-     одну, `nan` давал тела нигде, пуля колола двухтонный блок, перегруженная полка висела
-     до касания, `Held` сыпался каждый шаг.
+5. **A fresh review** (a separate reader ran their own probes, found 15 places). Fixed:
+   * dead stop: 49 of 320 → 0. A prop that had held against one hit did not notice others
+     for 6 steps; now only the same hit on the same pieces is skipped. Ball of 800 kg:
+     1 of 32 → 0, among the bricks it did not get into the list of 14 neighbours, now the
+     strongest go first;
+   * beyond 20 hits per step the rest was a wall: 20 windows of 60 intact → 0;
+   * broken things fell asleep in the air and on a lift → only what lies on something
+     stationary falls asleep;
+   * a walking capsule counted as 1500 kg → 80 kg, or whatever `massOf` says;
+   * `sweep()` let you through the block → it returns `push`;
+   * other walls after a cell unload were taken for its own, two props with the same name
+     for one, `nan` gave bodies nowhere, a bullet split a two-tonne block, an overloaded
+     shelf hung until touched, `Held` showered every step.
 
-## Что плохо
+## What is bad
 
-* Потеря на заборе со стороны перекладин 5.1%: ниже середины цели, запаса нет.
-* 60 окон или стена за один шаг дают пик 6-14 мс (до 31 мс в общем дереве). Обычный
-  наезд на забор тоже 6 мс на кадр в самом тяжёлом кадре.
-* Ряд забора валится дальше, чем хотелось бы: от наезда в столб ложится 2-5 секций из
-  десяти (две машина сносит сама), прямо и наискось, на 30 и 50 км/ч. Дальше ряд стоит.
-* Пластиковый барьер не рвётся ни от чего (1633 Дж его только толкают), картонная коробка
-  под двумя тоннами не мнётся, блок проседает в неё на 21 см: мятья тут нет, только разрыв.
-* Место в `StaticWorld` после `remove` не возвращается (`disable` его не освобождает):
-  по коробке на каждый кусок забора или стены, пока не уйдёт клетка. Нужен `StaticWorld::remove`.
-* Ящик с полуметра примерно в одном случае из восьми теряет доску.
-* Стоящую вещь нельзя передвинуть, только `remove` и `add`.
-* Номер вещи повторится, когда одно место займут 65 тысяч раз.
+* The loss on the fence from the rail side is 5.1%: below the middle of the target, no
+  margin.
+* 60 windows or a wall in one step give a peak of 6-14 ms (up to 31 ms in the common tree).
+  An ordinary run into a fence is also 6 ms per frame in the heaviest frame.
+* A fence run goes down farther than one would like: from a run into a post 2-5 bays of
+  ten lie down (two the car takes out itself), head-on and at a slant, at 30 and 50 km/h.
+  Beyond that the run stands.
+* The plastic barrier is not torn by anything (1633 J only push it), a cardboard box under
+  two tonnes does not crumple, the block sinks 21 cm into it: there is no denting here,
+  only tearing.
+* Room in `StaticWorld` is not returned after `remove` (`disable` does not free it): one
+  box per piece of fence or wall, until the cell goes. `StaticWorld::remove` is needed.
+* A crate from half a metre loses a plank in about one case out of eight.
+* A standing prop cannot be moved, only `remove` and `add`.
+* A prop number repeats when one slot has been occupied 65 thousand times.
 
-## Кадры
+## Frames
 
-`node tools\phys\shots.js <сцена>`, картинки в `build_phys\shots\`. Смотрел все девять.
-`brk_fence` секция рвётся, столбы валятся порознь, часть досок держится щитом на
-перекладинах. `brk_run` пролом и лежащие соседи (строка «worst step» там прыгает от 3 до 60 мс при одном
-и том же ходе: это чужая нагрузка на машину, чистый прогон 3.0 мс). `brk_bench` доски и ножки. `brk_wall` куски
-с кулак и лежащая полоса кладки. `brk_glass` паутина, крошка, осколки в раме. `brk_drop`
-ящик теряет доску, поддон брусок. `brk_hang` столб выдернут, секция висит наклонно на
-соседнем столбе, стол упал, дверь открылась. `brk_block` машина стоит, `brk_blast` забор
-разлетелся, стол и ящик отброшены.
+`node tools\phys\shots.js <scene>`, pictures in `build_phys\shots\`. I looked at all nine.
+`brk_fence` the bay tears apart, the posts fall separately, some planks hang together as a
+panel on the rails. `brk_run` a breach and the neighbours lying (the "worst step" line there
+jumps from 3 to 60 ms for one and the same run: that is other load on the machine, a clean
+run is 3.0 ms). `brk_bench` planks and legs. `brk_wall` fist-sized pieces and a strip of
+masonry lying. `brk_glass` a spider web, crumbs, shards in the frame. `brk_drop` the crate
+loses a plank, the pallet a block. `brk_hang` a post is pulled out, the bay hangs at a slant
+on the neighbouring post, the table has fallen, the door has opened. `brk_block` the car is
+standing, `brk_blast` the fence has flown apart, the table and crate are thrown away.
 
-## Стыковка (для сессии игры)
+## Wiring (for the game session)
 
-Мир один на игру, живёт рядом с `PhysWorld`, объявлять после него:
+There is one world per game, it lives next to `PhysWorld`, declare it after it:
 
 ```cpp
 pm::BreakWorld breaks;
-breaks.init(physWorld, staticWorld);                       // сам встаёт хуком шага
+breaks.init(physWorld, staticWorld);                       // installs itself as a step hook
 uint32_t id = breaks.add(pm::propBuild("fence_run"), pos, rot, myIndex);
-staticWorld.build();                                       // один раз после всех add
-// каждый кадр, после physWorld.step(...)
+staticWorld.build();                                       // once after all the adds
+// every frame, after physWorld.step(...)
 breaks.frame(dt, camera.pos, camera.forward);
-for (const pm::BreakEvent& e : breaks.events) { /* звук по e.mat и e.energy, пыль по e.size, e.at, e.dir */ }
+for (const pm::BreakEvent& e : breaks.events) { /* sound by e.mat and e.energy, dust by e.size, e.at, e.dir */ }
 breaks.events.clear();
-breaks.each([&](const pm::BreakView& v) { /* рисовать, см. ниже */ });
+breaks.each([&](const pm::BreakView& v) { /* draw, see below */ });
 ```
 
-| событие игры | вызов |
+| game event | call |
 |---|---|
-| машина, которая тело мира (`CarHybrid`) | ничего: всё делает хук |
-| машина на своём шасси (`Chassis`, `barrierHit`) | перед её шагом `breaks.sweep(mover, dt)`; скорость и вращение взять из `mover` обратно, положение сдвинуть на `v dt + mover.push`. Старый `BreakableWorld` из `worldHit` убрать |
-| персонаж, лифт (кинематическое тело) | `breaks.massOf = [](int body) { return кг; }`; пусто: 80 кг |
-| кулак, нога, пуля | `breaks.strike({at, dir, mass, speed, reach, stiffness})`; в ответе, что осталось от скорости пули. Легче 50 г и быстрее 120 м/с делает дырку: событие `Pierced`, след рисует игра |
-| взрыв | `breaks.blast(at, impulse, radius)`, Па·с в метре. Для заряда в кг из ветки props: `blastAt(tnt, 1.0f).impulse` |
-| трос, лебёдка | `breaks.pull(id, точка, сила)`: сила постоянная, ломает, пока что-то не отойдёт или остаток не выдержит |
-| чьё это | `breaks.ofShape(shape)`, `breaks.ofBody(body)` |
-| вещь из `PropWorld` | `breaks.adopt(def, body, pos, rot)` и `breaks.onTake = ...`: там сказать `PropWorld::remove(h)`; до поломки тело их, куски наши |
-| выгрузка клетки города | для каждой вещи `save(id)`, потом `remove(id)`, и только потом `staticWorld.removeCell` (если наоборот, чужое не пострадает, но вещь без коробок останется) |
-| загрузка | `add` той же вещи на то же место, `staticWorld.build()`, `load(id, text)` |
-| «поставить всё обратно» (G) | `remove(id)` и снова `add` |
+| a car that is a world body (`CarHybrid`) | nothing: the hook does it all |
+| a car on its own chassis (`Chassis`, `barrierHit`) | before its step `breaks.sweep(mover, dt)`; take velocity and rotation back from `mover`, shift the position by `v dt + mover.push`. Remove the old `BreakableWorld` from `worldHit` |
+| character, lift (kinematic body) | `breaks.massOf = [](int body) { return kg; }`; empty: 80 kg |
+| fist, foot, bullet | `breaks.strike({at, dir, mass, speed, reach, stiffness})`; the answer is what is left of the bullet's speed. Lighter than 50 g and faster than 120 m/s makes a hole: event `Pierced`, the game draws the mark |
+| explosion | `breaks.blast(at, impulse, radius)`, Pa·s at one metre. For a charge in kg from the props branch: `blastAt(tnt, 1.0f).impulse` |
+| cable, winch | `breaks.pull(id, point, force)`: the force is constant, breaks until something comes away or the remainder holds |
+| whose is this | `breaks.ofShape(shape)`, `breaks.ofBody(body)` |
+| a prop from `PropWorld` | `breaks.adopt(def, body, pos, rot)` and `breaks.onTake = ...`: say `PropWorld::remove(h)` there; until it breaks the body is theirs, the pieces are ours |
+| unloading a city cell | for every prop `save(id)`, then `remove(id)`, and only then `staticWorld.removeCell` (if done the other way round, others' things will not suffer, but the prop will be left without boxes) |
+| loading | `add` the same prop at the same place, `staticWorld.build()`, `load(id, text)` |
+| "put everything back" (G) | `remove(id)` and `add` again |
 
-Рисовать `BreakView`: `v.whole` это кусок, как он сделан (часть сетки по имени куска),
-`v.shard` обломок с углами и гранями (`shardTriangles`), обе в осях вещи `v.pos, v.rot`.
-`v.web` трещины отрезками. `v.grain > 0`: вместо обломка кубики `shardCrumbs(shard,
-v.grain, v.apart, out)`. `v.show` от 1 до 0, пока кусок гаснет.
+Drawing a `BreakView`: `v.whole` is a piece as it was made (a part of the mesh by the piece
+name), `v.shard` is a fragment with corners and faces (`shardTriangles`), both in the prop's
+axes `v.pos, v.rot`. `v.web` is the cracks as segments. `v.grain > 0`: instead of a fragment,
+little cubes `shardCrumbs(shard, v.grain, v.apart, out)`. `v.show` goes from 1 to 0 while a
+piece fades out.
 
-Нельзя: звать `strike`, `sweep`, `blast`, `pull`, `add`, `remove` изнутри шага или с
-другого потока; держать указатели из `BreakView` дольше кадра.
+Not allowed: calling `strike`, `sweep`, `blast`, `pull`, `add`, `remove` from inside a step
+or from another thread; keeping pointers from a `BreakView` longer than a frame.
 
-Шагов на кадр нужно не меньше 8, чтобы 30 к/с шли в полную скорость (`maxStepsPerFrame`
-в `World.h` сейчас 6, то же пишут joints и props).
+At least 8 steps per frame are needed for 30 fps to run at full speed (`maxStepsPerFrame`
+in `World.h` is 6 now, joints and props write the same).
 
-## Слияние (для ведущего)
+## Merge (for the lead)
 
-* С ветками solid, joints и props спорят `Rigid.cpp`, `Rigid.h`, `World.cpp`,
-  `PropDef.h`; везде верно «оставить обе стороны». Проверено на отдельной копии с solid
-  f8c76ca, joints b29cb2f, props 3276d49 (коммиты веток позже этих не проверены). С прежней
-  solid 692b16a решатель прибавлял 27 Дж за шаг после удара в 112 кДж, с f8c76ca этого нет.
-  Из семи тестов break красные там две строки, пороги не поднимал:
-  * `phys_break_hits`, «nothing flung off»: полдоски 0.52 кг лежит в 44 м при пороге 40.
-    Машина бьёт щит 43 кг, щит на 12 м/с бьёт полдоски, она уходит на 16.6 м/с и скользит.
-    Это упругость 0.3 дважды подряд, лишней энергии 0.001 Дж;
-  * `phys_break_keep`, самый дорогой шаг наезда: 3.9-4.7 мс при пороге 4.0.
-* `makeBody` из `Hull.h` уже зовётся, масса и инерция переписываются после него. Журнал
-  `PhysWorld::contacts()` в сводной копии работает, но Break его не читает: удары он считает
-  сам до шага решателя.
-* Ещё в той же копии красные не мои тесты: `phys_props`, `phys_props_events`,
-  `phys_props_push`, `phys_joints_rope`, `phys_solid_hull`, `phys_solid_far`: ветки спорят о
-  трении пары материалов и о плотностях.
-* Споры с f8c76ca в `Rigid.*`, `World.*`, `phys_view.cpp`: везде обе стороны, кроме
-  `endGroup`. Там цикл такой: кинематическое тело через `carried`, `any = true`, затем
-  `pieceRests` для звеньев цепи; после него и `jointsBusy`, и `if (!any)`.
-* Когда рядом есть `Hull.h`, обломки сами становятся выпуклыми телами, а целая вещь
-  составным (`PM_BREAK_COMPOUND` в `Break.cpp`); переключать ничего не надо. Когда есть
-  `RigidSet::removeJoint`, снятые шарниры удаляются по-настоящему, без него лежат мёртвыми.
-* Чужое, не чинил: в `rigidSetMass` у капсулы член полусфер `0.375f * hl * r` должен быть
-  `0.75f` (инерция поперёк на 5% меньше суммы по 20 000 дисков).
-* Для solid: щепка 0.34 кг, зажатая под щитом 53 кг, тащит его на 0.57 м/с, а в скоростях
-  тел этого почти не видно. Здесь такие кучи усыпляет сам Break.
+* The solid, joints and props branches conflict over `Rigid.cpp`, `Rigid.h`, `World.cpp`,
+  `PropDef.h`; everywhere "keep both sides" is right. Checked on a separate copy with solid
+  f8c76ca, joints b29cb2f, props 3276d49 (branch commits later than these are not checked).
+  With the earlier solid 692b16a the solver added 27 J per step after a 112 kJ hit, with
+  f8c76ca that is gone. Of the seven break tests two lines there are red, I did not raise
+  the thresholds:
+  * `phys_break_hits`, "nothing flung off": a 0.52 kg half plank lies at 44 m with a
+    threshold of 40. The car hits a 43 kg panel, the panel at 12 m/s hits the half plank,
+    it goes off at 16.6 m/s and slides. That is a restitution of 0.3 twice in a row, extra
+    energy 0.001 J;
+  * `phys_break_keep`, the most expensive step of the run-in: 3.9-4.7 ms with a threshold
+    of 4.0.
+* `makeBody` from `Hull.h` is already called, mass and inertia are overwritten after it. The
+  `PhysWorld::contacts()` journal works in the combined copy, but Break does not read it: it
+  computes impacts itself before the solver step.
+* Also in that copy tests that are not mine are red: `phys_props`, `phys_props_events`,
+  `phys_props_push`, `phys_joints_rope`, `phys_solid_hull`, `phys_solid_far`: the branches
+  disagree about the friction of a material pair and about densities.
+* Conflicts with f8c76ca in `Rigid.*`, `World.*`, `phys_view.cpp`: both sides everywhere,
+  except `endGroup`. There the loop is like this: a kinematic body through `carried`,
+  `any = true`, then `pieceRests` for the chain links; after it both `jointsBusy` and
+  `if (!any)`.
+* When `Hull.h` is present, the fragments themselves become convex bodies and an intact
+  prop a compound one (`PM_BREAK_COMPOUND` in `Break.cpp`); nothing needs switching. When
+  `RigidSet::removeJoint` exists, removed hinges are really deleted, without it they lie
+  dead.
+* Not mine, did not fix: in `rigidSetMass` for a capsule the hemisphere term
+  `0.375f * hl * r` should be `0.75f` (the transverse inertia is 5% less than the sum over
+  20,000 discs).
+* For solid: a 0.34 kg splinter pinched under a 53 kg panel drags it at 0.57 m/s, and this
+  is hardly visible in the body velocities. Here Break itself puts such heaps to sleep.
