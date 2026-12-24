@@ -685,12 +685,24 @@ void Underfoot::walk(float dt, const FloorPeople& floor, int self, const Charact
                 ankle[i].y += up;
                 m_foot[i].lift += up;
             }
-            pole[i] = normalizeSafe(pole[i], ahead(cs.yaw)) + away * std::min(in * 7.0f, 0.5f);
-            solveTwoBoneIK(pose, sk, rig.thigh[i], rig.calf[i], ankle[i], pole[i], rig.thighLen, rig.calfLen, 1.0f);
-            pose.setWorldRot(sk, rig.foot[i], foot[i]);
-            pose.computeWorld(sk);
-            // Out of one limb and deeper into the next one is no way out.
-            if (legIn(i, away) > in) {
+            const Vec3 straight = normalizeSafe(pole[i], ahead(cs.yaw)), u = ahead(cs.yaw), right(u.z, 0.0f, -u.x);
+            const float push = std::min(in * 7.0f, 0.5f);
+            const auto bend = [&](const Vec3& way) {
+                pole[i] = straight + way * push;
+                solveTwoBoneIK(pose, sk, rig.thigh[i], rig.calf[i], ankle[i], pole[i], rig.thighLen, rig.calfLen, 1.0f);
+                pose.setWorldRot(sk, rig.foot[i], foot[i]);
+                pose.computeWorld(sk);
+                Vec3 unused;
+                return legIn(i, unused);
+            };
+            // Out of one limb and deeper into the next one is no way out: then to
+            // one side or the other, whichever leaves the leg freer.
+            float now = bend(away);
+            if (now > in) {
+                const float r = bend(right), l = bend(right * -1.0f);
+                now = r < l ? bend(right) : l;
+            }
+            if (now > in) {
                 ankle[i] = wasAnkle; pole[i] = wasPole; m_foot[i].lift = wasLift;
                 solveTwoBoneIK(pose, sk, rig.thigh[i], rig.calf[i], ankle[i], pole[i], rig.thighLen, rig.calfLen, 1.0f);
                 pose.setWorldRot(sk, rig.foot[i], foot[i]);

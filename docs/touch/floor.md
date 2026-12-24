@@ -184,6 +184,18 @@ leaves 0.70 m once they are up (`Config::upRoom`).
 To look at it: `-touchdemo 4` (lying after a blow from the side), `-touchdemo 5`
 (getting up next to the player).
 
+**After the new walk and run (2587f15).** The arms hang wider, so `Config::upRoom` is
+0.76 m. A knee that could not get out of one leg without going into the next one used
+to stay where it was; now it tries both sides (`Underfoot::walk`, `bend`).
+
+| | 2587f15 | after |
+| --- | --- | --- |
+| walk over the hips | 6.4 cm | 2.8 cm |
+| getting up 0.25 m from a stander | 3.7 cm | never touch, 2.3 cm of air |
+| over the shins, walk / jog | under 3 cm | 2.9 / 1.1 cm |
+
+The crowd of 40 with 10 lying: 18 frames deeper than 3 cm of 40783, the worst 12.5 cm.
+
 ### The exact edits
 
 ```diff

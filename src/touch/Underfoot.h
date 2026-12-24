@@ -87,7 +87,7 @@ public:
         float asideSpeed = 1.10f;    // m/s somebody steps off a riser's spot
         float riserRoom = 0.58f;     // m between somebody getting up and a bystander
         float stirs = 0.35f;         // s before the get up that a bystander steps back
-        float upRoom = 0.70f;        // and once they are up: two pairs of arms hang there
+        float upRoom = 0.76f;        // and once they are up: two pairs of arms hang there
     } cfg;
 
 private:
