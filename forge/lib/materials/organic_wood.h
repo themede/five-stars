@@ -27,6 +27,8 @@ struct Boards {
 struct Piece { int id = 0; float start = 0, len = 1; float tone = 0, warm = 0, wear = 0; };
 struct Stack {
     Boards kind; float L = 1; int seed = 0;
+    float tones = 1;                                // how far boards differ, 1 = as designed
+    float bare = .5f;                               // how much of the paint has gone, 0..1
     std::vector<Piece> all;                         // rows after rows, `joints` in each
     const Piece* row(int r) const { return &all[(size_t)r*kind.joints]; }
 };
@@ -213,7 +215,7 @@ inline void oak(const Stack& st, float u, float v, Pixel& p) {
     const OnBoard o = boardAt(st, u, v);
     const Grain g = grainAt(kind, o, seed);
     const int id = o.id;
-    const float tone = 1 + .062f*o.of.tone, warm = o.of.warm;
+    const float tone = 1 + .062f*st.tones*o.of.tone, warm = st.tones*o.of.warm;
 
     Vec3 light = Vec3(.575f,.510f,.440f), dark = Vec3(.455f,.388f,.325f);
     Vec3 c = mix(light, dark, saturate(.85f*g.late + .10f));
@@ -263,7 +265,7 @@ inline Grey greyWood(const Stack& st, float u, float v) {
     const int id = o.id;
     w.m = seamAt(kind, o, .016f, g.fibre);
     w.n = nailAt(st, o);
-    const float tone = 1 + .062f*o.of.tone, brown = .235f + .185f*o.of.warm;
+    const float tone = 1 + .062f*st.tones*o.of.tone, brown = .235f + .185f*st.tones*o.of.warm;
     const float patch = fbUV(u, v, 7, 9, 3, seed + 70);
     const float washed = saturate(.70f*g.early + .18f - .30f*g.fibre);       // how much is gone here
     Vec3 c = mix(Vec3(.565f,.548f,.520f), Vec3(.470f,.445f,.412f), saturate(.55f*g.late + .55f*washed*washed));
@@ -308,7 +310,7 @@ inline void paintedBoards(const Stack& st, float u, float v, Pixel& p) {
     const Grain& g = w.g; const OnBoard& o = w.o;
     const float x = o.x, y = o.y; const int s = seed*17 + o.id*5;
     const float broad = fbUV(u, v, 5, 6, 3, seed + 80), tongue = fb(x/.120f, y/.0140f, 0, 0, 3, s + 81), chip = fb(x/.026f, y/.0085f, 0, 0, 2, s + 82);
-    float hold = .33f - .11f*o.of.wear - .13f*broad + .42f*tongue + .17f*chip - .16f*g.late - .55f*g.crack - .35f*g.knot;
+    float hold = .33f + .9f*(.5f - st.bare) - .11f*o.of.wear - .13f*broad + .42f*tongue + .17f*chip - .16f*g.late - .55f*g.crack - .35f*g.knot;
     hold -= .40f*sst(.018f, .002f, std::min(o.toEdge*1.6f, o.toEnd*.7f)) + .30f*sst(.013f, .003f, w.n.d);
     const float film = sst(-.012f, .012f, hold), old = sst(-.110f, -.085f, hold + .05f*chip);
     // Cracks in what still holds: long ones with the grain, short ones between.
@@ -342,7 +344,7 @@ inline void varnished(const Stack& st, float u, float v, Pixel& p) {
     const float ink = fb(o.x/.70f, (o.y + .004f*g.streak)/.0125f, 0, 0, 3, s + 90);      // the smoky veins of walnut
     const float curl = gn(o.x/.032f + 1.2f*g.streak, o.y/.11f, 0, 0, s + 91)*rndIn(id, 66, seed, 0.f, 1.f);
     Vec3 c = mix(Vec3(.430f,.300f,.215f), Vec3(.275f,.180f,.128f), saturate(.60f*g.late + .20f + .42f*ink));
-    c = c*(1 + .06f*o.of.tone + .09f*g.fibre + .07f*g.streak + .06f*curl - .30f*g.pore);
+    c = c*(1 + .06f*st.tones*o.of.tone + .09f*g.fibre + .07f*g.streak + .06f*curl - .30f*g.pore);
     c = mix(c, Vec3(.16f,.105f,.08f), .8f*std::max(g.knot*.7f, g.knotRim));
     const float worn = fbUV(u, v, 4, 5, 4, seed + 92), smear = fbUV(u, v, 13, 21, 3, seed + 93);
     p.c = mix(c*(1 - .12f*m.grime), Vec3(.085f,.06f,.05f), m.gap*.8f);
@@ -403,7 +405,12 @@ using BoardPaint = void (*)(const Stack&, float u, float v, Pixel&);
 inline TileRecipe laid(Tile spec, Boards kind, float radius, float calm, BoardPaint paint) {
     return {spec.name, spec.metres, spec.size, [=](int size, int seed) {
         const float L = spec.metres;
-        const Stack st = stackOf(kind, L, seed);
+        Boards b = kind;
+        b.rows = (int)(knob(spec, "rows", (float)kind.rows, 4, 40, "boards across the tile") + .5f);
+        b.knots = knob(spec, "knots", kind.knots, 0, 2, "knots on 0.8 m of a board");
+        Stack st = stackOf(b, L, seed);
+        st.tones = knob(spec, "tones", 1, 0, 3, "how far boards differ in tone");
+        if (paint == paintedBoards) st.bare = knob(spec, "bare", .5f, 0, 1, "how much of the paint has gone");
         Swatch s;
         s.begin(L, L, L/size);
         s.field([&](float x, float y, Pixel& p) { paint(st, x/L, y/L, p); });

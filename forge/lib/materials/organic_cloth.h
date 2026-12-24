@@ -112,7 +112,7 @@ inline Weave twill(int ends, int picks, int up, int down) {
 inline void drawDenim(Swatch& sw, float L, int seed) {
     Weave w = twill(120, 100, 3, 1);
     w.warp = Vec3(.545f,.545f,.547f); w.weft = Vec3(.800f,.797f,.786f); w.core = Vec3(.745f,.745f,.741f);
-    w.warpWide = 1.36f; w.weftWide = 1.02f; w.weftLow = .42f; w.slub = .9f; w.vary = .080f; w.worn = .42f; w.height = .00017f; w.hairy = .55f; w.rough = .80f;
+    w.warpWide = 1.36f; w.weftWide = 1.02f; w.weftLow = .42f; w.slub = .9f; w.vary = .080f; w.worn = knob(pm::tiles::denim, "worn", .42f, 0, 1, "how far the crowns are rubbed white"); w.height = .00017f; w.hairy = .55f; w.rough = .80f;
     weave(sw, L, seed, w);
 }
 // Duck: heavy plain weave of uneven yarn. Bags, awnings, shoes.
