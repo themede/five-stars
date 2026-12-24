@@ -1398,6 +1398,9 @@ void CarParts::save(std::vector<float>& out) const {
         out.push_back((float)it.piece);
         out.push_back(it.vel);
         out.push_back(it.resting ? 1.0f : 0.0f);
+        // The shape it springs back to, as it is turned now: caught in mid
+        // flutter it is not the one it has this moment.
+        if (it.state == PartState::Loose && m_awake) for (const Vec3& p : it.shape.at) put(rotate(it.shape.q, p));
     }
     // The beams laid here, which the car does not know of.
     const SoftBody& b = m_car->body;
@@ -1420,6 +1423,7 @@ void CarParts::save(std::vector<float>& out) const {
             out.push_back((float)n);
             put(s.x[(size_t)m_where[n].index]);
             put(s.v[(size_t)m_where[n].index]);
+            put(rotate(m_pieceShape[k].q, m_pieceShape[k].at[(size_t)m_where[n].index]));
         }
         out.push_back((float)s.beamCount());
         for (const Beam& bm : s.beams) {
@@ -1429,6 +1433,8 @@ void CarParts::save(std::vector<float>& out) const {
             out.push_back(bm.yt);
         }
         for (const SoftFold& f : s.folds) { out.push_back(f.sb); out.push_back(f.sc); out.push_back(f.gap); }
+        m_world->skins().save(&m_car->body, &s, out);
+        for (size_t j = 0; j < k; ++j) m_world->skins().save(m_pieces[j].get(), &s, out);
     }
     for (int k = 0; k < m_car->lat.wheels; ++k) {
         out.push_back(m_wheelBody[k] >= 0 ? 1.0f : 0.0f);
@@ -1450,11 +1456,14 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
     if (num() != (float)m_items.size() || num() != (float)m_panes.size() || num() != (float)m_lamps.size()) return false;
     std::vector<float> vel;
     std::vector<char> rests;
+    std::vector<std::vector<Vec3>> shape(m_items.size());
     for (Item& it : m_items) {
         it.state = (PartState)(int)num();
         it.piece = (int)num();
         vel.push_back(num());
         rests.push_back(num() != 0.0f);
+        if (it.state == PartState::Loose && car.latticeAwake())
+            for (size_t i = 0; i < it.nodes.size(); ++i) shape[(size_t)(&it - m_items.data())].push_back(vec());
     }
     for (int e = car.asBuilt().beamCount(); e < car.body.beamCount(); ++e) {
         Beam& bm = car.body.beams[(size_t)e];
@@ -1472,11 +1481,12 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         const Vec3 origin = vec();
         const int n = (int)num();
         std::vector<int> nodes;
-        std::vector<Vec3> x, v;
+        std::vector<Vec3> x, v, shaped;
         for (int i = 0; i < n && ok; ++i) {
             nodes.push_back((int)num());
             x.push_back(vec());
             v.push_back(vec());
+            shaped.push_back(vec());
             ok = ok && nodes.back() >= 0 && nodes.back() < car.body.nodeCount();
         }
         if (!ok) return false;
@@ -1499,11 +1509,14 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         s.beamsChanged();
         m_pieceShape.emplace_back();
         m_pieceStill.push_back(0.0f);
+        m_pieceShape.back().at.resize((size_t)n);
+        for (int i = 0; i < n; ++i) m_pieceShape.back().at[(size_t)m_map[(size_t)nodes[(size_t)i]]] = shaped[(size_t)i];
         m_map.clear();
         for (int i = 0; i < n; ++i) m_map.push_back(i);
-        takeShape(s, m_map, m_pieceShape.back());
         if (!awake) s.sleep();
         m_world->add(&s);
+        for (int j = -1; j < k; ++j)
+            if (!(in = m_world->skins().load(j < 0 ? &car.body : m_pieces[(size_t)j].get(), &s, in, end))) return false;
     }
     for (int k = 0; k < car.lat.wheels && ok; ++k) {
         if (num() == 0.0f) continue;
@@ -1523,7 +1536,8 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         if (it.state == PartState::On) continue;
         if (it.state == PartState::Loose) {
             letSwing(car, it);
-            if (!m_awake) {
+            if (m_awake) it.shape.at = shape[i];
+            else {
                 hang(car, it);
                 it.vel = vel[i];
                 it.resting = rests[i] != 0;
