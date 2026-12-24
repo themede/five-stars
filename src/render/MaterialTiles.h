@@ -55,5 +55,7 @@ inline constexpr Tile canvas   {"canvas",    .080f, 512};
 inline constexpr Tile tweed    {"tweed",     .096f, 512};
 inline constexpr Tile corduroy {"corduroy",  .080f, 512};
 inline constexpr Tile suede    {"suede",     .080f, 512};
+inline constexpr Tile ivy      {"ivy",      1.60f, 2048};
+inline constexpr Tile plywood  {"plywood",  2.44f, 2048};
 // ---- end of organic
 } // namespace pm::tiles

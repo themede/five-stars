@@ -34,6 +34,7 @@ struct Weave {
     float hairy = .5f;              // fibre standing off the threads
     Vec3 warp = Vec3(.62f,.61f,.60f), weft = Vec3(.66f,.65f,.63f);
     float vary = .06f;              // tone from thread to thread
+    float weftLow = 0;              // the weft pulled in behind the warp, in thread radii
     float worn = 0;                 // crowns rubbed down to the yarn's core
     Vec3 core = Vec3(.80f,.79f,.77f);
     float rough = .84f;
@@ -46,7 +47,12 @@ inline void weave(Swatch& sw, float L, int seed, const Weave& w) {
     auto threads = [&](int n, int key) {
         std::vector<Thread> t((size_t)n);
         for (int i = 0; i < n; ++i) t[i] = { w.vary*2*(rnd(i, key, seed) - .5f), key*4096 + i };
-        return t;
+        // Threads differ from their neighbours, but several pale ones side by
+        // side would make a stripe, and stripes both ways a check.
+        std::vector<Thread> out = t;
+        const int near5 = 5;
+        for (int i = 0; i < n; ++i) { float sum = 0; for (int k = -near5; k <= near5; ++k) sum += t[(size_t)wrapi(i + k, n)].tone; out[(size_t)i].tone -= .85f*sum/(2*near5 + 1); }
+        return out;
     };
     const std::vector<Thread> warp = threads(w.ends, 1), weft = threads(w.picks, 2);
     std::vector<uint8_t> up((size_t)w.ends*w.picks);
@@ -72,12 +78,12 @@ inline void weave(Swatch& sw, float L, int seed, const Weave& w) {
                 const float at = s - .5f; const int j = (int)std::floor(at); const float f = at - j;
                 auto level = [&](int jj) { return (isWarp ? over(i, jj) : !over(jj, i)) ? 1.f : -1.f; };
                 const float z = lerpf(level(j), level(j + 1), sst(.12f, .88f, f));
-                const float round = std::sqrt(1 - d*d), h = .50f*z + round*(1 + .10f*w.slub*swell);
+                const float round = std::sqrt(1 - d*d), h = .50f*z + round*(1 + .10f*w.slub*swell) - (isWarp ? 0.f : w.weftLow);
                 if (h <= best) continue;
                 best = h;
                 // Fibres wind round the thread.
                 const float twist = gn(s*1.1f + d*1.5f, d*3.2f + i*5.1f, 0, 0, seed + t.id + 3), strand = gn(s*2.6f + d*3.4f, d*5.5f + i*3.3f, 0, 0, seed + t.id + 4);
-                const float tone = 1 + t.tone + .08f*w.slub*swell + .085f*twist + .055f*strand - .16f*(1 - round);
+                const float tone = 1 + t.tone + .08f*w.slub*swell + .085f*twist + .055f*strand - (.16f + (isWarp ? 0.f : .55f*w.weftLow))*(1 - round);
                 c = (isWarp ? w.warp : w.weft)*tone; k = isWarp ? 1.f : 0.f;
                 core = w.worn*sst(1.02f, 1.60f, h + .22f*twist + .20f*swell)*(isWarp ? 1.f : .4f);
                 r = w.rough + .05f*twist + .04f*(1 - round);
@@ -105,8 +111,8 @@ inline Weave twill(int ends, int picks, int up, int down) {
 // rubbed crowns show the white heart, the thick places of a thread first.
 inline void drawDenim(Swatch& sw, float L, int seed) {
     Weave w = twill(120, 100, 3, 1);
-    w.warp = Vec3(.500f,.500f,.502f); w.weft = Vec3(.815f,.812f,.800f); w.core = Vec3(.720f,.720f,.716f);
-    w.warpWide = 1.18f; w.weftWide = 1.02f; w.slub = .9f; w.vary = .080f; w.worn = .42f; w.height = .00017f; w.hairy = .55f; w.rough = .80f;
+    w.warp = Vec3(.545f,.545f,.547f); w.weft = Vec3(.800f,.797f,.786f); w.core = Vec3(.745f,.745f,.741f);
+    w.warpWide = 1.36f; w.weftWide = 1.02f; w.weftLow = .42f; w.slub = .9f; w.vary = .080f; w.worn = .42f; w.height = .00017f; w.hairy = .55f; w.rough = .80f;
     weave(sw, L, seed, w);
 }
 // Duck: heavy plain weave of uneven yarn. Bags, awnings, shoes.
@@ -151,7 +157,7 @@ inline void drawCorduroy(Swatch& sw, float L, int seed) {
         tone -= .10f*ground*sst(.2f, .5f, std::fabs(fr(v*200) - .5f));
         p.c = Vec3(.560f,.545f,.525f)*tone;
         p.h = .00062f*dome + .00003f*fibre - .00006f*gapRow*dome + .00005f*lean*dome - .00006f*bald;
-        p.r = .93f - .05f*bald + .03f*fibre;
+        p.r = .87f - .05f*bald + .03f*fibre;
     });
 }
 

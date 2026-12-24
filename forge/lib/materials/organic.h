@@ -25,12 +25,14 @@ inline void addOrganic(std::vector<TileRecipe>& out) {
         grown::drawn(hair,3,.0009f,grown::drawHair),
         grown::laid(greyPlanks,grown::deckBoards(),.012f,.50f,grown::greyBoards),
         grown::laid(paintedPlanks,grown::sidingBoards(),.010f,.40f,grown::paintedBoards),
-        grown::laid(walnut,grown::counterBoards(),.006f,.45f,grown::varnished),
+        grown::laid(walnut,grown::counterBoards(),.006f,.30f,grown::varnished),
         grown::drawn(jersey,2,.0006f,grown::drawJersey),
         grown::drawn(canvas,2,.0010f,grown::drawCanvas),
         grown::drawn(tweed,2,.0010f,grown::drawTweed),
         grown::drawn(corduroy,2,.0018f,grown::drawCorduroy),
         grown::drawn(pm::tiles::suede,2,.0005f,grown::drawSuede),
+        grown::drawn(ivy,1,.030f,grown::drawIvy,1.2f),
+        grown::grew(pm::tiles::plywood,.008f,1.15f,.50f,[](float u,float v,int s,Pixel& p){grown::plywood(u,v,s,p,pm::tiles::plywood.metres);}),
     });
 }
 } // namespace materials

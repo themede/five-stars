@@ -28,7 +28,7 @@ inline void drawHair(Swatch& sw, float L, int seed) {
             const float pitch = 1.f/layers[l];
             k.centre = (i + rnd(k.id, 1, seed))*pitch + .017f*sway(v, k.id, 0, seed + 20);
             k.half = pitch*(l ? rndIn(k.id, 2, seed, .30f, .62f) : .85f)*(1 + .36f*sway(v, k.id, 1, seed + 21));
-            k.z = .00018f*l + .00007f*sway(v, k.id, 2, seed + 22);
+            k.z = .00014f*l + .00007f*sway(v, k.id, 2, seed + 22);
             at[y].push_back(k);
         }
     });
@@ -39,7 +39,7 @@ inline void drawHair(Swatch& sw, float L, int seed) {
             float d = u - k.centre; d -= std::floor(d + .5f);
             const float t = d/k.half;
             if (std::fabs(t) >= 1) continue;
-            const float h = k.z + .00034f*std::sqrt(1 - t*t);
+            const float h = k.z + .00028f*std::sqrt(1 - t*t);
             if (h > best) { second = best; best = h; across = t; id = k.id; }
             else second = std::max(second, h);
         }
@@ -53,7 +53,7 @@ inline void drawHair(Swatch& sw, float L, int seed) {
         const float tress = gn(place*n*.27f, v, 0, 1, s + 3);
         const float rim = sst(.62f, 1.f, std::fabs(across));
         const float tone = rndIn(id, 5, seed, -.05f, .05f);
-        p.c = colour*(1 + tone + .24f*strand + .20f*fine + .10f*tress - .20f*rim);
+        p.c = colour*(1 + tone + .24f*strand + .20f*fine + .10f*tress - .14f*rim);
         p.h = best + .000034f*strand + .000022f*fine + .00006f*tress;
         p.r = .40f - .05f*strand - .04f*tress + .10f*rim;
     });
