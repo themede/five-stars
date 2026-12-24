@@ -119,6 +119,46 @@ static void drawn() {
     }
 }
 
+// The bounce in the table is a ball's. A crate keeps a share of it, whoever
+// makes the contact and whatever it lands on; a ball on a crate keeps its own.
+static void bounces() {
+    std::printf("bounces\n");
+    auto drop = [](Town& t, const PropDef& d, float y) {
+        const PropHandle h = t.props.spawn(d, Vec3(0, y, 0));
+        float in = 0.0f, out = 0.0f;
+        for (int i = 0; i < 240; ++i) {
+            const float was = t.body(h).v.y;
+            t.pw.stepOnce();
+            const float now = t.body(h).v.y;
+            if (now - was > 1.0f && in == 0.0f) { in = -was; out = now; }
+        }
+        return in > 0.0f ? out / in : -1.0f;
+    };
+    const float table = physRestitution(PhysMat::Plank, PhysMat::Concrete);
+    {
+        Town t;
+        within("a crate dropped flat comes back at, of its speed (0.3 of a ball's)", drop(t, crate(), 1.0f), 0.0, 0.4f * table);
+    }
+    {
+        Town t;
+        const PropHandle under = t.props.spawn(crate(), Vec3());
+        t.run(1.0f);
+        within("... on another crate too", drop(t, crate("upper"), 1.6f), -0.1, 0.4f * physRestitution(PhysMat::Plank, PhysMat::Plank));
+        t.props.remove(under);
+    }
+    {
+        Town t;
+        within("a wooden ball on concrete", drop(t, ball("ball", 0.1f, PhysMat::Plank), 1.0f), 0.9f * table, 1.1f * table);
+    }
+    {
+        Town t;
+        t.props.spawn(block("safe", Vec3(0.8f), PhysMat::Steel, 500.0f, 0.9f), Vec3());
+        t.run(1.0f);
+        const float e = physRestitution(PhysMat::Rubber, PhysMat::Steel);
+        within("a rubber ball on a safe: its own, not the safe's", drop(t, ball("ball", 0.1f, PhysMat::Rubber, 0.5f), 1.8f), 0.85f * e, 1.1f * e);
+    }
+}
+
 static void rays() {
     std::printf("the ray\n");
     Town t;
@@ -211,6 +251,7 @@ int main() {
     weights();
     handles();
     drawn();
+    bounces();
     rays();
     cost();
     air();
