@@ -17,6 +17,7 @@ float rigidVolume(const RigidBody& b) {
     case RigidShapeKind::Capsule: return PI * b.radius * b.radius * (2.0f * b.half.y) +
                                          4.0f / 3.0f * PI * b.radius * b.radius * b.radius;
     case RigidShapeKind::Box:     return 8.0f * b.half.x * b.half.y * b.half.z;
+    case RigidShapeKind::Wheel:   return PI * b.radius * b.radius * 2.0f * b.half.x;
     }
     return 0.0f;
 }
@@ -45,6 +46,11 @@ void rigidSetMass(RigidBody& b, float m) {
         const Vec3 h = b.half;
         I = Vec3(m / 3.0f * (h.y * h.y + h.z * h.z), m / 3.0f * (h.x * h.x + h.z * h.z),
                  m / 3.0f * (h.x * h.x + h.y * h.y));
+        break;
+    }
+    case RigidShapeKind::Wheel: {
+        const float r2 = b.radius * b.radius, t = m * (0.25f * r2 + b.half.x * b.half.x / 3.0f);
+        I = Vec3(0.5f * m * r2, t, t);
         break;
     }
     }
@@ -247,6 +253,12 @@ static void bodyBounds(const RigidBody& b, Vec3& lo, Vec3& hi) {
                  std::fabs(ax.z) * b.half.x + std::fabs(ay.z) * b.half.y + std::fabs(az.z) * b.half.z);
         break;
     }
+    case RigidShapeKind::Wheel: {
+        const Vec3 ax = rotate(b.q, Vec3(1, 0, 0));
+        auto reach = [&](float a) { return b.radius * std::sqrt(std::max(0.0f, 1.0f - a * a)) + b.half.x * std::fabs(a); };
+        e = Vec3(reach(ax.x), reach(ax.y), reach(ax.z));
+        break;
+    }
     }
     lo = b.x - e; hi = b.x + e;
 }
@@ -286,8 +298,33 @@ static int samples(const RigidBody& b, Vec3* pts, float* rad) {
         }
         return n;
     }
+    case RigidShapeKind::Wheel:
+        break;   // its points depend on which way the surface is: wheelPoints
     }
     return 0;
+}
+
+// Where a wheel meets a surface with normal n: on each of its two shoulders,
+// rings with a tube's round edge, the point furthest down n and two more a
+// third of the way round either side. Rolling, only the lowest touch; on its
+// side all three of the lower shoulder do, and it lies still on them.
+// Returns the tube's radius: the points are centres of spheres that big.
+static float wheelPoints(const RigidBody& b, const Vec3& n, Vec3* pts) {
+    const float tube = std::min(b.half.x, 0.2f * b.radius), ring = b.radius - tube, out = b.half.x - tube;
+    const Vec3 ax = rotate(b.q, Vec3(1, 0, 0));
+    Vec3 d = ax * dot(ax, n) - n;
+    const float len = length(d);
+    // Flat on its side every direction is as low as the next: keep to the
+    // wheel's own, so the points do not run round it.
+    d = len > 0.02f ? d * (1.0f / len) : rotate(b.q, Vec3(0, 1, 0));
+    const Vec3 s = cross(ax, d);
+    for (int k = 0; k < 2; ++k) {
+        const Vec3 c = b.x + ax * (k ? out : -out);
+        pts[3 * k] = c + d * ring;
+        pts[3 * k + 1] = c + (d * -0.5f + s * 0.8660254f) * ring;
+        pts[3 * k + 2] = c + (d * -0.5f - s * 0.8660254f) * ring;
+    }
+    return tube;
 }
 
 void RigidSet::beginGroup(int g, const StaticWorld& world, float stepDt) {
@@ -323,6 +360,26 @@ void RigidSet::integrateVelocities(const int* groups, int n, float h, const Vec3
             if (!b.alive || !b.awake || b.invMass <= 0.0f) continue;
             b.v += (g + b.force * b.invMass) * h;
             // torque and the gyroscopic term
+            if (b.shape == RigidShapeKind::Wheel) {
+                // A wheel rolls at fifty radians a second, and stepped
+                // explicitly its gyroscopic term feeds the wobble: 5% of a
+                // turn a sub step grows it by a factor of three in a second.
+                // Solved for the spin at the end of the sub step (one Newton
+                // step in body axes) it only ever dies away.
+                b.w += invIw(b, b.torque) * h;
+                const Vec3 I(1.0f / b.invI.x, 1.0f / b.invI.y, 1.0f / b.invI.z);
+                const Vec3 wl = rotate(conjugate(b.q), b.w);
+                const Vec3 Lw(wl.x * I.x, wl.y * I.y, wl.z * I.z);
+                // J = I + h ([w]x I - [Iw]x), its columns
+                const Vec3 c0 = Vec3(I.x, 0, 0) + (cross(wl, Vec3(I.x, 0, 0)) - cross(Lw, Vec3(1, 0, 0))) * h;
+                const Vec3 c1 = Vec3(0, I.y, 0) + (cross(wl, Vec3(0, I.y, 0)) - cross(Lw, Vec3(0, 1, 0))) * h;
+                const Vec3 c2 = Vec3(0, 0, I.z) + (cross(wl, Vec3(0, 0, I.z)) - cross(Lw, Vec3(0, 0, 1))) * h;
+                const Vec3 f = cross(wl, Lw) * h;
+                const float det = dot(c0, cross(c1, c2));
+                if (std::fabs(det) > 1.0e-12f)
+                    b.w -= rotate(b.q, Vec3(dot(f, cross(c1, c2)), dot(f, cross(c2, c0)), dot(f, cross(c0, c1))) * (1.0f / det));
+                continue;
+            }
             const Vec3 L = Iw(b, b.w);
             b.w += invIw(b, b.torque - cross(b.w, L)) * h;
         }
@@ -797,6 +854,20 @@ void RigidSet::addContact(int ai, int bi, int shape, const Vec3& n, const Vec3& 
 void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float margin,
                               std::vector<RigidContact>& out) {
     RigidBody& b = m_bodies[(size_t)bi];
+    if (b.shape == RigidShapeKind::Wheel) {
+        // Which way the surface is comes from the whole wheel as a ball.
+        SurfaceHit hit;
+        auto touches = [&](const Vec3& p, float r) {
+            return shape < 0 ? world.sphereVsGround(p, r, margin, hit) : world.sphereVs(shape, p, r, margin, hit);
+        };
+        if (!touches(b.x, b.radius)) return;
+        Vec3 pts[6];
+        const float tube = wheelPoints(b, hit.normal, pts);
+        for (const Vec3& p : pts)
+            if (touches(p, tube) && hit.depth > -margin)
+                addContact(bi, -1, shape, hit.normal, p - hit.normal * tube, hit.point, out);
+        return;
+    }
     if (shape >= 0) {
         // Every body shape against every static one, solved for what it is.
         const StaticShape& s = world.shape(shape);

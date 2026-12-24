@@ -435,6 +435,9 @@ public:
     // before it does.
     void setBodyCollisions(bool on) { m_bodyCollide = on; }
     const Vec3& inertia() const { return m_inertia; }   // body axes: pitch, yaw, roll
+    // What is left of the car after something came off it. The springs stay as
+    // they were built, so it rides higher on them.
+    void setMass(float kg, const Vec3& inertia) { spec.mass = kg; m_inertia = inertia; }
 
     // The car was hit by something outside the module (a shot, a prop).
     void addImpulse(const Vec3& j, const Vec3& worldPoint);
