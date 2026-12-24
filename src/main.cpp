@@ -74,7 +74,7 @@
 //    , / . ........... time of day back / forward half an hour
 //    N ............... run or stop the clock
 //    M ............... the map: drag, wheel, click for a marker (Shift+M: minimap on / off)
-//    U ............... write person.sav (load with -load)
+//    U ............... write person.sav (load with -load); -save <seconds> does it by itself
 //    F10 ............. screen space reflections on / off
 //    F9 .............. reset the character
 //    F12 ............. save the frame to shot<n>.bmp
@@ -1258,6 +1258,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool vaultDemo = hasFlag(L"-vault");
     const bool wasteDemo = hasFlag(L"-wasted");
     const bool taxiDemo = hasFlag(L"-taxi");
+    const float saveAt = (float)std::atof(flagText(L"-save").c_str());     // what U does, that many seconds in
     const bool streetDemo = hasFlag(L"-street");
     // `-at x,z[,yawDegrees]` or `-at x,y,z,yawDegrees`: start somewhere else.
     float atWhere[4] = {};
@@ -2671,6 +2672,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             wanted.reset();
             fate.reset();
             interiors.snap(spawnPos);
+            busAboard = -1;
             devBind.resetCharacter = false;
             hero.init(spawnPos, spawnYaw);
             hero.applyPhysique(heroBody);
@@ -2691,7 +2693,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // them across the new view for a second.
             gfx.postfx().resetHistory();
         }
-        if (!selecting && win.keyPressed('U')) {
+        if (!selecting && (win.keyPressed('U') || (saveAt > 0.0f && totalTime >= saveAt && totalTime - dt < saveAt))) {
             WorldSave sav;
             sav.feet = hero.state().pos;
             sav.yaw = hero.state().yaw;
@@ -3661,7 +3663,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             si.sprint  = (gait == 2);
             si.dive    = demoDive || (win.mouseCaptured() && win.keyDown(VK_CONTROL));
             si.ascend  = demoAscend || (win.mouseCaptured() && win.keyDown(VK_SPACE));
-            swimmer.update(dt, hero, si);
+            if (heroOnDeck) {
+                // A bridge over deep water is dry land, however far down the bed is.
+                if (swimmer.inWater()) swimmer.reset();
+                hero.setMedium(1.0f, 1.0f, 1.0f);
+            } else
+                swimmer.update(dt, hero, si);
         } else {
             hero.setMedium(1.0f, 1.0f, 1.0f);
             hero.setFloating(false, 0.0f);

@@ -122,3 +122,47 @@ Order, each stage playable and committed before the next:
 5. Life: buses, taxis that follow the streets, deliveries, daily routines, things
    to do.
 6. Interface and the systems the above needs.
+
+## Results
+
+Measured on 2026-12-24 (RTX 5070, 20 threads), against the commit the branch
+started from (073f864).
+
+### Old and new
+
+Every test below was compiled and run on both source trees. "Same" means the
+printed output is identical line for line, numbers included.
+
+| Test | Before | After |
+|---|---|---|
+| traffic_flow, city_life, minimap, village | pass | pass, same output |
+| ground_surface, save_load, water_swim, camera_light, winding, wanted | pass | pass |
+| hud, radio, vegetation, taxi_fare, wasted_logic, street_event, online_city | pass | pass |
+| devui_panel, vehicle_entry, vehicle_chassis, crowd_collision | pass | pass |
+| traffic_mix | does not compile (`CarKind::Minibus`) | the same |
+| weapon_smoke | its header does not list its sources; not built here | the same |
+
+### New tests
+
+| Test | What it holds |
+|---|---|
+| ny_roads | roads connect, decks match lanes, 5 m clear, three levels at one point, parapets without corners, highway traffic |
+| ny_drive | the map, and six drives of 1.0 to 3.4 km on the real chassis over ramps, both highways and the bridge |
+| ny_rider, ny_fleet | cab and buses: 60 trips, no jumps, no red light crossed, half an hour of three bus lines |
+| ny_sample, ny_bus | the geometry helpers and the bus |
+
+Traffic over 8 seeds of 180 s: 65-77 km/h on the highway, 17-26 km/h in the
+streets, 8-33 cars on and 8-18 off the highway a run, 4 crashes in about 129,000
+car-seconds, and at worst 36 of 90 cars standing at once (lights included).
+
+### Frame time
+
+`-bench 400 -novsync`, one run at a time, before the parts of the district were added.
+
+| | average | 95 % | worst | card memory |
+|---|---|---|---|---|
+| Times Square, before | 3.19 ms | 3.85 ms | 4.84 ms | 2666 MiB |
+| Times Square, after | 3.17 ms | 3.79 ms | 7.18 ms | 2602 MiB |
+| New York | 3.05 ms | 3.57 ms | 14.44 ms | 2858 MiB |
+
+The worst frame in New York is a block being sent to the card.
