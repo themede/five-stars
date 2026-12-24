@@ -179,6 +179,15 @@ void PhysWorld::buildIslands() {
         }
     }
 
+    // Groups tied by a rope, a spring or a gear can hit each other, so they
+    // stay two, but they are solved together.
+    auto unitOf = [&](int g) {
+        return (int)(std::lower_bound(m_units.begin() + (int)m_soft.size(), m_units.end(), g,
+                                      [](const Unit& u, int v) { return u.index < v; }) - m_units.begin());
+    };
+    for (int i = 0, ga, gb; i < m_rigid.tieCount(); ++i)
+        if (m_rigid.tie(i, ga, gb)) unite(unitOf(ga), unitOf(gb));
+
     // Collect islands of awake units.
     m_islands.clear();
     m_islandUnits.clear();
@@ -335,6 +344,7 @@ void PhysWorld::stepOnce() {
     }
     auto job = [this](int i) { solveIsland(i); };
     m_jobs.forEach((int)m_islands.size(), job);
+    m_rigid.settleJoints();
     m_stats.awakeSoft = 0;
     for (SoftBody* s : m_soft) m_stats.awakeSoft += s->awake() ? 1 : 0;
     m_stats.awakeRigid = 0;

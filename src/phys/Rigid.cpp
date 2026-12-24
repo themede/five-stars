@@ -5,6 +5,7 @@
 // =============================================================================
 #include "Rigid.h"
 #include "Collide.h"
+#include "Constraint.h"   // the other half of the joints
 #include <algorithm>
 #include <cmath>
 
@@ -140,6 +141,7 @@ void RigidSet::clear() {
     m_bodies.clear(); m_joints.clear(); m_memo.clear(); m_jpose.clear();
     m_groupBodies.clear(); m_groupJoints.clear(); m_groupCand.clear(); m_groupShapes.clear();
     m_free.clear();
+    m_apose.clear(); m_cpose.clear(); m_ties.clear(); m_freeJoints.clear(); m_groupGave.clear(); m_jointEvents.clear();
 }
 
 int RigidSet::newGroup() {
@@ -147,6 +149,7 @@ int RigidSet::newGroup() {
     m_groupJoints.emplace_back();
     m_groupCand.emplace_back();
     m_groupShapes.emplace_back();
+    m_groupGave.push_back(0);
     return (int)m_groupBodies.size() - 1;
 }
 
@@ -178,22 +181,31 @@ void RigidSet::removeBody(int i) {
     b.awake = false;
     auto& gb = m_groupBodies[(size_t)b.group];
     gb.erase(std::remove(gb.begin(), gb.end(), i), gb.end());
-    for (int ji : m_groupJoints[(size_t)b.group]) {
-        Joint& j = m_joints[(size_t)ji];
-        if (j.a == i || j.b == i) j.broken = true;
-    }
+    bodyGone(i);
     m_memo[(size_t)i].n = 0;
     m_free.push_back(i);
 }
 
 int RigidSet::addJoint(const Joint& j) {
-    m_joints.push_back(j);
-    m_jpose.emplace_back();
-    const int idx = (int)m_joints.size() - 1;
+    int idx = (int)m_joints.size();
+    if (!m_freeJoints.empty()) {
+        idx = m_freeJoints.back();
+        m_freeJoints.pop_back();
+        m_joints[(size_t)idx] = j;
+    } else {
+        m_joints.push_back(j);
+        m_jpose.emplace_back();
+        m_apose.emplace_back();
+        m_cpose.emplace_back();
+    }
+    wakeGroup(m_bodies[(size_t)j.a].group);
+    if (j.b >= 0) wakeGroup(m_bodies[(size_t)j.b].group);
     // A joint puts both ends in one group: they solve together and do not
-    // collide with each other.
+    // collide with each other. One that keeps them apart ties the two groups.
     const int ga = m_bodies[(size_t)j.a].group;
-    if (j.b >= 0) {
+    if (j.apart) {
+        m_ties.push_back(idx);
+    } else if (j.b >= 0) {
         const int gb = m_bodies[(size_t)j.b].group;
         if (gb != ga) {
             for (int bi : m_groupBodies[(size_t)gb]) {
@@ -457,6 +469,7 @@ static JointPose jointPose(const Joint& j, const RigidBody& a, const RigidBody* 
 }
 
 void RigidSet::prepareJoints(const int* groups, int n) {
+    bool gears = false;
     for (int k = 0; k < n; ++k) {
         for (int ji : m_groupJoints[(size_t)groups[k]]) {
             const Joint& j = m_joints[(size_t)ji];
@@ -465,8 +478,14 @@ void RigidSet::prepareJoints(const int* groups, int n) {
             const RigidBody* b = j.b >= 0 ? &m_bodies[(size_t)j.b] : nullptr;
             if (!a.awake && (!b || !b->awake)) continue;
             m_jpose[(size_t)ji] = jointPose(j, a, b);
+            // Last, a gear reads the poses of the joints it meshes.
+            if (j.kind == JointKind::Gear) gears = true;
+            else if (j.axis.any() || j.kind >= JointKind::Distance) prepareAxis(ji);
         }
     }
+    for (int k = 0; gears && k < n; ++k)
+        for (int ji : m_groupJoints[(size_t)groups[k]])
+            if (m_joints[(size_t)ji].kind == JointKind::Gear && !m_joints[(size_t)ji].broken) prepareAxis(ji);
 }
 
 // One angular row along u: C is the error, growing when the child turns
@@ -507,7 +526,7 @@ static void jointAngular(Joint& j, RigidBody& a, RigidBody* b, const JointPose& 
         if (warm) { if (acc != 0.0f) spinBoth(a, b, u * acc); }
         else angularRow(a, b, u, C, acc, limit, soft, useBias, invH);
     };
-    if (j.kind == JointKind::Fixed) {
+    if (j.kind == JointKind::Fixed || j.kind == JointKind::Slider) {
         const Vec3 e = rotVec(p.R);
         row(p.X, e.x, j.accLock.x, false);
         row(p.Y, e.y, j.accLock.y, false);
@@ -569,9 +588,12 @@ void RigidSet::warmJoints(const int* groups, int n) {
             RigidBody* b = j.b >= 0 ? &m_bodies[(size_t)j.b] : nullptr;
             if (!a.awake && (!b || !b->awake)) continue;
             const JointPose& p = m_jpose[(size_t)ji];
-            // the point
-            if (a.invMass > 0.0f) { a.v += j.accP * a.invMass; a.w += iiw(a, cross(p.ra, j.accP)); }
-            if (b && b->invMass > 0.0f) { b->v -= j.accP * b->invMass; b->w -= iiw(*b, cross(p.rb, j.accP)); }
+            if (p.hasAxis) warmAxis(ji);
+            if (j.kind >= JointKind::Distance && j.kind != JointKind::Slider) continue;
+            // the point (a slider's accP is in its own frame: warmAxis did it)
+            const bool point = j.kind != JointKind::Slider;
+            if (point && a.invMass > 0.0f) { a.v += j.accP * a.invMass; a.w += iiw(a, cross(p.ra, j.accP)); }
+            if (point && b && b->invMass > 0.0f) { b->v -= j.accP * b->invMass; b->w -= iiw(*b, cross(p.rb, j.accP)); }
             const Soft none = { 0.0f, 1.0f, 0.0f };
             jointAngular(j, a, b, p, none, false, 0.0f, true);
             if (j.motor) spinBoth(a, b, j.accMotor);
@@ -579,9 +601,23 @@ void RigidSet::warmJoints(const int* groups, int n) {
     }
 }
 
+// The torque a joint locks with, held to its strength: a weld that is bending
+// over goes on resisting, and no more than that.
+static void holdTorque(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float cap) {
+    const float l = length(j.accLock);
+    if (l <= cap) return;
+    const Vec3 d = j.accLock * (cap / l - 1.0f);
+    const bool whole = j.kind == JointKind::Slider;
+    spinBoth(a, b, (whole ? p.X : p.T) * d.x + p.Y * d.y + p.Z * d.z);
+    j.accLock += d;
+    j.yielding = true;
+}
+
 void RigidSet::solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias) {
     const float invH = 1.0f / h;
     const Soft soft = makeSoft(std::min(jointHertz, 0.25f * invH), jointDamping, h);
+
+    if (j.kind == JointKind::Fixed) { solveWeld(j, p, a, b, h, useBias); return; }
 
     // The muscle first, so the limits and the point have the last word.
     if (j.motor) {
@@ -613,9 +649,10 @@ void RigidSet::solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody*
     }
 
     jointAngular(j, a, b, p, soft, useBias, invH, false);
+    if (j.breakTorque > 0.0f) holdTorque(j, p, a, b, j.breakTorque * h);
 
-    // The point.
-    if (p.kOk) {
+    // The point: a rope's links do theirs together, a slider has none.
+    if (p.kOk && !j.chain && j.kind != JointKind::Slider) {
         const M3 Ki = { p.k0, p.k1, p.k2 };
         const Vec3& C = p.C;
         Vec3 vr = a.v + cross(a.w, p.ra);
@@ -627,18 +664,15 @@ void RigidSet::solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody*
             ms = soft.massScale;
             is = soft.impulseScale;
         }
-        const Vec3 P = mul(Ki, vr + bias) * -ms - j.accP * is;
+        Vec3 P = mul(Ki, vr + bias) * -ms - j.accP * is;
+        if (j.breakForce > 0.0f) P = heldTo(j.accP, P, j.breakForce * h, j.yielding);
         j.accP += P;
         if (a.invMass > 0.0f) { a.v += P * a.invMass; a.w += iiw(a, cross(p.ra, P)); }
         if (b && b->invMass > 0.0f) { b->v -= P * b->invMass; b->w -= iiw(*b, cross(p.rb, P)); }
     }
     if (!useBias) {
         j.lastForce = length(j.accP) * invH;
-        if (j.breakForce > 0.0f && j.lastForce > j.breakForce) {
-            j.broken = true;
-            j.accP = Vec3(); j.accLock = Vec3(); j.accMotor = Vec3();
-            j.accSwing = j.accSwing2 = j.accTwistLo = j.accTwistHi = 0.0f;
-        }
+        j.lastTorque = length(j.accLock) * invH;
     }
 }
 
@@ -650,12 +684,22 @@ void RigidSet::solveJoints(const int* groups, int n, float h, bool useBias) {
         const size_t nj = js.size();
         for (int pass = 0; pass < jointPasses; ++pass) {
             for (size_t i = 0; i < nj; ++i) {
-                Joint& j = m_joints[(size_t)js[(pass & 1) ? nj - 1 - i : i]];
+                const int ji = js[(pass & 1) ? nj - 1 - i : i];
+                Joint& j = m_joints[(size_t)ji];
                 if (j.broken) continue;
                 RigidBody& a = m_bodies[(size_t)j.a];
                 RigidBody* b = j.b >= 0 ? &m_bodies[(size_t)j.b] : nullptr;
                 if (!a.awake && (!b || !b->awake)) continue;
-                solveJoint(j, m_jpose[(size_t)js[(pass & 1) ? nj - 1 - i : i]], a, b, h, useBias);
+                const JointPose& p = m_jpose[(size_t)ji];
+                // A rope is a real spring, not a drift correction: there is
+                // nothing for the relax pass to take back.
+                if (j.chain && !useBias) continue;
+                if (!useBias && pass == 0) j.yielding = false;
+                if (p.hasAxis) solveAxis(ji, h, useBias, pass == 0);
+                if (j.kind < JointKind::Distance || j.kind == JointKind::Slider) solveJoint(j, p, a, b, h, useBias);
+                // The sweep is past the whole rope: all its links at once.
+                if (j.chain && ((pass & 1) ? j.prev : j.next) < 0) solveChain(chainHead(ji), h, pass == 0);
+                if (!useBias && pass == jointPasses - 1 && (j.breakForce > 0.0f || j.breakTorque > 0.0f)) strain(ji, h);
             }
         }
     }
@@ -1059,6 +1103,10 @@ float RigidSet::endGroup(int g, float stepDt) {
         if (!b.alive || !b.awake) continue;
         b.still = still ? b.still + stepDt : 0.0f;
         t = std::max(t, b.still);
+    }
+    if (still && jointsBusy(g)) {   // a slow motor, a door still closing, a rope still swinging
+        for (int bi : m_groupBodies[(size_t)g]) m_bodies[(size_t)bi].still = 0.0f;
+        return 0.0f;
     }
     return still ? t : 0.0f;
 }

@@ -85,7 +85,36 @@ enum class JointKind : uint8_t {
     Hinge,      // a point and an axis (local X of both frames)
     Cone,       // ball + swing cone about local X + twist about local X
     Fixed,      // welded: point and orientation
-    Universal   // a point; swing about local Y and Z limited separately, no twist
+    Universal,  // a point; swing about local Y and Z limited separately, no twist
+    // One coordinate q each, and everything they do is done along it: see
+    // JointAxis below, Constraint.h for makers, Constraint.cpp for the solver.
+    Distance,   // q = the distance between the anchors: a rope, a rod, a spring, a winch
+    Slider,     // q = the travel along the parent's X; nothing else is free
+    Pulley,     // q = |a - ga| + ratio |b - gb|: one rope over two fixed points
+    Gear        // q = qa + ratio qb of two other joints, hinges or sliders
+};
+
+// What acts along a joint's one free coordinate q: metres and newtons, or for
+// a hinge (q = its angle, counted on past a full turn) radians and N m.
+// Everything is off by default. A hinge's ordinary limits are twistMin/Max.
+struct JointAxis {
+    static constexpr float kFree = 1.0e9f;
+    float lo = -kFree, hi = kFree;          // hard limits; equal: q is held (a rod, meshed gears)
+    float k = 0.0f, c = 0.0f;               // a spring to `rest` and its damper: N/m and N s/m,
+    float hertz = 0.0f, zeta = 0.0f;        // or, instead, how fast it swings what it holds
+    float rest = 0.0f;
+    float springMax = kFree;                // N it gives at most: with k, a servo that can be overpowered
+    bool  pullOnly = false;                 // the spring is a bungee: slack below rest
+    // Motor: drives q at `speed` with motorMax at most. On a Distance or a
+    // Pulley it is a winch: it winds `hi` in (speed < 0) or pays it out, and
+    // what it is too weak to lift, its brake holds.
+    float speed = 0.0f, motorMax = 0.0f;
+    float friction = 0.0f;                  // dry: N or N m that has to be overcome to move at all
+    float q = 0.0f;                         // where it is, kept by the solver
+    float accLo = 0.0f, accHi = 0.0f, accSpring = 0.0f, accMotor = 0.0f, accFriction = 0.0f;
+    bool any() const {
+        return k > 0.0f || c > 0.0f || hertz > 0.0f || motorMax > 0.0f || friction > 0.0f || lo > -kFree || hi < kFree;
+    }
 };
 
 struct Joint {
@@ -103,14 +132,50 @@ struct Joint {
     float motorCompliance = 1.0e-4f;        // rad per N m: 1 / stiffness
     float motorDamping = 0.0f;              // N m s per rad: angular velocity damping
     float maxTorque = 1.0e9f;               // N m: a muscle gives way
-    // Break when the positional correction asks for more than this force.
+    // Strength. It never pulls harder than this - a truck does not stop dead
+    // against a fence for the one sub step before the nails let go - and once
+    // it has been overloaded for a whole outer step it breaks.
     float breakForce = 0.0f;                // N, 0 = never
+    float breakTorque = 0.0f;               // N m, 0 = never
     bool  broken = false;
     float lastForce = 0.0f;                 // N, last sub step
     int   user = -1;
     // Solver state: impulses per sub step, kept for the warm start.
     Vec3  accP, accLock, accMotor;
     float accSwing = 0.0f, accSwing2 = 0.0f, accTwistLo = 0.0f, accTwistHi = 0.0f;
+    float lastTorque = 0.0f;                // N m, last sub step
+    bool  yielding = false;                 // it was asked for more than its strength
+    float overloaded = 0.0f;                // s, so far
+    // The sides stay groups of their own: solved together, but two crates on
+    // one rope still hit each other. Off, they are one group and do not.
+    bool  apart = false;
+    bool  used = true;                      // false: the slot is free (removeJoint)
+    JointAxis axis;
+    Vec3  ga, gb;                           // Pulley: the fixed points, world
+    float ratio = 1.0f;                     // Pulley, Gear
+    int   ja = -1, jb = -1;                 // Gear: the two joints it meshes
+    // A rope's links (Rope.h) point at each other and are solved as one, end
+    // to end, however heavy what hangs on them.
+    bool  chain = false;
+    int   prev = -1, next = -1;
+    float stretchK = 0.0f, stretchC = 0.0f; // N/m and N s/m of the rope this link stands for
+};
+
+// What is left of impulse `add` on top of `acc` for a joint that can take
+// `cap` in all.
+inline Vec3 heldTo(const Vec3& acc, const Vec3& add, float cap, bool& yielding) {
+    const Vec3 sum = acc + add;
+    const float l = length(sum);
+    if (l <= cap) return add;
+    yielding = true;
+    return sum * (cap / l) - acc;
+}
+
+// A joint that gave way; see RigidSet::jointEvents.
+struct JointEvent {
+    int   joint = -1, a = -1, b = -1, user = -1;
+    Vec3  at;                               // where, world
+    float force = 0.0f, torque = 0.0f;      // what it was carrying
 };
 
 // Where a joint stands, from the bodies' poses: worked out once per sub step
@@ -126,6 +191,26 @@ struct JointPose {
     float twist = 0.0f;                     // radians, about X
     Vec3 k0, k1, k2;                        // the point's inverse mass matrix (rows)
     bool  kOk = false;
+    bool  hasAxis = false;                  // AxisPose is filled in
+};
+
+// How a joint's q moves with its bodies: rate = sum of l.v + r.w over them,
+// and what an impulse of one along it does to each (il, ir).
+struct AxisPose {
+    int   n = 0;
+    int   body[4] = {};
+    Vec3  l[4], r[4], il[4], ir[4];
+    float invM = 0.0f;                      // 1 / the mass seen along q
+    float invE = 0.0f;                      // the same with the joint's other rows holding: what a spring in Hz swings
+    float cyy = 0.0f, cyz = 0.0f, czz = 0.0f;   // Slider: the inverse 2 x 2 across its axis
+};
+
+// A rope's link in the direct solve: its share of the factored system.
+struct ChainPose {
+    double d[6] = {};                       // inverse of the pivot, symmetric: xx xy xz yy yz zz
+    double e[9] = {};                       // coupling to the next link
+    double gamma = 0.0, bias = 0.0;         // softness, and speed per metre of stretch
+    double rhs[3] = {};
 };
 
 // One point of contact, found at the start of an outer step and solved every
@@ -153,6 +238,15 @@ public:
     int  addBody(const RigidBody& b);       // its own group unless b.group is set
     int  newGroup();
     int  addJoint(const Joint& j);
+    // Takes a joint out between steps (its slot is reused: the number is dead
+    // from then on). Whatever it alone held together becomes two groups that
+    // hit each other and sleep by themselves, as when a joint breaks.
+    void removeJoint(int i);
+    void wakeJoint(int i);                  // after changing a motor, a winch, a limit
+    // Joints that broke since the last clearJointEvents, oldest first, 256 at
+    // most. A broken one keeps its slot until removeJoint.
+    const std::vector<JointEvent>& jointEvents() const { return m_jointEvents; }
+    void clearJointEvents() { m_jointEvents.clear(); }
     void removeBody(int i);                 // marks dead; the slot is reused
     int  bodyCount() const { return (int)m_bodies.size(); }
     int  jointCount() const { return (int)m_joints.size(); }
@@ -171,6 +265,11 @@ public:
     void applyImpulse(int body, const Vec3& impulse, const Vec3& worldPoint);
     void groupBounds(int g, float reach, Vec3& lo, Vec3& hi) const;
     float groupCost(int g) const;
+    // For PhysWorld: groups held together by a joint that keeps them apart,
+    // and the main thread's part of breaking, once every island is done.
+    int   tieCount() const { return (int)m_ties.size(); }
+    bool  tie(int k, int& ga, int& gb) const;
+    void  settleJoints();
 
     // ---- stepping, per island (called by PhysWorld) ------------------------
     // Contact candidates against the static world for every body of a group.
@@ -246,7 +345,29 @@ private:
                     std::vector<RigidContact>& out);
     void solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
     void prepareJoints(const int* groups, int n);
+    // Constraint.cpp
+    void prepareAxis(int ji);
+    void warmAxis(int ji);
+    void solveAxis(int ji, float h, bool useBias, bool first);
+    void prepareChain(int head, float h);
+    void solveChain(int head, float h, bool first);
+    void solveWeld(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
+    int  chainHead(int ji) const;
+    void unchain(int ji);
+    void strain(int ji, float h);
+    void jointGave(int ji);
+    void dropJoint(int ji);
+    void bodyGone(int body);
+    void splitAt(int a, int b);
+    bool jointsBusy(int g) const;
     std::vector<JointPose> m_jpose;                  // by joint
+    std::vector<AxisPose>  m_apose;                  // by joint
+    std::vector<ChainPose> m_cpose;                  // by joint
+    std::vector<int>       m_ties;                   // joints with `apart`
+    std::vector<int>       m_freeJoints;
+    std::vector<uint8_t>   m_groupGave;              // by group: a joint of it broke this step
+    std::vector<JointEvent> m_jointEvents;
+    std::vector<int>       m_walk, m_side;           // splitAt's scratch
     std::vector<ContactMemo> m_memo;                 // by body
     std::vector<RigidBody> m_bodies;
     std::vector<Joint>     m_joints;

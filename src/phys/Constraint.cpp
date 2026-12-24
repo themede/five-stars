@@ -1,0 +1,838 @@
+// =============================================================================
+//  Constraint.cpp - joints with one free coordinate (JointAxis), a rope's
+//  links solved as one, joints that give way, and the makers in Constraint.h.
+//
+//  Every joint of the first kind comes down to one number q - a distance, a
+//  travel, an angle, the length of rope over two pulleys, the slip between two
+//  gears - and to how q moves with the bodies (AxisPose). The spring, the
+//  motor, the friction and the limits are then the same few lines for all.
+// =============================================================================
+#include "Constraint.h"
+#include <algorithm>
+#include <cmath>
+
+namespace pm {
+
+namespace {
+
+// A joint gives way once it has been overloaded this long: one outer step,
+// however many sub steps the island takes.
+const float kYieldTime = 1.0f / 240.0f;
+// Drift is taken out no faster than this.
+const float kMaxFix = 4.0f;          // m/s, rad/s
+
+inline Vec3 turned(const RigidBody& b, const Vec3& v) {
+    return Vec3(dot(b.iiw[0], v), dot(b.iiw[1], v), dot(b.iiw[2], v));
+}
+
+inline void push(RigidBody& b, const Vec3& p, const Vec3& r) {
+    if (b.invMass <= 0.0f) return;
+    b.v += p * b.invMass;
+    b.w += turned(b, cross(r, p));
+}
+
+// One more body in q's rate; a body that is in it twice (two wheels on one
+// frame) counts as one, or the mass would come out wrong.
+void addSide(AxisPose& p, int body, const Vec3& l, const Vec3& r) {
+    if (body < 0) return;
+    for (int i = 0; i < p.n; ++i)
+        if (p.body[i] == body) { p.l[i] += l; p.r[i] += r; return; }
+    p.body[p.n] = body;
+    p.l[p.n] = l;
+    p.r[p.n++] = r;
+}
+
+// The rate of a hinge's angle or a slider's travel, `scale` times over.
+void addTurnOrTravel(AxisPose& p, const Joint& j, const JointPose& jp, float scale) {
+    if (j.kind == JointKind::Slider) {
+        const Vec3 u = jp.X * scale;
+        addSide(p, j.a, u, cross(jp.ra, u));
+        // The rail turns with b: its lever is to where a is on it now.
+        addSide(p, j.b, -u, -cross(jp.rb + jp.C, u));
+    } else {
+        addSide(p, j.a, Vec3(), jp.T * scale);
+        addSide(p, j.b, Vec3(), jp.T * -scale);
+    }
+}
+
+float followed(const Joint& j, const JointPose& jp) {
+    return j.kind == JointKind::Slider ? dot(jp.C, jp.X) : j.axis.q + wrapPi(jp.twist - j.axis.q);
+}
+
+inline bool winds(const Joint& j) {
+    return (j.kind == JointKind::Distance || j.kind == JointKind::Pulley) && j.axis.motorMax > 0.0f;
+}
+
+} // namespace
+
+// ------------------------------------------------------------ one coordinate --
+void RigidSet::prepareAxis(int ji) {
+    Joint& j = m_joints[(size_t)ji];
+    JointPose& jp = m_jpose[(size_t)ji];
+    AxisPose& p = m_apose[(size_t)ji];
+    const RigidBody& a = m_bodies[(size_t)j.a];
+    const RigidBody* b = j.b >= 0 ? &m_bodies[(size_t)j.b] : nullptr;
+    p.n = 0;
+    jp.hasAxis = true;
+    auto from = [](const Vec3& d, Vec3& u) {
+        const float len = length(d);
+        u = len > 1.0e-5f ? d / len : Vec3(0, 1, 0);
+        return len;
+    };
+    switch (j.kind) {
+    case JointKind::Distance: {
+        // The big numbers first: at a kilometre they are only good to 0.06 mm.
+        const Vec3 d = b ? (a.x - b->x) + (jp.ra - jp.rb) : (a.x - j.pb) + jp.ra;
+        Vec3 u;
+        j.axis.q = from(d, u);
+        addSide(p, j.a, u, cross(jp.ra, u));
+        addSide(p, j.b, -u, -cross(jp.rb, u));
+        break;
+    }
+    case JointKind::Pulley: {
+        Vec3 ua, ub;
+        j.axis.q = from((a.x - j.ga) + jp.ra, ua);
+        addSide(p, j.a, ua, cross(jp.ra, ua));
+        if (b) {
+            j.axis.q += j.ratio * from((b->x - j.gb) + jp.rb, ub);
+            ub = ub * j.ratio;
+            addSide(p, j.b, ub, cross(jp.rb, ub));
+        }
+        break;
+    }
+    case JointKind::Gear: {
+        Joint& A = m_joints[(size_t)j.ja];
+        Joint& B = m_joints[(size_t)j.jb];
+        const JointPose& pA = m_jpose[(size_t)j.ja];
+        const JointPose& pB = m_jpose[(size_t)j.jb];
+        A.axis.q = followed(A, pA);
+        B.axis.q = followed(B, pB);
+        j.axis.q = A.axis.q + j.ratio * B.axis.q;
+        addTurnOrTravel(p, A, pA, 1.0f);
+        addTurnOrTravel(p, B, pB, j.ratio);
+        break;
+    }
+    default:
+        j.axis.q = followed(j, jp);
+        addTurnOrTravel(p, j, jp, 1.0f);
+        break;
+    }
+    p.invM = 0.0f;
+    for (int i = 0; i < p.n; ++i) {
+        const RigidBody& o = m_bodies[(size_t)p.body[i]];
+        p.il[i] = p.l[i] * o.invMass;
+        p.ir[i] = o.invMass > 0.0f ? turned(o, p.r[i]) : Vec3();
+        p.invM += dot(p.l[i], p.il[i]) + dot(p.r[i], p.ir[i]);
+    }
+    p.invE = p.invM;
+    if (j.kind == JointKind::Slider) {
+        p.invE = a.invMass + (b ? b->invMass : 0.0f);
+    } else if (j.kind < JointKind::Distance && jp.kOk) {
+        // A door turns about its pin, not about its middle.
+        Vec3 u = cross(p.ir[0], jp.ra);
+        if (b) u += cross(-p.ir[1], jp.rb) * -1.0f;
+        p.invE -= dot(u, Vec3(dot(jp.k0, u), dot(jp.k1, u), dot(jp.k2, u)));
+        p.invE = std::max(p.invE, 0.01f * p.invM);
+    }
+    if (j.kind == JointKind::Slider) {
+        auto k = [&](const Vec3& u, const Vec3& v) {
+            const Vec3 ra = cross(jp.ra, u);
+            float m = (u.x * v.x + u.y * v.y + u.z * v.z) * a.invMass + dot(cross(jp.ra, v), turned(a, ra));
+            if (b) {
+                const Vec3 r = jp.rb + jp.C;
+                m += dot(u, v) * b->invMass + dot(cross(r, v), turned(*b, cross(r, u)));
+            }
+            return m;
+        };
+        const float yy = k(jp.Y, jp.Y), yz = k(jp.Y, jp.Z), zz = k(jp.Z, jp.Z);
+        const float det = yy * zz - yz * yz;
+        const float inv = det > 0.0f ? 1.0f / det : 0.0f;
+        p.cyy = zz * inv;
+        p.cyz = -yz * inv;
+        p.czz = yy * inv;
+    }
+}
+
+void RigidSet::warmAxis(int ji) {
+    Joint& j = m_joints[(size_t)ji];
+    const AxisPose& p = m_apose[(size_t)ji];
+    const JointAxis& x = j.axis;
+    const float acc = x.accLo + x.accHi + x.accSpring + x.accMotor + x.accFriction;
+    for (int i = 0; i < p.n; ++i) {
+        RigidBody& o = m_bodies[(size_t)p.body[i]];
+        o.v += p.il[i] * acc;
+        o.w += p.ir[i] * acc;
+    }
+    if (j.kind == JointKind::Slider) {
+        const JointPose& jp = m_jpose[(size_t)ji];
+        const Vec3 P = jp.Y * j.accP.y + jp.Z * j.accP.z;
+        push(m_bodies[(size_t)j.a], P, jp.ra);
+        if (j.b >= 0) push(m_bodies[(size_t)j.b], -P, jp.rb + jp.C);
+    }
+}
+
+void RigidSet::solveAxis(int ji, float h, bool useBias, bool first) {
+    Joint& j = m_joints[(size_t)ji];
+    const AxisPose& p = m_apose[(size_t)ji];
+    JointAxis& x = j.axis;
+    const float invH = 1.0f / h;
+    // The same spring that takes up any joint's drift.
+    const float omega = 2.0f * PI * std::min(jointHertz, 0.25f * invH);
+    const float a1 = 2.0f * jointDamping + h * omega, a2 = h * omega * a1;
+    const float biasRate = omega / a1, impulseScale = 1.0f / (1.0f + a2), massScale = a2 * impulseScale;
+
+    auto rate = [&]() {
+        float v = 0.0f;
+        for (int i = 0; i < p.n; ++i) {
+            const RigidBody& o = m_bodies[(size_t)p.body[i]];
+            v += dot(p.l[i], o.v) + dot(p.r[i], o.w);
+        }
+        return v;
+    };
+    auto give = [&](float imp) {
+        if (imp == 0.0f) return;
+        for (int i = 0; i < p.n; ++i) {
+            RigidBody& o = m_bodies[(size_t)p.body[i]];
+            o.v += p.il[i] * imp;
+            o.w += p.ir[i] * imp;
+        }
+    };
+    auto to = [&](float& acc, float now) { give(now - acc); acc = now; };
+
+    if (p.invM > 0.0f) {
+        const float m = 1.0f / p.invM;
+        // The spring: force from where it stands now, damping from the speed
+        // it ends the sub step with. That order neither adds nor eats energy
+        // (a fully implicit spring at 2 Hz loses 16% of it a second), but it
+        // is only stable while the spring is slow against the sub step, so
+        // the stiffer it gets, the more of its force looks ahead. The relax
+        // pass leaves it alone: a force is not a correction.
+        if (useBias && (x.k > 0.0f || x.c > 0.0f || x.hertz > 0.0f)) {
+            const float w = 2.0f * PI * x.hertz;
+            const float k = x.hertz > 0.0f ? w * w / p.invE : x.k;
+            const float c = x.hertz > 0.0f ? 2.0f * x.zeta * w / p.invE : x.c;
+            const float a = h * h * k * p.invM;
+            const float ahead = a > 0.25f ? 0.5f - 0.125f / a : 0.0f;
+            const float g = h * (c + ahead * h * k);
+            float now = x.accSpring - (h * k * (x.q - x.rest) + g * rate() + x.accSpring) / (1.0f + g * p.invM);
+            if (x.pullOnly) now = x.q > x.rest ? std::min(now, 0.0f) : 0.0f;
+            to(x.accSpring, clampf(now, -x.springMax * h, x.springMax * h));
+        }
+        float hi = x.hi;
+        if (x.motorMax > 0.0f && winds(j)) {
+            // The drum. `hi` is the rope that is out; it follows the load in,
+            // or takes up slack, no faster than the drum turns.
+            const float speed = x.speed < 0.0f && x.hi <= x.lo ? 0.0f : x.speed;
+            if (first && !useBias) {
+                if (speed < 0.0f) x.hi = std::max(std::max(x.hi + speed * h, std::min(x.hi, x.q)), x.lo);
+                else x.hi += speed * h;
+            }
+            const float want = std::max((x.hi - x.q) * invH + speed, std::min(speed, 0.0f));
+            to(x.accMotor, speed < 0.0f ? clampf(x.accMotor - m * (rate() - want), -x.motorMax * h, 0.0f) : 0.0f);
+            hi = x.hi + std::max(speed, 0.0f) * h;
+        } else if (x.motorMax > 0.0f) {
+            to(x.accMotor, clampf(x.accMotor - m * (rate() - x.speed), -x.motorMax * h, x.motorMax * h));
+        } else if (x.accMotor != 0.0f) {
+            x.accMotor = 0.0f;
+        }
+        if (x.friction > 0.0f)
+            to(x.accFriction, clampf(x.accFriction - m * rate(), -x.friction * h, x.friction * h));
+        else x.accFriction = 0.0f;
+
+        // Limits. Short of one, it may be reached this sub step and no more;
+        // past it, or held between two that are equal, the drift spring.
+        auto limit = [&](float C, float sign, float& acc, bool both) {
+            float bias = C * invH, ms = 1.0f, is = 0.0f;
+            if (both || C <= 0.0f) {
+                bias = useBias ? clampf(C * biasRate, -kMaxFix, kMaxFix) : 0.0f;
+                if (useBias) { ms = massScale; is = impulseScale; }
+            }
+            const float old = acc * sign;
+            float now = old - m * ms * (rate() * sign + bias) - is * old;
+            if (!both) now = std::max(now, 0.0f);
+            to(acc, now * sign);
+        };
+        if (x.lo == hi) {
+            limit(x.q - x.lo, 1.0f, x.accLo, true);
+            x.accHi = 0.0f;
+        } else {
+            if (x.lo > -JointAxis::kFree) limit(x.q - x.lo, 1.0f, x.accLo, false); else x.accLo = 0.0f;
+            if (hi < JointAxis::kFree) limit(hi - x.q, -1.0f, x.accHi, false); else x.accHi = 0.0f;
+        }
+
+        // Strength, along q.
+        const float sum = x.accLo + x.accHi + x.accSpring + x.accMotor + x.accFriction;
+        const bool turns = j.kind != JointKind::Slider && j.kind < JointKind::Distance;
+        if (j.breakForce > 0.0f && !turns && std::fabs(sum) > j.breakForce * h) {
+            float& acc = sum > 0.0f ? x.accLo : x.accHi;
+            to(acc, acc + (sum > 0.0f ? j.breakForce : -j.breakForce) * h - sum);
+            j.yielding = true;
+        }
+        if (!useBias && j.kind >= JointKind::Distance && j.kind != JointKind::Slider) j.lastForce = std::fabs(sum) * invH;
+    }
+
+    if (j.kind == JointKind::Slider) {
+        // Across the rail, both ways at once.
+        const JointPose& jp = m_jpose[(size_t)ji];
+        RigidBody& a = m_bodies[(size_t)j.a];
+        RigidBody* b = j.b >= 0 ? &m_bodies[(size_t)j.b] : nullptr;
+        const Vec3 rb = jp.rb + jp.C;
+        Vec3 v = a.v + cross(a.w, jp.ra);
+        if (b) v -= b->v + cross(b->w, rb);
+        float vy = dot(v, jp.Y), vz = dot(v, jp.Z), ms = 1.0f, is = 0.0f;
+        if (useBias) {
+            vy += clampf(dot(jp.C, jp.Y) * biasRate, -kMaxFix, kMaxFix);
+            vz += clampf(dot(jp.C, jp.Z) * biasRate, -kMaxFix, kMaxFix);
+            ms = massScale;
+            is = impulseScale;
+        }
+        Vec3 d(0.0f, -(p.cyy * vy + p.cyz * vz) * ms - j.accP.y * is, -(p.cyz * vy + p.czz * vz) * ms - j.accP.z * is);
+        if (j.breakForce > 0.0f) d = heldTo(j.accP, d, j.breakForce * h, j.yielding);
+        j.accP += d;
+        const Vec3 P = jp.Y * d.y + jp.Z * d.z;
+        push(a, P, jp.ra);
+        if (b) push(*b, -P, rb);
+    }
+}
+
+// A weld is its point and its three turns at once, all six rows: solved one
+// after the other, a bracket's own weight shook its weld 8% past the load for
+// the first few steps, and one that should just hold gave.
+void RigidSet::solveWeld(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias) {
+    if (!p.kOk) return;
+    const float omega = 2.0f * PI * std::min(jointHertz, 0.25f / h);
+    const float a1 = 2.0f * jointDamping + h * omega, a2 = h * omega * a1;
+    const float biasRate = useBias ? omega / a1 : 0.0f, is = useBias ? 1.0f / (1.0f + a2) : 0.0f, ms = 1.0f - is;
+    const Vec3 axis[3] = { p.X, p.Y, p.Z };
+    // How the point moves when the joint turns the bodies about each axis (B),
+    // and what the point's own rows do about it (KB).
+    Vec3 B[3], KB[3];
+    float S[3][3];
+    for (int i = 0; i < 3; ++i) {
+        const Vec3 ia = a.invMass > 0.0f ? turned(a, axis[i]) : Vec3();
+        const Vec3 ib = b && b->invMass > 0.0f ? turned(*b, axis[i]) : Vec3();
+        B[i] = cross(ia, p.ra) + cross(ib, p.rb);
+        KB[i] = Vec3(dot(p.k0, B[i]), dot(p.k1, B[i]), dot(p.k2, B[i]));
+        for (int k = 0; k <= i; ++k) S[i][k] = S[k][i] = dot(axis[k], ia + ib) - dot(B[k], KB[i]);
+    }
+    const Vec3 wr = a.w - (b ? b->w : Vec3());
+    Vec3 vr = a.v + cross(a.w, p.ra);
+    if (b) vr -= b->v + cross(b->w, p.rb);
+    vr += p.C * biasRate;
+    const Quat q = p.R.w < 0.0f ? Quat(-p.R.x, -p.R.y, -p.R.z, -p.R.w) : p.R;
+    const Vec3 e = Vec3(q.x, q.y, q.z) * (2.0f * biasRate);       // a small turn, times two
+    const Vec3 u(dot(wr, axis[0]) + e.x - dot(KB[0], vr), dot(wr, axis[1]) + e.y - dot(KB[1], vr),
+                 dot(wr, axis[2]) + e.z - dot(KB[2], vr));
+    const Vec3 s0(S[0][0], S[0][1], S[0][2]), s1(S[1][0], S[1][1], S[1][2]), s2(S[2][0], S[2][1], S[2][2]);
+    const Vec3 c0 = cross(s1, s2), c1 = cross(s2, s0), c2 = cross(s0, s1);
+    const float det = dot(s0, c0);
+    if (det <= 0.0f) return;
+    const Vec3 L = Vec3(dot(c0, u), dot(c1, u), dot(c2, u)) * (-1.0f / det);
+    const Vec3 v2 = vr + B[0] * L.x + B[1] * L.y + B[2] * L.z;
+    Vec3 dL = L * ms - j.accLock * is;
+    Vec3 dP = Vec3(dot(p.k0, v2), dot(p.k1, v2), dot(p.k2, v2)) * -ms - j.accP * is;
+    if (j.breakForce > 0.0f) dP = heldTo(j.accP, dP, j.breakForce * h, j.yielding);
+    if (j.breakTorque > 0.0f) dL = heldTo(j.accLock, dL, j.breakTorque * h, j.yielding);
+    j.accP += dP;
+    j.accLock += dL;
+    const Vec3 T = p.X * dL.x + p.Y * dL.y + p.Z * dL.z;
+    push(a, dP, p.ra);
+    if (a.invMass > 0.0f) a.w += turned(a, T);
+    if (b) {
+        push(*b, -dP, p.rb);
+        if (b->invMass > 0.0f) b->w -= turned(*b, T);
+    }
+    j.lastForce = length(j.accP) / h;
+    j.lastTorque = length(j.accLock) / h;
+}
+
+// Is anything here going to move on by itself, however slowly?
+bool RigidSet::jointsBusy(int g) const {
+    for (int ji : m_groupJoints[(size_t)g]) {
+        const Joint& j = m_joints[(size_t)ji];
+        if (j.broken) continue;
+        const JointAxis& x = j.axis;
+        const bool line = j.kind == JointKind::Distance || j.kind == JointKind::Pulley;
+        // Whatever hangs on a line swings slowly: at the end of a swing of a
+        // hand's breadth on ten metres it is slower than sleepSpeed for longer
+        // than sleepTime, and would go to sleep out of plumb.
+        if (j.chain || (line && x.accHi + x.accLo != 0.0f)) {
+            const RigidBody& a = m_bodies[(size_t)j.a];
+            if (dot(a.v, a.v) > sq(0.1f * sleepSpeed)) return true;
+            if (j.b >= 0 && dot(m_bodies[(size_t)j.b].v, m_bodies[(size_t)j.b].v) > sq(0.1f * sleepSpeed)) return true;
+        }
+        if (x.motorMax <= 0.0f && x.k <= 0.0f && x.hertz <= 0.0f) continue;
+        const AxisPose& p = m_apose[(size_t)ji];
+        float v = 0.0f;
+        for (int i = 0; i < p.n; ++i) {
+            const RigidBody& o = m_bodies[(size_t)p.body[i]];
+            v += dot(p.l[i], o.v) + dot(p.r[i], o.w);
+        }
+        v = std::fabs(v);
+        if (x.motorMax > 0.0f && v > 0.2f * std::fabs(x.speed) && x.speed != 0.0f) return true;
+        if (winds(j) && x.speed < 0.0f && x.q < x.hi - 1.0e-3f && x.hi > x.lo) return true;   // taking up slack
+        if ((x.k > 0.0f || x.hertz > 0.0f) && v > 1.0e-3f && std::fabs(x.q - x.rest) > 2.0e-3f &&
+            !(x.pullOnly && x.q < x.rest)) return true;
+    }
+    return false;
+}
+
+// ------------------------------------------------------------ a rope's links --
+// A rope is a row of light bodies with something heavy on the end. Solved a
+// link at a time, each pass carries the load one link further and gives most
+// of it back: a hundred kilos on a rope of hundred gram links sinks for a
+// second and stretches by a third. But a link shares bodies only with the one
+// before it and the one after, so the equations of a whole rope are a chain
+// of 3 x 3 blocks and can be solved exactly, there and back once, for less
+// than two ordinary passes cost.
+//
+// Each link gives like the length of rope it stands for (stretchK), which is
+// both true and what keeps a snatch finite. In doubles: a rope that is tight
+// is all cancellation - a link pinned at one end cannot move along itself.
+namespace {
+
+struct D3 { double x, y, z; };
+struct M33 { double m[9]; };
+
+// How the point at rv of a body moves when it is pushed at rp.
+void pointResponse(const RigidBody& b, const Vec3& rv, const Vec3& rp, double scale, M33& K) {
+    if (b.invMass <= 0.0f) return;
+    const double I[9] = { b.iiw[0].x, b.iiw[0].y, b.iiw[0].z, b.iiw[1].x, b.iiw[1].y, b.iiw[1].z,
+                          b.iiw[2].x, b.iiw[2].y, b.iiw[2].z };
+    // [r]x as rows: r x e
+    const double P[9] = { 0, -(double)rp.z, rp.y, rp.z, 0, -(double)rp.x, -(double)rp.y, rp.x, 0 };
+    const double V[9] = { 0, -(double)rv.z, rv.y, rv.z, 0, -(double)rv.x, -(double)rv.y, rv.x, 0 };
+    double IP[9];
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            IP[r * 3 + c] = I[r * 3] * P[c] + I[r * 3 + 1] * P[3 + c] + I[r * 3 + 2] * P[6 + c];
+    // v = w x rv = -[rv] w
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            K.m[r * 3 + c] += scale * ((r == c ? (double)b.invMass : 0.0) -
+                                       (V[r * 3] * IP[c] + V[r * 3 + 1] * IP[3 + c] + V[r * 3 + 2] * IP[6 + c]));
+}
+
+inline D3 symMul(const double* d, const D3& v) {
+    return { d[0] * v.x + d[1] * v.y + d[2] * v.z, d[1] * v.x + d[3] * v.y + d[4] * v.z,
+             d[2] * v.x + d[4] * v.y + d[5] * v.z };
+}
+
+// Which body two links in a row share, and which side of each it is.
+inline int shared(const Joint& p, const Joint& q, bool& onA, bool& onB) {
+    onA = p.a == q.a || p.a == q.b;
+    const int s = onA ? p.a : p.b;
+    onB = q.a == s;
+    return s;
+}
+
+} // namespace
+
+int RigidSet::chainHead(int ji) const {
+    while (m_joints[(size_t)ji].prev >= 0) ji = m_joints[(size_t)ji].prev;
+    return ji;
+}
+
+void RigidSet::prepareChain(int head, float h) {
+    for (int ji = head, was = -1; ji >= 0; was = ji, ji = m_joints[(size_t)ji].next) {
+        const Joint& j = m_joints[(size_t)ji];
+        const JointPose& p = m_jpose[(size_t)ji];
+        ChainPose& c = m_cpose[(size_t)ji];
+        const RigidBody& a = m_bodies[(size_t)j.a];
+        const double k = j.stretchK, g = h * ((double)h * k + j.stretchC);
+        c.gamma = 1.0 / g;
+        c.bias = k * h / g;
+        M33 K = {};
+        pointResponse(a, p.ra, p.ra, 1.0, K);
+        if (j.b >= 0) pointResponse(m_bodies[(size_t)j.b], p.rb, p.rb, 1.0, K);
+        for (int i = 0; i < 9; i += 4) K.m[i] += c.gamma;
+        if (was >= 0) {
+            const Joint& o = m_joints[(size_t)was];
+            const JointPose& op = m_jpose[(size_t)was];
+            ChainPose& oc = m_cpose[(size_t)was];
+            bool oa, ja;
+            const int s = shared(o, j, oa, ja);
+            M33 E = {};
+            if (s >= 0) pointResponse(m_bodies[(size_t)s], oa ? op.ra : op.rb, ja ? p.ra : p.rb, oa == ja ? 1.0 : -1.0, E);
+            for (int i = 0; i < 9; ++i) oc.e[i] = E.m[i];
+            // K -= E^T D E
+            for (int col = 0; col < 3; ++col) {
+                const D3 de = symMul(oc.d, { E.m[col], E.m[3 + col], E.m[6 + col] });
+                for (int row = 0; row < 3; ++row)
+                    K.m[row * 3 + col] -= E.m[row] * de.x + E.m[3 + row] * de.y + E.m[6 + row] * de.z;
+            }
+        }
+        const double xx = K.m[0], xy = 0.5 * (K.m[1] + K.m[3]), xz = 0.5 * (K.m[2] + K.m[6]), yy = K.m[4],
+                     yz = 0.5 * (K.m[5] + K.m[7]), zz = K.m[8];
+        const double cx = yy * zz - yz * yz, cy = xz * yz - xy * zz, cz = xy * yz - xz * yy;
+        const double inv = 1.0 / (xx * cx + xy * cy + xz * cz);
+        c.d[0] = cx * inv;
+        c.d[1] = cy * inv;
+        c.d[2] = cz * inv;
+        c.d[3] = (xx * zz - xz * xz) * inv;
+        c.d[4] = (xy * xz - xx * yz) * inv;
+        c.d[5] = (xx * yy - xy * xy) * inv;
+    }
+}
+
+void RigidSet::solveChain(int head, float h, bool first) {
+    if (first) prepareChain(head, h);
+    int tail = head;
+    for (int ji = head, was = -1; ji >= 0; was = ji, ji = m_joints[(size_t)ji].next) {
+        const Joint& j = m_joints[(size_t)ji];
+        const JointPose& p = m_jpose[(size_t)ji];
+        ChainPose& c = m_cpose[(size_t)ji];
+        const RigidBody& a = m_bodies[(size_t)j.a];
+        Vec3 v = a.v + cross(a.w, p.ra), C = a.x - j.pb + p.ra;
+        if (j.b >= 0) {
+            const RigidBody& b = m_bodies[(size_t)j.b];
+            v -= b.v + cross(b.w, p.rb);
+            C = (a.x - b.x) + (p.ra - p.rb);
+        }
+        c.rhs[0] = -(v.x + c.bias * C.x + c.gamma * j.accP.x);
+        c.rhs[1] = -(v.y + c.bias * C.y + c.gamma * j.accP.y);
+        c.rhs[2] = -(v.z + c.bias * C.z + c.gamma * j.accP.z);
+        if (was >= 0) {
+            const ChainPose& o = m_cpose[(size_t)was];
+            const D3 d = symMul(o.d, { o.rhs[0], o.rhs[1], o.rhs[2] });
+            for (int i = 0; i < 3; ++i) c.rhs[i] -= o.e[i] * d.x + o.e[3 + i] * d.y + o.e[6 + i] * d.z;
+        }
+        tail = ji;
+    }
+    D3 P = { 0, 0, 0 };
+    int weak = -1;
+    float worst = 1.0f;
+    for (int ji = tail; ji >= 0; ji = m_joints[(size_t)ji].prev) {
+        ChainPose& c = m_cpose[(size_t)ji];
+        D3 r = { c.rhs[0], c.rhs[1], c.rhs[2] };
+        if (ji != tail) {
+            r.x -= c.e[0] * P.x + c.e[1] * P.y + c.e[2] * P.z;
+            r.y -= c.e[3] * P.x + c.e[4] * P.y + c.e[5] * P.z;
+            r.z -= c.e[6] * P.x + c.e[7] * P.y + c.e[8] * P.z;
+        }
+        P = symMul(c.d, r);
+        c.rhs[0] = P.x; c.rhs[1] = P.y; c.rhs[2] = P.z;
+        const Joint& j = m_joints[(size_t)ji];
+        if (j.breakForce > 0.0f) {
+            const float f = length(j.accP + Vec3((float)P.x, (float)P.y, (float)P.z)) / (j.breakForce * h);
+            if (f > worst) { worst = f; weak = ji; }
+        }
+    }
+    if (weak >= 0) {
+        // It parts at its most loaded link, now: the rope's own give has
+        // already spread a snatch out. The two pieces go on without it.
+        Joint& j = m_joints[(size_t)weak];
+        const JointPose& p = m_jpose[(size_t)weak];
+        const int rest = j.next, before = j.prev;
+        push(m_bodies[(size_t)j.a], -j.accP, p.ra);
+        if (j.b >= 0) push(m_bodies[(size_t)j.b], j.accP, p.rb);
+        j.lastForce = worst * j.breakForce;
+        jointGave(weak);
+        if (before >= 0) solveChain(head, h, true);
+        if (rest >= 0) solveChain(rest, h, true);
+        return;
+    }
+    for (int ji = head; ji >= 0; ji = m_joints[(size_t)ji].next) {
+        Joint& j = m_joints[(size_t)ji];
+        const JointPose& p = m_jpose[(size_t)ji];
+        const ChainPose& c = m_cpose[(size_t)ji];
+        const Vec3 d((float)c.rhs[0], (float)c.rhs[1], (float)c.rhs[2]);
+        j.accP += d;
+        push(m_bodies[(size_t)j.a], d, p.ra);
+        if (j.b >= 0) push(m_bodies[(size_t)j.b], -d, p.rb);
+        j.lastForce = length(j.accP) / h;
+    }
+}
+
+// ----------------------------------------------------------- giving way ------
+void RigidSet::strain(int ji, float h) {
+    Joint& j = m_joints[(size_t)ji];
+    if (j.chain) return;
+    j.overloaded = j.yielding ? j.overloaded + h : 0.0f;
+    if (j.overloaded > kYieldTime - 0.5f * h) jointGave(ji);
+}
+
+void RigidSet::unchain(int ji) {
+    Joint& j = m_joints[(size_t)ji];
+    if (j.prev >= 0) m_joints[(size_t)j.prev].next = -1;
+    if (j.next >= 0) m_joints[(size_t)j.next].prev = -1;
+    j.prev = j.next = -1;
+}
+
+// On whichever thread has the island: only what belongs to it is touched. The
+// groups are settled afterwards, by settleJoints.
+void RigidSet::jointGave(int ji) {
+    Joint& j = m_joints[(size_t)ji];
+    j.broken = true;
+    unchain(ji);
+    m_groupGave[(size_t)m_bodies[(size_t)j.a].group] = 1;
+}
+
+// Out of every list; the slot stays.
+void RigidSet::dropJoint(int ji) {
+    Joint& j = m_joints[(size_t)ji];
+    j.broken = true;
+    unchain(ji);
+    std::vector<int>& list = m_groupJoints[(size_t)m_bodies[(size_t)j.a].group];
+    list.erase(std::remove(list.begin(), list.end(), ji), list.end());
+    if (j.apart) m_ties.erase(std::remove(m_ties.begin(), m_ties.end(), ji), m_ties.end());
+    // Gears turning on it have nothing left to turn on.
+    for (int t : list) {
+        Joint& g = m_joints[(size_t)t];
+        if (g.kind == JointKind::Gear && !g.broken && (g.ja == ji || g.jb == ji)) jointGave(t);
+    }
+}
+
+// If nothing joins a to b any more, a's side becomes a group of its own.
+void RigidSet::splitAt(int a, int b) {
+    if (a < 0 || b < 0) return;
+    const int g = m_bodies[(size_t)a].group;
+    if (!m_bodies[(size_t)a].alive || !m_bodies[(size_t)b].alive || m_bodies[(size_t)b].group != g) return;
+    const std::vector<int>& joints = m_groupJoints[(size_t)g];
+    std::vector<int>& side = m_side;
+    side.assign(m_bodies.size(), 0);
+    side[(size_t)a] = 1;
+    for (bool grew = true; grew;) {
+        grew = false;
+        for (int ji : joints) {
+            const Joint& j = m_joints[(size_t)ji];
+            if (j.broken || j.apart || j.b < 0 || side[(size_t)j.a] == side[(size_t)j.b]) continue;
+            side[(size_t)j.a] = side[(size_t)j.b] = 1;
+            grew = true;
+        }
+        if (side[(size_t)b]) return;
+    }
+    const int ng = newGroup();
+    auto move = [&](std::vector<int>& from, std::vector<int>& to, auto mine) {
+        size_t keep = 0;
+        for (int i : from) { if (mine(i)) to.push_back(i); else from[keep++] = i; }
+        from.resize(keep);
+    };
+    move(m_groupBodies[(size_t)g], m_groupBodies[(size_t)ng], [&](int i) { return side[(size_t)i] != 0; });
+    move(m_groupJoints[(size_t)g], m_groupJoints[(size_t)ng], [&](int i) { return side[(size_t)m_joints[(size_t)i].a] != 0; });
+    for (int i : m_groupBodies[(size_t)ng]) m_bodies[(size_t)i].group = ng;
+}
+
+void RigidSet::settleJoints() {
+    for (size_t g = 0; g < m_groupGave.size(); ++g) {
+        if (!m_groupGave[g]) continue;
+        m_groupGave[g] = 0;
+        std::vector<int>& gone = m_walk;
+        gone.clear();
+        for (int ji : m_groupJoints[g]) if (m_joints[(size_t)ji].broken) gone.push_back(ji);
+        for (int ji : gone) {
+            Joint& j = m_joints[(size_t)ji];
+            JointEvent e;
+            e.joint = ji;
+            e.a = j.a;
+            e.b = j.b;
+            e.user = j.user;
+            e.at = m_bodies[(size_t)j.a].toWorld(j.pa);
+            e.force = j.lastForce;
+            e.torque = j.lastTorque;
+            if (m_jointEvents.size() >= 256) m_jointEvents.erase(m_jointEvents.begin());
+            m_jointEvents.push_back(e);
+            dropJoint(ji);
+            wakeJoint(ji);
+            splitAt(j.a, j.b);
+        }
+    }
+}
+
+void RigidSet::removeJoint(int ji) {
+    Joint& j = m_joints[(size_t)ji];
+    if (!j.used) return;
+    const bool held = !j.broken;
+    if (held) wakeJoint(ji);
+    dropJoint(ji);
+    if (held) splitAt(j.a, j.b);
+    j.used = false;
+    m_freeJoints.push_back(ji);
+}
+
+void RigidSet::wakeJoint(int ji) {
+    const Joint& j = m_joints[(size_t)ji];
+    if (m_bodies[(size_t)j.a].alive) wakeGroup(m_bodies[(size_t)j.a].group);
+    if (j.b >= 0 && m_bodies[(size_t)j.b].alive) wakeGroup(m_bodies[(size_t)j.b].group);
+}
+
+// A body is being removed: its joints go with it, and what it held together
+// comes apart.
+void RigidSet::bodyGone(int body) {
+    std::vector<int>& mine = m_walk;
+    mine.clear();
+    for (int ji : m_groupJoints[(size_t)m_bodies[(size_t)body].group])
+        if (m_joints[(size_t)ji].a == body || m_joints[(size_t)ji].b == body) mine.push_back(ji);
+    for (int ji : m_ties)
+        if ((m_joints[(size_t)ji].a == body || m_joints[(size_t)ji].b == body) &&
+            std::find(mine.begin(), mine.end(), ji) == mine.end()) mine.push_back(ji);
+    int first = -1;
+    for (int ji : mine) {
+        const Joint& j = m_joints[(size_t)ji];
+        wakeJoint(ji);
+        dropJoint(ji);
+        if (!j.apart) {
+            const int other = j.a == body ? j.b : j.a;
+            if (first < 0) first = other;
+            else splitAt(other, first);
+        }
+        m_joints[(size_t)ji].used = false;
+        m_freeJoints.push_back(ji);
+    }
+}
+
+bool RigidSet::tie(int k, int& ga, int& gb) const {
+    const Joint& j = m_joints[(size_t)m_ties[(size_t)k]];
+    if (j.broken || j.b < 0) return false;
+    ga = m_bodies[(size_t)j.a].group;
+    gb = m_bodies[(size_t)j.b].group;
+    return ga != gb;
+}
+
+// ----------------------------------------------------------------- makers ----
+namespace {
+
+// Anchors and frames from points in the world; X is the joint's axis.
+Joint blank(const RigidSet& rs, int a, int b, JointKind kind, const Vec3& pa, const Vec3& pb, const Vec3& axis) {
+    Joint j;
+    j.a = a;
+    j.b = b;
+    j.kind = kind;
+    const RigidBody& A = rs.body(a);
+    j.pa = rotate(conjugate(A.q), pa - A.x);
+    const Quat F = fromTo(Vec3(1, 0, 0), normalizeSafe(axis, Vec3(1, 0, 0)));
+    j.fa = conjugate(A.q) * F;
+    if (b >= 0) {
+        const RigidBody& B = rs.body(b);
+        j.pb = rotate(conjugate(B.q), pb - B.x);
+        j.fb = conjugate(B.q) * F;
+    } else {
+        j.pb = pb;
+        j.fb = F;
+    }
+    return j;
+}
+
+Joint line(const RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb) {
+    Joint j = blank(rs, a, b, JointKind::Distance, pa, pb, Vec3(1, 0, 0));
+    j.apart = true;
+    j.axis.q = length(pa - pb);
+    return j;
+}
+
+} // namespace
+
+int jointBall(RigidSet& rs, int a, int b, const Vec3& at) {
+    return rs.addJoint(blank(rs, a, b, JointKind::Ball, at, at, Vec3(1, 0, 0)));
+}
+
+int jointHinge(RigidSet& rs, int a, int b, const Vec3& at, const Vec3& axis, float lo, float hi) {
+    Joint j = blank(rs, a, b, JointKind::Hinge, at, at, axis);
+    j.twistMin = lo;
+    j.twistMax = hi;
+    return rs.addJoint(j);
+}
+
+int jointSlider(RigidSet& rs, int a, int b, const Vec3& at, const Vec3& axis, float lo, float hi) {
+    Joint j = blank(rs, a, b, JointKind::Slider, at, at, axis);
+    j.axis.lo = lo;
+    j.axis.hi = hi;
+    return rs.addJoint(j);
+}
+
+int jointWeld(RigidSet& rs, int a, int b, const Vec3& at, float force, float torque) {
+    Joint j = blank(rs, a, b, JointKind::Fixed, at, at, Vec3(1, 0, 0));
+    j.breakForce = force;
+    j.breakTorque = torque;
+    return rs.addJoint(j);
+}
+
+int jointRope(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, float len) {
+    Joint j = line(rs, a, b, pa, pb);
+    j.axis.hi = len > 0.0f ? len : j.axis.q;
+    return rs.addJoint(j);
+}
+
+int jointRod(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb) {
+    Joint j = line(rs, a, b, pa, pb);
+    j.axis.lo = j.axis.hi = j.axis.q;
+    return rs.addJoint(j);
+}
+
+int jointSpring(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, float hertz, float zeta, float rest) {
+    Joint j = line(rs, a, b, pa, pb);
+    j.axis.hertz = hertz;
+    j.axis.zeta = zeta;
+    j.axis.rest = rest < 0.0f ? j.axis.q : rest;
+    return rs.addJoint(j);
+}
+
+int jointSpringK(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, float k, float c, float rest) {
+    Joint j = line(rs, a, b, pa, pb);
+    j.axis.k = k;
+    j.axis.c = c;
+    j.axis.rest = rest < 0.0f ? j.axis.q : rest;
+    return rs.addJoint(j);
+}
+
+int jointPulley(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, const Vec3& ga, const Vec3& gb, float ratio) {
+    Joint j = blank(rs, a, b, JointKind::Pulley, pa, pb, Vec3(1, 0, 0));
+    j.apart = true;
+    j.ga = ga;
+    j.gb = gb;
+    j.ratio = ratio;
+    j.axis.q = j.axis.hi = length(pa - ga) + ratio * length(pb - gb);
+    return rs.addJoint(j);
+}
+
+int jointWinch(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, float maxForce, float minLength) {
+    Joint j = line(rs, a, b, pa, pb);
+    j.axis.hi = j.axis.q;
+    j.axis.lo = minLength;
+    j.axis.motorMax = maxForce;
+    return rs.addJoint(j);
+}
+
+int jointGear(RigidSet& rs, int ja, int jb, float ratio, float backlash) {
+    Joint j;
+    j.kind = JointKind::Gear;
+    j.a = rs.joint(ja).a;
+    j.b = rs.joint(jb).a;
+    j.ja = ja;
+    j.jb = jb;
+    j.ratio = ratio;
+    const float q = rs.joint(ja).axis.q + ratio * rs.joint(jb).axis.q;
+    j.axis.q = q;
+    j.axis.lo = q - backlash;
+    j.axis.hi = q + backlash;
+    return rs.addJoint(j);
+}
+
+void jointMotor(RigidSet& rs, int ji, float speed, float strength) {
+    rs.joint(ji).axis.speed = speed;
+    rs.joint(ji).axis.motorMax = strength;
+    rs.wakeJoint(ji);
+}
+
+void jointServo(RigidSet& rs, int ji, float target, float hertz, float zeta, float strength) {
+    JointAxis& x = rs.joint(ji).axis;
+    x.rest = target;
+    x.hertz = hertz;
+    x.zeta = zeta;
+    x.springMax = strength;
+    rs.wakeJoint(ji);
+}
+
+void jointFriction(RigidSet& rs, int ji, float friction) {
+    rs.joint(ji).axis.friction = friction;
+    rs.wakeJoint(ji);
+}
+
+Vec3 jointAnchorA(const RigidSet& rs, int ji) { return rs.body(rs.joint(ji).a).toWorld(rs.joint(ji).pa); }
+
+Vec3 jointAnchorB(const RigidSet& rs, int ji) {
+    const Joint& j = rs.joint(ji);
+    return j.b >= 0 ? rs.body(j.b).toWorld(j.pb) : j.pb;
+}
+
+} // namespace pm
