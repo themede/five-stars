@@ -191,6 +191,7 @@
 #include "game/CityFleet.h"
 #include "game/TrainRide.h"
 #include "game/CityGames.h"
+#include "game/CityService.h"
 #include "game/Folk.h"
 #include "game/StoryProps.h"
 #include "game/StoryScreen.h"
@@ -198,6 +199,7 @@
 #include "game/CityRidesBoat.h"
 #include "world/NyHarbourMove.h"
 #include "world/NyPlay.h"
+#include "world/NyWagonRender.h"
 #include "world/CityRender.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
@@ -1620,6 +1622,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The cab and the buses. The cab knows the named places of the district, and
     // whatever the player has marked on the map.
     CityFleet fleet;
+    CityService service;                  // fire, ambulance, refuse, lorries, riders; stays where it was built
+    std::vector<PunctualLight> serviceLamps;
     int  busAboard = newYork && hasFlag(L"-bus") ? 1 : -1;     // the bus the player is riding
     int  cabFor = -1;                     // the fare's stop the cab was sent to
     TrainRide train;
@@ -1688,6 +1692,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     if (newYork) {
         fleet.build(roads, bigMap, 3);
+        service.build(roads, bigMap, &nyc.decks(), &fleet);
         fleet.parkCab(nyc.spawn() + Vec3(8, 0, 55));
         taxi.cfg.hailRadius = 1e6f;       // it comes from wherever it is
         cabStops();
@@ -2308,6 +2313,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     NewYorkRender nycRender;
     NyFleetRender fleetRender;
+    NyWagonRender wagonRender;
     std::vector<std::unique_ptr<NyMover>> nycMovers;
     JobProps* jobProps = nullptr;         // one of them
     StoryProps* storyProps = nullptr;     // and another
@@ -2334,6 +2340,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             return 1;
         }
         fleetRender.create(gfx, nycRender, fleet);
+        if (!wagonRender.create(gfx, nycRender)) std::fprintf(stderr, "service vehicles have no meshes\n");
         nycMovers = makeNyMovers();
         for (NyModel& m : nycMovers[1]->models) m.part.lit = true;       // the subway
         nycMovers.push_back(std::make_unique<JobProps>());
@@ -2442,6 +2449,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // Several views, split by ';', are photographed one after another by a
     // single -shot run: loading is most of what a photograph costs. A view may
     // end in @H for its own hour, which holds until the next one says otherwise.
+    const bool serviceCam = hasFlag(L"-servicecam");
     std::vector<std::string> camViews;
     {
         std::string all = flagText(L"-cam");
@@ -3629,9 +3637,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const TrafficCar& tc = traffic.car(i);
                 fleet.watch(tc.pos - Vec3(0, tc.cgHeight, 0), tc.wrecked() ? tc.vel : tc.forward() * tc.speed, tc.halfLength, tc.halfWidth);
             }
+            service.seenBy(fleet);
             fleet.update(dt);
             for (const FleetPose& p : fleet.poses())
                 if (lengthXZ(p.pos - v.position()) < 14.0f) holdOffFleet(v, p);
+            service.seeTraffic(traffic);
+            service.seeFleet(fleet);
+            service.seeCar(v.position() - Vec3(0, v.spec.cgHeight, 0), v.velocity(), rotate(v.rotation(), Vec3(0, 0, 1)),
+                           0.5f * v.spec.bodyLength, 0.5f * v.spec.bodyWidth);
+            if (!driving && busAboard < 0 && !taxi.seated()) service.seePerson(hero.state().pos, hero.state().velocity);
+            for (int i = 0; i < crowd.count(); ++i) service.seePerson(crowd.actor(i).pos(), Vec3());
+            service.update(dt, timeOfDay, cam.position());
+            service.holdOff(v);
+            // `-servicecam`: view n of `-cam` stands by a working vehicle of kind n instead.
+            if (serviceCam) {
+                const ServiceUnit* best = nullptr;
+                for (const ServiceUnit& u : service.units())
+                    if (u.out() && (int)u.kind == (int)camViewAt % kWagonKinds &&
+                        (!best || lengthSq(u.state.pos - hero.state().pos) < lengthSq(best->state.pos - hero.state().pos))) best = &u;
+                if (best) {
+                    const float away = 5.0f + 1.7f * wagonSize(best->kind).half;
+                    const Vec3 f(std::sin(best->state.yaw), 0, std::cos(best->state.yaw)), r(f.z, 0, -f.x);
+                    cam.setFixedView(best->state.pos + f * (0.8f * away) - r * (0.55f * away) + Vec3(0, 2.9f, 0), best->state.pos + Vec3(0, 1.1f, 0), 0.0f);
+                }
+            }
         }
         dash.update(dt, carplay.driving() || shops.radio(), wanted.stars());
         if (carplay.driving() && !driving) cameraFollowsCar(true);
@@ -3722,7 +3751,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 streetCars.push_back(s);
             }
 
+        if (newYork) service.senses(streetCars);
+
         trafficObstacles.clear();
+        if (newYork) service.obstacles(trafficObstacles);
         for (size_t i = 0; newYork && i < fleet.poses().size(); ++i) {
             const FleetPose& p = fleet.poses()[i];
             TrafficObstacle o;
@@ -3822,6 +3854,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // Wet asphalt is not the character's problem alone: the drivers
             // take the same number off their speed and add it to their gaps.
             traffic.setGrip(weather.traction());
+            if (newYork) service.yield(traffic, dt);
             traffic.update(dt, cam.position(), cam.forward());
 
             for (int i = 0; i < traffic.count(); ++i) {
@@ -5503,7 +5536,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 m.seconds = nycSeconds; m.hour = timeOfDay;
                 m.ear = cam.position(); m.forward = cam.forward();
                 m.inCabin = inCabin; m.volume = loud * 1.15f;
-                cityEar->update(m, traffic, fleet, crowd, weather, nycMovers, dt);
+                cityEar->update(m, traffic, fleet, service, crowd, weather, nycMovers, dt);
             }
             earOut.update(earMix);
         }
@@ -5680,6 +5713,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (newYork) {
             nycRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst);
             fleetRender.update(dt, nycRender, fleet);
+            wagonRender.update(nycRender, service, cam.position());
             nycSeconds += dt;
             jobProps->show(jobs.state());
             storyProps->show(story.state());
@@ -5718,6 +5752,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (kTrafficCars > 0) {
             traffic.setNight(lampDim);
             traffic.addLights(gfx, lampDim, cam.position());
+        }
+        if (newYork) {
+            serviceLamps.clear();
+            service.lights(cam.position(), lampDim, 6, serviceLamps);
+            for (const PunctualLight& l : serviceLamps) gfx.addLight(l);
         }
 
         // ---- render --------------------------------------------------------

@@ -1,5 +1,6 @@
 #include "CitySoundFeed.h"
 #include "CityFleet.h"
+#include "CityService.h"
 #include "Crowd.h"
 #include "Traffic.h"
 #include "../world/NyElevated.h"
@@ -14,9 +15,9 @@ void CitySoundFeed::init(const NewYork& city, const NyDetail& detail) {
     sound.setRooms(detail.rooms);
 }
 
-void CitySoundFeed::update(const Moment& m, const Traffic& traffic, const CityFleet& fleet, const Crowd& crowd,
+void CitySoundFeed::update(const Moment& m, const Traffic& traffic, const CityFleet& fleet, const CityService& service, const Crowd& crowd,
                            const Weather& weather, const std::vector<std::unique_ptr<NyMover>>& movers, float dt) {
-    m_trains.clear(); m_cars.clear(); m_boats.clear(); m_people.clear();
+    m_trains.clear(); m_cars.clear(); m_sirens.clear(); m_boats.clear(); m_people.clear();
 
     for (int k = 0; k < nyel::kTrains; ++k) {
         CityTrain t;
@@ -53,6 +54,7 @@ void CitySoundFeed::update(const Moment& m, const Traffic& traffic, const CityFl
         c.doors = bus && p.doors;
         m_cars.push_back(c);
     }
+    service.sounds(m_cars, m_sirens);
     for (const auto& mover : movers) {
         const auto* h = dynamic_cast<const nyharbour::HarbourMover*>(mover.get());
         if (!h) continue;
@@ -80,6 +82,7 @@ void CitySoundFeed::update(const Moment& m, const Traffic& traffic, const CityFl
     f.wind = length(weather.out().wind); f.rain = weather.out().rainLoudness; f.wet = weather.wetness();
     f.cabin = m.inCabin ? 1.0f : 0.0f;
     f.trains = m_trains.data(); f.trainCount = (int)m_trains.size();
+    f.sirens = m_sirens.data(); f.sirenCount = (int)m_sirens.size();
     f.cars = m_cars.data();     f.carCount = (int)m_cars.size();
     f.boats = m_boats.data();   f.boatCount = (int)m_boats.size();
     f.people = m_people.data(); f.peopleCount = (int)m_people.size();

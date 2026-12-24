@@ -14,6 +14,7 @@ namespace pm {
 
 class Traffic;
 class CityFleet;
+class CityService;
 class Crowd;
 class Weather;
 
@@ -29,12 +30,13 @@ public:
         float  volume = 0.8f;
     };
     void init(const NewYork& city, const NyDetail& detail);
-    void update(const Moment& m, const Traffic& traffic, const CityFleet& fleet, const Crowd& crowd,
+    void update(const Moment& m, const Traffic& traffic, const CityFleet& fleet, const CityService& service, const Crowd& crowd,
                 const Weather& weather, const std::vector<std::unique_ptr<NyMover>>& movers, float dt);
 
 private:
     std::vector<CityTrain> m_trains;
     std::vector<CityCar>   m_cars;
+    std::vector<CitySiren> m_sirens;
     std::vector<CityBoat>  m_boats;
     std::vector<Vec3>      m_people;
     Vec3 m_earWas;

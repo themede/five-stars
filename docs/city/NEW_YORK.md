@@ -250,3 +250,25 @@ the player stands where he should sit.
 
 Frame time could not be taken: other programs held the card (its budget fell under what
 the game uses), and the same place gave 5.4 to 8.6 ms.
+
+### Working vehicles (2026-12-24, night)
+
+`src/game/CityService*` drives, `src/world/NyWagon*` draws: 20 kinds, up to 50 out at once by
+hour - box lorries that deliver, refuse lorries that go from heap to heap, fire engines and
+ambulances with sirens that traffic makes way for, patrol cars, articulated lorries, tanker,
+mixer, tow truck, sweeper, food trucks, school bus, coach, motorcycles, scooters, couriers,
+pedicabs, carriages. `-servicecam` with n views in `-cam` photographs one of each kind.
+
+`Traffic.cpp` now looks at obstacles before it puts a car on the road or changes lanes; before,
+cars appeared inside lorries (606 crashes of fresh cars in 160 minutes, now 6; 8 without the
+fleet). `traffic_flow` gives the same result as before. `traffic_mix` did not build before
+this work either.
+
+`tests/city_service.cpp`, 48 cities of 20 minutes, about 41 vehicles each: no jumps, no red
+light run, 15 waits of over a minute in 16 hours (longest 168 s), corners more than 0.3 m into
+another vehicle in 0.08 of a thousand vehicle frames. The test runs eight of those cities, and
+its limits were set from the 48: they allow a few waits and touches, not none. Most waits
+begin with a traffic car half way through a left turn, which cannot back out.
+
+Open: bullets pass through buses and these vehicles; riders do not fall when shot; the wanted
+system does not call patrol cars yet (`service.call`).

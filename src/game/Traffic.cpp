@@ -137,6 +137,17 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
             return false;
     }
 
+    // Nor where a bus or a lorry is, nor so close behind one that it cannot stop.
+    if (m_obs) {
+        const Vec3 p = m_net->lanePoint(lane, s), f = m_net->laneDirAt(lane, s);
+        for (const TrafficObstacle& o : *m_obs) {
+            const Vec3 rel = o.pos - p;
+            if (!o.vehicle || std::fabs(rel.y) > kOtherLevel) continue;
+            const float along = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), half = std::max(o.halfLength, o.radius);
+            if (side < 2.6f + o.halfWidth && along > -(half + 10.0f) && along < half + 32.0f) return false;
+        }
+    }
+
     TrafficCar c;
     c.lane = lane;
     c.s = s;
@@ -378,6 +389,18 @@ bool Traffic::laneChangeSafe(int me, const LaneRef& target) const {
                                     1.0f * c.aggression, 3.0f) +
                            (fast ? 0.25f * back.speed * (back.valid() ? 1.0f : 0.0f) : 0.0f);
     if (back.valid() && back.gap < needBack) return false;
+    if (m_obs) {
+        const Vec3 p = m_net->lanePoint(target, c.s), f = m_net->laneDirAt(target, c.s);
+        for (const TrafficObstacle& o : *m_obs) {
+            const Vec3 rel = o.pos - p;
+            if (!o.vehicle || std::fabs(rel.y) > kOtherLevel) continue;
+            const float along = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), half = c.halfLength + std::max(o.halfLength, o.radius);
+            const float vo = dot(o.vel, f), wide = o.halfWidth > 0.0f ? o.halfWidth : o.radius;
+            if (side > c.halfWidth + wide + 0.3f) continue;
+            if (along > 0.0f ? along < half + needFront + std::max(c.speed - vo, 0.0f) * 1.5f
+                             : -along < half + 3.0f + std::max(vo - c.speed, 0.0f) * changeTime(c)) return false;
+        }
+    }
     return true;
 }
 
