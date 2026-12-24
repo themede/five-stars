@@ -7,7 +7,6 @@
 // =============================================================================
 #include "RoadsVisual.h"
 #include "../render/Png.h"
-#include "../render/ShaderUtil.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -19,7 +18,7 @@
 namespace pm {
 namespace {
 
-template <class T> void drop(T*& p) { if (p) { p->Release(); p = nullptr; } }
+template <class T> void drop(T*& p) { if (p) { p->release(); p = nullptr; } }
 
 template <class F> void parallel(int n, F f) {
     std::atomic<int> k(0);
@@ -186,77 +185,51 @@ std::vector<uint8_t> compress(const Image& im, Bc f) {
     return out;
 }
 
-// All mips of all layers, packed for CreateTexture2D.
-struct Packed { Bc f; std::vector<std::vector<uint8_t>> data; std::vector<int> pitch; int mips = 0; };
+// All mips of all layers, in createTextureMips' order.
+struct Packed { Bc f; std::vector<std::vector<uint8_t>> data; int mips = 0; };
 
-ID3D11ShaderResourceView* uploadArray(ID3D11Device* dev, const Packed& p, int size, int layers, DXGI_FORMAT fmt,
-                                      ID3D11Texture2D** tex, float& mb) {
-    std::vector<D3D11_SUBRESOURCE_DATA> sd(p.data.size());
+gpu::Texture* uploadArray(gpu::Device* dev, const Packed& p, int size, int layers, VkFormat fmt, float& mb) {
+    std::vector<const void*> data;
     size_t bytes = 0;
-    for (size_t i = 0; i < p.data.size(); ++i) {
-        sd[i].pSysMem = p.data[i].data();
-        sd[i].SysMemPitch = (UINT)p.pitch[i];
-        sd[i].SysMemSlicePitch = 0;
-        bytes += p.data[i].size();
-    }
-    D3D11_TEXTURE2D_DESC td = {};
-    td.Width = td.Height = (UINT)size;
-    td.MipLevels = (UINT)p.mips;
-    td.ArraySize = (UINT)layers;
-    td.Format = fmt;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_IMMUTABLE;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    if (FAILED(dev->CreateTexture2D(&td, sd.data(), tex))) return nullptr;
-    D3D11_SHADER_RESOURCE_VIEW_DESC vd = {};
-    vd.Format = fmt;
-    vd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
-    vd.Texture2DArray.MipLevels = (UINT)p.mips;
-    vd.Texture2DArray.ArraySize = (UINT)layers;
-    ID3D11ShaderResourceView* srv = nullptr;
-    dev->CreateShaderResourceView(*tex, &vd, &srv);
+    for (const std::vector<uint8_t>& d : p.data) { data.push_back(d.data()); bytes += d.size(); }
+    gpu::TextureDesc td;
+    td.width = td.height = (uint32_t)size;
+    td.layers = (uint32_t)layers;
+    td.mips = (uint32_t)p.mips;
+    td.format = fmt;
     mb += (float)bytes / 1048576.0f;
-    return srv;
+    return dev->createTextureMips(td, data.data());
 }
 
-ID3D11ShaderResourceView* upload2D(ID3D11Device* dev, const std::vector<Image>& mips, DXGI_FORMAT fmt, int bpp, ID3D11Texture2D** tex) {
-    std::vector<D3D11_SUBRESOURCE_DATA> sd(mips.size());
+gpu::Texture* upload2D(gpu::Device* dev, const std::vector<Image>& mips, bool oneChannel) {
     std::vector<std::vector<uint8_t>> narrow(mips.size());
+    std::vector<const void*> data;
     for (size_t i = 0; i < mips.size(); ++i) {
-        if (bpp == 4) sd[i].pSysMem = mips[i].px.data();
-        else {
+        if (oneChannel) {
             narrow[i].resize((size_t)mips[i].w * mips[i].h);
             for (size_t k = 0; k < narrow[i].size(); ++k) narrow[i][k] = mips[i].px[k * 4];
-            sd[i].pSysMem = narrow[i].data();
         }
-        sd[i].SysMemPitch = (UINT)(mips[i].w * bpp);
-        sd[i].SysMemSlicePitch = 0;
+        data.push_back(oneChannel ? narrow[i].data() : mips[i].px.data());
     }
-    D3D11_TEXTURE2D_DESC td = {};
-    td.Width = (UINT)mips[0].w; td.Height = (UINT)mips[0].h;
-    td.MipLevels = (UINT)mips.size(); td.ArraySize = 1;
-    td.Format = fmt;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_IMMUTABLE;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    ID3D11ShaderResourceView* srv = nullptr;
-    if (FAILED(dev->CreateTexture2D(&td, sd.data(), tex))) return nullptr;
-    dev->CreateShaderResourceView(*tex, nullptr, &srv);
-    return srv;
+    gpu::TextureDesc td;
+    td.width = (uint32_t)mips[0].w; td.height = (uint32_t)mips[0].h;
+    td.mips = (uint32_t)mips.size();
+    td.format = oneChannel ? VK_FORMAT_R8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
+    return dev->createTextureMips(td, data.data());
 }
 
-ID3D11Buffer* makeBuffer(ID3D11Device* dev, const void* data, size_t bytes, UINT bind, UINT misc = 0, UINT stride = 0) {
-    D3D11_BUFFER_DESC bd = {};
-    bd.ByteWidth = (UINT)bytes;
-    bd.Usage = D3D11_USAGE_IMMUTABLE;
-    bd.BindFlags = bind;
-    bd.MiscFlags = misc;
-    bd.StructureByteStride = stride;
-    D3D11_SUBRESOURCE_DATA sd = {};
-    sd.pSysMem = data;
-    ID3D11Buffer* b = nullptr;
-    dev->CreateBuffer(&bd, &sd, &b);
-    return b;
+// Words laid out in rows of kTableWidth texels, for Load() by index. The rows
+// are mirrored in shaders/road.hlsl.
+constexpr uint32_t kTableWidth = 1536;           // whole decals, three texels each, to a row
+gpu::Texture* uploadTable(gpu::Device* dev, const void* data, size_t bytes, VkFormat fmt, size_t texel) {
+    const size_t row = (size_t)kTableWidth * texel, rows = std::max<size_t>(1, (bytes + row - 1) / row);
+    std::vector<uint8_t> px(rows * row, 0);
+    if (bytes) memcpy(px.data(), data, bytes);
+    gpu::TextureDesc td;
+    td.width = kTableWidth; td.height = (uint32_t)rows;
+    td.format = fmt;
+    const void* p = px.data();
+    return dev->createTexture(td, &p);
 }
 
 struct CBRoadGPU {
@@ -266,16 +239,17 @@ struct CBRoadGPU {
     float tile[20][4];
 };
 
-const D3D11_INPUT_ELEMENT_DESC kRoadInput[] = {
-    { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "NORMAL",   0, DXGI_FORMAT_R8G8B8A8_SNORM,  0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TANGENT",  0, DXGI_FORMAT_R8G8B8A8_SNORM,  0, 16, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,    0, 20, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT,    0, 28, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 2, DXGI_FORMAT_R32G32_FLOAT,    0, 36, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 3, DXGI_FORMAT_R8G8B8A8_UINT,   0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 4, DXGI_FORMAT_R32_FLOAT,       0, 48, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+const gpu::VertexElement kRoadInput[] = {
+    { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
+    { "NORMAL",   0, VK_FORMAT_R8G8B8A8_SNORM,   12 },
+    { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   16 },
+    { "TEXCOORD", 0, VK_FORMAT_R32G32_SFLOAT,    20 },
+    { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    28 },
+    { "TEXCOORD", 2, VK_FORMAT_R32G32_SFLOAT,    36 },
+    { "TEXCOORD", 3, VK_FORMAT_R8G8B8A8_UINT,    44 },
+    { "TEXCOORD", 4, VK_FORMAT_R32_SFLOAT,       48 },
 };
+static_assert(sizeof(RoadVertex) == 52 && sizeof(RoadDecal) == 48, "read by shaders/road.hlsl as they are");
 
 // ---- tiling noise ------------------------------------------------------------
 float latticeNoise(float x, float y, int period, uint32_t seed) {
@@ -326,7 +300,6 @@ bool RoadsVisual::loadTiles(Renderer& r, const std::string& root, std::string& e
         pk[k].f = fmt[k];
         pk[k].mips = mips;
         pk[k].data.resize((size_t)kLayerCount * mips);
-        pk[k].pitch.resize((size_t)kLayerCount * mips);
     }
     parallel(kLayerCount * 4, [&](int j) {
         const int layer = j / 4, k = j % 4;
@@ -348,26 +321,26 @@ bool RoadsVisual::loadTiles(Renderer& r, const std::string& root, std::string& e
         for (int m = 0; m < mips; ++m) {
             const size_t at = (size_t)layer * mips + m;
             pk[k].data[at] = compress(chain[(size_t)m], fmt[k]);
-            pk[k].pitch[at] = std::max(1, (chain[(size_t)m].w + 3) / 4) * blockBytes(fmt[k]);
         }
     });
     m_stats.encodeMs = (float)(nowMs() - t1);
 
-    const DXGI_FORMAT dx[4] = { DXGI_FORMAT_BC3_UNORM_SRGB, DXGI_FORMAT_BC5_UNORM, DXGI_FORMAT_BC5_UNORM, DXGI_FORMAT_BC4_UNORM };
+    const VkFormat vk[4] = { VK_FORMAT_BC3_SRGB_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK, VK_FORMAT_BC4_UNORM_BLOCK };
     for (int k = 0; k < 4; ++k) {
-        m_srv[k] = uploadArray(r.device(), pk[k], kTileSize, kLayerCount, dx[k], &m_tex[k], m_stats.textureMB);
-        if (!m_srv[k]) { error = "roads: texture array creation failed"; return false; }
+        m_tex[k] = uploadArray(r.device(), pk[k], kTileSize, kLayerCount, vk[k], m_stats.textureMB);
+        if (!m_tex[k]) { error = "roads: texture array creation failed"; return false; }
     }
 
     PngImage sym;
     if (!loadPng(root + "\\symbols\\symbols_Mask.png", sym, error)) return false;
     Image im;
     im.w = sym.width; im.h = sym.height; im.px = sym.rgba;
-    m_symbolSRV = upload2D(r.device(), mipChain(std::move(im), false), DXGI_FORMAT_R8_UNORM, 1, &m_symbolTex);
-    return m_symbolSRV != nullptr;
+    m_symbols = upload2D(r.device(), mipChain(std::move(im), false), true);
+    if (!m_symbols) error = "roads: symbol sheet upload failed";
+    return m_symbols != nullptr;
 }
 
-bool RoadsVisual::buildNoise(ID3D11Device* dev) {
+bool RoadsVisual::buildNoise(gpu::Device* dev) {
     const int N = 512;
     Image im;
     im.w = im.h = N;
@@ -395,36 +368,28 @@ bool RoadsVisual::buildNoise(ID3D11Device* dev) {
         for (size_t i = 0; i < (size_t)N * N; ++i)
             im.px[i * 4 + k] = (uint8_t)clampf((0.5f + (f[i * 4 + k] - (float)m) / sd * 0.18f) * 255.0f, 0.0f, 255.0f);
     }
-    m_noiseSRV = upload2D(dev, mipChain(std::move(im), false), DXGI_FORMAT_R8G8B8A8_UNORM, 4, &m_noiseTex);
-    return m_noiseSRV != nullptr;
+    m_noise = upload2D(dev, mipChain(std::move(im), false), false);
+    return m_noise != nullptr;
 }
 
-bool RoadsVisual::buildBuffers(ID3D11Device* dev) {
+bool RoadsVisual::buildBuffers(gpu::Device* dev) {
     const RoadsLayout& L = m_layout;
-    m_mesh.vb = makeBuffer(dev, L.verts.data(), L.verts.size() * sizeof(RoadVertex), D3D11_BIND_VERTEX_BUFFER);
-    m_mesh.ib = makeBuffer(dev, L.idx.data(), L.idx.size() * sizeof(uint32_t), D3D11_BIND_INDEX_BUFFER);
+    m_mesh.vb = dev->createBuffer(L.verts.size() * sizeof(RoadVertex), gpu::BufVertex, L.verts.data());
+    m_mesh.ib = dev->createBuffer(L.idx.size() * sizeof(uint32_t), gpu::BufIndex, L.idx.data());
     m_mesh.indexCount = (uint32_t)L.idx.size();
     m_mesh.stride = sizeof(RoadVertex);
 
-    m_decalBuf = makeBuffer(dev, L.decals.data(), L.decals.size() * sizeof(RoadDecal), D3D11_BIND_SHADER_RESOURCE,
-                            D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, sizeof(RoadDecal));
-    if (m_decalBuf) dev->CreateShaderResourceView(m_decalBuf, nullptr, &m_decalSRV);
-    auto typed = [&](const std::vector<uint32_t>& v, ID3D11Buffer** b, ID3D11ShaderResourceView** s) {
-        *b = makeBuffer(dev, v.data(), v.size() * 4, D3D11_BIND_SHADER_RESOURCE);
-        D3D11_SHADER_RESOURCE_VIEW_DESC vd = {};
-        vd.Format = DXGI_FORMAT_R32_UINT;
-        vd.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-        vd.Buffer.NumElements = (UINT)v.size();
-        if (*b) dev->CreateShaderResourceView(*b, &vd, s);
-    };
-    typed(L.cells, &m_cellBuf, &m_cellSRV);
-    typed(L.cellIndex, &m_indexBuf, &m_indexSRV);
-
-    Image im;
-    im.w = L.ctlW; im.h = L.ctlH; im.px = L.control;
-    std::vector<Image> one;
-    one.push_back(std::move(im));
-    m_controlSRV = upload2D(dev, one, DXGI_FORMAT_R8G8B8A8_UNORM, 4, &m_controlTex);
+    m_decals = uploadTable(dev, L.decals.data(), L.decals.size() * sizeof(RoadDecal), VK_FORMAT_R32G32B32A32_UINT, 16);
+    m_cellIndex = uploadTable(dev, L.cellIndex.data(), L.cellIndex.size() * 4, VK_FORMAT_R32_UINT, 4);
+    gpu::TextureDesc td;
+    td.width = (uint32_t)L.gridW; td.height = (uint32_t)L.gridH;
+    td.format = VK_FORMAT_R32_UINT;
+    const void* cells = L.cells.data();
+    m_cells = dev->createTexture(td, &cells);
+    td.width = (uint32_t)L.ctlW; td.height = (uint32_t)L.ctlH;
+    td.format = VK_FORMAT_R8G8B8A8_UNORM;
+    const void* control = L.control.data();
+    m_control = dev->createTexture(td, &control);
 
     CBRoadGPU cb = {};
     cb.grid[0] = L.gridX; cb.grid[1] = L.gridZ; cb.grid[2] = 1.0f / L.gridCell; cb.grid[3] = RoadsLayout::kLidY;
@@ -436,42 +401,16 @@ bool RoadsVisual::buildBuffers(ID3D11Device* dev) {
         cb.tile[i][1] = kLayers[i].zmax - kLayers[i].zmin;
         cb.tile[i][2] = kLayers[i].zmin;
     }
-    m_cb = makeBuffer(dev, &cb, sizeof(cb), D3D11_BIND_CONSTANT_BUFFER);
+    m_cb = dev->createConstantBuffer(sizeof(cb));
+    m_cb->update(&cb, sizeof(cb));
 
-    D3D11_SAMPLER_DESC sd = {};
-    sd.Filter = D3D11_FILTER_ANISOTROPIC;
-    sd.MaxAnisotropy = 8;
-    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
-    sd.MaxLOD = D3D11_FLOAT32_MAX;
-    sd.MipLODBias = -0.35f;
-    dev->CreateSamplerState(&sd, &m_wrap);
-    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-    sd.MaxAnisotropy = 1;
-    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-    sd.MipLODBias = 0.0f;
-    dev->CreateSamplerState(&sd, &m_clamp);
-    return m_mesh.vb && m_mesh.ib && m_decalSRV && m_cellSRV && m_indexSRV && m_controlSRV && m_cb && m_wrap && m_clamp;
-}
-
-bool RoadsVisual::reloadShaders(Renderer& r, std::string& error) {
-    const std::wstring file = r.shaderDir() + L"road.hlsl";
-    GpuProgram scene, pre;
-    const UINT n = (UINT)(sizeof(kRoadInput) / sizeof(kRoadInput[0]));
-    std::string e0, e1;
-    bool ok0 = false, ok1 = false;
-    // Two compiles, two cores: the scene program is the slow one.
-    std::thread t([&] { ok1 = compileGpuProgram(r.device(), file, "VSRoad", "PSRoadPre", kRoadInput, n, pre, e1); });
-    ok0 = compileGpuProgram(r.device(), file, "VSRoad", "PSRoad", kRoadInput, n, scene, e0);
-    t.join();
-    if (!ok0 || !ok1) {
-        error = !ok0 ? e0 : e1;
-        scene.release();
-        pre.release();
-        return false;
-    }
-    m_progScene.release(); m_progScene = scene;
-    m_progPre.release();   m_progPre = pre;
-    return true;
+    gpu::SamplerDesc sd;
+    sd.anisotropy = 8.0f;
+    sd.address = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    sd.mipBias = -0.35f;
+    m_wrap = dev->sampler(sd);
+    m_clamp = dev->sampler(gpu::SamplerDesc());
+    return m_mesh.vb && m_mesh.ib && m_decals && m_cells && m_cellIndex && m_control;
 }
 
 bool RoadsVisual::init(Renderer& r, const RoadNet& net, const std::vector<RoadPaving>& paving,
@@ -485,65 +424,45 @@ bool RoadsVisual::init(Renderer& r, const RoadNet& net, const std::vector<RoadPa
     m_stats.tris = (int)m_layout.idx.size() / 3;
     m_stats.decals = (int)m_layout.decals.size();
 
-    std::string shaderError;
-    bool shaderOk = false;
-    double shaderMs = 0.0;
-    std::thread sh([&] {
-        const double s0 = nowMs();
-        shaderOk = reloadShaders(r, shaderError);
-        shaderMs = nowMs() - s0;
-    });
-    const std::string root = assetRoot + "\\city\\roads";
-    const bool ok = loadTiles(r, root, error) && buildNoise(r.device()) && buildBuffers(r.device());
-    sh.join();
-    m_stats.shaderMs = (float)shaderMs;
-    if (!shaderOk) error = shaderError;
-    if (!ok || !shaderOk) { release(); return false; }
+    if (m_prog < 0) {
+        ShaderProgramDesc d;
+        d.file = L"road.hlsl";
+        d.vsScene = d.vsPrepass = "VSRoad";
+        d.psScene = "PSRoad"; d.psPrepass = "PSRoadPre";
+        d.vsShadow = nullptr;                    // flat ground casts nothing
+        d.layout = kRoadInput;
+        d.layoutCount = (uint32_t)(sizeof(kRoadInput) / sizeof(kRoadInput[0]));
+        m_prog = r.registerProgram(d);
+        if (m_prog < 0) { error = r.lastError(); release(); return false; }
+    }
+    if (!loadTiles(r, assetRoot + "\\city\\roads", error)) { release(); return false; }
+    if (!buildNoise(r.device()) || !buildBuffers(r.device())) { error = "roads: upload failed"; release(); return false; }
     return true;
 }
 
 void RoadsVisual::release() {
     m_mesh.release();
-    m_progScene.release();
-    m_progPre.release();
-    for (int k = 0; k < 4; ++k) { drop(m_srv[k]); drop(m_tex[k]); }
-    drop(m_controlSRV); drop(m_controlTex);
-    drop(m_noiseSRV);   drop(m_noiseTex);
-    drop(m_symbolSRV);  drop(m_symbolTex);
-    drop(m_decalSRV);   drop(m_decalBuf);
-    drop(m_cellSRV);    drop(m_cellBuf);
-    drop(m_indexSRV);   drop(m_indexBuf);
-    drop(m_cb); drop(m_wrap); drop(m_clamp);
+    for (gpu::Texture*& t : m_tex) drop(t);
+    drop(m_control); drop(m_noise); drop(m_symbols);
+    drop(m_decals); drop(m_cells); drop(m_cellIndex);
+    drop(m_cb);
     m_layout.clear();
     m_stats = Stats();
 }
 
 // ================================= draw ======================================
-void RoadsVisual::drawSurface(Renderer& r, bool depthOnly) const {
-    if (!m_mesh.vb) return;
-    // Flat ground casts nothing into a cascade.
-    if (depthOnly && !r.inDepthPrepass()) return;
-    ID3D11DeviceContext* ctx = r.context();
-
-    ID3D11ShaderResourceView* srv[10] = { m_srv[0], m_srv[1], m_srv[2], m_srv[3], m_controlSRV, m_noiseSRV, m_symbolSRV, m_decalSRV, m_cellSRV, m_indexSRV };
-    ctx->PSSetShaderResources(40, 10, srv);
-    ID3D11SamplerState* smp[2] = { m_wrap, m_clamp };
-    ctx->PSSetSamplers(10, 2, smp);
-    ctx->VSSetConstantBuffers(12, 1, &m_cb);
-    ctx->PSSetConstantBuffers(12, 1, &m_cb);
-
-    const GpuProgram& p = depthOnly ? m_progPre : m_progScene;
-    UINT stride = m_mesh.stride, offset = 0;
-    ctx->IASetInputLayout(p.il);
-    ctx->IASetVertexBuffers(0, 1, &m_mesh.vb, &stride, &offset);
-    ctx->IASetIndexBuffer(m_mesh.ib, DXGI_FORMAT_R32_UINT, 0);
-    ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    ctx->VSSetShader(p.vs, nullptr, 0);
-    ctx->PSSetShader(p.ps, nullptr, 0);
-    ctx->DrawIndexed(m_mesh.indexCount, 0, 0);
-}
-
-void RoadsVisual::drawSignals(Renderer&, const RoadNet&, bool) const {
+void RoadsVisual::draw(Renderer& r) const {
+    if (!m_mesh.vb || !r.bindProgram(m_prog)) return;
+    gpu::Device* dev = r.device();
+    gpu::Texture* const t[10] = { m_tex[0], m_tex[1], m_tex[2], m_tex[3], m_control, m_noise, m_symbols, m_decals, m_cells, m_cellIndex };
+    for (int i = 0; i < 10; ++i) dev->setTexture(10 + i, t[i]->srv());
+    dev->setSampler(4, m_wrap);
+    dev->setSampler(5, m_clamp);
+    dev->setCB(11, m_cb);
+    dev->setVertexBuffer(m_mesh.vb, m_mesh.stride);
+    dev->setIndexBuffer(m_mesh.ib);
+    dev->drawIndexed(m_mesh.indexCount);
+    r.endProgram();
 }
 
 } // namespace pm

@@ -65,3 +65,6 @@ grass.hlsl    PSScatter         ps
 grass.hlsl    VSScatterPre      vs
 grass.hlsl    PSScatterPre      ps
 grass.hlsl    VSScatterShadow   vs
+road.hlsl     VSRoad            vs
+road.hlsl     PSRoad            ps
+road.hlsl     PSRoadPre         ps

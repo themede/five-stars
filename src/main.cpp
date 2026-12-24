@@ -174,6 +174,7 @@
 #include "world/City.h"
 #include "world/CityRender.h"
 #include "world/StreetProps.h"
+#include "world/RoadsVisual.h"
 #include "world/Terrain.h"
 #include "world/Grass.h"
 #include "world/TimesScreens.h"
@@ -1573,6 +1574,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         c.headFrom = 0.88f;
     }
 
+    // Asphalt with a history, kerbs with a fall to them and flags on the walks,
+    // all from the same graph the drivers read. Without assets/city/roads the
+    // plain street that roads.createMeshes made is drawn instead. Midtown keeps
+    // that one: its drains, bollards and paving were laid out for it.
+    RoadsVisual street;
+    if (!timesSquare && !hasFlag(L"-oldground")) {
+        std::string err;
+        const std::vector<RoadPaving> paving = { RoadPaving{ village.fountain(), 2 } };
+        if (!street.init(gfx, roads, paving, assetRoot, err)) OutputDebugStringA((err + "\n").c_str());
+    }
+
     // The plants hang on the same wind field the rain already uses. Asphalt,
     // pavement, sheds and the parked car stay empty; reeds only take the
     // shallows. Hedges go back into the wind as leaky obstacles afterwards.
@@ -1601,6 +1613,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (i < 0) continue;
             if (p.height > 0.0f) plants.at(i).height = p.height;
             if (p.radius > 0.0f) plants.at(i).radius = p.radius;
+        }
+        // A street tree in every pit the walks were laid with, where nothing
+        // else already stands.
+        int nth = 0;
+        for (const RoadTreePit& pit : street.layout().pits) {
+            ++nth;
+            const auto close = [&](const Vec3& c, float r) { return lengthSq(Vec3(c.x - pit.pos.x, 0, c.z - pit.pos.z)) < sq(r); };
+            bool taken = false;
+            for (const PropDecor& d : StreetProps::streetDecor()) taken = taken || close(d.pos, 1.3f);
+            for (const CityLamp& l : village.lamps()) taken = taken || close(l.pos, 2.2f);
+            if (taken) continue;
+            plants.settings.maxPlants = std::max(plants.settings.maxPlants, plants.count() + 8);
+            const int i = plants.plant(PlantKind::Sapling, pit.pos, 1.7f * (float)nth, true);
+            if (i < 0) continue;
+            plants.at(i).height = 4.3f + 0.35f * (float)(nth % 4);
+            plants.at(i).radius = 1.05f + 0.10f * (float)(nth % 3);
         }
     }
     plants.installObstacles(weather.windField());
@@ -4948,7 +4976,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gfx.drawStatic(ip.mesh, Mat4::identity(), ip.tint, true);
             // The roads travel with the ground for the same reason: a flat surface
             // casts nothing into a cascade, but occlusion needs a floor to land on.
-            if (withGround) roads.draw(gfx, true);
+            if (withGround) { if (street.ready()) street.draw(gfx); else roads.draw(gfx, true); }
             roads.drawSignals(gfx, true);
             drawPlayer(true);
             drawCrowd(true);
@@ -5055,7 +5083,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.setSurface(nullptr);
         // The town: asphalt, paint and the light heads. Straight after the ground
         // because that is what it is - a surface laid on top of it.
-        roads.draw(gfx, false);
+        if (street.ready()) street.draw(gfx); else roads.draw(gfx, false);
         roads.drawSignals(gfx, false);
         gfx.setMaterial(Materials::concrete());
         for (size_t pi = 0; pi < props.size(); ++pi) {
@@ -5751,6 +5779,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     earOut.release();
     traffic.releaseMeshes();
     roads.releaseMeshes();
+    street.release();
     gfx.setOverlay(nullptr, nullptr);
     devui.shutdown();
     gfx.shutdown();
