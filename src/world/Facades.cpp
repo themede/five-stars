@@ -253,8 +253,8 @@ struct FacadeLayout {
 
     // Is there a building within `reach` on that side? A blind side wall otherwise
     // looks at nothing, and a wall with windows would look at a wall.
-    bool crowded(const CityBuilding& b, const Vec3& out, float reach) const {
-        for (const CityBuilding& o : city.buildings()) {
+    bool crowded(const CityFacade& b, const Vec3& out, float reach) const {
+        for (const CityFacade& o : city.facades()) {
             const Vec3 d = o.center - b.center;
             if (std::fabs(d.x) < .1f && std::fabs(d.z) < .1f) continue;
             const bool ew = std::fabs(out.x) > .5f;
@@ -269,7 +269,7 @@ struct FacadeLayout {
     // ================================================================ a house
     enum Style { Brownstone = 0, Federal, Tenement, Stucco, Painted, kStyles };
 
-    void house(const CityBuilding& cb, Style st, int colour) {
+    void house(const CityFacade& cb, Style st, int colour) {
         const bool ew = std::fabs(cb.out.x) > .5f;
         const float H = cb.half.y * 2.0f;
         FaceWork fr = frame(cb.center, cb.half, cb.out);
@@ -501,7 +501,7 @@ struct FacadeLayout {
         const Vec3 st2 = cb.out * 2.2f;
         cur->mn = minV(cur->mn, cur->mn + st2); cur->mx = maxV(cur->mx, cur->mx + st2);
     }
-    FaceWork frame_(const CityBuilding& cb, const Vec3& out) { return frame(cb.center, cb.half, out); }
+    FaceWork frame_(const CityFacade& cb, const Vec3& out) { return frame(cb.center, cb.half, out); }
 
     void downpipe(FaceWork& w, float x, float y0, float y1) {
         add(w, FModule::Pipe, x, .5f * (y0 + y1) + .08f, 0, Vec3(1, .5f * (y1 - y0) - .08f, 1));
@@ -542,7 +542,7 @@ struct FacadeLayout {
     }
 
     // ========================================================== the institution
-    void institution(const CityBuilding& cb) {
+    void institution(const CityFacade& cb) {
         const float H = cb.half.y * 2;
         setc(0, srgb(.72f,.685f,.61f), (float)(int)FMat::Limestone); setc(1, srgb(.66f,.625f,.55f), 2);
         setc(2, srgb(.745f,.715f,.645f), (float)(int)FMat::Limestone); setc(3, srgb(.16f,.17f,.17f), .7f);
@@ -599,7 +599,7 @@ struct FacadeLayout {
         setc(4, srgb(.30f,.13f,.09f), .4f); setc(5, srgb(.66f,.55f,.40f), (float)(int)FMat::BrickFace); setc(6, srgb(.56f,.46f,.33f), .61f);
         setc(7, srgb(.42f,.10f,.10f), H); setc(8, srgb(.62f,.56f,.47f), .18f); setc(9, Vec3(.2f, .9f, .4f), 0);
     }
-    void nave(const CityBuilding& cb) {
+    void nave(const CityFacade& cb) {
         const float H = cb.half.y * 2; churchColours(H);
         const Vec3 outs[4] = { Vec3(0, 0, 1), Vec3(0, 0, -1), Vec3(1, 0, 0), Vec3(-1, 0, 0) };
         for (int k = 0; k < 4; ++k) {
@@ -628,8 +628,8 @@ struct FacadeLayout {
     void archWindow(FaceWork& w, float x, float y, float ww, float hh) {
         window(w, x, y, ww, hh, FModule::WinArch, FModule::Sill, FModule::ArchFill);
     }
-    void tower(const CityBuilding& cb) {
-        CityBuilding t = cb; t.center = Vec3(cb.center.x - 9.6f, 11.6f, cb.center.z); t.half = Vec3(2.6f, 11.6f, 2.6f);
+    void tower(const CityFacade& cb) {
+        CityFacade t = cb; t.center = Vec3(cb.center.x - 9.6f, 11.6f, cb.center.z); t.half = Vec3(2.6f, 11.6f, 2.6f);
         const float H = 23.2f; churchColours(H);
         const Vec3 outs[4] = { Vec3(0, 0, 1), Vec3(0, 0, -1), Vec3(1, 0, 0), Vec3(-1, 0, 0) };
         for (int k = 0; k < 4; ++k) {
@@ -675,11 +675,11 @@ struct FacadeLayout {
     }
 
     void run() {
-        const std::vector<CityBuilding>& all = city.buildings();
+        const std::vector<CityFacade>& all = city.facades();
         std::vector<int> style(all.size(), -1), colour(all.size(), -1);
         for (size_t i = 0; i < all.size(); ++i) {
-            const CityBuilding& cb = all[i];
-            if (cb.kind != CityBuildingKind::House) continue;
+            const CityFacade& cb = all[i];
+            if (cb.kind != CityFacade::Brownstone) continue;
             // Cheapest style and colour given the neighbours already chosen.
             float best = 1e9f; int bs = 0, bc = 0;
             const bool shop = cb.detail && (((cb.variant % 4) + 4) % 4) == 2;
@@ -705,16 +705,17 @@ struct FacadeLayout {
             style[i] = bs; colour[i] = bc;
         }
         for (size_t i = 0; i < all.size(); ++i) {
-            const CityBuilding& cb = all[i];
+            const CityFacade& cb = all[i];
             begin(cb.center, cb.half);
             switch (cb.kind) {
-            case CityBuildingKind::House:       house(cb, (Style)style[i], colour[i]); end(); break;
-            case CityBuildingKind::Institution: institution(cb); end(); break;
-            case CityBuildingKind::Church:
+            case CityFacade::Brownstone:       house(cb, (Style)style[i], colour[i]); end(); break;
+            case CityFacade::Campus: institution(cb); end(); break;
+            case CityFacade::Church:
                 nave(cb); end();
                 begin(Vec3(cb.center.x - 9.6f, 11.6f, cb.center.z), Vec3(2.6f, 11.6f, 2.6f));
                 tower(cb); end();
                 break;
+            case CityFacade::Tower: end(); break;     // Midtown has walls of its own
             }
         }
         const std::vector<CityBox>& boxes = city.boxes();
@@ -723,10 +724,19 @@ struct FacadeLayout {
     }
 };
 
+std::vector<Vec3> Facades::shopfronts() const {
+    std::vector<Vec3> out;
+    for (size_t i = 0; i < m_instances.size(); ++i) {
+        const FacadeInstance& a = m_instances[i];
+        if (m_instModule[i] == (uint8_t)FModule::ShopFront) out.push_back(a.pos + Vec3(a.s, 0, a.c) * 1.38f);
+    }
+    return out;
+}
+
 void Facades::build(const City& city) {
     m_buildings.clear(); m_instances.clear(); m_instModule.clear();
     m_walls = FacadeMesh(); m_proxy = FacadeMesh();
-    m_buildings.reserve(city.buildings().size() + 8);   // the layout keeps a pointer to the last
+    m_buildings.reserve(city.facades().size() + 8);   // the layout keeps a pointer to the last
     FacadeLayout l(*this, city);
     l.run();
     m_stats.buildings = (int)m_buildings.size();

@@ -174,6 +174,12 @@
 #include "world/Vegetation.h"
 #include "world/City.h"
 #include "world/CityRender.h"
+#include "world/StreetProps.h"
+#include "world/RoadsVisual.h"
+#include "world/Facades.h"
+#include "world/CityTrees.h"
+#include "world/Terrain.h"
+#include "world/Grass.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
 #include "game/StateGuard.h"
@@ -1581,6 +1587,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         c.headFrom = 0.88f;
     }
 
+    // Asphalt with a history, kerbs with a fall to them and flags on the walks,
+    // all from the same graph the drivers read. Without assets/city/roads the
+    // plain street that roads.createMeshes made is drawn instead. Midtown keeps
+    // that one: its drains, bollards and paving were laid out for it.
+    RoadsVisual street;
+    if (!timesSquare && !hasFlag(L"-oldground")) {
+        std::string err;
+        const std::vector<RoadPaving> paving = { RoadPaving{ village.fountain(), 2 } };
+        if (!street.init(gfx, roads, paving, assetRoot, err)) OutputDebugStringA((err + "\n").c_str());
+    }
+
     // The plants hang on the same wind field the rain already uses. Asphalt,
     // pavement, sheds and the parked car stay empty; reeds only take the
     // shallows. Hedges go back into the wind as leaky obstacles afterwards.
@@ -1610,11 +1627,65 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (p.height > 0.0f) plants.at(i).height = p.height;
             if (p.radius > 0.0f) plants.at(i).radius = p.radius;
         }
+        // A street tree in every pit the walks were laid with, where nothing
+        // else already stands.
+        int nth = 0;
+        for (const RoadTreePit& pit : street.layout().pits) {
+            ++nth;
+            const auto close = [&](const Vec3& c, float r) { return lengthSq(Vec3(c.x - pit.pos.x, 0, c.z - pit.pos.z)) < sq(r); };
+            bool taken = false;
+            for (const PropDecor& d : StreetProps::streetDecor()) taken = taken || close(d.pos, 1.3f);
+            for (const CityLamp& l : village.lamps()) taken = taken || close(l.pos, 2.2f);
+            if (taken) continue;
+            plants.settings.maxPlants = std::max(plants.settings.maxPlants, plants.count() + 8);
+            const int i = plants.plant(PlantKind::Sapling, pit.pos, 1.7f * (float)nth, true);
+            if (i < 0) continue;
+            // Every fifth one was planted last year: stakes, a grille, two metres.
+            plants.at(i).height = nth % 5 == 0 ? 2.2f : 4.3f + 0.35f * (float)(nth % 4);
+            plants.at(i).radius = 1.05f + 0.10f * (float)(nth % 3);
+        }
     }
     plants.installObstacles(weather.windField());
     if (!plants.createMeshes(gfx)) {
         MessageBoxA(win.hwnd(), "Failed to build the plant meshes", "person", MB_ICONERROR);
         return 1;
+    }
+
+    // The park, the lots and the beach as painted soil, turf, blocks and sand,
+    // with grass and leaves growing out of the same masks. Midtown has paving
+    // of its own from kerb to wall and keeps it. Without assets/city/ground the
+    // plain meshes above stay.
+    CityTerrain terrain;
+    GrassField grass;
+    if (!timesSquare && !hasFlag(L"-oldground")) {
+        terrain.setWater(&water);
+        terrain.setGround(&ground);
+        terrain.setPlaza(village.fountain());
+        for (const Prop& p : props)
+            if (p.mass <= 0.0f && !p.tread) terrain.addSolid(p.center, p.half);
+        for (int i = 0; i < plants.count(); ++i) {
+            const Plant& p = plants.at(i);
+            if (p.kind == PlantKind::Sapling) terrain.addTree(p.base, std::max(p.radius, 0.8f), 0.16f);
+        }
+        std::string err;
+        if (!terrain.createGpu(gfx, assetRoot + "\\city\\ground", err))
+            OutputDebugStringA((err + "\n").c_str());
+        else if (!hasFlag(L"-noveg")) {
+            if (grass.create(gfx, terrain, err)) plants.settings.drawGrass = false;
+            else OutputDebugStringA((err + "\n").c_str());
+        }
+    }
+
+    // Trees that were grown rather than built out of quads, beds of flowers and
+    // reeds, where the plants above stand. Without assets/city/trees they keep
+    // the look they have.
+    CityTrees trees;
+    if (!timesSquare && !hasFlag(L"-oldtrees") && !hasFlag(L"-noveg")) {
+        std::string err;
+        trees.setWater(&water);
+        for (const Prop& p : props) if (p.mass <= 0.0f) trees.addWall(p.center, p.half);
+        for (const RoadTreePit& pit : street.layout().pits) trees.addPit(pit.pos);
+        if (!trees.load(gfx, assetRoot + "\\city\\trees", err)) OutputDebugStringA((err + "\n").c_str());
     }
 
     ThirdPersonCamera cam;
@@ -1976,12 +2047,48 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::string screenError;
     if (!screens.create(gfx, village, assetRoot, screenError))
         OutputDebugStringA((screenError+"\n").c_str());
+    // Houses with real windows in place of the Village's boxes; the boxes stay
+    // what a car and a bullet hit. Without assets/city/facades CityRender goes
+    // on drawing its own, and Midtown's towers are its business either way.
+    Facades houses;
+    if (!timesSquare && !hasFlag(L"-oldhouses")) {
+        houses.build(village);
+        if (!houses.createGpu(gfx, assetRoot)) OutputDebugStringA((houses.lastError() + "\n").c_str());
+    }
     CityRender cityRender;
     if (!cityRender.create(gfx, village, lamps, stoneSurface, windowSurface, doorSurface,
-                           woodSurface, metalSurface, shopSigns, wayfinding)) {
+                           woodSurface, metalSurface, shopSigns, wayfinding,
+                           houses.valid() ? &houses : nullptr)) {
         // Keep the original geometry visible if the static buffers failed to upload.
         for (Prop& p : props) p.batched = false;
     }
+    for (size_t i = 0; i < village.boxes().size(); ++i)
+        if (houses.replaces((int)i)) props[(size_t)yardN + i].batched = true;
+    // Painted models for the boxes that are street furniture (tools/city_props
+    // makes the set). Without it every one of them stays the box it was.
+    StreetProps streetProps;
+    {
+        std::string err;
+        if (streetProps.load(gfx, assetRoot + "\\city\\props", err)) {
+            streetProps.classify(props);
+            if (!timesSquare)
+                for (const PropDecor& d : StreetProps::streetDecor())
+                    streetProps.addDecor(d.model, d.pos, d.yaw, d.scale);
+        } else OutputDebugStringA((err + "\n").c_str());
+    }
+    // A barrier that has been hit but is still standing leans the way it was
+    // pushed - a fence post at fifteen degrees reads as damaged from across the
+    // street where a health bar reads as nothing.
+    auto propWorld = [&](const Prop& p) {
+        if (p.breakable < 0) return p.world;
+        const Breakable& b = barriers.at(p.breakable);
+        if (b.lean <= 0.001f) return p.world;
+        // Lift it so its base is on the origin, tip it over, then put the base
+        // back where it was: it leans, it does not sink into the ground or
+        // hover above it.
+        return matScale(p.half * 2.0f) * matTranslate(Vec3(0.0f, p.half.y, 0.0f)) *
+               matFromQuatPos(Quat::axisAngle(b.leanAxis, b.lean), p.center - Vec3(0.0f, p.half.y, 0.0f));
+    };
 
     // ---- optional imported model -------------------------------------------
     // `-model thing.gltf` drops a glTF into the scene at the origin. Static
@@ -4958,28 +5065,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         };
         auto drawDepthOnly = [&](bool withGround) {
             if (withGround) {
-                gfx.drawGround(groundMesh);
-                if (lawnMesh.indexCount)
-                    gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(1, 1, 1), true);
-                if (pathMesh.indexCount)
-                    gfx.drawStatic(pathMesh, Mat4::identity(), Vec3(1, 1, 1), true);
+                terrain.draw(gfx);
+                if (!terrain.ready()) {
+                    gfx.drawGround(groundMesh);
+                    if (lawnMesh.indexCount)
+                        gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(1, 1, 1), true);
+                    if (pathMesh.indexCount)
+                        gfx.drawStatic(pathMesh, Mat4::identity(), Vec3(1, 1, 1), true);
+                }
             }
+            grass.draw(gfx);
             for (const ImportedPart& ip : imported)
                 gfx.drawStatic(ip.mesh, Mat4::identity(), ip.tint, true);
             // The roads travel with the ground for the same reason: a flat surface
             // casts nothing into a cascade, but occlusion needs a floor to land on.
-            if (withGround) roads.draw(gfx, true);
+            if (withGround) { if (street.ready()) street.draw(gfx); else roads.draw(gfx, true); }
             roads.drawSignals(gfx, true);
             drawPlayer(true);
             drawCrowd(true);
             for (size_t i = 0; i < props.size(); ++i) {
                 const Prop& p = props[i];
-                if (p.gone || p.batched) continue;
+                if (p.gone || p.batched || streetProps.owns((int)i)) continue;
                 gfx.drawStatic(boxMesh, p.world, Vec3(1, 1, 1), true);
             }
+            streetProps.draw(gfx);
             cityRender.draw(gfx, true);
+            houses.draw(gfx);
             screens.draw(gfx, true, lampDim,totalTime);
-            plants.draw(gfx, true, cam.position());
+            if (trees.ready()) trees.draw(gfx, plants, cam.position()); else plants.draw(gfx, true, cam.position());
             drawDebris(true);
             carplay.draw(gfx, true);
             drawCab(true);
@@ -4994,6 +5107,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             drawGun(true);
         };
+
+        if (grass.ready()) {
+            GrassPusher push[GrassField::kMaxPushers];
+            int n = 0;
+            auto tread = [&](const Vec3& p, float radius) {
+                if (n < GrassField::kMaxPushers && lengthSq(p - cam.position()) < sq(16.0f)) push[n++] = GrassPusher{ p, radius };
+            };
+            tread(hero.state().pos, 0.24f);
+            const Vehicle& car = carplay.car();
+            for (int i = 0; i < 4; ++i)
+                tread(Vec3(0, -car.position().y, 0) + car.position() + rotate(car.rotation(), Vec3((i & 1 ? 0.42f : -0.42f) * car.spec.bodyWidth, 0.0f,
+                                                                         (i & 2 ? 0.30f : -0.30f) * car.spec.bodyLength)), 0.22f);
+            for (int i = 0; i < crowd.count(); ++i) tread(crowd.actor(i).pos(), 0.22f);
+            grass.setPushers(push, n);
+            grass.update(gfx, dt, weather.windField(), cam.position(), cam.forward(), cam.fov(),
+                         (float)win.width() / (float)std::max(1, win.height()));
+        }
+        streetProps.beginFrame(cam.position(), lampDim, totalTime);
+        houses.beginFrame(cam.position());
+        houses.setNight(lampDim);
+        for (size_t i = 0; i < props.size(); ++i)
+            if (streetProps.owns((int)i)) streetProps.place((int)i, propWorld(props[i]), props[i].gone);
 
         for (int c = 0; c < kShadowCascades; ++c) {
             gfx.beginShadowPass(c);
@@ -5024,17 +5159,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         gfx.beginScenePass();
         gfx.drawSky();
+        terrain.draw(gfx);
+        grass.draw(gfx);
         // Materials are per draw for everything except the character, whose
         // skin, cloth, hair and leather travel in the vertices.
         gfx.setMaterial(Materials::dirt());
         gfx.setSurface(groundSurface.valid() ? &groundSurface : nullptr);
-        gfx.drawGround(groundMesh);
-        if (lawnMesh.indexCount) {
+        if (!terrain.ready()) gfx.drawGround(groundMesh);
+        if (lawnMesh.indexCount && !terrain.ready()) {
             gfx.setSurface(grassSurface.valid() ? &grassSurface
                            : (groundSurface.valid() ? &groundSurface : nullptr));
             gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(0.60f, 0.80f, 0.55f), false);
         }
-        if (!turf.empty()) {
+        if (!turf.empty() && !grass.ready()) {
             Material blade;
             blade.roughness = 0.72f;
             gfx.setMaterial(blade);
@@ -5043,7 +5180,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (lengthSq(t.centre - Vec3(cam.position().x, 0.0f, cam.position().z)) < sq(34.0f))
                     gfx.drawStatic(t.mesh, Mat4::identity(), Vec3(1, 1, 1), false);
         }
-        if (pathMesh.indexCount) {
+        if (pathMesh.indexCount && !terrain.ready()) {
             gfx.setMaterial(Materials::stone());
             gfx.setSurface(pavingSurface.valid() ? &pavingSurface
                            : (asphaltSurface.valid() ? &asphaltSurface : nullptr));
@@ -5052,26 +5189,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.setSurface(nullptr);
         // The town: asphalt, paint and the light heads. Straight after the ground
         // because that is what it is - a surface laid on top of it.
-        roads.draw(gfx, false);
+        if (street.ready()) street.draw(gfx); else roads.draw(gfx, false);
         roads.drawSignals(gfx, false);
         gfx.setMaterial(Materials::concrete());
-        for (const Prop& p : props) {
-            if (p.gone || p.batched) continue;
-            // A barrier that has been hit but is still standing leans the way
-            // it was pushed - a fence post at fifteen degrees reads as damaged
-            // from across the street where a health bar reads as nothing.
-            Mat4 world = p.world;
-            if (p.breakable >= 0) {
-                const Breakable& b = barriers.at(p.breakable);
-                if (b.lean > 0.001f)
-                    // Lift it so its base is on the origin, tip it over, then
-                    // put the base back where it was: it leans, it does not
-                    // sink into the ground or hover above it.
-                    world = matScale(p.half * 2.0f) *
-                            matTranslate(Vec3(0.0f, p.half.y, 0.0f)) *
-                            matFromQuatPos(Quat::axisAngle(b.leanAxis, b.lean),
-                                           p.center - Vec3(0.0f, p.half.y, 0.0f));
-            }
+        for (size_t pi = 0; pi < props.size(); ++pi) {
+            const Prop& p = props[pi];
+            if (p.gone || p.batched || streetProps.owns((int)pi)) continue;
+            const Mat4 world = propWorld(p);
             const SurfaceTexture* scan = nullptr;
             if (p.surface == Surface::Wood) {
                 gfx.setMaterial(Materials::wood());
@@ -5147,9 +5271,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gfx.drawStatic(boxMesh, world, drawTint, false);
         }
         gfx.setSurface(nullptr);
+        streetProps.draw(gfx);
         cityRender.draw(gfx, false, lampDim);
+        houses.draw(gfx);
         screens.draw(gfx, false, lampDim,totalTime);
-        plants.draw(gfx, false, cam.position());
+        if (trees.ready()) trees.draw(gfx, plants, cam.position()); else plants.draw(gfx, false, cam.position());
         drawCab(false);
         drawDebris(false);
 
@@ -5728,6 +5854,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     castSurface.release(); terracottaSurface.release();
     screens.release();
     cityRender.release();
+    houses.releaseGpu();
+    streetProps.release();
+    grass.release();
+    terrain.releaseGpu();
     shopSigns.release();
     wayfinding.release();
     stoneSurface.release();
@@ -5748,6 +5878,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     pathMesh.release();
     water.releaseMeshes();
     plants.releaseMeshes();
+    trees.release();
     boxMesh.release();
     for (Soldier& person : pedestrians) person.release();
     for (Soldier& resident : residents) resident.release();
@@ -5757,6 +5888,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     earOut.release();
     traffic.releaseMeshes();
     roads.releaseMeshes();
+    street.release();
     gfx.setOverlay(nullptr, nullptr);
     devui.shutdown();
     gfx.shutdown();

@@ -42,19 +42,6 @@ constexpr float kStraight = 0.06f;          // radians off a half turn that stil
 } // namespace
 
 // ================================= api =======================================
-void RoadNet::setPaving(const Vec3& inside, int style) {
-    RoadPaving p;
-    p.inside = inside;
-    p.style = style;
-    m_paving.push_back(p);
-}
-
-void RoadNet::treePits(std::vector<RoadTreePit>& out) const {
-    RoadsLayout L;
-    L.build(*this, m_paving);
-    out = L.pits;
-}
-
 void RoadsLayout::clear() { *this = RoadsLayout(); }
 
 void RoadsLayout::build(const RoadNet& net, const std::vector<RoadPaving>& paving) {
