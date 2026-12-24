@@ -190,7 +190,7 @@ forge textures brick --check --maps now     the last bake looked at, judged agai
 | Line | Looks for | warn / FAIL |
 | --- | --- | --- |
 | `seam` | a line across the wrap, against the liveliest lines inside; a joint on the edge is fine when others inside are like it | 1.2 / 1.6 |
-| `repeat` | what the eye finds again in every repeat: blotches wider than an eighth of the tile, and lone spots with no double elsewhere in it | 1.15 / 1.85 |
+| `repeat` | what the eye finds again in every repeat: blotches wider than an eighth of the tile, and lone spots, a tenth of it wide, with no double elsewhere in it | 1.15 / 1.85 |
 | `albedo` | linear reflectance under 0.02 (coal) or over 0.85 (snow) | 5 % / 40 % dark, 1 % / 20 % bright |
 | `metal` | texels neither metal nor not; bare metal darker than any metal is | 15 %, 30 % of the metal, warn only |
 | `rough` | mirror-like texels that flicker, one number instead of a map | 1 % / all of them |
@@ -208,9 +208,10 @@ thing out, make several of its kind, or remove tone areas wider than an eighth
 of the tile. `window`, `storefront`, `door` and `manhole` are one picture on one
 object, so `seam` and `repeat` do not apply; a new one of that kind goes into
 `isPanel` in `forge/cli/tex_check.h`. `asphalt_patched` is laid in one row along
-the street (`isStrip` there), so only what comes back along it counts. Thresholds and reasons stand in
-`forge/core/tilecheck.cpp`, each with a bad and a good texture in
-`forge/tests/tilecheck.cpp`. A warn is a question for your eyes, not an order.
+the street (`isStrip` there), so only what comes back along it counts.
+Thresholds and reasons stand in `forge/core/tilecheck.cpp`, each with a bad and a
+good texture in `forge/tests/tilecheck.cpp`. A warn is a question for your eyes,
+not an order.
 
 ### Knobs, variants, seeds
 
@@ -260,9 +261,9 @@ forge textures brick --watch          also brick,oak and --set, --seed, --size
 
 The material stands on the stage of `--light` and is rebuilt on every save of a
 material header or of `forge/core`. No `build.bat` is needed: only the materials
-are compiled, 8 to 17 s from the save to the picture on a busy machine. While it
-does not compile, the last good picture stays and the error is written over it.
-The checks and `sheet.png` follow a moment later. The words are also printed to
+are compiled, 5 to 8 s from the save to the picture, twice that on a busy machine.
+While it does not compile, the last good picture stays and the error is written
+over it. The checks and `sheet.png` follow a moment later. The words are also printed to
 the console, and `--grab` writes what the window shows to `window.png`.
 
 | | |

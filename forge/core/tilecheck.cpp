@@ -181,9 +181,8 @@ void checkSeam(Report& r, const TileMaps& m, const TileCheckInfo& info, TileFind
 // catch the eye, a loop in bark or a dark clump of leaves.
 //
 // Scaled so that 1 of either is where the eye begins to catch it in the 4x4
-// sheets. Set on 24 December 2026 against 40 materials marked by eye before the
-// numbers were known, then tried on the older maps of the game. The two add up
-// like the sides of a right angle.
+// sheets. Set on 24 December 2026 against 40 materials marked by eye, then tried on
+// the 17 older maps of the game. The two add up like the sides of a right angle.
 //
 // Patches are looked for at whole cells. Three slabs to a tile do not fall on a
 // grid of 64 and none would find its double, so the search runs on 64 and on 60
