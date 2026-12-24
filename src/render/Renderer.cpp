@@ -400,7 +400,7 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->fitsBox()) maps |= 8;
     if (m_surface->weathering()) maps |= 16;
     if (m_surface->foliage())    maps |= 32;
-    if (m_surface->worn())       maps |= 64;
+    if (m_surface->worn() && !m_clean)      maps |= 64;
     out[3] = (float)maps;
 }
 

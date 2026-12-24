@@ -209,6 +209,10 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
             }
             c.lit = nyIndoors(detail.rooms, lo) && nyIndoors(detail.rooms, hi);
         }
+        size_t in = 0, asked = 0;
+        for (const SimpleMeshData& m : c.skin)
+            for (size_t i = 0; i < m.verts.size(); i += 5) { ++asked; in += nyIndoors(detail.rooms, m.verts[i].pos); }
+        c.clean = asked && in * 10 > asked * 6;
         m_chunks.push_back(std::move(c));
     }
     detail.parts.clear();
@@ -342,10 +346,12 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
         for (const Seen& i : seen) {
             const GpuMesh& m = i.c->mesh[s];
             if (!m.vb) continue;
+            gfx.setClean(i.c->clean);
             gfx.drawStatic(m, *i.at, Vec3(1), depthOnly);
             ++draws;
         }
     }
+    gfx.setClean(false);
     if (!shadow) {
         if (!depthOnly) {
             Material glazing;

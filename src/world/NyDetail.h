@@ -28,6 +28,7 @@ struct NyPart {
     // Small things: 60 to 160 m. Keep a patch under about 90 m across when it has one.
     float range = 0.0f;
     bool  lit = false;             // the glow burns by day too: a train, a room (found by itself)
+    bool  clean = false;           // mostly in a room: no soot from the street on it (found by itself)
 
     SimpleMeshData& of(NySkin s) { return skin[(int)s]; }
     bool   empty() const;

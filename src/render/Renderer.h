@@ -292,6 +292,8 @@ public:
     // that has no scan of its own still uses.
     void setSurface(const SurfaceTexture* s) { m_surface = s; }
     const SurfaceTexture* surface() const { return m_surface; }
+    // Indoors: a worn surface without the soot runs and splash the street leaves on it.
+    void setClean(bool on) { m_clean = on; }
     // The per-slice scans for the skinned character. One draw call, one
     // array index per vertex - the same shape the detail maps already had.
     void setSurfaceArray(const SurfaceArray* a) { m_surfaceArray = a; }
@@ -397,6 +399,7 @@ private:
     struct GlassPane { const GpuMesh* mesh; Mat4 world; };
     std::vector<GlassPane> m_glass;
     const SurfaceTexture* m_surface = nullptr;
+    bool m_clean = false;
     const SurfaceArray*   m_surfaceArray = nullptr;
     Mat4       m_prevViewProj = Mat4::identity();
     PunctualLight m_lights[kMaxLights];
