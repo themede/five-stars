@@ -8,9 +8,10 @@
 //
 //    on       as it was made
 //    loose    its latch has torn (every Latch beam), or its hinges have and it
-//             is on its latch: what is left of its fasteners is a line it
-//             turns about. Beams that only held a shut panel down on its stops
-//             go with the latch
+//             is on its latch, or of all its bolts there are those in one spot
+//             left (a bumper by one end): what is left of its fasteners is a
+//             line it turns about. Beams that only held a shut panel down on
+//             its stops go with the latch. A door on rails slides along them
 //    off      every fastener has torn (Hinge, Latch, Mount; for a part without
 //             any, everything but the stops): its nodes are cut out of the
 //             lattice into a SoftBody of its own, dents and speed and all,
@@ -52,8 +53,15 @@ public:
     PartState  state(int part) const;
     GlassState glass(int part) const;       // Whole for what is not glass
     bool       lampBroken(int part) const;
-    // How far a loose part stands open, radians from where it shuts (0: shut).
+    // How far a loose part stands open, radians from where it shuts (0: shut);
+    // metres for a door that slides.
     float      opening(int part) const;
+    // What it takes to open a hinged part once its latch lets go, N at its far
+    // edge: its hinges' own friction as built, hundreds where a bent frame has
+    // it wedged (a man pulls some 400), kNoOpening where its hinges are bent
+    // out of line or it has run into the metal beside it.
+    float openingForce(int part) const;
+    static constexpr float kNoOpening = 1.0e9f;
     // Where a node of the car's lattice is now, on the car or on whatever has
     // come off it (a wheel's nodes turn with the wheel). What draws a part asks
     // this for the nodes the part is bound to and need not know what happened.
@@ -69,9 +77,9 @@ public:
     // As the crash does it: a shot latch, a hand that pulls the door off, a
     // stone through the glass.
     void unlatch(int part);
-    void tearOff(int part);
+    void tearOff(int part);                 // glass and lamps in something else break instead
     void tearWheel(int station);            // off with the next step
-    void breakGlass(int part);
+    void breakGlass(int part, const Vec3* at = nullptr);   // `at`: where it was hit, world
 
     void attach(CarHybrid& car) override;
     void detach(CarHybrid& car) override;
@@ -91,6 +99,13 @@ public:
     // sports car's 9; side on into a post at 30, 7.5 to 12 beside it and at
     // most 6.3 on the far side, where the glass stays in.
     float burstJerk = 7.5f;
+    // ... or how far its frame has gone out of true, m between any two of its
+    // corners, and stayed there: tempered glass does not bend with it, but it
+    // does ride out a body that springs back, in its rubber. Over six vehicles
+    // in walls and posts at 30 to 80 a body springs past 40 mm for up to
+    // 130 ms and is back; one that is bent stays past it.
+    float burstBend = 0.04f;
+    float burstBendTime = 0.15f;          // s
     float lampBend = 0.015f, lampJerk = 8.0f;        // a side of its triangle, m; m/s
     // What each has been through at worst so far, whether it broke or not.
     float glassStretch(int part) const;
@@ -115,6 +130,9 @@ private:
         int  piece = -1;                  // what it is in once off
         // Swinging, asleep: about the line p + u, body axes. Angles from where
         // it was handed over.
+        bool  slides = false;             // on rails, along u: ang and vel are metres, inertia its mass
+        int   cut = 0;                    // of its bolts' beams, last step
+        bool  bolted = false;             // held at more than a line can hold, by nothing that opens
         bool  swings = false, resting = false;
         Vec3  p, u;
         float ang = 0.0f, vel = 0.0f, lo = 0.0f, hi = 0.0f, shut = 0.0f;
@@ -132,6 +150,8 @@ private:
         std::vector<Vec3> rel;            // its frame's speeds against the car, last step
         float stretch = 0.0f, jerk = 0.0f;
         int carrier = -1;                 // the item it sits in, -1 the body
+        int from = -1;                    // the node of its frame that took the worst of it
+        float bentFor = 0.0f;             // s its frame has been out of true
     };
     struct Lamp {
         int part = -1, lamp = -1;
@@ -151,8 +171,12 @@ private:
     void addStraps(CarHybrid& car);
     void addKeepers(CarHybrid& car);
     void clearPieces();
+    std::vector<int> latched(const Item& it, const Vec3& p, const Vec3& u) const;
+    float wedged(const Item& it, const std::vector<Vec3>& at, const Vec3& p, const Vec3& u, bool shut) const;
+    bool opposes(const Item& it, const Beam& bm, const Vec3& p, const Vec3& u, float open) const;
     int  itemAt(int part) const;                    // its own item, or what carries it; -1 the body
     void loosen(CarHybrid& car, Item& it);
+    bool byOneEnd(CarHybrid& car, Item& it);
     void letSwing(CarHybrid& car, Item& it);        // its beams from then on
     void leave(CarHybrid& car, Item& it, bool tell);
     void wheelOff(CarHybrid& car, int k, bool tell);
@@ -160,10 +184,10 @@ private:
     void pushWheels();
     void addPane(CarHybrid& car, int part);
     void addLamp(CarHybrid& car, int part);
-    void watch(CarHybrid& car);                     // glass and lamps, lattice awake
+    void watch(CarHybrid& car, float dt);                     // glass and lamps, lattice awake
     void watchPieces(CarHybrid& car);               // glass that left with its door
     void settlePieces(float dt);
-    void breakPane(CarHybrid& car, Pane& p);
+    void breakPane(CarHybrid& car, Pane& p, const Vec3* at = nullptr);
     void breakLamp(CarHybrid& car, Lamp& l);
     void moveGlass(int item);                       // into the item's own nodes: its frame is no longer the body
     bool carries(int item, int other) const;        // other is item or rides on it
@@ -174,6 +198,8 @@ private:
     bool hingeLine(const Item& it, const std::vector<Vec3>& at, Vec3& p, Vec3& u) const;
     // From where it is (nodes at `at`) to where it shut, about that line.
     float toShut(const Item& it, const std::vector<Vec3>& at, const Vec3& p, const Vec3& u) const;
+    float slid(const Item& it, const std::vector<Vec3>& at, Vec3& u) const;
+    Vec3 outOfPlace(const Item& it, const std::vector<Vec3>& at) const;
     void hang(CarHybrid& car, Item& it);
     void swing(CarHybrid& car, Item& it, const Vec3& accel, const Vec3& spinAccel, float dt);
     void place(CarHybrid& car, Item& it, Vec3& lin, Vec3& ang) const;

@@ -313,6 +313,16 @@ void CarHybrid::weigh() {
         I += Vec3(p.y * p.y + p.z * p.z, p.x * p.x + p.z * p.z, p.x * p.x + p.y * p.y) * m;
     }
     car.setMass(M, I);
+    // From the shape it was built in: crushed metal moves the centre too, and
+    // the legs are not where that says.
+    Vec3 centre;
+    for (int i = 0; i < body.nodeCount(); ++i) if (m_inCar[(size_t)i]) centre += m_factory[(size_t)i] * (body.nmass[(size_t)i] / M);
+    car.setCentre(centre);
+    const int legs = def.firstOf(PartKind::LandingGear);
+    const int g = legs >= 0 && legs < (int)lat.groupOfPart.size() ? lat.groupOfPart[(size_t)legs] : -1;
+    bool there = g < 0;
+    for (int i = 0; i < body.nodeCount() && !there; ++i) there = body.ngroup[(size_t)i] == g && m_inCar[(size_t)i];
+    car.setLegs(there);
 }
 
 void CarHybrid::pushAsleep(const Vec3& lin, const Vec3& ang) {
@@ -349,6 +359,8 @@ void CarHybrid::repair() {
     m_mass = body.mass();
     resetWheels();
     car.setMass(m_newMass, m_newInertia);
+    car.setCentre(Vec3());
+    car.setLegs(true);
     place(ground, std::atan2(fw.x, fw.z));
     events.clear();
     for (CarSystem* s : m_systems) s->repair(*this);
