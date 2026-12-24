@@ -8,7 +8,15 @@
 // Pictures of <name> go to build\forge\look\textures\<name>\, the sheet of a
 // run over several materials to build\forge\look\textures\sheet.png.
 #pragma once
+// windows.h (forge.cpp has it) makes `near` and `far` empty words. Materials are
+// written without knowing that, so the two are put aside while they are read.
+#pragma push_macro("near")
+#pragma push_macro("far")
+#undef near
+#undef far
 #include "../lib/materials.h"
+#pragma pop_macro("far")
+#pragma pop_macro("near")
 #include "tex_pictures.h"
 #include "tex_store.h"
 #include "tex_scene.h"
@@ -262,9 +270,9 @@ inline int look(const Options& o) {
     const bool each = !o.names.empty();
     const std::string root = outDir("textures");
     Scene scene;
-    Sheet sheet, day, distant;
-    day.cols = distant.cols = sheet.cols = std::min(4, std::max(1, (int)chosen.size()));
-    sheet.tileW = sheet.tileH = 512;
+    Sheet sheet, four, day, distant;
+    four.cols = day.cols = distant.cols = sheet.cols = std::min(4, std::max(1, (int)chosen.size()));
+    sheet.tileW = sheet.tileH = four.tileW = four.tileH = 512;
     day.tileW = distant.tileW = 512;
     day.tileH = distant.tileH = 512 * 500 / 760;
     for (const TileRecipe& recipe : chosen) {
@@ -290,6 +298,7 @@ inline int look(const Options& o) {
         printf("%-40s  seed %d  %.2fs%s\n", caption, o.seed, baked, o.publish ? "  exported" : "");
         maps.lit = litFromMaps(maps);
         sheet.add(repeats(maps.lit, 2, sheet.tileW), caption);
+        four.add(repeats(maps.lit, 4, four.tileW), caption);
         std::vector<Image> lit;
         if (!each) {
             if (o.light && !quickLight(scene, root + "\\_scratch", maps, recipe.metres, lit)) return 1;
@@ -311,8 +320,8 @@ inline int look(const Options& o) {
     if (each && chosen.size() == 1) return 0;
     sheet.notes.push_back("Seed " + std::to_string(o.seed) + "   /   2x2 repeats");
     const std::string path = root + "\\sheet.png";
-    if (!writePng(path, sheet.compose())) return 1;
-    printf("sheet: %s\n", shortPath(path).c_str());
+    if (!writePng(path, sheet.compose()) || !writePng(root + "\\repeat.png", four.compose())) return 1;
+    printf("sheet: %s   (repeat.png: the same, 4x4)\n", shortPath(path).c_str());
     if (o.light) {
         if (!writePng(root + "\\light.png", day.compose()) || !writePng(root + "\\far.png", distant.compose())) return 1;
         printf("light: %s   (far.png: the same walls from far, where repeats show)\n", shortPath(root + "\\light.png").c_str());
