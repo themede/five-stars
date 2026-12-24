@@ -117,6 +117,8 @@
 //                -walldemo [deg off square] -wallkind 0..4 (building, post, bench end, low and broad, planter)
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
 //                -crouchdemo (lower, walk low, stop, rise)
+//                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
+//                -at <x,z,yawDeg> (start on foot there)
 //                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
 //                -menu <page> (start in the pause menu)  -lang en|ru
@@ -141,6 +143,7 @@
 
 #include "core/Window.h"
 #include "core/Lang.h"
+#include "input/FootInput.h"
 #include "core/Math.h"
 #include "render/Renderer.h"
 #include "render/Quality.h"
@@ -1198,10 +1201,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool wasteDemo = hasFlag(L"-wasted");
     const bool taxiDemo = hasFlag(L"-taxi");
     const bool streetDemo = hasFlag(L"-street");
-    const Vec3 spawnPos = seaDemo   ? Vec3(0.0f, 0.0f, 21.0f)
+    float startAt[3] = { 0, 0, 0 };
+    const bool startThere = sscanf_s(flagText(L"-at ").c_str(), "%f,%f,%f", &startAt[0], &startAt[1], &startAt[2]) == 3;
+    const Vec3 spawnPos = startThere ? Vec3(startAt[0], 0.0f, startAt[1])
+                        : seaDemo   ? Vec3(0.0f, 0.0f, 21.0f)
                         : vaultDemo ? Vec3(1.05f, 0.0f, 14.20f)
                                     : village.spawn();
-    const float spawnYaw = seaDemo || vaultDemo ? 0.0f : village.spawnYaw();
+    const float spawnYaw = startThere ? startAt[2] * DEG2RAD : seaDemo || vaultDemo ? 0.0f : village.spawnYaw();
 
     // The player is a person with a height and a weight like anybody else, and
     // like anybody else they get a skeleton built at that height. `rig` above
@@ -1780,10 +1786,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t = hit.t;
         return true;
     }, &camWorld);
+    // On foot the boom is a ball, and people and thrown things are not walls.
+    cam.setSweep([](void* user, const Vec3& a, const Vec3& b, float radius, float& t) {
+        bool hit = false;
+        for (const TestWorld::Box& x : static_cast<const CamWorld*>(user)->w->boxes)
+            if (x.entity < 0) hit |= ThirdPersonCamera::sweepBox(a, b, x.mn, x.mx, radius, false, t);
+        return hit;
+    }, &camWorld);
+    FootInput footInput;
+    FootScript footScript(flagText(L"-keys "));
 
     // A car is four metres long and does sixty: it wants a longer arm and more
     // room to zoom than a person does.
     auto cameraFollowsCar = [&cam](bool inCar) {
+        cam.onFoot = !inCar;
         cam.minDistance = inCar ? 3.2f : 1.4f;
         cam.maxDistance = inCar ? 14.0f : 8.0f;
         cam.focusHeight = inCar ? 1.55f : 1.34f;
@@ -1857,6 +1873,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // With -shot, optionally record every other 60 Hz tick for motion review.
     const bool sequence = shotAt > 0 && hasFlag(L"-sequence");
     int shotFrame = 0;
+    const int sequenceEvery = std::max(1, (int)flagValue(L"-sequence", 2.0f));
     // `-bench <frames>` times that many frames after a 120-frame warm-up,
     // writes bench.txt (avg / p95 / max ms, present to present) and quits.
     // Same fixed step and dead mouse as -shot, so every run draws the same
@@ -2765,24 +2782,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         if (win.keyPressed('L')) weather.setAutoCycle(true, 45.0f, 120.0f);
 
-        Vec3 camF = normalizeSafe(Vec3(cam.forward().x, 0.0f, cam.forward().z), Vec3(0, 0, 1));
-        Vec3 camR = normalizeSafe(cross(Vec3(0, 1, 0), camF), Vec3(1, 0, 0));
+        // The view turns before anybody is told where to go by it.
+        const bool lookedEarly = cam.onFoot && !carplay.driving() && fixedStep <= 0.0f &&
+                                 !devpanel.visible() && !selecting && !pause.visible();
+        const float lookX = win.mouseDX() * keys.mouseSpeed;
+        const float lookY = win.mouseDY() * (keys.invertY ? -keys.mouseSpeed : keys.mouseSpeed);
+        if (lookedEarly) cam.look(lookX, lookY);
+        footScript.step(dt);
+        if (footScript.holds('l') || footScript.holds('r'))
+            cam.look((footScript.holds('r') ? HALF_PI : -HALF_PI) * dt / cam.sensitivity, 0.0f);
 
-        Vec3 moveDir(0, 0, 0);
-        if (win.mouseCaptured()) {
-            if (win.keyDown('W')) moveDir += camF;
-            if (win.keyDown('S')) moveDir -= camF;
-            if (win.keyDown('D')) moveDir += camR;
-            if (win.keyDown('A')) moveDir -= camR;
-        }
+        Vec3 camF = normalizeSafe(Vec3(cam.forward().x, 0.0f, cam.forward().z), Vec3(0, 0, 1));
+        const auto footKey = [&](int vk, char scripted) {
+            return (win.mouseCaptured() && win.keyDown(vk)) || footScript.holds(scripted);
+        };
+        const FootKeys footKeys{ footKey('W', 'w'), footKey('S', 's'), footKey('A', 'a'), footKey('D', 'd') };
+        if (carplay.driving() || carplay.entryActive() || selecting) footInput.reset();
+        const Vec3 ordered = footInput.update(footKeys, hero.state().speed, dt);
+        cam.setSteer(demo ? Vec3() : ordered);
+        Vec3 moveDir = footToWorld(ordered, std::atan2(camF.x, camF.z));
         int gait = 1;
-        if (win.keyDown(VK_SHIFT))   gait = 2;
-        if (win.keyDown(VK_CONTROL)) gait = 0;
+        if (win.keyDown(VK_SHIFT) || footScript.holds('f'))   gait = 2;
+        if (win.keyDown(VK_CONTROL) || footScript.holds('o')) gait = 0;
 
         if (!selecting && win.keyPressed('T')) { demo = !demo; walkTime = 0; }
         bool demoAim = false, demoFire = false, demoPunch = false, demoGuard = false;
         bool demoDive = false, demoAscend = false;
-        bool requestCrouch = !demo && win.mouseCaptured() && win.keyDown('C');
+        bool requestCrouch = !demo && footKey('C', 'c');
         if (demo && crouchDemo && !selecting) {
             walkTime += dt;
             gait = 0;
@@ -3672,7 +3698,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else {
             vaultOffer = heroVault.offer();
         }
-        const bool spaceTap = win.mouseCaptured() && win.keyPressed(VK_SPACE);
+        const bool spaceTap = (win.mouseCaptured() && win.keyPressed(VK_SPACE)) || footScript.holds('j');
         const bool autoVault = vaultDemo && !heroVault.active() && vaultOffer.ok &&
                                totalTime > 0.35f && totalTime < 0.55f;
         if ((spaceTap || autoVault) && vaultOffer.ok && !heroVault.active() &&
@@ -3741,7 +3767,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool fistsUp = brawling && (guard || fists.busy());
         bool aiming = !driving && !carplay.entryActive() && !downed && !swimming &&
                       !heroVault.active() && !unarmed &&
-                      (demoAim || aimPose || (win.mouseCaptured() && win.keyDown(VK_RBUTTON)));
+                      (demoAim || aimPose || footScript.holds('x') || (win.mouseCaptured() && win.keyDown(VK_RBUTTON)));
         hero.setAimLock(aiming || fistsUp, touchDemo > 0 && demo ? spawnYaw : cam.yaw());
         if (aiming) gait = std::min(gait, 1);
         hero.setGaitCap(fistsUp ? 0 : 2);
@@ -4917,8 +4943,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // While the panel is up the wheel is its: it is how a slider is nudged
         // without aiming at it, and a zoom on top of that would be a surprise.
         const bool camFrozen = scripted || devpanel.visible() || selecting || pause.visible();
-        const float lookX = win.mouseDX() * keys.mouseSpeed;
-        const float lookY = win.mouseDY() * (keys.invertY ? -keys.mouseSpeed : keys.mouseSpeed);
         const bool inCabin = cockpitView && carplay.driving() && !selecting;
         if (inCabin) {
             if (!camFrozen && win.mouseCaptured()) {
@@ -4935,8 +4959,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.snap(camFollow);
         }
         cockpitActive = inCabin;
-        cam.update(camFollow, camFrozen ? 0.0f : lookX,
-                   camFrozen ? 0.0f : lookY,
+        cam.update(camFollow, camFrozen || lookedEarly ? 0.0f : lookX,
+                   camFrozen || lookedEarly ? 0.0f : lookY,
                    camFrozen ? 0.0f : win.wheel(), dt);
         guardAfter("camera");
 
@@ -5853,7 +5877,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // F12 any time, or `-shot <seconds>` for a picture a script can wait
         // for: the frame is read back off the swap chain, so nothing on top of
         // the window ends up in it.
-        if ((sequence && (++shotFrame % 2 == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
+        if ((sequence && (++shotFrame % sequenceEvery == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
             (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot))) {
             devBind.screenshot = false;
             wchar_t shotPath[64];

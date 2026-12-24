@@ -38,13 +38,13 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
-        if (wp < 256) m_keys[wp] = true;
+        if (wp < 256) m_keys.press((int)wp);
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) m_shouldQuit = true;
         return 0;
 
     case WM_KEYUP:
     case WM_SYSKEYUP:
-        if (wp < 256) m_keys[wp] = false;
+        if (wp < 256) m_keys.release((int)wp);
         return 0;
 
     case WM_MOUSEMOVE:
@@ -53,17 +53,17 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
 
     case WM_LBUTTONDOWN:
-        m_keys[VK_LBUTTON] = true;
+        m_keys.press(VK_LBUTTON);
         if (!m_captured && m_clickToCapture) setMouseCaptured(true);
         return 0;
-    case WM_LBUTTONUP:   m_keys[VK_LBUTTON] = false; return 0;
-    case WM_RBUTTONDOWN: m_keys[VK_RBUTTON] = true;  return 0;
-    case WM_RBUTTONUP:   m_keys[VK_RBUTTON] = false; return 0;
+    case WM_LBUTTONUP:   m_keys.release(VK_LBUTTON); return 0;
+    case WM_RBUTTONDOWN: m_keys.press(VK_RBUTTON); return 0;
+    case WM_RBUTTONUP:   m_keys.release(VK_RBUTTON); return 0;
 
-    case WM_MBUTTONDOWN: m_keys[VK_MBUTTON] = true;  return 0;
-    case WM_MBUTTONUP:   m_keys[VK_MBUTTON] = false; return 0;
-    case WM_XBUTTONDOWN: m_keys[GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2] = true;  return TRUE;
-    case WM_XBUTTONUP:   m_keys[GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2] = false; return TRUE;
+    case WM_MBUTTONDOWN: m_keys.press(VK_MBUTTON);  return 0;
+    case WM_MBUTTONUP:   m_keys.release(VK_MBUTTON); return 0;
+    case WM_XBUTTONDOWN: m_keys.press(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2);  return TRUE;
+    case WM_XBUTTONUP:   m_keys.release(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2); return TRUE;
 
     case WM_MOUSEWHEEL:
         m_wheel += (float)GET_WHEEL_DELTA_WPARAM(wp) / (float)WHEEL_DELTA;
@@ -86,7 +86,7 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     case WM_KILLFOCUS:
-        std::memset(m_keys, 0, sizeof(m_keys));
+        m_keys.clear();
         setMouseCaptured(false);
         return 0;
     }
@@ -148,7 +148,7 @@ void Window::destroy() {
 }
 
 void Window::beginFrame() {
-    std::memcpy(m_keysPrev, m_keys, sizeof(m_keys));
+    m_keys.nextFrame();
     m_mouseDX = m_mouseDY = 0.0f;
     m_wheel = 0.0f;
 }
