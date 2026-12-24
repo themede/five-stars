@@ -75,13 +75,18 @@ struct Stage {
         }
         return out;
     }
-    // ... in car space, all slots in order.
-    std::vector<Vec3> all(bool wheels = true) const {
+    // ... in car space, all slots in order. Without what is squeezed in under
+    // the bonnet, if asked: a millimetre of the bonnet may move that by more.
+    std::vector<Vec3> all(bool wheels = true, bool insides = true) const {
         std::vector<Vec3> out;
         for (int i = 0; i < view.shell.pieceCount(); ++i) {
             if (view.shell.piece(i).crack || (!wheels && view.shell.slots()[(size_t)view.shell.piece(i).slot].wheel >= 0)) continue;
             const Mat4 m = view.shell.matrix(i);
-            for (size_t k = 0; k < view.shell.piece(i).built; ++k) out.push_back(transformPoint(m, view.shell.verts(i)[k].pos));
+            const int p = view.shell.slots()[(size_t)view.shell.piece(i).slot].part;
+            const PartKind kind = p < 0 ? PartKind::Count : car.def.parts[(size_t)p].kind;
+            if (!insides && kind >= PartKind::Engine && kind <= PartKind::Battery) continue;
+            const std::vector<uint8_t>& under = view.shell.piece(i).under;
+            for (size_t k = 0; k < view.shell.piece(i).built; ++k) if (insides || under.empty() || !under[k]) out.push_back(transformPoint(m, view.shell.verts(i)[k].pos));
         }
         return out;
     }
@@ -271,6 +276,48 @@ static void testGlass() {
     check(left == 0 && hidden == 0 && s.view.crumbs().empty(), "repaired: cracks, holes and crumbs left", left + hidden + (int)s.view.crumbs().size(), "0");
 }
 
+// How much of what is inside is seen through a cover: vertices of the engine,
+// its radiator, the battery and the front end's insides that stand out of the
+// bonnet, metres above it no more than an engine goes.
+static int through(const Stage& s) {
+    const VehicleShell& v = s.view.shell;
+    int out = 0;
+    const int hood = s.part("hood");
+    for (int i = 0; i < v.pieceCount(); ++i) {
+        const std::string& n = v.slots()[(size_t)v.piece(i).slot].name;
+        const bool frame = n == "front_end";
+        if (n != "engine" && n != "radiator" && n != "battery" && n != "gearbox" && !frame) continue;
+        // Corners, and the middles of its triangles: a flat may stand out with
+        // all its corners in.
+        const std::vector<uint32_t>& own = v.piece(i).mesh.idx;
+        for (size_t k = 0; k < v.verts(i).size() + own.size() / 3; ++k) {
+            Vec3 p;
+            bool in = true;
+            if (k < v.verts(i).size()) { p = v.verts(i)[k].pos; in = !frame || (v.piece(i).under[k] & 1); }
+            else for (int c = 0; c < 3; ++c) {
+                const uint32_t x = own[3 * (k - v.verts(i).size()) + (size_t)c];
+                p += v.verts(i)[x].pos / 3.0f;
+                in = in && (!frame || (v.piece(i).under[x] & 1));
+            }
+            if (!in) continue;
+            for (int h = 0; h < v.pieceCount(); ++h) {
+                if (v.piece(h).slot != hood) continue;
+                const std::vector<uint32_t>& t = v.piece(h).mesh.idx;
+                bool above = false;
+                for (size_t q = 0; q + 2 < t.size() && !above; q += 3) {
+                    const Vec3 a = v.verts(h)[t[q]].pos, b = v.verts(h)[t[q + 1]].pos - a, c = v.verts(h)[t[q + 2]].pos - a, d = p - a;
+                    const float area = b.x * c.z - b.z * c.x;
+                    if (std::fabs(area) < 1.0e-6f) continue;
+                    const float e = (d.x * c.z - d.z * c.x) / area, g = (b.x * d.z - b.z * d.x) / area;
+                    above = e >= 0.0f && g >= 0.0f && e + g <= 1.0f && d.y > b.y * e + c.y * g + 0.005f && d.y < b.y * e + c.y * g + 0.5f;
+                }
+                if (above && out++ < 6) std::printf("        %s sticks out, now %.2f %.2f %.2f\n", n.c_str(), p.x, p.y, p.z);
+            }
+        }
+    }
+    return out;
+}
+
 static void testWall() {
     std::printf("[into a wall at 56 km/h, half its width, lights on]\n");
     auto wall = [](StaticWorld& w) { w.addBox(Vec3(-1.5f, 1.0f, 9.0f), Vec3(1.45f, 1.0f, 0.5f)); };
@@ -305,15 +352,17 @@ static void testWall() {
     std::vector<float> keep;
     s.car.save(keep);
     s.run(2.0f / 60.0f);
-    const std::vector<Vec3> a = s.all(false);
+    const std::vector<Vec3> a = s.all(false, false);
     Stage t("hatch", wall);
     t.run(0.05f);
     check(t.car.load(keep.data(), (int)keep.size()), "loaded", 1, "1");
     t.view.restored();
     t.view.lights(true, false);
     t.run(4.0f / 60.0f);
-    const std::vector<Vec3> b = t.all(false);       // how far a wheel has rolled is not saved
+    const std::vector<Vec3> b = t.all(false, false);     // how far a wheel has rolled is not saved
     check(furthest(a, b) < 0.03f, "drawn off how it was left, m", furthest(a, b), "< 0.03");
+    const int out = through(t);
+    check(out == 0, "and of what is inside, standing out through the bonnet", out, "0");
     int differ = 0;
     for (size_t p = 0; p < parts.size(); ++p) if (s.view.shell.glow((int)p) != t.view.shell.glow((int)p)) ++differ;
     check(differ == 0 && t.view.crumbs().empty(), "lamps that differ, crumbs that fell again", differ + (int)t.view.crumbs().size(), "0");
@@ -326,38 +375,6 @@ static void testWall() {
         for (size_t v = 0; v < plain.verts(i).size(); ++v) d = std::max(d, length(plain.verts(i)[v].pos - s.view.shell.verts(i)[v].pos));
     }
     check(d < 0.001f, "repaired: off as built, m", d, "< 0.001");
-}
-
-// How much of what is inside is seen through a cover: vertices of the engine,
-// its radiator, the battery and the front end's insides that stand out of the
-// bonnet, metres above it no more than an engine goes.
-static int through(const Stage& s) {
-    const VehicleShell& v = s.view.shell;
-    int out = 0;
-    const int hood = s.part("hood");
-    for (int i = 0; i < v.pieceCount(); ++i) {
-        const std::string& n = v.slots()[(size_t)v.piece(i).slot].name;
-        const bool frame = n == "front_end";
-        if (n != "engine" && n != "radiator" && n != "battery" && n != "gearbox" && !frame) continue;
-        for (size_t k = 0; k < v.verts(i).size(); ++k) {
-            if (frame && !(v.piece(i).under[k] & 1)) continue;
-            const Vec3 p = v.verts(i)[k].pos;
-            for (int h = 0; h < v.pieceCount(); ++h) {
-                if (v.piece(h).slot != hood) continue;
-                const std::vector<uint32_t>& t = v.piece(h).mesh.idx;
-                bool above = false;
-                for (size_t q = 0; q + 2 < t.size() && !above; q += 3) {
-                    const Vec3 a = v.verts(h)[t[q]].pos, b = v.verts(h)[t[q + 1]].pos - a, c = v.verts(h)[t[q + 2]].pos - a, d = p - a;
-                    const float area = b.x * c.z - b.z * c.x;
-                    if (std::fabs(area) < 1.0e-6f) continue;
-                    const float e = (d.x * c.z - d.z * c.x) / area, g = (b.x * d.z - b.z * d.x) / area;
-                    above = e >= 0.0f && g >= 0.0f && e + g <= 1.0f && d.y > b.y * e + c.y * g + 0.005f && d.y < b.y * e + c.y * g + 0.5f;
-                }
-                if (above && out++ < 6) std::printf("        %s sticks out, built at %.2f %.2f %.2f, now %.2f %.2f %.2f\n", n.c_str(), v.piece(i).mesh.verts[k].pos.x, v.piece(i).mesh.verts[k].pos.y, v.piece(i).mesh.verts[k].pos.z, p.x, p.y, p.z);
-            }
-        }
-    }
-    return out;
 }
 
 // Holes and torn triangles.

@@ -299,7 +299,6 @@ float VehicleShell::bentOf(int slot) const {
 // A plain panel has a vertex every hand's breadth or three, which will do until
 // it is crumpled. Then it gets as many as a crease needs, where it is.
 void VehicleShell::fold() {
-    constexpr float kFine = 0.11f;
     float worst = 0.0f;
     for (float b : m_rig.bent) worst = std::max(worst, b);
     m_worst = worst;
@@ -321,7 +320,10 @@ void VehicleShell::fold() {
         for (size_t i = 0; i < had; ++i) most = std::max(most, bent[i] = skinBent(p.binds[i], m_rig));
         if (most < kFrom) continue;
         if (p.whole.empty()) p.whole = p.mesh.idx;
-        refineMesh(p.mesh, kFine, &bent, kFrom);
+        // The big smooth panels are what is looked at.
+        const PartKind k = m_def.parts[(size_t)m_slots[(size_t)p.slot].part].kind;
+        const bool panel = k == PartKind::Hood || k == PartKind::Trunk || k == PartKind::Tailgate || k == PartKind::Door || k == PartKind::Fender;
+        refineMesh(p.mesh, panel ? 0.085f : 0.14f, &bent, kFrom);
         if (p.mesh.verts.size() == had) continue;
         for (size_t i = had; i < p.mesh.verts.size(); ++i) {
             p.binds.push_back(bindVertex(m_rig, m_place[(size_t)p.slot].nodes, p.mesh.verts[i].pos));
@@ -373,7 +375,7 @@ void VehicleShell::findUnder(ShellPiece& p) const {
         uint8_t u = v.pos.z < zFace ? 2 : 0;
         if (hood >= 0) {
             const PartDef& h = m_def.parts[(size_t)hood];
-            if (rotate(conjugate(h.rot), v.pos - m_def.toBody(h.center)).y < -h.half.y - 0.005f && std::fabs(v.pos.x) < h.half.x - 0.04f) u |= 1;
+            if (rotate(conjugate(h.rot), v.pos - m_def.toBody(h.center)).y < h.half.y - 0.005f && std::fabs(v.pos.x) < h.half.x - 0.04f) u |= 1;
         }
         p.under.push_back(u);
     }
@@ -381,7 +383,7 @@ void VehicleShell::findUnder(ShellPiece& p) const {
 
 void VehicleShell::keepUnder() {
     static constexpr float kCell = 0.05f, kPer = 1.0f / kCell;
-    constexpr int kMany = 64;
+    constexpr int kMany = 52;
     // Which cell, -1 for before the first: a call to floor() costs more than
     // all the rest here.
     auto cell = [](float d) { return (int)(std::max(d * kPer, -1.0f) + 1.0f) - 1; };
@@ -440,6 +442,20 @@ void VehicleShell::keepUnder() {
         float lowest = 1.0e9f;
         for (auto& r : lid) for (float h : r) lowest = std::min(lowest, h);
         lowest -= 0.024f;
+        // The lowest of each cell and those round it.
+        float mid1[kMany][kMany], top[kMany][kMany];
+        for (int i = 0; i < kMany; ++i) for (int j = 0; j < kMany; ++j) mid1[i][j] = std::min(lid[i][j], std::min(lid[std::max(i - 1, 0)][j], lid[std::min(i + 1, kMany - 1)][j]));
+        for (int i = 0; i < kMany; ++i) {
+            top[i][0] = top[i][kMany - 1] = 1.0e9f;
+            for (int j = 1; j + 1 < kMany; ++j) top[i][j] = std::min(mid1[i][j], std::min(mid1[i][j - 1], mid1[i][j + 1])) - 0.024f;
+        }
+        auto over = [&](float u, float v, float h) {
+            const int i = cell(u - u0), j = cell(v - v0);
+            if (i < 0 || j < 0 || i >= kMany || j >= kMany) return 0.0f;
+            // Half a metre out it is not a matter of squeezing.
+            const float out = h - top[i][j];
+            return out < 0.5f ? out : 0.0f;
+        };
         for (ShellPiece& p : m_pieces) {
             const int part = m_slots[(size_t)p.slot].part;
             if (part < 0 || p.now.empty() || m_away[(size_t)p.slot]) continue;
@@ -453,13 +469,26 @@ void VehicleShell::keepUnder() {
                 float& h = nose ? x.pos.z : x.pos.y;
                 if (h < lowest) continue;
                 split(x.pos, u, v);
-                const int i = cell(u - u0), j = cell(v - v0);
-                if (i < 1 || j < 1 || i + 1 >= kMany || j + 1 >= kMany) continue;
-                float top = 1.0e9f;
-                for (int a = -1; a <= 1; ++a) for (int b = -1; b <= 1; ++b) top = std::min(top, lid[i + a][j + b]);
-                top -= 0.024f;
-                // Half a metre out it is not a matter of squeezing.
-                if (h > top && h < top + 0.5f) h = top;
+                const float out = over(u, v, h);
+                if (out > 0.0f) h -= out;
+            }
+            // A big flat of it has its corners in and its middle out.
+            const std::vector<uint32_t>& t = p.mesh.idx;
+            for (size_t q = 0; q + 2 < t.size(); q += 3) {
+                if (frame && !(p.under[t[q]] & p.under[t[q + 1]] & p.under[t[q + 2]] & (nose ? 2 : 1))) continue;
+                Vec3 &a = p.now[t[q]].pos, &b = p.now[t[q + 1]].pos, &c = p.now[t[q + 2]].pos;
+                if ((nose ? std::max({ a.z, b.z, c.z }) : std::max({ a.y, b.y, c.y })) < lowest) continue;
+                const float big = std::max({ lengthSq(b - a), lengthSq(c - b), lengthSq(a - c) });
+                if (big < sq(2.0f * kCell)) continue;
+                const int n = std::min((int)(std::sqrt(big) * 0.6f * kPer) + 1, 9);
+                float most = 0.0f;
+                for (int i = 0; i <= n; ++i) for (int j = 0; i + j <= n; ++j) {
+                    const Vec3 x = a + (b - a) * ((float)i / (float)n) + (c - a) * ((float)j / (float)n);
+                    float u, v;
+                    const float h = split(x, u, v);
+                    if (h >= lowest) most = std::max(most, over(u, v, h));
+                }
+                if (most > 0.0f) for (Vec3* x : { &a, &b, &c }) (nose ? x->z : x->y) -= most;
             }
         }
     }
