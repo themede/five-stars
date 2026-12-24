@@ -676,6 +676,22 @@ static void glancing() {
     check(band > 0.5f * (hi.z - lo.z), "met at 10 degrees and more a wall and a rail mark half its length, m (2.2)", band);
     check(shortest > 0.5f, "a post leaves a stripe and not a dab: over two of its widths, m (0.5)", shortest);
     check(most < 1.0f, "rubbing takes no more than was lost", most);
+
+    // Steeper and faster than this the corner throws the car off the rail, and
+    // the front door passes it by a few centimetres.
+    float least = 1.0e9f;
+    for (float kmh : { 40.0f, 50.0f, 60.0f }) {
+        Pileup s;
+        s.world.addBox(Vec3(-0.04f, 0.55f, 100.0f), Vec3(0.04f, 0.16f, 200.0f));
+        s.go();
+        const float an = 10.0f * DEG2RAD;
+        CarHybrid& a = s.add("hatch", Vec3(hi.x * std::cos(an) + (hi.z + 2.0f) * std::sin(an), 0, 0), -an, kmh);
+        for (int i = 0; i < 480; ++i) s.step();
+        float J = 0.0f;
+        for (const CrashEvent& e : a.events) if (e.type == CrashEventType::Scrape && e.part == a.def.part("door_fl")) J += e.value;
+        least = std::min(least, J);
+    }
+    check(least > 1000.0f, "a rail at 10 degrees, 40 to 60 km/h, scratches the front door, least J (1000)", least);
 }
 
 static void waking() {
