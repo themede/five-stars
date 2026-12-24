@@ -949,6 +949,18 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
             B.beam(rows[0][(size_t)i], r.n[sLU], BeamKind::Skin, kSkin, 2.0e3f, gHood, 0.3f);
             B.beam(rows[2][(size_t)i], r.n[sRU], BeamKind::Skin, kSkin, 2.0e3f, gHood, 0.3f);
         }
+        // The engine stays under it, whatever way the two are pushed together.
+        if (frontEngine)
+            for (int e : lat.engine) {
+                const Vec3 p = B.nodes[(size_t)e].p;
+                if (p.y < d.engineBox.at.y) continue;
+                for (int i = 0; i + 1 < nrow; ++i)
+                    for (int c = 0; c < 2; ++c) {
+                        const int q[4] = { rows[c][(size_t)i], rows[c + 1][(size_t)i], rows[c + 1][(size_t)i + 1], rows[c][(size_t)i + 1] };
+                        B.folds.push_back({ e, q[0], q[1], q[2], 0.015f, 0.0f, gHood });
+                        B.folds.push_back({ e, q[0], q[2], q[3], 0.015f, 0.0f, gHood });
+                    }
+            }
         // Hinges at the cowl, latch at the radiator top.
         CarLattice::Hinge h;
         h.group = gHood;
