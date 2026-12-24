@@ -77,7 +77,7 @@ struct Street {
             crowd.playerReact(dt);
         }
         { crowd.animate(dt); crowd.touch(dt); }
-        health -= crowd.resolveFight(me, fall, fists, body, health);
+        crowd.resolveFight(me, fall, fists, body, health);
     }
 };
 static float gapOf(const HumanRig& ra, const Pose& a, const HumanRig& rb, const Pose& b) {
@@ -92,7 +92,7 @@ int main() {
     std::printf("[the player against one of them]\n");
     for (float dt : { 1.0f / 30.0f, 1.0f / 60.0f, 1.0f / 144.0f }) {
         int mine = 0, theirs = 0, thrown = 0;
-        float worst = 0.0f;
+        float worst = 0.0f, bill = 0.0f;
         for (uint32_t seed = 1; seed <= 12; ++seed) {
             Street s(1, seed * 31u);
             Actor& a = s.crowd.actor(0);
@@ -108,7 +108,10 @@ int main() {
                 const bool go = wait <= 0.0f && !s.fall.active() && !a.fall.active() && lengthXZ(a.pos() - s.me.state().pos) < 0.85f;
                 if (go) { wait = 0.9f; ++thrown; }
                 const float ha = a.health, hm = s.health;
+                float landed = 0.0f;
                 s.step(dt, !go && ((int)(t * 0.5f) & 1), go, ((int)(t / 0.9f) & 1) != 0, to);
+                for (const PunchHit& p : s.crowd.punches()) if (p.entity == 0) landed += p.damage;
+                bill = std::max(bill, std::fabs((hm - s.health) - std::min(landed, hm)));
                 if (a.health < ha - 0.01f && !a.fall.active())   { ++mine;   worst = std::max(worst, gapOf(s.rig, s.pose, a.rig, a.pose)); }
                 if (s.health < hm - 0.01f && !s.fall.active()) { ++theirs; worst = std::max(worst, gapOf(a.rig, a.pose, s.rig, s.pose)); }
             }
@@ -117,6 +120,7 @@ int main() {
         range(mine, 20, 1e9, "the player hits them");
         range(theirs, 20, 1e9, "they hit the player");
         range(worst, 0.0, 0.02, "fist to skin at a counted hit, worst, m");
+        range(bill, 0.0, 0.01, "a blow costs the player its damage, once, worst error");
     }
 
     std::printf("[forty people, ten fights]\n");

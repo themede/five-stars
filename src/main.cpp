@@ -4361,11 +4361,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // Every fist that is out this frame against every body in its way -
         // after the poses, because a punch is thrown BY the pose. Whatever the
-        // crowd lands on the player comes back as damage.
+        // crowd lands on the player comes off heroHealth in there, once.
         if (heroHealth > 0.0f && fate.canHeal())
             heroHealth = std::min(100.0f, heroHealth + dt * 4.0f);
-        heroHealth -= crowd.resolveFight(hero, heroFall, fists, heroBody, heroHealth,
-                                         &heroWounds);
+        crowd.resolveFight(hero, heroFall, fists, heroBody, heroHealth, &heroWounds);
         guardAfter("crowd.resolveFight");
         if (unarmed && fists.strike().live) {
             uint8_t hitId = 0;

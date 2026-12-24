@@ -671,6 +671,8 @@ has fallen is not hit.
 **Wiring.** `Crowd::resolveFight` is called **after** `animate`, for the same reason that
 `resolve` comes after `think`: the pose delivers the punch, so the pose has to exist. The
 player arrives there from the street — he is not in the crowd, but his fist is the same.
+What he is hit for comes off the `playerHealth` it is given; it returns nothing, so that the
+same blow cannot be taken off a second time outside.
 
 **Whose fist it was.** `Crowd::punches()` lists every blow of the last `resolveFight`: who
 threw it (`by`, 0 is the player), who took it, the health it cost and whether it was the

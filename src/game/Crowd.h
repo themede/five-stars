@@ -244,8 +244,8 @@ public:
     //    the player's fists against the crowd, and the crowd's against the
     //    player. Runs after animate() for the same reason resolve() runs after
     //    think(): a punch is thrown by the pose, so the pose has to exist.
-    //    Returns the damage the player took.
-    float resolveFight(Character& player, Knockdown& playerFall, Melee& playerFists,
+    //    What the player took is already off `playerHealth` when it returns.
+    void  resolveFight(Character& player, Knockdown& playerFall, Melee& playerFists,
                        const Physique& playerBody, float& playerHealth,
                        BodyWounds* playerWounds = nullptr);
     // Every blow the last resolveFight() landed, and whose it was: the crowd

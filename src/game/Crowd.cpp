@@ -1395,9 +1395,9 @@ void Crowd::playerAim(float dt) {
 
 // Everybody near a raised fist, once, with every pose of the frame finished. A
 // fist that meets skin stops there, and that is the hit; nothing else is.
-float Crowd::resolveFight(Character& player, Knockdown& playerFall, Melee& playerFists,
-                          const Physique& playerBody, float& playerHealth,
-                          BodyWounds* playerWounds) {
+void Crowd::resolveFight(Character& player, Knockdown& playerFall, Melee& playerFists,
+                         const Physique& playerBody, float& playerHealth,
+                         BodyWounds* playerWounds) {
     static constexpr int kMen = 24;
     m_punches.clear();
     FistMan men[kMen];
@@ -1443,12 +1443,11 @@ float Crowd::resolveFight(Character& player, Knockdown& playerFall, Melee& playe
     }
     if (fighters == (heroIn ? 1 : 0) && !(heroIn && m_hero.hands && raised(playerFists))) {
         if (heroIn) m_hero.aim->seen = false;
-        return 0.0f;
+        return;
     }
 
     FistHit hits[kMen];
     const int got = fistMeet(men, n, m_dt, hits, kMen);
-    float playerDamage = 0.0f;
     for (int k = 0; k < got; ++k) {
         const FistHit& h = hits[k];
         PunchHit out;
@@ -1464,12 +1463,10 @@ float Crowd::resolveFight(Character& player, Knockdown& playerFall, Melee& playe
             v.ctrl = &player; v.fall = &playerFall; v.fists = &playerFists;
             v.phys = &playerBody; v.health = &playerHealth; v.wounds = playerWounds;
             landPunch(v, h, out);
-            playerDamage += out.damage;
         }
         m_punches.push_back(out);
     }
     for (int i = 0; i < n; ++i) if (act[i]) skin(*act[i]);      // arms have moved
-    return playerDamage;
 }
 
 bool Crowd::knockDown(int entity, const Vec3& dv, float height) {
