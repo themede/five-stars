@@ -682,11 +682,7 @@ void Generator::buildPanel(size_t i) {
         for (int m : on) by.push_back({ length(at(m) - at(n)), m });
         std::sort(by.begin(), by.end());
         for (size_t k = 0; k < 2 && k < by.size(); ++k)
-            if (by[k].first < 0.6f) {
-                const int id = B.support(n, by[k].second, g);
-                // What a wing rests on are brackets of its own thin sheet.
-                if (wing && id >= 0) { B.beams[(size_t)id].yieldC = 2.0e3f; B.beams[(size_t)id].harden = 4.0f; }
-            }
+            if (by[k].first < 0.6f) B.support(n, by[k].second, g);
     }
 }
 
