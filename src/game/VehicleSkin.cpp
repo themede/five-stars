@@ -77,50 +77,6 @@ void boxUv(SimpleMeshData& m) {
     m.verts.swap(out);
 }
 
-// A mesh bends at its vertices and nowhere else. Every edge longer than this is
-// halved until none is, on both sides of it alike, so no gaps open.
-void refine(SimpleMeshData& m, float longest) {
-    for (int pass = 0; pass < 10 && m.idx.size() < 600000; ++pass) {
-        std::map<std::pair<uint32_t, uint32_t>, uint32_t> half;
-        std::vector<uint32_t> out;
-        out.reserve(m.idx.size() * 2);
-        for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
-            const uint32_t v[3] = { m.idx[t], m.idx[t + 1], m.idx[t + 2] };
-            uint32_t mid[3];
-            int cut = 0;
-            for (int e = 0; e < 3; ++e) {
-                const uint32_t a = v[e], b = v[(e + 1) % 3];
-                mid[e] = UINT32_MAX;
-                if (length(m.verts[b].pos - m.verts[a].pos) <= longest) continue;
-                const auto at = half.emplace(std::minmax(a, b), (uint32_t)m.verts.size());
-                if (at.second) {
-                    SimpleVertex x = m.verts[a];
-                    const SimpleVertex& y = m.verts[b];
-                    x.pos = (x.pos + y.pos) * 0.5f;
-                    x.nrm = normalizeSafe(x.nrm + y.nrm, x.nrm);
-                    x.col = (x.col + y.col) * 0.5f;
-                    x.uv[0] = 0.5f * (x.uv[0] + y.uv[0]); x.uv[1] = 0.5f * (x.uv[1] + y.uv[1]);
-                    m.verts.push_back(x);
-                }
-                mid[e] = at.first->second;
-                ++cut;
-            }
-            auto tri = [&](uint32_t a, uint32_t b, uint32_t c) { out.push_back(a); out.push_back(b); out.push_back(c); };
-            if (cut == 0) { tri(v[0], v[1], v[2]); continue; }
-            if (cut == 3) { tri(v[0], mid[0], mid[2]); tri(mid[0], v[1], mid[1]); tri(mid[2], mid[1], v[2]); tri(mid[0], mid[1], mid[2]); continue; }
-            // Turned so that the first edge is cut, and with two the last is not.
-            int r = 0;
-            while (mid[r] == UINT32_MAX || (cut == 2 && mid[(r + 1) % 3] == UINT32_MAX)) ++r;
-            const uint32_t a = v[r], b = v[(r + 1) % 3], c = v[(r + 2) % 3], ab = mid[r], bc = mid[(r + 1) % 3];
-            if (cut == 1) { tri(a, ab, c); tri(ab, b, c); }
-            else { tri(ab, b, bc); tri(a, ab, bc); tri(a, bc, c); }
-        }
-        const bool done = out.size() == m.idx.size();
-        m.idx.swap(out);
-        if (done) return;
-    }
-}
-
 bool folds(const VehicleDef& d, const VehicleSlot& s) {
     if (s.part < 0) return false;
     const PartKind k = d.parts[(size_t)s.part].kind;
@@ -455,7 +411,7 @@ void VehicleSkins::readModel(const VehicleDef& d, const std::string& path, const
         if (!at) return;
         // In a file of the whole vehicle everything stands in its place.
         if (slot.empty()) for (SimpleVertex& v : m.mesh.verts) { v.pos = rotate(conjugate(at->rot), v.pos - at->origin); v.nrm = rotate(conjugate(at->rot), v.nrm); }
-        if (folds(d, *at)) refine(m.mesh, 1.5f * panelCell(d));
+        if (folds(d, *at)) refineMesh(m.mesh, 1.5f * panelCell(d));
 
         static const Json none;
         const Json& mat = f.material < 0 ? none : root["materials"][(size_t)f.material];

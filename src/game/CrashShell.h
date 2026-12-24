@@ -32,7 +32,12 @@ public:
 
     // Both must outlive this, or build() be called again.
     void build(const CarHybrid& car, const CarParts& parts, const Vec3& paint);
+    // Reads the car's events too, for what has been scraped: whoever clears
+    // them does so after this.
     void follow(float dt);
+    // Something the car had to tell, if it is not among its events. A Scrape
+    // leaves its mark; the rest is seen without being told.
+    void tell(const CrashEvent& e);
     // The car has been repaired, or loaded: it has not been through what it is
     // now in, so nothing falls and nothing is left on the road.
     void restored();
@@ -74,6 +79,8 @@ private:
     int   m_torn = -1, m_left = -1;       // beams torn and bodies off, as the shell knows them
     int   m_settle = 0;                   // more poses to come: a node's turn lags its place
     bool  m_fresh = true;
+    size_t m_heard = 0;                   // of the car's events
+    CrashEvent m_last;                    // the last of those, to know the list by
     bool  m_on = false, m_brake = false;
     Mat4  m_toWorld = Mat4::identity();
     std::vector<Crumb> m_crumbs;

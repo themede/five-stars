@@ -36,7 +36,7 @@ struct NodeDef {
 };
 
 struct TriDef { int a, b, c, g; uint8_t mat; };
-struct FoldDef { int p, a, b, c; float gap, yield; int g; };
+struct FoldDef { int p, a, b, c; float gap, yield; int g; float press = 0.0f, kg = 0.0f; };
 
 struct Build {
     CarLattice& lat;
@@ -97,6 +97,22 @@ struct Build {
         tris.push_back({ a, b, c, g, mat });
     }
     void quad(int a, int b, int c, int e, int g, uint8_t mat) { tri(a, b, c, g, mat); tri(a, c, e, g, mat); }
+
+    // A point of the outside between what carries it: the skin's own, dented by
+    // what touches it there (SoftFold::press). Its kg come off what carries it
+    // once the masses are fitted: the rest of the car is as it was without.
+    int panel(const Vec3& p, float kg, int a, int b, int c, int g, float press) {
+        const int n = node(p, 1.0e-6f, false, g, NodeSurface, 0.025f, 4.0f);
+        nodes[(size_t)n].leaf = true;
+        folds.push_back({ n, a, b, c, 0.0f, 2.0f * press, g, press, kg });
+        return n;
+    }
+    // A quad with one such point in its middle.
+    void sheet(int a, int b, int c, int e, float kg, int g, float press) {
+        const Vec3 mid = (nodes[(size_t)a].p + nodes[(size_t)b].p + nodes[(size_t)c].p + nodes[(size_t)e].p) * 0.25f;
+        const int m = panel(mid, kg, a, b, e, g, press), o[4] = { a, b, c, e };
+        for (int k = 0; k < 4; ++k) tri(o[k], o[(k + 1) % 4], m, g, 0);
+    }
 
     // Holds node c to a part at `force` newtons whichever way it is pulled or
     // pushed, and lets go after `slip` metres: beams to up to four of the nodes

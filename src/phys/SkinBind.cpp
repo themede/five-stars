@@ -62,6 +62,9 @@ static void findNeighbours(const SoftBody& b, SkinRig& rig) {
         for (int k : p) rig.as[(size_t)k] = knows;
         p.clear();
     }
+    // A point of a panel turns as what carries it: its own dent tilts nothing.
+    for (const SoftFold& f : b.folds)
+        if (f.press > 0.0f) { rig.as[f.p] = rig.as[f.a]; piece[f.p].clear(); }
     rig.row.assign((size_t)n, Vec3());
     rig.start.assign((size_t)n + 1, 0);
     rig.from.clear();
@@ -84,6 +87,7 @@ void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig
     rig.rest = rest;
     rig.q.assign((size_t)b.nodeCount(), Quat::identity());
     rig.at.assign((size_t)b.nodeCount(), SkinFrame());
+    rig.bent.assign((size_t)b.nodeCount(), 0.0f);
     rig.torn.assign(b.beams.size(), 0);
     dropTorn(b, rig);
 }
@@ -104,14 +108,17 @@ void updateSkinRig(SkinRig& rig, const std::vector<Vec3>& x) {
         // A = sum (x_j - x_i)(X_j - X_i)^T / |X_j - X_i|^2, as its three
         // columns: each neighbour counts the same, near or far.
         Vec3 a0, a1, a2;
+        float off = 0.0f;
         for (int k = rig.start[(size_t)i]; k < rig.start[(size_t)i + 1]; ++k) {
             const int j = rig.to[(size_t)k], h = rig.from[(size_t)k];
             const Vec3 p = x[(size_t)j] - x[(size_t)h], r = rig.rest[(size_t)j] - rig.rest[(size_t)h];
             const float inv = 1.0f / std::max(lengthSq(r), 1.0e-6f);
+            off += sq(length(p) * std::sqrt(inv) - 1.0f);
             a0 += p * (r.x * inv);
             a1 += p * (r.y * inv);
             a2 += p * (r.z * inv);
         }
+        rig.bent[(size_t)i] = std::sqrt(off / (float)std::max(rig.start[(size_t)i + 1] - rig.start[(size_t)i], 1));
         Quat q = rig.q[(size_t)i];
         // Most nodes are there in three or four; one whose neighbours are
         // nearly in a row takes long to find its roll.
@@ -127,16 +134,41 @@ void updateSkinRig(SkinRig& rig, const std::vector<Vec3>& x) {
         }
         rig.q[(size_t)i] = q;
     }
+    // A bonnet folds in two with hardly a beam of it any shorter: what is turned
+    // against its neighbours is bent as well, 60 degrees as good as a quarter shorter.
+    for (int i = 0; i < n; ++i) {
+        if (rig.as[(size_t)i] != i) continue;
+        const Quat& a = rig.q[(size_t)i];
+        float most = 0.0f;
+        for (int k = rig.start[(size_t)i]; k < rig.start[(size_t)i + 1]; ++k) {
+            const Quat& b = rig.q[(size_t)rig.as[(size_t)rig.to[(size_t)k]]];
+            most = std::max(most, 1.0f - sq(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w));
+        }
+        rig.bent[(size_t)i] = std::max(rig.bent[(size_t)i], 0.5f * std::sqrt(std::max(most, 0.0f)));
+    }
     for (int i = 0; i < n; ++i) {
         rig.q[(size_t)i] = rig.q[(size_t)rig.as[(size_t)i]];
+        rig.bent[(size_t)i] = rig.bent[(size_t)rig.as[(size_t)i]];
         const Quat& q = rig.q[(size_t)i];
         const Vec3& r = rig.rest[(size_t)i];
         SkinFrame& f = rig.at[(size_t)i];
+        f.buckle = skinBuckle(rig.bent[(size_t)i]);
         f.x = rotate(q, Vec3(1, 0, 0));
         f.y = rotate(q, Vec3(0, 1, 0));
         f.z = rotate(q, Vec3(0, 0, 1));
         f.o = x[(size_t)i] - (f.x * r.x + f.y * r.y + f.z * r.z);
     }
+}
+
+Vec3 skinCrease(const Vec3& p) {
+    // Two folds across one another, neither along the car nor square to it. A
+    // triangle wave: straight between its creases.
+    auto fold = [&](const Vec3& k, float at) {
+        const float t = dot(p, k) + at;
+        return 4.0f * std::fabs(t - std::floor(t + 0.5f)) - 1.0f;
+    };
+    const float a = fold(Vec3(1.5f, 1.0f, 2.3f), 0.13f), b = fold(Vec3(-2.4f, 3.4f, 1.8f), 0.57f), c = fold(Vec3(3.2f, -1.8f, -4.2f), 0.31f);
+    return Vec3(0.55f * a + 0.45f * c, 0.6f * b + 0.4f * a, 0.55f * c - 0.45f * b);
 }
 
 std::vector<int> skinNodes(const SoftBody& b, const std::vector<int>& groups) {
