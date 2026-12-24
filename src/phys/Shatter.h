@@ -36,7 +36,7 @@ struct Shard {
     std::vector<Vec3> outline;              // pane and board pieces: the front face, a closed loop; empty for a chunk
     float volume = 0.0f;                    // m^3
     float area = 0.0f;                      // m^2 of its front face; 0 for a chunk
-    bool  small = false;                    // a crumb or a sliver: not worth keeping for long
+    bool  tiny = false;                     // a crumb or a sliver: not worth keeping for long
 };
 
 struct ShatterBlow {

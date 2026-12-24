@@ -94,12 +94,16 @@ struct World {
         b.friction = 0.5f;
         b.rolling = 0.02f;
         rigidSetMass(b, mass);
-        return pw.rigids().addBody(b);
+        balls.push_back(pw.rigids().addBody(b));
+        return balls.back();
     }
+    std::vector<int> balls;         // thrown at things: how far they roll is not ours
     const RigidBody& body(int i) const { return pw.rigids().body(i); }
     float carSpeed() const { return length(body(car.body).v); }
     void step() {
+        const float had = watch ? energy() : 0.0f;
         pw.stepOnce();
+        if (watch) gain = std::max(gain, energy() - had);
         worst = std::max(worst, bw.stats().ms);
         spent += bw.stats().ms;
         ++steps;
@@ -113,6 +117,7 @@ struct World {
     int awake(bool car_ = false) const {
         int n = 0;
         for (int i = 0; i < pw.rigids().bodyCount(); ++i) n += body(i).alive && body(i).awake && (car_ || i != car.body);
+        for (int i : balls) n -= body(i).alive && body(i).awake;
         return n;
     }
     // How far the lowest corner of anything loose is under the ground, m.
@@ -131,6 +136,35 @@ struct World {
                 propShapeBox(s, c, q, h);
                 for (int k = 0; k < 8; ++k) at(c + rotate(q, Vec3(k & 1 ? h.x : -h.x, k & 2 ? h.y : -h.y, k & 4 ? h.z : -h.z)));
             }
+        });
+        return d;
+    }
+    // All the energy there is, with the height of what stands, J: no step may
+    // add to it.
+    float energy() const {
+        const RigidSet& rs = pw.rigids();
+        double e = 0.0;
+        for (int i = 0; i < rs.bodyCount(); ++i) {
+            const RigidBody& b = rs.body(i);
+            if (!b.alive || b.invMass <= 0.0f) continue;
+            const Vec3 l = rotate(conjugate(b.q), b.w);
+            e += 0.5f * b.mass() * lengthSq(b.v) + b.mass() * 9.81f * b.x.y + 0.5f * (l.x * l.x / b.invI.x + l.y * l.y / b.invI.y + l.z * l.z / b.invI.z);
+        }
+        bw.each([&](const BreakView& v) {
+            if (v.loose || (!v.shard && !v.whole)) return;
+            const auto m = v.shard ? shardMass(*v.shard, physMaterial(v.mat).density) : pieceMass(*v.whole);
+            e += m.mass * 9.81f * (v.pos + rotate(v.rot, m.com)).y;
+        });
+        return (float)e;
+    }
+    bool  watch = false;            // energy each step: slow
+    float gain = 0.0f;              // the most a step added, J
+    // How far the farthest loose piece has got from a spot, m.
+    float farthest(const Vec3& from = Vec3()) const {
+        float d = 0.0f;
+        bw.each([&](const BreakView& v) {
+            if (!v.loose || (!v.shard && !v.whole)) return;
+            d = std::max(d, length(v.pos + rotate(v.rot, v.shard ? shardMass(*v.shard, 1.0f).com : pieceMass(*v.whole).com) - from));
         });
         return d;
     }

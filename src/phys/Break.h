@@ -195,7 +195,7 @@ private:
         Quat    q = Quat::identity();
         Vec3    lo, hi;                     // bounds, prop axes
         bool    one = false;                // it is one box, so it can snap or shatter
-        bool    small = false, cracked = false, laminated = false;
+        bool    tiny = false, cracked = false, laminated = false;
         int     shard = -1;                 // index into Built::shards
         int     web = -1;                   // index into Built::webs
         float   left = 1.0f;                // of its strength, after blows it held
@@ -259,7 +259,7 @@ private:
         Quat  axes = Quat::identity();      // principal, prop axes
         Vec3  I;
         bool  whole = false;                // every piece in place: it collides with the def's shell
-        bool  breakable = false, small = false, foreign = false;
+        bool  breakable = false, tiny = false, foreign = false;
         // Its bodies, and where each one's axes are in the prop's.
         std::vector<int>  bodies;
         std::vector<Vec3> bc;
@@ -268,6 +268,7 @@ private:
         Quat  R = Quat::identity();
         float awakeFor = 0.0f, lying = 0.0f, fade = -1.0f;
         int   quiet = 0;                    // looks in a row its heap was at rest
+        bool  laid = false;                 // asleep, and seen to be out of the ground
         Vec3  lo, hi;                       // bounds, prop axes
         float reach = 0.0f;                 // from the centre of mass to its farthest corner
         float least = 0.0f;                 // J: nothing in it gives for less
@@ -319,6 +320,7 @@ private:
         double C = 0.0;                     // how far it gives, for a load of 1
         size_t given = 0;                   // of m_loads: not from bonds
         int   root = -1;
+        int   first = 0;                    // the node of the piece it lands on
     };
 
     int  find(uint32_t id) const;
@@ -355,6 +357,7 @@ private:
     void regroup(int ti, int li);                       // after bonds gave: who is still joined to whom
     void hang(int ti);                                  // joints for what hangs
     void splitGroups();
+    void lay(int li);
     void settleDown();
     void dropHinges(int ti, int li);
 
@@ -373,7 +376,7 @@ private:
         return (j.own ? j.w->pieces[(size_t)p].lump : j.g.lump) == j.g.lump && !m_off[(size_t)p];
     }
     void listBonds(const Built& w);
-    void pickNodes(const Job& j);
+    void pickNodes(Job& j);
     void addLoad(int node, const Vec3& at, const Vec3& f, const Vec3& m);
     void loadNodes(Job& j, float dt);
     static float strain(const Bond& b, const NetForce& f, bool& bends, float& need);

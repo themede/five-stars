@@ -76,7 +76,7 @@ static void testHousekeeping() {
         w.run(5.0f);
         auto kinds = [&](int& small, int& big) {
             small = big = 0;
-            w.bw.each([&](const BreakView& v) { if (v.loose) (v.shard && v.shard->small ? small : big)++; });
+            w.bw.each([&](const BreakView& v) { if (v.loose) (v.shard && v.shard->tiny ? small : big)++; });
         };
         int s0, b0, s1, b1;
         kinds(s0, b0);

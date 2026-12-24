@@ -21,9 +21,24 @@ static void check(bool ok, const char* what, double got) {
 
 // The car at a thing 3 m away, then it brakes. Speed lost by the time it is
 // through, as a share.
-static float drive(World& w, float speed, const Vec3& dir, const Vec3& to, float after = 0.45f) {
+static float drive(World& w, float speed, const Vec3& dir, const Vec3& to, float after = 0.45f);
+// The same six times, a hand's breadth apart: which board splits is chance.
+static void lose(const char* prop, float speed, const Vec3& dir) {
+    float mean = 0.0f, most = 0.0f;
+    for (int k = 0; k < 6; ++k) {
+        World w;
+        w.add(prop);
+        const float l = drive(w, speed, dir, Vec3(0.08f * ((float)k - 2.5f), 0, 0));
+        mean += l / 6.0f;
+        most = std::max(most, l);
+    }
+    check(mean > 0.05f && mean < 0.20f, "speed lost, share, mean of six", mean);
+    check(most < 0.20f, "                   the most of the six", most);
+}
+static float drive(World& w, float speed, const Vec3& dir, const Vec3& to, float after) {
     w.addCar(to - dir * 5.2f, dir, speed);
     const float coast = 0.012f * 9.81f * (3.15f / speed + after);
+    w.watch = true;
     w.run(3.15f / speed + after);
     const float lost = (speed - coast - w.carSpeed()) / speed;
     w.car.brake = true;
@@ -33,6 +48,8 @@ static void settle(World& w, const char* what, float mass) {
     w.run(10.0f);
     check(w.awake(true) == 0, "all asleep ten seconds on, still awake", w.awake(true));
     check(w.under() < 0.02f, "nothing under the ground, m", w.under());
+    check(w.gain < 5.0f, "no step adds energy, the most, J", w.gain);
+    check(w.farthest() < 40.0f, "nothing flung off, the farthest at, m", w.farthest());
     check(std::fabs(w.mass() / mass - 1.0f) < 0.01f, "no wood lost, share of the weight", w.mass() / mass);
     w.tell(what);
 }
@@ -43,8 +60,8 @@ static void testFence() {
         World w;
         const uint32_t id = w.add("fence_bay");
         const float m = w.mass();
-        const float lost = drive(w, 8.33f, Vec3(0, 0, -side), Vec3());
-        check(lost > 0.05f && lost < 0.20f, "speed lost, share", lost);
+        drive(w, 8.33f, Vec3(0, 0, -side), Vec3());
+        lose("fence_bay", 8.33f, Vec3(0, 0, -side));
         check(w.bw.broken(id), "it broke", w.bw.broken(id));
         check(w.bw.looseCount() >= 12, "loose boards, rails and splinters", w.bw.looseCount());
         settle(w, "fence", m);

@@ -160,7 +160,7 @@ static void testWood() {
         for (const Shard& h : o.shards) {
             Vec3 lo(1e9f), hi(-1e9f);
             for (const Vec3& c : h.corners) { lo = minV(lo, c); hi = maxV(hi, c); }
-            if (h.small) { ++sliv; thin = std::min(thin, (hi.y - lo.y) / (hi.x - lo.x)); continue; }
+            if (h.tiny) { ++sliv; thin = std::min(thin, (hi.y - lo.y) / (hi.x - lo.x)); continue; }
             ++whole;
             // the torn end, whichever it is
             const float e = lo.y > -0.87f ? lo.y : hi.y;

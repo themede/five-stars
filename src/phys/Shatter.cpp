@@ -98,7 +98,7 @@ void plate(const Frame& f, Loop p, std::vector<Shard>& out, bool small) {
     }
     s.area = area;
     s.volume = area * 2.0f * f.h[2];
-    s.small = small;
+    s.tiny = small;
     out.push_back(std::move(s));
 }
 
@@ -359,7 +359,7 @@ void blockCrumble(const Vec3& half, PhysMat mat, const ShatterBlow& b, Shattered
         }
         k.volume = shardMass(k, 1.0f).mass;
         if (k.volume < 1.0e-9f) continue;
-        k.small = k.volume < 4.0e-4f;
+        k.tiny = k.volume < 4.0e-4f;
         out.shards.push_back(std::move(k));
     }
     out.newSurface = section * std::sqrt((float)n) * 1.5f * (least > 0.0f ? 1.0f : 0.0f);
