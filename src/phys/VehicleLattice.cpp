@@ -983,9 +983,14 @@ void Generator::keepApart() {
             for (int e : nodes[engine]) {
                 if (at(e).y < d.toBody(d.parts[engine].center).y) continue;
                 // Every bay of the floor that goes over it, for it may slide along.
-                for (size_t k = 0; k + 1 < R.size(); ++k)
-                    if (std::min(at(R[k].n[hFC]).y, at(R[k + 1].n[hFC]).y) > at(e).y + 0.02f)
-                        keepOff(e, R[k].n[hFC], R[k + 1].n[hFC], R[k].n[at(e).x < 0.0f ? hML : hMR], 0.02f, g);
+                // The tunnel is flat across; the plane at hand rises to the side.
+                for (size_t k = 0; k + 1 < R.size(); ++k) {
+                    if (std::min(at(R[k].n[hFC]).y, at(R[k + 1].n[hFC]).y) < at(e).y + 0.02f) continue;
+                    const int side = R[k].n[at(e).x < 0.0f ? hML : hMR];
+                    const Vec3 up = at(side) - at(R[k].n[hFC]);
+                    const float slope = up.y / std::max(std::fabs(up.x), 0.1f);
+                    keepOff(e, R[k].n[hFC], R[k + 1].n[hFC], side, (0.02f + slope * std::fabs(at(e).x - at(R[k].n[hFC]).x)) / std::sqrt(1.0f + slope * slope), g);
+                }
             }
         }
         // A bar pushed back meets the rails' ends with its brackets, and they
@@ -1013,6 +1018,20 @@ void Generator::keepApart() {
             const ShellRing& r = rear ? shells[i].back() : shells[i].front();
             for (int s : { hIL, hFC, hIR }) off(r.n[s], 0.10f);
         }
+    }
+    // An axle comes up against its frame once its springs are through: without
+    // a stop a truck's nose came down 24 cm over its front axle in a crash.
+    for (size_t i = 1; i < d.parts.size(); ++i) {
+        const PartDef& p = d.parts[i];
+        if (p.kind != PartKind::Axle || frames[(size_t)p.parent].empty()) continue;
+        const std::vector<FrameRing>& over = frames[(size_t)p.parent];
+        const std::vector<int>& E = nodes[i];
+        size_t k = 0;
+        for (size_t q = 1; q < over.size(); ++q) if (std::fabs(over[q].z - at(E[2]).z) < std::fabs(over[k].z - at(E[2]).z)) k = q;
+        const float room = at(over[k].n[0]).y - at(E[2]).y;
+        if (room < 0.03f) continue;            // beside the rails, not under them
+        keepOff(over[k].n[0], E[2], E[3], E[6], 0.4f * room, lat.groupOfPart[i]);
+        keepOff(over[k].n[1], E[3], E[2], E[7], 0.4f * room, lat.groupOfPart[i]);
     }
     // Shells one behind the other: a box that breaks its bolts runs into the cab.
     for (size_t i = 1; i < d.parts.size(); ++i)
