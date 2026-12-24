@@ -47,5 +47,13 @@ inline constexpr Tile cloth    {"wool",      .096f, 512};
 inline constexpr Tile denim    {"denim",     .080f, 512};
 inline constexpr Tile leather  {"leather",   .080f, 512};
 inline constexpr Tile hair     {"hair",      .060f, 512};
+inline constexpr Tile greyPlanks    {"grey_planks",    1.60f, 2048};
+inline constexpr Tile paintedPlanks {"painted_planks", 1.60f, 2048};
+inline constexpr Tile walnut   {"walnut",   1.60f, 2048};
+inline constexpr Tile jersey   {"jersey",    .036f, 512};
+inline constexpr Tile canvas   {"canvas",    .080f, 512};
+inline constexpr Tile tweed    {"tweed",     .096f, 512};
+inline constexpr Tile corduroy {"corduroy",  .080f, 512};
+inline constexpr Tile suede    {"suede",     .080f, 512};
 // ---- end of organic
 } // namespace pm::tiles

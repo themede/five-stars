@@ -86,6 +86,19 @@ int main() {
     check(roundTrip(files.albedo, maps.color) && roundTrip(files.normal, maps.normal) &&
           roundTrip(files.roughness, maps.roughness) && roundTrip(files.occlusion, maps.occlusion),
           "all exported PNG channels decode byte for byte");
+    // Metalness is written only by a material that has some, and taken away again.
+    TileRecipe steel = recipe;
+    steel.build = [](int n, int seed) {
+        Swatch sw = wave(n, seed);
+        for (int i = 0; i < n; ++i) sw.lv.front().m[i] = 1;
+        return sw;
+    };
+    SurfaceMaps shiny;
+    check(maps.metallic.w == 0 && bakeTile(steel, 128, 1, other, error) && other.metallic.px[5] == 255 &&
+          other.metallic.px[128*9] == 0 && other.write(dir) && findSurfaceMaps(dir, shiny, error) &&
+          roundTrip(shiny.metallic, other.metallic), "metalness reaches the engine");
+    check(maps.write(dir) && findSurfaceMaps(dir, shiny = {}, error) && shiny.metallic.empty(),
+          "a material without metal leaves no metalness map");
     for (const auto& path : {files.albedo, files.normal, files.roughness, files.occlusion})
         if (!path.empty()) std::remove(path.c_str());
     _rmdir(dir.c_str());

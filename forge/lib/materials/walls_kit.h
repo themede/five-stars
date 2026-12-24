@@ -6,7 +6,7 @@
 //
 // Conventions: (u,v) is 0..1 over the tile and +v is UP on the wall, so water
 // runs towards smaller v. Heights and distances are metres. Colours are sRGB.
-// Pixel::k carries metalness.
+// Pixel::m is metalness.
 #pragma once
 #include "common.h"
 
@@ -154,6 +154,8 @@ struct Finish {
     float fine = .003f, wide = .02f;    // the two neighbourhoods of Near
     float reach = 0;                    // how far drips run, metres; 0 means none
     Vec3 mean = Vec3(0,0,0);            // the tile's mean colour, sRGB; zero leaves it as painted
+    float even = 0;                     // 0..1: how much of the brightness wider than `patch` is taken out,
+    float patch = .24f;                 //   since a light or a dark area is what gives the repeat away
 };
 // M is made once per bake from (Tile, size, seed) and has
 //   void shape(float u, float v, Body&) const;
@@ -177,9 +179,17 @@ template<class M> TileRecipe built(Tile spec, Finish f) {
             const size_t o = (size_t)y*size + x; const Body& b = body[o]; Near around;
             around.edge = b.h - fine.at(x,y); around.relief = b.h - wide.at(x,y); if (f.reach > 0) around.run = drips.at(x,y);
             Pixel p; p.h = b.h; mat.dress((x+.5f)/size, (y+.5f)/size, b, around, p);
-            out.c[o] = p.c; out.h[o] = p.h; out.r[o] = clampf(p.r, .02f, 1.f); out.k[o] = saturate(p.k);
+            out.c[o] = p.c; out.h[o] = p.h; out.r[o] = clampf(p.r, .02f, 1.f); out.k[o] = 0; out.m[o] = saturate(p.m);
             rows[(size_t)y] = rows[(size_t)y] + Vec3(saturate(p.c.x), saturate(p.c.y), saturate(p.c.z));
         } });
+        if (f.even > 0) {
+            Plane tone(size); forge::parallelFor(size, [&](int y) { for (int x = 0; x < size; ++x) { const Vec3& c = out.c[(size_t)y*size + x]; tone.at(x,y) = .3f*c.x + .6f*c.y + .1f*c.z; } });
+            const Plane area = blurred(tone, std::max(1, (int)std::lround(f.patch/tx)));
+            double sum = 0; for (float q : area.v) sum += q; const float whole = (float)(sum/area.v.size());
+            std::fill(rows.begin(), rows.end(), Vec3(0,0,0));
+            forge::parallelFor(size, [&](int y) { for (int x = 0; x < size; ++x) { Vec3& c = out.c[(size_t)y*size + x]; c = c*lerpf(1.f, whole/std::max(area.at(x,y),.02f), f.even);
+                rows[(size_t)y] = rows[(size_t)y] + Vec3(saturate(c.x), saturate(c.y), saturate(c.z)); } });
+        }
         if (f.mean.x > 0) {
             Vec3 m(0,0,0); for (const Vec3& r : rows) m = m + r*(1.f/((float)size*size));
             const Vec3 gain(f.mean.x/std::max(m.x,.01f), f.mean.y/std::max(m.y,.01f), f.mean.z/std::max(m.z,.01f));

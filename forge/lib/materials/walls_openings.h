@@ -129,7 +129,7 @@ struct Shopfront {
         const float dirt = saturate(.60f*splash + .55f*edge + .10f*wipe + .20f*hand);
         Vec3 g = lerp(Vec3(.122f,.172f,.205f), Vec3(.285f,.398f,.490f), sst(-.1f,1.1f,v));
         g = lerp(g, Vec3(.40f,.455f,.475f), .42f*dirt)*(.72f + .28f*sst(.0485f,.075f,e));
-        p.c = lerp(c, g, glass); p.k = metal;
+        p.c = lerp(c, g, glass); p.m = metal;
         p.r = lerpf(lerpf(.86f, .585f + .05f*brushed + .12f*low + .06f*scuff, metal), .072f + .070f*dirt, glass);
     }
 };
@@ -226,8 +226,8 @@ struct FrontDoor {
             c = lerp(Vec3(.835f,.660f,.375f), Vec3(.430f,.320f,.185f), tarnish)*(1 + .07f*hair);
             if (a.brass > 0 && a.slot < 0 && a.knob > .032f) c = Vec3(.05f,.04f,.03f);
             if (a.plate > 0) c = lerp(c, Vec3(.86f,.72f,.46f), .7f*cut);
-            p.k = 1; p.r = .27f + .30f*tarnish + .04f*hair + .1f*cut;
-            if (a.brass > 0 && a.slot < 0 && a.knob > .032f) { p.k = 0; p.r = .9f; }
+            p.m = 1; p.r = .27f + .30f*tarnish + .04f*hair + .1f*cut;
+            if (a.brass > 0 && a.slot < 0 && a.knob > .032f) { p.m = 0; p.r = .9f; }
         }
         p.c = c;
     }
