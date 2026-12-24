@@ -102,7 +102,10 @@ public:
     void torn(const SoftBody& b, const std::vector<int>* home = nullptr);
     // They are whole again: every node turned as it was built.
     void mended(const SoftBody& b);
-    void pose(const std::vector<Vec3>& x);
+    // `live`: one of a run of them, a frame apart. What a frame cannot see it
+    // may leave to the next: half of what has hardly moved, and all but the
+    // worst of the panels that want more vertices.
+    void pose(const std::vector<Vec3>& x, bool live = false);
     // Where a wheel is, car space, turned and rolled (WheelState::rot turns
     // both sides alike; the slot's half turn on the left is added here). Until
     // this is called the wheel follows its hub's nodes.
@@ -153,6 +156,9 @@ public:
     void upload(Renderer& gfx);           // what has changed since the last time
     void draw(Renderer& gfx, const Mat4& carToWorld, const Vec3& tint, bool shadow) const;
     void release();
+    // Panes to be seen through: queued for Renderer::flushGlass(), which the
+    // caller's frame has to have. Without it they are dark, for whoever has none.
+    bool clearGlass = false;
 
 private:
     struct Place {                        // of a slot
@@ -177,7 +183,7 @@ private:
     void wear(ShellPiece& p) const;
     Mat4 byHand(int slot) const;
     bool sheet(const ShellPiece& p) const;
-    void fold();                          // finer where it is being crumpled
+    void fold(int most);                          // finer where it is being crumpled
     float bentOf(int slot) const;
     void findUnder(ShellPiece& p) const;
     void keepUnder();                     // nothing inside comes out through the bonnet or the nose
