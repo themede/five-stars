@@ -61,6 +61,7 @@ h1 { font: 700 clamp(30px, 4.2vw, 50px)/1.08 "Unbounded Variable", sans-serif; m
 .choice input { position: absolute; opacity: 0; pointer-events: none; }
 .choice span { display: block; padding: 5px 13px; border-radius: 7px; color: var(--dim); transition: background .15s, color .15s; white-space: nowrap; }
 .choice label:hover span { color: var(--ink); }
+.choice[aria-disabled="true"] { opacity: .45; pointer-events: none; }
 .choice input:checked + span { background: var(--gold); color: var(--on-gold); font-weight: 550; }
 .choice input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 1px; }
 

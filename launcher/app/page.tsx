@@ -208,6 +208,9 @@ export default function Launcher() {
           <Row label="Качество" hint={{ low: "Без отражений и мягких теней: для слабых видеокарт", medium: "Мягкие тени в углах и свечение", high: "Отражения на мокром асфальте и смаз движения", ultra: "Всё сразу, с тенями от каждой лампы" }[settings.quality]}>
             <Choice label="Качество" value={settings.quality} onChange={(quality) => change({ quality })} options={[["low", "Низкое"], ["medium", "Среднее"], ["high", "Высокое"], ["ultra", "Ультра"]]} />
           </Row>
+          <Row label="Трассировка лучей RTX" hint={!snap.rayTracing ? "Недоступно: видеокарта или драйвер не умеют лучи" : { off: "Тени и отражения рисуются обычным способом", low: "Настоящие тени и отражения, видно и то, что за кадром", high: "Ещё затенение углов и отражённый свет: для мощных видеокарт" }[settings.rays]}>
+            <Choice label="Трассировка лучей RTX" value={snap.rayTracing ? settings.rays : "off"} disabled={!snap.rayTracing} onChange={(rays) => change({ rays })} options={[["off", "Выкл."], ["low", "Низкая"], ["high", "Высокая"]]} />
+          </Row>
           <Row label="Сглаживание краёв" hint="MSAA, сильно нагружает видеокарту"><Choice label="Сглаживание краёв" value={settings.msaa} onChange={(msaa) => change({ msaa })} options={[[1, "Выкл."], [2, "2×"], [4, "4×"]]} /></Row>
 
           <h2>Звук и игрок</h2>

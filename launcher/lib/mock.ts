@@ -12,7 +12,7 @@ export function mock(): Api {
   };
   let installed: Release | null = state === "ready" ? release : state === "update" ? { ...release, version: "0.1.0" } : null;
   let settings: Settings = {
-    fullscreen: true, width: 1920, height: 1080, quality: "high", msaa: 4, vsync: true, volume: 100, nick: "",
+    fullscreen: true, width: 1920, height: 1080, quality: "high", rays: "off", msaa: 4, vsync: true, volume: 100, nick: "",
     character: "man", district: "times", time: "day", weather: "auto", resume: false, online: "solo", address: "",
     minimize: true, source: "https://example.com/manifest.json", installDir: "", customExe: "",
   };
@@ -22,7 +22,7 @@ export function mock(): Api {
     snapshot: async () => ({
       settings, installed, customOk: settings.customExe !== "", running: false, hasSave: state !== "none",
       gameDir: "C:\\Games\\Five Stars", userDir: "C:\\Games\\player",
-      resolutions: [[2560, 1440], [1920, 1080], [1600, 900], [1280, 720]], launcher: "dev",
+      resolutions: [[2560, 1440], [1920, 1080], [1600, 900], [1280, 720]], rayTracing: state !== "none", launcher: "dev",
     }),
     save: async (s) => (settings = s),
     check: async () => {

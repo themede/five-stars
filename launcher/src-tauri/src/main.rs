@@ -71,6 +71,7 @@ struct Snapshot {
     game_dir: String,
     user_dir: String,
     resolutions: Vec<(u32, u32)>,
+    ray_tracing: bool,
     launcher: &'static str,
 }
 
@@ -85,6 +86,7 @@ fn snapshot(app: State<App>) -> Snapshot {
         game_dir: app.game_dir().display().to_string(),
         user_dir: app.user_dir().display().to_string(),
         resolutions: system::resolutions(),
+        ray_tracing: system::ray_tracing(),
         launcher: env!("CARGO_PKG_VERSION"),
         settings,
     }

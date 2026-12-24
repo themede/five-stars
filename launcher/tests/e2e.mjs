@@ -41,7 +41,7 @@ const server = createServer((q, a) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 writeFileSync(path.join(home, "settings.json"), JSON.stringify({
   source: `http://127.0.0.1:${server.address().port}/manifest.json`,
-  fullscreen: false, width: 1280, height: 720, quality: "medium", minimize: false, volume: 0,
+  fullscreen: false, width: 1280, height: 720, quality: "medium", rays: "low", minimize: false, volume: 0,
 }));
 
 const port = 9333;
@@ -119,7 +119,7 @@ try {
   for (let i = 0; i < 20 && !game; i++) { game = gamePid(); if (!game) await sleep(300); }
   check(!!game, "the game's process is there");
   console.log("        " + game?.line);
-  check(/-res 1280x720 -quality medium -msaa 4 -volume 0 -man -times/.test(game?.line ?? ""), "started with the chosen settings");
+  check(/-res 1280x720 -quality medium -msaa 4 -rt low -volume 0 -man -times/.test(game?.line ?? ""), "started with the chosen settings");
   await sleep(6000);
   check(gamePid()?.pid === game?.pid, "and still running six seconds later");
   if (game) execFileSync("taskkill", ["/PID", game.pid]);     // asks it to close, as the cross does

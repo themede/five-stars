@@ -12,6 +12,8 @@ pub struct Settings {
     pub width: u32,
     pub height: u32,
     pub quality: String,
+    /// Ray tracing: off, low or high.
+    pub rays: String,
     pub msaa: u32,
     pub vsync: bool,
     pub volume: u32,
@@ -42,6 +44,7 @@ impl Default for Settings {
             width: 1920,
             height: 1080,
             quality: "high".into(),
+            rays: "off".into(),
             msaa: 4,
             vsync: true,
             volume: 100,
@@ -85,6 +88,7 @@ impl Settings {
     /// edited by hand and the values end up on a command line.
     pub fn sanitized(mut self) -> Self {
         one_of(&mut self.quality, &["high", "low", "medium", "ultra"]);
+        one_of(&mut self.rays, &["off", "low", "high"]);
         one_of(&mut self.character, &["man", "woman"]);
         one_of(&mut self.district, &["times", "village"]);
         one_of(&mut self.time, &["day", "night"]);
@@ -119,6 +123,10 @@ impl Settings {
             push(&["-res", &format!("{}x{}", self.width, self.height)]);
         }
         push(&["-quality", &self.quality, "-msaa", &self.msaa.to_string()]);
+        // No picture preset turns rays on, so off needs no saying.
+        if self.rays != "off" {
+            push(&["-rt", &self.rays]);
+        }
         push(&["-volume", &self.volume.to_string()]);
         if !self.vsync {
             push(&["-novsync"]);
@@ -188,6 +196,18 @@ mod tests {
         assert_eq!(s.msaa, 4);
         let a = s.args(false);
         assert!(!a.iter().any(|x| x == "-join" || x == "-host" || x == "-shot"), "{a:?}");
+    }
+
+    #[test]
+    fn rays_are_asked_for_only_when_chosen() {
+        let line = |rays: &str| Settings { rays: rays.into(), ..Default::default() }.sanitized().args(false).join(" ");
+        assert!(!line("off").contains("-rt"));
+        assert!(line("low").contains("-rt low"));
+        assert!(line("high").contains("-rt high"));
+        assert!(!line("high -shot 1").contains("-rt"));
+        // Settings written before the switch existed.
+        let old: Settings = serde_json::from_str(r#"{"quality":"low"}"#).unwrap();
+        assert_eq!(old.rays, "off");
     }
 
     #[test]
