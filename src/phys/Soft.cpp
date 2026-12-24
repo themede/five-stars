@@ -632,7 +632,17 @@ void SoftBody::solveFolds(float h) {
             // again, it holds the point where that has got to.
             const bool sliver = f.on;
             f.on = cl2 < 0.1f * lengthSq(e1) * lengthSq(e2) || cl2 < 1.0e-6f;
-            if (f.on) continue;
+            if (f.on) {
+                // Nothing says how high it stands now: it goes along with the
+                // nearest of them, or it would swing there for good.
+                const float wa = W[f.p] + W[f.a];
+                if (wa <= 0.0f) continue;
+                const Vec3 rel = DX[f.p] - DX[f.a], j = rel * (-0.2f / wa);
+                m_dampLoss += 0.5f * (1.0f - 0.8f * 0.8f) * lengthSq(rel) * invH2 / wa;
+                DX[f.p] += j * W[f.p];
+                DX[f.a] -= j * W[f.a];
+                continue;
+            }
             const float sb = dot(cross(d, e2), cr) / cl2, sc = dot(cross(e1, d), cr) / cl2, sa = 1.0f - sb - sc;
             if (std::min(sa, std::min(sb, sc)) < -1.0f) continue;
             const float ws = W[f.p] + sa * sa * W[f.a] + sb * sb * W[f.b] + sc * sc * W[f.c], sum = ws + f.compliance * invH2;
@@ -651,13 +661,13 @@ void SoftBody::solveFolds(float h) {
                 f.gap = now;
             }
             // Sheet metal does not ring.
-            const float rel = dot(DX[f.p] - DX[f.a] * sa - DX[f.b] * sb - DX[f.c] * sc, n) + ws * lam;
-            lam -= 0.05f * rel / ws;
-            m_dampLoss += 0.5f * (1.0f - 0.95f * 0.95f) * rel * rel * invH2 / ws;
-            DX[f.p] += n * (lam * W[f.p]);
-            DX[f.a] -= n * (lam * sa * W[f.a]);
-            DX[f.b] -= n * (lam * sb * W[f.b]);
-            DX[f.c] -= n * (lam * sc * W[f.c]);
+            const Vec3 rel = DX[f.p] - DX[f.a] * sa - DX[f.b] * sb - DX[f.c] * sc + n * (ws * lam);
+            const Vec3 j = n * lam - rel * (0.05f / ws);
+            m_dampLoss += 0.5f * (1.0f - 0.95f * 0.95f) * lengthSq(rel) * invH2 / ws;
+            DX[f.p] += j * W[f.p];
+            DX[f.a] -= j * (sa * W[f.a]);
+            DX[f.b] -= j * (sb * W[f.b]);
+            DX[f.c] -= j * (sc * W[f.c]);
             continue;
         }
         // The folds stacked solid: on p and on the point of the plane under it.
