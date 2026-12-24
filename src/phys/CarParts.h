@@ -197,6 +197,8 @@ private:
     void watch(CarHybrid& car, float dt);                     // glass and lamps, lattice awake
     void watchPieces(CarHybrid& car);               // glass that left with its door
     void settlePieces(float dt);
+    void dropHung(CarHybrid& car, float dt);
+    bool liesOn(const SoftBody& below, const SoftBody& piece) const;
     void breakPane(CarHybrid& car, Pane& p, const Vec3* at = nullptr);
     void breakLamp(CarHybrid& car, Lamp& l);
     void moveGlass(int item);                       // into the item's own nodes: its frame is no longer the body
@@ -226,6 +228,7 @@ private:
     std::vector<int>   m_pieceItem;       // by piece: the item that came off
     std::vector<PanelShape> m_pieceShape;
     Vec3  m_mean;                         // the car's speed over the last tenth of a second
+    std::vector<float> m_pieceHung;       // s it has gone along with the car on nothing but a hooked edge
     std::vector<float> m_pieceStill;      // s it has lain still, whoever kept waking it
     std::vector<Where> m_where;           // by node
     std::vector<int>   m_map;             // scratch for cutOut

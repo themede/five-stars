@@ -213,6 +213,7 @@ void CarParts::clearPieces() {
     m_pieceItem.clear();
     m_pieceShape.clear();
     m_pieceStill.clear();
+    m_pieceHung.clear();
     for (int& b : m_wheelBody) b = -1;
 }
 
@@ -771,6 +772,7 @@ void CarParts::leave(CarHybrid& car, Item& it, bool tell) {
     for (int n : nodes) { m_where[(size_t)n].piece = at; m_where[(size_t)n].index = m_map[(size_t)n]; }
     m_pieceShape.emplace_back();
     m_pieceStill.push_back(0.0f);
+    m_pieceHung.push_back(0.0f);
     m_map.clear();
     for (int i = 0; i < m_pieces.back()->nodeCount(); ++i) m_map.push_back(i);
     takeShape(*m_pieces.back(), m_map, m_pieceShape.back());
@@ -1326,6 +1328,45 @@ void CarParts::settlePieces(float dt) {
     }
 }
 
+// Is there the ground, or something level enough to lie on, under the middle of it?
+bool CarParts::liesOn(const SoftBody& below, const SoftBody& piece) const {
+    const Vec3 c = piece.centerOfMass() - below.origin;
+    float low = c.y;
+    for (int i = 0; i < piece.nodeCount(); ++i) low = std::min(low, piece.pos(i).y - below.origin.y - piece.radius[(size_t)i]);
+    SurfaceHit hit;
+    if (m_world->statics().raycast(piece.centerOfMass(), below.origin + Vec3(c.x, low - 0.05f, c.z), hit)) return true;
+    for (const SoftTri& t : below.tris) {
+        if (t.bits & TriGone) continue;
+        const Vec3 &p = below.x[t.a], &q = below.x[t.b], &r = below.x[t.c];
+        const Vec3 n = cross(q - p, r - p);
+        if (std::fabs(n.y) < 0.5f * length(n) || n.y == 0.0f) continue;
+        const float s = ((q.x - p.x) * (c.z - p.z) - (q.z - p.z) * (c.x - p.x)) / -n.y;
+        const float u = ((c.x - p.x) * (r.z - p.z) - (c.z - p.z) * (r.x - p.x)) / -n.y;
+        if (s < 0.0f || u < 0.0f || s + u > 1.0f) continue;
+        const float y = p.y + (q.y - p.y) * u + (r.y - p.y) * s;
+        if (y < c.y + 0.05f && y > low - 0.15f) return true;
+    }
+    return false;
+}
+
+// What has come off and hangs on the car's side by an edge that caught on
+// another is let go. On the car's roof or in the road it is let be, and so is
+// what a wall pins there.
+void CarParts::dropHung(CarHybrid& car, float dt) {
+    const float kHung = 0.2f, kAlong = 0.5f;       // s, m/s
+    for (size_t k = 0; k < m_pieces.size(); ++k) {
+        const SoftBody& s = *m_pieces[k];
+        if (!s.awake()) continue;
+        const Vec3 v = s.momentum() * (1.0f / s.mass()), at = s.centerOfMass() - car.car.position();
+        const Vec3 along = car.car.velocity() + cross(car.car.angularVel(), at);
+        const bool hung = s.touching() > 0 && s.contactCount() == s.touching() && lengthSq(v - along) < sq(kAlong) && !liesOn(car.body, s);
+        m_pieceHung[k] = hung ? m_pieceHung[k] + dt : 0.0f;
+        if (m_pieceHung[k] < kHung) continue;
+        m_pieceHung[k] = 0.0f;
+        m_world->skins().unhook(&car.body, &s);
+    }
+}
+
 void CarParts::afterStep(CarHybrid& car, float dt) {
     const SoftBody& b = car.body;
     if (car.latticeAwake()) {
@@ -1425,6 +1466,7 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
     }
     if (!m_pieces.empty()) {
         watchPieces(car);
+        dropHung(car, dt);
         settlePieces(dt);
     }
 }
@@ -1553,6 +1595,7 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         s.beamsChanged();
         m_pieceShape.emplace_back();
         m_pieceStill.push_back(0.0f);
+        m_pieceHung.push_back(0.0f);
         m_pieceShape.back().at.resize((size_t)n);
         for (int i = 0; i < n; ++i) m_pieceShape.back().at[(size_t)m_map[(size_t)nodes[(size_t)i]]] = shaped[(size_t)i];
         m_map.clear();
