@@ -504,9 +504,10 @@ static bool hasTyre(const SoftBody& b, int node) {
 }
 
 // A seam inside a flat stretch of the skin, a panel's diagonal say, bent by less
-// than ten degrees. Another seam cannot be hard against it without a node of
-// one being first against a face of the other, and half the seams of a car are
-// these. A free rim or a bar can: it lies across the panel, its ends beyond.
+// than ten degrees. Two of these cannot be hard against each other without a node
+// of one being first against a face of the other, and half the seams of a car are
+// these. A crease or a free rim can: the lower edge of a truck's box went through
+// a windscreen across its diagonal.
 static inline bool flat(const SoftBody& b, const SoftEdge& e) {
     if (e.l == e.r) return false;
     const Vec3 &p = b.x[e.a], d = b.x[e.b] - p;
@@ -1038,7 +1039,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
         if (ea.beam >= 0 && a.beams[(size_t)ea.beam].broken) continue;
         Box e = edgeBox(0, ea);
         if (apart(e.lo, e.hi, rlo, rhi)) continue;
-        const bool seam = ea.l != ea.r, even = flat(a, ea);
+        const bool even = flat(a, ea);
         e.lo -= pad;
         e.hi += pad;
         const Vec3 a0 = a.x[ea.a], a1 = a.x[ea.b];
@@ -1047,7 +1048,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
             if (apart(e.lo, e.hi, P.edgeBoxB[n].lo, P.edgeBoxB[n].hi)) continue;
             const uint16_t j = P.edgesB[n];
             const SoftEdge& eb = P.b->edges[j];
-            if ((even && eb.l != eb.r) || (seam && P.flatB[n])) continue;
+            if (even && P.flatB[n]) continue;
             const Vec3 b0 = P.b->x[eb.a] + off[1], b1 = P.b->x[eb.b] + off[1];
             Vec3 c1, c2;
             segSeg(a0, a1, b0, b1, c1, c2);

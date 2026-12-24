@@ -10,10 +10,14 @@
 //    tail                  nose at 50 km/h into the tail of a standing car
 //    post     posttop      60 km/h into a 15 cm post
 //    postoff               the same, the post on one rail
+//    truckhead  truckside  a hatchback head on into a box truck; the truck into its doors
+//    truckbar   bustail    the car under the truck's rear bar; a bus into the car's tail
+//    boxoff                a truck at 30 km/h whose box has come off its rails
 // =============================================================================
 #include "../veh_contact.h"
 
 struct ContactView {
+    std::vector<std::unique_ptr<CarParts>> parts;      // of each; outlives the cars
     std::vector<std::unique_ptr<CarHybrid>> cars;
     DynMesh skins;
     GpuMesh tyre;
@@ -60,9 +64,19 @@ static void contactShow(Scene& sc, const std::shared_ptr<ContactView>& cv) {
     sc.gfxFrame = [cv](Scene& s, Renderer& gfx) {
         const Vec3 paint[4] = { Vec3(0.62f, 0.10f, 0.08f), Vec3(0.10f, 0.28f, 0.60f), Vec3(0.75f, 0.70f, 0.20f), Vec3(0.2f, 0.5f, 0.25f) };
         std::vector<SoftBody*> bodies;
-        for (auto& c : cv->cars) bodies.push_back(&c->body);
+        std::vector<size_t> whose;
+        for (size_t c = 0; c < cv->cars.size(); ++c) {
+            bodies.push_back(&cv->cars[c]->body);
+            whose.push_back(c);
+            for (int p = 0; p < (int)cv->cars[c]->def.parts.size(); ++p) {
+                SoftBody* piece = const_cast<SoftBody*>(cv->parts[c]->piece(p));
+                if (!piece || std::find(bodies.begin(), bodies.end(), piece) != bodies.end()) continue;
+                bodies.push_back(piece);
+                whose.push_back(c);
+            }
+        }
         buildSoftMesh(bodies, s.rodThick, false, cv->vs, cv->is);
-        if (s.skin) for (size_t i = 0; i < bodies.size(); ++i) contactSkin(*bodies[i], paint[i % 4], cv->vs, cv->is);
+        if (s.skin) for (size_t i = 0; i < bodies.size(); ++i) contactSkin(*bodies[i], paint[whose[i] % 4], cv->vs, cv->is);
         cv->skins.upload(gfx, cv->vs, cv->is);
     };
     sc.gfxDraw = [cv](Scene&, Renderer& gfx, bool shadow) {
@@ -97,7 +111,13 @@ static bool viewContact(const std::string& name, Scene& sc) {
     const std::string what = top ? name.substr(0, name.size() - 3) : name;
     auto cv = std::make_shared<ContactView>();
     sc.world.setGround(0.0f);
-    auto car = [&](const Vec3& at, float yaw, float kmh) { cv->cars.push_back(rolling(sc.pw, CarKind::Hatchback, at, yaw, kmh)); };
+    auto fit = [&](std::unique_ptr<CarHybrid> c) {
+        cv->parts.push_back(std::make_unique<CarParts>());
+        c->addSystem(cv->parts.back().get());
+        cv->cars.push_back(std::move(c));
+    };
+    auto car = [&](const Vec3& at, float yaw, float kmh) { fit(rolling(sc.pw, CarKind::Hatchback, at, yaw, kmh)); };
+    auto named = [&](const char* n, const Vec3& at, float yaw, float kmh) { fit(rolling(sc.pw, vehicleDef(n), at, yaw, kmh)); };
     auto go = [&]() { sc.world.build(); sc.pw.init(&sc.world, 0); };
     // Set off so that they meet about 0.1 s in.
     const float half = 2.16f, v50 = 50.0f / 3.6f, v60 = 60.0f / 3.6f;
@@ -128,6 +148,37 @@ static bool viewContact(const std::string& name, Scene& sc) {
         car(Vec3(0, 0, -(half + v60 * meet)), 0.0f, 60.5f);
         sc.focus = Vec3(0.0f, 0.5f, -0.8f);
         sc.camDist = 3.4f; sc.camHeight = 1.6f; sc.camAng = 0.75f;
+    } else if (what == "truckhead" || what == "truckside" || what == "truckbar" || what == "bustail") {
+        const char* big = what == "bustail" ? "bus" : "box_truck";
+        Vec3 clo, chi, blo, bhi;
+        reach("hatch", clo, chi);
+        reach(big, blo, bhi);
+        go();
+        sc.camDist = 8.5f; sc.camHeight = 2.8f; sc.camAng = 0.5f * PI + 0.55f;
+        if (what == "truckhead") {
+            named("hatch", Vec3(0, 0, -chi.z - v50 * meet), 0.0f, 50.5f);
+            named(big, Vec3(0, 0, bhi.z + v50 * meet), PI, 50.5f);
+            sc.focus = Vec3(0, 1.0f, 0.5f);
+        } else if (what == "truckside") {
+            named(big, Vec3(clo.x - bhi.z - v50 * meet, 0, 0), 0.5f * PI, 50.5f);
+            named("hatch", Vec3(), 0.0f, 0.0f);
+            sc.focus = Vec3(0, 1.0f, 0); sc.camAng = -2.4f;
+        } else if (what == "truckbar") {
+            named("hatch", Vec3(0, 0, blo.z - chi.z - 56.0f / 3.6f * meet), 0.0f, 56.5f);
+            named(big, Vec3(), 0.0f, 0.0f);
+            sc.focus = Vec3(0, 1.0f, blo.z);
+        } else {
+            named(big, Vec3(0, 0, clo.z - bhi.z - v50 * meet), 0.0f, 50.5f);
+            named("hatch", Vec3(), 0.0f, 0.0f);
+            sc.focus = Vec3(0, 1.0f, clo.z);
+        }
+    } else if (what == "boxoff") {
+        go();
+        named("box_truck", Vec3(0, 0, -2.0f), 0.0f, 30.0f);
+        cv->cars[0]->wakeNow();
+        cv->parts[0]->tearOff(cv->cars[0]->def.part("box"));
+        sc.focus = Vec3(0, 1.2f, 1.0f);
+        sc.camDist = 10.0f; sc.camHeight = 3.0f; sc.camAng = 0.6f;
     } else {
         return false;
     }
