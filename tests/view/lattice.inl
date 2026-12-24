@@ -96,12 +96,14 @@ static void latticeRow(Scene& sc, bool top) {
         x += 40.0f;
     }
     sc.skin = false;
-    for (size_t k = 0; k < sc.softs.size(); ++k) sc.shots.push_back(0.02f * (float)(k + 1));
+    sc.groundHalf = 300.0f;
+    for (size_t k = 0; k < sc.softs.size(); ++k) sc.shots.push_back((float)(k + 1) / 60.0f - 0.001f);    // one a frame
     // Close enough to see the beams: past the one in front there is only sky.
     sc.tick = [top](Scene& s, float t) {
-        const size_t k = std::min((size_t)(t / 0.02f + 0.2f), s.softs.size() - 1);
-        Vec3 lo, hi;
-        s.softs[k]->bounds(lo, hi);
+        const size_t k = std::min((size_t)(t * 60.0f + 0.5f), s.softs.size() - 1);
+        const SoftBody& b = *s.softs[k];
+        Vec3 lo = b.pos(0), hi = lo;
+        for (int i = 1; i < b.nodeCount(); ++i) { lo = minV(lo, b.pos(i)); hi = maxV(hi, b.pos(i)); }
         const Vec3 c = (lo + hi) * 0.5f;
         const float len = hi.z - lo.z;
         s.focus = c;
