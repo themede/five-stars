@@ -69,11 +69,33 @@ static Swatch demoSteel(int n, int seed) {
     tex::each(s, [&](float u, float v, int i, Px& p) { const float g = tex::fbm2(u, v, 45, 45, 4, seed + 2), bare = sst(.42f, .52f, w.edge[i] + .55f*g + .7f*sc[i]); p.c = lerp(Vec3(.20f,.34f,.36f)*(1 + .15f*g), Vec3(.60f,.59f,.57f)*(1 + 1.6f*brushed[i]), bare)*(1 - .5f*w.cavity[i]); p.h = h[i] - .0004f*bare; p.r = lerpf(.45f, .32f, bare); p.m = bare; });
     return s;
 }
+// Eroded ground with silt in the gullies.
+static Swatch demoErosion(int n, int seed) {
+    const float L = 2; Swatch s = tex::canvas(L, n); const tex::Map h = tex::make(n, L, [&](float u, float v) { return .16f*tex::fbm2(u, v, 4, 4, 6, seed); }); tex::Weather e; e.wash = .8f; e.scale = .004f; const tex::Worn w = tex::erode(h, e, seed);
+    tex::each(s, [&](float u, float v, int i, Px& p) { const float g = tex::fbm2(u, v, 150, 150, 3, seed + 1); p.h = w.h[i] + .001f*g; p.c = lerp(Vec3(.45f,.36f,.27f), Vec3(.66f,.57f,.45f), w.silt[i])*(1 - .25f*w.path[i])*(1 + .18f*g); });
+    return s;
+}
+// Cobbles, sand poured between them, then moss that grows only where it is low and shaded.
+static Swatch demoCobbles(int n, int seed) {
+    const float L = 1.2f; Swatch s = tex::canvas(L, n); tex::Map h = tex::make(n, L, [&](float u, float v) { const tex::Cell c = tex::cells(u, v, 11, 13, L, .75f, seed); return .016f*std::sqrt(sst(0, .035f, c.edge)) + .004f*c.rnd(1) + .0006f*tex::fbm2(u, v, 90, 90, 3, seed + 2); });
+    const tex::Map sand = tex::fill(h, tex::quantile(h, .24f), .0015f), sky = tex::occlusion(h, .03f);
+    tex::each(s, [&](float u, float v, int i, Px& p) { const tex::Cell c = tex::cells(u, v, 11, 13, L, .75f, seed); const float g = tex::fbm2(u, v, 110, 110, 3, seed + 2), moss = sst(.35f, .6f, 1 - sky[i] + .55f*tex::fbm2(u, v, 5, 5, 3, seed + 4) + .3f*g);
+        p.c = lerp(lerp(Vec3(.36f,.36f,.37f), Vec3(.52f,.49f,.45f), c.rnd(2))*(1 + .3f*g), Vec3(.55f,.47f,.36f)*(1 + .4f*g), sand[i]); p.c = lerp(p.c, Vec3(.25f,.32f,.12f)*(1 + .5f*g), moss); p.h = h[i] + .0015f*moss; p.r = lerpf(.7f, .95f, std::max(sand[i], moss)); });
+    return s;
+}
+// Two finished swatches laid over each other: what is left of the old render, longest in the joints.
+static Swatch demoOver(int n, int seed) {
+    Swatch s = demoBrick(n, seed), top = tex::canvas(s.Lx, n); const tex::Map soft = tex::blur(tex::height(s), .0008f); tex::each(top, [&](float u, float v, int i, Px& p) { const float g = tex::fbm2(u, v, 70, 70, 3, seed + 31); p.h = .006f + .35f*(soft[i] - .006f) + .0005f*g; p.c = Vec3(.74f,.73f,.68f)*(1 + .06f*g); p.r = .5f; });
+    tex::over(s, top, tex::make(n, s.Lx, [&](float u, float v) { return .42f + .75f*tex::fbm2(u, v, 4, 4, 6, seed + 30); }), .0008f); return s;
+}
 static int demoSheet(const std::string& dir, int seed) {
     Sheet sh; sh.cols = 4; sh.tileW = sh.tileH = 512; const int n = 512; const float L = 1;
     auto add = [&](const Image& m, const char* t) { sh.add(m, t); }; double t0 = forge::now(); auto time = [&](const char* what) { const double t = forge::now(); printf("%-12s %.2fs\n", what, t - t0); t0 = forge::now(); };
     add(flipped(litOf(demoBrick(1024, seed), .012f)), "slopeBlur cracks drips curvature"); time("brick"); add(litOf(demoGravel(1024, seed), .012f), "pack scatter"); time("gravel"); add(litOf(demoLeaves(1024, seed), .008f), "spots scatter"); time("leaves"); add(litOf(demoMud(n, seed), .02f), "cells warp"); time("mud");
     add(litOf(demoConcrete(1024, seed), .01f), "cracks blur"); time("concrete"); add(litOf(demoSteel(1024, seed), .006f), "curvature scratches blurAlong"); time("steel");
+    add(litOf(demoErosion(1024, seed), .03f), "erode"); time("erosion"); add(litOf(demoCobbles(1024, seed), .02f), "fill occlusion"); time("cobbles"); add(flipped(litOf(demoOver(1024, seed), .012f)), "over"); time("over");
+    { Swatch f = tex::finer(.02f, 512, 4, .0004f, [&](Swatch& q) { std::vector<tex::Stroke> k; for (int i = 0; i < 260; ++i) { tex::Stroke o; const float x = hf(i, 1, seed)*.02f, y = hf(i, 2, seed)*.02f, d = 6.28f*hf(i, 3, seed), bend = 90*(hf(i, 4, seed) - .5f); for (int p = 0; p < 24; ++p) { const float t = p*.0004f; o.p.push_back(Vec3(x + std::cos(d + bend*t)*t, y + std::sin(d + bend*t)*t, .00012f)); } k.push_back(o); }
+        const tex::Map h = tex::draw(q.Nx, .02f, k); tex::each(q, [&](float, float, int i, Px& p) { p.h = .00006f*std::sqrt(h[i]); p.c = lerp(Vec3(.16f,.17f,.2f), Vec3(.75f,.7f,.62f), sst(0, .1f, h[i])); }); }); TileRecipe r{ "f", .02f, 512, [&](int, int) { return f; } }; TileMaps m; std::string e; bakeTile(r, 512, 1, m, e); add(m.lit, "finer draw"); time("finer"); }
     const tex::Map a = tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 5, 5, 5, seed); }), b = tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 5, 5, 5, seed + 9); });
     add(greyOf(a), "fbm2"); add(greyOf(tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 60, 5, 3, seed); })), "fbm2 60 by 5 cells"); add(greyOf(tex::make(n, L, [&](float u, float v) { return tex::ridge2(u, v, 6, 6, 3, seed); })), "ridge2");
     const tex::Map m = tex::make(n, L, [&](float u, float v) { return tex::marks(u, v, 8, 8, seed, .6f); }); add(greyOf(m), "marks"); add(greyOf(tex::warp(m, a, b, .12f)), "warp"); add(greyOf(tex::blurAlong(m, .5f, .12f)), "blurAlong");

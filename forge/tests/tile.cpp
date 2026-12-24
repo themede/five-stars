@@ -92,6 +92,20 @@ int main() {
         printf("         ramp off by %.3f of 255\n", worst);
         check(worst < .12, "slow gradients have no steps");
     } else check(false, error.c_str());
+    // A plate 3 cm thick with an upright edge on one side and a bevel of 45
+    // degrees, 4 cm wide, on the other: the edge leaves no line, the bevel stays.
+    TileRecipe plate = recipe;
+    plate.build = [](int n, int) {
+        Swatch sw;
+        sw.begin(2.f, 2.f, 2.f/n);
+        sw.field([](float x, float, Swatch::Px& p) { p.h = x < .5f ? 0 : std::min(.04f, std::max(0.f, 1.5f - x)); p.c = Vec3(.5f,.5f,.5f); });
+        sw.finish(.05f);
+        return sw;
+    };
+    check(bakeTile(plate, 256, 1, other, error) && std::abs(other.normal.at(63,9)[0] - 128) < 2 &&
+          std::abs(other.normal.at(64,9)[0] - 128) < 2 && std::abs(other.normal.at(66,9)[0] - 128) < 2 &&
+          std::abs(other.normal.at(189,9)[0] - 218) < 4 && other.occlusion.at(63,9)[0] < 215,
+          "a cliff leaves no line in the normals, a bevel does");
     check(!bakeTile(recipe, 70, 1, other, error) && !error.empty(), "reject invalid resolution");
     TileRecipe bad = recipe;
     bad.metres = 1.f;
