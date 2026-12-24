@@ -71,12 +71,15 @@ void Character::applyPhysique(const Physique& p) {
     config.brake       *= a;
     config.cutWalk     *= a;
     config.cutRun      *= a;
+    config.plantAccel  *= a;
 
     const float t = p.turnScale();
     config.turnRateStand *= t;
     config.turnRateWalk  *= t;
+    config.turnRateJog   *= t;
     config.turnRateRun   *= t;
     config.turnAccel     *= t;
+    config.turnAccelRun  *= t;
 
     m_st.maxSpeed = config.sprintSpeed;
     publishSpeed();
