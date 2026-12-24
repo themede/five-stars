@@ -79,6 +79,12 @@ public:
     float broadCell = 2.0f;     // m, the pair grid
 
     SoftContacts& skins() { return m_skins; }
+    // The rigid contacts of the last outer step, for whoever turns them into
+    // sounds or cracks (PhysStepHook::afterStep). Off unless asked for. The
+    // order does not depend on the threads.
+    bool  keepContacts = false;
+    const std::vector<RigidContact>& contacts() const { return m_contacts; }
+
     const PhysStats& stats() const { return m_stats; }
     JobPool& jobs() { return m_jobs; }
     const StaticWorld& statics() const { return *m_static; }
@@ -138,8 +144,12 @@ private:
         std::vector<RigidContact> contacts;
         std::vector<Vec3> at;             // where the rigid bodies were as the step began
         std::vector<Quat> turned;
+        std::vector<RigidContact> kept;     // of every island this thread solved
     };
     std::vector<Scratch> m_scratch;
+    struct Kept { int slot = 0, first = 0, count = 0; };
+    std::vector<Kept>         m_kept;       // by island: where its contacts are
+    std::vector<RigidContact> m_contacts;
     float  m_acc = 0.0f;
     double m_time = 0.0;
     PhysStats m_stats;

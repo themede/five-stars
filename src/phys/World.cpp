@@ -136,8 +136,12 @@ void PhysWorld::buildIslands() {
                ((uint64_t)(iz + (1 << 20)) & m);
     };
     auto cellOf = [&](float v) { return (int)std::floor(v * inv); };
+    // A sleeper away from everything that moves is in no pair: it costs its bounds.
+    Vec3 wlo(1e30f), whi(-1e30f);
+    for (const Box& b : boxes) if (b.moving) { wlo = minV(wlo, b.lo); whi = maxV(whi, b.hi); }
     for (int i = 0; i < nu; ++i) {
         const Box& b = boxes[(size_t)i];
+        if (!b.moving && (b.lo.x > whi.x || b.hi.x < wlo.x || b.lo.y > whi.y || b.hi.y < wlo.y || b.lo.z > whi.z || b.hi.z < wlo.z)) continue;
         const int x0 = cellOf(b.lo.x), x1 = cellOf(b.hi.x), y0 = cellOf(b.lo.y), y1 = cellOf(b.hi.y);
         const int z0 = cellOf(b.lo.z), z1 = cellOf(b.hi.z);
         if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 64) { m_big.push_back(i); continue; }
@@ -213,6 +217,14 @@ void PhysWorld::buildIslands() {
     // In the order of the bodies, whichever cell of the grid found them.
     std::sort(m_skinPairs.begin(), m_skinPairs.end(),
               [](const Skins& x, const Skins& y) { return x.a != y.a ? x.a < y.a : x.b < y.b; });
+    // Groups tied by a rope or a spring can hit each other, so they
+    // stay two, but they are solved together.
+    auto unitOf = [&](int g) {
+        return (int)(std::lower_bound(m_units.begin() + (int)m_soft.size(), m_units.end(), g,
+                                      [](const Unit& u, int v) { return u.index < v; }) - m_units.begin());
+    };
+    for (int i = 0, ga, gb; i < m_rigid.tieCount(); ++i)
+        if (m_rigid.tie(i, ga, gb)) unite(unitOf(ga), unitOf(gb));
 
     // Collect islands of awake units.
     m_islands.clear();
@@ -342,6 +354,7 @@ void PhysWorld::solveIsland(int ii) {
         for (int g : groups)
             for (int bi : m_rigid.groupBodies(g)) { sc.at.push_back(m_rigid.body(bi).x); sc.turned.push_back(m_rigid.body(bi).q); }
     contacts.clear();
+    const size_t kept0 = sc.kept.size();
     const int* pairs = isl.pairCount ? &m_islandPairs[(size_t)isl.pairFirst * 2] : nullptr;
     if (ng) m_rigid.findContacts(groups.data(), ng, pairs, isl.pairCount, world, stepDt, contacts);
     for (int s = 0; s < isl.substeps; ++s) {
@@ -356,7 +369,7 @@ void PhysWorld::solveIsland(int ii) {
             m_rigid.integrateVelocities(groups.data(), ng, h, gravity);
             m_rigid.warmJoints(groups.data(), ng);
             m_rigid.warmStart(contacts);
-            m_rigid.solveJoints(groups.data(), ng, h, true);
+            m_rigid.solveJoints(groups.data(), ng, h, true, &contacts);
             m_rigid.solveContacts(contacts, h, true);
             m_rigid.integratePositions(groups.data(), ng, h);
             m_rigid.solveJoints(groups.data(), ng, h, false);
@@ -377,6 +390,10 @@ void PhysWorld::solveIsland(int ii) {
     if (ng) {
         m_rigid.restitution(contacts);
         m_rigid.storeContacts(groups.data(), ng, contacts);
+        if (keepContacts) {
+            sc.kept.insert(sc.kept.end(), contacts.begin(), contacts.end());
+            m_kept[(size_t)ii] = { JobPool::slot(), (int)kept0, (int)(sc.kept.size() - kept0) };
+        }
     }
     // Asleep together or not at all: one alone would be woken by the next.
     float still = 1.0e30f;
@@ -423,9 +440,21 @@ void PhysWorld::stepOnce() {
         sc.contacts.reserve(4096);
         sc.at.reserve((size_t)m_rigid.bodyCount());
         sc.turned.reserve((size_t)m_rigid.bodyCount());
+        sc.kept.clear();
+        if (keepContacts) sc.kept.reserve(512);
     }
+    if (keepContacts) { m_kept.assign(m_islands.size(), Kept()); m_contacts.reserve(1024); }
     auto job = [this](int i) { solveIsland(i); };
     m_jobs.forEach((int)m_islands.size(), job);
+    m_rigid.dropLoads();
+    m_rigid.settleJoints();
+    m_contacts.clear();
+    if (keepContacts) {
+        for (const Kept& k : m_kept) {
+            const auto from = m_scratch[(size_t)k.slot].kept.begin() + k.first;
+            m_contacts.insert(m_contacts.end(), from, from + k.count);
+        }
+    }
     m_stats.awakeSoft = 0;
     for (SoftBody* s : m_soft) m_stats.awakeSoft += s->awake() ? 1 : 0;
     m_stats.awakeRigid = 0;

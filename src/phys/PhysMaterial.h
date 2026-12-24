@@ -8,8 +8,14 @@
 //  surface.
 //
 //  Two things touching: friction is the geometric mean of the two unless the
-//  pair is in the table of exceptions (rubber on wet asphalt is not a mean of
-//  anything); bounce is the livelier one's, halved on what gives nothing back.
+//  pair is an exception (ice is slippery under anything, rubber grips wood
+//  better than a mean says); bounce is the livelier one's, less what a soft
+//  floor keeps: a ball on grass comes back 0.6 as fast as off concrete, on
+//  sand hardly at all.
+//
+//  The bounce in the table is a ball's. A box of the same stuff lands on one
+//  corner after another and rattles the speed away: Prop.cpp takes that off
+//  (propBounce), so the table keeps the number a handbook has.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -43,7 +49,7 @@ struct PhysMaterial {
     const char* name;
     float density;          // kg/m^3 of the stuff itself, not of a hollow thing made of it
     float friction;         // sliding, against itself
-    float restitution;      // bounce against something hard, 0..1
+    float restitution;      // bounce of a ball of it off something hard, 0..1
     float rolling;          // m, lever of the rolling resistance (RigidBody::rolling)
     float breakEnergy;      // J per m^2 of new crack
     float strength;         // Pa, tension at which a crack starts
@@ -58,5 +64,7 @@ int physMaterialIndex(const char* name);
 
 float physFriction(PhysMat a, PhysMat b);
 float physRestitution(PhysMat a, PhysMat b);
+// The share of a bounce a floor of this gives back: 1 = hard.
+float physGive(PhysMat m);
 
 } // namespace pm
