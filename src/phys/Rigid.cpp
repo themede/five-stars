@@ -1128,6 +1128,9 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
     const float turn = length(b.w) * rigidReach(b) * stepDt;
     const float margin = contactMargin + length(go) + turn;
     const bool quick = dot(go, go) > sq(rigidThin(b));
+    // Of something quick or turning fast any corner may be the next one down:
+    // all of them are kept, not the four that would hold it if it lay there.
+    const bool manyWays = quick || swings(b, 0.25f * stepDt);
     Touches room;
     Touch* const t = room.data();
     int k = 0;
@@ -1156,7 +1159,7 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
                     t[k].matA = rigidShapeMaterial(b, i);
                 }
             }
-            if (several && !swings(b, 0.25f * stepDt)) k = thinOut(t, k, bi, -10 - shape);
+            if (several && !manyWays) k = thinOut(t, k, bi, -10 - shape);
         } else {
             // Every simple shape against every static one, solved for what it is.
             Vec3 n[4], pa[4], pb[4];
@@ -1258,8 +1261,7 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
             ++k;
         }
     }
-    // (of something quick or turning fast any corner may be the next one down)
-    if (several && !quick && !swings(b, 0.25f * stepDt)) k = thinOut(t, k, bi, -10 - shape);
+    if (several && !manyWays) k = thinOut(t, k, bi, -10 - shape);
     for (int i = 0; i < k; ++i) addContact(bi, -1, shape, t[i], quick, out);
 }
 
@@ -1360,7 +1362,7 @@ void RigidSet::findContacts(const int* groups, int n, const int* pairs, int npai
                             }
                         }
                     }
-                    if (na > 1 || nb > 1) k = thinOut(t, k, ia, ib);
+                    if ((na > 1 || nb > 1) && !quick && !swings(a, 0.25f * stepDt) && !swings(b, 0.25f * stepDt)) k = thinOut(t, k, ia, ib);
                 }
                 if (k > 0) {
                     if (!a.awake) { a.awake = true; a.still = 0.0f; }
