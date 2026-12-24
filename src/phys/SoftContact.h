@@ -28,8 +28,10 @@
 //  Nothing here needs to know which way a triangle is wound.
 //
 //  Two bodies that are in each other when they first meet did not collide: one
-//  has just been cut out of the other. What overlaps then passes until it has
-//  been clear once.
+//  has just been cut out of the other. What overlaps deeply then passes until it
+//  has been clear once; what only shares some of the skin's thickness stays as
+//  near as it was built and is not shoved off: a centimetre and a half of
+//  shoving is five kilojoules of bent rail.
 //
 //  Who meets whom is PhysWorld's business: it asks closing() before it wakes a
 //  sleeper, and keeps a pair for every two things near each other. Pairs live
@@ -67,10 +69,26 @@ public:
     // ---- one island, one thread --------------------------------------------
     // After beginStep: what could touch this outer step.
     void beginPair(int pair, RigidSet& rs, float dt);
+    // A body's own parts, where its `panels` says so and once something of it is
+    // bent or torn: until then they are where they were built.
+    void selfOf(SoftBody& b);                       // with pairOf, one thread
+    void beginSelf(SoftBody& b, float dt);
+    void solveSelf(SoftBody& b, float h);
     static void beginSkin(SoftBody& b, const StaticWorld& world, float dt);
     // Every sub step, after the beams.
     void solvePair(int pair, RigidSet& rs, float h);
     static void solveSkin(SoftBody& b, const StaticWorld& world, float h);
+
+    // What a pair remembers and nothing else tells: what overlapped when the two
+    // came apart. A saved game without it finds a door still in its opening and
+    // takes that for a birth. load() returns where it stopped reading, null if
+    // that is not such a record.
+    void save(const SoftBody* a, const SoftBody* b, std::vector<float>& out) const;
+    const float* load(SoftBody* a, SoftBody* b, const float* in, const float* end);
+
+    // The smaller of the two hangs on the bigger by an edge: whatever groups of
+    // it are by the piece let it go, as those it was cut off round do.
+    void unhook(const SoftBody* a, const SoftBody* b);
 
     // How many candidates a pair carries (tests, the cost).
     int  candidates(int pair) const;
@@ -81,9 +99,11 @@ public:
     static constexpr float kClimb = 0.65f;
 
 private:
-    struct Near  { uint32_t key; int8_t side; };        // two indices, high and low half
-    struct NearB { uint64_t key; int8_t side; };        // ... of a body, a side of it (kDisc: a wheel), a triangle
-    struct NodeBody { int body; uint16_t node; };
+    // Two indices, high and low half. thin: how much of the skin's thickness, in
+    // kThin, was already used up when the two first met; given back as they part.
+    struct Near  { uint32_t key; int8_t side; uint8_t thin = 0; };
+    struct NearB { uint64_t key; int8_t side; };        // ... of a body, a piece of it, a side of that (kDisc: a wheel), a triangle
+    struct NodeBody { int body; uint16_t part, node; };
     struct Box { Vec3 lo, hi; };
     struct Pair {
         SoftBody* a = nullptr;
@@ -92,12 +112,17 @@ private:
         bool asked = false;
         bool born = false;                              // made this step
         std::vector<int> inside;                        // rigid bodies that began in a's skin and are not out yet
+        // Groups of the bigger one the smaller was cut off round: a bumper is a
+        // box with the ends of the rails in it, and hung on them in the air.
+        // They let it go until it is off them. Key: the group; side: 1.
+        std::vector<Near> through;
+        std::vector<uint8_t> rubs;                  // a body with itself: groups pressed in the last step
         std::vector<Near> onTri[2], onTriWas;           // [0]: a's nodes on b's triangles
         std::vector<Near> edge, edgeWas;                // a's edges across b's
-        std::vector<Near> tyreNode[2], tyreTri[2], tyreTyre;   // [0]: a's tyres
+        std::vector<Near> tyreNode[2], tyreNodeWas, tyreTri[2], tyreTyre;   // [0]: a's tyres
         std::vector<NodeBody> onBody;
         std::vector<NearB> bodyTri, bodyTriWas;
-        std::vector<Near> bodyTyre;
+        std::vector<NearB> bodyTyre;                    // a tyre, a piece, a body
         std::vector<Box> box[2], triBox[2];             // scratch: where things get to this step
         std::vector<uint16_t> nodes, edgesB;
         std::vector<Box> edgeBoxB;
@@ -107,6 +132,8 @@ private:
     // A wheel set free starts inside the arch it was in, and passes through
     // the car until it is out of it.
     static bool stillInside(Pair& P, const SoftBody& a, const RigidBody& rb, int bi);
+
+    static void letOut(Pair& P);
 
     std::vector<std::unique_ptr<Pair>> m_pairs;
 };

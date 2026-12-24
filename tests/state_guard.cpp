@@ -11,7 +11,7 @@
 //        src\game\StateGuard.cpp src\game\BodyHeat.cpp src\render\Camera.cpp
 //        src\world\Weather.cpp src\world\Wind.cpp
 //        src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp
-//        src\anim\Skeleton.cpp src\game\Crowd.cpp src\game\CarContact.cpp
+//        src\anim\Skeleton.cpp src\game\Crowd.cpp src\touch\BodyContact.cpp src\touch\Brush.cpp src\touch\Fist.cpp src\body\HitReact.cpp src\anim\BodyPlan.cpp src\touch\Underfoot.cpp src\touch\BodyShape.cpp src\body\BodyTypes.cpp src\game\CarContact.cpp
 //        src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp
 //        src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp
 //        src\world\Ground.cpp src\world\Water.cpp
@@ -80,7 +80,7 @@ int main() {
         loco.update(hero.state(), dt, pose);
         crowd.think(dt, hero.state().pos, body.radius());
         crowd.resolve(hero, body.radius(), dt, &fall);
-        crowd.animate(dt);
+        { crowd.animate(dt); crowd.touch(dt); }
         cam.update(hero.state(), 0.0f, 0.0f, 0.0f, dt);
         return guard.after("a healthy frame");
     };

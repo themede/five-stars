@@ -18,6 +18,7 @@
 //  numbers to keep in sync.
 // =============================================================================
 #pragma once
+#include <memory>
 #include <string>
 #include <vector>
 #include "../vehicle/Chassis.h"
@@ -35,16 +36,25 @@
 namespace pm {
 
 class TestWorld;
+class CrashCar;
 class Water;
 
 class CarPlay {
 public:
+    // `newCar`: the crash engine's car (CrashCar.h) in place of the chassis
+    // with VehicleDamage. Everything below works the same for both.
+    // `vehicle`: its name; it stands in for the kind the car is made as. Empty:
+    // the kind's own.
+    explicit CarPlay(bool newCar = false, const std::string& vehicle = std::string());
+    // Why init() failed, if the new car knows.
+    const std::string& error() const { return m_error; }
+    ~CarPlay();
     bool init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw);
     void release();
     // Folder that contains cars/*.glb. Empty keeps the lofted hull.
     void setAssetRoot(const std::string& root) { m_assetRoot = root; }
 
-    void setBlocks(const std::vector<SolidBox>* b) { m_car.setBlocks(b); }
+    void setBlocks(const std::vector<SolidBox>* b);
     // The AABB the bodywork occupies this frame. Debris hits this so a
     // crate lands on the bonnet instead of falling through the cabin.
     SolidBox hull() const;
@@ -66,7 +76,7 @@ public:
     // door it has torn off, so the door vanishes instead of landing.
     void setDebris(DebrisSystem* d) { m_debris = d; }
     // What the car is allowed to demolish rather than bounce off.
-    void setBarriers(IBarrier* b) { m_car.setBarriers(b); }
+    void setBarriers(IBarrier* b);
 
     VehicleDamage&       damage()       { return m_dmg; }
     const VehicleDamage& damage() const { return m_dmg; }
@@ -161,6 +171,14 @@ public:
     // depth tested, while the debug overlay deliberately is not.
     void drawEffects(Renderer& gfx);
 
+    // The new car (CrashCar.h), or null. It is moved by place() and push(), not
+    // through car(): its body is more than the chassis.
+    const CrashCar* crash() const { return m_crash.get(); }
+    void place(const Vec3& groundPos, float yaw);
+    void push(const Vec3& impulse, const Vec3& at);
+    void setMovers(const MovingHull* hulls, int count);     // solid traffic, for the new car
+    const std::vector<BodyImpact>& impacts() const;
+    float severity() const;                                 // 0 whole .. 1 a wreck
     Vehicle&       car()       { return m_car; }
     const Vehicle& car() const { return m_car; }
     CarKind        kind() const { return m_kind; }
@@ -175,7 +193,11 @@ private:
     Doorway makeDoorway(bool leftSide) const;
     void    poseDriver(float dt, const CarInput& use);
 
-    Vehicle    m_car;
+    Vehicle    m_own;                      // the chassis, unless a CrashCar brings its own
+    std::unique_ptr<CrashCar> m_crash;     // -newcar
+    std::string m_named, m_error;          // -newcar's value; what was wrong with it
+    CarKind m_namedFor = CarKind::Sports;
+    Vehicle&   m_car;                      // whichever it is
     VehicleLocators m_loc;
     CarKind    m_kind = CarKind::Hatchback;
     Vec3       m_paint = Vec3(0.5f, 0.5f, 0.5f);
@@ -218,6 +240,8 @@ private:
     void applyDamage(float dt, CarInput& use);
     void drainDamageEvents();
     void refreshMeshes();
+    Vec3 m_cabinShift;                     // the old cabin's dash, to where the new body has its rim
+    void drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body) const;     // dash, dials, rim
     Mat4 panelMatrix(int i) const;
 
     Renderer*  m_gfx = nullptr;
