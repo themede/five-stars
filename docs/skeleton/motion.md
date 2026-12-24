@@ -10,7 +10,8 @@ Tests, all built the same way:
 | test | what it does |
 | --- | --- |
 | `skeleton_gait_same` | the old adult, bit for bit |
-| `skeleton_gait_logic` | the numbers of the whole row. Takes parts by name (`measured walk jog sprint turns stops crouch stand chair passenger driver tread crawl glide box ready rifle pistol`); `--table` prints every person |
+| `skeleton_gait_logic` | the numbers of the whole row. Takes parts by name (`measured walk jog sprint turns stops crouch stand sideways chair passenger driver tread crawl glide box ready rifle pistol`); `--table` prints every person |
+| `run_form` | the adult's jog and fresh sprint against published measurements of people |
 | `skeleton_gait_adult` | a report on the ordinary adult; it cannot fail. `--series` prints frame by frame |
 | `skeleton_gait_view` | sheets of eight frames: `<motion> [name]`, motions `walk jog sprint turn crouch stand start stop spin sit ride drive tread swim glide carry aim`; the name `adult` puts the old 1.79 m body beside a planned man of 1.76 m |
 
@@ -23,12 +24,124 @@ Two words used below:
 player and the crowd, now walks, runs and turns like a planned person: `Build::tidy`, `cfg.toeRoll` and `cfg.armClear`
 were removed from `Locomotion`. Seats and water still keep the old adult. "Before" and "old adult" below are history.
 
+## The run
+
+24 December 2026, branch `gait/run`. The user looked at the run in the game and called it disgusting: it was the walk
+played faster. He ran sitting down, trunk upright, arms hanging, no push and hardly any flight; a corner at a sprint was
+a skid of eight metres. Now a run is a gait of its own (`Locomotion::planRun`, `runBounce`, `swingRunningLegs`):
+
+- `m_run` goes from 0 to 1 between about 2.0 and 2.6 m/s (of the reference leg). At a walk it is exactly 0 and nothing of
+  the run is computed: walking straight ahead measures the same as before.
+- The table `kRun[]` at the top of `Locomotion.cpp` says what a runner looks like at 2.2, 3.3 and 6.2 m/s: the angles of
+  the knee, thigh, sole, trunk and arms. The length of the stride and the time on the ground are not chosen, they follow
+  from the leg being nearly straight as it lands and as it leaves.
+- The hips fall freely between two feet and are thrown up again by the one on the ground.
+- The leg in the air takes over the angles and the speed it had on the ground, folds, drives the knee and lands with the
+  speed the ground will have under it. That is what took the jolt out of the knee.
+- Sideways and backwards (aiming, fists up) nobody runs like this: there it is still the quick walk.
+
+`tests/run_form.cpp` measures the adult like a motion capture lab, at 30, 60 and 144 fps, against published ranges. The
+adult at 60 fps, before (merge/all, e669737) and now:
+
+| | jog 3.3 m/s: people | before | now | sprint 6.2 m/s: people | before | now |
+| --- | --- | --- | --- | --- | --- | --- |
+| knee as the foot lands, deg | 13 (8-26) | 16 | 24 | 12-28 | **47** | 30 |
+| knee under the load, deg | 44 | **38** | 44 | 36 | **55** | 50 |
+| knee folds in the swing, deg | 106 | 93 | 104 | 123 | 117 | 122 |
+| thigh in front / behind, deg | +35 / -25 | **+46 / -14** | +37 / -25 | +52 / -28 | +58 / **-7** | +51 / -27 |
+| foot on the ground / both in the air, s | .25 / .10 | .23 / .10 | .23 / .13 | .16 / .14 | .11 / .17 | .13 / .17 |
+| steps a minute | 169 | 180 | 169 | 198 | 214 | 198 |
+| hips rise and fall, cm | 8 (6-9) | **2** | 5 | about 7 | **2** | 6 |
+| trunk leans forward, deg | 6.5 | 4 | 8 | 9 | 7 | 10 |
+| elbow, least to most bent, deg | 82-101 | **39-51** | 83-101 | most 105 | **78** | 108 |
+| upper arm in front / behind the trunk, deg | behind 38 | 30 | 46 | 22 / 56 | **1 / 41** | 20 / 60 |
+| knee's speed jumps in one frame, deg/s | | 1102 | 751 | | 781 | 992 |
+
+Bold is outside what people do. Two things to know about it:
+
+- The knee under the load of a sprint stays at 50. With the 36 of the paper the hips can not come down as far as they
+  fall in the flight; 46-50 is as straight as this body gets.
+- The last row of the sprint did not get better at a steady speed. The leg moves more now (the thigh covers 78 degrees
+  instead of 65), and the old one hid the landing in a knee that was bent all the time. The 1265 and 1501 deg/s that
+  `skeleton_gait_adult` reported for a jog and for its "sprint" (a tired one of 2.6 m/s) are 728 and 1197 now.
+
+The lean was first set to the mean of the papers (6.4 degrees on a jog). In the game that still looked upright, so it is
+now in the upper half of what they measured.
+
+**Out of breath.** Holding Shift for eight seconds used to end in a "sprint" of 2.6 m/s, slower than a jog, and the breath
+never came back. Now a winded runner drops to an ordinary jog, pants for three seconds and gets his breath back while
+jogging; with Shift held he sprints again by himself. Only somebody badly hurt sinks to a walk.
+
+**Arms.** `keepArmsClear` sees the knee coming (where it will be in a few frames, never further than 0.22 of the leg) and
+keeps the wrist under 4 m/s against the chest. In a cut the arms swing shorter with the elbow higher (`m_armCalm`). The
+two red lines of `skeleton_gait_logic`, an arm inside the body in turns (0.066) and at a crouch (0.095), are green with
+the limits as they were.
+
+### Steering
+
+`Character.cpp`. Until now the body turned and the speed did not: a sprint went on along the old line for a second. The
+feet now take the speed round with the body (`carry`), up to 20 m/s² (`plantAccel`); that is more than the 12 or so of a
+good athlete, on purpose, because in a game steering comes first. A runner brakes into a corner and turns round faster
+than a walker. Ice still slides.
+
+| at 60 fps | before | now |
+| --- | --- | --- |
+| sprint, 90°: moves the new way after | 1.77 s | 0.42 s |
+| ... and is carried on along the old line for | 7.88 m | 1.63 m |
+| ... the speed points past the face by | 66° | 11° |
+| sprint, 180° | 1.53 s, 5.58 m | 0.72 s, 1.65 m |
+| sprint, 45° | 1.58 s | 0.22 s |
+| jog, 90° | 0.73 s, 1.70 m | 0.33 s, 0.71 m |
+| jog, 180° | 1.30 s, 1.33 m | 0.68 s, 0.60 m |
+| walk, 90° / 180° | 0.65 / 1.12 s | 0.55 / 0.95 s |
+| from standing to a jog, 90 % of the speed | 0.68 s | 0.42 s |
+| from standing, running off the other way: faces it after | 0.72 s | 0.60 s |
+
+`testCutDrifts` of `character_logic` demanded the skid. It was rewritten openly as `testCutHolds` and now demands the
+corner; it is the only test whose meaning was turned round, and no limit of another test was loosened.
+
+**Stepping sideways** with the fists or a gun up had an old fault: a foot jumped 20 cm in one frame and the hips fell
+15 cm after it. The foot that landed was making room for a step the other one had not taken yet. New part `sideways` of
+`skeleton_gait_logic`: fastest foot 4.2 m/s, it was 23 to 31.
+
+### Looking at it
+
+    build\person.exe -rundemo 0 -front 4 -turn 90 -fists -nohud -clear -hour 12 -notraffic
+
+`-rundemo [degrees]` runs the player through a jog with a corner each way and back, then the same at a sprint; the
+degrees turn the whole path. With `-front` the camera stays on one side of the street (`-turn 90` from the side, `-turn 0`
+from ahead). `-weapon 3` instead of `-fists` puts a gun in his hands.
+
+### Not solved
+
+- `rig_retarget`: the worst jerk of a child's joint is 0.0036 m a frame a frame, before 0.0032, limit 0.001. Legs eased
+  into their full length (`Retarget.cpp`) took it down from 0.0067; what is left is the hand of the girl of 12.
+- `touch_floor`: stepping over somebody's hips at a walk goes 0.064 m deep, before 0.059, limit 0.03. At a jog all of it
+  is green (0.021, before 0.028).
+- Aiming and going backwards, the hips still jerk (62 mm a frame a frame at 3.8 m/s, before 58): a backward step is a
+  forward one played with the wrong end of the foot first.
+- **Running into something** is not the run: `Crowd::impactWall` hands the player to `Knockdown`, which stands him up with
+  his arms out for a second or two, or lays him flat, even for the end of a bench.
+
+### Sources of the run
+
+Legs and trunk: Fukuchi 2017 (PeerJ, PMC5426356; the row of 3.3 m/s), Lin 2023 (Sensors, PMC10708829), Bohm 2025
+(R Soc Open Sci, PMC12014234), Clark 2020 (Biol Open, PMC7595692), Robinson 2025 (Sci Rep, PMC12484578), Miyashiro 2019
+(PMC7739839), Ho 2021 (PMC8516606), Lahti 2020 (PeerJ, PMC7747683), Lang 2023 (Sports, PMC10611096), Jiménez 2026
+(PMC13608732), Wilk 2025 (PMC11656458), Dorn 2012 (J Exp Biol 215:1944), Dewolf 2016 (J Exp Biol). Arms: Tsai 2004 and
+Nemtsev 2015 (ISBS), Yegian 2019 (thesis, Harvard), Okajima 1996 (Japanese, 9(1):49-56). Trunk and pelvis, abstracts
+only: Teng & Powers 2014, Preece 2016, Nagahara 2018.
+
+Weak spots: Lin measured on a curved treadmill without a motor; the landing angles of Bohm are probably low and the two
+disagree (28 against 12 degrees at 6.2 m/s). Not found for 6.2 m/s: the arms, the foot at landing, and the rise and fall
+of the body above 5.5 m/s; those are carried on from slower speeds.
+
 ## What keeps the old adult in place
 
 `skeleton_gait_same` runs the body of `build(float)` through six scenes (on foot, on rough ground, with
 a weapon, with a weapon on rough ground, in a car, in water) at 4 heights and 30/60/144 fps, and compares a
 hash of the 26 bones, the gait numbers and the grips with a table taken from the code before the first edit
-(23 December). Any change to the old adult, even by one bit, fails the test.
+(23 December). The four rows on foot were taken again on 24 December, last after "The run". Any change to the old adult, even by one bit, fails the test.
 
 ## Measured walking by age
 
@@ -134,7 +247,7 @@ Rows 1-5 went away with the old gait; 6-12 are still there. To repeat: `skeleton
 | 7 | Sets off with no shift of weight | first foot up after 0.02 s (people 0.3-0.5 s) | same | `Character`, `Locomotion::updateGait` |
 | 8 | Both feet off the ground in the first steps of a walk | 0.08 s | 0.10 s | same |
 | 9 | Turns 180° in 0.72 s | 4.6 rad/s | same | `Character.h:57` |
-| 10 | After 9 s a "sprint" is slower than a jog | 2.6 against 3.3 m/s | same | `Character.cpp:180-219`, fatigue; a gameplay decision |
+| 10 | After 9 s a "sprint" is slower than a jog. **Fixed**, see "The run" | 2.6 against 3.3 m/s | same | `Character.cpp`, fatigue |
 | 11 | Driver: feet through the floor, elbows bent the wrong way | 17 cm; sine of the bend +0.93 | 0; -0.39 | `Seated.cpp` |
 | 12 | Rifle at the shoulder: the forearm is in the chest | 14% of the arm | 13% | `WeaponHold.cpp` |
 
@@ -148,7 +261,7 @@ numbers, and the table `skeleton_gait_same.inl` has to be taken again. Rows 6-10
 | --- | --- |
 | The trailing knee bends too fast as the weight moves over | 19 to 39° in 0.07 s, people about 0.2 s |
 | The knee on a walk still does not get straighter | 15°, people 3-7°; any straighter and the joint snaps |
-| Knee jolt on a jog and a sprint | 1577 and 1565 °/s in one frame |
+| Knee jolt on a jog and a sprint | was 1577 and 1565 °/s in one frame; 677 and 1224 since "The run" |
 | Both feet off the ground: turning back while walking / setting off | 0.18 / 0.10 s |
 | Step at 5.7 / 6.0 / 7.0 years against the papers, which disagree with each other | -8.7 / +6.7 / +5.2% |
 | A driver from 1.90 m up does not fit this cabin: hand in the thigh | up to 0.069 of the arm, the knee 37 cm from the middle |
