@@ -105,6 +105,7 @@ inline void drawLeaves(Swatch& sw, float L, int seed, const Bush& b) {
     // Leaves hang in the air, a map only has slopes: at true height every leaf
     // would wear a black rim. Half of it keeps the overlap and loses the rim.
     for (float& h : l0.h) h *= .5f;
+    under::even(sw, .22f, .75f, 0);
 }
 
 } // namespace grown
