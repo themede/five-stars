@@ -63,6 +63,30 @@ inline std::unique_ptr<CarHybrid> rolling(PhysWorld& pw, CarKind kind, const Vec
     return h;
 }
 
+// From its place, how far its metal reaches: lo.z behind, hi.z ahead.
+inline void reach(const char* name, Vec3& lo, Vec3& hi) {
+    StaticWorld w;
+    w.setGround(0.0f);
+    w.build();
+    PhysWorld pw;
+    pw.init(&w, 0);
+    CarHybrid h;
+    h.init(vehicleDef(name), pw);
+    h.place(Vec3(), 0.0f);
+    lo = Vec3(1.0e9f); hi = Vec3(-1.0e9f);
+    for (int i = 0; i < h.body.nodeCount(); ++i) { lo = minV(lo, h.body.pos(i)); hi = maxV(hi, h.body.pos(i)); }
+    h.shutdown();
+    pw.shutdown();
+}
+
+inline std::unique_ptr<CarHybrid> rolling(PhysWorld& pw, const VehicleDef& def, const Vec3& at, float yaw, float kmh) {
+    auto h = std::make_unique<CarHybrid>();
+    h->init(def, pw);
+    h->place(at, yaw);
+    h->car.setBodyState(h->car.position(), h->car.rotation(), h->car.forward() * (kmh / 3.6f), Vec3());
+    return h;
+}
+
 // Two or more cars on a flat road. Whatever stands about is added to `world`
 // before go().
 struct Pileup {
@@ -75,8 +99,10 @@ struct Pileup {
     Pileup() { world.setGround(0.0f); }
     ~Pileup() { cars.clear(); parts.clear(); pw.shutdown(); }
     void go(int workers = 0) { world.build(); pw.init(&world, workers); }
-    CarHybrid& add(CarKind kind, const Vec3& at, float yaw, float kmh) {
-        cars.push_back(rolling(pw, kind, at, yaw, kmh));
+    CarHybrid& add(CarKind kind, const Vec3& at, float yaw, float kmh) { return fit(rolling(pw, kind, at, yaw, kmh)); }
+    CarHybrid& add(const char* name, const Vec3& at, float yaw, float kmh) { return fit(rolling(pw, vehicleDef(name), at, yaw, kmh)); }
+    CarHybrid& fit(std::unique_ptr<CarHybrid> car) {
+        cars.push_back(std::move(car));
         parts.push_back(std::make_unique<CarParts>());
         cars.back()->addSystem(parts.back().get());
         return *cars.back();

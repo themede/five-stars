@@ -46,6 +46,7 @@ static void check(bool ok, const char* what, double got) {
     if (!ok) ++g_fail;
 }
 
+static float stored(const SoftBody& b);
 static Vec3 momentum(const CarHybrid& h) { return h.latticeAwake() ? h.body.momentum() : h.car.velocity() * h.car.spec.mass; }
 // Moving, stored in the metal, spent on it and on what it rubbed against.
 // Stored is what the springs hold. elasticEnergy() adds what the solver has
@@ -54,19 +55,49 @@ static Vec3 momentum(const CarHybrid& h) { return h.latticeAwake() ? h.body.mome
 // goes away with the sub step (96 of them: 0.4%).
 static float energy(const CarHybrid& h) {
     const float ke = h.latticeAwake() ? h.body.kineticEnergy() : 0.5f * h.car.spec.mass * lengthSq(h.car.velocity());
-    float stored = 0.0f;
-    for (const Beam& b : h.body.beams) if (!b.broken) stored += 0.5f * b.force * b.force * b.compliance;
-    return ke + stored + h.body.plasticWork() + h.body.contactLoss();
+    return ke + stored(h.body) + h.body.plasticWork() + h.body.contactLoss();
 }
-static float energyAndOwed(const CarHybrid& h) {
-    float e = energy(h) + h.body.elasticEnergy();
-    for (const Beam& b : h.body.beams) if (!b.broken) e -= 0.5f * b.force * b.force * b.compliance;
+// What came off it, of the momentum and the energy.
+static std::vector<const SoftBody*> pieces(const CarHybrid& h, const CarParts& p) {
+    std::vector<const SoftBody*> out;
+    for (int i = 0; i < (int)h.def.parts.size(); ++i) {
+        const SoftBody* b = p.piece(i);
+        if (b && std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
+    }
+    return out;
+}
+static float stored(const SoftBody& b) {
+    float e = 0.0f;
+    for (const Beam& bm : b.beams) if (!bm.broken) e += 0.5f * bm.force * bm.force * bm.compliance;
     return e;
+}
+struct Sum {
+    Vec3  p;
+    float e = 0.0f;                    // as energy()
+    float damped = 0.0f, owed = 0.0f;  // the dampers took; elasticEnergy() beyond what the springs hold
+};
+static Sum total(const Pileup& s) {
+    Sum t;
+    for (size_t c = 0; c < s.cars.size(); ++c) {
+        const CarHybrid& h = *s.cars[c];
+        t.p += momentum(h);
+        t.e += energy(h);
+        t.damped += h.body.dampingLoss();
+        if (h.latticeAwake()) t.owed += h.body.elasticEnergy() - stored(h.body);
+        for (const SoftBody* b : pieces(h, *s.parts[c])) {
+            t.p += b->momentum();
+            t.e += b->kineticEnergy() + stored(*b) + b->plasticWork() + b->contactLoss();
+            t.damped += b->dampingLoss();
+            t.owed += b->elasticEnergy() - stored(*b);
+        }
+    }
+    return t;
 }
 
 // ------------------------------------------------------------ car into car --
 struct Crash {
     CarKind kindA = CarKind::Hatchback, kindB = CarKind::Hatchback;
+    const char *a = nullptr, *b = nullptr;      // or any vehicle by its name
     Vec3  atA, atB;
     float yawA = 0.0f, yawB = PI, kmhA = 50.0f, kmhB = 50.0f;
     // what came of it
@@ -74,6 +105,7 @@ struct Crash {
     float drift = 0.0f;                // momentum lost or found in the blow, share of what one brought
     float books = 0.0f;                // energy accounted for at its most, share of what was brought
     float after = 0.0f;                // the same 0.3 s later, with what the solver still owes
+    float booked = 0.0f;               // the same with what the dampers took
     float gA = 0.0f, gB = 0.0f;        // peak over 20 ms
     float rebound = 0.0f;              // speed apart over speed together
     float turnA = 0.0f, turnB = 0.0f;  // yaw rate after, rad/s
@@ -86,8 +118,8 @@ static void run(const char* name, Crash& c) {
     std::printf("[%s]\n", name);
     Pileup s;
     s.go();
-    CarHybrid& a = s.add(c.kindA, c.atA, c.yawA, c.kmhA);
-    CarHybrid& b = s.add(c.kindB, c.atB, c.yawB, c.kmhB);
+    CarHybrid& a = c.a ? s.add(c.a, c.atA, c.yawA, c.kmhA) : s.add(c.kindA, c.atA, c.yawA, c.kmhA);
+    CarHybrid& b = c.b ? s.add(c.b, c.atB, c.yawB, c.kmhB) : s.add(c.kindB, c.atB, c.yawB, c.kmhB);
     InCar ia, ib;
     ia.factory(a); ib.factory(b);
     float hit = -1.0f, e0 = 0.0f;
@@ -96,18 +128,19 @@ static void run(const char* name, Crash& c) {
     c.restless = -1.0f;
     for (int i = 0; i < 240 * 20; ++i) {
         const Vec3 wasA = a.car.velocity(), wasB = b.car.velocity();
-        const Vec3 pw = momentum(a) + momentum(b);
-        const float ew = energy(a) + energy(b);
+        const Sum was = total(s);
         s.step();
         if (hit < 0.0f) {
             if (!a.latticeAwake() && !b.latticeAwake()) continue;
-            hit = s.t; va = wasA; vb = wasB; p0 = pw; e0 = ew;
+            hit = s.t; va = wasA; vb = wasB; p0 = was.p; e0 = was.e;
         }
         const float t = s.t - hit;
-        if (t < 0.12f) c.drift = std::max(c.drift, length(momentum(a) + momentum(b) - p0));
+        const Sum now = total(s);
+        if (t < 0.12f) c.drift = std::max(c.drift, length(now.p - p0));
         if (t < 0.3f) {
-            c.books = std::max(c.books, (energy(a) + energy(b)) / e0);
-            c.after = (energyAndOwed(a) + energyAndOwed(b)) / e0;
+            c.books = std::max(c.books, now.e / e0);
+            c.after = (now.e + now.owed) / e0;
+            c.booked = (now.e + now.owed + now.damped) / e0;
             ga.push_back(a.car.velocity()); gb.push_back(b.car.velocity());
             const size_t n = ga.size();
             if (n > 5) {
@@ -140,6 +173,11 @@ static void run(const char* name, Crash& c) {
     check(c.drift < 0.03f, "momentum kept through the blow (3%), %", 100.0f * c.drift);
     check(c.books < 1.01f, "no energy made at any moment (1%), %", 100.0f * c.books);
     check(c.after < 1.01f, "nor when it is over, with all the solver owes (1%), %", 100.0f * c.after);
+    // Up to a quarter of it is gone by then: the dampers in every beam took it.
+    // Their own count is on the high side - within a pass a stiff frame's nodes
+    // go to and fro, which nets to nothing and is counted, 0.2% a step in a wreck
+    // that only rolls - so it caps what may be missing and proves no more.
+    check(c.booked > 0.9f, "what is gone the dampers took, all but a tenth, %", 100.0f * c.booked);
     check(c.worst.deepest < 0.03f, "neither through the other (the skin's thickness, 3 cm), m", c.worst.deepest);
 }
 
