@@ -19,8 +19,10 @@
 //  version projected positions, XPBD style, like the soft bodies; resting
 //  boxes rocked and a hand on the ground crawled - see STATUS.md, stage F2.)
 //
-//  Shapes are kept to three, because three is what bodies and debris need: a
-//  sphere, a capsule (along the body's local Y), and a box. A box against a
+//  Shapes are kept to what bodies and debris need: a sphere, a capsule (along
+//  the body's local Y), a box, and a wheel that came off a car (a disc with
+//  rounded shoulders, its axle along local X as the chassis turns its wheels:
+//  it rolls, leans, falls over and lies flat; to other bodies it is a sphere). A box against a
 //  box (another body, a kerb, a step) gets the real face contact by separating
 //  axes and clipping; anything else samples spheres - corners for a box, ends
 //  and middle for a capsule - against the surface.
@@ -35,7 +37,7 @@ namespace pm {
 
 class SoftBody;
 
-enum class RigidShapeKind : uint8_t { Sphere, Capsule, Box };
+enum class RigidShapeKind : uint8_t { Sphere, Capsule, Box, Wheel };
 
 struct RigidBody {
     // ---- state ----
@@ -46,8 +48,8 @@ struct RigidBody {
     Vec3  invI = Vec3(1, 1, 1);             // inverse principal inertia, local axes
     // ---- shape ----
     RigidShapeKind shape = RigidShapeKind::Box;
-    Vec3  half = Vec3(0.1f, 0.1f, 0.1f);   // box half extents; capsule: half.y = half length
-    float radius = 0.05f;                   // sphere / capsule radius
+    Vec3  half = Vec3(0.1f, 0.1f, 0.1f);   // box half extents; capsule: half.y = half length; wheel: half.x = half width
+    float radius = 0.05f;                   // sphere / capsule / wheel radius
     // ---- surface ----
     float friction = 0.6f;
     float restitution = 0.1f;
