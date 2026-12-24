@@ -12,6 +12,10 @@
 //    partsPost60   ... at 60: the far door's latch goes and it hangs
 //    partsWheel    a front wheel off at 60 km/h, the car and then the wheel
 //    partsSwing    door and bonnet unlatched: a bend, then a fast road
+//    partsCrush    side on into a post at 90: the near door rammed in, the far one hanging
+//    partsTruck    the box truck brakes from 50 with its doors unlatched, then loses its box
+//    partsTruckWall  ... into a wall at 80
+//    partsBumper   the pickup with its bumper left on the bolts of one side
 // =============================================================================
 #include "../../src/phys/CarParts.h"
 
@@ -74,13 +78,13 @@ static void partsMesh(const CarHybrid& h, const CarParts& parts, std::vector<Sim
             addRod(vs, is, h.body.pos(b.a), h.body.pos(b.b), 0.010f, strainColour(std::fabs(b.rest - b.rest0) / b.rest0));
 }
 
-static std::shared_ptr<PartsView> partsScene(Scene& sc) {
+static std::shared_ptr<PartsView> partsScene(Scene& sc, const char* def = "hatch") {
     sc.world.setGround(0.0f);
     sc.world.build();
     sc.pw.init(&sc.world, 0);
     auto pv = std::make_shared<PartsView>();
     sc.hybrid = std::make_shared<CarHybrid>();
-    sc.hybrid->init(CarKind::Hatchback, sc.pw);
+    sc.hybrid->init(vehicleDef(def), sc.pw);
     sc.hybrid->addSystem(&pv->parts);
     sc.hybrid->place(Vec3(), 0.0f);
     sc.rods = false;
@@ -108,7 +112,7 @@ static std::shared_ptr<PartsView> partsScene(Scene& sc) {
         }
         for (const char* n : { "door_fl", "door_fr", "door_rl", "door_rr", "hood" }) {
             const int p = h->def.part(n);
-            if (pv->parts.state(p) == PartState::Loose) std::fprintf(f, " %s %.1f deg open", n, pv->parts.opening(p) / DEG2RAD);
+            if (p >= 0 && pv->parts.state(p) == PartState::Loose) std::fprintf(f, " %s %.1f deg open", n, pv->parts.opening(p) / DEG2RAD);
         }
         std::fprintf(f, "\n");
     };
@@ -201,9 +205,58 @@ static void partsSwing(Scene& sc) {
     };
 }
 
+static void partsTruck(Scene& sc, bool wall) {
+    const VehicleDef d = vehicleDef("box_truck");
+    if (wall) sc.world.addBox(Vec3(0.0f, 1.5f, d.zFront + 1.6f), Vec3(3.0f, 1.5f, 0.5f));
+    auto pv = partsScene(sc, "box_truck");
+    CarHybrid* h = sc.hybrid.get();
+    sc.groundHalf = 300.0f;
+    const float v = (wall ? 80.0f : 50.0f) / 3.6f;
+    h->car.setBodyState(h->car.position(), h->car.rotation(), Vec3(0, 0, v), Vec3());
+    if (wall) sc.shots = { 0.10f, 0.20f, 0.4f, 1.0f, 3.0f, 3.5f };
+    else sc.shots = { 0.6f, 1.2f, 2.5f, 4.1f, 4.5f, 8.0f };
+    sc.tick = [h, pv, wall](Scene& s, float t) {
+        s.focus = h->car.position() + Vec3(0.0f, 0.2f, 0.0f);
+        s.camDist = 9.5f; s.camHeight = 2.6f;
+        s.camAng = wall ? -0.5f * PI + (t > 3.2f ? 2.6f : 0.4f) : -0.5f * PI + (t > 2.0f && t < 3.0f ? -0.9f : 0.7f);
+        if (wall) { h->input.brake = t > 0.5f ? 0.5f : 0.0f; return; }
+        if (pv->hit < 0.0f) {
+            for (const char* n : { "door_fl", "door_fr", "roll_door" }) pv->parts.unlatch(h->def.part(n));
+            pv->hit = t;
+        }
+        h->input.brake = 0.8f;
+        if (t > 4.0f && pv->parts.state(h->def.part("box")) != PartState::Off) pv->parts.tearOff(h->def.part("box"));
+        if (t > 4.0f) { h->input.brake = 0.0f; partsDrive(*h, 20.0f, 0.0f); }
+    };
+}
+
+static void partsBumper(Scene& sc) {
+    auto pv = partsScene(sc, "pickup");
+    CarHybrid* h = sc.hybrid.get();
+    sc.shots = { 0.3f, 0.7f, 1.2f, 2.0f, 4.0f, 6.0f };
+    sc.tick = [h, pv](Scene& s, float t) {
+        s.focus = h->car.position() + rotate(h->car.rotation(), Vec3(0.0f, -0.2f, 1.6f));
+        s.camDist = 3.8f; s.camHeight = 0.9f; s.camAng = 0.5f * PI - 0.6f;
+        h->input.handbrake = 1.0f;
+        if (pv->hit >= 0.0f || t < 0.2f) return;
+        pv->hit = t;
+        SoftBody& b = h->body;
+        const int g = h->lat.groupOfPart[(size_t)h->def.part("bumper_f")];
+        for (Beam& bm : b.beams)
+            if ((b.ngroup[bm.a] == g) != (b.ngroup[bm.b] == g) && bm.kind != BeamKind::Support && bm.kind != BeamKind::Limit &&
+                h->factory()[b.ngroup[bm.a] == g ? bm.a : bm.b].x < 0.0f) bm.broken = 1;
+        b.beamsChanged();
+        h->wakeNow();
+    };
+}
+
 static bool viewParts(const std::string& name, Scene& sc) {
     if (name == "partsPost50") partsPost(sc, 50.0f);
     else if (name == "partsPost60") partsPost(sc, 60.0f);
+    else if (name == "partsCrush") partsPost(sc, 90.0f);
+    else if (name == "partsTruck") partsTruck(sc, false);
+    else if (name == "partsTruckWall") partsTruck(sc, true);
+    else if (name == "partsBumper") partsBumper(sc);
     else if (name == "partsWheel") partsWheel(sc);
     else if (name == "partsSwing") partsSwing(sc);
     else return false;
