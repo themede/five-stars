@@ -19,6 +19,7 @@
 #include <vector>
 #include "CityRender.h"
 #include "NewYork.h"
+#include "NyDetail.h"
 
 namespace pm {
 
@@ -37,7 +38,12 @@ struct Frustum {
 class NewYorkRender {
 public:
     ~NewYorkRender();
-    bool create(Renderer& gfx, const NewYork& city, const RoadNet& net, const NyTiles& tiles);
+    // `detail.parts` is moved out of; the rest of it is somebody else's.
+    bool create(Renderer& gfx, const NewYork& city, const RoadNet& net, const NyTiles& tiles, NyDetail& detail);
+    // Something that moves. Returns its number; -1 when it will not go up.
+    int  addModel(Renderer& gfx, NyPart&& part);
+    // Where it is this frame, once per copy.
+    void place(int model, const std::vector<Mat4>& at);
     // Once a frame: what to load, what to let go. `wait` finishes everything in
     // range before it returns - for the first frame and for pictures.
     void update(Renderer& gfx, const Vec3& eye, bool wait = false);
@@ -49,12 +55,10 @@ public:
     const Stats& stats() const { return m_stats; }
 
     // One mesh per material, over one piece of ground.
-    struct Chunk {
+    struct Chunk : NyPart {
         Vec3 lo = Vec3(1e9f, 1e9f, 1e9f), hi = Vec3(-1e9f, -1e9f, -1e9f);
-        SimpleMeshData data[(int)NySkin::Count], glass, paint, glow;
         GpuMesh mesh[(int)NySkin::Count], panes, lines, lenses;
         void bound();
-        size_t tris() const;
     };
 
 private:
@@ -72,6 +76,8 @@ private:
 
     const NewYork* m_city = nullptr;
     NyTiles m_tiles;
+    struct Moving { Chunk mesh; std::vector<Mat4> at; };
+    std::vector<Moving> m_moving;
     std::vector<Chunk> m_chunks;           // blocks first, in their own order
     std::vector<std::shared_ptr<Near>> m_near;
     std::vector<std::shared_ptr<Near>> m_queue;
@@ -86,12 +92,5 @@ private:
 void bakeHighways(const Decks& decks, const RoadNet& net, std::vector<NewYorkRender::Chunk>& out);
 void bakeBridge(const NewYork& city, std::vector<NewYorkRender::Chunk>& out);
 
-// Shared by the two files.
-namespace nymesh {
-void quad(SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col);
-void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof = nullptr);
-void beam(SimpleMeshData& m, const Vec3& a, const Vec3& b, float half, const Vec3& col);
-void drum(SimpleMeshData& m, const Vec3& c, float radius, float halfHigh, float cone, const Vec3& col, int sides = 14);
-}
 
 } // namespace pm

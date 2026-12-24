@@ -5,68 +5,6 @@
 
 namespace pm {
 
-// ================================ triangles ==================================
-namespace nymesh {
-
-// Corners anticlockwise from outside; texture coordinates in metres.
-void quad(SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col) {
-    const uint32_t at = (uint32_t)m.verts.size();
-    const Vec3 t = normalizeSafe(b - a, Vec3(1, 0, 0));
-    const Vec3 n = normalizeSafe(cross(t, d - a), Vec3(0, 1, 0));
-    const Vec3 bt = cross(n, t);
-    SimpleVertex v;
-    v.nrm = n;
-    v.col = col;
-    v.tan[0] = (int8_t)std::lround(t.x * 127); v.tan[1] = (int8_t)std::lround(t.y * 127);
-    v.tan[2] = (int8_t)std::lround(t.z * 127); v.tan[3] = 127;
-    for (const Vec3* p : { &a, &b, &c, &d }) {
-        v.pos = *p;
-        v.uv[0] = dot(*p, t);
-        v.uv[1] = dot(*p, bt);
-        m.verts.push_back(v);
-    }
-    m.idx.insert(m.idx.end(), { at, at + 1, at + 2, at, at + 2, at + 3 });
-}
-
-static void face(SimpleMeshData& m, const Vec3& p, const Vec3& x, const Vec3& y, const Vec3& col) {
-    quad(m, p - x - y, p + x - y, p + x + y, p - x + y, col);
-}
-
-void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof) {
-    const Vec3 x(h.x, 0, 0), y(0, h.y, 0), z(0, 0, h.z);
-    face(m, c + z, x, y, col);
-    face(m, c - z, -x, y, col);
-    face(m, c + x, -z, y, col);
-    face(m, c - x, z, y, col);
-    face(m, c + y, x, -z, roof ? *roof : col);
-    if (c.y - h.y > 0.05f) face(m, c - y, x, z, col);
-}
-
-void beam(SimpleMeshData& m, const Vec3& a, const Vec3& b, float half, const Vec3& col) {
-    const Vec3 d = normalizeSafe(b - a, Vec3(0, 1, 0));
-    const Vec3 x = normalizeSafe(cross(std::fabs(d.y) > 0.9f ? Vec3(1, 0, 0) : Vec3(0, 1, 0), d), Vec3(1, 0, 0)) * half;
-    const Vec3 y = cross(d, x), c = (a + b) * 0.5f, z = (b - a) * 0.5f;
-    face(m, c + x, -z, y, col);
-    face(m, c - x, z, y, col);
-    face(m, c + y, x, -z, col);
-    face(m, c - y, x, z, col);
-}
-
-void drum(SimpleMeshData& m, const Vec3& c, float radius, float halfHigh, float cone, const Vec3& col, int sides) {
-    auto rim = [&](int i, float r) {
-        const float a = TWO_PI * (float)(i % sides) / (float)sides;
-        return Vec3(std::sin(a) * r, 0, std::cos(a) * r);
-    };
-    const Vec3 up(0, halfHigh, 0);
-    for (int i = 0; i < sides; ++i) {
-        const Vec3 a = rim(i, radius), b = rim(i + 1, radius);
-        quad(m, c + a - up, c + b - up, c + b + up, c + a + up, col * ((i & 1) ? 0.92f : 1.0f));
-        const Vec3 e = a * 1.12f, f = b * 1.12f;
-        const Vec3 tip = c + up + Vec3(0, cone, 0);
-        quad(m, c + up + e, c + up + f, tip + b * 0.02f, tip + a * 0.02f, col * 0.55f);
-    }
-}
-} // namespace nymesh
 
 using namespace nymesh;
 
@@ -96,15 +34,10 @@ void NewYorkRender::Chunk::bound() {
     auto grow = [&](const SimpleMeshData& m) {
         for (const SimpleVertex& v : m.verts) { lo = minV(lo, v.pos); hi = maxV(hi, v.pos); }
     };
-    for (const SimpleMeshData& m : data) grow(m);
+    for (const SimpleMeshData& m : skin) grow(m);
     grow(glass);
     grow(paint);
     grow(glow);
-}
-size_t NewYorkRender::Chunk::tris() const {
-    size_t n = glass.idx.size() + paint.idx.size();
-    for (const SimpleMeshData& m : data) n += m.idx.size();
-    return n / 3;
 }
 
 // ================================= baking ====================================
@@ -112,7 +45,7 @@ void NewYorkRender::bakeFar(const NyBlock& b, int id, Chunk& out) {
     const Vec3 roof(.115f, .115f, .12f);
     if (b.zone != NyZone::Shore) {
         const Vec3 c(0.5f * (b.px0 + b.px1), 0.012f, 0.5f * (b.pz0 + b.pz1));
-        SimpleMeshData& pave = out.data[(int)NySkin::Pavement];
+        SimpleMeshData& pave = out.skin[(int)NySkin::Pavement];
         // In pieces, so the vertex colour can carry a little dirt.
         const int nx = std::max(1, (int)((b.px1 - b.px0) / 12.0f)), nz = std::max(1, (int)((b.pz1 - b.pz0) / 12.0f));
         for (int i = 0; i < nx; ++i)
@@ -125,7 +58,7 @@ void NewYorkRender::bakeFar(const NyBlock& b, int id, Chunk& out) {
     }
     for (const NyBox& x : b.boxes) {
         if (!x.drawn) continue;
-        SimpleMeshData& m = out.data[(int)x.skin];
+        SimpleMeshData& m = out.skin[(int)x.skin];
         if (x.round) { drum(m, x.center, x.half.x, x.half.y, 1.1f, x.tint); continue; }
         if (x.fence) {
             const bool alongX = x.half.x > x.half.z;
@@ -153,7 +86,7 @@ void NewYorkRender::bakeFar(const NyBlock& b, int id, Chunk& out) {
     }
     // Lamp posts: a tapering mast and the arm that reaches over the road.
     for (const CityLamp& l : b.lamps) {
-        SimpleMeshData& m = out.data[(int)NySkin::Metal];
+        SimpleMeshData& m = out.skin[(int)NySkin::Metal];
         const Vec3 col(.10f, .12f, .12f), foot(l.pos.x, 0, l.pos.z);
         box(out.glow, l.pos, Vec3(0.16f, 0.10f, 0.16f), l.color);
         if (l.pos.y < 5.0f) continue;                    // the short ones are lanterns, in the near half
@@ -189,12 +122,15 @@ void NewYorkRender::release() {
     m_quit = false;
     for (auto& n : m_near) n->render.release();
     m_near.clear();
-    for (Chunk& c : m_chunks) {
+    auto drop = [](Chunk& c) {
         for (GpuMesh& m : c.mesh) m.release();
         c.panes.release();
         c.lines.release();
         c.lenses.release();
-    }
+    };
+    for (Chunk& c : m_chunks) drop(c);
+    for (Moving& m : m_moving) drop(m.mesh);
+    m_moving.clear();
     m_chunks.clear();
 }
 
@@ -208,14 +144,14 @@ bool NewYorkRender::uploadChunk(Renderer& gfx, Chunk& c) {
         SimpleMeshData().verts.swap(from.verts);
         SimpleMeshData().idx.swap(from.idx);
     };
-    for (int i = 0; i < (int)NySkin::Count; ++i) send(c.mesh[i], c.data[i]);
+    for (int i = 0; i < (int)NySkin::Count; ++i) send(c.mesh[i], c.skin[i]);
     send(c.panes, c.glass);
     send(c.lines, c.paint);
     send(c.lenses, c.glow);
     return ok;
 }
 
-bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& net, const NyTiles& tiles) {
+bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& net, const NyTiles& tiles, NyDetail& detail) {
     release();
     m_city = &city;
     m_tiles = tiles;
@@ -233,6 +169,13 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
     }
     bakeHighways(city.decks(), net, m_chunks);
     bakeBridge(city, m_chunks);
+    for (NyPart& p : detail.parts) {
+        Chunk c;
+        static_cast<NyPart&>(c) = std::move(p);
+        c.bound();
+        m_chunks.push_back(std::move(c));
+    }
+    detail.parts.clear();
     m_stats = Stats{};
     m_stats.chunks = (int)m_chunks.size();
     for (Chunk& c : m_chunks) {
@@ -241,6 +184,18 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
     }
     for (int i = 0; i < 2; ++i) m_threads.emplace_back([this] { worker(); });
     return true;
+}
+
+int NewYorkRender::addModel(Renderer& gfx, NyPart&& part) {
+    Moving m;
+    static_cast<NyPart&>(m.mesh) = std::move(part);
+    m.mesh.bound();
+    if (!uploadChunk(gfx, m.mesh)) return -1;
+    m_moving.push_back(std::move(m));
+    return (int)m_moving.size() - 1;
+}
+void NewYorkRender::place(int model, const std::vector<Mat4>& at) {
+    if (model >= 0 && model < (int)m_moving.size()) m_moving[(size_t)model].at = at;
 }
 
 void NewYorkRender::worker() {
@@ -308,16 +263,31 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
     const bool shadow = depthOnly && !gfx.inDepthPrepass();
     const Frustum view(gfx.passViewProj());
     const std::vector<NyBlock>& blocks = m_city->blocks();
-    static thread_local std::vector<int> seen;
+    struct Seen { const Chunk* c; const Mat4* at; };
+    static thread_local std::vector<Seen> seen;
+    static const Mat4 still = Mat4::identity();
     seen.clear();
     for (int i = 0; i < (int)m_chunks.size(); ++i) {
         const Chunk& c = m_chunks[(size_t)i];
-        if (shadow) {
+        if (shadow || c.range > 0.0f) {
             const float dx = std::max(std::max(c.lo.x - eye.x, eye.x - c.hi.x), 0.0f);
             const float dz = std::max(std::max(c.lo.z - eye.z, eye.z - c.hi.z), 0.0f);
-            if (dx * dx + dz * dz > sq(m_city->cfg.shadowFar)) continue;
+            float far_ = c.range > 0.0f ? c.range : 1e9f;
+            if (shadow) far_ = std::min(c.range > 0.0f ? 0.6f * c.range : far_, m_city->cfg.shadowFar);
+            if (dx * dx + dz * dz > far_ * far_) continue;
         }
-        if (view.sees(c.lo, c.hi)) seen.push_back(i);
+        if (view.sees(c.lo, c.hi)) seen.push_back({ &c, &still });
+    }
+    for (const Moving& m : m_moving) {
+        const Vec3 mid = (m.mesh.lo + m.mesh.hi) * 0.5f;
+        const float r = 0.5f * length(m.mesh.hi - m.mesh.lo);
+        for (const Mat4& at : m.at) {
+            const Vec3 c = transformPoint(at, mid);
+            const float away = std::max(lengthXZ(c - eye) - r, 0.0f);
+            if (m.mesh.range > 0.0f && away > m.mesh.range) continue;
+            if (shadow && away > 0.6f * m_city->cfg.shadowFar) continue;
+            if (view.sees(c - Vec3(r, r, r), c + Vec3(r, r, r))) seen.push_back({ &m.mesh, &at });
+        }
     }
     static const Material kinds[(int)NySkin::Count] = {
         Materials::stone(), Materials::stone(), Materials::stone(), Materials::gunmetal(),
@@ -333,10 +303,10 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
             gfx.setMaterial(m);
             gfx.setSurface(m_tiles.skin[s]);
         }
-        for (int i : seen) {
-            const GpuMesh& m = m_chunks[(size_t)i].mesh[s];
+        for (const Seen& i : seen) {
+            const GpuMesh& m = i.c->mesh[s];
             if (!m.vb) continue;
-            gfx.drawStatic(m, Mat4::identity(), Vec3(1), depthOnly);
+            gfx.drawStatic(m, *i.at, Vec3(1), depthOnly);
             ++draws;
         }
     }
@@ -350,9 +320,9 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
             gfx.setSurface(m_tiles.city.windows && m_tiles.city.windows->valid() ? m_tiles.city.windows : nullptr);
         }
         gfx.setDecal(true);
-        for (int i : seen) {
-            const GpuMesh& m = m_chunks[(size_t)i].panes;
-            if (m.vb) { gfx.drawStatic(m, Mat4::identity(), Vec3(1), depthOnly); ++draws; }
+        for (const Seen& i : seen) {
+            const GpuMesh& m = i.c->panes;
+            if (m.vb) { gfx.drawStatic(m, *i.at, Vec3(1), depthOnly); ++draws; }
         }
         if (!depthOnly) {
             Material p;
@@ -362,9 +332,9 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
             gfx.setMaterial(p);
             gfx.setSurface(m_tiles.skin[(int)NySkin::Asphalt]);
         }
-        for (int i : seen) {
-            const GpuMesh& m = m_chunks[(size_t)i].lines;
-            if (m.vb) { gfx.drawStatic(m, Mat4::identity(), Vec3(1), depthOnly); ++draws; }
+        for (const Seen& i : seen) {
+            const GpuMesh& m = i.c->lines;
+            if (m.vb) { gfx.drawStatic(m, *i.at, Vec3(1), depthOnly); ++draws; }
         }
         gfx.setDecal(false);
     }
@@ -376,9 +346,9 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
             gfx.setMaterial(m);
             gfx.setSurface(nullptr);
         }
-        for (int i : seen) {
-            const GpuMesh& m = m_chunks[(size_t)i].lenses;
-            if (m.vb) { gfx.drawStatic(m, Mat4::identity(), Vec3(1), depthOnly); ++draws; }
+        for (const Seen& i : seen) {
+            const GpuMesh& m = i.c->lenses;
+            if (m.vb) { gfx.drawStatic(m, *i.at, Vec3(1), depthOnly); ++draws; }
         }
     }
     int nearDrawn = 0;

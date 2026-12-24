@@ -29,14 +29,7 @@ struct Pieces {
     }
 };
 
-SimpleMeshData& skin(Chunk& c, NySkin s) { return c.data[(int)s]; }
-
-// A quad that faces `out`, whichever way round its corners were named: a road has
-// two mirrored sides and one of them always is.
-void facing(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col) {
-    if (dot(cross(b - a, d - a), out) >= 0.0f) quad(m, a, b, c, d, col);
-    else quad(m, d, c, b, a, col);
-}
+SimpleMeshData& skin(Chunk& c, NySkin s) { return c.skin[(int)s]; }
 
 // Road surface: the vertex colour says where on the road a point is.
 void roadQuad(SimpleMeshData& m, const Vec3& l0, const Vec3& r0, const Vec3& r1, const Vec3& l1,

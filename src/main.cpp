@@ -181,6 +181,7 @@
 #include "world/City.h"
 #include "world/NewYork.h"
 #include "world/NewYorkRender.h"
+#include "world/NyParts.h"
 #include "world/CityRender.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
@@ -1216,6 +1217,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The large district holds tens of thousands of boxes. Only the ones around
     // the player are in the lists above, in slots of their own at the end.
     NewYork nyc;
+    NyDetail nycDetail;
     const int poolBase = (int)obstacles.size();
     const int poolSlots = newYork ? nyc.cfg.solidSlots : 0;
     for (int i = 0; i < poolSlots; ++i) {
@@ -1513,8 +1515,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (newYork) {
         progress(L"Raising the blocks", 0.52f);
         nyc.build(roads);
+        buildNyParts(nyc, roads, nycDetail);
+        nyc.addSolids(nycDetail.solids);
+        nyc.addLabels(nycDetail.labels);
         roads.setSignalView(spawnPos, 260.0f);
         lamps = nyc.lamps();
+        lamps.insert(lamps.end(), nycDetail.lamps.begin(), nycDetail.lamps.end());
     }
 
     const int kTrafficCars = hasFlag(L"-notraffic") ? 0 : newYork ? nyc.cfg.traffic : 22;
@@ -1778,15 +1784,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (newYork && !hasFlag(L"-noveg")) {
         size_t n = 0;
         for (const NyBlock& b : nyc.blocks()) n += b.trees.size();
+        n += nycDetail.trees.size();
         plants.settings.maxPlants = plants.count() + (int)n + 8;
         plants.settings.drawRange = 340.0f;
-        for (const NyBlock& b : nyc.blocks())
-            for (const NyTree& t : b.trees) {
+        auto plantAll = [&](const std::vector<NyTree>& trees) {
+            for (const NyTree& t : trees) {
                 const int i = plants.plant(PlantKind::Sapling, t.pos, (float)t.seed * 0.7f, true);
                 if (i < 0) continue;
                 plants.at(i).height = t.height;
                 plants.at(i).radius = t.radius;
             }
+        };
+        for (const NyBlock& b : nyc.blocks()) plantAll(b.trees);
+        plantAll(nycDetail.trees);
     } else
     plants.installObstacles(weather.windField());
     if (!plants.createMeshes(gfx)) {
@@ -2173,7 +2183,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t.skin[(int)NySkin::Grass]    = use(grassSurface);
         t.city = CityTiles{ &stoneSurface, &windowSurface, &doorSurface, &woodSurface,
                             &metalSurface, &shopSigns, &wayfinding };
-        if (!nycRender.create(gfx, nyc, roads, t)) {
+        if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
         }

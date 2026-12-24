@@ -658,6 +658,7 @@ void NewYork::buildBridge() {
 // ================================= build =====================================
 void NewYork::build(const RoadNet& net, uint32_t seed) {
     m_blocks.clear(); m_marks.clear(); m_lamps.clear(); m_labels.clear();
+    m_extra.clear();
     m_decks.clear();
     m_decks.addDisc(Vec3(kIslandX, kIslandY, kCrossZ), kIslandR);
     m_decks.waterX = kShoreX;
@@ -690,11 +691,13 @@ void NewYork::build(const RoadNet& net, uint32_t seed) {
             if (park && k > 17) continue;
             if (park) { b.z1 = streetZ(21) - streetHalf(21); b.pz1 = streetZ(21) - roadHalf(21); }
             b.zone = park ? NyZone::Park : k2 == k + 2 ? NyZone::Strip : zoneOf(i, k);
+            for (const NySiteAt& s : kSites)
+                if (s.avenue == i && s.street == k) { b.zone = NyZone::Landmark; m_site[(int)s.site] = (int)m_blocks.size(); }
             uint32_t r = seed ^ (uint32_t)((i + 1) * 73856093) ^ (uint32_t)((k + 1) * 19349663);
             for (int w = 0; w < 4; ++w) rnd(r);
             if (park) buildPark(b, r);
             else if (b.zone == NyZone::Strip) buildStrip(b, r);
-            else fillBlock(b, r);
+            else if (b.zone != NyZone::Landmark) fillBlock(b, r);
             furnish(b, net, r);
             m_blocks.push_back(std::move(b));
         }
@@ -815,6 +818,8 @@ void NewYork::solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) c
                                                                s.kind == Decks::Kind::Rail });
     for (const NyBox& x : m_marks)
         if (x.solid && close(x.center, x.half)) out.push_back({ x.center, x.half, surface(x.skin), false });
+    for (const Solid& s : m_extra)
+        if (close(s.center, s.half)) out.push_back(s);
     // Nearest first, so a full pool loses the far ones.
     std::sort(out.begin(), out.end(), [&](const Solid& a, const Solid& b) {
         auto d = [&](const Solid& s) {

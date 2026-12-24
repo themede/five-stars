@@ -60,7 +60,18 @@ void  streetName(int k, char* out, int n);
 constexpr float kParkX0 = -318.0f, kParkX1 = -72.0f, kParkZ0 = 411.0f, kParkZ1 = 709.0f;
 }
 
-enum class NyZone : int { Tower = 0, Midrise, Tenement, Brownstone, Warehouse, Park, Strip, Shore };
+enum class NyZone : int { Tower = 0, Midrise, Tenement, Brownstone, Warehouse, Park, Strip, Shore, Landmark };
+
+// Whole blocks that carry one named building, made by hand in NyLandmark*.cpp.
+// The rules lay the pavement and the street furniture there and nothing else.
+enum class NySite : int { SpireTower = 0, Terminal, Library, CrownTower, GlassPlaza, Cathedral, Wedge, Museum, Courthouse, Market, Count };
+struct NySiteAt { NySite site; int avenue, street; };          // block east of the avenue, north of the street
+namespace ny {
+constexpr NySiteAt kSites[(int)NySite::Count] = {
+    { NySite::SpireTower, 2, 11 }, { NySite::Terminal, 2, 9 },  { NySite::Library, 1, 8 }, { NySite::CrownTower, 3, 8 },
+    { NySite::GlassPlaza, 1, 6 },  { NySite::Cathedral, 2, 6 }, { NySite::Wedge, 2, 13 },  { NySite::Museum, 2, 18 },
+    { NySite::Courthouse, 2, 2 },  { NySite::Market, 4, 5 } };
+}
 
 // What a wall is made of. Each is one mesh per block.
 enum class NySkin : int { Brick = 0, Stone, Plaster, Metal, Wood, Pavement, Asphalt, Grass, Count };
@@ -105,6 +116,7 @@ public:
     void build(const RoadNet& net, uint32_t seed = 0x4E59u);
 
     const std::vector<NyBlock>& blocks() const { return m_blocks; }
+    const NyBlock& site(NySite s) const { return m_blocks[(size_t)m_site[(int)s]]; }
     const Decks& decks() const { return m_decks; }
     const std::vector<CityLamp>& lamps() const { return m_lamps; }
     const std::vector<NyLabel>& labels() const { return m_labels; }
@@ -113,6 +125,9 @@ public:
     // `rail` boxes are for people and bullets: a car asks Decks::hold instead.
     struct Solid { Vec3 center, half; Surface surface; bool deck; bool rail = false; };
     void solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) const;
+    // More of them, from the parts of the district made elsewhere (NyDetail).
+    void addSolids(const std::vector<Solid>& s) { m_extra.insert(m_extra.end(), s.begin(), s.end()); }
+    void addLabels(const std::vector<NyLabel>& l) { m_labels.insert(m_labels.end(), l.begin(), l.end()); }
     // The bridge: towers, anchorages, the island. Drawn and collided with.
     const std::vector<NyBox>& landmarks() const { return m_marks; }
 
@@ -136,7 +151,9 @@ private:
     bool underDeck(float x0, float z0, float x1, float z1, float top) const;
 
     std::vector<NyBlock> m_blocks;
+    int m_site[(int)NySite::Count] = {};
     std::vector<NyBox> m_marks;
+    std::vector<Solid> m_extra;
     std::vector<CityLamp> m_lamps;
     std::vector<NyLabel> m_labels;
     Decks m_decks;
