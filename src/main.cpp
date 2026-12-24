@@ -190,6 +190,14 @@
 #include "world/NyFleetRender.h"
 #include "game/CityFleet.h"
 #include "game/TrainRide.h"
+#include "game/CityGames.h"
+#include "game/Folk.h"
+#include "game/StoryProps.h"
+#include "game/StoryScreen.h"
+#include "game/CityRides.h"
+#include "game/CityRidesBoat.h"
+#include "world/NyHarbourMove.h"
+#include "world/NyPlay.h"
 #include "world/CityRender.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
@@ -1615,6 +1623,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     int  busAboard = newYork && hasFlag(L"-bus") ? 1 : -1;     // the bus the player is riding
     int  cabFor = -1;                     // the fare's stop the cab was sent to
     TrainRide train;
+    CityRide  ride;                       // the ferry, the carousel, the helicopter...
+    int   boatAboard = -1;                // which of the two the player steers
+    PlayerBoat boats[2]{ PlayerBoat(PlayerBoat::Kind::Motor), PlayerBoat(PlayerBoat::Kind::Rowing) };
+    BoatHelm  helm;
+    BoatSea   sea;
+    CityGames games;
+    NyPlayMover* playThings = nullptr;    // one of the movers, like the next
+    nyharbour::HarbourMover* harbour = nullptr;
+    float carrierYaw = 0.0f;
+    bool  wasCarried = false;
+    auto carried = [&] { return train.aboard() || ride.aboard() || boatAboard >= 0; };
     bool wasOnTrain = false;
     double nycSeconds = 0.0;              // the railway's and the boats' clock
     if (newYork && hasFlag(L"-train")) { train.train = 0; train.index = 2; }
@@ -1634,6 +1653,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     JobBoard  board;
     Shops     shops;
     ShopMenu  shopMenu;
+    Story       story;
+    StoryScreen storyPage;
+    int   storyBought = -1;               // what was paid for since the story last looked
+    Vec3  storyTarget;
+    bool  storyLed = false;               // the marker on the map is the story's
     bigMap.setRoads(&roads);
     {
         float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
@@ -1680,6 +1704,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // channel through which the traffic and the crowd know about each other.
     WalkNet walk;
     walk.build(roads);
+    if (newYork) story.build(jobs.world, walk, nyc, nycDetail);
     if (timesSquare) village.connectPlazas(walk);
     if (newYork && !walk.valid()) OutputDebugStringA("no pavements\n");
     traffic.setCrossings(&walk.crossings());
@@ -2285,8 +2310,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     NyFleetRender fleetRender;
     std::vector<std::unique_ptr<NyMover>> nycMovers;
     JobProps* jobProps = nullptr;         // one of them
+    StoryProps* storyProps = nullptr;     // and another
+    Folk      folk;                       // everybody indoors, on platforms and in the park
     StandIns  standIns;
-    std::vector<StandIn> clerks;
+
     std::vector<std::vector<int>> nycMoverIds;
     if (newYork) {
         NyTiles t;
@@ -2301,6 +2328,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t.skin[(int)NySkin::Grass]    = use(grassSurface);
         t.city = CityTiles{ &stoneSurface, &windowSurface, &doorSurface, &woodSurface,
                             &metalSurface, &shopSigns, &wayfinding };
+        folk.survey(nyc, nycDetail, nycTops);              // while the parts still have their geometry
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
@@ -2310,12 +2338,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (NyModel& m : nycMovers[1]->models) m.part.lit = true;       // the subway
         nycMovers.push_back(std::make_unique<JobProps>());
         jobProps = static_cast<JobProps*>(nycMovers.back().get());
+        {
+            auto things = makeNyPlay();
+            playThings = things.get();
+            nycMovers.push_back(std::move(things));
+        }
+        for (auto& m : nycMovers)
+            if (auto* h = dynamic_cast<nyharbour::HarbourMover*>(m.get())) harbour = h;
+        if (harbour) sea.measure(*harbour);          // while it still has its meshes
+        sea.init(nyc, nycTops, water);
+        games.init(nycDetail.solids, &water, &nycTops);
+        nycMovers.push_back(std::make_unique<StoryProps>());
+        storyProps = static_cast<StoryProps*>(nycMovers.back().get());
         standIns.init(rig);
-        // Somebody behind every counter and desk, looking at whoever steps up to it.
-        for (const NyPlace& p : nycDetail.places)
-            if (p.use == NyUse::Shop || p.use == NyUse::Work)
-                clerks.push_back({ p.pos + Vec3(std::sin(p.yaw), 0, std::cos(p.yaw)) * 1.45f, p.yaw + PI,
-                                   (int)(p.pos.x * 7.0f + p.pos.z * 13.0f) });
+        folk.init(rig);
+        nycMovers.push_back(folk.makeProps());
         for (auto& m : nycMovers) {
             std::vector<int> ids;
             for (NyModel& part : m->models) ids.push_back(nycRender.addModel(gfx, std::move(part.part)));
@@ -2615,6 +2652,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         x.keep("hints", hints.toText());
         if (newYork) x.keep("jobs", jobs.save());
         if (newYork) x.keep("shops", shops.save());
+        if (newYork) x.keep("games", games.records.save());
+        if (newYork) x.keep("story", story.save());
     };
     auto mapShops = [&] {
         for (const NyPlace& p : nycDetail.places)
@@ -2623,6 +2662,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (const std::string* t = savedExtra.find("shops"); t && newYork) {
         shops.load(*t);
         if (shops.mapped()) mapShops();
+    }
+    if (const std::string* t = savedExtra.find("games"); t && newYork) games.records.load(*t);
+    if (newYork) {
+        std::string storyError;
+        if (const std::string* t = savedExtra.find("story")) story.load(*t, storyError);
+        // Somebody new to the city is led to whoever opens it.
+        if (byHand && story.book().done.empty() && !story.open().empty()) story.track(story.open().front());
     }
     // Started again with other words on the command line: a district is chosen once,
     // before anything is built.
@@ -2655,6 +2701,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             return s;
         };
         board.keyUse = word('E'); board.keyNext = word('Q'); board.keyBoard = word('9');
+        storyPage.keyUse = word('E'); storyPage.keySkip = word('Q'); storyPage.keyGiveUp = word('X'); storyPage.keyBook = word(VK_OEM_2);
     };
     if (byHand) applySettings();
     else { board.keyUse = "E"; board.keyNext = "Q"; board.keyBoard = "9"; }
@@ -2724,6 +2771,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // is in the camera, the weather and the exposure within two frames. After
     // each stage below the guard puts back whatever broke and logs the stage.
     // `-job <kind>[,<offer>]`: takes work at once and stands the player where it begins.
+    int storyBegin = hasFlag(L"-story") ? (int)flagValue(L"-story", 0.0f) : -1;      // begins a mission by its number
     int jobKindAsked = -1, jobOfferAsked = 0;
     (void)std::sscanf(flagText(L"-job").c_str(), "%d,%d", &jobKindAsked, &jobOfferAsked);
     float pauseAt = hasFlag(L"-pause") ? std::max(flagValue(L"-pause", 1.0f), 0.01f) : -1.0f;   // with `-page n`
@@ -2832,7 +2880,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // reflex to back out of it would quit the game.
         win.setMuted(false);
         const bool mapWasOpen = bigMap.isOpen();
-        const bool boardWasOpen = board.isOpen() || shopMenu.isOpen();
+        const bool boardWasOpen = board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen();
         const bool menuOwned = menu.owns();
         if (menuOwned) {
             menu.moment.pos = carplay.driving() ? carplay.car().position() : hero.state().pos;
@@ -2868,6 +2916,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     showSelection(false);
                 }
             }
+        } else if (games.playing() != CityGame::None) {
+            // Tab and Escape are the game's.
         } else if (win.keyPressed(VK_TAB)) {
             showSelection(true);
         } else if (win.keyPressed(VK_OEM_3)) {
@@ -2880,7 +2930,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 menu.moment.online = online.active();
                 menu.moment.noSave = fate.phase() != WastedPhase::Alive ? L"Not now: you are down."
                     : wanted.stars() > 0 ? L"Not while the police are looking for you."
-                    : taxi.seated() || busAboard >= 0 || train.aboard() ? L"Not while you are being driven."
+                    : taxi.seated() || busAboard >= 0 || carried() ? L"Not while you are being driven."
                     : heroFall.active() ? L"Not while you are falling." : nullptr;
                 menu.open();
                 takeMouse(true);
@@ -2899,8 +2949,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             takeMouse(true);
             boardAt = false;
         }
+        if (!menuOwned && !boardWasOpen && !mapWasOpen && !selecting && !devpanel.visible() && newYork && !board.isOpen() &&
+            win.keyPressed(VK_OEM_2) && fate.phase() == WastedPhase::Alive) {
+            storyPage.open();
+            takeMouse(true);
+        }
         // A held button in the selector must never fire on the way back.
-        if (!selecting && resumeCapture && !menu.owns() && !board.isOpen() && !shopMenu.isOpen() && !bigMap.isOpen() && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
+        if (!selecting && resumeCapture && !menu.owns() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !bigMap.isOpen() && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
             if (!devpanel.visible() && GetForegroundWindow() == win.hwnd())
                 win.setMouseCaptured(true);
             resumeCapture = false;
@@ -2914,7 +2969,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else showBigMap(true);
         }
         // The page owns the input from here to where the overlay is laid out.
-        const bool pageOpen = bigMap.isOpen() || menu.owns() || board.isOpen() || shopMenu.isOpen() || menuOwned || boardWasOpen;
+        const bool pageOpen = bigMap.isOpen() || menu.owns() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen() || menuOwned || boardWasOpen;
         win.setMuted(pageOpen);
         if (win.keyPressed(VK_F5) || devBind.reloadShaders) {
             devBind.reloadShaders = false;
@@ -2931,6 +2986,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             interiors.snap(spawnPos);
             busAboard = -1;
             train.train = -1;
+            ride = CityRide{};
+            boatAboard = -1;
+            games.stop();
             devBind.resetCharacter = false;
             hero.init(spawnPos, spawnYaw);
             hero.applyPhysique(heroBody);
@@ -2963,7 +3021,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         if (byHand && slots.autosaveDue(dt, settings.autosaveMinutes(),
                                         quarrel <= 0.0f && wanted.stars() == 0 && fate.phase() == WastedPhase::Alive &&
-                                        !taxi.seated() && busAboard < 0 && !train.aboard() && !heroFall.active())) {
+                                        !taxi.seated() && busAboard < 0 && !carried() && !heroFall.active())) {
             WorldSave sav;
             SlotExtra extra;
             menu.snapshot(sav, extra);
@@ -3013,10 +3071,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // hands are on the gun or they are free, and which one it is decides
         // what both mouse buttons do.
         if (!selecting && win.keyPressed('0')) weaponDrawn = !weaponDrawn;
-        if (!selecting && win.keyPressed('R')) gun.requestReload();
+        if (!selecting && games.playing() == CityGame::None && win.keyPressed('R')) gun.requestReload();
         if (!selecting && win.keyPressed('B')) gun.cycleFireMode();
         // Digits answer the job's questions while it has any.
-        const bool jobAsks = jobs.state().running() && (!jobs.state().question.empty() || jobs.state().table.live);
+        const bool jobAsks = (jobs.state().running() && (!jobs.state().question.empty() || jobs.state().table.live)) ||
+                             !story.state().options.empty();
         for (int k = 0; !selecting && k < (int)catalogue.size(); ++k) {
             if (win.keyPressed('1' + k) && !(jobAsks && k < 3)) {
                 weaponDrawn = true;
@@ -3121,7 +3180,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // What F would do here: a counter, a lift, the foreman's desk.
         placeHere = nullptr;
-        if (newYork && !carplay.driving() && !train.aboard() && busAboard < 0 && !taxi.seated()) {
+        if (newYork && !carplay.driving() && !carried() && busAboard < 0 && !taxi.seated()) {
             const Vec3 at = hero.state().pos;
             float best = 1e9f;
             for (const NyPlace& p : nycDetail.places) {
@@ -3131,17 +3190,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         }
         jobUse = win.keyPressed('E');
-        jobNext = win.keyPressed('Q');
+        jobNext = win.keyPressed('Q') && !ride.aboard();
+        if (ride.aboard() && win.keyPressed('Q')) {
+            if (ride.walks()) ride.climb(nycSeconds);
+            else ride.other(nycSeconds);
+        }
         jobChoice = -1;
         for (int k = 0; k < 3; ++k) if (win.keyPressed('1' + k)) jobChoice = k;
 
         if (!selecting && win.keyPressed('E')) {
-            if (talk.nearUse() || talk.talking())
+            if (!story.state().prompt.empty() || story.state().talking()) {}       // the story's
+            else if (talk.nearUse() || talk.talking())
                 talk.use();
             else if (fate.treat(heroHealth))
                 heroWounds.reset();
         }
-        if (!selecting && win.keyPressed('Q')) talk.pick(1);
+        if (!selecting && win.keyPressed('Q') && !story.state().talking()) talk.pick(1);
         if (!selecting && win.keyPressed('P')) navToCar = !navToCar;
 
         // ---- car -----------------------------------------------------------
@@ -3153,8 +3217,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (train.aboard()) {
                 Vec3 off;
                 if (train.leave(nycSeconds, off)) { hero.setGroundHeight(off.y); hero.teleport(off); }
+            } else if (Vec3 off; ride.aboard()) {
+                if (ride.leave(nycSeconds, off)) { ride = CityRide{}; hero.setGroundHeight(off.y); hero.teleport(off); heroProbe.refY = off.y; }
+            } else if (boatAboard >= 0) {
+                if (boats[boatAboard].land(sea, off)) { boatAboard = -1; hero.setGroundHeight(off.y); hero.teleport(off); heroProbe.refY = off.y; }
             } else if (onFoot && TrainRide::find(nycSeconds, hero.state().pos, board_)) {
                 train = board_;
+                fists.reset();
+            } else if (onFoot && CityRide::find(nycSeconds, hero.state().pos, ride)) {
+                games.stop();
+                fists.reset();
+            } else if (onFoot && (boats[0].reach(hero.state().pos) || boats[1].reach(hero.state().pos))) {
+                boatAboard = boats[0].reach(hero.state().pos) ? 0 : 1;
+                games.stop();
+                fists.reset();
+            } else if (onFoot && games.playing() == CityGame::None &&
+                       games.start(hero.state().pos, cam.forward(), (uint32_t)(nycSeconds * 60.0) + 1u)) {
+                if (games.screen()) takeMouse(true);
                 fists.reset();
             } else if (onFoot && placeHere) {
                 if (placeHere->use == NyUse::Shop) {
@@ -3351,7 +3430,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             moveDir = Vec3(0, 0, 0);
             gait = 1;
         }
-        if (taxi.seated() || busAboard >= 0 || train.aboard()) {
+        helm = BoatHelm{};
+        if (boatAboard >= 0) {
+            helm.ahead = (win.keyDown('W') ? 1.0f : 0.0f) - (win.keyDown('S') ? 1.0f : 0.0f);
+            helm.turn = (win.keyDown('D') ? 1.0f : 0.0f) - (win.keyDown('A') ? 1.0f : 0.0f);
+        }
+        if (ride.walks()) ride.walk(nycSeconds, dt, moveDir * 1.5f);
+        if (taxi.seated() || busAboard >= 0 || carried()) {
             moveDir = Vec3(0, 0, 0);
             gait = 1;
         }
@@ -3477,9 +3562,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroOnDeck = true;
                 hero.setGroundHeight(up);
             }
-            heroProbe.onFloor = busAboard >= 0 || train.aboard();
+            heroProbe.onFloor = busAboard >= 0 || carried();
             if (heroProbe.onFloor) {
-                feetGround.height = heroProbe.floor = train.aboard() ? train.where(nycSeconds).y : fleet.aboard(busAboard).y;
+                feetGround.height = heroProbe.floor = train.aboard() ? train.where(nycSeconds).y : ride.aboard() ? ride.where(nycSeconds).y
+                                                    : boatAboard >= 0 ? boats[boatAboard].feet().y - (boats[boatAboard].sits() ? 0.92f : 0.0f)
+                                                    : fleet.aboard(busAboard).y;
                 feetGround.normal = Vec3(0, 1, 0);
                 heroOnDeck = true;
                 hero.setGroundHeight(feetGround.height);
@@ -4124,7 +4211,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             fists.setGuard(guard);
             // A punch thrown from behind the guard is a jab; drop the hands and
             // step into it and it is a cross or a hook. You cannot have both.
-            if (demoPunch || (held && win.keyPressed(VK_LBUTTON)))
+            if (demoPunch || (held && games.playing() == CityGame::None && win.keyPressed(VK_LBUTTON)))
                 fists.throwPunch(!guard);
             fists.setTarget(true, cam.forward());
         } else {
@@ -4381,7 +4468,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         float pedHp[48];
         const int pedN = crowd.count() < 48 ? crowd.count() : 48;
         for (int i = 0; i < pedN; ++i) pedHp[i] = crowd.actor(i).health;
-        crowd.setPlayerAboard(driving || carplay.entryActive() || taxi.seated() || busAboard >= 0 || train.aboard());
+        crowd.setPlayerAboard(driving || carplay.entryActive() || taxi.seated() || busAboard >= 0 || carried());
         crowd.resolve(hero, kPlayerRadius, dt, &heroFall);
         guardAfter("crowd.resolve");
         // The crate already took its share. Give that fraction of the
@@ -4930,7 +5017,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (resident.valid()) {
             const bool inCar = driving || carplay.entryActive();
             const bool pulled = gun.valid() && !unarmed &&
-                (demoFire || (win.mouseCaptured() && win.keyDown(VK_LBUTTON)));
+                (demoFire || (games.playing() == CityGame::None && win.mouseCaptured() && win.keyDown(VK_LBUTTON)));
             shotAge = pulled ? 0.0f : shotAge + dt;
             WeaponHoldInput hi;
             hi.armed  = !unarmed && gun.valid() && !inCar;
@@ -4979,7 +5066,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         gun.setTrigger(!driving && !carplay.entryActive() && !downed && !swimming && !unarmed &&
                        !talk.talking() && !heroVault.active() && !fate.locked() &&
-                       (demoFire || (win.mouseCaptured() && win.keyDown(VK_LBUTTON))));
+                       (demoFire || (games.playing() == CityGame::None && win.mouseCaptured() && win.keyDown(VK_LBUTTON))));
         gun.update(dt, sh, wsys);
         wsys.update(dt);
 
@@ -5199,6 +5286,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (!wasOnTrain) cam.setOrbit(hero.state().yaw, 0.12f);
         }
         wasOnTrain = train.aboard();
+        if (newYork) {
+            sea.sail(harbour, nycSeconds, dt);
+            for (int i = 0; i < 2; ++i) {
+                boats[i].step(dt, i == boatAboard ? helm : BoatHelm{}, sea, weather.out().wind);
+                boats[i].foam(water, dt);
+            }
+            if (ride.aboard()) {
+                hero.teleport(ride.where(nycSeconds + dt));
+                hero.setYaw(ride.yaw(nycSeconds + dt));
+            } else if (boatAboard >= 0) {
+                hero.teleport(boats[boatAboard].feet());
+                hero.setYaw(boats[boatAboard].yaw());
+            }
+            const bool turns = ride.aboard() || boatAboard >= 0;
+            const float now = ride.aboard() ? ride.carrier(nycSeconds + dt) : boatAboard >= 0 ? boats[boatAboard].yaw() : 0.0f;
+            if (turns && wasCarried) cam.addAimPunch(0.0f, std::remainder(now - carrierYaw, TWO_PI));
+            else if (turns) cam.setOrbit(hero.state().yaw, 0.14f);
+            carrierYaw = now;
+            wasCarried = turns;
+            GamesFeed gf;
+            gf.dt = dt; gf.feet = hero.state().pos; gf.aim = cam.forward();
+            gf.button = win.mouseCaptured() && win.keyDown(VK_LBUTTON);
+            gf.hour = timeOfDay;
+            gf.rain = saturate(weather.rainRate() / 5.0f);
+            games.update(gf);
+        }
         if (busAboard >= 0) {
             hero.teleport(fleet.aboard(busAboard));
             hero.setYaw(fleet.poses()[(size_t)busAboard + 1].yaw);
@@ -5569,6 +5682,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             fleetRender.update(dt, nycRender, fleet);
             nycSeconds += dt;
             jobProps->show(jobs.state());
+            storyProps->show(story.state());
+            {
+                FolkFeed ff;
+                const float th = std::tan(0.5f * cam.fov()), as = (float)win.width() / (float)std::max(1, win.height());
+                ff.eye = cam.position(); ff.fwd = cam.forward();
+                ff.cosView = 1.0f / std::sqrt(1.0f + th * th * (1.0f + as * as));
+                ff.player = hero.state().pos;
+                ff.afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried();
+                ff.hour = timeOfDay; ff.seconds = nycSeconds;
+                ff.rain = saturate(weather.rainRate() / 8.0f);
+                folk.closed.clear();
+                if (games.playing() != CityGame::None) folk.closed.push_back({ hero.state().pos, 1.6f });
+                folk.update(ff, dt);
+            }
+            {
+                PlayScene scene;
+                for (const PlayerBoat& b : boats) b.show(scene);
+                games.show(scene);
+                playThings->show(scene);
+            }
             standIns.update(dt);
             for (size_t i = 0; i < nycMovers.size(); ++i) {
                 nycMovers[i]->update(nycSeconds, timeOfDay, cam.position());
@@ -5647,7 +5780,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             if (jobProps) {
                 standIns.draw(gfx, jobProps->people(), pedestrians, cp, shadowPass, shadow);
-                standIns.draw(gfx, clerks, pedestrians, cp, shadowPass, shadow, 32.0f);
+                standIns.draw(gfx, storyProps->people(), pedestrians, cp, shadowPass, shadow);
+                folk.draw(gfx, pedestrians, FolkFrustum{ cp, cfw, cr, cu, tanHalf, aspect }, shadowPass, shadow);
             }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -5764,7 +5898,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             carplay.draw(gfx, true);
             drawCab(true);
             if (kTrafficCars > 0) traffic.draw(gfx, true, cam.position());
-            if (jobProps) jobProps->drawCars(gfx, traffic, cam.position(), true);
+            if (jobProps) { jobProps->drawCars(gfx, traffic, cam.position(), true); storyProps->drawCars(gfx, traffic, cam.position(), true); }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
                 if (!r || !r->driving) continue;
@@ -5958,7 +6092,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The traffic, after the player's car: same meshes, same materials, one
         // body and four wheels each.
         if (kTrafficCars > 0) traffic.draw(gfx, false, cam.position());
-        if (jobProps) jobProps->drawCars(gfx, traffic, cam.position(), false);
+        if (jobProps) { jobProps->drawCars(gfx, traffic, cam.position(), false); storyProps->drawCars(gfx, traffic, cam.position(), false); }
         for (int i = 0; i < remotes.count(); ++i) {
             const RemoteBody* r = remotes.at(i);
             if (!r || !r->driving) continue;
@@ -6177,7 +6311,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (train.aboard()) {
                     train.line(nycSeconds, fleetLine, 128);
                     hf.note(fleetLine);
+                } else if (ride.aboard()) {
+                    ride.line(nycSeconds, fleetLine, 128);
+                    hf.note(fleetLine);
+                } else if (boatAboard >= 0) {
+                    Vec3 bank;
+                    hf.note(boats[boatAboard].land(sea, bank) ? "W S  ahead, astern   A D  turn   F  step off" : "W S  ahead, astern   A D  turn");
                 } else if (newYork && !carplay.driving() && TrainRide::find(nycSeconds, cs.pos, door)) hf.note("F  board the train");
+                else if (newYork && !carplay.driving() && games.playing() == CityGame::None &&
+                         CityRide::offer(nycSeconds, cs.pos, fleetLine, 128)) hf.note(fleetLine);
+                else if (newYork && !carplay.driving() && (boats[0].reach(cs.pos) || boats[1].reach(cs.pos))) hf.note("F  take the boat");
+                else if (newYork && !carplay.driving() && games.playing() == CityGame::None &&
+                         games.offer(cs.pos, cam.forward(), fleetLine, 128)) hf.note(fleetLine);
                 else if (placeHere) {
                     const char* what = placeHere->use == NyUse::Shop ? "F  %s: buy" : placeHere->use == NyUse::Work ? "F  %s: work"
                                      : placeHere->use == NyUse::Lift ? "F  lift: %s" : "%s";
@@ -6205,7 +6350,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 settings.applyHud(hf);
                 hud.update(hf);
-                if (!cleanView && !board.isOpen() && !shopMenu.isOpen() && !menu.visible()) hud.paint(devui);
+                if (!cleanView && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !menu.visible()) hud.paint(devui);
                 if (online.active()) {
                     const float aspectHud =
                         (float)win.width() / (float)std::max(1, win.height());
@@ -6271,7 +6416,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 devBind.trafficWrecks  = traffic.wrecks();
             }
             devpanel.build(devui, devBind);
-            if (showMinimap && settings.on(Opt::Minimap) && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !menu.visible()) {
+            if (showMinimap && settings.on(Opt::Minimap) && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !menu.visible()) {
                 // Faster means looking further ahead.
                 const float wantRange = !newYork ? 90.0f : carplay.driving()
                     ? clampf(120.0f + 1.6f * carplay.car().speedKmh(), 120.0f, 280.0f) : 105.0f;
@@ -6300,7 +6445,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 minimap.draw(devui, 18.0f * ds, (float)win.height() - (18.0f + 7.0f + 8.0f) * ds - side, side);
             }
             // ---- work, the journal, the menu ----
-            const bool afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !train.aboard();
+            const bool afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried();
             PlayFeed pf;
             pf.dt = dt;
             pf.pos = mapPos;
@@ -6311,7 +6456,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             pf.busted = wanted.busted(); pf.wasted = fate.wasting();
             pf.fighting = quarrel > 0.0f || heroFall.active();
             pf.talking = talk.talking();
-            pf.away = selecting || pageOpen || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || camViews.size() > 0;
+            pf.away = selecting || pageOpen || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen() || camViews.size() > 0;
             pf.armed = !unarmed && gun.valid();
             pf.emptyGun = pf.armed && gun.roundsReady() <= 0;
             pf.indoors = interiors.indoors();
@@ -6383,8 +6528,55 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     bigMap.dropMarker();
                     if (jobs.state().phase == JobPhase::Done) journal.add(Stat::Jobs);
                 }
+                {
+                    StoryFeed sf;
+                    sf.dt = dt; sf.pos = jf.pos; sf.speed = jf.speed; sf.look = jf.look; sf.pitch = jf.pitch;
+                    sf.travel = pf.travel; sf.health = jf.health; sf.arrested = jf.arrested;
+                    sf.crashes = jf.crashes; sf.crashHard = jf.crashHard;
+                    sf.hour = jf.hour; sf.clockRate = jf.clockRate; sf.money = fate.cash();
+                    sf.away = pf.away || jobs.working();
+                    sf.bought = storyBought;
+                    storyBought = -1;
+                    if (!pageOpen) {
+                        sf.use = jobUse; sf.skip = jobNext; sf.choice = jobChoice;
+                        sf.next = win.keyPressed(VK_RETURN);
+                        sf.giveUp = win.keyPressed('X') && !carplay.driving();       // at the wheel it is the radio's
+                    }
+                    if (storyBegin >= 0) { story.begin(storyBegin); storyBegin = -1; }
+                    story.update(sf);
+                    if (const int pay = story.takeMoney()) fate.setCash(std::max(0, fate.cash() + pay));
+                    if (const float to = story.takeHour(); to >= 0.0f) timeOfDay = to;
+                    const StoryState& ss = story.state();
+                    if (!jobs.working() && ss.hasTarget && (ss.running() || story.tracked() >= 0)) {
+                        if (!storyLed || lengthXZ(ss.target - storyTarget) > 1.0f) {
+                            storyTarget = ss.target;
+                            bigMap.setMarker(storyTarget);
+                        }
+                        storyLed = true;
+                    } else if (storyLed) {
+                        if (!jobs.working()) bigMap.dropMarker();
+                        storyLed = false;
+                    }
+                }
                 const float W = (float)win.width(), H = (float)win.height();
-                if (board.isOpen()) {
+                if (storyPage.isOpen()) {
+                    win.setMuted(false);
+                    StoryScreenInput si;
+                    si.ui = uin;
+                    si.ui.mouseX = win.mouseX(); si.ui.mouseY = win.mouseY();
+                    si.ui.mouseDown = win.keyDown(VK_LBUTTON); si.ui.mouseClicked = win.keyPressed(VK_LBUTTON);
+                    si.ui.wheel = win.wheel();
+                    si.ui.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
+                    si.ui.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
+                    si.ui.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
+                    si.ui.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
+                    si.ui.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
+                    si.nextPage = win.keyPressed(VK_TAB);
+                    si.back = win.keyPressed(VK_ESCAPE) || (boardWasOpen && win.keyPressed(VK_OEM_2));
+                    storyPage.frame(devui, story, si, W, H, dt);
+                    if (!storyPage.isOpen()) takeMouse(false);
+                    win.setMuted(true);
+                } else if (board.isOpen()) {
                     win.setMuted(false);
                     JobBoardInput bi;
                     bi.ui = uin;
@@ -6417,6 +6609,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (win.keyPressed(VK_ESCAPE)) shopMenu.close();
                     const ShopResult r = shopMenu.update(in, dt, shops, timeOfDay, fate.cash(), W, H, devui);
                     if (r.ok) {
+                        storyBought = r.id;
                         fate.setCash(std::max(0, fate.cash() + r.cash));
                         heroHealth = clampf(heroHealth + r.health, 1.0f, 100.0f);
                         shopBreath = clampf(shopBreath + r.breath, -1.0f, 1.0f);
@@ -6430,11 +6623,38 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (shopMenu.isOpen()) shopMenu.draw(devui, shops, timeOfDay, fate.cash(), W, H);
                     else takeMouse(false);
                     win.setMuted(true);
-                } else if (!cleanView && !selecting && !bigMap.isOpen() && !menu.visible())
-                    board.play(devui, jobs, W, H, 18.0f * devui.scale() + 2.6f * devui.lineHeight(), dt,
-                               !pageOpen && win.keyPressed(VK_RETURN));
+                } else if (games.playing() != CityGame::None && !cleanView && !selecting && !bigMap.isOpen() && !menu.visible()) {
+                    const bool screen = games.screen();
+                    if (screen) win.setMuted(false);
+                    GamesInput in;
+                    in.ui = uin;
+                    in.ui.mouseX = win.mouseX(); in.ui.mouseY = win.mouseY();
+                    in.ui.mouseDown = win.keyDown(VK_LBUTTON); in.ui.mouseClicked = win.keyPressed(VK_LBUTTON);
+                    in.ui.wheel = win.wheel();
+                    in.ui.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
+                    in.ui.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
+                    in.ui.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
+                    in.ui.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
+                    in.ui.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
+                    in.ui.navFast = win.keyDown(VK_SHIFT);
+                    in.back = win.keyPressed(VK_ESCAPE);
+                    in.rules = win.keyPressed(VK_TAB);
+                    in.again = win.keyPressed('R');
+                    games.frame(devui, in, W, H, 18.0f * devui.scale() + 2.6f * devui.lineHeight(), dt);
+                    if (screen && !games.screen()) takeMouse(false);
+                    if (screen) win.setMuted(true);
+                } else if (!cleanView && !selecting && !bigMap.isOpen() && !menu.visible()) {
+                    const float top = 18.0f * devui.scale() + 2.6f * devui.lineHeight();
+                    board.play(devui, jobs, W, H, top, dt, !pageOpen && win.keyPressed(VK_RETURN));
+                    StoryScreenInput si;
+                    si.ui = uin;
+                    si.ui.mouseX = si.ui.mouseY = -1.0f;                    // the mouse is the view's: answers go by 1 to 3
+                    si.ui.mouseClicked = si.ui.mouseDown = false;
+                    storyPage.play(devui, story, si, W, H, top, dt, !jobs.working());
+                    if (storyPage.isOpen()) takeMouse(true);                // a paper is held up
+                }
             }
-            if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !menu.visible())
+            if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !menu.visible())
                 drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints);
             if (menu.visible()) menu.draw(devui, (float)win.width(), (float)win.height());
             devui.end();

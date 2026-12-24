@@ -1,4 +1,5 @@
 #include "NyParts.h"
+#include "NyPlay.h"
 #include "Kings.h"
 #include "NyElevated.h"
 #include "NyFacades.h"
@@ -23,6 +24,7 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out) {
     buildNyHarbour(city, net, out);
     buildNyPark(city, net, out);
     buildKings(city, net, out);
+    buildNyPlay(city, net, out);
     buildNyShops(city, net, out);        // last: doors keep clear of what already stands
     // A lift with no light of its own is a black box at night.
     for (const NyPlace& p : out.places) {
