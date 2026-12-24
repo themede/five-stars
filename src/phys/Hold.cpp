@@ -102,7 +102,7 @@ bool Hold::grab(PropHandle h, const Vec3& at) {
     m_rel = conjugate(Quat::rotY(m_yaw)) * b.q;
     m_grip = rotate(conjugate(b.q), at - b.x);
     m_gripDist = std::max(length(at - m_eye), 0.6f);
-    m_state = m_props->mass(h) * length(m_props->phys().gravity) <= spec.lift ? HoldState::Carry : HoldState::Drag;
+    m_state = (b.mass() - m_props->wet(h).added) * length(m_props->phys().gravity) <= spec.lift ? HoldState::Carry : HoldState::Drag;
     // The hand starts where the thing is, not where the eyes want it.
     m_go = m_at = m_state == HoldState::Drag ? at : b.x;
     m_goVel = m_atVel = Vec3();
@@ -172,7 +172,8 @@ void Hold::carry(RigidBody& b, float dt) {
     const Vec3 v = m_eyeVel + clampLength(m_atVel - m_eyeVel + (m_at - b.x) * (0.5f * w), spec.handSpeed);
     Vec3 F = (v - b.v) * (m * 2.0f * w / (1.0f + 2.0f * w * dt));
     // Hold up all but what makes it hang by weight over stiffness.
-    F.y += m * g * spec.armMass / (m + spec.armMass);
+    // The water round it is in its mass but not in its weight.
+    F.y += (m - m_props->wet(m_prop).added) * g * spec.armMass / (m + spec.armMass);
     F = clampLength(F, spec.force);
     b.force += F;
     m_reaction = -F;
