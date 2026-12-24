@@ -91,6 +91,9 @@ struct RigidBody {
     // PhysMaterial.h. 0: the three numbers above are the surface. Anything
     // else: the table's are, and these are not looked at.
     uint8_t material = 0;
+    // How much of the table's bounce it keeps. That is a ball's; a box of the
+    // same stuff lands on one corner after another and rattles it away.
+    float bounce = 1.0f;
     int16_t piece = -1;                     // of a body that is one simple shape: see RigidShape::piece
     // ---- several pieces, or a hull (shape == Compound) ----
     std::shared_ptr<const RigidShapes> shapes;

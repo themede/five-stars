@@ -1057,13 +1057,17 @@ static void surface(const RigidBody& a, const RigidBody* b, uint8_t ma, uint8_t 
         return;
     }
     const PhysMaterial &A = physMaterial(ma), &B = physMaterial(mb);
+    // The one that bounces best has its way: a ball comes back off a crate as
+    // off a floor. What does not move bounces nothing and has no say.
+    const bool aGoes = a.invMass > 0.0f, bGoes = b && b->invMass > 0.0f;
+    const float keep = aGoes && bGoes ? std::max(a.bounce, b->bounce) : bGoes ? b->bounce : a.bounce;
     c.rolling = std::max(ma ? A.rolling : a.rolling, mb ? B.rolling : (b ? b->rolling : 0.0f));
     if ((ma && mb) || (ma && !b)) {
         c.friction = physFriction((PhysMat)ma, (PhysMat)mb);
-        c.restitution = physRestitution((PhysMat)ma, (PhysMat)mb);
+        c.restitution = keep * physRestitution((PhysMat)ma, (PhysMat)mb);
         return;
     }
-    const float ea = ma ? A.restitution : a.restitution, eb = mb ? B.restitution : b->restitution;
+    const float ea = ma ? A.restitution * a.bounce : a.restitution, eb = mb ? B.restitution * (b ? b->bounce : 1.0f) : b->restitution;
     c.friction = std::sqrt((ma ? A.friction : a.friction) * (mb ? B.friction : b->friction));
     c.restitution = std::max(ea, eb) * (std::min(ea, eb) > 0.0f ? 1.0f : 0.5f);
 }
