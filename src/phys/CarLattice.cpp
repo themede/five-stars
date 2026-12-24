@@ -492,7 +492,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
     // beams), measured on the hatch at 30 and 60 km/h.
     // An electric car has no block filling its nose and can take its time over
     // the whole of it.
-    const float nose = d.engine == CarEngine::Electric ? 0.80f : (d.engine == CarEngine::Mid ? 0.96f : 1.04f);
+    const float nose = d.engine == CarEngine::Electric ? 0.80f : (d.engine == CarEngine::Mid ? 0.96f : 1.02f);
     auto frontForce = [&](float s) {
         if (s < 0.12f) return 240.0e3f * fs;
         if (s < 0.32f) return 470.0e3f * fs * nose;
@@ -503,9 +503,9 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
     // twice what the nose does, no more. Three times stronger, a nose
     // crushed solid stopped the floor at 150 g.
     // A van's is short and lies ahead of its load: it gives sooner.
-    const float footwellForce = (d.engine == CarEngine::Electric ? 610.0e3f : d.engine == CarEngine::Mid ? 690.0e3f : d.shape == CarShape::Van ? 510.0e3f : 622.0e3f) * fs;
+    const float footwellForce = (d.engine == CarEngine::Electric ? 610.0e3f : d.engine == CarEngine::Mid ? 660.0e3f : d.shape == CarShape::Van ? 510.0e3f : 622.0e3f) * fs;
     const float cabinForce = 1.0e6f * fs;
-    const float rearForce = 275.0e3f * fs;
+    const float rearForce = 265.0e3f * fs;
 
     // ---- front end ----------------------------------------------------------
     for (int k = 0; k < firstCabin; ++k) {
@@ -624,15 +624,16 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         B.folds.push_back({ r.n[sRU], q.n[sRU], q.n[sRR], q.n[sLU], gap, uy, gBody });
     }
     // Between a rail and the apron over it is the wheelhouse, one sheet of 0.8 mm:
-    // some 10 kN of shear for each 13 cm of it. Once the bays are crushed their
+    // some 12 kN of shear for each 13 cm of it, and next to nothing ahead of the
+    // radiator, where there are only closing plates. Once the bays are crushed their
     // diagonals lie all but across the car and no longer say which of the two
     // is ahead: an apron went from 7 cm before its rail to 18 cm behind it.
     const Ring& root = rings[(size_t)firstCabin - 1];
-    const float sheet = 10.0e3f * fs;
+    const float sheet = 12.0e3f * fs;
     for (int k = 0; k + 1 < firstCabin; ++k) {
         const Ring& r = rings[(size_t)k];
-        B.folds.push_back({ r.n[sLU], r.n[sLR], root.n[sLR], r.n[sRR], 0.0f, sheet, gBody });
-        B.folds.push_back({ r.n[sRU], r.n[sRR], root.n[sRR], r.n[sLR], 0.0f, sheet, gBody });
+        B.folds.push_back({ r.n[sLU], r.n[sLR], root.n[sLR], r.n[sRR], 0.0f, k == 0 ? 0.1f * sheet : sheet, gBody });
+        B.folds.push_back({ r.n[sRU], r.n[sRR], root.n[sRR], r.n[sLR], 0.0f, k == 0 ? 0.1f * sheet : sheet, gBody });
     }
     // The last front ring into the firewall ring: rails into the floor,
     // aprons into the A pillars.
