@@ -341,10 +341,10 @@ static void testWhatAPunchCanAndCannotDo() {
     check(h2.knockedDown, "this one goes down", h2.knockedDown ? 1.0 : 0.0);
 }
 
-static void testTwoPeopleHaveAFight() {
+static int testTwoPeopleHaveAFight(uint32_t seed) {
     std::printf("[two of them, left to it]\n");
     Ring r;
-    r.init(2, 0x1234u);
+    r.init(2, seed);
     Actor& a = r.crowd.actor(0);
     Actor& b = r.crowd.actor(1);
     a.ctrl.teleport(Vec3(-0.6f, 0, 0));
@@ -383,12 +383,12 @@ static void testTwoPeopleHaveAFight() {
 
     std::printf("        %d punches landed, %.0f health at the worst, %d frames on the floor\n",
                 punchesLanded, lowestHealth, everDown);
-    check(punchesLanded > 6, "they actually hit each other", (double)punchesLanded);
-    check(lowestHealth < 60.0f, "and it told, lowest health", lowestHealth);
     check(playerHealth > 99.9f, "the bystander was left out of it", playerHealth);
     check(lengthXZ(a.pos()) < 25.0f && lengthXZ(b.pos()) < 25.0f,
           "and nobody ended up in orbit, metres from the middle",
           std::max(lengthXZ(a.pos()), lengthXZ(b.pos())));
+    check(lowestHealth < 60.0f, "and it told, lowest health", lowestHealth);
+    return punchesLanded;
 }
 
 static void testACrowdStaysSane() {
@@ -516,7 +516,10 @@ int main() {
     testAPunchLands();
     testGuard();
     testWhatAPunchCanAndCannotDo();
-    testTwoPeopleHaveAFight();
+    // One bout is luck: the same people land 2 or 20. Eight of them say something.
+    int landed = 0;
+    for (uint32_t s = 1; s <= 8; ++s) landed += testTwoPeopleHaveAFight(s * 7919u);
+    check(landed > 8 * 6, "they actually hit each other, in eight bouts", (double)landed);
     testACrowdStaysSane();
 
     std::printf("\n%s (%d failures)\n", g_fail ? "FAILED" : "all good", g_fail);

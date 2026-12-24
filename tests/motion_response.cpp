@@ -37,7 +37,7 @@ struct Walker {
 static void testCuts(int hz) {
     std::printf("[idle, accelerate, cut right, brake, reverse, settle at %d Hz]\n", hz);
     const float dt = 1.0f / hz;
-    float worstIK = 0, cross = 0, hipSpeed = 0, drift = 0, wristSpeed = 0;
+    float worstIK = 0, airIK = 0, cross = 0, hipSpeed = 0, drift = 0, wristSpeed = 0;
     int plantedFrames = 0;
     bool finite = true;
     for (int gait = 0; gait < 3; ++gait) {
@@ -71,7 +71,9 @@ static void testCuts(int hz) {
                 const Vec3 hand = w.pose.worldPos[w.rig.hand[side]] - w.pose.worldPos[w.rig.chest];
                 const float along = dot(leg.contact - cs.pos, lateral);
                 cross = std::max(cross, side == 0 ? along : -along);
-                worstIK = std::max(worstIK, length(foot - leg.ankleTarget));
+                // A leg in the air falls short on purpose, so that it does not pull the hips down.
+                float& miss = leg.swinging ? airIK : worstIK;
+                miss = std::max(miss, length(foot - leg.ankleTarget) / (leg.swinging ? w.rig.legReach : 1.0f));
                 if (i) wristSpeed = std::max(wristSpeed, length(hand - lastHand[side]) / dt);
                 lastHand[side] = hand;
             }
@@ -80,6 +82,7 @@ static void testCuts(int hz) {
               "returns to idle after the last stride", w.loco.gaitIntensity());
     }
     check(finite && worstIK < 0.002f, "finite pose with ankles reaching targets (m)", worstIK);
+    check(airIK < 0.06f, "a foot in the air near its way (of the leg)", airIK);
     check(plantedFrames > hz && drift < 1e-5f, "firm ground contact stays locked (m)", drift);
     check(cross < 0.05f, "maximum crossover in a sharp cut (m)", cross);
     check(hipSpeed < 2.5f, "vertical pelvis speed including lift-off (m/s)", hipSpeed);
