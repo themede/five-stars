@@ -61,6 +61,7 @@ void Hold::aim(const Vec3& eye, const Vec3& dir, float frameDt) {
     // Straight up or down there is no heading: keep the last.
     if (lengthXZ(m_dir) > 0.05f) m_yaw = std::atan2(m_dir.x, m_dir.z);
     if (m_state == HoldState::Empty) return;
+    if (!m_props->alive(m_prop)) { let(HoldEnd::Gone); return; }       // broken in their hands since the last step
     // From wherever it has got to, to where it should be by the frame's end:
     // a frame that ran one step and one that ran two come out the same.
     // Those eyes will have moved on by then too: without it a thing carried at
@@ -153,6 +154,7 @@ float Hold::throwSpeed(float mass, float effort) const {
 void Hold::throwIt(const Vec3& dir, float effort) {
     if (m_state == HoldState::Drag) { let(HoldEnd::Dropped); return; }
     if (m_state != HoldState::Carry && m_state != HoldState::PutDown) return;
+    if (!m_props->alive(m_prop)) { let(HoldEnd::Gone); return; }
     m_throwDir = normalizeSafe(dir, m_dir);
     m_throwV = throwSpeed(m_props->mass(m_prop), effort);
     if (m_throwV < 0.05f) { let(HoldEnd::Dropped); return; }

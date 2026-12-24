@@ -9,6 +9,8 @@
 
 namespace pm {
 
+static const float kStep = 0.8f, kLeg = 10.0f;          // m from one footfall to the next, kg
+
 // ----------------------------------------------------------- body shapes ---
 // The person's rod against one body: at most 4 points, normals from the body
 // to the person. One place, for when a body has more than one shape.
@@ -69,7 +71,7 @@ void Pusher::findNear() {
     const float ahead = 10.0f * m_props->phys().stepDt;     // until this is asked again, and a little
     for (int i = 0; i < rs.bodyCount(); ++i) {
         const RigidBody& b = rs.body(i);
-        if (!b.alive || b.kinematic || b.invMass <= 0.0f) continue;
+        if (!b.alive) continue;
         const float r = reach + length(b.half) + b.radius + length(b.v - m_v) * ahead;
         if (lengthSq(b.x - c) < r * r) m_near.push_back(i);
     }
@@ -78,24 +80,27 @@ void Pusher::findNear() {
 // How high a loose thing one still steps on to rather than into: a light one
 // goes over under a foot put on its edge, a heavy one is a step.
 float Pusher::stepOf(const RigidBody& b) const {
+    if (b.invMass <= 0.0f) return spec.step;
     return lerpf(spec.stepLoose, spec.step, saturate((b.mass() - 10.0f) / 15.0f));
 }
 
 // A can, a bottle or a ball is not something one stands on: the foot moves it
-// aside or comes down beside it.
-
+// aside or comes down beside it. What the game itself moves (a lift) is.
 bool Pusher::canStandOn(const RigidBody& b) const {
+    if (b.invMass <= 0.0f) return true;
     if (b.shape == RigidShapeKind::Sphere && b.radius < 0.4f) return false;
     if (b.shape == RigidShapeKind::Capsule && b.radius < 0.10f) return false;
     if (b.shape == RigidShapeKind::Box && std::max(b.half.x, std::max(b.half.y, b.half.z)) < 0.09f) return false;
     return b.mass() > 0.3f;
 }
 
+int Pusher::inHands() const { return m_hold && m_hold->state() != HoldState::Drag ? m_hold->body() : -1; }
+
 Pusher::Under Pusher::probe() const {
     Under u;
     const PhysWorld& pw = m_props->phys();
     const RigidSet& rs = pw.rigids();
-    const int held = m_hold ? m_hold->body() : -1;
+    const int held = inHands();
     // Under the middle of the feet and round them: standing half off a crate
     // is standing on the crate.
     const float ring = 0.6f * spec.radius;
@@ -139,6 +144,7 @@ Pusher::Under Pusher::probe() const {
 void Pusher::standOn(const Under& u, const Vec3& force, float dt) {
     RigidSet& rs = m_props->phys().rigids();
     RigidBody& b = rs.body(u.body);
+    if (b.invMass <= 0.0f) return;
     // Asleep under a load that has not changed, it stays asleep.
     const bool same = std::fabs(length(force) - m_load) < 0.05f * m_load && lengthSq(u.at - m_loadAt) < 0.01f * 0.01f;
     if (!same) { m_load = length(force); m_loadAt = u.at; }
@@ -153,10 +159,13 @@ void Pusher::standOn(const Under& u, const Vec3& force, float dt) {
 
 void Pusher::meetBodies(const Under& u, float dt) {
     RigidSet& rs = m_props->phys().rigids();
-    const int held = m_hold ? m_hold->body() : -1;
+    const int held = inHands();
     // The bottom of the rod reaches below the floor, so what it meets down
     // there it meets with its side: a foot moves a ball along, not down.
-    const Vec3 a0 = m_x + Vec3(0, 0.02f, 0), a1 = m_x + Vec3(0, spec.height - spec.radius, 0);
+    const Vec3 a0 = feet() + Vec3(0, 0.02f, 0), a1 = m_x + Vec3(0, spec.height - spec.radius, 0);
+    m_stride += lengthXZ(m_v - m_carry) * dt;
+    if (m_stride >= kStep) { m_stride = 0.0f; m_leg = kLeg * lengthXZ(m_v - m_carry); }
+    if (!m_grounded) m_leg = 0.0f;
     float pushed = 0.0f;
     bool skipping = false, met = true;
     for (int pass = 0; pass < 3 && met; ++pass) {
@@ -170,7 +179,6 @@ void Pusher::meetBodies(const Under& u, float dt) {
             if (sq(b.x.x - m_x.x) + sq(b.x.z - m_x.z) > far * far) continue;
             const int k = meet(a0, a1, spec.radius, b, margin, n, pa, pb);
             if (k == 0) continue;
-            if (i == m_skip) { skipping = true; continue; }
             // Low enough to step on: the feet deal with it.
             if (canStandOn(b) && topOf(b) < feet().y + stepOf(b)) continue;
             // One push at the middle of where they touch.
@@ -181,6 +189,8 @@ void Pusher::meetBodies(const Under& u, float dt) {
                 at += pb[j];
                 sep = std::min(sep, dot(pa[j] - pb[j], n[j]));
             }
+            // Let go of between the arms: until it is clear of them.
+            if (i == m_skip) { skipping = skipping || sep < 0.0f; if (sep < 0.0f) continue; }
             at = at / (float)k;
             const bool overhead = nn.y < -0.7f * length(nn);
             if (!overhead) nn.y = 0.0f;
@@ -198,8 +208,25 @@ void Pusher::meetBodies(const Under& u, float dt) {
                 if (pass == 0) rs.applyImpulse(i, nn * -std::min(need / rigidInvMassAt(b, r, nn), 60.0f * dt), at);
                 continue;
             }
-            const float j = need / (1.0f / spec.mass + rigidInvMassAt(b, r, nn));
-            if (!b.awake) {
+            const float im = rigidInvMassAt(b, r, nn);
+            // Light things below the hip meet a leg on its way forward, which
+            // goes at up to twice the pace of the body over it: without that a
+            // stack of cartons steps aside as one column. A leg weighs 10 kg
+            // and has one swing a step to give.
+            if (pass == 0 && m_leg > 0.0f && b.invMass > 0.0f) {
+                const float to = -dot(nn, m_v - m_carry), low = 1.0f - (at.y - feet().y) / (0.5f * spec.height);
+                const float fast = to * (1.0f + saturate(low) * std::sin(PI * m_stride / kStep)) + dot(nn, b.pointVel(at) - m_carry);
+                const float kick = std::min(fast / (1.0f / kLeg + im), m_leg) * saturate((12.0f - b.mass()) / 8.0f);
+                if (low > 0.0f && fast * (im / (1.0f / kLeg + im)) > need && kick > 0.0f) {
+                    rs.wakeGroup(b.group);
+                    m_leg -= kick;
+                    m_v += nn * (kick / spec.mass);
+                    rs.applyImpulse(i, nn * -kick, at);
+                    continue;
+                }
+            }
+            const float j = need / (1.0f / spec.mass + im);
+            if (!b.awake && b.invMass > 0.0f) {
                 if (j < 0.02f * dt * spec.push) continue;
                 rs.wakeGroup(b.group);
             }
@@ -220,7 +247,7 @@ void Pusher::meetBodies(const Under& u, float dt) {
 void Pusher::meetWalls(float dt) {
     const StaticWorld& w = m_props->phys().statics();
     const float r = spec.radius;
-    const Vec3 a0 = m_x + Vec3(0, spec.step + r, 0), a1 = m_x + Vec3(0, spec.height - r, 0);
+    const Vec3 a0 = feet() + Vec3(0, spec.step + r, 0), a1 = m_x + Vec3(0, spec.height - r, 0);
     for (int pass = 0; pass < 2; ++pass)
         for (int si : m_walls) {
             const StaticShape& s = w.shape(si);
@@ -256,8 +283,16 @@ void Pusher::beforeStep(float dt) {
     RigidSet& rs = pw.rigids();
     // Whatever was let go of starts out between their arms.
     if (m_hold && m_hold->body() < 0 && m_props->alive(m_hold->lastProp()) && m_hold->lastEnd() != HoldEnd::None &&
-        m_wasHeld >= 0) m_skip = m_wasHeld;
+        m_wasHeld >= 0 && !m_wasDrag && m_props->body(m_hold->lastProp()) == m_wasHeld) {
+        m_skip = m_wasHeld;
+        m_skipProp = m_hold->lastProp();
+    }
     m_wasHeld = m_hold ? m_hold->body() : -1;
+    m_wasDrag = m_hold && m_hold->state() == HoldState::Drag;
+    // Broken or taken away since the last step, and somebody else has its body.
+    auto still = [&](int body, PropHandle whose) { return body < rs.bodyCount() && rs.body(body).alive && m_props->ofBody(body) == whose; };
+    if (m_skip >= 0 && !still(m_skip, m_skipProp)) m_skip = -1;
+    if (m_under >= 0 && !still(m_under, m_underProp)) { m_under = -1; m_springT = 0.0f; }
     if (m_tick++ % 8 == 0) findNear();
     // The scenery about them, once for the feet and the shoulders.
     {
@@ -272,6 +307,8 @@ void Pusher::beforeStep(float dt) {
     Under u = probe();
     const float gapDown = m_x.y - u.y;
     const bool rising = m_v.y - m_carry.y > 0.5f && !m_grounded;
+    // Jumping off bent knees, the legs come straight first and the feet leave after.
+    const float floor = u.ok && rising ? u.y : -1.0e9f;
     if (gapDown > 0.02f || rising) u = Under();
 
     // The knees.
@@ -316,7 +353,7 @@ void Pusher::beforeStep(float dt) {
         // and nobody sets off across a crate as they would across a street.
         F = (to - Vec3(m_v.x, 0, m_v.z)) * (1.0f / ((heaving ? 0.1f : dt) * slip)) - Vec3(load.x, 0, load.z);
         float strength = heaving ? std::min(spec.push, grip) : grip;
-        if (u.body >= 0) strength = std::min(strength, 4.0f * M);
+        if (u.body >= 0 && rs.body(u.body).invMass > 0.0f) strength = std::min(strength, 4.0f * M);
         F = clampLength(F, strength);
     }
     m_v += (F + Vec3(load.x, 0, load.z)) * (dt / M);
@@ -341,26 +378,38 @@ void Pusher::beforeStep(float dt) {
     // What is underfoot gets the weight, and the other end of the step.
     if (u.ok && u.body >= 0) standOn(u, Vec3(-F.x, -legs, -F.z), dt);
     if (m_springT > 0.0f) {
-        if (m_under >= 0 && rs.body(m_under).alive) {
+        if (m_under >= 0 && rs.body(m_under).invMass > 0.0f) {
             RigidBody& b = rs.body(m_under);
             rs.wakeGroup(b.group);
             b.force += Vec3(0, -m_spring, 0);
         }
         m_springT -= dt;
     } else {
-        if (m_under >= 0 && m_under != u.body && m_under < rs.bodyCount() && rs.body(m_under).alive && !rs.body(m_under).awake)
+        if (m_under >= 0 && m_under != u.body && !rs.body(m_under).awake)
             rs.wakeGroup(rs.body(m_under).group);           // it has lost a load it slept under
         m_under = u.ok ? u.body : -1;
+        m_underProp = m_props->ofBody(m_under);
     }
 
     meetBodies(u, dt);
     meetWalls(dt);
     m_x += m_v * dt;
     if (u.ok) {
+        // As far as knees bend; what speed is left after that is a blow, to
+        // them and to what they came down on.
+        if (u.y - m_x.y > kDeepest) {
+            m_x.y = u.y - kDeepest;
+            const float J = M * (carry.y - m_v.y);
+            if (J > 0.0f) {
+                m_v.y = carry.y;
+                m_blow = std::max(m_blow, J);
+                if (u.body >= 0) rs.applyImpulse(u.body, Vec3(0, -J, 0), u.at);
+            }
+        }
         // Up a step no faster than the knees go, and never through the floor.
         m_crouch = std::max(u.y - m_x.y, 0.0f);
     } else {
-        m_crouch = 0.0f;
+        m_crouch = std::max(floor - m_x.y, 0.0f);
     }
 }
 

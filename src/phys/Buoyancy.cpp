@@ -236,12 +236,14 @@ bool Buoyancy::look(const RigidBody& b, const Type& t, State& s, float ahead) {
     const float h0 = 0.5f * w[0].height + 0.25f * (w[1].height + w[2].height);
     const float slopeL = (w[0].height - 0.5f * (w[1].height + w[2].height)) / (2.0f * a);
     const float slopeC = (w[1].height - w[2].height) / (2.0f * c);
-    const Vec3 u = w[0].vel * 0.5f + (w[1].vel + w[2].vel) * 0.25f;
+    const Vec3 top = w[0].vel * 0.5f + (w[1].vel + w[2].vel) * 0.25f;
+    s.felt = std::exp(-w[0].fade * std::max(h0 - b.x.y, 0.0f));
+    const Vec3 u = top * s.felt;
     const float gx = clampf(d.x * slopeL + e.x * slopeC, -1.5f, 1.5f), gz = clampf(d.z * slopeL + e.z * slopeC, -1.5f, 1.5f);
-    const float h1 = h0 + u.y * ahead;                      // by the next look
+    const float h1 = h0 + top.y * ahead;                      // by the next look
     if (!s.known) {
         s.h = h0; s.gx = gx; s.gz = gz; s.u = u;
-        s.dh = u.y; s.dgx = s.dgz = 0.0f; s.du = Vec3();
+        s.dh = top.y; s.dgx = s.dgz = 0.0f; s.du = Vec3();
     } else {
         s.h += s.gx * (b.x.x - s.ox) + s.gz * (b.x.z - s.oz);
         s.dh = (h1 - s.h) / ahead;
@@ -462,6 +464,7 @@ void Buoyancy::act(PropHandle h, RigidBody& b, const Type& t, State& s, float dt
     if (c.V <= 0.0f) {
         if (s.heavy || inside > 0.0f) { wet.inside = inside; setMass(b, t, s, wet, 0.0f); }
         s.sub = 0.0f;
+        s.sunk = false;
         s.slam = s.slamT = 0.0f;
         s.quiet += dt;
         if (filling) b.still = 0.0f;
@@ -499,7 +502,7 @@ void Buoyancy::act(PropHandle h, RigidBody& b, const Type& t, State& s, float dt
     // ---- what holds it up ----
     // The surface's slope leans on it too: water on a slope is on its way down
     // it, and takes along what floats.
-    const Vec3 lift = Vec3(-s.gx, 1.0f, -s.gz) * (density * g * c.D);
+    const Vec3 lift = Vec3(-s.gx * s.felt, 1.0f, -s.gz * s.felt) * (density * g * c.D);
     // The water it takes along goes where water goes: in a swell that is up
     // and down by itself.
     s.F = lift + Vec3(0, added * g, 0) + clampLength(s.du, g) * added;
@@ -546,10 +549,11 @@ void Buoyancy::act(PropHandle h, RigidBody& b, const Type& t, State& s, float dt
     }
     s.quiet += dt;
     s.sub = c.V;
+    s.sunk = c.V >= 0.98f * t.volume;
     // On water that moves nothing goes to sleep, nor while it fills up; and
     // what bobs is slow at the top of it: the ground's idea of still is a
     // centimetre too high here.
-    if (std::fabs(s.u.y) > 0.01f || lengthXZ(s.u) > 0.03f || filling || length(b.v) + length(b.w) * 0.3f > 0.008f) b.still = 0.0f;
+    if ((!s.sunk && (std::fabs(s.u.y) > 0.01f || lengthXZ(s.u) > 0.03f)) || filling || length(b.v) + length(b.w) * 0.3f > 0.008f) b.still = 0.0f;
 }
 
 void Buoyancy::beforeStep(float stepDt) {
@@ -575,8 +579,15 @@ void Buoyancy::beforeStep(float stepDt) {
             continue;
         }
         s.left -= dt;
-        if (!b.awake && !(s.left <= 0.0f && moved(b, s, length(m_props->massOf(m_props->type(h)).hi - m_props->massOf(m_props->type(h)).lo) * 0.5f))) continue;
+        if (!b.awake && !(s.left <= 0.0f && moved(b, s, length(m_props->massOf(m_props->type(h)).hi - m_props->massOf(m_props->type(h)).lo) * 0.5f))) { s.slept = true; continue; }
         if (!b.awake) rs.wakeGroup(b.group);
+        if (s.slept) {
+            // Something woke it: what was known of the water may be old, and a
+            // thing knocked off a quay falls faster than a sleeper is looked at.
+            s.slept = false;
+            s.left = 0.0f;
+            if (s.sub <= 0.0f) s.known = false;
+        }
         if (b.invMass <= 0.0f || b.kinematic) continue;
         s.F = s.T = Vec3();
         overWater(h, b, typeOf(m_props->type(h), h), s, dt);
@@ -592,6 +603,8 @@ bool Buoyancy::moved(const RigidBody& b, State& s, float r) {
     const float now = s.h + s.gx * (b.x.x - s.ox) + s.gz * (b.x.z - s.oz);
     if (!m_water(m_user, b.x.x, b.x.z, m_props->phys().timeNow(), w)) {
         if (s.sub <= 0.0f) return false;
+    } else if (s.sunk) {
+        if (w.height > b.x.y + r) return false;
     } else if (s.sub > 0.0f) {
         if (std::fabs(w.height - now) < 0.01f && length(w.vel) < 0.03f) return false;
     } else if (w.height < b.x.y - r || (s.known && w.height <= now + 0.01f)) {
@@ -602,6 +615,8 @@ bool Buoyancy::moved(const RigidBody& b, State& s, float r) {
 }
 
 void Buoyancy::overWater(PropHandle h, RigidBody& b, const Type& t, State& s, float dt) {
+    // Put somewhere else by the game: that is other water.
+    if (s.known && sq(b.x.x - s.ox) + sq(b.x.z - s.oz) > 4.0f) { s.known = false; s.left = 0.0f; }
     if (s.left <= 0.0f) {
         s.left = kLook;
         if (!look(b, t, s, kLook)) {
@@ -620,6 +635,7 @@ void Buoyancy::overWater(PropHandle h, RigidBody& b, const Type& t, State& s, fl
         s.left = std::max(s.left, std::min(0.25f, over / (length(b.v) + 5.0f)));
         if (s.left > kLook) s.known = false;
         s.sub = 0.0f;
+        s.sunk = false;
         return;
     }
     s.h += s.dh * dt;

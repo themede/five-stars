@@ -4,6 +4,7 @@
 #include "Prop.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 
 namespace pm {
@@ -382,28 +383,57 @@ void PropWorld::beforeStep(float dt) {
 }
 
 // ------------------------------------------------------------- as text ----
-// prop <type> <user> pos 3 rot 4 vel 3 spin 3 water asleep - one line, words
-// after the ones known here are left alone, so a later version can add some.
+// prop <type> <user> pos 3 rot 4 vel 3 spin 3 water asleep home 3 rot 4 - one
+// line, words after the ones known here are left alone, so a later version can
+// add some; the home may be missing. The type is one word: a space in it is
+// written %20, like in a link.
+static std::string oneWord(const std::string& s) {
+    std::string out;
+    for (char c : s) {
+        if ((unsigned char)c > 32 && c != '%') { out += c; continue; }
+        char hex[4];
+        std::snprintf(hex, sizeof(hex), "%%%02X", (unsigned)(unsigned char)c);
+        out += hex;
+    }
+    return out.empty() ? "%" : out;
+}
+
+static std::string asItWas(const std::string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] != '%') { out += s[i]; continue; }
+        if (i + 2 < s.size()) { out += (char)std::strtol(s.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; }
+    }
+    return out;
+}
+
 std::string writePropState(const PropState& s) {
-    char buf[512];
-    std::snprintf(buf, sizeof(buf), "prop %s %d %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %d",
-                  s.type.c_str(), s.user, s.pos.x, s.pos.y, s.pos.z, s.rot.x, s.rot.y, s.rot.z, s.rot.w, s.vel.x,
+    char buf[640];
+    int n = std::snprintf(buf, sizeof(buf), " %d %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %d",
+                  s.user, s.pos.x, s.pos.y, s.pos.z, s.rot.x, s.rot.y, s.rot.z, s.rot.w, s.vel.x,
                   s.vel.y, s.vel.z, s.spin.x, s.spin.y, s.spin.z, s.water, s.asleep ? 1 : 0);
-    return buf;
+    if (s.hasHome)
+        std::snprintf(buf + n, sizeof(buf) - (size_t)n, " %.9g %.9g %.9g %.9g %.9g %.9g %.9g", s.home.x, s.home.y, s.home.z, s.homeRot.x,
+                      s.homeRot.y, s.homeRot.z, s.homeRot.w);
+    return "prop " + oneWord(s.type) + buf;
 }
 
 bool readPropState(const std::string& line, PropState& s) {
-    char type[128] = {};
+    if (line.compare(0, 5, "prop ") != 0) return false;
+    const size_t end = line.find(' ', 5);
+    if (end == std::string::npos || end == 5) return false;
     int asleep = 0;
     PropState r;
-    const int n = sscanf_s(line.c_str(), "prop %127s %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %d", type,
-                           (unsigned)sizeof(type), &r.user, &r.pos.x, &r.pos.y, &r.pos.z, &r.rot.x, &r.rot.y, &r.rot.z,
-                           &r.rot.w, &r.vel.x, &r.vel.y, &r.vel.z, &r.spin.x, &r.spin.y, &r.spin.z, &r.water, &asleep);
-    if (n != 17) return false;
+    const int n = sscanf_s(line.c_str() + end, "%d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %d %f %f %f %f %f %f %f", &r.user, &r.pos.x, &r.pos.y, &r.pos.z, &r.rot.x, &r.rot.y, &r.rot.z,
+                           &r.rot.w, &r.vel.x, &r.vel.y, &r.vel.z, &r.spin.x, &r.spin.y, &r.spin.z, &r.water, &asleep, &r.home.x, &r.home.y,
+                           &r.home.z, &r.homeRot.x, &r.homeRot.y, &r.homeRot.z, &r.homeRot.w);
+    if (n < 16) return false;
+    r.hasHome = n == 23;
     const float all[] = { r.pos.x, r.pos.y, r.pos.z, r.rot.x, r.rot.y, r.rot.z, r.rot.w, r.vel.x,
-                          r.vel.y, r.vel.z, r.spin.x, r.spin.y, r.spin.z, r.water };
+                          r.vel.y, r.vel.z, r.spin.x, r.spin.y, r.spin.z, r.water,
+                          r.home.x, r.home.y, r.home.z, r.homeRot.x, r.homeRot.y, r.homeRot.z, r.homeRot.w };
     for (float f : all) if (!std::isfinite(f)) return false;
-    r.type = type;
+    r.type = asItWas(line.substr(5, end - 5));
     r.asleep = asleep != 0;
     s = r;
     return true;
@@ -422,6 +452,9 @@ PropState PropWorld::state(PropHandle h) const {
     s.spin = b.w;
     s.water = it.wet.inside;
     s.asleep = !b.awake;
+    s.hasHome = true;
+    s.home = it.homePos;
+    s.homeRot = it.homeRot;
     return s;
 }
 
@@ -432,6 +465,7 @@ void PropWorld::setState(PropHandle h, const PropState& s) {
     RigidSet& rs = m_world->rigids();
     RigidBody& b = rs.body(it.body);
     it.user = s.user;
+    if (s.hasHome) { it.homePos = s.home; it.homeRot = s.homeRot; }
     it.wet.inside = s.water;
     b.v = s.vel;
     b.w = s.spin;

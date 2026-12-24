@@ -60,11 +60,13 @@ public:
     Vec3 carried() const { return m_carry; }                // m/s of what is under them
     float carriedYaw() const { return m_carryYaw; }         // rad it has turned them, in all
     float pushing() const { return m_push; }                // N on what is in the way, smoothed
-    float blow() const { return m_blow; }                   // N s, the hardest hit since last asked
+    float blow() const { return m_blow; }                   // N s, the hardest hit since last asked, a hard landing too
     void clearBlow() { m_blow = 0.0f; }
 
     void beforeStep(float dt) override;
     void afterStep(float) override {}
+
+    static constexpr float kDeepest = 0.5f;     // m the knees bend
 
     PusherSpec spec;
 
@@ -77,6 +79,7 @@ private:
         uint8_t material = 0;
     };
     void findNear();
+    int  inHands() const;                   // body carried, which is not in their way; what is dragged is
     Under probe() const;
     float stepOf(const RigidBody& b) const;
     bool canStandOn(const RigidBody& b) const;
@@ -92,16 +95,21 @@ private:
     float m_crouch = 0.0f;
     bool  m_grounded = false;
     int   m_under = -1;                     // body stood on
+    PropHandle m_underProp;                 // whose it was: bodies change hands
     Vec3  m_carry;
     float m_carryYaw = 0.0f;
     float m_push = 0.0f, m_blow = 0.0f;
     float m_spring = 0.0f;                  // N still to be put down after a jump
     float m_springT = 0.0f;
+    float m_stride = 0.0f;                  // m since the last footfall
+    float m_leg = 0.0f;                     // N s the leg in the air has left to kick with
     int   m_tick = 0;
     std::vector<int> m_near;                // bodies close enough to matter, looked for 30 times a second
     std::vector<int> m_walls;
     int   m_wasHeld = -1;
+    bool  m_wasDrag = false;
     float m_reach = 0.0f;                   // m from what they drag, at most: arms are that long
+    PropHandle m_skipProp;
     int   m_skip = -1;                      // just let go of: passes through until clear
     // What the thing underfoot was last loaded with, so that it can sleep
     // under someone who stands still.

@@ -26,7 +26,8 @@
 //
 //  The game says where the water is (WaterFn). On still water things go to
 //  sleep like anywhere else; a sleeper is looked at twice a second, and wakes
-//  when the surface under it has moved.
+//  when the surface under it has moved. What lies on the bed sleeps under any
+//  waves until the water is down to it.
 // =============================================================================
 #pragma once
 #include <memory>
@@ -38,6 +39,9 @@ namespace pm {
 struct WaterAt {
     float height = 0.0f;        // world y of the surface over this column
     Vec3  vel;                  // of the water at the surface; y = how fast the surface rises
+    // How fast that dies away with depth, 1/m: 2 pi over the wave's length for
+    // waves, which the bed never feels; 0 for a river, which moves all through.
+    float fade = 0.0f;
 };
 // False = no water over (x, z). `t` is PhysWorld::timeNow(): several steps go
 // into a frame, and waves that only move between frames shake what floats.
@@ -97,6 +101,9 @@ private:
         uint32_t gen = 0;
         float left = 0.0f;              // s to the next look at the water
         bool  known = false;             // a surface is known
+        bool  slept = false;             // was asleep when last looked at
+        bool  sunk = false;              // all of it under
+        float felt = 1.0f;               // share of the waves' motion left at its depth
         // The plane: height over (ox, oz) and slopes, and how they change.
         float ox = 0.0f, oz = 0.0f, h = 0.0f, gx = 0.0f, gz = 0.0f;
         float dh = 0.0f, dgx = 0.0f, dgz = 0.0f;

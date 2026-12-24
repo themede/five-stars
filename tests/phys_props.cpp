@@ -188,6 +188,22 @@ static void air() {
     }
 }
 
+static void saved() {
+    std::printf("saved and loaded\n");
+    Town a, b;
+    PropDef d = block("wood crate 100%", Vec3(0.5f), PhysMat::Plank);
+    const PropHandle h = a.props.spawn(d, Vec3(2.0f, 0, 0));
+    a.props.place(h, Vec3(7.0f, 0, 0), Quat::identity());
+    b.props.define(d);
+    const bool ok = b.props.read(a.props.write());
+    check(ok && b.props.count() == 1, "a name with spaces in it is read back", b.props.count());
+    if (b.props.count() != 1) return;
+    check(std::fabs(b.props.pos(b.props.at(0)).x - 7.0f) < 1e-4f, "... where it was left, m", b.props.pos(b.props.at(0)).x);
+    b.props.reset();
+    check(std::fabs(b.props.pos(b.props.at(0)).x - 2.0f) < 1e-4f, "... and reset puts it where it was at first, m", b.props.pos(b.props.at(0)).x);
+    check(b.props.read("prop wood%20crate%20100%25 1 7 0 0 0 0 0 1 0 0 0 0 0 0 0 0\n") && b.props.count() == 1, "a line from before homes were kept is read too", b.props.count());
+}
+
 int main() {
     weights();
     handles();
@@ -195,5 +211,6 @@ int main() {
     rays();
     cost();
     air();
+    saved();
     return finish();
 }

@@ -43,7 +43,9 @@ static void shoving() {
     std::printf("shoving\n");
     float v, m, F;
     shove(2.0f, 1.4f, v, m, F);
-    within("2 kg box, walking at 1.4 m/s: it goes at", v, 1.25, 1.40);
+    // Kicked on and caught up with, step by step: the pace on the whole, give or
+    // take the few centimetres it happens to be ahead when the second is up.
+    within("2 kg box, walking at 1.4 m/s: it goes at", v, 1.25, 1.50);
     shove(20.0f, 1.4f, v, m, F);
     within("20 kg crate: it goes at, m/s", v, 0.6, 1.2);
     check(std::fabs(v - m) < 0.02f, "... and its pusher with it, difference m/s", v - m);
@@ -140,6 +142,145 @@ static void lowBox() {
         } else {
             check(high < 0.02f && moved > 0.8f, "5 kg of the same: pushed along, m", moved);
         }
+        p.shutdown();
+    }
+}
+
+// Jumped from as soon as they land, knees still bent: the feet never go
+// through the floor on the way.
+static void hop() {
+    Town t;
+    Pusher p;
+    p.init(t.props, Vec3(0, 1.0f, 0));
+    float low = 0.0f, high = 0.0f;
+    int jumps = 0;
+    for (int i = 0; i < 240 * 6; ++i) {
+        t.pw.stepOnce();
+        if (p.grounded() && p.crouch() > 0.05f && jumps < 5) { p.jump(3.0f); ++jumps; }
+        low = std::min(low, p.feet().y);
+        if (jumps) high = std::max(high, p.feet().y);
+    }
+    check(jumps == 5 && low > -0.002f, "five jumps off bent knees: the feet go under the floor by, m", -low);
+    // v^2 / 2g = 0.46, less what the knees were down.
+    within("... and get up to, m", high, 0.25, 0.47);
+    p.shutdown();
+}
+
+static void strangers() {
+    std::printf("lifts, safes, bodies that change hands\n");
+    {
+        // The crate goes from under a jump, and a ball gets its body.
+        Town t;
+        const PropHandle a = t.props.spawn(crate(), Vec3());
+        Pusher p;
+        p.init(t.props, Vec3(0, 0.62f, 0));
+        t.run(1.0f);
+        const int was = t.props.body(a);
+        p.jump(3.0f);
+        t.pw.stepOnce();
+        t.props.remove(a);
+        const PropHandle b = t.props.spawn(ball("ball", 0.1f, PhysMat::Rubber, 0.45f), Vec3(30.0f, 0, 0));
+        const bool same = t.props.body(b) == was;
+        float fast = 0.0f;
+        for (int i = 0; i < 120; ++i) { t.pw.stepOnce(); fast = std::max(fast, length(t.body(b).v)); }
+        check(same && fast < 0.1f, "a crate gone from under a jump, a ball in its body: it goes at, m/s", fast);
+        p.shutdown();
+    }
+    for (int k = 0; k < 3; ++k) {
+        Town t;
+        const PropHandle a = t.props.spawn(block("safe", Vec3(0.6f, 1.0f, 0.6f), PhysMat::Steel, 300.0f), Vec3(0, 0, 1.0f));
+        Hold hold;
+        Pusher p;
+        hold.init(t.props);
+        p.init(t.props, Vec3());
+        p.setHold(&hold);
+        t.run(0.3f);
+        auto walk = [&](float s) { for (int i = 0; i < (int)(s * 60.0f); ++i) { hold.aim(p.feet() + Vec3(0, 1.62f, 0), Vec3(0, -0.5f, 0.85f), 1.0f / 60.0f); t.run(1.0f / 60.0f); } };
+        if (k) { walk(0.1f); hold.grab(a, Vec3(0, 0.8f, 0.7f)); }
+        if (k == 2) { p.want = Vec3(0, 0, 1.4f); walk(0.5f); hold.drop(); }
+        p.want = Vec3(0, 0, 5.0f);
+        walk(1.5f);
+        const char* what[] = { "300 kg safe run into: they stop at, m of 0.4", "... with their hands on it", "... having just let go of it" };
+        check(p.feet().z < 0.6f, what[k], p.feet().z);
+        p.shutdown();
+        hold.shutdown();
+    }
+    {
+        // A lift, and a door the game holds: 2 m by 2 m, its top at 1.2 m,
+        // going up at 1 m/s.
+        Town t;
+        RigidBody l;
+        l.shape = RigidShapeKind::Box;
+        l.kinematic = true;
+        l.half = Vec3(1.0f, 0.1f, 1.0f);
+        l.x = Vec3(0, 1.1f, 0);
+        rigidSetMass(l, 0.0f);
+        const int lift = t.pw.rigids().addBody(l);
+        l.half = Vec3(1.0f, 1.0f, 0.05f);
+        l.x = Vec3(6.0f, 1.0f, 2.0f);
+        t.pw.rigids().addBody(l);
+        Pusher p, q;
+        p.init(t.props, Vec3(0, 1.25f, 0));
+        q.init(t.props, Vec3(6.0f, 0, 0));
+        q.want = Vec3(0, 0, 1.4f);
+        t.run(1.0f);
+        check(std::fabs(p.feet().y - 1.2f) < 0.01f, "stands on a lift with its floor at 1.2 m, feet at", p.feet().y);
+        for (int i = 0; i < 480; ++i) {
+            RigidBody& b = t.pw.rigids().body(lift);
+            b.v = Vec3(0, 1.0f, 0);
+            b.x.y += t.pw.stepDt;
+            t.pw.stepOnce();
+        }
+        const float floor = t.pw.rigids().body(lift).x.y + 0.1f;
+        check(std::fabs(p.feet().y - floor) < 0.03f, "... rides it up, feet off its floor by, m", p.feet().y - floor);
+        check(q.feet().z < 1.75f, "a shut door the game holds, at 1.95 m: they stop at", q.feet().z);
+        p.shutdown();
+        q.shutdown();
+    }
+    for (float h : { 2.0f, 8.0f }) {
+        Town t;
+        Pusher p;
+        p.init(t.props, Vec3(0, h, 0));
+        float deep = 0.0f;
+        for (int i = 0; i < 720; ++i) { t.pw.stepOnce(); deep = std::max(deep, p.crouch()); }
+        char s[96];
+        std::snprintf(s, sizeof(s), "down from %g m: the knees bend by, m", h);
+        check(deep < 0.501f && std::fabs(p.feet().y) < 0.01f, s, deep);
+        if (h > 5.0f) within("... and the rest is a blow of, N s (75 kg at 12.5 m/s is 940)", p.blow(), 500, 940);
+        p.shutdown();
+    }
+}
+
+static void runThrough() {
+    std::printf("running through a stack\n");
+    // Three empty cartons, one on another, met at a run and at a stroll.
+    for (float pace : { 4.0f, 1.0f }) {
+        Town t;
+        PropHandle c[3];
+        for (int i = 0; i < 3; ++i) c[i] = t.props.spawn(block("carton", Vec3(0.4f, 0.3f, 0.4f), PhysMat::Cardboard, 0.8f), Vec3(0.05f, 0.3f * (float)i, 2.0f));
+        t.run(0.5f);
+        Pusher p;
+        p.init(t.props, Vec3());
+        p.want = Vec3(0, 0, pace);
+        float fast = 0.0f, up = 0.0f, slow = pace;
+        for (int i = 0; i < (int)(240.0f * 5.0f / pace); ++i) {
+            t.pw.stepOnce();
+            for (PropHandle h : c) fast = std::max(fast, length(t.body(h).v));
+            up = std::max(up, p.feet().y);
+            if (p.feet().z > 1.2f) slow = std::min(slow, p.vel().z);
+        }
+        p.want = Vec3();
+        t.run(3.0f);
+        int fell = 0;
+        for (int i = 0; i < 3; ++i) fell += t.body(c[i]).x.y < 0.3f * (float)i + 0.05f;
+        char s[96];
+        std::snprintf(s, sizeof(s), "at %g m/s: cartons on the floor after, of three", pace);
+        if (pace > 2.0f) check(fell >= 2, s, fell); else std::printf("        %s: %d\n", s, fell);
+        // A foot goes at twice the pace; a push at that and no bounce adds nothing.
+        std::snprintf(s, sizeof(s), "... the fastest of them, times the pace");
+        within(s, fast / pace, 0.9, 2.2);
+        check(slow > 0.6f * pace, "... and hardly slows them: down to, of the pace", slow / pace);
+        check(up < 0.02f, "... feet stay on the ground, m", up);
         p.shutdown();
     }
 }
@@ -297,6 +438,9 @@ int main() {
     shoving();
     standing();
     lowBox();
+    strangers();
+    runThrough();
+    hop();
     riding();
     landing();
     everywhere();

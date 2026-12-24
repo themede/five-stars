@@ -11,6 +11,8 @@
 //    props_drag    a 70 kg cupboard dragged; next to it one of 300 kg that stays
 //    props_throw   four people throw 145 g, 600 g, 7 kg and 20 kg; a dot every 1/20 s
 //    props_push    a walk through cartons, against a 25 kg crate, up on a box
+//    props_mess    somebody runs through a heap of things, somebody throws a
+//                  crate at a pyramid of tins, a third jumps on to a table
 //    props_float   a pool: crate, drum, plank, table, ball, cube, a raft with somebody on it
 //    props_swell   the same on waves
 //    props_sink    from under water: a leaky cabinet, a stone, a ball coming up
@@ -68,6 +70,7 @@ struct Stage {
         const Stage& s = *(const Stage*)u;
         w = WaterAt();
         w.height = s.level;
+        w.fade = s.k;
         if (s.amp > 0.0f) {
             const float om = std::sqrt(9.81f * s.k), p = s.k * x - (float)std::fmod(om * t, 2.0 * 3.14159265358979);
             w.height += s.amp * std::sin(p);
@@ -458,6 +461,55 @@ static void bang(Scene& sc) {
 }
 
 // ----------------------------------------------------------------- sound --
+static void mess(Scene& sc) {
+    auto s = open(sc);
+    start(sc, *s);
+    for (int i = 0; i < 24; ++i)
+        s->props.spawn(props::block("carton", Vec3(0.4f, 0.3f, 0.4f), PhysMat::Cardboard, 0.8f), Vec3(-2.0f + 0.42f * (float)(i % 4 - 2), 0.3f * (float)(i / 8), 2.2f + 0.42f * (float)(i / 4 % 2)));
+    s->props.spawn(props::crate(), Vec3(-1.9f, 0, 4.0f), Quat::axisAngle(Vec3(0, 1, 0), 0.4f));
+    s->props.spawn(props::crate(), Vec3(-2.6f, 0, 4.2f));
+    s->props.spawn(props::ball("football", 0.11f, PhysMat::Plastic, 0.43f, 0.95f), Vec3(-2.0f, 0, 1.5f));
+    s->props.spawn(props::drum(), Vec3(-1.4f, 0, 5.2f));
+    const PropHandle c = s->props.spawn(props::crate("small crate", 0.36f), Vec3(1.0f, 0.02f, 0.75f));
+    for (int row = 0; row < 5; ++row)
+        for (int i = 0; i < 5 - row; ++i)
+            s->props.spawn(props::block("tin", Vec3(0.17f, 0.18f, 0.17f), PhysMat::SheetSteel, 1.3f, 0.9f), Vec3(1.0f + 0.2f * ((float)i - 0.5f * (float)(4 - row)), 0.181f * (float)row, 4.6f));
+    s->props.spawn(table(), Vec3(3.4f, 0, 2.6f));
+    s->person(Vec3(-2.0f, 0, -1.5f));
+    s->person(Vec3(1.0f, 0, 0));
+    s->person(Vec3(3.4f, 0, 0));
+    s->people[1]->coat = Vec3(0.55f, 0.22f, 0.20f);
+    s->people[2]->coat = Vec3(0.24f, 0.45f, 0.28f);
+    sc.focus = Vec3(0.4f, 0.5f, 2.6f);
+    sc.camDist = 7.4f; sc.camHeight = 3.2f; sc.camAng = 2.45f;
+    sc.shots = { 0.4f, 1.3f, 1.7f, 2.0f, 2.3f, 2.7f, 3.2f, 4.0f, 6.0f };
+    sc.tick = [s, c](Scene&, float t) {
+        Person &a = *s->people[0], &b = *s->people[1], &d = *s->people[2];
+        a.man.want = t > 0.5f && t < 2.8f ? Vec3(0, 0, 4.0f) : Vec3();
+        if (t < 0.5f) b.lookAt(s->props.pos(c) + Vec3(0, 0.2f, 0));
+        if (t >= 0.5f && b.stage == 0) { b.hold.grab(); b.stage = 1; }
+        if (t > 0.6f) { b.yaw = 0.0f; b.pitch = std::min(b.pitch + 2.0f / 60.0f, 0.12f); }
+        if (t >= 1.8f && b.stage == 1) { b.hold.throwIt(b.dir()); b.stage = 2; }
+        d.man.want = t > 0.5f && d.man.feet().z < 2.6f ? Vec3(0, 0, 2.5f) : Vec3();
+        if (d.stage == 0 && d.man.feet().z > 1.35f) { d.man.jump(4.2f); d.stage = 1; }
+        for (auto& p : s->people) p->look();
+    };
+    sc.report = [s](Scene& w, FILE* f, float t) {
+        std::fprintf(f, "t=%4.2f ", t);
+        for (auto& p : s->people) std::fprintf(f, " | at %.2f up %.2f, %.1f m/s, %.0f N", p->man.feet().z, p->man.feet().y, length(p->man.vel()), p->man.pushing());
+        int awake = 0;
+        float fast = 0.0f;
+        for (int i = 0; i < s->props.slots(); ++i) {
+            const PropHandle h = s->props.at(i);
+            if (h.index < 0) continue;
+            const RigidBody& b = w.pw.rigids().body(s->props.body(h));
+            awake += b.awake;
+            fast = std::max(fast, length(b.v));
+        }
+        std::fprintf(f, " | awake %d, fastest %.1f m/s\n", awake, fast);
+    };
+}
+
 static void sound(Scene& sc) {
     auto s = open(sc);
     for (int i = 0; i < 6; ++i)
@@ -496,6 +548,7 @@ static bool viewProps(const std::string& name, Scene& sc) {
     else if (name == "props_drag") propview::dragIt(sc);
     else if (name == "props_throw") propview::throwIt(sc);
     else if (name == "props_push") propview::push(sc);
+    else if (name == "props_mess") propview::mess(sc);
     else if (name == "props_float") propview::pool(sc, false);
     else if (name == "props_swell") propview::pool(sc, true);
     else if (name == "props_sink") propview::sink(sc);

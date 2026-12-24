@@ -136,12 +136,28 @@ float left(const PhysWorld& world, const Screen& s, const Vec3& from, const Vec3
     return k;
 }
 
-BlastLoad loadOf(const PhysWorld& world, const Blast& blast, float tnt, const RigidBody& b, int self, Screen& s) {
-    BlastLoad L;
+// Is it inside the body, and if so: straight out by the nearest way, just past
+// the skin.
+bool inside(const RigidBody& b, const Vec3& at, Vec3& out) {
+    Vec3 p = rotate(conjugate(b.q), at - b.x);
+    if (b.shape == RigidShapeKind::Box) {
+        const float gx = b.half.x - std::fabs(p.x), gy = b.half.y - std::fabs(p.y), gz = b.half.z - std::fabs(p.z);
+        if (gx < 0.0f || gy < 0.0f || gz < 0.0f) return false;
+        if (gx <= gy && gx <= gz) p.x = std::copysign(b.half.x + 0.01f, p.x);
+        else if (gy <= gz) p.y = std::copysign(b.half.y + 0.01f, p.y);
+        else p.z = std::copysign(b.half.z + 0.01f, p.z);
+    } else {
+        const Vec3 on(0, b.shape == RigidShapeKind::Capsule ? clampf(p.y, -b.half.y, b.half.y) : 0.0f, 0);
+        if (length(p - on) > b.radius) return false;
+        p = on + normalizeSafe(p - on, Vec3(1, 0, 0)) * (b.radius + 0.01f);
+    }
+    out = b.x + rotate(b.q, p);
+    return true;
+}
+
+void addLoad(const PhysWorld& world, const Blast& blast, float tnt, const RigidBody& b, const Vec3& about, const Screen& s, BlastLoad& L, float& all, float& seen) {
     Patch p[64];
     const int n = patches(b, blast.at, p);
-    findScreen(world, blast.at, b, self, s);
-    float all = 0.0f, seen = 0.0f;
     for (int i = 0; i < n; ++i) {
         const Vec3 d = blast.at - p[i].p;
         const float r = std::max(length(d), 1e-3f), facing = dot(d, p[i].n) / r;
@@ -149,11 +165,44 @@ BlastLoad loadOf(const PhysWorld& world, const Blast& blast, float tnt, const Ri
         const BlastAt a = blastAt(tnt, r);
         const Vec3 J = p[i].n * (-a.impulse * k * facing * p[i].area);
         L.impulse += J;
-        L.turn += cross(p[i].p - b.x, J);
+        L.turn += cross(p[i].p - about, J);
         L.pressure = std::max(L.pressure, a.pressure * k);
         L.perArea = std::max(L.perArea, a.impulse * k * facing);
         all += p[i].area * facing;
         seen += hidden > 0.999f ? p[i].area * facing : 0.0f;
+    }
+}
+
+BlastLoad loadOf(const PhysWorld& world, const Blast& blast, float tnt, const RigidBody& b, int self, Screen& s,
+                 const PropWorld* props = nullptr, PropHandle h = PropHandle()) {
+    BlastLoad L;
+    findScreen(world, blast.at, b, self, s);
+    float all = 0.0f, seen = 0.0f;
+    Blast from = blast;
+    if (!inside(b, blast.at, from.at)) {
+        addLoad(world, blast, tnt, b, b.x, s, L, all, seen);
+    } else {
+        // Under a table, in a crate: its boards one by one, those that are not
+        // where the charge is.
+        size_t parts = 0;
+        if (props) for (const PropPiece& p : props->def(props->type(h)).pieces) parts += p.shapes.size();
+        if (parts > 1) {
+            const Vec3 x = props->pos(h);
+            const Quat q = props->rot(h);
+            for (const PropPiece& p : props->def(props->type(h)).pieces)
+                for (const PropShape& k : p.shapes) {
+                    RigidBody part;
+                    part.shape = k.kind == PropShapeKind::Sphere ? RigidShapeKind::Sphere : k.kind == PropShapeKind::Capsule ? RigidShapeKind::Capsule : RigidShapeKind::Box;
+                    part.half = k.kind == PropShapeKind::Sphere ? Vec3() : k.half;
+                    part.radius = k.kind == PropShapeKind::Box ? 0.0f : k.radius;
+                    part.x = x + rotate(q, k.c);
+                    part.q = normalize(q * k.q);
+                    Vec3 out;
+                    if (!inside(part, blast.at, out)) addLoad(world, blast, tnt, part, b.x, s, L, all, seen);
+                }
+        } else {
+            addLoad(world, from, tnt, b, b.x, s, L, all, seen);
+        }
     }
     L.open = all > 0.0f ? seen / all : 0.0f;
     return L;
@@ -191,7 +240,7 @@ int blastProps(PropWorld& props, const Blast& blast, std::vector<BlastHit>* out)
         const float r = sizeOf(b);
         const float most = blastAt(tnt, std::max(length(b.x - blast.at) - r, 0.0f)).impulse * 4.0f * r * r * b.invMass;
         if (most < kLeast) continue;
-        const BlastLoad L = loadOf(props.phys(), blast, tnt, b, props.body(h), s);
+        const BlastLoad L = loadOf(props.phys(), blast, tnt, b, props.body(h), s, &props, h);
         if (length(L.impulse) * b.invMass < kLeast && L.perArea < 1.0f) continue;
         hits.push_back({ h, L });
     }

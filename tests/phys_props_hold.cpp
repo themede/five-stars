@@ -357,7 +357,29 @@ static void rates() {
     check(hi - lo < 0.02f, "... and is carried as far out at every rate, m apart", hi - lo);
 }
 
+// Broken in their hands between two frames, and another thing in its place.
+static void taken() {
+    std::printf("taken out of their hands\n");
+    for (int thrown = 0; thrown < 2; ++thrown) {
+        Town t;
+        Hold hold;
+        hold.init(t.props);
+        const PropHandle a = t.props.spawn(crate("crate", 0.4f), Vec3(0, 1.0f, 0.8f));
+        hold.aim(Vec3(0, 1.6f, 0), Vec3(0, -0.4f, 0.9f), 1.0f / 60.0f);
+        const bool got = hold.grab(a, Vec3(0, 1.2f, 0.6f));
+        t.pw.stepOnce();
+        t.props.remove(a);
+        const PropHandle b = t.props.spawn(ball("ball", 0.1f, PhysMat::Rubber, 0.5f), Vec3(20.0f, 0, 0));
+        if (thrown) hold.throwIt(Vec3(0, 0, 1)); else hold.aim(Vec3(0, 1.6f, 0), Vec3(0, 0, 1), 1.0f / 60.0f);
+        t.run(1.0f);
+        check(got && hold.body() < 0 && hold.lastEnd() == HoldEnd::Gone, thrown ? "thrown when it is no longer there: hands empty" : "aimed when it is no longer there: hands empty", hold.body());
+        check(length(t.body(b).v) < 0.01f && std::fabs(t.body(b).x.x - 20.0f) < 0.01f, "... and what took its place is left alone, m/s", length(t.body(b).v));
+        hold.shutdown();
+    }
+}
+
 int main() {
+    taken();
     lifting();
     swinging();
     walls();

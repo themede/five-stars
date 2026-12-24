@@ -8,8 +8,10 @@
 //  the slot has gone to another one.
 //
 //  Two sets of axes. A prop is modelled in its own (y = 0 is what it stands
-//  on); a body turns about its centre of mass. pos() / rot() / matrix() are
-//  the model's, and are what to draw with and to save.
+//  on); a body turns about its middle. For a thing of several pieces that is
+//  still the middle of the box round it, not its centre of mass (PropMass::com):
+//  a hammer spins about its handle until bodies take many shapes. pos() /
+//  rot() / matrix() are the model's, and are what to draw with and to save.
 //
 //  The physics runs at 240 steps a second whatever the screen does, so a
 //  frame ends part way between two steps. matrix(h, world.alpha()) is the
@@ -65,9 +67,12 @@ struct PropState {
     int   user = -1;
     Vec3  pos;                  // model axes
     Quat  rot = Quat::identity();
-    Vec3  vel, spin;            // of the centre of mass
+    Vec3  vel, spin;            // of the body's middle
     float water = 0.0f;         // m^3 it has taken on (Buoyancy.h)
     bool  asleep = false;
+    bool  hasHome = false;      // where reset() puts it, if the line says
+    Vec3  home;
+    Quat  homeRot = Quat::identity();
 };
 // One line of text and back; false if the line is not one.
 std::string writePropState(const PropState& s);

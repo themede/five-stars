@@ -64,6 +64,62 @@ struct Pool {
     }
 };
 
+static bool swellSea(void*, float x, float, double t, WaterAt& w) {
+    // 0.5 m high, 20 m long, over a bed 8 m down.
+    const float k = 2.0f * PI / 20.0f, om = std::sqrt(9.81f * k), p = k * x - om * (float)t;
+    w = WaterAt();
+    w.height = 8.0f + 0.25f * std::sin(p);
+    w.vel = Vec3(0.25f * om * std::sin(p), -0.25f * om * std::cos(p), 0);
+    w.fade = k;
+    return true;
+}
+
+// What a sleeper sees of the water.
+static void sleepers() {
+    std::printf("sleepers and the water\n");
+    {
+        // A football asleep on a quay a metre over 9 m of water, kicked off it.
+        float low[2];
+        for (int k = 0; k < 2; ++k) {
+            Sea sea;
+            sea.level = 9.0f;
+            Town t;
+            t.world.addBox(Vec3(-5.0f, 5.0f, 0), Vec3(5.0f, 5.0f, 5.0f), (uint8_t)PhysMat::Concrete);
+            t.world.build();
+            Buoyancy water;
+            water.init(t.props, &Sea::at, &sea);
+            const PropHandle h = t.props.spawn(ball("football", 0.11f, PhysMat::Plastic, 0.43f, 0.95f), Vec3(-0.3f, 10.0f, 0));
+            if (k) t.run(3.0f);
+            const bool slept = !t.body(h).awake;
+            t.pw.rigids().wakeGroup(t.body(h).group);
+            t.body(h).v = Vec3(1.5f, 0, 0);
+            low[k] = 10.0f;
+            for (int i = 0; i < 960; ++i) { t.pw.stepOnce(); low[k] = std::min(low[k], t.body(h).x.y); }
+            if (k) check(slept, "a football asleep on a quay", slept);
+            water.shutdown();
+        }
+        within("... kicked into the water goes as deep as one that never slept, m apart", std::fabs(low[1] - low[0]), 0, 0.10);
+        within("... and that is, its middle over the bed, m of 9", low[1], 8.3, 9.1);
+    }
+    {
+        Town t;
+        Buoyancy water;
+        water.init(t.props, &swellSea, nullptr);
+        std::vector<PropHandle> all;
+        for (int i = 0; i < 30; ++i) all.push_back(t.props.spawn(block("stone", Vec3(0.3f), PhysMat::Stone), Vec3(1.0f * (float)i, 0.05f, 0)));
+        const PropHandle bin = t.props.spawn(block("bin", Vec3(0.5f), PhysMat::Plastic, 160.0f), Vec3(-3.0f, 0.05f, 0));
+        t.run(5.0f);
+        float fast = 0.0f;
+        for (int i = 0; i < 2400; ++i) { t.pw.stepOnce(); fast = std::max(fast, length(t.body(bin).v)); }
+        int awake = 0;
+        for (PropHandle h : all) awake += t.body(h).awake;
+        check(awake == 0, "thirty stones on the bed under a swell: awake after 15 s", awake);
+        // The surface goes round at 0.44 m/s; 8 m down e^(-2 pi 8 / 20) = 0.08 of it.
+        check(fast < 0.05f, "... a full bin beside them is moved by it at, m/s", fast);
+        water.shutdown();
+    }
+}
+
 static float tiltOf(const Quat& q, const Vec3& axis) { return std::acos(clampf(std::fabs(rotate(q, axis).y), 0.0f, 1.0f)) * RAD2DEG; }
 
 static void drafts() {
@@ -247,7 +303,8 @@ static void sinking() {
         p.t.props.hit(h, Vec3(0, 5, 0), p.t.body(h).x);
         p.t.run(150.0f);
         check(p.t.props.wet(h).inside < 0.05f, "... which runs out when the sea has gone, m^3 left", p.t.props.wet(h).inside);
-        within("... and it weighs what it did, kg", p.t.body(h).mass(), 44.9, 45.1 + 50.0);
+        const float left = 45.0f + kRho * p.t.props.wet(h).inside;
+        within("... and it weighs its 45 kg and what is left in it", p.t.body(h).mass(), left - 0.5f, left + 0.5f);
     }
     {
         Pool p;
@@ -443,6 +500,7 @@ static void cost() {
 }
 
 int main() {
+    sleepers();
     drafts();
     whichWayUp();
     bobbing();

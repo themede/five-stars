@@ -341,7 +341,7 @@ void PhysWorld::stepOnce() {
         sc.kept.clear();
         if (keepContacts) sc.kept.reserve(512);
     }
-    if (keepContacts) m_kept.assign(m_islands.size(), Kept());
+    if (keepContacts) { m_kept.assign(m_islands.size(), Kept()); m_contacts.reserve(1024); }
     auto job = [this](int i) { solveIsland(i); };
     m_jobs.forEach((int)m_islands.size(), job);
     m_contacts.clear();
