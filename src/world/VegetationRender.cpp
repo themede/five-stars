@@ -351,7 +351,21 @@ void Vegetation::releaseMeshes() {
 
 void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
     if (!m_draw) return;
-    const float range2 = settings.drawRange * settings.drawRange;
+    // A lamp or the sun only needs the trees close by, whatever the eye can see.
+    const bool shadowOnly = shadowPass && !r.inDepthPrepass();
+    const float reach = shadowOnly ? std::min(settings.drawRange, 88.0f) : settings.drawRange;
+    const float range2 = reach * reach;
+    const Mat4& view = r.passViewProj();
+    auto offscreen = [&](const Plant& p) {
+        const Vec3 c = p.base + Vec3(0, 0.5f * p.height, 0);
+        const float rad = 0.6f * p.height + p.radius;
+        for (int k = 0; k < 2; ++k)
+            for (float s : { -1.0f, 1.0f }) {
+                const Vec3 n(view.m[0][3] + s * view.m[0][k], view.m[1][3] + s * view.m[1][k], view.m[2][3] + s * view.m[2][k]);
+                if (dot(n, c) + view.m[3][3] + s * view.m[3][k] < -rad * length(n)) return true;
+            }
+        return false;
+    };
 
     auto worldOf = [](const Plant& p) {
         return matScale(Vec3(p.radius * 2.0f, p.height, p.radius * 2.0f)) *
@@ -371,7 +385,7 @@ void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
         if (!wood.indexCount) continue;
         const float dx = p.base.x - viewPos.x;
         const float dz = p.base.z - viewPos.z;
-        if (dx * dx + dz * dz > range2) continue;
+        if (dx * dx + dz * dz > range2 || offscreen(p)) continue;
         r.drawStatic(wood, worldOf(p), Vec3(1, 1, 1), shadowPass);
     }
 
@@ -389,7 +403,7 @@ void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
         if (!mesh.indexCount) continue;
         const float dx = p.base.x - viewPos.x;
         const float dz = p.base.z - viewPos.z;
-        if (dx * dx + dz * dz > range2) continue;
+        if (dx * dx + dz * dz > range2 || offscreen(p)) continue;
         r.drawStatic(mesh, worldOf(p), p.color, shadowPass);
     }
     // One textured crown at every distance, shared by shadow, depth and colour passes.
@@ -399,7 +413,7 @@ void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
         const float dx = p.base.x - viewPos.x;
         const float dz = p.base.z - viewPos.z;
         const float d2 = dx * dx + dz * dz;
-        if (d2 > range2) continue;
+        if (d2 > range2 || offscreen(p)) continue;
         const float leafyTo = p.kind == PlantKind::Sapling ? 46.0f : 24.0f;
         const GpuMesh& mesh = d2 < leafyTo * leafyTo ? m_draw->leafy[(int)p.kind]
                                                      : m_draw->foliage[(int)p.kind];

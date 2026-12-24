@@ -129,7 +129,25 @@ void ThirdPersonCamera::rebuildBasis() {
 }
 
 void ThirdPersonCamera::placeArm(float dt) {
-    const Vec3 focus = m_focus.value + m_right * (m_shoulder + frameShift);
+    // With something close behind, a short arm shows nothing but a back. The eye goes
+    // up and past the shoulder that has room instead, as far as there is room for it.
+    const Vec3 middle = m_focus.value + m_right * (m_shoulder + frameShift);
+    const float tight = m_trace && !m_orbitLocked ? saturate((1.9f - m_occlude) / 1.0f) * (1.0f - m_ads) : 0.0f;
+    m_tight = damp(m_tight, tight, 6.0f, dt);
+    Vec3 focus = middle;
+    if (m_trace && m_tight > 0.01f) {
+        const auto room = [&](float side) {
+            float t = 0.75f;
+            const Vec3 to = middle + m_right * (side * 0.75f) + Vec3(0, 0.22f, 0);
+            return m_trace(m_traceUser, middle, to, t) ? std::max(t - collisionRadius, 0.0f) : 0.75f;
+        };
+        const float right = room(1.0f), left = room(-1.0f);
+        if (m_side > 0 ? left > right + 0.25f : right > left + 0.25f) m_side = -m_side;
+        const float free = std::min(m_side > 0 ? right : left, 0.58f);
+        m_sideStep = damp(m_sideStep, m_side * free, 6.0f, dt);
+        if (m_sideStep * m_side > free) m_sideStep = m_side * free;
+        focus += m_right * (m_sideStep * m_tight) + Vec3(0, 0.22f * m_tight * (free / 0.58f), 0);
+    }
     const float wanted = std::max(m_dist, 0.35f);
     float allowed = wanted;
 
@@ -149,6 +167,7 @@ void ThirdPersonCamera::placeArm(float dt) {
     else
         m_occlude = damp(m_occlude, allowed, 5.0f, dt);
 
+    m_aimed = focus;
     m_pos = focus - m_fwd * m_occlude;
 }
 
@@ -251,8 +270,7 @@ void ThirdPersonCamera::placeArmOnFoot(const CharacterState& cs, float dt) {
 void ThirdPersonCamera::keepAboveFloor() {
     if (m_pos.y >= floorHeight) return;
     m_pos.y = floorHeight;
-    const Vec3 focus = m_focus.value + m_right * (m_shoulder + frameShift);
-    Vec3 to = focus - m_pos;
+    Vec3 to = m_aimed - m_pos;
     if (lengthSq(to) < 1e-6f) return;
     m_fwd = normalize(to);
     m_right = normalizeSafe(cross(Vec3(0, 1, 0), m_fwd), Vec3(1, 0, 0));
@@ -339,8 +357,8 @@ Mat4 ThirdPersonCamera::view() const {
 Mat4 ThirdPersonCamera::proj(float aspect) const {
     // Near plane follows the arm in: a fixed 6 cm clip eats the shoulder when
     // the boom has been pushed up against a wall.
-    const float n = clampf(m_occlude * 0.08f, 0.045f, 0.12f);
-    return matPerspectiveLH(m_fov, aspect, n, 400.0f);
+    const float n = clampf(m_occlude * 0.08f, 0.045f, nearMax);
+    return matPerspectiveLH(m_fov, aspect, n, farPlane);
 }
 
 } // namespace pm

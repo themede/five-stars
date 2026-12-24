@@ -210,6 +210,8 @@ struct WaterConstants {
     float absorb[4]  = { 0.45f, 0.09f, 0.035f, 1.0f };    // rgb extinction per metre, w foam amount
     float shore[4]   = { 0, 1, 26.0f, 13.0f };            // xy shore normal (xz), z distance, w max depth
     float shoreB[4]  = { 78.0f, 3.2f, 47.0f, 0.22f };     // x slope length, y wobble, z wobble length, w bed relief
+    float shoreC[4]  = { 0, 0, 90.0f, 0 };                // x far bank (0 none), y headland, z beach length
+    float basin[4]   = { 0, 0, 0, 0 };                    // a dock cut into the far bank: x0 z0 x1 z1
     float waveA[kMaxWaves][4] = {};   // per wave: x dirX, y dirZ, z amplitude, w wave number (deep water)
     float waveB[kMaxWaves][4] = {};   // per wave: x omega, y phase, z steepness, w unused
 };
@@ -263,6 +265,9 @@ public:
     // buffer the scene pass then tests against, so it must draw the SAME mesh,
     // while a shadow map is free to take a coarser one.
     bool inDepthPrepass() const { return m_prepassActive; }
+    // What the current pass projects with - a cascade, a lamp's tile, one face of
+    // its cube or the camera - so a large scene can leave out what it cannot show.
+    const Mat4& passViewProj() const { return m_passViewProj; }
 
     void beginScenePass();
     void drawSky();
@@ -305,6 +310,12 @@ public:
     // so the hook names no API object at all.
     using OverlayFn = void (*)(void* user, int width, int height);
     void setOverlay(OverlayFn fn, void* user) { m_overlayFn = fn; m_overlayUser = user; }
+    // A frame that is only the overlay: menus and loading, before there is a scene.
+    void presentOverlay(bool vsync);
+    // On: what is drawn next lies ON a surface (a pane in its wall, paint on a
+    // deck) and is pulled a few steps of depth nearer, so distance cannot make
+    // the two fight.
+    void setDecal(bool on);
 
     // Where the .hlsl files were found, for a pass that compiles its own.
     const std::wstring& shaderDir() const { return m_shaderDir; }
@@ -352,6 +363,8 @@ public:
     // that has no scan of its own still uses.
     void setSurface(const SurfaceTexture* s) { m_surface = s; }
     const SurfaceTexture* surface() const { return m_surface; }
+    // Indoors: a worn surface without the soot runs and splash the street leaves on it.
+    void setClean(bool on) { m_clean = on; }
     // The per-slice scans for the skinned character. One draw call, one
     // array index per vertex - the same shape the detail maps already had.
     void setSurfaceArray(const SurfaceArray* a) { m_surfaceArray = a; }
@@ -390,7 +403,7 @@ public:
     // it had written itself over the sea bed first. The mesh is a grid centred
     // on the origin; it is moved onto the camera here, snapped so the vertices
     // do not crawl.
-    void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep);
+    void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep, float cellGrowth = 0.28f);
 
     // ---- panes you can see through -------------------------------------------
     // Queued with the object they belong to and drawn by flushGlass() after
@@ -476,9 +489,11 @@ private:
     IBL        m_ibl;
     SkyState   m_skyState;
     Material   m_material;
+    Mat4       m_passViewProj, m_cameraViewProj;
     struct GlassPane { const GpuMesh* mesh; Mat4 world; };
     std::vector<GlassPane> m_glass;
     const SurfaceTexture* m_surface = nullptr;
+    bool m_clean = false;
     const SurfaceArray*   m_surfaceArray = nullptr;
     Mat4       m_prevViewProj = Mat4::identity();
     PunctualLight m_lights[kMaxLights];

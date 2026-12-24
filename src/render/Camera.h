@@ -119,6 +119,10 @@ public:
     // Metres along camera right, added to the aim point. A portrait uses it
     // so the face is not pinned under the crosshair or the minimap.
     float frameShift = 0.0f;
+    // How far the view reaches, and how far the near plane may move out with the
+    // arm. A long view wants the second as large as the scene allows.
+    float farPlane = 400.0f;
+    float nearMax  = 0.12f;
     float minDistance = 1.4f;
     float maxDistance = 8.0f;
     // How far short of a hit the lens sits, so the near plane is not inside
@@ -156,6 +160,8 @@ private:
     float m_idleTime = 0.0f;
     float m_ads = 0.0f, m_zoom = 1.0f;
     float m_lookRate = 0.0f;
+    Vec3  m_aimed;                                              // what the arm hangs from
+    float m_tight = 0.0f, m_side = 1.0f, m_sideStep = 0.0f;     // past the shoulder in a narrow place
     float m_shoulder = 0.0f;
     float m_lookDX = 0.0f, m_lookDY = 0.0f;   // already turned by look(), for update() to know
     Vec3  m_steer;

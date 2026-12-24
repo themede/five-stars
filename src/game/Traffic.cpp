@@ -69,6 +69,9 @@ bool rectOverlap(const Rect2& A, const Rect2& B, Vec3& normal, float& depth) {
     return true;
 }
 
+// Two things further apart in height than this are on different roads.
+constexpr float kOtherLevel = 3.0f;
+
 // Do the two paths through a junction cross closely enough to matter? Both are
 // short curves, so sampling them is exact enough and there is nothing to solve:
 // nine points each, and the closest approach against a clearance.
@@ -134,6 +137,17 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
             return false;
     }
 
+    // Nor where a bus or a lorry is, nor so close behind one that it cannot stop.
+    if (m_obs) {
+        const Vec3 p = m_net->lanePoint(lane, s), f = m_net->laneDirAt(lane, s);
+        for (const TrafficObstacle& o : *m_obs) {
+            const Vec3 rel = o.pos - p;
+            if (!o.vehicle || std::fabs(rel.y) > kOtherLevel) continue;
+            const float along = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), half = std::max(o.halfLength, o.radius);
+            if (side < 2.6f + o.halfWidth && along > -(half + 10.0f) && along < half + 32.0f) return false;
+        }
+    }
+
     TrafficCar c;
     c.lane = lane;
     c.s = s;
@@ -156,7 +170,8 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
     c.paint      = kTrafficPaint[(int)(rnd01() * (float)kPaintCount) % kPaintCount];
 
     const float limit = m_net->laneSpeed(lane);
-    c.desiredSpeed = limit * rndRange(0.80f, 1.02f + 0.20f * c.aggression);
+    c.temper = rndRange(0.80f, 1.02f + 0.20f * c.aggression);
+    c.desiredSpeed = limit * c.temper;
     c.intentTurn = -2;
     c.horn = 0.0f;
     c.blockWait = 0.0f;
@@ -211,7 +226,7 @@ void Traffic::spawn(const Vec3& viewPos, const Vec3& viewFwd) {
             // Never let one blink into existence in front of the player. Far
             // enough away it does not matter - at a hundred metres a car is a
             // few pixels and the fog is already eating it.
-            if (facing > cfg.viewCos && dist < 90.0f) continue;
+            if (facing > cfg.viewCos && dist < cfg.popDist) continue;
             placed = addCar(lane, s, false);
         }
         if (!placed) return;
@@ -303,7 +318,7 @@ Traffic::Ahead Traffic::scanLane(int me, const LaneRef& lane, float from, float 
 
 Traffic::Ahead Traffic::scanAhead(int me) const {
     const TrafficCar& c = m_cars[me];
-    const float window = 70.0f;
+    const float window = m_net->fast(c.lane) ? cfg.fastLook : 70.0f;
     Ahead best;
 
     if (!c.inJunction) {
@@ -361,16 +376,31 @@ bool Traffic::laneChangeSafe(int me, const LaneRef& target) const {
 
     // In front: enough room that we are not immediately braking in somebody
     // else's gap. An aggressive driver takes a smaller one.
+    const bool fast = m_net->fast(c.lane);
     const float needFront = std::max(4.0f + 0.55f * c.speed - 2.5f * c.aggression, 3.5f);
-    if (front.valid() && front.gap < needFront) return false;
+    if (front.valid() && front.gap < needFront +
+        (fast ? std::max(0.0f, c.speed - front.speed) * 2.0f : 0.0f)) return false;
 
     // Behind: whoever is back there must not have to stand on the brakes. The gap
     // has to cover the whole manoeuvre, not the instant it starts - a car closing
     // at eight metres a second eats twelve of them while we are still moving over.
     const float closing = std::max(0.0f, back.speed - c.speed);
-    const float needBack = std::max(4.5f + closing * (cfg.changeTime + 0.7f) -
-                                    1.0f * c.aggression, 3.0f);
+    const float needBack = std::max(4.5f + closing * (changeTime(c) + 0.7f) -
+                                    1.0f * c.aggression, 3.0f) +
+                           (fast ? 0.25f * back.speed * (back.valid() ? 1.0f : 0.0f) : 0.0f);
     if (back.valid() && back.gap < needBack) return false;
+    if (m_obs) {
+        const Vec3 p = m_net->lanePoint(target, c.s), f = m_net->laneDirAt(target, c.s);
+        for (const TrafficObstacle& o : *m_obs) {
+            const Vec3 rel = o.pos - p;
+            if (!o.vehicle || std::fabs(rel.y) > kOtherLevel) continue;
+            const float along = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), half = c.halfLength + std::max(o.halfLength, o.radius);
+            const float vo = dot(o.vel, f), wide = o.halfWidth > 0.0f ? o.halfWidth : o.radius;
+            if (side > c.halfWidth + wide + 0.3f) continue;
+            if (along > 0.0f ? along < half + needFront + std::max(c.speed - vo, 0.0f) * 1.5f
+                             : -along < half + 3.0f + std::max(vo - c.speed, 0.0f) * changeTime(c)) return false;
+        }
+    }
     return true;
 }
 
@@ -384,7 +414,8 @@ Traffic::Ahead Traffic::scanObstacles(int me) const {
     // same answer, and it costs four dot products.
     auto consider = [&](const Vec3& p, const Vec3& v, float radius, bool stuck) {
         const Vec3 rel = p - c.pos;
-        const float along = dot(rel, f);
+        if (std::fabs(rel.y) > kOtherLevel) return;
+        const float along = dot(Vec3(rel.x, 0.0f, rel.z), f);
         if (along <= 0.0f || along > 55.0f) return;
         if (std::fabs(dot(rel, rt)) > c.halfWidth + radius + 0.20f) return;
         const float gap = along - c.halfLength - radius;
@@ -456,7 +487,7 @@ Vec3 Traffic::predict(int i, float t) const {
     if (c.wrecked()) return c.pos + c.vel * t;
 
     float s = c.s + c.speed * t;
-    const Vec3 side = m_net->laneRight(c.lane) * c.lateral;
+    const Vec3 side = m_net->laneRightAt(c.lane, c.s) * c.lateral;
 
     if (!c.inJunction) {
         const float len = m_net->laneLength(c.lane);
@@ -471,6 +502,10 @@ Vec3 Traffic::predict(int i, float t) const {
 
 const Crossing* Traffic::crossingOn(int nodeId, int linkId) const {
     if (!m_cross || nodeId < 0 || linkId < 0) return nullptr;
+    if (m_net->link(linkId).fast()) return nullptr;       // nobody walks over one
+    // Two per link in link order, unless something has been left out.
+    for (size_t k = 2 * (size_t)linkId; k < 2 * (size_t)linkId + 2 && k < m_cross->size(); ++k)
+        if ((*m_cross)[k].node == nodeId && (*m_cross)[k].link == linkId) return &(*m_cross)[k];
     for (const Crossing& x : *m_cross)
         if (x.node == nodeId && x.link == linkId) return &x;
     return nullptr;
@@ -504,23 +539,26 @@ void Traffic::think(int i, float dt) {
 
     const float laneLen = m_net->laneLength(c.lane);
     const float toEnd = c.inJunction ? (c.conn.length - c.s) : (laneLen - c.s);
+    // On a highway or a ramp, and running into a node nobody stops at.
+    const bool fast = m_net->fast(c.lane);
+    const bool flow = !c.inJunction && m_net->node(m_net->nodeAhead(c.lane)).freeFlow;
 
     // ---- 1. where am I going after this lane -------------------------------
     // The turn is picked well before the junction, and independently of the
     // lane they are in: that is what gives them time to be in the right one.
     // chooseExit then waits until they are (or until they run out of road).
-    if (!c.inJunction && c.intentTurn < -1 && toEnd < 110.0f)
+    if (!c.inJunction && c.intentTurn < -1 && toEnd < (flow ? cfg.fastPlan : 110.0f))
         c.intentTurn = m_net->chooseTurn(c.lane, m_rng);
 
-    if (!c.inJunction && !c.nextLane.valid() && toEnd < 50.0f) {
+    if (!c.inJunction && !c.nextLane.valid() && toEnd < (fast ? 120.0f : 50.0f)) {
         const int prefer = (c.intentTurn < -1) ? c.lane.index
                                                : m_net->laneForTurn(c.lane, c.intentTurn);
         if (c.lane.index == prefer || toEnd < 28.0f) {
             c.nextLane = m_net->chooseExit(c.lane, m_rng);
             if (c.nextLane.valid()) {
                 c.conn = m_net->connector(c.lane, c.nextLane);
-                c.intentTurn = m_net->turnSign(c.lane, c.nextLane);
-                if (c.intentTurn == 0) {
+                if (!flow) c.intentTurn = m_net->turnSign(c.lane, c.nextLane);
+                if (flow || c.intentTurn == 0) {
                     c.turnCap = 99.0f;
                 } else {
                     // A quarter circle of this length has this radius, and a
@@ -539,6 +577,13 @@ void Traffic::think(int i, float dt) {
     float desired = std::min(c.desiredSpeed, m_net->laneSpeed(c.lane) * 1.25f) *
                     lerpf(0.68f, 1.0f, m_grip);
     if (c.scare > 0.0f) desired *= 0.82f;
+    // Down to the speed of a slower road before it starts: off a highway onto
+    // its ramp, off the ramp's end into the street.
+    if (fast && c.nextLane.valid()) {
+        const float cap = m_net->laneSpeed(c.nextLane) * c.temper;
+        const float d = c.inJunction ? 0.0f : std::max(toEnd, 0.0f);
+        desired = std::min(desired, std::sqrt(sq(cap) + 2.0f * 2.2f * d));
+    }
     if (c.inJunction) {
         desired = std::min(desired, c.turnCap);
     } else if (c.nextLane.valid() && c.turnCap < desired) {
@@ -594,7 +639,7 @@ void Traffic::think(int i, float dt) {
         // junction before it enters it and gives it back on the far side. The
         // node has to be recorded with the claim, not when the car finally
         // arrives - a claim nobody can look up is no claim at all.
-        if (!N.signalled && N.legs >= 3 && n < (int)m_nodeClaim.size()) {
+        if (!N.signalled && !N.freeFlow && N.legs >= 3 && n < (int)m_nodeClaim.size()) {
             if (!c.claimed) {
                 const bool free = (m_nodeClaim[n] < 0 || m_nodeClaim[n] == i);
                 if (toEnd < 9.0f) {
@@ -660,13 +705,13 @@ void Traffic::think(int i, float dt) {
         // Look before pulling out. A green light says the other axis has been
         // stopped; it does not say the junction is empty, and the car still
         // finishing its left turn across it is exactly what an accident is.
-        if (!stop && toEnd < 3.0f + c.speed * 1.0f && !junctionClear(i, n))
+        if (!stop && !flow && toEnd < 3.0f + c.speed * 1.0f && !junctionClear(i, n))
             stop = true;
 
         // Do not go into a junction you cannot get out of. Without this rule a
         // queue that has backed up through a crossing parks a car in the middle
         // of it, and the next green on the other axis drives straight into it.
-        if (!stop && c.nextLane.valid() && toEnd < 4.0f + c.speed * 1.2f) {
+        if (!stop && !flow && c.nextLane.valid() && toEnd < 4.0f + c.speed * 1.2f) {
             const Ahead exit = scanLane(i, c.nextLane, -(toEnd + c.conn.length), 90.0f);
             const float roomPast = exit.gap - toEnd - c.conn.length;
             if (exit.valid() && exit.speed < 1.5f &&
@@ -737,6 +782,7 @@ void Traffic::think(int i, float dt) {
         for (const TrafficObstacle& o : *m_obs) {
             if (o.vehicle || o.movable) continue;
             const Vec3 rel = o.pos - c.pos;
+            if (std::fabs(rel.y) > kOtherLevel) continue;
             const float along = dot(rel, f);
             if (along <= 0.0f || along > 12.0f) continue;
             if (std::fabs(dot(rel, rt)) > c.halfWidth + o.radius + 0.45f) continue;
@@ -774,7 +820,8 @@ void Traffic::think(int i, float dt) {
     const int lanes = m_net->lanesOn(c.lane.link, c.lane.dir);
     const int prefer = (c.intentTurn < -1) ? c.lane.index
                                            : m_net->laneForTurn(c.lane, c.intentTurn);
-    const bool destChange = (prefer != c.lane.index) && toEnd < 110.0f && toEnd > 16.0f;
+    const bool destChange = (prefer != c.lane.index) &&
+                            toEnd < (flow ? cfg.fastPlan : 110.0f) && toEnd > (flow ? 40.0f : 16.0f);
     // A destination change is allowed through the cooldown: being in the wrong
     // lane at the line is worse than changing twice in four seconds.
     if (c.cooldown > 0.0f && !destChange) return;
@@ -782,7 +829,7 @@ void Traffic::think(int i, float dt) {
     // going on at the stop line: a car straddling two lanes at a junction is in
     // both of them and in the way of both.
     if (lanes < 2 || c.s < 4.0f) return;
-    if (!destChange && toEnd < 24.0f) return;
+    if (!destChange && toEnd < (fast ? 70.0f : 24.0f)) return;
 
     const bool heldUp = lead.valid() && lead.speed < desired * 0.82f &&
                         lead.gap < 10.0f + c.speed * 1.8f;
@@ -799,16 +846,22 @@ void Traffic::think(int i, float dt) {
         want = -1;
     } else if (c.patience > 1.4f - 1.0f * c.aggression) {
         want = -1;                      // pull out towards the centre and pass
-    } else if (!heldUp && c.lane.index > 0 &&
-               (!lead.valid() || lead.gap > 28.0f)) {
+    } else if (!heldUp && (c.lane.index > 0 || fast) &&
+               (!lead.valid() || lead.gap > (fast ? 70.0f : 28.0f))) {
         want = 1;                       // the road is clear: get back in
     }
     if (want == 0) return;
+    // A lane that leaves the road here is for those who are leaving.
+    auto leaves = [&](const LaneRef& l) {
+        return flow && !destChange && l.valid() && m_net->laneForTurn(l, 0) != l.index;
+    };
+    if (want == 1 && leaves(m_net->neighbour(c.lane, 1))) return;
 
     LaneRef target = m_net->neighbour(c.lane, want);
     // Already in the overtaking lane with somebody slow in front of it - the
     // only way past is on the outside, which is what a real driver ends up doing.
     if (!target.valid() && want == -1) target = m_net->neighbour(c.lane, 1);
+    if (leaves(target)) return;
     if (!target.valid() || !laneChangeSafe(i, target)) return;
 
     c.state = DriveState::Changing;
@@ -845,7 +898,7 @@ void Traffic::advance(int i, float dt) {
         c.turnCap = 99.0f;
     };
     if (c.state == DriveState::Changing) {
-        c.changeT += dt / std::max(cfg.changeTime, 0.1f);
+        c.changeT += dt / std::max(changeTime(c), 0.1f);
         if (c.changeT >= 1.0f) {
             settle();
         } else {
@@ -877,6 +930,8 @@ void Traffic::advance(int i, float dt) {
         }
     } else if (c.s >= c.conn.length) {
         c.s -= c.conn.length;
+        if (m_net->fast(c.lane) || m_net->fast(c.nextLane))
+            c.desiredSpeed = m_net->laneSpeed(c.nextLane) * c.temper;
         c.lane = c.nextLane;
         c.nextLane = LaneRef();
         c.inJunction = false;
@@ -900,10 +955,12 @@ void Traffic::placeOnPath(int i) {
         p = c.conn.at(c.s);
         t = c.conn.tangent(c.s);
     } else {
-        p = m_net->lanePoint(c.lane, c.s) + m_net->laneRight(c.lane) * c.lateral;
-        t = m_net->laneDir(c.lane);
+        p = m_net->lanePoint(c.lane, c.s) + m_net->laneRightAt(c.lane, c.s) * c.lateral;
+        t = m_net->laneDirAt(c.lane, c.s);
     }
-    c.pos = Vec3(p.x, c.cgHeight, p.z);
+    c.pos = Vec3(p.x, p.y + c.cgHeight, p.z);
+    c.pitch = c.inJunction ? std::atan2(c.conn.p2.y - c.conn.p0.y, std::max(c.conn.length, 1.0f))
+                           : std::atan(m_net->laneGrade(c.lane, c.s));
 
     const float pathYaw = std::atan2(t.x, t.z);
     // Moving over is a real steering input, so it shows in the body angle and in
@@ -915,6 +972,9 @@ void Traffic::placeOnPath(int i) {
     float curvature = 0.0f;
     if (c.inJunction && c.conn.length > 0.5f) {
         const Vec3 t2 = c.conn.tangent(std::min(c.s + 1.0f, c.conn.length));
+        curvature = wrapPi(std::atan2(t2.x, t2.z) - pathYaw);
+    } else if (!c.inJunction && m_net->fast(c.lane)) {
+        const Vec3 t2 = m_net->laneDirAt(c.lane, c.s + 1.0f);
         curvature = wrapPi(std::atan2(t2.x, t2.z) - pathYaw);
     }
     c.steer = clampf(std::atan(c.wheelBase * curvature) + drift * 1.6f, -0.62f, 0.62f);
@@ -970,7 +1030,25 @@ void Traffic::driveWreck(int i, float dt) {
     }
 
     c.pos += c.vel * dt;
-    c.pos.y = groundAt(c.pos.x, c.pos.z) - feel.sink + c.cgHeight;
+    if (m_net && c.lane.valid() && m_net->fast(c.lane)) {
+        // On a deck: the road's own height, and its parapets hold the wreck in.
+        const RoadLink& L = m_net->link(c.lane.link);
+        const RoadShape& S = m_net->shape(L.shape);
+        float s, side;
+        m_net->project(c.lane.link, c.pos, s, side);
+        const float room = std::max(L.halfWidth() - c.halfWidth, 0.5f);
+        Vec3 on = S.at(s, side);
+        if (std::fabs(side) > room && s > 0.5f && s < S.length - 0.5f) {
+            const Vec3 r = cross(Vec3(0, 1, 0), S.tangent(s)) * (side > 0.0f ? 1.0f : -1.0f);
+            on = S.at(s, side > 0.0f ? room : -room);
+            c.pos.x = on.x; c.pos.z = on.z;
+            const float outv = dot(c.vel, r);
+            if (outv > 0.0f) c.vel -= r * (outv * 1.25f);
+        }
+        c.pos.y = on.y + c.cgHeight;
+    } else {
+        c.pos.y = groundAt(c.pos.x, c.pos.z) - feel.sink + c.cgHeight;
+    }
     c.yaw = wrapPi(c.yaw + c.yawRate * dt);
     c.yawRate = damp(c.yawRate, 0.0f, 2.6f, dt);
     c.speed = lengthXZ(c.vel);
@@ -1036,6 +1114,7 @@ void Traffic::collide() {
             TrafficCar& b = m_cars[j];
             const float reach = a.halfLength + b.halfLength + 0.5f;
             if (lengthXZ(b.pos - a.pos) > reach) continue;
+            if (std::fabs(b.pos.y - a.pos.y) > kOtherLevel) continue;
 
             Rect2 ra{ a.pos, a.right(), a.forward(), a.halfWidth, a.halfLength };
             Rect2 rb{ b.pos, b.right(), b.forward(), b.halfWidth, b.halfLength };
@@ -1072,6 +1151,7 @@ void Traffic::collide() {
         const Vec3 f = c.forward(), rt = c.right();
         for (const TrafficObstacle& o : *m_obs) {
             const Vec3 rel = o.pos - c.pos;
+            if (std::fabs(rel.y) > kOtherLevel) continue;
             if (o.halfLength > 0.0f) {
                 if (lengthXZ(rel) > c.halfLength + o.halfLength + o.halfWidth + 0.5f) continue;
                 collideBox(i, o);

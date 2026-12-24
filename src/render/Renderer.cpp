@@ -88,6 +88,8 @@ struct CBWaterGPU {
     float absorb[4];
     float shore[4];
     float shoreB[4];
+    float shoreC[4];
+    float basin[4];
     float waveA[kMaxWaves][4];
     float waveB[kMaxWaves][4];
 };
@@ -475,6 +477,13 @@ void Renderer::setNoCull() {
     gpu::RasterState r; r.cull = VK_CULL_MODE_NONE;
     m_gpu.setRaster(r);
 }
+void Renderer::setDecal(bool on) {
+    if (!on) { setSolid(); return; }
+    gpu::RasterState r;
+    if (m_wireframe) { r.fill = VK_POLYGON_MODE_LINE; r.cull = VK_CULL_MODE_NONE; }
+    r.depthBias = -14.0f; r.slopeBias = -0.5f;
+    m_gpu.setRaster(r);
+}
 void Renderer::setShadowRaster() {
     // Much smaller than it used to be: the normal offset in the shader does
     // most of the work now, and a large depth bias is what detaches a shadow
@@ -517,7 +526,7 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->fitsBox()) maps |= 8;
     if (m_surface->weathering()) maps |= 16;
     if (m_surface->foliage())    maps |= 32;
-    if (m_surface->worn())       maps |= 64;
+    if (m_surface->worn() && !m_clean)      maps |= 64;
     out[3] = (float)maps;
 }
 
@@ -563,6 +572,7 @@ void Renderer::fillSliceConstants(float out[(int)Detail::Count][4]) const {
 void Renderer::setFrameConstants(const FrameConstants& fc) {
     CBFrameGPU c;
     c.viewProj = fc.viewProj;
+    m_cameraViewProj = m_passViewProj = fc.viewProj;
 
     // TAA's sub-pixel jitter goes in HERE, as a translation in clip space, so
     // that the scene pass and the depth prepass are offset by the same amount
@@ -656,6 +666,8 @@ void Renderer::setWaterConstants(const WaterConstants& wc) {
     memcpy(c.absorb,  wc.absorb,  sizeof(c.absorb));
     memcpy(c.shore,   wc.shore,   sizeof(c.shore));
     memcpy(c.shoreB,  wc.shoreB,  sizeof(c.shoreB));
+    memcpy(c.shoreC,  wc.shoreC,  sizeof(c.shoreC));
+    memcpy(c.basin,   wc.basin,   sizeof(c.basin));
     memcpy(c.waveA,   wc.waveA,   sizeof(c.waveA));
     memcpy(c.waveB,   wc.waveB,   sizeof(c.waveB));
     m_cbWater->update(&c, sizeof(c));
@@ -692,7 +704,7 @@ void Renderer::beginShadowPass(int cascade) {
     beginPass(RenderPass::Shadow, GpuPass::Shadow, m_cascades.viewProj(cascade), m_cascades.texelWorld(cascade));
 
     CBShadowPassGPU sp = {};
-    sp.viewProj = m_cascades.viewProj(cascade);
+    sp.viewProj = m_passViewProj = m_cascades.viewProj(cascade);
     m_cbShadowPass->update(&sp, sizeof(sp));
     m_gpu.setCB(7, m_cbShadowPass);
 
@@ -707,6 +719,7 @@ void Renderer::beginShadowPass(int cascade) {
 
 void Renderer::beginDepthPrepass() {
     beginPass(RenderPass::Prepass, GpuPass::Prepass, m_frameViewProj, 0.0f);
+    m_passViewProj = m_cameraViewProj;
     m_gpu.clearTextures(0, 6);
 
     gpu::View* rtv = m_ssao.prepassRTV();
@@ -879,7 +892,7 @@ void Renderer::beginSpotShadowPass(int slot) {
     m_gpu.clearTextures(0, 8);
 
     CBShadowPassGPU sp = {};
-    sp.viewProj = m_spotViewProj[slot];
+    sp.viewProj = m_passViewProj = m_spotViewProj[slot];
     m_cbShadowPass->update(&sp, sizeof(sp));
     m_gpu.setCB(7, m_cbShadowPass);
 
@@ -964,7 +977,7 @@ void Renderer::beginPointShadowPass(int slot, int face) {
     m_gpu.clearTextures(0, 10);
 
     CBShadowPassGPU sp = {};
-    sp.viewProj = m_pointViewProj[slot * 6 + face];
+    sp.viewProj = m_passViewProj = m_pointViewProj[slot * 6 + face];
     m_cbShadowPass->update(&sp, sizeof(sp));
     m_gpu.setCB(7, m_cbShadowPass);
 
@@ -981,6 +994,7 @@ void Renderer::beginPointShadowPass(int slot, int face) {
 
 void Renderer::beginScenePass() {
     beginPass(RenderPass::Scene, GpuPass::Scene, m_frameViewProj, 0.0f);
+    m_passViewProj = m_cameraViewProj;
     // Linear radiance from here on: nothing in the scene shaders tone maps or
     // clamps, they just write light into a float target.
     gpu::View* hdr = m_postfx.sceneRTV();
@@ -1067,6 +1081,16 @@ void Renderer::drawSky() {
     m_gpu.draw(3);
     m_gpu.setDepth(kDepthDefault);
     setSolid();
+}
+
+void Renderer::presentOverlay(bool vsync) {
+    gpu::View* bb = m_gpu.backbuffer()->target();
+    const float black[4] = { 0, 0, 0, 1 };
+    m_gpu.setRenderTargets(&bb, 1, nullptr);
+    m_gpu.clearColor(bb, black);
+    m_gpu.setViewport(0, 0, (float)m_width, (float)m_height);
+    if (m_overlayFn) m_overlayFn(m_overlayUser, m_width, m_height);
+    m_gpu.present(vsync);
 }
 
 void Renderer::present(bool vsync, float dt) {
@@ -1236,7 +1260,7 @@ void Renderer::drawGround(const GpuMesh& mesh) {
 }
 
 // ---------------------------------------------------------------- water -----
-void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep) {
+void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep, float cellGrowth) {
     if (!mesh.vb || !m_progWater.prog) return;
 
     // The grid follows the camera, snapped to its own spacing. Without the snap
@@ -1250,6 +1274,7 @@ void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep
     CBObjectGPU o;
     o.world = matTranslate(Vec3(sx, 0.0f, sz));
     o.tint[0] = o.tint[1] = o.tint[2] = 1.0f; o.tint[3] = 0.0f;
+    o.tint[3] = cellGrowth;                           // cell width per root metre: gridCell in water.hlsl
     o.material[0] = 0.04f; o.material[1] = 0.0f;      // water is very smooth
     o.material[2] = 1.0f;  o.material[3] = 0.5f;      // and a plain dielectric
     o.detail[0] = 0.0f; o.detail[1] = 1.0f; o.detail[2] = 0.0f; o.detail[3] = 0.0f;

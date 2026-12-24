@@ -44,9 +44,16 @@ class BodyWounds;
 // solid - a high roof is something you walk under, not into.
 struct Obstacle {
     Vec3 center, half;
+    bool deck = false;          // a piece of a road in the air: a level box round a slope
     bool blocksBody() const {
         float top = center.y + half.y, bottom = center.y - half.y;
         return top > 0.35f && bottom < 1.20f;
+    }
+    // The same for a body whose feet are not on the street: what is under a step's
+    // height is walked onto, and what hangs over its head is walked under.
+    bool blocksBodyAt(float feet, float step) const {
+        if (deck) step += 0.8f;
+        return center.y + half.y > feet + step && center.y - half.y < feet + 1.75f;
     }
 };
 
@@ -178,6 +185,9 @@ public:
     void init(HumanRig* meshRig, int count, uint32_t seed, float areaRadius);
 
     void setObstacles(const std::vector<Obstacle>* obs) { m_obs = obs; }
+    // A world with floors above floors: boxes are walls by the height of the feet
+    // beside them, and one lower than `step` is walked onto. 0 is the flat rule.
+    void setStep(float step) { m_step = step; }
 
     // Give the crowd a town to live in. Without it they wander a circle the way
     // they always did - which is still what an empty world wants. With it every
@@ -374,6 +384,7 @@ private:
     Vec3  m_wind;
     std::vector<Actor> m_actors;
     const std::vector<Obstacle>* m_obs = nullptr;
+    float m_step = 0.0f;
     PedWorld m_city;
     uint32_t m_rng = 1u;
     int m_contacts = 0;

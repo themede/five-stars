@@ -549,9 +549,10 @@ void AudioOut::update(const AudioMix& mix) {
     XAUDIO2_VOICE_STATE st;
     m_src->GetState(&st);
     int guard = 0;
-    while (st.BuffersQueued < 2 && guard++ < kBufCount) {
+    while (st.BuffersQueued < (UINT32)kQueued && guard++ < kBufCount) {
         short* dst = m_buf[m_next];
         render(dst, kBufSamples, mix);
+        if (m_extra) m_extra(m_extraUser, dst, kBufSamples);
         XAUDIO2_BUFFER xb = {};
         xb.AudioBytes = (UINT32)(kBufSamples * 2 * sizeof(short));
         xb.pAudioData = (BYTE*)dst;

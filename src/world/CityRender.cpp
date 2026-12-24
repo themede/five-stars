@@ -13,15 +13,15 @@ const Vec3 limestone(.425f,.375f,.30f);
 const Vec3 granite(.250f,.236f,.217f);
 const Vec3 walnut(.128f,.058f,.030f);
 
-struct Batches {
-    SimpleMeshData masonry, glass, oak, iron, fabric;
-    SimpleMeshData timber, hardware, signs, directions, lenses;
-    std::vector<Vec3> shopfronts;
-};
+// Set while only half of a facade is wanted. Every triangle goes through quad().
+thread_local const SimpleMeshData* t_only = nullptr;
+thread_local const SimpleMeshData* t_skip = nullptr;
+bool unwanted(const SimpleMeshData& m) { return (t_only && &m != t_only) || &m == t_skip; }
 
 // Corners are counter-clockwise viewed from outside. Stone uses metres.
 // Glass gets one full panel and integer repeat offsets for the room hash.
 void quad(SimpleMeshData& m, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 color, int room = -1) {
+    if (unwanted(m)) return;
     const auto start = (uint32_t)m.verts.size();
     const Vec3 tangent = normalize(b-a);
     SimpleVertex v;
@@ -53,6 +53,7 @@ void face(SimpleMeshData& m, Vec3 p, Vec3 x, Vec3 y, Vec3 color, int room = -1) 
 }
 
 void solid(SimpleMeshData& m, Vec3 p, Vec3 x, Vec3 y, Vec3 z, Vec3 color) {
+    if (unwanted(m)) return;
     face(m,p+z, x, y,color);
     face(m,p-z,-x, y,color);
     face(m,p+x,-z, y,color);
@@ -79,7 +80,7 @@ struct Wall {
 
 #include "StreetFurniture.inl"
 
-void stoop(Batches& m, const Wall& wall, bool detailed) {
+void stoop(CityBatches& m, const Wall& wall, bool detailed) {
     // Landing and four risers contained within the original 2.3 x 2.0 stoop.
     for (int i=0; i<4; ++i) {
         float h = .76f - .19f*i;
@@ -105,7 +106,7 @@ void stoop(Batches& m, const Wall& wall, bool detailed) {
     }
 }
 
-void balcony(Batches& m, const Wall& wall, float x,float y) {
+void balcony(CityBatches& m, const Wall& wall, float x,float y) {
     wall.box(m.iron,x,y,.55f,1.15f,.064f,.55f,rail);
     wall.box(m.iron,x,y+.94f,1.065f,1.15f,.034f,.037f,rail);
     wall.box(m.iron,x,y+.26f,1.064f,1.135f,.021f,.026f,rail);
@@ -121,7 +122,7 @@ void balcony(Batches& m, const Wall& wall, float x,float y) {
 
 enum Room { Home=1, Office, Store, Cafe, Gallery };
 
-void window(Batches& m, const Wall& wall, float x, float y, float w, float h, int id, Room kind) {
+void window(CityBatches& m, const Wall& wall, float x, float y, float w, float h, int id, Room kind) {
     // The panel albedo replaces vertex colour. Use that channel for the
     // physical aperture and room type, scaled to a muted blue fallback
     // when tile textures are disabled. See shaders/interior.hlsli.
@@ -129,7 +130,7 @@ void window(Batches& m, const Wall& wall, float x, float y, float w, float h, in
     face(m.glass,wall.at(x,y,kind>=Store ? .052f : .033f),wall.right*w,up*h,data,id);
 }
 
-void shop(Batches& m, const Wall& wall, float x, float width, int variant, int id) {
+void shop(CityBatches& m, const Wall& wall, float x, float width, int variant, int id) {
     const Vec3 colors[] = {Vec3(.055f,.146f,.14f),Vec3(.39f,.065f,.055f),
                            Vec3(.083f,.108f,.19f),Vec3(.46f,.22f,.054f)};
     const Vec3 canvas=colors[variant%4];
@@ -162,12 +163,12 @@ void shop(Batches& m, const Wall& wall, float x, float width, int variant, int i
     wall.box(m.fabric,x,2.156f,1.035f,width+.10f,.014f,.025f,canvas);
 }
 
-void facade(Batches& m, const CityFacade& b, int id) {
+void facade(CityBatches& m, const CityFacade& b, int id) {
     const int variant = std::abs(b.variant);
     const bool tower = b.kind==CityFacade::Tower;
     const bool campus = b.kind==CityFacade::Campus;
     const float height = b.half.y*2;
-    const float base = tower ? 4.1f : campus ? 3.55f : 3.20f;
+    const float base = b.upper ? 0.0f : tower ? 4.1f : campus ? 3.55f : 3.20f;
     const float pitch = tower ? 3.40f : campus ? 3.46f : 2.73f;
     const int floors = std::max(1, int(std::round((height-base)/pitch)));
     const float step = (height-base)/floors;
@@ -176,7 +177,11 @@ void facade(Batches& m, const CityFacade& b, int id) {
     const Vec3 trim = (variant%3==0) ? granite : limestone;
     const Vec3 side = cross(up,b.out);
     int nextRoom = id*163;
+    int faceBit = 1;
     for (Vec3 normal : {b.out,-b.out,side,-side}) {
+        const bool wanted = (b.faces & faceBit) != 0;
+        faceBit <<= 1;
+        if (!wanted) continue;
         const bool front = dot(normal,b.out)>.5f;
         const bool crossStreet = std::fabs(dot(normal,side))>.5f;
         const Vec3 right = cross(up,normal);
@@ -193,7 +198,7 @@ void facade(Batches& m, const CityFacade& b, int id) {
                               std::min(dx*.335f, .57f+.044f*(variant%3));
         const bool balconyFront = front && b.kind==CityFacade::Brownstone &&
                                   b.detail && (variant%2==1);
-        wall.box(m.masonry,0,base-.01f,.067f,across,.076f,.105f,trim);
+        if (!b.upper) wall.box(m.masonry,0,base-.01f,.067f,across,.076f,.105f,trim);
         wall.box(m.masonry,0,height-.16f,.065f,across,.095f,.129f,trim);
         for (int s : {-1,1}) {
             // Full-height masonry piers turn the corner without meeting on
@@ -227,6 +232,7 @@ void facade(Batches& m, const CityFacade& b, int id) {
                 wall.box(m.masonry,dx*(i-cols*.5f),(base+height)*.5f,.055f,
                          .067f,(height-base)*.5f,.072f,trim);
         }
+        if (b.upper) continue;
         if (front && b.kind==CityFacade::Brownstone) {
             stoop(m,wall,b.detail);
             if (b.detail) {
@@ -285,7 +291,7 @@ void facade(Batches& m, const CityFacade& b, int id) {
     }
 }
 
-void lantern(Batches& m, const CityLamp& lamp) {
+void lantern(CityBatches& m, const CityLamp& lamp) {
     // Light and emissive lens stay in main. Keep the casing out of the
     // shadow passes so a post cannot eclipse its own point light.
     Wall wall{Vec3(lamp.pos.x,0,lamp.pos.z),Vec3(1,0,0),Vec3(0,0,1)};
@@ -302,7 +308,7 @@ void lantern(Batches& m, const CityLamp& lamp) {
         wall.box(m.iron,x*.162f,y,z*.162f,.018f,.102f,.018f,rail);
 }
 
-void park(Batches& m, const City& city) {
+void park(CityBatches& m, const City& city) {
     // Masonry between the existing piers. Build both spandrels and the
     // soffit explicitly so the opening reads as an arch from either walk.
     auto& stone = m.masonry;
@@ -356,13 +362,21 @@ void park(Batches& m, const City& city) {
 
 } // namespace
 
+void CityRender::bakeFacade(CityBatches& out, const CityFacade& f, int id, Part part) {
+    t_only = part==Part::Glass ? &out.glass : nullptr;
+    t_skip = part==Part::Relief ? &out.glass : nullptr;
+    facade(out,f,id);
+    t_only = t_skip = nullptr;
+}
+void CityRender::bakeFixture(CityBatches& out, const CityFixture& f) { streetFurniture(out,f); }
+void CityRender::bakeLantern(CityBatches& out, const CityLamp& l) { lantern(out,l); }
+
 bool CityRender::create(Renderer& gfx, const City& city, const std::vector<CityLamp>& lamps,
                         const SurfaceTexture& stone, const SurfaceTexture& windows,
                         const SurfaceTexture& door, const SurfaceTexture& wood,
                         const SurfaceTexture& metal, const SurfaceTexture& shopSigns,
                         const SurfaceTexture& wayfinding, const Facades* houses) {
-    release();
-    Batches data;
+    CityBatches data;
     int id=0;
     if (houses) data.shopfronts = houses->shopfronts();
     else for (const CityFacade& b : city.facades())
@@ -376,26 +390,32 @@ bool CityRender::create(Renderer& gfx, const City& city, const std::vector<CityL
         face(data.lenses,lip,Vec3(-b.half.x,0,0),up*.018f,Vec3(1,.018f,.012f));
     }
     if (city.hasParkArch()) park(data,city);
-    auto upload = [&](GpuMesh& mesh, const SimpleMeshData& src) {
+    return upload(gfx,data,CityTiles{&stone,&windows,&door,&wood,&metal,&shopSigns,&wayfinding});
+}
+
+bool CityRender::upload(Renderer& gfx, CityBatches& data, const CityTiles& tiles) {
+    release();
+    auto send = [&](GpuMesh& mesh, const SimpleMeshData& src) {
         if (src.idx.empty()) return true;
         mesh=gfx.createSimpleMesh(src.verts,src.idx);
         return mesh.vb && mesh.ib;
     };
-    if (!upload(masonry,data.masonry) || !upload(glass,data.glass) ||
-        !upload(oak,data.oak) || !upload(iron,data.iron) || !upload(fabric,data.fabric) ||
-        !upload(timber,data.timber) || !upload(hardware,data.hardware) || !upload(lenses,data.lenses) ||
-        !upload(signs,data.signs) || !upload(directions,data.directions)) {
+    if (!send(masonry,data.masonry) || !send(glass,data.glass) ||
+        !send(oak,data.oak) || !send(iron,data.iron) || !send(fabric,data.fabric) ||
+        !send(timber,data.timber) || !send(hardware,data.hardware) || !send(lenses,data.lenses) ||
+        !send(signs,data.signs) || !send(directions,data.directions)) {
         release();
         return false;
     }
-    stoneTile = stone.valid() ? &stone : nullptr;
-    woodTile = wood.valid() ? &wood : nullptr;
-    metalTile = metal.valid() ? &metal : nullptr;
-    signTile = shopSigns.valid() ? &shopSigns : nullptr;
-    directionTile = wayfinding.valid() ? &wayfinding : nullptr;
+    auto usable = [](const SurfaceTexture* t) { return t && t->valid() ? t : nullptr; };
+    stoneTile = usable(tiles.stone);
+    woodTile = usable(tiles.wood);
+    metalTile = usable(tiles.metal);
+    signTile = usable(tiles.signs);
+    directionTile = usable(tiles.directions);
     shopfronts.swap(data.shopfronts);
-    windowTile = windows.valid() ? &windows : nullptr;
-    doorTile = door.valid() ? &door : nullptr;
+    windowTile = usable(tiles.windows);
+    doorTile = usable(tiles.door);
     return true;
 }
 

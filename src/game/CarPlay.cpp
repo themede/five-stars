@@ -1,5 +1,7 @@
 #include "CarPlay.h"
 #include "CrashCar.h"
+#include "RouteDriver.h"
+#include "../world/Highway.h"
 #include "CarBody.h"
 #include "CarAsset.h"
 #include "../world/Water.h"
@@ -239,6 +241,11 @@ void CarPlay::setGround(const Ground* g) {
     else   m_car.setGroundHeightFn(nullptr, nullptr);
 }
 
+void CarPlay::setDecks(GroundProbe* p) {
+    m_decks = p;
+    if (p) m_car.setGroundHeightFn(&GroundProbe::cb, p);
+}
+
 void CarPlay::attachToWorld(TestWorld& world) {
     m_world = &world;
     m_worldBox = (int)world.boxes.size();
@@ -277,7 +284,10 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
             const WheelState& w = m_car.wheel(i);
             const Vec3 p = w.contact ? w.contactPoint
                                      : o + rotate(q, m_car.wheelRestLocal(i));
-            const GroundFeel feel = m_ground->sample(p.x, p.z).feel;
+            DeckHit deck;
+            const bool onDeck = m_decks && m_decks->decks &&
+                                m_decks->decks->below(p.x, p.z, m_decks->refY + m_decks->reach, deck);
+            const GroundFeel feel = onDeck ? groundFeel(Surface::Concrete) : m_ground->sample(p.x, p.z).feel;
             m_car.setWheelGrip(i, feel.traction);
             m_car.setWheelRoll(i, feel.roll);
             m_car.setWheelSink(i, feel.sink);
@@ -648,15 +658,7 @@ bool CarPlay::takeBlast(const Vec3& worldCenter, float energy, float radius) {
 }
 
 void CarPlay::autoGear(CarInput& in) const {
-    const Powertrain& p = m_car.pt();
-    if (in.gearRequest != kGearKeep) return;         // the driver asked for one
-    if (p.gear() == 0 && in.throttle > 0.05f) { in.gearRequest = 1; return; }
-    if (p.spec().gearbox.automatic || p.gear() <= 0) return;
-
-    const float rpm = m_car.out().engineRpm;
-    const float up = lerpf(4200.0f, 6400.0f, saturate(in.throttle));
-    if (rpm > up && p.gear() < p.gearCount())      in.shiftUp = true;
-    else if (rpm < 1450.0f && p.gear() > 1)        in.shiftDown = true;
+    shiftForDriver(m_car, in);
 }
 
 // ========================== rubber and smoke ================================
@@ -814,7 +816,8 @@ Doorway CarPlay::makeDoorway(bool leftSide) const {
     const int pid = leftSide ? PanelDoorL : PanelDoorR;
     const PanelGeom& g = m_dmg.panelGeom(pid);
     const Vec3 stand = m_car.doorPoint(leftSide);
-    const float gy = m_ground ? m_ground->heightAt(stand.x, stand.z) : stand.y;
+    const float gy = m_decks ? m_decks->height(stand.x, stand.z)
+                   : m_ground ? m_ground->heightAt(stand.x, stand.z) : stand.y;
     d.groundY = gy;
     // The chassis door point is a metre out. The body works the handle from
     // about forty centimetres outside it, which is what an arm can reach.
@@ -923,7 +926,8 @@ Vec3 CarPlay::leave() {
 CharacterState CarPlay::cameraState() const {
     CharacterState cs;
     const Vec3 p = m_car.position();
-    cs.pos = Vec3(p.x, 0.0f, p.z);          // the arm expects feet level
+    // The arm expects feet level: the street, or the bridge the car is on.
+    cs.pos = Vec3(p.x, m_decks ? std::max(p.y - m_car.spec.cgHeight, 0.0f) : 0.0f, p.z);
     cs.yaw = quatYawOf(m_car.rotation());
     cs.velocity = Vec3(m_car.velocity().x, 0.0f, m_car.velocity().z);
     cs.speed = lengthXZ(cs.velocity);

@@ -66,8 +66,20 @@ LocalWave localiseWave(int i, float depth)
     o.dir = dir; o.k = k0; o.amp = amp0; o.breaking = 0.0;
 
     const float g = gWaterParams2.x;
-    const float d = max(depth, 0.02);
-    if (k0 * d > 3.0) return o;                 // deep water: nothing happens
+    // Between two banks the wave keeps the channel's shape and only its height is cut
+    // down in the shallows (see Water::localise).
+    const bool banks = gShoreC.x > 0.0;
+    const float d = banks ? gShore.w + gWaterParams.x : max(depth, 0.02);
+    if (k0 * d > 3.0)                           // deep water: nothing happens
+    {
+        const float hCut = 0.5 * gWaterParams2.y * max(depth, 0.0);
+        if (banks && o.amp > 0.62 * hCut)
+        {
+            o.breaking = saturate((o.amp / max(hCut, 1e-4) - 0.62) * 2.2);
+            o.amp = min(o.amp, hCut);
+        }
+        return o;
+    }
 
     // w^2 = g k tanh(k d), by fixed point from the deep water k.
     float k = k0;
@@ -114,7 +126,7 @@ LocalWave localiseWave(int i, float depth)
 // root - and this is what decides which waves the mesh can still carry.
 float gridCell(float dist)
 {
-    return max(0.55, 0.28 * sqrt(max(dist, 0.0)));
+    return max(0.55, gTint.a * sqrt(max(dist, 0.0)));
 }
 
 void evalSurface(float2 p, float depth, float cell, out float3 disp, out float3 nrm,

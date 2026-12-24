@@ -1,0 +1,126 @@
+// =============================================================================
+//  CityMap.h - the map that fills the screen.
+//
+//  The minimap answers "what is about to arrive from the left". This one answers
+//  "where is the bridge, and how do I get there": the whole district, dragged and
+//  zoomed, with the roads drawn by what they are and a marker the player drops.
+//  From the marker comes a route, along the same lanes the traffic drives - the
+//  right way up a one-way ramp, never across the median - and the minimap draws
+//  the same route, so the big map can be put away again.
+//
+//  The state and the route are here and know nothing about pixels on a card;
+//  CityMapDraw.cpp paints them through DevUI.
+// =============================================================================
+#pragma once
+#include <string>
+#include <vector>
+#include "../core/Math.h"
+#include "RouteDriver.h"
+
+namespace pm {
+
+class RoadNet;
+class DevUI;
+
+enum class MapAreaKind : int { Land = 0, Block, Tall, Park, Water, Rock, Yard, Path };
+struct MapArea { float x0, z0, x1, z1; MapAreaKind kind; };
+// rank 0: a neighbourhood, always there. 1: a landmark. 2: only close up.
+struct MapName { std::string text; Vec3 pos; int rank = 0; };
+struct MapPlace { std::string text; Vec3 pos; char glyph = '*'; };
+
+struct MapInput {
+    float screenW = 1280, screenH = 720;
+    float mouseX = -1, mouseY = -1;
+    bool  mouseDown = false, mouseClicked = false;
+    float wheel = 0.0f;
+    float panX = 0.0f, panY = 0.0f;      // keys, -1..1, + right and up
+    float zoomKeys = 0.0f;               // -1..1
+    bool  centre = false;                // back to the player
+    bool  clearMarker = false;
+    float dt = 1.0f / 60.0f;
+};
+
+class CityMap {
+public:
+    void setRoads(const RoadNet* net);
+    void setBounds(float x0, float z0, float x1, float z1);
+    void addArea(const MapArea& a) { m_areas.push_back(a); }
+    void addName(const MapName& n) { m_names.push_back(n); }
+    void addPlace(const MapPlace& p) { m_places.push_back(p); }
+    void clear();
+
+    bool isOpen() const { return m_open; }
+    void open(const Vec3& at);
+    void close() { m_open = false; m_drag = false; }
+
+    // Drag to pan, wheel to zoom about the cursor, a click that did not drag sets
+    // the marker. True when the marker changed.
+    bool update(const MapInput& in, const Vec3& player);
+
+    // North is up. Pixels from the top left.
+    void  toScreen(const Vec3& w, float& x, float& y) const;
+    Vec3  toWorld(float x, float y) const;
+    float pixelsPerMetre() const { return m_zoom; }
+    const Vec3& centre() const { return m_centre; }
+
+    bool hasMarker() const { return m_marked; }
+    const Vec3& marker() const { return m_marker; }
+    void setMarker(const Vec3& p);
+    void dropMarker();
+
+    // The way there, following lanes. `heading` is which way the traveller faces;
+    // `driving` false walks: any road both ways, but not a highway. Rebuilt only
+    // when the traveller has left it or the marker moved.
+    void updateRoute(const Vec3& from, float heading, bool driving);
+    const std::vector<Vec3>& route() const { return m_route; }
+    float routeLength() const { return m_routeLen; }      // metres left
+    // The next turn: metres to it, -1 left / +1 right / 0 straight on, and onto what.
+    struct Turn { float distance = 0; int side = 0; const char* onto = nullptr; bool valid = false; };
+    const Turn& nextTurn() const { return m_turn; }
+
+    // The search itself: links as link*2+dir, in order. `turnBack` is what turning
+    // round in the road counts for, in seconds; `endDir` 0 or 1 asks to arrive that
+    // way along the last link, on that side of the road.
+    bool findPath(const Vec3& from, float heading, bool driving, const Vec3& to,
+                  std::vector<int>& ways, float& startS, float& endS, float turnBack = 12.0f, int endDir = -1) const;
+
+    void draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, const Vec3& car, bool driving) const;
+
+    const RoadNet* roads() const { return m_roads; }
+
+    // The same way as a driver takes it: down the middle of the kerb side lane,
+    // cut off where the junctions begin, with the limit at each point.
+    std::vector<RoutePoint> driveLine(const std::vector<int>& ways, float startS, float endS) const;
+
+private:
+    void clampView();
+    void build(const Vec3& from, float heading, bool driving);
+
+    const RoadNet* m_roads = nullptr;
+    std::vector<MapArea>  m_areas;
+    std::vector<MapName>  m_names;
+    std::vector<MapPlace> m_places;
+    std::vector<std::vector<int>> m_leaving;       // node -> ways that start there
+    float m_x0 = -200, m_z0 = -200, m_x1 = 200, m_z1 = 200;
+    float m_w = 1280, m_h = 720;
+    Vec3  m_centre;
+    float m_zoom = 0.6f, m_zoomTo = 0.6f;
+    float m_anchorX = 0, m_anchorY = 0;
+    Vec3  m_anchor;
+    bool  m_anchored = false;
+    bool  m_open = false, m_drag = false;
+    float m_lastX = 0, m_lastY = 0, m_dragged = 0;
+
+    bool m_marked = false;
+    Vec3 m_marker;
+    std::vector<Vec3> m_route;
+    struct Bend { float at; int side; int link; };  // metres from the start of m_full
+    std::vector<Vec3> m_full;
+    std::vector<Bend> m_bends;
+    float m_fullLen = 0, m_routeLen = 0;
+    bool  m_stale = true, m_builtDriving = false;
+    float m_cooldown = 0;
+    Turn  m_turn;
+};
+
+} // namespace pm

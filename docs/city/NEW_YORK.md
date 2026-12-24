@@ -1,0 +1,274 @@
+# The New York district
+
+A large district of the New York analogue: `person.exe -newyork`. Real layout
+rules and architecture, invented names on every shop and sign, nothing taken from
+a game set in New York. The layout is written by hand; no map data was downloaded.
+
+## What was there, and why the size is what it is
+
+| | Village | Times Square | New York |
+|---|---|---|---|
+| extent, m | 224 x 136 | 264 x 468 | 1230 x 1920 of blocks, 2.0 x 1.9 km with the river and bridge |
+| roads | 9 streets | 1 avenue pair, 14 streets | 6 avenues, 24 streets, 2 highways |
+| highest thing driven on | 0 m | 0 m | 15 m deck, over a 7 m deck, over a street |
+
+Block sizes are Manhattan's own: avenues about 270 m apart, streets 80 m. A
+smaller grid is what made the old map feel like a set: nothing was ever far away.
+Two things bounded the size. The world draws everything it has every frame, so
+nothing that large could be one mesh; and the camera's far plane was 400 m. Both
+are changed below. How big the *open world* should be is still the user's "5-10",
+meaning unknown, so every budget is a number in `NewYorkSettings`.
+
+## Layout
+
+x runs east, z runs north. West edge x = -600, river from x = 765.
+
+* **Avenues** (x): Tenth -600, Eighth -330, Fifth -60, Madison 200, Third 430, First 630.
+* **Streets** (z): every 80 m from -960 to 960, except where the crosstown
+  highway takes a 160 m strip at z = 240. Every fourth or so is a wide one.
+* **River Drive**, north to south at x = 705: rises from the street at the south
+  end, 7 m up on steel, three interchanges, comes down again at the north end.
+* **Crosstown Expressway**, west to east at z = 240: rises from Tenth Avenue,
+  crosses every avenue 7 m up, two interchanges, climbs to 15 m, passes over
+  River Drive and becomes the **Kings Bridge**: a suspension bridge to a rock in
+  the river, where the road turns round. No road in the district
+  is a dead end, so nobody ever has to make a U-turn on a deck.
+
+### Elements chosen
+
+| Element | Why it is here |
+|---|---|
+| Elevated expressway on steel bents | the physics has suspension, tyres and lids to drive under; a stacked road shows them all |
+| Suspension bridge with two towers | the one silhouette that says New York from any street |
+| Ramps at 5-6 % | long enough to feel, inside what the car's height query follows |
+| Brownstones with stoops, tenements with fire escapes and water towers | already in `CityRender`, tested, and climbable |
+| Setback towers in the middle, low rows at the edges | the 1916 zoning profile; gives a skyline to steer by |
+| Waterfront: bulkhead, promenade, park | the swimming and the sea already work |
+| A park four blocks long | open ground, trees, somewhere without cars |
+
+## Road hierarchy
+
+| Class | Lanes each way | Limit | Notes |
+|---|---|---|---|
+| Street | 1 | 11 m/s | parking lane's width of asphalt either side |
+| Avenue and wide street | 2 | 14 m/s | signalled where it meets anything |
+| Highway | 2, and 3 between an on ramp and the next off ramp | 23 m/s | median barrier, no crossings, no lights |
+| Ramp | 1, one way | 14 m/s | ends at a signalled junction |
+
+The third lane always starts at an on ramp and always ends at an off ramp. A car
+that fails to merge leaves the highway, so there is no lane that runs out.
+
+## Height
+
+Everything used to ask one question: how high is the ground at (x, z). A bridge
+has two answers. `Decks` keeps the highways as strips of quads and answers a
+different one: the highest road at (x, z) *that is not above me*. Each body asks
+with its own height (`GroundProbe`), so the player's car, the player and a wreck
+can be on three levels at the same place. Everything that asks the old question
+still gets the ground, which is why the old districts do not change.
+
+Clear height under a deck is 5.5 m or more. Parapets for the car are solved
+against the curve of the road itself, not against boxes, so there is no joint
+between two boxes for a bumper to catch on.
+
+## Streaming and budgets
+
+* The district is cut into blocks. Every block has a **far** mesh, always loaded:
+  walls and plain windows. Blocks near the camera also have a **near** mesh with
+  the full facades, stoops, fire escapes and shop fronts, built on a worker thread.
+* Blocks outside the view are not drawn; shadows take the near ones only.
+* Collision boxes live in a fixed pool filled from the blocks around the player.
+* Traffic and people appear and disappear around the player as they did before;
+  the ring is wider because a highway is seen from further away.
+
+## What changes in existing modules
+
+| Module | Change |
+|---|---|
+| `Roads` | node heights, shaped links, classes, free-flow nodes, lane mapping, a grid |
+| `Traffic` | highway behaviour, height, a deck query for wrecks |
+| `Sidewalks`, `RoadsRender` | skip highways; look roads up in the grid |
+| `Save` | optional `district` line; old files still load |
+| `Minimap`, `Hud` | scale, road classes, street names |
+| new `Highway`, `NewYork`, `NewYorkRender`, `CityMap` | the rest |
+
+## Stages
+
+1. Slice: one highway, ramps, a few blocks, traffic on it.
+2. The map screen, the minimap and the HUD.
+3. The whole district, the bridge, landmarks, the park.
+4. Tests and measurements.
+
+Results are at the end of this file.
+
+## Scale
+
+The user set the size of this work at about 200,000 lines of code (2026-12-24), as
+a measure of volume and not only for New York, and asked for five rounds of going
+back over the district and adding what is missing. Only code that does something in
+the game counts: no generated tables, no copies, no padding.
+
+Counted over `src shaders tests forge tools`, C++ and HLSL, at the commit this
+branch started from (073f864): 229606 lines. Progress is the difference from that.
+
+Order, each stage playable and committed before the next:
+
+1. The slice: roads, highways, blocks, traffic, the map (stages above).
+2. Five rounds over the district: look at it from the street, from the highway and
+   from above, list what is thin, add it.
+3. More of the city: further neighbourhoods across the river and uptown, more
+   building types, the elevated railway.
+4. Inside: shops, lobbies, apartments, subway stations and trains.
+5. Life: buses, taxis that follow the streets, deliveries, daily routines, things
+   to do.
+6. Interface and the systems the above needs.
+
+## Results
+
+Measured on 2026-12-24 (RTX 5070, 20 threads), against the commit the branch
+started from (073f864).
+
+### Old and new
+
+Every test below was compiled and run on both source trees. "Same" means the
+printed output is identical line for line, numbers included.
+
+| Test | Before | After |
+|---|---|---|
+| traffic_flow, city_life, minimap, village | pass | pass, same output |
+| ground_surface, save_load, water_swim, camera_light, winding, wanted | pass | pass |
+| hud, radio, vegetation, taxi_fare, wasted_logic, street_event, online_city | pass | pass |
+| devui_panel, vehicle_entry, vehicle_chassis, crowd_collision | pass | pass |
+| traffic_mix | does not compile (`CarKind::Minibus`) | the same |
+| weapon_smoke | its header does not list its sources; not built here | the same |
+
+### New tests
+
+| Test | What it holds |
+|---|---|
+| ny_roads | roads connect, decks match lanes, 5 m clear, three levels at one point, parapets without corners, highway traffic |
+| ny_drive | the map, and six drives of 1.0 to 3.4 km on the real chassis over ramps, both highways and the bridge |
+| ny_rider, ny_fleet | cab and buses: 60 trips, no jumps, no red light crossed, half an hour of three bus lines |
+| ny_sample, ny_bus | the geometry helpers and the bus |
+| ny_elevated | the viaduct, ten stairs from pavement to platform, four trains over three rounds of the timetable |
+| ny_landmarks_a, ny_landmarks_b | ten named buildings: sound geometry, budgets, clear of roads and decks |
+| ny_roofs, ny_street | what is on roofs, walls and pavements: nothing floats, covers a window or narrows a pavement below 2 m |
+| ny_harbour, ny_park | piers, ship and park can be walked; boats and birds never meet over an hour |
+| ny_tops | what is under a foot, against a plain search |
+
+Traffic over 8 seeds of 180 s: 65-77 km/h on the highway, 17-26 km/h in the
+streets, 8-33 cars on and 8-18 off the highway a run, 4 crashes in about 129,000
+car-seconds, and at worst 36 of 90 cars standing at once (lights included).
+
+### Frame time
+
+`-novsync`, one run at a time. "Bare" is the district before its parts were added.
+
+| | average | 95 % | worst | card memory |
+|---|---|---|---|---|
+| Times Square, before | 3.19 ms | 3.85 ms | 4.84 ms | 2666 MiB |
+| Times Square, after | 3.17 ms | 3.79 ms | 7.18 ms | 2602 MiB |
+| New York, bare | 3.05 ms | 3.57 ms | 14.44 ms | 2858 MiB |
+| New York with landmarks, railway, roofs, streets, harbour, park | 3.26 ms | 3.98 ms | 4.57 ms | 3178 MiB |
+| the same, warehouse quarter | 3.44 ms | 4.11 ms | 4.84 ms | 3242 MiB |
+
+The worst frame in New York is a block being sent to the card.
+
+The worst frame of the bare district was a block being sent to the card.
+
+### Walked and ridden in the running game
+
+`-walkto x,z;x,z` holds the controller towards one point after another. From the
+pavement of 11th Street up the stair, past the turnstile and up to the platform
+(10.10 m) takes 27 s at a walk. `-train`, `-bus` and `-taxi` start aboard.
+`-save <seconds>` writes a save by itself: position, car and hour come back on the
+bridge over the river as on the ground.
+
+Found this way and fixed: standing on a bridge over deep water counted as swimming;
+solid boxes were walls but never floors; a body knocked down beside a thin wall
+took the floor behind that wall.
+
+## Kings, the second borough
+
+Across the river from x = 1900: 14 streets by 5 avenues, z from -900 to 900, about
+800 m deep. Extents are the `kings::` constants in NewYork.h; its streets are laid
+after the first district's, so ids, signals and seeds there do not move (ny_kings
+holds their hashes). `city.blocks()` is the first district, `allBlocks()` both.
+The special pieces are src/world/Kings*.cpp, put together in Kings.cpp.
+
+Frame time on 2026-12-24, `-bench 400 -novsync`, three alternating rounds: the west
+4.1-4.7 ms, Larkin Avenue 4.4-4.5 ms, the boardwalk 3.2-3.8 ms; 3.6 GB of card memory.
+Look at `driver_budget_mib` in bench.txt before believing a slow run: with another
+program on the card it fell under what the game uses and every place, the west
+included, took 55-77 ms.
+
+## Inside, underground and to do (2026-12-24)
+
+| Piece | Where | What |
+|---|---|---|
+| Subway | `NySubway*`, `src/game/TrainRide.h` | eight stations, one closed; seven trains on two lines, a pure function of time like the elevated |
+| Shops | `NyShops*`, `src/game/Shops.*`, `ShopMenu.*` | 59 rooms of 20 kinds; F at the counter buys |
+| Landmarks inside | `NyHallsA*`, `NyHallsB*` | all ten; lifts to a deck at 254 m, a club at 163 m, a roof bar at 82 m |
+| Work | `src/game/Jobs*`, `JobBoard*`, `JobProps*` | twelve kinds and a hunt for tiles; key 9 |
+| Menu | `PauseMenu*`, `Settings`, `SaveSlots`, `Journal`, `Hints` | Escape; ten slots, keys, sound, places found |
+| Sound | `src/audio/City*`, `src/game/CitySoundFeed.*` | trains, traffic, sirens, gulls, bells; measured, not yet listened to |
+| Standing people | `src/game/StandIns.*` | clerks behind counters, people met on jobs |
+
+`NyPlace` in a part says that a counter, bench or lift is there; main.cpp decides what F
+does. Glow and lamps in a `NyRoom` burn by day. Walls that are mostly in a room take no
+street soot (`NyPart::clean`). `nyIndoors` is the one question all of them ask.
+
+Start flags for looking: `-at x,y,z,degrees`, `-afoot` (the car stays at its pad),
+`-cam`, `-walkto`, `-pause t -page n`, `-board`, `-job kind[,offer]`, `-slot n`.
+
+Checked: `ny_pool` asks for the collision pool at 10,790 places on two levels; at most
+1,043 boxes of 1,400. ny_roads 0 of 14 and ny_drive 0 of 65 failed with everything in.
+Walked in the running game: street, stair, turnstile, to the platform stair of Orchard
+Row. Not yet done there: a subway ride.
+
+Not good yet: seats cannot be sat on; lift doors do not move; the escalators at Hamilton
+Green stand still; the rides at the fair only move by themselves; frame time with all of
+this in has only been taken on a busy machine (4.5-4.9 ms in the street, 7.4 ms underground).
+
+### People, story, rides and games (2026-12-24, later)
+
+| Piece | Where | What |
+|---|---|---|
+| Folk | `src/game/Folk*` | up to 80 people near the eye in halls, shops, platforms, trains and the park, by hour and rain; 49 poses with two-bone IK; 0.13 ms a frame; not solid |
+| Story | `src/game/Story*` | 31 missions in four chapters, two branches, four endings, 15 strangers; `/` opens the notebook; `-story n` begins one |
+| Rides | `src/game/CityRides*`, `src/world/NyPlay*` | ferry, excursion boat, helicopter, carousel, swings; a motor boat and a rowing boat to steer |
+| Games | `src/game/CityGames*` | basketball, handball, fishing; chess, draughts, darts, pool, arcade on Pier 19 and in the park |
+
+`folk.survey` must run before `nycRender.create`, which takes the geometry away.
+`-press F@2;F@4` presses keys by itself; `-subway` starts aboard.
+
+Seen in the running game: terminal, diner and subway car with people; first mission's
+card and panel; chess and pool pages; motor boat under way from the float. Not yet: a
+whole mission, the ferry, the helicopter, a game played to its end - those only in their
+own tests (story_play, city_rides, city_games: 0 failed). No sound for rides and games;
+the player stands where he should sit.
+
+Frame time could not be taken: other programs held the card (its budget fell under what
+the game uses), and the same place gave 5.4 to 8.6 ms.
+
+### Working vehicles (2026-12-24, night)
+
+`src/game/CityService*` drives, `src/world/NyWagon*` draws: 20 kinds, up to 50 out at once by
+hour - box lorries that deliver, refuse lorries that go from heap to heap, fire engines and
+ambulances with sirens that traffic makes way for, patrol cars, articulated lorries, tanker,
+mixer, tow truck, sweeper, food trucks, school bus, coach, motorcycles, scooters, couriers,
+pedicabs, carriages. `-servicecam` with n views in `-cam` photographs one of each kind.
+
+`Traffic.cpp` now looks at obstacles before it puts a car on the road or changes lanes; before,
+cars appeared inside lorries (606 crashes of fresh cars in 160 minutes, now 6; 8 without the
+fleet). `traffic_flow` gives the same result as before. `traffic_mix` did not build before
+this work either.
+
+`tests/city_service.cpp`, 48 cities of 20 minutes, about 41 vehicles each: no jumps, no red
+light run, 15 waits of over a minute in 16 hours (longest 168 s), corners more than 0.3 m into
+another vehicle in 0.08 of a thousand vehicle frames. The test runs eight of those cities, and
+its limits were set from the 48: they allow a few waits and touches, not none. Most waits
+begin with a traffic car half way through a left turn, which cannot back out.
+
+Open: bullets pass through buses and these vehicles; riders do not fall when shot; the wanted
+system does not call patrol cars yet (`service.call`).

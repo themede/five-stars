@@ -31,8 +31,66 @@ inline float rnd01(uint32_t& s) {
 
 } // namespace
 
+// ================================= shape =====================================
+RoadShape RoadShape::make(const std::vector<Vec3>& line, float want) {
+    RoadShape r;
+    if (line.size() < 2) return r;
+    float total = 0.0f;
+    for (size_t i = 1; i < line.size(); ++i) total += lengthXZ(line[i] - line[i - 1]);
+    const int n = std::max(1, (int)std::lround(total / std::max(want, 0.5f)));
+    r.length = total;
+    r.step = total / (float)n;
+    r.p.reserve((size_t)n + 1);
+    size_t seg = 1;
+    float at = 0.0f;                         // where line[seg-1] is
+    float segLen = lengthXZ(line[1] - line[0]);
+    for (int i = 0; i <= n; ++i) {
+        const float s = r.step * (float)i;
+        while (seg + 1 < line.size() && s > at + segLen) {
+            at += segLen;
+            ++seg;
+            segLen = lengthXZ(line[seg] - line[seg - 1]);
+        }
+        const float t = segLen > 1e-5f ? saturate((s - at) / segLen) : 0.0f;
+        r.p.push_back(lerp(line[seg - 1], line[seg], t));
+    }
+    r.p.back() = line.back();
+    r.right.resize(r.p.size());
+    for (int i = 0; i <= n; ++i) {
+        const Vec3 d = r.p[(size_t)std::min(i + 1, n)] - r.p[(size_t)std::max(i - 1, 0)];
+        r.right[(size_t)i] = cross(kUp, normalizeSafe(Vec3(d.x, 0.0f, d.z), Vec3(0, 0, 1)));
+    }
+    return r;
+}
+
+Vec3 RoadShape::at(float s, float offset) const {
+    const int last = (int)p.size() - 1;
+    const float u = clampf(s / step, 0.0f, (float)last);
+    const int i = std::min((int)u, last - 1);
+    const float t = u - (float)i;
+    return lerp(p[i] + right[i] * offset, p[i + 1] + right[i + 1] * offset, t);
+}
+
+Vec3 RoadShape::tangent(float s) const {
+    const int last = (int)p.size() - 1;
+    const float u = clampf(s / step, 0.0f, (float)last);
+    const int i = std::min((int)u, last - 1);
+    const Vec3 r = normalizeSafe(lerp(right[i], right[i + 1], u - (float)i), right[i]);
+    return Vec3(-r.z, 0.0f, r.x);            // cross(right, up)
+}
+
+float RoadShape::grade(float s) const {
+    const int last = (int)p.size() - 1;
+    const int i = std::min((int)clampf(s / step, 0.0f, (float)last), last - 1);
+    return (p[i + 1].y - p[i].y) / step;
+}
+
 // ================================ building ===================================
 void RoadNet::clear() {
+    m_shapes.clear();
+    m_names.clear();
+    m_grid.clear();
+    m_gw = m_gh = 0;
     m_nodes.clear();
     m_links.clear();
     m_heads.clear();
@@ -62,8 +120,28 @@ int RoadNet::addLink(int a, int b, int lanesAB, int lanesBA,
     return (int)m_links.size() - 1;
 }
 
+int RoadNet::addNodeAt(const Vec3& pos) {
+    const int n = addNode(pos);
+    m_nodes[n].pos.y = pos.y;
+    return n;
+}
+
+int RoadNet::addShapedLink(int a, int b, const std::vector<Vec3>& line, RoadClass cls,
+                           int lanesAB, int lanesBA, float laneWidth, float speed,
+                           float median) {
+    const int id = addLink(a, b, lanesAB, lanesBA, laneWidth, speed);
+    if (id < 0) return id;
+    RoadLink& L = m_links[id];
+    L.cls = cls;
+    L.median = median;
+    L.shape = (int)m_shapes.size();
+    m_shapes.push_back(RoadShape::make(line));
+    return id;
+}
+
 float RoadNet::junctionRadius(int nodeId) const {
     const RoadNode& N = m_nodes[nodeId];
+    if (N.freeFlow) return 5.0f;
     float widest = 0.0f;
     for (int i = 0; i < N.legs; ++i)
         widest = std::max(widest, m_links[N.leg[i]].halfWidth());
@@ -90,7 +168,7 @@ void RoadNet::finish(uint32_t seed) {
     m_laneCount = 0;
     for (RoadLink& L : m_links) {
         const Vec3 ab = m_nodes[L.b].pos - m_nodes[L.a].pos;
-        L.length = lengthXZ(ab);
+        L.length = (L.shape >= 0) ? m_shapes[L.shape].length : lengthXZ(ab);
         L.dir    = normalizeSafe(Vec3(ab.x, 0.0f, ab.z), Vec3(0, 0, 1));
         L.right  = cross(kUp, L.dir);
         L.laneBase = m_laneCount;
@@ -110,6 +188,9 @@ void RoadNet::finish(uint32_t seed) {
     // 3. how much asphalt belongs to the junction rather than to the lanes.
     for (int i = 0; i < (int)m_nodes.size(); ++i) {
         RoadNode& N = m_nodes[i];
+        N.freeFlow = N.legs > 0;
+        for (int k = 0; k < N.legs; ++k)
+            if (!m_links[N.leg[k]].fast()) N.freeFlow = false;
         N.radius = junctionRadius(i);
         // Lights go where the traffic warrants them: a crossing of multi lane
         // avenues. A T-junction of two single lane streets is left to give way,
@@ -119,7 +200,7 @@ void RoadNet::finish(uint32_t seed) {
             const RoadLink& L = m_links[N.leg[k]];
             if (std::max(L.lanes[0], L.lanes[1]) >= 2) busy = true;
         }
-        N.signalled = (N.legs >= 3) && busy;
+        N.signalled = (N.legs >= 3) && busy && !N.freeFlow;
         N.phase = rnd01(rng) * signals.cycle();
     }
     for (RoadLink& L : m_links) {
@@ -150,9 +231,109 @@ void RoadNet::finish(uint32_t seed) {
             if (L.lanes[inDir] <= 0) continue;
             LaneRef kerb{ li, inDir, L.lanes[inDir] - 1 };
             const Vec3 at = lanePoint(kerb, laneLength(kerb));
-            m_heads.push_back({ at + laneRight(kerb) * (L.laneWidth * 0.85f), n, li });
+            m_heads.push_back({ at + laneRightAt(kerb, laneLength(kerb)) * (L.laneWidth * 0.85f), n, li });
         }
     }
+    buildGridIndex();
+}
+
+// ================================= index =====================================
+// A few dozen links are cheaper to scan than to look up; a few hundred are not.
+constexpr float kLinkCell = 64.0f;
+
+void RoadNet::buildGridIndex() {
+    m_grid.clear();
+    m_gw = m_gh = 0;
+    if (m_links.size() < 120) return;
+    Vec3 lo(1e9f, 0, 1e9f), hi(-1e9f, 0, -1e9f);
+    auto box = [&](const RoadLink& L, Vec3& a, Vec3& b) {
+        a = Vec3(1e9f, 0, 1e9f); b = Vec3(-1e9f, 0, -1e9f);
+        auto add = [&](const Vec3& p) {
+            a.x = std::min(a.x, p.x); a.z = std::min(a.z, p.z);
+            b.x = std::max(b.x, p.x); b.z = std::max(b.z, p.z);
+        };
+        if (L.shape >= 0) for (const Vec3& p : m_shapes[L.shape].p) add(p);
+        else { add(m_nodes[L.a].pos); add(m_nodes[L.b].pos); }
+        const float w = L.halfWidth() + 1.0f;
+        a.x -= w; a.z -= w; b.x += w; b.z += w;
+    };
+    for (const RoadLink& L : m_links) {
+        Vec3 a, b; box(L, a, b);
+        lo.x = std::min(lo.x, a.x); lo.z = std::min(lo.z, a.z);
+        hi.x = std::max(hi.x, b.x); hi.z = std::max(hi.z, b.z);
+    }
+    m_gx = lo.x; m_gz = lo.z;
+    m_gw = (int)((hi.x - lo.x) / kLinkCell) + 1;
+    m_gh = (int)((hi.z - lo.z) / kLinkCell) + 1;
+    m_grid.resize((size_t)m_gw * (size_t)m_gh);
+    for (int i = 0; i < (int)m_links.size(); ++i) {
+        Vec3 a, b; box(m_links[i], a, b);
+        for (int z = (int)((a.z - m_gz) / kLinkCell); z <= (int)((b.z - m_gz) / kLinkCell); ++z)
+            for (int x = (int)((a.x - m_gx) / kLinkCell); x <= (int)((b.x - m_gx) / kLinkCell); ++x)
+                m_grid[(size_t)z * m_gw + x].push_back(i);
+    }
+}
+
+void RoadNet::linksNear(const Vec3& p, float radius, std::vector<int>& out) const {
+    out.clear();
+    if (m_grid.empty()) {
+        for (int i = 0; i < (int)m_links.size(); ++i) out.push_back(i);
+        return;
+    }
+    const int x0 = std::max(0, (int)std::floor((p.x - radius - m_gx) / kLinkCell));
+    const int x1 = std::min(m_gw - 1, (int)std::floor((p.x + radius - m_gx) / kLinkCell));
+    const int z0 = std::max(0, (int)std::floor((p.z - radius - m_gz) / kLinkCell));
+    const int z1 = std::min(m_gh - 1, (int)std::floor((p.z + radius - m_gz) / kLinkCell));
+    for (int z = z0; z <= z1; ++z)
+        for (int x = x0; x <= x1; ++x)
+            for (int i : m_grid[(size_t)z * m_gw + x]) out.push_back(i);
+    if (x1 > x0 || z1 > z0) {
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+    }
+}
+
+void RoadNet::project(int linkId, const Vec3& p, float& s, float& side) const {
+    const RoadLink& L = m_links[linkId];
+    if (L.shape < 0) {
+        const Vec3 d = p - m_nodes[L.a].pos;
+        s = dot(Vec3(d.x, 0, d.z), L.dir);
+        side = dot(d, L.right);
+        return;
+    }
+    const RoadShape& S = m_shapes[L.shape];
+    float best = 1e18f;
+    s = side = 0.0f;
+    for (int i = 0; i + 1 < (int)S.p.size(); ++i) {
+        const Vec3 a = S.p[i], d = S.p[i + 1] - a, q = p - a;
+        const float ll = d.x * d.x + d.z * d.z;
+        const float t = ll > 1e-6f ? saturate((q.x * d.x + q.z * d.z) / ll) : 0.0f;
+        const float ex = q.x - d.x * t, ez = q.z - d.z * t, e2 = ex * ex + ez * ez;
+        if (e2 >= best) continue;
+        best = e2;
+        s = ((float)i + t) * S.step;
+        const Vec3 r = lerp(S.right[i], S.right[i + 1], t);
+        side = (ex * r.x + ez * r.z >= 0.0f ? 1.0f : -1.0f) * std::sqrt(e2);
+    }
+}
+
+int RoadNet::nearestLink(const Vec3& p, float reach) const {
+    thread_local std::vector<int> close;
+    linksNear(p, reach + 16.0f, close);
+    int best = -1;
+    float bestD = 1e9f;
+    for (int i : close) {
+        const RoadLink& L = m_links[i];
+        float s, side;
+        project(i, p, s, side);
+        const float past = std::max(std::max(-s, s - L.length), 0.0f);
+        const float off = std::max(std::fabs(side) - L.halfWidth(), 0.0f) + past;
+        if (off > reach) continue;
+        const float y = (L.shape >= 0) ? m_shapes[L.shape].at(s, 0.0f).y : 0.0f;
+        const float d = off + 2.0f * std::fabs(p.y - y) + 0.01f * std::fabs(side);
+        if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
 }
 
 void RoadNet::buildGrid(const std::vector<float>& xs, const std::vector<float>& zs,
@@ -197,8 +378,36 @@ Vec3 RoadNet::laneRight(const LaneRef& r) const {
     return (r.dir == 0) ? L.right : L.right * -1.0f;
 }
 
+// Metres along a -> b, for a car `s` metres into its lane.
+static float alongLink(const RoadLink& L, int dir, float s) {
+    return dir == 0 ? L.trim[0] + s : L.length - L.trim[1] - s;
+}
+
+Vec3 RoadNet::laneDirAt(const LaneRef& r, float s) const {
+    const RoadLink& L = m_links[r.link];
+    if (L.shape < 0) return laneDir(r);
+    const Vec3 t = m_shapes[L.shape].tangent(alongLink(L, r.dir, s));
+    return r.dir == 0 ? t : t * -1.0f;
+}
+
+Vec3 RoadNet::laneRightAt(const LaneRef& r, float s) const {
+    if (m_links[r.link].shape < 0) return laneRight(r);
+    return cross(kUp, laneDirAt(r, s));
+}
+
+float RoadNet::laneGrade(const LaneRef& r, float s) const {
+    const RoadLink& L = m_links[r.link];
+    if (L.shape < 0) return 0.0f;
+    const float g = m_shapes[L.shape].grade(alongLink(L, r.dir, s));
+    return r.dir == 0 ? g : -g;
+}
+
 Vec3 RoadNet::lanePoint(const LaneRef& r, float s) const {
     const RoadLink& L = m_links[r.link];
+    if (L.shape >= 0) {
+        const float o = L.laneOffset(r.dir, r.index);
+        return m_shapes[L.shape].at(alongLink(L, r.dir, s), r.dir == 0 ? o : -o);
+    }
     const Vec3 travel = laneDir(r);
     const Vec3 right  = laneRight(r);
     const Vec3 start  = (r.dir == 0) ? m_nodes[L.a].pos + L.dir * L.trim[0]
@@ -234,17 +443,44 @@ LaneRef RoadNet::neighbour(const LaneRef& r, int delta) const {
 
 // ================================ routing ====================================
 int RoadNet::turnSign(const LaneRef& in, const LaneRef& out) const {
-    const Vec3 a = laneDir(in), b = laneDir(out);
+    const Vec3 a = laneDirAt(in, laneLength(in)), b = laneDirAt(out, 0.0f);
     const float side = dot(b, cross(kUp, a));
     if (side > 0.35f) return 1;
     if (side < -0.35f) return -1;
     return 0;
 }
 
+int RoadNet::freeFlowLane(const LaneRef& in, int outLink, int outDir) const {
+    const RoadLink& I = m_links[in.link];
+    const RoadLink& O = m_links[outLink];
+    const int nIn = I.lanes[in.dir], nOut = O.lanes[outDir];
+    if (nOut <= 0 || outLink == in.link) return -1;
+    const Vec3 a = laneDirAt(in, laneLength(in));
+    const Vec3 b = laneDirAt(LaneRef{ outLink, outDir, 0 }, 0.0f);
+    if (dot(a, b) < 0.5f) return -1;          // the carriageway going back
+    // Same road on: the same lane, if it still exists. Off a highway: only the
+    // outside lane reaches the ramp. On to one: the outside lane is the ramp's.
+    if (I.cls == O.cls) return in.index < nOut ? in.index : -1;
+    if (O.cls == RoadClass::Ramp) {
+        if (nOut >= nIn) return in.index;     // the whole road goes that way
+        return in.index >= nIn - nOut ? in.index - (nIn - nOut) : -1;
+    }
+    return nOut >= nIn ? nOut - nIn + in.index : -1;
+}
+
 LaneRef RoadNet::chooseExit(const LaneRef& in, uint32_t& rng) const {
     const int n = nodeAhead(in);
     const RoadNode& N = m_nodes[n];
-    const Vec3 inDir = laneDir(in);
+    if (N.freeFlow) {
+        // Every lane has exactly one way on: the choice was made by taking it.
+        for (int i = 0; i < N.legs; ++i) {
+            const int li = N.leg[i], od = (m_links[li].a == n) ? 0 : 1;
+            const int lane = freeFlowLane(in, li, od);
+            if (lane >= 0) return LaneRef{ li, od, lane };
+        }
+        return LaneRef();
+    }
+    const Vec3 inDir = laneDirAt(in, laneLength(in));
 
     struct Cand { LaneRef lane; float weight; };
     Cand cand[kMaxLegs];
@@ -269,7 +505,7 @@ LaneRef RoadNet::chooseExit(const LaneRef& in, uint32_t& rng) const {
             const int lanes = L.lanes[outDir];
             if (lanes <= 0) continue;
 
-            const Vec3 outDirV = (outDir == 0) ? L.dir : L.dir * -1.0f;
+            const Vec3 outDirV = laneDirAt(LaneRef{ li, outDir, 0 }, 0.0f);
             const float ahead = dot(inDir, outDirV);
             if (ahead < -0.7f) continue;                       // doubles straight back
 
@@ -324,7 +560,19 @@ int RoadNet::chooseTurn(const LaneRef& in, uint32_t& rng) const {
     const int n = nodeAhead(in);
     if (n < 0 || n >= (int)m_nodes.size()) return 0;
     const RoadNode& N = m_nodes[n];
-    const Vec3 inDir = laneDir(in);
+    if (N.freeFlow) {
+        // One in three takes the exit when there is one; the rest go on.
+        const int lanes = m_links[in.link].lanes[in.dir];
+        const LaneRef kerb{ in.link, in.dir, lanes - 1 };
+        for (int i = 0; i < N.legs; ++i) {
+            const int li = N.leg[i], od = (m_links[li].a == n) ? 0 : 1;
+            if (m_links[li].cls == RoadClass::Ramp && m_links[in.link].cls == RoadClass::Highway &&
+                m_links[li].lanes[od] < lanes && freeFlowLane(kerb, li, od) >= 0)
+                return rnd01(rng) < 0.34f ? 1 : 0;
+        }
+        return 0;
+    }
+    const Vec3 inDir = laneDirAt(in, laneLength(in));
 
     int turns[kMaxLegs];
     float weights[kMaxLegs];
@@ -337,7 +585,7 @@ int RoadNet::chooseTurn(const LaneRef& in, uint32_t& rng) const {
         const RoadLink& L = m_links[li];
         const int outDir = (L.a == n) ? 0 : 1;
         if (L.lanes[outDir] <= 0) continue;
-        const Vec3 outDirV = (outDir == 0) ? L.dir : L.dir * -1.0f;
+        const Vec3 outDirV = laneDirAt(LaneRef{ li, outDir, 0 }, 0.0f);
         if (dot(inDir, outDirV) < -0.7f) continue;
         LaneRef out{ li, outDir, 0 };
         const int turn = turnSign(in, out);
@@ -360,6 +608,17 @@ int RoadNet::chooseTurn(const LaneRef& in, uint32_t& rng) const {
 int RoadNet::laneForTurn(const LaneRef& in, int turn) const {
     const int n = m_links[in.link].lanes[in.dir];
     if (n <= 1) return 0;
+    if (m_nodes[nodeAhead(in)].freeFlow) {
+        if (turn > 0) return n - 1;
+        // Staying on: out of any lane that leaves the road here.
+        for (int k = in.index; k > 0; --k) {
+            uint32_t any = 1u;
+            const LaneRef out = chooseExit(LaneRef{ in.link, in.dir, k }, any);
+            if (out.valid() && m_links[out.link].cls == m_links[in.link].cls) return k;
+            if (out.valid() && m_links[out.link].lanes[out.dir] >= n) return k;
+        }
+        return 0;
+    }
     if (turn < 0) return 0;
     if (turn > 0) return n - 1;
     return in.index;
@@ -370,7 +629,7 @@ PathSpan RoadNet::connector(const LaneRef& in, const LaneRef& out) const {
     sp.p0 = lanePoint(in, laneLength(in));
     sp.p2 = lanePoint(out, 0.0f);
 
-    const Vec3 t0 = laneDir(in), t2 = laneDir(out);
+    const Vec3 t0 = laneDirAt(in, laneLength(in)), t2 = laneDirAt(out, 0.0f);
     const Vec3 d = sp.p2 - sp.p0;
     const float den = cross2(t0, t2);
     if (std::fabs(den) > 1e-3f) {
@@ -378,6 +637,7 @@ PathSpan RoadNet::connector(const LaneRef& in, const LaneRef& out) const {
         // corner a car turns around, so it is the bezier handle.
         const float u = clampf(cross2(d, t2) / den, 0.0f, 80.0f);
         sp.p1 = sp.p0 + t0 * u;
+        sp.p1.y = (sp.p0.y + sp.p2.y) * 0.5f;
     } else {
         sp.p1 = (sp.p0 + sp.p2) * 0.5f;
     }
@@ -417,8 +677,27 @@ LaneRef RoadNet::randomLane(uint32_t& rng) const {
 bool RoadNet::spotNear(const Vec3& p, float minR, float maxR, uint32_t& rng,
                        LaneRef& lane, float& s, int tries) const {
     const float lo = minR * minR, hi = maxR * maxR;
+    thread_local std::vector<int> close;
+    if (!m_grid.empty()) {
+        linksNear(p, maxR, close);
+        if (close.empty()) return false;
+    }
     for (int i = 0; i < tries; ++i) {
-        LaneRef r = randomLane(rng);
+        LaneRef r;
+        if (m_grid.empty()) {
+            r = randomLane(rng);
+        } else {
+            // By length and lanes, so a long highway link gets its share of cars.
+            const RoadLink* L = nullptr;
+            for (int k = 0; k < 12; ++k) {
+                r.link = close[nextRnd(rng) % (uint32_t)close.size()];
+                L = &m_links[r.link];
+                if (rnd01(rng) * 1200.0f < L->length * (float)L->laneCount()) break;
+            }
+            const int c = (int)(nextRnd(rng) % (uint32_t)L->laneCount());
+            r.dir = c < L->lanes[0] ? 0 : 1;
+            r.index = r.dir == 0 ? c : c - L->lanes[0];
+        }
         if (!r.valid()) return false;
         const float len = laneLength(r);
         const float at = rnd01(rng) * len;
