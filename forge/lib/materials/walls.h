@@ -1,39 +1,8 @@
 // Walls and what is set into them: masonry, render, metal, windows, doors.
 #pragma once
-#include "common.h"
+#include "walls_masonry.h"
 
 namespace materials {
-// A running bond with eroded arrises. Wrap the row BEFORE computing the
-// stagger so the top of the tile always mates with the bottom.
-inline TileRecipe masonry(Tile spec, int cols, int rows, float joint, float depth,
-                           Vec3 base, Vec3 pointing, float variation) {
-    return surface(spec, .022f, [=](float u, float v, int seed, Pixel& p) {
-        float grain = fbmTile(u, v, 191, 3, seed+4.f);
-        float flakes = fbmTile(u, v, 48, 3, seed+8.f);
-        float stain = fbmTile(u, v, 5, 4, seed+12.f);
-        float y = v*rows;
-        int row = wrapi((int)std::floor(y), rows);
-        float x = u*cols + .5f*(row&1);
-        int col = wrapi((int)std::floor(x), cols);
-        float dx = (.5f - std::fabs(fr(x)-.5f))*spec.metres/cols;
-        float dy = (.5f - std::fabs(fr(y)-.5f))*spec.metres/rows;
-        float chip = .0045f*sst(.12f,.42f,flakes+grain*.42f);
-        float d = std::min(dx,dy) - joint*.5f + grain*.003f + flakes*.004f - chip;
-        float face = sst(-.0018f,.0018f,d);
-        float bevel = sst(-.003f,.0045f,d);
-        float fired = hf(col,row,seed)-.5f, red = hf(col,row,seed+1)-.5f;
-        float pits = sst(.21f,.40f,fbmTile(u,v,443,2,seed+21.f)+.28f*flakes);
-        float ridges = fbmTile(u,v*5,43,3,seed+26.f);
-        Vec3 block = base*(1+variation*fired+.20f*flakes+.18f*grain+.105f*ridges-.24f*pits);
-        block = block + Vec3(.08f,-.04f,-.09f)*(red*variation);
-        block = block*(1+.08f*sst(.009f,.002f,d));
-        p.c = lerp(pointing*(1+.17f*grain), block, face)*(1+.20f*stain);
-        p.h = (depth+.002f*fired)*bevel+.0015f*grain+.0018f*flakes-.55f*chip
-              + face*(.0007f*ridges-.0014f*pits);
-        p.r = .93f - .16f*face + grain*.09f + flakes*.08f + .12f*pits;
-    });
-}
-
 inline void renderCoat(float u, float v, int seed, Pixel& p) {
     float wash = fbmTile(u,v,6,5,seed+.5f);
     float trowel = fbmTile(u,v*4,9,3,seed+4.f);
@@ -105,11 +74,16 @@ inline void entrance(float u, float v, int seed, Pixel& p) {
     p.r = .52f+.13f*grain-.24f*brass;
 }
 
+inline kit::Finish wall(float ao, float reach = 0, Vec3 mean = Vec3(0,0,0)) {
+    kit::Finish f; f.ao = ao; f.reach = reach; f.mean = mean; return f;
+}
+
 inline void addWalls(std::vector<TileRecipe>& out) {
     using namespace pm::tiles;
     out.insert(out.end(), {
-        masonry(brick,10,30,.009f,.0075f,Vec3(.56f,.37f,.29f),Vec3(.68f,.62f,.53f),.40f),
-        masonry(stone,4,8,.005f,.004f,Vec3(.72f,.69f,.61f),Vec3(.48f,.46f,.41f),.13f),
+        kit::built<Brickwork>(brick, wall(.018f, 0, Vec3(.588f,.416f,.333f))),
+        kit::built<Limestone>(stone, wall(.016f, .22f, Vec3(.718f,.686f,.608f))),
+        kit::built<Brownstone>(brownstone, wall(.016f, .25f)),
         surface(plaster,.018f,renderCoat),
         surface(window,.038f,sash),
         surface(storefront,.023f,storefrontGlass),
