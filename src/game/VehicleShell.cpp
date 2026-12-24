@@ -139,13 +139,16 @@ void VehicleShell::pose(const std::vector<Vec3>& x) {
     for (size_t i = 0; i < m_pieces.size(); ++i) {
         ShellPiece& p = m_pieces[i];
         if (p.binds.empty() || !visible((int)i)) continue;
-        skinMesh(p.mesh.verts, p.mesh.idx, p.binds, p.flat, m_rig, x, p.now);
+        skinMesh(p.mesh.verts, p.mesh.idx, p.binds, p.flat, m_rig, p.now);
         if (i < m_stale.size()) m_stale[i] = 1;
     }
     for (Place& p : m_place) {
         if (p.placed || p.hub[0] < 0 || p.hub[1] < 0) continue;
         const Vec3 &a0 = m_rig.rest[(size_t)p.hub[0]], &b0 = m_rig.rest[(size_t)p.hub[1]], &a = x[(size_t)p.hub[0]], &b = x[(size_t)p.hub[1]];
-        p.wq = fromTo(normalizeSafe(b0 - a0, Vec3(1, 0, 0)), normalizeSafe(b - a, Vec3(1, 0, 0)));
+        // Two nodes give the axle's line; how far it has rolled about that,
+        // the hub's surroundings do.
+        const Quat& hub = m_rig.q[(size_t)p.hub[0]];
+        p.wq = normalize(fromTo(rotate(hub, normalizeSafe(b0 - a0, Vec3(1, 0, 0))), normalizeSafe(b - a, Vec3(1, 0, 0))) * hub);
         p.wp = (a + b) * 0.5f + rotate(p.wq, p.origin - (a0 + b0) * 0.5f);
     }
     m_poseMs = std::chrono::duration<float, std::milli>(std::chrono::high_resolution_clock::now() - t0).count();

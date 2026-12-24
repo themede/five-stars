@@ -230,8 +230,8 @@ void buildSkinParts(CarKind kind, const SoftBody& b, const CarLattice& lat, cons
     bindSkinParts(b, lat, rig, out);
 }
 
-void skinPart(const SkinPart& p, const SkinRig& rig, const std::vector<Vec3>& x, std::vector<SimpleVertex>& out) {
-    skinMesh(p.mesh.verts, p.mesh.idx, p.binds, p.surface, rig, x, out);
+void skinPart(const SkinPart& p, const SkinRig& rig, std::vector<SimpleVertex>& out) {
+    skinMesh(p.mesh.verts, p.mesh.idx, p.binds, p.surface, rig, out);
 }
 
 // ================================ CarSkin ===================================
@@ -257,7 +257,7 @@ void CarSkin::update(Renderer& gfx, const std::vector<Vec3>& x) {
     const auto t0 = std::chrono::high_resolution_clock::now();
     updateSkinRig(m_rig, x);
     for (size_t i = 0; i < m_parts.size(); ++i) {
-        skinPart(m_parts[i], m_rig, x, m_work);
+        skinPart(m_parts[i], m_rig, m_work);
         gfx.updateDynamicMesh(m_gpu[i], m_work, m_parts[i].mesh.idx);
     }
     m_lastMs = std::chrono::duration<float, std::milli>(std::chrono::high_resolution_clock::now() - t0).count();

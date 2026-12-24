@@ -41,12 +41,24 @@ struct SkinBind {
     float    reach = 0.0f;             // metres to its nearest node
 };
 
+// Where a node takes a point p of the car as built: o + x p.x + y p.y + z p.z.
+struct SkinFrame {
+    Vec3 x = Vec3(1, 0, 0), y = Vec3(0, 1, 0), z = Vec3(0, 0, 1), o;
+};
+
 // What turns each node: its neighbours along beams within its own part (or
 // all its beams, for a node with too few there), and the turn last found.
+// Where even those do not tell - a bumper torn off, three nodes in a row -
+// the nodes of the piece turn as one, and their roll about that row is only
+// carried along. It is not read off how far the row is from straight: the
+// first dent would turn the bumper over.
 struct SkinRig {
     std::vector<Vec3> rest;          // nodes as built, car space
-    std::vector<int>  start, nbr;    // node i's neighbours: nbr[start[i] .. start[i+1])
+    std::vector<int>  start, from, to;   // node i is turned as the lines from[k] -> to[k], k in start[i] .. start[i+1]
+    std::vector<int>  as;            // the node it turns with: itself, but for those pieces
+    std::vector<Vec3> row;           // of such a piece, at its first node; zero for the rest
     std::vector<Quat> q;             // each node's turn
+    std::vector<SkinFrame> at;       // and with where it is, for the vertices
 };
 
 void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig);
@@ -62,11 +74,6 @@ std::vector<int> skinNodes(const SoftBody& b, const std::vector<int>& groups);
 // Binds a vertex at `p` (the space `rig.rest` is in) to the nearest of `nodes`.
 SkinBind bindVertex(const SkinRig& rig, const std::vector<int>& nodes, const Vec3& p);
 
-// The vertex as the lattice holds it now (nodes at `x`, turns in `rig`), from
-// where it was built (p0, unit n0 and t0).
-void skinVertex(const SkinRig& rig, const std::vector<Vec3>& x, const SkinBind& s, const Vec3& p0,
-                const Vec3& n0, const Vec3& t0, Vec3& pos, Vec3& nrm, Vec3& tan);
-
 // Normals off the triangles of a mesh, summed per vertex (it faces its
 // normals, so a triangle's cross product points out), made unit; zero where
 // there is no area to speak of: a slab's rim, a fan's centre.
@@ -81,41 +88,40 @@ void surfaceNormals(const std::vector<V>& v, const std::vector<uint32_t>& idx, s
     for (Vec3& n : out) { const float a = lengthSq(n); n = a < 1.0e-12f ? Vec3() : n * (1.0f / std::sqrt(a)); }
 }
 
-// A whole mesh as the lattice holds it now: `x` the nodes, `rig` already
-// updated to them, `n0` its surfaceNormals as built. A normal is the one the
+// A whole mesh as the lattice holds it since the rig's last update; `n0` its
+// surfaceNormals as built. A normal is the one the
 // mesh was made with, turned, plus whatever the bending did to the surface
 // since: a part carried whole keeps its own normals exactly, a crease shades
 // as a crease.
 template <class V>
 void skinMesh(const std::vector<V>& v0, const std::vector<uint32_t>& idx, const std::vector<SkinBind>& binds,
-              const std::vector<Vec3>& n0, const SkinRig& rig, const std::vector<Vec3>& x, std::vector<V>& out) {
+              const std::vector<Vec3>& n0, const SkinRig& rig, std::vector<V>& out) {
     const size_t n = v0.size();
-    static thread_local std::vector<Quat> turn;
-    static thread_local std::vector<Vec3> n1;
+    static thread_local std::vector<Vec3> turned, n1;     // n0 as the nodes turned it
     out.resize(n);
-    turn.resize(n);
+    turned.resize(n);
     for (size_t i = 0; i < n; ++i) {
         const SkinBind& s = binds[i];
-        Vec3 pos;
-        Quat q(0, 0, 0, 0);
+        SkinFrame f = { Vec3(), Vec3(), Vec3(), Vec3() };
         for (int k = 0; k < 4; ++k) {
             const float w = s.w[k];
             if (w <= 0.0f) continue;
-            const int j = s.n[k];
-            Quat qj = rig.q[(size_t)j];
-            pos += (x[(size_t)j] + rotate(qj, v0[i].pos - rig.rest[(size_t)j])) * w;
-            if (dot(qj, q) < 0.0f) qj = Quat(-qj.x, -qj.y, -qj.z, -qj.w);
-            q = Quat(q.x + qj.x * w, q.y + qj.y * w, q.z + qj.z * w, q.w + qj.w * w);
+            const SkinFrame& j = rig.at[s.n[k]];
+            f.x += j.x * w; f.y += j.y * w; f.z += j.z * w; f.o += j.o * w;
         }
-        turn[i] = normalize(q);
         out[i] = v0[i];
-        out[i].pos = pos;
+        const Vec3 &p = v0[i].pos, &m = v0[i].nrm;
+        out[i].pos = f.o + f.x * p.x + f.y * p.y + f.z * p.z;
+        // Nodes turned apart give a frame that is a little short.
+        const Vec3 was = f.x * m.x + f.y * m.y + f.z * m.z;
+        const float l2 = lengthSq(was), one = l2 > 1.0e-8f ? 1.0f / std::sqrt(l2) : 0.0f;
+        out[i].nrm = one > 0.0f ? was * one : m;
+        turned[i] = (f.x * n0[i].x + f.y * n0[i].y + f.z * n0[i].z) * one;
     }
     surfaceNormals(out, idx, n1);
     for (size_t i = 0; i < n; ++i) {
-        const Vec3 was = rotate(turn[i], normalizeSafe(v0[i].nrm, Vec3(0, 1, 0)));
-        if (lengthSq(n0[i]) == 0.0f || lengthSq(n1[i]) == 0.0f) { out[i].nrm = was; continue; }
-        out[i].nrm = normalizeSafe(was + n1[i] - rotate(turn[i], n0[i]), was);
+        if (lengthSq(n0[i]) == 0.0f || lengthSq(n1[i]) == 0.0f) continue;
+        out[i].nrm = normalizeSafe(out[i].nrm + n1[i] - turned[i], out[i].nrm);
     }
 }
 

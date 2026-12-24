@@ -65,7 +65,7 @@ void buildSkinParts(CarKind kind, const SoftBody& lattice, const CarLattice& lat
 // A part as the lattice holds it now: `x` the nodes in car space, `rig`
 // already updated to them. Normals are taken off the bent triangles, so a
 // crease shades as one.
-void skinPart(const SkinPart& p, const SkinRig& rig, const std::vector<Vec3>& x, std::vector<SimpleVertex>& out);
+void skinPart(const SkinPart& p, const SkinRig& rig, std::vector<SimpleVertex>& out);
 
 // The parts on the GPU.
 class CarSkin {
