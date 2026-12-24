@@ -59,7 +59,8 @@ struct KitStage {
     Stand& add(const std::string& name, const Vec3& at, int set, float turn = 0.0f) {
         stands.push_back(std::make_unique<Stand>());
         Stand& s = *stands.back();
-        const VehicleDef d = vehicleDef(name);
+        std::string err;
+        const VehicleDef d = vehicleNamed(name, err, kitAssets());
         s.shell.build(d, usualPaint(d));
         if (dressed) {
             skins.load(d, kitAssets());
@@ -224,8 +225,9 @@ static void kitOpen(VehicleShell& sh) {
 
 static void sceneKitOne(Scene& sc, const std::string& name) {
     auto st = std::make_shared<KitStage>();
-    const VehicleDef d = vehicleDef(name);
-    if (d.axles.empty()) return;
+    std::string err;
+    const VehicleDef d = vehicleNamed(name, err, kitAssets());
+    if (d.axles.empty()) { std::printf("%s\n", err.c_str()); return; }
     const float mid = d.zFront - 0.5f * d.length, dist = 1.6f + 0.95f * std::max(d.length, 1.4f * d.height);
     for (int k = 0; k < 2; ++k) st->add(name, Vec3(0, 0, -mid), k);
     kitOpen(st->stands[1]->shell);
@@ -333,7 +335,10 @@ static std::shared_ptr<KitWreck> kitWreck(Scene& sc, const char* name) {
     auto st = std::make_shared<KitWreck>();
     sc.hybrid = std::make_shared<CarHybrid>();
     CarHybrid* h = sc.hybrid.get();
-    if (!h->init(vehicleDef(name), sc.pw)) return nullptr;
+    std::string err;
+    const VehicleDef def = vehicleNamed(name, err, kitAssets());
+    if (def.axles.empty()) std::printf("%s\n", err.c_str());
+    if (def.axles.empty() || !h->init(def, sc.pw)) return nullptr;
     h->addSystem(&st->parts);
     h->place(Vec3(), 0.0f);
     st->view.build(*h, st->parts, usualPaint(h->def));
@@ -428,7 +433,8 @@ static void sceneKitShed(Scene& sc) {
 
 // Along a concrete wall on its right, 12 degrees into it, at 60 km/h.
 static void sceneKitScrape(Scene& sc, const char* name) {
-    const VehicleDef d = vehicleDef(name);
+    std::string err;
+    const VehicleDef d = vehicleNamed(name, err, kitAssets());
     const float wall = 0.5f * d.width + 0.45f, z1 = 2.0f + 2.3f * d.length;
     sc.world.addBox(Vec3(wall + 0.5f, 0.5f, 0.5f * (2.0f + z1)), Vec3(0.5f, 0.5f, 0.5f * (z1 - 2.0f)));
     auto st = kitWreck(sc, name);
