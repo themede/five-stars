@@ -22,7 +22,7 @@
 //       src\game\VehicleSkin.cpp src\game\VehicleShell.cpp src\game\VehiclePanels.cpp src\game\PanelKit.cpp
 //       src\vehicle\VehicleDef.cpp src\vehicle\VehicleFile.cpp src\phys\VehicleLattice.cpp src\phys\SkinBind.cpp
 //       src\render\Gltf.cpp src\render\Json.cpp src\render\Surface.cpp
-//       src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
+//       src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
 //       src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp
 //       src\render\Jpeg.cpp src\gpu\Gfx.cpp src\gpu\Vk.cpp /I "%VULKAN_SDK%\Include"
 //       /Fe:build\veh_skin.exe

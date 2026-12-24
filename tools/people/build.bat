@@ -18,6 +18,6 @@ echo [people] generator ok
 if "%1"=="gen" exit /b 0
 :view
 if not exist "%OUT%\vobj" mkdir "%OUT%\vobj"
-cl %F% /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\render\Renderer.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\anim\Skeleton.cpp" "%R%\game\Physique.cpp" "%R%\game\People.cpp" "%R%\anim\Locomotion.cpp" "%R%\game\Character.cpp" "%R%\world\Ground.cpp" "%HERE%viewer.cpp" /Fo"%OUT%\vobj\\" || exit /b 1
+cl %F% /MP /DPM_SHADER_DIR=L\"%SH%\" "%R%\core\Window.cpp" "%R%\render\Renderer.cpp" "%R%\render\RtEffects.cpp" "%R%\gpu\RayScene.cpp" "%R%\render\ShaderUtil.cpp" "%R%\render\PostFX.cpp" "%R%\render\IBL.cpp" "%R%\render\Textures.cpp" "%R%\render\SSAO.cpp" "%R%\render\Shadows.cpp" "%R%\render\Surface.cpp" "%R%\render\Png.cpp" "%R%\render\Jpeg.cpp" "%R%\anim\Skeleton.cpp" "%R%\game\Physique.cpp" "%R%\game\People.cpp" "%R%\anim\Locomotion.cpp" "%R%\game\Character.cpp" "%R%\world\Ground.cpp" "%HERE%viewer.cpp" /Fo"%OUT%\vobj\\" || exit /b 1
 link /nologo /SUBSYSTEM:WINDOWS /ENTRY:wWinMainCRTStartup "%OUT%\vobj\*.obj" /OUT:"%OUT%\people_view.exe" d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib user32.lib gdi32.lib || exit /b 1
 echo [people] viewer ok

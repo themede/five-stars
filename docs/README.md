@@ -1054,7 +1054,7 @@ process with half the engine reports that the engine started, not that the thing
 works — and when someone else's module is mid-edit, it does not report even that.
 
 ```bash
-cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\" tests\damage_view.cpp src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp src\game\CarBody.cpp src\damage\Deform.cpp src\damage\Debris.cpp src\damage\VehicleDamage.cpp src\damage\Breakable.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp /Fobuild\tobj\ /Fe:build\damage_view.exe /link user32.lib gdi32.lib
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\" tests\damage_view.cpp src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp src\game\CarBody.cpp src\damage\Deform.cpp src\damage\Debris.cpp src\damage\VehicleDamage.cpp src\damage\Breakable.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp /Fobuild\tobj\ /Fe:build\damage_view.exe /link user32.lib gdi32.lib
 ```
 
 In the game itself: `-wreck` starts the car already wrecked, `G` repairs it and raises the
@@ -2897,7 +2897,7 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNIC
    src\anim\AnimalRig.cpp src\anim\AnimalGait.cpp src\game\Animal.cpp src\game\CarBody.cpp
    src\damage\Deform.cpp src\damage\VehicleDamage.cpp src\vehicle\Chassis.cpp
    src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp
-   src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
+   src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
    src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp
    src\render\Jpeg.cpp src\core\Window.cpp /Fobuild\tobj\ /Fe:build\winding.exe
    /link user32.lib gdi32.lib
@@ -3025,6 +3025,8 @@ The Forge) fill their cache this way from the first run. If the device rejects a
 **Switches and variables:**
 * `-vkvalidate`: the Khronos validation layer, every message is counted and written to
   `vk_validation.txt` on exit. A scripted run requires zero.
+* `PM_GFX_NO_RAYS=1`: the card is taken for one without ray queries (the RTX card on the
+  graphics page greys out, `-rt` is ignored).
 * `PM_GFX_PROFILE=1`: `gfx_profile.txt` with frame time, GPU time by timestamps, wait,
   acquire, submit and present, and per frame the draw calls, pipeline changes, descriptor
   pushes, barriers, passes and new pipelines (the first 120 frames are skipped).

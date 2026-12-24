@@ -16,7 +16,7 @@
 //        src\anim\Seated.cpp src\anim\Swim.cpp src\anim\WeaponHold.cpp
 //        src\game\Character.cpp src\game\Physique.cpp
 //        src\anim\Skeleton.cpp src\anim\BodyPlan.cpp
-//        src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp
+//        src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp
 //        src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp
 //        src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp
 //        src\render\MeshBuilder.cpp src\render\DevUI.cpp
