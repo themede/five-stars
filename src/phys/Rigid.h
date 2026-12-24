@@ -161,6 +161,7 @@ struct Joint {
     int   prev = -1, next = -1;
     float stretchK = 0.0f, stretchC = 0.0f; // N/m and N s/m of the rope this link stands for
     float crushK = 0.0f;                    // N/m when pushed together instead
+    int   place = -1;                       // Rope.h: which of its rope's joints it is
     float pieceI = 0.0f, pieceL = 0.0f;     // the piece between this link and the next: inertia and length
     float bendC = 0.0f;                     // N m s: motorDamping while slack
 };

@@ -470,6 +470,60 @@ static bool asleep(const RigidSet& rs) {
     return true;
 }
 
+// Things tied to three ropes, untied, taken away and the ropes cut, in any
+// order: a rope stays one group as far as it is whole, no joint is in two
+// places, and nothing flies off.
+static void testKnotsAnyhow() {
+    int wrong = 0, ties = 0;
+    float quick = 0.0f;
+    for (unsigned seed = 0; seed < 32; ++seed) {
+        unsigned state = seed * 7919u + 1u;
+        auto U = [&](float a, float b) {
+            state = state * 1664525u + 1013904223u;
+            return a + (b - a) * (float)(state >> 8) / 16777216.0f;
+        };
+        Lab lab(true);
+        RigidSet& rs = lab.rs;
+        Rope ropes[3];
+        std::vector<int> knots[3], boxes;
+        RopeSpec s = ropeSpec((RopeKind)(seed % 4), 0.02f);
+        s.strength = 0.0f;                                  // one that snaps may well whip
+        for (int i = 0; i < 3; ++i) ropes[i] = makeRope(rs, s, { Vec3(-2, 3, (float)i) }, { Vec3(2, 3, (float)i), -1, i != 2 }, U(4.1f, 5.5f));
+        for (int step = 0; step < 30; ++step) {
+            const int op = (int)U(0.0f, 5.99f), r = (int)U(0.0f, 2.99f);
+            Rope& rope = ropes[r];
+            if (op <= 2) {
+                const size_t k = 1 + (size_t)U(0.0f, (float)rope.body.size() - 1.01f);
+                const RigidBody& p = rs.body(rope.body[k]);
+                const Vec3 at = p.toWorld(Vec3(0, -0.5f * (rope.along[k + 1] - rope.along[k]), 0)) - Vec3(0, 0.12f, 0);
+                bool room = rope.knot[k] < 0 && at.y > 0.2f;
+                for (int b : boxes) room &= length(rs.body(b).x - at) > 0.5f;
+                if (!room) continue;
+                const int b = rs.addBody(boxBody(at, Vec3(U(0.05f, 0.15f)), U(0.5f, 80.0f)));
+                boxes.push_back(b);
+                const int knot = tieRope(rs, rope, rope.along[k], b);
+                if (knot >= 0) { knots[r].push_back(knot); ++ties; }
+            } else if (op == 3 && !knots[r].empty()) {
+                untieRope(rs, rope, knots[r].back());
+                knots[r].pop_back();
+            } else if (op == 4 && !boxes.empty()) {
+                rs.removeBody(boxes.front());               // tied or not
+                boxes.erase(boxes.begin());
+            } else if (op == 5 && U(0.0f, 1.0f) < 0.2f) cutRope(rs, rope, U(0.0f, rope.length));
+            lab.run(U(0.01f, 0.2f), [&](float) { quick = std::max(quick, quickest(rs)); });
+            std::vector<int> seen((size_t)rs.jointCount(), 0);
+            for (int g = 0; g < rs.groupCount(); ++g)
+                for (int ji : rs.groupJoints(g)) {
+                    const Joint& j = rs.joint(ji);
+                    wrong += !j.used || seen[(size_t)ji]++ || rs.body(j.a).group != g;
+                    wrong += j.next >= 0 && rs.body(rs.joint(j.next).a).group != g;
+                }
+        }
+    }
+    check(wrong == 0, "tied, untied, cut and taken away in any order: lists wrong", wrong);
+    check(ties > 200 && quick < 45.0f, "  quickest anything goes, m/s", quick);
+}
+
 // Things tied into the middle of a rope, and ropes nobody should make.
 static void testKnots(const Vec3& o) {
     const RopeSpec s = ropeSpec(RopeKind::Rope, 0.024f);
@@ -653,7 +707,7 @@ int main(int argc, char** argv) {
     run("lying on things", [] { testLies(kNear); testEdge(kNear, 40.0f); testEdge(kNear, 60.0f); testBar(kNear); });
     run("parting", [] { testParts(kNear); });
     run("between moving things", [] { testTow(kNear); testCaught(); testCrates(); });
-    run("tied into the middle", [] { testKnots(kNear); });
+    run("tied into the middle", [] { testKnots(kNear); testKnotsAnyhow(); });
     run("the same again", [] { testAgain(); });
     run("a kilometre out: hanging, loaded, swinging", [] { testHang(kFar); testLoads(kFar); testSwing(kFar, 0.01); });
     run("a kilometre out: lying on things", [] { testLies(kFar); testEdge(kFar, 60.0f); testBar(kFar); });

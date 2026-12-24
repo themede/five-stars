@@ -483,6 +483,7 @@ void RigidSet::poseLink(int ji) {
     const Joint& j = m_joints[(size_t)ji];
     JointPose& p = m_jpose[(size_t)ji];
     const RigidBody& a = m_bodies[(size_t)j.a];
+    p.hasAxis = false;                                  // the number may have been another joint's
     p.ra = rotate(a.q, j.pa);
     if (j.b < 0) return;
     const RigidBody& b = m_bodies[(size_t)j.b];
@@ -1175,7 +1176,9 @@ void RigidSet::dropJoint(int ji) {
     }
 }
 
-// If nothing joins a to b any more, a's side becomes a group of its own.
+// If nothing joins a to b any more, a's side becomes a group of its own. A
+// rope is one group from end to end, whatever is tied into it: b = a splits a
+// from whatever of its group has come away.
 void RigidSet::splitAt(int a, int b) {
     if (a < 0 || b < 0) return;
     const int g = m_bodies[(size_t)a].group;
@@ -1188,12 +1191,17 @@ void RigidSet::splitAt(int a, int b) {
         grew = false;
         for (int ji : joints) {
             const Joint& j = m_joints[(size_t)ji];
-            if (j.broken || j.apart || j.b < 0 || side[(size_t)j.a] == side[(size_t)j.b]) continue;
-            side[(size_t)j.a] = side[(size_t)j.b] = 1;
+            const bool knot = j.apart && j.chain && j.next >= 0 && !ropeAfter(ji);
+            const int o = knot ? m_joints[(size_t)j.next].a : j.apart ? -1 : j.b;
+            if (j.broken || o < 0 || side[(size_t)j.a] == side[(size_t)o]) continue;
+            side[(size_t)j.a] = side[(size_t)o] = 1;
             grew = true;
         }
-        if (side[(size_t)b]) return;
+        if (a != b && side[(size_t)b]) return;
     }
+    bool all = true;
+    for (int i : m_groupBodies[(size_t)g]) all &= side[(size_t)i] != 0;
+    if (all) return;
     const int ng = newGroup();
     m_groupGave[(size_t)ng] = m_groupGave[(size_t)g];                   // a break not told of yet
     auto move = [&](std::vector<int>& from, std::vector<int>& to, auto mine) {
@@ -1227,7 +1235,7 @@ void RigidSet::settleJoints() {
             m_jointEvents.push_back(e);
             dropJoint(ji);
             wakeJoint(ji);
-            splitAt(j.a, j.b);
+            splitAt(j.a, j.apart ? j.a : j.b);
         }
     }
 }
@@ -1238,7 +1246,7 @@ void RigidSet::removeJoint(int ji) {
     const bool held = !j.broken;
     if (held) wakeJoint(ji);
     dropJoint(ji);
-    if (held) splitAt(j.a, j.b);
+    if (held) splitAt(j.a, j.apart ? j.a : j.b);
     j.used = false;
     m_freeJoints.push_back(ji);
 }
@@ -1267,7 +1275,7 @@ void RigidSet::bodyGone(int body) {
             const int other = j.a == body ? j.b : j.a;
             if (first < 0) first = other;
             else splitAt(other, first);
-        }
+        } else if (j.a != body) splitAt(j.a, j.a);
         m_joints[(size_t)ji].used = false;
         m_freeJoints.push_back(ji);
     }

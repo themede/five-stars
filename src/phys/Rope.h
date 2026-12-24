@@ -64,6 +64,7 @@ Rope makeRopeAlong(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& 
 // knot goes between the two nearest pieces: which joint of the rope that is
 // comes back, or -1: a rope of one piece has none, and a knot takes one body.
 int tieRope(RigidSet& rs, Rope& rope, float at, int body);
+// To take the body out of the world, untie it first: the rope would part there.
 void untieRope(RigidSet& rs, Rope& rope, int knot);
 void removeRope(RigidSet& rs, Rope& rope);
 // Cuts it `at` metres from end a.

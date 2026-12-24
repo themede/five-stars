@@ -103,7 +103,7 @@ static int linkAt(const RigidSet& rs, const Rope& rope, size_t i, bool after = f
     if (ji < 0) return -1;
     const bool before = !after && (i == rope.body.size() || rope.knot[i] >= 0);
     const Joint& j = rs.joint(ji);
-    return j.used && j.a == rope.body[before ? i - 1 : i] ? ji : -1;
+    return j.used && j.place == (int)i * 2 + after && j.a == rope.body[before ? i - 1 : i] ? ji : -1;
 }
 static bool whole(const RigidSet& rs, int ji) { return ji >= 0 && !rs.joint(ji).broken; }
 
@@ -210,6 +210,7 @@ static Rope build(RigidSet& rs, const RopeSpec& spec, std::vector<Vec3> at, floa
         j.breakForce = spec.strength;
         // A link gives as the half pieces either side of it do.
         give(j, spec, l);
+        j.place = i * 2;
         rope.joint.push_back(rs.addJoint(j));
     }
     rope.knot.assign(rope.joint.size(), -1);
@@ -250,7 +251,7 @@ static void drawBack(RigidSet& rs, const Rope& rope, size_t i, float side, float
     const Vec3 shift(0.0f, -0.5f * side * by, 0.0f);
     b.half.y = std::max(b.half.y - 0.5f * by, 0.1f * b.radius);
     b.x += rotate(b.q, shift);
-    for (int ji : { rope.joint[i], rope.knot[i], rope.joint[i + 1], rope.knot[i + 1] }) {
+    for (int ji : { linkAt(rs, rope, i), linkAt(rs, rope, i, true), linkAt(rs, rope, i + 1), linkAt(rs, rope, i + 1, true) }) {
         if (ji < 0) continue;
         Joint& j = rs.joint(ji);
         if (j.a == rope.body[i]) j.pa -= shift;
@@ -268,8 +269,8 @@ int tieRope(RigidSet& rs, Rope& rope, float at, int body) {
     // The link becomes two, each piece's to the body, and what it carried they
     // go on carrying.
     const float l0 = rope.along[k] - rope.along[k - 1], l1 = rope.along[k + 1] - rope.along[k];
-    Joint after = rs.joint(rope.joint[k]);
-    rs.removeJoint(rope.joint[k]);
+    const int old = rope.joint[k];
+    Joint after = rs.joint(old);
     const RigidBody& b = rs.body(body);
     const Vec3 p = rs.body(after.a).toWorld(after.pa);
     after.accMotor = Vec3();
@@ -286,8 +287,12 @@ int tieRope(RigidSet& rs, Rope& rope, float at, int body) {
     before.pb = after.pb = rotate(conjugate(b.q), p - b.x);
     give(before, rope.spec, 0.5f * l0);
     give(after, rope.spec, 0.5f * l1);
+    before.place = i * 2;
+    after.place = i * 2 + 1;
     rope.joint[k] = rs.addJoint(before);
     rope.knot[k] = rs.addJoint(after);
+    chain(rs, rope);                                    // tied before it is untied: it stays one group
+    rs.removeJoint(old);
     drawBack(rs, rope, k - 1, 1.0f, clearOf(rope.spec, l0));
     drawBack(rs, rope, k, -1.0f, clearOf(rope.spec, l1));
     chain(rs, rope);
@@ -314,6 +319,7 @@ void untieRope(RigidSet& rs, Rope& rope, int knot) {
         j.chain = false;
         give(j, rope.spec, 0.5f * (l0 + l1));
         straighten(j, rope.spec, 0.5f * (l0 + l1));
+        j.place = knot * 2;
         rope.joint[k] = rs.addJoint(j);
     }
     chain(rs, rope);
