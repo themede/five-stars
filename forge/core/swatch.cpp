@@ -56,6 +56,7 @@ void Swatch::field(const std::function<void(float, float, Px&)>& fn) {
 }
 
 void Swatch::finish(float radius) {
+    reach = radius;
     Level& L = lv[0]; float tx = Lx/Nx, ty = Ly/Ny; L.ao.assign(L.h.size(), 1); L.sv.assign(L.h.size(), 0); L.var.assign(L.h.size(), 0);
     // occlusion: the horizon in 8 directions, 6 steps out to `radius`. Where
     // each step lands is the same for a whole row or column, so it is looked up.

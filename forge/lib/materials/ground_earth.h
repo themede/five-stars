@@ -109,7 +109,7 @@ inline void turf(Swatch& sw, int seed, const Turf& g) {
             Vec3 fresh = lerp(Vec3(.385f, .465f, .245f), Vec3(.545f, .610f, .350f), rng()*.45f + .55f*age);
             fresh = lerp(fresh, Vec3(.355f, .450f, .285f), hue*.55f);
             d.c = d.dry ? lerp(Vec3(.62f, .55f, .36f), Vec3(.46f, .385f, .255f), rng()) : fresh;
-            d.r = d.dry ? .90f : rng.in(.74f, .86f);
+            d.r = d.dry ? .95f : rng.in(.84f, .94f);     // a single blade is glossier, a lawn from standing height is not
             // Walk along the blade: it turns from upright to lying down.
             float x = p.x + rng.in(-.35f, .35f)*g.spacing, y = p.y + rng.in(-.35f, .35f)*g.spacing, z = 0, sweep = rng.in(-.5f, .5f);
             float w0 = std::max(rng.in(.0011f, .0019f), t*.80f);
@@ -139,7 +139,7 @@ inline void turf(Swatch& sw, int seed, const Turf& g) {
         Vec3 c = d.c*(.90f + .16f*along)*(1 - .16f*sst(.30f, .0f, std::fabs(a)));   // the fold down the middle is darker
         if (!d.dry && along > .93f) c = lerp(c, Vec3(.56f, .52f, .34f), .55f);      // the cut end dries out
         q.c = c*light;
-        q.h = .20f*z + w*.55f*std::fabs(a);                                  // folded blade: a shallow V
+        q.h = .11f*z + w*.30f*std::fabs(a);                                  // folded blade: a shallow V
         q.r = d.r;
     });
 }

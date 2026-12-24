@@ -139,7 +139,8 @@ inline void patchedTile(Swatch& sw, int seed) {
         bits(poured, w, i, [&](float s) { return .019f*sst(-.02f, .05f, s)*sst(1.02f, .95f, s) + .0030f*std::sin(s*37) + .002f*std::sin(s*83 + 1); }, flat);
     }
     tar(sw, poured, seed);
-    Swatch now; now.begin(L, L, sw.texel()); roadMix(now, seed + 101, fresh);
+    // Half the side, laid twice along the trench: the strip is narrow and stones this small never show it.
+    Swatch now; now.begin(L*.5f, L*.5f, sw.texel()); roadMix(now, seed + 101, fresh);
     // Two saw cuts, straight but never quite parallel to the street.
     const float mid = L*rng.in(.45f, .55f), half = .47f, slow = .011f;
     const int s1 = 2, dip = (int)(L/.55f);
@@ -148,9 +149,9 @@ inline void patchedTile(Swatch& sw, int seed) {
     forge::parallelFor(sw.Ny, [&](int j) { for (int i = 0; i < N; ++i) {
         float x = (i + .5f)*t, y = (j + .5f)*t, d = std::min(y - edge(x, -1), edge(x, 1) - y);
         if (d < -.004f) continue;
-        size_t o = (size_t)j*N + i; float in = sst(-.002f, .002f, d);
+        size_t o = (size_t)j*N + i, k = (size_t)(j % now.Ny)*now.Nx + i % now.Nx; float in = sst(-.002f, .002f, d);
         float sag = -.0030f + .0022f*noise2(x/L*dip, y/L*dip, dip, dip, seed + 48);       // it settled after the roller left
-        A.c[o] = lerp(A.c[o], B.c[o], in); A.h[o] = lerpf(A.h[o], B.h[o] + sag, in); A.r[o] = lerpf(A.r[o], B.r[o], in);
+        A.c[o] = lerp(A.c[o], B.c[k], in); A.h[o] = lerpf(A.h[o], B.h[k] + sag, in); A.r[o] = lerpf(A.r[o], B.r[k], in);
     } });
     std::vector<Bit> b; int id = 0;
     auto wave = [&](int k) { return [&rng, k](float s) { return .024f + .007f*std::sin(2*kPi*(s*(3 + k) + k*.3f)); }; };

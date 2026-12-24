@@ -116,6 +116,8 @@ inline std::vector<Place> pack(float L, const std::vector<float>& r, float gap, 
     }
     return out;
 }
+// About `n` places, as far from each other as chance allows: no bunches, no bald spots.
+inline std::vector<Place> spaced(float L, int n, Rng& rng) { return pack(L, std::vector<float>((size_t)n, .345f*L/std::sqrt((float)std::max(n, 1))), 1.f, 60, rng); }
 // `n` radii from big to small; `skew` above 1 makes small ones more common.
 inline std::vector<float> sizes(int n, float rmin, float rmax, float skew, Rng& rng) {
     std::vector<float> r((size_t)n);
@@ -202,37 +204,6 @@ inline bool onBit(const Bit& k, float dx, float dy, float& t, float& across, flo
     return true;
 }
 
-// Flat round blots with a wavering edge: chewing gum trodden in, spills.
-struct Blot { float x, y, reach; float r, wob[3], ph[3]; Vec3 c; float a; int id; };
-inline Blot blot(float x, float y, float r, float wobble, Rng& rng) {
-    Blot b; b.x = x; b.y = y; b.r = r; b.reach = r*(1.25f + wobble); b.a = 1; b.id = 0;
-    for (int i = 0; i < 3; ++i) { b.wob[i] = wobble*rng.in(.2f, 1.f)/(i + 1.5f); b.ph[i] = rng()*2*kPi; }
-    return b;
-}
-// Distance to the rim over the radius: 1 in the middle, 0 on the rim.
-inline float inBlot(const Blot& b, float dx, float dy) {
-    float a = std::atan2(dy, dx), r = b.r*(1 + b.wob[0]*std::sin(2*a + b.ph[0]) + b.wob[1]*std::sin(3*a + b.ph[1]) + b.wob[2]*std::sin(5*a + b.ph[2]));
-    return 1 - std::sqrt(dx*dx + dy*dy)/r;
-}
-inline void gum(Swatch& sw, int seed, float perMetre2) {
-    Rng rng(seed, 61);
-    std::vector<Blot> all;
-    std::vector<float> r = sizes((int)(perMetre2*sw.Lx*sw.Ly), .0065f, .0185f, 1.3f, rng);
-    for (const Place& p : pack(sw.Lx, r, 2.2f, 20, rng)) {
-        Blot b = blot(p.x, p.y, p.r, .30f, rng);
-        b.c = rng.chance(.86f) ? Vec3(.255f, .25f, .245f)*rng.in(.85f, 1.35f) : Vec3(.60f, .575f, .56f);
-        b.a = rng.in(.50f, .86f); b.id = p.id; all.push_back(b);
-    }
-    const int mott = (int)(sw.Lx/.007f);
-    lay(sw, all, [&](const Blot& b, float dx, float dy, Texel& q) {
-        float in = inBlot(b, dx, dy);
-        if (in <= 0) return;
-        float n = noise2((b.x + dx)/sw.Lx*mott, (b.y + dy)/sw.Ly*mott, mott, mott, seed + 5), m = sst(0.f, .22f, in);
-        q.c = lerp(q.c, b.c*(1 + .10f*n), m*b.a); q.r = lerpf(q.r, .62f, m*b.a);
-        q.h = lerpf(q.h, q.h*.35f + .0007f, m);              // it fills the pores and lies a little proud
-    });
-}
-
 // Deals out a random number 0..1 to every piece so that no neighbourhood of
 // about `wave` metres ends up with more high ones than another. Chance alone
 // makes groups of light stones, and a group is what the eye finds again in the
@@ -259,6 +230,41 @@ inline std::vector<float> deal(const std::vector<Seat>& at, float L, float wave,
         for (int i = 0; i < n; ++i) t[(size_t)order[(size_t)i]] = (i + .5f)/n;
     }
     return t;
+}
+
+// Flat round blots with a wavering edge: chewing gum trodden in, spills.
+struct Blot { float x, y, reach; float r, wob[3], ph[3]; Vec3 c; float a; int id; };
+inline Blot blot(float x, float y, float r, float wobble, Rng& rng) {
+    Blot b; b.x = x; b.y = y; b.r = r; b.reach = r*(1.25f + wobble); b.a = 1; b.id = 0;
+    for (int i = 0; i < 3; ++i) { b.wob[i] = wobble*rng.in(.2f, 1.f)/(i + 1.5f); b.ph[i] = rng()*2*kPi; }
+    return b;
+}
+// Distance to the rim over the radius: 1 in the middle, 0 on the rim.
+inline float inBlot(const Blot& b, float dx, float dy) {
+    float a = std::atan2(dy, dx), r = b.r*(1 + b.wob[0]*std::sin(2*a + b.ph[0]) + b.wob[1]*std::sin(3*a + b.ph[1]) + b.wob[2]*std::sin(5*a + b.ph[2]));
+    return 1 - std::sqrt(dx*dx + dy*dy)/r;
+}
+inline void gum(Swatch& sw, int seed, float perMetre2) {
+    Rng rng(seed, 61);
+    std::vector<Blot> all;
+    std::vector<float> r = sizes((int)(perMetre2*sw.Lx*sw.Ly), .0065f, .0185f, 1.3f, rng);
+    // Kept apart from each other: a bunch of spots would be found again in the next repeat.
+    const std::vector<Place> at = spaced(sw.Lx, (int)r.size(), rng);
+    std::vector<Seat> seats; for (const Place& p : at) seats.push_back({ p.x, p.y, 1.f });
+    const std::vector<float> pick = deal(seats, sw.Lx, 2.2f/std::sqrt(perMetre2), rng);
+    for (const Place& p : at) {
+        Blot b = blot(p.x, p.y, r[(size_t)(pick[(size_t)(&p - at.data())]*(r.size() - 1))], .30f, rng);
+        b.c = rng.chance(.86f) ? Vec3(.255f, .25f, .245f)*rng.in(.85f, 1.35f) : Vec3(.60f, .575f, .56f);
+        b.a = rng.in(.42f, .68f); b.id = p.id; all.push_back(b);
+    }
+    const int mott = (int)(sw.Lx/.007f);
+    lay(sw, all, [&](const Blot& b, float dx, float dy, Texel& q) {
+        float in = inBlot(b, dx, dy);
+        if (in <= 0) return;
+        float n = noise2((b.x + dx)/sw.Lx*mott, (b.y + dy)/sw.Ly*mott, mott, mott, seed + 5), m = sst(0.f, .22f, in);
+        q.c = lerp(q.c, b.c*(1 + .10f*n), m*b.a); q.r = lerpf(q.r, .62f, m*b.a);
+        q.h = lerpf(q.h, q.h*.35f + .0007f, m);              // it fills the pores and lies a little proud
+    });
 }
 
 // Takes out what is larger than about `wave` metres: a cloud or a dip that size
