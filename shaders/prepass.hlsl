@@ -46,6 +46,7 @@ struct VSOut
     float3 wpos  : TEXCOORD2;
     float2 uv    : TEXCOORD3;
     float  slice : TEXCOORD4;
+    float3 strand : TEXCOORD5;
 };
 
 // Distance along the camera's forward axis, not the distance to the camera.
@@ -83,6 +84,7 @@ VSOut VSSkin(SkinIn i)
     o.wpos = p;
     o.uv = i.uv;
     o.slice = i.mat.w;
+    o.strand = i.col;
     o.clip = mul(float4(p, 1.0), gViewProj);
     return o;
 }
@@ -98,6 +100,7 @@ VSOut VSStatic(StaticIn i)
     o.wpos = wp;
     o.uv = 0.0;
     o.slice = 0.0;
+    o.strand = 0.0;
     o.clip = mul(float4(wp, 1.0), gViewProj);
     return o;
 }
@@ -105,6 +108,7 @@ VSOut VSStatic(StaticIn i)
 float4 PSMain(VSOut i) : SV_Target
 {
     if (hairCardClip(i.uv, i.slice)) clip(-1);
+    if (strandClip(i.strand, i.slice, i.clip.xy)) clip(-1);
     float3 N = normalize(i.nrm);
     float  rough = i.zrm.y;
     float  metal = i.zrm.z;

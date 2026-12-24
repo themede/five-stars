@@ -69,6 +69,7 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
                         }
                 GpuMesh& mesh = isHead ? m_lod[l].head : m_lod[l].body;
                 mesh = gfx.createSkinMesh(v, idx);
+                mesh.twoSided = isHead;          // the hair is open cards
                 if (!mesh.indexCount) {
                     error = "character: failed to upload " + path;
                     release();

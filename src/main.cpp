@@ -2335,10 +2335,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     tileLibrary = tileLibrary.empty() ? library : tileLibrary + "\\";
     // Forge exports both residents on the same skeleton. Keep them resident
     // so a preview switches the whole mesh, including its head, in one frame.
+    // `-people <dir>` wears another export of the four people, to compare two.
+    std::string peopleDir = flagText(L"-people");
+    if (peopleDir.empty()) peopleDir = assetRoot + "\\character";
     Soldier residents[2];
     bool woman = hasFlag(L"-woman") && !hasFlag(L"-man");
     for (int i = 0; i < 2; ++i) {
-        const std::string dir = assetRoot + (i ? "\\character\\woman" : "\\character\\man");
+        const std::string dir = peopleDir + (i ? "\\woman" : "\\man");
         std::string err;
         ForgeLook look;
         look.mesh = "resident.mesh";
@@ -2352,7 +2355,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     for (int i = 0; i < 2; ++i) {
         ForgeLook look;
         look.crowd = true;
-        const std::string dir = assetRoot + (i ? "\\character\\ped_woman" : "\\character\\ped_man");
+        const std::string dir = peopleDir + (i ? "\\ped_woman" : "\\ped_man");
         std::string err;
         if (!pedestrians[i].load(gfx, dir, err, look))
             OutputDebugStringA((err + "\n").c_str());
@@ -2715,17 +2718,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
     size_t camViewAt = 0;
+    const Vec3  cam0Feet = spawnPos;
+    const float cam0Yaw  = spawnYaw;
     float  nextShot = 0.0f, viewHour = -1.0f;
-    auto applyCamView = [&](const std::string& camText) {
+    auto applyCamView = [&](std::string camText) {
+        const bool heroView = !camText.empty() && camText[0] == '~';
+        if (heroView) camText.erase(0, 1);
         if (const size_t h = camText.find('@'); h != std::string::npos)
             viewHour = clampf((float)std::atof(camText.c_str() + h + 1), 0.0f, 23.99f);
         float c[7] = { 0, 0, 0, 0, 0, 0, 0 };
         const int got = camText.empty() ? 0
             : sscanf_s(camText.c_str(), "%f,%f,%f,%f,%f,%f,%f",
                           &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
-        if (got >= 6)
-            cam.setFixedView(Vec3(c[0], c[1], c[2]), Vec3(c[3], c[4], c[5]),
-                             got >= 7 ? c[6] * PI / 180.0f : 0.0f);
+        if (got < 6) return;
+        Vec3 eye(c[0], c[1], c[2]), at(c[3], c[4], c[5]);
+        // "~x,y,z,tx,ty,tz": metres from the hero's feet, z out of the chest, so
+        // a face is photographed from the same side wherever the city put them.
+        if (heroView) {
+            const Quat q = Quat::rotY(cam0Yaw);
+            eye = cam0Feet + rotate(q, eye);
+            at  = cam0Feet + rotate(q, at);
+        }
+        cam.setFixedView(eye, at, got >= 7 ? c[6] * PI / 180.0f : 0.0f);
     };
     if (!camViews.empty()) applyCamView(camViews[0]);
     bool showPortrait = (hasFlag(L"-portrait") || hasFlag(L"-expressions")) && !walkDemo && !faceCam && !inspect && !cam.fixedView();

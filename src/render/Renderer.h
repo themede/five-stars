@@ -168,6 +168,7 @@ struct GpuMesh {
     // Bytes the buffers can hold. Only meshes made by updateDynamicMesh grow;
     // an immutable mesh is exactly its own size.
     uint32_t vbBytes = 0, ibBytes = 0;
+    bool twoSided = false;                  // open sheets (hair cards): drawSkinned does not cull them
     void release();
 };
 

@@ -1200,7 +1200,10 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
 
     const Program& p = m_prepassActive ? m_progPrepassSkin
                                       : (shadowPass ? m_progShadowSkin : m_progSkin);
+    const bool open = mesh.twoSided && (m_prepassActive || !shadowPass) && !m_wireframe;
+    if (open) setNoCull();
     drawMesh(mesh, p);
+    if (open) setSolid();
 }
 
 void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,

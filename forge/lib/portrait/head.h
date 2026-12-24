@@ -3,11 +3,13 @@
 #pragma once
 #include "../parts/body.h"
 #include "../../../src/render/Png.h"
+#include <array>
 #include <filesystem>
 #include <stdexcept>
 namespace portrait {
 static PngImage plate, lateral;
 static bool lead;
+inline void removeLock(PngImage& im,const std::vector<std::array<float,3>>& way);
 inline void load(bool female) {
     lead = iparam("pedestrian",0,0,1,"0 игрок, 1 прохожий") == 0;
     auto read = [](PngImage& im,const std::string& file) {
@@ -19,6 +21,10 @@ inline void load(bool female) {
     std::string name = female ? "woman.png" : "man.png";
     read(plate, (lead ? "lead_" : "") + name);
     read(lateral,"profile_"+name);
+    if (female) {
+        removeLock(lateral,{{560,725,68},{650,715,68},{720,714,54},{800,714,44},{880,690,54},{960,668,46},{1030,674,50},{1110,700,44}});
+        removeLock(lateral,{{700,494,26},{780,520,44},{860,540,38},{930,500,56},{1000,468,34},{1090,468,28}});
+    }
 }
 
 inline Vec3 sample(const PngImage& im, float x, float y) {
@@ -30,12 +36,39 @@ inline Vec3 sample(const PngImage& im, float x, float y) {
     };
     return lerp(lerp(at(i,j), at(i+1,j), x-i), lerp(at(i,j+1), at(i+1,j+1), x-i), y-j);
 }
+// Two loose locks lie across her cheek and neck in the profile plate. Painted
+// on a surface they read as scars, and real ones hang there: take them out.
+// Each row is bridged from skin to skin, with the pores of the skin beside it.
+inline void removeLock(PngImage& im,const std::vector<std::array<float,3>>& way) {
+    const std::vector<uint8_t> src=im.rgba; const int W=im.width;
+    auto mean=[&](float cx,int y,int k) {
+        float s=0; int n=0;
+        for (int j=-7;j<=7;++j) for (int i=-5;i<=5;++i) { s+=src[4*((y+j)*W+std::clamp(int(cx)+i,0,W-1))+k]; ++n; }
+        return s/n;
+    };
+    for (size_t q=1;q<way.size();++q) for (int y=int(way[q-1][0]);y<int(way[q][0]);++y) {
+        float t=(y-way[q-1][0])/(way[q][0]-way[q-1][0]), c=lerpf(way[q-1][1],way[q][1],t), h=lerpf(way[q-1][2],way[q][2],t);
+        for (int k=0;k<3;++k) {
+            float a=mean(c-h-5,y,k), b=mean(c+h+5,y,k);
+            for (int x=int(c-h);x<=int(c+h);++x) {
+                int from=std::min(W-1,int(x+2*h+14)); float pores=src[4*(y*W+from)+k]-mean((float)from,y,k);
+                im.rgba[4*(y*W+x)+k]=(uint8_t)std::clamp(lerpf(a,b,sst(c-h,c+h,(float)x))+pores*.8f,0.f,255.f);
+            }
+        }
+    }
+}
 inline float bell(float x) { return std::exp(-x*x); }
 inline float spot(float x,float y,float w,float h) { return bell(x/w)*bell(y/h); }
 inline float scale(bool f) { return f ? .958f : 1.f; }
+// The plates are painted on with 5.42 texels to a millimetre across and 6.19
+// down, so a head built to those millimetres is a seventh too wide for its own
+// face. These bring back the proportions of the photographs: eyes to chin
+// 117 mm, pupils 60 mm apart, 200 mm from the brow to the back of the head.
+// shaders/common.hlsli portraitLocal() has the same numbers.
+inline Vec3 stretch(bool f) { return f ? Vec3(.900f,1.030f,1.030f) : Vec3(.950f,1.085f,1.085f); }
 inline Vec3 skin(bool f) { return f ? Vec3(.839f,.615f,.492f) : Vec3(.792f,.565f,.423f); }
-inline Vec3 world(Vec3 p,bool f) { return Vec3(0,1.678f,0)+p*(scale(f)*.001f); }
-inline Vec3 local(Vec3 p,bool f) { return (p-Vec3(0,1.678f,0))*(1000.f/scale(f)); }
+inline Vec3 world(Vec3 p,bool f) { return Vec3(0,1.678f,0)+mulv(p,stretch(f))*.001f; }
+inline Vec3 local(Vec3 p,bool f) { Vec3 k=stretch(f); p=(p-Vec3(0,1.678f,0))*1000.f; return Vec3(p.x/k.x,p.y/k.y,p.z/k.z); }
 
 // Each transverse contour crosses the midline at (y,front), the corner
 // of the jaw or temple at (width,sideY,pole), and the nape at (backY,back).
@@ -46,12 +79,12 @@ struct Contour {
 };
 inline Contour station(float v) {
     static const Contour rows[] = {
-        {-187, 43,62,-187,-20,-187,-84,0}, {-160,36,54,-160,-20,-160,-77,0},
-        {-141,34,52,-137,-19,-142,-76,0}, {-125,37,52,-117,-17,-124,-74,0},
-        {-113,45,53,-102,-14,-111,-73,0}, {-108,57,55,-91,-10,-99,-73,0},
-        {-109,73,57,-82,-7,-88,-74,0}, {-108,86,60,-74,-5,-79,-76,0},
-        {-103,96,62,-67,-4,-72,-78,0}, {-96,100,64,-60,-4,-65,-81,0},
-        {-86,100,65,-54,-4,-59,-84,0}, {-78,97,66,-49,-3,-54,-86,0},
+        {-187, 50,74,-187,-16,-187,-80,0}, {-160,44,65,-160,-15,-160,-73,0},
+        {-141,42,62,-137,-14,-142,-67,0}, {-125,43,61,-117,-13,-124,-63,0},
+        {-113,48,61,-102,-11,-111,-61,0}, {-108,58,61,-91,-9,-99,-61,0},
+        {-109,73,61,-82,-7,-88,-63,0}, {-108,86,62,-74,-5,-79,-66,0},
+        {-103,97,63,-67,-4,-72,-70,0}, {-96,101,64,-60,-4,-65,-74,0},
+        {-86,102,65,-54,-4,-59,-79,0}, {-78,98,66,-49,-3,-54,-83,0},
         {-73,94.5f,66,-46,-3,-51,-87,1}, {-68,95,66,-43,-3,-48,-88,5.5f},
         {-64,95.5f,66,-41,-3,-45,-89,4.5f}, {-62,96,66,-39,-3,-43,-90,3},
         {-60,96,66,-37,-3,-41,-91,5.1f}, {-56,96,66,-35,-3,-39,-92,7},
@@ -100,7 +133,24 @@ inline float features(float x,float y,float relief,bool f) {
     d += bell(e/13.8f)*(1.06f*bell((y-4.6f*aperture)/1.8f)
              + .79f*bell((y+4.7f*aperture)/1.8f) - .78f*bell((y-7*aperture)/2.1f));
     d -= 1.6f*spot(a-17,y+1,4.5f,5);
+    // A face is wrapped round the skull. The profile plate has the corner of
+    // the mouth at z 83, the outer corner of the eye at 67, the cornea at 79
+    // and the tail of the brow at 52: everything beside the midline goes back.
+    // roundness() below does that for the whole section; here are the hollows.
+    d -= 1.6f*spot(a-24,y-1,8,9);                               // the inner corner sits deep beside the nose
+    d -= 2.2f*spot(a-50,y-6,9,10);                              // behind the rim of the orbit
+    d -= 2.0f*spot(a-34,y+80,11,12);                            // beside the chin
     return d;
+}
+
+// How quickly a horizontal section falls away from the midline: the front half
+// is cos^p instead of an ellipse. Below the nose a face is a wedge round the
+// teeth, at the cheekbones it is nearly an ellipse, at the brow a little less.
+inline float roundness(float y) {
+    static const float at[][2]={{-122,1.f},{-108,1.6f},{-96,2.15f},{-62,2.05f},{-44,1.60f},{-26,1.08f},{0,1.04f},{18,1.16f},{46,1.22f},{74,1.06f},{96,1.f}};
+    if (y<=at[0][0]) return 1.f;
+    for (int i=1;i<11;++i) if (y<at[i][0]) return lerpf(at[i-1][1],at[i][1],sst(at[i-1][0],at[i][0],y));
+    return 1.f;
 }
 
 inline Vec3 sideUV(float y,float z,bool f) {
@@ -125,6 +175,9 @@ inline float pinna(float y,float z,bool f) {
                + 2.25f*fork + 2.6f*tragus - 2.7f*bowl + 2.25f*lobe);
 }
 
+// A triangle wave: walks to and fro over [0,n], for texture without a seam.
+inline float fold(float x,float n) { x=std::fmod(std::abs(x),2*n); return x>n?2*n-x:x; }
+
 inline float hairline(float az) {
     return 67 - 9*sst(.3f,.89f,az) - 54*sst(.87f,1.36f,az)
          + 13*sst(1.39f,1.66f,az) - 78*sst(1.76f,2.68f,az);
@@ -137,16 +190,19 @@ inline Vec3 point(float u,float v,bool f) {
     float y=lerpf(lerpf(row.y,row.sideY,side),row.backY,sst(1.58f,2.85f,az));
     float jaw=sst(-111,-78,row.y)*sst(-25,-65,row.y);
     float neck=sst(-72,-122,row.y);
-    float width=row.width*(f ? (1-.089f*jaw-.09f*neck) : 1.f);
+    // Her neck is narrower than the jaw, but only from below the lobe of the ear:
+    // by the height of the point itself, not of the row, which falls to the front.
+    float width=row.width*(f ? 1.035f-.045f*jaw-.20f*sst(-60,-104,y) : 1.f);
     float x=width*s;
-    float z=lerpf(row.pole, c>=0 ? row.front:row.back,std::abs(c));
+    float z=lerpf(row.pole, c>=0 ? row.front:row.back,c>0 ? std::pow(c,roundness(row.y)) : -c);
     if (c>0) {
         // A rounded rectangle across the jaw becomes oval at the crown.
         float shape=sst(-112,-88,row.y)*sst(93,47,row.y);
-        float bulge=18.f+4*bell((row.y+18)/34);
-        z+=shape*c*s*s*bulge + features(x,y,row.relief,f)*sst(.13f,.69f,c)*sst(-111,-99,row.y);
-        z-= (f? 3.6f:0)*neck*c;
+        z+=shape*c*s*s*7.f*bell((row.y+8)/46) + features(x,y,row.relief,f)*sst(.13f,.69f,c)*sst(-111,-99,row.y);
+        z-= (f? 7.5f:0)*neck*c;
+        if (!f) z+=2.6f*spot(x,y+134,9,11)*neck;                // the Adam's apple
     }
+    if (f && c<0) z-=11.f*neck*c;
     if (f) {
         // Taper towards the point of the chin independently of neck width.
         float lower=sst(-54,-108,y)*sst(30,82,z);
@@ -158,9 +214,9 @@ inline Vec3 point(float u,float v,bool f) {
     float tendon=1.65f*bell((az-lerpf(.52f,1.64f,sst(-164,-42,y)))/.17f)*bell((y+102)/41);
     Vec3 p(x+tendon*s,y,z+tendon*c);
     float top=sst(55,114,y), hair=sst(0,25,y-hairline(az));
-    float volume=(f ? 7.3f:1.7f)+(f ? 8.f:12.f)*top;
+    float volume=f ? 5.f+7.5f*top : 1.5f+9.5f*top;
     float texture=1.45f*noise(p*.073f) + .61f*noise(p*.19f) + 1.72f*noise(p*.039f);
-    float puff=spot(x-16,z-60,46,33)*(f ? 3.f:9.f);
+    float puff=spot(x-16,z-60,46,33)*(f ? 2.f:3.f);
     p=p+normalizeSafe(p-Vec3(0,28,-9),Vec3(0,1,0))*(hair*(volume+texture+puff));
     return world(p,f);
 }
@@ -186,6 +242,11 @@ inline void paint(const S& s,M& m,bool f) {
     Vec3 uv=sideUV(y,z,f);
     float eyeKeep=spot(std::abs(x)-34,y-3,17,12)*sst(38,62,z);
     float mix=sst(.68f,1.19f,angle)*(1-sst(.04f,.41f,eyeKeep));
+    // The front plate ends in its own sideburn: leave it before that, or the
+    // cheek gets a second one, drawn out to a line.
+    float browTail=spot(std::abs(x)-52,y-10,12,9);
+    float jawIn=(f?20:15)*sst(f?-46.f:-52.f,-92,y);
+    mix=std::max(mix,sst(44+7*browTail-jawIn,58+6*browTail-jawIn,std::abs(x)));
     mix=std::max(mix,sst(-95,-109,y));
     // Keep the second plate away from the background at the nape.
     float neck=sst(-93,-132,y);
@@ -193,7 +254,16 @@ inline void paint(const S& s,M& m,bool f) {
     float backLimit=lerpf(occiput,439.f,neck);
     float maxU=lerpf(1088.f,715.f,sst(-79,-113,y));
     float sideX=std::clamp(uv.x,backLimit,maxU);
-    float sideY=std::clamp(uv.y,68.f,1080.f);
+    float sideY=std::max(uv.y,68.f); if (sideY>1072) sideY=1072-fold(sideY-1072,150);   // her collar starts below
+    // The back of the head is in the plate as well. Past the ear
+    // walk on by the length of the surface, to and fro inside the short hair.
+    if (lead && angle>1.95f) {
+        float R=(z+3)/std::min(-.2f,std::cos(angle)), z1=-3+R*std::cos(1.95f);
+        float edge=sideY<500?165.f:sideY<900?lerpf(165.f,322.f,std::pow((sideY-500)/400,.85f)):lerpf(322.f,306.f,sst(900,1100,sideY));
+        if (f) edge=sideY<640?120.f:lerpf(120.f,398.f,sst(640,1000,sideY));
+        float room=std::max(70.f,sideUV(y,z1,f).x-edge), way=.5f*(R+72)*5.02f*(angle-1.95f);
+        sideX=edge+std::abs(room-fold(way,2*room));
+    }
     Vec3 side=sample(lateral,sideX,sideY);
     // Match the colour of the skin on the cheek before merging the plates.
     side=mulv(side,f?Vec3(.97f,.946f,.935f):Vec3(1.02f,.985f,.97f));
@@ -203,33 +273,55 @@ inline void paint(const S& s,M& m,bool f) {
     float hairShift=9*noise(p*.035f);
     Vec3 fibre=sample(lateral,(f ? 367.f:358.f)+1.5f*x+hairShift,261+y+z*.42f);
     float width=sst(.87f,1.34f,angle);
-    float textureMask=std::max(hairCap,occ*scalp);
+    float textureMask=std::max(hairCap,lead ? 0.f : occ*scalp);
     // Stay in textured hair past the mastoid and roll into the nape.
     float rear=sst(-39,-62,z);
     float shortFade=sst(-88,-31,y+noise(p*.1f)*4);
     Vec3 crop=lerp(skin(f),fibre,shortFade);
-    side=lerp(side,crop,rear);
+    if (!lead) side=lerp(side,crop,rear);
     float bg=sst(.81f,.94f,side.z/std::max(.1f,side.x))*sst(.31f,.49f,side.z);
     side=lerp(side,crop,bg);
     Vec3 pigment=lerp(front,side,mix);
     if (y>25 && pigment.z>pigment.x*.91f && pigment.z>.51f) pigment=fibre;
     pigment=lerp(pigment, fibre,textureMask);
+    const bool clipped=!f && lead;                              // the plate has the man's nape
     float skinAtNape=sst(-58,-100,y)*sst(2.05f,2.77f,angle);
     float nape=sst(-55,-105,y)*sst(-21,-47,z);
     float belowJaw=sst(-80,-102,y)*sst(90,51,z)*(f ? 1.f:.33f);
+    if (f && lead) {
+        // The plate has its own shadow under the jaw, from the lobe of the ear to
+        // the chin. The jaw here casts one itself.
+        float under=y+std::max(60.f,68+.78f*(z-8));
+        belowJaw=std::max(belowJaw,sst(5,-6,under)*sst(62,44,z));
+    }
+    if (clipped) { skinAtNape=0; nape=0; belowJaw=0; }
     float exposed=std::max(std::max(neck,skinAtNape),std::max(nape,belowJaw));
     Vec3 throat=skin(f)*(1+.024f*noise(p*.091f)+.015f*noise(p*.38f));
     if (!f) {
-        // Beard fades under the jaw before reaching the collar.
-        float beard=sst(-20,43,z)*sst(-135,-105,y)*sst(-64,-92,y);
-        pigment=lerp(pigment,Vec3(.30f,.187f,.126f)*(1+.37f*noise(p*1.36f)),beard*.75f);
+        // Neither plate sees the underside of the jaw. The beard goes on there
+        // with the hairs of the cheek and thins out before the collar.
+        float beard=sst(-99,-107,y)*sst(8,40,z+4*noise(p*.2f));
+        Vec3 hairs=sample(lateral,790+fold(x*5.2f+40,230),915+fold(z*5.f+x*.9f,125));
+        pigment=lerp(pigment,mulv(hairs,Vec3(.92f,.88f,.86f)),beard);
+        exposed*=1-beard*sst(-128,-110,y);
     }
     m.c=lerp(pigment,throat,exposed);
+    // Under the cards the scalp is only the dark between them; at the back of
+    // the man's head it is the clipped fade, hair by hair, down to the nape.
+    float streak=noise(Vec3(x*1.9f,y*.42f,z*1.9f)), rootsDark=.80f+.35f*streak;
+    float over=y-hairline(angle), under=sst(5,24,over+7*streak);
+    Vec3 base=(f?Vec3(.30f,.135f,.070f):Vec3(.150f,.102f,.075f))*rootsDark;
+    if (f) m.c=lerp(m.c,base,under);
+    else {
+        float high=lerpf(58,38,sst(-20,-80,z)), grown=sst(high-10,high+10,y+6*streak);
+        m.c=lerp(m.c,base,grown*under);
+    }
     if (!lead && f) m.c=lerp(m.c,mulv(m.c,Vec3(.56f,.72f,.90f)),scalp*width);
     float small=noise(p*1.72f), pore=noise(p*.79f);
     m.c=m.c*(1+.013f*small);
     float lens=spot(std::abs(x)-(f?32.2f:31.7f),y,12.7f,4.5f)*sst(45,66,z);
-    float lock=scalp*sst(.65f,.23f,m.c.x);
+    float lock=std::max(scalp*sst(.65f,.23f,m.c.x),under);
+    if (clipped) lock=under*sst(28,56,y);                       // a clipped fade is lit as the skin it lets through
     m.r=.525f+.28f*lock-.26f*lens+.033f*small+.018f*pore;
     m.h=.000021f*small+.000014f*pore;
 }
