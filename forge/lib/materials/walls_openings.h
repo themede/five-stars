@@ -42,9 +42,9 @@ struct Sashes {
         float h;
         if (a.rim < .062f) {                        // the casing, with a bead along its inner edge
             const float bead = 1 - sq(saturate(std::fabs(a.rim-.050f)/.010f));
-            h = .010f + .6f*arris(a.rim, .006f) + .0036f*std::sqrt(std::max(0.f,bead)) - .0025f*sst(.034f,.040f,a.rim)*(1-bead);
+            h = .010f + .6f*arris(a.rim, .006f) + .0036f*std::max(0.f,bead) - .0025f*sst(.034f,.040f,a.rim)*(1-bead);
         } else if (a.pane < 0) {
-            h = hang + .8f*arris(-a.pane, .0035f) - .0085f*sst(.009f,.0010f, a.rim-.062f);
+            h = hang + .8f*arris(-a.pane, .0035f) - .0080f*sst(.011f,.0005f, a.rim-.062f);
             
             // where a rail meets a stile the paint has cracked along the joint
             const float joint = std::fabs(std::min(a.x, W-a.x) - .1155f);
@@ -169,12 +169,12 @@ struct FrontDoor {
         const At a = locate(u,v); float h;
         const float s = a.lying ? v*H : u, t = a.lying ? u : v*H; (void)t;
         const float lump = fbm2(u,v, 30,60,3,seed+1);
-        if (a.leaf < 0) h = .012f + .6f*arris(std::min(std::min(a.x,W-a.x),H-a.y), .006f) + .004f*std::sqrt(std::max(0.f, 1 - sq((a.leaf+.012f)/.011f)));
+        if (a.leaf < 0) h = .012f + .6f*arris(std::min(std::min(a.x,W-a.x),H-a.y), .006f) + .004f*std::max(0.f, 1 - sq((a.leaf+.012f)/.011f));
         else {
             h = -.009f*sst(.0100f,.0015f,a.leaf);
             if (a.panel > 0) {                      // ovolo, a flat, then the field rising
                 const float k = a.panel;
-                if (k < .018f) h += .0030f*std::sqrt(std::max(0.f, 1 - sq((k-.0065f)/.0078f))) - .0060f*sst(.004f,.018f,k);
+                if (k < .018f) h += .0030f*std::max(0.f, 1 - sq((k-.0065f)/.0078f)) - .0060f*sst(.004f,.018f,k);
                 else h += -.0060f + .0050f*sst(.030f,.068f,k) + .0009f*sst(.0675f,.0690f,k);
             } else if (a.panel > -.004f) h += .0f;
             const float joint = a.lying ? std::min(std::fabs(a.x-.186f), std::fabs(a.x-.814f)) : 1;
@@ -206,7 +206,7 @@ struct FrontDoor {
         const float cut = sst(-.0003f,.0003f,b.m[0]);
         Vec3 c;
         if (a.leaf < 0) {
-            c = Vec3(.200f,.182f,.158f)*(1 + .10f*cloud + .06f*fine);
+            c = Vec3(.218f,.200f,.176f)*(1 + .10f*cloud + .06f*fine);
             c = lerp(c, Vec3(.30f,.275f,.24f), .5f*sst(.0005f,.0016f,around.edge)); p.r = .56f + .06f*fine;
         } else {
             Vec3 light(.380f,.232f,.152f), dark(.268f,.158f,.112f);
@@ -215,17 +215,17 @@ struct FrontDoor {
             c = c*(1 + .10f*cloud);
             const Vec3 bare = lerp(Vec3(.56f,.43f,.32f), Vec3(.42f,.30f,.215f), g.late)*(1 + .10f*g.fibre - .2f*g.pore);
             c = lerp(c, bare, .60f*worn); c = lerp(c, bare, .7f*cut);
-            c = mulv(c, lerp(Vec3(1,1,1), Vec3(.50f,.45f,.41f), saturate(.75f*deep + .35f*low)));
+            c = mulv(c, lerp(Vec3(1,1,1), Vec3(.62f,.57f,.53f), saturate(.75f*deep + .35f*low)));
             c = c*(1 - .5f*b.m[1]);
             p.r = .37f + .26f*worn + .09f*g.pore + .10f*low + .05f*cloud + .15f*cut;
         }
         p.h += a.leaf > 0 && b.m[2] < .5f ? -.00007f*g.late - .00012f*g.pore - .0002f*cut*(1-b.m[2]) : 0.f;
         if (b.m[2] > .5f) {                         // brass: bright where it is rubbed, brown where it is not
-            const float tarnish = saturate(.42f + .45f*fbm2(u,v, 14,34,5,seed+12) + .25f*fbm2(u,v, 9,160,3,seed+15) + .5f*low + .35f*deep - .5f*sst(.0002f,.0012f,around.edge) - (a.knob < .027f ? .45f : 0.f));
+            const float tarnish = saturate(.50f + .45f*fbm2(u,v, 14,34,5,seed+12) + .25f*fbm2(u,v, 9,160,3,seed+15) + .5f*low + .35f*deep - .5f*sst(.0002f,.0012f,around.edge) - (a.knob < .027f ? .45f : 0.f));
             const float hair = a.plate > 0 ? fbm2(u,v, 12,700,2,seed+13) : fbm2(u,v, 300,300,2,seed+14);
-            c = lerp(Vec3(.835f,.660f,.375f), Vec3(.430f,.320f,.185f), tarnish)*(1 + .07f*hair);
+            c = lerp(Vec3(.700f,.575f,.375f), Vec3(.385f,.305f,.205f), tarnish)*(1 + .07f*hair);
             if (a.brass > 0 && a.slot < 0 && a.knob > .032f) c = Vec3(.05f,.04f,.03f);
-            if (a.plate > 0) c = lerp(c, Vec3(.86f,.72f,.46f), .7f*cut);
+            if (a.plate > 0) c = lerp(c, Vec3(.76f,.65f,.45f), .7f*cut);
             p.m = 1; p.r = .27f + .30f*tarnish + .04f*hair + .1f*cut;
             if (a.brass > 0 && a.slot < 0 && a.knob > .032f) { p.m = 0; p.r = .9f; }
         }
