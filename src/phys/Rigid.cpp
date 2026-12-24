@@ -1053,16 +1053,17 @@ int RigidSet::sweptContacts(const ConvexShape& A, const ConvexShape& B, const Ve
         k = collide(there, B, std::max(contactMargin, whole), n, pa, pb);
         if (k == 0 && !(B.kind == ConvexShape::Tri && B.inner)) { k = 1; n[0] = hitN; pa[0] = pb[0] = at; }
     } else {
-        // It misses. What is found by looking ahead may still say it does not,
-        // for the plane across the nearest points goes on past the end of the
-        // thing: only planes this way stays clear of are kept, and those it
-        // slides along now. (Well clear: one it only just does not cross it
+        // It misses, or is through the front of a triangle by its middle, which
+        // is no way to hit it. What is found by looking ahead may still say it
+        // does not, for the plane across the nearest points goes on past the
+        // end of the thing: only planes this way stays clear of are kept,
+        // those it slides along now, and what it is in already. (Well clear: one it only just does not cross it
         // would brush against by rounding, and a brush pays the whole bounce.)
         const int found = collide(A, B, margin, n, pa, pb);
         k = 0;
         for (int i = 0; i < found; ++i) {
-            const float near = dot(n[i], go);
-            if (near < -0.001f && dot(n[i], pa[i] - pb[i]) + near < 0.002f) continue;
+            const float near = dot(n[i], go), gap = dot(n[i], pa[i] - pb[i]);
+            if (gap > 0.0f && near < -0.001f && gap + near < 0.002f) continue;
             n[k] = n[i]; pa[k] = pa[i]; pb[k] = pb[i];
             ++k;
         }
@@ -1440,6 +1441,14 @@ void RigidSet::restitution(std::vector<RigidContact>& contacts) {
         c.lambdaN = lam;
         c.sumN += dl;
         if (dl != 0.0f) contactImpulse(a, b, c, c.n * dl);
+        if (c.hit && dl > 0.0f) {
+            // All of a quick blow may come here, none of it in the sub steps.
+            // Its peak is told as if it took one of them, as theirs is.
+            const float push = dl * 960.0f;
+            a.hitJ += c.n * dl;
+            a.hitPeak = std::max(a.hitPeak, push);
+            if (b) { b->hitJ -= c.n * dl; b->hitPeak = std::max(b->hitPeak, push); }
+        }
     }
 }
 

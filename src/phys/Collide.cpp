@@ -561,7 +561,13 @@ int collideCapsuleTri(const Vec3& a0, const Vec3& a1, float r, const Vec3* t, fl
         if (oneSided) {
             if (side < -0.25f) return false;
             if (side >= 0.0f) { nn = l > 1.0e-7f ? d / l : nT; dist = l; }
-            else              { nn = nT; dist = side; }
+            else {
+                // came through: out the front, unless it is beside the thing
+                const Vec3 off = d - nT * side;
+                if (dot(off, off) > r * r) return false;
+                nn = nT;
+                dist = side;
+            }
         } else {
             nn = l > 1.0e-7f ? d / l : (dot(mid - t[0], nT) >= 0.0f ? nT : -nT);
             dist = l - thick;
