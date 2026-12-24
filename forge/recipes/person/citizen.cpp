@@ -330,9 +330,9 @@ static void jumper() {
       // crew neck: a ribbed band from the jumper's edge to the neck, its top rolled
       float t0 = L.tOfY(1.52f); Vec3 nc(0, 1.53f, -.02f*(RESIDENT ? portrait::scale(FEMALE) : SK.k));
       Surf col = [=](float u, float v) {
-          Vec3 a = L.P(u, t0) + L.N(u, t0)*.005f; Vec3 dir = normalizeSafe(Vec3(a.x - nc.x, 0, a.z - nc.z), Vec3(0,0,1));
+          Vec3 a = L.P(u, t0) + L.N(u, t0)*(RESIDENT ? .0095f : .005f) - Vec3(0, RESIDENT ? .007f : 0.f, 0); Vec3 dir = normalizeSafe(Vec3(a.x - nc.x, 0, a.z - nc.z), Vec3(0,0,1));
           if (RESIDENT) {
-              float r = FEMALE ? .045f : .052f;
+              float r = FEMALE ? .050f : .0635f;
               Vec3 outer = nc + dir*(r+.012f) + Vec3(0,.020f,0);
               Vec3 top = nc + dir*(r-.008f) + Vec3(0,.019f,0);
               Vec3 p = lerp(lerp(a,outer,v),lerp(outer,top,v),v);
@@ -660,9 +660,12 @@ static Recipe citizen() {
         else { jumper(); jeans(); boots(); gloves(); }
         if (RESIDENT) finishResidentSurface();
     };
-    r.ao.sees = [](int g) { switch (g) { case gT: return gT|gH; case gH: return gH|gT; case gAL: return (int)gAL; case gAR: return (int)gAR; case gLL: return gLL|gT|gBoot; case gLR: return gLR|gT|gBoot; case gBoot: return gBoot|gLL|gLR; default: return g; } };
+    r.ao.sees = [](int g) { switch (g) { case 64: return (int)gH; case gT: return gT|gH; case gH: return gH|gT; case gAL: return (int)gAL; case gAR: return (int)gAR; case gLL: return gLL|gT|gBoot; case gLR: return gLR|gT|gBoot; case gBoot: return gBoot|gLL|gLR; default: return g; } };
     r.ao.radius = [](const Piece& P) { return P.group == gH ? .05f : .14f; };
-    r.atlases = { {4096, 2048, "tex_citizen", "citizen"}, {4096, 3072, "tex_citizen_head", "citizen_head"} };
+    // FORGE_DRAFT=1: half the maps and a quarter of the rays, to judge a shape by.
+    const bool draft = std::getenv("FORGE_DRAFT") != nullptr;
+    if (draft) r.ao.rays = 16;
+    r.atlases = { {4096, draft ? 1024 : 2048, "tex_citizen", "citizen"}, {4096, draft ? 1536 : 3072, "tex_citizen_head", "citizen_head"} };
     r.meshFile = "citizen.mesh"; r.partNames = { "body", "head" };
     r.view.title = "citizen"; r.view.poses = 3;
     r.view.pose = [](int k, ViewPose& vp) { Pose p; setPose(p, k); p.skinningMatrices(RIG.skel, vp.bones); };

@@ -234,7 +234,8 @@ void applyBlink(inout float3 pos, inout float3 nrm, float sliceByte)
 // The two portrait surfaces have their own eye lines, lip seams and scale.
 // All distances in the local expression profile are measured in millimetres.
 float3 portraitLocal(float3 p, int tag) {
-    return (p - float3(0,1.678,0)) * (tag == 105 ? 1000.0/.958 : 1000.0);
+    // forge/lib/portrait/head.h stretch(): the proportions of the two portraits
+    return (p - float3(0,1.678,0)) * 1000.0 / (tag == 105 ? float3(.900,1.030,1.030) : float3(.950,1.085,1.085));
 }
 float blinkWeight(float time) {
     float t = frac((time+1.75)/7.37)*7.37;
@@ -395,6 +396,42 @@ bool hairCardClip(float2 uv, float sliceByte)
     float cell = floor(uv.x * 28.0) + floor(uv.y * 18.0) * 17.0;
     float dither = frac(sin(cell * 12.9898) * 43758.5453);
     return cover < dither;
+}
+
+// Forge hair (slice 106) is made of cards. strand = (root to tip 0..1, length of
+// the lock, card number + 0..0.9 across it). A card holds a dozen fibres of
+// different lengths, thinner to the tip, thinned out at the card's edges. Far
+// away, where a fibre is under a pixel, its cover becomes a dither, which TAA
+// turns into a soft edge - the hair keeps its mass and does not sparkle.
+float strandHash(float a, float b) { return frac(sin(a*12.9898 + b*78.233) * 43758.5453); }
+float strandCover(float3 strand, out float id, out float fibre)
+{
+    const float n = 11.0;
+    float card = floor(strand.z), x = saturate(frac(strand.z)/.9), t = saturate(strand.x);
+    float turn = 6.2831853*strandHash(card,3.1);
+    float lane = (x + .045*t*sin(5.0*t + turn) + .02*sin(13.0*t + 2.0*turn))*n;
+    float cell = clamp(floor(lane),0.0,n-1.0);
+    fibre = lane - cell - .5;
+    id = strandHash(card,cell + 7.0);
+    float edge = 1.0 - abs(2.0*(cell + .5)/n - 1.0);
+    float tip = lerp(.34,1.0,id)*lerp(.72,1.0,smoothstep(0.0,.45,edge));
+    float w = .56*(1.0 - pow(saturate(t/tip),3.0));
+    w *= lerp(1.0,.80,strandHash(card,cell + 31.0));
+    float px = max(fwidth(strand.z)/.9*n,1e-4);
+    // near: the edge of one fibre; far: how much of the pixel all of them fill
+    float sharp = saturate((w - abs(fibre))/max(px,.06) + .5) * saturate(w*2.4);
+    return lerp(sharp, saturate(2.0*w), smoothstep(.45,1.3,px));
+}
+bool strandClip(float3 strand, float sliceByte, float2 pixel)
+{
+    if ((int)round(sliceByte*255.0) != 106) return false;
+    float id, f;
+    float cover = strandCover(strand,id,f);
+    // The pattern moves every frame, or TAA has nothing to average and the
+    // hair keeps a screen door in it.
+    pixel = floor(pixel) + 5.588238*fmod(floor(gCamPos.w*60.0),64.0);
+    float noise = frac(52.9829189*frac(dot(pixel,float2(.06711056,.00583715))));
+    return cover < lerp(.12,.88,noise);
 }
 
 int selectCascade(float viewZ)

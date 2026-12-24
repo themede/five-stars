@@ -17,6 +17,7 @@ struct VSOut
     float4 clip  : SV_POSITION;
     float2 uv    : TEXCOORD0;
     float  slice : TEXCOORD1;
+    float3 strand : TEXCOORD2;
 };
 
 struct StaticIn
@@ -41,6 +42,7 @@ VSOut VSSkin(SkinIn i)
     o.clip = mul(float4(p, 1.0), gShadowViewProj);
     o.uv = i.uv;
     o.slice = i.mat.w;
+    o.strand = i.col;
     return o;
 }
 
@@ -51,10 +53,12 @@ VSOut VSStatic(StaticIn i)
     o.clip = mul(float4(wp, 1.0), gShadowViewProj);
     o.uv = 0.0;
     o.slice = 0.0;
+    o.strand = 0.0;
     return o;
 }
 
 void PSMain(VSOut i)
 {
     if (hairCardClip(i.uv, i.slice)) clip(-1);
+    if (strandClip(i.strand, i.slice, i.clip.xy)) clip(-1);
 }

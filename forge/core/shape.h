@@ -31,7 +31,7 @@ typedef std::function<Vec3(const Vec3&)> Warp;
 typedef std::function<Vec3(float,float)> Surf;
 typedef std::function<float(float,float)> Disp;
 
-struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge = 0, sx = 1, sy = 1, ao = 1; BW w; float rootToTip = 0, lockLength = 0; };
+struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge = 0, sx = 1, sy = 1, ao = 1; BW w; float rootToTip = 0, lockLength = 0, across = 1; };
 // shade: the byte the game's skinned shader reads to know how a surface lights
 // (Renderer.h SkinVertex::mat[3]): 100 the maps alone, 101 skin (the maps, then
 // scatter, oil and blood in the shade), 103 an eye (the maps, then a wet cornea).
