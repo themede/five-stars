@@ -98,8 +98,8 @@ private:
     // Two indices, high and low half. thin: how much of the skin's thickness, in
     // kThin, was already used up when the two first met; given back as they part.
     struct Near  { uint32_t key; int8_t side; uint8_t thin = 0; };
-    struct NearB { uint64_t key; int8_t side; };        // ... of a body, a side of it (kDisc: a wheel), a triangle
-    struct NodeBody { int body; uint16_t node; };
+    struct NearB { uint64_t key; int8_t side; };        // ... of a body, a piece of it, a side of that (kDisc: a wheel), a triangle
+    struct NodeBody { int body; uint16_t part, node; };
     struct Box { Vec3 lo, hi; };
     struct Pair {
         SoftBody* a = nullptr;
@@ -114,7 +114,7 @@ private:
         std::vector<Near> tyreNode[2], tyreNodeWas, tyreTri[2], tyreTyre;   // [0]: a's tyres
         std::vector<NodeBody> onBody;
         std::vector<NearB> bodyTri, bodyTriWas;
-        std::vector<Near> bodyTyre;
+        std::vector<NearB> bodyTyre;                    // a tyre, a piece, a body
         std::vector<Box> box[2], triBox[2];             // scratch: where things get to this step
         std::vector<uint16_t> nodes, edgesB;
         std::vector<Box> edgeBoxB;

@@ -26,6 +26,7 @@
 #include <cstring>
 #include <new>
 #include "veh_contact.h"
+#include "../src/phys/Hull.h"
 
 using namespace pm;
 
@@ -439,6 +440,8 @@ static void loose() {
         { "crate of 20 kg", RigidShapeKind::Box, 20.0f, Vec3(0.3f), 0.0f, Vec3(0, 0.3f, 0), 50.0f, 0.0f },
         { "crate of 300 kg", RigidShapeKind::Box, 300.0f, Vec3(0.5f), 0.0f, Vec3(0, 0.5f, 0), 50.0f, 0.0f },
         { "the same at the corner", RigidShapeKind::Box, 300.0f, Vec3(0.5f), 0.0f, Vec3(0.9f, 0.5f, 0), 50.0f, 0.0f },
+        { "the 300 kg crate as a hull", RigidShapeKind::Hull, 300.0f, Vec3(0.5f), 0.0f, Vec3(0, 0.5f, 0), 50.0f, 0.0f },
+        { "the 300 kg crate of two halves", RigidShapeKind::Compound, 300.0f, Vec3(0.5f), 0.0f, Vec3(0, 0.5f, 0), 50.0f, 0.0f },
         { "block of 1500 kg", RigidShapeKind::Box, 1500.0f, Vec3(0.75f), 0.0f, Vec3(0, 0.75f, 0), 50.0f, 0.0f },
         { "wheel at 90 km/h into a standing car", RigidShapeKind::Wheel, 18.0f, Vec3(0.3f, 0.1f, 0.3f), 0.3f, Vec3(0.3f, 0.9f, 2.0f), 0.0f, -25.0f },
     };
@@ -448,7 +451,21 @@ static void loose() {
         CarHybrid& a = s.add(CarKind::Hatchback, Vec3(0, 0, -4), 0.0f, d.carKmh);
         RigidBody r;
         r.shape = d.shape; r.half = d.half; r.radius = d.radius; r.x = d.at;
-        rigidSetMass(r, d.mass);
+        if (d.shape == RigidShapeKind::Hull || d.shape == RigidShapeKind::Compound) {
+            PropShape p[2];
+            const int parts = d.shape == RigidShapeKind::Hull ? 1 : 2;
+            for (int k = 0; k < parts; ++k) {
+                p[k].half = d.half;
+                if (parts == 2) { p[k].half.x *= 0.5f; p[k].c.x = (k ? 0.5f : -0.5f) * d.half.x; }
+                else {
+                    p[k].kind = PropShapeKind::Hull;
+                    for (int c = 0; c < 8; ++c) p[k].points.push_back(Vec3((c & 1) ? d.half.x : -d.half.x, (c & 2) ? d.half.y : -d.half.y, (c & 4) ? d.half.z : -d.half.z));
+                }
+            }
+            ShapeIn in[2];
+            for (int k = 0; k < parts; ++k) { in[k].shape = &p[k]; in[k].mass = d.mass / parts; in[k].piece = k; }
+            check(makeBody(in, parts, d.at, Quat::identity(), r), "a body made of its shapes", parts);
+        } else rigidSetMass(r, d.mass);
         r.v = Vec3(0, 0, d.speed);
         r.friction = 0.6f;
         const int id = s.pw.rigids().addBody(r);
@@ -473,11 +490,12 @@ static void loose() {
             }
             books = std::max(books, all() / e0);
             if (s.t - hit < 0.1f) drift = std::max(drift, std::fabs((momentum(a) + q.v * d.mass - p0).z));
-            if (d.shape != RigidShapeKind::Box) continue;
-            const Quat qi = conjugate(q.q);
+            if (d.shape == RigidShapeKind::Wheel) continue;
+            const Quat qi = conjugate(q.modelRot());
+            const Vec3 mid = q.modelPos();
             for (const SoftEdge& e : a.body.edges) for (int k = 0; k <= 10; ++k) {
-                const Vec3 p = rotate(qi, lerp(a.body.pos(e.a), a.body.pos(e.b), (float)k * 0.1f) - q.x);
-                inside = std::max(inside, std::min(q.half.x - std::fabs(p.x), std::min(q.half.y - std::fabs(p.y), q.half.z - std::fabs(p.z))));
+                const Vec3 p = rotate(qi, lerp(a.body.pos(e.a), a.body.pos(e.b), (float)k * 0.1f) - mid);
+                inside = std::max(inside, std::min(d.half.x - std::fabs(p.x), std::min(d.half.y - std::fabs(p.y), d.half.z - std::fabs(p.z))));
             }
         }
         std::printf("      %s\n", d.name);
@@ -490,7 +508,7 @@ static void loose() {
     }
 }
 
-// ------------------------------------------------------- waking and sleeping --
+// ---------------------------------------------------------- its own parts --
 // A crumpled car's own parts against each other, and what comes off a car
 // against it.
 static void ownParts() {
@@ -554,6 +572,7 @@ static void ownParts() {
     }
 }
 
+// ------------------------------------------------------- waking and sleeping --
 static void waking() {
     std::printf("[a parked car asleep]\n");
     struct Case { const char* what; float x, kmh; bool wakes; };
