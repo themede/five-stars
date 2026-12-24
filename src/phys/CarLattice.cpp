@@ -290,12 +290,22 @@ std::vector<int> Build::fasten(int c, const std::vector<int>& to, float force, B
 
 void Build::finish(SoftBody& out, float total, const Vec3& inertia) {
     lat.fitMiss = fitMasses(nodes, total, inertia, lat.fitMissEach);
+    // Each of them gives as much as keeps the centre of mass where it is.
+    for (const FoldDef& f : folds) {
+        if (f.kg <= 0.0f) continue;
+        const Vec3 pa = nodes[(size_t)f.a].p, e1 = nodes[(size_t)f.b].p - pa, e2 = nodes[(size_t)f.c].p - pa, d = nodes[(size_t)f.p].p - pa, cr = cross(e1, e2);
+        const float sb = dot(cross(d, e2), cr) / lengthSq(cr), sc = dot(cross(e1, d), cr) / lengthSq(cr);
+        nodes[(size_t)f.a].w -= f.kg * (1.0f - sb - sc);
+        nodes[(size_t)f.b].w -= f.kg * sb;
+        nodes[(size_t)f.c].w -= f.kg * sc;
+        nodes[(size_t)f.p].w += f.kg;
+    }
     out.clear();
     for (const NodeDef& n : nodes) out.addNode(n.p, n.w, n.r, n.g, n.f);
     out.setGroupCount((int)lat.groups.size());
     for (const BeamSpec& b : beams) out.addBeam(b);
     for (const TriDef& t : tris) out.addTri(t.a, t.b, t.c, t.g, t.mat);
-    for (const FoldDef& f : folds) out.addFold(f.p, f.a, f.b, f.c, f.gap, 2.0e7f, f.yield, f.g);
+    for (const FoldDef& f : folds) out.addFold(f.p, f.a, f.b, f.c, f.gap, f.press > 0.0f ? 1.0e6f : 2.0e7f, f.yield, f.g, f.press);
     out.dampCapSpeed = kCarDampCap;
     out.substeps = kCarSubsteps;
     out.finalize();
@@ -793,8 +803,15 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         B.quad(r.n[sLB], r.n[sLT], q.n[sLT], q.n[sLB], gGlassL, 1);
         B.quad(r.n[sRB], q.n[sRB], q.n[sRT], r.n[sRT], gGlassRt, 1);
         if (!doorBay(k)) {
-            B.quad(r.n[sLS], q.n[sLS], q.n[sLB], r.n[sLB], gBody, 0);
-            B.quad(r.n[sRS], r.n[sRB], q.n[sRB], q.n[sRS], gBody, 0);
+            // Not on a mid-engined car: its nose ends at the limit of what it may,
+            // and even this much shifts how it folds.
+            if (d.engine == CarEngine::Mid) {
+                B.quad(r.n[sLS], q.n[sLS], q.n[sLB], r.n[sLB], gBody, 0);
+                B.quad(r.n[sRS], r.n[sRB], q.n[sRB], q.n[sRS], gBody, 0);
+            } else {
+                B.sheet(r.n[sLS], q.n[sLS], q.n[sLB], r.n[sLB], 0.05f, gBody, 2.0e3f);
+                B.sheet(r.n[sRS], r.n[sRB], q.n[sRB], q.n[sRS], 0.05f, gBody, 2.0e3f);
+            }
         }
     }
     // Rear end: the last ring and the rear bumper.
@@ -983,8 +1000,21 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         // hinges would shut itself under the brakes.
         const int in = B.node(Vec3(x - side * 0.09f, 0.5f * (yl + yh), 0.5f * (za + zb)), 0.04f * kg, false, gDoor[dk], 0u);
         for (int n : { fl, fh, rl, rh }) B.beam(in, n, BeamKind::Skin, kSkin, dy, gDoor[dk]);
-        if (left) B.quad(fl, rl, rh, fh, gDoor[dk], 0);
-        else B.quad(fl, fh, rh, rl, gDoor[dk], 0);
+        // Its outer panel, dented where it is touched and nowhere else.
+        constexpr int kAlong = 4, kUp = 3;
+        int skin[kUp][kAlong];
+        for (int u = 0; u < kUp; ++u)
+            for (int c = 0; c < kAlong; ++c) {
+                const float s = (float)c / (kAlong - 1), t = (float)u / (kUp - 1);
+                if (u != 1 && (c == 0 || c == kAlong - 1)) { skin[u][c] = c ? (u ? rh : rl) : (u ? fh : fl); continue; }
+                const bool back = s > 0.5f;
+                skin[u][c] = B.panel(Vec3(x, lerpf(yl, yh, t), lerpf(za, zb, s)), 0.03f * kg, back ? rl : fl, back ? fl : rl, back ? rh : fh, gDoor[dk], 1.5e3f);
+            }
+        for (int u = 0; u + 1 < kUp; ++u)
+            for (int c = 0; c + 1 < kAlong; ++c) {
+                if (left) B.quad(skin[u][c], skin[u][c + 1], skin[u + 1][c + 1], skin[u + 1][c], gDoor[dk], 0);
+                else B.quad(skin[u][c], skin[u + 1][c], skin[u + 1][c + 1], skin[u][c + 1], gDoor[dk], 0);
+            }
         CarLattice::Hinge h;
         h.group = gDoor[dk];
         h.a = ra.n[sl]; h.b = ra.n[bl];
@@ -1216,9 +1246,11 @@ std::string writePhysCar(const SoftBody& b, const CarLattice& lat, const CarDims
         o << line;
     }
     for (const SoftFold& f : b.folds) {
-        std::snprintf(line, sizeof(line), "fold %d %d %d %d %.5f %.6g %.6g %s\n", f.p, f.a, f.b, f.c, (double)f.gap,
+        std::snprintf(line, sizeof(line), "fold %d %d %d %d %.5f %.6g %.6g %s", f.p, f.a, f.b, f.c, f.press > 0.0f ? 0.0 : (double)f.gap,
                       f.compliance > 0.0f ? 1.0 / (double)f.compliance : 0.0, (double)f.yield, lat.groups[(size_t)f.group].name.c_str());
         o << line;
+        if (f.press > 0.0f) { std::snprintf(line, sizeof(line), " %.6g", (double)f.press); o << line; }
+        o << "\n";
     }
     for (const SoftTri& t : b.tris)
         o << "tri " << t.a << " " << t.b << " " << t.c << " " << (int)t.material << " "
@@ -1334,12 +1366,13 @@ bool readPhysCar(const std::string& text, SoftBody& b, CarLattice& lat, std::str
             b.addBeam(s);
         } else if (w == "fold") {
             int p, a, c, e, g;
-            float gap, k, yield;
+            float gap, k, yield, press = 0.0f;
             std::string gname;
             if (!(ls >> p >> a >> c >> e >> gap >> k >> yield >> gname)) return fail("fold needs p a b c gap k yield group");
             if (!groupId(gname, g)) return fail("fold in an unknown group");
             for (int i : { p, a, c, e }) if (i < 0 || i >= b.nodeCount()) return fail("fold node out of range");
-            b.addFold(p, a, c, e, gap, k, yield, g);
+            if (!(ls >> press)) press = 0.0f;
+            b.addFold(p, a, c, e, gap, k, yield, g, press);
         } else if (w == "tri") {
             int a, c, e, mat;
             std::string gname;
