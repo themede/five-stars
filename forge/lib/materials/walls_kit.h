@@ -62,10 +62,10 @@ inline Cell cells(float u, float v, int cu, int cv, int z, float jitter = 1) {
 inline float rnd(int id, int k) { return hf(id, k, 9173); }
 // Separate round marks: pits, spatter, blisters. 1 in the middle of a mark, 0
 // at its rim and between marks. `share` of the cells hold one, sizes differ.
-inline float spots(float u, float v, int cu, int cv, int z, float share, float small = .12f, float large = .45f) {
+inline float spots(float u, float v, int cu, int cv, int z, float share, float least = .12f, float most = .45f) {
     const Cell c = cells(u, v, cu, cv, z, .8f);
     if (rnd(c.id,1) > share) return 0;
-    const float q = rnd(c.id,2), r = lerpf(small, large, q*q);
+    const float q = rnd(c.id,2), r = lerpf(least, most, q*q);
     return saturate(1 - c.d1/r);
 }
 
@@ -122,7 +122,7 @@ inline Plane rundown(const Plane& source, float reach, int seed) {
 }
 // A wandering line (crack, scratch) drawn as a distance field: `best` keeps
 // width minus distance, in metres, so > 0 is inside the line.
-inline void stroke(Plane& best, float metres, float x, float y, float angle, float length, float width, float wander, int seed, int depth = 1) {
+inline void stroke(Plane& best, float metres, float x, float y, float angle, float length, float width, float wander, int seed, int depth = 1, float branch = .012f) {
     const int n = best.n; const float tx = metres/n, step = std::max(2*tx, .003f); const int count = (int)(length/step);
     float turn = 0;
     for (int i = 0; i < count; ++i) {
@@ -136,14 +136,14 @@ inline void stroke(Plane& best, float metres, float x, float y, float angle, flo
             const float k = saturate((qx*ex + qy*ey)/std::max(1e-12f, ex*ex + ey*ey)), d = std::sqrt(sq(qx-ex*k) + sq(qy-ey*k));
             float& b = best.at(wrapi(px,n), wrapi(py,n)); b = std::max(b, w - d);
         }
-        if (depth > 0 && hf(i, seed, 79) < .035f)
-            stroke(best, metres, nx, ny, a + (hf(i,seed,83) < .5f ? -1.f : 1.f)*(.5f + .7f*hf(i,seed,89)), length*(.15f + .3f*hf(i,seed,97)), w*.7f, wander, seed*31 + i, depth-1);
+        if (depth > 0 && hf(i, seed, 79) < branch)
+            stroke(best, metres, nx, ny, a + (hf(i,seed,83) < .5f ? -1.f : 1.f)*(.5f + .7f*hf(i,seed,89)), length*(.15f + .3f*hf(i,seed,97)), w*.7f, wander, seed*31 + i, depth-1, branch);
         x = nx; y = ny;
     }
 }
 
 // ---------------------------------------------------- shape, then dress ---
-struct Body { float h = 0; int id = 0; float m[4] = {}; };     // m[3] is the source of what runs down
+struct Body { float h = 0; int id = 0; float m[5] = {}; };     // m[3] is the source of what runs down
 struct Near {
     float edge = 0;     // metres above the close neighbourhood: + an arris, - a groove
     float relief = 0;   // the same over a wide neighbourhood
@@ -174,9 +174,9 @@ template<class M> TileRecipe built(Tile spec, Finish f) {
         Swatch s; s.begin(L, L, tx); Swatch::Level& out = s.lv[0];
         std::vector<Vec3> rows((size_t)size, Vec3(0,0,0));
         forge::parallelFor(size, [&](int y) { for (int x = 0; x < size; ++x) {
-            const size_t o = (size_t)y*size + x; const Body& b = body[o]; Near near;
-            near.edge = b.h - fine.at(x,y); near.relief = b.h - wide.at(x,y); if (f.reach > 0) near.run = drips.at(x,y);
-            Pixel p; p.h = b.h; mat.dress((x+.5f)/size, (y+.5f)/size, b, near, p);
+            const size_t o = (size_t)y*size + x; const Body& b = body[o]; Near around;
+            around.edge = b.h - fine.at(x,y); around.relief = b.h - wide.at(x,y); if (f.reach > 0) around.run = drips.at(x,y);
+            Pixel p; p.h = b.h; mat.dress((x+.5f)/size, (y+.5f)/size, b, around, p);
             out.c[o] = p.c; out.h[o] = p.h; out.r[o] = clampf(p.r, .02f, 1.f); out.k[o] = saturate(p.k);
             rows[(size_t)y] = rows[(size_t)y] + Vec3(saturate(p.c.x), saturate(p.c.y), saturate(p.c.z));
         } });
