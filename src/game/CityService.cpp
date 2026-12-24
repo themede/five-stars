@@ -217,7 +217,7 @@ bool CityService::collect(ServiceUnit& u) {
             // Level with the lorry's tail when it stops there.
             const Vec3 f = m_roads.dir(way, at), r(f.z, 0, -f.x);
             ServicePile p;
-            p.pos = m_roads.spot(way, at - 5.0f) + r * (0.5f * L.laneWidth + 1.05f) + Vec3(0, 0.15f, 0);
+            p.pos = m_roads.spot(way, at - 5.0f) + r * (0.5f * (L.laneWidth + L.parking) + 1.05f) + Vec3(0, 0.15f, 0);
             p.yaw = std::atan2(f.x, f.z);
             p.which = (int)(rnd() * 2.99f);
             p.taker = self;

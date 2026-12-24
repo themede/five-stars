@@ -191,6 +191,11 @@
 #include "game/CityFleet.h"
 #include "game/TrainRide.h"
 #include "game/CityGames.h"
+#include "game/CityPages.h"
+#include "game/CityEvents.h"
+#include "game/CityEventsDraw.h"
+#include "game/CityAnimals.h"
+#include "world/NyEventThingsWind.h"
 #include "game/CityService.h"
 #include "game/Folk.h"
 #include "game/StoryProps.h"
@@ -1252,6 +1257,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     NyDetail nycDetail;
     std::vector<Room> nycRooms;           // their names point into nycDetail.rooms
     const int poolBase = (int)obstacles.size();
+    constexpr int kEventSlots = 64;
     const int poolSlots = newYork ? nyc.cfg.solidSlots : 0;
     for (int i = 0; i < poolSlots; ++i) {
         const Vec3 nowhere(0.0f, -1000.0f, 0.0f);
@@ -1530,6 +1536,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     AudioOut earOut;
     earOut.init();
     const std::unique_ptr<CitySoundFeed> cityEar = newYork ? std::make_unique<CitySoundFeed>() : nullptr;
+    // The handset, the camera, the homes and the radio.
+    const std::unique_ptr<CityPages> pages = newYork ? std::make_unique<CityPages>() : nullptr;
+    CityPagesOut pagesOut;
+    std::vector<PhotoThing> photoThings;
+    auto pagesOpen = [&] { return pages && pages->isOpen(); };
+    struct { CitySound* city; CityRadio* radio; } earExtra{ cityEar ? &cityEar->sound : nullptr, pages ? &pages->radio : nullptr };
 
     int carKind = (int)CarKind::Sports;
     CarDemoState carDemo;
@@ -1576,7 +1588,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (CityLamp& l : nycDetail.lamps) l.always = nyIndoors(nycDetail.rooms, l.pos);
         lamps.insert(lamps.end(), nycDetail.lamps.begin(), nycDetail.lamps.end());
         cityEar->init(nyc, nycDetail);
-        earOut.setExtra([](void* u, short* pcm, int n) { static_cast<CitySound*>(u)->mixInto(pcm, n); }, &cityEar->sound);
+
     }
 
     const int kTrafficCars = hasFlag(L"-notraffic") ? 0 : newYork ? nyc.cfg.traffic : 22;
@@ -1660,6 +1672,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Story       story;
     StoryScreen storyPage;
     int   storyBought = -1;               // what was paid for since the story last looked
+    std::vector<CityLamp> homeLamps;      // bought ones
     Vec3  storyTarget;
     bool  storyLed = false;               // the marker on the map is the story's
     bigMap.setRoads(&roads);
@@ -1919,7 +1932,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         plantAll(nycDetail.trees);
     } else
     plants.installObstacles(weather.windField());
-    if (!plants.createMeshes(gfx)) {
+    if (!plants.createMeshes(gfx, newYork)) {
         MessageBoxA(win.hwnd(), "Failed to build the plant meshes", "person", MB_ICONERROR);
         return 1;
     }
@@ -2318,6 +2331,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     JobProps* jobProps = nullptr;         // one of them
     StoryProps* storyProps = nullptr;     // and another
     Folk      folk;                       // everybody indoors, on platforms and in the park
+    Folk      street;                     // and on the pavements
+    CityEvents       events;              // fairs, parades, fires, whatever today brings
+    CityEventsDraw   eventsDraw;
+    CityAnimals      animals;
+    NyAnimals*       animalThings = nullptr;
+    WindBlown*       blown = nullptr;
+    std::vector<AnimalThreat>   animalNear;
+    std::vector<ParticleVertex> eventPuffs;
+    std::vector<EventSpot>      animalSpots;
+    bool eventPress = false, animalPress = false;
     StandIns  standIns;
 
     std::vector<std::vector<int>> nycMoverIds;
@@ -2335,6 +2358,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         t.city = CityTiles{ &stoneSurface, &windowSurface, &doorSurface, &woodSurface,
                             &metalSurface, &shopSigns, &wayfinding };
         folk.survey(nyc, nycDetail, nycTops);              // while the parts still have their geometry
+        street.surveyStreets(nyc, nycTops, walk, roads);
+        events.init(nyc, roads, nycTops, &nycDetail);
+        animals.init(nyc, roads, nycTops, &nycDetail);
+        street.reach = 125.0f; street.farOff = 85.0f;
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
@@ -2360,10 +2387,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         standIns.init(rig);
         folk.init(rig);
         nycMovers.push_back(folk.makeProps());
+        street.init(rig);
+        nycMovers.push_back(street.makeProps());
+        nycMovers.push_back(pages->makeFurniture());
+        eventsDraw.init(rig);
+        eventsDraw.makeMovers(nycMovers);
+        nycMovers.push_back(std::make_unique<NyAnimals>());
+        animalThings = static_cast<NyAnimals*>(nycMovers.back().get());
+        nycMovers.push_back(std::make_unique<WindBlown>());
+        blown = static_cast<WindBlown*>(nycMovers.back().get());
+        blown->init(nyc, nycTops);
         for (auto& m : nycMovers) {
             std::vector<int> ids;
             for (NyModel& part : m->models) ids.push_back(nycRender.addModel(gfx, std::move(part.part)));
             nycMoverIds.push_back(std::move(ids));
+        }
+    }
+    auto startleAll = [&](const Vec3& p, float radius, float strength) {
+        wildlife.startle(p, radius, strength);
+        if (newYork) animals.alarm(p, radius);
+    };
+    // `-event kind[,which]` holds one here and now, and puts the player beside it.
+    if (int k = 0, which = 0; newYork && std::sscanf(flagText(L"-event").c_str(), "%d,%d", &k, &which) >= 1 && k >= 0 && k < kCityEventKinds) {
+        const float hour = hasFlag(L"-hour") ? flagValue(L"-hour", 12.0f) : 12.0f;
+        if (events.force((CityEventKind)k, hour, which)) {
+            const EventSite& s = events.site(events.today().front());
+            const Vec3 at = s.crowd.empty() ? s.at : s.crowd.front().at;
+            std::fprintf(stderr, "event %s at %s %.1f %.1f yaw %.2f, player %.1f %.1f\n", cityEventInfo(s.kind).name, s.name, s.at.x, s.at.z, s.yaw, at.x, at.z);
+            hero.setGroundHeight(at.y);
+            hero.teleport(at);
         }
     }
     // The solid boxes around a point, moved into the pool when it has gone far
@@ -2374,8 +2426,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!newYork || lengthXZ(at - poolAt) < 14.0f) return;
         poolAt = at;
         nyc.solidsNear(at, nyc.cfg.solidLoad, poolNear);
+        // The player's furniture before all else: it is what they stand among.
+        if (pages)
+            for (const NewYork::Solid& s : pages->solids())
+                if (length(s.center - at) < nyc.cfg.solidLoad) poolNear.insert(poolNear.begin(), s);
         const Vec3 nowhere(0.0f, -1000.0f, 0.0f);
-        for (int i = 0; i < poolSlots; ++i) {
+        for (int i = 0; i < poolSlots - kEventSlots; ++i) {          // the last are the events'
             const size_t k = (size_t)(poolBase + i);
             const bool have = i < (int)poolNear.size();
             const NewYork::Solid s = have ? poolNear[(size_t)i]
@@ -2392,6 +2448,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (o.center.y - o.half.y < 1.8f) nav.stampSolid(o.center, o.half, 0.40f);
     };
     refreshPool(spawnPos);
+    // The stalls, stages and lorries of an event come and go, so theirs are set every frame.
+    auto placeEventSolids = [&] {
+        const auto& all = events.scene().solids;
+        size_t next = 0;
+        for (int i = 0; i < kEventSlots; ++i) {
+            while (next < all.size() && lengthXZ(all[next].centre - hero.state().pos) > 60.0f) ++next;
+            const bool have = next < all.size();
+            const Vec3 c = have ? all[next].centre : Vec3(0, -1000, 0), h = have ? all[next].half : Vec3();
+            next += have;
+            const size_t k = (size_t)(poolBase + poolSlots - kEventSlots + i);
+            obstacles[k] = Obstacle{ c, h, false };
+            carBlocks[k] = SolidBox{ c, h };
+            world.boxes[k].mn = c - h; world.boxes[k].mx = c + h; world.boxes[k].surface = Surface::Wood;
+        }
+    };
     bool nycFirst = true;
     if (newYork) {
         cam.farPlane = nyc.cfg.farPlane;
@@ -2662,6 +2733,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (newYork) x.keep("shops", shops.save());
         if (newYork) x.keep("games", games.records.save());
         if (newYork) x.keep("story", story.save());
+        if (newYork) { x.keep("events", events.save()); x.keep("animals", animals.save()); }
+        if (pages) pages->keep(x);
     };
     auto mapShops = [&] {
         for (const NyPlace& p : nycDetail.places)
@@ -2672,6 +2745,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (shops.mapped()) mapShops();
     }
     if (const std::string* t = savedExtra.find("games"); t && newYork) games.records.load(*t);
+    if (const std::string* t = savedExtra.find("events"); t && newYork) events.load(*t);
+    if (const std::string* t = savedExtra.find("animals"); t && newYork) animals.load(*t);
+    if (pages) {
+        pages->init({ &shops, &jobs, &journal, &story, &games.records, &phone, &dash, &nyc, &nycDetail });
+        pages->load(savedExtra);
+        earOut.setExtra([](void* u, short* pcm, int n) {
+            auto* e = static_cast<decltype(earExtra)*>(u);
+            e->city->mixInto(pcm, n);
+            e->radio->mixInto(pcm, n);
+        }, &earExtra);
+    }
     if (newYork) {
         std::string storyError;
         if (const std::string* t = savedExtra.find("story")) story.load(*t, storyError);
@@ -2719,6 +2803,61 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (on) win.setMouseCaptured(false);
         else resumeCapture = true;
     };
+    float shopBreath = 0.0f;              // a second wind bought over a counter, or its price
+    // What the handset, the camera and the homes are told, and what they have done.
+    auto pagesFeed = [&](float step) {
+        CityPagesFeed f;
+        f.dt = step; f.clock = nycSeconds; f.hour = timeOfDay; f.newYork = newYork;
+        f.cash = fate.cash(); f.stars = wanted.stars(); f.health = heroHealth; f.fighting = quarrel > 0.0f || heroFall.active();
+        f.feet = hero.state().pos;
+        f.afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried() && fate.phase() == WastedPhase::Alive;
+        f.away = selecting || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen();
+        f.marker = bigMap.hasMarker(); if (f.marker) f.markerPos = bigMap.marker();
+        f.sky = (int)weather.kind(); f.rain = saturate(weather.rainRate() / 8.0f); f.snow = weather.snowCover();
+        f.degrees = weather.temperature(); f.wind = length(weather.windAt(cam.position()));
+        f.eye = cam.position(); f.eyeForward = cam.forward(); f.eyeRight = normalizeSafe(cross(Vec3(0, 1, 0), cam.forward()), Vec3(1, 0, 0));
+        f.fov = cam.fov();
+        f.floor = [&](const Vec3& p) { float y; return nycTops.below(p.x, p.z, p.y, y) ? std::max(y, 0.0f) : 0.0f; };
+        // A ball, near enough: rays through its middle and its edges, stopped a radius short.
+        f.trace = [&](const Vec3& a, const Vec3& b, float r) {
+            const float l = length(b - a);
+            if (l < 1e-5f) return 1.0f;
+            const Vec3 d = (b - a) / l, s = normalizeSafe(cross(std::fabs(d.y) < 0.9f ? Vec3(0, 1, 0) : Vec3(1, 0, 0), d), Vec3(1, 0, 0)), u = cross(d, s);
+            float free_ = l;
+            for (const Vec3& o : { Vec3(), s * r, s * -r, u * r, u * -r }) {
+                TraceHit h;
+                if (world.trace(a + o, b + o + d * r, 0, h)) free_ = std::min(free_, std::max(0.0f, h.t - r));
+            }
+            return free_ / l;
+        };
+        f.things = &photoThings;
+        return f;
+    };
+    auto pagesDone = [&] {
+        CityPagesOut& o = pagesOut;
+        if (o.cash) fate.setCash(std::max(0, fate.cash() + o.cash));
+        if (o.health != 0.0f) heroHealth = clampf(heroHealth + o.health, 1.0f, 100.0f);
+        shopBreath = clampf(shopBreath + o.breath, -1.0f, 1.0f);
+        if (o.hours > 0.0f) { timeOfDay = std::fmod(timeOfDay + o.hours, 24.0f); cam.snap(hero.state()); }
+        if (o.stars && o.stars >= wanted.stars() && !wanted.seen()) wanted.reset();
+        if (o.outfit != -2) shops.wear(o.outfit);
+        if (o.setMarker) bigMap.setMarker(o.marker);
+        if (o.openMap) showBigMap(true);
+        for (const std::string& s : o.say) journal.say(ToastKind::Info, L"", std::wstring(s.begin(), s.end()));
+        if (o.furnitureMoved) {
+            poolAt = Vec3(1e9f, 0, 1e9f);
+            refreshPool(hero.state().pos);
+            homeLamps.clear();
+            pages->lights(homeLamps);
+        }
+        if (o.mouseBack && !bigMap.isOpen()) takeMouse(false);
+        o.cash = o.stars = 0; o.health = o.breath = o.hours = 0.0f; o.outfit = -2;
+        o.setMarker = o.openMap = o.furnitureMoved = o.mouseBack = false;
+        o.say.clear();
+    };
+    PostSettings postBefore;
+    bool photoWas = false, pageView = false;
+    std::string pagesNote, radioNote;                       // the HUD keeps only the address
     // `-marker x,z` drops one at startup, for the same reason.
     {
         float mx = 0, mz = 0;
@@ -2785,7 +2924,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float pauseAt = hasFlag(L"-pause") ? std::max(flagValue(L"-pause", 1.0f), 0.01f) : -1.0f;   // with `-page n`
     bool  boardAt = hasFlag(L"-board");
     const NyPlace* placeHere = nullptr;
-    float shopBreath = 0.0f;              // a second wind bought over a counter, or its price
     bool  jobUse = false, jobNext = false;
     int   jobChoice = -1;
     float jobSpeedWas = 0.0f;
@@ -2822,7 +2960,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // nothing: speeds are worked out by dividing by this.
         const bool paused = menu.isOpen() && !online.active();
         const float menuDt = dt;
-        if (paused) dt = 1e-4f;
+        if (paused || (pages && pages->photo.isOpen() && !online.active())) dt = 1e-4f;
         stateGuard.begin(dt);
         quarrel = std::max(0.0f, quarrel - dt);
         healthWas = heroHealth;
@@ -2888,7 +3026,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // reflex to back out of it would quit the game.
         win.setMuted(false);
         const bool mapWasOpen = bigMap.isOpen();
-        const bool boardWasOpen = board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen();
+        const bool boardWasOpen = board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen() || pagesOpen();
         const bool menuOwned = menu.owns();
         if (menuOwned) {
             menu.moment.pos = carplay.driving() ? carplay.car().position() : hero.state().pos;
@@ -2963,7 +3101,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             takeMouse(true);
         }
         // A held button in the selector must never fire on the way back.
-        if (!selecting && resumeCapture && !menu.owns() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !bigMap.isOpen() && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
+        if (!selecting && resumeCapture && !menu.owns() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !pagesOpen() && !bigMap.isOpen() && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
             if (!devpanel.visible() && GetForegroundWindow() == win.hwnd())
                 win.setMouseCaptured(true);
             resumeCapture = false;
@@ -2977,7 +3115,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else showBigMap(true);
         }
         // The page owns the input from here to where the overlay is laid out.
-        const bool pageOpen = bigMap.isOpen() || menu.owns() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen() || menuOwned || boardWasOpen;
+        const bool pageOpen = bigMap.isOpen() || menu.owns() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen() || pagesOpen() || menuOwned || boardWasOpen;
         win.setMuted(pageOpen);
         if (win.keyPressed(VK_F5) || devBind.reloadShaders) {
             devBind.reloadShaders = false;
@@ -3239,9 +3377,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 boatAboard = boats[0].reach(hero.state().pos) ? 0 : 1;
                 games.stop();
                 fists.reset();
+            } else if (char line_[128]; onFoot && events.offer(line_, 128)) {
+                eventPress = true;
+                fists.reset();
+            } else if (onFoot && animals.offer(line_, 128)) {
+                animalPress = true;
+                fists.reset();
             } else if (onFoot && games.playing() == CityGame::None &&
                        games.start(hero.state().pos, cam.forward(), (uint32_t)(nycSeconds * 60.0) + 1u)) {
                 if (games.screen()) takeMouse(true);
+                fists.reset();
+            } else if (onFoot && pages && (!placeHere || pages->reach.page == HomePage::Caller) && pages->use(pagesFeed(dt), pagesOut)) {
+                if (pages->isOpen()) takeMouse(true);
                 fists.reset();
             } else if (onFoot && placeHere) {
                 if (placeHere->use == NyUse::Shop) {
@@ -3362,6 +3509,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else taxi.cancel();
             cabFor = -1;
         };
+        if (pagesOut.hailCab) {
+            pagesOut.hailCab = false;
+            if (!driving && !fate.locked() && (taxi.phase() == TaxiPhase::Idle || taxi.phase() == TaxiPhase::Refused)) hailCab((float)fate.cash());
+        }
         taxiCab.free = !taxi.hired();
         if (!driving && !fate.locked() && !carplay.entryActive()) {
             float pocket = (float)fate.cash();
@@ -3457,6 +3608,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 } else if (phone.phase() == PhonePhase::Call ||
                            phone.phase() == PhonePhase::Dialing) {
                     phone.hangup();
+                } else if (pages) {
+                    if (win.keyDown(VK_SHIFT)) {
+                        if (!carplay.driving()) pages->openPhoto(pagesFeed(dt));
+                    } else pages->handset.open();
+                    if (pages->isOpen()) takeMouse(true);
                 } else if (phone.phase() == PhonePhase::Idle && win.keyDown(VK_SHIFT)) {
                     phone.cycle(1);
                 } else {
@@ -3471,6 +3627,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             phone.phase() != PhonePhase::Call)
             phone.ring(0);
         phone.update(dt, wanted.stars());
+        if (pages) { pages->update(pagesFeed(dt), pagesOut); pagesDone(); }
         {
             Vec3 pin;
             if (phone.consumePin(pin)) {
@@ -3591,7 +3748,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const ThunderEvent& th = weather.thunder();
             Vec3 strike = cam.position() + th.direction * th.distance;
             strike.y = 0.0f;
-            wildlife.startle(strike, 80.0f + 160.0f * th.loudness,
+            startleAll(strike, 80.0f + 160.0f * th.loudness,
                              0.50f + 0.50f * th.loudness);
             earMix.clap(strike, th.loudness * settings.volume(Opt::VolumeWeather));
         }
@@ -3681,7 +3838,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         for (const BodyImpact& im : carplay.car().impacts()) {
             if (im.energy > 450.0f)
-                wildlife.startle(im.point, 16.0f + std::min(im.energy * 0.0035f, 36.0f), 0.65f);
+                startleAll(im.point, 16.0f + std::min(im.energy * 0.0035f, 36.0f), 0.65f);
             if (im.energy > 280.0f)
                 earMix.impact(im.point, im.energy);
         }
@@ -3754,7 +3911,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (newYork) service.senses(streetCars);
 
         trafficObstacles.clear();
-        if (newYork) service.obstacles(trafficObstacles);
+        if (newYork) {
+            service.obstacles(trafficObstacles);
+            for (const EventGate& g : events.gates()) {
+                if (lengthXZ(g.pos - cam.position()) > 260.0f) continue;
+                TrafficObstacle o;
+                o.pos = g.pos; o.radius = g.halfWidth; o.vehicle = true;
+                o.fwd = Vec3(g.fwd.z, 0, -g.fwd.x);
+                o.halfLength = g.halfWidth; o.halfWidth = 0.3f;
+                trafficObstacles.push_back(o);
+            }
+            animalSpots.clear();
+            animals.bodies(animalSpots);
+            for (const EventSpot& a : animalSpots) {
+                TrafficObstacle o;
+                o.pos = a.pos; o.radius = a.radius;
+                trafficObstacles.push_back(o);
+            }
+        }
         for (size_t i = 0; newYork && i < fleet.poses().size(); ++i) {
             const FleetPose& p = fleet.poses()[i];
             TrafficObstacle o;
@@ -3889,7 +4063,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // that hits the player's car goes through the same door a round does.
             for (const TrafficImpact& im : traffic.impacts()) {
                 if (im.energy > 700.0f)
-                    wildlife.startle(im.point, 14.0f + std::min(im.energy * 0.0025f, 28.0f), 0.55f);
+                    startleAll(im.point, 14.0f + std::min(im.energy * 0.0025f, 28.0f), 0.55f);
                 if (im.obstacleId == kCarObstacleId && im.soft) {
                     // A lean, not a crash: take the overlap the traffic car's
                     // rail could not, and stop the approach. The traffic car
@@ -4270,14 +4444,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gait = 0;
         }
         shops.update(dt, timeOfDay);
-        if (heroHealth > 0.0f) heroHealth = std::min(100.0f, heroHealth + shops.mending() * dt);
+        if (heroHealth > 0.0f) heroHealth = std::min(100.0f, heroHealth + (shops.mending() + (pages ? pages->mending : 0.0f)) * dt);
         shopBreath *= std::exp(-dt / 8.0f);
         {
             ThermalClothing worn;
             worn.clo += shops.clo();
             heroHeat.setClothing(worn);
         }
-        const float heroStrain = saturate((1.0f - saturate(heroHealth * 0.01f)) * shops.strainScale() - shopBreath);
+        const float heroStrain = saturate((1.0f - saturate(heroHealth * 0.01f)) * shops.strainScale() * (pages ? pages->homes.strainScale() : 1.0f) - shopBreath);
         heroWounds.update(dt);
         {
             const Vec3 airP = hero.state().pos + Vec3(0.0f, heroBody.comHeight(), 0.0f);
@@ -4663,7 +4837,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (std::fabs(dot(d, fwd)) > hz + b.radius) continue;
                     if (std::fabs(dot(d, right)) > hx + b.radius) continue;
                     wildlife.knockDown(i, pv.velocity(), b.bodyHeight());
-                    wildlife.startle(b.pos(), 14.0f, 0.85f);
+                    startleAll(b.pos(), 14.0f, 0.85f);
                 }
             }
         }
@@ -4863,7 +5037,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     const Footfall ff = makeFootfall(st.pos, st.surface,
                                                      st.strength, st.loudness);
                     if (footfallHeard(ff))
-                        wildlife.startle(ff.pos, ff.radius, ff.strength);
+                        startleAll(ff.pos, ff.radius, ff.strength);
                     MixStep ms;
                     ms.pos = st.pos; ms.surface = st.surface;
                     ms.strength = st.strength; ms.loudness = st.loudness * settings.volume(Opt::VolumeSteps);
@@ -4886,7 +5060,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                                  st.strength, st.loudness);
                 // A stroll does not empty a square of pigeons. A run does.
                 if (footfallHeard(ff, 0.32f))
-                    wildlife.startle(ff.pos, ff.radius * 0.65f, ff.strength * 0.70f);
+                    startleAll(ff.pos, ff.radius * 0.65f, ff.strength * 0.70f);
                 if (lengthXZ(st.pos - hero.state().pos) < 18.0f) {
                     MixStep ms;
                     ms.pos = st.pos; ms.surface = st.surface;
@@ -5135,7 +5309,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             case WeaponEventType::Fire:
                 // `value` is metres the shot carries. A suppressed pistol is
                 // a clap; a rifle empties a square of pigeons.
-                wildlife.startle(e.pos, std::max(e.value, 10.0f), 1.0f);
+                startleAll(e.pos, std::max(e.value, 10.0f), 1.0f);
                 earMix.gun(e.pos, std::max(e.value, 10.0f), settings.volume(Opt::VolumeGuns));
                 quarrel = 6.0f;
                 // `impulse` is the free recoil in joules. A share of that
@@ -5229,7 +5403,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 carplay.takeBlast(e.pos, energy, e.value);
                 loose.blast(e.pos, e.value, energy);
                 barriers.blast(e.pos, e.value, energy);
-                wildlife.startle(e.pos, std::max(e.value * 2.4f, 20.0f), 1.0f);
+                startleAll(e.pos, std::max(e.value * 2.4f, 20.0f), 1.0f);
                 wanted.report(Crime::Property, e.pos, nullptr, 0, 1.4f);
                 // Asphalt is not fuel. The blast pours a puddle, then asks
                 // whether that puddle (or the grass it landed on) takes.
@@ -5501,6 +5675,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.snap(camFollow);
         }
         cockpitActive = inCabin;
+        // A page that looks somewhere of its own: a home being furnished, the camera.
+        if (pagesOut.view && pagesOpen()) {
+            cam.setFixedView(pagesOut.eye, pagesOut.target, pagesOut.fovY);
+            cam.setRoll(pagesOut.roll);
+            pageView = true;
+        } else if (pageView) {
+            pageView = false;
+            cam.clearFixedView();
+            cam.snap(hero.state());
+        }
         cam.update(camFollow, camFrozen ? 0.0f : settings.mouseX(win.mouseDX(), aiming),
                    camFrozen ? 0.0f : settings.mouseY(win.mouseDY(), aiming),
                    camFrozen ? 0.0f : win.wheel(), dt);
@@ -5537,6 +5721,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 m.ear = cam.position(); m.forward = cam.forward();
                 m.inCabin = inCabin; m.volume = loud * 1.15f;
                 cityEar->update(m, traffic, fleet, service, crowd, weather, nycMovers, dt);
+            }
+            if (pages) {
+                CityPagesFeed f = pagesFeed(dt);
+                f.musicVolume = loud;
+                pages->sound(f, traffic, carplay.driving());
             }
             earOut.update(earMix);
         }
@@ -5729,6 +5918,53 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 folk.closed.clear();
                 if (games.playing() != CityGame::None) folk.closed.push_back({ hero.state().pos, 1.6f });
                 folk.update(ff, dt);
+                street.cap = settings.share(Opt::People, nyc.cfg.streetFolk);
+                street.closed.clear();
+                for (const EventPerson& p : events.scene().people) street.closed.push_back({ p.pos, 0.6f });
+                street.update(ff, dt);
+
+                // ---- what is on today, the animals, the wind
+                EventFeed ef;
+                ef.hour = timeOfDay; ef.seconds = nycSeconds; ef.eye = cam.position();
+                ef.player = hero.state().pos; ef.aim = cam.forward(); ef.afoot = ff.afoot;
+                ef.press = eventPress; ef.held = win.keyDown('F') && !carplay.driving();
+                ef.wind = weather.windAt(cam.position()); ef.rain = ff.rain;
+                events.update(ef, dt);
+                roads.setShut(events.closed());
+                placeEventSolids();
+                animalNear.clear();
+                for (const auto& p : street.people())
+                    if (p->away < 60.0f) animalNear.push_back({ p->pos, p->walks ? Vec3(std::sin(p->yaw), 0, std::cos(p->yaw)) * p->speed : Vec3(), 0.35f, false });
+                for (const VehicleSense& s : streetCars)
+                    if (lengthSq(s.pos - ef.eye) < sq(60.0f)) {
+                        animalNear.push_back({ s.pos, s.vel, s.halfLength, true });
+                        if (lengthSq(s.vel) > 4.0f && lengthSq(s.pos - ef.eye) < sq(40.0f)) blown->wake(s.pos, s.vel, s.halfWidth + 0.4f);
+                    }
+                AnimalFeed af;
+                af.seconds = nycSeconds; af.hour = timeOfDay; af.rain = ff.rain; af.eye = ef.eye;
+                af.player = ef.player;
+                af.playerVel = Vec3(std::sin(hero.state().yaw), 0, std::cos(hero.state().yaw)) * hero.state().speed;
+                af.afoot = ef.afoot; af.press = animalPress;
+                af.about = animalNear.data(); af.count = (int)animalNear.size();
+                animals.update(af, dt);
+                animals.show(*animalThings, af.eye);
+                eventPress = animalPress = false;
+                const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
+                eventsDraw.update(events.scene(), nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &animals.people());
+                blown->weather(ef.wind, ef.rain);
+                if (hero.state().speed > 3.0f) blown->wake(af.player, af.playerVel, 0.5f);
+                if (const int won = events.takeReward() + animals.takeReward()) fate.setCash(fate.cash() + won);
+                char told[160];
+                if (events.notice(told, 160) || animals.notice(told, 160)) {
+                    const std::string s = told;
+                    journal.say(ToastKind::Info, L"", std::wstring(s.begin(), s.end()));
+                }
+                cityEar->noise.clear();
+                for (const EventNoise& n : events.scene().noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
+                for (const EventNoise& n : animals.noise()) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id ^ 0x40000000u });
+                cityEar->also.clear();
+                for (const Folk* some : { &folk, &street })
+                    for (const auto& p : some->people()) if (p->away < 22.0f) cityEar->also.push_back(p->pos);
             }
             {
                 PlayScene scene;
@@ -5757,6 +5993,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             serviceLamps.clear();
             service.lights(cam.position(), lampDim, 6, serviceLamps);
             for (const PunctualLight& l : serviceLamps) gfx.addLight(l);
+            // An event's own: the eight nearest.
+            std::vector<const EventLight*> show;
+            for (const EventLight& l : events.scene().lights) if (lengthSq(l.pos - cam.position()) < sq(120.0f)) show.push_back(&l);
+            const size_t n = std::min<size_t>(show.size(), 8);
+            std::partial_sort(show.begin(), show.begin() + (ptrdiff_t)n, show.end(), [&](const EventLight* a, const EventLight* b) {
+                return lengthSq(a->pos - cam.position()) < lengthSq(b->pos - cam.position()); });
+            for (size_t i = 0; i < n; ++i) {
+                const EventLight& l = *show[i];
+                PunctualLight p;
+                p.position = l.pos; p.color = l.color; p.intensity = l.power; p.range = l.range;
+                if (l.outerDeg > 0.0f) { p.direction = l.dir; p.outerDeg = l.outerDeg; p.innerDeg = 0.5f * l.outerDeg; }
+                p.castsShadow = false;
+                gfx.addLight(p);
+            }
+            for (const CityLamp& l : homeLamps) {
+                if (lengthSq(l.pos - cam.position()) > sq(16.0f)) continue;
+                PunctualLight p;
+                p.position = l.pos; p.direction = Vec3(0, -1, 0); p.color = l.color;
+                p.intensity = l.intensity; p.range = l.range; p.outerDeg = l.outerDeg; p.innerDeg = 0.4f * l.outerDeg;
+                p.castsShadow = false;
+                gfx.addLight(p);
+            }
         }
 
         // ---- render --------------------------------------------------------
@@ -5821,6 +6079,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 standIns.draw(gfx, jobProps->people(), pedestrians, cp, shadowPass, shadow);
                 standIns.draw(gfx, storyProps->people(), pedestrians, cp, shadowPass, shadow);
                 folk.draw(gfx, pedestrians, FolkFrustum{ cp, cfw, cr, cu, tanHalf, aspect }, shadowPass, shadow);
+                street.draw(gfx, pedestrians, FolkFrustum{ cp, cfw, cr, cu, tanHalf, aspect }, shadowPass, shadow);
+                eventsDraw.draw(gfx, pedestrians, shadowPass, shadow);
             }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -6154,6 +6414,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // Rain / snow / hail / dust / splashes, simulated around the camera.
         weather.render(gfx, cam.position());
+        if (newYork) {
+            eventPuffs.clear();
+            eventsDraw.particles(events.scene(), eventPuffs);
+            for (const auto& p : blown->steam()) {
+                ParticleVertex v;
+                v.pos = p.pos; v.vel = p.vel * 0.03f; v.size = p.size; v.alpha = p.alpha; v.kind = 3.0f; v.rnd = p.rnd;
+                eventPuffs.push_back(v);
+            }
+            if (!eventPuffs.empty()) gfx.drawParticles(eventPuffs);
+        }
 
         // Tracers and impact marks are lines, so they share the debug renderer.
         gfx.lineClear();
@@ -6360,8 +6630,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 else if (newYork && !carplay.driving() && games.playing() == CityGame::None &&
                          CityRide::offer(nycSeconds, cs.pos, fleetLine, 128)) hf.note(fleetLine);
                 else if (newYork && !carplay.driving() && (boats[0].reach(cs.pos) || boats[1].reach(cs.pos))) hf.note("F  take the boat");
+                else if (newYork && !carplay.driving() && (events.offer(fleetLine, 128) || animals.offer(fleetLine, 128))) hf.note(fleetLine);
                 else if (newYork && !carplay.driving() && games.playing() == CityGame::None &&
                          games.offer(cs.pos, cam.forward(), fleetLine, 128)) hf.note(fleetLine);
+                else if (pages && !carplay.driving() && pages->reach.page != HomePage::None && (!placeHere || pages->reach.page == HomePage::Caller))
+                    hf.note((pagesNote = "F  " + pages->reach.text).c_str());
                 else if (placeHere) {
                     const char* what = placeHere->use == NyUse::Shop ? "F  %s: buy" : placeHere->use == NyUse::Work ? "F  %s: work"
                                      : placeHere->use == NyUse::Lift ? "F  lift: %s" : "%s";
@@ -6379,7 +6652,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (newYork && (taxi.hired() || taxi.phase() == TaxiPhase::Refused)) hf.note(taxi.prompt());
                 if (beats.live() && (!newYork || beats.scene().resolved || beats.scene().witnessed ||
                                      lengthXZ(beats.scene().a - cs.pos) < 16.0f)) hf.note(beats.prompt());
-                if (carplay.driving() && dash.cabin() > 0.15f) hf.note(dash.prompt());
+                if (carplay.driving() && dash.cabin() > 0.15f) {
+                    if (pages && dash.station() >= 0) {
+                        const CityRadioNow& on = pages->radio.now();
+                        std::string line = std::string(CityRadio::name(dash.station())) + "   ";
+                        line += on.kind == CityRadioTalk::Music ? on.title + (on.by.empty() ? "" : " - " + on.by) : on.line.empty() ? on.title : on.line;
+                        radioNote = line;
+                        hf.note(radioNote.c_str());
+                    } else hf.note(dash.prompt());
+                }
                 if (phone.phase() != PhonePhase::Closed) hf.note(phone.prompt());
                 char bayLine[96];
                 if (garage.near() || garage.phase() != GaragePhase::Idle) {
@@ -6389,7 +6670,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 settings.applyHud(hf);
                 hud.update(hf);
-                if (!cleanView && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !menu.visible()) hud.paint(devui);
+                if (!cleanView && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !pagesOpen() && !menu.visible()) hud.paint(devui);
                 if (online.active()) {
                     const float aspectHud =
                         (float)win.width() / (float)std::max(1, win.height());
@@ -6455,7 +6736,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 devBind.trafficWrecks  = traffic.wrecks();
             }
             devpanel.build(devui, devBind);
-            if (showMinimap && settings.on(Opt::Minimap) && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !menu.visible()) {
+            if (showMinimap && settings.on(Opt::Minimap) && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !pagesOpen() && !menu.visible()) {
                 // Faster means looking further ahead.
                 const float wantRange = !newYork ? 90.0f : carplay.driving()
                     ? clampf(120.0f + 1.6f * carplay.car().speedKmh(), 120.0f, 280.0f) : 105.0f;
@@ -6495,7 +6776,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             pf.busted = wanted.busted(); pf.wasted = fate.wasting();
             pf.fighting = quarrel > 0.0f || heroFall.active();
             pf.talking = talk.talking();
-            pf.away = selecting || pageOpen || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen() || camViews.size() > 0;
+            pf.away = selecting || pageOpen || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyPage.isOpen() || pagesOpen() || camViews.size() > 0;
             pf.armed = !unarmed && gun.valid();
             pf.emptyGun = pf.armed && gun.roundsReady() <= 0;
             pf.indoors = interiors.indoors();
@@ -6598,7 +6879,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     }
                 }
                 const float W = (float)win.width(), H = (float)win.height();
-                if (storyPage.isOpen()) {
+                if (pagesOpen()) {
+                    win.setMuted(false);
+                    const bool photoOpen = pages->photo.isOpen();
+                    if (photoOpen && !photoWas) postBefore = gfx.post();
+                    if (photoOpen) {
+                        photoThings.clear();
+                        for (const NyLabel& l : nyc.labels()) photoThings.push_back(photoLandmark(l.text, l.pos));
+                        photoThings.push_back({ PhotoKind::Person, "you", cs.pos + Vec3(0, 0.9f, 0), Vec3(0.3f, 0.9f, 0.3f), "you" });
+                        for (const Folk* some : { &folk, &street })
+                            for (const auto& p : some->people())
+                                if (p->away < 60.0f) photoThings.push_back({ PhotoKind::Person, "somebody", p->pos + Vec3(0, 0.9f, 0), Vec3(0.3f, 0.9f, 0.3f), p->walks ? "walking" : folkActName(p->act) });
+                        for (int i = 0; i < traffic.count(); ++i)
+                            if (lengthSq(traffic.car(i).pos - cam.position()) < sq(90.0f)) photoThings.push_back({ PhotoKind::Vehicle, "car", traffic.car(i).pos + Vec3(0, 0.7f, 0), Vec3(1.2f, 0.7f, 1.2f), "" });
+                    }
+                    pages->frame(devui, win, uin, pagesFeed(photoOpen ? menuDt : dt), pagesOut, W, H);
+                    if (pages->photo.isOpen()) {
+                        pages->photo.look().apply(gfx.post());
+                        if (pages->photo.hour() >= 0.0f) timeOfDay = pages->photo.hour();
+                    } else if (photoOpen) gfx.post() = postBefore;
+                    photoWas = pages->photo.isOpen();
+                    pagesDone();
+                    win.setMuted(true);
+                } else if (storyPage.isOpen()) {
                     win.setMuted(false);
                     StoryScreenInput si;
                     si.ui = uin;
@@ -6683,6 +6986,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (screen && !games.screen()) takeMouse(false);
                     if (screen) win.setMuted(true);
                 } else if (!cleanView && !selecting && !bigMap.isOpen() && !menu.visible()) {
+                    if (pages) { pages->frame(devui, win, uin, pagesFeed(dt), pagesOut, W, H); pagesDone(); }
                     const float top = 18.0f * devui.scale() + 2.6f * devui.lineHeight();
                     board.play(devui, jobs, W, H, top, dt, !pageOpen && win.keyPressed(VK_RETURN));
                     StoryScreenInput si;
@@ -6693,7 +6997,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (storyPage.isOpen()) takeMouse(true);                // a paper is held up
                 }
             }
-            if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !menu.visible())
+            if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !pagesOpen() && !menu.visible())
                 drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints,
                             newYork && (jobs.state().running() || !story.state().objective.empty()));
             if (menu.visible()) menu.draw(devui, (float)win.width(), (float)win.height());
@@ -6701,6 +7005,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
 
         gfx.present(vsync, menuDt);
+        if (!pagesOut.picture.empty()) {
+            const std::string& name = pagesOut.picture;
+            gfx.saveScreenshot(std::wstring(name.begin(), name.end()).c_str());
+            pagesOut.picture.clear();
+        }
         if (const float want = uiScale(); byHand && std::fabs(want - uiScaleNow) > 0.01f) {     // other letters
             uiScaleNow = want;
             devui.shutdown();

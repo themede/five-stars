@@ -267,7 +267,7 @@ void Plan::build(const NewYork& city, const RoadNet& net) {
             if (!N.signalled || L.lanes[inDir] <= 0) continue;
             const LaneRef kerb{ li, inDir, L.lanes[inDir] - 1 };
             const float s = net.laneLength(kerb);
-            about(net.lanePoint(kerb, s) + net.laneRightAt(kerb, s) * (L.laneWidth * 0.85f), 0.25f, 0.25f, 0, 4.3f, Old);
+            about(net.lanePoint(kerb, s) + net.laneRightAt(kerb, s) * (L.laneWidth * 0.85f + 0.5f * L.parking), 0.25f, 0.25f, 0, 4.3f, Old);
         }
     }
 }

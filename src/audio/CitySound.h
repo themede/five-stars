@@ -63,6 +63,7 @@ struct CityFeed {
     const CityBoat*  boats = nullptr;  int boatCount = 0;
     const CitySiren* sirens = nullptr; int sirenCount = 0;
     const Vec3*      people = nullptr; int peopleCount = 0;
+    const struct CityNoise* noise = nullptr; int noiseCount = 0;       // what is going on in the streets today
 };
 
 // How much of each kind of life there is at an hour, 0..1.
@@ -80,6 +81,8 @@ struct CityPlace {
     CityWhen when = CityWhen::Always;
     float    on = 0.0f, off = 0.0f;            // seconds it goes on and rests; 0: no rests
 };
+// A voice of something that comes and goes: a band, a crowd, a dog. The id is its own for as long as it lasts.
+struct CityNoise { CityVoiceKind kind = CityVoiceKind::Murmur; int variant = 0; Vec3 pos; float gain = 1.0f; uint32_t id = 0; };
 // From the layout: sites, yards, the park, the shore, the bridge, grates, shop lots.
 void cityPlaces(const NewYork& city, std::vector<CityPlace>& out);
 

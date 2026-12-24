@@ -96,7 +96,7 @@ void ServiceRoads::findStubs(const ServiceManners& m, std::vector<uint8_t>& stub
 float ServiceRoads::sideOf(const RoadNet& net, int way, const ServiceManners& m) {
     const RoadLink& L = net.link(way / 2);
     if (m.inner && L.lanes[way & 1] > 1) return -L.laneWidth;
-    return std::min(m.side, 0.5f * L.laneWidth - m.wide - 0.07f);
+    return std::min(m.side, L.toSide() - m.wide - 0.07f);
 }
 
 bool ServiceRoads::find(const ServiceManners& m, int from, float s0, int to, float s1, std::vector<int>& ways) {
@@ -292,8 +292,8 @@ bool ServiceRider::drive(const CityMap& map, const ServiceRoads& roads, const st
         const bool last = i + 1 == ways.size();
         const float till = last ? m_end : m_cross[i].in;
         float main = ServiceRoads::sideOf(net, ways[i], m), leave = main;
-        if (between) main = leave = L.fast() ? 0.0f : lanes > 1 ? -0.63f * L.laneWidth : -1.3f;
-        if (last) leave = kerb == 0.0f ? main : std::min(kerb, 0.5f * L.laneWidth - m.wide - 0.05f);
+        if (between) main = leave = L.fast() ? 0.0f : lanes > 1 ? -0.63f * L.laneWidth : -1.3f - 0.4f * L.parking;
+        if (last) leave = kerb == 0.0f ? main : std::min(kerb, L.toSide() - m.wide - 0.05f);
         else if (!L.fast() && !between && lanes > 1 && m.top > 5.5f) {
             if (m_cross[i].turn < 0) leave = -L.laneWidth;                               // to the left from the left
         } else if (m.inner && L.fast() && net.link(ways[i + 1] / 2).cls == RoadClass::Ramp) leave = 0.0f;
@@ -322,9 +322,9 @@ bool ServiceRider::drive(const CityMap& map, const ServiceRoads& roads, const st
         const RoadLink& X = net.link(ways[i + 1] / 2);
         float enter = now;
         const bool wasInner = now < -0.6f * L.laneWidth;
-        if (between) enter = X.fast() ? 0.0f : X.lanes[ways[i + 1] & 1] > 1 ? -0.63f * X.laneWidth : -1.3f;
+        if (between) enter = X.fast() ? 0.0f : X.lanes[ways[i + 1] & 1] > 1 ? -0.63f * X.laneWidth : -1.3f - 0.4f * X.parking;
         else if (X.fast() != L.fast()) enter = 0.0f;
-        else if (X.lanes[ways[i + 1] & 1] < 2 || !wasInner) enter = std::min(std::max(now, 0.0f), 0.5f * X.laneWidth - m.wide - 0.07f);
+        else if (X.lanes[ways[i + 1] & 1] < 2 || !wasInner) enter = std::min(std::max(now, 0.0f), X.toSide() - m.wide - 0.07f);
         else enter = -X.laneWidth;
         if (std::fabs(enter - now) > 0.02f) set(m_cross[i].in, m_cross[i].out, now, enter);
         if (m_cross[i].turn < 0 && wasInner && m.half > 2.4f) {

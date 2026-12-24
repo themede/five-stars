@@ -21,6 +21,10 @@ struct FolkWay {
     std::vector<FolkNode> at;                                       // half a metre apart
     float long_ = 0.0f;
     bool  level = true;                                             // no step anywhere on it
+    bool  ring = false;                                             // the last node is the first again
+    // Over a road, from `a` to `b` metres along, when the light says so.
+    struct Gate { float a, b; int crossing; };
+    std::vector<Gate> gates;
     // The place `s` metres along it, the way it runs there, the room beside it.
     FolkNode spot(float s, Vec3* dir = nullptr) const;
 };

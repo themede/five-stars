@@ -14,6 +14,7 @@ FolkNode FolkWay::spot(float s, Vec3* dir) const {
     FolkNode o;
     if (at.empty()) return o;
     if (at.size() == 1) return at[0];
+    if (ring) s -= long_ * std::floor(s / long_);
     const float step = long_ / (float)(at.size() - 1), u = clampf(s / std::max(step, 1e-4f), 0.0f, (float)(at.size() - 1) - 1e-3f);
     const size_t i = (size_t)u;
     const float f = u - (float)i;

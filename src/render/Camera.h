@@ -64,7 +64,8 @@ public:
     void setFixedView(const Vec3& eye, const Vec3& target, float fovRad) {
         m_fixedOn = true; m_fixedEye = eye; m_fixedTarget = target; m_fixedFov = fovRad;
     }
-    void clearFixedView() { m_fixedOn = false; }
+    void clearFixedView() { m_fixedOn = false; m_roll = 0.0f; }
+    void setRoll(float rad) { m_roll = rad; }        // of a fixed view: a camera held askew
     bool fixedView() const { return m_fixedOn; }
 
     Mat4 view() const;
@@ -134,7 +135,7 @@ private:
     void*   m_traceUser = nullptr;
     bool  m_fixedOn = false;
     Vec3  m_fixedEye, m_fixedTarget;
-    float m_fixedFov = 0.0f;
+    float m_fixedFov = 0.0f, m_roll = 0.0f;
     void applyFixedView();
 };
 

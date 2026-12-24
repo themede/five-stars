@@ -70,6 +70,7 @@ void CitySoundFeed::update(const Moment& m, const Traffic& traffic, const CityFl
         }
     }
     for (int i = 0; i < crowd.count(); ++i) m_people.push_back(crowd.actor(i).pos());
+    m_people.insert(m_people.end(), also.begin(), also.end());
 
     CityFeed f;
     f.ear = m.ear; f.fwd = m.forward;
@@ -86,6 +87,7 @@ void CitySoundFeed::update(const Moment& m, const Traffic& traffic, const CityFl
     f.cars = m_cars.data();     f.carCount = (int)m_cars.size();
     f.boats = m_boats.data();   f.boatCount = (int)m_boats.size();
     f.people = m_people.data(); f.peopleCount = (int)m_people.size();
+    f.noise = noise.data(); f.noiseCount = (int)noise.size();
     sound.volume = m.volume;
     sound.update(f, dt);
 }

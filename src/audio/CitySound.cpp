@@ -13,7 +13,7 @@ constexpr float kFaint = 0.003f;              // under this nobody would know
 // How many of each group may sound together, in the order of CityGroup.
 constexpr int kMostOf[(int)CityGroup::Count] = { 6, 10, 4, 2, 4, 2, 4, 3, 3, 3, 2, 1, 3 };
 
-enum Tag : uint64_t { TagTrain = 1, TagCar, TagBoat, TagSiren, TagPlace, TagPeople, TagBed, TagPass, TagEvent };
+enum Tag : uint64_t { TagTrain = 1, TagCar, TagBoat, TagSiren, TagPlace, TagPeople, TagBed, TagPass, TagEvent, TagNoise };
 uint64_t keyOf(Tag t, int part, uint32_t id) { return ((uint64_t)t << 48) | ((uint64_t)(uint32_t)part << 32) | id; }
 
 Vec3 nearestOn(const Vec3& a, const Vec3& b, const Vec3& p) {
@@ -349,6 +349,18 @@ void CitySound::gatherPlaces(const CityFeed& f) {
             c->seed = p.seed;
             c->room = m_placeRoom[i];
             c->drive.effort = up;
+            c->drive.wet = f.wet;
+            c->drive.speed = f.wind;
+        }
+    }
+    for (int i = 0; i < f.noiseCount; ++i) {
+        const CityNoise& n = f.noise[i];
+        const float reach = cityVoiceInfo(n.kind).reach;
+        if (n.gain < 0.02f || lengthSq(n.pos - f.ear) > reach * reach) continue;
+        if (Cand* c = add(keyOf(TagNoise, 0, n.id), n.kind, n.variant, n.pos, Vec3(), n.gain, 0.9f)) {
+            c->seed = n.id;
+            c->room = m_earRoom;
+            c->drive.effort = saturate(n.gain);
             c->drive.wet = f.wet;
             c->drive.speed = f.wind;
         }

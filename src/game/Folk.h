@@ -18,6 +18,7 @@
 //                   folk.draw(...)             // in every pass the crowd is drawn in
 // =============================================================================
 #pragma once
+#include <cmath>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -27,6 +28,7 @@
 
 namespace pm {
 
+class RoadNet;
 class Soldier;
 class Renderer;
 
@@ -64,6 +66,7 @@ public:
         int       path = -1;
         FolkCarry carry = FolkCarry::Free;
         FolkFeet  feet;
+        float     lane = 0.0f;         // on a pavement: 0 at its left edge .. 1 at the right
         float     s = 0.0f, side = 0.0f, dir = 1.0f, speed = 0.0f, pace = 1.1f, wait = 0.0f, stuck = 0.0f;
         bool      barred = false;
         // in a train
@@ -77,8 +80,12 @@ public:
     struct Keep { Vec3 at; float radius; };
     std::vector<Keep> closed;
     float reach = 72.0f;               // nobody is further
+    float farOff = 46.0f;              // somebody who appears this far off is not noticed
 
     void survey(const NewYork& city, const NyDetail& detail, const StandTops& tops, uint32_t seed = 0xF01Cu);
+    // The pavements instead, with a crowd of their own. They wait for the lights and
+    // tell the drivers when they are on a crossing.
+    void surveyStreets(const NewYork& city, const StandTops& tops, WalkNet& walk, const RoadNet& roads, uint32_t seed = 0x57EEu);
     void init(const HumanRig& mesh);
     std::unique_ptr<NyMover> makeProps();      // call once; keep it as long as the folk
 
@@ -116,6 +123,19 @@ private:
     void ride(Person& p, double seconds) const;
     void pose(Person& p, const FolkFeed& f);
     static const std::vector<Seat>& seats();
+
+    bool  mayCross(int crossing, float metres) const;
+    // Everybody by the four metre square they are in; the squares repeat every 256 m.
+    static int  cellOf(float x, float z) { return ((int)std::floor(x * 0.25f) & 63) * 64 + ((int)std::floor(z * 0.25f) & 63); }
+    template <class F> void nearTo(const Vec3& p, F f) const {
+        for (int i = -1; i <= 1; ++i) for (int k = -1; k <= 1; ++k)
+            for (int n : m_cells[(size_t)cellOf(p.x + 4.0f * (float)i, p.z + 4.0f * (float)k)]) f(*m_people[(size_t)n]);
+    }
+    void sortCells();
+    std::vector<std::vector<int>> m_cells;
+    std::vector<int> m_used;
+    WalkNet* m_walk = nullptr;
+    const RoadNet* m_roads = nullptr;
 
     FolkPlan m_plan;
     const StandTops* m_tops = nullptr;

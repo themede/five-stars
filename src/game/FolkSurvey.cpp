@@ -478,6 +478,7 @@ private:
 void hallsOf(const NewYork& city, const NyDetail& d, const std::vector<FolkBusker>& buskers, std::vector<FolkRoom>& out) {
     auto hours = [](FolkRoom& r, float a, float b) { r.from = a; r.to = b; };
     for (const NyRoom& r : d.rooms) {
+        if (r.home) continue;
         FolkRoom o;
         o.lo = r.lo; o.hi = r.hi; o.floor = r.lo.y + 0.02f; o.name = r.name; o.kind = folkHallOf(r.name);
         if (o.kind == FolkHall::None) continue;

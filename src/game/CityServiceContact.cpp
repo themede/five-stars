@@ -377,7 +377,7 @@ void CityService::yield(Traffic& traffic, float dt) const {
             const float ahead = dot(rel, f), side = std::fabs(rel.x * f.z - rel.z * f.x), same = dot(c.forward(), f);
             const bool meets = std::fabs(same) > 0.8f && side < 9.0f && ahead > -8.0f && ahead < 75.0f;
             if (meets && !L.fast()) {
-                const float room = 0.5f * L.laneWidth - c.halfWidth;
+                const float room = L.toSide() - c.halfWidth;
                 const bool kerb = c.lane.index == L.lanes[c.lane.dir] - 1;
                 if (same > 0.0f) {
                     want = L.lanes[c.lane.dir] < 2 ? room - 0.1f : kerb ? room - 0.2f : -(room - 0.05f);

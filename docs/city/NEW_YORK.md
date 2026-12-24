@@ -272,3 +272,25 @@ begin with a traffic car half way through a left turn, which cannot back out.
 
 Open: bullets pass through buses and these vehicles; riders do not fall when shot; the wanted
 system does not call patrol cars yet (`service.call`).
+
+### Streets full of people (2026-12-24, late)
+
+| Piece | Where | What |
+|---|---|---|
+| Pavement crowd | `src/game/FolkStreets.cpp`, `Folk::surveyStreets` | about 300 people round the viewer by day, 30 to 75 at half past three; they wait at the lights; 0.19 ms a frame |
+| Parked cars | `src/world/NyParking*`, `RoadLink::parking` | both kerbs of the narrow streets; the lanes lie closer to the middle there; not to be driven yet |
+| Traffic | `Roads.cpp spotNear`, `cfg.traffic` | up to 260 cars, avenues get 2.8 times their share by length |
+| Civic buildings | `src/world/NyCivic*` | precinct, hospital, theatre, cinema, hotel, jazz club, fire house, bank, baths, school, post office, television studio |
+| Homes | `src/world/NyHomes*`, `src/game/Homes*` | eight to buy, furnish and sleep in |
+| Handset, camera, radio | `src/game/PhoneApps*`, `PhotoMode*`, `src/audio/CityRadio*`, joined by `src/game/CityPages*` | Z the handset, Shift+Z the camera; seven stations with their own music and talk |
+| Events | `src/game/CityEvents*`, `src/world/NyEventThings*` | sixteen kinds at 51 places on a calendar; roads really close (`RoadNet::setShut`); `-event kind[,place]` holds one at once |
+| Animals, wind | `src/game/CityAnimals*`, `src/world/NyAnimals*` | pigeons, gulls, dogs with owners, cats, rats, squirrels; litter, flags, washing, steam |
+
+Tests: folk_streets, folk_town, ny_pool, ny_drive, ny_civic, ny_homes, homes_game, phone_apps,
+photo_mode, city_radio, city_events*, city_animals* all end at 0 failed; traffic_flow passes in
+the old and the new tree. `city_service` still has 2 failures since the streets have parked cars:
+15 waits of over a minute in 160 minutes (6 allowed), and a siren only 1.250 times as fast as
+the same vehicle without (more than 1.25 asked).
+
+Frame: 6.0 ms on average, 7.4 at the 95th percentile, 9.2 at worst (700 frames, 1440x810
+window, card free), before the events and animals were joined in.

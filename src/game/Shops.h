@@ -127,6 +127,7 @@ public:
     // ---- what the player has of it all ------------------------------------
     int   have(int id) const;
     int   outfit() const { return m_outfit; }        // -1: what he came in
+    void  wear(int o) { m_outfit = o; }              // out of a wardrobe
     int   hair() const { return m_hair; }
     float clo() const;                               // on top of the street clothes
     bool  mapped() const { return m_map; }

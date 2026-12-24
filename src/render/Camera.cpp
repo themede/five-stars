@@ -191,7 +191,7 @@ void ThirdPersonCamera::applyFixedView() {
     m_fwd = normalizeSafe(m_fixedTarget - m_fixedEye, Vec3(0, 0, 1));
     m_right = normalizeSafe(cross(Vec3(0, 1, 0), m_fwd), Vec3(1, 0, 0));
     m_up = cross(m_fwd, m_right);
-    if (m_fixedFov > 0.0f) m_fov = clampf(m_fixedFov, kFovMin, kFovMax);
+    if (m_fixedFov > 0.0f) m_fov = clampf(m_fixedFov, 0.11f, kFovMax);      // down to a 200 mm lens
     m_occlude = 1.0f;                              // near plane 8 cm
     m_focus.reset(m_fixedTarget);                  // focusDistance() = the target, for the DOF
 }
@@ -212,7 +212,12 @@ void ThirdPersonCamera::snap(const CharacterState& cs) {
 }
 
 Mat4 ThirdPersonCamera::view() const {
-    return matLookAtLH(m_pos, m_pos + m_fwd, Vec3(0, 1, 0));
+    Vec3 up(0, 1, 0);
+    if (m_fixedOn && m_roll != 0.0f) {
+        const Vec3 r = normalizeSafe(cross(up, m_fwd), Vec3(1, 0, 0));
+        up = cross(m_fwd, r) * std::cos(m_roll) - r * std::sin(m_roll);
+    }
+    return matLookAtLH(m_pos, m_pos + m_fwd, up);
 }
 
 Mat4 ThirdPersonCamera::proj(float aspect) const {

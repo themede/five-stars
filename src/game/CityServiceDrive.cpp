@@ -279,7 +279,7 @@ void CityService::goRound(ServiceUnit& u, const ServiceSeen& o, float gap) {
     const float now = u.ride.offAt(front);
     float off = 0.0f;
     const bool two = L.lanes[way & 1] > 1;
-    const float edge = 0.5f * L.laneWidth - u.how.wide;
+    const float edge = L.toSide() - u.how.wide;
     const float beside = mid - rs - u.how.wide - 0.38f;             // just past its left side
     if (beside > (two ? -L.laneWidth - edge : -edge - (u.siren ? 2.0f : 0.15f)) && (wagon::twoWheeler(u.kind) || u.siren)) off = beside;
     else if (two && now > -0.5f * L.laneWidth) off = -L.laneWidth;
@@ -472,7 +472,7 @@ void CityService::drive(ServiceUnit& u, float dt) {
         const bool junction = u.inside >= 0 || (r.next < (int)r.crosses().size() && r.crosses()[(size_t)r.next].in - front < 26.0f);
         if (u.aside <= 0.0f && front + 11.0f < r.end() && !junction && way >= 0 && !m_net->link(way / 2).fast()) {
             const RoadLink& L = m_net->link(way / 2);
-            const float now = r.offAt(front), lane = now < -0.5f * L.laneWidth ? -L.laneWidth : 0.0f, most_ = 0.5f * L.laneWidth - u.how.wide - 0.08f;
+            const float now = r.offAt(front), lane = now < -0.5f * L.laneWidth ? -L.laneWidth : 0.0f, most_ = L.toSide() - u.how.wide - 0.08f;
             r.detour(front + 0.5f, front + 30.0f, lane + (lane < 0.0f ? -most_ : most_), 9.0f, front + 40.0f < r.end());
             u.aside = 6.0f;
         }

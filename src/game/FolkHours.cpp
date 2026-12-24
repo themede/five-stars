@@ -83,6 +83,10 @@ float folkCrowd(const FolkRoom& r, FolkJob job, float hour, float rain) {
     case FolkHall::Lounge:   f = 0.22f + 0.50f * std::max(about(h, 15.0f, 3.5f), about(h, 20.5f, 2.0f)); break;
     case FolkHall::Park:     f = dry * between(h, 6.5f, 21.5f) * (0.20f + 0.55f * std::max(about(h, 15.5f, 4.5f), 0.7f * about(h, 12.7f, 1.4f))); break;
     case FolkHall::Plaza:    f = (0.25f + 0.75f * dry) * between(h, 7.0f, 23.0f) * (0.16f + 0.50f * std::max({ about(h, 12.8f, 1.8f), about(h, 17.8f, 2.0f), 0.6f * about(h, 8.6f, 1.2f) })); break;
+    case FolkHall::Street:
+        f = 0.10f + awake(h) * (0.38f + 0.52f * std::max({ commute(h), about(h, 12.9f, 2.0f), 0.85f * about(h, 20.0f, 3.5f), 0.7f * about(h, 15.5f, 3.0f) }));
+        f *= 0.5f + 0.5f * dry;
+        break;
     case FolkHall::Shop:
         switch (r.shop) {
         case ShopKind::Diner: case ShopKind::Pizza:   f = 0.12f + 0.75f * meals; break;

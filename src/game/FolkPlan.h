@@ -15,8 +15,9 @@
 namespace pm {
 
 struct NyDetail;
+class WalkNet;
 
-enum class FolkHall : uint8_t { None = 0, Subway, Tickets, Elevated, Terminal, Lobby, Library, Museum, Church, Court, Market, Eatery, Bar, Shop, Gym, Office, Lounge, Park, Plaza, Count };
+enum class FolkHall : uint8_t { None = 0, Subway, Tickets, Elevated, Terminal, Lobby, Library, Museum, Church, Court, Market, Eatery, Bar, Shop, Gym, Office, Lounge, Park, Plaza, Street, Count };
 enum class FolkJob : uint8_t { Sit = 0, Work, Browse, Look, Stand, Wait, Talk, Busk, Listen, Sport, Pray, Count };
 
 struct FolkSpot {
@@ -60,6 +61,8 @@ struct FolkPlan {
     // After the district is whole and before its parts are handed to the renderer,
     // which empties them.
     void survey(const NewYork& city, const NyDetail& detail, const StandTops& tops, uint32_t seed = 0xF01Cu);
+    // The pavements instead (FolkStreets.cpp).
+    void surveyStreets(const NewYork& city, const StandTops& tops, const WalkNet& walk, uint32_t seed = 0x57EEu);
 };
 
 // How full a hall is at an hour, 0..1: of its places to stand, sit or walk.

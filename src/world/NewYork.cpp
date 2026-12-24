@@ -151,6 +151,7 @@ static void layKings(RoadNet& net, int rock, int nameBridge, int nameRamp, int n
     for (int k = 0; k < kStreets; ++k) nameSt[k] = net.addName(kings::streetName(k));
     auto street = [&](int a, int b, bool wide, int name, RoadClass cls, float lane) {
         const int id = wide ? net.addLink(a, b, 2, 2, lane, 13.0f) : net.addLink(a, b, 1, 1, 4.6f, 9.5f);
+        if (!wide) net.setParking(id, 2.05f);
         net.setName(id, name);
         net.setClass(id, cls);
         return id;
@@ -213,6 +214,8 @@ void NewYork::layRoads(RoadNet& net) {
     auto street = [&](int a, int b, bool wide, int name, RoadClass cls) {
         const int id = wide ? net.addLink(a, b, 2, 2, cls == RoadClass::Avenue ? 3.6f : 3.5f, 13.5f)
                             : net.addLink(a, b, 1, 1, 4.6f, 10.0f);
+        // Cars stand along the kerbs, but for the streets with a cycle lane there.
+        if (!wide && (int)std::lround((net.node(a).pos.z + 960.0f) / 80.0f) % 5 != 2) net.setParking(id, 2.05f);
         net.setName(id, name);
         net.setClass(id, cls);
         return id;

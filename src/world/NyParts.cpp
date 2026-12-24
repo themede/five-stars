@@ -8,6 +8,9 @@
 #include "NyLandmarksB.h"
 #include "NyPark.h"
 #include "NyRoofs.h"
+#include "NyCivic.h"
+#include "NyHomes.h"
+#include "NyParking.h"
 #include "NyShops.h"
 #include "NyStreet.h"
 #include "NySubway.h"
@@ -25,7 +28,10 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out) {
     buildNyPark(city, net, out);
     buildKings(city, net, out);
     buildNyPlay(city, net, out);
-    buildNyShops(city, net, out);        // last: doors keep clear of what already stands
+    buildNyCivic(city, net, out);
+    buildNyShops(city, net, out);        // after the rest: doors keep clear of what already stands
+    buildNyHomes(out);
+    buildNyParking(city, net, out);
     // A lift with no light of its own is a black box at night.
     for (const NyPlace& p : out.places) {
         if (p.use != NyUse::Lift) continue;
@@ -45,6 +51,7 @@ std::vector<std::unique_ptr<NyMover>> makeNyMovers() {
     all.push_back(makeNyHarbour());
     all.push_back(makeNyPark());
     all.push_back(makeKings());
+    all.push_back(makeNyCivic());
     return all;
 }
 }

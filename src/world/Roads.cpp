@@ -231,7 +231,7 @@ void RoadNet::finish(uint32_t seed) {
             if (L.lanes[inDir] <= 0) continue;
             LaneRef kerb{ li, inDir, L.lanes[inDir] - 1 };
             const Vec3 at = lanePoint(kerb, laneLength(kerb));
-            m_heads.push_back({ at + laneRightAt(kerb, laneLength(kerb)) * (L.laneWidth * 0.85f), n, li });
+            m_heads.push_back({ at + laneRightAt(kerb, laneLength(kerb)) * (L.laneWidth * 0.85f + 0.5f * L.parking), n, li });
         }
     }
     buildGridIndex();
@@ -499,7 +499,7 @@ LaneRef RoadNet::chooseExit(const LaneRef& in, uint32_t& rng) const {
     for (int pass = 0; pass < 2 && count == 0; ++pass) {
         for (int i = 0; i < N.legs; ++i) {
             const int li = N.leg[i];
-            if (li == in.link) continue;                       // that is a U-turn
+            if (li == in.link || shut(li)) continue;           // that is a U-turn, or a fair is on
             const RoadLink& L = m_links[li];
             const int outDir = (L.a == n) ? 0 : 1;             // the way out of here
             const int lanes = L.lanes[outDir];
@@ -581,7 +581,7 @@ int RoadNet::chooseTurn(const LaneRef& in, uint32_t& rng) const {
 
     for (int i = 0; i < N.legs; ++i) {
         const int li = N.leg[i];
-        if (li == in.link) continue;
+        if (li == in.link || shut(li)) continue;
         const RoadLink& L = m_links[li];
         const int outDir = (L.a == n) ? 0 : 1;
         if (L.lanes[outDir] <= 0) continue;
@@ -692,8 +692,9 @@ bool RoadNet::spotNear(const Vec3& p, float minR, float maxR, uint32_t& rng,
             for (int k = 0; k < 12; ++k) {
                 r.link = close[nextRnd(rng) % (uint32_t)close.size()];
                 L = &m_links[r.link];
-                if (rnd01(rng) * 1200.0f < L->length * (float)L->laneCount()) break;
+                if (rnd01(rng) * 1200.0f < L->length * (float)L->laneCount() * (L->cls == RoadClass::Avenue ? 2.8f : 1.0f)) break;      // ... and an avenue more
             }
+            if (shut(r.link)) continue;
             const int c = (int)(nextRnd(rng) % (uint32_t)L->laneCount());
             r.dir = c < L->lanes[0] ? 0 : 1;
             r.index = r.dir == 0 ? c : c - L->lanes[0];

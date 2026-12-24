@@ -144,7 +144,7 @@ void JobWorld::findSpots() {
                 for (float shift : { 0.0f, 2.0f, -2.0f, 4.0f, -4.0f, 6.5f, -6.5f, 9.0f, -9.0f }) {
                     const float s = clampf(mid + shift, 12.0f, len - 12.0f);
                     const Vec3 at = net.lanePoint(lane, s), right = net.laneRight(lane);
-                    const float kerb = 0.5f * L.laneWidth;       // from the middle of the lane
+                    const float kerb = 0.5f * (L.laneWidth + L.parking);       // from the middle of the lane
                     const Vec3 walk = at + right * (kerb + kPavement);
                     bool open = clear(walk, 0.45f) && clear(at, 0.9f);
                     for (float o = kerb - 0.6f; open && o < kerb + kPavement; o += 0.4f) open = clear(at + right * o, 0.32f);
@@ -356,7 +356,7 @@ void JobWorld::readLines(const CityFleet& fleet) {
             s.at = b.at;
             s.yaw = b.yaw;
             const int li = m_net->nearestLink(b.at, 6.0f);
-            const float kerb = li >= 0 ? 0.5f * m_net->link(li).laneWidth : 1.8f;
+            const float kerb = li >= 0 ? 0.5f * (m_net->link(li).laneWidth + m_net->link(li).parking) : 1.8f;
             s.walk = b.at + Vec3(std::cos(b.yaw), 0, -std::sin(b.yaw)) * (kerb + kPavement);
             s.look = s.walk;
             s.name = b.name;

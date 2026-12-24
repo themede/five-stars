@@ -42,6 +42,7 @@ struct NyRoom {
     float ambient = 0.45f;         // sky light left, against the street's 1
     float muffle = 0.5f;           // 0 the street, 1 a sealed cellar
     char  name[32] = "";
+    bool  home = false;            // somebody's, or for sale: no strangers in it
 };
 // A place where F does something. What it does is the game's business (src/game);
 // a part only says that a counter, a bench or a lift is here.

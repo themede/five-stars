@@ -2,6 +2,8 @@
 #include "FolkBody.h"
 #include "../world/NyElevated.h"
 #include "../world/NySubway.h"
+#include "../world/Roads.h"
+#include "../world/Sidewalks.h"
 #include <algorithm>
 #include <cmath>
 
@@ -11,9 +13,9 @@ using folk::mix;
 using folk::unit;
 
 constexpr uint32_t kPath = 0x10000000u, kTrain = 0x20000000u, kKind = 0xF0000000u;
-constexpr int   kSlots = 8;                       // walkers a way has at the most
+constexpr int   kSlots = 128;                     // walkers a way has at the most
 constexpr float kThink = 0.2f;                    // seconds between two looks at who should be there
-constexpr float kFar = 46.0f;                     // somebody who appears this far off is not noticed
+
 constexpr float kHold = 8.0f;                     // metres beyond the reach before they are let go
 
 Vec3 heading(float yaw) { return Vec3(std::sin(yaw), 0, std::cos(yaw)); }
@@ -46,6 +48,31 @@ void Folk::survey(const NewYork& city, const NyDetail& detail, const StandTops& 
     m_seed = seed;
     m_people.clear(); m_by.clear();
     m_fresh = true;
+}
+
+void Folk::surveyStreets(const NewYork& city, const StandTops& tops, WalkNet& walk, const RoadNet& roads, uint32_t seed) {
+    m_plan.surveyStreets(city, tops, walk, seed);
+    m_tops = &tops; m_walk = &walk; m_roads = &roads;
+    m_seed = seed;
+    m_people.clear(); m_by.clear();
+    m_fresh = true;
+}
+
+void Folk::sortCells() {
+    if (m_cells.empty()) m_cells.resize(64 * 64);
+    for (int c : m_used) m_cells[(size_t)c].clear();
+    m_used.clear();
+    for (size_t i = 0; i < m_people.size(); ++i) {
+        const int c = cellOf(m_people[i]->pos.x, m_people[i]->pos.z);
+        if (m_cells[(size_t)c].empty()) m_used.push_back(c);
+        m_cells[(size_t)c].push_back((int)i);
+    }
+}
+
+// Time enough to get over while the cars that would come through are held.
+bool Folk::mayCross(int crossing, float metres) const {
+    const Crossing& x = m_walk->crossing(crossing);
+    return m_roads->light(x.node, x.link) == Light::Red && m_roads->lightRemaining(x.node, x.link) > metres / 1.35f + 0.5f;
 }
 
 void Folk::init(const HumanRig& mesh) { m_mesh = mesh; }
@@ -101,7 +128,7 @@ void Folk::gatherRoom(int i, const FolkFeed& f, float extra) {
     if (share <= 0.0f) return;
     for (int k = r.path0; k < r.path0 + r.paths; ++k) {
         const FolkPath& p = m_plan.paths[(size_t)k];
-        const int most = std::min(kSlots, 1 + (int)(p.way.long_ / 16.0f));
+        const int most = std::min(kSlots, 1 + (int)(p.way.long_ / (r.kind == FolkHall::Street ? (p.way.gates.empty() ? 7.0f : 3.2f) : 16.0f)));
         for (int n = 0; n < most; ++n) {
             const uint32_t key = kPath + (uint32_t)(k * kSlots + n), seed = mix(p.seed, (uint32_t)n);
             const uint32_t life = turn(f.seconds, 200.0f, seed);
@@ -109,6 +136,12 @@ void Folk::gatherRoom(int i, const FolkFeed& f, float extra) {
             const auto had = m_by.find(key);
             const Vec3 at = had != m_by.end() && had->second->life == life ? had->second->pos : p.way.spot(p.way.long_ * unit(seed, 2000u + life)).p;
             const float d = length(at - low);
+            if (had == m_by.end()) {                        // nobody begins in the middle of a road
+                const float s = p.way.long_ * unit(seed, 2000u + life);
+                bool over = false;
+                for (const FolkWay::Gate& g : p.way.gates) over |= s > g.a - 0.5f && s < g.b + 0.5f;
+                if (over) continue;
+            }
             if (d < reach) m_want.push_back({ d + extra - 2.0f, key, life, at });
         }
     }
@@ -163,7 +196,7 @@ void Folk::gatherTrains(const FolkFeed& f) {
 bool Folk::looked(const FolkFeed& f, const Vec3& p) const {
     const Vec3 d = p + Vec3(0, 0.9f, 0) - f.eye;
     const float l = length(d);
-    if (l > kFar) return false;
+    if (l > farOff) return false;
     if (l < 2.0f) return true;
     // A body is wider than its middle: some more when it is close.
     return dot(d, f.fwd) > l * (f.cosView - std::min(0.35f, 1.2f / l));
@@ -176,14 +209,14 @@ void Folk::think(const FolkFeed& f) {
         if (!r.spots && !r.paths) continue;
         const float d = awayFrom(f.eye, r.lo, r.hi);
         if (d > reach) continue;
-        const bool openAir = r.kind == FolkHall::Park || r.kind == FolkHall::Plaza || r.kind == FolkHall::Elevated;
+        const bool openAir = r.kind == FolkHall::Park || r.kind == FolkHall::Plaza || r.kind == FolkHall::Elevated || r.kind == FolkHall::Street;
         const float over = std::max({ r.lo.y - f.eye.y, f.eye.y - std::max(r.hi.y, r.floor + 3.0f), 0.0f });
         // Behind a wall, over a ceiling: seen through a door at best, so last in the queue.
         const float extra = openAir ? 1.5f * over : (d > 0.0f ? 8.0f + 0.6f * d : 0.0f) + 6.0f * over;
         if (d + extra > (openAir ? reach : 42.0f)) continue;
         gatherRoom(i, f, extra);
     }
-    gatherTrains(f);
+    if (!m_walk) gatherTrains(f);
     std::sort(m_want.begin(), m_want.end(), [](const Want& a, const Want& b) { return a.score != b.score ? a.score < b.score : a.key < b.key; });
 
     for (auto& p : m_people) p->wanted = false;
@@ -209,7 +242,7 @@ void Folk::think(const FolkFeed& f) {
         if (n++ >= cap || (int)m_people.size() >= cap) break;
         if (m_by.count(w.key) || (!m_fresh && looked(f, w.pos))) continue;
         if (f.afoot && lengthXZ(w.pos - f.player) < 0.75f && std::fabs(w.pos.y - f.player.y) < 1.5f) continue;      // the player stands there
-        if ((w.key & kKind) == kPath) {                     // nor does anybody set off on top of somebody
+        if (m_walk || (w.key & kKind) == kPath) {           // nor does anybody set off on top of somebody
             bool on = false;
             for (const auto& o : m_people) on |= std::fabs(o->pos.x - w.pos.x) < 0.6f && std::fabs(o->pos.z - w.pos.z) < 0.6f && std::fabs(o->pos.y - w.pos.y) < 1.0f;
             if (on) continue;
@@ -276,10 +309,19 @@ void Folk::setOff(Person& p, int path, int slot, uint32_t life, const FolkFeed& 
     p.side = 0; p.speed = p.pace; p.wait = 0; p.stuck = 0;
     const float u = unit(seed, 43);
     p.carry = u < 0.34f ? FolkCarry::Free : u < 0.50f ? FolkCarry::Phone : u < 0.68f ? FolkCarry::Bag : u < 0.82f ? FolkCarry::Case : u < 0.93f ? FolkCarry::Cup : FolkCarry::Paper;
-    const bool wet = f.rain > 0.2f && (kind == FolkHall::Park || kind == FolkHall::Plaza || kind == FolkHall::Elevated);
+    const bool wet = f.rain > 0.2f && (kind == FolkHall::Park || kind == FolkHall::Plaza || kind == FolkHall::Elevated || kind == FolkHall::Street);
     if (wet && unit(seed, 44) < 0.8f) p.carry = FolkCarry::Umbrella;
     Vec3 d;
-    p.pos = w.way.spot(p.s, &d).p;
+    const FolkNode at = w.way.spot(p.s, &d);
+    p.pos = at.p;
+    if (kind == FolkHall::Street) {
+        // Each has a line of their own, mostly on the right hand side of the pavement.
+        p.pace = 1.12f + 0.42f * unit(seed, 41);
+        p.lane = 0.12f + 0.88f * std::sqrt(unit(seed, 45));
+        const float right = p.dir > 0 ? at.right : at.left, left = p.dir > 0 ? at.left : at.right;
+        p.side = lerpf(-left, right, p.lane);
+        p.pos += Vec3(d.z, 0, -d.x) * (p.dir * p.side);
+    }
     p.yaw = std::atan2(d.x * p.dir, d.z * p.dir);
     p.feet.place(p.pos, p.yaw, p.who.scale, p.who.seed);
 }
@@ -335,7 +377,8 @@ void Folk::walk(Person& p, const FolkFeed& f, float dt) {
 
     // What is in the way, and to which side of it there is more room. Everybody keeps
     // to the right a little, as people do, so most of it settles itself.
-    float want = std::min(0.32f, 0.6f * right), brake = 1.0f;
+    const bool street = m_walk && m_plan.rooms[(size_t)p.hall].kind == FolkHall::Street;
+    float want = street ? lerpf(-left, right, p.lane) : std::min(0.32f, 0.6f * right), brake = 1.0f;
     auto meet = [&](const Vec3& o, float wide, const Vec3& vel) {
         const Vec3 e = o - p.pos;
         if (std::fabs(e.y) > 1.2f) return;
@@ -351,17 +394,31 @@ void Folk::walk(Person& p, const FolkFeed& f, float dt) {
         if (gap < wide) brake = std::min(brake, saturate((a - 0.55f) / 0.9f));
     };
     if (f.afoot) meet(f.player, 0.62f, Vec3());
-    for (const auto& o : m_people) {
-        if (o.get() == &p || o->rides || std::fabs(o->pos.x - p.pos.x) > 4.0f || std::fabs(o->pos.z - p.pos.z) > 4.0f) continue;
-        meet(o->pos, 0.52f, o->walks ? heading(o->yaw) * o->speed : Vec3());
-    }
+    nearTo(p.pos, [&](const Person& o) {
+        if (&o != &p && !o.rides) meet(o.pos, 0.52f, o.walks ? heading(o.yaw) * o.speed : Vec3());
+    });
     want = clampf(want, -left, right);
     p.side += clampf(want - p.side, -0.75f * dt, 0.75f * dt) * saturate(p.speed / 0.5f + 0.15f);
     p.side = clampf(p.side, -left - 0.5f * dt, right + 0.5f * dt);
 
     // The end of the way, or somebody who will not move: a look round and back again.
-    const float rest = p.dir > 0 ? way.long_ - p.s : p.s;
+    const float rest = way.ring ? 1e6f : p.dir > 0 ? way.long_ - p.s : p.s;
     float pace = p.pace * brake;
+    // The kerb, and the light.
+    bool queues = false;
+    for (const FolkWay::Gate& g : way.gates) {
+        const float to = p.dir > 0 ? g.a - p.s : p.s - g.b;
+        if (to > 9.0f || to < g.a - g.b) continue;
+        Crossing& x = m_walk->crossing(g.crossing);
+        if (to <= 0.0f) { x.occupied = std::max(x.occupied, 0.6f); pace = std::max(pace, 1.25f * brake); queues = true; }
+        else if (!mayCross(g.crossing, g.b - g.a)) {
+            // Not all of them with their toes on the kerb.
+            const float line = to - 0.25f - 1.6f * unit(p.who.seed, 46);
+            pace = line <= 0.0f ? 0.0f : std::min(pace, 0.2f + 0.9f * line);
+            x.waiting = std::max(x.waiting, 0.6f);
+            queues = true;
+        }
+    }
     if (!way.level) {
         const float ahead = way.spot(p.s + 0.5f * p.dir).p.y;
         if (std::fabs(ahead - here.p.y) > 0.05f) pace = std::min(pace, 0.60f);
@@ -372,17 +429,20 @@ void Folk::walk(Person& p, const FolkFeed& f, float dt) {
     pace *= saturate(1.35f - off * 0.9f);
     p.speed += clampf(pace - p.speed, -2.4f * dt, 1.3f * dt);
     p.speed = std::max(p.speed, 0.0f);
-    p.stuck = (brake < 0.25f || p.barred) && p.wait <= 0.0f ? p.stuck + dt : 0.0f;
+    p.stuck = (brake < 0.25f || p.barred) && p.wait <= 0.0f && !queues ? p.stuck + dt : 0.0f;
     const bool there = rest < 0.12f && p.speed < 0.25f && p.wait <= 0.0f;
     if (there || p.stuck > 2.6f) {
         const uint32_t h = mix(p.who.seed, (uint32_t)(int64_t)(f.seconds * 3.0));
         p.dir = -p.dir; p.side = -p.side; p.stuck = 0.0f;
+        p.lane = 1.0f - p.lane;
         p.wait = there ? 1.5f + 6.0f * unit(h) : 0.3f;
         p.speed = 0.0f;
         d = -d;
     }
     const float was = p.s;
-    p.s = clampf(p.s + p.dir * p.speed * dt, 0.0f, way.long_);
+    p.s += p.dir * p.speed * dt;
+    if (way.ring) p.s -= way.long_ * std::floor(p.s / way.long_);
+    else p.s = clampf(p.s, 0.0f, way.long_);
 
     Vec3 d1;
     const FolkNode now = way.spot(p.s, &d1);
@@ -400,8 +460,9 @@ void Folk::walk(Person& p, const FolkFeed& f, float dt) {
         if (std::fabs(e.y) < 1.2f && lengthXZ(n) < room && lengthXZ(n) < lengthXZ(e)) p.barred = true;
     };
     if (f.afoot) bar(f.player, 0.50f);
-    for (const auto& o : m_people)
-        if (o.get() != &p && !o->rides && std::fabs(o->pos.x - p.pos.x) < 1.0f && std::fabs(o->pos.z - p.pos.z) < 1.0f && (!o->walks || o->key < p.key)) bar(o->pos, 0.42f);
+    nearTo(p.pos, [&](const Person& o) {
+        if (&o != &p && !o.rides && std::fabs(o.pos.x - p.pos.x) < 1.0f && std::fabs(o.pos.z - p.pos.z) < 1.0f && (!o.walks || o.key < p.key)) bar(o.pos, 0.42f);
+    });
     if (p.barred) { go = Vec3(); p.s = was; p.speed = std::max(0.0f, p.speed - 4.0f * dt); }
     const Vec3 vel = dt > 1e-5f ? go * (1.0f / dt) : Vec3();
     p.pos = Vec3(p.pos.x + go.x, now.p.y, p.pos.z + go.z);
@@ -452,6 +513,7 @@ void Folk::update(const FolkFeed& f, float dt) {
     m_think -= dt;
     if (m_fresh || m_think <= 0.0f) { m_think = kThink; think(f); }
 
+    sortCells();
     if (m_props) m_props->clear();
     for (size_t i = 0; i < m_people.size(); ++i) {
         Person& p = *m_people[i];
@@ -459,9 +521,9 @@ void Folk::update(const FolkFeed& f, float dt) {
         if (p.rides) ride(p, f.seconds);
         if (p.walks) walk(p, f, dt);
         p.away = length(p.pos + Vec3(0, 0.9f, 0) - f.eye);
-        const bool look_ = looked(f, p.pos) || p.away > kFar;
+        const bool look_ = looked(f, p.pos) || p.away > farOff;
         // The further, the fewer pictures a second; behind the back, hardly any.
-        const uint32_t each = first ? 1u : !look_ ? (p.away < 12.0f ? 3u : 8u) : p.walks || p.rides ? (p.away < 26.0f ? 1u : 2u) : p.away < 16.0f ? 1u : p.away < 30.0f ? 2u : 4u;
+        const uint32_t each = first ? 1u : !look_ ? (p.away < 12.0f ? 3u : 8u) : p.walks || p.rides ? (p.away < 26.0f ? 1u : p.away < 55.0f ? 2u : 3u) : p.away < 16.0f ? 1u : p.away < 30.0f ? 2u : 4u;
         if ((m_frame + p.key) % each == 0) {
             pose(p, f);
         } else if (p.rides) {                                  // the train goes on, whatever they do in it

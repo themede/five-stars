@@ -32,6 +32,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <algorithm>
 #include <vector>
 #include "../core/Math.h"
 #include "../render/Renderer.h"
@@ -87,6 +88,7 @@ struct RoadLink {
     float laneWidth = 3.5f;
     float speed     = 14.0f;       // limit, m/s
     float median    = 0.0f;        // strip between the two directions, metres
+    float parking   = 0.0f;        // of the kerb lane, the metres that stand full of parked cars
     RoadClass cls   = RoadClass::Street;
     int   shape     = -1;          // RoadNet::shape(), or -1 for straight and flat
     int   name      = -1;          // RoadNet::streetName(), or -1
@@ -104,8 +106,10 @@ struct RoadLink {
     // Signed offset from the centre in the direction's right vector. With
     // one-way traffic the lanes occupy the full width of the asphalt.
     float laneOffset(int dirIndex, int lane) const {
-        return halfWidth() - ((float)(lanes[dirIndex] - lane) - 0.5f) * laneWidth;
+        return halfWidth() - ((float)(lanes[dirIndex] - lane) - 0.5f) * laneWidth - 0.5f * parking;
     }
+    // From the middle of a lane to where a moving car has to stop short on its right.
+    float toSide() const { return 0.5f * (laneWidth - parking); }
 };
 
 // A lane, as three integers. `dir` is 0 for a -> b and 1 for b -> a; `index` is
@@ -172,6 +176,10 @@ public:
                        float median = 0.0f);
     void setClass(int linkId, RoadClass c) { m_links[linkId].cls = c; }
     void setMedian(int linkId, float m) { m_links[linkId].median = m; }
+    // Closed to those who have not turned in yet: a fair, a parade, a burst main. Sorted.
+    void setShut(const std::vector<int>& links) { m_shut = links; }
+    bool shut(int linkId) const { return !m_shut.empty() && std::binary_search(m_shut.begin(), m_shut.end(), linkId); }
+    void setParking(int linkId, float m) { m_links[linkId].parking = m; }
     int  addName(const std::string& n) { m_names.push_back(n); return (int)m_names.size() - 1; }
     void setName(int linkId, int nameId) { m_links[linkId].name = nameId; }
     // Derives every cached number: directions, lengths, junction radii, lane
@@ -294,6 +302,7 @@ private:
 
     std::vector<RoadNode> m_nodes;
     std::vector<RoadLink> m_links;
+    std::vector<int>      m_shut;
     int   m_laneCount = 0;
     float m_clock = 0.0f;
 

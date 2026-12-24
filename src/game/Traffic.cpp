@@ -241,7 +241,7 @@ void Traffic::despawn(const Vec3& viewPos, const Vec3& viewFwd) {
         const float facing = dot(normalizeSafe(Vec3(d.x, 0.0f, d.z), viewFwd), viewFwd);
         const bool seen = facing > cfg.viewCos;
 
-        bool gone = (dist > cfg.despawn) || (!seen && dist > cfg.behind);
+        bool gone = (dist > cfg.despawn) || (!seen && dist > cfg.behind) || (!seen && dist > 25.0f && m_net->shut(c.lane.link));
         // A wreck is cleared once it has been sat there long enough AND nobody
         // is looking at it: cars do not vanish out of a rear view mirror.
         if (c.wrecked() && c.wreckAge > cfg.wreckLife && (!seen || dist > 50.0f))

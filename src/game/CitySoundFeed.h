@@ -21,6 +21,9 @@ class Weather;
 class CitySoundFeed {
 public:
     CitySound sound;
+    // Filled by the game each frame before update(): what today's events and the animals are heard by, and who else is about.
+    std::vector<CityNoise> noise;
+    std::vector<Vec3>      also;
 
     struct Moment {
         double seconds = 0.0;            // the timetable's clock

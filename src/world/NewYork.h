@@ -30,9 +30,10 @@ struct NewYorkSettings {
     float solidLoad  = 95.0f;    // boxes to collide with, around the player
     int   solidSlots = 1400;
     float farPlane   = 2200.0f;
-    int   traffic    = 90;
-    float trafficMin = 90.0f, trafficMax = 330.0f, trafficDrop = 400.0f;
+    int   traffic    = 260;
+    float trafficMin = 80.0f, trafficMax = 270.0f, trafficDrop = 340.0f;
     int   people     = 44;
+    int   streetFolk = 320;      // and the light ones, who have no body to bump into
 };
 
 namespace ny {

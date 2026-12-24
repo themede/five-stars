@@ -186,7 +186,7 @@ bool RoadNet::createMeshes(Renderer& r) {
             const int ahead = nodeAhead(kerb);
             if (m_nodes[ahead].legs < 3) continue;
             const float width = (float)lanes * L.laneWidth;
-            const Vec3 at = lanePoint(kerb, laneLength(kerb)) - laneDir(kerb) * (reach+.45f);
+            const Vec3 at = lanePoint(kerb, laneLength(kerb)) - laneDir(kerb) * (reach+.45f) + side * (0.5f * L.parking);
             const Vec3 inner = at - side * (width - 0.5f * L.laneWidth);
             addStripe(paint, at + side * (L.laneWidth * 0.5f), inner, 0.18f,
                       kPaintWhite, kPaintY);
