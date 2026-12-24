@@ -89,8 +89,6 @@ private:
     void rub(const RigidContact* c, int n, float dt);
     void settle(float dt);
     void push(const PhysEvent& e);
-    PhysMat groundAt(const Vec3& p) const;
-    PhysMat otherOf(const RigidContact& c, const Vec3& p) const;
 
     PropWorld* m_props = nullptr;
     Buoyancy*  m_water = nullptr;

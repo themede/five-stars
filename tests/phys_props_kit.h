@@ -73,6 +73,11 @@ inline PropDef crate(const char* name = "crate", float side = 0.6f) {
         p.shapes.push_back(s);
         d.pieces.push_back(p);
     }
+    // To everything else it is one box.
+    PropShape box;
+    box.c = Vec3(0, h, 0);
+    box.half = Vec3(h);
+    d.shell.push_back(box);
     return d;
 }
 
@@ -95,6 +100,50 @@ inline PropDef board(const char* name = "board") { return block(name, Vec3(2.0f,
 inline PropDef cabinet(const char* name = "cabinet", float leak = 0.0f) {
     PropDef d = block(name, Vec3(0.9f, 1.8f, 0.45f), PhysMat::SheetSteel, 45.0f, 0.99f);
     d.leak = leak;
+    return d;
+}
+
+// A kitchen table 1.2 by 0.8, 0.75 high: a top and four legs.
+inline PropDef table(const char* name = "table") {
+    PropDef d;
+    d.name = name;
+    PropPiece p;
+    p.name = "top";
+    p.material = PhysMat::Plank;
+    PropShape s;
+    s.half = Vec3(0.6f, 0.02f, 0.4f);
+    s.c = Vec3(0, 0.73f, 0);
+    p.shapes.push_back(s);
+    d.pieces.push_back(p);
+    for (int i = 0; i < 4; ++i) {
+        p.name = "leg" + std::to_string(i);
+        s.half = Vec3(0.03f, 0.355f, 0.03f);
+        s.c = Vec3(i & 1 ? 0.55f : -0.55f, 0.355f, i & 2 ? 0.35f : -0.35f);
+        p.shapes[0] = s;
+        d.pieces.push_back(p);
+    }
+    return d;
+}
+
+// A sledge hammer lying along x: 3 kg of steel on 90 cm of ash.
+inline PropDef hammer(const char* name = "hammer") {
+    PropDef d;
+    d.name = name;
+    PropPiece p;
+    p.name = "handle";
+    p.material = PhysMat::Wood;
+    PropShape s;
+    s.half = Vec3(0.45f, 0.016f, 0.016f);
+    s.c = Vec3(0.45f, 0.03f, 0);
+    p.shapes.push_back(s);
+    d.pieces.push_back(p);
+    p.name = "head";
+    p.material = PhysMat::Steel;
+    p.mass = 3.0f;
+    s.half = Vec3(0.03f, 0.03f, 0.108f);
+    s.c = Vec3(0.93f, 0.03f, 0);
+    p.shapes[0] = s;
+    d.pieces.push_back(p);
     return d;
 }
 
