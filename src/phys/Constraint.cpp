@@ -687,6 +687,16 @@ void RigidSet::layChains(const int* groups, int n, float h, std::vector<RigidCon
     auto stay = [&](RigidContact& c, float deep) {
         c.gap0 -= std::min(gapOf(m_bodies, c) + deep, 0.0f);
     };
+    // How deep a pair is, told by all its contacts together. Of a piece run
+    // through by an edge or a face the one on that face is never deeper than
+    // the radius, however far in the rest of it is: pushed out by that one
+    // alone, against its neighbour pushed out the other side, it winds the rope
+    // up to tons.
+    float deepest = 0.0f;
+    size_t pairEnd = 0;
+    auto samePair = [](const RigidContact& p, const RigidContact& q) {
+        return p.a == q.a && p.b == q.b && p.shape == q.shape && p.pieceA == q.pieceA && p.pieceB == q.pieceB && p.spent == q.spent;
+    };
     for (size_t i = 0; i < contacts.size(); ++i) {
         RigidContact& c = contacts[i];
         const bool fresh = !c.held;
@@ -729,7 +739,12 @@ void RigidSet::layChains(const int* groups, int n, float h, std::vector<RigidCon
             // Its middle is inside the other thing: it does not lie on that but
             // runs through it. Let it, until it is slack: pushed out it would
             // stretch the whole rope, stopped there it would hang on nothing.
-            if (room < -radius) {
+            if (i >= pairEnd) {
+                deepest = gapOf(m_bodies, c);
+                for (pairEnd = i + 1; pairEnd < contacts.size() && samePair(c, contacts[pairEnd]); ++pairEnd)
+                    deepest = std::min(deepest, gapOf(m_bodies, contacts[pairEnd]));
+            }
+            if (deepest < -radius) {
                 c.lambdaN = c.jt1 = c.jt2 = 0.0f;
                 c.jr = Vec3(0.0f);
                 c.held = true;

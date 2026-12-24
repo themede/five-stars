@@ -175,6 +175,7 @@ static Rope build(RigidSet& rs, const RopeSpec& spec, std::vector<Vec3> at, floa
         b.restitution = 0.0f;
         b.rolling = spec.radius;
         b.material = spec.material;
+        b.ropePiece = true;
         // The same inertia every way: how fast a bit of rope turns about its
         // own length cannot be seen, and a needle's tiny one there only makes
         // the solver's life hard.
