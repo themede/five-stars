@@ -106,10 +106,10 @@ struct Build {
         folds.push_back({ n, a, b, c, 0.0f, 2.0f * press, g, press });
         return n;
     }
-    // A quad with one such point in its middle.
+    // A quad with one such point of w kg in its middle.
     void sheet(int a, int b, int c, int e, float w, int g, float press) {
         const Vec3 mid = (nodes[(size_t)a].p + nodes[(size_t)b].p + nodes[(size_t)c].p + nodes[(size_t)e].p) * 0.25f;
-        const int m = panel(mid, w, true, a, b, e, g, press), o[4] = { a, b, c, e };
+        const int m = panel(mid, w, false, a, b, e, g, press), o[4] = { a, b, c, e };
         for (int k = 0; k < 4; ++k) tri(o[k], o[(k + 1) % 4], m, g, 0);
     }
 

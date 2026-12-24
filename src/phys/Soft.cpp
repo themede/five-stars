@@ -85,8 +85,8 @@ int SoftBody::addTri(int a, int b, int c, int group, uint8_t material) {
 
 int SoftBody::addFold(int p, int a, int b, int c, float gap, float k, float yield, int group, float press) {
     const Vec3 xa = x[(size_t)a], d = x[(size_t)p] - xa;
-    // Wound so that the plane faces p.
-    if (dot(d, cross(x[(size_t)b] - xa, x[(size_t)c] - xa)) < 0.0f) std::swap(b, c);
+    // Wound so that the plane faces p; the point of a panel is in it, either way will do.
+    if (press <= 0.0f && dot(d, cross(x[(size_t)b] - xa, x[(size_t)c] - xa)) < 0.0f) std::swap(b, c);
     const Vec3 eb = normalizeSafe(x[(size_t)b] - xa, Vec3(0, 1, 0)), ec = normalizeSafe(x[(size_t)c] - xa, Vec3(1, 0, 0));
     SoftFold f;
     f.p = (uint16_t)p; f.a = (uint16_t)a; f.b = (uint16_t)b; f.c = (uint16_t)c;
@@ -627,15 +627,21 @@ void SoftBody::solveFolds(float h) {
             const Vec3 e1 = (XP[f.b] + DX[f.b]) - pa, e2 = (XP[f.c] + DX[f.c]) - pa, d = (XP[f.p] + DX[f.p]) - pa;
             const Vec3 cr = cross(e1, e2);
             const float cl2 = lengthSq(cr);
-            if (cl2 < 1.0e-6f) continue;               // what carried it is crushed flat
+            // What carried it is crushed to a sliver: which way that faces
+            // whips round, and a point held to it would be thrown. Opened up
+            // again, it holds the point where that has got to.
+            const bool sliver = f.on;
+            f.on = cl2 < 0.1f * lengthSq(e1) * lengthSq(e2) || cl2 < 1.0e-6f;
+            if (f.on) continue;
             const float sb = dot(cross(d, e2), cr) / cl2, sc = dot(cross(e1, d), cr) / cl2, sa = 1.0f - sb - sc;
             if (std::min(sa, std::min(sb, sc)) < -1.0f) continue;
             const float ws = W[f.p] + sa * sa * W[f.a] + sb * sb * W[f.b] + sc * sc * W[f.c], sum = ws + f.compliance * invH2;
             if (ws <= 0.0f) continue;
             const Vec3 n = cr * (1.0f / std::sqrt(cl2));
             const float high = dot(d, n);
+            if (sliver) f.gap = high;
             float lam = (f.gap - high) / sum;
-            const float cap = f.press * (1.0f + (f.gap - f.flat) * (f.gap - f.flat) / (kBacking * kBacking)) * h2;
+            const float in = std::min(std::fabs(f.gap - f.flat) / kBacking, 3.0f), cap = f.press * (1.0f + in * in) * h2;
             if (std::fabs(lam) > cap) {
                 lam = lam > 0.0f ? cap : -cap;
                 const float F = lam * invH2, now = high + ws * lam + F * f.compliance;

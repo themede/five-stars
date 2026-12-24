@@ -171,8 +171,12 @@ static float flattest(const SoftBody& b, int& worst) {
             dir[m.a].push_back(e);
             dir[m.b].push_back(e);
         }
+    // A panel's point is held out of its plane by its fold.
+    std::vector<uint8_t> panel(dir.size(), 0);
+    for (const SoftFold& f : b.folds) if (f.press > 0.0f) panel[(size_t)f.p] = 1;
     float least = 1.0f;
     for (size_t i = 0; i < dir.size(); ++i) {
+        if (panel[i]) continue;
         Vec3 n;
         for (size_t a = 0; a < dir[i].size(); ++a)
             for (size_t c = a + 1; c < dir[i].size(); ++c) {
@@ -276,6 +280,8 @@ static void testLaws(const char* only) {
         std::vector<int> p((size_t)b.nodeCount());
         for (int i = 0; i < b.nodeCount(); ++i) p[(size_t)i] = i;
         for (const Beam& bm : b.beams) if (holds(bm)) p[(size_t)findRoot(p, bm.a)] = findRoot(p, bm.b);
+        // A panel's point hangs on its fold, not on beams.
+        for (const SoftFold& f : b.folds) if (f.press > 0.0f) p[(size_t)findRoot(p, f.p)] = findRoot(p, f.a);
         int loose = 0;
         for (int i = 0; i < b.nodeCount(); ++i) loose += findRoot(p, i) != findRoot(p, 0);
         check(loose == 0, "nodes not joined to the rest", loose);

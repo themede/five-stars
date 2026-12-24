@@ -157,7 +157,9 @@ struct Panels : Pens {
 
     Panels(const VehicleDef& def, int part, const Vec3& col)
         : d(def), sh(def), id(part), p(def.parts[(size_t)part]), paint(col), lo(p.center - p.half), hi(p.center + p.half) {
-        cell = panelCell(d);
+        // A car's doors and wings are dented between points 0.3 m apart
+        // (LatticeBuild.h, panel): a coarser mesh steps over the dent.
+        cell = d.length < 5.5f && (p.kind == PartKind::Door || p.kind == PartKind::Fender) ? 0.15f : panelCell(d);
     }
 
     // A pen in the part's own box: the origin at its centre.
@@ -992,9 +994,7 @@ Vec3 rollTrack(const PartDef& door, float y) {
     return Vec3(door.center.x, std::min(y, door.center.y + door.half.y) + r * std::sin(a), door.center.z + r * (1.0f - std::cos(a)) + std::max(past - HALF_PI * r, 0.0f));
 }
 
-// A car's doors and wings are dented between points 0.3 m apart (LatticeBuild.h,
-// panel): half of that shows a dent, coarser steps over it.
-float panelCell(const VehicleDef& d) { return d.length < 5.5f ? 0.15f : clampf(d.length / 16.0f, 0.30f, 0.60f); }
+float panelCell(const VehicleDef& d) { return clampf(d.length / 16.0f, 0.30f, 0.60f); }
 
 Vec3 usualPaint(const VehicleDef& d) {
     switch (d.cls) {

@@ -1197,13 +1197,16 @@ void Generator::build(SoftBody& out) {
 // finished body, or on the door that carries it.
 void Generator::hangOnCar() {
     lat.groupOfPart.assign(d.parts.size(), -1);
+    // Nothing is mounted on a point of sheet metal.
+    std::vector<uint8_t> panel(B.nodes.size(), 0);
+    for (const FoldDef& f : B.folds) if (f.press > 0.0f) panel[(size_t)f.p] = 1;
     for (size_t n = 0; n < B.nodes.size(); ++n)
-        if (B.nodes[n].f & NodeSurface && lat.groups[(size_t)B.nodes[n].g].kind == "body") nodes[0].push_back((int)n);
+        if (!panel[n] && B.nodes[n].f & NodeSurface && lat.groups[(size_t)B.nodes[n].g].kind == "body") nodes[0].push_back((int)n);
     for (size_t i = 1; i < d.parts.size(); ++i) {
         const PartDef& p = d.parts[i];
         const int has = lat.groupOf(groupKind(p));
         if (p.kind == PartKind::Door && has >= 0)
-            for (size_t n = 0; n < B.nodes.size(); ++n) if (B.nodes[n].g == has) nodes[i].push_back((int)n);
+            for (size_t n = 0; n < B.nodes.size(); ++n) if (B.nodes[n].g == has && !panel[n]) nodes[i].push_back((int)n);
         if (has >= 0 || !ownOnCar(p.kind)) continue;
         if (isPanel(p.kind)) buildPanel(i);
         else buildFitting(i);

@@ -342,6 +342,8 @@ beam <a> <b> <тип> <k Н/м> <c Н·с/м> <текуч_сж Н> <текуч_�
 fold <p> <a> <b> <c> <упор м> <k Н/м> <текуч Н> <группа>
      профиль складывается вдоль себя: p держит место вдоль a-b и a-c до текучести
      и не подходит ближе упора
+     an optional ninth word, press in N: a panel's point, held at its height over
+     a, b, c and dented past that force; k is then the panel's
 tri <a> <b> <c> <материал> <группа>          обшивка: столкновения и привязка рендера
 group <имя> <вид> [render_part] [масса_отрыва]       все группы раньше первого узла
      вид: body bumper_f bumper_r hood trunk door_fl door_fr door_rl door_rr
