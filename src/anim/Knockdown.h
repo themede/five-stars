@@ -152,6 +152,8 @@ public:
     FallPhase phase()  const { return m_phase; }
     float     tilt()   const { return m_tilt; }      // rad from upright
     float     riseFrac() const { return m_rise; }    // 0..1 through the get up
+    // Lying, and about to get up within `s` seconds: they stir, people step back.
+    bool stirs(float s) const { return m_phase == FallPhase::Down && m_timer + s >= m_restTime; }
 
     // How hard the body last met the ground, m/s at the shoulder. Whoever owns
     // the health reads it when the body lands: hitting the pavement hurts, and

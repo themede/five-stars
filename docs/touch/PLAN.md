@@ -21,7 +21,7 @@ taken with rough capsules, about 1 cm off; "after" with those measured on the me
 | Walking over somebody lying down | shin 18 cm in the chest, 38 frames | never inside | 3 cm |
 | Raising the fists | forearm 13 cm through the own chest | 5 cm | not in the plan; seen in the game |
 
-`touch_floor` has harder cases than the last-but-one row and is still red in three of them, see section 3.
+`touch_floor` has harder cases than the last-but-one row and is still red in two of them, see section 3.
 
 The old `crowd_collision` and `melee_fight` were green all along: they check cylinders and impulses, not the body
 on the screen.
@@ -60,8 +60,8 @@ repository.
 | --- | --- |
 | `touch_contact` | 7 red: 4 of the pressed cases, 3 of six people in a huddle (one or two frames 21-44 mm deep, 1-3 mm of shaking) |
 | `touch_brush` | 9 red, the same nine as before wiring |
-| `touch_fist` | 4 red: a fist up to 2.4 cm deep where 2 is allowed |
-| `touch_floor` | 3 red: over the shins 4.3 cm at a walk and 3.7 at a jog where 3 is allowed; getting up 0.25 m from somebody standing 7.0 cm for 48 frames, since trips go forwards (3393c10) |
+| `touch_fist` | 5 red: a fist up to 2.3 cm deep where 2 is allowed (4 red, up to 2.4 cm, before bodies rolled flat in a fall) |
+| `touch_floor` | 2 red: over the shins 3.0 cm at a walk and 3.1 at a jog, a hair over the 3 allowed |
 | the hand in a punch | the drawn hand is open for a few frames instead of a fist |
 | the reaction to a hit | starts after 0.10 s, the goal was 0.05 |
 | from 0.9 m on | the player's punch does not reach, and nobody takes the step in for them |
