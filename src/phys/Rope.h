@@ -50,6 +50,7 @@ struct Rope {
     float length = 0.0f;
     std::vector<int> body;      // its pieces, from end a
     std::vector<int> joint;     // one before each piece and one after the last; -1 at a loose end
+    std::vector<int> knot;      // the second one where something is tied in: it holds the piece after
     std::vector<float> along;   // m from end a to each of those
 };
 
@@ -57,6 +58,13 @@ struct Rope {
 Rope makeRope(RigidSet& rs, const RopeSpec& spec, const RopeEnd& a, const RopeEnd& b, float length = 0.0f);
 // The same laid along a path, its ends at the path's: over a beam, in a heap.
 Rope makeRopeAlong(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& path, const RopeEnd& a, const RopeEnd& b);
+// Ties a body, standing where it is, into the rope `at` metres from end a: a
+// lantern on a line, a plank of a bridge, a hand that takes hold. It is
+// carried as the ends are, whatever it weighs, and holds on until untied. The
+// knot goes between the two nearest pieces: which joint of the rope that is
+// comes back, or -1: a rope of one piece has none, and a knot takes one body.
+int tieRope(RigidSet& rs, Rope& rope, float at, int body);
+void untieRope(RigidSet& rs, Rope& rope, int knot);
 void removeRope(RigidSet& rs, Rope& rope);
 // Cuts it `at` metres from end a.
 void cutRope(RigidSet& rs, Rope& rope, float at);

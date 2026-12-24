@@ -383,8 +383,11 @@ private:
     void layChains(const int* groups, int n, float h, std::vector<RigidContact>& contacts);
     void pressGrip(ChainGrip& g, float h, std::vector<RigidContact>& contacts);
     bool sortGrip(ChainGrip& g, float h, std::vector<RigidContact>& contacts, int round);
+    // Between this link and the next there is a piece of rope, not something
+    // tied into it.
+    bool ropeAfter(int ji) const { return m_joints[(size_t)ji].next >= 0 && m_joints[(size_t)ji].pieceI > 0.0f; }
     ChainGrip* gripOf(int ji) {             // of a link of a rope: its piece's contacts, if there are any
-        const int at = m_joints[(size_t)ji].next < 0 ? -1 : m_cpose[(size_t)ji].grip;
+        const int at = ropeAfter(ji) ? m_cpose[(size_t)ji].grip : -1;
         return at >= 0 && m_grips[(size_t)at].contacts ? &m_grips[(size_t)at] : nullptr;
     }
     void prepareGrip(ChainGrip& g, const std::vector<RigidContact>& contacts);
@@ -398,6 +401,7 @@ private:
     bool holds(int head) const;
     void solveWeld(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
     int  chainHead(int ji) const;
+    bool tiedInto(int body, int ji) const;
     void unchain(int ji);
     void strain(int ji, float h);
     void jointGave(int ji);
@@ -415,6 +419,7 @@ private:
     std::vector<ChainGrip> m_grips;                  // by ChainPose::grip
     std::vector<float>     m_leaners;                // by body, scratch: how many of a rope's equations it is in
     std::vector<int>       m_chainAt;                // by body: the link before it, if it is a piece of a rope
+    std::vector<uint8_t>   m_tiedIn;                 // by body: something is, or was, tied into the middle of a rope
     std::vector<uint8_t>   m_groupGave;              // by group: a joint of it broke this step
     std::vector<JointEvent> m_jointEvents;
     std::vector<int>       m_walk, m_side;           // splitAt's scratch

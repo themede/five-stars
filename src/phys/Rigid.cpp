@@ -141,7 +141,7 @@ void RigidSet::clear() {
     m_bodies.clear(); m_joints.clear(); m_memo.clear(); m_jpose.clear();
     m_groupBodies.clear(); m_groupJoints.clear(); m_groupCand.clear(); m_groupShapes.clear();
     m_free.clear();
-    m_apose.clear(); m_cpose.clear(); m_chainAt.clear(); m_leaners.clear(); m_grips.clear(); m_ties.clear(); m_freeJoints.clear(); m_groupGave.clear(); m_freeGroups.clear(); m_jointEvents.clear();
+    m_apose.clear(); m_cpose.clear(); m_chainAt.clear(); m_leaners.clear(); m_tiedIn.clear(); m_grips.clear(); m_ties.clear(); m_freeJoints.clear(); m_groupGave.clear(); m_freeGroups.clear(); m_jointEvents.clear();
 }
 
 int RigidSet::newGroup() {
@@ -179,6 +179,8 @@ int RigidSet::addBody(const RigidBody& src) {
     if (m_memo.size() < m_bodies.size()) m_memo.resize(m_bodies.size());
     m_memo[(size_t)idx].n = 0;
     if (m_leaners.size() < m_bodies.size()) m_leaners.resize(m_bodies.size(), 0.0f);
+    if (m_tiedIn.size() < m_bodies.size()) m_tiedIn.resize(m_bodies.size(), 0);
+    m_tiedIn[(size_t)idx] = 0;
     m_groupBodies[(size_t)b.group].push_back(idx);
     return idx;
 }

@@ -459,6 +459,7 @@ void RigidSet::chainJoints(const std::vector<int>& row) {
         bool onA, onB;
         if (j.next < 0) continue;
         const int body = shared(j, m_joints[(size_t)j.next], onA, onB);
+        if (!ropeAfter(row[i])) { m_tiedIn[(size_t)body] = 1; continue; }
         m_chainAt[(size_t)body] = row[i];
         // A place of its own for each piece: ropes are solved side by side.
         int& grip = m_cpose[(size_t)row[i]].grip;
@@ -466,6 +467,15 @@ void RigidSet::chainJoints(const std::vector<int>& row) {
         m_grips[(size_t)grip].body = body;
         m_grips[(size_t)grip].contacts = 0;
     }
+}
+
+// Is this body tied into the middle of the rope link ji is of? The two do not
+// touch: a line runs over, under and through the lanterns on it.
+bool RigidSet::tiedInto(int body, int ji) const {
+    if (body < 0 || !m_tiedIn[(size_t)body]) return false;
+    for (ji = chainHead(ji); ji >= 0; ji = m_joints[(size_t)ji].next)
+        if (m_joints[(size_t)ji].next >= 0 && !ropeAfter(ji) && m_joints[(size_t)ji].b == body) return true;
+    return false;
 }
 
 // All a link needs of its pose: where it is, and how it is bent.
@@ -508,7 +518,7 @@ int RigidSet::chainHead(int ji) const {
 // The piece between link ji and the next, given another inertia.
 void RigidSet::setPiece(int ji, float inertia) {
     const Joint& j = m_joints[(size_t)ji];
-    if (j.next < 0 || j.pieceI <= 0.0f) return;
+    if (!ropeAfter(ji)) return;
     bool onA, onB;
     RigidBody& b = m_bodies[(size_t)shared(j, m_joints[(size_t)j.next], onA, onB)];
     // Heavier: the spin is shared out over it, so no energy comes of this.
@@ -535,12 +545,10 @@ static void settle(RigidBody& b) {
 // else feels it: how the rope swings is in where its pieces are, not in how
 // they turn.
 void RigidSet::steadyChain(int head, float h) {
-    int tail = head;
     float L = 0.0f;
     for (int ji = head; ji >= 0; ji = m_joints[(size_t)ji].next) {
         Joint& j = m_joints[(size_t)ji];
-        tail = ji;
-        if (j.next < 0 || j.pieceI <= 0.0f) continue;
+        if (!ropeAfter(ji)) continue;
         Joint& n = m_joints[(size_t)j.next];
         const float T = std::min(length(j.accP), length(n.accP)) / h;
         bool onA, onB;
@@ -576,7 +584,7 @@ void RigidSet::steadyChain(int head, float h) {
     // What hangs on it, it brakes where it bends, at the knots: a moment of
     // friction times pull times its radius. A lamp stops in a minute for it,
     // a ton on a crane does not.
-    for (int ji : { head, tail }) {
+    for (int ji = head; ji >= 0; ji = m_joints[(size_t)ji].next) {
         const Joint& j = m_joints[(size_t)ji];
         if (!j.apart || j.b < 0) continue;
         RigidBody& b = m_bodies[(size_t)j.b];
@@ -655,7 +663,7 @@ void RigidSet::layChains(const int* groups, int n, float h, std::vector<RigidCon
     bool any = false;
     for (int k = 0; k < n; ++k)
         for (int ji : m_groupJoints[(size_t)groups[k]])
-            if (m_joints[(size_t)ji].chain && m_joints[(size_t)ji].next >= 0) {
+            if (m_joints[(size_t)ji].chain && ropeAfter(ji)) {
                 ChainGrip& g = m_grips[(size_t)m_cpose[(size_t)ji].grip];
                 g.contacts = g.ways = 0;
                 g.pinched = g.clamped = false;
@@ -674,6 +682,12 @@ void RigidSet::layChains(const int* groups, int n, float h, std::vector<RigidCon
         for (int body : { c.a, c.b }) {
             const int ji = body >= 0 && body < (int)m_chainAt.size() ? m_chainAt[(size_t)body] : -1;
             if (ji < 0) continue;
+            if (tiedInto(c.a == body ? c.b : c.a, ji)) {
+                c.lambdaN = c.jt1 = c.jt2 = 0.0f;
+                c.jr = Vec3(0.0f);
+                c.held = true;
+                continue;
+            }
             ChainGrip& g = m_grips[(size_t)m_cpose[(size_t)ji].grip];
             const Vec3 way = c.a == body ? c.n : -c.n;
             const float room = gapOf(m_bodies, c), radius = m_bodies[(size_t)body].radius;
@@ -744,8 +758,12 @@ void RigidSet::layChains(const int* groups, int n, float h, std::vector<RigidCon
             c.lambdaN = c.jt1 = c.jt2 = 0.0f;
             c.jr = Vec3(0.0f);
             RigidBody& b = m_bodies[(size_t)body];
-            const Vec3 v = parting(m_bodies, c) * (c.a == body ? 0.3f : -0.3f);
-            b.w = b.w * 0.7f;
+            // Nearly still, it stays put: it would sink through the floor by its
+            // own weight.
+            Vec3 v = parting(m_bodies, c);
+            const float grab = 0.3f + 0.7f * std::max(1.0f - length(v) / 0.05f, 0.0f);
+            v = v * (c.a == body ? grab : -grab);
+            b.w = b.w * (1.0f - grab);
             b.v -= v;
             const int o = c.a == body ? c.b : c.a;
             if (o >= 0) push(m_bodies[(size_t)o], v * (1.0f / b.invMass), c.a == body ? c.rb : c.ra);
@@ -872,6 +890,7 @@ void RigidSet::prepareChain(int head, float h, const std::vector<RigidContact>* 
     // How the piece at one end of a link answers there, its contacts holding.
     auto response = [&](int body, int piece, const Vec3& rv, const Vec3& rp, double scale, M33& K) {
         const RigidBody& b = m_bodies[(size_t)body];
+        if (piece < 0 && contacts) scale *= m_leaners[(size_t)body];
         pointResponse(b, rv, rp, scale, K);
         if (piece < 0 || !contacts || !gripOf(piece)) return;
         const ChainGrip& g = *gripOf(piece);
@@ -907,7 +926,9 @@ void RigidSet::prepareChain(int head, float h, const std::vector<RigidContact>* 
         };
         for (int ji = head; ji >= 0; ji = m_joints[(size_t)ji].next) {
             const Joint& j = m_joints[(size_t)ji];
-            if (j.prev < 0 || j.next < 0) { on(j.a); on(j.b); }
+            if (j.prev < 0 || j.next < 0) on(j.a);
+            // What is tied into the middle is one thing to the links either side.
+            if ((j.prev < 0 || j.next < 0 || j.apart) && !(j.prev >= 0 && m_joints[(size_t)j.prev].apart && m_joints[(size_t)j.prev].b == j.b)) on(j.b);
             if (!gripOf(ji)) continue;
             const ChainGrip& g = *gripOf(ji);
             for (int i = 0; i < g.contacts; ++i) {
@@ -943,8 +964,8 @@ void RigidSet::prepareChain(int head, float h, const std::vector<RigidContact>* 
             return at == ji || (was >= 0 && at == was) ? at : -1;
         };
         const int ga = pieceOf(j.a), gb = pieceOf(j.b);
-        response(j.a, ga, p.ra, p.ra, ga < 0 && contacts ? m_leaners[(size_t)j.a] : 1.0, K);
-        if (j.b >= 0) response(j.b, gb, p.rb, p.rb, gb < 0 && contacts ? m_leaners[(size_t)j.b] : 1.0, K);
+        response(j.a, ga, p.ra, p.ra, 1.0, K);
+        if (j.b >= 0) response(j.b, gb, p.rb, p.rb, 1.0, K);
         for (int i = 0; i < 9; i += 4) K.m[i] += c.gamma;
         if (was >= 0) {
             const Joint& o = m_joints[(size_t)was];
@@ -953,7 +974,7 @@ void RigidSet::prepareChain(int head, float h, const std::vector<RigidContact>* 
             bool oa, ja;
             const int s = shared(o, j, oa, ja);
             M33 E = {};
-            response(s, was, oa ? op.ra : op.rb, ja ? p.ra : p.rb, oa == ja ? 1.0 : -1.0, E);
+            response(s, ropeAfter(was) ? was : -1, oa ? op.ra : op.rb, ja ? p.ra : p.rb, oa == ja ? 1.0 : -1.0, E);
             for (int i = 0; i < 9; ++i) oc.e[i] = E.m[i];
             // K -= E^T D E
             for (int col = 0; col < 3; ++col) {
@@ -1009,7 +1030,7 @@ void RigidSet::solveChain(int head, float h, bool first, std::vector<RigidContac
     auto spared = [&](int ji) {
         const Joint& j = m_joints[(size_t)ji];
         const JointPose& p = m_jpose[(size_t)ji];
-        auto pinched = [&](int at) { return at >= 0 && m_joints[(size_t)at].next >= 0 && m_grips[(size_t)m_cpose[(size_t)at].grip].pinched; };
+        auto pinched = [&](int at) { return at >= 0 && ropeAfter(at) && m_grips[(size_t)m_cpose[(size_t)at].grip].pinched; };
         return dot(j.accP, j.apart ? -p.ra : p.rb - p.ra) > 0.0f || pinched(ji) || pinched(j.prev);
     };
     int weak = -1;
@@ -1105,7 +1126,7 @@ void RigidSet::unchain(int ji) {
     Joint& j = m_joints[(size_t)ji];
     // The pieces either side of it are ordinary bodies again.
     for (int at : { ji, j.prev }) {
-        if (at < 0 || m_joints[(size_t)at].next < 0) continue;
+        if (at < 0 || !ropeAfter(at)) continue;
         bool onA, onB;
         setPiece(at, m_joints[(size_t)at].pieceI);
         m_chainAt[(size_t)shared(m_joints[(size_t)at], m_joints[(size_t)m_joints[(size_t)at].next], onA, onB)] = -1;
