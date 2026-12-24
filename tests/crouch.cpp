@@ -33,7 +33,7 @@ static void run(int hz, float height) {
     Pose pose;
     pose.init(rig.skel);
 
-    float maxSpeed=0, maxIK=0, maxDrift=0, lastY=0, headDrop=0;
+    float maxSpeed=0, maxIK=0, airIK=0, maxDrift=0, lastY=0, headDrop=0;
     int plants=0;
     bool finite=true;
     for (int i=0; i<12*hz; ++i) {
@@ -77,7 +77,9 @@ static void run(int hz, float height) {
             const auto& leg=loco.legDebug(j);
             if (i && !prev.swinging && !leg.swinging)
                 maxDrift=std::max(maxDrift,lengthXZ(prev.contact-leg.contact));
-            maxIK=std::max(maxIK,length(pose.worldPos[rig.foot[j]]-leg.ankleTarget));
+            // A leg in the air falls short on purpose, so that it does not pull the hips down.
+            float& miss = leg.swinging ? airIK : maxIK;
+            miss=std::max(miss,length(pose.worldPos[rig.foot[j]]-leg.ankleTarget));
         }
         Locomotion::Footstep event;
         while (loco.consumeFootstep(event)) {
@@ -89,6 +91,7 @@ static void run(int hz, float height) {
         }
     }
     check(finite && maxIK<.002f,"finite pose and ankle error",maxIK);
+    check(airIK<.05f*rig.legReach,"a foot in the air near its way",airIK);
     check(maxDrift<.0001f && plants>=3,"grounded contact",maxDrift);
     check(maxSpeed<2.1f,"smooth pelvis",maxSpeed);
     check(body.state().crouch<.001f,"released after interruption",body.state().crouch);

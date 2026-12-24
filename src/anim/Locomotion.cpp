@@ -1189,7 +1189,10 @@ void Locomotion::keepArmsClear(float dt, Pose& pose) {
             if (worst <= 0.004f) break;
             need = std::min(need + worst * 1.15f, 0.70f);
         }
-        m_armOut[i] = std::max(need, damp(m_armOut[i], need, 5.0f / m_b.vel, dt));
+        // The arm gives way at the pace of an arm. Opened in one frame, a sharp
+        // turn threw the hand out at 7 m/s; a sleeve brushing by looks better.
+        m_armOut[i] = need > m_armOut[i] ? std::min(need, m_armOut[i] + 4.2f / m_b.vel * dt)
+                                         : damp(m_armOut[i], need, 5.0f / m_b.vel, dt);
         const float open = m_armOut[i] * (1.0f - m_aimWeight);
         if (open < 1.0e-4f) continue;
         // The same turn, said in the clavicle's own frame.
