@@ -8,10 +8,12 @@
 //  joint of every frame. The numbers below were taken on 23 December 2026
 //  from the sources as they were before the first edit. The rows "in a car" and
 //  "in water" were taken again on 24 December from those same old sources with
-//  the exact spring step of core/Math.h, which replaced the explicit one.
+//  the exact spring step of core/Math.h, which replaced the explicit one. The
+//  four rows on foot were taken once more that day: the old gait was removed
+//  and the adult of build(float) walks and runs like everybody else.
 //
-//  `--print` writes the table instead of checking it. Only ever do that on the
-//  untouched sources (build_skel_motion\before), or the check checks nothing.
+//  `--print` writes the table instead of checking it. Only do that for a change
+//  of the movement that is meant, or the check checks nothing.
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\skeleton_gait_same.cpp
