@@ -506,9 +506,13 @@ void Underfoot::walk(float dt, const FloorPeople& floor, int self, const Charact
         }
         if (leg.swinging) {
             f.t += dt;
+            // A runner's leg comes down when it is due, not when the clock of a walk says.
+            if (loco.running() > 0.0f) f.dur = clampf(f.t + leg.left, 0.11f, 0.80f);
             Vec3 plant = leg.predicted;
             plant.y = floorY;
-            f.want = freeSpot(plant, yaw, cs, i, other, f.want, cap, n);
+            // With a tenth of a second to go a running foot has no other place to go to.
+            if (!(f.over && loco.running() > 0.5f && f.dur - f.t < 0.10f))
+                f.want = freeSpot(plant, yaw, cs, i, other, f.want, cap, n);
             const Vec3 to = plant + f.want;
             if (!f.over) {
                 // The first frame somebody is in the way of this step: from here
@@ -549,11 +553,13 @@ void Underfoot::walk(float dt, const FloorPeople& floor, int self, const Charact
                 const float close = saturate((0.45f - f.e1) / 0.25f), u1 = saturate(t / f.t1);
                 at -= normalizeSafe(flat(to - f.from), Vec3()) * (cfg.back * k * f.back * close * 4.0f * u1 * (1.0f - u1));
                 const Vec3 goal(at.x - now.x, 0.0f, at.z - now.z);
-                const float up = f.high * std::min(smoothstep01(t / f.t1), smoothstep01((1.0f - t) / (1.0f - f.t2)));
+                // A walker's foot starts from rest, a runner's leaves the ground with the knee.
+                const float rise = saturate(t / f.t1);
+                const float up = f.high * std::min(lerpf(smoothstep01(rise), rise * (2.0f - rise), loco.running()), smoothstep01((1.0f - t) / (1.0f - f.t2)));
                 // No faster than a leg can, whatever has changed its mind.
                 const Vec3 last(f.at.x - now.x, 0.0f, f.at.z - now.z);
                 f.off = last + clampLength(goal - last, 13.0f * vk * dt);
-                f.lift += clampf(up - f.lift, -4.5f * vk * dt, 4.5f * vk * dt);
+                f.lift += clampf(up - f.lift, -4.5f * vk * dt, lerpf(4.5f, 9.0f, loco.running()) * vk * dt);
                 f.lift = std::max(f.lift, std::min(over(f.off), f.lift + 9.0f * vk * dt));
             } else {
                 f.off += (f.want - f.off) * saturate(2.2f * dt / std::max(f.dur - f.t + dt, dt));

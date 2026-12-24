@@ -11,8 +11,8 @@
 //    skeleton_gait_logic --table    every number for every person as well
 //    skeleton_gait_logic walk box   only these parts; run several at once to be
 //                                   quick. Parts: measured walk jog sprint turns
-//                                   stops crouch stand chair passenger driver
-//                                   tread crawl glide box ready rifle pistol
+//                                   stops crouch stand sideways chair passenger
+//                                   driver tread crawl glide box ready rifle pistol
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include
@@ -154,6 +154,38 @@ static void testRow() {
         say("a foot in the air falls short of its path, m by leg", air, 0.05f);
         say("the hips come down, share of the leg", drop, sc.name[0] == 'c' ? 0.52f : 0.30f);
     }
+}
+
+// Fists up or a gun at the shoulder, the body faces one way and goes another. The
+// foot a man pushes off with is a hip's breadth behind before he moves at all, and
+// that was once taken for a leg at its reach. The other foot, just landing, then made
+// room for a step not yet taken: 20 cm in one frame, and the hips fell after it.
+static void testSideways() {
+    if (!wanted("sideways")) return;
+    std::printf("[sideways, the body held facing ahead, at a walk and a jog]\n");
+    Worst foot, hips;
+    for (const GaitPerson& p : everybody())
+        for (int gait : { 0, 1 }) for (float side : { -1.0f, 1.0f }) for (int hz : { 30, 60, 144 }) {
+            GaitWalker w; w.init(p.rig);
+            w.body.setAimLock(true, 0.0f);
+            char tag[64]; std::snprintf(tag, sizeof tag, "%s, gait %d to the %s at %d fps", p.name.c_str(), gait, side < 0 ? "left" : "right", hz);
+            Vec3 was[2]; float y1 = 0;
+            for (int i = 0; i < 5 * hz; ++i) {
+                GaitCommand g; g.gait = gait;
+                if (i > hz / 2) g.dir = Vec3(side, 0, 0);
+                w.step(1.0f / (float)hz, g);
+                const float y = w.pose.worldPos[(size_t)w.rig.pelvis].y;
+                for (int s = 0; s < 2; ++s) {
+                    const Vec3 c = w.loco.legDebug(s).contact;
+                    if (i > 2) foot.take(lengthXZ(c - was[s]) * (float)hz / std::sqrt(w.rig.legScale), tag);
+                    was[s] = c;
+                }
+                if (i > 2) hips.take(std::fabs(y - y1) * (float)hz / std::sqrt(w.rig.legScale), tag);
+                y1 = y;
+            }
+        }
+    foot.say("sideways", "the fastest foot, m/s by the root of the leg", 8.0f);
+    hips.say("sideways", "the hips rise or fall, m/s by the root of the leg", 2.0f);
 }
 
 static void sayJoints(const char* scene, const Worst& kb, const Worst& ks, const Worst& eb, const Worst& es, const Worst& arm, bool asAdult = false) {
@@ -311,6 +343,7 @@ int main(int argc, char** argv) {
     }
     if (wanted("measured")) testMeasuredWalk();
     testRow();
+    testSideways();
     testSitting();
     testWater();
     testHolding();

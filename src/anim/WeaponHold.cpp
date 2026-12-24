@@ -46,11 +46,31 @@ void WeaponHold::solveArm(Pose& p, int side, const Vec3& gripWorld,
     const Vec3 d = wrist - sh;
     const float dl = clampf(length(d), std::fabs(L1 - L2) + 0.01f, (L1 + L2) * 0.995f);
     const Vec3 u = normalizeSafe(d, Vec3(0, -1, 0));
-    const Vec3 v = normalizeSafe(pole - u * dot(pole, u), Vec3(0, -1, 0));
+    Vec3 v = normalizeSafe(pole - u * dot(pole, u), Vec3(0, -1, 0));
     const float ca = clampf((L1 * L1 + dl * dl - L2 * L2) / (2.0f * L1 * dl), -1.0f, 1.0f);
     const float sa = std::sqrt(std::max(0.0f, 1.0f - ca * ca));
-    const Vec3 mid = sh + u * (L1 * ca) + v * (L1 * sa);
+    Vec3 mid = sh + u * (L1 * ca) + v * (L1 * sa);
     const Vec3 end = sh + u * dl;
+
+    // Short arms across a wide chest: the elbow swings out round the line from the
+    // shoulder to the hand until the sleeve lies on the ribs, not in them.
+    {
+        const Vec3 rib = rig.plan.at(BodyZone::Chest);
+        const float r = 0.147f * std::max(rib.z, 0.5f * (rib.x + rib.z)), half = std::max(0.181f * rib.x - r, 0.0f);
+        const float sleeve = 0.045f * rig.plan.at(BodyZone::UpperArm).x;
+        const Quat cq = p.worldRot[rig.chest];
+        const Vec3 cx = rotate(cq, Vec3(1, 0, 0)), cz = rotate(cq, Vec3(0, 0, 1));
+        const Vec3 away = cx * (side == 1 ? 1.0f : -1.0f);
+        const Vec3 aside = normalizeSafe(away - u * dot(away, u), v);
+        for (int it = 0; it < 6; ++it) {
+            const Vec3 e = mid - p.worldPos[rig.chest];
+            const float x = std::max(std::fabs(dot(e, cx)) - half, 0.0f), z = dot(e, cz);
+            const float in2 = r + sleeve - std::sqrt(x * x + z * z);
+            if (in2 <= 0.001f || L1 * sa < 0.02f) break;
+            v = normalizeSafe(v + aside * (1.3f * in2 / (L1 * sa)), v);
+            mid = sh + u * (L1 * ca) + v * (L1 * sa);
+        }
+    }
 
     // The inside of the elbow faces away from the pole, so bind +Z does too.
     p.setWorldRot(sk, rig.upperarm[side], boneLook(normalizeSafe(mid - sh, Vec3(0, -1, 0)), v * -1.0f));

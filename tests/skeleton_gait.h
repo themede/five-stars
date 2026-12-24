@@ -228,9 +228,12 @@ struct GaitWalker {
             body.config.walkSpeed = g.walk; body.config.jogSpeed = g.jog; body.config.sprintSpeed = g.sprint;
             // The controller lets a light body spin at 17 rad/s. Nobody does.
             body.config.turnRateStand = std::min(body.config.turnRateStand, 6.5f);
+            body.config.turnRateDash  = std::min(body.config.turnRateDash, 6.5f);
             body.config.turnRateWalk  = std::min(body.config.turnRateWalk, 3.6f);
             body.config.turnRateRun   = std::min(body.config.turnRateRun, 3.0f);
             body.config.turnAccel     = std::min(body.config.turnAccel, 18.0f);
+            body.config.turnRateJog   = std::min(body.config.turnRateJog, 5.4f);
+            body.config.turnAccelRun  = std::min(body.config.turnAccelRun, 20.0f);
         }
         loco.init(&rig);
         loco.reset(body.state());

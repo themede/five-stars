@@ -435,6 +435,14 @@ void transferPose(const HumanRig& from, const Pose& src, const HumanRig& to, Pos
         const float most = straight[i] * to.legReach, flat = lengthXZ(d);
         const float up = most > flat ? std::sqrt(most * most - flat * flat) : 0.0f;
         const float low = 1.0f - smoothstep01(soleUp[i] / (0.05f * to.legScale));
+        // A leg in the air comes up to that limit and leaves it again at every step
+        // of a run. Met square, the knee jerks twice; so it bends off a little early.
+        const float full = length(d), room = (most - full) / (0.0015f * to.legReach);
+        const float free = (how.holdFeet ? 0.0f : 1.0f - low) * upright;
+        if (free > 0.0f && full > 1.0e-4f && room < 9.0f) {
+            const float soft = most - 0.0015f * to.legReach * std::log1p(std::exp(clampf(room, -40.0f, 9.0f)));
+            ankle[i] = dst.worldPos[ix(to.thigh[i])] - d * lerpf(1.0f, soft / full, free);
+        }
         tooHigh = std::max(tooHigh, (d.y - up) * low);
     }
     // Only feet that hold the body pull it down; from a seat they just dangle.
