@@ -279,6 +279,11 @@ public:
     int staggering() const;
     int fighting() const;
 
+    // What the world and the parked cars took out of the player in the last
+    // resolve(), m/s, and which way it faced. 0 = he touched nothing.
+    float       playerInto() const { return m_playerInto; }
+    const Vec3& playerWall() const { return m_playerWall; }
+
     // Separations applied last resolve() - a debug readout, not state.
     int    contacts() const { return m_contacts; }
     // Of those, how many were against a car; how many cars actually hit
@@ -310,13 +315,11 @@ private:
     Vec3  pickGoal();
     bool  canPlace(const Actor& actor, const Vec3& spot) const;
     float pushOutOfWorld(Character& c, float r, Vec3* outN = nullptr);
-    void  impactWall(Character& body, Knockdown& fall, float height,
-                     float into, const Vec3& n);
     void  bowlInto(Character& hitter, float hitterMass,
                    Character& victim, Knockdown& victimFall, float victimChest,
                    float reach, Actor* victimActor = nullptr);
     void  pushOutOfRoad(Actor& a);
-    void  meetCars(Character& body, float radius, float height, Knockdown* fall,
+    void  meetCars(Character& body, float radius, Knockdown* fall,
                    int entity, Actor* actor, float dt, float& hitT);
     Vec3  avoidance(const Actor& a, int self, const Vec3& want, float pace,
                     const Vec3& playerPos, const Vec3& playerVel,
@@ -345,6 +348,8 @@ private:
     int m_contacts = 0;
     int m_carContacts = 0, m_carHits = 0, m_runOvers = 0;
     float m_playerCarHitT = 0.0f;
+    float m_playerInto = 0.0f;
+    Vec3  m_playerWall;
     bool  m_playerAboard = false;
     FloorPeople m_floor;                 // who is on the ground, this frame
     std::vector<FloorMan> m_floorMen;
