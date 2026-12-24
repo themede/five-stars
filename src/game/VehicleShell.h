@@ -11,6 +11,7 @@
 //      VehicleShell shell;
 //      shell.build(def, usualPaint(def));
 //      shell.bind(body, lattice, rest);            // once, as built
+//      skins.dress(shell);                         // what is in the vehicle's folder (VehicleSkin.h), or by hand:
 //      shell.put("door_fl", { { mesh, paint } });  // about the slot's origin and axes
 //      each frame the lattice moved:
 //          shell.pose(x);                          // its nodes, car space
@@ -42,19 +43,34 @@
 
 namespace pm {
 
+// What everything of one look is made of: paint, rubber, glass.
+struct ShellCoat {
+    Material material;
+    const SurfaceTexture* surface = nullptr;      // the caller's, for as long as it is drawn
+    float uv = 1.0f;                      // the UVs times this: the panels' are metres
+};
+
 // One mesh of a model, in the axes of the slot it is for and about its origin.
 struct ShellModel {
     SimpleMeshData mesh;
     Material material;
-    const SurfaceTexture* surface = nullptr;      // the caller's, for as long as it is drawn
+    const SurfaceTexture* surface = nullptr;      // as above
+    // Not Count: made of what the vehicle has for that look, once it has any.
+    // Its UVs are metres then, like the panels'.
+    ShellLook look = ShellLook::Count;
+    bool painted = false;                 // in the vehicle's own colour, its vertices' white being all of it
 };
 
 struct ShellPiece {
     int  slot = -1;
     bool model = false;                   // put there, not the plain panel
+    bool crack = false;                   // the cracks in what is there
+    ShellLook look = ShellLook::Count;
+    std::vector<SimpleVertex> shut;       // a rolling door's, once it has been opened: `mesh` when shut
     SimpleMeshData mesh;                  // as built: car space, a wheel's in its slot's axes
     Material material;
     const SurfaceTexture* surface = nullptr;
+    float uv = 1.0f;                      // what its UVs have been multiplied by
     std::vector<SkinBind> binds;          // empty: goes as one piece
     std::vector<Vec3> flat;               // surfaceNormals as built
     std::vector<SimpleVertex> now;        // as the lattice has it, once posed
@@ -68,9 +84,14 @@ public:
 
     // False if there is no such slot. An empty model brings the panel back.
     bool put(const std::string& slot, const std::vector<ShellModel>& model);
+    // What a look is made of from now on, on every panel and model that has
+    // it: in one slot, or (-1) wherever the slot has no coat of its own.
+    void coat(ShellLook look, const ShellCoat& c, int slot = -1);
 
-    // Beams have torn since the last pose.
-    void torn(const SoftBody& b);
+    // Beams have torn since the last pose (`home`: SkinBind.h, dropTorn).
+    void torn(const SoftBody& b, const std::vector<int>* home = nullptr);
+    // They are whole again: every node turned as it was built.
+    void mended(const SoftBody& b);
     void pose(const std::vector<Vec3>& x);
     // Where a wheel is, car space, turned and rolled (WheelState::rot turns
     // both sides alike; the slot's half turn on the left is added here). Until
@@ -79,7 +100,16 @@ public:
     // On top of all that, by hand: turned about its slot's origin and moved by
     // `shift`, with everything it carries. Opens a door that has no lattice.
     void hold(int slot, const Quat& q, const Vec3& shift);
+    // A rolling door this far up its track, m (0: shut), slat after slat round
+    // the bend. False if the slot is no such door.
+    bool roll(int slot, float open);
     void show(int slot, bool on) { m_place[(size_t)slot].hidden = !on; }
+    // Cracks over the glass in a slot, running out from the point of it nearest
+    // `from` (car space, as built); null takes them away again.
+    void crack(int slot, const Vec3* from);
+    // How brightly a slot's lenses glow of themselves, and how much of their
+    // colour is left (1: all).
+    void light(int slot, float glow, float left = 1.0f);
 
     // ---- asking ----
     const VehicleDef& def() const { return m_def; }
@@ -87,6 +117,7 @@ public:
     int  slot(const std::string& name) const;                           // -1 if none
     int  pieceCount() const { return (int)m_pieces.size(); }
     const ShellPiece& piece(int i) const { return m_pieces[(size_t)i]; }
+    float glow(int slot) const { return m_place[(size_t)slot].glow; }
     bool visible(int i) const { return !m_place[(size_t)m_pieces[(size_t)i].slot].hidden; }
     const std::vector<SimpleVertex>& verts(int i) const;                // now, or as built
     Mat4 matrix(int i) const;                                           // of those vertices, to car space
@@ -103,6 +134,7 @@ public:
 private:
     struct Place {                        // of a slot
         bool hidden = false, placed = false;
+        float glow = 0.0f, left = 1.0f;   // of its lenses
         int  parent = -1, carrier = -1;
         Vec3 origin;                      // car space
         Quat q = Quat::identity();        // by hand
@@ -114,6 +146,7 @@ private:
     };
     void addPlain(int slot);
     void bindPiece(ShellPiece& p);
+    void wear(ShellPiece& p) const;
     Mat4 byHand(int slot) const;
 
     VehicleDef m_def;
@@ -121,6 +154,8 @@ private:
     std::vector<VehicleSlot> m_slots;
     std::vector<Place> m_place;
     std::vector<ShellPiece> m_pieces;
+    struct Coat { int slot = -1; ShellLook look = ShellLook::Count; ShellCoat c; };
+    std::vector<Coat> m_coats;
     SkinRig m_rig;
     bool m_bound = false;
     float m_poseMs = 0.0f;

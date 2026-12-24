@@ -673,7 +673,8 @@ void CarParts::addWheelBody(CarHybrid& car, int k, const Vec3& x, const Quat& q,
     rigidSetMass(r, m);
     // What spins is the rim and the tyre, mostly out at the edge; the hub,
     // the brake and what is left of the arms are heavy but turn with nothing.
-    const float spin = 0.55f * ax.wheelMass * r.radius * r.radius;
+    // Of a station's kilos rim and tyre are a little over half.
+    const float spin = 0.33f * ax.wheelMass * r.radius * r.radius;
     const float tilt = 0.5f * spin + m * r.half.x * r.half.x / 3.0f;
     r.invI = Vec3(1.0f / spin, 1.0f / tilt, 1.0f / tilt);
     m_wheelBody[k] = m_world->rigids().addBody(r);

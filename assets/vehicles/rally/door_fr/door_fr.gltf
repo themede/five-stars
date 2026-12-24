@@ -1,0 +1,264 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "sample_art.js"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "door_fr",
+   "mesh": 0
+  }
+ ],
+ "meshes": [
+  {
+   "name": "door_fr",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    },
+    {
+     "attributes": {
+      "POSITION": 4,
+      "NORMAL": 5,
+      "TEXCOORD_0": 6
+     },
+     "indices": 7,
+     "material": 2
+    },
+    {
+     "attributes": {
+      "POSITION": 8,
+      "NORMAL": 9,
+      "TEXCOORD_0": 10
+     },
+     "indices": 11,
+     "material": 2
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "livery",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 0
+    },
+    "metallicFactor": 0,
+    "roughnessFactor": 0.32
+   }
+  },
+  {
+   "name": "paint"
+  },
+  {
+   "name": "trim",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.075,
+     0.075,
+     0.08,
+     1
+    ],
+    "metallicFactor": 0,
+    "roughnessFactor": 0.6
+   }
+  }
+ ],
+ "textures": [
+  {
+   "source": 0
+  }
+ ],
+ "images": [
+  {
+   "uri": "../livery_door.png"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 170,
+   "type": "VEC3",
+   "min": [
+    -0.11108827590942383,
+    -0.28860002756118774,
+    0
+   ],
+   "max": [
+    0.03899669647216797,
+    0.7114001512527466,
+    0.9600000381469727
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 170,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 170,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5125,
+   "count": 309,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 42,
+   "type": "VEC3",
+   "min": [
+    -0.11108827590942383,
+    -0.2804998457431793,
+    0
+   ],
+   "max": [
+    0.008711159229278564,
+    0.7033103704452515,
+    0.9600000381469727
+   ]
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 42,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 42,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5125,
+   "count": 117,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 8,
+   "componentType": 5126,
+   "count": 96,
+   "type": "VEC3",
+   "min": [
+    0.02478170394897461,
+    0.1345999836921692,
+    0.7549999952316284
+   ],
+   "max": [
+    0.048781752586364746,
+    0.16259998083114624,
+    0.9050000309944153
+   ]
+  },
+  {
+   "bufferView": 9,
+   "componentType": 5126,
+   "count": 96,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 10,
+   "componentType": 5126,
+   "count": 96,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 11,
+   "componentType": 5125,
+   "count": 324,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 2040
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 2040,
+   "byteLength": 2040
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 4080,
+   "byteLength": 1360
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 5440,
+   "byteLength": 1236
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 6676,
+   "byteLength": 504
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 7180,
+   "byteLength": 504
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 7684,
+   "byteLength": 336
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8020,
+   "byteLength": 468
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8488,
+   "byteLength": 1152
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 9640,
+   "byteLength": 1152
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 10792,
+   "byteLength": 768
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 11560,
+   "byteLength": 1296
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "door_fr.bin",
+   "byteLength": 12856
+  }
+ ]
+}

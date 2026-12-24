@@ -1,0 +1,2 @@
+# A plain weave with a light stripe.
+metres 0.16

@@ -58,6 +58,7 @@ enum class PartKind : uint8_t {
     // under a truck: the beam between two wheel stations (its springs bolt to
     // the parent), and the legs a trailer stands on without a tractor
     Axle, LandingGear,
+    Spoiler,                              // a lip or a wing over the tail
     Count
 };
 
@@ -114,7 +115,7 @@ struct AxleDef {
     float load = 0.0f;                // kg it carries standing, unladen; 0: from the mass and cg
     float ratedLoad = 0.0f;           // kg it is built for
     SuspensionKind suspension = SuspensionKind::Strut;
-    float wheelMass = 18.0f;          // kg of one station: rims, tyres, hub
+    float wheelMass = 18.0f;          // kg of one station: rims, tyres, hub, brake, knuckle
 };
 
 struct VehicleDef {
@@ -150,15 +151,23 @@ struct VehicleDef {
 // ------------------------------------------------------------------ slots ----
 // Where a model goes. Every part is one, under its own name, and so is every
 // wheel station ("wheel_0" ...). A model made for a slot is authored about
-// `origin` with the slot's axes and fits in `size`; bound to the part's
-// lattice nodes it bends, hangs and falls off with the part.
+// `origin` with the slot's axes, keeps between `lo` and `hi`, and closes the
+// sides named in `shut`; bound to the part's lattice nodes it bends, hangs and
+// falls off with the part. How it gets there from a file: game/VehicleSkin.h.
+enum SlotSide : uint8_t { SlotLeft = 1, SlotRight = 2, SlotUnder = 4, SlotTop = 8, SlotBack = 16, SlotFront = 32 };
 struct VehicleSlot {
     std::string name;
     int   part = -1;                  // index into parts, -1 for a wheel
     int   wheel = -1;                 // station, -1 for a part
     Vec3  origin;                     // def axes: the hinge for what hinges, the centre otherwise
     Quat  rot = Quat::identity();     // a wheel's +X is its outside, on both sides: one model does both
-    Vec3  size;                       // full extents along the slot's axes
+    // The room there is, the slot's axes, about the origin. A door's takes in
+    // the frame round its window; the glass is a slot of its own.
+    Vec3  lo, hi;
+    // The sides it is looked at from (SlotSide, the slot's axes): from there
+    // it has to hide as much as the plain panel does, or the inside shows. 0:
+    // it is behind something, or a thing by itself.
+    uint8_t shut = 0;
 };
 std::vector<VehicleSlot> vehicleSlots(const VehicleDef& d);
 
