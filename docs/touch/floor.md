@@ -167,6 +167,23 @@ The body session measured 3.7 cm for the walk over the hips, on a different base
 did not come up here. Nothing in `Underfoot` has been tuned to the new poses: the
 getting up and the crowd line are what to look at first once 3393c10 is on main.
 
+**Both looked into and fixed on `touch/wire`.** The crowd line was not about feet at
+all: whoever was hit from the side lay on their edge, one arm and one leg in the
+ground and the others up to 1.26 m in the air, and people walked into those.
+`Knockdown` now rolls the body onto its chest or back on the way down, and arms and
+legs of somebody on their back rest on the ground (`fall_and_rise`, "lies flat").
+A bystander steps back 0.35 s before the lying person gets up (`Config::stirs`), and
+leaves 0.70 m once they are up (`Config::upRoom`).
+
+| | before | after |
+| --- | --- | --- |
+| getting up 0.25 m from a stander | 7.0 cm | never touch, 2.4 cm of air |
+| crowd 40, 10 lying, 9 m: frames deeper than 3 cm | 639 (1.2 %), up to 15.7 cm | 15 (0.03 %), up to 8.4 cm |
+| over the shins, walk / jog | 4.3 / 3.7 cm | 3.0 / 3.1 cm |
+
+To look at it: `-touchdemo 4` (lying after a blow from the side), `-touchdemo 5`
+(getting up next to the player).
+
 ### The exact edits
 
 ```diff

@@ -86,6 +86,8 @@ public:
         float partSpeed = 1.40f;     // m/s two lying bodies come apart at, at most
         float asideSpeed = 1.10f;    // m/s somebody steps off a riser's spot
         float riserRoom = 0.58f;     // m between somebody getting up and a bystander
+        float stirs = 0.35f;         // s before the get up that a bystander steps back
+        float upRoom = 0.70f;        // and once they are up: two pairs of arms hang there
     } cfg;
 
 private:

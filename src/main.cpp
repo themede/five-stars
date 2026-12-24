@@ -105,7 +105,7 @@
 //                -shot <seconds> (save one frame that far in, then quit)
 //                -ultra (1920 x 1080, full effects, 4x MSAA where supported)
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
-//                -touchdemo <1..4> (shoulder, head on, punches, somebody lying down)
+//                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
@@ -1191,9 +1191,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     fists.cfg.clench = true;
     FistState heroAim;
     const bool crouchDemo = hasFlag(L"-crouchdemo");
-    // `-touchdemo <1..4>` puts somebody in the player's way, for pictures of how
+    // `-touchdemo <1..5>` puts somebody in the player's way, for pictures of how
     // two people meet: 1 a shoulder at a walk, 2 straight on at a jog, 3 punches,
-    // 4 somebody lying down.
+    // 4 somebody lying down after a blow from the side, 5 the same getting up next to them.
     const int  touchDemo = hasFlag(L"-touchdemo") ? (int)flagValue(L"-touchdemo", 1.0f) : 0;
     const bool walkDemo = crouchDemo || touchDemo > 0 || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
@@ -2505,25 +2505,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else if (demo && touchDemo > 0 && !selecting && crowd.count() > 0) {
             Actor& other = crowd.actor(0);
             const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw)), side(fwd.z, 0, -fwd.x);
-            const Vec3 spot = spawnPos + (touchDemo == 3 ? fwd * 0.70f
+            const Vec3 spot = spawnPos + (touchDemo == 3 ? fwd * 0.70f : touchDemo == 5 ? fwd * 0.45f - side * 0.9f
                               : fwd * 3.2f + side * (touchDemo == 2 ? 0.0f : 0.28f));
-            const float setBy = touchDemo == 4 ? 0.3f : 1.2f;
+            const float setBy = touchDemo >= 4 ? 0.3f : 1.2f;
             other.held = walkTime < 7.0f;
             if (walkTime < setBy) {
                 other.ctrl.teleport(Vec3(spot.x, other.pos().y, spot.z));
                 other.ctrl.setVelocity(Vec3());
-                other.ctrl.setYaw(spawnYaw + (touchDemo == 4 ? PI * 0.5f : PI));
+                other.ctrl.setYaw(spawnYaw + PI);
                 other.loco.reset(other.ctrl.state());
             }
             walkTime += dt;
             moveDir = Vec3();
-            if (touchDemo == 4 && walkTime > setBy && walkTime < 7.0f) {
+            if (touchDemo >= 4 && walkTime > setBy && walkTime < 7.0f) {
                 if (!other.fall.active() && walkTime < setBy + 0.2f)
                     other.fall.knock(other.ctrl, side * 3.0f, 1.2f);
-                other.fall.holdDown();
+                if (touchDemo == 4 || walkTime < 1.8f) other.fall.holdDown();
             }
             gait = touchDemo == 2 ? 1 : 0;
-            if (touchDemo != 3 && walkTime >= 1.6f && walkTime < 5.5f) moveDir = fwd;
+            if (touchDemo != 3 && touchDemo != 5 && walkTime >= 1.6f && walkTime < 5.5f) moveDir = fwd;
             if (touchDemo == 3) {
                 const float beat = std::fmod(walkTime, 1.2f);
                 demoPunch = walkTime > 1.5f && beat < dt * 1.5f;

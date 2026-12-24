@@ -149,7 +149,11 @@ void FloorPeople::meet(float dt) {
                     p.y < b.floorY - 1.0f || p.y > b.floorY + 1.0f) continue;
                 if (w.low >= 0) bothLow(b, who, m_low[(size_t)w.low], w, dt);
                 else if (b.phase == FallPhase::Falling) falling(b, who, w, dt);
-                else if (b.lying()) walker(b, w, dt);
+                else if (b.lying()) {
+                    walker(b, w, dt);
+                    // Before the hands and knees are pulled in, not after.
+                    if (b.phase == FallPhase::Rising || (who.m.fall && who.m.fall->stirs(cfg.stirs))) rising(b, who, w, dt);
+                }
                 else rising(b, who, w, dt);
             }
         }
@@ -241,7 +245,7 @@ void FloorPeople::rising(const LowBody& b, Man& who, Man& w, float dt) {
     const Vec3 at = who.m.ctrl->state().pos, p = w.m.ctrl->state().pos;
     const Vec3 d = flat(p - at);
     const float len = lengthXZ(d);
-    const float room = cfg.riserRoom * 0.5f * (who.m.rig->scale + w.m.rig->scale);
+    const float room = lerpf(cfg.riserRoom, cfg.upRoom, smoothstep01((b.rise - 0.4f) / 0.5f)) * 0.5f * (who.m.rig->scale + w.m.rig->scale);
     if (!w.m.fall || !w.m.fall->staggering()) {
         BodyShape s;
         shapeFromPose(*w.m.rig, *w.m.pose, s);
