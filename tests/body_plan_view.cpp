@@ -53,8 +53,8 @@ static StagePerson& put(const BodySpec& s, const wchar_t* name, bool manMesh = t
     fit.build(meshRig, r, g_marks[slot]);
     fit.palette(p.pose, p.bones);
     p.mesh = g_mesh[slot];
-    p.notef(L"%.0f см", r.height * 100.0f);
-    p.notef(L"%.1f гол", r.height / (0.232f * r.plan.headSize));
+    p.notef(L"%.0f cm", r.height * 100.0f);
+    p.notef(L"%.1f heads", r.height / (0.232f * r.plan.headSize));
     return p;
 }
 
@@ -69,7 +69,7 @@ int main() {
     loadResident("ped_man", 0);
     loadResident("ped_woman", 1);
 
-    for (const RowPerson& w : skeletonRow()) put(w.spec, w.name, w.spec.female < 0.5f);
+    for (const RowPerson& w : skeletonRow()) put(w.spec, w.name, w.spec.female < 0.5f || w.spec.age < 13.0f);
     g_st.look(StageFrame::Bodies, StageView::Front); g_st.shot("plan_row_front");
     g_st.look(StageFrame::Bodies, StageView::Side);  g_st.shot("plan_row_side");
     g_st.look(StageFrame::Heads, StageView::Front);  g_st.shot("plan_heads_front");
@@ -78,8 +78,8 @@ int main() {
 
     g_st.clear();
     struct Way { const wchar_t* name; float BodySpec::*z; } ways[] = {
-        { L"ноги", &BodySpec::legs }, { L"руки", &BodySpec::arms }, { L"плечи", &BodySpec::shoulders },
-        { L"таз", &BodySpec::hips }, { L"голова", &BodySpec::head } };
+        { L"legs", &BodySpec::legs }, { L"arms", &BodySpec::arms }, { L"shoulders", &BodySpec::shoulders },
+        { L"hips", &BodySpec::hips }, { L"head", &BodySpec::head } };
     for (const Way& w : ways)
         for (float z : { -2.0f, 2.0f }) {
             BodySpec s = who(30, 0, 1.76f);
@@ -94,12 +94,49 @@ int main() {
             BodySpec s = who(age, 0);
             s.build = b;
             wchar_t n[48];
-            swprintf_s(n, L"%.0f л, %+.0f", age, b);
+            swprintf_s(n, L"%.0f y, %+.0f", age, b);
             put(s, n);
         }
-    { BodySpec s = who(30, 0); s.height = 1.40f; put(s, L"30 л, 1.40"); }
-    { BodySpec s = who(8, 0); s.height = 1.40f; put(s, L"8 л, 1.40"); }
+    { BodySpec s = who(30, 0); s.height = 1.40f; put(s, L"30 y, 1.40"); }
+    { BodySpec s = who(8, 0); s.height = 1.40f; put(s, L"8 y, 1.40"); }
     g_st.look(StageFrame::Bodies, StageView::Front); g_st.shot("plan_build");
     g_st.look(StageFrame::Bodies, StageView::Side);  g_st.shot("plan_build_side");
+
+    // The thinnest and the heaviest there are: a BMI of 16 to 47 is what 99 of
+    // 100 grown people have, 13.5 to 22 what a child of six has.
+    g_st.clear();
+    for (float bmi : { 13.5f, 15.4f, 22.0f }) {
+        BodySpec s = who(6, 1);
+        s.bmi = bmi;
+        wchar_t n[48];
+        swprintf_s(n, L"6 y, BMI %.0f", bmi);
+        put(s, n);                                      // the woman's mesh has a bust: not before thirteen
+    }
+    for (int g = 0; g < 2; ++g)
+        for (float bmi : { 16.0f, 28.0f, 37.0f, 47.0f }) {
+            BodySpec s = who(40, (float)g);
+            s.bmi = bmi;
+            wchar_t n[48];
+            swprintf_s(n, L"%s BMI %.0f", g ? L"F" : L"M", bmi);
+            put(s, n, g == 0);
+        }
+    g_st.look(StageFrame::Bodies, StageView::Front); g_st.shot("plan_weight");
+    g_st.look(StageFrame::Bodies, StageView::Side);  g_st.shot("plan_weight_side");
+
+    // The same on the engine's own body, which takes the flesh as it is told:
+    // what BodyFit makes of the residents is to be held against these.
+    g_st.clear();
+    for (int g = 0; g < 2; ++g)
+        for (float bmi : { 16.0f, 23.0f, 28.0f, 33.0f, 37.0f, 47.0f }) {
+            BodySpec s = who(40, (float)g);
+            s.bmi = bmi;
+            HumanRig r;
+            r.build(planFor(s));
+            wchar_t n[48];
+            swprintf_s(n, L"%s BMI %.0f", g ? L"F" : L"M", bmi);
+            g_st.add(r, n).notef(L"%.0f kg", bmi * r.height * r.height);
+        }
+    g_st.look(StageFrame::Bodies, StageView::Front); g_st.shot("plan_weight_raw");
+    g_st.look(StageFrame::Bodies, StageView::Side);  g_st.shot("plan_weight_raw_side");
     return 0;
 }

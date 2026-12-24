@@ -50,15 +50,7 @@ struct LocoConfig {
     float swingCircumduct = 0.060f;// outward bow of a swing, metres at mid-step
     float turnStrideCut = 0.30f;   // how much a sharp turn shortens the cycle
     float plantGuardFrac= 0.48f;   // keep laterality for this fraction of stance
-    float twistLift     = 0.58f;   // planted yaw error (rad) that forces a step
-    // How much of the push-off rolls over the ball of the foot with the toes flat.
-    // 0 is the grown gait as it was tuned: the toe tip dips 2 cm into the floor
-    // for a moment. Everybody built from a BodyPlan gets 1 anyway.
-    float toeRoll       = 0.0f;
-    // How far the arms give way to the hips and the thighs under them. 0 is the
-    // grown gait as it was tuned: the inside of the hand brushes 6 cm into the
-    // trousers. Everybody built from a BodyPlan gets 1 anyway.
-    float armClear      = 0.0f;
+    float twistLift     = 0.30f;   // planted yaw error (rad) that forces a step
     float snagRise      = 0.14f;   // a lip taller than this, at speed, is a catch
     float snagSpeed     = 2.80f;   // below a jog the foot just steps up
     float toeOutAngle   = 0.12f;   // rad
@@ -92,9 +84,9 @@ struct LocoConfig {
 };
 
 // How far this body is from the reference one times a number: exactly 0 for
-// anything build(height) makes, 1 for a child and for anybody measured. Walking,
-// sitting, swimming and holding things all weigh by it whatever they do for the
-// sake of proportions, so the body the game has always had moves as it always did.
+// anything build(height) makes, 1 for a child and for anybody measured. Sitting
+// and swimming weigh by it whatever they do for the sake of proportions; on its
+// feet everybody moves the same way.
 inline float bodyOwnShape(const HumanRig& r) {
     const float inv = std::max(r.scale, 0.01f);
     const float hips = r.plan.at(BodyZone::Pelvis).x / inv, across = r.shoulderScale / inv;
@@ -324,11 +316,6 @@ private:
         // A few numbers in here are plain metres and metres per second, tuned on
         // grown people of every height. For a child they shrink with the leg.
         float len = 1, vel = 1;
-        // 1 for a child and for anybody whose parts are not all one number over
-        // the reference body's: soles that stay, arms that go round the hips. The
-        // old uniform body keeps the habits it was tuned with (cfg.toeRoll,
-        // cfg.armClear turn them on for it).
-        float tidy = 0, roll = 0, apart = 0;
         float step = 1;        // measured step over the one the leg alone gives
         float duty = 0;        // measured extra share of the cycle on the ground
         float width = 1;       // stance against the hips

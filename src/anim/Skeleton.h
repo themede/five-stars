@@ -109,6 +109,10 @@ void solveTwoBoneIK(Pose& pose, const Skeleton& sk, int boneA, int boneB,
                     const Vec3& target, const Vec3& poleHint,
                     float L1, float L2, float weight);
 
+// The top of the skull over the head joint, on the reference head. head_end of
+// the reference rig is 26 mm under it; planFor() puts the skull at the stature.
+constexpr float kSkullTop = 0.196f;
+
 // ---------------------------------------------------------------------------
 //  The humanoid rig used by the character, with cached bone indices.
 // ---------------------------------------------------------------------------
@@ -160,8 +164,8 @@ struct HumanRig {
     float legScale   = 1.0f;       // hip joint to ankle: strides, knees, crouch
     float armScale   = 1.0f;       // shoulder to wrist: swings, guards, grips
     float trunkScale = 1.0f;       // hip joints to the head joint: leans, bows
-    float headScale  = 1.0f;       // head joint to crown: looks, headgear
-    float handScale  = 1.0f;       // wrist to fingertip: anything held
+    float headScale  = 1.0f;       // the skull (plan.headSize): looks, headgear
+    float handScale  = 1.0f;       // the hand that is drawn: anything held
     float footScale  = 1.0f;       // ankle to ball: rolls, plants, shoes
     float hipScale   = 1.0f;       // hip joint to midline: stance width
     float shoulderScale = 1.0f;    // shoulder joint to midline

@@ -86,6 +86,10 @@ public:
     void save(const SoftBody* a, const SoftBody* b, std::vector<float>& out) const;
     const float* load(SoftBody* a, SoftBody* b, const float* in, const float* end);
 
+    // The smaller of the two hangs on the bigger by an edge: whatever groups of
+    // it are by the piece let it go, as those it was cut off round do.
+    void unhook(const SoftBody* a, const SoftBody* b);
+
     // How many candidates a pair carries (tests, the cost).
     int  candidates(int pair) const;
     int  pairCount() const { return (int)m_pairs.size(); }

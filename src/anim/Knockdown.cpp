@@ -540,6 +540,17 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
     default: break;
     }
 
+    if (m_phase == FallPhase::Falling || m_phase == FallPhase::Down) {
+        // Nobody stays on their edge. Hit from the side a body rolls about its
+        // own length on the way down, onto the chest or the back: without it one
+        // arm and one leg went into the ground and the others stood in the air.
+        const float flat = std::sin(clampf(m_tilt, 0.0f, HALF_PI));
+        const float lie = std::atan2(m_fallDir.x, m_fallDir.z) + (m_faceDown ? 0.0f : PI);
+        m_yaw = wrapPi(m_yaw + wrapPi(lie - m_yaw) * (1.0f - std::exp(-(1.5f + 9.0f * flat) * dt)));
+    }
+    // They get up facing the way they lay, and the controller has to know.
+    if (m_phase != FallPhase::Stagger) body.setYaw(m_yaw);
+
     // A lying body sits on top of the ground, not in it, and a standing one
     // does not: the lift follows the tilt.
     m_lift = (m_phase == FallPhase::Stagger)
@@ -628,10 +639,11 @@ void Knockdown::buildPose(float dt, Pose& pose) {
     case FallPhase::Down:
         spine = (m_faceDown ? 0.10f : -0.06f) * zSafe;
         head = 0.18f * zSafe;
-        armRaise = m_faceDown ? 0.22f * zSafe : 0.55f;
+        // On the back nothing holds the arms and the legs up any more.
+        armRaise = m_faceDown ? 0.22f * zSafe : -0.04f;
         armSpread = m_faceDown ? 1.05f : 0.70f;
         elbow = (m_faceDown ? 0.30f : 0.40f) * zSafe;
-        hip = 0.16f * zSafe;
+        hip = m_faceDown ? 0.16f * zSafe : 0.02f;
         knee = (m_faceDown ? 0.22f : 0.30f) * zBack;
         legSpread = 0.30f;
         freq = 2.6f;

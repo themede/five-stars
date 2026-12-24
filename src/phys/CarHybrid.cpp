@@ -115,30 +115,39 @@ void takeShape(const SoftBody& b, const std::vector<int>& nodes, PanelShape& s) 
 
 void keepShape(SoftBody& b, const std::vector<int>& nodes, PanelShape& s) {
     const NodeMotion r = nodeMotion(b, nodes);
-    Vec3 a0, a1, a2;
-    for (size_t k = 0; k < nodes.size(); ++k) {
-        const Vec3 p = (b.x[(size_t)nodes[k]] - r.c) * b.nmass[(size_t)nodes[k]];
-        a0 += p * s.at[k].x;
-        a1 += p * s.at[k].y;
-        a2 += p * s.at[k].z;
-    }
-    extractTurn(s.q, a0, a1, a2);
+    if (r.m <= 0.0f) return;
+    // About the middle of what is still there. A lamp that has left its bumper
+    // weighs nothing in it now, and pulled about the old middle the bumper
+    // drove seven tonnes of wrecked tractor round in circles.
+    auto fit = [&]() {
+        Vec3 mid;
+        for (size_t k = 0; k < nodes.size(); ++k) mid += s.at[k] * (b.nmass[(size_t)nodes[k]] / r.m);
+        for (Vec3& p : s.at) p -= mid;
+        Vec3 a0, a1, a2;
+        for (size_t k = 0; k < nodes.size(); ++k) {
+            const Vec3 p = (b.x[(size_t)nodes[k]] - r.c) * b.nmass[(size_t)nodes[k]];
+            a0 += p * s.at[k].x;
+            a1 += p * s.at[k].y;
+            a2 += p * s.at[k].z;
+        }
+        extractTurn(s.q, a0, a1, a2);
+    };
+    fit();
     const Quat qi = conjugate(s.q);
-    Vec3 moved;
+    bool bent = false;
+    for (size_t k = 0; k < nodes.size(); ++k) {
+        if (b.gone(nodes[k])) continue;
+        const Vec3 off = r.c + rotate(s.q, s.at[k]) - b.x[(size_t)nodes[k]];
+        const float d = length(off);
+        if (d <= kRibGive) continue;
+        s.at[k] -= rotate(qi, off * (1.0f - kRibGive / d));
+        bent = true;
+    }
+    if (bent) fit();
     for (size_t k = 0; k < nodes.size(); ++k) {
         const int i = nodes[k];
-        Vec3 off = r.c + rotate(s.q, s.at[k]) - b.x[(size_t)i];
-        const float d = length(off);
-        if (d > kRibGive) {
-            const Vec3 stays = off * (kRibGive / d);
-            s.at[k] -= rotate(qi, off - stays);
-            moved += rotate(qi, off - stays) * b.nmass[(size_t)i];
-            off = stays;
-        }
-        b.addForce(i, off * (kRibs * kRibs * b.nmass[(size_t)i]));
+        if (!b.gone(i)) b.addForce(i, (r.c + rotate(s.q, s.at[k]) - b.x[(size_t)i]) * (kRibs * kRibs * b.nmass[(size_t)i]));
     }
-    if (lengthSq(moved) > 0.0f)               // its middle is still its middle
-        for (Vec3& p : s.at) p += moved * (1.0f / r.m);
 }
 
 void twist(SoftBody& b, const std::vector<int>& nodes, const Vec3& torque) {
@@ -400,6 +409,7 @@ void CarHybrid::save(std::vector<float>& out) const {
     out.push_back(m_awake ? 1.0f : 0.0f);
     out.push_back(m_propped ? 1.0f : 0.0f);
     out.push_back(m_calm);
+    out.push_back(m_fidget);
     const Vec3 c = m_awake ? m_c : car.position();
     const Quat q = m_awake ? m_q : car.rotation();
     put(c);
@@ -469,7 +479,7 @@ bool CarHybrid::load(const float* in, int count) {
     auto vec = [&]() { Vec3 p; p.x = num(); p.y = num(); p.z = num(); return p; };
     if (num() != kSaveTag || num() != (float)body.nodeCount() || num() != (float)m_new.beamCount()) return false;
     const bool awake = num() != 0.0f, propped = num() != 0.0f;
-    const float calm = num();
+    const float calm = num(), fidget = num();
     const Vec3 c = vec();
     Quat q;
     q.x = num(); q.y = num(); q.z = num(); q.w = num();
@@ -525,6 +535,7 @@ bool CarHybrid::load(const float* in, int count) {
             if (!body.gone(i)) body.v[(size_t)i] = v + rotate(q, vrel[(size_t)i]);
         m_awake = true;
         m_calm = calm;
+        m_fidget = fidget;
         body.wake();
     }
     m_propped = propped;
@@ -560,7 +571,7 @@ void CarHybrid::sleepNow(float jump) {
     lastSleepJump = jump;
     body.sleep();
     m_awake = false;
-    m_calm = m_stoodFor = 0.0f;
+    m_calm = m_stoodFor = m_fidget = 0.0f;
     ++sleeps;
     // Standing, and its wheels do not carry all of it: something under the
     // body does, and that is the lattice's contact, which has just gone to
@@ -714,12 +725,15 @@ void CarHybrid::afterStep(float dt) {
                 swinging = m_loose[i] && m_inCar[i] && lengthSq(body.went((int)i) - m_v) > sq(2.0f * calmSpeed);
         if (allowSleep && !lost && !swinging && internal < calmSpeed && (!touching || still)) m_calm += dt;
         else m_calm = 0.0f;
-        m_stoodFor = allowSleep && !lost && !swinging && still && internal >= calmSpeed && !stirred() ? m_stoodFor + dt : 0.0f;
+        m_stoodFor = allowSleep && !lost && !swinging && still && !stirred() ? m_stoodFor + dt : 0.0f;
         // What lies against it and it go to sleep in the same step (the
         // world's islands see to that), or the first would be woken at once.
         const bool ready = m_calm >= sleepAfter || m_stoodFor >= sleepAfter;
         body.restful = ready && body.touching() > 0;
-        if (!body.awake() || (ready && !body.restful)) sleepNow(m_calm >= sleepAfter ? internal : 0.001f / sleepAfter);
+        m_fidget = allowSleep && !lost && still ? m_fidget + dt : 0.0f;
+        m_gaveUp = m_fidget > standAfter;
+        if (m_gaveUp) sleepNow(0.0f);
+        else if (!body.awake() || (ready && !body.restful)) sleepNow(m_calm >= sleepAfter ? internal : 0.001f / sleepAfter);
     }
     if (!m_awake) {
         m_c = car.position();
