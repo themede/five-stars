@@ -352,6 +352,7 @@ void PhysWorld::solveIsland(int ii) {
         for (int g : groups)
             for (int bi : m_rigid.groupBodies(g)) { sc.at.push_back(m_rigid.body(bi).x); sc.turned.push_back(m_rigid.body(bi).q); }
     contacts.clear();
+    const size_t kept0 = sc.kept.size();
     const int* pairs = isl.pairCount ? &m_islandPairs[(size_t)isl.pairFirst * 2] : nullptr;
     if (ng) m_rigid.findContacts(groups.data(), ng, pairs, isl.pairCount, world, stepDt, contacts);
     for (int s = 0; s < isl.substeps; ++s) {
@@ -387,6 +388,10 @@ void PhysWorld::solveIsland(int ii) {
     if (ng) {
         m_rigid.restitution(contacts);
         m_rigid.storeContacts(groups.data(), ng, contacts);
+        if (keepContacts) {
+            sc.kept.insert(sc.kept.end(), contacts.begin(), contacts.end());
+            m_kept[(size_t)ii] = { JobPool::slot(), (int)kept0, (int)(sc.kept.size() - kept0) };
+        }
     }
     // Asleep together or not at all: one alone would be woken by the next.
     float still = 1.0e30f;
@@ -433,11 +438,21 @@ void PhysWorld::stepOnce() {
         sc.contacts.reserve(4096);
         sc.at.reserve((size_t)m_rigid.bodyCount());
         sc.turned.reserve((size_t)m_rigid.bodyCount());
+        sc.kept.clear();
+        if (keepContacts) sc.kept.reserve(512);
     }
+    if (keepContacts) { m_kept.assign(m_islands.size(), Kept()); m_contacts.reserve(1024); }
     auto job = [this](int i) { solveIsland(i); };
     m_jobs.forEach((int)m_islands.size(), job);
     m_rigid.dropLoads();
     m_rigid.settleJoints();
+    m_contacts.clear();
+    if (keepContacts) {
+        for (const Kept& k : m_kept) {
+            const auto from = m_scratch[(size_t)k.slot].kept.begin() + k.first;
+            m_contacts.insert(m_contacts.end(), from, from + k.count);
+        }
+    }
     m_stats.awakeSoft = 0;
     for (SoftBody* s : m_soft) m_stats.awakeSoft += s->awake() ? 1 : 0;
     m_stats.awakeRigid = 0;

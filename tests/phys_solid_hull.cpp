@@ -189,7 +189,7 @@ static void testBodies() {
     const Vec3 pos(4.0f, 2.0f, -1.0f);
     const Quat rot = Quat::rotY(0.7f) * Quat::rotX(0.3f);
     bool ok = makeBody(l, pos, rot, b);
-    const float m1 = 0.2f * 0.01f * 0.06f * 7850.0f;
+    const float m1 = 0.2f * 0.01f * 0.06f * physMaterial(PhysMat::Steel).density;
     check(ok && std::fabs(b.mass() / (2 * m1) - 1.0f) < 1e-4f, "an L bracket weighs what its steel does, kg", b.mass());
     const Vec3 com(0.0525f, 0.0525f, 0.0f);
     check(length(b.x - (pos + rotate(rot, com))) < 1e-5f, "its centre of mass off by hand, m", length(b.x - (pos + rotate(rot, com))));
@@ -212,8 +212,8 @@ static void testBodies() {
     handle.c = Vec3(0, 0.15f, 0);
     const ShapeIn in[2] = { { &head, PhysMat::Steel, 0.0f, 0 }, { &handle, PhysMat::Wood, 0.0f, 1 } };
     ok = makeBody(in, 2, Vec3(), Quat::identity(), b);
-    const float mh = 0.024f * 0.024f * 0.11f * 7850.0f;
-    const float mw = (PI * 0.014f * 0.014f * 0.27f + 4.0f / 3.0f * PI * 0.014f * 0.014f * 0.014f) * 650.0f;
+    const float mh = 0.024f * 0.024f * 0.11f * physMaterial(PhysMat::Steel).density;
+    const float mw = (PI * 0.014f * 0.014f * 0.27f + 4.0f / 3.0f * PI * 0.014f * 0.014f * 0.014f) * physMaterial(PhysMat::Wood).density;
     check(ok && std::fabs(b.mass() / (mh + mw) - 1.0f) < 1e-3f, "a hammer's mass, kg", b.mass());
     check(std::fabs(b.x.y - (0.30f * mh + 0.15f * mw) / (mh + mw)) < 1e-4f, "balances near the head, m up the handle", b.x.y);
     check(b.material == (uint8_t)PhysMat::Steel && b.shapes->list[1].material == (uint8_t)PhysMat::Wood && b.shapes->list[1].piece == 1,
