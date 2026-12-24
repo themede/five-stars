@@ -25,6 +25,7 @@
 struct TileCheckInfo {
     float metres = 1;               // period of the tile
     bool panel = false;             // one picture on one object (window, door): it never repeats beside itself
+    bool strip = false;             // laid once across and repeated along u only (a trench along the street)
     const TileMaps* game = nullptr; // the version in the game now; null: a new material
     double wall = -1, cpu = -1;     // seconds of the bake on the clock and of processor time; < 0: not measured
 };
