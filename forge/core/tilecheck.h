@@ -9,6 +9,7 @@
 //            than an eighth of the tile) and lone spots (a crack, a stain that
 //            has no lookalike elsewhere in the tile)
 //   albedo   linear reflectance outside what real matter has
+//   metal    a metalness map that says neither yes nor no, metal darker than metals get
 //   rough    roughness: range, flat, mirror or chalk
 //   maps     channels stuck at 0 or 255, empty maps
 //   relief   slopes of the normal map, the height they add up to, and whether

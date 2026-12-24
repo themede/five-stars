@@ -27,7 +27,7 @@ inline bool bake(const TileRecipe& recipe, int size, int seed, Baked& out, std::
     if (!bakeTile(recipe, size, seed, out.maps, error)) return false;
     out.wall = forge::now() - start;
     out.cpu = processorTime() - cpu;
-    out.maps.lit = litFromMaps(out.maps);
+
     return true;
 }
 

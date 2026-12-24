@@ -30,13 +30,13 @@ inline bool readMaps(const std::string& dir, TileMaps& out) {
     forge::parallelFor(4, [&](int i) {
         if (!readMap(dir + "\\tile_" + file[i] + ".png", i < 2 ? 3 : 1, *target[i])) ok = false;
     });
+    if (exists(dir + "\\tile_Metallic.png") && !readMap(dir + "\\tile_Metallic.png", 1, out.metallic)) ok = false;
     if (!ok || out.normal.px.size() != out.color.px.size() || out.roughness.w != out.color.w || out.occlusion.w != out.color.w) { out = {}; return false; }
-    out.lit = litFromMaps(out);
     return true;
 }
 
 inline bool sameMaps(const TileMaps& a, const TileMaps& b) {
-    return a.color.px == b.color.px && a.normal.px == b.normal.px && a.roughness.px == b.roughness.px && a.occlusion.px == b.occlusion.px;
+    return a.color.px == b.color.px && a.normal.px == b.normal.px && a.roughness.px == b.roughness.px && a.occlusion.px == b.occlusion.px && a.metallic.px == b.metallic.px;
 }
 
 inline std::string slotDir(const std::string& dir, const char* slot, int seed) {
