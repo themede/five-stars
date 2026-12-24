@@ -361,6 +361,8 @@ bool buildHull(const Vec3* pts, int n, Hull& out, int maxVerts) {
         for (const Vec3& v : out.verts) low = std::min(low, dot(f.n, v));
         out.thin = std::min(out.thin, 0.5f * (f.d - low));
     }
+    for (size_t i = 0; i < out.verts.size(); ++i) { out.vs[0][i] = out.verts[i].x; out.vs[1][i] = out.verts[i].y; out.vs[2][i] = out.verts[i].z; }
+    for (size_t i = 0; i < out.faces.size(); ++i) { out.ns[0][i] = out.faces[i].n.x; out.ns[1][i] = out.faces[i].n.y; out.ns[2][i] = out.faces[i].n.z; }
     return true;
 }
 

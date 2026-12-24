@@ -50,6 +50,10 @@ struct Hull {
     Vec3  lo, hi;                           // bounds of verts
     float radius = 0.0f;                    // the farthest corner
     float thin = 0.0f;                      // half its smallest width across a face
+    // The corners and the faces' normals once more, by coordinate: what a
+    // compiler can turn and measure four at a time.
+    float vs[3][kMaxVerts] = {};
+    float ns[3][kMaxFaces] = {};
 };
 
 // The hull of n points. At most maxVerts corners: past that the ones that
