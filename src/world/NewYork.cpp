@@ -36,7 +36,9 @@ float crossY(float x) {
     float y = climb(x + 578.0f, 190.0f, kDeckY, 40.0f);
     y += climb(x - 300.0f, 390.0f, 8.0f, 80.0f);
     y += climb(x - 770.0f, 300.0f, 4.0f, 150.0f);
-    return y - climb(x - 1070.0f, 310.0f, 19.0f - kIslandY, 120.0f);
+    y -= climb(x - 1070.0f, 310.0f, 19.0f - kIslandDeck, 120.0f);
+    y -= climb(x - 1722.0f, 205.0f, kIslandDeck - kings::kDeckY, 60.0f);
+    return y - climb(x - kings::kDownX, 178.0f, kings::kDeckY, 36.0f);
 }
 
 const float kLane2 = kMedian * 0.5f + 2.5f * kHighwayLane;    // the third lane
@@ -64,12 +66,139 @@ void streetName(int k, char* out, int n) {
 }
 }
 
+// ... and the borough across the river.
+namespace kings {
+bool wideStreet(int k) { return k == 3 || k == 7 || k == 9 || k == 13; }
+float avenueKerb(int a) { return a == kParkway ? 6.8f + 0.5f * kMall : a == 1 || a == kMarket ? 7.2f : 4.6f; }
+float avenueLine(int a) { return a == kParkway ? 18.0f : a == 1 || a == kMarket ? 12.0f : 9.0f; }
+// 6.8, not 7: where a narrow avenue meets one, the crossing then clears the post with the names.
+float streetKerb(int k) { return wideStreet(k) ? 6.8f : 4.6f; }
+float streetLine(int k) { return wideStreet(k) ? 11.4f : 9.0f; }
+// The dock keeps two streets from the water and the first avenue from going through.
+bool  crossing(int a, int k) { return a > 0 || (k != 10 && k != 11); }
+const char* avenueName(int a) {
+    static const char* const n[kAvenues] = { "Cooperage Street", "Ropewalk Avenue", "Kings Parkway", "Larkin Avenue", "East End Road" };
+    return n[a];
+}
+const char* streetName(int k) {
+    static const char* const n[kStreets] = { "Alder Street", "Beech Street", "Cedar Street", "Dogwood Street", "Elder Street", "Fern Street",
+                                             "Grove Street", "Hazel Street", "Ivy Street", "Juniper Street", "Kelp Street", "Laurel Street",
+                                             "Maple Street", "Breakwater Avenue" };
+    return n[k];
+}
+}
+
+std::vector<NyRect> NewYork::land() {
+    using namespace kings;
+    return { { -1500.0f, -2000.0f, kShoreX, 2000.0f },
+             { kBankX, kDockZ1, kDockX, 2000.0f }, { kBankX, kBeachZ, kDockX, kDockZ0 }, { kDockX, kBeachZ, kEastX, 2000.0f } };
+}
+
 void NewYork::setShore(Shore& s) {
     s.normal = kEast;
     s.distance = kShoreX;
     s.wobbleAmp = 0.0f;            // a bulkhead, not a beach
+    s.ripple = 0.0f;               // the bed is drawn as sheets: stand on what is seen
     s.slopeLen = 1.0f;
     s.maxDepth = 11.0f;
+    s.farBank = kings::kBankX;
+    s.headland = -kings::kBeachZ;
+    s.beachLen = kings::kBeachLen;
+    s.basin[0] = kings::kBankX; s.basin[1] = kings::kDockZ0; s.basin[2] = kings::kDockX; s.basin[3] = kings::kDockZ1;
+}
+
+// Over the rock, over the second reach of the river and down into the borough: the
+// bridge from `rock` on, the loop under it, the borough's streets.
+static void layKings(RoadNet& net, int rock, int nameBridge, int nameRamp, int nameLoop) {
+    using namespace kings;
+    using kings::kAvenues; using kings::kStreets; using kings::kAvenueX; using kings::kDeckY; using kings::kRampOut;
+    // Every ramp here leaves the outside lane, draws away to `out` metres from the
+    // highway's centre and comes down to `foot` between `d0` and `d0 + len` along it.
+    auto rampAt = [](float x0, float way, float side, float d, float out, float foot, float d0, float len) {
+        return Vec3(x0 + way * d, crossY(x0) - climb(d - d0, len, crossY(x0) - foot, 26.0f),
+                    kCrossZ + side * lerpf(kLane2, out, smoothstep01((d - 12.0f) / 90.0f)));
+    };
+    auto pair = [&](const std::vector<Vec3>& north, int top, int footN, int footS, bool northUp, float speed, int name) {
+        // The same line on both sides: traffic keeps right, so one climbs and one comes down.
+        std::vector<Vec3> n = north, s = north;
+        for (Vec3& p : s) p.z = 2.0f * kCrossZ - p.z;
+        std::vector<Vec3>& up = northUp ? n : s;
+        std::reverse(up.begin(), up.end());
+        net.setName(northUp ? net.addShapedLink(footN, top, n, RoadClass::Ramp, 1, 0, 3.6f, speed)
+                            : net.addShapedLink(top, footN, n, RoadClass::Ramp, 1, 0, 3.6f, speed), name);
+        net.setName(northUp ? net.addShapedLink(top, footS, s, RoadClass::Ramp, 1, 0, 3.6f, speed)
+                            : net.addShapedLink(footS, top, s, RoadClass::Ramp, 1, 0, 3.6f, speed), name);
+    };
+
+    // ---- the rock: off the bridge, round under it, back on the other way ------
+    // The last six metres to the apex are straight, for the lanes to meet in line.
+    const float round = 30.0f, bend = 24.0f;
+    const int apex = net.addNodeAt(Vec3(kIslandX + 10.0f - bend, kIslandY, kCrossZ));
+    std::vector<Vec3> p;
+    for (float d = 0.0f; d < kRockJoinX - kIslandX - 10.0f; d += 4.0f)
+        p.push_back(rampAt(kRockJoinX, -1.0f, 1.0f, d, round, kIslandY, 42.0f, 134.0f));
+    for (int i = 0; i <= 20; ++i) {
+        const float a = HALF_PI * (float)i / 20.0f;
+        p.push_back(Vec3(kIslandX + 10.0f - bend * std::sin(a), kIslandY, kCrossZ + round - bend + bend * std::cos(a)));
+    }
+    p.push_back(Vec3(kIslandX + 10.0f - bend, kIslandY, kCrossZ));
+    pair(p, rock, apex, apex, false, 9.5f, nameLoop);
+
+    // ---- the streets ----------------------------------------------------------
+    int at[kAvenues][kStreets], plaza[kAvenues], footN = -1, footS = -1;
+    int nameAve[kAvenues], nameSt[kStreets];
+    for (int a = 0; a < kAvenues; ++a) nameAve[a] = net.addName(kings::avenueName(a));
+    for (int k = 0; k < kStreets; ++k) nameSt[k] = net.addName(kings::streetName(k));
+    auto street = [&](int a, int b, bool wide, int name, RoadClass cls, float lane) {
+        const int id = wide ? net.addLink(a, b, 2, 2, lane, 13.0f) : net.addLink(a, b, 1, 1, 4.6f, 9.5f);
+        net.setName(id, name);
+        net.setClass(id, cls);
+        return id;
+    };
+    for (int a = 0; a < kAvenues; ++a) {
+        int prev = -1;
+        plaza[a] = -1;
+        const bool wide = a > 0 && a < kAvenues - 1;
+        auto join = [&](int n) {
+            if (prev >= 0) {
+                const int id = street(prev, n, wide, nameAve[a], wide ? RoadClass::Avenue : RoadClass::Street, a == kParkway ? 3.4f : 3.6f);
+                if (a == kParkway) net.setMedian(id, kMall);
+            }
+            prev = n;
+        };
+        for (int k = 0; k < kStreets; ++k) {
+            at[a][k] = -1;
+            if (!crossing(a, k)) { prev = -1; continue; }
+            join(at[a][k] = net.addNode(Vec3(kings::kAvenueX[a], 0, kStreetZ[k])));
+            if (k != kAbove) continue;
+            if (a == 1) {
+                join(footN = net.addNode(Vec3(kings::kAvenueX[a], 0, kPlazaZ + kings::kRampOut)));
+                join(footS = net.addNode(Vec3(kings::kAvenueX[a], 0, kPlazaZ - kings::kRampOut)));
+            }
+            if (a >= kParkway) join(plaza[a] = net.addNode(Vec3(kings::kAvenueX[a], 0, kPlazaZ)));
+        }
+    }
+    for (int a = 0; a + 1 < kAvenues; ++a) {
+        for (int k = 0; k < kStreets; ++k)
+            if (at[a][k] >= 0) street(at[a][k], at[a + 1][k], kings::wideStreet(k), nameSt[k], RoadClass::Street, .5f * kings::streetKerb(k));
+        if (plaza[a] >= 0) street(plaza[a], plaza[a + 1], false, net.addName("Plaza Street"), RoadClass::Street, 3.5f);
+    }
+
+    // ---- the bridge's way in --------------------------------------------------
+    auto deck = [&](int a, int b, float x0, float x1, int lanes) {
+        std::vector<Vec3> line;
+        const int n = (int)std::ceil((x1 - x0) / 5.0f);
+        for (int i = 0; i <= n; ++i) { const float x = lerpf(x0, x1, (float)i / (float)n); line.push_back(Vec3(x, crossY(x), kCrossZ)); }
+        net.setName(net.addShapedLink(a, b, line, RoadClass::Highway, lanes, lanes, kHighwayLane, 23.0f, kMedian), nameBridge);
+    };
+    const int join = net.addNodeAt(Vec3(kJoinX, crossY(kJoinX), kCrossZ));
+    deck(rock, join, kRockJoinX, kJoinX, 3);
+    deck(join, plaza[kParkway], kJoinX, kings::kAvenueX[kParkway], 2);
+    p.clear();
+    const float run = kings::kAvenueX[1] - kJoinX;
+    for (int i = 0; i <= 43; ++i)
+        p.push_back(rampAt(kJoinX, 1.0f, 1.0f, run * (float)i / 43.0f, kings::kRampOut, 0.0f, 44.0f, 160.0f));
+    pair(p, join, footN, footS, true, 14.0f, nameRamp);
 }
 
 void NewYork::layRoads(RoadNet& net) {
@@ -189,7 +318,7 @@ void NewYork::layRoads(RoadNet& net) {
     ramp(driveE[2], nj[3], false); ramp(driveW[2], nj[3], true);
 
     // The crosstown, and the bridge it becomes.
-    const float xj[3] = { kAvenueX[1] + kRampRun, kAvenueX[4] - kRampRun, 1400.0f };
+    const float xj[3] = { kAvenueX[1] + kRampRun, kAvenueX[4] - kRampRun, kings::kRockJoinX };
     int cj[3];
     for (int j = 0; j < 3; ++j) cj[j] = net.addNodeAt(Vec3(xj[j], crossY(xj[j]), cross));
     const int shore = net.addNodeAt(Vec3(740.0f, crossY(740.0f), cross));
@@ -199,35 +328,35 @@ void NewYork::layRoads(RoadNet& net) {
     highway(shore, cj[2], false, 740.0f, xj[2], 2, nameBridge);
     ramp(footS[1], cj[0], true);  ramp(footN[1], cj[0], false);
     ramp(footS[4], cj[1], false); ramp(footN[4], cj[1], true);
-
-    // Round the rock and back. Two halves, so that it is a road between two
-    // junctions like every other.
-    const int apex = net.addNodeAt(Vec3(kIslandX + 40.0f, kIslandY, cross));
-    std::vector<Vec3> half;
-    const float off = kMedian * 0.5f + kHighwayLane;
-    const Vec3 b0(xj[2], kIslandY, cross - off), b3(kIslandX, kIslandY, cross - 40.0f);
-    for (int i = 0; i < 24; ++i) {
-        const float t = (float)i / 24.0f, u = 1.0f - t;
-        const Vec3 b1 = b0 + Vec3(38, 0, 0), b2 = b3 - Vec3(38, 0, 0);
-        half.push_back(b0 * (u * u * u) + b1 * (3 * u * u * t) + b2 * (3 * u * t * t) + b3 * (t * t * t));
-    }
-    for (int i = 0; i <= 20; ++i) {
-        const float a = HALF_PI * (float)i / 20.0f;
-        half.push_back(Vec3(kIslandX + 40.0f * std::sin(a), kIslandY, cross - 40.0f * std::cos(a)));
-    }
-    std::vector<Vec3> back(half.rbegin(), half.rend());
-    for (Vec3& p : back) p.z = 2.0f * cross - p.z;
-    net.setName(net.addShapedLink(cj[2], apex, half, RoadClass::Ramp, 2, 0, kHighwayLane, 11.0f), nameLoop);
-    net.setName(net.addShapedLink(apex, cj[2], back, RoadClass::Ramp, 2, 0, kHighwayLane, 11.0f), nameLoop);
+    layKings(net, cj[2], nameBridge, nameRamp, nameLoop);
 
     net.finish(0x4E5943u);
+}
+
+static const char* kingsPlace(const Vec3& p) {
+    using namespace kings;
+    using kings::kAvenues; using kings::kStreets; using kings::kAvenueX;
+    if (p.z < kWalkZ1 && std::fabs(p.x - kPierX) < 22.0f && p.z < kWalkZ0) return "The Long Pier";
+    if (p.z < kBeachZ || p.x < kBankX) return p.z < kBeachZ ? "The Lower Bay" : "East River";
+    if (p.z < kWalkZ0) return "Breakwater Beach";
+    if (p.z < kWalkZ1) return "The Boardwalk";
+    if (p.z < kFairZ1) return p.x < kFairX1 ? "Breakwater Park" : "Breakwater Beach";
+    for (int a = 0; a < kings::kAvenues; ++a)
+        if (std::fabs(p.x - kings::kAvenueX[a]) < avenueLine(a) && (a > 0 || p.z > kQuayZ1 || p.z < kQuayZ0)) return kings::avenueName(a);
+    for (int k = 0; k < kings::kStreets; ++k)
+        if (std::fabs(p.z - kStreetZ[k]) < streetLine(k) && (p.x > kings::kAvenueX[1] || crossing(0, k))) return kings::streetName(k);
+    if (p.x < kQuayX1 && p.z > kQuayZ0 && p.z < kQuayZ1) return "Gravel Basin";
+    if (p.x < kings::kAvenueX[1]) return p.z > 40.0f && p.z < 342.0f ? "Under the Bridge" : "The Cooperage";
+    return p.z > 342.0f ? "Ropewalk Heights" : p.z > -190.0f ? "Kings Plaza" : "Breakwater";
 }
 
 const char* NewYork::placeName(const Vec3& p) {
     if (std::fabs(p.x - kDriveX) < 13.0f && p.y > 3.0f && p.y < 12.0f) return "River Drive";
     if (std::fabs(p.z - kCrossZ) < 13.0f && p.y > 3.0f)
-        return p.x > kShoreX && p.x < 1400.0f ? "Kings Bridge" : p.x >= 1400.0f ? "Rock Island" : "Crosstown Expressway";
-    if (p.x > kShoreX) return p.x > 1390.0f ? "Rock Island" : "East River";
+        return p.x < kShoreX ? "Crosstown Expressway" : p.x > kings::kDownX + 120.0f ? "Kings Plaza" :
+               std::fabs(p.x - kIslandX) < kIslandR && p.y < kIslandDeck - 3.0f ? "Rock Island" : "Kings Bridge";
+    if (p.x > 1640.0f) return kingsPlace(p);
+    if (p.x > kShoreX) return std::fabs(p.x - kIslandX) < 90.0f && std::fabs(p.z - kCrossZ) < 90.0f ? "Rock Island" : "East River";
     if (p.x > kParkX0 && p.x < kParkX1 && p.z > kParkZ0 && p.z < kParkZ1) return "Hamilton Green";
     for (int i = 0; i < kAvenues; ++i)
         if (std::fabs(p.x - kAvenueX[i]) < kAvenueHalf) return avenueName(i);
@@ -317,7 +446,7 @@ void NewYork::house(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng) {
     auto front = [&](float inset, float top, const Vec3& tint, NySkin skin, CityFacade::Kind kind, unsigned faces) {
         const float cz = 0.5f * (lot.z0 + lot.z1);
         const bool shop = ew && !lot.corner && wide > 7.4f && wide < 24.0f && deep > 14.0f && std::fabs(cz) < 760.0f &&
-                          zone != NyZone::Strip && zone != NyZone::Tower && m_shopTurn++ % 5 == 2;
+                          zone != NyZone::Strip && zone != NyZone::Tower && !m_noShops && m_shopTurn++ % 5 == 2;
         const float high = 4.4f;
         const size_t i = body(inset, 0.0f, shop ? high : 0.0f, top, tint, skin, kind, true, faces, shop);
         if (shop) {
@@ -665,25 +794,352 @@ void NewYork::buildBridge() {
     }
     add(Vec3(781.0f, 0.0f, kCrossZ), Vec3(9.0f, 13.5f, 13.0f), kStoneTint[0], NySkin::Stone);       // anchorage
     // The rock. Something to stop a boat or a swimmer; the top is the deck's.
-    add(Vec3(kIslandX, -2.2f, kCrossZ), Vec3(46.0f, 12.0f, 46.0f), kStoneTint[3], NySkin::Stone);
+    add(Vec3(kIslandX, -2.2f, kCrossZ), Vec3(50.0f, 12.0f, 50.0f), kStoneTint[3], NySkin::Stone);
     m_marks.back().drawn = false;
-    // On it: the bridge keeper's house and a light.
+    // On it, clear of the road round it: the cables' anchorage, the bridge keeper's house and a light.
     const float y = kIslandY;
-    add(Vec3(kIslandX - 8, y + 4.0f, kCrossZ + 8), Vec3(9, 4.0f, 7), kBrickTint[0], NySkin::Brick);
-    add(Vec3(kIslandX - 8, y + 8.4f, kCrossZ + 8), Vec3(9.5f, 0.4f, 7.5f), kStoneTint[1], NySkin::Stone);
-    add(Vec3(kIslandX + 10, y + 9.0f, kCrossZ - 6), Vec3(2.2f, 9.0f, 2.2f), Vec3(.72f, .70f, .66f), NySkin::Plaster);
-    add(Vec3(kIslandX + 10, y + 18.4f, kCrossZ - 6), Vec3(2.7f, 0.4f, 2.7f), steel, NySkin::Metal);
-    add(Vec3(kIslandX + 10, y + 20.0f, kCrossZ - 6), Vec3(1.4f, 1.3f, 1.4f), Vec3(.9f, .8f, .5f), NySkin::Plaster);
-    // The other side of the river, a mile off and mostly haze.
-    uint32_t rng = 0x5719u;
-    for (float z = -1500.0f; z < 1500.0f; ) {
-        const float w = pick(rng, 24.0f, 70.0f), h = pick(rng, 12.0f, 40.0f) + (rnd(rng) < 0.2f ? pick(rng, 20, 90) : 0.0f);
-        const float x = 1880.0f + pick(rng, 0, 110);
-        add(Vec3(x, 0.5f * h - 1.0f, z + 0.5f * w), Vec3(pick(rng, 12, 30), 0.5f * h + 1.0f, 0.5f * w),
-            rnd(rng) < 0.5f ? kBrickTint[dice(rng, 8)] : kStoneTint[dice(rng, 4)], NySkin::Stone, false);
-        z += w + pick(rng, 0.0f, 18.0f);
+    for (float s : { -1.0f, 1.0f }) add(Vec3(kIslandX - 57.0f, y + 5.0f, kCrossZ + s * 11.6f), Vec3(8.5f, 5.0f, 2.4f), kStoneTint[0], NySkin::Stone);
+    add(Vec3(kIslandX + 6, y + 4.0f, kCrossZ + 47), Vec3(9, 4.0f, 7), kBrickTint[0], NySkin::Brick);
+    add(Vec3(kIslandX + 6, y + 8.4f, kCrossZ + 47), Vec3(9.5f, 0.4f, 7.5f), kStoneTint[1], NySkin::Stone);
+    add(Vec3(kIslandX - 12, y + 9.0f, kCrossZ - 52), Vec3(2.2f, 9.0f, 2.2f), Vec3(.72f, .70f, .66f), NySkin::Plaster);
+    add(Vec3(kIslandX - 12, y + 18.4f, kCrossZ - 52), Vec3(2.7f, 0.4f, 2.7f), steel, NySkin::Metal);
+    add(Vec3(kIslandX - 12, y + 20.0f, kCrossZ - 52), Vec3(1.4f, 1.3f, 1.4f), Vec3(.9f, .8f, .5f), NySkin::Plaster);
+}
+
+// ============================ the second borough =============================
+// Same machinery, other rules. The streets were laid out for houses, not for towers:
+// a block has its shops on Larkin Avenue, its flats on the parkway, and between them
+// rows of houses with a garden in front and a longer one behind.
+void NewYork::kingsHouse(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng) {
+    const bool ew = lot.out.x != 0.0f;
+    const Vec3 side = ew ? Vec3(0, 0, 1) : Vec3(1, 0, 0), aside(std::fabs(lot.out.x), 0, std::fabs(lot.out.z));
+    auto step = [&](float d) {                                  // the lot, its front `d` metres further back
+        Lot l = lot;
+        if (lot.out.x > 0) l.x1 -= d;
+        if (lot.out.x < 0) l.x0 += d;
+        if (lot.out.z > 0) l.z1 -= d;
+        if (lot.out.z < 0) l.z0 += d;
+        return l;
+    };
+    auto note = [&](NyZone kind, const NyBox& B, float front) {
+        m_houses.push_back({ kind, { B.center.x - B.half.x, B.center.z - B.half.z, B.center.x + B.half.x, B.center.z + B.half.z },
+                             lot.out, B.center.y + B.half.y, front, B.tint, dice(rng, 10000), lot.corner });
+    };
+    const size_t first = b.boxes.size();
+    const float wide = ew ? lot.z1 - lot.z0 : lot.x1 - lot.x0;
+    if (zone == NyZone::Brownstone || zone == NyZone::Tenement || zone == NyZone::Loft || zone == NyZone::Warehouse) {
+        const float garden = zone == NyZone::Brownstone ? 2.6f : 0.0f;
+        if (zone == NyZone::Loft) {
+            // A loft: a warehouse with more floors, its ends to the street.
+            const float h = 12.6f + 3.6f * (float)dice(rng, 4);
+            const Vec3 tint = kBrickTint[dice(rng, 8)] * 0.92f;
+            const Vec3 c(0.5f * (lot.x0 + lot.x1), 0.5f * h, 0.5f * (lot.z0 + lot.z1)), hf(0.5f * (lot.x1 - lot.x0), 0.5f * h, 0.5f * (lot.z1 - lot.z0));
+            b.boxes.push_back(makeBox(c, hf, tint, NySkin::Brick, true, true));
+            b.facades.push_back({ c, hf, lot.out, dice(rng, 20) * 3, true, CityFacade::Campus });
+            for (int s : { -1, 1 }) {
+                b.boxes.push_back(makeBox(c + Vec3(s * (hf.x - 0.12f), h * 0.5f + 0.5f, 0), Vec3(0.16f, 0.52f, hf.z), tint, NySkin::Brick, false));
+                b.boxes.push_back(makeBox(c + Vec3(0, h * 0.5f + 0.5f, s * (hf.z - 0.12f)), Vec3(hf.x, 0.52f, 0.16f), tint, NySkin::Brick, false));
+            }
+            b.top = std::max(b.top, h + 1.0f);
+            note(zone, b.boxes[first], 0.0f);
+            return;
+        }
+        house(b, step(garden), zone, rng);
+        if (b.boxes.size() > first) note(zone == NyZone::Warehouse ? NyZone::Loft : zone, b.boxes[first], garden + (zone == NyZone::Brownstone ? 2.1f : zone == NyZone::Tenement ? 0.9f : 0.0f));
+        return;
     }
-    add(Vec3(2050, -0.6f, 0), Vec3(200, 1.4f, 1700), kStoneTint[3], NySkin::Stone, false);
+    if (wide < 5.0f) return;
+    auto body = [&](const Lot& l, float h, const Vec3& tint, NySkin skin) {
+        const Vec3 c(0.5f * (l.x0 + l.x1), 0.5f * h, 0.5f * (l.z0 + l.z1)), hf(0.5f * (l.x1 - l.x0), 0.5f * h, 0.5f * (l.z1 - l.z0));
+        b.boxes.push_back(makeBox(c, hf, tint, skin, true, true));
+        b.top = std::max(b.top, h);
+        return b.boxes.back();
+    };
+    if (zone == NyZone::Shops) {
+        // Two or three low floors. The ground floor is KingsShops' to glaze.
+        const float ground = 4.0f, h = ground + 2.85f * (float)(1 + dice(rng, 2));
+        const Vec3 tint = rnd(rng) < 0.3f ? kStoneTint[dice(rng, 3)] : kBrickTint[dice(rng, 8)];
+        const NyBox B = body(lot, h, tint, NySkin::Brick);
+        CityFacade f{ Vec3(B.center.x, 0.5f * (ground + h), B.center.z), Vec3(B.half.x, 0.5f * (h - ground), B.half.z), lot.out, 2 * dice(rng, 30), true, CityFacade::Brownstone };
+        f.faces = (unsigned char)(lot.corner ? 15 : 3);
+        f.upper = true;
+        b.facades.push_back(f);
+        const float d = ew ? B.half.x : B.half.z;
+        b.boxes.push_back(makeBox(B.center + lot.out * (d - 0.12f) + Vec3(0, B.half.y + 0.45f, 0), side * (wide * 0.5f) + aside * 0.16f + Vec3(0, 0.47f, 0), tint, NySkin::Brick, false));
+        b.boxes.push_back(makeBox(B.center + lot.out * (d + 0.14f) + Vec3(0, B.half.y - 0.30f, 0), side * (wide * 0.5f) + aside * 0.26f + Vec3(0, 0.22f, 0), Vec3(.22f, .22f, .20f), NySkin::Metal, false));
+        note(zone, B, 0.0f);
+        return;
+    }
+    if (zone == NyZone::Flats) {
+        const float h = 17.3f + 3.46f * (float)dice(rng, 3);
+        const Vec3 tint = rnd(rng) < 0.5f ? kBrickTint[3 + dice(rng, 3)] : kBrickTint[dice(rng, 8)];
+        const NyBox B = body(step(5.0f), h, tint, NySkin::Brick);
+        b.facades.push_back({ B.center, B.half, lot.out, 3 * dice(rng, 20) + (rnd(rng) < 0.5f ? 2 : 0), true, CityFacade::Campus });
+        for (int s : { -1, 1 }) {
+            b.boxes.push_back(makeBox(B.center + Vec3(s * (B.half.x - 0.12f), B.half.y + 0.40f, 0), Vec3(0.15f, 0.42f, B.half.z), tint, NySkin::Brick, false));
+            b.boxes.push_back(makeBox(B.center + Vec3(0, B.half.y + 0.40f, s * (B.half.z - 0.12f)), Vec3(B.half.x, 0.42f, 0.15f), tint, NySkin::Brick, false));
+        }
+        b.boxes.push_back(makeBox(B.center + Vec3(0, B.half.y + 1.5f, 0), Vec3(2.2f, 1.5f, 2.6f), tint * 0.8f, NySkin::Brick, true, true));
+        if (rnd(rng) < 0.5f) waterTower(b, B.center + Vec3(0.45f * B.half.x, B.half.y, 0.3f * B.half.z));
+        note(zone, B, 5.0f);
+        return;
+    }
+    // A wooden house of two floors behind a porch; KingsHomes puts the roof on it.
+    static const Vec3 kBoards[8] = { { .62f, .60f, .54f }, { .40f, .47f, .50f }, { .55f, .46f, .30f }, { .33f, .42f, .33f },
+                                     { .50f, .32f, .27f }, { .58f, .55f, .60f }, { .60f, .55f, .40f }, { .30f, .36f, .44f } };
+    const float back = 5.4f, gap = 1.15f;
+    Lot l = step(back);
+    (ew ? l.z0 : l.x0) += gap;
+    (ew ? l.z1 : l.x1) -= gap;
+    const NyBox B = body(l, 6.1f, kBoards[dice(rng, 8)], NySkin::Wood);
+    CityFacade f{ B.center, B.half, lot.out, 2 * dice(rng, 30), true, CityFacade::Brownstone };
+    f.upper = true;
+    b.facades.push_back(f);
+    // The porch as something to stand on: a floor and three steps up to it.
+    const float d = ew ? B.half.x : B.half.z, w = 0.5f * wide - gap;
+    auto stand = [&](float from, float to, float top, float half) {
+        NyBox s = makeBox(Vec3(B.center.x, 0.5f * top, B.center.z) + lot.out * (d + 0.5f * (from + to)), side * half + aside * (0.5f * (to - from)) + Vec3(0, 0.5f * top, 0), B.tint, NySkin::Wood);
+        s.drawn = false;
+        b.boxes.push_back(s);
+    };
+    stand(0.0f, 2.3f, 0.54f, w);
+    stand(2.3f, 2.6f, 0.36f, 0.8f);
+    stand(2.6f, 2.9f, 0.18f, 0.8f);
+    note(zone, B, back);
+}
+
+// Houses side by side from `from` to `to`, their fronts on `line`.
+void NewYork::kingsRow(NyBlock& b, float from, float to, float line, const Vec3& out, NyZone zone, uint32_t& rng) {
+    float lo = 6.6f, hi = 7.8f, deep = 17.0f;
+    switch (zone) {
+    case NyZone::Tenement:  lo = 8.0f;  hi = 11.5f; deep = 20.0f; break;
+    case NyZone::Shops:     lo = 6.4f;  hi = 11.0f; deep = 19.0f; break;
+    case NyZone::Flats:     lo = 24.0f; hi = 34.0f; deep = 24.0f; break;
+    case NyZone::Frame:     lo = 9.6f;  hi = 11.6f; deep = 16.5f; break;
+    case NyZone::Loft:
+    case NyZone::Warehouse: lo = 21.0f; hi = 36.0f; deep = 27.0f; break;
+    default: break;
+    }
+    for (float s = from; to - s > 4.0f; ) {
+        float w = pick(rng, lo, hi);
+        if (to - s - w < lo * 0.85f) w = to - s;
+        const bool ew = out.x != 0.0f, corner = s == from || s + w >= to - 0.01f;
+        Lot l{};
+        l.out = out;
+        l.corner = corner;
+        if (ew) { l.z0 = s; l.z1 = s + w; l.x0 = out.x > 0 ? line - deep : line; l.x1 = out.x > 0 ? line : line + deep; }
+        else    { l.x0 = s; l.x1 = s + w; l.z0 = out.z > 0 ? line - deep : line; l.z1 = out.z > 0 ? line : line + deep; }
+        if (!underDeck(l.x0, l.z0, l.x1, l.z1, 14.0f)) kingsHouse(b, l, zone, rng);
+        s += w;
+    }
+}
+
+// Lamps, trees and iron along whichever sides of a block have a street.
+void NewYork::kingsKerbs(NyBlock& b, uint32_t& rng) {
+    struct Side { Vec3 from, along, in; float len; bool avenue; };
+    const Side sides[4] = { { Vec3(b.px0, 0, b.pz0), kEast, kNorth, b.px1 - b.px0, false }, { Vec3(b.px0, 0, b.pz1), kEast, kSouth, b.px1 - b.px0, false },
+                            { Vec3(b.px0, 0, b.pz0), kNorth, kEast, b.pz1 - b.pz0, true },  { Vec3(b.px1, 0, b.pz0), kNorth, kWest, b.pz1 - b.pz0, true } };
+    for (const Side& s : sides) {
+        const Vec3 mid = s.from + s.along * (0.5f * s.len) - s.in * 3.0f;
+        bool street = false, market = false;
+        if (s.avenue) for (int a = 0; a < kings::kAvenues; ++a) {
+            const bool on = std::fabs(mid.x - kings::kAvenueX[a]) < kings::avenueKerb(a) + 0.5f;
+            street = street || on;
+            market = market || (on && a == kings::kMarket);
+        }
+        else {
+            for (int k = 0; k < kings::kStreets; ++k) street = street || std::fabs(mid.z - kings::kStreetZ[k]) < kings::streetKerb(k) + 0.5f;
+            street = street || (std::fabs(mid.z - kings::kPlazaZ) < 5.0f && mid.x > kings::kAvenueX[kings::kParkway]);
+        }
+        if (!street || s.len < 30.0f) continue;
+        auto spot = [&](float d, float in) { return s.from + s.along * d + s.in * in; };
+        auto open = [&](const Vec3& p) {
+            for (float dx : { -1.6f, 0.0f, 1.6f }) for (float dz : { -1.6f, 0.0f, 1.6f })
+                if (m_decks.ceiling(p.x + dx, p.z + dz, -2.0f) < 100.0f) return false;
+            return true;
+        };
+        const bool works = b.zone == NyZone::Warehouse || b.zone == NyZone::Quay || b.zone == NyZone::Loft, tall = s.avenue && !works;
+        const float every = tall ? 27.0f : 31.0f;
+        for (float d = 11.0f; d < s.len - 9.0f; d += every) {
+            const Vec3 p = spot(d, 0.55f);
+            if (open(p)) b.lamps.push_back({ Vec3(p.x, tall ? 6.6f : 4.2f, p.z), Vec3(1.0f, .78f, .52f), tall ? 380.0f : 210.0f, tall ? 25.0f : 19.0f, 66, 26 });
+        }
+        // Big old trees, close enough together to meet over the pavement.
+        if (!works && !market)
+            for (float d = 15.5f; d < s.len - 12.0f; d += pick(rng, 8.0f, 11.5f)) {
+                if (std::fabs(std::remainder(d - 11.0f, every)) < 2.2f || !open(spot(d, 0.95f))) continue;
+                b.trees.push_back({ spot(d, 0.95f), pick(rng, 8.5f, 12.5f), pick(rng, 2.5f, 3.4f), dice(rng, 1000) });
+            }
+        const size_t first = b.fixtures.size();
+        b.fixtures.push_back({ FixtureKind::Hydrant, spot(7.0f, 0.6f), -s.in, 0 });
+        if (s.avenue || market) b.fixtures.push_back({ FixtureKind::Bin, spot(5.0f, 0.75f), -s.in, 0 });
+        if (market) {
+            b.fixtures.push_back({ FixtureKind::Bin, spot(s.len - 5.0f, 0.75f), -s.in, 0 });
+            if (rnd(rng) < 0.5f) b.fixtures.push_back({ FixtureKind::Newsstand, spot(0.5f * s.len + 3.0f, 1.2f), s.in, 0 });
+            if (rnd(rng) < 0.6f) b.fixtures.push_back({ FixtureKind::Mailbox, spot(s.len - 8.0f, 0.8f), -s.in, 0 });
+        }
+        b.fixtures.erase(std::remove_if(b.fixtures.begin() + (std::ptrdiff_t)first, b.fixtures.end(),
+                                        [&](const CityFixture& f) { return !open(f.base); }), b.fixtures.end());
+    }
+}
+
+// The strip along the river and the dock: paving and grass; KingsQuay stands the rest on it.
+void NewYork::kingsQuays(uint32_t seed) {
+    using namespace kings;
+    const float kerb = kings::kAvenueX[0] - avenueKerb(0), line = kings::kAvenueX[0] - avenueLine(0);
+    struct Piece { float x0, z0, x1, z1; NyZone zone; };
+    static const Piece pieces[] = {
+        { kBankX, 670, 0, 896, NyZone::Loft },      { kBankX, 450, 0, 670, NyZone::Loft },         // sheds behind a quay
+        { kBankX, 264, 0, 450, NyZone::Quay },      { kBankX, 40, 0, 216, NyZone::Quay },          // lawns either side of the bridge
+        { kBankX, 216, 0, 264, NyZone::Quay },      { kBankX, -40, 0, 40, NyZone::Quay },          // under it; the ferry
+        { kBankX, -199, 0, -40, NyZone::Loft },
+        { kBankX, kDockZ1, kQuayX1, kQuayZ1, NyZone::Quay }, { kDockX, kDockZ0, kQuayX1, kDockZ1, NyZone::Quay },
+        { kBankX, kQuayZ0, kQuayX1, kDockZ0, NyZone::Quay }, { kBankX, -662, 0, kQuayZ0, NyZone::Quay } };
+    int n = 0;
+    for (const Piece& p : pieces) {
+        uint32_t rng = seed ^ (uint32_t)(++n * 83492791);
+        for (int w = 0; w < 4; ++w) rnd(rng);
+        NyBlock b{};
+        b.zone = p.zone;
+        const bool street = p.x1 == 0.0f;
+        b.x0 = b.px0 = p.x0; b.z0 = b.pz0 = p.z0; b.z1 = b.pz1 = p.z1;
+        b.x1 = street ? line : p.x1 - 4.4f;
+        b.px1 = street ? kerb : p.x1;
+        if (street && p.zone == NyZone::Loft) {
+            // Stores seventeen metres back from the water, a lane between every two or three.
+            for (float z = b.z0 + 7.0f; z < b.z1 - 24.0f; ) {
+                const float to = std::min(z + pick(rng, 46.0f, 72.0f), b.z1 - 6.0f);
+                Lot l{};
+                for (float s = z; to - s > 12.0f; ) {
+                    float w = pick(rng, 19.0f, 30.0f);
+                    if (to - s - w < 16.0f) w = to - s;
+                    l = Lot{ b.x0 + 19.0f, s, b.x1, s + w, kEast, s == z || s + w >= to - 0.01f };
+                    kingsHouse(b, l, NyZone::Loft, rng);
+                    s += w;
+                }
+                z = to + 9.0f;
+            }
+        } else if (street && b.z0 > 39.0f && b.z1 - b.z0 > 60.0f)
+            b.boxes.push_back(makeBox(Vec3(b.x0 + 41.0f, 0.016f, b.centre().z), Vec3(27.0f, 0.004f, 0.5f * (b.z1 - b.z0) - 12.0f), Vec3(1, 1, 1), NySkin::Grass, false));
+        if (street) kingsKerbs(b, rng);
+        b.top = std::max(b.top, 9.0f);
+        m_kings.push_back(std::move(b));
+    }
+}
+
+void NewYork::buildKings(uint32_t seed) {
+    using kings::avenueLine; using kings::avenueKerb; using kings::streetLine; using kings::streetKerb; using kings::kStreetZ;
+    m_kings.clear();
+    m_houses.clear();
+    m_noShops = true;                        // the open ground floors belong to the first borough
+    kingsQuays(seed);
+    auto block = [&](int a, float zn, float ln, float kn, float zs, float ls, float ks) {
+        NyBlock b{};
+        b.x0 = kings::kAvenueX[a] + avenueLine(a);  b.x1 = kings::kAvenueX[a + 1] - avenueLine(a + 1);
+        b.px0 = kings::kAvenueX[a] + avenueKerb(a); b.px1 = kings::kAvenueX[a + 1] - avenueKerb(a + 1);
+        b.z0 = zs + ls;  b.z1 = zn - ln;
+        b.pz0 = zs + ks; b.pz1 = zn - kn;
+        return b;
+    };
+    auto fill = [&](NyBlock& b, int a, int k, uint32_t& rng) {
+        using Z = NyZone;
+        if (a == 0 && k != 12) {             // the lofts: whole ends, wide lots
+            b.zone = k < 2 || k > 7 ? Z::Warehouse : Z::Loft;
+            kingsRow(b, b.z0, b.z1, b.x0, kWest, b.zone, rng);
+            kingsRow(b, b.z0, b.z1, b.x1, kEast, b.zone, rng);
+            kingsRow(b, b.x0 + 28.0f, b.x1 - 28.0f, b.z0, kSouth, b.zone, rng);
+            kingsRow(b, b.x0 + 28.0f, b.x1 - 28.0f, b.z1, kNorth, b.zone, rng);
+            return;
+        }
+        const Z homes = a == 3 || k >= 9 ? Z::Frame : Z::Brownstone;
+        const Z west = a == kings::kMarket ? Z::Shops : a == kings::kParkway ? Z::Flats : Z::Tenement;
+        const Z east = a + 1 == kings::kMarket ? Z::Shops : a + 1 == kings::kParkway ? Z::Flats : a == 0 ? Z::Tenement : Z::Frame;
+        b.zone = homes;
+        // The yards behind: grass, up to the back walls.
+        const float mx = a == 0 ? 24.0f : 26.0f, mz = homes == Z::Frame ? 18.0f : 22.0f;
+        if (b.z1 - b.z0 > 60.0f)
+            b.boxes.push_back(makeBox(Vec3(b.centre().x, 0.014f, b.centre().z), Vec3(0.5f * (b.x1 - b.x0) - mx, 0.004f, 0.5f * (b.z1 - b.z0) - mz), Vec3(1, 1, 1), NySkin::Grass, false));
+        kingsRow(b, b.z0, b.z1, b.x0, kWest, west, rng);
+        kingsRow(b, b.z0, b.z1, b.x1, kEast, east, rng);
+        const float dw = west == Z::Flats ? 25.0f : 21.0f, de = east == Z::Flats ? 25.0f : east == Z::Frame ? 18.0f : 21.0f;
+        kingsRow(b, b.x0 + dw, b.x1 - de, b.z0, kSouth, homes, rng);
+        kingsRow(b, b.x0 + dw, b.x1 - de, b.z1, kNorth, homes, rng);
+    };
+    for (int k = 0; k + 1 < kings::kStreets; ++k)
+        for (int a = 0; a + 1 < kings::kAvenues; ++a) {
+            if (a == 0 && k >= 9 && k <= 11) continue;                 // the dock
+            uint32_t rng = seed ^ (uint32_t)((a + 11) * 73856093) ^ (uint32_t)((k + 5) * 19349663);
+            for (int w = 0; w < 4; ++w) rnd(rng);
+            if (k == kings::kAbove) {
+                if (a >= kings::kParkway) {                            // Plaza Street halves these
+                    for (int half = 0; half < 2; ++half) {
+                        NyBlock b = half ? block(a, kings::kPlazaZ, 9.0f, 4.6f, kStreetZ[k + 1], streetLine(k + 1), streetKerb(k + 1))
+                                         : block(a, kStreetZ[k], streetLine(k), streetKerb(k), kings::kPlazaZ, 9.0f, 4.6f);
+                        fill(b, a, k, rng);
+                        kingsKerbs(b, rng);
+                        m_kings.push_back(std::move(b));
+                    }
+                    continue;
+                }
+                // Under the bridge's approach: a row of old stores on each street, their
+                // backs to it, and setts between them.
+                NyBlock b = block(a, kStreetZ[k], streetLine(k), streetKerb(k), kStreetZ[k + 1], streetLine(k + 1), streetKerb(k + 1));
+                b.zone = a == 0 ? NyZone::Loft : NyZone::Tenement;
+                kingsRow(b, b.x0, b.x1, b.z0, kSouth, b.zone, rng);
+                kingsRow(b, b.x0, b.x1, b.z1, kNorth, b.zone, rng);
+                b.boxes.push_back(makeBox(Vec3(b.centre().x, 0.014f, kings::kPlazaZ), Vec3(0.5f * (b.px1 - b.px0) - 3.0f, 0.004f, 0.5f * (b.z1 - b.z0) - 29.0f), Vec3(1, 1, 1),
+                                          a == 0 ? NySkin::Asphalt : NySkin::Grass, false));
+                kingsKerbs(b, rng);
+                m_kings.push_back(std::move(b));
+                continue;
+            }
+            NyBlock b = block(a, kStreetZ[k], streetLine(k), streetKerb(k), kStreetZ[k + 1], streetLine(k + 1), streetKerb(k + 1));
+            if (a == kings::kParkway && k == 7) {                      // one is a square: KingsHomes plants it
+                b.zone = NyZone::Park;
+                b.boxes.push_back(makeBox(Vec3(b.centre().x, 0.016f, b.centre().z), Vec3(0.5f * (b.x1 - b.x0), 0.004f, 0.5f * (b.z1 - b.z0)), Vec3(1, 1, 1), NySkin::Grass, false));
+            } else fill(b, a, k, rng);
+            kingsKerbs(b, rng);
+            m_kings.push_back(std::move(b));
+        }
+    // One more row past the last streets, looking in.
+    for (int k = 0; k + 1 < kings::kStreets; ++k) {
+        NyBlock b{};
+        b.x0 = kings::kAvenueX[4] + avenueLine(4); b.x1 = b.px1 = b.x0 + 26.0f;
+        b.px0 = kings::kAvenueX[4] + avenueKerb(4);
+        b.z0 = b.pz0 = kStreetZ[k + 1] + (k + 2 == kings::kStreets ? -streetLine(k + 1) : 0.0f);
+        b.z1 = b.pz1 = kStreetZ[k] + (k == 0 ? streetLine(k) : 0.0f);
+        uint32_t rng = seed + 6131u * (uint32_t)(k + 1);
+        b.zone = NyZone::Frame;
+        kingsRow(b, b.z0, b.z1, b.x0, kWest, NyZone::Frame, rng);
+        kingsKerbs(b, rng);
+        m_kings.push_back(std::move(b));
+    }
+    for (int a = 0; a + 1 < kings::kAvenues; ++a) {
+        NyBlock b{};
+        b.x0 = b.px0 = kings::kAvenueX[a] - (a == 0 ? avenueLine(0) : 0.0f);
+        b.x1 = b.px1 = kings::kAvenueX[a + 1] + (a + 2 == kings::kAvenues ? avenueLine(4) : 0.0f);
+        b.z0 = kStreetZ[0] + streetLine(0); b.pz0 = kStreetZ[0] + streetKerb(0);
+        b.z1 = b.pz1 = b.z0 + 28.0f;
+        uint32_t rng = seed + 9551u * (uint32_t)(a + 1);
+        b.zone = a == 0 ? NyZone::Warehouse : NyZone::Tenement;
+        kingsRow(b, b.x0, b.x1, b.z0, kSouth, b.zone, rng);
+        kingsKerbs(b, rng);
+        m_kings.push_back(std::move(b));
+    }
+    // Between Breakwater Avenue and the boardwalk: paved, and KingsFair's and KingsBeach's.
+    const float cut[6] = { kings::kBankX, 2110.0f, 2232.0f, 2354.0f, 2540.0f, kings::kWalkX1 };
+    for (int i = 0; i < 5; ++i) {
+        NyBlock b{};
+        b.zone = NyZone::Fair;
+        b.x0 = b.px0 = cut[i]; b.x1 = b.px1 = cut[i + 1];
+        b.z0 = b.pz0 = kings::kWalkZ1; b.z1 = kings::kFairZ1;
+        b.pz1 = i ? kStreetZ[13] - streetKerb(13) : kings::kFairZ1;
+        b.top = 30.0f;
+        uint32_t rng = seed + 4177u * (uint32_t)(i + 1);
+        if (i) kingsKerbs(b, rng);
+        m_kings.push_back(std::move(b));
+    }
+    m_noShops = false;
 }
 
 // ================================= build =====================================
@@ -693,8 +1149,8 @@ void NewYork::build(const RoadNet& net, uint32_t seed) {
     m_decks.clear();
     m_decks.addDisc(Vec3(kIslandX, kIslandY, kCrossZ), kIslandR);
     m_decks.waterX = kShoreX;
-    m_decks.spanX0 = kShoreX + 4.0f;
-    m_decks.spanX1 = 1396.0f;
+    m_decks.landX = kings::kBankX;
+    m_decks.spans = { { kShoreX + 4.0f, 1396.0f }, { kIslandX + kIslandR + 4.0f, kings::kBankX + 6.0f } };
     m_decks.build(net);
 
     uint32_t rng = seed;
@@ -777,7 +1233,8 @@ void NewYork::build(const RoadNet& net, uint32_t seed) {
     }
     buildShore(rng);
     buildBridge();
-    for (const NyBlock& b : m_blocks) m_lamps.insert(m_lamps.end(), b.lamps.begin(), b.lamps.end());
+    buildKings(seed ^ 0x4B1465u);
+    for (const NyBlock* b : allBlocks()) m_lamps.insert(m_lamps.end(), b->lamps.begin(), b->lamps.end());
 
     // Highway lamps, on the parapet, every other bent.
     const std::vector<Decks::Strip>& strips = m_decks.strips();
@@ -793,8 +1250,12 @@ void NewYork::build(const RoadNet& net, uint32_t seed) {
         { "EAST SIDE", Vec3(530, 0, -320), 0 },     { "WEST SIDE", Vec3(-465, 0, -80), 0 },
         { "ALPHABET YARDS", Vec3(430, 0, -800), 0 }, { "UPTOWN", Vec3(0, 0, 840), 0 },
         { "Hamilton Green", Vec3(-195, 0, 560), 1 },
-        { "Rock Island", Vec3(kIslandX, 0, kCrossZ - 84), 1 }, { "East River", Vec3(1000, 0, -420), 1 },
-        { "Riverfront Walk", Vec3(752, 0, -120), 2 } };
+        { "Rock Island", Vec3(kIslandX, 0, kCrossZ - 90), 1 }, { "East River", Vec3(1000, 0, -420), 1 },
+        { "Riverfront Walk", Vec3(752, 0, -120), 2 },
+        { "THE COOPERAGE", Vec3(2070, 0, 505), 0 }, { "ROPEWALK HEIGHTS", Vec3(2300, 0, 720), 0 }, { "LARKIN AVENUE", Vec3(2540, 0, -20), 0 },
+        { "BREAKWATER", Vec3(2440, 0, -460), 0 }, { "Gravel Basin", Vec3(1990, 0, -356), 1 }, { "Kings Plaza", Vec3(kings::kAvenueX[2], 0, kings::kPlazaZ), 1 },
+        { "Breakwater Park", Vec3(2170, 0, -740), 1 }, { "The Long Pier", Vec3(kings::kPierX, 0, -960), 1 }, { "Breakwater Beach", Vec3(2580, 0, -870), 2 },
+        { "Ivy Square", Vec3(2456, 0, -25), 2 } };
 }
 
 void City::buildNewYork() {
@@ -808,8 +1269,17 @@ void City::buildNewYork() {
     m_lawnX0 = kParkX0; m_lawnX1 = kParkX1; m_lawnZ0 = kParkZ0; m_lawnZ1 = kParkZ1;
 }
 
+std::vector<const NyBlock*> NewYork::allBlocks() const {
+    std::vector<const NyBlock*> all;
+    for (const NyBlock& b : m_blocks) all.push_back(&b);
+    for (const NyBlock& b : m_kings) all.push_back(&b);
+    return all;
+}
+
 void NewYork::standTops(StandTops& out) const {
     out.clear();
+    for (const NyBlock& b : m_kings)
+        for (const NyBox& x : b.boxes) if (x.solid) out.add(x.center, x.half);
     for (const NyRect& r : m_cuts) out.addCut({ r.x0, r.z0, r.x1, r.z1 });
     for (const NyRect& r : m_vaults) out.addVault({ r.x0, r.z0, r.x1, r.z1 });
     for (const NyBlock& b : m_blocks)
@@ -829,7 +1299,8 @@ void NewYork::solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) c
     auto surface = [](NySkin s) {
         return s == NySkin::Metal ? Surface::Metal : s == NySkin::Wood ? Surface::Wood : Surface::Stone;
     };
-    for (const NyBlock& b : m_blocks) {
+    for (size_t i = 0; i < m_blocks.size() + m_kings.size(); ++i) {
+        const NyBlock& b = i < m_blocks.size() ? m_blocks[i] : m_kings[i - m_blocks.size()];
         if (b.away(p) > radius) continue;
         for (const NyBox& x : b.boxes)
             if (x.solid && close(x.center, x.half)) out.push_back({ x.center, x.half, surface(x.skin), false });

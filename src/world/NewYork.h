@@ -46,7 +46,8 @@ constexpr float kDriveX = 705.0f;              // River Drive
 constexpr float kRampOut = 23.0f;              // a ramp's foot, from the highway's centre
 constexpr float kRampRun = 190.0f;             // ... and how far away it joins
 constexpr float kShoreX = 765.0f;
-constexpr float kIslandX = 1480.0f, kIslandR = 66.0f, kIslandY = 10.0f;
+constexpr float kIslandX = 1480.0f, kIslandR = 72.0f, kIslandY = 10.0f;
+constexpr float kIslandDeck = 17.0f;           // the bridge goes on over the rock, its loop under it
 constexpr float kTowerX0 = 890.0f, kTowerX1 = 1250.0f;   // the bridge's two towers
 constexpr float kDeckY = 7.0f;
 constexpr float kHighwayLane = 3.6f, kMedian = 1.5f;
@@ -63,7 +64,42 @@ constexpr bool underElevated(float x, float z) { return x > 418.5f && x < 441.5f
 constexpr float kParkX0 = -318.0f, kParkX1 = -72.0f, kParkZ0 = 411.0f, kParkZ1 = 709.0f;
 }
 
-enum class NyZone : int { Tower = 0, Midrise, Tenement, Brownstone, Warehouse, Park, Strip, Shore, Landmark };
+// The second borough, across the river: low, wide and older. Its own grid, its own
+// distances, a beach at its south end. Laid out in NewYork.cpp like the first; what
+// is special in it is made by Kings*.cpp. x from the quay, z from the sand.
+namespace kings {
+constexpr float kBankX = 1900.0f, kBeachZ = -900.0f;       // the quay, the water's edge
+constexpr float kBeachLen = 110.0f;                        // the sand's fall under water
+constexpr float kEastX = 3600.0f;                          // the land goes on, out of sight
+constexpr int   kAvenues = 5;
+constexpr float kAvenueX[kAvenues] = { 1985, 2160, 2372, 2540, 2705 };
+constexpr int   kStreets = 14;
+constexpr float kStreetZ[kStreets] = { 885, 780, 670, 560, 450, 342, 138, 30, -80, -190, -300, -410, -520, -655 };
+constexpr int   kParkway = 2, kMarket = 3;                 // avenues: trees down the middle; the shops
+constexpr int   kAbove = 5;                                // the bridge comes in between this street and the next
+constexpr float kPlazaZ = 240.0f;
+constexpr float kMall = 8.0f;                              // the strip of trees in the parkway
+// The bridge: where the rock's ramps and the borough's leave it, and where it is down.
+constexpr float kRockJoinX = 1712.0f, kJoinX = 1945.0f, kDownX = 2172.0f, kDeckY = 8.5f;
+constexpr float kRampOut = 23.0f;
+// The dock cut into the waterfront, and the quays round it.
+constexpr float kDockX = 2058.0f, kDockZ0 = -440.0f, kDockZ1 = -272.0f;
+constexpr float kQuayX1 = 2148.0f, kQuayZ0 = -511.0f, kQuayZ1 = -199.0f;
+// The boardwalk, and the pier off the end of the parkway.
+constexpr float kWalkY = 1.2f, kWalkZ0 = -824.0f, kWalkZ1 = -800.0f, kWalkX0 = 1932.0f, kWalkX1 = 2760.0f;
+constexpr float kPierX = 2372.0f, kPierHalf = 5.0f, kPierZ = -1085.0f;
+constexpr float kFairX0 = 1996.0f, kFairX1 = 2352.0f, kFairZ0 = -797.0f, kFairZ1 = -666.0f;
+
+bool  wideStreet(int k);
+float avenueKerb(int a), avenueLine(int a);                // from the centre to the kerb, to the houses
+float streetKerb(int k), streetLine(int k);
+bool  crossing(int a, int k);                              // do these two meet?
+const char* avenueName(int a);
+const char* streetName(int k);
+}
+
+enum class NyZone : int { Tower = 0, Midrise, Tenement, Brownstone, Warehouse, Park, Strip, Shore, Landmark,
+                          Loft, Frame, Shops, Flats, Quay, Fair };      // the second borough's
 
 // Whole blocks that carry one named building, made by hand in NyLandmark*.cpp.
 // The rules lay the pavement and the street furniture there and nothing else.
@@ -118,6 +154,18 @@ struct NyRect {
 // the room behind it. The house stands above, from `high` up.
 struct NyShopLot { NyRect at; Vec3 out; float high; };
 
+// A house of the second borough, for whoever draws its porch, its shop or its roof.
+struct KingsHouse {
+    NyZone kind;                  // Brownstone, Frame, Shops, Flats, Loft, Tenement
+    NyRect at;                    // its walls
+    Vec3   out;                   // the way its front looks
+    float  high;                  // to the eaves
+    float  front;                 // from the front wall to the building line
+    Vec3   tint;
+    int    look;                  // a number to choose by, 0..9999
+    bool   corner;
+};
+
 class NewYork {
 public:
     // Roads first: everything else is placed around them.
@@ -128,6 +176,12 @@ public:
     void build(const RoadNet& net, uint32_t seed = 0x4E59u);
 
     const std::vector<NyBlock>& blocks() const { return m_blocks; }
+    // The second borough's, kept apart: a part written for the first never sees them.
+    const std::vector<NyBlock>& kings() const { return m_kings; }
+    const std::vector<KingsHouse>& kingsHouses() const { return m_houses; }
+    std::vector<const NyBlock*> allBlocks() const;
+    // The land as rectangles, for the map and the ground under everything.
+    static std::vector<NyRect> land();
     const NyBlock& site(NySite s) const { return m_blocks[(size_t)m_site[(int)s]]; }
     const Decks& decks() const { return m_decks; }
     const std::vector<CityLamp>& lamps() const { return m_lamps; }
@@ -167,9 +221,16 @@ private:
     void buildStrip(NyBlock& b, uint32_t& rng);
     void buildShore(uint32_t& rng);
     void buildBridge();
+    void buildKings(uint32_t seed);
+    void kingsHouse(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng);
+    void kingsRow(NyBlock& b, float from, float to, float line, const Vec3& out, NyZone zone, uint32_t& rng);
+    void kingsKerbs(NyBlock& b, uint32_t& rng);
+    void kingsQuays(uint32_t seed);
     bool underDeck(float x0, float z0, float x1, float z1, float top) const;
 
-    std::vector<NyBlock> m_blocks;
+    std::vector<NyBlock> m_blocks, m_kings;
+    std::vector<KingsHouse> m_houses;
+    bool m_noShops = false;
     int m_site[(int)NySite::Count] = {};
     std::vector<NyBox> m_marks;
     std::vector<Solid> m_extra;

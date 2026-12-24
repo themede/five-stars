@@ -187,3 +187,17 @@ bridge over the river as on the ground.
 Found this way and fixed: standing on a bridge over deep water counted as swimming;
 solid boxes were walls but never floors; a body knocked down beside a thin wall
 took the floor behind that wall.
+
+## Kings, the second borough
+
+Across the river from x = 1900: 14 streets by 5 avenues, z from -900 to 900, about
+800 m deep. Extents are the `kings::` constants in NewYork.h; its streets are laid
+after the first district's, so ids, signals and seeds there do not move (ny_kings
+holds their hashes). `city.blocks()` is the first district, `allBlocks()` both.
+The special pieces are src/world/Kings*.cpp, put together in Kings.cpp.
+
+Frame time on 2026-12-24, `-bench 400 -novsync`, three alternating rounds: the west
+4.1-4.7 ms, Larkin Avenue 4.4-4.5 ms, the boardwalk 3.2-3.8 ms; 3.6 GB of card memory.
+Look at `driver_budget_mib` in bench.txt before believing a slow run: with another
+program on the card it fell under what the game uses and every place, the west
+included, took 55-77 ms.

@@ -86,6 +86,8 @@ struct CBWaterGPU {
     float absorb[4];
     float shore[4];
     float shoreB[4];
+    float shoreC[4];
+    float basin[4];
     float waveA[kMaxWaves][4];
     float waveB[kMaxWaves][4];
 };
@@ -519,6 +521,8 @@ void Renderer::setWaterConstants(const WaterConstants& wc) {
     memcpy(c.absorb,  wc.absorb,  sizeof(c.absorb));
     memcpy(c.shore,   wc.shore,   sizeof(c.shore));
     memcpy(c.shoreB,  wc.shoreB,  sizeof(c.shoreB));
+    memcpy(c.shoreC,  wc.shoreC,  sizeof(c.shoreC));
+    memcpy(c.basin,   wc.basin,   sizeof(c.basin));
     memcpy(c.waveA,   wc.waveA,   sizeof(c.waveA));
     memcpy(c.waveB,   wc.waveB,   sizeof(c.waveB));
     m_cbWater->update(&c, sizeof(c));

@@ -54,6 +54,16 @@ struct Shore {
     float slopeLen  = 78.0f;         // e-folding distance of the drop off
     float maxDepth  = 13.0f;         // depth it settles at, far out
     float ripple    = 0.22f;         // metres of gentle relief on the bed
+
+    // The land across the water, when there is any: a quay `farBank` metres along the
+    // normal, going on until `headland` along the shore (across the normal), where it
+    // turns into a beach that falls away over `beachLen`. A rectangle can be cut out of
+    // it as a dock (x0, z0, x1, z1). 0: open sea.
+    float farBank   = 0.0f;
+    float headland  = 0.0f;
+    float beachLen  = 90.0f;
+    float basin[4]  = { 0, 0, 0, 0 };
+    bool  twoBanks() const { return farBank > 0.0f; }
 };
 
 struct WaterSettings {
@@ -187,6 +197,8 @@ public:
 
 private:
     // One wave, brought into the local depth: shoaling, refraction, breaking.
+    // Out into the water from the far land: past its quays, and past its beach.
+    void  farShore(float x, float z, float& quay, float& beach) const;
     struct LocalWave { float dirX, dirZ, k, amp, breaking; };
     LocalWave localise(const GerstnerWave& w, float depth) const;
     Vec3  stokesField(float x, float z, float depth) const;

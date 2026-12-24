@@ -48,6 +48,8 @@ WaterConstants Water::constants() const {
     c.shore[2] = m_shore.distance; c.shore[3] = m_shore.maxDepth;
     c.shoreB[0] = m_shore.slopeLen; c.shoreB[1] = m_shore.wobbleAmp;
     c.shoreB[2] = m_shore.wobbleLen; c.shoreB[3] = m_shore.ripple;
+    c.shoreC[0] = m_shore.farBank; c.shoreC[1] = m_shore.headland; c.shoreC[2] = m_shore.beachLen;
+    for (int i = 0; i < 4; ++i) c.basin[i] = m_shore.basin[i];
 
     for (int i = 0; i < kMaxWaves; ++i) {
         const bool live = i < m_waveCount;

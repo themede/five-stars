@@ -15,6 +15,8 @@ const Vec3 kPane(.055f, .065f, .08f), kRoof(.12f, .12f, .125f), kSteel(.17f, .22
 const Vec3 kMasonry[8] = { { .34f, .20f, .15f }, { .42f, .28f, .20f }, { .50f, .43f, .34f }, { .28f, .18f, .15f },
                            { .56f, .52f, .44f }, { .38f, .33f, .28f }, { .46f, .24f, .17f }, { .33f, .32f, .31f } };
 
+constexpr float kNorthEnd = 945.0f, kBehind = 2782.0f;       // of the borough: past its last street, past its last avenue
+
 struct Far {
     NyPatches land{ 600.0f, 0.0f };
     uint32_t rng = 0x7A31u;
@@ -127,15 +129,14 @@ struct Far {
 };
 
 void warehouses(Far& f) {
-    // Along the other bank: sheds end on to the river, chimneys, a gas works, a church, a power house.
+    // Up the river from the borough's last street: sheds end on to the water, chimneys, a power house.
     uint32_t& rng = f.rng;
     int i = 0;
-    for (float z = -1660; z < 1860; ++i) {
+    for (float z = kNorthEnd; z < 1860; ++i) {
         const float w = pick(rng, 26, 52);
         const float mid = z + .5f * w;
         z += w + pick(rng, 4, 16);
-        if (std::fabs(mid) < 62) continue;                             // the ferry's landing
-        NyPart& p = f.at(Vec3(1750, 0, mid));
+        NyPart& p = f.at(Vec3(kBankX + 30, 0, mid));
         const float hx = pick(rng, 9, 15), high = pick(rng, 8, 19), x = kBankX + 9.0f + hx;
         const Vec3 col = kMasonry[dice(rng, 8)], c(x, .5f * high + 1, mid), h(hx, .5f * high, .5f * w);
         f.shell(p.of(NySkin::Brick), c, h, col);
@@ -163,21 +164,9 @@ void warehouses(Far& f) {
             for (float s : { -4.6f, 4.6f }) for (float k = -12; k < 13; k += 6) rod(p.of(NySkin::Wood), Vec3(q.x + k, -3, mid + s), Vec3(q.x + k, 1.6f, mid + s), .45f, .45f, Vec3(.13f, .10f, .08f), 5);
         }
     }
-    // Two gas holders in their guide frames.
-    for (int g = 0; g < 2; ++g) {
-        const Vec3 c(1818, 0, -330 - 62.0f * (float)g);
-        NyPart& p = f.at(c);
-        const float r = 24, high = 46, bell = g ? 34.0f : 19.0f;
-        lathe(p.of(NySkin::Metal), c, { { r - 2, 0 }, { r - 2, bell }, { r * .5f, bell + 3 }, { 0, bell + 4 } }, Vec3(.30f, .26f, .22f), 20);
-        for (int k = 0; k < 16; ++k) {
-            const Vec3 a = heading(TWO_PI * (float)k / 16) * r, b = heading(TWO_PI * (float)(k + 1) / 16) * r;
-            beam(p.of(NySkin::Metal), c + a, c + a + kUp * high, .55f, kSteel);
-            for (float y : { 15.0f, 30.0f, high }) beam(p.of(NySkin::Metal), c + a + kUp * y, c + b + kUp * y, .45f, kSteel);
-        }
-    }
     // The power house: four stacks in a line, hooped in white.
     {
-        const Vec3 c(1822, 0, 640);
+        const Vec3 c(kBankX + 84, 0, 1290);
         NyPart& p = f.at(c);
         const Vec3 h(22, 17, 46), col(.36f, .21f, .15f);
         f.shell(p.of(NySkin::Brick), c + kUp * h.y, h, col);
@@ -189,9 +178,9 @@ void warehouses(Far& f) {
             lathe(p.glow, b, { { .9f, 62 }, { .9f, 63.2f }, { 0, 63.5f } }, Vec3(.85f, .05f, .03f), 6);
         }
     }
-    // Churches, their spires over the roofs.
-    for (float z : { -905.0f, -148.0f, 402.0f, 1015.0f }) {
-        const Vec3 c(1838, 0, z);
+    // Churches, their spires over the roofs behind the borough.
+    for (float z : { -560.0f, -120.0f, 410.0f, 1015.0f }) {
+        const Vec3 c(z > kNorthEnd ? kBankX + 118 : kBehind + 62, 0, z);
         NyPart& p = f.at(c);
         SimpleMeshData& m = p.of(NySkin::Stone);
         f.shell(m, c + Vec3(17, 9, 0), Vec3(15, 9, 7), kStone);
@@ -204,26 +193,23 @@ void warehouses(Far& f) {
 }
 
 void otherBank(Far& f) {
-    // The land, its bulkhead, and the ferry's other landing.
-    NyPart& p = f.at(Vec3(1790, 0, 0));
-    for (float z = -1700; z < 1900; z += 450) {
-        const Vec3 c(1788, -5, z + 225);
-        box(f.at(c).of(NySkin::Stone), c, Vec3(1788 - kBankX, 6, 225), Vec3(.36f, .35f, .33f), &kMasonry[7]);
-    }
+    // The bulkhead, with a gap for the dock, and the pontoons the ferry puts in at.
+    NyPart& p = f.at(Vec3(kBankX, 0, 0));
+    auto quay = [&](const Vec3& c, const Vec3& h) { box(f.at(c).of(NySkin::Stone), c, h, Vec3(.36f, .35f, .33f)); };
+    for (float z = kings::kDockZ1; z < 1990; z += 280) quay(Vec3(kBankX - .4f, -5.75f, z + 140), Vec3(.6f, 5.7f, 140));
+    for (float z = kings::kBeachZ; z < kings::kDockZ0; z += 230) quay(Vec3(kBankX - .4f, -5.75f, z + 115), Vec3(.6f, 5.7f, 115));
+    const float in = .5f * (kings::kDockX - kBankX);
+    for (float s : { -1.0f, 1.0f }) quay(Vec3(kBankX + in, -5.75f, s > 0 ? kings::kDockZ1 - .4f : kings::kDockZ0 + .4f), Vec3(in, 5.7f, .6f));
+    quay(Vec3(kings::kDockX - .4f, -5.75f, .5f * (kings::kDockZ0 + kings::kDockZ1)), Vec3(.6f, 5.7f, .5f * (kings::kDockZ1 - kings::kDockZ0)));
     SimpleMeshData& m = p.of(NySkin::Metal);
     SimpleMeshData& w = p.of(NySkin::Wood);
-    box(p.of(NySkin::Brick), Vec3(1752, 7.5f, 0), Vec3(14, 6.5f, 34), Vec3(.42f, .24f, .17f), &kRoof);
-    f.windows(p, Vec3(1752, 7.5f, 0), Vec3(14, 6.5f, 34), Vec3(.42f, .24f, .17f), NySkin::Brick, 5, 5, false);
-    box(p.of(NySkin::Brick), Vec3(1744, 15, 0), Vec3(4, 14, 4), Vec3(.42f, .24f, .17f));
-    rod(m, Vec3(1744, 29, 0), Vec3(1744, 37, 0), 5.6f, .2f, Vec3(.20f, .33f, .28f), 4);
-    text(m, Vec3(1737.0f, 10.6f, 0), Vec3(-1, 0, 0), 2.2f, "QUEENS LANDING", Vec3(.7f, .68f, .6f));
     for (float s : { -1.0f, 1.0f }) {
-        box(m, Vec3(1725, 1.4f, s * kSlipZ), Vec3(5.5f, .35f, 3.6f), kIron);
-        for (float k : { -4.0f, 4.0f }) beam(m, Vec3(1725, 1, s * kSlipZ + k), Vec3(1725, 11, s * kSlipZ + k), .35f, kSteel);
-        beam(m, Vec3(1725, 11, s * kSlipZ - 4.3f), Vec3(1725, 11, s * kSlipZ + 4.3f), .45f, kSteel);
+        box(m, Vec3(kBankX + 5, 1.4f, s * kSlipZ), Vec3(5.5f, .35f, 3.6f), kIron);
+        for (float k : { -4.0f, 4.0f }) beam(m, Vec3(kBankX + 5, 1, s * kSlipZ + k), Vec3(kBankX + 5, 11, s * kSlipZ + k), .35f, kSteel);
+        beam(m, Vec3(kBankX + 5, 11, s * kSlipZ - 4.3f), Vec3(kBankX + 5, 11, s * kSlipZ + 4.3f), .45f, kSteel);
         for (float k : { 4.0f, 24.2f })
-            for (float x = 1654; x < 1720; x += 5.5f) rod(w, Vec3(x, kBed, s * k), Vec3(x, 2.6f, s * k), .42f, .38f, Vec3(.14f, .11f, .085f), 6);
-        for (float k : { 4.0f, 24.2f }) box(w, Vec3(1685, .5f, s * k), Vec3(33, .8f, .3f), Vec3(.20f, .16f, .12f));
+            for (float x = kBankX - 66; x < kBankX; x += 5.5f) rod(w, Vec3(x, kBed, s * k), Vec3(x, 2.6f, s * k), .42f, .38f, Vec3(.14f, .11f, .085f), 6);
+        for (float k : { 4.0f, 24.2f }) box(w, Vec3(kBankX - 35, .5f, s * k), Vec3(33, .8f, .3f), Vec3(.20f, .16f, .12f));
     }
 }
 
@@ -269,21 +255,21 @@ void suspensionBridge(Far& f, float z) {
     truss(f, z, half, 300, 2160, 62, .65f, grey, [&](float) { return deck - 7; }, [&](float) { return deck; });
     for (float x = 300; x < 2160; x += 310) box(f.at(Vec3(x, 0, z)).of(NySkin::Metal), Vec3(x + 155, deck + .3f, z), Vec3(155, .5f, half + .6f), Vec3(.15f, .15f, .16f));
     for (float x = 320; x < 2170; x += 60) {
-        if (x > 760 && x < 1715) continue;
+        if (x > 760 && x < kBankX - 5) continue;
         for (float s : { -9.0f, 9.0f }) box(f.at(Vec3(x, 0, z)).of(NySkin::Stone), Vec3(x, 17, z + s), Vec3(2.2f, 17.6f, 2.6f), kStone);
     }
 }
 
 void cantileverBridge(Far& f, float z) {
-    const float a = 910, b = 1560, deck = 38, half = 12;
+    const float a = 910, b = 1600, deck = 38, half = 12;
     const Vec3 brown(.29f, .23f, .18f);
     // Heavy over the two piers, thin at the ends and where the arms meet.
     auto depth = [&](float x) {
         const float d = std::min(std::fabs(x - a), std::fabs(x - b));
         return 11 + 48 * sq(std::max(0.0f, 1 - d / 285));
     };
-    truss(f, z, half, 580, 1890, 48, 1.0f, brown, [&](float x) { return deck - .22f * depth(x); }, [&](float x) { return deck + .78f * depth(x); });
-    for (float x : { 744.0f, 1070.0f, 1400.0f, 1726.0f }) box(f.at(Vec3(x, 0, z)).of(NySkin::Metal), Vec3(x, deck, z), Vec3(164, .8f, half), Vec3(.15f, .15f, .16f));
+    truss(f, z, half, 580, 1930, 48, 1.0f, brown, [&](float x) { return deck - .22f * depth(x); }, [&](float x) { return deck + .78f * depth(x); });
+    for (float x : { 748.0f, 1086.0f, 1424.0f, 1762.0f }) box(f.at(Vec3(x, 0, z)).of(NySkin::Metal), Vec3(x, deck, z), Vec3(169, .8f, half), Vec3(.15f, .15f, .16f));
     for (float x : { a, b }) {
         NyPart& p = f.at(Vec3(x, 0, z));
         for (float s : { -half, half }) {
@@ -295,7 +281,7 @@ void cantileverBridge(Far& f, float z) {
         }
         for (float y : { 60.0f, 82.0f }) beam(p.of(NySkin::Metal), Vec3(x, y, z - half), Vec3(x, y, z + half), 1.3f, brown);
     }
-    for (float x : { 590.0f, 670.0f, 745.0f, 1735.0f, 1810.0f, 1885.0f })
+    for (float x : { 590.0f, 670.0f, 745.0f, 1906.0f })
         for (float s : { -9.0f, 9.0f }) box(f.at(Vec3(x, 0, z)).of(NySkin::Stone), Vec3(x, 17, z + s), Vec3(2.4f, 17.5f, 2.8f), kStone);
 }
 }
@@ -335,23 +321,29 @@ void buildFarShore(NyDetail& out) {
     f.relief = 1.1f;
     warehouses(f);
     otherBank(f);
+    f.relief = 1.0f;
+    f.row(false, kBankX + 84, 26, kNorthEnd, 1236, 14, 34, 18, {});
+    f.row(false, kBankX + 84, 26, 1345, 1860, 14, 34, 18, {});
+    // Behind the borough's last street: low, then lower still the nearer the sea, with
+    // one knot of towers inland of the bridge.
+    f.row(false, kBehind, 24, -880, 930, 8, 15, 8, {});
     f.relief = 1.4f;
-    for (float z = -1500; z < 1800; z += 1) {
-        // Housing between the works, set back from the water.
-        const float w = pick(f.rng, 22, 34);
-        const bool taken = std::fabs(z + 361) < 95 || std::fabs(z - 640) < 72 || std::fabs(z + 905) < 24 || std::fabs(z + 148) < 24 || std::fabs(z - 402) < 24 || std::fabs(z - 1015) < 24;
-        if (!taken) f.building(Vec3(1822, 0, z), .5f * w, .5f * w, pick(f.rng, 18, 58));
-        z += w + pick(f.rng, 8, 40);
-    }
+    f.row(false, kBehind + 120, 34, -800, 1500, 12, 30, 24, { P{ 300, 50, 120 } });
     f.relief = 2.4f;
-    f.row(false, 2050, 50, -1500, 1700, 40, 100, 50, { P{ -150, 170, 260 }, P{ 900, 90, 240 } });
+    f.row(false, kBehind + 330, 50, -700, 1700, 24, 62, 60, { P{ 330, 150, 170 }, P{ 1100, 70, 240 } });
+    f.back = Vec3(0, 0, 1);
+    f.relief = .9f;
+    f.row(true, kNorthEnd + 60, 28, kBankX + 150, kBehind, 14, 34, 16, {});
+    f.row(true, kNorthEnd + 200, 34, kBankX + 150, kBehind + 60, 22, 60, 30, { P{ 2350, 40, 160 } });
+    f.back = Vec3(1, 0, 0);
 
     suspensionBridge(f, 1500);
-    cantileverBridge(f, -1450);
+    cantileverBridge(f, 1850);
 
     // Where the river bends out of sight, and the ridge past the west side.
-    f.hills(Vec3(700, -1, 2230), Vec3(2300, -1, 2230), Vec3(0, 0, -1), 62, 170, 26);
-    f.hills(Vec3(700, -1, -1960), Vec3(2300, -1, -1960), Vec3(0, 0, 1), 40, 150, 26);
+    f.hills(Vec3(700, -1, 2230), Vec3(3300, -1, 2230), Vec3(0, 0, -1), 62, 170, 42);
+    f.hills(Vec3(700, -1, -1960), Vec3(1900, -1, -1990), Vec3(0, 0, 1), 40, 150, 20);
+    f.rng = 0x31F482F4u;                                  // a stream of its own: the far bank may change, this ridge not
     f.hills(Vec3(-1640, -1, -1900), Vec3(-1640, -1, 1900), Vec3(1, 0, 0), 105, 150, 44);
     f.back = Vec3(0, 0, -1);
     f.relief = 2.4f;

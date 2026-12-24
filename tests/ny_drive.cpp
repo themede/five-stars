@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
     city.build(net);
     CityMap map;
     map.setRoads(&net);
-    map.setBounds(-900, -1100, 1700, 1500);
+    map.setBounds(-900, -1100, 2820, 1500);
 
     const float north = 0.0f, east = 0.5f * PI;
     const Trip trips[] = {
@@ -98,6 +98,11 @@ int main(int argc, char** argv) {
         { "over the bridge to Rock Island and round the loop", Vec3(-420, 0, 120), Vec3(1470, 12, 240), north, true },
         { "back from the island into Midtown", Vec3(1300, 14, 246), Vec3(-300, 0, 60), -east, true },
         { "from one corner of the district to the other", Vec3(-660, 0, -900), Vec3(612, 0, 1050), north, false },
+        { "over both spans to Ropewalk Heights", Vec3(-420, 0, 120), Vec3(2262, 0, 670), north, true },
+        { "from the park to the beach", Vec3(-54, 0, -150), Vec3(2300, 0, -655), north, true },
+        { "from the beach back over the river", Vec3(2300, 0, -655), Vec3(430, 0, -300), -east, true },
+        { "off the rock and into the borough", Vec3(1466, 10, 240), Vec3(2372, 0, 560), PI, true },
+        { "from the borough's far corner to the lofts", Vec3(2705, 0, -600), Vec3(1985, 0, 800), north, false },
     };
     const int count = (int)(sizeof(trips) / sizeof(trips[0]));
     if (argc > 1) {
@@ -110,7 +115,7 @@ int main(int argc, char** argv) {
     {
         CityMap m;
         m.setRoads(&net);
-        m.setBounds(-900, -1100, 1700, 1500);
+        m.setBounds(-900, -1100, 2820, 1500);
         MapInput in;
         m.open(Vec3(-54, 0, -150));
         m.update(in, Vec3(-54, 0, -150));
@@ -164,8 +169,8 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 200; ++i) m.update(in, Vec3());
         float ax, ay, bx, by;
         m.toScreen(Vec3(-900, 0, -1100), ax, ay);
-        m.toScreen(Vec3(1700, 0, 1500), bx, by);
-        check(bx - ax > 0.0f && ay - by <= 720.5f, "zoomed right out, the whole district is on the page");
+        m.toScreen(Vec3(2820, 0, 1500), bx, by);
+        check(bx - ax > 0.0f && ay - by <= 720.5f, "zoomed right out, both boroughs are on the page");
     }
 
     // ---- on foot it never sends anybody up a highway ----------------------

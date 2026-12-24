@@ -18,6 +18,7 @@
 //  Geometry only. HighwayRender.cpp draws it.
 // =============================================================================
 #pragma once
+#include <utility>
 #include <vector>
 #include "../core/Math.h"
 #include "StandTops.h"
@@ -54,10 +55,11 @@ public:
 
     void clear();
     void build(const RoadNet& net);
-    // Columns past this x stand in the river, so they start on its bed.
-    float waterX = 1e9f;
-    // Between these x a suspension bridge carries the deck; no columns.
-    float spanX0 = 1e9f, spanX1 = 1e9f;
+    // Columns between these x stand in the river, so they start on its bed.
+    float waterX = 1e9f, landX = 1e9f;
+    // Between these x something else carries the highway - a bridge's cables, its
+    // arches - so it has no columns there. Ramps keep theirs.
+    std::vector<std::pair<float, float>> spans;
     // A round flat top at c.y, part of the road surface: the rock the bridge
     // lands on. Call before build().
     void addDisc(const Vec3& c, float radius) { m_discs.push_back({ c, radius }); }

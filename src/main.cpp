@@ -870,13 +870,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (newYork) {
         // A bulkhead is a step, not a slope, so this ground is two flat sheets: the
         // land, a hand below the pavements laid on it, and the bed of the river.
-        const float x[] = { -1500, -1100, -700, -300, 100, 500, NewYork::kShore, 1150, 1500, 1850, 2300 };
-        for (int i = 0; i + 1 < 11; ++i)
-            for (float z = -2000.0f; z < 2000.0f; z += 400.0f) {
-                const float y = i < 6 ? -0.03f : -11.3f;
-                nymesh::quad(groundData, Vec3(x[i], y, z + 400), Vec3(x[i + 1], y, z + 400),
-                             Vec3(x[i + 1], y, z), Vec3(x[i], y, z), Vec3(0.30f, 0.30f, 0.29f));
-            }
+        bakeNyGround({}, groundData);
     } else
     MeshBuilder::buildGround(timesSquare ? 320.0f : 190.0f, 360, Vec3(0.38f, 0.42f, 0.33f), groundData,
                              &Water::groundHeight, &water);
@@ -1553,15 +1547,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         nyc.addUnder(nycDetail.cuts, nycDetail.vaults);
         if (!nycDetail.cuts.empty()) {               // the ground sheet, with the holes in it
             SimpleMeshData sheet;
-            for (float x0 = -1500.0f; x0 < NewYork::kShore; x0 += 400.0f)
-                for (float z0 = -2000.0f; z0 < 2000.0f; z0 += 400.0f)
-                    for (const NyRect& r : nyWithout({ x0, z0, std::min(x0 + 400.0f, NewYork::kShore), z0 + 400.0f }, nycDetail.cuts))
-                        nymesh::quad(sheet, Vec3(r.x0, -0.03f, r.z1), Vec3(r.x1, -0.03f, r.z1), Vec3(r.x1, -0.03f, r.z0),
-                                     Vec3(r.x0, -0.03f, r.z0), Vec3(0.30f, 0.30f, 0.29f));
-            for (float x0 = NewYork::kShore; x0 < 2300.0f; x0 += 384.0f)
-                for (float z0 = -2000.0f; z0 < 2000.0f; z0 += 400.0f)
-                    nymesh::quad(sheet, Vec3(x0, -11.3f, z0 + 400), Vec3(std::min(x0 + 384.0f, 2300.0f), -11.3f, z0 + 400),
-                                 Vec3(std::min(x0 + 384.0f, 2300.0f), -11.3f, z0), Vec3(x0, -11.3f, z0), Vec3(0.30f, 0.30f, 0.29f));
+            bakeNyGround(nycDetail.cuts, sheet);
             groundMesh.release();
             groundMesh = gfx.createSimpleMesh(sheet.verts, sheet.idx);
         }
@@ -1656,7 +1642,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         const float rim = newYork ? 110.0f : 60.0f;
         bigMap.setBounds(x0 - rim, z0 - rim, x1 + rim, z1 + rim);
-        bigMap.addArea({ x0 - 900, z0 - 900, newYork ? NewYork::kShore : x1 + 900, z1 + 900, MapAreaKind::Land });
+        if (newYork) for (const NyRect& r : NewYork::land()) bigMap.addArea({ r.x0, r.z0, r.x1, r.z1, MapAreaKind::Land });
+        else bigMap.addArea({ x0 - 900, z0 - 900, x1 + 900, z1 + 900, MapAreaKind::Land });
         auto footprints = [&](const std::vector<CityFacade>& all) {
             for (const CityFacade& f : all) {
                 if (f.upper) continue;
@@ -1667,9 +1654,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         };
         if (newYork) {
-            for (const NyBlock& b : nyc.blocks())
-                bigMap.addArea({ b.x0, b.z0, b.x1, b.z1, b.zone == NyZone::Park ? MapAreaKind::Park : MapAreaKind::Yard });
-            for (const NyBlock& b : nyc.blocks()) footprints(b.facades);
+            for (const NyBlock* b : nyc.allBlocks())
+                bigMap.addArea({ b->x0, b->z0, b->x1, b->z1, b->zone == NyZone::Park ? MapAreaKind::Park : MapAreaKind::Yard });
+            for (const NyBlock* b : nyc.allBlocks()) footprints(b->facades);
             for (const NyLabel& l : nyc.labels()) bigMap.addName({ l.text, l.pos, l.rank });
         } else footprints(village.facades());
     }
@@ -1879,7 +1866,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     if (newYork && !hasFlag(L"-noveg")) {
         size_t n = 0;
-        for (const NyBlock& b : nyc.blocks()) n += b.trees.size();
+        for (const NyBlock* b : nyc.allBlocks()) n += b->trees.size();
         n += nycDetail.trees.size();
         plants.settings.maxPlants = plants.count() + (int)n + 8;
         plants.settings.drawRange = 340.0f;
@@ -1891,7 +1878,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 plants.at(i).radius = t.radius;
             }
         };
-        for (const NyBlock& b : nyc.blocks()) plantAll(b.trees);
+        for (const NyBlock* b : nyc.allBlocks()) plantAll(b->trees);
         plantAll(nycDetail.trees);
     } else
     plants.installObstacles(weather.windField());

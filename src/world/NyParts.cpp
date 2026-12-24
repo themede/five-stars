@@ -1,4 +1,5 @@
 #include "NyParts.h"
+#include "Kings.h"
 #include "NyElevated.h"
 #include "NyFacades.h"
 #include "NyHarbour.h"
@@ -21,6 +22,7 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out) {
     buildNyStreet(city, net, out);
     buildNyHarbour(city, net, out);
     buildNyPark(city, net, out);
+    buildKings(city, net, out);
     buildNyShops(city, net, out);        // last: doors keep clear of what already stands
 }
 std::vector<std::unique_ptr<NyMover>> makeNyMovers() {
@@ -29,6 +31,7 @@ std::vector<std::unique_ptr<NyMover>> makeNyMovers() {
     all.push_back(makeNySubway());
     all.push_back(makeNyHarbour());
     all.push_back(makeNyPark());
+    all.push_back(makeKings());
     return all;
 }
 }

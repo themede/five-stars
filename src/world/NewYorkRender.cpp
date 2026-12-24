@@ -144,6 +144,22 @@ void NewYorkRender::release() {
     m_chunks.clear();
 }
 
+void bakeNyGround(const std::vector<NyRect>& cuts, SimpleMeshData& sheet) {
+    const Vec3 grey(0.30f, 0.30f, 0.29f);
+    auto lay = [&](const NyRect& r, float y) {
+        nymesh::quad(sheet, Vec3(r.x0, y, r.z1), Vec3(r.x1, y, r.z1), Vec3(r.x1, y, r.z0), Vec3(r.x0, y, r.z0), grey);
+    };
+    auto squares = [&](const NyRect& all, auto&& each) {
+        for (float x = all.x0; x < all.x1; x += 400.0f)
+            for (float z = all.z0; z < all.z1; z += 400.0f)
+                each(NyRect{ x, z, std::min(x + 400.0f, all.x1), std::min(z + 400.0f, all.z1) });
+    };
+    const std::vector<NyRect> land = NewYork::land();
+    for (const NyRect& l : land)
+        squares(l, [&](const NyRect& q) { for (const NyRect& r : nyWithout(q, cuts)) lay(r, -0.03f); });
+    squares({ ny::kShoreX, -2000.0f, kings::kEastX, 2000.0f }, [&](const NyRect& q) { for (const NyRect& r : nyWithout(q, land)) lay(r, -11.3f); });
+}
+
 bool NewYorkRender::uploadChunk(Renderer& gfx, Chunk& c) {
     bool ok = true;
     auto send = [&](GpuMesh& to, SimpleMeshData& from) {
@@ -165,7 +181,8 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
     release();
     m_city = &city;
     m_tiles = tiles;
-    const std::vector<NyBlock>& blocks = city.blocks();
+    m_blocks = city.allBlocks();
+    const std::vector<const NyBlock*>& blocks = m_blocks;
     m_chunks.resize(blocks.size());
     {
         std::atomic<int> next{ 0 };
@@ -173,7 +190,7 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
         const unsigned n = std::min(6u, std::max(1u, std::thread::hardware_concurrency() / 2));
         for (unsigned t = 0; t < n; ++t)
             pool.emplace_back([&] {
-                for (int i; (i = next.fetch_add(1)) < (int)blocks.size(); ) bakeFar(blocks[(size_t)i], city.cuts(), i, m_chunks[(size_t)i]);
+                for (int i; (i = next.fetch_add(1)) < (int)blocks.size(); ) bakeFar(*blocks[(size_t)i], city.cuts(), i, m_chunks[(size_t)i]);
             });
         for (std::thread& t : pool) t.join();
     }
@@ -227,7 +244,7 @@ void NewYorkRender::worker() {
             job = m_queue.front();
             m_queue.erase(m_queue.begin());
         }
-        bakeNear(m_city->blocks()[(size_t)job->block], job->block, job->data);
+        bakeNear(*m_blocks[(size_t)job->block], job->block, job->data);
         job->state = 1;
     }
 }
@@ -235,17 +252,17 @@ void NewYorkRender::worker() {
 void NewYorkRender::update(Renderer& gfx, const Vec3& eye, bool wait) {
     if (!m_city) return;
     const NewYorkSettings& cfg = m_city->cfg;
-    const std::vector<NyBlock>& blocks = m_city->blocks();
+    const std::vector<const NyBlock*>& blocks = m_blocks;
     for (size_t i = 0; i < m_near.size(); ) {
         Near& n = *m_near[i];
-        if (n.state != 0 && blocks[(size_t)n.block].away(eye) > cfg.nearDrop) {
+        if (n.state != 0 && blocks[(size_t)n.block]->away(eye) > cfg.nearDrop) {
             n.render.release();
             m_near.erase(m_near.begin() + (std::ptrdiff_t)i);
         } else ++i;
     }
     std::vector<std::pair<float, int>> want;
     for (int i = 0; i < (int)blocks.size(); ++i) {
-        const float d = blocks[(size_t)i].away(eye);
+        const float d = blocks[(size_t)i]->away(eye);
         if (d > cfg.nearLoad) continue;
         bool have = false;
         for (const auto& n : m_near) have = have || n->block == i;
@@ -281,7 +298,7 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
     if (!m_city) return;
     const bool shadow = depthOnly && !gfx.inDepthPrepass();
     const Frustum view(gfx.passViewProj());
-    const std::vector<NyBlock>& blocks = m_city->blocks();
+    const std::vector<const NyBlock*>& blocks = m_blocks;
     struct Seen { const Chunk* c; const Mat4* at; };
     static thread_local std::vector<Seen> seen;
     static const Mat4 still = Mat4::identity();
@@ -384,7 +401,7 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
     size_t nearTris = 0;
     for (const auto& n : m_near) {
         if (n->state != 2) continue;
-        const NyBlock& b = blocks[(size_t)n->block];
+        const NyBlock& b = *blocks[(size_t)n->block];
         if (shadow && b.away(eye) > 0.5f * m_city->cfg.shadowFar) continue;
         if (!view.sees(Vec3(b.px0 - 2, -1, b.pz0 - 2), Vec3(b.px1 + 2, b.top + 3, b.pz1 + 2))) continue;
         n->render.draw(gfx, depthOnly, lampDim);
@@ -404,7 +421,7 @@ void NewYorkRender::addShopLight(Renderer& gfx, const Vec3& eye, float lampDim) 
     const Near* best = nullptr;
     float d = 20.0f;
     for (const auto& n : m_near) {
-        const float a = m_city->blocks()[(size_t)n->block].away(eye);
+        const float a = m_blocks[(size_t)n->block]->away(eye);
         if (n->state == 2 && a < d) { d = a; best = n.get(); }
     }
     if (best) best->render.addShopLight(gfx, eye, lampDim);
