@@ -7,16 +7,18 @@
 
 namespace pm {
 
-void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig) {
+static void findNeighbours(const SoftBody& b, SkinRig& rig) {
     const int n = b.nodeCount();
-    rig.rest = rest;
-    rig.q.assign((size_t)n, Quat::identity());
-    // Beams that hold shape. A stop (Limit) is slack until it bottoms out and
-    // a support only pushes: neither says how a node's surroundings turned.
-    auto holds = [](const Beam& e) { return e.kind != BeamKind::Limit && e.kind != BeamKind::Support; };
+    const std::vector<Vec3>& rest = rig.rest;
+    // Beams that hold shape. A stop (Limit) is slack until it bottoms out, a
+    // support only pushes, and what is across a hinge or a latch turns by
+    // itself: none of them says how a node's surroundings turned.
+    auto holds = [](const Beam& e) {
+        return e.kind != BeamKind::Limit && e.kind != BeamKind::Support && e.kind != BeamKind::Hinge && e.kind != BeamKind::Latch;
+    };
     std::vector<std::vector<int>> same((size_t)n), any((size_t)n);
     for (const Beam& e : b.beams) {
-        if (!holds(e)) continue;
+        if (!holds(e) || e.broken) continue;
         any[e.a].push_back(e.b);
         any[e.b].push_back(e.a);
         if (b.ngroup[e.a] == b.ngroup[e.b]) {
@@ -24,50 +26,107 @@ void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig
             same[e.b].push_back(e.a);
         }
     }
-    rig.start.assign((size_t)n + 1, 0);
-    rig.nbr.clear();
-    for (int i = 0; i < n; ++i) {
-        // Three neighbours of its own part that are not all on one line
-        // tell its turn; a bumper's three nodes in a row do not.
-        const std::vector<int>& s = same[(size_t)i];
-        bool enough = false;
-        for (size_t a = 0; a < s.size() && !enough; ++a)
-            for (size_t c = a + 1; c < s.size() && !enough; ++c) {
+    // Two neighbours that are not on one line with it tell a node's turn; a
+    // bumper's three nodes in a row do not.
+    auto tell = [&](int i, const std::vector<int>& s) {
+        for (size_t a = 0; a < s.size(); ++a)
+            for (size_t c = a + 1; c < s.size(); ++c) {
                 const Vec3 u = rest[(size_t)s[a]] - rest[(size_t)i], v = rest[(size_t)s[c]] - rest[(size_t)i];
-                enough = lengthSq(cross(u, v)) > 0.05f * lengthSq(u) * lengthSq(v) + 1.0e-12f;   // 13 degrees apart
+                if (lengthSq(cross(u, v)) > 0.25f * lengthSq(u) * lengthSq(v) + 1.0e-12f) return true;   // 30 degrees apart
             }
-        const std::vector<int>& use = enough ? s : any[(size_t)i];
-        rig.start[(size_t)i] = (int)rig.nbr.size();
-        rig.nbr.insert(rig.nbr.end(), use.begin(), use.end());
+        return false;
+    };
+    std::vector<uint8_t> own((size_t)n), lost((size_t)n);   // told by its own part; by nothing
+    for (int i = 0; i < n; ++i) {
+        own[(size_t)i] = tell(i, same[(size_t)i]);
+        lost[(size_t)i] = !own[(size_t)i] && !tell(i, any[(size_t)i]);
     }
-    rig.start[(size_t)n] = (int)rig.nbr.size();
+    // Each lost piece, gathered under its first node, or under a node beside
+    // it that does know.
+    rig.as.assign((size_t)n, -1);
+    std::vector<std::vector<int>> piece((size_t)n);
+    for (int i = 0; i < n; ++i) {
+        if (rig.as[(size_t)i] >= 0) continue;
+        std::vector<int>& p = piece[(size_t)i];
+        p.push_back(i);
+        rig.as[(size_t)i] = i;
+        if (!lost[(size_t)i]) continue;
+        int knows = -1;
+        for (size_t k = 0; k < p.size(); ++k)
+            for (int j : same[(size_t)p[k]]) {
+                if (!lost[(size_t)j]) knows = j;
+                else if (rig.as[(size_t)j] < 0) { rig.as[(size_t)j] = i; p.push_back(j); }
+            }
+        if (knows < 0) continue;
+        for (int k : p) rig.as[(size_t)k] = knows;
+        p.clear();
+    }
+    rig.row.assign((size_t)n, Vec3());
+    rig.start.assign((size_t)n + 1, 0);
+    rig.from.clear();
+    rig.to.clear();
+    for (int i = 0; i < n; ++i) {
+        rig.start[(size_t)i] = (int)rig.to.size();
+        for (int a : piece[(size_t)i])
+            for (int j : own[(size_t)a] ? same[(size_t)a] : any[(size_t)a]) {
+                rig.from.push_back(a);
+                rig.to.push_back(j);
+                const Vec3 r = rest[(size_t)j] - rest[(size_t)a];
+                if (lost[(size_t)i] && lengthSq(r) > lengthSq(rig.row[(size_t)i])) rig.row[(size_t)i] = r;
+            }
+        rig.row[(size_t)i] = normalizeSafe(rig.row[(size_t)i], Vec3());
+    }
+    rig.start[(size_t)n] = (int)rig.to.size();
 }
+
+void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig) {
+    rig.rest = rest;
+    rig.q.assign((size_t)b.nodeCount(), Quat::identity());
+    rig.at.assign((size_t)b.nodeCount(), SkinFrame());
+    findNeighbours(b, rig);
+}
+
+void dropTorn(const SoftBody& b, SkinRig& rig) { findNeighbours(b, rig); }
 
 void updateSkinRig(SkinRig& rig, const std::vector<Vec3>& x) {
     const int n = (int)rig.rest.size();
     for (int i = 0; i < n; ++i) {
+        if (rig.as[(size_t)i] != i) continue;
         // A = sum (x_j - x_i)(X_j - X_i)^T / |X_j - X_i|^2, as its three
         // columns: each neighbour counts the same, near or far.
         Vec3 a0, a1, a2;
-        const Vec3 xi = x[(size_t)i], ri = rig.rest[(size_t)i];
         for (int k = rig.start[(size_t)i]; k < rig.start[(size_t)i + 1]; ++k) {
-            const int j = rig.nbr[(size_t)k];
-            const Vec3 p = x[(size_t)j] - xi, r = rig.rest[(size_t)j] - ri;
+            const int j = rig.to[(size_t)k], h = rig.from[(size_t)k];
+            const Vec3 p = x[(size_t)j] - x[(size_t)h], r = rig.rest[(size_t)j] - rig.rest[(size_t)h];
             const float inv = 1.0f / std::max(lengthSq(r), 1.0e-6f);
             a0 += p * (r.x * inv);
             a1 += p * (r.y * inv);
             a2 += p * (r.z * inv);
         }
         Quat q = rig.q[(size_t)i];
-        for (int it = 0; it < 16; ++it) {
+        // Most nodes are there in three or four; one whose neighbours are
+        // nearly in a row takes long to find its roll.
+        for (int it = 0; it < 48; ++it) {
             const Vec3 e0 = rotate(q, Vec3(1, 0, 0)), e1 = rotate(q, Vec3(0, 1, 0)), e2 = rotate(q, Vec3(0, 0, 1));
-            const Vec3 om = (cross(e0, a0) + cross(e1, a1) + cross(e2, a2)) *
-                            (1.0f / (std::fabs(dot(e0, a0) + dot(e1, a1) + dot(e2, a2)) + 1.0e-9f));
+            Vec3 om = (cross(e0, a0) + cross(e1, a1) + cross(e2, a2)) *
+                      (1.0f / (std::fabs(dot(e0, a0) + dot(e1, a1) + dot(e2, a2)) + 1.0e-9f));
+            const Vec3 row = rotate(q, rig.row[(size_t)i]);
+            om -= row * dot(om, row);
             const float wl = length(om);
             if (wl < 1.0e-6f) break;
             q = normalize(Quat::axisAngle(om * (1.0f / wl), wl) * q);
         }
         rig.q[(size_t)i] = q;
+    }
+    for (int i = 0; i < n; ++i) {
+        rig.q[(size_t)i] = rig.q[(size_t)rig.as[(size_t)i]];
+        const Quat& q = rig.q[(size_t)i];
+        const Vec3& r = rig.rest[(size_t)i];
+        SkinFrame& f = rig.at[(size_t)i];
+        f.x = rotate(q, Vec3(1, 0, 0));
+        f.y = rotate(q, Vec3(0, 1, 0));
+        f.z = rotate(q, Vec3(0, 0, 1));
+        f.o = x[(size_t)i] - (f.x * r.x + f.y * r.y + f.z * r.z);
     }
 }
 
@@ -106,23 +165,6 @@ SkinBind bindVertex(const SkinRig& rig, const std::vector<int>& nodes, const Vec
     if (sum <= 0.0f) { s.w[0] = 1.0f; sum = 1.0f; }   // four nodes as near as the fifth
     for (float& w : s.w) w /= sum;
     return s;
-}
-
-void skinVertex(const SkinRig& rig, const std::vector<Vec3>& x, const SkinBind& s, const Vec3& p0,
-                const Vec3& n0, const Vec3& t0, Vec3& pos, Vec3& nrm, Vec3& tan) {
-    Vec3 p, n, t;
-    for (int k = 0; k < 4; ++k) {
-        const float w = s.w[k];
-        if (w <= 0.0f) continue;
-        const int i = s.n[k];
-        const Quat& q = rig.q[(size_t)i];
-        p += (x[(size_t)i] + rotate(q, p0 - rig.rest[(size_t)i])) * w;
-        n += rotate(q, n0) * w;
-        t += rotate(q, t0) * w;
-    }
-    pos = p;
-    nrm = normalizeSafe(n, n0);
-    tan = normalizeSafe(t - nrm * dot(t, nrm), t0);
 }
 
 } // namespace pm

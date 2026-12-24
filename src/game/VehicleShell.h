@@ -1,0 +1,133 @@
+// =============================================================================
+//  VehicleShell.h - what is seen of a vehicle: something in every slot.
+//
+//  build() puts a plain panel in each slot of the def (VehiclePanels.h: every
+//  part and every wheel). put() puts a model there instead, by the slot's
+//  name. Whatever is in a slot is carried by the nodes of that part's group in
+//  the lattice (CarLattice::groupOfPart, SkinBind.h), so it bends, hangs from
+//  its hinge and falls off with the part; what was there before makes no
+//  difference to how it moves.
+//
+//      VehicleShell shell;
+//      shell.build(def, usualPaint(def));
+//      shell.bind(body, lattice, rest);            // once, as built
+//      shell.put("door_fl", { { mesh, paint } });  // about the slot's origin and axes
+//      each frame the lattice moved:
+//          shell.pose(x);                          // its nodes, car space
+//          shell.upload(gfx);
+//      shell.draw(gfx, carToWorld, tint, shadow);
+//
+//  A part with too few nodes of its own goes with whatever carries it: a
+//  window with its door, a lamp with its wing. Without bind(), or in a lattice
+//  that has no groups for its parts, everything stands as the def has it and
+//  moves only by hold().
+//
+//  A torn-off part is still drawn by its own nodes: hand pose() where they are
+//  now, wherever that is (phys/CarParts.h, nodePos), and call torn() when
+//  beams have broken, so the nodes left on the car stop asking the ones that
+//  flew away which way they are turned.
+//
+//  Car space is the physics': the def's axes, from the centre of mass. All of
+//  it but upload(), draw() and release() is CPU only.
+// =============================================================================
+#pragma once
+#include <string>
+#include <vector>
+#include "../phys/CarLattice.h"
+#include "../phys/SkinBind.h"
+#include "../render/MeshBuilder.h"
+#include "../render/Renderer.h"
+#include "../vehicle/VehicleDef.h"
+#include "VehiclePanels.h"
+
+namespace pm {
+
+// One mesh of a model, in the axes of the slot it is for and about its origin.
+struct ShellModel {
+    SimpleMeshData mesh;
+    Material material;
+    const SurfaceTexture* surface = nullptr;      // the caller's, for as long as it is drawn
+};
+
+struct ShellPiece {
+    int  slot = -1;
+    bool model = false;                   // put there, not the plain panel
+    SimpleMeshData mesh;                  // as built: car space, a wheel's in its slot's axes
+    Material material;
+    const SurfaceTexture* surface = nullptr;
+    std::vector<SkinBind> binds;          // empty: goes as one piece
+    std::vector<Vec3> flat;               // surfaceNormals as built
+    std::vector<SimpleVertex> now;        // as the lattice has it, once posed
+};
+
+class VehicleShell {
+public:
+    void build(const VehicleDef& d, const Vec3& paint);
+    // `rest`: the lattice's nodes as built, car space.
+    void bind(const SoftBody& b, const CarLattice& lat, const std::vector<Vec3>& rest);
+
+    // False if there is no such slot. An empty model brings the panel back.
+    bool put(const std::string& slot, const std::vector<ShellModel>& model);
+
+    // Beams have torn since the last pose.
+    void torn(const SoftBody& b);
+    void pose(const std::vector<Vec3>& x);
+    // Where a wheel is, car space, turned and rolled (WheelState::rot turns
+    // both sides alike; the slot's half turn on the left is added here). Until
+    // this is called the wheel follows its hub's nodes.
+    void wheel(int station, const Quat& q, const Vec3& centre);
+    // On top of all that, by hand: turned about its slot's origin and moved by
+    // `shift`, with everything it carries. Opens a door that has no lattice.
+    void hold(int slot, const Quat& q, const Vec3& shift);
+    void show(int slot, bool on) { m_place[(size_t)slot].hidden = !on; }
+
+    // ---- asking ----
+    const VehicleDef& def() const { return m_def; }
+    const std::vector<VehicleSlot>& slots() const { return m_slots; }   // parts in the def's order, then the wheels
+    int  slot(const std::string& name) const;                           // -1 if none
+    int  pieceCount() const { return (int)m_pieces.size(); }
+    const ShellPiece& piece(int i) const { return m_pieces[(size_t)i]; }
+    bool visible(int i) const { return !m_place[(size_t)m_pieces[(size_t)i].slot].hidden; }
+    const std::vector<SimpleVertex>& verts(int i) const;                // now, or as built
+    Mat4 matrix(int i) const;                                           // of those vertices, to car space
+    // The part whose nodes carry this slot, itself if it has some; -1: nothing does.
+    int  carrier(int slot) const { return m_place[(size_t)slot].carrier; }
+    bool bound() const { return m_bound; }
+    float lastPoseMs() const { return m_poseMs; }
+
+    // ---- GPU ----
+    void upload(Renderer& gfx);           // what has changed since the last time
+    void draw(Renderer& gfx, const Mat4& carToWorld, const Vec3& tint, bool shadow) const;
+    void release();
+
+private:
+    struct Place {                        // of a slot
+        bool hidden = false, placed = false;
+        int  parent = -1, carrier = -1;
+        Vec3 origin;                      // car space
+        Quat q = Quat::identity();        // by hand
+        Vec3 shift;
+        std::vector<int> nodes;
+        Quat wq = Quat::identity();       // a wheel: where it is
+        Vec3 wp;
+        int  hub[2] = { -1, -1 };
+    };
+    void addPlain(int slot);
+    void bindPiece(ShellPiece& p);
+    Mat4 byHand(int slot) const;
+
+    VehicleDef m_def;
+    Vec3 m_paint;
+    std::vector<VehicleSlot> m_slots;
+    std::vector<Place> m_place;
+    std::vector<ShellPiece> m_pieces;
+    SkinRig m_rig;
+    bool m_bound = false;
+    float m_poseMs = 0.0f;
+    std::vector<GpuMesh> m_gpu;           // by piece
+    std::vector<uint8_t> m_stale;         // the GPU has something else
+};
+
+Material shellMaterial(ShellLook look);
+
+} // namespace pm

@@ -94,14 +94,14 @@ static float leanOf(const Vehicle& v) { return std::asin(clampf(v.right().y, -1.
 
 static void line(Scene& sc) {
     auto s = stage(sc);
-    Vehicle& t = add(*s, vehdefs::tractor64(), 0.0f);
-    Vehicle& b = add(*s, vehdefs::semi3(), 24100.0f);
+    Vehicle& t = add(*s, vehicleDef("tractor"), 0.0f);
+    Vehicle& b = add(*s, vehicleDef("semi_trailer"), 25100.0f);
     s->rig.join(t, b);
     s->rig.place(Vec3(-6.0f, 0.0f, 4.0f), 0.0f);
-    add(*s, vehdefs::rigid3(), 15800.0f).place(Vec3(-1.5f, 0.0f, 2.0f), 0.0f);
-    add(*s, vehdefs::bus12(), 6000.0f).place(Vec3(3.0f, 0.0f, 0.0f), 0.0f);
+    add(*s, vehicleDef("tipper"), 13900.0f).place(Vec3(-1.5f, 0.0f, 2.0f), 0.0f);
+    add(*s, vehicleDef("bus"), 6000.0f).place(Vec3(3.0f, 0.0f, 0.0f), 0.0f);
     add(*s, vehicleDef("box_truck"), 2800.0f).place(Vec3(7.0f, 0.0f, 2.0f), 0.0f);
-    add(*s, vehdefs::semi3(), 24100.0f).place(Vec3(-11.0f, 0.0f, -2.0f), 0.0f);
+    add(*s, vehicleDef("semi_trailer"), 25100.0f).place(Vec3(-11.0f, 0.0f, -2.0f), 0.0f);
     sc.tick = [s](Scene&, float) {
         CarInput in; in.handbrake = 1.0f;
         s->rig.update(1.0f / 60.0f, in);
@@ -121,7 +121,7 @@ static void line(Scene& sc) {
 
 static void tip(Scene& sc) {
     auto s = stage(sc);
-    Vehicle* v = &add(*s, vehdefs::rigid3(), 15800.0f);
+    Vehicle* v = &add(*s, vehicleDef("tipper"), 13900.0f);
     v->place(Vec3(), 0.0f);
     // Up to speed before the first frame.
     for (float t = 0.0f; t < 60.0f && v->speedKmh() < 60.0f; t += 1.0f / 60.0f) { CarInput in; in.throttle = 1.0f; v->update(1.0f / 60.0f, in); }
@@ -172,7 +172,7 @@ static void leaveTrail(Show& s, const Vehicle& a, const Vehicle& b) {
 static void rig(Scene& sc) {
     auto s = stage(sc);
     Vehicle* a = &add(*s, vehdefs::tractor42(), 0.0f);
-    Vehicle* b = &add(*s, vehdefs::semi3(), 25880.0f);
+    Vehicle* b = &add(*s, vehicleDef("semi_trailer"), 25680.0f);
     s->rig.join(*a, *b);
     s->rig.place(Vec3(), 0.0f);
     sc.tick = [s, a, b](Scene& z, float t) {
@@ -193,8 +193,8 @@ static void rig(Scene& sc) {
 
 static void jack(Scene& sc) {
     auto s = stage(sc);
-    Vehicle* a = &add(*s, vehdefs::tractor64(), 0.0f);
-    Vehicle* b = &add(*s, vehdefs::semi3(), 24100.0f);
+    Vehicle* a = &add(*s, vehicleDef("tractor"), 0.0f);
+    Vehicle* b = &add(*s, vehicleDef("semi_trailer"), 25100.0f);
     s->rig.join(*a, *b);
     s->rig.place(Vec3(), 0.0f);
     a->setGrip(0.45f); b->setGrip(0.45f);

@@ -1,0 +1,221 @@
+// =============================================================================
+//  VehicleShell.cpp - see VehicleShell.h.
+// =============================================================================
+#include "VehicleShell.h"
+#include "../render/MeshOrient.h"
+#include <algorithm>
+#include <chrono>
+
+namespace pm {
+
+Material shellMaterial(ShellLook look) {
+    Material m;
+    switch (look) {
+    case ShellLook::Paint: m.roughness = 0.30f; m.reflectance = 0.52f; break;
+    case ShellLook::Trim: m.roughness = 0.62f; break;
+    case ShellLook::Metal: m.roughness = 0.42f; m.metallic = 0.75f; break;
+    case ShellLook::Glass: m.roughness = 0.10f; m.reflectance = 0.65f; break;
+    case ShellLook::Rubber: m.roughness = 0.88f; break;
+    case ShellLook::Lens: m.roughness = 0.14f; m.reflectance = 0.6f; break;
+    case ShellLook::Cloth: m.roughness = 0.90f; break;
+    case ShellLook::Count: break;
+    }
+    return m;
+}
+
+int VehicleShell::slot(const std::string& name) const {
+    for (size_t i = 0; i < m_slots.size(); ++i) if (m_slots[i].name == name) return (int)i;
+    return -1;
+}
+
+void VehicleShell::build(const VehicleDef& d, const Vec3& paint) {
+    release();
+    m_def = d;
+    m_paint = paint;
+    m_slots = vehicleSlots(d);
+    m_place.assign(m_slots.size(), Place());
+    m_pieces.clear();
+    m_bound = false;
+    m_poseMs = 0.0f;
+    for (size_t i = 0; i < m_slots.size(); ++i) {
+        const VehicleSlot& s = m_slots[i];
+        Place& p = m_place[i];
+        p.origin = d.toBody(s.origin);
+        p.wp = p.origin;
+        if (s.part >= 0) p.parent = d.parts[(size_t)s.part].parent;
+        else {
+            // A wheel goes with the axle beam between it and its twin, if it is on one.
+            p.parent = 0;
+            for (size_t k = 0; k < d.parts.size(); ++k)
+                if (d.parts[k].kind == PartKind::Axle && std::fabs(d.parts[k].center.z - s.origin.z) < 0.2f) p.parent = (int)k;
+        }
+        addPlain((int)i);
+    }
+}
+
+void VehicleShell::addPlain(int slot) {
+    const VehicleSlot& s = m_slots[(size_t)slot];
+    for (PanelMesh& m : s.part >= 0 ? plainPart(m_def, s.part, m_paint) : plainWheel(m_def, s.wheel)) {
+        ShellPiece p;
+        p.slot = slot;
+        p.mesh = std::move(m.mesh);
+        if (s.part >= 0) for (SimpleVertex& v : p.mesh.verts) v.pos = m_def.toBody(v.pos);
+        p.material = shellMaterial(m.look);
+        m_pieces.push_back(std::move(p));
+        bindPiece(m_pieces.back());
+    }
+}
+
+bool VehicleShell::put(const std::string& name, const std::vector<ShellModel>& model) {
+    const int i = slot(name);
+    if (i < 0) return false;
+    // The pieces shift along: what is on the GPU goes, and comes back on the
+    // next upload.
+    release();
+    m_pieces.erase(std::remove_if(m_pieces.begin(), m_pieces.end(), [i](const ShellPiece& p) { return p.slot == i; }), m_pieces.end());
+    if (model.empty()) { addPlain(i); return true; }
+    const VehicleSlot& s = m_slots[(size_t)i];
+    for (const ShellModel& m : model) {
+        ShellPiece p;
+        p.slot = i;
+        p.model = true;
+        p.mesh = m.mesh;
+        p.material = m.material;
+        p.surface = m.surface;
+        if (s.part >= 0) for (SimpleVertex& v : p.mesh.verts) {
+            v.pos = m_def.toBody(s.origin + rotate(s.rot, v.pos));
+            v.nrm = rotate(s.rot, v.nrm);
+            const Vec3 t = rotate(s.rot, Vec3(v.tan[0], v.tan[1], v.tan[2]));
+            v.tan[0] = (int8_t)t.x; v.tan[1] = (int8_t)t.y; v.tan[2] = (int8_t)t.z;
+        }
+        orientToNormals(p.mesh.verts.data(), p.mesh.verts.size(), p.mesh.idx.data(), p.mesh.idx.size());
+        m_pieces.push_back(std::move(p));
+        bindPiece(m_pieces.back());
+    }
+    return true;
+}
+
+// --------------------------------------------------------------- lattice ---
+void VehicleShell::bind(const SoftBody& b, const CarLattice& lat, const std::vector<Vec3>& rest) {
+    m_bound = false;
+    if (lat.groupOfPart.size() != m_def.parts.size()) return;
+    buildSkinRig(b, rest, m_rig);
+    for (size_t i = 0; i < m_slots.size(); ++i) {
+        Place& p = m_place[i];
+        p.nodes.clear();
+        p.carrier = -1;
+        const VehicleSlot& s = m_slots[i];
+        if (s.wheel >= 0) {
+            p.hub[0] = lat.hubIn[s.wheel];
+            p.hub[1] = lat.hubOut[s.wheel];
+            continue;
+        }
+        // Its own nodes, or those of the nearest thing it is on that has any.
+        // Glass has a group and no nodes: its triangles hang on its frame's.
+        for (int k = s.part; k >= 0 && p.nodes.empty(); k = m_def.parts[(size_t)k].parent) {
+            p.nodes = skinNodes(b, { lat.groupOfPart[(size_t)k] });
+            p.carrier = p.nodes.empty() ? -1 : k;
+        }
+    }
+    m_bound = true;
+    for (ShellPiece& p : m_pieces) bindPiece(p);
+}
+
+void VehicleShell::bindPiece(ShellPiece& p) {
+    p.binds.clear();
+    p.now.clear();
+    if (!m_bound || m_place[(size_t)p.slot].nodes.empty()) return;
+    p.binds.reserve(p.mesh.verts.size());
+    for (const SimpleVertex& v : p.mesh.verts) p.binds.push_back(bindVertex(m_rig, m_place[(size_t)p.slot].nodes, v.pos));
+    surfaceNormals(p.mesh.verts, p.mesh.idx, p.flat);
+}
+
+void VehicleShell::torn(const SoftBody& b) { if (m_bound) dropTorn(b, m_rig); }
+
+void VehicleShell::pose(const std::vector<Vec3>& x) {
+    if (!m_bound || x.size() != m_rig.rest.size()) return;
+    const auto t0 = std::chrono::high_resolution_clock::now();
+    updateSkinRig(m_rig, x);
+    for (size_t i = 0; i < m_pieces.size(); ++i) {
+        ShellPiece& p = m_pieces[i];
+        if (p.binds.empty() || !visible((int)i)) continue;
+        skinMesh(p.mesh.verts, p.mesh.idx, p.binds, p.flat, m_rig, p.now);
+        if (i < m_stale.size()) m_stale[i] = 1;
+    }
+    for (Place& p : m_place) {
+        if (p.placed || p.hub[0] < 0 || p.hub[1] < 0) continue;
+        const Vec3 &a0 = m_rig.rest[(size_t)p.hub[0]], &b0 = m_rig.rest[(size_t)p.hub[1]], &a = x[(size_t)p.hub[0]], &b = x[(size_t)p.hub[1]];
+        // Two nodes give the axle's line; how far it has rolled about that,
+        // the hub's surroundings do.
+        const Quat& hub = m_rig.q[(size_t)p.hub[0]];
+        p.wq = normalize(fromTo(rotate(hub, normalizeSafe(b0 - a0, Vec3(1, 0, 0))), normalizeSafe(b - a, Vec3(1, 0, 0))) * hub);
+        p.wp = (a + b) * 0.5f + rotate(p.wq, p.origin - (a0 + b0) * 0.5f);
+    }
+    m_poseMs = std::chrono::duration<float, std::milli>(std::chrono::high_resolution_clock::now() - t0).count();
+}
+
+void VehicleShell::wheel(int station, const Quat& q, const Vec3& centre) {
+    Place& p = m_place[m_def.parts.size() + (size_t)station];
+    p.placed = true;
+    p.wq = q;
+    p.wp = centre;
+}
+
+void VehicleShell::hold(int slot, const Quat& q, const Vec3& shift) {
+    m_place[(size_t)slot].q = q;
+    m_place[(size_t)slot].shift = shift;
+}
+
+// ---------------------------------------------------------------- asking ---
+const std::vector<SimpleVertex>& VehicleShell::verts(int i) const {
+    const ShellPiece& p = m_pieces[(size_t)i];
+    return p.now.empty() ? p.mesh.verts : p.now;
+}
+
+Mat4 VehicleShell::byHand(int slot) const {
+    Mat4 m = Mat4::identity();
+    for (int i = slot; i >= 0; i = m_place[(size_t)i].parent) {
+        const Place& p = m_place[(size_t)i];
+        m = m * matTranslate(p.origin * -1.0f) * matFromQuatPos(p.q, p.origin + p.shift);
+    }
+    return m;
+}
+
+Mat4 VehicleShell::matrix(int i) const {
+    const int s = m_pieces[(size_t)i].slot;
+    const Place& p = m_place[(size_t)s];
+    if (m_slots[(size_t)s].wheel < 0) return byHand(s);
+    return matFromQuatPos(p.wq * m_slots[(size_t)s].rot, p.wp) * byHand(s);
+}
+
+// ------------------------------------------------------------------- GPU ---
+void VehicleShell::upload(Renderer& gfx) {
+    if (m_gpu.size() != m_pieces.size()) {
+        release();
+        m_gpu.resize(m_pieces.size());
+        m_stale.assign(m_pieces.size(), 1);
+    }
+    for (size_t i = 0; i < m_pieces.size(); ++i) {
+        if (!m_stale[i]) continue;
+        gfx.updateDynamicMesh(m_gpu[i], verts((int)i), m_pieces[i].mesh.idx);
+        m_stale[i] = 0;
+    }
+}
+
+void VehicleShell::draw(Renderer& gfx, const Mat4& carToWorld, const Vec3& tint, bool shadow) const {
+    for (size_t i = 0; i < m_gpu.size(); ++i) {
+        if (!visible((int)i)) continue;
+        const ShellPiece& p = m_pieces[i];
+        if (!shadow) { gfx.setMaterial(p.material); gfx.setSurface(p.surface); }
+        gfx.drawStatic(m_gpu[i], matrix((int)i) * carToWorld, tint, shadow);
+    }
+    if (!shadow) gfx.setSurface(nullptr);
+}
+
+void VehicleShell::release() {
+    for (GpuMesh& g : m_gpu) g.release();
+    m_gpu.clear();
+    m_stale.clear();
+}
+
+} // namespace pm

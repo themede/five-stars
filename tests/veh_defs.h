@@ -1,10 +1,15 @@
 // =============================================================================
-//  veh_defs.h - trucks for the running gear's tests, until the catalogue
-//  (VehicleDef.cpp) has its own of the same classes.
+//  veh_defs.h - three machines the running gear is measured on and the
+//  catalogue (VehicleDef.cpp) has no like of:
 //
-//  Weights, wheelbases and plated axle loads are those of the ordinary machine
-//  of each class; the few parts are there for the mass they carry and the
-//  places they give (a cab, a box, a plate, a pin).
+//    tractor42   the very 4x2 of a published road test, for its times
+//    rigid3      26 t with a box on it: the load sits high, which is what the
+//                class' rollover figures are about; the catalogue's is a tipper
+//    bus12       12 m with 5.9 m between its axles, which goes round the
+//                12.5 m circle; the catalogue's is a 40 ft one with 7.2 m
+//
+//  The rest of the test drives the catalogue. The few parts here are there for
+//  the mass they carry and the places they give (a cab, a box, a plate).
 // =============================================================================
 #pragma once
 #include "../src/vehicle/VehicleDef.h"
@@ -58,67 +63,28 @@ inline VehicleDef rigid3() {
     return d;
 }
 
-// A 6x4 tractor on air behind.
-inline VehicleDef tractor64() {
-    VehicleDef d;
-    d.name = "tractor_6x4"; d.cls = VehicleClass::Tractor; d.frame = FrameKind::Ladder;
-    d.mass = 8900.0f; d.cg = Vec3(0.0f, 1.02f, 0.678f);
-    d.length = 6.85f; d.width = 2.50f; d.height = 3.70f; d.clearance = 0.28f; d.zFront = 3.735f;
-    d.diesel = dieselDrive(DieselKind::Heavy);
-    d.steerLock = 0.87f; d.brakeDelay = 0.30f;
-    d.axles = { axleOf(2.335f, 2.05f, 0.51f, 0.315f, false, 5200, 8000, 130, SuspensionKind::SolidLeaf),
-                axleOf(-0.965f, 1.84f, 0.51f, 0.315f, true, 1850, 9500, 240, SuspensionKind::SolidAir),
-                axleOf(-2.335f, 1.84f, 0.51f, 0.315f, true, 1850, 9500, 240, SuspensionKind::SolidAir) };
-    d.axles[0].steered = true;
-    d.axles[1].driven = d.axles[2].driven = d.axles[1].handbrake = d.axles[2].handbrake = true;
-    part(d, "rails", PartKind::Frame, Vec3(-0.43f, 0.80f, -3.05f), Vec3(0.43f, 1.05f, 3.4f), 1);
-    part(d, "cab", PartKind::Cabin, Vec3(-1.24f, 0.95f, 1.485f), Vec3(1.24f, 3.65f, 3.735f), 1500);
-    part(d, "engine", PartKind::Engine, Vec3(-0.5f, 0.6f, 1.7f), Vec3(0.5f, 1.6f, 3.1f), 1350);
-    part(d, "gearbox", PartKind::Gearbox, Vec3(-0.3f, 0.6f, 0.7f), Vec3(0.3f, 1.15f, 1.65f), 330);
-    part(d, "fuel_tank", PartKind::FuelTank, Vec3(0.55f, 0.4f, -0.2f), Vec3(1.22f, 1.05f, 1.4f), 520);
-    part(d, "fifth_wheel", PartKind::FifthWheel, Vec3(-0.45f, 1.05f, -1.65f), Vec3(0.45f, 1.17f, -0.85f), 160);
-    close(d);
-    return d;
-}
-
 // The 4x2 of a published road test (Commercial Motor, 8 October 2020): 420 hp,
 // 12 gears direct, 2.31 final drive, 7120 kg, at 40 tonnes with a three-axle
 // trailer: 0-80 km/h 54.8 s, 32-64 18.0 s, 48-80 35.0 s.
 inline VehicleDef tractor42() {
-    VehicleDef d = tractor64();
-    d.name = "tractor_4x2";
+    VehicleDef d;
+    d.name = "tractor_4x2"; d.cls = VehicleClass::Tractor; d.frame = FrameKind::Ladder;
     d.mass = 7120.0f; d.cg = Vec3(0.0f, 1.0f, 0.852f);
-    d.length = 5.80f; d.width = 2.49f; d.height = 3.72f; d.zFront = 1.85f + 1.365f;
+    d.length = 5.80f; d.width = 2.49f; d.height = 3.72f; d.clearance = 0.28f; d.zFront = 3.215f;
     DieselDrive& e = d.diesel;
     e.litres = 12.8f; e.torque = 2100.0f; e.torqueFrom = 860.0f; e.torqueTo = 1400.0f; e.powerKW = 309.0f; e.ratedRpm = 1800.0f;
     e.engineBrakeKW = 375.0f; e.gears = 12; e.firstGear = 14.94f; e.topGear = 1.0f; e.finalDrive = 2.31f;
-    AxleDef f = d.axles[0], r = d.axles[1];
-    f.z = 1.85f; r.z = -1.85f; f.tyreRadius = r.tyreRadius = 0.455f;
-    f.load = 5200.0f; r.load = 1920.0f; r.ratedLoad = r.brakeShare = 11500.0f;
-    d.axles = { f, r };
-    const float back = d.zFront - tractor64().zFront;
-    for (PartDef& p : d.parts) p.center.z += back;
-    PartDef& w = d.parts[(size_t)d.part("fifth_wheel")];
-    w.center.z = -1.85f + 0.55f;
-    close(d);
-    return d;
-}
-
-// 13.6 m on three axles, a box; 7 tonnes empty, 24 on the axles.
-inline VehicleDef semi3() {
-    VehicleDef d;
-    d.name = "semi_3axle"; d.cls = VehicleClass::Trailer; d.frame = FrameKind::Ladder;
-    d.hasPowertrain = false;
-    d.mass = 7000.0f; d.cg = Vec3(0.0f, 1.35f, 1.89f);
-    d.length = 13.60f; d.width = 2.55f; d.height = 4.00f; d.clearance = 0.45f; d.zFront = 9.40f;
-    d.brakeDelay = 0.40f;
-    for (int i = 0; i < 3; ++i) {
-        d.axles.push_back(axleOf(1.31f * (float)(1 - i), 2.04f, 0.52f, 0.385f, false, 1767, 8000, 130, SuspensionKind::SolidAir));
-        d.axles.back().handbrake = true;
-    }
-    part(d, "rails", PartKind::Frame, Vec3(-0.6f, 0.95f, -4.1f), Vec3(0.6f, 1.2f, 9.2f), 1);
-    part(d, "box", PartKind::CargoBox, Vec3(-1.275f, 1.2f, -4.2f), Vec3(1.275f, 4.0f, 9.4f), 3900);
-    part(d, "kingpin", PartKind::Hitch, Vec3(-0.05f, 1.12f, 7.75f), Vec3(0.05f, 1.22f, 7.85f), 40);
+    d.steerLock = 0.87f; d.brakeDelay = 0.30f;
+    d.axles = { axleOf(1.85f, 2.05f, 0.455f, 0.315f, false, 5200, 8000, 130, SuspensionKind::SolidLeaf),
+                axleOf(-1.85f, 1.84f, 0.455f, 0.315f, true, 1920, 11500, 240, SuspensionKind::SolidAir) };
+    d.axles[0].steered = true;
+    d.axles[1].driven = d.axles[1].handbrake = true;
+    part(d, "rails", PartKind::Frame, Vec3(-0.43f, 0.80f, -3.57f), Vec3(0.43f, 1.05f, 2.88f), 1);
+    part(d, "cab", PartKind::Cabin, Vec3(-1.24f, 0.95f, 0.965f), Vec3(1.24f, 3.65f, 3.215f), 1500);
+    part(d, "engine", PartKind::Engine, Vec3(-0.5f, 0.6f, 1.18f), Vec3(0.5f, 1.6f, 2.58f), 1350);
+    part(d, "gearbox", PartKind::Gearbox, Vec3(-0.3f, 0.6f, 0.18f), Vec3(0.3f, 1.15f, 1.13f), 330);
+    part(d, "fuel_tank", PartKind::FuelTank, Vec3(0.55f, 0.4f, -0.72f), Vec3(1.22f, 1.05f, 0.88f), 520);
+    part(d, "fifth_wheel", PartKind::FifthWheel, Vec3(-0.45f, 1.05f, -1.70f), Vec3(0.45f, 1.17f, -0.90f), 160);
     close(d);
     return d;
 }
