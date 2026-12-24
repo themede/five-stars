@@ -168,6 +168,8 @@ struct PhysRayHit {
 // `skip`: a body it goes through (the one in your hands).
 bool physRay(const PhysWorld& world, const Vec3& from, const Vec3& to, PhysRayHit& out, int skip = -1);
 bool physRayStatic(const StaticWorld& world, const Vec3& from, const Vec3& to, PhysRayHit& out);
+// The same against shapes already picked out, and the ground.
+bool physRayShapes(const StaticWorld& world, const std::vector<int>& shapes, const Vec3& from, const Vec3& to, PhysRayHit& out);
 bool physRayBody(const RigidBody& b, const Vec3& from, const Vec3& to, float& t, Vec3& normal);
 
 } // namespace pm

@@ -545,12 +545,16 @@ bool physRayBody(const RigidBody& b, const Vec3& from, const Vec3& to, float& t,
 }
 
 bool physRayStatic(const StaticWorld& world, const Vec3& from, const Vec3& to, PhysRayHit& out) {
-    const Vec3 d = to - from;
-    bool any = false;
     // One list per thread, so a ray allocates nothing once it has grown.
     static thread_local std::vector<int> cand;
     cand.clear();
     world.query(minV(from, to), maxV(from, to), cand);
+    return physRayShapes(world, cand, from, to, out);
+}
+
+bool physRayShapes(const StaticWorld& world, const std::vector<int>& cand, const Vec3& from, const Vec3& to, PhysRayHit& out) {
+    const Vec3 d = to - from;
+    bool any = false;
     for (int si : cand) {
         const StaticShape& s = world.shape(si);
         float t = out.t;
@@ -576,20 +580,23 @@ bool physRayStatic(const StaticWorld& world, const Vec3& from, const Vec3& to, P
         out.material = s.material;
     }
     if (world.hasGround() && from.y >= world.groundAt(from.x, from.z)) {
-        // The ground is a height function: walk along it, then halve the step
-        // it was crossed in.
+        // The ground is a height function: walk along it, then close in on
+        // where it was crossed (on flat ground the first guess is right).
         const float run = lengthXZ(d);
         const int steps = std::min(512, 1 + (int)(run * out.t / 0.25f));
-        float a = 0.0f;
+        float a = 0.0f, ya = from.y - world.groundAt(from.x, from.z);
         for (int i = 1; i <= steps; ++i) {
             const float s = out.t * (float)i / (float)steps;
             const Vec3 p = from + d * s;
-            if (p.y >= world.groundAt(p.x, p.z)) { a = s; continue; }
-            float b = s;
+            const float y = p.y - world.groundAt(p.x, p.z);
+            if (y >= 0.0f) { a = s; ya = y; continue; }
+            float b = s, yb = y;
             for (int k = 0; k < 24; ++k) {
-                const float m = 0.5f * (a + b);
+                const float m = k & 1 ? 0.5f * (a + b) : a + (b - a) * ya / (ya - yb);
                 const Vec3 q = from + d * m;
-                (q.y >= world.groundAt(q.x, q.z) ? a : b) = m;
+                const float ym = q.y - world.groundAt(q.x, q.z);
+                if (std::fabs(ym) < 1.0e-5f) { a = m; break; }
+                if (ym >= 0.0f) { a = m; ya = ym; } else { b = m; yb = ym; }
             }
             any = true;
             out.t = a;
