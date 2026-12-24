@@ -61,9 +61,9 @@ inline int vary(const Options& o, const std::vector<TileRecipe>& chosen, const s
             if (!knobsKnown(recipe.name, b)) return 1;
             // The value it really got: whole numbers are rounded, limits hold.
             std::string label;
-            for (const std::string& k : v.keys) for (const Param& p : b.knobs) if (p.key == k) {
+            for (const std::string& k : v.keys) for (const Param& p : b.knobs) if (p.key == shortKey(recipe.name, k)) {
                 char t[64];
-                snprintf(t, sizeof t, "%s%s=%.4g", label.empty() ? "" : " ", k.c_str(), p.value);
+                snprintf(t, sizeof t, "%s%s=%.4g", label.empty() ? "" : " ", p.key.c_str(), p.value);
                 label += t;
             }
             if (o.seeds) label += (label.empty() ? "seed " : " s") + std::to_string(v.seed);

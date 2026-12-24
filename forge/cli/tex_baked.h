@@ -20,18 +20,35 @@ inline double processorTime() {
     auto s = [](const FILETIME& f) { return (((uint64_t)f.dwHighDateTime << 32) | f.dwLowDateTime) * 1e-7; };
     return s(kernel) + s(user);
 }
+// A material may put its name in front of a key ("oak.tones"), so that a run over
+// many does not share one value. On the command line and on the sheets the short
+// form is enough: --set tones=2.
+inline std::string shortKey(const std::string& material, const std::string& key) {
+    return key.compare(0, material.size() + 1, material + ".") == 0 ? key.substr(material.size() + 1) : key;
+}
 // A bake with its cost. `knobs` is " -set key=value ..."; every material starts
 // from its own defaults.
 inline bool bake(const TileRecipe& recipe, int size, int seed, const std::string& knobs, Baked& out, std::string& error) {
+    const std::string name = recipe.name;
+    std::string both;
+    std::vector<std::string> asked;
+    for (size_t p = 0; (p = knobs.find("-set ", p)) != std::string::npos;) {
+        p += 5;
+        const std::string kv = shortKey(name, knobs.substr(p, knobs.find(' ', p) - p));
+        asked.push_back(kv.substr(0, kv.find('=')));
+        both += " -set " + kv + " -set " + name + "." + kv;
+    }
     resetParams();
-    setParams(knobs);
+    setParams(both);
     const double start = forge::now(), cpu = processorTime();
     if (!bakeTile(recipe, size, seed, out.maps, error)) return false;
     out.wall = forge::now() - start;
     out.cpu = processorTime() - cpu;
     out.knobs = params();
-    out.unused = unusedParams();
-
+    for (Param& p : out.knobs) p.key = shortKey(name, p.key);
+    out.unused.clear();
+    for (const std::string& k : asked)
+        if (std::none_of(out.knobs.begin(), out.knobs.end(), [&](const Param& p) { return p.key == k; })) out.unused.push_back(k);
     return true;
 }
 

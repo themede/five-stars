@@ -124,13 +124,18 @@ forge textures brick --at .25,.7      where the true-size crop looks (u,v of the
 forge textures brick --export         also write the game's maps to assets/materials
 ```
 
-After a change to a material header: `forge\build.bat cli`, then the command.
+After a change to a material header: `forge\build.bat cli`, then the command. Or
+keep `--watch` open, see below.
+
+Walls are shown the way the game hangs them: the first row of a map is at the
+foot of the wall and u runs to the left, so water runs towards smaller v. `--at`
+and the spots of the checks are places in the files.
 
 Pictures of one material go to `build\forge\look\textures\<name>\`:
 
 | File | What |
 | --- | --- |
-| `sheet.png` | the tile, 2x2 with the seams in the middle, 4x4, two crops at true pixel size (one on the seams), the four maps, what the checks found |
+| `sheet.png` | the tile, 2x2 with the seams in the middle, 4x4, two crops at true pixel size (one on the seams), the maps, what the checks found |
 | `numbers.txt` | the check lines |
 | `crop.png` | 1024x1024 texels, one picture pixel per texel |
 | `repeat.png` | 4x4 repeat, 1536 px: look here for anything the eye catches again and again |
@@ -177,15 +182,17 @@ the lines on `sheet.png` and into `numbers.txt`. For numbers alone:
 forge textures --check                a table of all materials, then every warn and FAIL
 forge textures brick,oak --check      those two; exit code 2 when something fails
 forge textures --check --maps game    the maps the game has now, nothing is baked
+forge textures brick --check --maps now     the last bake looked at, judged again
 ```
 
-`--maps game|pin|prev` also works without `--check`: look at files, not at a bake.
+`--maps now|prev|pin|game` also works without `--check`: look at files, not at a bake.
 
 | Line | Looks for | warn / FAIL |
 | --- | --- | --- |
 | `seam` | a line across the wrap, against the liveliest lines inside; a joint on the edge is fine when others inside are like it | 1.2 / 1.6 |
 | `repeat` | what the eye finds again in every repeat: blotches wider than an eighth of the tile, and lone spots with no double elsewhere in it | 1.15 / 1.85 |
 | `albedo` | linear reflectance under 0.02 (coal) or over 0.85 (snow) | 5 % / 40 % dark, 1 % / 20 % bright |
+| `metal` | texels neither metal nor not; bare metal darker than any metal is | 15 %, 30 % of the metal, warn only |
 | `rough` | mirror-like texels that flicker, one number instead of a map | 1 % / all of them |
 | `maps` | texels stuck at 0 or 255, a map with nothing in it | 0.5 % / 5 % |
 | `relief` | slopes too faint or too steep; slopes no surface can have (green flipped); bumps where the occlusion has hollows (inside out) | 65° / 80°, 20 % / 35 % |
@@ -200,14 +207,73 @@ and the height behind the normal map. To bring `repeat` down, take the framed
 thing out, make several of its kind, or remove tone areas wider than an eighth
 of the tile. `window`, `storefront`, `door` and `manhole` are one picture on one
 object, so `seam` and `repeat` do not apply; a new one of that kind goes into
-`isPanel` in `forge/cli/tex_check.h`. Thresholds and reasons stand in
+`isPanel` in `forge/cli/tex_check.h`. `asphalt_patched` is laid in one row along
+the street (`isStrip` there), so only what comes back along it counts. Thresholds and reasons stand in
 `forge/core/tilecheck.cpp`, each with a bad and a good texture in
 `forge/tests/tilecheck.cpp`. A warn is a question for your eyes, not an order.
 
-### Seeds
+### Knobs, variants, seeds
+
+A knob is a number a material asks for instead of having it written in. Declare
+it at the top of the build function, never inside the paint (that runs on every
+thread at once):
+
+```cpp
+#include "../../core/param.h"
+...
+inline Swatch wall(int size, int seed) {
+    const float joint = param("brick.joint", .010f, .004f, .020f, "joint width, m");
+    const int rows    = iparam("brick.rows", 32, 8, 64, "courses in the tile");
+    return paint(size, seed, [=](...) { ... joint ... rows ... });
+}
+```
+
+That is key, usual value, lowest, highest, and a label. The default is what the
+game gets; a value outside the limits is clamped. Put the material's name in
+front, so that two materials never share a key; on the command line the short
+form is enough. `forge/cli/tex_sample.h` is a small complete example, the
+material `sample`. It is never part of a run over everything.
+
+```
+forge textures sample                            prints the knobs with their limits
+forge textures sample --set joint=.01 --set worn=1
+forge textures sample --vary joint=.004..0.012 x5      five steps side by side: vary.png
+forge textures sample --vary joint=.004..0.012 --vary worn=0..1 x3     columns and rows
+forge textures sample --vary joint=.004..0.012 --at .5,.5     the same at true pixel size
+forge textures brick --seeds 6                   seeds 1..6 on one sheet: seeds.png
+forge textures brick,oak --check --seeds 4       the numbers of every seed
+```
+
+`--light` adds `vary_light.png`, the same in the game's day. Under every sheet
+stand the check numbers of each variant. A misspelt knob is an error that names
+the right ones. `--set` is for looking: `--export` refuses it, so write the value
+you like into the header as the new default.
 
 Seeds are kept apart, so pin seeds 1, 2 and 3 before a change and compare each
 with itself after it.
+
+### A window that follows the source
+
+```
+forge textures brick --watch          also brick,oak and --set, --seed, --size
+```
+
+The material stands on the stage of `--light` and is rebuilt on every save of a
+material header or of `forge/core`. No `build.bat` is needed: only the materials
+are compiled, 8 to 17 s from the save to the picture on a busy machine. While it
+does not compile, the last good picture stays and the error is written over it.
+The checks and `sheet.png` follow a moment later. The words are also printed to
+the console, and `--grab` writes what the window shows to `window.png`.
+
+| | |
+| --- | --- |
+| left drag, right drag, wheel | look, slide, go closer |
+| `1`..`8` | the eight views of `light.png` |
+| `L`, `W` | night with a lamp, wet |
+| `Space` (hold) | the maps before the last change |
+| `P` | keep the maps on show as "before", until `P` again |
+| `Tab` | the next material |
+| `S`, `R`, `Esc` | write `light.png`, build again, quit |
 
 ## Rules
 

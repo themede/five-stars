@@ -5,7 +5,6 @@
 // sheets are made after that, without stopping the window.
 #pragma once
 #include "../../src/render/DevUI.h"
-
 #include "tex_light.h"
 #include <set>
 
@@ -155,7 +154,7 @@ inline bool buildBaker(const std::string& dir, std::vector<std::string>& errors,
 
 inline void copyMaps(const std::string& from, const std::string& to) {
     mkdirs(to);
-    DeleteFileA((to + "\\tile_Metallic.png").c_str());
+    for (const char* may : { "Metallic", "Height" }) DeleteFileA((to + "\\tile_" + may + ".png").c_str());
     for (const std::string& f : listFiles(from, "tile_*.png")) CopyFileA(f.c_str(), (to + f.substr(f.find_last_of('\\'))).c_str(), FALSE);
 }
 
