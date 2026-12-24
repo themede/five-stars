@@ -132,12 +132,19 @@ struct SoftTri {
 // newtons, past which it slides for good; and never comes nearer the plane
 // a, b, c than `gap`, the thickness of the folds. Moving the bay's ends
 // straight together costs it nothing: that is the beams' business.
+//
+// With `press` it is a point of sheet metal over what carries it instead: p is
+// held at its height over a, b, c both ways, up to `press` newtons, and past
+// that stays pushed in; the deeper, the more metal is behind it. A dent is where
+// something touched, and what the panel hangs on feels no more than `press`.
 struct SoftFold {
     uint16_t p = 0, a = 0, b = 0, c = 0;
     float    gap = 0.03f;         // m; 0 or less: no such stop
     float    sb = 0.0f, sc = 0.0f;   // where p stands along a-b and a-c, m
     float    compliance = 5.0e-8f;
     float    yield = 0.0f;        // N, each way; 0: free to slide, only the stop
+    float    press = 0.0f;        // N; not 0: held at `gap`, dented past this
+    float    flat = 0.0f;         // the height as built, m
     int16_t  group = 0;
     bool     on = false;          // the stop was pushing last sub step
 };
@@ -185,7 +192,7 @@ public:
     // k N/m and yield N sideways, along each of a-b and a-c. The plane must be
     // further than `gap` from p as built, or there is no stop. yield 0: the
     // stop alone, for two parts that only must not pass through each other.
-    int  addFold(int p, int a, int b, int c, float gap, float k, float yield, int group = 0);
+    int  addFold(int p, int a, int b, int c, float gap, float k, float yield, int group = 0, float press = 0.0f);
     void setGroupCount(int n) { m_groups.assign((size_t)std::max(n, 1), SoftGroupStats()); }
     void addTyre(const SoftTyre& t) { tyres.push_back(t); }
     // Masses to inverse masses, group totals. Call once after building.

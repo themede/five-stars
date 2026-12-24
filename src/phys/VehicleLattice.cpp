@@ -578,6 +578,12 @@ void Generator::buildPanel(size_t i) {
         for (int s = -1; s <= 1; s += 2)
             N.push_back(B.node(c + out + el * lerpf(-1.0f, 1.0f, (float)r / (float)(rows - 1)) + ew * (float)s, each, true, g, NodeSurface, 0.025f, 2.5f));
     const size_t skin = N.size();
+    // A wing of a car goes in with the nose's corner. Straight to its end it
+    // stands out as a blade, and what should draw along it tears it off.
+    const bool wing = p.kind == PartKind::Fender && !deep;
+    if (wing)
+        for (int n : N)
+            if (at(n).z > c.z + 0.8f * p.half.z) B.nodes[(size_t)n].p.x -= std::copysign(0.05f, c.x);
     const bool leaf = p.kind == PartKind::Fender || p.kind == PartKind::SideSkirt || p.kind == PartKind::Grille;
     // A stamped panel with an inner frame: folds in the hand of a crash, not
     // under a boot.
@@ -588,7 +594,10 @@ void Generator::buildPanel(size_t i) {
         for (int a = 0; a < 2; ++a)
             for (int b = 0; b < 2; ++b)
                 B.beam(N[(size_t)(2 * r + a)], N[(size_t)(2 * r + 2 + b)], a == b ? BeamKind::Frame : BeamKind::Skin, a == b ? kFrame : kSkin, yield, g);
-        face(N[(size_t)(2 * r)], N[(size_t)(2 * r + 1)], N[(size_t)(2 * r + 3)], N[(size_t)(2 * r + 2)], g, 0, body);
+        const int c0 = N[(size_t)(2 * r)], c1 = N[(size_t)(2 * r + 1)], c2 = N[(size_t)(2 * r + 3)], c3 = N[(size_t)(2 * r + 2)];
+        if (!wing) { face(c0, c1, c2, c3, g, 0, body); continue; }
+        if (dot(cross(at(c1) - at(c0), at(c2) - at(c0)), at(c0) - body) > 0.0f) B.sheet(c0, c1, c2, c3, 0.4f * each, g, 1.0e3f);
+        else B.sheet(c0, c3, c2, c1, 0.4f * each, g, 1.0e3f);
     }
     if (deep) {                                // its sides, down to where it is held
         const int o[4] = { 0, 1, 2 * rows - 1, 2 * rows - 2 };
@@ -673,7 +682,11 @@ void Generator::buildPanel(size_t i) {
         for (int m : on) by.push_back({ length(at(m) - at(n)), m });
         std::sort(by.begin(), by.end());
         for (size_t k = 0; k < 2 && k < by.size(); ++k)
-            if (by[k].first < 0.6f) B.support(n, by[k].second, g);
+            if (by[k].first < 0.6f) {
+                const int id = B.support(n, by[k].second, g);
+                // What a wing rests on are brackets of its own thin sheet.
+                if (wing && id >= 0) { B.beams[(size_t)id].yieldC = 2.0e3f; B.beams[(size_t)id].harden = 4.0f; }
+            }
     }
 }
 

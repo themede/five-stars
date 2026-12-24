@@ -295,7 +295,7 @@ void Build::finish(SoftBody& out, float total, const Vec3& inertia) {
     out.setGroupCount((int)lat.groups.size());
     for (const BeamSpec& b : beams) out.addBeam(b);
     for (const TriDef& t : tris) out.addTri(t.a, t.b, t.c, t.g, t.mat);
-    for (const FoldDef& f : folds) out.addFold(f.p, f.a, f.b, f.c, f.gap, 2.0e7f, f.yield, f.g);
+    for (const FoldDef& f : folds) out.addFold(f.p, f.a, f.b, f.c, f.gap, f.press > 0.0f ? 1.0e6f : 2.0e7f, f.yield, f.g, f.press);
     out.dampCapSpeed = kCarDampCap;
     out.substeps = kCarSubsteps;
     out.finalize();
@@ -423,8 +423,11 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         // pitch inertia.
         r.n[sLR] = B.node(Vec3(-xr, Y(yRail), r.z), bumper ? 3.5f : 3.0f, true, g, NodeSurface, 0.03f, 4.0f);
         r.n[sRR] = B.node(Vec3(xr, Y(yRail), r.z), bumper ? 3.5f : 3.0f, true, g, NodeSurface, 0.03f, 4.0f);
-        r.n[sLU] = B.node(Vec3(-xu, Y(he), r.z), 1.1f, true, gBody);
-        r.n[sRU] = B.node(Vec3(xu, Y(he), r.z), 1.1f, true, gBody);
+        // The aprons' ends stand back from the corner: sheet metal and the
+        // bumper's end meet a wall first, not the frame.
+        const float xa = xu - (k == 0 ? 0.10f : k == 1 ? 0.05f : 0.0f);
+        r.n[sLU] = B.node(Vec3(-xa, Y(he), r.z), 1.1f, true, gBody);
+        r.n[sRU] = B.node(Vec3(xa, Y(he), r.z), 1.1f, true, gBody);
         if (bumper) r.n[sMid] = B.node(Vec3(0.0f, Y(yRail), r.z + 0.04f), 3.5f, true, gBumperF, NodeSurface, 0.03f, 4.0f);
         if (k == 1) r.n[sMid] = B.node(Vec3(0.0f, Y(he), r.z), 2.0f, true, gSlam, NodeSurface, 0.03f, 4.0f);
     }
@@ -793,8 +796,8 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         B.quad(r.n[sLB], r.n[sLT], q.n[sLT], q.n[sLB], gGlassL, 1);
         B.quad(r.n[sRB], q.n[sRB], q.n[sRT], r.n[sRT], gGlassRt, 1);
         if (!doorBay(k)) {
-            B.quad(r.n[sLS], q.n[sLS], q.n[sLB], r.n[sLB], gBody, 0);
-            B.quad(r.n[sRS], r.n[sRB], q.n[sRB], q.n[sRS], gBody, 0);
+            B.sheet(r.n[sLS], q.n[sLS], q.n[sLB], r.n[sLB], 0.6f, gBody, 2.0e3f);
+            B.sheet(r.n[sRS], r.n[sRB], q.n[sRB], q.n[sRS], 0.6f, gBody, 2.0e3f);
         }
     }
     // Rear end: the last ring and the rear bumper.
@@ -963,7 +966,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         // a panel a centimetre or two proud of the side.
         const float x = side * (sideX + (prof ? 0.02f : 0.05f));
         // Heavier behind, where the lock and the glass are.
-        const float kg = d.doorKg[rear ? 1 : 0], fore = 0.20f * kg, aft = 0.28f * kg;
+        const float kg = d.doorKg[rear ? 1 : 0], fore = 0.15f * kg, aft = 0.21f * kg;
         const float yl = Y(prof ? P.doorFoot + 0.03f : ySill + 0.12f), yh = Y(yBelt - 0.03f);
         const float za = (prof && !rear) ? std::min(P.zDoorF, ra.z + 0.10f) : ra.z - 0.03f;
         const float zb = rb.z + 0.03f;
@@ -983,8 +986,21 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         // hinges would shut itself under the brakes.
         const int in = B.node(Vec3(x - side * 0.09f, 0.5f * (yl + yh), 0.5f * (za + zb)), 0.04f * kg, false, gDoor[dk], 0u);
         for (int n : { fl, fh, rl, rh }) B.beam(in, n, BeamKind::Skin, kSkin, dy, gDoor[dk]);
-        if (left) B.quad(fl, rl, rh, fh, gDoor[dk], 0);
-        else B.quad(fl, fh, rh, rl, gDoor[dk], 0);
+        // Its outer panel, dented where it is touched and nowhere else.
+        constexpr int kAlong = 4, kUp = 3;
+        int skin[kUp][kAlong];
+        for (int u = 0; u < kUp; ++u)
+            for (int c = 0; c < kAlong; ++c) {
+                const float s = (float)c / (kAlong - 1), t = (float)u / (kUp - 1);
+                if (u != 1 && (c == 0 || c == kAlong - 1)) { skin[u][c] = c ? (u ? rh : rl) : (u ? fh : fl); continue; }
+                const bool back = s > 0.5f;
+                skin[u][c] = B.panel(Vec3(x, lerpf(yl, yh, t), lerpf(za, zb, s)), 0.03f * kg, false, back ? rl : fl, back ? fl : rl, back ? rh : fh, gDoor[dk], 1.5e3f);
+            }
+        for (int u = 0; u + 1 < kUp; ++u)
+            for (int c = 0; c + 1 < kAlong; ++c) {
+                if (left) B.quad(skin[u][c], skin[u][c + 1], skin[u + 1][c + 1], skin[u + 1][c], gDoor[dk], 0);
+                else B.quad(skin[u][c], skin[u + 1][c], skin[u + 1][c + 1], skin[u][c + 1], gDoor[dk], 0);
+            }
         CarLattice::Hinge h;
         h.group = gDoor[dk];
         h.a = ra.n[sl]; h.b = ra.n[bl];

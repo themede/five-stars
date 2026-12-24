@@ -27,6 +27,9 @@ static void findNeighbours(const SoftBody& b, SkinRig& rig) {
             same[e.b].push_back(e.a);
         }
     }
+    // A point of a panel turns as what carries it: its own dent tilts nothing.
+    for (const SoftFold& f : b.folds)
+        if (f.press > 0.0f) for (int j : { f.a, f.b, f.c }) { same[f.p].push_back(j); any[f.p].push_back(j); }
     // Two neighbours that are not on one line with it tell a node's turn; a
     // bumper's three nodes in a row do not.
     auto tell = [&](int i, const std::vector<int>& s) {

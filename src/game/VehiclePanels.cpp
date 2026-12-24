@@ -992,7 +992,9 @@ Vec3 rollTrack(const PartDef& door, float y) {
     return Vec3(door.center.x, std::min(y, door.center.y + door.half.y) + r * std::sin(a), door.center.z + r * (1.0f - std::cos(a)) + std::max(past - HALF_PI * r, 0.0f));
 }
 
-float panelCell(const VehicleDef& d) { return clampf(d.length / 16.0f, 0.30f, 0.60f); }
+// A car's doors and wings are dented between points 0.3 m apart (LatticeBuild.h,
+// panel): half of that shows a dent, coarser steps over it.
+float panelCell(const VehicleDef& d) { return d.length < 5.5f ? 0.15f : clampf(d.length / 16.0f, 0.30f, 0.60f); }
 
 Vec3 usualPaint(const VehicleDef& d) {
     switch (d.cls) {
