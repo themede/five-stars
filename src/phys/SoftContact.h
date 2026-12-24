@@ -101,6 +101,7 @@ private:
         std::vector<Box> box[2], triBox[2];             // scratch: where things get to this step
         std::vector<uint16_t> nodes, edgesB;
         std::vector<Box> edgeBoxB;
+        std::vector<uint8_t> flatB;       // of edgesB: a seam of a flat stretch
     };
     Pair* find(SoftBody* a, SoftBody* b, int group, int& index);
     // A wheel set free starts inside the arch it was in, and passes through

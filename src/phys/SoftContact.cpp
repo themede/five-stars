@@ -432,7 +432,9 @@ bool discOnTri(const Core& W, const Core& T, int8_t& side, Vec3& on, Vec3& n, fl
 // Two lines a + da s and b + db t where they pass each other: d from the
 // second to the first there, l its length, `now` which side that is. False if
 // they do so beyond an end of either (whatever touches there is a node's),
-// or lie side by side (their nodes', too: now 0).
+// or lie side by side (their nodes', too: now 0). The side is told by which way
+// the angle between them opens, so it means nothing once they have turned
+// through parallel: whoever remembers one forgets it at 0.
 inline bool cross2(const Vec3& a, const Vec3& da, const Vec3& b, const Vec3& db, float& s, float& t, Vec3& d, float& l, int8_t& now) {
     const Vec3 r = a - b;
     const float A = lengthSq(da), E = lengthSq(db), F = dot(db, r), C = dot(da, r), G = dot(da, db);
@@ -475,8 +477,9 @@ static bool hasTyre(const SoftBody& b, int node) {
 }
 
 // A seam inside a flat stretch of the skin, a panel's diagonal say, bent by less
-// than ten degrees. Nothing can be hard against it that is not first against
-// a node's face or the panel's own rim, and half the seams of a car are these.
+// than ten degrees. Another seam cannot be hard against it without a node of
+// one being first against a face of the other, and half the seams of a car are
+// these. A free rim or a bar can: it lies across the panel, its ends beyond.
 static inline bool flat(const SoftBody& b, const SoftEdge& e) {
     if (e.l == e.r) return false;
     const Vec3 &p = b.x[e.a], d = b.x[e.b] - p;
@@ -557,6 +560,7 @@ SoftContacts::Pair* SoftContacts::find(SoftBody* a, SoftBody* b, int group, int&
         p.nodes.reserve(512);
         p.edgesB.reserve(1024);
         p.edgeBoxB.reserve(1024);
+        p.flatB.reserve(1024);
     }
     Pair& p = *m_pairs[(size_t)free];
     p.a = a;
@@ -916,6 +920,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
     P.edge.clear();
     P.edgesB.clear();
     P.edgeBoxB.clear();
+    P.flatB.clear();
     auto edgeBox = [&](int k, const SoftEdge& e) {
         const Box &x = P.box[k][e.a], &y = P.box[k][e.b];
         return Box{ minV(x.lo, y.lo), maxV(x.hi, y.hi) };
@@ -923,15 +928,17 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
     for (size_t j = 0; j < P.b->edges.size(); ++j) {
         const Box e = edgeBox(1, P.b->edges[j]);
         if (P.b->edges[j].beam >= 0 && P.b->beams[(size_t)P.b->edges[j].beam].broken) continue;
-        if (apart(e.lo, e.hi, rlo, rhi) || flat(*P.b, P.b->edges[j])) continue;
+        if (apart(e.lo, e.hi, rlo, rhi)) continue;
         P.edgesB.push_back((uint16_t)j);
         P.edgeBoxB.push_back(e);
+        P.flatB.push_back(flat(*P.b, P.b->edges[j]));
     }
     for (size_t i = 0; i < a.edges.size(); ++i) {
         const SoftEdge& ea = a.edges[i];
         if (ea.beam >= 0 && a.beams[(size_t)ea.beam].broken) continue;
         Box e = edgeBox(0, ea);
-        if (apart(e.lo, e.hi, rlo, rhi) || flat(a, ea)) continue;
+        if (apart(e.lo, e.hi, rlo, rhi)) continue;
+        const bool seam = ea.l != ea.r, even = flat(a, ea);
         e.lo -= pad;
         e.hi += pad;
         const Vec3 a0 = a.x[ea.a], a1 = a.x[ea.b];
@@ -940,6 +947,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
             if (apart(e.lo, e.hi, P.edgeBoxB[n].lo, P.edgeBoxB[n].hi)) continue;
             const uint16_t j = P.edgesB[n];
             const SoftEdge& eb = P.b->edges[j];
+            if ((even && eb.l != eb.r) || (seam && P.flatB[n])) continue;
             const Vec3 b0 = P.b->x[eb.a] + off[1], b1 = P.b->x[eb.b] + off[1];
             Vec3 c1, c2;
             segSeg(a0, a1, b0, b1, c1, c2);
@@ -1210,7 +1218,8 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
         float s = 0.0f, t = 0.0f, l = 0.0f;
         Vec3 d;
         int8_t now = 0;
-        if (!cross2(a0, a1 - a0, b0, b1 - b0, s, t, d, l, now)) { if (now) c.side = now; continue; }
+        if (!cross2(a0, a1 - a0, b0, b1 - b0, s, t, d, l, now)) { if (now || c.side != kPassing) c.side = now; continue; }
+        if (c.side == 0) c.side = now;
         if (c.side == kPassing) { if (l >= kSkin) c.side = now; continue; }
         const float dist = now == c.side ? l : -l;
         if (dist >= kSkin) continue;
@@ -1283,7 +1292,8 @@ void SoftContacts::solveSkin(SoftBody& b, const StaticWorld& world, float h) {
             float s = 0.0f, n1 = 0.0f, l = 0.0f;
             Vec3 d;
             int8_t now = 0;
-            if (!cross2(x0, dx, c.p, c.d, s, n1, d, l, now)) { if (now) c.side = now; continue; }
+            if (!cross2(x0, dx, c.p, c.d, s, n1, d, l, now)) { c.side = now; continue; }
+            if (c.side == 0) c.side = now;
             const float R = c.r + kSkin, dist = now == c.side ? l : -l;
             if (dist >= R) continue;
             if (dist < -kLost - c.r) { c.side = now; continue; }
