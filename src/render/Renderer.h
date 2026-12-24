@@ -107,6 +107,7 @@ constexpr int kPointShadowSize = 512;
 struct PunctualLight {
     Vec3  position  = Vec3(0, 2, 0);
     float range     = 10.0f;      // metres; beyond this the light is skipped
+    float sourceRadius = 0.0f;    // metres; spots only. How big the lit thing is
     Vec3  color     = Vec3(1, 1, 1);
     float intensity = 20.0f;      // radiant power, before the inverse square
     // A spot when outerDeg > 0, a point light otherwise.

@@ -173,7 +173,7 @@ struct PunctualGPU
     float4 posRange;   // xyz position, w range
     float4 color;      // rgb colour, w intensity
     float4 dirInner;   // xyz spot direction, w cos(inner)
-    float4 cone;       // x cos(outer), y 1 if spot
+    float4 cone;       // x cos(outer), y 0 point, else 1 + source radius in metres
 };
 
 #define PM_MAX_SPOT_SHADOWS 8
@@ -201,9 +201,12 @@ cbuffer CBLights : register(b8)
 // Inverse square, windowed to zero at the light's range. The falloff of a real
 // point light never reaches zero, so some cutoff is unavoidable; without the
 // window the light would visibly pop off as a surface crosses the boundary.
-float distanceAttenuation(float d2, float range)
+// A source with a size stops getting brighter once it fills the view: a screen
+// ten metres wide is not a spark, and treating it as one burns a hole in
+// whatever stands next to it.
+float distanceAttenuation(float d2, float range, float radius)
 {
-    float inv = 1.0 / max(d2, 1e-4);
+    float inv = 1.0 / max(d2 + radius * radius, 1e-4);
     float t = saturate(d2 / (range * range));
     float window = saturate(1.0 - t * t);
     return inv * window * window;
@@ -289,7 +292,7 @@ float3 evalPunctualLights(Surface s, float3 worldPos)
         float d = sqrt(max(d2, 1e-8));
         float3 L = toL / d;
 
-        float atten = distanceAttenuation(d2, range);
+        float atten = distanceAttenuation(d2, range, max(gLights[i].cone.y - 1.0, 0.0));
 
         if (gLights[i].cone.y > 0.5)
         {

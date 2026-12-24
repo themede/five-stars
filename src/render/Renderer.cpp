@@ -390,6 +390,7 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->orm())    maps |= 4;
     if (m_surface->fitsBox()) maps |= 8;
     if (m_surface->weathering()) maps |= 16;
+    if (m_surface->foliage())    maps |= 32;
     out[3] = (float)maps;
 }
 
@@ -789,7 +790,7 @@ void Renderer::beginScenePass() {
             const bool spot = s.outerDeg > 0.01f;
             d.dirInner[3] = std::cos(s.innerDeg * DEG2RAD);
             d.cone[0] = std::cos(s.outerDeg * DEG2RAD);
-            d.cone[1] = spot ? 1.0f : 0.0f;
+            d.cone[1] = spot ? 1.0f + s.sourceRadius : 0.0f;
             d.cone[2] = -1.0f;                 // spot shadow slot, filled in below
             d.cone[3] = -1.0f;                 // point shadow slot, likewise
         }

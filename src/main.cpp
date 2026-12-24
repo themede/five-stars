@@ -1875,6 +1875,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         rubberSurface.valid() ? &rubberSurface : nullptr);
     roads.setAsphaltSurface(asphaltSurface.valid() ? &asphaltSurface : nullptr);
     roads.setSidewalkSurface(concreteSurface.valid() ? &concreteSurface : nullptr);
+    leafSurface.setFoliage(true);
     plants.setLeafSurface(leafSurface.valid() ? &leafSurface : nullptr);
     plants.setBarkSurface(barkSurface.valid() ? &barkSurface : nullptr);
 
@@ -4472,6 +4473,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         atmos.wetness        = interiors.sealed() ? wo.wetness * 0.12f : wo.wetness;
         atmos.snowCover      = wo.snowCover;
         atmos.lightningFlash = wo.lightningFlash;
+        atmos.cloudiness     = wo.cloudiness;
         const LightingState lit = evaluateLighting(timeOfDay, atmos);
 
         // Cascades are fitted from the camera, not from the character: the split
@@ -4553,20 +4555,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Spill from the nearest large LED walls lights the paving and pedestrians.
         if (timesSquare && lampDim > .001f) {
             int active = 0;
-            const Vec3 colors[] = {Vec3(1,.39f,.27f),Vec3(.23f,.48f,1),Vec3(1,.16f,.21f),
-                                   Vec3(.57f,.40f,1),Vec3(1,.62f,.34f),Vec3(.30f,.81f,1),
-                                   Vec3(.32f,1,.71f),Vec3(1,.65f,.17f),
-                                   Vec3(1,.16f,.058f),Vec3(.08f,.83f,1),
-                                   Vec3(.72f,.93f,.20f),Vec3(1,.079f,.39f)};
+            // Mean linear colour of each poster, measured off the sheets. A wall
+            // throws the average of its picture, which is far paler than the
+            // colour one remembers the picture by.
+            const Vec3 colors[] = {Vec3(.466f,.190f,.076f),Vec3(.110f,.186f,.610f),
+                                   Vec3(.411f,.100f,.108f),Vec3(.091f,.077f,.249f),
+                                   Vec3(.630f,.332f,.221f),Vec3(.250f,.354f,.363f),
+                                   Vec3(.069f,.095f,.081f),Vec3(.609f,.337f,.097f),
+                                   Vec3(.290f,.091f,.045f),Vec3(.217f,.405f,.429f),
+                                   Vec3(.168f,.102f,.030f),Vec3(.499f,.077f,.109f)};
             for (const CityScreen& led : village.screens()) {
                 if (led.center.y > 12 || led.width < 7) continue;
                 float d = length(led.center - cam.position());
                 if (d > 65 || dot(led.normal,cam.position()-led.center)<-3) continue;
                 PunctualLight spill;
-                spill.position = led.center + led.normal * 4.f;
-                spill.intensity = 560.f*lampDim*saturate((65.f-d)/13.f);
-                spill.color = colors[CityScreen::activePoster(led.variant,totalTime)];
-                spill.range = 34.f;
+                // The same panel split TimesScreens::create makes.
+                const int nx = std::max(1, int(led.width / led.height + .35f));
+                const int ny = std::max(1, int(led.height / led.width + .35f));
+                Vec3 mean(0, 0, 0);
+                for (int x = 0; x < nx; ++x) for (int y = 0; y < ny; ++y)
+                    mean = mean + colors[CityScreen::activePoster(
+                        (led.variant + 3*x + 5*y) % CityScreen::posters, totalTime)];
+                // It faces one way and it is as big as it is: nothing behind it
+                // is lit, and standing under it is not standing in a searchlight.
+                spill.position = led.center + led.normal * .3f;
+                spill.direction = led.normal;
+                spill.outerDeg = 89.f;
+                spill.innerDeg = 25.f;
+                spill.sourceRadius = .5f * std::sqrt(led.width * led.height);
+                spill.intensity = 2.6f*led.width*led.height*lampDim*saturate((65.f-d)/13.f);
+                spill.color = mean * (1.f / float(nx*ny));
+                spill.range = 46.f;
                 spill.castsShadow = false;
                 gfx.addLight(spill);
                 if (++active==8) break;

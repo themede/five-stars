@@ -323,7 +323,7 @@ float4 PSMain(VSOut i) : SV_Target
         float fill = saturate(-NoL * 0.45 + 0.18);
         c += gSky.rgb * baseColor * fill * 0.22;
         float rim = pow(1.0 - NoV, 2.6) * saturate(0.35 + NoL);
-        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.20) * rim * 0.40;
+        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * 0.40;
 
         // Thin skin in backlight: ears, nose wings, lips. Curvature is the
         // same estimate the Penner table uses, so a cheek (broad) stays

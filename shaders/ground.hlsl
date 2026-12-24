@@ -146,6 +146,21 @@ float4 PSMain(VSOut i) : SV_Target
     // the BRDF - correctly, including at grazing angles.
     float3 c = shadeSurface(N, i.wpos, base, roughness, metallic, ao, i.clip.xy, 0.0);
 
+    // A leaf is a filter, not a wall: about a third of the sun comes out of the
+    // other side, yellower than it went in. The crown shadows itself, so the
+    // test is made from the sunward edge of the crown rather than from the leaf,
+    // which leaves a tree in a building's shade dark.
+    if (((int)gSurface.w & 32) != 0)
+    {
+        float3 L = gLightDir.xyz;
+        float3 V = normalize(gCamPos.xyz - i.wpos);
+        float reach = shadowFactor(i.wpos + L * 1.1, L, 1.0);
+        float through = saturate(-dot(N, L)) * 0.75 + 0.22;
+        float glow = 1.0 + 2.2 * pow(saturate(dot(-V, L)), 5.0);
+        c += base * float3(1.25, 1.15, 0.45) * gLightColor.rgb
+           * (0.130 * through * glow * reach * ao);
+    }
+
     // Emission is added after shading and before fog: a lamp is not lit by the
     // scene, it IS the scene's light, and it still has to sit behind the haze.
     if (((int)gSurface.w & 8) != 0 && i.uv.x > 1.5)

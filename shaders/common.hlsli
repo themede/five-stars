@@ -16,8 +16,10 @@ cbuffer CBFrame : register(b0)
     float4 gCamPos;        // xyz = camera position, w = time
     float4 gLightDir;      // xyz = direction TO the light, w = ambient intensity
     float4 gLightColor;    // rgb = sun colour,           w = shadow strength
-    float4 gFog;           // x = fog start, y = fog end
-    float4 gSky;           // rgb = horizon colour
+    float4 gFog;           // x = fog start, y = fog end (what the CPU culls and
+                           // fits shadows by), z = haze per metre at street
+                           // level, w = night 0..1
+    float4 gSky;           // rgb = horizon colour,       w = cloud cover 0..1
     float4 gCamRight;      // xyz = camera right, w = tan(fov/2) * aspect
     float4 gCamUp;         // xyz = camera up,    w = tan(fov/2)
     float4 gCamFwd;        // xyz = camera forward
@@ -503,28 +505,197 @@ float shadowFactor(float3 worldPos, float3 N, float ndotl)
 }
 
 // ------------------------------------------------------------------- sky ----
-float3 skyColour(float3 d)
+//
+//  Three callers, one sky:
+//    skyColour()   what the eye sees: air, clouds, the disc, the stars
+//    skyAmbient()  what lights the scene through the environment capture. No
+//                  disc in it: directLight() already is the sun, and a disc in
+//                  the cube is the same sun again, this time without a shadow.
+//                  That second copy is what used to wash every shadow out.
+//    airLight()    what haze scatters towards the eye along a ray
+//
+float skyHash(float2 p)
+{
+    float3 q = frac(float3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.x + q.y) * q.z);
+}
+
+float skyNoise(float2 p)
+{
+    float2 i = floor(p), f = frac(p);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    return lerp(lerp(skyHash(i), skyHash(i + float2(1, 0)), f.x),
+                lerp(skyHash(i + float2(0, 1)), skyHash(i + float2(1, 1)), f.x), f.y);
+}
+
+// The clear air on its own. Zenith and horizon are ratios of gSky, so weather
+// and night take the whole dome with them.
+float3 airColour(float3 d)
 {
     float up = saturate(d.y);
-    // Zenith and ground bounce are derived from the horizon colour instead of
-    // being fixed, so that scaling gSky towards night takes the whole dome with
-    // it. The ratios reproduce the old constants exactly for a clear day.
+    float cover = saturate(gSky.w);
     float3 horizon = gSky.rgb;
-    float3 zenith  = horizon * float3(0.345, 0.571, 0.907);
-    float3 below   = horizon * float3(0.414, 0.357, 0.314);
+    // Under a closed deck there is no blue and no dark zenith: light comes out
+    // of the cloud, a little stronger overhead.
+    float3 zenith = horizon * lerp(float3(0.190, 0.430, 0.960), float3(1.02, 1.04, 1.08),
+                                   smoothstep(0.35, 0.90, cover));
+    float3 c = lerp(horizon, zenith, pow(up, 0.42));
 
-    float3 c = lerp(horizon, zenith, pow(up, 0.55));
-    c = lerp(below, c, saturate(d.y * 14.0 + 0.5));
+    // Forward scattering: a broad brightening of the half of the sky the sun
+    // is in, tight and warm where the air is thickest.
+    float mu = dot(d, gLightDir.xyz);
+    float open = 1.0 - 0.75 * cover;
+    float low = exp(-up * 5.0);
+    c += gLightColor.rgb * open * (0.030 * pow(saturate(mu * 0.5 + 0.5), 4.0) * (0.35 + 0.65 * low)
+                                 + 0.055 * pow(saturate(mu), 18.0));
 
-    float sd = saturate(dot(d, gLightDir.xyz));
-    // the sun disc is swallowed by thick cloud, the glow survives it
+    // The glow a city puts into its own night haze.
+    c += float3(0.0200, 0.0150, 0.0125) * gFog.w * low;
+    return c;
+}
+
+// Light coming up from the ground: a mid grey street under this sun and sky.
+float3 groundColour()
+{
+    float open = 1.0 - 0.8 * saturate(gSky.w);
+    return 0.21 * (gLightColor.rgb * (saturate(gLightDir.y) * 0.318 * open) + gSky.rgb * 0.62);
+}
+
+// Fair weather cumulus thickening into a deck, on one plane overhead. rgb is
+// what the cloud sends to the eye, a is how much of the sky it hides.
+float4 cloudLayer(float3 d, int octaves)
+{
+    float cover = saturate(gSky.w);
+    if (d.y < 0.015) return 0.0;
+    // The plane is bent down towards the horizon, or the far clouds collapse
+    // into lines there.
+    float2 p = d.xz / (d.y + 0.10) * 0.95 + gCamPos.w * 0.0022 * float2(1.0, 0.45);
+    float2 toSun = gLightDir.xz / (abs(gLightDir.y) + 0.25) * 0.11;
+
+    float2 warp = float2(skyNoise(p * 0.7 + 7.1), skyNoise(p * 0.7 + 31.7)) - 0.5;
+    float n = 0.0, s = 0.0, amp = 0.5, norm = 0.0;
+    float2 q = p + warp * 0.55;
+    [loop] for (int k = 0; k < octaves; ++k)
+    {
+        n += amp * skyNoise(q);
+        s += amp * skyNoise(q + toSun);
+        norm += amp;
+        amp *= 0.52;
+        q = q * 2.07 + float2(13.7, 5.3);
+    }
+    n /= norm; s /= norm;
+
+    float edge = lerp(0.640, 0.12, pow(cover, 0.75));
+    float dens = saturate((n - edge) * lerp(5.5, 2.6, cover));
+    float a = dens * dens * (3.0 - 2.0 * dens);
+    // Thickness towards the sun: the side that faces it is bright, the side
+    // with more cloud in the way is grey.
+    float thick = saturate((s - edge) * 3.4);
+    float lit = exp(-thick * 1.9) * lerp(1.0, 0.35, cover);
+
+    float mu = saturate(dot(d, gLightDir.xyz));
+    float silver = pow(mu, 9.0) * (1.0 - a) * 0.9;
+    float3 c = gLightColor.rgb * (0.235 * lit + silver * 0.22)
+             + gSky.rgb * lerp(0.62, 0.86, cover) * lerp(1.0, 0.72, thick);
+    c += float3(0.0100, 0.0082, 0.0078) * gFog.w;         // lit from below by the city
+
+    a *= smoothstep(0.015, 0.16, d.y) * lerp(0.94, 1.0, cover);
+    return float4(c, a);
+}
+
+float3 starField(float3 d)
+{
+    if (d.y < 0.03) return 0.0;
+    float2 p = d.xz / (1.0 + d.y) * 150.0;
+    float2 cell = floor(p);
+    float h = skyHash(cell);
+    if (h < 0.955) return 0.0;
+    float2 at = float2(skyHash(cell + 11.3), skyHash(cell + 47.9)) * 0.7 + 0.15;
+    float2 o = frac(p) - at;
+    float mag = pow((h - 0.955) / 0.045, 5.0) * 0.9 + 0.10;
+    float glow = exp(-dot(o, o) * 260.0);
+    float3 tint = lerp(float3(1.0, 0.82, 0.62), float3(0.70, 0.82, 1.0), skyHash(cell + 5.1));
+    float twinkle = 0.8 + 0.2 * sin(gCamPos.w * 3.0 + h * 900.0);
+    return tint * (glow * mag * twinkle * 0.50 * smoothstep(0.03, 0.35, d.y));
+}
+
+float3 skyColour(float3 d)
+{
+    float3 c = airColour(d);
+
+    float mu = dot(d, gLightDir.xyz);
+    // Half a degree across, drawn a little larger: at a game's field of view
+    // the true size is six pixels.
+    float ang = acos(clamp(mu, -1.0, 1.0));
     float veil = 1.0 - saturate(gAtmos.x * 1.4);
-    // Far above white. In an LDR buffer this would just clip to 1; here it is
-    // what the bloom threshold is for, and what makes the disc bleed.
-    c += gLightColor.rgb * pow(sd, 700.0) * 60.0 * veil;
-    c += gLightColor.rgb * pow(sd, 14.0) * 0.16;
+    if (gFog.w > 0.5)
+    {
+        c += starField(d) * saturate(gFog.w * 2.0 - 1.0);
+        float disc = 1.0 - smoothstep(0.0105, 0.0118, ang);
+        float2 m = (d.xz - gLightDir.xz) * 170.0;
+        float maria = 0.72 + 0.28 * skyNoise(m + 3.7);
+        c = lerp(c, float3(0.92, 0.90, 0.82) * maria, disc * veil);
+        c += gLightColor.rgb * 0.30 * exp(-ang * 26.0) * veil;
+    }
+    else
+    {
+        // Far above white: the tone curve and the bloom need to be told how
+        // much brighter than paper a sun is.
+        float disc = 1.0 - smoothstep(0.0075, 0.0095, ang);
+        c += gLightColor.rgb * (disc * 38.0 + 0.55 * exp(-ang * 30.0)) * veil;
+    }
+
+    float4 cl = cloudLayer(d, 6);
+    c = lerp(c, cl.rgb, cl.a);
+
+    c = lerp(groundColour(), c, saturate(d.y * 26.0 + 0.62));
     c += float3(0.60, 0.65, 0.80) * gWet.z;          // lightning lights the whole dome
     return c;
+}
+
+// The skyline as the environment sees it. A street is lit by the sky between
+// the buildings and by the buildings: leaving them out is why shade used to be
+// as blue as the open sky, and why a car door mirrored nothing.
+float3 skyAmbient(float3 d)
+{
+    float3 c = airColour(d);
+    // An eye standing in shade adapts to it and a camera's white balance does
+    // too, part of the way. Without this every shadow is dyed blue.
+    c = lerp(dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, c, 0.45);
+    float4 cl = cloudLayer(d, 4);
+    c = lerp(c, cl.rgb, cl.a);
+
+    if (!waterExists())
+    {
+        float az = atan2(d.x, d.z) * 5.0929582;               // 32 blocks round
+        float block = floor(az);
+        float h = 0.10 + 0.42 * skyHash(float2(block, 3.0));
+        float reach2 = max(length(d.xz), 1e-4);
+        float rise = d.y / reach2;
+        float wall = 1.0 - smoothstep(h - 0.02, h + 0.02, rise);
+        float2 facing = -d.xz / reach2;
+        float face = saturate(dot(facing, gLightDir.xz)) * (1.0 - 0.8 * saturate(gSky.w));
+        float tone = 0.20 + 0.16 * skyHash(float2(block, 9.0));
+        float3 brick = tone * lerp(float3(1.10, 0.96, 0.84), float3(0.90, 0.98, 1.06),
+                                   skyHash(float2(block, 17.0)));
+        float3 w = brick * (gSky.rgb * 0.55 + gLightColor.rgb * face * 0.318);
+        w += float3(0.030, 0.022, 0.013) * gFog.w;            // windows, by night
+        c = lerp(c, w, wall * 0.85);
+    }
+
+    c = lerp(groundColour(), c, saturate(d.y * 14.0 + 0.5));
+    c += float3(0.60, 0.65, 0.80) * gWet.z;
+    return c;
+}
+
+float3 airLight(float3 ray)
+{
+    float3 d = normalize(float3(ray.x, max(ray.y, 0.0) * 0.5 + 0.02, ray.z));
+    float mu = saturate(dot(ray, gLightDir.xyz));
+    float open = 1.0 - 0.8 * saturate(gSky.w);
+    return airColour(d) * lerp(0.86, 1.0, saturate(gSky.w))
+         + gLightColor.rgb * (0.050 * pow(mu, 6.0) * open);
 }
 
 // -------------------------------------------------------------- weather -----
@@ -670,10 +841,17 @@ float3 applyFog(float3 c, float3 worldPos)
         c = lerp(c, under, saturate(gWaterParams.z));
     }
 
-    float f = saturate((d - gFog.x) / max(gFog.y - gFog.x, 0.001));
-    f = f * f;
+    // Haze, not a wall. Extinction per metre at street level, thinning out with
+    // height, integrated along the ray in closed form: the foot of a far tower
+    // sinks into it and the top stays clear.
+    const float scaleH = 85.0;
+    float3 ray = (worldPos - gCamPos.xyz) / max(d, 1e-3);
+    float rise = clamp((worldPos.y - gCamPos.y) / scaleH, -4.0, 8.0);
+    float thin = abs(rise) < 1e-3 ? 1.0 : (1.0 - exp(-rise)) / rise;
+    float tau = gFog.z * d * thin * exp(-max(gCamPos.y, 0.0) / scaleH);
+    float f = 1.0 - exp(-tau);
     f *= 1.0 - saturate(gWaterParams.z);                        // no haze under water
-    float3 fogCol = lerp(gSky.rgb, gLightColor.rgb, 0.10) + gWet.z * 0.5;
+    float3 fogCol = airLight(ray) + gWet.z * 0.5;
     return lerp(c, fogCol, f);
 }
 
