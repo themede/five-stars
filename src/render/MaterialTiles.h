@@ -19,8 +19,8 @@ inline constexpr Tile door     {"door",     1.00f,  512};
 inline constexpr Tile pavement {"sidewalk", 3.60f, 2048};
 inline constexpr Tile plaza    {"pavers",   4.80f, 2048};
 inline constexpr Tile asphalt  {"asphalt",  3.20f, 2048};
-inline constexpr Tile soil     {"soil",     2.00f,  512};
-inline constexpr Tile lawn     {"lawn",     1.20f,  512};
+inline constexpr Tile soil     {"soil",     2.00f, 1024};
+inline constexpr Tile lawn     {"lawn",     1.20f, 1024};
 // ---- end of ground
 
 
