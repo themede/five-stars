@@ -372,8 +372,8 @@ static void posed(RigidShapeKind kind, const Vec3& c, const Quat& q, const Vec3&
     }
 }
 
-void rigidShapeAt(const RigidBody& b, int i, const Vec3& origin, ConvexShape& out) {
-    const Vec3 at = b.x - origin;
+void rigidShapeAt(const RigidBody& b, int i, const Vec3& origin, ConvexShape& out, const Vec3& more) {
+    const Vec3 at = (b.x - origin) + more;
     if (b.shape != RigidShapeKind::Compound) { posed(b.shape, at, b.q, b.half, b.radius, nullptr, out); return; }
     const RigidShape& s = b.shapes->list[(size_t)i];
     posed(s.kind, at + rotate(b.q, s.c), b.q * s.q, s.half, s.radius, s.hull.get(), out);
@@ -575,7 +575,13 @@ void RigidSet::integratePositions(const int* groups, int n, float h) {
                 b.w = b.w * (maxTurn / turn);
                 if (!b.kinematic) d = d * (maxTurn / turn);
             }
-            b.x += d;
+            // A kilometre out two neighbouring floats are 0.06 mm apart, and
+            // a slow body moves less than half of that in a sub step: x + v h
+            // is x. It would creep on the spot for ever, never at rest. What
+            // the sum could not hold is kept for the next one.
+            const Vec3 e = d + b.owed, x = b.x + e;
+            b.owed = e - (x - b.x);
+            b.x = x;
             if (b.whirls && !b.kinematic) {
                 // Turned by the spin it has half way, which its angular
                 // momentum gives. What little energy the step still gets
@@ -704,7 +710,8 @@ static JointPose jointPose(const Joint& j, const RigidBody& a, const RigidBody* 
     p.sy = s.y;
     p.sz = s.z;
     p.twist = wrapPi(2.0f * std::atan2(tw.x, tw.w));
-    p.C = (a.x + p.ra) - (b ? b->x + p.rb : j.pb);
+    // The big numbers first: see integratePositions.
+    p.C = b ? (a.x - b->x) + (p.ra - p.rb) + (a.owed - b->owed) : (a.x - j.pb) + p.ra + a.owed;
     M3 K = { Vec3(), Vec3(), Vec3() };
     addPointMass(K, a, p.ra);
     if (b) addPointMass(K, *b, p.rb);
@@ -1021,7 +1028,7 @@ static void axisOf(const RigidBody& b, const Vec3& at, Vec3& p0, Vec3& p1) {
 // Returns the count, at most 4.
 static int pairContacts(const RigidBody& a, const RigidBody& b, Vec3* pa, Vec3* pb, Vec3* nEach,
                         float margin) {
-    const Vec3 at = b.x - a.x;
+    const Vec3 at = (b.x - a.x) + (b.owed - a.owed);
     const bool aRound = a.shape != RigidShapeKind::Box, bRound = b.shape != RigidShapeKind::Box;
     if (!aRound && !bRound) {
         Vec3 n;
@@ -1123,7 +1130,7 @@ void RigidSet::addContact(int ai, int bi, int shape, const Touch& t, bool hit, s
     c.shape = shape;
     c.n = n;
     c.ra = t.pa;
-    c.rb = b ? t.pb - (b->x - a.x) : Vec3();
+    c.rb = b ? t.pb - ((b->x - a.x) + (b->owed - a.owed)) : Vec3();
     c.la = rotate(conjugate(a.q), c.ra);
     c.lb = b ? rotate(conjugate(b->q), c.rb) : a.x + t.pb;
     c.ga = c.la;
@@ -1132,6 +1139,8 @@ void RigidSet::addContact(int ai, int bi, int shape, const Touch& t, bool hit, s
     if (rolls(a, whirlSpin)) { c.ga = axisPoint(a, c.la); ga = rotate(a.q, c.ga); }
     if (b && rolls(*b, whirlSpin)) { c.gb = axisPoint(*b, c.lb); gb = rotate(b->q, c.gb); }
     c.gap0 = dot(n, t.pa - t.pb) - dot(n, ga) + (b ? dot(n, gb) : 0.0f);
+    // Two bodies were looked at where they are, owed and all; gapNow adds it.
+    if (b) c.gap0 -= dot(n, a.owed - b->owed);
     c.hit = hit;
     c.pieceA = t.pieceA;
     c.pieceB = t.pieceB;
@@ -1518,13 +1527,13 @@ void RigidSet::findContacts(const int* groups, int n, const int* pairs, int npai
                         for (int j = 0; j < nb; ++j) {
                             if (k + 4 > kTouch) k = thinOut(t, k, ia, ib);
                             if (k + 4 > kTouch) break;
-                            rigidShapeAt(b, j, a.x, B);
+                            rigidShapeAt(b, j, a.x, B, b.owed - a.owed);
                             B.bounds(blo, bhi);
                             if (lo.x > bhi.x + mg || hi.x < blo.x - mg || lo.y > bhi.y + mg || hi.y < blo.y - mg ||
                                 lo.z > bhi.z + mg || hi.z < blo.z - mg) continue;
                             int got;
                             if (quick && !wayMeets(lo, hi, go, turn, blo, bhi)) continue;
-                            if (quick) got = sweptContacts(A, B, go, a.w * stepDt, b.w * stepDt, b.x - a.x, turn, 2.0f * std::min(rigidReach(a), rigidReach(b)), t + k, kTouch - k);
+                            if (quick) got = sweptContacts(A, B, go, a.w * stepDt, b.w * stepDt, (b.x - a.x) + (b.owed - a.owed), turn, 2.0f * std::min(rigidReach(a), rigidReach(b)), t + k, kTouch - k);
                             else {
                                 Vec3 pa[4], pb[4], ne[4];
                                 got = collide(A, B, mg, ne, pa, pb);
