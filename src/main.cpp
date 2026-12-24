@@ -1209,7 +1209,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
-    bool weaponDrawn = !walkDemo && !hasFlag(L"-fists") &&
+    bool weaponDrawn = (!walkDemo || runDemo) && !hasFlag(L"-fists") &&
                        (aimPose || hasFlag(L"-weapon") || hasFlag(L"-demo"));
     if (hasFlag(L"-weapon")) {
         const int k = (int)flagValue(L"-weapon", 3.0f) - 1;
