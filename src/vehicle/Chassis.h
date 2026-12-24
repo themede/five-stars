@@ -518,6 +518,7 @@ private:
 
     float m_brake = 0.0f, m_airLine = 0.0f, m_brakeDelay = 0.0f;
     float m_drivePedal = 0.0f;       // throttle after the aids, this sub step
+    float m_driveTorque[kMaxWheels] = {};   // what the shafts brought each wheel last, N m
 
     Vec3  m_pos, m_vel, m_angVel;
     Quat  m_rot = Quat::identity();

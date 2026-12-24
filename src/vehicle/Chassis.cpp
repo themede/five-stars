@@ -467,6 +467,7 @@ void Vehicle::place(const Vec3& groundPos, float yaw) {
         m_tcsCut[i] = 0.0f;
         m_escBrake[i] = 0.0f;
         m_stick[i] = Vec3();
+        m_driveTorque[i] = 0.0f;
     }
     m_absLit = m_tcsLit = m_escLit = false;
     m_waterFrac = 0.0f;
@@ -982,6 +983,12 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     float tyreK[kMaxWheels] = {};        // dFx/domega, folded into the wheel step
     float brakeMag[kMaxWheels] = {};
 
+    // Standing on its brakes: come to rest as a whole (a patch may be still for
+    // an instant in the middle of a spin), and not asked to go. A hull that has
+    // left the bed is not: no brake holds a current.
+    const bool parked = brake + hand > 0.01f && m_drivePedal < 0.05f &&
+                        lengthXZ(m_vel) + 2.0f * std::fabs(m_angVel.y) < 0.15f && !(m_waterFrac > 0.22f && airborne());
+
     for (int i = 0; i < m_wheelsN; ++i) {
         WheelState& w = m_wheels[i];
         const ChassisAxle& ax = m_axle[i / 2];
@@ -1098,19 +1105,23 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         fy = clampf(fy, -fyCap, fyCap);
 
         // Slip is a speed, so a tyre made of slip alone lets go of a hill
-        // slowly. Standing on its brake, the tread winds up like a spring and
-        // holds, up to what the brake or the road will bear. (The seven cars
-        // are held by the damping in movePosition, as they were tuned.)
-        const bool stands = m_def && bt > 0.0f && m_drivePedal < 0.05f && std::fabs(vLong) + std::fabs(vLat) < 0.3f;
-        if (stands) {
+        // slowly. On a vehicle standing on its brakes the tread winds up like a
+        // spring and holds: across, up to what the road will bear, on every
+        // wheel; along, where there is a brake, up to what that brake holds
+        // against what the shafts bring.
+        const bool stands = parked && bt > 0.0f;
+        if (parked) {
             const float k = ax.nominal / 0.015f, c = 1.2f * std::sqrt(k * ax.mass);
             Vec3& s = m_stick[i];
-            s += Vec3(vLong * dt, vLat * dt, 0.0f);
-            const float along = std::min(bt / r, limit), across = limit;
-            s = Vec3(clampf(s.x, -along / k, along / k), clampf(s.y, -across / k, across / k), 0.0f);
-            fx = clampf(-k * s.x - c * vLong, -along, along);
-            fy = clampf(-k * s.y - c * vLat, -across, across);
-            w.omega = 0.0f;
+            s.y = clampf(s.y + vLat * dt, -limit / k, limit / k);
+            fy = clampf(-k * s.y - c * vLat, -limit, limit);
+            if (stands) {
+                const float lo = clampf((m_driveTorque[i] - bt) / r, -limit, limit);
+                const float hi = clampf((m_driveTorque[i] + bt) / r, -limit, limit);
+                s.x = clampf(s.x + vLong * dt, -hi / k, -lo / k);
+                fx = clampf(-k * s.x - c * vLong, lo, hi);
+                w.omega = 0.0f;
+            }
         } else {
             m_stick[i] = Vec3();
         }
@@ -1198,6 +1209,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         for (int i = 0; i < m_wheelsN; ++i)
             driveTorque[i] *= (1.0f - m_tcsCut[i]);
     }
+    for (int i = 0; i < m_wheelsN; ++i) m_driveTorque[i] = driveTorque[i];
 
     // ---- 5. wheel speeds ---------------------------------------------------
     for (int i = 0; i < m_wheelsN; ++i) {
