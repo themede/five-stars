@@ -24,7 +24,7 @@ const float kAjar = 0.03f;            // rad a door's seal pushes it open by whe
 // it, each place it is squeezed at rubs with this, up to what folds its flange.
 const float kGap = 0.003f;            // m
 const float kWedge = 0.4f, kFlange = 5.0e3f;   // N
-const float kPull = 0.04f;            // m a clip or a tab is dragged out by before it lets go
+const float kPull = 0.06f;            // m a clip or a tab is dragged out by before it lets go
 const float kCorner = 0.03f;          // m a bumper's one corner is shoved by, more than the other, before its clips on the wing let go
 const float kGive = 0.015f;           // m the edge of a panel folds by to get past what it catches on
 const float kRammed = 0.1f;           // rad past its flange: driven into the opening it stays there
