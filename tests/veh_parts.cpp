@@ -146,6 +146,12 @@ static void testDoorSwings() {
               s.count(CrashEventType::PartLoose));
         check(a > 0.005f && a < 0.1f, "on the flat it stands ajar (0.3 to 6 deg), deg", a / DEG2RAD);
         check(!s.car.latticeAwake() && s.car.wakes == 0, "the lattice did not wake for it", s.car.wakes);
+        s.car.car.setBodyState(s.car.car.position(), s.car.car.rotation(), Vec3(0, 0, 20.0f), Vec3());
+        s.step();
+        s.car.place(Vec3(50.0f, 0.0f, 0.0f), 1.0f);
+        hold(s, 1.0f);
+        check(std::fabs(s.parts.opening(d) - a) < 0.1f, "put down elsewhere at a stroke it does not fly open (6 deg), deg",
+              (s.parts.opening(d) - a) / DEG2RAD);
     }
     // In a bend, lattice asleep and lattice awake.
     float at[2] = {}, worst[2] = {}, last[2] = {};
@@ -341,6 +347,79 @@ static void testWheelLeaves(CarKind kind) {
     check(!s.car.latticeAwake(), "and stays asleep", s.car.latticeAwake());
 }
 
+// How much of a wheel's hold may go before it goes: its mounts cut one by one,
+// standing.
+static void testWheelHold() {
+    std::printf("[a wheel's mounts cut one by one]\n");
+    Scene s(CarKind::Hatchback);
+    hold(s, 0.5f);
+    const int g = s.car.lat.wheelGroup[2];
+    float all = 0.0f, left = 0.0f, went = -1.0f, held = 1.0f;
+    std::vector<int> mounts;
+    for (int e = 0; e < s.car.body.beamCount(); ++e) {
+        const Beam& b = s.car.body.beams[(size_t)e];
+        if ((s.car.body.ngroup[b.a] == g) == (s.car.body.ngroup[b.b] == g)) continue;
+        mounts.push_back(e);
+        all += b.yt;
+    }
+    left = all;
+    for (int e : mounts) {
+        left -= s.car.body.beams[(size_t)e].yt;
+        s.car.body.beams[(size_t)e].broken = 1;
+        s.car.body.beamsChanged();
+        s.car.wakeNow();
+        hold(s, 0.05f);
+        if (s.parts.wheelBody(2) >= 0) { went = left / all; break; }
+        held = left / all;
+    }
+    std::printf("        %d mounts; still on with %.0f%% of its hold, off with %.0f%%\n", (int)mounts.size(), 100.0f * held, 100.0f * went);
+    check(held <= 0.67f && held >= 0.34f, "on with half to a third of its hold left (one arm of two gone), %", 100.0f * held);
+    check(went >= 0.0f && went < 0.4f, "off before the last mount goes, %", 100.0f * went);
+}
+
+// Every part and every wheel off at once, at speed, every car there is.
+static void testStripped() {
+    std::printf("[stripped bare at 80 km/h]\n");
+    for (int k = 0; k < (int)CarKind::Count; ++k) {
+        Scene s((CarKind)k);
+        const float kg = s.car.car.spec.mass;
+        speedUp(s, 80.0f);
+        const Sum was = total(s);
+        for (size_t p = 0; p < s.car.def.parts.size(); ++p) s.parts.tearOff((int)p);
+        for (int w = 0; w < s.car.lat.wheels; ++w) s.parts.tearWheel(w);
+        s.step();
+        const Sum now = total(s);
+        float all = s.car.car.spec.mass;
+        std::vector<const SoftBody*> seen;
+        for (size_t p = 0; p < s.car.def.parts.size(); ++p) {
+            const SoftBody* b = s.parts.piece((int)p);
+            if (b && std::find(seen.begin(), seen.end(), b) == seen.end()) { seen.push_back(b); all += b->mass(); }
+        }
+        for (int w = 0; w < s.car.lat.wheels; ++w)
+            if (s.parts.wheelBody(w) >= 0) all += 1.0f / s.pw.rigids().body(s.parts.wheelBody(w)).invMass;
+        float slept = -1.0f, energy = 0.0f;
+        for (int i = 0; i < 240 * 30 && slept < 0.0f; ++i) {
+            s.step();
+            if (i % 24 == 0) energy = std::max(energy, total(s).e);
+            if (!s.car.latticeAwake()) slept = i * kDt;
+        }
+        float low = 1.0f;
+        for (int n = 0; n < s.car.body.nodeCount(); ++n)
+            if (!s.car.body.gone(n) && (s.car.body.flags[(size_t)n] & NodeSurface)) low = std::min(low, s.car.body.pos(n).y - s.car.body.radius[(size_t)n]);
+        for (int i = 0; i < 240 * 5; ++i) s.step();
+        int awake = 0;
+        for (const SoftBody* b : seen) awake += b->awake();
+        std::printf("        %-10s %d parts, %d wheels off; %.0f of %.0f kg; asleep after %.1f s, %d pieces still moving, car %s, lowest node %+.3f m\n",
+                    carName((CarKind)k), (int)seen.size(), s.count(CrashEventType::WheelOff), all, kg, slept, awake,
+                    s.car.propped() ? "propped" : "on its springs", low);
+        check(std::fabs(all - kg) < 0.001f * kg, "all the weight is still there (0.1%), kg off", std::fabs(all - kg));
+        check(length(now.p - was.p) < 0.01f * length(was.p), "and its momentum (1%), %", 100.0f * length(now.p - was.p) / length(was.p));
+        check(energy < 1.01f * now.e, "no energy made on the way (1%), %", 100.0f * (energy / now.e - 1.0f));
+        check(slept > 0.0f && awake == 0 && !s.car.latticeAwake(), "it all comes to rest and sleeps, s", slept);
+        check(low > -0.03f, "the bare body lies on the road, not in it (3 cm), m", low);
+    }
+}
+
 // ------------------------------------------------------- glass and lamps ---
 struct Hit {
     const char* name;
@@ -522,6 +601,20 @@ static void testSave() {
 // -------------------------------------------------------------------- cost ---
 static void testCost() {
     std::printf("[what it costs asleep]\n");
+    // Awake, for the record: nothing here depends on it.
+    {
+        double us[2];
+        for (int k = 0; k < 2; ++k) {
+            Scene s(CarKind::Hatchback, nullptr, k > 0);
+            s.car.allowSleep = false;
+            s.car.wakeNow();
+            hold(s, 0.5f);
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < 480; ++i) s.step();
+            us[k] = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 480.0;
+        }
+        std::printf("        a step of an awake car: %.0f us without parts, %.0f with\n", us[0], us[1]);
+    }
     auto time = [](Scene& s) {
         double best = 1.0e9;
         for (int k = 0; k < 7; ++k) {
@@ -552,6 +645,8 @@ int main() {
     testPartLeaves();
     testWheelLeaves(CarKind::Hatchback);
     testWheelLeaves(CarKind::Van);
+    testWheelHold();
+    testStripped();
     testGlass();
     testRepair();
     testSave();

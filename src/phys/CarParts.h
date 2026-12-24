@@ -162,6 +162,7 @@ private:
     void addLamp(CarHybrid& car, int part);
     void watch(CarHybrid& car);                     // glass and lamps, lattice awake
     void watchPieces(CarHybrid& car);               // glass that left with its door
+    void settlePieces(float dt);
     void breakPane(CarHybrid& car, Pane& p);
     void breakLamp(CarHybrid& car, Lamp& l);
     void moveGlass(int item);                       // into the item's own nodes: its frame is no longer the body
@@ -188,6 +189,7 @@ private:
     std::vector<std::unique_ptr<SoftBody>> m_pieces;
     std::vector<int>   m_pieceItem;       // by piece: the item that came off
     std::vector<PanelShape> m_pieceShape;
+    std::vector<float> m_pieceStill;      // s it has lain still, whoever kept waking it
     std::vector<Where> m_where;           // by node
     std::vector<int>   m_map;             // scratch for cutOut
     std::vector<Vec3>  m_at;              // ... and for the nodes in body axes

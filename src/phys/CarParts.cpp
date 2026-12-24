@@ -168,6 +168,7 @@ void CarParts::clearPieces() {
     m_pieces.clear();
     m_pieceItem.clear();
     m_pieceShape.clear();
+    m_pieceStill.clear();
     for (int& b : m_wheelBody) b = -1;
 }
 
@@ -582,6 +583,7 @@ void CarParts::leave(CarHybrid& car, Item& it, bool tell) {
     car.body.cutOut(nodes, *m_pieces.back(), m_map);
     for (int n : nodes) { m_where[(size_t)n].piece = at; m_where[(size_t)n].index = m_map[(size_t)n]; }
     m_pieceShape.emplace_back();
+    m_pieceStill.push_back(0.0f);
     m_map.clear();
     for (int i = 0; i < m_pieces.back()->nodeCount(); ++i) m_map.push_back(i);
     takeShape(*m_pieces.back(), m_map, m_pieceShape.back());
@@ -1023,6 +1025,18 @@ void CarParts::pushWheels() {
     }
 }
 
+// Two things that lie against each other wake each other: the one still awake
+// starts the other's clock again as soon as it sleeps. Counted here, over any
+// waking, they are both ready in the same step sooner or later and go together.
+void CarParts::settlePieces(float dt) {
+    for (size_t k = 0; k < m_pieces.size(); ++k) {
+        SoftBody& s = *m_pieces[k];
+        if (!s.awake()) continue;
+        m_pieceStill[k] = s.maxSpeed() < s.sleepSpeed ? m_pieceStill[k] + dt : 0.0f;
+        if (m_pieceStill[k] > s.sleepTime) s.sleep();
+    }
+}
+
 void CarParts::afterStep(CarHybrid& car, float dt) {
     const SoftBody& b = car.body;
     if (car.latticeAwake()) {
@@ -1077,13 +1091,18 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
             m_pw = car.car.angularVel();
         }
         if (m_anyLoose) {
-            const Vec3 a = (car.car.velocity() - m_pv) * (1.0f / dt), al = (car.car.angularVel() - m_pw) * (1.0f / dt);
+            Vec3 a = (car.car.velocity() - m_pv) * (1.0f / dt), al = (car.car.angularVel() - m_pw) * (1.0f / dt);
+            // No car asleep pulls 20 g: it has been put somewhere else.
+            if (lengthSq(a) > sq(200.0f) || lengthSq(al) > sq(200.0f)) a = al = Vec3();
             m_pv = car.car.velocity();
             m_pw = car.car.angularVel();
             for (Item& it : m_items) if (it.state == PartState::Loose) swing(car, it, a, al, dt);
         }
     }
-    if (!m_pieces.empty()) watchPieces(car);
+    if (!m_pieces.empty()) {
+        watchPieces(car);
+        settlePieces(dt);
+    }
 }
 
 // ------------------------------------------------------------- saved games ---
@@ -1192,6 +1211,7 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         for (Beam& bm : s.beams) { bm.broken = (uint8_t)num(); bm.rest = num(); bm.yc = num(); bm.yt = num(); }
         s.beamsChanged();
         m_pieceShape.emplace_back();
+        m_pieceStill.push_back(0.0f);
         m_map.clear();
         for (int i = 0; i < n; ++i) m_map.push_back(i);
         takeShape(s, m_map, m_pieceShape.back());
