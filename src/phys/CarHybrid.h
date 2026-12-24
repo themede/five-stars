@@ -181,7 +181,7 @@ private:
     void wake();
     void sleepNow(float jump);
     bool approaching(float stepDt);
-    void applyForces();
+    void applyForces(const Vec3* tyreWas);
     Vec3 unheld() const;         // what the chassis alone would push the car with now, weight included
     void weigh();                // the chassis' mass and inertia from the nodes left
     void resetWheels();
