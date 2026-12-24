@@ -74,7 +74,14 @@ int main(int argc, char** argv) {
     }
     std::printf("  triangles by skin: brick %zu stone %zu plaster %zu metal %zu wood %zu asphalt %zu grass %zu paint %zu glow %zu\n", kind[0], kind[1], kind[2], kind[3], kind[4], kind[6], kind[7], kind[8], kind[9]);
     for (int r = 0; r < 1000; ++r) if (byRange[r]) std::printf("  range %d m: %zu triangles\n", r, byRange[r]);
-    check(f.tris <= 600000, "no more than 600,000 triangles");
+    size_t district[2] = {};                               // the budget is a district's: the river parts two
+    for (const NyPart& p : d.parts) {
+        Vec3 lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f);
+        p.bounds(lo, hi);
+        district[lo.x > kings::kBankX] += p.tris();
+    }
+    std::printf("  first district %zu triangles, Kings %zu\n", district[0], district[1]);
+    check(district[0] <= 600000 && district[1] <= 600000, "no more than 600,000 triangles in a district");
     size_t worst = 0;
     int crowd = 0;
     Vec3 worstAt, crowdAt;

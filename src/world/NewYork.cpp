@@ -71,7 +71,8 @@ namespace kings {
 bool wideStreet(int k) { return k == 3 || k == 7 || k == 9 || k == 13; }
 float avenueKerb(int a) { return a == kParkway ? 6.8f + 0.5f * kMall : a == 1 || a == kMarket ? 7.2f : 4.6f; }
 float avenueLine(int a) { return a == kParkway ? 18.0f : a == 1 || a == kMarket ? 12.0f : 9.0f; }
-float streetKerb(int k) { return wideStreet(k) ? 7.0f : 4.6f; }
+// 6.8, not 7: where a narrow avenue meets one, the crossing then clears the post with the names.
+float streetKerb(int k) { return wideStreet(k) ? 6.8f : 4.6f; }
 float streetLine(int k) { return wideStreet(k) ? 11.4f : 9.0f; }
 // The dock keeps two streets from the water and the first avenue from going through.
 bool  crossing(int a, int k) { return a > 0 || (k != 10 && k != 11); }
@@ -179,7 +180,7 @@ static void layKings(RoadNet& net, int rock, int nameBridge, int nameRamp, int n
     }
     for (int a = 0; a + 1 < kAvenues; ++a) {
         for (int k = 0; k < kStreets; ++k)
-            if (at[a][k] >= 0) street(at[a][k], at[a + 1][k], kings::wideStreet(k), nameSt[k], RoadClass::Street, 3.5f);
+            if (at[a][k] >= 0) street(at[a][k], at[a + 1][k], kings::wideStreet(k), nameSt[k], RoadClass::Street, .5f * kings::streetKerb(k));
         if (plaza[a] >= 0) street(plaza[a], plaza[a + 1], false, net.addName("Plaza Street"), RoadClass::Street, 3.5f);
     }
 

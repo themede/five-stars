@@ -343,6 +343,7 @@ void buildFarShore(NyDetail& out) {
     // Where the river bends out of sight, and the ridge past the west side.
     f.hills(Vec3(700, -1, 2230), Vec3(3300, -1, 2230), Vec3(0, 0, -1), 62, 170, 42);
     f.hills(Vec3(700, -1, -1960), Vec3(1900, -1, -1990), Vec3(0, 0, 1), 40, 150, 20);
+    f.rng = 0x31F482F4u;                                  // a stream of its own: the far bank may change, this ridge not
     f.hills(Vec3(-1640, -1, -1900), Vec3(-1640, -1, 1900), Vec3(1, 0, 0), 105, 150, 44);
     f.back = Vec3(0, 0, -1);
     f.relief = 2.4f;
