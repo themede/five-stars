@@ -21,6 +21,15 @@ const float kLost = 0.20f;
 // The nodes of a crushing nose change speed by several m/s inside an outer
 // step: how far a thing gets is what it moves at now, and a quarter more.
 const float kReach = 1.25f;
+// Slower than this into a sleeper is not arriving, it is lying there and
+// settling: a car goes to sleep with its nodes at up to this (CarHybrid).
+const float kWake = 0.10f;
+// In each other deeper than this when they first meet: one was cut out of the
+// other a moment ago (a wheel out of its arch), and that is no collision.
+const float kBorn = 0.015f;
+const int8_t kPassing = 2;         // for a side: overlapped from birth, not clear yet
+const int   kDisc = 15;
+const float kTyreRound = 0.05f;    // the shoulder
 
 // ------------------------------------------------------------- the solver --
 // One soft body as the solver sees it, for a sub step.
@@ -214,6 +223,32 @@ bool between(const Core& A, const Vec3& middle, const Core& B, Vec3& pa, Vec3& p
     return true;
 }
 
+Core discCore(const Vec3& c, const Vec3& axis, float radius, float halfWidth) {
+    Core k;
+    k.kind = Core::Cylinder;
+    k.c = c;
+    k.d = axis;
+    k.round = std::min(kTyreRound, 0.8f * halfWidth);
+    k.R = radius - k.round;
+    k.hw = halfWidth - k.round;
+    return k;
+}
+
+// A ball at p in a disc: how deep, and the way the disc has to go.
+bool ballInDisc(const Core& W, const Vec3& p, float r, Vec3& n, float& depth) {
+    const Vec3 d = nearestOn(W, p) - p;
+    const float l = length(d);
+    depth = W.round + r - l;
+    if (depth <= 0.0f) return false;
+    if (l > 1.0e-5f) { n = d * (1.0f / l); return true; }
+    // Inside the wheel: out by the tread.
+    const Vec3 e = W.c - p, rad = e - W.d * dot(e, W.d);
+    const float rl = length(rad);
+    n = rl > 1.0e-5f ? rad * (1.0f / rl) : Vec3(0.0f, 1.0f, 0.0f);
+    depth += W.R - rl;
+    return true;
+}
+
 // A static or rigid shape as a core, `o` taken off.
 Core coreOf(const StaticShape& s, const Vec3& o) {
     Core k;
@@ -233,6 +268,8 @@ Core coreOf(const RigidBody& b, const Vec3& o) {
     if (b.shape == RigidShapeKind::Box) {
         k.kind = Core::Block;
         k.box = boxPose(b.x - o, b.q, b.half);
+    } else if (b.shape == RigidShapeKind::Wheel) {
+        k = discCore(b.x - o, rotate(b.q, Vec3(1.0f, 0.0f, 0.0f)), b.radius, b.half.x);
     } else {
         const Vec3 e = b.shape == RigidShapeKind::Capsule ? rotate(b.q, Vec3(0.0f, b.half.y, 0.0f)) : Vec3();
         k.c = b.x - o - e;
@@ -245,7 +282,7 @@ Core coreOf(const RigidBody& b, const Vec3& o) {
 // The lines a shape can press into a triangle between its nodes: a post's
 // axis, a box's twelve edges, a triangle's three.
 int lineCount(StaticKind k) { return k == StaticKind::Capsule ? 1 : (k == StaticKind::Tri ? 3 : 12); }
-int lineCount(RigidShapeKind k) { return k == RigidShapeKind::Box ? 12 : 1; }
+int lineCount(RigidShapeKind k) { return k == RigidShapeKind::Box ? 12 : (k == RigidShapeKind::Wheel ? 0 : 1); }
 
 void boxLine(const BoxPose& b, int k, Vec3& p, Vec3& d) {
     const int a = k >> 2, u = (a + 1) % 3, w = (a + 2) % 3;     // along axis a, at a corner of the other two
@@ -361,6 +398,22 @@ int bite(const Vec3& p, const Vec3& d, float R, const Vec3* t, int8_t& side, Bit
     return 1;
 }
 
+// A disc on a triangle: where on the triangle, n from it into the disc, dist < 0.
+// `side` is the one the disc's middle was on when it was last clear.
+bool discOnTri(const Core& W, const Core& T, int8_t& side, Vec3& on, Vec3& n, float& dist) {
+    const Vec3 fn = cross(T.t[1] - T.t[0], T.t[2] - T.t[0]);
+    if (!side) side = signOf(dot(W.c - T.t[0], fn));
+    Vec3 pa;
+    if (between(W, W.c, T, pa, on, n, dist)) {
+        if (dist < 0.0f) return true;
+        side = signOf(dot(W.c - T.t[0], fn));
+        return false;
+    }
+    n = normalizeSafe(fn, Vec3(0.0f, 1.0f, 0.0f)) * (float)side;
+    dist = -(W.round + T.round);
+    return true;
+}
+
 // Two lines a + da s and b + db t where they pass each other: d from the
 // second to the first there, l its length, `now` which side that is. False if
 // they do so beyond an end of either (whatever touches there is a node's),
@@ -412,17 +465,9 @@ static inline bool touchable(const SoftBody& b, int i) {
     return !(f & NodeHub) || !hasTyre(b, i);
 }
 
-static const float kTyreRound = 0.05f;    // the shoulder
-
 static Core tyreCore(const SoftTyre& t, const Vec3& in, const Vec3& out) {
-    Core k;
-    k.kind = Core::Cylinder;
-    k.d = lengthSq(t.axis) > 0.25f ? t.axis : normalizeSafe(out - in, Vec3(1.0f, 0.0f, 0.0f));
-    k.c = out + t.offset;
-    k.round = std::min(kTyreRound, 0.8f * t.halfWidth);
-    k.R = t.radius - k.round;
-    k.hw = t.halfWidth - k.round;
-    return k;
+    const Vec3 axis = lengthSq(t.axis) > 0.25f ? t.axis : normalizeSafe(out - in, Vec3(1.0f, 0.0f, 0.0f));
+    return discCore(out + t.offset, axis, t.radius, t.halfWidth);
 }
 
 // The surface point of the tyre at pa on its core, as a grip.
@@ -492,6 +537,8 @@ SoftContacts::Pair* SoftContacts::find(SoftBody* a, SoftBody* b, int group, int&
     p.a = a;
     p.b = b;
     p.group = group;
+    p.born = true;
+    p.inside.clear();
     index = free;
     return &p;
 }
@@ -515,7 +562,7 @@ int SoftContacts::candidates(int pair) const {
 
 static bool near2(float dist, const Vec3& vrel, const Vec3& towards, float dt) {
     const float in = dot(vrel, towards);
-    return in > 0.05f && dist < kPad + in * dt * 2.0f;
+    return in > kWake && dist < kPad + in * dt * 2.0f;
 }
 
 bool SoftContacts::closing(const SoftBody& a, const SoftBody& b, float dt) {
@@ -559,7 +606,10 @@ bool SoftContacts::closing(const SoftBody& a, const SoftBody& b, float dt) {
                 K.round = kSkin;
                 Vec3 pa, pb, n;
                 float dist = 0.0f;
-                if (!between(W, W.c, K, pa, pb, n, dist)) return true;
+                if (!between(W, W.c, K, pa, pb, n, dist)) {
+                    if (lengthSq(N.v[(size_t)ty.out] - vt) > sq(kWake)) return true;
+                    continue;
+                }
                 if (near2(dist, N.v[(size_t)ty.out] - vt, -n, dt)) return true;
             }
         }
@@ -588,8 +638,11 @@ bool SoftContacts::closing(const SoftBody& a, const RigidSet& rs, int group, flo
             T.round = kSkin;
             Vec3 pa, pb, n;
             float dist = 0.0f;
-            if (!between(T, (p[0] + p[1] + p[2]) * (1.0f / 3.0f), K, pa, pb, n, dist)) return true;
             const Vec3 vt = (a.v[t.a] + a.v[t.b] + a.v[t.c]) * (1.0f / 3.0f);
+            if (!between(T, (p[0] + p[1] + p[2]) * (1.0f / 3.0f), K, pa, pb, n, dist)) {
+                if (lengthSq(vt - rb.v) > sq(kWake)) return true;
+                continue;
+            }
             if (near2(dist, vt - rb.pointVel(pb + o), -n, dt)) return true;
         }
         for (const SoftTyre& ty : a.tyres) {
@@ -597,7 +650,10 @@ bool SoftContacts::closing(const SoftBody& a, const RigidSet& rs, int group, flo
             const Core W = tyreCore(ty, a.x[(size_t)ty.in], a.x[(size_t)ty.out]);
             Vec3 pa, pb, n;
             float dist = 0.0f;
-            if (!between(W, W.c, K, pa, pb, n, dist)) return true;
+            if (!between(W, W.c, K, pa, pb, n, dist)) {
+                if (lengthSq(a.v[(size_t)ty.out] - rb.v) > sq(kWake)) return true;
+                continue;
+            }
             if (n.y < 1.0f - kClimb && near2(dist, a.v[(size_t)ty.out] - rb.pointVel(pb + o), -n, dt)) return true;
         }
         // Nodes with no skin on them (an engine block, a bare cube).
@@ -632,6 +688,41 @@ bool SoftContacts::tyreClosing(const SoftBody& b, const StaticWorld& world, cons
     return false;
 }
 
+// How deep a rigid body is in the skin or a node of a soft one.
+static float deepIn(const SoftBody& a, const Core& K, float r) {
+    const Vec3 c = K.kind == Core::Block ? K.box.c : (K.kind == Core::Cylinder ? K.c : 0.5f * (K.c + K.d));
+    float deep = 0.0f;
+    for (const SoftTri& t : a.tris) {
+        if (t.bits & TriGone) continue;
+        Core T;
+        T.kind = Core::Triangle;
+        T.t[0] = a.x[t.a]; T.t[1] = a.x[t.b]; T.t[2] = a.x[t.c];
+        T.round = kSkin;
+        if (lengthSq(closestOnTriangle(c, T.t[0], T.t[1], T.t[2]) - c) > sq(r + kSkin)) continue;
+        Vec3 pa, pb, n;
+        float dist = 0.0f;
+        if (!between(T, (T.t[0] + T.t[1] + T.t[2]) * (1.0f / 3.0f), K, pa, pb, n, dist)) return r;
+        deep = std::max(deep, -dist);
+    }
+    for (int i = 0; i < a.nodeCount(); ++i)
+        if (touchable(a, i)) deep = std::max(deep, a.radius[(size_t)i] + K.round - length(nearestOn(K, a.x[(size_t)i]) - a.x[(size_t)i]));
+    return deep;
+}
+
+bool SoftContacts::stillInside(Pair& P, const SoftBody& a, const RigidBody& rb, int bi) {
+    const auto it = std::find(P.inside.begin(), P.inside.end(), bi);
+    if (it == P.inside.end() && !P.born) return false;
+    const float deep = deepIn(a, coreOf(rb, a.origin), length(rb.half) + rb.radius);
+    if (it == P.inside.end()) {
+        if (deep <= kBorn) return false;
+        P.inside.push_back(bi);
+        return true;
+    }
+    if (deep > 0.0f) return true;
+    P.inside.erase(it);
+    return false;
+}
+
 // ----------------------------------------------------------- candidates ------
 void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
     Pair& P = *m_pairs[(size_t)index];
@@ -648,6 +739,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
             const RigidBody& rb = rs.body(bi);
             if (!rb.alive || !(rb.collideMask & a.layer) || !(a.collideMask & rb.layer)) continue;
             const Core K = coreOf(rb, o);
+            if (stillInside(P, a, rb, bi)) continue;
             const float size = length(rb.half) + rb.radius;
             const float turn = length(rb.w) * size * dt * kReach;
             // Everything as seen from the body, which stands still.
@@ -673,6 +765,15 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
                     P.bodyTri.push_back({ ((uint64_t)(uint32_t)bi << 20) | ((uint64_t)l << 16) | (uint64_t)ti, 0 });
                 }
             }
+            if (K.kind == Core::Cylinder)
+                for (size_t ti = 0; ti < a.tris.size(); ++ti) {
+                    const SoftTri& t = a.tris[ti];
+                    if (t.bits & TriGone) continue;
+                    const Vec3 &x0 = a.x[t.a], &x1 = a.x[t.b], &x2 = a.x[t.c];
+                    const Vec3 r(rb.radius + kSkin + std::max(reachOf(a.v[t.a]), std::max(reachOf(a.v[t.b]), reachOf(a.v[t.c]))));
+                    if (apart(minV(x0, minV(x1, x2)) - r, maxV(x0, maxV(x1, x2)) + r, c, c)) continue;
+                    P.bodyTri.push_back({ ((uint64_t)(uint32_t)bi << 20) | ((uint64_t)kDisc << 16) | (uint64_t)ti, 0 });
+                }
             for (size_t k = 0; k < a.tyres.size(); ++k) {
                 const SoftTyre& ty = a.tyres[k];
                 if (!tyreLive(a, ty)) continue;
@@ -681,6 +782,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
                     P.bodyTyre.push_back({ ((uint32_t)k << 24) | (uint32_t)bi, 0 });
             }
         }
+        P.born = false;
         std::sort(P.bodyTri.begin(), P.bodyTri.end(), [](const NearB& x, const NearB& y) { return x.key < y.key; });
         remember(P.bodyTri, P.bodyTriWas);
         return;
@@ -746,7 +848,8 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
                 nearestShares(p, q0, q1, q2, s);
                 const Vec3 d = p - (q0 * s[0] + q1 * s[1] + q2 * s[2]);
                 if (lengthSq(d) > sq(N.radius[i] + kPad + tr + length(nb[i].hi - nb[i].lo))) continue;
-                P.onTri[k].push_back({ ((uint32_t)ti << 16) | i, signOf(dot(d, cross(q1 - q0, q2 - q0))) });
+                const bool within = P.born && lengthSq(d) < sq(std::max(0.0f, N.radius[i] - kBorn));
+                P.onTri[k].push_back({ ((uint32_t)ti << 16) | i, within ? kPassing : signOf(dot(d, cross(q1 - q0, q2 - q0))) });
             }
         }
         remember(P.onTri[k], P.onTriWas);
@@ -812,10 +915,12 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
             segSeg(a0, a1, b0, b1, c1, c2);
             const float rb = length(0.5f * (P.b->v[eb.a] + P.b->v[eb.b]) - mean) * dt * kReach;
             if (lengthSq(c1 - c2) > sq(kSkin + kPad + ra + rb)) continue;
-            P.edge.push_back({ ((uint32_t)i << 16) | j, signOf(dot(cross(a1 - a0, b1 - b0), c1 - c2)) });
+            const bool within = P.born && lengthSq(c1 - c2) < sq(kSkin - kBorn);
+            P.edge.push_back({ ((uint32_t)i << 16) | j, within ? kPassing : signOf(dot(cross(a1 - a0, b1 - b0), c1 - c2)) });
         }
     }
     remember(P.edge, P.edgeWas);
+    P.born = false;
 }
 
 void SoftContacts::beginSkin(SoftBody& b, const StaticWorld& world, float dt) {
@@ -925,6 +1030,7 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
             a.m_contactJ += p.j;
             a.m_contactLoss += p.loss;
             ++a.m_contactCount;
+            ++a.m_touching;
         };
         auto bodyGrip = [&](RigidBody& rb, const Vec3& at) {
             Grip g;
@@ -939,7 +1045,14 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
             Vec3 on, n;
             float dist = 0.0f;
             if (K.kind == Core::Block) pointVsBox(p, K.box.c, rb.half, rb.q, on, n, dist);
-            else {
+            else if (K.kind == Core::Cylinder) {
+                Vec3 out;
+                float deep = 0.0f;
+                if (!ballInDisc(K, p, a.radius[c.node], out, deep)) continue;
+                n = -out;
+                dist = a.radius[c.node] - deep;
+                on = p;
+            } else {
                 const Vec3 q = nearestOn(K, p), d = p - q;
                 const float l = length(d);
                 n = l > 1.0e-6f ? d * (1.0f / l) : Vec3(0.0f, 1.0f, 0.0f);
@@ -955,6 +1068,18 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
             const SoftTri& t = a.tris[(size_t)(c.key & 0xFFFFu)];
             RigidBody& rb = rs.body(bi);
             coreFor(bi);
+            if (l == kDisc) {
+                Core T;
+                T.kind = Core::Triangle;
+                T.t[0] = va.at(t.a); T.t[1] = va.at(t.b); T.t[2] = va.at(t.c);
+                T.round = kSkin;
+                Vec3 pb, n;
+                float dist = 0.0f, s[3];
+                if (!discOnTri(K, T, c.side, pb, n, dist)) continue;
+                nearestShares(pb, T.t[0], T.t[1], T.t[2], s);
+                took(rb, press(triGrip(va, t, s), bodyGrip(rb, pb), -n, -dist, std::sqrt(a.friction * rb.friction), h));
+                continue;
+            }
             Vec3 p, d;
             lineOf(K, l, p, d);
             Bite bt[2];
@@ -1000,6 +1125,8 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
         y.m_contactLoss += 0.5f * p.loss;
         ++x.m_contactCount;
         ++y.m_contactCount;
+        ++x.m_touching;
+        ++y.m_touching;
     };
 
     for (int k = 0; k < 2; ++k) {
@@ -1014,6 +1141,12 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
             const float nn = lengthSq(n), R = N.radius[(size_t)i];
             const float up = dot(p - q0, n);
             if (nn < 1.0e-14f) continue;
+            if (c.side == kPassing) {
+                float s[3];
+                nearestShares(p, q0, q1, q2, s);
+                if (lengthSq(p - (q0 * s[0] + q1 * s[1] + q2 * s[2])) > R * R) c.side = signOf(up);
+                continue;
+            }
             if (c.side * up > 0.0f && up * up > R * R * nn) continue;       // clear of it, on its own side
             const float inv = 1.0f / std::sqrt(nn), sd = up * inv;
             float s[3];
@@ -1048,6 +1181,7 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
         Vec3 d;
         int8_t now = 0;
         if (!cross2(a0, a1 - a0, b0, b1 - b0, s, t, d, l, now)) { if (now) c.side = now; continue; }
+        if (c.side == kPassing) { if (l >= kSkin) c.side = now; continue; }
         const float dist = now == c.side ? l : -l;
         if (dist >= kSkin) continue;
         if (dist < -kLost) { c.side = now; continue; }
@@ -1066,19 +1200,9 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
             const int i = (int)(c.key & 0xFFFFu);
             const Vec3 in = vn.at(ty.in), out = vn.at(ty.out), p = vt.at(i) + o;
             const Core W = tyreCore(ty, in, out);
-            const Vec3 q = nearestOn(W, p), d = q - p;
-            const float l = length(d);
             Vec3 n;
-            float depth = W.round + T.radius[(size_t)i] - l;
-            if (depth <= 0.0f) continue;
-            if (l > 1.0e-5f) n = d * (1.0f / l);
-            else {
-                // Inside the wheel: out by the tread.
-                const Vec3 e = W.c - p, rad = e - W.d * dot(e, W.d);
-                const float rl = length(rad);
-                n = rl > 1.0e-5f ? rad * (1.0f / rl) : Vec3(0.0f, 1.0f, 0.0f);
-                depth += W.R - rl;
-            }
+            float depth = 0.0f;
+            if (!ballInDisc(W, p, T.radius[(size_t)i], n, depth)) continue;
             const bool tread = std::fabs(dot(n, W.d)) < 0.7f;
             took(k, press(tyreGrip(vn, ty, in, out, p), nodeGrip(vt, i), n, depth, mu, h, tread ? &W.d : nullptr));
         }
@@ -1091,17 +1215,9 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
             K.kind = Core::Triangle;
             K.t[0] = vt.at(t.a) + o; K.t[1] = vt.at(t.b) + o; K.t[2] = vt.at(t.c) + o;
             K.round = kSkin;
-            const Vec3 fn = cross(K.t[1] - K.t[0], K.t[2] - K.t[0]);
-            if (!c.side) c.side = signOf(dot(W.c - K.t[0], fn));
-            Vec3 pa, pb, n;
-            float dist = 0.0f;
-            if (between(W, W.c, K, pa, pb, n, dist)) {
-                if (dist >= 0.0f) { c.side = signOf(dot(W.c - K.t[0], fn)); continue; }
-            } else {
-                n = normalizeSafe(fn, Vec3(0.0f, 1.0f, 0.0f)) * (float)c.side;
-                dist = -(W.round + K.round);
-            }
-            float s[3];
+            Vec3 pb, n;
+            float dist = 0.0f, s[3];
+            if (!discOnTri(W, K, c.side, pb, n, dist)) continue;
             nearestShares(pb, K.t[0], K.t[1], K.t[2], s);
             const bool tread = std::fabs(dot(n, W.d)) < 0.7f;
             took(k, press(tyreGrip(vn, ty, in, out, pb), triGrip(vt, t, s), n, -dist, mu, h, tread ? &W.d : nullptr));

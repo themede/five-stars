@@ -240,6 +240,7 @@ public:
     float maxSpeed() const;
     void  bounds(Vec3& lo, Vec3& hi) const { lo = m_lo + origin; hi = m_hi + origin; }   // world space
     int   contactCount() const { return m_contactCount; }
+    int   touching() const { return m_touching; }
     Vec3  contactImpulse() const { return m_contactJ; }   // last outer step, N s
 
     // ---- state, public so the car and the renderer can read it -------------
@@ -284,6 +285,9 @@ public:
     // Which rigid bodies it meets: both must agree (RigidBody::layer, collideMask).
     uint32_t layer = 1u, collideMask = 0xFFFFFFFFu;
     bool  canSleep = true;
+    // With canSleep off its owner says when. This is how: it may, together with
+    // whatever lies against it. One of two alone would be woken by the other.
+    bool  restful = false;
     bool  collideWorld = true;
 
 private:
@@ -330,6 +334,7 @@ private:
     float m_still = 0.0f;
     int   m_brokenTotal = 0;
     int   m_contactCount = 0;
+    int   m_touching = 0;             // of those, with other bodies (SoftContacts)
     Vec3  m_contactJ;
     bool  m_awake = true;
 };

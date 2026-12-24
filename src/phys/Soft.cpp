@@ -364,7 +364,7 @@ float SoftBody::maxSpeed() const {
 
 // ------------------------------------------------------------- stepping ----
 void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
-    m_contactCount = 0;
+    m_contactCount = m_touching = 0;
     m_contactJ = Vec3();
     if (x.empty()) return;
     recentre();
@@ -498,7 +498,8 @@ void SoftBody::solveBeams(float h) {
             }
         }
         force[k] = F;
-        if (hb.kap > 0.0f) {
+        // A strap that hangs slack and a stop nothing has reached do nothing.
+        if (hb.kap > 0.0f && (C != 0.0f || (hb.kind != kLimit && hb.kind != kSupport))) {
             // Travel along the beam this sub step, after the fix: its length
             // now (L + (wa+wb) dl) less its length at the start of the sub
             // step measured along today's direction, which is L less the
@@ -594,7 +595,7 @@ float SoftBody::endStep(float stepDt) {
     for (auto& f : m_force) f = Vec3();
     if (!m_awake) return m_still;
     for (size_t k = 0; k < m_hot.size(); ++k) beams[m_hot[k].index].force = m_hotForce[k];
-    m_still = canSleep && maxSpeed() < sleepSpeed ? m_still + stepDt : 0.0f;
+    m_still = (canSleep ? maxSpeed() < sleepSpeed : restful) ? m_still + stepDt : 0.0f;
     return m_still;
 }
 

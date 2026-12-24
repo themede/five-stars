@@ -600,7 +600,11 @@ void CarHybrid::afterStep(float dt) {
         // cut out of the lattice (CarParts) such a car stays awake.
         if (allowSleep && !lost && internal < calmSpeed && (!touching || still)) m_calm += dt;
         else m_calm = 0.0f;
-        if (m_calm >= sleepAfter) sleepNow(internal);
+        // What lies against it and it go to sleep in the same step (the
+        // world's islands see to that), or the first would be woken at once.
+        const bool ready = m_calm >= sleepAfter;
+        body.restful = ready && body.touching() > 0;
+        if (!body.awake() || (ready && !body.restful)) sleepNow(internal);
     }
     if (!m_awake) {
         m_c = car.position();

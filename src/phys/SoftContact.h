@@ -27,6 +27,10 @@
 //  keeps to it until it is clear again, or has gone round a free edge.
 //  Nothing here needs to know which way a triangle is wound.
 //
+//  Two bodies that are in each other when they first meet did not collide: one
+//  has just been cut out of the other. What overlaps then passes until it has
+//  been clear once.
+//
 //  Who meets whom is PhysWorld's business: it asks closing() before it wakes a
 //  sleeper, and keeps a pair for every two things near each other. Pairs live
 //  as long as the two stay near, one island works on one pair, and a warmed-up
@@ -78,7 +82,7 @@ public:
 
 private:
     struct Near  { uint32_t key; int8_t side; };        // two indices, high and low half
-    struct NearB { uint64_t key; int8_t side; };        // ... of a body, a side of it, a triangle
+    struct NearB { uint64_t key; int8_t side; };        // ... of a body, a side of it (kDisc: a wheel), a triangle
     struct NodeBody { int body; uint16_t node; };
     struct Box { Vec3 lo, hi; };
     struct Pair {
@@ -86,6 +90,8 @@ private:
         SoftBody* b = nullptr;                          // null: against a rigid group
         int  group = -1;
         bool asked = false;
+        bool born = false;                              // made this step
+        std::vector<int> inside;                        // rigid bodies that began in a's skin and are not out yet
         std::vector<Near> onTri[2], onTriWas;           // [0]: a's nodes on b's triangles
         std::vector<Near> edge, edgeWas;                // a's edges across b's
         std::vector<Near> tyreNode[2], tyreTri[2], tyreTyre;   // [0]: a's tyres
@@ -96,6 +102,9 @@ private:
         std::vector<uint16_t> nodes, tris, edgesA, edgesB;
     };
     Pair* find(SoftBody* a, SoftBody* b, int group, int& index);
+    // A wheel set free starts inside the arch it was in, and passes through
+    // the car until it is out of it.
+    static bool stillInside(Pair& P, const SoftBody& a, const RigidBody& rb, int bi);
 
     std::vector<std::unique_ptr<Pair>> m_pairs;
 };
