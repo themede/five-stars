@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <set>
 #include <vector>
 #include "phys_car.h"
 #include "../src/phys/CarParts.h"
@@ -50,6 +51,41 @@ inline Pierced pierced(const SoftBody& a, const SoftBody& b) {
     Pierced r;
     pierceOne(a, b, false, r);
     pierceOne(b, a, false, r);
+    return r;
+}
+
+// A body's own parts through each other: places where an edge of one group has
+// gone through a triangle of another, one of the two a panel, that it was not
+// built through. `was`: those it was built through, filled when `learn`.
+inline Pierced piercedSelf(const SoftBody& b, std::set<uint32_t>& was, bool learn) {
+    Pierced r;
+    for (size_t ti = 0; ti < b.tris.size(); ++ti) {
+        const SoftTri& t = b.tris[ti];
+        if (t.bits & TriGone) continue;
+        const Vec3 v[3] = { b.x[t.a], b.x[t.b], b.x[t.c] };
+        const Vec3 n = cross(v[1] - v[0], v[2] - v[0]);
+        const float nl = length(n);
+        if (nl < 1.0e-8f) continue;
+        for (size_t ei = 0; ei < b.edges.size(); ++ei) {
+            const SoftEdge& e = b.edges[ei];
+            const int g = b.ngroup[e.a];
+            if (g == t.group || !(b.panels[(size_t)g] || b.panels[(size_t)t.group]) || b.gone(e.a) || b.gone(e.b)) continue;
+            if (e.a == t.a || e.a == t.b || e.a == t.c || e.b == t.a || e.b == t.b || e.b == t.c) continue;
+            const Vec3 p = b.x[e.a], q = b.x[e.b];
+            const float hp = dot(p - v[0], n) / nl, hq = dot(q - v[0], n) / nl;
+            if (hp * hq >= 0.0f) continue;
+            const Vec3 x = lerp(p, q, hp / (hp - hq));
+            float in = std::min(std::fabs(hp), std::fabs(hq));
+            for (int k = 0; k < 3; ++k) {
+                const Vec3 s = v[(k + 1) % 3] - v[k];
+                in = std::min(in, dot(x - v[k], cross(n, s)) / (nl * std::max(length(s), 1.0e-6f)));
+            }
+            if (in <= 0.0f) continue;
+            const uint32_t key = ((uint32_t)ti << 16) | (uint32_t)ei;
+            if (learn) was.insert(key);
+            else if (!was.count(key)) { ++r.count; if (in > r.deepest) { r.deepest = in; r.at = x + b.origin; } }
+        }
+    }
     return r;
 }
 

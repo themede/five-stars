@@ -1197,6 +1197,28 @@ static void solveNodes(List& list, const SoftBody& N, const SoftBody& T, const V
     }
 }
 
+// Edges of a across edges of b; off: b's frame in a's.
+template <class List, class Took>
+static void solveEdges(List& list, const SoftBody& a, const SoftBody& b, const View& va, const View& vb, const Vec3& off, float mu, float h, bool own, Took took) {
+    for (auto& c : list) {
+        const SoftEdge &ea = a.edges[c.key >> 16], &eb = b.edges[c.key & 0xFFFFu];
+        const Vec3 a0 = va.at(ea.a), a1 = va.at(ea.b), b0 = vb.at(eb.a) + off, b1 = vb.at(eb.b) + off;
+        float s = 0.0f, t = 0.0f, l = 0.0f;
+        Vec3 d;
+        int8_t now = 0;
+        if (!cross2(a0, a1 - a0, b0, b1 - b0, s, t, d, l, now)) { if (now || c.side != kPassing) c.side = now; continue; }
+        if (c.side == 0) c.side = now;
+        if (c.side == kPassing) { if (l >= kSkin) { c.side = now; c.thin = 0; } continue; }
+        const float dist = now == c.side ? l : -l, R = kSkin - kThin * (float)c.thin;
+        if (dist >= R) { c.thin = std::min(c.thin, thinFor(kSkin - dist)); continue; }
+        if (dist < -kLost) { c.side = now; continue; }
+        Grip ga, gb;
+        ga.s = &va; ga.n = 2; ga.id[0] = ea.a; ga.id[1] = ea.b; ga.b[0] = 1.0f - s; ga.b[1] = s;
+        gb.s = &vb; gb.n = 2; gb.id[0] = eb.a; gb.id[1] = eb.b; gb.b[0] = 1.0f - t; gb.b[1] = t;
+        took(press(ga, gb, d * ((now == c.side ? 1.0f : -1.0f) / l), own ? kOwnEase * (R - dist) : R - dist, mu, h), (int)a.ngroup[ea.a], (int)b.ngroup[eb.a]);
+    }
+}
+
 void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
     Pair& P = *m_pairs[(size_t)index];
     SoftBody& a = *P.a;
@@ -1322,23 +1344,7 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
         solveNodes(P.onTri[k], N, T, vn, vt, o, mu, h, false, [&](const Pressed& p, int, int) { took(k, p); });
     }
 
-    for (Near& c : P.edge) {
-        const SoftEdge &ea = a.edges[c.key >> 16], &eb = b.edges[c.key & 0xFFFFu];
-        const Vec3 a0 = va.at(ea.a), a1 = va.at(ea.b), b0 = vb.at(eb.a) + off, b1 = vb.at(eb.b) + off;
-        float s = 0.0f, t = 0.0f, l = 0.0f;
-        Vec3 d;
-        int8_t now = 0;
-        if (!cross2(a0, a1 - a0, b0, b1 - b0, s, t, d, l, now)) { if (now || c.side != kPassing) c.side = now; continue; }
-        if (c.side == 0) c.side = now;
-        if (c.side == kPassing) { if (l >= kSkin) { c.side = now; c.thin = 0; } continue; }
-        const float dist = now == c.side ? l : -l, R = kSkin - kThin * (float)c.thin;
-        if (dist >= R) { c.thin = std::min(c.thin, thinFor(kSkin - dist)); continue; }
-        if (dist < -kLost) { c.side = now; continue; }
-        Grip ga, gb;
-        ga.s = &va; ga.n = 2; ga.id[0] = ea.a; ga.id[1] = ea.b; ga.b[0] = 1.0f - s; ga.b[1] = s;
-        gb.s = &vb; gb.n = 2; gb.id[0] = eb.a; gb.id[1] = eb.b; gb.b[0] = 1.0f - t; gb.b[1] = t;
-        took(0, press(ga, gb, d * ((now == c.side ? 1.0f : -1.0f) / l), R - dist, mu, h));
-    }
+    solveEdges(P.edge, a, b, va, vb, off, mu, h, false, [&](const Pressed& p, int, int) { took(0, p); });
 
     for (int k = 0; k < 2; ++k) {
         const SoftBody &N = *B[k], &T = *B[1 - k];
@@ -1406,8 +1412,6 @@ void SoftContacts::beginSelf(SoftBody& b, float dt) {
     Pair& P = *m_pairs[(size_t)b.m_selfPair];
     if (b.m_joined.empty()) b.prepare(b.m_preparedH);
     std::vector<Near>& list = P.onTri[0];
-    list.swap(P.onTriWas);
-    list.clear();
     const Drift whole(b);
     auto panel = [&](int g) { return b.panels[(size_t)g] != 0; };
     // A door jammed against the wing beside it, on a hinge that springs, is a
@@ -1430,6 +1434,19 @@ void SoftContacts::beginSelf(SoftBody& b, float dt) {
         b.m_contactLoss += before - b.kineticEnergy();
     }
     std::fill(P.rubs.begin(), P.rubs.end(), (uint8_t)0);
+    // Its parts move against each other at a few m/s, not at fifty: what is near
+    // is looked for every other step, two steps ahead.
+    P.fresh = !P.fresh;
+    if (!P.fresh) {
+        // What was cut out of it since is no longer there.
+        auto drop = [](std::vector<Near>& l, auto gone) { l.erase(std::remove_if(l.begin(), l.end(), gone), l.end()); };
+        drop(list, [&](const Near& c) { return b.gone((int)(c.key & 0xFFFFu)) || (b.tris[c.key >> 16].bits & TriGone); });
+        drop(P.edge, [&](const Near& c) { return b.gone(b.edges[c.key >> 16].a) || b.gone(b.edges[c.key & 0xFFFFu].a); });
+        return;
+    }
+    dt *= 2.0f;
+    list.swap(P.onTriWas);
+    list.clear();
     // Each panel's bounds: a car has a dozen, and little of it is near any.
     std::vector<Box>& near = P.triBox[1];
     near.assign(b.panels.size(), Box{ Vec3(1.0e30f), Vec3(-1.0e30f) });
@@ -1471,8 +1488,14 @@ void SoftContacts::beginSelf(SoftBody& b, float dt) {
     // nodes, and its nodes against the triangles that are no panel's.
     P.nodes.clear();
     P.edgesB.clear();
-    for (size_t i = 0; i < b.x.size(); ++i)
-        if (!(b.flags[i] & (NodeHub | NodeNoWorld)) && touchable(b, (int)i)) (panel(b.ngroup[i]) ? P.edgesB : P.nodes).push_back((uint16_t)i);
+    for (size_t i = 0; i < b.x.size(); ++i) {
+        if ((b.flags[i] & (NodeHub | NodeNoWorld)) || !touchable(b, (int)i)) continue;
+        const int own = b.ngroup[i];
+        if (panel(own)) { P.edgesB.push_back((uint16_t)i); continue; }
+        bool close = false;
+        for (size_t g = 0; g < near.size() && !close; ++g) close = b.panels[g] && !apart(near[g].lo, near[g].hi, at[i].lo, at[i].hi);
+        if (close) P.nodes.push_back((uint16_t)i);
+    }
     for (size_t ti = 0; ti < b.tris.size(); ++ti) {
         const SoftTri& t = b.tris[ti];
         if ((t.bits & TriGone) || ((b.flags[t.a] | b.flags[t.b] | b.flags[t.c]) & NodeGone)) continue;
@@ -1484,6 +1507,49 @@ void SoftContacts::beginSelf(SoftBody& b, float dt) {
         if (close) for (uint16_t i : P.edgesB) if (b.ngroup[i] != t.group) look(ti, tlo, thi, i);
     }
     remember(list, P.onTriWas);
+
+    // Rim against rim: a bonnet folding down past a wing goes by between the
+    // nodes of both. Each pair once, by the panel's own free edges and creases.
+    P.edge.swap(P.edgeWas);
+    P.edge.clear();
+    P.edgesB.clear();
+    P.edgeBoxB.clear();
+    P.flatB.clear();
+    for (size_t j = 0; j < b.edges.size(); ++j) {
+        const SoftEdge& e = b.edges[j];
+        if ((e.beam >= 0 && b.beams[(size_t)e.beam].broken) || ((b.flags[e.a] | b.flags[e.b]) & (NodeGone | NodeHub | NodeNoWorld))) continue;
+        const Box box{ minV(at[e.a].lo, at[e.b].lo), maxV(at[e.a].hi, at[e.b].hi) };
+        const bool mine = panel(b.ngroup[e.a]);
+        bool close = mine;
+        for (size_t g = 0; g < near.size() && !close; ++g) close = b.panels[g] && !apart(near[g].lo, near[g].hi, box.lo, box.hi);
+        if (!close || flat(b, e)) continue;
+        P.edgesB.push_back((uint16_t)j);
+        P.edgeBoxB.push_back(box);
+        P.flatB.push_back(mine);
+    }
+    for (size_t m = 0; m < P.edgesB.size(); ++m) {
+        if (!P.flatB[m]) continue;
+        const SoftEdge& ea = b.edges[P.edgesB[m]];
+        const Vec3 &a0 = b.x[ea.a], &a1 = b.x[ea.b], av = 0.5f * (b.v[ea.a] + b.v[ea.b]);
+        for (size_t n = 0; n < P.edgesB.size(); ++n) {
+            if (P.flatB[n] && n <= m) continue;
+            if (apart(P.edgeBoxB[m].lo, P.edgeBoxB[m].hi, P.edgeBoxB[n].lo, P.edgeBoxB[n].hi)) continue;
+            const SoftEdge& eb = b.edges[P.edgesB[n]];
+            if (b.ngroup[ea.a] == b.ngroup[eb.a]) continue;
+            if (ea.a == eb.a || ea.a == eb.b || ea.b == eb.a || ea.b == eb.b) continue;
+            if (b.joined(ea.a, eb.a) || b.joined(ea.a, eb.b) || b.joined(ea.b, eb.a) || b.joined(ea.b, eb.b)) continue;
+            const Vec3 &b0 = b.x[eb.a], &b1 = b.x[eb.b];
+            Vec3 c1, c2;
+            segSeg(a0, a1, b0, b1, c1, c2);
+            if (lengthSq(c1 - c2) > sq(kSkin + kPad + length(av - 0.5f * (b.v[eb.a] + b.v[eb.b])) * dt * kReach)) continue;
+            int8_t side = signOf(dot(cross(a1 - a0, b1 - b0), c1 - c2));
+            const uint8_t thin = P.born ? thinFor(kSkin - length(c1 - c2)) : (uint8_t)0;
+            segSeg(b.built[ea.a], b.built[ea.b], b.built[eb.a], b.built[eb.b], c1, c2);
+            if (lengthSq(c1 - c2) < sq(kSkin)) side = kPassing;
+            P.edge.push_back({ ((uint32_t)P.edgesB[m] << 16) | P.edgesB[n], side, thin });
+        }
+    }
+    remember(P.edge, P.edgeWas);
     P.born = false;
 }
 
@@ -1491,12 +1557,14 @@ void SoftContacts::solveSelf(SoftBody& b, float h) {
     if (b.m_selfPair < 0) return;
     Pair& P = *m_pairs[(size_t)b.m_selfPair];
     const View v = viewOf(b.xp, b.m_dx, b);
-    solveNodes(P.onTri[0], b, b, v, v, Vec3(), b.friction, h, true, [&](const Pressed& p, int ga, int gt) {
+    auto took = [&](const Pressed& p, int ga, int gt) {
         if (p.by <= 0.0f) return;
         b.m_contactLoss += p.loss;
         ++b.m_selfTouching;
         for (int g : { ga, gt }) if (b.panels[(size_t)g]) P.rubs[(size_t)g] = 1;
-    });
+    };
+    solveNodes(P.onTri[0], b, b, v, v, Vec3(), b.friction, h, true, took);
+    solveEdges(P.edge, b, b, v, v, Vec3(), b.friction, h, true, took);
 }
 
 void SoftContacts::solveSkin(SoftBody& b, const StaticWorld& world, float h) {

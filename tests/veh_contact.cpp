@@ -399,6 +399,35 @@ static void tyres() {
         check(k.up ? past > 0.0f : past < 0.0f, what, past);
         if (k.up) check(load > 1.3f * 0.3f * a.car.spec.mass * 9.81f, "     and the blow is felt in the wheel, kN (over 1.3 of its share)", load / 1000.0f);
     }
+    // A hub the kerb has stopped is caught up by a car sixty times its weight, on
+    // springs: at most that throws it to twice the car's speed, as a bat does a
+    // ball. A wheel left at 53 m/s here once, over three times.
+    for (const char* n : { "hatch", "sports", "van", "box_truck" }) {
+        float most = 0.0f, at = 0.0f;
+        int lost = 0;
+        for (float kmh : { 40.0f, 60.0f, 80.0f }) for (float x : { 0.0f, 20.0f }) {     // both sides, one side
+            Pileup s;
+            s.world.addBox(Vec3(x, -0.125f, 18), Vec3(20, 0.375f, 10));
+            s.go();
+            CarHybrid& a = s.add(n, Vec3(), 0.0f, kmh);
+            for (int i = 0; i < 480; ++i) {
+                s.step();
+                for (int w = 0; w < a.lat.wheels && a.latticeAwake(); ++w) {
+                    const int hub = a.lat.hubOut[w];
+                    if (hub < 0 || a.body.gone(hub)) continue;
+                    const float v = length(a.body.v[(size_t)hub]) * 3.6f / kmh;
+                    if (v > most) { most = v; at = kmh; }
+                }
+                for (int p = 0; p < (int)a.def.parts.size(); ++p)
+                    if (const SoftBody* b = s.parts[0]->piece(p)) most = std::max(most, b->maxSpeed() * 3.6f / kmh);
+            }
+            for (int w = 0; w < a.lat.wheels; ++w) lost += a.wheel(w).lost;
+        }
+        char what[96];
+        std::snprintf(what, sizeof(what), "%s into a 25 cm kerb at 40-80: no wheel thrown (under 2 of its speed)", n);
+        check(most < 2.0f, what, most);
+        if (lost || most >= 2.0f) std::printf("        worst at %.0f km/h, wheels lost %d\n", at, lost);
+    }
 }
 
 // -------------------------------------------------------------- loose things --
@@ -462,6 +491,71 @@ static void loose() {
 }
 
 // ------------------------------------------------------- waking and sleeping --
+// A crumpled car's own parts against each other, and what comes off a car
+// against it.
+static void ownParts() {
+    std::printf("[a car's own parts: bonnet and engine, bumper and rails, doors and wings]\n");
+    int places = 0, awake = 0;
+    float deepest = 0.0f;
+    for (const char* n : { "hatch", "sports", "van", "muscle", "ev", "suv", "pickup", "box_truck", "bus" }) {
+        const VehicleDef d = vehicleDef(n);
+        Pileup s;
+        s.world.addBox(Vec3(0, 1.5f, d.zFront + 1.9f), Vec3(5, 1.5f, 0.5f));
+        s.go();
+        CarHybrid& a = s.add(n, Vec3(), 0.0f, 60.0f);
+        std::set<uint32_t> built;
+        piercedSelf(a.body, built, true);
+        float slept = -1.0f;
+        Pierced p;
+        for (int i = 0; i < 240 * 6 && slept < 0.0f; ++i) {
+            a.input.brake = i > 200 ? 1.0f : 0.0f;
+            s.step();
+            if (i == 200) p = piercedSelf(a.body, built, false);
+            if (i > 240 && !a.latticeAwake()) slept = s.t;
+        }
+        std::printf("        %-9s through itself in %2d places, deepest %.3f m, asleep at %.1f s\n", n, p.count, p.deepest, slept);
+        places += p.count;
+        awake += slept < 0.0f;
+        deepest = std::max(deepest, p.deepest);
+    }
+    // 260 places and 11 cm over twelve such crashes with nothing between them.
+    check(deepest < 0.06f, "none through another by more than two skins (6 cm), m", deepest);
+    check(places < 60, "... nor in many places at all (under 60 over nine vehicles)", places);
+    check(awake == 0, "and every wreck sleeps within 6 s, those that do not", awake);
+
+    std::printf("[torn off at 30 km/h: it leaves the car, is not thrown, and lies still]\n");
+    struct Off { const char *car, *part; };
+    for (const Off& o : { Off{ "box_truck", "box" }, Off{ "tipper", "bed" }, Off{ "pickup", "bed" }, Off{ "hatch", "hood" }, Off{ "hatch", "engine" }, Off{ "van", "bumper_f" } }) {
+        Pileup s;
+        s.go();
+        CarHybrid& a = s.add(o.car, Vec3(), 0.0f, 30.0f);
+        a.wakeNow();
+        s.step();
+        const int part = a.def.part(o.part);
+        const float bent = a.body.plasticWork();
+        s.parts[0]->tearOff(part);
+        float up = -1.0f, high = 0.0f, slept = -1.0f;
+        for (int i = 0; i < 240 * 12 && slept < 0.0f; ++i) {
+            a.input.brake = i > 240 ? 1.0f : 0.0f;
+            s.step();
+            const SoftBody* b = s.parts[0]->piece(part);
+            if (!b) continue;
+            Vec3 c;
+            float m = 0.0f;
+            for (int k = 0; k < b->nodeCount(); ++k) { c += b->pos(k) * b->nmass[(size_t)k]; m += b->nmass[(size_t)k]; }
+            if (up < 0.0f) up = c.y / m;
+            high = std::max(high, c.y / m);
+            if (!b->awake()) slept = s.t;
+        }
+        const SoftBody* b = s.parts[0]->piece(part);
+        char what[96];
+        std::snprintf(what, sizeof(what), "%s: its %s rises no more than 10 cm, m", o.car, o.part);
+        check(b && high - up < 0.10f, what, high - up);
+        check(slept > 0.0f, "     and sleeps (within 12 s), s", slept);
+        check(a.body.plasticWork() - bent < 100.0f, "     bending nothing on the way (under 100 J), J", a.body.plasticWork() - bent);
+    }
+}
+
 static void waking() {
     std::printf("[a parked car asleep]\n");
     struct Case { const char* what; float x, kmh; bool wakes; };
@@ -561,6 +655,7 @@ int main() {
     posts();
     tyres();
     loose();
+    ownParts();
     waking();
     threads();
     cost();
