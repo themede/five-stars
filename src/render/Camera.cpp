@@ -94,7 +94,7 @@ void ThirdPersonCamera::placeArm(float dt) {
     const float tight = m_trace && !m_orbitLocked ? saturate((1.9f - m_occlude) / 1.0f) * (1.0f - m_ads) : 0.0f;
     m_tight = damp(m_tight, tight, 6.0f, dt);
     Vec3 focus = middle;
-    if (m_tight > 0.01f) {
+    if (m_trace && m_tight > 0.01f) {
         const auto room = [&](float side) {
             float t = 0.75f;
             const Vec3 to = middle + m_right * (side * 0.75f) + Vec3(0, 0.22f, 0);
