@@ -78,6 +78,7 @@ public:
     int   maxStepsPerFrame = 6;
     float broadCell = 2.0f;     // m, the pair grid
 
+    SoftContacts& skins() { return m_skins; }
     const PhysStats& stats() const { return m_stats; }
     JobPool& jobs() { return m_jobs; }
     const StaticWorld& statics() const { return *m_static; }

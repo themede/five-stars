@@ -354,7 +354,7 @@ void CarHybrid::repair() {
 }
 
 namespace {
-const float kSaveTag = 7302.0f;   // this layout; a new one gets a new number
+const float kSaveTag = 7303.0f;   // this layout; a new one gets a new number
 }
 
 void CarHybrid::save(std::vector<float>& out) const {

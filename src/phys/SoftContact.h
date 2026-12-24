@@ -74,6 +74,13 @@ public:
     void solvePair(int pair, RigidSet& rs, float h);
     static void solveSkin(SoftBody& b, const StaticWorld& world, float h);
 
+    // What a pair remembers and nothing else tells: what overlapped when the two
+    // came apart. A saved game without it finds a door still in its opening and
+    // takes that for a birth. load() returns where it stopped reading, null if
+    // that is not such a record.
+    void save(const SoftBody* a, const SoftBody* b, std::vector<float>& out) const;
+    const float* load(SoftBody* a, SoftBody* b, const float* in, const float* end);
+
     // How many candidates a pair carries (tests, the cost).
     int  candidates(int pair) const;
     int  pairCount() const { return (int)m_pairs.size(); }

@@ -609,6 +609,39 @@ int SoftContacts::pairOf(SoftBody* a, int group) {
     return i;
 }
 
+void SoftContacts::save(const SoftBody* a, const SoftBody* b, std::vector<float>& out) const {
+    const Pair* p = nullptr;
+    for (const auto& q : m_pairs) if (q->a == a && q->b == b && a && b) p = q.get();
+    out.push_back(p && !p->born ? 1.0f : 0.0f);
+    if (!p || p->born) return;
+    for (const std::vector<Near>* l : { &p->onTri[0], &p->onTri[1], &p->edge, &p->tyreNode[0], &p->tyreNode[1], &p->tyreTri[0], &p->tyreTri[1] }) {
+        const size_t at = out.size();
+        out.push_back(0.0f);
+        for (const Near& c : *l) {
+            if (!c.side) continue;
+            for (float f : { (float)(c.key >> 16), (float)(c.key & 0xFFFFu), (float)c.side, (float)c.thin }) out.push_back(f);
+            out[at] += 1.0f;
+        }
+    }
+}
+
+const float* SoftContacts::load(SoftBody* a, SoftBody* b, const float* in, const float* end) {
+    if (in >= end) return nullptr;
+    if (*in++ == 0.0f) return in;
+    int i = 0;
+    Pair& p = *find(a, b, -1, i);
+    p.born = false;
+    for (std::vector<Near>* l : { &p.onTri[0], &p.onTri[1], &p.edge, &p.tyreNode[0], &p.tyreNode[1], &p.tyreTri[0], &p.tyreTri[1] }) {
+        l->clear();
+        if (in >= end) return nullptr;
+        const int n = (int)*in++;
+        if (n < 0 || end - in < (ptrdiff_t)n * 4) return nullptr;
+        for (int k = 0; k < n; ++k, in += 4)
+            l->push_back({ ((uint32_t)in[0] << 16) | (uint32_t)in[1], (int8_t)in[2], (uint8_t)in[3] });
+    }
+    return in;
+}
+
 int SoftContacts::candidates(int pair) const {
     const Pair& p = *m_pairs[(size_t)pair];
     return (int)(p.onTri[0].size() + p.onTri[1].size() + p.edge.size() + p.onBody.size() + p.bodyTri.size());
