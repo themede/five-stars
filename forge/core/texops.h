@@ -258,12 +258,13 @@ void evenTone(Swatch& s, float radius, float keep = .3f);
 // The game tints brick, stone, wood and plaster by dividing the map by its own
 // mean, so a new version should keep the mean colour of the old one:
 //   tex::setMean(s, Vec3(.52f,.36f,.29f));
-// Quietens what stands alone: one dark knot, one bright chip, one big crack in
-// a tile that has no others. The eye finds it in every repeat. Contrast within
-// `radius` that is more than `limit` times the usual for this tile is brought
-// down to that; the ordinary grain is not touched.
-//   tex::calm(s, .10f, 1.6f);
-void calm(Swatch& s, float radius, float limit = 1.6f);
+// Quietens what stands alone: one dark knot, one yellow board, one stain in a
+// tile that has no others. The eye finds it in every repeat. Each patch of 1/21
+// of the tile is compared with all the others; one without a double moves part
+// of the way towards the patch most like it, `keep` of the oddness stays. The
+// grain is not touched, nor is the relief. Not for a door or a window.
+//   tex::calm(s);                                 // last step before finish()
+void calm(Swatch& s, float keep = .1f);
 Vec3 meanColour(const Swatch& s);
 void setMean(Swatch& s, Vec3 srgb);
 } // namespace tex

@@ -129,8 +129,19 @@ static void testErosion() {
 }
 static void testCalm() {
     auto make = [](bool spot) { Swatch s = tex::canvas(1, 256); tex::each(s, [&](float u, float v, int, Swatch::Px& p) { p.c = Vec3(.5f,.45f,.4f)*(1 + .15f*tex::fbm2(u, v, 40, 40, 2, 1) - (spot ? .7f*sst(.02f, .012f, std::hypot(u - .3f, v - .6f)) : 0)); }); return s; };
-    Swatch s = make(true); const Map was = tex::tone(s); tex::calm(s, .1f); const Map now = tex::tone(s); float moved = 0; for (int y = 0; y < 256; ++y) for (int x = 128; x < 256; ++x) moved = std::max(moved, std::fabs(now.px(x,y) - was.px(x,y)));
+    Swatch s = make(true); const Map was = tex::tone(s); tex::calm(s); const Map now = tex::tone(s); float moved = 0; for (int y = 0; y < 256; ++y) for (int x = 128; x < 256; ++x) moved = std::max(moved, std::fabs(now.px(x,y) - was.px(x,y)));
     check(was.at(.3f,.6f) < .16f && now.at(.3f,.6f) > .3f && moved < .02f, "calm softens a lone spot and leaves the rest", "%.2f -> %.2f, elsewhere %.3f", was.at(.3f,.6f), now.at(.3f,.6f), moved);
+    // one wide orange stain among eight grey ones: keep says how much of the orange is left
+    auto orange = [](float keep) {
+        Swatch q = tex::canvas(1, 256);
+        tex::each(q, [&](float u, float v, int, Swatch::Px& p) {
+            const float x = u*3, y = v*3, k = sst(.24f, .2f, std::hypot(x - std::floor(x) - .5f, y - std::floor(y) - .5f));
+            p.c = lerp(Vec3(.6f,.6f,.6f), u > .67f && v > .67f ? Vec3(.6f,.4f,.2f) : Vec3(.4f,.4f,.4f), k); });
+        if (keep < 1) tex::calm(q, keep);
+        const Vec3 c = q.lv[0].c[(size_t)213*256 + 213]; return c.x - c.z;
+    };
+    const float o1 = orange(1), o5 = orange(.5f), o0 = orange(0);
+    check(o1 > .39f && o5/o1 > .45f && o5/o1 < .62f && o0/o1 < .1f, "calm: a stain larger than a patch goes the way of its neighbours", "orange %.2f, keep .5 %.2f, keep 0 %.2f", o1, o5, o0);
 }
 
 int main(int argc, char** argv) {
