@@ -520,6 +520,13 @@ bool assemble(std::vector<Part>& parts, const Vec3& pos, const Quat& rot, RigidB
         out.modelQ = conjugate(one.q);
         out.modelAt = -rotate(out.modelQ, one.c);
         rigidSetMass(out, (float)M);
+        if (one.kind == RigidShapeKind::Box) {
+            // Without the floor rigidSetMass keeps for bodies set up by hand:
+            // under it a centimetre cube turns a hundred times too slowly.
+            const Vec3 h2(one.half.x * one.half.x, one.half.y * one.half.y, one.half.z * one.half.z);
+            const float k = 3.0f / (float)M;
+            out.invI = Vec3(std::min(1.0e9f, k / (h2.y + h2.z)), std::min(1.0e9f, k / (h2.x + h2.z)), std::min(1.0e9f, k / (h2.x + h2.y)));
+        }
         out.placeModel(pos, rot);
         return true;
     }

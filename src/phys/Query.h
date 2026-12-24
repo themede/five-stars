@@ -10,6 +10,10 @@
 //  is now, but found by where it was at refresh(): one added or carried off
 //  since is not found, one taken out since is left out.
 //
+//  The ground is a height field, and boxes and hulls meet it with their
+//  corners, as they do in the solver: a ridge sharper than the shape is long
+//  can stand inside it unseen.
+//
 //  Soft bodies (car shells, tyres) are not in it. A car's rigid parts are.
 //
 //      PhysQuery q;                       // one for the world, kept

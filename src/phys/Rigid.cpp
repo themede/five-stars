@@ -172,6 +172,7 @@ int RigidSet::addBody(const RigidBody& src) {
     b.xp = b.x;
     b.qp = b.q;
     b.alive = true;
+    if (b.kinematic) { b.invMass = 0.0f; b.invI = Vec3(); }     // whichever was set first, the flag or the mass
     if (b.group < 0 || b.group >= (int)m_groupBodies.size()) b.group = newGroup();
     int idx;
     if (!m_free.empty()) {
@@ -200,7 +201,35 @@ void RigidSet::removeBody(int i) {
         if (j.a == i || j.b == i) j.broken = true;
     }
     m_memo[(size_t)i].n = 0;
+    ++m_memo[(size_t)i].life;
     m_free.push_back(i);
+    Vec3 lo, hi;
+    rigidBounds(b, lo, hi);
+    wakeIn(lo, hi);
+}
+
+void RigidSet::wakeIn(const Vec3& lo, const Vec3& hi) {
+    for (const RigidBody& b : m_bodies) {
+        if (!b.alive || b.awake || b.kinematic) continue;
+        const float r = rigidReach(b) + 0.03f;
+        if (b.x.x - r > hi.x || b.x.x + r < lo.x || b.x.y - r > hi.y || b.x.y + r < lo.y || b.x.z - r > hi.z || b.x.z + r < lo.z) continue;
+        Vec3 l, h;
+        rigidBounds(b, l, h);
+        if (l.x - 0.03f > hi.x || h.x + 0.03f < lo.x || l.y - 0.03f > hi.y || h.y + 0.03f < lo.y || l.z - 0.03f > hi.z || h.z + 0.03f < lo.z) continue;
+        wakeGroup(b.group);
+    }
+}
+
+void RigidSet::dropLoads() {
+    for (RigidBody& b : m_bodies)
+        if (!b.awake) b.force = b.torque = Vec3();
+}
+
+// Carried by the game, by its speed or by being put somewhere else.
+static bool carried(const RigidBody& b) {
+    return b.alive && b.kinematic &&
+           (dot(b.v, b.v) + dot(b.w, b.w) > 0.0f || b.x.x != b.xp.x || b.x.y != b.xp.y || b.x.z != b.xp.z ||
+            b.q.x != b.qp.x || b.q.y != b.qp.y || b.q.z != b.qp.z || b.q.w != b.qp.w);
 }
 
 int RigidSet::addJoint(const Joint& j) {
@@ -242,8 +271,10 @@ void RigidSet::applyImpulse(int i, const Vec3& p, const Vec3& at) {
 }
 
 bool RigidSet::groupAwake(int g) const {
-    for (int bi : m_groupBodies[(size_t)g])
-        if (m_bodies[(size_t)bi].awake && !m_bodies[(size_t)bi].kinematic) return true;
+    for (int bi : m_groupBodies[(size_t)g]) {
+        const RigidBody& b = m_bodies[(size_t)bi];
+        if (b.kinematic ? carried(b) : b.awake) return true;
+    }
     return false;
 }
 
@@ -429,6 +460,8 @@ void RigidSet::beginGroup(int g, const StaticWorld& world, float stepDt) {
     cand.clear();
     cand.reserve(64);
     m_groupShapes[(size_t)g].reserve(64);
+    for (int bi : m_groupBodies[(size_t)g])
+        if (carried(m_bodies[(size_t)bi])) { wakeGroup(g); break; }
     for (int bi : m_groupBodies[(size_t)g]) {
         RigidBody& b = m_bodies[(size_t)bi];
         b.hitJ = Vec3();
@@ -974,10 +1007,11 @@ static void surface(const RigidBody& a, const RigidBody* b, uint8_t ma, uint8_t 
 // last step with. Each remembered point warms one new point at most.
 void RigidSet::warmFrom(int body, int other, const Vec3& at, RigidContact& c) {
     ContactMemo& m = m_memo[(size_t)body];
+    const uint32_t life = other >= 0 ? m_memo[(size_t)other].life : 0u;
     float best = 0.02f * 0.02f;
     int k = -1;
     for (int i = 0; i < m.n; ++i) {
-        if (m.pt[i].other != other || (m.used & (1u << i))) continue;
+        if (m.pt[i].other != other || m.pt[i].life != life || (m.used & (1u << i))) continue;
         const Vec3 d = m.pt[i].la - at;
         const float d2 = dot(d, d);
         if (d2 < best) { best = d2; k = i; }
@@ -1043,6 +1077,15 @@ void RigidSet::addContact(int ai, int bi, int shape, const Touch& t, bool hit, s
     weighContact(a, b, c);
     c.vn0 = dot(n, relVel(a, b, c));
     surface(a, b, t.matA, t.matB, c);
+    // What has corners is stopped by them. A lever for a ball's sake would
+    // stand a chip of brick on its edge: it may be a fiftieth of the thickness.
+    // (A body with numbers of its own keeps them.)
+    auto cornered = [](const RigidBody& r, uint8_t mat) {
+        return mat && (r.shape == RigidShapeKind::Compound || r.shape == RigidShapeKind::Box);
+    };
+    if (cornered(a, t.matA)) c.rolling = std::min(c.rolling, 0.02f * rigidThin(a));
+    if (b && cornered(*b, t.matB) && !b->kinematic && a.shape != RigidShapeKind::Sphere && a.shape != RigidShapeKind::Capsule)
+        c.rolling = std::min(c.rolling, 0.02f * rigidThin(*b));
     if (!hit) {
         warmFrom(ai, bi >= 0 ? bi : -10 - shape, c.la, c);
         if (b && c.lambdaN == 0.0f) warmFrom(bi, ai, c.lb, c);
@@ -1200,7 +1243,11 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
             ConvexShape A, B;
             world.shapeAt(shape, b.x, B);
             const Vec3 slo = s.lo - b.x, shi = s.hi - b.x;
-            for (int i = 0; i < pieces && k + 4 <= kTouch; ++i) {
+            for (int i = 0; i < pieces; ++i) {
+                // A fence of sixty pickets lies on all of them: the ones held
+                // so far come down to the few that count, and on with the rest.
+                if (k + 4 > kTouch) k = thinOut(t, k, bi, -10 - shape);
+                if (k + 4 > kTouch) break;
                 rigidShapeAt(b, i, b.x, A);
                 Vec3 lo, hi;
                 A.bounds(lo, hi);
@@ -1401,7 +1448,9 @@ void RigidSet::findContacts(const int* groups, int n, const int* pairs, int npai
                         rigidShapeAt(a, i, a.x, A);
                         Vec3 lo, hi;
                         A.bounds(lo, hi);
-                        for (int j = 0; j < nb && k + 4 <= kTouch; ++j) {
+                        for (int j = 0; j < nb; ++j) {
+                            if (k + 4 > kTouch) k = thinOut(t, k, ia, ib);
+                            if (k + 4 > kTouch) break;
                             rigidShapeAt(b, j, a.x, B);
                             B.bounds(blo, bhi);
                             if (lo.x > bhi.x + mg || hi.x < blo.x - mg || lo.y > bhi.y + mg || hi.y < blo.y - mg ||
@@ -1585,6 +1634,7 @@ void RigidSet::storeContacts(const int* groups, int n, const std::vector<RigidCo
         ContactMemo& m = m_memo[(size_t)(atA ? c.a : c.b)];
         ContactMemo::Point& p = m.pt[m.n++];
         p.other = atA ? (c.b >= 0 ? c.b : -10 - c.shape) : c.a;
+        p.life = p.other >= 0 ? m_memo[(size_t)p.other].life : 0u;
         p.la = atA ? c.la : c.lb;
         p.lambdaN = c.lambdaN;
         p.jt = c.t1 * c.jt1 + c.t2 * c.jt2;
@@ -1593,12 +1643,14 @@ void RigidSet::storeContacts(const int* groups, int n, const std::vector<RigidCo
 }
 
 float RigidSet::endGroup(int g, float stepDt) {
-    bool still = true;
+    bool still = true, any = false;
     for (int bi : m_groupBodies[(size_t)g]) {
         RigidBody& b = m_bodies[(size_t)bi];
         b.force = Vec3();
         b.torque = Vec3();
-        if (!b.alive || !b.awake || b.kinematic) continue;
+        if (!b.alive || !b.awake) continue;
+        if (b.kinematic) { still &= !carried(b); continue; }
+        any = true;
         if (length(b.v) > sleepSpeed || length(b.w) > sleepSpin) still = false;
     }
     float t = 0.0f;
@@ -1608,6 +1660,8 @@ float RigidSet::endGroup(int g, float stepDt) {
         b.still = still ? b.still + stepDt : 0.0f;
         t = std::max(t, b.still);
     }
+    // A platform that stands is no reason for what lies on it to stay awake.
+    if (!any) return still ? 1.0e30f : 0.0f;
     return still ? t : 0.0f;
 }
 

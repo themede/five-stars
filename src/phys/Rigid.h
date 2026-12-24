@@ -104,7 +104,7 @@ struct RigidBody {
     uint32_t collideMask = 0xFFFFFFFFu;     // which layers this one hits
     uint32_t layer = 1u;                    // which layer it is on
     bool  awake = true;
-    bool  kinematic = false;                // moved by the game, infinite mass
+    bool  kinematic = false;                // moved by the game, infinite mass: by v and w, or put at x with v set to match (without v it pushes nothing)
     bool  alive = true;
     bool  whirls = false;                   // turning fast enough to be carried by its angular momentum this sub step
     float still = 0.0f;
@@ -229,7 +229,12 @@ public:
     int  addBody(const RigidBody& b);       // its own group unless b.group is set
     int  newGroup();
     int  addJoint(const Joint& j);
-    void removeBody(int i);                 // marks dead; the slot is reused
+    void removeBody(int i);                 // marks dead; the slot is reused; sleepers that touched it wake
+    // Wakes what sleeps in or against this box. Call it when static shapes go
+    // (StaticWorld::disable, removeCell): nothing there knows who lay on them.
+    void wakeIn(const Vec3& lo, const Vec3& hi);
+    // Loads put on sleepers are not kept for the day they wake (PhysWorld, every step).
+    void dropLoads();
     int  bodyCount() const { return (int)m_bodies.size(); }
     int  jointCount() const { return (int)m_joints.size(); }
     int  groupCount() const { return (int)m_groupBodies.size(); }
@@ -241,7 +246,7 @@ public:
     const std::vector<int>& groupJoints(int g) const { return m_groupJoints[(size_t)g]; }
 
     void wakeGroup(int g);
-    bool groupAwake(int g) const;
+    bool groupAwake(int g) const;           // or carried along by a kinematic body in it
     // A blow from outside (a bullet, a bumper, a kick): wakes the body's
     // group and changes its speed and spin at once.
     void applyImpulse(int body, const Vec3& impulse, const Vec3& worldPoint);
@@ -326,9 +331,10 @@ private:
     // The contact points a body ended last step with, for the warm start.
     struct ContactMemo {
         static const int kMax = 24;
-        struct Point { int other; Vec3 la; float lambdaN; Vec3 jt; Vec3 jr; };
+        struct Point { int other; uint32_t life; Vec3 la; float lambdaN; Vec3 jt; Vec3 jr; };
         int n = 0;
         uint32_t used = 0;                   // matched this step
+        uint32_t life = 0;                   // how many bodies this slot has had before
         Point pt[kMax];
     };
     void staticContacts(int body, int shape, const StaticWorld& world, float stepDt,
