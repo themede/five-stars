@@ -1,6 +1,6 @@
 // Walls and what is set into them: masonry, render, metal, windows, doors.
 #pragma once
-#include "walls_masonry.h"
+#include "walls_painted.h"
 
 namespace materials {
 inline void renderCoat(float u, float v, int seed, Pixel& p) {
@@ -84,11 +84,12 @@ inline void addWalls(std::vector<TileRecipe>& out) {
         kit::built<Brickwork>(brick, wall(.018f, 0, Vec3(.588f,.416f,.333f))),
         kit::built<Limestone>(stone, wall(.016f, .22f, Vec3(.718f,.686f,.608f))),
         kit::built<Brownstone>(brownstone, wall(.016f, .25f)),
-        surface(plaster,.018f,renderCoat),
+        kit::built<Render>(plaster, wall(.012f, 0, Vec3(.792f,.753f,.682f))),
         surface(window,.038f,sash),
         surface(storefront,.023f,storefrontGlass),
         surface(door,.045f,entrance),
-        surface(iron,.002f,enamel),
+        kit::built<PaintedIron>(iron, wall(.004f, .045f, Vec3(.482f,.490f,.494f))),
+        kit::built<PaintedBrick>(brickpaint, wall(.018f)),
     });
 }
 } // namespace materials

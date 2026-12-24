@@ -67,7 +67,7 @@ struct Brickwork {
     static float pow4(float x) { x *= x; return x*x; }
 
     // bare brick and mortar
-    void bare(float u, float v, const kit::Body& b, const kit::Near& near, Pixel& p) const {
+    void bare(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
         const At a = locate(u, v); const int id = a.id; const float t = b.m[3], q = hue(a.row, a.col), d = b.m[2];
         static const Vec3 fire[7] = { Vec3(.335f,.250f,.235f), Vec3(.430f,.270f,.225f), Vec3(.510f,.305f,.235f), Vec3(.560f,.340f,.255f),
@@ -82,7 +82,7 @@ struct Brickwork {
         c = c*(1 - .45f*sst(0,.5f,spot));
         c = c*(1 - .34f*b.m[1]);
         // rubbed arrises show the raw, lighter clay
-        c = lerp(c, Vec3(.70f,.47f,.36f), .55f*sst(.00035f,.0013f,near.edge)*sst(.012f,.001f,d));
+        c = lerp(c, Vec3(.70f,.47f,.36f), .55f*sst(.00035f,.0013f,around.edge)*sst(.012f,.001f,d));
         // a film of mortar left on the face by the trowel
         const float smear = sst(.10f,.42f, fbm2(u,v, 60,90,3,seed+34) + .22f*sst(.012f,0.f,d))*sst(.022f,.002f,d);
         c = lerp(c, Vec3(.66f,.59f,.51f), .42f*smear);
@@ -92,14 +92,14 @@ struct Brickwork {
         p.c = lerp(m, c, b.m[0]);
         // soot keeps to the recesses, and lies thicker in some parts of the wall
         const float air = fbm2(u,v, 4,4,4,seed+36);
-        const float deep = saturate(-near.relief/.0045f), film = saturate(.45f + .7f*air);
+        const float deep = saturate(-around.relief/.0045f), film = saturate(.45f + .7f*air);
         p.c = mulv(p.c, lerp(Vec3(1,1,1), Vec3(.60f,.575f,.56f), saturate(.75f*deep*film + .10f*film)));
         // salts that bled out of the mortar
         const float salt = sst(.22f,.50f, fbm2(u,v, 11,15,4,seed+37))*sst(-.1f,.45f, fbm2(u,v,120,120,3,seed+38));
         p.c = lerp(p.c, Vec3(.76f,.72f,.67f), .20f*salt);
         p.r = lerpf(.95f, .86f - .16f*sst(.22f,.0f,t) + .10f*fine + .08f*b.m[1], b.m[0]) + .05f*smear;
     }
-    void dress(float u, float v, const kit::Body& b, const kit::Near& near, Pixel& p) const { bare(u, v, b, near, p); }
+    void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const { bare(u, v, b, around, p); }
 };
 
 // Courses of large thin-jointed blocks, faced by a mason.
@@ -154,7 +154,7 @@ struct Limestone : Ashlar {
         // water gathers along the bed joints and leaves them where they are open
         b.m[3] = std::fabs(a.ly) > .5f*H - .010f ? sst(.05f,.40f, fbm2(u,v, 34,3,3,seed+12)) : 0;
     }
-    void dress(float u, float v, const kit::Body& b, const kit::Near& near, Pixel& p) const {
+    void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
         const At a = locate(u, v, 0); const int id = a.id; const float t = tone(a.row,a.col), q = tint(a.row,a.col);
         Vec3 c = lerp(Vec3(.692f,.661f,.585f), Vec3(.748f,.716f,.636f), t) + Vec3(.007f,.001f,-.010f)*(2*q-1);
@@ -168,10 +168,10 @@ struct Limestone : Ashlar {
         c = c*(1 - .35f*b.m[1]);
         const float lump = fbm2(u,v,240,240,2,seed+11);
         c = lerp(Vec3(.46f,.44f,.395f)*(1+.2f*lump), c, b.m[0]);
-        c = lerp(c, Vec3(.80f,.775f,.70f), .5f*sst(.0003f,.0011f,near.edge)*sst(.010f,.001f,b.m[2]));
-        const float air = fbm2(u,v, 4,5,5,seed+27), deep = saturate(-near.relief/.0030f);
+        c = lerp(c, Vec3(.80f,.775f,.70f), .5f*sst(.0003f,.0011f,around.edge)*sst(.010f,.001f,b.m[2]));
+        const float air = fbm2(u,v, 4,5,5,seed+27), deep = saturate(-around.relief/.0030f);
         const float film = saturate(.35f + .8f*air);
-        const float track = saturate(near.run)*saturate(.65f + .9f*fbm2(u,v, 160,14,3,seed+28));
+        const float track = saturate(around.run)*saturate(.65f + .9f*fbm2(u,v, 160,14,3,seed+28));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.70f,.69f,.68f), saturate(.55f*film*(1-.8f*track) + .55f*deep)));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.80f,.77f,.71f), .55f*track*track));
         p.c = c; p.r = .80f + .08f*fine + .06f*b.m[1] + .10f*(1-b.m[0]) + .05f*film;
@@ -199,7 +199,7 @@ struct Brownstone : Ashlar {
         b.h = std::max(face, bed); b.id = id; b.m[0] = sst(-.0002f,.0006f, face-bed); b.m[1] = depth; b.m[2] = a.d;
         b.m[3] = std::fabs(a.ly) > .5f*H - .010f ? sst(.05f,.40f, fbm2(u,v, 30,3,3,seed+16)) : 0;
     }
-    void dress(float u, float v, const kit::Body& b, const kit::Near& near, Pixel& p) const {
+    void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
         const At a = locate(u, v, 0); const int id = a.id; const float t = tone(a.row,a.col), q = tint(a.row,a.col), raw = saturate(b.m[1]);
         Vec3 c = lerp(Vec3(.425f,.295f,.225f), Vec3(.495f,.345f,.262f), t) + Vec3(.010f,.000f,-.010f)*(2*q-1);
@@ -212,9 +212,9 @@ struct Brownstone : Ashlar {
         const float mica = spots(u,v, 420,420,seed+23, .06f, .1f,.3f);
         c = c*(1 + .28f*sst(.1f,.6f,mica));
         c = lerp(Vec3(.40f,.315f,.265f)*(1+.2f*fbm2(u,v,260,260,2,seed+15)), c, b.m[0]);
-        c = lerp(c, Vec3(.60f,.45f,.36f), .45f*sst(.0003f,.0012f,near.edge));
-        const float air = fbm2(u,v, 4,5,5,seed+27), deep = saturate(-near.relief/.0032f), film = saturate(.40f + .8f*air)*(1-.5f*raw);
-        const float track = saturate(near.run)*saturate(.6f + .9f*fbm2(u,v, 150,12,3,seed+28));
+        c = lerp(c, Vec3(.60f,.45f,.36f), .45f*sst(.0003f,.0012f,around.edge));
+        const float air = fbm2(u,v, 4,5,5,seed+27), deep = saturate(-around.relief/.0032f), film = saturate(.40f + .8f*air)*(1-.5f*raw);
+        const float track = saturate(around.run)*saturate(.6f + .9f*fbm2(u,v, 150,12,3,seed+28));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.62f,.60f,.59f), saturate(.45f*film + .65f*deep)));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.78f,.76f,.74f), .45f*track));
         const float salt = sst(.18f,.46f, fbm2(u,v, 10,13,4,seed+29))*sst(-.05f,.4f, fbm2(u,v,140,140,3,seed+30));
