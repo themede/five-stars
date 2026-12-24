@@ -913,7 +913,7 @@ void Vehicle::springForces(Vec3& F, Vec3& T, const Vec3* contactN) {
 void Vehicle::addLegs(Vec3& F, Vec3& T) {
     const float damp = 0.8f * std::sqrt(m_legK * 0.5f * m_hitchUp / kGravity);
     for (int s = -1; s <= 1; s += 2) {
-        const Vec3 foot = m_pos + rotate(m_rot, Vec3((float)s * 0.35f * spec.bodyWidth, m_sink + m_pitch * m_legZ - spec.cgHeight - 0.01f, m_legZ));
+        const Vec3 foot = m_pos + rotate(m_rot, Vec3((float)s * 0.35f * spec.bodyWidth, m_sink + m_pitch * m_legZ - spec.cgHeight - 0.01f, m_legZ) - m_centre);
         const float deep = surfaceUnder(foot, foot.y + 0.5f) - foot.y;
         if (deep <= 0.0f) continue;
         const Vec3 v = pointVel(foot);
@@ -1226,7 +1226,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
 
     // ---- 6. aero and water -------------------------------------------------
     applyFluid(dt, F, T);
-    if (!m_powered && !m_coupled && m_legK > 0.0f) addLegs(F, T);
+    if (!m_powered && !m_coupled && !m_legsGone && m_legK > 0.0f) addLegs(F, T);
 
     const Vec3 airVel = m_vel - m_wind;
     const float airSpeed = length(airVel);

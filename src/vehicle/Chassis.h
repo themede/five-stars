@@ -438,6 +438,11 @@ public:
     // What is left of the car after something came off it. The springs stay as
     // they were built, so it rides higher on them.
     void setMass(float kg, const Vec3& inertia) { spec.mass = kg; m_inertia = inertia; }
+    // ... and where its centre of mass has gone from where it was built, body
+    // axes: the pin and a trailer's legs stand where they did. The wheels are
+    // the owner's to move (setWheelMount).
+    void setCentre(const Vec3& moved) { m_hitch -= moved - m_centre; m_centre = moved; }
+    void setLegs(bool there) { m_legsGone = !there; }
 
     // The car was hit by something outside the module (a shot, a prop).
     void addImpulse(const Vec3& j, const Vec3& worldPoint);
@@ -515,6 +520,8 @@ private:
     float m_hitchUp = 0.0f;
     bool  m_coupled = false;
     float m_legK = 0.0f, m_legZ = 0.0f;
+    bool  m_legsGone = false;
+    Vec3  m_centre;                  // setCentre
 
     float m_brake = 0.0f, m_airLine = 0.0f, m_brakeDelay = 0.0f;
     float m_drivePedal = 0.0f;       // throttle after the aids, this sub step

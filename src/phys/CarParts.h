@@ -8,9 +8,10 @@
 //
 //    on       as it was made
 //    loose    its latch has torn (every Latch beam), or its hinges have and it
-//             is on its latch: what is left of its fasteners is a line it
-//             turns about. Beams that only held a shut panel down on its stops
-//             go with the latch
+//             is on its latch, or of all its bolts there are those in one spot
+//             left (a bumper by one end): what is left of its fasteners is a
+//             line it turns about. Beams that only held a shut panel down on
+//             its stops go with the latch. A door on rails slides along them
 //    off      every fastener has torn (Hinge, Latch, Mount; for a part without
 //             any, everything but the stops): its nodes are cut out of the
 //             lattice into a SoftBody of its own, dents and speed and all,
@@ -52,7 +53,8 @@ public:
     PartState  state(int part) const;
     GlassState glass(int part) const;       // Whole for what is not glass
     bool       lampBroken(int part) const;
-    // How far a loose part stands open, radians from where it shuts (0: shut).
+    // How far a loose part stands open, radians from where it shuts (0: shut);
+    // metres for a door that slides.
     float      opening(int part) const;
     // Where a node of the car's lattice is now, on the car or on whatever has
     // come off it (a wheel's nodes turn with the wheel). What draws a part asks
@@ -69,7 +71,7 @@ public:
     // As the crash does it: a shot latch, a hand that pulls the door off, a
     // stone through the glass.
     void unlatch(int part);
-    void tearOff(int part);
+    void tearOff(int part);                 // glass and lamps in something else break instead
     void tearWheel(int station);            // off with the next step
     void breakGlass(int part);
 
@@ -115,6 +117,8 @@ private:
         int  piece = -1;                  // what it is in once off
         // Swinging, asleep: about the line p + u, body axes. Angles from where
         // it was handed over.
+        bool  slides = false;             // on rails, along u: ang and vel are metres, inertia its mass
+        bool  bolted = false;             // held at more than a line can hold, by nothing that opens
         bool  swings = false, resting = false;
         Vec3  p, u;
         float ang = 0.0f, vel = 0.0f, lo = 0.0f, hi = 0.0f, shut = 0.0f;
@@ -151,6 +155,8 @@ private:
     void addStraps(CarHybrid& car);
     void addKeepers(CarHybrid& car);
     void clearPieces();
+    std::vector<int> latched(const Item& it, const Vec3& p, const Vec3& u) const;
+    bool opposes(const Item& it, const Beam& bm, const Vec3& p, const Vec3& u, float open) const;
     int  itemAt(int part) const;                    // its own item, or what carries it; -1 the body
     void loosen(CarHybrid& car, Item& it);
     void letSwing(CarHybrid& car, Item& it);        // its beams from then on
@@ -174,6 +180,8 @@ private:
     bool hingeLine(const Item& it, const std::vector<Vec3>& at, Vec3& p, Vec3& u) const;
     // From where it is (nodes at `at`) to where it shut, about that line.
     float toShut(const Item& it, const std::vector<Vec3>& at, const Vec3& p, const Vec3& u) const;
+    float slid(const Item& it, const std::vector<Vec3>& at, Vec3& u) const;
+    Vec3 outOfPlace(const Item& it, const std::vector<Vec3>& at) const;
     void hang(CarHybrid& car, Item& it);
     void swing(CarHybrid& car, Item& it, const Vec3& accel, const Vec3& spinAccel, float dt);
     void place(CarHybrid& car, Item& it, Vec3& lin, Vec3& ang) const;
@@ -198,6 +206,7 @@ private:
     int  m_wheelGroup[kMaxWheels];        // the rigid group each wheel uses, kept for the next time
     bool m_awake = false;                 // the lattice, last step
     bool m_anyLoose = false;
+    int  m_broken = 0;                    // beams torn up to the last step
     Vec3 m_pv, m_pw;                      // the car's speeds last step
 };
 
