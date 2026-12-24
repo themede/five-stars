@@ -377,6 +377,8 @@ static bool onSeam(const Vec3* t, const Vec3& L, unsigned inner) {
     return (inner >> last & 1u) && (inner >> ((last + 2) % 3) & 1u);
 }
 
+static int crossed(const BoxPose& A, const Vec3* t, float thick, const Vec3& L, Vec3* pa, Vec3* pb);
+
 int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Vec3& nOut, Vec3* pa,
                   Vec3* pb, unsigned inner) {
     Vec3 nT = cross(t[1] - t[0], t[2] - t[0]);
@@ -416,6 +418,10 @@ int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Ve
             L = -L;
         }
         if (s > margin) return false;
+        if (k != 0 && thick <= 0.0f && dot(L, nT) < -1.0e-3f) return true;      // nothing is pushed out of its back
+        // The side must be what the triangle holds out along L, or the box
+        // touches it somewhere else.
+        if (k == 2 && std::min(dot(t[j], L), dot(t[(j + 1) % 3], L)) < std::max(dot(t[0], L), std::max(dot(t[1], L), dot(t[2], L))) - 1.0e-4f) return true;
         const float ab = std::fabs(best);
         const bool better = k == 2 ? s > best + 0.05f * ab + 0.001f : (k == 1 ? s > best + 0.02f * ab + 1.0e-4f : s > best);
         if (better || kind < 0) { best = s; kind = k; ia = i; je = j; bestL = L; }
@@ -497,7 +503,7 @@ int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Ve
             pa[q] = cand[q];
             pb[q] = cand[q] + L * dep[q];
         }
-        return nc;
+        return nc || best > -0.001f ? nc : crossed(A, t, thick, L, pa, pb);
     }
     // kind 1: the triangle clipped to the box face that faces it.
     const float refOff = dot(A.c, -L) + A.h[ia];
@@ -521,7 +527,7 @@ int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Ve
         pb[q] = cand[q] + L * thick;
         pa[q] = cand[q] - L * (dep[q] - thick);
     }
-    return nc;
+    return nc || best > -0.001f ? nc : crossed(A, t, thick, L, pa, pb);
 }
 
 // -------------------------------------------------- capsule vs triangle ---
@@ -689,7 +695,20 @@ struct Way {
             s = t; kind = k; ia = a; ib = b; L = dir;
         }
     }
+    // Kept with no bias: the best two edges can do.
+    void best(float t, int a, int b, const Vec3& dir) {
+        if (t > s) { s = t; kind = 2; ia = a; ib = b; L = dir; }
+    }
 };
+
+// A face won by its head start alone, and what lies over it does not account
+// for how deep they are: the crossing of two edges beside it does.
+bool edgeInstead(const Way& w, const Way& edge, const float* dep, int k) {
+    if (edge.kind < 0 || edge.s <= w.s) return false;
+    float d = 0.0f;
+    for (int i = 0; i < k; ++i) d = std::max(d, dep[i]);
+    return k == 0 || d < -0.5f * w.s - 0.0005f;
+}
 
 // Of the faces that meet in corner v, the one most against L.
 int facing(const Poly& P, int v, const Vec3& L) {
@@ -753,15 +772,48 @@ int patch(Vec3* ring, int n, const Vec3* face, int nf, const Vec3& N, float top,
     return m;
 }
 
+// A shape run through by a triangle whose lowest corners are all off to the side
+// of it, so nothing of its face lies over the triangle: the part of the
+// triangle that is inside it, and how far each corner of that is from the
+// surface the way out.
+int crossed(const Poly& A, const Vec3* t, float thick, const Vec3& L, Vec3* pa, Vec3* pb) {
+    Vec3 r0[kRing] = { t[0], t[1], t[2] }, r1[kRing];
+    Vec3 *a = r0, *b = r1;
+    int n = 3;
+    for (int f = 0; f < A.nf && n > 0; ++f) {
+        n = cutRing(a, n, A.n[f], A.d[f], b);
+        std::swap(a, b);
+    }
+    float dep[kRing];
+    for (int k = 0; k < n; ++k) {
+        dep[k] = 1.0e30f;
+        for (int f = 0; f < A.nf; ++f) {
+            const float c = -dot(A.n[f], L);
+            if (c > 1.0e-4f) dep[k] = std::min(dep[k], std::max(0.0f, A.d[f] - dot(a[k], A.n[f])) / c);
+        }
+    }
+    n = keepFourSteady(a, dep, n, L);
+    for (int k = 0; k < n; ++k) {
+        pa[k] = a[k] - L * dep[k];
+        pb[k] = a[k] + L * thick;
+    }
+    return n;
+}
+
 int collidePoly(const Poly& A, const Poly& B, float margin, Vec3& nOut, Vec3* pa, Vec3* pb) {
-    Way w;                                          // L from A towards B
-    int at;
+    Way w, edge;                                    // L from A towards B
+    // No corner of the other shape is farther out of a face than its lowest
+    // is: a face that the last lowest corner already rules out needs no search.
+    int at = 0;
     for (int i = 0; i < A.nf; ++i) {
+        if (dot(B.v[at], A.n[i]) - A.d[i] <= w.s) continue;
         const float s = lowest(B.v, B.nv, A.n[i], at) - A.d[i];
         if (s > margin) return 0;
         w.offer(s, 0, i, at, A.n[i]);
     }
+    at = 0;
     for (int i = 0; i < B.nf; ++i) {
+        if (dot(A.v[at], B.n[i]) - B.d[i] <= w.s) continue;
         const float s = lowest(A.v, A.nv, B.n[i], at) - B.d[i];
         if (s > margin) return 0;
         w.offer(s, 1, at, i, -B.n[i]);
@@ -797,14 +849,17 @@ int collidePoly(const Poly& A, const Poly& B, float margin, Vec3& nOut, Vec3* pa
                 const float s = dot(L, B.v[e.a] - a0);
                 if (s > margin) return 0;
                 w.offer(s, 2, (int)i, eb[q], L);
+                edge.best(s, (int)i, eb[q], L);
             }
         }
     nOut = -w.L;
-    if (w.kind == 2) {
-        const Hull::Edge &ea = A.h->edges[(size_t)w.ia], &e = EB[(size_t)w.ib];
+    auto crossing = [&](const Way& by) {
+        nOut = -by.L;
+        const Hull::Edge &ea = A.h->edges[(size_t)by.ia], &e = EB[(size_t)by.ib];
         segSeg(A.v[ea.a], A.v[ea.b], B.v[e.a], B.v[e.b], pa[0], pb[0]);
         return dot(nOut, pa[0] - pb[0]) < margin ? 1 : 0;
-    }
+    };
+    if (w.kind == 2) return crossing(w);
     const bool refA = w.kind == 0;
     const Poly &R = refA ? A : B, &I = refA ? B : A;
     const int rf = refA ? w.ia : w.ib, iv = refA ? w.ib : w.ia;
@@ -813,9 +868,9 @@ int collidePoly(const Poly& A, const Poly& B, float margin, Vec3& nOut, Vec3* pa
     float dep[4];
     const int ni = ringOf(I, facing(I, iv, N), ring), nr = ringOf(R, rf, face);
     int k = patch(ring, ni, face, nr, N, R.d[rf], 0.0f, margin, p, dep);
+    if (edgeInstead(w, edge, dep, k)) return crossing(edge);
     if (k == 0) {
         // Past the end of the face, corner to corner: the corner nearest.
-        if (w.s < -0.001f) return 0;
         p[0] = I.v[iv];
         dep[0] = -w.s;
         k = 1;
@@ -838,6 +893,12 @@ HullPose hullPose(const Hull& h, const Vec3& c, const Quat& q) {
     p.ax[1] = rotate(q, Vec3(0, 1, 0));
     p.ax[2] = rotate(q, Vec3(0, 0, 1));
     return p;
+}
+
+static int crossed(const BoxPose& A, const Vec3* t, float thick, const Vec3& L, Vec3* pa, Vec3* pb) {
+    Poly P;
+    pose(A, P);
+    return crossed(P, t, thick, L, pa, pb);
 }
 
 // The deepest point first would pick another corner of a level patch every
@@ -921,6 +982,10 @@ int collideHullBox(const HullPose& A, const BoxPose& B, float margin, Vec3& n, V
     return collidePoly(a, b, margin, n, pa, pb);
 }
 
+namespace {
+double closest(const Vec3* a, int na, const Vec3d& by, const Vec3* b, int nb, Vec3d& pa, Vec3d& pb);
+}
+
 // ----------------------------------------------------- hull vs triangle ---
 // As box against triangle: the triangle's normal, the hull's faces, and edges
 // against edges, where a triangle's edge can only push out sideways or up.
@@ -936,7 +1001,7 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
     if (oneSided && cside < -0.25f) return 0;       // well behind it: it belongs there
     Poly A;
     pose(Ah, A);
-    Way w;                                          // L from the triangle into A
+    Way w, edge;                                    // L from the triangle into A
     int at;
     const Vec3 up = oneSided || cside >= 0.0f ? nT : -nT;
     {
@@ -985,8 +1050,10 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
             const float s = dot(L, a0 - t0) - thick;
             if (s > margin) return 0;
             w.offer(s, 2, (int)i, k, L);
+            edge.best(s, (int)i, k, L);
         }
     }
+    if (edge.kind >= 0 && onSeam(t, edge.L, inner)) edge.kind = -1;
     if (w.kind != 0 && onSeam(t, w.L, inner)) {
         w.kind = 0;
         w.L = up;
@@ -994,12 +1061,27 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
     }
     const Vec3 L = w.L;
     nOut = L;
-    if (w.kind == 2) {
-        const Hull::Edge& ea = A.h->edges[(size_t)w.ia];
-        segSeg(A.v[ea.a], A.v[ea.b], t[w.ib], t[(w.ib + 1) % 3], pa[0], pb[0]);
-        pb[0] += L * thick;
-        return dot(L, pa[0] - pb[0]) < margin ? 1 : 0;
-    }
+    auto crossing = [&](const Way& by) {
+        nOut = by.L;
+        const Hull::Edge& ea = A.h->edges[(size_t)by.ia];
+        segSeg(A.v[ea.a], A.v[ea.b], t[by.ib], t[(by.ib + 1) % 3], pa[0], pb[0]);
+        pb[0] += by.L * thick;
+        return dot(by.L, pa[0] - pb[0]) < margin ? 1 : 0;
+    };
+    if (w.kind == 2) return crossing(w);
+    // Nothing of the face over the triangle: run through by it, or touching the
+    // round of a thick one's rim.
+    auto aside = [&]() {
+        const int c = crossed(A, t, thick, L, pa, pb);
+        if (c || thick <= 0.0f) return c;
+        Vec3d qa, qb;
+        const double d = closest(A.v, A.nv, Vec3d(), t, 3, qa, qb);
+        if (d < 1.0e-6 || d - thick > margin) return 0;
+        nOut = ((qa - qb) * (1.0 / d)).f();
+        pa[0] = qa.f();
+        pb[0] = qb.f() + nOut * thick;
+        return 1;
+    };
     Vec3 ring[kRing], face[Hull::kMaxVerts], p[4];
     float dep[4];
     int k;
@@ -1008,17 +1090,19 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
         const bool front = dot(L, nT) > 0.0f;
         face[0] = t[0]; face[1] = front ? t[1] : t[2]; face[2] = front ? t[2] : t[1];
         k = patch(ring, ni, face, 3, L, dot(t[0], L) + thick, thick, margin, p, dep);
+        if (edgeInstead(w, edge, dep, k)) return crossing(edge);
         for (int i = 0; i < k; ++i) { pa[i] = p[i]; pb[i] = p[i] + L * dep[i]; }
-        return k;
+        return k || w.s > -0.001f ? k : aside();
     }
     ring[0] = t[0]; ring[1] = t[1]; ring[2] = t[2];
     const int nr = ringOf(A, w.ib, face);
     k = patch(ring, 3, face, nr, A.n[w.ib], A.d[w.ib] + thick, thick, margin, p, dep);
+    if (edgeInstead(w, edge, dep, k)) return crossing(edge);
     for (int i = 0; i < k; ++i) {
         pb[i] = p[i] + L * thick;
         pa[i] = p[i] - L * (dep[i] - thick);
     }
-    return k;
+    return k || w.s > -0.001f ? k : aside();
 }
 
 // ------------------------------------------------------ closest points ---
@@ -1225,10 +1309,15 @@ int collideCapsuleHull(const Vec3& a0, const Vec3& a1, float r, const HullPose& 
                 keep(o, dot(p, o));
             }
         if (!point && t1 - t0 > 1.0e-4f) {
+            float least = 1.0e30f;
             for (const float s : { t0, t1 }) {
                 const Vec3 q = a0 + along * s;
-                put(q, fn, dot(q, fn) - B.d[face]);
+                const float d = dot(q, fn) - B.d[face];
+                least = std::min(least, d);
+                put(q, fn, d);
             }
+            // (nearest a hair past the side of the face)
+            if (k && dist > 1.0e-6 && least > (float)dist + 0.0005f) put(qa.f(), N, (float)dist);
             if (k) return k;
         }
         if (dist <= 1.0e-6) {
@@ -1249,12 +1338,16 @@ int collideCapsuleHull(const Vec3& a0, const Vec3& a1, float r, const HullPose& 
             keep(u / lu, dot(q, u / lu));
             keep(-u / lu, -dot(p, u / lu));
             if (t1 - t0 <= 1.0e-3f) break;
+            float least = 1.0e30f;
             for (const float s : { t0, t1 }) {
                 const Vec3 c = a0 + along * s;
                 const Vec3 b = lerp(p, q, segmentParam(p, q, c));
                 const float d = length(c - b);
+                least = std::min(least, d);
                 if (d > 1.0e-6f) put(c, (c - b) / d, d);
             }
+            // (slightly askew, they come nearest between the two)
+            if (k && least > (float)dist + 0.0005f) put(qa.f(), N, (float)dist);
             if (k) return k;
             break;
         }

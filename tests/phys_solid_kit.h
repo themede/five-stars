@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <vector>
+#include "../src/phys/Collide.h"
 #include "../src/phys/Hull.h"
 #include "../src/phys/World.h"
 
@@ -124,9 +125,15 @@ inline RigidBody thing(int kind, const Vec3& at) {
 
 inline float restHeight(int kind) {
     const RigidBody b = thing(kind, Vec3());
-    Vec3 lo, hi;
-    rigidBounds(b, lo, hi);
-    return -lo.y;
+    float low = 0.0f;
+    for (int i = 0; i < rigidShapeCount(b); ++i) {
+        ConvexShape s;
+        Vec3 lo, hi;
+        rigidShapeAt(b, i, Vec3(), s);
+        s.bounds(lo, hi);
+        low = std::min(low, lo.y);
+    }
+    return -low;
 }
 
 } // namespace solidkit
