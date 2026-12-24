@@ -2,37 +2,11 @@
 #pragma once
 #include "organic_wood.h"
 #include "organic_bark.h"
+#include "organic_leaves.h"
+#include "organic_hide.h"
 #include "organic_hair.h"
 
 namespace materials {
-// A bank of overlapping leaves. Neighbours are evaluated across the tile
-// boundary and use the wrapped cell for their random numbers.
-inline void leaves(float u, float v, int seed, Pixel& p) {
-    int n = 24;
-    float x = u*n, y = v*n;
-    float clump = fbmTile(u,v,5,4,seed+9.f);
-    float grain = fbmTile(u,v,171,2,seed+17.f);
-    float best = 0, tone = .57f;
-    for (int j=-1; j<=1; ++j) for (int i=-1; i<=1; ++i) {
-        int a = (int)x+i, b = (int)y+j;
-        int A = wrapi(a,n), B = wrapi(b,n);
-        float dx = x-a-hf(A,B,seed), dy = y-b-hf(A,B,seed+1);
-        float dir = 2*kPi*hf(A,B,seed+2);
-        float X = (dx*std::cos(dir)+dy*std::sin(dir))/.98f;
-        float Y = (dy*std::cos(dir)-dx*std::sin(dir))/.56f;
-        float width = 1-X*X-std::fabs(Y);
-        if (width <= 0) continue;
-        float h = width*.56f + hf(A,B,seed+4)*.44f;
-        if (h <= best) continue;
-        best = h;
-        tone = .65f+.43f*hf(A,B,seed+3)+.20f*h+.14f*sst(.08f,.01f,std::fabs(Y));
-    }
-    p.c = Vec3(.53f,.58f,.47f)*
-          (tone+.43f*clump+.21f*grain);
-    p.h = .006f*best+.002f*grain+.01f*clump;
-    p.r = .88f-.19f*best+.07f*grain;
-}
-
 // Neutral fibre colours are tinted by the character palette in the shader.
 // Work at stitch scale first, then filter it into the requested image.
 inline TileRecipe fabric(Tile spec, bool knit) {
@@ -59,37 +33,18 @@ inline TileRecipe fabric(Tile spec, bool knit) {
         return s;
     }};
 }
-inline TileRecipe grain(Tile spec, bool human) {
-    return {spec.name,spec.metres,spec.size,[=](int size,int seed) {
-        float L = spec.metres;
-        Swatch s = human ? skinSwatch(L,.00082f,.000060f,seed,L/size)
-                          : leatherSwatch(L,.00125f,.00016f,seed,L/size);
-        auto& level = s.lv.front();
-        for (int y=0; y<size; ++y) for (int x=0; x<size; ++x) {
-            int i = y*size+x;
-            float u = (x+.5f)/size, v = (y+.5f)/size;
-            float blush = fbmTile(u,v,5,4,seed+.42f), spot = fbmTile(u,v,35,3,seed+5.f);
-            Vec3 base = human ? Vec3(.72f+.067f*blush,.70f+.025f*blush,.69f+.012f*blush)
-                              : Vec3(.48f,.465f,.45f)*(1+.23f*blush);
-            level.c[i] = base*(level.c[i].x + spot*.08f - .15f*sst(.29f,.41f,spot));
-            level.r[i] = saturate(level.r[i]+.09f*blush);
-        }
-        // Rebuild filtered levels after the colour pass.
-        s.lv.resize(1);
-        s.finish(human?.0007f:.0015f);
-        return s;
-    }};
-}
+
 inline void addOrganic(std::vector<TileRecipe>& out) {
     using namespace pm::tiles;
     out.insert(out.end(), {
         surface(pm::tiles::wood,.010f,[](float u,float v,int s,Pixel& p){grown::oak(u,v,s,p,pm::tiles::wood.metres);}),
         surface(bark,.030f,[](float u,float v,int s,Pixel& p){grown::furrowed(u,v,s,p,bark.metres);}),
-        surface(foliage,.012f,leaves),
-        grain(pm::tiles::skin,true),
+        grown::drawn(planeBark,1,.012f,grown::drawPlaneBark),
+        grown::drawn(foliage,2,.016f,[](Swatch& s,float L,int seed){grown::drawLeaves(s,L,seed,grown::Bush());}),
+        grown::drawn(pm::tiles::skin,2,.0006f,grown::drawSkin),
         fabric(cloth,true),
         fabric(denim,false),
-        grain(pm::tiles::leather,false),
+        grown::drawn(pm::tiles::leather,2,.0012f,grown::drawLeather),
         grown::drawn(hair,3,.0009f,grown::drawHair),
     });
 }

@@ -40,7 +40,8 @@ inline constexpr Tile manhole  {"manhole",   .80f, 1024};   // one cover set in 
 // ---- organic (forge/lib/materials/organic.h)
 inline constexpr Tile wood     {"oak",      1.60f, 2048};
 inline constexpr Tile bark     {"bark",      .80f, 1024};
-inline constexpr Tile foliage  {"foliage",  1.20f,  512};
+inline constexpr Tile planeBark {"plane_bark", 1.20f, 1024};
+inline constexpr Tile foliage  {"foliage",  1.20f, 1024};
 inline constexpr Tile skin     {"skin",      .064f, 512};
 inline constexpr Tile cloth    {"wool",      .096f, 512};
 inline constexpr Tile denim    {"denim",     .080f, 512};
