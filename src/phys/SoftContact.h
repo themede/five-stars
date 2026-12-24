@@ -69,6 +69,11 @@ public:
     // ---- one island, one thread --------------------------------------------
     // After beginStep: what could touch this outer step.
     void beginPair(int pair, RigidSet& rs, float dt);
+    // A body's own parts, where its `panels` says so and once something of it is
+    // bent or torn: until then they are where they were built.
+    void selfOf(SoftBody& b);                       // with pairOf, one thread
+    void beginSelf(SoftBody& b, float dt);
+    void solveSelf(SoftBody& b, float h);
     static void beginSkin(SoftBody& b, const StaticWorld& world, float dt);
     // Every sub step, after the beams.
     void solvePair(int pair, RigidSet& rs, float h);

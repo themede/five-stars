@@ -238,6 +238,17 @@ void CarHybrid::join(PhysWorld& world) {
         m_mounts[k].push_back(b);
         m_mountHold[k] += bm.yt;
     }
+    // What hangs or bolts on meets the rest of the car: a bonnet the engine.
+    body.panels.assign(lat.groups.size(), (uint8_t)0);
+    for (size_t p = 0; p < def.parts.size() && p < lat.groupOfPart.size(); ++p) {
+        const PartKind k = def.parts[p].kind;
+        const int g = lat.groupOfPart[p];
+        if (k < PartKind::Hood || k > PartKind::UnderrunBar || g < 0) continue;
+        bool own = true;            // not weight on a part that carries it
+        for (size_t q = 0; q < p; ++q) own &= lat.groupOfPart[q] != g;
+        if (own) body.panels[(size_t)g] = 1;
+    }
+    body.built = body.x;
     m_mass = body.mass();
     m_new = body;
     m_newMass = car.spec.mass;

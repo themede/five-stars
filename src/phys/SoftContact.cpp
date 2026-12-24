@@ -514,6 +514,26 @@ static inline bool touchable(const SoftBody& b, int i) {
     return !(f & NodeHub) || !hasTyre(b, i);
 }
 
+// A body moving and turning as a whole: against that its own parts go nowhere.
+struct Drift {
+    Vec3 c, v, w;
+    explicit Drift(const SoftBody& b) {
+        float m = 0.0f;
+        for (size_t i = 0; i < b.x.size(); ++i) { c += b.x[i] * b.nmass[i]; v += b.v[i] * b.nmass[i]; m += b.nmass[i]; }
+        if (m <= 0.0f) return;
+        c = c / m; v = v / m;
+        // Turning about each axis as if it were alone: near enough for a margin.
+        Vec3 L, I;
+        for (size_t i = 0; i < b.x.size(); ++i) {
+            const Vec3 r = b.x[i] - c;
+            L += cross(r, b.v[i] - v) * b.nmass[i];
+            I += Vec3(r.y * r.y + r.z * r.z, r.x * r.x + r.z * r.z, r.x * r.x + r.y * r.y) * b.nmass[i];
+        }
+        w = Vec3(L.x / std::max(I.x, 1.0e-6f), L.y / std::max(I.y, 1.0e-6f), L.z / std::max(I.z, 1.0e-6f));
+    }
+    Vec3 at(const Vec3& p) const { return v + cross(w, p - c); }
+};
+
 static Core tyreCore(const SoftTyre& t, const Vec3& in, const Vec3& out) {
     const Vec3 axis = lengthSq(t.axis) > 0.25f ? t.axis : normalizeSafe(out - in, Vec3(1.0f, 0.0f, 0.0f));
     return discCore(out + t.offset, axis, t.radius, t.halfWidth);
@@ -1123,6 +1143,53 @@ static inline Grip triGrip(const View& s, const SoftTri& t, const float* b) {
     return g;
 }
 
+// Nodes of N on triangles of T; o: N's frame in T's. A body's own parts (own)
+// go back to where they were built, as near as that: their thin stays.
+template <class List, class Took>
+static void solveNodes(List& list, const SoftBody& N, const SoftBody& T, const View& vn, const View& vt, const Vec3& o, float mu, float h, bool own, Took took) {
+    for (auto& c : list) {
+        const int i = (int)(c.key & 0xFFFFu);
+        const SoftTri& t = T.tris[c.key >> 16];
+        const Vec3 p = vn.at(i) + o, q0 = vt.at(t.a), q1 = vt.at(t.b), q2 = vt.at(t.c);
+        const Vec3 n = cross(q1 - q0, q2 - q0);
+        const float nn = lengthSq(n), full = N.radius[(size_t)i], R = full - kThin * (float)c.thin;
+        const float up = dot(p - q0, n);
+        if (nn < 1.0e-14f) continue;
+        if (c.side == kPassing) {
+            float s[3];
+            nearestShares(p, q0, q1, q2, s);
+            if (lengthSq(p - (q0 * s[0] + q1 * s[1] + q2 * s[2])) > full * full) { c.side = signOf(up); c.thin = 0; }
+            continue;
+        }
+        if (c.side * up > 0.0f && up * up > R * R * nn && !c.thin) continue;       // clear of it, on its own side
+        const float inv = 1.0f / std::sqrt(nn), sd = up * inv;
+        if (c.thin && c.side * sd > R) { if (!own) c.thin = std::min(c.thin, thinFor(full - c.side * sd)); continue; }
+        float s[3];
+        const int part = nearestShares(p, q0, q1, q2, s);
+        Vec3 dir;
+        float depth = 0.0f;
+        if (part == 0) {
+            const float dist = c.side * sd;
+            if (dist < -kLost) { c.side = (int8_t)-c.side; continue; }
+            dir = n * (inv * c.side);
+            depth = R - dist;
+        } else {
+            const Vec3 d = p - (q0 * s[0] + q1 * s[1] + q2 * s[2]);
+            const float l = length(d);
+            const bool open = (part & t.bits) != 0;
+            if (l > R || open) c.side = signOf(sd);
+            if (l > R && !own) c.thin = std::min(c.thin, thinFor(full - l));
+            if (l >= R || l < 1.0e-6f) continue;
+            // Behind the plane beside a seam: past the ridge in front of
+            // the neighbour, or slipped under it. The neighbour knows.
+            if (c.side * sd < 0.0f) continue;
+            dir = d * (1.0f / l);
+            depth = R - l;
+        }
+        took(press(nodeGrip(vn, i), triGrip(vt, t, s), dir, depth, mu, h));
+    }
+}
+
 void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
     Pair& P = *m_pairs[(size_t)index];
     SoftBody& a = *P.a;
@@ -1245,47 +1312,7 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
         const SoftBody &N = *B[k], &T = *B[1 - k];
         const View &vn = *V[k], &vt = *V[1 - k];
         const Vec3 o = k == 0 ? -off : off;        // the node's frame in the triangle's
-        for (Near& c : P.onTri[k]) {
-            const int i = (int)(c.key & 0xFFFFu);
-            const SoftTri& t = T.tris[c.key >> 16];
-            const Vec3 p = vn.at(i) + o, q0 = vt.at(t.a), q1 = vt.at(t.b), q2 = vt.at(t.c);
-            const Vec3 n = cross(q1 - q0, q2 - q0);
-            const float nn = lengthSq(n), full = N.radius[(size_t)i], R = full - kThin * (float)c.thin;
-            const float up = dot(p - q0, n);
-            if (nn < 1.0e-14f) continue;
-            if (c.side == kPassing) {
-                float s[3];
-                nearestShares(p, q0, q1, q2, s);
-                if (lengthSq(p - (q0 * s[0] + q1 * s[1] + q2 * s[2])) > full * full) { c.side = signOf(up); c.thin = 0; }
-                continue;
-            }
-            if (c.side * up > 0.0f && up * up > R * R * nn && !c.thin) continue;       // clear of it, on its own side
-            const float inv = 1.0f / std::sqrt(nn), sd = up * inv;
-            if (c.thin && c.side * sd > R) { c.thin = std::min(c.thin, thinFor(full - c.side * sd)); continue; }
-            float s[3];
-            const int part = nearestShares(p, q0, q1, q2, s);
-            Vec3 dir;
-            float depth = 0.0f;
-            if (part == 0) {
-                const float dist = c.side * sd;
-                if (dist < -kLost) { c.side = (int8_t)-c.side; continue; }
-                dir = n * (inv * c.side);
-                depth = R - dist;
-            } else {
-                const Vec3 d = p - (q0 * s[0] + q1 * s[1] + q2 * s[2]);
-                const float l = length(d);
-                const bool open = (part & t.bits) != 0;
-                if (l > R || open) c.side = signOf(sd);
-                if (l > R) c.thin = std::min(c.thin, thinFor(full - l));
-                if (l >= R || l < 1.0e-6f) continue;
-                // Behind the plane beside a seam: past the ridge in front of
-                // the neighbour, or slipped under it. The neighbour knows.
-                if (c.side * sd < 0.0f) continue;
-                dir = d * (1.0f / l);
-                depth = R - l;
-            }
-            took(k, press(nodeGrip(vn, i), triGrip(vt, t, s), dir, depth, mu, h));
-        }
+        solveNodes(P.onTri[k], N, T, vn, vt, o, mu, h, false, [&](const Pressed& p) { took(k, p); });
     }
 
     for (Near& c : P.edge) {
@@ -1358,6 +1385,91 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
         if (!between(A, A.c, K, pa, pb, n, dist) || dist >= 0.0f) continue;
         took(0, press(tyreGrip(va, ta, ai, ao, pa, n), tyreGrip(vb, tb, bi, bo, pa - off, -n), n, -dist, 0.0f, h));
     }
+}
+
+// ---------------------------------------------------------- its own parts ----
+void SoftContacts::selfOf(SoftBody& b) {
+    b.m_selfPair = -1;
+    if (b.panels.empty() || !b.awake() || !(b.m_selfWatch || b.m_plasticWork > 500.0f)) return;
+    b.m_selfPair = pairOf(&b, &b);
+}
+
+void SoftContacts::beginSelf(SoftBody& b, float dt) {
+    if (b.m_selfPair < 0) return;
+    Pair& P = *m_pairs[(size_t)b.m_selfPair];
+    if (b.m_joined.empty()) b.prepare(b.m_preparedH);
+    std::vector<Near>& list = P.onTri[0];
+    list.swap(P.onTriWas);
+    list.clear();
+    const Drift whole(b);
+    auto panel = [&](int g) { return b.panels[(size_t)g] != 0; };
+    // Each panel's bounds: a car has a dozen, and little of it is near any.
+    std::vector<Box>& near = P.triBox[1];
+    near.assign(b.panels.size(), Box{ Vec3(1.0e30f), Vec3(-1.0e30f) });
+    std::vector<Box>& at = P.box[0];
+    at.resize(b.x.size());
+    for (size_t i = 0; i < b.x.size(); ++i) {
+        const Vec3 r(b.radius[i] + kPad + length(b.v[i] - whole.at(b.x[i])) * dt * kReach);
+        at[i].lo = b.x[i] - r;
+        at[i].hi = b.x[i] + r;
+        const size_t g = (size_t)b.ngroup[i];
+        if (!b.panels[g] || (b.flags[i] & NodeGone)) continue;
+        near[g].lo = minV(near[g].lo, at[i].lo);
+        near[g].hi = maxV(near[g].hi, at[i].hi);
+    }
+    auto look = [&](size_t ti, const Vec3& tlo, const Vec3& thi, uint16_t i) {
+        if (apart(at[i].lo, at[i].hi, tlo, thi)) return;
+        const SoftTri& t = b.tris[ti];
+        // What a beam holds against it is that beam's to keep off it.
+        if (b.joined(i, t.a) || b.joined(i, t.b) || b.joined(i, t.c)) return;
+        const Vec3 &q0 = b.x[t.a], &q1 = b.x[t.b], &q2 = b.x[t.c], &p = b.x[i];
+        const Vec3 tv = (b.v[t.a] + b.v[t.b] + b.v[t.c]) * (1.0f / 3.0f);
+        float s[3];
+        nearestShares(p, q0, q1, q2, s);
+        const Vec3 d = p - (q0 * s[0] + q1 * s[1] + q2 * s[2]);
+        const float R = b.radius[i];
+        if (lengthSq(d) > sq(R + kPad + length(b.v[i] - tv) * dt * kReach)) return;
+        Near c{ ((uint32_t)ti << 16) | i, signOf(dot(d, cross(q1 - q0, q2 - q0))) };
+        // Built nearer than the skin is thick: as near as that they may be,
+        // and on that side.
+        const Vec3 &o0 = b.built[t.a], &o1 = b.built[t.b], &o2 = b.built[t.c];
+        nearestShares(b.built[i], o0, o1, o2, s);
+        const Vec3 e = b.built[i] - (o0 * s[0] + o1 * s[1] + o2 * s[2]);
+        const float was = length(e);
+        if (was < R) {
+            c.side = signOf(dot(e, cross(o1 - o0, o2 - o0)));
+            c.thin = thinFor(R - was);
+        }
+        if (P.born) c.thin = std::max(c.thin, thinFor(R - length(d)));
+        list.push_back(c);
+    };
+    // Once for everything near a panel; then its triangles against the others'
+    // nodes, and its nodes against the triangles that are no panel's.
+    P.nodes.clear();
+    P.edgesB.clear();
+    for (size_t i = 0; i < b.x.size(); ++i)
+        if (!(b.flags[i] & (NodeHub | NodeNoWorld)) && touchable(b, (int)i)) (panel(b.ngroup[i]) ? P.edgesB : P.nodes).push_back((uint16_t)i);
+    for (size_t ti = 0; ti < b.tris.size(); ++ti) {
+        const SoftTri& t = b.tris[ti];
+        if ((t.bits & TriGone) || ((b.flags[t.a] | b.flags[t.b] | b.flags[t.c]) & NodeGone)) continue;
+        const Vec3 tlo = minV(b.x[t.a], minV(b.x[t.b], b.x[t.c])), thi = maxV(b.x[t.a], maxV(b.x[t.b], b.x[t.c]));
+        const bool mine = panel(t.group);
+        if (mine) for (uint16_t i : P.nodes) look(ti, tlo, thi, i);
+        bool close = mine;
+        for (size_t g = 0; g < near.size() && !close; ++g) close = b.panels[g] && !apart(near[g].lo, near[g].hi, tlo, thi);
+        if (close) for (uint16_t i : P.edgesB) if (b.ngroup[i] != t.group) look(ti, tlo, thi, i);
+    }
+    remember(list, P.onTriWas);
+    P.born = false;
+}
+
+void SoftContacts::solveSelf(SoftBody& b, float h) {
+    if (b.m_selfPair < 0) return;
+    Pair& P = *m_pairs[(size_t)b.m_selfPair];
+    const View v = viewOf(b.xp, b.m_dx, b);
+    solveNodes(P.onTri[0], b, b, v, v, Vec3(), b.friction, h, true, [&](const Pressed& p) {
+        if (p.by > 0.0f) b.m_contactLoss += p.loss;
+    });
 }
 
 void SoftContacts::solveSkin(SoftBody& b, const StaticWorld& world, float h) {

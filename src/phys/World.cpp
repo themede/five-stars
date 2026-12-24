@@ -208,6 +208,7 @@ void PhysWorld::buildIslands() {
         }
     }
 
+    for (SoftBody* s : m_soft) m_skins.selfOf(*s);
     m_skins.end();
     // In the order of the bodies, whichever cell of the grid found them.
     std::sort(m_skinPairs.begin(), m_skinPairs.end(),
@@ -323,6 +324,7 @@ void PhysWorld::solveIsland(int ii) {
         if (!s->awake()) s->wake();
         s->beginStep(world, stepDt);
         SoftContacts::beginSkin(*s, world, stepDt);
+        m_skins.beginSelf(*s, stepDt);
     }
     for (int g : groups) {
         if (!m_rigid.groupAwake(g)) m_rigid.wakeGroup(g);   // only the sleepers: waking resets the still clock
@@ -361,7 +363,7 @@ void PhysWorld::solveIsland(int ii) {
             m_rigid.solveContacts(contacts, h, false);
         }
 
-        for (SoftBody* b : softs) b->solveBeams(h);
+        for (SoftBody* b : softs) { b->solveBeams(h); m_skins.solveSelf(*b, h); }
         // Each other first, the world last: a car may be squeezed between two
         // others, but not into the ground. But what lies on the ground meets
         // the others from there, not from where its beams have just pressed
