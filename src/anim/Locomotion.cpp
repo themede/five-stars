@@ -60,9 +60,9 @@ static float fadeOut(float age, float from, float to) { return 1.0f - saturate((
 // ---------------------------------------------------------------------------
 struct RunRow { float v, ahead, strike, push, kneeIn, kneeOut, thigh, knee, lean, arm, armMid, elbow, bend, hips, chest; };
 static constexpr RunRow kRun[] = {
-    { 2.2f, 0.215f, -12.0f, 48.0f, 13.0f, 16.0f, 30.0f,  90.0f,  6.0f, 18.0f, -18.0f, 90.0f, -8.0f,  7.0f, 14.0f },
-    { 3.3f, 0.245f, -13.0f, 55.0f, 14.0f, 15.0f, 34.0f, 104.0f,  8.0f, 21.0f, -19.0f, 92.0f, -9.0f,  8.0f, 16.0f },
-    { 6.2f, 0.270f,  -4.0f, 62.0f, 20.0f, 19.0f, 51.0f, 122.0f, 11.5f, 35.0f, -17.0f, 94.0f, 14.0f, 12.0f, 17.0f },
+    { 2.2f, 0.215f, -12.0f, 48.0f, 13.0f, 16.0f, 30.0f,  90.0f,  7.5f, 18.0f, -18.0f, 90.0f, -8.0f,  7.0f, 14.0f },
+    { 3.3f, 0.245f, -13.0f, 55.0f, 14.0f, 15.0f, 34.0f, 104.0f, 10.5f, 21.0f, -19.0f, 92.0f, -9.0f,  8.0f, 16.0f },
+    { 6.2f, 0.270f,  -4.0f, 62.0f, 20.0f, 19.0f, 51.0f, 122.0f, 13.0f, 35.0f, -17.0f, 94.0f, 14.0f, 12.0f, 17.0f },
 };
 static RunRow runAt(float v) {
     constexpr int n = (int)(sizeof(kRun) / sizeof(kRun[0]));
@@ -477,11 +477,13 @@ Vec3 Locomotion::keepPlantClear(Vec3 plant, const Leg& leg,
     plant.y = plantYAt(plant);
 
     const Leg& other = m_legs[1 - leg.side];
+    // The foot that comes down later is the one to look for another place.
+    const bool first = other.swinging && leg.swinging && leg.left <= other.left;
     Vec3 otherP = other.swinging ? other.swingTo : other.contact;
     Vec3 sep(plant.x - otherP.x, 0.0f, plant.z - otherP.z);
     float sepLen = lengthXZ(sep);
     const float minSep = cfg.footSepMin * m_b.foot;
-    if (sepLen < minSep) {
+    if (sepLen < minSep && !first) {
         float push = minSep - std::max(sepLen, 1e-4f);
         plant += right * (leg.sideSign * push);
         float otherLat = dot(Vec3(otherP.x - origin.x, 0.0f, otherP.z - origin.z), right);
@@ -572,7 +574,7 @@ void Locomotion::startSwing(Leg& leg, const CharacterState& cs, float duration) 
     leg.liftPitch = leg.pitch;
     leg.liftPivot = leg.pivot;
     leg.liftPivotUp = leg.pivotUp;
-    leg.swingDur = clampf(duration, 0.11f, 0.65f);
+    leg.swingDur = leg.left = clampf(duration, 0.11f, 0.65f);
     leg.thigh0 = leg.thigh; leg.knee0 = leg.knee; leg.point0 = leg.point;
     leg.thighVel0 = leg.thighVel; leg.kneeVel0 = leg.kneeVel; leg.pointVel0 = leg.pointVel;
     leg.swingFrom = leg.contact;
@@ -677,7 +679,9 @@ void Locomotion::chooseSteppingLeg(const CharacterState& cs, float dt, float lp[
             // Turning, accelerating, or a long frame can also move a whole
             // stance past touchdown. A trailing foot near the reach limit
             // must take priority even while the other leg is recovering.
-            const Vec3 behind = cs.pos - leg.contact;
+            // Counted from where this foot belongs, not from the middle: stepping to
+            // the right the left one starts a hip's breadth behind already.
+            const Vec3 behind = cs.pos + yawRight(cs.yaw) * (leg.sideSign * minHalfStance()) - leg.contact;
             if (dot(behind, cs.velocity) > cs.speed * lerpf(0.49f * m_k, m_runTravel - m_runLead + 0.12f * m_k, m_run))
                 offer(i, dur, 3.0f + lengthXZ(behind));
             // Picking up speed, a runner's leg is out straight before the clock says
