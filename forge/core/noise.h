@@ -40,7 +40,7 @@ inline float worley(const Vec3& p) {
 // The same noise, periodic: the lattice wraps every `per` cells on x and y, so
 // a texture sampled over one period tiles with no seam. Used for maps that are
 // laid on as tiles (roads, walls, ground), never for a unique unwrap.
-inline int wrapi(int a, int n) { a %= n; return a < 0 ? a + n : a; }
+inline int wrapi(int a, int n) { if ((unsigned)a < (unsigned)n) return a; a %= n; return a < 0 ? a + n : a; }   // nearly always inside already: skip the division
 inline float noiseTile(const Vec3& p, int per) {
     int x = (int)std::floor(p.x), y = (int)std::floor(p.y), z = (int)std::floor(p.z);
     float fx = p.x - x, fy = p.y - y, fz = p.z - z;

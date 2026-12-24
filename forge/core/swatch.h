@@ -17,6 +17,7 @@
 //   k    a free mask the builder fills (warp 1 / weft 0, purl 1 / knit 0 ...):
 //        the paint colours by it, and since it is filtered like the rest a
 //        paint may lerp by it after filtering
+//   m    metalness, 0 unless a builder sets it (bakeTile then writes a map)
 //   ao   cavity occlusion from the height field
 //   var  slope variance the level can no longer show (roughness widening)
 //
@@ -27,9 +28,9 @@
 
 struct Swatch {
     float Lx = .01f, Ly = .01f; int Nx = 0, Ny = 0;
-    struct Level { int nx = 0, ny = 0; std::vector<Vec3> c; std::vector<float> h, r, k, ao, sv, var; };
+    struct Level { int nx = 0, ny = 0; std::vector<Vec3> c; std::vector<float> h, r, k, ao, sv, var, m; };
     std::vector<Level> lv;                  // lv[0] is drawn into, the rest are its mips (after finish)
-    struct Px { Vec3 c = Vec3(1,1,1); float h = 0, r = .8f, k = 0, ao = 1, var = 0; };
+    struct Px { Vec3 c = Vec3(1,1,1); float h = 0, r = .8f, k = 0, ao = 1, var = 0, m = 0; };
 
     // A swatch Lx by Ly metres at `texel` metres per texel, cleared to a floor.
     void begin(float Lx, float Ly, float texel, Vec3 c = Vec3(1,1,1), float h = 0, float r = .8f);
