@@ -31,10 +31,6 @@ void nameCarParts(const VehicleDef& d, CarLattice& lat) {
     for (size_t i = 0; i < d.parts.size(); ++i) lat.groupOfPart[i] = lat.groupOf(groupKind(d.parts[i]));
 }
 
-static bool isShell(PartKind k) {
-    return k == PartKind::Cabin || k == PartKind::CargoBox || k == PartKind::FlatBed || k == PartKind::Tank ||
-           k == PartKind::FrontEnd || k == PartKind::RearEnd;
-}
 static bool isPanel(PartKind k) {
     return k == PartKind::Door || k == PartKind::SlideDoor || k == PartKind::RollDoor || k == PartKind::Hood ||
            k == PartKind::Trunk || k == PartKind::Tailgate || k == PartKind::Fender || k == PartKind::SideSkirt || k == PartKind::Grille;
@@ -58,44 +54,6 @@ static bool isBlock(const PartDef& p) {
     if (p.kind == PartKind::Engine || p.kind == PartKind::Gearbox || p.kind == PartKind::Axle || p.kind == PartKind::LandingGear ||
         p.kind == PartKind::FifthWheel) return true;
     return (p.kind == PartKind::Radiator || p.kind == PartKind::Battery || p.kind == PartKind::FuelTank) && p.mass >= 15.0f;
-}
-
-Vec3 vehicleInertia(const VehicleDef& d) {
-    double M = 0.0;
-    Vec3 c;
-    for (const PartDef& p : d.parts) { M += p.mass; c += p.center * p.mass; }
-    for (int s = 0; s < d.wheelCount(); ++s) { M += d.axles[(size_t)s / 2].wheelMass; c += d.wheelAt(s) * d.axles[(size_t)s / 2].wheelMass; }
-    const int hold = d.cargo > 0.0f ? d.cargoPart() : -1;
-    if (hold >= 0) { M += d.cargo; c += d.cargoCentre() * d.cargo; }
-    if (M <= 0.0) return Vec3();
-    c = c / (float)M;
-    Vec3 I;
-    auto point = [&](const Vec3& at, float m) {
-        const Vec3 r = at - c;
-        I += Vec3(r.y * r.y + r.z * r.z, r.x * r.x + r.z * r.z, r.x * r.x + r.y * r.y) * m;
-    };
-    if (hold >= 0) {
-        const Vec3 h = d.parts[(size_t)hold].half, s = Vec3(h.x * h.x, h.y * h.y, h.z * h.z) / 3.0f;
-        point(d.cargoCentre(), d.cargo);
-        I += Vec3(s.y + s.z, s.x + s.z, s.x + s.y) * d.cargo;
-    }
-    for (const PartDef& p : d.parts) {
-        point(p.center, p.mass);
-        const Vec3 h = p.half;
-        Vec3 s;            // mean square of x, y, z over the part
-        if (isShell(p.kind)) {
-            // Six plates, by area: a plate's own axis is all at the far face.
-            const float a[3] = { h.y * h.z, h.x * h.z, h.x * h.y };
-            const float A = a[0] + a[1] + a[2];
-            s = Vec3(h.x * h.x * (a[0] + (a[1] + a[2]) / 3.0f), h.y * h.y * (a[1] + (a[0] + a[2]) / 3.0f),
-                     h.z * h.z * (a[2] + (a[0] + a[1]) / 3.0f)) / A;
-        } else {
-            s = Vec3(h.x * h.x, h.y * h.y, h.z * h.z) / 3.0f;
-        }
-        I += Vec3(s.y + s.z, s.x + s.z, s.x + s.y) * p.mass;
-    }
-    for (int s = 0; s < d.wheelCount(); ++s) point(d.wheelAt(s), d.axles[(size_t)s / 2].wheelMass);
-    return I;
 }
 
 namespace {

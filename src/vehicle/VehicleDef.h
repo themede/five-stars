@@ -179,6 +179,13 @@ VehicleDef vehicleDef(const std::string& name);
 VehicleDef vehicleDefOf(CarKind k);
 
 // ----------------------------------------------------------------- weight ----
+// The inertia of a vehicle about its centre of mass, body axes: every part a
+// box of its mass where the def puts it (a shell a hollow one), every wheel a
+// point. The lattice is fitted to it and the chassis turns on it.
+Vec3 vehicleInertia(const VehicleDef& d);
+// Skin with room inside, not a solid lump.
+bool isShell(PartKind k);
+
 // What each axle carries standing on level ground, kg, `cargo` on board
 // included. Axles closer than 2 m are one bogie and share alike; with more
 // than two bogies the body is a stiff beam on them. A trailer (no powertrain,

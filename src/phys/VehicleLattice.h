@@ -45,10 +45,4 @@ void carHangs(const VehicleDef& d, CarDims& c);
 // Fills lat.groupOfPart for a lattice buildCarLattice made.
 void nameCarParts(const VehicleDef& d, CarLattice& lat);
 
-// The inertia of a vehicle about its centre of mass, body axes: every part a
-// box of its mass where the def puts it (a shell a hollow one), every wheel a
-// point. The lattice is fitted to it, and a chassis that carries the same
-// vehicle must turn on the same numbers.
-Vec3 vehicleInertia(const VehicleDef& d);
-
 } // namespace pm
