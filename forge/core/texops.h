@@ -25,8 +25,8 @@
 //     towards smaller v and seem to climb when the PNG is opened as it is.
 //
 // Contents: maps, filters, reading the shape, scatter, lines that grow, layers,
-// erosion, less repetition. Flat noise with two periods, cells with borders in metres and
-// round marks are in noise.h, also in namespace tex.
+// erosion, less repetition. Flat noise with two periods, cells with borders in
+// metres and round marks are in noise.h, also in namespace tex.
 #pragma once
 #include "swatch.h"
 #include "noise.h"
@@ -247,7 +247,25 @@ struct Weather { float wash = .5f, crumble = .3f, rest = .7f, scale = .004f; }; 
 struct Worn { Map h, silt, path; };                 // the new height; where material settled and where water ran, 0..1
 Worn erode(const Map& h, const Weather& e, int seed);
 
+// A normal map holds slopes, not cliffs. bank() fills the foot of everything
+// that stands upright with a bank of `slope` (rise over run; the last texel at
+// the rim is a little steeper); what stands out keeps its shape. settle() is
+// finish() for such a surface (leaves, boards, slabs): the shade is by the true
+// depth, the slopes are by the bank.
+// After tex-organic's gentle().
+//   tex::settle(s, .02f, 1.2f);                   // instead of s.finish(.02f)
+Map  bank(const Map& h, float slope);
+void settle(Swatch& s, float reach, float slope);
+
 // ----------------------------------------------------- less repetition ---
+// Tones for the pieces of a tile (bricks, boards, slabs): `n` numbers spread
+// evenly from -1 to 1 and dealt so that dark pieces never gather, large pieces
+// counting for more. A heap of dark ones is what the eye finds again in the
+// next repeat. `whose` tells which piece, 0..n-1, lies at u,v; -1 is a joint.
+// After tex-organic's balance() for boards.
+//   auto tone = tex::deal(rows*cols, [&](float u, float v) { return brickAt(u, v); }, seed);
+//   p.c = clay*(1 + .15f*tone[brickAt(u, v)]);
+std::vector<float> deal(int n, const std::function<int(float u, float v)>& whose, int seed);
 // Takes out what is wider than `radius`: big light and dark areas are what the
 // eye finds again in the next repeat. `keep` is the share of them that stays;
 // the mean does not change. even() is for a mask or a height, evenTone() for

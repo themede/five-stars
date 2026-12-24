@@ -106,6 +106,32 @@ static int demoSheet(const std::string& dir, int seed) {
         add(litOf(f, .01f), k ? "calm after" : "calm before");
     }
     time("calm");
+    // The same bricks with tones by chance and dealt out.
+    for (int k = 0; k < 2; ++k) {
+        const int cols = 14, rows = 42;
+        auto whose = [&](float u, float v) { const int r = std::min(rows - 1, (int)(v*rows)); return r*cols + (int)std::floor(u*cols + .5f*(r & 1)) % cols; };
+        std::vector<float> tone(rows*cols);
+        for (int i = 0; i < rows*cols; ++i) tone[i] = 2*hf(i, 3, seed + 50) - 1;
+        if (k) tone = tex::deal(rows*cols, whose, seed);
+        Swatch f = tex::canvas(3, n);
+        tex::each(f, [&](float u, float v, int, Px& p) {
+            const float x = u*cols + .5f*((int)(v*rows) & 1), y = v*rows, d = std::min((.5f - std::fabs(fr(x) - .5f))*3/cols, (.5f - std::fabs(fr(y) - .5f))*3/rows);
+            p.c = lerp(Vec3(.60f,.57f,.52f), Vec3(.56f,.34f,.26f)*(1 + .28f*tone[whose(u, v)]), sst(.003f, .009f, d)); p.h = .006f*sst(.002f, .009f, d); });
+        add(litOf(f, .01f), k ? "deal" : "tones by chance");
+    }
+    time("deal");
+    // Round slabs with upright edges, finished as usual and with settle().
+    for (int k = 0; k < 2; ++k) {
+        const std::vector<tex::Spot> at = tex::pack(L, 60, .04f, .12f, 1.2f, seed + 60, .9f);
+        const tex::Cover st = tex::scatter(n, L, at, 1, [](float x, float y, const tex::Spot& o) { return std::hypot(x, y) < o.r ? .02f + .01f*o.rnd(1) + .06f*(o.rnd(2) - .5f)*x : tex::none; });
+        Swatch f = tex::canvas(L, n);
+        tex::each(f, [&](float, float, int i, Px& p) { p.h = st.who[i] < 0 ? 0 : st.h[i]; p.c = st.who[i] < 0 ? Vec3(.35f,.32f,.28f) : Vec3(.62f,.60f,.56f); });
+        if (k) tex::settle(f, .03f, 1); else f.finish(.03f);
+        TileRecipe r{ "slabs", L, n, [&](int, int) { return f; } }; TileMaps maps; std::string error;
+        bakeTile(r, n, 1, maps, error);
+        add(maps.lit, k ? "settle" : "finish");
+    }
+    time("settle");
     const tex::Map a = tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 5, 5, 5, seed); }), b = tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 5, 5, 5, seed + 9); });
     add(greyOf(a), "fbm2"); add(greyOf(tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 60, 5, 3, seed); })), "fbm2 60 by 5 cells"); add(greyOf(tex::make(n, L, [&](float u, float v) { return tex::ridge2(u, v, 6, 6, 3, seed); })), "ridge2");
     const tex::Map m = tex::make(n, L, [&](float u, float v) { return tex::marks(u, v, 8, 8, seed, .6f); }); add(greyOf(m), "marks"); add(greyOf(tex::warp(m, a, b, .12f)), "warp"); add(greyOf(tex::blurAlong(m, .5f, .12f)), "blurAlong");
