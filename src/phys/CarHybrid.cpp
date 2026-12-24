@@ -33,6 +33,7 @@ CarDims carDims(const ChassisSpec& c, CarKind k) {
     case CarKind::EV:     d.shape = CarShape::Saloon; d.engine = CarEngine::Electric; break;
     default:              d.shape = CarShape::Hatch;  d.engine = CarEngine::Front; break;
     }
+    carHangs(vehicleDefOf(k), d);
     return d;
 }
 
@@ -312,6 +313,16 @@ void CarHybrid::weigh() {
         I += Vec3(p.y * p.y + p.z * p.z, p.x * p.x + p.z * p.z, p.x * p.x + p.y * p.y) * m;
     }
     car.setMass(M, I);
+    // From the shape it was built in: crushed metal moves the centre too, and
+    // the legs are not where that says.
+    Vec3 centre;
+    for (int i = 0; i < body.nodeCount(); ++i) if (m_inCar[(size_t)i]) centre += m_factory[(size_t)i] * (body.nmass[(size_t)i] / M);
+    car.setCentre(centre);
+    const int legs = def.firstOf(PartKind::LandingGear);
+    const int g = legs >= 0 && legs < (int)lat.groupOfPart.size() ? lat.groupOfPart[(size_t)legs] : -1;
+    bool there = g < 0;
+    for (int i = 0; i < body.nodeCount() && !there; ++i) there = body.ngroup[(size_t)i] == g && m_inCar[(size_t)i];
+    car.setLegs(there);
 }
 
 void CarHybrid::pushAsleep(const Vec3& lin, const Vec3& ang) {
@@ -348,13 +359,15 @@ void CarHybrid::repair() {
     m_mass = body.mass();
     resetWheels();
     car.setMass(m_newMass, m_newInertia);
+    car.setCentre(Vec3());
+    car.setLegs(true);
     place(ground, std::atan2(fw.x, fw.z));
     events.clear();
     for (CarSystem* s : m_systems) s->repair(*this);
 }
 
 namespace {
-const float kSaveTag = 7302.0f;   // this layout; a new one gets a new number
+const float kSaveTag = 7303.0f;   // this layout; a new one gets a new number
 }
 
 void CarHybrid::save(std::vector<float>& out) const {
@@ -413,6 +426,7 @@ void CarHybrid::save(std::vector<float>& out) const {
     for (const SoftFold& f : body.folds) {
         out.push_back(f.sb);
         out.push_back(f.sc);
+        out.push_back(f.gap);
         out.push_back(f.on ? 1.0f : 0.0f);
     }
     out.push_back((float)m_systems.size());
@@ -472,7 +486,7 @@ bool CarHybrid::load(const float* in, int count) {
         bm.yc = num();
         bm.yt = num();
     }
-    for (SoftFold& f : body.folds) { f.sb = num(); f.sc = num(); f.on = num() != 0.0f; }
+    for (SoftFold& f : body.folds) { f.sb = num(); f.sc = num(); f.gap = num(); f.on = num() != 0.0f; }
     if (!ok) { repair(); return false; }
     for (int k = 0; k < lat.wheels; ++k)      // a wheel knocked off but still in the lattice meets the world
         if (m_wheel[k].lost)

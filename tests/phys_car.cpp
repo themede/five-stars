@@ -340,11 +340,12 @@ static void testRear() {
 // used to go through each other there: the bonnet side ended 14-18 cm behind
 // the rail under it and the nose stood toe up at 25-40 degrees, twisted 8-9
 // about the car's length. A real rail stays on its line: crushed cars from
-// small overlap tests lean and twist, but by a few degrees.
+// small overlap tests lean and twist, but by a few degrees. A nose may stand
+// at one speed and snap over at the next, so the lean is taken over a band.
 static void testCorner() {
-    std::printf("[a corner of the nose into the edge of a wall, 50 km/h]\n");
+    std::printf("[a corner of the nose into the edge of a wall, 46 to 56 km/h]\n");
     float lean = 0.0f, twist = 0.0f, crush = 1e9f;
-    for (int ki = 0; ki < (int)CarKind::Count; ++ki) {
+    for (int ki = 0; ki < (int)CarKind::Count; ++ki) for (float kmh = 46.0f; kmh < 57.0f; kmh += 2.0f) {
         const CarDims d = carDimsOf((CarKind)ki);
         SoftBody b;
         CarLattice lat;
@@ -362,7 +363,7 @@ static void testCorner() {
         pw.init(&w, 0);
         pw.add(&b);
         for (int i = 0; i < 120; ++i) pw.stepOnce();
-        b.setVelocity(Vec3(0.0f, 0.0f, 50.0f / 3.6f));
+        b.setVelocity(Vec3(0.0f, 0.0f, kmh / 3.6f));
         for (int i = 0; i < 120; ++i) pw.stepOnce();
         std::vector<Vec3> now;
         carSpaceNodes(b, lat.cabin, rest, now);
@@ -383,11 +384,12 @@ static void testCorner() {
         const float high = rest[(size_t)c[2]].y - rest[(size_t)c[0]].y, wide = rest[(size_t)c[1]].x - rest[(size_t)c[0]].x;
         const float ln = std::atan2(moved(0).z - moved(2).z, high) * RAD2DEG;    // toe up is plus
         const float tw = std::atan2(moved(1).y - moved(0).y, wide) * RAD2DEG;
-        std::printf("        %-9s rail back %.2f m, bonnet side back %.2f m over %.2f m of height: leans %+.1f deg; twist %+.1f deg\n",
-                    carName((CarKind)ki), -moved(0).z, -moved(2).z, high, ln, tw);
+        const bool mid = kmh == 50.0f;
+        if (mid || std::fabs(ln) > 15.0f) std::printf("        %-9s %.0f km/h: rail back %.2f m, bonnet side back %.2f m over %.2f m of height: leans %+.1f deg; twist %+.1f deg\n",
+                    carName((CarKind)ki), kmh, -moved(0).z, -moved(2).z, high, ln, tw);
         lean = std::max(lean, std::fabs(ln));
-        twist = std::max(twist, std::fabs(tw));
-        crush = std::min(crush, -moved(0).z);
+        if (mid) twist = std::max(twist, std::fabs(tw));
+        if (mid) crush = std::min(crush, -moved(0).z);
         pw.shutdown();
     }
     check(crush > 0.30f, "least crush of the struck corner (over 30 cm), m", crush);
