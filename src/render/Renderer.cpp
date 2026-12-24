@@ -391,6 +391,7 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->fitsBox()) maps |= 8;
     if (m_surface->weathering()) maps |= 16;
     if (m_surface->foliage())    maps |= 32;
+    if (m_surface->worn())       maps |= 64;
     out[3] = (float)maps;
 }
 
@@ -902,7 +903,7 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     // formula when this stays 1.
     o.tint[3] = m_irisTex ? 2.0f : 1.0f;
     o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
-    o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance;
+    o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance + (m_material.clearCoat ? 2.0f : 0.0f);
     o.detail[0] = (float)(int)m_material.detail;
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
@@ -926,7 +927,7 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     o.world = world;
     o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z; o.tint[3] = gridAmount;
     o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
-    o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance;
+    o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance + (m_material.clearCoat ? 2.0f : 0.0f);
     o.detail[0] = (float)(int)m_material.detail;
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;

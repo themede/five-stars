@@ -183,7 +183,8 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
 }
 
 float3 interiorThroughGlass(float3 reflection, float3 wpos, float3 normal, float3 tangent,
-                            float2 uv, float3 data, float mask, float night, float distanceM)
+                            float2 uv, float3 data, float mask, float night, float distanceM,
+                            float ao)
 {
     float2 id = floor(uv);
     float4 seed = float4(weatherHash(id),weatherHash(id.yx+17.5),
@@ -192,7 +193,7 @@ float3 interiorThroughGlass(float3 reflection, float3 wpos, float3 normal, float
     bool office = dims.z>2.5 && dims.z<3.5, store = dims.z>3.5;
     float lit = store ? 1 : step(office ? .62 : .49, seed.w);
     float3 light = lerp(float3(1,.55,.26),float3(.66,.84,1),office ? seed.y : seed.y*.46);
-    float3 irradiance = lerp(float3(.21,.24,.28),float3(.009,.016,.025),night)
+    float3 irradiance = lerp(float3(.13,.15,.175),float3(.009,.016,.025),night)
                       + light*lit*(.13+.71*night);
     float3 incident = normalize(wpos-gCamPos.xyz);
     float cosine = saturate(-dot(incident,normal));
@@ -206,9 +207,21 @@ float3 interiorThroughGlass(float3 reflection, float3 wpos, float3 normal, float
                                       max(.012,distanceM*.00175));
         room = lerp(room,inside,detail);
     }
-    // Keep grazing reflections and all sash details in the standard PBR pass.
-    float through = mask * smoothstep(.08,.48,cosine);
-    return reflection*(1-.64*through) + irradiance*room*through;
+    // No two panes of a wall hang quite true. A degree of tilt each is what
+    // breaks one reflection into the patchwork a glass front really shows.
+    float3 up2 = cross(normal,tangent);
+    float3 paneN = normalize(normal + tangent*((seed.y-.5)*.050) + up2*((seed.z-.5)*.042));
+    float3 mirror = reflect(incident,paneN);
+    // Office glass is coated to keep the sun out, a shop window is not.
+    float f0 = office ? .17+.10*seed.x : store ? .055 : .085;
+    float F = f0 + (1-f0)*pow(1-saturate(-dot(incident,paneN)),5);
+    float3 sky = gSpecular.SampleLevel(gIblSamp,mirror,.6).rgb*gIblParams.y;
+    float3 L = gLightDir.xyz;
+    float glint = pow(saturate(dot(mirror,L)),1800)*90 + pow(saturate(dot(mirror,L)),160)*1.1;
+    float lee = shadowFactor(wpos,normal,saturate(dot(normal,L)));
+    float3 pane = irradiance*room*(1-F)*lerp(1,.80,office) + sky*F*lerp(.45,1,ao)
+                + gLightColor.rgb*glint*F*lee;
+    return lerp(reflection,pane,mask);
 }
 
 #endif

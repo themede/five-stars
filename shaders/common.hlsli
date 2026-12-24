@@ -41,7 +41,7 @@ cbuffer CBObject : register(b1)
 {
     row_major float4x4 gWorld;
     float4 gTint;
-    float4 gMaterial;   // x roughness, y metallic, z ao, w reflectance
+    float4 gMaterial;   // x roughness, y metallic, z ao, w reflectance, + 2 under a clear coat
     float4 gDetailParams; // x slice, y tiles per metre, z strength, w emissive
     // x tiles per metre (negative = the mesh has its own 0..1 unwrap and the
     // set is painted for it, see applyUniqueSurface), y normal strength,

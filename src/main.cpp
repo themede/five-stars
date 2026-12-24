@@ -1879,6 +1879,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     roads.setAsphaltSurface(asphaltSurface.valid() ? &asphaltSurface : nullptr);
     roads.setSidewalkSurface(concreteSurface.valid() ? &concreteSurface : nullptr);
     leafSurface.setFoliage(true);
+    for (SurfaceTexture* t : { &brickSurface, &plasterSurface, &stoneSurface,
+                               &concreteSurface, &pavingSurface, &asphaltSurface })
+        t->setWorn(true);
     plants.setLeafSurface(leafSurface.valid() ? &leafSurface : nullptr);
     plants.setBarkSurface(barkSurface.valid() ? &barkSurface : nullptr);
 

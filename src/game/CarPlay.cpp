@@ -874,7 +874,8 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
 
     if (!shadowPass) {
         Material paint;
-        paint.roughness = 0.22f;
+        paint.roughness = 0.34f;
+        paint.clearCoat = true;
         paint.metallic = m_useAsset ? 0.f : .19f;
         paint.reflectance = 0.52f;
         gfx.setMaterial(paint);
@@ -900,7 +901,8 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         gfx.drawStatic(m_chrome.gpu(), body, Vec3(1, 1, 1), shadowPass);
         if (!shadowPass) {
             Material paint;
-            paint.roughness = 0.22f;
+            paint.roughness = 0.34f;
+            paint.clearCoat = true;
             paint.metallic = .19f;
             paint.reflectance = 0.52f;
             gfx.setMaterial(paint);

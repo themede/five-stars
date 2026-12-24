@@ -154,6 +154,7 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
     if (!shadowPass) {
         Material mat;
         mat.roughness = lerpf(0.38f, 0.72f, damage);
+        mat.clearCoat = damage < 0.45f;
         mat.reflectance = 0.52f;
         r.setMaterial(mat);
         r.setSurface(!km.useAsset && wrecked ? m_paintSurf : nullptr);
@@ -176,6 +177,7 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
         if (!shadowPass) {
             Material mat;
             mat.roughness = lerpf(0.38f, 0.72f, damage);
+            mat.clearCoat = damage < 0.45f;
             mat.reflectance = 0.52f;
             r.setMaterial(mat);
             r.setSurface(nullptr);

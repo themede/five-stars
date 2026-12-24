@@ -146,6 +146,8 @@ float4 PSMain(VSOut i) : SV_Target
     // the BRDF - correctly, including at grazing angles.
     float3 c = shadeSurface(N, i.wpos, base, roughness, metallic, ao, i.clip.xy, 0.0);
 
+    if (gMaterial.w >= 2.0) c = clearCoat(c, normalize(i.nrm), i.wpos, ao, i.clip.xy);
+
     // A leaf is a filter, not a wall: about a third of the sun comes out of the
     // other side, yellower than it went in. The crown shadows itself, so the
     // test is made from the sunward edge of the crown rather than from the leaf,
@@ -165,7 +167,7 @@ float4 PSMain(VSOut i) : SV_Target
     // scene, it IS the scene's light, and it still has to sit behind the haze.
     if (((int)gSurface.w & 8) != 0 && i.uv.x > 1.5)
         c = interiorThroughGlass(c, i.wpos, i.nrm, i.tan.xyz, i.uv, i.col,
-                                 paneMask, gDetailParams.w, dist);
+                                 paneMask, gDetailParams.w, dist, ao);
     else
         c += base * gDetailParams.w;
 

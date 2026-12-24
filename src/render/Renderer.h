@@ -126,6 +126,7 @@ struct Material {
     float   metallic      = 0.0f;
     float   ao            = 1.0f;
     float   reflectance   = 0.5f;   // dielectric F0 knob, 0.5 = the usual 4%
+    bool    clearCoat     = false;  // lacquer over the paint: a car, not a toy
     Detail  detail        = Detail::Concrete;
     float   detailStrength = 0.0f;  // 0 = flat, 1 = the map's full relief
     // Radiance the surface emits on its own. Unbounded on purpose: a lamp that

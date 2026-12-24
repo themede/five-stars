@@ -433,6 +433,61 @@ float finishNoise(float2 uv)
     float b = lerp(weatherHash(p + float2(0,1)), weatherHash(p + 1.0), t.x);
     return lerp(a, b, t.y);
 }
+float finishFbm(float2 p)
+{
+    return finishNoise(p) * 0.55 + finishNoise(p * 2.3 + 17.0) * 0.30
+         + finishNoise(p * 5.1 + 41.0) * 0.15;
+}
+
+// What a street does to its own surfaces, at scales no tile can hold. Rain
+// draws soot down a wall in streaks, traffic splashes its foot, and paving
+// collects drinks, oil and chewing gum. In world metres, so it never repeats
+// with the tile and runs on across neighbouring blocks.
+void streetWear(float3 N, float3 wpos, inout float3 base, inout float roughness)
+{
+    float dist = distance(gCamPos.xyz, wpos);
+    if (abs(N.y) < 0.5)
+    {
+        float u = dot(wpos.xz, float2(N.z, -N.x));
+        float y = wpos.y;
+        float broad = finishFbm(float2(u * 0.21, y * 0.12));
+        float runs = finishNoise(float2(u * 2.7, y * 0.15))
+                   * finishNoise(float2(u * 8.3 + 5.0, y * 0.27 + 3.0));
+        float foot = exp(-max(y, 0.0) * 1.7)
+                   * (0.45 + finishNoise(float2(u * 1.9, y * 2.6)));
+        base *= lerp(1.10, 0.80, smoothstep(0.28, 0.74, broad));
+        base *= 1.0 - 0.34 * smoothstep(0.24, 0.62, runs);
+        base = lerp(base, dot(base, float3(0.3, 0.5, 0.2)) * float3(0.50, 0.45, 0.39),
+                    saturate(foot) * 0.62);
+        return;
+    }
+    float2 p = wpos.xz;
+    float broad = finishFbm(p * 0.17);
+    base *= lerp(1.02, 0.70, smoothstep(0.26, 0.76, broad));
+
+    float spill = finishFbm(p * 0.83 + 31.0);
+    float s = smoothstep(0.66, 0.76, spill);
+    base *= 1.0 - 0.30 * s;
+    roughness = saturate(roughness - 0.14 * s);
+
+    float near = 1.0 - smoothstep(14.0, 30.0, dist);
+    if (near > 0.0)
+    {
+        float2 cell = floor(p * 1.7);
+        float h = weatherHash(cell + 3.7);
+        if (h > 0.70)
+        {
+            float2 at = float2(weatherHash(cell + 11.0), weatherHash(cell + 29.0)) * 0.6 + 0.2;
+            float r = 0.012 + 0.017 * weatherHash(cell + 53.0);
+            float2 o = (frac(p * 1.7) - at) / 1.7;
+            float rim = r * (0.86 + 0.28 * finishNoise(p * 90.0));
+            float gum = (1.0 - smoothstep(rim * 0.72, rim, length(o))) * near;
+            base = lerp(base, base * 0.40 + 0.012, gum * 0.85);
+            roughness = lerp(roughness, 0.62, gum);
+        }
+    }
+}
+
 float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos,
                     inout float3 baseColor, inout float roughness,
                     inout float metallic, inout float ao)
@@ -460,7 +515,11 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
             if (variation > .84) room *= float3(1.68, 1.10, .65);
             baseColor *= lerp(1.0, room, glass);
         }
-        if (maps & 16)
+        if (maps & 64)
+        {
+            // Below, once the map has said how rough the surface is.
+        }
+        else if (maps & 16)
         {
             float2 p = wpos.xz + wpos.y * float2(0.47, 0.79);
             float patch = finishNoise(p * 0.34);
@@ -479,6 +538,7 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
         roughness = orm.g;
         metallic = max(metallic, orm.b);
     }
+    if (maps & 64) streetWear(N, wpos, baseColor, roughness);
 
     if (maps & 2)
     {
@@ -611,6 +671,31 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
     c = applyWaterLight(c, worldPos, s.N, ndl * sh);
 
     return c;
+}
+
+// Lacquer over paint: a thin smooth dielectric that mirrors the street while
+// the colour underneath stays soft. One rough lobe cannot be both, which is why
+// a car painted with one looks moulded out of plastic.
+float3 clearCoat(float3 under, float3 N, float3 worldPos, float ao, float2 pixel)
+{
+    float3 V = normalize(gCamPos.xyz - worldPos);
+    float NoV = saturate(dot(N, V)) + 1e-4;
+    float F = 0.045 + 0.955 * pow(1.0 - NoV, 5.0);
+    float3 env = gSpecular.SampleLevel(gIblSamp, reflect(-V, N), 0.4).rgb * gIblParams.y;
+
+    float3 L = gLightDir.xyz;
+    float3 H = normalize(V + L);
+    float NoL = saturate(dot(N, L));
+    float3 sun = 0.0;
+    if (NoL > 0.0)
+    {
+        const float a = 0.0100;                 // roughness 0.1
+        float spec = D_GGX(saturate(dot(N, H)), a) * V_SmithGGXCorrelated(NoV, NoL, a)
+                   * F_Schlick1(saturate(dot(L, H)), 0.045, 1.0);
+        sun = gLightColor.rgb * min(spec, 60.0) * NoL * shadowFactor(worldPos, N, NoL)
+            * gScreenAO.Load(int3((int2)pixel, 0)).g;
+    }
+    return under * (1.0 - F) + env * F * specularAO(NoV, ao, 0.1) + sun;
 }
 
 #endif

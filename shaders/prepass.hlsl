@@ -92,7 +92,9 @@ VSOut VSStatic(StaticIn i)
     VSOut o;
     float3 wp = mul(float4(i.pos, 1.0), gWorld).xyz;
     o.nrm = normalize(mul(float4(i.nrm, 0.0), gWorld).xyz);
-    o.zrm = float3(viewDepth(wp), gMaterial.x, gMaterial.y);
+    // A reflection sees the lacquer, not the paint under it.
+    bool coat = gMaterial.w >= 2.0;
+    o.zrm = float3(viewDepth(wp), coat ? 0.10 : gMaterial.x, coat ? 0.0 : gMaterial.y);
     o.wpos = wp;
     o.uv = 0.0;
     o.slice = 0.0;
