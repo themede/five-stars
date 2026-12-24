@@ -2810,7 +2810,7 @@ npx tauri build          src-tauri/target/release/five-stars-launcher.exe and an
 
 ```
 build.bat Release package
-cd launcher && npx tauri build && cd ..
+node tools/release/launcher.js
 node tools/release/pack.js 0.1.0 "what is new"
 ```
 
