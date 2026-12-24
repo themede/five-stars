@@ -1,13 +1,14 @@
 // swatch.cpp - see swatch.h.
 #include "swatch.h"
 #include "image.h"
+#include <emmintrin.h>
 
 static int pow2up(int n) { int p = 4; while (p < n && p < 4096) p <<= 1; return p; }
 
 void Swatch::begin(float lx, float ly, float t, Vec3 c, float h, float r) {
     Lx = lx; Ly = ly; Nx = pow2up((int)std::ceil(lx/t)); Ny = pow2up((int)std::ceil(ly/t));
     lv.assign(1, Level()); Level& L = lv[0]; L.nx = Nx; L.ny = Ny; size_t T = (size_t)Nx*Ny;
-    L.c.assign(T, c); L.h.assign(T, h); L.r.assign(T, r); L.k.assign(T, 0); L.ao.assign(T, 1); L.sv.assign(T, 0); L.var.assign(T, 0);
+    L.c.assign(T, c); L.h.assign(T, h); L.r.assign(T, r); L.k.assign(T, 0); L.ao.assign(T, 1); L.sv.assign(T, 0); L.var.assign(T, 0); L.m.assign(T, 0);
 }
 
 // Catmull-Rom through the points, sampled every `step` metres.
@@ -50,19 +51,29 @@ void Swatch::tube(const std::vector<Vec3>& pts, float rad, float flat, const Tub
 void Swatch::field(const std::function<void(float, float, Px&)>& fn) {
     Level& L = lv[0]; float tx = Lx/Nx, ty = Ly/Ny;
     forge::parallelFor(Ny, [&](int y) { for (int x = 0; x < Nx; ++x) { size_t o = (size_t)y*Nx + x;
-        Px q; q.c = L.c[o]; q.h = L.h[o]; q.r = L.r[o]; q.k = L.k[o]; fn((x + .5f)*tx, (y + .5f)*ty, q);
-        L.c[o] = q.c; L.h[o] = q.h; L.r[o] = q.r; L.k[o] = q.k; } });
+        Px q; q.c = L.c[o]; q.h = L.h[o]; q.r = L.r[o]; q.k = L.k[o]; q.m = L.m[o]; fn((x + .5f)*tx, (y + .5f)*ty, q);
+        L.c[o] = q.c; L.h[o] = q.h; L.r[o] = q.r; L.k[o] = q.k; L.m[o] = q.m; } });
 }
 
 void Swatch::finish(float radius) {
     Level& L = lv[0]; float tx = Lx/Nx, ty = Ly/Ny; L.ao.assign(L.h.size(), 1); L.sv.assign(L.h.size(), 0); L.var.assign(L.h.size(), 0);
-    // occlusion: the horizon in 8 directions, 6 steps out to `radius`
+    // occlusion: the horizon in 8 directions, 6 steps out to `radius`. Where
+    // each step lands is the same for a whole row or column, so it is looked up.
+    static const float dxs[8] = { 1, .7071f, 0, -.7071f, -1, -.7071f, 0, .7071f }, dys[8] = { 0, .7071f, 1, .7071f, 0, -.7071f, -1, -.7071f };
+    float rk[6]; std::vector<int> atX((size_t)48*Nx), atY((size_t)48*Ny);
+    for (int k = 1; k <= 6; ++k) rk[k-1] = radius*std::pow(k/6.f, 1.6f);
+    const float rmin = 1e-6f; const __m128 r03 = _mm_setr_ps(std::max(rk[0],rmin), std::max(rk[1],rmin), std::max(rk[2],rmin), std::max(rk[3],rmin)), r45 = _mm_setr_ps(std::max(rk[4],rmin), std::max(rk[5],rmin), 1, 1);
+    for (int d = 0; d < 8; ++d) for (int k = 0; k < 6; ++k) {
+        for (int x = 0; x < Nx; ++x) atX[(size_t)x*48 + d*6 + k] = wrapi((int)std::lround(x + dxs[d]*rk[k]/tx), Nx);
+        for (int y = 0; y < Ny; ++y) atY[(size_t)y*48 + d*6 + k] = wrapi((int)std::lround(y + dys[d]*rk[k]/ty), Ny); }
     forge::parallelFor(Ny, [&](int y) {
-        static const float dxs[8] = { 1, .7071f, 0, -.7071f, -1, -.7071f, 0, .7071f }, dys[8] = { 0, .7071f, 1, .7071f, 0, -.7071f, -1, -.7071f };
-        for (int x = 0; x < Nx; ++x) { int o = idx(x, y); float h0 = L.h[o], occ = 0;
+        const float* row[48]; for (int q = 0; q < 48; ++q) row[q] = &L.h[(size_t)atY[(size_t)y*48 + q]*Nx];
+        for (int x = 0; x < Nx; ++x) { int o = idx(x, y); float h0 = L.h[o], occ = 0; const int* X = &atX[(size_t)x*48];
             for (int d = 0; d < 8; ++d) { float best = 0;
-                for (int k = 1; k <= 6; ++k) { float r = radius*std::pow(k/6.f, 1.6f); int X = (int)std::lround(x + dxs[d]*r/tx), Y = (int)std::lround(y + dys[d]*r/ty);
-                    float s = (L.h[idx(X, Y)] - h0)/std::max(r, 1e-6f); best = std::max(best, s); }
+                const float* const* R = row + d*6; const int* A = X + d*6;   // divided by hand: /fp:fast would multiply by 1/r and round differently
+                __m128 lo = _mm_sub_ps(_mm_setr_ps(R[0][A[0]], R[1][A[1]], R[2][A[2]], R[3][A[3]]), _mm_set1_ps(h0)), hi = _mm_sub_ps(_mm_setr_ps(R[4][A[4]], R[5][A[5]], h0, h0), _mm_set1_ps(h0));
+                __m128 b = _mm_max_ps(_mm_max_ps(_mm_div_ps(lo, r03), _mm_div_ps(hi, r45)), _mm_setzero_ps());
+                b = _mm_max_ps(b, _mm_movehl_ps(b, b)); b = _mm_max_ss(b, _mm_shuffle_ps(b, b, 1)); best = _mm_cvtss_f32(b);
                 occ += best/std::sqrt(1 + best*best); }
             L.ao[o] = clampf(1 - occ/8, 0, 1);
             float gx = clampf((L.h[idx(x+1,y)] - L.h[idx(x-1,y)])/(2*tx), -3, 3), gy = clampf((L.h[idx(x,y+1)] - L.h[idx(x,y-1)])/(2*ty), -3, 3);
@@ -70,16 +81,17 @@ void Swatch::finish(float radius) {
     // the pyramid: a 2x2 box per level; var = slopes the level can no longer resolve
     while (lv.back().nx > 1 || lv.back().ny > 1) {
         const Level& A = lv.back(); Level B; B.nx = std::max(1, A.nx/2); B.ny = std::max(1, A.ny/2); size_t T = (size_t)B.nx*B.ny;
-        B.c.assign(T, Vec3(0,0,0)); B.h.assign(T, 0); B.r.assign(T, 0); B.k.assign(T, 0); B.ao.assign(T, 0); B.sv.assign(T, 0); B.var.assign(T, 0);
+        B.c.assign(T, Vec3(0,0,0)); B.h.assign(T, 0); B.r.assign(T, 0); B.k.assign(T, 0); B.ao.assign(T, 0); B.sv.assign(T, 0); B.var.assign(T, 0); B.m.assign(T, 0);
         int fx = A.nx/B.nx, fy = A.ny/B.ny; float inv = 1.f/(fx*fy);
-        for (int y = 0; y < B.ny; ++y) for (int x = 0; x < B.nx; ++x) { size_t o = (size_t)y*B.nx + x;
+        auto rows = [&](const std::function<void(int)>& f) { if (B.ny >= 128) forge::parallelFor(B.ny, f); else for (int y = 0; y < B.ny; ++y) f(y); };
+        rows([&](int y) { for (int x = 0; x < B.nx; ++x) { size_t o = (size_t)y*B.nx + x;
             for (int j = 0; j < fy; ++j) for (int i = 0; i < fx; ++i) { size_t p = (size_t)(y*fy + j)*A.nx + (x*fx + i);
-                B.c[o] = B.c[o] + A.c[p]*inv; B.h[o] += A.h[p]*inv; B.r[o] += A.r[p]*inv; B.k[o] += A.k[p]*inv; B.ao[o] += A.ao[p]*inv; B.sv[o] += A.sv[p]*inv; } }
+                B.c[o] = B.c[o] + A.c[p]*inv; B.h[o] += A.h[p]*inv; B.r[o] += A.r[p]*inv; B.k[o] += A.k[p]*inv; B.ao[o] += A.ao[p]*inv; B.sv[o] += A.sv[p]*inv; B.m[o] += A.m[p]*inv; } } });
         float bx = Lx/B.nx, by = Ly/B.ny;
-        for (int y = 0; y < B.ny; ++y) for (int x = 0; x < B.nx; ++x) { size_t o = (size_t)y*B.nx + x;
+        rows([&](int y) { for (int x = 0; x < B.nx; ++x) { size_t o = (size_t)y*B.nx + x;
             auto H = [&](int X, int Y) { X = (X % B.nx + B.nx) % B.nx; Y = (Y % B.ny + B.ny) % B.ny; return B.h[(size_t)Y*B.nx + X]; };
             float gx = B.nx > 2 ? (H(x+1,y) - H(x-1,y))/(2*bx) : 0, gy = B.ny > 2 ? (H(x,y+1) - H(x,y-1))/(2*by) : 0;
-            B.var[o] = std::max(0.f, B.sv[o] - (gx*gx + gy*gy)); }
+            B.var[o] = std::max(0.f, B.sv[o] - (gx*gx + gy*gy)); } });
         lv.push_back(std::move(B));
     }
 }
@@ -99,10 +111,11 @@ Swatch::Px Swatch::at(float x, float y, float fw) const {
         p.k = L.k[o00]*w00 + L.k[o10]*w10 + L.k[o01]*w01 + L.k[o11]*w11;
         p.ao = L.ao[o00]*w00 + L.ao[o10]*w10 + L.ao[o01]*w01 + L.ao[o11]*w11;
         p.var = L.var[o00]*w00 + L.var[o10]*w10 + L.var[o01]*w01 + L.var[o11]*w11;
+        p.m = L.m[o00]*w00 + L.m[o10]*w10 + L.m[o01]*w01 + L.m[o11]*w11;
     };
     bil(l0, out); if (l1 == l0 || wl <= 0) return out;
     Px b; bil(l1, b); float a = 1 - wl;
-    out.c = out.c*a + b.c*wl; out.h = out.h*a + b.h*wl; out.r = out.r*a + b.r*wl; out.k = out.k*a + b.k*wl; out.ao = out.ao*a + b.ao*wl; out.var = out.var*a + b.var*wl;
+    out.c = out.c*a + b.c*wl; out.h = out.h*a + b.h*wl; out.r = out.r*a + b.r*wl; out.k = out.k*a + b.k*wl; out.ao = out.ao*a + b.ao*wl; out.var = out.var*a + b.var*wl; out.m = out.m*a + b.m*wl;
     return out;
 }
 
