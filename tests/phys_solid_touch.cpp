@@ -5,6 +5,7 @@
 //      overlaps each: the way out is as short as the best of every face and
 //      every pair of edges tried one by one, and the points lie on the
 //      surfaces they are said to be on;
+//    * things apart are never said to overlap, however far ahead one looks;
 //    * the distance between two shapes apart, against every corner, side and
 //      face tried in turn; and the first touch of a moving shape, against
 //      small steps along the way;
@@ -232,6 +233,49 @@ static void testContacts() {
     }
 }
 
+// Two things apart do not overlap, however far ahead they are looked for. A
+// sharp shard lies under the plane of a face and past the end of it, and a pair
+// left out for being far from everything is what tells.
+static void testApart() {
+    std::printf("[a hair to a hand apart: no contact that says they overlap, none missed]\n");
+    const int pairs[][2] = { { ShHull, ShHull }, { ShHull, ShBox }, { ShHull, ShTri }, { ShRound, ShHull }, { ShBox, ShBox }, { ShBox, ShTri } };
+    for (const auto& pr : pairs) {
+        Rng r(41);
+        int n = 0, ghost = 0, far = 0, missed = 0, thick = 0;
+        float worst = 0.0f;
+        while (n < 40000) {
+            const ConvexShape A = randomShape(r, pr[0], r.in(0.5f)), B = randomShape(r, pr[1], Vec3());
+            if (sliver(A) || sliver(B)) continue;
+            if (B.kind == ConvexShape::Tri && dot(A.centre() - B.t[0], cross(B.t[1] - B.t[0], B.t[2] - B.t[0])) < 0.0f) continue;
+            Vec3 qa, qb, qn, nn[4], pa[4], pb[4];
+            const float d = distanceBetween(A, B, qa, qb, qn);
+            if (d < 0.002f || d > 0.1f) continue;
+            ++n;
+            for (const float m : { 0.0101f, 0.013f, 0.02f, 0.06f }) {
+                const int k = collide(A, B, m, nn, pa, pb);
+                float gap = 1e30f;
+                for (int i = 0; i < k; ++i) gap = std::min(gap, dot(nn[i], pa[i] - pb[i]));
+                if (k && gap < -0.0002f && B.kind == ConvexShape::Tri && B.r > 0.0f) ++thick;
+                else if (k && gap < -0.0002f) {
+                    if (ghost++ < g_show) std::printf("        ghost: %.1f mm apart, said %.1f mm, looked %.0f mm ahead, %d points, thickness %.3f\n", d * 1000, gap * 1000, m * 1000, k, B.r);
+                    worst = std::max(worst, -gap);
+                }
+                if (k && d > 1.8f * m) ++far;
+                if (!k && d < m - 0.0002f && missed++ < g_show) std::printf("        missed: %.1f mm apart, looked %.0f mm ahead, thickness %.3f\n", d * 1000, m * 1000, B.r);
+            }
+        }
+        std::printf("      %s against %s, 40000 pairs, four margins each\n", shName(pr[0]), shName(pr[1]));
+        check(ghost == 0, "said to overlap", ghost);
+        if (thick) std::printf("        (and %d off the corners of a thick triangle, which are cut square)\n", thick);
+        if (ghost) std::printf("        (by up to %.1f mm)\n", worst * 1000);
+        // A box, or anything at a triangle, that would meet corner to corner past the end of a
+        // face is not seen ahead of time, only once it is in: the test above finds all of those.
+        if (pr[1] == ShTri || pr[0] == ShBox) std::printf("        (%d nearer than the margin and not reported yet)\n", missed);
+        else check(missed == 0, "nearer than the margin and not reported", missed);
+        std::printf("        (%d reported from farther than 1.8 margins)\n", far);
+    }
+}
+
 static void testDistance() {
     std::printf("[apart: the distance, and the first touch of a moving one]\n");
     for (int ka = 0; ka < 3; ++ka)
@@ -383,7 +427,7 @@ static void cost() {
 }
 
 int main(int argc, char** argv) {
-    g_show = argc > 1 ? 6 : 0;                          // any argument: say more
+    g_show = argc > 1 ? 40 : 0;                          // any argument: say more
     Rng r(3);
     // boxes given as points, shards of five to nine corners, drums, wedges
     for (int k = 0; k < 60; ++k) {
@@ -400,6 +444,7 @@ int main(int argc, char** argv) {
     if (!only || only == 1) testContacts();
     if (!only || only == 2) testDistance();
     if (!only || only == 3) testRest();
+    if (!only || only == 5) testApart();
     if (!only || only == 4) cost();
     return finish();
 }

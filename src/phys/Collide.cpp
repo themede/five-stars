@@ -393,6 +393,7 @@ int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Ve
     }
     float best = -1e30f;
     int kind = -1, ia = 0, je = 0;                 // 0 tri face, 1 box face, 2 edges
+    float back = -1e30f;                           // how far apart they are by a way that leans to its back
     Vec3 bestL;
     auto consider = [&](Vec3 L, int k, int i, int j) -> bool {
         const float len = length(L);
@@ -418,7 +419,10 @@ int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Ve
             L = -L;
         }
         if (s > margin) return false;
-        if (k != 0 && thick <= 0.0f && dot(L, nT) < -1.0e-3f) return true;      // nothing is pushed out of its back
+        if (k != 0 && thick <= 0.0f && dot(L, nT) < -1.0e-3f) {                 // nothing is pushed out of its back
+            back = std::max(back, s);
+            return true;
+        }
         // The side must be what the triangle holds out along L, or the box
         // touches it somewhere else.
         if (k == 2 && std::min(dot(t[j], L), dot(t[(j + 1) % 3], L)) < std::max(dot(t[0], L), std::max(dot(t[1], L), dot(t[2], L))) - 1.0e-4f) return true;
@@ -448,6 +452,7 @@ int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Ve
                 if (!consider(cross(A.ax[i], t[(j + 1) % 3] - t[j]), 2, i, j)) return 0;
     }
     if (kind < 0) return 0;
+    if (back > 1.0e-4f && best < 0.0f) return 0;    // beside its open edge and under it: clear of it all the same
     if (kind != 0 && onSeam(t, bestL, inner)) {
         kind = 0;                                   // the seam is not a side: out of the face, whatever it says there
         bestL = cside >= 0.0f ? nT : -nT;
@@ -800,7 +805,21 @@ int crossed(const Poly& A, const Vec3* t, float thick, const Vec3& L, Vec3* pa, 
     return n;
 }
 
-int collidePoly(const Poly& A, const Poly& B, float margin, Vec3& nOut, Vec3* pa, Vec3* pb) {
+// Whether any of these points is no farther than `r` out of the shape.
+bool reaches(const Poly& P, const Vec3* p, int n, float r) {
+    for (int k = 0; k < n; ++k) {
+        bool in = true;
+        for (int f = 0; f < P.nf && in; ++f) in = dot(p[k], P.n[f]) - P.d[f] <= r;
+        if (in) return true;
+    }
+    return false;
+}
+
+// `all`: every pair of edges is looked at, not only those near by. Returns -1
+// when it has to be: a sharp thing can lie under the plane of a face and past
+// the end of it, and what holds the two apart is a pair of edges that was left
+// out for being too far from anything.
+int collidePoly(const Poly& A, const Poly& B, float margin, bool all, Vec3& nOut, Vec3* pa, Vec3* pb) {
     Way w, edge;                                    // L from A towards B
     // No corner of the other shape is farther out of a face than its lowest
     // is: a face that the last lowest corner already rules out needs no search.
@@ -822,7 +841,7 @@ int collidePoly(const Poly& A, const Poly& B, float margin, Vec3& nOut, Vec3* pa
     // the other's turned round) can be the way apart, and only edges that come
     // near the other shape: the closest points of the pair are as far apart as
     // the shapes are deep.
-    const float near = std::max(margin, std::fabs(w.s)) + 0.001f;
+    const float near = all ? 1.0e6f : std::max(margin, std::fabs(w.s)) + 0.001f;
     uint8_t eb[Hull::kMaxEdges];
     int neb = 0;
     const std::vector<Hull::Edge>& EB = B.h->edges;
@@ -857,6 +876,7 @@ int collidePoly(const Poly& A, const Poly& B, float margin, Vec3& nOut, Vec3* pa
         nOut = -by.L;
         const Hull::Edge &ea = A.h->edges[(size_t)by.ia], &e = EB[(size_t)by.ib];
         segSeg(A.v[ea.a], A.v[ea.b], B.v[e.a], B.v[e.b], pa[0], pb[0]);
+        if (!all && !reaches(A, pb, 1, margin)) return -1;
         return dot(nOut, pa[0] - pb[0]) < margin ? 1 : 0;
     };
     if (w.kind == 2) return crossing(w);
@@ -875,12 +895,18 @@ int collidePoly(const Poly& A, const Poly& B, float margin, Vec3& nOut, Vec3* pa
         dep[0] = -w.s;
         k = 1;
     }
+    if (!all && !reaches(R, p, k, margin)) return -1;
     for (int i = 0; i < k; ++i) {
         const Vec3 onR = p[i] + N * dep[i];
         pa[i] = refA ? onR : p[i];
         pb[i] = refA ? p[i] : onR;
     }
     return k;
+}
+
+int collidePoly(const Poly& A, const Poly& B, float margin, Vec3& nOut, Vec3* pa, Vec3* pb) {
+    const int k = collidePoly(A, B, margin, false, nOut, pa, pb);
+    return k >= 0 ? k : collidePoly(A, B, margin, true, nOut, pa, pb);
 }
 
 } // namespace
@@ -1001,7 +1027,7 @@ double closest(const Vec3* a, int na, const Vec3d& by, const Vec3* b, int nb, Ve
 // ----------------------------------------------------- hull vs triangle ---
 // As box against triangle: the triangle's normal, the hull's faces, and edges
 // against edges, where a triangle's edge can only push out sideways or up.
-int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin, Vec3& nOut, Vec3* pa,
+static int hullTri(const HullPose& Ah, const Vec3* t, float thick, float margin, bool all, Vec3& nOut, Vec3* pa,
                    Vec3* pb, unsigned inner) {
     Vec3 nT = cross(t[1] - t[0], t[2] - t[0]);
     const float ln = length(nT);
@@ -1014,6 +1040,7 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
     Poly A;
     pose(Ah, A);
     Way w, edge;                                    // L from the triangle into A
+    float back = -1e30f;                            // see collideBoxTri
     int at;
     const Vec3 up = oneSided || cside >= 0.0f ? nT : -nT;
     {
@@ -1032,9 +1059,11 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
             if (std::fabs(lean) < 0.7f && s > hair) return 0;
         } else if (!(oneSided && lean > 1.0e-3f)) {
             w.offer(s, 1, v, i, -A.n[i]);
+        } else {
+            back = std::max(back, s);
         }
     }
-    const float near = std::max(margin, std::fabs(w.s)) + thick + 0.001f;
+    const float near = all ? 1.0e6f : std::max(margin, std::fabs(w.s)) + thick + 0.001f;
     const Vec3 tlo = minV(t[0], minV(t[1], t[2])), thi = maxV(t[0], maxV(t[1], t[2]));
     for (int k = 0; k < 3; ++k) {
         const Vec3 &t0 = t[k], &t1 = t[(k + 1) % 3];
@@ -1058,13 +1087,15 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
             const float ll = dot(L, L);
             if (ll < 2.5e-5f * dot(u, u) * dot(e, e)) continue;
             L = L * (dot(L, na + nb) > 0.0f ? -1.0f / std::sqrt(ll) : 1.0f / std::sqrt(ll));
-            if (dot(L, o) < 0.0f || (oneSided && dot(L, nT) < 0.0f)) continue;
+            if (dot(L, o) < 0.0f) continue;
             const float s = dot(L, a0 - t0) - thick;
             if (s > margin) return 0;
+            if (oneSided && dot(L, nT) < 0.0f) { back = std::max(back, s); continue; }
             w.offer(s, 2, (int)i, k, L);
             edge.best(s, (int)i, k, L);
         }
     }
+    if (back > 1.0e-4f && w.s < 0.0f) return 0;
     if (edge.kind >= 0 && onSeam(t, edge.L, inner)) edge.kind = -1;
     if (w.kind != 0 && onSeam(t, w.L, inner)) {
         w.kind = 0;
@@ -1078,6 +1109,7 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
         const Hull::Edge& ea = A.h->edges[(size_t)by.ia];
         segSeg(A.v[ea.a], A.v[ea.b], t[by.ib], t[(by.ib + 1) % 3], pa[0], pb[0]);
         pb[0] += by.L * thick;
+        if (!all && !reaches(A, pb, 1, margin + thick)) return -1;
         return dot(by.L, pa[0] - pb[0]) < margin ? 1 : 0;
     };
     if (w.kind == 2) return crossing(w);
@@ -1104,6 +1136,7 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
         k = patch(ring, ni, face, 3, L, dot(t[0], L) + thick, thick, margin, p, dep);
         if (edgeInstead(w, edge, dep, k)) return crossing(edge);
         for (int i = 0; i < k; ++i) { pa[i] = p[i]; pb[i] = p[i] + L * dep[i]; }
+        if (k && !all && !reaches(A, pb, k, margin + thick)) return -1;
         return k || w.s > -0.001f ? k : aside();
     }
     ring[0] = t[0]; ring[1] = t[1]; ring[2] = t[2];
@@ -1114,7 +1147,14 @@ int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin,
         pb[i] = p[i] + L * thick;
         pa[i] = p[i] - L * (dep[i] - thick);
     }
+    if (k && !all && !reaches(A, p, k, margin + thick)) return -1;
     return k || w.s > -0.001f ? k : aside();
+}
+
+int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin, Vec3& nOut, Vec3* pa,
+                   Vec3* pb, unsigned inner) {
+    const int k = hullTri(Ah, t, thick, margin, false, nOut, pa, pb, inner);
+    return k >= 0 ? k : hullTri(Ah, t, thick, margin, true, nOut, pa, pb, inner);
 }
 
 // ------------------------------------------------------ closest points ---
