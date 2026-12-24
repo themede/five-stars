@@ -108,7 +108,22 @@ struct Actor {
     // snapped, so a side-step is a curve and not a twitch. Its length is the
     // throttle - it shrinks through a reversal, which is the pivot.
     Vec3  steer;
+    float steerPace = 1.45f;    // ... and that speed, m/s
     float passBias = 0.0f;      // which way round the last obstacle, + = right
+    // Which side each of the people met lately is being passed on. Decided once
+    // per meeting: chosen anew every frame, two shoulders swap sides for ever.
+    struct Pass { int who = -1; float side = 0.0f; float t = 0.0f; };
+    Pass  passing[6];
+    Vec3  aside;                // the step aside being taken, m/s, eased
+    float easeOff = 1.0f;       // ... and how far the pace is held back, eased
+    Vec3  passAt;               // ... and where that obstacle stands
+    // The boxes standing about, by index: see Crowd::avoidance.
+    std::vector<int> nearBy;
+    const std::vector<Obstacle>* nearFrom = nullptr;
+    size_t nearOf = 0;
+    Vec3  nearAt;
+    float nearReach = 0.0f;
+    int   nearAge = 0;
     float stuckT = 0.0f;        // seconds pushing without getting anywhere
     float carHitT = 0.0f;       // seconds before a car can hit them again
     int   hitByRider = -1;      // who was driving whatever hit them THIS frame
@@ -129,6 +144,10 @@ struct Actor {
     float flinch = 0.0f;        // 0..1, fades out
     float fleeTimer = 0.0f;
     Vec3  fleeFrom;
+    Vec3  fleeDir;              // the way out they picked ...
+    float fleePick = 0.0f;      // ... and seconds until they look again
+    float scareT = 0.0f;        // seconds until a shot they heard sinks in
+    Vec3  scareFrom;
 
     // fighting
     float nerve = 0.5f;         // 0 = runs from everything, 1 = swings at anyone
@@ -249,6 +268,8 @@ public:
     // Without it nobody can hit the player and the player aims at nothing.
     void setPlayerBody(const CrowdPlayer& p);
     // The button: at whoever stands before the camera, else at the air.
+    // A shot at `at` that carries `radius` metres: those near run from it.
+    void alarm(const Vec3& at, float radius);
     void playerPunch(bool heavy, const Vec3& look);
     // Every frame before the player's Melee::update.
     void playerAim(float dt);
@@ -318,7 +339,10 @@ private:
     void  pushOutOfRoad(Actor& a);
     void  meetCars(Character& body, float radius, float height, Knockdown* fall,
                    int entity, Actor* actor, float dt, float& hitT);
-    Vec3  avoidance(const Actor& a, int self, const Vec3& want, float pace,
+    void findRoomAtKerb(Actor& a) const;
+    Vec3 wayOut(const Actor& a) const;
+    Vec3 alongFaces(const Actor& a, Vec3 step, const Vec3& dir) const;
+    Vec3  avoidance(Actor& a, int self, const Vec3& want, float pace,
                     const Vec3& playerPos, const Vec3& playerVel,
                     float playerRadius, float& brake, float& passBias,
                     float horizon = 3.2f) const;

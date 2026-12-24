@@ -4457,6 +4457,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 // `value` is metres the shot carries. A suppressed pistol is
                 // a clap; a rifle empties a square of pigeons.
                 wildlife.startle(e.pos, std::max(e.value, 10.0f), 1.0f);
+                crowd.alarm(e.pos, std::max(e.value, 10.0f));
                 earMix.gun(e.pos, std::max(e.value, 10.0f), 1.0f);
                 // `impulse` is the free recoil in joules. A share of that
                 // reaches the feet: the shoulder takes the rest. On ice
