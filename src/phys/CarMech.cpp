@@ -70,6 +70,8 @@ void CarMech::aim(const CarHybrid& car, Spot& s, const std::vector<int>& nodes, 
     }
     if (s.node.size() < 4) { s.node.clear(); return; }
     s.mid = s.mid * (1.0f / sum);
+    s.now = s.mid;                        // until measured: nothing happened
+    s.axis[0] = Vec3(1, 0, 0); s.axis[1] = Vec3(0, 1, 0); s.axis[2] = Vec3(0, 0, 1);
     // Nodes nearly in one plane say little about what is across it: there the
     // map is pulled towards "nothing happened".
     float a[3][3] = { { 0.002f, 0, 0 }, { 0, 0.002f, 0 }, { 0, 0, 0.002f } };
@@ -179,6 +181,14 @@ void CarMech::attach(CarHybrid& car) {
         m_fuel.litres = 0.8f * 8.0e3f * h.x * h.y * h.z;
         m_fuel.level = 0.6f;                            // neither filled this morning nor on its last
     }
+    const Part& battery = m_part[(int)MechPart::Battery];
+    if (d.brakeDelay > 0.0f && battery.there) {
+        // The def has no part for them. They hang on the frame behind the
+        // batteries, all in a row.
+        Part& t = m_part[(int)MechPart::AirTanks];
+        t.there = true;
+        aim(car, t.spot, m_shell, battery.spot.at - Vec3(0.0f, 0.0f, battery.spot.half.z + 0.35f), Vec3(0.15f, 0.15f, 0.30f));
+    }
 
     // The block and what hangs on it moves as one lump, whatever is round it.
     const std::vector<int>& lump = car.lat.engine.empty() ? m_shell : car.lat.engine;
@@ -246,6 +256,7 @@ void CarMech::look(CarHybrid& car) {
     if (m_part[(int)MechPart::Gearbox].there) strainPart(car, MechPart::Gearbox, m_part[(int)MechPart::Gearbox].spot.lost() / kGearboxRoom);
     if (m_part[(int)MechPart::Battery].there)
         strainPart(car, MechPart::Battery, m_part[(int)MechPart::Battery].spot.lost() / (m_electric ? kPackRoom : kBatteryRoom));
+    if (m_part[(int)MechPart::AirTanks].there) strainPart(car, MechPart::AirTanks, m_part[(int)MechPart::AirTanks].spot.lost() / kBatteryRoom);
     // The air over the fuel gives half its room for one bar more, and the walls
     // a little; then a seam opens.
     if (m_part[(int)MechPart::FuelTank].there)
@@ -313,11 +324,21 @@ float CarMech::leaking(MechPart p) const {
     return f && f->level > 0.0f ? f->hole * std::sqrt(f->level) : 0.0f;
 }
 
+Vec3 CarMech::place(const CarHybrid& car, MechPart p) const {
+    // The belt has no room of its own: it runs on the nose of the engine.
+    const Spot& e = m_part[(int)MechPart::Engine].spot;
+    const bool lump = p == MechPart::Engine || p == MechPart::Belt || p == MechPart::Gearbox || p == MechPart::Sump;
+    Vec3 at = p == MechPart::Belt ? e.at + Vec3(0.0f, 0.0f, e.half.z) : m_part[(int)p].spot.at;
+    const Spot& by = lump ? m_block : m_part[(int)p].spot;
+    if (!by.node.empty()) at = by.to(at);
+    return car.car.position() + rotate(car.car.rotation(), at);
+}
+
 void CarMech::tell(CarHybrid& car, CrashEventType type, const Vec3& at, int index, float value, int part) {
     CrashEvent e;
     e.type = type;
     e.index = index;
-    e.point = car.car.position() + rotate(car.car.rotation(), at);
+    e.point = at;
     e.dir = Vec3(0.0f, -1.0f, 0.0f);
     e.value = value;
     e.part = part;
@@ -327,7 +348,7 @@ void CarMech::tell(CarHybrid& car, CrashEventType type, const Vec3& at, int inde
 void CarMech::fail(CarHybrid& car, MechPart p) {
     Part& m = m_part[(int)p];
     m.broken = m_hurt = true;
-    const Vec3 at = m.spot.node.empty() ? m_part[(int)MechPart::Engine].spot.now : m.spot.to(m.spot.at);
+    const Vec3 at = place(car, p);
     Engine& e = car.car.pt().engine();
     switch (p) {
     case MechPart::Radiator: tell(car, CrashEventType::RadiatorLeak, at, -1, 8.9e-3f * 20.0f, m.def); break;
@@ -336,6 +357,10 @@ void CarMech::fail(CarHybrid& car, MechPart p) {
     case MechPart::FuelTank: tell(car, CrashEventType::FuelLeak, at, -1, 1.2e-3f * 40.0f, m.def); break;
     case MechPart::Battery:  tell(car, CrashEventType::BatteryDead, at, -1, 0.0f, m.def); break;
     case MechPart::Gearbox:  tell(car, CrashEventType::DrivelineBroken, at, -1, 0.0f, m.def); break;
+    case MechPart::AirTanks:
+        for (int c = 0; c < AirBrakes::Circuits; ++c) m_air.holeTank((AirBrakes::Circuit)c, 150.0f);
+        tell(car, CrashEventType::BrakeLeak, at, -1, 0.0f, m.def);
+        break;
     case MechPart::Engine:   if (!m_electric) e.seize(); break;      // run() says so
     default: break;
     }
@@ -343,7 +368,7 @@ void CarMech::fail(CarHybrid& car, MechPart p) {
 
 void CarMech::failLink(CarHybrid& car, MechLink l, int wheel) {
     m_link[(int)l][wheel] = m_hurt = true;
-    const Vec3 at = car.factory()[(size_t)car.lat.hubIn[wheel]] + car.wheel(wheel).mount;
+    const Vec3 at = car.car.wheel(wheel).pos;
     if (l == MechLink::BrakeHose && m_hasAir) m_air.tearHose(wheel);
     static const CrashEventType kSays[] = { CrashEventType::DrivelineBroken, CrashEventType::SteeringBroken, CrashEventType::BrakeLeak };
     tell(car, kSays[(int)l], at, wheel, 0.0f, -1);
@@ -351,7 +376,7 @@ void CarMech::failLink(CarHybrid& car, MechLink l, int wheel) {
 
 void CarMech::failPropshaft(CarHybrid& car) {
     m_prop = m_hurt = true;
-    tell(car, CrashEventType::DrivelineBroken, m_block.now, -1, 0.0f, -1);
+    tell(car, CrashEventType::DrivelineBroken, place(car, MechPart::Gearbox), -1, 0.0f, -1);
 }
 
 void CarMech::breakPart(CarHybrid& car, MechPart p) {
@@ -381,7 +406,7 @@ void CarMech::run(CarHybrid& car, float dt) {
     m_fuel.drain(dt);
     if (!car.car.powered()) return;
     const Engine& e = car.car.pt().engine();
-    const Vec3 at = m_part[(int)MechPart::Engine].there ? m_part[(int)MechPart::Engine].spot.at : Vec3();
+    const Vec3 at = place(car, MechPart::Engine);
     const int part = m_part[(int)MechPart::Engine].def;
     const bool dead = e.seized() || (m_electric && (broken(MechPart::Engine) || broken(MechPart::Battery)));
     if (dead && !m_told[1]) tell(car, CrashEventType::EngineDead, at, -1, 0.0f, part);
@@ -421,7 +446,7 @@ void CarMech::beforeStep(CarHybrid& car, float dt) {
     if (m_hasAir) {
         const bool held = m_air.springs() > 0.5f;
         m_air.update(dt, car.car, car.input.brake);
-        if (!held && m_air.springs() > 0.5f) tell(car, CrashEventType::AirLost, Vec3(), -1, m_air.pressure(AirBrakes::Park), -1);
+        if (!held && m_air.springs() > 0.5f) tell(car, CrashEventType::AirLost, car.car.position(), -1, m_air.pressure(AirBrakes::Park), -1);
     }
     if (m_hurt || m_hasAir) apply(car);
 }

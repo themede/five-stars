@@ -37,7 +37,7 @@ enum class CrashEventType : uint8_t {
     RadiatorLeak,    // value = litres a second
     OilLeak,
     FuelLeak,
-    BrakeLeak,
+    BrakeLeak,       // index = the wheel whose hose is off, -1 a truck's air tanks
     BatteryDead,
     EngineStalled,   // stopped, may start again
     EngineDead,      // stopped, will not

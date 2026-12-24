@@ -150,7 +150,7 @@ static float drive(Scene& s, float kmh, float most, F done, Driver* who = nullpt
     return t;
 }
 
-static const char* const kPart[] = { "radiator", "belt", "sump", "engine", "gearbox", "battery", "tank" };
+static const char* const kPart[] = { "radiator", "belt", "sump", "engine", "gearbox", "battery", "tank", "air tanks" };
 
 static std::string whatBroke(const CarMech& m) {
     std::string s;
@@ -569,6 +569,17 @@ static void testAir() {
             }
             check(crept[0] < 0.05f, name + ": ... and holds against a tug in first, m in 10 s", crept[0]);
             std::printf("        with all of the engine: %.2f m in 10 s\n", crept[1]);
+        }
+        {
+            // The tanks themselves: nothing left to push with, and the springs do it.
+            AirTruck t(d);
+            t.go(50.0f);
+            for (int c = 0; c < AirBrakes::Circuits; ++c) t.air.holeTank((AirBrakes::Circuit)c, 150.0f);
+            CarInput b;
+            b.brake = 1.0f;
+            b.gearRequest = 0;
+            for (int i = 0; i < 240 * 10; ++i) t.step(b);
+            check(t.car.speedKmh() < 0.5f && t.air.springs() == 1.0f, name + ", its tanks holed: it stops on its springs, km/h", t.car.speedKmh());
         }
         {
             // The lamp comes before the springs are on.

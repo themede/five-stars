@@ -20,6 +20,7 @@
 //                 tank stops the engine
 //    half shaft   pulled out of its joint or bent past it; the propshaft too
 //    tie rod      torn off or folded: the wheel goes where the road takes it
+//    air tanks    a truck's, holed: no brakes but the springs, which come on
 //    brake hose   torn off with its corner: that circuit pushes nothing (the
 //                 other half of the car still brakes; a truck loses that tank)
 //
@@ -46,7 +47,7 @@
 
 namespace pm {
 
-enum class MechPart : uint8_t { Radiator = 0, Belt, Sump, Engine, Gearbox, Battery, FuelTank, Count };
+enum class MechPart : uint8_t { Radiator = 0, Belt, Sump, Engine, Gearbox, Battery, FuelTank, AirTanks, Count };
 enum class MechLink : uint8_t { HalfShaft = 0, TieRod, BrakeHose, Count };   // one a wheel
 
 class CarMech : public CarSystem {
@@ -62,6 +63,8 @@ public:
     float fuel() const    { return m_fuel.level; }
     // l/s running out now.
     float leaking(MechPart p) const;
+    // Where it is now, crushed as it is, world: what steams, drips or burns.
+    Vec3  place(const CarHybrid& car, MechPart p) const;
     // Null for brakes with fluid in them.
     const AirBrakes* air() const { return m_hasAir ? &m_air : nullptr; }
     // The worst it has been through, 1 where it gives: for tests and tuning.
