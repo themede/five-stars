@@ -66,7 +66,6 @@ void extractTurn(Quat& q, const Vec3& a0, const Vec3& a1, const Vec3& a2) {
     }
 }
 
-const size_t kMostDents = 400;
 const float kRibs = 80.0f;             // rad/s, a bonnet's first bending mode (13 Hz)
 const float kRibGive = 0.05f;          // m
 
@@ -206,13 +205,9 @@ void CarHybrid::join(PhysWorld& world) {
     body.canSleep = false;
     body.keepRubs = true;
     m_rubbing.clear();
-    m_grooves.clear();
-    dents.clear();
     // Nothing is allocated while cars crash.
     body.rubs.reserve((size_t)body.nodeCount());
     m_rubbing.reserve((size_t)body.nodeCount());
-    m_grooves.reserve((size_t)body.nodeCount());
-    dents.reserve(kMostDents);
     events.reserve(256);
 
     const int n = body.nodeCount();
@@ -376,14 +371,12 @@ void CarHybrid::repair() {
     car.setMass(m_newMass, m_newInertia);
     place(ground, std::atan2(fw.x, fw.z));
     events.clear();
-    dents.clear();
     m_rubbing.clear();
-    m_grooves.clear();
     for (CarSystem* s : m_systems) s->repair(*this);
 }
 
 namespace {
-const float kSaveTag = 7304.0f;   // this layout; a new one gets a new number
+const float kSaveTag = 7303.0f;   // this layout; a new one gets a new number
 }
 
 void CarHybrid::save(std::vector<float>& out) const {
@@ -444,11 +437,6 @@ void CarHybrid::save(std::vector<float>& out) const {
         out.push_back(f.sc);
         out.push_back(f.on ? 1.0f : 0.0f);
     }
-    out.push_back((float)dents.size());
-    for (const SkinDent& d : dents) {
-        put(d.a); put(d.b); put(d.in);
-        out.push_back(d.depth); out.push_back(d.wide); out.push_back(d.work); out.push_back((float)d.part);
-    }
     out.push_back((float)m_systems.size());
     for (const CarSystem* s : m_systems) {
         const size_t len = out.size();
@@ -507,12 +495,6 @@ bool CarHybrid::load(const float* in, int count) {
         bm.yt = num();
     }
     for (SoftFold& f : body.folds) { f.sb = num(); f.sc = num(); f.on = num() != 0.0f; }
-    for (int n = (int)num(); n > 0 && ok; --n) {
-        SkinDent d;
-        d.a = vec(); d.b = vec(); d.in = vec();
-        d.depth = num(); d.wide = num(); d.work = num(); d.part = (int)num();
-        dents.push_back(d);
-    }
     if (!ok) { repair(); return false; }
     for (int k = 0; k < lat.wheels; ++k)      // a wheel knocked off but still in the lattice meets the world
         if (m_wheel[k].lost)
@@ -671,50 +653,13 @@ int CarHybrid::partOf(int group, const Vec3& at) const {
     return best;
 }
 
-// Each place rubbed draws on from the nearest groove that ended a step ago.
-void CarHybrid::drawGrooves(float dt) {
-    const float kStep = 0.05f, kReach = 0.25f, kLeast = 500.0f;      // m, m, N
-    for (Groove& g : m_grooves) ++g.idle;
-    m_grooves.erase(std::remove_if(m_grooves.begin(), m_grooves.end(), [](const Groove& g) { return g.idle > 12; }), m_grooves.end());
-    const Quat qi = conjugate(m_q);
-    for (const SoftRub& r : body.rubs) {
-        const float N = length(r.n) / dt;
-        if (N < kLeast) continue;
-        Vec3 at;
-        for (int k = 0; k < 3; ++k) at += m_factory[(size_t)r.id[k]] * r.b[k];
-        // Body panels are 0.7-0.8 mm of mild steel on a frame: a thing 20 cm
-        // across goes in a centimetre for some 2.5 kN. Deeper than a hand's
-        // thickness the frame has the load, and that is the lattice's to bend.
-        const float depth = std::min((N - kLeast) / (2.5e6f * r.wide), 0.35f * std::min(r.wide, 0.12f));
-        Groove* g = nullptr;
-        float best = kReach * kReach;
-        for (Groove& o : m_grooves) if (lengthSq(o.at - at) < best) { best = lengthSq(o.at - at); g = &o; }
-        SkinDent d;
-        d.a = d.b = at;
-        if (!g) { m_grooves.push_back({ at, 0.0f, 0.0f, 0 }); g = &m_grooves.back(); }
-        else {
-            g->idle = 0;
-            g->work += r.work;
-            if (best < kStep * kStep && depth < g->depth + 0.005f) continue;
-            if (best >= kStep * kStep) d.a = g->at;
-        }
-        d.in = rotate(qi, normalizeSafe(r.n, Vec3(0, 1, 0)));
-        d.depth = depth;
-        d.wide = r.wide;
-        d.work = g->work;
-        d.part = partOf(body.ngroup[(size_t)r.node], at);
-        g->at = at; g->depth = depth; g->work = 0.0f;
-        if (dents.size() < kMostDents) dents.push_back(d);
-    }
-}
-
 void CarHybrid::tellScrapes(float dt) {
     for (Rubbing& r : m_rubbing) { r.now = false; r.since += dt; }
     for (const SoftRub& r : body.rubs) {
         Rubbing* k = nullptr;
         for (Rubbing& q : m_rubbing) if (q.node == r.node) k = &q;
         if (!k) { m_rubbing.push_back({ r.node, Vec3(), Vec3(), 0.0f, 0.0f, true }); k = &m_rubbing.back(); }
-        k->at = r.at; k->slid += r.slid; k->work += r.work; k->now = true;
+        k->at += r.at * r.work; k->slid += r.slid; k->work += r.work; k->now = true;
     }
     for (size_t i = 0; i < m_rubbing.size();) {
         Rubbing& r = m_rubbing[i];
@@ -723,13 +668,13 @@ void CarHybrid::tellScrapes(float dt) {
             CrashEvent e;
             e.type = CrashEventType::Scrape;
             e.index = r.node;
-            e.point = body.origin + r.at;
+            e.point = body.origin + r.at * (1.0f / r.work);
             e.dir = r.slid;
             e.value = r.work;
             e.part = partOf(body.ngroup[(size_t)r.node], m_factory[(size_t)r.node]);
             events.push_back(e);
         }
-        if (r.now) { r.slid = Vec3(); r.work = r.since = 0.0f; ++i; }
+        if (r.now) { r.at = r.slid = Vec3(); r.work = r.since = 0.0f; ++i; }
         else { m_rubbing[i] = m_rubbing.back(); m_rubbing.pop_back(); }
     }
 }
@@ -743,7 +688,6 @@ void CarHybrid::afterStep(float dt) {
         internal = readBack();
         updateWheels(dt);
         tellScrapes(dt);
-        drawGrooves(dt);
         bool lost = false;
         for (int k = 0; k < lat.wheels; ++k) lost |= m_wheel[k].lost && !m_wheel[k].gone;
         const bool still = length(m_v) < 0.1f && length(m_w) < 0.1f;

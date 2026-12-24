@@ -696,14 +696,6 @@ void SoftBody::solveFolds(float h) {
     }
 }
 
-// Half of the narrower way across what a thing shows: a rail's height, a post's width.
-static float halfAcross(const StaticShape& s) {
-    if (s.kind == StaticKind::Capsule) return clampf(s.r, 0.08f, 0.35f);
-    if (s.kind != StaticKind::Box && s.kind != StaticKind::OBox) return 0.35f;
-    const float mid = std::max(std::min(s.h.x, s.h.y), std::min(std::max(s.h.x, s.h.y), s.h.z));
-    return clampf(mid, 0.08f, 0.35f);
-}
-
 void SoftBody::solveWorld(const StaticWorld& world, float h) {
     if (!m_awake) return;
     const float invH = 1.0f / h;
@@ -767,9 +759,7 @@ void SoftBody::solveWorld(const StaticWorld& world, float h) {
             const Vec3 went = m_dx[i] - nrm * dot(m_dx[i], nrm);
             const float along = length(went), N = travelIn * nmass[i] * invH;
             SoftRub r;
-            r.node = r.id[0] = (int)i;
-            r.b[0] = 1.0f;
-            r.wide = p.shape < 0 ? 0.35f : halfAcross(world.shape(p.shape));
+            r.node = (int)i;
             r.at = x[i] - nrm * radius[i];
             r.n = nrm * N;
             r.slid = went;

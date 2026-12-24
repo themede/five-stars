@@ -6,7 +6,6 @@
 #include "../render/MeshOrient.h"
 #include <algorithm>
 #include <chrono>
-#include <map>
 
 namespace pm {
 
@@ -156,8 +155,6 @@ void VehicleShell::bind(const SoftBody& b, const CarLattice& lat, const std::vec
 void VehicleShell::bindPiece(ShellPiece& p) {
     p.binds.clear();
     p.now.clear();
-    p.dented.clear();
-    m_dents = 0;                          // it has all of them to come
     if (!m_bound || m_place[(size_t)p.slot].nodes.empty()) return;
     p.binds.reserve(p.mesh.verts.size());
     for (const SimpleVertex& v : p.mesh.verts) p.binds.push_back(bindVertex(m_rig, m_place[(size_t)p.slot].nodes, v.pos));
@@ -196,95 +193,6 @@ void VehicleShell::crack(int slot, const Vec3* from) {
     }
 }
 
-// Splits what the dent will bend and is too coarse to: every edge near it
-// longer than half its width, in the middle. Whether an edge is split is up to
-// the edge alone, so its two triangles agree and no gap opens.
-static bool refineFor(SimpleMeshData& m, const SkinDent& d) {
-    const float most = std::max(0.06f, 0.5f * d.wide), near2 = sq(1.3f * d.wide);
-    const Vec3 ab = d.b - d.a;
-    const float l2 = lengthSq(ab);
-    bool any = false;
-    for (int go = 0; go < 4; ++go) {
-        std::map<std::pair<uint32_t, uint32_t>, uint32_t> mids;
-        auto mid = [&](uint32_t a, uint32_t b) -> int {
-            const Vec3 pa = m.verts[a].pos, pb = m.verts[b].pos, at = (pa + pb) * 0.5f;
-            if (lengthSq(pb - pa) <= most * most) return -1;
-            const Vec3 r = at - d.a, off = r - ab * (l2 > 1.0e-8f ? clampf(dot(r, ab) / l2, 0.0f, 1.0f) : 0.0f);
-            const float h = dot(off, d.in);
-            if (std::fabs(h) > 0.12f || lengthSq(off) - h * h > near2) return -1;
-            const auto key = std::make_pair(std::min(a, b), std::max(a, b));
-            const auto was = mids.find(key);
-            if (was != mids.end()) return (int)was->second;
-            SimpleVertex v = m.verts[a];
-            const SimpleVertex& w = m.verts[b];
-            v.pos = at;
-            v.nrm = normalizeSafe(v.nrm + w.nrm, v.nrm);
-            v.col = (v.col + w.col) * 0.5f;
-            for (int k = 0; k < 2; ++k) v.uv[k] = 0.5f * (v.uv[k] + w.uv[k]);
-            for (int k = 0; k < 3; ++k) v.tan[k] = (int8_t)((v.tan[k] + w.tan[k]) / 2);
-            m.verts.push_back(v);
-            return (int)(mids[key] = (uint32_t)m.verts.size() - 1);
-        };
-        std::vector<uint32_t> out;
-        out.reserve(m.idx.size() * 2);
-        for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
-            uint32_t v[3] = { m.idx[t], m.idx[t + 1], m.idx[t + 2] };
-            int e[3] = { mid(v[0], v[1]), mid(v[1], v[2]), mid(v[2], v[0]) };
-            const int n = (e[0] >= 0) + (e[1] >= 0) + (e[2] >= 0);
-            auto tri = [&](uint32_t a, uint32_t b, uint32_t c) { out.push_back(a); out.push_back(b); out.push_back(c); };
-            if (n == 0) { tri(v[0], v[1], v[2]); continue; }
-            // Turned until the first edge is split and, of two, the last is not.
-            while (e[0] < 0 || (n == 2 && e[2] >= 0)) { std::rotate(v, v + 1, v + 3); std::rotate(e, e + 1, e + 3); }
-            const uint32_t a = (uint32_t)e[0], b = (uint32_t)e[1], c = (uint32_t)e[2];
-            if (n == 1) { tri(v[0], a, v[2]); tri(a, v[1], v[2]); }
-            else if (n == 2) { tri(a, v[1], b); tri(v[0], a, b); tri(v[0], b, v[2]); }
-            else { tri(v[0], a, c); tri(a, v[1], b); tri(c, b, v[2]); tri(a, b, c); }
-        }
-        if (mids.empty()) break;
-        m.idx.swap(out);
-        any = true;
-    }
-    return any;
-}
-
-void VehicleShell::press(const std::vector<SkinDent>& dents) {
-    if (dents.size() < m_dents) {                       // repaired
-        for (ShellPiece& p : m_pieces) p.dented.clear();
-        m_dents = 0;
-    }
-    if (m_dents == dents.size()) return;
-    for (size_t n = 0; n < m_pieces.size(); ++n) {
-        ShellPiece& p = m_pieces[n];
-        if (p.binds.empty() || !visible((int)n) || p.look == ShellLook::Glass || p.look == ShellLook::Lens) continue;
-        Vec3 lo(1.0e9f), hi(-1.0e9f);
-        for (const SimpleVertex& v : p.mesh.verts) { lo = minV(lo, v.pos); hi = maxV(hi, v.pos); }
-        std::vector<const SkinDent*> on;
-        for (size_t i = m_dents; i < dents.size(); ++i) {
-            const SkinDent& d = dents[i];
-            const Vec3 by(3.0f * d.wide), dlo = minV(d.a, d.b) - by, dhi = maxV(d.a, d.b) + by;
-            if (dlo.x <= hi.x && dhi.x >= lo.x && dlo.y <= hi.y && dhi.y >= lo.y && dlo.z <= hi.z && dhi.z >= lo.z) on.push_back(&d);
-        }
-        if (on.empty()) continue;
-        const size_t had = p.mesh.verts.size();
-        for (const SkinDent* d : on) if (p.mesh.verts.size() < 6000) refineFor(p.mesh, *d);
-        if (p.mesh.verts.size() > had) {
-            for (size_t k = had; k < p.mesh.verts.size(); ++k) p.binds.push_back(bindVertex(m_rig, m_place[(size_t)p.slot].nodes, p.mesh.verts[k].pos));
-            surfaceNormals(p.mesh.verts, p.mesh.idx, p.flat);
-            if (!p.dented.empty()) {      // the new points of a pressed sheet: where the dents before put them
-                std::vector<SimpleVertex> fresh(p.mesh.verts.begin() + (ptrdiff_t)had, p.mesh.verts.end());
-                for (size_t q = 0; q < m_dents; ++q) pressSkin(fresh, dents[q]);
-                p.dented.insert(p.dented.end(), fresh.begin(), fresh.end());
-            }
-        }
-        const bool before = !p.dented.empty();
-        if (!before) p.dented = p.mesh.verts;
-        bool any = before;
-        for (const SkinDent* d : on) any |= pressSkin(p.dented, *d);
-        if (!any) p.dented.clear();
-    }
-    m_dents = dents.size();
-}
-
 void VehicleShell::pose(const std::vector<Vec3>& x) {
     if (!m_bound || x.size() != m_rig.rest.size()) return;
     const auto t0 = std::chrono::high_resolution_clock::now();
@@ -292,7 +200,7 @@ void VehicleShell::pose(const std::vector<Vec3>& x) {
     for (size_t i = 0; i < m_pieces.size(); ++i) {
         ShellPiece& p = m_pieces[i];
         if (p.binds.empty() || !visible((int)i)) continue;
-        skinMesh(p.dented.empty() ? p.mesh.verts : p.dented, p.mesh.idx, p.binds, p.flat, m_rig, p.now);
+        skinMesh(p.mesh.verts, p.mesh.idx, p.binds, p.flat, m_rig, p.now);
         if (i < m_stale.size()) m_stale[i] = 1;
     }
     for (Place& p : m_place) {

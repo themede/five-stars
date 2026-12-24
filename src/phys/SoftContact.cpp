@@ -60,7 +60,6 @@ struct View {
     float out = 2.0f;                 // maxDepenetration
     std::vector<SoftRub>* rubs = nullptr;
     const Vec3* face = nullptr;       // SoftBody::m_face
-    float met = 0.15f;                // m across what is being met, half: for `rubs`
     Vec3 at(int i) const { return xp[i] + dx[i]; }
 };
 
@@ -165,12 +164,9 @@ void note(const Grip& A, const Vec3& n, float N, const Vec3& slid, float work) {
     SoftRub r;
     for (int k = 0; k < A.n; ++k) {
         r.at += A.s->at(A.id[k]) * A.b[k];
-        r.id[k] = A.id[k];
-        r.b[k] = A.b[k];
         if (A.b[k] > A.b[near]) near = k;
     }
     r.node = A.id[near];
-    r.wide = A.s->met;
     r.n = n * N; r.slid = slid; r.work = work;
     for (SoftRub& q : *A.s->rubs)
         if (q.node == r.node) {
@@ -1690,7 +1686,6 @@ void SoftContacts::solveSkin(SoftBody& b, const StaticWorld& world, float h) {
         ++b.m_contactCount;
     };
     for (SoftBody::TriSeg& c : b.m_triSegs) {
-        v.met = c.r > 0.0f ? clampf(c.r, 0.08f, 0.35f) : 0.15f;
         if (c.key >> 60) {
             // A bar against a post's axis or a box's edge.
             const SoftEdge& e = b.edges[(size_t)(c.key & 0xFFFFu)];

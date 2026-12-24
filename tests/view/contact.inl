@@ -152,11 +152,11 @@ static bool viewSwipe(const std::string& what, Scene& sc) {
         const CarHybrid& c = *st->cars[t > 2.15f && st->cars.size() > 1 ? 1 : 0];
         const Vec3 fw = c.car.forward();
         const float yaw = std::atan2(fw.x, fw.z), side = t > 2.15f && st->cars.size() > 1 ? -1.0f : 1.0f;
-        s.focus = c.car.position() + Vec3(0, 0.1f, 0);
-        s.camDist = 4.4f; s.camHeight = 0.9f; s.camSpin = 0.0f;
-        // From the front, past the thing; at rest from the side, then along it.
-        s.camAng = t < 1.0f ? -0.45f : yaw + side * (t < 2.05f ? 1.45f : t < 2.15f ? 0.75f : 1.2f);
-        if (t > 1.0f) s.camDist = 3.8f;
+        s.focus = c.car.position() + Vec3(0, -0.1f, 0);
+        s.camDist = 3.6f; s.camHeight = 1.1f; s.camSpin = 0.0f;
+        // From the front, past the thing; then close to the struck side, square on and along it.
+        s.camAng = t < 1.0f ? -0.45f : yaw + side * (t < 2.05f ? 1.57f : t < 2.15f ? 0.95f : 1.2f);
+        if (t > 1.0f) { s.camDist = 2.9f; s.camHeight = 0.7f; }
     };
     sc.gfxInit = [st](Scene&, Renderer& gfx) { for (auto& w : st->views) { w->follow(0.0f); w->upload(gfx); } };
     sc.gfxFrame = [st](Scene& s, Renderer& gfx) {
@@ -169,9 +169,10 @@ static bool viewSwipe(const std::string& what, Scene& sc) {
     sc.report = [st](Scene&, FILE* f, float t) {
         std::fprintf(f, "t=%5.3f", t);
         for (auto& c : st->cars) {
-            float deep = 0.0f;
-            for (const SkinDent& d : c->dents) deep = std::max(deep, d.depth);
-            std::fprintf(f, " | %5.1f km/h, %d dents, deepest %.3f m, torn %d", length(c->car.velocity()) * 3.6f, (int)c->dents.size(), deep, c->body.brokenBeams());
+            std::fprintf(f, " | %5.1f km/h, torn %d, rubbed", length(c->car.velocity()) * 3.6f, c->body.brokenBeams());
+            float J = 0.0f;
+            for (const CrashEvent& e : c->events) if (e.type == CrashEventType::Scrape) J += e.value;
+            std::fprintf(f, " %.1f kJ", J / 1000.0f);
         }
         std::fprintf(f, " | followed in %.2f ms\n", st->views[0]->lastMs());
     };

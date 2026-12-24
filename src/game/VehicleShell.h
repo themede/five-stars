@@ -36,7 +36,6 @@
 #include <vector>
 #include "../phys/CarLattice.h"
 #include "../phys/SkinBind.h"
-#include "../phys/SkinDent.h"
 #include "../render/MeshBuilder.h"
 #include "../render/Renderer.h"
 #include "../vehicle/VehicleDef.h"
@@ -74,7 +73,6 @@ struct ShellPiece {
     float uv = 1.0f;                      // what its UVs have been multiplied by
     std::vector<SkinBind> binds;          // empty: goes as one piece
     std::vector<Vec3> flat;               // surfaceNormals as built
-    std::vector<SimpleVertex> dented;     // `mesh` with its dents pressed in; empty: none
     std::vector<SimpleVertex> now;        // as the lattice has it, once posed
 };
 
@@ -94,9 +92,6 @@ public:
     void torn(const SoftBody& b, const std::vector<int>* home = nullptr);
     // They are whole again: every node turned as it was built.
     void mended(const SoftBody& b);
-    // What the car has been rubbed and pressed by (CarHybrid::dents); takes
-    // those it has not seen. Before pose().
-    void press(const std::vector<SkinDent>& dents);
     void pose(const std::vector<Vec3>& x);
     // Where a wheel is, car space, turned and rolled (WheelState::rot turns
     // both sides alike; the slot's half turn on the left is added here). Until
@@ -130,7 +125,6 @@ public:
     int  carrier(int slot) const { return m_place[(size_t)slot].carrier; }
     bool bound() const { return m_bound; }
     float lastPoseMs() const { return m_poseMs; }
-    size_t dentsSeen() const { return m_dents; }
 
     // ---- GPU ----
     void upload(Renderer& gfx);           // what has changed since the last time
@@ -164,7 +158,6 @@ private:
     std::vector<Coat> m_coats;
     SkinRig m_rig;
     bool m_bound = false;
-    size_t m_dents = 0;                   // pressed in so far
     float m_poseMs = 0.0f;
     std::vector<GpuMesh> m_gpu;           // by piece
     std::vector<uint8_t> m_stale;         // the GPU has something else

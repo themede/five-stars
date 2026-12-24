@@ -168,9 +168,6 @@ struct SoftEdge { uint16_t a = 0, b = 0; int beam = -1; uint16_t l = 0, r = 0; }
 // Where the skin was rubbed in the last outer step, and how hard.
 struct SoftRub {
     int   node = -1;       // the nearest
-    int   id[3] = {};      // the place, on the metal: nodes and their shares
-    float b[3] = {};
-    float wide = 0.15f;    // m across what it met, half
     Vec3  at;              // body frame
     Vec3  n;               // out of what it met, times N s
     Vec3  slid;            // m the skin went along it

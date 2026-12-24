@@ -26,7 +26,7 @@ enum class CrashEventType : uint8_t {
     Scrape,          // its skin slid along something: every tenth of a second at a
                      // place, and when it is over. index = lattice node, dir = the
                      // stretch of the thing it went along (world, m), value = J of
-                     // friction since the last of it, point = where on the skin
+                     // friction since the last of it, point = the middle of it on the skin
     PartLoose,       // a panel off its latch: index = lattice group
     PartOff,         // ... and gone: index = lattice group, value = m/s it left at.
                      // What it carries (a door's window and mirror) goes with it

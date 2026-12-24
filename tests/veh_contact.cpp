@@ -585,8 +585,8 @@ static void glancing() {
     struct C { Kind kind; float deg, kmh; };      // of a post: deg is cm of overlap
     Vec3 lo, hi;
     reach("hatch", lo, hi);
-    float kept = 1.0f, rise = 0.0f, spin = 0.0f, shortest = 9.0f, most = 0.0f;
-    bool marked = true, named = true;
+    float kept = 1.0f, rise = 0.0f, spin = 0.0f, shortest = 9.0f, most = 0.0f, band = 9.0f;
+    bool named = true;
     for (const C& c : { C{ Wall, 5, 30 }, C{ Wall, 10, 60 }, C{ Wall, 20, 60 }, C{ Wall, 20, 100 }, C{ Rail, 5, 60 }, C{ Rail, 10, 100 }, C{ Rail, 20, 60 },
                         C{ Post, 3, 30 }, C{ Post, 5, 60 }, C{ Post, 5, 100 }, C{ Post, 10, 60 }, C{ Post, 10, 100 },
                         C{ Along, 5, 60 }, C{ Along, 10, 100 }, C{ Along, 20, 60 }, C{ Oncoming, 5, 60 }, C{ Oncoming, 5, 100 } }) {
@@ -606,42 +606,49 @@ static void glancing() {
         if (c.kind == Along) s.add("hatch", Vec3(-hi.x, 0, z + 0.5f), 0.0f, 0.5f * c.kmh);
         if (c.kind == Oncoming) s.add("hatch", Vec3(-hi.x, 0, z + hi.z), PI, 0.0f);
         const Vec3 v0 = a.car.velocity();
+        Vec3 v1 = v0;
+        float w = 0.0f;
         const float y0 = a.car.position().y;
-        float hit = -1.0f, up = 0.0f, work = 0.0f;
+        // The stripe along the near side, car space, as CrashShell draws a Scrape.
+        float hit = -1.0f, up = 0.0f, work = 0.0f, z0 = 9.0f, z1 = -9.0f;
         bool part = false;
         a.events.clear();
-        for (int i = 0; i < 480 && (hit < 0.0f || s.t < hit + 0.6f); ++i) {
+        for (int i = 0; i < 720 && (hit < 0.0f || s.t < hit + 1.5f); ++i) {
             s.step();
             if (hit < 0.0f && !a.body.rubs.empty()) hit = s.t;
             up = std::max(up, a.car.position().y - y0);
+            // How it goes on is asked after 0.6 s, its marks when it is over.
+            if (hit < 0.0f || s.t < hit + 0.6f) { v1 = a.car.velocity(); w = std::fabs(a.car.angularVel().y); }
             for (const CrashEvent& e : a.events)
-                if (e.type == CrashEventType::Scrape) { work += e.value; part |= e.part >= 0 && std::fabs(e.point.x - a.car.position().x) < 3.0f && std::fabs(e.point.z - a.car.position().z) < 3.5f; }
+                if (e.type == CrashEventType::Scrape) {
+                    const Quat back = conjugate(a.car.rotation());
+                    const Vec3 p = rotate(back, e.point - a.car.position()), d = rotate(back, e.dir);
+                    work += e.value;
+                    part |= e.part >= 0;
+                    if (p.x > -0.55f) continue;
+                    const float half = std::min(0.5f * std::fabs(d.z), 0.6f);
+                    z0 = std::min(z0, std::max(p.z - half, lo.z));
+                    z1 = std::max(z1, std::min(p.z + half, hi.z));
+                }
             a.events.clear();
         }
-        // The strip rubbed along the near side, as built.
-        float z0 = 9.0f, z1 = -9.0f, deep = 0.0f;
-        for (const SkinDent& d : a.dents) {
-            if (std::min(d.a.x, d.b.x) > -0.6f) continue;
-            z0 = std::min(z0, std::min(d.a.z, d.b.z));
-            z1 = std::max(z1, std::max(d.a.z, d.b.z));
-            deep = std::max(deep, d.depth);
-        }
-        const float k = length(a.car.velocity()) / length(v0), w = std::fabs(a.car.angularVel().y);
+        const float k = length(v1) / length(v0);
         const float lost = 0.5f * a.body.mass() * (lengthSq(v0) - lengthSq(a.car.velocity()));
-        std::printf("  %-12s %2.0f %s %3.0f km/h: %2.0f%% of the speed kept, spin %.1f rad/s, up %.2f m; rubbed %.1f m, %.0f mm deep, %.0f of %.0f kJ\n",
-                    names[c.kind], c.deg, c.kind == Post ? "cm " : "deg", c.kmh, 100.0f * k, w, up, std::max(0.0f, z1 - z0), 1000.0f * deep, work / 1e3f, lost / 1e3f);
+        std::printf("  %-12s %2.0f %s %3.0f km/h: %2.0f%% of the speed kept, spin %.1f rad/s, up %.2f m; stripe %.1f m, %.0f of %.0f kJ\n",
+                    names[c.kind], c.deg, c.kind == Post ? "cm " : "deg", c.kmh, 100.0f * k, w, up, std::max(0.0f, z1 - z0), work / 1e3f, lost / 1e3f);
         kept = std::min(kept, k);
         rise = std::max(rise, up);
         spin = std::max(spin, w);
         most = std::max(most, work / std::max(1.0f, lost));
-        marked &= !a.dents.empty();
         named &= part;
         if (c.kind == Post) shortest = std::min(shortest, z1 - z0);
+        if ((c.kind == Wall || c.kind == Rail) && c.deg >= 10.0f) band = std::min(band, z1 - z0);
     }
     check(kept > 0.45f, "slides on: least of its speed kept after 0.6 s (0.45)", kept);
     check(spin < 1.0f, "nothing snags and spins it, rad/s (1)", spin);
     check(rise < 0.10f, "nor climbs or hops, m (0.1)", rise);
-    check(marked && named, "and is marked every time, on a part that has a name", marked ? 1.0 : 0.0);
+    check(named, "and is marked every time, on a part that has a name", named ? 1.0 : 0.0);
+    check(band > 0.5f * (hi.z - lo.z), "met at 10 degrees and more a wall and a rail mark half its length, m (2.2)", band);
     check(shortest > 0.5f, "a post leaves a stripe and not a dab: over two of its widths, m (0.5)", shortest);
     check(most < 1.0f, "rubbing takes no more than was lost", most);
 }
