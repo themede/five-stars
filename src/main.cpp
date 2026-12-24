@@ -174,6 +174,8 @@
 #include "world/City.h"
 #include "world/CityRender.h"
 #include "world/StreetProps.h"
+#include "world/Terrain.h"
+#include "world/Grass.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
 #include "game/StateGuard.h"
@@ -1605,6 +1607,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (!plants.createMeshes(gfx)) {
         MessageBoxA(win.hwnd(), "Failed to build the plant meshes", "person", MB_ICONERROR);
         return 1;
+    }
+
+    // The park, the lots and the beach as painted soil, turf, blocks and sand,
+    // with grass and leaves growing out of the same masks. Midtown has paving
+    // of its own from kerb to wall and keeps it. Without assets/city/ground the
+    // plain meshes above stay.
+    CityTerrain terrain;
+    GrassField grass;
+    if (!timesSquare && !hasFlag(L"-oldground")) {
+        terrain.setWater(&water);
+        terrain.setGround(&ground);
+        terrain.setPlaza(village.fountain());
+        for (const Prop& p : props)
+            if (p.mass <= 0.0f && !p.tread) terrain.addSolid(p.center, p.half);
+        for (int i = 0; i < plants.count(); ++i) {
+            const Plant& p = plants.at(i);
+            if (p.kind == PlantKind::Sapling) terrain.addTree(p.base, std::max(p.radius, 0.8f), 0.16f);
+        }
+        std::string err;
+        if (!terrain.createGpu(gfx, assetRoot + "\\city\\ground", err))
+            OutputDebugStringA((err + "\n").c_str());
+        else if (!hasFlag(L"-noveg")) {
+            if (grass.create(gfx, terrain, err)) plants.settings.drawGrass = false;
+            else OutputDebugStringA((err + "\n").c_str());
+        }
     }
 
     ThirdPersonCamera cam;
@@ -4907,12 +4934,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         };
         auto drawDepthOnly = [&](bool withGround) {
             if (withGround) {
-                gfx.drawGround(groundMesh);
-                if (lawnMesh.indexCount)
-                    gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(1, 1, 1), true);
-                if (pathMesh.indexCount)
-                    gfx.drawStatic(pathMesh, Mat4::identity(), Vec3(1, 1, 1), true);
+                terrain.draw(gfx);
+                if (!terrain.ready()) {
+                    gfx.drawGround(groundMesh);
+                    if (lawnMesh.indexCount)
+                        gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(1, 1, 1), true);
+                    if (pathMesh.indexCount)
+                        gfx.drawStatic(pathMesh, Mat4::identity(), Vec3(1, 1, 1), true);
+                }
             }
+            grass.draw(gfx);
             for (const ImportedPart& ip : imported)
                 gfx.drawStatic(ip.mesh, Mat4::identity(), ip.tint, true);
             // The roads travel with the ground for the same reason: a flat surface
@@ -4945,6 +4976,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             drawGun(true);
         };
 
+        if (grass.ready()) {
+            GrassPusher push[GrassField::kMaxPushers];
+            int n = 0;
+            auto tread = [&](const Vec3& p, float radius) {
+                if (n < GrassField::kMaxPushers && lengthSq(p - cam.position()) < sq(16.0f)) push[n++] = GrassPusher{ p, radius };
+            };
+            tread(hero.state().pos, 0.24f);
+            const Vehicle& car = carplay.car();
+            for (int i = 0; i < 4; ++i)
+                tread(Vec3(0, -car.position().y, 0) + car.position() + rotate(car.rotation(), Vec3((i & 1 ? 0.42f : -0.42f) * car.spec.bodyWidth, 0.0f,
+                                                                         (i & 2 ? 0.30f : -0.30f) * car.spec.bodyLength)), 0.22f);
+            for (int i = 0; i < crowd.count(); ++i) tread(crowd.actor(i).pos(), 0.22f);
+            grass.setPushers(push, n);
+            grass.update(gfx, dt, weather.windField(), cam.position(), cam.forward(), cam.fov(),
+                         (float)win.width() / (float)std::max(1, win.height()));
+        }
         streetProps.beginFrame(cam.position(), lampDim, totalTime);
         for (size_t i = 0; i < props.size(); ++i)
             if (streetProps.owns((int)i)) streetProps.place((int)i, propWorld(props[i]), props[i].gone);
@@ -4978,17 +5025,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         gfx.beginScenePass();
         gfx.drawSky();
+        terrain.draw(gfx);
+        grass.draw(gfx);
         // Materials are per draw for everything except the character, whose
         // skin, cloth, hair and leather travel in the vertices.
         gfx.setMaterial(Materials::dirt());
         gfx.setSurface(groundSurface.valid() ? &groundSurface : nullptr);
-        gfx.drawGround(groundMesh);
-        if (lawnMesh.indexCount) {
+        if (!terrain.ready()) gfx.drawGround(groundMesh);
+        if (lawnMesh.indexCount && !terrain.ready()) {
             gfx.setSurface(grassSurface.valid() ? &grassSurface
                            : (groundSurface.valid() ? &groundSurface : nullptr));
             gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(0.60f, 0.80f, 0.55f), false);
         }
-        if (!turf.empty()) {
+        if (!turf.empty() && !grass.ready()) {
             Material blade;
             blade.roughness = 0.72f;
             gfx.setMaterial(blade);
@@ -4997,7 +5046,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (lengthSq(t.centre - Vec3(cam.position().x, 0.0f, cam.position().z)) < sq(34.0f))
                     gfx.drawStatic(t.mesh, Mat4::identity(), Vec3(1, 1, 1), false);
         }
-        if (pathMesh.indexCount) {
+        if (pathMesh.indexCount && !terrain.ready()) {
             gfx.setMaterial(Materials::stone());
             gfx.setSurface(pavingSurface.valid() ? &pavingSurface
                            : (asphaltSurface.valid() ? &asphaltSurface : nullptr));
@@ -5671,6 +5720,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     screens.release();
     cityRender.release();
     streetProps.release();
+    grass.release();
+    terrain.releaseGpu();
     shopSigns.release();
     wayfinding.release();
     stoneSurface.release();

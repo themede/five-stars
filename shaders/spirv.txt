@@ -53,3 +53,15 @@ props.hlsl    PSPrepass         ps
 props.hlsl    PSPrepassCut      ps
 props.hlsl    VSShadow          vs
 props.hlsl    PSShadowCut       ps
+terrain.hlsl  VSMain            vs
+terrain.hlsl  PSMain            ps
+terrain.hlsl  PSPrepass         ps
+grass.hlsl    VSBlade           vs
+grass.hlsl    PSBlade           ps
+grass.hlsl    VSBladePre        vs
+grass.hlsl    PSBladePre        ps
+grass.hlsl    VSScatter         vs
+grass.hlsl    PSScatter         ps
+grass.hlsl    VSScatterPre      vs
+grass.hlsl    PSScatterPre      ps
+grass.hlsl    VSScatterShadow   vs

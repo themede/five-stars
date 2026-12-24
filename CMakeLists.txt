@@ -17,7 +17,7 @@ file(GLOB_RECURSE PERSON_SOURCES CONFIGURE_DEPENDS
 # files that already existed were not taken; see them with
 #   git diff f988aac...wip/city-sessions
 list(FILTER PERSON_SOURCES EXCLUDE REGEX
-    "src/(world/(Facades|Grass|RoadsLayout|RoadsVisual|Terrain)[A-Za-z0-9]*|game/(CarBodyModel|PeopleFormat))\\.(cpp|h)$")
+    "src/(world/(Facades|RoadsLayout|RoadsVisual)[A-Za-z0-9]*|game/(CarBodyModel|PeopleFormat))\\.(cpp|h)$")
 
 add_executable(person WIN32 ${PERSON_SOURCES})
 

@@ -28,13 +28,13 @@ cbuffer CBTerrain : register(b11)
     float4 gTerMean[16];     // linear mean colour of the set
 };
 
-Texture2DArray gTerAlbedo : register(t20);   // rgb colour, a height
-Texture2DArray gTerSurf   : register(t21);   // rg normal xy, b roughness, a occlusion
-Texture2D      gTerC0     : register(t22);   // path, hard, prop distances, gravel
-Texture2D      gTerC1     : register(t23);   // turf, wear, litter, wild
-Texture2D      gTerNoise  : register(t24);   // three tiling noises and a white one
-SamplerState   gTerWrap   : register(s5);
-SamplerState   gTerClamp  : register(s6);
+Texture2DArray gTerAlbedo : register(t10);   // rgb colour, a height
+Texture2DArray gTerSurf   : register(t11);   // rg normal xy, b roughness, a occlusion
+Texture2D      gTerC0     : register(t12);   // path, hard, prop distances, gravel
+Texture2D      gTerC1     : register(t13);   // turf, wear, litter, wild
+Texture2D      gTerNoise  : register(t14);   // three tiling noises and a white one
+SamplerState   gTerWrap   : register(s4);
+SamplerState   gTerClamp  : register(s5);
 
 #define L_SOIL    0
 #define L_DIRT    1

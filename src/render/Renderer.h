@@ -299,6 +299,7 @@ public:
     bool visibleBox(const Vec3& mn, const Vec3& mx) const;
     // World size of a shadow texel, 0 in the camera passes.
     float passTexel() const { return m_passTexel; }
+    int   shadowCascade() const { return m_passCascade; }     // in the Shadow pass
 
     const GpuProfiler& profiler() const { return m_profiler; }
 
@@ -427,6 +428,7 @@ private:
     float       m_planes[6][4] = {};
     int         m_planeCount = 0;
     float       m_passTexel = 0.0f;
+    int         m_passCascade = 0;
     Mat4        m_frameViewProj = Mat4::identity();
     GpuProfiler m_profiler;
 

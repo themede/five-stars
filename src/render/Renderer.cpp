@@ -638,6 +638,7 @@ void Renderer::beginShadowPass(int cascade) {
     // are uploaded, which is exactly what the capture pass needs to call
     // skyColour(). It is a no-op on the frames where the sky has not moved.
     if (cascade == 0) { m_profiler.begin(GpuPass::Sky); m_ibl.update(m_skyState); }
+    m_passCascade = cascade;
     beginPass(RenderPass::Shadow, GpuPass::Shadow, m_cascades.viewProj(cascade), m_cascades.texelWorld(cascade));
 
     CBShadowPassGPU sp = {};
