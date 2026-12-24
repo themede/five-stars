@@ -19,6 +19,10 @@ Two words used below:
 - **the old adult** is the body of `build(float)`: today's player and crowd;
 - **a planned person** is `build(planFor(...))`: any age, any height.
 
+**24 December 2026, later: the old gait is gone.** The user asked for it. On foot the body of `build(float)`, the
+player and the crowd, now walks, runs and turns like a planned person: `Build::tidy`, `cfg.toeRoll` and `cfg.armClear`
+were removed from `Locomotion`. Seats and water still keep the old adult. "Before" and "old adult" below are history.
+
 ## What keeps the old adult in place
 
 `skeleton_gait_same` runs the body of `build(float)` through six scenes (on foot, on rough ground, with
@@ -114,9 +118,9 @@ The sole on a sharp turn from standing went from 4.9 to 0.5 cm in this round. In
 ankle now counts only for a standing leg. A leg in the air has its own limit, 0.05 of the leg: it falls short on
 purpose, so that it does not pull the hips down.
 
-## What is broken in the old adult
+## What was broken in the old adult
 
-Not fixed, because the body of `build(float)` is held bit for bit. To repeat: `skeleton_gait_adult`, the rows
+Rows 1-5 went away with the old gait; 6-12 are still there. To repeat: `skeleton_gait_adult`, the rows
 `build(1.79)`. To see it: `skeleton_gait_view <walk|start|stop|spin> adult`.
 
 | # | what you see | number | planned person | where |
