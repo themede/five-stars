@@ -141,7 +141,7 @@ inline void turf(Swatch& sw, int seed, const Turf& g) {
         Vec3 c = d.c*(.90f + .16f*along)*(1 - .16f*sst(.30f, .0f, std::fabs(a)));   // the fold down the middle is darker
         if (!d.dry && along > .93f) c = lerp(c, Vec3(.56f, .52f, .34f), .55f);      // the cut end dries out
         q.c = c*light;
-        q.h = .095f*z + w*.27f*std::fabs(a);                                  // folded blade: a shallow V
+        q.h = .072f*z + w*.25f*std::fabs(a);                                  // folded blade: a shallow V
         q.r = d.r;
     });
 }
