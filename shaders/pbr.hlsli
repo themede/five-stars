@@ -340,7 +340,9 @@ float3 specularDominantDir(float3 N, float3 R, float roughness)
     return normalize(lerp(N, R, factor));
 }
 
-float3 evalIBL(Surface s)
+float3 streetMirror(float3 wpos, float3 R, float lod, float crisp);
+
+float3 evalIBL(Surface s, float3 worldPos)
 {
     float NoV = saturate(dot(s.N, s.V));
     float3 R  = reflect(-s.V, s.N);
@@ -353,6 +355,8 @@ float3 evalIBL(Surface s)
     float  lod = s.roughness * max(gIblParams.x - 1.0, 0.0);
     float3 Rd  = specularDominantDir(s.N, R, s.roughness);
     float3 pre = gSpecular.SampleLevel(gIblSamp, Rd, lod).rgb;
+    if (s.roughness < 0.34 && gCamFwd.w > 0.01)
+        pre = lerp(streetMirror(worldPos, Rd, lod, 0.3), pre, smoothstep(0.20, 0.34, s.roughness));
     float3 f0  = f0Of(s);
     float2 dfg = gBrdfLut.SampleLevel(gIblSamp, float2(NoV, s.roughness), 0).rg;
     float3 FssEss = f0 * dfg.x + dfg.y;
@@ -488,6 +492,126 @@ void streetWear(float3 N, float3 wpos, inout float3 base, inout float roughness)
     }
 }
 
+// The road between its kerbs. `road` is what RoadsRender put in the vertex
+// colour: metres from the centre line, and the lane width (0 on a junction).
+void roadWear(float3 wpos, float2 road, inout float3 base, inout float roughness, inout float ao)
+{
+    float2 p = wpos.xz;
+    base = lerp(dot(base, float3(0.3, 0.5, 0.2)).xxx, base, 0.35) * float3(1.66, 1.60, 1.52);
+
+    float broad = finishFbm(p * 0.09 + 5.0);
+    base *= lerp(1.18, 0.78, smoothstep(0.28, 0.72, broad));
+
+    if (road.y > 0.5)
+    {
+        // Tyres polish two tracks in every lane and leave the grit between
+        // them; engines drip down the middle.
+        float lane = frac(road.x / road.y + 100.0);
+        float off = abs(lane - 0.5) * road.y;
+        float wobble = (finishNoise(p * 0.21) - 0.5) * 0.35;
+        float t = (off - 0.86 + wobble * 0.4) / 0.30;
+        float track = exp(-t * t) * (0.55 + 0.7 * finishNoise(p * 0.37 + 9.0));
+        base *= 1.0 + 0.20 * track;
+        roughness -= 0.10 * track;
+        float o = (off + wobble * 0.3) / 0.27;
+        float oil = exp(-o * o) * smoothstep(0.34, 0.72, finishFbm(p * 0.55 + 3.0));
+        base *= 1.0 - 0.42 * oil;
+        roughness -= 0.10 * oil;
+    }
+
+    // Trenches cut and filled again: a rectangle of newer, darker mix with a
+    // bead of tar round it.
+    float2 cell = floor(p / float2(7.3, 9.1));
+    float h = weatherHash(cell + 71.0);
+    if (h > 0.66)
+    {
+        float2 size = float2(0.7 + 1.9 * weatherHash(cell + 13.0), 0.8 + 2.6 * weatherHash(cell + 29.0));
+        float2 at = (frac(p / float2(7.3, 9.1)) - 0.5) * float2(7.3, 9.1)
+                  - (float2(weatherHash(cell + 5.0), weatherHash(cell + 41.0)) - 0.5) * 1.6;
+        float2 q = abs(at) - size * 0.5 + (finishNoise(p * 3.1) - 0.5) * 0.05;
+        float edge = max(q.x, q.y);
+        float inside = 1.0 - smoothstep(-0.02, 0.0, edge);
+        base *= lerp(1.0, lerp(0.62, 0.84, weatherHash(cell + 97.0)), inside);
+        roughness += 0.05 * inside;
+        float bead = 1.0 - smoothstep(0.018, 0.040, abs(edge));
+        base = lerp(base, float3(0.020, 0.020, 0.022), bead * 0.8);
+        roughness = lerp(roughness, 0.42, bead * 0.8);
+    }
+
+    // Cracks wander where a noise crosses its middle; the wide ones have been
+    // sealed with tar, which shines.
+    float2 w = p + (float2(finishNoise(p * 0.9), finishNoise(p * 0.9 + 37.0)) - 0.5) * 1.5;
+    float ridge = abs(finishNoise(w * 0.23 + 60.0) - 0.5);
+    float field = smoothstep(0.42, 0.60, finishNoise(p * 0.07 + 20.0));
+    float dist = distance(gCamPos.xyz, wpos);
+    float width = 0.0035 + dist * 0.00022;
+    float crack = (1.0 - smoothstep(width, width * 2.4, ridge)) * field
+                * saturate(1.0 - dist / 70.0);
+    base = lerp(base, float3(0.018, 0.018, 0.020), crack * 0.85);
+    roughness = lerp(roughness, 0.45, crack * 0.7);
+    float2 w2 = p + (float2(finishNoise(p * 2.3 + 8.0), finishNoise(p * 2.3 + 51.0)) - 0.5) * 0.7;
+    float fine = abs(finishNoise(w2 * 0.8 + 11.0) - 0.5);
+    float thin = (1.0 - smoothstep(0.006, 0.018, fine)) * saturate(1.0 - dist / 22.0)
+               * smoothstep(0.50, 0.70, finishNoise(p * 0.19 + 77.0));
+    base *= 1.0 - 0.55 * thin;
+    ao *= 1.0 - 0.35 * thin;
+}
+
+// How much of a road marking is still there. Traffic takes it off the high
+// stones first, then in flakes, and tyres drag dirt across what is left.
+float paintLeft(float3 wpos)
+{
+    float2 p = wpos.xz;
+    float dist = distance(gCamPos.xyz, wpos);
+    float grit = finishNoise(p * 46.0) * 0.55 + finishNoise(p * 113.0) * 0.45;
+    grit = lerp(grit, 0.5, saturate(dist / 30.0));
+    float flakes = finishFbm(p * 2.6 + 13.0);
+    float worn = finishNoise(p * 0.33 + 90.0);
+    float left = 0.30 + 0.95 * flakes + 0.42 * grit - 0.62 * worn;
+    return smoothstep(0.36, 0.52, left);
+}
+
+// What stands across the street, as a smooth thing sees it. The environment
+// capture is one sky for the whole map; a window or a car door is in a street,
+// and most of what it mirrors is the building opposite. The facade is a guess -
+// brick, a grid of panes - but it has edges in the right places and it moves
+// as the eye does. gCamFwd.w is how built up the district is.
+float3 streetMirror(float3 wpos, float3 R, float lod, float crisp)
+{
+    float3 sky = gSpecular.SampleLevel(gIblSamp, R, lod).rgb;
+    float city = gCamFwd.w;
+    if (city <= 0.01 || R.y < -0.55) return sky;
+
+    float run = max(length(R.xz), 0.02);
+    float2 dir = R.xz / run;
+    float reach = lerp(40.0, 23.0, city);
+    float y = wpos.y + R.y / run * reach;
+    float2 q = wpos.xz + dir * reach;
+    float along = abs(dir.x) > abs(dir.y) ? q.y : q.x;
+    float block = floor(along / 19.0);
+    float side = floor((abs(dir.x) > abs(dir.y) ? dir.x : dir.y) * 0.5 + 0.5) * 31.0;
+    float seed = weatherHash(float2(block, side));
+    float height = lerp(9.0, 26.0 + 44.0 * seed, city);
+    float soft = lerp(6.0, 0.35, crisp);
+    float wall = (1.0 - smoothstep(height - soft, height + soft, y)) * smoothstep(-1.0, 0.6, y);
+    if (wall <= 0.001) return sky;
+
+    float lit = saturate(dot(-dir, gLightDir.xz)) * gLightColor.w * smoothstep(8.0, 30.0, y);
+    float tone = 0.11 + 0.17 * weatherHash(float2(block, side + 7.0));
+    float3 brick = tone * lerp(float3(1.12, 0.95, 0.80), float3(0.92, 0.98, 1.04),
+                               weatherHash(float2(block, side + 13.0)));
+    float3 face = brick * (gSky.rgb * 0.42 + gLightColor.rgb * lit * 0.26);
+    float2 grid = float2(along / 2.3, y / 3.4);
+    float2 f = abs(frac(grid) - 0.5);
+    float pane = (1.0 - smoothstep(0.27, 0.27 + 0.16 * (1.2 - crisp), f.x))
+               * (1.0 - smoothstep(0.25, 0.25 + 0.16 * (1.2 - crisp), f.y));
+    float room = weatherHash(floor(grid) + side);
+    float3 glass = gSky.rgb * (0.05 + 0.20 * room * room)
+                 + float3(1.0, 0.72, 0.42) * gFog.w * step(0.58, room) * 0.55;
+    face = lerp(face, glass, pane * lerp(0.55, 1.0, crisp));
+    return lerp(sky, face, wall);
+}
+
 float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos,
                     inout float3 baseColor, inout float roughness,
                     inout float metallic, inout float ao)
@@ -503,7 +627,8 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
     if (maps & 1)
     {
         float3 c = gSurfAlbedo.Sample(gDetailSamp, st).rgb;
-        baseColor = modulate ? baseColor * clamp(c / mean, 0.18, 3.0) : c;
+        if (maps & 32) baseColor *= lerp(1.0, clamp(c / mean, 0.3, 2.0), 0.55);
+        else baseColor = modulate ? baseColor * clamp(c / mean, 0.18, 3.0) : c;
         if (maps & 8)
         {
             // Vary the light behind the panes, keeping frames unchanged.
@@ -538,7 +663,7 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
         roughness = orm.g;
         metallic = max(metallic, orm.b);
     }
-    if (maps & 64) streetWear(N, wpos, baseColor, roughness);
+    if ((maps & 64) && !(maps & 128)) streetWear(N, wpos, baseColor, roughness);
 
     if (maps & 2)
     {
@@ -655,7 +780,7 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
     float sh  = shadowFactor(worldPos, s.N, ndl) * screen.g;
 
     float3 c = directLight(s, gLightDir.xyz, gLightColor.rgb, sh);
-    c += evalIBL(s);
+    c += evalIBL(s, worldPos);
     // Lamps are not the sky. Ambient occlusion is "how much sky is blocked";
     // multiplying a headlight by it is what muddies a night street. Their own
     // shadow maps already decide whether the lamp reaches this pixel.
@@ -681,7 +806,7 @@ float3 clearCoat(float3 under, float3 N, float3 worldPos, float ao, float2 pixel
     float3 V = normalize(gCamPos.xyz - worldPos);
     float NoV = saturate(dot(N, V)) + 1e-4;
     float F = 0.045 + 0.955 * pow(1.0 - NoV, 5.0);
-    float3 env = gSpecular.SampleLevel(gIblSamp, reflect(-V, N), 0.4).rgb * gIblParams.y;
+    float3 env = streetMirror(worldPos, reflect(-V, N), 0.4, 0.45) * gIblParams.y;
 
     float3 L = gLightDir.xyz;
     float3 H = normalize(V + L);

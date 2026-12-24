@@ -69,6 +69,11 @@ float4 PSMain(VSOut i) : SV_Target
     float fadeCoarse = saturate(1.0 - (dist - 35.0) / 90.0);
 
     float3 base = i.col;
+    // RoadsRender marks its own vertices: 100 the road, 200 the paint on it.
+    const bool paint = i.col.z > 150.0, road = i.col.z > 50.0 && !paint;
+    if (paint) base = i.col - 200.0;
+    if (road)  base = float3(0.085, 0.088, 0.095);
+    const float3 marking = base;
 
     // The soft patches and the grid are both stand-ins for a surface: they
     // exist so the eye can read motion and scale across an otherwise blank
@@ -127,6 +132,14 @@ float4 PSMain(VSOut i) : SV_Target
     else if (gSurface.z > 0.5)
     {
         N = applySurface(N, i.tan.xyz, i.tan.w, i.uv, i.wpos, base, roughness, metallic, ao);
+        if (road || paint) roadWear(i.wpos, road ? i.col.xy : 0.0, base, roughness, ao);
+        if (paint)
+        {
+            float left = paintLeft(i.wpos);
+            float dirt = finishFbm(i.wpos.xz * 1.3 + 4.0);
+            base = lerp(base, marking * lerp(0.88, 0.52, dirt), left);
+            roughness = lerp(roughness, 0.66, left);
+        }
     }
     else
     {

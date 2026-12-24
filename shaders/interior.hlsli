@@ -45,8 +45,10 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
     float2 times = (edge-origin.xy)*invRay.xy;
     float hit = min(D,min(times.x,times.y));
     float3 p = origin + ray*hit;
-    float3 plaster = lerp(float3(.62,.68,.67),float3(.92,.66,.43),seed.y);
-    float3 accent = lerp(float3(.12,.34,.32),float3(.65,.18,.08),seed.z);
+    float3 plaster = lerp(float3(.56,.57,.55),float3(.66,.56,.44),seed.y);
+    float3 accent = seed.z<.34 ? float3(.085,.095,.115) : seed.z<.67 ? float3(.30,.215,.145) : float3(.21,.235,.20);
+    bool boutique = store && !bookseller && !cafe;
+    if (store) plaster = lerp(float3(.40,.39,.37),float3(.52,.47,.40),seed.y);
     float3 wood = float3(.35,.175,.095);
     float3 surface;
     float3 lamp = float3(.26,H-.49,1.36);
@@ -80,7 +82,22 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
         surface *= lerp(.36,1.0,smoothstep(.02,.31,seam));
         if (seam<.085) surface = wood*.65;
         float2 art = wall-float2(.22,1.72);
-        if (bookseller || (!store && back && seed.x>.57))
+        if (boutique)
+        {
+            // Goods on lit shelves: small, many, and no two the same.
+            float2 shelf = wall-float2(0,1.30);
+            float2 cell = float2(shelf.x*5.5, shelf.y*2.1);
+            float id = weatherHash(floor(cell)+seed.xy*9);
+            float2 local = frac(cell);
+            float3 goods = lerp(float3(.10,.09,.085),float3(.58,.50,.40),frac(id*7.3));
+            if (frac(id*3.7)>.80) goods = lerp(float3(.34,.07,.05),float3(.08,.16,.24),frac(id*13));
+            float3 contents = lerp(plaster*.85,plaster*1.30,local.y);
+            float2 item = abs(local-float2(.5,.10+.30*frac(id*5)));
+            if (item.x<.18+.20*frac(id*11) && item.y<.07+.25*frac(id*5)) contents = goods*(.75+.5*local.y);
+            if (local.y<.055) contents = wood*.8;
+            surface = lerp(surface,contents,roomRect(shelf,float2(1.55,1.15),feather));
+        }
+        else if (bookseller || (!store && back && seed.x>.57))
         {
             // A bank of shelves, with gaps and uneven books and cartons.
             float2 shelf = wall-float2(0,1.26);
@@ -125,6 +142,22 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
             surface = lerp(surface,float3(.068,.26,.105),1-smoothstep(.89,1.02,min(a,b)));
         }
     }
+    else if (boutique)
+    {
+        // Two dress forms in the window and a low table of folded stock.
+        for (int k=0;k<2;++k)
+        {
+            float x = (k ? .62 : -.55)+.16*(seed.x-.5);
+            float3 cloth = frac(seed.w*7+k*.37)<.5 ? accent*1.5 : float3(.50,.44,.36)*(.6+.6*frac(seed.y*5+k*.4));
+            roomBox(origin,invRay,float3(x,.40,.74),float3(.020,.40,.020),wood*.3,hit,surface);
+            roomBox(origin,invRay,float3(x,.98,.74),float3(.155,.28,.085),cloth*.8,hit,surface);
+            roomBox(origin,invRay,float3(x,1.36,.74),float3(.205,.17,.095),cloth,hit,surface);
+            roomBox(origin,invRay,float3(x,1.60,.74),float3(.050,.085,.050),plaster*.9,hit,surface);
+        }
+        roomBox(origin,invRay,float3(.05,.36,1.75),float3(.80,.36,.38),wood*.8,hit,surface);
+        roomBox(origin,invRay,float3(-.36,.80,1.75),float3(.20,.08,.24),accent*1.3,hit,surface);
+        roomBox(origin,invRay,float3(.20,.78,1.75),float3(.19,.06,.24),plaster,hit,surface);
+    }
     else if (bookseller || office || (!store && seed.x>.70))
     {
         // Counter or work desk, screen and display stand.
@@ -152,6 +185,8 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
     }
 
     float3 pos = origin+ray*hit;
+    // Corners and undersides are darker than open wall, whatever the lamp does.
+    surface *= lerp(.55,1,smoothstep(0,.55,pos.y))*lerp(.62,1,smoothstep(0,.40,W-abs(pos.x)));
     float3 toLight = pos-lamp;
     surface *= .63+.50*(1-saturate(hit/D)) + lit*.82/(.53+dot(toLight,toLight));
     if (!office && !bookseller && hit>lamp.z)
@@ -213,9 +248,9 @@ float3 interiorThroughGlass(float3 reflection, float3 wpos, float3 normal, float
     float3 paneN = normalize(normal + tangent*((seed.y-.5)*.050) + up2*((seed.z-.5)*.042));
     float3 mirror = reflect(incident,paneN);
     // Office glass is coated to keep the sun out, a shop window is not.
-    float f0 = office ? .17+.10*seed.x : store ? .055 : .085;
+    float f0 = office ? .17+.10*seed.x : store ? .085 : .095;
     float F = f0 + (1-f0)*pow(1-saturate(-dot(incident,paneN)),5);
-    float3 sky = gSpecular.SampleLevel(gIblSamp,mirror,.6).rgb*gIblParams.y;
+    float3 sky = streetMirror(wpos,mirror,.6,1)*gIblParams.y;
     float3 L = gLightDir.xyz;
     float glint = pow(saturate(dot(mirror,L)),1800)*90 + pow(saturate(dot(mirror,L)),160)*1.1;
     float lee = shadowFactor(wpos,normal,saturate(dot(normal,L)));

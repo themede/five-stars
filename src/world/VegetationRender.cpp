@@ -9,11 +9,13 @@
 #include "../render/Renderer.h"
 #include "../render/MeshBuilder.h"
 #include <initializer_list>
+#include <vector>
 
 namespace pm {
 
 struct Vegetation::Draw {
     GpuMesh foliage[(int)PlantKind::Count];
+    GpuMesh leafy[(int)PlantKind::Count];      // the same crowns, up close
     GpuMesh woody[(int)PlantKind::Count];
 };
 
@@ -145,6 +147,86 @@ void sprays(SimpleMeshData& m, Vec3 center, Vec3 size, ShapeNoise& noise, int co
     }
 }
 
+// One crown is a set of these. The volumes only say where leaves may hang.
+struct Lobe { Vec3 center, size; };
+
+// Leaves one by one. Up close a crown is not a surface with a leaf pattern on
+// it: it is several thousand small blades with sky between them, each at its
+// own angle. `stretch` undoes the instance scale so a leaf keeps its shape.
+void foliage(SimpleMeshData& m, const std::vector<Lobe>& lobes, int count, float leaf,
+             Vec3 stretch, ShapeNoise& noise) {
+    float total = 0;
+    for (const Lobe& l : lobes) total += l.size.x*l.size.y + l.size.y*l.size.z + l.size.x*l.size.z;
+    Vec3 lo(9,9,9), hi(-9,-9,-9);
+    for (const Lobe& l : lobes) {
+        lo = Vec3(std::min(lo.x,l.center.x-l.size.x),std::min(lo.y,l.center.y-l.size.y),std::min(lo.z,l.center.z-l.size.z));
+        hi = Vec3(std::max(hi.x,l.center.x+l.size.x),std::max(hi.y,l.center.y+l.size.y),std::max(hi.z,l.center.z+l.size.z));
+    }
+    const Vec3 mid = (lo+hi)*.5f, half = (hi-lo)*.5f;
+    const Vec3 shrink(1.f/stretch.x,1.f/stretch.y,1.f/stretch.z);
+    auto scaled = [&](const Vec3& v) { return Vec3(v.x*shrink.x,v.y*shrink.y,v.z*shrink.z); };
+    for (const Lobe& l : lobes) {
+        const float area = l.size.x*l.size.y + l.size.y*l.size.z + l.size.x*l.size.z;
+        const int n = int(count*area/total);
+        const float hue = noise.next();
+        for (int i=0;i<n;++i) {
+            const float y = noise.next()*2-1, a = noise.next()*TWO_PI;
+            const Vec3 d = radial(a)*std::sqrt(std::max(0.f,1-y*y))+Vec3(0,y,0);
+            const float depth = std::pow(noise.next(),.45f);
+            const Vec3 root = l.center+Vec3(d.x*l.size.x,d.y*l.size.y,d.z*l.size.z)*(.52f+.56f*depth);
+            // Light it as a point of the whole crown, tipped by its own angle.
+            Vec3 out((root.x-mid.x)/half.x,(root.y-mid.y)/half.y,(root.z-mid.z)/half.z);
+            const float reach = std::min(1.f,length(out));
+            out = normalizeSafe(out,Vec3(0,1,0));
+            const Vec3 any = normalizeSafe(Vec3(noise.next()-.5f,noise.next()-.5f,noise.next()-.5f),Vec3(1,0,0));
+            const Vec3 axis = normalizeSafe(d*.75f+any*1.1f-Vec3(0,.42f,0),d);
+            const Vec3 plane = normalizeSafe(cross(axis,normalizeSafe(out+any*.8f,out)),Vec3(1,0,0));
+            const Vec3 facing = normalize(cross(plane,axis));
+            const Vec3 nrm = normalizeSafe(out*.62f+(dot(facing,out)<0?-facing:facing)*.62f+Vec3(0,.16f,0),out);
+            const float s = leaf*(.62f+.70f*noise.next());
+            const float old = noise.next();
+            Vec3 tint = lerp(Vec3(.70f,.90f,.62f),Vec3(1.12f,1.10f,.66f),.55f*hue+.45f*old);
+            if (old>.975f) tint = Vec3(1.55f,1.10f,.38f);
+            // Deep in the crown the rest of the crown is in the way.
+            const float open = (.30f+.70f*reach*reach)*(.66f+.34f*depth)*(.80f+.20f*out.y);
+            tint = tint*open*(.82f+.36f*noise.next());
+            const float u = noise.next()*7, v = noise.next()*7;
+            const uint32_t j = uint32_t(m.verts.size());
+            const Vec3 fold = facing*(s*.09f);
+            vertex(m,root,nrm,plane,tint*.72f,u,v);
+            vertex(m,root+scaled(axis*(s*.46f)-plane*(s*.30f)+fold),nrm,plane,tint,u,v);
+            vertex(m,root+scaled(axis*s),nrm,plane,tint*1.12f,u,v);
+            vertex(m,root+scaled(axis*(s*.46f)+plane*(s*.30f)+fold),nrm,plane,tint,u,v);
+            m.idx.insert(m.idx.end(),{j,j+1,j+2,j,j+2,j+3,j+2,j+1,j,j+3,j+2,j});
+        }
+    }
+}
+
+// The dark heart of a crown, so that the gaps between leaves look into depth
+// and not straight through.
+void heart(SimpleMeshData& m, const std::vector<Lobe>& lobes, float share, ShapeNoise& noise) {
+    const size_t first = m.verts.size();
+    for (const Lobe& l : lobes) cluster(m,l.center,l.size*share,6,noise);
+    for (size_t i=first;i<m.verts.size();++i) m.verts[i].col = m.verts[i].col*.26f;
+}
+
+std::vector<Lobe> treeLobes() {
+    ShapeNoise noise{139};
+    const Vec3 fork(-.018f,.36f,.011f), leader(.032f,.56f,.012f);
+    std::vector<Lobe> out{{Vec3(.012f,.85f,-.018f),Vec3(.218f,.15f,.223f)}};
+    for (int i=0;i<11;++i) {
+        const Vec3 dir = radial(i*2.39996f), side(dir.z,0,-dir.x);
+        const float hi = i/10.f;
+        (void)lerp(fork,leader,hi);
+        const Vec3 crown = dir*(.293f-.116f*hi)+Vec3(0,.54f+.26f*hi+.072f*noise.next(),0);
+        const Vec3 tip = crown+dir*.082f+side*.108f-Vec3(0,.035f,0);
+        out.push_back({crown,Vec3(.185f,.112f,.195f)});
+        out.push_back({tip,Vec3(.112f,.070f,.108f)});
+        out.push_back({crown+dir*.128f-side*.106f,Vec3(.090f,.060f,.104f)});
+    }
+    return out;
+}
+
 // Branches and crown use the same endpoints. Tapered forks reach into
 // the lower foliage and cast shadows through gaps between the lobes.
 void buildTree(SimpleMeshData& wood, SimpleMeshData& leaves) {
@@ -232,6 +314,21 @@ bool Vegetation::createMeshes(Renderer& r) {
         else if (kind == PlantKind::Hedge) buildHedge(leaves);
         else buildBlades(leaves, kind == PlantKind::Reed);
         m_draw->foliage[i] = r.createSimpleMesh(leaves.verts, leaves.idx);
+        if (kind == PlantKind::Sapling || kind == PlantKind::Hedge) {
+            SimpleMeshData close;
+            ShapeNoise noise{911};
+            if (kind == PlantKind::Sapling) {
+                const std::vector<Lobe> lobes = treeLobes();
+                heart(close, lobes, .60f, noise);
+                foliage(close, lobes, 11000, .150f, Vec3(3.24f, 4.75f, 3.24f), noise);
+            } else {
+                std::vector<Lobe> lobes{{Vec3(0,.50f,0),Vec3(.44f,.48f,.42f)}};
+                heart(close, lobes, .84f, noise);
+                foliage(close, lobes, 3400, .058f, Vec3(.94f, 1.05f, .94f), noise);
+            }
+            m_draw->leafy[i] = r.createSimpleMesh(close.verts, close.idx);
+            if (!m_draw->leafy[i].indexCount) { releaseMeshes(); return false; }
+        }
         if (!wood.idx.empty()) m_draw->woody[i] = r.createSimpleMesh(wood.verts, wood.idx);
         if (!m_draw->foliage[i].indexCount || (!wood.idx.empty() && !m_draw->woody[i].indexCount)) {
             releaseMeshes();
@@ -245,6 +342,7 @@ void Vegetation::releaseMeshes() {
     if (!m_draw) return;
     for (int i = 0; i < (int)PlantKind::Count; ++i) {
         m_draw->foliage[i].release();
+        m_draw->leafy[i].release();
         m_draw->woody[i].release();
     }
 }
@@ -296,11 +394,14 @@ void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
     if (!shadowPass) r.setSurface(m_leafSurf);
     for (const Plant& p : m_plants) {
         if (p.kind != PlantKind::Hedge && p.kind != PlantKind::Sapling) continue;
-        const GpuMesh& mesh = m_draw->foliage[(int)p.kind];
-        if (!mesh.indexCount) continue;
         const float dx = p.base.x - viewPos.x;
         const float dz = p.base.z - viewPos.z;
-        if (dx * dx + dz * dz > range2) continue;
+        const float d2 = dx * dx + dz * dz;
+        if (d2 > range2) continue;
+        const float leafyTo = p.kind == PlantKind::Sapling ? 46.0f : 24.0f;
+        const GpuMesh& mesh = d2 < leafyTo * leafyTo ? m_draw->leafy[(int)p.kind]
+                                                     : m_draw->foliage[(int)p.kind];
+        if (!mesh.indexCount) continue;
         r.drawStatic(mesh, worldOf(p), p.color, shadowPass);
     }
     if (!shadowPass) r.setSurface(nullptr);

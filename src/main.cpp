@@ -124,6 +124,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <vector>
+#include <map>
 #include <algorithm>
 
 #include "core/Window.h"
@@ -805,6 +806,69 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         pathMesh = uploadSlice([&](const Vec3& mid) {
             return village.onPath(mid);
         });
+    }
+    // Blades standing on the lawn, by the square they stand in, so only the
+    // squares near the eye are drawn. A picture of grass lies flat; it is the
+    // edge against the paving and the light through the tips that say "grass".
+    struct Turf { Vec3 centre; GpuMesh mesh; };
+    std::vector<Turf> turf;
+    if (!hasFlag(L"-noveg")) {
+        std::vector<Vec3> spots;                    // centres of lawn triangles
+        float area = 0.0f;
+        for (size_t i = 0; i + 2 < groundData.idx.size(); i += 3) {
+            const Vec3 &a = groundData.verts[groundData.idx[i]].pos,
+                       &b = groundData.verts[groundData.idx[i + 1]].pos,
+                       &c = groundData.verts[groundData.idx[i + 2]].pos;
+            const Vec3 mid = (a + b + c) * (1.0f / 3.0f);
+            if (village.inPark(mid) && !village.onPath(mid)) area += 0.5f * length(cross(b - a, c - a));
+        }
+        const float density = area > 1.0f ? std::min(330.0f, 260000.0f / area) : 0.0f;
+        const float side = 7.0f;
+        std::map<std::pair<int, int>, SimpleMeshData> squares;
+        uint32_t seed = 90817u;
+        auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return float(seed >> 8) / 16777216.f; };
+        for (size_t i = 0; density > 0.0f && i + 2 < groundData.idx.size(); i += 3) {
+            const Vec3 &a = groundData.verts[groundData.idx[i]].pos,
+                       &b = groundData.verts[groundData.idx[i + 1]].pos,
+                       &c = groundData.verts[groundData.idx[i + 2]].pos;
+            const Vec3 mid = (a + b + c) * (1.0f / 3.0f);
+            if (!village.inPark(mid) || village.onPath(mid)) continue;
+            const float want = density * 0.5f * length(cross(b - a, c - a));
+            const int n = (int)want + (rnd() < want - std::floor(want) ? 1 : 0);
+            SimpleMeshData& m = squares[{ (int)std::floor(mid.x / side), (int)std::floor(mid.z / side) }];
+            for (int k = 0; k < n; ++k) {
+                float u = rnd(), v = rnd();
+                if (u + v > 1.0f) { u = 1.0f - u; v = 1.0f - v; }
+                const Vec3 root = a + (b - a) * u + (c - a) * v;
+                const float yaw = rnd() * TWO_PI, lean = rnd() * TWO_PI;
+                // Mown, but not since last week, and thicker in some places.
+                const float clump = 0.5f + 0.5f * std::sin(root.x * 1.9f + 2.0f * std::sin(root.z * 1.3f));
+                const float h = 0.030f + 0.032f * rnd() + 0.018f * clump;
+                const Vec3 across(std::cos(yaw) * 0.0065f, 0.0f, std::sin(yaw) * 0.0065f);
+                const Vec3 tip = root + Vec3(std::cos(lean) * h * 0.55f, h, std::sin(lean) * h * 0.55f);
+                const float dry = rnd();
+                const Vec3 col = lerp(Vec3(0.050f, 0.088f, 0.020f), Vec3(0.150f, 0.158f, 0.056f),
+                                      dry * dry) * (0.80f + 0.45f * rnd());
+                const Vec3 nrm = normalize(Vec3(std::cos(lean) * 0.35f, 1.0f, std::sin(lean) * 0.35f));
+                for (int f = 0; f < 2; ++f) {
+                    const uint32_t j = (uint32_t)m.verts.size();
+                    SimpleVertex q;
+                    q.nrm = nrm;
+                    q.pos = root - across - Vec3(0, 0.004f, 0); q.col = col * 0.45f; m.verts.push_back(q);
+                    q.pos = root + across - Vec3(0, 0.004f, 0); m.verts.push_back(q);
+                    q.pos = tip; q.col = col * 1.25f; m.verts.push_back(q);
+                    if (f == 0) m.idx.insert(m.idx.end(), { j, j + 1, j + 2 });
+                    else        m.idx.insert(m.idx.end(), { j + 1, j, j + 2 });
+                }
+            }
+        }
+        for (auto& s : squares) {
+            if (s.second.idx.empty()) continue;
+            Turf t;
+            t.centre = Vec3((s.first.first + 0.5f) * side, 0.0f, (s.first.second + 0.5f) * side);
+            t.mesh = gfx.createSimpleMesh(s.second.verts, s.second.idx);
+            if (t.mesh.indexCount) turf.push_back(t);
+        }
     }
 
     SimpleMeshData boxData;
@@ -1944,8 +2008,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-cam ex,ey,ez,tx,ty,tz[,fovDeg]` puts the lens at a fixed eye looking at
     // a fixed target, whatever the player does. With -shot it is how the same
     // house corner or fountain is photographed before and after a change.
+    // Several views, split by ';', are photographed one after another by a
+    // single -shot run: loading is most of what a photograph costs. A view may
+    // end in @H for its own hour, which holds until the next one says otherwise.
+    std::vector<std::string> camViews;
     {
-        const std::string camText = flagText(L"-cam");
+        std::string all = flagText(L"-cam");
+        for (size_t at = 0; at <= all.size() && !all.empty();) {
+            const size_t end = std::min(all.find(';', at), all.size());
+            camViews.push_back(all.substr(at, end - at));
+            at = end + 1;
+        }
+    }
+    size_t camViewAt = 0;
+    float  nextShot = 0.0f, viewHour = -1.0f;
+    auto applyCamView = [&](const std::string& camText) {
+        if (const size_t h = camText.find('@'); h != std::string::npos)
+            viewHour = clampf((float)std::atof(camText.c_str() + h + 1), 0.0f, 23.99f);
         float c[7] = { 0, 0, 0, 0, 0, 0, 0 };
         const int got = camText.empty() ? 0
             : sscanf_s(camText.c_str(), "%f,%f,%f,%f,%f,%f,%f",
@@ -1953,7 +2032,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (got >= 6)
             cam.setFixedView(Vec3(c[0], c[1], c[2]), Vec3(c[3], c[4], c[5]),
                              got >= 7 ? c[6] * PI / 180.0f : 0.0f);
-    }
+    };
+    if (!camViews.empty()) applyCamView(camViews[0]);
     bool showPortrait = (hasFlag(L"-portrait") || hasFlag(L"-expressions")) && !walkDemo && !faceCam && !inspect && !cam.fixedView();
     const bool expressionDemo = hasFlag(L"-expressions");
     float speech = 0;
@@ -1968,6 +2048,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-hour H` photographs any other time of day.
     if (const std::string h = flagText(L"-hour"); !h.empty())
         timeOfDay = clampf((float)std::atof(h.c_str()), 0.0f, 23.99f);
+    if (viewHour >= 0.0f) timeOfDay = viewHour;
     if (hasFlag(L"-nodof")) gfx.post().dof = false;
     // Keep the next block in focus during play. Leave close-up modes alone.
     if (!villageDemo && !showPortrait && !faceCam && !inspect) {
@@ -4515,6 +4596,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         fc.camRight[3] = tanHalf * aspect;
         fc.camUp[0] = cu.x; fc.camUp[1] = cu.y; fc.camUp[2] = cu.z; fc.camUp[3] = tanHalf;
         fc.camFwd[0] = cfw.x; fc.camFwd[1] = cfw.y; fc.camFwd[2] = cfw.z;
+        fc.camFwd[3] = seaDemo ? 0.0f : timesSquare ? 1.0f : 0.22f;   // how built up it is
 
         // Weather still patches flash / wet into the constants the shaders
         // read; the clock then wins direction, composed colour, fog and fill.
@@ -4842,6 +4924,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gfx.setSurface(grassSurface.valid() ? &grassSurface
                            : (groundSurface.valid() ? &groundSurface : nullptr));
             gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(1, 1, 1), false);
+        }
+        if (!turf.empty()) {
+            Material blade;
+            blade.roughness = 0.72f;
+            gfx.setMaterial(blade);
+            gfx.setSurface(nullptr);
+            for (const Turf& t : turf)
+                if (lengthSq(t.centre - Vec3(cam.position().x, 0.0f, cam.position().z)) < sq(34.0f))
+                    gfx.drawStatic(t.mesh, Mat4::identity(), Vec3(1, 1, 1), false);
         }
         if (pathMesh.indexCount) {
             gfx.setMaterial(Materials::stone());
@@ -5284,12 +5375,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // for: the frame is read back off the swap chain, so nothing on top of
         // the window ends up in it.
         if ((sequence && (++shotFrame % 2 == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
-            (shotAt > 0.0f && totalTime >= shotAt)) {
+            (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot))) {
             devBind.screenshot = false;
             wchar_t shotPath[64];
             swprintf_s(shotPath, L"shot%03d.bmp", shotIndex++);
             gfx.saveScreenshot(shotPath);
-            if (shotAt > 0.0f && totalTime >= shotAt) break;
+            if (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot)) {
+                if (++camViewAt >= camViews.size()) break;
+                applyCamView(camViews[camViewAt]);
+                if (viewHour >= 0.0f) timeOfDay = viewHour;
+                gfx.postfx().resetHistory();
+                nextShot = totalTime + 1.2f;        // let the exposure settle
+            }
         }
 
         // `-bench`: wall time from this present to the next, warm-up skipped.
@@ -5518,6 +5615,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     rubberSurface.release();
     groundMesh.release();
     lawnMesh.release();
+    for (Turf& t : turf) t.mesh.release();
     pathMesh.release();
     water.releaseMeshes();
     plants.releaseMeshes();

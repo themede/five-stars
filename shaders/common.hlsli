@@ -22,7 +22,7 @@ cbuffer CBFrame : register(b0)
     float4 gSky;           // rgb = horizon colour,       w = cloud cover 0..1
     float4 gCamRight;      // xyz = camera right, w = tan(fov/2) * aspect
     float4 gCamUp;         // xyz = camera up,    w = tan(fov/2)
-    float4 gCamFwd;        // xyz = camera forward
+    float4 gCamFwd;        // xyz = camera forward, w = how built up the district is
     float4 gCascadeSplits; // far distance of each cascade, along camera forward
     float4 gShadowTexel;   // world size of one shadow texel, per cascade
 };
