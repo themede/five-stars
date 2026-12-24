@@ -182,6 +182,8 @@
 #include "world/NewYork.h"
 #include "world/NewYorkRender.h"
 #include "world/NyParts.h"
+#include "world/NyFleetRender.h"
+#include "game/CityFleet.h"
 #include "world/CityRender.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
@@ -1563,6 +1565,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     RouteDriver autoWheel;
     Vec3 autoFor(1e9f, 0, 1e9f);
     CityMap bigMap;
+    // The cab and the buses. The cab knows the named places of the district, and
+    // whatever the player has marked on the map.
+    CityFleet fleet;
+    int  busAboard = newYork && hasFlag(L"-bus") ? 1 : -1;     // the bus the player is riding
+    int  cabFor = -1;                     // the fare's stop the cab was sent to
+    int  wasRiding = -1;
+    float ridingYaw = 0.0f;
+    auto cabStops = [&]() {
+        taxi.clearStops();
+        Vec3 at;
+        float yaw;
+        if (bigMap.hasMarker() && LaneRider::kerb(roads, bigMap.marker(), at, yaw)) taxi.addStop("the marker", at, 1.6f);
+        for (const NyLabel& l : nyc.labels())
+            if (l.rank == 1 && taxi.stopCount() < 12 && LaneRider::kerb(roads, l.pos, at, yaw) && lengthXZ(at - l.pos) < 260.0f)
+                taxi.addStop(l.text, at, 1.6f);
+    };
     bigMap.setRoads(&roads);
     {
         float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
@@ -1589,6 +1607,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const NyBlock& b : nyc.blocks()) footprints(b.facades);
             for (const NyLabel& l : nyc.labels()) bigMap.addName({ l.text, l.pos, l.rank });
         } else footprints(village.facades());
+    }
+    if (newYork) {
+        fleet.build(roads, bigMap, 3);
+        fleet.parkCab(nyc.spawn() + Vec3(8, 0, 55));
+        taxi.cfg.hailRadius = 1e6f;       // it comes from wherever it is
+        cabStops();
     }
 
     // ---- the town on foot --------------------------------------------------
@@ -2170,6 +2194,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (Prop& p : props) p.batched = false;
     }
     NewYorkRender nycRender;
+    NyFleetRender fleetRender;
+    std::vector<std::unique_ptr<NyMover>> nycMovers;
+    std::vector<std::vector<int>> nycMoverIds;
+    double nycSeconds = 0.0;
     if (newYork) {
         NyTiles t;
         auto use = [](const SurfaceTexture& s) { return s.valid() ? &s : nullptr; };
@@ -2186,6 +2214,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
+        }
+        fleetRender.create(gfx, nycRender, fleet);
+        nycMovers = makeNyMovers();
+        for (auto& m : nycMovers) {
+            std::vector<int> ids;
+            for (NyModel& part : m->models) ids.push_back(nycRender.addModel(gfx, std::move(part.part)));
+            nycMoverIds.push_back(std::move(ids));
         }
     }
     // The solid boxes around a point, moved into the pool when it has gone far
@@ -2814,7 +2849,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // ---- car -----------------------------------------------------------
         if (!selecting && win.keyPressed('F')) {
-            if (carplay.driving()) {
+            const int bus = newYork && busAboard < 0 && !carplay.driving() && !fate.locked() && !carplay.entryActive() &&
+                                    !heroFall.active() ? fleet.boardable(hero.state().pos) : -1;
+            if (busAboard >= 0) {
+                if (fleet.poses()[(size_t)busAboard + 1].doors) {
+                    hero.teleport(fleet.stepOff(busAboard));
+                    busAboard = -1;
+                }
+            } else if (bus >= 0) {
+                busAboard = bus;
+                fists.reset();
+            } else if (carplay.driving()) {
                 carplay.leave();
                 fists.reset();
                 cameraFollowsCar(false);
@@ -2893,12 +2938,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The yellow cab's fare lives in src/game/Taxi. Cash
         // is the same pocket Wasted already holds, so a hospital bill and a
         // ride come out of one wallet.
+        auto hailCab = [&](float cash) {
+            if (newYork) cabStops();
+            taxi.hail(hero.state().pos, &taxiCab, 1, newYork && bigMap.hasMarker() ? 0 : -1, wanted.stars(), cash);
+            if (!newYork || taxi.phase() != TaxiPhase::Hailing) return;
+            // It turns up from round the corner the player has their back to.
+            Vec3 stand;
+            if (fleet.callCab(hero.state().pos, hero.state().pos - cam.forward() * 95.0f, stand)) taxi.setHailPoint(stand);
+            else taxi.cancel();
+            cabFor = -1;
+        };
         taxiCab.free = !taxi.hired();
         if (!driving && !fate.locked() && !carplay.entryActive()) {
             float pocket = (float)fate.cash();
             if (win.keyPressed('J')) {
-                if (taxi.phase() == TaxiPhase::Idle || taxi.phase() == TaxiPhase::Refused)
-                    taxi.hail(hero.state().pos, &taxiCab, 1, -1, wanted.stars(), pocket);
+                if (taxi.phase() == TaxiPhase::Idle || taxi.phase() == TaxiPhase::Refused) {
+                    hailCab(pocket);
+                }
                 else if (taxi.phase() == TaxiPhase::Boarding)
                     taxi.board(hero.state().pos);
                 else if (taxi.phase() == TaxiPhase::Arrived) {
@@ -2918,8 +2974,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         if (taxiDemo && taxi.phase() == TaxiPhase::Idle && totalTime < 0.25f &&
             !driving && fate.cash() >= 4) {
-            taxi.hail(hero.state().pos, &taxiCab, 1, -1, wanted.stars(), (float)fate.cash());
+            hailCab((float)fate.cash());
         }
+        if (taxiDemo && newYork && taxi.phase() == TaxiPhase::Boarding) taxi.board(fleet.poses()[0].pos);
 
         CarInput drv;
         if (driving) {
@@ -2967,7 +3024,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             moveDir = Vec3(0, 0, 0);
             gait = 1;
         }
-        if (taxi.seated()) {
+        if (taxi.seated() || busAboard >= 0) {
             moveDir = Vec3(0, 0, 0);
             gait = 1;
         }
@@ -3085,6 +3142,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroOnDeck = true;
                 hero.setGroundHeight(deck.y);
             }
+            if (busAboard >= 0) {                     // the bus has a floor of its own
+                feetGround.height = fleet.aboard(busAboard).y;
+                feetGround.normal = Vec3(0, 1, 0);
+                heroOnDeck = true;
+                hero.setGroundHeight(feetGround.height);
+            }
         }
         hero.setTraction(combinedTraction(weather.traction(), feetGround.feel));
         if (weather.rainRate() > 0.8f)
@@ -3133,6 +3196,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // the speed along it.
             Vehicle& v = carplay.car();
             holdOnDeck(v, nyc.decks(), v.position().y - v.spec.cgHeight + 0.15f);
+
+            // The city's own vehicles: they brake for what is in front of them, and
+            // what still runs into one is held off.
+            fleet.watch(v.position() - Vec3(0, v.spec.cgHeight, 0), v.velocity(), 0.5f * v.spec.bodyLength, 0.5f * v.spec.bodyWidth);
+            if (!driving && busAboard < 0 && !taxi.seated()) fleet.watch(hero.state().pos, hero.state().velocity, 0.4f, 0.4f);
+            for (int i = 0; i < crowd.count(); ++i) fleet.watch(crowd.actor(i).pos(), Vec3(), 0.4f, 0.3f);
+            for (int i = 0; i < traffic.count(); ++i) {
+                const TrafficCar& tc = traffic.car(i);
+                fleet.watch(tc.pos - Vec3(0, tc.cgHeight, 0), tc.wrecked() ? tc.vel : tc.forward() * tc.speed, tc.halfLength, tc.halfWidth);
+            }
+            fleet.update(dt);
+            for (const FleetPose& p : fleet.poses())
+                if (lengthXZ(p.pos - v.position()) < 14.0f) holdOffFleet(v, p);
         }
         dash.update(dt, carplay.driving(), wanted.stars());
         if (carplay.driving() && !driving) cameraFollowsCar(true);
@@ -3206,7 +3282,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             streetCars.push_back(s);
         }
 
+        if (newYork)
+            for (size_t i = 0; i < fleet.poses().size(); ++i) {
+                const FleetPose& p = fleet.poses()[i];
+                VehicleSense s;
+                s.pos = p.pos;
+                s.fwd = p.forward();
+                s.vel = s.bodyVel = s.fwd * p.speed;
+                s.pred1 = p.pos + s.vel;
+                s.pred2 = p.pos + s.vel * 2.0f;
+                s.halfLength = p.halfLength;
+                s.halfWidth = p.halfWidth;
+                s.bumper = 0.55f;
+                s.blinker = (float)p.blinker;
+                if ((i == 0 && taxi.seated()) || (int)i == busAboard + 1) s.rider = 0;
+                streetCars.push_back(s);
+            }
+
         trafficObstacles.clear();
+        for (size_t i = 0; newYork && i < fleet.poses().size(); ++i) {
+            const FleetPose& p = fleet.poses()[i];
+            TrafficObstacle o;
+            o.pos = p.pos;
+            o.vel = p.forward() * p.speed;
+            o.radius = 0.5f * std::max(2.0f * p.halfWidth, p.halfLength * 1.44f);
+            o.vehicle = true;
+            o.fwd = p.forward();
+            o.halfLength = p.halfLength;
+            o.halfWidth = p.halfWidth;
+            o.mass = p.mass;
+            trafficObstacles.push_back(o);
+        }
         if (kTrafficCars > 0) {
             const Vehicle& pv = carplay.car();
             TrafficObstacle car;
@@ -3921,7 +4027,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         float pedHp[48];
         const int pedN = crowd.count() < 48 ? crowd.count() : 48;
         for (int i = 0; i < pedN; ++i) pedHp[i] = crowd.actor(i).health;
-        crowd.setPlayerAboard(driving || carplay.entryActive() || taxi.seated());
+        crowd.setPlayerAboard(driving || carplay.entryActive() || taxi.seated() || busAboard >= 0);
         crowd.resolve(hero, kPlayerRadius, dt, &heroFall);
         guardAfter("crowd.resolve");
         // The crate already took its share. Give that fraction of the
@@ -4704,8 +4810,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             wanted.finishEnding();
         }
         const Vec3 cabStart=taxiCab.pos;
-        taxi.drive(dt, taxiCab.pos, taxiCab.yaw);
+        if (newYork) {
+            // The fleet has driven it already, with the rest of the traffic.
+            if (taxi.seated() && taxi.destIndex() != cabFor) {
+                cabFor = taxi.destIndex();
+                fleet.sendCab(taxi.destPos());
+            }
+            const FleetPose& p = fleet.poses()[0];
+            taxiCab.pos = p.pos;
+            taxiCab.yaw = p.yaw;
+            taxi.setRouteLeft(fleet.cab().left());
+            taxi.update(dt, p.pos, p.speed > 0.1f);
+        } else
+            taxi.drive(dt, taxiCab.pos, taxiCab.yaw);
         cabSpin += lengthXZ(taxiCab.pos-cabStart)/cabSpec.tyre.radius;
+        // A passenger looks where they like, but the view turns with the vehicle.
+        const int riding = busAboard >= 0 ? busAboard + 1 : newYork && taxi.seated() ? 0 : -1;
+        if (riding >= 0 && riding == wasRiding)
+            cam.addAimPunch(0.0f, std::remainder(fleet.poses()[(size_t)riding].yaw - ridingYaw, TWO_PI));
+        else if (riding >= 0) cam.setOrbit(fleet.poses()[(size_t)riding].yaw, 0.12f);
+        if (riding != wasRiding && (riding == 0 || wasRiding == 0) && !carplay.driving()) cameraFollowsCar(riding == 0);
+        wasRiding = riding;
+        if (riding >= 0) ridingYaw = fleet.poses()[(size_t)riding].yaw;
+        if (busAboard >= 0) {
+            hero.teleport(fleet.aboard(busAboard));
+            hero.setYaw(fleet.poses()[(size_t)busAboard + 1].yaw);
+        }
         if (taxi.seated()) {
             const Vec3 fwd(std::sin(taxiCab.yaw), 0.0f, std::cos(taxiCab.yaw));
             const Vec3 right = cross(Vec3(0, 1, 0), fwd);
@@ -5054,6 +5184,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         cityRender.addShopLight(gfx, cam.position(), lampDim);
         if (newYork) {
             nycRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst);
+            fleetRender.update(dt, nycRender, fleet);
+            nycSeconds += dt;
+            for (size_t i = 0; i < nycMovers.size(); ++i) {
+                nycMovers[i]->update(nycSeconds, timeOfDay, cam.position());
+                for (size_t k = 0; k < nycMoverIds[i].size(); ++k) nycRender.place(nycMoverIds[i][k], nycMovers[i]->models[k].at);
+            }
             nycFirst = false;
             nycRender.addShopLight(gfx, cam.position(), lampDim);
             roads.setSignalView(cam.position(), 260.0f);
@@ -5143,6 +5279,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // from the car's seated solver instead of the gait.
         auto drawPlayer = [&](bool shadowPass) {
             if (playerBones.empty()) return;
+            if (newYork && taxi.seated()) return;         // sitting in the back, out of sight
             gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose());
             if (resident.valid())
                 resident.drawBody(gfx, inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))),
@@ -5194,9 +5331,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         };
 
         auto drawCab = [&](bool depth) {
-            if (lengthXZ(taxiCab.pos-cam.position())>55.f) return;
+            if (lengthXZ(taxiCab.pos-cam.position())>(newYork ? 170.f : 55.f)) return;
             const Vec3 tint(.99f,.53f,.012f);
-            const Vec3 p=taxiCab.pos+Vec3(0,ground.heightAt(taxiCab.pos.x,taxiCab.pos.z),0);
+            const Vec3 p=newYork ? taxiCab.pos : taxiCab.pos+Vec3(0,ground.heightAt(taxiCab.pos.x,taxiCab.pos.z),0);
             traffic.drawCar(gfx,depth,cam.position(),CarKind::Hatchback,p+Vec3(0,cabSpec.cgHeight,0),
                             taxiCab.yaw,0,cabSpin,tint);
             // The availability light rides on the crown of the roof.
@@ -5645,6 +5782,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     hf.turnDistance = t.distance;
                     hf.turnOnto = t.valid ? t.onto : "";
                 }
+                char fleetLine[128];
+                if (newYork && busAboard >= 0) {
+                    const bool open = fleet.poses()[(size_t)busAboard + 1].doors;
+                    sprintf_s(fleetLine, open ? "%s  -  F to get off" : "next stop  %s", fleet.nextStop(busAboard).name.c_str());
+                    hf.note(fleetLine);
+                } else if (const int bus = newYork && !carplay.driving() ? fleet.boardable(cs.pos) : -1; bus >= 0) {
+                    sprintf_s(fleetLine, "F  board the %s", fleet.lines()[(size_t)fleet.buses()[(size_t)bus].line].name.c_str());
+                    hf.note(fleetLine);
+                }
+                if (newYork && (taxi.hired() || taxi.phase() == TaxiPhase::Refused)) hf.note(taxi.prompt());
                 if (beats.live()) hf.note(beats.prompt());
                 if (carplay.driving() && dash.cabin() > 0.15f) hf.note(dash.prompt());
                 if (phone.phase() != PhonePhase::Closed) hf.note(phone.prompt());

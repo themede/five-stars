@@ -19,6 +19,13 @@ file(GLOB_RECURSE PERSON_SOURCES CONFIGURE_DEPENDS
 list(FILTER PERSON_SOURCES EXCLUDE REGEX
     "src/(world/(Facades|Grass|RoadsLayout|RoadsVisual|StreetProps|Terrain)[A-Za-z0-9]*|game/(CarBodyModel|PeopleFormat)|render/GpuProfiler)\\.(cpp|h)$")
 
+# A regex of sources to leave out of this build directory only: modules that are
+# being written while something else is being tested.
+set(PM_SKIP "" CACHE STRING "Sources to leave out of this build")
+if(PM_SKIP)
+    list(FILTER PERSON_SOURCES EXCLUDE REGEX "${PM_SKIP}")
+endif()
+
 add_executable(person WIN32 ${PERSON_SOURCES})
 
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src" FILES ${PERSON_SOURCES})

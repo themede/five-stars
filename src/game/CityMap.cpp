@@ -156,7 +156,7 @@ Vec3 wayDir(const RoadNet& net, int way, float s) {
 }
 
 bool CityMap::findPath(const Vec3& from, float heading, bool driving, const Vec3& to,
-                       std::vector<int>& ways, float& startS, float& endS) const {
+                       std::vector<int>& ways, float& startS, float& endS, float turnBack, int endDir) const {
     ways.clear();
     if (!m_roads || m_roads->linkCount() == 0) return false;
     const RoadNet& net = *m_roads;
@@ -179,7 +179,7 @@ bool CityMap::findPath(const Vec3& from, float heading, bool driving, const Vec3
         const float len = net.link(la).length, s = d ? len - sa : sa;
         // Turning round in the road costs something, but it can be done.
         float c = cost(w, len - s);
-        if (driving && dot(wayDir(net, w, s), face) < -0.2f) c += net.link(la).fast() ? 1e6f : 12.0f;
+        if (driving && dot(wayDir(net, w, s), face) < -0.2f) c += net.link(la).fast() ? 1e6f : turnBack;
         best[(size_t)w] = c;
         open_.push({ c, w });
     }
@@ -188,9 +188,9 @@ bool CityMap::findPath(const Vec3& from, float heading, bool driving, const Vec3
     float goal = 1e18f;
     if (la == lb)
         for (int d = 0; d < 2; ++d)
-            if (open(la * 2 + d) && (d ? sb <= sa : sb >= sa)) {
+            if ((endDir < 0 || d == endDir) && open(la * 2 + d) && (d ? sb <= sa : sb >= sa)) {
                 float c = cost(la * 2 + d, std::fabs(sb - sa));
-                if (driving && dot(wayDir(net, la * 2 + d, d ? net.link(la).length - sa : sa), face) < -0.2f) c += 12.0f;
+                if (driving && dot(wayDir(net, la * 2 + d, d ? net.link(la).length - sa : sa), face) < -0.2f) c += turnBack;
                 if (c < goal) { goal = c; direct = la * 2 + d; }
             }
     int last = -1;                         // the way before the goal's own link
@@ -213,7 +213,7 @@ bool CityMap::findPath(const Vec3& from, float heading, bool driving, const Vec3
             // Lights and corners cost time that length does not show.
             const float turn = driving && !flow ? (net.node(node).signalled ? 7.0f : 2.0f) + (dot(in, out) > 0.7f ? 0.0f : 4.0f) : 0.0f;
             const float len = net.link(x / 2).length;
-            if (x / 2 == lb) {
+            if (x / 2 == lb && (endDir < 0 || (x & 1) == endDir)) {
                 const float c = it.first + turn + cost(x, (x & 1) ? len - sb : sb);
                 if (c < goal) { goal = c; last = w; lastDir = x & 1; direct = -1; }
             }

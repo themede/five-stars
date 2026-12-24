@@ -78,9 +78,11 @@ public:
     struct Turn { float distance = 0; int side = 0; const char* onto = nullptr; bool valid = false; };
     const Turn& nextTurn() const { return m_turn; }
 
-    // The search itself, for the tests: links as link*2+dir, in order.
+    // The search itself: links as link*2+dir, in order. `turnBack` is what turning
+    // round in the road counts for, in seconds; `endDir` 0 or 1 asks to arrive that
+    // way along the last link, on that side of the road.
     bool findPath(const Vec3& from, float heading, bool driving, const Vec3& to,
-                  std::vector<int>& ways, float& startS, float& endS) const;
+                  std::vector<int>& ways, float& startS, float& endS, float turnBack = 12.0f, int endDir = -1) const;
 
     void draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, const Vec3& car, bool driving) const;
 
