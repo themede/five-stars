@@ -770,7 +770,9 @@ void Generator::buildFitting(size_t i) {
     if (p.parent < 0) return;
     // On three of them, and those with nearly all of its weight: the fourth is
     // the end that stands out.
-    const std::vector<int>& on = nodes[(size_t)holder(p.parent)];
+    std::vector<int> on = nodes[(size_t)holder(p.parent)], close;
+    for (int n : on) if (length(at(n) - c) < 0.65f) close.push_back(n);
+    if (close.size() > 2) on = close;          // a mirror sits on its corner of the door
     int out = N[0];
     for (int n : N)
         if (length(at(nearest(B.nodes, on, at(n))) - at(n)) > length(at(nearest(B.nodes, on, at(out))) - at(out))) out = n;
@@ -1237,8 +1239,9 @@ void Generator::hangOnCar() {
     }
 }
 
-// The weights of what hangs on a car, from its def.
-void hang(const VehicleDef& d, CarDims& c) {
+} // namespace
+
+void carHangs(const VehicleDef& d, CarDims& c) {
     auto weight = [&](int part) {              // with everything on it
         std::vector<char> in(d.parts.size(), 0);
         float kg = 0.0f;
@@ -1259,9 +1262,16 @@ void hang(const VehicleDef& d, CarDims& c) {
     if (rad >= 0) c.radiatorKg = weight(rad);
     c.wheelKg = d.axles[0].wheelMass;
     if (front >= 0 && d.parts[(size_t)front].joint.latchStrength > 0.0f) c.doorLatch = d.parts[(size_t)front].joint.latchStrength;
+    for (PartKind k : { PartKind::Engine, PartKind::Gearbox }) {
+        const int i = d.firstOf(k);
+        if (i < 0) continue;
+        const PartDef& p = d.parts[(size_t)i];
+        CarDims::Lump& l = k == PartKind::Engine ? c.engineBox : c.gearbox;
+        l.at = d.toBody(p.center);
+        l.half = p.half;
+        l.kg = p.mass;
+    }
 }
-
-} // namespace
 
 bool buildVehicleLattice(const VehicleDef& d, SoftBody& out, CarLattice& lat) {
     if (d.axles.empty() || d.parts.empty() || d.parts[0].kind != PartKind::Frame) return false;
@@ -1270,7 +1280,7 @@ bool buildVehicleLattice(const VehicleDef& d, SoftBody& out, CarLattice& lat) {
     // tuned to a car's. A bus is one long shell on a low floor: as a truck.
     if (d.frame == FrameKind::Unibody && d.axles.size() == 2 && d.hasPowertrain && d.firstOf(PartKind::FrontEnd) >= 0) {
         CarDims c = carDims(carChassis(d.powertrain), d.powertrain);
-        hang(d, c);
+        carHangs(d, c);
         buildCarLattice(c, out, lat, [&](Build& B) { Generator(d, lat, B).hangOnCar(); });
         nameCarParts(d, lat);
         return true;

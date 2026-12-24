@@ -39,6 +39,9 @@ namespace pm {
 // False if there is no lattice for such a vehicle yet.
 bool buildVehicleLattice(const VehicleDef& d, SoftBody& out, CarLattice& lat);
 
+// The weights of what hangs on a car and the place of its engine, from its def.
+void carHangs(const VehicleDef& d, CarDims& c);
+
 // Fills lat.groupOfPart for a lattice buildCarLattice made.
 void nameCarParts(const VehicleDef& d, CarLattice& lat);
 

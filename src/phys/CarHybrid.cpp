@@ -33,6 +33,7 @@ CarDims carDims(const ChassisSpec& c, CarKind k) {
     case CarKind::EV:     d.shape = CarShape::Saloon; d.engine = CarEngine::Electric; break;
     default:              d.shape = CarShape::Hatch;  d.engine = CarEngine::Front; break;
     }
+    carHangs(vehicleDefOf(k), d);
     return d;
 }
 
