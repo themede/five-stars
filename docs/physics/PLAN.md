@@ -351,6 +351,8 @@ beam <a> <b> <type> <k N/m> <c N·s/m> <yield_comp N> <yield_tens N> <harden> <b
 fold <p> <a> <b> <c> <stop m> <k N/m> <yield N> <group>
      the section folds along itself: p keeps its place along a-b and a-c until yield
      and does not come closer than the stop
+     an optional ninth word, press in N: a panel's point, held at its height over
+     a, b, c and dented past that force; k is then the panel's
 tri <a> <b> <c> <material> <group>           skin: collisions and render binding
 group <name> <kind> [render_part] [tear_off_mass]            all groups before the first node
      kind: body bumper_f bumper_r hood trunk door_fl door_fr door_rl door_rr

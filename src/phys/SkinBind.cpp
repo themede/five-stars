@@ -62,6 +62,9 @@ static void findNeighbours(const SoftBody& b, SkinRig& rig) {
         for (int k : p) rig.as[(size_t)k] = knows;
         p.clear();
     }
+    // A point of a panel turns as what carries it: its own dent tilts nothing.
+    for (const SoftFold& f : b.folds)
+        if (f.press > 0.0f) { rig.as[f.p] = rig.as[f.a]; piece[f.p].clear(); }
     rig.row.assign((size_t)n, Vec3());
     rig.start.assign((size_t)n + 1, 0);
     rig.from.clear();

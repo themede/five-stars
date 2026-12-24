@@ -1187,6 +1187,9 @@ void CarParts::beforeStep(CarHybrid& car, float dt) {
         const size_t at = (size_t)(&pp - m_pieces.data());
         const Item& it = m_items[(size_t)m_pieceItem[at]];
         if (!it.tris.empty()) keepShape(s, m_map, m_pieceShape[at]);
+        // Hung by an edge on something it rubs there, or it swings for a minute.
+        if (s.touching() > 0 && s.maxSpeed() < 0.5f)
+            for (int i = 0; i < s.nodeCount(); ++i) s.addForce(i, s.v[(size_t)i] * (-0.3f * s.nmass[(size_t)i]));
         if (it.behind != 0.0f) {
             Vec3 n;
             for (const SoftTri& tr : s.tris) n += cross(s.x[tr.b] - s.x[tr.a], s.x[tr.c] - s.x[tr.a]);
