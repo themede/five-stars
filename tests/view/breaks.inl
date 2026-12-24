@@ -18,6 +18,7 @@
 //  boxes over them: what is seen is the pieces and the shards as they are.
 // =============================================================================
 #include "../../src/phys/Break.h"
+#include "../phys_break_kit.h"
 
 namespace breakview {
 
@@ -30,8 +31,10 @@ struct Show {
     struct Heap { std::vector<SimpleVertex> v; std::vector<uint32_t> i; DynMesh mesh; } heap[4];     // wood, masonry, glass, metal and plastic
     std::map<std::string, int> happened;
     std::function<void(Show&, float)> act;
-    int car = -1;
+    breakkit::Car car;
+    float stopZ = -2.0f;                        // where the driver brakes, m past the thing
     float worst = 0.0f;
+    ~Show() { pw.removeHook(&car); }
 };
 
 static int bucket(PhysMat m) {
@@ -90,7 +93,12 @@ static void remesh(Show& s) {
         Show::Heap& h = s.heap[bucket(v.mat)];
         const Vec3 col = tint(v.mat, v.piece, !v.loose);
         if (v.show < 0.3f) return;
-        if (v.shard) { solid(h, v.shard->corners, v.shard->faces, v.pos, v.rot, col); }
+        if (v.shard && v.grain > 0.0f) {
+            static std::vector<Crumb> crumbs;
+            crumbs.clear();
+            shardCrumbs(*v.shard, v.grain, v.apart, crumbs);
+            for (const Crumb& c : crumbs) boxOf(h, c.at, c.q, c.half, v.pos, v.rot, col);
+        } else if (v.shard) { solid(h, v.shard->corners, v.shard->faces, v.pos, v.rot, col); }
         else if (v.whole)
             for (const PropShape& p : v.whole->shapes) {
                 if (p.kind == PropShapeKind::Hull) {
@@ -135,6 +143,7 @@ static std::shared_ptr<Show> stage(Scene& sc) {
     sc.gfxDone = [s](Scene&, Renderer&) { s->box.release(); s->ball.release(); };
     sc.tick = [s](Scene&, float t) {
         if (s->act) s->act(*s, t);
+        if (s->car.body >= 0) s->car.brake |= s->pw.rigids().body(s->car.body).x.z < s->stopZ;
         for (int i = 0; i < 4; ++i) {
             s->pw.stepOnce();
             s->worst = std::max(s->worst, s->bw.stats().ms);
@@ -154,6 +163,8 @@ static std::shared_ptr<Show> stage(Scene& sc) {
             const RigidBody& b = s->pw.rigids().body(m);
             if (b.shape == RigidShapeKind::Sphere) gfx.drawStatic(s->ball, matScale(Vec3(2.0f * b.radius)) * b.matrix(), Vec3(0.7f, 0.1f, 0.1f), shadow);
             else gfx.drawStatic(s->box, matScale(b.half * 2.0f) * b.matrix(), Vec3(0.20f, 0.30f, 0.48f), shadow);
+            for (int k = 0; k < 4 && m == s->car.body; ++k)
+                gfx.drawStatic(s->ball, matScale(Vec3(0.22f, 0.62f, 0.62f)) * matTranslate(Vec3(k & 1 ? 0.78f : -0.78f, 0.31f - s->car.ride, k & 2 ? 1.30f : -1.30f)) * b.matrix(), Vec3(0.05f, 0.05f, 0.05f), shadow);
         }
         for (int k = 0; k < 4; ++k) {
             if (s->heap[k].v.empty()) continue;
@@ -163,7 +174,7 @@ static std::shared_ptr<Show> stage(Scene& sc) {
     };
     sc.report = [s](Scene&, FILE* f, float t) {
         std::fprintf(f, "t %.2f  loose %d", t, s->bw.looseCount());
-        if (s->car >= 0) std::fprintf(f, "  car %.2f m/s", length(s->pw.rigids().body(s->car).v));
+        if (s->car.body >= 0) std::fprintf(f, "  car %.2f m/s", length(s->pw.rigids().body(s->car.body).v));
         int awake = 0;
         for (int i = 0; i < s->pw.rigids().bodyCount(); ++i) awake += s->pw.rigids().body(i).alive && s->pw.rigids().body(i).awake;
         std::fprintf(f, "  awake %d", awake);
@@ -173,18 +184,22 @@ static std::shared_ptr<Show> stage(Scene& sc) {
     return s;
 }
 
-// 1.35 t, as wide and high as a hatchback, on nothing: it slides without friction.
+// 1.35 t, as wide and high as a hatchback, on four springs. Past
+// the thing it brakes.
 static void addCar(Show& s, const Vec3& at, const Vec3& dir, float speed) {
     RigidBody b;
-    b.half = Vec3(0.88f, 0.42f, 2.05f);
+    b.half = Vec3(0.88f, 0.36f, 2.05f);
     b.q = fromTo(Vec3(0, 0, 1), dir);
-    b.x = at;
+    b.x = Vec3(at.x, s.car.ride, at.z);
     b.v = dir * speed;
     b.material = (uint8_t)PhysMat::SheetSteel;
-    b.friction = 0.02f;
+    b.friction = 0.4f;
     rigidSetMass(b, 1350.0f);
-    s.car = s.pw.rigids().addBody(b);
-    s.movers.push_back(s.car);
+    s.car.pw = &s.pw;
+    s.car.st_ = &s.st;
+    s.pw.addHook(&s.car);
+    s.car.body = s.pw.rigids().addBody(b);
+    s.movers.push_back(s.car.body);
 }
 
 static void addBall(Show& s, const Vec3& at, const Vec3& v, float r, float mass) {
@@ -227,8 +242,10 @@ static bool viewBreaks(const std::string& name, Scene& sc) {
     } else if (name == "brk_bench") {
         bw.add(propBuild("bench"), Vec3());
         addCar(*s, Vec3(0.3f, 0.62f, 3.2f), Vec3(0, 0, -1), 8.33f);
-        sc.camAng = 0.9f;
-        sc.camDist = 4.2f;
+        s->stopZ = 1.9f;                            // as soon as it hits
+        sc.focus = Vec3(0, 0.5f, -4.5f);
+        sc.camAng = 2.3f;
+        sc.camDist = 6.5f;
         sc.shots = { 0.05f, 0.15f, 0.20f, 0.26f, 0.35f, 0.5f, 0.8f, 2.0f, 8.0f };
     } else if (name == "brk_drop") {
         bw.add(propBuild("crate"), Vec3(-2.4f, 0.5f, 0), Quat::rotY(0.3f));
@@ -236,7 +253,9 @@ static bool viewBreaks(const std::string& name, Scene& sc) {
         bw.add(propBuild("cardboard_box"), Vec3(0.7f, 4.0f, 0), Quat::rotZ(0.6f));
         bw.add(propBuild("pallet"), Vec3(2.4f, 5.0f, 0), normalize(Quat::rotX(1.2f) * Quat::rotZ(0.3f)));
         sc.camAng = 0.15f;
-        sc.camDist = 6.0f;
+        sc.camDist = 4.2f;
+        sc.camHeight = 1.0f;
+        sc.focus = Vec3(0, 0.5f, 0);
         sc.shots = { 0.30f, 0.95f, 1.0f, 1.05f, 1.15f, 1.4f, 2.0f, 4.0f, 9.0f };
     } else if (name == "brk_glass") {
         int k = 0;
@@ -246,25 +265,36 @@ static bool viewBreaks(const std::string& name, Scene& sc) {
             addBall(*s, Vec3(x + 0.12f, 1.12f, 1.2f), Vec3(0, 0.6f, -12.0f), 0.035f, 1.0f);
         }
         sc.camAng = 0.25f;
-        sc.camDist = 4.0f;
-        sc.camHeight = 0.6f;
-        sc.focus = Vec3(0, 0.8f, 0);
+        sc.camDist = 2.9f;
+        sc.camHeight = 0.5f;
+        sc.focus = Vec3(0, 0.7f, 0);
         sc.shots = { 0.02f, 0.10f, 0.13f, 0.18f, 0.25f, 0.4f, 0.7f, 2.0f, 6.0f };
     } else if (name == "brk_wall") {
         bw.add(propBuild("brick_wall"), Vec3());
         addCar(*s, Vec3(0.2f, 0.62f, 3.6f), Vec3(0, 0, -1), 11.1f);
-        sc.camAng = 0.75f;
-        sc.camDist = 4.6f;
+        sc.focus = Vec3(0, 0.5f, -1.2f);
+        sc.camAng = 2.5f;
+        sc.camDist = 5.0f;
         sc.shots = { 0.05f, 0.15f, 0.20f, 0.26f, 0.35f, 0.5f, 0.8f, 2.0f, 8.0f };
     } else if (name == "brk_hang") {
-        const uint32_t f = bw.add(propBuild("fence_bay"), Vec3(-2.6f, 0, 0));
+        const uint32_t f = bw.add(propBuild("fence_run"), Vec3(-1.0f, 0, -1.8f));
         const uint32_t t = bw.add(propBuild("table"), Vec3(0.2f, 0, 0));
         const uint32_t d = bw.add(propBuild("door"), Vec3(2.3f, 0, 0));
         (void)f; (void)t; (void)d;
-        s->act = [f, t, d](Show& w, float now) {
-            if (now > 0.3f && now < 0.31f) {
-                // A tow rope on the post, kicks at two legs, a boot at the lock.
-                for (int k = 0; k < 40; ++k) w.bw.pull(f, Vec3(-3.8f, 0.5f, 0.0f), Vec3(-6000.0f, 14000.0f, 0));
+        s->act = [f, t, d, done = 0](Show& w, float now) mutable {
+            if (now > 1.2f && done == 1) {
+                // And the post knocked off its nails.
+                ++done;
+                BreakBlow b;
+                b.at = Vec3(-1.0f, 0.6f, -1.75f);
+                b.dir = Vec3(0, 0, -1);
+                b.mass = 60.0f; b.speed = 7.0f; b.reach = 0.02f; b.stiffness = 2.0e6f;
+                w.bw.strike(b);
+            }
+            if (now > 0.3f && done == 0) {
+                ++done;
+                // A jack under the post, kicks at two legs, a boot at the lock.
+                w.bw.pull(f, Vec3(-1.0f, 1.8f, -1.8f), Vec3(0, 3700.0f, 0));
                 for (float z : { -0.325f, 0.325f }) {
                     BreakBlow b;
                     b.at = Vec3(0.2f - 0.58f, 0.35f, z);
@@ -280,18 +310,20 @@ static bool viewBreaks(const std::string& name, Scene& sc) {
             }
         };
         sc.camAng = 0.35f;
-        sc.camDist = 6.8f;
+        sc.camDist = 5.6f;
         sc.shots = { 0.20f, 0.35f, 0.5f, 0.7f, 1.0f, 1.5f, 2.5f, 5.0f, 9.0f };
     } else if (name == "brk_block") {
         bw.add(propBuild("concrete_block"), Vec3());
         addCar(*s, Vec3(0, 0.62f, 3.2f), Vec3(0, 0, -1), 8.33f);
-        sc.camAng = 0.9f;
+        sc.camAng = 2.4f;
         sc.shots = { 0.05f, 0.15f, 0.25f, 0.5f, 1.0f, 3.0f };
     } else if (name == "brk_blast") {
         bw.add(propBuild("fence_bay"), Vec3(0, 0, -1.6f));
         bw.add(propBuild("crate"), Vec3(-1.5f, 0, 0.4f));
         bw.add(propBuild("table"), Vec3(1.4f, 0, 0.6f), Quat::rotY(0.4f));
-        s->act = [](Show& w, float now) { if (now > 0.2f && now < 0.21f) w.bw.blast(Vec3(0, 0.2f, 0), 150.0f, 6.0f); };
+        s->act = [done = false](Show& w, float now) mutable {
+            if (now > 0.2f && !done) { done = true; w.bw.blast(Vec3(0, 0.2f, 0), 700.0f, 12.0f); }    // a kilogram of TNT
+        };
         sc.camAng = 0.5f;
         sc.camDist = 7.5f;
         sc.camHeight = 2.6f;

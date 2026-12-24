@@ -63,9 +63,17 @@ static void testRope() {
     w.bw.strike(b);
     w.run(9.0f);
     check(where(w, id, post).loose || !where(w, id, post).found, "knocked out, it is off", 1);
+    // The two bays on it come down and may take the next one along; it does not
+    // run down the fence.
+    int far_ = 0;
     up = 0;
-    for (int r : named(d, "rail")) { const At a = where(w, id, r); up += a.found && a.c.y > 0.15f; }
-    check(up >= 24, "and most of the fence stands, rails of 30", up);
+    for (int r : named(d, "rail")) {
+        if (std::fabs(pieceMass(d.pieces[(size_t)r]).com.x) < 4.0f) continue;
+        const At a = where(w, id, r);
+        ++far_;
+        up += a.found && !a.loose;
+    }
+    check(far_ >= 16 && up == far_, "and past the neighbours the fence stands, rails", up);
     check(w.awake() == 0, "all asleep, still awake", w.awake());
     w.tell("post out");
 }

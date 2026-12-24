@@ -66,4 +66,10 @@ BreakStyle shatterStyle(const Vec3& half, PhysMat mat);
 void shardTriangles(const Shard& s, std::vector<Vec3>& pos, std::vector<Vec3>& nrm);
 SolidMass shardMass(const Shard& s, float density);
 
+// The crumbs a clump of tempered glass is made of, to draw instead of it.
+// `apart` 0: still in place, a crack's breadth between them; 1: it has landed
+// and they lie about.
+struct Crumb { Vec3 at; Quat q; Vec3 half; };       // the shard's axes
+void shardCrumbs(const Shard& s, float grain, float apart, std::vector<Crumb>& out);
+
 } // namespace pm

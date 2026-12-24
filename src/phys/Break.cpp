@@ -529,6 +529,7 @@ int BreakWorld::newLump() {
     l.quiet = 0;
     l.laid = false;
     l.fade = -1.0f;
+    l.apart = 0.0f;
     ++m_live;
     return li;
 }
@@ -2780,6 +2781,11 @@ void BreakWorld::frame(float dt, const Vec3& eye, const Vec3& look) {
         if (!l.live || l.whole) continue;
         const Vec3 c = l.P + rotate(l.R, l.m.com), d = c - eye;
         const float away = length(d);
+        // A clump of crumbs holds together until it lands.
+        const Vec3 up = rotate(conjugate(l.R), Vec3(0, 1, 0)), h = (l.hi - l.lo) * 0.5f;
+        const float low = l.P.y + dot(up, (l.hi + l.lo) * 0.5f) - std::fabs(up.x) * h.x - std::fabs(up.y) * h.y - std::fabs(up.z) * h.z;
+        if (!lumpAwake((int)i)) l.apart = 1.0f;
+        else if (l.apart > 0.0f || low < m_static->groundAt(c.x, c.z) + 0.02f) l.apart = std::min(1.0f, l.apart + dt / 0.15f);
         bool gone = away > farAway && (dot(d, look) < 0.5f * away || away > 3.0f * farAway);
         l.lying = lumpAwake((int)i) ? std::max(0.0f, l.lying - dt) : l.lying + dt;
         if (l.fade < 0.0f && l.tiny && l.lying > crumbLife) l.fade = 1.0f;
@@ -2825,6 +2831,7 @@ void BreakWorld::each(const std::function<void(const BreakView&)>& f, bool onlyB
                 v.pos = l.P;
                 v.rot = l.R;
                 if (l.fade >= 0.0f) v.show = saturate(l.fade);
+                v.apart = l.apart;
             }
             f(v);
         }

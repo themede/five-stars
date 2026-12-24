@@ -108,7 +108,8 @@ struct BreakView {
     const PropPiece* whole = nullptr;       // a piece as it was made, or
     const Shard*     shard = nullptr;       // what is left of one (corners, outline: prop axes)
     const std::vector<Vec3>* web = nullptr; // cracks to draw on it: two ends each, prop axes
-    float    grain = 0.0f;      // m, tempered crumbs: the size of the dice in the clump
+    float    grain = 0.0f;      // m, tempered glass: draw it as crumbs this big (shardCrumbs)
+    float    apart = 0.0f;      // and how far they have come apart, 0..1
     float    show = 1.0f;       // 1..0 as it is cleared away
     bool     loose = false;
 };
@@ -267,6 +268,7 @@ private:
         Vec3  P;                            // the prop's axes, world
         Quat  R = Quat::identity();
         float awakeFor = 0.0f, lying = 0.0f, fade = -1.0f;
+        float apart = 0.0f;                 // tempered: 0 one clump, 1 crumbs all over
         int   quiet = 0;                    // looks in a row its heap was at rest
         bool  laid = false;                 // asleep, and seen to be out of the ground
         Vec3  lo, hi;                       // bounds, prop axes

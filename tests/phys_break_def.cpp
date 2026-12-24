@@ -37,7 +37,7 @@ static void testMass() {
     b.half = Vec3(0.6f, 0.05f, 0.2f);
     b.q = normalize(Quat(0.2f, -0.3f, 0.5f, 0.7f));
     const SolidMass mb = pieceMass(one(b, PhysMat::Wood));
-    check(near(mb.mass, 8.0f * 0.6f * 0.05f * 0.2f * 650.0f, 1e-5f), "a plank: kg", mb.mass);
+    check(near(mb.mass, 8.0f * 0.6f * 0.05f * 0.2f * physMaterial(PhysMat::Wood).density, 1e-5f), "a plank: kg", mb.mass);
     // The same plank as a hull of its eight corners.
     PropShape h;
     h.kind = PropShapeKind::Hull;
@@ -73,7 +73,7 @@ static void testMass() {
     double m = 0.0, iy = 0.0, ix = 0.0;
     for (int i = 0; i < 20000; ++i) {
         const double y = -0.4 + 0.8 * (i + 0.5) / 20000.0, e = std::max(std::fabs(y) - 0.3, 0.0);
-        const double r2 = std::max(0.01 - e * e, 0.0), dm = PI * r2 * 0.8 / 20000.0 * 7850.0;
+        const double r2 = std::max(0.01 - e * e, 0.0), dm = PI * r2 * 0.8 / 20000.0 * physMaterial(PhysMat::Steel).density;
         m += dm; iy += dm * r2 / 2.0; ix += dm * (r2 / 4.0 + y * y);
     }
     check(near(mc.mass, (float)m, 1e-3f) && near(mc.I.y, (float)iy, 1e-3f) && near(mc.I.x, (float)ix, 1e-3f), "a capsule against 20000 slices: kg m^2 across", mc.I.x);

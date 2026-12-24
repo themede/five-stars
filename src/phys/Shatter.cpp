@@ -430,6 +430,42 @@ void shardTriangles(const Shard& s, std::vector<Vec3>& pos, std::vector<Vec3>& n
     }
 }
 
+void shardCrumbs(const Shard& s, float grain, float apart, std::vector<Crumb>& out) {
+    if (s.outline.size() < 3 || s.area <= 0.0f || grain <= 0.0f) return;
+    const std::vector<Vec3>& l = s.outline;
+    Vec3 n, c;
+    for (size_t i = 1; i + 1 < l.size(); ++i) n += cross(l[i] - l[0], l[i + 1] - l[0]);
+    n = normalizeSafe(n, Vec3(0, 0, 1));
+    const Vec3 u = normalizeSafe(cross(std::fabs(n.y) < 0.9f ? Vec3(0, 1, 0) : Vec3(1, 0, 0), n), Vec3(1, 0, 0)), w = cross(n, u);
+    const float thick = s.volume / s.area;
+    P2 lo = { 1e9f, 1e9f }, hi = { -1e9f, -1e9f };
+    Loop p;
+    for (const Vec3& a : l) {
+        p.push_back({ dot(a, u), dot(a, w) });
+        lo = { std::min(lo.x, p.back().x), std::min(lo.y, p.back().y) };
+        hi = { std::max(hi.x, p.back().x), std::max(hi.y, p.back().y) };
+        c += a * (1.0f / (float)l.size());
+    }
+    const float face = dot(l[0], n) - 0.5f * thick;
+    const P2 mid = { dot(c, u), dot(c, w) };
+    // One grid for the whole pane, so that clumps still in the frame match.
+    for (int j = (int)std::floor(lo.y / grain); (float)j * grain < hi.y; ++j)
+        for (int i = (int)std::floor(lo.x / grain); (float)i * grain < hi.x; ++i) {
+            Rnd r((uint32_t)(i + 4096) * 8192u + (uint32_t)(j + 4096));
+            const P2 at = { ((float)i + 0.5f + 0.18f * r.pm1()) * grain, ((float)j + 0.5f + 0.18f * r.pm1()) * grain };
+            bool in = false;
+            for (size_t a = 0, b = p.size() - 1; a < p.size(); b = a++)
+                if ((p[a].y > at.y) != (p[b].y > at.y) && at.x < (p[b].x - p[a].x) * (at.y - p[a].y) / (p[b].y - p[a].y) + p[a].x) in = !in;
+            if (!in) continue;
+            const float go = 1.0f + apart * r.in(0.1f, 0.9f), side = apart * 1.2f * grain;
+            Crumb k;
+            k.at = u * (mid.x + (at.x - mid.x) * go + side * r.pm1()) + w * (mid.y + (at.y - mid.y) * go + side * r.pm1()) + n * face;
+            k.half = Vec3(grain * r.in(0.40f, 0.48f), grain * r.in(0.40f, 0.48f), 0.5f * thick);
+            k.q = quatFromBasis(u, w, n) * Quat::rotZ(0.25f * r.pm1() + apart * PI * r.pm1());
+            out.push_back(k);
+        }
+}
+
 SolidMass shardMass(const Shard& s, float density) {
     std::vector<int> tri;                            // a fan is enough: what it covers twice it takes back once
     for (const std::vector<int>& l : s.faces)
