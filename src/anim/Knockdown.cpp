@@ -80,6 +80,7 @@ void Knockdown::setBody(const Physique& p) {
 
 void Knockdown::reset() {
     m_phase = FallPhase::None;
+    m_sure = false;
     m_tilt = m_tiltVel = m_lift = m_crouch = 0.0f;
     m_timer = m_rise = 0.0f;
     m_landing = 0.0f;
@@ -242,7 +243,7 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
 // The support goes and the body does not: `way` is where the feet go, seen from
 // where the body is heading. -1, they are held back; +1, they run on ahead.
 HitResult Knockdown::loseFeet(Character& body, float strength, float way) {
-    if (m_phase != FallPhase::None) return HitResult::None;
+    if (m_phase != FallPhase::None || m_sure) return HitResult::None;
 
     const CharacterState& cs = body.state();
     const float speed = lengthXZ(cs.velocity);

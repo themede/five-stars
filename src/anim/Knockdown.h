@@ -140,6 +140,11 @@ public:
     // body sits down on its back behind them. Same `strength` as trip().
     HitResult slip(Character& body, float strength);
 
+    // Sure of his feet: the player in a jump of his own and for a moment after it.
+    // trip() and slip() are nothing then; a blow (hit, strike, knock) is a blow.
+    void setSure(bool on) { m_sure = on; }
+    bool sure() const { return m_sure; }
+
     // A moving thing arrived: a bumper, a crate, a body. Slow enough and
     // the feet still have a race to run (a parking nudge is a stagger, not
     // the pavement). Fast enough and the feet are simply gone.
@@ -211,6 +216,7 @@ private:
 
     HumanRig* m_rig = nullptr;
     FallPhase m_phase = FallPhase::None;
+    bool      m_sure = false;
     HeightFn  m_heightFn = nullptr;
     void*     m_heightUser = nullptr;
     HeightFn  m_lidFn = nullptr;

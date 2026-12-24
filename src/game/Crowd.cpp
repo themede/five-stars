@@ -902,7 +902,7 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN) {
 void Crowd::impactWall(Character& body, Knockdown& fall, float height,
                        float into, const Vec3& n) {
     if (!(into >= 1.95f)) return;
-    if (fall.grounded() || fall.phase() == FallPhase::Falling) return;
+    if (fall.grounded() || fall.phase() == FallPhase::Falling || fall.sure()) return;
     const float J = body.mass() * into * 0.40f;
     fall.hit(body, n * J, height);
 }
@@ -1066,7 +1066,7 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
         if (playerLow || m_floor.low(a.entity)) continue;
         bowlInto(player, playerMass, a.ctrl, a.fall, a.phys.height * 0.64f,
                  a.radius + 0.55f, &a);
-        if (playerFall)
+        if (playerFall && !playerFall->sure())
             bowlInto(a.ctrl, a.mass(), player, *playerFall, playerChest,
                      a.radius + playerRadius + 0.25f, nullptr);
     }

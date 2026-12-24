@@ -111,6 +111,9 @@
 //                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -jumpdemo [degrees] (jumps from a stand, a walk, a jog and a sprint)
+//                -jumppeople <1|2|3> (with -jumpdemo: somebody standing in the way, lying where he lands,
+//                 lying under the sprint jump only; jumpdemo.txt says who went down)
+//                -hz <n> (with -shot: the fixed step, 60 by default)
 //                -stairdemo (up the red steps of Times Square at a jog, down at a walk)
 //                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
@@ -1214,6 +1217,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // the whole of it, to where the ground is clear.
     const bool runDemo = hasFlag(L"-rundemo");
     // `-jumpdemo [degrees]`: a jump standing, at a walk, at a jog back and at a sprint.
+    const int  jumpPeople = hasFlag(L"-jumppeople") ? (int)flagValue(L"-jumppeople", 1.0f) : 0;
+    const float kJumpMeet[3] = { 1.6f, 0.4f, 6.2f }, kJumpLand[3] = { 2.2f, -1.0f, 8.8f };
     const bool jumpDemo = hasFlag(L"-jumpdemo") || stairDemo;
     const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || jumpDemo || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
@@ -1256,6 +1261,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     jumper.init();
     jumper.setBody(heroBody);
     jumper.cfg.windup = 0.07f;
+    float heroSure = 0.0f;               // s in which nothing trips him: a jump and just after it
     HeroMotion heroMotion;
     heroMotion.init(&heroRig, &loco);
     // A toe on a kerb is a stumble nobody asked for: the player steps up.
@@ -1835,7 +1841,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // Wall clock off, 60 Hz on. Automatic for -shot, since a screenshot that
     // cannot be reproduced is not evidence of anything.
     const float fixedStep = hasFlag(L"-realtime") ? 0.0f
-                          : ((shotAt > 0.0f || benchFrames > 0) ? (1.0f / 60.0f) : 0.0f);
+                          : ((shotAt > 0.0f || benchFrames > 0) ? 1.0f / clampf(flagValue(L"-hz", 60.0f), 15.0f, 240.0f) : 0.0f);
     // `-front` swings the boom round to look the character in the face and
     // keeps it there. Without the flag the window still opens on that face:
     // the chase camera sits far enough back that the head is a tan block.
@@ -2702,6 +2708,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             walkTime += dt;
             gait = walkTime < 4.2f ? 0 : walkTime < 6.4f ? 1 : 2;
             moveDir = walkTime < 2.2f || walkTime > 9.0f ? Vec3() : gait == 1 ? fwd * -1.0f : fwd;
+            // Metres along the way, off jumpdemo.txt: where each of the three jumps on
+            // the move is half way, or comes down. They are put there just before it.
+            for (int k = jumpPeople == 3 ? 2 : 0; k < 3 && jumpPeople > 0 && k < crowd.count(); ++k) {
+                Actor& other = crowd.actor(k);
+                const float set = (k == 0 ? 3.2f : k == 1 ? 5.4f : 7.9f) - (jumpPeople == 1 ? 0.6f : 1.3f);
+                const float at = jumpPeople == 1 ? kJumpMeet[k] : kJumpLand[k];
+                if (walkTime < set) continue;
+                other.held = true;
+                if (was < set) {
+                    // A body knocked over sideways lies a step or two from where it stood.
+                    const Vec3 spot = spawnPos + fwd * at - Vec3(fwd.z, 0, -fwd.x) * (jumpPeople >= 2 ? (k == 2 ? 2.1f : 1.4f) : 0.0f);
+                    other.ctrl.teleport(Vec3(spot.x, other.pos().y, spot.z));
+                    other.ctrl.setVelocity(Vec3());
+                    other.ctrl.setYaw(to + (jumpPeople == 1 ? 0.0f : PI * 0.5f));
+                    other.loco.reset(other.ctrl.state());
+                } else if (jumpPeople >= 2) {
+                    if (!other.fall.active() && walkTime < set + 0.1f) other.fall.knock(other.ctrl, Vec3(fwd.z, 0, -fwd.x) * 3.0f, 1.2f);
+                    other.fall.holdDown();
+                }
+            }
             if (stairDemo) {
                 gait = walkTime < 4.0f ? 1 : 0;
                 moveDir = walkTime < 1.0f || walkTime > 9.5f ? Vec3() : gait == 1 ? fwd : fwd * -1.0f;
@@ -3680,6 +3706,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else                   heroFall.trip(hero, 1.0f);
         }
 
+        // A jump of his own, or a climb, ends on the feet: from the key until a
+        // moment after the landing nothing trips him. Blows still count.
+        if (jumper.airborne() || jumper.state().landed || heroVault.active()) heroSure = jumper.cfg.sureTime;
+        else heroSure = std::max(0.0f, heroSure - dt);
+        heroFall.setSure(heroSure > 0.0f && !heroFall.active() && !swimming && !driving);
+
         // Walking, they go round a trunk by themselves; at a sprint nobody looks down.
         if (gait < 2 && !driving && !swimming)
             moveDir = crowd.floor().bend(0, hero.state().pos, moveDir);
@@ -3714,7 +3746,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const float vy = -jumper.state().landVy;
             const float grip = hero.traction();
             const float limp = heroWounds.limp();
-            const float hold = jumper.giveWay(grip, limp, hero.state().speed);
+            const float hold = jumper.giveWay(grip, limp, hero.state().speed, jumper.jumped());
             if (jumper.hardLand()) {
                 const float excess = saturate((vy - jumper.cfg.landHard) / 4.0f);
                 heroHealth = std::max(0.0f, heroHealth - (8.0f + 18.0f * excess));
@@ -3726,8 +3758,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroWounds.hit(HitZone::Foot, WoundKind::Blunt,
                                40.0f + 100.0f * excess, 0);
             }
-            if (!heroFall.active() && vy > hold)
+            if (!heroFall.active() && vy > hold) {
+                heroSure = 0.0f;                // a real drop: that is not a jump
+                heroFall.setSure(false);
                 heroFall.trip(hero, clampf(0.28f + (vy - hold) / 2.40f, 0.28f, 1.15f));
+            }
         }
 
         if (online.active() || online.phase() == OnlinePhase::Joining ||
@@ -4090,9 +4125,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                    55.0f + 180.0f * excess, 0);
                 }
                 if (!heroFall.active() &&
-                    -L.landVy > jumper.giveWay(hero.traction(), heroWounds.limp(), hero.state().speed))
+                    -L.landVy > jumper.giveWay(hero.traction(), heroWounds.limp(), hero.state().speed)) {
+                    heroSure = 0.0f;
+                    heroFall.setSure(false);
                     heroFall.trip(hero, heroVault.tripStrength(
                         hero.traction(), heroWounds.limp()));
+                }
             } else
                 hero.setVelocity(Vec3());
         }
@@ -4236,6 +4274,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             crowd.playerReact(dt);
         }
         guardAfter("hero pose and fall");
+        if (jumpDemo && demo) {
+            // jumpdemo.txt: where each jump began and ended, and whether he went down.
+            static bool wasDown = false;
+            FILE* jf = nullptr;
+            const JumpState& js = jumper.state();
+            const bool down = heroFall.active() && !heroFall.staggering();
+            if ((js.tookOff || js.landed || down != wasDown) &&
+                _wfopen_s(&jf, L"jumpdemo.txt", L"a") == 0 && jf) {
+                std::fprintf(jf, "%.2f %s at %.2f m, %.2f m/s\n", walkTime, down != wasDown ? (down ? "DOWN" : "up") : js.tookOff ? "off" : "landed",
+                             dot(hero.state().pos - spawnPos, Vec3(std::sin(spawnYaw), 0, std::cos(spawnYaw))), hero.state().speed);
+                // Who lies within reach of his feet: a landing beside them proves nothing.
+                for (int k = 0; k < 3 && k < crowd.count() && js.landed && jumpPeople >= 2; ++k) {
+                    const Actor& o = crowd.actor(k);
+                    float near = 9.0f;
+                    for (const Vec3& p : o.pose.worldPos) near = std::min(near, lengthXZ(p - hero.state().pos));
+                    if (near < 1.5f) std::fprintf(jf, "     %.2f m from the bones of somebody lying\n", near);
+                }
+                std::fclose(jf);
+            }
+            wasDown = down;
+        }
         crowd.animate(dt);
         {
             heroBrush.setHandsBusy(!unarmed, !unarmed);

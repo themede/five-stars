@@ -43,6 +43,8 @@ struct JumpConfig {
     float airTurn     = 0.50f;
     float stepOff     = 0.14f;    // a drop bigger than this is not a slope, m
     float stepDown    = 0.36f;    // ... and up to this one it is a stair: the leg just reaches down
+    float sureDrop    = 2.30f;    // m below its start a jump always ends on the feet
+    float sureTime    = 1.00f;    // s after a landing in which nothing trips him
     float landHard    = 7.00f;    // |vy| that is a hard landing, m/s
     float landHurt    = 5.60f;    // |vy| that begins to bruise, m/s: a drop of 1.6 m
     float windup      = 0.00f;    // s a standing body bends its knees first; a run never waits
@@ -81,6 +83,8 @@ public:
     void cancel(Character* body = nullptr);
 
     bool  airborne() const { return m_st.airborne; }
+    // The last landing was off a jump and not off a step into nothing.
+    bool  jumped() const { return m_own; }
     bool  hardLand() const { return m_st.landed && -m_st.landVy >= cfg.landHard; }
     const JumpState& state() const { return m_st; }
 
@@ -88,7 +92,7 @@ public:
     // that the next strides are short (landingEffort), and only over giveWay() do
     // the legs fold. A jump the body made itself is never more than the first on
     // dry ground: landing on your own feet is not an accident.
-    float giveWay(float grip, float limp, float horizSpeed) const;
+    float giveWay(float grip, float limp, float horizSpeed, bool jumped = true) const;
     // What Character::absorbLand should hear of a landing at `impactVy`, m/s down.
     float landingEffort(float impactVy) const;
 
@@ -120,7 +124,7 @@ private:
     float m_coyote = 0.0f;
     float m_apex = 0.0f;
     float m_airTime = 0.0f;
-    bool  m_jumped = false;
+    bool  m_jumped = false, m_own = false;
     float m_bend = 0.0f;          // s of the wind-up already done
     bool  m_bending = false;
 };

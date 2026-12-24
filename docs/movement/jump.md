@@ -50,23 +50,51 @@ the last row compares slightly different sets; the new ones only make it stricte
   poses is carried over with its speed and dies out in a few tenths of a second.
 - `HeroMotion::floorUnder` gives the hips stairs as a slope; the standing foot is
   then put on its real tread. Drops up to 0.36 m (`Jumper::stepDown`) are steps.
-- `Jumper::giveWay` decides a fall (7.4 m/s standing on dry ground, less on ice,
-  hurt or at a run); `landingEffort` decides how much the landing slows him: nothing
+- `Jumper::giveWay` decides a fall (see below); `landingEffort` decides how much the landing slows him: nothing
   for his own jump. A bruise starts at 5.6 m/s (a drop of 1.6 m).
 - `Vault`: a foot goes on top of what has a top, both legs go round a thin rail.
 - The player's snag is switched off in `main.cpp`. Passers-by still have it.
 
+## A jump never ends in a fall
+
+The user's rule, later on 2026-12-24. From the take-off (or the start of a vault)
+until 1 s after the landing (`Jumper::cfg.sureTime`) the player is
+`Knockdown::setSure`: `trip` and `slip` do nothing, and running people and walls do
+not knock him down (`Crowd`). Cars, fists, bullets and blasts still do.
+
+| | before | after |
+|---|---|---|
+| falls in 48 jumps on flat ice / lame on ice | 24 / 36 | 0 / 0 |
+| falls in 48 jumps down a flight of steps, dry | 12 | 0 |
+| falls in 48 jumps off a kerb, lame | 13 | 0 |
+
+48 jumps = four paces, 30 / 60 / 144 fps, four places: `jump_feel.exe sure`, over
+flat ground, kerbs, steps and a 1.2 m platform, each dry, on ice, lame and both.
+In the game, `-jumppeople 1|2|3` puts people in the way: no falls at 30, 60, 144 fps.
+
+A real drop still fells and hurts him:
+
+- **off a jump** when the landing is more than 2.3 m below the take-off (2.5 m for a
+  jump from a stand), whatever the ground;
+- **walking off an edge** as before: 2.8 m on dry ground, 2.3 m at a sprint; on ice from
+  about 0.5 m, because that is not a jump;
+- a bruise from 5.6 m/s, a drop of 1.6 m; a hard one from 7 m/s, 2.5 m. Unchanged by this rule.
+
 ## Look at it
 
     person.exe -jumpdemo -nohud -notraffic          stand, walk, jog, sprint
+    person.exe -jumpdemo -jumppeople 2 -hz 30 -shot 10.2   people lying there; the log is jumpdemo.txt
     person.exe -stairdemo -nohud -notraffic         red steps, up at a jog, down at a walk
     person.exe -vault -front 3.4 -turn 90           a fence from a stand
 
 Add `-shot <seconds> -sequence` to save every other frame. Test parts run apart:
-`jump_feel.exe hop|air|edge|stairs|vault [-v | -vv]`.
+`jump_feel.exe hop|sure|air|edge|stairs|vault [-v | -vv]`.
 
 ## Still open
 
+- Landing on somebody at a sprint the rear leg is drawn out long for a moment (`Underfoot` keeps it off them).
+- More than a second after a landing, running on over somebody lying still trips him
+  (`Underfoot::consumeTrip`, contact on foot: another session has it).
 - A foot still jolts up to 16 m/s going over a chest-high crate at a sprint, and
   a knee up to 25. In one case (that crate, 35 degrees) a knee is 6.5 cm behind its line.
 - The hand limit for vaults is looser at 30 fps (x 0.6): a fast reach is mostly one frame.

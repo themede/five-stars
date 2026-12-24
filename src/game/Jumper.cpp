@@ -42,12 +42,16 @@ float Jumper::absorbSpeed(float grip, float limp, float horizSpeed) const {
     return std::max(a, 2.20f);
 }
 
-float Jumper::giveWay(float grip, float limp, float horizSpeed) const {
+float Jumper::giveWay(float grip, float limp, float horizSpeed, bool jumped) const {
     float v = 7.40f;                                       // a drop of 2.8 m
     v *= lerpf(0.42f, 1.0f, saturate((grip - 0.14f) / 0.46f));
     v *= lerpf(1.0f, 0.62f, saturate(limp));
     v *= lerpf(1.0f, 0.90f, saturate((horizSpeed - 1.50f) / 4.50f));
-    return v;
+    if (!jumped) return v;
+    // His own best jump never folds him, on ice or lame, down to `sureDrop` below
+    // where it began.
+    const float own = takeoffSpeed() * (1.0f + cfg.runBoost);
+    return std::max(v, std::sqrt(own * own + 2.0f * cfg.gravity * cfg.sureDrop));
 }
 
 float Jumper::landingEffort(float impactVy) const {
@@ -210,6 +214,7 @@ void Jumper::update(float dt, Character& body, const JumpInput& in) {
         m_y = ground;
         m_vy = 0.0f;
         m_air = false;
+        m_own = m_jumped;
         m_jumped = false;
         m_airTime = 0.0f;
         body.setFloating(false, ground);

@@ -11,7 +11,7 @@
 //    * joints that move faster in one frame than a body can (a pop)
 //    * soles inside the ground, and standing soles in the air
 //
-//  Run one part with:  jump_feel.exe [hop|air|edge|stairs|vault] [-v | -vv]
+//  Run one part with:  jump_feel.exe [hop|sure|air|edge|stairs|vault] [-v | -vv]
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\jump_feel.cpp
@@ -64,7 +64,7 @@ struct Game {
     HeightF ground = [](float, float) { return 0.0f; };
     std::vector<VaultBox> boxes;
     VaultOffer offer;
-    float traction = 1.0f;
+    float traction = 1.0f, limp = 0.0f;
 
     int trips = 0, snags = 0, vaults = 0;
     float t = 0;
@@ -125,7 +125,7 @@ struct Game {
 
         if (jumper.state().landed) {
             const float vy = -jumper.state().landVy;
-            const float hold = jumper.giveWay(hero.traction(), 0, hero.state().speed);
+            const float hold = jumper.giveWay(hero.traction(), limp, hero.state().speed, jumper.jumped());
             if (vy > hold) tripNow(clampf(0.28f + (vy - hold) / 2.40f, 0.28f, 1.15f));
         }
 
@@ -139,7 +139,7 @@ struct Game {
                 hero.setVelocity(vault.leftoverVel());
                 const float vy = -vault.landing().landVy;
                 hero.absorbLand(jumper.landingEffort(vy));
-                if (vy > jumper.giveWay(hero.traction(), 0, hero.state().speed)) tripNow(vault.tripStrength(hero.traction(), 0));
+                if (vy > jumper.giveWay(hero.traction(), limp, hero.state().speed)) tripNow(vault.tripStrength(hero.traction(), limp));
             } else hero.setVelocity(Vec3());
         }
 
@@ -312,6 +312,53 @@ static void testHop() {
         most("a foot jolts, m/s", foot, 14);
         most("deepest sole in the ground, m", deep, 0.03);
         most("a knee bent backwards, m", bent, 0.03);
+    }
+}
+
+// The player never goes down off a jump of his own: not on ice, not lame, not
+// up or down a kerb, a flight of steps or on to somebody.
+static void testSure() {
+    std::printf("[a jump always ends on the feet]\n");
+    struct Place { const char* name; HeightF h; };
+    const Place places[] = {
+        { "flat", [](float, float) { return 0.0f; } },
+        { "kerb up", [](float, float z) { return z > 6.0f ? 0.15f : 0.0f; } },
+        { "kerb down", [](float, float z) { return z > 6.0f ? 0.0f : 0.15f; } },
+        { "steps up", [](float, float z) { return 0.17f * clampf(std::floor((z - 5.0f) / 0.5f) + 1, 0, 12); } },
+        { "steps down", [](float, float z) { return 0.17f * clampf(12 - std::floor((z - 5.0f) / 0.5f), 0, 12); } },
+        { "platform of 1.2 m", [](float, float z) { return z > 6.0f ? 0.0f : 1.2f; } } };
+    struct Legs { const char* name; float grip, limp; };
+    const Legs legs[] = { { "dry", 1.0f, 0 }, { "ice", 0.14f, 0 }, { "lame", 1.0f, 1.0f }, { "lame on ice", 0.14f, 1.0f } };
+    for (const Place& pl : places) for (const Legs& l : legs) {
+        int jumps = 0, fell = 0; float worst = 0;
+        for (int gait = 0; gait < 4; ++gait) for (float hz : kHz) for (int p = 0; p < 4; ++p) {
+            Game g; g.ground = pl.h; g.traction = l.grip; g.limp = l.limp;
+            const float dt = 1.0f / hz;
+            // Off the ground within a metre and a half of the edge, whatever the pace.
+            const float from = 5.0f + 0.3f * p;
+            g.init(Vec3(3.0f, pl.h(3.0f, gait ? from - 5.0f : from), gait ? from - 5.0f : from), 0);
+            bool pressed = false; float end = 0;
+            while (g.t < 25 && (!pressed || g.t < end)) {
+                Move m; if (gait) { m.dir = kFwd; m.gait = gait - 1; }
+                if (!pressed && g.t > 0.5f && g.hero.state().pos.z >= from - 0.01f) { m.jump = pressed = true; end = g.t + 2.0f; ++jumps; }
+                const int was = g.trips;
+                g.step(m, dt);
+                // Walking off the platform after it is a drop, and another matter.
+                if (g.trips > was && (g.jumper.jumped() || !g.jumper.state().landed)) ++fell;
+                if (g.jumper.state().landed) worst = std::max(worst, -g.jumper.state().landVy);
+            }
+        }
+        char what[96]; std::snprintf(what, sizeof what, "%s, %s: falls in %d jumps (landing up to %.1f)", pl.name, l.name, jumps, worst);
+        check(jumps >= 36 && fell == 0, what, fell, 0);
+    }
+    // Nor over what he meets in the air: toes and soles have no say in it, a bumper does.
+    for (int blow = 0; blow < 3; ++blow) {
+        Game g; g.init(Vec3(), 0);
+        for (int i = 0; i < 90; ++i) { Move m; m.dir = kFwd; m.gait = 2; g.step(m, 1.0f / 60); }
+        g.fall.setSure(true);
+        const HitResult r = blow == 0 ? g.fall.trip(g.hero, 1.0f) : blow == 1 ? g.fall.slip(g.hero, 1.0f)
+                                      : g.fall.strike(g.hero, Vec3(6, 0, 0), 0.5f);
+        check((r == HitResult::None) == (blow < 2), blow == 0 ? "sure of his feet: a toe caught is nothing" : blow == 1 ? "a slip is nothing" : "a car still knocks him down", (int)r, blow < 2 ? 0 : 1);
     }
 }
 
@@ -491,6 +538,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) { if (!std::strcmp(argv[i], "-v")) g_verbose = true; else if (!std::strcmp(argv[i], "-vv")) g_verbose = g_frames = true; else if (!std::strcmp(argv[i], "-knees")) g_knees = true; else only = argv[i]; }
     const auto on = [&](const char* n) { return !only || !std::strcmp(only, n); };
     if (on("hop")) testHop();
+    if (on("sure")) testSure();
     if (on("air")) testAir();
     if (on("edge")) testEdge();
     if (on("stairs")) testStairs();
