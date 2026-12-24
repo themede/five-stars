@@ -383,8 +383,11 @@ static int samples(const RigidBody& b, Vec3* pts, float* rad) {
 }
 
 void RigidSet::beginGroup(int g, const StaticWorld& world, float stepDt) {
+    // Room for a street corner at once, not a little more at every new one.
     auto& cand = m_groupCand[(size_t)g];
     cand.clear();
+    cand.reserve(64);
+    m_groupShapes[(size_t)g].reserve(64);
     for (int bi : m_groupBodies[(size_t)g]) {
         RigidBody& b = m_bodies[(size_t)bi];
         b.hitJ = Vec3();
