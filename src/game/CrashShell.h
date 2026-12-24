@@ -77,6 +77,8 @@ private:
     std::vector<int>  m_home;             // which body each is in: 0 the car, 1.. m_off, below 0 a wheel
     std::vector<GlassState> m_glass;      // by part, as shown
     int   m_torn = -1, m_left = -1;       // beams torn and bodies off, as the shell knows them
+    bool  m_unrested = false;             // posed since the shell was last put to rest
+    int   m_still = 0;                    // frames nothing has moved
     int   m_settle = 0;                   // more poses to come: a node's turn lags its place
     bool  m_fresh = true;
     size_t m_heard = 0;                   // of the car's events

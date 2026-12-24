@@ -21,6 +21,9 @@ the places for models and textures are all made from it. No code is needed.
 4. Look at it, then scrape it along a wall:
    `node tools\phys\shots.js kit_one_farm_pickup kit_scrape_farm_pickup`. The
    pictures land in `build_phys\shots`.
+5. Drive it in the game: `build\person.exe -newcar farm_pickup`. It is the
+   player's car: get in, hit something, get out. Without a name it is the usual
+   car on the same physics.
 
 Cars, SUVs, pickups, vans, trucks, tractors, trailers and buses go the same way:
 there are fourteen to copy from. For those fourteen the files are written from
