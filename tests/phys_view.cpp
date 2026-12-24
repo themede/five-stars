@@ -73,6 +73,7 @@
 #include <string>
 #include <vector>
 #include "../src/core/Window.h"
+#include "../src/vehicle/VehicleFile.h"
 #include "../src/render/Renderer.h"
 #include "../src/phys/Hull.h"
 #include "../src/phys/World.h"

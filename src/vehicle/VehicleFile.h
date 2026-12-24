@@ -67,6 +67,7 @@
 // =============================================================================
 #pragma once
 #include <string>
+#include <vector>
 #include "VehicleDef.h"
 
 namespace pm {
@@ -80,5 +81,13 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err);
 bool saveVehicleFile(const std::string& path, const VehicleDef& d);
 // Reads and checks: `err` is the reader's word or all of checkVehicleDef's.
 bool loadVehicleFile(const std::string& path, VehicleDef& d, std::string& err);
+
+// A vehicle by its name, the way the game and the tools ask for one. A file
+// <root>/<name>.txt is that vehicle, so a new file is a new vehicle and no
+// code knows of it; without a file it is the catalogue's (vehicleDef).
+// Nothing by that name, or a file with a mistake: no axles, and `err` says why.
+VehicleDef vehicleNamed(const std::string& name, std::string& err, const std::string& root = "assets/vehicles");
+// Every name it knows: the catalogue's first, then the files', by the alphabet.
+std::vector<std::string> allVehicleNames(const std::string& root = "assets/vehicles");
 
 } // namespace pm

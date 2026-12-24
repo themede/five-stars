@@ -19,6 +19,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include "../src/vehicle/VehicleDef.h"
@@ -402,7 +403,36 @@ static void testByHand() {
     check(!load.empty() && nose > 0.04f * d.mass && nose < 0.15f * d.mass, "a drawbar's usual share of it on the eye, 4 to 15%, kg", nose);
 }
 
+// A file is a vehicle: nobody has to tell the code.
+static void testNamed() {
+    std::printf("a vehicle by its file\n");
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "pm_vehicle_named";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    const std::string root = dir.string();
+    std::string err;
+    VehicleDef d = vehicleDef("pickup");
+    d.name = "farm_pickup";
+    saveVehicleFile(root + "/farm_pickup.txt", d);
+    const std::vector<std::string> names = allVehicleNames(root);
+    check(names.size() == vehicleNames().size() + 1 && names.back() == "farm_pickup", "a new file is one more name", (double)names.size());
+    const VehicleDef a = vehicleNamed("farm_pickup", err, root);
+    check(err.empty() && a.parts.size() == d.parts.size() && a.axles.size() == 2, "and that vehicle, parts", (double)a.parts.size());
+    d = vehicleDef("hatch");
+    d.brakeDelay = 0.125f;
+    saveVehicleFile(root + "/hatch.txt", d);
+    check(vehicleNamed("hatch", err, root).brakeDelay == 0.125f, "a file goes before the catalogue", 0.125);
+    check(vehicleNamed("van", err, root).axles.size() == 2 && err.empty(), "without a file, the catalogue's", 2);
+    saveVehicleFile(root + "/other.txt", d);
+    check(vehicleNamed("other", err, root).axles.empty() && !err.empty(), "a file under another's name is refused", 0);
+    check(vehicleNamed("nothing", err, root).axles.empty() && !err.empty(), "and so is a name nobody has", 0);
+    fs::remove_all(dir, ec);
+}
+
 int main(int argc, char** argv) {
+    testNamed();
     testCatalogue();
     testSlots();
     testChassis();
