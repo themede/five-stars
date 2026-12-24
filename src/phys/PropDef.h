@@ -50,6 +50,7 @@ struct PropDef {
     std::vector<PropPiece> pieces;
     std::vector<PropBond>  bonds;
     float hollow = 0.0f;                    // share of its outside volume that is air inside: how it floats
+    float leak = 0.0f;                      // m^2 of gaps the water gets in by; 0 = that air stays in
 };
 
 } // namespace pm
