@@ -30,7 +30,7 @@ inline void addOrganic(std::vector<TileRecipe>& out) {
         grown::drawn(canvas,2,.0010f,grown::drawCanvas),
         grown::drawn(tweed,2,.0010f,grown::drawTweed),
         grown::drawn(corduroy,2,.0018f,grown::drawCorduroy),
-        grown::drawn(suede,2,.0005f,grown::drawSuede),
+        grown::drawn(pm::tiles::suede,2,.0005f,grown::drawSuede),
     });
 }
 } // namespace materials
