@@ -46,7 +46,7 @@ struct Brickwork {
         }
         const float wu = u + .0012f*noise2(u,v,240,240,id+4), wv = v + .0012f*noise2(u,v,240,240,id+5);
         const float open = rnd(id,13);              // most bricks are dense, a few are full of holes
-        const float pit = spots(wu,wv, 330,330,id+6, .03f+.26f*open*open*open, .12f,.46f);
+        const float pit = spots(wu,wv, 330,330,id+6, .015f+.22f*open*open*open, .12f,.46f);
         const float gouge = spots(wu,wv, 90,90,id+7, .02f+.05f*rnd(id,14), .10f,.36f);
         const float drag = fbm2(u,v, 26,380,2,id+8), grain = noise2(u,v,880,880,seed+9);
         const float fold = rnd(id,15) < .22f ? pow4(ridge2(u,v, 9,60,3,id+10))*sst(0.f,.3f,noise2(u,v,16,40,id+12)) : 0;
@@ -78,8 +78,8 @@ struct Brickwork {
         const float flash = fbm2(u,v, 13,20,3,id+30), body = fbm2(u,v, 70,110,3,id+31), fine = fbm2(u,v, 420,420,2,seed+32);
         c = c*(1 + .20f*flash + .16f*body + .15f*fine);
         c = lerp(c, Vec3(.30f,.235f,.225f), .55f*sst(.20f,.55f, flash + .55f*(rnd(id,20)-.55f) - .5f*t));
-        const float spot = spots(u,v, 260,260,id+33, .10f+.22f*rnd(id,21), .10f,.34f);     // iron in the clay
-        c = c*(1 - .45f*sst(0,.5f,spot));
+        const float spot = spots(u,v, 260,260,id+33, .02f+.16f*sq(rnd(id,21)), .10f,.34f);  // iron in the clay
+        c = c*(1 - .40f*sst(0,.5f,spot));
         c = c*(1 - .34f*b.m[1]);
         // rubbed arrises show the raw, lighter clay
         c = lerp(c, Vec3(.70f,.47f,.36f), .55f*sst(.00035f,.0013f,around.edge)*sst(.012f,.001f,d));

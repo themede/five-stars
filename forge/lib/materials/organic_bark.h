@@ -1,7 +1,7 @@
 // Bark. A trunk grows under a coat that cannot: the coat splits, the splits
 // become furrows, and the plates between them shed in thin layers.
 #pragma once
-#include "organic_tools.h"
+#include "organic_hide.h"
 
 namespace materials {
 namespace grown {
@@ -64,6 +64,64 @@ inline void furrowed(float u, float v, int seed, Pixel& p, float L) {
     c = mix(c, Vec3(.575f,.575f,.500f)*(1 + .12f*micro), .38f*lichen);
     p.c = c;
     p.r = .89f + .05f*micro - .04f*wall + .04f*lichen;
+}
+
+// Plane tree, the tree of the city's pavements. It never builds a thick coat:
+// thin flakes drop off all year, and each scar shows how long it has been open,
+// from fresh cream through green to the old grey brown.
+struct Flake { float x, y, reach, rx, ry, turn, age; int id; };
+
+inline void drawPlaneBark(Swatch& sw, float L, int seed) {
+    under::Rng rng(seed, 83);
+    std::vector<Flake> fall;
+    const int count = 330;
+    for (int i = 0; i < count; ++i) {
+        Flake f; const float when = (i + .5f)/count, s = rng();
+        const float r = lerpf(.012f, .068f, s*s);
+        f.x = spreadU(i, seed + 84)*L; f.y = spreadV(i, seed + 84)*L; f.rx = r*rng.in(.75f, 1.f); f.ry = r*rng.in(1.05f, 1.75f); f.turn = rng.in(-.35f, .35f);
+        f.reach = std::max(f.rx, f.ry)*1.5f; f.id = i;
+        f.age = 1 - when;                                  // the last to fall is the freshest
+        fall.push_back(f);
+    }
+    // k holds the age of the scar, 1 where nothing has fallen yet.
+    std::fill(sw.lv[0].k.begin(), sw.lv[0].k.end(), 1.f);
+    under::lay(sw, fall, [&](const Flake& f, float dx, float dy, under::Texel& q) {
+        const float c = std::cos(f.turn), s = std::sin(f.turn), X = (dx*c + dy*s)/f.rx, Y = (dy*c - dx*s)/f.ry;
+        const float d = std::sqrt(X*X + Y*Y);
+        if (d > 1.5f) return;
+        const float a = std::atan2(Y, X);
+        // A flake breaks off along scallops, not along an oval.
+        const float edge = 1 + .42f*gn(std::cos(a)*1.25f + f.id*3.7f, std::sin(a)*1.25f, 0, 0, seed + 3)
+                             + .16f*std::fabs(gn(std::cos(a)*2.9f, std::sin(a)*2.9f + f.id*5.3f, 0, 0, seed + 4));
+        const float in = (edge - d)*std::min(f.rx, f.ry);              // metres inside the scar
+        if (in < -.0030f) return;
+        if (in < 0) {                                                    // what stayed curls up at the rim
+            q.h += .00055f*sst(-.0030f, 0.f, in); return;
+        }
+        // Under a flake lies one smooth layer: older rims inside it are gone.
+        q.h = lerpf(q.h, -.0011f - .0013f*(1 - f.age), sst(0.f, .0013f, in));
+        q.k = f.age;
+    });
+    sw.field([&](float x, float y, Pixel& p) {
+        static const Vec3 scale[6] = { Vec3(.665f,.640f,.535f), Vec3(.610f,.598f,.485f), Vec3(.545f,.545f,.445f),
+                                       Vec3(.505f,.490f,.415f), Vec3(.480f,.448f,.390f), Vec3(.445f,.408f,.358f) };
+        const float u = x/L, v = y/L, age = p.k;
+        const float blotch = fbUV(u, v, 12, 9, 3, seed + 5), micro = fbUV(u, v, 210, 170, 3, seed + 6);
+        const float t = saturate(age*.98f + .10f*blotch)*4.999f; const int i = (int)t;
+        Vec3 c = mix(scale[i], scale[i+1], t - i);
+        // Old bark cracks into small scales; young bark only wrinkles across.
+        const float old = sst(.45f, .85f, age);
+        const Cell scales = cellAt(u + .006f*blotch, v, 62, 46, L, .95f, seed + 7);
+        const float crack = net(scales, .0011f, 0.f, seed + 8)*old;
+        const float wrinkle = gn(u*26 + 1.5f*blotch, v*120, 26, 120, seed + 9);
+        const Cell dot = cellAt(u, v, 70, 54, L, .95f, seed + 10);        // lenticels: small corky warts lying across
+        const float wart = rnd(dot.i, dot.j, seed + 11) > .72f ? sst(1.f, .35f, std::sqrt(sq(dot.dx/.0026f) + sq(dot.dy/.0014f))) : 0;
+        c = c*(1 + .07f*blotch + .075f*micro + .025f*wrinkle*(1 - old) - .30f*crack);
+        c = mix(c, Vec3(.40f,.355f,.29f), .45f*wart);
+        p.c = c;
+        p.h += .0040f*fbUV(u, v, 5, 3, 2, seed + 12) + .00030f*micro*(.4f + old) + .00010f*wrinkle*(1 - old) - .0009f*crack + .0005f*wart;
+        p.r = .68f + .16f*old + .05f*micro + .06f*crack;
+    });
 }
 
 } // namespace grown
