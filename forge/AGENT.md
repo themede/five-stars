@@ -147,6 +147,28 @@ forge textures brick --base prev      was = the bake before
 forge textures brick --base game      was = the maps the game has now
 ```
 
+### In the game's light
+
+The flat sheets cannot show shine or relief. `--light` renders the maps with the
+game's own renderer on a wall, a ground plane, a ball and a column:
+
+```
+forge textures asphalt --light        light.png: day, wall close, ground against the sun,
+                                      night under a lamp, wall from far, wet day, ground
+                                      from above, wet night; light_diff.png: was / now
+forge textures --light                light.png and far.png with every material
+```
+
+Cameras, sun, lamp and exposure never move, so two pictures differ only by the
+maps. The day is the game's clear sky (blue shade is right), wet shots use its
+rain. The three cards are 4, 18 and 80 % reflectance: nothing natural is darker
+than the first or brighter than the last. Tiles under 0.2 m (cloth, skin, hair)
+get the same stage at a quarter of its size; the line under the sheet gives the
+distances. Colours are the map's own; tinting by the game is not applied. Look
+at `far.png` for repeats, at the ball for shine, at the night shots for relief.
+
+### Seeds
+
 Seeds are kept apart, so pin seeds 1, 2 and 3 before a change and compare each
 with itself after it.
 

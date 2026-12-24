@@ -6,12 +6,13 @@ struct Tile { const char* name; float metres; int size; };
 
 // ---- walls (forge/lib/materials/walls.h)
 inline constexpr Tile brick    {"brick",    2.40f, 2048};
-inline constexpr Tile stone    {"limestone",2.40f, 1024};
+inline constexpr Tile stone    {"limestone",2.40f, 2048};
 inline constexpr Tile plaster  {"plaster",  3.20f,  512};
 inline constexpr Tile iron     {"iron",      .80f,  512};
 inline constexpr Tile window   {"window",   1.00f,  512};
 inline constexpr Tile storefront {"storefront", 1.0f, 1024};
 inline constexpr Tile door     {"door",     1.00f,  512};
+inline constexpr Tile brownstone {"brownstone", 2.40f, 2048};
 // ---- end of walls
 
 
@@ -25,8 +26,8 @@ inline constexpr Tile lawn     {"lawn",     1.20f, 1024};
 
 
 // ---- organic (forge/lib/materials/organic.h)
-inline constexpr Tile wood     {"oak",      1.60f,  512};
-inline constexpr Tile bark     {"bark",      .80f,  512};
+inline constexpr Tile wood     {"oak",      1.60f, 2048};
+inline constexpr Tile bark     {"bark",      .80f, 1024};
 inline constexpr Tile foliage  {"foliage",  1.20f,  512};
 inline constexpr Tile skin     {"skin",      .064f, 512};
 inline constexpr Tile cloth    {"wool",      .096f, 512};
