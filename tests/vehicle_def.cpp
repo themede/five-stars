@@ -196,6 +196,10 @@ static void testRejects() {
         { "brakes that do 80%", "hatch", [](VehicleDef& d) { d.axles[0].brakeShare -= 0.2f; }, "of the brakes" },
         { "axles back to front", "tipper", [](VehicleDef& d) { std::swap(d.axles[0], d.axles[2]); }, "front to back" },
         { "a bogie with its tyres in one another", "tipper", [](VehicleDef& d) { d.axles[2].z = d.axles[1].z - 0.8f; }, "tyres stand in the ones ahead" },
+        { "a diesel of seventeen gears", "tractor", [](VehicleDef& d) { d.diesel.gears = kMaxGears + 1; }, "do not make an engine and a box" },
+        { "a diesel with more power than its torque gives", "bus", [](VehicleDef& d) { d.diesel.powerKW *= 2.0f; }, "Nm at 2200 rpm are less" },
+        { "brakes that take two seconds", "tipper", [](VehicleDef& d) { d.brakeDelay = 2.0f; }, "steering lock or brake delay" },
+        { "wheels that turn right round", "tipper", [](VehicleDef& d) { d.steerLock = 1.8f; }, "steering lock or brake delay" },
         { "nothing driven", "tractor", [](VehicleDef& d) { d.axles[1].driven = d.axles[2].driven = false; }, "no driven axle" },
         { "nothing steered", "tractor", [](VehicleDef& d) { d.axles[0].steered = false; }, "no steered axle" },
         { "a trailer with no pin", "semi_trailer", [&](VehicleDef& d) { P(d, "kingpin").kind = PartKind::Battery; }, "nothing to be towed by" },
@@ -247,7 +251,10 @@ static bool sameBits(const VehicleDef& a, const VehicleDef& b, std::string& why)
     };
     if (a.name != b.name || a.cls != b.cls || a.frame != b.frame || a.mass != b.mass || !v3(a.cg, b.cg) || a.length != b.length || a.width != b.width ||
         a.height != b.height || a.clearance != b.clearance || a.zFront != b.zFront || a.hasPowertrain != b.hasPowertrain || a.cargo != b.cargo ||
-        (a.hasPowertrain && a.powertrain != b.powertrain)) { why = "the head"; return false; }
+        (a.hasPowertrain && a.powertrain != b.powertrain) || a.steerLock != b.steerLock || a.brakeDelay != b.brakeDelay) { why = "the head"; return false; }
+    const DieselDrive &e = a.diesel, &f = b.diesel;
+    if (e.litres != f.litres || e.torque != f.torque || e.torqueFrom != f.torqueFrom || e.torqueTo != f.torqueTo || e.powerKW != f.powerKW || e.ratedRpm != f.ratedRpm ||
+        e.engineBrakeKW != f.engineBrakeKW || e.gears != f.gears || e.firstGear != f.firstGear || e.topGear != f.topGear || e.finalDrive != f.finalDrive || e.converter != f.converter) { why = "the diesel"; return false; }
     if (a.axles.size() != b.axles.size() || a.parts.size() != b.parts.size()) { why = "a count"; return false; }
     for (size_t i = 0; i < a.axles.size(); ++i) {
         const AxleDef &p = a.axles[i], &q = b.axles[i];
@@ -296,6 +303,8 @@ static void testText(bool write) {
         { "class truck", "class lorry", "no \"lorry\" here; one of: car suv" }, { "mass 4700", "mass heavy", "\"heavy\" is not a number" },
         { "mass 4700", "mass", "takes one number, 0 given" }, { "cg 0 1.08", "cg 1.08", "takes three numbers, 2 given" },
         { "mass 4700", "mass nan", "is not a number" }, { "mass 4700", "weight 4700", "says nothing about a vehicle" },
+        { "    gears 6 6.37 0.78", "    gears 6.5 6.37 0.78", "\"6.5\" is not a number of gears" }, { "diesel 4.6", "diesel 0", "no litres" },
+        { "    final 3.9", "    final drive 3.9", "takes one number, 2 given" }, { "brake_delay 0.25", "brake_delay .25s", "\".25s\" is not a number" },
         { "    dual", "    dual 2", "takes nothing" }, { "    drive", "    driven", "says nothing about an axle" },
         { "part engine", "part cab", "a second part called cab" }, { "    kind engine", "    kind motor", "no \"motor\" here" },
         { "    on engine", "    on motor", "no part called motor above gearbox" }, { "    on engine", "    on gearbox", "cannot be on itself" },

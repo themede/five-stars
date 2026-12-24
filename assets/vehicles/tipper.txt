@@ -2,12 +2,20 @@ vehicle 1
 name tipper
 class truck
 frame ladder
-powertrain van
 mass 12100
 cg 0 1.2 0.15455
 size 7.55 2.55 2.98
 clearance 0.32
 front 3.975
+steer_lock 0.84
+brake_delay 0.3
+
+diesel 9
+    torque 1600 1050 1450
+    power 250 1900
+    engine_brake 240
+    gears 9 12.7 1
+    final 3.08
 
 axle 2.5
     track 2.05

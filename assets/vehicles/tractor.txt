@@ -2,12 +2,20 @@ vehicle 1
 name tractor
 class tractor
 frame ladder
-powertrain van
 mass 7700
 cg 0 0.93 0.6287
 size 7.3 2.5 2.98
 clearance 0.3
 front 3.88
+steer_lock 0.87
+brake_delay 0.3
+
+diesel 12.8
+    torque 2300 900 1400
+    power 345 1800
+    engine_brake 375
+    gears 12 14.94 1
+    final 2.64
 
 axle 2.63
     track 2.06

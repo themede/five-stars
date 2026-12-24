@@ -127,6 +127,9 @@ struct EngineSpec {
     float bsfc          = 7.8e-8f;  // kg of fuel per joule of crank work
     float idleFlow      = 0.00016f; // kg/s just to keep it alive
     float fuelDensity   = 0.745f;   // kg/l, for the litres readout
+    float brakeTorque   = 0.0f;     // engine or exhaust brake at the redline, Nm.
+                                    // A truck's: it holds the whole load on a
+                                    // descent. Zero on anything light.
     float regenTorque   = 0.0f;     // EV only: closed-throttle braking as a
                                     // fraction of peakTorque. Petrol leaves
                                     // this at zero; engine braking is pumping.
@@ -160,6 +163,9 @@ public:
     void crank();                         // key turn: ignition + starter, self releasing
     void stall();                         // kill it, leave the flywheel spinning
     void kill() { setIgnition(false); }
+    // The engine brake's lever, 0..1. Works with the pedal up and the crank
+    // well above idle, and only if the spec has one.
+    void setEngineBrake(float on) { m_brakeLever = saturate(on); }
 
     // ---- per frame, standalone ----
     // `throttle` is the pedal 0..1, `load` is what the clutch takes off the
@@ -203,6 +209,7 @@ public:
 private:
     float rnd01();
     float curveAt(float rpm) const;
+    float engineBrakeTorque(float rpm) const;
     float governedThrottle(float pedal, float dt);
     void  updateTurbo(float dt, float pedal);
     void  updateThermal(float dt);
@@ -219,6 +226,7 @@ private:
     float m_gov      = 0.0f;             // idle governor demand, a floor
     float m_pedal    = 0.0f;             // raw, last frame, for lift detection
     float m_idleTrim = 0.0f;             // governor I term
+    float m_brakeLever = 0.0f;           // engine brake asked for, 0..1
     float m_boost    = 0.0f;             // bar
     float m_coolant  = 20.0f;
     float m_loadNorm = 0.0f;

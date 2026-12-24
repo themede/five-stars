@@ -37,6 +37,25 @@ const char* nameIn(const char* const (&n)[N], E e) {
 }
 } // namespace
 
+int VehicleDef::cargoPart() const {
+    for (PartKind k : { PartKind::CargoBox, PartKind::Tank, PartKind::FlatBed, PartKind::Cabin }) {
+        const int i = firstOf(k);
+        if (i >= 0) return i;
+    }
+    return -1;
+}
+
+// A box or a tank is full from end to end, a bus's load is the people in it. A
+// bed with walls (its box takes them in: a pickup's, a tipper's tub) is loaded
+// between them; a bare deck carries its load on top.
+Vec3 VehicleDef::cargoCentre() const {
+    const int i = cargoPart();
+    if (i < 0) return cg;
+    const PartDef& p = parts[(size_t)i];
+    const bool deck = p.kind == PartKind::FlatBed && p.half.y < 0.25f;
+    return deck ? p.center + Vec3(0.0f, p.half.y + 0.55f, 0.0f) : p.center;
+}
+
 const char* partKindName(PartKind k) {
     static const char* const n[] = {
         "frame", "front_end", "cabin", "rear_end", "cargo_box", "flat_bed", "tank",
@@ -126,14 +145,7 @@ std::vector<float> axleLoads(const VehicleDef& d, float* coupling) {
     std::vector<float> out(d.axles.size(), 0.0f);
     if (coupling) *coupling = 0.0f;
     if (d.axles.empty()) return out;
-    float mass = d.mass, moment = d.mass * d.cg.z;
-    if (d.cargo > 0.0f)
-        for (const PartDef& p : d.parts)
-            if (p.kind == PartKind::CargoBox || p.kind == PartKind::FlatBed || p.kind == PartKind::Tank) {
-                mass += d.cargo;
-                moment += d.cargo * p.center.z;
-                break;
-            }
+    const float mass = d.totalMass(), moment = mass * d.totalCg().z;
     // The supports: bogies, and the tractor under a trailer's nose. Each takes
     // a + b z: what a stiff body on equal springs gives, and plain statics
     // whenever there are two of them.
@@ -275,6 +287,7 @@ std::vector<std::string> checkVehicleDef(const VehicleDef& d) {
         else if (i && d.axles[i - 1].z - a.z < a.tyreRadius + d.axles[i - 1].tyreRadius) say(fmt("axle %d: its tyres stand in the ones ahead", (int)i));
         if (!(a.tyreRadius > 0.1f && a.tyreWidth > 0.05f && a.track > 0.5f && a.wheelMass > 0.0f)) { say(fmt("axle %d has no wheels", (int)i)); usable = false; }
     }
+    if (!(d.steerLock > 0.0f && d.steerLock < 1.2f) || !(d.brakeDelay >= 0.0f && d.brakeDelay < 1.0f)) say("no such steering lock or brake delay");
     if (!usable) return bad;      // what follows measures between parts
 
     // --- weight ---
@@ -318,6 +331,13 @@ std::vector<std::string> checkVehicleDef(const VehicleDef& d) {
             if (!driven) say("an engine and no driven axle");
             if (!steered) say("no steered axle");
             if (d.firstOf(PartKind::Engine) < 0) say("a powertrain and no engine part");
+            const DieselDrive& e = d.diesel;
+            if (e.litres > 0.0f && !(std::isfinite(e.litres + e.engineBrakeKW) && e.torque > 0.0f && e.powerKW > 0.0f && e.engineBrakeKW >= 0.0f && e.torqueFrom > 0.0f &&
+                                     e.torqueTo > e.torqueFrom && e.ratedRpm > e.torqueTo && e.gears >= 1 && e.gears <= kMaxGears && e.topGear > 0.0f && e.firstGear >= e.topGear && e.finalDrive > 0.0f))
+                say("its diesel's figures do not make an engine and a box");
+            // At its rated speed it cannot give more than its flat torque does.
+            else if (e.litres > 0.0f && e.powerKW * 1000.0f > e.torque * e.ratedRpm * TWO_PI / 60.0f)
+                say(fmt("its diesel claims %.0f kW, %.0f Nm at %.0f rpm are less", e.powerKW, e.torque, e.ratedRpm));
         } else {
             if (driven) say("a driven axle and no powertrain");
             if (hitch < 0) say("no powertrain and nothing to be towed by");
@@ -864,7 +884,9 @@ static VehicleDef boxTruck() {
     d.frame = FrameKind::Ladder;
     d.mass = 4700.0f;
     d.length = 7.60f; d.width = 2.30f; d.height = 3.25f; d.clearance = 0.32f;
-    d.powertrain = CarKind::Van;
+    d.diesel = dieselDrive(DieselKind::Light);
+    d.steerLock = 0.87f;
+    d.brakeDelay = 0.25f;
     const float wb = 4.20f;
     AxleDef f;
     f.z = 0.5f * wb; f.track = 1.90f; f.tyreRadius = 0.40f; f.tyreWidth = 0.225f; f.steered = true;
@@ -924,7 +946,9 @@ static VehicleDef tipper() {
     d.frame = FrameKind::Ladder;
     d.mass = 12100.0f;
     d.length = 7.55f; d.width = 2.55f; d.height = 2.98f; d.clearance = 0.32f;
-    d.powertrain = CarKind::Van;
+    d.diesel = dieselDrive(DieselKind::Medium);
+    d.steerLock = 0.84f;
+    d.brakeDelay = 0.30f;
     AxleDef f;
     f.z = 2.50f; f.track = 2.05f; f.tyreRadius = 0.52f; f.tyreWidth = 0.315f; f.steered = true;
     f.brakeShare = 0.36f; f.suspension = SuspensionKind::SolidLeaf; f.wheelMass = 180.0f; f.ratedLoad = 8000.0f;
@@ -988,7 +1012,9 @@ static VehicleDef tractor() {
     d.frame = FrameKind::Ladder;
     d.mass = 7700.0f;
     d.length = 7.30f; d.width = 2.50f; d.height = 2.98f; d.clearance = 0.30f;
-    d.powertrain = CarKind::Van;
+    d.diesel = dieselDrive(DieselKind::Heavy);
+    d.steerLock = 0.87f;
+    d.brakeDelay = 0.30f;
     AxleDef f;
     f.z = 2.63f; f.track = 2.06f; f.tyreRadius = 0.51f; f.tyreWidth = 0.295f; f.steered = true;
     f.brakeShare = 0.32f; f.suspension = SuspensionKind::SolidLeaf; f.wheelMass = 155.0f; f.ratedLoad = 5450.0f;
@@ -1069,6 +1095,7 @@ static VehicleDef semiTrailer() {
     d.cls = VehicleClass::Trailer;
     d.frame = FrameKind::Ladder;
     d.hasPowertrain = false;
+    d.brakeDelay = 0.40f;
     d.mass = 7200.0f;
     d.length = 13.60f; d.width = 2.55f; d.height = 4.00f; d.clearance = 0.32f;
     AxleDef a;
@@ -1117,7 +1144,9 @@ static VehicleDef cityBus() {
     d.frame = FrameKind::Ladder;
     d.mass = 12250.0f;
     d.length = 12.19f; d.width = 2.59f; d.height = 3.10f; d.clearance = 0.32f;
-    d.powertrain = CarKind::Van;
+    d.diesel = dieselDrive(DieselKind::Bus);
+    d.steerLock = 0.91f;
+    d.brakeDelay = 0.30f;
     AxleDef f;
     f.z = 3.60f; f.track = 2.17f; f.tyreRadius = 0.485f; f.tyreWidth = 0.305f; f.steered = true;
     f.brakeShare = 0.45f; f.suspension = SuspensionKind::SolidAir; f.wheelMass = 150.0f; f.ratedLoad = 6600.0f;

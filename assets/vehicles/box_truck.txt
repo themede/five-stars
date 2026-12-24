@@ -2,12 +2,20 @@ vehicle 1
 name box_truck
 class truck
 frame ladder
-powertrain van
 mass 4700
 cg 0 1.08 0.20553
 size 7.6 2.3 3.25
 clearance 0.32
 front 3.25
+steer_lock 0.87
+brake_delay 0.25
+
+diesel 4.6
+    torque 700 1200 1700
+    power 140 2400
+    engine_brake 75
+    gears 6 6.37 0.78
+    final 3.9
 
 axle 2.1
     track 1.9

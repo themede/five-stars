@@ -11,13 +11,24 @@
 //    name box_truck
 //    class truck                    car suv pickup van truck tractor bus trailer
 //    frame ladder                   unibody ladder
-//    powertrain van                 hatch hot_hatch sports muscle rally van ev; none: a trailer
+//    powertrain van                 a car's: hatch hot_hatch sports muscle rally van ev;
+//                                   none: a trailer. A truck has a diesel instead, below
 //    mass 4700                      kerb, wheels and all
 //    cg 0 1.08 0.20553              centre of mass
 //    size 7.6 2.3 3.25              length width height
 //    clearance 0.32
 //    front 3.25                     z of the front face
 //    cargo 0                        kg on board
+//    steer_lock 0.87                the inner front wheel at full lock
+//    brake_delay 0.25               s from the pedal to three quarters of the force: air
+//
+//    diesel 4.6                     litres. Then, about it:
+//        torque 700 1200 1700       Nm, from this rpm to that
+//        power 140 2400             kW, at the governor's rpm
+//        engine_brake 75            kW, at 1.25 of that
+//        gears 6 6.37 0.78          how many, the first and the top ratio
+//        final 3.9
+//        converter                  an automatic; without it an automated clutch
 //
 //    axle 2.1                       z; front to back. Then, about this axle:
 //        track 1.9                  between the wheel stations' centres

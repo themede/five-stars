@@ -8,6 +8,7 @@ cg 0 1.62 1.39028
 size 13.6 2.55 4
 clearance 0.32
 front 9.3
+brake_delay 0.4
 
 axle 1.31
     track 2.04

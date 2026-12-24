@@ -44,13 +44,26 @@ std::string writeVehicleDef(const VehicleDef& d) {
     o.line("name", d.name);
     o.line("class", vehicleClassName(d.cls));
     o.line("frame", frameKindName(d.frame));
-    o.line("powertrain", d.hasPowertrain ? powertrainName(d.powertrain) : "none");
+    if (!d.hasPowertrain || d.diesel.litres <= 0.0f) o.line("powertrain", d.hasPowertrain ? powertrainName(d.powertrain) : "none");
     o.line("mass", num(d.mass));
     o.line("cg", num(d.cg));
     o.line("size", num(d.length) + " " + num(d.width) + " " + num(d.height));
     o.line("clearance", num(d.clearance));
     o.line("front", num(d.zFront));
     if (d.cargo != 0.0f) o.line("cargo", num(d.cargo));
+    if (d.steerLock != VehicleDef().steerLock) o.line("steer_lock", num(d.steerLock));
+    if (d.brakeDelay != 0.0f) o.line("brake_delay", num(d.brakeDelay));
+    if (d.hasPowertrain && d.diesel.litres > 0.0f) {
+        const DieselDrive& e = d.diesel;
+        o.s += '\n';
+        o.line("diesel", num(e.litres));
+        o.sub("torque", num(e.torque) + " " + num(e.torqueFrom) + " " + num(e.torqueTo));
+        o.sub("power", num(e.powerKW) + " " + num(e.ratedRpm));
+        if (e.engineBrakeKW != 0.0f) o.sub("engine_brake", num(e.engineBrakeKW));
+        o.sub("gears", std::to_string(e.gears) + " " + num(e.firstGear) + " " + num(e.topGear));
+        o.sub("final", num(e.finalDrive));
+        if (e.converter) o.sub("converter");
+    }
     for (const AxleDef& a : d.axles) {
         o.s += '\n';
         o.line("axle", num(a.z));
@@ -131,7 +144,7 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
     Reader r;
     std::istringstream in(text);
     std::string row;
-    enum { Head, Axle, Part } where = Head;
+    enum { Head, Diesel, Axle, Part } where = Head;
     bool begun = false;
     auto done = [&](bool ok) { err = r.err; return ok; };
     while (std::getline(in, row)) {
@@ -150,7 +163,11 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
             continue;
         }
         bool ok = true;
-        if (k == "axle") {
+        if (k == "diesel") {
+            ok = r.one(d.diesel.litres);
+            if (ok && d.diesel.litres <= 0.0f) ok = r.fail("a diesel of no litres");
+            where = Diesel;
+        } else if (k == "axle") {
             AxleDef a;
             ok = r.one(a.z);
             d.axles.push_back(a);
@@ -175,7 +192,23 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
             else if (k == "clearance") ok = r.one(d.clearance);
             else if (k == "front") ok = r.one(d.zFront);
             else if (k == "cargo") ok = r.one(d.cargo);
+            else if (k == "steer_lock") ok = r.one(d.steerLock);
+            else if (k == "brake_delay") ok = r.one(d.brakeDelay);
             else ok = r.fail("\"" + k + "\" says nothing about a vehicle");
+        } else if (where == Diesel) {
+            DieselDrive& e = d.diesel;
+            if (k == "torque") { Vec3 v; ok = r.three(v); e.torque = v.x; e.torqueFrom = v.y; e.torqueTo = v.z; }
+            else if (k == "power") ok = r.words(2, "kW and rpm") && r.number(1, e.powerKW) && r.number(2, e.ratedRpm);
+            else if (k == "engine_brake") ok = r.one(e.engineBrakeKW);
+            else if (k == "gears") {
+                Vec3 v;
+                ok = r.three(v);
+                if (ok && (v.x < 1.0f || v.x > (float)kMaxGears || v.x != std::floor(v.x))) ok = r.fail("\"" + r.w[1] + "\" is not a number of gears, 1 to " + std::to_string(kMaxGears));
+                if (ok) { e.gears = (int)v.x; e.firstGear = v.y; e.topGear = v.z; }
+            }
+            else if (k == "final") ok = r.one(e.finalDrive);
+            else if (k == "converter") { ok = r.words(0, "nothing"); e.converter = true; }
+            else ok = r.fail("\"" + k + "\" says nothing about a diesel");
         } else if (where == Axle) {
             AxleDef& a = d.axles.back();
             if (k == "track") ok = r.one(a.track);
