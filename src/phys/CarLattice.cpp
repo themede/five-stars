@@ -549,7 +549,11 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
             B.quad(r.n[sRR], r.n[sRU], q.n[sRU], q.n[sRR], gBody, 0);
         }
     }
-    B.quad(rings[0].n[sLR], rings[0].n[sLU], rings[0].n[sRU], rings[0].n[sRR], gBumperF, 2);
+    // The front face over the bumper's middle and the radiator top: a post
+    // meets the nodes that stand where it hits, not a board from corner to
+    // corner.
+    B.quad(rings[0].n[sLR], rings[0].n[sLU], rings[1].n[sMid], rings[0].n[sMid], gBumperF, 2);
+    B.quad(rings[0].n[sRR], rings[0].n[sMid], rings[1].n[sMid], rings[0].n[sRU], gBumperF, 2);
     // The last front ring into the firewall ring: rails into the floor,
     // aprons into the A pillars.
     {
@@ -753,6 +757,11 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         for (int a = 0; a < 8; ++a)
             for (int b = a + 1; b < 8; ++b)
                 B.beam(lat.engine[(size_t)a], lat.engine[(size_t)b], BeamKind::Frame, 5.0e7f, 0.0f, gEngine);
+        // Its faces: a post through the nose is stopped by the block, not only
+        // by its corners.
+        const int face[6][4] = { { 4, 5, 7, 6 }, { 0, 2, 3, 1 }, { 0, 4, 6, 2 }, { 1, 3, 7, 5 }, { 2, 6, 7, 3 }, { 0, 1, 5, 4 } };
+        for (const int* f : face)
+            B.quad(lat.engine[(size_t)f[0]], lat.engine[(size_t)f[1]], lat.engine[(size_t)f[2]], lat.engine[(size_t)f[3]], gEngine, 2);
         // Mounts to the two nearest rail (or floor) nodes on its side.
         for (int c = 0; c < 8; ++c) {
             const int e = lat.engine[(size_t)c];
