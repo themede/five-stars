@@ -40,20 +40,22 @@ inline constexpr Tile manhole  {"manhole",   .80f, 1024};   // one cover set in 
 // ---- organic (forge/lib/materials/organic.h)
 inline constexpr Tile wood     {"oak",      1.60f, 2048};
 inline constexpr Tile bark     {"bark",      .80f, 1024};
-inline constexpr Tile planeBark {"plane_bark", 1.20f, 1024};
+inline constexpr Tile planeBark {"plane_bark", 1.60f, 2048};
 inline constexpr Tile foliage  {"foliage",  1.20f, 1024};
 inline constexpr Tile skin     {"skin",      .064f, 512};
 inline constexpr Tile cloth    {"wool",      .096f, 512};
 inline constexpr Tile denim    {"denim",     .080f, 512};
 inline constexpr Tile leather  {"leather",   .080f, 512};
 inline constexpr Tile hair     {"hair",      .060f, 512};
-inline constexpr Tile greyPlanks    {"grey_planks",    1.60f, 2048};
-inline constexpr Tile paintedPlanks {"painted_planks", 1.60f, 2048};
+inline constexpr Tile greyPlanks    {"grey_planks",    2.40f, 2048};
+inline constexpr Tile paintedPlanks {"painted_planks", 2.40f, 2048};
 inline constexpr Tile walnut   {"walnut",   1.60f, 2048};
 inline constexpr Tile jersey   {"jersey",    .036f, 512};
 inline constexpr Tile canvas   {"canvas",    .080f, 512};
 inline constexpr Tile tweed    {"tweed",     .096f, 512};
 inline constexpr Tile corduroy {"corduroy",  .080f, 512};
 inline constexpr Tile suede    {"suede",     .080f, 512};
+inline constexpr Tile ivy      {"ivy",      1.60f, 2048};
+inline constexpr Tile plywood  {"plywood",  2.44f, 2048};
 // ---- end of organic
 } // namespace pm::tiles

@@ -276,7 +276,130 @@ Map scratches(int n, float L, const Scratch& c, int seed) {
     Map o = draw(n, L, s); each(o, [](float, float, int, float& x) { x = saturate(x); }); return o;
 }
 
+// -------------------------------------------------------------- layers ---
+Map fill(Map& h, const Map& level, float soft) {
+    Map o(h.n, h.L); const float s = std::max(soft, 1e-6f);
+    each(h, [&](float, float, int i, float& x) { const float d = (level.v[i] - x)/s; o.v[i] = sst(-.5f, 1, d);
+        x = d <= -1 ? x : d >= 1 ? level.v[i] : x + s*.25f*sq(d + 1); });             // a parabola joins the shape and the level without a crease
+    return o;
+}
+Map fill(Map& h, float level, float soft) { return fill(h, Map(h.n, h.L, level), soft); }
+
+void over(Swatch& base, const Swatch& top, const Map& where, float soft) {
+    // the lift that moves the top layer from wholly under to wholly over the base, whatever their heights are
+    const Swatch::Level& T = top.lv[0]; Swatch::Level& B = base.lv[0]; Map d(base.Nx, base.Lx); each(d, [&](float, float, int i, float& x) { x = T.h[i] - B.h[i]; });
+    const float lo = quantile(d, .001f), hi = quantile(d, .999f), s = std::max(soft, 1e-6f);
+    each(base, [&](float, float, int i, Swatch::Px& p) { const float w = saturate(where.v[i]); if (w <= 0) return;
+        const float lift = w < .5f ? lerpf(-hi - s, 0, w*2) : lerpf(0, -lo + s, w*2 - 1), a = w >= 1 ? 1 : sst(-s, s, d.v[i] + lift); if (a <= 0) return;
+        p.c = lerp(p.c, T.c[i], a); p.h = lerpf(p.h, T.h[i], a); p.r = lerpf(p.r, T.r[i], a); p.k = lerpf(p.k, T.k[i], a); p.m = lerpf(p.m, T.m[i], a); });
+}
+
+Swatch finer(float metres, int size, int k, float reach, const std::function<void(Swatch&)>& draw) {
+    int f = 1; while (f < k && size*f*2 <= 4096) f *= 2;
+    Swatch s = canvas(metres, size*f); draw(s); if (f == 1) { s.finish(reach); return s; }
+    Swatch o = canvas(metres, size); const Swatch::Level& A = s.lv[0]; const float inv = 1.f/(f*f), t = s.texel(); const int n = s.Nx;
+    each(o, [&](float, float, int i, Swatch::Px& p) { const int x0 = (i % size)*f, y0 = (i/size)*f; Vec3 c(0,0,0); float h = 0, r = 0, m = 0, q = 0, sx = 0, sy = 0, ss = 0;
+        for (int y = y0; y < y0 + f; ++y) for (int x = x0; x < x0 + f; ++x) { const size_t j = (size_t)y*n + x; c = c + A.c[j]*inv; h += A.h[j]*inv; r += A.r[j]*inv; m += A.m[j]*inv; q += A.k[j]*inv;
+            const float gx = clampf((A.h[(size_t)y*n + ((x+1) & (n-1))] - A.h[(size_t)y*n + ((x-1) & (n-1))])/(2*t), -1, 1), gy = clampf((A.h[(size_t)((y+1) & (n-1))*n + x] - A.h[(size_t)((y-1) & (n-1))*n + x])/(2*t), -1, 1); sx += gx*inv; sy += gy*inv; ss += (gx*gx + gy*gy)*inv; }
+        p.c = c; p.h = h; p.k = q; p.m = m; p.r = widen(r, std::max(0.f, ss - sx*sx - sy*sy)); });       // the slopes the texel lost
+    o.finish(reach); return o;
+}
+
+// ------------------------------------------------------------- erosion ---
+// Drops of water, one after another. A drop rolls downhill with a little
+// momentum, takes material while it is fast and carries less than it could, and
+// drops it where the ground flattens. Both go through a round brush a few texels
+// wide, so a drop leaves a groove and not a row of pits. Worked out on a grid no
+// finer than `scale` and no larger than 512; the detail below that is kept and
+// put back on top.
+Worn erode(const Map& h, const Weather& e, int seed) {
+    int g = h.n;
+    while (g > 512 || (g > 64 && h.L/(g/2) <= e.scale)) g /= 2;
+    const int f = h.n/g, N = g - 1;
+    const float t = h.L/g;
+    Map a(g, h.L);
+    if (f == 1) a = h;
+    else { const Map s = blur(h, .45f*t); each(a, [&](float u, float v, int, float& x) { x = s.at(u, v); }); }
+    const Map was = a;
+    const size_t T = (size_t)g*g;
+    Map silt(g, h.L), path(g, h.L);
+    each(a, [&](float, float, int, float& x) { x /= t; });        // in texels: the same numbers then work at any size
+    auto at = [&](int x, int y) { return (size_t)(y & N)*g + (x & N); };
+
+    struct Dab { int x, y; float w; };
+    std::vector<Dab> brush;
+    float whole = 0;
+    for (int y = -3; y <= 3; ++y) for (int x = -3; x <= 3; ++x) {
+        const float w = std::max(0.f, 3 - std::sqrt((float)(x*x + y*y)));
+        if (w > 0) { brush.push_back({ x, y, w }); whole += w; }
+    }
+    for (Dab& b : brush) b.w /= whole;
+    auto put = [&](float px, float py, float amount) {            // > 0 lays down, < 0 takes away
+        const int x = (int)std::lround(px), y = (int)std::lround(py);
+        for (const Dab& b : brush) { const size_t i = at(x + b.x, y + b.y); a.v[i] += amount*b.w; silt.v[i] = std::max(0.f, silt.v[i] + amount*b.w); }
+    };
+    const int drops = (int)(.5f*T*saturate(e.wash));
+    for (int q = 0; q < drops; ++q) {
+        float x = hf(q, 1, seed + 71)*g, y = hf(q, 2, seed + 72)*g, dx = 0, dy = 0, speed = 1, water = 1, load = 0;
+        for (int step = 0; step < 48; ++step) {
+            const int x0 = (int)std::floor(x), y0 = (int)std::floor(y);
+            const float fx = x - x0, fy = y - y0;
+            const size_t i00 = at(x0, y0), i10 = at(x0+1, y0), i01 = at(x0, y0+1), i11 = at(x0+1, y0+1);
+            const float a00 = a.v[i00], a10 = a.v[i10], a01 = a.v[i01], a11 = a.v[i11];
+            const float gx = lerpf(a10 - a00, a11 - a01, fy), gy = lerpf(a01 - a00, a11 - a10, fx);
+            dx = dx*.1f - gx*.9f; dy = dy*.1f - gy*.9f;
+            const float len = std::sqrt(dx*dx + dy*dy);
+            if (len < 1e-5f) break;
+            dx /= len; dy /= len;
+            const float nx = x + dx, ny = y + dy;
+            const int x1 = (int)std::floor(nx), y1 = (int)std::floor(ny);
+            const float now = lerpf(lerpf(a00, a10, fx), lerpf(a01, a11, fx), fy);
+            const float next = lerpf(lerpf(a.v[at(x1, y1)], a.v[at(x1+1, y1)], nx - x1), lerpf(a.v[at(x1, y1+1)], a.v[at(x1+1, y1+1)], nx - x1), ny - y1);
+            const float fallen = now - next, can = std::max(fallen, .01f)*speed*water*3;
+            path.v[i00] += water;
+            if (fallen < 0) { const float d = std::min(load, -fallen); put(x, y, d); load -= d; }         // a pit: fill it
+            else if (load > can) { const float d = (load - can)*.3f; put(x, y, d); load -= d; }
+            else { const float d = std::min((can - load)*.3f, fallen); put(x, y, -d); load += d; }
+            speed = std::sqrt(std::max(0.f, speed*speed*.9f + fallen*3)); water *= .97f;
+            x = nx; y = ny;
+        }
+        put(x, y, load);
+    }
+    // what is steeper than the angle of rest slides down
+    static const int ox[8] = { 1,-1,0,0,1,1,-1,-1 }, oy[8] = { 0,0,1,-1,1,-1,1,-1 };
+    static const float far8[8] = { 1,1,1,1,1.4142f,1.4142f,1.4142f,1.4142f };
+    Map b = a;
+    for (int q = 0, n = (int)(60*saturate(e.crumble)); q < n; ++q) {
+        auto slides = [&](int x, int y, int k) { const float d = a.v[at(x, y)] - a.v[at(x + ox[k], y + oy[k])] - e.rest*far8[k]; return d > 0 ? d*.09f : 0.f; };
+        parallelFor(g, [&](int y) { for (int x = 0; x < g; ++x) {
+            const size_t i = at(x, y);
+            float d = 0;
+            for (int k = 0; k < 8; ++k) d += slides(x + ox[k], y + oy[k], k ^ (k < 4 ? 1 : 3)) - slides(x, y, k);
+            b.v[i] = a.v[i] + d;
+            silt.v[i] = std::max(0.f, silt.v[i] + d);
+        } });
+        a.v.swap(b.v);
+    }
+    each(a, [&](float, float, int i, float& x) { x = x*t - was.v[i]; });                    // the change alone, added to the full detail
+    silt = blur(silt, 1.2f*t); path = blur(path, .8f*t);
+    Worn o;
+    o.h = h; o.silt = Map(h.n, h.L); o.path = Map(h.n, h.L);
+    const float ks = 1/std::max(quantile(silt, .97f), .02f), kp = 1/std::max(quantile(path, .99f), 1e-6f);
+    each(o.h, [&](float u, float v, int i, float& x) {
+        x += a.at(u, v);
+        o.silt.v[i] = saturate(silt.at(u, v)*ks);
+        o.path.v[i] = saturate(path.at(u, v)*kp);
+    });
+    return o;
+}
+
 // ----------------------------------------------------- less repetition ---
+void calm(Swatch& s, float radius, float limit) {
+    // the usual contrast is the median over the tile of the contrast in a patch
+    const Map t = tone(s), low = blur(t, .5f*radius); Map d(t.n, t.L); each(d, [&](float, float, int i, float& x) { x = sq(t.v[i] - low.v[i]); });
+    Map e = blur(d, .4f*radius); each(e, [&](float, float, int, float& x) { x = std::sqrt(std::max(0.f, x)); }); const float most = limit*std::max(quantile(e, .5f), 1e-5f);
+    std::vector<Vec3>& c = s.lv[0].c; each(e, [&](float, float, int i, float& x) { if (x <= most) return; const float k = most/x, want = low.v[i] + (t.v[i] - low.v[i])*k; c[i] = c[i]*(want/std::max(t.v[i], .02f)); });
+}
 Map even(const Map& m, float radius, float keep) {
     const Map b = blur(m, .3f*radius); const float a = mean(m); Map o = m; each(o, [&](float, float, int i, float& x) { x -= (1 - keep)*(b.v[i] - a); }); return o;
 }

@@ -24,8 +24,8 @@
 //     first row of the PNG is the bottom of the wall. Water, dirt and rust run
 //     towards smaller v and seem to climb when the PNG is opened as it is.
 //
-// Contents: maps, filters, reading the shape, scatter, lines that grow, less
-// repetition. Flat noise with two periods, cells with borders in metres and
+// Contents: maps, filters, reading the shape, scatter, lines that grow, layers,
+// erosion, less repetition. Flat noise with two periods, cells with borders in metres and
 // round marks are in noise.h, also in namespace tex.
 #pragma once
 #include "swatch.h"
@@ -213,6 +213,40 @@ Map cracks(int n, float L, const Crack& c, int seed);
 struct Scratch { int count = 100; float length = .05f, width = .0006f, angle = 0, spread = kPi, bend = .15f; };
 Map scratches(int n, float L, const Scratch& c, int seed);
 
+// -------------------------------------------------------------- layers ---
+// Pours something loose or liquid over the shape: mortar into joints, sand and
+// moss between stones, mud, snow. It fills what lies below `level` (metres, a
+// number or a map), so stones stick out of it by themselves. Returns where it
+// lies, 0..1, soft over `soft` metres of height; the height is changed in place.
+//   tex::Map sand = tex::fill(h, tex::quantile(h, .3f), .001f);
+//   ... p.h = h[i];   p.c = lerp(stone, sandy, sand[i]);
+Map fill(Map& h, float level, float soft);
+Map fill(Map& h, const Map& level, float soft);
+// Lays one finished swatch over another: `where` 0..1 says how much of the top
+// layer there is, and the relief of both decides the edge. At .5 the top shows
+// only where it is higher: a flat coat of render over brick stays longest in the
+// joints, grass comes up between the cobbles. All channels are blended.
+//   Swatch wall = brick(...), coat = render(...);
+//   tex::over(wall, coat, tex::norm(patches), .0008f);
+void over(Swatch& base, const Swatch& top, const Map& where, float soft);
+// Draws a swatch `k` times finer and filters it down: threads, blades, leaf
+// edges and thin cracks get a smooth outline. Relief too fine for the map turns
+// into roughness instead of glitter. Costs k*k times as much to paint.
+//   return tex::finer(L, size, 2, .01f, [&](Swatch& s) { tex::each(s, ...); });       // begun and finished for you
+Swatch finer(float metres, int size, int k, float reach, const std::function<void(Swatch&)>& draw);
+
+// ------------------------------------------------------------- erosion ---
+// Rain and frost on a finished height field. `wash` drops run downhill, take
+// material from the slopes and leave it in the flats: gullies, rounded edges
+// and silt in the hollows of soil, rock, old render and carved stone. `crumble`
+// lets whatever is steeper than `rest` (rise over run) slide down: heaps of sand
+// and gravel, broken plaster. The mass stays the same.
+//   tex::Weather e; e.wash = .6f;   tex::Worn w = tex::erode(h, e, seed);
+//   p.h = w.h[i];   p.c = lerp(rock, silt, w.silt[i]);
+struct Weather { float wash = .5f, crumble = .3f, rest = .7f, scale = .004f; };        // strengths 0..1; scale: metres between grid points, a gully is about five
+struct Worn { Map h, silt, path; };                 // the new height; where material settled and where water ran, 0..1
+Worn erode(const Map& h, const Weather& e, int seed);
+
 // ----------------------------------------------------- less repetition ---
 // Takes out what is wider than `radius`: big light and dark areas are what the
 // eye finds again in the next repeat. `keep` is the share of them that stays;
@@ -224,6 +258,12 @@ void evenTone(Swatch& s, float radius, float keep = .3f);
 // The game tints brick, stone, wood and plaster by dividing the map by its own
 // mean, so a new version should keep the mean colour of the old one:
 //   tex::setMean(s, Vec3(.52f,.36f,.29f));
+// Quietens what stands alone: one dark knot, one bright chip, one big crack in
+// a tile that has no others. The eye finds it in every repeat. Contrast within
+// `radius` that is more than `limit` times the usual for this tile is brought
+// down to that; the ordinary grain is not touched.
+//   tex::calm(s, .10f, 1.6f);
+void calm(Swatch& s, float radius, float limit = 1.6f);
 Vec3 meanColour(const Swatch& s);
 void setMean(Swatch& s, Vec3 srgb);
 } // namespace tex

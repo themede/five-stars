@@ -10,11 +10,15 @@ struct TileRecipe {
     // Build a square swatch at the requested resolution and call finish()
     // before returning it. The same seed should reproduce the same tile.
     std::function<Swatch(int size, int seed)> build;
+    // Metres from black to white of an extra tile_Height.png, white being the
+    // highest point; 0: no such map. The game does not read it yet.
+    float depth = 0;
 };
 
 struct TileMaps {
     Image color, normal, roughness, occlusion;
     Image metallic;   // empty unless the swatch sets m somewhere
+    Image height;     // empty unless the recipe asks for a depth
     Image lit;   // preview only, diffuse light from the upper left
 
     // The destination folder must already exist. Surface.cpp recognises

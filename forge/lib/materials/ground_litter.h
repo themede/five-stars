@@ -34,7 +34,7 @@ inline void gravelTile(Swatch& sw, int seed) {
         float dusty = sst(.75f, .15f, a/k.H);                // dust lies on the shoulders, rain washes the top
         q.h = h + .00010f*g; q.r = k.r + .08f*dusty; q.c = lerp(k.c*(1 + .09f*g), Vec3(.44f, .415f, .375f), .42f*dusty)*(.80f + .20f*sst(0.f, .5f, a/k.H));
     });
-    for (float& h : sw.lv[0].h) h *= .55f;                   // full height is all cliffs at this texel; shade keeps the depth
+    for (float& h : sw.lv[0].h) h *= .45f;                   // full height is all cliffs at this texel; shade keeps the depth
     even(sw, .30f, .9f, .9f);
 }
 

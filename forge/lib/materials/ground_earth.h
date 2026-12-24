@@ -75,7 +75,9 @@ inline void earth(Swatch& sw, int seed, const Earth& e) {
 }
 
 inline void soilTile(Swatch& sw, int seed) {
-    earth(sw, seed, Earth());
+    Earth e;                                     // trodden and dry, a shade paler than under leaves or grass
+    e.dark = Vec3(.436f, .386f, .325f); e.pale = Vec3(.668f, .610f, .525f);
+    earth(sw, seed, e);
     even(sw, .26f, .9f, .9f);
 }
 
@@ -139,7 +141,7 @@ inline void turf(Swatch& sw, int seed, const Turf& g) {
         Vec3 c = d.c*(.90f + .16f*along)*(1 - .16f*sst(.30f, .0f, std::fabs(a)));   // the fold down the middle is darker
         if (!d.dry && along > .93f) c = lerp(c, Vec3(.56f, .52f, .34f), .55f);      // the cut end dries out
         q.c = c*light;
-        q.h = .11f*z + w*.30f*std::fabs(a);                                  // folded blade: a shallow V
+        q.h = .072f*z + w*.25f*std::fabs(a);                                  // folded blade: a shallow V
         q.r = d.r;
     });
 }

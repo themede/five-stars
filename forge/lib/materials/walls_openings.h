@@ -35,24 +35,24 @@ struct Sashes {
     }
     void shape(float u, float v, kit::Body& b) const {
         using namespace kit;
-        const At a = locate(u,v); const float hang = a.upper ? .004f : -.018f;
+        const At a = locate(u,v); const float hang = lerpf(-.0075f, .002f, sst(Y-.026f, Y-.016f, a.y));   // slopes, not cliffs: a normal map holds no more
         // along the grain of each member, for brush marks
         const float s = a.lying ? v : u, t = a.lying ? u : v;
         const float brush = fbm2(s, t, 260, 7, 2, seed+a.part), lump = fbm2(u,v, 40,60,3,seed+20);
         float h;
         if (a.rim < .062f) {                        // the casing, with a bead along its inner edge
             const float bead = 1 - sq(saturate(std::fabs(a.rim-.050f)/.010f));
-            h = .017f + arris(a.rim, .006f) + .0055f*std::sqrt(std::max(0.f,bead)) - .004f*sst(.037f,.040f,a.rim)*(1-bead);
+            h = .010f + .6f*arris(a.rim, .006f) + .0036f*std::sqrt(std::max(0.f,bead)) - .0025f*sst(.034f,.040f,a.rim)*(1-bead);
         } else if (a.pane < 0) {
-            h = hang + arris(-a.pane, .0035f) - .0035f*sst(.0035f,.0f, a.rim-.062f) - .016f*sst(.004f,.0015f, a.rim-.062f);
-            const float meet = a.y - (Y-.019f); if (meet > 0) h += arris(meet, .005f);
+            h = hang + .8f*arris(-a.pane, .0035f) - .0085f*sst(.009f,.0010f, a.rim-.062f);
+            
             // where a rail meets a stile the paint has cracked along the joint
             const float joint = std::fabs(std::min(a.x, W-a.x) - .1155f);
             const bool rail = (a.y < .142f || a.y > H-.116f || std::fabs(a.y-Y) < .019f);
             const float crack = rail ? sst(.0011f,.0002f, joint + .0006f*lump) : 0; h -= .0007f*crack; b.m[1] = crack;
         } else {                                    // putty, then the pane; old glass is never flat
             const float putty = saturate(1 - a.pane/.010f);
-            h = hang - .013f + .0105f*putty + .00022f*fbm2(u,v, 5,7,2,seed+21)*(1-putty);
+            h = hang - .0085f + .0065f*putty + .00022f*fbm2(u,v, 5,7,2,seed+21)*(1-putty);
         }
         const float solid = a.pane < .010f ? 1.f : 0.f;
         float fu = u, fv = v; flake(fu, fv, 210, seed+22, .85f);
@@ -73,11 +73,11 @@ struct Sashes {
         Vec3 c = casing ? Vec3(.248f,.246f,.236f) : (a.upper ? Vec3(.775f,.745f,.675f) : Vec3(.755f,.722f,.650f));
         if (pane > 0) c = c*.97f;
         c = c*(1 + .045f*brush + .05f*cloud + .035f*fine + .03f*(rnd(seed+a.part,3)-.5f));
-        const float dust = saturate(.5f + .9f*cloud), deep = saturate(-around.relief/.0045f), low = saturate(-around.edge/.0011f);
+        const float dust = saturate(.5f + .9f*cloud), deep = saturate(-around.relief/.0026f), low = saturate(-around.edge/.0008f);
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.63f,.585f,.52f), saturate(.60f*deep*dust + .35f*low + .28f*around.run*saturate(.5f+fbm2(u,v,140,12,2,seed+32)))));
         c = c*(1 - .55f*b.m[1]);
         c = lerp(c, casing ? Vec3(.37f,.32f,.275f) : Vec3(.56f,.485f,.405f)*(1+.25f*brush), .85f*b.m[2]);
-        c = c*(1 + .10f*saturate(around.edge/.0009f));
+        c = c*(1 + .10f*saturate(around.edge/.0006f));
         // the pane: a dark room with the sky in it, dust in the corners, dried rain
         const float corner = sst(.055f,.008f,pane), film = saturate(.5f + .8f*fbm2(u,v, 9,12,4,seed+33));
         const float drop = spots(u + .001f*fine, v, 150,170,seed+34, .06f, .10f,.36f), ring = drop > 0 ? sst(0.f,.12f,drop)*sst(.55f,.15f,drop) : 0;
@@ -85,7 +85,7 @@ struct Sashes {
         Vec3 g = lerp(Vec3(.165f,.220f,.252f), Vec3(.395f,.505f,.585f), sst(-.1f,1.1f,v + .05f*fbm2(u,v,4,3,2,seed+37)));
         const float dirt = saturate(.55f*corner*film + .10f*drip + .22f*ring + .06f*film);
         g = lerp(g, Vec3(.46f,.515f,.535f), .55f*dirt);
-        g = g*(.55f + .45f*sst(.0095f,.045f,pane));
+        g = g*(.50f + .50f*sst(.0095f,.045f,pane))*(1 + .010f*noise2(u,v,470,470,seed+38));   // the grain breaks up the steps of 8 bits
         p.c = lerp(c, g, clear);
         p.r = lerpf(.60f + .05f*fine + .08f*low + .16f*b.m[2] + .04f*brush, .098f + .045f*dirt, clear);
     }
@@ -102,7 +102,7 @@ struct Shopfront {
         const float mitre = std::fabs(sx-sy);
         float h;
         if (e < .042f) {
-            h = .012f + arris(e,.002f) - .0020f*sst(.0015f,.0005f,std::fabs(e-.021f)) - .0026f*sst(.0270f,.0285f,e) + arris(.042f-e,.0015f);
+            h = .012f - .0016f*sst(.0090f,.0028f,e) - .0020f*sst(.0015f,.0005f,std::fabs(e-.021f)) - .0026f*sst(.0270f,.0285f,e) + arris(.042f-e,.0015f);
             h -= .0009f*sst(.0009f,.0002f,mitre);
         } else if (e < .0485f) h = .0095f + .0018f*std::sqrt(std::max(0.f, 1 - sq((e-.0452f)/.0035f)));
         else h = .0040f + .00010f*fbm2(u,v, 3,4,2,seed+1);
@@ -128,7 +128,7 @@ struct Shopfront {
         const float hand = sst(.22f,.50f, fbm2(u,v, 16,30,3,seed+12))*sst(.35f,.05f,std::fabs(y-1.15f));
         const float dirt = saturate(.60f*splash + .55f*edge + .10f*wipe + .20f*hand);
         Vec3 g = lerp(Vec3(.122f,.172f,.205f), Vec3(.285f,.398f,.490f), sst(-.1f,1.1f,v));
-        g = lerp(g, Vec3(.40f,.455f,.475f), .42f*dirt)*(.72f + .28f*sst(.0485f,.075f,e));
+        g = lerp(g, Vec3(.40f,.455f,.475f), .42f*dirt)*(.72f + .28f*sst(.0485f,.075f,e))*(1 + .010f*noise2(u,v,470,470,seed+13));
         p.c = lerp(c, g, glass); p.m = metal;
         p.r = lerpf(lerpf(.86f, .585f + .05f*brushed + .12f*low + .06f*scuff, metal), .072f + .070f*dirt, glass);
     }
@@ -169,13 +169,13 @@ struct FrontDoor {
         const At a = locate(u,v); float h;
         const float s = a.lying ? v*H : u, t = a.lying ? u : v*H; (void)t;
         const float lump = fbm2(u,v, 30,60,3,seed+1);
-        if (a.leaf < 0) h = .020f + arris(std::min(std::min(a.x,W-a.x),H-a.y), .005f) + .006f*std::sqrt(std::max(0.f, 1 - sq((a.leaf+.012f)/.011f)));
+        if (a.leaf < 0) h = .012f + .6f*arris(std::min(std::min(a.x,W-a.x),H-a.y), .006f) + .004f*std::sqrt(std::max(0.f, 1 - sq((a.leaf+.012f)/.011f)));
         else {
-            h = -.018f*sst(.0035f,.0015f,a.leaf) + arris(a.leaf-.003f, .002f);
+            h = -.009f*sst(.0100f,.0015f,a.leaf);
             if (a.panel > 0) {                      // ovolo, a flat, then the field rising
                 const float k = a.panel;
-                if (k < .016f) h += .0045f*std::sqrt(std::max(0.f, 1 - sq((k-.006f)/.0072f))) - .008f*sst(.005f,.016f,k);
-                else h += -.0085f + .0070f*sst(.030f,.068f,k) + (k > .068f ? .0009f : 0.f);
+                if (k < .018f) h += .0030f*std::sqrt(std::max(0.f, 1 - sq((k-.0065f)/.0078f))) - .0060f*sst(.004f,.018f,k);
+                else h += -.0060f + .0050f*sst(.030f,.068f,k) + .0009f*sst(.0675f,.0690f,k);
             } else if (a.panel > -.004f) h += .0f;
             const float joint = a.lying ? std::min(std::fabs(a.x-.186f), std::fabs(a.x-.814f)) : 1;
             const float seam = sst(.0010f,.0002f, joint); h -= .0008f*seam; b.m[1] = seam;
@@ -184,7 +184,7 @@ struct FrontDoor {
         if (a.plate > 0) { b.h = .0014f + arris(a.plate,.0010f) - .00012f*sst(-.0003f,.0003f,b.m[0]); b.m[2] = 1;
             const float gx = .5f*.800f - std::fabs(a.x-.5f) - .014f, gy = std::fabs(a.y-.1335f) - .0675f, head = .0045f - std::sqrt(gx*gx + gy*gy); if (head > 0) b.h += .0012f*std::sqrt(head/.0045f); }
         if (a.brass > 0) { b.h = .0030f + arris(a.brass,.0022f) - .0045f*sst(.0006f,-.0006f,a.slot); b.m[2] = 1; }
-        if (a.knob < .027f) { const float k = a.knob/.027f; b.h = .006f + .036f*std::sqrt(std::max(0.f,1-k*k)); b.m[2] = 1; }
+        if (a.knob < .027f) { const float k = a.knob/.027f; b.h = .005f + .020f*std::sqrt(std::max(0.f,1-k*k)); b.m[2] = 1; }
         else if (a.knob < .032f) { b.h = std::max(b.h, .0055f); b.m[2] = 1; }
         (void)s;
     }
@@ -199,7 +199,7 @@ struct FrontDoor {
         o.y = oy - centre; o.toEnd = .5f; o.toEdge = .1f;
         const grown::Grain g = grown::grainAt(kind, o, seed*7 + 5);
         const float cloud = fbm2(u,v, 5,11,4,seed+10), fine = fbm2(u,v, 420,420,2,seed+11);
-        const float deep = saturate(-around.relief/.0032f), low = saturate(-around.edge/.0010f);
+        const float deep = saturate(-around.relief/.0022f), low = saturate(-around.edge/.0008f);
         // hands round the knob, boots at the foot, weather along the bottom rail
         const float hand = sst(.17f,.035f, std::sqrt(sq(a.x-.862f) + sq(.62f*(a.y-1.01f))) + .035f*cloud);
         const float foot = sst(.34f,.10f, a.y + .10f*cloud), worn = saturate(.95f*hand + .60f*foot + .9f*sst(.0006f,.0016f,around.edge)*saturate(.5f+cloud));
@@ -209,7 +209,7 @@ struct FrontDoor {
             c = Vec3(.200f,.182f,.158f)*(1 + .10f*cloud + .06f*fine);
             c = lerp(c, Vec3(.30f,.275f,.24f), .5f*sst(.0005f,.0016f,around.edge)); p.r = .56f + .06f*fine;
         } else {
-            Vec3 light(.440f,.270f,.175f), dark(.262f,.150f,.105f);
+            Vec3 light(.380f,.232f,.152f), dark(.268f,.158f,.112f);
             const float tone = 1 + .12f*(rnd(seed+a.part,5)-.5f);
             c = lerp(light, dark, saturate(.82f*g.late + .10f))*(1 + .07f*g.fibre + .12f*g.streak - .22f*g.pore - .06f*g.ray + .10f*g.fleck)*tone;
             c = c*(1 + .10f*cloud);
