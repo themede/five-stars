@@ -61,10 +61,10 @@ void propHullFaces(const std::vector<Vec3>& p, std::vector<std::vector<int>>& fa
             }
 }
 
-PropMass propSolidMass(const std::vector<Vec3>& p, const std::vector<int>& tri, float density) {
+SolidMass solidMass(const std::vector<Vec3>& p, const std::vector<int>& tri, float density) {
     // Tetrahedra from a point near the middle, signed: sums of the volume, the
     // first and the second moments. Doubles: a shard of glass is 1 cm^3.
-    PropMass out;
+    SolidMass out;
     if (p.empty()) return out;
     Vec3 o;
     for (const Vec3& v : p) o += v;
@@ -93,13 +93,13 @@ PropMass propSolidMass(const std::vector<Vec3>& p, const std::vector<int>& tri, 
     return out;
 }
 
-static PropMass hullMass(const std::vector<Vec3>& pts, float density) {
+static SolidMass hullMass(const std::vector<Vec3>& pts, float density) {
     std::vector<std::vector<int>> f;
     propHullFaces(pts, f);
     std::vector<int> tri;
     for (const std::vector<int>& l : f)
         for (size_t k = 1; k + 1 < l.size(); ++k) { tri.push_back(l[0]); tri.push_back(l[k]); tri.push_back(l[k + 1]); }
-    return propSolidMass(pts, tri, density);
+    return solidMass(pts, tri, density);
 }
 
 float propShapeVolume(const PropShape& s) {
@@ -124,10 +124,10 @@ static void turned(const Quat& q, const Vec3& I, Vec3& d, Vec3& o) {
     }
 }
 
-PropMass propMassAdd(const PropMass& a, const PropMass& b) {
+SolidMass massAdd(const SolidMass& a, const SolidMass& b) {
     if (a.mass <= 0.0f) return b;
     if (b.mass <= 0.0f) return a;
-    PropMass m;
+    SolidMass m;
     m.mass = a.mass + b.mass;
     const Vec3 d = b.com - a.com;
     m.com = a.com + d * (b.mass / m.mass);
@@ -137,11 +137,11 @@ PropMass propMassAdd(const PropMass& a, const PropMass& b) {
     return m;
 }
 
-PropMass propPieceMass(const PropPiece& p) {
-    PropMass sum;
+SolidMass pieceMass(const PropPiece& p) {
+    SolidMass sum;
     const float rho = physMaterial(p.material).density;
     for (const PropShape& s : p.shapes) {
-        PropMass m;
+        SolidMass m;
         m.mass = propShapeVolume(s) * rho;
         m.com = s.c;
         Vec3 I;
@@ -165,7 +165,7 @@ PropMass propPieceMass(const PropPiece& p) {
             break;
         }
         if (s.kind != PropShapeKind::Hull) turned(s.q, I, m.I, m.P);
-        sum = propMassAdd(sum, m);
+        sum = massAdd(sum, m);
     }
     if (p.mass > 0.0f && sum.mass > 0.0f) {
         const float k = p.mass / sum.mass;
@@ -176,7 +176,7 @@ PropMass propPieceMass(const PropPiece& p) {
     return sum;
 }
 
-void propPrincipal(const PropMass& m, Quat& q, Vec3& I) {
+void massAxes(const SolidMass& m, Quat& q, Vec3& I) {
     // Jacobi. Already straight things (nearly all of them) come back unturned.
     double a[3][3] = { { m.I.x, m.P.x, m.P.y }, { m.P.x, m.I.y, m.P.z }, { m.P.y, m.P.z, m.I.z } };
     double v[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
@@ -337,6 +337,7 @@ bool propRead(const char* text, PropDef& out, std::string* error) {
             mat = (PhysMat)m;
         }
         else if (k == "hollow") { if (!w.number(out.hollow) || out.hollow < 0.0f || out.hollow >= 1.0f) return fail("hollow wants 0..1"); }
+        else if (k == "leak") { if (!w.number(out.leak) || out.leak < 0.0f) return fail("leak wants m^2"); }
         else if (k == "shell") {
             PropShape s;
             if (!readShape(w, w.next(), s)) return fail("bad shape");
@@ -404,6 +405,7 @@ std::string propWrite(const PropDef& d) {
     std::string s = "phys_break 1\n";
     if (!d.name.empty()) s += "prop " + d.name + "\n";
     if (d.hollow > 0.0f) put(s, "hollow %.9g\n", d.hollow);
+    if (d.leak > 0.0f) put(s, "leak %.9g\n", d.leak);
     for (const PropShape& h : d.shell) { s += "shell"; putShape(s, h); s += "\n"; }
     PhysMat mat = PhysMat::Count;
     for (size_t i = 0; i < d.pieces.size(); ++i) {

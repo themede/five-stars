@@ -421,11 +421,11 @@ void shardTriangles(const Shard& s, std::vector<Vec3>& pos, std::vector<Vec3>& n
     }
 }
 
-PropMass shardMass(const Shard& s, float density) {
+SolidMass shardMass(const Shard& s, float density) {
     std::vector<int> tri;                            // a fan is enough: what it covers twice it takes back once
     for (const std::vector<int>& l : s.faces)
         for (size_t i = 1; i + 1 < l.size(); ++i) { tri.push_back(l[0]); tri.push_back(l[i]); tri.push_back(l[i + 1]); }
-    return propSolidMass(s.corners, tri, density);
+    return solidMass(s.corners, tri, density);
 }
 
 } // namespace pm

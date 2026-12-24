@@ -61,24 +61,25 @@ struct PropDef {
     std::vector<PropPiece> pieces;
     std::vector<PropBond>  bonds;
     float hollow = 0.0f;                    // share of its outside volume that is air inside: how it floats
+    float leak = 0.0f;                      // m^2 of gaps the water gets in by; 0 = that air stays in
     // What it is collided with while every piece is still in place: one box
     // for a crate of thirty boards. Empty: the pieces' own shapes.
     std::vector<PropShape> shell;
 };
 
 // ---- weight -----------------------------------------------------------------
-struct PropMass {
+struct SolidMass {
     float mass = 0.0f;
     Vec3  com;
     Vec3  I, P;                             // about the com: xx yy zz, and the products xy xz yz (as tensor entries)
 };
 float    propShapeVolume(const PropShape& s);
-PropMass propPieceMass(const PropPiece& p);
-PropMass propMassAdd(const PropMass& a, const PropMass& b);
+SolidMass pieceMass(const PropPiece& p);
+SolidMass massAdd(const SolidMass& a, const SolidMass& b);
 // Turns the axes so that the products vanish: v_prop = rotate(q, v_principal).
-void     propPrincipal(const PropMass& m, Quat& q, Vec3& I);
+void     massAxes(const SolidMass& m, Quat& q, Vec3& I);
 // A closed surface filled with something, triangles wound outwards.
-PropMass propSolidMass(const std::vector<Vec3>& p, const std::vector<int>& tri, float density);
+SolidMass solidMass(const std::vector<Vec3>& p, const std::vector<int>& tri, float density);
 // The faces of the convex hull of a few points (64 at most), as loops wound
 // outwards.
 void     propHullFaces(const std::vector<Vec3>& p, std::vector<std::vector<int>>& faces);

@@ -36,7 +36,7 @@ static void testMass() {
     b.c = Vec3(1.0f, 2.0f, 3.0f);
     b.half = Vec3(0.6f, 0.05f, 0.2f);
     b.q = normalize(Quat(0.2f, -0.3f, 0.5f, 0.7f));
-    const PropMass mb = propPieceMass(one(b, PhysMat::Wood));
+    const SolidMass mb = pieceMass(one(b, PhysMat::Wood));
     check(near(mb.mass, 8.0f * 0.6f * 0.05f * 0.2f * 650.0f, 1e-5f), "a plank: kg", mb.mass);
     // The same plank as a hull of its eight corners.
     PropShape h;
@@ -47,12 +47,12 @@ static void testMass() {
     std::vector<std::vector<int>> f;
     propHullFaces(h.points, f);
     check(f.size() == 6 && f[0].size() == 4, "its hull has six faces of four corners", (double)f.size());
-    const PropMass mh = propPieceMass(one(h, PhysMat::Wood));
+    const SolidMass mh = pieceMass(one(h, PhysMat::Wood));
     check(near(mh.mass, mb.mass, 1e-4f) && length(mh.com - mb.com) < 1e-5f, "as a hull, the same kg in the same place", mh.mass);
     check(worst(mh.I, mb.I) < 1e-3f && worst(mh.P, mb.P) < 2e-3f, "and the same inertia, worst share off", std::max(worst(mh.I, mb.I), worst(mh.P, mb.P)));
     Quat q;
     Vec3 I;
-    propPrincipal(mb, q, I);
+    massAxes(mb, q, I);
     // The plank's own axes come back, in some order: compare what they do.
     float off = 0.0f;
     const Vec3 hh = b.half * b.half;
@@ -68,7 +68,7 @@ static void testMass() {
     c.kind = PropShapeKind::Capsule;
     c.radius = 0.1f;
     c.half = Vec3(0.0f, 0.3f, 0.0f);
-    const PropMass mc = propPieceMass(one(c, PhysMat::Steel));
+    const SolidMass mc = pieceMass(one(c, PhysMat::Steel));
     // Counted in slices, 20 000 of them.
     double m = 0.0, iy = 0.0, ix = 0.0;
     for (int i = 0; i < 20000; ++i) {
@@ -81,12 +81,12 @@ static void testMass() {
     // Two halves are the whole.
     PropPiece two = one(b, PhysMat::Wood);
     two.shapes[0].q = Quat::identity();
-    const PropMass whole = propPieceMass(two);
+    const SolidMass whole = pieceMass(two);
     two.shapes[0].half.x = 0.3f;
     two.shapes[0].c.x = 0.7f;
     two.shapes.push_back(two.shapes[0]);
     two.shapes[1].c.x = 1.3f;
-    const PropMass sum = propPieceMass(two);
+    const SolidMass sum = pieceMass(two);
     check(near(sum.mass, whole.mass, 1e-5f) && worst(sum.I, whole.I) < 1e-4f, "two halves weigh and turn like the whole, share off", worst(sum.I, whole.I));
 }
 
@@ -106,8 +106,8 @@ static void testCatalogue() {
         std::vector<std::string> said;
         if (propCheck(d, &said) == 0) ++ok;
         for (const std::string& s : said) std::printf("        %s: %s\n", n, s.c_str());
-        PropMass m;
-        for (const PropPiece& p : d.pieces) m = propMassAdd(m, propPieceMass(p));
+        SolidMass m;
+        for (const PropPiece& p : d.pieces) m = massAdd(m, pieceMass(p));
         for (const Real& r : real) if (!std::strcmp(r.name, n)) {
             if (m.mass >= r.lo && m.mass <= r.hi) ++right;
             else std::printf("        %s weighs %.1f kg, the real one %.0f..%.0f\n", n, m.mass, r.lo, r.hi);
@@ -120,8 +120,8 @@ static void testCatalogue() {
         const std::string t = propWrite(d);
         const bool read = propRead(t.c_str(), back, &err);
         if (!read) std::printf("        %s: %s\n", n, err.c_str());
-        PropMass mb;
-        for (const PropPiece& p : back.pieces) mb = propMassAdd(mb, propPieceMass(p));
+        SolidMass mb;
+        for (const PropPiece& p : back.pieces) mb = massAdd(mb, pieceMass(p));
         if (read && propWrite(back) == t && back.bonds.size() == d.bonds.size() && near(mb.mass, m.mass, 1e-5f)) ++same;
     }
     const int n = (int)propNames().size();

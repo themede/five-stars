@@ -64,6 +64,6 @@ BreakStyle shatterStyle(const Vec3& half, PhysMat mat);
 
 // Triangles to draw, or to weigh: three positions and one normal each.
 void shardTriangles(const Shard& s, std::vector<Vec3>& pos, std::vector<Vec3>& nrm);
-PropMass shardMass(const Shard& s, float density);
+SolidMass shardMass(const Shard& s, float density);
 
 } // namespace pm
