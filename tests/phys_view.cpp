@@ -13,6 +13,8 @@
 //  compared between builds.
 //
 //    phys_view.exe <scene>
+//    phys_view.exe <scene> live      for eyes, not for files: at the pace of the
+//                                    clock until a key says otherwise (tools/phys/live.js)
 //
 //  writes pv_<scene>_<k>.bmp at the scene's shot times and pv_<scene>.log
 //  with the numbers at each shot, into the working directory.
@@ -720,7 +722,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     Window win;
-    if (!win.create(L"phys view", 1280, 720)) return 1;
+    const bool live = __argc > 2 && std::wcscmp(__wargv[2], L"live") == 0;
+    int leave = 0;                          // live: what the next scene is to be (see live.js)
+    if (!win.create(live ? L"Space - next   Backspace - back   R - again   S - slow   arrows, wheel - camera   Esc - quit" : L"phys view", 1280, 720)) return 1;
     Renderer gfx;
     if (!gfx.init(win.hwnd(), win.width(), win.height())) {
         MessageBoxA(win.hwnd(), gfx.lastError().c_str(), "renderer", MB_ICONERROR);
@@ -764,12 +768,38 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float t = 0.0f;
     const std::vector<SoftBody*> softs = sc.softList();
 
-    while (nextShot < sc.shots.size()) {
+    float turned = 0.0f;
+    LARGE_INTEGER hz, due;
+    QueryPerformanceFrequency(&hz);
+    QueryPerformanceCounter(&due);
+    while (live || nextShot < sc.shots.size()) {
         win.beginFrame();
         if (!win.pumpMessages()) break;
+        float dt = kFrame;
+        if (live) {
+            if (win.keyDown(VK_ESCAPE)) break;
+            if (win.keyPressed(VK_SPACE)) leave = 10;
+            if (win.keyPressed(VK_BACK)) leave = 11;
+            if (win.keyPressed('R')) leave = 12;
+            if (leave) break;
+            if (win.keyDown('S')) dt *= 0.2f;
+            turned += (win.keyDown(VK_RIGHT) ? 0.025f : 0.0f) - (win.keyDown(VK_LEFT) ? 0.025f : 0.0f);
+            sc.camHeight = std::max(0.2f, sc.camHeight + (win.keyDown(VK_UP) ? 0.05f : 0.0f) - (win.keyDown(VK_DOWN) ? 0.05f : 0.0f));
+            sc.camDist = std::min(60.0f, std::max(1.0f, sc.camDist * (1.0f - 0.1f * win.wheel())));
+            if (win.resized() && win.width() > 0 && win.height() > 0) gfx.resize(win.width(), win.height());
+            // Sixty frames a second, and no catching up after a slow one.
+            due.QuadPart += hz.QuadPart / 60;
+            LARGE_INTEGER now;
+            QueryPerformanceCounter(&now);
+            if (now.QuadPart > due.QuadPart) due = now;
+            while (now.QuadPart < due.QuadPart) {
+                if (due.QuadPart - now.QuadPart > hz.QuadPart / 400) Sleep(1);
+                QueryPerformanceCounter(&now);
+            }
+        }
         if (sc.tick) sc.tick(sc, t);
-        sc.pw.step(kFrame);
-        t += kFrame;
+        sc.pw.step(dt);
+        t += dt;
 
         if (sc.rods) {
             buildSoftMesh(softs, sc.rodThick, sc.skin, vs, is);
@@ -785,7 +815,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (sc.gfxFrame) sc.gfxFrame(sc, gfx);
 
         const Vec3 focus = sc.focus;
-        const float ang = sc.camAng + t * sc.camSpin;
+        const float ang = sc.camAng + turned + t * sc.camSpin;
         const Vec3 eye = focus + Vec3(std::sin(ang) * sc.camDist, sc.camHeight, std::cos(ang) * sc.camDist);
         const float aspect = (float)win.width() / (float)std::max(1, win.height());
         const Mat4 viewM = matLookAtLH(eye, focus, Vec3(0, 1, 0));
@@ -943,7 +973,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         drawScene(false);
         gfx.present(false, kFrame);
 
-        if (t >= sc.shots[nextShot] - 1.0e-4f) {
+        if (!live && t >= sc.shots[nextShot] - 1.0e-4f) {
             wchar_t file[128];
             swprintf_s(file, L"pv_%hs_%d.bmp", sc.name.c_str(), (int)nextShot);
             const bool ok = gfx.saveScreenshot(file);
@@ -970,5 +1000,5 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     for (auto& h : hulls) h.second.release();
     gfx.shutdown();
     win.destroy();
-    return 0;
+    return leave;
 }
