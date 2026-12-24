@@ -647,7 +647,7 @@ void BreakWorld::makeBodies(int li, const Vec3& v, const Vec3& w) {
         b.material = (uint8_t)mat;
         b.friction = m.friction;
         // A bundle of planks does not bounce like one plank.
-        b.restitution = m.restitution * (l.pieces.size() > 1 ? 0.3f : 0.6f);
+        b.bounce = l.pieces.size() > 1 ? 0.3f : 0.6f;
         b.rolling = m.rolling;
         b.user = -1;
     };

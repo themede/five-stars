@@ -2,6 +2,8 @@
 //  Hold.cpp - the hand as a force.
 // =============================================================================
 #include "Hold.h"
+#include "Collide.h"
+#include "Hull.h"
 #include <algorithm>
 #include <cmath>
 
@@ -14,15 +16,26 @@ static Vec3 rotVec(Quat q) {
     return Vec3(q.x, q.y, q.z) * (2.0f * std::atan2(s, q.w) / s);
 }
 
-// Half the body's thickness along a direction.
-static float halfAlong(const RigidBody& b, const Quat& q, const Vec3& dir) {
-    const Vec3 d = rotate(conjugate(q), dir);
-    switch (b.shape) {
-    case RigidShapeKind::Sphere:  return b.radius;
-    case RigidShapeKind::Capsule: return b.radius + std::fabs(d.y) * b.half.y;
-    case RigidShapeKind::Box:     break;
+// How far the body sticks out from its centre of mass that way, turned to q.
+static float reachAlong(const RigidBody& b, const Quat& q, const Vec3& dir) {
+    RigidBody o = b;
+    o.q = q;
+    float far = -1.0e9f;
+    for (int i = 0, n = rigidShapeCount(o); i < n; ++i) {
+        ConvexShape s;
+        rigidShapeAt(o, i, o.x, s);
+        if (s.kind == ConvexShape::Round) {
+            far = std::max(far, std::max(dot(s.a0, dir), dot(s.a1, dir)) + s.r);
+        } else if (s.kind == ConvexShape::Box) {
+            float e = dot(s.box.c, dir);
+            for (int k = 0; k < 3; ++k) e += std::fabs(dot(s.box.ax[k], dir)) * s.box.h[k];
+            far = std::max(far, e);
+        } else {
+            for (const Vec3& v : s.hull.h->verts)
+                far = std::max(far, dot(s.hull.c + s.hull.ax[0] * v.x + s.hull.ax[1] * v.y + s.hull.ax[2] * v.z, dir));
+        }
     }
-    return std::fabs(d.x) * b.half.x + std::fabs(d.y) * b.half.y + std::fabs(d.z) * b.half.z;
+    return far;
 }
 
 void Hold::init(PropWorld& props, const HoldSpec& s) {
@@ -77,10 +90,10 @@ Vec3 Hold::goal() const {
         return Vec3(at.x, grip().y, at.z);
     }
     const Quat q = Quat::rotY(m_yaw) * m_rel;
-    const float deep = halfAlong(b, q, m_dir);
+    const float back = reachAlong(b, q, -m_dir), deep = reachAlong(b, q, m_dir);
     // A big thing is carried lower, or there is nothing to be seen past it.
-    const Vec3 low(0.0f, -clampf(0.9f * halfAlong(b, q, Vec3(0, 1, 0)), 0.05f, 0.40f), 0.0f);
-    float d = std::max(0.30f + deep, 0.55f);
+    const Vec3 low(0.0f, -clampf(0.9f * reachAlong(b, q, Vec3(0, 1, 0)), 0.05f, 0.40f), 0.0f);
+    float d = std::max(0.30f + back, 0.55f);
     PhysRayHit h;
     const Vec3 from = m_eye + low;
     if (physRayStatic(m_props->phys().statics(), from, from + m_dir * (d + deep), h))
@@ -197,7 +210,7 @@ void Hold::drag(RigidBody& b, float dt) {
     // By the side that was taken hold of, but low down: a wardrobe on concrete
     // pulled by its middle comes down on whoever pulls, and they know it.
     const Vec3 at = b.x + rotate(b.q, m_grip);
-    const Vec3 r(at.x - b.x.x, std::min(at.y - b.x.y, -0.7f * halfAlong(b, b.q, Vec3(0, 1, 0))), at.z - b.x.z);
+    const Vec3 r(at.x - b.x.x, std::min(at.y - b.x.y, -0.7f * reachAlong(b, b.q, Vec3(0, -1, 0))), at.z - b.x.z);
     const float m = b.mass();
     Vec3 e = m_at - at;
     e.y = 0.0f;

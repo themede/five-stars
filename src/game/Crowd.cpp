@@ -117,7 +117,7 @@ void Crowd::init(HumanRig* meshRig, int count, uint32_t seed, float radius) {
     for (int i = 0; i < count; ++i) {
         Actor& a = m_actors[i];
         a.entity = i + 1;                          // 0 is the player
-        a.meshVariant = i % 5;
+        a.meshVariant = i % 6;
 
         // One roll decides the whole body, and everything else is derived from
         // it: a rig at that height, a radius from that volume, speeds from
@@ -207,6 +207,22 @@ void Crowd::setCity(WalkNet* walk, const RoadNet* net,
     for (Actor& a : m_actors) pedestrianStart(a.ped, m_city, a.pos(), m_rng);
 }
 
+bool Crowd::canPlace(const Actor& actor, const Vec3& spot) const {
+    if (m_city.walk->onRoadway(spot)) return false;
+    if (m_obs) {
+        for (const Obstacle& box : *m_obs) {
+            if (!box.blocksBody()) continue;
+            if (std::fabs(spot.x - box.center.x) < box.half.x + actor.radius &&
+                std::fabs(spot.z - box.center.z) < box.half.z + actor.radius) return false;
+        }
+    }
+    for (const Actor& other : m_actors) {
+        if (&other == &actor) continue;
+        if (lengthXZ(spot - other.pos()) < actor.radius + other.radius + 0.35f) return false;
+    }
+    return true;
+}
+
 void Crowd::populate(const Vec3& around, float radius) {
     if (!m_city.walk || !m_city.walk->valid()) return;
     m_city.home = Vec3(around.x, 0.0f, around.z);
@@ -214,8 +230,11 @@ void Crowd::populate(const Vec3& around, float radius) {
 
     for (Actor& a : m_actors) {
         Vec3 spot;
-        if (!m_city.walk->randomSpot(m_city.home, 3.0f, m_city.range, m_rng, spot))
-            continue;
+        bool placed = false;
+        for (int attempt = 0; attempt < 16 && !placed; ++attempt)
+            placed = m_city.walk->randomSpot(m_city.home, 3.0f, m_city.range, m_rng, spot) &&
+                     canPlace(a, spot);
+        if (!placed) continue;
         a.ctrl.teleport(spot);
         a.loco.reset(a.ctrl.state());
         plantOnGround(a);
@@ -253,6 +272,7 @@ void Crowd::stream(const Vec3& viewPos, const Vec3& viewFwd) {
             // is a few pixels and the fog has them anyway.
             if (dot(normalizeSafe(rel, fwd), fwd) > 0.2f && lengthXZ(rel) < 46.0f)
                 continue;
+            if (!canPlace(a, spot)) continue;
             a.ctrl.teleport(spot);
             a.loco.reset(a.ctrl.state());
             plantOnGround(a);
@@ -816,7 +836,10 @@ void Crowd::pushApart(Character& ca, float ra, float ma, Character& cb, float rb
     d.y = 0.0f;
     float dist = lengthXZ(d);
     float minD = ra + rb;
-    if (dist >= minD) return;
+    // The way round matters, here and in every reject below: a body that is not
+    // a number is touching nobody. Asked as dist >= minD it stood inside
+    // everybody at once and shoved the whole street about.
+    if (!(dist < minD)) return;
 
     Vec3 n;
     if (dist > 1e-4f) {
@@ -852,8 +875,8 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN) {
 
         float into = 0.0f;
         Vec3 n;
+        if (!(dist < r)) continue;
         if (dist > 1e-4f) {
-            if (dist >= r) continue;
             n = d * (1.0f / dist);
             into = c.pushOut(n * (r - dist), n);
             ++m_contacts;
@@ -879,7 +902,7 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN) {
 // along the contact normal, and Knockdown decides stagger vs pavement.
 void Crowd::impactWall(Character& body, Knockdown& fall, float height,
                        float into, const Vec3& n) {
-    if (into < 1.95f) return;
+    if (!(into >= 1.95f)) return;
     if (fall.grounded() || fall.phase() == FallPhase::Falling) return;
     const float J = body.mass() * into * 0.40f;
     fall.hit(body, n * J, height);
@@ -893,14 +916,14 @@ void Crowd::bowlInto(Character& hitter, float hitterMass,
                      float reach, Actor* victimActor) {
     if (victimFall.grounded() || victimFall.phase() == FallPhase::Falling) return;
     const Vec3 d = victim.state().pos - hitter.state().pos;
-    if (lengthXZ(d) > reach) return;
+    if (!(lengthXZ(d) <= reach)) return;
     const Vec3 n = normalizeSafe(Vec3(d.x, 0.0f, d.z), Vec3(0, 0, 1));
     // Who is actually running at whom. Relative closing alone would blame
     // a standing body for being arrived at, and knock the sprinter over.
     const float approach = dot(hitter.state().velocity, n);
-    if (approach < 1.05f) return;
+    if (!(approach >= 1.05f)) return;
     const float closing = approach - dot(victim.state().velocity, n);
-    if (closing < 1.05f) return;
+    if (!(closing >= 1.05f)) return;
 
     if (victimActor) {
         victimActor->flinch = std::max(victimActor->flinch, saturate(closing / 2.40f));
@@ -1159,17 +1182,20 @@ void Crowd::animate(float dt) {
 // Does this strike reach that body, and where. The body is a standing cylinder;
 // on the ground it is a low, wide one instead, because a body lying down is
 // still something you can hit.
+//
+// Every test is asked as "is it inside", never as "is it outside": a fist that
+// is not a number fails the first and used to slip through the second.
 static bool fistReaches(const Melee::Strike& s, const Vec3& feet, const Physique& p,
                         float radius, bool grounded, float& heightOut) {
     const float dist = lengthXZ(Vec3(s.pos.x - feet.x, 0.0f, s.pos.z - feet.z));
     const float h = s.pos.y - feet.y;
     if (grounded) {
-        if (dist > radius + p.height * 0.32f + kFistRadius) return false;
-        if (h < -0.05f || h > 0.75f) return false;
+        if (!(dist <= radius + p.height * 0.32f + kFistRadius)) return false;
+        if (!(h >= -0.05f && h <= 0.75f)) return false;
     } else {
-        if (dist > radius + kFistRadius) return false;
+        if (!(dist <= radius + kFistRadius)) return false;
         // Shins are not what a fist is for; above the crown is a miss.
-        if (h < p.height * 0.28f || h > p.height * 1.03f) return false;
+        if (!(h >= p.height * 0.28f && h <= p.height * 1.03f)) return false;
     }
     heightOut = clampf(h, 0.05f, p.height);
     return true;

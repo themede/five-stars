@@ -8,6 +8,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <vector>
 #include "CarLattice.h"
 
@@ -21,6 +22,7 @@ constexpr int kCarSubsteps = 12;
 // What is left of a bay crushed solid: a folded box column bottoms out at a
 // fifth to a quarter of its length.
 constexpr float kFolded = 0.22f;
+constexpr float kFrame = 4.0e7f, kBrace = 2.0e7f, kSkin = 1.0e7f;
 
 struct NodeDef {
     Vec3 p;
@@ -30,6 +32,7 @@ struct NodeDef {
     uint32_t f;
     float r;
     float span = 2.5f;   // a fitted node stays within [share/span, share*span]
+    bool leaf = false;   // of a part that carries nothing: it keeps its weight, what holds it gives way
 };
 
 struct TriDef { int a, b, c, g; uint8_t mat; };
@@ -95,6 +98,12 @@ struct Build {
     }
     void quad(int a, int b, int c, int e, int g, uint8_t mat) { tri(a, b, c, g, mat); tri(a, c, e, g, mat); }
 
+    // Holds node c to a part at `force` newtons whichever way it is pulled or
+    // pushed, and lets go after `slip` metres: beams to up to four of the nodes
+    // around it, chosen near and yielding so that together, as c is dragged off,
+    // they hold that much in every direction, not a multiple of it in some.
+    std::vector<int> fasten(int c, const std::vector<int>& to, float force, BeamKind kind, float slip, int g);
+
     // Yield forces for the beams of one bay, so that together they give way
     // at `force` along the car: each takes its share, divided by how far it
     // leans from the car's axis (a diagonal at 45 degrees must yield at 1.4x
@@ -122,6 +131,10 @@ struct Build {
     // Fits the masses (fitMasses), then hands everything to the body.
     void finish(SoftBody& out, float total, const Vec3& inertia);
 };
+
+// `hang` adds what else is on the car once its body stands, before the masses
+// are fitted.
+void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std::function<void(Build&)>& hang);
 
 float fitMasses(std::vector<NodeDef>& nodes, float total, const Vec3& target, float* miss);
 

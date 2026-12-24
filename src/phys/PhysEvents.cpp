@@ -56,14 +56,9 @@ void PhysEvents::push(const PhysEvent& e) {
         m_events[low] = e;
 }
 
-PhysMat PhysEvents::groundAt(const Vec3& p) const {
-    SurfaceHit h;
-    return m_props->phys().statics().sphereVsGround(p, 0.05f, 0.1f, h) ? (PhysMat)h.material : PhysMat::Default;
-}
-
-PhysMat PhysEvents::otherOf(const RigidContact& c, const Vec3& p) const {
-    if (c.b >= 0) return (PhysMat)m_props->phys().rigids().body(c.b).material;
-    return c.shape >= 0 ? (PhysMat)m_props->phys().statics().shape(c.shape).material : groundAt(p);
+// What rolls. A shard or a chair may tumble, but it does not hum.
+static bool isRound(const RigidBody& b) {
+    return b.shape == RigidShapeKind::Sphere || b.shape == RigidShapeKind::Capsule || b.shape == RigidShapeKind::Wheel;
 }
 
 // All the points between the same two at once: a crate that lands flat makes
@@ -112,10 +107,12 @@ void PhysEvents::impact(const RigidContact* c, int n) {
     PhysEvent e;
     e.prop = ha;
     e.other = hb;
-    e.mat = m_props->material(ha);
-    e.otherMat = m_props->ofBody(c->a) == ha ? otherOf(c[main], p) : (PhysMat)a.material;
+    // Of the pieces that met: a hammer rings on its head and knocks on its handle.
+    const bool first = m_props->ofBody(c->a) == ha;
+    e.mat = (PhysMat)(first ? c[main].matA : c[main].matB);
+    e.otherMat = (PhysMat)(first ? c[main].matB : c[main].matA);
     e.at = p;
-    e.normal = m_props->ofBody(c->a) == ha ? nn : -nn;
+    e.normal = first ? nn : -nn;
     e.energy = E;
     e.speed = v;
     push(e);
@@ -127,7 +124,7 @@ void PhysEvents::rub(const RigidContact* c, int n, float dt) {
     const RigidBody* b = c->b >= 0 ? &rs.body(c->b) : nullptr;
     const float per = (float)m_props->phys().rigidSubsteps / dt;        // impulse a sub step to newtons
     // Round, and its middle goes along while the point it stands on does not.
-    const RigidBody* round = a.shape != RigidShapeKind::Box ? &a : b && b->shape != RigidShapeKind::Box ? b : nullptr;
+    const RigidBody* round = isRound(a) ? &a : b && isRound(*b) ? b : nullptr;
     float slip[2] = {}, power[2] = {};
     Vec3 at[2];
     int main[2] = { 0, 0 };
@@ -171,7 +168,7 @@ void PhysEvents::rub(const RigidContact* c, int n, float dt) {
     for (int k = 0; k < 2; ++k) {
         if (power[k] <= 0.0f) continue;
         Channel& ch = s.ch[k];
-        if (power[k] >= ch.raw) { ch.at = at[k]; ch.other = first ? otherOf(c[main[k]], at[k]) : (PhysMat)a.material; }
+        if (power[k] >= ch.raw) { ch.at = at[k]; ch.other = (PhysMat)(first ? c[main[k]].matB : c[main[k]].matA); }
         ch.raw += power[k];
         ch.rawV = std::max(ch.rawV, slip[k]);
     }

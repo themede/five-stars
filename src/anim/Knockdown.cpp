@@ -5,6 +5,66 @@ namespace pm {
 
 static const float kGravity = 9.81f;
 
+// ---------------------------------------------------------------------------
+//  The race
+// ---------------------------------------------------------------------------
+void BalanceRace::setBody(const KnockdownConfig& cfg) {
+    l = std::max(cfg.bodyLength * cfg.comHeight, 0.20f);
+    w = std::sqrt(kGravity / l);
+    footSpeed = cfg.stepSpeed * std::sqrt(cfg.bodyLength / 1.79f);
+    room = cfg.staggerTravel * cfg.bodyLength;
+    leanLimit = l * std::sin(cfg.contactAngle * 0.60f);
+    still = 0.02f * cfg.bodyLength;
+}
+
+BalanceRace::End BalanceRace::step(float dt, float accel, float* moved) {
+    v += accel * dt;
+    v += (w * w) * x * dt;
+    x += v * dt;
+
+    // The capture point: put a foot exactly here and the body comes exactly to
+    // rest. Further, and it sits back down on its heels; short, and it keeps
+    // falling. The feet aim for it every frame - but they can only travel so
+    // fast, and everything they fail to cover stays in the lean.
+    const float capture = x + v / w;
+    const float move = clampf(capture, -footSpeed * dt, footSpeed * dt);
+    x -= move;
+    travel += std::fabs(move);
+    if (moved) *moved = move;
+
+    // Out of room. Real staggers end after a few steps whether the body is
+    // ready or not, because the ground is not an empty corridor and the legs
+    // are not fresh - and by then the lean has usually decided it anyway.
+    if (travel > room || x > leanLimit) return End::Lost;
+    // Won it: the feet are back underneath and the body is barely moving.
+    if (std::fabs(x) < still && std::fabs(v) < 0.30f) return End::Won;
+    return End::Running;
+}
+
+float BalanceRace::lean() const { return std::asin(clampf(x / l, -0.98f, 0.98f)); }
+
+float BalanceRace::losingSpeed() const {
+    float lo = 0.3f, hi = 8.0f;
+    for (int i = 0; i < 16; ++i) {
+        BalanceRace r = *this;
+        r.start(0.5f * (lo + hi));
+        End e = End::Running;
+        for (int n = 0; n < 1200 && e == End::Running; ++n) e = r.step(1.0f / 240.0f);
+        (e == End::Lost ? hi : lo) = 0.5f * (lo + hi);
+    }
+    return 0.5f * (lo + hi);
+}
+
+float Knockdown::comSpeedOf(const KnockdownConfig& cfg, float impulse, float height) {
+    // All of it is there as linear momentum; a high hit adds the rotation on
+    // top, which is why the same shove in the chest topples what the same
+    // shove in the hip does not.
+    const float com = cfg.bodyLength * cfg.comHeight;
+    const float lever = clampf(height, 0.05f, cfg.bodyLength) - com;
+    const float frac = saturate(lever / std::max(cfg.bodyLength - com, 0.1f));
+    return impulse / std::max(cfg.mass, 1.0f) * (1.0f + 0.60f * frac);
+}
+
 void Knockdown::init(HumanRig* rig, uint32_t seed) {
     m_rig = rig;
     m_rng = seed ? seed : 1u;
@@ -24,7 +84,8 @@ void Knockdown::reset() {
     m_timer = m_rise = 0.0f;
     m_landing = 0.0f;
     m_landed = false;
-    m_comX = m_comVel = m_footTravel = m_stepCycle = 0.0f;
+    m_race = BalanceRace();
+    m_stepCycle = 0.0f;
     m_slide = Vec3();
     m_groundN = Vec3(0, 1, 0);
     m_spine.reset(0.0f); m_head.reset(0.0f);
@@ -87,7 +148,7 @@ void Knockdown::beginFall(Character& body, const Vec3& hitDir, float speed, floa
 bool Knockdown::knock(Character& body, const Vec3& dv, float height) {
     const Vec3 flat(dv.x, 0.0f, dv.z);
     const float speed = lengthXZ(flat);
-    if (speed < cfg.minKnockSpeed) return false;           // a shove, not a fall
+    if (!(speed >= cfg.minKnockSpeed)) return false;       // a shove, not a fall (nor a NaN)
 
     const Vec3 hitDir = flat * (1.0f / speed);
     const float h = clampf(height, 0.10f, cfg.bodyLength);
@@ -118,7 +179,8 @@ bool Knockdown::knock(Character& body, const Vec3& dv, float height) {
 HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
     const Vec3 flat(impulse.x, 0.0f, impulse.z);
     const float J = lengthXZ(flat);
-    if (J < 1.0e-4f) return HitResult::None;
+    // Written so that a NaN is no hit: a race started with one never ends.
+    if (!(J >= 1.0e-4f)) return HitResult::None;
 
     const Vec3 dir = flat * (1.0f / J);
     const float dv = J / std::max(cfg.mass, 1.0f);         // what it does to THIS body
@@ -143,16 +205,12 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
         return HitResult::Fall;
     }
 
-    // How much of the blow ends up as centre of mass speed. All of it is there
-    // as linear momentum; a high hit adds the rotation on top, which is why the
-    // same shove in the chest topples what the same shove in the hip does not.
-    const float leverFrac = saturate(lever / std::max(cfg.bodyLength - comLength(), 0.1f));
-    const float comSpeed = dv * (1.0f + 0.60f * leverFrac);
+    const float comSpeed = comSpeedOf(cfg, J, h);
 
     if (m_phase == FallPhase::Stagger) {
         // Caught again while still fighting for it. Same race, worse odds: only
         // the part of the new hit along the way it is already going counts.
-        m_comVel += comSpeed * dot(dir, m_fallDir);
+        m_race.v += comSpeed * dot(dir, m_fallDir);
         return HitResult::Stagger;
     }
 
@@ -168,9 +226,8 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
     // than snapping round to face the other way halfway through.
     aimFall(dir, 1.0f, cs.yaw);
 
-    m_comX = 0.0f;
-    m_comVel = comSpeed;
-    m_footTravel = 0.0f;
+    m_race.setBody(cfg);
+    m_race.start(comSpeed);
     m_stepCycle = 0.0f;
     m_tilt = 0.0f;
     m_tiltVel = 0.0f;
@@ -178,7 +235,7 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
     m_landed = false;
     m_phase = FallPhase::Stagger;
     body.setDown(true);
-    body.setVelocity(m_fallDir * m_comVel);
+    body.setVelocity(m_fallDir * m_race.v);
     return HitResult::Stagger;
 }
 
@@ -202,7 +259,7 @@ HitResult Knockdown::trip(Character& body, float strength) {
 HitResult Knockdown::strike(Character& body, const Vec3& dv, float height) {
     const Vec3 flat(dv.x, 0.0f, dv.z);
     const float speed = lengthXZ(flat);
-    if (speed < 1.20f) return HitResult::None;
+    if (!(speed >= 1.20f)) return HitResult::None;
     if (m_phase == FallPhase::Falling) return HitResult::Fall;
 
     // A slow bumper is a hip shove: raise it out of the sweep band so the
@@ -222,8 +279,8 @@ void Knockdown::holdDown() {
     if (m_phase == FallPhase::None) return;
     if (m_phase == FallPhase::Stagger) {
         m_tilt = std::max(m_tilt, 0.16f);
-        m_tiltVel = std::max(m_comVel / std::max(comLength(), 0.20f), 1.10f);
-        m_slide = m_slide + m_fallDir * (m_comVel * 0.45f);
+        m_tiltVel = std::max(m_race.v / std::max(comLength(), 0.20f), 1.10f);
+        m_slide = m_slide + m_fallDir * (m_race.v * 0.45f);
         m_phase = FallPhase::Falling;
         return;
     }
@@ -331,9 +388,6 @@ void Knockdown::slideStep(float dt, Character& body) {
 // ---------------------------------------------------------------------------
 void Knockdown::updateStagger(float dt, Character& body) {
     followGround(body);
-    const float l = std::max(comLength(), 0.20f);
-    const float w = std::sqrt(kGravity / l);
-
     // Downhill leftover is more lean the feet have to buy. Ice on a
     // beach is why the same shove that you catch on the yard puts you
     // over here.
@@ -341,36 +395,20 @@ void Knockdown::updateStagger(float dt, Character& body) {
     const Vec3 gXZ(gTan.x, 0.0f, gTan.z);
     const float hold = body.traction() * 0.85f * kGravity * std::max(m_groundN.y, 0.15f);
     const float along = dot(gXZ, m_fallDir);
-    if (along > hold)
-        m_comVel += (along - hold) * dt;
-
-    m_comVel += (w * w) * m_comX * dt;
-    m_comX   += m_comVel * dt;
-
-    // The capture point: put a foot exactly here and the body comes exactly to
-    // rest. Further, and it sits back down on its heels; short, and it keeps
-    // falling. The feet aim for it every frame - but they can only travel so
-    // fast, and everything they fail to cover stays in the lean.
-    const float capture = m_comX + m_comVel / w;
-    const float move = clampf(capture, -stepSpeed() * dt, stepSpeed() * dt);
+    float move = 0.0f;
+    const BalanceRace::End end = m_race.step(dt, std::max(along - hold, 0.0f), &move);
 
     m_pivot = m_pivot + m_fallDir * move;
     followGround(body);
-    m_comX -= move;
-    m_footTravel += std::fabs(move);
     m_stepCycle = wrap01(m_stepCycle + std::fabs(move) /
                                        std::max(0.42f * cfg.bodyLength, 0.15f));
 
-    m_tilt = std::asin(clampf(m_comX / l, -0.98f, 0.98f));
+    m_tilt = m_race.lean();
 
-    // Out of room. Real staggers end after a few steps whether the body is
-    // ready or not, because the ground is not an empty corridor and the legs
-    // are not fresh - and by then the lean has usually decided it anyway.
-    const float leanLimit = l * std::sin(cfg.contactAngle * 0.60f);
-    if (m_footTravel > cfg.staggerTravel * cfg.bodyLength || m_comX > leanLimit) {
+    if (end == BalanceRace::End::Lost) {
         m_tilt = std::max(m_tilt, 0.02f);
-        m_tiltVel = std::max(m_comVel / l, 0.25f);
-        m_slide = m_slide + m_fallDir * (m_comVel * 0.45f);
+        m_tiltVel = std::max(m_race.v / m_race.l, 0.25f);
+        m_slide = m_slide + m_fallDir * (m_race.v * 0.45f);
         m_restTime = lerpf(cfg.restMin, cfg.restMax, rnd01());
         m_timer = 0.0f;
         m_rise = 0.0f;
@@ -378,9 +416,7 @@ void Knockdown::updateStagger(float dt, Character& body) {
         return;
     }
 
-    // Won it: the feet are back underneath and the body is barely moving.
-    if (std::fabs(m_comX) < 0.02f * cfg.bodyLength && std::fabs(m_comVel) < 0.30f)
-        m_phase = FallPhase::None;
+    if (end == BalanceRace::End::Won) m_phase = FallPhase::None;
 }
 
 void Knockdown::update(float dt, Character& body, Pose& pose) {
@@ -410,8 +446,8 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
             // They won the race on their feet: hand over what is left of the
             // lean as a step, not a dead stop. The plants still have to
             // catch that leftover - it is a hop the legs just ate.
-            body.setVelocity(m_fallDir * m_comVel);
-            body.absorbLand(2.80f + std::fabs(m_comVel) * 0.80f);
+            body.setVelocity(m_fallDir * m_race.v);
+            body.absorbLand(2.80f + std::fabs(m_race.v) * 0.80f);
             m_tilt = 0.0f;
             m_lift = 0.0f;
             buildPose(dt, pose);
@@ -498,7 +534,7 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
     // is the centre of mass, for the same reason.
     Vec3 report;
     if (m_phase == FallPhase::Stagger) {
-        report = m_pivot + m_fallDir * m_comX;
+        report = m_pivot + m_fallDir * m_race.x;
     } else {
         const float mid = (m_phase == FallPhase::Rising ? 0.30f : 0.42f) *
                           cfg.bodyLength * std::sin(clampf(m_tilt, 0.0f, HALF_PI));
@@ -511,7 +547,7 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
     // mass running; a fall or a slide is the pivot being carried along.
     // None has already handed the body back and written its own leftover.
     if (m_phase == FallPhase::Stagger)
-        body.setVelocity(m_fallDir * m_comVel);
+        body.setVelocity(m_fallDir * m_race.v);
     else if (m_phase == FallPhase::Rising)
         body.setVelocity(m_slide * (1.0f - m_rise));
     else if (m_phase != FallPhase::None)
