@@ -17,6 +17,10 @@
 //    joint_tow     a crate towed at the end of a rope round a post, then a
 //                  rope too weak for what it is asked to stop
 //
+//    joint_tied    things tied into the middle of ropes: a bridge of planks
+//                  with a crate dropped on it, lamps along a line, a doll
+//                  hanging on by one hand
+//
 //  A rope is drawn as the game would: a tube through ropePoints.
 // =============================================================================
 #include "../../src/phys/Constraint.h"
@@ -345,6 +349,44 @@ static void sceneWeld(Scene& sc) {
     sc.camDist = 3.8f; sc.camHeight = 1.2f; sc.camAng = 0.45f;
 }
 
+static void sceneTied(Scene& sc) {
+    sc.world.setGround(0.0f);
+    for (float x : { -3.2f, 3.2f }) sc.world.addBox(Vec3(x, 0.9f, 0.0f), Vec3(0.2f, 0.9f, 0.7f));
+    for (float x : { -3.2f, 3.2f }) sc.world.addBox(Vec3(x, 1.7f, -2.0f), Vec3(0.06f, 1.7f, 0.06f));
+    sc.world.addBox(Vec3(-4.6f, 3.9f, 0.0f), Vec3(1.4f, 0.1f, 0.1f));
+    sc.world.addBox(Vec3(-5.9f, 1.9f, 0.0f), Vec3(0.1f, 1.9f, 0.1f));
+    auto s = stage(sc);
+    RigidSet& rs = sc.pw.rigids();
+    std::vector<Vec3> p;
+    std::vector<int> st;
+    int r[2];
+    for (int i = 0; i < 2; ++i) {
+        const float z = i ? 0.4f : -0.4f;
+        r[i] = rope(*s, makeRope(rs, ropeSpec(RopeKind::Rope, 0.024f), { Vec3(-3, 1.85f, z) }, { Vec3(3, 1.85f, z) }, 6.3f), kHemp);
+    }
+    ropePoints(rs, s->ropes[(size_t)r[0]], p, st);
+    for (size_t i = 2; i + 2 < p.size(); i += 2) {
+        const int k = crate(sc, p[i] + Vec3(0, 0, 0.4f), Vec3(0.12f, 0.02f, 0.5f), 4.0f);
+        for (int x : r) tieRope(rs, s->ropes[(size_t)x], s->ropes[(size_t)x].along[i], k);
+    }
+    const int man = crate(sc, Vec3(-0.6f, 2.6f, 0.0f), Vec3(0.25f, 0.3f, 0.25f), 80.0f);
+    const int l = rope(*s, makeRope(rs, ropeSpec(RopeKind::Wire, 0.008f), { Vec3(-3.2f, 3.35f, -1.9f) }, { Vec3(3.2f, 3.35f, -1.9f) }, 6.7f), kBlack);
+    ropePoints(rs, s->ropes[(size_t)l], p, st);
+    for (size_t i = 5; i + 5 < p.size(); i += 5) tieRope(rs, s->ropes[(size_t)l], s->ropes[(size_t)l].along[i], ball(sc, p[i] - Vec3(0, 0.09f, 0), 0.08f, 0.6f));
+    // The doll's right hand has the rope a metre above its end.
+    const int first = rs.bodyCount();
+    buildHuman(rs, Quat::identity(), Vec3(-4.0f, 0.75f, 0.0f));
+    int hand = first;
+    for (int i = first; i < rs.bodyCount(); ++i) if (rs.body(i).x.x < rs.body(hand).x.x) hand = i;
+    const Vec3 h = rs.body(hand).x;
+    const int c = rope(*s, makeRope(rs, ropeSpec(RopeKind::Rope, 0.024f), { Vec3(h.x, 3.8f, 0) }, { h - Vec3(0, 1.2f, 0), -1, false }), kHemp);
+    tieRope(rs, s->ropes[(size_t)c], 3.8f - h.y, hand);
+    s->mark = { man, hand };
+    sc.shots = { 0.1f, 0.6f, 1.2f, 2.5f, 5.0f, 15.0f };
+    sc.focus = Vec3(-0.9f, 1.8f, -0.4f);
+    sc.camDist = 6.6f; sc.camHeight = 1.0f; sc.camAng = 0.2f;
+}
+
 static void sceneTow(Scene& sc) {
     sc.world.setGround(0.0f);
     sc.world.addCapsule(Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 1.0f, 0.0f), 0.15f);
@@ -384,6 +426,7 @@ static bool viewJoints(const std::string& name, Scene& sc) {
     else if (name == "joint_door") sceneDoor(sc);
     else if (name == "joint_weld") sceneWeld(sc);
     else if (name == "joint_tow") sceneTow(sc);
+    else if (name == "joint_tied") sceneTied(sc);
     else return false;
     return true;
 }
