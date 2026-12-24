@@ -213,7 +213,7 @@ inline Vec3 point(float u,float v,bool f) {
     // The sternocleidomastoid leads into the ear, inside the same surface.
     float tendon=1.65f*bell((az-lerpf(.52f,1.64f,sst(-164,-42,y)))/.17f)*bell((y+102)/41);
     Vec3 p(x+tendon*s,y,z+tendon*c);
-    float top=sst(55,114,y), hair=sst(0,25,y-hairline(az));
+    float top=sst(55,114,y), hair=sst(0,f?44.f:25.f,y-hairline(az));
     float volume=f ? 5.f+7.5f*top : 1.5f+9.5f*top;
     float texture=1.45f*noise(p*.073f) + .61f*noise(p*.19f) + 1.72f*noise(p*.039f);
     float puff=spot(x-16,z-60,46,33)*(f ? 2.f:3.f);
@@ -262,7 +262,8 @@ inline void paint(const S& s,M& m,bool f) {
         float edge=sideY<500?165.f:sideY<900?lerpf(165.f,322.f,std::pow((sideY-500)/400,.85f)):lerpf(322.f,306.f,sst(900,1100,sideY));
         if (f) edge=sideY<640?120.f:lerpf(120.f,398.f,sst(640,1000,sideY));
         float room=std::max(70.f,sideUV(y,z1,f).x-edge), way=.5f*(R+72)*5.02f*(angle-1.95f);
-        sideX=edge+std::abs(room-fold(way,2*room));
+        // once at the back, stay in the hair there: further forward it thins to skin
+        sideX=way<room?edge+room-way:edge+fold(way-room,75);
     }
     Vec3 side=sample(lateral,sideX,sideY);
     // Match the colour of the skin on the cheek before merging the plates.
@@ -292,7 +293,7 @@ inline void paint(const S& s,M& m,bool f) {
         // The plate has its own shadow under the jaw, from the lobe of the ear to
         // the chin. The jaw here casts one itself.
         float under=y+std::max(60.f,68+.78f*(z-8));
-        belowJaw=std::max(belowJaw,sst(5,-6,under)*sst(62,44,z));
+        belowJaw=std::max(belowJaw,sst(5,-6,under)*sst(62,44,z)*sst(1.95f,1.60f,angle));
     }
     if (clipped) { skinAtNape=0; nape=0; belowJaw=0; }
     float exposed=std::max(std::max(neck,skinAtNape),std::max(nape,belowJaw));

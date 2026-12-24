@@ -65,7 +65,8 @@ inline void groom(bool f) {
         Vec3 c=h<.5f?lerp(dark,mid,h*2):lerp(mid,lite,(h-.5f)*(h-.5f)*3.f);
         c=c*(.88f+.24f*g); c=c*lerpf(.80f,1.f,sst(0,.16f,t));
         // deep in the layers little sky gets through; on top a lock is lit
-        float up=sc->lift(local(s.P,f)), deep=sst(-1.f,f?11.f:9.f,up);
+        Vec3 at=local(s.P,f); float up=sc->lift(at), deep=sst(-1.f,f?9.f:9.f,up);
+        if (f) deep=std::max(deep,sst(34,6,overHairline(at))*sst(20,45,at.y));      // nothing lies over the first hairs of the forehead
         m.c=c*lerpf(.62f,1.f,deep); m.ao=lerpf(.40f,1.f,deep); m.h=0; m.r=.70f;
     };
     Piece locks; locks.W=.70f; locks.H=.60f;
@@ -167,9 +168,12 @@ inline void groom(bool f) {
         roots(760,[&](int i,Vec3 p,float over) {
             float way=length(p-knot); if (way<34) return;
             float len=std::min(way*.95f,105+60*hf(i,6,6)), h=hf(i,7,7);
-            float layer=1.2f+(2.6f+2.f*sst(30,90,p.y)+3*sst(-20,-80,p.z))*h; layer*=lerpf(.35f,1.f,sst(0,26,over));
+            float layer=1.2f+(2.6f+2.f*sst(30,90,p.y)+3*sst(-20,-80,p.z))*h; layer*=lerpf(.12f,1.f,sst(0,40,over));
             grow(p,len,layer,(.30f+.15f*sst(40,95,p.y))*lerpf(.35f,1.f,sst(0,24,over)),.42f,70.f+25*hf(i,4,4),S1+5,flow,0,.42f,i,true); });
-        roots(lodDiv(6800,700),[&](int i,Vec3 p,float) { follow(p,(1.3f+1.1f*hf(i,2,8))*wide,.35f,2.8f,i); });
+        roots(lodDiv(6800,700),[&](int i,Vec3 p,float over) {
+            // the edge is sparse and fine, and thickens over a finger's breadth
+            float in=p.z>-10?sst(-2,17,over+5*(hf(i,3,8)-.5f)):1.f; if (hf(i,9,8)>.10f+.95f*in) return;
+            follow(p,(1.3f+1.1f*hf(i,2,8))*lerpf(.42f,1.f,in)*wide,.35f,2.8f*in,i); });
         // the knot: locks wound round each other at the back of the head
         const Vec3 bc(0,30,-104), br(52,49,36);
         for (int i=0,n=lodDiv(900,120);i<n;++i) {
@@ -185,12 +189,12 @@ inline void groom(bool f) {
         }
         // locks that came loose at the temples and the nape
         for (int i=0,n=lodDiv(150,24);i<n;++i) {
-            float sg=(i&1)?1.f:-1.f, lock=float((i/2)%4), a=hf(i,1,71), b=hf(i,2,71); bool nape=lock==3 && i%5==0; if (lock==3 && !nape) continue; std::vector<Vec3> p,o; const int st=lodDiv(18,8);
+            float sg=(i&1)?1.f:-1.f, lock=float((i/2)%4), a=hf(i,1,71), b=hf(i,2,71); bool nape=lock==3 && i%5==0; if (lock==3 && !nape) continue; std::vector<Vec3> p,o; const int st=lodDiv(30,9);
             Vec3 root=nape?Vec3(sg*(22+26*a),-34-14*b,-78):Vec3(sg*(60+3*lock),58-10*lock+6*a,40-13*lock+6*b);
             float len=nape?46+30*b:92+26*lock+22*b, ph=lock*2.1f+(sg>0?1.3f:0), amp=(nape?3.f:6.5f);
             Vec3 q0=sc->on(root,nape?0.f:3.f);
             for (int j=0;j<=st;++j) {
-                float t=float(j)/st, s=t*len; float w=2*kPi*s/(46+5*lock)+ph;
+                float t=float(j)/st, s=t*len; float w=2*kPi*s/(74+9*lock)+ph+.5f*(b-.5f);
                 Vec3 q=q0+Vec3(sg*(11*sst(0,.35f,t)+3*t),-s*.95f,nape?-6*t:-9*t);
                 q=q+Vec3(sg*std::sin(w)*amp*t,0,std::cos(w)*amp*sst(0,.4f,t));
                 q=q+Vec3((a-.5f)*5,0,(b-.5f)*5)*sst(0,.3f,t)*lerpf(1.f,.45f+1.2f*a,t);
@@ -201,12 +205,12 @@ inline void groom(bool f) {
         }
     }
     // the hairline: short fine hairs that break its edge
-    for (int i=0,n=lodDiv(420,60);i<n;++i) {
-        float az=(hf(i,21,4)-.5f)*2*(f?1.25f:.95f), y=hairline(std::abs(az))+(hf(i,19,7)-.35f)*7;
+    for (int i=0,n=lodDiv(f?1500:420,60);i<n;++i) {
+        float az=(hf(i,21,4)-.5f)*2*(f?1.25f:.95f), y=hairline(std::abs(az))+(f?(hf(i,19,7)-.22f)*17:(hf(i,19,7)-.35f)*7);
         Vec3 way=normalize(Vec3(std::sin(az)*74,y-28,std::cos(az)*92)); Vec3 p=sc->on(Scalp::centre()+way,0);
         for (int k=0;k<4;++k) { p.y+=(y-p.y); p=sc->on(p,0); }
-        auto fl=[&](const Vec3& q){ return f?Vec3((q.x>7?1.f:-1.f)*.8f,.25f,-.55f):Vec3(.5f,.95f,.05f)+Vec3(hf(i,3,3)-.5f,0,hf(i,4,3)-.5f); };
-        grow(p,(f?22.f:15.f)*(.6f+.8f*hf(i,6,3)),1.5f+3*hf(i,7,3),.5f,.35f,30,std::min(S1,6),fl,(1.0f+.8f*hf(i,8,3))*wide,.6f,i+31);
+        auto fl=[&](const Vec3& q){ return f?Vec3((q.x>7?1.f:-1.f)*.42f,.80f,-.65f)+Vec3(hf(i,3,3)-.5f,0,0)*.5f:Vec3(.5f,.95f,.05f)+Vec3(hf(i,3,3)-.5f,0,hf(i,4,3)-.5f); };
+        grow(p,(f?34.f:15.f)*(.6f+.8f*hf(i,6,3)),(f?.8f:1.5f)+(f?2.4f:3.f)*hf(i,7,3),f?.12f:.5f,.35f,f?55.f:30.f,std::min(S1,6),fl,(f?.55f+.5f*hf(i,8,3):1.0f+.8f*hf(i,8,3))*wide,.6f,i+31);
     }
     // Drawn from both sides (GpuMesh::twoSided): a card's normal is the head's.
     finalizePiece(locks);

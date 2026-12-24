@@ -356,7 +356,7 @@ float4 PSMain(VSOut i) : SV_Target
         float jitter = (strandId - .5)*.16;
         float open = sh*smoothstep(-.35,.55,NoL)*lerp(.6,1.0,ao);
         c += gLightColor.rgb*(kajiya(T,L,V,90.0,N*(.07+jitter))*.030 + baseColor*kajiya(T,L,V,16.0,N*(-.10+jitter))*.30)*open;
-        c += gSky.rgb*(baseColor*.30 + .012)*kajiya(T,float3(0,1,0),V,10.0,N*jitter)*ao;
+        c += gSky.rgb*(baseColor*.30 + .004)*kajiya(T,float3(0,1,0),V,10.0,N*jitter)*ao;
         c += baseColor*gLightColor.rgb*sh*pow(saturate(dot(V,-L)),4.0)*.55;   // sun through the edge of the hair
     }
     else if (raw == SLICE_UNIQUE_CLOTH)
