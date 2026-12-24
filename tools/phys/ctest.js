@@ -7,11 +7,12 @@
 //  The cl line is not copied from the header verbatim: the sources, defines and
 //  link libraries are picked out of it and recompiled with /MP into
 //  <dir>\tobj\<name>\, so two tests (or two sessions) never share object files.
-//  The MSVC environment is captured once from vcvars64.bat and cached in
-//  <dir>\msvc_env.json, which makes a rebuild cost the compile and nothing else.
+//  The MSVC environment is captured once from vcvars64.bat and cached in the
+//  temp folder, which makes a build cost the compile and nothing else.
 // =============================================================================
 'use strict';
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execSync, spawnSync } = require('child_process');
 
@@ -36,16 +37,31 @@ const VCVARS = 'C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools
 const outDir = path.join(root, dir);
 fs.mkdirSync(path.join(outDir, 'tobj', name), { recursive: true });
 
+// vcvars64.bat takes half a minute on a busy machine, and every new build
+// directory used to pay it: one cache for all of them, a day old at most, with
+// only the variables the script itself sets.
 function msvcEnv() {
-    const cache = path.join(outDir, 'msvc_env.json');
-    if (fs.existsSync(cache)) return JSON.parse(fs.readFileSync(cache, 'utf8'));
-    const txt = execSync(`cmd /s /c ""${VCVARS}" >nul 2>&1 && set"`, { encoding: 'utf8' });
-    const env = {};
-    for (const line of txt.split(/\r?\n/)) {
-        const k = line.indexOf('=');
-        if (k > 0) env[line.slice(0, k)] = line.slice(k + 1);
+    const cache = path.join(os.tmpdir(), 'person_msvc_env.json');
+    let set = null;
+    try {
+        if (Date.now() - fs.statSync(cache).mtimeMs < 864e5) set = JSON.parse(fs.readFileSync(cache, 'utf8'));
+    } catch (e) { /* none yet */ }
+    if (!set) {
+        const txt = execSync(`cmd /s /c ""${VCVARS}" >nul 2>&1 && set"`, { encoding: 'utf8' });
+        set = {};
+        for (const line of txt.split(/\r?\n/)) {
+            const k = line.indexOf('=');
+            if (k > 0 && process.env[line.slice(0, k)] !== line.slice(k + 1)) set[line.slice(0, k)] = line.slice(k + 1);
+        }
+        const tmp = cache + '.' + process.pid;
+        fs.writeFileSync(tmp, JSON.stringify(set));
+        fs.renameSync(tmp, cache);
     }
-    fs.writeFileSync(cache, JSON.stringify(env));
+    const env = { ...process.env };
+    for (const k of Object.keys(set)) {
+        for (const o of Object.keys(env)) if (o !== k && o.toLowerCase() === k.toLowerCase()) delete env[o];
+        env[k] = set[k];
+    }
     return env;
 }
 

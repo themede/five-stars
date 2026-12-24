@@ -629,6 +629,10 @@ static void sceneCorner(Scene& sc) {
 #include "view/parts.inl"
 #include "view/contact.inl"
 #include "view/running.inl"
+#include "view/solid.inl"
+#include "view/joints.inl"
+#include "view/props.inl"
+#include "view/breaks.inl"
 
 static bool makeScene(const std::string& name, Scene& sc) {
     sc.name = name;
@@ -652,7 +656,8 @@ static bool makeScene(const std::string& name, Scene& sc) {
     }
     else if (name == "crash30top") { sceneCrash(sc, 30.0f); sc.skin = false; sc.camHeight = 3.2f; sc.camDist = 1.6f; sc.camAng = 0.5f * PI; }
     else if (viewKit(name, sc) || viewLattice(name, sc) || viewParts(name, sc) || viewContact(name, sc) ||
-             viewRunning(name, sc)) {}
+             viewRunning(name, sc) || viewSolid(name, sc) || viewJoints(name, sc) || viewProps(name, sc) ||
+             viewBreaks(name, sc)) {}
     else return false;
     sc.duration = sc.shots.empty() ? 1.0f : sc.shots.back();
     return true;
