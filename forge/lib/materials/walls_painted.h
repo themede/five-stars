@@ -147,7 +147,7 @@ struct PaintedBrick : Brickwork {
         const At a = locate(u,v); const float share = hue(a.row, a.col);        // spread, so bald bricks do not gather
         float fu = u, fv = v; flake(fu, fv, 330, seed+60, .85f);
         const float damp = fbm2(fu,fv, 6,8,3,seed+61), local = fbm2(fu,fv, 30,42,3,b.id+62), bits = fbm2(fu,fv, 150,150,2,seed+63);
-        return .10f*damp + .55f*local + .26f*bits + .30f*(share-.62f) + .105f*sst(.010f,.0005f,b.m[2]) - .055f*(1-b.m[0]) - .185f;
+        return .08f*damp + .46f*local + .28f*bits + .18f*(share-.52f) + .105f*sst(.010f,.0005f,b.m[2]) - .055f*(1-b.m[0]) - .165f;
     }
     void shape(float u, float v, kit::Body& b) const {
         Brickwork::shape(u, v, b);
