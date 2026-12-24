@@ -11,11 +11,7 @@ file(GLOB_RECURSE PERSON_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
 
-# City art of 2026-12-01, merged from wip/city-sessions. It was written against the
-# Direct3D 11 renderer and an older City/Roads, so it does not compile yet: port a
-# module to src/gpu/Gfx.h, then take it off this list. The edits that branch made to
-# files that already existed were not taken; see them with
-#   git diff f988aac...wip/city-sessions
+# Superseded and not ported from wip/city-sessions: docs/city/art.md says why.
 list(FILTER PERSON_SOURCES EXCLUDE REGEX
     "src/game/(CarBodyModel|PeopleFormat)\\.(cpp|h)$")
 
