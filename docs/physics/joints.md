@@ -199,12 +199,11 @@ rs.clearJointEvents();
 `bodyGone`, `solveContacts` (строка `if (c.held)`), `endGroup` (`pieceRests` и
 `jointsBusy`). `Rigid.h`: признак `RigidBody::ropePiece`, его ставит `makeRope`.
 
-### При слиянии с `RigidBody::owed` (body-core)
+### `RigidBody::owed` (body-core)
 
-`jointPose` получит добавку от body-core. Но у меня точка сустава считается ещё в
-нескольких местах, и там её тоже надо учесть: `prepareAxis` (`Distance`,
-`Pulley`), `holds`, `sweepChain`, `gapOf` в `Constraint.cpp`. После слияния прогнать
-`phys_joints` и `phys_joints_rope`: у них есть части за 1 км.
+Учтён везде, где считается точка сустава: `jointPose`, `prepareAxis` (`Distance`,
+`Pulley`), `holds`, `sweepChain`; `gapOf` берёт его из `gapNow`. Новое место, где вычитаются
+два `x`, должно прибавить и разницу `owed`.
 
 ### Верёвка к мягкой решётке машины (предложение, кода нет, не проверено)
 

@@ -140,7 +140,7 @@ float rigidVolume(const RigidBody& b);
 // The convex shapes a body is made of, one at a time, about the point
 // `origin` (world): what queries and drawing go through.
 int  rigidShapeCount(const RigidBody& b);
-void rigidShapeAt(const RigidBody& b, int i, const Vec3& origin, ConvexShape& out);
+void rigidShapeAt(const RigidBody& b, int i, const Vec3& origin, ConvexShape& out, const Vec3& more = Vec3());    // more: added to where it is, for what x is too coarse to hold (owed)
 uint8_t rigidShapeMaterial(const RigidBody& b, int i);
 int  rigidShapePiece(const RigidBody& b, int i);
 // The farthest point from the centre of mass, and half the smallest width.
@@ -347,8 +347,8 @@ struct RigidContact {
 // A contact's separation as its bodies stand now, negative when they overlap.
 // The one way to ask: the solver and the ropes must see the same gap.
 inline float gapNow(const RigidBody& a, const RigidBody* b, const RigidContact& c) {
-    float s = c.gap0 + dot(c.n, (a.x - a.foundX) + rotate(a.q, c.ga));
-    if (b) s -= dot(c.n, (b->x - b->foundX) + rotate(b->q, c.gb));
+    float s = c.gap0 + dot(c.n, (a.x - a.foundX) + a.owed + rotate(a.q, c.ga));
+    if (b) s -= dot(c.n, (b->x - b->foundX) + b->owed + rotate(b->q, c.gb));
     return s;
 }
 
