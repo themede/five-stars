@@ -40,8 +40,13 @@ endif()
 target_include_directories(person PRIVATE "${PM_VULKAN_SDK}/Include")
 
 # Fallback shader location, so the exe also runs straight out of the build dir.
+# Not in a packaged build: it must run from what lies beside it, and carry no
+# path of the machine it was built on.
+option(PM_PACKAGE "Build for the launcher's archive" OFF)
+if(NOT PM_PACKAGE)
+    target_compile_definitions(person PRIVATE PM_SHADER_DIR=L\"${CMAKE_CURRENT_SOURCE_DIR}/shaders/\")
+endif()
 target_compile_definitions(person PRIVATE
-    PM_SHADER_DIR=L\"${CMAKE_CURRENT_SOURCE_DIR}/shaders/\"
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 
 if(MSVC)
@@ -97,4 +102,6 @@ foreach(line ${PM_SPIRV_LINES})
 endforeach()
 add_custom_target(person_spirv ALL DEPENDS ${PM_SPIRV_OUT})
 add_dependencies(person person_spirv)
-target_compile_definitions(person PRIVATE PM_SPIRV_DIR=L\"${PM_SPV}/\")
+if(NOT PM_PACKAGE)
+    target_compile_definitions(person PRIVATE PM_SPIRV_DIR=L\"${PM_SPV}/\")
+endif()

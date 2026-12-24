@@ -19,6 +19,7 @@
 // =============================================================================
 #pragma once
 #include "../render/DevUI.h"
+#include "../render/PostFX.h"
 
 namespace pm {
 
@@ -87,15 +88,17 @@ struct DevBindings {
     bool reloadShaders  = false;     // F5
     bool repairWorld    = false;     // G
     bool nextCar        = false;     // V
+    bool closePanel     = false;     // the cross in the header, the same as `
 };
 
 class DevPanel {
 public:
+    static constexpr int kPageCount = 5;
     void toggle() { m_visible = !m_visible; }
     void setVisible(bool v) { m_visible = v; }
     bool visible() const { return m_visible; }
     // Which page is up. Only so `-dev <n>` can put a screenshot run on one.
-    void setTab(int t) { m_tab = (t < 0 || t > 4) ? 0 : t; }
+    void setTab(int t) { m_tab = (t < 0 || t >= kPageCount) ? 0 : t; }
 
     // Lays the whole panel out and applies everything the user did to it.
     // Called every frame, open or not: the frame time graph has to have been
@@ -103,6 +106,9 @@ public:
     void build(DevUI& ui, DevBindings& b);
 
 private:
+    struct Look { PostSettings post; bool ao = true; bool pointShadows = true; };
+    static Look readLook(Renderer& g);
+
     void pageWeather(DevUI& ui, DevBindings& b);
     void pageTime(DevUI& ui, DevBindings& b);
     void pageWorld(DevUI& ui, DevBindings& b);
@@ -114,6 +120,9 @@ private:
     // Where it was dragged to. Negative means "not placed yet": the first
     // frame puts it in the corner, in units of the font, whatever the DPI.
     float m_x = -1.0f, m_y = -1.0f;
+    float m_scroll[kPageCount] = {};     // each page keeps its own place
+    Look  m_look;                        // the picture this run started with
+    bool  m_haveLook = false;
 
     // A couple of seconds of frame times, so a hitch is still on screen by the
     // time anyone looks up at it.

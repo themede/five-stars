@@ -15,7 +15,9 @@ namespace pm {
 
 class Window {
 public:
-    bool create(const wchar_t* title, int width, int height);
+    // `borderless` covers the whole monitor and ignores the size: what a player
+    // means by full screen, without taking the display mode away from Windows.
+    bool create(const wchar_t* title, int width, int height, bool borderless = false);
     void destroy();
 
     // Pumps messages. Returns false when the app should quit.

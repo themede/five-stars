@@ -104,6 +104,8 @@
 //                -host [port]  -join host[:port]  -lan  -name <nick>
 //                -shot <seconds> (save one frame that far in, then quit)
 //                -ultra (1920 x 1080, full effects, 4x MSAA where supported)
+//                -res <w>x<h>  -fullscreen (borderless, the whole monitor)
+//                -quality low|medium|high|ultra  -volume <0..100>  -novsync
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -man (default) -woman -select -portrait
@@ -130,6 +132,7 @@
 #include "core/Window.h"
 #include "core/Math.h"
 #include "render/Renderer.h"
+#include "render/Quality.h"
 #include "render/DevUI.h"
 #include "game/DevPanel.h"
 #include "game/Hud.h"
@@ -385,17 +388,30 @@ static void drawLocomotionDebug(Renderer& r, const Locomotion& loco, const Chara
     }
 }
 
-static bool hasFlag(const wchar_t* flag) {
+// Where `flag` stands on the command line, or null. A whole word, and never
+// inside the path of the program itself: the game is installed wherever the
+// player likes, and a folder called "my-car" must not start it at the wheel.
+static const wchar_t* findFlag(const wchar_t* flag) {
     const wchar_t* cl = GetCommandLineW();
-    return cl && wcsstr(cl, flag) != nullptr;
+    if (!cl) return nullptr;
+    if (*cl == L'"') { ++cl; while (*cl && *cl != L'"') ++cl; if (*cl) ++cl; }
+    else             { while (*cl && *cl != L' ' && *cl != L'\t') ++cl; }
+    const size_t n = wcslen(flag);
+    for (const wchar_t* at = wcsstr(cl, flag); at; at = wcsstr(at + 1, flag)) {
+        const bool starts = at == cl || at[-1] == L' ' || at[-1] == L'\t' || at[-1] == L'"';
+        const wchar_t e = at[n];
+        if (starts && (e == 0 || e == L' ' || e == L'\t' || e == L'"')) return at;
+    }
+    return nullptr;
 }
+
+static bool hasFlag(const wchar_t* flag) { return findFlag(flag) != nullptr; }
 
 // `-shot 3.5` - save the frame at that many seconds in and quit. The picture
 // comes off the swap chain, so it is the frame the renderer produced whatever
 // is on top of the window, which is what makes it usable from a script.
 static float flagValue(const wchar_t* flag, float fallback) {
-    const wchar_t* cl = GetCommandLineW();
-    const wchar_t* at = cl ? wcsstr(cl, flag) : nullptr;
+    const wchar_t* at = findFlag(flag);
     if (!at) return fallback;
     at += wcslen(flag);
     while (*at == L' ') ++at;
@@ -407,8 +423,7 @@ static float flagValue(const wchar_t* flag, float fallback) {
 // `-join 192.168.1.5:27015` and `-name Anton`. A flag with no argument
 // still returns true so `-lan` and `-host` share the same reader.
 static bool flagText(const wchar_t* flag, wchar_t* out, int cap) {
-    const wchar_t* cl = GetCommandLineW();
-    const wchar_t* at = cl ? wcsstr(cl, flag) : nullptr;
+    const wchar_t* at = findFlag(flag);
     if (!at) return false;
     at += wcslen(flag);
     while (*at == L' ') ++at;
@@ -490,8 +505,7 @@ static void trackFireWindow(FireField& f, const Ground& g, const Vec3& center) {
 // path with spaces has to be given without them - which is the usual price of
 // parsing a command line by hand.
 static std::string flagText(const wchar_t* flag) {
-    const wchar_t* cl = GetCommandLineW();
-    const wchar_t* at = cl ? wcsstr(cl, flag) : nullptr;
+    const wchar_t* at = findFlag(flag);
     if (!at) return std::string();
     at += wcslen(flag);
     while (*at == L' ') ++at;
@@ -659,7 +673,17 @@ static void drawResidentChoice(DevUI& ui, float screenW, float screenH, bool wom
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Window win;
     const bool ultra = hasFlag(L"-ultra");
-    if (!win.create(L"person - procedural locomotion (Vulkan)", ultra ? 1920 : 1440, ultra ? 1080 : 810)) {
+    int winW = ultra ? 1920 : 1440, winH = ultra ? 1080 : 810;
+    // `-res 1920x1080`, from the launcher. Anything unreadable or absurd keeps
+    // the default: a bad settings file must not cost the player the window.
+    wchar_t res[32] = {};
+    if (flagText(L"-res", res, 32)) {
+        int rw = 0, rh = 0;
+        if (swscanf_s(res, L"%dx%d", &rw, &rh) == 2 && rw >= 640 && rh >= 360 && rw <= 16384 && rh <= 16384) {
+            winW = rw; winH = rh;
+        }
+    }
+    if (!win.create(L"person - procedural locomotion (Vulkan)", winW, winH, hasFlag(L"-fullscreen"))) {
         MessageBoxW(nullptr, L"Failed to create the window", L"person", MB_ICONERROR);
         return 1;
     }
@@ -1379,6 +1403,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     AudioMix earMix;
+    // `-volume 0..100`, where 100 is the level the game is mixed at.
+    if (hasFlag(L"-volume"))
+        earMix.setMaster(earMix.master() * saturate(flagValue(L"-volume", 100.0f) / 100.0f));
     AudioOut earOut;
     earOut.init();
     int carKind = (int)CarKind::Sports;
@@ -2061,6 +2088,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (const std::string h = flagText(L"-hour"); !h.empty())
         timeOfDay = clampf((float)std::atof(h.c_str()), 0.0f, 23.99f);
     if (viewHour >= 0.0f) timeOfDay = viewHour;
+    // The preset first, so that a single switch can still be taken off it.
+    wchar_t quality[16] = {};
+    if (flagText(L"-quality", quality, 16)) applyQuality(gfx, qualityFromName(quality));
     if (hasFlag(L"-nodof")) gfx.post().dof = false;
     // Keep the next block in focus during play. Leave close-up modes alone.
     if (!villageDemo && !showPortrait && !faceCam && !inspect) {
@@ -5222,6 +5252,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             uin.mouseY       = win.mouseY();
             uin.mouseDown    = win.keyDown(VK_LBUTTON);
             uin.mouseClicked = win.keyPressed(VK_LBUTTON);
+            uin.dt           = dt;
             if (devpanel.visible()) {
                 uin.wheel       = win.wheel();
                 uin.navUp       = win.keyPressed(VK_UP);
@@ -5392,6 +5423,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 devBind.trafficWrecks  = traffic.wrecks();
             }
             devpanel.build(devui, devBind);
+            if (devBind.closePanel) { devBind.closePanel = false; showDevPanel(false); }
             if (showMinimap && !selecting) {
                 const Vec3 mapPos = (carplay.driving() || carplay.entryActive())
                     ? carplay.car().position() : cs.pos;

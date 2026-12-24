@@ -88,7 +88,17 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-bool Window::create(const wchar_t* title, int width, int height) {
+bool Window::create(const wchar_t* title, int width, int height, bool borderless) {
+    int left = CW_USEDEFAULT, top = CW_USEDEFAULT;
+    if (borderless) {
+        MONITORINFO mi = {};
+        mi.cbSize = sizeof(mi);
+        const POINT origin = { 0, 0 };
+        if (GetMonitorInfoW(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), &mi)) {
+            left = mi.rcMonitor.left;  width  = mi.rcMonitor.right - mi.rcMonitor.left;
+            top  = mi.rcMonitor.top;   height = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        } else borderless = false;
+    }
     m_width = width; m_height = height;
 
     WNDCLASSEXW wc = {};
@@ -101,10 +111,11 @@ bool Window::create(const wchar_t* title, int width, int height) {
     if (!RegisterClassExW(&wc)) return false;
 
     RECT r = { 0, 0, width, height };
-    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    const DWORD style = borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+    AdjustWindowRect(&r, style, FALSE);
 
-    m_hwnd = CreateWindowExW(0, kClassName, title, WS_OVERLAPPEDWINDOW,
-                             CW_USEDEFAULT, CW_USEDEFAULT,
+    m_hwnd = CreateWindowExW(0, kClassName, title, style,
+                             left, top,
                              r.right - r.left, r.bottom - r.top,
                              nullptr, nullptr, wc.hInstance, this);
     if (!m_hwnd) return false;
