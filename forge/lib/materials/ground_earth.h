@@ -75,7 +75,9 @@ inline void earth(Swatch& sw, int seed, const Earth& e) {
 }
 
 inline void soilTile(Swatch& sw, int seed) {
-    earth(sw, seed, Earth());
+    Earth e;                                     // trodden and dry, a shade paler than under leaves or grass
+    e.dark = Vec3(.436f, .386f, .325f); e.pale = Vec3(.668f, .610f, .525f);
+    earth(sw, seed, e);
     even(sw, .26f, .9f, .9f);
 }
 
