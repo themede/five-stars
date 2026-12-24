@@ -3138,8 +3138,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 fists.reset();
             } else if (onFoot && placeHere) {
                 if (placeHere->use == NyUse::Shop) {
-                    const bool museum = std::strcmp(placeHere->name, "The museum shop") == 0;
-                    shopMenu.open(shopAt(museum ? ShopKind::Books : (ShopKind)placeHere->id, placeHere->name));
+                    shopMenu.open(shopAt((ShopKind)placeHere->id, placeHere->name));
                     takeMouse(true);
                 } else if (placeHere->use == NyUse::Work) {
                     board.open();

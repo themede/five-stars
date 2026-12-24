@@ -7,6 +7,7 @@
 //      garth, 186 parish house, 222
 #include "NyLandmarksB.h"
 #include "NyLandmarksBKit.h"
+#include "NyLandmarksBPlan.h"
 #include <algorithm>
 #include <cmath>
 
@@ -19,10 +20,7 @@ const Vec3 kUp(0, 1, 0);
 const Vec3 kMarble(.62f, .59f, .53f), kMarbleDim(.52f, .49f, .44f), kSlate(.13f, .15f, .155f);
 const Vec3 kStain[6] = { { .030f, .050f, .150f }, { .140f, .022f, .020f }, { .030f, .095f, .110f }, { .150f, .098f, .025f }, { .045f, .100f, .035f }, { .090f, .030f, .110f } };
 
-constexpr float kFloor = 1.05f;                     // seven steps up
-constexpr float kFrontA = 12.0f, kTowerA1 = 23.0f, kTransA0 = 93.0f, kTransA1 = 109.0f, kApseA = 130.0f;
-constexpr float kNaveW = 8.5f, kAisleW = 15.5f, kTransW = 24.0f, kTowerW = 14.0f;
-constexpr float kAisleTop = 15.2f, kNaveFoot = 19.0f, kNaveTop = 31.0f, kRidge = 42.0f;
+using namespace church;
 constexpr float kSpireFoot = 59.5f, kSpireTop = 99.0f;
 
 struct Church {
@@ -80,21 +78,18 @@ struct Church {
             }
         }
         const float back = -deep * (float)orders;
-        // Tympanum over the doors, carved; the doors in two bronze leaves.
+        // Tympanum over the doors, carved.
         const Open over{ u, spring - 0.01f, spring, w, 1.0f };
         infill(stone, f, over, back, kMarbleDim, 6);
         slab(m, f, u - w, u + w, spring - 0.45f, spring, back, back + 0.2f, kMarble);
         const float big = 0.75f * w;
         figure(m, f.at(u, spring + 0.02f, back + 0.1f), f.n, big, kMarble, Pose::Blessing, 0);
         for (float q : { -1.0f, 1.0f }) figure(m, f.at(u + q * 0.45f * w, spring + 0.02f, back + 0.08f), f.n + f.u * (-0.6f * q), 0.62f * big, kMarble, Pose::Still, 0);
-        panel(metal, f, u - w, u + w, kFloor, spring - 0.45f, back, kBronze * 1.3f);
-        for (int i = 0; i < 2; ++i)
-            for (int k = 0; k < 5; ++k) {
-                const float mid = u + (i ? 0.5f : -0.5f) * w, y = kFloor + 0.35f + (spring - 0.6f - kFloor) * (float)k / 5.0f;
-                slab(s.midAt(f.at(u, 0), NySkin::Metal), f, mid - 0.38f * w, mid + 0.38f * w, y, y + (spring - 0.6f - kFloor) / 5.0f - 0.16f, back, back + 0.06f, kBronze);
-                ring(s.midAt(f.at(u, 0), NySkin::Metal), f, mid, y + 0.5f * ((spring - 0.6f - kFloor) / 5.0f - 0.16f), 0.13f * w, 0.18f * w, back + 0.05f, back + 0.10f, kVerdigris, 8);
-            }
-        slab(m, f, u - 0.05f, u + 0.05f, kFloor, spring - 0.45f, back, back + 0.12f, kIron);
+        // The doors stand open, folded back against the wall inside: only the frame is here.
+        const float in = back - kPortalWall, head = spring - 0.45f;
+        for (float q : { -1.0f, 1.0f }) facing(stone, f.u * -q, f.at(u + q * w, kFloor, back), f.at(u + q * w, head, back), f.at(u + q * w, head, in), f.at(u + q * w, kFloor, in), kMarbleDim);
+        facing(stone, -kUp, f.at(u - w, head, back), f.at(u + w, head, back), f.at(u + w, head, in), f.at(u - w, head, in), kMarbleDim);
+        facing(stone, kUp, f.at(u - w, kFloor + .012f, back + .3f), f.at(u + w, kFloor + .012f, back + .3f), f.at(u + w, kFloor + .012f, in), f.at(u - w, kFloor + .012f, in), kMarbleDim * .8f);
         if (gableTop > 0) {                          // the steep hood in front of the arch
             const float hw = w + all + 0.35f;
             raking(stone, f, u - hw, u + hw, spring + 0.8f, gableTop, 0.5f, 0, 0.5f, kMarble);
@@ -138,7 +133,7 @@ struct Church {
         for (float q : { -1.0f, 1.0f }) if (q * dot(inner.u, kWest) > 0) panel(stone, inner, q > 0 ? half[0] - 1.1f : -half[0], q > 0 ? half[0] : 1.1f - half[0], 0, 18.0f, 0, kMarble);
         for (int d = 0; d < 4; ++d)
             for (int st = 0; st < 3; ++st) {
-                if (st == 0 && d > 1) { if (d == 2) panel(stone, Face(c + kEast * half[0], kEast), -half[0], half[0], 0, 18.0f, 0, kMarble); continue; }
+                if (st == 0 && d > 1) { if (d == 2) eastOfTower(Face(c + kEast * half[0], kEast), side, half[0]); continue; }
                 const float h = half[st], y0 = foot[st], y1 = foot[st + 1];
                 const Face f(c + dirs[d] * h, dirs[d]);
                 if (st == 0 && d == 0) {
@@ -204,7 +199,34 @@ struct Church {
         const Vec3 tip = foot8 + kUp * (kSpireTop - kSpireFoot - 0.9f);
         lathe(stone, tip, { { .12f, 0 }, { .5f, .35f }, { .5f, .55f }, { .12f, .9f }, { .3f, 1.2f }, { 0, 1.5f } }, kMarble, 8);
         stoneCross(metal, tip + kUp * 1.2f, kNorth, 2.6f, Vec3(.50f, .36f, .10f));
-        s.solid(kFrontA - 0.6f, kTowerA1, side * kTowerW - 6.0f, side * kTowerW + 6.0f, 0, 58.0f);
+        towerSolids(side);
+    }
+
+    // What shows of a tower's back: the corner past the aisle, and over the aisle's roof.
+    void eastOfTower(const Face& f, float side, float h) {
+        const float in = side * (kAisleW - kTowerW);
+        panel(stone, f, std::min(in, side * h), std::max(in, side * h), 0, 18.0f, 0, kMarble);
+        tri(stone, f.n, f.at(in, 14.9f), f.at(in, 18.0f), f.at(in - side * 4.5f, 18.0f), kMarble);
+    }
+
+    // The foot of a tower is a room: four walls with a door in three of them, and
+    // another floor at the height of the triforium. Above that it is solid.
+    void towerSolids(float side) {
+        auto box3 = [&](float a0, float a1, float w0, float w1, float y0, float y1) { s.solid(a0, a1, std::min(side * w0, side * w1), std::max(side * w0, side * w1), y0, y1); };
+        const float d0 = kTowerW - 1.45f, d1 = kTowerW + 1.45f, top = 58.0f, f0 = kFrontA - .6f;
+        box3(f0, kInTowerA0, 8.0f, d0, 0, 18);
+        box3(f0, kInTowerA0, d1, 20.0f, 0, 18);
+        box3(f0, kInTowerA0, d0, d1, 4.45f, 18);
+        box3(kInTowerA0, kTowerA1, kInTowerW1, 20.0f, 0, 18);
+        box3(kInTowerA1, kTowerA1, 13.2f, kInTowerW1, 0, 18);              // east: into the aisle, and up on the triforium
+        box3(kInTowerA1, kTowerA1, 10.8f, 13.2f, 4.6f, 18);
+        box3(kInTowerA1, kTowerA1, kInNave, 10.8f, 0, kLoft);
+        box3(kInTowerA1, kTowerA1, 9.6f, 10.8f, 16.2f, 18);
+        box3(kInTowerA1, kTowerA1, kInNave, 9.6f, kLoft, 18);
+        box3(kInTowerA0, kInTowerA1, kInNave, kInTowerW0, 0, kLoft);       // towards the nave, with a door to the loft
+        box3(kInTowerA0, 20.85f, kInNave, kInTowerW0, kLoft, 18);
+        box3(20.85f, 22.05f, kInNave, kInTowerW0, 16.2f, 18);
+        box3(f0, kTowerA1, 8.0f, 20.0f, 18, top);
     }
 
     void rose(const Face& f, float y, float r) {
@@ -360,7 +382,10 @@ struct Church {
             // The sides of the arm, from the aisle out.
             const Face g(s.at(mid + (side > 0 ? -q : q) * h, side * 0.5f * (kTransW + kNaveW)), side > 0 ? (q < 0 ? kEast : kWest) : (q < 0 ? kWest : kEast));
             const float w = 0.5f * (kTransW - kNaveW);
-            bay(g, -w, w, 0, kNaveTop, Open{ (dot(g.u, dir) > 0 ? 1.0f : -1.0f) * 3.9f, 15.5f, 23.0f, 1.8f, 1.0f }, 3);
+            const float o = dot(g.u, dir) > 0 ? 1.0f : -1.0f, cut = o * (kAisleW - .5f * (kTransW + kNaveW));
+            bay(g, std::min(cut, o * w), std::max(cut, o * w), 0, kNaveTop, Open{ o * 3.9f, 15.5f, 23.0f, 1.8f, 1.0f }, 3);
+            // Below the aisle's roof this wall is inside the church, and open.
+            facing(stone, g.n, g.at(cut, 14.9f), g.at(cut, kNaveTop), g.at(-o * w, kNaveTop), g.at(-o * w, kNaveFoot + .7f), kMarble);
             sweep(stone, { g.at(-w, 0), g.at(w, 0) }, false, kNaveTop - 0.5f, { { 0, 0 }, { .4f, .35f }, { .4f, .65f }, { .15f, .8f }, { .15f, 1.9f }, { .3f, 1.95f }, { .3f, 2.15f }, { -.3f, 2.15f }, { -.3f, .6f } }, kMarble);
         }
         for (float q : { -1.0f, 1.0f }) {
@@ -371,7 +396,14 @@ struct Church {
         slab(stone, f, -4.2f, 4.2f, 0, kFloor, -1.6f, 0.9f, kMarbleDim);
         s.solid(f, -4.2f, 4.2f, 0, kFloor, 0, 0.9f);
         for (float q : { -1.0f, 1.0f }) s.wallLantern(f, q * 4.6f, 4.6f, 0.05f, 1.1f);
-        s.solid(kTransA0, kTransA1, side > 0 ? kAisleW : -kTransW, side > 0 ? kTransW : -kAisleW, 0, kNaveTop);
+        auto box3 = [&](float a0, float a1, float w0, float w1, float y0, float y1) { s.solid(a0, a1, std::min(side * w0, side * w1), std::max(side * w0, side * w1), y0, y1); };
+        box3(kTransA0, kTransA1, kAisleW, kTransW, 0, kFloor);
+        box3(kTransA0, kInTransA0, kInAisle, kTransW, kFloor, kNaveTop);
+        box3(kInTransA1, kTransA1, kInAisle, kTransW, kFloor, kNaveTop);
+        box3(kInTransA0, mid - 1.7f, kInTrans, kTransW, kFloor, kNaveTop);
+        box3(mid + 1.7f, kInTransA1, kInTrans, kTransW, kFloor, kNaveTop);
+        box3(mid - 1.7f, mid + 1.7f, kInTrans, kTransW, 4.95f, kNaveTop);
+        box3(kTransA0, kTransA1, kInNave, kTransW, kNaveTop, kNaveTop + 6);
         for (float q : { -1.0f, 1.0f }) s.solid(f, q * (h - 0.8f) - 0.8f, q * (h - 0.8f) + 0.8f, 0, 12.0f, 0, 1.7f);
     }
 
@@ -420,11 +452,45 @@ struct Church {
         spire(metal, x + kUp * 8.0f, 1.55f, 17.0f, 8, kSlate * 1.3f, 7);
         stoneCross(metal, x + kUp * 24.6f, kNorth, 1.9f, Vec3(.50f, .36f, .10f));
 
-        s.solid(kTowerA1, kApseA, -kAisleW, kAisleW, 0, kNaveFoot);
-        s.solid(kFrontA + 0.9f, kApseA + 4.0f, -kNaveW, kNaveW, 0, kNaveTop + 6.0f);
-        for (int i = 0; i < 4; ++i) {                    // the round end in slices
-            const float d1 = kAisleW * 0.95f * (float)(i + 1) / 4.0f, w = std::sqrt(std::max(kAisleW * kAisleW - d1 * d1, 0.0f));
-            s.solid(kApseA + kAisleW * 0.95f * (float)i / 4.0f, kApseA + d1, -std::max(w, 4.8f), std::max(w, 4.8f), 0, kNaveFoot);
+        churchSolids();
+        s.backing(kFrontA + 2.9f, 144.1f, -14.4f, 14.4f, kFloor - .05f, 14.0f, { kWest });
+        s.backing(kInTransA0, kInTransA1, -kInTrans, kInTrans, kFloor - .06f, 12.0f);
+    }
+
+    // The floor, the outer walls, what is over the aisles and the vault. Piers and
+    // furniture belong to the rooms.
+    void churchSolids() {
+        const float end = kApseA + 14.0f;
+        s.solid(kFrontA + 1.0f, kApseA, -kAisleW, kAisleW, 0, kFloor);
+        // West wall either side of the great door, and over it.
+        for (float q : { -1.0f, 1.0f }) s.solid(kFrontA + .9f, kInFront, std::min(q * 2.3f, q * kNaveW), std::max(q * 2.3f, q * kNaveW), kFloor, kNaveTop);
+        s.solid(kFrontA + .9f, kInFront, -2.3f, 2.3f, 5.75f, kNaveTop);
+        for (float q : { -1.0f, 1.0f }) {
+            auto box3 = [&](float a0, float a1, float w0, float w1, float y0, float y1) { s.solid(a0, a1, std::min(q * w0, q * w1), std::max(q * w0, q * w1), y0, y1); };
+            for (const P2& run : { P2{ kTowerA1, kTransA0 }, P2{ kTransA1, kApseA } }) {
+                box3(run.x, run.y, kInAisle, kAisleW, kFloor, kAisleTop);
+                box3(run.x, run.y, kInNave, kAisleW, 13.3f, kLoft);         // the triforium's floor
+                box3(run.x, run.y, 11.7f, kAisleW, kLoft, kNaveFoot);
+                box3(run.x, run.y, kInNave, kNaveW, 18.2f, kNaveTop);       // clerestory
+            }
+            box3(kFrontA + .9f, kTowerA1, kInNave, kNaveW, 18, kNaveTop);
+        }
+        s.solid(kFrontA + .9f, kApseA + 4.0f, -kNaveW, kNaveW, kNaveTop, kNaveTop + 6.0f);
+        // The round end: its wall in steps, the floor and the clerestory in slices.
+        for (int i = 0; i < 4; ++i) {
+            const float a0 = lerpf(kApseA, end, (float)i / 4.0f), a1 = lerpf(kApseA, end, (float)(i + 1) / 4.0f), d = a1 - kApseA;
+            const float w = std::max(std::sqrt(std::max(kAisleW * kAisleW - d * d, 0.0f)), 4.8f);
+            s.solid(a0, a1, -w, w, 0, kFloor);
+            s.solid(a0, a1, -w, w, 13.3f, kNaveFoot);
+        }
+        s.solid(kApseA + 13.4f, kApseA + 14.74f, -5.2f, 5.2f, 0, kAisleTop);
+        for (float q : { -1.0f, 1.0f }) {
+            const P2 in[3] = { { kApseA, kInApse }, { kApseA + 8.37f, 11.52f }, { kApseA + 13.54f, 4.40f } };
+            for (int k = 0; k < 2; ++k)
+                for (int i = 0, n = k ? 5 : 3; i < n; ++i) {
+                    const float a0 = lerpf(in[k].x, in[k + 1].x, (float)i / (float)n), a1 = lerpf(in[k].x, in[k + 1].x, (float)(i + 1) / (float)n), w = lerpf(in[k].y, in[k + 1].y, ((float)i + .5f) / (float)n);
+                    s.solid(a0, a1, std::min(q * w, q * (w + 1.3f)), std::max(q * w, q * (w + 1.3f)), kFloor, kAisleTop);
+                }
         }
     }
 

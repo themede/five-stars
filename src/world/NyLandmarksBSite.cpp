@@ -48,6 +48,15 @@ void Site::joints(float a0, float a1, float w0, float w1, float pitch, const Vec
     for (float w = w0 + pitch; w < w1 - 0.1f; w += pitch)
         for (float a = a0; a < a1; a += 24.0f) lid(tinyAt(at(a, w), NySkin::Pavement), rect(at(a, w - .09f), at(std::min(a + 24.0f, a1), w + .09f)), 0.055f, col);
 }
+void Site::backing(float a0, float a1, float w0, float w1, float y0, float y1, const std::vector<Vec3>& walls) {
+    Mesh& m = big(NySkin::Stone);
+    const Vec3 dark(.045f, .040f, .034f), c = at(.5f * (a0 + a1), .5f * (w0 + w1)), h(.5f * (a1 - a0), 0, .5f * (w1 - w0));
+    lid(m, rect(at(a0, w0), at(a1, w1)), y0, dark * 1.6f);
+    for (const Vec3& n : walls) {                            // each looks along n, into the room
+        const float away = n.x != 0 ? h.x : h.z, run = n.x != 0 ? h.z : h.x;
+        panel(m, Face(c - n * away, n), -run, run, y0, y1, 0, dark);
+    }
+}
 void Site::lawn(float a0, float a1, float w0, float w1) {
     lid(big(NySkin::Grass), rect(at(a0, w0), at(a1, w1)), 0.10f, Vec3(.8f, .8f, .8f));
     const std::vector<P2> kerb{ { .16f, 0 }, { .16f, .14f }, { 0, .14f }, { 0, .08f } };

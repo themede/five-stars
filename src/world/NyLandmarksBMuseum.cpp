@@ -6,6 +6,7 @@
 //   a: 0 forecourt, 15 steps, 26 portico, 31 wall, 150 glass hall, 200 court, 236
 #include "NyLandmarksB.h"
 #include "NyLandmarksBKit.h"
+#include "NyLandmarksBPlan.h"
 #include <algorithm>
 #include <cmath>
 
@@ -17,10 +18,7 @@ namespace {
 const Vec3 kUp(0, 1, 0);
 const Vec3 kStone(.63f, .58f, .48f), kStoneDim(.53f, .48f, .40f), kSteel(.42f, .43f, .43f), kPaneTint(.08f, .11f, .13f);
 
-constexpr float kFloor = 4.0f, kRise = 0.16f, kTread = 0.36f;
-constexpr float kPorchA = 26.0f, kWallA = 31.0f, kBackA = 150.0f, kGlassA = 200.0f;
-constexpr float kMidW = 19.5f, kSideW = 26.0f, kStairW = 17.0f;
-constexpr float kArchitrave = 19.0f, kAttic = 22.6f, kMidTop = 27.0f, kSideTop = 17.4f;
+using namespace gallery;
 
 struct Museum {
     Site& s;
@@ -70,16 +68,19 @@ struct Museum {
             const Face side(s.at(kPorchA, n.z * kMidW), n);
             const float d = side.u.x > 0 ? 1.0f : -1.0f;
             panel(stone, side, std::min(0.0f, d * 7.0f), std::max(0.0f, d * 7.0f), 0, kFloor, 0, kStone);
-            panel(stone, side, std::min(d * 5.0f, d * 40.0f), std::max(d * 5.0f, d * 40.0f), kFloor, kMidTop, 0, kStone);
+            panel(stone, side, std::min(d * 5.0f, d * 6.0f), std::max(d * 5.0f, d * 6.0f), kFloor, kMidTop, 0, kStone);
+            panel(stone, side, std::min(d * 6.0f, d * 40.0f), std::max(d * 6.0f, d * 40.0f), kSideTop - .4f, kMidTop, 0, kStone);     // lower down a wing stands there
         }
         s.solid(kPorchA, kWallA, -kMidW, kMidW, 0, kFloor);
-        // Three arches, the middle one with the doors people use.
-        const float step = 10.8f;
+        // Three arches; the middle one stands open under its transom.
+        const float step = kArchStep;
         for (int i = -1; i <= 1; ++i) {
             const float u = step * (float)i;
             const Open o{ u, kFloor, 11.4f, 2.9f, 0 };
             pierced(stone, wall, u - .5f * step, u + .5f * step, kFloor, kArchitrave, o, 1.1f, kStone, 9);
-            infill(metal, wall, o, -1.1f, kGlass, 9);
+            Open pane = o;
+            if (i == 0) pane.y0 = kDoorHead;
+            infill(metal, wall, pane, -1.1f, kGlass, 9);
             Mesh& m = fine(wall.at(u, 10));
             surround(m, wall, o, 0, .38f, 0, .16f, kStone, 9);
             surround(m, wall, o, .38f, .55f, 0, .26f, kStone, 9);
@@ -92,11 +93,11 @@ struct Museum {
             }
             // Bronze grille: doors, a transom at 8 m, bars in the fan.
             Mesh& g = s.midAt(wall.at(u, 5), NySkin::Metal);
-            for (float x : { -2.9f, -1.45f, 0.0f, 1.45f, 2.9f }) slab(g, wall, u + x - .07f, u + x + .07f, kFloor, 11.4f, -1.1f, -.9f, kBronze * 1.5f);
-            for (float y : { 4.12f, 6.7f, 7.1f, 9.2f, 11.4f }) slab(g, wall, u - 2.9f, u + 2.9f, y - .08f, y + .08f, -1.1f, -.88f, kBronze * 1.5f);
+            for (float x : { -2.9f, -1.45f, 0.0f, 1.45f, 2.9f }) slab(g, wall, u + x - .07f, u + x + .07f, std::fabs(x) < 2 ? pane.y0 : kFloor, 11.4f, -1.1f, -.9f, kBronze * 1.5f);
+            for (float y : { 4.12f, 6.78f, 7.1f, 9.2f, 11.4f }) if (i || y > 5) slab(g, wall, u - 2.9f, u + 2.9f, y - .08f, y + .08f, -1.1f, -.88f, kBronze * 1.5f);
             for (int k = 1; k < 6; ++k) { const float a = PI * ((float)k / 6.0f - .5f); bar(g, wall, u + std::sin(a) * .8f, 11.4f + std::cos(a) * .8f, u + std::sin(a) * 2.9f, 11.4f + std::cos(a) * 2.9f, .06f, -1.1f, -.92f, kBronze * 1.5f); }
             ring(g, wall, u, 11.4f, .7f, .85f, -1.1f, -.9f, kBronze * 1.5f, 14);
-            for (int k = 0; k < 4; ++k) slab(g, wall, u - 2.4f + 1.45f * (float)k + .1f, u - 2.4f + 1.45f * (float)k + .16f, 4.9f, 5.6f, -1.0f, -.8f, Vec3(.5f, .38f, .16f));
+            if (i) for (int k = 0; k < 4; ++k) slab(g, wall, u - 2.4f + 1.45f * (float)k + .1f, u - 2.4f + 1.45f * (float)k + .16f, 4.9f, 5.6f, -1.0f, -.8f, Vec3(.5f, .38f, .16f));
             box(s.mid.at(wall.at(u, 5)).glow, wall.at(u, 17.2f, 1.8f), Vec3(.35f, .5f, .35f), kLampWarm);
             rod(g, wall.at(u, 17.6f, 1.8f), wall.at(u, kArchitrave, 1.8f), .03f, .03f, kBronze, 5);
             s.light(wall.at(u, 9.0f, 2.2f), 320, 20);
@@ -179,7 +180,7 @@ struct Museum {
             banner(f, side < 0);
             const Face g(s.at(kWallA + 1.0f, side * kSideW), side > 0 ? kNorth : kSouth);
             const float d = side > 0 ? -1.0f : 1.0f, run = kBackA - kWallA - 1.0f;
-            const int n = 17;
+            const int n = kFlankBays;
             const float bay = run / (float)n;
             for (int i = 0; i < n; ++i) {
                 const float u = d * bay * ((float)i + .5f), u0 = u - .5f * bay, u1 = u + .5f * bay;
@@ -222,10 +223,10 @@ struct Museum {
             balustrade(fine(f.at(0, 17)), f, -w, w, 17.0f, -.3f, kStone, 1.2f);
         }
         const Face back(s.at(kBackA, 0), kEast);
-        panel(stone, back, -kSideW, kSideW, 0, kSideTop, 0, kStoneDim);
+        pierced(stone, back, -kSideW, kSideW, 0, kSideTop, Open{ 0, 0, 4.0f, kPassW - .4f, .0f }, .4f, kStoneDim, 6);
         lid(stone, rect(s.at(kWallA + 1.0f, -kSideW), s.at(kBackA, kSideW)), kSideTop - .3f, kRoofDark);
-        s.solid(kWallA, kBackA, -kSideW, kSideW, 0, kSideTop);
-        s.solid(kPorchA + 1.0f, kPorchA + 40.0f, -kMidW, kMidW, kArchitrave, kMidTop);
+        blockSolids();
+        s.backing(32.3f, kLandA0, -4.3f, 4.3f, kFloor - .03f, 10.0f, { kWest });
         // Galleries lit from above: three rows of glazed monitors, plant between them.
         for (float w : { -16.0f, 0.0f, 16.0f }) {
             const float a0 = kPorchA + 46.0f, a1 = kBackA - 5.0f, y = kSideTop - .3f, hw = 4.2f;
@@ -243,6 +244,27 @@ struct Museum {
             box(s.fineAt(p, NySkin::Metal), p + kUp * 1.0f, Vec3(2.2f, 1.0f, 1.3f), kSteel);
             for (float x : { -1.1f, 1.1f }) lathe(s.fineAt(p, NySkin::Metal), p + Vec3(x, 2.0f, 0), { { .75f, 0 }, { .75f, .35f }, { .62f, .35f }, { 0, .1f } }, kSteel * .7f, 12);
         }
+    }
+
+    // Podium, outer walls and roofs. What divides the rooms comes with the rooms.
+    void blockSolids() {
+        s.solid(kWallA, kStairA0, -kSideW, kSideW, 0, kFloor);
+        s.solid(kPorchA + 1.0f, kInHallA0, -kMidW, kMidW, kArchitrave, kMidTop);
+        s.solid(kWallA, kInHallA0, -2.85f, 2.85f, kDoorHead, kArchitrave);
+        s.solid(kInHallA0, kPorchA + 40.0f, -kMidW, kMidW, kMidTop, kMidTop + .3f);
+        s.solid(kInHallA1, kPorchA + 40.0f, -kMidW, kMidW, kSideTop, kMidTop);
+        s.solid(kInHallA1, kBackA, -kSideW, kSideW, kSideTop - .3f, kSideTop);
+        for (float q : { -1.0f, 1.0f }) {
+            auto box3 = [&](float a0, float a1, float w0, float w1, float y0, float y1) { s.solid(a0, a1, std::min(q * w0, q * w1), std::max(q * w0, q * w1), y0, y1); };
+            box3(kWallA, kInHallA0, 2.85f, kMidW, kFloor, kArchitrave);
+            box3(kWallA + 1.0f, kWallA + 2.0f, kMidW, kSideW, kFloor, kSideTop);
+            box3(kWallA + 1.0f, kStairA0, kInSide, kSideW, kFloor, kSideTop);
+            box3(kInHallA0, kInHallA1, kMidW, kSideW, kSideTop - .3f, kSideTop);
+            box3(kInHallA0, kInHallA1, kInHallW, kMidW, kSideTop, kMidTop);
+            box3(kStairA0, kBackA, kPassW, kSideW, 0, kSideTop);
+        }
+        s.solid(kStairA0, kBackA, -kPassW, kPassW, kPassTop, kSideTop);
+        s.solid(kBackA - .4f, kBackA, -kPassW, kPassW, 6.2f, kPassTop);
     }
 
     void banner(const Face& f, bool first) {
@@ -296,7 +318,8 @@ struct Museum {
             const float x0 = lerpf(w0, w1, (float)i / (float)n), x1 = lerpf(w0, w1, (float)(i + 1) / (float)n);
             const bool split = x0 < ridge && x1 > ridge + .01f;
             if (split) { tri(metal, kEast, e.at(dir * x0, height(x0)), e.at(dir * ridge, top), e.at(dir * x1, height(x1)), kPaneTint); }
-            facing(metal, kEast, e.at(dir * x0, .5f), e.at(dir * x1, .5f), e.at(dir * x1, height(x1)), e.at(dir * x0, height(x0)), kPaneTint);
+            const float foot = std::fabs(.5f * (x0 + x1)) < 2.8f ? kGlassDoor : .5f;
+            facing(metal, kEast, e.at(dir * x0, foot), e.at(dir * x1, foot), e.at(dir * x1, height(x1)), e.at(dir * x0, height(x0)), kPaneTint);
             beam(metal, e.at(dir * x0, 0, .05f), e.at(dir * x0, height(x0), .05f), .09f, kSteel);
         }
         beam(metal, e.at(dir * w1, 0, .05f), e.at(dir * w1, height(w1), .05f), .09f, kSteel);
@@ -304,16 +327,19 @@ struct Museum {
             const float x0 = y < low ? w0 : lerpf(w0, ridge, (y - low) / (top - low)), x1 = y < 4.5f ? w1 : lerpf(w1, ridge, (y - 4.5f) / (top - 4.5f));
             beam(metal, e.at(dir * x0, y, .06f), e.at(dir * x1, y, .06f), .06f, kSteel);
         }
-        for (float q : { -1.0f, 1.0f }) {
-            slab(metal, e, q * 1.5f - 1.35f, q * 1.5f + 1.35f, 0, 2.95f, 0, .12f, kGlass);
-            for (float x : { .15f, 1.5f, 2.85f }) slab(metal, e, q * x - .06f, q * x + .06f, 0, 2.95f, .12f, .18f, kSteel * 1.4f);
-        }
+        for (float q : { -1.0f, 1.0f }) for (float x : { .15f, 2.85f }) slab(metal, e, q * x - .06f, q * x + .06f, 0, kGlassDoor, 0, .18f, kSteel * 1.4f);
         slab(s.midAt(e.o, NySkin::Metal), e, -4, 4, 3.0f, 3.2f, 0, 2.4f, kSteel);      // canopy
         s.light(e.at(0, 2.8f, 1.6f), 200, 15);
         text(s.midAt(e.o, NySkin::Metal), e, 0, 3.4f, .42f, "SCULPTURE COURT", Vec3(.6f, .6f, .58f), .1f, .16f);
         sweep(stone, { s.at(a0, w0), s.at(a1, w0), s.at(a1, -3.0f) }, false, 0, { { .25f, 0 }, { .25f, .5f }, { -.1f, .55f } }, kGranite);
         sweep(stone, { s.at(a1, 3.0f), s.at(a1, w1), s.at(a0, w1) }, false, 0, { { .25f, 0 }, { .25f, .5f }, { -.1f, .55f } }, kGranite);
-        s.solid(a0, a1, w0, w1, 0, 6.0f, Surface::Glass);
+        s.solid(a0, a1, w0, w1, 0, kGlassFloor);
+        s.solid(a0, a1, w0, w0 + .3f, 0, low, Surface::Glass);
+        s.solid(a0, a1, w1 - .3f, w1, 0, 4.5f, Surface::Glass);
+        for (float q : { -1.0f, 1.0f }) s.solid(a1 - .15f, a1 + .15f, std::min(q * 2.75f, q * w1), std::max(q * 2.75f, q * w1), 0, 6.0f, Surface::Glass);
+        s.solid(a1 - .1f, a1 + .1f, -.15f, .15f, 0, kGlassDoor, Surface::Metal);
+        s.solid(a1 - .15f, a1 + .15f, -2.75f, 2.75f, kGlassDoor, 6.0f, Surface::Glass);
+        s.backing(a0, a1, w0 + .1f, w1 - .1f, .03f, 1.0f);
     }
 
     void court() {

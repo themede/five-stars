@@ -7,6 +7,7 @@
 //      142 Hall of Records, 222
 #include "NyLandmarksB.h"
 #include "NyLandmarksBKit.h"
+#include "NyLandmarksBPlan.h"
 #include <algorithm>
 #include <cmath>
 
@@ -18,8 +19,7 @@ namespace {
 const Vec3 kUp(0, 1, 0);
 const Vec3 kGran(.55f, .53f, .49f), kGranDim(.46f, .44f, .41f), kSlates(.14f, .15f, .17f), kGold(.52f, .38f, .13f);
 
-constexpr float kFloor = 4.5f, kPorchA = 47.5f, kMidA = 84.0f, kApothem = 25.0f, kReach = kApothem * 1.1547005f;
-constexpr float kColH = 13.5f, kTopY = kFloor + kColH, kPed = 20.9f, kPeak = 26.4f, kEave = 23.0f, kAtticY = 28.2f;
+using namespace justice;
 
 struct Court {
     Site& s;
@@ -150,10 +150,12 @@ struct Court {
                     const Open o{ u, kFloor + (door ? 0.0f : 1.6f), 9.6f, door ? 1.35f : 1.05f, -1 };
                     pierced(stone, f, u0, u1, kFloor, 11.8f, o, .6f, kGran);
                     if (door) {
-                        infill(metal, f, o, -.6f, kGlass);
+                        Open over = o;                   // the doors stand open under a transom
+                        over.y0 = kTransom;
+                        infill(metal, f, over, -.6f, kGlass);
                         Mesh& b = s.midAt(f.at(u, 6), NySkin::Metal);
-                        for (float x : { -1.35f, 0.0f, 1.35f }) slab(b, f, u + x - .09f, u + x + .09f, kFloor, 9.6f, -.6f, -.42f, kBronze * 1.4f);
-                        for (float y : { 4.6f, 5.4f, 7.7f, 8.0f, 9.5f }) slab(b, f, u - 1.35f, u + 1.35f, y - .07f, y + .07f, -.6f, -.4f, kBronze * 1.4f);
+                        for (float x : { -1.35f, 0.0f, 1.35f }) slab(b, f, u + x - .09f, u + x + .09f, x == 0 ? kTransom : kFloor, 9.6f, -.6f, -.42f, kBronze * 1.4f);
+                        for (float y : { 7.8f, 8.0f, 9.5f }) slab(b, f, u - 1.35f, u + 1.35f, y - .07f, y + .07f, -.6f, -.4f, kBronze * 1.4f);
                         for (int k = 0; k < 6; ++k) for (float x : { -.68f, .68f }) ring(b, f, u + x, 8.35f + .001f * (float)k, .1f + .09f * (float)(k % 3), .13f + .09f * (float)(k % 3), -.6f, -.5f, kBronze * 1.4f, 8);
                     } else sashes(f, o, .55f, 2, 3, false);
                     surround(m, f, o, 0, .35f, 0, .16f, kGranDim);
@@ -236,11 +238,34 @@ struct Court {
         const Vec3 top = c + kUp * (y1 + 7.3f);
         lathe(metal, top, { { 2.5f, 0 }, { 2.5f, .5f }, { 2.0f, .6f }, { 2.0f, 2.6f }, { 2.5f, 2.9f }, { 2.5f, 3.1f }, { 1.7f, 3.9f }, { .5f, 4.5f }, { .2f, 5.4f }, { 0, 6.6f } }, kVerdigris, 16);
         for (int i = 0; i < 8; ++i) { const float a = TWO_PI * ((float)i + .5f) / 8.0f; const Face f(top + Vec3(std::sin(a), 0, std::cos(a)) * 1.97f, Vec3(std::sin(a), 0, std::cos(a))); infill(s.body.glow, f, Open{ 0, .9f, 1.8f, .4f, 0 }, .05f, kLitRoom * 1.6f, 4); }
-        for (int i = 0; i < 14; ++i) {                  // slices of a hexagon
-            const float x0 = kMidA - kApothem + 2 * kApothem * (float)i / 14.0f, x1 = x0 + 2 * kApothem / 14.0f;
-            const float hw = kReach - std::fabs(.5f * (x0 + x1) - kMidA) * .57735f;
-            s.solid(x0, x1, -hw, hw, 0, kAtticY);
+        solids();
+    }
+
+    // How far the rooms reach from the axis over a stretch of the hexagon.
+    static float reach(float x0, float x1, float q) {
+        struct Part { float a0, a1, w; };
+        static const Part south[3] = { { kInWest, 71.9f, 9.3f }, { kCourtA0, kCourtA1, kInWide }, { 93.6f, kCellsA1, 18.0f } }, north[2] = { { kInWest, 71.9f, 14.5f }, { kCourtA0, 93.5f, kInWide } };
+        float w = x1 > 71.9f ? kRound : 8.7f;
+        for (const Part& p : south) if (q < 0 && x1 > p.a0 && x0 < p.a1) w = std::max(w, p.w);
+        for (const Part& p : north) if (q > 0 && x1 > p.a0 && x0 < p.a1) w = std::max(w, p.w);
+        return w;
+    }
+    void solids() {
+        for (int i = 0; i < 14; ++i) {                  // slices of a hexagon: its foot, and what is left of it round the rooms
+            const float x0 = kMidA - kApothem + 2 * kApothem * (float)i / 14.0f, x1 = x0 + 2 * kApothem / 14.0f, hw = halfW(.5f * (x0 + x1));
+            s.solid(x0, x1, -hw, hw, 0, kFloor);
+            for (float q : { -1.0f, 1.0f }) { const float in = reach(x0, x1, q); if (in < hw - .1f) s.solid(x0, x1, std::min(q * in, q * hw), std::max(q * in, q * hw), kFloor, kAtticY); }
         }
+        const float w0 = kMidA - kApothem, d = kDoorPitch;
+        for (float q : { -1.0f, 1.0f }) {
+            s.solid(w0, kInWest, std::min(q * (d + kDoorHalf), q * 15.0f), std::max(q * (d + kDoorHalf), q * 15.0f), kFloor, kAtticY);
+            s.solid(w0, kInWest, std::min(q * kDoorHalf, q * (d - kDoorHalf)), std::max(q * kDoorHalf, q * (d - kDoorHalf)), kFloor, kTransom);
+        }
+        s.solid(w0, kInWest, -d - kDoorHalf, d + kDoorHalf, kTransom, kAtticY);
+        s.solid(kLibraryA1, kMidA + kApothem, -15, 15, kFloor, kAtticY);
+        s.solid(kInWest, 71.9f, -14.5f, 14.5f, 17.0f, kAtticY);
+        s.solid(96.1f, kLibraryA1, -kRound, kRound, 10.6f, kAtticY);
+        s.backing(kInWest + .2f, kLibraryA1 + .3f, -4, 4, kFloor - .03f, 10.4f, { kWest });
     }
 
     // Cast iron and glass over a stair to the trains, under a ribbed vault.

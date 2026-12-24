@@ -129,6 +129,9 @@ struct Site {
     // Ground: a sheet over the block's paving, a lawn in a kerb.
     void paving(float a0, float a1, float w0, float w1, const Vec3& col, float y = 0.035f);
     void joints(float a0, float a1, float w0, float w1, float pitch, const Vec3& col);
+    // The dark floor and far walls of a building with open doors, for eyes too far off to see
+    // its rooms. They lie just behind the real ones; none may cross a room or stand in a door.
+    void backing(float a0, float a1, float w0, float w1, float y0, float y1, const std::vector<Vec3>& walls = {});
     void lawn(float a0, float a1, float w0, float w1);
     // Steps down from f (its origin on the ground under the top edge) towards f.n.
     void stairs(const Face& f, float u0, float u1, int steps, float rise, float tread, const Vec3& col, NySkin skin = NySkin::Stone, float base = 0.0f);

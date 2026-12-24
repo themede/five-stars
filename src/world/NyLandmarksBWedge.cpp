@@ -5,6 +5,7 @@
 // and a garden behind.
 #include "NyLandmarksB.h"
 #include "NyLandmarksBKit.h"
+#include "NyLandmarksBPlan.h"
 #include <algorithm>
 #include <cmath>
 
@@ -16,9 +17,7 @@ namespace {
 const Vec3 kUp(0, 1, 0);
 const Vec3 kLime(.58f, .53f, .44f), kTerra(.60f, .51f, .38f), kTerraDark(.47f, .39f, .28f), kSash(.10f, .16f, .12f);
 
-constexpr float kSouthW = -29.0f, kEastA = 122.0f, kApexA = 53.4f;
-constexpr float kLaneTurn = 0.402f;                     // the post road's angle to the streets, 23 degrees
-constexpr float kProwR = 2.2f;
+using namespace flatiron;
 
 struct Wedge {
     Site& s;
@@ -26,24 +25,9 @@ struct Wedge {
     Mesh& metal;
     explicit Wedge(Site& site) : s(site), stone(site.big(NySkin::Stone)), metal(site.big(NySkin::Metal)) {}
 
-    float laneW(float a, float inset = 0.0f) const { return kSouthW + (a - kApexA) * std::tan(kLaneTurn) - inset / std::cos(kLaneTurn); }
-
-    // The outline, every wall moved in by `inset`, corners rounded. Starts where the
-    // south wall leaves the prow; the walk keeps the street on its right.
     std::vector<Vec3> plan(float inset, float prow = kProwR, int prowParts = 7) const {
-        std::vector<Vec3> p;
-        const float lane = 0.5f * PI + kLaneTurn;               // of its outward normal, from +a towards +w
-        auto corner = [&](float a, float w, float r, float n0, float n1, int parts) {
-            for (int i = 0; i <= parts; ++i) {
-                const float t = lerpf(n0, n1, (float)i / (float)parts);
-                p.push_back(s.at(a + std::cos(t) * r, w + std::sin(t) * r));
-            }
-        };
-        const float in = inset + prow, back = inset + 1.3f;
-        const float prowA = kApexA + (in + in / std::cos(kLaneTurn)) / std::tan(kLaneTurn);
-        corner(kEastA - back, kSouthW + back, 1.3f, -0.5f * PI, 0.0f, 3);
-        corner(kEastA - back, laneW(kEastA - back, back), 1.3f, 0.0f, lane, 3);
-        corner(prowA, kSouthW + in, prow, lane, 1.5f * PI, prowParts);
+        std::vector<Vec3> p = outlineOf(inset, prow, prowParts);
+        for (Vec3& q : p) q = s.at(q.x, q.z);
         return p;
     }
 
@@ -67,7 +51,7 @@ struct Wedge {
     struct Style {
         float bay, w, sill, head, point, reveal;
         Vec3 wall;
-        bool rustic, carved, shop;
+        bool rustic, carved, shop, attic = false;
     };
     // One storey all the way round. Returns nothing: what it builds is its own.
     void storey(const std::vector<Vec3>& p, float y0, float y1, const Style& st) {
@@ -77,11 +61,21 @@ struct Wedge {
             const float run = length(b - a);
             const bool prow = run < 1.25f && a.x < s.b.x0 + 70.0f;
             if (run < 1.6f && !(prow && (i & 1))) { panel(stone, f, 0, run, y0, y1, 0, st.wall); continue; }
-            const int n = std::max(1, (int)std::lround(run / st.bay));
-            const float step = run / (float)n, w = std::min(st.w, prow ? 0.33f * run : 0.31f * step);
-            for (int k = 0; k < n; ++k) {
-                const float u = step * ((float)k + 0.5f);
-                window(f, step * (float)k, step * (float)(k + 1), y0, y1, Open{ u, y0 + st.sill, y0 + st.head, w, st.point }, st);
+            // The two entrances take a piece out of the row of shop windows.
+            std::vector<P2> parts{ { 0, run } };
+            if (st.shop && run > 40.0f) {
+                const float u = dot(s.at(f.n.z < 0 ? kSouthDoorA : kLaneDoorA, f.n.z < 0 ? kSouthW : laneW(kLaneDoorA)) - f.o, f.u);
+                pierced(stone, f, u - 3.4f, u + 3.4f, y0, y1, Open{ u, y0, kDoorTop, kDoorHalf, -1 }, .5f, st.wall);
+                parts = { { 0, u - 3.4f }, { u + 3.4f, run } };
+            }
+            for (const P2& q : parts) {
+                const int n = std::max(1, (int)std::lround((q.y - q.x) / st.bay));
+                const float step = (q.y - q.x) / (float)n, w = std::min(st.w, prow ? 0.33f * run : 0.31f * step);
+                for (int k = 0; k < n; ++k) {
+                    const float u = q.x + step * ((float)k + 0.5f), door = st.attic && run > 30.0f ? dot(s.at(f.n.z < 0 ? kAtticSouthDoorA : kAtticLaneDoorA, 0) - f.o, f.u) : -99.0f;
+                    if (std::fabs(u - door) < .5f * step) { pierced(stone, f, u - .5f * step, u + .5f * step, y0, y1, Open{ u, y0, y0 + st.head, w, -1 }, st.reveal, st.wall); continue; }
+                    window(f, u - .5f * step, u + .5f * step, y0, y1, Open{ u, y0 + st.sill, y0 + st.head, w, st.point }, st);
+                }
             }
         }
     }
@@ -199,19 +193,60 @@ struct Wedge {
         sweep(stone, rail, true, top + 3.35f, { { -.2f, 0 }, { .2f, 0 }, { .2f, .22f }, { -.2f, .22f }, { -.2f, 0 } }, kTerra);
         lid(stone, p, top + 2.3f, kRoofDark);
         attic(top + 2.3f);
-        // Stepped slices follow the lane; 2.6 m of length is half a metre of error.
-        const float a0 = 62.2f;
-        for (int i = 0; i < 23; ++i) {
-            const float x0 = lerpf(a0, kEastA, (float)i / 23.0f), x1 = lerpf(a0, kEastA, (float)(i + 1) / 23.0f);
-            s.solid(x0, x1, kSouthW, laneW(.5f * (x0 + x1)), 0, top + 2.3f);
+        wedgeSolids();
+        s.backing(70.0f, 107.2f, kSouthW + .4f, -22.4f, .02f, 5.4f, { kWest });
+    }
+
+    // Boxes that step along the lane. `thick` > 0: only the wall, that deep; 0: all the
+    // way to the south side. `out`: how much of a step stands out over the lane.
+    void steps(float a0, float a1, int n, float inset, float thick, float y0, float y1, float out = .5f) {
+        for (int i = 0; i < n; ++i) {
+            const float x0 = lerpf(a0, a1, (float)i / (float)n), x1 = lerpf(a0, a1, (float)(i + 1) / (float)n), w = laneW(lerpf(x0, x1, out), inset);
+            s.solid(x0, x1, thick > 0 ? w - thick : kSouthW + inset, w, y0, y1);
         }
+    }
+    void wedgeSolids() {
+        // Lobby: walls with a door in two of them, and what lies behind them.
+        steps(62.2f, 70.0f, 3, 0, 0, 0, 5.6f);
+        steps(kLobbyA1, kEastA, 5, 0, 0, 0, 5.6f);
+        const float t = .8f, cut = kDoorHalf * std::cos(kLaneTurn);
+        s.solid(70.0f, kSouthDoorA - kDoorHalf, kSouthW, kSouthW + .5f, 0, 5.6f);
+        s.solid(kSouthDoorA + kDoorHalf, kLobbyA1, kSouthW, kSouthW + .5f, 0, 5.6f);
+        s.solid(kSouthDoorA - kDoorHalf, kSouthDoorA + kDoorHalf, kSouthW, kSouthW + .5f, kDoorTop, 5.6f);
+        steps(70.0f, kLaneDoorA - cut, 11, 0, t, 0, 5.6f);
+        steps(kLaneDoorA + cut, kLobbyA1, 5, 0, t, 0, 5.6f);
+        steps(kLaneDoorA - cut, kLaneDoorA + cut, 1, 0, t, kDoorTop, 5.6f);
+        // Between the lobby and the newspaper, and from there up to the roof: solid. A
+        // step may stand out over the lane there, but no floor may be missing.
+        steps(62.2f, kEastA, 12, 0, 0, 5.6f, kOffice, 1.0f);
+        steps(62.2f, kEastA, 12, 0, 0, kOfficeTop, kRoof, 1.0f);
+        s.solid(62.2f, 66.4f, kSouthW, laneW(66.4f), kOffice, kOfficeTop);
+        s.solid(66.4f, kEastA, kSouthW, kSouthW + .5f, kOffice, kOfficeTop);
+        s.solid(kEastA - .5f, kEastA, kSouthW, laneW(kEastA), kOffice, kOfficeTop);
+        steps(66.4f, kEastA, 18, 0, t, kOffice, kOfficeTop);
+        // On the roof the balustrade, and the attic behind it: a room between two solids.
+        const float rail = kRoof + 1.25f;
+        s.solid(62.2f, 64.6f, kSouthW, laneW(64.6f), kRoof, rail);
+        s.solid(64.6f, kEastA, kSouthW - .3f, kSouthW + .15f, kRoof, rail);
+        s.solid(kEastA - .15f, kEastA + .3f, kSouthW, laneW(kEastA), kRoof, rail);
+        steps(64.6f, kEastA, 18, -.2f, .6f, kRoof, rail);
+        const float y1 = kRoof + 3.7f, in = kSouthW + kAtticIn;
+        steps(71.5f, kBarA0, 3, kAtticIn, 0, kRoof, y1);
+        steps(kBarA1, kEastA - kAtticIn, 4, kAtticIn, 0, kRoof, y1);
+        const float ds = atticDoor(true), dl = atticDoor(false), h = .72f, c = h * std::cos(kLaneTurn);
+        s.solid(kBarA0, ds - h, in, in + .3f, kRoof, y1);
+        s.solid(ds + h, kBarA1, in, in + .3f, kRoof, y1);
+        s.solid(ds - h, ds + h, in, in + .3f, kRoof + 2.4f, y1);
+        steps(kBarA0, dl - c, 5, kAtticIn, .6f, kRoof, y1);
+        steps(dl + c, kBarA1, 6, kAtticIn, .6f, kRoof, y1);
+        steps(dl - c, dl + c, 1, kAtticIn, .6f, kRoof + 2.4f, y1);
     }
 
     void attic(float y) {
         // The twenty-first floor stands back behind the balustrade; studios with
         // skylights, the lift house and the tank on its legs.
         const std::vector<Vec3> p = plan(3.6f, 1.2f, 4);
-        const Style st{ 2.9f, .8f, .7f, 2.4f, -1, .22f, kTerra, false, false, false };
+        const Style st{ kWindowBay, .8f, .7f, 2.4f, -1, .22f, kTerra, false, false, false, true };
         storey(p, y, y + 3.6f, st);
         sweep(stone, p, true, y + 3.3f, corniceProfile(.5f, .45f), kTerraDark);
         lid(stone, p, y + 3.75f, kRoofDark);
@@ -240,7 +275,7 @@ struct Wedge {
         s.flag(pole, 11.0f, Vec3(.09f, .16f, .34f), Vec3(.68f, .62f, .50f));
     }
 
-    // One of the two doors: a pair of columns, an entablature with the name on it.
+    // One of the two doors, always open: a pair of columns, an entablature with the name on it.
     void entrance(const Face& f) {
         slab(stone, f, -3.4f, -2.2f, 0, 5.6f, 0, 1.0f, kLime);
         slab(stone, f, 2.2f, 3.4f, 0, 5.6f, 0, 1.0f, kLime);
@@ -253,19 +288,18 @@ struct Wedge {
         gable(stone, f, -3.4f, 3.4f, 6.1f, 7.5f, .9f, kTerraDark);
         disc(s.fineAt(f.o, NySkin::Metal), f, 0, 6.65f, .38f, .93f, kVerdigris, 12);
         text(s.fineAt(f.o, NySkin::Metal), f, 0, 4.95f, .42f, "HALLORAN BUILDING", Vec3(.50f, .36f, .12f), 1.08f, 1.13f);
-        // Revolving door between two fixed leaves, brass and glass.
-        slab(metal, f, -1.45f, 1.45f, 0, 4.6f, .05f, .12f, kGlass);
-        for (float q : { -1.45f, -.7f, .7f, 1.45f }) slab(metal, f, q - .06f, q + .06f, 0, 4.6f, .05f, .22f, kBronze * 2.0f);
-        for (float h : { .25f, 2.6f, 3.1f, 4.55f }) slab(metal, f, -1.45f, 1.45f, h - .06f, h + .06f, .05f, .2f, kBronze * 2.0f);
+        // Over the opening a pane in brass.
+        slab(metal, f, -1.45f, 1.45f, kDoorTop, 4.6f, .05f, .12f, kGlass);
+        for (float q : { -.7f, .7f }) slab(metal, f, q - .06f, q + .06f, kDoorTop, 4.6f, .05f, .22f, kBronze * 2.0f);
+        for (float q : { -1.51f, 1.51f }) slab(metal, f, q - .06f, q + .06f, 0, 4.6f, .05f, .22f, kBronze * 2.0f);
+        for (float h : { kDoorTop + .04f, 4.55f }) slab(metal, f, -1.45f, 1.45f, h - .06f, h + .06f, .05f, .2f, kBronze * 2.0f);
         for (float q : { -2.8f, 2.8f }) s.wallLantern(f, q, 3.2f, 1.0f, .9f);
-        text(s.tinyAt(f.o, NySkin::Metal), f, 0, 2.73f, .24f, "175", Vec3(.55f, .40f, .14f), .12f, .16f);
+        text(s.tinyAt(f.o, NySkin::Metal), f, 0, 3.55f, .4f, "175", Vec3(.55f, .40f, .14f), .12f, .16f);
     }
 
     void groundFloor() {
-        const float mid = 94.0f;
-        entrance(Face(s.at(mid, kSouthW), kSouth));
-        const float la = 96.0f;
-        entrance(Face(s.at(la, laneW(la)), Vec3(-std::sin(kLaneTurn), 0, std::cos(kLaneTurn))));
+        entrance(Face(s.at(kSouthDoorA, kSouthW), kSouth));
+        entrance(Face(s.at(kLaneDoorA, laneW(kLaneDoorA)), Vec3(-std::sin(kLaneTurn), 0, std::cos(kLaneTurn))));
         // The glazed shop in front of the prow, iron and glass, one storey.
         const std::vector<Vec3> p = plan(0);
         const Vec3 c = s.at(61.5f, kSouthW + 2.35f);

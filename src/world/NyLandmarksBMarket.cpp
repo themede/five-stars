@@ -6,6 +6,7 @@
 //   a: 0 forecourt, 16 front, 118 back of the hall, 176        w: hall -21..21
 #include "NyLandmarksB.h"
 #include "NyLandmarksBKit.h"
+#include "NyLandmarksBPlan.h"
 #include <algorithm>
 #include <cmath>
 
@@ -19,9 +20,7 @@ const Vec3 kBrick(.43f, .17f, .115f), kBrickDark(.31f, .12f, .085f), kBand(.60f,
 const Vec3 kCream(.68f, .64f, .53f);
 const Vec3 kCloths[6] = { { .48f, .07f, .06f }, { .08f, .24f, .16f }, { .08f, .16f, .36f }, { .58f, .36f, .07f }, { .32f, .10f, .22f }, { .10f, .28f, .32f } };
 
-constexpr float kFrontA = 16.0f, kBackA = 118.0f, kNave = 9.0f, kAisle = 21.0f;
-constexpr float kAisleY = 8.4f, kLeanY = 11.2f, kNaveY = 14.0f, kRidgeY = 18.2f;
-constexpr int   kBays = 17;
+using namespace hall;
 
 struct Hall {
     Site& s;
@@ -74,7 +73,9 @@ struct Hall {
                     const Open o{ u, gate ? 0.0f : 1.3f, 4.3f, 2.0f, 0 };
                     pierced(brick, f, u0, u1, 0, kAisleY, o, .5f, kBrick, 6);
                     if (gate) {                          // doors folded back, light inside
-                        infill(s.body.glow, f, o, -.5f, kLitRoom * .8f, 6);
+                        Open fan = o;
+                        fan.y0 = 3.4f;
+                        infill(s.body.glow, f, fan, -.5f, kLitRoom * .8f, 6);
                         Mesh& w = s.midAt(f.at(u, 1), NySkin::Wood);
                         for (float q : { -1.0f, 1.0f }) { slab(w, f, u + q * 1.55f - .45f, u + q * 1.55f + .45f, 0, 3.4f, -.45f, -.3f, kPaint); for (float y : { .3f, 1.9f }) slab(w, f, u + q * 1.55f - .33f, u + q * 1.55f + .33f, y, y + 1.2f, -.3f, -.26f, kPaint * 1.4f); }
                         slab(w, f, u - 2.0f, u + 2.0f, 3.4f, 3.7f, -.5f, -.3f, kPaint);
@@ -88,8 +89,8 @@ struct Hall {
                     // A loading door behind the dock: a ribbed shutter, some up a little.
                     const Open o{ u, 1.1f, 4.2f, 1.7f, -1 };
                     pierced(brick, f, u0, u1, 0, kAisleY, o, .4f, kBrick);
-                    const float open = i % 4 == 1 ? 1.0f : 0.0f;
-                    panel(metal, f, u - 1.7f, u + 1.7f, 1.1f, 4.2f, -.4f, Vec3(.02f, .02f, .02f));
+                    const float open = dockOpen(i) ? 2.5f : 0.0f;
+                    if (!dockOpen(i)) panel(metal, f, u - 1.7f, u + 1.7f, 1.1f, 4.2f, -.4f, Vec3(.02f, .02f, .02f));
                     Mesh& m = s.midAt(f.at(u, 2), NySkin::Metal);
                     for (float y = 1.1f + open; y < 4.1f; y += .3f) slab(m, f, u - 1.7f, u + 1.7f, y, y + .24f, -.4f, -.3f, i % 4 == 1 ? kTin : kPaint * 1.5f);
                     slab(stone, f, u - 2.0f, u + 2.0f, 4.2f, 4.55f, 0, .12f, kBand);
@@ -133,9 +134,27 @@ struct Hall {
                 for (float x : { a - 1.1f, a, a + 1.1f }) beam(m, on(x, .3f), on(x, .72f), .06f, kPaint);
                 for (float t : { .3f, .72f }) beam(m, on(a - 1.1f, t), on(a + 1.1f, t), .06f, kPaint);
             }
-            s.solid(kFrontA, kBackA, std::min(side * kNave, side * kAisle), std::max(side * kNave, side * kAisle), 0, kAisleY + 1.0f);
+            s.solid(kFrontA, kBackA, std::min(side * kNave, side * kAisle), std::max(side * kNave, side * kAisle), kLeanY - .1f, kLeanY + .3f);
+            s.solid(kFrontA, kBackA, side * kNave - .15f, side * kNave + .15f, kLeanY, kNaveY);
+            // The long wall, a stretch at a time between its doors.
+            const float w0 = std::min(side * kAisle, side * (kAisle - .5f)), w1 = w0 + .5f;
+            float from = kFrontA;
+            for (int i = 0; i < kBays; ++i) {
+                const bool way = south ? southGate(i) : dockOpen(i);
+                if (!way) continue;
+                const float hw = south ? 1.12f : 1.7f, a = bayA(i);
+                s.solid(from, a - hw, w0, w1, 0, 3.5f);
+                if (!south) s.solid(a - hw, a + hw, w0, w1, 0, kDock);
+                from = a + hw;
+            }
+            s.solid(from, kBackA, w0, w1, 0, 3.5f);
+            s.solid(kFrontA, kBackA, w0, w1, 3.5f, kLeanY);
         }
-        s.solid(kFrontA, kBackA, -kNave, kNave, 0, kNaveY + 1.0f);
+        s.solid(kFrontA, kBackA, -kNave, kNave, kNaveY, kNaveY + 1.0f);
+        for (float a : { kFrontA, kBackA - .85f }) {
+            for (float q : { -1.0f, 1.0f }) { s.solid(a, a + .85f, std::min(q * 4.4f, q * kAisle), std::max(q * 4.4f, q * kAisle), 0, kNaveY); s.solid(a, a + .85f, q * 1.467f - .09f, q * 1.467f + .09f, 0, 3.3f, Surface::Metal); }
+            s.solid(a, a + .85f, -4.4f, 4.4f, 3.3f, kNaveY);
+        }
     }
 
     void monitor() {
@@ -173,9 +192,11 @@ struct Hall {
         // The big arch: three doors and a fan of iron and glass.
         const Open big{ 0, 0, 6.2f, 4.4f, 0 };
         pierced(brick, f, -kNave, kNave, 0, 13.0f, big, .8f, kBrick, 12);
-        infill(metal, f, big, -.8f, kGlass, 12);
+        Open fan = big;                                      // three ways in under it, always open
+        fan.y0 = 3.3f;
+        infill(metal, f, fan, -.8f, kGlass, 12);
         Mesh& m = s.midAt(f.at(0, 5), NySkin::Metal);
-        for (int i = 0; i <= 6; ++i) { const float u = -4.4f + 4.4f * (float)i / 3.0f; bar(m, f, u, 0, u, 6.2f, .09f, -.8f, -.6f, kPaint); }
+        for (int i = 0; i <= 6; ++i) { const float u = -4.4f + 4.4f * (float)i / 3.0f; bar(m, f, u, i % 2 ? 3.3f : 0.0f, u, 6.2f, .09f, -.8f, -.6f, kPaint); }
         for (float y : { 3.3f, 4.2f, 6.2f }) bar(m, f, -4.4f, y, 4.4f, y, .12f, -.8f, -.58f, kPaint);
         for (int i = 1; i < 12; ++i) { const float a = PI * ((float)i / 12.0f - .5f); bar(m, f, std::sin(a) * 1.2f, 6.2f + std::cos(a) * 1.2f, std::sin(a) * 4.4f, 6.2f + std::cos(a) * 4.4f, .06f, -.8f, -.64f, kPaint); }
         for (float r : { 1.2f, 2.9f }) surround(m, f, Open{ 0, 6.2f, 6.2f, r, 0 }, -.07f, .07f, -.8f, -.62f, kPaint, 10, false);

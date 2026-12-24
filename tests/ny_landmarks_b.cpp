@@ -1,6 +1,6 @@
 // The five named buildings of NyLandmarksB: sound geometry, budgets, nothing in the
 // road, steps a person can climb, and pictures of each.
-//   bash build_ny/part.sh ny_landmarks_b src/world/NyLandmarksB*.cpp
+//   bash build_ny/part.sh ny_landmarks_b src/world/NyLandmarksB*.cpp src/world/NyHallsB*.cpp
 //   build_ny/ny_landmarks_b.exe <0..4> a w y  a w y  fov file.bmp     one more picture:
 //                                    eye and target, metres from the block's west line and middle
 #include "ny_view.h"
