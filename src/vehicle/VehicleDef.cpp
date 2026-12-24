@@ -98,6 +98,29 @@ const char* powertrainName(CarKind k) {
     return nameIn(n, k);
 }
 
+// The sides of a part one sees from outside with everything shut.
+static uint8_t seenSides(const VehicleDef& d, const PartDef& p) {
+    const uint8_t beside = p.center.x < 0.0f ? SlotLeft : SlotRight;
+    const uint8_t round = SlotLeft | SlotRight | SlotTop | SlotBack | SlotFront;
+    switch (p.kind) {
+    case PartKind::Cabin: case PartKind::CargoBox: case PartKind::Tank: return round;
+    case PartKind::FlatBed: return round;
+    // A frame's front end is a rail's; a unibody's has the face over it.
+    case PartKind::FrontEnd: return d.frame == FrameKind::Unibody ? SlotFront : 0;
+    case PartKind::RearEnd: return SlotLeft | SlotRight | SlotTop | SlotBack;
+    // A nose that tilts has its wings and its face on it.
+    case PartKind::Hood: return p.half.y < 0.15f ? SlotTop : SlotTop | SlotFront | SlotLeft | SlotRight;
+    case PartKind::Trunk: return SlotTop;
+    // One leaf of a pair stands across the back.
+    case PartKind::Door: return p.half.z < p.half.x ? (uint8_t)SlotBack : beside;
+    case PartKind::SlideDoor: case PartKind::Fender: case PartKind::SideWindow: case PartKind::SideSkirt: return beside;
+    case PartKind::Tailgate: case PartKind::RollDoor: case PartKind::BumperRear: case PartKind::RearWindow:
+    case PartKind::TailLamp: case PartKind::UnderrunBar: return SlotBack;
+    case PartKind::BumperFront: case PartKind::Grille: case PartKind::Windscreen: case PartKind::HeadLamp: return SlotFront;
+    default: return 0;
+    }
+}
+
 std::vector<VehicleSlot> vehicleSlots(const VehicleDef& d) {
     std::vector<VehicleSlot> out;
     for (size_t i = 0; i < d.parts.size(); ++i) {
@@ -107,12 +130,27 @@ std::vector<VehicleSlot> vehicleSlots(const VehicleDef& d) {
         s.part = (int)i;
         s.origin = p.center;
         s.rot = p.rot;
-        s.size = p.half * 2.0f;
+        s.shut = seenSides(d, p);
         if (p.joint.kind == HoldKind::Hinged && !p.joint.at.empty()) {
             s.origin = Vec3();
             for (const Vec3& a : p.joint.at) s.origin += a;
             s.origin = s.origin / (float)p.joint.at.size();
         }
+        s.lo = Vec3(1.0e9f, 1.0e9f, 1.0e9f);
+        s.hi = s.lo * -1.0f;
+        auto room = [&](const PartDef& q, const Vec3& half) {
+            for (int c = 0; c < 8; ++c) {
+                const Vec3 k(c & 1 ? half.x : -half.x, c & 2 ? half.y : -half.y, c & 4 ? half.z : -half.z);
+                const Vec3 l = rotate(conjugate(s.rot), q.center + rotate(q.rot, k) - s.origin);
+                s.lo = Vec3(std::min(s.lo.x, l.x), std::min(s.lo.y, l.y), std::min(s.lo.z, l.z));
+                s.hi = Vec3(std::max(s.hi.x, l.x), std::max(s.hi.y, l.y), std::max(s.hi.z, l.z));
+            }
+        };
+        room(p, p.half);
+        // The frame goes over the window; beside it the door's own edges do.
+        if (p.kind == PartKind::Door)
+            for (const PartDef& w : d.parts)
+                if (w.parent == (int)i && w.kind == PartKind::SideWindow) room(w, Vec3(w.half.x, w.half.y + 0.05f, std::min(w.half.z, p.half.z)));
         out.push_back(s);
     }
     for (int w = 0; w < d.wheelCount(); ++w) {
@@ -122,7 +160,9 @@ std::vector<VehicleSlot> vehicleSlots(const VehicleDef& d) {
         s.wheel = w;
         s.origin = d.wheelAt(w);
         if (!(w & 1)) s.rot = Quat::rotY(PI);
-        s.size = Vec3(a.tyreWidth * (a.dual ? 2.15f : 1.0f), 2.0f * a.tyreRadius, 2.0f * a.tyreRadius);
+        s.hi = Vec3(0.5f * a.tyreWidth * (a.dual ? 2.15f : 1.0f), a.tyreRadius, a.tyreRadius);
+        s.lo = s.hi * -1.0f;
+        s.shut = SlotRight;
         out.push_back(s);
     }
     return out;

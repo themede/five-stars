@@ -121,6 +121,40 @@ static void testCatalogue() {
     check(missing == 0, "parts missing under their usual names", missing);
 }
 
+// What somebody making a model for a slot is told: where, how big, which way
+// is out.
+static void testSlots() {
+    std::printf("the slots: a place, room and sides to close\n");
+    int none = 0, off = 0, doors = 0, open = 0;
+    float over = 1.0e9f, away = 0.0f;
+    for (const std::string& n : vehicleNames()) {
+        const VehicleDef d = vehicleDef(n);
+        const std::vector<VehicleSlot> slots = vehicleSlots(d);
+        uint8_t seen = 0;
+        for (const VehicleSlot& s : slots) {
+            if (!(s.hi.x > s.lo.x && s.hi.y > s.lo.y && s.hi.z > s.lo.z)) ++none;
+            if (s.wheel >= 0) { if (s.shut != SlotRight || std::fabs(s.hi.y + s.lo.y) > 1.0e-5f) ++off; continue; }
+            const PartDef& p = d.parts[(size_t)s.part];
+            if (p.rot.w > 0.9999f) seen |= s.shut;
+            // A hinge stands at the room's edge, a hand off it at most.
+            const Vec3 in(clampf(0.0f, s.lo.x, s.hi.x), clampf(0.0f, s.lo.y, s.hi.y), clampf(0.0f, s.lo.z, s.hi.z));
+            away = std::fmax(away, length(in));
+            if (p.kind != PartKind::Door || p.half.z < p.half.x) continue;
+            for (const PartDef& w : d.parts) {
+                if (w.parent != s.part || w.kind != PartKind::SideWindow) continue;
+                ++doors;
+                over = std::fmin(over, s.origin.y + s.hi.y - (w.center.y + w.half.y));
+            }
+        }
+        for (uint8_t side : { SlotLeft, SlotRight, SlotTop, SlotBack, SlotFront }) if (!(seen & side)) { std::printf("        nobody closes %s from side %d\n", n.c_str(), side); ++open; }
+    }
+    check(none == 0, "slots with no room", none);
+    check(off == 0, "wheels not about their middle, outside at +X", off);
+    check(away < 0.10f, "furthest a slot's origin is from its room, m", away);
+    check(doors > 20 && over > 0.03f, "least of a door's frame over its glass, m", over);
+    check(open == 0, "sides of a vehicle nobody has to close", open);
+}
+
 // The cars must stand where their chassis do.
 static void testChassis() {
     std::printf("the cars' defs stand where their chassis do\n");
@@ -369,6 +403,7 @@ static void testByHand() {
 
 int main(int argc, char** argv) {
     testCatalogue();
+    testSlots();
     testChassis();
     testCoupling();
     testRejects();

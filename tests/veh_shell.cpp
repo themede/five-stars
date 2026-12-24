@@ -238,6 +238,47 @@ static void testPanels() {
     check(most < 20000, "triangles in the heaviest of them", most, "< 20000");
 }
 
+// ---------------------------------------------------------------- pictures --
+// A square metre of any picture is a square metre on every panel, and a
+// normal map leans the way the metal does.
+static void testUnwrap() {
+    std::printf("[the panels unwrapped]\n");
+    double all = 0.0, squeezed = 0.0, turned = 0.0, mirrored = 0.0;
+    double byKind[(int)PartKind::Count + 1] = {};
+    for (const std::string& name : vehicleNames()) {
+        const VehicleDef d = vehicleDef(name);
+        VehicleShell s;
+        s.build(d, usualPaint(d));
+        for (int i = 0; i < s.pieceCount(); ++i) {
+            const SimpleMeshData& m = s.piece(i).mesh;
+            const VehicleSlot& sl = s.slots()[(size_t)s.piece(i).slot];
+            const int kind = sl.part >= 0 ? (int)d.parts[(size_t)sl.part].kind : (int)PartKind::Count;
+            for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
+                const SimpleVertex* v[3] = { &m.verts[m.idx[t]], &m.verts[m.idx[t + 1]], &m.verts[m.idx[t + 2]] };
+                const Vec3 e = v[1]->pos - v[0]->pos, f = v[2]->pos - v[0]->pos;
+                const float ue = v[1]->uv[0] - v[0]->uv[0], ve = v[1]->uv[1] - v[0]->uv[1], uf = v[2]->uv[0] - v[0]->uv[0], vf = v[2]->uv[1] - v[0]->uv[1];
+                const float det = ue * vf - uf * ve, area = 0.5f * length(cross(e, f));
+                all += area;
+                if (std::fabs(det) < 1.0e-9f) { squeezed += area; byKind[kind] += area; continue; }
+                const Vec3 U = (e * vf - f * ve) / det, V = (f * ue - e * uf) / det;     // a metre of u, of v
+                const float lu = length(U), lv = length(V);
+                if (std::max(lu, lv) > 1.25f || std::min(lu, lv) < 0.80f) { squeezed += area; byKind[kind] += area; }
+                for (const SimpleVertex* x : v) {
+                    const Vec3 T((float)x->tan[0], (float)x->tan[1], (float)x->tan[2]);
+                    if (dot(normalizeSafe(T, Vec3()), U / lu) < 0.94f) turned += area / 3;
+                    if (dot(cross(x->nrm, T) * (float)x->tan[3], V) <= 0.0f) mirrored += area / 3;
+                }
+            }
+        }
+    }
+    int worst = 0;
+    for (int k = 0; k <= (int)PartKind::Count; ++k) if (byKind[k] > byKind[worst]) worst = k;
+    std::printf("        %.0f m2 of panels; most of what is squeezed is on %s: %.1f m2\n", all, worst == (int)PartKind::Count ? "wheels" : partKindName((PartKind)worst), byKind[worst]);
+    check(squeezed / all < 0.03, "unwrapped a quarter too big or small, share of the area", squeezed / all, "< 0.03");
+    check(turned / all < 0.03, "tangents 20 degrees off the way u grows, share", turned / all, "< 0.03");
+    check(mirrored / all < 0.001, "a dent would light as a bump, share", mirrored / all, "< 0.001");
+}
+
 // ----------------------------------------------------------- with no nodes --
 static void testByHand() {
     std::printf("[no lattice: as the def has it, and opened by hand]\n");
@@ -596,6 +637,7 @@ static void testCrash() {
 
 int main() {
     testPanels();
+    testUnwrap();
     testByHand();
     testOnNodes();
     testDentedBumper();

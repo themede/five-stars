@@ -840,6 +840,7 @@ std::vector<PanelMesh> finish(Pens& p) {
     for (PanelMesh& m : p.meshes) {
         if (m.mesh.idx.empty()) continue;
         orientToNormals(m.mesh.verts.data(), m.mesh.verts.size(), m.mesh.idx.data(), m.mesh.idx.size());
+        uvTangents(m.mesh);
         out.push_back(std::move(m));
     }
     return out;

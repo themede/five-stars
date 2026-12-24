@@ -8,7 +8,8 @@
 //  a rim, so it can be seen from inside once a door is off.
 //
 //  A shape is given in the pen's own frame and lands in the def's axes. Normals
-//  are right, winding follows them (render/MeshOrient.h).
+//  are right, winding follows them (render/MeshOrient.h). UVs are metres along
+//  the surface, so one square metre of any picture is as big on every panel.
 // =============================================================================
 #pragma once
 #include <functional>
@@ -61,6 +62,11 @@ struct PanelPen {
 private:
     uint32_t vert(const Vec3& p, const Vec3& n, float u, float v, const Vec3& c);
 };
+
+// The tangent frame of a mesh off its own UVs, as the shaders read it: tan.xyz
+// the way u grows, cross(nrm, tan.xyz) * tan.w the way v does. That is what a
+// DirectX normal map (green down the picture, v down too) needs.
+void uvTangents(SimpleMeshData& m);
 
 // A rounded rectangle, for sweep().
 Poly roundedRect(float hu, float hv, float r);
