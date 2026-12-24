@@ -114,6 +114,15 @@ public:
     // Hands up. Costs nothing, blocks most of what lands on the arms, and you
     // cannot punch out of it - which is the whole trade.
     void setGuard(bool on) { m_wantGuard = on; }
+    // The hands are wanted for something else, a gun say: whatever they were
+    // doing they come down from where they are. Go on calling update() until
+    // raised() is false; reset() would drop them in one frame.
+    void drop();
+    bool raised() const { return m_arm[0].w > 0.004f || m_arm[1].w > 0.004f; }
+    // Would punch() with the next hand be taken? A button pressed too early is
+    // kept by whoever reads the buttons until this says yes.
+    bool ready() const { return m_cool <= 0.0f && !striking() && m_recoil <= 0.55f &&
+                                m_arm[nextHand()].phase == ArmPhase::Idle; }
     bool guarding() const { return m_guardW > 0.35f; }
     float guardWeight() const { return m_guardW; }
 
@@ -220,7 +229,10 @@ private:
         float t = 0.0f;          // seconds into the phase
         float dur = 0.1f;        // how long this phase lasts
         float ext = 0.0f;        // 0 = guard, 1 = full extension
-        float prevExt = 0.0f;
+        float from = 0.0f;       // ... when this phase began
+        float w = 0.0f;          // how much of the arm is this layer's, 0 = the gait has it
+        float w0 = 0.0f;         // ... when the punch or the way home began
+        float up = 0.0f, rise = 0.1f;   // seconds since the button, and until it is all ours
         Vec3  fist;              // knuckles last frame, for the speed
         bool  hadFist = false;
         bool  spent = false;     // this swing has already hit something
@@ -237,6 +249,10 @@ private:
     Vec3  fistTarget(const Arm& a, int hand, const CharacterState& cs,
                      const Pose& pose, float ext) const;
     Vec3  guardPoint(int hand, const Vec3& flat, const Pose& pose) const;
+    Vec3  inFront(const Vec3& aim, const Pose& pose, float most = 0.60f) const;
+    Vec3  loadBack(const Arm& a, int hand, const Vec3& flat, float ext) const;
+    void  next(Arm& a, ArmPhase to, float dur) const;
+    float recoverOf(PunchKind k) const;
     Vec3  spotPath(const Arm& a, int hand, const Vec3& flat, const Pose& pose, float ext) const;
     void  writeArm(Pose& pose, int hand, const Vec3& knuckles, const Vec3& fistAxis,
                    const Vec3& pole, const Vec3& aim, float w) const;
@@ -255,12 +271,13 @@ private:
     float m_strain = 0.0f;
     float m_chain = 0.0f;
     bool  m_wantGuard = false;
-    float m_guardW = 0.0f;
+    float m_guardW = 0.0f, m_guardT = 0.0f;     // eased, and the ramp under it
     bool  m_hasTarget = false;
     Vec3  m_target = Vec3(0, 0, 1);
     bool  m_hasSpot = false;
     Vec3  m_spot;
     float m_open = 0.0f;
+    float m_readyT = 0.0f;
     float m_ready = 0.0f;        // the other hand stays up while one is out
     float m_clench[2] = { 0, 0 };
     float handLen(int hand) const;
