@@ -209,24 +209,34 @@ The five sessions were paused by the user before they finished. What they had is
 builds with `/W4 /WX`, alone and inside the game, and nothing in the game includes it yet. It is not
 accepted: section 6 is not met, and the game must not be wired to it until these lines are green.
 
-Measured on a clean copy of e990438 plus these files, nine tests at once on a busy machine, so the
-two timing lines of `body_core_many` have to be measured again alone.
+"Before" is e990438 plus the body files. "Merged" is 5cfffba, all branches together, with b6b26a7.
+Several tests ran at once on a busy machine; only `body_core_many` was timed without our other tests
+beside it, and other sessions were still working.
 
-| Test | ok | FAIL | What is red |
+| Test | Before, ok / FAIL | Merged, ok / FAIL | What is red on merged main |
 | --- | --- | --- | --- |
-| `body_types` | 34 | 0 | |
-| `body_fall_logic` | 57 | 0 | |
-| `body_core` | 200 | 2 | a foot goes 6.1 deg past its joint limit |
-| `body_core_many` | 56 | 2 | time per frame: 3.10 ms falling and lying, 3.87 ms with both hands reaching |
-| `body_core_director` | 84 | 22 | drawn joints 6.9 deg past the limit, once 21.8; landings not counted after 180 N s; `holdDown` lets the body up; a fainted body is not limp and never sleeps; two identical runs differ |
-| `body_fall` | 87 | 6 | hands reach the ground first in 80-87% of falls; worst head hit 3.01 m/s; 84% stop on a 10 degree slope, all should; the 1.55 m 46 kg body after a 180 N s push (0.567) |
-| `body_balance` | 38 | 18 | a carrying foot slides 9-15 cm on the mesh; jerk into the gait 4 times the allowed; the rail is missed in 6 of 36; the blow that drops a body is 23% off Knockdown's; 21 nearly dead do not get up |
-| `body_hits` | 75 | 13 | head meets the bonnet or windscreen in 81-86% (95% wanted, 90% in the last scene); longest throw 21.6 m of 20; the mirror misses 1 in 6; a hit shows after 0.10 s, not 0.05 |
-| `body_acro` | 99 | 10 | hand 24-25 mm into the ground, 73 mm off a kerb; knee folds to 152 deg; hood slide sinks 0.22 m into the metal and a leg jumps 0.51 m in a frame |
+| `body_types` | 34 / 0 | 34 / 0 | |
+| `body_fall_logic` | 57 / 0 | 57 / 0 | |
+| `body_core` | 200 / 2 | 202 / 0 | |
+| `body_core_many` | 56 / 2 | 56 / 2 | time per frame: 3.6 ms falling and lying, 4.3 ms with both hands reaching |
+| `body_core_director` | 84 / 22 | 87 / 19 | drawn joints 7-14 deg past the limit, 26 after 180 N s at a walk; landings not counted after 180 N s; `holdDown` lets the body up; a body meant to stay down does not fall asleep; two identical runs differ |
+| `body_fall` | 87 / 6 | 79 / 14 | stairs, see below; hands reach the ground first in 80-87% of falls; 80% stop on a 10 degree slope, all should; the 1.55 m 46 kg body after a 180 N s push (0.567) |
+| `body_balance` | 38 / 18 | 39 / 17 | a carrying foot slides 10-15 cm on the mesh; jerk into the gait 4 times the allowed; the rail is missed in 8 of 36; 4 fall on ice at a walk; 21 nearly dead do not get up |
+| `body_hits` | 75 / 13 | 74 / 14 | head meets the bonnet or windscreen in 81-89% (95% wanted, 90% in the last scene); longest throws 15.4 m of 15 and 20.9 m of 20; the mirror misses 1 in 6 |
+| `body_acro` | 99 / 10 | 99 / 10 | hand 24-25 mm into the ground, 73 mm off a kerb; knee folds to 152 deg; hood slide sinks 0.22 m into the metal and a leg jumps 0.51 m in a frame |
 
-`body_acro` was run in the main folder, not on the clean copy: its tests call `Character::setCrouch`,
-which is not on main, so `tests/body_acro*` are left out of the commit until it is. `Dive`, `Climb`
-and `HoodSlide` therefore have no test on main yet.
+**Stairs, the first job for `body-fall` and `body-acro`.** On merged main a body gets to the bottom of
+eight steps in 61-64% of falls (99% before), and the rest stop on the way or creep. Physics commit
+692b16a made `StaticWorld::raycast` exact. The old ray, near the edge of a step, returned the side of
+the step instead of its top, and the roll (`BodyShape::gap` in `Dive.cpp`) was tuned around that. The
+new ray is right: retune the roll, do not bring the old ray back.
 
-Not started: `BailOut` (leaving a moving car), the running jump, and the wiring sections of the five
+**Rays in body code go through `probeWorld`** (`src/body/Probe.h`), not through `raycast`: a ray that
+starts inside a shape gets depth 1 and a normal along itself from `raycast`, which is neither a
+distance nor the way out.
+
+Not started: `BailOut` (leaving a moving car), the running jump, and the Wiring sections of the five
 session documents (`core.md`, `fall.md`, `balance.md`, `hits.md`, `acro.md`).
+
+`src/anim/Melee.*` and `tests/melee_fight.cpp` belong to the `touch-fist` session since 2026-12-24
+(`docs/touch/PLAN.md`), not to `body-hits` as section 4 says.

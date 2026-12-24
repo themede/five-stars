@@ -3,6 +3,7 @@
 //  centre of mass.
 // =============================================================================
 #include "Dive.h"
+#include "Probe.h"
 #include "../phys/Static.h"
 #include <cmath>
 #include <algorithm>
@@ -28,7 +29,7 @@ float AcroWorld::floorAt(float x, float z, float under) const {
     float y = height(x, z);
     if (solid) {
         SurfaceHit h;
-        if (solid->raycast(Vec3(x, under, z), Vec3(x, under - 6.0f, z), h)) {
+        if (probeWorld(*solid, Vec3(x, under, z), Vec3(x, under - 6.0f, z), h)) {
             // The ray goes in steps of 2 cm and stops inside: back out again.
             const float at = h.point.y + std::min(h.depth / std::max(h.normal.y, 0.2f), 0.021f);
             // A level given beside a world of shapes is only for where there is
@@ -83,7 +84,7 @@ float AcroWorld::wallAhead(const Vec3& p, const Vec3& dir, float y0, float y1, f
             const float y = lerpf(y0 + 0.02f, y1, 0.5f * (float)k);
             SurfaceHit h;
             const Vec3 a(p.x, y, p.z);
-            if (!solid->raycast(a, a + dir * best, h) || h.normal.y > 0.6f) continue;
+            if (!probeWorld(*solid, a, a + dir * best, h) || h.normal.y > 0.6f) continue;
             const float t = dot(h.point - a, dir);
             if (t >= best) continue;
             best = t;
@@ -171,7 +172,7 @@ static float ballGap(const Vec3& c, float r, const AcroWorld& w, float under) {
     }
     if (w.solid) {
         SurfaceHit h;
-        if (w.solid->raycast(Vec3(c.x, std::max(under, c.y), c.z), Vec3(c.x, c.y - 3.0f, c.z), h))
+        if (probeWorld(*w.solid, Vec3(c.x, std::max(under, c.y), c.z), Vec3(c.x, c.y - 3.0f, c.z), h))
             g = std::min(g, (c.y - h.point.y) * std::max(h.normal.y, 0.3f) - r);
     }
     return g;

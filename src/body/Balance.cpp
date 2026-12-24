@@ -2,6 +2,7 @@
 //  Balance.cpp - see Balance.h.
 // =============================================================================
 #include "Balance.h"
+#include "Probe.h"
 #include "../phys/Static.h"
 
 namespace pm {
@@ -212,7 +213,7 @@ Vec3 StepRace::stepTarget(const BodySense& s, int side, float landIn) const {
         const Vec3 a(stance.x, y, stance.z);
         const Vec3 w = normalizeSafe(flat(to - stance), m_dir);
         SurfaceHit h;
-        if (s.world->raycast(a, Vec3(to.x, y, to.z) + w * (0.20f * m_k), h) && h.normal.y < 0.5f) {
+        if (probeWorld(*s.world, a, Vec3(to.x, y, to.z) + w * (0.20f * m_k), h) && h.normal.y < 0.5f) {
             const float free = std::max(dot(h.point - a, w) - 0.22f * m_k, 0.0f);
             to = Vec3(a.x + w.x * free, 0.0f, a.z + w.z * free);
         }
@@ -368,7 +369,7 @@ bool StepRace::probe(const BodySense& s, int side, Vec3& at, Vec3& n, bool& pull
     // Something in the way of the arm: look at its near side, not the far one.
     SurfaceHit wallHit;
     const Vec3 from = m_poser.pose().worldPos[(size_t)r.upperarm[side]] + Vec3(0, -0.12f * m_k, 0);
-    if (s.world && s.world->raycast(from, want + Vec3(0, 0.10f * m_k, 0), wallHit))
+    if (s.world && probeWorld(*s.world, from, want + Vec3(0, 0.10f * m_k, 0), wallHit))
         want = wallHit.point + wallHit.normal * (0.03f * m_k);
 
     float best = 1.0e9f;

@@ -2,6 +2,7 @@
 //  FallKit.cpp - poses in words, and the side of the trunk the ground is on.
 // =============================================================================
 #include "FallKit.h"
+#include "Probe.h"
 #include "Dive.h"
 #include "../phys/Static.h"
 
@@ -146,7 +147,7 @@ float armLength(const HumanRig& r) {
 float groundUnder(const BodySense& s, const Vec3& p, Vec3* normal) {
     if (s.world) {
         SurfaceHit h;
-        if (s.world->raycast(p, p - Vec3(0, 40.0f, 0), h) && h.normal.y > 0.05f) {
+        if (probeWorld(*s.world, p, p - Vec3(0, 40.0f, 0), h) && h.normal.y > 0.05f) {
             if (normal) *normal = h.normal;
             // The ray goes in steps of 2 cm and stops inside: back out again.
             return h.point.y + std::min(h.depth / std::max(h.normal.y, 0.2f), 0.021f);
