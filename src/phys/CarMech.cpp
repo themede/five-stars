@@ -41,7 +41,7 @@ float angleBetween(const Vec3& a, const Vec3& b) {
 // Not the bodywork: what opens, bolts on or rides on top moves by itself.
 bool movesByItself(PartKind k) {
     switch (k) {
-    case PartKind::Frame: case PartKind::FrontEnd: case PartKind::Cabin: case PartKind::RearEnd: case PartKind::Radiator:
+    case PartKind::Frame: case PartKind::FrontEnd: case PartKind::Cabin: case PartKind::RearEnd:
         return false;
     default:
         return true;

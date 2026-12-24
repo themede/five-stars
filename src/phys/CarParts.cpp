@@ -1153,7 +1153,7 @@ void CarParts::save(std::vector<float>& out) const {
             out.push_back(bm.yc);
             out.push_back(bm.yt);
         }
-        for (const SoftFold& f : s.folds) { out.push_back(f.sb); out.push_back(f.sc); }
+        for (const SoftFold& f : s.folds) { out.push_back(f.sb); out.push_back(f.sc); out.push_back(f.gap); }
     }
     for (int k = 0; k < m_car->lat.wheels; ++k) {
         out.push_back(m_wheelBody[k] >= 0 ? 1.0f : 0.0f);
@@ -1218,7 +1218,7 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         }
         if (num() != (float)s.beamCount()) return false;
         for (Beam& bm : s.beams) { bm.broken = (uint8_t)num(); bm.rest = num(); bm.yc = num(); bm.yt = num(); }
-        for (SoftFold& f : s.folds) { f.sb = num(); f.sc = num(); }
+        for (SoftFold& f : s.folds) { f.sb = num(); f.sc = num(); f.gap = num(); }
         s.beamsChanged();
         m_pieceShape.emplace_back();
         m_pieceStill.push_back(0.0f);
