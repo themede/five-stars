@@ -21,14 +21,14 @@ inline constexpr Tile brickpaint {"brickpaint", 2.40f, 2048};
 inline constexpr Tile pavement {"sidewalk", 3.60f, 2048};
 inline constexpr Tile plaza    {"pavers",   4.80f, 2048};
 inline constexpr Tile asphalt  {"asphalt",  3.20f, 2048};
-inline constexpr Tile soil     {"soil",     2.00f,  512};
-inline constexpr Tile lawn     {"lawn",     1.20f,  512};
+inline constexpr Tile soil     {"soil",     2.00f, 1024};
+inline constexpr Tile lawn     {"lawn",     1.20f, 1024};
 // ---- end of ground
 
 
 // ---- organic (forge/lib/materials/organic.h)
-inline constexpr Tile wood     {"oak",      1.60f,  512};
-inline constexpr Tile bark     {"bark",      .80f,  512};
+inline constexpr Tile wood     {"oak",      1.60f, 2048};
+inline constexpr Tile bark     {"bark",      .80f, 1024};
 inline constexpr Tile foliage  {"foliage",  1.20f,  512};
 inline constexpr Tile skin     {"skin",      .064f, 512};
 inline constexpr Tile cloth    {"wool",      .096f, 512};
