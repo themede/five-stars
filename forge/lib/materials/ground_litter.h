@@ -20,7 +20,7 @@ inline void gravelTile(Swatch& sw, int seed) {
         for (const Place& p : pack(L, sizes((int)(share*area/(.62f*kPi*rm*rm)), r0, r1, 1.8f, rng), .80f, 8, rng)) {
             Stone k; (Rock&)k = rock(p, .95f, 1.25f, .45f, rng);
             float g = rng.in(.42f, .68f), t = rng();
-            k.c = t < .50f ? Vec3(g*1.01f, g, g*.975f) : t < .72f ? Vec3(g*1.07f, g*.985f, g*.87f) : t < .84f ? Vec3(g*.95f, g*.975f, g) : t < .93f ? Vec3(g*1.04f, g*.90f, g*.83f)*.92f : Vec3(.76f, .75f, .72f);
+            k.c = t < .50f ? Vec3(g*1.01f, g, g*.975f) : t < .72f ? Vec3(g*1.07f, g*.985f, g*.87f) : t < .84f ? Vec3(g*.97f, g*.98f, g*.985f)*.86f : t < .93f ? Vec3(g*1.04f, g*.90f, g*.83f)*.92f : Vec3(.70f, .685f, .65f);
             k.r = rng.in(.68f, .84f); k.z = -.0095f + .0030f*layer + rng.in(-.0015f, .0015f);
             all.push_back(k);
         }
@@ -74,11 +74,11 @@ inline Leaf leaf(float x, float y, int kind, float size, Rng& rng) {
     else if (kind == 1) { f.n = 1; lobe(0, 0, 1.70f, .30f); }
     else { f.n = 1; lobe(0, 0, 1.60f, kind == 2 ? .36f : .3f); }
     float t = rng();
-    Vec3 brown = lerp(Vec3(.445f, .320f, .205f), Vec3(.600f, .455f, .300f), rng());
-    Vec3 yellow = lerp(Vec3(.700f, .560f, .235f), Vec3(.640f, .590f, .300f), rng());
-    f.c = t < .56f ? brown : t < .80f ? yellow : t < .90f ? Vec3(.500f, .275f, .165f)*rng.in(.9f, 1.2f) : lerp(yellow, Vec3(.40f, .43f, .22f), rng.in(.4f, .9f));
+    Vec3 brown = lerp(Vec3(.415f, .315f, .222f), Vec3(.590f, .475f, .345f), rng());
+    Vec3 yellow = lerp(Vec3(.640f, .540f, .325f), Vec3(.590f, .535f, .345f), rng());
+    f.c = t < .72f ? brown : t < .87f ? lerp(yellow, brown, rng.in(.05f, .60f)) : t < .95f ? Vec3(.470f, .335f, .240f)*rng.in(.85f, 1.15f) : lerp(yellow, Vec3(.445f, .445f, .300f), rng.in(.3f, .8f));
     if (kind == 2 || kind == 3) f.c = lerp(yellow, f.c, kind == 3 ? .12f : .35f);
-    f.rim = lerp(f.c, Vec3(.34f, .235f, .150f), .75f);
+    f.rim = lerp(f.c, Vec3(.37f, .270f, .185f), .62f);
     f.curl = rng.in(.004f, .022f)*(kind == 2 ? .35f : 1.f); f.fold = rng.in(-.010f, .012f); f.lift = rng.in(.0012f, .0050f); f.spots = rng.in(0.f, 1.f);
     return f;
 }
@@ -90,8 +90,8 @@ inline void leavesTile(Swatch& sw, int seed) {
         for (const Place& p : pack(L, sizes(n, s0*.5f, s1*.5f, 1.f, rng), gap, 10, rng)) all.push_back(leaf(p.x, p.y, kind, p.r*2, rng));
     };
     // Old crumbs first, then the big leaves of plane trees, small ones on top.
-    drop(420, 2, .020f, .036f, 1.2f); drop(150, 0, .085f, .150f, .72f); drop(60, 1, .075f, .125f, 1.0f);
-    drop(120, 0, .080f, .165f, .80f); drop(26, 3, .055f, .080f, 2.0f); drop(260, 2, .018f, .034f, 1.6f);
+    drop(420, 2, .020f, .036f, 1.2f); drop(105, 0, .070f, .150f, .72f); drop(60, 1, .075f, .125f, 1.0f);
+    drop(75, 0, .065f, .175f, .80f); drop(18, 3, .055f, .080f, 2.0f); drop(260, 2, .018f, .034f, 1.6f);
     for (size_t i = 0; i < all.size(); ++i) all[i].id = (int)i;
     const int torn = (int)(L/.016f), cr = (int)(L/.026f), fine = (int)(L/.0035f);
     lay(sw, all, [&](const Leaf& f, float dx, float dy, Texel& q) {
@@ -102,11 +102,12 @@ inline void leavesTile(Swatch& sw, int seed) {
         float r2 = (dx*dx + dy*dy)/sq(f.R), cx = dx*f.cs + dy*f.sn;
         float c = noise2(u*cr, v*cr, cr, cr, seed + 20 + f.id%13), g = noise2(u*fine, v*fine, fine, fine, seed + 3);
         float small = f.R/.045f, rib = sst(.035f, .004f, vein);
-        float h = f.lift + f.curl*r2*(.5f + .5f*c)*.55f + f.fold*std::fabs(cx)/f.R*.6f + .0021f*small*c*sst(0.f, .3f, d) - .0004f*rib*small;
+        float h = f.lift + f.curl*r2*(.5f + .5f*c)*.45f + f.fold*std::fabs(cx)/f.R*.45f + .0017f*small*c*sst(0.f, .3f, d) - .0004f*rib*small;
+        h = lerpf(std::min(h, q.h + .0011f), h, sst(0.f, .16f, d));        // the rim comes down to what it lies on
         q.h = std::max(q.h + .0003f, h);
         float dry = sst(.22f, .0f, d + .07f*n), spot = sst(.40f, .75f, n + .5f*g)*f.spots;
-        Vec3 col = lerp(f.c*(1 + .14f*c + .07f*g), f.rim, saturate(.75f*dry + .55f*spot));
-        col = lerp(col, col*1.0f + Vec3(.085f, .070f, .040f), rib*.8f);
+        Vec3 col = lerp(f.c*(1 + .14f*c + .07f*g), f.rim, saturate(.60f*dry + .60f*spot));
+        col = lerp(col, col*1.0f + Vec3(.060f, .052f, .034f), rib*.7f);
         q.c = col; q.r = .72f + .10f*dry + .05f*g;
     });
     // Stalks, a few still showing.

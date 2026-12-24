@@ -46,8 +46,8 @@ inline void manholeTile(Swatch& sw, int seed) {
         float up = sst(-.0008f, .0022f, d + .0004f*k), worn = sst(.0006f, .0034f, d)*saturate(.80f + .9f*w);
         float h = -.0058f + .0060f*up + .00016f*g + .0002f*k*(1 - up);
         Vec3 low = lerp(Vec3(.235f, .205f, .180f), Vec3(.330f, .235f, .165f), saturate(.40f + 1.2f*w))*(1 + .22f*k + .10f*g);   // dirt and rust in the ground
-        Vec3 top = Vec3(.400f, .395f, .390f)*(1 + .10f*g + .14f*w);                                                             // iron rubbed bright
-        p.c = lerp(low, lerp(Vec3(.255f, .240f, .228f), top, worn), up); p.r = lerpf(.90f, lerpf(.66f, .40f + .05f*g, worn), up); p.h = h;
+        Vec3 top = Vec3(.335f, .328f, .322f)*(1 + .10f*g + .14f*w);                                                             // iron rubbed bright
+        p.c = lerp(low, lerp(Vec3(.255f, .240f, .228f), top, worn), up); p.r = lerpf(.90f, lerpf(.64f, .36f + .05f*g - .05f*w, worn), up); p.h = h;
         float pit = std::max(sst(.0095f, .0075f, hole), slot ? 1.f : 0.f);
         if (pit > 0) { p.h = lerpf(p.h, -.0130f, pit); p.c = lerp(p.c, Vec3(.085f, .078f, .070f), pit); p.r = lerpf(p.r, .95f, pit); }
     });

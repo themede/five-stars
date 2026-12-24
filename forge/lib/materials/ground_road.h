@@ -110,7 +110,7 @@ inline void tar(Swatch& sw, const std::vector<Bit>& b, int seed) {
         float g = noise2(u*n, v*n, n, n, seed + 31), e = 1 - std::fabs(a) - .22f*saturate(.5f + g);
         if (e <= 0) return;
         float m = sst(0.f, .16f, e), s = noise2(u*f, v*f, f, f, seed + 32);
-        q.c = lerp(q.c, Vec3(.150f, .150f, .156f)*(1 + .10f*g + .06f*s), m);
+        q.c = lerp(q.c, Vec3(.172f, .172f, .178f)*(1 + .10f*g + .06f*s), m);
         q.h = lerpf(q.h, q.h*.25f + .0016f*std::sqrt(saturate(e*1.6f)) + .0002f*g, m);
         q.r = lerpf(q.r, .58f + .06f*g + .04f*s, m);
     });
@@ -124,16 +124,23 @@ inline void patchedTile(Swatch& sw, int seed) {
     const int net = (int)(L/.105f), far = (int)(L/.9f), wob = (int)(L/.05f), rag = (int)(L/.012f);
     sw.field([&](float x, float y, Swatch::Px& p) {
         float u = x/L, v = y/L, where = noise2(u*far, v*far, far, far, seed + 41);
-        float amount = sst(.34f, .62f, where); if (amount <= 0) return;
+        float amount = sst(.46f, .74f, where + .10f*sst(.9f, .4f, std::fabs(y - L*.5f))); if (amount <= 0) return;
         float wx = .30f*noise2(u*wob, v*wob, wob, wob, seed + 42) + .10f*noise2(u*rag, v*rag, rag, rag, seed + 44), wy = .30f*noise2(u*wob, v*wob, wob, wob, seed + 43) + .10f*noise2(u*rag, v*rag, rag, rag, seed + 45), b;
         float id = cell2(u*net + wx, v*net + wy, net, net, seed + 46, b);
         float c = sst(.055f*amount + .012f, .010f, b)*sst(0.f, .3f, amount);
         p.h += -.0045f*c + .0011f*(id - .5f)*amount*(1 - c); p.c = p.c*(1 - .52f*c)*(1 + .06f*(id - .5f)*amount); p.r = lerpf(p.r, .95f, c);
     });
     roadCracks(sw, seed, 9, .5f, .0030f, .0030f, .6f);
+    Rng rng(seed, 27);
+    std::vector<Bit> poured; auto flat = [](float) { return 0.f; };
+    for (int i = 0; i < 3; ++i) {                // poured along old cracks, before the trench was cut
+        float y = wrapm(L*.5f + (rng.chance(.5f) ? 1.f : -1.f)*rng.in(.85f, 2.1f), L);
+        Path w = split(rng()*L, y, rng.chance(.6f) ? rng.in(-.25f, .25f) : rng.in(1.2f, 1.9f), rng.in(1.4f, 2.8f), .075f, rng);
+        bits(poured, w, i, [&](float s) { return .019f*sst(-.02f, .05f, s)*sst(1.02f, .95f, s) + .0030f*std::sin(s*37) + .002f*std::sin(s*83 + 1); }, flat);
+    }
+    tar(sw, poured, seed);
     Swatch now; now.begin(L, L, sw.texel()); roadMix(now, seed + 101, fresh);
     // Two saw cuts, straight but never quite parallel to the street.
-    Rng rng(seed, 27);
     const float mid = L*rng.in(.45f, .55f), half = .47f, slow = .011f;
     const int s1 = 2, dip = (int)(L/.55f);
     auto edge = [&](float x, float side) { return mid + side*half + slow*noise2(x/L*s1, side*3.3f + .5f, s1, 64, seed + 47); };
@@ -147,15 +154,9 @@ inline void patchedTile(Swatch& sw, int seed) {
     } });
     std::vector<Bit> b; int id = 0;
     auto wave = [&](int k) { return [&rng, k](float s) { return .024f + .007f*std::sin(2*kPi*(s*(3 + k) + k*.3f)); }; };
-    auto flat = [](float) { return 0.f; };
     for (float side : { -1.f, 1.f }) {
         Path w; const int n = 60; for (int i = 0; i <= n; ++i) { float x = L*i/n; w.p.push_back(Vec3(x, edge(x, side), (float)i/n)); }
         bits(b, w, id, wave(id), flat); ++id;
-    }
-    for (int i = 0; i < 4; ++i) {                // poured along old cracks, away from the trench
-        float y = wrapm(mid + (rng.chance(.5f) ? 1.f : -1.f)*rng.in(.85f, 2.1f), L);
-        Path w = wander(rng()*L, y, rng.chance(.6f) ? rng.in(-.5f, .5f) : rng.in(1.f, 2.1f), rng.in(.7f, 1.7f), .05f, .22f, .20f, rng);
-        bits(b, w, id, [&](float s) { return .021f*(.55f + .45f*std::sin(kPi*s)) + .004f*std::sin(s*21); }, flat); ++id;
     }
     tar(sw, b, seed);
     even(sw, 1.6f, .25f, .5f);

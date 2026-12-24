@@ -124,8 +124,8 @@ inline void settsTile(Swatch& sw, int seed) {
         float shine = sst(.55f, .97f, crown);
         Vec3 c = Vec3(.500f, .498f, .490f)*(1 + .24f*R(4) + .10f*dirt);
         float k = hf(s.id, 9, seed);                         // most are grey, some come from a pink or a blue quarry
-        c = mulv(c, k < .16f ? Vec3(1.075f, .985f, .945f) : k > .84f ? Vec3(.965f, .995f, 1.030f) : Vec3(1.012f, 1.f, .980f));
-        c = mulv(c, lerp(Vec3(1,1,1), m.c, .55f + .35f*shine))*(.76f + .28f*shine);
+        c = mulv(c, k < .16f ? Vec3(1.050f, .990f, .950f) : k > .86f ? Vec3(.985f, .997f, 1.000f) : Vec3(1.015f, 1.f, .972f));
+        c = mulv(c, lerp(Vec3(1,1,1), m.c, .55f + .35f*shine))*(.84f + .20f*shine);
         float in = sst(0.f, .0035f, d);
         p.c = lerp(p.c, c, in); p.h = h; p.r = lerpf(.90f, m.r - .13f + .05f*dirt, shine*in);
     });
@@ -156,7 +156,7 @@ inline void hexTile(Swatch& sw, int seed) {
         float chip = .0060f*sst(.55f, 1.05f, a + .3f*b), d = w*.5f - .0026f - .0010f*R(3) - best - .0006f*b - chip;
         float in = sst(-.0012f, .0008f, d), round = 1 - sq(1 - sst(-.0012f, .0070f, d));
         Swatch::Px j; jointSand(u, v, L, seed, lerp(Vec3(.30f, .275f, .235f), Vec3(.275f, .295f, .185f), .8f*sst(.0f, .30f, dirt + .2f*a)), j, -.0046f);
-        Vec3 c = p.c*(1.10f + .20f*R(1) + .10f*dirt)*(1 - .10f*sst(.022f, .002f, d));
+        Vec3 c = p.c*(1.10f + .15f*R(1) + .10f*dirt)*(1 - .10f*sst(.022f, .002f, d));
         c = mulv(c, Vec3(1.01f + .03f*R(2), 1.f, .985f - .03f*R(2)));
         p.c = lerp(j.c, c, in); p.r = lerpf(j.r, p.r - .02f, in);
         p.h = lerpf(j.h, p.h - .0048f*(1 - round) + .0022f*R(4) + (.0030f*R(5)*bx + .0030f*R(6)*by)/w, in);
