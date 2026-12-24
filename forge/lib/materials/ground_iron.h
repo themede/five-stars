@@ -43,13 +43,14 @@ inline void manholeTile(Swatch& sw, int seed) {
         // Two pick holes, across from each other.
         float hole = std::min(std::hypot(std::max(std::fabs(dx) - .010f, 0.f), std::fabs(dy) - .2045f), 9.f);
         bool slot = r > lid && r < lid + gap;
-        float up = sst(-.0008f, .0022f, d + .0004f*k), worn = sst(.0006f, .0034f, d)*saturate(.80f + .9f*w);
-        float h = -.0058f + .0060f*up + .00016f*g + .0002f*k*(1 - up);
+        float up = sst(-.0016f, .0030f, d + .0004f*k), worn = sst(.0006f, .0034f, d)*saturate(.80f + .9f*w);
+        float h = -.0043f + .0045f*up + .00016f*g + .0002f*k*(1 - up);
         Vec3 low = lerp(Vec3(.235f, .205f, .180f), Vec3(.330f, .235f, .165f), saturate(.40f + 1.2f*w))*(1 + .22f*k + .10f*g);   // dirt and rust in the ground
-        Vec3 top = Vec3(.335f, .328f, .322f)*(1 + .10f*g + .14f*w);                                                             // iron rubbed bright
+        Vec3 top = Vec3(.415f, .405f, .398f)*(1 + .10f*g + .14f*w);                                                             // iron rubbed bright
+        p.m = .85f*up*worn*sst(-.25f, .15f, w);              // bare metal only where tyres keep it bare
         p.c = lerp(low, lerp(Vec3(.255f, .240f, .228f), top, worn), up); p.r = lerpf(.90f, lerpf(.64f, .36f + .05f*g - .05f*w, worn), up); p.h = h;
         float pit = std::max(sst(.0095f, .0075f, hole), slot ? 1.f : 0.f);
-        if (pit > 0) { p.h = lerpf(p.h, -.0130f, pit); p.c = lerp(p.c, Vec3(.085f, .078f, .070f), pit); p.r = lerpf(p.r, .95f, pit); }
+        if (pit > 0) { p.h = lerpf(p.h, -.0085f, pit); p.c = lerp(p.c, Vec3(.085f, .078f, .070f), pit); p.r = lerpf(p.r, .95f, pit); p.m *= 1 - pit; }
     });
 }
 
