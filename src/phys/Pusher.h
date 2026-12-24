@@ -100,6 +100,7 @@ private:
     std::vector<int> m_near;                // bodies close enough to matter, looked for 30 times a second
     std::vector<int> m_walls;
     int   m_wasHeld = -1;
+    float m_reach = 0.0f;                   // m from what they drag, at most: arms are that long
     int   m_skip = -1;                      // just let go of: passes through until clear
     // What the thing underfoot was last loaded with, so that it can sleep
     // under someone who stands still.

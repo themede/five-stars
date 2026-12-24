@@ -72,6 +72,8 @@ public:
     int        body() const;                                // -1 = none
     // N the thing puts on its bearer, over the last step.
     Vec3 reaction() const { return m_reaction; }
+    // The point of it the hands are on, world.
+    Vec3 grip() const;
     Vec3 target() const { return m_at; }                    // where it is meant to be
     // How fast a thing of this weight leaves the hand.
     float throwSpeed(float mass, float effort = 1.0f) const;

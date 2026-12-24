@@ -239,7 +239,7 @@ bool Buoyancy::look(const RigidBody& b, const Type& t, State& s, float ahead) {
     const Vec3 u = w[0].vel * 0.5f + (w[1].vel + w[2].vel) * 0.25f;
     const float gx = clampf(d.x * slopeL + e.x * slopeC, -1.5f, 1.5f), gz = clampf(d.z * slopeL + e.z * slopeC, -1.5f, 1.5f);
     const float h1 = h0 + u.y * ahead;                      // by the next look
-    if (!s.near) {
+    if (!s.known) {
         s.h = h0; s.gx = gx; s.gz = gz; s.u = u;
         s.dh = u.y; s.dgx = s.dgz = 0.0f; s.du = Vec3();
     } else {
@@ -251,7 +251,7 @@ bool Buoyancy::look(const RigidBody& b, const Type& t, State& s, float ahead) {
     }
     s.ox = b.x.x;
     s.oz = b.x.z;
-    s.near = true;
+    s.known = true;
     return true;
 }
 
@@ -467,6 +467,12 @@ void Buoyancy::act(PropHandle h, RigidBody& b, const Type& t, State& s, float dt
         }
     }
     const float was = s.sub;
+    // No water is so still that a drum stands on end in it: a push nobody
+    // sees, for what only a perfect balance holds up.
+    if (was <= 0.0f && !t.shapes[0].ball) {
+        const float a = 2.4f * (float)h.index;
+        b.w += Vec3(std::cos(a), 0.0f, std::sin(a)) * 0.04f;
+    }
     wet.inside = inside;
     setMass(b, t, s, wet, added);
 
@@ -565,7 +571,7 @@ bool Buoyancy::moved(const RigidBody& b, State& s, float r) {
         if (s.sub <= 0.0f) return false;
     } else if (s.sub > 0.0f) {
         if (std::fabs(w.height - now) < 0.01f && length(w.vel) < 0.03f) return false;
-    } else if (w.height < b.x.y - r || (s.near && w.height <= now + 0.01f)) {
+    } else if (w.height < b.x.y - r || (s.known && w.height <= now + 0.01f)) {
         return false;
     }
     s.left = 0.0f;
@@ -577,11 +583,11 @@ void Buoyancy::overWater(PropHandle h, RigidBody& b, const Type& t, State& s, fl
         s.left = kLook;
         if (!look(b, t, s, kLook)) {
             // Ashore. What it had of the water it leaves there.
-            s.near = false;
+            s.known = false;
             s.left = std::min(0.25f, 2.0f / (1.0f + length(b.v)));
         }
     }
-    if (!s.near) {
+    if (!s.known) {
         if (s.heavy) { s.h = b.x.y - 1e3f; s.gx = s.gz = 0.0f; act(h, b, t, s, dt); }
         return;
     }
@@ -589,7 +595,7 @@ void Buoyancy::overWater(PropHandle h, RigidBody& b, const Type& t, State& s, fl
     const float over = b.x.y - length(t.half) - (s.h + s.gx * (b.x.x - s.ox) + s.gz * (b.x.z - s.oz));
     if (over > 0.3f && !s.heavy) {
         s.left = std::max(s.left, std::min(0.25f, over / (length(b.v) + 5.0f)));
-        if (s.left > kLook) s.near = false;
+        if (s.left > kLook) s.known = false;
         s.sub = 0.0f;
         return;
     }

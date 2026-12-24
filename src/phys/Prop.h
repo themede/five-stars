@@ -16,6 +16,9 @@
 //  pose at that moment; drawn at the last step instead, a thing sliding by at
 //  144 frames a second moves one step in some frames and two in others.
 //
+//  The air is in here too: a carton blown off a table is stopped by it within
+//  a few metres, and an anvil never notices.
+//
 //  propBody() is the one place that turns a description into a body.
 // =============================================================================
 #pragma once
@@ -42,6 +45,8 @@ struct PropMass {
     Vec3  lo, hi;               // bounds, prop axes
     float outside = 0.0f;       // m^3, the volume of the shape the body gets
     float solid = 0.0f;         // m^3 of the stuff itself
+    Vec3  face;                 // m^2 the air meets, along each of the prop's axes
+    float airDrag = 1.05f;      // its drag coefficient: a ball 0.47, a box 1.05
     PhysMat material = PhysMat::Default;    // of the heaviest piece: what is heard and felt
 };
 PropMass propMass(const PropDef& def);
@@ -126,6 +131,8 @@ public:
     struct Wet { float inside = 0.0f; float added = 0.0f; };
     Wet& wet(PropHandle h) { return m_items[(size_t)h.index].wet; }
     const Wet& wet(PropHandle h) const { return m_items[(size_t)h.index].wet; }
+
+    float airDensity = 1.2f;                // kg/m^3; 0 = none
 
     void beforeStep(float dt) override;
     void afterStep(float) override {}

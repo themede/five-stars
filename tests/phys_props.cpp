@@ -99,6 +99,7 @@ static void drawn() {
         t.pw.maxStepsPerFrame = 16;
         const PropHandle h = t.props.spawn(block("puck", Vec3(0.2f, 0.05f, 0.2f), PhysMat::Plastic), Vec3());
         t.body(h).friction = 0.0f;
+        t.props.airDensity = 0.0f;
         t.pw.step(0.1f);
         t.body(h).v = Vec3(2, 0, 0);
         float last = 0.0f, worst = 0.0f;
@@ -162,11 +163,37 @@ static void cost() {
     check(g_news == before, "memory taken in 120 steps", (double)(g_news - before));
 }
 
+static void air() {
+    std::printf("the air\n");
+    {
+        Town t;
+        const PropHandle h = t.props.spawn(block("carton", Vec3(0.4f, 0.3f, 0.4f), PhysMat::Cardboard, 0.8f), Vec3(0, 60.0f, 0));
+        t.run(3.0f);
+        const float vt = std::sqrt(2.0f * 0.8f * 9.81f / (1.2f * 1.05f * 0.16f));
+        within("an empty carton falls no faster than, m/s (sqrt(2 m g / rho Cd A))", -t.body(h).v.y, vt * 0.93f, vt * 1.02f);
+    }
+    {
+        Town t;
+        const PropHandle h = t.props.spawn(block("anvil", Vec3(0.4f, 0.25f, 0.2f), PhysMat::Iron, 60.0f), Vec3(0, 20.0f, 0));
+        t.run(1.9f);
+        within("... an anvil hardly notices, m/s after 1.9 s (18.6 without)", -t.body(h).v.y, 18.2, 18.64);
+    }
+    {
+        // A baseball at 40 m/s loses about a tenth of it on the way to the plate.
+        Town t;
+        const PropHandle h = t.props.spawn(ball("baseball", 0.0366f, PhysMat::Rubber, 0.145f), Vec3(0, 3.0f, 0));
+        t.body(h).v = Vec3(40, 0, 0);
+        while (t.body(h).x.x < 18.4f) t.pw.stepOnce();
+        within("a baseball pitched at 40 m/s gets to the plate at, m/s", t.body(h).v.x, 33, 37.5);
+    }
+}
+
 int main() {
     weights();
     handles();
     drawn();
     rays();
     cost();
+    air();
     return finish();
 }

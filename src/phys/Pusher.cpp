@@ -314,6 +314,23 @@ void Pusher::beforeStep(float dt) {
     }
     m_v += (F + Vec3(load.x, 0, load.z)) * (dt / M);
 
+    // Nobody walks off with their hands still on it.
+    if (m_hold && m_hold->state() == HoldState::Drag) {
+        const Vec3 at = m_hold->grip(), d(m_x.x - at.x, 0.0f, m_x.z - at.z);
+        const float L = length(d);
+        if (m_reach <= 0.0f) m_reach = std::max(L, 0.60f) + 0.15f;
+        if (L > 1e-3f) {
+            const Vec3 n = d / L;
+            const RigidBody& b = rs.body(m_hold->body());
+            // They stop; the pull itself is the hands' (Hold.cpp), and a thing
+            // that runs away from them does not take them along.
+            const float v = dot(m_v, n), most = std::max(dot(b.pointVel(at), n), 0.0f) + std::max(m_reach - L, 0.0f) / 0.1f;
+            if (v > most) m_v -= n * (v - most);
+        }
+    } else {
+        m_reach = 0.0f;
+    }
+
     // What is underfoot gets the weight, and the other end of the step.
     if (u.ok && u.body >= 0) standOn(u, Vec3(-F.x, -legs, -F.z), dt);
     if (m_springT > 0.0f) {

@@ -95,7 +95,7 @@ private:
     struct State {
         uint32_t gen = 0;
         float left = 0.0f;              // s to the next look at the water
-        bool  near = false;             // a surface is known
+        bool  known = false;             // a surface is known
         // The plane: height over (ox, oz) and slopes, and how they change.
         float ox = 0.0f, oz = 0.0f, h = 0.0f, gx = 0.0f, gz = 0.0f;
         float dh = 0.0f, dgx = 0.0f, dgz = 0.0f;

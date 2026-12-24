@@ -70,6 +70,19 @@ PropMass propMass(const PropDef& def) {
         }
     if (stuff <= 0.0f) { m.lo = m.hi = Vec3(); return m; }
     const Vec3 d = m.hi - m.lo;
+    // What the air meets from each side: the pieces' own boxes, and never
+    // more than the box round them all.
+    for (const PropPiece& p : def.pieces)
+        for (const PropShape& s : p.shapes) {
+            Vec3 lo(1e30f), hi(-1e30f);
+            shapeBounds(s, lo, hi);
+            const Vec3 e = hi - lo;
+            m.face += Vec3(e.y * e.z, e.x * e.z, e.x * e.y);
+        }
+    m.face = minV(m.face, Vec3(d.y * d.z, d.x * d.z, d.x * d.y));
+    if (const PropShape* one = onlyShape(def)) {
+        if (one->kind != PropShapeKind::Box) { m.face = m.face * (0.25f * PI); m.airDrag = one->kind == PropShapeKind::Sphere ? 0.47f : 0.8f; }
+    }
     m.outside = onlyShape(def) ? stuff : d.x * d.y * d.z;
     // A barrel drawn as one solid shape is mostly air: the shell is what is
     // left of it. A crate drawn as six boards already is only its boards.
@@ -345,14 +358,26 @@ void PropWorld::reset() {
         if (m_items[(size_t)i].body >= 0) reset(at(i));
 }
 
-void PropWorld::beforeStep(float) {
-    const RigidSet& rs = m_world->rigids();
+void PropWorld::beforeStep(float dt) {
+    RigidSet& rs = m_world->rigids();
     for (Item& it : m_items) {
         if (it.body < 0) continue;
-        const RigidBody& b = rs.body(it.body);
+        RigidBody& b = rs.body(it.body);
         if (!b.awake) continue;
         it.px = b.x;
         it.pq = b.q;
+        // The air, once it is fast enough to be felt at all.
+        const float v2 = lengthSq(b.v), w2 = lengthSq(b.w);
+        if (v2 + 0.1f * w2 < 1.0f || airDensity <= 0.0f) continue;
+        const PropMass& m = m_types[(size_t)it.type]->mass;
+        const float w = std::sqrt(w2), k = 0.5f * airDensity * m.airDrag;
+        const Vec3 d = rotate(conjugate(b.q * it.modelQ), b.v);
+        const float c = k * (std::fabs(d.x) * m.face.x + std::fabs(d.y) * m.face.y + std::fabs(d.z) * m.face.z);
+        b.force -= b.v * (c / (1.0f + c * b.invMass * dt));
+        // Turning, its sides go through the air half its length out.
+        const float r = 0.25f * length(m.hi - m.lo), t = k * (m.face.x + m.face.y + m.face.z) * (1.0f / 3.0f) * r * r * r * w;
+        const float inv = std::max(b.invI.x, std::max(b.invI.y, b.invI.z));
+        if (m.airDrag > 0.5f) b.torque -= b.w * (t / (1.0f + t * inv * dt));
     }
 }
 

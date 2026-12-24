@@ -43,6 +43,13 @@ int Hold::body() const {
     return m_state != HoldState::Empty && m_props->alive(m_prop) ? m_props->body(m_prop) : -1;
 }
 
+Vec3 Hold::grip() const {
+    const int i = body();
+    if (i < 0) return m_eye;
+    const RigidBody& b = m_props->phys().rigids().body(i);
+    return b.x + rotate(b.q, m_grip);
+}
+
 void Hold::aim(const Vec3& eye, const Vec3& dir, float frameDt) {
     m_left = std::max(frameDt, m_props->phys().stepDt);
     // Smoothed: the eyes move by whole steps, the frame is not a whole number of them.
@@ -63,7 +70,11 @@ void Hold::aim(const Vec3& eye, const Vec3& dir, float frameDt) {
 
 Vec3 Hold::goal() const {
     const RigidBody& b = m_props->phys().rigids().body(m_props->body(m_prop));
-    if (m_state == HoldState::Drag) return m_eye + m_dir * m_gripDist;
+    // Along the floor, whether they look at it or at the door behind it.
+    if (m_state == HoldState::Drag) {
+        const Vec3 at = m_eye + Vec3(std::sin(m_yaw), 0, std::cos(m_yaw)) * m_gripDist;
+        return Vec3(at.x, grip().y, at.z);
+    }
     const Quat q = Quat::rotY(m_yaw) * m_rel;
     const float deep = halfAlong(b, q, m_dir);
     // A big thing is carried lower, or there is nothing to be seen past it.
@@ -101,7 +112,7 @@ bool Hold::grab(PropHandle h, const Vec3& at) {
     m_swung = false;
     m_rel = conjugate(Quat::rotY(m_yaw)) * b.q;
     m_grip = rotate(conjugate(b.q), at - b.x);
-    m_gripDist = std::max(length(at - m_eye), 0.6f);
+    m_gripDist = std::max(lengthXZ(at - m_eye), 0.3f);
     m_state = (b.mass() - m_props->wet(h).added) * length(m_props->phys().gravity) <= spec.lift ? HoldState::Carry : HoldState::Drag;
     // The hand starts where the thing is, not where the eyes want it.
     m_go = m_at = m_state == HoldState::Drag ? at : b.x;
@@ -189,7 +200,8 @@ void Hold::drag(RigidBody& b, float dt) {
     Vec3 e = m_at - at;
     e.y = 0.0f;
     const Vec3 v = b.pointVel(b.x + r);
-    const float w = std::sqrt(spec.stiffness / (m + spec.armMass));
+    // Straight arms: all of the pull within a hand's breadth.
+    const float w = 12.0f;
     Vec3 want = m_atVel + clampLength(e * (0.5f * w), 1.2f) - v;
     want.y = 0.0f;
     const Vec3 dir = normalizeSafe(want, Vec3());

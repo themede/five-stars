@@ -117,10 +117,10 @@ static void whichWayUp() {
     }
     {
         Pool p;
-        const PropHandle h = p.put(drum(), Vec3(0, 2.8f, 0), Quat::axisAngle(Vec3(1, 0, 0), 0.05f));
+        const PropHandle h = p.put(drum(), Vec3(0, 2.8f, 0));
         p.t.run(12.0f);
         const float lie = 90.0f - tiltOf(p.t.body(h).q, Vec3(0, 1, 0));
-        within("a drum stood in the water lies down, its axis off level by, degrees", lie, 0, 3);
+        within("a drum stood dead upright in the water lies down, its axis off level by, degrees", lie, 0, 3);
         const float V = PI * 0.29f * 0.29f * (0.4f + 4.0f / 3.0f * 0.29f);
         within("... share under (18 kg over water)", p.water.under(h), 18.0f / (V * kRho) * 0.98f, 18.0f / (V * kRho) * 1.02f);
         // It is round: which stave is up is nobody's business.

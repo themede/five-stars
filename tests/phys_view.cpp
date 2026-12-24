@@ -306,6 +306,7 @@ struct Scene {
     std::vector<Vec3> skinRest;
     CarKind skinKind = CarKind::Hatchback;
     bool rods = true;                       // draw the soft bodies at all
+    bool bodies = true;                     // draw the rigid ones as their shapes
     // A scene with meshes of its own (tests/view/*.inl): made once the
     // renderer is up, refreshed after every physics frame, drawn in every
     // pass (shadow = depth only), let go at the end.
@@ -791,7 +792,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             if (!shadowPass) gfx.setMaterial(Materials::gunmetal());
             const RigidSet& rs = sc.pw.rigids();
-            for (int i = 0; i < rs.bodyCount(); ++i) {
+            for (int i = 0; sc.bodies && i < rs.bodyCount(); ++i) {
                 const RigidBody& b = rs.body(i);
                 if (!b.alive) continue;
                 const Vec3 tint = b.awake ? Vec3(0.75f, 0.55f, 0.35f) : Vec3(0.45f, 0.45f, 0.50f);

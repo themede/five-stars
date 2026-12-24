@@ -228,9 +228,11 @@ static void dragging() {
         if (kg < 100) {
             within("... comes along behind, m in 3 s", went, 0.6, 3.2);
             check(m.hold.state() == HoldState::Drag && man < 3.4f, "... and slows its bearer: they made, m of 3.6", man);
+            within("... at arm's length: from its middle, m", m.t.body(h).x.z - m.man.feet().z, 0.6, 1.2);
             check(up < 0.05f && tilt < 12.0f, "... on the floor and upright, tilt degrees", tilt);
         } else {
             check(went < 0.01f, "... does not budge, m", went);
+            check(man < 0.2f, "... and they do not walk off with their hands on it, m", man);
             check(m.worstPull <= 451.0f, "... for all of, N", m.worstPull);
         }
     }
