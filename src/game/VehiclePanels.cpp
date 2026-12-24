@@ -373,6 +373,14 @@ struct Panels : Pens {
             }
             // A car's front wall is its bulkhead, not a face.
             const bool bulkhead = h.carLike && out.z > 0.7f && b.v < h.belt + 0.06f && a.v < h.belt + 0.06f;
+            // ... and where it stands in a wheel arch it leaves room for the wheel.
+            if (bulkhead) for (const AxleDef& x : d.axles) {
+                const float r = h.archR(x), z = 0.5f * (a.u + b.u);
+                if (std::fabs(z - x.z) >= r) continue;
+                const float in = 0.5f * x.track - 0.5f * x.tyreWidth - (x.steered ? 0.10f : 0.05f);
+                const float top = (x.tyreRadius + std::sqrt(r * r - sq(z - x.z)) - a.v) * dy;
+                for (int s = -1; s <= 1; s += 2) holes.push_back(rectPoly(std::min(s * in, s * 5.0f), std::max(s * in, s * 5.0f), std::min(top, -9.0f * dy), std::max(top, -9.0f * dy)));
+            }
             const float camber = roof ? (boxy ? 0.035f : 0.03f) : 0.0f;
             const Poly face = hullPoly({ { -wa, 0 }, { wa, 0 }, { wb, len }, { -wb, len } });
             flat(pen(under || bulkhead ? ShellLook::Trim : ShellLook::Paint, under || bulkhead ? kRail : paint), face, holes,
@@ -650,7 +658,8 @@ struct Panels : Pens {
         const Shape& q = sh;
         const auto at = [=, &q](float u, float v) { return q.sideAt(s, u, v, 0.004f); };
         const Vec3 out((float)s, 0, 0);
-        flat(pen(ShellLook::Paint, paint), insetPoly(q.doorHole(id), kShut), {}, at, out, std::min(0.055f, 1.4f * h.x), kTrim);
+        // A door that reaches into a wheel arch is cut round it, as the wing is.
+        flat(pen(ShellLook::Paint, paint), insetPoly(q.doorHole(id), kShut), arches(), at, out, std::min(0.055f, 1.4f * h.x), kTrim);
         const int w = q.windowOf(id);
         if (w >= 0) flat(pen(ShellLook::Paint, paint), insetPoly(q.frameHole(id), kShut), { q.window(w) }, at, out, 0.03f, kTrim);
         // The handle at the latch.
