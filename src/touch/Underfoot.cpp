@@ -557,7 +557,7 @@ void Underfoot::walk(float dt, const FloorPeople& floor, int self, const Charact
                 // No faster than a leg can, whatever has changed its mind.
                 const Vec3 last(f.at.x - now.x, 0.0f, f.at.z - now.z);
                 f.off = last + clampLength(goal - last, 13.0f * vk * dt);
-                f.lift += clampf(up - f.lift, -4.5f * vk * dt, 4.5f * vk * dt);
+                f.lift += clampf(up - f.lift, -4.5f * vk * dt, lerpf(4.5f, 6.0f, loco.running()) * vk * dt);
                 f.lift = std::max(f.lift, std::min(over(f.off), f.lift + 9.0f * vk * dt));
             } else {
                 f.off += (f.want - f.off) * saturate(2.2f * dt / std::max(f.dur - f.t + dt, dt));
@@ -610,7 +610,7 @@ void Underfoot::walk(float dt, const FloorPeople& floor, int self, const Charact
         level[i] = 0.0f;
         if (f.over || f.own) {
             const float t = f.own ? saturate(f.t / 0.36f) : saturate((f.t - f.t0) / std::max(f.dur - f.t0, dt));
-            level[i] = std::min(smoothstep01(t / 0.16f), smoothstep01((1.0f - t) / 0.18f));
+            level[i] = std::min(smoothstep01(t / lerpf(0.16f, 0.045f, loco.running())), smoothstep01((1.0f - t) / 0.18f));
             // Gone by the middle of the step, where the gait's foot is flat anyway.
             const Vec3 sole2 = now + f.off;
             const float keep = level[i] * smoothstep01((0.6f - t) / 0.35f);
