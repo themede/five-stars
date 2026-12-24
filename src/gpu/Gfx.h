@@ -173,6 +173,8 @@ struct SamplerDesc {
     bool  compare = false;
     VkCompareOp compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
     VkBorderColor border = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    float mipBias = 0.0f;                                     // kept to sixteenths
+    float maxLod = 32.0f;                                     // kept to eighths; 32 = no limit
 };
 struct Sampler { VkSampler handle = VK_NULL_HANDLE; };
 
@@ -185,6 +187,7 @@ struct VertexElement {
     VkFormat    format;
     uint32_t    offset;
     bool        perInstance = false;
+    uint32_t    stream = 0;       // 1 = setInstanceData / setInstanceBuffer
 };
 
 class Program {
@@ -198,7 +201,8 @@ private:
     VkShaderModule m_vs = VK_NULL_HANDLE, m_ps = VK_NULL_HANDLE;
     std::string m_vsEntry, m_psEntry;
     std::vector<VkVertexInputAttributeDescription> m_attrs;
-    VkVertexInputRate m_rate = VK_VERTEX_INPUT_RATE_VERTEX;
+    VkVertexInputRate m_rate[2] = { VK_VERTEX_INPUT_RATE_VERTEX, VK_VERTEX_INPUT_RATE_VERTEX };   // per stream
+    uint32_t m_streams = 0;       // bit field of the streams the shader reads
     uint32_t m_cbMask = 0, m_texMask = 0, m_sampMask = 0;
     uint32_t m_cbBytes[kCBSlots] = {};
     VkImageViewType m_texType[kTexSlots] = {};
@@ -242,6 +246,9 @@ public:
     // `data`, if given, holds mip 0 of every layer, tightly packed rows, one
     // pointer per layer; `genMips` then fills the rest of the chain.
     Texture* createTexture(const TextureDesc& d, const void* const* data = nullptr, bool genMips = false);
+    // The same with every mip given, for block compressed sets and mips made
+    // by a filter of their own: data[layer * mips + mip], tightly packed.
+    Texture* createTextureMips(const TextureDesc& d, const void* const* data);
     DeviceBuffer*  createBuffer(VkDeviceSize bytes, uint32_t usage, const void* data = nullptr);
     void     updateBuffer(DeviceBuffer* b, const void* data, VkDeviceSize bytes);
     // Mip 0 of one layer, tightly packed rows, in order with the draws around it.
@@ -288,6 +295,10 @@ public:
     // Vertices that live for this draw only, out of the frame's ring.
     void setVertexData(const void* data, size_t bytes, uint32_t stride);
     void setIndexBuffer(DeviceBuffer* b);
+    // The second vertex stream, read by the elements with stream = 1: out of
+    // the frame's ring, or from a buffer that stays.
+    void setInstanceData(const void* data, size_t bytes, uint32_t stride);
+    void setInstanceBuffer(DeviceBuffer* b, uint32_t stride, uint32_t offset = 0);
     void setCB(int slot, ConstantBuffer* cb);
     void setTexture(int slot, View* v);
     void clearTextures(int first, int count) { for (int i = 0; i < count; ++i) setTexture(first + i, nullptr); }
@@ -295,7 +306,19 @@ public:
 
     void draw(uint32_t vertices, uint32_t first = 0);
     void drawIndexed(uint32_t indices, uint32_t first = 0, int32_t baseVertex = 0);
-    void drawInstanced(uint32_t vertices, uint32_t instances);
+    void drawInstanced(uint32_t vertices, uint32_t instances, uint32_t firstInstance = 0);
+    void drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t first = 0, int32_t baseVertex = 0,
+                              uint32_t firstInstance = 0);
+
+    // ---- GPU time of parts of a frame (render/GpuProfiler.h) ----
+    // Writes a timestamp once everything recorded so far has finished. False
+    // when timestamps are off or this frame has used all of its kStamps.
+    static const uint32_t kStamps = 96;
+    bool enableStamps();
+    bool stamp();
+    // The stamps of the last frame that has come back, in nanoseconds. Never
+    // waits: false when nothing new is there. `frame` says which frame.
+    bool readStamps(uint64_t& frame, std::vector<double>& ns);
 
     // Box filters mip 0 of every layer down the chain, on the GPU.
     void generateMips(Texture* t);
@@ -418,6 +441,14 @@ private:
     } m_prof;
     void writeProfile();
 
+    struct Stamps {
+        VkQueryPool pool = VK_NULL_HANDLE;
+        uint32_t count[kFrames] = {};
+        uint64_t frame = 0;
+        std::vector<double> ns;
+        bool fresh = false;
+    } m_stamps;
+
     // ---- what the last draw found, so the next one need not look again ----
     // Thirteen thousand draws a frame mostly repeat the previous one's textures
     // and pipeline. Every layout or write transition bumps the epoch; while it
@@ -447,6 +478,7 @@ private:
     Topology m_topology = Topology::Triangles;
     const Program* m_program = nullptr;
     VkBuffer m_vb = VK_NULL_HANDLE; VkDeviceSize m_vbOffset = 0; uint32_t m_vbStride = 0;
+    VkBuffer m_vb1 = VK_NULL_HANDLE; VkDeviceSize m_vb1Offset = 0; uint32_t m_vb1Stride = 0;
     VkBuffer m_ib = VK_NULL_HANDLE;
     ConstantBuffer* m_cb[kCBSlots] = {};
     View* m_tex[kTexSlots] = {};
@@ -468,6 +500,7 @@ private:
     View* m_pushedTex[kTexSlots] = {};
     Sampler* m_pushedSamp[kSampSlots] = {};
     VkBuffer m_boundVb = VK_NULL_HANDLE; VkDeviceSize m_boundVbOffset = ~0ull; uint32_t m_boundStride = 0;
+    VkBuffer m_boundVb1 = VK_NULL_HANDLE; VkDeviceSize m_boundVb1Offset = ~0ull; uint32_t m_boundStride1 = 0;
     VkBuffer m_boundIb = VK_NULL_HANDLE;
 };
 

@@ -7,7 +7,7 @@
 //
 //  Build (from the repo root, inside a VS x64 developer prompt):
 //      cl /nologo /std:c++17 /EHsc /O2 tests\crowd_collision.cpp ^
-//         src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp ^
+//         src\game\Crowd.cpp src\touch\BodyContact.cpp src\touch\Brush.cpp src\touch\Fist.cpp src\body\HitReact.cpp src\anim\BodyPlan.cpp src\touch\Underfoot.cpp src\touch\BodyShape.cpp src\body\BodyTypes.cpp src\game\CarContact.cpp src\game\Character.cpp ^
 //         src\game\Physique.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp ^
 //         src\anim\Knockdown.cpp src\anim\Melee.cpp ^
 //         src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp ^
@@ -274,43 +274,58 @@ int main() {
               npc.fleeTimer, 4.5);
     }
 
-    // ---- 8. a walk is a shoulder, a jog is a stagger ----------------------
+    // ---- 8. a walk or a jog is a shoulder, a run is a tackle ---------------
+    // Bodies meet where their skins do and src/touch/Brush answers for it, so
+    // both people need a pose and the whole frame has to run.
     {
-        std::printf("[8] walking into somebody vs jogging into them\n");
-        Crowd crowd;
-        crowd.init(&rig, 1, 13u, 20.0f);
-        Actor& npc = crowd.actor(0);
-        npc.ctrl.teleport(Vec3(0, 0, 0));
-        npc.ctrl.setVelocity(Vec3());
+        std::printf("[8] walking, jogging and running into somebody\n");
+        const struct { const char* n; int gait; } G[] = { { "walk", 0 }, { "jog", 1 }, { "run", 2 } };
+        for (const auto& g : G) {
+            const float dt = 1.0f / 60.0f;
+            Crowd crowd;
+            crowd.init(&rig, 1, 13u, 20.0f);
+            Actor& npc = crowd.actor(0);
+            npc.ctrl.teleport(Vec3(0.25f, 0, 3.5f));
+            npc.ctrl.setVelocity(Vec3());
+            npc.ctrl.setYaw(PI);
 
-        Character walker;
-        walker.init(Vec3(0, 0, -0.55f), 0.0f);
-        walker.setVelocity(Vec3(0, 0, 1.40f));
-        Knockdown walkFall;
-        walkFall.init(&rig);
-        walkFall.setBody(walker.physique());
-        crowd.resolve(walker, 0.32f, 1.0f / 60.0f, &walkFall);
-        check(npc.flinch > 0.20f, "a walk is felt as a shoulder", npc.flinch, 0.20);
-        check(npc.glanceT > 0.50f, "and they look at who hit them", npc.glanceT, 0.50);
-        check(!npc.fall.active() && !walkFall.active(),
-              "but nobody loses their feet over a walk",
-              (npc.fall.active() || walkFall.active()) ? 1.0 : 0.0, 0.0);
+            const Physique body = makePhysique(1.79f, 0.0f);
+            HumanRig mine; mine.build(body.height);
+            Character me; me.init(Vec3(), 0.0f); me.applyPhysique(body);
+            Locomotion loco; loco.init(&mine); loco.reset(me.state());
+            Knockdown fall; fall.init(&mine, 3u); fall.setBody(body);
+            Brush brush; brush.init(&mine);
+            Pose pose; pose.init(mine.skel);
 
-        Crowd crowd2;
-        crowd2.init(&rig, 1, 15u, 20.0f);
-        Actor& npc2 = crowd2.actor(0);
-        npc2.ctrl.teleport(Vec3(0, 0, 0));
-        npc2.ctrl.setVelocity(Vec3());
-        Character jogger;
-        jogger.init(Vec3(0, 0, -0.55f), 0.0f);
-        jogger.setVelocity(Vec3(0, 0, 2.20f));
-        Knockdown jogFall;
-        jogFall.init(&rig);
-        jogFall.setBody(jogger.physique());
-        crowd2.resolve(jogger, 0.32f, 1.0f / 60.0f, &jogFall);
-        check(npc2.fall.staggering() || npc2.fall.active(),
-              "a jog into them is a stagger",
-              npc2.fall.active() ? 1.0 : 0.0, 1.0);
+            float bumped = 0.0f, turned = 0.0f, pace = 0.0f;
+            bool fell = false;
+            for (int i = 0; i < 240; ++i) {
+                me.update(Vec3(0, 0, 1), g.gait, dt);
+                if (!fall.active()) me.addImpulse(brush.push(dt, me.state().velocity));
+                npc.ctrl.update(Vec3(), 1, dt);
+                npc.ctrl.addImpulse(npc.brush.push(dt, npc.ctrl.state().velocity));
+                if (bumped <= 0.0f) pace = std::max(pace, lengthXZ(me.state().velocity));
+                crowd.resolve(me, body.radius(), dt, &fall);
+                if (fall.active()) fall.update(dt, me, pose);
+                else loco.update(me.state(), dt, pose);
+                crowd.animate(dt);
+                const BrushBody b{ &brush, &mine, &pose, me.state().velocity,
+                                   Vec3(0, 0, 1) * pace, me.mass(), fall.active() };
+                crowd.touch(dt, &b);
+                bumped = std::max(bumped, npc.brush.bumped());
+                turned = std::max(turned, std::fabs(npc.brush.turn()));
+                fell = fell || npc.fall.staggering() || npc.fall.active();
+            }
+            std::printf("  %s, %.1f m/s\n", g.n, pace);
+            if (g.gait < 2) {
+                check(bumped > 0.20f, "it is felt as a shoulder, m/s", bumped, 0.20);
+                check(turned > 0.10f, "which gives way, rad", turned, 0.10);
+                check(!fell && !fall.active(), "but nobody loses their feet over it",
+                      fell ? 1.0 : 0.0, 0.0);
+            } else {
+                check(fell, "that one takes them off their feet", fell ? 1.0 : 0.0, 1.0);
+            }
+        }
     }
 
     // ---- 9. the eyes find the person in front -----------------------------

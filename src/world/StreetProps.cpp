@@ -56,7 +56,6 @@ void PropSet::beginFrame(const Vec3& camera, float night, float time) {
     m_night = saturate(night);
     m_time = time;
     for (Instance& in : m_inst) {
-        in.prev = in.world;
         if (in.decor) refresh(in);
     }
 }
@@ -67,9 +66,8 @@ void PropSet::place(int prop, const Mat4& world, bool gone) {
     if (k < 0) return;
     Instance& in = m_inst[(size_t)k];
     in.shown = !gone;
-    if (gone) { in.fresh = true; return; }
+    if (gone) return;
     in.world = in.fit * world;
-    if (in.fresh) { in.prev = in.world; in.fresh = false; }   // not a teleport smear
     refresh(in);
 }
 
@@ -79,10 +77,8 @@ int PropSet::addDecor(const char* model, const Vec3& pos, float yaw, float scale
     Instance in;
     in.model = m;
     in.world = matScale(Vec3(scale, scale, scale)) * matFromQuatPos(Quat::rotY(yaw), pos);
-    in.prev = in.world;
     in.tint = tint;
     in.decor = in.shown = true;
-    in.fresh = false;
     in.seed = std::fmod(std::fabs(pos.x * 0.317f + pos.z * 0.731f), 1.0f);
     refresh(in);
     m_inst.push_back(in);

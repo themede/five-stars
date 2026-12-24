@@ -31,6 +31,7 @@ void CrashShell::restored() {
     m_oldest = 0;
     m_crumbsMoved = true;
     m_off.clear();
+    shell.polish();
 }
 
 float CrashShell::lift(int part) const {
@@ -101,23 +102,46 @@ void CrashShell::follow(float dt) {
     }
 
     // Half a millimetre is not seen, and a car standing still is never quite
-    // still in a float a kilometre from the middle of the map.
+    // still in a float a kilometre from the middle of the map. While it rocks
+    // on its bent springs three will do: where it ends is drawn exactly.
+    const float seen = !fresh && h.latticeAwake() ? 0.003f : 0.0005f;
     float moved = fresh ? 1.0f : 0.0f;
-    for (size_t i = 0; i < m_posed.size() && moved < 0.0005f; ++i) moved = std::max(moved, length(m_x[i] - m_posed[i]));
-    if (moved >= 0.0005f || m_posed.size() != m_x.size()) m_settle = 2;
+    for (size_t i = 0; i < m_posed.size() && moved < seen; ++i) moved = std::max(moved, length(m_x[i] - m_posed[i]));
+    if (moved >= seen || m_posed.size() != m_x.size()) m_settle = 2;
     if (m_settle > 0) {
         --m_settle;
-        shell.pose(m_x);
+        shell.pose(m_x, !fresh);
         // Not lived through, a part may lie any way round: from as built its
         // nodes take a few goes to find how they are turned.
         if (fresh) for (int k = 0; k < 6; ++k) shell.pose(m_x);
+        m_unrested = true;
+        m_still = 0;
         m_posed = m_x;
         ++m_poses;
         for (Off& o : m_off) layOut(o);
     }
+    // It is over when the lattice sleeps, or if it will not, when nothing has
+    // stirred for a tenth of a second: not at every pause in a crash.
+    if (m_unrested && m_settle == 0 && (!h.latticeAwake() || fresh || ++m_still > 6)) { shell.rest(); m_unrested = false; }
     look(!fresh);
+    // Emptied since, and perhaps filled again: all of it is new.
+    if (m_heard > h.events.size() || (m_heard && (h.events[m_heard - 1].value != m_last.value || length(h.events[m_heard - 1].point - m_last.point) > 0.0f))) m_heard = 0;
+    for (; m_heard < h.events.size(); ++m_heard) tell(m_last = h.events[m_heard]);
+    shell.layScratches(2);
     fall(dt);
     m_ms = std::chrono::duration<float, std::milli>(std::chrono::high_resolution_clock::now() - t0).count();
+}
+
+// Joules over metres are the newtons it was rubbed with. Three thousand, a
+// quarter of a car's weight on one place, go down to the metal.
+void CrashShell::tell(const CrashEvent& e) {
+    const float slid = length(e.dir);
+    if (!m_car || e.type != CrashEventType::Scrape || slid < 0.005f) return;
+    const Quat back = conjugate(m_car->car.rotation());
+    const float press = saturate(std::sqrt(e.value / slid / 3000.0f));
+    Vec3 at = rotate(back, e.point - m_car->car.position());
+    if (e.index >= 0 && e.index < (int)m_home.size() && m_home[(size_t)e.index] > 0) at += rotate(back, Vec3(0, 1, 0)) * m_off[(size_t)m_home[(size_t)e.index] - 1].lift;
+    shell.scratch(at, rotate(back, e.dir), 0.04f + 0.22f * press, press, e.index);
 }
 
 void CrashShell::look(bool lived) {

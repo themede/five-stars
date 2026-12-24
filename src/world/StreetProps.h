@@ -30,12 +30,8 @@
 #include "../core/Math.h"
 #include "../weapon/WeaponTypes.h"
 
-struct ID3D11Buffer;
-struct ID3D11Texture2D;
-struct ID3D11ShaderResourceView;
-struct ID3D11SamplerState;
-
 namespace pm {
+namespace gpu { class DeviceBuffer; class Texture; struct Sampler; }
 
 class Renderer;
 
@@ -71,12 +67,12 @@ public:
 private:
     friend class PropSet;
     std::vector<PropModelInfo> m_models;
-    ID3D11Buffer* m_vb = nullptr;
-    ID3D11Buffer* m_ib = nullptr;
-    ID3D11ShaderResourceView* m_albedo = nullptr;
-    ID3D11ShaderResourceView* m_normal = nullptr;
-    ID3D11ShaderResourceView* m_orm = nullptr;
-    ID3D11ShaderResourceView* m_detail = nullptr;
+    gpu::DeviceBuffer* m_vb = nullptr;
+    gpu::DeviceBuffer* m_ib = nullptr;
+    gpu::Texture* m_albedo = nullptr;
+    gpu::Texture* m_normal = nullptr;
+    gpu::Texture* m_orm = nullptr;
+    gpu::Texture* m_detail = nullptr;
     size_t m_gpuBytes = 0;
     float  m_loadMs = 0.0f;
 };
@@ -85,7 +81,7 @@ struct PropStats { int instances = 0, drawn = 0, draws = 0; uint32_t triangles =
 
 // What the classifier is allowed to look at. `Prop` in main.cpp has all of it.
 struct PropBox {
-    Vec3 center, half, tint;
+    Vec3 center, half, tint;             // half of zero = nothing to look at
     Surface surface = Surface::Default;
     float mass = 0.0f;
     int breakable = -1;
@@ -107,6 +103,9 @@ public:
     virtual ~PropSet() {}
 
     const PropLibrary& library() const { return m_lib; }
+    bool valid() const { return m_lib.valid() && m_prog >= 0; }
+    // Buffers and textures. The programs belong to the renderer.
+    void release() { m_lib.release(); m_prog = m_progCut = -1; }
 
     // True = this box is drawn by us (or is a part of something we draw): the
     // game must not draw its cube, in any pass.
@@ -136,11 +135,11 @@ protected:
     struct Instance {
         int   model = -1;
         Mat4  fit;                // model space -> unit box
-        Mat4  world, prev;        // model space -> world, this frame and last
+        Mat4  world;              // model space -> world
         Vec3  tint = Vec3(1, 1, 1);
         float fixture = 0.0f;
         float seed = 0.0f;
-        bool  shown = false, decor = false, fresh = true;
+        bool  shown = false, decor = false;
         Vec3  centre;             // world, of the bounding sphere
         float radius = 0.0f;
         float lodDist = 0.0f;
@@ -162,11 +161,9 @@ protected:
     int m_prog = -1, m_progCut = -1;
 
 private:
-    struct Bucket { int model, lod; uint32_t first, count; };
-    ID3D11Buffer* m_stream = nullptr;
-    uint32_t m_streamCap = 0, m_streamPos = 0;
-    ID3D11SamplerState* m_samp = nullptr;
+    gpu::Sampler* m_samp = nullptr;          // the device's, not ours
     std::vector<uint32_t> m_pick;            // scratch
+    std::vector<float>    m_rows;            // scratch: what the instance stream gets
 };
 
 // -----------------------------------------------------------------------------
@@ -175,10 +172,12 @@ public:
     bool load(Renderer& gfx, const std::string& dir, std::string& error);
 
     // After every prop has been pushed and before the loop. Works on anything
-    // with center, half, tint, surface, mass and breakable.
+    // with center, half, tint, surface, mass, breakable and batched; what is
+    // batched CityRender already draws, and it is left alone.
     template <class P> void classify(const std::vector<P>& props) {
         std::vector<PropBox> b(props.size());
         for (size_t i = 0; i < props.size(); ++i) {
+            if (props[i].batched) continue;
             b[i].center = props[i].center; b[i].half = props[i].half;
             b[i].tint = props[i].tint; b[i].surface = props[i].surface;
             b[i].mass = props[i].mass; b[i].breakable = props[i].breakable;

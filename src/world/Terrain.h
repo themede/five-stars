@@ -26,9 +26,6 @@
 #include <vector>
 #include "../core/Math.h"
 
-struct ID3D11ShaderResourceView;
-struct ID3D11Buffer;
-
 namespace pm {
 
 class Renderer;
@@ -92,21 +89,19 @@ public:
     bool createGpu(Renderer& r, const std::string& dir, std::string& error);
     void releaseGpu();
     bool ready() const { return m_gpu != nullptr; }
-    bool reloadShaders(Renderer& r, std::string& error);
 
-    // In the depth prepass pass depthOnly = true, in the scene pass false. A flat
-    // plane casts nothing, so it has no business in the shadow passes.
-    void draw(Renderer& r, bool depthOnly) const;
+    // In the prepass and in the scene pass. A flat plane casts nothing, so in
+    // the shadow passes this draws nothing either.
+    void draw(Renderer& r) const;
 
-    // For Grass, which reads the same masks in its vertex shader.
-    void bindForVertex(Renderer& r) const;
-    void unbindVertex(Renderer& r) const;
+    // Textures t10-t14, samplers s4 and s5, constants b11: for Grass too, which
+    // reads the same masks in its vertex shader.
+    void bind(Renderer& r) const;
 
     const TerrainSettings& cfg() const { return settings; }
     // Seconds spent in the last bake() and in loading the sets.
     float bakeSeconds() const { return m_bakeSec; }
     float loadSeconds() const { return m_loadSec; }
-    float shaderSeconds() const { return m_shaderSec; }   // of which compiling
 
     TerrainSettings settings;
 
@@ -129,7 +124,8 @@ private:
     // path, hard, prop, gravel as 16 bit signed; turf, wear, litter, wild as bytes
     std::vector<int16_t> m_c0;
     std::vector<uint8_t> m_c1;
-    float m_bakeSec = 0.0f, m_loadSec = 0.0f, m_shaderSec = 0.0f;
+    float m_bakeSec = 0.0f, m_loadSec = 0.0f;
+    int   m_prog = -1;               // the renderer keeps the program itself
 
     Gpu* m_gpu = nullptr;
 };

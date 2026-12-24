@@ -131,8 +131,40 @@ six run-ins offset by a palm's width.
      for one, `nan` gave bodies nowhere, a bullet split a two-tonne block, an overloaded
      shelf hung until touched, `Held` showered every step.
 
+6. **After the merge** (three red lines on `car/base`). The causes:
+   * **One group for two.** `RigidSet` now hands emptied groups out again by itself, and
+     Break handed them out too, from a store of its own. Two fragments got one number,
+     stopped colliding, sank into each other, and were squeezed apart when the numbers
+     parted: 7.37 J in a step. The store is gone;
+   * **the halves of a snapped board began 2-6 cm inside each other**: the box of a part
+     went to the tips of its splinters. Now it ends where the board is whole across. Pairs
+     deeper than 1 cm at birth, 40 run-ins: 614 with boxes to the middle of the splinters,
+     101 now;
+   * **a blow gave more than it took**, up to 37 J: it was worked out as if those behind
+     had already leaned on those in front. Now it is held to the share that adds nothing;
+   * **debris bounced like balls**: a body with a material reads `RigidBody::bounce`, not
+     `restitution`, so the shares 0.3 and 0.6 were lost. A 250 kg ram at 30 m/s, 20
+     places: pieces faster than the ram a second later 3 → 0;
+   * **the kilometre was chance.** One run varies by 14%, so the ratio of two means of
+     eight by 7%, against a bound of 8%. The bound is the same, the runs are 200 a side:
+     1.005;
+   * **cost**: boards that are far away are left out by their bounds, and weighing what
+     still stands waits up to 12 steps while blows fall. Before the bounce fix, old and new
+     builds in turn, four times each: step 3.8-4.3 → 3.3-3.8 ms, frame 6.4-7.2 → 4.3-5.0;
+   * "a ram, a fence, a pane" was one run, and the pane does not always break (75 of 90
+     before, 59 of 90 after). Now nine runs, five have to.
+
 ## What is bad
 
+* **Energy is still added now and then.** Of 360 different run-ins into a fence, a bench and
+  a picket fence 19 have a step that adds more than 5 J, 50 J at the most (before this round
+  13 of 360, 107 J). In the runs looked into, Break's own hook added nothing: it came in the
+  solver's step, in jammed heaps and among pieces on nails. Whose it is, is not proved. One
+  line of `phys_break_ways` is red for it, 8.3 J at 20 m/s. It does not throw things: of 60
+  run-ins at 30 km/h one piece lies beyond 40 m, none beyond 60.
+* Whole bays lie down as clean panels, not a board out of place: seen in `brk_run`.
+* With its post knocked to pieces a bay may stay up on the nails of the next post without
+  sagging: `brk_hang`. Before this round the bits of the post dragged both bays down.
 * The loss on the fence from the rail side is 5.1%: below the middle of the target, no
   margin.
 * 60 windows or a wall in one step give a peak of 6-14 ms (up to 31 ms in the common tree).
@@ -157,7 +189,7 @@ panel on the rails. `brk_run` a breach and the neighbours lying (the "worst step
 jumps from 3 to 60 ms for one and the same run: that is other load on the machine, a clean
 run is 3.0 ms). `brk_bench` planks and legs. `brk_wall` fist-sized pieces and a strip of
 masonry lying. `brk_glass` a spider web, crumbs, shards in the frame. `brk_drop` the crate
-loses a plank, the pallet a block. `brk_hang` a post is pulled out, the bay hangs at a slant
+loses a plank, the pallet a block. `brk_hang` (before round 6) a post is pulled out, the bay hangs at a slant
 on the neighbouring post, the table has fallen, the door has opened. `brk_block` the car is
 standing, `brk_blast` the fence has flown apart, the table and crate are thrown away.
 

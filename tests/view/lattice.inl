@@ -15,6 +15,12 @@
 //                  above in the crash, then its nose from the side, the front,
 //                  the crushed corner and above
 //    lat_corner50x the same, beams only
+//    lat_scrape    a rail as high as the doors drawn along the side at 40 km/h,
+//                  the car leaning 2 degrees into it
+//    lat_glance    10 degrees into a long wall at 50 km/h
+//    lat_poke      sideways at 8 km/h onto a post, the front door's middle
+//                  Each: in the touch, then the side whole, the wing, the doors, the
+//                  quarter close, and the side nothing touched
 // =============================================================================
 #include "../../src/game/VehicleShell.h"
 
@@ -191,6 +197,47 @@ static void latticeCorner(Scene& sc, bool shell) {
     };
 }
 
+// What only the outside of a car should feel, on the car as the game has it.
+static void latticeSide(Scene& sc, const std::string& what) {
+    const bool rail = what == "scrape", glance = what == "glance";
+    const float side = 0.91f, nose = 2.2f;    // the hatch's lit side and its front
+    if (rail) sc.world.addCapsule(Vec3(side + 0.03f, 0.76f, nose + 0.3f), Vec3(side + 0.03f, 0.76f, nose + 3.0f), 0.10f);
+    else if (glance) sc.world.addBox(Vec3(side + 1.0f, 0.5f, nose + 5.3f), Vec3(0.5f, 0.5f, 5.0f));
+    else sc.world.addCapsule(Vec3(side + 0.12f, 0.0f, 0.25f), Vec3(side + 0.12f, 2.0f, 0.25f), 0.08f);
+    auto st = kitWreck(sc, "hatch");
+    if (!st) return;
+    CarHybrid* h = sc.hybrid.get();
+    const float a = (rail ? 2.0f : glance ? 10.0f : 0.0f) * DEG2RAD, v = (rail ? 40.0f : glance ? 50.0f : 8.0f) / 3.6f;
+    // Turned, its corner stands further out than its side: it is to come at them from beside.
+    h->place(Vec3(rail ? -0.10f : glance ? -0.45f : 0.0f, 0.0f, 0.0f), a);
+    h->car.setBodyState(h->car.position(), h->car.rotation(), rail || glance ? Vec3(std::sin(a) * v, 0, std::cos(a) * v) : Vec3(v, 0, 0), Vec3());
+    const float end = 1.6f;
+    sc.shots = { rail || glance ? 0.25f : 0.15f, end, end + 0.04f, end + 0.08f, end + 0.12f, end + 0.16f };
+    sc.tick = [h, end, away = !rail && !glance](Scene& s, float t) {
+        const Vec3 fw = h->car.forward(), rt = h->car.right(), at = h->car.position() + Vec3(0, 0.05f, 0);
+        const float y = std::atan2(fw.x, fw.z);
+        if (away && t > 0.6f) s.world.disable(0);    // to see what the post left
+        s.focus = at + fw * 0.4f;
+        s.camAng = y + 0.9f; s.camDist = 4.4f; s.camHeight = 1.5f;
+        if (t > end - 0.02f) { s.focus = at; s.camAng = y + HALF_PI; s.camDist = 3.9f; s.camHeight = 0.6f; }
+        if (t > end + 0.02f) { s.focus = at + rt * 0.9f + fw * 1.1f; s.camAng = y + 0.5f; s.camDist = 1.9f; s.camHeight = 0.5f; }
+        if (t > end + 0.06f) { s.focus = at + rt * 0.9f + fw * 0.2f; s.camAng = y + 0.22f; s.camDist = 1.5f; s.camHeight = 0.25f; }
+        if (t > end + 0.10f) { s.focus = at + rt * 0.9f - fw * 0.8f; s.camAng = y + 2.8f; s.camDist = 1.9f; s.camHeight = 0.4f; }
+        if (t > end + 0.14f) { s.focus = at; s.camAng = y - 0.8f; s.camDist = 4.6f; s.camHeight = 1.4f; }
+    };
+    const auto say = sc.report;
+    sc.report = [say, h](Scene& s, FILE* f, float t) {
+        say(s, f, t);
+        for (size_t p = 0; p < h->lat.groups.size(); ++p) {
+            int n = 0;
+            float deep = 0.0f;
+            for (const SoftFold& d : h->body.folds)
+                if (d.press > 0.0f && d.group == (int)p && std::fabs(d.gap - d.flat) > 0.005f) { ++n; deep = std::max(deep, std::fabs(d.gap - d.flat)); }
+            if (n) std::fprintf(f, "    %s: %d dents, to %.0f mm\n", h->lat.groups[p].name.c_str(), n, deep * 1000.0f);
+        }
+    };
+}
+
 static bool viewLattice(const std::string& name, Scene& sc) {
     if (name == "lat_row") latticeRow(sc, false);
     else if (name == "lat_row_top") latticeRow(sc, true);
@@ -200,6 +247,7 @@ static bool viewLattice(const std::string& name, Scene& sc) {
     else if (name == "lat_rear50") latticeRear(sc);
     else if (name == "lat_corner50") latticeCorner(sc, true);
     else if (name == "lat_corner50x") latticeCorner(sc, false);
+    else if (name == "lat_scrape" || name == "lat_glance" || name == "lat_poke") latticeSide(sc, name.substr(4));
     else return false;
     return !sc.shots.empty();
 }
