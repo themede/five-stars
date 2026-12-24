@@ -139,6 +139,11 @@ const incs = [];
         }
     }
 })();
+// What a module cannot link without, whether or not the test's header names it.
+for (const [need, brings] of [['Png.cpp', 'Jpeg.cpp'], ['Renderer.cpp', 'GpuProfiler.cpp']]) {
+    const has = n => files.some(f => f.toLowerCase().endsWith('\\render\\' + n.toLowerCase()));
+    if (has(need) && !has(brings) && fs.existsSync(path.join(root, 'src', 'render', brings))) files.push('src\\render\\' + brings);
+}
 const exe = path.join(dir, name + '.exe');
 const cl = ['cl', '/nologo', '/std:c++17', '/EHsc', '/W4', wx ? '/WX' : '', '/O2', '/MP',
             ...defs, ...incs, ...files, `/Fo${dir}\\tobj\\${name}\\`, `/Fe:${exe}`,

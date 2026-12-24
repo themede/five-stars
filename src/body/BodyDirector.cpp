@@ -279,7 +279,8 @@ HitResult BodyDirector::event(Character& body, const BodyEvent& e) {
     const float height = e.point.y - body.state().pos.y;
     if (m_far.active() || (m_mode == BodyMode::Animated && !near(body.state().pos))) {
         m_far.cfg = cfg;
-        if (e.kind == BodyEventKind::Trip || e.kind == BodyEventKind::Slip) return m_far.trip(body, e.strength);
+        if (e.kind == BodyEventKind::Trip) return m_far.trip(body, e.strength);
+        if (e.kind == BodyEventKind::Slip) return m_far.slip(body, e.strength);
         if (e.kind == BodyEventKind::Faint || e.kind == BodyEventKind::Death) {
             if (!m_far.active()) m_far.knock(body, Vec3(std::sin(body.state().yaw), 0, std::cos(body.state().yaw)) *
                                                    (cfg.minKnockSpeed * 1.05f), 0.6f * cfg.bodyLength);

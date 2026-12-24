@@ -190,7 +190,7 @@ void HitImpactLog::reset() {
     m_n = 0;
 }
 
-void HitImpactLog::add(const BodyImpact& i) {
+void HitImpactLog::add(const BodyHitImpact& i) {
     if (m_n < kMax) m_done[m_n++] = i;
 }
 
@@ -223,7 +223,7 @@ void HitImpactLog::feed(const BodySense& s, float dt) {
     }
 }
 
-int HitImpactLog::take(BodyImpact* out, int max) {
+int HitImpactLog::take(BodyHitImpact* out, int max) {
     const int n = std::min(max, m_n);
     for (int i = 0; i < n; ++i) out[i] = m_done[i];
     for (int i = n; i < m_n; ++i) m_done[i - n] = m_done[i];

@@ -65,17 +65,15 @@ public:
     bool create(Renderer& r, const CityTerrain& terrain, std::string& error);
     void release();
     bool ready() const { return m_gpu != nullptr; }
-    bool reloadShaders(Renderer& r, std::string& error);
 
     // Every frame, before the passes. Feet first.
     void setPushers(const GrassPusher* p, int count);
-    void update(float dt, const Wind& wind, const Vec3& camPos, const Vec3& camFwd,
+    void update(Renderer& r, float dt, const Wind& wind, const Vec3& camPos, const Vec3& camFwd,
                 float fovY, float aspect);
 
-    // Prepass with depthOnly = true, scene pass with false. After the terrain.
-    void draw(Renderer& r, bool depthOnly);
-    // In the sun cascades. Only the first two see anything smaller than a tree.
-    void drawShadow(Renderer& r, int cascade);
+    // In any pass; after the terrain in the camera ones. Of the shadow passes
+    // only the two nearest cascades see anything smaller than a tree.
+    void draw(Renderer& r);
 
     int   tileCount() const    { return (int)m_tiles.size(); }
     int   scatterCount() const { return (int)m_inst.size(); }
@@ -96,7 +94,8 @@ private:
     void updateWind(const Wind& wind, const Vec3& camPos);
     void updateTrample(float dt, const Vec3& camPos);
     void cull(const Vec3& camPos, const Vec3& camFwd, float fovY, float aspect);
-    void uploadConstants(Renderer& r);
+    void upload(Renderer& r);
+    void drawScatter(Renderer& r, bool shadowsOnly);
 
     const CityTerrain* m_terrain = nullptr;
     std::vector<Tile>  m_tiles;             // row by row, so a window of them is cheap to walk
@@ -135,7 +134,7 @@ private:
     float m_time = 0.0f, m_zoom = 1.0f, m_pixel = 0.0008f;
     int   m_lastBlades = 0, m_lastScatter = 0;
     float m_buildSec = 0.0f;
-    bool  m_uploaded = false;
+    int   m_progBlade = -1, m_progScatter = -1;
 
     Gpu* m_gpu = nullptr;
 };

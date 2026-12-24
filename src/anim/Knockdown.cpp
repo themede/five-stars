@@ -239,7 +239,9 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
     return HitResult::Stagger;
 }
 
-HitResult Knockdown::trip(Character& body, float strength) {
+// The support goes and the body does not: `way` is where the feet go, seen from
+// where the body is heading. -1, they are held back; +1, they run on ahead.
+HitResult Knockdown::loseFeet(Character& body, float strength, float way) {
     if (m_phase != FallPhase::None) return HitResult::None;
 
     const CharacterState& cs = body.state();
@@ -247,13 +249,29 @@ HitResult Knockdown::trip(Character& body, float strength) {
     const Vec3 dir = normalizeSafe(Vec3(cs.velocity.x, 0.0f, cs.velocity.z),
                                    Vec3(std::sin(cs.yaw), 0.0f, std::cos(cs.yaw)));
 
-    // Catching a foot is the mirror image of being shoved: the body keeps
-    // going and the SUPPORT is what stops. So the impulse is its own momentum,
-    // applied at the ankle - which is exactly the sweep case, and why you go
-    // over the top of whatever you tripped on.
+    // The impulse is its own momentum, applied at the ankle - which is exactly
+    // the sweep case.
     const float s = clampf(strength, 0.1f, 1.5f);
-    const Vec3 impulse = dir * (speed * cfg.mass * s);
-    return hit(body, impulse, cfg.bodyLength * 0.12f);
+    return hit(body, dir * (way * speed * cfg.mass * s), cfg.bodyLength * 0.12f);
+}
+
+HitResult Knockdown::trip(Character& body, float strength) {
+    // Catching a foot is the mirror image of being shoved: the body keeps
+    // going and the SUPPORT is what stops, so you go over the top of whatever
+    // you tripped on.
+    const Vec3 v = body.state().velocity;
+    const HitResult r = loseFeet(body, strength, -1.0f);
+    // The foot is held for a moment, not kicked back: what it held back turns
+    // the body over, and the ground is covered at the speed it came with.
+    if (r == HitResult::Fall) {
+        m_slide = Vec3(v.x, 0.0f, v.z) * cfg.carryOwnSpeed;
+        body.setVelocity(m_slide);
+    }
+    return r;
+}
+
+HitResult Knockdown::slip(Character& body, float strength) {
+    return loseFeet(body, strength, 1.0f);
 }
 
 HitResult Knockdown::strike(Character& body, const Vec3& dv, float height) {
@@ -522,6 +540,17 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
     default: break;
     }
 
+    if (m_phase == FallPhase::Falling || m_phase == FallPhase::Down) {
+        // Nobody stays on their edge. Hit from the side a body rolls about its
+        // own length on the way down, onto the chest or the back: without it one
+        // arm and one leg went into the ground and the others stood in the air.
+        const float flat = std::sin(clampf(m_tilt, 0.0f, HALF_PI));
+        const float lie = std::atan2(m_fallDir.x, m_fallDir.z) + (m_faceDown ? 0.0f : PI);
+        m_yaw = wrapPi(m_yaw + wrapPi(lie - m_yaw) * (1.0f - std::exp(-(1.5f + 9.0f * flat) * dt)));
+    }
+    // They get up facing the way they lay, and the controller has to know.
+    if (m_phase != FallPhase::Stagger) body.setYaw(m_yaw);
+
     // A lying body sits on top of the ground, not in it, and a standing one
     // does not: the lift follows the tilt.
     m_lift = (m_phase == FallPhase::Stagger)
@@ -610,10 +639,11 @@ void Knockdown::buildPose(float dt, Pose& pose) {
     case FallPhase::Down:
         spine = (m_faceDown ? 0.10f : -0.06f) * zSafe;
         head = 0.18f * zSafe;
-        armRaise = m_faceDown ? 0.22f : 0.55f;
+        // On the back nothing holds the arms and the legs up any more.
+        armRaise = m_faceDown ? 0.22f * zSafe : -0.04f;
         armSpread = m_faceDown ? 1.05f : 0.70f;
         elbow = (m_faceDown ? 0.30f : 0.40f) * zSafe;
-        hip = 0.16f * zSafe;
+        hip = m_faceDown ? 0.16f * zSafe : 0.02f;
         knee = (m_faceDown ? 0.22f : 0.30f) * zBack;
         legSpread = 0.30f;
         freq = 2.6f;
@@ -737,6 +767,21 @@ void Knockdown::buildPose(float dt, Pose& pose) {
     }
 
     pose.computeWorld(sk);
+
+    // Off its face a body comes up over its hands and knees: whatever they are
+    // short of the ground they stand on, the rest of it is lifted by.
+    if (m_faceDown && m_phase != FallPhase::Stagger) {
+        const float k = cfg.bodyLength / 1.79f;
+        float low = 0.0f;
+        for (int i = 0; i < 2; ++i) {
+            low = std::max(low, 0.05f * k - dot(pose.worldPos[rig.calf[i]] - m_pivot, up));
+            low = std::max(low, 0.03f * k - dot(pose.worldPos[rig.hand[i]] - m_pivot, up));
+        }
+        if (low > 0.0f) {
+            pose.localPos[rig.root] += up * low;
+            pose.computeWorld(sk);
+        }
+    }
 }
 
 } // namespace pm

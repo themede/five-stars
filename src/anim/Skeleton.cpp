@@ -219,6 +219,14 @@ const HumanBone kHuman[kHumanBoneCount] = {
 
 Vec3 refAt(int b)          { return Vec3(kHuman[b].x, kHuman[b].y, kHuman[b].z); }
 float refUp(int a, int b)  { return kHuman[b].y - kHuman[a].y; }
+
+// How big the hand is against the reference one, as BodyFit draws it. Not
+// plan.hand over the reference plan's: that one says how far the fingertips are
+// from the wrist, and the 0.14 m of the reference rig end at the knuckles.
+float handSize(const BodyPlan& p) {
+    const Vec3& f = p.at(BodyZone::Hand);
+    return std::min(f.y, 2.0f * f.z - f.x);
+}
 Vec3 mirrored(const Vec3& v) { return Vec3(-v.x, v.y, v.z); }
 
 // Where the weight of a standing body is, metres above the floor. Each part
@@ -266,7 +274,9 @@ void placeJoints(const BodyPlan& p, Vec3* at) {
     at[bUpperR]   = Vec3(p.shoulderX, p.shoulderY, 0.0f);
     at[bLowerR]   = Vec3(p.shoulderX, elbowY, 0.0f);
     at[bHandR]    = Vec3(p.shoulderX, wristY, 0.0f);
-    at[bHandEndR] = Vec3(p.shoulderX, wristY - p.hand, 0.0f);
+    // The same place in everybody's hand, so that a fist, a palm and a grip are
+    // where they were tuned. The fingertips are plan.hand under the wrist.
+    at[bHandEndR] = Vec3(p.shoulderX, wristY + refUp(bHandR, bHandEndR) * handSize(p), 0.0f);
     at[bThighR]   = Vec3(p.hipX, p.hipY, 0.0f);
     at[bCalfR]    = Vec3(p.hipX, p.kneeY, 0.0f);
     at[bFootR]    = Vec3(p.hipX, p.ankleY, 0.0f);
@@ -292,7 +302,7 @@ void placeMarkers(const BodyPlan& p, Vec3* at) {
     // The face goes by the eyes, the top of the head by eyes and crown.
     const Vec3& head = p.at(BodyZone::Head);
     const float eyeRef = kHuman[bEyeR].y;
-    const float crownK = (p.height - p.eyeY) / (kHuman[bHeadEnd].y - eyeRef);
+    const float crownK = (p.headY + kSkullTop * p.headSize - p.eyeY) / (kHuman[bHead].y + kSkullTop - eyeRef);
     const float faceK  = (p.eyeY - p.headY) / (eyeRef - kHuman[bHead].y);
     for (int b : { bHair, bHat, bFace, bEyeL, bEyeR, bLook }) {
         const float up = kHuman[b].y - eyeRef;
@@ -303,7 +313,7 @@ void placeMarkers(const BodyPlan& p, Vec3* at) {
     const Vec3& hand = p.at(BodyZone::Hand);
     for (int b : { bWeaponR, bPropR }) {
         const Vec3 off = refAt(b) - refAt(bHandR);
-        at[b] = at[bHandR] + Vec3(off.x * hand.x, off.y * p.hand / -refUp(bHandR, bHandEndR), off.z * hand.z);
+        at[b] = at[bHandR] + Vec3(off.x * hand.x, off.y * handSize(p), off.z * hand.z);
     }
 
     // Round the hip joint: a holster hangs on the thigh, a seat is under it. The
@@ -312,9 +322,10 @@ void placeMarkers(const BodyPlan& p, Vec3* at) {
     const Vec3& thigh = p.at(BodyZone::Thigh);
     {
         const Vec3 off = refAt(bHolsterR) - refAt(bThighR);
-        // Wide hips on narrow set joints carry the skin outwards, and it with them.
-        const float wider = 0.5f * (kHuman[bThighR].x * hips.x - p.hipX);
-        at[bHolsterR] = at[bThighR] + Vec3(off.x * 0.5f * (thigh.x + hips.x) + wider, off.y * thigh.y, off.z * 0.5f * (thigh.z + hips.z));
+        at[bHolsterR] = at[bThighR] + Vec3(0.0f, off.y * thigh.y, off.z * 0.5f * (thigh.z + hips.z));
+        // Wide hips on narrow set joints carry the skin outwards, and it with
+        // them: sideways it goes from the middle of the hips, not from the joint.
+        at[bHolsterR].x = kHuman[bThighR].x * hips.x + off.x * 0.5f * (thigh.x + hips.x);
         const Vec3 seat = refAt(bSit) - refAt(bThighR);
         at[bSit] = Vec3(0.0f, p.hipY + seat.y * hips.z, seat.z * hips.z);
     }
@@ -325,12 +336,18 @@ void placeMarkers(const BodyPlan& p, Vec3* at) {
         const float t = (kHuman[bBelt].y - kHuman[bPelvis].y) / refUp(bPelvis, bSpine1);
         at[bBelt] = spread(refAt(bBelt), lerp(hips, p.at(BodyZone::Belly), t),
                            along(kHuman[bBelt].y, bPelvis, bSpine1));
+        // The top of the chest is as wide as something between the ribs and the
+        // shoulders.
+        Vec3 chest = p.at(BodyZone::Chest);
+        chest.x = 0.5f * (chest.x + p.shoulderX / kHuman[bUpperR].x);
         for (int b : { bBack, bSling, bChestRig })
-            at[b] = spread(refAt(b), p.at(BodyZone::Chest), along(kHuman[b].y, bChest, bNeck));
+            at[b] = spread(refAt(b), chest, along(kHuman[b].y, bChest, bNeck));
         const Vec3 off = refAt(bShoulderR) - refAt(bClavR);
         const float out = off.x / (kHuman[bUpperR].x - kHuman[bClavR].x);
         const Vec3& yoke = p.at(BodyZone::Shoulder);
-        at[bShoulderR] = at[bClavR] + Vec3(out * (p.shoulderX - p.clavicleX), off.y * yoke.y, off.z * yoke.z);
+        at[bShoulderR] = at[bClavR] + Vec3(out * (p.shoulderX - p.clavicleX), 0.0f, off.z * yoke.z);
+        // The skin over a collarbone is the chest's, and goes up and down with it.
+        at[bShoulderR].y = along(kHuman[bClavR].y, bChest, bNeck) + off.y * yoke.y;
     }
 
     // Under the sole, on the floor whatever the ankle does.
@@ -412,8 +429,8 @@ void HumanRig::settle() {
     forearmLen  = s.boneLength(hand[0]);
     armReach    = upperArmLen + forearmLen;
 
-    // FNV over whole floats: every place, and the flesh, which moves a mesh
-    // even when it moves no bone.
+    // FNV over whole floats: every place, and what moves a mesh or a reach
+    // without moving a bone.
     uint64_t h = 1469598103934665603ull;
     const auto take = [&h](const Vec3& v) {
         uint32_t u[3];
@@ -422,6 +439,7 @@ void HumanRig::settle() {
     };
     for (const Vec3& v : s.bindWorldPos) take(v);
     for (const Vec3& v : plan.flesh) take(v);
+    take(Vec3(plan.hand, plan.headSize, plan.eyeY));
     version = h ? h : 1;
 }
 
@@ -456,8 +474,8 @@ void HumanRig::build(const BodyPlan& p) {
     legScale   = (p.hipY - p.ankleY) / refUp(bFootR, bThighR);
     armScale   = (p.upperArm + p.forearm) / refUp(bHandR, bUpperR);
     trunkScale = (p.headY - p.hipY) / refUp(bThighR, bHead);
-    headScale  = (p.height - p.headY) / refUp(bHead, bHeadEnd);
-    handScale  = p.hand / refUp(bHandEndR, bHandR);
+    headScale  = p.headSize;
+    handScale  = handSize(p);
     footScale  = p.ballZ / kHuman[bToeR].z;
     hipScale   = p.hipX / kHuman[bThighR].x;
     shoulderScale = p.shoulderX / kHuman[bUpperR].x;

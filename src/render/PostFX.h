@@ -87,6 +87,8 @@ struct PostSettings {
     bool  dither     = true;    // triangular noise, kills 8 bit banding
 };
 
+class GpuProfiler;
+
 class PostFX {
 public:
     // `maxSamples` caps the MSAA the device is asked for. 1 turns it off
@@ -107,6 +109,8 @@ public:
     // The geometry buffer from the depth prepass (world normal, linear depth).
     // Depth of field and motion blur both need it; without it they switch off.
     void setGeometry(gpu::View* geo) { m_geometry = geo; }
+    // Times the stages of the chain, if there is a profiler running.
+    void setProfiler(GpuProfiler* p) { m_profiler = p; }
     // Last frame's view-projection, for the reprojection motion blur.
     void setCamera(const Mat4& prevViewProj, const Mat4& curViewProj, const Vec3& camPos,
                    const Vec3& fwd, const Vec3& right, const Vec3& up,
@@ -178,6 +182,7 @@ private:
     gpu::Texture* m_taaTex[2] = {};
     gpu::Texture* m_workTex[2] = {};
     gpu::View*    m_geometry = nullptr;
+    GpuProfiler* m_profiler = nullptr;
     gpu::ConstantBuffer* m_cb = nullptr;
     gpu::ConstantBuffer* m_cbCamera = nullptr;
     gpu::Sampler* m_sampLinear = nullptr;

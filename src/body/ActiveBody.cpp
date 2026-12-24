@@ -2,6 +2,7 @@
 //  ActiveBody.cpp - building the sixteen parts, driving them, reading them back.
 // =============================================================================
 #include "ActiveBody.h"
+#include "Probe.h"
 #include <algorithm>
 #include <cmath>
 
@@ -95,7 +96,7 @@ void groundBelow(const StaticWorld& w, const Vec3& p, float reach, std::vector<i
             if (top > y) { y = top; n = rotate(q, nl); }
         } else {
             SurfaceHit h;
-            if (w.raycast(p, Vec3(p.x, y, p.z), h) && h.shape == si && h.point.y > y) { y = h.point.y; n = h.normal; }
+            if (probeWorld(w, p, Vec3(p.x, y, p.z), h) && h.shape == si && h.point.y > y) { y = h.point.y; n = h.normal; }
         }
     }
 }
