@@ -448,6 +448,57 @@ static void testHoldDownBlocksRise() {
           b.ctrl.down() ? 1.0 : 0.0);
 }
 
+// A caught foot and a foot on ice are opposite accidents: the one stops the
+// support and the body goes over it, the other sends the support on ahead and
+// the body sits down behind it.
+static void testTripAndSlip() {
+    std::printf("[a trip goes over forwards, a slip goes down on the back]\n");
+    struct Out { bool fell = false; float ahead = 0.0f, hips = 0.0f, hand = 9.0f, knee = 9.0f; };
+    // way: 0 a trip, 1 a slip, 2 a shove in the back
+    const auto go = [](int way, float v, float strength) {
+        Body b;
+        b.init();
+        b.ctrl.setVelocity(Vec3(0.0f, 0.0f, way == 2 ? 0.0f : v));
+        const HitResult r = way == 0 ? b.kd.trip(b.ctrl, strength)
+                          : way == 1 ? b.kd.slip(b.ctrl, strength)
+                          : b.kd.hit(b.ctrl, Vec3(0.0f, 0.0f, v * b.kd.cfg.mass), 1.45f);
+        Out o;
+        o.fell = r != HitResult::None;
+        float below = 0.0f;
+        bool sane = true;
+        run(b, 1.0f / 100.0f, 8.0f, below, sane, [&] {
+            for (int i = 0; i < 2; ++i) {
+                o.hand = std::min(o.hand, b.pose.worldPos[b.rig.hand[i]].y);
+                o.knee = std::min(o.knee, b.pose.worldPos[b.rig.calf[i]].y);
+            }
+            if (b.kd.phase() == FallPhase::Down) {
+                o.ahead = b.pose.worldPos[b.rig.head].z - b.pose.worldPos[b.rig.foot[0]].z;
+                o.hips = b.pose.worldPos[b.rig.pelvis].z;
+            }
+            return !b.kd.active();
+        });
+        return o;
+    };
+    float trip = 9.0f, slip = -9.0f, hand = 9.0f, knee = 9.0f;
+    for (float v : { 1.4f, 3.0f, 6.0f }) {
+        const Out t = go(0, v, 1.0f), i = go(1, v, 1.0f);
+        trip = std::min(trip, t.fell ? t.ahead : 0.0f);
+        slip = std::max(slip, i.fell ? i.ahead : 0.0f);
+        hand = std::min(hand, std::min(t.hand, i.hand));
+        knee = std::min(knee, std::min(t.knee, i.knee));
+    }
+    check(trip > 1.0f, "tripped: the head lies ahead of the feet, metres", trip);
+    check(slip < -1.0f, "slipped: the head lies behind the feet, metres", slip);
+    const Out walk = go(0, 1.4f, 1.0f), sprint = go(0, 6.0f, 1.0f), light = go(0, 6.0f, 0.35f);
+    check(sprint.hips > walk.hips + 1.0f, "a sprint throws further than a walk, metres", sprint.hips - walk.hips);
+    check(sprint.hips > light.hips - 0.05f, "a bad trip no less far than a light one, metres", sprint.hips - light.hips);
+    check(!go(0, 1.4f, 0.35f).fell, "a light one at a walk is only a stumble", 0.0);
+    const Out shove = go(2, 4.0f, 1.0f);
+    check(shove.ahead > 1.0f, "shoved in the back: on its face, metres", shove.ahead);
+    check(std::min(hand, shove.hand) > 0.02f, "no hand in the ground, down or getting up, metres", std::min(hand, shove.hand));
+    check(std::min(knee, shove.knee) > 0.03f, "no knee in the ground either, metres", std::min(knee, shove.knee));
+}
+
 int main() {
     testShoveIsNotAKnockdown();
     testFall();
@@ -462,6 +513,7 @@ int main() {
     testStrikeIsNotAlwaysAFall();
     testSlopeSlide();
     testHoldDownBlocksRise();
+    testTripAndSlip();
 
     std::printf("\n%s (%d failures)\n", g_fail ? "FAILED" : "all good", g_fail);
     return g_fail ? 1 : 0;
