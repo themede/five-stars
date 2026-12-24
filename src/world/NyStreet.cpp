@@ -65,10 +65,7 @@ public:
             for (int i = 0; i < 3; ++i) rnd(rng);
             const Mood mood = moodOf(s);
             const bool plain = s.block->zone == NyZone::Landmark || s.block->zone == NyZone::Park;
-            if (!plain) {
-                if (mood == Avenue || mood == Local) stairs(s, rng);
-                sheds(s, rng);
-            }
+            if (!plain) sheds(s, rng);
             if (s.avenue && !s.railway) stop(s, rng);
             pits(s, rng);
             if (!plain) wall(s, mood, rng);
@@ -145,14 +142,6 @@ private:
         Kit k(sheet(i.size).at(at), m_out, Frame::facing(at, -s.in));
         i.make(k, rng, i.len);
         return true;
-    }
-
-    // Down to the trains, near a corner: about one avenue corner in five.
-    void stairs(const Side& s, uint32_t& rng) {
-        if (!s.avenue || rnd(rng) > .18f) return;
-        const bool far_ = rnd(rng) < .5f;
-        for (float d = 8.0f; d < 20.0f; d += 1.0f)
-            if (putWall(s, Wall::Subway, far_ ? s.len - d : d, rng, .6f)) return;
     }
 
     // A stop on the right hand side of an avenue, where a bus would pull in after a junction.

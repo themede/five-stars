@@ -22,7 +22,8 @@ public:
     void init(const HumanRig& mesh);
     void update(float dt);
     // `people`: the two bodies the crowd is dressed from.
-    void draw(Renderer& gfx, const std::vector<StandIn>& who, const Soldier* people, const Vec3& eye, bool shadowPass, bool shadowMap) const;
+    void draw(Renderer& gfx, const std::vector<StandIn>& who, const Soldier* people, const Vec3& eye, bool shadowPass, bool shadowMap,
+              float reach = 70.0f) const;
 
 private:
     static constexpr int kBodies = 4;

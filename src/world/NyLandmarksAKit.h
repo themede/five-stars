@@ -140,5 +140,7 @@ void shops(Site& s, const Face& f, float x0, float x1, float y1, const std::vect
 void rollDoor(Site& s, const Face& f, float x0, float x1, float y1);
 float textWidth(const std::string& t, float size);
 void letters(SimpleMeshData& m, const Face& f, float cx, float y, float size, const std::string& t, float d, const Vec3& col, float weight = 0.13f);
+// letters() without thickness, from x on, for boards with much on them.
+void print(SimpleMeshData& m, const Face& f, float x, float y, float size, const std::string& t, float d, const Vec3& col, float weight = .15f);
 
 } } // namespace pm::nya

@@ -2,6 +2,7 @@
 //   bash build_ny/part.sh ny_street src/world/NyStreet{,Kit,Items,Fronts,Cars,Yards,Marks}.cpp
 #include "ny_view.h"
 #include "../src/world/NyStreet.h"
+#include "../src/world/NySubway.h"
 #include "../src/world/Roads.h"
 #include "../src/world/Sidewalks.h"
 #include <cstdio>
@@ -180,6 +181,13 @@ int main(int argc, char** argv) {
         for (float x : { -1.0f, 0.0f, 1.0f }) for (float z : { -1.0f, 0.0f, 1.0f })
             if (s.center.y - s.half.y < 5.5f && roadway(s.center + Vec3(x * s.half.x, 0, z * s.half.z), 0.0f)) ++blocked;
     check(blocked == 0, "no solid in a traffic lane");
+
+    // The way down to the trains: its hole, its railing, and room to come up out of it.
+    int inStairs = 0;
+    everyVertex(d, [&](const SimpleVertex& v, int) { if (v.pos.y < 2.3f && nysub::covers(v.pos.x, v.pos.z, 0.0f) && !inStairs++) std::printf("    a point (%.1f %.1f %.1f) is in the subway's stairs\n", v.pos.x, v.pos.y, v.pos.z); });
+    for (const Solid& s : d.solids) for (float x : { -1.0f, 0.0f, 1.0f }) for (float z : { -1.0f, 0.0f, 1.0f })
+        if (s.center.y - s.half.y < 2.3f && nysub::covers(s.center.x + x * s.half.x, s.center.z + z * s.half.z, 0.0f)) ++inStairs;
+    check(inStairs == 0, "the subway's stairs left clear");
 
     // ---- walking ----------------------------------------------------------------
     // Every pavement, every half metre: is there a gap two metres wide, and does it

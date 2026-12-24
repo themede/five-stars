@@ -27,6 +27,7 @@ struct NyPart {
     // Drawn only when the eye is nearer than this. 0: always (buildings, bridges).
     // Small things: 60 to 160 m. Keep a patch under about 90 m across when it has one.
     float range = 0.0f;
+    bool  lit = false;             // the glow burns by day too: a train, a room (found by itself)
 
     SimpleMeshData& of(NySkin s) { return skin[(int)s]; }
     bool   empty() const;
@@ -106,6 +107,13 @@ struct NyMover {
     virtual void update(double seconds, float hour, const Vec3& eye) = 0;
 };
 
+// In one of the rooms, or anywhere under the pavement.
+inline bool nyIndoors(const std::vector<NyRoom>& rooms, const Vec3& p) {
+    if (p.y < -0.6f) return true;
+    for (const NyRoom& r : rooms)
+        if (p.x > r.lo.x - 0.2f && p.x < r.hi.x + 0.2f && p.y > r.lo.y - 0.2f && p.y < r.hi.y + 0.4f && p.z > r.lo.z - 0.2f && p.z < r.hi.z + 0.2f) return true;
+    return false;
+}
 // What is left of a rectangle when others are taken out of it.
 std::vector<NyRect> nyWithout(const NyRect& r, const std::vector<NyRect>& holes);
 

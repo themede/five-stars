@@ -4,6 +4,8 @@
 // yard and its power house behind. Front (u) on the avenue, 60 m.
 #include "NyLandmarksA.h"
 #include "NyLandmarksAKit.h"
+#include "NyHallsA.h"
+#include "NyHallsAKit.h"
 #include <algorithm>
 
 namespace pm { namespace nya {
@@ -118,7 +120,7 @@ void front(Site& s, float w) {
         panel(stone, f, l, r, 4.4f, kOrder, -.6f, kLime);
         facing(stone, Vec3(0, -1, 0), f.at(l, 4.4f, -1.5f), f.at(r, 4.4f, -1.5f), f.at(r, 4.4f, -.6f), f.at(l, 4.4f, -.6f), kLimeDark);
         facing(stone, Vec3(0, 1, 0), f.at(l, kOrder + .5f, -.6f), f.at(r, kOrder + .5f, -.6f), f.at(r, kOrder + .5f, 0), f.at(l, kOrder + .5f, 0), kLimeDark);
-        for (int k = 0; k < 3; ++k) doors(s, f, l + 2.9f * (float)k + (k ? .35f : 0), l + 2.9f * (float)(k + 1) - (k < 2 ? .35f : 0), 0, 4.4f, 2, -1.45f, kBronze);
+        for (int j = 0; j < 3; ++j) openDoors(s, f, l + 2.9f * (float)j + (j ? .35f : 0), l + 2.9f * (float)(j + 1) - (j < 2 ? .35f : 0), 0, 4.4f, -1.2f, kBronze);
         letters(near_.of(NySkin::Metal), f, a.cx, 4.72f, .5f, i == 0 ? "TICKETS" : i == 1 ? "TO ALL TRAINS" : "BAGGAGE", -.55f, kGold);
         const float y = 5.0f, reach = 4.4f;
         SimpleMeshData& iron = near_.of(NySkin::Metal);
@@ -236,7 +238,6 @@ void concourse(Site& s, float w, float v1) {
         SimpleMeshData& m = s.fine.at(p.at(c, 0, v)).of(NySkin::Metal);
         for (int i = 0; i < seg; ++i) beam(m, archPoint(r, a, (float)i / seg, .05f, 0), archPoint(r, a, (float)(i + 1) / seg, .05f, 0), k % 11 ? .07f : .16f, k % 11 ? kCopper * .75f : kCopper * 1.2f);
     }
-    s.solid(u0, u1, 0, kTop, v0 + 1.2f, v1);
     s.solid(c - half, c + half, kTop, kAttic + 6, a0, a1);
 }
 
@@ -285,7 +286,6 @@ void wing(Site& s, float w, float v0, float v1) {
         const Face f = p.front(a, b, v);
         for (int i = 0; i <= 20; ++i) bar(m, f, f.len * (float)i / 20.0f - .05f, f.len * (float)i / 20.0f + .05f, y, y + h, 0, .1f, kIron, kNoTop | kNoFoot);
     }
-    s.solid(u0, u1, 0, high + 1, v0, v1);
 }
 
 void forecourt(Site& s, float w) {
@@ -420,6 +420,7 @@ void terminal(const NyBlock& b, NyDetail& out) {
     concourse(s, w, hall);
     wing(s, w, hall, end);
     yard(s, w, end, plan.deep);
+    terminalHalls(s);                              // the rooms, and the solids of hall and wing
     out.labels.push_back({ "Harlan Terminal", plan.at(.5f * w, 0, 50), 1 });
 }
 

@@ -183,6 +183,15 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
         Chunk c;
         static_cast<NyPart&>(c) = std::move(p);
         c.bound();
+        if (!c.glow.verts.empty() && !c.lit) {
+            Vec3 lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f);
+            for (const auto& v : c.glow.verts) {
+                const Vec3 q = v.pos;
+                lo = Vec3(std::min(lo.x, q.x), std::min(lo.y, q.y), std::min(lo.z, q.z));
+                hi = Vec3(std::max(hi.x, q.x), std::max(hi.y, q.y), std::max(hi.z, q.z));
+            }
+            c.lit = nyIndoors(detail.rooms, lo) && nyIndoors(detail.rooms, hi);
+        }
         m_chunks.push_back(std::move(c));
     }
     detail.parts.clear();
@@ -356,9 +365,19 @@ void NewYorkRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye, float l
             gfx.setMaterial(m);
             gfx.setSurface(nullptr);
         }
+        bool bright = false;
         for (const Seen& i : seen) {
             const GpuMesh& m = i.c->lenses;
-            if (m.vb) { gfx.drawStatic(m, *i.at, Vec3(1), depthOnly); ++draws; }
+            if (!m.vb) continue;
+            if (!depthOnly && i.c->lit != bright) {
+                bright = i.c->lit;
+                Material l;
+                l.roughness = 0.35f;
+                l.emissive = 0.2f + 26.0f * (bright ? 1.0f : lampDim);
+                gfx.setMaterial(l);
+            }
+            gfx.drawStatic(m, *i.at, Vec3(1), depthOnly);
+            ++draws;
         }
     }
     int nearDrawn = 0;

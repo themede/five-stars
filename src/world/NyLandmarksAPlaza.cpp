@@ -5,6 +5,8 @@
 // Front (u) on the avenue, 60 m, looking east.
 #include "NyLandmarksA.h"
 #include "NyLandmarksAKit.h"
+#include "NyHallsA.h"
+#include "NyHallsAKit.h"
 #include <algorithm>
 #include <functional>
 
@@ -95,13 +97,18 @@ void slab(Site& s, float w) {
         const int n = (int)std::lround(f.len / 3.0f);
         for (int i = 0; i < n; ++i) {
             const float x = f.len * (float)i / (float)n, e = f.len * (float)(i + 1) / (float)n;
-            for (int k = 0; k < 20; ++k) panel(stone, f, x, e, 8.2f * (float)k, 8.2f * (float)(k + 1), 0, Vec3(.17f, .23f, .20f) * (.85f + .3f * s.rnd()));
+            for (int k = 0; k < 20; ++k) {
+                const Vec3 col = Vec3(.17f, .23f, .20f) * (.85f + .3f * s.rnd());
+                if (k || i != 4 || f.len < 20) { panel(stone, f, x, e, 8.2f * (float)k, 8.2f * (float)(k + 1), 0, col); continue; }
+                // The back door of the exhibition room.
+                holed(stone, f, x, e, 0, 8.2f, { { x + .2f, e - .2f, kDeck, 3.1f } }, 0, col);
+                openDoors(s, f, x + .2f, e - .2f, kDeck, 3.1f, -.2f, kBronze);
+            }
             bar(metal, f, x - .05f, x + .05f, 0, 164, 0, .10f, kDarkBronze, kNoTop | kNoFoot);
         }
     }
     roof(s, a, b, v1, v2, 163.4f, .6f, kDarkBronze, NySkin::Metal);
     s.box(stone, a, b, top, 163.4f, v1 - .3f, v1, Vec3(.17f, .23f, .20f));
-    s.solid(a, b, 0, 164, v1, v2);
     s.solid(u0, u1, first, top, v0, v1);
     // Stilts, the soffit over them with its grid of lights, the lobby set in.
     const float lift = kDeck;
@@ -119,6 +126,8 @@ void slab(Site& s, float w) {
         facing(s.fine.at(p.at(u, 0, v)).glow, -up, p.at(u - .22f, first - .02f, v - .22f), p.at(u + .22f, first - .02f, v - .22f), p.at(u + .22f, first - .02f, v + .22f), p.at(u - .22f, first - .02f, v + .22f), kWarm * .5f);
     }
     const float l0 = u0 + 4.2f, l1 = u1 - 4.2f, m0 = v0 + 4.4f, m1 = v1;
+    const float way0 = .5f * w - l0;
+    const std::vector<Gap> ways{ { way0 - 3.25f, way0 - 1.35f, lift, 3.7f }, { way0 + 1.35f, way0 + 3.25f, lift, 3.7f } };
     for (int i = 0; i < 4; ++i) {
         if (i == 2) continue;
         const Face f = p.wall(i, l0, l1, m0, m1);
@@ -128,13 +137,12 @@ void slab(Site& s, float w) {
             // Between the sheets of glass, the travertine of the lift halls inside.
             const bool solid_ = i == 0 ? k == 2 || k == n - 3 : k == n - 2 || k == n - 3;
             if (solid_) panel(stone, f, x + .06f, e - .06f, lift, first, 0, kTravertine);
-            else panel(s.body.glow, f, x + .06f, e - .06f, lift, first, 0, kRoom * 2.4f);
-            bar(metal, f, x - .06f, x + .06f, lift, first, 0, .14f, kBronze, kNoTop | kNoFoot);
+            else holed(s.body.glow, f, x + .06f, e - .06f, lift, first, i ? std::vector<Gap>{} : ways, 0, kRoom * 2.4f);
+            bar(metal, f, x - .06f, x + .06f, !i && (k == 5 || k == 7) ? 3.7f : lift, first, 0, .14f, kBronze, kNoTop | kNoFoot);
         }
-        bar(metal, f, 0, f.len, lift, lift + .18f, 0, .12f, kBronze);
+        for (const Gap& q : spans(0, f.len, lift + .1f, i ? std::vector<Gap>{} : ways)) bar(metal, f, q.x0, q.x1, lift, lift + .18f, 0, .12f, kBronze);
         if (i) bar(metal, f, 0, f.len, 3.6f, 3.7f, 0, .10f, kBronze, kNoEnds);
     }
-    s.solid(l0, l1, 0, first, m0, m1);
     // The way in: three revolving doors under a thin sheet of bronze.
     const float mid = .5f * w;
     const Face f = p.front(l0, l1, m0);
@@ -147,7 +155,7 @@ void slab(Site& s, float w) {
     }
     for (float x : { c - 7.4f, c + 7.4f }) { bar(metal, f, x - .14f, x + .14f, lift, 3.7f, 10.0f, 10.28f, kBronze, kNoTop | kNoFoot); facing(metal, -f.n, f.at(x - .14f, lift, 10), f.at(x + .14f, lift, 10), f.at(x + .14f, 3.7f, 10), f.at(x - .14f, 3.7f, 10), kBronze); s.solid(l0 + x - .14f, l0 + x + .14f, 0, 3.7f, m0 - 10.28f, m0 - 10, Surface::Metal); }
     for (float x : { c - 4.6f, c, c + 4.6f }) { revolving(s, f.at(x, 0, 1.0f), 1.05f, lift, 2.35f, kBronze); s.solid(l0 + x - .8f, l0 + x + .8f, 0, 2.8f, m0 - 1.8f, m0); }
-    for (float x : { c - 2.3f, c + 2.3f }) doors(s, f, x - .95f, x + .95f, lift, 3.7f, 2, .06f, kBronze);
+    for (float x : { c - 2.3f, c + 2.3f }) openDoors(s, f, x - .95f, x + .95f, lift, 3.7f, .06f, kBronze);
     letters(s.fine.at(f.at(c, 0, 11)).of(NySkin::Metal), f, c, 4.3f, .75f, "THORNE PLAZA", 11.45f, kBlack);
     for (float x : { c - 4.6f, c + 4.6f }) s.lamp(f.at(x, 3.5f, 5.0f), 280, 18);
     for (float u : { u0 + 2.2f, u1 - 2.2f }) for (float v : { v0 + 5, v1 - 5 }) s.lamp(p.at(u, first - .3f, v), 330, 20);
@@ -206,7 +214,7 @@ void column_(Site& s, float u, float v, float y, float h) {
     box(q.glow, c + Vec3(0, h + .3f, 0), Vec3(.16f, .28f, .16f), kWarm * .7f);
     box(q.of(NySkin::Metal), c + Vec3(0, h + .62f, 0), Vec3(.2f, .04f, .2f), kDarkBronze);
     s.lamp(c + Vec3(0, h, 0), 210, 17);
-    s.out.solid(c + Vec3(0, .5f * h, 0), Vec3(.08f, .5f * h, .08f), Surface::Metal);
+    s.out.solid(c + Vec3(0, .45f * h, 0), Vec3(.08f, .45f * h, .08f), Surface::Metal);
 }
 
 void pool(Site& s, float u0, float u1, float v0, float v1, float y, int jets) {
@@ -296,14 +304,19 @@ void court(Site& s, float w, float v0, float v1) {
         const int n = (int)std::lround(f.len / 2.6f);
         for (int k = 0; k < n; ++k) {
             const float x = f.len * (float)k / (float)n, e = f.len * (float)(k + 1) / (float)n;
-            panel(s.body.glow, f, x, e, .5f, eave, 0, kRoom * (1.8f + .5f * s.rnd()));
+            const bool way = i % 2 == 0 && k == n / 2;        // the middle sheet, front and back, is a door
+            panel(s.body.glow, f, x, e, way ? 2.6f : .5f, eave, 0, kRoom * (1.8f + .5f * s.rnd()));
+            if (way) { openDoors(s, f, x + .06f, e - .06f, 0, 2.6f, .04f, kBronze); bar(metal, f, x, e, 2.6f, 2.75f, 0, .14f, kDarkBronze, kNoEnds); }
             bar(metal, f, x - .06f, x + .06f, 0, eave, 0, .18f, kDarkBronze, kNoTop | kNoFoot);
             // Curtains of beads: fine upright lines behind each sheet.
             SimpleMeshData& q = s.fine.at(f.at(x, 0, 0)).of(NySkin::Metal);
             for (int j = 1; j < 6; ++j) panel(q, f, lerpf(x, e, (float)j / 6.0f) - .012f, lerpf(x, e, (float)j / 6.0f) + .012f, 2.2f, eave, .012f, kGold);
         }
-        bar(stone, f, 0, f.len, 0, .5f, -.1f, .10f, kPink);
-        bar(metal, f, 0, f.len, 2.1f, 2.2f, 0, .12f, kDarkBronze, kNoEnds);
+        const float half = .5f * f.len / (float)n;
+        for (const Pt& q : i % 2 ? std::vector<Pt>{ { 0, f.len } } : std::vector<Pt>{ { 0, .5f * f.len - half }, { .5f * f.len + half, f.len } }) {
+            bar(stone, f, q.d, q.y, 0, .5f, -.1f, .10f, kPink);
+            bar(metal, f, q.d, q.y, 2.1f, 2.2f, 0, .12f, kDarkBronze, kNoEnds);
+        }
     }
     // Folds: nine ridges running front to back, their gables glazed.
     const int folds = 9;
@@ -318,10 +331,8 @@ void court(Site& s, float w, float v0, float v1) {
         }
         for (float q : { v0 + 2, r1 }) tri(s.body.glow, p.in * (q < r1 ? -1.0f : 1.0f), p.at(x0 + .1f, eave, q), p.at(x1 - .1f, eave, q), p.at(c, h - .05f, q), kRoom * 2.2f);
     }
-    s.solid(a, b, 0, eave, v0 + 2, r1);
     const Face back = p.back(a, b, r1);
-    doors(s, back, .5f * back.len - 1.8f, .5f * back.len + 1.8f, 0, 2.1f, 4, .10f, kBronze);
-    letters(s.fine.at(back.at(20, 0, 0)).of(NySkin::Metal), back, .5f * back.len, 2.45f, .6f, "THE BIRCH ROOM", .22f, kGold);
+    letters(s.fine.at(back.at(20, 0, 0)).of(NySkin::Metal), back, .5f * back.len, 2.95f, .6f, "THE BIRCH ROOM", .22f, kGold);
     s.lamp(back.at(.5f * back.len, 4.4f, 1.2f), 240, 18);
     // The court: slate, birches in gravel beds, a long basin, tables outside.
     for (int i = 0; i < 14; ++i) for (int k = 0; k < 8; ++k) {
@@ -440,6 +451,7 @@ void glassPlaza(const NyBlock& b, NyDetail& out) {
     slab(s, plan.w);
     court(s, plan.w, 80, 126);
     annex(s, plan.w, 126, plan.deep);
+    plazaHalls(s);                                 // the rooms, and the solids of lobby, spine and pavilion
     out.labels.push_back({ "Thorne Plaza", plan.at(.5f * plan.w, 0, 40), 1 });
 }
 

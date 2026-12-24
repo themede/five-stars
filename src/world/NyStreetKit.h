@@ -136,7 +136,7 @@ struct Item {
 };
 enum class Kerb : int { Meter = 0, PayBox, Papers, Bikes, Phone, Screen, Alarm, Relay, Planter, Bollards, Bags, Cans, Steam, Clock, Drum,
                         Boxes, Shelter, Pallets, Cart, Cones, Count };
-enum class Wall : int { Subway = 0, Fruit, Cafe, Docks, Hatch, Bins, Skip, Crates, Board, Siamese, Flag, Dig, Flowers, Count };
+enum class Wall : int { Fruit = 0, Cafe, Docks, Hatch, Bins, Skip, Crates, Board, Siamese, Flag, Dig, Flowers, Count };
 const Item& kerbItem(Kerb k);
 const Item& wallItem(Wall w);
 // A shed over the pavement: x along it, z = 0 at the kerb posts, `deep` to the wall.

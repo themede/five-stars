@@ -1,5 +1,5 @@
 // NyStreetFronts.cpp - what stands with its back to a building: sheds over the
-// pavement, subway stairs, stalls, terraces, works. Makers draw round the origin,
+// pavement, stalls, terraces, works. Makers draw round the origin,
 // x along the wall, facing +z, which is the street; the shed alone faces the wall.
 #include "NyStreetKit.h"
 #include <algorithm>
@@ -105,63 +105,6 @@ void skip(Kit& k, uint32_t& rng, float len) {
 }
 
 namespace {
-
-// There is nothing under the pavement, so the stair is a picture of one: treads that
-// darken and close up towards a gate under a hood, behind a railing at which you stop.
-void subway(Kit& k, uint32_t& rng, float len) {
-    static const char* const line[6] = { "A", "K", "4", "7", "Q", "2" };
-    static const Vec3 badge[6] = { ink::blue, ink::orange, ink::green * 2.4f, Vec3(.35f, .08f, .36f), ink::yellow, ink::red };
-    const Vec3 iron(.02f, .10f, .055f);
-    SimpleMeshData& m = k[S::Metal];
-    SimpleMeshData& s = k[S::Stone];
-    const float w = .5f * len, d = .72f, hood = w - 1.15f;
-    for (float z : { -1.0f, 1.0f }) k.box(s, .06f, .09f, z * (d - .04f), w - .06f, .09f, .08f, ink::stone);
-    k.box(s, w - .08f, .09f, 0, .08f, .09f, d - .12f, ink::stone, Left | Right | Top);
-    const int steps = 9;
-    float x = -w + .02f;
-    for (int i = 0; i < steps; ++i) {
-        const float run = (hood + w) * (.165f - .0135f * (float)i), dark = std::pow(.66f, (float)i);
-        k.flat(s, x, -d + .12f, x + run * .84f, d - .12f, .030f, ink::concrete * (.62f * dark) + Vec3(.006f, .006f, .006f));
-        k.flat(s, x + run * .84f, -d + .12f, x + run, d - .12f, .030f, Vec3(.60f, .42f, .06f) * (dark * .9f) + Vec3(.005f, .005f, .005f));
-        x += run;
-    }
-    k.flat(s, x, -d + .12f, hood + .02f, d - .12f, .030f, Vec3(.006f, .006f, .006f));
-    // The hood, its mouth black behind a folding gate.
-    k.sheet(k[S::Plaster], Vec3(-1, 0, 0), Vec3(hood + .05f, .03f, -d + .1f), Vec3(hood + .05f, .03f, d - .1f), Vec3(hood + .05f, 1.12f, d - .1f), Vec3(hood + .05f, 1.12f, -d + .1f), Vec3(.007f, .007f, .008f));
-    for (int i = 0; i < 6; ++i) {
-        const float z0 = lerpf(-d + .14f, d - .14f, (float)i / 6.0f), z1 = lerpf(-d + .14f, d - .14f, (float)(i + 1) / 6.0f);
-        k.pipe(m, Vec3(hood, .05f, z0), Vec3(hood, 1.08f, z1), .010f, ink::steel, 3);
-        k.pipe(m, Vec3(hood, 1.08f, z0), Vec3(hood, .05f, z1), .010f, ink::steel, 3);
-    }
-    k.sheet(m, Vec3(-.2f, 1, 0), Vec3(hood - .12f, 1.16f, -d), Vec3(hood - .12f, 1.16f, d), Vec3(w, 1.36f, d), Vec3(w, 1.36f, -d), iron * 1.5f, true);
-    for (float z : { -1.0f, 1.0f })
-        k.sheet(m, Vec3(0, 0, z), Vec3(hood - .02f, .18f, z * d), Vec3(w, .18f, z * d), Vec3(w, 1.35f, z * d), Vec3(hood - .02f, 1.17f, z * d), iron, true);
-    k.sheet(m, Vec3(1, 0, 0), Vec3(w, .18f, -d), Vec3(w, .18f, d), Vec3(w, 1.35f, d), Vec3(w, 1.35f, -d), iron);
-    // Railings.
-    for (float z : { -1.0f, 1.0f }) {
-        for (float y : { .30f, 1.10f }) k.pipe(m, Vec3(-w + .05f, y, z * d), Vec3(hood, y, z * d), .025f, iron);
-        const int bars = (int)((hood + w) / .27f);
-        for (int i = 1; i < bars; ++i) k.pipe(m, Vec3(lerpf(-w + .05f, hood, (float)i / (float)bars), .18f, z * d), Vec3(lerpf(-w + .05f, hood, (float)i / (float)bars), 1.10f, z * d), .009f, iron, 3);
-        k.lathe(m, -w + .10f, 0, z * d, { { .11f, 0 }, { .11f, .22f }, { .065f, .32f }, { .05f, 1.5f }, { .05f, 2.62f }, { .12f, 2.70f }, { .06f, 2.76f } }, iron, 8);
-        k.ball(k.glow(), -w + .10f, 2.90f, z * d, .17f, .17f, .17f, Vec3(.10f, .62f, .26f), 6, 10);
-    }
-    // The board across the way in, read from both sides.
-    k.box(k[S::Plaster], -w + .10f, 2.34f, 0, .035f, .17f, d - .05f, ink::black, Whole);
-    for (float e : { -1.0f, 1.0f })
-        k.text(k[S::Plaster], "SUBWAY", Vec3(-w + .10f + e * .042f, 2.34f, 0), Vec3(0, 0, e), Vec3(0, 1, 0), .17f, ink::white);
-    // ... and along the side that people walk past, with the lines that stop here.
-    k.box(k[S::Plaster], -.25f, .72f, d + .035f, .95f, .19f, .02f, ink::black, Whole & ~Back);
-    k.sign("SUBWAY", .16f, .72f, d + .060f, .16f, ink::white);
-    const int first = dice(rng, 6);
-    for (int i = 0; i < 2; ++i) {
-        const int j = (first + i) % 6;
-        const float bx = -.68f - .32f * (float)i;
-        k.disc(k[S::Plaster], Vec3(bx, .72f, d + .060f), Vec3(0, 0, 1), .13f, badge[j], 10);
-        k.sign(line[j], bx, .72f, d + .070f, .13f, j == 4 ? ink::black : ink::white);
-    }
-    k.lamp(-w + .10f, 2.85f, d, Vec3(.35f, 1.0f, .55f), 60, 8);
-    k.solid(0, .59f, 0, w, .59f, d + .04f, Surface::Metal);
-}
 
 // Greengrocer: two steps of crates under a striped awning on poles.
 void fruit(Kit& k, uint32_t& rng, float len) {
@@ -420,7 +363,7 @@ void dig(Kit& k, uint32_t& rng, float len) {
 
 const Item& wallItem(Wall i) {
     static const Item all[(int)Wall::Count] = {
-        { subway, 4.8f, 1.54f, 3.1f, 2 },   { fruit, 3.8f, 1.24f, 2.7f, 1 },  { cafe, 5.4f, 1.66f, 2.7f, 1 }, { docks, 6.4f, 1.66f, 2.0f, 1 },
+        { fruit, 3.8f, 1.24f, 2.7f, 1 },  { cafe, 5.4f, 1.66f, 2.7f, 1 }, { docks, 6.4f, 1.66f, 2.0f, 1 },
         { hatch, 1.7f, .86f, .2f, 0 },      { bins, 1.98f, .66f, 1.1f, 0 },   { dumpster, 2.1f, 1.22f, 1.5f, 1 }, { crates, 2.8f, .88f, 2.8f, 1 },
         { board, .66f, .50f, 1.05f, 0 },    { siamese, .46f, .34f, .8f, 0 },  { flag, 4.2f, .64f, 9.2f, 2 }, { dig, 7.4f, 1.66f, 1.6f, 1 },
         { flowers, 2.4f, .74f, .95f, 1 } };

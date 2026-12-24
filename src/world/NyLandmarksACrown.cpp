@@ -3,6 +3,8 @@
 // with triangular windows that burn at night. Front (u) on the avenue, 63 m.
 #include "NyLandmarksA.h"
 #include "NyLandmarksAKit.h"
+#include "NyHallsA.h"
+#include "NyHallsAKit.h"
 #include <algorithm>
 
 namespace pm { namespace nya {
@@ -221,7 +223,7 @@ void entrance(Site& s, const Face& f, float c, const char* name) {
     for (int i = -2; i <= 2; ++i) beam(m, f.at(c + 1.7f * (float)i, sill, -deep + .16f), f.at(c + 1.1f * (float)i, high, -deep + .16f), .06f, kShine);
     bar(stone, f, c - half(3.0f), c + half(3.0f), 3.0f, sill, -deep, -.55f, kBlack);
     letters(m, f, c, 3.12f, .40f, name, -.5f, kShine);
-    doors(s, f, c - 4.8f, c + 4.8f, 0, 3.0f, 6, -deep + .06f, kShine * .8f);
+    for (int i = 0; i < 3; ++i) openDoors(s, f, c + 3.2f * (float)(i - 1) - 1.6f, c + 3.2f * (float)(i - 1) + 1.6f, 0, 3.0f, -deep + .06f, kShine * .8f);
     for (float e : { -1.0f, 1.0f }) {                                     // light columns either side
         bar(m, f, c + e * 5.1f - .16f, c + e * 5.1f + .16f, 0, 2.9f, -deep, -deep + .55f, kShine);
         for (int k = 0; k < 4; ++k) bar(q.glow, f, c + e * 9.95f - .28f, c + e * 9.95f + .28f, 2.6f + .8f * (float)k, 3.2f + .8f * (float)k, .1f, .42f - .05f * (float)k, kWarm * .5f);
@@ -259,9 +261,6 @@ void tower(Site& s, float w) {
     for (const Face* f : { &right, &left, &back }) moulding(stone, *f, 0, f->len, shop, course, kBlack * 2, 1, 1);
     coping(s, u0, u1, v0, v1, 26, 1.5f);
     roof(s, u0, u1, v0, v1, 27.5f, 0, kMarble);
-    s.solid(u0, u0 + c - 5.6f, 0, 27.5f, v0, v1);
-    s.solid(u0 + c + 5.6f, u1, 0, 27.5f, v0, v1);
-    s.solid(u0 + c - 5.6f, u0 + c + 5.6f, 0, 27.5f, v0 + 1.6f, v1);
     // Setbacks, then the shaft.
     struct Step { float half, y0, y1; int floors; float corner; };
     const Step steps[] = { { 26.5f, 27.5f, 48, 6, 5.6f }, { 22.5f, 48, 69, 6, 5.6f }, { 18.8f, 69, 101, 9, 5.4f }, { 16.0f, 101, 163, 18, 5.2f } };
@@ -295,7 +294,6 @@ void tower(Site& s, float w) {
     windowBox(s, cu - 15.0f, cu + 15.0f, cv - 15.0f, cv + 15.0f, 163, kRootY, 4, top);
     roof(s, cu - 15.0f, cu + 15.0f, cv - 15.0f, cv + 15.0f, kRootY, 0, kWhite);
     coping(s, cu - 15.0f, cu + 15.0f, cv - 15.0f, cv + 15.0f, kRootY - .6f, 1.1f);
-    s.solid(cu - 15, cu + 15, 163, kRootY, cv - 15, cv + 15);
     crown(s, cu, cv);
 }
 
@@ -468,6 +466,7 @@ void crownTower(const NyBlock& b, NyDetail& out) {
     Site s(out, plan, 0xC2077u);
     tower(s, plan.w);
     rest(s, plan.w, 62, plan.deep);
+    crownHalls(s);                                 // the rooms, and the solids of base and drum
     out.labels.push_back({ "Castellane Tower", plan.at(.5f * plan.w, 0, 31), 1 });
 }
 

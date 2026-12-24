@@ -33,11 +33,11 @@ void StandIns::update(float dt) {
 }
 
 void StandIns::draw(Renderer& gfx, const std::vector<StandIn>& who, const Soldier* people, const Vec3& eye,
-                    bool shadowPass, bool shadowMap) const {
+                    bool shadowPass, bool shadowMap, float reach) const {
     std::vector<Mat4> bones;
     for (const StandIn& p : who) {
         const float d = length(p.pos + Vec3(0, 0.9f, 0) - eye);
-        if (d > (shadowMap ? 23.0f : 70.0f) || m_body.empty()) continue;
+        if (d > (shadowMap ? 12.0f : reach) || m_body.empty()) continue;
         const int look = std::abs(p.look);
         const Body& b = m_body[(size_t)(look % kBodies)];
         const Mat4 place = matFromQuatPos(Quat::rotY(p.yaw), p.pos);

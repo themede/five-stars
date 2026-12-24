@@ -31,7 +31,7 @@ const HintDef kHints[] = {
       [](const PlayFeed& f) { return f.travel == Travel::Train; }, nullptr },
     { "cab", L"Too far to walk?", L"{cab} calls a cab. With a marker on the map it goes straight there.", 2,
       [](const PlayFeed& f) { return walking(f) && f.marker; }, [](const PlayFeed& f) { return f.travel == Travel::Cab; } },
-    { "shop", L"A shop", L"Step up to the counter and press {talk}. Every shop keeps its own hours.", 4,
+    { "shop", L"A shop", L"Step up to the counter and press {use}. Every shop keeps its own hours.", 4,
       [](const PlayFeed& f) { return walking(f) && f.nearShop; }, nullptr },
     { "talk", L"Somebody to talk to", L"{talk} starts, and goes on to the next line. {second} is the other answer.", 5,
       [](const PlayFeed& f) { return walking(f) && f.nearTalk; }, [](const PlayFeed& f) { return f.talking; } },

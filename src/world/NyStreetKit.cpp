@@ -1,4 +1,5 @@
 #include "NyStreetKit.h"
+#include "NySubway.h"
 #include <algorithm>
 #include <cstring>
 
@@ -239,6 +240,11 @@ void Plan::build(const NewYork& city, const RoadNet& net) {
                 about(x.base, hx, hz, 2.05f, y, Old);
             } else about(x.base, hx, hz, 0, y, x.kind == FixtureKind::Grate ? Flat : Old);
         }
+    }
+    // The stairs of the subway, their railings, and two metres before the first step.
+    for (const nysub::Stair& q : nysub::stairs()) {
+        const Vec3 m = q.mouth - q.down;
+        add({ std::min(q.hole.x0, m.x) - 0.15f, std::min(q.hole.z0, m.z) - 0.15f, std::max(q.hole.x1, m.x) + 0.15f, std::max(q.hole.z1, m.z) + 0.15f }, 0, 3.2f, Old);
     }
     for (const Decks::Solid& d : city.decks().solids())
         if (d.center.y - d.half.y < 6.0f) about(d.center, d.half.x, d.half.z, d.center.y - d.half.y, d.center.y + d.half.y, Old);

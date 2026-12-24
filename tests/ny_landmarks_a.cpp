@@ -109,8 +109,8 @@ int main(int argc, char** argv) {
             for (size_t i = 0; i + 2 < m.idx.size() && shown < 3; i += 3) { const SimpleVertex &a = m.verts[m.idx[i]], &e = m.verts[m.idx[i+1]], &c = m.verts[m.idx[i+2]];
                 if (dot(cross(e.pos - a.pos, c.pos - a.pos), a.nrm) < 0) { ++shown; const Vec3 r = a.pos - plan.o; std::printf("    twisted skin %d u %.2f y %.2f v %.2f\n", q, dot(r, plan.r), a.pos.y, dot(r, plan.in)); } } }
         check(f.all() == 0, "geometry is sound");
-        check(f.tris <= 150000, "at most 150000 triangles");
-        check(d.solids.size() <= 350, "at most 350 solids");
+        check(f.tris <= 280000, "at most 280000 triangles, rooms included");
+        check(d.solids.size() <= 450, "at most 450 solids");
         check(top >= k.low && top <= k.high, "as high as it should be");
         check(b.boxes.empty(), "nothing else stands on the site");
         check(clear, "nothing over a roadway lower than 5.5 m");
@@ -169,7 +169,7 @@ int main(int argc, char** argv) {
             most = std::max(most, n);
         }
         std::printf("together: %zu parts, %zu solids, at most %zu within 95 m of a player\n", all.parts.size(), all.solids.size(), most);
-        check(most <= 400, "at most 400 solids within the pool's reach");
+        check(most <= 600, "at most 600 of the 1400 solids of the pool in its reach");
     }
     std::printf("%d failed\n", failed);
     return failed != 0;

@@ -173,6 +173,7 @@
 #include "game/JobBoard.h"
 #include "game/JobProps.h"
 #include "game/PauseMenu.h"
+#include "game/ShopMenu.h"
 #include "game/DeckContact.h"
 #include "game/Nav.h"
 #include "world/Roads.h"
@@ -1575,6 +1576,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         roads.setSignalView(spawnPos, 260.0f);
         lamps = nyc.lamps();
+        for (CityLamp& l : nycDetail.lamps) l.always = nyIndoors(nycDetail.rooms, l.pos);
         lamps.insert(lamps.end(), nycDetail.lamps.begin(), nycDetail.lamps.end());
         cityEar->init(nyc, nycDetail);
         earOut.setExtra([](void* u, short* pcm, int n) { static_cast<CitySound*>(u)->mixInto(pcm, n); }, &cityEar->sound);
@@ -1642,6 +1644,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     };
     JobCenter jobs;
     JobBoard  board;
+    Shops     shops;
+    ShopMenu  shopMenu;
     bigMap.setRoads(&roads);
     {
         float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
@@ -2278,6 +2282,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<std::unique_ptr<NyMover>> nycMovers;
     JobProps* jobProps = nullptr;         // one of them
     StandIns  standIns;
+    std::vector<StandIn> clerks;
     std::vector<std::vector<int>> nycMoverIds;
     if (newYork) {
         NyTiles t;
@@ -2298,9 +2303,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         fleetRender.create(gfx, nycRender, fleet);
         nycMovers = makeNyMovers();
+        for (NyModel& m : nycMovers[1]->models) m.part.lit = true;       // the subway
         nycMovers.push_back(std::make_unique<JobProps>());
         jobProps = static_cast<JobProps*>(nycMovers.back().get());
         standIns.init(rig);
+        // Somebody behind every counter and desk, looking at whoever steps up to it.
+        for (const NyPlace& p : nycDetail.places)
+            if (p.use == NyUse::Shop || p.use == NyUse::Work)
+                clerks.push_back({ p.pos + Vec3(std::sin(p.yaw), 0, std::cos(p.yaw)) * 1.45f, p.yaw + PI,
+                                   (int)(p.pos.x * 7.0f + p.pos.z * 13.0f) });
         for (auto& m : nycMovers) {
             std::vector<int> ids;
             for (NyModel& part : m->models) ids.push_back(nycRender.addModel(gfx, std::move(part.part)));
@@ -2599,7 +2610,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         x.keep("journal", journal.toText());
         x.keep("hints", hints.toText());
         if (newYork) x.keep("jobs", jobs.save());
+        if (newYork) x.keep("shops", shops.save());
     };
+    auto mapShops = [&] {
+        for (const NyPlace& p : nycDetail.places)
+            if (p.use == NyUse::Shop) bigMap.addPlace({ p.name, p.pos, '$' });
+    };
+    if (const std::string* t = savedExtra.find("shops"); t && newYork) {
+        shops.load(*t);
+        if (shops.mapped()) mapShops();
+    }
     // Started again with other words on the command line: a district is chosen once,
     // before anything is built.
     std::wstring startAgain;
@@ -2704,6 +2724,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     (void)std::sscanf(flagText(L"-job").c_str(), "%d,%d", &jobKindAsked, &jobOfferAsked);
     float pauseAt = hasFlag(L"-pause") ? std::max(flagValue(L"-pause", 1.0f), 0.01f) : -1.0f;   // with `-page n`
     bool  boardAt = hasFlag(L"-board");
+    const NyPlace* placeHere = nullptr;
+    float shopBreath = 0.0f;              // a second wind bought over a counter, or its price
     bool  jobUse = false, jobNext = false;
     int   jobChoice = -1;
     float jobSpeedWas = 0.0f;
@@ -2803,7 +2825,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // reflex to back out of it would quit the game.
         win.setMuted(false);
         const bool mapWasOpen = bigMap.isOpen();
-        const bool boardWasOpen = board.isOpen();
+        const bool boardWasOpen = board.isOpen() || shopMenu.isOpen();
         const bool menuOwned = menu.owns();
         if (menuOwned) {
             menu.moment.pos = carplay.driving() ? carplay.car().position() : hero.state().pos;
@@ -2871,7 +2893,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             boardAt = false;
         }
         // A held button in the selector must never fire on the way back.
-        if (!selecting && resumeCapture && !menu.owns() && !board.isOpen() && !bigMap.isOpen() && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
+        if (!selecting && resumeCapture && !menu.owns() && !board.isOpen() && !shopMenu.isOpen() && !bigMap.isOpen() && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
             if (!devpanel.visible() && GetForegroundWindow() == win.hwnd())
                 win.setMouseCaptured(true);
             resumeCapture = false;
@@ -2885,7 +2907,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else showBigMap(true);
         }
         // The page owns the input from here to where the overlay is laid out.
-        const bool pageOpen = bigMap.isOpen() || menu.owns() || board.isOpen() || menuOwned || boardWasOpen;
+        const bool pageOpen = bigMap.isOpen() || menu.owns() || board.isOpen() || shopMenu.isOpen() || menuOwned || boardWasOpen;
         win.setMuted(pageOpen);
         if (win.keyPressed(VK_F5) || devBind.reloadShaders) {
             devBind.reloadShaders = false;
@@ -3090,6 +3112,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // E continues or uses a volume; Q is the second reply on a choice line.
         // Off a talk volume, the same key is the hospital desk.
 
+        // What F would do here: a counter, a lift, the foreman's desk.
+        placeHere = nullptr;
+        if (newYork && !carplay.driving() && !train.aboard() && busAboard < 0 && !taxi.seated()) {
+            const Vec3 at = hero.state().pos;
+            float best = 1e9f;
+            for (const NyPlace& p : nycDetail.places) {
+                if (p.use == NyUse::Seat || std::fabs(p.pos.y - at.y) > 1.5f) continue;
+                const float d = lengthXZ(p.pos - at);
+                if (d < p.radius && d < best) { best = d; placeHere = &p; }
+            }
+        }
         jobUse = win.keyPressed('E');
         jobNext = win.keyPressed('Q');
         jobChoice = -1;
@@ -3108,17 +3141,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!selecting && win.keyPressed('F')) {
             const int bus = newYork && busAboard < 0 && !carplay.driving() && !fate.locked() && !carplay.entryActive() &&
                                     !heroFall.active() ? fleet.boardable(hero.state().pos) : -1;
-            int trainAt = -1, carAt = 0;
-            float doorAt = 0.0f;
+            TrainRide board_;
             const bool onFoot = newYork && busAboard < 0 && !carplay.driving() && !fate.locked() && !carplay.entryActive() && !heroFall.active();
             if (train.aboard()) {
                 Vec3 off;
                 if (train.leave(nycSeconds, off)) hero.teleport(off);
-            } else if (onFoot && train.find(nycSeconds, hero.state().pos, trainAt, carAt, doorAt)) {
-                train.train = trainAt;
-                train.index = carAt;
-                train.along = doorAt;
+            } else if (onFoot && TrainRide::find(nycSeconds, hero.state().pos, board_)) {
+                train = board_;
                 fists.reset();
+            } else if (onFoot && placeHere) {
+                if (placeHere->use == NyUse::Shop) {
+                    const bool museum = std::strcmp(placeHere->name, "The museum shop") == 0;
+                    shopMenu.open(shopAt(museum ? ShopKind::Books : (ShopKind)placeHere->id, placeHere->name));
+                    takeMouse(true);
+                } else if (placeHere->use == NyUse::Work) {
+                    board.open();
+                    takeMouse(true);
+                } else if (placeHere->use == NyUse::Lift) {
+                    hero.teleport(placeHere->to);
+                    hero.setYaw(placeHere->yaw);
+                    heroProbe.refY = placeHere->to.y;
+                    refreshPool(placeHere->to);
+                    interiors.snap(placeHere->to);
+                    cam.snap(hero.state());
+                    gfx.postfx().resetHistory();
+                }
             } else if (busAboard >= 0) {
                 if (fleet.poses()[(size_t)busAboard + 1].doors) {
                     hero.teleport(fleet.stepOff(busAboard));
@@ -3420,14 +3467,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             heroProbe.onFloor = busAboard >= 0 || train.aboard();
             if (heroProbe.onFloor) {
-                feetGround.height = heroProbe.floor = train.aboard() ? nyel::kFloorY : fleet.aboard(busAboard).y;
+                feetGround.height = heroProbe.floor = train.aboard() ? train.where(nycSeconds).y : fleet.aboard(busAboard).y;
                 feetGround.normal = Vec3(0, 1, 0);
                 heroOnDeck = true;
                 hero.setGroundHeight(feetGround.height);
             }
         }
         hero.setTraction(combinedTraction(weather.traction(), feetGround.feel));
-        if (weather.rainRate() > 0.8f)
+        if (weather.rainRate() > 0.8f && !shops.umbrella())
             hero.soak(saturate(weather.rainRate() / 22.0f) * 0.45f);
         hero.setGroundNormal(feetGround.normal);
         hero.setWind(weather.windAt(hero.state().pos + Vec3(0.0f, heroBody.comHeight(), 0.0f)));
@@ -3487,7 +3534,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const FleetPose& p : fleet.poses())
                 if (lengthXZ(p.pos - v.position()) < 14.0f) holdOffFleet(v, p);
         }
-        dash.update(dt, carplay.driving(), wanted.stars());
+        dash.update(dt, carplay.driving() || shops.radio(), wanted.stars());
         if (carplay.driving() && !driving) cameraFollowsCar(true);
         if (carplay.consumeEntryFinished() && !carplay.driving()) {
             hero.setGroundHeight(carplay.entryFeet().y);
@@ -4090,7 +4137,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             moveDir = Vec3();
             gait = 0;
         }
-        const float heroStrain = 1.0f - saturate(heroHealth * 0.01f);
+        shops.update(dt, timeOfDay);
+        if (heroHealth > 0.0f) heroHealth = std::min(100.0f, heroHealth + shops.mending() * dt);
+        shopBreath *= std::exp(-dt / 8.0f);
+        {
+            ThermalClothing worn;
+            worn.clo += shops.clo();
+            heroHeat.setClothing(worn);
+        }
+        const float heroStrain = saturate((1.0f - saturate(heroHealth * 0.01f)) * shops.strainScale() - shopBreath);
         heroWounds.update(dt);
         {
             const Vec3 airP = hero.state().pos + Vec3(0.0f, heroBody.comHeight(), 0.0f);
@@ -5407,21 +5462,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.post().focusDist = cam.focusDistance();
 
         gfx.clearLights();
-        if (lampDim > 0.001f) {
+        if (lampDim > 0.001f || newYork) {
             // Only the nearest fixtures need real lights. Reserve slots for
             // car headlights and screen spill even at a busy intersection.
             const size_t count = bigCity ? std::min<size_t>(16, lamps.size()) : lamps.size();
+            // Another floor counts as further off, and a lamp that is out as out of reach.
+            const Vec3 lampEye = cam.position();
+            const auto lampRank = [&](const Lamp& l) {
+                Vec3 d = l.pos - lampEye;
+                if (std::fabs(d.y) > 5.0f) d.y *= 3.0f;
+                return lengthSq(d) + (lampDim > 0.001f || l.always ? 0.0f : 1e9f);
+            };
             if (bigCity)
                 std::partial_sort(lamps.begin(), lamps.begin() + count, lamps.end(),
-                    [&](const Lamp& a, const Lamp& b) {
-                        return lengthSq(a.pos - cam.position()) < lengthSq(b.pos - cam.position());
-                    });
+                    [&](const Lamp& a, const Lamp& b) { return lampRank(a) < lampRank(b); });
             for (size_t li = 0; li < count; ++li) {
                 const Lamp& L = lamps[li];
+                const float burns = L.always ? 1.0f : lampDim;
+                if (burns < 0.001f || (lampDim < 0.001f && lampRank(L) > (interiors.indoors() ? 2500.0f : 500.0f))) break;
                 PunctualLight p;
                 p.position  = L.pos;
                 p.color     = L.color;
-                p.intensity = L.intensity * lampDim;
+                p.intensity = L.intensity * burns;
                 p.range     = L.range;
                 if (L.outerDeg > 0.0f) {
                     p.direction = Vec3(0, -1, 0);
@@ -5495,7 +5557,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             fleetRender.update(dt, nycRender, fleet);
             nycSeconds += dt;
             jobProps->show(jobs.state());
-            if (!jobProps->people().empty()) standIns.update(dt);
+            standIns.update(dt);
             for (size_t i = 0; i < nycMovers.size(); ++i) {
                 nycMovers[i]->update(nycSeconds, timeOfDay, cam.position());
                 for (size_t k = 0; k < nycMoverIds[i].size(); ++k) nycRender.place(nycMoverIds[i][k], nycMovers[i]->models[k].at);
@@ -5571,7 +5633,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     gfx.drawSkinned(bodyMesh[outfit], tint, shadowPass);
                 }
             }
-            if (jobProps) standIns.draw(gfx, jobProps->people(), pedestrians, cp, shadowPass, shadow);
+            if (jobProps) {
+                standIns.draw(gfx, jobProps->people(), pedestrians, cp, shadowPass, shadow);
+                standIns.draw(gfx, clerks, pedestrians, cp, shadowPass, shadow, 32.0f);
+            }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
                 if (!r || r->bones.empty()) continue;
@@ -6096,12 +6161,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     hf.turnOnto = t.valid ? t.onto : "";
                 }
                 char fleetLine[128];
-                int ta = 0, tb = 0;
-                float tc = 0.0f;
+                TrainRide door;
                 if (train.aboard()) {
                     train.line(nycSeconds, fleetLine, 128);
                     hf.note(fleetLine);
-                } else if (newYork && !carplay.driving() && train.find(nycSeconds, cs.pos, ta, tb, tc)) hf.note("F  board the train");
+                } else if (newYork && !carplay.driving() && TrainRide::find(nycSeconds, cs.pos, door)) hf.note("F  board the train");
+                else if (placeHere) {
+                    const char* what = placeHere->use == NyUse::Shop ? "F  %s: buy" : placeHere->use == NyUse::Work ? "F  %s: work"
+                                     : placeHere->use == NyUse::Lift ? "F  lift: %s" : "%s";
+                    std::snprintf(fleetLine, sizeof(fleetLine), what, placeHere->name);
+                    hf.note(fleetLine);
+                }
                 else if (newYork && busAboard >= 0) {
                     const bool open = fleet.poses()[(size_t)busAboard + 1].doors;
                     sprintf_s(fleetLine, open ? "%s  -  F to get off" : "next stop  %s", fleet.nextStop(busAboard).name.c_str());
@@ -6123,7 +6193,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 settings.applyHud(hf);
                 hud.update(hf);
-                if (!cleanView && !board.isOpen() && !menu.visible()) hud.paint(devui);
+                if (!cleanView && !board.isOpen() && !shopMenu.isOpen() && !menu.visible()) hud.paint(devui);
                 if (online.active()) {
                     const float aspectHud =
                         (float)win.width() / (float)std::max(1, win.height());
@@ -6189,7 +6259,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 devBind.trafficWrecks  = traffic.wrecks();
             }
             devpanel.build(devui, devBind);
-            if (showMinimap && settings.on(Opt::Minimap) && !selecting && !bigMap.isOpen() && !board.isOpen() && !menu.visible()) {
+            if (showMinimap && settings.on(Opt::Minimap) && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !menu.visible()) {
                 // Faster means looking further ahead.
                 const float wantRange = !newYork ? 90.0f : carplay.driving()
                     ? clampf(120.0f + 1.6f * carplay.car().speedKmh(), 120.0f, 280.0f) : 105.0f;
@@ -6229,7 +6299,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             pf.busted = wanted.busted(); pf.wasted = fate.wasting();
             pf.fighting = quarrel > 0.0f || heroFall.active();
             pf.talking = talk.talking();
-            pf.away = selecting || pageOpen || menu.owns() || bigMap.isOpen() || board.isOpen() || camViews.size() > 0;
+            pf.away = selecting || pageOpen || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || camViews.size() > 0;
             pf.armed = !unarmed && gun.valid();
             pf.emptyGun = pf.armed && gun.roundsReady() <= 0;
             pf.indoors = interiors.indoors();
@@ -6243,6 +6313,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             pf.nearLedge = afoot && vaultOffer.ok;
             pf.nearTrouble = beats.live() && beats.scene().witnessed && !beats.scene().resolved;
             if (newYork) {
+                pf.nearShop = placeHere && placeHere->use == NyUse::Shop;
+                for (const nysub::Station& s : nysub::kStation)
+                    pf.nearStation |= afoot && s.stops() && mapPos.y < -2.0f && lengthXZ(mapPos - (s.shuttle ? Vec3(s.mid, 0, nysub::kShuttleZ) : Vec3(nysub::kX, 0, s.mid))) < 70.0f;
                 pf.nearBusStop = afoot && nearBusStop(fleet, mapPos);
                 for (const nyel::Station& s : nyel::kStation)
                     pf.nearStation |= afoot && std::fabs(mapPos.z - s.z) < 60.0f && std::fabs(mapPos.x - nyel::kX) < 22.0f;
@@ -6318,11 +6391,38 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (did == JobBoardAct::Took) board.close();
                     if (!board.isOpen()) takeMouse(false);
                     win.setMuted(true);
+                } else if (shopMenu.isOpen()) {
+                    win.setMuted(false);
+                    DevUIInput in = uin;
+                    in.mouseX = win.mouseX(); in.mouseY = win.mouseY();
+                    in.mouseDown = win.keyDown(VK_LBUTTON); in.mouseClicked = win.keyPressed(VK_LBUTTON);
+                    in.wheel = win.wheel();
+                    in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
+                    in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
+                    in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
+                    in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
+                    in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
+                    if (win.keyPressed(VK_ESCAPE)) shopMenu.close();
+                    const ShopResult r = shopMenu.update(in, dt, shops, timeOfDay, fate.cash(), W, H, devui);
+                    if (r.ok) {
+                        fate.setCash(std::max(0, fate.cash() + r.cash));
+                        heroHealth = clampf(heroHealth + r.health, 1.0f, 100.0f);
+                        shopBreath = clampf(shopBreath + r.breath, -1.0f, 1.0f);
+                        if (r.core != 0.0f) heroHeat.setCoreC(heroHeat.coreC() + r.core);
+                        if (r.ammo) gun.giveAmmo(r.ammo);
+                        if (r.stars && r.stars >= wanted.stars() && !wanted.seen()) wanted.reset();
+                        if (r.song >= 0) dash.setStation(r.song % std::max(1, CarRadio::stationCount()));
+                        if (r.map) mapShops();
+                        if (r.cash < 0) journal.add(Stat::Bought);
+                    }
+                    if (shopMenu.isOpen()) shopMenu.draw(devui, shops, timeOfDay, fate.cash(), W, H);
+                    else takeMouse(false);
+                    win.setMuted(true);
                 } else if (!cleanView && !selecting && !bigMap.isOpen() && !menu.visible())
                     board.play(devui, jobs, W, H, 18.0f * devui.scale() + 2.6f * devui.lineHeight(), dt,
                                !pageOpen && win.keyPressed(VK_RETURN));
             }
-            if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !menu.visible())
+            if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !menu.visible())
                 drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints);
             if (menu.visible()) menu.draw(devui, (float)win.width(), (float)win.height());
             devui.end();

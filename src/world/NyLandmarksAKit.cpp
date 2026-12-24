@@ -646,4 +646,20 @@ void letters(SimpleMeshData& m, const Face& f, float cx, float y, float size, co
     }
 }
 
+void print(SimpleMeshData& m, const Face& f, float x, float y, float size, const std::string& t, float d, const Vec3& col, float weight) {
+    const float k = size / 6.0f, w = weight * size * .5f;
+    for (char c : t) {
+        const float left = c == 'I' ? x - 1.6f * k : x;
+        for (const char* s = strokes(c); *s; ++s) {
+            if (*s == ' ') continue;
+            if (!s[1] || !s[2] || s[2] == ' ') { ++s; continue; }
+            const Vec3 p = f.at(left + k * (float)(s[0] - '0'), y + k * (float)(s[1] - '0'), d), q = f.at(left + k * (float)(s[2] - '0'), y + k * (float)(s[3] - '0'), d);
+            const Vec3 dir = normalizeSafe(q - p, f.r), a = dir * w, b = cross(dir, f.n) * w;
+            facing(m, f.n, p - a - b, q + a - b, q + a + b, p - a + b, col);
+            ++s;
+        }
+        x += advance(c) * k;
+    }
+}
+
 } } // namespace pm::nya

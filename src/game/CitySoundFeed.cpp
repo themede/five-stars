@@ -4,6 +4,7 @@
 #include "Traffic.h"
 #include "../world/NyElevated.h"
 #include "../world/NyHarbourMove.h"
+#include "../world/NySubway.h"
 #include "../world/Weather.h"
 
 namespace pm {
@@ -23,6 +24,12 @@ void CitySoundFeed::update(const Moment& m, const Traffic& traffic, const CityFl
             if (std::fabs(std::fabs(nyel::car(m.seconds, k, i).pos.x - nyel::kX) - nyel::kTrack) > 0.05f) t.curve = 0.8f;
         const nyel::Car a = nyel::car(m.seconds, k, 0), b = nyel::car(m.seconds, k, nyel::kCars - 1);
         t.id = k; t.a = a.pos; t.b = b.pos; t.dir = a.dir; t.speed = a.speed; t.door = a.door;
+        m_trains.push_back(t);
+    }
+    for (int k = 0; k < nysub::kTrains; ++k) {
+        const nysub::Car a = nysub::car(m.seconds, k, 0), b = nysub::car(m.seconds, k, nysub::carsOf(k) - 1);
+        CityTrain t;
+        t.id = 100 + k; t.a = a.pos; t.b = b.pos; t.dir = a.dir; t.speed = a.speed; t.door = a.door; t.under = true;
         m_trains.push_back(t);
     }
     for (int i = 0; i < traffic.count(); ++i) {

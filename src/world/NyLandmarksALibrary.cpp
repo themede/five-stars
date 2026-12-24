@@ -4,6 +4,8 @@
 // avenue, 63 m, looking east.
 #include "NyLandmarksA.h"
 #include "NyLandmarksAKit.h"
+#include "NyHallsA.h"
+#include "NyHallsAKit.h"
 #include <algorithm>
 
 namespace pm { namespace nya {
@@ -171,7 +173,7 @@ void portico(Site& s, float w) {
         archBars(near_.of(NySkin::Metal), in, { d.cx, d.half, 7.4f, 8.2f, 1.7f }, 6, .8f, .04f, -.5f, -.38f, kBronze);
         bar(stone, in, d.cx - 1.7f, d.cx + 1.7f, 6.7f, 7.4f, -.5f, -.1f, kMarble);
         Face g = in; g.o.y = 0;
-        doors(s, g, d.cx - 1.7f, d.cx + 1.7f, kFloor, 6.7f, 2, -.48f, kBronze);
+        openDoors(s, g, d.cx - 1.7f, d.cx + 1.7f, kFloor, 6.7f, -.48f, kBronze);
         // A lantern hangs in each arch; it is a real light.
         const Vec3 l = p.at(u0 + a.cx, 7.6f, .5f * (wall + back) + .4f);
         rod(near_.of(NySkin::Metal), l + up * .8f, l + up * 5.5f, .025f, .025f, kBronze, 6);
@@ -239,7 +241,6 @@ void portico(Site& s, float w) {
         for (int t = 0; t < 2; ++t) letters(near_.of(NySkin::Metal), attic, x, kTop + 2.4f - .95f * (float)t, .62f, line[i][t], .18f, kBronze);
     }
     s.solid(u0, u1, 0, kFloor, 14.96f, back);
-    s.solid(u0, u1, kFloor, 13.2f, back, back + 1);
 }
 
 // The long building: two storeys to each side street, a pavilion at each end of
@@ -327,7 +328,6 @@ void hall(Site& s, float w) {
         panel(stone, p.front(e < 0 ? b : mid + 16.4f, e < 0 ? mid - 16.4f : a, v0), 0, std::fabs(mid - 16.4f - (u0 + 9.6f)), kFloor, kEnt, 0, kMarble);
     }
     roof(s, u0, u1, v0, v1, kTop + .1f, 1.0f, kMarble);
-    s.solid(u0, u1, 0, kTop, 24.4f, v1);
     s.solid(u0, mid - 16.4f, 0, kTop, v0, 24.4f);
     s.solid(mid + 16.4f, u1, 0, kTop, v0, 24.4f);
     // The reading room: a clerestory of round-headed lights under a copper hip.
@@ -362,7 +362,6 @@ void hall(Site& s, float w) {
         }
     }
     beam(metal, r0, r1, .22f, kCopper * .8f);
-    s.solid(a, b, kTop, eave + 2, c, d);
     // The stacks: slits seven floors high between buttresses, no ornament at all.
     const float s0 = v1, s1 = 146;
     for (const Face& f : { p.right(w - 8, s0, s1), p.left(8, s0, s1), p.back(8, w - 8, s1) }) {
@@ -532,6 +531,7 @@ void library(const NyBlock& b, NyDetail& out) {
     portico(s, plan.w);
     hall(s, plan.w);
     garden(s, plan.w, 147, plan.deep);
+    libraryHalls(s);                               // the rooms, and the solids of the building round them
     out.labels.push_back({ "Aldersey Library", plan.at(.5f * plan.w, 0, 60), 1 });
 }
 

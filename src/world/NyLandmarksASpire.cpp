@@ -3,6 +3,8 @@
 // Front (u) on the avenue, 63 m; the block runs 236 m back from it.
 #include "NyLandmarksA.h"
 #include "NyLandmarksAKit.h"
+#include "NyHallsA.h"
+#include "NyHallsAKit.h"
 #include <algorithm>
 
 namespace pm { namespace nya {
@@ -114,7 +116,8 @@ void base(Site& s, float u0, float u1, float v1, float y1) {
         panel(stone, f, mid - 5, mid + 5, 4.6f, shop, 0, kLime);
         for (float x : { mid - 5, mid + 4.2f }) bar(stone, f, x, x + .8f, 0, shop, -.5f, .5f, kBlack, kNoTop | kNoFoot);
         bar(stone, f, mid - 4.2f, mid + 4.2f, 4.6f, shop, -.5f, .35f, kBlack);
-        doors(s, f, mid - 4.2f, mid + 4.2f, 0, 4.6f, 6, -.45f, kBronze);
+        for (int i = 0; i < 3; ++i) openDoors(s, f, mid + 2.8f * (float)(i - 1) - 1.36f, mid + 2.8f * (float)(i - 1) + 1.36f, 0, 4.4f, -.45f, kBronze);
+        bar(stone, f, mid - 4.2f, mid + 4.2f, 4.4f, 4.6f, -.5f, .2f, kBlack, 0);
         canopy(s, f, mid - 5.2f, mid + 5.2f, 4.7f, 2.4f, kBronze);
         vitrines(s, f, a, mid - 5, shop);
         vitrines(s, f, mid + 5, b, shop);
@@ -134,9 +137,6 @@ void base(Site& s, float u0, float u1, float v1, float y1) {
             SimpleMeshData& m = s.fine.at(f->at(x, 0, 0)).of(NySkin::Metal);
             for (float e : { -1.0f, 1.0f }) tri(m, f->n, f->at(x + e * .6f, shop + .2f, .53f), f->at(x, shop + .66f, .53f), f->at(x + e * .2f, shop + .2f, .53f), kSteel);
         }
-    s.solid(u0, door0 + 3, 0, y1, 0, v1);
-    s.solid(door1 - 3, u1, 0, y1, 0, v1);
-    s.solid(door0 + 3, door1 - 3, 0, y1, 1.6f, v1);
     roof(s, u0, u1, 0, v1, y1 + 2.0f, 0, kLime);
 }
 
@@ -207,9 +207,7 @@ void entrance(Site& s, float cu) {
     bar(stone, g, mid - gate, mid + gate, 3.9f, 5.2f, 0, .9f, kBlack);
     letters(fm, g, mid, 4.25f, .55f, "THE VANDERMEER BUILDING", .95f, kGold);
     for (float e : { -1.0f, 1.0f }) bar(stone, g, mid + e * 3.4f - .5f, mid + e * 3.4f + .5f, 0, 3.9f, 0, .8f, kBlack, kNoTop | kNoFoot);
-    doors(s, g, mid - gate, mid - 3.9f, 0, 3.9f, 2, .1f, kBronze);
-    doors(s, g, mid - 2.9f, mid + 2.9f, 0, 3.9f, 4, .1f, kBronze);
-    doors(s, g, mid + 3.9f, mid + gate, 0, 3.9f, 2, .1f, kBronze);
+    for (const Pt& x : { Pt{ -gate, -3.9f }, Pt{ -2.9f, -.05f }, Pt{ .05f, 2.9f }, Pt{ 3.9f, gate } }) openDoors(s, g, mid + x.d, mid + x.y, 0, 3.9f, .1f, kBronze);
     for (float x = mid - 5.6f; x < mid + 6; x += 2.8f)
         facing(near_.glow, Vec3(0, -1, 0), g.at(x - .3f, 3.89f, .5f), g.at(x + .3f, 3.89f, .5f), g.at(x + .3f, 3.89f, .8f), g.at(x - .3f, 3.89f, .8f), kWarm * .6f);
     // A patterned floor of three stones, from the doors to the building line.
@@ -250,10 +248,18 @@ void mast(Site& s, float cu, float cv, float y) {
     const float r0 = 8.5f;
     Grid g = towerGrid();
     g.bay = 3.4f; g.pier = .8f; g.pierOut = .25f; g.panes = 1; g.lit = .8f; g.spanCol = kSteel;
-    windowBox(s, cu - r0, cu + r0, cv - r0, cv + r0, y, y + 8, 2, g);
+    // Two floors of glass; below, the middle bay to front and back is a door.
+    for (int i = 0; i < 4; ++i) {
+        const Face f = p.wall(i, cu - r0, cu + r0, cv - r0, cv + r0);
+        windowWall(s, f, 0, f.len, y + 4, y + 8, 1, g);
+        if (i & 1) { windowWall(s, f, 0, f.len, y, y + 4, 1, g); continue; }
+        windowWall(s, f, 0, 7.28f, y, y + 4, 1, g, 1, 0);
+        windowWall(s, f, 9.72f, f.len, y, y + 4, 1, g, 0, 1);
+        bar(metal, f, 7.28f, 9.72f, y + 2.7f, y + 4, -.4f, 0, kSteel, kNoEnds);
+        openDoors(s, f, 7.28f, 9.72f, y, y + 2.7f, -.25f, kSteel);
+    }
     band(stone, p, cu - r0, cu + r0, cv - r0, cv + r0, y + 8, { { .25f, 0 }, { .7f, .3f }, { .7f, 1.1f }, { 0, 1.5f } }, kLime);
     roof(s, cu - r0, cu + r0, cv - r0, cv + r0, y + 9, 0, kLime);
-    s.solid(cu - r0, cu + r0, y, y + 9, cv - r0, cv + r0);
     // The shaft: glass between eight steel ribs, four winged buttresses.
     const float y0 = y + 9, y1 = y0 + 27, r = 4.6f;
     lathe(s.body.glow, c, { { r - .35f, y0 }, { r - .75f, y1 } }, Vec3(.13f, .11f, .07f), 24);
@@ -395,6 +401,7 @@ void spireTower(const NyBlock& b, NyDetail& out) {
     // Planted terraces where the first setback leaves a roof at the front.
     for (float e : { -1.0f, 1.0f }) s.box(s.fine.at(plan.at(cu, 0, 5)).of(NySkin::Grass), cu + e * 16 - 10, cu + e * 16 + 10, 27, 27.9f, 3, 5.2f, Vec3(.8f, .8f, .8f));
     annex(s, deep);
+    spireHalls(s);                                 // the rooms, and the solids of base and lounge
     out.labels.push_back({ "Vandermeer Building", plan.at(cu, 0, 60), 1 });
 }
 

@@ -86,6 +86,7 @@ struct CityLamp {
     float range = 20.0f;
     float outerDeg = 58.0f;
     float fixture = 22.0f;
+    bool  always = false;          // in a room: lit at noon too
 };
 
 struct CityPad {
