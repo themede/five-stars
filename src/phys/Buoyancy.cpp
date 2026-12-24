@@ -407,6 +407,26 @@ void Buoyancy::setMass(RigidBody& b, const Type& t, State& s, PropWorld::Wet& we
     wet.added = added;
 }
 
+// Where the middle of the water inside is: it lies in the lowest `share` of
+// the thing, level. The level is looked for from where it stood last time.
+Vec3 Buoyancy::insideAt(const Type& t, const RigidBody& b, const Vec3& x, const Quat& q, float share, State& s) const {
+    State flat;
+    flat.ox = x.x;
+    flat.oz = x.z;
+    const float R = length(t.half);
+    Cut c;
+    for (int i = 0; i < 4; ++i) {
+        flat.h = x.y + s.pool;
+        c = Cut();
+        for (const Shape& sh : t.shapes) cutShape(sh, b, x, q, flat, c);
+        const float off = share * t.volume - c.V;
+        if (std::fabs(off) < 0.002f * t.volume) break;
+        // By the size of its surface there; past the end of it, back inside.
+        s.pool = clampf(s.pool + clampf(off / std::max(c.A, 0.1f * t.volume / R), -0.3f * R, 0.3f * R), -R, R);
+    }
+    return c.V > 0.0f ? c.VC / c.V : Vec3();
+}
+
 void Buoyancy::act(PropHandle h, RigidBody& b, const Type& t, State& s, float dt) {
     PropWorld::Wet& wet = m_props->wet(h);
     const float g = length(m_props->phys().gravity);
@@ -484,6 +504,9 @@ void Buoyancy::act(PropHandle h, RigidBody& b, const Type& t, State& s, float dt
     // and down by itself.
     s.F = lift + Vec3(0, added * g, 0) + clampLength(s.du, g) * added;
     s.T = cross(c.DC / std::max(c.D, 1e-9f), lift);
+
+    if (inside > 0.002f * t.room && inside < 0.995f * t.room)
+        s.T += cross(insideAt(t, b, x, q, inside / t.room, s), Vec3(0, -density * g * inside, 0));
 
     // ---- what slows it down ----
     Vec3 F = c.F, T = c.T;

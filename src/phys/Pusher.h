@@ -35,7 +35,7 @@ struct PusherSpec {
     float push = 400.0f;            // N the legs put into a thing in the way (see HoldSpec)
     PhysMat sole = PhysMat::Rubber;
     float step = 0.30f;             // m: a kerb this high is a step, not a wall
-    float stepLoose = 0.20f;        // m: the same for things that move
+    float stepLoose = 0.20f;        // m: the same for a light thing; what weighs 25 kg is a step like any other
 };
 
 class Pusher : public PhysStepHook {
@@ -78,6 +78,7 @@ private:
     };
     void findNear();
     Under probe() const;
+    float stepOf(const RigidBody& b) const;
     bool canStandOn(const RigidBody& b) const;
     void standOn(const Under& u, const Vec3& force, float dt);
     void meetBodies(const Under& u, float dt);

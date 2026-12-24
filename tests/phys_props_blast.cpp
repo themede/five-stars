@@ -36,7 +36,7 @@ static void byDistance() {
     for (int i = 0; i < 4; ++i) {
         Town t;
         const PropHandle h = t.props.spawn(box(20), Vec3(r[i] + 0.3f, 0, 0));
-        bang(t, h, { Vec3(0, 0.3f, 0), 1.0f });
+        bang(t, h, { Vec3(0, 0.3f, 0), 1.0f, 0.0f });
         v[i] = length(t.body(h).v);
     }
     std::printf("        a 20 kg crate 1, 2, 4, 8 m from 1 kg on the ground: %.2f %.2f %.2f %.2f m/s\n", v[0], v[1], v[2], v[3]);
@@ -48,13 +48,13 @@ static void byDistance() {
     {
         Town t;
         const PropHandle h = t.props.spawn(box(20), Vec3(2.3f, 0, 0));
-        bang(t, h, { Vec3(0, 0.3f, 0), 0.2f });
+        bang(t, h, { Vec3(0, 0.3f, 0), 0.2f, 0.0f });
         within("a hand grenade's 0.2 kg at 2 m gives it only, m/s", length(t.body(h).v), 0.5, 2.5);
     }
     {
         Town t;
         const PropHandle h = t.props.spawn(block("car-like", Vec3(4.4f, 1.4f, 1.8f), PhysMat::SheetSteel, 1400.0f, 0.98f), Vec3(0, 0, 4.0f));
-        bang(t, h, { Vec3(0, 0.5f, 0), 1.0f });
+        bang(t, h, { Vec3(0, 0.5f, 0), 1.0f, 0.0f });
         within("1.4 t as big as a car, 3 m off: hardly stirs, m/s", length(t.body(h).v), 0.1, 1.2);
     }
     RigidBody man;
@@ -63,7 +63,7 @@ static void byDistance() {
     man.half = Vec3(0, 0.68f, 0);
     man.x = Vec3(0, 0.88f, 3.0f);
     Town t;
-    const BlastLoad L = blastLoad(t.pw, { Vec3(0, 0.3f, 0), 1.0f }, man);
+    const BlastLoad L = blastLoad(t.pw, { Vec3(0, 0.3f, 0), 1.0f, 0.0f }, man);
     within("a person 3 m off is pushed at, m/s for 75 kg", length(L.impulse) / 75.0f, 0.5, 2.5);
     within("... in an overpressure of, kPa", L.pressure / 1000.0f, 60, 200);
 }
@@ -73,7 +73,7 @@ static void byArea() {
     auto speed = [](const Vec3& size, float kg) {
         Town t;
         const PropHandle h = t.props.spawn(box(kg, size), Vec3(4.0f + size.x * 0.5f, 0, 0));
-        bang(t, h, { Vec3(0, size.y * 0.5f, 0), 1.0f });
+        bang(t, h, { Vec3(0, size.y * 0.5f, 0), 1.0f, 0.0f });
         return length(t.body(h).v);
     };
     const float a = speed(Vec3(0.4f, 0.4f, 0.4f), 10), b = speed(Vec3(0.4f, 0.4f, 0.8f), 10), c = speed(Vec3(0.4f, 0.4f, 0.4f), 40);
@@ -88,7 +88,7 @@ static void inTheWay() {
         if (wallHigh > 0.0f) t.world.addBox(Vec3(2.0f, wallHigh * 0.5f, 0), Vec3(0.1f, wallHigh * 0.5f, 3.0f), (uint8_t)PhysMat::Brick);
         t.world.build();
         const PropHandle h = t.props.spawn(box(20), Vec3(2.4f + far, 0, 0));
-        const BlastLoad l = bang(t, h, { Vec3(0, 0.3f, 0), 1.0f });
+        const BlastLoad l = bang(t, h, { Vec3(0, 0.3f, 0), 1.0f, 0.0f });
         if (L) *L = l;
         return length(t.body(h).v);
     };
@@ -103,7 +103,7 @@ static void inTheWay() {
     Town t;
     t.props.spawn(block("safe", Vec3(0.8f, 1.0f, 0.8f), PhysMat::Steel, 800.0f, 0.9f), Vec3(2.0f, 0, 0));
     const PropHandle h = t.props.spawn(box(20), Vec3(3.0f, 0, 0)), free = t.props.spawn(box(20), Vec3(0, 0, 3.0f));
-    bang(t, h, { Vec3(0, 0.3f, 0), 1.0f });
+    bang(t, h, { Vec3(0, 0.3f, 0), 1.0f, 0.0f });
     within("behind an 800 kg safe: share of what one in the open gets", length(t.body(h).v) / length(t.body(free).v), 0.1, 0.35);
 }
 
@@ -113,9 +113,9 @@ static void spin() {
         // A door-like panel, the charge opposite its left edge.
         Town t;
         const PropHandle h = t.props.spawn(box(15, Vec3(2.0f, 1.0f, 0.05f)), Vec3(0, 0, 1.5f)), g = t.props.spawn(box(15, Vec3(2.0f, 1.0f, 0.05f)), Vec3(20, 0, 1.5f));
-        bang(t, h, { Vec3(-0.8f, 0.5f, 0), 0.2f });
+        bang(t, h, { Vec3(-0.8f, 0.5f, 0), 0.2f, 0.0f });
         const Vec3 w = t.body(h).w, v = t.body(h).v;
-        bang(t, g, { Vec3(20, 0.5f, 0), 0.2f });
+        bang(t, g, { Vec3(20, 0.5f, 0), 0.2f, 0.0f });
         check(w.y > 0.5f, "a panel hit nearer its -X edge turns that edge away, rad/s about up", w.y);
         check(v.z > 1.0f && std::fabs(v.x) < 0.3f, "... and goes the way its face is pushed, m/s", v.z);
         check(std::fabs(t.body(g).w.y) < 0.02f, "... square on it does not turn, rad/s", t.body(g).w.y);
@@ -124,23 +124,56 @@ static void spin() {
         // Stands on the ground, the charge at its foot.
         Town t;
         const PropHandle h = t.props.spawn(box(30, Vec3(0.5f, 1.8f, 0.5f)), Vec3(1.2f, 0, 0));
-        bang(t, h, { Vec3(0, 0.05f, 0), 0.3f });
+        bang(t, h, { Vec3(0, 0.05f, 0), 0.3f, 0.0f });
         check(t.body(h).w.z > 0.2f, "a tall box with it at its foot: the foot goes first, rad/s", t.body(h).w.z);
     }
     {
         // Under a table top.
         Town t;
         const PropHandle h = t.props.spawn(box(20, Vec3(1.2f, 0.04f, 0.8f)), Vec3(0, 0.8f, 0));
-        bang(t, h, { Vec3(0, 0.1f, 0), 0.1f });
+        bang(t, h, { Vec3(0, 0.1f, 0), 0.1f, 0.0f });
         within("from below it goes up, m/s", t.body(h).v.y, 2.0, 25.0);
     }
     {
         Town t;
         const PropHandle h = t.props.spawn(ball("ball", 0.11f, PhysMat::Plastic, 0.43f, 0.95f), Vec3(2.0f, 0.5f, 0));
-        bang(t, h, { Vec3(0, 0.61f, 0), 0.2f });
+        bang(t, h, { Vec3(0, 0.61f, 0), 0.2f, 0.0f });
         check(length(t.body(h).w) < 0.5f, "a ball is not turned by it, rad/s", length(t.body(h).w));
         within("... and is off at, m/s", t.body(h).v.x, 2.0, 35.0);
     }
+}
+
+static float upright(const RigidBody& b) { return rotate(b.q, Vec3(0, 1, 0)).y; }
+
+static void ring() {
+    // Things all the same distance round it: not a parade.
+    std::printf("tongues of fire\n");
+    float lo = 1e9f, hi = 0.0f, least = 1.0f;
+    Town t;
+    std::vector<PropHandle> all;
+    for (int i = 0; i < 9; ++i) {
+        const float a = 0.68f * (float)i;
+        all.push_back(t.props.spawn(crate(), Vec3(std::sin(a) * 2.4f, 0, std::cos(a) * 2.4f), Quat::axisAngle(Vec3(0, 1, 0), a)));
+    }
+    t.run(0.3f);
+    blastProps(t.props, { Vec3(0, 0.15f, 0), 2.0f });
+    for (PropHandle h : all) {
+        lo = std::min(lo, length(t.body(h).v));
+        hi = std::max(hi, length(t.body(h).v));
+    }
+    t.run(5.0f);
+    for (PropHandle h : all) least = std::min(least, upright(t.body(h)));
+    within("nine crates all 2.4 m from 2 kg: the fastest over the slowest", hi / lo, 1.15, 2.0);
+    // Sliding on a flat floor, a thing goes over only if the friction is more
+    // than its width over its height: 0.6 against 1 for a cube, against a
+    // sixth for a cupboard.
+    check(least > 0.99f, "... slide and do not go over: up is still up, cosine", least);
+    Town u;
+    const PropHandle c = u.props.spawn(block("cupboard", Vec3(0.8f, 1.8f, 0.3f), PhysMat::Plank, 40.0f, 0.8f), Vec3(0, 0, 3.0f));
+    u.run(0.3f);
+    blastProps(u.props, { Vec3(0, 0.15f, 0), 1.0f });
+    u.run(4.0f);
+    check(std::fabs(upright(u.body(c))) < 0.1f, "... a cupboard 3 m from 1 kg goes over: cosine of its lean", upright(u.body(c)));
 }
 
 static void yard() {
@@ -177,6 +210,7 @@ int main() {
     byArea();
     inTheWay();
     spin();
+    ring();
     yard();
     return finish();
 }

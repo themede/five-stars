@@ -220,7 +220,17 @@ static void sinking() {
         p.t.run(3.0f);
         check(p.water.under(h) < 0.5f, "one with gaps: after 3 s still up, share under", p.water.under(h));
         float t = 3.0f;
-        while (p.water.under(h) < 0.999f && t < 300.0f) { p.t.run(0.25f); t += 0.25f; }
+        float lean = 0.0f;
+        while (p.water.under(h) < 0.999f && t < 300.0f) {
+            p.t.run(0.25f);
+            t += 0.25f;
+            lean = std::max(lean, 90.0f - tiltOf(p.t.body(h).q, Vec3(0, 1, 0)));
+        }
+        // The water inside is as wide as the thing, so what is left to hold it
+        // level is nothing until it is half full, and it lists till a corner
+        // comes out: atan(2 T / L) at a quarter full, at most the diagonal
+        // atan(D / L) with D = 0.45 and L = 1.8.
+        within("... listing on its way down, degrees at most", lean, 7.1, 14.1);
         // Water comes in at 0.6 a sqrt(2 g head): the head is its 45 kg over
         // 1.6 m^2, 27 mm, and 0.73 m/s. By the 0.42 of them that are under at
         // first that is 3.3 l/s, by all of them 8.

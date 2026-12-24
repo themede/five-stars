@@ -25,7 +25,11 @@ namespace pm {
 
 struct Blast {
     Vec3  at;
-    float tnt = 1.0f;               // kg: a hand grenade 0.2, a gas bottle or a big firework 1 to 3, a car bomb 50+
+    float tnt = 1.0f;               // kg: a hand grenade 0.2, a gas bottle 1 to 3
+    // Close by, a fireball is no smooth ball: it comes in tongues, a fifth
+    // stronger here and weaker there. That is why a row of crates does not
+    // fly off in a row. 0 = the textbook.
+    float rough = 0.25f;
 };
 
 // In the open, square on to it, `r` metres off.

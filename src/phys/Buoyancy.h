@@ -21,7 +21,8 @@
 //
 //    A thing with air inside (PropDef::hollow) floats on it. If it has gaps
 //    (PropDef::leak) the air is let out by the water coming in, and a steel
-//    cabinet goes down in a minute rather than a second.
+//    cabinet goes down in a minute rather than a second. The water inside runs
+//    to whichever end is lower, so on its way down it lists.
 //
 //  The game says where the water is (WaterFn). On still water things go to
 //  sleep like anywhere else; a sleeper is looked at twice a second, and wakes
@@ -108,6 +109,7 @@ private:
         Vec3  slamAt;
         float quiet = 0.0f;             // s since its last splash
         Vec3  F, T;                     // held over two steps
+        float pool = 0.0f;              // m over its middle, the water that stands inside it
     };
     struct Cut;                         // what a plane makes of a thing
 
@@ -118,6 +120,7 @@ private:
     bool moved(const RigidBody& b, State& s, float r);
     void overWater(PropHandle h, RigidBody& b, const Type& t, State& s, float dt);
     void act(PropHandle h, RigidBody& b, const Type& t, State& s, float dt);
+    Vec3 insideAt(const Type& t, const RigidBody& b, const Vec3& x, const Quat& q, float share, State& s) const;
     void setMass(RigidBody& b, const Type& t, State& s, PropWorld::Wet& wet, float added) const;
 
     PropWorld* m_props = nullptr;

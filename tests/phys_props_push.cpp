@@ -115,6 +115,35 @@ static void standing() {
     }
 }
 
+// A low heavy box in the way is a step, a low light one is kicked along.
+static void lowBox() {
+    std::printf("a low box in the way\n");
+    for (float kg : { 40.0f, 5.0f }) {
+        Town t;
+        const PropHandle a = t.props.spawn(block("low", Vec3(0.7f, 0.28f, 0.7f), PhysMat::Plank, kg, 0.5f), Vec3(0, 0, 2.0f));
+        t.run(0.5f);
+        Pusher p;
+        p.init(t.props, Vec3());
+        p.want = Vec3(0, 0, 1.4f);
+        float high = 0.0f, up = 0.0f;
+        for (int i = 0; i < 240 * 4; ++i) {
+            t.pw.stepOnce();
+            high = std::max(high, p.feet().y);
+            up = std::max(up, std::fabs(p.vel().y));
+        }
+        const float moved = t.body(a).x.z - 2.0f;
+        if (kg > 20.0f) {
+            within("40 kg, 28 cm high: they step on it, feet at, m", high, 0.27, 0.30);
+            check(p.feet().z > 3.5f && p.feet().y < 0.01f, "... and down the other side, z, m", p.feet().z);
+            check(std::fabs(moved) < 0.10f, "... it hardly moves, m", moved);
+            check(up < 2.35f, "... up and down it no faster than a fall of its 28 cm (2.35), m/s", up);
+        } else {
+            check(high < 0.02f && moved > 0.8f, "5 kg of the same: pushed along, m", moved);
+        }
+        p.shutdown();
+    }
+}
+
 static void riding() {
     std::printf("riding\n");
     // A pallet pulled along at 1.5 m/s, turning at 0.5 rad/s.
@@ -267,6 +296,7 @@ static void cost() {
 int main() {
     shoving();
     standing();
+    lowBox();
     riding();
     landing();
     everywhere();

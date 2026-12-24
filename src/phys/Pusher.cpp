@@ -75,8 +75,15 @@ void Pusher::findNear() {
     }
 }
 
+// How high a loose thing one still steps on to rather than into: a light one
+// goes over under a foot put on its edge, a heavy one is a step.
+float Pusher::stepOf(const RigidBody& b) const {
+    return lerpf(spec.stepLoose, spec.step, saturate((b.mass() - 10.0f) / 15.0f));
+}
+
 // A can, a bottle or a ball is not something one stands on: the foot moves it
 // aside or comes down beside it.
+
 bool Pusher::canStandOn(const RigidBody& b) const {
     if (b.shape == RigidShapeKind::Sphere && b.radius < 0.4f) return false;
     if (b.shape == RigidShapeKind::Capsule && b.radius < 0.10f) return false;
@@ -109,7 +116,7 @@ Pusher::Under Pusher::probe() const {
             if (!physRayBody(b, from, to, t, nn) || nn.y < 0.6f) continue;
             // What one is already on may be as high as it likes; a thing in
             // the way has to be low to be a step.
-            if (i != m_under && from.y + (to.y - from.y) * t > base.y + spec.stepLoose) continue;
+            if (i != m_under && from.y + (to.y - from.y) * t > base.y + stepOf(b)) continue;
             ok = true;
             h.t = t;
             h.body = i;
@@ -165,7 +172,7 @@ void Pusher::meetBodies(const Under& u, float dt) {
             if (k == 0) continue;
             if (i == m_skip) { skipping = true; continue; }
             // Low enough to step on: the feet deal with it.
-            if (canStandOn(b) && topOf(b) < feet().y + spec.stepLoose) continue;
+            if (canStandOn(b) && topOf(b) < feet().y + stepOf(b)) continue;
             // One push at the middle of where they touch.
             Vec3 nn, at;
             float sep = 1.0f;

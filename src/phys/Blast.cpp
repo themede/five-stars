@@ -71,6 +71,14 @@ int patches(const RigidBody& b, const Vec3& from, Patch* out) {
     return n;
 }
 
+// The tongues: a slow wave over the directions, another for every place.
+float tongues(const Blast& b, float tnt, const Vec3& d, float r) {
+    const float z = r / std::cbrt(tnt), k = b.rough * saturate(1.5f - z / 3.0f);
+    if (k <= 0.0f) return 1.0f;
+    const float s = b.at.x * 12.9f + b.at.y * 37.7f + b.at.z * 78.2f;
+    return 1.0f + k * (std::sin(6.3f * d.x + s) * std::cos(5.7f * d.z + 1.7f * s) + 0.6f * std::sin(7.9f * d.y + 5.1f * d.x + 2.3f * s));
+}
+
 float sizeOf(const RigidBody& b) { return length(b.half) + b.radius; }
 
 // How much of the wave is left behind something `wide` across, `far` behind
@@ -137,7 +145,7 @@ BlastLoad loadOf(const PhysWorld& world, const Blast& blast, float tnt, const Ri
     for (int i = 0; i < n; ++i) {
         const Vec3 d = blast.at - p[i].p;
         const float r = std::max(length(d), 1e-3f), facing = dot(d, p[i].n) / r;
-        const float k = left(world, s, blast.at, p[i].p);
+        const float hidden = left(world, s, blast.at, p[i].p), k = hidden * tongues(blast, tnt, d / r, r);
         const BlastAt a = blastAt(tnt, r);
         const Vec3 J = p[i].n * (-a.impulse * k * facing * p[i].area);
         L.impulse += J;
@@ -145,7 +153,7 @@ BlastLoad loadOf(const PhysWorld& world, const Blast& blast, float tnt, const Ri
         L.pressure = std::max(L.pressure, a.pressure * k);
         L.perArea = std::max(L.perArea, a.impulse * k * facing);
         all += p[i].area * facing;
-        seen += k > 0.999f ? p[i].area * facing : 0.0f;
+        seen += hidden > 0.999f ? p[i].area * facing : 0.0f;
     }
     L.open = all > 0.0f ? seen / all : 0.0f;
     return L;
