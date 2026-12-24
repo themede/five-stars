@@ -100,13 +100,6 @@ struct Beam {
     float    force = 0.0f;        // N on the last sub step of the last outer step, + = tension
 };
 
-struct SoftTri {
-    uint16_t a = 0, b = 0, c = 0;
-    uint8_t  material = 0;
-    uint8_t  bits = 0;            // TriOpen*, TriGone
-    int16_t  group = 0;
-};
-
 enum : uint8_t {
     // This side of the triangle has no neighbour: something may go round it.
     // Worked out by skinChanged(), read by the contacts (SoftContact.cpp).
@@ -116,6 +109,27 @@ enum : uint8_t {
     // Out of the skin: touches nothing (a pane that burst). Whoever sets it
     // calls skinChanged() after.
     TriGone   = 1u << 3,
+};
+
+struct SoftTri {
+    uint16_t a = 0, b = 0, c = 0;
+    uint8_t  material = 0;
+    uint8_t  bits = 0;            // TriOpen*, TriGone
+    int16_t  group = 0;
+};
+
+// Totals per group, so whoever cares (the damage layer) can ask "how much did
+// the radiator take" without walking the beams.
+struct SoftGroupStats {
+    float plasticWork = 0.0f;     // J
+    int   broken = 0;             // beams torn this session
+    int   beams = 0;
+};
+
+struct SoftBreak {                // a beam that tore this step
+    int beam = -1;
+    int group = 0;
+    BeamKind kind = BeamKind::Frame;
 };
 
 struct SoftEdge { uint16_t a = 0, b = 0; };   // a side of a triangle, once
@@ -132,20 +146,6 @@ struct SoftTyre {
     // points (unit), world axes, for the coming outer step. Zero axis: on the
     // hub line, middle at the outer node.
     Vec3  offset, axis;
-};
-
-// Totals per group, so whoever cares (the damage layer) can ask "how much did
-// the radiator take" without walking the beams.
-struct SoftGroupStats {
-    float plasticWork = 0.0f;     // J
-    int   broken = 0;             // beams torn this session
-    int   beams = 0;
-};
-
-struct SoftBreak {                // a beam that tore this step
-    int beam = -1;
-    int group = 0;
-    BeamKind kind = BeamKind::Frame;
 };
 
 class SoftBody {
@@ -254,13 +254,10 @@ public:
     std::vector<float>    w, nmass, radius;
     std::vector<uint32_t> flags;
     std::vector<int16_t>  ngroup;
-    std::vector<Beam>     beams;
-    std::vector<SoftTri>  tris;
     std::vector<SoftEdge> edges;          // of the skin, each once (skinChanged)
     std::vector<SoftTyre> tyres;
-
-    // Which rigid bodies it meets: both must agree (RigidBody::layer, collideMask).
-    uint32_t layer = 1u, collideMask = 0xFFFFFFFFu;
+    std::vector<Beam>     beams;
+    std::vector<SoftTri>  tris;
 
     // Tuning that is the same for the whole body.
     float friction = 0.55f;       // against the world
@@ -282,17 +279,19 @@ public:
     int   substeps = 0;
     float sleepSpeed = 0.04f;     // m/s
     float sleepTime  = 0.5f;      // s below it before the body sleeps
+    // Which rigid bodies it meets: both must agree (RigidBody::layer, collideMask).
+    uint32_t layer = 1u, collideMask = 0xFFFFFFFFu;
     bool  canSleep = true;
     bool  collideWorld = true;
 
 private:
-    friend class SoftContacts;                        // the skin against everything (SoftContact.h)
     struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
     // A side of a static shape (a post's axis, a box's edge) near a triangle.
     // key: shape, which side, triangle. p, d from the body's origin.
     struct TriSeg { uint64_t key = 0; int8_t side = 0; Vec3 p, d; float r = 0.0f; };
     struct TyreShape { int tyre; int shape; };
 
+    friend class SoftContacts;                        // the skin against everything (SoftContact.h)
     std::vector<Vec3>       m_force;
     std::vector<Vec3>       m_dx;        // this sub step's travel so far, per node
     std::vector<int>        m_cand;

@@ -52,8 +52,18 @@ inline Pierced pierced(const SoftBody& a, const SoftBody& b) {
     return r;
 }
 
-// Two or more cars on a flat road, each a hybrid, sent off at a speed with
-// their gears in neutral. Whatever stands about is added to `world` before go().
+// A car already moving, its gear in neutral. yaw 0 faces +z; kmh along the way
+// it faces.
+inline std::unique_ptr<CarHybrid> rolling(PhysWorld& pw, CarKind kind, const Vec3& at, float yaw, float kmh) {
+    auto h = std::make_unique<CarHybrid>();
+    h->init(kind, pw);
+    h->place(at, yaw);
+    h->car.setBodyState(h->car.position(), h->car.rotation(), h->car.forward() * (kmh / 3.6f), Vec3());
+    return h;
+}
+
+// Two or more cars on a flat road. Whatever stands about is added to `world`
+// before go().
 struct Pileup {
     StaticWorld world;
     PhysWorld   pw;
@@ -63,15 +73,9 @@ struct Pileup {
     Pileup() { world.setGround(0.0f); }
     ~Pileup() { cars.clear(); pw.shutdown(); }
     void go(int workers = 0) { world.build(); pw.init(&world, workers); }
-    // yaw 0 faces +z; kmh along the way it faces.
     CarHybrid& add(CarKind kind, const Vec3& at, float yaw, float kmh) {
-        cars.push_back(std::make_unique<CarHybrid>());
-        CarHybrid& h = *cars.back();
-        h.init(kind, pw);
-        h.place(at, yaw);
-        const Vec3 f = h.car.forward();
-        h.car.setBodyState(h.car.position(), h.car.rotation(), f * (kmh / 3.6f), Vec3());
-        return h;
+        cars.push_back(rolling(pw, kind, at, yaw, kmh));
+        return *cars.back();
     }
     void step() { pw.stepOnce(); t += pw.stepDt; }
 };
@@ -91,60 +95,59 @@ struct InCar {
     }
 };
 
-// The outline of the skin as one looks at it along an axis, at one height: how
-// far in each place across it has been pushed. How a crash investigator
-// measures a crushed car, with a rod at bumper or sill height.
+// A line of places on the skin along one height, and how far each has gone in:
+// what a crash investigator does with a tape along a crushed bumper. The places
+// are followed, not looked for again: a crushed nose also sags.
 struct Outline {
     static constexpr int N = 121;
-    float span = 1.2f;                 // across, either side of the middle, m
-    float in[N];                       // m in from where it was; < 0: nothing there now
-    float at(int i) const { return -span + 2.0f * span * (float)i / (float)(N - 1); }
+    float at[N];                       // where across the car it is now
+    float in[N];                       // m in from where it was; -1: no skin there
 };
 
-// axis 0: seen from +x (`sign` 1) or -x; axis 2: from the front or from behind.
-inline void silhouette(const SoftBody& b, const std::vector<Vec3>& x, int axis, float sign, float y, float mid, float span, float* out) {
-    auto in = [&](const Vec3& p) { return axis == 0 ? p.x : p.z; };
+// axis 0: seen from the side `sign` x; axis 2: from the front (1) or behind (-1).
+inline Outline crush(const SoftBody& b, const std::vector<Vec3>& rest, const std::vector<Vec3>& now, int axis, float sign,
+                     float y, float from, float to) {
+    auto in = [&](const Vec3& p) { return sign * (axis == 0 ? p.x : p.z); };
     auto across = [&](const Vec3& p) { return axis == 0 ? p.z : p.x; };
+    Outline o;
     for (int i = 0; i < Outline::N; ++i) {
-        const float u = mid - span + 2.0f * span * (float)i / (float)(Outline::N - 1);
+        const float u = lerpf(from, to, (float)i / (float)(Outline::N - 1));
         float best = -1.0e9f;
+        o.at[i] = u;
+        o.in[i] = -1.0f;
         for (const SoftTri& t : b.tris) {
             if (t.bits & TriGone) continue;
-            const Vec3 &p = x[t.a], &q = x[t.b], &r = x[t.c];
+            const Vec3 &p = rest[t.a], &q = rest[t.b], &r = rest[t.c];
             const float x0 = across(p), x1 = across(q), x2 = across(r), y0 = p.y, y1 = q.y, y2 = r.y;
             const float den = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
             if (std::fabs(den) < 1.0e-7f) continue;
             const float s = ((u - x0) * (y2 - y0) - (x2 - x0) * (y - y0)) / den;
             const float v = ((x1 - x0) * (y - y0) - (u - x0) * (y1 - y0)) / den;
             if (s < -1.0e-4f || v < -1.0e-4f || s + v > 1.0002f) continue;
-            best = std::max(best, sign * (in(p) + (in(q) - in(p)) * s + (in(r) - in(p)) * v));
+            const Vec3 was = p * (1.0f - s - v) + q * s + r * v;
+            if (in(was) <= best) continue;
+            const Vec3 is = now[t.a] * (1.0f - s - v) + now[t.b] * s + now[t.c] * v;
+            best = in(was);
+            o.at[i] = across(is);
+            o.in[i] = in(was) - in(is);
         }
-        out[i] = best;
     }
-}
-inline Outline crush(const SoftBody& b, const std::vector<Vec3>& rest, const std::vector<Vec3>& now, int axis, float sign,
-                     float y, float mid, float span) {
-    Outline o;
-    o.span = span;
-    float was[Outline::N], is[Outline::N];
-    silhouette(b, rest, axis, sign, y, mid, span, was);
-    silhouette(b, now, axis, sign, y, mid, span, is);
-    for (int i = 0; i < Outline::N; ++i) o.in[i] = was[i] < -1.0e8f || is[i] < -1.0e8f ? -1.0f : was[i] - is[i];
     return o;
 }
-// The deepest place, and how wide the dent is where it is half as deep.
-inline float deepest(const Outline& o, float* where = nullptr) {
-    float d = 0.0f;
-    for (int i = 0; i < Outline::N; ++i) if (o.in[i] > d) { d = o.in[i]; if (where) *where = o.at(i); }
-    return d;
-}
-inline float halfWidth(const Outline& o) {
+inline int deepest(const Outline& o) {
     int top = 0;
     for (int i = 0; i < Outline::N; ++i) if (o.in[i] > o.in[top]) top = i;
+    return top;
+}
+// How wide the dent is where it is half as deep as in its deepest place.
+// `floor`: how far the metal round it went in, which is not the dent's.
+inline float dentWidth(const Outline& o, float floor = 0.0f) {
+    const int top = deepest(o);
+    const float half = floor + 0.5f * (o.in[top] - floor);
     int a = top, b = top;
-    while (a > 0 && o.in[a - 1] > 0.5f * o.in[top]) --a;
-    while (b < Outline::N - 1 && o.in[b + 1] > 0.5f * o.in[top]) ++b;
-    return o.at(b) - o.at(a);
+    while (a > 0 && o.in[a - 1] > half) --a;
+    while (b < Outline::N - 1 && o.in[b + 1] > half) ++b;
+    return o.at[b] - o.at[a];
 }
 
 } // namespace pm

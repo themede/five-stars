@@ -35,7 +35,8 @@ static Vec3 wholeMetresFar(const Vec3& p) {
 void SoftBody::clear() {
     x.clear(); xp.clear(); v.clear(); w.clear(); nmass.clear(); radius.clear();
     origin = Vec3();
-    flags.clear(); ngroup.clear(); beams.clear(); tris.clear(); edges.clear(); tyres.clear();
+    flags.clear(); ngroup.clear(); beams.clear(); tris.clear();
+    edges.clear(); tyres.clear();
     m_triSegs.clear(); m_triSegsWas.clear(); m_tyreShapes.clear();
     m_force.clear(); m_cand.clear(); m_pairs.clear(); m_breaks.clear();
     m_groups.assign(1, SoftGroupStats());
