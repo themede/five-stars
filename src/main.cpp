@@ -1706,6 +1706,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool noscan = hasFlag(L"-noscan");
     const bool useTiles = !noscan && !hasFlag(L"-classic");
     const std::string library = assetRoot + "\\materials\\";
+    // `-materials <dir>` wears another bake of the tiles, to compare two of them.
+    std::string tileLibrary = flagText(L"-materials");
+    tileLibrary = tileLibrary.empty() ? library : tileLibrary + "\\";
     // Forge exports both residents on the same skeleton. Keep them resident
     // so a preview switches the whole mesh, including its head, in one frame.
     Soldier residents[2];
@@ -1751,8 +1754,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         bool wanted = false;
         for (int i = 0; i < (int)(sizeof(kWear) / sizeof(kWear[0])); ++i) {
             dirs[i] = flagText(kWear[i].flag);
-            if (dirs[i].empty() && useTiles && isDir(library + kWear[i].tile.name)) {
-                dirs[i] = library + kWear[i].tile.name;
+            if (dirs[i].empty() && useTiles && isDir(tileLibrary + kWear[i].tile.name)) {
+                dirs[i] = tileLibrary + kWear[i].tile.name;
                 baked[i] = true;
             }
             if (dirs[i].empty() && !noscan && kWear[i].fallback[0])
@@ -1806,7 +1809,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         };
         auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false) {
             if (!useTiles) return false;
-            const std::string dir = library + spec.name;
+            const std::string dir = tileLibrary + spec.name;
             if (!isDir(dir)) return false;
             SurfaceMaps m;
             if (findSurfaceMaps(dir, m, serr)) {
