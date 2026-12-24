@@ -33,6 +33,9 @@ public:
     // Both must outlive this, or build() be called again.
     void build(const CarHybrid& car, const CarParts& parts, const Vec3& paint);
     void follow(float dt);
+    // Something the car had to tell. A Scrape leaves its mark; the rest is seen
+    // without being told. Hand it every event, after follow().
+    void tell(const CrashEvent& e);
     // The car has been repaired, or loaded: it has not been through what it is
     // now in, so nothing falls and nothing is left on the road.
     void restored();

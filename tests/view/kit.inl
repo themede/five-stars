@@ -322,8 +322,36 @@ struct KitWreck {
     CrashShell view;
     VehicleSkins skins;
     float drawn = 0.0f;                   // the time of the last picture
-    size_t told = 0;
+    size_t told = 0, heard = 0;
 };
+
+// Until the physics says so itself (CrashEventType::Scrape): what of the skin is
+// at a wall x = `wall` and goes along it, the hardest pressed place of every
+// half metre by half metre, once a tenth of a second.
+static void kitRub(KitWreck& st, const CarHybrid& h, float wall, float z0, float z1) {
+    struct Rub { float deep = 0.0f; int node = -1; };
+    std::map<std::array<int, 2>, Rub> places;
+    const Quat back = conjugate(h.car.rotation());
+    const Vec3 v = h.car.velocity();
+    if (std::fabs(v.z) < 0.5f) return;
+    for (int i = 0; i < h.body.nodeCount(); ++i) {
+        const Vec3 p = st.parts.nodePos(i);
+        const float deep = p.x - wall + 0.05f;
+        if (deep <= 0.0f || deep > 0.3f || p.z < z0 || p.z > z1) continue;
+        const Vec3 c = rotate(back, p - h.car.position());
+        Rub& r = places[{ (int)std::floor(c.z * 2.0f), (int)std::floor(c.y * 4.0f) }];
+        if (deep > r.deep) r = { deep, i };
+    }
+    for (const auto& k : places) {
+        CrashEvent e;
+        e.type = CrashEventType::Scrape;
+        e.index = k.second.node;
+        e.point = st.parts.nodePos(k.second.node);
+        e.dir = Vec3(0, 0, -v.z * 0.1f);
+        e.value = 3000.0f * saturate(k.second.deep / 0.06f) * std::fabs(v.z) * 0.1f;
+        st.view.tell(e);
+    }
+}
 
 static std::shared_ptr<KitWreck> kitWreck(Scene& sc, const char* name) {
     sc.world.setGround(0.0f);
@@ -347,6 +375,7 @@ static std::shared_ptr<KitWreck> kitWreck(Scene& sc, const char* name) {
         st->view.lights(true, h->input.brake > 0.0f);
         st->view.follow(now - st->drawn);
         st->drawn = now;
+        for (; st->heard < h->events.size(); ++st->heard) st->view.tell(h->events[st->heard]);
         st->view.upload(gfx);
     };
     sc.gfxDone = [st](Scene&, Renderer&) { st->view.release(); st->skins.release(); };
@@ -425,6 +454,35 @@ static void sceneKitShed(Scene& sc) {
     };
 }
 
+// Along a concrete wall on its right, 12 degrees into it, at 60 km/h.
+static void sceneKitScrape(Scene& sc, const char* name) {
+    const VehicleDef d = vehicleDef(name);
+    const float wall = 0.5f * d.width + 0.45f, z1 = 2.0f + 2.3f * d.length;
+    sc.world.addBox(Vec3(wall + 0.5f, 0.5f, 0.5f * (2.0f + z1)), Vec3(0.5f, 0.5f, 0.5f * (z1 - 2.0f)));
+    auto st = kitWreck(sc, name);
+    if (!st) return;
+    CarHybrid* h = sc.hybrid.get();
+    const float a = 12.0f * PI / 180.0f;
+    h->car.setBodyState(h->car.position(), Quat::axisAngle(Vec3(0, 1, 0), a), Vec3(std::sin(a), 0, std::cos(a)) * (60.0f / 3.6f), Vec3());
+    sc.shots = { 0.30f, 0.50f, 4.0f, 4.1f, 4.2f, 4.3f };
+    auto last = std::make_shared<float>(0.0f);
+    sc.tick = [=](Scene& s, float t) {
+        bool told = false;
+        for (const CrashEvent& e : h->events) told |= e.type == CrashEventType::Scrape;
+        if (t - *last >= 0.1f) { *last = t; if (!told) kitRub(*st, *h, wall, 2.0f, z1); }
+        if (t > 0.9f + 0.05f * d.length) h->input.brake = 1.0f;
+        const Vec3 fw = h->car.forward();
+        const float yaw = std::atan2(fw.x, fw.z), len = 0.5f * d.length;
+        const Vec3 side(fw.z, 0, -fw.x);              // its right
+        s.focus = h->car.position() + Vec3(0, 0.1f, 0);
+        s.camSpin = 0.0f;
+        s.camDist = 4.0f + len; s.camHeight = 1.5f; s.camAng = yaw + (t < 1.0f ? -0.5f : 1.2f);
+        if (t > 4.05f) { s.focus = h->car.position() + fw * (0.7f * len) + side * 0.6f; s.camDist = 2.4f; s.camHeight = 1.1f; s.camAng = yaw + 0.95f; }
+        if (t > 4.15f) { s.focus = h->car.position() + side * 0.8f; s.camAng = yaw + 1.3f; }
+        if (t > 4.25f) { s.focus = h->car.position() - fw * (0.7f * len) + side * 0.6f; s.camAng = yaw + 2.1f; }
+    };
+}
+
 static bool viewKit(const std::string& name, Scene& sc) {
     if (name == "kit_row") sceneKitRow(sc);
     else if (name == "kit_side") sceneKitSide(sc);
@@ -434,6 +492,7 @@ static bool viewKit(const std::string& name, Scene& sc) {
     else if (name == "kit_break") sceneKitBreak(sc);
     else if (name == "kit_side_on") sceneKitSideOn(sc);
     else if (name == "kit_shed") sceneKitShed(sc);
+    else if (name.rfind("kit_scrape_", 0) == 0) sceneKitScrape(sc, name.substr(11).c_str());
     else if (name.rfind("kit_one_", 0) == 0) sceneKitOne(sc, name.substr(8));
     else return false;
     return !sc.shots.empty();

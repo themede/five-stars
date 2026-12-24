@@ -68,6 +68,12 @@ private:
 // DirectX normal map (green down the picture, v down too) needs.
 void uvTangents(SimpleMeshData& m);
 
+// A mesh bends at its vertices and nowhere else. Every edge longer than
+// `longest` is halved until none is, on both sides of it alike, so no gaps
+// open. With `rough`, a number for each vertex, only the edges that have an end
+// of `over` or more; new vertices come at the end of both.
+void refineMesh(SimpleMeshData& m, float longest, std::vector<float>* rough = nullptr, float over = 0.0f);
+
 // The cracks of a laminated pane struck at the point of it nearest `at`: rays
 // out from there and broken rings across them, thin strips lying a millimetre
 // or two over the pane's outer face. The same pane, point and `seed` crack alike.
