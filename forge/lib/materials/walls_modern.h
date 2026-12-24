@@ -195,7 +195,7 @@ struct Corrugated {
         if (a.screw < .0085f && a.screw > .0048f) { c = lerp(Vec3(.17f,.165f,.16f), c, .3f*rust); r = .8f; metal = 0; }
         const float deep = saturate(-around.relief/.0060f), soot = saturate(.5f*(1-b.m[0]) + .5f*deep)*saturate(.45f+.8f*cloud);
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.66f,.635f,.60f), soot)); r += .08f*soot;
-        p.c = c; p.r = r; p.k = metal;
+        p.c = c; p.r = r; p.m = metal;
     }
 };
 
@@ -225,7 +225,7 @@ struct BrushedSteel {
         const float film = saturate(.45f*smear + .5f*print + .5f*drip);
         Vec3 c = Vec3(.640f,.632f,.612f)*(1 + .10f*b.m[0] + .03f*cloud);
         c = lerp(c, Vec3(.540f,.528f,.500f), .45f*film); c = lerp(c, Vec3(.74f,.735f,.72f), .55f*b.m[1]);
-        p.c = c; p.r = .285f + .055f*b.m[0] + .13f*film + .02f*cloud + .08f*b.m[1]; p.k = 1 - .15f*film;
+        p.c = c; p.r = .285f + .055f*b.m[0] + .13f*film + .02f*cloud + .08f*b.m[1]; p.m = 1 - .15f*film;
     }
 };
 
@@ -276,7 +276,7 @@ struct RollGate {
         const float flecks = fbm2(u,v, 90,90,3,seed+26), rust = sst(.055f,.085f, l + .05f*flecks);
         Vec3 bare = lerp(Vec3(.600f,.608f,.605f)*(1+.08f*fine), Vec3(.42f,.255f,.165f)*(1+.5f*flecks), rust); bare = bare*(1 - .45f*deep);
         c = lerp(bare, c, on); r = lerpf(lerpf(.46f,.90f,rust), r, on); metal = (1-on)*(1-rust);
-        p.c = c; p.r = r; p.k = metal;
+        p.c = c; p.r = r; p.m = metal;
     }
 };
 } // namespace materials

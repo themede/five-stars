@@ -158,7 +158,7 @@ struct Limestone : Ashlar {
         using namespace kit;
         const At a = locate(u, v, 0); const int id = a.id; const float t = tone(a.row,a.col), q = tint(a.row,a.col);
         Vec3 c = lerp(Vec3(.692f,.661f,.585f), Vec3(.748f,.716f,.636f), t) + Vec3(.007f,.001f,-.010f)*(2*q-1);
-        const float cloud = fbm2(u,v, 9,14,5,id+20), bedding = fbm2(u + .010f*noise2(u,v,9,9,id+19),v + .006f*noise2(u,v,7,9,id+18), 9,90,4,id+21), fine = fbm2(u,v, 480,480,2,seed+22);
+        const float cloud = fbm2(u,v, 16,24,4,id+20), bedding = fbm2(u + .010f*noise2(u,v,9,9,id+19),v + .006f*noise2(u,v,7,9,id+18), 9,90,4,id+21), fine = fbm2(u,v, 480,480,2,seed+22);
         c = c*(1 + .15f*cloud + .10f*bedding + .11f*fine);
         // broken shell: short pale and dark flecks lying along the bed
         const float shell = spots(u + .002f*noise2(u,v,150,150,id+23), v, 130,330,id+24, .20f, .12f,.48f);
@@ -169,7 +169,7 @@ struct Limestone : Ashlar {
         const float lump = fbm2(u,v,240,240,2,seed+11);
         c = lerp(Vec3(.46f,.44f,.395f)*(1+.2f*lump), c, b.m[0]);
         c = lerp(c, Vec3(.80f,.775f,.70f), .5f*sst(.0003f,.0011f,around.edge)*sst(.010f,.001f,b.m[2]));
-        const float air = fbm2(u,v, 4,5,5,seed+27), deep = saturate(-around.relief/.0030f);
+        const float air = fbm2(u,v, 9,11,4,seed+27), deep = saturate(-around.relief/.0030f);
         const float film = saturate(.35f + .8f*air);
         const float track = saturate(around.run)*saturate(.65f + .9f*fbm2(u,v, 160,14,3,seed+28));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.70f,.69f,.68f), saturate(.55f*film*(1-.8f*track) + .55f*deep)));
@@ -188,7 +188,7 @@ struct Brownstone : Ashlar {
         const float lam = fbm2(u + .012f*noise2(u,v,11,13,id+9),v + .004f*noise2(u,v,9,12,id+10), 13,230,3,id+3), grain = fbm2(u,v, 560,560,2,seed+4);
         // how many sheets are gone here
         const float w = fbm2(u,v, 36,42,3,id+5);
-        const float gone = fbm2(u,v, 5,7,3,id+6) + .16f*w + .46f*rnd(id,2) - .60f + .20f*sst(.05f,0.f,a.d);
+        const float gone = .8f*fbm2(u,v, 9,12,3,id+6) + .16f*w + .34f*tint(a.row,a.col) - .50f + .20f*sst(.05f,0.f,a.d);
         float depth = 0, lip = 0;
         for (int k = 0; k < 3; ++k) { const float at = .055f*k, s = sst(at, at+.010f, gone + .035f*(noise2(u,v,60+9*k,70,id+7+k))); depth += s; lip = std::max(lip, 4*s*(1-s)); }
         const float raw = saturate(depth);
@@ -207,13 +207,13 @@ struct Brownstone : Ashlar {
         const float lam = fbm2(u + .014f*noise2(u,v,9,11,id+18),v + .007f*noise2(u,v,7,9,id+19), 11,110,4,id+21);
         c = c*(1 + .20f*cloud + .15f*lam + .18f*fine);
         // the skin is dark with a century of soot, the sandstone under it is not
-        const Vec3 fresh = Vec3(.590f,.415f,.305f)*(1 + .14f*lam + .20f*fine + .10f*cloud);
+        const Vec3 fresh = Vec3(.545f,.370f,.262f)*(1 + .14f*lam + .20f*fine + .10f*cloud);
         c = lerp(c, fresh, raw*(.40f + .18f*b.m[1]));
         const float mica = spots(u,v, 420,420,seed+23, .06f, .1f,.3f);
         c = c*(1 + .28f*sst(.1f,.6f,mica));
         c = lerp(Vec3(.40f,.315f,.265f)*(1+.2f*fbm2(u,v,260,260,2,seed+15)), c, b.m[0]);
         c = lerp(c, Vec3(.60f,.45f,.36f), .45f*sst(.0003f,.0012f,around.edge));
-        const float air = fbm2(u,v, 4,5,5,seed+27), deep = saturate(-around.relief/.0032f), film = saturate(.40f + .8f*air)*(1-.5f*raw);
+        const float air = fbm2(u,v, 9,11,4,seed+27), deep = saturate(-around.relief/.0032f), film = saturate(.40f + .8f*air)*(1-.5f*raw);
         const float track = saturate(around.run)*saturate(.6f + .9f*fbm2(u,v, 150,12,3,seed+28));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.62f,.60f,.59f), saturate(.45f*film + .65f*deep)));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.78f,.76f,.74f), .45f*track));
