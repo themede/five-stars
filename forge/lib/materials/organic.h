@@ -1,23 +1,10 @@
 // What grew or was worn: wood, bark, leaves, skin, cloth, leather, hair.
 #pragma once
-#include "common.h"
+#include "organic_wood.h"
+#include "organic_bark.h"
+#include "organic_hair.h"
 
 namespace materials {
-inline void timber(float u, float v, int seed, Pixel& p, bool tree) {
-    float across = tree ? u : v;
-    float along = tree ? v : u;
-    float warp = fbmTile(across,along,5,4,seed+.5f);
-    float radial = across + warp*.05f;
-    float lines = fbmTile(radial*7,along,11,4,seed+2.f);
-    float fibres = fbmTile(radial*14,along,19,2,seed+6.f);
-    float growth = std::sin(2*kPi*(radial*34+lines*.38f));
-    float split = sst(.22f,.39f,lines+fibres*.32f);
-    float groove = tree ? split : sst(.022f,.004f,std::fabs(fr(across*10+.5f)-.5f));
-    p.c = Vec3(.51f,.45f,.39f)*(1+.16f*warp+.37f*lines+.21f*fibres+.06f*growth-.57f*groove);
-    p.h = (tree?.005f:.001f)*(lines+.5f*fibres) - .004f*groove + .00016f*growth;
-    p.r = (tree?.85f:.58f) + .18f*groove + .13f*lines;
-}
-
 // A bank of overlapping leaves. Neighbours are evaluated across the tile
 // boundary and use the wrapped cell for their random numbers.
 inline void leaves(float u, float v, int seed, Pixel& p) {
@@ -93,27 +80,17 @@ inline TileRecipe grain(Tile spec, bool human) {
         return s;
     }};
 }
-inline void strands(float u,float v,int seed,Pixel& p) {
-    float drift = fbmTile(u,v,3,3,seed+.7f);
-    float x = u+.037f*drift;
-    float bundle = fbmTile(x*9,v,5,3,seed+2.f);
-    float fibres = fbmTile(x*41,v,6,2,seed+4.f);
-    p.c = Vec3(.52f,.50f,.48f)*(1+.44f*bundle+.49f*fibres);
-    p.h = .00026f*bundle+.00009f*fibres;
-    p.r = .39f+.21f*bundle;
-}
-
 inline void addOrganic(std::vector<TileRecipe>& out) {
     using namespace pm::tiles;
     out.insert(out.end(), {
-        surface(pm::tiles::wood,.010f,[](float u,float v,int s,Pixel& p){timber(u,v,s,p,false);}),
-        surface(bark,.012f,[](float u,float v,int s,Pixel& p){timber(u,v,s,p,true);}),
+        surface(pm::tiles::wood,.010f,[](float u,float v,int s,Pixel& p){grown::oak(u,v,s,p,pm::tiles::wood.metres);}),
+        surface(bark,.030f,[](float u,float v,int s,Pixel& p){grown::furrowed(u,v,s,p,bark.metres);}),
         surface(foliage,.012f,leaves),
         grain(pm::tiles::skin,true),
         fabric(cloth,true),
         fabric(denim,false),
         grain(pm::tiles::leather,false),
-        surface(hair,.00055f,strands),
+        grown::drawn(hair,3,.0009f,grown::drawHair),
     });
 }
 } // namespace materials
