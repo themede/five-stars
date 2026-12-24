@@ -24,6 +24,17 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out) {
     buildNyPark(city, net, out);
     buildKings(city, net, out);
     buildNyShops(city, net, out);        // last: doors keep clear of what already stands
+    // A lift with no light of its own is a black box at night.
+    for (const NyPlace& p : out.places) {
+        if (p.use != NyUse::Lift) continue;
+        const Vec3 at = p.pos + Vec3(0, 2.15f, 0);
+        bool has = false;
+        for (const CityLamp& l : out.lamps) has = has || length(l.pos - at) < 1.6f;
+        if (has) continue;
+        CityLamp l;
+        l.pos = at; l.color = Vec3(1.0f, .84f, .62f); l.intensity = 7.0f; l.range = 4.5f; l.outerDeg = 76.0f; l.always = true;
+        out.lamps.push_back(l);
+    }
 }
 std::vector<std::unique_ptr<NyMover>> makeNyMovers() {
     std::vector<std::unique_ptr<NyMover>> all;
