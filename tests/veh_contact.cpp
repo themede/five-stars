@@ -585,6 +585,9 @@ static void glancing() {
     struct C { Kind kind; float deg, kmh; };      // of a post: deg is cm of overlap
     Vec3 lo, hi;
     reach("hatch", lo, hi);
+    // Its side, not its mirror.
+    hi.x = 0.5f * vehicleDef("hatch").width;
+    lo.x = -hi.x;
     float kept = 1.0f, rise = 0.0f, spin = 0.0f, shortest = 9.0f, most = 0.0f, band = 9.0f;
     bool named = true;
     for (const C& c : { C{ Wall, 5, 30 }, C{ Wall, 10, 60 }, C{ Wall, 20, 60 }, C{ Wall, 20, 100 }, C{ Rail, 5, 60 }, C{ Rail, 10, 100 }, C{ Rail, 20, 60 },

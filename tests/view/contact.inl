@@ -122,14 +122,16 @@ static bool viewSwipe(const std::string& what, Scene& sc) {
     auto st = std::make_shared<Swipe>();
     Vec3 lo, hi;
     reach("hatch", lo, hi);
+    hi.x = 0.5f * vehicleDef("hatch").width;          // its side, not its mirror
+    lo.x = -hi.x;
     const float kmh = 70.0f, v = kmh / 3.6f, an = (what == "swipewall" ? 10.0f : what == "swipepost" ? 0.0f : 15.0f) * DEG2RAD;
     // Its right front corner meets the line x = 0 after 0.1 s: the sun is on that side.
     float x = -hi.x * std::cos(an) - hi.z * std::sin(an) - 0.1f * v * std::sin(an);
     sc.world.setGround(0.0f);
-    if (what == "swipewall") sc.world.addBox(Vec3(0.3f, 0.6f, -5.0f), Vec3(0.3f, 0.6f, 20.0f));
+    if (what == "swipewall") sc.world.addBox(Vec3(0.3f, 0.6f, 8.0f), Vec3(0.3f, 0.6f, 22.0f));
     else if (what == "swiperail") {
-        sc.world.addBox(Vec3(0.04f, 0.55f, -5.0f), Vec3(0.04f, 0.16f, 20.0f));
-        for (int k = 0; k < 13; ++k) sc.world.addBox(Vec3(0.15f, 0.35f, 2.0f * k - 10.0f), Vec3(0.06f, 0.36f, 0.08f));
+        sc.world.addBox(Vec3(0.04f, 0.55f, 8.0f), Vec3(0.04f, 0.16f, 22.0f));
+        for (int k = 0; k < 21; ++k) sc.world.addBox(Vec3(0.15f, 0.35f, 2.0f * k - 10.0f), Vec3(0.06f, 0.36f, 0.08f));
     } else if (what == "swipepost") {
         x = -hi.x + 0.05f;
         sc.world.addCapsule(Vec3(0.12f, -0.5f, 4.4f), Vec3(0.12f, 2.6f, 4.4f), 0.12f);
@@ -147,16 +149,16 @@ static bool viewSwipe(const std::string& what, Scene& sc) {
     if (what == "swipecar") fit(rolling(sc.pw, vehicleDef("hatch"), Vec3(-lo.x, 0, 4.5f), 0.0f, 0.0f));
     sc.rods = false;
     sc.ownWheels = true;
-    sc.shots = { 0.2f, 0.4f, 0.7f, 2.0f, 2.1f, 2.2f };
+    sc.shots = { 0.2f, 0.4f, 0.7f, 3.0f, 3.1f, 3.2f };
     sc.tick = [st](Scene& s, float t) {
-        const CarHybrid& c = *st->cars[t > 2.15f && st->cars.size() > 1 ? 1 : 0];
+        const CarHybrid& c = *st->cars[t > 3.15f && st->cars.size() > 1 ? 1 : 0];
         const Vec3 fw = c.car.forward();
-        const float yaw = std::atan2(fw.x, fw.z), side = t > 2.15f && st->cars.size() > 1 ? -1.0f : 1.0f;
+        const float yaw = std::atan2(fw.x, fw.z), side = t > 3.15f && st->cars.size() > 1 ? -1.0f : 1.0f;
         s.focus = c.car.position() + Vec3(0, -0.1f, 0);
         s.camDist = 3.6f; s.camHeight = 1.1f; s.camSpin = 0.0f;
         // From the front, past the thing; then close to the struck side, square on and along it.
-        s.camAng = t < 1.0f ? -0.45f : yaw + side * (t < 2.05f ? 1.57f : t < 2.15f ? 0.95f : 1.2f);
-        if (t > 1.0f) { s.camDist = 2.9f; s.camHeight = 0.7f; }
+        s.camAng = t < 2.0f ? -0.45f : yaw + side * (t < 3.05f ? 1.57f : t < 3.15f ? 0.95f : 1.2f);
+        if (t > 2.0f) { s.camDist = 2.9f; s.camHeight = 0.7f; }
     };
     sc.gfxInit = [st](Scene&, Renderer& gfx) { for (auto& w : st->views) { w->follow(0.0f); w->upload(gfx); } };
     sc.gfxFrame = [st](Scene& s, Renderer& gfx) {
