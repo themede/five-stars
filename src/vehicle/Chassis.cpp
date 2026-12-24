@@ -444,9 +444,10 @@ bool Vehicle::rebuildFromDef() {
 void Vehicle::place(const Vec3& groundPos, float yaw) {
     m_rot = Quat::rotY(yaw);
     m_pos = Vec3(groundPos.x, groundPos.y + spec.cgHeight, groundPos.z);
-    if (m_def) {
+    if (m_def || m_heightFn) {
         // Six metres of wheelbase put down level on a hill are half a metre in
-        // it at one end: it stands along the ground its axles find.
+        // it at one end (and a low car on its bump stops is thrown over): it
+        // stands along the ground its axles find.
         float y = 0.0f, tilt = 0.0f;
         const ChassisAxle &f = m_axle[0], &r = m_axle[m_wheelsN / 2 - 1];
         if (m_heightFn && f.z > r.z) {
