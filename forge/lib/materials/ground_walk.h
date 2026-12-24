@@ -14,9 +14,10 @@ inline void sidewalkTile(Swatch& sw, int seed) {
         float u = x/L, v = y/L;
         int i = std::min(2, (int)(x/S)), j = std::min(2, (int)(y/S)), id = j*3 + i;
         float dx = x - (i + .5f)*S, dy = y - (j + .5f)*S, wob = .0010f*noise2(u*mott, v*mott, mott, mott, seed + 2);
-        // Every third joint is wide and holds a strip of tarred felt.
-        bool feltX = (i == 0 && dx < 0) || (i == 2 && dx > 0), feltY = (j == 0 && dy < 0) || (j == 2 && dy > 0);
-        float ex = S*.5f - std::fabs(dx) - (feltX ? .0065f : .0035f), ey = S*.5f - std::fabs(dy) - (feltY ? .0065f : .0035f);
+        // Across the walk every third joint is wider and holds a strip of tarred
+        // felt. One way only: where two would cross, the eye counts the repeats.
+        bool feltX = (i == 0 && dx < 0) || (i == 2 && dx > 0), feltY = false;
+        float ex = S*.5f - std::fabs(dx) - (feltX ? .0050f : .0036f), ey = S*.5f - std::fabs(dy) - (feltY ? .0050f : .0036f);
         float d = std::min(std::min(ex, ey), ex + ey > .010f ? 9.f : .7071f*(ex + ey) - .0012f) + wob;
         bool felt = ex < ey ? feltX : feltY;
         float g = noise2(u*sand, v*sand, sand, sand, seed + 3), m = fbmTile(u, v, mott, 2, seed + 4.f), c = fbmTile(u, v, cloud, 4, seed + 5.f);
@@ -33,7 +34,7 @@ inline void sidewalkTile(Swatch& sw, int seed) {
         p.h = -.0055f*(1 - round) + inner*(.00042f*broom*(1 - .55f*worn)) + .00022f*g*(.5f + worn) + .00035f*m;
         p.r = .84f + .05f*worn - .07f*(1 - inner) + .04f*g;
         if (d < 0) {
-            Swatch::Px q; jointSand(u, v, L, seed, felt ? Vec3(.175f, .172f, .172f) : Vec3(.27f, .252f, .228f), q, felt ? -.0052f : -.0090f);
+            Swatch::Px q; jointSand(u, v, L, seed, felt ? Vec3(.225f, .218f, .212f) : Vec3(.27f, .252f, .228f), q, felt ? -.0060f : -.0085f);
             float in = sst(0.f, -.0016f, d); p.c = lerp(p.c, q.c, in); p.h = lerpf(p.h, q.h, in); p.r = lerpf(p.r, felt ? .86f : .95f, in);
         }
     });
@@ -52,9 +53,9 @@ inline void sidewalkTile(Swatch& sw, int seed) {
     });
     // Bites out of the edges: broken concrete shows its pebbles.
     std::vector<Blot> bites;
-    for (int i = 0; i < 34; ++i) {
-        float line = (float)(int)(rng()*3)*S, along = rng()*L, off = rng.in(-.010f, .010f); bool flip = rng.chance(.5f);
-        Blot b = blot(flip ? line + off : along, flip ? along : line + off, lerpf(.006f, .024f, sq(rng())), .55f, rng); b.id = i; bites.push_back(b);
+    for (int i = 0; i < 54; ++i) {                           // nine along every joint, spread out: a cluster would show in the repeat
+        float line = (float)(i%6/2)*S, along = L*(i/6 + rng.in(.15f, .85f))/9, off = rng.in(-.006f, .006f); bool flip = i%2 != 0;
+        Blot b = blot(flip ? line + off : along, flip ? along : line + off, lerpf(.005f, .0135f, sq(rng())), .55f, rng); b.id = i; bites.push_back(b);
     }
     const int rub = (int)(L/.009f);
     lay(sw, bites, [&](const Blot& b, float dx, float dy, Texel& q) {
