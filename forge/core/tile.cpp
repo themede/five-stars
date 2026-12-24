@@ -102,6 +102,13 @@ Slopes slopesOf(const std::vector<float>& h, int size, float texel) {
     });
     return s;
 }
+// Whether a channel stays within one step of 8 bits over the whole tile. It is
+// meant to be plain then, and stirring it would draw a grain nobody painted.
+template<class Get> bool plain(size_t n, Get get) {
+    float lo = get(0), hi = lo;
+    for (size_t i = 1; i < n; ++i) { const float v = get(i); lo = std::min(lo, v); hi = std::max(hi, v); }
+    return hi - lo < 1/255.f;
+}
 // A value that fits 8 bits exactly comes out as it is.
 uint8_t spread(float v, float threshold) {
     return (uint8_t)std::min(255.f, std::floor(saturate(v)*255.f + .002f + .996f*threshold));
@@ -149,6 +156,15 @@ bool bakeTile(const TileRecipe& recipe, int size, int seed, TileMaps& out, std::
     const tex::Map sky = sw.reach > 0 ? tex::occlusion(tex::height(sw), sw.reach) : tex::Map();
     const float* ao = sky.n ? sky.v.data() : level.ao.data();
     static const Dither dither;
+    bool still[5] = {};
+    forge::parallelFor(5, [&](int k) {
+        const Vec3* c = level.c.data();
+        still[k] = k == 3 ? plain(pixels, [&](size_t i) { return level.r[i]; })
+                 : k == 4 ? plain(pixels, [&](size_t i) { return ao[i]; })
+                 : plain(pixels, [&](size_t i) { return k == 0 ? c[i].x : k == 1 ? c[i].y : c[i].z; });
+    });
+    const float peak = recipe.depth > 0 ? *std::max_element(level.h.begin(), level.h.end()) : 0;
+    if (recipe.depth > 0) out.height = Image(size, size, 1);
     const Slopes slope = slopesOf(level.h, size, sw.texel());
     const Vec3 light = normalize(Vec3(-.65f, -.55f, .62f));
     std::atomic<bool> invalid{ false };
@@ -168,9 +184,9 @@ bool bakeTile(const TileRecipe& recipe, int size, int seed, TileMaps& out, std::
             const Vec3 n = normalize(Vec3(nx, ny, 1));
             const Vec3 e = n * .5f + Vec3(.5f,.5f,.5f);
             uint8_t* p = out.color.at(x,y);
-            p[0] = spread(c.x, dither.at(x,y,0));
-            p[1] = spread(c.y, dither.at(x,y,1));
-            p[2] = spread(c.z, dither.at(x,y,2));
+            p[0] = still[0] ? byteOf(c.x) : spread(c.x, dither.at(x,y,0));
+            p[1] = still[1] ? byteOf(c.y) : spread(c.y, dither.at(x,y,1));
+            p[2] = still[2] ? byteOf(c.z) : spread(c.z, dither.at(x,y,2));
             // Polished things (glass) mirror every step of the normal, so there
             // the steps must not be stirred; a true flat is left alone as well.
             uint8_t* q = out.normal.at(x,y);
@@ -179,9 +195,10 @@ bool bakeTile(const TileRecipe& recipe, int size, int seed, TileMaps& out, std::
                 q[1] = spread(e.y, dither.at(x,y,4));
                 q[2] = byteOf(e.z);
             } else putRGB(q, e);
-            out.roughness.px[i] = spread(level.r[i], dither.at(x,y,5));
-            out.occlusion.px[i] = spread(ao[i], dither.at(x,y,6));
+            out.roughness.px[i] = still[3] ? byteOf(level.r[i]) : spread(level.r[i], dither.at(x,y,5));
+            out.occlusion.px[i] = still[4] ? byteOf(ao[i]) : spread(ao[i], dither.at(x,y,6));
             if (metal) out.metallic.px[i] = byteOf(level.m[i]);
+            if (recipe.depth > 0) out.height.px[i] = spread(1 - (peak - level.h[i])/recipe.depth, dither.at(x,y,7));
             // Approximate the display transfer on the light term only.
             // Swatch colours are already sRGB.
             const float diffuse = .32f + 1.15f * std::max(0.f, dot(n, light));
@@ -199,9 +216,12 @@ bool bakeTile(const TileRecipe& recipe, int size, int seed, TileMaps& out, std::
 bool TileMaps::write(const std::string& folder) const {
     const std::string prefix = folder + "\\tile_";
     // The game takes a metalness map whenever the folder has one, so a material
-    // that no longer uses it must not leave the old file behind.
+    // that no longer uses it must not leave the old file behind. The name of the
+    // height map matches none of the game's keys (findSurfaceMaps).
     if (metallic.w == 0) std::remove((prefix + "Metallic.png").c_str());
     else if (!writePng(prefix + "Metallic.png", metallic)) return false;
+    if (height.w == 0) std::remove((prefix + "Height.png").c_str());
+    else if (!writePng(prefix + "Height.png", height)) return false;
     return color.w > 0 && writePng(prefix + "Color.png", color)
         && writePng(prefix + "NormalDX.png", normal)
         && writePng(prefix + "Roughness.png", roughness)
