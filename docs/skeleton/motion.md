@@ -12,6 +12,7 @@ Tests, all built the same way:
 | `skeleton_gait_same` | the old adult, bit for bit |
 | `skeleton_gait_logic` | the numbers of the whole row. Takes parts by name (`measured walk jog sprint turns stops crouch stand sideways chair passenger driver tread crawl glide box ready rifle pistol`); `--table` prints every person |
 | `run_form` | the adult's jog and fresh sprint against published measurements of people |
+| `leg_tangle` | the player's own controller with A and D pressed back and forth, corners, side steps: do the legs go through each other. `--scenes` prints each scene, `--series <n> <hz>` frame by frame |
 | `skeleton_gait_adult` | a report on the ordinary adult; it cannot fail. `--series` prints frame by frame |
 | `skeleton_gait_view` | sheets of eight frames: `<motion> [name]`, motions `walk jog sprint turn crouch stand start stop spin sit ride drive tread swim glide carry aim`; the name `adult` puts the old 1.79 m body beside a planned man of 1.76 m |
 
@@ -104,16 +105,51 @@ corner; it is the only test whose meaning was turned round, and no limit of anot
 15 cm after it. The foot that landed was making room for a step the other one had not taken yet. New part `sideways` of
 `skeleton_gait_logic`: fastest foot 4.2 m/s, it was 23 to 31.
 
+### Left and right
+
+24 December 2026, branch `claude/gait-sideways-cc1e79`. The user played and saw the legs tangle when he went left and
+right. `tests/leg_tangle.cpp` presses those keys: 96 scenes at 30, 60 and 144 fps, with the legs as thick as the drawn
+ones. The worst of all scenes:
+
+| | before | now | limit |
+| --- | --- | --- | --- |
+| free: a foot inside the other one (minus is a gap) | 7.2 cm | 0.7 cm | 1.5 cm |
+| free: a shin inside the other one | 2.3 cm | 0.4 cm | 1.5 cm |
+| free: fastest ankle (straight sprint: 10.7) | 43.4 m/s | 16.4 m/s | 17 m/s |
+| free: its speed jumps in one frame by (straight sprint: 4.5) | 37.5 m/s | 8.7 m/s | 10 m/s |
+| free: the hips rise or fall | 2.05 m/s | 2.13 m/s | 2.2 m/s |
+| gun or fists up: fastest ankle | 18.5 m/s | 8.5 m/s | 17 m/s |
+| gun or fists up: its speed jumps in one frame by | 12.8 m/s | 4.6 m/s | 10 m/s |
+| gun or fists up: the hips rise or fall | 3.47 m/s | 1.81 m/s | 2.2 m/s |
+
+What was wrong, and what `Locomotion.cpp` does now:
+
+- A foot in the air kept to a line drawn in the world as it left the ground. The body turned under it, so the line went
+  through the other leg or far out to the side. Now the line turns with the body.
+- Clear of the standing leg meant pushed away from it, to whichever side the foot happened to be on. Now each foot stays on
+  its own side (`cfg.legClear`), with more room when the standing shoe is turned in.
+- When the other foot stepped early, the clock of the step jumped and the foot was thrown after it. Now the landing
+  moves along with the body.
+- A running leg goes sideways on a smooth curve in the body's frame, and lands no wider than `cfg.runWidest`.
+- A standing foot rolls at a limited rate, so the heel does not slap down when the step changes.
+- `Character.cpp`: in a tight turn the speed shook between two values every frame. It is solved for now (`intoCorner`).
+
+Straight ahead at a sprint the shoes now pass 3.5 cm apart; it was 9.6. The four rows on foot of
+`skeleton_gait_same.inl` (on foot, rough ground, armed, armed on rough ground) were taken again on purpose; the car and
+the water did not change by a bit.
+
 ### Looking at it
 
     build\person.exe -rundemo 0 -front 4 -turn 90 -fists -nohud -clear -hour 12 -notraffic
 
 `-rundemo [degrees]` runs the player through a jog with a corner each way and back, then the same at a sprint; the
 degrees turn the whole path. With `-front` the camera stays on one side of the street (`-turn 90` from the side, `-turn 0`
-from ahead). `-weapon 3` instead of `-fists` puts a gun in his hands.
+from ahead). `-weapon 3` instead of `-fists` puts a gun in his hands. `-sides 0.6` presses left and right instead, changing
+every 0.6 s: walked, jogged, sprinted, five seconds each; `-rundemo 90 -turn 90` keeps him off the bench. With `-shot 15 -sequence` every second frame is saved.
 
 ### Not solved
 
+- Setting off sideways at a sprint, the hips drop at up to 2.1 m/s for three frames as the first long step lands.
 - `rig_retarget`: the worst jerk of a child's joint is 0.0036 m a frame a frame, before 0.0032, limit 0.001. Legs eased
   into their full length (`Retarget.cpp`) took it down from 0.0067; what is left is the hand of the girl of 12.
 - `touch_floor`: stepping over somebody's hips at a walk goes 0.064 m deep, before 0.059, limit 0.03. At a jog all of it
