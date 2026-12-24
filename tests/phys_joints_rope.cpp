@@ -470,6 +470,31 @@ static bool asleep(const RigidSet& rs) {
     return true;
 }
 
+// A crate with a tight rope run through it, askew: what is left where a knot
+// was untied. The rope lets it through; pushed out of both its sides at once
+// it wound itself up to fifteen tons and went off at 124 m/s.
+static void testRunThrough() {
+    float quick = 0.0f, pull = 0.0f;
+    const float high = 2.5f, load = 30.0f, crate = 64.0f;
+    for (int i = 0; i < 60; ++i) {
+        Lab lab(true);
+        RopeSpec s = ropeSpec((RopeKind)(i % 4), 0.02f);
+        s.strength = 0.0f;
+        const int b = lab.rs.addBody(ballBody(Vec3(0, 0.8f, 0), 0.2f, load));
+        Rope rope = makeRope(lab.rs, s, { Vec3(0, 5, 0) }, { Vec3(0, 1, 0), b });
+        lab.run(0.2f);
+        RigidBody c = boxBody(Vec3(0.012f * (float)(i % 6), high + 0.013f * (float)(i % 10), 0.004f * (float)(i % 4)), Vec3(0.085f), crate);
+        c.q = Quat::axisAngle(Vec3(0, 0, 1), 0.11f * (float)i);
+        lab.rs.addBody(c);
+        lab.run(0.45f, [&](float) {                         // not yet down on the load
+            quick = std::max(quick, quickest(lab.rs));
+            for (int ji : rope.joint) if (ji >= 0) pull = std::max(pull, lab.rs.joint(ji).lastForce);
+        });
+    }
+    std::printf("        run through by a tight rope: %.1f m/s, %.0f N\n", quick, pull);
+    check(quick < std::sqrt(2.0f * 9.81f * (high + 0.2f)), "a crate run through by a tight rope: nothing goes faster than it falls, m/s", quick);
+}
+
 // Things tied to three ropes, untied, taken away and the ropes cut, in any
 // order: a rope stays one group as far as it is whole, no joint is in two
 // places, and nothing flies off.
@@ -707,7 +732,7 @@ int main(int argc, char** argv) {
     run("lying on things", [] { testLies(kNear); testEdge(kNear, 40.0f); testEdge(kNear, 60.0f); testBar(kNear); });
     run("parting", [] { testParts(kNear); });
     run("between moving things", [] { testTow(kNear); testCaught(); testCrates(); });
-    run("tied into the middle", [] { testKnots(kNear); testKnotsAnyhow(); });
+    run("tied into the middle", [] { testKnots(kNear); testRunThrough(); testKnotsAnyhow(); });
     run("the same again", [] { testAgain(); });
     run("a kilometre out: hanging, loaded, swinging", [] { testHang(kFar); testLoads(kFar); testSwing(kFar, 0.01); });
     run("a kilometre out: lying on things", [] { testLies(kFar); testEdge(kFar, 60.0f); testBar(kFar); });

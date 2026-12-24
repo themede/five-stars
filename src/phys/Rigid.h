@@ -106,6 +106,7 @@ struct RigidBody {
     bool  awake = true;
     bool  kinematic = false;                // moved by the game, infinite mass: by v and w, or put at x with v set to match (without v it pushes nothing)
     bool  alive = true;
+    bool  ropePiece = false;                // Rope.h made it, chained or cut loose
     bool  whirls = false;                   // turning fast enough to be carried by its angular momentum this sub step
     float still = 0.0f;
     Vec3  owed;                             // m travelled that x is too coarse to show yet
@@ -489,7 +490,7 @@ private:
     // A piece of a rope goes where the rope lets it, not on by itself: what is
     // done for a thin thing in flight (swept contacts, a blow over at once,
     // looking again half way) lets go of it on the edge it lies on.
-    bool onRope(int body) const { return body < (int)m_chainAt.size() && m_chainAt[(size_t)body] >= 0; }
+    bool onRope(int body) const { return m_bodies[(size_t)body].ropePiece; }
     void addContact(int a, int b, int shape, const Touch& t, bool hit, std::vector<RigidContact>& out);
     void warmFrom(int body, int other, const Vec3& at, RigidContact& c);
     void solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
