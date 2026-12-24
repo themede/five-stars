@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include "../core/Math.h"
+#include "RouteDriver.h"
 
 namespace pm {
 
@@ -84,6 +85,10 @@ public:
     void draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, const Vec3& car, bool driving) const;
 
     const RoadNet* roads() const { return m_roads; }
+
+    // The same way as a driver takes it: down the middle of the kerb side lane,
+    // cut off where the junctions begin, with the limit at each point.
+    std::vector<RoutePoint> driveLine(const std::vector<int>& ways, float startS, float endS) const;
 
 private:
     void clampView();

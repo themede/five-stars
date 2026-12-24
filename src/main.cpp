@@ -99,6 +99,7 @@
 //  Command line: -demo -skel -ik -wire -car -sea -wreck -spray
 //                -newyork (default) -times (Times Square) -village or -town (Washington Square)
 //                -menu (the start screen; also shown when there are no options at all)
+//                -autodrive (the player's car drives itself to the marker)
 //                -at x,z[,yaw] or x,y,z,yaw (start there) -map (big map open) -marker x,z
 //                -notraffic -front -load (person.sav) -vault -wasted -taxi
 //                -radio -street
@@ -168,6 +169,7 @@
 #include "game/Minimap.h"
 #include "game/CityMap.h"
 #include "game/StartMenu.h"
+#include "game/DeckContact.h"
 #include "game/Nav.h"
 #include "world/Roads.h"
 #include "world/Sidewalks.h"
@@ -1433,7 +1435,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const std::string assetRoot = findAssetRoot();
     CarPlay carplay;
     carplay.setAssetRoot(assetRoot);
-    if (!carplay.init(gfx, CarKind::Sports, village.carPad().pos, village.carPad().yaw)) {
+    if (!carplay.init(gfx, CarKind::Sports, atCount >= 2 ? spawnPos : village.carPad().pos, atCount >= 2 ? spawnYaw : village.carPad().yaw)) {
         MessageBoxA(win.hwnd(), "Failed to build the car meshes", "person", MB_ICONERROR);
         return 1;
     }
@@ -1550,6 +1552,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // has nothing left to hide.
     minimap.settings.fog = false;
     minimap.settings.classes = true;
+    // `-autodrive`: the player's own car takes itself to the marker.
+    const bool autoDrive = hasFlag(L"-autodrive");
+    RouteDriver autoWheel;
+    Vec3 autoFor(1e9f, 0, 1e9f);
     CityMap bigMap;
     bigMap.setRoads(&roads);
     {
@@ -1848,7 +1854,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool cockpitView = hasFlag(L"-cockpit");
     bool cockpitActive = false;
     float cabinYaw = 0.f, cabinPitch = -.125f;
-    if (cockpitView || hasFlag(L"-car") || hasFlag(L"-radio")) carplay.enter();
+    if (cockpitView || hasFlag(L"-car") || hasFlag(L"-radio") || hasFlag(L"-autodrive")) carplay.enter();
     cameraFollowsCar(carplay.driving());
     if (hasFlag(L"-radio")) dash.setStation(1);
 
@@ -2927,6 +2933,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 drv.handbrake = win.keyDown(VK_SPACE) ? 1.0f : 0.0f;
             }
             if (demo) carAutopilot(totalTime, carplay.car().speed(), dt, carDemo, drv);
+            if (autoDrive && bigMap.hasMarker()) {
+                if (autoFor.x != bigMap.marker().x || autoFor.z != bigMap.marker().z) {
+                    autoFor = bigMap.marker();
+                    std::vector<int> ways;
+                    float s0 = 0, s1 = 0;
+                    std::vector<RoutePoint> line;
+                    if (bigMap.findPath(carplay.car().position(), carplay.cameraState().yaw, true, autoFor, ways, s0, s1))
+                        line = bigMap.driveLine(ways, s0, s1);
+                    autoWheel.set(line);
+                }
+                for (int i = 0; i < crowd.count(); ++i) autoWheel.watch(carplay.car(), crowd.actor(i).pos(), 0.4f);
+                for (int i = 0; i < traffic.count(); ++i) autoWheel.watch(carplay.car(), traffic.car(i).pos, 1.6f);
+                autoWheel.drive(carplay.car(), drv);
+            }
             carplay.autoGear(drv);
             if (win.keyPressed('C')) dash.next();
             if (win.keyPressed('X')) dash.prev();
@@ -3102,24 +3122,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // the edge runs here; the car gives up the speed into it and a little of
             // the speed along it.
             Vehicle& v = carplay.car();
-            Decks::Contact c;
-            const Vec3 f = v.forward();
-            const float under = v.position().y - v.spec.cgHeight + 0.15f;
-            if (nyc.decks().hold(v.position(), std::atan2(f.x, f.z), 0.5f * v.spec.bodyWidth,
-                                 0.5f * v.spec.bodyLength, under, c)) {
-                v.nudge(c.push);
-                const Vec3 vel = v.velocity();
-                const float into = -dot(vel, c.normal);
-                if (into > 0.0f) {
-                    const Vec3 slide = vel + c.normal * into;
-                    const float rub = std::min(0.25f * into, length(slide));
-                    const Vec3 at(c.point.x, v.position().y, c.point.z);
-                    v.addImpulse((c.normal * (into * 1.05f) - normalizeSafe(slide, Vec3()) * rub) * v.spec.mass,
-                                 lerp(v.position(), at, into > 2.0f ? 0.25f : 0.08f));
-                    if (into > 0.8f)
-                        v.noteContact(c.point, c.normal, vel, 0.5f * v.spec.mass * into * into, into, 0.35f);
-                }
-            }
+            holdOnDeck(v, nyc.decks(), v.position().y - v.spec.cgHeight + 0.15f);
         }
         dash.update(dt, carplay.driving(), wanted.stars());
         if (carplay.driving() && !driving) cameraFollowsCar(true);
@@ -4710,6 +4713,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // its floor is the sea bed rather than the old flat plane.
         cam.floorHeight = water.bedHeight(cs.pos.x, cs.pos.z) + 0.30f;
         if (heroOnDeck) cam.floorHeight = feetGround.height + 0.30f;
+        if (newYork && carplay.driving()) {
+            const Vec3 lens = cam.position();
+            cam.floorHeight = std::max(carProbe.height(lens.x, lens.z), -0.1f) + 0.45f;
+        }
         cam.focusHeight = driving ? 1.55f : 1.34f - .355f*heroRig.scale*cs.crouch;
         // The mouse is captured, so on a scripted screenshot run the camera
         // would be pointed by wherever the real cursor happened to drift while
@@ -4736,7 +4743,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.bobScale = 0.0f;
             cam.setArmLength(modelReach);
             cam.lockOrbit(faceTurn - 0.22f, 0.30f);
-        } else if (shotAt > 0.0f && driving) {
+        } else if (shotAt > 0.0f && driving && !autoDrive) {
             // A 3/4 front at eye height, so a screenshot of the car is the car
             // and not a roof plan of the village.
             cam.bobScale = 0.0f;

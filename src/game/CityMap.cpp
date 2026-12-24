@@ -210,7 +210,8 @@ bool CityMap::findPath(const Vec3& from, float heading, bool driving, const Vec3
             if (!driving && net.link(x / 2).fast()) continue;
             const Vec3 out = wayDir(net, x, 0);
             if (flow && dot(in, out) < 0.5f) continue;         // no turning back on a highway
-            const float turn = driving && !flow ? (dot(in, out) > 0.7f ? 2.0f : 6.0f) : 0.0f;
+            // Lights and corners cost time that length does not show.
+            const float turn = driving && !flow ? (net.node(node).signalled ? 7.0f : 2.0f) + (dot(in, out) > 0.7f ? 0.0f : 4.0f) : 0.0f;
             const float len = net.link(x / 2).length;
             if (x / 2 == lb) {
                 const float c = it.first + turn + cost(x, (x & 1) ? len - sb : sb);
@@ -230,6 +231,29 @@ bool CityMap::findPath(const Vec3& from, float heading, bool driving, const Vec3
     startS = (ways.front() & 1) ? net.link(la).length - sa : sa;
     endS = (ways.back() & 1) ? net.link(lb).length - sb : sb;
     return true;
+}
+
+std::vector<RoutePoint> CityMap::driveLine(const std::vector<int>& ways, float s0, float s1) const {
+    std::vector<RoutePoint> out;
+    for (size_t i = 0; i < ways.size(); ++i) {
+        const RoadLink& L = m_roads->link(ways[i] / 2);
+        const int d = ways[i] & 1;
+        const float len = L.length;
+        const float in = L.trim[d], cut = L.trim[1 - d];
+        const float a = i == 0 ? std::max(s0, in) : in, b = i + 1 == ways.size() ? std::min(s1, len - cut) : len - cut;
+        if (b - a < 0.5f) continue;
+        const float side = L.laneOffset(d, std::max(L.lanes[d] - 1, 0));
+        const int n = std::max(1, (int)((b - a) / 6.0f));
+        for (int k = 0; k <= n; ++k) {
+            const float s = lerpf(a, b, (float)k / (float)n);
+            const Vec3 t = wayDir(*m_roads, ways[i], s);
+            const Vec3 right = normalizeSafe(Vec3(t.z, 0, -t.x), Vec3(1, 0, 0));
+            const Vec3 p = wayPoint(*m_roads, ways[i], s) + right * side;
+            if (!out.empty() && length(p - out.back().p) < 1.0f) continue;
+            out.push_back({ p, L.speed });
+        }
+    }
+    return out;
 }
 
 void CityMap::build(const Vec3& from, float heading, bool driving) {
