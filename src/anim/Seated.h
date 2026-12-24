@@ -33,6 +33,17 @@ struct SeatRig {
     float steerNorm  = 0.0f;            // -1..1, drives where the eyes go
     float throttle = 0.0f, brake = 0.0f;
     Vec3  accel;                        // world m/s^2 of the car, for the sway
+
+    // The rest is for whoever is not a grown driver: a passenger, a child, a
+    // chair. The defaults are the driver's seat as it has always been.
+    bool  wheel = true;                 // false: nothing to hold, the hands lie
+                                        // on the thighs
+    float recline = 0.24f;              // how far the backrest leans, radians
+    float footPitch = 0.55f;            // toes down on a pedal; 0 = flat floor
+    // From the hip joints of a grown person to the front edge of the cushion.
+    // Legs that do not reach `pedal` hang over it, or lie on it if the knee
+    // does not get that far.
+    float edge = 0.36f;
 };
 
 // Where the seat, the wheel and the pedals are, in the car's own space. Derived
@@ -48,6 +59,11 @@ struct Cockpit {
 Cockpit cockpitFor(float cgHeight, float groundClearance, float bodyWidth,
                    bool driverOnLeft = true);
 
+// A plain chair. `at` is on the floor under the backrest, `rot` faces the way
+// the sitter does; the feet go flat on the floor in front, if they get there.
+SeatRig chairFor(const HumanRig& rig, const Vec3& at, const Quat& rot,
+                 float seatHeight = 0.45f, float seatDepth = 0.42f);
+
 class SeatedPose {
 public:
     void init(HumanRig* rig);
@@ -58,8 +74,12 @@ public:
     // they cannot drift apart.
     Vec3 gripPoint(const SeatRig& s, bool leftHand) const;
 
+    // How much of each leg hangs free of the floor, 0..1.
+    float dangling(int side) const { return m_hang[side]; }
+
 private:
     HumanRig* m_rig = nullptr;
+    float     m_hang[2] = { 0.0f, 0.0f };
     Spring3   m_sway;      // body space: x sideways, z fore and aft
     Spring1   m_headYaw;
     float     m_breathe = 0.0f;

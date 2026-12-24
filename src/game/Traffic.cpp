@@ -122,10 +122,16 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
 
     // Room to appear in. Checked against every car on the road rather than the
     // lane index, because a car that is halfway through a lane change is on both.
-    const int id = m_net->laneId(lane);
     for (const TrafficCar& o : m_cars) {
-        if (m_net->laneId(o.lane) != id) continue;
-        if (std::fabs(queuePos(o) - s) < 11.0f) return false;
+        // Streaming runs before the queue index is rebuilt. Honour both
+        // occupied lanes here too, including the target from the first
+        // frame of a lane change. The newcomer cannot dodge a merging car.
+        const bool merging = o.state == DriveState::Changing &&
+                             o.lane.sameRoad(lane) && o.targetIndex == lane.index;
+        if ((o.lane.sameLane(lane) || merging) && std::fabs(queuePos(o) - s) < 11.0f)
+            return false;
+        if (o.inJunction && o.nextLane.sameLane(lane) && o.conn.length - o.s + s < 11.0f)
+            return false;
     }
 
     TrafficCar c;
@@ -678,7 +684,10 @@ void Traffic::think(int i, float dt) {
             // metres wide, so a car that stops astride its own stop line is
             // parked in the path of the road it is waiting to cross.
             Ahead line;
-            line.gap = std::max(toEnd - c.halfLength - lineBack, 0.0f);
+            // IDM already leaves minGap at rest. Its virtual leader must be
+            // that far beyond the intended stop, or each queue loses several
+            // metres of storage even when the lead bumper is at the line.
+            line.gap = std::max(toEnd - c.halfLength - lineBack + cfg.minGap, 0.0f);
             line.speed = 0.0f;
             acc = std::min(acc, idm(c, line, desired));
         }

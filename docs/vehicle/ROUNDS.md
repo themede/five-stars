@@ -1,174 +1,202 @@
-# Каркас техники: круги работы
+# Vehicle framework: rounds of work
 
-Цель пользователя: **скелет, на котором строится любая машина** (легковая,
-фургон, грузовик, тягач с прицепом, автобус). Основные части, их крепления и
-прочность, ходовая, разрушения. Модели и текстуры наденут потом, поэтому каждая
-часть это место под модель. Красоту краски и шейдеров не делаем.
+The user's goal: **a skeleton on which any vehicle is built** (passenger car, van,
+truck, tractor with a trailer, bus). The main parts, their mounts and strength, running
+gear, destruction. Models and textures will be put on later, so every part is a slot for
+a model. We do not do paint or shader beauty.
 
-Описание машины: `src/vehicle/VehicleDef.h`. Новая машина это новый `VehicleDef`
-и больше ничего: никакой код не должен спрашивать «это грузовик?», только то,
-что написано в описании. Этап физики до этого: `docs/physics/PLAN.md` (3.5, 3.6,
-5.1) и `docs/physics/STATUS.md` (Ф4–Ф6, там же грабли, прочитать обязательно).
+The vehicle description: `src/vehicle/VehicleDef.h`. A new vehicle is a new `VehicleDef`
+and nothing else: no code may ask "is this a truck?", only what is written in the
+description. The physics stage before this: `docs/physics/PLAN.md` (3.5, 3.6, 5.1) and
+`docs/physics/STATUS.md` (Ph4–Ph6, the pitfalls are there too, a must read).
 
-## Кто чем владеет
+## What matters now: visible destruction (the user's decision, 2026-12-24)
 
-| Часть | Файлы | Тест | Сцены |
+The user's words: do not overdo the details; the main thing is that destruction exists
+and looks real, above all **a glancing hit and the outer parts**.
+
+**We do:**
+1. A sideswipe: car against car, against a wall, against a guard rail, against a post; at
+   5-30 degrees, 30-100 km/h. It crumples and scratches in a strip along the side, the
+   car slides on and does not stick, does not stop dead, does not hop.
+2. Outer parts: bumper, wing, door, bonnet, boot lid, mirror, headlights, glass. They
+   crumple where they were hit, come away, dangle, tear off and lie on the road.
+3. So that nothing grates on the eye: nothing sticks through the bonnet, parts do not
+   pass through each other or through their own car, the skin has no holes and no ragged
+   triangles.
+
+**We do not do, until the user asks:** radiator leak, belts, overheating and other
+internal mechanics; fractions of a degree and of a millimetre that cannot be seen in the
+frame; rare techniques and scenes for the sake of a table. What is already written stays
+but is not developed, and its lines in `veh_mech` do not hold up a merge.
+
+**How to decide whether to do it:** is it visible from three metres at ordinary speed? If
+not, we do not do it. If a change fixes the invisible at the price of the visible, we do
+not take it. It does not crash, does not blow up, does not hang and fits in the time:
+that is always needed.
+
+A shorter round: one visible goal, frames before and after, a test for a gross error, a
+report of up to 25 lines.
+
+## Who owns what
+
+| Part | Files | Test | Scenes |
 | --- | --- | --- | --- |
-| **kit**: конструктор и места под модели | `src/vehicle/VehicleDef.*`, `src/game/VehicleShell.*` (новый), `src/game/CarSkin.*`, `src/phys/SkinBind.*` | `tests/vehicle_def.cpp`, `tests/veh_shell.cpp` | `tests/view/kit.inl` |
-| **lattice**: узлы и балки | `src/phys/VehicleLattice.*`, `src/phys/CarLattice.*` | `tests/veh_lattice.cpp`, `tests/phys_car.*` | `tests/view/lattice.inl` |
-| **parts**: что виснет, отрывается и бьётся | `src/phys/CarParts.*` (новый), `src/phys/CarHybrid.*`, `src/phys/CarSystem.h`, `SoftBody::cutOut/retire` | `tests/veh_parts.cpp`, `tests/phys_hybrid.cpp` | `tests/view/parts.inl` |
-| **contact**: машина о машину, столб, шина о стену | `src/phys/Soft.*`, `World.*`, `Collide.*`, `Static.*`, `Rigid.*`, `SoftContact.*` (новый) | `tests/veh_contact.cpp` | `tests/view/contact.inl` |
-| **running**: оси, подвеска, привод, отказы | `src/vehicle/Chassis.*`, `Drivetrain.*`, `Engine.*`, `src/phys/CarMech.*` (новый) | `tests/veh_running.cpp`, `vehicle_chassis`, `vehicle_powertrain` | `tests/view/running.inl` |
+| **kit**: construction set and model slots | `src/vehicle/VehicleDef.*`, `src/game/VehicleShell.*` (new), `src/game/CarSkin.*`, `src/phys/SkinBind.*` | `tests/vehicle_def.cpp`, `tests/veh_shell.cpp` | `tests/view/kit.inl` |
+| **lattice**: nodes and beams | `src/phys/VehicleLattice.*`, `src/phys/CarLattice.*` | `tests/veh_lattice.cpp`, `tests/phys_car.*` | `tests/view/lattice.inl` |
+| **parts**: what hangs, tears off and smashes | `src/phys/CarParts.*` (new), `src/phys/CarHybrid.*`, `src/phys/CarSystem.h`, `SoftBody::cutOut/retire` | `tests/veh_parts.cpp`, `tests/phys_hybrid.cpp` | `tests/view/parts.inl` |
+| **contact**: car against car, post, tyre against a wall | `src/phys/Soft.*`, `World.*`, `Collide.*`, `Static.*`, `Rigid.*`, `SoftContact.*` (new) | `tests/veh_contact.cpp` | `tests/view/contact.inl` |
+| **running**: axles, suspension, drive, failures | `src/vehicle/Chassis.*`, `Drivetrain.*`, `Engine.*`, `src/phys/CarMech.*` (new) | `tests/veh_running.cpp`, `vehicle_chassis`, `vehicle_powertrain` | `tests/view/running.inl` |
 
-В чужом файле можно сделать маленькую правку, без которой нельзя, и назвать её в
-отчёте. Больше нужно: написать в отчёте, что нужно от соседа.
+In someone else's file you may make a small change you cannot do without, and name it in
+the report. More is needed: write in the report what you need from the neighbour.
 
-## Правила
+## Rules
 
-* У каждого своё дерево и ветка. Работать только в нём, абсолютными путями.
-  Папку `C:\projects\person` вне своего дерева не трогать: там сейчас правит
-  другая программа. Не пушить, не сливать, `git stash` не использовать.
-* Чужие процессы не останавливать, по имени ничего не убивать.
-* `node tools\phys\ctest.js <тест> --wx` собирает и запускает один тест,
-  `node tools\phys\suite.js --jobs 4 --wx` весь набор (секунды),
-  `node tools\phys\shots.js <сцена>...` рисует сцены в `build_phys\shots\<сцена>.png`.
-  Исходники из `src/phys`, `src/vehicle`, `src/damage` тест подхватывает сам по
-  `#include`; другие для сцены называет строка `//@src src\game\X.cpp` в её `.inl`.
-* Сделано это: тест с числом и границей, границы взяты из жизни (краш-тесты,
-  нормы, паспорт машины), а не из того, что получилось. Не ослаблять чужие и
-  свои границы, чтобы позеленело. Не вышло: так и написать, с числом.
-* Каждую свою сцену посмотреть глазами (Read по png) и описать, что на ней
-  не так. Число зелёное, а картинка нелепая: значит, не сделано.
-* Числа Ф4/Ф5 легковой (`phys_car`, `phys_hybrid`) остаются в границах. После
-  любой правки решётки гонять `phys_car`.
-* Комментарии в коде на английском, в стиле соседних файлов: почему, а не что.
-  Без абстракций впрок и без настроек, которых никто не просил.
-* Коммиты в свою ветку, часто. Одна строка на английском, без тела и подписей:
+* Each has their own tree and branch. Work only in it, with absolute paths. Do not touch
+  the folder `C:\projects\person` outside your tree: another program is editing there
+  now. Do not push, do not merge, do not use `git stash`.
+* Do not stop others' processes, kill nothing by name.
+* `node tools\phys\ctest.js <test> --wx` builds and runs one test,
+  `node tools\phys\suite.js --jobs 4 --wx` the whole set (seconds),
+  `node tools\phys\shots.js <scene>...` draws scenes into `build_phys\shots\<scene>.png`.
+  The test picks up sources from `src/phys`, `src/vehicle`, `src/damage` by itself via
+  `#include`; others for a scene are named by a line `//@src src\game\X.cpp` in its
+  `.inl`.
+* Done means: a test with a number and a bound, bounds taken from real life (crash tests,
+  standards, the car's spec sheet), not from what came out. Do not loosen others' or your
+  own bounds to get green. It did not work out: write so, with the number.
+* Look at every one of your scenes with your own eyes (Read on the png) and describe what
+  is wrong in it. The number is green but the picture is absurd: then it is not done.
+* The Ph4/Ph5 numbers of the passenger car (`phys_car`, `phys_hybrid`) stay within
+  bounds. After any change to the lattice run `phys_car`.
+* Comments in code in English, in the style of neighbouring files: why, not what. No
+  abstractions for the future and no settings nobody asked for.
+* Commits to your own branch, often. One line in English, no body and no signatures:
   `vehicle: ladder frame lattice for trucks`.
-* `docs/vehicle/STATUS.md` не править, его ведёт ведущий по отчётам. Измерения и
-  отступления писать в отчёт.
+* Do not edit `docs/vehicle/STATUS.md`, the lead keeps it from the reports. Write
+  measurements and deviations in the report.
 
-## Отчёт в конце круга (до 60 строк)
+## Report at the end of a round (up to 60 lines)
 
-1. Что теперь работает, с числами «цель / получено».
-2. Что видно на кадрах, включая плохое. Пути к png.
-3. Что не вышло или сомнительно. Без смягчений.
-4. Изменения в общих интерфейсах и мелкие правки в чужих файлах.
-5. Три самых слабых места своей части: с чего начинать следующий круг.
-6. Хеш последнего коммита и итог `suite.js`.
+1. What works now, with "goal / got" numbers.
+2. What is visible in the frames, including the bad. Paths to the png files.
+3. What did not work out or is doubtful. Without softening.
+4. Changes to shared interfaces and small edits in others' files.
+5. The three weakest places of your part: where to start the next round.
+6. Hash of the last commit and the `suite.js` result.
 
-## Круг 1
+## Round 1
 
-**kit.** Каталог: добавить пикап и внедорожник (рама), бортовой или самосвал на
-трёх осях, тягач 6×4, полуприцеп на трёх осях, автобус. Числа настоящих классов
-машин: масса, база, колея, нагрузки на оси. Проверки описания: масса частей и их
-центр против заявленных, нагрузки на оси против статики, часть касается родителя,
-части не висят в воздухе и не торчат за габарит. Текстовый формат описания:
-записать и прочитать текст в текст, чтобы машину можно было сделать без кода.
-`VehicleShell`: каждой части простая панель по её коробке (капот похож на капот,
-дверь с проёмом, кабина не сплошной кирпич), привязана к узлам своей группы
-решётки (`lat.groupOfPart`), и вызов «положить модель в место»: сетка и
-материал вместо панели, гнутся и отлетают так же. Без решётки (`groupOfPart`
-пуст) рисуется жёстко. Сцены: вся линейка в ряд и машина, разобранная на части.
+**kit.** Catalogue: add a pickup and an off-roader (frame), a flatbed or dump truck on
+three axles, a 6×4 tractor, a three-axle semi-trailer, a bus. Numbers of real vehicle
+classes: mass, wheelbase, track, axle loads. Description checks: the mass of the parts
+and their centre against the declared ones, axle loads against statics, a part touches
+its parent, parts do not hang in the air and do not stick out beyond the dimensions. A
+text format for the description: write and read text to text, so that a vehicle can be
+made without code. `VehicleShell`: every part gets a simple panel by its box (a bonnet
+looks like a bonnet, a door with an opening, a cab is not a solid brick), bound to the
+nodes of its lattice group (`lat.groupOfPart`), and a "put a model in the slot" call: a
+mesh and material instead of the panel, they bend and fly off the same way. Without a
+lattice (`groupOfPart` is empty) it is drawn rigid. Scenes: the whole line-up in a row
+and a vehicle taken apart into parts.
 
-**lattice.** `buildVehicleLattice` для рамной техники: лонжероны и поперечины,
-кабина на подушках, мотор, кузов на болтах, двери, бампер, балка сзади, любое
-число осей, `groupOfPart` у всех, у кого свои узлы. Те же законы, что в
-`CarLattice` (масса, центр, инерция, доля масс по балке, раскосы из плоскости,
-покой 1 с, километр от нуля). Грузовик в стену 30/50/80 км/ч: рама почти прямая,
-кабина мнётся, мотор уходит под неё, кузов сдвигается на болтах; границы найти в
-литературе по фронтальным ударам грузовиков. Легковая: после `corner50` нос
-задирается вверх, как башмак. Найти причину и убрать. Прогнать все семь легковых,
-а не только хэтчбек, лоб 30/60/100, и удар сзади 50 км/ч.
+**lattice.** `buildVehicleLattice` for framed vehicles: longitudinals and cross members,
+cab on cushions, engine, body on bolts, doors, bumper, rear beam, any number of axles,
+`groupOfPart` for everyone that has its own nodes. The same laws as in `CarLattice`
+(mass, centre, inertia, mass share per beam, braces out of plane, rest for 1 s, a
+kilometre from the origin). A truck into a wall at 30/50/80 km/h: the frame almost
+straight, the cab crumples, the engine goes under it, the body shifts on the bolts; find
+the bounds in the literature on truck frontal impacts. Passenger car: after `corner50`
+the nose curls up like a shoe. Find the cause and remove it. Run all seven passenger
+cars, not just the hatchback, head on 30/60/100, and a rear impact at 50 km/h.
 
-**parts.** `CarParts` по `VehicleDef`: часть на месте, висит (порван замок), нет
-её (порваны крепления). Висящая дверь и капот качаются на петле от движения
-машины, при спящей решётке тоже. Оторванная часть это своё тело, колесо
-отлетает и катится, машина с оторванным колесом засыпает. Стёкла: триплекс
-трескается, закалённое сыплется; фары бьются; пороги есть в STATUS Ф6. События в
-`CarHybrid::events`. `repair()` возвращает как с завода, `save/load` хранит
-состояние. `CarHybrid` на любое число колёс. Сцена: бок в столб на 50 км/ч.
+**parts.** `CarParts` by `VehicleDef`: a part is in place, hangs (the latch is broken),
+is gone (the mounts are broken). A hanging door and bonnet swing on the hinge from the
+car's motion, also with a sleeping lattice. A torn off part is its own body, a wheel flies
+off and rolls, a car with a torn off wheel falls asleep. Glass: laminated cracks, tempered
+shatters; headlights smash; the thresholds are in STATUS Ph6. Events in
+`CarHybrid::events`. `repair()` returns it as from the factory, `save/load` keeps the
+state. `CarHybrid` for any number of wheels. Scene: side into a post at 50 km/h.
 
-**contact.** Узел против треугольника между мягкими телами: машина в машину лоб в
-лоб, в бок, в хвост, со смещением 40%; импульс сходится до 3%, энергия не
-рождается, тела не проходят друг сквозь друга, грузовик 4.7 т против легковой
-1.35 т дают разные замедления по массам. Столб: нос обнимает его, 40–80 см на
-60 км/ч. Шина шасси как цилиндр против стены и бордюра. Мягкое тело против
-твёрдого (ящик, отлетевшее колесо). Цена шага: две бьющиеся машины до 1.5 мс.
+**contact.** Node against triangle between soft bodies: car into car head on, side, rear,
+with 40% offset; momentum balances within 3%, energy is not created, bodies do not pass
+through each other, a 4.7 t truck against a 1.35 t passenger car gives different
+decelerations by mass. Post: the nose wraps around it, 40–80 cm at 60 km/h. The chassis
+tyre as a cylinder against a wall and a kerb. Soft body against rigid (crate, a flown off
+wheel). Step cost: two crashing cars up to 1.5 ms.
 
-**running.** `Vehicle::init(const VehicleDef&)` на любое число осей до шести:
-сдвоенные шины, тележка, рулевые и ведущие оси, тормоза по осям, рессоры и
-пневмоподвеска, нагрузки по осям сходятся со статикой. `wheelCount()` настоящий,
-все массивы на `kMaxWheels`. Легковые числа `vehicle_chassis` не сдвинулись ни на
-процент. Силовой агрегат грузовика: дизель, 8–12 передач, тяговый баланс;
-разгон, тормозной путь с 60 км/ч, радиус разворота, крен и порог опрокидывания
-против паспортных. `CarMech` (отказы) начать во втором круге, но сказать, какие
-данные для него нужны от решётки.
+**running.** `Vehicle::init(const VehicleDef&)` for any number of axles up to six: twin
+tyres, bogie, steered and driven axles, brakes per axle, leaf springs and air suspension,
+axle loads agree with statics. `wheelCount()` is real, all arrays are on `kMaxWheels`.
+The passenger numbers of `vehicle_chassis` have not moved by a single percent. The truck
+powertrain: diesel, 8–12 gears, traction balance; acceleration, braking distance from
+60 km/h, turning radius, roll and rollover threshold against spec sheet values. Start
+`CarMech` (failures) in the second round, but say what data it needs from the lattice.
 
-## Круг 2
+## Round 2
 
-**running.** `CarMech` как `CarSystem`: что перестаёт работать, когда смято. Радиатор
-течёт и мотор греется до клина; картер, бак, аккумулятор, генератор, коробка,
-вал, рулевая тяга, тормозные трубки по колёсам, у грузовика ресиверы и воздух
-(без воздуха стояночный тормоз зажат). Пороги считать от того, что есть у
-решётки: насколько смята коробка части, порваны ли крепления, расстояние между
-частями. Никаких «полосок здоровья». 30 км/ч в стену: машина едет дальше; 60:
-радиатор и мотор кончились; хвост 50: передний агрегат цел. События один раз
-каждое, `repair`, `save/load`. Кроме того: усиление на прицепе считать по
-определению из норм (боковое ускорение центров масс звеньев, манёвр ISO 14791),
-вернуть проверку туда и объяснить 1.39; ручник держит машину на 18% (покой шины,
-а не ползучесть), паспортные числа легковых при этом не сдвинуть больше 1%;
-32–64 км/ч с границей, а не печатью.
+**running.** `CarMech` as a `CarSystem`: what stops working when crumpled. The radiator
+leaks and the engine heats up until it seizes; sump, tank, battery, alternator, gearbox,
+shaft, tie rod, brake lines per wheel, on a truck the air tanks and air (without air the
+parking brake is clamped). Derive thresholds from what the lattice has: how crumpled the
+part's box is, whether the mounts are broken, the distance between parts. No "health
+bars". 30 km/h into a wall: the car drives on; 60: radiator and engine are done for;
+rear impact 50: the front unit is intact. Events once each, `repair`, `save/load`.
+Besides: compute trailer amplification by the definition from the standards (lateral
+acceleration of the centres of mass of the units, ISO 14791 manoeuvre), return the check
+there and explain 1.39; the handbrake holds the car on 18% (tyre at rest, not creep),
+while not shifting the passenger cars' spec sheet numbers by more than 1%; 32–64 km/h
+with a bound, not a printout.
 
-**lattice.** (1) Узлы каждой части, которая может отлететь: крышка багажника, задние
-двери фургона, зеркала, крылья, бамперы и радиатор (не меньше четырёх узлов не в
-одной плоскости), у грузовиков зеркала, фары, решётка, боковая защита, шкворень.
-(2) Аварии остальной рамной техники, а не одного пустого фургона: гружёный
-грузовик, автобус и тягач лбом, самосвал, внедорожник и пикап лбом и в столб
-боком, легковая под задний брус грузовика. Границы с источником или с пометкой
-«оценка». (3) Мотор под капотом: упор капота о мотор, панели не входят в колёса.
-(4) Боковой столб 60 км/ч: ближняя сторона вминается на 30–50 см, а отскок не
-17–20 км/ч; найти, где энергия возвращается. (5) Цена: проснувшаяся машина
-уложилась в 0.5 мс с запасом, а не на грани.
+**lattice.** (1) Nodes for every part that can fly off: boot lid, van rear doors,
+mirrors, wings, bumpers and radiator (no fewer than four nodes not in one plane), on
+trucks mirrors, headlights, grille, side guard, kingpin. (2) Crashes of the other framed
+vehicles, not just one empty van: loaded truck, bus and tractor head on, dump truck,
+off-roader and pickup head on and side into a post, passenger car under a truck's rear
+bar. Bounds with a source or marked "estimate". (3) Engine under the bonnet: the bonnet
+stops against the engine, panels do not go into the wheels. (4) Side post at 60 km/h: the
+near side is pushed in by 30–50 cm, and the rebound is not 17–20 km/h; find where the
+energy comes back. (5) Cost: an awake car fits 0.5 ms with a margin, not on the edge.
 
-**contact.** (0) Свести с новой решёткой (`SoftFold`, веса из описаний) и сдать
-зелёным: это первая веха, до остального. (1) Настоящая рамная техника: грузовик
-против легковой лоб в лоб и в бок, легковая под задний брус, автобус в хвост;
-импульс до 3%, никто не проходит насквозь. (2) Самоконтакт: мотор и капот, капот и
-бампер, отлетевшая деталь и своя машина, детали между собой. (3) Цена двух
-бьющихся машин до 1.5 мс вместе с самоконтактом. (4) Невыполненные цели печатать
-как FAIL, а не MISS: отскок от хвоста и от столба, ширина вмятины вокруг столба
-(решётка носа за агентом lattice). (5) Колесо о бордюр 25 см на 60 км/ч взлетает со
-скоростью 53 м/с: найти и убрать. Машина, которая не засыпает из-за дрожащего
-капота: найти причину.
+**contact.** (0) Reconcile with the new lattice (`SoftFold`, weights from the
+descriptions) and hand it over green: this is the first milestone, before everything
+else. (1) Real framed vehicles: truck against passenger car head on and side, passenger
+car under the rear bar, bus into the rear; momentum within 3%, no one passes through.
+(2) Self-contact: engine and bonnet, bonnet and bumper, a flown off part and its own car,
+parts among themselves. (3) Cost of two crashing cars up to 1.5 ms including
+self-contact. (4) Print unmet goals as FAIL, not MISS: rebound from the rear and from a
+post, dent width around a post (the nose lattice is on the lattice agent). (5) A wheel
+against a 25 cm kerb at 60 km/h takes off at 53 m/s: find and remove. A car that does not
+fall asleep because of a jittering bonnet: find the cause.
 
-**kit.** Место под модель и текстуру до конца, чтобы дальше работал художник, а не
-программист. (1) Договор места: у двери рамка окна внутри размера, у каждого
-места точка привязки, оси, габарит и что должно быть закрыто; выгрузка заготовки
-места файлом (glTF с коробкой и осями) и загрузка готовой модели из папки
-`assets/vehicles/<машина>/<место>` вместо панели. (2) Развёртка у панелей в метрах,
-материал и текстуры на место из файла: краска, стекло, резина, металл; без
-файла остаётся нынешний цвет. Проверка: положить настоящую текстуру и настоящую
-модель хотя бы в пять мест разных машин. (3) `CarParts` в `VehicleShell`: в кадре
-видно, как деталь отваливается, стекло трескается и высыпается, фара гаснет.
-(4) Рулонная дверь по направляющим, двери фургона вровень, тёмные чёрточки под
-обвязкой кузова: найти причину. (5) Автобус и самосвал до цифр своего класса
-(радиус разворота, порог опрокидывания); веса и нагрузки на оси с источником или
-с честной пометкой «по памяти». Семейство легковых: хэтч, хот-хэтч и ралли
-различаются силуэтом хотя бы настолько, насколько различаются описания.
+**kit.** A slot for a model and texture all the way, so that from then on an artist works
+and not a programmer. (1) Slot contract: for a door the window frame inside the size,
+every slot has an anchor point, axes, dimensions and what must be covered; export of a
+slot blank as a file (glTF with a box and axes) and loading a finished model from the
+folder `assets/vehicles/<vehicle>/<slot>` instead of the panel. (2) Unwrap for panels in
+metres, material and textures for a slot from a file: paint, glass, rubber, metal;
+without a file the current colour stays. Check: put a real texture and a real model into
+at least five slots of different vehicles. (3) `CarParts` in `VehicleShell`: the frame
+shows a part falling off, glass cracking and shattering out, a headlight going out.
+(4) A roll-up door on guides, van doors flush, dark dashes under the body frame: find the
+cause. (5) Bus and dump truck up to the figures of their class (turning radius, rollover
+threshold); weights and axle loads with a source or honestly marked "from memory". The
+passenger car family: hatch, hot hatch and rally differ in silhouette at least as much as
+their descriptions differ.
 
-**parts** (после слияния решётки и контакта). Настоящий грузовик: кабина, двери,
-кузов на болтах, задний борт. Двери при сильном смятии: масса из описания,
-замок 9–11 кН, заклинило или открылась, и почему. Все семь машин без каждого из
-колёс засыпают: сейчас Muscle без колеса на 40 км/ч не спит и через 10 с.
+**parts** (after the lattice and contact are merged). A real truck: cab, doors, body on
+bolts, tailgate. Doors under heavy crumpling: mass from the description, latch 9–11 kN,
+jammed or opened, and why. All seven cars fall asleep without any of their wheels: at
+present Muscle without a wheel at 40 km/h is not asleep even after 10 s.
 
-## Соседи
+## Neighbours
 
-Активное тело человека (Ф8) и пешехода в Ф9 делают другие сессии в основной
-папке `C:\projects\person`; их план и владение файлами в `docs/body/PLAN.md` там
-же. Машинную часть они не трогают. При слиянии в `main`:
+The active body of a person (Ph8) and the pedestrian in Ph9 are done by other sessions in
+the main folder `C:\projects\person`; their plan and file ownership are in
+`docs/body/PLAN.md` there. They do not touch the vehicle part. At merge into `main`:
 
-* `src/phys/Rigid.*` могла поправить и сессия body-core: сверить с
+* `src/phys/Rigid.*` may also have been changed by the body-core session: check against
   `docs/body/core.md`;
-* удар машиной по телу у них пока по коробкам (бампер, капот, лобовое); стык для
-  нашей мнущейся обшивки описан в `docs/body/hits.md`.
+* their car hit on a body is still by boxes (bumper, bonnet, windscreen); the joint for
+  our crumpling skin is described in `docs/body/hits.md`.

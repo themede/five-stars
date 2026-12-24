@@ -91,6 +91,9 @@ struct RigidBody {
     // PhysMaterial.h. 0: the three numbers above are the surface. Anything
     // else: the table's are, and these are not looked at.
     uint8_t material = 0;
+    // How much of the table's bounce it keeps. That is a ball's; a box of the
+    // same stuff lands on one corner after another and rattles it away.
+    float bounce = 1.0f;
     int16_t piece = -1;                     // of a body that is one simple shape: see RigidShape::piece
     // ---- several pieces, or a hull (shape == Compound) ----
     std::shared_ptr<const RigidShapes> shapes;
@@ -106,8 +109,10 @@ struct RigidBody {
     bool  awake = true;
     bool  kinematic = false;                // moved by the game, infinite mass: by v and w, or put at x with v set to match (without v it pushes nothing)
     bool  alive = true;
+    bool  ropePiece = false;                // Rope.h made it, chained or cut loose
     bool  whirls = false;                   // turning fast enough to be carried by its angular momentum this sub step
     float still = 0.0f;
+    Vec3  owed;                             // m travelled that x is too coarse to show yet
     Vec3  force, torque;                    // outside loads for this outer step
     Vec3  hitJ;                             // impulse taken from contacts last outer step
     float hitPeak = 0.0f;                   // largest single contact impulse last outer step
@@ -135,7 +140,7 @@ float rigidVolume(const RigidBody& b);
 // The convex shapes a body is made of, one at a time, about the point
 // `origin` (world): what queries and drawing go through.
 int  rigidShapeCount(const RigidBody& b);
-void rigidShapeAt(const RigidBody& b, int i, const Vec3& origin, ConvexShape& out);
+void rigidShapeAt(const RigidBody& b, int i, const Vec3& origin, ConvexShape& out, const Vec3& more = Vec3());    // more: added to where it is, for what x is too coarse to hold (owed)
 uint8_t rigidShapeMaterial(const RigidBody& b, int i);
 int  rigidShapePiece(const RigidBody& b, int i);
 // The farthest point from the centre of mass, and half the smallest width.
@@ -257,6 +262,7 @@ struct JointPose {
     Quat R;                                 // the child's frame in the parent's
     float sy = 0.0f, sz = 0.0f;             // swing, radians, about the parent's Y and Z
     float twist = 0.0f;                     // radians, about X
+    Vec3 motorOff, motorK;                  // the motor: how far off (rad), and what 1 N m s turns about X, Y, Z
     Vec3 k0, k1, k2;                        // the point's inverse mass matrix (rows)
     bool  kOk = false;
     bool  hasAxis = false;                  // AxisPose is filled in
@@ -341,8 +347,8 @@ struct RigidContact {
 // A contact's separation as its bodies stand now, negative when they overlap.
 // The one way to ask: the solver and the ropes must see the same gap.
 inline float gapNow(const RigidBody& a, const RigidBody* b, const RigidContact& c) {
-    float s = c.gap0 + dot(c.n, (a.x - a.foundX) + rotate(a.q, c.ga));
-    if (b) s -= dot(c.n, (b->x - b->foundX) + rotate(b->q, c.gb));
+    float s = c.gap0 + dot(c.n, (a.x - a.foundX) + a.owed + rotate(a.q, c.ga));
+    if (b) s -= dot(c.n, (b->x - b->foundX) + b->owed + rotate(b->q, c.gb));
     return s;
 }
 
@@ -487,7 +493,7 @@ private:
     // A piece of a rope goes where the rope lets it, not on by itself: what is
     // done for a thin thing in flight (swept contacts, a blow over at once,
     // looking again half way) lets go of it on the edge it lies on.
-    bool onRope(int body) const { return body < (int)m_chainAt.size() && m_chainAt[(size_t)body] >= 0; }
+    bool onRope(int body) const { return m_bodies[(size_t)body].ropePiece; }
     void addContact(int a, int b, int shape, const Touch& t, bool hit, std::vector<RigidContact>& out);
     void warmFrom(int body, int other, const Vec3& at, RigidContact& c);
     void solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);

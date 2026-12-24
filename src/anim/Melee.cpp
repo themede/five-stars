@@ -351,7 +351,9 @@ void Melee::update(float dt, const CharacterState& cs, Pose& pose) {
         const float speed = length(vel);
         // Only a fist that is out and moving is a hit. Close to the chest it is
         // a shove at best, and on the way back it is nothing at all.
-        if (a.ext < 0.45f || speed < 1.8f) continue;
+        // Asked this way round so that a fist which is not a number is no hit
+        // either: every comparison with a NaN is false.
+        if (!(a.ext >= 0.45f && speed >= 1.8f && speed < 1.0e3f)) continue;
         if (m_strike.live && speed <= m_strike.speed) continue;
 
         m_strike.live = true;

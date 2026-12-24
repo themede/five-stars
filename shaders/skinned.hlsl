@@ -23,6 +23,7 @@ struct VSOut
     float4 mat   : TEXCOORD3;
     float2 uv    : TEXCOORD4;
     float4 tan   : TEXCOORD5;
+    float3 rest  : TEXCOORD6;
 };
 
 // Iris photograph. Bound only when assets/character/eye/iris.png loaded.
@@ -43,6 +44,7 @@ VSOut VSMain(VSIn i)
     float3 bindPos = i.pos;
     float3 bindNrm = i.nrm;
     applyFaceMotion(bindPos, bindNrm, i.mat.w);
+    applyHairMotion(bindPos, i.mat.w, i.col);
     float3 bindTan = i.tan.xyz;
     applyFingerCurl(bindPos, bindNrm, bindTan, i.mat.w);
     float3 p, n;
@@ -57,6 +59,7 @@ VSOut VSMain(VSIn i)
     m += gBones[i.bones.w] * i.weight.w;
     float3 t = normalize(mul(float4(bindTan, 0.0), m).xyz);
 
+    o.rest = i.pos;
     o.wpos = p;
     o.nrm  = n;
     o.col  = i.col;
@@ -88,6 +91,27 @@ VSOut VSMain(VSIn i)
 // A model that brought its own unwrap and its own painted set (the soldier).
 // Not skin, not hair, not any detail slice: everything comes out of the maps.
 #define SLICE_UNIQUE 100
+// The same, for the forge's people: the maps give the colour and the relief,
+// and the vertex says it is skin (scatters, oil, blood in the shade) or an eye
+// (a wet cornea). Without it a forge face lit as painted plastic.
+#define SLICE_UNIQUE_SKIN 101
+#define SLICE_UNIQUE_EYE  103
+// Cloth on the same maps: GGX alone makes wool and denim read as matte
+// plastic. Fibres standing off the surface scatter light back at grazing
+// angles - the soft bright edge every garment has - which is a sheen lobe.
+#define SLICE_UNIQUE_CLOTH 102
+
+// Charlie sheen (Estevez and Kulla 2017) with Neubelt's visibility: the
+// distribution of fibres standing up off a cloth, brightest where the half
+// vector lies in the surface, i.e. at grazing light or grazing view.
+float sheenLobe(float NoH, float NoL, float NoV, float alpha)
+{
+    float inv = 1.0 / max(alpha, 0.07);
+    float sin2 = saturate(1.0 - NoH * NoH);
+    float D = (2.0 + inv) * pow(sin2, inv * 0.5) / 6.2831853;
+    float vis = 1.0 / max(4.0 * (NoL + NoV - NoL * NoV), 1e-3);
+    return D * vis;
+}
 
 // Fibre direction of a lofted strand. The stored tangent runs AROUND the
 // tube; the bitangent runs along it, which is the hair.
@@ -110,6 +134,52 @@ float kajiya(float3 T, float3 L, float3 V, float power, float3 shift)
     return pow(saturate(TdL * TdV + sinL * sinV), power);
 }
 
+// Follow the island orientation chosen by the atlas packer. Invert the
+// local screen-space Jacobian so eye rotations remain in head coordinates.
+float2 irisOffset(float2 p, float2 uv, float2 d) {
+    float2 x=ddx(p), y=ddy(p);
+    float det=x.x*y.y-x.y*y.x;
+    if (abs(det) < .000001) return 0;
+    return clamp((ddx(uv)*(d.x*y.y-d.y*y.x) + ddy(uv)*(d.y*x.x-d.x*x.y))/det,-.02,.02);
+}
+void expression(float3 p, float2 uv, bool female, inout float3 base, inout float rough) {
+    if (p.z<52 || abs(p.x)>53 || p.y>17 || p.y< -89) return;
+    float t = gCamPos.w;
+    float x = abs(p.x);
+    float2 e = float2(x-(female ? 32.2 : 31.7),p.y);
+    if (abs(e.y)<12 && abs(e.x)<18) {
+        // Brief fixation, smooth saccade and a slower vertical adjustment.
+        float u = .69*t+.067*sin(t*3.3);
+        float stepN = floor(u);
+        float2 prev = sin(float2(2.1,3.6)*stepN);
+        float2 next = sin(float2(2.1,3.6)*(stepN+1));
+        float2 gaze = lerp(prev,next,smoothstep(.87,.954,frac(u)))*float2(2.36,.84) - float2(0,female ? .45 : .90);
+        float curve = saturate(1-e.x*e.x/205);
+        float hi = (female ? 6.1:4.6)*curve-.82;
+        float lo = -(female ? 4.7:4.1)*curve-.54;
+        float blink = blinkWeight(t);
+        float lid = lerp(hi,lo-1.6,blink);
+        float sclera = smoothstep(lo-.5,lo+.43,e.y)*(1-smoothstep(hi-.5,hi+.45,e.y))*smoothstep(0,.24,curve);
+        float2 offset = irisOffset(p.xy,uv,-gaze);
+        float2 skinUV = uv + irisOffset(p.xy,uv,float2(0,8.8-e.y));
+        float3 shifted = gSurfAlbedo.SampleLevel(gDetailSamp,uv+offset,0).rgb;
+        base=lerp(base,shifted,sclera*(1-smoothstep(11,14,abs(e.x))));
+        float closed = smoothstep(lid-.6,lid+.35,e.y)*(1-smoothstep(hi+1,hi+3,e.y))*
+                       smoothstep(0,.23,curve)*smoothstep(0,.32,blink);
+        float lash = exp(-2.2*(e.y-lid)*(e.y-lid));
+        float3 cover = gSurfAlbedo.SampleLevel(gDetailSamp,skinUV,1).rgb*(.85-.6*lash);
+        base=lerp(base,cover,closed);
+        rough=lerp(rough,.21,sclera*(1-closed));
+        rough=lerp(rough,.55,closed);
+    }
+    float open = jawAmount(t);
+    float seam = p.y + 62.0 - .9*smoothstep(9,26,x);
+    float arch = saturate(1-x*x/543);
+    float gap = (1-smoothstep(.10,1.27,abs(seam)-1.08*arch*open)) * arch * smoothstep(.08,.43,open);
+    float tooth = smoothstep(.18,.85,seam)*smoothstep(.45,.76,open)*(1-smoothstep(11,19,x));
+    base=lerp(base,lerp(float3(.047,.008,.009),float3(.49,.39,.31),tooth),gap);
+}
+
 float4 PSMain(VSOut i) : SV_Target
 {
     float3 N = normalize(i.nrm);
@@ -125,7 +195,10 @@ float4 PSMain(VSOut i) : SV_Target
     if (raw == SLICE_LOWERLIP || raw == SLICE_LIDUP || raw == SLICE_LIDLO ||
         raw == SLICE_GUM || raw == SLICE_LOWERGUM) slice = 0;
     if (raw == SLICE_LASHUP || raw == SLICE_LASHLO) slice = SLICE_HAIR;
-    bool eye = (raw == SLICE_SCLERA || raw == SLICE_IRIS);
+    bool eye = (raw == SLICE_SCLERA || raw == SLICE_IRIS || raw == SLICE_UNIQUE_EYE);
+    bool portrait = raw==104 || raw==105;
+    float3 headPoint = portraitLocal(i.rest,raw);
+    bool unique = (portrait || raw==106 || raw == SLICE_UNIQUE || raw == SLICE_UNIQUE_SKIN || raw == SLICE_UNIQUE_EYE || raw == SLICE_UNIQUE_CLOTH);
     bool nail = (raw == SLICE_NAIL || (raw >= 50 && raw <= 54));
     if (raw >= 40 && raw <= 44) slice = 0;
     if (raw == 32 || raw == 33) slice = 1;
@@ -138,13 +211,22 @@ float4 PSMain(VSOut i) : SV_Target
     // photographed weave with invented weave laid over it.
     // Pores on an iris turn it into skin. Eyes stay smooth; everything else
     // takes the detail map it was authored with.
-    if (raw == SLICE_UNIQUE)
+    if (unique)
     {
         if (gSurface.z > 0.5)
         {
             N = applyUniqueSurface(N, i.tan.xyz, i.tan.w, i.uv,
                                    baseColor, roughness, metallic, ao);
-            baseColor *= gTint.rgb;      // the map just replaced it
+            if (raw==SLICE_UNIQUE_CLOTH && any(gTint.rgb!=float3(1,1,1))) {
+                // Tint a dyed fabric by its luminance without losing the yarn.
+                float yarn=dot(baseColor,float3(.26,.58,.16));
+                float3 jacket=gTint.rgb*clamp(3.7*yarn+.062,.04,1.35);
+                float3 jeans=baseColor*lerp(float3(.77,.82,.95),gTint.rgb,.28);
+                baseColor=lerp(jeans,jacket,smoothstep(.965,1.05,i.rest.y));
+            } else {
+                baseColor *= (portrait && roughness>.69) ? pow(max(gTint.rgb,.1),3) : gTint.rgb;
+            }
+            if (portrait) expression(headPoint,i.uv,raw==105,baseColor,roughness);
         }
     }
     else if (!eye && !nail)
@@ -170,8 +252,10 @@ float4 PSMain(VSOut i) : SV_Target
 
     // Only skin scatters. Eyes are wet glass over a pigment, hair is a fibre,
     // cloth is cloth. The slice the vertex carries already says which.
-    bool skin = (raw == 0 || raw == SLICE_LOWERLIP || raw == SLICE_LIDUP || raw == SLICE_LIDLO ||
-                 raw == SLICE_GUM || raw == SLICE_LOWERGUM || (raw >= 40 && raw <= 44));
+    bool scalp = portrait && roughness > .69;
+    bool skin = ((portrait && !scalp) || raw == 0 || raw == SLICE_LOWERLIP || raw == SLICE_LIDUP || raw == SLICE_LIDLO ||
+                 raw == SLICE_GUM || raw == SLICE_LOWERGUM || (raw >= 40 && raw <= 44) ||
+                 raw == SLICE_UNIQUE_SKIN);
     bool hair = (raw == SLICE_HAIR || raw == SLICE_HAIRCARD || raw == SLICE_LASHUP || raw == SLICE_LASHLO);
     float sss = skin ? 1.0 : 0.0;
 
@@ -212,6 +296,7 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor = pigment;
     }
 
+    if (scalp) shadeRough = .94;
     float3 c = shadeSurface(N, i.wpos, baseColor, shadeRough, metallic, ao, i.clip.xy, sss);
 
     float3 V = normalize(gCamPos.xyz - i.wpos);
@@ -224,21 +309,21 @@ float4 PSMain(VSOut i) : SV_Target
     {
         // Blood in the shadow. The scatter table softens the terminator;
         // this tints what is left so a cheek in shade goes red, not grey.
-        float blood = saturate(-NoL);
+        float blood = saturate(-NoL) * (portrait ? .41 : 1.0);
         c *= lerp(float3(1.0, 1.0, 1.0), float3(1.18, 0.82, 0.72), blood * 0.40);
 
         // Oil layer. Skin is a rough body under a thin smoother coat; one
         // roughness cannot be both, which is why a face goes waxy or chalk.
         float3 H = normalize(V + L);
         float oil = pow(saturate(dot(N, H)), 72.0) * saturate(NoL) * sh;
-        c += gLightColor.rgb * oil * 0.11;
+        c += gLightColor.rgb * oil * (portrait ? .054 : .11);
 
         // Fill from the sky, on the side the sun does not reach, and a rim
         // of the same sky so the silhouette is not a flat cutout.
         float fill = saturate(-NoL * 0.45 + 0.18);
         c += gSky.rgb * baseColor * fill * 0.22;
         float rim = pow(1.0 - NoV, 2.6) * saturate(0.35 + NoL);
-        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.20) * rim * 0.40;
+        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * 0.40;
 
         // Thin skin in backlight: ears, nose wings, lips. Curvature is the
         // same estimate the Penner table uses, so a cheek (broad) stays
@@ -246,7 +331,26 @@ float4 PSMain(VSOut i) : SV_Target
         float curv = length(fwidth(N)) / max(length(fwidth(i.wpos)), 1e-5);
         float thin = saturate((curv - 8.0) / 14.0);
         float back = saturate(-NoL);
-        c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * 0.55;
+        c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * (portrait ? .055 : .17);
+        if (portrait) {
+            c += baseColor*gSky.rgb*.40*saturate(.55+.45*NoV);
+            c += sqrt(max(baseColor,0)) * gSky.rgb*.064*(1-saturate(NoL));
+        }
+    }
+    else if (raw == SLICE_UNIQUE_CLOTH)
+    {
+        // The fill every forge garment gets (below), then the fibres' sheen:
+        // from the sun where it is not shadowed, from the sky at grazing view.
+        // Its colour is the cloth's own, lifted - a dyed fibre scatters its dye.
+        float up = saturate(N.y * 0.5 + 0.5);
+        float fill = saturate(0.42 - NoL * 0.45) * lerp(0.35, 1.0, up) * ao;
+        c += gSky.rgb * baseColor * fill * 0.55;
+        float3 H = normalize(V + L);
+        float3 tint = lerp(baseColor, sqrt(max(baseColor, 0.0)), 0.55);
+        float sheen = sheenLobe(saturate(dot(N, H)), saturate(NoL), max(NoV, 0.05), 0.42);
+        c += tint * gLightColor.rgb * sheen * saturate(NoL) * sh * 0.85;
+        float graze = pow(1.0 - NoV, 3.0);
+        c += tint * gSky.rgb * graze * ao * 0.55;
     }
     else if (raw == SLICE_UNIQUE)
     {
@@ -297,6 +401,24 @@ float4 PSMain(VSOut i) : SV_Target
         c += gSky.rgb * F * 0.45;
     }
 
+    if (portrait && headPoint.z>53) {
+        float2 eyeUV = float2(abs(headPoint.x)-(raw==105 ? 32.2:31.7),headPoint.y);
+        float facing = smoothstep(.16,.73,NoV);
+        float light = saturate(dot(gSky.rgb,float3(.26,.58,.16))*2.7+.09);
+        float radius = max(0,1-eyeUV.x*eyeUV.x/192.0);
+        float opening = smoothstep(.15,.8,radius)*(1-smoothstep(3.35,5.5,abs(eyeUV.y)/max(.14,radius)));
+        float wet = (1-blinkWeight(gCamPos.w))*opening*facing;
+        // The corneal reflection moves with view and light, independently
+        // of the iris. Attenuate in darkness and behind the upper lid.
+        float side = headPoint.x<0 ? -1 : 1;
+        float2 localView=float2(dot(V,gBones[6][0].xyz),dot(V,gBones[6][1].xyz));
+        float2 catchUV = float2(eyeUV.x*side,eyeUV.y) - localView*4.0 - float2(1.10,.72);
+        float glint = exp(-dot(catchUV,catchUV)*2.18);
+        float sky = exp(-dot(catchUV*float2(.28,1.13),catchUV*float2(.28,1.13)));
+        c += wet*light*(float3(.045,.072,.093)*sky + .55*glint + baseColor*.35);
+        float lip = 1-smoothstep(6,12,abs(headPoint.y+62));
+        c += float3(.014,.008,.007)*lip*(1-smoothstep(16,26,abs(headPoint.x)))*light;
+    }
     c = applyFog(c, i.wpos);
     return float4(c, 1.0);
 }

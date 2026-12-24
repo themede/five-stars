@@ -30,7 +30,7 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
     File in;
     const std::string path = dir + "\\" + look.mesh;
     if (fopen_s(&in.f, path.c_str(), "rb") != 0 || !in.f) {
-        error = "soldier: " + path + " is missing";
+        error = "character: " + path + " is missing";
         return false;
     }
     uint32_t head[4] = {};
@@ -38,33 +38,49 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
     // struct has to say so rather than skin noise.
     if (!in.read(head, 4) || head[0] != kMagic || head[1] != kVersion ||
         head[2] != (uint32_t)sizeof(SkinVertex) || head[3] != (uint32_t)kLods) {
-        error = "soldier: " + path + " was written for another build (rebuild it: forge/build.bat soldier, then forge_soldier -hi -export)";
+        error = "character: " + path + " was written for another build (rebuild it: forge/build.bat citizen, then forge/cli/residents.ps1)";
         return false;
     }
 
+    std::vector<SkinVertex> depthVertices;
+    std::vector<uint32_t> depthIndices;
     for (int l = 0; l < kLods; ++l) {
         for (int part = 0; part < look.parts; ++part) {
             uint32_t n[2] = {};
             if (!in.read(n, 2) || n[0] > 2000000u || n[1] > 12000000u) {
-                error = "soldier: " + path + " is damaged"; release(); return false;
+                error = "character: " + path + " is damaged"; release(); return false;
             }
             std::vector<SkinVertex> v(n[0]);
             std::vector<uint32_t> idx(n[1]);
             if (!in.read(v.data(), v.size()) || !in.read(idx.data(), idx.size())) {
-                error = "soldier: " + path + " is truncated"; release(); return false;
+                error = "character: " + path + " is truncated"; release(); return false;
             }
             for (uint32_t i : idx)
-                if (i >= n[0]) { error = "soldier: " + path + " is damaged"; release(); return false; }
+                if (i >= n[0]) { error = "character: " + path + " is damaged"; release(); return false; }
 
-            if (part == 0) {
+            const bool isHead = part == 1 && !look.headMaps.empty();
+            if (part == 0 || isHead) {
                 for (const SkinVertex& sv : v)
                     for (int b = 0; b < 4; ++b)
                         if (sv.bone[b] >= kHumanSkinBoneCount) {
-                            error = "soldier: weighted to a bone the rig does not have";
+                            error = "character: weighted to a bone the rig does not have";
                             release();
                             return false;
                         }
-                m_lod[l].body = gfx.createSkinMesh(v, idx);
+                GpuMesh& mesh = isHead ? m_lod[l].head : m_lod[l].body;
+                mesh = gfx.createSkinMesh(v, idx);
+                if (!mesh.indexCount) {
+                    error = "character: failed to upload " + path;
+                    release();
+                    return false;
+                }
+                // A shadow map needs the full silhouette but no head/body
+                // atlas switch. Keep identical vertices for the depth prepass.
+                if (look.crowd && l == kLods - 1) {
+                    const uint32_t base = (uint32_t)depthVertices.size();
+                    depthVertices.insert(depthVertices.end(), v.begin(), v.end());
+                    for (uint32_t i : idx) depthIndices.push_back(i + base);
+                }
             } else {
                 // The rifle does not bend. Same file, plainer vertex.
                 std::vector<SimpleVertex> sv(v.size());
@@ -82,17 +98,21 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
     }
 
     if (!loadMaps(gfx, dir + "\\" + look.bodyMaps, m_bodyMaps, error) ||
-        (look.parts > 1 && !loadMaps(gfx, dir + "\\" + look.rifleMaps, m_rifleMaps, error))) {
+        (look.parts > 1 && !loadMaps(gfx, dir + "\\" + (look.headMaps.empty() ? look.rifleMaps : look.headMaps),
+                                     look.headMaps.empty() ? m_rifleMaps : m_headMaps, error))) {
         release();
         return false;
     }
+    if (!depthIndices.empty()) m_crowdDepth = gfx.createSkinMesh(depthVertices, depthIndices);
     return true;
 }
 
 void Soldier::release() {
-    for (Level& l : m_lod) { l.body.release(); l.rifle.release(); l = Level(); }
+    m_crowdDepth.release();
+    for (Level& l : m_lod) { l.body.release(); l.rifle.release(); l.head.release(); l = Level(); }
     m_bodyMaps.release();
     m_rifleMaps.release();
+    m_headMaps.release();
 }
 
 int Soldier::pick(const Renderer& gfx, float cameraDist, bool depthOnly) const {
@@ -100,9 +120,53 @@ int Soldier::pick(const Renderer& gfx, float cameraDist, bool depthOnly) const {
     return cameraDist < 9.0f ? 0 : (cameraDist < 30.0f ? 1 : 2);
 }
 
-void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly) const {
+void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead, float speech) const {
+    const Level& lv = m_lod[pick(gfx, cameraDist, depthOnly)];
     gfx.setSurface(&m_bodyMaps);
-    gfx.drawSkinned(m_lod[pick(gfx, cameraDist, depthOnly)].body, Vec3(1, 1, 1), depthOnly);
+    gfx.drawSkinned(lv.body, Vec3(1, 1, 1), depthOnly);
+    if (!hideHead && lv.head.indexCount > 0) {
+        gfx.setSurface(&m_headMaps);
+        gfx.drawSkinned(lv.head, Vec3(1, 1, 1), depthOnly, speech);
+    }
+    gfx.setSurface(nullptr);
+}
+
+void Soldier::drawPedestrian(Renderer& gfx, float cameraDist, bool depthOnly,
+                             int outfit, int complexion, float flinch) const {
+    // The scene and the camera depth prepass must choose the very same LOD.
+    // Lamp and sun shadows can share the least expensive silhouette.
+    const bool shadow = depthOnly && !gfx.inDepthPrepass();
+    const int lod = shadow || cameraDist >= 15.0f ? 2 : (cameraDist >= 4.8f ? 1 : 0);
+    const Level& lv = m_lod[lod];
+    if (depthOnly) {
+        gfx.setSurface(nullptr);
+        if (lod == 2 && m_crowdDepth.indexCount) {
+            gfx.drawSkinned(m_crowdDepth, Vec3(1), true);
+        } else {
+            gfx.drawSkinned(lv.body, Vec3(1), true);
+            gfx.drawSkinned(lv.head, Vec3(1), true);
+        }
+        return;
+    }
+
+    // Independent clothing and head choices keep the same jacket from
+    // always being paired with the same face. All share the two atlases.
+    static const Vec3 cloth[kPedestrianLooks] = {
+        {.65f,.12f,.087f}, {.11f,.32f,.59f}, {.76f,.52f,.17f}, {.11f,.33f,.24f},
+        {.18f,.14f,.21f}, {.76f,.66f,.54f}, {.36f,.12f,.22f}, {.08f,.16f,.23f},
+        {.16f,.50f,.51f}, {.44f,.48f,.30f}, {.78f,.35f,.19f}, {.42f,.41f,.51f}
+    };
+    static const Vec3 head[kPedestrianLooks] = {
+        {.96f,.88f,.81f}, {.73f,.61f,.52f}, {1.09f,1.04f,.95f}, {.90f,.78f,.65f},
+        {1.04f,.92f,.88f}, {.66f,.54f,.48f}, {.83f,.71f,.67f}, {1.11f,1.07f,1.04f},
+        {.94f,.92f,.86f}, {.78f,.66f,.55f}, {1.06f,.98f,.90f}, {.86f,.83f,.79f}
+    };
+    const Vec3 hit(1.6f, .45f, .40f);
+    const float weight = saturate(flinch);
+    gfx.setSurface(&m_bodyMaps);
+    gfx.drawSkinned(lv.body, lerp(cloth[outfit], hit, weight), false);
+    gfx.setSurface(&m_headMaps);
+    gfx.drawSkinned(lv.head, lerp(head[complexion], hit, weight), false);
     gfx.setSurface(nullptr);
 }
 

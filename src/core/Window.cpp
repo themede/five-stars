@@ -117,7 +117,10 @@ bool Window::create(const wchar_t* title, int width, int height) {
     rid.hwndTarget  = m_hwnd;
     RegisterRawInputDevices(&rid, 1, sizeof(rid));
 
-    ShowWindow(m_hwnd, SW_SHOW);
+    // A scripted photograph draws into its own image and never needs to be
+    // seen. Showing it would take the screen from whoever is playing.
+    const wchar_t* cmd = GetCommandLineW();
+    if (!wcsstr(cmd, L"-shot") || wcsstr(cmd, L"-show")) ShowWindow(m_hwnd, SW_SHOW);
     UpdateWindow(m_hwnd);
     return true;
 }

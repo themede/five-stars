@@ -1,160 +1,181 @@
-# props: вещи в мире и в руках
+# props: things in the world and in the hands
 
-Ветка `claude/phys-props-430898`, 2026-12-24. План и правила: `SOURCE.md`. Кода Source SDK и чужих движков здесь нет.
+Branch `claude/phys-props-430898`, 2026-12-24. The plan and the rules: `SOURCE.md`. There is no Source SDK or other engines' code here.
 
-Файлы: `src/phys/PhysMaterial.*` (из чего вещи), `Prop.*` (вещь, ручка, сохранение, луч, воздух), `Hold.*` (руки),
-`Pusher.*` (тело человека: толкает, стоит, едет), `Buoyancy.*` (вода), `Blast.*` (взрыв), `PhysEvents.*` (что слышно).
-Тесты: `phys_material`, `phys_props`, `phys_props_hold`, `_push`, `_float`, `_blast`, `_events`, `_all`.
-Сцены: `tests/view/props.inl`, десять штук, `node tools\phys\shots.js props_carry` и т. д.
+Files: `src/phys/PhysMaterial.*` (what things are made of), `Prop.*` (a thing, a handle, saving, ray, air), `Hold.*` (hands),
+`Pusher.*` (a person's body: pushes, stands, rides), `Buoyancy.*` (water), `Blast.*` (explosion), `PhysEvents.*` (what is heard).
+Tests: `phys_material`, `phys_props`, `phys_props_hold`, `_push`, `_float`, `_blast`, `_events`, `_parts`, `_all`.
+Scenes: `tests/view/props.inl`, eleven of them, `node tools\phys\shots.js props_carry` and so on.
 
-## Цель и что получено
+## Target and what was got
 
-| цель | получено |
+| target | got |
 |---|---|
-| 10 кг в руках висят на вес / 1500 Н/м, 5,7–7,4 см ниже взгляда | 7,1 см, не дрожат (0,02 мм/с) |
-| при 30, 60, 144 к/с и в 1,4 км от нуля груз не трясётся | 0,007–0,042 мм |
-| бросок неспортивного взрослого: бейсбольный мяч 17–22 м/с, ядро 7 кг 5–7 м/с | 18,8 и 6,1 м/с |
-| 60 кг шкаф тащат, 300 кг сейф нет | шкаф 1,46 м за 3 с, стоит прямо; сейф 0,00 м |
-| толкать 20 кг ящик: сила = трение, 88 Н | 88,3 Н, 0,96 м/с |
-| с разбега 5 м/с в 20 кг: 5 · 75/95 = 3,95 м/с | 3,88 м/с |
-| стоять на ящике, коробке, ведре | подошвы гуляют на 0,0004 мм, вещь под ними спит |
-| едущая и вертящаяся платформа, лифт | подошвы скользят на 8 мм; от лифта на 1 м/с отстают на 4 мм |
-| осадка бруса = вес / вода, ±1 % | 18,78 см из 18,73 |
-| плот под 75 кг оседает на m/ρA = 13,0 мм | 12,8 мм |
-| футбольный мяч всплывает 1,96–2,54 м/с | 2,33 м/с |
-| шкаф с щелями тонет за 85–206 с (формула отверстия) | 167 с, кренится на 10° (предел по диагонали 14°) |
-| 20 кг ящик в 2 м от 1 кг тротила: 3–8 м/с | 5,4 м/с |
-| за стеной взрыв слабее в 4–20 раз | 0,15 от открытого |
-| брошенный ящик слышен несколькими ударами, а не всеми контактами | 8 ящиков, 404 сближения, по 3–4 удара на каждый; одинаково при 30/60/144 к/с |
-| 9 минут в людном дворе с пропажей вещей из рук и из-под ног | ни NaN, ни живых ручек к мёртвым вещам |
+| 10 kg in the hands hang by weight / 1500 N/m, 5.7–7.4 cm below the gaze | 7.1 cm, do not tremble (0.02 mm/s) |
+| at 30, 60, 144 fps and 1.4 km from zero the load does not shake | 0.007–0.042 mm |
+| the throw of an unathletic adult: a baseball 17–22 m/s, a 7 kg shot 5–7 m/s | 18.8 and 6.1 m/s |
+| a 60 kg cabinet gets dragged, a 300 kg safe does not | cabinet 1.46 m in 3 s, stays upright; safe 0.00 m |
+| pushing a 20 kg crate: force = friction, 88 N | 88.3 N, 0.96 m/s |
+| running at 5 m/s into 20 kg: 5 · 75/95 = 3.95 m/s | 3.88 m/s |
+| standing on a crate, a box, a bucket | the soles wander by 0.0004 mm, the thing under them sleeps |
+| a driving and spinning platform, a lift | the soles slip by 8 mm; they lag behind a 1 m/s lift by 4 mm |
+| draught of a beam = weight / water, ±1 % | 18.78 cm of 18.73 |
+| a raft under 75 kg settles by m/ρA = 13.0 mm | 12.8 mm |
+| a football surfaces at 1.96–2.54 m/s | 2.33 m/s |
+| a cabinet with gaps sinks in 85–206 s (the orifice formula) | 167 s, heels by 10° (limit by the diagonal 14°) |
+| a 20 kg crate 2 m from 1 kg of TNT: 3–8 m/s | 5.4 m/s |
+| behind a wall an explosion is 4–20 times weaker | 0.15 of the open one |
+| a crate dropped flat from a metre is heard as one impact | 1 impact, 188 J; bounces at 0.17 of the speed |
+| 8 thrown crates: impacts, not all contacts | 421 approaches, 3–4 impacts for each; the same at 30/60/144 fps |
+| a table: centre of mass by calculation 0.651 m | 0.651 m; a crate stands and a ball rolls under it, a ray passes between the legs |
+| a table tips over past atan(0.38 / 0.651) = 30° | from 25° it stands up, from 35° it falls |
+| a sledgehammer in flight spins about its centre of mass | within 5 mm of a stone's path over a second |
+| pushing a table by its edge: slides at friction < 0.52, otherwise falls | at 0.45 slides standing, at 0.60 falls |
+| 60 chairs dropped onto a table | 0 through the top, deepest contact 5.6 mm |
+| 9 minutes in a crowded yard with things vanishing from hands and from under feet | no NaN, no live handles to dead things |
 
-### Цена (своя машина, без нагрузки рядом)
+### Cost (own machine, no load alongside)
 
-| что | мс на кадр 60 Гц |
+| what | ms per 60 Hz frame |
 |---|---|
-| 150 движущихся вещей, 3 человека, вода, звук, решатель, 4 потока (цель 0,5) | 0,42 |
-| то же, один поток | 0,75 — **в 0,5 не укладывается** |
-| вода на 150 вещей на волне | 0,15 |
-| события, 489 контактов | 0,012 |
-| 512 спящих: доля воды | 0,017 |
-| 100 человек среди 200 ящиков | 0,16 |
-| взрыв, разом 144 вещи / 512 вплотную | 0,8 / 5,5–6,5 (один раз, рывок виден) |
+| 150 moving things, 3 people, water, sound, solver, 4 threads (target 0.5) | 0.42–0.46 |
+| the same, one thread | 0.81–0.86 — **does not fit into 0.5** |
+| 150 tables of five pieces, all awake, 1 / 4 threads | 2.1 / 0.9 — **does not fit** |
+| water for 150 things on a wave | 0.15 |
+| events, 489 contacts | 0.012 |
+| 512 sleeping: the water's share | 0.017 |
+| 100 people among 200 crates | 0.16 |
+| explosion, 144 things at once / 512 packed close | 0.8 / 5.5–6.5 (once, the jerk is visible) |
 
-Шаг Ф2 до моих правок и после (лучшее из четырёх прогонов по очереди): 10 человек 1,39 → 1,33 мс, 10 башен 1,17 → 1,13, поиск
-пар в `phys_city` 0,182 → 0,184. Весь набор `suite.js --jobs 3 --wx`: 25 тестов, красный один, `phys_core` по времени (0,64 мс при
-пределе 0,5; до моих правок было 0,70); `damage_engine` со старыми тремя отказами.
+Time is the median over frames: on a busy machine a mean measures other programs. Before the move to pieces the same 150 things
+cost the same (0.83–0.86 and 0.42–0.56).
 
-Прогретый шаг ничего не выделяет (`phys_props_all`, `phys_props_events`).
+After the merge with `car/base` and the bounce edits: 10 towers 1.39 → 1.44 ms, 10 people 1.85 → 1.99 (best of five, busy machine).
+The whole set: 51 tests. Red without being caused by my branch, and red with the same numbers before my edits: `phys_solid_far`
+(solid waits for the `owed` lines), `phys_break_keep`, `phys_break_hits`, `phys_joints_rope`; `veh_contact` and `phys_car` are marked as goals;
+`phys_core` and `phys_solid_heap` only on time (the second passes alone).
 
-## Круги улучшений
+Before the merge. The Ph2 step before my edits and after (best of four runs in turn): 10 people 1.39 → 1.33 ms, 10 towers 1.17 → 1.13, the pair
+search in `phys_city` 0.182 → 0.184. The whole `suite.js --jobs 3 --wx` set: 25 tests, one red, `phys_core` on time (0.64 ms with a
+limit of 0.5; before my edits it was 0.70); `damage_engine` with the old three failures.
 
-1. Воздух, руки, вода.
-   * картонка от взрыва: было 17,4 м/с на пятой секунде → стало 0;
-   * держась за сейф, человек уползал на 0,75 м → 0,15 м (выбрана слабина рук);
-   * бочка, поставленная в воду торчком, так и стояла → ложится, 0,1° от горизонта.
-2. Ступень, взрыв, крен.
-   * ящик 40 кг высотой 28 см толкали вместо того, чтобы наступить → наступают, ящик сдвинут на 0,01 мм;
-   * девять ящиков вокруг заряда разлетались одинаково (1,0) → разброс скоростей 1,66;
-   * дырявый шкаф тонул ровно, 0,02° → крен 10°.
-3. Бег сквозь вещи, долгий прогон.
-   * стопка коробок отъезжала колонной, упавших 0 из 3 → 2 из 3 (нога на махе бьёт по нижней);
-   * прыжок с согнутых колен уводил подошвы под пол на 8 см → 0;
-   * журнал контактов рос на ходу → 0 выделений.
-4. Разбор свежим взглядом, 14 находок. Исправлено:
-   * вещь уничтожена в руках: чтение за границей массива → руки пусты, `HoldEnd::Gone`;
-   * спящий мяч, сбитый в воду, пролетал 8,7 м воды → ныряет как неспавший;
-   * ящик исчез под прыжком, его тело досталось мячу: 83 м/с → 0;
-   * сквозь сейф, за который держатся, проходили насквозь → упираются на 0,45 м;
-   * лифты и двери, которыми двигает игра, для человека не существовали → держат и останавливают;
-   * заряд под столом стол не трогал → подбрасывает;
-   * камни на дне под волной не спали (2 мс) → спят; волна затухает с глубиной (`WaterAt::fade`);
-   * пробел в имени вещи портил всё сохранение → пишется `%20`; место для `reset()` теперь сохраняется;
-   * колени гнулись на 2,6 м → не глубже 0,5, остальное уходит в `blow()`.
+A warmed-up step allocates nothing (`phys_props_all`, `phys_props_events`).
 
-Границы, которые я менял, и почему. «Ящики от взрыва переворачиваются» снято: на ровном полу вещь опрокидывается, только
-если трение больше ширины на высоту (0,6 против 1 у куба); вместо этого проверяется, что куб едет плашмя, а шкаф падает.
-Крен шкафа «больше 15°» был невозможен по геометрии (диагональ 14°), стало 7–14°. Коробка 2 кг перед идущим: верх 1,40
-→ 1,50 м/с, потому что её пинают и догоняют. «Вещь под полом» раньше значило 5 см, теперь 25: смотри ниже.
+## Improvement rounds
 
-## Что видно на кадрах
+1. Air, hands, water.
+   * a piece of cardboard from an explosion: was 17.4 m/s at the fifth second → now 0;
+   * holding on to a safe, a person crept by 0.75 m → 0.15 m (the slack of the hands was chosen);
+   * a barrel put into the water upright just stayed like that → lies down, 0.1° from horizontal.
+2. Step, explosion, heel.
+   * a 40 kg crate 28 cm high was pushed instead of being stepped onto → it gets stepped onto, the crate moved by 0.01 mm;
+   * nine crates around a charge flew apart identically (1.0) → spread of speeds 1.66;
+   * a leaky cabinet sank level, 0.02° → heel of 10°.
+3. Running through things, a long run.
+   * a stack of boxes drove off as a column, fallen 0 of 3 → 2 of 3 (the swinging leg hits the lower one);
+   * a jump from bent knees took the soles 8 cm below the floor → 0;
+   * the contact journal grew on the go → 0 allocations.
+4. A review with fresh eyes, 14 findings. Fixed:
+   * a thing destroyed in the hands: a read past the end of an array → the hands are empty, `HoldEnd::Gone`;
+   * a sleeping ball knocked into the water flew through 8.7 m of water → dives like one that was not asleep;
+   * a crate vanished under a jump, its body went to a ball: 83 m/s → 0;
+   * people went straight through a safe that was being held on to → they stop at 0.45 m;
+   * lifts and doors moved by the game did not exist for a person → they hold and stop;
+   * a charge under a table did not touch the table → tosses it up;
+   * stones on the bottom under a wave did not sleep (2 ms) → they sleep; the wave fades with depth (`WaterAt::fade`);
+   * a space in a thing's name spoiled the whole save → written as `%20`; the place for `reset()` is now saved;
+   * knees bent at 2.6 m → no deeper than 0.5, the rest goes into `blow()`.
+5. After the branches were merged.
+   * a crate dropped from a metre thudded 6 times → 1; crates thrown tumbling up to 10 → 4. The bounces were real: with a material on
+     the body `body.restitution` is not read, so the `propBounce` share was lost and a crate hopped like a ball (0.57 of the speed). The
+     share now lives in `RigidBody::bounce`. The bounds were not touched;
+   * a table was a box with its centre at 0.375 m → five pieces, centre 0.651; you can crawl under it;
+   * a hammer sounded as one material → steel from the head, wood from the handle;
+   * a hull (`Hull`) floated and caught an explosion as the box around it → by its own shape.
 
-Кадры в `build_phys\shots\props_*.png` (в git не лежат). Хорошо читаются: взять и поставить на стол, тащить шкаф,
-перешагнуть ящик, плот на волне, шкаф, который тонет торцом, пирамида банок после броска, прыжок на стол.
+Limits that I changed, and why. "Crates turn over from an explosion" was dropped: on a flat floor a thing tips over only
+if friction is greater than width over height (0.6 against 1 for a cube); instead it is checked that the cube slides flat, while the cabinet falls.
+A cabinet heel of "more than 15°" was impossible by geometry (diagonal 14°), it became 7–14°. A 2 kg box in front of a walker: upper bound 1.40
+→ 1.50 m/s, because it gets kicked and caught up with. "A thing under the floor" used to mean 5 cm, now 25: see below.
 
-Плохо:
-* сцены тёмные, предметы мелкие; люди из палок, поэтому «руки на вещи» видно только приблизительно;
-* бочка нарисована и считается капсулой с круглыми концами: ровно на торце стоит неустойчиво, катится по-своему;
-* на бетоне без неровностей ящики от взрыва едут, как по льду, не кувыркаясь; в жизни их цепляет за щели и бордюры;
-* люди в `props_push` расходятся с упёртым грузом стоя прямо: наклона тела нет, это дело анимации.
+## What the frames show
 
-## Что не вышло и что знать
+The frames are in `build_phys\shots\props_*.png` (not in git). These read well: picking up and putting on a table, dragging a cabinet,
+stepping over a crate, the raft on a wave, the cabinet that sinks end first, a pyramid of cans after a throw, a jump onto a table.
 
-* **Составная вещь — пока одна коробка** вокруг всех своих кусков, и вертится вокруг её середины, а не центра масс: у стола
-  0,375 м вместо 0,651. Под стол нельзя заползти, молоток вертится вокруг ручки. Лечится `makeBody` от solid (`Hull.h`).
-* **Пол не участвует в трении и отскоке**: `Rigid.cpp` берёт числа одной вещи, поэтому ящик на льду едет как по бетону, а мяч
-  от песка скачет. Таблица пар готова (`physFriction`, `physRestitution`), включает её solid; комментарий в `PhysMaterial.h`
-  верен только после этого. До слияния тесты на льду ставят `body.friction` руками.
-* **Мелкий быстрый мяч не теряет скорость на качении**: радиус 3,7 см, 12 м/с, 0,000 вместо 0,57 м/с². `Rigid.cpp`, solid знает.
-* **Доска, ударенная торцом, раз в несколько минут уходит серединой под пол на 5–11 см** и за 0,1 с выходит: в одном прогоне
-  19 кадров из 2,9 млн, в последнем ни одного. Контакты решателя, solid.
-* Один поток не укладывается в 0,5 мс (0,75).
-* Взрыв среди 512 вещей вплотную стоит 6 мс разом. Лечить, размазав по двум кадрам, если в игре такое бывает.
+Bad:
+* the scenes are dark, the objects small; the people are stick figures, so "hands on the thing" is visible only approximately;
+* the barrel is drawn and computed as a capsule with round ends: it stands unstably right on its end, rolls in its own way;
+* on concrete without unevenness crates from an explosion slide as on ice, without tumbling; in life gaps and kerbs catch them;
+* the people in `props_push` walk off from a load braced against something standing straight: there is no body lean, that is a matter for animation.
 
-## Откуда числа
+## What did not work out and what to know
 
-Со страниц: плотность, трение, модули, прочность — engineeringtoolbox.com (friction-coefficients-d_778, density-solids-d_1265,
+* **A thing of many pieces is expensive**: a table costs as much as three crates (above). Where nobody crawls under a thing, set
+  `PropDef::shell`: a crate of thirty planks is one box with it. The time goes into the contact search over pieces, `Rigid.cpp`.
+* With `shell` a thing spins about the middle of the shell, not the centre of mass, but the same way as in `BreakWorld`: no jerk at hand-over.
+* **A plank struck on its end, once every few minutes, goes with its middle 5–11 cm under the floor** and comes out within 0.1 s: in one run
+  19 frames out of 2.9 million, in the last one 13. Solver contacts, solid.
+* One thread does not fit into 0.5 ms.
+* An explosion among 512 things packed close costs 6 ms at once. The cure is to spread it over two frames, if this happens in the game.
+
+## Where the numbers come from
+
+From web pages: density, friction, moduli, strength — engineeringtoolbox.com (friction-coefficients-d_778, density-solids-d_1265,
 wood-density-d_40, young-modulus-d_417, compression-tension-strength-d_1352, timber-mechanical-properties-d_1789,
-ice-properties-mechanical-d_2179, rolling-friction-resistance-d_1303); трение ещё web.mae.ufl.edu (designlab) и
-mech.subwiki.org; отскок hypertextbook.com/facts/2006/restitution.shtml; вязкость разрушения en.wikipedia.org/wiki/Fracture_toughness,
-дерево link.springer.com/article/10.1007/s00226-024-01595-6 и repository.naturalis.nl/document/551094; упор стоя, до 675 Н, ccohs.ca.
+ice-properties-mechanical-d_2179, rolling-friction-resistance-d_1303); friction also web.mae.ufl.edu (designlab) and
+mech.subwiki.org; restitution hypertextbook.com/facts/2006/restitution.shtml; fracture toughness en.wikipedia.org/wiki/Fracture_toughness,
+wood link.springer.com/article/10.1007/s00226-024-01595-6 and repository.naturalis.nl/document/551094; bracing while standing, up to 675 N, ccohs.ca.
 
-**По памяти, на странице не проверено:** формулы Садовского для взрыва и доля отражения, неровность огненного шара (25 %),
-присоединённая масса воды (0,64, Ньюман), подъём и бросок взрослого, масса ноги 10 кг, разрушение фарфора и чугуна. По порядку
-величин сходится, но если понадобится точность, сверить в первую очередь взрыв.
+**From memory, not checked on a page:** Sadovsky's formulas for an explosion and the reflection share, the unevenness of the fireball (25 %),
+the added mass of water (0.64, Newman), an adult's lifting and throwing, a leg mass of 10 kg, the fracture of porcelain and cast iron. The order
+of magnitude agrees, but if accuracy is needed, check the explosion first.
 
-## Стыковка
+## Wiring
 
-### Порядок
+### Order
 ```cpp
-phys.maxStepsPerFrame = 8;          // обязательно: при 6 на 30 к/с физика идёт на четверть медленнее
+phys.maxStepsPerFrame = 8;          // mandatory: with 6 at 30 fps physics runs a quarter slower
 props.init(phys);
-water.init(props, &seaAt, &sea);    // после props
-ears.init(props, &water);           // после water; включает phys.keepContacts
-hold.init(props);  man.init(props, feet);  man.setHold(&hold);     // на каждого человека
-// гасить в обратном порядке: man, hold, ears, water, props, phys
+water.init(props, &seaAt, &sea);    // after props
+ears.init(props, &water);           // after water; turns on phys.keepContacts
+hold.init(props);  man.init(props, feet);  man.setHold(&hold);     // for each person
+// shut down in reverse order: man, hold, ears, water, props, phys
 ```
-### Кадр
+### Frame
 ```cpp
-man.want = скорость;                // м/с по земле; man.jump(3.0f)
-hold.aim(eye, dir, dt);             // каждый кадр до phys.step, даже с пустыми руками
+man.want = velocity;                // m/s over the ground; man.jump(3.0f)
+hold.aim(eye, dir, dt);             // every frame before phys.step, even with empty hands
 phys.step(dt);
-draw(props.matrix(h, phys.alpha()));    // не pos()/rot(): те на последнем шаге
+draw(props.matrix(h, phys.alpha()));    // not pos()/rot(): those are at the last step
 feet = man.feet(phys.alpha());
 for (const PhysEvent& e : ears.events()) play(e.kind, e.mat, e.otherMat, physLoud(e.energy), e.at);
 for (const PhysRub& r : ears.rubs()) loop(r.prop, r.rolling, physLoud(r.power), r.at);
 ears.clear();
 ```
-### Действия
-* `hold.look()` — что под взглядом; `grab()`; `turn(yaw, pitch)`; `throwIt(dir, 0..1)`; `putDown()`; `drop()`; `state()`, `lastEnd()`.
-  Больше 380 Н веса — `HoldState::Drag`, волоком.
-* `props.spawn(def, pos, rot, user)`, `remove(h)`, `hit(h, импульс, точка)`, `place`, `reset()`, `write()` / `read(text, &missing)`.
-  Хранить `PropHandle`, номер тела не хранить: тела переходят к другим вещам. `matrix`, `pos`, `body` звать только при `alive(h)`.
-* `blastProps(props, { точка, кг тротила }, &hits)` один раз на взрыв. Людей: `blastLoad(phys, blast, капсула)`.
-  Ломать по `BlastHit::load.pressure` и `perArea`.
-* Вода: `bool seaAt(void*, float x, float z, double t, WaterAt& w)`: `height`, `vel` (y — как быстро растёт поверхность),
-  `fade` = 2π / длина волны (0 у реки). `t` — `phys.timeNow()`: в кадре несколько шагов, поэтому
-  height = Water::sample + vel.y · (t − время физики, когда воду обновили).
-* Лифт, дверь: кинематическое тело; игра двигает `x` сама и ставит ему `v`, иначе человек на нём не поедет.
-* Ломается вещь: `props.remove(h)`, куски через `spawn`; руки сами узнают (`HoldEnd::Gone`).
+### Actions
+* `hold.look()` — what is under the gaze; `grab()`; `turn(yaw, pitch)`; `throwIt(dir, 0..1)`; `putDown()`; `drop()`; `state()`, `lastEnd()`.
+  More than 380 N of weight — `HoldState::Drag`, dragging.
+* `props.spawn(def, pos, rot, user)`, `remove(h)`, `hit(h, impulse, point)`, `place`, `reset()`, `write()` / `read(text, &missing)`.
+  Keep the `PropHandle`, do not keep the body number: bodies pass to other things. Call `matrix`, `pos`, `body` only when `alive(h)`.
+* `blastProps(props, { point, kg of TNT }, &hits)` once per explosion. People: `blastLoad(phys, blast, capsule)`.
+  Break by `BlastHit::load.pressure` and `perArea`.
+* Water: `bool seaAt(void*, float x, float z, double t, WaterAt& w)`: `height`, `vel` (y — how fast the surface is rising),
+  `fade` = 2π / wavelength (0 for a river). `t` is `phys.timeNow()`: there are several steps in a frame, so
+  height = Water::sample + vel.y · (t − the physics time when the water was updated).
+* Lift, door: a kinematic body; the game moves `x` itself and sets its `v`, otherwise a person will not ride on it.
+* A thing breaks: `props.remove(h)`, the pieces via `spawn`; the hands find out themselves (`HoldEnd::Gone`).
 
-### Правки не в своих файлах
+### Edits in files that are not mine
 * `src/phys/World.h`: `keepContacts`, `contacts()`, `Scratch::kept`, `struct Kept`, `m_kept`, `m_contacts`.
-* `src/phys/World.cpp`: `solveIsland` (складывает контакты) и `stepOnce` (собирает по островам, порядок не зависит от потоков).
+* `src/phys/World.cpp`: `solveIsland` (stores the contacts) and `stepOnce` (collects over islands, the order does not depend on threads).
 * `src/phys/PropDef.h`: `float leak`.
-* `tests/phys_view.cpp`: `bool bodies` в `Scene`, цикл рисования тел его слушает.
+* `src/phys/Rigid.h`: `RigidBody::bounce` (1 = as in the table); `Rigid.cpp`, `surface()`: a factor on `physRestitution`, five lines.
+* `tests/phys_view.cpp`: `bool bodies` in `Scene`, the body drawing loop obeys it.
 
-### Кому что
-* **solid**: пары материалов, качение мелких мячей, доска торцом; `m_groupShapes` и `m_groupCand` растут по одной вещи при
-  первой встрече (4–16 байт). После слияния: `propBody()` заменить на `makeBody`, `modelAt/modelQ` брать у тела, `physRay*` — на
-  `Query.h`; в `Hold::halfAlong`, `Pusher::meet/topOf`, `Blast::patches` добавить случай `Compound`.
-* **lead**: проход `PhysWorld` по 512 спящим стоит 0,13 мс на кадр сам по себе (`World.cpp`).
+### Who gets what
+* **solid**: the plank on its end; `m_groupShapes` and `m_groupCand` grow by one thing at the first encounter (4–16 bytes); the cost of
+  things of many pieces.
+* **break**: `Break.cpp`, `dress()` writes the bounce share into `b.restitution`, which is not read when there is a material: debris hops like
+  balls. It needs `b.bounce = l.pieces.size() > 1 ? 0.3f : 0.6f;` beside it. Not my file, not edited.
+* **lead**: the `PhysWorld` pass over 512 sleeping ones costs 0.13 ms per frame by itself (`World.cpp`).

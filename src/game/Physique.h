@@ -22,6 +22,15 @@
 //
 //  So you set two numbers, and a 1.55 m / 46 kg person and a 1.96 m / 108 kg
 //  one come out different in every system that touches them, consistently.
+//
+//  AGE AND SEX. A child is not a small adult here either: the scaling laws
+//  above would make a five year old stronger for their weight than a grown man
+//  and put the hips where an adult has them. So a body can also carry its own
+//  measured lengths, lean mass and three factors for what age does to muscle.
+//  They are filled by physiqueFor() below and, with the real joints of the
+//  person, by makePerson() in Person.h. A Physique that nobody filled in (all
+//  the defaults, makePhysique, randomPhysique) is the same adult it always
+//  was, bit for bit. Sources: docs/skeleton/person.md.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -43,6 +52,21 @@ struct Physique {
     // is what the crowd actually collides with.
     float build  = 0.0f;
 
+    // ---- who, and what was measured on them ---------------------------------
+    // 0 in a length or in lean means "nobody measured": the formula of the
+    // reference adult answers instead.
+    float age      = 30.0f;      // years
+    float female   = 0.0f;       // 0 male .. 1 female
+    float leg      = 0.0f;       // hip joint to the floor, m
+    float arm      = 0.0f;       // shoulder joint to fingertip, m
+    float shoulder = 0.0f;       // height of the shoulder joint, m
+    float eye      = 0.0f;       // height of the eyes, m
+    float com      = 0.0f;       // height of the centre of mass, standing, m
+    float lean     = 0.0f;       // lean mass, kg, on the scale of leanMass()
+    float vigour   = 1.0f;       // force of the same lean mass against a man of 30
+    float pace     = 1.0f;       // walking speed against what the leg alone says
+    float dash     = 1.0f;       // the same for a flat out run
+
     // ---- shape -------------------------------------------------------------
     // Everything the rig and the collision need, in metres.
     float scale() const { return height / kRefHeight; }
@@ -60,14 +84,15 @@ struct Physique {
 
     // Centre of mass, metres off the ground when standing. Measured at 0.55 of
     // stature on adults, and it is the pivot every impact lever is taken from.
-    float comHeight() const { return height * 0.552f; }
+    float comHeight() const { return com > 0.0f ? com : height * 0.552f; }
 
     // The lengths the animation asks for. All of them are the bind rig's own
     // proportions taken to this height, so they stay consistent with the bones.
-    float legLength()  const { return 0.930f * scale(); }   // hip joint height
-    float armLength()  const { return 0.670f * scale(); }   // shoulder to knuckle
-    float shoulderHeight() const { return 1.450f * scale(); }
-    float eyeHeight()  const { return 1.660f * scale(); }
+    // A person who has been measured answers with their own.
+    float legLength()  const { return leg > 0.0f ? leg : 0.930f * scale(); }   // hip joint height
+    float armLength()  const { return arm > 0.0f ? arm : 0.670f * scale(); }   // shoulder to fingertip
+    float shoulderHeight() const { return shoulder > 0.0f ? shoulder : 1.450f * scale(); }
+    float eyeHeight()  const { return eye > 0.0f ? eye : 1.660f * scale(); }
 
     // What the air sees. Height times the crowd radius, then cut because a
     // person is not a door - rounded, gaps between the arms. Cd lives at
@@ -77,20 +102,28 @@ struct Physique {
     // ---- what the body can do ---------------------------------------------
     // Lean mass carries the force; fat is carried. Above average build the
     // extra weight is mostly the second kind.
-    float leanMass() const { return mass / (1.0f + 0.45f * std::max(build, 0.0f)); }
+    float leanMass() const { return lean > 0.0f ? lean : mass / (1.0f + 0.45f * std::max(build, 0.0f)); }
 
     // Muscle force goes as cross section (lean mass^2/3), the body to be moved
-    // goes as mass. Normalised so the reference body is exactly 1.
+    // goes as mass. Normalised so the reference body is exactly 1. Vigour is
+    // what cross section does not explain: a child's muscle and an old one's
+    // give less for the same mass.
     float strengthPerKg() const {
         const float f = std::pow(leanMass(), 0.667f) / std::max(mass, 1.0f);
         const float ref = std::pow(kRefMass, 0.667f) / kRefMass;
-        return f / ref;
+        return f / ref * vigour;
     }
 
     // Walking is a pendulum swinging about the hip: equal Froude numbers mean
     // equal gaits, and v goes with sqrt(leg length). A tall person is faster
     // at the same effort without hurrying.
-    float speedScale() const { return std::sqrt(legLength() / (0.930f)); }
+    // It holds from four years up; a toddler and a very old person are slower
+    // than their legs, and that is pace.
+    float speedScale() const { return std::sqrt(legLength() / (0.930f)) * pace; }
+
+    // Running flat out is muscle as well as leg, so it has a factor of its own:
+    // a seven year old walks at 0.83 of an adult's speed and sprints at 0.68.
+    float sprintScale() const { return std::sqrt(legLength() / (0.930f)) * dash; }
 
     // Acceleration is force over mass, straight from the strength scaling.
     float accelScale() const { return strengthPerKg(); }
@@ -127,6 +160,38 @@ struct Physique {
 Physique randomPhysique(uint32_t& rng);
 
 // Fills in mass from height and build, for a body you want to specify by hand.
+// An adult, 1.35 .. 2.10 m.
 Physique makePhysique(float height, float build);
+
+// ---------------------------------------------------------------------------
+//  Any age. Everything here stands on measured tables (docs/skeleton/person.md)
+//  and none of it needs BodyPlan.cpp.
+// ---------------------------------------------------------------------------
+constexpr float kMinBuild = -1.4f, kMaxBuild = 5.0f;     // body mass index 16 .. 48 on a grown man
+
+// What a build means in kg/m^2. Grown: 23 for a man and 21.7 for a woman at
+// build 0, as makePhysique always had it, five units of index per unit of build.
+// Under twenty: the same percentile of the growth chart, so a build of 1 is as
+// unusual at six as it is at twenty and nobody jumps on a birthday.
+float bodyMassIndexFor(float age, float female, float build);
+float buildForIndex(float age, float female, float bmi);          // the other way
+
+float bodyFatShare(float age, float female, float bmi);           // 0..1 of the mass
+float gripStrength(float age, float female);                      // median, kg
+
+// Shares of the mass, one limb of each pair. A child's head is a quarter of
+// them. From 18 up these are the shares BodyTypes.cpp has.
+struct SegmentShares {
+    float head, trunk;                                            // head with the neck
+    float upperArm, forearm, hand, thigh, shin, foot;
+    float total() const { return head + trunk + 2.0f * (upperArm + forearm + hand + thigh + shin + foot); }
+};
+SegmentShares segmentShares(float age);
+
+// A body of any age from four numbers: mass, lean mass, strength, speeds, leg
+// and centre of mass typical for them. The other lengths stay the adult's
+// shares of the height; when the person's joints are known use makePerson().
+// `bmi` is for whoever already knows the index: 0 = what the build means.
+Physique physiqueFor(float age, float female, float height, float build, float bmi = 0.0f);
 
 } // namespace pm
