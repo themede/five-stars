@@ -124,7 +124,7 @@ static bool viewSwipe(const std::string& what, Scene& sc) {
     reach("hatch", lo, hi);
     hi.x = 0.5f * vehicleDef("hatch").width;          // its side, not its mirror
     lo.x = -hi.x;
-    const float kmh = 70.0f, v = kmh / 3.6f, an = (what == "swipewall" ? 10.0f : what == "swipepost" ? 0.0f : 15.0f) * DEG2RAD;
+    const float kmh = 70.0f, v = kmh / 3.6f, an = (what == "swipepost" ? 0.0f : what == "swipecar" ? 15.0f : 10.0f) * DEG2RAD;
     // Its right front corner meets the line x = 0 after 0.1 s: the sun is on that side.
     float x = -hi.x * std::cos(an) - hi.z * std::sin(an) - 0.1f * v * std::sin(an);
     sc.world.setGround(0.0f);
