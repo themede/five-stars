@@ -71,6 +71,37 @@ struct KnockdownConfig {
                                    // there is no recovery step to take
 };
 
+// ---------------------------------------------------------------------------
+//  The race itself, with no body attached: the centre of mass is a linear
+//  inverted pendulum over the support, the support runs after the capture
+//  point as fast as feet can. Knockdown runs one of these; so does the
+//  physical body's Balance (src/body/Balance), so near and far people lose
+//  their balance at the same blow.
+// ---------------------------------------------------------------------------
+struct BalanceRace {
+    enum class End { Running, Won, Lost };
+    // ---- this body (setBody) ----
+    float l = 0.99f;            // m, pendulum length: height of the centre of mass
+    float w = 3.15f;            // 1/s, sqrt(g / l)
+    float footSpeed = 2.60f;    // m/s the support can travel
+    float room = 1.61f;         // m it may travel before the legs are spent
+    float leanLimit = 0.73f;    // m the centre of mass may get ahead of it
+    float still = 0.036f;       // m, closer than this and slow is standing
+    // ---- state ----
+    float x = 0.0f;             // m, centre of mass ahead of the support
+    float v = 0.0f;             // m/s, how fast it is getting away
+    float travel = 0.0f;        // m of ground the feet have bought
+
+    void setBody(const KnockdownConfig& cfg);
+    void start(float speed) { x = 0.0f; v = speed; travel = 0.0f; }
+    // `accel`: anything else pushing along the race, m/s^2 - a slope, or less
+    // than nothing for a hand on a wall. `moved` gets the support's step.
+    End  step(float dt, float accel = 0.0f, float* moved = nullptr);
+    float lean() const;         // rad
+    // The speed this body just loses at, m/s.
+    float losingSpeed() const;
+};
+
 class Knockdown {
 public:
     void init(HumanRig* rig, uint32_t seed = 1u);
@@ -94,6 +125,10 @@ public:
     // 100 kg one, so the mass belongs here rather than at every call site.
     // Whether the body goes down is decided by the race, not by this function.
     HitResult hit(Character& body, const Vec3& impulse, float height);
+
+    // Speed of the centre of mass an impulse is worth to this body when it
+    // lands at `height`: all of it as momentum, and the turn on top.
+    static float comSpeedOf(const KnockdownConfig& cfg, float impulse, float height);
 
     // Balance lost with nobody to blame: a kerb, a step, somebody already
     // lying on the pavement. The body pitches forward at whatever speed it was
@@ -166,7 +201,6 @@ private:
     Vec3  visualUp() const;
     Vec3  lieDir() const;
     float comLength() const { return cfg.bodyLength * cfg.comHeight; }
-    float stepSpeed() const { return cfg.stepSpeed * std::sqrt(cfg.bodyLength / 1.79f); }
 
     HumanRig* m_rig = nullptr;
     FallPhase m_phase = FallPhase::None;
@@ -191,9 +225,7 @@ private:
     bool  m_faceDown = true;
 
     // --- the balance race ---
-    float m_comX = 0.0f;       // centre of mass ahead of the support, metres
-    float m_comVel = 0.0f;     // ... and how fast it is getting away
-    float m_footTravel = 0.0f; // how much ground the feet have already bought
+    BalanceRace m_race;
     float m_stepCycle = 0.0f;  // 0..1, which foot is under the body right now
 
     // Posture channels, all critically damped so the limbs never snap.
