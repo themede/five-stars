@@ -21,6 +21,13 @@ const float kPad = 0.01f;
 const float kNear = 0.03f;
 // Deeper than this behind a triangle is not a contact that slipped, it is a
 // thing on the other side: shoving it back through would tear the skin.
+// m/s and 1/s: a panel pressed against its own car and moving slower than this
+// in it loses that at this rate.
+const float kSwing = 3.0f, kSwingRub = 4.0f;
+// A car's own parts are pushed off each other this much of the way in a sub step.
+// In full, a crumpled bumper and the springs that hold it into the grille threw
+// each other to and fro by a millimetre a step, and the wreck never slept.
+const float kOwnEase = 0.25f;
 const float kLost = 0.20f;
 // The nodes of a crushing nose change speed by several m/s inside an outer
 // step: how far a thing gets is what it moves at now, and a quarter more.
@@ -1143,8 +1150,7 @@ static inline Grip triGrip(const View& s, const SoftTri& t, const float* b) {
     return g;
 }
 
-// Nodes of N on triangles of T; o: N's frame in T's. A body's own parts (own)
-// go back to where they were built, as near as that: their thin stays.
+// Nodes of N on triangles of T; o: N's frame in T's. own: both are one body.
 template <class List, class Took>
 static void solveNodes(List& list, const SoftBody& N, const SoftBody& T, const View& vn, const View& vt, const Vec3& o, float mu, float h, bool own, Took took) {
     for (auto& c : list) {
@@ -1163,7 +1169,7 @@ static void solveNodes(List& list, const SoftBody& N, const SoftBody& T, const V
         }
         if (c.side * up > 0.0f && up * up > R * R * nn && !c.thin) continue;       // clear of it, on its own side
         const float inv = 1.0f / std::sqrt(nn), sd = up * inv;
-        if (c.thin && c.side * sd > R) { if (!own) c.thin = std::min(c.thin, thinFor(full - c.side * sd)); continue; }
+        if (c.thin && c.side * sd > R) { c.thin = std::min(c.thin, thinFor(full - c.side * sd)); continue; }
         float s[3];
         const int part = nearestShares(p, q0, q1, q2, s);
         Vec3 dir;
@@ -1178,7 +1184,7 @@ static void solveNodes(List& list, const SoftBody& N, const SoftBody& T, const V
             const float l = length(d);
             const bool open = (part & t.bits) != 0;
             if (l > R || open) c.side = signOf(sd);
-            if (l > R && !own) c.thin = std::min(c.thin, thinFor(full - l));
+            if (l > R) c.thin = std::min(c.thin, thinFor(full - l));
             if (l >= R || l < 1.0e-6f) continue;
             // Behind the plane beside a seam: past the ridge in front of
             // the neighbour, or slipped under it. The neighbour knows.
@@ -1186,7 +1192,7 @@ static void solveNodes(List& list, const SoftBody& N, const SoftBody& T, const V
             dir = d * (1.0f / l);
             depth = R - l;
         }
-        took(press(nodeGrip(vn, i), triGrip(vt, t, s), dir, depth, mu, h));
+        took(press(nodeGrip(vn, i), triGrip(vt, t, s), dir, own ? kOwnEase * depth : depth, mu, h), (int)N.ngroup[(size_t)i], (int)t.group);
     }
 }
 
@@ -1312,7 +1318,7 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
         const SoftBody &N = *B[k], &T = *B[1 - k];
         const View &vn = *V[k], &vt = *V[1 - k];
         const Vec3 o = k == 0 ? -off : off;        // the node's frame in the triangle's
-        solveNodes(P.onTri[k], N, T, vn, vt, o, mu, h, false, [&](const Pressed& p) { took(k, p); });
+        solveNodes(P.onTri[k], N, T, vn, vt, o, mu, h, false, [&](const Pressed& p, int, int) { took(k, p); });
     }
 
     for (Near& c : P.edge) {
@@ -1403,6 +1409,26 @@ void SoftContacts::beginSelf(SoftBody& b, float dt) {
     list.clear();
     const Drift whole(b);
     auto panel = [&](int g) { return b.panels[(size_t)g] != 0; };
+    // A door jammed against the wing beside it, on a hinge that springs, is a
+    // thing rocking on two points as in SoftBody::endStep: it rubs there. What it
+    // loses the rest of the car takes.
+    P.rubs.resize(b.panels.size(), 0);
+    Vec3 lost;
+    float mass = 0.0f;
+    const float before = b.kineticEnergy();
+    for (size_t i = 0; i < b.x.size(); ++i) {
+        mass += b.nmass[i];
+        if (!P.rubs[(size_t)b.ngroup[i]]) continue;
+        const Vec3 rel = b.v[i] - whole.at(b.x[i]);
+        if (lengthSq(rel) > sq(kSwing)) continue;
+        b.v[i] -= rel * (kSwingRub * dt);
+        lost += rel * (kSwingRub * dt * b.nmass[i]);
+    }
+    if (lengthSq(lost) > 0.0f) {
+        for (Vec3& v : b.v) v += lost / mass;
+        b.m_contactLoss += before - b.kineticEnergy();
+    }
+    std::fill(P.rubs.begin(), P.rubs.end(), (uint8_t)0);
     // Each panel's bounds: a car has a dozen, and little of it is near any.
     std::vector<Box>& near = P.triBox[1];
     near.assign(b.panels.size(), Box{ Vec3(1.0e30f), Vec3(-1.0e30f) });
@@ -1430,17 +1456,14 @@ void SoftContacts::beginSelf(SoftBody& b, float dt) {
         const float R = b.radius[i];
         if (lengthSq(d) > sq(R + kPad + length(b.v[i] - tv) * dt * kReach)) return;
         Near c{ ((uint32_t)ti << 16) | i, signOf(dot(d, cross(q1 - q0, q2 - q0))) };
-        // Built nearer than the skin is thick: as near as that they may be,
-        // and on that side.
+        // Built nearer than the skin is thick, it is what the one is bolted to
+        // the other by, not two things that met: a bumper off its left bolts hung
+        // level, hooked on the end of the rail it is built around.
         const Vec3 &o0 = b.built[t.a], &o1 = b.built[t.b], &o2 = b.built[t.c];
         nearestShares(b.built[i], o0, o1, o2, s);
         const Vec3 e = b.built[i] - (o0 * s[0] + o1 * s[1] + o2 * s[2]);
-        const float was = length(e);
-        if (was < R) {
-            c.side = signOf(dot(e, cross(o1 - o0, o2 - o0)));
-            c.thin = thinFor(R - was);
-        }
-        if (P.born) c.thin = std::max(c.thin, thinFor(R - length(d)));
+        if (lengthSq(e) < R * R) c.side = kPassing;
+        if (P.born) c.thin = thinFor(R - length(d));
         list.push_back(c);
     };
     // Once for everything near a panel; then its triangles against the others'
@@ -1467,8 +1490,11 @@ void SoftContacts::solveSelf(SoftBody& b, float h) {
     if (b.m_selfPair < 0) return;
     Pair& P = *m_pairs[(size_t)b.m_selfPair];
     const View v = viewOf(b.xp, b.m_dx, b);
-    solveNodes(P.onTri[0], b, b, v, v, Vec3(), b.friction, h, true, [&](const Pressed& p) {
-        if (p.by > 0.0f) b.m_contactLoss += p.loss;
+    solveNodes(P.onTri[0], b, b, v, v, Vec3(), b.friction, h, true, [&](const Pressed& p, int ga, int gt) {
+        if (p.by <= 0.0f) return;
+        b.m_contactLoss += p.loss;
+        ++b.m_selfTouching;
+        for (int g : { ga, gt }) if (b.panels[(size_t)g]) P.rubs[(size_t)g] = 1;
     });
 }
 

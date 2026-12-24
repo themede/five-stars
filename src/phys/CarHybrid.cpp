@@ -643,7 +643,7 @@ void CarHybrid::afterStep(float dt) {
         bool swinging = false;         // what hangs and lies on something comes to rest first
         if (looseLies() && still)
             for (size_t i = 0; i < m_loose.size() && !swinging; ++i)
-                swinging = m_loose[i] && m_inCar[i] && lengthSq(body.v[i] - m_v) > sq(2.0f * calmSpeed);
+                swinging = m_loose[i] && m_inCar[i] && lengthSq(body.went((int)i) - m_v) > sq(2.0f * calmSpeed);
         if (allowSleep && !lost && !swinging && internal < calmSpeed && (!touching || still)) m_calm += dt;
         else m_calm = 0.0f;
         m_stoodFor = allowSleep && !lost && !swinging && still && internal >= calmSpeed && !stirred() ? m_stoodFor + dt : 0.0f;
@@ -808,7 +808,7 @@ float CarHybrid::readBack() {
     if (m_anyLoose) hull = nodeMotion(body, m_hull);
     else { hull.m = M; hull.c = cl; hull.v = V; hull.w = W; }
     float worst = 0.0f;
-    const bool pressed = body.touching() > 0;
+    const bool pressed = body.touching() + body.selfTouching() > 0;
     for (int i = 0; i < n; ++i) {
         if (!m_inCar[(size_t)i] || m_loose[(size_t)i]) continue;
         const Vec3 rigid = hull.v + cross(hull.w, body.x[(size_t)i] - hull.c);

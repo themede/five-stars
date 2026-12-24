@@ -399,7 +399,7 @@ float SoftBody::maxSpeed() const {
 
 // ------------------------------------------------------------- stepping ----
 void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
-    m_contactCount = m_touching = 0;
+    m_contactCount = m_touching = m_selfTouching = 0;
     m_contactJ = Vec3();
     if (x.empty()) return;
     recentre();
