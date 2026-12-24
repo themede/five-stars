@@ -1026,8 +1026,11 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         // One latch, half of it on each node of the shut edge. A beam yields in
         // tension at 1.5 of what it is given.
         const float half = 0.5f * d.doorLatch / 1.5f;
-        h.latch.push_back(B.beam(rl, rb.n[sl], BeamKind::Latch, kFrame, half, gDoor[dk], 0.25f));
-        h.latch.push_back(B.beam(rh, rb.n[bl], BeamKind::Latch, kFrame, half, gDoor[dk], 0.25f));
+        // The striker drags the pillar's sheet with it for some 4 cm before it
+        // lets go; as a share alone, the short beam to the belt gave at 16 mm
+        // and a pole at 32 km/h opened the van's far side.
+        for (const auto& [n, on] : { std::pair<int, int>(rl, rb.n[sl]), std::pair<int, int>(rh, rb.n[bl]) })
+            h.latch.push_back(B.beam(n, on, BeamKind::Latch, kFrame, half, gDoor[dk], std::max(0.25f, 0.04f / B.len(n, on))));
         lat.hinges.push_back(h);
         // The frame of the opening is no skin, and is all there is behind the
         // door to stop a nose that has pushed it in.

@@ -997,6 +997,28 @@ static bool inHull(const SoftBody& T, const Vec3& p) {
     return true;
 }
 
+void SoftContacts::unhook(const SoftBody* a, const SoftBody* b) {
+    for (auto& q : m_pairs) {
+        Pair& P = *q;
+        if (!P.b || !((P.a == a && P.b == b) || (P.a == b && P.b == a))) continue;
+        const bool aBig = P.a->mass() >= P.b->mass();
+        const SoftBody &C = aBig ? *P.a : *P.b, &T = aBig ? *P.b : *P.a;
+        Vec3 lo, hi;
+        T.bounds(lo, hi);
+        lo = lo - C.origin;
+        hi = hi - C.origin;
+        for (const SoftTri& t : C.tris) {
+            const Vec3 &x = C.x[t.a], &y = C.x[t.b], &z = C.x[t.c];
+            if ((t.bits & TriGone) || apart(minV(x, minV(y, z)), maxV(x, maxV(y, z)), lo, hi)) continue;
+            for (int g : { (int)t.group, (int)C.ngroup[t.a], (int)C.ngroup[t.b], (int)C.ngroup[t.c] }) {
+                bool has = P.through.size() == P.through.capacity();
+                for (const Near& n : P.through) has |= (int)n.key == g;
+                if (!has) P.through.push_back({ (uint32_t)g, 1 });
+            }
+        }
+    }
+}
+
 // Which groups the piece is still round, or still touches.
 void SoftContacts::letOut(Pair& P) {
     if (!P.born && P.through.empty()) return;
