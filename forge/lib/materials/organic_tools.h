@@ -38,15 +38,21 @@ inline float fb(float x, float y, int px, int py, int octaves, int seed) {
 // The same over one tile, (u,v) in 0..1.
 inline float fbUV(float u, float v, int cx, int cy, int octaves, int seed) { return fb(u*cx, v*cy, cx, cy, octaves, seed); }
 
-// Voronoi cells, nx by ny to a tile of L metres, with the distance to the
-// nearest border measured in metres whatever the stretch of the cells: a crack
-// then has the width it is given, lying or standing.
+// Voronoi cells, nx by ny to a tile of L metres, with the distance to every
+// border measured in metres whatever the stretch of the cells: a crack then has
+// the width it is given, lying or standing. Borders differ in width and depth,
+// so build a height from all of them and keep the lowest; taking only the
+// nearest one leaves a step where two borders meet.
+struct Border {
+    float d = 0;                    // metres
+    float side = 0;                 // 1 upright, 0 lying
+    int pair = 0;                   // the same number seen from both cells
+};
 struct Cell {
     int i = 0, j = 0;               // the cell, wrapped: seed its own numbers with these
-    float edge = 0;                 // metres to the nearest border
-    float side = 0;                 // that border: 1 upright, 0 lying
-    int pair = 0;                   // a number shared by both sides of the border
     float dx = 0, dy = 0;           // metres from the cell's own point
+    float edge = 1e9f;              // metres to the nearest border
+    Border at[24]; int n = 0;
 };
 inline Cell cellAt(float u, float v, int nx, int ny, float L, float jitter, int seed) {
     const float x = u*nx, y = v*ny, wx = L/nx, wy = L/ny;
@@ -64,22 +70,66 @@ inline Cell cellAt(float u, float v, int nx, int ny, float L, float jitter, int 
     }
     Cell c;
     c.i = wrapi(ca, nx); c.j = wrapi(cb, ny);
-    c.dx = (x - cx)*wx; c.dy = (y - cy)*wy; c.edge = 1e9f;
+    c.dx = (x - cx)*wx; c.dy = (y - cy)*wy;
+    const uint32_t own = hsh(c.i, c.j, 7);
     for (int b = cb-2; b <= cb+2; ++b) for (int a = ca-2; a <= ca+2; ++a) {
         if (a == ca && b == cb) continue;
         float qx, qy; point(a, b, qx, qy);
         const float ex = qx - cx, ey = qy - cy, len = std::sqrt(ex*ex + ey*ey);
         const float s = ((cx + qx)*.5f - x)*ex/len + ((cy + qy)*.5f - y)*ey/len;
-        const float grad = std::sqrt(sq(ex/len/wx) + sq(ey/len/wy));
-        const float d = s/grad;
-        if (d < c.edge) {
-            c.edge = d; c.side = std::fabs(ex/len/wx)/grad;
-            const int A = wrapi(a, nx), B = wrapi(b, ny);
-            c.pair = (int)((hsh(c.i, c.j, 7) + hsh(A, B, 7)) & 0xffffff);
-        }
+        const float gradX = ex/len/wx, gradY = ey/len/wy, grad = std::sqrt(gradX*gradX + gradY*gradY);
+        Border& e = c.at[c.n++];
+        e.d = s/grad; e.side = std::fabs(gradX)/grad;
+        e.pair = (int)((own + hsh(wrapi(a, nx), wrapi(b, ny), 7)) & 0xffffff);
+        c.edge = std::min(c.edge, e.d);
     }
     return c;
 }
+// The lower of two, with the crease between them rounded over `k`.
+inline float softMin(float a, float b, float k) {
+    const float h = std::max(k - std::fabs(a - b), 0.f)/k;
+    return std::min(a, b) - h*h*k*.25f;
+}
+
+// Thin things lying ON a finished surface: a stray hair, a loose thread. Every
+// texel under the line is touched once, with how far across the line it is
+// (-1..1) and how far along (metres), and changes what is already there.
+// Swatch::tube cannot do this: it has a height of its own, so over a hollow it
+// stands in the air like a wire.
+struct Tracer {
+    std::vector<int> stamp; std::vector<float> across, along; std::vector<int> touched; int turn = 0;
+    template<class Fn>
+    void line(Swatch& sw, const std::vector<Vec3>& pts, float rad, Fn paint) {
+        Swatch::Level& l = sw.lv[0];
+        if (stamp.size() != l.h.size()) { stamp.assign(l.h.size(), 0); across.resize(l.h.size()); along.resize(l.h.size()); turn = 0; }
+        ++turn; touched.clear();
+        const float t = sw.texel(), reach = std::max(rad, t*.75f);
+        float s = 0;
+        for (size_t i = 0; i + 1 < pts.size(); ++i) {
+            const float ax = pts[i].x, ay = pts[i].y, dx = pts[i+1].x - ax, dy = pts[i+1].y - ay;
+            const float l2 = std::max(dx*dx + dy*dy, 1e-16f), len = std::sqrt(l2);
+            const int x0 = (int)std::floor((std::min(ax, ax+dx) - reach)/t), x1 = (int)std::ceil((std::max(ax, ax+dx) + reach)/t);
+            const int y0 = (int)std::floor((std::min(ay, ay+dy) - reach)/t), y1 = (int)std::ceil((std::max(ay, ay+dy) + reach)/t);
+            for (int y = y0; y <= y1; ++y) for (int x = x0; x <= x1; ++x) {
+                const float px = (x + .5f)*t - ax, py = (y + .5f)*t - ay;
+                const float k = clampf((px*dx + py*dy)/l2, 0, 1), ex = px - dx*k, ey = py - dy*k;
+                const float d = std::sqrt(ex*ex + ey*ey);
+                if (d >= reach) continue;
+                const float a = (dx*ey - dy*ex < 0 ? -d : d)/reach;
+                const int o = sw.idx(x, y);
+                if (stamp[o] == turn && std::fabs(across[o]) <= std::fabs(a)) continue;
+                if (stamp[o] != turn) touched.push_back(o);
+                stamp[o] = turn; across[o] = a; along[o] = s + len*k;
+            }
+            s += len;
+        }
+        for (int o : touched) {
+            Pixel q; q.c = l.c[o]; q.h = l.h[o]; q.r = l.r[o]; q.k = l.k[o];
+            paint(along[o], across[o], q);
+            l.c[o] = q.c; l.h[o] = q.h; l.r[o] = q.r; l.k[o] = q.k;
+        }
+    }
+};
 
 // Drawn `k` times finer than the map, then filtered: thin things (a hair, a
 // thread, a leaf's edge) keep their smooth outline. `draw` fills a swatch that
@@ -102,7 +152,6 @@ TileRecipe drawn(Tile spec, int k, float radius, DrawFn draw) {
             p.r = widen(p.r, p.var, .5f);
         });
         s.finish(radius);
-        // The cavities the fine drawing had are part of the picture too.
         return s;
     }};
 }

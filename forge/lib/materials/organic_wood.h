@@ -14,7 +14,7 @@ struct Boards {
     float gap = .0028f;             // metres between two boards
     float edge = .0025f;            // how far a board's edge is rounded
     float ring = .0036f;            // a year's growth, metres
-    float knots = .55f;             // knots on a board, on average
+    float knots = .22f;             // knots on a board, on average
 };
 
 // A point on a board: metres from the board's left end and its centre line.
@@ -27,7 +27,7 @@ inline OnBoard boardAt(const Boards& b, float u, float v, float L, int seed) {
     const int row = wrapi((int)std::floor(r), b.rows);
     o.y = (fr(r) - .5f)*o.width;
     // Joints step along from row to row, so no two neighbours line up.
-    const float shift = fr(row*.382f + .16f*rnd(row, 3, seed));
+    const float shift = (fr(row*.618f) + .10f*rnd(row, 3, seed))/b.joints;
     float x = fr(u + shift), start = 0;
     int k = 0;
     for (; k < b.joints; ++k) {
@@ -100,7 +100,7 @@ inline Grain grainAt(const Boards& b, const OnBoard& o, int seed) {
     g.early = std::max(sst(.38f, .10f, f), sst(.93f, .99f, f));
 
     // Vessels cut lengthwise read as short dark dashes, thick in spring wood.
-    const float dash = gn(o.x/.013f, y/.00105f, 0, 0, s + 17) + .5f*gn(o.x/.007f, y/.0021f, 0, 0, s + 18);
+    const float dash = gn(o.x/.018f, y/.00085f, 0, 0, s + 17) + .5f*gn(o.x/.009f, y/.0017f, 0, 0, s + 18);
     g.pore = sst(.28f, .75f, dash)*(.22f + .78f*g.early);
     // Rays: hair lines on a flat cut, silver ribbons on a radial one.
     const float radial = std::fabs(py)/std::max(r, 1e-4f);
@@ -127,15 +127,15 @@ inline void oak(float u, float v, int seed, Pixel& p, float L) {
     const OnBoard o = boardAt(kind, u, v, L, seed);
     const Grain g = grainAt(kind, o, seed);
     const int id = o.id;
-    const float tone = 1 + rndIn(id, 60, seed, -.12f, .12f), warm = rndIn(id, 61, seed, -1, 1);
+    const float tone = 1 + rndIn(id, 60, seed, -.075f, .075f), warm = rndIn(id, 61, seed, -1, 1);
 
     Vec3 light = Vec3(.575f,.510f,.440f), dark = Vec3(.455f,.388f,.325f);
     Vec3 c = mix(light, dark, saturate(.85f*g.late + .10f));
-    c = c*(1 + .055f*g.fibre + .075f*g.streak - .30f*g.pore - .10f*g.ray + .13f*g.fleck);
+    c = c*(1 + .055f*g.fibre + .075f*g.streak - .24f*g.pore - .10f*g.ray + .13f*g.fleck);
     c = mix(c, mix(Vec3(.40f,.31f,.24f), Vec3(.27f,.20f,.155f), g.late), g.knot);
-    c = mix(c, Vec3(.17f,.125f,.10f), g.knotRim*.75f);
+    c = mix(c, Vec3(.20f,.15f,.12f), g.knotRim*.65f);
     c = c*(1 - .16f*g.halo*(1 - g.knot));
-    c = mulv(c, Vec3(1 + .025f*warm, 1, 1 - .045f*warm))*tone;
+    c = mulv(c, Vec3(1 + .012f*warm, 1, 1 - .026f*warm))*tone;
 
     const float edge = std::min(o.toEdge, o.toEnd), half = kind.gap*.5f;
     const float gap = sst(half + .0006f, half - .0006f, edge), round = sst(half + kind.edge, half, edge);
@@ -144,7 +144,7 @@ inline void oak(float u, float v, int seed, Pixel& p, float L) {
     c = mix(c, Vec3(.10f,.085f,.075f), gap*.92f);
     p.c = c;
     p.h = rndIn(id, 62, seed, -.0005f, .0005f) + o.y*rndIn(id, 63, seed, -.008f, .008f)
-        + .00013f*g.late - .00028f*g.pore + .00006f*g.fibre - .0010f*g.crack + .0004f*g.knot
+        + .00013f*g.late - .00020f*g.pore + .00006f*g.fibre - .0010f*g.crack + .0004f*g.knot
         - .0012f*round*round - .0045f*gap;
     p.r = .56f - .05f*g.late + .13f*g.pore + .05f*g.streak - .10f*g.fleck + .06f*g.knot + .10f*grime + .20f*std::max(g.crack, gap);
 }
