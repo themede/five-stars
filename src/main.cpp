@@ -1201,7 +1201,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // two people meet: 1 a shoulder at a walk, 2 straight on at a jog, 3 punches,
     // 4 somebody lying down after a blow from the side, 5 the same getting up next to them.
     const int  touchDemo = hasFlag(L"-touchdemo") ? (int)flagValue(L"-touchdemo", 1.0f) : 0;
-    const bool walkDemo = crouchDemo || touchDemo > 0 || hasFlag(L"-walkdemo");
+    // `-rundemo [degrees]` runs the player through what a stick does: a jog with a
+    // corner each way and back, the same at a sprint, and a stop. The degrees turn
+    // the whole of it, to where the ground is clear.
+    const bool runDemo = hasFlag(L"-rundemo");
+    const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
@@ -2635,6 +2639,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const float beat = std::fmod(walkTime, 1.2f);
                 demoPunch = walkTime > 1.5f && beat < dt * 1.5f;
             }
+        } else if (demo && runDemo && !selecting) {
+            const float to = spawnYaw + flagValue(L"-rundemo", 0.0f) * DEG2RAD;
+            const Vec3 fwd(std::sin(to), 0, std::cos(to)), side(fwd.z, 0, -fwd.x);
+            walkTime += dt;
+            const float leg = walkTime < 7.0f ? walkTime - 0.5f : walkTime - 7.0f;
+            gait = walkTime < 7.0f ? 1 : 2;
+            // Ends about where it began, short of the benches and the bollards.
+            moveDir = leg < 0.0f ? Vec3() : leg < 1.3f ? fwd : leg < 2.0f ? side * -1.0f : leg < 2.6f ? fwd
+                    : leg < 3.3f ? side : leg < 5.1f ? fwd * -1.0f : Vec3();
+            if (walkTime >= 15.0f) demo = false;
         } else if (demo && walkDemo && !selecting) {
             // Exercise normal controller inputs, including coasting into a stop.
             // The path stays on the plaza, south of the fountain.
@@ -4616,6 +4630,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.focusLift = 0.0f;
             cam.setArmLength(4.8f);
             cam.lockOrbit(camState.yaw + PI + 0.85f, 0.06f);
+        } else if (runDemo && demo && faceCam && !driving) {
+            // From one side of the street, whichever way he turns.
+            cam.bobScale = 0.0f;
+            cam.focusHeight = 0.95f;
+            cam.focusLift = 0.0f;
+            cam.setArmLength(faceDist > 0.0f ? faceDist : 4.0f);
+            cam.lockOrbit(spawnYaw + PI + faceTurn, 0.08f);
         } else if (faceCam) {
             cam.bobScale = 0.0f;
             if (faceDist > 0.0f) {
