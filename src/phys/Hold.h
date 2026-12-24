@@ -100,7 +100,6 @@ private:
     Quat  m_rel = Quat::identity();         // the body's turn, seen from that heading
     Vec3  m_grip;                           // where it was taken hold of, body axes
     float m_gripDist = 1.0f;
-    float m_out = 0.0f;                     // m from the eyes to its middle
     Vec3  m_go, m_goVel;                    // where the eyes want it, moving through the frame
     float m_left = 0.0f;                    // s of the frame still to run
     Vec3  m_at, m_atVel;                    // the same, as smooth as a hand
