@@ -196,6 +196,7 @@
 #include "game/Swimmer.h"
 #include "game/StateGuard.h"
 #include "game/Wanted.h"
+#include "game/FistCrime.h"
 #include "game/Interior.h"
 #include "game/Taxi.h"
 #include "game/Radio.h"
@@ -4360,14 +4361,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // Every fist that is out this frame against every body in its way -
         // after the poses, because a punch is thrown BY the pose. Whatever the
-        // crowd lands on the player comes back as damage.
+        // crowd lands on the player comes off heroHealth in there, once.
         if (heroHealth > 0.0f && fate.canHeal())
             heroHealth = std::min(100.0f, heroHealth + dt * 4.0f);
-        float fistHp[48];
-        const int fistN = crowd.count() < 48 ? crowd.count() : 48;
-        for (int i = 0; i < fistN; ++i) fistHp[i] = crowd.actor(i).health;
-        heroHealth -= crowd.resolveFight(hero, heroFall, fists, heroBody, heroHealth,
-                                         &heroWounds);
+        crowd.resolveFight(hero, heroFall, fists, heroBody, heroHealth, &heroWounds);
         guardAfter("crowd.resolveFight");
         if (unarmed && fists.strike().live) {
             uint8_t hitId = 0;
@@ -4387,25 +4384,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 earMix.impact(s.pos, s.impulse * 18.0f);
             }
         }
-        if (unarmed) {
-            Witness ears[48];
-            int nEar = 0;
-            for (int i = 0; i < crowd.count() && nEar < 48; ++i) {
-                if (crowd.actor(i).health <= 0.0f) continue;
-                ears[nEar++].pos = crowd.actor(i).pos() + Vec3(0, 1.55f, 0);
-            }
-            for (int i = 0; i < fistN; ++i) {
-                if (crowd.actor(i).health >= fistHp[i] - 0.5f) continue;
-                Crime hit = (crowd.actor(i).health <= 0.0f)
-                    ? Crime::Murder : Crime::Assault;
-                for (int c = 0; c < wanted.copCount(); ++c) {
-                    if (lengthXZ(wanted.cop(c).pos - crowd.actor(i).pos()) < 1.65f)
-                        hit = (crowd.actor(i).health <= 0.0f)
-                            ? Crime::CopKill : Crime::CopHit;
-                }
-                wanted.report(hit, crowd.actor(i).pos(), ears, nEar);
-            }
-        }
+        if (unarmed) reportFists(wanted, crowd, kPlayerEntity);
         if (wasteDemo && !wasteOnce && fate.alive() && totalTime > 0.40f) {
             heroHealth = 0.0f;
             wasteOnce = true;
