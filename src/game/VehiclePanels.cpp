@@ -159,7 +159,7 @@ struct Panels : Pens {
         : d(def), sh(def), id(part), p(def.parts[(size_t)part]), paint(col), lo(p.center - p.half), hi(p.center + p.half) {
         // A car's doors and wings are dented between points 0.3 m apart
         // (LatticeBuild.h, panel): a coarser mesh steps over the dent.
-        cell = d.length < 5.5f && (p.kind == PartKind::Door || p.kind == PartKind::Fender) ? 0.20f : panelCell(d);
+        cell = d.length < 5.5f && (p.kind == PartKind::Door || p.kind == PartKind::Fender) ? 0.24f : panelCell(d);
     }
 
     // A pen in the part's own box: the origin at its centre.
