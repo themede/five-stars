@@ -1253,10 +1253,16 @@ bool Crowd::shapeOf(int entity, BodyShape& out) {
 // how quickly its own feet move.
 static void landPunch(Body& v, const FistHit& s, PunchHit& out) {
     const float J = s.impulse * ((s.guarded && v.fists) ? v.fists->cfg.guardLet : 1.0f);
+    out.by = s.by;
     out.guarded = s.guarded;
     out.damage = J * kDamagePerImpulse;
     out.where = s.point;
-    if (v.health) *v.health = std::max(0.0f, *v.health - out.damage);
+    if (v.health) {
+        const float had = *v.health;
+        *v.health = std::max(0.0f, had - out.damage);
+        out.took = had - *v.health;
+        out.fatal = had > 0.0f && *v.health <= 0.0f;
+    }
     if (v.fists) v.fists->takeHit(s.guarded ? 0.25f : 0.85f);
     if (v.wounds && !s.guarded)
         v.wounds->hit(hitZoneOf(s.part), WoundKind::Blunt, J * 3.2f, sideOf(s.part));
@@ -1393,6 +1399,7 @@ float Crowd::resolveFight(Character& player, Knockdown& playerFall, Melee& playe
                           const Physique& playerBody, float& playerHealth,
                           BodyWounds* playerWounds) {
     static constexpr int kMen = 24;
+    m_punches.clear();
     FistMan men[kMen];
     Actor* act[kMen] = {};
     int n = 0;
@@ -1400,7 +1407,9 @@ float Crowd::resolveFight(Character& player, Knockdown& playerFall, Melee& playe
     const bool heroIn = m_hero.rig && m_hero.present && !m_hero.pose->worldPos.empty();
     if (!m_hero.rig && playerFists.strike().live) {     // no body given: the bare strike
         const Melee::Strike ps = playerFists.strike();
-        if (resolvePunch(0, player.state().pos, playerBody.mass, ps).entity >= 0) {
+        const PunchHit p = resolvePunch(0, player.state().pos, playerBody.mass, ps);
+        if (p.entity >= 0) {
+            m_punches.push_back(p);
             playerFists.consumeStrike();
             playerFists.reportContact();
         }
@@ -1457,6 +1466,7 @@ float Crowd::resolveFight(Character& player, Knockdown& playerFall, Melee& playe
             landPunch(v, h, out);
             playerDamage += out.damage;
         }
+        m_punches.push_back(out);
     }
     for (int i = 0; i < n; ++i) if (act[i]) skin(*act[i]);      // arms have moved
     return playerDamage;

@@ -672,6 +672,12 @@ has fallen is not hit.
 `resolve` comes after `think`: the pose delivers the punch, so the pose has to exist. The
 player arrives there from the street — he is not in the crowd, but his fist is the same.
 
+**Whose fist it was.** `Crowd::punches()` lists every blow of the last `resolveFight`: who
+threw it (`by`, 0 is the player), who took it, the health it cost and whether it was the
+last of it. The crowd fights among itself, so a health bar that went down is not evidence
+against the player: `reportFists` (`src/game/FistCrime.h`) tells the police only of the
+blows that are his.
+
 ### Test
 
 `tests/melee_fight.cpp` — 39 checks: the fist goes out to arm's length and comes back, a
@@ -685,6 +691,10 @@ do not fall through the asphalt.
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\melee_fight.cpp src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /Fe:build\melee_fight.exe
 ```
+
+`tests/fist_crime.cpp` — two strangers fight, and one kills another, next to an unarmed
+player and nothing is reported; the player's own punch is still an assault, a murder, a
+policeman hit and a policeman killed. Run it with `node tools/phys/ctest.js fist_crime --wx`.
 
 ### Low frame rate and NaN (`tests/slow_frames.cpp`, `tests/state_guard.cpp`)
 

@@ -54,11 +54,14 @@ struct Obstacle {
 // landed; the rest is there so a HUD or a sound can tell a jab from a hook
 // that put somebody on the pavement.
 struct PunchHit {
+    int   by = -1;             // who threw it, 0 = the player
     int   entity = -1;         // who took it, -1 = nobody was in the way
     bool  guarded = false;
     bool  staggered = false;
     bool  knockedDown = false;
     float damage = 0.0f;
+    float took = 0.0f;         // health it really cost them: nothing left, nothing taken
+    bool  fatal = false;       // this one took the last of it
     Vec3  where;
 };
 
@@ -245,6 +248,9 @@ public:
     float resolveFight(Character& player, Knockdown& playerFall, Melee& playerFists,
                        const Physique& playerBody, float& playerHealth,
                        BodyWounds* playerWounds = nullptr);
+    // Every blow the last resolveFight() landed, and whose it was: the crowd
+    // fights among itself, so a health bar that went down names nobody.
+    const std::vector<PunchHit>& punches() const { return m_punches; }
 
     // Without it nobody can hit the player and the player aims at nothing.
     void setPlayerBody(const CrowdPlayer& p);
@@ -358,6 +364,7 @@ private:
     CrowdPlayer m_hero;
     std::shared_ptr<HitReact> m_heroReact;
     int   m_heroFoe = -1;
+    std::vector<PunchHit> m_punches;     // of the last resolveFight
     float m_dt = 1.0f / 60.0f;          // of the last animate, for resolveFight
 };
 
