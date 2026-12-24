@@ -121,7 +121,7 @@ static void carSheet(const std::string& name, BodyStage& st, Struck& f, const st
     std::printf("%s %s\n   %s  leg %.3f on %s, head %.3f on %s at %.1f m/s, thrown %.1f m, car lost %.1f%%, high %.2f, top %.1f, part %.1f, deep %.3f joint %.2f %s, press %.0f N\n",
                 s.save(path.c_str()) ? "wrote" : "COULD NOT WRITE", path.c_str(), f.trail.c_str(), f.legAfter(), carPartName(f.legOn), f.headAfter(), carPartName(f.headOn),
                 f.headV, f.thrown(), 100.0f * f.carLost / f.carV0, f.high, f.top, f.worstPart, f.deepest, f.joint, partName(f.jointWho), f.press);
-    for (const BodyImpact& b : f.blows) std::printf("      %-10s %6.0f J  %.1f m/s\n", partName(b.part), b.energy, b.speed);
+    for (const BodyHitImpact& b : f.blows) std::printf("      %-10s %6.0f J  %.1f m/s\n", partName(b.part), b.energy, b.speed);
 }
 
 int main(int argc, char** argv) {
