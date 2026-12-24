@@ -117,6 +117,13 @@ Map slopeBlur(const Map& m, const Map& by, float metres, Slide keep = Average, i
 struct Curve { Map edge, cavity; };
 Curve curvature(const Map& h, float radius);
 
+// How much of the sky each point sees, 1 in the open, falling in joints, pits
+// and under ledges up to `radius` away. The same map bakeTile makes from the
+// radius given to finish(); ask for it earlier to put soot where light and rain
+// do not reach.
+//   tex::Map sky = tex::occlusion(tex::height(s), .03f);     p.c = lerp(sooty, p.c, sst(.5f, .9f, sky[i]));
+Map occlusion(const Map& h, float radius);
+
 // Stains that water leaves under a source. It runs down (towards v = 0, see the
 // top), turns aside round what sticks out, gathers in upright joints and fades.
 // `source` is how much water starts at each texel, 0 = none. Result 0..1.

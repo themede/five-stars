@@ -121,6 +121,27 @@ Curve curvature(const Map& h, float radius) {
     return c;
 }
 
+Map occlusion(const Map& h, float radius) {
+    // The horizon in 16 directions. A step far away stands for a wide patch of
+    // the surface, so it reads the height blurred to that width: single high
+    // texels then leave no rings and spokes. What a step sees fades out towards
+    // the end of the reach.
+    const int D = 16, S = 7, n = h.n; const float t = h.texel(), R = std::max(1.3f*radius, 1.5f*t);
+    struct Ring { Map m; float f, r, w; float ox[16], oy[16]; }; std::vector<Ring> ring;
+    for (int k = 0; k < S; ++k) { const float r = R*std::pow((k + .8f)/S, 1.7f); if (r < .8f*t && k + 1 < S) continue;
+        Ring g; g.r = std::max(r, t); g.w = 1 - sq(std::min(1.f, g.r/R))*.85f; const float sig = .28f*g.r/t; int f = 1; while (f*2 <= sig*1.4f && n/(f*2) >= 32) f *= 2;
+        const Map soft = sig > .35f ? blur(h, sig*t) : h; g.f = (float)f; g.m = Map(n/f, h.L);
+        if (f == 1) g.m.v = soft.v; else for (int y = 0; y < n/f; ++y) for (int x = 0; x < n/f; ++x) g.m.v[(size_t)y*(n/f) + x] = .25f*(soft.px(x*f + f/2, y*f + f/2) + soft.px(x*f + f/2 - 1, y*f + f/2) + soft.px(x*f + f/2, y*f + f/2 - 1) + soft.px(x*f + f/2 - 1, y*f + f/2 - 1));
+        for (int d = 0; d < D; ++d) { const float a = 2*kPi*(d + .5f*(k & 1))/D; g.ox[d] = std::cos(a)*g.r/t; g.oy[d] = std::sin(a)*g.r/t; } ring.push_back(std::move(g)); }
+    Map o(n, h.L);
+    parallelFor(n, [&](int y) { std::vector<float> best((size_t)n*D, 0.f);
+        for (const Ring& g : ring) { const float k = 1.25f*g.w/g.r, inv = 1/g.f;      // 1.25: as dark on average as the plain search in Swatch::finish
+            for (int d = 0; d < D; ++d) { const float fy = (y + .5f + g.oy[d])*inv - .5f;
+            for (int x = 0; x < n; ++x) { const float s = (g.m.texelAt((x + .5f + g.ox[d])*inv - .5f, fy) - h.v[(size_t)y*n + x])*k; float& b = best[(size_t)x*D + d]; if (s > b) b = s; } } }
+        for (int x = 0; x < n; ++x) { float occ = 0; for (int d = 0; d < D; ++d) { const float b = best[(size_t)x*D + d]; occ += b/std::sqrt(1 + b*b); } o.v[(size_t)y*n + x] = 1 - occ/D; } });
+    return o;
+}
+
 Map drips(const Map& h, const Map& source, const Drip& d) {
     const int n = h.n, N = n - 1; const float t = h.texel(); const Map s = blur(h, std::max(.0015f, .7f*t)); Map o(n, h.L);
     std::vector<float> keep((size_t)n), now((size_t)n, 0), next((size_t)n, 0);
