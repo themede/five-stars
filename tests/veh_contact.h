@@ -10,6 +10,7 @@
 #include <memory>
 #include <vector>
 #include "phys_car.h"
+#include "../src/phys/CarParts.h"
 
 namespace pm {
 
@@ -68,13 +69,16 @@ struct Pileup {
     StaticWorld world;
     PhysWorld   pw;
     std::vector<std::unique_ptr<CarHybrid>> cars;
+    std::vector<std::unique_ptr<CarParts>> parts;   // of each: a door without them has no flange to stop it
     float t = 0.0f;
 
     Pileup() { world.setGround(0.0f); }
-    ~Pileup() { cars.clear(); pw.shutdown(); }
+    ~Pileup() { cars.clear(); parts.clear(); pw.shutdown(); }
     void go(int workers = 0) { world.build(); pw.init(&world, workers); }
     CarHybrid& add(CarKind kind, const Vec3& at, float yaw, float kmh) {
         cars.push_back(rolling(pw, kind, at, yaw, kmh));
+        parts.push_back(std::make_unique<CarParts>());
+        cars.back()->addSystem(parts.back().get());
         return *cars.back();
     }
     void step() { pw.stepOnce(); t += pw.stepDt; }

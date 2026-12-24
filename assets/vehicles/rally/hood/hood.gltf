@@ -1,0 +1,201 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "sample_art.js"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "hood",
+   "mesh": 0
+  }
+ ],
+ "meshes": [
+  {
+   "name": "hood",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    },
+    {
+     "attributes": {
+      "POSITION": 4,
+      "NORMAL": 5,
+      "TEXCOORD_0": 6
+     },
+     "indices": 7,
+     "material": 2
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "livery",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 0
+    },
+    "metallicFactor": 0,
+    "roughnessFactor": 0.32
+   }
+  },
+  {
+   "name": "paint"
+  },
+  {
+   "name": "trim",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.075,
+     0.075,
+     0.08,
+     1
+    ],
+    "metallicFactor": 0,
+    "roughnessFactor": 0.6
+   }
+  }
+ ],
+ "textures": [
+  {
+   "source": 0
+  }
+ ],
+ "images": [
+  {
+   "uri": "livery_hood.png"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 130,
+   "type": "VEC3",
+   "min": [
+    -0.7379999756813049,
+    -0.02422795444726944,
+    -1.1875094175338745
+   ],
+   "max": [
+    0.7379999756813049,
+    0.04699999839067459,
+    0.0000014812612789683044
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 130,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 130,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5125,
+   "count": 312,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 42,
+   "type": "VEC3",
+   "min": [
+    -0.7368097305297852,
+    -0.02422795444726944,
+    -1.1843900680541992
+   ],
+   "max": [
+    0.7368097305297852,
+    0.026999998837709427,
+    0.0000014812612789683044
+   ]
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 42,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 42,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5125,
+   "count": 180,
+   "type": "SCALAR"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 1560
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 1560,
+   "byteLength": 1560
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 3120,
+   "byteLength": 1040
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 4160,
+   "byteLength": 1248
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 5408,
+   "byteLength": 504
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 5912,
+   "byteLength": 504
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 6416,
+   "byteLength": 336
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 6752,
+   "byteLength": 720
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "hood.bin",
+   "byteLength": 7472
+  }
+ ]
+}

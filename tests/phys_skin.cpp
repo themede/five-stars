@@ -141,7 +141,7 @@ static void testRigid() {
     float worstP = 0.0f, worstN = 0.0f;
     std::vector<SimpleVertex> out;
     for (const SkinPart& p : s.parts) {
-        skinPart(p, s.rig, x, out);
+        skinPart(p, s.rig, out);
         for (size_t i = 0; i < out.size(); ++i) {
             worstP = std::max(worstP, length(out[i].pos - (rotate(q, p.mesh.verts[i].pos) + t)));
             worstN = std::max(worstN, angleDeg(out[i].nrm, rotate(q, p.mesh.verts[i].nrm)));
@@ -177,7 +177,7 @@ static void testDoor() {
         const bool door = p.kind == SkinPartKind::Panel && p.index == PanelDoorL;
         const bool shell = p.kind == SkinPartKind::Shell;
         if (!door && !shell) continue;
-        skinPart(p, s.rig, x, out);
+        skinPart(p, s.rig, out);
         for (size_t i = 0; i < out.size(); ++i) {
             const Vec3 p0 = p.mesh.verts[i].pos;
             if (door) {
@@ -214,7 +214,7 @@ static void testBend() {
     std::vector<float> errs;
     std::vector<SimpleVertex> out;
     for (const SkinPart& p : s.parts) {
-        skinPart(p, s.rig, x, out);
+        skinPart(p, s.rig, out);
         for (size_t i = 0; i < out.size(); ++i) {
             const Vec3 want = bend(p.mesh.verts[i].pos);
             const float e = length(out[i].pos - want);
@@ -272,14 +272,14 @@ static void testCrash() {
     const auto t0 = std::chrono::high_resolution_clock::now();
     for (int r = 0; r < reps; ++r) {
         updateSkinRig(rig, x);
-        for (const SkinPart& p : parts) skinPart(p, rig, x, out);
+        for (const SkinPart& p : parts) skinPart(p, rig, out);
     }
     const double ms = msSince(t0) / reps;
     // Edges: how far each stretched or shrank, and where vertices went.
     int edges = 0, torn = 0, bad = 0;
     float moved = 0.0f, longest = 0.0f;
     for (const SkinPart& p : parts) {
-        skinPart(p, rig, x, out);
+        skinPart(p, rig, out);
         for (size_t i = 0; i < out.size(); ++i) {
             if (!std::isfinite(out[i].pos.x + out[i].pos.y + out[i].pos.z)) ++bad;
             moved = std::max(moved, length(out[i].pos - p.mesh.verts[i].pos));

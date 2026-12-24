@@ -623,7 +623,8 @@ void CarParts::addWheelBody(CarHybrid& car, int k, const Vec3& x, const Quat& q,
     rigidSetMass(r, m);
     // What spins is the rim and the tyre, mostly out at the edge; the hub,
     // the brake and what is left of the arms are heavy but turn with nothing.
-    const float spin = 0.55f * ax.wheelMass * r.radius * r.radius;
+    // Of a station's kilos rim and tyre are a little over half.
+    const float spin = 0.33f * ax.wheelMass * r.radius * r.radius;
     const float tilt = 0.5f * spin + m * r.half.x * r.half.x / 3.0f;
     r.invI = Vec3(1.0f / spin, 1.0f / tilt, 1.0f / tilt);
     m_wheelBody[k] = m_world->rigids().addBody(r);
@@ -1056,6 +1057,12 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
         for (Item& it : m_items) {
             if (it.state == PartState::Off) continue;
             const bool fastened = !it.hinge.empty() || !it.latch.empty();
+            // The def gives a part one latch; the lattice lays it as half a
+            // latch on each node of the shut edge. Torn off one of them it has
+            // let go of its striker, and half a latch holds nothing shut.
+            if (it.state == PartState::On && !torn(it.latch))
+                for (int e : it.latch)
+                    if (m_car->body.beams[(size_t)e].broken) { unlatch(it.part); break; }
             const bool hingeGone = torn(it.hinge), latchGone = torn(it.latch);
             if (fastened ? hingeGone && latchGone : !it.press.empty() && torn(it.press)) leave(car, it, true);
             else if (it.state == PartState::On && ((hingeGone && !it.hinge.empty()) || (latchGone && !it.latch.empty())))
@@ -1146,6 +1153,7 @@ void CarParts::save(std::vector<float>& out) const {
             out.push_back(bm.yc);
             out.push_back(bm.yt);
         }
+        for (const SoftFold& f : s.folds) { out.push_back(f.sb); out.push_back(f.sc); }
     }
     for (int k = 0; k < m_car->lat.wheels; ++k) {
         out.push_back(m_wheelBody[k] >= 0 ? 1.0f : 0.0f);
@@ -1210,6 +1218,7 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         }
         if (num() != (float)s.beamCount()) return false;
         for (Beam& bm : s.beams) { bm.broken = (uint8_t)num(); bm.rest = num(); bm.yc = num(); bm.yt = num(); }
+        for (SoftFold& f : s.folds) { f.sb = num(); f.sc = num(); }
         s.beamsChanged();
         m_pieceShape.emplace_back();
         m_pieceStill.push_back(0.0f);

@@ -354,7 +354,7 @@ void CarHybrid::repair() {
 }
 
 namespace {
-const float kSaveTag = 7301.0f;   // this layout; a new one gets a new number
+const float kSaveTag = 7302.0f;   // this layout; a new one gets a new number
 }
 
 void CarHybrid::save(std::vector<float>& out) const {
@@ -379,6 +379,9 @@ void CarHybrid::save(std::vector<float>& out) const {
         out.push_back(w.toe);
         out.push_back(w.gone ? 2.0f : (w.lost ? 1.0f : 0.0f));
         out.push_back(car.tyreInflation(k));
+        out.push_back(car.wheel(k).omega);
+        out.push_back(car.wheel(k).compression);
+        out.push_back(car.wheel(k).slipAngle);
     }
     // Nodes in the car's own axes, so a car far from the origin loses nothing.
     const Quat qi = conjugate(q);
@@ -405,6 +408,13 @@ void CarHybrid::save(std::vector<float>& out) const {
         ++n;
     }
     out[at] = (float)n;
+    // Where its folds have slid to: a crushed bay loaded with a new one's
+    // places would be pulled straight.
+    for (const SoftFold& f : body.folds) {
+        out.push_back(f.sb);
+        out.push_back(f.sc);
+        out.push_back(f.on ? 1.0f : 0.0f);
+    }
     out.push_back((float)m_systems.size());
     for (const CarSystem* s : m_systems) {
         const size_t len = out.size();
@@ -442,6 +452,8 @@ bool CarHybrid::load(const float* in, int count) {
         car.setWheelToe(k, hw.toe);
         car.setWheelLost(k, hw.lost);
         car.setTyreInflation(k, num());
+        const float omega = num(), compression = num(), slip = num();
+        car.setWheelMotion(k, omega, compression, slip);
     }
     std::vector<int> gone;
     std::vector<Vec3> vrel(m_rest.size());
@@ -460,6 +472,7 @@ bool CarHybrid::load(const float* in, int count) {
         bm.yc = num();
         bm.yt = num();
     }
+    for (SoftFold& f : body.folds) { f.sb = num(); f.sc = num(); f.on = num() != 0.0f; }
     if (!ok) { repair(); return false; }
     for (int k = 0; k < lat.wheels; ++k)      // a wheel knocked off but still in the lattice meets the world
         if (m_wheel[k].lost)
@@ -511,7 +524,7 @@ void CarHybrid::sleepNow(float jump) {
     lastSleepJump = jump;
     body.sleep();
     m_awake = false;
-    m_calm = 0.0f;
+    m_calm = m_stoodFor = 0.0f;
     ++sleeps;
     // Standing, and its wheels do not carry all of it: something under the
     // body does, and that is the lattice's contact, which has just gone to
@@ -519,9 +532,13 @@ void CarHybrid::sleepNow(float jump) {
     m_propForce = unheld();
     m_propOff = 0;
     m_propped = length(m_v) < 0.1f && length(m_w) < 0.1f &&
-                length(m_propForce) > 0.03f * car.spec.mass * length(m_world->gravity);
+                (length(m_propForce) > 0.03f * car.spec.mass * length(m_world->gravity) || looseLies());
     if (m_propped) car.setBodyState(m_c, m_q, Vec3(), Vec3());
 }
+
+// A bumper hanging down on to the road takes next to nothing off the wheels,
+// but with that given back to the springs it would be in the road and wake it.
+bool CarHybrid::looseLies() const { return m_anyLoose && body.contactCount() > 0; }
 
 Vec3 CarHybrid::unheld() const {
     const ChassisForces& F = car.forces();
@@ -570,18 +587,32 @@ void CarHybrid::beforeStep(float dt) {
     if (!m_awake && (m_wakeAsked || body.awake() || (!m_propped && approaching(dt)))) wake();
     m_wakeAsked = false;
     car.setExternalBody(m_awake || m_propped);
+    Vec3 tyreWas[kMaxWheels];
+    for (int k = 0; k < lat.wheels; ++k) tyreWas[k] = car.forces().tyre[k];
     m_tyres.look(car, dt);
     car.update(dt, input);
     if (m_tyres.step(car, body, m_awake, dt)) m_wakeAsked = true;
     input.shiftUp = input.shiftDown = false;
     input.starter = false;
     input.gearRequest = kGearKeep;
-    if (m_awake) applyForces();
+    if (m_awake) applyForces(tyreWas);
     if (m_propped) {
         const bool same = length(unheld() - m_propForce) < 0.02f * car.spec.mass * length(m_world->gravity);
         m_propOff = same ? 0 : m_propOff + 1;
         if (m_propOff > 4) m_wakeAsked = true;
     }
+}
+
+bool CarHybrid::stirred() {
+    const Quat qi = conjugate(m_q);
+    const Vec3 cl = m_c - body.origin;
+    bool moved = m_stoodFor == 0.0f || m_stood.size() != body.x.size();
+    if (moved) m_stood.resize(body.x.size());
+    for (size_t i = 0; i < m_stood.size() && !moved; ++i)
+        moved = m_inCar[i] && !m_loose[i] && lengthSq(rotate(qi, body.x[i] - cl) - m_stood[i]) > sq(0.001f);
+    if (!moved) return false;
+    for (size_t i = 0; i < m_stood.size(); ++i) m_stood[i] = rotate(qi, body.x[i] - cl);
+    return m_stoodFor > 0.0f;      // the first look only takes the picture
 }
 
 void CarHybrid::afterStep(float dt) {
@@ -598,13 +629,18 @@ void CarHybrid::afterStep(float dt) {
         const bool touching = body.contactCount() > 0;
         // A wheel that came off cannot be carried by the car: until it is
         // cut out of the lattice (CarParts) such a car stays awake.
-        if (allowSleep && !lost && internal < calmSpeed && (!touching || still)) m_calm += dt;
+        bool swinging = false;         // what hangs and lies on something comes to rest first
+        if (looseLies() && still)
+            for (size_t i = 0; i < m_loose.size() && !swinging; ++i)
+                swinging = m_loose[i] && m_inCar[i] && lengthSq(body.v[i] - m_v) > sq(2.0f * calmSpeed);
+        if (allowSleep && !lost && !swinging && internal < calmSpeed && (!touching || still)) m_calm += dt;
         else m_calm = 0.0f;
+        m_stoodFor = allowSleep && !lost && !swinging && still && internal >= calmSpeed && !stirred() ? m_stoodFor + dt : 0.0f;
         // What lies against it and it go to sleep in the same step (the
         // world's islands see to that), or the first would be woken at once.
-        const bool ready = m_calm >= sleepAfter;
+        const bool ready = m_calm >= sleepAfter || m_stoodFor >= sleepAfter;
         body.restful = ready && body.touching() > 0;
-        if (!body.awake() || (ready && !body.restful)) sleepNow(internal);
+        if (!body.awake() || (ready && !body.restful)) sleepNow(m_calm >= sleepAfter ? internal : 0.001f / sleepAfter);
     }
     if (!m_awake) {
         m_c = car.position();
@@ -617,7 +653,7 @@ void CarHybrid::afterStep(float dt) {
 }
 
 // The chassis' forces into the lattice, for the step about to run.
-void CarHybrid::applyForces() {
+void CarHybrid::applyForces(const Vec3* tyreWas) {
     const ChassisForces& F = car.forces();
     const Vec3 o = body.origin;
     const int n = body.nodeCount();
@@ -636,7 +672,7 @@ void CarHybrid::applyForces() {
     // car's weight on a corner, which the tower is built for and a hub's
     // mounts are not. A hub that has gone takes nothing (the car is then down
     // on that corner, and the chassis knows: setWheelLost).
-    Vec3 want = F.bodyTorque, got;
+    Vec3 want = F.bodyTorque, got, even;
     auto put = [&](int node, const Vec3& f) {
         body.addForce(node, f);
         got += cross(body.x[(size_t)node] - cl, f);
@@ -644,8 +680,13 @@ void CarHybrid::applyForces() {
     for (int k = 0; k < lat.wheels; ++k) {
         if (m_wheel[k].gone || lat.strut[k] < 0) continue;
         const Vec3& fs = F.spring[k];
-        const Vec3& ft = F.tyre[k];
-        want += cross((F.at[k] - o) - cl, fs + ft);
+        // A standing tyre's push may change sign every step. The car as a whole
+        // does not feel it, but the hub and the sill it hangs on would shake at
+        // the step rate for good and the lattice never sleep: they get the mean
+        // of two steps, the whole car what is over.
+        const Vec3 ft = (F.tyre[k] + tyreWas[k]) * 0.5f;
+        even += F.tyre[k] - ft;
+        want += cross((F.at[k] - o) - cl, fs + F.tyre[k]);
         put(lat.strut[k], fs);
         if (!m_wheel[k].lost) {
             put(lat.hubIn[k], ft * 0.5f);
@@ -658,7 +699,7 @@ void CarHybrid::applyForces() {
     // the whole car would take it: a rigid push and a rigid turn, which
     // bend nothing.
     const Vec3 alpha = solveSym(r0, r1, r2, want - got);
-    const Vec3 lin = F.body * (1.0f / M);
+    const Vec3 lin = (F.body + even) * (1.0f / M);
     // And a drag on every node toward the rigid motion: what the metal's own
     // damping and the air would do to a panel left ringing. It adds up to
     // no force and no torque on the car - the rigid motion is defined by the
@@ -809,6 +850,11 @@ void CarHybrid::updateWheels(float dt) {
         const Vec3 fwd = cross(ax * (ax.x >= 0.0f ? 1.0f : -1.0f), up);
         const float toe = m_toeSign * std::atan2(fwd.x, fwd.z);
         hw.mount += (mount - hw.mount) * a;
+        // Ringing is millimetres. A nose crushing at 100 km/h moves the hub 5 cm
+        // before that has caught up, and the wheel was drawn in the wall.
+        const Vec3 lag = mount - hw.mount;
+        const float far = length(lag);
+        if (far > 0.01f) hw.mount += lag * (1.0f - 0.01f / far);
         hw.camber += (camber - hw.camber) * a;
         hw.toe += (toe - hw.toe) * a;
         car.setWheelMount(k, hw.mount);

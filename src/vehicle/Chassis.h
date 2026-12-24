@@ -430,6 +430,11 @@ public:
     void setBodyState(const Vec3& pos, const Quat& rot, const Vec3& vel, const Vec3& angVel) {
         m_pos = pos; m_rot = rot; m_vel = vel; m_angVel = angVel;
     }
+    // A loaded car's wheels turn and stand as they did when it was saved; on
+    // standing ones it would brake for a moment.
+    void setWheelMotion(int i, float omega, float compression, float slipAngle) {
+        m_wheels[i].omega = omega; m_wheels[i].compression = compression; m_wheels[i].slipAngle = slipAngle;
+    }
     // The body against the boxes, when the chassis moves it itself. Off for
     // a car whose body is a lattice: the lattice meets the world, and wakes
     // before it does.
