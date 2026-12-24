@@ -149,17 +149,20 @@ static std::vector<VehicleDef> variations() {
 
     // With what they are made to carry: the box truck at its plated 7.5 t, a
     // tipper's load on three axles, a full semi-trailer, a bus with 70 people.
+    // The stand-ins balance where the road tests they come from say, which is
+    // not where their few parts do.
     auto loaded = [&](VehicleDef d, float kg) { d.name += "_loaded"; d.cargo = kg; v.push_back(d); };
+    auto standIn = [&](VehicleDef d) { weigh(d); return d; };
     loaded(truck, 2800.0f);
     loaded(bed, 2500.0f);
-    v.push_back(vehdefs::rigid3());
-    loaded(vehdefs::rigid3(), 14000.0f);
-    v.push_back(vehdefs::tractor64());
-    v.push_back(vehdefs::tractor42());
-    v.push_back(vehdefs::semi3());
-    loaded(vehdefs::semi3(), 24000.0f);
-    v.push_back(vehdefs::bus12());
-    loaded(vehdefs::bus12(), 4800.0f);
+    v.push_back(standIn(vehdefs::rigid3()));
+    loaded(standIn(vehdefs::rigid3()), 14000.0f);
+    v.push_back(standIn(vehdefs::tractor64()));
+    v.push_back(standIn(vehdefs::tractor42()));
+    v.push_back(standIn(vehdefs::semi3()));
+    loaded(standIn(vehdefs::semi3()), 24000.0f);
+    v.push_back(standIn(vehdefs::bus12()));
+    loaded(standIn(vehdefs::bus12()), 4800.0f);
     return v;
 }
 

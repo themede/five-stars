@@ -530,7 +530,7 @@ void Generator::buildLoad() {
         row.clear();
         for (int s = 0; s < wide; ++s)
             row.push_back(B.node(Vec3(c.x + 0.7f * p.half.x * (2.0f * (float)s / (float)(wide - 1) - 1.0f), c.y, clampf(zs[k], zs.back() + in, zs.front() - in)),
-                                 w, false, g, NodeSurface, 0.10f));
+                                 w, true, g, NodeSurface, 0.10f));
         for (int s = 0; s + 1 < wide; ++s) B.beam(row[(size_t)s], row[(size_t)s + 1], BeamKind::Brace, kBrace, 0.5f * crush, g);
         std::vector<int> floor;
         for (size_t q = k ? k - 1 : 0; q < std::min(R.size(), k + 2); ++q)
@@ -539,9 +539,10 @@ void Generator::buildLoad() {
             std::vector<int> under = floor;
             std::sort(under.begin(), under.end(), [&](int a, int b) { return B.len(n, a) < B.len(n, b); });
             for (size_t q = 0; q < 3; ++q) B.support(n, under[q], g);
-            // EN 12195-1 lashes goods against 0.8 g. Straps stretch: the floor
+            // EN 12195-1 lashes goods against 0.8 g. Straps give some three
+            // centimetres before that: the floor bends under its load and
             // carries the weight, not they.
-            for (int id : fasten(n, floor, 0.8f * 9.81f * w, BeamKind::Mount, 0.25f, g)) B.beams[(size_t)id].k = 0.02f * kFrame;
+            for (int id : fasten(n, floor, 0.8f * 9.81f * w, BeamKind::Mount, 0.25f, g)) B.beams[(size_t)id].k = B.beams[(size_t)id].yieldC / 0.03f;
             if (!low) { offBack(n, R.front(), 0.10f, g); offBack(n, R.back(), 0.10f, g); }
         }
         if (last.empty()) continue;
@@ -1024,11 +1025,19 @@ void Generator::build(SoftBody& out) {
     spreadLumps();
     outOfPlane();
     share();
+    // Whatever becomes of the shares, the body weighs and balances as the def
+    // says: a def whose parts do not add up to that bends them further.
+    const Vec3 I = vehicleInertia(d);
+    for (float span = 2.5f; span < 30.0f; span *= 2.0f) {
+        std::vector<NodeDef> tried = B.nodes;
+        if (fitMasses(tried, mass, I, nullptr) < 1.0e-3f) break;
+        for (NodeDef& n : B.nodes) n.span = 2.0f * span;
+    }
     // Nor a beam stiffer than its lighter end can stand at a car's sub step:
     // on a node of a kilogram and a half a dozen beams of 4e7 N/m shook a
     // bumper off a standing truck.
     for (BeamSpec& b : B.beams) b.k = std::min(b.k, 8.0e6f * std::min(B.nodes[(size_t)b.a].w, B.nodes[(size_t)b.b].w));
-    B.finish(out, mass, vehicleInertia(d));
+    B.finish(out, mass, I);
 }
 
 } // namespace
