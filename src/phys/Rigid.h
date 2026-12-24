@@ -65,6 +65,7 @@ struct RigidBody {
     bool  kinematic = false;                // moved by the game, infinite mass
     bool  alive = true;
     float still = 0.0f;
+    Vec3  owed;                             // m travelled that x is too coarse to show yet
     Vec3  force, torque;                    // outside loads for this outer step
     Vec3  hitJ;                             // impulse taken from contacts last outer step
     float hitPeak = 0.0f;                   // largest single contact impulse last outer step
@@ -124,6 +125,7 @@ struct JointPose {
     Quat R;                                 // the child's frame in the parent's
     float sy = 0.0f, sz = 0.0f;             // swing, radians, about the parent's Y and Z
     float twist = 0.0f;                     // radians, about X
+    Vec3 motorOff, motorK;                  // the motor: how far off (rad), and what 1 N m s turns about X, Y, Z
     Vec3 k0, k1, k2;                        // the point's inverse mass matrix (rows)
     bool  kOk = false;
 };
