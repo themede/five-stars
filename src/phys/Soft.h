@@ -165,6 +165,26 @@ struct SoftEdge { uint16_t a = 0, b = 0; int beam = -1; uint16_t l = 0, r = 0; }
 // the suspension's - but walls, posts, other cars and crates do, and push on
 // the hub through it. Only used while its outer hub node is NodeNoWorld; a
 // wheel that came off is its own thing again.
+// Where the skin was rubbed in the last outer step, and how hard.
+struct SoftRub {
+    int   node = -1;       // the nearest
+    int   id[3] = {};      // the place, on the metal: nodes and their shares
+    float b[3] = {};
+    float wide = 0.15f;    // m across what it met, half
+    Vec3  at;              // body frame
+    Vec3  n;               // out of what it met, times N s
+    Vec3  slid;            // m the skin went along it
+    float work = 0.0f;     // J of friction
+};
+
+// A shut panel lies flush with what is round it, though here it may stand
+// some centimetres proud: a door's front edge took a post passing along the
+// car end on, 145 kN of it, and was torn out. Met from outside, such a rim
+// turns the thing away over the sheet instead: `n` (out of the thing, into
+// the panel) is laid to within a fifth of the sheet's own normal. Met end on
+// it stays what it is. `face`: out of the sheet, zero for none.
+Vec3 flushNormal(const Vec3& n, const Vec3& face);
+
 struct SoftTyre {
     int   in = -1, out = -1;      // hub nodes
     float radius = 0.3f, halfWidth = 0.1f;
@@ -217,6 +237,7 @@ public:
 
     // ---- stepping (PhysWorld calls these) ----------------------------------
     // Outer step: bounds, contact candidates for the whole step.
+    const Vec3* sheetFaces() const { return m_face.size() == x.size() ? m_face.data() : nullptr; }
     void beginStep(const StaticWorld& world, float stepDt);
     void substep(const StaticWorld& world, float h, const Vec3& gravity) {
         predict(h, gravity); solveBeams(h); solveWorld(world, h); finishSubstep(h);
@@ -303,6 +324,9 @@ public:
     // meet everything that is not theirs. Empty: nothing does. `built`: x as
     // built, which says how near to each other the parts belong.
     std::vector<uint8_t> panels;
+    std::vector<uint8_t> hanging;     // by group: a panel off its latch, its rim bare
+    bool  keepRubs = false;      // fill `rubs` (not by its own parts)
+    std::vector<SoftRub> rubs;
     std::vector<Vec3>    built;
 
     // Tuning that is the same for the whole body.
@@ -335,6 +359,8 @@ public:
 
 private:
     void solveFolds(float h);
+    void rubbed(const SoftRub& r);
+    void facePanels();
     bool bolted(int g, int h) const { return (m_bolted[(size_t)g * panels.size() + (size_t)h]) != 0; }
     bool joined(int a, int b) const { return (m_joined[((size_t)a * x.size() + (size_t)b) >> 6] >> (((size_t)a * x.size() + (size_t)b) & 63)) & 1; }
     struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
@@ -346,6 +372,7 @@ private:
 
     friend class SoftContacts;                        // the skin against everything (SoftContact.h)
     std::vector<Vec3>       m_force;
+    std::vector<Vec3>       m_face;      // out of the sheet at a shut panel's nodes; zero elsewhere
     std::vector<Vec3>       m_dx;        // this sub step's travel so far, per node
     std::vector<int>        m_cand;
     std::vector<NodeShape>  m_pairs;

@@ -104,9 +104,10 @@ void CrashShell::follow(float dt) {
     // still in a float a kilometre from the middle of the map.
     float moved = fresh ? 1.0f : 0.0f;
     for (size_t i = 0; i < m_posed.size() && moved < 0.0005f; ++i) moved = std::max(moved, length(m_x[i] - m_posed[i]));
-    if (moved >= 0.0005f || m_posed.size() != m_x.size()) m_settle = 2;
+    if (moved >= 0.0005f || m_posed.size() != m_x.size() || h.dents.size() != shell.dentsSeen()) m_settle = 2;
     if (m_settle > 0) {
         --m_settle;
+        shell.press(h.dents);
         shell.pose(m_x);
         // Not lived through, a part may lie any way round: from as built its
         // nodes take a few goes to find how they are turned.

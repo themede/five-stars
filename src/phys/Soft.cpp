@@ -405,8 +405,34 @@ float SoftBody::maxSpeed() const {
 }
 
 // ------------------------------------------------------------- stepping ----
+Vec3 flushNormal(const Vec3& n, const Vec3& face) {
+    const float l2 = lengthSq(face);
+    if (l2 < 0.25f) return n;
+    const Vec3 f = face * (1.0f / std::sqrt(l2));
+    const float in = -dot(n, f);
+    if (in < 0.3f) return n;
+    const Vec3 t = n + f * in;
+    const float tl = length(t), most = 0.2f * in;
+    return tl <= most ? n : normalize(t * (most / tl) - f * in);
+}
+
+void SoftBody::facePanels() {
+    m_face.assign(x.size(), Vec3());
+    if (panels.empty()) return;
+    const Vec3 mid = (m_lo + m_hi) * 0.5f;
+    for (const SoftTri& t : tris) {
+        const size_t g = (size_t)t.group;
+        if ((t.bits & TriGone) || !panels[g] || (g < hanging.size() && hanging[g])) continue;
+        Vec3 n = cross(x[t.b] - x[t.a], x[t.c] - x[t.a]);
+        if (dot(n, x[t.a] - mid) < 0.0f) n = n * -1.0f;
+        for (int i : { (int)t.a, (int)t.b, (int)t.c }) m_face[(size_t)i] += n;
+    }
+    for (Vec3& n : m_face) n = normalizeSafe(n, Vec3());
+}
+
 void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
     m_contactCount = m_touching = m_selfTouching = 0;
+    rubs.clear();
     m_contactJ = Vec3();
     if (x.empty()) return;
     recentre();
@@ -425,6 +451,7 @@ void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
     m_flows = m_plasticWork > m_flowedAt;
     m_flowedAt = m_plasticWork;
     m_perStep = 1.0f / stepDt;
+    if (m_awake) facePanels();
     if (!m_awake || !collideWorld) return;
 
     // Margin: the furthest any node can get this step, plus a little for the
@@ -669,6 +696,14 @@ void SoftBody::solveFolds(float h) {
     }
 }
 
+// Half of the narrower way across what a thing shows: a rail's height, a post's width.
+static float halfAcross(const StaticShape& s) {
+    if (s.kind == StaticKind::Capsule) return clampf(s.r, 0.08f, 0.35f);
+    if (s.kind != StaticKind::Box && s.kind != StaticKind::OBox) return 0.35f;
+    const float mid = std::max(std::min(s.h.x, s.h.y), std::min(std::max(s.h.x, s.h.y), s.h.z));
+    return clampf(mid, 0.08f, 0.35f);
+}
+
 void SoftBody::solveWorld(const StaticWorld& world, float h) {
     if (!m_awake) return;
     const float invH = 1.0f / h;
@@ -680,7 +715,7 @@ void SoftBody::solveWorld(const StaticWorld& world, float h) {
         const bool ok = p.shape < 0 ? world.sphereVsGroundAt(origin, x[i], radius[i], 0.0f, hit)
                                     : world.sphereVsAt(origin, p.shape, x[i], radius[i], 0.0f, hit);
         if (!ok || hit.depth <= 0.0f) continue;
-        const Vec3 nrm = hit.normal;
+        const Vec3 nrm = p.shape < 0 ? hit.normal : flushNormal(hit.normal, m_face[i]);
         const Vec3 x0 = x[i];
         // Undo all of this sub step's travel into the surface, and at most
         // maxDepenetration * h of whatever depth was there before it: pushing
@@ -728,7 +763,31 @@ void SoftBody::solveWorld(const StaticWorld& world, float h) {
             m_contactLoss += nmass[i] * loss;
         }
         ++m_contactCount;
+        if (keepRubs && !(flags[i] & NodeHub) && travelIn > 0.0f) {
+            const Vec3 went = m_dx[i] - nrm * dot(m_dx[i], nrm);
+            const float along = length(went), N = travelIn * nmass[i] * invH;
+            SoftRub r;
+            r.node = r.id[0] = (int)i;
+            r.b[0] = 1.0f;
+            r.wide = p.shape < 0 ? 0.35f : halfAcross(world.shape(p.shape));
+            r.at = x[i] - nrm * radius[i];
+            r.n = nrm * N;
+            r.slid = went;
+            r.work = friction * N * along * invH;
+            rubbed(r);
+        }
     }
+}
+
+void SoftBody::rubbed(const SoftRub& r) {
+    for (SoftRub& q : rubs)
+        if (q.node == r.node) {
+            const Vec3 n = q.n + r.n, slid = q.slid + r.slid;
+            const float work = q.work + r.work;
+            q = r; q.n = n; q.slid = slid; q.work = work;
+            return;
+        }
+    rubs.push_back(r);
 }
 
 void SoftBody::finishSubstep(float h) {

@@ -58,6 +58,9 @@ struct View {
     const Vec3*  v = nullptr;
     const float* w = nullptr;
     float out = 2.0f;                 // maxDepenetration
+    std::vector<SoftRub>* rubs = nullptr;
+    const Vec3* face = nullptr;       // SoftBody::m_face
+    float met = 0.15f;                // m across what is being met, half: for `rubs`
     Vec3 at(int i) const { return xp[i] + dx[i]; }
 };
 
@@ -153,15 +156,50 @@ inline void push(const Grip& g, const Vec3& p, float h, bool keep = false) {
     }
 }
 
-struct Pressed { Vec3 j; float loss = 0.0f; float by = 0.0f; };   // impulse on A (N s), J taken, m moved apart
+struct Pressed { Vec3 j; float loss = 0.0f; float by = 0.0f; float cut = 0.0f; };   // impulse on A (N s), J taken, m moved apart
+
+// Notes on A that it was pressed by N (N s, along n) and slid by `slid`.
+void note(const Grip& A, const Vec3& n, float N, const Vec3& slid, float work) {
+    if (!A.s || !A.s->rubs || A.tyre) return;
+    int near = 0;
+    SoftRub r;
+    for (int k = 0; k < A.n; ++k) {
+        r.at += A.s->at(A.id[k]) * A.b[k];
+        r.id[k] = A.id[k];
+        r.b[k] = A.b[k];
+        if (A.b[k] > A.b[near]) near = k;
+    }
+    r.node = A.id[near];
+    r.wide = A.s->met;
+    r.n = n * N; r.slid = slid; r.work = work;
+    for (SoftRub& q : *A.s->rubs)
+        if (q.node == r.node) {
+            r.n += q.n; r.slid += q.slid; r.work += q.work;
+            q = r;
+            return;
+        }
+    A.s->rubs->push_back(r);
+}
+
+// Which way a push goes that a shut panel is on either side of.
+Vec3 flush(const Grip& A, const Grip& B, Vec3 n) {
+    for (const Grip* g : { &A, &B }) {
+        if (!g->s || !g->s->face || g->tyre) continue;
+        Vec3 f;
+        for (int k = 0; k < g->n; ++k) f += g->s->face[g->id[k]] * g->b[k];
+        n = g == &A ? flushNormal(n, f) : flushNormal(n * -1.0f, f) * -1.0f;
+    }
+    return n;
+}
 
 // Pushes A off B along n (from B into A) by up to `depth`: this sub step's
 // travel together in full, older depth easily and no faster than maxDepenetration, and
 // friction against the slide, of what presses now: old depth coming out is no
 // load, and counted as one it held a wheel jammed at five times its weight. `slide`: the only direction friction acts in
 // (a tyre's tread turns under it the other way).
-Pressed press(const Grip& A, const Grip& B, const Vec3& n, float depth, float mu, float h, const Vec3* slide = nullptr) {
+Pressed press(const Grip& A, const Grip& B, const Vec3& met, float depth, float mu, float h, const Vec3* slide = nullptr) {
     Pressed r;
+    const Vec3 n = flush(A, B, met);
     const float W = along(A, n) + along(B, n);
     if (W <= 0.0f || depth <= 0.0f) return r;
     const float invH = 1.0f / h;
@@ -197,9 +235,16 @@ Pressed press(const Grip& A, const Grip& B, const Vec3& n, float depth, float mu
             push(A, d * (-cut / Wt), h);
             push(B, d * (cut / Wt), h);
             r.j -= d * (cut / Wt * invH);
+            r.cut = cut;
             const float vt = std::max(0.0f, dot(vr, d)), at = std::min(vt, cut * invH);
             r.loss += 0.5f * (vt * vt - (vt - at) * (vt - at)) / Wt;
         }
+    }
+    if (fresh > 0.0f) {
+        const Vec3 slid = tl > 1.0e-9f ? t * (std::max(0.0f, tl - r.cut) / tl) : Vec3();
+        const float N = fresh / W * invH, work = mu * N * length(slid) * invH;
+        note(A, n, N, slid, work);
+        note(B, -n, N, -slid, work);
     }
     return r;
 }
@@ -1229,6 +1274,7 @@ static View viewOf(std::vector<Vec3>& xp, std::vector<Vec3>& dx, const SoftBody&
     v.v = b.v.data();
     v.w = b.w.data();
     v.out = b.maxDepenetration;
+    v.face = b.sheetFaces();
     return v;
 }
 
@@ -1298,7 +1344,8 @@ static void solveNodes(List& list, const SoftBody& N, const SoftBody& T, const V
 void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
     Pair& P = *m_pairs[(size_t)index];
     SoftBody& a = *P.a;
-    const View va = viewOf(a.xp, a.m_dx, a);
+    View va = viewOf(a.xp, a.m_dx, a);
+    if (a.keepRubs) va.rubs = &a.rubs;
 
     if (!P.b) {
         // ---- a soft body and a rigid group ----
@@ -1414,7 +1461,8 @@ void SoftContacts::solvePair(int index, RigidSet& rs, float h) {
 
     // ---- two soft bodies ----
     SoftBody& b = *P.b;
-    const View vb = viewOf(b.xp, b.m_dx, b);
+    View vb = viewOf(b.xp, b.m_dx, b);
+    if (b.keepRubs) vb.rubs = &b.rubs;
     const View* V[2] = { &va, &vb };
     SoftBody* B[2] = { &a, &b };
     const Vec3 off = b.origin - a.origin;          // b's frame in a's
@@ -1621,7 +1669,8 @@ void SoftContacts::beginSelf(SoftBody& b, float dt) {
 void SoftContacts::solveSelf(SoftBody& b, float h) {
     if (b.m_selfPair < 0) return;
     Pair& P = *m_pairs[(size_t)b.m_selfPair];
-    const View v = viewOf(b.xp, b.m_dx, b);
+    View v = viewOf(b.xp, b.m_dx, b);
+    v.face = nullptr;                 // among themselves a rim is a rim
     solveNodes(P.onTri[0], b, b, v, v, Vec3(), b.friction, h, true, [&](const Pressed& p, int ga, int gt) {
         if (p.by <= 0.0f) return;
         b.m_contactLoss += p.loss;
@@ -1632,7 +1681,8 @@ void SoftContacts::solveSelf(SoftBody& b, float h) {
 
 void SoftContacts::solveSkin(SoftBody& b, const StaticWorld& world, float h) {
     if (!b.awake() || (b.m_triSegs.empty() && b.m_tyreShapes.empty())) return;
-    const View v = viewOf(b.xp, b.m_dx, b);
+    View v = viewOf(b.xp, b.m_dx, b);
+    if (b.keepRubs) v.rubs = &b.rubs;
     auto took = [&](const Pressed& p) {
         if (p.by <= 0.0f) return;
         b.m_contactJ += p.j;
@@ -1640,6 +1690,7 @@ void SoftContacts::solveSkin(SoftBody& b, const StaticWorld& world, float h) {
         ++b.m_contactCount;
     };
     for (SoftBody::TriSeg& c : b.m_triSegs) {
+        v.met = c.r > 0.0f ? clampf(c.r, 0.08f, 0.35f) : 0.15f;
         if (c.key >> 60) {
             // A bar against a post's axis or a box's edge.
             const SoftEdge& e = b.edges[(size_t)(c.key & 0xFFFFu)];

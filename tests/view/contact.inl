@@ -13,8 +13,13 @@
 //    truckhead  truckside  a hatchback head on into a box truck; the truck into its doors
 //    truckbar   bustail    the car under the truck's rear bar; a bus into the car's tail
 //    boxoff                a truck at 30 km/h whose box has come off its rails
+//    swipewall  swiperail  swipepost  swipecar
+//                          along a wall and a guard rail at 10 and 15 degrees and
+//                          70 km/h, along a post, along a standing car: drawn as
+//                          the game draws them, close to the side
 // =============================================================================
 #include "../veh_contact.h"
+#include "../../src/game/CrashShell.h"
 
 struct ContactView {
     std::vector<std::unique_ptr<CarParts>> parts;      // of each; outlives the cars
@@ -106,7 +111,75 @@ static void contactShow(Scene& sc, const std::shared_ptr<ContactView>& cv) {
     };
 }
 
+static bool viewSwipe(const std::string& what, Scene& sc) {
+    if (what.rfind("swipe", 0) != 0) return false;
+    struct Swipe {
+        std::vector<std::unique_ptr<CarParts>> parts;
+        std::vector<std::unique_ptr<CarHybrid>> cars;
+        std::vector<std::unique_ptr<CrashShell>> views;
+        float drawn = 0.0f;
+    };
+    auto st = std::make_shared<Swipe>();
+    Vec3 lo, hi;
+    reach("hatch", lo, hi);
+    const float kmh = 70.0f, v = kmh / 3.6f, an = (what == "swipewall" ? 10.0f : what == "swipepost" ? 0.0f : 15.0f) * DEG2RAD;
+    // Its right front corner meets the line x = 0 after 0.1 s: the sun is on that side.
+    float x = -hi.x * std::cos(an) - hi.z * std::sin(an) - 0.1f * v * std::sin(an);
+    sc.world.setGround(0.0f);
+    if (what == "swipewall") sc.world.addBox(Vec3(0.3f, 0.6f, -5.0f), Vec3(0.3f, 0.6f, 20.0f));
+    else if (what == "swiperail") {
+        sc.world.addBox(Vec3(0.04f, 0.55f, -5.0f), Vec3(0.04f, 0.16f, 20.0f));
+        for (int k = 0; k < 13; ++k) sc.world.addBox(Vec3(0.15f, 0.35f, 2.0f * k - 10.0f), Vec3(0.06f, 0.36f, 0.08f));
+    } else if (what == "swipepost") {
+        x = -hi.x + 0.05f;
+        sc.world.addCapsule(Vec3(0.12f, -0.5f, 4.4f), Vec3(0.12f, 2.6f, 4.4f), 0.12f);
+    }
+    sc.world.build();
+    sc.pw.init(&sc.world, 0);
+    auto fit = [&](std::unique_ptr<CarHybrid> c) {
+        st->parts.push_back(std::make_unique<CarParts>());
+        c->addSystem(st->parts.back().get());
+        st->views.push_back(std::make_unique<CrashShell>());
+        st->views.back()->build(*c, *st->parts.back(), st->cars.empty() ? Vec3(0.55f, 0.06f, 0.05f) : Vec3(0.12f, 0.25f, 0.5f));
+        st->cars.push_back(std::move(c));
+    };
+    fit(rolling(sc.pw, vehicleDef("hatch"), Vec3(x, 0, 0), an, kmh));
+    if (what == "swipecar") fit(rolling(sc.pw, vehicleDef("hatch"), Vec3(-lo.x, 0, 4.5f), 0.0f, 0.0f));
+    sc.rods = false;
+    sc.ownWheels = true;
+    sc.shots = { 0.2f, 0.4f, 0.7f, 2.0f, 2.1f, 2.2f };
+    sc.tick = [st](Scene& s, float t) {
+        const CarHybrid& c = *st->cars[t > 2.15f && st->cars.size() > 1 ? 1 : 0];
+        const Vec3 fw = c.car.forward();
+        const float yaw = std::atan2(fw.x, fw.z), side = t > 2.15f && st->cars.size() > 1 ? -1.0f : 1.0f;
+        s.focus = c.car.position() + Vec3(0, 0.1f, 0);
+        s.camDist = 4.4f; s.camHeight = 0.9f; s.camSpin = 0.0f;
+        // From the front, past the thing; at rest from the side, then along it.
+        s.camAng = t < 1.0f ? -0.45f : yaw + side * (t < 2.05f ? 1.45f : t < 2.15f ? 0.75f : 1.2f);
+        if (t > 1.0f) s.camDist = 3.8f;
+    };
+    sc.gfxInit = [st](Scene&, Renderer& gfx) { for (auto& w : st->views) { w->follow(0.0f); w->upload(gfx); } };
+    sc.gfxFrame = [st](Scene& s, Renderer& gfx) {
+        const float now = (float)s.pw.timeNow();
+        for (auto& w : st->views) { w->follow(now - st->drawn); w->upload(gfx); }
+        st->drawn = now;
+    };
+    sc.gfxDone = [st](Scene&, Renderer&) { for (auto& w : st->views) w->release(); };
+    sc.gfxDraw = [st](Scene&, Renderer& gfx, bool shadow) { for (auto& w : st->views) w->draw(gfx, Vec3(1, 1, 1), shadow); };
+    sc.report = [st](Scene&, FILE* f, float t) {
+        std::fprintf(f, "t=%5.3f", t);
+        for (auto& c : st->cars) {
+            float deep = 0.0f;
+            for (const SkinDent& d : c->dents) deep = std::max(deep, d.depth);
+            std::fprintf(f, " | %5.1f km/h, %d dents, deepest %.3f m, torn %d", length(c->car.velocity()) * 3.6f, (int)c->dents.size(), deep, c->body.brokenBeams());
+        }
+        std::fprintf(f, " | followed in %.2f ms\n", st->views[0]->lastMs());
+    };
+    return true;
+}
+
 static bool viewContact(const std::string& name, Scene& sc) {
+    if (viewSwipe(name, sc)) return true;
     const bool top = name.size() > 3 && name.compare(name.size() - 3, 3, "top") == 0;
     const std::string what = top ? name.substr(0, name.size() - 3) : name;
     auto cv = std::make_shared<ContactView>();

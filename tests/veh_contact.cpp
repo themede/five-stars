@@ -573,6 +573,79 @@ static void ownParts() {
 }
 
 // ------------------------------------------------------- waking and sleeping --
+// Glancing: the car slides on along what it met, and carries the mark of it.
+// For gross errors only. A car that meets a barrier at up to 20 degrees and
+// is not caught by it leaves along it and upright (that is what EN 1317 asks
+// of the barrier); friction of 0.55 on the blow and on the lean that follows
+// takes up to half of the speed at 20 degrees.
+static void glancing() {
+    std::printf("\n-- glancing: a wall, a guard rail, a post, a car, 30 to 100 km/h --\n");
+    enum Kind { Wall, Rail, Post, Along, Oncoming };
+    const char* names[] = { "wall", "rail", "post", "car", "oncoming car" };
+    struct C { Kind kind; float deg, kmh; };      // of a post: deg is cm of overlap
+    Vec3 lo, hi;
+    reach("hatch", lo, hi);
+    float kept = 1.0f, rise = 0.0f, spin = 0.0f, shortest = 9.0f, most = 0.0f;
+    bool marked = true, named = true;
+    for (const C& c : { C{ Wall, 5, 30 }, C{ Wall, 10, 60 }, C{ Wall, 20, 60 }, C{ Wall, 20, 100 }, C{ Rail, 5, 60 }, C{ Rail, 10, 100 }, C{ Rail, 20, 60 },
+                        C{ Post, 3, 30 }, C{ Post, 5, 60 }, C{ Post, 5, 100 }, C{ Post, 10, 60 }, C{ Post, 10, 100 },
+                        C{ Along, 5, 60 }, C{ Along, 10, 100 }, C{ Along, 20, 60 }, C{ Oncoming, 5, 60 }, C{ Oncoming, 5, 100 } }) {
+        Pileup s;
+        const float an = c.kind == Post ? 0.0f : c.deg * DEG2RAD, over = 0.01f * c.deg;
+        const float corner = -lo.x * std::cos(an) + hi.z * std::sin(an);
+        const Vec3 at = c.kind == Post ? Vec3() : Vec3(corner + 2.0f * std::sin(an), 0, 0);
+        if (c.kind == Wall) s.world.addBox(Vec3(-0.5f, 1.0f, 100.0f), Vec3(0.5f, 1.5f, 200.0f));
+        if (c.kind == Rail) {
+            s.world.addBox(Vec3(-0.04f, 0.55f, 100.0f), Vec3(0.04f, 0.16f, 200.0f));
+            for (int k = -5; k < 40; ++k) s.world.addBox(Vec3(-0.15f, 0.35f, 2.0f * k), Vec3(0.06f, 0.36f, 0.08f));
+        }
+        if (c.kind == Post) s.world.addCapsule(Vec3(lo.x + over - 0.12f, -0.5f, hi.z + 2.0f), Vec3(lo.x + over - 0.12f, 3.0f, hi.z + 2.0f), 0.12f);
+        s.go();
+        CarHybrid& a = s.add("hatch", at, -an, c.kmh);
+        const float z = (2.0f + hi.z) * std::cos(an);
+        if (c.kind == Along) s.add("hatch", Vec3(-hi.x, 0, z + 0.5f), 0.0f, 0.5f * c.kmh);
+        if (c.kind == Oncoming) s.add("hatch", Vec3(-hi.x, 0, z + hi.z), PI, 0.0f);
+        const Vec3 v0 = a.car.velocity();
+        const float y0 = a.car.position().y;
+        float hit = -1.0f, up = 0.0f, work = 0.0f;
+        bool part = false;
+        a.events.clear();
+        for (int i = 0; i < 480 && (hit < 0.0f || s.t < hit + 0.6f); ++i) {
+            s.step();
+            if (hit < 0.0f && !a.body.rubs.empty()) hit = s.t;
+            up = std::max(up, a.car.position().y - y0);
+            for (const CrashEvent& e : a.events)
+                if (e.type == CrashEventType::Scrape) { work += e.value; part |= e.part >= 0 && std::fabs(e.point.x - a.car.position().x) < 3.0f && std::fabs(e.point.z - a.car.position().z) < 3.5f; }
+            a.events.clear();
+        }
+        // The strip rubbed along the near side, as built.
+        float z0 = 9.0f, z1 = -9.0f, deep = 0.0f;
+        for (const SkinDent& d : a.dents) {
+            if (std::min(d.a.x, d.b.x) > -0.6f) continue;
+            z0 = std::min(z0, std::min(d.a.z, d.b.z));
+            z1 = std::max(z1, std::max(d.a.z, d.b.z));
+            deep = std::max(deep, d.depth);
+        }
+        const float k = length(a.car.velocity()) / length(v0), w = std::fabs(a.car.angularVel().y);
+        const float lost = 0.5f * a.body.mass() * (lengthSq(v0) - lengthSq(a.car.velocity()));
+        std::printf("  %-12s %2.0f %s %3.0f km/h: %2.0f%% of the speed kept, spin %.1f rad/s, up %.2f m; rubbed %.1f m, %.0f mm deep, %.0f of %.0f kJ\n",
+                    names[c.kind], c.deg, c.kind == Post ? "cm " : "deg", c.kmh, 100.0f * k, w, up, std::max(0.0f, z1 - z0), 1000.0f * deep, work / 1e3f, lost / 1e3f);
+        kept = std::min(kept, k);
+        rise = std::max(rise, up);
+        spin = std::max(spin, w);
+        most = std::max(most, work / std::max(1.0f, lost));
+        marked &= !a.dents.empty();
+        named &= part;
+        if (c.kind == Post) shortest = std::min(shortest, z1 - z0);
+    }
+    check(kept > 0.45f, "slides on: least of its speed kept after 0.6 s (0.45)", kept);
+    check(spin < 1.0f, "nothing snags and spins it, rad/s (1)", spin);
+    check(rise < 0.10f, "nor climbs or hops, m (0.1)", rise);
+    check(marked && named, "and is marked every time, on a part that has a name", marked ? 1.0 : 0.0);
+    check(shortest > 0.5f, "a post leaves a stripe and not a dab: over two of its widths, m (0.5)", shortest);
+    check(most < 1.0f, "rubbing takes no more than was lost", most);
+}
+
 static void waking() {
     std::printf("[a parked car asleep]\n");
     struct Case { const char* what; float x, kmh; bool wakes; };
@@ -673,6 +746,7 @@ int main() {
     tyres();
     loose();
     ownParts();
+    glancing();
     waking();
     threads();
     cost();
