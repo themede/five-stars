@@ -175,7 +175,7 @@ public:
     float farAway = 150.0f;                 // m, past which what is out of sight is cleared
     float crumbLife = 6.0f;                 // s a crumb or sliver lies there
     float fadeTime = 1.2f;                  // s it takes to go
-    float calmAfter = 5.0f;                 // s awake after which slow things are slowed further
+    float calmAfter = 2.0f;                 // s without a brisk move after which slow things are slowed further
     int   shardsMost = 32;                  // of one piece
 
     const BreakStats& stats() const { return m_stats; }
@@ -226,7 +226,7 @@ private:
         float   least = 0.0f;               // J: nothing in it gives for less
     };
     struct Cut { int piece = -1; ShatterBlow blow; };
-    struct Hinge { int bond = -1, joint = -1, la = -1, lb = -1; };
+    struct Hinge { int bond = -1, joint = -1, la = -1, lb = -1; float age = 0.0f; };
     struct Shape { int piece = -1, shape = -1; };
     struct Thing {
         uint32_t gen = 0;
@@ -264,6 +264,7 @@ private:
         float awakeFor = 0.0f, lying = 0.0f, fade = -1.0f;
         float reach = 0.0f;                 // from the centre of mass to its farthest corner
         float least = 0.0f;                 // J: nothing in it gives for less
+        bool  held = false;                 // hangs from something that stands
         int   rest = 0;                     // steps a single piece that has just stood a look is left alone
     };
     // A thing or part of it a blow may land on: lump = -1: what is planted.
@@ -347,6 +348,7 @@ private:
     void regroup(int ti, int li);                       // after bonds gave: who is still joined to whom
     void hang(int ti);                                  // joints for what hangs
     void splitGroups();
+    void settleDown();
     void dropHinges(int ti, int li);
 
     // a blow
@@ -412,6 +414,9 @@ private:
     std::vector<Target> m_todo;
     std::vector<char>   m_off;                          // by piece: no longer held, not sorted out yet
     std::vector<int>    m_loadHead;
+    struct Heap { int up = 0, group = 0; bool calm = true; Vec3 lo, hi; };
+    std::vector<Heap>   m_heap;                         // awake groups, those that touch joined up
+    std::vector<int>    m_heapOf;                       // by group
     std::vector<int>    m_loosened;                     // groups of bodies that lost a hinge
     std::vector<int>    m_nodeOf, m_nodes, m_bondAt, m_bondList, m_linkBond, m_loadOf, m_root;
     std::vector<NetLink> m_links;

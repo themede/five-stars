@@ -86,6 +86,9 @@ int     cellOf(float v) { return (int)std::floor(v / kCell); }
 template <class S> auto dropJoint(S& s, int j, int) -> decltype(s.removeJoint(j), void()) { s.removeJoint(j); }
 template <class S> void dropJoint(S& s, int j, long) { s.joint(j).broken = true; }
 // ... and where there is, what the joint held apart goes separate ways by itself.
+// The new ones also let two things on one joint go on hitting each other.
+template <class J> auto keepApart(J& j, int) -> decltype(j.apart, void()) { j.apart = true; }
+template <class J> void keepApart(J&, long) {}
 template <class S> auto splitsUp(S& s, int) -> decltype(s.removeJoint(0), bool()) { return true; }
 template <class S> bool splitsUp(S&, long) { return false; }
 template <class S> auto putJoint(S& s, const Joint& j, int) -> decltype(s.removeJoint(0), int()) { return s.addJoint(j); }
@@ -591,7 +594,9 @@ void BreakWorld::makeBodies(int li, const Vec3& v, const Vec3& w) {
         for (int k = 0; k < 3; ++k) {
             const Vec3 a = rotate(q, unit3(k));
             const float at = dot(a, mulSym(l.m.I, l.m.P, a)) + l.m.mass * (dot(d, d) - sq(dot(d, a)));
-            (k == 0 ? i.x : k == 1 ? i.y : i.z) = 1.0f / std::max(at, 1.0e-7f);
+            // Nothing turns more easily than a ball 5 cm across: a sliver on
+            // edge would spin up from the rounding of its own contacts.
+            (k == 0 ? i.x : k == 1 ? i.y : i.z) = 1.0f / std::max(at, l.m.mass * 2.5e-4f);
         }
         b.invMass = 1.0f / std::max(l.m.mass, 1.0e-4f);
         b.invI = i;
@@ -848,6 +853,48 @@ void BreakWorld::dropHinges(int ti, int li) {
     }
 }
 
+// A heap that has done nothing brisk for a while goes to sleep as one, even if
+// some nail in it is still at odds with the ground: by itself no part of it
+// could, the next one would wake it.
+void BreakWorld::settleDown() {
+    RigidSet& rs = m_world->rigids();
+    m_heap.clear();
+    m_heapOf.assign((size_t)rs.groupCount(), -1);
+    bool any = false;
+    for (int i = 0; i < rs.bodyCount(); ++i) {
+        const RigidBody& b = rs.body(i);
+        if (!b.alive || !b.awake || b.kinematic) continue;
+        int& h = m_heapOf[(size_t)b.group];
+        if (h < 0) {
+            h = (int)m_heap.size();
+            Heap n;
+            n.up = h;
+            n.group = b.group;
+            n.calm = true;
+            rs.groupBounds(b.group, 0.03f, n.lo, n.hi);
+            m_heap.push_back(n);
+        }
+        const int li = i < (int)m_ofBody.size() ? m_ofBody[(size_t)i] : -1;
+        const Lump* l = li < 0 || m_lumps[(size_t)li].foreign ? nullptr : &m_lumps[(size_t)li];
+        const bool calm = l ? l->awakeFor > 2.0f * calmAfter && length(b.v) < 0.4f : b.still >= rs.sleepTime;
+        m_heap[(size_t)h].calm &= calm;
+        any |= calm && l;
+    }
+    if (!any) return;
+    std::sort(m_heap.begin(), m_heap.end(), [](const Heap& a, const Heap& b) { return a.lo.x < b.lo.x || (a.lo.x == b.lo.x && a.group < b.group); });
+    const int n = (int)m_heap.size();
+    for (int i = 0; i < n; ++i) m_heap[(size_t)i].up = i;
+    auto top = [&](int i) { while (m_heap[(size_t)i].up != i) i = m_heap[(size_t)i].up = m_heap[(size_t)m_heap[(size_t)i].up].up; return i; };
+    for (int i = 0; i < n; ++i)
+        for (int k = i + 1; k < n && m_heap[(size_t)k].lo.x <= m_heap[(size_t)i].hi.x; ++k)
+            if (!apart(m_heap[(size_t)i].lo, m_heap[(size_t)i].hi, m_heap[(size_t)k].lo, m_heap[(size_t)k].hi)) {
+                const int a = top(i), b = top(k);
+                m_heap[(size_t)a].up = b;
+                m_heap[(size_t)b].calm &= m_heap[(size_t)a].calm;
+            }
+    for (int i = 0; i < n; ++i) if (m_heap[(size_t)top(i)].calm) rs.sleepGroup(m_heap[(size_t)i].group);
+}
+
 // Bodies that were ever joined stay one group: they do not touch each other
 // and sleep only together. Made anew they are strangers again.
 void BreakWorld::splitGroups() {
@@ -924,6 +971,7 @@ void BreakWorld::hang(int ti) {
         j.maxTorque = 0.3f * b.M * b.left;
         j.motorDamping = 2.0f * j.maxTorque;
         j.breakForce = std::max(b.T * b.left, 5.0f);
+        keepApart(j, 0);
         j.user = kTag;
         Hinge h;
         h.bond = (int)bi;
@@ -2116,15 +2164,29 @@ void BreakWorld::afterStep(float dt) {
         if (!lumpAwake((int)i)) { l.awakeFor = 0.0f; continue; }
         hold((int)i);
         readPose((int)i);
-        l.awakeFor += dt;
         Vec3 v, w;
         velocity((int)i, v, w);
         const float speed = length(v), rim = length(w) * l.reach;
-        if (speed > 1.0f) l.awakeFor = std::min(l.awakeFor, calmAfter);
-        if (!l.foreign && l.awakeFor > calmAfter && speed < 0.4f && rim < 0.6f) {
+        // Half a second of real movement and it counts from the start again; a
+        // twitch of a heap that is settling does not.
+        l.awakeFor = speed > 1.0f || rim > 1.5f ? std::max(0.0f, l.awakeFor - 8.0f * dt) : l.awakeFor + dt;
+        if (!l.foreign) {
+            // A chip thrown off spins as fast as it flies, no faster, and air
+            // is thick to something that light.
+            float kv = 1.0f, kw = 1.0f;
+            if (l.small) {
+                kv = 1.0f - 0.4f * dt;
+                kw = 1.0f - 2.0f * dt;
+            }
+            const float spin = length(w), most = l.small ? 40.0f : 90.0f;
+            if (spin * kw > most) kw = most / spin;
             // Rocking on a splinter for ever is not what planks do.
-            const float k = std::exp(-6.0f * dt);
-            setVelocity((int)i, v * k, w * k);
+            if (l.awakeFor > calmAfter && speed < 0.4f && rim < 0.6f) {
+                const float k = std::exp((l.awakeFor > 2.0f * calmAfter ? -120.0f : -6.0f) * dt);
+                kv *= k;
+                kw *= k;
+            }
+            if (kv < 1.0f || kw < 1.0f) setVelocity((int)i, v * kv, w * kw);
         }
         if ((m_tick + (int)i) % 8 == 0 && m_static->hasGround()) {
             const Vec3 c = l.P + rotate(l.R, l.m.com);
@@ -2138,9 +2200,32 @@ void BreakWorld::afterStep(float dt) {
     for (size_t k = 0; k < m_hung.size();) {
         const int ti = m_hung[k];
         Thing& t = m_things[(size_t)ti];
+        // Who hangs from what still stands, directly or by another.
+        for (const Hinge& h : t.hinges) {
+            m_lumps[(size_t)h.la].held = false;
+            if (h.lb >= 0) m_lumps[(size_t)h.lb].held = false;
+        }
+        for (bool more = true; more;) {
+            more = false;
+            for (const Hinge& h : t.hinges) {
+                Lump& a = m_lumps[(size_t)h.la];
+                const bool b = h.lb < 0 || m_lumps[(size_t)h.lb].held;
+                if (a.held == b) continue;
+                (a.held ? m_lumps[(size_t)h.lb] : a).held = true;
+                more = true;
+            }
+        }
         for (size_t i = 0; t.live && i < t.hinges.size();) {
             const Hinge h = t.hinges[i];
-            if (!rs.joint(h.joint).broken) { ++i; continue; }
+            const Joint& j = rs.joint(h.joint);
+            // Its two ends 2 cm apart, what is between them does not let it
+            // close: that nail has been drawn.
+            const Vec3 end = j.b >= 0 ? rs.body(j.b).toWorld(j.pb) : j.pb;
+            // And bent nails between two things that both lie or fly loose are
+            // done after a moment: only what hangs from something hangs on.
+            t.hinges[i].age += dt;
+            const bool idle = h.lb >= 0 && h.age > 0.6f && !m_lumps[(size_t)h.la].held && !m_lumps[(size_t)h.lb].held;
+            if (!j.broken && !idle && lengthSq(rs.body(j.a).toWorld(j.pa) - end) < sq(0.02f)) { ++i; continue; }
             Bond& b = t.own->bonds[(size_t)h.bond];
             b.state = Broken;
             BreakEvent ev;
@@ -2162,6 +2247,7 @@ void BreakWorld::afterStep(float dt) {
         m_hung.pop_back();
     }
     splitGroups();
+    if (m_tick % 30 == 0) settleDown();
     m_stats.things = (int)(m_things.size() - m_freeThings.size());
     m_stats.ms += (float)std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }
