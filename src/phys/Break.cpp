@@ -120,9 +120,12 @@ void BreakWorld::finishBond(Bond& b, const PropBond& p, const Built& w) {
     b.W = 0.4f * b.S * wide;
     // Before it starts to come out a fixing gives like a spring, for about a
     // tenth of the way it takes to come out altogether: a post in earth 3
-    // degrees, a nail a millimetre or two, mortar a tenth of one.
-    const float gn = clampf(0.1f * b.E / b.T, 1.0e-4f, 5.0e-3f), gt = clampf(0.1f * b.E / b.S, 1.0e-4f, 5.0e-3f);
-    const float ga = clampf(0.1f * b.E / b.M, 2.0e-4f / wide, 0.06f);
+    // degrees, mortar a tenth of a millimetre. Nails slip much further, 3 to
+    // 5 mm at the most they hold, and that is what lets a crate take a fall:
+    // the corner gives, and forty nails have a share of it before one is out.
+    const float part = b.hangs ? 0.4f : 0.1f, most = b.hangs ? 8.0e-3f : 5.0e-3f;
+    const float gn = clampf(part * b.E / b.T, 1.0e-4f, most), gt = clampf(part * b.E / b.S, 1.0e-4f, most);
+    const float ga = clampf(part * b.E / b.M, 2.0e-4f / wide, b.hangs ? 0.2f : 0.06f);
     b.kn = b.T / gn; b.kt = b.S / gt; b.kb = b.M / ga; b.kw = b.W / ga;
 }
 
@@ -205,6 +208,9 @@ int BreakWorld::cutPiece(Built& w, const Cut& cut) {
         std::vector<Vec3> web;
         for (const Vec3& v : s.web) web.push_back(p.c + rotate(p.q, v));
         Piece& o = w.pieces[(size_t)cut.piece];
+        // Two panes of 3 mm on 0.76 mm of PVB stop a 2.3 kg ball let fall from
+        // 3.7 m, which is how windscreens are tested.
+        if (!o.cracked) o.film = 80.0f;
         o.cracked = true;
         if (o.web < 0) { o.web = (int)w.webs.size(); w.webs.emplace_back(); }
         std::vector<Vec3>& all = w.webs[(size_t)o.web];
@@ -876,7 +882,13 @@ void BreakWorld::settleDown() {
         }
         const int li = i < (int)m_ofBody.size() ? m_ofBody[(size_t)i] : -1;
         const Lump* l = li < 0 || m_lumps[(size_t)li].foreign ? nullptr : &m_lumps[(size_t)li];
-        const bool calm = l ? l->awakeFor > 2.0f * calmAfter && length(b.v) < 0.4f : b.still >= rs.sleepTime;
+        bool calm = l ? l->awakeFor > 2.0f * calmAfter && length(b.v) < 0.4f : b.still >= rs.sleepTime;
+        if (calm && l && m_static->hasGround()) {
+            // Not with a corner in the ground, pressed there by the heap.
+            const Vec3 e = b.shape == RigidShapeKind::Box ? absRot(b.q, b.half) : Vec3(b.radius);
+            const float deep = m_static->groundAt(b.x.x, b.x.z) - (b.x.y - e.y);
+            if (deep > 0.008f && deep < 0.10f) { moveLump(li, Vec3(0, 0.5f * deep, 0)); calm = false; }
+        }
         m_heap[(size_t)h].calm &= calm;
         any |= calm && l;
     }
@@ -1473,6 +1485,32 @@ float BreakWorld::collide(const Target& g, float dt, float enough) {
         else most += 0.5f * t.row[0].m * sq(t.both ? t.v : std::max(t.v, 0.0f));
     }
     if (mode != Mode::Weight && 2.0f * most < enough) return 0.0f;
+    // One after another they would not share alike: the first of four corners
+    // takes it all and the last what is left. So all at once to begin with,
+    // each its part; from there the rounds below have little to move. And not
+    // quite the same part, for no floor and no board is flat to a millimetre.
+    int all_ = 0;
+    for (const Touch& t : m_touch) all_ += t.o == 1;
+    for (int it = 0; it < (all_ > 1 ? 16 : 0); ++it) {
+        for (Touch& t : m_touch) {
+            if (t.o != 1) continue;
+            const Side& a = m_sides[(size_t)t.s];
+            const Side& b = m_sides[(size_t)t.o];
+            const float want = t.jn + (dot(a.v - b.v, t.n) + dot(a.w, t.row[0].la) - dot(b.w, t.row[0].lb)) * t.row[0].m / (float)all_;
+            const float part = 0.7f + 0.6f * (float)(mix((uint32_t)(&t - m_touch.data()) * 131u + (uint32_t)(t.piece + 1)) >> 24) / 255.0f;
+            t.dj = (t.both ? want - t.jn : std::max(want, 0.0f) - t.jn) * part;
+        }
+        for (Touch& t : m_touch) {
+            if (t.o != 1) continue;
+            Side& a = m_sides[(size_t)t.s];
+            Side& b = m_sides[(size_t)t.o];
+            t.jn += t.dj;
+            a.v -= t.n * (t.dj * a.im);
+            a.w -= t.row[0].sa * t.dj;
+            b.v += t.n * (t.dj * b.im);
+            b.w += t.row[0].sb * t.dj;
+        }
+    }
     const int rounds = mode == Mode::Weight ? 80 : 30;
     for (int it = 0; it < rounds; ++it) {
         float moved = 0.0f, all = 0.0f;
@@ -1707,6 +1745,7 @@ void BreakWorld::loadNodes(Job& j, float dt) {
     Vec3 turn;
     j.sum = Vec3();
     float bySide[kSides * 2] = {};
+    Vec3  lo(1e30f), hi(-1e30f);                        // round the spots it lands on
     for (const Touch& c : m_touch) {
         if (c.o != 1 || c.piece < 0) continue;
         const Vec3 f = (c.n * c.jn + c.t1 * c.j1 + c.t2 * c.j2) * per;
@@ -1717,6 +1756,7 @@ void BreakWorld::loadNodes(Job& j, float dt) {
         put(node, c.at, f, Vec3());
         addLoad(node, c.at, f, Vec3());
         if (c.s < kSides * 2) bySide[c.s] += std::fabs(c.jn);
+        if (c.s == 0 && c.jn > 0.0f) { lo = minV(lo, c.at); hi = maxV(hi, c.at); }
     }
     for (size_t i = 0; i + 1 < m_extra.size(); i += 2) {
         j.sum += m_extra[i];
@@ -1728,6 +1768,15 @@ void BreakWorld::loadNodes(Job& j, float dt) {
     j.squeeze = 0.0f;
     for (size_t s = 0; s < m_sides.size() && s < (size_t)kSides * 2; ++s)
         j.squeeze += bySide[s] * bySide[s] * (1.0f / (s < 2 ? 2.0e7f : m_sides[s].k) + 1.0f / crush(w.pieces[(size_t)m_nodes[0]].mat));
+    const PhysMaterial& first = physMaterial(w.pieces[(size_t)m_nodes[0]].mat);
+    if (j.blow && bySide[0] > 0.0f && length(hi - lo) < 0.08f && (first.sound == MatSound::Wood || first.sound == MatSound::Cardboard)) {
+        // On one corner it lands on next to nothing, and across the grain wood
+        // is soft: a cube's corner pressed in by d is 2.6 d^2 wide there. As a
+        // spring that takes the same energy: a crate from half a metre loses
+        // two centimetres of its corner, and that is most of the fall.
+        const float d = std::cbrt(3.0f * j.left / (2.6f * 0.1f * first.strength));
+        j.squeeze += bySide[0] * bySide[0] * d * d / (2.0f * j.left);
+    }
     j.acc = j.spin = Vec3();
     if (j.loose) {
         // Falling freely, its own weight bends nothing; held up, the push that
@@ -1760,8 +1809,9 @@ void BreakWorld::loadNodes(Job& j, float dt) {
 // bend; what giving takes.
 float BreakWorld::strain(const Bond& b, const NetForce& f, bool& bends, float& need) {
     const float press = std::max(-f.pull, 0.0f);
-    // Pressed together, a joint opens later and slides later.
-    const float bend = std::max(f.bend - press * std::sqrt(b.area) / 6.0f, 0.0f) / b.M + f.twist / b.W;
+    // Pressed together, a joint opens later and slides later: mortar from
+    // where one edge is no longer pressed, nails from where only the other is.
+    const float bend = std::max(f.bend - press * std::sqrt(b.area) * (b.hangs ? 0.4f : 1.0f / 6.0f), 0.0f) / b.M + f.twist / b.W;
     const float r = std::sqrt(sq(std::max(f.pull, 0.0f) / b.T + bend) + sq(std::max(f.shear - 0.5f * press, 0.0f) / b.S)) / b.left;
     bends = b.hangs && b.state == Whole && bend > 0.6f * r * b.left;
     need = b.E * b.left * (bends ? 0.3f : b.state == Bent ? 0.7f : 1.0f);
@@ -1919,6 +1969,31 @@ bool BreakWorld::cameAway(const Job& j) {
     return any;
 }
 
+// Nothing lands perfectly flat. A degree of tilt is a centimetre over a crate,
+// which at 10 m/s is a millisecond, longer than the blow itself: the lower edge
+// has had it before the rest is there. Slow, it all comes down together.
+void BreakWorld::firstEdge(uint32_t seed) {
+    const Side& b = m_sides[1];
+    Vec3 n;
+    float fast = 0.0f;
+    int count = 0;
+    for (const Touch& t : m_touch) {
+        if (t.s != 0 || t.o != 1 || t.both) continue;
+        const float v = -dot(b.v + cross(b.w, t.at - b.x), t.n);
+        if (v > fast) { fast = v; n = t.n; }
+        ++count;
+    }
+    if (count < 2 || fast < 3.0f) return;
+    const float a = TWO_PI * (float)(mix(seed * 7919u + 13u) >> 16) / 65536.0f;
+    const Vec3 u = normalize(cross(std::fabs(n.x) < 0.7f ? Vec3(1, 0, 0) : Vec3(0, 1, 0), n)), d = u * std::cos(a) + cross(n, u) * std::sin(a);
+    float low = 1e30f;
+    for (const Touch& t : m_touch) if (t.s == 0 && t.o == 1 && !t.both) low = std::min(low, dot(t.at, d));
+    const float wide = fast * 0.0005f / 0.017f;
+    size_t keep = 0;
+    for (const Touch& t : m_touch) if (t.s != 0 || t.o != 1 || t.both || dot(t.at, d) <= low + wide) m_touch[keep++] = t;
+    m_touch.resize(keep);
+}
+
 bool BreakWorld::work(const Target& g, float dt) {
     Thing& t = m_things[(size_t)g.thing];
     Job j;
@@ -1933,11 +2008,24 @@ bool BreakWorld::work(const Target& g, float dt) {
     j.P = j.loose ? m_lumps[(size_t)g.lump].P : t.pos;
     j.R = j.loose ? m_lumps[(size_t)g.lump].R : t.rot;
     m_off.assign(j.w->pieces.size(), 0);
+    if (j.blow && j.loose) firstEdge(m_lumps[(size_t)g.lump].serial);
 
     bool changed = false, apart_ = false, bent = false;
     // Once round for every time part of it comes away: the rest is still in
     // the way of what hit it.
     for (int turn = 0; turn < 24; ++turn) {
+        // A pane that is only held by its film stretches, and does it again
+        // the next time, until the film is through.
+        auto stretch = [&]() {
+            for (const Touch& c : m_touch) {
+                if (c.o != 1 || c.piece < 0 || c.jn <= 0.0f || j.w->pieces[(size_t)c.piece].film <= 0.0f || m_off[(size_t)c.piece]) continue;
+                Piece& p = mine(t).pieces[(size_t)c.piece];
+                const float e = std::min(p.film, j.left);
+                p.film -= e;
+                j.left -= e;
+                j.used += e;
+            }
+        };
         const float least = 0.9f * (j.loose ? m_lumps[(size_t)g.lump].least : m_kinds[(size_t)t.kind]->least * (t.own ? 0.3f : 1.0f));
         const float E0 = collide(g, dt, least);
         j.left = E0;
@@ -1961,6 +2049,7 @@ bool BreakWorld::work(const Target& g, float dt) {
         listBonds(*j.w);
         pickNodes(j);
         if (m_nodes.empty()) break;
+        if (j.blow) stretch();
         loadNodes(j, dt);
         j.dir = rotate(j.R, normalizeSafe(j.sum, Vec3(0, 1, 0)));
 
@@ -1998,7 +2087,7 @@ bool BreakWorld::work(const Target& g, float dt) {
             j.own = true;
             any = changed = true;
             if (weak.link >= 0) { giveBonds(j, weak); bent = true; }
-            else if (!givePiece(j, weak)) continue;
+            else if (!givePiece(j, weak)) { stretch(); continue; }
             parted = cameAway(j);
             if (weak.piece >= 0) parted = true;         // what touched it touches its parts now
         }
@@ -2624,6 +2713,7 @@ std::string BreakWorld::save(uint32_t id) const {
             if (w.bonds[i].state != Whole || w.bonds[i].left < 1.0f) say(s, "bond %d %d %.9g\n", (int)i, (int)w.bonds[i].state, w.bonds[i].left);
         for (size_t i = 0; i < w.pieces.size(); ++i) {
             if (w.pieces[i].left < 1.0f) say(s, "worn %d %.9g\n", (int)i, w.pieces[i].left);
+            if (w.pieces[i].cracked) say(s, "film %d %.9g\n", (int)i, w.pieces[i].film);
             if (w.pieces[i].lump == kGone) say(s, "gone %d\n", (int)i);
         }
     }
@@ -2681,10 +2771,11 @@ bool BreakWorld::load(uint32_t id, const std::string& text) {
             if (!l.ok || i < 0 || i >= (int)b.bonds.size() || st < 0 || st > 2) return false;
             b.bonds[(size_t)i].state = (BondState)st;
             b.bonds[(size_t)i].left = clampf(left, 0.0f, 1.0f);
-        } else if (w == "worn" || w == "gone") {
+        } else if (w == "worn" || w == "gone" || w == "film") {
             const int i = l.whole();
             if (!l.ok || i < 0 || i >= (int)b.pieces.size()) return false;
             if (w == "worn") b.pieces[(size_t)i].left = clampf(l.num(), 0.0f, 1.0f);
+            else if (w == "film") b.pieces[(size_t)i].film = clampf(l.num(), 0.0f, 1000.0f);
             else gone.push_back(i);
         } else if (w == "lump") {
             Was o;

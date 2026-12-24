@@ -200,6 +200,7 @@ private:
         int     web = -1;                   // index into Built::webs
         float   left = 1.0f;                // of its strength, after blows it held
         float   grain = 0.0f;
+        float   film = 0.0f;                // J cracked laminated glass still stretches for
         Vec3    kick;                       // m/s it was thrown with as it broke off, prop axes
     };
     enum BondState : uint8_t { Whole, Bent, Broken };
@@ -290,7 +291,7 @@ private:
         Vec3  at, n, t1, t2;
         float mu = 0.5f;
         float v = 0.0f;                     // closing speed as the target is met
-        float jn = 0.0f, j1 = 0.0f, j2 = 0.0f;
+        float jn = 0.0f, j1 = 0.0f, j2 = 0.0f, dj = 0.0f;
         // Per direction (n, t1, t2): its lever about each side's centre, and
         // the spin a unit of impulse gives there.
         struct Row { Vec3 la, lb, sa, sb; float m = 0.0f; } row[3];
@@ -375,6 +376,7 @@ private:
     bool givePiece(Job& j, const Weak& weak);
     bool cameAway(const Job& j);
     int  partAt(const Built& w, const Vec3& at, int lump) const;
+    void firstEdge(uint32_t seed);
     bool work(const Target& g, float dt);
     void settle(const Target& g, float share);          // the impulses go to whoever they belong to
     void drain(float dt);
