@@ -66,11 +66,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
 #include "../src/core/Window.h"
 #include "../src/render/Renderer.h"
+#include "../src/phys/Hull.h"
 #include "../src/phys/World.h"
 #include "phys_human.h"
 #include "phys_citydrop.h"
@@ -134,6 +136,34 @@ static void pushQuad(std::vector<SimpleVertex>& vs, std::vector<uint32_t>& is,
         is.push_back(base); is.push_back(base + 2); is.push_back(base + 1);
         is.push_back(base); is.push_back(base + 3); is.push_back(base + 2);
     }
+}
+
+static void pushTri(SimpleMeshData& out, const Vec3& p0, const Vec3& p1, const Vec3& p2, const Vec3& n, const Vec3& col) {
+    const uint32_t base = (uint32_t)out.verts.size();
+    const Vec3 tg = normalizeSafe(p1 - p0, Vec3(1, 0, 0));
+    for (const Vec3& p : { p0, p1, p2 }) {
+        SimpleVertex sv;
+        sv.pos = p;
+        sv.nrm = n;
+        sv.col = col;
+        sv.uv[0] = dot(p, tg);
+        sv.uv[1] = dot(p, cross(n, tg));
+        sv.tan[0] = (int8_t)(tg.x * 127.0f); sv.tan[1] = (int8_t)(tg.y * 127.0f);
+        sv.tan[2] = (int8_t)(tg.z * 127.0f); sv.tan[3] = 127;
+        out.verts.push_back(sv);
+    }
+    const bool along = dot(cross(p1 - p0, p2 - p0), n) > 0.0f;      // pushQuad's winding
+    out.idx.push_back(base);
+    out.idx.push_back(base + (along ? 1 : 2));
+    out.idx.push_back(base + (along ? 2 : 1));
+}
+
+static void buildHullMesh(const Hull& h, SimpleMeshData& out) {
+    out.verts.clear();
+    out.idx.clear();
+    for (const Hull::Face& fc : h.faces)
+        for (int k = 1; k + 1 < (int)fc.count; ++k)
+            pushTri(out, h.verts[h.loop[fc.first]], h.verts[h.loop[(size_t)(fc.first + k)]], h.verts[h.loop[(size_t)(fc.first + k + 1)]], fc.n, Vec3(1, 1, 1));
 }
 
 static void buildUnitBox(SimpleMeshData& out) {
@@ -695,6 +725,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     GpuMesh sphere = gfx.createSimpleMesh(md.verts, md.idx);
     buildUnitCylinder(md);
     GpuMesh cylinder = gfx.createSimpleMesh(md.verts, md.idx);
+    // The triangles of the static world, as they are when the scene starts.
+    md.verts.clear(); md.idx.clear();
+    for (int i = 0; i < sc.world.count(); ++i) {
+        const StaticShape& s = sc.world.shape(i);
+        if (s.kind == StaticKind::Tri)
+            pushTri(md, s.c, s.h, s.t, normalizeSafe(cross(s.h - s.c, s.t - s.c), Vec3(0, 1, 0)), Vec3(1, 1, 1));
+    }
+    GpuMesh tris;
+    if (!md.idx.empty()) tris = gfx.createSimpleMesh(md.verts, md.idx);
+    std::map<const Hull*, GpuMesh> hulls;           // made as they turn up
     DynMesh softMesh;
     std::vector<SimpleVertex> vs;
     std::vector<uint32_t> is;
@@ -789,6 +829,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                             matFromQuatPos(q, (s.c + s.h) * 0.5f), tint, shadowPass);
                 }
             }
+            if (tris.vb) gfx.drawStatic(tris, Mat4::identity(), Vec3(0.72f, 0.70f, 0.66f), shadowPass);
             if (!shadowPass) gfx.setMaterial(Materials::gunmetal());
             const RigidSet& rs = sc.pw.rigids();
             for (int i = 0; i < rs.bodyCount(); ++i) {
@@ -809,6 +850,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                    tint, shadowPass);
                     gfx.drawStatic(sphere, matScale(Vec3(d)) * matFromQuatPos(b.q, b.toWorld(Vec3(0, -b.half.y, 0))),
                                    tint, shadowPass);
+                    break;
+                case RigidShapeKind::Hull:
+                case RigidShapeKind::Compound:
+                    if (!b.shapes) break;
+                    for (const RigidShape& p : b.shapes->list) {
+                        const Quat q = b.q * p.q;
+                        const Vec3 at = b.toWorld(p.c), end = rotate(q, Vec3(0, p.half.y, 0));
+                        const float w = p.radius * 2.0f;
+                        if (p.hull) {
+                            GpuMesh& m = hulls[p.hull.get()];
+                            if (!m.vb) { SimpleMeshData hd; buildHullMesh(*p.hull, hd); m = gfx.createSimpleMesh(hd.verts, hd.idx); }
+                            gfx.drawStatic(m, matFromQuatPos(q, at), tint, shadowPass);
+                        } else if (p.kind == RigidShapeKind::Box) {
+                            gfx.drawStatic(box, matScale(p.half * 2.0f) * matFromQuatPos(q, at), tint, shadowPass);
+                        } else if (p.kind == RigidShapeKind::Sphere) {
+                            gfx.drawStatic(sphere, matScale(Vec3(w)) * matFromQuatPos(q, at), tint, shadowPass);
+                        } else {
+                            gfx.drawStatic(cylinder, matScale(Vec3(w, p.half.y * 2.0f, w)) * matFromQuatPos(q, at), tint, shadowPass);
+                            gfx.drawStatic(sphere, matScale(Vec3(w)) * matFromQuatPos(q, at + end), tint, shadowPass);
+                            gfx.drawStatic(sphere, matScale(Vec3(w)) * matFromQuatPos(q, at - end), tint, shadowPass);
+                        }
+                    }
                     break;
                 }
             }
@@ -889,6 +952,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     box.release();
     sphere.release();
     cylinder.release();
+    tris.release();
+    for (auto& h : hulls) h.second.release();
     gfx.shutdown();
     win.destroy();
     return 0;
