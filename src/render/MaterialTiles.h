@@ -22,6 +22,12 @@ inline constexpr Tile plaza    {"pavers",   4.80f, 2048};
 inline constexpr Tile asphalt  {"asphalt",  3.20f, 2048};
 inline constexpr Tile soil     {"soil",     2.00f, 1024};
 inline constexpr Tile lawn     {"lawn",     1.20f, 1024};
+inline constexpr Tile setts    {"setts",    2.40f, 2048};   // split granite blocks of an old street
+inline constexpr Tile hexes    {"hexpavers",2.80f, 2048};   // hexagonal asphalt blocks along a park
+inline constexpr Tile gravel   {"gravel",   1.60f, 1024};
+inline constexpr Tile leaves   {"leaves",   2.00f, 2048};   // fallen leaves over soil
+inline constexpr Tile patched  {"asphalt_patched", 4.80f, 2048}; // a trench closed with new mix, runs along u
+inline constexpr Tile manhole  {"manhole",   .80f, 1024};   // one cover set in asphalt, for a box .8 m wide
 // ---- end of ground
 
 
