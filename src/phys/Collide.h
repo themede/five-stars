@@ -112,7 +112,9 @@ int collideCapsuleHull(const Vec3& a0, const Vec3& a1, float r, const HullPose& 
 
 // The four points of a flat patch that hold it up best, the same four every
 // step while it rests: points in one plane with normal L, how deep each is.
-// Compacts both arrays, returns how many are left.
+// Which they are goes in `pick`; returns how many.
+int pickFour(const Vec3* p, const float* depth, int n, const Vec3& L, int* pick);
+// The same, twins dropped, both arrays compacted to them.
 int keepFourSteady(Vec3* p, float* depth, int n, const Vec3& L);
 
 // ------------------------------------------------- any of the shapes ----

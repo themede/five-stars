@@ -956,9 +956,12 @@ void RigidSet::addContact(int ai, int bi, int shape, const Touch& t, std::vector
 
 // A table on a floor touches it with sixteen corners in one plane, and four of
 // them hold it as well: points that lie in one plane of what they touch, with
-// one normal, come down to four.
-int RigidSet::thinOut(Touch* t, int n) {
+// one normal, come down to four. A point that carried something last step goes
+// before one a little better placed: the four that hold it now hold it on.
+int RigidSet::thinOut(Touch* t, int n, int body, int other) const {
     if (n <= 4) return n;
+    const ContactMemo& memo = m_memo[(size_t)body];
+    const Quat toLocal = conjugate(m_bodies[(size_t)body].q);
     Touches room;
     Touch* const keep = room.data();
     bool done[kTouch] = {};
@@ -967,21 +970,25 @@ int RigidSet::thinOut(Touch* t, int n) {
         if (done[i]) continue;
         Vec3 p[kTouch];
         float dep[kTouch];
-        int at[kTouch], k = 0;
+        int at[kTouch], k = 0, pick[4];
         for (int j = i; j < n; ++j) {
             if (done[j] || dot(t[j].n, t[i].n) < 0.9998f || std::fabs(dot(t[j].pb - t[i].pb, t[i].n)) > 0.001f) continue;
             done[j] = true;
-            p[k] = t[j].pb;
-            dep[k] = dot(t[j].pb - t[j].pa, t[j].n);
             at[k++] = j;
         }
         if (k <= 4) { for (int j = 0; j < k; ++j) keep[m++] = t[at[j]]; continue; }
-        const int left = keepFourSteady(p, dep, k, t[i].n);
-        for (int j = 0; j < left; ++j)
-            for (int q = 0; q < k; ++q) {
-                const Vec3 d = t[at[q]].pb - p[j];
-                if (dot(d, d) == 0.0f && dot(t[at[q]].pb - t[at[q]].pa, t[at[q]].n) == dep[j]) { keep[m++] = t[at[q]]; break; }
+        for (int j = 0; j < k; ++j) {
+            const Touch& c = t[at[j]];
+            p[j] = c.pb;
+            dep[j] = dot(c.pb - c.pa, c.n);
+            const Vec3 la = rotate(toLocal, c.pa);
+            for (int q = 0; q < memo.n; ++q) {
+                const Vec3 d = memo.pt[q].la - la;
+                if (memo.pt[q].other == other && memo.pt[q].lambdaN > 0.0f && dot(d, d) < 1.0e-4f) { dep[j] += 0.0005f; break; }
             }
+        }
+        const int left = pickFour(p, dep, k, t[i].n, pick);
+        for (int j = 0; j < left; ++j) keep[m++] = t[at[pick[j]]];
     }
     for (int i = 0; i < m; ++i) t[i] = keep[i];
     return m;
@@ -1049,7 +1056,7 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
                     t[k].matA = rigidShapeMaterial(b, i);
                 }
             }
-            if (several) k = thinOut(t, k);
+            if (several) k = thinOut(t, k, bi, -10 - shape);
         } else {
             // Every simple shape against every static one, solved for what it is.
             Vec3 n[4], pa[4], pb[4];
@@ -1137,7 +1144,7 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
             const Vec3 p = at + rotate(q, pts[j]);
             SurfaceHit hit;
             if (!world.sphereVsGroundAt(b.x, p, rad[j], margin, hit) || hit.depth <= -margin) continue;
-            if (k == kTouch) k = thinOut(t, k);
+            if (k == kTouch) k = thinOut(t, k, bi, -10 - shape);
             if (k == kTouch) break;
             // The deepest point of the sample sphere, on the body; the surface
             // point on the world.
@@ -1151,7 +1158,7 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
             ++k;
         }
     }
-    if (several) k = thinOut(t, k);
+    if (several) k = thinOut(t, k, bi, -10 - shape);
     for (int i = 0; i < k; ++i) addContact(bi, -1, shape, t[i], out);
 }
 
@@ -1251,7 +1258,7 @@ void RigidSet::findContacts(const int* groups, int n, const int* pairs, int npai
                             }
                         }
                     }
-                    if (na > 1 || nb > 1) k = thinOut(t, k);
+                    if (na > 1 || nb > 1) k = thinOut(t, k, ia, ib);
                 }
                 if (k > 0) {
                     if (!a.awake) { a.awake = true; a.still = 0.0f; }

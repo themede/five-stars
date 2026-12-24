@@ -905,8 +905,58 @@ static int crossed(const BoxPose& A, const Vec3* t, float thick, const Vec3& L, 
 // step, as the depths flicker in their last bits, and a drum on its sixteen
 // corners would never keep an impulse. So: the farthest along a direction that
 // follows from the normal alone, the farthest from that, and the widest to
-// either side, each with a lean that settles ties the same way every time. A
-// point that is deeper than all of those by a real amount is let in after.
+// either side, each with a lean that settles ties the same way every time.
+// Depth counts, a millimetre of it for five centimetres: a stool on its side
+// stands on the lower corners of its seat's edge, not on the upper ones that
+// happen to be wider apart. A point deeper than all of those by a real amount
+// is let in after.
+int pickFour(const Vec3* p, const float* dep, int n, const Vec3& L, int* pick) {
+    const float weigh = 50.0f;
+    const Vec3 t1 = normalize(std::fabs(L.x) > 0.57f ? Vec3(L.y, -L.x, 0.0f) : Vec3(0.0f, L.z, -L.y)), t2 = cross(L, t1);
+    const Vec3 u = t1 * 0.921f + t2 * 0.389f, v = t2 * 0.921f - t1 * 0.389f;
+    pick[0] = 0;
+    pick[1] = pick[2] = pick[3] = -1;
+    float best = -1e30f;
+    for (int k = 0; k < n; ++k) {
+        const float s = dot(p[k], u) + 0.01f * dot(p[k], v) + weigh * dep[k];
+        if (s > best) { best = s; pick[0] = k; }
+    }
+    best = -1e30f;
+    for (int k = 0; k < n; ++k) {
+        if (k == pick[0]) continue;
+        const Vec3 d = p[k] - p[pick[0]];
+        const float s = length(d) + 0.01f * dot(d, v) + weigh * dep[k];
+        if (s > best) { best = s; pick[1] = k; }
+    }
+    const Vec3 along = normalizeSafe(p[pick[1]] - p[pick[0]], t1), side = cross(L, along);
+    float hi = -1e30f, lo = -1e30f;
+    for (int k = 0; k < n; ++k) {
+        if (k == pick[0] || k == pick[1]) continue;
+        const Vec3 d = p[k] - p[pick[0]];
+        const float w = dot(d, side), s = std::fabs(w) + 0.01f * dot(d, along) + weigh * dep[k];
+        if (w > 1.0e-5f && s > hi) { hi = s; pick[2] = k; }
+        if (w < -1.0e-5f && s > lo) { lo = s; pick[3] = k; }
+    }
+    int deepest = 0;
+    float held = -1e30f;
+    for (int k = 1; k < n; ++k) if (dep[k] > dep[deepest]) deepest = k;
+    for (int q = 0; q < 4; ++q) if (pick[q] >= 0) held = std::max(held, dep[pick[q]]);
+    if (dep[deepest] > held + 0.0005f) {
+        int q = pick[2] < 0 ? 2 : (pick[3] < 0 ? 3 : 0);
+        if (pick[q] >= 0) {
+            float near = 1e30f;
+            for (int k = 0; k < 4; ++k) {
+                const Vec3 d = p[pick[k]] - p[deepest];
+                if (dot(d, d) < near) { near = dot(d, d); q = k; }
+            }
+        }
+        pick[q] = deepest;
+    }
+    int k = 0;
+    for (int q = 0; q < 4; ++q) if (pick[q] >= 0) pick[k++] = pick[q];
+    return k;
+}
+
 int keepFourSteady(Vec3* p, float* dep, int n, const Vec3& L) {
     int m = 0;
     for (int k = 0; k < n; ++k) {
@@ -921,49 +971,11 @@ int keepFourSteady(Vec3* p, float* dep, int n, const Vec3& L) {
         if (!twin) { p[m] = p[k]; dep[m] = dep[k]; ++m; }
     }
     if (m <= 4) return m;
-    const Vec3 t1 = normalize(std::fabs(L.x) > 0.57f ? Vec3(L.y, -L.x, 0.0f) : Vec3(0.0f, L.z, -L.y)), t2 = cross(L, t1);
-    const Vec3 u = t1 * 0.921f + t2 * 0.389f, v = t2 * 0.921f - t1 * 0.389f;
-    int pick[4] = { 0, -1, -1, -1 };
-    float best = -1e30f;
-    for (int k = 0; k < m; ++k) {
-        const float s = dot(p[k], u) + 0.01f * dot(p[k], v) + 4.0f * dep[k];
-        if (s > best) { best = s; pick[0] = k; }
-    }
-    best = -1e30f;
-    for (int k = 0; k < m; ++k) {
-        if (k == pick[0]) continue;
-        const Vec3 d = p[k] - p[pick[0]];
-        const float s = length(d) + 0.01f * dot(d, v);
-        if (s > best) { best = s; pick[1] = k; }
-    }
-    const Vec3 along = normalize(p[pick[1]] - p[pick[0]]), side = cross(L, along);
-    float hi = 1.0e-5f, lo = 1.0e-5f;
-    for (int k = 0; k < m; ++k) {
-        if (k == pick[0] || k == pick[1]) continue;
-        const Vec3 d = p[k] - p[pick[0]];
-        const float w = dot(d, side), lean = 0.01f * dot(d, along);
-        if (w > 0.0f && w + lean > hi) { hi = w + lean; pick[2] = k; }
-        if (w < 0.0f && -w + lean > lo) { lo = -w + lean; pick[3] = k; }
-    }
-    int deepest = 0;
-    float held = -1e30f;
-    for (int k = 1; k < m; ++k) if (dep[k] > dep[deepest]) deepest = k;
-    for (int q : pick) if (q >= 0) held = std::max(held, dep[q]);
-    if (dep[deepest] > held + 0.0005f) {
-        int q = pick[2] < 0 ? 2 : (pick[3] < 0 ? 3 : 0);
-        if (pick[q] >= 0) {
-            float near = 1e30f;
-            for (int k = 0; k < 4; ++k) {
-                const Vec3 d = p[pick[k]] - p[deepest];
-                if (dot(d, d) < near) { near = dot(d, d); q = k; }
-            }
-        }
-        pick[q] = deepest;
-    }
+    int pick[4];
+    const int k = pickFour(p, dep, m, L, pick);
     Vec3 c[4];
     float d[4];
-    int k = 0;
-    for (int q : pick) if (q >= 0) { c[k] = p[q]; d[k++] = dep[q]; }
+    for (int q = 0; q < k; ++q) { c[q] = p[pick[q]]; d[q] = dep[pick[q]]; }
     for (int q = 0; q < k; ++q) { p[q] = c[q]; dep[q] = d[q]; }
     return k;
 }

@@ -313,7 +313,7 @@ private:
         alignas(Touch) unsigned char raw[sizeof(Touch) * kTouch];
         Touch* data() { return reinterpret_cast<Touch*>(raw); }
     };
-    static int thinOut(Touch* t, int n);
+    int  thinOut(Touch* t, int n, int body, int other) const;
     // The contact points a body ended last step with, for the warm start.
     struct ContactMemo {
         static const int kMax = 24;
