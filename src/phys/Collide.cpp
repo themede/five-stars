@@ -1066,10 +1066,13 @@ static int crossed(const BoxPose& A, const Vec3* t, float thick, const Vec3& L, 
 // either side, each with a lean that settles ties the same way every time.
 // Depth counts, a millimetre of it for five centimetres: a stool on its side
 // stands on the lower corners of its seat's edge, not on the upper ones that
-// happen to be wider apart. A point deeper than all of those by a real amount
-// is let in after.
+// happen to be wider apart. (For less in a patch under an eighth of a metre,
+// or a splinter coming down on one end would not be held by the other.) A
+// point deeper than all of those by a real amount is let in after.
 int pickFour(const Vec3* p, const float* dep, int n, const Vec3& L, int* pick) {
-    const float weigh = 50.0f;
+    float size2 = 0.0f;
+    for (int k = 1; k < n; ++k) { const Vec3 d = p[k] - p[0]; size2 = std::max(size2, dot(d, d)); }
+    const float weigh = std::min(50.0f, 400.0f * std::sqrt(size2));
     const Vec3 t1 = normalize(std::fabs(L.x) > 0.57f ? Vec3(L.y, -L.x, 0.0f) : Vec3(0.0f, L.z, -L.y)), t2 = cross(L, t1);
     const Vec3 u = t1 * 0.921f + t2 * 0.389f, v = t2 * 0.921f - t1 * 0.389f;
     pick[0] = 0;

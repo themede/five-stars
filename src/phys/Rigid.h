@@ -212,6 +212,9 @@ struct RigidContact {
     // Found again half way through the step (see spinsFast): this one has done
     // what it did, and stays only to be read.
     bool    spent = false;
+    // Of something that goes farther in a step than it is thick: what it does
+    // is a hit, over at once, and no guess at what the next sub step needs.
+    bool    hit = false;
 };
 
 class RigidSet {
@@ -325,8 +328,9 @@ private:
     void staticContacts(int body, int shape, const StaticWorld& world, float stepDt,
                         std::vector<RigidContact>& out);
     int  sweptContacts(const ConvexShape& A, const ConvexShape& B, const Vec3& go,
-                       float margin, Touch* t, int room) const;
-    void addContact(int a, int b, int shape, const Touch& t, std::vector<RigidContact>& out);
+                       float margin, float whole, Touch* t, int room) const;
+    bool strayed(const RigidBody& b, float h) const;
+    void addContact(int a, int b, int shape, const Touch& t, bool hit, std::vector<RigidContact>& out);
     void warmFrom(int body, int other, const Vec3& at, RigidContact& c);
     void solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
     void prepareJoints(const int* groups, int n);
