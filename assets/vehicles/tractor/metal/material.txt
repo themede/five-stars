@@ -1,0 +1,3 @@
+# Brushed bright metal: tanks, rails, the fifth wheel.
+metres 0.5
+metallic 1

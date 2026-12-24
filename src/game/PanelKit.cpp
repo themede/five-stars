@@ -101,9 +101,7 @@ uint32_t PanelPen::vert(const Vec3& p, const Vec3& n, float u, float v, const Ve
     s.nrm = rotate(q, normalizeSafe(n, Vec3(0, 1, 0)));
     s.col = c;
     s.uv[0] = u;
-    s.uv[1] = v;
-    const Vec3 t = normalizeSafe(cross(std::fabs(s.nrm.y) < 0.9f ? Vec3(0, 1, 0) : Vec3(0, 0, 1), s.nrm), Vec3(1, 0, 0));
-    s.tan[0] = (int8_t)(t.x * 127.0f); s.tan[1] = (int8_t)(t.y * 127.0f); s.tan[2] = (int8_t)(t.z * 127.0f); s.tan[3] = 127;
+    s.uv[1] = -v;                         // up on a shape is up in the picture
     mesh->verts.push_back(s);
     return (uint32_t)mesh->verts.size() - 1;
 }
@@ -186,8 +184,10 @@ void PanelPen::sheet(const PanelSheet& s) {
                 const P2 m = { 0.5f * (a.u + b.u), 0.5f * (a.v + b.v) };
                 const Vec3 n = du(m.u, m.v) * nu2 + dv(m.u, m.v) * nv2;
                 const Vec3 xa = s.at(a.u, a.v), xb = s.at(b.u, b.v), ba = normal(a.u, a.v) * s.thick, bb = normal(b.u, b.v) * s.thick;
+                // The picture goes on over the edge.
+                const float eu = nu2 * s.thick, ev = nv2 * s.thick;
                 const uint32_t k0 = vert(xa, n, a.u, a.v, col), k1 = vert(xb, n, b.u, b.v, col);
-                const uint32_t k2 = vert(xb - bb, n, b.u, b.v, col), k3 = vert(xa - ba, n, a.u, a.v, col);
+                const uint32_t k2 = vert(xb - bb, n, b.u + eu, b.v + ev, col), k3 = vert(xa - ba, n, a.u + eu, a.v + ev, col);
                 for (uint32_t k : { k0, k1, k2, k0, k2, k3 }) mesh->idx.push_back(k);
                 break;
             }
@@ -222,7 +222,9 @@ void PanelPen::box(const Vec3& lo, const Vec3& hi, float r) {
                         n = normalize(x - in);
                         x = in + n * r;
                     }
-                    vert(x, n, u, v, col);
+                    // Round an edge the way is an eighth of a turn, not the whole radius.
+                    const float iu0 = clampf(u, a[iu] + r, b[iu] - r), iv0 = clampf(v, a[iv] + r, b[iv] - r);
+                    vert(x, n, iu0 + (u - iu0) * 0.25f * PI, iv0 + (v - iv0) * 0.25f * PI, col);
                 }
             const uint32_t w = (uint32_t)cut[iu].size();
             for (uint32_t j = 0; j + 1 < (uint32_t)cut[iv].size(); ++j)
@@ -255,20 +257,26 @@ void PanelPen::sweep(const std::vector<Vec3>& path0, const Vec3& side, const Pol
     }
     std::vector<Vec3> N(np);
     float run = 0.0f;
-    const uint32_t base = (uint32_t)mesh->verts.size();
-    for (size_t i = 0; i < np; ++i) {
+    const uint32_t base = (uint32_t)mesh->verts.size(), row = (uint32_t)ns + 1;
+    // Where it closes, round the section or along the path, there are two
+    // vertices: the picture on it starts there and ends there.
+    const size_t rings = closed ? np : np - 1;
+    for (size_t r = 0; r <= rings; ++r) {
+        const size_t i = r % np;
         const Vec3 &a = path[i ? i - 1 : (closed ? np - 1 : 0)], &b = path[i + 1 < np ? i + 1 : (closed ? 0 : np - 1)];
         N[i] = normalizeSafe(cross(b - a, S), Vec3(0, 1, 0));
-        if (i) run += length(path[i] - path[i - 1]);
-        for (size_t k = 0; k < ns; ++k)
-            vert(path[i] + S * section[k].u + N[i] * section[k].v, S * sn[k].u + N[i] * sn[k].v, run, (float)k / (float)ns, col);
+        if (r) run += length(path[i] - path[r - 1]);
+        float round = 0.0f;
+        for (size_t j = 0; j <= ns; ++j) {
+            const P2 &p = section[j % ns], &next = section[(j + 1) % ns];
+            vert(path[i] + S * p.u + N[i] * p.v, S * sn[j % ns].u + N[i] * sn[j % ns].v, run, round, col);
+            round += std::sqrt(sq(next.u - p.u) + sq(next.v - p.v));
+        }
     }
-    const size_t rings = closed ? np : np - 1;
-    for (size_t i = 0; i < rings; ++i)
-        for (size_t k = 0; k < ns; ++k) {
-            const uint32_t a = base + (uint32_t)(i * ns + k), b = base + (uint32_t)(i * ns + (k + 1) % ns);
-            const uint32_t c = base + (uint32_t)(((i + 1) % np) * ns + (k + 1) % ns), d = base + (uint32_t)(((i + 1) % np) * ns + k);
-            for (uint32_t t : { a, b, c, a, c, d }) mesh->idx.push_back(t);
+    for (uint32_t i = 0; i < (uint32_t)rings; ++i)
+        for (uint32_t k = 0; k < (uint32_t)ns; ++k) {
+            const uint32_t a = base + i * row + k;
+            for (uint32_t t : { a, a + 1, a + row + 1, a, a + row + 1, a + row }) mesh->idx.push_back(t);
         }
     if (closed) return;
     for (int end = 0; end < 2; ++end) {
@@ -301,23 +309,145 @@ void PanelPen::lathe(const std::vector<P2>& p, int sides) {
         const float du = p[i + 1].u - p[i].u, dv = p[i + 1].v - p[i].v, l = std::max(std::sqrt(du * du + dv * dv), 1.0e-9f);
         dirs.push_back({ -dv / l, du / l });
     }
+    float R = 0.0f, run = 0.0f;
+    for (const P2& ring : p) R = std::max(R, ring.v);
     for (size_t i = 0; i + 1 < p.size(); ++i) {
         // Smooth over a shallow angle, sharp over a corner.
         P2 n0 = dirs[i], n1 = dirs[i];
         if (i && dirs[i - 1].u * dirs[i].u + dirs[i - 1].v * dirs[i].v > 0.70f) n0 = { dirs[i].u + dirs[i - 1].u, dirs[i].v + dirs[i - 1].v };
         if (i + 2 < p.size() && dirs[i + 1].u * dirs[i].u + dirs[i + 1].v * dirs[i].v > 0.70f) n1 = { dirs[i].u + dirs[i + 1].u, dirs[i].v + dirs[i + 1].v };
         const uint32_t base = (uint32_t)mesh->verts.size();
+        // A picture is wrapped round what is a barrel and laid flat on what is a disc.
+        const bool disc = std::fabs(p[i + 1].v - p[i].v) > 1.5f * std::fabs(p[i + 1].u - p[i].u);
+        const float next = run + std::sqrt(sq(p[i + 1].u - p[i].u) + sq(p[i + 1].v - p[i].v));
         for (int k = 0; k <= sides; ++k) {
             const float a = TWO_PI * (float)k / (float)sides, c = std::cos(a), s = std::sin(a);
-            vert(Vec3(p[i].u, p[i].v * c, p[i].v * s), Vec3(n0.u, n0.v * c, n0.v * s), (float)k / sides, p[i].u, col);
-            vert(Vec3(p[i + 1].u, p[i + 1].v * c, p[i + 1].v * s), Vec3(n1.u, n1.v * c, n1.v * s), (float)k / sides, p[i + 1].u, col);
+            for (int e = 0; e < 2; ++e) {
+                const P2 &x = p[i + (size_t)e], &n = e ? n1 : n0;
+                vert(Vec3(x.u, x.v * c, x.v * s), Vec3(n.u, n.v * c, n.v * s), disc ? x.v * s : a * R, disc ? x.v * c : (e ? next : run), col);
+            }
         }
+        run = next;
         for (int k = 0; k < sides; ++k) {
             const uint32_t a = base + (uint32_t)k * 2;
             if (p[i].v > 1.0e-6f) for (uint32_t t : { a, a + 1, a + 2 }) mesh->idx.push_back(t);
             if (p[i + 1].v > 1.0e-6f) for (uint32_t t : { a + 2, a + 1, a + 3 }) mesh->idx.push_back(t);
         }
     }
+}
+
+// -------------------------------------------------------------- pictures ---
+void uvTangents(SimpleMeshData& m) {
+    std::vector<Vec3> tu(m.verts.size()), tv(m.verts.size());
+    for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
+        const SimpleVertex &a = m.verts[m.idx[t]], &b = m.verts[m.idx[t + 1]], &c = m.verts[m.idx[t + 2]];
+        const Vec3 e = b.pos - a.pos, f = c.pos - a.pos;
+        const float ue = b.uv[0] - a.uv[0], ve = b.uv[1] - a.uv[1], uf = c.uv[0] - a.uv[0], vf = c.uv[1] - a.uv[1], det = ue * vf - uf * ve;
+        if (std::fabs(det) < 1.0e-12f) continue;
+        // Weighed by its area: the direction is what counts, not the scale.
+        const float w = length(cross(e, f));
+        const Vec3 u = normalizeSafe((e * vf - f * ve) * (det < 0.0f ? -1.0f : 1.0f), Vec3()) * w, v = normalizeSafe((f * ue - e * uf) * (det < 0.0f ? -1.0f : 1.0f), Vec3()) * w;
+        for (int k = 0; k < 3; ++k) { tu[m.idx[t + (size_t)k]] += u; tv[m.idx[t + (size_t)k]] += v; }
+    }
+    for (size_t i = 0; i < m.verts.size(); ++i) {
+        SimpleVertex& s = m.verts[i];
+        const Vec3 any = normalizeSafe(cross(std::fabs(s.nrm.y) < 0.9f ? Vec3(0, 1, 0) : Vec3(0, 0, 1), s.nrm), Vec3(1, 0, 0));
+        const Vec3 t = normalizeSafe(tu[i] - s.nrm * dot(s.nrm, tu[i]), any);
+        s.tan[0] = (int8_t)std::lround(t.x * 127.0f); s.tan[1] = (int8_t)std::lround(t.y * 127.0f); s.tan[2] = (int8_t)std::lround(t.z * 127.0f);
+        s.tan[3] = dot(cross(s.nrm, t), tv[i]) < 0.0f ? -127 : 127;
+    }
+}
+
+// --------------------------------------------------------- broken glass ---
+SimpleMeshData crackPane(const SimpleMeshData& pane, const Vec3& at, uint32_t seed) {
+    SimpleMeshData out;
+    auto rnd = [&seed]() { seed = seed * 1664525u + 1013904223u; return (float)(seed >> 8) / 16777216.0f; };
+    // The outer face is the one the biggest triangle is on, or its twin
+    // behind: the one further out along itself.
+    Vec3 n, mid;
+    float most = 0.0f;
+    for (size_t t = 0; t + 2 < pane.idx.size(); t += 3) {
+        const Vec3 &a = pane.verts[pane.idx[t]].pos, &b = pane.verts[pane.idx[t + 1]].pos, &c = pane.verts[pane.idx[t + 2]].pos, g = cross(b - a, c - a);
+        if (length(g) > most) { most = length(g); n = g / most; mid = a; }
+    }
+    if (most <= 0.0f) return out;
+    // Out of the vehicle, whose middle is the origin.
+    if (dot(n, mid) < 0.0f) n = n * -1.0f;
+    const Vec3 v = normalizeSafe(Vec3(0, 1, 0) - n * n.y, Vec3(0, 0, 1)), u = cross(v, n);
+    auto flat = [&](const Vec3& p) { return P2{ dot(p, u), dot(p, v) }; };
+    // Struck where the pane is, not past its edge.
+    std::vector<uint32_t> face;
+    P2 lo{ 1.0e9f, 1.0e9f }, hi{ -1.0e9f, -1.0e9f }, hit{};
+    float nearest = 1.0e9f;
+    for (size_t t = 0; t + 2 < pane.idx.size(); t += 3) {
+        const SimpleVertex *x[3] = { &pane.verts[pane.idx[t]], &pane.verts[pane.idx[t + 1]], &pane.verts[pane.idx[t + 2]] };
+        if (dot(x[0]->nrm + x[1]->nrm + x[2]->nrm, n) < 1.5f) continue;
+        face.push_back((uint32_t)t);
+        const Vec3 c = (x[0]->pos + x[1]->pos + x[2]->pos) / 3.0f;
+        if (length(c - at) < nearest) { nearest = length(c - at); hit = flat(c); }
+        for (const SimpleVertex* q : x) { const P2 p = flat(q->pos); lo = { std::min(lo.u, p.u), std::min(lo.v, p.v) }; hi = { std::max(hi.u, p.u), std::max(hi.v, p.v) }; }
+    }
+    if (face.empty()) return out;
+    const float reach = std::sqrt(sq(std::max(hit.u - lo.u, hi.u - hit.u)) + sq(std::max(hit.v - lo.v, hi.v - hit.v)));
+    // Rays that wander a little, their points on circles further and further
+    // apart; between neighbours a ring's piece, whole near the middle and
+    // fewer and fewer further out.
+    const int rays = 13 + (int)(5.0f * rnd());
+    std::vector<float> r = { 0.012f };
+    while (r.back() < reach) r.push_back(r.back() * 1.45f + 0.012f);
+    std::vector<std::vector<P2>> ray((size_t)rays);
+    for (int k = 0; k < rays; ++k) {
+        float a = TWO_PI * ((float)k + 0.7f * (rnd() - 0.5f)) / (float)rays;
+        const float end = rnd() < 0.35f ? reach * (0.35f + 0.4f * rnd()) : reach;
+        for (float d : r) {
+            if (d > end) break;
+            ray[(size_t)k].push_back({ hit.u + d * std::cos(a), hit.v + d * std::sin(a) });
+            a += 0.16f * (rnd() - 0.5f);
+        }
+    }
+    std::vector<Poly> strips;
+    auto strip = [&](const P2& a, const P2& b, float wa, float wb) {
+        const float du = b.u - a.u, dv = b.v - a.v, l = std::sqrt(du * du + dv * dv);
+        if (l < 1.0e-5f) return;
+        const P2 s{ -dv / l, du / l };
+        strips.push_back({ { a.u - s.u * wa, a.v - s.v * wa }, { b.u - s.u * wb, b.v - s.v * wb }, { b.u + s.u * wb, b.v + s.v * wb }, { a.u + s.u * wa, a.v + s.v * wa } });
+    };
+    for (int k = 0; k < rays; ++k) {
+        const std::vector<P2>&a = ray[(size_t)k], &b = ray[(size_t)((k + 1) % rays)];
+        for (size_t i = 0; i < a.size(); ++i) {
+            const float w = 0.0009f + 0.0012f * std::exp(-r[i] / 0.15f);
+            if (i + 1 < a.size()) strip(a[i], a[i + 1], w, 0.0009f + 0.0012f * std::exp(-r[i + 1] / 0.15f));
+            if (i < b.size() && rnd() < std::exp(-r[i] / 0.35f)) strip(a[i], b[i], 0.8f * w, 0.8f * w);
+        }
+    }
+    // Crushed white where it was hit.
+    strips.push_back(roundPoly(hit.u, hit.v, 0.016f, 7));
+    for (uint32_t t : face) {
+        const SimpleVertex *x[3] = { &pane.verts[pane.idx[t]], &pane.verts[pane.idx[t + 1]], &pane.verts[pane.idx[t + 2]] };
+        Poly tri = { flat(x[0]->pos), flat(x[1]->pos), flat(x[2]->pos) };
+        const float area = polyArea(tri);
+        if (std::fabs(area) < 1.0e-8f) continue;
+        const P2 o = tri[0], e = { tri[1].u - o.u, tri[1].v - o.v }, f = { tri[2].u - o.u, tri[2].v - o.v };
+        const float det = e.u * f.v - e.v * f.u;
+        if (area < 0.0f) std::swap(tri[1], tri[2]);
+        for (const Poly& s : strips) {
+            const Poly cut = clipPoly(s, tri);
+            if (cut.size() < 3 || polyArea(cut) < 1.0e-8f) continue;
+            const uint32_t base = (uint32_t)out.verts.size();
+            for (const P2& p : cut) {
+                const float b = ((p.u - o.u) * f.v - (p.v - o.v) * f.u) / det, c = (e.u * (p.v - o.v) - e.v * (p.u - o.u)) / det;
+                SimpleVertex q = *x[0];
+                q.nrm = normalizeSafe(x[0]->nrm * (1.0f - b - c) + x[1]->nrm * b + x[2]->nrm * c, n);
+                q.pos = x[0]->pos * (1.0f - b - c) + x[1]->pos * b + x[2]->pos * c + q.nrm * 0.0015f;
+                q.col = Vec3(0.62f, 0.67f, 0.68f);
+                q.uv[0] = p.u; q.uv[1] = -p.v;
+                out.verts.push_back(q);
+            }
+            for (uint32_t k = 1; k + 1 < (uint32_t)cut.size(); ++k) for (uint32_t i : { base, base + k, base + k + 1 }) out.idx.push_back(i);
+        }
+    }
+    uvTangents(out);
+    return out;
 }
 
 } // namespace pm

@@ -18,7 +18,7 @@ axle 1.6
     load 1197
     rated 1575
     spring strut
-    wheel 18
+    wheel 34.160347
 
 axle -1.6
     track 1.68
@@ -28,13 +28,13 @@ axle -1.6
     load 903
     rated 1575
     spring solid_leaf
-    wheel 18
+    wheel 34.160347
 
 part floor
     kind frame
     at 0 0.25 0.224
     half 1 0.08 2.58
-    kg 457.8
+    kg 382
     of high_steel
 
 part front_end
@@ -42,7 +42,7 @@ part front_end
     on floor
     at 0 0.585 2.072
     half 0.88 0.365 0.752
-    kg 225.6
+    kg 204.8
     of steel
 
 part cabin
@@ -56,19 +56,19 @@ part cabin
 part engine
     kind engine
     on front_end
-    at 0 0.495 1.875
-    half 0.3 0.24 0.275
-    kg 150
+    at 0 0.4675 1.875
+    half 0.3 0.2675 0.275
+    kg 181.97162
     of iron
     held mounted 45000
-    point -0.32 0.495 1.875
-    point 0.32 0.495 1.875
-    point 0 0.295 1.63
+    point -0.32 0.4675 1.875
+    point 0.32 0.4675 1.875
+    point 0 0.24 1.63
 
 part gearbox
     kind gearbox
     on engine
-    at 0.34 0.415 1.815
+    at 0.34 0.3875 1.815
     half 0.18 0.16 0.16
     kg 55
     of aluminium
@@ -77,8 +77,8 @@ part gearbox
 part radiator
     kind radiator
     on front_end
-    at 0 0.48 2.724
-    half 0.34 0.2 0.03
+    at 0 0.47 2.724
+    half 0.34 0.21 0.03
     kg 9
     of aluminium
     held bolted 5000
