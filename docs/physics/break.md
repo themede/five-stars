@@ -154,6 +154,25 @@ six run-ins offset by a palm's width.
    * "a ram, a fence, a pane" was one run, and the pane does not always break (75 of 90
      before, 59 of 90 after). Now nine runs, five have to.
 
+### Round 7: boards instead of panels (stopped unfinished, do not merge as it is)
+
+A blow is now over in v / 8 mm: until then the mass of each piece holds it where it is
+(`Job::quick`, `rest` in `BreakNet::build`), so the nails give where the car hits and not by
+the posts. `brk_run` before: whole clean panels lying flat. After: single boards, snapped
+rails, torn edges; one bay next to the breach still lies down whole. The bay without its post (`brk_hang`) was not solved.
+
+Red after this round, all green before it:
+
+* `phys_break_rough`: 2 of 320 run-ins lose over 30% of the speed in one step, `fence_run` at
+  4 m/s, 74% at the most.
+* `phys_break_hits`, bench: 4 pieces awake after ten seconds, one 9.7 cm under the ground.
+* `phys_break_ways`: 3 pieces awake at the end of one run.
+* `phys_break_keep`: the step a car goes through a fence, 4.17 ms with a bound of 4.0.
+
+Where to start: `pickNodes` reads `j.fast` before that turn has set it, so the first turn
+always takes the big net. With 14 pieces at every speed the step was 3.55 ms, but 9 of 320
+stopped short.
+
 ## What is bad
 
 * **Energy is still added now and then.** Of 360 different run-ins into a fence, a bench and
@@ -162,9 +181,8 @@ six run-ins offset by a palm's width.
   solver's step, in jammed heaps and among pieces on nails. Whose it is, is not proved. One
   line of `phys_break_ways` is red for it, 8.3 J at 20 m/s. It does not throw things: of 60
   run-ins at 30 km/h one piece lies beyond 40 m, none beyond 60.
-* Whole bays lie down as clean panels, not a board out of place: seen in `brk_run`.
 * With its post knocked to pieces a bay may stay up on the nails of the next post without
-  sagging: `brk_hang`. Before this round the bits of the post dragged both bays down.
+  sagging: `brk_hang`. Before round 6 the bits of the post dragged both bays down.
 * The loss on the fence from the rail side is 5.1%: below the middle of the target, no
   margin.
 * 60 windows or a wall in one step give a peak of 6-14 ms (up to 31 ms in the common tree).
