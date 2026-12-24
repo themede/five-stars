@@ -105,8 +105,9 @@ inline Vec3 speed(const Grip& g) {
 }
 
 // A positional impulse p (kg m) at the point. `keep`: it moves the place
-// without giving speed (old depth coming out); a rigid body takes no part in
-// that, its own contacts and the next sub step do.
+// without giving speed (old depth coming out). A rigid body takes its share of
+// that too: a car lying on a wheel that did not was moved off it a little
+// every sub step and crept along the road at 4 cm/s.
 inline void push(const Grip& g, const Vec3& p, float h, bool keep = false) {
     if (g.s) {
         auto put = [&](int i, const Vec3& d) { if (keep) g.s->xp[i] += d; else g.s->dx[i] += d; };
@@ -117,7 +118,12 @@ inline void push(const Grip& g, const Vec3& p, float h, bool keep = false) {
             return;
         }
         for (int k = 0; k < g.n; ++k) put(g.id[k], p * (g.b[k] * g.s->w[g.id[k]]));
-    } else if (g.rb && !keep && g.rb->invMass > 0.0f) {
+    } else if (g.rb && keep && g.rb->invMass > 0.0f) {
+        g.rb->x += p * g.rb->invMass;
+        const Vec3 t = mul(g.rb->iiw, cross(g.r, p));
+        const Quat d = Quat(t.x, t.y, t.z, 0.0f) * g.rb->q;
+        g.rb->q = normalize(Quat(g.rb->q.x + 0.5f * d.x, g.rb->q.y + 0.5f * d.y, g.rb->q.z + 0.5f * d.z, g.rb->q.w + 0.5f * d.w));
+    } else if (g.rb && g.rb->invMass > 0.0f) {
         const Vec3 J = p * (1.0f / h);
         g.rb->v += J * g.rb->invMass;
         g.rb->w += mul(g.rb->iiw, cross(g.r, J));
