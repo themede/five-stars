@@ -260,8 +260,8 @@ float NyBlock::away(const Vec3& p) const {
 // ============================== the buildings ================================
 namespace {
 const Vec3 kBrickTint[] = {
-    { .46f, .20f, .15f }, { .52f, .27f, .19f }, { .38f, .17f, .14f }, { .58f, .40f, .28f },
-    { .43f, .25f, .20f }, { .62f, .49f, .36f }, { .33f, .19f, .17f }, { .50f, .32f, .25f } };
+    { .40f, .25f, .21f }, { .44f, .31f, .25f }, { .34f, .22f, .19f }, { .50f, .42f, .34f },
+    { .38f, .29f, .26f }, { .56f, .50f, .42f }, { .30f, .22f, .21f }, { .43f, .35f, .30f } };
 const Vec3 kBrownTint[] = { { .33f, .21f, .16f }, { .38f, .25f, .19f }, { .29f, .19f, .15f }, { .44f, .33f, .26f } };
 const Vec3 kStoneTint[] = { { .60f, .56f, .49f }, { .52f, .50f, .46f }, { .66f, .61f, .52f }, { .45f, .45f, .45f } };
 const Vec3 kGlassTint[] = { { .20f, .25f, .30f }, { .30f, .33f, .35f }, { .16f, .19f, .22f }, { .27f, .30f, .28f } };
@@ -758,7 +758,7 @@ void NewYork::build(const RoadNet& net, uint32_t seed) {
         { "WEST VILLAGE", Vec3(-330, 0, -800), 0 }, { "MIDTOWN", Vec3(70, 0, -200), 0 },
         { "EAST SIDE", Vec3(530, 0, -320), 0 },     { "WEST SIDE", Vec3(-465, 0, -80), 0 },
         { "ALPHABET YARDS", Vec3(430, 0, -800), 0 }, { "UPTOWN", Vec3(0, 0, 840), 0 },
-        { "Hamilton Green", Vec3(-195, 0, 560), 1 }, { "Kings Bridge", Vec3(1070, 0, kCrossZ), 1 },
+        { "Hamilton Green", Vec3(-195, 0, 560), 1 },
         { "Rock Island", Vec3(kIslandX, 0, kCrossZ - 84), 1 }, { "East River", Vec3(1000, 0, -420), 1 },
         { "Riverfront Walk", Vec3(752, 0, -120), 2 } };
 }

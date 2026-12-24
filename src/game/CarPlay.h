@@ -35,6 +35,7 @@
 namespace pm {
 
 class TestWorld;
+struct GroundProbe;
 class Water;
 
 class CarPlay {
@@ -54,6 +55,9 @@ public:
     // What the tyres and the springs stand on. Height per wheel (a beach is
     // a slope, not a plane) and a Surface per corner (sand vs tarmac).
     void setGround(const Ground* g);
+    // Roads above the ground. The probe holds this car's own height, so a car on
+    // a bridge stands on the bridge and one under it does not. Set after setGround.
+    void setDecks(GroundProbe* p);
     // The same basin the walker swims in. Height, density and leftover
     // transport go to the chassis each frame; splash and wake come back.
     void setWater(Water* w) { m_water = w; }
@@ -223,6 +227,7 @@ private:
     Renderer*  m_gfx = nullptr;
     TestWorld* m_world = nullptr;
     const Ground* m_ground = nullptr;
+    GroundProbe*  m_decks = nullptr;
     Water*        m_water = nullptr;
     float         m_prevWaterFrac = 0.0f;
     int        m_worldBox = -1;

@@ -238,6 +238,9 @@ public:
     // buffer the scene pass then tests against, so it must draw the SAME mesh,
     // while a shadow map is free to take a coarser one.
     bool inDepthPrepass() const { return m_prepassActive; }
+    // What the current pass projects with - a cascade, a lamp's tile, one face of
+    // its cube or the camera - so a large scene can leave out what it cannot show.
+    const Mat4& passViewProj() const { return m_passViewProj; }
 
     void beginScenePass();
     void drawSky();
@@ -256,6 +259,12 @@ public:
     // so the hook names no API object at all.
     using OverlayFn = void (*)(void* user, int width, int height);
     void setOverlay(OverlayFn fn, void* user) { m_overlayFn = fn; m_overlayUser = user; }
+    // A frame that is only the overlay: menus and loading, before there is a scene.
+    void presentOverlay(bool vsync);
+    // On: what is drawn next lies ON a surface (a pane in its wall, paint on a
+    // deck) and is pulled a few steps of depth nearer, so distance cannot make
+    // the two fight.
+    void setDecal(bool on);
 
     // Where the .hlsl files were found, for a pass that compiles its own.
     const std::wstring& shaderDir() const { return m_shaderDir; }
@@ -319,7 +328,7 @@ public:
     // it had written itself over the sea bed first. The mesh is a grid centred
     // on the origin; it is moved onto the camera here, snapped so the vertices
     // do not crawl.
-    void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep);
+    void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep, float cellGrowth = 0.28f);
 
     // ---- panes you can see through -------------------------------------------
     // Queued with the object they belong to and drawn by flushGlass() after
@@ -382,6 +391,7 @@ private:
     IBL        m_ibl;
     SkyState   m_skyState;
     Material   m_material;
+    Mat4       m_passViewProj, m_cameraViewProj;
     struct GlassPane { const GpuMesh* mesh; Mat4 world; };
     std::vector<GlassPane> m_glass;
     const SurfaceTexture* m_surface = nullptr;

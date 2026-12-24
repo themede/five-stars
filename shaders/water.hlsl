@@ -113,7 +113,7 @@ LocalWave localiseWave(int i, float depth)
 // root - and this is what decides which waves the mesh can still carry.
 float gridCell(float dist)
 {
-    return max(0.55, 0.28 * sqrt(max(dist, 0.0)));
+    return max(0.55, gTint.a * sqrt(max(dist, 0.0)));
 }
 
 void evalSurface(float2 p, float depth, float cell, out float3 disp, out float3 nrm,

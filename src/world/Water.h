@@ -72,6 +72,11 @@ struct WaterSettings {
     float seaStateLag  = 0.020f;     // how fast the sea follows the wind, 1/s
     int   maxParticles = 1600;
     float rainRipple   = 0.0f;       // fed from the weather engine, 0..1
+    // Clear sea water: it scatters blue-green back out and swallows red within
+    // a couple of metres. The extinction figures are the real ones, per metre.
+    float tint[3]   = { 0.016f, 0.078f, 0.105f };
+    float absorb[3] = { 0.45f, 0.09f, 0.035f };
+    float gridGrowth = 0.035f;       // how fast the cells widen: 0.035 reaches 200 m
 };
 
 // One Gerstner component, in DEEP water. Everything shallow is derived from it

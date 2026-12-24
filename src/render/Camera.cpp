@@ -200,8 +200,8 @@ Mat4 ThirdPersonCamera::view() const {
 Mat4 ThirdPersonCamera::proj(float aspect) const {
     // Near plane follows the arm in: a fixed 6 cm clip eats the shoulder when
     // the boom has been pushed up against a wall.
-    const float n = clampf(m_occlude * 0.08f, 0.045f, 0.12f);
-    return matPerspectiveLH(m_fov, aspect, n, 400.0f);
+    const float n = clampf(m_occlude * 0.08f, 0.045f, nearMax);
+    return matPerspectiveLH(m_fov, aspect, n, farPlane);
 }
 
 } // namespace pm

@@ -28,11 +28,14 @@ public:
     void setTitle(const std::wstring& s);
 
     // ---- input ----
-    bool keyDown(int vk)     const { return m_keys[vk & 0xFF]; }
-    bool keyPressed(int vk)  const { return m_keys[vk & 0xFF] && !m_keysPrev[vk & 0xFF]; }
-    float mouseDX() const { return m_mouseDX; }
-    float mouseDY() const { return m_mouseDY; }
-    float wheel()   const { return m_wheel; }
+    // While muted every one of these reads as nobody touching anything: a full
+    // screen page (the map) owns the input and the game under it keeps running.
+    bool keyDown(int vk)     const { return !m_muted && m_keys[vk & 0xFF]; }
+    bool keyPressed(int vk)  const { return !m_muted && m_keys[vk & 0xFF] && !m_keysPrev[vk & 0xFF]; }
+    float mouseDX() const { return m_muted ? 0.0f : m_mouseDX; }
+    float mouseDY() const { return m_muted ? 0.0f : m_mouseDY; }
+    float wheel()   const { return m_muted ? 0.0f : m_wheel; }
+    void  setMuted(bool on) { m_muted = on; }
     // Cursor in client pixels. Only meaningful while the mouse is free: once it
     // is captured it is pinned to the centre of the window every frame.
     float mouseX()  const { return m_mouseX; }
@@ -56,6 +59,7 @@ private:
     bool m_shouldQuit = false;
     bool m_resized = false;
     bool m_captured = false;
+    bool m_muted = false;
 
     bool  m_clickToCapture = true;
 

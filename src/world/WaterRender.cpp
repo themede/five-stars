@@ -17,7 +17,7 @@ bool Water::createMeshes(Renderer& r) {
     SimpleMeshData grid;
     // 181 x 181 vertices: 55 cm at the swimmer's face, growing to tens of metres
     // at the horizon, and about 230 m of sea in every direction.
-    MeshBuilder::buildWaterGrid(m_gridStep, 90, 0.035f, grid);
+    MeshBuilder::buildWaterGrid(m_gridStep, 90, settings.gridGrowth, grid);
     m_grid = r.createSimpleMesh(grid.verts, grid.idx);
     return m_grid.vb != nullptr;
 }
@@ -39,11 +39,9 @@ WaterConstants Water::constants() const {
     c.params2[2] = swashRunUp();
     c.params2[3] = settings.rainRipple;
 
-    // Clear sea water: it scatters blue-green back out and swallows red within
-    // a couple of metres. The extinction figures are the real ones, per metre.
-    c.tint[0] = 0.016f; c.tint[1] = 0.078f; c.tint[2] = 0.105f;
+    for (int i = 0; i < 3; ++i) { c.tint[i] = settings.tint[i]; c.absorb[i] = settings.absorb[i]; }
     c.tint[3] = 0.055f;                       // surface roughness - all but a mirror
-    c.absorb[0] = 0.45f; c.absorb[1] = 0.09f; c.absorb[2] = 0.035f;
+
     c.absorb[3] = 1.0f;                       // foam amount
 
     c.shore[0] = m_shore.normal.x; c.shore[1] = m_shore.normal.z;
@@ -100,7 +98,8 @@ void Water::buildParticleVerts(std::vector<ParticleVertex>& out) const {
 
 void Water::renderSurface(Renderer& r, const Vec3& camPos) const {
     if (!m_grid.vb || m_waveCount <= 0) return;
-    r.drawWater(m_grid, camPos, m_gridStep);
+    // The cell at distance d of the grid buildWaterGrid lays: 2 sqrt(step growth d).
+    r.drawWater(m_grid, camPos, m_gridStep, 2.0f * std::sqrt(m_gridStep * settings.gridGrowth));
 }
 
 void Water::render(Renderer& r) const {

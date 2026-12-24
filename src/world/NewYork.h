@@ -116,6 +116,7 @@ public:
     // The bridge: towers, anchorages, the island. Drawn and collided with.
     const std::vector<NyBox>& landmarks() const { return m_marks; }
 
+    static constexpr float kShore = ny::kShoreX;
     static Vec3  spawn();
     static float spawnYaw();
     static CityPad carPad();

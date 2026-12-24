@@ -100,3 +100,25 @@ between two boxes for a bumper to catch on.
 4. Tests and measurements.
 
 Results are at the end of this file.
+
+## Scale
+
+The user set the size of this work at about 200,000 lines of code (2026-12-24), as
+a measure of volume and not only for New York, and asked for five rounds of going
+back over the district and adding what is missing. Only code that does something in
+the game counts: no generated tables, no copies, no padding.
+
+Counted over `src shaders tests forge tools`, C++ and HLSL, at the commit this
+branch started from (073f864): 229606 lines. Progress is the difference from that.
+
+Order, each stage playable and committed before the next:
+
+1. The slice: roads, highways, blocks, traffic, the map (stages above).
+2. Five rounds over the district: look at it from the street, from the highway and
+   from above, list what is thin, add it.
+3. More of the city: further neighbourhoods across the river and uptown, more
+   building types, the elevated railway.
+4. Inside: shops, lobbies, apartments, subway stations and trains.
+5. Life: buses, taxis that follow the streets, deliveries, daily routines, things
+   to do.
+6. Interface and the systems the above needs.

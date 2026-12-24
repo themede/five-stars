@@ -39,6 +39,7 @@ struct WorldSave {
     float health = 100.0f;
     bool  woman = false;          // optional v1 field, older snapshots use the man
     bool  timesSquare = false;    // old snapshots were taken in the Village
+    bool  newYork = false;        // optional too: a snapshot from the large district
 };
 
 // Writes `s` to `path`. False on I/O failure; `error` says why.

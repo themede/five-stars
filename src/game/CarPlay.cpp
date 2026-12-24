@@ -1,4 +1,5 @@
 #include "CarPlay.h"
+#include "../world/Highway.h"
 #include "CarBody.h"
 #include "CarAsset.h"
 #include "../world/Water.h"
@@ -186,6 +187,11 @@ void CarPlay::setGround(const Ground* g) {
     else   m_car.setGroundHeightFn(nullptr, nullptr);
 }
 
+void CarPlay::setDecks(GroundProbe* p) {
+    m_decks = p;
+    if (p) m_car.setGroundHeightFn(&GroundProbe::cb, p);
+}
+
 void CarPlay::attachToWorld(TestWorld& world) {
     m_world = &world;
     m_worldBox = (int)world.boxes.size();
@@ -224,7 +230,10 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
             const WheelState& w = m_car.wheel(i);
             const Vec3 p = w.contact ? w.contactPoint
                                      : o + rotate(q, m_car.wheelRestLocal(i));
-            const GroundFeel feel = m_ground->sample(p.x, p.z).feel;
+            DeckHit deck;
+            const bool onDeck = m_decks && m_decks->decks &&
+                                m_decks->decks->below(p.x, p.z, m_decks->refY + m_decks->reach, deck);
+            const GroundFeel feel = onDeck ? groundFeel(Surface::Concrete) : m_ground->sample(p.x, p.z).feel;
             m_car.setWheelGrip(i, feel.traction);
             m_car.setWheelRoll(i, feel.roll);
             m_car.setWheelSink(i, feel.sink);
@@ -749,7 +758,8 @@ Doorway CarPlay::makeDoorway(bool leftSide) const {
     const int pid = leftSide ? PanelDoorL : PanelDoorR;
     const PanelGeom& g = m_dmg.panelGeom(pid);
     const Vec3 stand = m_car.doorPoint(leftSide);
-    const float gy = m_ground ? m_ground->heightAt(stand.x, stand.z) : stand.y;
+    const float gy = m_decks ? m_decks->height(stand.x, stand.z)
+                   : m_ground ? m_ground->heightAt(stand.x, stand.z) : stand.y;
     d.groundY = gy;
     // The chassis door point is a metre out. The body works the handle from
     // about forty centimetres outside it, which is what an arm can reach.
