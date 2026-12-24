@@ -175,6 +175,7 @@
 #include "world/CityRender.h"
 #include "world/StreetProps.h"
 #include "world/RoadsVisual.h"
+#include "world/Facades.h"
 #include "world/Terrain.h"
 #include "world/Grass.h"
 #include "world/TimesScreens.h"
@@ -2021,12 +2022,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::string screenError;
     if (!screens.create(gfx, village, assetRoot, screenError))
         OutputDebugStringA((screenError+"\n").c_str());
+    // Houses with real windows in place of the Village's boxes; the boxes stay
+    // what a car and a bullet hit. Without assets/city/facades CityRender goes
+    // on drawing its own, and Midtown's towers are its business either way.
+    Facades houses;
+    if (!timesSquare && !hasFlag(L"-oldhouses")) {
+        houses.build(village);
+        if (!houses.createGpu(gfx, assetRoot)) OutputDebugStringA((houses.lastError() + "\n").c_str());
+    }
     CityRender cityRender;
     if (!cityRender.create(gfx, village, lamps, stoneSurface, windowSurface, doorSurface,
-                           woodSurface, metalSurface, shopSigns, wayfinding)) {
+                           woodSurface, metalSurface, shopSigns, wayfinding,
+                           houses.valid() ? &houses : nullptr)) {
         // Keep the original geometry visible if the static buffers failed to upload.
         for (Prop& p : props) p.batched = false;
     }
+    for (size_t i = 0; i < village.boxes().size(); ++i)
+        if (houses.replaces((int)i)) props[(size_t)yardN + i].batched = true;
     // Painted models for the boxes that are street furniture (tools/city_props
     // makes the set). Without it every one of them stays the box it was.
     StreetProps streetProps;
@@ -4987,6 +4999,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             streetProps.draw(gfx);
             cityRender.draw(gfx, true);
+            houses.draw(gfx);
             screens.draw(gfx, true, lampDim,totalTime);
             plants.draw(gfx, true, cam.position());
             drawDebris(true);
@@ -5021,6 +5034,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                          (float)win.width() / (float)std::max(1, win.height()));
         }
         streetProps.beginFrame(cam.position(), lampDim, totalTime);
+        houses.beginFrame(cam.position());
+        houses.setNight(lampDim);
         for (size_t i = 0; i < props.size(); ++i)
             if (streetProps.owns((int)i)) streetProps.place((int)i, propWorld(props[i]), props[i].gone);
 
@@ -5167,6 +5182,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.setSurface(nullptr);
         streetProps.draw(gfx);
         cityRender.draw(gfx, false, lampDim);
+        houses.draw(gfx);
         screens.draw(gfx, false, lampDim,totalTime);
         plants.draw(gfx, false, cam.position());
         drawCab(false);
@@ -5747,6 +5763,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     castSurface.release(); terracottaSurface.release();
     screens.release();
     cityRender.release();
+    houses.releaseGpu();
     streetProps.release();
     grass.release();
     terrain.releaseGpu();

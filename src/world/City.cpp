@@ -63,6 +63,7 @@ void City::addBox(const Vec3& center, const Vec3& half, const Vec3& tint, Surfac
     b.tint = tint;
     b.surface = s;
     b.yaw = yaw;
+    b.building = m_building;
     m_boxes.push_back(b);
 }
 
@@ -112,6 +113,7 @@ void City::addLampPost(const Vec3& at, const Vec3& color) {
 void City::addBrownstone(float x, float z, float hx, float hy, float hz,
                          int variant, Face face, bool detail) {
     const Vec3 brick = kBrick[(variant % kBrickN + kBrickN) % kBrickN];
+    m_building = (int)m_facades.size();
     addBox(Vec3(x, hy, z), Vec3(hx, hy, hz), brick, Surface::Stone);
 
     addBox(Vec3(x, hy * 2.0f + 0.22f, z),
@@ -233,6 +235,7 @@ void City::addNyuBlock(float x, float z) {
     // East side of the square: a limestone academic mass with a portico
     // facing the lawn, a window grid, and a roof tank - the silhouette
     // that is not another brownstone.
+    m_building = (int)m_facades.size();
     addBox(Vec3(x, 10.4f, z), Vec3(8.6f, 10.4f, 8.2f), kLimestone, Surface::Stone);
     addBox(Vec3(x, 21.15f, z), Vec3(8.95f, 0.40f, 8.55f), kStone, Surface::Stone);
     addBox(Vec3(x, 21.85f, z), Vec3(8.40f, 0.32f, 8.00f), kStoneDark, Surface::Stone);
@@ -275,6 +278,9 @@ void City::addChurch(float x, float z) {
     // South rim, facing the park: a brick nave and a tower. Compressed
     // Judson - the thing you see when you turn around from the arch.
     const Vec3 brick(0.42f, 0.24f, 0.20f);
+    m_building = (int)m_facades.size();
+    m_facades.push_back({Vec3(x + 3.2f, 7.4f, z), Vec3(7.2f, 7.4f, 6.4f),
+                         Vec3(0,0,-1), 0, true, CityFacade::Church});
     addBox(Vec3(x + 3.2f, 7.4f, z), Vec3(7.2f, 7.4f, 6.4f), brick, Surface::Stone);
     addBox(Vec3(x + 3.2f, 15.2f, z), Vec3(7.5f, 0.38f, 6.7f), kStoneDark, Surface::Stone);
     for (float y = 3.6f; y < 13.5f; y += 3.4f)
@@ -616,6 +622,7 @@ void City::buildGreenwichVillage() {
     addParkFurniture();
     addParkFence();
     addStreetWalls();
+    m_building = -1;
     addStreetFurniture();
     addParkLamps();
     addParkPlants();

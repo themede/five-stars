@@ -68,3 +68,8 @@ grass.hlsl    VSScatterShadow   vs
 road.hlsl     VSRoad            vs
 road.hlsl     PSRoad            ps
 road.hlsl     PSRoadPre         ps
+facade.hlsl   VSMain            vs
+facade.hlsl   PSMain            ps
+facade.hlsl   VSPrepass         vs
+facade.hlsl   PSPrepass         ps
+facade.hlsl   VSShadow          vs

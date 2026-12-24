@@ -6,6 +6,7 @@
 //  so the whole set costs about what decoding the PNGs does.
 // =============================================================================
 #include "RoadsVisual.h"
+#include "../render/BlockCompress.h"
 #include "../render/Png.h"
 #include <algorithm>
 #include <atomic>
@@ -274,23 +275,8 @@ bool RoadsVisual::loadTiles(Renderer& r, const std::string& root, std::string& e
     struct Src { PngImage col, nrm, rgh, ao, met, dsp; std::string err; };
     std::vector<Src> src((size_t)kLayerCount);
     static const char* const kMap[6] = { "_Color.png", "_NormalDX.png", "_Roughness.png", "_AmbientOcclusion.png", "_Metallic.png", "_Displacement.png" };
-    parallel(kLayerCount * 6, [&](int j) {
-        Src& s = src[(size_t)(j / 6)];
-        PngImage* dst[6] = { &s.col, &s.nrm, &s.rgh, &s.ao, &s.met, &s.dsp };
-        const std::string name = kLayers[j / 6].name;
-        std::string e;
-        loadPng(root + "\\" + name + "\\" + name + kMap[j % 6], *dst[j % 6], e);
-    });
-    for (int i = 0; i < kLayerCount; ++i) {
-        const Src& s = src[(size_t)i];
-        for (const PngImage* im : { &s.col, &s.nrm, &s.rgh, &s.ao, &s.met, &s.dsp })
-            if (im->width != kTileSize || im->height != kTileSize) {
-                error = "roads: " + root + "\\" + kLayers[i].name + " is incomplete (run tools/city_roads)";
-                return false;
-            }
-    }
-    const double t1 = nowMs();
-    m_stats.decodeMs = (float)(t1 - t0);
+    std::vector<std::string> path;
+    for (int j = 0; j < kLayerCount * 6; ++j) path.push_back(root + "\\" + kLayers[j / 6].name + "\\" + kLayers[j / 6].name + kMap[j % 6]);
 
     const Bc fmt[4] = { Bc::Color, Bc::TwoChannel, Bc::TwoChannel, Bc::OneChannel };
     Packed pk[4];
@@ -301,29 +287,63 @@ bool RoadsVisual::loadTiles(Renderer& r, const std::string& root, std::string& e
         pk[k].mips = mips;
         pk[k].data.resize((size_t)kLayerCount * mips);
     }
-    parallel(kLayerCount * 4, [&](int j) {
-        const int layer = j / 4, k = j % 4;
-        const Src& s = src[(size_t)layer];
-        Image im;
-        im.w = im.h = kTileSize;
-        im.px.resize((size_t)kTileSize * kTileSize * 4);
-        for (size_t i = 0; i < (size_t)kTileSize * kTileSize; ++i) {
-            uint8_t* d = &im.px[i * 4];
-            const size_t o = i * 4;
-            switch (k) {
-            case 0: d[0] = s.col.rgba[o]; d[1] = s.col.rgba[o + 1]; d[2] = s.col.rgba[o + 2]; d[3] = s.dsp.rgba[o]; break;
-            case 1: d[0] = s.nrm.rgba[o]; d[1] = s.nrm.rgba[o + 1]; d[2] = d[3] = 0; break;
-            case 2: d[0] = s.rgh.rgba[o]; d[1] = s.ao.rgba[o]; d[2] = d[3] = 0; break;
-            default: d[0] = s.met.rgba[o]; d[1] = d[2] = d[3] = 0; break;
+    // An image to a layer and map, as bc::readCache keeps them.
+    const std::string cache = root + "\\roads.cache";
+    const uint64_t key = bc::stampFiles(path);
+    std::vector<bc::Encoded> kept;
+    bool hit = bc::readCache(cache, key, kept) && kept.size() == (size_t)kLayerCount * 4;
+    for (const bc::Encoded& i : kept) hit = hit && i.w == kTileSize && i.h == kTileSize && i.mips.size() == (size_t)mips;
+    if (hit) {
+        for (size_t j = 0; j < kept.size(); ++j)
+            for (int m = 0; m < mips; ++m) pk[j % 4].data[(j / 4) * mips + m] = std::move(kept[j].mips[(size_t)m]);
+        m_stats.decodeMs = (float)(nowMs() - t0);
+    } else {
+        parallel(kLayerCount * 6, [&](int j) {
+            Src& s = src[(size_t)(j / 6)];
+            PngImage* dst[6] = { &s.col, &s.nrm, &s.rgh, &s.ao, &s.met, &s.dsp };
+            std::string e;
+            loadPng(path[(size_t)j], *dst[j % 6], e);
+        });
+        for (int i = 0; i < kLayerCount; ++i) {
+            const Src& s = src[(size_t)i];
+            for (const PngImage* im : { &s.col, &s.nrm, &s.rgh, &s.ao, &s.met, &s.dsp })
+                if (im->width != kTileSize || im->height != kTileSize) {
+                    error = "roads: " + root + "\\" + kLayers[i].name + " is incomplete (run tools/city_roads)";
+                    return false;
+                }
+        }
+        const double t1 = nowMs();
+        m_stats.decodeMs = (float)(t1 - t0);
+
+        parallel(kLayerCount * 4, [&](int j) {
+            const int layer = j / 4, k = j % 4;
+            const Src& s = src[(size_t)layer];
+            Image im;
+            im.w = im.h = kTileSize;
+            im.px.resize((size_t)kTileSize * kTileSize * 4);
+            for (size_t i = 0; i < (size_t)kTileSize * kTileSize; ++i) {
+                uint8_t* d = &im.px[i * 4];
+                const size_t o = i * 4;
+                switch (k) {
+                case 0: d[0] = s.col.rgba[o]; d[1] = s.col.rgba[o + 1]; d[2] = s.col.rgba[o + 2]; d[3] = s.dsp.rgba[o]; break;
+                case 1: d[0] = s.nrm.rgba[o]; d[1] = s.nrm.rgba[o + 1]; d[2] = d[3] = 0; break;
+                case 2: d[0] = s.rgh.rgba[o]; d[1] = s.ao.rgba[o]; d[2] = d[3] = 0; break;
+                default: d[0] = s.met.rgba[o]; d[1] = d[2] = d[3] = 0; break;
+                }
             }
-        }
-        const std::vector<Image> chain = mipChain(std::move(im), k == 0);
-        for (int m = 0; m < mips; ++m) {
-            const size_t at = (size_t)layer * mips + m;
-            pk[k].data[at] = compress(chain[(size_t)m], fmt[k]);
-        }
-    });
-    m_stats.encodeMs = (float)(nowMs() - t1);
+            const std::vector<Image> chain = mipChain(std::move(im), k == 0);
+            for (int m = 0; m < mips; ++m) {
+                const size_t at = (size_t)layer * mips + m;
+                pk[k].data[at] = compress(chain[(size_t)m], fmt[k]);
+            }
+        });
+        m_stats.encodeMs = (float)(nowMs() - t1);
+
+        kept.assign((size_t)kLayerCount * 4, bc::Encoded{ kTileSize, kTileSize, {} });
+        for (size_t j = 0; j < kept.size(); ++j)
+            for (int m = 0; m < mips; ++m) kept[j].mips.push_back(pk[j % 4].data[(j / 4) * mips + m]);
+        bc::writeCache(cache, key, kept);
+    }
 
     const VkFormat vk[4] = { VK_FORMAT_BC3_SRGB_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK, VK_FORMAT_BC4_UNORM_BLOCK };
     for (int k = 0; k < 4; ++k) {

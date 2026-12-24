@@ -3,25 +3,22 @@
 //  the mesh file and the painted atlas, and one instanced draw per model, level
 //  and pass.
 //
-//  The atlas is block compressed on the way in. Two 4096 sets uncompressed are
-//  half a gigabyte of video memory for pavement furniture; as BC7 and BC5 they
-//  are an eighth of that and cheaper to sample. The encoder is the smallest one
-//  that keeps the quality: BC7 mode 6 (one line through the block, sixteen
-//  steps, seven bit ends with a parity bit) and plain BC5 for the normals. It
-//  runs on every core and is faster than the PNG decoder feeding it.
+//  The atlas is block compressed on the way in (render/BlockCompress.h): two
+//  4096 sets uncompressed are half a gigabyte of video memory for pavement
+//  furniture, and an eighth of that as BC7 and BC5.
 // =============================================================================
 #include "StreetProps.h"
 #include "../render/Renderer.h"
+#include "../render/BlockCompress.h"
 #include "../render/Png.h"
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <thread>
 
 namespace pm {
+using namespace bc;
 namespace {
 
 template <class T> void safeRelease(T*& p) { if (p) { p->release(); p = nullptr; } }
@@ -50,186 +47,6 @@ struct GpuInstance {
     float tint[4];                       // rgb, w = emissive strength
     float misc[4];                       // x seed
 };
-
-template <class F> void parallel(int n, F f) {
-    const int threads = std::max(1, std::min(n, (int)std::thread::hardware_concurrency()));
-    if (threads <= 1) { for (int i = 0; i < n; ++i) f(i); return; }
-    std::atomic<int> next(0);
-    std::vector<std::thread> t;
-    for (int k = 0; k < threads; ++k)
-        t.emplace_back([&] { for (;;) { const int i = next++; if (i >= n) break; f(i); } });
-    for (std::thread& x : t) x.join();
-}
-
-// ------------------------------------------------------- block compression ---
-struct Bits {
-    uint64_t lo = 0, hi = 0; int n = 0;
-    void put(uint32_t v, int c) {
-        for (int i = 0; i < c; ++i, ++n) {
-            const uint64_t b = (v >> i) & 1u;
-            if (n < 64) lo |= b << n; else hi |= b << (n - 64);
-        }
-    }
-};
-
-void bc7Block(const uint8_t px[16][4], uint8_t out[16]) {
-    float mean[4] = {};
-    for (int i = 0; i < 16; ++i) for (int c = 0; c < 4; ++c) mean[c] += px[i][c];
-    for (float& v : mean) v *= 1.0f / 16.0f;
-    float cov[4][4] = {};
-    for (int i = 0; i < 16; ++i) {
-        float d[4];
-        for (int c = 0; c < 4; ++c) d[c] = px[i][c] - mean[c];
-        for (int a = 0; a < 4; ++a) for (int b = a; b < 4; ++b) cov[a][b] += d[a] * d[b];
-    }
-    for (int a = 0; a < 4; ++a) for (int b = 0; b < a; ++b) cov[a][b] = cov[b][a];
-    float ax[4] = { 1.0f, 1.0f, 1.0f, 0.5f };
-    for (int it = 0; it < 6; ++it) {
-        float v[4] = {}, l = 0.0f;
-        for (int a = 0; a < 4; ++a) { for (int b = 0; b < 4; ++b) v[a] += cov[a][b] * ax[b]; l = std::max(l, std::fabs(v[a])); }
-        if (l < 1e-6f) break;
-        for (int a = 0; a < 4; ++a) ax[a] = v[a] / l;
-    }
-    float len2 = 0.0f;
-    for (float v : ax) len2 += v * v;
-    float lo = 1e9f, hi = -1e9f;
-    for (int i = 0; i < 16; ++i) {
-        float t = 0.0f;
-        for (int c = 0; c < 4; ++c) t += (px[i][c] - mean[c]) * ax[c];
-        t /= std::max(len2, 1e-6f);
-        lo = std::min(lo, t); hi = std::max(hi, t);
-    }
-    // Ends on a grid of seven bits plus one parity bit for the four channels.
-    int e[2][4]; int pb[2];
-    for (int k = 0; k < 2; ++k) {
-        float v[4];
-        for (int c = 0; c < 4; ++c) v[c] = clampf(mean[c] + ax[c] * (k ? hi : lo), 0.0f, 255.0f);
-        float bestErr = 1e9f; int best = 0;
-        for (int p = 0; p < 2; ++p) {
-            float err = 0.0f;
-            for (int c = 0; c < 4; ++c) { const float q = clampf(std::floor((v[c] - p) * 0.5f + 0.5f), 0.0f, 127.0f) * 2.0f + p; err += (q - v[c]) * (q - v[c]); }
-            if (err < bestErr) { bestErr = err; best = p; }
-        }
-        pb[k] = best;
-        for (int c = 0; c < 4; ++c) e[k][c] = (int)clampf(std::floor((v[c] - best) * 0.5f + 0.5f), 0.0f, 127.0f);
-    }
-    float a[4], d[4], dd = 0.0f;
-    for (int c = 0; c < 4; ++c) { a[c] = (float)(e[0][c] * 2 + pb[0]); d[c] = (float)(e[1][c] * 2 + pb[1]) - a[c]; dd += d[c] * d[c]; }
-    static const int w[16] = { 0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64 };
-    int idx[16];
-    for (int i = 0; i < 16; ++i) {
-        float t = 0.0f;
-        if (dd > 1e-6f) { for (int c = 0; c < 4; ++c) t += (px[i][c] - a[c]) * d[c]; t = clampf(t / dd, 0.0f, 1.0f); }
-        int k = (int)(t * 15.0f + 0.5f);
-        const float target = t * 64.0f;
-        if (k > 0  && std::fabs(w[k - 1] - target) < std::fabs(w[k] - target)) --k;
-        if (k < 15 && std::fabs(w[k + 1] - target) < std::fabs(w[k] - target)) ++k;
-        idx[i] = k;
-    }
-    if (idx[0] & 8) {                    // the first index is stored one bit short
-        for (int& k : idx) k = 15 - k;
-        for (int c = 0; c < 4; ++c) std::swap(e[0][c], e[1][c]);
-        std::swap(pb[0], pb[1]);
-    }
-    Bits b;
-    b.put(1u << 6, 7);
-    for (int c = 0; c < 4; ++c) { b.put((uint32_t)e[0][c], 7); b.put((uint32_t)e[1][c], 7); }
-    b.put((uint32_t)pb[0], 1); b.put((uint32_t)pb[1], 1);
-    b.put((uint32_t)idx[0], 3);
-    for (int i = 1; i < 16; ++i) b.put((uint32_t)idx[i], 4);
-    std::memcpy(out, &b.lo, 8); std::memcpy(out + 8, &b.hi, 8);
-}
-
-void bc4Block(const uint8_t v[16], uint8_t out[8]) {
-    int lo = 255, hi = 0;
-    for (int i = 0; i < 16; ++i) { lo = std::min(lo, (int)v[i]); hi = std::max(hi, (int)v[i]); }
-    out[0] = (uint8_t)hi; out[1] = (uint8_t)lo;      // hi > lo: the eight step palette
-    uint64_t bits = 0;
-    const int range = hi - lo;
-    for (int i = 0; i < 16; ++i) {
-        int k = 0;
-        if (range > 0) {
-            const int s = (int)((float)(hi - v[i]) / (float)range * 7.0f + 0.5f);   // 0 = hi, 7 = lo
-            k = s == 0 ? 0 : (s == 7 ? 1 : s + 1);
-        }
-        bits |= (uint64_t)k << (i * 3);
-    }
-    for (int i = 0; i < 6; ++i) out[2 + i] = (uint8_t)(bits >> (i * 8));
-}
-
-struct Level { int w = 0, h = 0; std::vector<uint8_t> rgba; };
-
-struct SrgbTables {
-    float toLin[256]; uint8_t toSrgb[4096];
-    SrgbTables() {
-        for (int i = 0; i < 256; ++i) { const float v = i / 255.0f; toLin[i] = v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); }
-        for (int i = 0; i < 4096; ++i) { const float v = (i + 0.5f) / 4096.0f; const float s = v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f; toSrgb[i] = (uint8_t)clampf(s * 255.0f + 0.5f, 0.0f, 255.0f); }
-    }
-};
-
-enum class MapKind { Colour, Normal, Orm, Detail };
-
-Level half(const Level& s, MapKind kind) {
-    static const SrgbTables T;
-    Level d; d.w = std::max(1, s.w / 2); d.h = std::max(1, s.h / 2);
-    d.rgba.resize((size_t)d.w * d.h * 4);
-    parallel((d.h + 63) / 64, [&](int band) {
-        for (int y = band * 64; y < std::min(d.h, band * 64 + 64); ++y) for (int x = 0; x < d.w; ++x) {
-            const uint8_t* p[4]; int n = 0;
-            for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i)
-                p[n++] = &s.rgba[((size_t)std::min(s.h - 1, y * 2 + j) * s.w + std::min(s.w - 1, x * 2 + i)) * 4];
-            uint8_t* q = &d.rgba[((size_t)y * d.w + x) * 4];
-            if (kind == MapKind::Colour) {
-                for (int c = 0; c < 3; ++c) {
-                    const float v = (T.toLin[p[0][c]] + T.toLin[p[1][c]] + T.toLin[p[2][c]] + T.toLin[p[3][c]]) * 0.25f;
-                    q[c] = T.toSrgb[std::min(4095, (int)(v * 4096.0f))];
-                }
-                q[3] = (uint8_t)((p[0][3] + p[1][3] + p[2][3] + p[3][3] + 2) / 4);
-            } else {
-                for (int c = 0; c < 4; ++c) q[c] = (uint8_t)((p[0][c] + p[1][c] + p[2][c] + p[3][c] + 2) / 4);
-            }
-        }
-    });
-    return d;
-}
-
-// Every mip of one image, compressed.
-std::vector<std::vector<uint8_t>> compress(Level base, MapKind kind, int minSize) {
-    std::vector<std::vector<uint8_t>> out;
-    for (;;) {
-        const int bw = std::max(1, (base.w + 3) / 4), bh = std::max(1, (base.h + 3) / 4);
-        std::vector<uint8_t> enc((size_t)bw * bh * 16);
-        parallel((bh + 15) / 16, [&](int band) {
-            for (int by = band * 16; by < std::min(bh, band * 16 + 16); ++by) for (int bx = 0; bx < bw; ++bx) {
-                uint8_t px[16][4];
-                for (int j = 0; j < 4; ++j) for (int i = 0; i < 4; ++i)
-                    std::memcpy(px[j * 4 + i], &base.rgba[((size_t)std::min(base.h - 1, by * 4 + j) * base.w + std::min(base.w - 1, bx * 4 + i)) * 4], 4);
-                uint8_t* q = &enc[((size_t)by * bw + bx) * 16];
-                if (kind == MapKind::Normal) {
-                    uint8_t r[16], g[16];
-                    for (int i = 0; i < 16; ++i) { r[i] = px[i][0]; g[i] = px[i][1]; }
-                    bc4Block(r, q); bc4Block(g, q + 8);
-                } else bc7Block(px, q);
-            }
-        });
-        out.push_back(std::move(enc));
-        if (base.w <= minSize || base.h <= minSize) break;
-        base = half(base, kind);
-    }
-    return out;
-}
-
-gpu::Texture* upload(gpu::Device* dev, int w, int h, VkFormat fmt,
-                     const std::vector<std::vector<std::vector<uint8_t>>>& slices, size_t& bytes) {
-    gpu::TextureDesc td;
-    td.width = (uint32_t)w; td.height = (uint32_t)h;
-    td.mips = (uint32_t)slices[0].size();
-    td.layers = (uint32_t)slices.size();
-    td.format = fmt;
-    std::vector<const void*> p;
-    for (const auto& s : slices) for (const auto& m : s) { p.push_back(m.data()); bytes += m.size(); }
-    return dev->createTextureMips(td, p.data());
-}
 
 const gpu::VertexElement kLayout[] = {
     { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT, 0 },
@@ -299,38 +116,50 @@ bool PropLibrary::load(Renderer& gfx, const std::string& dir, const std::string&
 
     // Five maps and the detail strip, decoded side by side.
     const char* suffix[5] = { "_Color.png", "_NormalDX.png", "_Roughness.png", "_AmbientOcclusion.png", "_Metallic.png" };
-    PngImage img[6];
-    std::string err[6];
-    parallel(6, [&](int i) {
-        const std::string p = i < 5 ? dir + "\\" + name + suffix[i] : detail;
-        loadPng(p, img[i], err[i]);
-    });
-    for (int i = 0; i < 6; ++i)
-        if (img[i].empty()) { error = err[i].empty() ? "props: a map is missing" : err[i]; release(); return false; }
-    const int W = img[0].width, H = img[0].height;
-    for (int i = 1; i < 5; ++i)
-        if (img[i].width != W || img[i].height != H) { error = "props: maps of different sizes in " + dir; release(); return false; }
+    std::vector<std::string> source;
+    for (const char* x : suffix) source.push_back(dir + "\\" + name + x);
+    source.push_back(detail);
+    const uint64_t key = stampFiles(source);
+    std::vector<Encoded> image;                      // colour, normal, packed, then the tiles
+    if (!readCache(dir + "\\" + name + ".cache", key, image) || image.size() < 4) {
+        PngImage img[6];
+        std::string err[6];
+        parallel(6, [&](int i) { loadPng(source[(size_t)i], img[i], err[i]); });
+        for (int i = 0; i < 6; ++i)
+            if (img[i].empty()) { error = err[i].empty() ? "props: a map is missing" : err[i]; release(); return false; }
+        const int W = img[0].width, H = img[0].height;
+        for (int i = 1; i < 5; ++i)
+            if (img[i].width != W || img[i].height != H) { error = "props: maps of different sizes in " + dir; release(); return false; }
 
-    Level colour{ W, H, std::move(img[0].rgba) }, normal{ W, H, std::move(img[1].rgba) }, orm;
-    orm.w = W; orm.h = H; orm.rgba.resize((size_t)W * H * 4);
-    for (size_t i = 0; i < (size_t)W * H; ++i) {
-        orm.rgba[i * 4 + 0] = img[3].rgba[i * 4];
-        orm.rgba[i * 4 + 1] = img[2].rgba[i * 4];
-        orm.rgba[i * 4 + 2] = img[4].rgba[i * 4];
-        orm.rgba[i * 4 + 3] = 255;
-    }
-    m_albedo = upload(dev, W, H, VK_FORMAT_BC7_SRGB_BLOCK, { compress(std::move(colour), MapKind::Colour, 32) }, m_gpuBytes);
-    m_normal = upload(dev, W, H, VK_FORMAT_BC5_UNORM_BLOCK, { compress(std::move(normal), MapKind::Normal, 32) }, m_gpuBytes);
-    m_orm    = upload(dev, W, H, VK_FORMAT_BC7_UNORM_BLOCK, { compress(std::move(orm), MapKind::Orm, 32) }, m_gpuBytes);
-    {
+        Level colour{ W, H, std::move(img[0].rgba) }, normal{ W, H, std::move(img[1].rgba) }, orm;
+        orm.w = W; orm.h = H; orm.rgba.resize((size_t)W * H * 4);
+        for (size_t i = 0; i < (size_t)W * H; ++i) {
+            orm.rgba[i * 4 + 0] = img[3].rgba[i * 4];
+            orm.rgba[i * 4 + 1] = img[2].rgba[i * 4];
+            orm.rgba[i * 4 + 2] = img[4].rgba[i * 4];
+            orm.rgba[i * 4 + 3] = 255;
+        }
+        image.clear();
+        image.push_back(Encoded{ W, H, compress(std::move(colour), MapKind::Colour, 32) });
+        image.push_back(Encoded{ W, H, compress(std::move(normal), MapKind::Normal, 32) });
+        image.push_back(Encoded{ W, H, compress(std::move(orm), MapKind::Orm, 32) });
         const int dw = img[5].width, n = img[5].height / std::max(1, dw);
-        std::vector<std::vector<std::vector<uint8_t>>> slices;
         for (int s = 0; s < n; ++s) {
             Level l{ dw, dw, std::vector<uint8_t>(img[5].rgba.begin() + (size_t)s * dw * dw * 4, img[5].rgba.begin() + (size_t)(s + 1) * dw * dw * 4) };
-            slices.push_back(compress(std::move(l), MapKind::Detail, 4));
+            image.push_back(Encoded{ dw, dw, compress(std::move(l), MapKind::Detail, 4) });
         }
-        if (!slices.empty()) m_detail = upload(dev, dw, dw, VK_FORMAT_BC7_UNORM_BLOCK, slices, m_gpuBytes);
+        writeCache(dir + "\\" + name + ".cache", key, image);
     }
+    auto send = [&](size_t first, size_t end, VkFormat fmt) -> gpu::Texture* {
+        if (first >= end) return nullptr;
+        std::vector<Mips> slices;
+        for (size_t i = first; i < end; ++i) slices.push_back(std::move(image[i].mips));
+        return upload(dev, image[first].w, image[first].h, fmt, slices, m_gpuBytes);
+    };
+    m_albedo = send(0, 1, VK_FORMAT_BC7_SRGB_BLOCK);
+    m_normal = send(1, 2, VK_FORMAT_BC5_UNORM_BLOCK);
+    m_orm    = send(2, 3, VK_FORMAT_BC7_UNORM_BLOCK);
+    m_detail = send(3, image.size(), VK_FORMAT_BC7_UNORM_BLOCK);
     if (!m_albedo || !m_normal || !m_orm || !m_detail) { error = "props: texture upload failed"; release(); return false; }
     m_loadMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return true;
