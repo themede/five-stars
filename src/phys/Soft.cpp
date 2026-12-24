@@ -471,6 +471,8 @@ void SoftBody::solveBeams(float h) {
     // different for every order of the beams, and across a thin sheet nothing
     // resists it: such a hood lay on the road and shook at 3 m/s for ever.
     // Theirs comes after the pass, when a thing at rest has not travelled.
+    // Only there: while metal gives way the lattice's strengths, measured with
+    // the damping in the pass, are what a crash is tuned to.
     float dampLoss = 0.0f;
     const size_t nb = m_hot.size();
     HotBeam* hot = m_hot.data();
