@@ -130,7 +130,8 @@ Pictures of one material go to `build\forge\look\textures\<name>\`:
 
 | File | What |
 | --- | --- |
-| `sheet.png` | the tile, 2x2 with the seams in the middle, 4x4, two crops at true pixel size (one on the seams), the four maps |
+| `sheet.png` | the tile, 2x2 with the seams in the middle, 4x4, two crops at true pixel size (one on the seams), the four maps, what the checks found |
+| `numbers.txt` | the check lines |
 | `crop.png` | 1024x1024 texels, one picture pixel per texel |
 | `repeat.png` | 4x4 repeat, 1536 px: look here for anything the eye catches again and again |
 | `diff.png` | was / now / difference x4: tile, 4x4, crop, normal, roughness |
@@ -166,6 +167,42 @@ than the first or brighter than the last. Tiles under 0.2 m (cloth, skin, hair)
 get the same stage at a quarter of its size; the line under the sheet gives the
 distances. Colours are the map's own; tinting by the game is not applied. Look
 at `far.png` for repeats, at the ball for shine, at the night shots for relief.
+
+### Checks
+
+Every run over named materials judges them, prints what is not ok and puts all
+the lines on `sheet.png` and into `numbers.txt`. For numbers alone:
+
+```
+forge textures --check                a table of all materials, then every warn and FAIL
+forge textures brick,oak --check      those two; exit code 2 when something fails
+forge textures --check --maps game    the maps the game has now, nothing is baked
+```
+
+`--maps game|pin|prev` also works without `--check`: look at files, not at a bake.
+
+| Line | Looks for | warn / FAIL |
+| --- | --- | --- |
+| `seam` | a line across the wrap, against the liveliest lines inside; a joint on the edge is fine when others inside are like it | 1.2 / 1.6 |
+| `repeat` | what the eye finds again in every repeat: blotches wider than an eighth of the tile, and lone spots with no double elsewhere in it | 1.15 / 1.85 |
+| `albedo` | linear reflectance under 0.02 (coal) or over 0.85 (snow) | 5 % / 40 % dark, 1 % / 20 % bright |
+| `rough` | mirror-like texels that flicker, one number instead of a map | 1 % / all of them |
+| `maps` | texels stuck at 0 or 255, a map with nothing in it | 0.5 % / 5 % |
+| `relief` | slopes too faint or too steep; slopes no surface can have (green flipped); bumps where the occlusion has hollows (inside out) | 65° / 80°, 20 % / 35 % |
+| `detail` | texels too coarse for two metres, or a size that holds nothing | warn only |
+| `mips` | what is left 15 m away: one flat colour, or a rough wall that turns shiny | warn only |
+| `drift` | mean colour against the game's version, in steps the eye sees | 3 / 8 |
+| `time` | seconds of a bake, other work on the machine taken out | 2 / 3 s |
+
+The last row of `sheet.png` shows where the numbers come from: the 4x4 repeat
+with frames around the lone spots (red strong, yellow weak), the blotches alone,
+and the height behind the normal map. To bring `repeat` down, take the framed
+thing out, make several of its kind, or remove tone areas wider than an eighth
+of the tile. `window`, `storefront`, `door` and `manhole` are one picture on one
+object, so `seam` and `repeat` do not apply; a new one of that kind goes into
+`isPanel` in `forge/cli/tex_check.h`. Thresholds and reasons stand in
+`forge/core/tilecheck.cpp`, each with a bad and a good texture in
+`forge/tests/tilecheck.cpp`. A warn is a question for your eyes, not an order.
 
 ### Seeds
 

@@ -38,7 +38,7 @@ Plane halved(const Plane& p) {
     });
     return o;
 }
-Plane inLab(Plane p) { for (Vec3& c : p.v) c = lab(c); return p; }
+Plane inLab(Plane p) { forge::parallelFor(p.n, [&](int y) { for (int x = 0; x < p.n; ++x) p.at(x, y) = lab(p.at(x, y)); }); return p; }
 Vec3 meanOf(const Plane& p) { Vec3 s(0,0,0); for (const Vec3& c : p.v) s = s + c; return s * (1.f / p.v.size()); }
 float spread(const Plane& p) {      // rms distance from the mean
     const Vec3 m = meanOf(p);
@@ -47,8 +47,10 @@ float spread(const Plane& p) {      // rms distance from the mean
     return (float)std::sqrt(s / p.v.size());
 }
 float bandBetween(const Plane& fine, const Plane& coarse) {    // rms of what halving takes away
+    std::vector<double> row(fine.n);
+    forge::parallelFor(fine.n, [&](int y) { double r = 0; for (int x = 0; x < fine.n; ++x) { const Vec3 d = fine.at(x, y) - coarse.at(x / 2, y / 2); r += dot(d, d); } row[y] = r; });
     double s = 0;
-    for (int y = 0; y < fine.n; ++y) for (int x = 0; x < fine.n; ++x) { const Vec3 d = fine.at(x, y) - coarse.at(x / 2, y / 2); s += dot(d, d); }
+    for (double r : row) s += r;
     return (float)std::sqrt(s / fine.v.size());
 }
 float quantile(std::vector<float>& v, double f) {
@@ -343,11 +345,11 @@ void checkRelief(Report& r, const TileMaps& m, const Plane& full, const TileChec
 // ---------------------------------------------------------- detail, mips ---
 // A pixel of a 1080p screen covers distance x 1.07 mm (60 degrees high).
 const float kPixel = .00107f;
-void checkDetail(Report& r, const TileMaps& m, const Plane& colour, const Plane& slope, const TileCheckInfo& info) {
+void checkDetail(Report& r, const TileMaps& m, const Plane& labFull, const Plane& slope, const TileCheckInfo& info) {
     const int n = m.color.w;
     const float texel = info.metres / n, sharp = texel / kPixel;
     // What the finest octave holds: colour in Lab, relief in degrees.
-    const Plane labFull = inLab(colour), labHalf = halved(labFull), slopeHalf = halved(slope);
+    const Plane labHalf = halved(labFull), slopeHalf = halved(slope);
     const float c = bandBetween(labFull, labHalf), s = std::atan(bandBetween(slope, slopeHalf)) / DEG2RAD;
     const bool empty = c < .35f && s < .35f;
     // Things of the street are looked at from about two metres.
@@ -355,11 +357,11 @@ void checkDetail(Report& r, const TileMaps& m, const Plane& colour, const Plane&
     r.add("detail", empty || soft ? kWarn : kOk, "texel %.2g mm, sharp from %.2g m on; finest octave holds %.1f colour, %.1f degrees%s", texel * 1000, sharp, c, s,
           empty ? "; half the size would look the same" : soft ? "; blurred at arm's length, raise the size" : "");
 }
-void checkMips(Report& r, const TileMaps& m, const Plane& colour, const Plane& slope, const TileCheckInfo& info) {
+void checkMips(Report& r, const TileMaps& m, const Plane& colour, const Plane& labFull, const Plane& slope, const TileCheckInfo& info) {
     const bool small = info.metres < .2f;
     const float dist = small ? 3.f : 15.f, pixel = dist * kPixel;
     Plane c = colour, s = slope;
-    const float near = spread(inLab(c));
+    const float near = spread(labFull);
     double before = 0, after = 0;
     for (const Vec3& q : s.v) before += dot(q, q);
     before /= s.v.size();
@@ -431,15 +433,15 @@ void checkTile(Report& r, const TileMaps& m, const TileCheckInfo& info, TileFind
     while (lit.n > 128) lit = halved(lit);
     std::vector<Plane> pyramid;
     for (; lit.n >= 8; lit = halved(lit)) pyramid.push_back(inLab(lit));
-    const Plane colour = colourPlane(m.color), slope = slopes(m.normal);
+    const Plane colour = colourPlane(m.color), labFull = inLab(colour), slope = slopes(m.normal);
     checkSeam(r, m, info, f);
     checkRepeat(r, pyramid, info, f);
     checkAlbedo(r, colour);
     checkRough(r, m, info);
     checkMaps(r, m);
     checkRelief(r, m, slope, info, f);
-    checkDetail(r, m, colour, slope, info);
-    checkMips(r, m, colour, slope, info);
+    checkDetail(r, m, labFull, slope, info);
+    checkMips(r, m, colour, labFull, slope, info);
     checkDrift(r, m, info.game);
     checkTime(r, info);
 }
