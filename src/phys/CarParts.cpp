@@ -20,6 +20,12 @@ const float kBentDrag = 1.0f;         // ... of a bracket that is no hinge
 const float kRailDrag = 0.3f;         // m/s^2 the rollers of a sliding door slow it by
 const float kRailBent = 0.03f;        // m out of line and it does not slide any more
 const float kAjar = 0.03f;            // rad a door's seal pushes it open by when the latch lets go
+// A frame bent in on a door holds it by its edges: past the gap there is round
+// it, each place it is squeezed at rubs with this, up to what folds its flange.
+const float kGap = 0.003f;            // m
+const float kWedge = 0.4f, kFlange = 5.0e3f;   // N
+const float kGive = 0.015f;           // m the edge of a panel folds by to get past what it catches on
+const float kRammed = 0.1f;           // rad past its flange: driven into the opening it stays there
 const float kStopBounce = 0.4f;       // of the speed a panel comes back from its stop with
 // A panel that swings into its stop faster than this at its far edge could
 // tear something: the lattice takes that blow (it is woken for it).
@@ -136,6 +142,38 @@ float CarParts::opening(int part) const {
     Vec3 p, u;
     if (m_items[(size_t)i].slides) return slid(m_items[(size_t)i], at, u);
     return hingeLine(m_items[(size_t)i], at, p, u) ? -toShut(m_items[(size_t)i], at, p, u) : 0.0f;
+}
+
+// N m about its hinges that being squeezed by its frame resists with, either
+// way. `shut`: it has not been let go, so what would oppose its opening is
+// still there and is not to be counted.
+float CarParts::wedged(const Item& it, const std::vector<Vec3>& at, const Vec3& p, const Vec3& u, bool shut) const {
+    const float open = std::fabs(m_car->def.parts[(size_t)it.part].joint.open);
+    float T = 0.0f;
+    for (int e : it.stops) {
+        const Beam& bm = m_car->body.beams[(size_t)e];
+        if (bm.broken || bm.kind != BeamKind::Support) continue;
+        const float in = bm.rest - length(at[bm.a] - at[bm.b]) - kGap;
+        if (in <= 0.0f || (shut && opposes(it, bm, p, u, open))) continue;
+        const int n = m_nodeItem[bm.a] >= 0 && carries((int)(&it - m_items.data()), m_nodeItem[bm.a]) ? bm.a : bm.b;
+        T += kWedge * std::min(in / std::max(bm.compliance, 1.0e-9f), kFlange) * length(cross(u, at[(size_t)n] - p));
+    }
+    return T;
+}
+
+float CarParts::openingForce(int part) const {
+    const int i = itemAt(part);
+    if (i < 0) return 0.0f;
+    const Item& it = m_items[(size_t)i];
+    if (it.state == PartState::Off || it.latch.empty() || it.slides) return 0.0f;
+    std::vector<Vec3> at;
+    bodyAxes(*m_car, at);
+    Vec3 p, u;
+    if (!hingeLine(it, at, p, u) || toShut(it, at, p, u) > kRammed) return kNoOpening;
+    if (it.state == PartState::Loose && it.swings && it.hi - it.ang < 0.1f && it.ang - it.shut < 0.35f) return kNoOpening;
+    float reach = 0.05f;
+    for (int n : it.nodes) reach = std::max(reach, length(cross(u, at[(size_t)n] - p)));
+    return (kHingeDrag * it.mass + wedged(it, at, p, u, it.state == PartState::On)) / reach;
 }
 
 // --------------------------------------------------------------- building ---
@@ -932,6 +970,8 @@ void CarParts::hang(CarHybrid& car, Item& it) {
     // How far it can go either way: until one of the beams between it and the
     // body is squeezed or stretched past what it is now and past its slack.
     const int self = (int)(&it - m_items.data());
+    if (!it.bolted && !it.latch.empty() && it.shut > kRammed) { it.swings = false; return; }
+    auto opens = [&](float a) { return a > std::max(it.shut, 0.0f); };
     auto free = [&](float a) {
         const Quat q = Quat::axisAngle(it.u, a);
         for (int e : it.stops) {
@@ -941,7 +981,7 @@ void CarParts::hang(CarHybrid& car, Item& it) {
             const Vec3 in = at[aIn ? bm.a : bm.b], out = at[aIn ? bm.b : bm.a];
             const float now = length(in - out), then = length(it.p + rotate(q, in - it.p) - out);
             const float lo = bm.kind == BeamKind::Support ? bm.rest : bm.rest0 * bm.lmin;
-            if (then < std::min(lo, now) - 0.002f) return false;
+            if (then < std::min(lo, now) - (bm.kind == BeamKind::Support && opens(a) ? kGive : 0.002f)) return false;
             if (bm.kind == BeamKind::Limit && then > std::max(bm.rest0 * bm.lmax, now) + 0.002f) return false;
         }
         return true;
@@ -1024,7 +1064,7 @@ void CarParts::swing(CarHybrid& car, Item& it, const Vec3& accel, const Vec3& sp
         airT += cross(m, f);
     }
     it.vel += T / it.inertia * dt;
-    const float drag = it.slides ? kRailDrag * dt : (it.bolted ? kBentDrag : kHingeDrag) * it.mass / it.inertia * dt;
+    const float drag = it.slides ? kRailDrag * dt : ((it.bolted ? kBentDrag : kHingeDrag) * it.mass + wedged(it, at, it.p, it.u, false)) / it.inertia * dt;
     it.vel = std::fabs(it.vel) <= drag ? 0.0f : it.vel - (it.vel > 0.0f ? drag : -drag);
     it.ang += it.vel * dt;
     const bool low = it.ang < it.lo, high = it.ang > it.hi;
@@ -1060,7 +1100,7 @@ void CarParts::beforeStep(CarHybrid& car, float dt) {
             if (!it.tris.empty()) keepShape(b, it.nodes, it.shape);
             Vec3 p, u;
             const bool line = !it.slides && hingeLine(it, m_at, p, u);
-            const float grip = (it.bolted ? kBentDrag : kHingeDrag) * it.mass;
+            const float grip = (it.bolted ? kBentDrag : kHingeDrag) * it.mass + (line ? wedged(it, m_at, p, u, false) : 0.0f);
             if (line && !it.hinge.empty()) {
                 // Friction in the hinge, up to what would stop it this step.
                 float I = 0.0f, L = 0.0f;

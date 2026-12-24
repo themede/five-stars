@@ -56,6 +56,12 @@ public:
     // How far a loose part stands open, radians from where it shuts (0: shut);
     // metres for a door that slides.
     float      opening(int part) const;
+    // What it takes to open a hinged part once its latch lets go, N at its far
+    // edge: its hinges' own friction as built, hundreds where a bent frame has
+    // it wedged (a man pulls some 400), kNoOpening where its hinges are bent
+    // out of line or it has run into the metal beside it.
+    float openingForce(int part) const;
+    static constexpr float kNoOpening = 1.0e9f;
     // Where a node of the car's lattice is now, on the car or on whatever has
     // come off it (a wheel's nodes turn with the wheel). What draws a part asks
     // this for the nodes the part is bound to and need not know what happened.
@@ -156,6 +162,7 @@ private:
     void addKeepers(CarHybrid& car);
     void clearPieces();
     std::vector<int> latched(const Item& it, const Vec3& p, const Vec3& u) const;
+    float wedged(const Item& it, const std::vector<Vec3>& at, const Vec3& p, const Vec3& u, bool shut) const;
     bool opposes(const Item& it, const Beam& bm, const Vec3& p, const Vec3& u, float open) const;
     int  itemAt(int part) const;                    // its own item, or what carries it; -1 the body
     void loosen(CarHybrid& car, Item& it);
