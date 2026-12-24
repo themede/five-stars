@@ -16,7 +16,7 @@
 #include "NySubway.h"
 
 namespace pm {
-void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out) {
+void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out, unsigned without) {
     buildNyElevated(city, net, out);
     buildNySubway(city, net, out);
     buildNyLandmarksA(city, net, out);
@@ -28,9 +28,9 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out) {
     buildNyPark(city, net, out);
     buildKings(city, net, out);
     buildNyPlay(city, net, out);
-    buildNyCivic(city, net, out);
+    if (!(without & NyWithoutCivic)) buildNyCivic(city, net, out);
     buildNyShops(city, net, out);        // after the rest: doors keep clear of what already stands
-    buildNyHomes(out);
+    if (!(without & NyWithoutHomes)) buildNyHomes(out);
     buildNyParking(city, net, out);
     // A lift with no light of its own is a black box at night.
     for (const NyPlace& p : out.places) {

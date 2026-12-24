@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     // ---- the homes ----------------------------------------------------------------------
     RoadNet net; NewYork::layRoads(net);
     NewYork city; city.build(net);
-    NyDetail others; if (!sheet) buildNyParts(city, net, others);
+    NyDetail others; if (!sheet) buildNyParts(city, net, others, NyWithoutHomes);
     const auto t1 = std::chrono::steady_clock::now();
     NyDetail d; buildNyHomes(d); { const auto m = makeNyHomes(); }
     std::printf("homes and furniture built in %.2f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count());

@@ -122,7 +122,7 @@ int main(int argc, char** argv) {
 
     // Everything else in the district, for whatever might be stood on.
     NyDetail others;
-    buildNyParts(city, net, others);
+    buildNyParts(city, net, others, NyWithoutCivic);
     int failed = 0;
     auto check = [&](bool ok, const char* what) { if (!ok || only >= 0) std::printf("  %s  %s\n", ok ? "ok  " : "FAIL", what); failed += !ok; };
     const auto mover = makeNyCivic();

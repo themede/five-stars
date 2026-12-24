@@ -8,7 +8,9 @@
 namespace pm {
 class RoadNet;
 // Everything still: called once, after NewYork::build.
-void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out);
+// `without`: a test of one part asks for all the others.
+enum NyPartBit : unsigned { NyWithoutCivic = 1, NyWithoutHomes = 2, NyWithoutVenues = 4, NyWithoutSigns = 8, NyWithoutShore = 16, NyWithoutScenes = 32 };
+void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out, unsigned without = 0);
 // Everything that moves by a timetable.
 std::vector<std::unique_ptr<NyMover>> makeNyMovers();
 }

@@ -210,6 +210,7 @@ class Traffic {
 public:
     void init(RoadNet* net, uint32_t seed = 0x7A4F1Cu);
     void clear();
+    void clearShut();            // whoever is inside a closed road: when the game starts in the middle of a parade
 
     // Everything that is not traffic but is still in the way. The pointer is
     // kept, not the contents: the game refills the vector each frame.

@@ -3795,6 +3795,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 fleet.watch(tc.pos - Vec3(0, tc.cgHeight, 0), tc.wrecked() ? tc.vel : tc.forward() * tc.speed, tc.halfLength, tc.halfWidth);
             }
             service.seenBy(fleet);
+            for (const EventGate& g : events.gates())
+                if (lengthXZ(g.pos - cam.position()) < 400.0f) fleet.watch(g.pos, Vec3(), 0.6f, g.halfWidth);
             fleet.update(dt);
             for (const FleetPose& p : fleet.poses())
                 if (lengthXZ(p.pos - v.position()) < 14.0f) holdOffFleet(v, p);
@@ -5931,6 +5933,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ef.wind = weather.windAt(cam.position()); ef.rain = ff.rain;
                 events.update(ef, dt);
                 roads.setShut(events.closed());
+                if (nycSeconds < 1.0) traffic.clearShut();
                 placeEventSolids();
                 animalNear.clear();
                 for (const auto& p : street.people())

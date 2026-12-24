@@ -101,7 +101,13 @@ void rod(SimpleMeshData& m, const Vec3& a, const Vec3& b, float ra, float rb, co
     for (int i = 0; i < sides; ++i) {
         const float s = TWO_PI * (float)i / (float)sides, e = TWO_PI * (float)(i + 1) / (float)sides;
         const Vec3 p = x * std::cos(s) + y * std::sin(s), q = x * std::cos(e) + y * std::sin(e);
+        const size_t first = m.verts.size();
         facing(m, p + q, a + p * ra, a + q * ra, b + q * rb, b + p * rb, col);
+        if (sides >= 7)
+            for (size_t k = first; k < m.verts.size(); ++k) {
+                const Vec3 o = m.verts[k].pos - a;
+                m.verts[k].nrm = normalizeSafe(o - d * dot(o, d), m.verts[k].nrm);
+            }
         if (ra > 0.0f) tri(m, -d, a, a + p * ra, a + q * ra, col);
         if (rb > 0.0f) tri(m, d, b, b + p * rb, b + q * rb, col);
     }
@@ -125,6 +131,7 @@ void lathe(SimpleMeshData& m, const Vec3& c, const std::vector<Ring>& profile, c
 }
 
 void ball(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, int rings, int sides) {
+    const size_t first = m.verts.size();
     auto at = [&](int i, int k) {
         const float a = PI * (float)i / (float)rings, b = TWO_PI * (float)k / (float)sides;
         return Vec3(std::sin(a) * std::sin(b) * h.x, -std::cos(a) * h.y, std::sin(a) * std::cos(b) * h.z);
@@ -137,6 +144,11 @@ void ball(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, int 
             else if (i == rings - 1) tri(m, out, c + p, c + q, c + r, col);
             else facing(m, out, c + p, c + q, c + r, c + s, col);
         }
+    // Round to the light, not only in outline.
+    for (size_t i = first; i < m.verts.size(); ++i) {
+        const Vec3 d = m.verts[i].pos - c;
+        m.verts[i].nrm = normalizeSafe(Vec3(d.x / (h.x * h.x), d.y / (h.y * h.y), d.z / (h.z * h.z)), m.verts[i].nrm);
+    }
 }
 
 void prism(SimpleMeshData& m, const std::vector<Vec3>& o, float y0, float y1, const Vec3& col, const Vec3* roof) {

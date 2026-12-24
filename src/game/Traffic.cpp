@@ -98,6 +98,12 @@ void Traffic::init(RoadNet* net, uint32_t seed) {
     clear();
 }
 
+void Traffic::clearShut() {
+    if (!m_net) return;
+    for (int i = (int)m_cars.size() - 1; i >= 0; --i) if (m_net->shut(m_cars[(size_t)i].lane.link)) removeCar(i);
+    index();
+}
+
 void Traffic::clear() {
     m_cars.clear();
     m_impacts.clear();

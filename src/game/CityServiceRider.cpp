@@ -67,7 +67,7 @@ int ServiceRoads::wayAt(const Vec3& p, const Vec3& f) const {
 
 bool ServiceRoads::open(int way, const ServiceManners& m) const {
     const RoadLink& L = m_net->link(way / 2);
-    if (m_shut[(size_t)way]) return false;
+    if (m_shut[(size_t)way] || m_net->shut(way / 2)) return false;
     if (L.fast() && !m.fast) return false;
     if (!m.narrow && !L.fast() && L.lanes[way & 1] < 2) return false;
     return m_high[(size_t)way / 2] > m.high + 0.35f;
