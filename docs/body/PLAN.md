@@ -200,3 +200,31 @@ public:
    замером «стало», на тех же зёрнах и тех же трёх телах.
 3. После каждой партии ведущая сессия прогоняет все тесты движений вместе:
    улучшение одного движения не должно портить другое.
+
+## 9. State on main, 2026-12-24: committed unfinished
+
+The five sessions were paused by the user before they finished. What they had is on main because it
+builds with `/W4 /WX`, alone and inside the game, and nothing in the game includes it yet. It is not
+accepted: section 6 is not met, and the game must not be wired to it until these lines are green.
+
+Measured on a clean copy of e990438 plus these files, nine tests at once on a busy machine, so the
+two timing lines of `body_core_many` have to be measured again alone.
+
+| Test | ok | FAIL | What is red |
+| --- | --- | --- | --- |
+| `body_types` | 34 | 0 | |
+| `body_fall_logic` | 57 | 0 | |
+| `body_core` | 200 | 2 | a foot goes 6.1 deg past its joint limit |
+| `body_core_many` | 56 | 2 | time per frame: 3.10 ms falling and lying, 3.87 ms with both hands reaching |
+| `body_core_director` | 84 | 22 | drawn joints 6.9 deg past the limit, once 21.8; landings not counted after 180 N s; `holdDown` lets the body up; a fainted body is not limp and never sleeps; two identical runs differ |
+| `body_fall` | 87 | 6 | hands reach the ground first in 80-87% of falls; worst head hit 3.01 m/s; 84% stop on a 10 degree slope, all should; the 1.55 m 46 kg body after a 180 N s push (0.567) |
+| `body_balance` | 38 | 18 | a carrying foot slides 9-15 cm on the mesh; jerk into the gait 4 times the allowed; the rail is missed in 6 of 36; the blow that drops a body is 23% off Knockdown's; 21 nearly dead do not get up |
+| `body_hits` | 75 | 13 | head meets the bonnet or windscreen in 81-86% (95% wanted, 90% in the last scene); longest throw 21.6 m of 20; the mirror misses 1 in 6; a hit shows after 0.10 s, not 0.05 |
+| `body_acro` | 99 | 10 | hand 24-25 mm into the ground, 73 mm off a kerb; knee folds to 152 deg; hood slide sinks 0.22 m into the metal and a leg jumps 0.51 m in a frame |
+
+`body_acro` was run in the main folder, not on the clean copy: its tests call `Character::setCrouch`,
+which is not on main, so `tests/body_acro*` are left out of the commit until it is. `Dive`, `Climb`
+and `HoodSlide` therefore have no test on main yet.
+
+Not started: `BailOut` (leaving a moving car), the running jump, and the wiring sections of the five
+session documents (`core.md`, `fall.md`, `balance.md`, `hits.md`, `acro.md`).
