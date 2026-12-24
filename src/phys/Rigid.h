@@ -23,6 +23,9 @@
 //  local Y) or a box, and those stay as cheap as they were. Anything else - a
 //  shard, a table, a bracket - is a Compound: a shared list of convex pieces,
 //  hulls among them, made by makeBody() (Hull.h).
+//  A wheel that came off a car is the fifth: a disc with rounded shoulders, its
+//  axle along local X as the chassis turns its wheels. It rolls, leans, falls
+//  over and lies flat; to other bodies it is a sphere.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -39,7 +42,7 @@ struct ConvexShape;
 
 // Compound is a body's only: its shapes are in RigidBody::shapes. Hull is a
 // piece's only: a body that is one hull is a Compound of one.
-enum class RigidShapeKind : uint8_t { Sphere, Capsule, Box, Hull, Compound };
+enum class RigidShapeKind : uint8_t { Sphere, Capsule, Box, Wheel, Hull, Compound };
 
 // One convex piece of a body, placed in the body's axes.
 struct RigidShape {
@@ -73,10 +76,11 @@ struct RigidBody {
     Vec3  invI = Vec3(1, 1, 1);             // inverse principal inertia, local axes
     // ---- shape ----
     RigidShapeKind shape = RigidShapeKind::Box;
-    // Box half extents; capsule: half.y = half length; Compound: half the size
+    // Box half extents; capsule: half.y = half length; wheel: half.x =
+    // half width; Compound: half the size
     // of a box round the centre of mass that holds all of it.
     Vec3  half = Vec3(0.1f, 0.1f, 0.1f);
-    float radius = 0.05f;                   // sphere / capsule radius
+    float radius = 0.05f;                   // sphere / capsule / wheel radius
     // ---- surface ----
     float friction = 0.6f;
     float restitution = 0.1f;

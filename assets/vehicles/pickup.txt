@@ -1,0 +1,448 @@
+vehicle 1
+name pickup
+class pickup
+frame ladder
+powertrain muscle
+mass 2350
+cg 0 0.745 0.23985
+size 5.89 2.03 1.95
+clearance 0.22
+front 2.805
+
+axle 1.845
+    track 1.72
+    tyre 0.405 0.275
+    steer 1
+    brake 0.6
+    load 1328
+    rated 1750
+    spring wishbone
+    wheel 60
+
+axle -1.845
+    track 1.72
+    tyre 0.405 0.275
+    drive
+    brake 0.4
+    handbrake
+    load 1022
+    rated 1900
+    spring solid_leaf
+    wheel 46
+
+part rails
+    kind frame
+    at 0 0.51 -0.15
+    half 0.42 0.09 2.835
+    kg 542.5
+    of high_steel
+
+part front_end
+    kind front_end
+    on rails
+    at 0 0.82 2.0225
+    half 0.9 0.32 0.6825
+    kg 134.2
+    of steel
+    held mounted 40000
+    point -0.42 0.58 1.44
+    point 0.42 0.58 1.44
+    point -0.42 0.58 2.555
+    point 0.42 0.58 2.555
+
+part cabin
+    kind cabin
+    on rails
+    at 0 1.185 0.0525
+    half 0.995 0.765 1.2875
+    kg 356.9
+    of high_steel
+    held mounted 45000
+    point -0.42 0.58 1.22
+    point 0.42 0.58 1.22
+    point -0.42 0.58 0.0675
+    point 0.42 0.58 0.0675
+    point -0.42 0.58 -1.085
+    point 0.42 0.58 -1.085
+
+part bed
+    kind flat_bed
+    on rails
+    at 0 0.98 -2.135
+    half 0.995 0.36 0.86
+    kg 77.2
+    of steel
+    held bolted 35000
+    point -0.42 0.62 -1.435
+    point 0.42 0.62 -1.435
+    point -0.42 0.62 -1.885
+    point 0.42 0.62 -1.885
+    point -0.42 0.62 -2.335
+    point 0.42 0.62 -2.335
+    point -0.42 0.62 -2.785
+    point 0.42 0.62 -2.785
+
+part tailgate
+    kind tailgate
+    on bed
+    at 0 1.045 -3.025
+    half 0.8 0.285 0.03
+    kg 26
+    of steel
+    held hinged 9000
+    point -0.78 0.78 -3.025
+    point 0.78 0.78 -3.025
+    axis -1 0 0
+    open 1.55
+    latch -0.78 1.28 -3.025
+    latch 0.78 1.28 -3.025
+    latched 7000
+
+part engine
+    kind engine
+    on rails
+    at 0 0.77 1.825
+    half 0.34 0.29 0.36
+    kg 235
+    of iron
+    held mounted 60000
+    point -0.38 0.6 1.825
+    point 0.38 0.6 1.825
+    point 0 0.54 1.485
+
+part gearbox
+    kind gearbox
+    on engine
+    at 0 0.61 1.045
+    half 0.21 0.18 0.44
+    kg 140
+    of aluminium
+    held bolted 110000
+
+part radiator
+    kind radiator
+    on front_end
+    at 0 0.8 2.525
+    half 0.4 0.27 0.03
+    kg 16
+    of aluminium
+    held bolted 6000
+
+part battery
+    kind battery
+    on front_end
+    at -0.58 0.98 2.395
+    half 0.14 0.1 0.09
+    kg 22
+    of plastic
+    side left
+    held bolted 4000
+
+part fuel_tank
+    kind fuel_tank
+    on rails
+    at -0.1 0.52 -0.595
+    half 0.27 0.14 0.45
+    kg 95
+    of plastic
+    held bolted 25000
+
+part hood
+    kind hood
+    on front_end
+    at 0 1.18 2.0425
+    half 0.8 0.03 0.6525
+    kg 16
+    of aluminium
+    held hinged 10000
+    point -0.72 1.18 1.4
+    point 0.72 1.18 1.4
+    axis -1 0 0
+    open 1
+    latch 0 1.15 2.665
+    latched 7000
+
+part door_fl
+    kind door
+    on cabin
+    at -0.965 0.845 0.81
+    half 0.05 0.365 0.49
+    kg 37
+    of steel
+    side left
+    held hinged 18000
+    point -0.965 0.62 1.3
+    point -0.965 1.09 1.3
+    axis 0 1 0
+    open 1.2
+    latch -0.965 0.845 0.32
+    latched 18000
+
+part glass_fl
+    kind side_window
+    on door_fl
+    at -0.925 1.55 0.81
+    half 0.004 0.29 0.44
+    kg 4.6
+    of tempered
+    side left
+    held glued 1700
+
+part door_rl
+    kind door
+    on cabin
+    at -0.965 0.845 -0.165
+    half 0.05 0.365 0.445
+    kg 31
+    of steel
+    side left
+    held hinged 18000
+    point -0.965 0.62 0.28
+    point -0.965 1.09 0.28
+    axis 0 1 0
+    open 1.2
+    latch -0.965 0.845 -0.61
+    latched 18000
+
+part glass_rl
+    kind side_window
+    on door_rl
+    at -0.925 1.55 -0.165
+    half 0.004 0.29 0.395
+    kg 4.6
+    of tempered
+    side left
+    held glued 1700
+
+part mirror_l
+    kind mirror
+    on door_fl
+    at -1.135 1.3 1.18
+    half 0.12 0.12 0.06
+    kg 1.9
+    of plastic
+    side left
+    held bolted 1100
+
+part fender_l
+    kind fender
+    on front_end
+    at -0.955 0.88 1.9975
+    half 0.04 0.32 0.6375
+    kg 6.5
+    of steel
+    side left
+    held bolted 4500
+
+part head_l
+    kind head_lamp
+    on front_end
+    at -0.76 0.94 2.685
+    half 0.17 0.1 0.08
+    kg 3.4
+    of plastic
+    side left
+    held bolted 1800
+
+part tail_l
+    kind tail_lamp
+    on bed
+    at -0.905 1.06 -3.015
+    half 0.08 0.22 0.05
+    kg 1.8
+    of plastic
+    side left
+    held bolted 1800
+
+part seat_l
+    kind seat
+    on cabin
+    at -0.42 0.9 0.54
+    half 0.27 0.42 0.3
+    kg 27
+    of steel
+    side left
+    held bolted 45000
+
+part door_fr
+    kind door
+    on cabin
+    at 0.965 0.845 0.81
+    half 0.05 0.365 0.49
+    kg 37
+    of steel
+    side right
+    held hinged 18000
+    point 0.965 0.62 1.3
+    point 0.965 1.09 1.3
+    axis 0 -1 0
+    open 1.2
+    latch 0.965 0.845 0.32
+    latched 18000
+
+part glass_fr
+    kind side_window
+    on door_fr
+    at 0.925 1.55 0.81
+    half 0.004 0.29 0.44
+    kg 4.6
+    of tempered
+    side right
+    held glued 1700
+
+part door_rr
+    kind door
+    on cabin
+    at 0.965 0.845 -0.165
+    half 0.05 0.365 0.445
+    kg 31
+    of steel
+    side right
+    held hinged 18000
+    point 0.965 0.62 0.28
+    point 0.965 1.09 0.28
+    axis 0 -1 0
+    open 1.2
+    latch 0.965 0.845 -0.61
+    latched 18000
+
+part glass_rr
+    kind side_window
+    on door_rr
+    at 0.925 1.55 -0.165
+    half 0.004 0.29 0.395
+    kg 4.6
+    of tempered
+    side right
+    held glued 1700
+
+part mirror_r
+    kind mirror
+    on door_fr
+    at 1.135 1.3 1.18
+    half 0.12 0.12 0.06
+    kg 1.9
+    of plastic
+    side right
+    held bolted 1100
+
+part fender_r
+    kind fender
+    on front_end
+    at 0.955 0.88 1.9975
+    half 0.04 0.32 0.6375
+    kg 6.5
+    of steel
+    side right
+    held bolted 4500
+
+part head_r
+    kind head_lamp
+    on front_end
+    at 0.76 0.94 2.685
+    half 0.17 0.1 0.08
+    kg 3.4
+    of plastic
+    side right
+    held bolted 1800
+
+part tail_r
+    kind tail_lamp
+    on bed
+    at 0.905 1.06 -3.015
+    half 0.08 0.22 0.05
+    kg 1.8
+    of plastic
+    side right
+    held bolted 1800
+
+part seat_r
+    kind seat
+    on cabin
+    at 0.42 0.9 0.54
+    half 0.27 0.42 0.3
+    kg 27
+    of steel
+    side right
+    held bolted 45000
+
+part seat_rear
+    kind seat
+    on cabin
+    at 0 0.9 -0.33
+    half 0.7 0.42 0.3
+    kg 44
+    of steel
+    held bolted 45000
+
+part grille
+    kind grille
+    on front_end
+    at 0 0.94 2.725
+    half 0.56 0.15 0.03
+    kg 4
+    of plastic
+    held bolted 1800
+
+part bumper_f
+    kind bumper_front
+    on rails
+    at 0 0.6 2.735
+    half 0.97 0.14 0.07
+    kg 24
+    of steel
+    held bolted 14000
+    point -0.4 0.52 2.675
+    point 0.4 0.52 2.675
+
+part bumper_r
+    kind bumper_rear
+    on rails
+    at 0 0.61 -3.02
+    half 0.95 0.11 0.065
+    kg 28
+    of steel
+    held bolted 14000
+    point -0.4 0.54 -2.965
+    point 0.4 0.54 -2.965
+
+part windscreen
+    kind windscreen
+    on cabin
+    at 0 1.57 0.94074
+    half 0.78 0.53523 0.004
+    turn -0.43496552 0 0 0.90044713
+    kg 17
+    of laminated
+    held glued 4500
+
+part rear_window
+    kind rear_window
+    on cabin
+    at 0 1.55 -1.205
+    half 0.7 0.28 0.004
+    turn 0.0299955 0 0 0.99955004
+    kg 9
+    of tempered
+    held glued 2800
+
+part steer_wheel
+    kind steer_wheel
+    on cabin
+    at -0.42 1.1 0.98
+    half 0.19 0.19 0.04
+    kg 3.6
+    of aluminium
+    side left
+    held bolted 9000
+
+part axle_1
+    kind axle
+    on rails
+    at 0 0.405 -1.845
+    half 0.7025 0.1215 0.1296
+    kg 112
+    of iron
+    held mounted 80000
+    point -0.42 0.5265 -1.845
+    point 0.42 0.5265 -1.845

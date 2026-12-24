@@ -121,6 +121,7 @@ bool Vehicle::init(const VehicleDef& def) {
     m_def = std::make_shared<const VehicleDef>(def);
     m_coupled = false;
     m_hitchUp = 0.0f;
+    m_faults = ChassisFaults();
     if (!rebuildFromDef()) { init(CarKind::Hatchback); return false; }
     place(Vec3(0, 0, 0), 0.0f);
     return true;
@@ -139,6 +140,7 @@ void Vehicle::init(const PowertrainSpec& ptSpec, const ChassisSpec& ch, bool run
     m_wheelsN = WheelCount;
     m_bodyMid = m_sink = m_pitch = m_hitchUp = m_legK = m_brakeDelay = 0.0f;
     m_pt.init(ptSpec, running);
+    m_faults = ChassisFaults();
     rebuild();
     place(Vec3(0, 0, 0), 0.0f);
 }
@@ -428,25 +430,18 @@ bool Vehicle::rebuildFromDef() {
     spec.frontWeight = 2.0f * m_axle[0].load / std::max(carried, 1.0f);
 
     // Its parts say how it is spread; a def without them is a box.
-    Vec3 I;
-    auto add = [&](const Vec3& c, const Vec3& h, float m) {
-        I += Vec3(sq(h.y) + sq(h.z), sq(h.x) + sq(h.z), sq(h.x) + sq(h.y)) * (m / 3.0f) +
-             Vec3(sq(c.y) + sq(c.z), sq(c.x) + sq(c.z), sq(c.x) + sq(c.y)) * m;
-    };
-    for (const PartDef& p : d.parts) add(p.center - cg, p.half, p.mass);
-    for (int w = 0; w < m_wheelsN; ++w) add(d.wheelAt(w) - cg, Vec3(0.1f, 0.5f, 0.5f) * m_axle[w / 2].tyre.radius, d.axles[(size_t)(w / 2)].wheelMass);
-    if (d.cargo > 0.0f && d.cargoPart() >= 0) add(d.cargoCentre() - cg, d.parts[(size_t)d.cargoPart()].half, d.cargo);
-    if (d.parts.empty()) I = Vec3(sq(d.height) + sq(d.length), sq(d.width) + sq(d.length), sq(d.width) + sq(d.height)) * (spec.mass / 12.0f);
-    m_inertia = I;
+    m_inertia = d.parts.empty() ? Vec3(sq(d.height) + sq(d.length), sq(d.width) + sq(d.length), sq(d.width) + sq(d.height)) * (spec.mass / 12.0f)
+                                : vehicleInertia(d);
     return true;
 }
 
 void Vehicle::place(const Vec3& groundPos, float yaw) {
     m_rot = Quat::rotY(yaw);
     m_pos = Vec3(groundPos.x, groundPos.y + spec.cgHeight, groundPos.z);
-    if (m_def) {
+    if (m_def || m_heightFn) {
         // Six metres of wheelbase put down level on a hill are half a metre in
-        // it at one end: it stands along the ground its axles find.
+        // it at one end (and a low car on its bump stops is thrown over): it
+        // stands along the ground its axles find.
         float y = 0.0f, tilt = 0.0f;
         const ChassisAxle &f = m_axle[0], &r = m_axle[m_wheelsN / 2 - 1];
         if (m_heightFn && f.z > r.z) {
@@ -467,6 +462,7 @@ void Vehicle::place(const Vec3& groundPos, float yaw) {
         m_tcsCut[i] = 0.0f;
         m_escBrake[i] = 0.0f;
         m_stick[i] = Vec3();
+        m_driveTorque[i] = m_stub[i] = 0.0f;
     }
     m_absLit = m_tcsLit = m_escLit = false;
     m_waterFrac = 0.0f;
@@ -687,9 +683,21 @@ void Vehicle::updateSteering(float dt, const CarInput& in) {
             const float geo = std::atan(ax.steerArm / (radius + ax.track));
             outer = signf(inner) * lerpf(std::fabs(inner), geo, saturate(spec.ackermann));
         }
-        r.steer = right ? inner : outer;
-        l.steer = right ? outer : inner;
+        const float rs = right ? inner : outer, ls = right ? outer : inner;
+        if (m_faults.tieRod[2 * a + 1]) trailWheel(dt, 2 * a + 1); else r.steer = rs;
+        if (m_faults.tieRod[2 * a]) trailWheel(dt, 2 * a); else l.steer = ls;
     }
+}
+
+// With nothing to steer it a wheel is a castor: the road turns it to the way
+// it is being dragged, within half a metre of rolling, and it holds no corner.
+void Vehicle::trailWheel(float dt, int i) {
+    WheelState& w = m_wheels[i];
+    const Vec3 v = rotate(conjugate(m_rot), pointVel(w.contactPoint));
+    const float fast = std::sqrt(v.x * v.x + v.z * v.z);
+    if (fast < 0.05f) return;
+    const float along = clampf(std::atan2(v.x, std::fabs(v.z)) * (v.z < 0.0f ? -1.0f : 1.0f) - w.toe, -spec.steerMax, spec.steerMax);
+    w.steer += (along - w.steer) * saturate(fast * dt / 0.5f);
 }
 
 // Air takes its time: the valve, the line and the chamber are two lags in a
@@ -708,7 +716,7 @@ float Vehicle::airPressure(float dt, float pedal) {
 // and a valve are concerned.
 void Vehicle::updateAids(float dt, const CarInput& in) {
     const float brake = m_brake;
-    const float hand  = saturate(in.handbrake);
+    const float hand  = parkingBrake(in);
     const float pedal = saturate(in.throttle);
     const float v     = lengthXZ(m_vel);
 
@@ -930,7 +938,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     const Vec3  up = rotate(m_rot, Vec3(0, 1, 0));
     const Vec3  fwd = forward();
     const float brake = m_brake = airPressure(dt, saturate(in.brake));
-    const float hand = saturate(in.handbrake);
+    const float hand = parkingBrake(in);
 
     updateSteering(dt, in);
     updateAids(dt, in);
@@ -982,6 +990,21 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     float tyreK[kMaxWheels] = {};        // dFx/domega, folded into the wheel step
     float brakeMag[kMaxWheels] = {};
 
+    // Standing on its brakes: come to rest as a whole (a patch may be still for
+    // an instant in the middle of a spin), and not asked to go, or asked by less
+    // than the brakes of the driven wheels hold. A hull that has left the bed
+    // is not: no brake holds a current.
+    bool idle = m_drivePedal < 0.05f;
+    if (!idle && hand > 0.01f) {
+        idle = true;
+        for (int i = 0; i < m_wheelsN; ++i) {
+            const ChassisAxle& ax = m_axle[i / 2];
+            if (ax.driven && std::fabs(m_driveTorque[i]) >= 0.5f * ax.hand * hand * spec.handbrake) idle = false;
+        }
+    }
+    const bool parked = brake + hand > 0.01f && idle &&
+                        lengthXZ(m_vel) + 2.0f * std::fabs(m_angVel.y) < 0.15f && !(m_waterFrac > 0.22f && airborne());
+
     for (int i = 0; i < m_wheelsN; ++i) {
         WheelState& w = m_wheels[i];
         const ChassisAxle& ax = m_axle[i / 2];
@@ -1015,9 +1038,9 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         }
 
         float bt = spec.brakeTorque * 0.5f *
-                   ax.brake * brake *
+                   ax.brake * std::min(brake, m_faults.brakeLine[i]) *
                    (1.0f - m_absHold[i]);
-        bt += spec.brakeTorque * spec.escBrake * m_escBrake[i];
+        bt += spec.brakeTorque * spec.escBrake * m_escBrake[i] * m_faults.brakeLine[i];
         if (ax.hand > 0.0f) bt += spec.handbrake * 0.5f * ax.hand * hand;   // never ABS'd
         brakeMag[i] = bt;
 
@@ -1098,19 +1121,23 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         fy = clampf(fy, -fyCap, fyCap);
 
         // Slip is a speed, so a tyre made of slip alone lets go of a hill
-        // slowly. Standing on its brake, the tread winds up like a spring and
-        // holds, up to what the brake or the road will bear. (The seven cars
-        // are held by the damping in movePosition, as they were tuned.)
-        const bool stands = m_def && bt > 0.0f && m_drivePedal < 0.05f && std::fabs(vLong) + std::fabs(vLat) < 0.3f;
-        if (stands) {
+        // slowly. On a vehicle standing on its brakes the tread winds up like a
+        // spring and holds: across, up to what the road will bear, on every
+        // wheel; along, where there is a brake, up to what that brake holds
+        // against what the shafts bring.
+        const bool stands = parked && bt > 0.0f;
+        if (parked) {
             const float k = ax.nominal / 0.015f, c = 1.2f * std::sqrt(k * ax.mass);
             Vec3& s = m_stick[i];
-            s += Vec3(vLong * dt, vLat * dt, 0.0f);
-            const float along = std::min(bt / r, limit), across = limit;
-            s = Vec3(clampf(s.x, -along / k, along / k), clampf(s.y, -across / k, across / k), 0.0f);
-            fx = clampf(-k * s.x - c * vLong, -along, along);
-            fy = clampf(-k * s.y - c * vLat, -across, across);
-            w.omega = 0.0f;
+            s.y = clampf(s.y + vLat * dt, -limit / k, limit / k);
+            fy = clampf(-k * s.y - c * vLat, -limit, limit);
+            if (stands) {
+                const float lo = clampf((m_driveTorque[i] - bt) / r, -limit, limit);
+                const float hi = clampf((m_driveTorque[i] + bt) / r, -limit, limit);
+                s.x = clampf(s.x + vLong * dt, -hi / k, -lo / k);
+                fx = clampf(-k * s.x - c * vLong, lo, hi);
+                w.omega = 0.0f;
+            }
         } else {
             m_stick[i] = Vec3();
         }
@@ -1128,6 +1155,12 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         const float dShape = tyre.Clong * tyre.Blong *
                              std::cos(tyre.Clong * std::atan(bk)) / (1.0f + bk * bk);
         tyreK[i] = std::max(mu * w.load * dShape, 0.0f) * (r / ref) * r;
+        // But the road may only stop the slip, not throw the wheel out the other
+        // side of it: a light wheel past the peak did, and then a car standing
+        // still pushed against itself with half its weight, a new way every
+        // step. (On the move the seven cars are tuned with it.)
+        const float slipW = std::fabs(w.omega - vLong / r);
+        if (slipW > 1.0e-4f && std::fabs(vLong) < 0.5f && m_drivePedal < 0.05f) tyreK[i] = std::max(tyreK[i], std::fabs(fx) * r / slipW - tyre.inertia / dt);
 
         const float roll = -tyre.rollResist * flatRoll * m_wheelRoll[i] * w.load * r *
                            clampf(w.omega * 2.0f, -1.0f, 1.0f);
@@ -1140,11 +1173,13 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     AxleState ax;
     int driven = 0;
     float sumOmega = 0.0f, sumInertia = 0.0f, sumLoad = 0.0f;
+    float shaftOmega[kMaxWheels] = {};   // of what the differential is turning
     for (int i = 0; i < m_wheelsN; ++i) {
         if (!m_axle[i / 2].driven) continue;
-        sumOmega += m_wheels[i].omega;
+        const bool cut = m_faults.shaft[i];
+        sumOmega += shaftOmega[i] = cut ? m_stub[i] : m_wheels[i].omega;
         sumInertia += m_axle[i / 2].tyre.inertia;
-        sumLoad += roadTorque[i];
+        if (!cut) sumLoad += roadTorque[i];
         ++driven;
     }
     ax.omega = driven ? sumOmega / (float)driven : 0.0f;
@@ -1184,20 +1219,29 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     if (m_powered) {
         const PowertrainOut& o = m_pt.update(dt, di, ax);
         if (m_axle[0].driven)
-            m_pt.splitFront(o.frontTorque, m_wheels[WheelFL].omega, m_wheels[WheelFR].omega,
+            m_pt.splitFront(o.frontTorque, shaftOmega[WheelFL], shaftOmega[WheelFR],
                             driveTorque[WheelFL], driveTorque[WheelFR]);
         // The axles behind it, however many are driven, then each one's wheels.
         int rear[kMaxWheels / 2], rears = 0;
         float turn[kMaxWheels / 2], share[kMaxWheels / 2];
         for (int a = 1; a < m_wheelsN / 2; ++a)
-            if (m_axle[a].driven) { turn[rears] = 0.5f * (m_wheels[2 * a].omega + m_wheels[2 * a + 1].omega); rear[rears++] = 2 * a; }
+            if (m_axle[a].driven) { turn[rears] = 0.5f * (shaftOmega[2 * a] + shaftOmega[2 * a + 1]); rear[rears++] = 2 * a; }
         if (rears) m_pt.splitAxles(o.rearTorque, turn, rears, share);
         for (int k = 0; k < rears; ++k)
-            m_pt.splitRear(share[k], m_wheels[rear[k]].omega, m_wheels[rear[k] + 1].omega,
+            m_pt.splitRear(share[k], shaftOmega[rear[k]], shaftOmega[rear[k] + 1],
                            driveTorque[rear[k]], driveTorque[rear[k] + 1]);
         for (int i = 0; i < m_wheelsN; ++i)
             driveTorque[i] *= (1.0f - m_tcsCut[i]);
+        // What is left of a broken shaft is a wheel off the ground: it takes
+        // the torque that turns it and the car gets none.
+        for (int i = 0; i < m_wheelsN; ++i) {
+            if (!m_faults.shaft[i]) { m_stub[i] = m_wheels[i].omega; continue; }
+            m_stub[i] += driveTorque[i] / m_axle[i / 2].tyre.inertia * dt;
+            m_stub[i] = damp(m_stub[i], 0.0f, 0.5f, dt);
+            driveTorque[i] = 0.0f;
+        }
     }
+    for (int i = 0; i < m_wheelsN; ++i) m_driveTorque[i] = driveTorque[i];
 
     // ---- 5. wheel speeds ---------------------------------------------------
     for (int i = 0; i < m_wheelsN; ++i) {
@@ -1284,7 +1328,7 @@ void Vehicle::movePosition(float dt, const CarInput& in) {
     // off what is left instead of letting the tyre model creep or shiver.
     // A hull that has left the bed is not parked: the handbrake cannot hold
     // a current, and damping XZ here would cancel Archimedes' leftover.
-    if (!m_def && m_brake + saturate(in.handbrake) > 0.3f && m_drivePedal < 0.05f && lengthXZ(m_vel) < 0.35f &&
+    if (!m_def && m_brake + parkingBrake(in) > 0.3f && m_drivePedal < 0.05f && lengthXZ(m_vel) < 0.35f &&
         !(m_waterFrac > 0.22f && airborne())) {
         m_vel = Vec3(damp(m_vel.x, 0.0f, 12.0f, dt), m_vel.y,
                      damp(m_vel.z, 0.0f, 12.0f, dt));

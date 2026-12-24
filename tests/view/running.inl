@@ -11,11 +11,14 @@
 //               blue is where the steer axle went, orange the trailer's middle one
 //    run_jack   the same rig on a wet road, its trailer's brakes gone and the
 //               tractor's wheels locked: it folds up
+//    run_mech   three hatchbacks into a wall, at 30, at 60 and backwards at 50:
+//               the lattice as rods, what CarMech watches green or red in it
 //
 //  Nothing here is a model: each part of the def is its box and each tyre a
 //  cylinder where the chassis has it. A wheel that carries nothing is red.
 // =============================================================================
 #include "../veh_defs.h"
+#include "../../src/phys/CarMech.h"
 #include "../../src/vehicle/Coupling.h"
 
 namespace runview {
@@ -91,14 +94,14 @@ static float leanOf(const Vehicle& v) { return std::asin(clampf(v.right().y, -1.
 
 static void line(Scene& sc) {
     auto s = stage(sc);
-    Vehicle& t = add(*s, vehdefs::tractor64(), 0.0f);
-    Vehicle& b = add(*s, vehdefs::semi3(), 24100.0f);
+    Vehicle& t = add(*s, vehicleDef("tractor"), 0.0f);
+    Vehicle& b = add(*s, vehicleDef("semi_trailer"), 25100.0f);
     s->rig.join(t, b);
     s->rig.place(Vec3(-6.0f, 0.0f, 4.0f), 0.0f);
-    add(*s, vehdefs::rigid3(), 15800.0f).place(Vec3(-1.5f, 0.0f, 2.0f), 0.0f);
-    add(*s, vehdefs::bus12(), 6000.0f).place(Vec3(3.0f, 0.0f, 0.0f), 0.0f);
+    add(*s, vehicleDef("tipper"), 13900.0f).place(Vec3(-1.5f, 0.0f, 2.0f), 0.0f);
+    add(*s, vehicleDef("bus"), 6000.0f).place(Vec3(3.0f, 0.0f, 0.0f), 0.0f);
     add(*s, vehicleDef("box_truck"), 2800.0f).place(Vec3(7.0f, 0.0f, 2.0f), 0.0f);
-    add(*s, vehdefs::semi3(), 24100.0f).place(Vec3(-11.0f, 0.0f, -2.0f), 0.0f);
+    add(*s, vehicleDef("semi_trailer"), 25100.0f).place(Vec3(-11.0f, 0.0f, -2.0f), 0.0f);
     sc.tick = [s](Scene&, float) {
         CarInput in; in.handbrake = 1.0f;
         s->rig.update(1.0f / 60.0f, in);
@@ -118,7 +121,7 @@ static void line(Scene& sc) {
 
 static void tip(Scene& sc) {
     auto s = stage(sc);
-    Vehicle* v = &add(*s, vehdefs::rigid3(), 15800.0f);
+    Vehicle* v = &add(*s, vehicleDef("tipper"), 13900.0f);
     v->place(Vec3(), 0.0f);
     // Up to speed before the first frame.
     for (float t = 0.0f; t < 60.0f && v->speedKmh() < 60.0f; t += 1.0f / 60.0f) { CarInput in; in.throttle = 1.0f; v->update(1.0f / 60.0f, in); }
@@ -169,7 +172,7 @@ static void leaveTrail(Show& s, const Vehicle& a, const Vehicle& b) {
 static void rig(Scene& sc) {
     auto s = stage(sc);
     Vehicle* a = &add(*s, vehdefs::tractor42(), 0.0f);
-    Vehicle* b = &add(*s, vehdefs::semi3(), 25880.0f);
+    Vehicle* b = &add(*s, vehicleDef("semi_trailer"), 25680.0f);
     s->rig.join(*a, *b);
     s->rig.place(Vec3(), 0.0f);
     sc.tick = [s, a, b](Scene& z, float t) {
@@ -190,8 +193,8 @@ static void rig(Scene& sc) {
 
 static void jack(Scene& sc) {
     auto s = stage(sc);
-    Vehicle* a = &add(*s, vehdefs::tractor64(), 0.0f);
-    Vehicle* b = &add(*s, vehdefs::semi3(), 24100.0f);
+    Vehicle* a = &add(*s, vehicleDef("tractor"), 0.0f);
+    Vehicle* b = &add(*s, vehicleDef("semi_trailer"), 25100.0f);
     s->rig.join(*a, *b);
     s->rig.place(Vec3(), 0.0f);
     a->setGrip(0.45f); b->setGrip(0.45f);
@@ -213,6 +216,71 @@ static void jack(Scene& sc) {
     };
 }
 
+// Three hatchbacks: into a wall at 30, at 60, and backwards at 50. The lattice
+// as rods, and what CarMech keeps an eye on as boxes where it says they are:
+// green whole, red broken.
+struct Wrecks {
+    CarHybrid car[3];
+    CarMech mech[3];
+    DynMesh rods;
+    GpuMesh box;
+    size_t told[3] = {};
+};
+static void mech(Scene& sc) {
+    sc.world.setGround(0.0f);
+    for (int i = 0; i < 3; ++i) sc.world.addBox(Vec3(3.4f * (float)(i - 1), 0.5f, 3.15f), Vec3(1.3f, 0.5f, 0.15f));
+    sc.world.build();
+    sc.pw.init(&sc.world, 0);
+    auto w = std::make_shared<Wrecks>();
+    for (int i = 0; i < 3; ++i) {
+        CarHybrid& h = w->car[i];
+        h.init(CarKind::Hatchback, sc.pw);
+        h.addSystem(&w->mech[i]);
+        h.place(Vec3(3.4f * (float)(i - 1), 0.0f, 0.3f), i == 2 ? PI : 0.0f);
+        const float kmh[] = { 30.0f, 60.0f, 50.0f };
+        h.car.setBodyState(h.car.position(), h.car.rotation(), Vec3(0.0f, 0.0f, kmh[i] / 3.6f), Vec3());
+    }
+    sc.gfxInit = [w](Scene&, Renderer& gfx) {
+        SimpleMeshData md;
+        buildUnitBox(md);
+        w->box = gfx.createSimpleMesh(md.verts, md.idx);
+    };
+    sc.gfxFrame = [w](Scene&, Renderer& gfx) {
+        std::vector<SimpleVertex> vs;
+        std::vector<uint32_t> is;
+        for (const CarHybrid& h : w->car)
+            for (const Beam& b : h.body.beams)
+                if (!b.broken && b.kind != BeamKind::Limit && b.kind != BeamKind::Support)
+                    addRod(vs, is, h.body.pos(b.a), h.body.pos(b.b), 0.006f, Vec3(0.45f, 0.46f, 0.50f));
+        w->rods.upload(gfx, vs, is);
+    };
+    sc.gfxDraw = [w](Scene&, Renderer& gfx, bool shadow) {
+        if (!shadow) gfx.setMaterial(Materials::polymer());
+        gfx.drawStatic(w->rods.gpu(), Mat4::identity(), Vec3(1, 1, 1), shadow);
+        static const char* const names[] = { "radiator", "", "", "engine", "gearbox", "battery", "fuel_tank" };
+        for (int i = 0; i < 3; ++i) for (int p = 0; p < 7; ++p) {
+            const VehicleDef& d = w->car[i].def;
+            if (!names[p][0] || !w->mech[i].has((MechPart)p)) continue;
+            const Vec3 size = d.parts[(size_t)d.part(names[p])].half * 2.0f;
+            gfx.drawStatic(w->box, matScale(size) * matFromQuatPos(w->car[i].car.rotation(), w->mech[i].place(w->car[i], (MechPart)p)),
+                           w->mech[i].broken((MechPart)p) ? Vec3(0.80f, 0.06f, 0.04f) : Vec3(0.10f, 0.55f, 0.15f), shadow);
+        }
+    };
+    sc.gfxDone = [w](Scene&, Renderer&) { w->rods.release(); w->box.release(); };
+    sc.shots = { 0.01f, 0.2f, 1.5f, 1.52f };
+    sc.tick = [](Scene& z, float t) { if (t > 1.505f) { z.camAng = 0.3f; z.camHeight = 7.0f; } };
+    sc.focus = Vec3(0.0f, 0.6f, 1.0f);
+    sc.camDist = 6.0f; sc.camHeight = 3.0f; sc.camAng = 1.1f;
+    sc.report = [w](Scene&, FILE* f, float t) {
+        for (int i = 0; i < 3; ++i) {
+            const CarMech& m = w->mech[i];
+            std::fprintf(f, "t=%5.2f  car %d  water %.2f oil %.2f fuel %.2f  %.0f rpm  strain:", t, i, m.coolant(), m.oil(), m.fuel(), w->car[i].car.out().engineRpm);
+            for (int p = 0; p < 7; ++p) std::fprintf(f, " %.2f", m.strain((MechPart)p));
+            std::fprintf(f, "\n");
+        }
+    };
+}
+
 } // namespace runview
 
 static bool viewRunning(const std::string& name, Scene& sc) {
@@ -220,6 +288,7 @@ static bool viewRunning(const std::string& name, Scene& sc) {
     else if (name == "run_tip") runview::tip(sc);
     else if (name == "run_rig") runview::rig(sc);
     else if (name == "run_jack") runview::jack(sc);
+    else if (name == "run_mech") runview::mech(sc);
     else return false;
     return true;
 }

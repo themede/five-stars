@@ -15,6 +15,10 @@
 //  long the pulse lasts, what happened to the cabin, the doors, the wheels,
 //  the hood and the engine, and whether the energy adds up - what the car
 //  had at the start against what is left plus everything that took some.
+//  Every other kind goes through the same three, looser where its shape asks
+//  for it; every kind is then hit from behind as UN R153 does it, and drives
+//  the corner of its nose into the edge of a wall, which has to leave the nose
+//  crushed and not turned up or twisted.
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\phys_car.cpp
@@ -218,6 +222,12 @@ static void testKinds() {
                                          text.c_str() + ls + 1, t2.c_str() + ls + 1);
                 same = false;
             }
+            // A file from before beams had a "bar" reads as it did.
+            if (same) {
+                std::string old = text;
+                for (size_t at; (at = old.find(" bar\n")) != std::string::npos;) old.erase(at, 4);
+                same = old != text && readPhysCar(old, r, rl, err) && writePhysCar(r, rl, d) == old;
+            }
             if (!same) { ++roundTrip; if (ki == 0) std::printf("        round trip differs (hatch)\n"); }
         }
     }
@@ -272,6 +282,119 @@ static void testCrash() {
     check(hi < 0.20f, "game step: the projection's own loss under a fifth, share", hi);
 }
 
+// Strength goes with mass here, so every car crushes about as far; what may
+// differ is the nose. The mid-engined sports car has 0.65 m of it where the
+// others have 1.2 and more, and 100 km/h has to end in that, less the fifth
+// that is left as folded metal, and in some 25 cm of footwell: v^2 / (2 x 0.76
+// m) is 52 g on average, and a real pulse peaks at about twice its average.
+// So it may go up to 105 g where the others may not.
+static void testEveryKind() {
+    std::printf("[every car into a rigid wall]\n");
+    int bad[3] = { 0, 0, 0 };
+    float lost = 0.0f;
+    for (int ki = 0; ki < (int)CarKind::Count; ++ki) {
+        const CarDims d = carDimsOf((CarKind)ki);
+        const bool shortNose = d.engine == CarEngine::Mid;
+        for (int s = 0; s < 3; ++s) {
+            const float kmh = s == 0 ? 30.0f : (s == 1 ? 60.0f : 100.0f);
+            const CrashResult r = crashCar(d, kmh, false);
+            bool ok;
+            if (s == 0) ok = r.crush >= 0.08f && r.crush <= 0.20f && r.peakG >= 15.0f && r.peakG <= 35.0f && r.intrusion < 0.02f && r.aperture < 0.01f;
+            else if (s == 1) ok = r.crush >= 0.40f && r.crush <= 0.70f && r.peakG >= 30.0f && r.peakG <= 60.0f && r.pulseMs >= 70.0f && r.pulseMs <= 120.0f && r.intrusion < 0.10f;
+            else ok = r.crush >= (shortNose ? 0.55f : 0.85f) && r.crush <= 1.30f && r.peakG >= 45.0f && r.peakG <= (shortNose ? 105.0f : 90.0f) &&
+                      r.intrusion >= 0.10f && r.intrusion <= 0.40f && r.hubBack > 0.05f;
+            if (!ok) ++bad[s];
+            lost = std::max(lost, std::max(r.energyErr, -4.0f * r.energyErr));
+            std::printf("        %-9s %3.0f km/h: crush %.2f m, peak %5.1f g, pulse %3.0f ms, cabin in %.3f m, door opening %3.0f mm, wheels back %+.2f m, unaccounted %+.1f%%%s\n",
+                        carName((CarKind)ki), kmh, r.crush, r.peakG, r.pulseMs, r.intrusion, r.aperture * 1000.0f, r.hubBack, r.energyErr * 100.0f, ok ? "" : "   <-- out of bounds");
+        }
+    }
+    check(bad[0] == 0, "30 km/h: cars outside 8-20 cm, 15-35 g, cabin whole", bad[0]);
+    check(bad[1] == 0, "60 km/h: cars outside 40-70 cm, 30-60 g, 70-120 ms, cabin in < 10 cm", bad[1]);
+    check(bad[2] == 0, "100 km/h: cars outside 85-130 cm, 45-90 g, cabin in 10-40 cm", bad[2]);
+    check(lost < 0.20f, "energy: none made (over 5%), under a fifth lost to the step, share", lost);
+}
+
+// UN R153 annex 3. What it has to leave is a cabin (UN R32 lets a seat move
+// 75 mm) and doors that open; how far the tail goes in is from the American
+// test at the same speed with a heavier barrier (FMVSS 301 as it was: 1814 kg
+// at 48 km/h), where NHTSA measured 14 cm on a big car and 40 on a small one.
+static void testRear() {
+    std::printf("[every car hit from behind, 1100 kg at 50 km/h]\n");
+    int crush = 0, peak = 0, cabin = 0;
+    for (int ki = 0; ki < (int)CarKind::Count; ++ki) {
+        std::printf("      %s\n", carName((CarKind)ki));
+        const RearResult r = rearHit(carDimsOf((CarKind)ki), 50.0f, true);
+        if (r.crush < 0.14f || r.crush > 0.45f) ++crush;
+        if (r.peakG < 10.0f || r.peakG > 30.0f) ++peak;
+        if (r.cabinShort > 0.075f || r.aperture > 0.01f) ++cabin;
+    }
+    check(crush == 0, "cars whose tail went in less than 14 cm or more than 45", crush);
+    check(peak == 0, "cars whose cabin took under 10 g or over 30", peak);
+    check(cabin == 0, "cars with a cabin over 75 mm shorter or a door that jams", cabin);
+    const RearResult r = rearHit(carDimsOf(CarKind::Hatchback), 48.0f, true, 1814.0f);
+    check(r.crush >= 0.30f && r.crush <= 0.50f, "1814 kg at 48 km/h, hatch: tail in (a small sedan: 40 cm), m", r.crush);
+}
+
+// The left third of the nose into the edge of a wall at 50 km/h. The rails
+// used to go through each other there: the bonnet side ended 14-18 cm behind
+// the rail under it and the nose stood toe up at 25-40 degrees, twisted 8-9
+// about the car's length. A real rail stays on its line: crushed cars from
+// small overlap tests lean and twist, but by a few degrees.
+static void testCorner() {
+    std::printf("[a corner of the nose into the edge of a wall, 50 km/h]\n");
+    float lean = 0.0f, twist = 0.0f, crush = 1e9f;
+    for (int ki = 0; ki < (int)CarKind::Count; ++ki) {
+        const CarDims d = carDimsOf((CarKind)ki);
+        SoftBody b;
+        CarLattice lat;
+        buildCarLattice(d, b, lat);
+        const std::vector<Vec3> rest = b.x;
+        b.transform(Quat::identity(), Vec3(0.0f, d.cgHeight, 0.0f));
+        b.canSleep = false;
+        float front = -1e9f;
+        for (int i = 0; i < b.nodeCount(); ++i) front = std::max(front, b.x[(size_t)i].z + b.radius[(size_t)i]);
+        StaticWorld w;
+        w.setGround(0.0f);
+        w.addBox(Vec3(-3.225f, 1.0f, front + 0.51f), Vec3(2.775f, 1.0f, 0.5f));
+        w.build();
+        PhysWorld pw;
+        pw.init(&w, 0);
+        pw.add(&b);
+        for (int i = 0; i < 120; ++i) pw.stepOnce();
+        b.setVelocity(Vec3(0.0f, 0.0f, 50.0f / 3.6f));
+        for (int i = 0; i < 120; ++i) pw.stepOnce();
+        std::vector<Vec3> now;
+        carSpaceNodes(b, lat.cabin, rest, now);
+        // The front ring, by where its nodes were built: rails low, the
+        // bonnet's sides high.
+        int c[4] = { -1, -1, -1, -1 };   // LR RR LU RU
+        const float zFront = rest[(size_t)lat.front[0]].z;
+        for (int i = 0; i < b.nodeCount(); ++i) {
+            const bool right = rest[(size_t)i].x > 0.0f;
+            if (std::fabs(rest[(size_t)i].z - zFront) > 0.02f || std::fabs(rest[(size_t)i].x) < 0.1f) continue;
+            for (int up = 0; up < 2; ++up) {
+                int& best = c[up * 2 + (right ? 1 : 0)];
+                const float y = rest[(size_t)i].y * (up ? 1.0f : -1.0f);
+                if (best < 0 || y > rest[(size_t)best].y * (up ? 1.0f : -1.0f)) best = i;
+            }
+        }
+        auto moved = [&](int k) { return now[(size_t)c[k]] - rest[(size_t)c[k]]; };
+        const float high = rest[(size_t)c[2]].y - rest[(size_t)c[0]].y, wide = rest[(size_t)c[1]].x - rest[(size_t)c[0]].x;
+        const float ln = std::atan2(moved(0).z - moved(2).z, high) * RAD2DEG;    // toe up is plus
+        const float tw = std::atan2(moved(1).y - moved(0).y, wide) * RAD2DEG;
+        std::printf("        %-9s rail back %.2f m, bonnet side back %.2f m over %.2f m of height: leans %+.1f deg; twist %+.1f deg\n",
+                    carName((CarKind)ki), -moved(0).z, -moved(2).z, high, ln, tw);
+        lean = std::max(lean, std::fabs(ln));
+        twist = std::max(twist, std::fabs(tw));
+        crush = std::min(crush, -moved(0).z);
+        pw.shutdown();
+    }
+    check(crush > 0.30f, "least crush of the struck corner (over 30 cm), m", crush);
+    check(lean < 15.0f, "worst lean of the struck corner, toe up (under 15), deg", lean);
+    check(twist < 6.0f, "worst twist of the nose about the car (under 6), deg", twist);
+}
+
 // A float a kilometre out holds a position to 0.06 mm, and a lattice at rest
 // moves a few hundredths of a millimetre in a sub step: measured from the
 // world origin a car there crushed itself standing still. The body keeps its
@@ -310,6 +433,9 @@ int main() {
     testKinds();
     testFarAway();
     testCrash();
+    testEveryKind();
+    testRear();
+    testCorner();
     std::printf(g_fail ? "\nFAILED (%d failures)\n" : "\nall good (0 failures)\n", g_fail);
     return g_fail ? 1 : 0;
 }

@@ -27,6 +27,15 @@
 //  bent car drives bent because its wheels stand bent, not because a rule
 //  says so.
 //
+//  A panel that hangs (CarParts: its latch has gone) is in the car but not
+//  part of its rigid body: it swings, and the car may sleep under it. A part
+//  that came off is out of the lattice altogether, and the car weighs less.
+//
+//  A car at rest on something other than its wheels - on a bare corner with
+//  the wheel gone, on its roof - sleeps PROPPED: held where it lies, for the
+//  chassis alone would sink through whatever is under it, until the forces on
+//  it change (the driver opens the throttle) or something touches it.
+//
 //  The car's tyres are its contact with the road. While the chassis carries a
 //  wheel, that wheel's lattice nodes leave the world alone (NodeNoWorld); a
 //  wheel that tears off becomes a thing of its own and collides again.
@@ -35,6 +44,7 @@
 #include <vector>
 #include "CarLattice.h"
 #include "CarSystem.h"
+#include "CarTyres.h"
 #include "World.h"
 #include "../vehicle/Chassis.h"
 #include "../vehicle/VehicleDef.h"
@@ -49,9 +59,35 @@ struct HybridWheel {
     Vec3  mount;                 // how far the outer hub node is from the factory, m
     float camber = 0.0f;         // as Vehicle::setWheelCamber: + leans toward +X
     float toe = 0.0f;            // as Vehicle::setWheelToe: + is steer to +X
-    int   mountsTorn = 0;        // of the six from its hub nodes to the body
-    bool  lost = false;
+    int   mountsTorn = 0;        // of the beams from its hub nodes to the body
+    bool  lost = false;          // too little of them left to carry it
+    bool  gone = false;          // ... and out of the lattice, a body of its own
 };
+
+// How some of a lattice's nodes move as one thing: their centre of mass (from
+// the body's origin), velocity and spin.
+struct NodeMotion {
+    float m = 0.0f;
+    Vec3  c, v, w;
+};
+NodeMotion nodeMotion(const SoftBody& b, const std::vector<int>& nodes);
+// Drags the nodes toward that common motion for the coming step, `rate` 1/s:
+// it takes the shaking out of them and neither pushes nor turns the lot.
+void dampInside(SoftBody& b, const std::vector<int>& nodes, float rate);
+// A panel by itself. The lattice has one layer of nodes for a door or a
+// bonnet, and a sheet of beams bends as cloth does: shut, its frame holds it
+// flat; hanging or lying in the road it has to be its own ribs. This is their
+// stiffness: every node drawn to where it is in the shape the panel had when
+// it was taken, turned as the panel is now turned. Bent further than kRibGive
+// it stays bent.
+struct PanelShape {
+    std::vector<Vec3> at;              // about the centre of mass, as taken
+    Quat q = Quat::identity();         // how it has turned since
+};
+void takeShape(const SoftBody& b, const std::vector<int>& nodes, PanelShape& s);
+void keepShape(SoftBody& b, const std::vector<int>& nodes, PanelShape& s);
+// Turns them as one with this torque (N m) for the coming step.
+void twist(SoftBody& b, const std::vector<int>& nodes, const Vec3& torque);
 
 class CarHybrid : public PhysStepHook {
 public:
@@ -64,6 +100,10 @@ public:
     // Any vehicle, from what it is made of: chassis and lattice both from the
     // def. False (and nothing joined) if either cannot be built yet.
     bool init(const VehicleDef& def, PhysWorld& world);
+    // The same on a lattice that is already there (readPhysCar, a test's own):
+    // nodes about their centre of mass, which stands where the def's does.
+    // False if its wheels are not the def's.
+    bool init(const VehicleDef& def, const SoftBody& nodes, const CarLattice& names, PhysWorld& world);
     void shutdown();
     // Parts, glass, mechanics: see CarSystem.h. Not owned; must outlive the car
     // or be removed. Added after init() it is attached at once.
@@ -73,6 +113,15 @@ public:
     std::vector<CrashEvent> events;
     // On its wheels, at rest, lattice asleep. Damage stays (as Vehicle::place).
     void place(const Vec3& groundPos, float yaw);
+    // As it left the factory, standing where it is: lattice, wheels, chassis,
+    // then every system. Unread events go.
+    void repair();
+    // Everything a saved game needs to put this car back as it is, systems
+    // included, into a car made from the same def. load() on numbers that are
+    // not this car's repairs it and returns false. The powertrain (gear, revs)
+    // is not in it.
+    void save(std::vector<float>& out) const;
+    bool load(const float* in, int count);
 
     // The driver, read every outer step. Edge-triggered inputs (shifts, the
     // starter, a gear request) fire once and are cleared here.
@@ -88,8 +137,30 @@ public:
     // Wake it before the next step whatever it is touching (a shot, a test).
     void  wakeNow() { m_wakeAsked = true; }
     const HybridWheel& wheel(int i) const { return m_wheel[i]; }
+    bool  propped() const { return m_propped; }
+    PhysWorld* world() const { return m_world; }
 
-    // Calm: every node within calmSpeed of the rigid motion for sleepAfter, and
+    // ---- for the systems (CarParts) ----------------------------------------
+    // Nodes in body axes about the centre of mass: as built, and as it sleeps
+    // now. A panel swinging on a sleeping car is turned in rest().
+    const std::vector<Vec3>& factory() const { return m_factory; }
+    const SoftBody& asBuilt() const { return m_new; }
+    std::vector<Vec3>& rest() { return m_rest; }
+    // How the car moves without what hangs on it, after the last awake step.
+    const NodeMotion& hull() const { return m_hullNow; }
+    // These nodes swing on the car (or, off, are part of it again).
+    void setLoose(const std::vector<int>& nodes, bool loose);
+    // These nodes have been cut out of the lattice (SoftBody::cutOut, retire):
+    // the car goes on without them, awake.
+    void partLeft(const std::vector<int>& nodes);
+    // A push (N s, and N m s about the centre of mass) on a sleeping car's
+    // rigid body: what a panel swinging on it does to it.
+    void pushAsleep(const Vec3& lin, const Vec3& ang);
+
+    // Calm: every node within calmSpeed of the rigid motion for sleepAfter (or,
+    // on a car that stands, not a millimetre from its place all that time: a
+    // node pinched in crushed metal between two beams that only push has a
+    // speed at the end of every sub step and goes nowhere), and
     // nothing touching (or the car standing still). Then it sleeps.
     float calmSpeed = 0.05f;     // m/s
     float sleepAfter = 0.25f;    // s
@@ -114,7 +185,10 @@ private:
     void wake();
     void sleepNow(float jump);
     bool approaching(float stepDt);
-    void applyForces();
+    void applyForces(const Vec3* tyreWas);
+    Vec3 unheld() const;         // what the chassis alone would push the car with now, weight included
+    void weigh();                // the chassis' mass and inertia from the nodes left
+    void resetWheels();
     float readBack();            // returns the worst node speed against the rigid motion
     void updateWheels(float stepDt);
 
@@ -122,18 +196,31 @@ private:
     void join(PhysWorld& world);         // chassis and lattice are built: the rest
 
     PhysWorld* m_world = nullptr;
+    CarTyres m_tyres;                  // its wheels against kerbs and walls
     std::vector<CarSystem*> m_systems;
     bool  m_awake = false;
     bool  m_wakeAsked = false;
+    bool  m_propped = false;
+    Vec3  m_propForce;                 // unheld() as it fell asleep
+    int   m_propOff = 0;               // steps running that it has been different
     float m_calm = 0.0f;
+    std::vector<Vec3> m_stood;   // where its nodes were when it last stirred, body axes
+    float m_stoodFor = 0.0f;
+    bool  looseLies() const;
+    bool  stirred();             // has any gone a millimetre from there?
 
     std::vector<Vec3>    m_rest;       // body axes, about the centre of mass: what it sleeps as
     std::vector<Vec3>    m_factory;    // the same, as it left the factory
     std::vector<uint8_t> m_wheelOf;    // the station, or kBody for the body
-    std::vector<uint8_t> m_inCar;      // 0 for the nodes of a wheel that came off
+    std::vector<uint8_t> m_inCar;      // 0 for the nodes of a wheel or a part that came off
+    std::vector<uint8_t> m_loose;      // 1 for a hanging panel's
+    std::vector<int>     m_hull;       // in the car and not hanging: filled only while something hangs
+    bool  m_anyLoose = false;
+    NodeMotion m_hullNow;
     std::vector<int>     m_core;       // body nodes: what the turn is matched on
     std::vector<int>     m_wakeNodes;  // surface nodes of the body: what wakes it
-    std::vector<int>     m_mounts[kMaxWheels];  // each wheel's beams from a hub node to the body
+    std::vector<int>     m_mounts[kMaxWheels];  // each wheel's beams to the body, stops left out
+    float m_mountHold[kMaxWheels] = {};         // N they pull with before they give, all together
     std::vector<int>     m_cand;
     std::vector<float>   m_wgt;        // how far each body node is trusted in the match
     Vec3  m_xc, m_rc;                  // the weighted centres the match used, now and at rest
@@ -144,6 +231,9 @@ private:
     Vec3  m_c, m_v, m_w;
     Quat  m_q = Quat::identity();
     float m_mass = 0.0f;
+    SoftBody m_new;                    // the lattice as built, for repair()
+    float m_newMass = 0.0f;            // ... and the chassis' numbers
+    Vec3  m_newInertia;
     float m_toeSign = 1.0f;            // which way Quat::rotY turns +Z
 };
 

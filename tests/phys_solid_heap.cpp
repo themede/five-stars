@@ -138,7 +138,7 @@ static void testMaterials() {
 
 // ------------------------------------------------------------------- stacks --
 static const char* nameOf(const RigidBody& b) {
-    static const char* n[] = { "ball", "capsule", "box", "?", "hull or stool" };
+    static const char* n[] = { "ball", "capsule", "box", "wheel", "?", "hull or stool" };
     return b.shape == RigidShapeKind::Compound && b.shapes->list.size() == 1 ? "hull" : n[(int)b.shape];
 }
 // The deepest any two of them, or one and the pit, are into each other.

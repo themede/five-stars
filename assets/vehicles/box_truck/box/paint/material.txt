@@ -1,0 +1,2 @@
+# Ribbed panels, eight ribs to a picture; the box keeps its colour.
+metres 1.2

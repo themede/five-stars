@@ -336,6 +336,7 @@ struct Scene {
     std::vector<Vec3> skinRest;
     CarKind skinKind = CarKind::Hatchback;
     bool rods = true;                       // draw the soft bodies at all
+    bool ownWheels = false;                 // gfxDraw draws them, on the car and off it
     // A scene with meshes of its own (tests/view/*.inl): made once the
     // renderer is up, refreshed after every physics frame, drawn in every
     // pass (shadow = depth only), let go at the end.
@@ -664,6 +665,15 @@ static void sceneCorner(Scene& sc) {
 #include "view/props.inl"
 #include "view/breaks.inl"
 
+// A wheel, its axle along the box's X: four slabs an eighth of a turn apart,
+// solid from the side as well (the cylinder has no ends), and one spoke
+// proud of them so its turning shows.
+static void drawWheel(Renderer& gfx, const GpuMesh& box, const Quat& q, const Vec3& at, float r, float width, const Vec3& tint, bool shadowPass) {
+    for (int k = 0; k < 4; ++k)
+        gfx.drawStatic(box, matScale(Vec3(width, 1.96f * r, 0.812f * r)) * matFromQuatPos(q * Quat::rotX(0.25f * PI * (float)k), at), tint, shadowPass);
+    gfx.drawStatic(box, matScale(Vec3(width * 1.06f, 1.2f * r, 0.2f * r)) * matFromQuatPos(q, at), tint * 2.2f, shadowPass);
+}
+
 static bool makeScene(const std::string& name, Scene& sc) {
     sc.name = name;
     if (name == "cubes") { sceneCubes(sc); }
@@ -873,18 +883,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         }
                     }
                     break;
+                case RigidShapeKind::Wheel:
+                    if (!sc.ownWheels) drawWheel(gfx, box, b.q, b.x, b.radius, 2.0f * b.half.x, tint, shadowPass);
+                    break;
                 }
             }
-            if (sc.hybrid) {
+            if (sc.hybrid && !sc.ownWheels) {
                 // The chassis' tyres, as it holds them: the lattice has hubs
                 // and no tyres, and a wheel knocked out of line shows here.
                 const CarHybrid& h = *sc.hybrid;
-                const float r = h.car.spec.tyre.radius, wdt = h.car.spec.tyre.width;
                 if (!shadowPass) gfx.setMaterial(Materials::gunmetal());
-                for (int k = 0; k < 4; ++k) {
+                for (int k = 0; k < h.lat.wheels; ++k) {
+                    if (h.wheel(k).gone) continue;
                     const WheelState& w = h.car.wheel(k);
-                    gfx.drawStatic(box, matScale(Vec3(wdt, 2.0f * r, 2.0f * r)) * matFromQuatPos(w.rot, w.pos),
-                                   Vec3(0.18f, 0.18f, 0.20f), shadowPass);
+                    const TyreSpec& ty = h.car.axle(k / 2).tyre;
+                    drawWheel(gfx, box, w.rot, w.pos, ty.radius, ty.width, Vec3(0.18f, 0.18f, 0.20f), shadowPass);
                 }
             }
             if (sc.rods && !softMesh.empty()) {

@@ -21,6 +21,7 @@ float rigidVolume(const RigidBody& b) {
     case RigidShapeKind::Box:     return 8.0f * b.half.x * b.half.y * b.half.z;
     case RigidShapeKind::Hull:
     case RigidShapeKind::Compound: return b.shapes ? b.shapes->volume : 0.0f;
+    case RigidShapeKind::Wheel:   return PI * b.radius * b.radius * 2.0f * b.half.x;
     }
     return 0.0f;
 }
@@ -57,6 +58,11 @@ void rigidSetMass(RigidBody& b, float m) {
         const Vec3 k = b.shapes ? b.shapes->inertia * m : Vec3(1, 1, 1);
         b.invI = Vec3(1.0f / std::max(k.x, 1.0e-9f), 1.0f / std::max(k.y, 1.0e-9f), 1.0f / std::max(k.z, 1.0e-9f));
         return;
+    }
+    case RigidShapeKind::Wheel: {
+        const float r2 = b.radius * b.radius, t = m * (0.25f * r2 + b.half.x * b.half.x / 3.0f);
+        I = Vec3(0.5f * m * r2, t, t);
+        break;
     }
     }
     b.invI = Vec3(1.0f / std::max(I.x, 1.0e-6f), 1.0f / std::max(I.y, 1.0e-6f),
@@ -270,6 +276,12 @@ void rigidBounds(const RigidBody& b, Vec3& lo, Vec3& hi) {
         lo = c - e; hi = c + e;
         return;
     }
+    case RigidShapeKind::Wheel: {
+        const Vec3 ax = rotate(b.q, Vec3(1, 0, 0));
+        auto reach = [&](float a) { return b.radius * std::sqrt(std::max(0.0f, 1.0f - a * a)) + b.half.x * std::fabs(a); };
+        e = Vec3(reach(ax.x), reach(ax.y), reach(ax.z));
+        break;
+    }
     }
     lo = b.x - e; hi = b.x + e;
 }
@@ -283,6 +295,7 @@ static void posed(RigidShapeKind kind, const Vec3& c, const Quat& q, const Vec3&
                   ConvexShape& out) {
     switch (kind) {
     case RigidShapeKind::Sphere:
+    case RigidShapeKind::Wheel:             // to other bodies and to queries a ball
     case RigidShapeKind::Capsule: {
         const Vec3 e = kind == RigidShapeKind::Capsule ? rotate(q, Vec3(0, half.y, 0)) : Vec3();
         out.kind = ConvexShape::Round;
@@ -325,6 +338,7 @@ float rigidReach(const RigidBody& b) {
     case RigidShapeKind::Sphere:  return b.radius;
     case RigidShapeKind::Capsule: return b.half.y + b.radius;
     case RigidShapeKind::Box:     return length(b.half);
+    case RigidShapeKind::Wheel:   return std::sqrt(b.radius * b.radius + b.half.x * b.half.x);
     default:                      return b.shapes ? b.shapes->reach : 0.0f;
     }
 }
@@ -334,6 +348,7 @@ float rigidThin(const RigidBody& b) {
     case RigidShapeKind::Sphere:
     case RigidShapeKind::Capsule: return b.radius;
     case RigidShapeKind::Box:     return std::min(b.half.x, std::min(b.half.y, b.half.z));
+    case RigidShapeKind::Wheel:   return std::min(b.half.x, b.radius);
     default:                      return b.shapes ? b.shapes->thin : 0.0f;
     }
 }
@@ -378,8 +393,34 @@ static int samples(const RigidBody& b, Vec3* pts, float* rad) {
         }
         return n;
     }
+    case RigidShapeKind::Wheel:
+        break;   // its points depend on which way the surface is: wheelPoints
     }
     return 0;
+}
+
+// Where a wheel meets a surface with normal n: on each of its two shoulders,
+// rings with a tube's round edge, the point furthest down n and two more a
+// third of the way round either side. Rolling, only the lowest touch; on its
+// side all three of the lower shoulder do, and it lies still on them.
+// Returns the tube's radius: the points are centres of spheres that big, about
+// the wheel's own.
+static float wheelPoints(const RigidBody& b, const Vec3& n, Vec3* pts) {
+    const float tube = std::min(b.half.x, 0.2f * b.radius), ring = b.radius - tube, out = b.half.x - tube;
+    const Vec3 ax = rotate(b.q, Vec3(1, 0, 0));
+    Vec3 d = ax * dot(ax, n) - n;
+    const float len = length(d);
+    // Flat on its side every direction is as low as the next: keep to the
+    // wheel's own, so the points do not run round it.
+    d = len > 0.02f ? d * (1.0f / len) : rotate(b.q, Vec3(0, 1, 0));
+    const Vec3 s = cross(ax, d);
+    for (int k = 0; k < 2; ++k) {
+        const Vec3 c = ax * (k ? out : -out);
+        pts[3 * k] = c + d * ring;
+        pts[3 * k + 1] = c + (d * -0.5f + s * 0.8660254f) * ring;
+        pts[3 * k + 2] = c + (d * -0.5f - s * 0.8660254f) * ring;
+    }
+    return tube;
 }
 
 void RigidSet::beginGroup(int g, const StaticWorld& world, float stepDt) {
@@ -1127,6 +1168,25 @@ void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float
     const Vec3 go = b.v * stepDt;
     const float turn = length(b.w) * rigidReach(b) * stepDt;
     const float margin = contactMargin + length(go) + turn;
+    if (b.shape == RigidShapeKind::Wheel) {
+        // Which way the surface is comes from the whole wheel as a ball.
+        SurfaceHit hit;
+        auto touches = [&](const Vec3& p, float r) {
+            return shape < 0 ? world.sphereVsGroundAt(b.x, p, r, margin, hit) : world.sphereVsAt(b.x, shape, p, r, margin, hit);
+        };
+        if (!touches(Vec3(), b.radius)) return;
+        Vec3 pts[6];
+        const float tube = wheelPoints(b, hit.normal, pts);
+        for (const Vec3& p : pts) {
+            if (!touches(p, tube) || hit.depth <= -margin) continue;
+            Touch t;
+            t.n = hit.normal; t.pa = p - hit.normal * tube; t.pb = hit.point;
+            t.pieceA = b.piece;
+            t.matA = b.material; t.matB = hit.material;
+            addContact(bi, -1, shape, t, false, out);
+        }
+        return;
+    }
     const bool quick = dot(go, go) > sq(rigidThin(b));
     // Of something quick or turning fast any corner may be the next one down:
     // all of them are kept, not the four that would hold it if it lay there.

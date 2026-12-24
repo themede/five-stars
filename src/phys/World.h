@@ -23,6 +23,7 @@
 #include "Static.h"
 #include "Soft.h"
 #include "Rigid.h"
+#include "SoftContact.h"
 #include "Jobs.h"
 
 namespace pm {
@@ -92,6 +93,7 @@ private:
         int substeps = 1;
         float cost = 0.0f;
         int pairFirst = 0, pairCount = 0;   // its rigid group pairs in m_islandPairs
+        int skinFirst = 0, skinCount = 0;   // its pairs with a soft body in m_islandSkins
     };
     int  find(int u);
     void unite(int a, int b);
@@ -102,6 +104,7 @@ private:
     std::vector<SoftBody*> m_soft;
     std::vector<PhysStepHook*> m_hooks;
     RigidSet m_rigid;
+    SoftContacts m_skins;
     JobPool  m_jobs;
 
     std::vector<Unit>   m_units;
@@ -111,7 +114,7 @@ private:
     std::vector<int>    m_order;
     // Island building (main thread only) and per-thread solving scratch,
     // grown before the jobs start so a warmed-up step allocates nothing.
-    struct Box { Vec3 lo, hi; bool awake; int unit; };
+    struct Box { Vec3 lo, hi; bool awake; bool moving; int unit; };
     std::vector<Box> m_boxes;
     // The grid the pairs are found in: every unit's fat bounds entered in
     // each cell they cover, sorted by cell; units too big for it are tested
@@ -122,11 +125,18 @@ private:
     std::vector<int>   m_pairA, m_pairB;       // overlapping units this step
     std::vector<int>   m_islandPairs;          // rigid group pairs by island, 2 ints each
     std::vector<int>   m_pairStart, m_pairFill;
+    // Pairs with a soft body in them: which units, and what SoftContacts keeps for them.
+    struct Skins { int a, b, pair; };
+    std::vector<Skins> m_skinPairs;
+    std::vector<int>   m_islandSkins;          // SoftContacts pairs by island
+    std::vector<int>   m_skinStart, m_skinFill;
     std::vector<int> m_root, m_islandOf, m_start, m_fill, m_sorted;
     struct Scratch {
         std::vector<int> groups;
         std::vector<SoftBody*> softs;
         std::vector<RigidContact> contacts;
+        std::vector<Vec3> at;             // where the rigid bodies were as the step began
+        std::vector<Quat> turned;
     };
     std::vector<Scratch> m_scratch;
     float  m_acc = 0.0f;
