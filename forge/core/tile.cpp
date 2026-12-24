@@ -40,6 +40,9 @@ bool bakeTile(const TileRecipe& recipe, int size, int seed, TileMaps& out, std::
     out.roughness = Image(size, size, 1);
     out.occlusion = Image(size, size, 1);
     out.lit = Image(size, size);
+    const bool metal = level.m.size() == pixels &&
+        std::any_of(level.m.begin(), level.m.end(), [](float m) { return m > .002f; });
+    if (metal) out.metallic = Image(size, size, 1);
     const float invSpan = .5f / sw.texel();
     const Vec3 light = normalize(Vec3(-.65f, -.55f, .62f));
     std::atomic<bool> invalid{ false };
@@ -62,6 +65,7 @@ bool bakeTile(const TileRecipe& recipe, int size, int seed, TileMaps& out, std::
             putRGB(out.normal.at(x,y), n * .5f + Vec3(.5f,.5f,.5f));
             out.roughness.px[i] = byteOf(level.r[i]);
             out.occlusion.px[i] = byteOf(level.ao[i]);
+            if (metal) out.metallic.px[i] = byteOf(level.m[i]);
             // Approximate the display transfer on the light term only.
             // Swatch colours are already sRGB.
             const float diffuse = .32f + 1.15f * std::max(0.f, dot(n, light));
@@ -78,6 +82,10 @@ bool bakeTile(const TileRecipe& recipe, int size, int seed, TileMaps& out, std::
 
 bool TileMaps::write(const std::string& folder) const {
     const std::string prefix = folder + "\\tile_";
+    // The game takes a metalness map whenever the folder has one, so a material
+    // that no longer uses it must not leave the old file behind.
+    if (metallic.w == 0) std::remove((prefix + "Metallic.png").c_str());
+    else if (!writePng(prefix + "Metallic.png", metallic)) return false;
     return color.w > 0 && writePng(prefix + "Color.png", color)
         && writePng(prefix + "NormalDX.png", normal)
         && writePng(prefix + "Roughness.png", roughness)
