@@ -709,6 +709,7 @@ void SoftContacts::end() {
         p->group = -1;
         for (int k = 0; k < 2; ++k) { p->onTri[k].clear(); p->tyreNode[k].clear(); p->tyreTri[k].clear(); }
         p->edge.clear();
+        p->through.clear();
         p->bodyTri.clear();
     }
 }
@@ -732,6 +733,7 @@ SoftContacts::Pair* SoftContacts::find(SoftBody* a, SoftBody* b, int group, int&
             p.triBox[k].reserve(1024);
         }
         p.onTriWas.reserve(2048);
+        p.through.reserve(64);
         p.edge.reserve(4096);
         p.edgeWas.reserve(4096);
         p.tyreNodeWas.reserve(512);
@@ -750,8 +752,8 @@ SoftContacts::Pair* SoftContacts::find(SoftBody* a, SoftBody* b, int group, int&
     p.b = b;
     p.group = group;
     p.born = true;
-    p.passing = false;
     p.inside.clear();
+    p.through.clear();
     index = free;
     return &p;
 }
@@ -768,16 +770,12 @@ int SoftContacts::pairOf(SoftBody* a, int group) {
     return i;
 }
 
-void SoftContacts::untangle(const SoftBody* a, const SoftBody* b) {
-    for (auto& p : m_pairs) if (p->a && p->b && ((p->a == a && p->b == b) || (p->a == b && p->b == a))) p->passing = true;
-}
-
 void SoftContacts::save(const SoftBody* a, const SoftBody* b, std::vector<float>& out) const {
     const Pair* p = nullptr;
     for (const auto& q : m_pairs) if (q->a == a && q->b == b && a && b) p = q.get();
-    out.push_back(!p || p->born ? 0.0f : (p->passing ? 2.0f : 1.0f));
+    out.push_back(p && !p->born ? 1.0f : 0.0f);
     if (!p || p->born) return;
-    for (const std::vector<Near>* l : { &p->onTri[0], &p->onTri[1], &p->edge, &p->tyreNode[0], &p->tyreNode[1], &p->tyreTri[0], &p->tyreTri[1] }) {
+    for (const std::vector<Near>* l : { &p->onTri[0], &p->onTri[1], &p->edge, &p->tyreNode[0], &p->tyreNode[1], &p->tyreTri[0], &p->tyreTri[1], &p->through }) {
         const size_t at = out.size();
         out.push_back(0.0f);
         for (const Near& c : *l) {
@@ -790,13 +788,11 @@ void SoftContacts::save(const SoftBody* a, const SoftBody* b, std::vector<float>
 
 const float* SoftContacts::load(SoftBody* a, SoftBody* b, const float* in, const float* end) {
     if (in >= end) return nullptr;
-    const float how = *in++;
-    if (how == 0.0f) return in;
+    if (*in++ == 0.0f) return in;
     int i = 0;
     Pair& p = *find(a, b, -1, i);
     p.born = false;
-    p.passing = how == 2.0f;
-    for (std::vector<Near>* l : { &p.onTri[0], &p.onTri[1], &p.edge, &p.tyreNode[0], &p.tyreNode[1], &p.tyreTri[0], &p.tyreTri[1] }) {
+    for (std::vector<Near>* l : { &p.onTri[0], &p.onTri[1], &p.edge, &p.tyreNode[0], &p.tyreNode[1], &p.tyreTri[0], &p.tyreTri[1], &p.through }) {
         l->clear();
         if (in >= end) return nullptr;
         const int n = (int)*in++;
@@ -981,6 +977,70 @@ bool SoftContacts::stillInside(Pair& P, const SoftBody& a, const RigidBody& rb, 
     return false;
 }
 
+// Is p in the hull of T's nodes? Walks to the hull's nearest point (Gilbert);
+// a plane between the two ends it at once.
+static bool inHull(const SoftBody& T, const Vec3& p) {
+    Vec3 v = T.x[0] - p;
+    for (int k = 0; k < 40 && lengthSq(v) > sq(0.005f); ++k) {
+        Vec3 s;
+        float least = 1.0e30f;
+        for (int i = 0; i < T.nodeCount(); ++i) {
+            if (T.gone(i)) continue;
+            const Vec3 q = T.x[(size_t)i] - p;
+            const float d = dot(v, q);
+            if (d < least) { least = d; s = q; }
+        }
+        if (least > 0.0f) return false;
+        const Vec3 e = s - v;
+        v += e * clampf(-dot(v, e) / std::max(lengthSq(e), 1.0e-9f), 0.0f, 1.0f);
+    }
+    return true;
+}
+
+// Which groups the piece is still round, or still touches.
+void SoftContacts::letOut(Pair& P) {
+    if (!P.born && P.through.empty()) return;
+    const bool aBig = P.a->mass() >= P.b->mass();
+    const SoftBody &C = aBig ? *P.a : *P.b, &T = aBig ? *P.b : *P.a;
+    const Vec3 off = C.origin - T.origin;
+    Vec3 lo, hi;
+    T.bounds(lo, hi);
+    lo = lo - T.origin;
+    hi = hi - T.origin;
+    auto has = [&](int g) { for (const Near& n : P.through) if ((int)n.key == g) return true; return false; };
+    if (P.born) {
+        for (int i = 0; i < C.nodeCount(); ++i) {
+            const Vec3 p = C.x[(size_t)i] + off;
+            if (C.gone(i) || apart(p, p, lo, hi) || has((int)C.ngroup[(size_t)i]) || P.through.size() == P.through.capacity()) continue;
+            if (inHull(T, p)) P.through.push_back({ (uint32_t)C.ngroup[(size_t)i], 1 });
+        }
+        return;
+    }
+    size_t kept = 0;
+    for (const Near& n : P.through) {
+        bool in = false;
+        for (int i = 0; i < C.nodeCount() && !in; ++i) {
+            if (C.gone(i) || (uint32_t)C.ngroup[(size_t)i] != n.key) continue;
+            const Vec3 p = C.x[(size_t)i] + off, r(C.radius[(size_t)i] + kSkin);
+            if (apart(p - r, p + r, lo, hi)) continue;
+            in = inHull(T, p);
+            for (size_t k = 0; k < T.tris.size() && !in; ++k) {
+                const SoftTri& t = T.tris[k];
+                in = !(t.bits & TriGone) && lengthSq(closestOnTriangle(p, T.x[t.a], T.x[t.b], T.x[t.c]) - p) < r.x * r.x;
+            }
+        }
+        for (const SoftTri& t : C.tris) {
+            if (in) break;
+            if ((t.bits & TriGone) || (uint32_t)t.group != n.key) continue;
+            const Vec3 a = C.x[t.a] + off, b = C.x[t.b] + off, c = C.x[t.c] + off;
+            for (int i = 0; i < T.nodeCount() && !in; ++i)
+                in = !T.gone(i) && lengthSq(closestOnTriangle(T.x[(size_t)i], a, b, c) - T.x[(size_t)i]) < sq(T.radius[(size_t)i] + kSkin);
+        }
+        if (in) P.through[kept++] = n;
+    }
+    P.through.resize(kept);
+}
+
 // ----------------------------------------------------------- candidates ------
 void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
     Pair& P = *m_pairs[(size_t)index];
@@ -1080,13 +1140,14 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
             P.triBox[k][i].hi = maxV(x.hi, maxV(y.hi, z.hi));
         }
     }
+    letOut(P);
+    const int big = B[0]->mass() >= B[1]->mass() ? 0 : 1;
+    auto lets = [&](int k, int g) {
+        if (k == big) for (const Near& n : P.through) if ((int)n.key == g) return true;
+        return false;
+    };
     const Vec3 pad(kPad + kSkin);
-    Vec3 rlo = maxV(lo[0], lo[1]) - pad, rhi = minV(hi[0], hi[1]) + pad;    // where both can be
-    if (P.passing) {
-        P.passing = rlo.x <= rhi.x && rlo.y <= rhi.y && rlo.z <= rhi.z;
-        rlo = Vec3(1e30f);
-        rhi = Vec3(-1e30f);
-    }
+    const Vec3 rlo = maxV(lo[0], lo[1]) - pad, rhi = minV(hi[0], hi[1]) + pad;    // where both can be
     for (int k = 0; k < 2; ++k) {
         P.onTri[k].swap(P.onTriWas);
         P.onTri[k].clear();
@@ -1098,12 +1159,12 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
         P.nodes.clear();
         for (size_t i = 0; i < N.x.size(); ++i) {
             const Vec3 r(N.radius[i]);
-            if (!apart(nb[i].lo - r, nb[i].hi + r, rlo, rhi) && touchable(N, (int)i)) P.nodes.push_back((uint16_t)i);
+            if (!apart(nb[i].lo - r, nb[i].hi + r, rlo, rhi) && touchable(N, (int)i) && !lets(k, (int)N.ngroup[i])) P.nodes.push_back((uint16_t)i);
         }
         for (size_t ti = 0; ti < T.tris.size(); ++ti) {
             const SoftTri& t = T.tris[ti];
             const Box& tb = P.triBox[1 - k][ti];
-            if ((t.bits & TriGone) || apart(tb.lo, tb.hi, rlo, rhi)) continue;
+            if ((t.bits & TriGone) || apart(tb.lo, tb.hi, rlo, rhi) || lets(1 - k, (int)t.group)) continue;
             const Vec3 tlo = tb.lo - Vec3(kPad), thi = tb.hi + Vec3(kPad);
             const Vec3 q0 = T.x[t.a] + off[1 - k], q1 = T.x[t.b] + off[1 - k], q2 = T.x[t.c] + off[1 - k];
             const Vec3 tv = (T.v[t.a] + T.v[t.b] + T.v[t.c]) * (1.0f / 3.0f);
@@ -1180,7 +1241,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
     for (size_t j = 0; j < P.b->edges.size(); ++j) {
         const Box e = edgeBox(1, P.b->edges[j]);
         if (P.b->edges[j].beam >= 0 && P.b->beams[(size_t)P.b->edges[j].beam].broken) continue;
-        if (apart(e.lo, e.hi, rlo, rhi)) continue;
+        if (apart(e.lo, e.hi, rlo, rhi) || lets(1, (int)P.b->ngroup[P.b->edges[j].a])) continue;
         P.edgesB.push_back((uint16_t)j);
         P.edgeBoxB.push_back(e);
         P.flatB.push_back(flat(*P.b, P.b->edges[j]));
@@ -1189,7 +1250,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
         const SoftEdge& ea = a.edges[i];
         if (ea.beam >= 0 && a.beams[(size_t)ea.beam].broken) continue;
         Box e = edgeBox(0, ea);
-        if (apart(e.lo, e.hi, rlo, rhi)) continue;
+        if (apart(e.lo, e.hi, rlo, rhi) || lets(0, (int)a.ngroup[ea.a])) continue;
         const bool even = flat(a, ea);
         e.lo -= pad;
         e.hi += pad;

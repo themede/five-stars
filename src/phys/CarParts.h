@@ -90,10 +90,15 @@ public:
     bool load(CarHybrid& car, const float* in, int count) override;
 
     // ---- thresholds (docs/physics/STATUS.md, Ф6) ---------------------------
-    // How much a beam that holds a pane's frame has flowed, as a share of its
-    // length, and how hard one of the frame's nodes was jerked against the car
-    // within one outer step.
-    float crackStretch = 0.012f, crackJerk = 8.0f;   // laminated; m/s
+    // How hard one node of a pane's frame was jerked against the car within one
+    // outer step, how far the frame has gone out of true (burstBend below), and
+    // the blow the whole car took: its speed against its own mean of the last
+    // tenth of a second, all it sees of the bags and heads that reach the
+    // glass. How far the beams about the frame flowed says nothing: the cowl's
+    // does as much along a wall at 60 as in one. Over eight vehicles a scrape at
+    // 60 is a blow of up to 4 and one at 100 of 8.5, a wall met square at 30
+    // of 7 to 8.7, at 60 of 10 and more.
+    float crackJerk = 8.0f, crackBend = 0.012f, crackBlow = 9.0f;    // laminated; m/s, m, m/s
     // Tempered; m/s. Ф6 had 5 from the bare lattice. Measured again on the
     // whole car, four kinds of it: into a wall at 60 at most 5.9 but for the
     // sports car's 9; side on into a post at 30, 7.5 to 12 beside it and at
@@ -192,8 +197,6 @@ private:
     void watch(CarHybrid& car, float dt);                     // glass and lamps, lattice awake
     void watchPieces(CarHybrid& car);               // glass that left with its door
     void settlePieces(float dt);
-    void dropHung(CarHybrid& car, float dt);        // what came off but is caught in the car
-    bool liesOn(const SoftBody& below, const SoftBody& piece) const;
     void breakPane(CarHybrid& car, Pane& p, const Vec3* at = nullptr);
     void breakLamp(CarHybrid& car, Lamp& l);
     void moveGlass(int item);                       // into the item's own nodes: its frame is no longer the body
@@ -222,7 +225,7 @@ private:
     std::vector<std::unique_ptr<SoftBody>> m_pieces;
     std::vector<int>   m_pieceItem;       // by piece: the item that came off
     std::vector<PanelShape> m_pieceShape;
-    std::vector<float> m_pieceHung;       // s it has gone along with the car, held by nothing but its edges
+    Vec3  m_mean;                         // the car's speed over the last tenth of a second
     std::vector<float> m_pieceStill;      // s it has lain still, whoever kept waking it
     std::vector<Where> m_where;           // by node
     std::vector<int>   m_map;             // scratch for cutOut

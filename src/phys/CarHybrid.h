@@ -149,6 +149,7 @@ public:
     std::vector<Vec3>& rest() { return m_rest; }
     // How the car moves without what hangs on it, after the last awake step.
     const NodeMotion& hull() const { return m_hullNow; }
+    const std::vector<int>& hullNodes() const { return m_hull; }     // empty while nothing hangs
     // These nodes swing on the car (or, off, are part of it again).
     void setLoose(const std::vector<int>& nodes, bool loose);
     // These nodes have been cut out of the lattice (SoftBody::cutOut, retire):

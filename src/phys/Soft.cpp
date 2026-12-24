@@ -812,10 +812,6 @@ float SoftBody::endStep(float stepDt) {
         float most = 0.0f;
         for (int i = 0; i < nodeCount(); ++i) most = std::max(most, lengthSq(went(i)));
         rests = most < sleepSpeed * sleepSpeed;
-        // A bonnet on two of its corners, a door leant on the car: it rocks where
-        // it is, slow again and again. A small swing holds its clock and does not
-        // set it back, or it would be watched for as long as it rocks.
-        rocks = most < 4.0f * sleepSpeed * sleepSpeed;
         // Rocking on two or three points, a thing slides nowhere, and no contact
         // takes anything from it: a door that leaned on its car swung for ever.
         // Sheet and trim rub at the points it stands on.
@@ -824,6 +820,10 @@ float SoftBody::endStep(float stepDt) {
             m_contactLoss += kineticEnergy() * (1.0f - keep * keep);
             for (Vec3& vi : v) vi *= keep;
         }
+        // A bonnet on two of its corners, a door leant on the car: it rocks where
+        // it is, slow again and again. A small swing holds its clock and does not
+        // set it back, or it would be watched for as long as it rocks.
+        rocks = most < 4.0f * sleepSpeed * sleepSpeed;
     }
     if (rests) m_still += stepDt;
     else if (!rocks) m_still = 0.0f;

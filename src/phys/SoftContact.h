@@ -86,10 +86,6 @@ public:
     void save(const SoftBody* a, const SoftBody* b, std::vector<float>& out) const;
     const float* load(SoftBody* a, SoftBody* b, const float* in, const float* end);
 
-    // These two are caught in each other, sheet hooked behind sheet: they pass
-    // from now on, until they have been clear of each other once.
-    void untangle(const SoftBody* a, const SoftBody* b);
-
     // How many candidates a pair carries (tests, the cost).
     int  candidates(int pair) const;
     int  pairCount() const { return (int)m_pairs.size(); }
@@ -111,8 +107,11 @@ private:
         int  group = -1;
         bool asked = false;
         bool born = false;                              // made this step
-        bool passing = false;                           // untangle()
         std::vector<int> inside;                        // rigid bodies that began in a's skin and are not out yet
+        // Groups of the bigger one the smaller was cut off round: a bumper is a
+        // box with the ends of the rails in it, and hung on them in the air.
+        // They let it go until it is off them. Key: the group; side: 1.
+        std::vector<Near> through;
         std::vector<uint8_t> rubs;                  // a body with itself: groups pressed in the last step
         std::vector<Near> onTri[2], onTriWas;           // [0]: a's nodes on b's triangles
         std::vector<Near> edge, edgeWas;                // a's edges across b's
@@ -129,6 +128,8 @@ private:
     // A wheel set free starts inside the arch it was in, and passes through
     // the car until it is out of it.
     static bool stillInside(Pair& P, const SoftBody& a, const RigidBody& rb, int bi);
+
+    static void letOut(Pair& P);
 
     std::vector<std::unique_ptr<Pair>> m_pairs;
 };

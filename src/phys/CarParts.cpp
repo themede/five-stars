@@ -213,7 +213,6 @@ void CarParts::clearPieces() {
     m_pieceItem.clear();
     m_pieceShape.clear();
     m_pieceStill.clear();
-    m_pieceHung.clear();
     for (int& b : m_wheelBody) b = -1;
 }
 
@@ -312,8 +311,8 @@ void CarParts::build(CarHybrid& car) {
         if (it.bolted && it.tris.empty())
             for (int n : it.nodes) {
                 const std::vector<Vec3>& at = car.factory();
-                int& c = it.corner[at[(size_t)n].x > 0.0f];
-                if (c < 0 || std::fabs(at[(size_t)n].x) > std::fabs(at[(size_t)c].x)) c = n;
+                int& far = it.corner[at[(size_t)n].x > 0.0f];
+                if (far < 0 || std::fabs(at[(size_t)n].x) > std::fabs(at[(size_t)far].x)) far = n;
             }
     }
     for (size_t i = 0; i < parts.size(); ++i) {
@@ -634,7 +633,7 @@ void CarParts::cornerIn(CarHybrid& car, Item& it) {
         by[s] = length(rotate(qi, b.x[(size_t)n] - c) - was[(size_t)n]);
     }
     const int s = by[1] > by[0];
-    if (by[s] - by[1 - s] < kCorner) return;
+    if (by[s] - by[1 - s] < kCorner || by[s] < 2.0f * by[1 - s]) return;
     const float half = std::fabs(was[(size_t)it.corner[s]].x);
     const int self = (int)(&it - m_items.data());
     for (const std::vector<int>* set : { &it.hinge, &it.press })
@@ -648,6 +647,7 @@ void CarParts::cornerIn(CarHybrid& car, Item& it) {
 
 // A blow or a rub on the skin, joules of one step: what is made of glass or
 // thin plastic there breaks where it is touched, however stiff what is behind.
+// A windscreen lies behind its pillars, and those take the rub.
 void CarParts::touched(CarHybrid& car, const Vec3& at, float joules) {
     const SoftBody& b = car.body;
     auto near2 = [&](const std::vector<int>& nodes, float reach) {
@@ -658,7 +658,7 @@ void CarParts::touched(CarHybrid& car, const Vec3& at, float joules) {
     for (Lamp& l : m_lamps)
         if (!l.broken && joules > lampTouch && !b.gone(l.n[0]) && near2({ l.n[0], l.n[1], l.n[2] }, 0.03f)) breakLamp(car, l);
     for (Pane& p : m_panes)
-        if (p.state == GlassState::Whole && joules > glassTouch && !p.frame.empty() && near2(p.frame, 0.03f)) breakPane(car, p, &at);
+        if (p.state == GlassState::Whole && !p.laminated && joules > glassTouch && !p.frame.empty() && near2(p.frame, 0.03f)) breakPane(car, p, &at);
 }
 
 // All its bolts but those in one spot have gone: the bracket there has bent and
@@ -771,7 +771,6 @@ void CarParts::leave(CarHybrid& car, Item& it, bool tell) {
     for (int n : nodes) { m_where[(size_t)n].piece = at; m_where[(size_t)n].index = m_map[(size_t)n]; }
     m_pieceShape.emplace_back();
     m_pieceStill.push_back(0.0f);
-    m_pieceHung.push_back(0.0f);
     m_map.clear();
     for (int i = 0; i < m_pieces.back()->nodeCount(); ++i) m_map.push_back(i);
     takeShape(*m_pieces.back(), m_map, m_pieceShape.back());
@@ -901,6 +900,8 @@ void CarParts::watch(CarHybrid& car, float dt) {
     const SoftBody& b = car.body;
     const NodeMotion& h = car.hull();
     auto against = [&](int n) { return b.v[(size_t)n] - (h.v + cross(h.w, b.x[(size_t)n] - h.c)); };
+    m_mean += (car.car.velocity() - m_mean) * std::min(1.0f, dt / 0.1f);
+    const float blow = length(car.car.velocity() - m_mean);
     for (Pane& p : m_panes) {
         if (p.state != GlassState::Whole) continue;
         if (p.carrier >= 0 && m_items[(size_t)p.carrier].state == PartState::Off) continue;
@@ -917,27 +918,30 @@ void CarParts::watch(CarHybrid& car, float dt) {
             const float s = std::fabs(bm.rest - bm.rest0) / bm.rest0;
             if (s <= p.stretch) continue;
             p.stretch = s;
-            if (p.laminated && s > crackStretch && p.jerk <= crackJerk)
+            if (p.laminated && p.jerk <= 0.5f * crackJerk)       // it starts where the frame gave most
                 p.from = std::find(p.frame.begin(), p.frame.end(), (int)bm.a) != p.frame.end() ? bm.a : bm.b;
         }
         bool bent = false;
-        if (!p.laminated)
-            for (size_t k = 1; k < p.frame.size() && !bent; ++k)
-                for (size_t q = 0; q < k && !bent; ++q) {
-                    const size_t m = (size_t)p.frame[k], n = (size_t)p.frame[q];
-                    if (b.gone((int)m) || b.gone((int)n)) continue;
-                    bent = std::fabs(length(b.x[m] - b.x[n]) - length(car.factory()[m] - car.factory()[n])) > burstBend;
-                    if (bent && p.from < 0) p.from = (int)m;
-                }
+        for (size_t k = 1; k < p.frame.size() && !bent; ++k)
+            for (size_t q = 0; q < k && !bent; ++q) {
+                const size_t m = (size_t)p.frame[k], n = (size_t)p.frame[q];
+                if (b.gone((int)m) || b.gone((int)n)) continue;
+                bent = std::fabs(length(b.x[m] - b.x[n]) - length(car.factory()[m] - car.factory()[n])) > (p.laminated ? crackBend : burstBend);
+                if (bent && p.from < 0) p.from = (int)m;
+            }
         p.bentFor = bent ? p.bentFor + dt : 0.0f;
-        if (p.laminated ? (p.stretch > crackStretch || p.jerk > crackJerk) : p.jerk > burstJerk || p.bentFor > burstBendTime) breakPane(car, p);
+        if (p.jerk > (p.laminated ? crackJerk : burstJerk) || p.bentFor > burstBendTime || (p.laminated && blow > crackBlow)) breakPane(car, p);
     }
     for (Lamp& l : m_lamps) {
         if (l.broken) continue;
         bool hit = false;
+        // A car's lamp is found on a triangle its bumper has a corner of: a
+        // bumper hung by one end moves off with that corner, not the lamp.
+        auto adrift = [&](int n) { const int i = m_nodeItem[(size_t)n]; return i >= 0 && i != l.carrier && m_items[(size_t)i].state == PartState::Loose; };
         for (int k = 0; k < 3; ++k) {
             const int n = l.n[k], o = l.n[(k + 1) % 3];
             if (b.gone(n)) { hit = true; break; }     // torn out with the bumper it sat in
+            if (adrift(n) || adrift(o)) { l.rel[k] = against(n); continue; }
             const Vec3 now = against(n);
             hit |= length(now - l.rel[k]) > lampJerk;
             l.rel[k] = now;
@@ -1214,6 +1218,11 @@ void CarParts::beforeStep(CarHybrid& car, float dt) {
         bodyAxes(car, m_at);
         const Quat q = car.car.rotation(), qi = conjugate(q);
         const Vec3 vb = rotate(qi, car.car.velocity()), wb = rotate(qi, car.car.angularVel());
+        // What the hinge does to the part it does to the car.
+        auto rub = [&](const Item& it, const Vec3& torque) {
+            twist(b, it.nodes, rotate(q, torque));
+            twist(b, car.hullNodes(), rotate(q, torque * -1.0f));
+        };
         for (Item& it : m_items) {
             if (it.state != PartState::Loose) continue;
             dampInside(b, it.nodes, car.internalDamping);
@@ -1240,10 +1249,7 @@ void CarParts::beforeStep(CarHybrid& car, float dt) {
                     L += cross(arm, it.rel[k]) * b.nmass[(size_t)it.nodes[k]];
                 }
                 const float now = length(L);
-                if (I > 1.0e-5f && now > 1.0e-6f) {
-                    const Vec3 a = L * (-std::min(now / dt, grip) / (now * I));
-                    for (int n : it.nodes) b.addForce(n, rotate(q, cross(a, m_at[(size_t)n] - pin)) * b.nmass[(size_t)n]);
-                }
+                if (I > 1.0e-5f && now > 1.0e-6f) rub(it, L * (-std::min(now / dt, grip) / now));
             } else if (line && !it.hinge.empty()) {
                 // Friction in the hinge, up to what would stop it this step.
                 float I = 0.0f, L = 0.0f;
@@ -1252,10 +1258,7 @@ void CarParts::beforeStep(CarHybrid& car, float dt) {
                     I += b.nmass[(size_t)it.nodes[k]] * lengthSq(arm);
                     L += b.nmass[(size_t)it.nodes[k]] * dot(it.rel[k], arm);
                 }
-                if (I > 1.0e-3f) {
-                    const float f = clampf(-L / dt, -grip, grip) / I;
-                    for (int n : it.nodes) b.addForce(n, rotate(q, cross(u, m_at[(size_t)n] - p)) * (f * b.nmass[(size_t)n]));
-                }
+                if (I > 1.0e-3f) rub(it, u * clampf(-L / dt, -grip, grip));
             }
             const float shut = line ? toShut(it, m_at, p, u) : 0.0f;
             const bool hood = car.def.parts[(size_t)it.part].kind == PartKind::Hood;
@@ -1323,47 +1326,6 @@ void CarParts::settlePieces(float dt) {
     }
 }
 
-// Is there something level enough to lie on under the middle of it? A wall
-// that pins it to the car's side is not.
-bool CarParts::liesOn(const SoftBody& below, const SoftBody& piece) const {
-    const Vec3 c = piece.centerOfMass() - below.origin;
-    float low = c.y;
-    for (int i = 0; i < piece.nodeCount(); ++i) low = std::min(low, piece.pos(i).y - below.origin.y - piece.radius[(size_t)i]);
-    SurfaceHit hit;
-    if (m_world->statics().raycast(piece.centerOfMass(), below.origin + Vec3(c.x, low - 0.05f, c.z), hit)) return true;
-    for (const SoftTri& t : below.tris) {
-        if (t.bits & TriGone) continue;
-        const Vec3 &p = below.x[t.a], &q = below.x[t.b], &r = below.x[t.c];
-        const Vec3 n = cross(q - p, r - p);
-        if (std::fabs(n.y) < 0.5f * length(n) || n.y == 0.0f) continue;
-        const float s = ((q.x - p.x) * (c.z - p.z) - (q.z - p.z) * (c.x - p.x)) / -n.y;
-        const float u = ((c.x - p.x) * (r.z - p.z) - (c.z - p.z) * (r.x - p.x)) / -n.y;
-        if (s < 0.0f || u < 0.0f || s + u > 1.0f) continue;
-        const float y = p.y + (q.y - p.y) * u + (r.y - p.y) * s;
-        if (y < c.y + 0.05f && y > low - 0.15f) return true;
-    }
-    return false;
-}
-
-// Torn off in a crash a bumper or a lamp is often folded into the nose behind
-// it, edge hooked behind edge, and there it stayed: level, half a metre over
-// the road, tied to nothing. Such a piece is let through.
-void CarParts::dropHung(CarHybrid& car, float dt) {
-    const float kHung = 0.25f, kAlong = 0.5f;       // s, m/s
-    for (size_t k = 0; k < m_pieces.size(); ++k) {
-        const SoftBody& s = *m_pieces[k];
-        if (!s.awake()) continue;
-        const Vec3 v = s.momentum() * (1.0f / s.mass());
-        const Vec3 along = car.car.velocity() + cross(car.car.angularVel(), s.centerOfMass() - car.car.position());
-        const bool caught = s.touching() > 0 && lengthSq(v - along) < sq(kAlong) && !liesOn(car.body, s);
-        m_pieceHung[k] = caught ? m_pieceHung[k] + dt : 0.0f;
-        if (m_pieceHung[k] > kHung) {
-            m_world->skins().untangle(&car.body, &s);
-            m_pieceHung[k] = 0.0f;
-        }
-    }
-}
-
 void CarParts::afterStep(CarHybrid& car, float dt) {
     const SoftBody& b = car.body;
     if (car.latticeAwake()) {
@@ -1373,6 +1335,7 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
             for (Lamp& l : m_lamps) l.rel[0] = l.rel[1] = l.rel[2] = Vec3();
             for (Item& it : m_items) if (it.state == PartState::Loose) takeShape(b, it.nodes, it.shape);
             m_awake = true;
+            m_mean = car.car.velocity();
         }
         watch(car, dt);
         for (size_t k = 0; k < car.events.size(); ++k) {        // breaking adds to them
@@ -1462,7 +1425,6 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
     }
     if (!m_pieces.empty()) {
         watchPieces(car);
-        dropHung(car, dt);
         settlePieces(dt);
     }
 }
@@ -1473,6 +1435,7 @@ void CarParts::save(std::vector<float>& out) const {
     out.push_back((float)m_items.size());
     out.push_back((float)m_panes.size());
     out.push_back((float)m_lamps.size());
+    put(m_mean);
     for (const Item& it : m_items) {
         out.push_back((float)it.state);
         out.push_back((float)it.piece);
@@ -1534,6 +1497,7 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
     auto num = [&]() { if (in >= end) { ok = false; return 0.0f; } return *in++; };
     auto vec = [&]() { Vec3 p; p.x = num(); p.y = num(); p.z = num(); return p; };
     if (num() != (float)m_items.size() || num() != (float)m_panes.size() || num() != (float)m_lamps.size()) return false;
+    m_mean = vec();
     std::vector<float> vel;
     std::vector<char> rests;
     std::vector<std::vector<Vec3>> shape(m_items.size());
@@ -1589,7 +1553,6 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         s.beamsChanged();
         m_pieceShape.emplace_back();
         m_pieceStill.push_back(0.0f);
-        m_pieceHung.push_back(0.0f);
         m_pieceShape.back().at.resize((size_t)n);
         for (int i = 0; i < n; ++i) m_pieceShape.back().at[(size_t)m_map[(size_t)nodes[(size_t)i]]] = shaped[(size_t)i];
         m_map.clear();
