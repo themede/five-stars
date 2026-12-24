@@ -120,7 +120,9 @@ void PhysWorld::buildIslands() {
     m_big.clear();
     // Room for the world as it is, with slack: a warmed up step allocates
     // nothing even when a tumbling box starts to cover more cells.
-    if (m_entries.capacity() < (size_t)nu * 16) m_entries.reserve((size_t)nu * 16);
+    // A car at speed does so in every step, up to the 64 at which it is "big".
+    const size_t cells = (size_t)nu * 16 + m_soft.size() * 64;
+    if (m_entries.capacity() < cells) m_entries.reserve(cells);
     if (m_pairA.capacity() < (size_t)nu * 8) { m_pairA.reserve((size_t)nu * 8); m_pairB.reserve((size_t)nu * 8); }
     if (m_islandPairs.capacity() < (size_t)nu * 16) m_islandPairs.reserve((size_t)nu * 16);
     if (m_big.capacity() < (size_t)nu) m_big.reserve((size_t)nu);
@@ -332,6 +334,11 @@ void PhysWorld::solveIsland(int ii) {
 
     const float h = stepDt / (float)isl.substeps;
     const int ng = (int)groups.size();
+    sc.at.clear();
+    sc.turned.clear();
+    if (isl.skinCount)
+        for (int g : groups)
+            for (int bi : m_rigid.groupBodies(g)) { sc.at.push_back(m_rigid.body(bi).x); sc.turned.push_back(m_rigid.body(bi).q); }
     contacts.clear();
     const int* pairs = isl.pairCount ? &m_islandPairs[(size_t)isl.pairFirst * 2] : nullptr;
     if (ng) m_rigid.findContacts(groups.data(), ng, pairs, isl.pairCount, world, stepDt, contacts);
@@ -356,7 +363,10 @@ void PhysWorld::solveIsland(int ii) {
 
         for (SoftBody* b : softs) b->solveBeams(h);
         // Each other first, the world last: a car may be squeezed between two
-        // others, but not into the ground.
+        // others, but not into the ground. But what lies on the ground meets
+        // the others from there, not from where its beams have just pressed
+        // it: else the two take turns, and a thing under a car never lies still.
+        if (isl.skinCount) for (SoftBody* b : softs) b->solveWorld(world, h);
         for (int k = 0; k < isl.skinCount; ++k) m_skins.solvePair(skins[k], m_rigid, h);
         for (SoftBody* b : softs) SoftContacts::solveSkin(*b, world, h);
         for (SoftBody* b : softs) b->solveWorld(world, h);
@@ -368,7 +378,29 @@ void PhysWorld::solveIsland(int ii) {
     }
     // Asleep together or not at all: one alone would be woken by the next.
     float still = 1.0e30f;
-    for (int g : groups) still = std::min(still, m_rigid.endGroup(g, stepDt));
+    size_t was = 0;
+    for (int g : groups) {
+        // A car's weight on a wheel is a push down at the end of each sub step
+        // and the ground's answer at the start of the next: between the two it
+        // has speed and goes nowhere. So where it went is what counts.
+        const std::vector<int>& bodies = m_rigid.groupBodies(g);
+        float before = 0.0f;
+        bool stays = isl.skinCount > 0;
+        for (size_t k = 0; stays && k < bodies.size(); ++k) {
+            const RigidBody& b = m_rigid.body(bodies[k]);
+            const Quat d = b.q * conjugate(sc.turned[was + k]);
+            stays = length(b.x - sc.at[was + k]) < m_rigid.sleepSpeed * stepDt &&
+                    2.0f * std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z) < m_rigid.sleepSpin * stepDt;
+            before = std::max(before, b.still);
+        }
+        was += bodies.size();
+        float t = m_rigid.endGroup(g, stepDt);
+        if (stays && t <= 0.0f) {
+            t = before + stepDt;
+            for (int bi : bodies) m_rigid.body(bi).still = t;
+        }
+        still = std::min(still, t);
+    }
     bool all = ng == 0 || still >= m_rigid.sleepTime;
     for (SoftBody* s : softs) all &= s->endStep(stepDt) >= s->sleepTime;
     if (!all) return;
@@ -387,6 +419,8 @@ void PhysWorld::stepOnce() {
         sc.softs.reserve(m_soft.size());
         sc.groups.reserve((size_t)m_rigid.groupCount());
         sc.contacts.reserve(4096);
+        sc.at.reserve((size_t)m_rigid.bodyCount());
+        sc.turned.reserve((size_t)m_rigid.bodyCount());
     }
     auto job = [this](int i) { solveIsland(i); };
     m_jobs.forEach((int)m_islands.size(), job);

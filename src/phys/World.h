@@ -135,6 +135,8 @@ private:
         std::vector<int> groups;
         std::vector<SoftBody*> softs;
         std::vector<RigidContact> contacts;
+        std::vector<Vec3> at;             // where the rigid bodies were as the step began
+        std::vector<Quat> turned;
     };
     std::vector<Scratch> m_scratch;
     float  m_acc = 0.0f;
