@@ -593,12 +593,6 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
             const int e = B.node(Vec3((s ? 1.0f : -1.0f) * (sideX - 0.02f), Y(yRail), zEnd), 2.0f, true, g, NodeSurface, 0.03f, 4.0f);
             for (int q : { s ? r : l, m, n }) B.beam(e, q, BeamKind::Skin, kSkin, 6.0e3f, g);
             for (int q : { s ? upR : upL, s ? inR : inL }) B.beam(e, q, BeamKind::Mount, kSkin, 3.0e3f, g, 0.3f);
-            // A skin of its own, from the wrapped end to the middle: what is
-            // seen to peel off, and to lie on the road.
-            const int b = s ? r : l;
-            const bool turn = (s == 1) == (p.z > 0.0f);
-            for (const auto& [a, c] : { std::pair<int, int>(e, b), std::pair<int, int>(b, m) })
-                if (turn) B.tri(a, n, c, g, 2); else B.tri(a, c, n, g, 2);
         }
     };
     cover(rings[0].n[sLR], rings[0].n[sMid], rings[0].n[sRR], Vec3(0.0f, Y(yRail + 0.12f), rings[0].z), zF - 0.24f, rings[0].n[sLU], rings[0].n[sRU], rings[2].n[sLR], rings[2].n[sRR], gBumperF);

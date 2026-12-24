@@ -25,7 +25,7 @@ const float kAjar = 0.03f;            // rad a door's seal pushes it open by whe
 const float kGap = 0.003f;            // m
 const float kWedge = 0.4f, kFlange = 5.0e3f;   // N
 const float kPull = 0.04f;            // m a clip or a tab is dragged out by before it lets go
-const float kShove = 0.10f;           // ... or driven in by, with what it is clipped to folding under it
+const float kCorner = 0.03f;          // m a bumper's one corner is shoved by, more than the other, before its clips on the wing let go
 const float kGive = 0.015f;           // m the edge of a panel folds by to get past what it catches on
 const float kRammed = 0.1f;           // rad past its flange: driven into the opening it stays there
 const float kStopBounce = 0.4f;       // of the speed a panel comes back from its stop with
@@ -213,6 +213,7 @@ void CarParts::clearPieces() {
     m_pieceItem.clear();
     m_pieceShape.clear();
     m_pieceStill.clear();
+    m_pieceHung.clear();
     for (int& b : m_wheelBody) b = -1;
 }
 
@@ -305,7 +306,15 @@ void CarParts::build(CarHybrid& car) {
         bool carrier = false;
         for (size_t k = 0; k < m_items.size(); ++k) carrier |= m_items[k].parent == (int)i;
         for (int e : it.press) for (int n : { (int)b.beams[(size_t)e].a, (int)b.beams[(size_t)e].b }) for (int k = 0; k < lat.wheels; ++k) carrier |= b.ngroup[(size_t)n] == lat.wheelGroup[k];
-        it.bolted = it.latch.empty() && !it.hinge.empty() && !it.tris.empty() && !carrier && !hingeLine(it, car.factory(), p, u);
+        // A car's bumper has no skin of its own: its nodes are the car's front face.
+        const bool sheet = !it.tris.empty() || d.kind == PartKind::BumperFront || d.kind == PartKind::BumperRear;
+        it.bolted = it.latch.empty() && !it.hinge.empty() && sheet && !carrier && !hingeLine(it, car.factory(), p, u);
+        if (it.bolted && it.tris.empty())
+            for (int n : it.nodes) {
+                const std::vector<Vec3>& at = car.factory();
+                int& c = it.corner[at[(size_t)n].x > 0.0f];
+                if (c < 0 || std::fabs(at[(size_t)n].x) > std::fabs(at[(size_t)c].x)) c = n;
+            }
     }
     for (size_t i = 0; i < parts.size(); ++i) {
         const PartKind k = parts[i].kind;
@@ -600,7 +609,7 @@ void CarParts::unzip(CarHybrid& car, Item& it) {
     bool any = false;
     for (int e : it.hinge) {
         const Beam& bm = b.beams[(size_t)e];
-        if (bm.broken || (bm.rest - bm.rest0 < kPull && bm.rest0 - bm.rest < kShove)) continue;
+        if (bm.broken || bm.rest - bm.rest0 < kPull) continue;
         const int n = inner(bm);
         for (const std::vector<int>* set : { &it.hinge, &it.press })
             for (int f : *set)
@@ -608,6 +617,33 @@ void CarParts::unzip(CarHybrid& car, Item& it) {
         any = true;
     }
     if (any) b.beamsChanged();
+}
+
+// A bumper's end is clipped to the wing's edge. A wall that shoves that
+// corner springs it off them, and the crash box on that side goes with it: it
+// then hangs by the other end. A crash square on moves both ends alike.
+void CarParts::cornerIn(CarHybrid& car, Item& it) {
+    if (it.corner[0] < 0 || it.corner[1] < 0) return;
+    SoftBody& b = car.body;
+    const std::vector<Vec3>& was = car.factory();
+    const Quat qi = conjugate(car.car.rotation());
+    const Vec3 c = car.car.position() - b.origin;
+    float by[2];
+    for (int s = 0; s < 2; ++s) {
+        const int n = it.corner[s];
+        by[s] = length(rotate(qi, b.x[(size_t)n] - c) - was[(size_t)n]);
+    }
+    const int s = by[1] > by[0];
+    if (by[s] - by[1 - s] < kCorner) return;
+    const float half = std::fabs(was[(size_t)it.corner[s]].x);
+    const int self = (int)(&it - m_items.data());
+    for (const std::vector<int>* set : { &it.hinge, &it.press })
+        for (int e : *set) {
+            Beam& bm = b.beams[(size_t)e];
+            const int n = m_nodeItem[bm.a] == self ? bm.a : bm.b;
+            if (was[(size_t)n].x * (s ? 1.0f : -1.0f) > -0.1f * half) bm.broken = 1;
+        }
+    b.beamsChanged();
 }
 
 // A blow or a rub on the skin, joules of one step: what is made of glass or
@@ -735,6 +771,7 @@ void CarParts::leave(CarHybrid& car, Item& it, bool tell) {
     for (int n : nodes) { m_where[(size_t)n].piece = at; m_where[(size_t)n].index = m_map[(size_t)n]; }
     m_pieceShape.emplace_back();
     m_pieceStill.push_back(0.0f);
+    m_pieceHung.push_back(0.0f);
     m_map.clear();
     for (int i = 0; i < m_pieces.back()->nodeCount(); ++i) m_map.push_back(i);
     takeShape(*m_pieces.back(), m_map, m_pieceShape.back());
@@ -1286,6 +1323,47 @@ void CarParts::settlePieces(float dt) {
     }
 }
 
+// Is there something level enough to lie on under the middle of it? A wall
+// that pins it to the car's side is not.
+bool CarParts::liesOn(const SoftBody& below, const SoftBody& piece) const {
+    const Vec3 c = piece.centerOfMass() - below.origin;
+    float low = c.y;
+    for (int i = 0; i < piece.nodeCount(); ++i) low = std::min(low, piece.pos(i).y - below.origin.y - piece.radius[(size_t)i]);
+    SurfaceHit hit;
+    if (m_world->statics().raycast(piece.centerOfMass(), below.origin + Vec3(c.x, low - 0.05f, c.z), hit)) return true;
+    for (const SoftTri& t : below.tris) {
+        if (t.bits & TriGone) continue;
+        const Vec3 &p = below.x[t.a], &q = below.x[t.b], &r = below.x[t.c];
+        const Vec3 n = cross(q - p, r - p);
+        if (std::fabs(n.y) < 0.5f * length(n) || n.y == 0.0f) continue;
+        const float s = ((q.x - p.x) * (c.z - p.z) - (q.z - p.z) * (c.x - p.x)) / -n.y;
+        const float u = ((c.x - p.x) * (r.z - p.z) - (c.z - p.z) * (r.x - p.x)) / -n.y;
+        if (s < 0.0f || u < 0.0f || s + u > 1.0f) continue;
+        const float y = p.y + (q.y - p.y) * u + (r.y - p.y) * s;
+        if (y < c.y + 0.05f && y > low - 0.15f) return true;
+    }
+    return false;
+}
+
+// Torn off in a crash a bumper or a lamp is often folded into the nose behind
+// it, edge hooked behind edge, and there it stayed: level, half a metre over
+// the road, tied to nothing. Such a piece is let through.
+void CarParts::dropHung(CarHybrid& car, float dt) {
+    const float kHung = 0.25f, kAlong = 0.5f;       // s, m/s
+    for (size_t k = 0; k < m_pieces.size(); ++k) {
+        const SoftBody& s = *m_pieces[k];
+        if (!s.awake()) continue;
+        const Vec3 v = s.momentum() * (1.0f / s.mass());
+        const Vec3 along = car.car.velocity() + cross(car.car.angularVel(), s.centerOfMass() - car.car.position());
+        const bool caught = s.touching() > 0 && lengthSq(v - along) < sq(kAlong) && !liesOn(car.body, s);
+        m_pieceHung[k] = caught ? m_pieceHung[k] + dt : 0.0f;
+        if (m_pieceHung[k] > kHung) {
+            m_world->skins().untangle(&car.body, &s);
+            m_pieceHung[k] = 0.0f;
+        }
+    }
+}
+
 void CarParts::afterStep(CarHybrid& car, float dt) {
     const SoftBody& b = car.body;
     if (car.latticeAwake()) {
@@ -1321,6 +1399,7 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
             else if (it.bolted) {
                 unzip(car, it);
                 if (it.state != PartState::On) continue;
+                cornerIn(car, it);
                 int cut = 0;
                 for (int e : it.hinge) cut += b.beams[(size_t)e].broken != 0;
                 if (cut != it.cut && byOneEnd(car, it)) loosen(car, it);
@@ -1383,6 +1462,7 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
     }
     if (!m_pieces.empty()) {
         watchPieces(car);
+        dropHung(car, dt);
         settlePieces(dt);
     }
 }
@@ -1509,6 +1589,7 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         s.beamsChanged();
         m_pieceShape.emplace_back();
         m_pieceStill.push_back(0.0f);
+        m_pieceHung.push_back(0.0f);
         m_pieceShape.back().at.resize((size_t)n);
         for (int i = 0; i < n; ++i) m_pieceShape.back().at[(size_t)m_map[(size_t)nodes[(size_t)i]]] = shaped[(size_t)i];
         m_map.clear();

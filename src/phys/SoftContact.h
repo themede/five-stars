@@ -86,6 +86,10 @@ public:
     void save(const SoftBody* a, const SoftBody* b, std::vector<float>& out) const;
     const float* load(SoftBody* a, SoftBody* b, const float* in, const float* end);
 
+    // These two are caught in each other, sheet hooked behind sheet: they pass
+    // from now on, until they have been clear of each other once.
+    void untangle(const SoftBody* a, const SoftBody* b);
+
     // How many candidates a pair carries (tests, the cost).
     int  candidates(int pair) const;
     int  pairCount() const { return (int)m_pairs.size(); }
@@ -107,6 +111,7 @@ private:
         int  group = -1;
         bool asked = false;
         bool born = false;                              // made this step
+        bool passing = false;                           // untangle()
         std::vector<int> inside;                        // rigid bodies that began in a's skin and are not out yet
         std::vector<uint8_t> rubs;                  // a body with itself: groups pressed in the last step
         std::vector<Near> onTri[2], onTriWas;           // [0]: a's nodes on b's triangles

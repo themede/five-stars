@@ -106,7 +106,7 @@ public:
     // 130 ms and is back; one that is bent stays past it.
     float burstBend = 0.04f;
     float burstBendTime = 0.15f;          // s
-    float lampTouch = 15.0f, glassTouch = 60.0f;     // J of a rub on the thing itself, in one step
+    float lampTouch = 15.0f, glassTouch = 60.0f;     // J of a rub on the thing itself, in one Scrape
     float lampBend = 0.015f, lampJerk = 8.0f;        // a side of its triangle, m; m/s
     // What each has been through at worst so far, whether it broke or not.
     float glassStretch(int part) const;
@@ -133,6 +133,7 @@ private:
         // it was handed over.
         bool  slides = false;             // on rails, along u: ang and vel are metres, inertia its mass
         int   cut = 0;                    // of its bolts' beams, last step
+        int   corner[2] = { -1, -1 };     // of a bumper held by the car's own front face: left, right
         bool  bolted = false;             // held at more than a line can hold, by nothing that opens
         bool  swings = false, resting = false;
         Vec3  p, u;
@@ -179,6 +180,7 @@ private:
     void loosen(CarHybrid& car, Item& it);
     void unzip(CarHybrid& car, Item& it);
     void touched(CarHybrid& car, const Vec3& at, float joules);
+    void cornerIn(CarHybrid& car, Item& it);
     bool byOneEnd(CarHybrid& car, Item& it);
     void letSwing(CarHybrid& car, Item& it);        // its beams from then on
     void leave(CarHybrid& car, Item& it, bool tell);
@@ -190,6 +192,8 @@ private:
     void watch(CarHybrid& car, float dt);                     // glass and lamps, lattice awake
     void watchPieces(CarHybrid& car);               // glass that left with its door
     void settlePieces(float dt);
+    void dropHung(CarHybrid& car, float dt);        // what came off but is caught in the car
+    bool liesOn(const SoftBody& below, const SoftBody& piece) const;
     void breakPane(CarHybrid& car, Pane& p, const Vec3* at = nullptr);
     void breakLamp(CarHybrid& car, Lamp& l);
     void moveGlass(int item);                       // into the item's own nodes: its frame is no longer the body
@@ -218,6 +222,7 @@ private:
     std::vector<std::unique_ptr<SoftBody>> m_pieces;
     std::vector<int>   m_pieceItem;       // by piece: the item that came off
     std::vector<PanelShape> m_pieceShape;
+    std::vector<float> m_pieceHung;       // s it has gone along with the car, held by nothing but its edges
     std::vector<float> m_pieceStill;      // s it has lain still, whoever kept waking it
     std::vector<Where> m_where;           // by node
     std::vector<int>   m_map;             // scratch for cutOut

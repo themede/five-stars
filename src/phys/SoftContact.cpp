@@ -750,6 +750,7 @@ SoftContacts::Pair* SoftContacts::find(SoftBody* a, SoftBody* b, int group, int&
     p.b = b;
     p.group = group;
     p.born = true;
+    p.passing = false;
     p.inside.clear();
     index = free;
     return &p;
@@ -767,10 +768,14 @@ int SoftContacts::pairOf(SoftBody* a, int group) {
     return i;
 }
 
+void SoftContacts::untangle(const SoftBody* a, const SoftBody* b) {
+    for (auto& p : m_pairs) if (p->a && p->b && ((p->a == a && p->b == b) || (p->a == b && p->b == a))) p->passing = true;
+}
+
 void SoftContacts::save(const SoftBody* a, const SoftBody* b, std::vector<float>& out) const {
     const Pair* p = nullptr;
     for (const auto& q : m_pairs) if (q->a == a && q->b == b && a && b) p = q.get();
-    out.push_back(p && !p->born ? 1.0f : 0.0f);
+    out.push_back(!p || p->born ? 0.0f : (p->passing ? 2.0f : 1.0f));
     if (!p || p->born) return;
     for (const std::vector<Near>* l : { &p->onTri[0], &p->onTri[1], &p->edge, &p->tyreNode[0], &p->tyreNode[1], &p->tyreTri[0], &p->tyreTri[1] }) {
         const size_t at = out.size();
@@ -785,10 +790,12 @@ void SoftContacts::save(const SoftBody* a, const SoftBody* b, std::vector<float>
 
 const float* SoftContacts::load(SoftBody* a, SoftBody* b, const float* in, const float* end) {
     if (in >= end) return nullptr;
-    if (*in++ == 0.0f) return in;
+    const float how = *in++;
+    if (how == 0.0f) return in;
     int i = 0;
     Pair& p = *find(a, b, -1, i);
     p.born = false;
+    p.passing = how == 2.0f;
     for (std::vector<Near>* l : { &p.onTri[0], &p.onTri[1], &p.edge, &p.tyreNode[0], &p.tyreNode[1], &p.tyreTri[0], &p.tyreTri[1] }) {
         l->clear();
         if (in >= end) return nullptr;
@@ -1074,7 +1081,12 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
         }
     }
     const Vec3 pad(kPad + kSkin);
-    const Vec3 rlo = maxV(lo[0], lo[1]) - pad, rhi = minV(hi[0], hi[1]) + pad;    // where both can be
+    Vec3 rlo = maxV(lo[0], lo[1]) - pad, rhi = minV(hi[0], hi[1]) + pad;    // where both can be
+    if (P.passing) {
+        P.passing = rlo.x <= rhi.x && rlo.y <= rhi.y && rlo.z <= rhi.z;
+        rlo = Vec3(1e30f);
+        rhi = Vec3(-1e30f);
+    }
     for (int k = 0; k < 2; ++k) {
         P.onTri[k].swap(P.onTriWas);
         P.onTri[k].clear();

@@ -621,9 +621,11 @@ static void testDoorsCrushed() {
                         if (p < 0) continue;
                         any = true;
                         // FMVSS 214: the door the pole strikes stays on the
-                        // car, the others stay latched.
+                        // car, the others stay latched. The van's pole stands at
+                        // its middle pillar, 6 cm ahead of the rear door hung on
+                        // it: the pillar goes in and that door may open too.
                         const PartDef& dr = d.parts[(size_t)p];
-                        const bool hit = how == 3 && dr.center.x < 0.0f && std::fabs(d.toBody(dr.center).z - 0.27f) < dr.half.z + 0.127f;
+                        const bool hit = how == 3 && dr.center.x < 0.0f && std::fabs(d.toBody(dr.center).z - 0.27f) < dr.half.z + 0.127f + 0.10f;
                         open += hit ? s.parts.state(p) == PartState::Off : s.parts.state(p) != PartState::On;
                         struck += hit && s.parts.state(p) == PartState::Loose;
                         hand |= s.parts.openingForce(p) < byHand;
@@ -768,29 +770,80 @@ static void testTruckCrash() {
 // ---------------------------------------------------------------- sideswipe ---
 // Along a wall at 12 degrees, and past a post that takes 4 or 12 cm of the near
 // side: the outer parts there suffer, the far side does not know of it.
+// What has come off, has come to rest and is on nothing: neither the road nor
+// anything level enough to lie on under the middle of it.
+static int floating(const Scene& s, const std::vector<float>& offFor) {
+    int n = 0;
+    std::vector<const SoftBody*> all;
+    for (size_t p = 1; p < s.car.def.parts.size(); ++p) {
+        const SoftBody* b = s.car.lat.groupOfPart[p] > 0 ? s.parts.piece((int)p) : nullptr;
+        if (b && std::find(all.begin(), all.end(), b) == all.end()) all.push_back(b);
+    }
+    for (size_t p = 1; p < s.car.def.parts.size(); ++p) {
+        if (s.car.lat.groupOfPart[p] <= 0 || offFor[p] < 1.0f) continue;
+        const SoftBody* b = s.parts.piece((int)p);
+        if (!b || length(b->momentum()) > 0.1f * b->mass()) continue;
+        const Vec3 c = b->centerOfMass();
+        float low = c.y;
+        for (int i = 0; i < b->nodeCount(); ++i) low = std::min(low, b->pos(i).y - b->radius[(size_t)i]);
+        SurfaceHit hit;
+        bool under = s.world.raycast(c, Vec3(c.x, low - 0.06f, c.z), hit);
+        std::vector<const SoftBody*> on = all;
+        on.push_back(&s.car.body);
+        for (const SoftBody* o : on) {
+            if (o == b) continue;
+            // Another piece will do under any of its nodes.
+            for (int i = o == &s.car.body ? -1 : 0; i < b->nodeCount() && !under; ++i) {
+                const Vec3 at = i < 0 ? c : b->pos(i);
+                for (const SoftTri& t : o->tris) {
+                    if (t.bits & TriGone) continue;
+                    const Vec3 q0 = o->pos(t.a), q1 = o->pos(t.b), q2 = o->pos(t.c), k = cross(q1 - q0, q2 - q0);
+                    if (std::fabs(k.y) < 0.5f * length(k) || k.y == 0.0f) continue;
+                    const float up = q0.y - (k.x * (at.x - q0.x) + k.z * (at.z - q0.z)) / k.y;
+                    const Vec3 on3(at.x, up, at.z);
+                    if (dot(cross(q1 - q0, on3 - q0), k) < 0.0f || dot(cross(q2 - q1, on3 - q1), k) < 0.0f || dot(cross(q0 - q2, on3 - q2), k) < 0.0f) continue;
+                    if (up < at.y + 0.06f && up > low - 0.2f) { under = true; break; }
+                }
+            }
+        }
+        if (!under) {
+            ++n;
+            std::printf("        %s is on nothing, %.2f m up\n", s.car.def.parts[p].name.c_str(), low);
+        }
+    }
+    return n;
+}
+
 static void testSideswipe() {
     std::printf("[past a wall and a post at 60 km/h, by the side]\n");
     for (const char* n : { "hatch", "van", "pickup", "suv", "box_truck" }) {
         const VehicleDef d = vehicleDef(n);
         const float half = 0.5f * d.width, v = 60.0f / 3.6f;
-        int none = 0, far = 0, awake = 0, sunk = 0, doors = 0;
+        int none = 0, far = 0, awake = 0, sunk = 0, doors = 0, hung = 0;
         float up = 0.0f, fast = 0.0f;
-        for (int how = 0; how < 3; ++how) {
+        for (int how = 0; how < 4; ++how) {
             Scene s(d, [&](StaticWorld& w) {
                 if (how == 0) w.addBox(Vec3(-half - 1.6f, 1.0f, 12.0f), Vec3(0.3f, 1.0f, 12.0f));
                 else {
-                    const float x = -half - 0.10f + (how == 1 ? 0.04f : 0.12f);
+                    const float x = -half - 0.10f + (how == 1 ? 0.04f : how == 2 ? 0.12f : 0.25f);
                     w.addCapsule(Vec3(x, -0.5f, d.zFront + 3.0f), Vec3(x, 2.2f, d.zFront + 3.0f), 0.10f);
                 }
             });
             s.car.place(Vec3(), how == 0 ? -12.0f * DEG2RAD : 0.0f);
             s.car.car.setBodyState(s.car.car.position(), s.car.car.rotation(), s.car.car.forward() * v, Vec3());
+            std::vector<float> offFor(d.parts.size(), 0.0f);
+            int most = 0;
             for (int i = 0; i < 240 * 12; ++i) {
                 CarInput in;
                 in.brake = i > 240 ? 0.5f : 0.0f;
                 s.step(in);
-                up = std::max(up, s.car.car.velocity().y);
+                if (how < 3) up = std::max(up, s.car.car.velocity().y);
+                for (size_t p = 1; p < d.parts.size(); ++p)
+                    if (s.parts.state((int)p) == PartState::Off) offFor[p] += kDt;
+                if (i % 240 == 239) most = std::max(most, floating(s, offFor));
             }
+            hung += most;
+            if (how == 3) continue;                       // a hard crash: only what floats is asked
             int hurt = 0;
             for (const CrashEvent& e : s.log) {
                 if (e.part < 0 || (e.type != CrashEventType::PartLoose && e.type != CrashEventType::PartOff && e.type != CrashEventType::GlassBurst && e.type != CrashEventType::LampBroken)) continue;
@@ -814,8 +867,85 @@ static void testSideswipe() {
         check(up < 1.5f, "it is not thrown up (under 1.5 m/s), m/s", up);
         check(fast < 1.5f * v, "what comes off leaves no faster than 1.5 times the car was going, m/s", fast);
         check(sunk == 0, "... and none ends under the road or over 3 m up, pieces that do", sunk);
+        check(hung == 0, "a second after it came off no part hangs in the air, parts", hung);
         check(awake == 0, "all asleep 12 s later, awake", awake);
     }
+}
+
+// A car's own bumper: along a wall at 60 it springs off at the struck end and
+// hangs by the other; a brush at 30 leaves it on, and so does a wall met square.
+static void testBumperEnd() {
+    std::printf("[a car's bumper comes loose at one end]\n");
+    for (const char* n : { "hatch", "sports", "muscle", "ev", "van" }) {
+        const VehicleDef d = vehicleDef(n);
+        const int p = d.part("bumper_f");
+        const float half = 0.5f * d.width;
+        int kept = 0, end = 0;
+        float drop = 0.0f;
+        for (int how = 0; how < 4; ++how) {
+            const float deg = how == 0 ? 5.0f : how == 1 ? 12.0f : 20.0f, v = (how == 0 ? 30.0f : 60.0f) / 3.6f;
+            Scene s(d, [&](StaticWorld& w) {
+                if (how == 3) w.addBox(Vec3(0, 1.0f, d.zFront + 3.0f), Vec3(5.0f, 1.0f, 0.5f));
+                else w.addBox(Vec3(-half - 1.6f, 1.0f, 12.0f), Vec3(0.3f, 1.0f, 12.0f));
+            });
+            s.car.place(Vec3(), how == 3 ? 0.0f : -deg * DEG2RAD);
+            s.car.car.setBodyState(s.car.car.position(), s.car.car.rotation(), s.car.car.forward() * v, Vec3());
+            float left = 9.0f, right = 9.0f;
+            for (int i = 0; i < 240 * 6; ++i) {
+                CarInput in;
+                in.brake = i > 240 ? 0.5f : 0.0f;
+                s.step(in);
+            }
+            for (int i = 0; i < s.car.body.nodeCount(); ++i) {
+                if (s.car.body.ngroup[(size_t)i] != s.car.lat.groupOfPart[(size_t)p]) continue;
+                const float x = s.car.factory()[(size_t)i].x, y = s.parts.nodePos(i).y;
+                if (x < -0.4f) left = std::min(left, y);
+                if (x > 0.4f) right = std::min(right, y);
+            }
+            if (how == 0 || how == 3) kept += s.parts.state(p) == PartState::On;
+            else {
+                end += s.parts.state(p) == PartState::Loose;
+                drop = std::max(drop, right - left);
+            }
+        }
+        char what[120];
+        std::snprintf(what, sizeof what, "%s: along a wall at 60 km/h, 12 and 20 degrees, it hangs by one end, times of 2", n);
+        check(end == 2, what, end);
+        check(drop > 0.10f, "... the struck end lower by over 10 cm, m", drop);
+        check(kept == 2, "a 5 degree brush at 30 and a wall met square leave it on, times of 2", kept);
+    }
+}
+
+// Lamps and glass by what rubs on them alone: nothing of the body's own
+// bending or shaking can break any here.
+static void testRubbed() {
+    std::printf("[what a wall rubs on breaks]\n");
+    int lamps = 0, panes = 0, far = 0, scrapes = 0, light = 0;
+    for (const char* n : { "hatch", "van", "pickup", "suv", "ev", "sports" }) {
+        for (int how = 0; how < 3; ++how) {
+            const VehicleDef d = vehicleDef(n);
+            const float half = 0.5f * d.width, deg = how == 0 ? 3.0f : how == 1 ? 12.0f : 20.0f, v = (how == 0 ? 15.0f : 60.0f) / 3.6f;
+            Scene s(d, [&](StaticWorld& w) { w.addBox(Vec3(-half - 1.6f, 1.0f, 12.0f), Vec3(0.3f, 1.0f, 12.0f)); });
+            s.parts.lampBend = s.parts.lampJerk = s.parts.burstJerk = s.parts.burstBend = 1.0e9f;
+            s.parts.crackStretch = s.parts.crackJerk = 1.0e9f;
+            s.car.place(Vec3(), -deg * DEG2RAD);
+            s.car.car.setBodyState(s.car.car.position(), s.car.car.rotation(), s.car.car.forward() * v, Vec3());
+            for (int i = 0; i < 240 * 3; ++i) s.step();
+            for (const CrashEvent& e : s.log) {
+                scrapes += e.type == CrashEventType::Scrape;
+                if (e.type != CrashEventType::LampBroken && e.type != CrashEventType::GlassBurst && e.type != CrashEventType::GlassCracked) continue;
+                std::printf("        %s, %.0f deg: %s\n", n, deg, d.parts[(size_t)e.part].name.c_str());
+                (e.type == CrashEventType::LampBroken ? lamps : panes)++;
+                far += d.parts[(size_t)e.part].side > 0;
+                light += how == 0;
+            }
+        }
+    }
+    check(scrapes > 0, "scrapes are told, events", scrapes);
+    check(lamps > 0, "lamps break by the rub alone", lamps);
+    check(panes > 0, "side windows break by the rub alone", panes);
+    check(far == 0, "none on the far side, of them", far);
+    check(light == 0, "a brush at 15 km/h breaks none", light);
 }
 
 static void testStripped() {
@@ -1074,6 +1204,8 @@ int main() {
     testCatalogue();
     testTruckCrash();
     testSideswipe();
+    testBumperEnd();
+    testRubbed();
     testDoorsCrushed();
     testStripped();
     testGlass();
