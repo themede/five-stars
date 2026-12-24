@@ -155,10 +155,10 @@ static bool viewSwipe(const std::string& what, Scene& sc) {
         const Vec3 fw = c.car.forward();
         const float yaw = std::atan2(fw.x, fw.z), side = t > 3.15f && st->cars.size() > 1 ? -1.0f : 1.0f;
         s.focus = c.car.position() + Vec3(0, -0.1f, 0);
-        s.camDist = 3.6f; s.camHeight = 1.1f; s.camSpin = 0.0f;
+        s.camDist = 5.2f; s.camHeight = 1.4f; s.camSpin = 0.0f;
         // From the front, past the thing; then close to the struck side, square on and along it.
         s.camAng = t < 2.0f ? -0.45f : yaw + side * (t < 3.05f ? 1.57f : t < 3.15f ? 0.95f : 1.2f);
-        if (t > 2.0f) { s.camDist = 2.9f; s.camHeight = 0.7f; }
+        if (t > 2.0f) { s.camDist = t < 3.05f ? 5.4f : 4.8f; s.camHeight = 1.0f; }
     };
     sc.gfxInit = [st](Scene&, Renderer& gfx) { for (auto& w : st->views) { w->follow(0.0f); w->upload(gfx); } };
     sc.gfxFrame = [st](Scene& s, Renderer& gfx) {

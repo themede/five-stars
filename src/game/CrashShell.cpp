@@ -118,6 +118,9 @@ void CrashShell::follow(float dt) {
         for (Off& o : m_off) layOut(o);
     }
     look(!fresh);
+    // Emptied since, and perhaps filled again: all of it is new.
+    if (m_heard > h.events.size() || (m_heard && (h.events[m_heard - 1].value != m_last.value || length(h.events[m_heard - 1].point - m_last.point) > 0.0f))) m_heard = 0;
+    for (; m_heard < h.events.size(); ++m_heard) tell(m_last = h.events[m_heard]);
     shell.layScratches(2);
     fall(dt);
     m_ms = std::chrono::duration<float, std::milli>(std::chrono::high_resolution_clock::now() - t0).count();

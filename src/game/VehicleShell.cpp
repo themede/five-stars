@@ -458,7 +458,7 @@ void VehicleShell::keepUnder() {
         };
         for (ShellPiece& p : m_pieces) {
             const int part = m_slots[(size_t)p.slot].part;
-            if (part < 0 || p.now.empty() || m_away[(size_t)p.slot]) continue;
+            if (part < 0 || p.over >= 0 || p.now.empty() || m_away[(size_t)p.slot]) continue;
             const PartKind k = m_def.parts[(size_t)part].kind;
             const bool frame = k == PartKind::FrontEnd;
             if (k != PartKind::Engine && k != PartKind::Radiator && k != PartKind::Battery && k != PartKind::Gearbox && !frame) continue;
@@ -573,14 +573,17 @@ bool VehicleShell::scratch(const Vec3& at, const Vec3& along, float width, float
         const int runs = std::fabs(axisOf(way, run)) < std::fabs(axisOf(way, cross_));
         sideAxes(side, runs, run, cross_);
         const float slant = axisOf(way, cross_) / (std::fabs(axisOf(way, run)) > 1.0e-3f ? axisOf(way, run) : 1.0f);
-        const float c0 = axisOf(mid, run), w0 = axisOf(mid, cross_), half = 0.5f * clampf(len, 0.10f, 1.2f);
+        const float c0 = axisOf(mid, run), w0 = axisOf(mid, cross_), half = 0.5f * clampf(1.3f * len, 0.12f, 1.8f);
         for (int i = (int)std::floor((c0 - half) / kStep); (float)i * kStep < c0 + half; ++i) {
             const float w = w0 + slant * (((float)i + 0.5f) * kStep - c0);
             for (int j = (int)std::floor((w - 0.5f * width) / kLane); (float)j * kLane < w + 0.5f * width; ++j) {
                 const float off = (((float)j + 0.5f) * kLane - w) / (0.5f * width);
+                // Each streak starts and ends where its own grain does.
+                const float end = (half - std::fabs(((float)i + 0.5f) * kStep - c0)) / half + 0.5f * laneChance(j, 31) - 0.25f;
+                const float deep = press * (1.0f - 0.6f * sq(clampf(off, -1.0f, 1.0f))) * saturate(end / 0.55f);
+                if (deep < 0.02f) continue;
                 Scratch& s = cells[{ side, runs, j, i }];
-                const float deep = press * (1.0f - 0.6f * sq(clampf(off, -1.0f, 1.0f)));
-                s.press = std::min(std::max(s.press, deep) + 0.08f * deep, 1.0f);
+                s.press = std::min(std::max(s.press, deep) + 0.03f * deep, 1.0f);
                 s.level = axisOf(mid, a);
             }
         }
@@ -669,7 +672,7 @@ void VehicleShell::makeScratches(int slot) {
                             const auto s = cells.find({ side, runs, j, i });
                             if (s == cells.end() || std::fabs(s->second.level - level) > 0.10f) return 0;
                             // Streaks as long as a hand, each caught by its own grain of what went by.
-                            const float need = 0.10f + 0.75f * laneChance(j, (int)std::floor((float)i / 5.0f + laneChance(j, 77)));
+                            const float need = 0.10f + 0.95f * laneChance(j, (int)std::floor((float)i / 5.0f + laneChance(j, 77)));
                             return s->second.press < need ? 0 : s->second.press < need + 0.22f ? 1 : 2;
                         };
                         auto it = cells.lower_bound({ side, runs, j, i0 });

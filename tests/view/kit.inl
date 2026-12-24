@@ -17,6 +17,7 @@
 //                the game would have it (CrashShell): what bends, hangs, falls
 //                off, cracks and goes dark
 //    kit_side_on a hatchback side on into a post at 60 km/h: glass
+//    kit_scrape_X  vehicle X, models and all, along a wall at 60 km/h, then its side close up
 //    kit_shed    doors, bonnet, bumper and a wheel off at 40 km/h, then how they lie
 //    kit_crash   a hatchback into the edge of a wall at 80 km/h, drawn by its
 //                shell on its lattice. Its bonnet and left front door
@@ -322,36 +323,8 @@ struct KitWreck {
     CrashShell view;
     VehicleSkins skins;
     float drawn = 0.0f;                   // the time of the last picture
-    size_t told = 0, heard = 0;
+    size_t told = 0;
 };
-
-// Until the physics says so itself (CrashEventType::Scrape): what of the skin is
-// at a wall x = `wall` and goes along it, the hardest pressed place of every
-// half metre by half metre, once a tenth of a second.
-static void kitRub(KitWreck& st, const CarHybrid& h, float wall, float z0, float z1) {
-    struct Rub { float deep = 0.0f; int node = -1; };
-    std::map<std::array<int, 2>, Rub> places;
-    const Quat back = conjugate(h.car.rotation());
-    const Vec3 v = h.car.velocity();
-    if (std::fabs(v.z) < 0.5f) return;
-    for (int i = 0; i < h.body.nodeCount(); ++i) {
-        const Vec3 p = st.parts.nodePos(i);
-        const float deep = p.x - wall + 0.05f;
-        if (deep <= 0.0f || deep > 0.3f || p.z < z0 || p.z > z1) continue;
-        const Vec3 c = rotate(back, p - h.car.position());
-        Rub& r = places[{ (int)std::floor(c.z * 2.0f), (int)std::floor(c.y * 4.0f) }];
-        if (deep > r.deep) r = { deep, i };
-    }
-    for (const auto& k : places) {
-        CrashEvent e;
-        e.type = CrashEventType::Scrape;
-        e.index = k.second.node;
-        e.point = st.parts.nodePos(k.second.node);
-        e.dir = Vec3(0, 0, -v.z * 0.1f);
-        e.value = 3000.0f * saturate(k.second.deep / 0.06f) * std::fabs(v.z) * 0.1f;
-        st.view.tell(e);
-    }
-}
 
 static std::shared_ptr<KitWreck> kitWreck(Scene& sc, const char* name) {
     sc.world.setGround(0.0f);
@@ -375,7 +348,6 @@ static std::shared_ptr<KitWreck> kitWreck(Scene& sc, const char* name) {
         st->view.lights(true, h->input.brake > 0.0f);
         st->view.follow(now - st->drawn);
         st->drawn = now;
-        for (; st->heard < h->events.size(); ++st->heard) st->view.tell(h->events[st->heard]);
         st->view.upload(gfx);
     };
     sc.gfxDone = [st](Scene&, Renderer&) { st->view.release(); st->skins.release(); };
@@ -465,11 +437,7 @@ static void sceneKitScrape(Scene& sc, const char* name) {
     const float a = 12.0f * PI / 180.0f;
     h->car.setBodyState(h->car.position(), Quat::axisAngle(Vec3(0, 1, 0), a), Vec3(std::sin(a), 0, std::cos(a)) * (60.0f / 3.6f), Vec3());
     sc.shots = { 0.30f, 0.50f, 4.0f, 4.1f, 4.2f, 4.3f };
-    auto last = std::make_shared<float>(0.0f);
     sc.tick = [=](Scene& s, float t) {
-        bool told = false;
-        for (const CrashEvent& e : h->events) told |= e.type == CrashEventType::Scrape;
-        if (t - *last >= 0.1f) { *last = t; if (!told) kitRub(*st, *h, wall, 2.0f, z1); }
         if (t > 0.9f + 0.05f * d.length) h->input.brake = 1.0f;
         const Vec3 fw = h->car.forward();
         const float yaw = std::atan2(fw.x, fw.z), len = 0.5f * d.length;

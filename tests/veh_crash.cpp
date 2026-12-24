@@ -286,6 +286,7 @@ static int through(const Stage& s) {
     for (int i = 0; i < v.pieceCount(); ++i) {
         const std::string& n = v.slots()[(size_t)v.piece(i).slot].name;
         const bool frame = n == "front_end";
+        if (v.piece(i).over >= 0) continue;
         if (n != "engine" && n != "radiator" && n != "battery" && n != "gearbox" && !frame) continue;
         // Corners, and the middles of its triangles: a flat may stand out with
         // all its corners in.
@@ -434,6 +435,29 @@ static float rubbed(const Stage& s, int slot, Vec3& mid, bool bare = false) {
     return all;
 }
 
+// Drawn along a wall, told by the physics itself: a stripe on the side that
+// was struck and none on the other.
+static void testSwipe() {
+    std::printf("[15 degrees into a wall at 70 km/h]\n");
+    Stage s("hatch", [](StaticWorld& w) { w.addBox(Vec3(1.8f, 0.6f, 8.0f), Vec3(0.3f, 0.6f, 22.0f)); });
+    const float a = 15.0f * DEG2RAD;
+    s.car.car.setBodyState(s.car.car.position(), Quat::axisAngle(Vec3(0, 1, 0), a), Vec3(std::sin(a), 0, std::cos(a)) * (70.0f / 3.6f), Vec3());
+    s.run(2.5f);
+    float struck = 0.0f, off = 0.0f, z0 = 1.0e9f, z1 = -1.0e9f;
+    const VehicleShell& v = s.view.shell;
+    for (int i = 0; i < v.pieceCount(); ++i) {
+        if (v.piece(i).over < 0) continue;
+        for (const SimpleVertex& x : v.verts(i)) {
+            (x.pos.x > 0.0f ? struck : off) += 1.0f;
+            z0 = std::min(z0, x.pos.z);
+            z1 = std::max(z1, x.pos.z);
+        }
+    }
+    check(struck > 0.0f && off < 0.02f * struck, "of its scratches, on the far side", off / std::max(struck, 1.0f), "< 0.02");
+    check(z1 - z0 > 2.0f, "they run along, m", z1 - z0, "> 2");
+    torn(s, "scraped");
+}
+
 static void testScratch() {
     std::printf("[rubbed along its door, plain and as a model]\n");
     float area[2] = {}, bare[2] = {}, light = 0.0f;
@@ -495,6 +519,7 @@ int main() {
     testWall();
     testCorner();
     testScratch();
+    testSwipe();
     std::printf(g_fail ? "\nFAILED (%d failures)\n" : "\nall good (0 failures)\n", g_fail);
     return g_fail ? 1 : 0;
 }
