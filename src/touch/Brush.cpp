@@ -130,7 +130,8 @@ void Brush::feet(const Pose& pose, float dt, float speed) {
         const float hit = length(f.shove);
         if (f.t < f.dur) {
             f.t = std::min(f.t + dt, f.dur);
-            f.off = lerp(f.from, f.to, smoothstep01(f.t / f.dur));
+            // Up, then across, then down: it does not slide while it leaves the floor.
+            f.off = lerp(f.from, f.to, smoothstep01((f.t / f.dur - 0.16f) / 0.68f));
         } else if (f.air) {
             // Not while it is still brushing the floor.
             const float up = saturate(high / (0.035f * m_k));
@@ -408,7 +409,9 @@ void Brush::trunk(Pose& pose) {
     Quat foot[2];
     for (int i = 0; i < 2; ++i) {
         const Foot& f = m_foot[i];
-        const float lift = f.t < f.dur ? std::sin(PI * f.t / f.dur) * (0.035f + 0.12f * length(f.to - f.from)) * m_k : 0.0f;
+        // Squared: a leg that is nearly straight throws its knee out at the first
+        // millimetres, so the foot has to leave the ground from rest.
+        const float lift = f.t < f.dur ? sq(std::sin(PI * f.t / f.dur)) * (0.035f + 0.12f * length(f.to - f.from)) * m_k : 0.0f;
         ankle[i] = pose.worldPos[(size_t)rig.foot[i]] + f.off * m_on + Vec3(0, lift, 0);
         knee[i] = pose.worldPos[(size_t)rig.calf[i]] + f.off * (0.5f * m_on);
         foot[i] = pose.worldRot[(size_t)rig.foot[i]];
