@@ -7,12 +7,18 @@ struct Tile { const char* name; float metres; int size; };
 // ---- walls (forge/lib/materials/walls.h)
 inline constexpr Tile brick    {"brick",    2.40f, 2048};
 inline constexpr Tile stone    {"limestone",2.40f, 2048};
-inline constexpr Tile plaster  {"plaster",  3.20f,  512};
-inline constexpr Tile iron     {"iron",      .80f,  512};
-inline constexpr Tile window   {"window",   1.00f,  512};
+inline constexpr Tile plaster  {"plaster",  3.20f, 2048};
+inline constexpr Tile iron     {"iron",      .80f, 1024};
+inline constexpr Tile window   {"window",   1.00f, 1024};
 inline constexpr Tile storefront {"storefront", 1.0f, 1024};
-inline constexpr Tile door     {"door",     1.00f,  512};
+inline constexpr Tile door     {"door",     1.00f, 1024};
 inline constexpr Tile brownstone {"brownstone", 2.40f, 2048};
+inline constexpr Tile brickpaint {"brickpaint", 2.40f, 2048};
+inline constexpr Tile concrete {"castconcrete", 2.40f, 2048};
+inline constexpr Tile glazedtile {"glazedtile", 1.20f, 2048};
+inline constexpr Tile corrugated {"corrugated", 1.20f, 1024};
+inline constexpr Tile brushedsteel {"brushedsteel", .80f, 1024};
+inline constexpr Tile rollgate {"rollgate", 1.20f, 1024};
 // ---- end of walls
 
 
