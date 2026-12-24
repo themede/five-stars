@@ -143,13 +143,16 @@ private:
         }
         return m_gfx.createSimpleMesh(v, ix);
     }
-    // UVs are metres with v running down the picture, so a tile is seen the way
-    // its image is stored and cross(normal, tangent) points along +v.
+    // UVs are metres, laid as the game lays them (MeshBuilder buildBox): on what
+    // stands, v runs up and u to the left, so the first row of an image is at the
+    // foot of the wall; the ground is seen the way its image is stored. In both
+    // cross(normal, tangent) points along +v.
     void buildStage() {
-        m_wall = grid(24, 12, [](float a, float b, SimpleVertex& v, Vec3&) {
+        m_wall = grid(24, 12, [](float a, float b, SimpleVertex& v, Vec3& t) {
             v.pos = Vec3(lerp(-18, 18, a), lerp(12, 0, b), 0);
             v.nrm = Vec3(0, 0, -1);
-            v.uv[0] = v.pos.x; v.uv[1] = -v.pos.y;
+            v.uv[0] = -v.pos.x; v.uv[1] = v.pos.y;
+            t = Vec3(-1, 0, 0);
         });
         m_ground = grid(40, 40, [](float a, float b, SimpleVertex& v, Vec3&) {
             v.pos = Vec3(lerp(-60, 60, a), 0, lerp(0, -140, b));
@@ -158,7 +161,7 @@ private:
         });
         auto round = [](float R, float phi, float& s, float& c, Vec3& t) {
             s = std::sin(phi); c = std::cos(phi);
-            t = Vec3(c, 0, s);
+            t = Vec3(-c, 0, -s);
             (void)R;
         };
         m_ball = grid(96, 48, [round](float a, float b, SimpleVertex& v, Vec3& t) {
@@ -167,7 +170,7 @@ private:
             round(R, phi, s, c, t);
             v.nrm = Vec3(s * std::cos(th), std::sin(th), -c * std::cos(th));
             v.pos = Vec3(-1.55f, R, -1.75f) + v.nrm * R;
-            v.uv[0] = phi * R; v.uv[1] = -th * R;
+            v.uv[0] = -phi * R; v.uv[1] = th * R;
         });
         m_column = grid(96, 12, [round](float a, float b, SimpleVertex& v, Vec3& t) {
             const float R = .55f, phi = lerp(-kPi, kPi, a);
@@ -175,7 +178,7 @@ private:
             round(R, phi, s, c, t);
             v.nrm = Vec3(s, 0, -c);
             v.pos = Vec3(1.75f + R * s, lerp(4.2f, 0, b), -1.35f - R * c);
-            v.uv[0] = phi * R; v.uv[1] = -v.pos.y;
+            v.uv[0] = -phi * R; v.uv[1] = v.pos.y;
         });
         for (int k = 0; k < 3; ++k) m_cards[k] = grid(1, 1, [k](float a, float b, SimpleVertex& v, Vec3&) {
             v.pos = Vec3(-2.75f + .22f * k + .2f * a, 2.62f - .2f * b, -.9f);

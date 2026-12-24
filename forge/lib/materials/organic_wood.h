@@ -351,6 +351,52 @@ inline void varnished(const Stack& st, float u, float v, Pixel& p) {
     p.r = clampf(.27f + .09f*sst(-.1f, .6f, worn) + .05f*smear + .10f*g.pore + .20f*m.gap, .16f, .9f);
 }
 
+// Sheets of plywood round a building site or over a window. The face is peeled
+// off the log like paper off a roll, so the knife runs along the years and in
+// and out of them: broad flames, islands and shores instead of straight grain.
+inline void plywood(float u, float v, int seed, Pixel& p, float L) {
+    const float wide = L*.5f;                                              // two sheets of 4 by 8 feet, upright
+    const int sheet = u < .5f ? 0 : 1, s = seed*37 + sheet*101;
+    const float x = fr(u*2)*wide, y = v*L, toSide = std::min(x, wide - x), toEnd = std::min(y, L - y);
+    // Knots and the plugs glued in where they fell out: boats laid along the grain.
+    float push = 0, knot = 0, halo = 0, plug = 0, seam = 0; int boat = 0;
+    for (int k = 0; k < 9; ++k) {
+        const float kx = (.10f + .80f*spreadU(k, s + 1))*wide, ky = (.06f + .88f*spreadV(k, s + 1))*L;
+        const float dx = x - kx, dy = y - ky;
+        if (k < 4) {
+            const float X = std::fabs(dx)/.021f, Y = std::fabs(dy)/.052f, d = X + Y*Y;     // pointed at both ends
+            if (d < 1.06f) { plug = std::max(plug, sst(1.f, .98f, d)); seam = std::max(seam, sst(.045f, .010f, std::fabs(d - 1))); boat = k + 1; }
+            continue;
+        }
+        const float a = rndIn(k, 3, s, .0045f, .0085f), d = std::sqrt(dx*dx + sq(dy/1.7f))/a;
+        push += 1.6f*std::exp(-sq(d/3.4f)); knot = std::max(knot, sst(1.1f, .85f, d)); halo = std::max(halo, std::exp(-sq(std::max(0.f, d - 1)/1.6f)));
+    }
+    // A plug is cut from another sheet and shows other years.
+    const float px = plug > .5f ? x + 3.1f*boat : x, py = plug > .5f ? y + 1.7f*boat : y;
+    const float t = 5.6f*fb(px/.36f, py/1.55f, 0, 0, 2, s + 2) + 1.3f*fb(px/.085f, py/.62f, 0, 0, 2, s + 3) + .10f*fb(px/.012f, py/.10f, 0, 0, 2, s + 4) + px*7.f + push;
+    const float f = fr(t), year = rnd((int)std::floor(t), 7, s);
+    const float late = sst(.30f, .93f, f)*sst(1.f, .965f, f)*(.55f + .45f*year);
+    const float fibre = fb(x/.0032f, y/.085f, 0, 0, 3, s + 5), streak = fb(x/.045f, y/.75f, 0, 0, 2, s + 6);
+    const float check = sst(.50f, .80f, gn(x/.0026f, y/.048f, 0, 0, s + 7))*sst(-.1f, .5f, gn(x/.09f, y/.30f, 0, 0, s + 8));    // the knife opened the grain
+    const float damp = sst(.075f, 0.f, std::min(toSide, toEnd) + .020f*streak), grey = sst(.1f, .75f, fbUV(u, v, 11, 7, 3, seed + 40));
+    Vec3 c = mix(Vec3(.640f,.555f,.435f), Vec3(.520f,.410f,.290f), saturate(.80f*late + .06f));
+    c = c*(1 + .065f*fibre + .050f*streak - .26f*check + (plug > .5f ? rndIn(boat, 9, s, -.08f, .08f) : 0.f));
+    c = mix(c, Vec3(.505f,.475f,.425f)*(1 + .06f*fibre), .30f*grey + .42f*damp);
+    c = c*(1 - .16f*halo); c = mix(c, Vec3(.300f,.210f,.145f), .85f*knot); c = c*(1 - .45f*seam);
+    float h = .00016f*late + .00010f*fibre - .00045f*check - .00050f*seam + .0014f*fbUV(u, v, 4, 3, 2, seed + 41), r = .78f - .07f*late + .05f*fibre + .05f*damp;
+    // Screws, a foot apart along the studs.
+    const float stud = x < wide*.25f ? .018f : x < wide*.75f ? wide*.5f : wide - .018f;
+    const int row = (int)std::floor(y/L*8); const float sy = (row + .5f)*L/8;
+    const float jx = rndIn(row, 1 + (int)(stud*9), s + 9, -.007f, .007f), jy = rndIn(row, 2 + (int)(stud*9), s + 9, -.014f, .014f);
+    const float dx = x - stud - jx, dy = y - sy - jy, d = std::sqrt(dx*dx + dy*dy), head = sst(.0046f, .0038f, d);
+    c = c*(1 - .35f*sst(.0085f, .0045f, d)*(1 - head) - .20f*std::exp(-std::fabs(dx)/.004f - std::max(0.f, -dy)/.05f)*(dy < 0 ? 1.f : 0.f));   // rust runs down
+    h -= .0007f*sst(.0070f, .0044f, d);
+    if (head > 0) { c = mix(c, Vec3(.40f,.375f,.345f), head); r = lerpf(r, .52f, head); }
+    const float gap = sst(.0022f, .0010f, std::min(toSide, toEnd)), round = sst(.0050f, .0010f, std::min(toSide, toEnd));
+    c = mix(c, Vec3(.12f,.105f,.09f), .9f*gap); h -= .0006f*round*round + .0040f*gap;
+    p.c = c; p.h = h; p.r = clampf(r + .1f*gap, .3f, .95f);
+}
+
 // Boards baked into a tile. `calm`: tones wider than so many metres are taken out.
 using BoardPaint = void (*)(const Stack&, float u, float v, Pixel&);
 inline TileRecipe laid(Tile spec, Boards kind, float radius, float calm, BoardPaint paint) {

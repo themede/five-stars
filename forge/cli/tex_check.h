@@ -1,6 +1,7 @@
 // tex_check.h - the checks of core/tilecheck.h on a baked material: the lines,
 // the pictures that show what they found, and the table over many materials.
 #pragma once
+#include "../core/param.h"
 #include "../core/tilecheck.h"
 #include "tex_pictures.h"
 #include "tex_store.h"
@@ -14,20 +15,30 @@ inline bool isPanel(const std::string& name) {
     return false;
 }
 
-struct Baked { TileMaps maps; double wall = -1, cpu = -1; };
+struct Baked {
+    TileMaps maps;
+    double wall = -1, cpu = -1;
+    std::vector<Param> knobs;               // what the material asked for, with the values it got
+    std::vector<std::string> unused;        // --set keys it never asked for
+};
 inline double processorTime() {
     FILETIME a, b, kernel, user;
     if (!GetProcessTimes(GetCurrentProcess(), &a, &b, &kernel, &user)) return 0;
     auto s = [](const FILETIME& f) { return (((uint64_t)f.dwHighDateTime << 32) | f.dwLowDateTime) * 1e-7; };
     return s(kernel) + s(user);
 }
-// A bake with its cost. The picture is lit from the finished maps.
-inline bool bake(const TileRecipe& recipe, int size, int seed, Baked& out, std::string& error) {
+// A bake with its cost. `knobs` is " -set key=value ..."; every material starts
+// from its own defaults.
+inline bool bake(const TileRecipe& recipe, int size, int seed, const std::string& knobs, Baked& out, std::string& error) {
+    resetParams();
+    setParams(knobs);
     const double start = forge::now(), cpu = processorTime();
     if (!bakeTile(recipe, size, seed, out.maps, error)) return false;
     out.wall = forge::now() - start;
     out.cpu = processorTime() - cpu;
-    out.maps.lit = litFromMaps(out.maps);
+    out.knobs = params();
+    out.unused = unusedParams();
+
     return true;
 }
 
@@ -45,6 +56,22 @@ inline Checked check(const TileRecipe& recipe, const Baked& b, bool againstGame)
     if (!dir.empty() && readMaps(dir, game)) info.game = &game;
     checkTile(c.report, b.maps, info, &c.found);
     return c;
+}
+
+// "joint 0.006 (0.002 .. 0.02) joint width, m"
+inline std::string knobLine(const Param& p) {
+    char b[200];
+    snprintf(b, sizeof b, "%-10s %g%s  (%g .. %g)  %s", p.key.c_str(), p.value, p.set ? " set" : "", p.lo, p.hi, p.label == p.key ? "" : p.label.c_str());
+    return b;
+}
+// False when a key is not a knob of this material: says so and names the ones it has.
+inline bool knobsKnown(const char* material, const Baked& b) {
+    if (b.unused.empty()) return true;
+    std::string keys, has;
+    for (const std::string& k : b.unused) keys += " " + k;
+    for (const Param& p : b.knobs) has += " " + p.key;
+    fprintf(stderr, "%s has no knob%s. %s%s\n", material, keys.c_str(), has.empty() ? "It has none; forge/cli/tex_sample.h shows how to add one" : "It has:", has.c_str());
+    return false;
 }
 
 inline std::string lineOf(const CheckLine& l) {
@@ -97,12 +124,12 @@ inline std::string table(const std::vector<Checked>& all) {
     std::string out;
     char b[64];
     if (all.empty()) return out;
-    snprintf(b, sizeof b, "%-16s", "");
+    snprintf(b, sizeof b, "%-20s", "");
     out += b;
     for (const CheckLine& l : all[0].report.lines) { snprintf(b, sizeof b, " %-9s", l.name.c_str()); out += b; }
     int bad = 0, look = 0;
     for (const Checked& c : all) {
-        snprintf(b, sizeof b, "\n%-16s", c.name.c_str());
+        snprintf(b, sizeof b, "\n%-20s", c.name.c_str());
         out += b;
         for (const CheckLine& l : c.report.lines) {
             const char* mark = l.level == kNA ? "-" : Report::levelName(l.level);

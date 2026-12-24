@@ -3,6 +3,7 @@
 // drawn finer than the map and filtered down.
 #pragma once
 #include "common.h"
+#include "../../core/texops.h"
 #include "ground_tools.h"
 
 namespace materials {
@@ -142,7 +143,7 @@ struct Tracer {
 // plank turns into a white line and a black one. What stands out keeps its
 // shape and what lies at its foot is filled up to a bank of `slope`.
 inline void gentle(Swatch& sw, float slope) {
-    std::vector<float>& h = sw.lv[0].h;
+    std::vector<float> h = sw.lv[0].h;
     const int n = sw.Nx, N = sw.Ny, block = 64;
     const float dx = slope*sw.Lx/n, dy = slope*sw.Ly/N;
     forge::parallelFor(N, [&](int y) {
@@ -159,15 +160,17 @@ inline void gentle(Swatch& sw, float slope) {
         for (int i = 1; i < 2*N; ++i) pull(i, i - 1);
         for (int i = 2*N - 2; i >= 0; --i) pull(i, i + 1);
     });
+    // The bank carries every notch of the rim down as a streak: smooth it.
+    tex::Map bank(n, sw.Lx); bank.v.swap(h); bank = tex::blur(bank, 1.6f*sw.Lx/n);
+    std::vector<float>& top = sw.lv[0].h;
+    forge::parallelFor(N, [&](int y) { for (size_t i = (size_t)y*n, e = i + n; i < e; ++i) top[i] = std::max(top[i], bank.v[i]); });
 }
 // finish() for a surface with cliffs: shade by the true depth, slopes by gentle().
 inline void settle(Swatch& sw, float radius, float slope) {
-    sw.finish(radius);
-    if (slope <= 0) return;
-    std::vector<float> shade = sw.lv[0].ao;
+    if (slope <= 0) { sw.finish(radius); return; }
+    std::vector<float> shade = tex::occlusion(tex::height(sw), radius).v;
     gentle(sw, slope);
-    sw.lv.resize(1);
-    sw.finish(0);
+    sw.finish(0);                   // 0: the baker keeps the shade it is given
     sw.lv[0].ao.swap(shade);
 }
 

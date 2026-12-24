@@ -92,6 +92,32 @@ int main() {
         printf("         ramp off by %.3f of 255\n", worst);
         check(worst < .12, "slow gradients have no steps");
     } else check(false, error.c_str());
+    // A plate 3 cm thick with an upright edge on one side and a bevel of 45
+    // degrees, 4 cm wide, on the other: the edge leaves no line, the bevel stays.
+    TileRecipe plate = recipe;
+    plate.build = [](int n, int) {
+        Swatch sw;
+        sw.begin(2.f, 2.f, 2.f/n);
+        sw.field([](float x, float, Swatch::Px& p) { p.h = x < .5f ? 0 : std::min(.04f, std::max(0.f, 1.5f - x)); p.c = Vec3(.5f,.5f,.5f); });
+        sw.finish(.05f);
+        return sw;
+    };
+    check(bakeTile(plate, 256, 1, other, error) && std::abs(other.normal.at(63,9)[0] - 128) < 2 &&
+          std::abs(other.normal.at(64,9)[0] - 128) < 2 && std::abs(other.normal.at(66,9)[0] - 128) < 2 &&
+          std::abs(other.normal.at(189,9)[0] - 218) < 4 && other.occlusion.at(63,9)[0] < 215,
+          "a cliff leaves no line in the normals, a bevel does");
+    // A constant that lies between two steps of 8 bits is one number everywhere.
+    TileRecipe blank = recipe;
+    blank.build = [](int n, int) {
+        Swatch sw;
+        sw.begin(2.f, 2.f, 2.f/n);
+        sw.field([](float, float, Swatch::Px& p) { p.c = Vec3(.3037f, .5021f, .7013f); p.r = .6011f; });
+        sw.finish(.05f);
+        return sw;
+    };
+    auto same = [](const Image& m) { for (size_t i = m.ch; i < m.px.size(); ++i) if (m.px[i] != m.px[i - m.ch]) return false; return true; };
+    check(bakeTile(blank, 128, 1, other, error) && same(other.color) && same(other.roughness) && same(other.occlusion) && same(other.normal),
+          "a plain surface gets no grain");
     check(!bakeTile(recipe, 70, 1, other, error) && !error.empty(), "reject invalid resolution");
     TileRecipe bad = recipe;
     bad.metres = 1.f;
@@ -123,8 +149,16 @@ int main() {
     check(maps.metallic.w == 0 && bakeTile(steel, 128, 1, other, error) && other.metallic.px[5] == 255 &&
           other.metallic.px[128*9] == 0 && other.write(dir) && findSurfaceMaps(dir, shiny, error) &&
           roundTrip(shiny.metallic, other.metallic), "metalness reaches the engine");
-    check(maps.write(dir) && findSurfaceMaps(dir, shiny = {}, error) && shiny.metallic.empty(),
-          "a material without metal leaves no metalness map");
+    // The bevelled plate, 4 cm thick, with a height map 8 cm deep: the plate is
+    // white, the ground half grey, and the game finds the same maps as before.
+    plate.depth = .08f;
+    SurfaceMaps with;
+    check(bakeTile(plate, 256, 1, other, error) && other.height.at(100,9)[0] == 255 && std::abs(other.height.at(9,9)[0] - 128) <= 1 &&
+          other.write(dir) && findSurfaceMaps(dir, with, error) && with.albedo == files.albedo && with.normal == files.normal &&
+          with.roughness == files.roughness && with.occlusion == files.occlusion && with.metallic.empty() &&
+          roundTrip(dir + "\\tile_Height.png", other.height), "a height map is written on request and the game does not mistake it");
+    check(maps.write(dir) && findSurfaceMaps(dir, shiny = {}, error) && shiny.metallic.empty() && !roundTrip(dir + "\\tile_Height.png", other.height),
+          "a material without metal or depth leaves no such maps");
     for (const auto& path : {files.albedo, files.normal, files.roughness, files.occlusion})
         if (!path.empty()) std::remove(path.c_str());
     _rmdir(dir.c_str());
