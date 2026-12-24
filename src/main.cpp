@@ -158,6 +158,7 @@
 #include "anim/Attach.h"
 #include "anim/Locator.h"
 #include "anim/Retarget.h"
+#include "anim/Alive.h"
 #include "anim/Locomotion.h"
 #include "anim/HairMotion.h"
 #include "anim/Knockdown.h"
@@ -1238,7 +1239,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // corner each way and back, the same at a sprint, and a stop. The degrees turn
     // the whole of it, to where the ground is clear.
     const bool runDemo = hasFlag(L"-rundemo");
-    const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || hasFlag(L"-walkdemo");
+    // `-alivedemo` is a script for the pauses (docs/body/alive.md): he stands, looks
+    // left and right, runs and stops, fidgets. `-alivedemo <s>` starts it s seconds in.
+    const bool aliveDemo = hasFlag(L"-alivedemo");
+    const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || aliveDemo || hasFlag(L"-walkdemo");
+    // `-noalive` leaves out the layer that breathes, looks and stands at ease.
+    Alive heroAlive;
+    heroAlive.init(&heroRig, 0xA11E5u);
+    const bool noAlive = hasFlag(L"-noalive");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
@@ -1837,8 +1845,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float fpsShown = 0.0f;              // last averaged rate, for the panel
     float totalTime = 0.0f;
     const float shotAt = hasFlag(L"-shot") ? flagValue(L"-shot", 2.5f) : 0.0f;
-    // With -shot, optionally record every other 60 Hz tick for motion review.
+    // With -shot, optionally record every other 60 Hz tick for motion review,
+    // or every n-th with `-sequence n`.
     const bool sequence = shotAt > 0 && hasFlag(L"-sequence");
+    const int  sequenceEvery = std::max(1, (int)flagValue(L"-sequence", 2.0f));
     int shotFrame = 0;
     // `-bench <frames>` times that many frames after a 120-frame warm-up,
     // writes bench.txt (avg / p95 / max ms, present to present) and quits.
@@ -2823,6 +2833,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             moveDir = leg < 0.0f ? Vec3() : leg < 1.3f ? fwd : leg < 2.0f ? side * -1.0f : leg < 2.6f ? fwd
                     : leg < 3.3f ? side : leg < 5.1f ? fwd * -1.0f : Vec3();
             if (walkTime >= 15.0f) demo = false;
+        } else if (demo && aliveDemo && !selecting) {
+            if (walkTime <= 0.0f) walkTime = flagValue(L"-alivedemo", 0.0f);
+            const float was = walkTime;
+            walkTime += dt;
+            const auto at = [&](float s) { return was < s && walkTime >= s; };
+            const float leg = walkTime - 14.0f;
+            const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw)), side(fwd.z, 0, -fwd.x);
+            // A short sprint to and fro that ends where it began, facing the same way.
+            gait = 2;
+            moveDir = leg < 0.0f || leg > 5.0f ? Vec3() : leg < 1.5f ? side : leg < 3.7f ? side * -1.0f
+                    : leg < 4.6f ? side : fwd;
+            if (at(26.0f)) heroAlive.play(Alive::Idle::Shoulders);
+            if (at(30.0f)) heroAlive.play(Alive::Idle::Sleeve);
+            if (at(35.0f)) heroAlive.play(Alive::Idle::Neck);
+            if (at(39.5f)) heroAlive.play(Alive::Idle::LookRound);
         } else if (demo && walkDemo && !selecting) {
             // Exercise normal controller inputs, including coasting into a stop.
             // The path stays on the plaza, south of the fountain.
@@ -4218,6 +4243,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool speaking = talk.talking() || (expressionDemo && totalTime > 1.25f && totalTime < 5.4f);
         speech += ((speaking ? 1.f : 0.f) - speech) * (1.f - std::exp(-dt*18.f));
 
+        Vec3 heroLook;
+        bool heroLookAt = false, heroWalks = false;     // ... walks: the gait has the pose
         loco.setAim(aiming, cam.forward());
         {
             const float rainOn = interiors.indoors() ? 0.0f
@@ -4231,8 +4258,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         {
             Vec3 look = cam.forward();
             Vec3 att;
-            if (!aiming && crowd.attention(cs.pos, cs.yaw, 5.20f, att))
-                look = att;
+            heroLookAt = !aiming && crowd.attention(cs.pos, cs.yaw, 5.20f, att);
+            if (heroLookAt) look = att;
             // The portrait camera looks back at the face. Feeding that
             // direction in here yaws the head away from the lens.
             if ((selecting || showPortrait || faceCam || cam.fixedView() || (walkDemo && demo)) && !driving && !aiming)
@@ -4246,8 +4273,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     + .49f * (transition((t-3.16f)*2.9f)-transition((t-4.62f)*3.f));
                 look = Vec3(std::sin(cs.yaw+glance), -.075f+.063f*std::sin(t*3.65f),std::cos(cs.yaw+glance));
             }
+            if (aliveDemo && demo && walkTime > 7.0f && walkTime < 13.0f) {
+                const float y = cs.yaw + (walkTime < 9.0f ? 0.9f : walkTime < 11.5f ? -1.2f : 0.0f);
+                look = Vec3(std::sin(y), -0.04f, std::cos(y));
+            }
             loco.setLook(look);
+            heroLook = look;
         }
+        AliveInput live;
+        live.allow = 0.0f;
+        live.arms = !unarmed && gun.valid() ? 0.0f : 1.0f;
+        live.effort = std::max(hero.effort(), 0.8f * cs.speedNorm * cs.speedNorm);
+        live.look = heroLook;
+        live.lookAt = heroLookAt;
+        live.calm = !talk.talking() && !expressionDemo && !(aliveDemo && demo && walkTime < 26.0f);
         // Whatever the feet are standing on, the gait is planted on it: on the
         // beach that is a slope, not the plane the engine used to assume.
         // A crate lid is that surface too. The controller already stood the
@@ -4309,6 +4348,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (jumper.state().landed)
                 loco.absorbLand(hero.recover());
             loco.update(cs, dt, pose);
+            heroWalks = true;
             heroUnder.walk(dt, crowd.floor(), 0, cs, loco, pose);
             {
                 float met = 0.0f;
@@ -4336,12 +4376,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     earMix.foot(ms);
                 }
             }
+            // Breath, gaze and standing at ease, under the fists and the weapon.
+            live.allow = !aiming && !fistsUp && !fists.guarding() && !heroFall.active() ? 1.0f : 0.0f;
+            if (!noAlive) heroAlive.update(live, cs, loco, dt, pose);
             // The punch layer goes on last, over a finished pose, exactly like
             // the aim layer: it wants the shoulder where the gait put it.
             if (brawling) { crowd.playerAim(dt); fists.update(dt, cs, pose); }
             else          { fists.reset(); heroAim.reset(); }
             crowd.playerReact(dt);
         }
+        if (!noAlive && !heroWalks) heroAlive.update(live, cs, loco, dt, pose);
         guardAfter("hero pose and fall");
         crowd.animate(dt);
         {
@@ -5835,7 +5879,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // F12 any time, or `-shot <seconds>` for a picture a script can wait
         // for: the frame is read back off the swap chain, so nothing on top of
         // the window ends up in it.
-        if ((sequence && (++shotFrame % 2 == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
+        if ((sequence && (++shotFrame % sequenceEvery == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
             (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot))) {
             devBind.screenshot = false;
             wchar_t shotPath[64];
