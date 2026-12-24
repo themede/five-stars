@@ -241,6 +241,11 @@ public:
     void  bounds(Vec3& lo, Vec3& hi) const { lo = m_lo + origin; hi = m_hi + origin; }   // world space
     int   contactCount() const { return m_contactCount; }
     int   touching() const { return m_touching; }
+    // How a node really went over the last outer step, m/s. Not v where things
+    // press on each other: what the beams push into a contact and the contact
+    // puts back is speed to the solver, sub step after sub step, and goes
+    // nowhere. Whether something lies still is asked of this.
+    Vec3  went(int i) const { return (x[(size_t)i] - m_was[(size_t)i]) * m_perStep; }
     Vec3  contactImpulse() const { return m_contactJ; }   // last outer step, N s
 
     // ---- state, public so the car and the renderer can read it -------------
@@ -335,6 +340,8 @@ private:
     int   m_brokenTotal = 0;
     int   m_contactCount = 0;
     int   m_touching = 0;             // of those, with other bodies (SoftContacts)
+    std::vector<Vec3> m_was;          // x at the start of the outer step
+    float m_perStep = 0.0f;
     Vec3  m_contactJ;
     bool  m_awake = true;
 };

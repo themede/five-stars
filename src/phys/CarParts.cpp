@@ -1028,10 +1028,11 @@ void CarParts::pushWheels() {
 // Two things that lie against each other wake each other: the one still awake
 // starts the other's clock again as soon as it sleeps. Counted here, over any
 // waking, they are both ready in the same step sooner or later and go together.
+// Those that touch are the world's to put to sleep, all of them at once.
 void CarParts::settlePieces(float dt) {
     for (size_t k = 0; k < m_pieces.size(); ++k) {
         SoftBody& s = *m_pieces[k];
-        if (!s.awake()) continue;
+        if (!s.awake() || s.touching() > 0) continue;
         m_pieceStill[k] = s.maxSpeed() < s.sleepSpeed ? m_pieceStill[k] + dt : 0.0f;
         if (m_pieceStill[k] > s.sleepTime) s.sleep();
     }

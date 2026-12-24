@@ -24,6 +24,11 @@ const float kReach = 1.25f;
 // Slower than this into a sleeper is not arriving, it is lying there and
 // settling: a car goes to sleep with its nodes at up to this (CarHybrid).
 const float kWake = 0.10f;
+// Old depth comes out by this share a sub step, down to this much, m. All of
+// it at once sets a thing wedged between two plates against itself: each
+// pushes it into the other, the metal pulls it back, and standing perfectly
+// still it had 0.7 m/s for ever and never slept.
+const float kEase = 0.1f, kSlop = 0.001f;
 // In each other deeper than this when they first meet: one was cut out of the
 // other a moment ago (a wheel out of its arch), and that is no collision.
 const float kBorn = 0.015f;
@@ -122,7 +127,7 @@ inline void push(const Grip& g, const Vec3& p, float h, bool keep = false) {
 struct Pressed { Vec3 j; float loss = 0.0f; float by = 0.0f; };   // impulse on A (N s), J taken, m moved apart
 
 // Pushes A off B along n (from B into A) by up to `depth`: this sub step's
-// travel together in full, older depth no faster than maxDepenetration, and
+// travel together in full, older depth easily and no faster than maxDepenetration, and
 // friction against the slide. `slide`: the only direction friction acts in
 // (a tyre's tread turns under it the other way).
 Pressed press(const Grip& A, const Grip& B, const Vec3& n, float depth, float mu, float h, const Vec3* slide = nullptr) {
@@ -134,7 +139,7 @@ Pressed press(const Grip& A, const Grip& B, const Vec3& n, float depth, float mu
     const float in = std::max(0.0f, -dot(rel, n));
     const float outward = (A.s ? A.s->out : B.s->out) * h;
     const float fresh = std::min(depth, in);
-    const float old = std::min(depth - fresh, outward);
+    const float old = std::min(kEase * std::max(0.0f, depth - fresh - kSlop), outward);
     const Vec3 vr = speed(A) - speed(B);
     if (fresh > 0.0f) {
         push(A, n * (fresh / W), h);

@@ -379,6 +379,8 @@ void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
     if (lo.x > hi.x) lo = hi = Vec3();
     m_lo = lo; m_hi = hi;
     m_pairs.clear();
+    m_was = x;
+    m_perStep = 1.0f / stepDt;
     if (!m_awake || !collideWorld) return;
 
     // Margin: the furthest any node can get this step, plus a little for the
@@ -595,7 +597,13 @@ float SoftBody::endStep(float stepDt) {
     for (auto& f : m_force) f = Vec3();
     if (!m_awake) return m_still;
     for (size_t k = 0; k < m_hot.size(); ++k) beams[m_hot[k].index].force = m_hotForce[k];
-    m_still = (canSleep ? maxSpeed() < sleepSpeed : restful) ? m_still + stepDt : 0.0f;
+    bool rests = canSleep ? maxSpeed() < sleepSpeed : restful;
+    if (canSleep && !rests && m_touching > 0) {
+        float most = 0.0f;
+        for (int i = 0; i < nodeCount(); ++i) most = std::max(most, lengthSq(went(i)));
+        rests = most < sleepSpeed * sleepSpeed;
+    }
+    m_still = rests ? m_still + stepDt : 0.0f;
     return m_still;
 }
 

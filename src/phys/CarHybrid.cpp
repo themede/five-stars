@@ -756,10 +756,11 @@ float CarHybrid::readBack() {
     if (m_anyLoose) hull = nodeMotion(body, m_hull);
     else { hull.m = M; hull.c = cl; hull.v = V; hull.w = W; }
     float worst = 0.0f;
+    const bool pressed = body.touching() > 0;
     for (int i = 0; i < n; ++i) {
         if (!m_inCar[(size_t)i] || m_loose[(size_t)i]) continue;
         const Vec3 rigid = hull.v + cross(hull.w, body.x[(size_t)i] - hull.c);
-        const float d = lengthSq(body.v[(size_t)i] - rigid);
+        const float d = lengthSq((pressed ? body.went(i) : body.v[(size_t)i]) - rigid);
         if (d > worst) { worst = d; internalNode = i; }
     }
     return std::sqrt(worst);
