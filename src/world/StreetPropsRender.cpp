@@ -24,7 +24,7 @@
 namespace pm {
 namespace {
 
-template <class T> void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
+template <class T> void safeRelease(T*& p) { if (p) { p->release(); p = nullptr; } }
 
 const uint32_t kMagic   = 0x4C504D50u;   // "PMPL"
 const uint32_t kVersion = 1u;
@@ -47,7 +47,6 @@ struct FileModel {
 // What one copy looks like to the shader. Rows of the transposed 3x4.
 struct GpuInstance {
     float r[3][4];
-    float p[3][4];
     float tint[4];                       // rgb, w = emissive strength
     float misc[4];                       // x seed
 };
@@ -220,49 +219,31 @@ std::vector<std::vector<uint8_t>> compress(Level base, MapKind kind, int minSize
     return out;
 }
 
-ID3D11ShaderResourceView* upload(ID3D11Device* dev, int w, int h, DXGI_FORMAT fmt,
-                                 const std::vector<std::vector<std::vector<uint8_t>>>& slices,
-                                 size_t& bytes) {
-    D3D11_TEXTURE2D_DESC td = {};
-    td.Width = (UINT)w; td.Height = (UINT)h;
-    td.MipLevels = (UINT)slices[0].size();
-    td.ArraySize = (UINT)slices.size();
-    td.Format = fmt;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_IMMUTABLE;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    std::vector<D3D11_SUBRESOURCE_DATA> sd;
-    for (const auto& s : slices) for (size_t m = 0; m < s.size(); ++m) {
-        D3D11_SUBRESOURCE_DATA d = {};
-        d.pSysMem = s[m].data();
-        d.SysMemPitch = (UINT)(std::max(1, (std::max(1, w >> m) + 3) / 4) * 16);
-        sd.push_back(d);
-        bytes += s[m].size();
-    }
-    ID3D11Texture2D* tex = nullptr;
-    ID3D11ShaderResourceView* srv = nullptr;
-    if (FAILED(dev->CreateTexture2D(&td, sd.data(), &tex))) return nullptr;
-    dev->CreateShaderResourceView(tex, nullptr, &srv);
-    tex->Release();
-    return srv;
+gpu::Texture* upload(gpu::Device* dev, int w, int h, VkFormat fmt,
+                     const std::vector<std::vector<std::vector<uint8_t>>>& slices, size_t& bytes) {
+    gpu::TextureDesc td;
+    td.width = (uint32_t)w; td.height = (uint32_t)h;
+    td.mips = (uint32_t)slices[0].size();
+    td.layers = (uint32_t)slices.size();
+    td.format = fmt;
+    std::vector<const void*> p;
+    for (const auto& s : slices) for (const auto& m : s) { p.push_back(m.data()); bytes += m.size(); }
+    return dev->createTextureMips(td, p.data());
 }
 
-const D3D11_INPUT_ELEMENT_DESC kLayout[] = {
-    { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "NORMAL",   0, DXGI_FORMAT_R16G16B16A16_SNORM, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TANGENT",  0, DXGI_FORMAT_R8G8B8A8_SNORM,     0, 20, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,       0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "TEXCOORD", 1, DXGI_FORMAT_R32G32_FLOAT,       0, 32, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "COLOR",    0, DXGI_FORMAT_R8G8B8A8_UNORM,     0, 40, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "COLOR",    1, DXGI_FORMAT_R8G8B8A8_UNORM,     0, 44, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    { "INSTANCE", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 1,  0, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-    { "INSTANCE", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-    { "INSTANCE", 2, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 32, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-    { "INSTANCE", 3, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 48, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-    { "INSTANCE", 4, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 64, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-    { "INSTANCE", 5, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 80, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-    { "INSTANCE", 6, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 96, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
-    { "INSTANCE", 7, DXGI_FORMAT_R32G32B32A32_FLOAT, 1, 112, D3D11_INPUT_PER_INSTANCE_DATA, 1 },
+const gpu::VertexElement kLayout[] = {
+    { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT, 0 },
+    { "NORMAL", 0, VK_FORMAT_R16G16B16A16_SNORM, 12 },
+    { "TANGENT", 0, VK_FORMAT_R8G8B8A8_SNORM, 20 },
+    { "TEXCOORD", 0, VK_FORMAT_R32G32_SFLOAT, 24 },
+    { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT, 32 },
+    { "COLOR", 0, VK_FORMAT_R8G8B8A8_UNORM, 40 },
+    { "COLOR", 1, VK_FORMAT_R8G8B8A8_UNORM, 44 },
+    { "INSTANCE", 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0, true, 1 },
+    { "INSTANCE", 1, VK_FORMAT_R32G32B32A32_SFLOAT, 16, true, 1 },
+    { "INSTANCE", 2, VK_FORMAT_R32G32B32A32_SFLOAT, 32, true, 1 },
+    { "INSTANCE", 3, VK_FORMAT_R32G32B32A32_SFLOAT, 48, true, 1 },
+    { "INSTANCE", 4, VK_FORMAT_R32G32B32A32_SFLOAT, 64, true, 1 },
 };
 
 } // namespace
@@ -273,7 +254,7 @@ bool PropLibrary::load(Renderer& gfx, const std::string& dir, const std::string&
     release();
     error.clear();
     const auto t0 = std::chrono::steady_clock::now();
-    ID3D11Device* dev = gfx.device();
+    gpu::Device* dev = gfx.device();
 
     const std::string path = dir + "\\" + name + ".mesh";
     FILE* f = nullptr;
@@ -311,17 +292,9 @@ bool PropLibrary::load(Renderer& gfx, const std::string& dir, const std::string&
         }
         m_models.push_back(i);
     }
-    auto buffer = [&](const void* data, size_t bytes, UINT bind) {
-        D3D11_BUFFER_DESC bd = {};
-        bd.ByteWidth = (UINT)bytes; bd.Usage = D3D11_USAGE_IMMUTABLE; bd.BindFlags = bind;
-        D3D11_SUBRESOURCE_DATA sr = {}; sr.pSysMem = data;
-        ID3D11Buffer* b = nullptr;
-        dev->CreateBuffer(&bd, &sr, &b);
-        m_gpuBytes += bytes;
-        return b;
-    };
-    m_vb = buffer(verts.data(), verts.size() * sizeof(FileVertex), D3D11_BIND_VERTEX_BUFFER);
-    m_ib = buffer(idx.data(), idx.size() * 4, D3D11_BIND_INDEX_BUFFER);
+    m_vb = dev->createBuffer(verts.size() * sizeof(FileVertex), gpu::BufVertex, verts.data());
+    m_ib = dev->createBuffer(idx.size() * 4, gpu::BufIndex, idx.data());
+    m_gpuBytes += verts.size() * sizeof(FileVertex) + idx.size() * 4;
     if (!m_vb || !m_ib) { error = "props: buffers"; release(); return false; }
 
     // Five maps and the detail strip, decoded side by side.
@@ -346,9 +319,9 @@ bool PropLibrary::load(Renderer& gfx, const std::string& dir, const std::string&
         orm.rgba[i * 4 + 2] = img[4].rgba[i * 4];
         orm.rgba[i * 4 + 3] = 255;
     }
-    m_albedo = upload(dev, W, H, DXGI_FORMAT_BC7_UNORM_SRGB, { compress(std::move(colour), MapKind::Colour, 32) }, m_gpuBytes);
-    m_normal = upload(dev, W, H, DXGI_FORMAT_BC5_UNORM, { compress(std::move(normal), MapKind::Normal, 32) }, m_gpuBytes);
-    m_orm    = upload(dev, W, H, DXGI_FORMAT_BC7_UNORM, { compress(std::move(orm), MapKind::Orm, 32) }, m_gpuBytes);
+    m_albedo = upload(dev, W, H, VK_FORMAT_BC7_SRGB_BLOCK, { compress(std::move(colour), MapKind::Colour, 32) }, m_gpuBytes);
+    m_normal = upload(dev, W, H, VK_FORMAT_BC5_UNORM_BLOCK, { compress(std::move(normal), MapKind::Normal, 32) }, m_gpuBytes);
+    m_orm    = upload(dev, W, H, VK_FORMAT_BC7_UNORM_BLOCK, { compress(std::move(orm), MapKind::Orm, 32) }, m_gpuBytes);
     {
         const int dw = img[5].width, n = img[5].height / std::max(1, dw);
         std::vector<std::vector<std::vector<uint8_t>>> slices;
@@ -356,7 +329,7 @@ bool PropLibrary::load(Renderer& gfx, const std::string& dir, const std::string&
             Level l{ dw, dw, std::vector<uint8_t>(img[5].rgba.begin() + (size_t)s * dw * dw * 4, img[5].rgba.begin() + (size_t)(s + 1) * dw * dw * 4) };
             slices.push_back(compress(std::move(l), MapKind::Detail, 4));
         }
-        if (!slices.empty()) m_detail = upload(dev, dw, dw, DXGI_FORMAT_BC7_UNORM, slices, m_gpuBytes);
+        if (!slices.empty()) m_detail = upload(dev, dw, dw, VK_FORMAT_BC7_UNORM_BLOCK, slices, m_gpuBytes);
     }
     if (!m_albedo || !m_normal || !m_orm || !m_detail) { error = "props: texture upload failed"; release(); return false; }
     m_loadMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
@@ -381,7 +354,6 @@ bool PropSet::initPrograms(Renderer& gfx, std::string& error) {
     d.file = L"props.hlsl";
     d.layout = kLayout;
     d.layoutCount = (uint32_t)(sizeof(kLayout) / sizeof(kLayout[0]));
-    d.instanced = true;
     m_prog = gfx.registerProgram(d);
     if (m_prog < 0) { error = gfx.lastError(); return false; }
     // The same with a hole punched through it: mesh, leaves.
@@ -389,24 +361,13 @@ bool PropSet::initPrograms(Renderer& gfx, std::string& error) {
     m_progCut = gfx.registerProgram(d);
     if (m_progCut < 0) { error = gfx.lastError(); return false; }
 
-    m_streamCap = 8192;
-    D3D11_BUFFER_DESC bd = {};
-    bd.ByteWidth = m_streamCap * (UINT)sizeof(GpuInstance);
-    bd.Usage = D3D11_USAGE_DYNAMIC;
-    bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    gfx.device()->CreateBuffer(&bd, nullptr, &m_stream);
-
     // Anisotropic, and stopped two mips short of where the charts of the atlas
     // would run into each other.
-    D3D11_SAMPLER_DESC sd = {};
-    sd.Filter = D3D11_FILTER_ANISOTROPIC;
-    sd.MaxAnisotropy = 8;
-    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-    sd.MaxLOD = 5.0f;
-    sd.MipLODBias = -0.35f;
-    gfx.device()->CreateSamplerState(&sd, &m_samp);
-    if (!m_stream || !m_samp) { error = "props: buffers"; return false; }
+    gpu::SamplerDesc sd;
+    sd.anisotropy = 8.0f;
+    sd.maxLod = 5.0f;
+    sd.mipBias = -0.35f;
+    m_samp = gfx.device()->sampler(sd);
     return true;
 }
 
@@ -417,7 +378,7 @@ bool StreetProps::load(Renderer& gfx, const std::string& dir, std::string& error
 
 // ------------------------------------------------------------------ drawing ---
 void PropSet::draw(Renderer& gfx) {
-    if (!m_lib.valid() || m_prog < 0 || !gfx.passActive()) return;
+    if (!valid()) return;
     const RenderPass pass = gfx.pass();
     const bool camera = pass == RenderPass::Prepass || pass == RenderPass::Scene;
     const bool lampPass = pass == RenderPass::SpotShadow || pass == RenderPass::PointShadow;
@@ -447,34 +408,22 @@ void PropSet::draw(Renderer& gfx) {
     if (m_pick.empty()) return;
     std::sort(m_pick.begin(), m_pick.end());
 
-    ID3D11DeviceContext* ctx = gfx.context();
-    const uint32_t n = (uint32_t)std::min<size_t>(m_pick.size(), m_streamCap);
-    const bool wrap = m_streamPos + n > m_streamCap;
-    if (wrap) m_streamPos = 0;
-    D3D11_MAPPED_SUBRESOURCE ms;
-    if (FAILED(ctx->Map(m_stream, 0, wrap ? D3D11_MAP_WRITE_DISCARD : D3D11_MAP_WRITE_NO_OVERWRITE, 0, &ms))) return;
-    GpuInstance* out = (GpuInstance*)ms.pData + m_streamPos;
+    // The copies this pass wants, out of the frame's ring: five rows each.
+    gpu::Device* dev = gfx.device();
+    const uint32_t n = (uint32_t)m_pick.size();
+    m_rows.resize((size_t)n * sizeof(GpuInstance) / sizeof(float));
+    GpuInstance* out = (GpuInstance*)m_rows.data();
     for (uint32_t k = 0; k < n; ++k) {
         const Instance& in = m_inst[m_pick[k] & 0xffffu];
         GpuInstance g;
         for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) {
             g.r[r][c] = in.world.m[c][r];
-            g.p[r][c] = in.prev.m[c][r];
         }
         g.tint[0] = in.tint.x; g.tint[1] = in.tint.y; g.tint[2] = in.tint.z;
         g.tint[3] = in.fixture * m_night;
         g.misc[0] = in.seed; g.misc[1] = m_time; g.misc[2] = m_night; g.misc[3] = 0.0f;
         out[k] = g;
     }
-    ctx->Unmap(m_stream, 0);
-    const uint32_t first = m_streamPos;
-    m_streamPos += n;
-
-    gfx.setMaterial(Material());
-    ID3D11ShaderResourceView* srv[4] = { m_lib.m_albedo, m_lib.m_normal, m_lib.m_orm, m_lib.m_detail };
-    ID3D11Buffer* vbs[2] = { m_lib.m_vb, m_stream };
-    const UINT strides[2] = { (UINT)sizeof(FileVertex), (UINT)sizeof(GpuInstance) };
-    const UINT offsets[2] = { 0, 0 };
 
     for (int cut = 0; cut < 2; ++cut) {
         bool bound = false;
@@ -488,19 +437,24 @@ void PropSet::draw(Renderer& gfx) {
             if (count) {
                 if (!bound) {
                     if (!gfx.bindProgram(cut ? m_progCut : m_prog)) break;
-                    ctx->IASetVertexBuffers(0, 2, vbs, strides, offsets);
-                    ctx->IASetIndexBuffer(m_lib.m_ib, DXGI_FORMAT_R32_UINT, 0);
-                    ctx->PSSetShaderResources(20, 4, srv);
-                    ctx->PSSetSamplers(5, 1, &m_samp);
+                    dev->setVertexBuffer(m_lib.m_vb, sizeof(FileVertex));
+                    dev->setIndexBuffer(m_lib.m_ib);
+                    dev->setInstanceData(m_rows.data(), (size_t)n * sizeof(GpuInstance), sizeof(GpuInstance));
+                    dev->setTexture(10, m_lib.m_albedo->srv());
+                    dev->setTexture(11, m_lib.m_normal->srv());
+                    dev->setTexture(12, m_lib.m_orm->srv());
+                    dev->setTexture(13, m_lib.m_detail->srv());
+                    dev->setSampler(5, m_samp);
                     bound = true;
                 }
-                ctx->DrawIndexedInstanced(count, e - k, l.first + (cut ? l.opaque : 0u), (INT)l.base, first + k);
+                dev->drawIndexedInstanced(count, e - k, l.first + (cut ? l.opaque : 0u), (int32_t)l.base, k);
                 ++m_stats.draws;
                 m_stats.triangles += count / 3 * (e - k);
             }
             k = e;
         }
     }
+    gfx.endProgram();
     m_stats.drawn = (int)n;
 }
 

@@ -48,10 +48,19 @@ static uint32_t texelBytes(VkFormat f) {
     switch (f) {
         case VK_FORMAT_R8_UNORM: return 1;
         case VK_FORMAT_R16_SFLOAT: case VK_FORMAT_R8G8_UNORM: case VK_FORMAT_D16_UNORM: return 2;
-        case VK_FORMAT_R16G16B16A16_SFLOAT: case VK_FORMAT_R32G32_SFLOAT: return 8;
+        case VK_FORMAT_R16_UINT: return 2;
+        case VK_FORMAT_R16G16B16A16_SFLOAT: case VK_FORMAT_R32G32_SFLOAT:
+        case VK_FORMAT_R16G16B16A16_SNORM: case VK_FORMAT_R16G16B16A16_UNORM: return 8;
         case VK_FORMAT_R32G32B32A32_SFLOAT: return 16;
         default: return 4;
     }
+}
+
+// Bytes of a 4x4 block, zero for a format that is not block compressed.
+static uint32_t blockBytes(VkFormat f) {
+    if (f == VK_FORMAT_BC1_RGB_UNORM_BLOCK || f == VK_FORMAT_BC1_RGB_SRGB_BLOCK || f == VK_FORMAT_BC1_RGBA_UNORM_BLOCK ||
+        f == VK_FORMAT_BC1_RGBA_SRGB_BLOCK || f == VK_FORMAT_BC4_UNORM_BLOCK || f == VK_FORMAT_BC4_SNORM_BLOCK) return 8;
+    return f >= VK_FORMAT_BC2_UNORM_BLOCK && f <= VK_FORMAT_BC7_SRGB_BLOCK ? 16 : 0;
 }
 
 // ================================================================== memory ==
@@ -297,6 +306,44 @@ Texture* Device::createTexture(const TextureDesc& desc, const void* const* data,
     return t;
 }
 
+Texture* Device::createTextureMips(const TextureDesc& desc, const void* const* data) {
+    if (blockBytes(desc.format) && !m_ctx.features().textureCompressionBC) { m_err = "the GPU has no BC textures"; return nullptr; }
+    Texture* t = createTexture(desc);
+    if (!t || !data) return t;
+    const TextureDesc& d = t->m_desc;
+    const uint32_t block = blockBytes(d.format);
+    auto mipBytes = [&](uint32_t m) -> VkDeviceSize {
+        return block ? (VkDeviceSize)((t->width(m) + 3) / 4) * ((t->height(m) + 3) / 4) * block
+                     : (VkDeviceSize)t->width(m) * t->height(m) * texelBytes(d.format);
+    };
+    // A layer at a time: a large array would not fit one staging chunk's worth.
+    for (uint32_t l = 0; l < d.layers; ++l) {
+        VkDeviceSize total = 0;
+        for (uint32_t m = 0; m < d.mips; ++m) total += alignUp(mipBytes(m), 16);
+        int chunk; VkDeviceSize off; void* ptr;
+        if (!ringAlloc(total, 16, chunk, off, ptr)) { m_err = "staging ring exhausted"; t->release(); return nullptr; }
+        std::vector<VkBufferImageCopy> regions(d.mips);
+        VkDeviceSize at = 0;
+        for (uint32_t m = 0; m < d.mips; ++m) {
+            memcpy((char*)ptr + at, data[(size_t)l * d.mips + m], (size_t)mipBytes(m));
+            VkBufferImageCopy& r = regions[m]; r = {};
+            r.bufferOffset = off + at;
+            r.imageSubresource = { t->m_aspect, m, l, 1 };
+            r.imageExtent = { t->width(m), t->height(m), 1 };
+            at += alignUp(mipBytes(m), 16);
+        }
+        VkCommandBuffer up = uploadCmd();
+        use(up, t, 0, d.mips, l, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, true);
+        flushBarriers(up);
+        vkCmdCopyBufferToImage(up, m_chunks[(size_t)chunk].buf, t->m_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, d.mips, regions.data());
+        use(up, t, 0, d.mips, l, 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kShaderStages, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, false);
+        flushBarriers(up);
+        m_stagingBytes += total;
+        if (m_stagingBytes > kFlushStaging) flush();
+    }
+    return t;
+}
+
 DeviceBuffer* Device::createBuffer(VkDeviceSize bytes, uint32_t usage, const void* data) {
     DeviceBuffer* b = new DeviceBuffer; b->m_dev = this; b->m_size = bytes; b->m_usage = usage;
     VkBufferCreateInfo bc = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bc.size = bytes ? bytes : 4; bc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
@@ -363,7 +410,8 @@ ConstantBuffer* Device::createConstantBuffer(uint32_t bytes) {
 
 Sampler* Device::sampler(const SamplerDesc& d) {
     uint64_t key = (uint64_t)d.filter | ((uint64_t)d.mip << 4) | ((uint64_t)d.address << 8) | ((uint64_t)(d.anisotropy * 4.0f) << 12) |
-                   ((uint64_t)d.compare << 24) | ((uint64_t)d.compareOp << 28) | ((uint64_t)d.border << 36);
+                   ((uint64_t)d.compare << 24) | ((uint64_t)d.compareOp << 28) | ((uint64_t)d.border << 36) |
+                   ((uint64_t)(uint8_t)(int8_t)(d.mipBias * 16.0f) << 40) | ((uint64_t)(std::min(d.maxLod, 32.0f) * 8.0f) << 48);
     auto it = m_samplers.find(key);
     if (it != m_samplers.end()) return it->second;
     VkSamplerCreateInfo sc = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
@@ -372,7 +420,7 @@ Sampler* Device::sampler(const SamplerDesc& d) {
     sc.anisotropyEnable = (d.anisotropy > 1.0f && m_ctx.features().samplerAnisotropy) ? VK_TRUE : VK_FALSE;
     sc.maxAnisotropy = std::min(d.anisotropy, m_ctx.props().limits.maxSamplerAnisotropy);
     sc.compareEnable = d.compare ? VK_TRUE : VK_FALSE; sc.compareOp = d.compareOp;
-    sc.minLod = 0.0f; sc.maxLod = VK_LOD_CLAMP_NONE; sc.borderColor = d.border;
+    sc.minLod = 0.0f; sc.maxLod = d.maxLod >= 32.0f ? VK_LOD_CLAMP_NONE : d.maxLod; sc.mipLodBias = d.mipBias; sc.borderColor = d.border;
     Sampler* s = new Sampler;
     vkCreateSampler(m_ctx.device(), &sc, nullptr, &s->handle);
     m_samplers[key] = s;
@@ -530,8 +578,10 @@ Program* Device::createProgram(const std::vector<uint32_t>& vsCode, const char* 
             if (es == sem && layout[i].index == idx) { e = &layout[i]; break; }
         }
         if (!e) { error = "the vertex layout has no " + sem + std::to_string(idx) + " for " + vsEntry; delete p; return nullptr; }
-        p->m_attrs.push_back({ (uint32_t)d->second.location, 0, e->format, e->offset });
-        if (e->perInstance) p->m_rate = VK_VERTEX_INPUT_RATE_INSTANCE;
+        const uint32_t stream = e->stream ? 1u : 0u;
+        p->m_attrs.push_back({ (uint32_t)d->second.location, stream, e->format, e->offset });
+        p->m_streams |= 1u << stream;
+        if (e->perInstance) p->m_rate[stream] = VK_VERTEX_INPUT_RATE_INSTANCE;
     }
 
     // Link the stages by semantic, as D3D does: a pixel shader input takes the
@@ -747,6 +797,7 @@ void Device::shutdown() {
     VkDevice dev = m_ctx.device();
     vkDeviceWaitIdle(dev);
     m_frameOpen = false;
+    if (m_stamps.pool) { vkDestroyQueryPool(dev, m_stamps.pool, nullptr); m_stamps = Stamps(); }
     if (m_prof.on) { writeProfile(); vkDestroyQueryPool(dev, m_prof.pool, nullptr); m_prof = Profile(); }
     for (Texture* t : { m_backbuffer, m_dummy2D, m_dummyArray, m_dummyCube, m_dummyCubeArray, m_dummyMS }) if (t) destroyLater(t);
     m_backbuffer = m_dummy2D = m_dummyArray = m_dummyCube = m_dummyCubeArray = m_dummyMS = nullptr;
@@ -855,6 +906,7 @@ void Device::resetCmdState() {
     m_rdEpoch = 0; m_pipeDirty = true;
     m_pushDirty = true; m_pushedFor = nullptr;
     m_boundVb = VK_NULL_HANDLE; m_boundVbOffset = ~0ull; m_boundStride = 0; m_boundIb = VK_NULL_HANDLE;
+    m_boundVb1 = VK_NULL_HANDLE; m_boundVb1Offset = ~0ull; m_boundStride1 = 0;
 }
 
 void Device::ensureFrame() {
@@ -872,6 +924,16 @@ void Device::ensureFrame() {
             m_prof.gpuMs += (double)(ts[1] - ts[0]) * m_ctx.timestampPeriod() * 1e-6; ++m_prof.gpuFrames;
         }
         m_prof.stamped[frameSlot()] = false;
+    }
+    if (uint32_t n = m_stamps.count[frameSlot()]) {
+        // The fence is signalled: these are the stamps of kFrames frames ago.
+        uint64_t raw[kStamps];
+        if (vkGetQueryPoolResults(m_ctx.device(), m_stamps.pool, kStamps * (uint32_t)frameSlot(), n, sizeof(raw), raw, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+            m_stamps.ns.resize(n);
+            for (uint32_t i = 0; i < n; ++i) m_stamps.ns[i] = (double)(raw[i] - raw[0]) * m_ctx.timestampPeriod();
+            m_stamps.frame = m_frame - kFrames; m_stamps.fresh = true;
+        }
+        m_stamps.count[frameSlot()] = 0;
     }
     vkResetFences(m_ctx.device(), 1, &f.fence);
     if (m_frame >= (uint64_t)kFrames) collect(m_frame - kFrames);
@@ -1175,6 +1237,16 @@ void Device::setVertexData(const void* data, size_t bytes, uint32_t stride) {
     memcpy(ptr, data, bytes);
     m_vb = m_chunks[(size_t)chunk].buf; m_vbOffset = off; m_vbStride = stride;
 }
+void Device::setInstanceData(const void* data, size_t bytes, uint32_t stride) {
+    int chunk; VkDeviceSize off; void* ptr;
+    if (!bytes || !ringAlloc(bytes, 16, chunk, off, ptr)) return;
+    memcpy(ptr, data, bytes);
+    m_vb1 = m_chunks[(size_t)chunk].buf; m_vb1Offset = off; m_vb1Stride = stride;
+}
+void Device::setInstanceBuffer(DeviceBuffer* b, uint32_t stride, uint32_t offset) {
+    if (b) b->m_bound = true;
+    m_vb1 = b ? b->m_buf : VK_NULL_HANDLE; m_vb1Offset = offset; m_vb1Stride = stride;
+}
 void Device::setIndexBuffer(DeviceBuffer* b) { if (b) b->m_bound = true; m_ib = b ? b->m_buf : VK_NULL_HANDLE; }
 void Device::setCB(int slot, ConstantBuffer* cb) { if (slot >= 0 && slot < kCBSlots) m_cb[slot] = cb; }
 void Device::setTexture(int slot, View* v) { if (slot >= 0 && slot < kTexSlots && m_tex[slot] != v) { m_tex[slot] = v; m_bindDirty = true; } }
@@ -1237,10 +1309,11 @@ VkPipeline Device::pipeline() {
     VkPipelineShaderStageCreateInfo st[2] = { { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO }, { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO } };
     st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = p->m_vs; st[0].pName = p->m_vsEntry.c_str();
     st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = p->m_ps; st[1].pName = p->m_psEntry.c_str();
-    VkVertexInputBindingDescription vb = { 0, 0, p->m_rate };
+    VkVertexInputBindingDescription vb[2]; uint32_t streams = 0;
+    for (uint32_t s = 0; s < 2; ++s) if (p->m_streams & (1u << s)) vb[streams++] = { s, 0, p->m_rate[s] };
     VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
     if (!p->m_attrs.empty()) {
-        vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &vb;
+        vi.vertexBindingDescriptionCount = streams; vi.pVertexBindingDescriptions = vb;
         vi.vertexAttributeDescriptionCount = (uint32_t)p->m_attrs.size(); vi.pVertexAttributeDescriptions = p->m_attrs.data();
     }
     VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
@@ -1294,7 +1367,8 @@ bool Device::prepareDraw() {
     const Program* p = m_program;
     Frame& f = m_frames[frameSlot()];
     VkCommandBuffer cmd = f.cmd;
-    if (!p->m_attrs.empty() && !m_vb) return false;
+    if ((p->m_streams & 1u) && !m_vb) return false;
+    if ((p->m_streams & 2u) && !m_vb1) return false;
 
     // ---- textures first: their barriers must come outside a render pass ----
     // Nothing rebound, same program, no transition since: the textures are
@@ -1325,7 +1399,7 @@ bool Device::prepareDraw() {
         if (m_prof.on) ++m_prof.pipes;
         // A pipeline without vertices has no dynamic stride, and binding it
         // forgets the one set before: the next one with vertices sets it again.
-        if (p->m_attrs.empty()) m_boundVb = VK_NULL_HANDLE;
+        if (p->m_attrs.empty()) m_boundVb = m_boundVb1 = VK_NULL_HANDLE;
     }
     if (!m_dynValid || m_dynDirty) {
         if (!m_dynValid || memcmp(&m_viewport, &m_dynViewport, sizeof(VkViewport)) != 0) { vkCmdSetViewport(cmd, 0, 1, &m_viewport); m_dynViewport = m_viewport; }
@@ -1420,10 +1494,15 @@ bool Device::prepareDraw() {
     }
 
     // ---- vertices ----
-    if (!p->m_attrs.empty() && (m_vb != m_boundVb || m_vbOffset != m_boundVbOffset || m_vbStride != m_boundStride)) {
+    if ((p->m_streams & 1u) && (m_vb != m_boundVb || m_vbOffset != m_boundVbOffset || m_vbStride != m_boundStride)) {
         VkDeviceSize stride = m_vbStride;
         vkCmdBindVertexBuffers2(cmd, 0, 1, &m_vb, &m_vbOffset, nullptr, &stride);
         m_boundVb = m_vb; m_boundVbOffset = m_vbOffset; m_boundStride = m_vbStride;
+    }
+    if ((p->m_streams & 2u) && (m_vb1 != m_boundVb1 || m_vb1Offset != m_boundVb1Offset || m_vb1Stride != m_boundStride1)) {
+        VkDeviceSize stride = m_vb1Stride;
+        vkCmdBindVertexBuffers2(cmd, 1, 1, &m_vb1, &m_vb1Offset, nullptr, &stride);
+        m_boundVb1 = m_vb1; m_boundVb1Offset = m_vb1Offset; m_boundStride1 = m_vb1Stride;
     }
     if (m_prof.on) ++m_prof.draws;
     return true;
@@ -1439,9 +1518,42 @@ void Device::drawIndexed(uint32_t indices, uint32_t first, int32_t baseVertex) {
     if (m_boundIb != m_ib) { vkCmdBindIndexBuffer(cmd, m_ib, 0, VK_INDEX_TYPE_UINT32); m_boundIb = m_ib; }
     vkCmdDrawIndexed(cmd, indices, 1, first, baseVertex, 0);
 }
-void Device::drawInstanced(uint32_t vertices, uint32_t instances) {
+void Device::drawInstanced(uint32_t vertices, uint32_t instances, uint32_t firstInstance) {
     if (!prepareDraw()) return;
-    vkCmdDraw(m_frames[frameSlot()].cmd, vertices, instances, 0, 0);
+    vkCmdDraw(m_frames[frameSlot()].cmd, vertices, instances, 0, firstInstance);
+}
+void Device::drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t first, int32_t baseVertex, uint32_t firstInstance) {
+    if (!m_ib || !instances || !prepareDraw()) return;
+    VkCommandBuffer cmd = m_frames[frameSlot()].cmd;
+    if (m_boundIb != m_ib) { vkCmdBindIndexBuffer(cmd, m_ib, 0, VK_INDEX_TYPE_UINT32); m_boundIb = m_ib; }
+    vkCmdDrawIndexed(cmd, indices, instances, first, baseVertex, firstInstance);
+}
+
+// ============================================================= timestamps ===
+bool Device::enableStamps() {
+    if (m_stamps.pool) return true;
+    if (!m_ready || m_ctx.timestampPeriod() <= 0.0f) return false;
+    VkQueryPoolCreateInfo qc = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qc.queryType = VK_QUERY_TYPE_TIMESTAMP; qc.queryCount = kStamps * kFrames;
+    return vkCreateQueryPool(m_ctx.device(), &qc, nullptr, &m_stamps.pool) == VK_SUCCESS;
+}
+bool Device::stamp() {
+    if (!m_stamps.pool) return false;
+    ensureFrame();
+    uint32_t& n = m_stamps.count[frameSlot()];
+    if (n >= kStamps) return false;
+    endRendering();
+    VkCommandBuffer cmd = m_frames[frameSlot()].cmd;
+    const uint32_t base = kStamps * (uint32_t)frameSlot();
+    if (n == 0) vkCmdResetQueryPool(cmd, m_stamps.pool, base, kStamps);
+    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, m_stamps.pool, base + n);
+    ++n;
+    return true;
+}
+bool Device::readStamps(uint64_t& frame, std::vector<double>& ns) {
+    if (!m_stamps.fresh) return false;
+    m_stamps.fresh = false;
+    frame = m_stamps.frame; ns = m_stamps.ns;
+    return true;
 }
 
 // ================================================================= copies ===

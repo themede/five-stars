@@ -25,6 +25,7 @@
 #include <vector>
 #include "../core/Math.h"
 #include "ShaderUtil.h"
+#include "GpuProfiler.h"
 #include "PostFX.h"
 #include "Surface.h"
 #include "IBL.h"
@@ -211,6 +212,26 @@ struct WaterConstants {
     float waveB[kMaxWaves][4] = {};   // per wave: x omega, y phase, z steepness, w unused
 };
 
+// Which pass is being recorded, for a module that draws with shaders of its own.
+enum class RenderPass : int { None = 0, Shadow, SpotShadow, PointShadow, Prepass, Scene };
+
+// A module's own shaders for the three kinds of pass. Registered once, compiled
+// then and again on F5. shaders/passes.hlsli says what each entry point has to
+// produce and which registers a module may use; every entry point also needs its
+// line in shaders/spirv.txt.
+struct ShaderProgramDesc {
+    const wchar_t* file = nullptr;          // file name inside the shaders folder
+    const char* vsScene   = "VSMain";
+    const char* psScene   = "PSMain";
+    const char* vsPrepass = "VSPrepass";    // null = not in the prepass
+    const char* psPrepass = "PSPrepass";
+    const char* vsShadow  = "VSShadow";     // null = casts no shadow
+    const char* psShadow  = nullptr;        // null = depth only
+    const gpu::VertexElement* layout = nullptr;   // null = SimpleVertex; stream 1 = instances
+    uint32_t layoutCount = 0;
+    bool twoSided = false;
+};
+
 class Renderer {
 public:
     bool init(HWND hwnd, int width, int height, int maxSamples = 4);
@@ -259,6 +280,27 @@ public:
 
     // Where the .hlsl files were found, for a pass that compiles its own.
     const std::wstring& shaderDir() const { return m_shaderDir; }
+
+    // ---- modules with shaders of their own ----
+    // -1 on failure, with lastError.
+    int  registerProgram(const ShaderProgramDesc& desc);
+    // Puts the program's shaders for the pass being recorded on the device.
+    // False when it has none there. What follows is the module's own business:
+    // buffers, textures t10-t19, samplers s4 and s5, constants b9 and b11, the
+    // draw. endProgram() afterwards puts the pass's raster state back.
+    bool bindProgram(int program);
+    void endProgram();
+
+    RenderPass pass() const { return m_pass; }
+    // Could a sphere, or a box, be seen in the pass being recorded? In a shadow
+    // cascade nothing behind the light is dropped, and what is smaller than a
+    // texel is: it would be one flickering dot.
+    bool visible(const Vec3& center, float radius) const;
+    bool visibleBox(const Vec3& mn, const Vec3& mx) const;
+    // World size of a shadow texel, 0 in the camera passes.
+    float passTexel() const { return m_passTexel; }
+
+    const GpuProfiler& profiler() const { return m_profiler; }
 
     // ---- geometry ----
     GpuMesh createSkinMesh(const std::vector<SkinVertex>& verts, const std::vector<uint32_t>& idx);
@@ -369,6 +411,24 @@ private:
     void fillSurfaceConstants(float out[4]) const;
     void fillSliceConstants(float out[(int)Detail::Count][4]) const;
     void bindSurface();
+
+    struct ModuleProgram {
+        std::wstring file;
+        std::string vsScene, psScene, vsPrepass, psPrepass, vsShadow, psShadow;
+        std::vector<gpu::VertexElement> layout;
+        std::vector<std::string> semantics;      // what the layout's names point at
+        bool twoSided = false;
+        Program scene, prepass, shadow;
+    };
+    bool compileModule(ModuleProgram& m);
+    void beginPass(RenderPass p, GpuPass timer, const Mat4& viewProj, float texel);
+    std::vector<ModuleProgram> m_modules;
+    RenderPass  m_pass = RenderPass::None;
+    float       m_planes[6][4] = {};
+    int         m_planeCount = 0;
+    float       m_passTexel = 0.0f;
+    Mat4        m_frameViewProj = Mat4::identity();
+    GpuProfiler m_profiler;
 
     HWND m_hwnd = nullptr;
     int  m_width = 0, m_height = 0;

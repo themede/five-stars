@@ -3,6 +3,7 @@
 #include "../anim/HairMotion.h"
 #include "MeshOrient.h"
 #include "Png.h"
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -142,6 +143,8 @@ bool Renderer::init(HWND hwnd, int width, int height, int maxSamples) {
     desc.window.window = hwnd;
     desc.width = width; desc.height = height;
     if (!m_gpu.init(desc)) { m_lastError = "Vulkan: " + m_gpu.lastError(); return false; }
+    m_profiler.init(&m_gpu);
+    if (m_profiler.on()) m_postfx.setProfiler(&m_profiler);
 
     // The HDR back end decides the sample count, and the depth buffer has to
     // match it, so it is set up before any of the render targets.
@@ -294,8 +297,108 @@ bool Renderer::reloadShaders() {
     m_progPrepassSkin.release();   m_progPrepassSkin = preSkin;
     m_progPrepassStatic.release(); m_progPrepassStatic = preStatic;
     m_progWater.release();         m_progWater = water;
+    for (ModuleProgram& m : m_modules) if (!compileModule(m)) return false;
     m_lastError.clear();
     return true;
+}
+
+// ------------------------------------------------------------- modules -----
+// All three or none: on F5 a module with an error in it keeps what it had.
+bool Renderer::compileModule(ModuleProgram& m) {
+    for (size_t i = 0; i < m.layout.size(); ++i) m.layout[i].semantic = m.semantics[i].c_str();
+    Program scene, prepass, shadow;
+    auto one = [&](const std::string& vs, const std::string& ps, Program& out) {
+        return vs.empty() || compileProgram(m.file.c_str(), vs.c_str(), ps.empty() ? nullptr : ps.c_str(),
+                                            m.layout.data(), (uint32_t)m.layout.size(), out);
+    };
+    if (!one(m.vsScene, m.psScene, scene) || !one(m.vsPrepass, m.psPrepass, prepass) || !one(m.vsShadow, m.psShadow, shadow)) {
+        scene.release(); prepass.release(); shadow.release();
+        return false;
+    }
+    m.scene.release();   m.scene = scene;
+    m.prepass.release(); m.prepass = prepass;
+    m.shadow.release();  m.shadow = shadow;
+    return true;
+}
+
+int Renderer::registerProgram(const ShaderProgramDesc& d) {
+    static const gpu::VertexElement simple[] = {
+        { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
+        { "NORMAL",   0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
+        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 24 },
+        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    36 },
+        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   44 },
+    };
+    if (!d.file) { m_lastError = "registerProgram: no file"; return -1; }
+    const gpu::VertexElement* layout = d.layout ? d.layout : simple;
+    const uint32_t n = d.layout ? d.layoutCount : 5u;
+    auto str = [](const char* p) { return p ? std::string(p) : std::string(); };
+    ModuleProgram m;
+    m.file = d.file;
+    m.vsScene = str(d.vsScene);     m.psScene = str(d.psScene);
+    m.vsPrepass = str(d.vsPrepass); m.psPrepass = str(d.psPrepass);
+    m.vsShadow = str(d.vsShadow);   m.psShadow = str(d.psShadow);
+    m.twoSided = d.twoSided;
+    m.layout.assign(layout, layout + n);
+    for (uint32_t i = 0; i < n; ++i) m.semantics.push_back(layout[i].semantic);
+    if (!compileModule(m)) return -1;
+    m_modules.push_back(std::move(m));
+    return (int)m_modules.size() - 1;
+}
+
+bool Renderer::bindProgram(int program) {
+    if (program < 0 || program >= (int)m_modules.size()) return false;
+    const ModuleProgram& m = m_modules[(size_t)program];
+    const bool camera = m_pass == RenderPass::Prepass || m_pass == RenderPass::Scene;
+    const Program& p = m_pass == RenderPass::Prepass ? m.prepass : (m_pass == RenderPass::Scene ? m.scene : m.shadow);
+    if (m_pass == RenderPass::None || !p.prog) return false;
+    if (camera) { if (m.twoSided && !m_wireframe) setNoCull(); else setSolid(); }
+    m_gpu.setProgram(p.prog);
+    m_gpu.setTopology(gpu::Topology::Triangles);
+    return true;
+}
+
+void Renderer::endProgram() {
+    if (m_pass == RenderPass::Prepass || m_pass == RenderPass::Scene) setSolid();
+}
+
+// Gribb-Hartmann, for a row vector matrix: the planes are sums of columns.
+void Renderer::beginPass(RenderPass p, GpuPass timer, const Mat4& m, float texel) {
+    m_pass = p;
+    m_passTexel = texel;
+    m_profiler.begin(timer);
+    m_planeCount = p == RenderPass::Shadow ? 5 : 6;      // a caster behind the near plane still casts
+    for (int i = 0; i < 4; ++i) {
+        m_planes[0][i] = m.m[i][3] + m.m[i][0];
+        m_planes[1][i] = m.m[i][3] - m.m[i][0];
+        m_planes[2][i] = m.m[i][3] + m.m[i][1];
+        m_planes[3][i] = m.m[i][3] - m.m[i][1];
+        m_planes[4][i] = m.m[i][3] - m.m[i][2];
+        m_planes[5][i] = m.m[i][2];
+    }
+    for (float* q : { m_planes[0], m_planes[1], m_planes[2], m_planes[3], m_planes[4], m_planes[5] }) {
+        const float l = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+        const float inv = l > 1e-9f ? 1.0f / l : 0.0f;
+        for (int i = 0; i < 4; ++i) q[i] *= inv;
+    }
+}
+
+bool Renderer::visible(const Vec3& c, float r) const {
+    for (int p = 0; p < m_planeCount; ++p) {
+        const float* q = m_planes[p];
+        if (q[0] * c.x + q[1] * c.y + q[2] * c.z + q[3] < -r) return false;
+    }
+    return !(m_passTexel > 0.0f && r < m_passTexel * 0.7f);
+}
+
+bool Renderer::visibleBox(const Vec3& mn, const Vec3& mx) const {
+    const Vec3 c = (mn + mx) * 0.5f, e = (mx - mn) * 0.5f;
+    for (int p = 0; p < m_planeCount; ++p) {
+        const float* q = m_planes[p];
+        const float r = std::fabs(q[0]) * e.x + std::fabs(q[1]) * e.y + std::fabs(q[2]) * e.z;
+        if (q[0] * c.x + q[1] * c.y + q[2] * c.z + q[3] < -r) return false;
+    }
+    return !(m_passTexel > 0.0f && length(e) < m_passTexel * 0.7f);
 }
 
 void Renderer::resize(int width, int height) {
@@ -311,6 +414,9 @@ void Renderer::resize(int width, int height) {
 void Renderer::shutdown() {
     if (!m_cbFrame && !m_postfx.sceneRTV()) { m_gpu.shutdown(); return; }
     m_gpu.flush();
+    m_profiler.shutdown();
+    for (ModuleProgram& m : m_modules) { m.scene.release(); m.prepass.release(); m.shadow.release(); }
+    m_modules.clear();
     m_progSkin.release(); m_progGround.release(); m_progShadowSkin.release();
     m_progShadowStatic.release(); m_progLine.release(); m_progSky.release();
     m_progPrepassSkin.release(); m_progPrepassStatic.release();
@@ -480,6 +586,7 @@ void Renderer::setFrameConstants(const FrameConstants& fc) {
         const float aspect = (fc.camUp[3] > 1e-5f) ? fc.camRight[3] / fc.camUp[3] : 1.777f;
         m_postfx.setCamera(m_prevViewProj, fc.viewProj, camPos, fwd, right, up, aspect, fc.camPos[3]);
         m_prevViewProj = fc.viewProj;
+        m_frameViewProj = fc.viewProj;
     }
 
     // Remembered so the environment capture can tell whether the sky moved.
@@ -530,7 +637,8 @@ void Renderer::beginShadowPass(int cascade) {
     // First point in the frame where both the frame and the weather constants
     // are uploaded, which is exactly what the capture pass needs to call
     // skyColour(). It is a no-op on the frames where the sky has not moved.
-    if (cascade == 0) m_ibl.update(m_skyState);
+    if (cascade == 0) { m_profiler.begin(GpuPass::Sky); m_ibl.update(m_skyState); }
+    beginPass(RenderPass::Shadow, GpuPass::Shadow, m_cascades.viewProj(cascade), m_cascades.texelWorld(cascade));
 
     CBShadowPassGPU sp = {};
     sp.viewProj = m_cascades.viewProj(cascade);
@@ -547,6 +655,7 @@ void Renderer::beginShadowPass(int cascade) {
 }
 
 void Renderer::beginDepthPrepass() {
+    beginPass(RenderPass::Prepass, GpuPass::Prepass, m_frameViewProj, 0.0f);
     m_gpu.clearTextures(0, 6);
 
     gpu::View* rtv = m_ssao.prepassRTV();
@@ -568,6 +677,8 @@ void Renderer::beginDepthPrepass() {
 
 void Renderer::endDepthPrepass() {
     m_prepassActive = false;
+    m_pass = RenderPass::None;
+    m_profiler.begin(GpuPass::AO);
     m_ssao.compute();
 }
 
@@ -633,7 +744,8 @@ int Renderer::prepareSpotShadows(const Vec3& cameraPos) {
 }
 
 void Renderer::beginSpotShadowPass(int slot) {
-    if (slot < 0 || slot >= m_spotShadowCount) return;
+    if (slot < 0 || slot >= m_spotShadowCount) { m_pass = RenderPass::None; return; }
+    beginPass(RenderPass::SpotShadow, GpuPass::SpotShadow, m_spotViewProj[slot], 0.0f);
     m_gpu.clearTextures(0, 8);
 
     CBShadowPassGPU sp = {};
@@ -717,7 +829,8 @@ int Renderer::preparePointShadows(const Vec3& cameraPos) {
 }
 
 void Renderer::beginPointShadowPass(int slot, int face) {
-    if (slot < 0 || slot >= m_pointShadowCount || face < 0 || face >= 6) return;
+    if (slot < 0 || slot >= m_pointShadowCount || face < 0 || face >= 6) { m_pass = RenderPass::None; return; }
+    beginPass(RenderPass::PointShadow, GpuPass::PointShadow, m_pointViewProj[slot * 6 + face], 0.0f);
     m_gpu.clearTextures(0, 10);
 
     CBShadowPassGPU sp = {};
@@ -737,6 +850,7 @@ void Renderer::beginPointShadowPass(int slot, int face) {
 }
 
 void Renderer::beginScenePass() {
+    beginPass(RenderPass::Scene, GpuPass::Scene, m_frameViewProj, 0.0f);
     // Linear radiance from here on: nothing in the scene shaders tone maps or
     // clamps, they just write light into a float target.
     gpu::View* hdr = m_postfx.sceneRTV();
@@ -821,13 +935,16 @@ void Renderer::drawSky() {
 }
 
 void Renderer::present(bool vsync, float dt) {
+    m_pass = RenderPass::None;
     gpu::View* bb = m_gpu.backbuffer()->target();
     m_postfx.render(bb, m_width, m_height, dt);
     if (m_overlayFn) {
+        m_profiler.begin(GpuPass::Overlay);
         m_gpu.setRenderTargets(&bb, 1, nullptr);
         m_gpu.setViewport(0, 0, (float)m_width, (float)m_height);
         m_overlayFn(m_overlayUser, m_width, m_height);
     }
+    m_profiler.endFrame();
     m_gpu.present(vsync);
 }
 

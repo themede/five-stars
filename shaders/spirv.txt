@@ -44,3 +44,12 @@ ao.hlsl       PSMain            ps
 ao.hlsl       PSBlur            ps
 devui.hlsl    VSMain            vs
 devui.hlsl    PSMain            ps
+# modules with programs of their own (Renderer::registerProgram)
+props.hlsl    VSMain            vs
+props.hlsl    PSMain            ps
+props.hlsl    PSMainCut         ps
+props.hlsl    VSPrepass         vs
+props.hlsl    PSPrepass         ps
+props.hlsl    PSPrepassCut      ps
+props.hlsl    VSShadow          vs
+props.hlsl    PSShadowCut       ps

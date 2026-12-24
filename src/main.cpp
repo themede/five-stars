@@ -173,6 +173,7 @@
 #include "world/Vegetation.h"
 #include "world/City.h"
 #include "world/CityRender.h"
+#include "world/StreetProps.h"
 #include "world/TimesScreens.h"
 #include "game/Swimmer.h"
 #include "game/StateGuard.h"
@@ -1971,6 +1972,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Keep the original geometry visible if the static buffers failed to upload.
         for (Prop& p : props) p.batched = false;
     }
+    // Painted models for the boxes that are street furniture (tools/city_props
+    // makes the set). Without it every one of them stays the box it was.
+    StreetProps streetProps;
+    {
+        std::string err;
+        if (streetProps.load(gfx, assetRoot + "\\city\\props", err)) {
+            streetProps.classify(props);
+            if (!timesSquare)
+                for (const PropDecor& d : StreetProps::streetDecor())
+                    streetProps.addDecor(d.model, d.pos, d.yaw, d.scale);
+        } else OutputDebugStringA((err + "\n").c_str());
+    }
+    // A barrier that has been hit but is still standing leans the way it was
+    // pushed - a fence post at fifteen degrees reads as damaged from across the
+    // street where a health bar reads as nothing.
+    auto propWorld = [&](const Prop& p) {
+        if (p.breakable < 0) return p.world;
+        const Breakable& b = barriers.at(p.breakable);
+        if (b.lean <= 0.001f) return p.world;
+        // Lift it so its base is on the origin, tip it over, then put the base
+        // back where it was: it leans, it does not sink into the ground or
+        // hover above it.
+        return matScale(p.half * 2.0f) * matTranslate(Vec3(0.0f, p.half.y, 0.0f)) *
+               matFromQuatPos(Quat::axisAngle(b.leanAxis, b.lean), p.center - Vec3(0.0f, p.half.y, 0.0f));
+    };
 
     // ---- optional imported model -------------------------------------------
     // `-model thing.gltf` drops a glTF into the scene at the origin. Static
@@ -4897,9 +4923,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             drawCrowd(true);
             for (size_t i = 0; i < props.size(); ++i) {
                 const Prop& p = props[i];
-                if (p.gone || p.batched) continue;
+                if (p.gone || p.batched || streetProps.owns((int)i)) continue;
                 gfx.drawStatic(boxMesh, p.world, Vec3(1, 1, 1), true);
             }
+            streetProps.draw(gfx);
             cityRender.draw(gfx, true);
             screens.draw(gfx, true, lampDim,totalTime);
             plants.draw(gfx, true, cam.position());
@@ -4917,6 +4944,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             drawGun(true);
         };
+
+        streetProps.beginFrame(cam.position(), lampDim, totalTime);
+        for (size_t i = 0; i < props.size(); ++i)
+            if (streetProps.owns((int)i)) streetProps.place((int)i, propWorld(props[i]), props[i].gone);
 
         for (int c = 0; c < kShadowCascades; ++c) {
             gfx.beginShadowPass(c);
@@ -4978,23 +5009,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         roads.draw(gfx, false);
         roads.drawSignals(gfx, false);
         gfx.setMaterial(Materials::concrete());
-        for (const Prop& p : props) {
-            if (p.gone || p.batched) continue;
-            // A barrier that has been hit but is still standing leans the way
-            // it was pushed - a fence post at fifteen degrees reads as damaged
-            // from across the street where a health bar reads as nothing.
-            Mat4 world = p.world;
-            if (p.breakable >= 0) {
-                const Breakable& b = barriers.at(p.breakable);
-                if (b.lean > 0.001f)
-                    // Lift it so its base is on the origin, tip it over, then
-                    // put the base back where it was: it leans, it does not
-                    // sink into the ground or hover above it.
-                    world = matScale(p.half * 2.0f) *
-                            matTranslate(Vec3(0.0f, p.half.y, 0.0f)) *
-                            matFromQuatPos(Quat::axisAngle(b.leanAxis, b.lean),
-                                           p.center - Vec3(0.0f, p.half.y, 0.0f));
-            }
+        for (size_t pi = 0; pi < props.size(); ++pi) {
+            const Prop& p = props[pi];
+            if (p.gone || p.batched || streetProps.owns((int)pi)) continue;
+            const Mat4 world = propWorld(p);
             const SurfaceTexture* scan = nullptr;
             if (p.surface == Surface::Wood) {
                 gfx.setMaterial(Materials::wood());
@@ -5070,6 +5088,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gfx.drawStatic(boxMesh, world, drawTint, false);
         }
         gfx.setSurface(nullptr);
+        streetProps.draw(gfx);
         cityRender.draw(gfx, false, lampDim);
         screens.draw(gfx, false, lampDim,totalTime);
         plants.draw(gfx, false, cam.position());
@@ -5651,6 +5670,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     castSurface.release(); terracottaSurface.release();
     screens.release();
     cityRender.release();
+    streetProps.release();
     shopSigns.release();
     wayfinding.release();
     stoneSurface.release();
