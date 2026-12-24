@@ -1839,6 +1839,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const float shotAt = hasFlag(L"-shot") ? flagValue(L"-shot", 2.5f) : 0.0f;
     // With -shot, optionally record every other 60 Hz tick for motion review.
     const bool sequence = shotAt > 0 && hasFlag(L"-sequence");
+    const bool rtCycle = hasFlag(L"-rtcycle");
+    int rtCycleFrame = 0;
     int shotFrame = 0;
     // `-bench <frames>` times that many frames after a 120-frame warm-up,
     // writes bench.txt (avg / p95 / max ms, present to present) and quits.
@@ -5845,6 +5847,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (quitAsked) break;
 
         gfx.present(vsync, dt);
+
+        // -rtcycle: every mixture of the ray effects in turn, switched while
+        // the game runs, as a player at the graphics page does. For -vkvalidate.
+        if (rtCycle && ++rtCycleFrame % 12 == 0) {
+            const int mix = (rtCycleFrame / 12) * 11 % 32;
+            RtSettings& s = gfx.rays();
+            s.sun = mix & 1; s.lamps = mix & 2; s.reflections = mix & 4;
+            s.bounce = mix & 8; s.ambient = s.bounce || (mix & 16);
+        }
 
         // F12 any time, or `-shot <seconds>` for a picture a script can wait
         // for: the frame is read back off the swap chain, so nothing on top of
