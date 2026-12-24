@@ -69,6 +69,7 @@ struct KnockdownConfig {
     float staggerTravel   = 0.90f; // ... and how far it may, as a fraction of height
     float slamSpeed       = 4.30f; // m/s into a wall that the arms cannot hold
     float handOverTime    = 0.22f; // s the pose takes from one owner to the next
+    bool  peopleProof = false;       // nobody on foot can put this one down (bumped, overSomebody)
     float sweepHeight     = 0.35f; // a hit below this share of the body is a sweep:
                                    // there is no recovery step to take
 };
@@ -152,6 +153,12 @@ public:
     // ground catch it - a dip and a few short strides, Stagger, with the stick
     // still in charge. Hurt, winded at full speed or on ice it is trip().
     HitResult stumble(Character& body, float rise);
+
+    // Somebody ran or fell into him (bumped), or lies under his feet (overSomebody).
+    // A hit() and a trip() like any other - but with cfg.peopleProof, the player's,
+    // a shove and a few short strides: always upright, and the stick stays his.
+    HitResult bumped(Character& body, const Vec3& impulse, float height);
+    HitResult overSomebody(Character& body, float strength);
 
     // A moving thing arrived: a bumper, a crate, a body. Slow enough and
     // the feet still have a race to run (a parking nudge is a stagger, not

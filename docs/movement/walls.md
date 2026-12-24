@@ -60,6 +60,22 @@ The test has 97 failures on the old code and none now.
 - Getting up rests on whichever of knees, hands or soles is lowest.
 - The player rises in 1.5 s, 1.2 s with the stick held; wounds and shock lengthen it.
 
+## People never put the player down
+
+The user's rule. `Knockdown::cfg.peopleProof` is on for the player only: `bumped` (somebody
+ran or fell into him) is a shove of at most 1.4 m/s and `overSomebody` (somebody under his
+feet) a few short strides. No stagger, no trip, the stick stays his. At a sprint the way
+is bent round a lying trunk too, as it already was at a walk and a jog. Blows in a fight,
+shots and cars are untouched, and pedestrians still fall.
+
+`tests/people_run.cpp`: one standing, a queue, a sprinter from three sides, one lying at
+three angles, a heap, a man falling onto him, a crowd with a third of it on the ground;
+every gait, 30/60/144 fps, sound, on ice, hurt, spent. Never off his feet and never without
+control. With the old rules (`people_run before`) he falls when a sprinter hits him, and at
+a sprint over anybody lying down: up to 5 s without control, 8 s of 20 in a crowd.
+
+In the game: `-touchdemo 2 -wallgait 2` (head on), `-touchdemo 4 -wallgait 2` (lying).
+
 ## Look at it
 
 `-walldemo [deg off square] -wallkind 0|1|2 -wallgait 0..2 -wallview <deg>`, plus
@@ -74,5 +90,6 @@ The test has 97 failures on the old code and none now.
 - Turned boxes (`CityBox.yaw`: fountain stones and two benches on `-village`) collide as
   if they were not turned. The default map has none.
 - A light bench pushed broadside at a walk overlaps the body by up to 0.21 m.
-- Stepping on somebody lying down and a hard landing still call `trip()`.
+- A hard landing still calls `trip()` (the jump session has it).
+- Stopped by a falling man on ice, the player stands for up to about 1 s before he is under way.
 - With a gun in hand he stops at the wall without a brace; the barrel is not kept out of it.

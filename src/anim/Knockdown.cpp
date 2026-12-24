@@ -299,6 +299,23 @@ HitResult Knockdown::stumble(Character& body, float rise) {
     return HitResult::Stagger;
 }
 
+HitResult Knockdown::bumped(Character& body, const Vec3& impulse, float height) {
+    if (!cfg.peopleProof) return hit(body, impulse, height);
+    const Vec3 dv = Vec3(impulse.x, 0.0f, impulse.z) * (1.0f / std::max(cfg.mass, 1.0f));
+    const float v = lengthXZ(dv);
+    if (m_phase != FallPhase::None || !(v >= cfg.minStaggerSpeed)) return HitResult::None;
+    body.addImpulse(dv * (std::min(v, 1.40f) / v));
+    body.absorbLand(2.60f + 0.40f * saturate(v / 3.0f));
+    return HitResult::Stagger;
+}
+
+HitResult Knockdown::overSomebody(Character& body, float strength) {
+    if (!cfg.peopleProof) return trip(body, strength);
+    if (m_phase != FallPhase::None) return HitResult::None;
+    body.absorbLand(2.60f + 0.60f * saturate(strength));   // under what costs him the sprint
+    return HitResult::Stagger;
+}
+
 HitResult Knockdown::strike(Character& body, const Vec3& dv, float height) {
     const Vec3 flat(dv.x, 0.0f, dv.z);
     const float speed = lengthXZ(flat);

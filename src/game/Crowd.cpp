@@ -919,7 +919,7 @@ void Crowd::bowlInto(Character& hitter, float hitterMass,
         victimActor->glanceT = std::max(victimActor->glanceT, 0.85f + 0.55f * saturate(closing / 3.0f));
     }
     hitter.addImpulse(n * (-closing * 0.35f));
-    victimFall.hit(victim, n * (closing * hitterMass * 0.55f), victimChest);
+    victimFall.bumped(victim, n * (closing * hitterMass * 0.55f), victimChest);
 }
 
 // A car is a solid, standing or moving, and it is the same solid for the

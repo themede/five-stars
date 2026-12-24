@@ -108,7 +108,8 @@
 //                -shot <seconds> (save one frame that far in, then quit)
 //                -ultra (1920 x 1080, full effects, 4x MSAA where supported)
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
-//                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up)
+//                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up;
+//                 -wallgait 0..2 is how fast)
 //                -walldemo [deg off square] -wallkind 0|1|2 (building, post, bench end)
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
 //                -crouchdemo (lower, walk low, stop, rise)
@@ -1286,6 +1287,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Knockdown heroFall;
     heroFall.init(&heroRig, 0xFA11u);
     heroFall.setBody(heroBody);
+    heroFall.cfg.peopleProof = true;     // people slow the player, they never floor him
     WallMeet heroWalls;                  // walls, poles and corners in the player's way
     heroWalls.init(&heroRig);
     heroWalls.setBody(heroBody);
@@ -2673,7 +2675,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     other.fall.knock(other.ctrl, side * 3.0f, 1.2f);
                 if (touchDemo == 4 || walkTime < 1.8f) other.fall.holdDown();
             }
-            gait = touchDemo == 2 ? 1 : 0;
+            gait = hasFlag(L"-wallgait") ? (int)flagValue(L"-wallgait", 1.0f) : touchDemo == 2 ? 1 : 0;
             if (touchDemo != 3 && touchDemo != 5 && walkTime >= 1.6f && walkTime < 5.5f) moveDir = fwd;
             if (touchDemo == 3) {
                 const float beat = std::fmod(walkTime, 1.2f);
@@ -3675,8 +3677,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else                   heroFall.trip(hero, 1.0f);
         }
 
-        // Walking, they go round a trunk by themselves; at a sprint nobody looks down.
-        if (gait < 2 && !driving && !swimming)
+        // They go round a trunk by themselves, at a sprint too: nobody falls over it.
+        if (!driving && !swimming)
             moveDir = crowd.floor().bend(0, hero.state().pos, moveDir);
         moveDir = heroWalls.steer(dt, hero, driving || swimming || heroFall.active() || heroVault.active() ||
                                             jumper.airborne() || carplay.entryActive() || taxi.seated(),
@@ -4194,7 +4196,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             heroUnder.walk(dt, crowd.floor(), 0, cs, loco, pose);
             {
                 float met = 0.0f;
-                if (heroUnder.consumeTrip(met) && !heroFall.active()) heroFall.trip(hero, met);
+                if (heroUnder.consumeTrip(met) && !heroFall.active()) heroFall.overSomebody(hero, met);
             }
             {
                 Locomotion::Snag sn;
