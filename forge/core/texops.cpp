@@ -393,7 +393,82 @@ Worn erode(const Map& h, const Weather& e, int seed) {
     return o;
 }
 
+Map bank(const Map& h, float slope) {
+    if (slope <= 0) return h;
+    Map o = h;
+    const int n = h.n, block = 64;
+    const float drop = slope*h.L/n;
+    // twice round the tile each way, so the wrap is settled as well
+    parallelFor(n, [&](int y) {
+        float* r = &o.v[(size_t)y*n];
+        for (int i = 1; i < 2*n; ++i) r[i % n] = std::max(r[i % n], r[(i - 1) % n] - drop);
+        for (int i = 2*n - 2; i >= 0; --i) r[i % n] = std::max(r[i % n], r[(i + 1) % n] - drop);
+    });
+    parallelFor((n + block - 1)/block, [&](int b) {
+        const int x0 = b*block, x1 = std::min(n, x0 + block);
+        auto pull = [&](int to, int from) {
+            float* a = &o.v[(size_t)(to % n)*n];
+            const float* q = &o.v[(size_t)(from % n)*n];
+            for (int x = x0; x < x1; ++x) a[x] = std::max(a[x], q[x] - drop);
+        };
+        for (int i = 1; i < 2*n; ++i) pull(i, i - 1);
+        for (int i = 2*n - 2; i >= 0; --i) pull(i, i + 1);
+    });
+    // the bank would carry every notch of the rim down as a streak
+    o = blur(o, 1.6f*h.L/n);
+    each(o, [&](float, float, int i, float& x) { x = std::max(x, h.v[i]); });
+    return o;
+}
+void settle(Swatch& s, float reach, float slope) {
+    if (slope <= 0) { s.finish(reach); return; }
+    Map shade = occlusion(height(s), reach);
+    setHeight(s, bank(height(s), slope));
+    s.finish(0);                                    // 0: the bake keeps the shade it is given
+    s.lv[0].ao.swap(shade.v);
+}
+
 // ----------------------------------------------------- less repetition ---
+std::vector<float> deal(int n, const std::function<int(float u, float v)>& whose, int seed) {
+    // How much of every piece lies in each square of an 8 by 8 grid, and of the
+    // same grid moved by half a square. A piece touches few squares: a short list.
+    const int fine = 256, cells = 8, span = fine/cells, C = cells*cells*2;
+    struct Part { int cell; float area; };
+    std::vector<std::vector<Part>> parts(n);
+    auto add = [&](int piece, int cell) {
+        for (Part& p : parts[piece]) if (p.cell == cell) { p.area += 1; return; }
+        parts[piece].push_back({ cell, 1 });
+    };
+    for (int y = 0; y < fine; ++y) for (int x = 0; x < fine; ++x) {
+        const int own = whose((x + .5f)/fine, (y + .5f)/fine);
+        if (own < 0 || own >= n) continue;
+        add(own, y/span*cells + x/span);
+        add(own, C/2 + ((y + span/2) % fine)/span*cells + ((x + span/2) % fine)/span);
+    }
+    std::vector<float> tone(n);
+    uint32_t draw = 0;
+    auto rng = [&](int k) { const uint32_t i = draw++; return std::min(k - 1, (int)(hf((int)(i & 0xffff), (int)(i >> 16), seed + 811)*k)); };
+    for (int i = 0; i < n; ++i) tone[i] = (i + .5f)/n*2 - 1;
+    for (int i = n - 1; i > 0; --i) std::swap(tone[i], tone[rng(i + 1)]);
+    std::vector<float> sum(C, 0.f), change(C, 0.f);
+    for (int i = 0; i < n; ++i) for (const Part& p : parts[i]) sum[p.cell] += p.area*tone[i];
+    // swap two pieces whenever that brings the squares closer to the middle tone
+    for (int pass = 0; pass < 40*n; ++pass) {
+        const int a = rng(n), b = rng(n);
+        const float d = tone[b] - tone[a];
+        for (const Part& p : parts[a]) change[p.cell] += p.area*d;
+        for (const Part& p : parts[b]) change[p.cell] -= p.area*d;
+        float gain = 0;
+        for (int side : { a, b }) for (const Part& p : parts[side]) {
+            const float m = change[p.cell];
+            gain += m*(2*sum[p.cell] + m);
+            sum[p.cell] += m; change[p.cell] = 0;
+        }
+        if (gain < 0) { std::swap(tone[a], tone[b]); continue; }
+        for (const Part& p : parts[a]) sum[p.cell] -= p.area*d;
+        for (const Part& p : parts[b]) sum[p.cell] += p.area*d;
+    }
+    return tone;
+}
 void calm(Swatch& s, float keep) {
     // On a copy 128 texels wide, in hundredths of sRGB: for every patch of 1/21 of
     // the tile, the patch elsewhere that is most like it and how unlike that one is.
