@@ -8,6 +8,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <vector>
 #include "CarLattice.h"
 
@@ -21,6 +22,7 @@ constexpr int kCarSubsteps = 12;
 // What is left of a bay crushed solid: a folded box column bottoms out at a
 // fifth to a quarter of its length.
 constexpr float kFolded = 0.22f;
+constexpr float kFrame = 4.0e7f, kBrace = 2.0e7f, kSkin = 1.0e7f;
 
 struct NodeDef {
     Vec3 p;
@@ -30,6 +32,7 @@ struct NodeDef {
     uint32_t f;
     float r;
     float span = 2.5f;   // a fitted node stays within [share/span, share*span]
+    bool leaf = false;   // of a part that carries nothing: it keeps its weight, what holds it gives way
 };
 
 struct TriDef { int a, b, c, g; uint8_t mat; };
@@ -95,6 +98,39 @@ struct Build {
     }
     void quad(int a, int b, int c, int e, int g, uint8_t mat) { tri(a, b, c, g, mat); tri(a, c, e, g, mat); }
 
+    // Holds node c to a part at `force` newtons whichever way it is pulled:
+    // four beams to nodes around it, each picked near and well apart in
+    // direction from those before it.
+    // It gives way by `slip` metres and tears.
+    std::vector<int> fasten(int c, const std::vector<int>& to, float force, BeamKind kind, float slip, int g) {
+        std::vector<int> picked, ids;
+        std::vector<Vec3> dir;
+        for (int k = 0; k < 4; ++k) {
+            int best = -1;
+            float bs = 1e30f;
+            for (int n : to) {
+                const Vec3 r = nodes[(size_t)n].p - nodes[(size_t)c].p;
+                const float L = length(r);
+                if (n == c || L < 0.03f || std::find(picked.begin(), picked.end(), n) != picked.end()) continue;
+                float along = 0.0f;
+                for (const Vec3& e : dir) along = std::max(along, std::fabs(dot(e, r / L)));
+                const float score = (L + 0.05f) * (1.0f + 3.0f * along * along);
+                if (score < bs) { bs = score; best = n; }
+            }
+            if (best < 0) break;
+            picked.push_back(best);
+            dir.push_back(normalize(nodes[(size_t)best].p - nodes[(size_t)c].p));
+        }
+        // Along each axis the beams together hold the sum of their cosines.
+        Vec3 sum;
+        for (const Vec3& e : dir) sum += Vec3(std::fabs(e.x), std::fabs(e.y), std::fabs(e.z));
+        const float each = force / std::max((sum.x + sum.y + sum.z) / 3.0f, 0.5f);
+        // A bracket and its bolts give some millimetres before they stay bent:
+        // a box's floor works on its rails as they bow under a load.
+        for (int n : picked) ids.push_back(beam(c, n, kind, std::min(kFrame, each / 0.003f), each, g, clampf(slip / len(c, n), 0.05f, 1.0f)));
+        return ids;
+    }
+
     // Yield forces for the beams of one bay, so that together they give way
     // at `force` along the car: each takes its share, divided by how far it
     // leans from the car's axis (a diagonal at 45 degrees must yield at 1.4x
@@ -122,6 +158,10 @@ struct Build {
     // Fits the masses (fitMasses), then hands everything to the body.
     void finish(SoftBody& out, float total, const Vec3& inertia);
 };
+
+// `hang` adds what else is on the car once its body stands, before the masses
+// are fitted.
+void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std::function<void(Build&)>& hang);
 
 float fitMasses(std::vector<NodeDef>& nodes, float total, const Vec3& target, float* miss);
 

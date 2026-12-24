@@ -206,6 +206,12 @@ void Build::share(float total, const Vec3& inertia, bool groups) {
         }
         for (const BeamSpec& b : beams) {
             NodeDef &na = nodes[(size_t)b.a], &nb = nodes[(size_t)b.b];
+            // A lamp on a cab's corner: the corner is lighter for it, or the lamp
+            // would come out at the weight of a wheel.
+            if (na.leaf != nb.leaf) {
+                NodeDef &leaf = na.leaf ? na : nb, &on = na.leaf ? nb : na;
+                if (on.fit) { on.w = std::min(on.w, 16.0f * leaf.w); continue; }
+            }
             if (na.fit) na.w = std::max(na.w, nb.w / 12.0f);
             if (nb.fit) nb.w = std::max(nb.w, na.w / 12.0f);
         }
@@ -225,7 +231,9 @@ void Build::finish(SoftBody& out, float total, const Vec3& inertia) {
     out.finalize();
 }
 
-void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
+void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) { buildCarLattice(d, out, lat, {}); }
+
+void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std::function<void(Build&)>& hang) {
     lat = CarLattice();
     Build B(lat);
     B.fs = d.mass / 1350.0f;
@@ -344,7 +352,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         r.n[sLU] = B.node(Vec3(-xu, Y(he), r.z), 1.1f, true, gBody);
         r.n[sRU] = B.node(Vec3(xu, Y(he), r.z), 1.1f, true, gBody);
         if (bumper) r.n[sMid] = B.node(Vec3(0.0f, Y(yRail), r.z + 0.04f), 3.5f, true, gBumperF, NodeSurface, 0.03f, 4.0f);
-        if (k == 1) r.n[sMid] = B.node(Vec3(0.0f, Y(he), r.z), 2.0f, true, gRadiator, NodeSurface, 0.03f, 4.0f);
+        if (k == 1) r.n[sMid] = B.node(Vec3(0.0f, Y(he), r.z), 2.0f, true, gBody, NodeSurface, 0.03f, 4.0f);
     }
     // Cabin and rear rings.
     for (int k = firstCabin; k < nr; ++k) {
@@ -410,7 +418,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     // beams), measured on the hatch at 30 and 60 km/h.
     // An electric car has no block filling its nose and can take its time over
     // the whole of it.
-    const float nose = d.engine == CarEngine::Electric ? 0.80f : (d.engine == CarEngine::Mid ? 1.0f : 1.05f);
+    const float nose = d.engine == CarEngine::Electric ? 0.80f : (d.engine == CarEngine::Mid ? 1.0f : 1.08f);
     auto frontForce = [&](float s) {
         if (s < 0.12f) return 240.0e3f * fs;
         if (s < 0.32f) return 470.0e3f * fs * nose;
@@ -421,35 +429,33 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     // twice what the nose does, no more. Three times stronger, a nose
     // crushed solid stopped the floor at 150 g.
     // An electric car's footwell has the battery's frame under it.
-    const float footwellForce = (d.engine != CarEngine::Front ? 660.0e3f : 605.0e3f) * fs;
+    const float footwellForce = (d.engine != CarEngine::Front ? 660.0e3f : 622.0e3f) * fs;
     const float cabinForce = 1.0e6f * fs;
     const float rearForce = 320.0e3f * fs;
 
     // ---- front end ----------------------------------------------------------
-    const float kFrame = 4.0e7f, kBrace = 2.0e7f, kSkin = 1.0e7f;
     for (int k = 0; k < firstCabin; ++k) {
         const Ring& r = rings[(size_t)k];
-        const int gR = k <= 1 ? gRadiator : gBody;
         // Stronger than the bay behind it: a ring that squashes lets the
         // rails tilt instead of crush, and the nose folds at a fraction of
         // its crush force (seen: 90 kN where the bays were set for 150-280).
         const float ringYield = 1.5f * frontForce(zF - r.z);
         B.beam(r.n[sLR], r.n[sLU], BeamKind::Frame, kFrame, ringYield, gBody);
         B.beam(r.n[sRR], r.n[sRU], BeamKind::Frame, kFrame, ringYield, gBody);
-        B.beam(r.n[sLR], r.n[sRR], BeamKind::Frame, kFrame, ringYield, k == 0 ? gBumperF : gR);
-        B.beam(r.n[sLU], r.n[sRR], BeamKind::Brace, kBrace, ringYield, gR);
-        B.beam(r.n[sRU], r.n[sLR], BeamKind::Brace, kBrace, ringYield, gR);
+        B.beam(r.n[sLR], r.n[sRR], BeamKind::Frame, kFrame, ringYield, k == 0 ? gBumperF : gBody);
+        B.beam(r.n[sLU], r.n[sRR], BeamKind::Brace, kBrace, ringYield, gBody);
+        B.beam(r.n[sRU], r.n[sLR], BeamKind::Brace, kBrace, ringYield, gBody);
         if (k <= 1) {
-            B.beam(r.n[sLU], r.n[sRU], BeamKind::Frame, kFrame, ringYield, gR);
+            B.beam(r.n[sLU], r.n[sRU], BeamKind::Frame, kFrame, ringYield, gBody);
             if (r.n[sMid] >= 0) {
-                B.beam(r.n[sMid], k == 0 ? r.n[sLR] : r.n[sLU], BeamKind::Frame, kFrame, ringYield, k == 0 ? gBumperF : gR);
-                B.beam(r.n[sMid], k == 0 ? r.n[sRR] : r.n[sRU], BeamKind::Frame, kFrame, ringYield, k == 0 ? gBumperF : gR);
+                B.beam(r.n[sMid], k == 0 ? r.n[sLR] : r.n[sLU], BeamKind::Frame, kFrame, ringYield, k == 0 ? gBumperF : gBody);
+                B.beam(r.n[sMid], k == 0 ? r.n[sRR] : r.n[sRU], BeamKind::Frame, kFrame, ringYield, k == 0 ? gBumperF : gBody);
                 // On four legs, not a hinge on two: the radiator top down to
                 // the rails, the bumper's middle up to the aprons (all its
                 // other beams lie in one plane, and it would sag out of it).
                 if (k == 1) {
-                    B.beam(r.n[sMid], r.n[sLR], BeamKind::Brace, kBrace, ringYield, gR);
-                    B.beam(r.n[sMid], r.n[sRR], BeamKind::Brace, kBrace, ringYield, gR);
+                    B.beam(r.n[sMid], r.n[sLR], BeamKind::Brace, kBrace, ringYield, gBody);
+                    B.beam(r.n[sMid], r.n[sRR], BeamKind::Brace, kBrace, ringYield, gBody);
                 } else {   // part of the bumper, and torn off with it
                     B.beam(r.n[sMid], r.n[sLU], BeamKind::Mount, kBrace, ringYield, gBumperF, 0.30f);
                     B.beam(r.n[sMid], r.n[sRU], BeamKind::Mount, kBrace, ringYield, gBumperF, 0.30f);
@@ -498,6 +504,28 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         }
     }
     B.quad(rings[0].n[sLR], rings[0].n[sLU], rings[0].n[sRU], rings[0].n[sRR], gBumperF, 2);
+    // The cover over the beam: a row of three cannot tell which way a bumper
+    // that has come off is turned.
+    auto cover = [&](int l, int m, int r, const Vec3& p, int upL, int upR, int g) {
+        const int n = B.node(p, 2.0f, true, g, NodeSurface, 0.03f, 4.0f);
+        for (int q : { l, m, r }) B.beam(n, q, BeamKind::Skin, kSkin, 6.0e3f, g);
+        for (int q : { upL, upR }) B.beam(n, q, BeamKind::Mount, kSkin, 3.0e3f, g, 0.3f);
+    };
+    cover(rings[0].n[sLR], rings[0].n[sMid], rings[0].n[sRR], Vec3(0.0f, Y(yRail + 0.12f), rings[0].z), rings[0].n[sLU], rings[0].n[sRU], gBumperF);
+    // The radiator in its support, on rubber and four small bolts.
+    int radiator[4];
+    {
+        const float zr = rings[1].z - 0.07f, hz = 0.035f;
+        const Vec3 at[4] = { Vec3(-0.34f, Y(cl + 0.11f), zr - hz), Vec3(0.34f, Y(cl + 0.51f), zr - hz), Vec3(0.34f, Y(cl + 0.11f), zr + hz), Vec3(-0.34f, Y(cl + 0.51f), zr + hz) };
+        for (int k = 0; k < 4; ++k) radiator[k] = B.node(at[k], 2.0f, true, gRadiator, NodeSurface, 0.03f, 4.0f);
+        for (int a = 0; a < 4; ++a)
+            for (int b = a + 1; b < 4; ++b) B.beam(radiator[a], radiator[b], BeamKind::Skin, kSkin, 15.0e3f, gRadiator);
+        B.tri(radiator[0], radiator[2], radiator[1], gRadiator, 0);
+        B.tri(radiator[0], radiator[3], radiator[2], gRadiator, 0);
+        std::vector<int> support;
+        for (int k = 1; k < 3; ++k) for (int s : { sLR, sRR, sLU, sRU, sMid }) if (rings[(size_t)k].n[s] >= 0) support.push_back(rings[(size_t)k].n[s]);
+        for (int n : radiator) B.fasten(n, support, 5.0e3f, BeamKind::Mount, 0.06f, gRadiator);
+    }
     // The four rails are box sections, not rods on ball joints: they fold
     // along themselves, whatever hits them from which side (SoftFold). The
     // sideways strength is a rail's plastic moment, some 7 kN m, over half a
@@ -696,6 +724,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         };
         B.bay(ids, { 2, 2, 2, 2, 1, 0.3f, 0.3f, 0.5f, 0.5f }, ry);
         B.quad(bl, r.n[sLB], r.n[sRB], br, gBumperR, 2);
+        cover(bl, bc, br, Vec3(0.0f, Y(yRail + 0.12f), zR), r.n[sLB], r.n[sRB], gBumperR);
     }
 
     // ---- engine -------------------------------------------------------------
@@ -733,6 +762,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
             const int frontNodes[3] = { rings[0].n[sLR], rings[0].n[sMid], rings[0].n[sRR] };
             for (int fnode : frontNodes)
                 for (int c = 4; c < 8; ++c) B.stop(fnode, lat.engine[(size_t)c], 0.10f, gRadiator);
+            for (int k = 0; k < 4; ++k) B.stop(radiator[k], lat.engine[(size_t)(4 + k)], 0.05f, gRadiator);
             const int backNodes[3] = { fw.n[sBH], fw.n[sLF], fw.n[sRF] };
             for (int bnode : backNodes)
                 for (int c = 0; c < 4; ++c) B.stop(lat.engine[(size_t)c], bnode, 0.03f, gEngine);
@@ -824,7 +854,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         // Outside the body's side, where the skin is drawn: a drawn door is
         // a panel a centimetre or two proud of the side.
         const float x = side * (sideX + (prof ? 0.02f : 0.05f));
-        const float each = 0.25f * d.doorKg[rear ? 1 : 0];
+        const float each = 0.17f * d.doorKg[rear ? 1 : 0];
         const float yl = Y(prof ? P.doorFoot + 0.03f : ySill + 0.12f), yh = Y(yBelt - 0.03f);
         const float za = (prof && !rear) ? std::min(P.zDoorF, ra.z + 0.10f) : ra.z - 0.03f;
         const float zb = rb.z + 0.03f;
@@ -839,6 +869,10 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         B.beam(fh, rh, BeamKind::Skin, kSkin, dy, gDoor[dk]);
         B.beam(fl, rh, BeamKind::Skin, kSkin, dy, gDoor[dk]);
         B.beam(fh, rl, BeamKind::Skin, kSkin, dy, gDoor[dk]);
+        // Its inner frame, with the window's works in it: four corners in a plane
+        // bend like paper, and cannot tell which way they are turned.
+        const int in = B.node(Vec3(x - side * 0.09f, 0.5f * (yl + yh), 0.5f * (za + zb)), 0.32f * d.doorKg[rear ? 1 : 0], false, gDoor[dk], 0u);
+        for (int n : { fl, fh, rl, rh }) B.beam(in, n, BeamKind::Skin, kSkin, dy, gDoor[dk]);
         if (left) B.quad(fl, rl, rh, fh, gDoor[dk], 0);
         else B.quad(fl, fh, rh, rl, gDoor[dk], 0);
         CarLattice::Hinge h;
@@ -922,6 +956,9 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         }
     }
 
+    const size_t own = lat.groups.size();
+    if (hang) hang(B);
+
     // ---- named places -------------------------------------------------------
     lat.bulkhead = fw.n[sBH];
     lat.pillarB[0] = rings[(size_t)ringB].n[sLS];
@@ -989,21 +1026,28 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     weigh(gBumperF, d.bumperKg[0]);
     weigh(gBumperR, d.bumperKg[1]);
     weigh(gRadiator, d.radiatorKg);
+    for (size_t g = own; g < lat.groups.size(); ++g) {
+        float kg = 0.0f;
+        for (const NodeDef& n : B.nodes) if (n.g == (int)g) kg += n.w;
+        if (kg > 0.0f) weigh((int)g, kg);
+    }
     // Doors and wheels out at the sides leave the fit little to spare there: a
     // node it leaves twenty times lighter than one it is tied to asks for a
     // bigger share.
     for (int round = 0; round < 30; ++round) {
         std::vector<NodeDef> fitted = B.nodes;
         fitMasses(fitted, d.mass, d.chassisInertia(), nullptr);
-        std::vector<float> more(B.nodes.size(), 1.0f);
+        std::vector<float> more(B.nodes.size(), 1.0f), less(B.nodes.size(), 1.0f);
         for (const BeamSpec& b : B.beams) {
             const float wa = fitted[(size_t)b.a].w, wb = fitted[(size_t)b.b].w;
-            const size_t light = (size_t)(wa < wb ? b.a : b.b);
-            more[light] = std::max(more[light], std::max(wa, wb) / std::min(wa, wb) / 18.0f);
+            const size_t light = (size_t)(wa < wb ? b.a : b.b), heavy = (size_t)(wa < wb ? b.b : b.a);
+            const float over = std::max(wa, wb) / std::min(wa, wb) / 18.0f;
+            if (B.nodes[light].fit) more[light] = std::max(more[light], over);
+            else less[heavy] = std::max(less[heavy], over);   // what weighs what it is said to
         }
         bool done = true;
         for (size_t i = 0; i < more.size(); ++i)
-            if (B.nodes[i].fit && more[i] > 1.0f) { B.nodes[i].w *= more[i]; done = false; }
+            if (B.nodes[i].fit && std::max(more[i], less[i]) > 1.0f) { B.nodes[i].w *= more[i] / less[i]; done = false; }
         if (done) break;
     }
     B.finish(out, d.mass, d.chassisInertia());
