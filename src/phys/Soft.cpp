@@ -498,7 +498,6 @@ void SoftBody::solveBeams(float h) {
 // How far beside the triangle under it, in its own sides, a node still lands on
 // the stack.
 constexpr float kBeside = 0.3f;
-constexpr float kSwungIn = 0.02f;   // m
 
 // Every push here is the gradient of something that does not change when the
 // whole body moves or turns, so it adds no momentum and no spin.
@@ -545,6 +544,8 @@ void SoftBody::solveFolds(float h) {
         const Vec3 e1 = (XP[f.b] + DX[f.b]) - pa, e2 = (XP[f.c] + DX[f.c]) - pa, d = (XP[f.p] + DX[f.p]) - pa;
         const Vec3 cr = cross(e1, e2);
         const float cl2 = lengthSq(cr), dn = dot(d, cr);
+        const bool was = f.on;
+        f.on = false;
         if (cl2 < 1.0e-10f || (dn > 0.0f && dn * dn >= f.gap * f.gap * cl2)) continue;
         const float cl = std::sqrt(cl2);
         // Beside the bay there is nothing to stack on.
@@ -552,14 +553,15 @@ void SoftBody::solveFolds(float h) {
         if (std::min(sa, std::min(sb, sc)) < -kBeside) continue;
         const float ws = W[f.p] + sa * sa * W[f.a] + sb * sb * W[f.b] + sc * sc * W[f.c];
         if (ws <= 0.0f) continue;
-        // The little it is in by from the sub step before is this stop not
-        // having pushed hard enough yet. A corner that swung in from the side
-        // is deep in at once: that is cleared slowly and gives no speed, as at
-        // a wall (solveWorld), or it would be thrown out.
+        // What it is in by from the sub step before is this stop not having
+        // pushed hard enough yet, if it was at work then. If not, the corner
+        // swung in from the side: that is cleared slowly and gives no speed,
+        // as at a wall (solveWorld), or it would be thrown out.
         const float dn0 = dot(XP[f.p] - XP[f.a] * sa - XP[f.b] * sb - XP[f.c] * sc, cr) / cl;
         const float depth = f.gap - dn / cl;
-        const float travel = f.gap - dn0 < kSwungIn ? depth : std::min(depth, std::max(dn0 - dn / cl, 0.0f));
+        const float travel = was ? depth : std::min(depth, std::max(dn0 - dn / cl, 0.0f));
         const float old = std::min(depth - travel, maxDepenetration * h);
+        f.on = depth - travel - old < 1.0e-5f;
         const Vec3 per = cr * (1.0f / (ws * cl)), stop = per * travel, clear = per * old;
         const float vn = -dot(v[f.p] - v[f.a] * sa - v[f.b] * sb - v[f.c] * sc, cr) / cl;
         if (vn > 0.0f) {

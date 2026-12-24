@@ -195,11 +195,12 @@ static RestResult rest(const VehicleDef& d, const Vec3& off, bool print) {
     TruckStand S;
     if (!S.build(d, false, off)) return r;
     SoftBody& b = S.body;
+    S.springs(d);
     S.settle();
-    for (int i = 0; i < 240; ++i) S.pw.stepOnce();
+    for (int i = 0; i < 240; ++i) S.step();
     auto mean = [&]() {
         std::vector<Vec3> m(b.x.size());
-        for (int s = 0; s < 240; ++s) { S.pw.stepOnce(); for (size_t i = 0; i < m.size(); ++i) m[i] += (b.pos((int)i) - off) / 240.0f; }
+        for (int s = 0; s < 240; ++s) { S.step(); for (size_t i = 0; i < m.size(); ++i) m[i] += (b.pos((int)i) - off) / 240.0f; }
         return m;
     };
     const std::vector<Vec3> a = mean(), c = mean();

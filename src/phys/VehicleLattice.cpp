@@ -186,8 +186,9 @@ struct Generator {
         Vec3 sum;
         for (const Vec3& e : dir) sum += Vec3(std::fabs(e.x), std::fabs(e.y), std::fabs(e.z));
         const float each = force / std::max((sum.x + sum.y + sum.z) / 3.0f, 0.5f);
-        // A bracket bends a millimetre or two before it stays bent.
-        for (int n : picked) ids.push_back(B.beam(c, n, kind, std::min(kFrame, each / 0.0015f), each, g, clampf(slip / B.len(c, n), 0.05f, 1.0f)));
+        // A bracket and its bolts give some millimetres before they stay bent:
+        // a box's floor works on its rails as they bow under a load.
+        for (int n : picked) ids.push_back(B.beam(c, n, kind, std::min(kFrame, each / 0.003f), each, g, clampf(slip / B.len(c, n), 0.05f, 1.0f)));
         return ids;
     }
 
@@ -406,7 +407,10 @@ void Generator::buildShell(size_t i) {
     for (int n : nodes[i]) B.nodes[(size_t)n].w *= p.mass / weights;
 
     const float section = 4.0f * (h.x + h.y);
-    const float force = foldForce(p) * section;
+    float force = foldForce(p) * section;
+    // A deck is bearers, not sheet: half its metal runs along it, and members
+    // that thick fold at a quarter of what squashes them.
+    if (p.kind == PartKind::FlatBed) force = std::max(force, 0.125f * metal(p.material) * p.strength * p.mass / (7850.0f * 2.0f * h.z));
     const Vec3 mid = c;
     for (size_t k = 0; k < R.size(); ++k) {
         const ShellRing& r = R[k];
@@ -471,7 +475,7 @@ void Generator::buildShell(size_t i) {
         }
         B.bay(ids, share, force);
         // The thinnest strap still carries what stands on it.
-        const float least = 9.81f * (p.mass + ((int)i == d.cargoPart() ? 0.3f * d.cargo : 0.0f));
+        const float least = 9.81f * (p.mass + ((int)i == d.cargoPart() ? 0.5f * d.cargo : 0.0f));
         for (int id : ids) {
             if (id < 0) continue;
             BeamSpec& s = B.beams[(size_t)id];
@@ -557,10 +561,13 @@ void Generator::buildLoad() {
             std::vector<int> under = floor;
             std::sort(under.begin(), under.end(), [&](int a, int b) { return B.len(n, a) < B.len(n, b); });
             for (size_t q = 0; q < 3; ++q) B.support(n, under[q], g);
-            // EN 12195-1 lashes goods against 0.8 g. Straps give some three
-            // centimetres before that: the floor bends under its load and
+            // EN 12195-1 lashes goods against 0.8 g. Straps give up to 7% of their
+            // length before that (EN 12195-2): the floor bends under its load and
             // carries the weight, not they.
-            for (int id : fasten(n, floor, 0.8f * 9.81f * w, BeamKind::Mount, 0.25f, g)) B.beams[(size_t)id].k = B.beams[(size_t)id].yieldC / 0.03f;
+            for (int id : fasten(n, floor, 0.8f * 9.81f * w, BeamKind::Mount, 0.25f, g)) {
+                BeamSpec& strap = B.beams[(size_t)id];
+                strap.k = strap.yieldC / (0.07f * B.len(strap.a, strap.b));
+            }
             if (!low) { offBack(n, R.front(), 0.10f, g); offBack(n, R.back(), 0.10f, g); }
         }
         if (last.empty()) continue;
@@ -589,7 +596,16 @@ void Generator::buildBlock(size_t i) {
                                   NodeSurface | (p.kind == PartKind::Engine ? NodeEngine : 0u), r, 1.25f));
     }
     // Cast iron does not fold; a tank and a radiator do.
-    const float yield = solid ? 0.0f : metal(p.material) * 1.5e-4f * p.strength;
+    float yield = solid ? 0.0f : metal(p.material) * 1.5e-4f * p.strength;
+    if (p.kind == PartKind::Axle)
+        // A beam between the springs and the wheels outside them: it is made to
+        // take three times what it is rated for before it stays bent.
+        for (const AxleDef& a : d.axles) {
+            if (std::fabs(a.z - p.center.z) > 0.3f) continue;
+            const float seat = p.joint.at.empty() ? 0.0f : std::fabs(p.joint.at[0].x - p.center.x);
+            const float moment = 3.0f * 9.81f * 0.5f * std::max(a.ratedLoad, a.load) * std::max(0.5f * a.track - seat, 0.1f);
+            yield = std::max(yield, moment / (4.0f * p.half.y) * p.strength);
+        }
     for (int a = 0; a < 8; ++a)
         for (int b = a + 1; b < 8; ++b)
             B.beam(nodes[i][(size_t)a], nodes[i][(size_t)b], solid ? BeamKind::Frame : BeamKind::Skin, solid ? 5.0e7f : kSkin, yield, g);
@@ -764,8 +780,12 @@ void Generator::hold(size_t i) {
         // legs are braced: on two points alone they would swing on the line
         // between them.
         for (const Vec3& q : j.at)
-            for (int z = 0; z < 2; ++z)
-                fasten(nodes[i][(size_t)(2 + (q.x > p.center.x ? 1 : 0) + 4 * z)], to, 0.5f * holdOf(j), BeamKind::Mount, slip, g);
+            for (int z = 0; z < 2; ++z) {
+                // An axle's springs give: held as by a bracket, the last of a
+                // bogie's three would take the lot once the frame bows.
+                for (int id : fasten(nodes[i][(size_t)(2 + (q.x > p.center.x ? 1 : 0) + 4 * z)], to, 0.5f * holdOf(j), BeamKind::Mount, slip, g))
+                    if (p.kind == PartKind::Axle) B.beams[(size_t)id].k = B.beams[(size_t)id].yieldC / 0.010f;
+            }
         return;
     }
     if (!j.at.empty() && !j.latch.empty() && !shells[i].empty()) {

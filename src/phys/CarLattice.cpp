@@ -421,7 +421,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
     // twice what the nose does, no more. Three times stronger, a nose
     // crushed solid stopped the floor at 150 g.
     // An electric car's footwell has the battery's frame under it.
-    const float footwellForce = (d.engine == CarEngine::Electric ? 660.0e3f : 605.0e3f) * fs;
+    const float footwellForce = (d.engine != CarEngine::Front ? 660.0e3f : 605.0e3f) * fs;
     const float cabinForce = 1.0e6f * fs;
     const float rearForce = 320.0e3f * fs;
 

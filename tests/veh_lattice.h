@@ -38,6 +38,23 @@ struct TruckStand {
     PhysWorld pw;
     std::vector<Vec3> rest;    // nodes as built
     float wallZ = 0.0f;
+    std::vector<float> spring; // N in each wheel's spring; empty: the hub mounts stand in for it
+
+    // The springs as the chassis works them (CarHybrid::applyForces): up into
+    // the strut, down on the hub. They share a load out over a bogie; three
+    // axles bolted to a frame that bows would leave it all to the last.
+    void springs(const VehicleDef& d) {
+        const std::vector<float> on = axleLoads(d);
+        for (int w = 0; w < lat.wheels; ++w)
+            spring.push_back(9.81f * std::max(0.5f * on[(size_t)w / 2] - d.axles[(size_t)w / 2].wheelMass, 0.0f));
+    }
+    void step() {
+        for (size_t w = 0; w < spring.size(); ++w) {
+            body.addForce(lat.strut[w], Vec3(0.0f, spring[w], 0.0f));
+            for (int h : { lat.hubIn[w], lat.hubOut[w] }) body.addForce(h, Vec3(0.0f, -0.5f * spring[w], 0.0f));
+        }
+        pw.stepOnce();
+    }
 
     bool build(const VehicleDef& d, bool wall, const Vec3& off = Vec3(), int substeps = 0) {
         if (!buildVehicleLattice(d, body, lat)) return false;
@@ -60,12 +77,11 @@ struct TruckStand {
         pw.add(&body);
         return true;
     }
-    // Onto its wheels. The hub mounts are springs and the shock absorbers are
-    // the chassis's, so somebody has to stand in for them or it bobs for
-    // seconds.
+    // Onto its wheels. The shock absorbers are the chassis's, so somebody has
+    // to stand in for them or it bobs for seconds.
     void settle(int steps = 240) {
         for (int i = 0; i < steps; ++i) {
-            pw.stepOnce();
+            step();
             for (Vec3& v : body.v) v = v * 0.96f;
         }
     }
@@ -125,17 +141,19 @@ inline TruckResult truckCrash(const VehicleDef& d, float kmh, bool print, int su
     }
     if (!eng.empty()) {
         r.engineBack = -moved(eng).z;
-        // The floor that stood over it: nearest each top corner now. Ahead of
-        // the engine the floor is lower, and folds up against its face.
+        // The floor that stood over it, where each corner is now: between the
+        // stations either side of it along the cab's middle. Ahead of the
+        // engine the floor is lower, and folds up against its face.
         r.engineUnder = 1e9f;
         for (int e : eng) {
-            float bd = 1e9f, y = 0.0f;
-            for (size_t k = 1; k < lat.cabin.size(); k += 3) {
-                const Vec3& f = now[(size_t)lat.cabin[k]];
-                if (S.rest[(size_t)lat.cabin[k]].y < S.rest[(size_t)e].y) continue;
-                if (std::fabs(f.z - now[(size_t)e].z) < bd) { bd = std::fabs(f.z - now[(size_t)e].z); y = f.y; }
+            const Vec3 E = now[(size_t)e];
+            for (size_t k = 1; k + 3 < lat.cabin.size(); k += 3) {
+                const int i = lat.cabin[k], j = lat.cabin[k + 3];
+                if (std::min(S.rest[(size_t)i].y, S.rest[(size_t)j].y) < S.rest[(size_t)e].y) continue;
+                const Vec3 &f = now[(size_t)i], &q = now[(size_t)j];
+                const float t = (E.z - f.z) / (q.z - f.z);
+                if (t >= 0.0f && t <= 1.0f) r.engineUnder = std::min(r.engineUnder, lerpf(f.y, q.y, t) - E.y);
             }
-            if (bd < 0.4f) r.engineUnder = std::min(r.engineUnder, y - now[(size_t)e].y);
         }
     }
     r.boxForward = moved(box).z;

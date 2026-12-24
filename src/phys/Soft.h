@@ -126,6 +126,7 @@ struct SoftFold {
     float    compliance = 5.0e-8f;
     float    yield = 0.0f;        // N, each way; 0: free to slide, only the stop
     int16_t  group = 0;
+    bool     on = false;          // the stop was pushing last sub step
 };
 
 // Totals per group, so whoever cares (the damage layer) can ask "how much did
