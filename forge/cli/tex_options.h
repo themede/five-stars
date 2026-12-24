@@ -65,7 +65,7 @@ inline bool parse(int argc, char** argv, Options& o) {
         else if (arg == "--grab") o.grab = true;
         else if (arg == "--maps") {
             o.maps = next();
-            if (o.maps != "prev" && o.maps != "pin" && o.maps != "game") return fail(arg, "prev, pin or game");
+            if (o.maps != "now" && o.maps != "prev" && o.maps != "pin" && o.maps != "game") return fail(arg, "now, prev, pin or game");
         }
         else if (arg == "--set") {
             const std::string kv = next();

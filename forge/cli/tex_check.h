@@ -14,6 +14,8 @@ inline bool isPanel(const std::string& name) {
     for (const char* p : { "window", "storefront", "door", "manhole" }) if (name == p) return true;
     return false;
 }
+// Laid in one row along the street: across it nothing repeats.
+inline bool isStrip(const std::string& name) { return name == "asphalt_patched"; }
 
 struct Checked { std::string name; Report report; TileFindings found; };
 inline Checked check(const TileRecipe& recipe, const Baked& b, bool againstGame) {
@@ -23,6 +25,7 @@ inline Checked check(const TileRecipe& recipe, const Baked& b, bool againstGame)
     TileCheckInfo info;
     info.metres = recipe.metres;
     info.panel = isPanel(c.name);
+    info.strip = isStrip(c.name);
     info.wall = b.wall;
     info.cpu = b.cpu;
     const std::string dir = againstGame ? gameDir(c.name) : "";
