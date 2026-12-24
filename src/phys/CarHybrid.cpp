@@ -573,11 +573,13 @@ void CarHybrid::beforeStep(float dt) {
     if (!m_awake && (m_wakeAsked || body.awake() || (!m_propped && approaching(dt)))) wake();
     m_wakeAsked = false;
     car.setExternalBody(m_awake || m_propped);
+    Vec3 tyreWas[kMaxWheels];
+    for (int k = 0; k < lat.wheels; ++k) tyreWas[k] = car.forces().tyre[k];
     car.update(dt, input);
     input.shiftUp = input.shiftDown = false;
     input.starter = false;
     input.gearRequest = kGearKeep;
-    if (m_awake) applyForces();
+    if (m_awake) applyForces(tyreWas);
     if (m_propped) {
         const bool same = length(unheld() - m_propForce) < 0.02f * car.spec.mass * length(m_world->gravity);
         m_propOff = same ? 0 : m_propOff + 1;
@@ -614,7 +616,7 @@ void CarHybrid::afterStep(float dt) {
 }
 
 // The chassis' forces into the lattice, for the step about to run.
-void CarHybrid::applyForces() {
+void CarHybrid::applyForces(const Vec3* tyreWas) {
     const ChassisForces& F = car.forces();
     const Vec3 o = body.origin;
     const int n = body.nodeCount();
@@ -633,7 +635,7 @@ void CarHybrid::applyForces() {
     // car's weight on a corner, which the tower is built for and a hub's
     // mounts are not. A hub that has gone takes nothing (the car is then down
     // on that corner, and the chassis knows: setWheelLost).
-    Vec3 want = F.bodyTorque, got;
+    Vec3 want = F.bodyTorque, got, even;
     auto put = [&](int node, const Vec3& f) {
         body.addForce(node, f);
         got += cross(body.x[(size_t)node] - cl, f);
@@ -641,8 +643,13 @@ void CarHybrid::applyForces() {
     for (int k = 0; k < lat.wheels; ++k) {
         if (m_wheel[k].gone || lat.strut[k] < 0) continue;
         const Vec3& fs = F.spring[k];
-        const Vec3& ft = F.tyre[k];
-        want += cross((F.at[k] - o) - cl, fs + ft);
+        // A standing tyre's push may change sign every step. The car as a whole
+        // does not feel it, but the hub and the sill it hangs on would shake at
+        // the step rate for good and the lattice never sleep: they get the mean
+        // of two steps, the whole car what is over.
+        const Vec3 ft = (F.tyre[k] + tyreWas[k]) * 0.5f;
+        even += F.tyre[k] - ft;
+        want += cross((F.at[k] - o) - cl, fs + F.tyre[k]);
         put(lat.strut[k], fs);
         if (!m_wheel[k].lost) {
             put(lat.hubIn[k], ft * 0.5f);
@@ -655,7 +662,7 @@ void CarHybrid::applyForces() {
     // the whole car would take it: a rigid push and a rigid turn, which
     // bend nothing.
     const Vec3 alpha = solveSym(r0, r1, r2, want - got);
-    const Vec3 lin = F.body * (1.0f / M);
+    const Vec3 lin = (F.body + even) * (1.0f / M);
     // And a drag on every node toward the rigid motion: what the metal's own
     // damping and the air would do to a panel left ringing. It adds up to
     // no force and no torque on the car - the rigid motion is defined by the

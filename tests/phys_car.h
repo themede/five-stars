@@ -188,6 +188,98 @@ inline CrashResult crashCar(const CarDims& d, float kmh, bool print, int substep
 }
 
 
+struct RearResult {
+    float crush = 0, peakG = 0, pulseMs = 0, cabinShort = 0, aperture = 0, hubForward = 0, energyErr = 0, dv = 0;
+};
+
+// The car of `d` standing free, hit square from behind by a rigid impactor of
+// `barrier` kg at `kmh`: the rear impact of UN R153 annex 3 (1100 kg of steel,
+// 2.5 m wide and 0.8 m high, 175 mm off the road, 50 km/h). Soft bodies meet
+// only what stands still, so it is run from the impactor: the car comes at it
+// backwards, and whatever slows the impactor in the road's frame pushes every
+// node of the car as weight would in this one.
+inline RearResult rearHit(const CarDims& d, float kmh, bool print, float barrier = 1100.0f, float seconds = 0.4f) {
+    SoftBody car;
+    CarLattice lat;
+    buildCarLattice(d, car, lat);
+    car.transform(Quat::identity(), Vec3(0.0f, d.cgHeight, 0.0f));
+    car.canSleep = false;
+    float back = 1e9f;
+    for (int i = 0; i < car.nodeCount(); ++i) back = std::min(back, car.x[(size_t)i].z - car.radius[(size_t)i]);
+    StaticWorld world;
+    world.setGround(0.0f);
+    world.addBox(Vec3(0.0f, 0.575f, back - 0.51f), Vec3(1.25f, 0.4f, 0.5f));
+    world.build();
+    PhysWorld pw;
+    pw.init(&world, 0);
+    pw.add(&car);
+    for (int i = 0; i < 120; ++i) pw.stepOnce();
+
+    const float dt = pw.stepDt, g = 9.81f, v0 = kmh / 3.6f;
+    auto mid = [&](size_t from) { return (car.x[(size_t)lat.cabin[from]] + car.x[(size_t)lat.cabin[from + 1]] + car.x[(size_t)lat.cabin[from + 2]]) / 3.0f; };
+    const size_t last = lat.cabin.size() - 3;
+    auto forward = [&]() { return normalize(mid(0) - mid(last)); };
+    auto pillarB = [&]() { return (car.x[(size_t)lat.pillarB[0]] + car.x[(size_t)lat.pillarB[1]]) * 0.5f; };
+    auto ahead = [&](int node) { return dot(car.x[(size_t)node] - pillarB(), forward()); };
+    // The tail at bumper height, which is where such crush is measured.
+    std::vector<int> bumper;
+    for (int i = 0; i < car.nodeCount(); ++i)
+        if (lat.groups[(size_t)car.ngroup[(size_t)i]].name == "bumper_r") bumper.push_back(i);
+    auto tail = [&]() {
+        float z = 0.0f;
+        for (int i : bumper) z += ahead(i) / (float)bumper.size();
+        return z;
+    };
+    auto cabinV = [&]() { double s = 0, m = 0; for (int i : lat.cabin) { s += car.nmass[(size_t)i] * car.v[(size_t)i].z; m += car.nmass[(size_t)i]; } return (float)(s / m); };
+    auto shape = [&](float* out) {
+        for (int dk = 0; dk < 2; ++dk)
+            for (int a = 0, k = 0; a < 4; ++a)
+                for (int b = a + 1; b < 4; ++b, ++k)
+                    out[dk * 6 + k] = length(car.x[(size_t)lat.aperture[dk][b]] - car.x[(size_t)lat.aperture[dk][a]]);
+    };
+    const float tail0 = tail(), len0 = length(mid(0) - mid(last));
+    const float hub0 = 0.5f * (ahead(lat.hubOut[2]) + ahead(lat.hubOut[3]));
+    float ap0[12], ap[12];
+    shape(ap0);
+    car.setVelocity(Vec3(0.0f, 0.0f, -v0));
+    const float reduced = 0.5f * car.mass() * barrier / (car.mass() + barrier) * v0 * v0;
+    const float pl0 = car.plasticWork();
+    std::vector<float> vz, vcar;
+    float vb = v0;                       // the impactor's speed on the road
+    for (int s = 0; s < (int)(seconds / dt); ++s) {
+        const float ab = -car.contactImpulse().z / (barrier * dt);
+        if (s > 0) {
+            vb += ab * dt;
+            for (int i = 0; i < car.nodeCount(); ++i) car.addForce(i, Vec3(0.0f, 0.0f, -ab * car.nmass[(size_t)i]));
+        }
+        pw.stepOnce();
+        vz.push_back(cabinV() + vb);
+        vcar.push_back(car.momentum().z / car.mass() + vb);
+    }
+    RearResult r;
+    int first = -1, end = -1;
+    for (size_t i = 2; i + 2 < vz.size(); ++i) {
+        r.peakG = std::max(r.peakG, (vz[i + 2] + vz[i + 1] - vz[i - 1] - vz[i - 2]) / (6.0f * dt * g));
+        if ((vcar[i + 1] - vcar[i - 1]) / (2.0f * dt * g) > 2.0f) { if (first < 0) first = (int)i; end = (int)i; }
+    }
+    r.pulseMs = first >= 0 ? (float)(end - first + 1) * dt * 1000.0f : 0.0f;
+    r.dv = vcar.back();
+    r.crush = tail() - tail0;
+    r.cabinShort = len0 - length(mid(0) - mid(last));
+    r.hubForward = 0.5f * (ahead(lat.hubOut[2]) + ahead(lat.hubOut[3])) - hub0;
+    shape(ap);
+    for (int k = 0; k < 12; ++k) r.aperture = std::max(r.aperture, std::fabs(ap[k] - ap0[k]));
+    r.energyErr = (reduced - (car.plasticWork() - pl0)) / reduced;
+    if (print)
+        std::printf("        %.0f kg at %.0f km/h from behind: %.0f kJ to take, plastic %.0f kJ; crush %.3f m, peak %.1f g,"
+                    " pulse %.0f ms, driven off at %.1f km/h, cabin shorter by %.0f mm, door opening %.1f mm,"
+                    " rear wheels forward %.3f m, beams torn %d\n",
+                    barrier, kmh, reduced / 1000.0f, (car.plasticWork() - pl0) / 1000.0f, r.crush, r.peakG, r.pulseMs,
+                    r.dv * 3.6f, r.cabinShort * 1000.0f, r.aperture * 1000.0f, r.hubForward, car.brokenBeams());
+    pw.shutdown();
+    return r;
+}
+
 // The car's own axes now: the turn q and centres c (now) and c0 (as built)
 // that carry the cabin floor from where it was built to where it is, so a
 // node's place in the car is rotate(conjugate(q), pos - c) + c0.

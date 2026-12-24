@@ -107,6 +107,28 @@ struct SoftTri {
     int16_t  group = 0;
 };
 
+// One corner of a piece of box section: a car's rail, an apron, a truck's cab
+// wall. Beams only know distances, so a bay of them that has started to give
+// way has nothing left against sliding sideways or turning inside out: in a
+// corner hit the front rings of a car's nose went through each other, the
+// aprons ended up behind the rings they had stood in front of, and the nose
+// turned up like the toe of an old shoe. A real section folds along itself.
+// p is the corner's next ring forward, a, b, c the same corner and its two
+// neighbours in this one (a the corner). p keeps its place along a-b and a-c,
+// as the section's bending and shear strength would keep it, up to `yield`
+// newtons, past which it slides for good; and never comes nearer the plane
+// a, b, c than `gap`, the thickness of the folds. Moving the bay's ends
+// straight together costs it nothing: that is the beams' business.
+struct SoftFold {
+    uint16_t p = 0, a = 0, b = 0, c = 0;
+    float    gap = 0.03f;         // m; 0 or less: no such stop
+    float    sb = 0.0f, sc = 0.0f;   // where p stands along a-b and a-c, m
+    float    compliance = 5.0e-8f;
+    float    yield = 0.0f;        // N, each way; 0: free to slide, only the stop
+    int16_t  group = 0;
+    bool     on = false;          // the stop was pushing last sub step
+};
+
 // Totals per group, so whoever cares (the damage layer) can ask "how much did
 // the radiator take" without walking the beams.
 struct SoftGroupStats {
@@ -129,6 +151,10 @@ public:
                  uint32_t flags = 0);
     int  addBeam(const BeamSpec& s);
     int  addTri(int a, int b, int c, int group = 0, uint8_t material = 0);
+    // k N/m and yield N sideways, along each of a-b and a-c. The plane must be
+    // further than `gap` from p as built, or there is no stop. yield 0: the
+    // stop alone, for two parts that only must not pass through each other.
+    int  addFold(int p, int a, int b, int c, float gap, float k, float yield, int group = 0);
     void setGroupCount(int n) { m_groups.assign((size_t)std::max(n, 1), SoftGroupStats()); }
     // Masses to inverse masses, group totals. Call once after building.
     void finalize();
@@ -224,6 +250,7 @@ public:
     std::vector<int16_t>  ngroup;
     std::vector<Beam>     beams;
     std::vector<SoftTri>  tris;
+    std::vector<SoftFold> folds;
 
     // Tuning that is the same for the whole body.
     float friction = 0.55f;       // against the world
@@ -249,6 +276,7 @@ public:
     bool  collideWorld = true;
 
 private:
+    void solveFolds(float h);
     struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
 
     std::vector<Vec3>       m_force;
