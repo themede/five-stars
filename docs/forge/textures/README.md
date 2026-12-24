@@ -1,3 +1,4 @@
-# Журналы сессий по текстурам
+# Texture session journals
 
-У каждой сессии свой файл `<сессия>.md`. Что писать, сказано в `../TEXTURES.md`.
+Each session has its own file, `<session>.md`. What to write is described in
+`../TEXTURES.md`.

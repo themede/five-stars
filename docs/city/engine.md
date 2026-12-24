@@ -1,106 +1,106 @@
-# Рендерер: что можно использовать модулям города
+# Renderer: what the city modules can use
 
-Короткая справка для соседних сессий. Всё ниже уже в `src/render/` и `shaders/`
-и менять имена не будет, только дополняться.
+A short reference for neighbouring sessions. Everything below is already in `src/render/` and `shaders/`
+and will not change names, only be extended.
 
-## 1. Инстансинг: много копий одной модели одним вызовом
+## 1. Instancing: many copies of one model in one call
 
 ```cpp
 std::vector<InstanceData> list;
-list.push_back(InstanceData::from(world, tint, user));   // world - обычный Mat4
-GpuInstances trees = gfx.createInstances(list);          // один раз, неподвижные
+list.push_back(InstanceData::from(world, tint, user));   // world is an ordinary Mat4
+GpuInstances trees = gfx.createInstances(list);          // once, for static ones
 
 gfx.setMaterial(m);
 gfx.setSurface(&bark);
-gfx.drawStaticInstanced(trunkMesh, trees, shadowPass);   // в каждом проходе
+gfx.drawStaticInstanced(trunkMesh, trees, shadowPass);   // in every pass
 ```
 
-* Материал, поверхность и программа берутся те же, что взял бы `drawStatic`.
-* Копии вне текущего прохода (камера, каскад, грань куба лампы) отбрасываются
-  внутри, модулю знать про проходы не нужно.
-* Если копии двигаются: `drawStaticInstanced(mesh, data, count, shadowPass)` -
-  данные на один кадр, через кольцевой буфер.
-* `tint` умножает цвет вершины, `user` (w) доступен своей программе.
-* Бейте на группы по месту (квартал, сторона улицы): группа целиком внутри кадра
-  рисуется из неизменяемого буфера, целиком снаружи не рисуется вообще.
+* The material, surface and program are the same ones `drawStatic` would take.
+* Copies outside the current pass (camera, cascade, face of a lamp's cube) are culled
+  inside, the module does not need to know about passes.
+* If the copies move: `drawStaticInstanced(mesh, data, count, shadowPass)` -
+  data for one frame, through a ring buffer.
+* `tint` multiplies the vertex colour, `user` (w) is available to your own program.
+* Split into groups by place (block, side of a street): a group entirely inside the frame
+  is drawn from an immutable buffer, one entirely outside is not drawn at all.
 
-## 2. Листва и решётки без своей программы
+## 2. Foliage and grilles without a program of your own
 
-Новые поля `Material`, все выключены по умолчанию:
+New fields of `Material`, all off by default:
 
-| поле | что делает |
+| field | what it does |
 | --- | --- |
-| `alphaCut` | вырез по альфе цветовой карты, во ВСЕХ проходах (сцена, prepass, тени) |
-| `twoSided` | обе стороны, нормаль повёрнута к зрителю |
-| `translucency` | свет насквозь (лист против солнца), 0..1 |
-| `sway` | метров качания на метр высоты от ветра, только для инстансов |
+| `alphaCut` | cutout by the alpha of the colour map, in ALL passes (scene, prepass, shadows) |
+| `twoSided` | both sides, the normal turned towards the viewer |
+| `translucency` | light passing through (a leaf against the sun), 0..1 |
+| `sway` | metres of swaying per metre of height from the wind, for instances only |
 
-Альфа берётся из канала A цветовой карты поверхности (`*_Color.png` в RGBA).
+Alpha is taken from the A channel of the surface's colour map (`*_Color.png` in RGBA).
 
-## 3. Своя программа модуля
+## 3. A module's own program
 
 ```cpp
 ShaderProgramDesc d;
-d.file = L"foliage.hlsl";      // файл модуля в shaders\
-d.instanced = true;            // вершина SimpleVertex + InstanceData в слоте 1
+d.file = L"foliage.hlsl";      // the module's file in shaders\
+d.instanced = true;            // vertex SimpleVertex + InstanceData in slot 1
 d.twoSided = true;
-d.psShadow = "PSShadow";       // только если тень вырезается по альфе
-int prog = gfx.registerProgram(d);     // -1 = ошибка, текст в gfx.lastError()
+d.psShadow = "PSShadow";       // only if the shadow is cut out by alpha
+int prog = gfx.registerProgram(d);     // -1 = error, the text is in gfx.lastError()
 
 gfx.setProgram(prog);
 gfx.drawStaticInstanced(mesh, inst, shadowPass);
 gfx.setProgram(-1);
 ```
 
-* Точки входа по умолчанию: `VSMain/PSMain`, `VSPrepass/PSPrepass`, `VSShadow`.
-  `nullptr` вместо имени = в этом проходе не рисуется.
-* F5 перекомпилирует и чужие программы тоже.
-* Шейдер включает `passes.hlsli` (и `pbr.hlsli` для сцены). Там готовые
+* The default entry points: `VSMain/PSMain`, `VSPrepass/PSPrepass`, `VSShadow`.
+  `nullptr` instead of a name = it is not drawn in that pass.
+* F5 recompiles other people's programs too.
+* The shader includes `passes.hlsli` (and `pbr.hlsli` for the scene). There you have ready-made
   `PMVertex`, `PMInstance`, `instancePoint`, `swayPoint`, `packPrepass`,
   `packReflect`, `velocityOf`.
-* В prepass вершины должны сдвигаться ТОЧНО так же, как в сцене: сцена
-  сравнивает глубину с той, что записал prepass.
-* Сцена возвращает `float4(цвет, packReflect(roughness, metallic))`. Альфа 1 =
-  «без экранных отражений».
-* Нужен свой `Draw`: `if (gfx.bindProgram(prog)) { ... gfx.context()->Draw...; }`.
-* Регистры модулей: `t20..t31`, `s5..s7`, `b9`, `b13`. Остальное занято движком.
+* In the prepass the vertices must be displaced EXACTLY as in the scene: the scene
+  compares depth with what the prepass wrote.
+* The scene returns `float4(colour, packReflect(roughness, metallic))`. Alpha 1 =
+  "no screen-space reflections".
+* If you need your own `Draw`: `if (gfx.bindProgram(prog)) { ... gfx.context()->Draw...; }`.
+* Module registers: `t20..t31`, `s5..s7`, `b9`, `b13`. The rest is taken by the engine.
 
-## 4. Проход и отсечение
+## 4. Pass and culling
 
 ```cpp
 gfx.pass()                     // Shadow / SpotShadow / PointShadow / Prepass / Scene
-gfx.passActive()               // false = проход пропускается в этом кадре, списки не обходить
-gfx.visible(center, radius)    // сфера внутри прохода? мелочь меньше тексела тени - нет
+gfx.passActive()               // false = the pass is skipped this frame, do not walk the lists
+gfx.visible(center, radius)    // sphere inside the pass? small stuff below a shadow texel - no
 gfx.visibleBox(mn, mx)
-gfx.passTexel()                // размер тексела карты теней в метрах, 0 вне теней
-gfx.inDepthPrepass()           // LOD в prepass и сцене обязан совпадать
+gfx.passTexel()                // size of a shadow map texel in metres, 0 outside shadows
+gfx.inDepthPrepass()           // LOD in the prepass and the scene must match
 ```
 
-`drawStatic` и `drawSkinned` теперь отсекают сами по сфере модели
-(`GpuMesh::boundsCenter/boundsRadius`, считается в `createSimpleMesh`).
+`drawStatic` and `drawSkinned` now cull by themselves by the model's sphere
+(`GpuMesh::boundsCenter/boundsRadius`, computed in `createSimpleMesh`).
 
-Дальние каскады теней (3-й и 4-й) обновляются через кадр и раз в четыре кадра.
+The far shadow cascades (the 3rd and 4th) are updated every other frame and once in four frames.
 
-## 5. Грани
+## 5. Faces
 
-Лицевая сторона: `cross(e1, e2)` смотрит НАРУЖУ. `MeshBuilder::buildBox` был
-вывернут (все коробки города рисовались изнутри) - исправлен. Тот же дефект был в
-`CarBody.cpp`, см. Hook.
+Front side: `cross(e1, e2)` points OUTWARD. `MeshBuilder::buildBox` was
+inside out (all the city's boxes were drawn from within) - fixed. The same defect was in
+`CarBody.cpp`, see Hook.
 
-## 6. Время проходов
+## 6. Pass timings
 
-`person.exe -gpulog` пишет `gpu_timings.txt` в рабочую папку: GPU мс, CPU мс,
-вызовы, треугольники и отсечённое по проходам. Из кода: `gfx.profiler()`.
+`person.exe -gpulog` writes `gpu_timings.txt` into the working folder: GPU ms, CPU ms,
+calls, triangles and culled items by pass. From code: `gfx.profiler()`.
 
 ## Hook
 
-1. `src/game/CarBody.cpp`, `emitTri`: кузова собственной лепки вывернуты наизнанку
-   (видна внутренность дальней стенки). Исправление, три строки:
+1. `src/game/CarBody.cpp`, `emitTri`: the hand-modelled car bodies are turned inside out
+   (the inside of the far wall is visible). The fix, three lines:
 
 ```cpp
 // emitTri
 const bool flip = dot(g, outward) < 0.0f;
 const Vec3 n = normalize(flip ? g * -1.0f : g);
-// пересчёт нормалей после деформации, было normalize(g * -1.0f)
+// recomputing normals after deformation, was normalize(g * -1.0f)
 const Vec3 nn = normalize(g);
 ```

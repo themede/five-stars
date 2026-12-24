@@ -1,205 +1,207 @@
-# Движения тела: план
+# Body movement: plan
 
-Человек падает, спотыкается, хватается, перекатывается и встаёт телом, а не
-заготовленной позой. Ориентир по ощущению: GTA. Всё своё, на своём решателе.
+A person falls, stumbles, grabs, rolls and gets up with their body, not with a canned pose.
+The reference for the feel is GTA. All of it our own, on our own solver.
 
-Составлен 23 декабря 2026. Это этапы Ф8 и часть Ф9 из `docs/physics/PLAN.md`
-(раздел 3.7), разложенные на пять параллельных сессий.
+Written 23 December 2026. These are stages Ph8 and part of Ph9 from `docs/physics/PLAN.md`
+(section 3.7), split into five parallel sessions.
 
-«5–10» в задании понято так: **десять движений**, и каждая сессия проходит
-**не меньше пяти кругов** «посмотрел свои кадры, нашёл худшее, исправил».
+"5–10" in the task is understood like this: **ten movements**, and every session goes
+through **at least five rounds** of "looked at my own frames, found the worst, fixed it".
 
 ---
 
-## 1. Что есть
+## 1. What exists
 
-| Где | Что делает | Что с ним |
+| Where | What it does | What about it |
 | --- | --- | --- |
-| `src/phys/Rigid.*`, `World.*` | твёрдые тела, суставы с пределами и моторами-мышцами, сон, острова. 10 человек (160 частей) = 1.65 мс на кадр на одном ядре | готово, на этом строим |
-| `tests/phys_human.h` | тело из 16 частей фиксированного роста для тестов решателя | образец. Настоящего тела под рост и массу человека ещё нет |
-| `src/anim/Knockdown.*` | гонка за равновесие (устоял или упал), падение маятником, подъём по пути | гонку и путь подъёма берём. Само падение это поза: руки не упираются, о бордюр тело не ломается |
-| `src/anim/Vault.*` | шаг, перемах, залезание до 0.78 роста | расширяем: стена выше роста, вис |
-| `src/anim/Jump.*`, `src/game/Jumper.*` | прыжок, сход с края, жёсткое приземление | добавляем полёт с высоты и приземление с перекатом |
-| `src/anim/Melee.*` | удары руками, отдача в руку | реакция того, кого ударили, сейчас почти не видна |
-| `src/anim/Locomotion.*` | походка, занос стопы, зацеп за кромку (`considerSnag`) | не трогаем: её сейчас правит другая сессия |
-| `src/game/CarContact.*`, `Crowd` | машина толкает и роняет | удар кончается позой маятника, на капот никто не попадает |
+| `src/phys/Rigid.*`, `World.*` | rigid bodies, joints with limits and muscle motors, sleep, islands. 10 people (160 parts) = 1.65 ms per frame on one core | done, we build on this |
+| `tests/phys_human.h` | a body of 16 parts of fixed height for solver tests | a model. There is no real body to a person's height and mass yet |
+| `src/anim/Knockdown.*` | the race for balance (stayed up or fell), a pendulum fall, getting up along a path | we take the race and the get-up path. The fall itself is a pose: the arms do not brace, the body does not bend over a kerb |
+| `src/anim/Vault.*` | step, vault, climbing up to 0.78 of height | we extend it: a wall taller than the person, hang |
+| `src/anim/Jump.*`, `src/game/Jumper.*` | jump, stepping off an edge, hard landing | we add flight from a height and landing with a roll |
+| `src/anim/Melee.*` | punches, recoil into the arm | the reaction of the one who was hit is barely visible now |
+| `src/anim/Locomotion.*` | gait, swing of the foot, catching on an edge (`considerSnag`) | we do not touch it: another session is editing it now |
+| `src/game/CarContact.*`, `Crowd` | a car pushes and knocks down | the hit ends in a pendulum pose, nobody lands on the bonnet |
 
-## 2. Десять движений
+## 2. Ten movements
 
-| № | Движение | Сессия |
+| No. | Movement | Session |
 | --- | --- | --- |
-| 1 | Тело отдаётся физике и возвращается без рывка (поза → физика → поза) | A |
-| 2 | Падение вперёд, назад и вбок: руки упираются, голова бережётся, корпус скручивается | B |
-| 3 | Падение с высоты: машет в полёте, приземляется по высоте (присел, перекат, сломался) | B |
-| 4 | Катится по лестнице и съезжает по склону | B |
-| 5 | Устоял: шаги за равновесием, взмахи руками, хватается за стену и перила | C |
-| 6 | Споткнулся о бордюр, ступеньку, лежащего | C |
-| 7 | Встаёт: с живота, со спины, с бока; раненый встаёт иначе | C |
-| 8 | Реакция на пулю и кулак в ту часть, куда попало; хватается за рану, оседает, обмякает | D |
-| 9 | Машина: подсечка бампером, заброс на капот, отлёт | D |
-| 10 | По своей воле: нырок с перекатом, скольжение через капот, вис и подтягивание на стену, выпрыгнуть из машины на ходу | E |
+| 1 | The body is handed to physics and comes back without a jerk (pose → physics → pose) | A |
+| 2 | Falling forwards, backwards and sideways: the arms brace, the head is protected, the torso twists | B |
+| 3 | Falling from a height: flails in flight, lands according to the height (crouch, roll, broke something) | B |
+| 4 | Rolls down stairs and slides down a slope | B |
+| 5 | Stayed up: balancing steps, arm swings, grabs a wall or a railing | C |
+| 6 | Tripped on a kerb, a step, someone lying down | C |
+| 7 | Gets up: from the front, from the back, from the side; an injured person gets up differently | C |
+| 8 | Reaction to a bullet and a fist in the part that was hit; clutches the wound, sinks, goes limp | D |
+| 9 | Car: legs swept by the bumper, thrown onto the bonnet, flung off | D |
+| 10 | Of their own will: dive with a roll, slide across the bonnet, hang and pull up onto a wall, jump out of a moving car | E |
 
-## 3. Как устроено
+## 3. How it is built
 
 ```
-событие (удар, край, кнопка)
+event (hit, edge, button)
         │
-   BodyDirector ── выбирает режим ──► BodyBehaviour (B, C, D, E)
-        │                                  │  читает BodySense
-        │                                  ▼  пишет BodyGoal
-        └────────────► ActiveBody: цель → моторы, PhysWorld, части → поза
+   BodyDirector ── picks a mode ──► BodyBehaviour (B, C, D, E)
+        │                                  │  reads BodySense
+        │                                  ▼  writes BodyGoal
+        └────────────► ActiveBody: goal → motors, PhysWorld, parts → pose
                                            │
                              Pose ◄────────┘  Character::teleport / setDown
 ```
 
-* `src/body/BodyTypes.*` **готов**, проверен `tests/body_types.cpp`. Это
-  договор: 16 частей, `BodySense` (что с телом), `BodyGoal` (чего хотят мышцы),
-  `BodyEvent` (что случилось), `BodyBehaviour` (одно умение).
-* Поведение не знает о физике. Его можно писать и проверять на `BodySense` из
-  позы (`senseFromPose`), пока ядро не готово. Потом на настоящем теле.
-* Физикой владеет только `ActiveBody`. Договорённый вид (сессия A выкладывает
-  его первым делом, остальные на него рассчитывают):
+* `src/body/BodyTypes.*` is **done**, checked by `tests/body_types.cpp`. It is the
+  contract: 16 parts, `BodySense` (what is happening to the body), `BodyGoal` (what the
+  muscles are asked for), `BodyEvent` (what happened), `BodyBehaviour` (one skill).
+* A behaviour knows nothing about physics. It can be written and checked on a `BodySense`
+  taken from a pose (`senseFromPose`) while the core is not ready. Later on a real body.
+* Only `ActiveBody` owns the physics. The agreed shape (session A puts it out first of
+  all, the others count on it):
 
 ```cpp
 class ActiveBody {
 public:
     void init(const HumanRig& rig, const Physique& phys, PhysWorld& world);
-    void takeOver(const Pose& now, const Pose& before, float dt);  // поза → части, со скоростями
-    void release();                        // убрать части из мира
+    void takeOver(const Pose& now, const Pose& before, float dt);  // pose → parts, with velocities
+    void release();                        // remove the parts from the world
     bool active() const;
     void impulse(Part p, const Vec3& J, const Vec3& at);
-    void setGoal(const BodyGoal& g);       // раз в кадр, до PhysWorld::step
-    const BodySense& sense();              // после PhysWorld::step
-    void writePose(Pose& out) const;       // части → поза, кости длину не меняют
-    float worstJointError() const;         // рад за пределом
-    float deepest() const;                 // м ниже поверхности
+    void setGoal(const BodyGoal& g);       // once a frame, before PhysWorld::step
+    const BodySense& sense();              // after PhysWorld::step
+    void writePose(Pose& out) const;       // parts → pose, bones do not change length
+    float worstJointError() const;         // rad past the limit
+    float deepest() const;                 // m below the surface
 };
 ```
 
-* Целевая поза считается так же, как все позы движка: пружины `Spring1`, пути,
-  двухзвенный IK. Готовых клипов нет.
-* Близко (до 60 м) человек падает телом, дальше остаётся маятник `Knockdown`.
+* The target pose is computed like all poses in the engine: `Spring1` springs, paths,
+  two-bone IK. There are no ready-made clips.
+* Nearby (up to 60 m) a person falls with the body, farther away the `Knockdown` pendulum
+  stays.
 
-## 4. Кто чем владеет
+## 4. Who owns what
 
-Все пять работают **в одной папке** `C:\projects\person`, поэтому файл правит
-только его хозяин. Остальные его читают.
+All five work **in one folder** `C:\projects\person`, so a file is edited only by its
+owner. The others read it.
 
-| Сессия | Свои файлы |
+| Session | Own files |
 | --- | --- |
-| **A `body-core`** активное тело | `src/body/ActiveBody.*`, `src/body/BodyDirector.*`, `tests/body_stage.h` (общая сцена для снимков), `tests/body_core*.cpp`, `docs/body/core.md`. Только она может править `src/phys/Rigid.*`, и только если без этого никак |
-| **B `body-fall`** падение | `src/body/FallReact.*`, `src/body/AirReact.*`, `src/body/Tumble.*`, `tests/body_fall*.cpp`, `docs/body/fall.md` |
-| **C `body-balance`** равновесие и подъём | `src/body/Balance.*`, `src/body/Stumble.*`, `src/body/GetUp.*`, `src/anim/Knockdown.*`, `tests/fall_and_rise.cpp`, `tests/body_balance*.cpp`, `docs/body/balance.md` |
-| **D `body-hits`** удары, пули, машина | `src/body/HitReact.*`, `src/body/CarHit.*`, `src/body/Collapse.*`, `src/anim/Melee.*`, `tests/melee_fight.cpp`, `tests/body_hits*.cpp`, `docs/body/hits.md` |
-| **E `body-acro`** акробатика | `src/body/Dive.*`, `src/body/Climb.*`, `src/body/HoodSlide.*`, `src/body/BailOut.*`, `src/anim/Vault.*`, `src/anim/Jump.*`, `src/game/Jumper.*`, `tests/vault.cpp`, `tests/jump_*.cpp`, `tests/body_acro*.cpp`, `docs/body/acro.md` |
+| **A `body-core`** active body | `src/body/ActiveBody.*`, `src/body/BodyDirector.*`, `tests/body_stage.h` (the shared stage for shots), `tests/body_core*.cpp`, `docs/body/core.md`. Only it may edit `src/phys/Rigid.*`, and only if there is no other way |
+| **B `body-fall`** falling | `src/body/FallReact.*`, `src/body/AirReact.*`, `src/body/Tumble.*`, `tests/body_fall*.cpp`, `docs/body/fall.md` |
+| **C `body-balance`** balance and getting up | `src/body/Balance.*`, `src/body/Stumble.*`, `src/body/GetUp.*`, `src/anim/Knockdown.*`, `tests/fall_and_rise.cpp`, `tests/body_balance*.cpp`, `docs/body/balance.md` |
+| **D `body-hits`** punches, bullets, car | `src/body/HitReact.*`, `src/body/CarHit.*`, `src/body/Collapse.*`, `src/anim/Melee.*`, `tests/melee_fight.cpp`, `tests/body_hits*.cpp`, `docs/body/hits.md` |
+| **E `body-acro`** acrobatics | `src/body/Dive.*`, `src/body/Climb.*`, `src/body/HoodSlide.*`, `src/body/BailOut.*`, `src/anim/Vault.*`, `src/anim/Jump.*`, `src/game/Jumper.*`, `tests/vault.cpp`, `tests/jump_*.cpp`, `tests/body_acro*.cpp`, `docs/body/acro.md` |
 
-`src/body/BodyTypes.*` общий: поле можно **добавить** (со значением по
-умолчанию), переименовать или поменять смысл нельзя. После правки прогнать
-`body_types`.
+`src/body/BodyTypes.*` is shared: a field may be **added** (with a default value), but not
+renamed and not given a new meaning. After an edit, run `body_types`.
 
-**Никто из пяти не трогает**: `src/main.cpp`, `src/game/Crowd.*`,
+**None of the five touches**: `src/main.cpp`, `src/game/Crowd.*`,
 `src/game/Character.*`, `src/anim/Locomotion.*`, `src/game/CarPlay.*`,
 `src/anim/VehicleEntry.*`, `src/render/*`, `shaders/*`, `docs/README.md`,
-`CMakeLists.txt`. Там прямо сейчас чужая незакоммиченная работа. Что нужно в этих
-файлах, записывается в раздел `## Стыковка` своего документа: файл, место,
-точные строки. Вставляет ведущая сессия.
+`CMakeLists.txt`. There is someone else's uncommitted work in them right now. Whatever is
+needed in these files is written in the `## Wiring` section of your own document: file,
+place, exact lines. The lead session inserts them.
 
-## 5. Правила
+## 5. Rules
 
-1. **Ничего не коммитить, ветку не менять, `git stash` / `checkout` / `reset` не
-   звать.** В дереве чужие незакоммиченные правки.
-2. Своя папка сборки: `node tools\phys\ctest.js <тест> --wx --dir build_body_<имя>`.
-   `build\`, `build_phys\` и `build_body\` чужие. Процессы гасить только свои, по id.
-3. `CMakeLists.txt` собирает всё из `src/` подряд. Файл в `src/body/`, который не
-   компилируется, ломает игру всем. Поэтому писать связными кусками и сразу
-   собирать с `/W4 /WX`.
-4. Число раньше картинки, картинка раньше слова «готово». Тест меряет, снимки
-   просматриваются глазами (BMP → PNG, лист из 6–12 кадров на движение).
-5. Не меньше пяти кругов. На каждом: снять лист, выписать худшее, исправить,
-   записать в свой документ одной строкой «было → стало» с числом.
-6. Проверять на трёх телах: 1.55 м / 46 кг, 1.79 м / 73.7 кг, 1.96 м / 108 кг, при
-   30, 60 и 144 кадрах в секунду, и на 1 км от начала координат.
-7. Если чужой файл не собирается, подождать минуту и повторить. Чужое не чинить.
+1. **Commit nothing, do not change the branch, do not call `git stash` / `checkout` /
+   `reset`.** The tree holds other people's uncommitted edits.
+2. Your own build folder: `node tools\phys\ctest.js <test> --wx --dir build_body_<name>`.
+   `build\`, `build_phys\` and `build_body\` belong to others. Kill only your own
+   processes, by id.
+3. `CMakeLists.txt` builds everything from `src/` wholesale. A file in `src/body/` that
+   does not compile breaks the game for everyone. So write in coherent pieces and build
+   right away with `/W4 /WX`.
+4. A number before a picture, a picture before the word "done". The test measures, the
+   shots are looked over by eye (BMP → PNG, a sheet of 6–12 frames per movement).
+5. At least five rounds. In each: shoot a sheet, write down the worst, fix it, record it
+   in your own document as one line "was → now" with a number.
+6. Check on three bodies: 1.55 m / 46 kg, 1.79 m / 73.7 kg, 1.96 m / 108 kg, at
+   30, 60 and 144 frames per second, and 1 km from the origin.
+7. If someone else's file does not build, wait a minute and retry. Do not fix what is
+   not yours.
 
-**Ловушки, уже найденные**
+**Traps already found**
 
-* В риге левая сторона это **−X** (`HumanRig::upperarm[0]`), а в
-  `tests/phys_human.h` левая это +X. Не перенести знак пределов вслепую.
-* Кость `chest` сидит высоко в рёбрах. Середина части это `partCentre`, а не
-  середина между двумя костями.
-* Далеко от начала координат `float` грубеет, и суставы дрожат. Проверка на
-  1 км обязательна.
-* Скольжение стоп не видно в `pose.worldPos`. Надо гнать вершину сетки через
-  матрицы скиннинга, как `tests/body_size.cpp`.
-* `ctest.js` кладёт `tests\vault.cpp` и `src\anim\Vault.cpp` в один и тот же
-  `vault.obj`, и сборка падает с «Permission denied». Имя теста не должно
-  совпадать с именем модуля.
-* Нельзя запускать exe из пути, где есть `-person`: ключ `-person` ловится в пути.
+* In the rig the left side is **−X** (`HumanRig::upperarm[0]`), while in
+  `tests/phys_human.h` left is +X. Do not carry the sign of the limits over blindly.
+* The `chest` bone sits high in the ribs. The middle of a part is `partCentre`, not the
+  midpoint between two bones.
+* Far from the origin `float` gets coarse and the joints tremble. The check at 1 km is
+  mandatory.
+* Foot sliding is not visible in `pose.worldPos`. You have to run a mesh vertex through
+  the skinning matrices, like `tests/body_size.cpp`.
+* `ctest.js` puts `tests\vault.cpp` and `src\anim\Vault.cpp` into the same `vault.obj`,
+  and the build fails with "Permission denied". A test name must not match a module name.
+* Do not launch an exe from a path that contains `-person`: the `-person` switch is picked
+  up in the path.
 
-## 6. Что считается готовым
+## 6. What counts as done
 
-| № | Готово, когда |
+| No. | Done when |
 | --- | --- |
-| 1 | поза → физика → поза: ни одна кость не прыгает больше 1 см за кадр сверх своей скорости; длины костей ±1 мм; сустав за пределом не больше 5°; 16 тел ≤ 3 мс на кадр на одном ядре |
-| 2 | толчок 180 Н·с в грудь: руки касаются земли раньше груди и головы не меньше чем в 9 из 10 падений вперёд; голова не бьётся быстрее 3 м/с; назад и вбок подбородок и плечо делают своё дело; вглубь земли не больше 2 см |
-| 3 | 1.5 м: присел и пошёл; 3.5 м с ходу: перекат, на ногах за 1.2–1.8 с, касание 8–8.5 м/с; 3.5 м стоя: падение; 8 м: не встал сам |
-| 4 | восемь ступеней: тело доезжает до низа, не застревает и не дрожит; на склоне 35° едет, на 10° останавливается |
-| 5 | 60 Н·с качает 75 кг без падения, 180 Н·с роняет (пороги сходятся с гонкой `Knockdown` до 15%); стена или перила в 0.6 м поднимают порог, рука лежит на поверхности ±2 см |
-| 6 | бордюр 15 см на шаге: шаг и устоял; на бегу: руки вперёд и падение; стопа не проходит сквозь кромку |
-| 7 | встал за 2.5–4 с не дальше 0.5 м от таза, с любого бока; раненая нога не несёт вес; переход в походку без рывка |
-| 8 | реакция начинается не позже 50 мс и в той части, куда попали; человек продолжает идти, если удар слабый; рука находит рану ±5 см; мёртвое тело успокаивается за 3 с и засыпает |
-| 9 | хэтчбек 40 км/ч: ноги принимают бампер, голова на капоте или лобовом через 0.08–0.16 с, отлёт 7–15 м; 50 км/ч: 11–20 м; на 10 км/ч толчок без падения |
-| 10 | перекат: таз не ниже 0.15 м, на ногах за 0.9–1.3 с со скоростью ≥ 60% от входной; стена до 1.35 роста берётся с виса, выше нет; из машины на 40 км/ч тело катится и гасит скорость, на 10 км/ч выходит шагом |
+| 1 | pose → physics → pose: no bone jumps more than 1 cm per frame beyond its own velocity; bone lengths ±1 mm; a joint past its limit by no more than 5°; 16 bodies ≤ 3 ms per frame on one core |
+| 2 | a 180 N s push in the chest: the hands touch the ground before the chest and the head in at least 9 of 10 forward falls; the head does not hit faster than 3 m/s; backwards and sideways the chin and the shoulder do their job; no more than 2 cm into the ground |
+| 3 | 1.5 m: crouched and walked on; 3.5 m on the move: roll, on their feet in 1.2–1.8 s, touchdown 8–8.5 m/s; 3.5 m from standing: a fall; 8 m: did not get up unaided |
+| 4 | eight steps: the body makes it to the bottom, does not get stuck and does not tremble; on a 35° slope it slides, on 10° it stops |
+| 5 | 60 N s rocks a 75 kg person without a fall, 180 N s drops them (thresholds agree with the `Knockdown` race to within 15%); a wall or railing at 0.6 m raises the threshold, the hand rests on the surface ±2 cm |
+| 6 | a 15 cm kerb at a walk: a step and stayed up; at a run: arms forward and a fall; the foot does not pass through the edge |
+| 7 | up in 2.5–4 s no farther than 0.5 m from the pelvis, from either side; an injured leg carries no weight; the transition into the gait has no jerk |
+| 8 | the reaction starts no later than 50 ms and in the part that was hit; the person keeps walking if the hit is weak; the hand finds the wound ±5 cm; a dead body settles within 3 s and falls asleep |
+| 9 | hatchback at 40 km/h: the legs take the bumper, head on the bonnet or windscreen after 0.08–0.16 s, flung 7–15 m; 50 km/h: 11–20 m; at 10 km/h a push without a fall |
+| 10 | roll: the pelvis no lower than 0.15 m, on their feet in 0.9–1.3 s with a speed ≥ 60% of the entry speed; a wall up to 1.35 of height is taken from a hang, anything taller is not; from a car at 40 km/h the body rolls and sheds the speed, at 10 km/h it steps out walking |
 
-## 7. Порядок
+## 7. Order
 
-1. Все пять стартуют сразу. A первым делом (в первые полчаса) выкладывает
-   `ActiveBody` и `tests/body_stage.h`, пусть грубые. B–E в это время пишут
-   решения и позы на `senseFromPose`.
-2. Дальше каждый гоняет своё умение на настоящем теле и делает круги.
-3. Когда все пять закончили, ведущая сессия:
-   * вставляет разделы «Стыковка» в `main.cpp` и `Crowd.cpp`;
-   * собирает игру, прогоняет все старые тесты движений (`fall_and_rise`,
+1. All five start at once. First of all (in the first half hour) A puts out `ActiveBody`
+   and `tests/body_stage.h`, rough as they may be. Meanwhile B–E write decisions and poses
+   on `senseFromPose`.
+2. After that each runs their skill on a real body and does the rounds.
+3. When all five have finished, the lead session:
+   * inserts the "Wiring" sections into `main.cpp` and `Crowd.cpp`;
+   * builds the game, runs all the old movement tests (`fall_and_rise`,
      `melee_fight`, `jump_logic`, `vault`, `crowd_collision`, `street_bodies`,
-     `body_size`), сравнивает с тем, что было;
-   * снимает десять движений в самой игре.
+     `body_size`), compares with what was there before;
+   * shoots the ten movements in the game itself.
 
-Капот и лобовое в пункте 9 пока сделаны из коробок. Настоящая мнущаяся обшивка
-придёт из машинной сессии (дерево `.claude/worktrees/car`), стык описан в
+The bonnet and windscreen in item 9 are made of boxes for now. Real crumpling panels will
+come from the car session (the `.claude/worktrees/car` tree), the joint is described in
 `docs/body/hits.md`.
 
-## 8. Вторая волна: 15–20 сессий на улучшение
+## 8. Second wave: 15–20 sessions for improvement
 
-Пользователь попросил 23 декабря 2026: после первых пяти запустить ещё 15–20
-сессий, которые улучшают то же самое и так же всё проверяют. Запускает ведущая
-сессия. Сессии A–E её не начинают.
+On 23 December 2026 the user asked: after the first five, launch another 15–20 sessions
+that improve the same things and check everything the same way. The lead session launches
+them. Sessions A–E do not start it.
 
-**Когда.** Первые пять закончили, их «Стыковка» вставлена, игра собирается,
-старые тесты движений не хуже, чем были. Раньше нельзя: улучшать надо то, что
-видно в игре, а не только на стенде.
+**When.** The first five have finished, their "Wiring" is inserted, the game builds, the
+old movement tests are no worse than they were. Not earlier: what has to be improved is
+what shows in the game, not only on the bench.
 
-**Как выбираются темы.** Ведущая сессия снимает десять движений в игре и читает
-пять итоговых отчётов: что красное, что не проверено, что хуже всего выглядит.
-Слабое получает сессию первым. Ниже заготовка, а не готовый список.
+**How topics are chosen.** The lead session shoots the ten movements in the game and reads
+the five final reports: what is red, what is unchecked, what looks worst. The weak gets a
+session first. Below is a draft, not a finished list.
 
-| Группа | Возможные темы |
+| Group | Possible topics |
 | --- | --- |
-| Падение | вперёд на бегу; назад и вбок; высота и приземление; лестницы и склоны; вода и мягкая земля |
-| Равновесие | шаги и руки; хват за стены, перила, машины; спотыкание и лёд; толпа, где люди валят и ловят друг друга |
-| Подъём | с живота и со спины; раненый и уставший |
-| Удары | кулак; пули по зонам и ходьба раненого; обмякание и лежащие тела |
-| Машина | капот и лобовое на настоящей мнущейся обшивке; выпрыгивание и выпадение из машины |
-| Акробатика | перекаты; вис и стены; капот и препятствия на бегу |
-| Общее | оружие и вещи в руках при падении; скорость и дальние люди; звук и следы падений; сохранение и сеть |
+| Falling | forwards at a run; backwards and sideways; height and landing; stairs and slopes; water and soft ground |
+| Balance | steps and arms; grabbing walls, railings, cars; stumbling and ice; a crowd where people knock down and catch each other |
+| Getting up | from the front and from the back; injured and tired |
+| Hits | fist; bullets by zone and the injured walk; going limp and lying bodies |
+| Car | bonnet and windscreen on real crumpling panels; jumping and falling out of a car |
+| Acrobatics | rolls; hang and walls; bonnet and obstacles at a run |
+| General | weapons and items in hand during a fall; speed and distant people; sound and traces of falls; saving and network |
 
-**Правила** те же, что в разделе 5, и ещё три:
+**The rules** are the same as in section 5, plus three more:
 
-1. Один файл, один хозяин. Если две темы упираются в один модуль, они идут по
-   очереди, а не вместе. Поэтому волна может идти партиями.
-2. Каждая сессия начинает с замера «было» на текущей сборке и кончает тем же
-   замером «стало», на тех же зёрнах и тех же трёх телах.
-3. После каждой партии ведущая сессия прогоняет все тесты движений вместе:
-   улучшение одного движения не должно портить другое.
+1. One file, one owner. If two topics run into one module, they go in turn, not together.
+   So the wave may go in batches.
+2. Each session starts by measuring "before" on the current build and ends with the same
+   measurement "after", on the same seeds and the same three bodies.
+3. After each batch the lead session runs all the movement tests together: improving one
+   movement must not spoil another.
 
 ## 9. State on main, 2026-12-24: committed unfinished
 

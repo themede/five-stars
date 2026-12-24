@@ -1,196 +1,196 @@
-# tex-view: просмотр, сравнение, ручки, проверки
+# tex-view: viewing, comparison, knobs, checks
 
-Команды описаны в `forge/AGENT.md`, раздел «Textures».
+The commands are described in `forge/AGENT.md`, section "Textures".
 
-## Круг 1: увидеть и сравнить
+## Round 1: see and compare
 
-Было: одна картинка `sheet.png` на все случаи, один материал за раз, сравнить
-с прошлой версией нечем.
+Before: one picture `sheet.png` for all cases, one material at a time, nothing to compare
+with the previous version.
 
-Стало:
+After:
 
-- несколько имён сразу (`brick,oak`) и семейства (`walls`, `ground`, `organic`);
-- у каждого материала своя папка: лист из девяти картинок, кусок в натуральный
-  размер (1024 точки), повтор 4×4 (1536 точек);
-- было / стало / разница с прошлой выпечкой, с закреплённой (`--pin`) или с той,
-  что в игре (`--base game`; из рабочего дерева карты читаются из основной папки);
-- выпечка двух разных семян не путается, повторный запуск без изменений не
-  стирает прошлую версию.
+- several names at once (`brick,oak`) and families (`walls`, `ground`, `organic`);
+- each material has its own folder: a sheet of nine pictures, a piece at actual
+  size (1024 points), a 4×4 repeat (1536 points);
+- before / after / difference against the previous bake, against a pinned one (`--pin`) or against the one
+  in the game (`--base game`; from a worktree the maps are read from the main folder);
+- bakes of two different seeds are not mixed up, a repeated run without changes does not
+  erase the previous version.
 
-Проверено: дуб совпал с картами игры точка в точку (0 из 255). Кирпич в 1024
-против 2048: 13 % точек тайла сдвинулись больше чем на 8, в повторе 4×4 ноль.
-Запуск двух материалов с картинками 7,7 с при занятом процессоре.
+Checked: oak matched the game's maps point for point (0 of 255). Brick at 1024
+against 2048: 13 % of the tile's points shifted by more than 8, in the 4×4 repeat none.
+A run of two materials with pictures takes 7.7 s with a busy processor.
 
-Замечено: время выпечки одного кирпича на общей машине гуляет от 0,95 до 4,75 с,
-поэтому предел в 3 с надо мерить процессорным временем, а не часами.
+Noticed: the baking time of one brick on a shared machine wanders from 0.95 to 4.75 s,
+so the 3 s limit has to be measured in processor time, not by the clock.
 
-## Круг 2: честный свет
+## Round 2: honest light
 
-Было: картинка `lit` знает только цвет и наклон. Блеск, металл, мокрую
-поверхность и вид издалека по ней оценить нельзя.
+Before: the `lit` picture knows only colour and slope. Gloss, metal, a wet
+surface and the view from afar cannot be judged from it.
 
-Стало: `--light` рисует карты самим рендером игры. Стена, земля, шар и колонна,
-восемь кадров: день, стена вблизи, земля против солнца, ночь под лампой, стена с
-15 м, мокрый день, земля под ногами, мокрая ночь. Есть было / стало / разница для
-первых четырёх. Без имён выходит общий лист по всем материалам, `light.png` и
-`far.png`. Ткань, кожа и волосы показаны на сцене в четыре раза меньше.
+After: `--light` draws the maps with the game's renderer itself. A wall, ground, a sphere and a column,
+eight shots: day, the wall close up, the ground against the sun, night under a lamp, the wall from
+15 m, a wet day, the ground underfoot, a wet night. There is before / after / difference for
+the first four. Without names it produces a common sheet of all materials, `light.png` and
+`far.png`. Fabric, leather and hair are shown on a scene four times smaller.
 
-Экспозиция закреплена: при автоматической асфальт и штукатурка выходят одинаково
-серыми. На стене три карточки, 4, 18 и 80 % отражения.
+Exposure is pinned: with automatic exposure asphalt and plaster come out equally
+grey. On the wall there are three cards, 4, 18 and 80 % reflectance.
 
-Время: восемь кадров одного материала 0,2–2 с, все двадцать с выпечкой 14 с.
+Time: eight shots of one material 0.2–2 s, all twenty with baking 14 s.
 
-Что видно сразу и чего не было видно раньше:
+What is visible at once and was not visible before:
 
-- асфальт: трещины блестят против солнца ярче самого полотна, шероховатость в
-  них ниже, чем вокруг;
-- с 15 м повтор бросается в глаза у известняка, асфальта, земли, брусчатки,
-  газона и листвы, слабее у штукатурки и кирпича;
-- железо выглядит крашеной стеной с рыжим крапом, металла в картах нет;
-- кожа, джинса и волосы с метра почти одноцветны, их рельеф живёт только вблизи.
+- asphalt: the cracks shine against the sun brighter than the roadway itself, the roughness in
+  them is lower than around;
+- from 15 m the repeat leaps out in limestone, asphalt, earth, setts,
+  lawn and foliage, more weakly in plaster and brick;
+- iron looks like a painted wall with rusty speckles, there is no metal in the maps;
+- leather, denim and hair are almost single-coloured from a metre away, their relief lives only close up.
 
-Найдено по дороге:
+Found along the way:
 
-- шейдер игры умножает развёртку на длину упакованной касательной, а она равна
-  единице с точностью до полпроцента. На высоте 4 м ряды кирпича на круглой
-  колонне изгибались на 2 см. На сцене это исправлено, в игре остаётся;
-- лужи на мокрой земле в игре ровные квадраты 0,6 м (`puddleMask` в
+- the game's shader multiplies the unwrap by the length of the packed tangent, and that equals
+  one to within half a percent. At a height of 4 m the brick courses on a round
+  column bent by 2 cm. In the scene this is fixed, in the game it remains;
+- puddles on wet ground in the game are regular 0.6 m squares (`puddleMask` in
   `shaders/common.hlsli`).
 
-## Круг 3: проверки числами
+## Round 3: checks by numbers
 
-Было: «повтор виден», «слишком тёмное» решал глаз, каждый раз заново.
+Before: "the repeat is visible", "too dark" was decided by eye, anew every time.
 
-Стало: `forge/core/tilecheck.*`, десять строк на материал: шов, повтор, цвет,
-шероховатость, забитые карты, рельеф, детальность, вид издалека, сдвиг цвета
-против игры, время. Каждая говорит ok, warn или FAIL и показывает число. Выводит
-их любой запуск по имени, а `--check` даёт только таблицу (код выхода 2, если
-что-то провалено). `--check --maps game` судит карты, лежащие в игре сейчас.
-В последнем ряду `sheet.png` видно, откуда число: рамки вокруг пятен без
-двойника, одни размытые пятна и высота, восстановленная из карты нормалей.
+After: `forge/core/tilecheck.*`, ten rows per material: seam, repeat, colour,
+roughness, clipped maps, relief, detail, view from afar, colour shift
+against the game, time. Each says ok, warn or FAIL and shows a number. They are printed
+by any run by name, and `--check` gives only the table (exit code 2 if
+something failed). `--check --maps game` judges the maps lying in the game now.
+The last row of `sheet.png` shows where the number comes from: frames around spots without a
+twin, the blurred spots alone and the height reconstructed from the normal map.
 
-Проверка на том, что известно глазу (карты игры до работы сессий):
+Verification on what is known to the eye (the game's maps before the sessions' work):
 
-| Повтор | Число | Глазом в 4×4 |
+| Repeat | Number | By eye in 4×4 |
 | --- | --- | --- |
-| брусчатка 3,61, тротуар 3,35, известняк 2,91, земля 2,76, железо 2,63, листва 2,50, асфальт 1,99 | FAIL | бросается в глаза |
-| кирпич 1,77, штукатурка 1,75, газон 1,69, волосы 1,69, кожа вещей 1,19 | warn | видно, если смотреть |
-| дуб 1,08, кора 1,07, шерсть 0,81, кожа 0,72, джинса 0,55 | ok | ровно |
+| setts 3.61, pavement 3.35, limestone 2.91, earth 2.76, iron 2.63, foliage 2.50, asphalt 1.99 | FAIL | leaps out |
+| brick 1.77, plaster 1.75, lawn 1.69, hair 1.69, leather of goods 1.19 | warn | visible if you look |
+| oak 1.08, bark 1.07, wool 0.81, skin 0.72, denim 0.55 | ok | even |
 
-После работы соседей: асфальт 1,99 → 0,26, земля 2,76 → 0,65, газон 1,69 → 0,50,
-штукатурка 1,75 → 0,91, брусчатка 3,61 → 1,25, кожа вещей 1,19 → 0,62.
+After the neighbours' work: asphalt 1.99 → 0.26, earth 2.76 → 0.65, lawn 1.69 → 0.50,
+plaster 1.75 → 0.91, setts 3.61 → 1.25, leather of goods 1.19 → 0.62.
 
-Тесты: `forge_test_tilecheck`, 63 строк, на каждую проверку испорченная и
-хорошая текстура, 7 с.
+Tests: `forge_test_tilecheck`, 63 lines, for each check a spoiled and a
+good texture, 7 s.
 
-Что пришлось поправить по дороге:
+What had to be fixed along the way:
 
-- ступенька высоты на краю тайла в карте нормалей выглядит полоской в две точки,
-  а не скачком. Первая версия её пропускала, теперь есть отдельный тест;
-- бетон получил FAIL за шов в шероховатости, а там честный стык листов опалубки,
-  такой же есть в середине. Теперь довольно одного двойника внутри;
-- витрина получила FAIL за стык двух рам. Окно, витрина, дверь и люк это одна
-  картинка на одном предмете, шов и повтор у них не судятся;
-- время меряется процессором: на занятой машине часы врут в пять раз.
+- a height step at the tile edge looks in the normal map like a stripe two points wide,
+  not like a jump. The first version let it through, now there is a separate test;
+- concrete got a FAIL for a seam in roughness, but there it is an honest joint of formwork sheets,
+  and there is the same one in the middle. Now one twin inside is enough;
+- the shop front got a FAIL for the joint of two frames. A window, a shop front, a door and a hatch are one
+  picture on one object, their seam and repeat are not judged;
+- time is measured by the processor: on a busy machine the clock lies by a factor of five.
 
-34 материала проверяются за 27 с на свободной машине.
+34 materials are checked in 27 s on a free machine.
 
-## Круг 4: ручки, варианты, живое окно
+## Round 4: knobs, variants, live window
 
-Было: чтобы сравнить шов 4 и 12 мм, надо было править число в коде, собирать и
-запоминать картинку.
+Before: to compare a 4 mm and a 12 mm joint, you had to edit a number in the code, build and
+remember the picture.
 
-Стало:
+After:
 
-- **ручки**. Материал просит число через `param()`, и его можно задать снаружи:
-  `--set joint=.01`. Как объявить, показывает материал-образец `sample`
-  (`forge/cli/tex_sample.h`), в игру он не идёт. Опечатка в имени ручки это
-  ошибка, в ответ приходит список верных имён. Имя материала перед ручкой
-  (`oak.tones`, так сделал `tex-organic`) в команде можно не писать;
-- **варианты**. `--vary joint=.004..0.012 x5` кладёт пять шагов на один лист, две
-  ручки дают столбцы и строки, `--seeds 6` даёт шесть зёрен. Под листом числа
-  проверок по каждому варианту. С `--at` видна вырезка точка в точку;
-- **окно** `--watch`. Материал стоит в свете игры и перестраивается, как только
-  файл сохранён. Собираются одни материалы, без остального инструмента. Мышью
-  можно осмотреться, `L` включает ночь с фонарём, `W` мочит, `Space` показывает
-  «было». Если код не собирается, остаётся последняя удачная картинка, ошибка
-  написана поверх;
-- стены показаны так, как их вешает игра: низ карты у земли, u идёт влево.
-  Раньше потёки на моих листах текли вверх;
-- металл: карта хранится, рисуется и проверяется, новая строка `metal`.
+- **knobs**. A material asks for a number through `param()`, and it can be set from outside:
+  `--set joint=.01`. How to declare one is shown by the sample material `sample`
+  (`forge/cli/tex_sample.h`), it does not go into the game. A typo in a knob name is an
+  error, the list of correct names comes back in reply. The material name before a knob
+  (`oak.tones`, that is how `tex-organic` did it) may be left out of the command;
+- **variants**. `--vary joint=.004..0.012 x5` puts five steps on one sheet, two
+  knobs give columns and rows, `--seeds 6` gives six seeds. Under the sheet are the check
+  numbers for each variant. With `--at` a point-for-point crop is visible;
+- **window** `--watch`. The material stands in the game's lighting and is rebuilt as soon as
+  the file is saved. Only the materials are built, without the rest of the tool. With the mouse
+  you can look around, `L` turns on night with a street lamp, `W` wets it, `Space` shows
+  "before". If the code does not build, the last good picture stays, the error
+  is written over it;
+- walls are shown the way the game hangs them: the bottom of the map at the ground, u goes left.
+  Before, the drips on my sheets flowed upwards;
+- metal: the map is stored, drawn and checked, a new row `metal`.
 
-| От сохранения до картинки в окне | |
+| From saving to the picture in the window | |
 | --- | --- |
-| процессор занят соседями на 100 %, семь правок `sample` | от 7,6 до 17,1 с, средняя по счёту 11,1 с |
-| машина посвободнее, `oak` | 5,5 и 6,8 с, из них сборка около 4 с |
-| та же правка через `build.bat cli` | 12 с сборка и ещё запуск |
+| processor 100 % busy with neighbours, seven edits of `sample` | from 7.6 to 17.1 s, average by count 11.1 s |
+| a freer machine, `oak` | 5.5 and 6.8 s, of which the build is about 4 s |
+| the same edit through `build.bat cli` | 12 s build and then a run |
 
-Проверено на деле: правка цвета, ошибка в коде, возврат, «было», ночь, лист
-света из окна, осмотр мышью, колесо, выход. Клавиши и мышь посылала окну
-программа, руками никто не пробовал. Снимок окна: `docs/forge/proof/tex_view.png`
-(дуб с ручкой `tones=3`, проверка ругается на повтор, и он виден).
+Checked in practice: a colour edit, an error in the code, the revert, "before", night, the light
+sheet from the window, looking around with the mouse, the wheel, exit. Keys and mouse were sent to the window by
+a program, nobody tried it by hand. A screenshot of the window: `docs/forge/proof/tex_view.png`
+(oak with the knob `tones=3`, the check complains about the repeat, and it is visible).
 
-## Круг 5: числа против глаза
+## Round 5: numbers against the eye
 
-Сначала 40 материалов отмечены глазом по листам 4×4: ровно (0), видно, если
-смотреть (0,5–1), бросается в глаза (1,5–2). Отмечала одна пара глаз,
-моя, и часть старых чисел я к тому времени уже видел. Потом сверка со строкой
-`repeat`.
+First 40 materials were marked by eye from 4×4 sheets: even (0), visible if you
+look (0.5–1), leaps out (1.5–2). One pair of eyes did the marking,
+mine, and by then I had already seen some of the old numbers. Then a comparison with the
+`repeat` row.
 
-| | было | стало |
+| | before | after |
 | --- | --- | --- |
-| согласие порядка с глазом (1 = полное) | 0,69 | 0,77 |
-| число спорит с глазом | 6 из 40 | 2 из 40: брусчатка 1,09, фанера 0,87 |
-| тротуар (глазом ровный) | 1,75, почти FAIL (после первой правки 1,31) | 0,76 |
-| кора (петли бросаются в глаза) | 1,55 | 2,15 FAIL |
-| плющ (рыжий лист и тёмная дыра) | 1,40 | 2,10 FAIL; после правки `tex-core` 1,82 |
+| agreement of ordering with the eye (1 = full) | 0.69 | 0.77 |
+| the number disputes the eye | 6 of 40 | 2 of 40: setts 1.09, plywood 0.87 |
+| pavement (even by eye) | 1.75, almost FAIL (after the first fix 1.31) | 0.76 |
+| bark (loops leap out) | 1.55 | 2.15 FAIL |
+| ivy (a rusty leaf and a dark hole) | 1.40 | 2.10 FAIL; after the `tex-core` fix 1.82 |
 
-Почему число ошибалось и что сделано:
+Why the number was wrong and what was done:
 
-- кусок для поиска одиноких пятен был 1/20 тайла: проверка ловила точки ржавчины,
-  которых никто не видит, и пропускала петлю в коре. Теперь 1/10;
-- тайл в три плиты не ложился на сетку, и ровный тротуар казался неровным (нашёл
-  `tex-ground`). Теперь две сетки, в счёт идёт та, что спокойнее. То, что тайл
-  повторяет внутри себя, больше не считается пятнами;
-- `asphalt_patched` кладётся полосой вдоль улицы: сама траншея не в счёт, трещины
-  рядом с ней в счёт (2,75 → 1,2);
-- `metal` больше не ругается на пару грязных заклёпок.
+- the piece used to search for lonely spots was 1/20 of the tile: the check caught dots of rust
+  that nobody sees, and let through a loop in the bark. Now 1/10;
+- a three-slab tile did not fall on the grid, and an even pavement seemed uneven (found by
+  `tex-ground`). Now there are two grids, the calmer one counts. What a tile
+  repeats within itself no longer counts as blotches;
+- `asphalt_patched` is laid as a strip along the street: the trench itself does not count, the cracks
+  next to it do (2.75 → 1.2);
+- `metal` no longer complains about a couple of dirty rivets.
 
-Проверка на том, что в подгонке не участвовало, 17 карт игры до работы сессий:
-брусчатка 3,7, тротуар 3,2, известняк 3,0, асфальт, железо, листва, земля
-2,5–2,6 (всё это бросается в глаза), дуб, кора, шерсть, кожа, джинса 0,55–1,05
-(ровно). Между ними кирпич 1,95, газон 1,8, штукатурка 1,6, кожа вещей 1,3,
-волосы 1,2: видно, если смотреть. Порядок тот же, что в таблице круга 3, только
-кирпич теперь чуть за чертой FAIL.
+Verification on what took no part in the fitting, 17 of the game's maps before the sessions' work:
+setts 3.7, pavement 3.2, limestone 3.0, asphalt, iron, foliage, earth
+2.5–2.6 (all of this leaps out), oak, bark, wool, skin, denim 0.55–1.05
+(even). Between them brick 1.95, lawn 1.8, plaster 1.6, leather of goods 1.3,
+hair 1.2: visible if you look. The order is the same as in the round 3 table, only
+brick is now slightly past the FAIL line.
 
-Чего число не ловит: трещины у заплаты глаз видит сразу, а проверка даёт им
-только warn. Бывает и строже глаза: `glazedtile` на зерне 3 получил 1,89 FAIL за одну
-голубоватую плитку, которую на листе едва видно.
+What the number does not catch: the eye sees the cracks at the patch at once, but the check gives them
+only warn. It is also sometimes stricter than the eye: `glazedtile` on seed 3 got 1.89 FAIL for one
+bluish tile that is barely visible on the sheet.
 
-Строка `mips` («заблестит издалека») сверена с `far.png`: у глазури, рольставен
-и плюща пол вдали и правда блестит голубым, у известняка и бетона нет.
+The `mips` row ("will shine from afar") was checked against `far.png`: for the glaze, roller shutters
+and ivy the floor in the distance really does shine blue, for limestone and concrete it does not.
 
-Итог: `forge textures --check --seeds 3`, 24 декабря, 44 материала по три зерна,
-все ветки соседей слиты. Из 132 вариантов 6 провалено, 48 просят посмотреть,
-78 чистых. До правок соседей та же проверка (прежняя настройка, одно зерно)
-давала 11 провалов на 34 материала.
+Total: `forge textures --check --seeds 3`, 24 December, 44 materials with three seeds each,
+all the neighbours' branches merged. Of 132 variants 6 failed, 48 ask to be looked at,
+78 are clean. Before the neighbours' fixes the same check (the previous setting, one seed)
+gave 11 failures on 34 materials.
 
-## Просьбы
+## Requests
 
-Числа повтора по зёрнам 1 / 2 / 3, FAIL от 1,85. Где именно, показывают рамки в
-последнем ряду `sheet.png`.
+Repeat numbers by seeds 1 / 2 / 3, FAIL from 1.85. Where exactly is shown by the frames in
+the last row of `sheet.png`.
 
-- **tex-organic**: `bark` 2,11 / 1,95 / 2,28, FAIL на всех трёх: большие петли
-  трещин узнаются в каждом тайле. На границе `ivy` 1,82 и `foliage` 1,68 (тёмные
-  гроздья).
-- **tex-walls**: зерно 3 проваливают `brickpaint` 2,11 и `glazedtile` 1,89, зёрна
-  1 и 2 проходят. `rollgate`: кромки круче 65°. `corrugated`: четверть карты ни
-  металл, ни не металл. `storefront`: рама отмечена металлом, но темнее любого
-  металла.
-- **tex-ground**: `asphalt_patched` 1,21 / 1,27 / 2,08, на зерне 3 трещины
-  заметнее. Просьбы про сетку для трёх плит и про полосу выполнены.
-- **Все владельцы**: ручки пока есть только у `tex-organic`. Две-три на материал
-  (ширина шва, разброс тона, износ) хватит, чтобы крутить их через `--vary`.
-- **Рендер игры, владельца здесь нет**: `glazedtile`, `rollgate`, `foliage` и
-  `ivy` вдали блестят сильнее, чем должны. Уменьшенные копии карт теряют рельеф,
-  а шероховатость за него не поднимается (об этом же пишет `tex-core`).
+- **tex-organic**: `bark` 2.11 / 1.95 / 2.28, FAIL on all three: the large loops
+  of cracks are recognisable in every tile. On the borderline, `ivy` 1.82 and `foliage` 1.68 (dark
+  clusters).
+- **tex-walls**: seed 3 is failed by `brickpaint` 2.11 and `glazedtile` 1.89, seeds
+  1 and 2 pass. `rollgate`: edges steeper than 65°. `corrugated`: a quarter of the map is neither
+  metal nor non-metal. `storefront`: the frame is marked as metal, but is darker than any
+  metal.
+- **tex-ground**: `asphalt_patched` 1.21 / 1.27 / 2.08, on seed 3 the cracks are
+  more noticeable. The requests about a grid for three slabs and about the strip are done.
+- **All owners**: so far only `tex-organic` has knobs. Two or three per material
+  (joint width, tone spread, wear) are enough to turn them with `--vary`.
+- **The game's renderer, whose owner is not here**: `glazedtile`, `rollgate`, `foliage` and
+  `ivy` shine more in the distance than they should. The downscaled copies of the maps lose relief,
+  and roughness is not raised to make up for it (`tex-core` writes about the same).

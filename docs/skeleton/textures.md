@@ -1,87 +1,87 @@
-# Одна сетка и одна развёртка на всех
+# One mesh and one unwrap for everyone
 
-Сессия 3 `skel-mesh`. Файлы: `src/anim/BodyFit.*`, `tests/body_fit*`. Общий план: [PLAN.md](PLAN.md),
-контракт костей: [rig.md](rig.md). Начато 23 декабря 2026, дописывается после каждого круга.
+Session 3 `skel-mesh`. Files: `src/anim/BodyFit.*`, `tests/body_fit*`. The overall plan: [PLAN.md](PLAN.md),
+the bone contract: [rig.md](rig.md). Started 23 December 2026, extended after each round.
 
 ---
 
-## 1. Как это устроено
+## 1. How it works
 
-Тело, одежда и причёска делаются **один раз**, вокруг эталона 1.79 м (`HumanRig::build(1.79)`).
-На любого другого человека их переносит `BodyFit`:
+Body, clothes and hairstyle are made **once**, around the 1.79 m reference (`HumanRig::build(1.79)`).
+`BodyFit` carries them over to any other person:
 
-* у каждой из 26 костей своя маленькая матрица «кость сетки → кость человека»: растяжение по трём осям
-  (толщина из `BodyPlan::flesh`, длина из самих суставов) и сдвиг, который сходит на нет к дальнему концу
-  кости. В начале кости концы двух зон встречаются точно, бедро сбоку от таза, плечо сбоку от ключицы;
-* голова не растягивается, а **перестраивается по возрасту** (`HeadShape`): глаза ребёнка ниже, нос и
-  челюсть короче, щёки полнее. Это гладкая функция места на эталонной голове, поэтому кожа, веки, зубы и
-  волосы едут вместе, а развёртка не меняется;
-* человек, который равен эталону, умноженному на одно число (`build(рост)`), получает ровно ту же палитру,
-  что и раньше, бит в бит.
+* each of the 26 bones has its own small matrix "mesh bone → person's bone": stretch along three axes
+  (thickness from `BodyPlan::flesh`, length from the joints themselves) and a shift that fades to nothing towards the far end
+  of the bone. At the start of the bone the ends of two zones meet exactly, the thigh at the side of the pelvis, the upper arm at the side of the clavicle;
+* the head is not stretched but **reshaped by age** (`HeadShape`): a child's eyes are lower, the nose and
+  jaw shorter, the cheeks fuller. It is a smooth function of the place on the reference head, so skin, eyelids, teeth and
+  hair move together, and the unwrap does not change;
+* a person who equals the reference multiplied by one number (`build(height)`) gets exactly the same palette
+  as before, bit for bit.
 
-Два пути дают одно тело:
+Two routes give one body:
 
-| Путь | Когда |
+| Route | When |
 | --- | --- |
-| `BodyFit::palette` | каждый день: матрицы для видеокарты, сетка на карте общая |
-| `refitMesh` | сетка пересчитана на процессоре один раз: проверки, запекание, физика, тела без мимики |
+| `BodyFit::palette` | every day: matrices for the graphics card, the mesh on the card is shared |
+| `refitMesh` | the mesh recomputed on the processor once: checks, baking, physics, bodies without facial animation |
 
-**Почему каждый день именно палитра.** Взгляд, моргание, челюсть, волосы и пальцы шейдер двигает в
-координатах эталонной сетки, числами, записанными в `common.hlsli`. Сетка, уже пересчитанная под ребёнка,
-эти числа ломает. Поэтому форма головы считается в шейдере **после** мимики и **до** костей.
+**Why the everyday route is the palette.** Gaze, blinking, jaw, hair and fingers are moved by the shader in
+the coordinates of the reference mesh, by numbers written in `common.hlsli`. A mesh already recomputed for a child
+breaks these numbers. So the head shape is computed in the shader **after** the facial animation and **before** the bones.
 
-## 2. Числа роста головы
+## 2. Head growth numbers
 
-Доля взрослого размера. «Нарисовано» значит, что опубликованной таблицы на это нет и число подобрано
-между опубликованными.
+A share of the adult size. "Drawn" means that there is no published table for it and the number was picked
+between published ones.
 
-| Что | 1 год | 5 лет | 10 лет | Откуда |
+| What | 1 year | 5 years | 10 years | From where |
 | --- | --- | --- | --- | --- |
-| свод черепа, ширина | .860 | .945 | .978 | Capote 2023 (84–88 и 93–96%); 10 лет нарисовано |
-| длина головы | .871 | .950 | .980 | Farkas 1992 (87.1%); дальше нарисовано |
-| скулы | .730 | .860 | .930 | Capote 2023 (72–74 и 83–86%); 10 лет нарисовано |
-| челюсть, ширина | .802 | .845 | .915 | Farkas (80.2%), Capote (74–85%; углы челюсти 85–88% в 7 лет) |
-| расстояние глаз | .852 | .900 | .960 | Farkas (внутреннее 84.1 и 93.3%, внешнее 85.9 и 88.1%) |
-| нос, высота | .600 | .780 | .890 | нарисовано; известно, что растёт до 16–20 лет |
-| нос, ширина | .795 | .890 | .945 | Farkas (79.5%); дальше нарисовано |
-| нос, вылет | .550 | .700 | .850 | нарисовано |
-| верхняя губа | .816 | .930 | .970 | Farkas (81.6 и 93%) |
-| рот до подбородка | .670 | .878 | .940 | Farkas (67 и около 87.8%, второе число из пересказа) |
-| рот и подбородок, ширина | .700 | .820 | .910 | нарисовано |
-| нижняя челюсть, вылет вперёд | .650 | .795 | .900 | Capote 2023 (60–70 и 74–85%); 10 лет нарисовано |
-| верхняя челюсть, вылет вперёд | .775 | .850 | .925 | Capote 2023 (75–80 и 85%); 10 лет нарисовано |
-| щёки (жир), мм | 6 | | 0 | нарисовано, идёт в ногу с челюстью |
-| лоб вперёд / надбровья назад, мм | 4 / 3 | | 0 | нарисовано, так же |
-| угол челюсти внутрь | 11% | | 0 | нарисовано: у ребёнка угол тупой и мягкий |
+| cranial vault, width | .860 | .945 | .978 | Capote 2023 (84–88 and 93–96%); 10 years drawn |
+| head length | .871 | .950 | .980 | Farkas 1992 (87.1%); drawn beyond that |
+| cheekbones | .730 | .860 | .930 | Capote 2023 (72–74 and 83–86%); 10 years drawn |
+| jaw, width | .802 | .845 | .915 | Farkas (80.2%), Capote (74–85%; jaw angles 85–88% at 7 years) |
+| eye spacing | .852 | .900 | .960 | Farkas (inner 84.1 and 93.3%, outer 85.9 and 88.1%) |
+| nose, height | .600 | .780 | .890 | drawn; it is known to grow until 16–20 years |
+| nose, width | .795 | .890 | .945 | Farkas (79.5%); drawn beyond that |
+| nose, projection | .550 | .700 | .850 | drawn |
+| upper lip | .816 | .930 | .970 | Farkas (81.6 and 93%) |
+| mouth to chin | .670 | .878 | .940 | Farkas (67 and about 87.8%, the second number from a secondhand account) |
+| mouth and chin, width | .700 | .820 | .910 | drawn |
+| lower jaw, forward projection | .650 | .795 | .900 | Capote 2023 (60–70 and 74–85%); 10 years drawn |
+| upper jaw, forward projection | .775 | .850 | .925 | Capote 2023 (75–80 and 85%); 10 years drawn |
+| cheeks (fat), mm | 6 | | 0 | drawn, goes in step with the jaw |
+| forehead forward / brow ridge back, mm | 4 / 3 | | 0 | drawn, likewise |
+| jaw angle inwards | 11% | | 0 | drawn: in a child the angle is obtuse and soft |
 
-Источники:
+Sources:
 
 * Capote, Preston, Kapadia, *Craniofacial Growth and Development*, Oral Maxillofac Surg Clin N Am 35 (2023)
-  501–513, doi:10.1016/j.coms.2023.04.007, таблица 1. Прочитано в самой статье.
-* Farkas, Posnick, Hreczko 1992, четыре статьи о росте головы, лица, носа и рта, губ и глазниц, Cleft
-  Palate Craniofac J 29(4): 303, 308, 315, 318. Прочитаны **только аннотации и пересказ в поиске**: сами
-  статьи закрыты.
+  501–513, doi:10.1016/j.coms.2023.04.007, table 1. Read in the paper itself.
+* Farkas, Posnick, Hreczko 1992, four papers on the growth of the head, face, nose and mouth, lips and orbits, Cleft
+  Palate Craniofac J 29(4): 303, 308, 315, 318. **Only the abstracts and a secondhand account from a search** were read: the
+  papers themselves are closed.
 
-## 3. Круги
+## 3. Rounds
 
-Строка на каждый круг: было → стало, с числом.
+A line for each round: was → now, with a number.
 
-| Круг | Что | Было | Стало |
+| Round | What | Was | Now |
 | --- | --- | --- | --- |
-| 1 | красных проверок на пяти сетках и 28 людях | 19 | (идёт) |
-| 1 | глазное яблоко ребёнка некруглое на | 0.13 | 0.045 |
-| 1 | нормаль пересчитанной сетки против матрицы, одна кость | 22.7° | 0.55° |
-| 1 | нормаль в шейдере сейчас / с тремя векторными произведениями | 12.34° | 0.00° |
-| 1 | складка под челюстью у двухлетнего (объём ушёл в минус) | −0.21 | нет |
+| 1 | red checks on five meshes and 28 people | 19 | (in progress) |
+| 1 | a child's eyeball out of round by | 0.13 | 0.045 |
+| 1 | normal of the recomputed mesh against the matrix, one bone | 22.7° | 0.55° |
+| 1 | normal in the shader now / with three cross products | 12.34° | 0.00° |
+| 1 | fold under the jaw of a two-year-old (volume went negative) | −0.21 | none |
 
 ---
 
-## Стыковка
+## Wiring
 
-Блоки ниже не переписываются руками: `tests/body_fit_shaders.js` берёт их **прямо из этого файла**,
-вставляет в копию `shaders/` и собирает. Если блок в документе сломан, снимки не соберутся.
+The blocks below are not rewritten by hand: `tests/body_fit_shaders.js` takes them **straight from this file**,
+inserts them into a copy of `shaders/` and builds. If a block in the document is broken, the shots will not build.
 
-### `shaders/common.hlsli`, сразу перед `void skin(`
+### `shaders/common.hlsli`, right before `void skin(`
 
 ```hlsl
 // ------------------------------------------------------- a head of any age ---
@@ -149,9 +149,9 @@ void applyHeadShape(inout float3 pos, inout float3 nrm, inout float3 tan, float4
 
 ```
 
-### `shaders/common.hlsli`, последняя строка `skin()`
+### `shaders/common.hlsli`, the last line of `skin()`
 
-Было `nrmOut = normalize(mul(float4(nrmIn, 0.0), m).xyz);`, стало:
+It was `nrmOut = normalize(mul(float4(nrmIn, 0.0), m).xyz);`, it became:
 
 ```hlsl
     // A normal goes by the inverse transpose, and three cross products are that
@@ -161,13 +161,13 @@ void applyHeadShape(inout float3 pos, inout float3 nrm, inout float3 tan, float4
 
 ### `shaders/skinned.hlsl`, `prepass.hlsl`, `shadow.hlsl`
 
-Одна строка прямо перед `skin(i.weight, i.bones, bindPos, bindNrm, p, n);`. В `skinned.hlsl`:
+One line right before `skin(i.weight, i.bones, bindPos, bindNrm, p, n);`. In `skinned.hlsl`:
 
 ```hlsl
     applyHeadShape(bindPos, bindNrm, bindTan, i.weight, i.bones);
 ```
 
-В `prepass.hlsl` и `shadow.hlsl` касательная не нужна:
+In `prepass.hlsl` and `shadow.hlsl` the tangent is not needed:
 
 ```hlsl
     applyHeadShape(bindPos, bindNrm, dummy, i.weight, i.bones);
