@@ -2,6 +2,7 @@
 //  BalancePose.cpp - see BalancePose.h.
 // =============================================================================
 #include "BalancePose.h"
+#include "Probe.h"
 #include "../phys/Static.h"
 
 namespace pm {
@@ -105,7 +106,7 @@ float floorUnder(const BodySense& s, const Vec3& p, float from) {
         // sole wants to know to the millimetre where the top is.
         SurfaceHit h;
         const Vec3 a(p.x, p.y + from, p.z);
-        if (s.world->raycast(a, Vec3(p.x, p.y - 2.5f, p.z), h) && h.point.y < a.y - 1.0e-3f) {
+        if (probeWorld(*s.world, a, Vec3(p.x, p.y - 2.5f, p.z), h) && h.point.y < a.y - 1.0e-3f) {
             std::vector<int> ids;
             const Vec3 r(0.05f, 0.05f, 0.05f);
             s.world->query(h.point - r, h.point + r, ids);
