@@ -14,7 +14,7 @@ inline float sway(float v, int id, int k, int seed) {
 }
 
 inline void drawHair(Swatch& sw, float L, int seed) {
-    const Vec3 colour(.556f,.536f,.515f);
+    const Vec3 colour(.530f,.511f,.491f);
     const int layers[3] = { 13, 11, 7 };
     struct Lock { float centre, half, z; int id; };
     // The course of every lock is a function of v alone, so work row by row.
