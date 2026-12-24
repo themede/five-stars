@@ -318,6 +318,7 @@ private:
     float m_runLean = 0.1f;
     float m_runArm = 0.5f, m_runArmMid = -0.2f, m_runElbow = 1.6f, m_runElbowSwing = 0.2f;
     float m_runHips = 0.1f, m_runChest = 0.17f;   // turn of the pelvis and of the shoulders, rad
+    float m_armCalm = 1.0f;        // arms go short in a cut and take a few steps to open up again
     float m_beat = 0.0f;           // the gait clock without its jumps: hips and arms go by it
     float m_hop = 0.0f;            // the same, quicker to come round: the feet need the hips in time
     float m_bounce = 0.0f;         // where the spring has the hips now, metres
@@ -368,8 +369,8 @@ private:
     Spring1 m_pelvisYaw;
     float   m_forearmFollow[2] = {};
     float   m_armOut[2] = {};      // rad the shoulder opens to pass the thigh
-    Vec3    m_wristWas[2];         // in the chest's frame, before that opening
-    Vec3    m_kneeWas[2];          // the same frame
+    Vec3    m_wristWas[2];         // against the chest, before that opening
+    Vec3    m_kneeWas[2];          // in the chest's frame
     bool    m_wristSeen = false;
     float   m_brace = 0.0f;        // weight still travelling over a braking plant
     float   m_turnLead = 0.0f;     // anticipation smoothed independently of the root
