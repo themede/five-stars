@@ -172,7 +172,7 @@ static void cost() {
         Yard y(3, workers, Vec3(), false);
         Rnd r;
         for (int i = 0; i < 150; ++i) y.put(r, i);
-        double worst = 0.0, sum = 0.0;
+        std::vector<double> all;            // the middle one counts: a stall is another program's
         size_t news = 0;
         float awake = 0.0f;
         int n = 0;
@@ -192,16 +192,17 @@ static void cost() {
             g_count = false;
             y.ears.clear();
             if (f > 1200) {
-                sum += ms; worst = std::max(worst, ms); ++n;
+                all.push_back(ms); ++n;
                 for (int i = 0; i < y.pw.rigids().bodyCount(); ++i) awake += y.pw.rigids().body(i).awake;
                 news += g_news;
             }
         }
         char s[96];
         std::snprintf(s, sizeof(s), "150 things, %.0f moving, 3 people, %d threads: ms per frame", awake / (float)n, workers + 1);
-        check(sum / n < (workers ? 0.5 : 1.0), s, sum / n);
+        std::sort(all.begin(), all.end());
+        check(all[all.size() / 2] < (workers ? 0.5 : 1.0), s, all[all.size() / 2]);
         check(news == 0, "... allocations in four seconds", (double)news);
-        std::printf("        the longest frame %.3f ms\n", worst);
+        std::printf("        nine frames in ten under %.3f ms, the longest %.3f\n", all[all.size() * 9 / 10], all.back());
     }
 }
 

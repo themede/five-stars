@@ -135,6 +135,11 @@ original ones to the last digit.
   to 30 kN. In a sweep of random knots 5 seeds of 368 give a jerk of 50–77 m/s.
   I tried also not pushing links butted end-on into a face: a pull of 23 kN instead of 31,
   but speeds of 7.7 m/s instead of 4.4, so I did not take it.
+- Known red since `owed` came in (2026-12-24): "a crate run through by a tight
+  rope", 15.1 m/s against 7.3. One position of 60 (number 3, a chain): a link pops
+  out of the crate's side and is slower than the bound again within four steps; the
+  crate stays under 1 m/s. `owed` is counted right in every place the rope asks
+  for a gap, so no simple cause was found. The bound stays.
 - A rope breaks with real recoil: a thick cable under hundreds of kN lashes
   at 100 m/s and faster, once I saw 489 m/s for one step.
 - A rope to a **kinematic** body does not let the load fall asleep: `World.cpp`,
@@ -202,12 +207,11 @@ freed groups), `addBody` (three lines of sizes), `removeBody` →
 `bodyGone`, `solveContacts` (the line `if (c.held)`), `endGroup` (`pieceRests` and
 `jointsBusy`). `Rigid.h`: the `RigidBody::ropePiece` flag, set by `makeRope`.
 
-### When merging with `RigidBody::owed` (body-core)
+### `RigidBody::owed` (body-core)
 
-`jointPose` will get an addition from body-core. But I compute the joint point in several
-more places, and it has to be taken into account there too: `prepareAxis` (`Distance`,
-`Pulley`), `holds`, `sweepChain`, `gapOf` in `Constraint.cpp`. After the merge run
-`phys_joints` and `phys_joints_rope`: they have parts 1 km out.
+Counted everywhere the joint point is computed: `jointPose`, `prepareAxis` (`Distance`,
+`Pulley`), `holds`, `sweepChain`; `gapOf` takes it from `gapNow`. A new place that subtracts
+two `x` must also add the difference of `owed`.
 
 ### A rope to a car's soft lattice (a proposal, no code, not checked)
 

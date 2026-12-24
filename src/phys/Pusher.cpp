@@ -13,18 +13,35 @@ static const float kStep = 0.8f, kLeg = 10.0f;          // m from one footfall t
 
 // ----------------------------------------------------------- body shapes ---
 // The person's rod against one body: at most 4 points, normals from the body
-// to the person. One place, for when a body has more than one shape.
+// to the person. Of several pieces the one that is nearest or deepest in: the
+// others have their turn once that one is dealt with.
 static int meet(const Vec3& a0, const Vec3& a1, float r, const RigidBody& b, float margin, Vec3* n, Vec3* pa, Vec3* pb) {
-    if (b.shape == RigidShapeKind::Box) return collideCapsuleBox(a0, a1, r, boxPose(b.x, b.q, b.half), margin, n, pa, pb);
-    const Vec3 e = rotate(b.q, Vec3(0, b.shape == RigidShapeKind::Capsule ? b.half.y : 0.0f, 0));
-    return collideCapsuleCapsule(a0, a1, r, b.x - e, b.x + e, b.radius, margin, n, pa, pb);
+    ConvexShape rod;
+    rod.kind = ConvexShape::Round;
+    rod.a0 = a0 - b.x;
+    rod.a1 = a1 - b.x;
+    rod.r = r;
+    int most = 0;
+    float least = 1.0e9f;
+    for (int i = 0, c = rigidShapeCount(b); i < c; ++i) {
+        ConvexShape s;
+        rigidShapeAt(b, i, b.x, s);
+        Vec3 nn[4], qa[4], qb[4];
+        const int k = collide(rod, s, margin, nn, qa, qb);
+        float sep = 1.0e9f;
+        for (int j = 0; j < k; ++j) sep = std::min(sep, dot(qa[j] - qb[j], nn[j]));
+        if (sep >= least) continue;
+        least = sep;
+        most = k;
+        for (int j = 0; j < k; ++j) { n[j] = nn[j]; pa[j] = qa[j] + b.x; pb[j] = qb[j] + b.x; }
+    }
+    return most;
 }
 
 static float topOf(const RigidBody& b) {
-    if (b.shape != RigidShapeKind::Box)
-        return b.x.y + b.radius + (b.shape == RigidShapeKind::Capsule ? std::fabs(rotate(b.q, Vec3(0, b.half.y, 0)).y) : 0.0f);
-    return b.x.y + std::fabs(rotate(b.q, Vec3(b.half.x, 0, 0)).y) + std::fabs(rotate(b.q, Vec3(0, b.half.y, 0)).y) +
-           std::fabs(rotate(b.q, Vec3(0, 0, b.half.z)).y);
+    Vec3 lo, hi;
+    rigidBounds(b, lo, hi);
+    return hi.y;
 }
 
 void Pusher::init(PropWorld& props, const Vec3& feet, const PusherSpec& s) {
@@ -72,7 +89,7 @@ void Pusher::findNear() {
     for (int i = 0; i < rs.bodyCount(); ++i) {
         const RigidBody& b = rs.body(i);
         if (!b.alive) continue;
-        const float r = reach + length(b.half) + b.radius + length(b.v - m_v) * ahead;
+        const float r = reach + rigidReach(b) + length(b.v - m_v) * ahead;
         if (lengthSq(b.x - c) < r * r) m_near.push_back(i);
     }
 }
@@ -90,7 +107,7 @@ bool Pusher::canStandOn(const RigidBody& b) const {
     if (b.invMass <= 0.0f) return true;
     if (b.shape == RigidShapeKind::Sphere && b.radius < 0.4f) return false;
     if (b.shape == RigidShapeKind::Capsule && b.radius < 0.10f) return false;
-    if (b.shape == RigidShapeKind::Box && std::max(b.half.x, std::max(b.half.y, b.half.z)) < 0.09f) return false;
+    if ((b.shape == RigidShapeKind::Box || b.shape == RigidShapeKind::Compound) && std::max(b.half.x, std::max(b.half.y, b.half.z)) < 0.09f) return false;
     return b.mass() > 0.3f;
 }
 
@@ -175,7 +192,7 @@ void Pusher::meetBodies(const Under& u, float dt) {
             if (!b.alive || i == held || i == u.body) continue;
             Vec3 n[4], pa[4], pb[4];
             const float margin = 0.01f + length(b.v - m_v) * dt;
-            const float far = spec.radius + length(b.half) + b.radius + margin;
+            const float far = spec.radius + rigidReach(b) + margin;
             if (sq(b.x.x - m_x.x) + sq(b.x.z - m_x.z) > far * far) continue;
             const int k = meet(a0, a1, spec.radius, b, margin, n, pa, pb);
             if (k == 0) continue;

@@ -82,7 +82,7 @@ void RigidSet::prepareAxis(int ji) {
     switch (j.kind) {
     case JointKind::Distance: {
         // The big numbers first: at a kilometre they are only good to 0.06 mm.
-        const Vec3 d = b ? (a.x - b->x) + (jp.ra - jp.rb) : (a.x - j.pb) + jp.ra;
+        const Vec3 d = b ? (a.x - b->x) + (jp.ra - jp.rb) + (a.owed - b->owed) : (a.x - j.pb) + jp.ra + a.owed;
         Vec3 u;
         j.axis.q = from(d, u);
         addSide(p, j.a, u, cross(jp.ra, u));
@@ -91,10 +91,10 @@ void RigidSet::prepareAxis(int ji) {
     }
     case JointKind::Pulley: {
         Vec3 ua, ub;
-        j.axis.q = from((a.x - j.ga) + jp.ra, ua);
+        j.axis.q = from((a.x - j.ga) + jp.ra + a.owed, ua);
         addSide(p, j.a, ua, cross(jp.ra, ua));
         if (b) {
-            j.axis.q += j.ratio * from((b->x - j.gb) + jp.rb, ub);
+            j.axis.q += j.ratio * from((b->x - j.gb) + jp.rb + b->owed, ub);
             ub = ub * j.ratio;
             addSide(p, j.b, ub, cross(jp.rb, ub));
         } else j.axis.q += j.ratio * length(j.pb - j.gb);
@@ -1088,7 +1088,7 @@ bool RigidSet::holds(int head) const {
         const ChainPose& c = m_cpose[(size_t)ji];
         const RigidBody& a = m_bodies[(size_t)j.a];
         const RigidBody& b = m_bodies[(size_t)j.b];
-        const Vec3 v = a.v + cross(a.w, p.ra) - b.v - cross(b.w, p.rb), C = (a.x - b.x) + (p.ra - p.rb);
+        const Vec3 v = a.v + cross(a.w, p.ra) - b.v - cross(b.w, p.rb), C = (a.x - b.x) + (p.ra - p.rb) + (a.owed - b.owed);
         const Vec3 off = v + C * (float)c.bias + j.accP * (float)c.gamma;
         if (dot(off, off) > 1.0e-8f) return false;
     }
@@ -1103,11 +1103,11 @@ void RigidSet::sweepChain(int head) {
         const JointPose& p = m_jpose[(size_t)ji];
         ChainPose& c = m_cpose[(size_t)ji];
         const RigidBody& a = m_bodies[(size_t)j.a];
-        Vec3 v = a.v + cross(a.w, p.ra), C = a.x - j.pb + p.ra;
+        Vec3 v = a.v + cross(a.w, p.ra), C = a.x - j.pb + p.ra + a.owed;
         if (j.b >= 0) {
             const RigidBody& b = m_bodies[(size_t)j.b];
             v -= b.v + cross(b.w, p.rb);
-            C = (a.x - b.x) + (p.ra - p.rb);
+            C = (a.x - b.x) + (p.ra - p.rb) + (a.owed - b.owed);
         }
         c.rhs[0] = -(v.x + c.bias * C.x + c.gamma * j.accP.x);
         c.rhs[1] = -(v.y + c.bias * C.y + c.gamma * j.accP.y);

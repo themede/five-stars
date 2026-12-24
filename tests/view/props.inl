@@ -13,6 +13,8 @@
 //    props_push    a walk through cartons, against a 25 kg crate, up on a box
 //    props_mess    somebody runs through a heap of things, somebody throws a
 //                  crate at a pyramid of tins, a third jumps on to a table
+//    props_parts   things of several pieces: a ball and a crate under tables, a chair on
+//                  one, a hammer thrown end over end
 //    props_float   a pool: crate, drum, plank, table, ball, cube, a raft with somebody on it
 //    props_swell   the same on waves
 //    props_sink    from under water: a leaky cabinet, a stone, a ball coming up
@@ -136,7 +138,7 @@ static void drawPerson(Renderer& g, const Stage& s, const Person& p, float alpha
             const RigidBody& o = s.props.phys().rigids().body(b);
             const Vec3 x = transformPoint(s.props.matrix(p.hold.prop(), alpha), s.props.massOf(s.props.type(p.hold.prop())).com);
             // To the side of it they stand at.
-            const float w = o.shape == RigidShapeKind::Box ? std::min(std::min(o.half.x, o.half.z), 0.28f) : o.radius;
+            const float w = o.shape == RigidShapeKind::Box || o.shape == RigidShapeKind::Compound ? std::min(std::min(o.half.x, o.half.z), 0.28f) : o.radius;
             hand = x + side * (w * (float)k) - fw * (w * 0.6f);
             if (p.hold.state() == HoldState::Drag) hand = p.hold.grip() + side * (0.22f * (float)k);
             hand = sh + clampLength(hand - sh, 0.72f);
@@ -232,27 +234,6 @@ static void fill(Stage& s, float level) {
     s.wet = true;
     s.level = level;
     s.water.init(s.props, &Stage::sea, &s);
-}
-
-static PropDef table() {
-    PropDef d;
-    d.name = "table";
-    PropPiece top;
-    top.material = PhysMat::Plank;
-    PropShape b;
-    b.half = Vec3(0.6f, 0.02f, 0.4f);
-    b.c = Vec3(0, 0.73f, 0);
-    top.shapes.push_back(b);
-    d.pieces.push_back(top);
-    for (int i = 0; i < 4; ++i) {
-        PropPiece leg;
-        leg.material = PhysMat::Plank;
-        b.half = Vec3(0.03f, 0.355f, 0.03f);
-        b.c = Vec3(i & 1 ? 0.55f : -0.55f, 0.355f, i & 2 ? 0.35f : -0.35f);
-        leg.shapes.push_back(b);
-        d.pieces.push_back(leg);
-    }
-    return d;
 }
 
 // ------------------------------------------------------------- by hand ----
@@ -385,7 +366,7 @@ static void pool(Scene& sc, bool swell) {
     w.spawn(props::crate(), Vec3(-2.6f, 3.6f, 1.6f), Quat::axisAngle(Vec3(1, 0, 0.4f), 0.5f));
     w.spawn(props::drum(), Vec3(-0.9f, 2.8f, 1.8f));
     w.spawn(props::board(), Vec3(1.2f, 3.4f, 2.2f), Quat::axisAngle(Vec3(0, 0, 1), 1.2f));
-    w.spawn(table(), Vec3(2.6f, 2.7f, 0.4f), Quat::axisAngle(Vec3(1, 0, 0), 0.4f));
+    w.spawn(props::table(), Vec3(2.6f, 2.7f, 0.4f), Quat::axisAngle(Vec3(1, 0, 0), 0.4f));
     w.spawn(props::ball("football", 0.11f, PhysMat::Plastic, 0.43f, 0.95f), Vec3(-2.6f, 1.6f, -0.3f));
     w.spawn(props::block("cube", Vec3(0.45f), PhysMat::Plank), Vec3(-1.3f, 3.0f, -0.4f), Quat::axisAngle(normalize(Vec3(1, 0, 0.6f)), 0.1f));
     const PropHandle raft = w.spawn(props::block("raft", Vec3(1.8f, 0.25f, 1.8f), PhysMat::Plank), Vec3(0.8f, 2.9f, -1.6f));
@@ -440,7 +421,7 @@ static void bang(Scene& sc) {
     w.spawn(props::block("safe", Vec3(0.8f, 1.0f, 0.8f), PhysMat::Steel, 700.0f, 0.9f), Vec3(-0.4f, 0, 2.2f));
     w.spawn(props::block("carton", Vec3(0.4f, 0.3f, 0.4f), PhysMat::Cardboard, 0.8f), Vec3(-0.4f, 0, 3.0f));
     w.spawn(props::block("carton", Vec3(0.4f, 0.3f, 0.4f), PhysMat::Cardboard, 0.8f), Vec3(-1.9f, 0, 2.4f));
-    w.spawn(table(), Vec3(2.2f, 0, -0.9f));
+    w.spawn(props::table(), Vec3(2.2f, 0, -0.9f));
     w.spawn(props::block("door", Vec3(0.9f, 2.0f, 0.04f), PhysMat::Plank, 22.0f), Vec3(-1.9f, 0.01f, -1.8f), Quat::axisAngle(Vec3(0, 1, 0), 0.8f));
     auto gone = std::make_shared<bool>(false);
     sc.focus = Vec3(-0.6f, 0.4f, 0.6f);
@@ -460,6 +441,36 @@ static void bang(Scene& sc) {
     };
 }
 
+// ------------------------------------------------- several pieces to it --
+static void parts(Scene& sc) {
+    auto s = open(sc);
+    start(sc, *s);
+    auto& w = s->props;
+    w.spawn(props::table(), Vec3());
+    w.spawn(props::crate("under", 0.5f), Vec3(0.15f, 0, 0));
+    const PropHandle b = w.spawn(props::ball("football", 0.11f, PhysMat::Plastic, 0.43f, 0.95f), Vec3(-2.0f, 0, 1.6f));
+    w.spawn(props::table("second"), Vec3(-2.0f, 0, 0));
+    const PropHandle over = w.spawn(props::table("third"), Vec3(2.2f, 0, 0));
+    const PropHandle h = w.spawn(props::hammer(), Vec3(-1.6f, 1.2f, -2.2f));
+    const PropHandle c = w.spawn(propBuild("chair"), Vec3(-0.2f, 1.6f, 0), Quat::axisAngle(normalize(Vec3(1, 0.2f, 0.6f)), 0.7f));
+    w.phys().rigids().body(w.body(b)).v = Vec3(0, 0, -2.6f);
+    RigidBody& k = w.phys().rigids().body(w.body(h));
+    k.v = Vec3(3.2f, 3.0f, 0);
+    k.w = Vec3(0, 0, -9.0f);
+    w.phys().rigids().body(w.body(over)).w = Vec3(0, 0, -2.6f);
+    w.phys().rigids().body(w.body(over)).v = Vec3(1.7f, 0.4f, 0);
+    sc.focus = Vec3(0.1f, 0.6f, -0.3f);
+    sc.camDist = 6.0f; sc.camHeight = 2.4f; sc.camAng = 2.9f;
+    sc.shots = { 0.02f, 0.15f, 0.3f, 0.45f, 0.6f, 0.75f, 1.0f, 1.5f, 5.0f };
+    sc.tick = [](Scene&, float) {};
+    sc.report = [s, b, h, c](Scene& v, FILE* f, float t) {
+        int awake = 0;
+        for (int i = 0; i < s->props.slots(); ++i) awake += v.pw.rigids().body(s->props.body(s->props.at(i))).awake;
+        std::fprintf(f, "t=%4.2f  ball z %.2f, hammer at %.2f %.2f, chair at %.2f m, %d awake\n", t, s->props.pos(b).z, v.pw.rigids().body(s->props.body(h)).x.x,
+                     v.pw.rigids().body(s->props.body(h)).x.y, v.pw.rigids().body(s->props.body(c)).x.y, awake);
+    };
+}
+
 // ----------------------------------------------------------------- sound --
 static void mess(Scene& sc) {
     auto s = open(sc);
@@ -474,7 +485,7 @@ static void mess(Scene& sc) {
     for (int row = 0; row < 5; ++row)
         for (int i = 0; i < 5 - row; ++i)
             s->props.spawn(props::block("tin", Vec3(0.17f, 0.18f, 0.17f), PhysMat::SheetSteel, 1.3f, 0.9f), Vec3(1.0f + 0.2f * ((float)i - 0.5f * (float)(4 - row)), 0.181f * (float)row, 4.6f));
-    s->props.spawn(table(), Vec3(3.4f, 0, 2.6f));
+    s->props.spawn(props::table(), Vec3(3.4f, 0, 2.6f));
     s->person(Vec3(-2.0f, 0, -1.5f));
     s->person(Vec3(1.0f, 0, 0));
     s->person(Vec3(3.4f, 0, 0));
@@ -549,6 +560,7 @@ static bool viewProps(const std::string& name, Scene& sc) {
     else if (name == "props_throw") propview::throwIt(sc);
     else if (name == "props_push") propview::push(sc);
     else if (name == "props_mess") propview::mess(sc);
+    else if (name == "props_parts") propview::parts(sc);
     else if (name == "props_float") propview::pool(sc, false);
     else if (name == "props_swell") propview::pool(sc, true);
     else if (name == "props_sink") propview::sink(sc);

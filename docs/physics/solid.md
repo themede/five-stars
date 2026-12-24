@@ -30,7 +30,7 @@ Numbers from one machine, one core, unless said otherwise. "Frame" = 1/60 s.
 | Ray, sweep, volume | match brute force over all things; 200,000 rays into a mesh with no gaps | `phys_solid_query` |
 | Hundreds of queries per frame | 500 bodies: `refresh` 0.06 ms, 300 rays of 80 m 0.30, 100 sweeps 0.06, 10 volumes 0.02 | `phys_solid_query` |
 | Memory | a step and queries allocate nothing after warm-up; a body driving down the street too (118 → 0 per half second) | `_heap`, `_query`, a one-off measurement |
-| 1 km from the origin | shards, planks, ball, queries, seams as at the origin. **Heaps and towers are red**, waiting for `owed` | `phys_solid_far` |
+| 1 km from the origin | shards, planks, ball, queries, seams as at the origin. Heaps sleep after 3.9–5.3 s, woken ones creep up to 0.25 mm in 5 s; the tower of 20 jitters at 0.0015 m/s, as at the origin | `phys_solid_far` |
 | Ph2 cost no more than +10% | people 1.263 → 1.307 ms, towers 1.043 → 1.071, 150 boxes 1.669 → 1.704 (+2–3%) | best of 6 alternating runs of old and new code |
 | **150 moving within 0.5 ms** | **half met**: scattered over 50 places on 4 threads 0.46 ms (on one 1.59), in 10 heaps 0.72; **one solid heap does not fit**: 2.7–3.3 ms, a mixed one in a pit 4.1, and threads do not help | a one-off measurement, median of 120 frames |
 
@@ -64,6 +64,9 @@ Numbers from one machine, one core, unless said otherwise. "Frame" = 1/60 s.
      measurement).
 
    Not fixed: terrain under a box in queries, and groups of removed bodies (see below).
+6. **`owed` in the solver**, after all four branches were merged. Seven red lines of
+   `phys_solid_far` → one (the tower at 0.0105 m/s against a bound of 0.005) → none: two bodies are
+   now measured from each other together with `owed`, not only the gap between them, and the tower jitters at 0.0015.
 
 Tried and undone: contact twice as stiff, 240 Hz instead of 120 (the tower settles by
 2.1 mm instead of 8.4, but tall stacks jitter at 0.05–0.1 m/s and the pyramid creeps by
@@ -96,9 +99,6 @@ asleep, creep 92 mm; min(50, 400 × size) was taken).
 
 ## What did not work out and known weaknesses
 
-* **1 km from the origin**: heaps do not fall asleep (5 of 8 within 20 s). With the
-  `owed` change on a copy, 8 of 8 within 3.5–4.7 s, but the tower of 20 jitters at
-  0.0105 m/s against a bound of 0.005.
 * **The 0.5 ms budget for 150** in one solid heap is not reached. 2.4 of 4.1 ms of a
   mixed heap goes into searching for contacts; the rest (solver, pairs) is about 1.8 ms,
   so remembering contacts of resting pairs will not by itself save the budget. One heap =
@@ -191,10 +191,10 @@ no warm start), `vn0` < 0 (closing speed). The fields props relies on are not re
 replaced by the general rotation by angular momentum; `veh_parts` is green. The "goal"
 lines in `phys_car` and `veh_contact` match a clean `car/base` to the last digit.
 
-1. `RigidBody::owed`: three places, `solid-owed-at-merge.md` in the shared folder.
-   **Without the line in `gapNow` it does not help distant heaps.** In my code `gapNow`
-   now measures from `c.ga`/`c.gb`, the line is the same: `+ a.owed`. Check:
-   `phys_solid_far`.
+1. `RigidBody::owed` is already here, with the name and meaning of body-core in main. When merging with main keep our
+   side in `integratePositions` and `jointPose`: it does the same plus `farStep`. On top of
+   main: `gapNow`, `pairContacts`, `addContact` (`rb`, `gap0`), the last argument of `rigidShapeAt`,
+   and in `Constraint.cpp` `prepareAxis`, `holds`, `sweepChain`. Check: `phys_solid_far`.
 2. `World.cpp`, `buildIslands`: four lines, sleepers outside the bounds of everything
    awake are skipped. Without them a sleeping heap costs 0.216 ms instead of 0.019. And
    the line `dropLoads()` in `stepOnce` after the islands are solved.

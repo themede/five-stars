@@ -24,7 +24,7 @@ const GOALS = {
                   '30 cm post, 40 cm off the middle', 'and the nose folds round it: dent', 'worst 60 Hz frame of two crashing cars'],
     phys_car: ['worst lean of the struck corner'],
 };
-// Set aside by the user on 2026-12-24 (ROUNDS.md, "Главное сейчас"): what goes on
+// Set aside by the user on 2026-12-24 (ROUNDS.md, "What matters now"): what goes on
 // inside an engine bay. Shown with their numbers, and they hold nothing up.
 GOALS.veh_mech = ['HotHatch at 60: the radiator leaks', 'HotHatch at 60: its water is gone', 'Rally at 60: the radiator leaks', 'Rally at 60: its water is gone',
                   '... and is whole, and breaks again', 'hit twice, everything is said once', 'tractor at 30: nothing mechanical broke', 'asleep, us a step'];
