@@ -36,11 +36,16 @@ inline void furrowed(float u, float v, int seed, Pixel& p, float L) {
 
     // Plates split again across the grain, and shed in leaves whose rims step
     // down towards the furrow.
+    // Those cracks start at a furrow, where the plate is free to pull, and thin
+    // out to nothing towards its middle.
     float split = 0;
+    const float reach = big.edge + .0060f*swell + .0035f*ragged;
     for (int i = 0; i < small.n; ++i) {
         const Border& b = small.at[i];
-        const float open = sst(.45f, .85f, rnd(b.pair, 2, seed + 11) + .22f*(1 - b.side));
-        split = std::max(split, open*sst(.0030f, .0004f, b.d + .0009f*micro + .0008f*ragged));
+        const float r = rnd(b.pair, 2, seed + 11), open = sst(.42f, .80f, r + .26f*(1 - b.side));
+        const float left = open*sst(.010f + .022f*rnd(b.pair, 3, seed + 11), .004f, reach);
+        const float half = .0005f + .0021f*left;
+        split = std::max(split, sst(0.f, .35f, left)*(.45f + .55f*left)*sst(half, half*.15f, b.d + .0007f*micro + .0006f*ragged));
     }
     split *= sst(.45f, .9f, wall);
     // A chip's own height and tone fade out at its border, so a border that has
@@ -74,10 +79,10 @@ struct Flake { float x, y, reach, rx, ry, turn, age; int id; };
 inline void drawPlaneBark(Swatch& sw, float L, int seed) {
     under::Rng rng(seed, 83);
     std::vector<Flake> fall;
-    const int count = 330;
+    const int count = 520;
     for (int i = 0; i < count; ++i) {
         Flake f; const float when = (i + .5f)/count, s = rng();
-        const float r = lerpf(.012f, .068f, s*s);
+        const float r = lerpf(.013f, .062f, s*s);
         f.x = spreadU(i, seed + 84)*L; f.y = spreadV(i, seed + 84)*L; f.rx = r*rng.in(.75f, 1.f); f.ry = r*rng.in(1.05f, 1.75f); f.turn = rng.in(-.35f, .35f);
         f.reach = std::max(f.rx, f.ry)*1.5f; f.id = i;
         f.age = 1 - when;                                  // the last to fall is the freshest
@@ -91,8 +96,9 @@ inline void drawPlaneBark(Swatch& sw, float L, int seed) {
         if (d > 1.5f) return;
         const float a = std::atan2(Y, X);
         // A flake breaks off along scallops, not along an oval.
-        const float edge = 1 + .42f*gn(std::cos(a)*1.25f + f.id*3.7f, std::sin(a)*1.25f, 0, 0, seed + 3)
-                             + .16f*std::fabs(gn(std::cos(a)*2.9f, std::sin(a)*2.9f + f.id*5.3f, 0, 0, seed + 4));
+        const float edge = 1 + .46f*gn(std::cos(a)*1.45f + f.id*3.7f, std::sin(a)*1.45f, 0, 0, seed + 3)
+                             + .20f*std::fabs(gn(std::cos(a)*3.1f, std::sin(a)*3.1f + f.id*5.3f, 0, 0, seed + 4))
+                             + .05f*gn((f.x + dx)*260, (f.y + dy)*260, 0, 0, seed + 14);
         const float in = (edge - d)*std::min(f.rx, f.ry);              // metres inside the scar
         if (in < -.0030f) return;
         if (in < 0) {                                                    // what stayed curls up at the rim
@@ -106,24 +112,25 @@ inline void drawPlaneBark(Swatch& sw, float L, int seed) {
         static const Vec3 scale[6] = { Vec3(.620f,.595f,.510f), Vec3(.585f,.570f,.478f), Vec3(.540f,.533f,.448f),
                                        Vec3(.512f,.496f,.426f), Vec3(.490f,.464f,.408f), Vec3(.462f,.430f,.382f) };
         const float u = x/L, v = y/L, age = p.k;
-        const float blotch = fbUV(u, v, 12, 9, 3, seed + 5), micro = fbUV(u, v, 210, 170, 3, seed + 6);
+        const float blotch = fbUV(u, v, 16, 12, 3, seed + 5), micro = fbUV(u, v, 280, 226, 3, seed + 6);
         // Weather does not age a scar evenly: it greys in clouds and from the rim.
-        const float cloud = fbUV(u, v, 23, 15, 4, seed + 13);
+        const float cloud = fbUV(u, v, 31, 20, 4, seed + 13);
         const float t = saturate(age*.98f + .08f*blotch + .16f*cloud)*4.999f; const int i = (int)t;
         Vec3 c = mix(scale[i], scale[i+1], t - i);
         // Old bark cracks into small scales; young bark only wrinkles across.
         const float old = sst(.45f, .85f, age);
-        const Cell scales = cellAt(u + .006f*blotch, v, 62, 46, L, .95f, seed + 7);
+        const Cell scales = cellAt(u + .0045f*blotch, v, 82, 61, L, .95f, seed + 7);
         const float crack = net(scales, .0011f, 0.f, seed + 8)*old;
-        const float wrinkle = gn(u*26 + 1.5f*blotch, v*120, 26, 120, seed + 9);
-        const Cell dot = cellAt(u, v, 70, 54, L, .95f, seed + 10);        // lenticels: small corky warts lying across
+        const float wrinkle = gn(u*35 + 1.5f*blotch, v*160, 35, 160, seed + 9);
+        const Cell dot = cellAt(u, v, 93, 72, L, .95f, seed + 10);        // lenticels: small corky warts lying across
         const float wart = rnd(dot.i, dot.j, seed + 11) > .72f ? sst(1.f, .35f, std::sqrt(sq(dot.dx/.0026f) + sq(dot.dy/.0014f))) : 0;
         c = c*(1 + .07f*blotch + .075f*micro + .025f*wrinkle*(1 - old) - .30f*crack);
         c = mix(c, Vec3(.40f,.355f,.29f), .45f*wart);
         p.c = c;
-        p.h += .0040f*fbUV(u, v, 5, 3, 2, seed + 12) + .00030f*micro*(.4f + old) + .00010f*wrinkle*(1 - old) - .0009f*crack + .0005f*wart;
+        p.h += .0040f*fbUV(u, v, 7, 4, 2, seed + 12) + .00030f*micro*(.4f + old) + .00010f*wrinkle*(1 - old) - .0009f*crack + .0005f*wart;
         p.r = .68f + .16f*old + .05f*micro + .06f*crack;
     });
+    under::even(sw, .30f, .75f, .5f);
 }
 
 } // namespace grown
