@@ -111,6 +111,43 @@ inline bool choose(const Options& o, std::vector<TileRecipe>& out) {
     return true;
 }
 
+// What stands in the game (walls, trunks) has v running up and u to the left:
+// the image hangs there turned by half a turn, its first row at the foot. So
+// that water runs down in the pictures too, maps are turned before they are
+// drawn. The files keep the game's order.
+inline bool stands(const std::string& name) {
+    static const std::vector<TileRecipe> walls = [] { std::vector<TileRecipe> w; materials::addWalls(w); return w; }();
+    for (const TileRecipe& t : walls) if (name == t.name) return true;
+    return name.find("bark") != std::string::npos;
+}
+inline Image turned(const Image& m, bool slopes = false) {
+    Image out(m.w, m.h, m.ch);
+    const size_t n = (size_t)m.w * m.h;
+    for (size_t i = 0; i < n; ++i) for (int c = 0; c < m.ch; ++c) {
+        const uint8_t v = m.px[(n - 1 - i) * m.ch + c];
+        out.px[i * m.ch + c] = slopes && c < 2 ? (uint8_t)std::min(255, 256 - v) : v;      // 128 is flat
+    }
+    return out;
+}
+// The maps as they are seen, lit from the upper left.
+inline TileMaps shown(const TileMaps& m, const std::string& name) {
+    TileMaps out;
+    if (!stands(name)) out = m;
+    else {
+        out.color = turned(m.color); out.normal = turned(m.normal, true); out.roughness = turned(m.roughness);
+        out.occlusion = turned(m.occlusion); out.metallic = turned(m.metallic);
+    }
+    out.lit = litFromMaps(out);
+    return out;
+}
+inline TileFindings shown(const TileFindings& f, const std::string& name) {
+    if (!stands(name)) return f;
+    TileFindings out = f;
+    out.blur = turned(f.blur); out.height = turned(f.height);
+    for (TileFindings::Spot& s : out.spots) { s.u = std::fmod(1.f - s.u, 1.f); s.v = std::fmod(1.f - s.v, 1.f); }
+    return out;
+}
+
 inline float meanOf(const Image& m) {
     double s = 0;
     for (uint8_t v : m.px) s += v;
@@ -144,6 +181,7 @@ inline Image diffSheet(const TileMaps& was, const TileMaps& now, const Options& 
     row("crop 1:1", crop(was.lit, o.atU, o.atV, n, n, big / was.color.w), crop(now.lit, o.atU, o.atV, n, n, big / now.color.w));
     row("normal", resized(was.normal, n, n), resized(now.normal, n, n));
     row("roughness", resized(was.roughness, n, n), resized(now.roughness, n, n));
+    if (!was.metallic.px.empty() && !now.metallic.px.empty()) row("metal", resized(was.metallic, n, n), resized(now.metallic, n, n));
     lines.push_back("was: " + describe(was));
     lines.push_back("now: " + describe(now));
     sh.notes = lines;
@@ -156,7 +194,7 @@ inline Image tileSheet(const TileMaps& m, const Options& o, const std::string& t
     sh.tileW = sh.tileH = 512;
     const int n = sh.tileW;
     char at[64];
-    snprintf(at, sizeof at, "crop 1:1 at %.2g,%.2g", o.atU, o.atV);
+    snprintf(at, sizeof at, "crop 1:1 at %.2g,%.2g", stands(c.name) ? 1 - o.atU : o.atU, stands(c.name) ? 1 - o.atV : o.atV);
     sh.add(resized(m.lit, n, n), title);
     sh.add(repeats(m.lit, 2, n), "Repeat 2x2, seams in the middle");
     sh.add(repeats(m.lit, 4, n), "Repeat 4x4");
@@ -166,15 +204,16 @@ inline Image tileSheet(const TileMaps& m, const Options& o, const std::string& t
     sh.add(resized(m.normal, n, n), "NormalDX");
     sh.add(resized(m.roughness, n, n), "Roughness");
     sh.add(resized(m.occlusion, n, n), "Ambient occlusion");
-    addPictures(sh, m, c.found, n);
-    sh.notes.push_back(describe(m));
+    addPictures(sh, m, shown(c.found, c.name), n);
+    if (!m.metallic.px.empty()) sh.add(resized(m.metallic, n, n), "Metalness");
+    sh.notes.push_back(describe(m) + (stands(c.name) ? "; shown as it hangs in the game, the files are half a turn round" : ""));
     addLines(sh, c.report);
     return sh.compose();
 }
 
 // Keeps the bake and compares it with the reference.
 struct Kept { std::vector<std::string> lines; std::string now, base, baseName; };   // folders of maps; base empty: nothing to compare with
-inline Kept keepAndCompare(const std::string& dir, const TileMaps& maps, const std::string& name, const Options& o) {
+inline Kept keepAndCompare(const std::string& dir, const TileMaps& maps, const TileMaps& seen, const std::string& name, const Options& o) {
     Kept out;
     const std::string now = slotDir(dir, "now", o.seed), prev = slotDir(dir, "prev", o.seed), pin = slotDir(dir, "pin", o.seed);
     out.now = now;
@@ -203,7 +242,7 @@ inline Kept keepAndCompare(const std::string& dir, const TileMaps& maps, const s
     std::vector<std::string> lines;
     const std::string file = dir + "\\diff.png";
     lines.push_back("compared with " + (base == "game" ? "the game's maps" : base == "pin" ? std::string("the pinned bake") : std::string("the bake before")) + (sameMaps(was, maps) ? ": identical" : ""));
-    if (!writePng(file, diffSheet(was, maps, o, lines))) return out;
+    if (!writePng(file, diffSheet(shown(was, name), seen, o, lines))) return out;
     out.lines.insert(out.lines.end(), lines.begin(), lines.end());
     out.lines.push_back("diff: " + shortPath(file));
     return out;
@@ -316,6 +355,9 @@ inline int look(const Options& o) {
             return 1;
         }
         const TileMaps& maps = b.maps;
+        const TileMaps seen = shown(maps, recipe.name);
+        Options at = o;                 // the crop is asked for in the coordinates of the files
+        if (stands(recipe.name)) { at.atU = 1 - o.atU; at.atV = 1 - o.atV; }
         if (o.publish) {
             const std::string to = ROOT + "\\assets\\materials\\" + recipe.name;
             mkdirs(to);
@@ -328,8 +370,8 @@ inline int look(const Options& o) {
         snprintf(caption, sizeof caption, "%s  %.4g m  %d px", recipe.name, recipe.metres, maps.color.w);
         snprintf(cost, sizeof cost, "%.2fs", b.wall);
         printf("%-40s  seed %d  %s%s\n", caption, o.seed, o.maps.empty() ? cost : (o.maps + " maps").c_str(), o.publish ? "  exported" : "");
-        sheet.add(repeats(maps.lit, 2, sheet.tileW), caption);
-        four.add(repeats(maps.lit, 4, four.tileW), caption);
+        sheet.add(repeats(seen.lit, 2, sheet.tileW), caption);
+        four.add(repeats(seen.lit, 4, four.tileW), caption);
         std::vector<Image> lit;
         if (!each) {
             if (o.light && !quickLight(scene, root + "\\_scratch", maps, recipe.metres, lit)) return 1;
@@ -338,7 +380,7 @@ inline int look(const Options& o) {
         }
         mkdirs(dir);
         Kept kept;
-        if (o.maps.empty()) kept = keepAndCompare(dir, maps, recipe.name, o);
+        if (o.maps.empty()) kept = keepAndCompare(dir, maps, seen, recipe.name, at);
         else kept.now = o.maps == "game" ? gameDir(recipe.name) : slotDir(dir, o.maps.c_str(), o.seed);
         const Checked checked = check(recipe, b, o.maps != "game");
         std::string numbers = std::string(caption) + "\n";
@@ -347,9 +389,9 @@ inline int look(const Options& o) {
             if (chosen.size() == 1 || l.level >= kWarn) printf("  %s\n", lineOf(l).c_str());
         }
         for (const std::string& l : kept.lines) printf("  %s\n", l.c_str());
-        if (!writePng(dir + "\\sheet.png", tileSheet(maps, o, caption, checked)) ||
-            !writePng(dir + "\\crop.png", crop(maps.lit, o.atU, o.atV, 1024, 1024)) ||
-            !writePng(dir + "\\repeat.png", repeats(maps.lit, 4, 1536)) ||
+        if (!writePng(dir + "\\sheet.png", tileSheet(seen, at, caption, checked)) ||
+            !writePng(dir + "\\crop.png", crop(seen.lit, at.atU, at.atV, 1024, 1024)) ||
+            !writePng(dir + "\\repeat.png", repeats(seen.lit, 4, 1536)) ||
             !writeText(dir + "\\numbers.txt", numbers)) return 1;
         if (o.light && !lightSheets(scene, dir, kept, recipe.metres, caption, lit)) return 1;
         if (o.light) { day.add(lit[0], recipe.name); distant.add(lit[4], recipe.name); }

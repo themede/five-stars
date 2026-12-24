@@ -17,7 +17,7 @@ static float grain(float u, float v, int cells, int z) { return .5f + .5f * nois
 static float smooth(float a, float b, float x) { const float t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); }
 
 // An even wall: two sizes of grain in height, colour and roughness, nothing larger.
-static TileMaps made(const Touch& touch = nullptr, int size = 512, float metres = 1.f) {
+static TileMaps made(const Touch& touch = nullptr, int size = 256, float metres = 1.f) {
     TileRecipe r{ "test", metres, size, [=](int n, int) {
         Swatch sw;
         sw.begin(metres, metres, metres / n);
@@ -70,15 +70,15 @@ static Touch plates(float at) {
 int main(int argc, char** argv) {
     verbose = argc > 1 && !strcmp(argv[1], "-v");
     TileCheckInfo measured;
-    const TileMaps even = made();
+    const TileMaps even = made(nullptr, 512);
 
     printf("an even plaster\n");
     {
         TileCheckInfo info;
         info.game = &even; info.wall = .5; info.cpu = .5;
         const Run r = run(even, info);
-        for (const CheckLine& l : r.report.lines) check(l.level == kOk, l.name.c_str(), l.text);
-        check(r.report.lines.size() == 10, "all ten lines are there");
+        for (const CheckLine& l : r.report.lines) check(l.level == kOk || l.name == "metal", l.name.c_str(), l.text);
+        check(r.report.lines.size() == 11, "all eleven lines are there");
         const Run again = run(even, info);
         bool same = again.report.lines.size() == r.report.lines.size();
         for (size_t i = 0; same && i < r.report.lines.size(); ++i) same = again.report.lines[i].text == r.report.lines[i].text;
@@ -136,6 +136,13 @@ int main(int argc, char** argv) {
     expect(run(made([](float u, float v, Swatch::Px& p) { if (grain(u, v, 24, 9) > .62f) p.c = p.c * .1f; })), "albedo", kWarn, "black holes here and there");
     expect(run(made([](float, float, Swatch::Px& p) { p.c = p.c * .45f; })), "albedo", kOk, "dark as asphalt");
 
+    printf("metal\n");
+    expect(run(even), "metal", kNA, "plaster has none");
+    expect(run(made([](float u, float v, Swatch::Px& p) { p.m = grain(u, v, 24, 9) > .5f ? 1.f : 0.f; })), "metal", kOk, "paint worn down to the metal");
+    expect(run(made([](float, float, Swatch::Px& p) { p.m = .5f; })), "metal", kWarn, "half a metal");
+    expect(run(made([](float, float, Swatch::Px& p) { p.m = 1; p.c = p.c * .4f; })), "metal", kWarn, "black metal");
+    expect(run(made([](float, float, Swatch::Px& p) { p.m = 1; })), "albedo", kNA, "metals have a reflectance, not an albedo");
+
     printf("rough\n");
     expect(run(made([](float, float, Swatch::Px& p) { p.r = .02f; })), "rough", kFail, "a mirror");
     expect(run(made([](float, float, Swatch::Px& p) { p.r = .7f; })), "rough", kWarn, "one number everywhere");
@@ -169,7 +176,7 @@ int main(int argc, char** argv) {
     expect(run(made(plates(0))), "relief", kOk, "plates with joints 4 mm deep");
     {
         const Image& h = run(made(plates(.125f))).found.height;
-        check(h.w == 512 && h.at(64, 128)[0] + 40 < h.at(128, 128)[0], "the height picture has the joints low");
+        check(h.w == 256 && h.at(32, 64)[0] + 40 < h.at(64, 64)[0], "the height picture has the joints low");
     }
 
     printf("detail\n");
@@ -184,7 +191,7 @@ int main(int argc, char** argv) {
 
     printf("mips\n");
     expect(run(made([](float u, float v, Swatch::Px& p) { p.h *= 8; p.r = .15f + .05f * grain(u, v, 24, 3); })), "mips", kWarn, "polished bumps: shine from afar");
-    expect(run(made([](float u, float v, Swatch::Px& p) { p.c = Vec3(.5f, .5f, .5f) * (1 + .3f * (hf((int)(u * 512), (int)(v * 512), 3) - .5f)); })), "mips", kWarn, "salt and pepper: one flat colour from afar");
+    expect(run(made([](float u, float v, Swatch::Px& p) { p.c = Vec3(.5f, .5f, .5f) * (1 + .3f * (hf((int)(u * 512), (int)(v * 512), 3) - .5f)); }, 512)), "mips", kWarn, "salt and pepper: one flat colour from afar");
     expect(run(made([](float, float, Swatch::Px& p) { p.h *= 4; p.r = std::min(1.f, p.r + .2f); })), "mips", kOk, "rough bumps");
 
     printf("drift\n");
