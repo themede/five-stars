@@ -124,7 +124,7 @@ struct SoftFold {
     float    gap = 0.03f;         // m; 0 or less: no such stop
     float    sb = 0.0f, sc = 0.0f;   // where p stands along a-b and a-c, m
     float    compliance = 5.0e-8f;
-    float    yield = 0.0f;        // N, each way
+    float    yield = 0.0f;        // N, each way; 0: free to slide, only the stop
     int16_t  group = 0;
 };
 
@@ -151,7 +151,8 @@ public:
     int  addBeam(const BeamSpec& s);
     int  addTri(int a, int b, int c, int group = 0, uint8_t material = 0);
     // k N/m and yield N sideways, along each of a-b and a-c. The plane must be
-    // further than `gap` from p as built, or there is no stop.
+    // further than `gap` from p as built, or there is no stop. yield 0: the
+    // stop alone, for two parts that only must not pass through each other.
     int  addFold(int p, int a, int b, int c, float gap, float k, float yield, int group = 0);
     void setGroupCount(int n) { m_groups.assign((size_t)std::max(n, 1), SoftGroupStats()); }
     // Masses to inverse masses, group totals. Call once after building.

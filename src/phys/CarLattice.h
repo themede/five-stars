@@ -115,6 +115,9 @@ struct CarLattice {
     std::vector<int> front;               // bumper beam
     std::vector<int> hood;
     std::vector<int> cabin;               // floor between the A and C pillars
+    // On a frame: its rails, front to back, four a station (left and right
+    // below, left and right above). Empty for a unibody.
+    std::vector<int> rails;
     // Door openings in the body: A low, A high, B low, B high (front doors);
     // B low, B high, C low, C high (rear). -1 where a car has no such door.
     int aperture[4][4] = { { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 } };

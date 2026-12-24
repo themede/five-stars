@@ -505,7 +505,7 @@ void SoftBody::solveFolds(float h) {
     for (SoftFold& f : folds) {
         if ((flags[f.p] | flags[f.a] | flags[f.b] | flags[f.c]) & NodeGone) continue;
         // Sideways: p's place along a-b, then along a-c.
-        for (int side = 0; side < 2; ++side) {
+        for (int side = 0; side < (f.yield > 0.0f ? 2 : 0); ++side) {
             const int nb = side ? f.c : f.b;
             float& s0 = side ? f.sc : f.sb;
             const Vec3 pa = XP[f.a] + DX[f.a];
@@ -521,7 +521,7 @@ void SoftBody::solveFolds(float h) {
             if (sum <= 0.0f) continue;
             float lam = -C / sum;
             const float cap = f.yield * h2;
-            if (cap > 0.0f && std::fabs(lam) > cap) {
+            if (std::fabs(lam) > cap) {
                 lam = lam > 0.0f ? cap : -cap;
                 const float F = lam * invH2;
                 const float slid = s + ws * lam + F * f.compliance;   // as a beam's new rest length
@@ -547,13 +547,11 @@ void SoftBody::solveFolds(float h) {
         const float ws = W[f.p] + sa * sa * W[f.a] + sb * sb * W[f.b] + sc * sc * W[f.c];
         if (ws <= 0.0f) continue;
         const Vec3 push = cr * ((f.gap - dn / cl) / (ws * cl));
-        // What it stops is lost, as at a wall (solveWorld): the speed the two
-        // sides brought to the stack.
-        const float vn = -dot(v[f.p] - v[f.a] * sa - v[f.b] * sb - v[f.c] * sc, cr) / cl;
-        if (vn > 0.0f) {
-            const float an = std::min(vn, (f.gap - dn / cl) / h);
-            m_contactLoss += 0.5f * (vn * vn - (vn - an) * (vn - an)) / ws;
-        }
+        // What it takes, by the work of its push: against the speed the two
+        // sides had come this far with and the one they are left with.
+        const float dn0 = dot(XP[f.p] - XP[f.a] * sa - XP[f.b] * sb - XP[f.c] * sc, cr) / cl;
+        const float push1 = f.gap - dn / cl;
+        m_contactLoss -= push1 / (ws * h) * 0.5f * ((dn / cl - dn0) + (f.gap - dn0)) / h;
         DX[f.p] += push * W[f.p];
         DX[f.a] -= push * (sa * W[f.a]);
         DX[f.b] -= push * (sb * W[f.b]);
