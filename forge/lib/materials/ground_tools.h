@@ -233,6 +233,34 @@ inline void gum(Swatch& sw, int seed, float perMetre2) {
     });
 }
 
+// Deals out a random number 0..1 to every piece so that no neighbourhood of
+// about `wave` metres ends up with more high ones than another. Chance alone
+// makes groups of light stones, and a group is what the eye finds again in the
+// next repeat. All values stay in use: only who gets which one changes.
+struct Seat { float x, y, area; };
+inline std::vector<float> deal(const std::vector<Seat>& at, float L, float wave, Rng& rng) {
+    const int n = (int)at.size(); std::vector<float> t((size_t)n), avg((size_t)n);
+    for (float& v : t) v = rng();
+    const float s2 = 2*sq(wave*.35f);
+    std::vector<int> order((size_t)n);
+    for (int pass = 0; pass < 6; ++pass) {
+        forge::parallelFor(n, [&](int i) {
+            float sum = 0, w = 0;
+            for (int j = 0; j < n; ++j) {
+                float dx = std::fabs(at[(size_t)i].x - at[(size_t)j].x), dy = std::fabs(at[(size_t)i].y - at[(size_t)j].y);
+                dx = std::min(dx, L - dx); dy = std::min(dy, L - dy);
+                float d2 = dx*dx + dy*dy; if (d2 > s2*4.5f) continue;
+                float g = std::exp(-d2/s2)*at[(size_t)j].area; sum += g*t[(size_t)j]; w += g;
+            }
+            avg[(size_t)i] = sum/w;
+        });
+        for (int i = 0; i < n; ++i) { t[(size_t)i] -= .9f*(avg[(size_t)i] - .5f); order[(size_t)i] = i; }
+        std::sort(order.begin(), order.end(), [&](int a, int b) { return t[(size_t)a] < t[(size_t)b] || (t[(size_t)a] == t[(size_t)b] && a < b); });
+        for (int i = 0; i < n; ++i) t[(size_t)order[(size_t)i]] = (i + .5f)/n;
+    }
+    return t;
+}
+
 // Takes out what is larger than about `wave` metres: a cloud or a dip that size
 // is what the eye finds again in the next repeat. The game lays its own large
 // variation over the ground, so nothing is lost. Amounts 0..1.
