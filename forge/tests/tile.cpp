@@ -66,6 +66,32 @@ int main() {
     check(bakeTile(recipe, 256, 2, other, error) && other.color.px[2] != maps.color.px[2],
           "seed and resolution reach the builder");
     checkNormals(other.normal);
+    // Ripples four texels long: how much of their slope is left in the map.
+    TileRecipe ripple = recipe;
+    ripple.build = [](int n, int) {
+        Swatch sw;
+        sw.begin(2.f, 2.f, 2.f/n);
+        sw.field([=](float x, float, Swatch::Px& p) { p.h = .0005f * std::sin(2*kPi*x*n/8); p.c = Vec3(.2f + .02f*x, .5f, .5f); });
+        sw.finish(.01f);
+        return sw;
+    };
+    if (bakeTile(ripple, 256, 1, other, error)) {
+        double steep = 0;
+        for (int x = 0; x < 256; ++x) steep += std::fabs(other.normal.at(x, 9)[0]/127.5 - 1)/256;
+        const double slope = .0005*kPi*256/4*std::sqrt(.5), kept = steep/(slope/std::sqrt(1 + slope*slope));
+        printf("         slope kept %.2f\n", kept);
+        check(kept > .80 && kept < 1, "ripples four texels long keep their slope");
+        // Red climbs by 10 of 255 across the tile. Averaged over 8 x 8 texels it
+        // must follow the ramp, not a staircase of whole numbers.
+        double worst = 0;
+        for (int b = 0; b < 32; ++b) {
+            double got = 0;
+            for (int k = 0; k < 64; ++k) got += other.color.at(b*8 + k%8, 40 + k/8)[0]/64.;
+            worst = std::max(worst, std::fabs(got - 255*(.2 + .02*(b + .5)*8*2/256)));
+        }
+        printf("         ramp off by %.3f of 255\n", worst);
+        check(worst < .12, "slow gradients have no steps");
+    } else check(false, error.c_str());
     check(!bakeTile(recipe, 70, 1, other, error) && !error.empty(), "reject invalid resolution");
     TileRecipe bad = recipe;
     bad.metres = 1.f;

@@ -51,6 +51,7 @@ struct Swatch {
     // Occlusion from the height field (horizon search out to `radius`
     // metres), slope variance, and the mip pyramid. Call once after drawing.
     void finish(float radius);
+    float reach = 0;                        // the radius finish was called with: bakeTile makes the final occlusion map from it
 
     // Filtered value at (x, y) metres (any value, it wraps) for a texel `fw`
     // metres wide (S::fw at bake time).

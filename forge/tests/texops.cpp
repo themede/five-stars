@@ -51,6 +51,7 @@ static void testFilters() {
     wraps("warp", [](const Map& a, const Map& x, const Map& y) { return tex::warp(a, x, y, .05f); });
     wraps("slopeBlur", [](const Map& a, const Map& x, const Map&) { return tex::slopeBlur(a, x, .02f, tex::Low); });
     wraps("curvature", [](const Map& a, const Map&, const Map&) { return tex::curvature(a, .02f).edge; });
+    { Map h = m; tex::each(h, [](float, float, int, float& x) { x *= .03f; }); const float d = gap(shifted(tex::occlusion(h, .05f), sx, sy), tex::occlusion(shifted(h, sx, sy), .05f)); check(d < .003f, "occlusion does not know where the tile's edge is", "%.4f", d); }
     wraps("even", [](const Map& a, const Map&, const Map&) { return tex::even(a, .1f); });
     const Map one(256, 1, 1.f), nil(256, 1); check(gap(tex::warp(m, one, nil, 5/256.f), shifted(m, -5, 0)) < 1e-4f, "warp by a constant is a shift");
     Map dot(256, 256); dot.v[dot.idx(128,128)] = 1; const Map line = tex::blurAlong(dot, 0, 64); double sum = 0, off = 0; for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) { sum += line.px(x,y); if (y != 128 || std::abs(x - 128) > 33) off += line.px(x,y); }
@@ -59,6 +60,10 @@ static void testFilters() {
     check(between && tex::mean(hi) - tex::mean(lo) > .05f, "slopeBlur: Low only takes away, High only adds"); check(gap(tex::slopeBlur(m, nil, .03f, tex::Low), m) == 0, "slopeBlur along nothing changes nothing");
 }
 static void testShape() {
+    // a round pit 10 cm across and 3 cm deep: as dark whichever way one looks, darker when deeper, and the open stays white
+    auto pit = [](float deep) { return tex::occlusion(tex::make(256, 1, [=](float u, float v) { return -deep*sst(.055f, .045f, std::hypot(u - .5f, v - .5f)); }), .1f); };
+    const Map o = pit(.03f), o2 = pit(.06f); float lo = 9, hi = 0; for (int k = 0; k < 48; ++k) { const float a = k*kPi/24, v = o.at(.5f + .035f*std::cos(a), .5f + .035f*std::sin(a)); lo = std::min(lo, v); hi = std::max(hi, v); }
+    check(o.at(.5f,.5f) < .70f && o2.at(.5f,.5f) < o.at(.5f,.5f) - .1f && o.at(.1f,.1f) > .999f, "occlusion: a pit is dark, a deeper one darker, the open white", "%.2f, %.2f, %.3f", o.at(.5f,.5f), o2.at(.5f,.5f), o.at(.1f,.1f)); check(hi - lo < .02f, "occlusion has no spokes", "%.3f round the ring", hi - lo);
     // a raised plate 40 cm across with a 1 cm chamfer
     const Map h = tex::make(512, 1, [](float u, float v) { const float d = .2f - std::max(std::fabs(u - .5f), std::fabs(v - .5f)); return .01f*sst(-.005f, .005f, d); }); const tex::Curve c = tex::curvature(h, .008f);
     check(c.edge.at(.693f,.5f) > .5f && c.cavity.at(.707f,.5f) > .5f && c.edge.at(.707f,.5f) == 0 && c.edge.at(.5f,.5f) < .01f && c.cavity.at(.1f,.1f) < .01f, "curvature: rim bright, foot dirty, flats clean", "edge %.2f cavity %.2f", c.edge.at(.693f,.5f), c.cavity.at(.707f,.5f));
