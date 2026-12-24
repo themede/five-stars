@@ -407,7 +407,15 @@ static void testTurning() {
     lockCircle(Machine(vehicleDef("tipper"), 13900.0f), "26 t rigid, kerb to kerb, m", 16.0f, 21.0f);
     lockCircle(Machine(bus12(), 6000.0f), "12 m bus, kerb to kerb, m", 17.0f, 22.0f);
     lockCircle(Machine(tractor42()), "4x2 tractor alone, kerb to kerb, m", 12.0f, 16.0f);
-    note("40 ft bus of the catalogue, kerb to kerb, m", lockCircle(Machine(vehicleDef("bus"), 6000.0f)), "7.2 m between its axles, not 5.9: no 12.5 m circle for it");
+    {   // 7.2 m between its axles, not 5.9: no 12.5 m circle for it. A 40 ft
+        // city bus sweeps 42 to 45 ft with its front corner (from memory).
+        const VehicleDef d = vehicleDef("bus");
+        const float across = lockCircle(Machine(d, 6000.0f)), base = d.axles[0].z - d.axles[1].z;
+        const float mid = std::sqrt(sq(0.5f * across) - sq(base)) - 0.5f * d.axles[0].track;
+        note("40 ft bus of the catalogue, kerb to kerb, m", across, "driven, its tyres slipping as they do");
+        const float corner = std::sqrt(sq(mid + 0.5f * d.width) + sq(d.zFront - d.axles[1].z));
+        check(corner > 12.8f && corner < 13.7f, "... its front corner swings round at, m", corner, "12.8 - 13.7");
+    }
     {
         Machine b(bus12(), 6000.0f);
         const Swept s = sweep(b, 12.45f, corner(b));
