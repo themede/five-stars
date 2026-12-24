@@ -1461,7 +1461,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const std::string assetRoot = findAssetRoot();
     CarPlay carplay;
     carplay.setAssetRoot(assetRoot);
-    if (!carplay.init(gfx, CarKind::Sports, atCount >= 2 ? spawnPos : village.carPad().pos, atCount >= 2 ? spawnYaw : village.carPad().yaw)) {
+    if (!carplay.init(gfx, CarKind::Sports, atCount >= 2 && !hasFlag(L"-afoot") ? spawnPos : village.carPad().pos,
+                      atCount >= 2 && !hasFlag(L"-afoot") ? spawnYaw : village.carPad().yaw)) {
         MessageBoxA(win.hwnd(), "Failed to build the car meshes", "person", MB_ICONERROR);
         return 1;
     }

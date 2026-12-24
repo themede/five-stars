@@ -124,6 +124,8 @@ private:
     float m_idleTime = 0.0f;
     float m_ads = 0.0f, m_zoom = 1.0f;
     float m_lookRate = 0.0f;
+    Vec3  m_aimed;                                              // what the arm hangs from
+    float m_tight = 0.0f, m_side = 1.0f, m_sideStep = 0.0f;     // past the shoulder in a narrow place
     float m_shoulder = 0.0f;
     float m_bobPhase = 0.0f;
     bool  m_orbitLocked = false;
