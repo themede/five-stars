@@ -861,8 +861,8 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN) {
     Vec3  worstN;
     if (!m_obs) return 0.0f;
     for (const Obstacle& o : *m_obs) {
-        if (!o.blocksBody()) continue;
         Vec3 p = c.state().pos;
+        if (m_step > 0.0f ? !o.blocksBodyAt(p.y, m_step) : !o.blocksBody()) continue;
         Vec3 mn = o.center - o.half, mx = o.center + o.half;
         // On the lid of a crate or a bench: that is standing, not a wall.
         // A brownstone is taller than a person; its top is not this case.

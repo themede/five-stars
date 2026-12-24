@@ -20,6 +20,7 @@
 #pragma once
 #include <vector>
 #include "../core/Math.h"
+#include "StandTops.h"
 
 namespace pm {
 
@@ -111,13 +112,21 @@ private:
 struct GroundProbe {
     const Ground* ground = nullptr;
     const Decks*  decks = nullptr;
-    float refY = 0.0f;
+    const StandTops* tops = nullptr;   // for bodies on foot: steps, platforms, roofs
+    float refY = 0.0f, refX = 0.0f, refZ = 0.0f;
     float reach = 0.65f;         // how far above refY a surface may still count
+    bool  onFloor = false;       // aboard something with a floor of its own, at `floor`
+    float floor = 0.0f;
 
     float height(float x, float z) const;
+    // The deck or the top above the ground here, if there is one to stand on.
+    bool  raised(float x, float z, float& y) const;
     static float cb(void* user, float x, float z) {
         return static_cast<const GroundProbe*>(user)->height(x, z);
     }
+    // For a body on the ground, whose feet may poke through a wall its middle is
+    // held by: behind the wall is no lower than on this side.
+    static float fallen(void* user, float x, float z);
 };
 
 } // namespace pm

@@ -1,5 +1,5 @@
 // The smallest test of a part of New York; copy it to start another.
-//   build_ny\t.bat ny_sample.cpp src\world\NyDetail.cpp src\world\NewYork.cpp src\world\Highway.cpp src\world\Roads.cpp src\world\Ground.cpp src\world\Water.cpp src\world\Sidewalks.cpp
+//   build_ny\t.bat ny_sample.cpp src\world\NyDetail.cpp src\world\NewYork.cpp src\world\Highway.cpp src\world\StandTops.cpp src\world\Roads.cpp src\world\Ground.cpp src\world\Water.cpp src\world\Sidewalks.cpp
 #include "ny_view.h"
 #include "../src/world/Roads.h"
 #include <cstdio>

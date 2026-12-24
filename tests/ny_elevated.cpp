@@ -154,6 +154,11 @@ int main(int argc, char**) {
             const float xs = nyel::kX + side * 9.1f, xg = nyel::kX + side * 6.55f, xp = nyel::kX + side * 5.0f;
             const float top = mz1 + 22 * 0.28f + 0.8f;
             const Vec3 way[] = { { xs, 0, foot - 1.0f }, { xs, 0, mz0 + 1.0f }, { xg, 0, mz0 + 1.0f }, { xg, 0, mz1 - 1.0f }, { xs, 0, mz1 - 1.0f }, { xs, 0, top }, { xp, 0, top } };
+            if (climbed == 0) {                        // to walk it in the game: person -newyork -walkto ...
+                std::printf("-walkto ");
+                for (const Vec3& q : way) std::printf("%.2f,%.2f;", q.x, q.z);
+                std::printf("\n");
+            }
             float y = 0.0f;
             bool ok = foot < 1e8f && mz0 < 1e8f;
             for (int i = 0; ok && i + 1 < (int)(sizeof way / sizeof way[0]); ++i) {

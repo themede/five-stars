@@ -474,10 +474,22 @@ void NewYork::buildStrip(NyBlock& b, uint32_t& rng) {
         for (int s : { -1, 1 }) {
             if (rnd(rng) < 0.45f) continue;
             const float z = kCrossZ + (float)s * (0.5f * (b.z1 - b.z0) - 27.5f);
-            if (rnd(rng) < 0.5f)
-                b.boxes.push_back(makeBox(Vec3(x, 1.3f, z), Vec3(3.05f, 1.3f, 1.22f),
-                                          Vec3(pick(rng, .1f, .5f), pick(rng, .15f, .3f), pick(rng, .1f, .4f)), NySkin::Metal, true, false));
-            else
+            if (rnd(rng) < 0.5f) {
+                // A shipping container: ribs down the sides, a frame, doors at one end.
+                static const Vec3 kPaints[6] = { Vec3(.34f, .10f, .06f), Vec3(.07f, .14f, .24f), Vec3(.08f, .20f, .14f),
+                                                 Vec3(.42f, .22f, .05f), Vec3(.30f, .30f, .28f), Vec3(.22f, .07f, .07f) };
+                const Vec3 paint = kPaints[dice(rng, 6)];
+                auto bit = [&](const Vec3& at, const Vec3& half, const Vec3& tint) {
+                    b.boxes.push_back(makeBox(Vec3(x, 0, z) + at, half, tint, NySkin::Metal, false, false));
+                };
+                b.boxes.push_back(makeBox(Vec3(x, 1.32f, z), Vec3(3.0f, 1.20f, 1.16f), paint, NySkin::Metal, true, false));
+                for (int t : { -1, 1 }) {
+                    for (int i = 0; i < 12; ++i) bit(Vec3(-2.68f + 0.487f * (float)i, 1.32f, 1.175f * (float)t), Vec3(0.12f, 1.12f, 0.02f), paint * 1.12f);
+                    for (float y : { 0.14f, 2.52f }) bit(Vec3(0, y, 1.17f * (float)t), Vec3(3.05f, 0.08f, 0.05f), paint * 0.8f);
+                    for (int e : { -1, 1 }) bit(Vec3(2.98f * (float)e, 1.33f, 1.15f * (float)t), Vec3(0.08f, 1.27f, 0.08f), paint * 0.8f);
+                    for (float d : { 0.30f, 0.80f }) bit(Vec3(3.03f, 1.32f, d * (float)t), Vec3(0.025f, 1.12f, 0.025f), Vec3(.42f, .42f, .40f));
+                }
+            } else
                 b.boxes.push_back(makeBox(Vec3(x, 0.55f, z), Vec3(0.6f, 0.55f, 0.6f), Vec3(.50f, .38f, .24f), NySkin::Wood));
         }
 }
@@ -778,6 +790,16 @@ void City::buildNewYork() {
     m_hospital = Vec3(-50.0f, 0, -290.0f);
     m_car = NewYork::carPad();
     m_lawnX0 = kParkX0; m_lawnX1 = kParkX1; m_lawnZ0 = kParkZ0; m_lawnZ1 = kParkZ1;
+}
+
+void NewYork::standTops(StandTops& out) const {
+    out.clear();
+    for (const NyBlock& b : m_blocks)
+        for (const NyBox& x : b.boxes) if (x.solid) out.add(x.center, x.half);
+    for (const NyBox& x : m_marks) if (x.solid) out.add(x.center, x.half);
+    for (const Solid& s : m_extra) if (!s.deck && !s.rail) out.add(s.center, s.half);
+    for (const Decks::Solid& s : m_decks.solids())
+        if (s.kind == Decks::Kind::Rail) out.add(s.center, s.half, false);
 }
 
 void NewYork::solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) const {

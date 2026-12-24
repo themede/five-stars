@@ -17,10 +17,28 @@ inline Vec3 along(const Vec3& right) { return Vec3(-right.z, 0, right.x); }
 }
 
 float GroundProbe::height(float x, float z) const {
+    if (onFloor) return floor;
     const float y = ground ? ground->heightAt(x, z) : 0.0f;
+    float up;
+    return raised(x, z, up) ? std::max(y, up) : y;
+}
+
+float GroundProbe::fallen(void* user, float x, float z) {
+    const GroundProbe& g = *static_cast<const GroundProbe*>(user);
+    const float y = g.height(x, z);
+    if (y > g.refY - 0.8f || !g.tops) return y;
+    return g.tops->wallBetween(g.refX, g.refZ, x, z, g.refY + 0.6f) ? g.refY : y;
+}
+
+bool GroundProbe::raised(float x, float z, float& y) const {
     DeckHit h;
-    if (decks && decks->below(x, z, refY + reach, h)) return std::max(y, h.y);
-    return y;
+    h.y = 0.0f;
+    const bool deck = decks && decks->below(x, z, refY + reach, h);
+    float top = 0.0f;
+    const bool box = tops && tops->below(x, z, refY + StandTops::kStep, top);
+    if (deck) y = h.y;
+    if (box && (!deck || top > y)) y = top;
+    return deck || box;
 }
 
 void Decks::clear() {

@@ -128,6 +128,8 @@ public:
     // `rail` boxes are for people and bullets: a car asks Decks::hold instead.
     struct Solid { Vec3 center, half; Surface surface; bool deck; bool rail = false; };
     void solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) const;
+    // Every fixed solid's top, for feet. Trees and posts are left out.
+    void standTops(StandTops& out) const;
     // More of them, from the parts of the district made elsewhere (NyDetail).
     void addSolids(const std::vector<Solid>& s) { m_extra.insert(m_extra.end(), s.begin(), s.end()); }
     void addLabels(const std::vector<NyLabel>& l) { m_labels.insert(m_labels.end(), l.begin(), l.end()); }

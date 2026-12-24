@@ -1652,13 +1652,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     remotes.setHeightQuery(&Ground::heightCb, &ground);
     // On foot and at the wheel the ground may be a bridge. Each has a probe that
     // knows how high it is itself, so the road overhead is never the floor.
+    StandTops nycTops;
     GroundProbe heroProbe, carProbe;
     heroProbe.ground = carProbe.ground = &ground;
     heroProbe.refY = spawnPos.y;
     if (newYork) {
         heroProbe.decks = carProbe.decks = &nyc.decks();
+        nyc.standTops(nycTops);
+        heroProbe.tops = &nycTops;
+        crowd.setStep(StandTops::kStep);
         loco.setHeightQuery(&GroundProbe::cb, &heroProbe);
-        heroFall.setHeightQuery(&GroundProbe::cb, &heroProbe);
+        heroFall.setHeightQuery(&GroundProbe::fallen, &heroProbe);
         carplay.setDecks(&carProbe);
     }
     auto looseLidY = [](void* user, float x, float z) -> float {
@@ -1910,6 +1914,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool cleanView = hasFlag(L"-nohud");
     bool showMinimap = !cleanView && !hasFlag(L"-nomap");
     bool demo = walkDemo || hasFlag(L"-demo");
+    std::vector<Vec3> walkTo;                     // -walkto x,z;x,z;...
+    size_t walkNext = 0;
+    {
+        const std::string way = flagText(L"-walkto");
+        for (const char* p = way.c_str(); p && *p;) {
+            Vec3 at;
+            if (std::sscanf(p, "%f,%f", &at.x, &at.z) != 2) break;
+            walkTo.push_back(at);
+            p = std::strchr(p, ';');
+            if (p) ++p;
+        }
+    }
     float walkTime = 0;
     if (hasFlag(L"-wire")) gfx.setWireframe(true);
     float fpsAcc = 0.0f, fpsTimer = 0.0f;
@@ -2242,7 +2258,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const bool have = i < (int)poolNear.size();
             const NewYork::Solid s = have ? poolNear[(size_t)i]
                                           : NewYork::Solid{ nowhere, Vec3(), Surface::Stone, false };
-            obstacles[k] = Obstacle{ s.center, s.half };
+            obstacles[k] = Obstacle{ s.center, s.half, s.deck };
             // The car rides decks and is held by rails; Decks knows both exactly.
             carBlocks[k] = s.deck || s.rail ? SolidBox{ nowhere, Vec3() } : SolidBox{ s.center, s.half };
             world.boxes[k].mn = s.center - s.half;
@@ -2837,6 +2853,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 demoAim = demoFire = false;
             }
         }
+        if (walkNext < walkTo.size() && !selecting) {
+            // -walkto: the controller's own input, held towards one point after another.
+            const Vec3 to = walkTo[walkNext] - hero.state().pos;
+            gait = 0;
+            moveDir = normalizeSafe(Vec3(to.x, 0, to.z), Vec3(0, 0, 1));
+            if (hasFlag(L"-trace")) {
+                if (FILE* f = std::fopen("trace.log", "a")) {
+                    std::fprintf(f, "%.2f  %.2f %.2f %.2f  ground %.2f fall %d air %d\n", totalTime, hero.state().pos.x, hero.state().pos.y,
+                                 hero.state().pos.z, hero.groundHeight(), (int)heroFall.active(), (int)jumper.airborne());
+                    std::fclose(f);
+                }
+            }
+            if (lengthXZ(to) < 0.25f) {
+                char line[96];
+                std::snprintf(line, sizeof line, "walkto %zu at %.2f %.2f %.2f, %.1f s\n", walkNext, hero.state().pos.x,
+                              hero.state().pos.y, hero.state().pos.z, totalTime);
+                if (FILE* f = std::fopen("walkto.log", walkNext ? "a" : "w")) { std::fputs(line, f); std::fclose(f); }
+                if (++walkNext == walkTo.size()) moveDir = Vec3();
+            }
+        }
         if (fate.locked()) {
             moveDir = Vec3();
             demoFire = demoPunch = demoAim = demoGuard = false;
@@ -3148,20 +3184,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Whether the player is on a road in the air. Everything below reads the
         // same sample, so this is the one place that has to know.
         heroProbe.refY = hero.state().pos.y;
+        heroProbe.refX = hero.state().pos.x;
+        heroProbe.refZ = hero.state().pos.z;
         bool heroOnDeck = false;
         if (newYork) {
             refreshPool(driving ? carplay.car().position() : hero.state().pos);
-            DeckHit deck;
+            float up;
             const Vec3 at = hero.state().pos;
-            if (nyc.decks().below(at.x, at.z, at.y + heroProbe.reach, deck) && deck.y > feetGround.height + 0.01f) {
+            heroProbe.onFloor = false;
+            if (heroProbe.raised(at.x, at.z, up) && up > feetGround.height + 0.01f) {
                 feetGround.feel = groundFeel(Surface::Concrete);
-                feetGround.height = deck.y;
+                feetGround.height = up;
                 feetGround.normal = Vec3(0, 1, 0);
                 heroOnDeck = true;
-                hero.setGroundHeight(deck.y);
+                hero.setGroundHeight(up);
             }
-            if (busAboard >= 0 || train.aboard()) {   // these have floors of their own
-                feetGround.height = train.aboard() ? nyel::kFloorY : fleet.aboard(busAboard).y;
+            heroProbe.onFloor = busAboard >= 0 || train.aboard();
+            if (heroProbe.onFloor) {
+                feetGround.height = heroProbe.floor = train.aboard() ? nyel::kFloorY : fleet.aboard(busAboard).y;
                 feetGround.normal = Vec3(0, 1, 0);
                 heroOnDeck = true;
                 hero.setGroundHeight(feetGround.height);

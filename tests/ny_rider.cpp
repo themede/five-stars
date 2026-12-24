@@ -1,6 +1,6 @@
 // A cab and a bus on the roads of New York: they go where they are sent, along the
 // lanes, without a jump, and never over a red light or into the car in front.
-//   build_ny\t.bat ny_rider.cpp src\game\LaneRider.cpp src\game\CityMap.cpp src\world\NyDetail.cpp src\world\NewYork.cpp src\world\Highway.cpp src\world\Roads.cpp src\world\Ground.cpp src\world\Water.cpp src\world\Sidewalks.cpp
+//   build_ny\t.bat ny_rider.cpp src\game\LaneRider.cpp src\game\CityMap.cpp src\world\NyDetail.cpp src\world\NewYork.cpp src\world\Highway.cpp src\world\StandTops.cpp src\world\Roads.cpp src\world\Ground.cpp src\world\Water.cpp src\world\Sidewalks.cpp
 #include "../src/game/CityMap.h"
 #include "../src/game/LaneRider.h"
 #include "../src/world/NewYork.h"
