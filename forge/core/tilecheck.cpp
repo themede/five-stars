@@ -169,25 +169,53 @@ void checkSeam(Report& r, const TileMaps& m, const TileCheckInfo& info, TileFind
 // Blotches: tone areas wider than 1/8 of the tile. From across the street they
 // are all that is left, and they come back at every period. A lively fine
 // pattern hides them a little, hence the division.
+// What a tile repeats inside itself is its pattern, slabs in thirds or halves,
+// and no blotch: of all such patterns the one that explains most is taken out.
 //
-// Lone spots: for every patch of about 1/20 of the tile, how far the most similar
+// Lone spots: for every patch of about 1/10 of the tile, how far the most similar
 // patch elsewhere in the tile is. A joint, a knit stitch, a grain of asphalt
 // has a double; one crack among even grain has none, and the eye finds it again
 // in every repeat. The number is how far the loneliest patches stand above the
-// typical one.
+// typical one. A lively texture hides them, but only partly: hence the root.
+// Smaller patches count every rust dot that nobody notices and miss what does
+// catch the eye, a loop in bark or a dark clump of leaves.
 //
 // Scaled so that 1 of either is where the eye begins to catch it in the 4x4
-// sheets of 23 December 2026 (plaster and leather just over, oak and bark just
-// under; skin, wool and denim even). The two add up like the sides of a right angle.
+// sheets. Set on 24 December 2026 against 40 materials marked by eye before the
+// numbers were known, then tried on the older maps of the game. The two add up
+// like the sides of a right angle.
 //
 // Patches are looked for at whole cells. Three slabs to a tile do not fall on a
-// grid of 128 and none would find its double, so the search runs on 128 and on
-// 120 (thirds, fifths, sixths) and the calmer answer counts: a grid that does
-// not fit can only add loneliness.
+// grid of 64 and none would find its double, so the search runs on 64 and on 60
+// (thirds, fifths, sixths) and the calmer answer counts: a grid that does not
+// fit can only add loneliness.
 //
 // A strip (a trench along the street) is laid once across: what is the same
 // all along it is taken out first, what comes back along the street stays.
 const float kBlotchSeen = .85f, kLoneSeen = .70f;
+float loneliness(float patch, float typical) { return (patch - typical) / std::sqrt(typical + .5f) / kLoneSeen; }
+// Rms of the tone areas of 1/8, less the pattern of ku x kv repeats that explains
+// them best. `fine` has 24 cells: halves, thirds and quarters fall on it. The mean
+// over the repeats also takes a share 1/(ku kv) of what is random; that is put back.
+float blotchiness(const Plane& fine) {
+    const int n = fine.n;
+    const Vec3 mean = meanOf(fine);
+    float least = 1e9f;
+    for (int ku = 1; ku <= 4; ++ku) for (int kv = 1; kv <= 4; ++kv) {
+        if ((ku == 1) != (kv == 1)) continue;       // a stripe down the whole tile is no pattern: it comes back across
+        std::vector<Vec3> area(64, Vec3(0,0,0));
+        for (int y = 0; y < n; ++y) for (int x = 0; x < n; ++x) {
+            Vec3 s(0,0,0);
+            for (int j = 0; j < kv; ++j) for (int i = 0; i < ku; ++i) s = s + fine.v[(size_t)((y + j * n / kv) % n) * n + (x + i * n / ku) % n];
+            const Vec3 pattern = ku * kv == 1 ? mean : s * (1.f / (ku * kv));
+            area[(size_t)(y * 8 / n) * 8 + x * 8 / n] = area[(size_t)(y * 8 / n) * 8 + x * 8 / n] + (fine.v[(size_t)y * n + x] - pattern) * (64.f / (n * n));
+        }
+        double s2 = 0;
+        for (const Vec3& a : area) s2 += dot(a, a);
+        least = std::min(least, (float)std::sqrt(s2 / 64 / (ku * kv == 1 ? 1. : 1 - 1. / (ku * kv))));
+    }
+    return least;
+}
 Plane withoutRows(Plane p) {
     for (int y = 0; y < p.n; ++y) {
         Vec3 s(0,0,0), *row = &p.v[(size_t)y * p.n];
@@ -198,7 +226,7 @@ Plane withoutRows(Plane p) {
     return p;
 }
 float loneSpots(const Plane& p, std::vector<TileFindings::Spot>& spots) {
-    const int B = 6, step = 3, n = p.n, side = (n + step - 1) / step, wide = 2 * n;
+    const int B = 6, step = 2, n = p.n, side = (n + step - 1) / step, wide = 2 * n;
     std::vector<Vec3> twice((size_t)wide * (n + B));            // no wrapping in the inner loop
     for (int y = 0; y < n + B; ++y) for (int x = 0; x < wide; ++x) twice[(size_t)y * wide + x] = p.v[(size_t)(y % n) * n + x % n];
     auto at = [&](int x, int y) -> const Vec3& { return twice[(size_t)y * wide + x]; };
@@ -223,7 +251,7 @@ float loneSpots(const Plane& p, std::vector<TileFindings::Spot>& spots) {
     std::sort(order.begin(), order.end(), [&](int a, int b) { return lonely[a] > lonely[b]; });
     spots.clear();
     for (int i : order) {
-        const float strength = (lonely[i] - typical) / (typical + 1) / kLoneSeen;
+        const float strength = loneliness(lonely[i], typical);
         if (strength < .75f || spots.size() >= 8) break;
         const float u = std::fmod((i % side * step + B * .5f) / n, 1.f), v = std::fmod((i / side * step + B * .5f) / n, 1.f);
         bool close = false;
@@ -233,17 +261,17 @@ float loneSpots(const Plane& p, std::vector<TileFindings::Spot>& spots) {
         }
         if (!close) spots.push_back({ u, v, (float)B / n, strength });
     }
-    return (top - typical) / (typical + 1) / kLoneSeen;
+    return loneliness(top, typical);
 }
-void checkRepeat(Report& r, std::vector<Plane> pyramid, Plane fifths, const TileCheckInfo& info, TileFindings& f) {
-    if (info.strip) { for (Plane& p : pyramid) p = withoutRows(p); fifths = withoutRows(fifths); }
+void checkRepeat(Report& r, std::vector<Plane> pyramid, Plane fifths, Plane areas, const TileCheckInfo& info, TileFindings& f) {
+    if (info.strip) { for (Plane& p : pyramid) p = withoutRows(p); fifths = withoutRows(fifths); areas = withoutRows(areas); }
     // pyramid: 128, 64, 32, 16, 8 in Lab
     const float b1 = bandBetween(pyramid[0], pyramid[1]), b2 = bandBetween(pyramid[1], pyramid[2]), b3 = bandBetween(pyramid[2], pyramid[3]);
-    const float fine = std::sqrt(b1*b1 + b2*b2 + b3*b3), coarse = spread(pyramid[4]);
+    const float fine = std::sqrt(b1*b1 + b2*b2 + b3*b3), coarse = blotchiness(areas);
     f.blotches = coarse / (1 + .08f * fine) / kBlotchSeen;
 
     std::vector<TileFindings::Spot> other;
-    f.lone = loneSpots(pyramid[0], f.spots);
+    f.lone = loneSpots(pyramid[1], f.spots);
     const float onFifths = loneSpots(fifths, other);
     if (onFifths < f.lone) { f.lone = onFifths; f.spots = other; }
     const float lone = std::min(2.5f, f.lone);      // a dozen rust dots are not ten times worse than one crack
@@ -295,8 +323,9 @@ void checkMetal(Report& r, const TileMaps& m, const Plane& colour) {
         if (v >= 128) { ++metal; dark += luminance(colour.v[i]) < .15f; }
     }
     const double all = (double)m.metallic.px.size(), h = 100 * half / all, d = metal ? 100.0 * dark / metal : 0;
-    r.add("metal", h > 15 || d > 30 ? kWarn : kOk, "%.1f%% metal, %.0f%% of it darker than metals get; neither one nor the other: %.1f%%%s%s", 100 * metal / all, d, h,
-          h > 15 ? "; decide where it is bare" : "", d > 30 ? "; the dark is dirt or rust, not metal" : "");
+    const bool dirty = d > 30 && dark > .02 * all;      // a few rivets do not matter
+    r.add("metal", h > 15 || dirty ? kWarn : kOk, "%.1f%% metal, %.0f%% of it darker than metals get; neither one nor the other: %.1f%%%s%s", 100 * metal / all, d, h,
+          h > 15 ? "; decide where it is bare" : "", dirty ? "; the dark is dirt or rust, not metal" : "");
 }
 
 // ----------------------------------------------------------------- rough ---
@@ -501,13 +530,13 @@ void checkTile(Report& r, const TileMaps& m, const TileCheckInfo& info, TileFind
     Plane lit = litPlane(m);
     if (lit.n < 128) { Plane up(128); for (int y = 0; y < 128; ++y) for (int x = 0; x < 128; ++x) up.at(x, y) = lit.at(x * lit.n / 128, y * lit.n / 128); lit = up; }
     while (lit.n > 512) lit = halved(lit);
-    const Plane fifths = inLab(resampled(lit, 120));
+    const Plane fifths = inLab(resampled(lit, 60)), areas = inLab(resampled(lit, 24));
     while (lit.n > 128) lit = halved(lit);
     std::vector<Plane> pyramid;
     for (; lit.n >= 8; lit = halved(lit)) pyramid.push_back(inLab(lit));
     const Plane colour = colourPlane(m.color), labFull = inLab(colour), slope = slopes(m.normal);
     checkSeam(r, m, info, f);
-    checkRepeat(r, pyramid, fifths, info, f);
+    checkRepeat(r, pyramid, fifths, areas, info, f);
     checkAlbedo(r, m, colour);
     checkMetal(r, m, colour);
     checkRough(r, m, info);

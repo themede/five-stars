@@ -57,10 +57,10 @@ static void expectBad(const Run& r, const char* name, const char* label) {     /
     check(l && l->level >= kWarn, label, l ? l->text : "no such line");
 }
 
-// 4 x 4 plates with a joint; `at` moves the joints off the edge of the tile.
-static Touch plates(float at) {
+// 4 x 4 (or n x n) plates with a joint; `at` moves the joints off the edge of the tile.
+static Touch plates(float at, int across = 4) {
     return [=](float u, float v, Swatch::Px& p) {
-        auto near4 = [&](float t) { const float f = (t + at) * 4; return std::fabs(f - std::floor(f + .5f)) / 4; };
+        auto near4 = [&](float t) { const float f = (t + at) * across; return std::fabs(f - std::floor(f + .5f)) / across; };
         const float joint = smooth(.008f, .005f, std::min(near4(u), near4(v)));
         p.h -= .004f * joint;
         p.c = p.c * (1 - .45f * joint);
@@ -117,6 +117,20 @@ int main(int argc, char** argv) {
         p.c = p.c * (1 - .6f * on); p.h -= .003f * on;
     })), "repeat", "one crack");
     expect(run(made(plates(0))), "repeat", kOk, "sixteen plates, each like the others");
+    expect(run(made(plates(.1f, 3))), "repeat", kOk, "nine plates: thirds do not fall on a grid of 64");
+    {
+        const Touch trench = [](float, float v, Swatch::Px& p) { p.c = p.c * (1 - .4f * smooth(.13f, .11f, std::fabs(v - .4f))); };
+        const Touch cracked = [=](float u, float v, Swatch::Px& p) {
+            trench(u, v, p);
+            const float path = .75f + .03f * std::sin(u * 21), on = smooth(.006f, .003f, std::fabs(v - path)) * smooth(.3f, .33f, u) * smooth(.6f, .57f, u);
+            p.c = p.c * (1 - .6f * on); p.h -= .003f * on;
+        };
+        TileCheckInfo info;
+        expect(run(made(trench), info), "repeat", kFail, "a trench on every tile of a square");
+        info.strip = true;
+        expect(run(made(trench), info), "repeat", kOk, "the same trench laid once, along a street");
+        expectBad(run(made(cracked), info), "repeat", "a crack beside it comes back along the street");
+    }
     {
         const Touch cloud = [](float u, float v, Swatch::Px& p) { p.c = p.c * (1 + .6f * (grain(u, v, 4, 7) - .5f)); };
         const float small = run(made(cloud, 256)).found.repeat, big = run(made(cloud, 1024)).found.repeat;
@@ -141,6 +155,7 @@ int main(int argc, char** argv) {
     expect(run(made([](float u, float v, Swatch::Px& p) { p.m = grain(u, v, 24, 9) > .5f ? 1.f : 0.f; })), "metal", kOk, "paint worn down to the metal");
     expect(run(made([](float, float, Swatch::Px& p) { p.m = .5f; })), "metal", kWarn, "half a metal");
     expect(run(made([](float, float, Swatch::Px& p) { p.m = 1; p.c = p.c * .4f; })), "metal", kWarn, "black metal");
+    expect(run(made([](float u, float, Swatch::Px& p) { p.m = u < .012f ? 1.f : 0.f; if (u < .012f) p.c = p.c * .4f; })), "metal", kOk, "a dirty rivet or two");
     expect(run(made([](float, float, Swatch::Px& p) { p.m = 1; })), "albedo", kNA, "metals have a reflectance, not an albedo");
 
     printf("rough\n");
