@@ -264,6 +264,18 @@ void Design::outside() {
             sweepArc(roll,Z,X,Y,.177f,0,PI,18,.033f,.033f,aluminium,trim);
             pad(shell,roll-Z*.121f,{.209f,.079f,.212f},.072f,paint);
         }
+        if (!sport) {
+            // One pane in the door, one behind it unless that side is panelled.
+            const float post = doorStart-.029f, lean = .020f;
+            auto pane = [&](Mesh& dst, float z0, float z1, float top0, float top1) {
+                patch(dst,4,4,side,Vec3(1,1,1),[&](float u,float v) {
+                    return Vec3(sign*(lerpf(baseWidth,highWidth,v)+lean*std::sin(PI*v)),
+                                lerpf(belt-.010f,crest,v),lerpf(lerpf(z0,z1,u),lerpf(top0,top1,u),v));
+                });
+            };
+            pane(m.clear[sign<0 ? GlassSideL : GlassSideR],post,screen,post,header);
+            if (!van) pane(m.clear[GlassRear],deck,post,roofBack,post);
+        }
         Mesh& sideGlass=m.glass[sign<0 ? GlassSideL : GlassSideR];
         addCyl(sideGlass,{sign*baseWidth,belt+.003f,doorStart},{sign*baseWidth,belt+.003f,doorEnd},.009f,Vec3(.15f,.25f,.30f),6);
     }
@@ -282,6 +294,10 @@ void Design::outside() {
         float z = f?screen:deck, top = f?header:roofBack;
         float y = f?belt:shoulder(deck), to = !f && sport ? y+.121f : crest;
         if (!f) addCyl(shell,{-highWidth,to,top},{highWidth,to,top},.027f,paint);
+        patch(m.clear[f?GlassWindscreen:GlassRear],10,5,Y+Z*(f?1.f:-1.f),Vec3(1,1,1),[&](float u,float v) {
+            const float x=2*u-1, w=lerpf(baseWidth,highWidth,v)-.030f;
+            return Vec3(x*w,lerpf(y,to,v),lerpf(z,top,v)+(f?1.f:-1.f)*.055f*(1-x*x)*std::sin(PI*(.25f+.60f*v)));
+        });
         addCyl(pane,{-baseWidth,y,z},{baseWidth,y,z},.018f,rubber,8);
         for (float sign : {-1.f,1.f})
             addCyl(pane,{sign*(baseWidth-.047f),y,z},{sign*(highWidth-.047f),to,top},.009f,Vec3(.21f,.32f,.39f),6);
@@ -561,6 +577,7 @@ void CarBody::buildCityModel(CarKind kind, const ChassisSpec& spec, const Vec3& 
     for (SimpleMeshData* p : {&out.shell,&out.cabin,&out.metal,&out.glow,&out.needle}) finishMesh(*p,0);
     for (SimpleMeshData& p : out.panel) finishMesh(p,0);
     for (SimpleMeshData& p : out.glass) finishMesh(p,0);
+    for (SimpleMeshData& p : out.clear) finishMesh(p,0);
     for (SimpleMeshData& p : out.lamp) finishMesh(p,0);
 }
 

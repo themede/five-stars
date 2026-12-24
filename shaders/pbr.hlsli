@@ -467,7 +467,7 @@ void streetWear(float3 N, float3 wpos, inout float3 base, inout float roughness)
     }
     float2 p = wpos.xz;
     float broad = finishFbm(p * 0.17);
-    base *= lerp(1.02, 0.70, smoothstep(0.26, 0.76, broad));
+    base *= lerp(0.86, 0.60, smoothstep(0.26, 0.76, broad));
 
     float spill = finishFbm(p * 0.83 + 31.0);
     float s = smoothstep(0.66, 0.76, spill);
@@ -494,7 +494,20 @@ void streetWear(float3 N, float3 wpos, inout float3 base, inout float roughness)
 
 // The road between its kerbs. `road` is what RoadsRender put in the vertex
 // colour: metres from the centre line, and the lane width (0 on a junction).
-void roadWear(float3 wpos, float2 road, inout float3 base, inout float roughness, inout float ao)
+// Returns how much of a crack is here, for the paint that lies over it.
+float wanderLine(float2 q, float freq, float widthM)
+{
+    // Where a noise crosses its middle is a line that wanders; dividing by the
+    // slope makes it one width all the way instead of pooling where it is flat.
+    const float e = 0.12;
+    float n = finishNoise(q * freq);
+    float2 g = float2(finishNoise((q + float2(e, 0)) * freq) - n,
+                      finishNoise((q + float2(0, e)) * freq) - n) / e;
+    float d = abs(n - 0.5) / max(length(g), 0.50 * freq);
+    return 1.0 - smoothstep(widthM * 0.5, widthM * 1.3, d);
+}
+
+float roadWear(float3 wpos, float2 road, inout float3 base, inout float roughness, inout float ao)
 {
     float2 p = wpos.xz;
     base = lerp(dot(base, float3(0.3, 0.5, 0.2)).xxx, base, 0.35) * float3(1.66, 1.60, 1.52);
@@ -540,21 +553,27 @@ void roadWear(float3 wpos, float2 road, inout float3 base, inout float roughness
 
     // Cracks wander where a noise crosses its middle; the wide ones have been
     // sealed with tar, which shines.
-    float2 w = p + (float2(finishNoise(p * 0.9), finishNoise(p * 0.9 + 37.0)) - 0.5) * 1.5;
-    float ridge = abs(finishNoise(w * 0.23 + 60.0) - 0.5);
-    float field = smoothstep(0.42, 0.60, finishNoise(p * 0.07 + 20.0));
     float dist = distance(gCamPos.xyz, wpos);
-    float width = 0.0035 + dist * 0.00022;
-    float crack = (1.0 - smoothstep(width, width * 2.4, ridge)) * field
-                * saturate(1.0 - dist / 70.0);
-    base = lerp(base, float3(0.018, 0.018, 0.020), crack * 0.85);
-    roughness = lerp(roughness, 0.45, crack * 0.7);
-    float2 w2 = p + (float2(finishNoise(p * 2.3 + 8.0), finishNoise(p * 2.3 + 51.0)) - 0.5) * 0.7;
-    float fine = abs(finishNoise(w2 * 0.8 + 11.0) - 0.5);
-    float thin = (1.0 - smoothstep(0.006, 0.018, fine)) * saturate(1.0 - dist / 22.0)
-               * smoothstep(0.50, 0.70, finishNoise(p * 0.19 + 77.0));
-    base *= 1.0 - 0.55 * thin;
-    ao *= 1.0 - 0.35 * thin;
+    float crack = 0.0, thin = 0.0;
+    float field = smoothstep(0.42, 0.60, finishNoise(p * 0.07 + 20.0)) * saturate(1.0 - dist / 70.0);
+    if (field > 0.01)
+    {
+        float2 q = p + (float2(finishNoise(p * 1.7), finishNoise(p * 1.7 + 37.0)) - 0.5) * 0.24
+                     + (float2(finishNoise(p * 7.0), finishNoise(p * 7.0 + 19.0)) - 0.5) * 0.07;
+        crack = wanderLine(q + 60.0, 0.31, 0.013 + dist * 0.0011) * field;
+        base = lerp(base, float3(0.030, 0.030, 0.032), crack * 0.70);
+        roughness = lerp(roughness, 0.48, crack * 0.7);
+    }
+    float worn = smoothstep(0.48, 0.66, finishNoise(p * 0.19 + 77.0)) * saturate(1.0 - dist / 24.0);
+    if (worn > 0.01)
+    {
+        float2 q = p + (float2(finishNoise(p * 9.0), finishNoise(p * 9.0 + 37.0)) - 0.5) * 0.09;
+        thin = max(wanderLine(q + 11.0, 1.1, 0.005 + dist * 0.0006),
+                   wanderLine(q + 83.0, 1.9, 0.004 + dist * 0.0006)) * worn;
+        base *= 1.0 - 0.60 * thin;
+        ao *= 1.0 - 0.35 * thin;
+    }
+    return max(crack, thin * 0.8);
 }
 
 // How much of a road marking is still there. Traffic takes it off the high
@@ -592,7 +611,7 @@ float3 streetMirror(float3 wpos, float3 R, float lod, float crisp)
     float side = floor((abs(dir.x) > abs(dir.y) ? dir.x : dir.y) * 0.5 + 0.5) * 31.0;
     float seed = weatherHash(float2(block, side));
     float height = lerp(9.0, 26.0 + 44.0 * seed, city);
-    float soft = lerp(6.0, 0.35, crisp);
+    float soft = lerp(6.0, 0.60, crisp);
     float wall = (1.0 - smoothstep(height - soft, height + soft, y)) * smoothstep(-1.0, 0.6, y);
     if (wall <= 0.001) return sky;
 
@@ -603,11 +622,11 @@ float3 streetMirror(float3 wpos, float3 R, float lod, float crisp)
     float3 face = brick * (gSky.rgb * 0.42 + gLightColor.rgb * lit * 0.26);
     float2 grid = float2(along / 2.3, y / 3.4);
     float2 f = abs(frac(grid) - 0.5);
-    float pane = (1.0 - smoothstep(0.27, 0.27 + 0.16 * (1.2 - crisp), f.x))
-               * (1.0 - smoothstep(0.25, 0.25 + 0.16 * (1.2 - crisp), f.y));
+    float pane = (1.0 - smoothstep(0.27, 0.30 + 0.16 * (1.2 - crisp), f.x))
+               * (1.0 - smoothstep(0.25, 0.29 + 0.16 * (1.2 - crisp), f.y));
     float room = weatherHash(floor(grid) + side);
-    float3 glass = gSky.rgb * (0.05 + 0.20 * room * room)
-                 + float3(1.0, 0.72, 0.42) * gFog.w * step(0.58, room) * 0.55;
+    float3 glass = gSky.rgb * (0.05 + 0.20 * room * room) * (0.65 + 0.7 * frac(grid.y))
+                 + float3(1.0, 0.72, 0.42) * gFog.w * step(0.58, room) * 0.26;
     face = lerp(face, glass, pane * lerp(0.55, 1.0, crisp));
     return lerp(sky, face, wall);
 }
@@ -663,6 +682,12 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
         roughness = orm.g;
         metallic = max(metallic, orm.b);
     }
+    // A mip averages the bumps away and leaves the polish of the flat it made
+    // of them: far walls and roads then shine like wet slate. The relief that
+    // can no longer be seen has to go into the roughness.
+    if ((maps & 2) && !(maps & 8))
+        roughness += (1.0 - roughness) * 0.42
+                   * smoothstep(1.5, 6.0, gSurfNormal.CalculateLevelOfDetailUnclamped(gDetailSamp, st));
     if ((maps & 64) && !(maps & 128)) streetWear(N, wpos, baseColor, roughness);
 
     if (maps & 2)
@@ -801,11 +826,11 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
 // Lacquer over paint: a thin smooth dielectric that mirrors the street while
 // the colour underneath stays soft. One rough lobe cannot be both, which is why
 // a car painted with one looks moulded out of plastic.
-float3 clearCoat(float3 under, float3 N, float3 worldPos, float ao, float2 pixel)
+float3 clearCoat(float3 under, float3 N, float3 worldPos, float ao, float2 pixel, float polish)
 {
     float3 V = normalize(gCamPos.xyz - worldPos);
     float NoV = saturate(dot(N, V)) + 1e-4;
-    float F = 0.045 + 0.955 * pow(1.0 - NoV, 5.0);
+    float F = (0.065 + 0.935 * pow(1.0 - NoV, 4.5)) * polish;
     float3 env = streetMirror(worldPos, reflect(-V, N), 0.4, 0.45) * gIblParams.y;
 
     float3 L = gLightDir.xyz;
@@ -818,7 +843,7 @@ float3 clearCoat(float3 under, float3 N, float3 worldPos, float ao, float2 pixel
         float spec = D_GGX(saturate(dot(N, H)), a) * V_SmithGGXCorrelated(NoV, NoL, a)
                    * F_Schlick1(saturate(dot(L, H)), 0.045, 1.0);
         sun = gLightColor.rgb * min(spec, 60.0) * NoL * shadowFactor(worldPos, N, NoL)
-            * gScreenAO.Load(int3((int2)pixel, 0)).g;
+            * gScreenAO.Load(int3((int2)pixel, 0)).g * polish;
     }
     return under * (1.0 - F) + env * F * specularAO(NoV, ao, 0.1) + sun;
 }

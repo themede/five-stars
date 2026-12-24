@@ -206,8 +206,8 @@ void foliage(SimpleMeshData& m, const std::vector<Lobe>& lobes, int count, float
 // and not straight through.
 void heart(SimpleMeshData& m, const std::vector<Lobe>& lobes, float share, ShapeNoise& noise) {
     const size_t first = m.verts.size();
-    for (const Lobe& l : lobes) cluster(m,l.center,l.size*share,6,noise);
-    for (size_t i=first;i<m.verts.size();++i) m.verts[i].col = m.verts[i].col*.26f;
+    for (const Lobe& l : lobes) cluster(m,l.center,l.size*(l.size.y < .08f ? share*.45f : share),6,noise);
+    for (size_t i=first;i<m.verts.size();++i) m.verts[i].col = m.verts[i].col*.36f;
 }
 
 std::vector<Lobe> treeLobes() {
@@ -319,8 +319,10 @@ bool Vegetation::createMeshes(Renderer& r) {
             ShapeNoise noise{911};
             if (kind == PlantKind::Sapling) {
                 const std::vector<Lobe> lobes = treeLobes();
-                heart(close, lobes, .60f, noise);
-                foliage(close, lobes, 11000, .150f, Vec3(3.24f, 4.75f, 3.24f), noise);
+                // Only the middle of the crown: a dark lump behind every lobe
+                // shows between the leaves for what it is.
+                heart(close, {{Vec3(0,.76f,0),Vec3(.25f,.17f,.25f)}}, .80f, noise);
+                foliage(close, lobes, 14500, .122f, Vec3(3.24f, 4.75f, 3.24f), noise);
             } else {
                 std::vector<Lobe> lobes{{Vec3(0,.50f,0),Vec3(.44f,.48f,.42f)}};
                 heart(close, lobes, .84f, noise);

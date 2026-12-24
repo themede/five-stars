@@ -76,6 +76,8 @@ void CarPlay::buildMeshes(Renderer& gfx) {
         }
         for (int i = 0; i < GlassCount; ++i) {
             m_paneMesh[i].create(gfx,model.glass[i],m_dmg.paneGeom(i).center);
+            if (!model.clear[i].idx.empty())
+                m_clearMesh[i] = gfx.createSimpleMesh(model.clear[i].verts,model.clear[i].idx);
         }
         for (int i = 0; i < LampCount; ++i) {
             m_lampMesh[i].create(gfx,model.lamp[i],m_dmg.lampGeom(i).pos);
@@ -93,7 +95,7 @@ void CarPlay::releaseMeshes() {
     m_shell.release();
     m_chrome.release();
     for (int i = 0; i < PanelCount; ++i) m_panelMesh[i].release();
-    for (int i = 0; i < GlassCount; ++i) m_paneMesh[i].release();
+    for (int i = 0; i < GlassCount; ++i) { m_paneMesh[i].release(); m_clearMesh[i].release(); }
     for (int i = 0; i < LampCount; ++i) m_lampMesh[i].release();
     m_assetBody.release();
     for (int i = 0; i < WheelCount; ++i) m_assetWheel[i].release();
@@ -949,6 +951,7 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         int door = i==GlassSideL ? PanelDoorL : PanelDoorR;
         if (side && m_dmg.panel(door).state==PanelState::Detached) continue;
         gfx.drawStatic(m_paneMesh[i].gpu(), side ? panelMatrix(door) : body, Vec3(1, 1, 1), shadowPass);
+        if (!shadowPass) gfx.queueGlass(m_clearMesh[i], side ? panelMatrix(door) : body);
     }
 
     // The lamps. A lit one is emissive and is what the bloom bleeds from; a

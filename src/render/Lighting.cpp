@@ -101,7 +101,7 @@ LightingState evaluateLighting(float timeOfDayHours, const AtmosphereIn& a) {
     // Fill: ambient follows daylight, then a twilight bump so the hour when
     // both sun and lamps are weak does not go flat, plus a little bounce off
     // snow that the IBL capture will agree with on the next rebuild.
-    float amb = a.ambient * lerpf(0.22f, 1.0f, daylight);
+    float amb = a.ambient * lerpf(0.36f, 1.0f, daylight);
     amb *= lerpf(1.0f, 1.20f, twilight);
     amb *= 1.0f + saturate(a.snowCover) * 0.12f;
     amb *= 1.0f + flash * 1.2f;
@@ -125,7 +125,7 @@ LightingState evaluateLighting(float timeOfDayHours, const AtmosphereIn& a) {
     // model - auto exposure still does the work.
     // Clear daylight is allowed to look bright: a meter alone turns noon grey.
     L.exposureHint = saturate(a.snowCover) * 0.30f
-                   + 0.42f * daylight * clear
+                   + 0.06f * daylight * clear
                    // White air and white ground meter as grey. Both are bright.
                    + 0.55f * daylight * saturate(a.snowCover)
                    + 0.60f * daylight * saturate((95.0f - a.fogEnd) / 60.0f)

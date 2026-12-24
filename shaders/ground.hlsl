@@ -49,6 +49,32 @@ VSOut VSMain(VSIn i)
     return o;
 }
 
+// A car's window: mostly not there. What you see of it is the street it mirrors,
+// more the flatter you look along it, and the slight darkening of tinted glass.
+float4 carGlass(VSOut i)
+{
+    float3 V = gCamPos.xyz - i.wpos;
+    float dist = length(V);
+    V /= max(dist, 1e-4);
+    float3 N = normalize(i.nrm);
+    if (dot(N, V) < 0.0) N = -N;
+    float NoV = saturate(dot(N, V)) + 1e-4;
+    float F = 0.080 + 0.92 * pow(1.0 - NoV, 5.0);
+    float3 env = streetMirror(i.wpos, reflect(-V, N), 0.3, 0.45) * gIblParams.y;
+    float3 L = gLightDir.xyz, H = normalize(V + L);
+    float NoL = saturate(dot(N, L));
+    float3 sun = 0.0;
+    if (NoL > 0.0)
+        sun = gLightColor.rgb * min(D_GGX(saturate(dot(N, H)), 0.004) * V_SmithGGXCorrelated(NoV, NoL, 0.004), 400.0)
+            * F * NoL * shadowFactor(i.wpos, N, NoL);
+    // From the driver's seat the pane all but vanishes.
+    float outside = smoothstep(0.9, 2.2, dist);
+    const float tint = 0.34;
+    float a = max((1.0 - (1.0 - F) * (1.0 - tint)) * lerp(0.12, 1.0, outside), 0.01);
+    float3 c = (env * F + float3(0.010, 0.014, 0.013) * gSky.rgb) / (1.0 - (1.0 - F) * (1.0 - tint)) + sun;
+    return float4(applyFog(c, i.wpos), a);
+}
+
 // Antialiased line mask with period `period` and half-width `width` (world units).
 float gridMask(float2 p, float period, float width)
 {
@@ -60,6 +86,7 @@ float gridMask(float2 p, float period, float width)
 
 float4 PSMain(VSOut i) : SV_Target
 {
+    if (gMaterial.w >= 4.0) return carGlass(i);
     float3 N = normalize(i.nrm);
     float2 p = i.wpos.xz;
 
@@ -132,10 +159,11 @@ float4 PSMain(VSOut i) : SV_Target
     else if (gSurface.z > 0.5)
     {
         N = applySurface(N, i.tan.xyz, i.tan.w, i.uv, i.wpos, base, roughness, metallic, ao);
-        if (road || paint) roadWear(i.wpos, road ? i.col.xy : 0.0, base, roughness, ao);
+        float crack = 0.0;
+        if (road || paint) crack = roadWear(i.wpos, road ? i.col.xy : 0.0, base, roughness, ao);
         if (paint)
         {
-            float left = paintLeft(i.wpos);
+            float left = paintLeft(i.wpos) * (1.0 - 0.85 * smoothstep(0.70, 1.0, crack));
             float dirt = finishFbm(i.wpos.xz * 1.3 + 4.0);
             base = lerp(base, marking * lerp(0.88, 0.52, dirt), left);
             roughness = lerp(roughness, 0.66, left);
@@ -157,9 +185,22 @@ float4 PSMain(VSOut i) : SV_Target
     // skyColour(). It is not needed any more: a low roughness surface picks the
     // sharp mip of the prefiltered environment, and the Fresnel comes out of
     // the BRDF - correctly, including at grazing angles.
+    float polish = 1.0;
+    if (gMaterial.w >= 2.0)
+    {
+        // Lacquer deepens what is under it, and the road throws itself at the
+        // sills. The film is laid out on the car, not the world, so it travels.
+        base *= 0.40 + 0.56 * base;
+        float film = exp(-max(i.wpos.y - 0.10, 0.0) * 3.4)
+                   * (0.30 + 0.95 * finishFbm(i.uv * float2(2.3, 5.1) + 7.0));
+        film = saturate(film * 0.75) + 0.05;
+        base = lerp(base, float3(0.135, 0.122, 0.105), film);
+        roughness = lerp(roughness, 0.78, film);
+        polish = 1.0 - 0.9 * film;
+    }
     float3 c = shadeSurface(N, i.wpos, base, roughness, metallic, ao, i.clip.xy, 0.0);
 
-    if (gMaterial.w >= 2.0) c = clearCoat(c, normalize(i.nrm), i.wpos, ao, i.clip.xy);
+    if (gMaterial.w >= 2.0) c = clearCoat(c, normalize(i.nrm), i.wpos, ao, i.clip.xy, polish);
 
     // A leaf is a filter, not a wall: about a third of the sun comes out of the
     // other side, yellower than it went in. The crown shadows itself, so the

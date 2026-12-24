@@ -321,6 +321,12 @@ public:
     // do not crawl.
     void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep);
 
+    // ---- panes you can see through -------------------------------------------
+    // Queued with the object they belong to and drawn by flushGlass() after
+    // everything opaque, far to near, so that what is behind them is there.
+    void queueGlass(const GpuMesh& mesh, const Mat4& world);
+    void flushGlass(const Vec3& eye);
+
     // ---- weather particles (alpha blended, depth tested, no depth write) ----
     void drawParticles(const std::vector<ParticleVertex>& particles);
 
@@ -376,6 +382,8 @@ private:
     IBL        m_ibl;
     SkyState   m_skyState;
     Material   m_material;
+    struct GlassPane { const GpuMesh* mesh; Mat4 world; };
+    std::vector<GlassPane> m_glass;
     const SurfaceTexture* m_surface = nullptr;
     const SurfaceArray*   m_surfaceArray = nullptr;
     Mat4       m_prevViewProj = Mat4::identity();

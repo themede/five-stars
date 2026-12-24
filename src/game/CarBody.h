@@ -70,6 +70,9 @@ namespace CarBody {
 struct CityModel {
     SimpleMeshData shell, metal, cabin, glow, needle;
     SimpleMeshData panel[PanelCount], glass[GlassCount], lamp[LampCount];
+    // The panes themselves, drawn see-through after everything opaque. `glass`
+    // above is what holds them: seals, edges and wipers.
+    SimpleMeshData clear[GlassCount];
     Vec3 dial[2];
 };
 void buildCityModel(CarKind kind, const ChassisSpec& spec, const Vec3& paint,

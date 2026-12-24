@@ -847,7 +847,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const Vec3 across(std::cos(yaw) * 0.0065f, 0.0f, std::sin(yaw) * 0.0065f);
                 const Vec3 tip = root + Vec3(std::cos(lean) * h * 0.55f, h, std::sin(lean) * h * 0.55f);
                 const float dry = rnd();
-                const Vec3 col = lerp(Vec3(0.050f, 0.088f, 0.020f), Vec3(0.150f, 0.158f, 0.056f),
+                const Vec3 col = lerp(Vec3(0.030f, 0.066f, 0.013f), Vec3(0.105f, 0.125f, 0.036f),
                                       dry * dry) * (0.80f + 0.45f * rnd());
                 const Vec3 nrm = normalize(Vec3(std::cos(lean) * 0.35f, 1.0f, std::sin(lean) * 0.35f));
                 for (int f = 0; f < 2; ++f) {
@@ -1864,6 +1864,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     SurfaceTexture groundSurface, grassSurface, asphaltSurface, brickSurface, concreteSurface;
     SurfaceTexture woodSurface, metalSurface, paintSurface, rubberSurface;
     SurfaceTexture plasterSurface, pavingSurface, leafSurface;
+    // What else a street is built of. No fallback: without the tile the wall
+    // stays brick, as it was.
+    SurfaceTexture brownstoneSurface, paintedSurface, castSurface, terracottaSurface;
     SurfaceTexture barkSurface, stoneSurface, windowSurface, doorSurface;
     SurfaceTexture shopSigns, wayfinding;
     {
@@ -1911,6 +1914,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!loadTile(concreteSurface, tiles::pavement, true)) fallback(concreteSurface, "concrete034", .90f);
         if (!loadTile(woodSurface, tiles::wood, true)) fallback(woodSurface, "wood048", .55f);
         if (!loadTile(metalSurface, tiles::iron, true)) fallback(metalSurface, "metal032", 2.f);
+        if (timesSquare) {
+            loadTile(brownstoneSurface, tiles::brownstone, true);
+            loadTile(paintedSurface, tiles::brickpaint, true);
+            loadTile(castSurface, tiles::concrete, true);
+            loadTile(terracottaSurface, tiles::glazedtile, true);
+        }
         if (!loadTile(plasterSurface, tiles::plaster, true)) fallback(plasterSurface, "plaster001", .18f);
         if (!loadTile(pavingSurface, tiles::plaza, false)) fallback(pavingSurface, "pavingstones070", .85f);
         if (!loadTile(leafSurface, tiles::foliage, true)) fallback(leafSurface, "leaf001", 1.85f);
@@ -1944,7 +1953,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     roads.setSidewalkSurface(concreteSurface.valid() ? &concreteSurface : nullptr);
     leafSurface.setFoliage(true);
     for (SurfaceTexture* t : { &brickSurface, &plasterSurface, &stoneSurface,
-                               &concreteSurface, &pavingSurface, &asphaltSurface })
+                               &concreteSurface, &pavingSurface, &asphaltSurface,
+                               &brownstoneSurface, &paintedSurface, &castSurface,
+                               &terracottaSurface })
         t->setWorn(true);
     plants.setLeafSurface(leafSurface.valid() ? &leafSurface : nullptr);
     plants.setBarkSurface(barkSurface.valid() ? &barkSurface : nullptr);
@@ -4923,7 +4934,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (lawnMesh.indexCount) {
             gfx.setSurface(grassSurface.valid() ? &grassSurface
                            : (groundSurface.valid() ? &groundSurface : nullptr));
-            gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(1, 1, 1), false);
+            gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(0.60f, 0.80f, 0.55f), false);
         }
         if (!turf.empty()) {
             Material blade;
@@ -5006,6 +5017,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gfx.setMaterial(Materials::concrete());
                 scan = concreteSurface.valid() ? &concreteSurface : nullptr;
             }
+            // No two neighbours were built by the same man in the same year.
+            // The tile brings its own hue; the tint here is only how light.
+            Vec3 wallTint(0, 0, 0);
+            if (scan == &brickSurface && timesSquare && p.half.y >= 3.4f) {
+                const uint32_t h = (uint32_t)(int)std::lround(p.center.x * 0.5f) * 73856093u ^
+                                   (uint32_t)(int)std::lround(p.center.z * 0.5f) * 19349663u;
+                const float pick = float((h * 2654435761u) >> 20) / 4096.0f;
+                const float shade = 0.88f + 0.24f * float((h * 40503u >> 4) & 255u) / 255.0f;
+                auto wear = [&](const SurfaceTexture& t, const Vec3& c) {
+                    if (t.valid()) { scan = &t; wallTint = c * shade; }
+                };
+                if      (pick < 0.17f) wear(brownstoneSurface, Vec3(0.250f, 0.268f, 0.285f));
+                else if (pick < 0.33f) wear(terracottaSurface, Vec3(0.480f, 0.465f, 0.440f));
+                else if (pick < 0.52f) wear(castSurface,       Vec3(0.400f, 0.395f, 0.385f));
+                else if (pick < 0.62f) wear(paintedSurface,    Vec3(0.560f, 0.550f, 0.530f));
+            }
             gfx.setSurface(scan);
             // The wall already carries a warm tint. Keep most of the
             // hue variation in the mortar and fired clay, not a red gain.
@@ -5018,6 +5045,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 drawTint = lerp(p.tint, Vec3(.28f,.24f,.20f), .45f);
             else if (scan == &metalSurface && p.tint.x + p.tint.y + p.tint.z < .55f)
                 drawTint = Vec3(.25f,.28f,.31f);
+            if (wallTint.x > 0.0f) drawTint = wallTint;
             gfx.drawStatic(boxMesh, world, drawTint, false);
         }
         gfx.setSurface(nullptr);
@@ -5066,6 +5094,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The sea, after everything opaque: it is transparent, and it needs the
         // depth of what is behind it to know how much water the light came
         // through. Its own spray and foam go on top of it.
+        gfx.flushGlass(cam.position());
         water.renderSurface(gfx, cam.position());
         water.render(gfx);
 
@@ -5597,6 +5626,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     grassSurface.release();
     asphaltSurface.release();
     brickSurface.release();
+    brownstoneSurface.release(); paintedSurface.release();
+    castSurface.release(); terracottaSurface.release();
     screens.release();
     cityRender.release();
     shopSigns.release();

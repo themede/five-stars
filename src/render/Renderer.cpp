@@ -943,6 +943,34 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     drawMesh(mesh, p);
 }
 
+void Renderer::queueGlass(const GpuMesh& mesh, const Mat4& world) {
+    if (mesh.vb) m_glass.push_back({ &mesh, world });
+}
+
+void Renderer::flushGlass(const Vec3& eye) {
+    if (m_glass.empty()) return;
+    auto far2 = [&](const GlassPane& g) {
+        return lengthSq(transformPoint(g.world, Vec3(0, 0, 0)) - eye);
+    };
+    std::stable_sort(m_glass.begin(), m_glass.end(),
+                     [&](const GlassPane& a, const GlassPane& b) { return far2(a) > far2(b); });
+    const Material before = m_material;
+    Material pane;
+    pane.roughness = 0.05f;
+    pane.reflectance = 4.5f;                    // 4 and up: see carGlass in ground.hlsl
+    setMaterial(pane);
+    setSurface(nullptr);
+    m_gpu.setBlend(gpu::Blend::Alpha);
+    m_gpu.setDepth(kDepthNoWrite);
+    if (m_wireframe) setSolid(); else setNoCull();
+    for (const GlassPane& g : m_glass) drawStatic(*g.mesh, g.world, Vec3(1, 1, 1), false);
+    m_glass.clear();
+    m_gpu.setBlend(gpu::Blend::Opaque);
+    m_gpu.setDepth(kDepthDefault);
+    setSolid();
+    setMaterial(before);
+}
+
 void Renderer::drawGround(const GpuMesh& mesh) {
     drawStatic(mesh, Mat4::identity(), Vec3(1, 1, 1), false, 1.0f);
 }

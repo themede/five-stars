@@ -99,6 +99,9 @@ bool Traffic::createMeshes(Renderer& r) {
             for (const auto& part : model.glass) append(model.metal,part,white);
             for (const auto& part : model.lamp) append(model.metal,part,white);
             km.body = r.createSimpleMesh(model.shell.verts,model.shell.idx);
+            SimpleMeshData clear;
+            for (const auto& part : model.clear) append(clear,part,white);
+            if (!clear.idx.empty()) km.clear = r.createSimpleMesh(clear.verts,clear.idx);
             km.chrome = r.createSimpleMesh(model.metal.verts,model.metal.idx);
             km.cabin = r.createSimpleMesh(model.cabin.verts,model.cabin.idx);
         }
@@ -122,6 +125,7 @@ void Traffic::releaseMeshes() {
         m_mesh[k].wheel.release();
         m_mesh[k].chrome.release();
         m_mesh[k].cabin.release();
+        m_mesh[k].clear.release();
         for (int i = 0; i < WheelCount; ++i) m_mesh[k].assetWheel[i].release();
         m_mesh[k].useAsset = false;
         m_mesh[k].useAssetWheels = false;
@@ -209,6 +213,7 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
         }
     }
 
+    if (!shadowPass && !wrecked) r.queueGlass(km.clear, body);
     if (!shadowPass) r.setSurface(nullptr);
     if (shadowPass || dist > 95.0f || m_lampMesh.indexCount == 0 || km.useAsset) return;
     const bool flash = std::fmod(clock, 0.72f) < 0.38f;

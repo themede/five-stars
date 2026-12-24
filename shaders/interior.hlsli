@@ -27,6 +27,22 @@ void roomBox(float3 origin, float3 invRay, float3 center, float3 halfSize,
     }
 }
 
+// The round version, for what is not furniture.
+void roomEgg(float3 origin, float3 ray, float3 center, float3 radii,
+             float3 paint, inout float hit, inout float3 surface)
+{
+    float3 o = (origin-center)/radii, d = ray/radii;
+    float a = dot(d,d), b = dot(o,d), under = b*b-a*(dot(o,o)-1);
+    if (under<=0) return;
+    float t = (-b-sqrt(under))/a;
+    if (t>0 && t<hit)
+    {
+        float3 n = normalize((o+d*t)/radii);
+        hit = t;
+        surface = paint*(.80+.38*n.y-.28*n.z);
+    }
+}
+
 float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
                      float kind, float lit, float feather)
 {
@@ -150,9 +166,11 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
             float x = (k ? .62 : -.55)+.16*(seed.x-.5);
             float3 cloth = frac(seed.w*7+k*.37)<.5 ? accent*1.5 : float3(.50,.44,.36)*(.6+.6*frac(seed.y*5+k*.4));
             roomBox(origin,invRay,float3(x,.40,.74),float3(.020,.40,.020),wood*.3,hit,surface);
-            roomBox(origin,invRay,float3(x,.98,.74),float3(.155,.28,.085),cloth*.8,hit,surface);
-            roomBox(origin,invRay,float3(x,1.36,.74),float3(.205,.17,.095),cloth,hit,surface);
-            roomBox(origin,invRay,float3(x,1.60,.74),float3(.050,.085,.050),plaster*.9,hit,surface);
+            roomEgg(origin,ray,float3(x,.92,.74),float3(.185,.40,.120),cloth*.8,hit,surface);
+            roomEgg(origin,ray,float3(x,1.26,.74),float3(.200,.27,.115),cloth,hit,surface);
+            roomEgg(origin,ray,float3(x,1.40,.74),float3(.225,.085,.085),cloth,hit,surface);
+            roomEgg(origin,ray,float3(x,1.52,.74),float3(.050,.120,.050),plaster*.8,hit,surface);
+            roomEgg(origin,ray,float3(x,1.70,.74),float3(.075,.110,.090),plaster*.9,hit,surface);
         }
         roomBox(origin,invRay,float3(.05,.36,1.75),float3(.80,.36,.38),wood*.8,hit,surface);
         roomBox(origin,invRay,float3(-.36,.80,1.75),float3(.20,.08,.24),accent*1.3,hit,surface);
@@ -250,13 +268,16 @@ float3 interiorThroughGlass(float3 reflection, float3 wpos, float3 normal, float
     // Office glass is coated to keep the sun out, a shop window is not.
     float f0 = office ? .17+.10*seed.x : store ? .085 : .095;
     float F = f0 + (1-f0)*pow(1-saturate(-dot(incident,paneN)),5);
-    float3 sky = streetMirror(wpos,mirror,.6,1)*gIblParams.y;
+    float3 sky = streetMirror(wpos,mirror,.6,.6)*gIblParams.y;
     float3 L = gLightDir.xyz;
     float glint = pow(saturate(dot(mirror,L)),1800)*90 + pow(saturate(dot(mirror,L)),160)*1.1;
-    float lee = shadowFactor(wpos,normal,saturate(dot(normal,L)));
+    float facing = saturate(dot(normal,L));
+    float lee = shadowFactor(wpos,normal,facing)*smoothstep(.03,.15,facing);
     float3 pane = irradiance*room*(1-F)*lerp(1,.80,office) + sky*F*lerp(.45,1,ao)
                 + gLightColor.rgb*glint*F*lee;
-    return lerp(reflection,pane,mask);
+    // All pane or all sash: a trace of the wall's own shading is enough to put
+    // its grazing sun, a hundred times brighter than the room, on the glass.
+    return lerp(reflection,pane,smoothstep(.05,.80,mask));
 }
 
 #endif
