@@ -142,6 +142,8 @@ static Rope build(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& a
         rope.body.push_back(rs.addBody(b));
     }
     std::vector<int> row;
+    rope.along.push_back(0.0f);
+    for (float l : len) rope.along.push_back(rope.along.back() + l);
     for (int i = 0; i <= n; ++i) {
         const bool first = i == 0, end = i == n;
         const float l0 = first ? 0.0f : len[(size_t)i - 1], l1 = end ? 0.0f : len[(size_t)i], l = 0.5f * (l0 + l1);
@@ -169,6 +171,8 @@ static Rope build(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& a
         // A link gives as the half pieces either side of it do.
         j.stretchK = spec.stretch / l;
         j.stretchC = spec.settle * j.stretchK;
+        // Pushed, it holds what buckles it (10 E I / l^2) a tenth of a piece in.
+        j.crushK = std::min(j.stretchK, 100.0f * spec.bend / (l * l * l) + 1.0e4f * spec.mass * l);
         rope.joint.push_back(rs.addJoint(j));
         row.push_back(rope.joint.back());
     }
@@ -208,12 +212,14 @@ void removeRope(RigidSet& rs, Rope& rope) {
     for (int b : rope.body) rs.removeBody(b);           // its joints go with it
     rope.body.clear();
     rope.joint.clear();
+    rope.along.clear();
 }
 
 void cutRope(RigidSet& rs, Rope& rope, float at) {
     const int n = (int)rope.body.size();
     if (n < 2) return;
-    const int i = std::clamp((int)std::lround(at / rope.length * (float)n), 1, n - 1);
+    int i = 1;
+    while (i + 1 < n && std::fabs(rope.along[(size_t)i + 1] - at) < std::fabs(rope.along[(size_t)i] - at)) ++i;
     int& ji = rope.joint[(size_t)i];
     if (ji >= 0) rs.removeJoint(ji);
     ji = -1;

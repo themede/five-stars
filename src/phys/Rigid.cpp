@@ -141,10 +141,18 @@ void RigidSet::clear() {
     m_bodies.clear(); m_joints.clear(); m_memo.clear(); m_jpose.clear();
     m_groupBodies.clear(); m_groupJoints.clear(); m_groupCand.clear(); m_groupShapes.clear();
     m_free.clear();
-    m_apose.clear(); m_cpose.clear(); m_chainAt.clear(); m_leaners.clear(); m_grips.clear(); m_ties.clear(); m_freeJoints.clear(); m_groupGave.clear(); m_jointEvents.clear();
+    m_apose.clear(); m_cpose.clear(); m_chainAt.clear(); m_leaners.clear(); m_grips.clear(); m_ties.clear(); m_freeJoints.clear(); m_groupGave.clear(); m_freeGroups.clear(); m_jointEvents.clear();
 }
 
 int RigidSet::newGroup() {
+    if (!m_freeGroups.empty()) {                    // one that lost its last body (bodyGone)
+        const int g = m_freeGroups.back();
+        m_freeGroups.pop_back();
+        m_groupCand[(size_t)g].clear();
+        m_groupShapes[(size_t)g].clear();
+        m_groupGave[(size_t)g] = 0;
+        return g;
+    }
     m_groupBodies.emplace_back();
     m_groupJoints.emplace_back();
     m_groupCand.emplace_back();

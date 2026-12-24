@@ -475,8 +475,11 @@ void RigidSet::setPiece(int ji, float inertia) {
 // else feels it: how the rope swings is in where its pieces are, not in how
 // they turn.
 void RigidSet::steadyChain(int head, float h) {
+    int tail = head;
+    float L = 0.0f;
     for (int ji = head; ji >= 0; ji = m_joints[(size_t)ji].next) {
         Joint& j = m_joints[(size_t)ji];
+        tail = ji;
         if (j.next < 0 || j.pieceI <= 0.0f) continue;
         Joint& n = m_joints[(size_t)j.next];
         const float T = std::min(length(j.accP), length(n.accP)) / h;
@@ -486,10 +489,26 @@ void RigidSet::steadyChain(int head, float h) {
         const float now = need > is ? need : is + (need - is) * 0.05f;     // up at once, down slowly
         if (now != is) setPiece(ji, now);
         if (n.motor) n.motorDamping = n.bendC + 0.15f * std::sqrt(T * j.pieceL * now);
+        // The air it is dragged through sideways (a cylinder's 1.2), and its
+        // strands rubbing on each other.
+        RigidBody& p = m_bodies[(size_t)shared(j, n, onA, onB)];
+        const float air = 0.6f * 1.2f * 2.0f * p.radius * j.pieceL * p.invMass;
+        p.v = p.v * (1.0f / (1.0f + h * (0.05f + air * length(p.v))));
+        L += j.pieceL;
     }
-    // A lamp set swinging loses next to nothing a swing, and would keep its
-    // last centimetre for minutes. Once nothing on the rope moves faster than
-    // that, the knots and the air it does not know of stop it.
+    // What hangs on it, it brakes where it bends, at the knots: a moment of
+    // friction times pull times its radius. A lamp stops in a minute for it,
+    // a ton on a crane does not.
+    for (int ji : { head, tail }) {
+        const Joint& j = m_joints[(size_t)ji];
+        if (!j.apart || j.b < 0) continue;
+        RigidBody& b = m_bodies[(size_t)j.b];
+        const RigidBody& p = m_bodies[(size_t)j.a];
+        const float v = length(b.v), off = p.friction * p.radius * length(j.accP) * b.invMass / std::max(L, 0.25f);
+        if (v > 0.0f) b.v = b.v * std::max(1.0f - off / v, 0.0f);
+    }
+    // Its last centimetre would still take it minutes. Once nothing on the
+    // rope moves faster than that, it is brought to rest.
     const float gentle = sq(1.5f * sleepSpeed), keep = 1.0f - h;
     auto each = [&](auto&& f) {
         for (int ji = head; ji >= 0; ji = m_joints[(size_t)ji].next) {
@@ -520,9 +539,9 @@ float gapOf(const std::vector<RigidBody>& bodies, const RigidContact& c) {
     return dot(c.n, c.b >= 0 ? (a.x - bodies[(size_t)c.b].x) + (pa - rotate(bodies[(size_t)c.b].q, c.lb)) : (a.x - c.lb) + pa);
 }
 // How far that contact is from resting: negative, it sinks.
-float lifting(const std::vector<RigidBody>& bodies, const RigidContact& c, float h) {
+float lifting(const std::vector<RigidBody>& bodies, const RigidContact& c, const ChainGrip& g, float h) {
     const float gap = gapOf(bodies, c);
-    return dot(parting(bodies, c), c.n) + (gap > 0.0f ? gap / h : std::max(gap * 60.0f, -0.5f));
+    return dot(parting(bodies, c), c.n) + (gap > 0.0f ? gap / h : gap * g.back) + g.give * c.lambdaN;
 }
 // Friction is a brake that pulls in proportion to the slide, set so that at
 // the speed it does slide it pulls just the limit. Finding that speed goes
@@ -557,23 +576,52 @@ void RigidSet::layChains(const int* groups, int n, float h, std::vector<RigidCon
     for (int k = 0; k < n; ++k)
         for (int ji : m_groupJoints[(size_t)groups[k]])
             if (m_joints[(size_t)ji].chain && m_joints[(size_t)ji].next >= 0) {
-                m_grips[(size_t)m_cpose[(size_t)ji].grip].contacts = 0;
+                ChainGrip& g = m_grips[(size_t)m_cpose[(size_t)ji].grip];
+                g.contacts = g.ways = 0;
+                g.pinched = false;
                 any = true;
             }
     if (!any) return;
+    // However deep it is now counts as touching: stopped there, not pushed out.
+    auto stay = [&](RigidContact& c) {
+        const Vec3 in = c.n * std::min(gapOf(m_bodies, c), 0.0f);
+        c.lb += c.b >= 0 ? rotate(conjugate(m_bodies[(size_t)c.b].q), in) : in;
+    };
     for (size_t i = 0; i < contacts.size(); ++i) {
         RigidContact& c = contacts[i];
         c.held = false;
         for (int body : { c.a, c.b }) {
             const int ji = body >= 0 && body < (int)m_chainAt.size() ? m_chainAt[(size_t)body] : -1;
-            if (ji < 0 || c.held) continue;
-            // Tight: many times the piece's own weight.
-            const float pull = std::min(length(m_joints[(size_t)ji].accP), length(m_joints[(size_t)m_joints[(size_t)ji].next].accP));
-            if (pull * m_bodies[(size_t)body].invMass < 200.0f * h) continue;
-            // Its middle is inside the other thing: it does not lie on that but
-            // runs through it, and pulled tight had better come out.
-            if (gapOf(m_bodies, c) < -m_bodies[(size_t)body].radius) continue;
+            if (ji < 0) continue;
             ChainGrip& g = m_grips[(size_t)m_cpose[(size_t)ji].grip];
+            const Vec3 way = c.a == body ? c.n : -c.n;
+            for (int k = 0; k < g.ways; ++k) g.pinched |= dot(way, g.way[k]) < -0.3f;
+            if (g.ways < 3) g.way[g.ways++] = way;
+            if (c.held) continue;
+            // Tight: many times the piece's own weight, and pulled, not
+            // propped between two things like a stick.
+            const Joint& from = m_joints[(size_t)ji];
+            const Joint& to = m_joints[(size_t)from.next];
+            // As hard as the rope can pull it a radius in. Harder than that it
+            // is the thing that breaks the rope: a chain does not give, and is
+            // caught a centimetre deep between two cars all the time.
+            const float hard = (from.breakForce > 0.0f ? from.breakForce : 0.05f * from.stretchK * from.pieceL) / m_bodies[(size_t)body].radius;
+            const float soft = h * hard * (h + 0.008f);
+            g.give = 1.0f / soft;
+            g.back = hard * h / soft;
+            const float pull = std::min(length(from.accP), length(to.accP));
+            if (pull * m_bodies[(size_t)body].invMass < 200.0f * h) continue;
+            if (dot(to.accP * (to.a == body ? 1.0f : -1.0f) - from.accP * (from.a == body ? 1.0f : -1.0f),
+                    rotate(m_bodies[(size_t)body].q, Vec3(0, 1, 0))) < 0.0f) continue;
+            // Its middle is inside the other thing: it does not lie on that but
+            // runs through it. Let it, until it is slack: pushed out it would
+            // stretch the whole rope, stopped there it would hang on nothing.
+            if (gapOf(m_bodies, c) < -m_bodies[(size_t)body].radius) {
+                c.lambdaN = c.jt1 = c.jt2 = 0.0f;
+                c.jr = Vec3(0.0f);
+                c.held = true;
+                continue;
+            }
             if (g.contacts >= 3) continue;
             const float cap = c.friction * c.lambdaN, jt = std::sqrt(c.jt1 * c.jt1 + c.jt2 * c.jt2);
             Vec3 v = parting(m_bodies, c);
@@ -588,6 +636,20 @@ void RigidSet::layChains(const int* groups, int n, float h, std::vector<RigidCon
             c.held = true;
         }
     }
+    // Pinched between two things: ten grams can not carry one ton to another,
+    // and shot out from between them if they tried. Such a piece is rubbed and
+    // stopped, but not pushed out, for there is nowhere to go: what pinches it
+    // meets around it.
+    for (RigidContact& c : contacts)
+        for (int body : { c.a, c.b }) {
+            const int ji = body >= 0 && body < (int)m_chainAt.size() ? m_chainAt[(size_t)body] : -1;
+            if (ji < 0) continue;
+            ChainGrip& g = m_grips[(size_t)m_cpose[(size_t)ji].grip];
+            if (!g.pinched) continue;
+            g.contacts = 0;
+            c.held = false;
+            stay(c);
+        }
 }
 
 // The directions the piece is held along, and how they push on each other
@@ -611,7 +673,7 @@ void RigidSet::prepareGrip(ChainGrip& g, const std::vector<RigidContact>& contac
             w.d = asA ? u : -u;
             w.arm = cross(r, w.d);
             w.turn = turned(b, w.arm);
-            other[g.rows] = e == 0 ? 0.0 : g.soft[i];
+            other[g.rows] = e == 0 ? g.give : g.soft[i];
             if (o >= 0 && m_bodies[(size_t)o].invMass > 0.0f) {
                 const Vec3 t = cross(ro, w.d);
                 other[g.rows] += m_leaners[(size_t)o] * (m_bodies[(size_t)o].invMass + dot(t, turned(m_bodies[(size_t)o], t)));
@@ -646,7 +708,7 @@ void RigidSet::pressGrip(ChainGrip& g, float h, std::vector<RigidContact>& conta
     for (int i = 0; i < g.rows; ++i) {
         const RigidContact& c = contacts[(size_t)g.contact[g.row[i].contact]];
         const int e = g.row[i].way;
-        miss[i] = e == 0 ? lifting(m_bodies, c, h)
+        miss[i] = e == 0 ? lifting(m_bodies, c, g, h)
                          : dot(parting(m_bodies, c), e == 1 ? c.t1 : c.t2) + g.lead[g.row[i].contact][e - 1] +
                                g.soft[g.row[i].contact] * (e == 1 ? c.jt1 : c.jt2);
     }
@@ -668,7 +730,7 @@ bool RigidSet::sortGrip(ChainGrip& g, float h, std::vector<RigidContact>& contac
     for (int i = 0; i < g.contacts; ++i) {
         RigidContact& c = contacts[(size_t)g.contact[i]];
         if (!g.on[i]) {
-            if (round >= 4 || lifting(m_bodies, c, h) > -1.0e-3f) continue;
+            if (round >= 4 || lifting(m_bodies, c, g, h) > -1.0e-3f) continue;
             g.on[i] = changed = true;
             continue;
         }
@@ -754,7 +816,16 @@ void RigidSet::prepareChain(int head, float h, const std::vector<RigidContact>* 
         const Joint& j = m_joints[(size_t)ji];
         const JointPose& p = m_jpose[(size_t)ji];
         ChainPose& c = m_cpose[(size_t)ji];
-        const double k = j.stretchK, g = h * ((double)h * k + j.stretchC);
+        // Pushed together it hardly resists: a rope is no stick.
+        const Vec3 in = j.apart ? -p.ra : p.rb - p.ra;
+        bool pushed = dot(j.accP, in) > 0.0f;
+        if (dot(j.accP, j.accP) == 0.0f) {              // new: which way is it about to be?
+            const RigidBody& a = m_bodies[(size_t)j.a];
+            Vec3 v = a.v + cross(a.w, p.ra);
+            if (j.b >= 0) v -= m_bodies[(size_t)j.b].v + cross(m_bodies[(size_t)j.b].w, p.rb);
+            pushed = dot(v, in) < 0.0f;
+        }
+        const double k = pushed ? j.crushK : j.stretchK, g = h * ((double)h * k + (pushed ? 0.02 * j.crushK : j.stretchC));
         c.gamma = 1.0 / g;
         c.bias = k * h / g;
         M33 K = {};
@@ -822,13 +893,21 @@ void RigidSet::solveChain(int head, float h, bool first, std::vector<RigidContac
         if (!changed) break;
     }
     // It parts at its most loaded link, now: the rope's own give has already
-    // spread a snatch out. The two pieces go on without it.
+    // spread a snatch out. The two pieces go on without it. Only what is
+    // pulled parts, and not where it is pinched: how hard two cars press on it
+    // from both sides is not how hard it is pulled.
+    auto spared = [&](int ji) {
+        const Joint& j = m_joints[(size_t)ji];
+        const JointPose& p = m_jpose[(size_t)ji];
+        auto pinched = [&](int at) { return at >= 0 && m_joints[(size_t)at].next >= 0 && m_grips[(size_t)m_cpose[(size_t)at].grip].pinched; };
+        return dot(j.accP, j.apart ? -p.ra : p.rb - p.ra) > 0.0f || pinched(ji) || pinched(j.prev);
+    };
     int weak = -1;
     float worst = 1.0f;
     for (int ji = head; ji >= 0; ji = m_joints[(size_t)ji].next) {
         Joint& j = m_joints[(size_t)ji];
         j.lastForce = length(j.accP) / h;
-        if (j.breakForce > 0.0f && j.lastForce > worst * j.breakForce) { worst = j.lastForce / j.breakForce; weak = ji; }
+        if (j.breakForce > 0.0f && j.lastForce > worst * j.breakForce && !spared(ji)) { worst = j.lastForce / j.breakForce; weak = ji; }
     }
     if (weak < 0) return;
     Joint& j = m_joints[(size_t)weak];
@@ -1031,6 +1110,8 @@ void RigidSet::bodyGone(int body) {
         m_joints[(size_t)ji].used = false;
         m_freeJoints.push_back(ji);
     }
+    const int g = m_bodies[(size_t)body].group;
+    if (m_groupBodies[(size_t)g].empty() && m_groupJoints[(size_t)g].empty()) m_freeGroups.push_back(g);
 }
 
 bool RigidSet::tie(int k, int& ga, int& gb) const {

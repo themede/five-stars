@@ -50,6 +50,7 @@ struct Rope {
     float length = 0.0f;
     std::vector<int> body;      // its pieces, from end a
     std::vector<int> joint;     // one before each piece and one after the last; -1 at a loose end
+    std::vector<float> along;   // m from end a to each of those
 };
 
 // A rope of `length` between two ends, hanging as it would (0: just taut).

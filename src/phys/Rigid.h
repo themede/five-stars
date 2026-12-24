@@ -159,6 +159,7 @@ struct Joint {
     bool  chain = false;
     int   prev = -1, next = -1;
     float stretchK = 0.0f, stretchC = 0.0f; // N/m and N s/m of the rope this link stands for
+    float crushK = 0.0f;                    // N/m when pushed together instead
     float pieceI = 0.0f, pieceL = 0.0f;     // the piece between this link and the next: inertia and length
     float bendC = 0.0f;                     // N m s: motorDamping while slack
 };
@@ -220,8 +221,12 @@ struct ChainPose {
 struct ChainGrip {
     struct Row { Vec3 d, arm, turn; int contact = 0, way = 0; };    // way: 0 normal, 1 and 2 the tangents
     int    body = -1;
+    int    ways = 0;                        // where to all that touches it pushes it
+    Vec3   way[3];
+    bool   pinched = false;                 // from two sides
     int    contacts = 0;
     int    contact[3] = {};
+    float  give = 0.0f, back = 0.0f;        // softness of what holds it, and speed per metre it is in
     bool   on[3] = {};                      // holding, as far as is known yet
     float  soft[3] = {};                    // slide speed per friction impulse: 0 held, < 0 no friction
     float  lead[3][2] = {};                 // and the slide it would still pull at zero for: see brake()
@@ -398,6 +403,7 @@ private:
     std::vector<ChainPose> m_cpose;                  // by joint
     std::vector<int>       m_ties;                   // joints with `apart`
     std::vector<int>       m_freeJoints;
+    std::vector<int>       m_freeGroups;
     std::vector<ChainGrip> m_grips;                  // by ChainPose::grip
     std::vector<float>     m_leaners;                // by body, scratch: how many of a rope's equations it is in
     std::vector<int>       m_chainAt;                // by body: the link before it, if it is a piece of a rope
