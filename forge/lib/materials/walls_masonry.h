@@ -170,7 +170,7 @@ struct Limestone : Ashlar {
         c = lerp(Vec3(.46f,.44f,.395f)*(1+.2f*lump), c, b.m[0]);
         c = lerp(c, Vec3(.80f,.775f,.70f), .5f*sst(.0003f,.0011f,around.edge)*sst(.010f,.001f,b.m[2]));
         const float air = fbm2(u,v, 9,11,4,seed+27), deep = saturate(-around.relief/.0030f);
-        const float film = saturate(.38f + .5f*air);
+        const float film = saturate(.38f + .3f*air);
         const float track = saturate(around.run)*saturate(.65f + .9f*fbm2(u,v, 160,14,3,seed+28));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.70f,.69f,.68f), saturate(.48f*film*(1-.8f*track) + .60f*deep)));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.80f,.77f,.71f), .55f*track*track));
@@ -207,18 +207,18 @@ struct Brownstone : Ashlar {
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
         const At a = locate(u, v, 0); const int id = a.id; const float t = tone(a.row,a.col), q = tint(a.row,a.col), raw = saturate(b.m[1]);
-        Vec3 c = lerp(Vec3(.425f,.295f,.225f), Vec3(.495f,.345f,.262f), t) + Vec3(.010f,.000f,-.010f)*(2*q-1);
+        Vec3 c = lerp(Vec3(.428f,.312f,.246f), Vec3(.478f,.350f,.276f), t) + Vec3(.008f,.000f,-.008f)*(2*q-1);
         const float cloud = fbm2(u,v, 9,13,5,id+20), fine = fbm2(u,v, 520,520,2,seed+22);
         const float lam = fbm2(u + .014f*noise2(u,v,9,11,id+18),v + .007f*noise2(u,v,7,9,id+19), 11,110,4,id+21);
-        c = c*(1 + .20f*cloud + .15f*lam + .18f*fine);
+        c = c*(1 + .11f*cloud + .10f*lam + .20f*fine);
         // the skin is dark with a century of soot, the sandstone under it is not
-        const Vec3 fresh = Vec3(.545f,.370f,.262f)*(1 + .14f*lam + .20f*fine + .10f*cloud);
+        const Vec3 fresh = Vec3(.530f,.380f,.285f)*(1 + .14f*lam + .20f*fine + .10f*cloud);
         c = lerp(c, fresh, raw*(.40f + .18f*b.m[1]));
         const float mica = spots(u,v, 520,520,seed+23, .05f, .08f,.26f);
         c = c*(1 + .14f*sst(.1f,.6f,mica));
         c = lerp(Vec3(.40f,.312f,.258f)*(1 + .25f*fbm2(u,v,260,260,2,seed+15) + .22f*fbm2(u,v,12,12,4,seed+31)), c, b.m[0]);
         c = lerp(c, Vec3(.60f,.45f,.36f), .45f*sst(.0003f,.0012f,around.edge));
-        const float air = fbm2(u,v, 9,11,4,seed+27), deep = saturate(-around.relief/.0032f), film = saturate(.40f + .8f*air)*(1-.5f*raw);
+        const float air = fbm2(u,v, 9,11,4,seed+27), deep = saturate(-around.relief/.0032f), film = saturate(.42f + .4f*air)*(1-.5f*raw);
         const float track = saturate(around.run)*saturate(.6f + .9f*fbm2(u,v, 150,12,3,seed+28));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.62f,.60f,.59f), saturate(.45f*film + .65f*deep)));
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.78f,.76f,.74f), .45f*track));

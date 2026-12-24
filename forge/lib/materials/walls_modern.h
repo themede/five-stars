@@ -40,7 +40,7 @@ struct CastConcrete {
         h -= .0011f*sst(0.f,.55f,fine) + .0032f*sst(0.f,.6f,big);
         // the grout ran out here and left the stones showing
         const float lost = sst(.02f,.16f, fbm2(u,v, 26,26,3,seed+9) - .56f + .30f*sst(.06f,0.f,a.joint)*saturate(.5f+1.4f*noise2(u,v,6,6,seed+12)));
-        const Cell stone = cells(u,v, 210,210,seed+10, .9f); h -= lost*(.0028f - .0022f*sst(.55f,.15f,stone.d1));
+        const Cell stone = cells(u,v, 210,210,seed+10, .9f); h -= lost*(.0018f - .0014f*sst(.55f,.15f,stone.d1));
         // the tie: a cone, open or filled with a dab of mortar
         const bool filled = rnd(a.hole,2) < .45f; const float t = a.tie + .0006f*mid;
         const float cone = sst(.0165f,.0125f,t); h -= filled ? cone*(.0018f - .0008f*mid) : cone*(.0110f + .004f*sst(.012f,.0f,t));
@@ -57,12 +57,12 @@ struct CastConcrete {
         const float cloud = fbm2(u,v, 7,9,5,seed+20), mottle = fbm2(u,v, 40,34,4,id+21), fine = fbm2(u,v, 620,620,1,seed+22);
         Vec3 c = Vec3(.592f,.578f,.548f)*(1 + .045f*(rnd(id,4)-.5f) + .10f*cloud + .085f*mottle + .045f*ply + .07f*fine);
         // the skin is darker where the form was tight against the mix
-        c = c*(1 - .07f*sst(.10f,.02f,a.joint)*saturate(.5f+cloud));
+        c = c*(1 - .05f*sst(.035f,.004f,a.joint)*saturate(.5f+2*cloud));
         c = lerp(c, Vec3(.66f,.645f,.61f), .5f*b.m[4]);
         c = c*(1 - .42f*b.m[0]);
         const Cell stone = cells(u,v, 210,210,seed+10, .9f);
         const Vec3 pebble = lerp(Vec3(.47f,.44f,.40f), Vec3(.64f,.60f,.54f), rnd(stone.id,5));
-        c = lerp(c, lerp(Vec3(.40f,.385f,.36f), pebble, sst(.5f,.35f,stone.d1)), .85f*b.m[1]);
+        c = lerp(c, lerp(Vec3(.47f,.455f,.43f), pebble, sst(.5f,.35f,stone.d1)), .65f*b.m[1]);
         if (b.m[2] < 0) c = lerp(c, Vec3(.655f,.640f,.600f)*(1+.08f*fine), -b.m[2]);
         else c = lerp(c, Vec3(.24f,.225f,.205f), .8f*b.m[2]);
         c = c*(1 - .45f*sst(-.0009f,.0002f, crack.sample(u,v)));
@@ -98,8 +98,8 @@ struct GlazedTile {
     float chip(const At& a, float u, float v) const {
         using namespace kit;
         float d = -1;
-        if (rnd(a.id,5) < .11f) { const float W = L/cols, H = L/rows, s = rnd(a.id,6) < .5f ? -1.f : 1.f, t = rnd(a.id,7) < .5f ? -1.f : 1.f;
-            const float along = rnd(a.id,8) < .5f ? (rnd(a.id,9)-.5f)*W*.8f : s*.5f*W; const float r = .0025f + .0085f*sq(rnd(a.id,10));
+        if (rnd(a.id,5) < .16f) { const float W = L/cols, H = L/rows, s = rnd(a.id,6) < .5f ? -1.f : 1.f, t = rnd(a.id,7) < .5f ? -1.f : 1.f;
+            const float along = rnd(a.id,8) < .5f ? (rnd(a.id,9)-.5f)*W*.8f : s*.5f*W; const float r = .0022f + .0050f*sq(rnd(a.id,10));
             d = r - std::sqrt(sq(a.lx-along) + sq((a.ly - t*.5f*H)*1.3f)) + .0016f*fbm2(u,v, 120,120,3,a.id+1); }
         return d;
     }
@@ -118,7 +118,7 @@ struct GlazedTile {
         using namespace kit;
         const At a = locate(u,v); const int id = a.id; const float t = tone(a.row,a.col);
         const float pool = fbm2(u,v, 30,36,3,id+20), fine = fbm2(u,v, 500,500,2,seed+21), air = fbm2(u,v, 5,5,4,seed+22);
-        Vec3 c = lerp(Vec3(.800f,.785f,.715f), Vec3(.862f,.850f,.795f), t); if (rnd(id,14) < .05f) c = Vec3(.845f,.845f,.815f);   // a later repair
+        Vec3 c = lerp(Vec3(.812f,.797f,.730f), Vec3(.855f,.842f,.785f), t); if (rnd(id,14) < .05f) c = Vec3(.846f,.842f,.803f);   // a later repair
         c = c*(1 + .025f*pool);
         // the glaze is thin on the arrises, the clay shows through
         c = lerp(c, Vec3(.70f,.60f,.47f), .34f*sst(.0022f,.0004f,b.m[2]));
@@ -132,7 +132,7 @@ struct GlazedTile {
         const Vec3 grout = lerp(Vec3(.46f,.43f,.385f), Vec3(.215f,.20f,.18f), black)*(1+.18f*fine);
         c = lerp(grout, c, b.m[0]);
         // a greasy film that thickens towards the joints and hangs below them
-        const float film = saturate(.40f + .8f*air), rim = sst(.007f,.0f,b.m[2])*b.m[0];
+        const float film = saturate(.42f + .45f*air), rim = sst(.007f,.0f,b.m[2])*b.m[0];
         const float track = saturate(around.run)*saturate(.5f + .9f*fbm2(u,v, 260,10,2,seed+29));
         const float dirt = saturate((.16f*film + .34f*film*rim + .55f*track)*b.m[0]);
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.66f,.59f,.48f), dirt));
@@ -169,7 +169,7 @@ struct Corrugated {
         else h -= .0009f*sst(.024f,.009f,a.screw);                                    // the sheet pulled in under the washer
         const float cut = sst(.0016f,.0f,a.lap)*saturate(.35f + 1.4f*fbm2(u,v, 40,1,3,seed+5));
         b.h = h; b.m[0] = a.crest; b.m[1] = cut;
-        b.m[3] = std::max(.9f*cut, a.screw < .0092f && a.screw > .0040f ? .25f + .75f*rnd(a.id + (v > .5f ? 50 : 0) + seed, 6) : 0.f);
+        b.m[3] = std::max(.9f*cut, a.screw < .0092f && a.screw > .0040f ? .45f + .40f*rnd(a.id + (v > .5f ? 50 : 0) + seed, 6) : 0.f);
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
         using namespace kit;
@@ -187,7 +187,7 @@ struct Corrugated {
         c = lerp(c, Vec3(.735f,.742f,.728f), .38f*white); r = lerpf(r,.78f,.8f*white); metal *= 1 - .8f*white;
         // and red rust starts at every cut edge and hole
         const float flecks = fbm2(u,v, 110,110,3,seed+17), run = saturate(around.run)*saturate(.50f + 1.0f*fbm2(u,v, 230,7,3,seed+18));
-        const float ring = sst(.0135f,.0080f, a.screw + .0035f*flecks)*(a.screw > .0048f ? 1.f : .35f)*(.35f + .65f*rnd(a.id + (v > .5f ? 50 : 0) + seed,6));
+        const float ring = sst(.0135f,.0080f, a.screw + .0035f*flecks)*(a.screw > .0048f ? 1.f : .35f)*(.50f + .35f*rnd(a.id + (v > .5f ? 50 : 0) + seed,6));
         const float edge = sst(.012f,.0f, a.lap + .010f*flecks)*saturate(.30f + 1.5f*fbm2(u,v, 26,3,3,seed+19));
         const float rust = saturate(std::max(ring, edge) + .20f*b.m[1]);
         static const Vec3 oxide[4] = { Vec3(.255f,.160f,.120f), Vec3(.400f,.225f,.140f), Vec3(.555f,.320f,.175f), Vec3(.660f,.430f,.250f) };
@@ -215,7 +215,7 @@ struct BrushedSteel {
     void shape(float u, float v, kit::Body& b) const {
         const float line = scratch.sample(u,v);
         b.m[0] = hair(u,v); b.m[1] = sst(-.0004f,.0002f,line);
-        b.h = .0000065f*b.m[0] + .00045f*kit::fbm2(u,v, 3,3,2,seed+4) - .00003f*b.m[1];
+        b.h = .0000500f*b.m[0] + .00045f*kit::fbm2(u,v, 3,3,2,seed+4) - .00004f*b.m[1];
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near&, Pixel& p) const {
         using namespace kit;
@@ -224,9 +224,9 @@ struct BrushedSteel {
         const float smear = sst(.02f,.45f, fbm2(u,v, 7,20,4,seed+11)), print = sst(.28f,.55f, fbm2(u,v, 26,32,3,seed+12))*sst(.0f,.35f,noise2(u,v,5,5,seed+13));
         const float drip = sst(.22f,.55f, fbm2(u,v, 130,4,3,seed+14))*sst(.05f,.45f,fbm2(u,v,6,5,2,seed+15));
         const float film = saturate(.45f*smear + .5f*print + .5f*drip);
-        Vec3 c = Vec3(.640f,.632f,.612f)*(1 + .10f*b.m[0] + .03f*cloud);
+        Vec3 c = Vec3(.640f,.632f,.612f)*(1 + .15f*b.m[0] + .03f*cloud);
         c = lerp(c, Vec3(.540f,.528f,.500f), .45f*film); c = lerp(c, Vec3(.74f,.735f,.72f), .55f*b.m[1]);
-        p.c = c; p.r = .285f + .055f*b.m[0] + .13f*film + .02f*cloud + .08f*b.m[1]; p.m = 1 - .15f*film;
+        p.c = c; p.r = .285f + .080f*b.m[0] + .13f*film + .02f*cloud + .08f*b.m[1]; p.m = 1 - .15f*film;
     }
 };
 
@@ -252,8 +252,8 @@ struct RollGate {
         using namespace kit;
         const At a = locate(u,v); const float t = a.y;
         // a shallow bow, a tight curl at the top, and the hook of the next slat
-        const float body = .0075f*std::sqrt(std::max(0.f, 1 - sq((t-.42f)/.50f))), curl = .0100f*std::sqrt(std::max(0.f, 1 - sq((t-.885f)/.075f)));
-        float h = std::max(body, curl) - .0045f*sst(.030f,.012f,std::min(t,1-t));
+        const float body = .0075f*std::sqrt(std::max(0.f, 1 - sq((t-.42f)/.50f))), curl = .0088f*std::pow(std::max(0.f, 1 - sq((t-.885f)/.080f)), .7f);
+        float h = std::max(body, curl) - .0036f*sst(.048f,.004f,std::min(t,1-t));
         const float dent = fbm2(u,v, 9,10,3,seed+5); h += .0009f*a.bow + .0011f*dent*sst(.0f,.25f,t)*sst(.8f,.6f,t);
         const float l = loose(a,u,v), off = sst(0.f,.006f,l);
         const float peel = fbm2(u,v, 160,160,2,seed+6);

@@ -4,6 +4,7 @@
 #pragma once
 #include "common.h"
 #include "../../core/texops.h"
+#include "../../core/param.h"
 #include "ground_tools.h"
 
 namespace materials {
@@ -12,6 +13,13 @@ namespace grown {
 inline Vec3 mix(const Vec3& a, const Vec3& b, float t) { return a + (b - a)*t; }
 inline float rnd(int a, int b, int seed) { return hf(a, b, seed); }
 inline float rndIn(int a, int b, int seed, float lo, float hi) { return lo + (hi - lo)*hf(a, b, seed); }
+
+// A knob of one material, `forge textures oak --set oak.tones=2`. The name of the
+// material is part of the key, or a run over many would share one value. Ask at
+// the top of a builder, never inside a paint: that runs on every thread at once.
+inline float knob(const Tile& of, const char* key, float usual, float lo, float hi, const char* label) {
+    return param((std::string(of.name) + "." + key).c_str(), usual, lo, hi, label);
+}
 
 // The i-th of a series of places over a tile (0..1), each far from the ones
 // before it: things laid in this order leave neither bald patches nor heaps,

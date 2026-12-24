@@ -3,6 +3,7 @@
 //
 //   forge textures sample --vary joint=.004..0.012 x5
 //   forge textures sample --vary joint=.004..0.012 --vary worn=0..1 x4
+//   forge textures sample --vary joint=.004..0.012 --at .5,.5    each cut out at true pixel size
 //   forge textures brick --seeds 6
 //   forge textures sample --vary joint=.004..0.012 --seeds 3     rows are seeds
 //
@@ -71,7 +72,9 @@ inline int vary(const Options& o, const std::vector<TileRecipe>& chosen, const s
             const int worst = c.report.worst();
             std::string bad;
             for (const CheckLine& l : c.report.lines) if (l.level >= kWarn) bad += (bad.empty() ? "" : ", ") + std::string(l.level == kFail ? "FAIL " : "") + l.name;
-            sheet.add(repeats(seen.lit, isPanel(recipe.name) ? 1 : 2, sheet.tileW), label + (worst == kFail ? "  FAIL" : worst == kWarn ? "  warn" : ""));
+            const bool turn = stands(recipe.name);
+            const Image view = o.close ? crop(seen.lit, turn ? 1 - o.atU : o.atU, turn ? 1 - o.atV : o.atV, sheet.tileW, sheet.tileW) : repeats(seen.lit, isPanel(recipe.name) ? 1 : 2, sheet.tileW);
+            sheet.add(view, label + (worst == kFail ? "  FAIL" : worst == kWarn ? "  warn" : ""));
             char line[256];
             snprintf(line, sizeof line, "%-24s repeat %.2f  colour %3.0f %3.0f %3.0f  roughness %.2f  %s", label.c_str(), c.found.repeat, meanColour(b.maps.color).x, meanColour(b.maps.color).y, meanColour(b.maps.color).z,
                      meanOf(b.maps.roughness), bad.c_str());

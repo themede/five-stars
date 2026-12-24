@@ -17,7 +17,7 @@ inline void manholeTile(Swatch& sw, int seed) {
         if (r > frame + .030f + rag) return;
         if (r > frame) {                                     // a collar of tar poured round the frame
             float m = sst(frame + .030f + rag, frame + .024f + rag, r);
-            p.c = lerp(p.c, Vec3(.152f, .152f, .158f)*(1 + .10f*k), m); p.h = lerpf(p.h, p.h*.3f + .0010f*(1 - sst(frame, frame + .03f, r)), m); p.r = lerpf(p.r, .60f + .06f*k, m); return;
+            p.c = lerp(p.c, Vec3(.166f, .166f, .172f)*(1 + .08f*k), m); p.h = lerpf(p.h, p.h*.3f + .0010f*(1 - sst(frame, frame + .03f, r)), m); p.r = lerpf(p.r, .60f + .06f*k, m); return;
         }
         // Height of the casting: 0 is where tyres run, -6 mm the ground of the pattern.
         float d = -1;                                        // distance into the nearest raised part, metres
@@ -46,11 +46,11 @@ inline void manholeTile(Swatch& sw, int seed) {
         float up = sst(-.0016f, .0030f, d + .0004f*k), worn = sst(.0006f, .0034f, d)*saturate(.80f + .9f*w);
         float h = -.0043f + .0045f*up + .00016f*g + .0002f*k*(1 - up);
         Vec3 low = lerp(Vec3(.235f, .205f, .180f), Vec3(.330f, .235f, .165f), saturate(.40f + 1.2f*w))*(1 + .22f*k + .10f*g);   // dirt and rust in the ground
-        Vec3 top = Vec3(.415f, .405f, .398f)*(1 + .10f*g + .14f*w);                                                             // iron rubbed bright
-        p.m = .85f*up*worn*sst(-.25f, .15f, w);              // bare metal only where tyres keep it bare
-        p.c = lerp(low, lerp(Vec3(.255f, .240f, .228f), top, worn), up); p.r = lerpf(.90f, lerpf(.64f, .36f + .05f*g - .05f*w, worn), up); p.h = h;
+        Vec3 top = Vec3(.425f, .412f, .400f)*(1 + .10f*g + .14f*w);                                                             // iron rubbed bright
+        p.m = sst(.42f, .58f, up*worn*sst(-.30f, .10f, w + .34f*k + .10f*g));                                    // bare or not: tyres keep the tops bare, rust and dirt hold the rest
+        p.c = lerp(low, lerp(Vec3(.255f, .240f, .228f), top, worn), up); p.c = lerp(p.c, Vec3(.505f, .494f, .482f)*(1 + .06f*g + .06f*w), p.m); p.r = lerpf(.90f, lerpf(.64f, .36f + .05f*g - .05f*w, worn), up); p.h = h;
         float pit = std::max(sst(.0095f, .0075f, hole), slot ? 1.f : 0.f);
-        if (pit > 0) { p.h = lerpf(p.h, -.0085f, pit); p.c = lerp(p.c, Vec3(.085f, .078f, .070f), pit); p.r = lerpf(p.r, .95f, pit); p.m *= 1 - pit; }
+        if (pit > 0) { p.h = lerpf(p.h, -.0085f, pit); p.c = lerp(p.c, Vec3(.120f, .112f, .102f), pit); p.r = lerpf(p.r, .95f, pit); p.m *= 1 - pit; }
     });
 }
 

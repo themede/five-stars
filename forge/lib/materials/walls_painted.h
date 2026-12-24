@@ -39,13 +39,13 @@ struct Render {
     void shape(float u, float v, kit::Body& b) const {
         using namespace kit;
         float k; const float arc = sweep(u,v,k);
-        const float mid = fbm2(u,v, 300,300,2,seed+6); const Cell g = cells(u,v, 640,640,seed+5); const float big = rnd(g.id,1), sand = b.m[4] = 1.7f*big*big*saturate(1 - 1.7f*g.d1*g.d1) - .30f;   // a few grains stand proud of the bed
+        const float mid = fbm2(u,v, 300,300,2,seed+6); const Cell g = cells(u,v, 1000,1000,seed+5); const float big = rnd(g.id,1), sand = b.m[4] = 1.7f*big*big*saturate(1 - 1.7f*g.d1*g.d1) - .30f;   // a few grains stand proud of the bed
         const float smooth = saturate(.5f + 1.1f*fbm2(u,v, 8,8,4,seed+7));         // where the sand was closed up
         const float wave = fbm2(u,v, 5,5,3,seed+8), hand = fbm2(u,v, 26,20,3,seed+9);
         const float line = crack.sample(u,v);
         b.m[0] = sst(-.0009f, .0004f, line); b.m[1] = smooth;
         const float pore = spots(u + .0008f*mid, v + .0008f*sand, 230,230,seed+10, .035f, .06f,.40f); b.m[2] = sst(0,.9f,pore);
-        b.h = .0030f*wave + .0007f*hand + .00030f*arc + (.00072f-.00052f*smooth)*sand + (.00055f-.00025f*smooth)*mid
+        b.h = .0030f*wave + .0007f*hand + .00030f*arc + (.00042f-.00030f*smooth)*sand + (.00055f-.00025f*smooth)*mid
             - .0012f*b.m[0] - .0012f*b.m[2] + .0005f*sst(-.012f,0.f,line)*(1-b.m[0]);
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near& around, Pixel& p) const {
@@ -53,7 +53,7 @@ struct Render {
         float k; const float arc = sweep(u,v,k);
         const float tone = fbm2(u,v, 6,6,5,seed+20), roll = fbm2(u,v, 34,26,3,seed+21), fine = b.m[4];
         const float drip = fbm2(u + .004f*noise2(u,v,9,14,seed+22), v, 90,4,3,seed+23)*saturate(.4f + 1.2f*noise2(u,v,5,3,seed+24));
-        Vec3 c = Vec3(.79f,.752f,.682f)*(1 + .055f*tone + .035f*roll + .020f*arc + .065f*fine - .050f*std::max(0.f,drip));
+        Vec3 c = Vec3(.79f,.752f,.682f)*(1 + .055f*tone + .035f*roll + .020f*arc + .042f*fine - .050f*std::max(0.f,drip));
         // repairs: a patch of the same paint that dried another shade
         const float patch = sst(.10f,.24f, fbm2(u,v, 9,11,3,seed+25)); c = c*(1 + .028f*patch);
         // dust settles in the open sand and in every pit

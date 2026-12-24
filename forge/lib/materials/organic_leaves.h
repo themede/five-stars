@@ -115,7 +115,8 @@ struct IvyLeaf { float x, y, reach, ax, ay, len, z, tilt, roll, cup; Vec3 tone; 
 inline void drawIvy(Swatch& sw, float L, int seed) {
     under::Rng rng(seed, 77);
     std::vector<IvyLeaf> all;
-    const int leaves = 1150, stems = 60;
+    const int leaves = (int)knob(pm::tiles::ivy, "leaves", 1150, 100, 2400, "leaves on a tile"), stems = 60;
+    const float red = knob(pm::tiles::ivy, "red", .025f, 0, 1, "share of leaves that have turned");
     for (int i = 0; i < stems; ++i) {                       // they climb the wall behind the leaves
         IvyLeaf l{}; l.stem = true; l.x = spreadU(i, seed + 78)*L; l.y = spreadV(i, seed + 78)*L;
         const float a = kPi*.5f + rng.in(-.5f, .5f); l.ax = std::cos(a); l.ay = std::sin(a);
@@ -130,9 +131,9 @@ inline void drawIvy(Swatch& sw, float L, int seed) {
         l.z = -.030f*(1 - front) + rng.in(-.003f, .003f);
         l.tilt = rng.in(.14f, .42f); l.roll = rng.in(-.22f, .22f); l.cup = rng.in(.05f, .26f);
         const float young = saturate(sq(rng())*1.1f - .8f*(l.len - .08f)/.06f*.2f);
-        Vec3 c = mix(Vec3(.395f,.478f,.345f), Vec3(.545f,.600f,.390f), young);
-        if (i % 41 == 7) c = mix(c, Vec3(.54f,.42f,.31f), rng.in(.30f, .65f));             // the first to turn, never two together
-        l.tone = c*rng.in(.90f, 1.10f); l.matte = rng.in(.50f, .64f);
+        Vec3 c = mix(Vec3(.395f,.478f,.345f), Vec3(.520f,.580f,.385f), young);
+        if (fr(i*.6180340f) < red) c = mix(c, Vec3(.54f,.42f,.31f), rng.in(.30f, .65f));             // the first to turn, never two together
+        l.tone = c*rng.in(.90f, 1.10f); l.matte = rng.in(.58f, .72f);
         all.push_back(l);
     }
     std::stable_sort(all.begin(), all.end(), [](const IvyLeaf& p, const IvyLeaf& q) { return p.z < q.z; });
