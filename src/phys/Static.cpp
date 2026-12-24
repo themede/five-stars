@@ -170,6 +170,11 @@ void StaticWorld::bounds(StaticShape& s) const {
 }
 
 // ------------------------------------------------------------------ tree ----
+static inline bool overlap(const Vec3& alo, const Vec3& ahi, const Vec3& blo, const Vec3& bhi) {
+    return alo.x <= bhi.x && ahi.x >= blo.x && alo.y <= bhi.y && ahi.y >= blo.y &&
+           alo.z <= bhi.z && ahi.z >= blo.z;
+}
+
 int StaticWorld::buildNode(Cell& cell, int first, int count, int depth) {
     Node n;
     n.lo = Vec3(1e30f); n.hi = Vec3(-1e30f);
@@ -231,11 +236,75 @@ void StaticWorld::buildCell(Cell& c) {
     c.dirty = false;
 }
 
+// Which sides of the triangles in these freshly built cells are seams: another
+// triangle has the same side and the surface goes on over it, flat, rising, or
+// bending away by less than a slab's worth (25 degrees). Nothing can bump into
+// such a side, and without knowing it a crate slid over a floor of triangles
+// trips on every one. A corner as sharp as a stair's stays a corner. Sides are
+// matched by their ends being the same floats, which is what a mesh gives; a
+// long side against two short ones is not found.
+void StaticWorld::findSeams(const std::vector<size_t>& fresh) {
+    struct Side { Vec3 a, b; int tri; int k; bool isNew; };
+    auto less = [](const Vec3& p, const Vec3& q) {
+        return p.x != q.x ? p.x < q.x : (p.y != q.y ? p.y < q.y : p.z < q.z);
+    };
+    std::vector<Side> sides;
+    auto take = [&](const Cell& c, bool isNew) {
+        for (int si : c.shapes) {
+            StaticShape& s = m_shapes[(size_t)si];
+            if (s.kind != StaticKind::Tri) continue;
+            if (isNew) s.flags &= 0xFFF1u;
+            const Vec3 v[3] = { s.c, s.h, s.t };
+            for (int k = 0; k < 3; ++k) {
+                const Vec3 &p = v[k], &q = v[(k + 1) % 3];
+                sides.push_back(less(p, q) ? Side{ p, q, si, k, isNew } : Side{ q, p, si, k, isNew });
+            }
+        }
+    };
+    for (size_t i : fresh) take(m_cells[i], true);
+    if (sides.empty()) return;
+    // A mesh does not end at the edge of a cell: the ones that reach in.
+    for (size_t i = 0; i < m_cells.size(); ++i) {
+        if (std::find(fresh.begin(), fresh.end(), i) != fresh.end()) continue;
+        for (size_t j : fresh)
+            if (overlap(m_cells[i].lo, m_cells[i].hi, m_cells[j].lo, m_cells[j].hi)) { take(m_cells[i], false); break; }
+    }
+    std::sort(sides.begin(), sides.end(), [&](const Side& p, const Side& q) {
+        if (less(p.a, q.a) || less(q.a, p.a)) return less(p.a, q.a);
+        return less(p.b, q.b);
+    });
+    for (size_t i = 0; i < sides.size();) {
+        size_t e = i + 1;
+        while (e < sides.size() && !less(sides[i].a, sides[e].a) && !less(sides[i].b, sides[e].b)) ++e;
+        for (size_t p = i; p < e; ++p)
+            for (size_t q = i; q < e; ++q) {
+                if (sides[p].tri == sides[q].tri) continue;
+                StaticShape& s = m_shapes[(size_t)sides[p].tri];
+                const StaticShape& o = m_shapes[(size_t)sides[q].tri];
+                const Vec3 v[3] = { s.c, s.h, s.t }, w[3] = { o.c, o.h, o.t };
+                const Vec3 n = normalizeSafe(cross(v[1] - v[0], v[2] - v[0]), Vec3());
+                const Vec3 m = normalizeSafe(cross(w[1] - w[0], w[2] - w[0]), Vec3());
+                const float rise = dot(n, w[(sides[q].k + 2) % 3] - v[sides[p].k]);     // of its third corner
+                const float same = dot(n, m);
+                bool seam;
+                if (s.r > 0.0f) seam = std::fabs(same) > 0.9f;
+                else {
+                    const Vec3 d = v[sides[p].k] - w[(sides[q].k + 1) % 3];     // wound the same way: they run opposite ways
+                    seam = dot(d, d) == 0.0f && (same > 0.9f || rise > 0.0f);
+                }
+                if (seam) s.flags |= (uint16_t)(2u << sides[p].k);
+            }
+        i = e;
+    }
+}
+
 void StaticWorld::build() {
     if (m_cells.empty()) cellAt(0, 0, false);
     m_lastBuilt = 0;
-    for (Cell& c : m_cells)
-        if (c.dirty) { buildCell(c); ++m_lastBuilt; }
+    std::vector<size_t> fresh;
+    for (size_t i = 0; i < m_cells.size(); ++i)
+        if (m_cells[i].dirty) { buildCell(m_cells[i]); fresh.push_back(i); ++m_lastBuilt; }
+    findSeams(fresh);
     // How far anything sticks out of its cell's square, over all cells: a
     // query looks that much further round itself.
     m_reach = 0.0f;
@@ -246,11 +315,6 @@ void StaticWorld::build() {
         m_reach = std::max(m_reach, std::max(std::max(x0 - c.lo.x, c.hi.x - (x0 + cellSize)),
                                              std::max(z0 - c.lo.z, c.hi.z - (z0 + cellSize))));
     }
-}
-
-static inline bool overlap(const Vec3& alo, const Vec3& ahi, const Vec3& blo, const Vec3& bhi) {
-    return alo.x <= bhi.x && ahi.x >= blo.x && alo.y <= bhi.y && ahi.y >= blo.y &&
-           alo.z <= bhi.z && ahi.z >= blo.z;
 }
 
 // The big cell, then every cell whose square (grown by m_reach) the box

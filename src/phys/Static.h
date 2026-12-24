@@ -37,12 +37,12 @@
 
 namespace pm {
 
+struct ConvexShape;
+
 enum class StaticKind : uint8_t { Box, OBox, Capsule, Tri };
 
 // Surface the shape is made of. The table of what each one means lives in
 // PhysMaterial.h; the shapes only carry the index.
-struct ConvexShape;
-
 struct StaticShape {
     // flags: bit 0 - switched off; bits 1..3 - the edge from corner k to the
     // next is a seam of the mesh, not an edge (build() finds them).
@@ -167,6 +167,7 @@ private:
     int  cellAt(int ix, int iz, bool make);
     int  buildNode(Cell& c, int first, int count, int depth);
     void buildCell(Cell& c);
+    void findSeams(const std::vector<size_t>& cells);
     template <class F> void forCells(const Vec3& lo, const Vec3& hi, F f) const;
 
     std::vector<StaticShape> m_shapes;
