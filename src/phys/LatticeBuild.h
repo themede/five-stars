@@ -112,6 +112,13 @@ struct Build {
         }
     }
 
+    // Shares the weight out so that the whole has its centre and inertias and no
+    // node is a twentieth of one it is tied to, which a solver of one pass a
+    // sub step cannot hold. Both are conditions on the same masses; met one
+    // after the other in turn they settle where both hold, or nearly. With
+    // `groups` every group keeps the weight it came with too.
+    void share(float total, const Vec3& inertia, bool groups);
+
     // Fits the masses (fitMasses), then hands everything to the body.
     void finish(SoftBody& out, float total, const Vec3& inertia);
 };

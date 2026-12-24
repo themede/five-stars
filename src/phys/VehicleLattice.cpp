@@ -252,7 +252,6 @@ struct Generator {
     void keepApart();
     void spreadLumps();
     void outOfPlane();
-    void share();
     void named();
     void build(SoftBody& out);
 };
@@ -984,28 +983,6 @@ void Generator::named() {
     }
 }
 
-// Shares the weight out so that the vehicle has its centre and inertias, every
-// part its own weight, and no node is a twentieth of one it is tied to. Each
-// is a condition on the same masses; met one after another in turn they
-// settle where all hold, or nearly.
-void Generator::share() {
-    const Vec3 I = vehicleInertia(d);
-    std::vector<float> want(lat.groups.size(), 0.0f);
-    for (const NodeDef& n : B.nodes) if (n.fit) want[(size_t)n.g] += n.w;
-    for (int round = 0; round < 40; ++round) {
-        float miss[6];
-        fitMasses(B.nodes, mass, I, miss);
-        std::vector<float> got(want.size(), 0.0f);
-        for (const NodeDef& n : B.nodes) if (n.fit) got[(size_t)n.g] += n.w;
-        for (NodeDef& n : B.nodes) if (n.fit && got[(size_t)n.g] > 0.0f) n.w *= want[(size_t)n.g] / got[(size_t)n.g];
-        for (const BeamSpec& b : B.beams) {
-            NodeDef &na = B.nodes[(size_t)b.a], &nb = B.nodes[(size_t)b.b];
-            if (na.fit) na.w = std::max(na.w, nb.w / 12.0f);
-            if (nb.fit) nb.w = std::max(nb.w, na.w / 12.0f);
-        }
-    }
-}
-
 void Generator::build(SoftBody& out) {
     lat.groupOfPart.assign(d.parts.size(), -1);
     buildFrame();
@@ -1024,10 +1001,11 @@ void Generator::build(SoftBody& out) {
     named();
     spreadLumps();
     outOfPlane();
-    share();
-    // Whatever becomes of the shares, the body weighs and balances as the def
-    // says: a def whose parts do not add up to that bends them further.
+    // Every part keeps its own weight. Whatever becomes of that, the body weighs
+    // and balances as the def says: a def whose parts do not add up to it bends
+    // them further.
     const Vec3 I = vehicleInertia(d);
+    B.share(mass, I, true);
     for (float span = 2.5f; span < 30.0f; span *= 2.0f) {
         std::vector<NodeDef> tried = B.nodes;
         if (fitMasses(tried, mass, I, nullptr) < 1.0e-3f) break;
@@ -1040,6 +1018,30 @@ void Generator::build(SoftBody& out) {
     B.finish(out, mass, I);
 }
 
+// The weights of what hangs on a car, from its def.
+void hang(const VehicleDef& d, CarDims& c) {
+    auto weight = [&](int part) {              // with everything on it
+        std::vector<char> in(d.parts.size(), 0);
+        float kg = 0.0f;
+        for (size_t i = (size_t)part; i < d.parts.size(); ++i) {
+            in[i] = (int)i == part || (d.parts[i].parent >= 0 && in[(size_t)d.parts[i].parent]);
+            if (in[i]) kg += d.parts[i].mass;
+        }
+        return kg;
+    };
+    const int front = d.part("door_fl"), rear = d.part("door_rl"), hood = d.firstOf(PartKind::Hood);
+    const int bf = d.firstOf(PartKind::BumperFront), br = d.firstOf(PartKind::BumperRear);
+    if (front >= 0) c.doorKg[0] = weight(front);
+    if (rear >= 0) c.doorKg[1] = weight(rear);
+    if (hood >= 0) c.hoodKg = weight(hood);
+    if (bf >= 0) c.bumperKg[0] = weight(bf);
+    if (br >= 0) c.bumperKg[1] = weight(br);
+    const int rad = d.firstOf(PartKind::Radiator);
+    if (rad >= 0) c.radiatorKg = weight(rad);
+    c.wheelKg = d.axles[0].wheelMass;
+    if (front >= 0 && d.parts[(size_t)front].joint.latchStrength > 0.0f) c.doorLatch = d.parts[(size_t)front].joint.latchStrength;
+}
+
 } // namespace
 
 bool buildVehicleLattice(const VehicleDef& d, SoftBody& out, CarLattice& lat) {
@@ -1048,7 +1050,9 @@ bool buildVehicleLattice(const VehicleDef& d, SoftBody& out, CarLattice& lat) {
     // A car's body in three pieces has a generator of its own, with a crash
     // tuned to a car's. A bus is one long shell on a low floor: as a truck.
     if (d.frame == FrameKind::Unibody && d.axles.size() == 2 && d.hasPowertrain && d.firstOf(PartKind::FrontEnd) >= 0) {
-        buildCarLattice(carDims(carChassis(d.powertrain), d.powertrain), out, lat);
+        CarDims c = carDims(carChassis(d.powertrain), d.powertrain);
+        hang(d, c);
+        buildCarLattice(c, out, lat);
         nameCarParts(d, lat);
         return true;
     }

@@ -84,6 +84,16 @@ struct CarDims {
     CarEngine engine = CarEngine::Front;
     CarProfile profile;               // the drawn body, when the lattice is skinned with it
 
+    // What can come off it, kg, each with all it carries (a door's window and
+    // mirror): it tugs at its latch and flies away with that weight. An
+    // ordinary car's, as vehicleDefOf has them; a def brings its own.
+    float doorKg[2] = { 32.7f, 26.6f };   // front, rear
+    float hoodKg = 17.0f;
+    float bumperKg[2] = { 9.0f, 8.0f };   // the covers: the beams behind are the body's
+    float radiatorKg = 9.0f;
+    float wheelKg = 18.0f;                // one, with its hub
+    float doorLatch = 16.0e3f;            // N it holds a door shut with
+
     // The inertia the chassis gives the same car (Chassis.cpp): pitch about
     // X, yaw about Y, roll about Z. The lattice must match it to 5%.
     Vec3 chassisInertia() const;
