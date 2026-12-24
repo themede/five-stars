@@ -215,6 +215,8 @@ struct ChainPose {
     double gamma = 0.0, bias = 0.0;         // softness, and speed per metre of stretch
     double rhs[3] = {};
     int    grip = -1;                       // the place in m_grips of the piece between this link and the next
+    Vec3   was;                             // that piece, when it last went anywhere
+    float  rest = 0.0f;                     // s since
 };
 
 // A piece of a tight rope and the contacts solved together with the rope.
@@ -223,7 +225,9 @@ struct ChainGrip {
     int    body = -1;
     int    ways = 0;                        // where to all that touches it pushes it
     Vec3   way[3];
-    bool   pinched = false;                 // from two sides
+    float  room[3] = {};                    // m, to that
+    bool   pinched = false;                 // from two sides, or about to be
+    bool   clamped = false;                 // and they are closer than half its thickness
     int    contacts = 0;
     int    contact[3] = {};
     float  give = 0.0f, back = 0.0f;        // softness of what holds it, and speed per metre it is in
@@ -385,10 +389,13 @@ private:
     }
     void prepareGrip(ChainGrip& g, const std::vector<RigidContact>& contacts);
     void prepareChain(int head, float h, const std::vector<RigidContact>* contacts);
+    void poseLink(int ji);
+    void bendLink(int ji, float h);
     void steadyChain(int head, float h);
     void setPiece(int ji, float inertia);
     void solveChain(int head, float h, bool first, std::vector<RigidContact>* contacts);
     void sweepChain(int head);
+    bool holds(int head) const;
     void solveWeld(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
     int  chainHead(int ji) const;
     void unchain(int ji);
@@ -398,6 +405,7 @@ private:
     void bodyGone(int body);
     void splitAt(int a, int b);
     bool jointsBusy(int g) const;
+    bool pieceRests(int ji, const RigidBody& b, float stepDt);
     std::vector<JointPose> m_jpose;                  // by joint
     std::vector<AxisPose>  m_apose;                  // by joint
     std::vector<ChainPose> m_cpose;                  // by joint

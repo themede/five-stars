@@ -486,6 +486,7 @@ void RigidSet::prepareJoints(const int* groups, int n) {
             const RigidBody& a = m_bodies[(size_t)j.a];
             const RigidBody* b = j.b >= 0 ? &m_bodies[(size_t)j.b] : nullptr;
             if (!a.awake && (!b || !b->awake)) continue;
+            if (j.chain) { poseLink(ji); continue; }
             m_jpose[(size_t)ji] = jointPose(j, a, b);
             // Last, a gear reads the poses of the joints it meshes.
             if (j.kind == JointKind::Gear) gears = true;
@@ -604,7 +605,7 @@ void RigidSet::warmJoints(const int* groups, int n) {
             if (point && a.invMass > 0.0f) { a.v += j.accP * a.invMass; a.w += iiw(a, cross(p.ra, j.accP)); }
             if (point && b && b->invMass > 0.0f) { b->v -= j.accP * b->invMass; b->w -= iiw(*b, cross(p.rb, j.accP)); }
             const Soft none = { 0.0f, 1.0f, 0.0f };
-            jointAngular(j, a, b, p, none, false, 0.0f, true);
+            if (!j.chain) jointAngular(j, a, b, p, none, false, 0.0f, true);
             if (j.motor) spinBoth(a, b, j.accMotor);
         }
     }
@@ -660,8 +661,8 @@ void RigidSet::solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody*
     jointAngular(j, a, b, p, soft, useBias, invH, false);
     if (j.breakTorque > 0.0f) holdTorque(j, p, a, b, j.breakTorque * h);
 
-    // The point: a rope's links do theirs together, a slider has none.
-    if (p.kOk && !j.chain && j.kind != JointKind::Slider) {
+    // The point: a slider has none.
+    if (p.kOk && j.kind != JointKind::Slider) {
         const M3 Ki = { p.k0, p.k1, p.k2 };
         const Vec3& C = p.C;
         Vec3 vr = a.v + cross(a.w, p.ra);
@@ -709,7 +710,8 @@ void RigidSet::solveJoints(const int* groups, int n, float h, bool useBias, std:
                 }
                 if (!useBias && pass == 0) j.yielding = false;
                 if (p.hasAxis) solveAxis(ji, h, useBias, pass == 0);
-                if (j.kind < JointKind::Distance || j.kind == JointKind::Slider) solveJoint(j, p, a, b, h, useBias);
+                if (j.chain) { if (pass == 0 && j.motor) bendLink(ji, h); }
+                else if (j.kind < JointKind::Distance || j.kind == JointKind::Slider) solveJoint(j, p, a, b, h, useBias);
                 // The sweep is past the whole rope: all its links at once.
                 if (j.chain && ((pass & 1) ? j.prev : j.next) < 0) solveChain(chainHead(ji), h, pass == 0, contacts);
                 if (!useBias && pass == jointPasses - 1 && (j.breakForce > 0.0f || j.breakTorque > 0.0f)) strain(ji, h);
@@ -1109,7 +1111,8 @@ float RigidSet::endGroup(int g, float stepDt) {
         b.force = Vec3();
         b.torque = Vec3();
         if (!b.alive || !b.awake || b.kinematic) continue;
-        if (length(b.v) > sleepSpeed || length(b.w) > sleepSpin) still = false;
+        const int link = bi < (int)m_chainAt.size() ? m_chainAt[(size_t)bi] : -1;
+        if (link >= 0 ? !pieceRests(link, b, stepDt) : length(b.v) > sleepSpeed || length(b.w) > sleepSpin) still = false;
     }
     float t = 0.0f;
     for (int bi : m_groupBodies[(size_t)g]) {
@@ -1118,7 +1121,7 @@ float RigidSet::endGroup(int g, float stepDt) {
         b.still = still ? b.still + stepDt : 0.0f;
         t = std::max(t, b.still);
     }
-    if (still && jointsBusy(g)) {   // a slow motor, a door still closing, a rope still swinging
+    if (still && jointsBusy(g)) {   // a slow motor, a door still closing, a load still swinging
         for (int bi : m_groupBodies[(size_t)g]) m_bodies[(size_t)bi].still = 0.0f;
         return 0.0f;
     }
