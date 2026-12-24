@@ -1,5 +1,6 @@
 // Renderer.cpp - the game renderer on Vulkan (src/gpu/Gfx.h). See Renderer.h.
 #include "Renderer.h"
+#include "../anim/HairMotion.h"
 #include "MeshOrient.h"
 #include "Png.h"
 #include <cstdio>
@@ -67,7 +68,9 @@ struct CBObjectGPU {
 };
 struct CBBonesGPU {
     Mat4 bones[kMaxBones];
+    HairPose hair;
 };
+static_assert(sizeof(HairPose) == 2 * 4 * sizeof(float), "CBBones hair must match two float4s");
 struct CBWeatherGPU {
     float wet[4];
     float wind[4];
@@ -385,6 +388,8 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->albedo()) maps |= 1;
     if (m_surface->normal()) maps |= 2;
     if (m_surface->orm())    maps |= 4;
+    if (m_surface->fitsBox()) maps |= 8;
+    if (m_surface->weathering()) maps |= 16;
     out[3] = (float)maps;
 }
 
@@ -877,8 +882,9 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     m.indexCount = (uint32_t)i.size();
 }
 
-void Renderer::setBones(const Mat4* bones, int count) {
+void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair) {
     CBBonesGPU c;
+    if (hair) c.hair = *hair;
     int n = count < kMaxBones ? count : kMaxBones;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
@@ -886,7 +892,7 @@ void Renderer::setBones(const Mat4* bones, int count) {
     m_gpu.setCB(2, m_cbBones);
 }
 
-void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass) {
+void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech) {
     if (!mesh.vb) return;
     CBObjectGPU o;
     o.world = Mat4::identity();
@@ -899,7 +905,7 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     o.detail[0] = (float)(int)m_material.detail;
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
-    o.detail[3] = m_material.emissive;
+    o.detail[3] = speech;  // skinned pass uses this slot for jaw activation
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));

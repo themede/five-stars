@@ -337,7 +337,13 @@ void RigidSet::integratePositions(const int* groups, int n, float h) {
             b.xp = b.x;
             b.qp = b.q;
             if (!b.awake) continue;
-            b.x += b.v * h;
+            // A kilometre out two neighbouring floats are 0.06 mm apart, and
+            // a slow body moves less than half of that in a sub step: x + v h
+            // is x. It would creep on the spot for ever, never at rest. What
+            // the sum could not hold is kept for the next one.
+            const Vec3 d = b.v * h + b.owed, x = b.x + d;
+            b.owed = d - (x - b.x);
+            b.x = x;
             const float turn = length(b.w) * h;
             if (turn > maxTurn) b.w = b.w * (maxTurn / turn);
             spin(b.q, b.w * h);
@@ -446,13 +452,21 @@ static JointPose jointPose(const Joint& j, const RigidBody& a, const RigidBody* 
     p.sy = s.y;
     p.sz = s.z;
     p.twist = wrapPi(2.0f * std::atan2(tw.x, tw.w));
-    p.C = (a.x + p.ra) - (b ? b->x + p.rb : j.pb);
+    // The big numbers first: see integratePositions.
+    p.C = b ? (a.x - b->x) + (p.ra - p.rb) + (a.owed - b->owed) : (a.x - j.pb) + p.ra + a.owed;
     M3 K = { Vec3(), Vec3(), Vec3() };
     addPointMass(K, a, p.ra);
     if (b) addPointMass(K, *b, p.rb);
     M3 Ki;
     p.kOk = inverse(K, Ki);
     if (p.kOk) { p.k0 = Ki.r0; p.k1 = Ki.r1; p.k2 = Ki.r2; }
+    if (j.motor) {
+        // The same for every pass over this sub step, and the dearest thing in one.
+        p.motorOff = rotVec(j.target * conjugate(p.R));
+        p.motorK = Vec3(invInertiaAboutC(a, p.X) + (b ? invInertiaAboutC(*b, p.X) : 0.0f),
+                        invInertiaAboutC(a, p.Y) + (b ? invInertiaAboutC(*b, p.Y) : 0.0f),
+                        invInertiaAboutC(a, p.Z) + (b ? invInertiaAboutC(*b, p.Z) : 0.0f));
+    }
     return p;
 }
 
@@ -586,19 +600,19 @@ void RigidSet::solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody*
     // The muscle first, so the limits and the point have the last word.
     if (j.motor) {
         // C = where the child is minus where it should be, in the parent's axes.
-        const Vec3 d = rotVec(j.target * conjugate(p.R));
+        const Vec3 d = p.motorOff;
         const float k = j.motorCompliance > 0.0f ? 1.0f / j.motorCompliance : 1.0e9f;
         const float c = std::max(j.motorDamping, 0.0f);
         const float gamma = 1.0f / (h * (c + h * k));
         const float beta = h * k / (c + h * k);
         const Vec3 axes[3] = { p.X, p.Y, p.Z };
-        const float Cs[3] = { -d.x, -d.y, -d.z };
+        const float Cs[3] = { -d.x, -d.y, -d.z }, kms[3] = { p.motorK.x, p.motorK.y, p.motorK.z };
         const Vec3 wr = a.w - (b ? b->w : Vec3());
         Vec3 acc = j.accMotor;
         Vec3 add;
         for (int i = 0; i < 3; ++i) {
             const Vec3& u = axes[i];
-            const float km = invInertiaAboutC(a, u) + (b ? invInertiaAboutC(*b, u) : 0.0f);
+            const float km = kms[i];
             if (km <= 0.0f) continue;
             const float accU = dot(acc, u);
             const float imp = -(dot(wr, u) + beta * invH * Cs[i] + gamma * accU) / (km + gamma);

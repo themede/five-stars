@@ -34,6 +34,8 @@
 
 namespace pm {
 
+struct HairPose;
+
 constexpr int kMaxBones   = 96;
 constexpr int kShadowSize = 2048;
 
@@ -303,8 +305,8 @@ public:
     void setPointShadows(bool on) { m_pointShadowsOn = on; }
     bool pointShadows() const { return m_pointShadowsOn; }
 
-    void setBones(const Mat4* bones, int count);
-    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass);
+    void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr);
+    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech = 0);
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
                     float gridAmount = 0.0f);
     void drawGround(const GpuMesh& mesh);

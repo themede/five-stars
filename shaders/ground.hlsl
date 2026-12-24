@@ -1,5 +1,6 @@
 // Ground plane with a procedural, derivative-antialiased grid.
 #include "pbr.hlsli"
+#include "interior.hlsli"
 
 struct VSIn
 {
@@ -42,6 +43,7 @@ VSOut VSMain(VSIn i)
     // tangent is only unit to within a byte, and half a percent of a 2048
     // atlas is ten texels of somebody else's chart.
     o.uv   = gSurface.x < 0.0 ? i.uv : float2(i.uv.x * su, i.uv.y * sv);
+    if (((int)gSurface.w & 8) != 0) o.uv = i.uv + 0.5;
     o.tan  = float4(tW / su, hand);
     o.clip = mul(float4(wp, 1.0), gViewProj);
     return o;
@@ -133,6 +135,9 @@ float4 PSMain(VSOut i) : SV_Target
         N = applyDetail(N, i.tan.xyz, i.tan.w, i.uv,
                         gDetailParams.x, gDetailParams.y, gDetailParams.z, roughness, ao);
     }
+    // Glass is smooth in the sash tile. Read its mask before wet weather
+    // also smooths the wood, or a downpour will dissolve the window frame.
+    float paneMask = 1.0 - smoothstep(.15, .56, roughness);
     applyWeatherSurface(base, roughness, metallic, N, i.wpos);
 
     // The wet street mirroring the sky used to be a hand-written Fresnel over
@@ -143,7 +148,11 @@ float4 PSMain(VSOut i) : SV_Target
 
     // Emission is added after shading and before fog: a lamp is not lit by the
     // scene, it IS the scene's light, and it still has to sit behind the haze.
-    c += base * gDetailParams.w;
+    if (((int)gSurface.w & 8) != 0 && i.uv.x > 1.5)
+        c = interiorThroughGlass(c, i.wpos, i.nrm, i.tan.xyz, i.uv, i.col,
+                                 paneMask, gDetailParams.w, dist);
+    else
+        c += base * gDetailParams.w;
 
     c = applyFog(c, i.wpos);
     return float4(c, 1.0);

@@ -51,9 +51,9 @@ void Vegetation::clear() {
     m_maxBend = 0.0f;
 }
 
-int Vegetation::plant(PlantKind k, const Vec3& at, float yaw) {
+int Vegetation::plant(PlantKind k, const Vec3& at, float yaw, bool plantedBed) {
     const int before = (int)m_plants.size();
-    if (!tryAdd(k, at.x, at.z, yaw)) return -1;
+    if (!tryAdd(k, at.x, at.z, yaw, plantedBed)) return -1;
     if (before >= 0 && before < (int)m_plants.size())
         m_plants[(size_t)before].base.y = at.y;
     return before;
@@ -94,9 +94,9 @@ float Vegetation::stillDepth(float x, float z) const {
     return m_water ? m_water->stillDepth(x, z) : 0.0f;
 }
 
-bool Vegetation::tryAdd(PlantKind k, float x, float z, float yaw) {
+bool Vegetation::tryAdd(PlantKind k, float x, float z, float yaw, bool plantedBed) {
     if ((int)m_plants.size() >= settings.maxPlants) return false;
-    if (hardGround(x, z)) return false;
+    if (plantedBed ? (m_walk && m_walk->onRoadway(Vec3(x,0,z))) : hardGround(x, z)) return false;
 
     const float depth = stillDepth(x, z);
     if (k == PlantKind::Reed) {

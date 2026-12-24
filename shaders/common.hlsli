@@ -45,11 +45,11 @@ cbuffer CBObject : register(b1)
     // set is painted for it, see applyUniqueSurface), y normal strength,
     // z 0 = off, 1 = replace colour, 2+mean = modulate by colour/mean,
     // w which of its maps exist as a bit field (1 colour, 2 normal,
-    // 4 material) - a missing map must not be sampled as black.
+    // 4 material), 8 fit a panel onto a unit box, 16 world weathering.
     float4 gSurface;
     // One per material slice, for the scans the character wears:
     // x tiles per metre, y normal strength, z which maps exist as a
-    // bit field, w unused. Zero in z means this slice has no scan and
+    // bit field (8 keeps skin tint), w linear mean. Zero in z means this slice has no scan and
     // falls back to the procedural detail map.
     float4 gSlice[PM_DETAIL_SLICES];
 };
@@ -57,6 +57,8 @@ cbuffer CBObject : register(b1)
 cbuffer CBBones : register(b2)
 {
     row_major float4x4 gBones[MAX_BONES];
+    float4 gHairOffset;  // xyz head-local tip travel, w flutter energy
+    float4 gHairTurn;    // xyz head-local angular lag, w wind exposure
 };
 
 // Weather. All zero = fair weather, so every shader behaves exactly as it did
@@ -227,11 +229,89 @@ void applyBlink(inout float3 pos, inout float3 nrm, float sliceByte)
     nrm = normalize(nrm);
 }
 
+// The two portrait surfaces have their own eye lines, lip seams and scale.
+// All distances in the local expression profile are measured in millimetres.
+float3 portraitLocal(float3 p, int tag) {
+    return (p - float3(0,1.678,0)) * (tag == 105 ? 1000.0/.958 : 1000.0);
+}
+float blinkWeight(float time) {
+    float t = frac((time+1.75)/7.37)*7.37;
+    float phase = min(abs(t-2.75),min(abs(t-5.34),abs(t-5.67)));
+    return 1-smoothstep(.018,.112,phase);
+}
+float jawAmount(float time) {
+    float syllable = .49 + .34*sin(time*19.4) + .25*sin(time*26.1+.7);
+    return saturate(gDetailParams.w)*saturate(syllable);
+}
+
+void movePortrait(inout float3 pos, inout float3 nrm, int tag) {
+    float3 p = portraitLocal(pos,tag);
+    if (p.z<18 || p.y>40 || p.y< -116) return;
+    float x = abs(p.x), t = gCamPos.w, front = smoothstep(18,59,p.z);
+    float blink = blinkWeight(t);
+    float lip = -62.0;
+    float talk = jawAmount(t);
+    float lower = (1-smoothstep(lip-2,lip+1.1,p.y))*(1-smoothstep(17,45,x));
+    float opening = smoothstep(-116,-102,p.y)*front*(.005 + .004*sin(t*1.7) + talk*.091);
+    float a = opening * lerp(lower,1-smoothstep(-98,-45,p.y),.31);
+    float3 pivot = float3(0,1.65,.015);
+    float3 d = pos-pivot;
+    float sn=sin(a), cs=cos(a);
+    pos = pivot + float3(d.x,d.y*cs-d.z*sn,d.y*sn+d.z*cs);
+    nrm.yz = float2(nrm.y*cs-nrm.z*sn,nrm.y*sn+nrm.z*cs);
+    float mouth = exp(-.0019*(p.y-lip)*(p.y-lip)) * (1-smoothstep(24,47,x));
+    pos.x += sign(p.x)*mouth*front*.0019*sin(t*13)*gDetailParams.w*smoothstep(0,18,x);
+    float dx = x-(tag==105 ? 32.2:31.7);
+    float orbit = exp(-.004*dx*dx-.009*p.y*p.y)*front;
+    pos.z += .00145*blink*orbit;
+    pos.y -= .0018*blink*orbit*smoothstep(1,6,p.y);
+    float brow = exp(-.0022*dx*dx-.014*(p.y-14)*(p.y-14))*front;
+    pos.y += brow*(.00062*sin(1.61*t+sign(p.x)*.42) + .0019*talk - .001*blink);
+}
+
 void applyFaceMotion(inout float3 pos, inout float3 nrm, float sliceByte)
 {
+    int tag = (int)round(sliceByte*255.0);
+    if (tag==104 || tag==105) { movePortrait(pos,nrm,tag); return; }
     applyEyeGaze(pos, nrm, sliceByte);
     applyJaw(pos, nrm, sliceByte);
     applyBlink(pos, nrm, sliceByte);
+}
+
+// Forge strand vertices store distance from the pinned root and length.
+// All passes use this bind-space displacement before the actual head skinning.
+void applyHairMotion(inout float3 pos, float sliceByte, float3 strand)
+{
+    if ((int)round(sliceByte*255.0) != 106 || strand.x <= 0.0) return;
+    float t = saturate(strand.x);
+    float len = saturate(strand.y);
+    float bend = t*t*(1.5-.5*t) * len*sqrt(len);
+    float3 arm = pos - float3(0,1.720,-.008);
+    float3 d = gHairOffset.xyz + cross(gHairTurn.xyz, arm);
+
+    // A ripple travels down the lock. Wind is world-space, so project it
+    // through the current head axes before adding it to local motion.
+    float3 air = mul((float3x3)gBones[6], gWind.xyz);
+    air *= gHairTurn.w * rsqrt(25.0 + dot(air,air));
+    float phase = gCamPos.w * 14.3 - 4.2*t + 29.0*pos.x + 13.0*pos.z;
+    float wave = sin(phase) + .34*sin(1.71*phase + 11.0*pos.y);
+    d += .0028*wave*air;
+    d += .0038*gHairOffset.w*float3(sin(phase+.6), .36*wave, cos(phase));
+    d *= bend;
+
+    if (len > .55) {
+        // Long locks stay outside the cheek and ear. Lift the ends a little
+        // as they swing out to preserve length along the hanging arc.
+        float side = pos.x < 0 ? -1.0 : 1.0;
+        float cheek = lerp(.054,.080,smoothstep(1.553,1.644,pos.y));
+        d.x = side*max(side*d.x, -max(0.0,abs(pos.x)-cheek));
+        d.y += min(.016, dot(d.xz,d.xz)*2.85);
+    } else {
+        // Short wisps slide along the scalp and cannot move into it.
+        float3 outward = normalize(pos - float3(0,1.702,-.012));
+        d -= outward*min(0.0,dot(d,outward));
+    }
+    pos += d;
 }
 
 // Fingers have no joints of their own: they share the hand bone. Slices

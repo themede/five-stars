@@ -1,0 +1,26 @@
+// Shared by the offline Forge baker and the runtime. Sizes are physical
+// periods in metres. Panels use one complete image on a unit box.
+#pragma once
+namespace pm::tiles {
+struct Tile { const char* name; float metres; int size; };
+inline constexpr Tile brick    {"brick",    2.40f, 2048};
+inline constexpr Tile plaster  {"plaster",  3.20f,  512};
+inline constexpr Tile stone    {"limestone",2.40f, 1024};
+inline constexpr Tile pavement {"sidewalk", 3.60f, 2048};
+inline constexpr Tile plaza    {"pavers",   4.80f, 2048};
+inline constexpr Tile asphalt  {"asphalt",  3.20f, 2048};
+inline constexpr Tile storefront {"storefront", 1.0f, 1024};
+inline constexpr Tile soil     {"soil",     2.00f,  512};
+inline constexpr Tile lawn     {"lawn",     1.20f,  512};
+inline constexpr Tile wood     {"oak",      1.60f,  512};
+inline constexpr Tile bark     {"bark",      .80f,  512};
+inline constexpr Tile iron     {"iron",      .80f,  512};
+inline constexpr Tile foliage  {"foliage",  1.20f,  512};
+inline constexpr Tile window   {"window",   1.00f,  512};
+inline constexpr Tile door     {"door",     1.00f,  512};
+inline constexpr Tile skin     {"skin",      .064f, 512};
+inline constexpr Tile cloth    {"wool",      .096f, 512};
+inline constexpr Tile denim    {"denim",     .080f, 512};
+inline constexpr Tile leather  {"leather",   .080f, 512};
+inline constexpr Tile hair     {"hair",      .060f, 512};
+} // namespace pm::tiles

@@ -25,6 +25,7 @@ struct SkinIn
 {
     float3 pos    : POSITION;
     float3 nrm    : NORMAL;
+    float3 col    : COLOR;
     uint4  bones  : BLENDINDICES;
     float4 weight : BLENDWEIGHT;
     float4 mat    : TEXCOORD0;   // x roughness, y metallic, w slice
@@ -71,6 +72,7 @@ VSOut VSSkin(SkinIn i)
     float3 bindPos = i.pos;
     float3 bindNrm = i.nrm;
     applyFaceMotion(bindPos, bindNrm, i.mat.w);
+    applyHairMotion(bindPos, i.mat.w, i.col);
     float3 dummy = bindNrm;
     applyFingerCurl(bindPos, bindNrm, dummy, i.mat.w);
     float3 p, n;

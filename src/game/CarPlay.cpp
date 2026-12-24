@@ -48,7 +48,7 @@ void CarPlay::buildMeshes(Renderer& gfx) {
     CarAsset asset;
     std::string aerr;
     const std::string path = carAssetPath(m_kind, m_assetRoot);
-    if (!path.empty() && loadCarAsset(path, m_car.spec, asset, aerr) && asset.valid()) {
+    if (!path.empty() && loadCarAsset(path, m_car.spec, asset, aerr) && asset.valid() && !asset.starterMesh) {
         m_useAsset = m_assetBody.create(gfx, asset.body, Vec3());
         if (m_useAsset && asset.hasWheels) {
             m_assetWheels = true;
@@ -61,26 +61,28 @@ void CarPlay::buildMeshes(Renderer& gfx) {
     }
 
     if (!m_useAsset) {
-        CarBody::buildShell(m_car.spec, wheelLocal, paint, d);
-        m_shell.create(gfx, d, Vec3());
-        CarBody::buildChrome(m_car.spec, d);
-        m_chrome.create(gfx, d, Vec3());
+        CarBody::CityModel model;
+        CarBody::buildCityModel(m_kind,m_car.spec,paint,true,model);
+        m_shell.create(gfx,model.shell,Vec3());
+        m_chrome.create(gfx,model.metal,Vec3());
+        m_interiorMesh = gfx.createSimpleMesh(model.cabin.verts,model.cabin.idx);
+        m_displayMesh = gfx.createSimpleMesh(model.glow.verts,model.glow.idx);
+        m_needleMesh = gfx.createSimpleMesh(model.needle.verts,model.needle.idx);
+        for (int i=0;i<2;++i) m_dial[i] = model.dial[i];
 
         for (int i = 0; i < PanelCount; ++i) {
-            CarBody::buildPanel(m_car.spec, i, m_dmg.panelGeom(i), paint, d, pivot);
-            m_panelMesh[i].create(gfx, d, pivot);
+            pivot = m_dmg.panelGeom(i).pivot;
+            m_panelMesh[i].create(gfx,model.panel[i],pivot);
         }
         for (int i = 0; i < GlassCount; ++i) {
-            CarBody::buildPane(m_car.spec, i, d);
-            m_paneMesh[i].create(gfx, d, m_dmg.paneGeom(i).center);
+            m_paneMesh[i].create(gfx,model.glass[i],m_dmg.paneGeom(i).center);
         }
         for (int i = 0; i < LampCount; ++i) {
-            CarBody::buildLamp(m_car.spec, m_dmg.lampGeom(i), d);
-            m_lampMesh[i].create(gfx, d, m_dmg.lampGeom(i).pos);
+            m_lampMesh[i].create(gfx,model.lamp[i],m_dmg.lampGeom(i).pos);
         }
     }
     if (!m_assetWheels) {
-        CarBody::buildWheel(m_car.spec.tyre.radius, m_car.spec.tyre.width, d);
+        CarBody::buildCityWheel(m_car.spec.tyre.radius, m_car.spec.tyre.width, true, d);
         m_wheelMesh = gfx.createSimpleMesh(d.verts, d.idx);
     }
     CarBody::buildSteeringWheel(m_pit.wheelRadius, d);
@@ -97,6 +99,9 @@ void CarPlay::releaseMeshes() {
     for (int i = 0; i < WheelCount; ++i) m_assetWheel[i].release();
     m_wheelMesh.release();
     m_steerMesh.release();
+    m_interiorMesh.release();
+    m_displayMesh.release();
+    m_needleMesh.release();
     m_useAsset = false;
     m_assetWheels = false;
 }
@@ -869,11 +874,13 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
 
     if (!shadowPass) {
         Material paint;
-        paint.roughness = 0.26f;      // wet lacquer, the 50s chrome-and-paint look
-        paint.metallic = 0.0f;
+        paint.roughness = 0.22f;
+        paint.metallic = m_useAsset ? 0.f : .19f;
         paint.reflectance = 0.52f;
         gfx.setMaterial(paint);
-        gfx.setSurface(m_useAsset ? nullptr : m_paintSurf);
+        // Preserve factory lacquer. The generic painted-metal scan includes
+        // rust and pitting. Real collision scuffs come from DeformMesh.
+        gfx.setSurface(nullptr);
     }
     if (m_useAsset && m_assetBody.valid()) {
         gfx.drawStatic(m_assetBody.gpu(), body, m_customPaint ? m_paint : Vec3(1, 1, 1), shadowPass);
@@ -888,16 +895,16 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
             chrome.metallic = 1.0f;
             chrome.reflectance = 0.92f;
             gfx.setMaterial(chrome);
-            gfx.setSurface(m_trimSurf);
+            gfx.setSurface(nullptr);
         }
         gfx.drawStatic(m_chrome.gpu(), body, Vec3(1, 1, 1), shadowPass);
         if (!shadowPass) {
             Material paint;
-            paint.roughness = 0.26f;
-            paint.metallic = 0.0f;
+            paint.roughness = 0.22f;
+            paint.metallic = .19f;
             paint.reflectance = 0.52f;
             gfx.setMaterial(paint);
-            gfx.setSurface(m_useAsset ? nullptr : m_paintSurf);
+            gfx.setSurface(nullptr);
         }
     }
 
@@ -918,7 +925,12 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
                            matTranslate(m_dmg.panelGeom(i).center * -1.0f) * pc.matrix(),
                            Vec3(1, 1, 1), shadowPass);
         } else {
-            gfx.drawStatic(m_panelMesh[i].gpu(), panelMatrix(i), Vec3(1, 1, 1), shadowPass);
+            int joint = i;
+            if (st == PanelState::Attached && (i==PanelMirrorL || i==PanelMirrorR)) {
+                int door = i==PanelMirrorL ? PanelDoorL : PanelDoorR;
+                if (m_dmg.panel(door).state != PanelState::Detached) joint = door;
+            }
+            gfx.drawStatic(m_panelMesh[i].gpu(), panelMatrix(joint), Vec3(1, 1, 1), shadowPass);
         }
     }
 
@@ -931,7 +943,10 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
     }
     for (int i = 0; i < GlassCount && !m_useAsset; ++i) {
         if (m_dmg.glass(i).shattered || !m_paneMesh[i].valid()) continue;
-        gfx.drawStatic(m_paneMesh[i].gpu(), body, Vec3(1, 1, 1), shadowPass);
+        bool side = i==GlassSideL || i==GlassSideR;
+        int door = i==GlassSideL ? PanelDoorL : PanelDoorR;
+        if (side && m_dmg.panel(door).state==PanelState::Detached) continue;
+        gfx.drawStatic(m_paneMesh[i].gpu(), side ? panelMatrix(door) : body, Vec3(1, 1, 1), shadowPass);
     }
 
     // The lamps. A lit one is emissive and is what the bloom bleeds from; a
@@ -996,6 +1011,29 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         gfx.drawStatic(*mesh, w, Vec3(1, 1, 1), shadowPass);
     }
 
+    if (m_interiorMesh.indexCount) {
+        const Vec3 white(1,1,1);
+        if (!shadowPass) {
+            Material cabin = Materials::polymer();
+            cabin.roughness = .66f;
+            gfx.setSurface(nullptr);
+            gfx.setMaterial(cabin);
+        }
+        gfx.drawStatic(m_interiorMesh,body,white,shadowPass);
+        if (!shadowPass) {
+            Material instrument;
+            instrument.roughness = .29f;
+            instrument.emissive = 1.6f;
+            gfx.setMaterial(instrument);
+            gfx.drawStatic(m_displayMesh,body,white,false);
+            float readings[] = { std::fabs(m_car.speed())*3.6f/240.f, m_car.out().engineRpm/8000.f };
+            for (int i=0;i<2;++i) {
+                float angle = (.766f-1.532f*saturate(readings[i]))*PI;
+                Mat4 pivot = matFromQuatPos(Quat::rotZ(angle),m_dial[i]);
+                gfx.drawStatic(m_needleMesh,pivot*body,white,false);
+            }
+        }
+    }
     // The rim turns with the steering, and the driver's hands are placed on the
     // same angles - so watching the hands is watching the input.
     if (!shadowPass) {
@@ -1003,7 +1041,7 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         trim.roughness = 0.62f;
         trim.reflectance = 0.40f;
         gfx.setMaterial(trim);
-        gfx.setSurface(m_trimSurf);
+        gfx.setSurface(nullptr);
     }
     gfx.drawStatic(m_steerMesh, steeringMatrix(), Vec3(1, 1, 1), shadowPass);
     if (!shadowPass) gfx.setSurface(nullptr);

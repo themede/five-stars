@@ -419,74 +419,57 @@ Texture2D gSurfOrm    : register(t12);
 // `uv` is in METRES, the same as the detail path, so one surface keeps its real
 // world scale across a mesh of any size.
 //
-// Walls and ground author a close-up scale (a real brick, a real cobble).
-// Past twenty metres that scale is smaller than a pixel, the mips average
-// it to mud, and the house reads as a crate. Stretching the UV made that
-// worse - one brick, one colour. Clamp the mip instead so the joint
-// survives as a grid. `wpos` is kept so a later pass can still key off
-// distance; the scale itself stays authored.
-// Fine scans (cloth, bark, leaves) use the same clamp; they already
-// tile fine enough that lod 2 is still a leaf, not a poster.
+// Architectural finishes get a second scale of variation, independent of
+// the tile. Sample it in world metres so neighbouring parts share stains.
+float finishNoise(float2 uv)
+{
+    float2 p = floor(uv);
+    float2 t = frac(uv);
+    t = t*t*(3.0 - 2.0*t);
+    float a = lerp(weatherHash(p), weatherHash(p + float2(1,0)), t.x);
+    float b = lerp(weatherHash(p + float2(0,1)), weatherHash(p + 1.0), t.x);
+    return lerp(a, b, t.y);
+}
 float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos,
                     inout float3 baseColor, inout float roughness,
                     inout float metallic, inout float ao)
 {
     if (gSurface.z < 0.5) return N;
     float2 st = uv * gSurface.x;
-    float far = saturate((distance(gCamPos.xyz, wpos) - 14.0) / 40.0);
     int maps = (int)(gSurface.w + 0.5);
-    // z == 1 replaces. z >= 1.5 modulates: the extra above 2 is the scan's
-    // own mean brightness, so a white cotton map does not bleach a blue shirt
-    // and a red brick map does not repaint every brownstone the same red.
     bool modulate = gSurface.z > 1.5;
-    float mean = modulate ? max(gSurface.z - 2.0, 0.005) : 1.0;
-    // A 1K scan fifty metres away wants mip 6: one colour, the house is a
-    // crate. Never blur past the scale a joint still lives at. Closer in
-    // the cap is looser so a wall at twenty metres is not a shimmering
-    // grid; from the fountain it is the grid or it is a crate.
-    float lodCap = lerp(3.2, 1.50, far);
-    float lod = min(gSurfAlbedo.CalculateLevelOfDetail(gDetailSamp, st), lodCap);
-
-    // Default is REPLACE: whatever the mesh was carrying was a stand-in for
-    // exactly this measurement, and multiplying the two counts the surface's
-    // own darkness twice - which is subtle enough to be mistaken for the
-    // lighting being wrong. Modulate is the other contract: the mesh owns
-    // the colour (paint, brick tint, a shirt) and the scan owns the variation.
+    float mean = max(gSurface.z - 2.0, 0.005);
+    // The repeat sampler has anisotropy enabled. Let it see the full
+    // footprint at glancing angles and in the distance. Clamping to mip
+    // 1.5 on distant buildings made brick joints flicker as the camera moved.
     if (maps & 1)
     {
-        float3 c = gSurfAlbedo.SampleLevel(gDetailSamp, st, lod).rgb;
-        if (modulate)
+        float3 c = gSurfAlbedo.Sample(gDetailSamp, st).rgb;
+        baseColor = modulate ? baseColor * clamp(c / mean, 0.18, 3.0) : c;
+        if (maps & 8)
         {
-            float3 ratio = c / mean;
-            // Walls need the mortar punched up; a dark leaf scan needs the
-            // opposite or one bright leaf becomes a poster on a black card.
-            if (gSurface.x < 2.2)
-            {
-                ratio = (ratio - 1.0) * lerp(1.45, 2.15, far) + 1.0;
-                // A storey is what the eye uses at fifty metres when the
-                // brick itself is smaller than a pixel. Walls only: a
-                // path at y=0 would pick up a phantom band.
-                if (abs(N.y) < 0.40)
-                {
-                    float storey = frac(wpos.y * (1.0 / 2.20));
-                    float band = smoothstep(0.00, 0.06, storey) *
-                                 smoothstep(0.16, 0.08, storey);
-                    baseColor *= lerp(1.0, 0.78, band * lerp(0.25, 0.85, far));
-                }
-            }
-            else
-                ratio = clamp(ratio, 0.42, 2.05);
-            baseColor *= ratio;
+            // Vary the light behind the panes, keeping frames unchanged.
+            // CityRender offsets each pane by a whole repeat. This keeps
+            // variation stable per room even when all buildings share a draw.
+            float variation = weatherHash(gWorld[3].xz + gWorld[3].y + floor(uv));
+            float glass = saturate((c.b - c.r) * 15.0);
+            float3 room = lerp(float3(.48,.54,.64), float3(1.62,1.49,1.31), variation);
+            if (variation > .84) room *= float3(1.68, 1.10, .65);
+            baseColor *= lerp(1.0, room, glass);
         }
-        else
+        if (maps & 16)
         {
-            baseColor = c;
+            float2 p = wpos.xz + wpos.y * float2(0.47, 0.79);
+            float patch = finishNoise(p * 0.34);
+            float damp = (1.0 - abs(N.y)) * (1.0 - smoothstep(0.0, 1.4, wpos.y))
+                       * finishNoise(wpos.xz * 1.25);
+            baseColor *= lerp(0.83, 1.13, patch) * (1.0 - 0.45*damp);
         }
     }
 
     if (maps & 4)
     {
-        float3 orm = gSurfOrm.SampleLevel(gDetailSamp, st, lod).rgb;
+        float3 orm = gSurfOrm.Sample(gDetailSamp, st).rgb;
         ao *= orm.r;
         // The map replaces the material's roughness rather than nudging it. A
         // scan measured this surface; the number in the material was a guess.
@@ -500,7 +483,7 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
         // tangent is not exactly perpendicular to the normal being shaded with.
         T = normalize(T - N * dot(N, T));
         float3 B = cross(N, T) * handedness;
-        float2 nxy = (gSurfNormal.SampleLevel(gDetailSamp, st, lod).rg * 2.0 - 1.0) * gSurface.y;
+        float2 nxy = (gSurfNormal.Sample(gDetailSamp, st).rg * 2.0 - 1.0) * gSurface.y;
         float  nz  = sqrt(saturate(1.0 - dot(nxy, nxy)));
         N = normalize(nxy.x * T + nxy.y * B + nz * N);
     }
@@ -557,14 +540,13 @@ float3 applySliceSurface(float3 N, float3 T, float handedness, float2 uv, int sl
 
     float3 st = float3(uv * p.x, (float)slice);
 
-    // Cloth keeps the mesh colour and takes only the weave. Bare skin is the
-    // photograph: the albedo replaces the vertex colour. Lips and gums pass
-    // replaceColor false so they stay the colour they were painted.
-    float lod = min(gSliceAlbedo.CalculateLevelOfDetail(gDetailSamp, st), 2.6);
+    // The array is indexed per material. Use explicit gradients so a
+    // neighbouring triangle with another material cannot change the mip.
+    float2 dx = ddx(uv)*p.x, dy = ddy(uv)*p.x;
     if (maps & 1)
     {
-        float3 alb = gSliceAlbedo.SampleLevel(gDetailSamp, st, lod).rgb;
-        if (replaceColor)
+        float3 alb = gSliceAlbedo.SampleGrad(gDetailSamp, st, dx, dy).rgb;
+        if (replaceColor && !(maps & 8))
             baseColor = alb;
         else
             baseColor *= clamp(alb / max(p.w, 0.005), 0.55, 1.65);
@@ -572,7 +554,7 @@ float3 applySliceSurface(float3 N, float3 T, float handedness, float2 uv, int sl
 
     if (maps & 4)
     {
-        float3 orm = gSliceOrm.SampleLevel(gDetailSamp, st, lod).rgb;
+        float3 orm = gSliceOrm.SampleGrad(gDetailSamp, st, dx, dy).rgb;
         ao *= orm.r;
         roughness = orm.g;
         metallic = max(metallic, orm.b);
@@ -582,7 +564,7 @@ float3 applySliceSurface(float3 N, float3 T, float handedness, float2 uv, int sl
     {
         T = normalize(T - N * dot(N, T));
         float3 B = cross(N, T) * handedness;
-        float2 nxy = (gSliceNormal.SampleLevel(gDetailSamp, st, lod).rg * 2.0 - 1.0) * p.y;
+        float2 nxy = (gSliceNormal.SampleGrad(gDetailSamp, st, dx, dy).rg * 2.0 - 1.0) * p.y;
         float  nz  = sqrt(saturate(1.0 - dot(nxy, nxy)));
         N = normalize(nxy.x * T + nxy.y * B + nz * N);
     }

@@ -371,7 +371,7 @@ private:
     // merged - because a traffic car is never taken apart: it is twenty five
     // cars' worth of draw calls that matters here, not one car's worth of doors.
     struct KindMesh {
-        GpuMesh body, wheel, chrome;
+        GpuMesh body, wheel, chrome, cabin;
         GpuMesh assetWheel[WheelCount];
         Vec3    wheelLocal[WheelCount];
         Vec3    lampLocal[4];            // front L/R, then rear L/R

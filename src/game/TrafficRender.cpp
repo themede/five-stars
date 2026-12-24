@@ -26,9 +26,6 @@
 namespace pm {
 namespace {
 
-// Glass, as an absolute colour rather than a shade of the paint - dark enough
-// that the body tint on top of it still reads as a window.
-const Vec3 kGlassTint(0.20f, 0.23f, 0.27f);
 const Vec3 kHeadlight(1.00f, 0.96f, 0.88f);
 const Vec3 kTailLight(1.00f, 0.13f, 0.07f);
 const Vec3 kHazard(1.00f, 0.55f, 0.06f);
@@ -81,7 +78,7 @@ bool Traffic::createMeshes(Renderer& r) {
         CarAsset asset;
         std::string aerr;
         const std::string path = carAssetPath((CarKind)k, m_assetRoot);
-        if (!path.empty() && loadCarAsset(path, sp, asset, aerr) && asset.valid()) {
+        if (!path.empty() && loadCarAsset(path, sp, asset, aerr) && asset.valid() && !asset.starterMesh) {
             km.body = r.createSimpleMesh(asset.body.verts, asset.body.idx);
             km.useAsset = km.body.indexCount > 0;
             if (km.useAsset && asset.hasWheels) {
@@ -95,29 +92,19 @@ bool Traffic::createMeshes(Renderer& r) {
         }
 
         if (!km.useAsset) {
-            VehicleDamage dmg;
-            dmg.init(sp, km.wheelLocal, 0x7AF0u + (uint32_t)k);
-
-            SimpleMeshData body, part;
-            Vec3 pivot;
+            CarBody::CityModel model;
             const Vec3 white(1, 1, 1);
-            CarBody::buildShell(sp, km.wheelLocal, white, part);
-            append(body, part, white);
-            for (int p = 0; p < PanelCount; ++p) {
-                CarBody::buildPanel(sp, p, dmg.panelGeom(p), white, part, pivot);
-                append(body, part, white);
-            }
-            for (int g = 0; g < GlassCount; ++g) {
-                CarBody::buildPane(sp, g, part);
-                append(body, part, kGlassTint);
-            }
-            km.body = r.createSimpleMesh(body.verts, body.idx);
-            CarBody::buildChrome(sp, part);
-            km.chrome = r.createSimpleMesh(part.verts, part.idx);
+            CarBody::buildCityModel((CarKind)k,sp,white,false,model);
+            for (const auto& part : model.panel) append(model.shell,part,white);
+            for (const auto& part : model.glass) append(model.metal,part,white);
+            for (const auto& part : model.lamp) append(model.metal,part,white);
+            km.body = r.createSimpleMesh(model.shell.verts,model.shell.idx);
+            km.chrome = r.createSimpleMesh(model.metal.verts,model.metal.idx);
+            km.cabin = r.createSimpleMesh(model.cabin.verts,model.cabin.idx);
         }
         if (!km.useAssetWheels) {
             SimpleMeshData part;
-            CarBody::buildWheel(sp.tyre.radius, sp.tyre.width, part);
+            CarBody::buildCityWheel(sp.tyre.radius, sp.tyre.width, false, part);
             km.wheel = r.createSimpleMesh(part.verts, part.idx);
         }
     }
@@ -134,6 +121,7 @@ void Traffic::releaseMeshes() {
         m_mesh[k].body.release();
         m_mesh[k].wheel.release();
         m_mesh[k].chrome.release();
+        m_mesh[k].cabin.release();
         for (int i = 0; i < WheelCount; ++i) m_mesh[k].assetWheel[i].release();
         m_mesh[k].useAsset = false;
         m_mesh[k].useAssetWheels = false;
@@ -168,7 +156,7 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
         mat.roughness = lerpf(0.38f, 0.72f, damage);
         mat.reflectance = 0.52f;
         r.setMaterial(mat);
-        r.setSurface(km.useAsset ? nullptr : m_paintSurf);
+        r.setSurface(!km.useAsset && wrecked ? m_paintSurf : nullptr);
     }
     const Vec3 tint = km.useAsset
         ? Vec3(1, 1, 1) * (1.0f - 0.30f * damage)
@@ -190,10 +178,17 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
             mat.roughness = lerpf(0.38f, 0.72f, damage);
             mat.reflectance = 0.52f;
             r.setMaterial(mat);
-            r.setSurface(m_paintSurf);
+            r.setSurface(nullptr);
         }
     }
 
+    if (km.cabin.indexCount && dist<75.f) {
+        if (!shadowPass) {
+            r.setMaterial(Materials::polymer());
+            r.setSurface(nullptr);
+        }
+        r.drawStatic(km.cabin,body,Vec3(1,1,1),shadowPass);
+    }
     if (dist < 75.0f) {
         if (!shadowPass) {
             Material rubber;

@@ -48,6 +48,10 @@ struct SurfaceMaps {
     // brick wall is red because the city painted it red. Asphalt is the
     // other way around: the scan IS the colour.
     bool  modulate = false;
+    // Project one complete panel onto each face of the unit box. Tiled
+    // architecture can instead take broad variations in world space.
+    bool  fitBox = false;
+    bool  weathering = false;
 };
 
 // Looks in `folder` for the names the scan libraries use - Color/Albedo/Diffuse
@@ -72,6 +76,8 @@ public:
     float tilesPerMetre()  const { return m_tiles; }
     float normalStrength() const { return m_normalStrength; }
     bool  modulates()      const { return m_modulate; }
+    bool  fitsBox()        const { return m_fitBox; }
+    bool  weathering()     const { return m_weathering; }
     // Linear mean of the colour map, for the modulate path. 1 if there is none.
     float albedoMean()     const { return m_albedoMean; }
     void  setTilesPerMetre(float t)  { m_tiles = t; }
@@ -90,6 +96,7 @@ private:
     float m_normalStrength = 1.0f;
     float m_albedoMean = 1.0f;
     bool  m_modulate = false;
+    bool  m_fitBox = false, m_weathering = false;
     int   m_width = 0, m_height = 0;
     std::string m_name;
 };

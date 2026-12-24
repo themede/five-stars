@@ -117,7 +117,7 @@ void Crowd::init(HumanRig* meshRig, int count, uint32_t seed, float radius) {
     for (int i = 0; i < count; ++i) {
         Actor& a = m_actors[i];
         a.entity = i + 1;                          // 0 is the player
-        a.meshVariant = i % 5;
+        a.meshVariant = i % 6;
 
         // One roll decides the whole body, and everything else is derived from
         // it: a rig at that height, a radius from that volume, speeds from
@@ -207,6 +207,22 @@ void Crowd::setCity(WalkNet* walk, const RoadNet* net,
     for (Actor& a : m_actors) pedestrianStart(a.ped, m_city, a.pos(), m_rng);
 }
 
+bool Crowd::canPlace(const Actor& actor, const Vec3& spot) const {
+    if (m_city.walk->onRoadway(spot)) return false;
+    if (m_obs) {
+        for (const Obstacle& box : *m_obs) {
+            if (!box.blocksBody()) continue;
+            if (std::fabs(spot.x - box.center.x) < box.half.x + actor.radius &&
+                std::fabs(spot.z - box.center.z) < box.half.z + actor.radius) return false;
+        }
+    }
+    for (const Actor& other : m_actors) {
+        if (&other == &actor) continue;
+        if (lengthXZ(spot - other.pos()) < actor.radius + other.radius + 0.35f) return false;
+    }
+    return true;
+}
+
 void Crowd::populate(const Vec3& around, float radius) {
     if (!m_city.walk || !m_city.walk->valid()) return;
     m_city.home = Vec3(around.x, 0.0f, around.z);
@@ -214,8 +230,11 @@ void Crowd::populate(const Vec3& around, float radius) {
 
     for (Actor& a : m_actors) {
         Vec3 spot;
-        if (!m_city.walk->randomSpot(m_city.home, 3.0f, m_city.range, m_rng, spot))
-            continue;
+        bool placed = false;
+        for (int attempt = 0; attempt < 16 && !placed; ++attempt)
+            placed = m_city.walk->randomSpot(m_city.home, 3.0f, m_city.range, m_rng, spot) &&
+                     canPlace(a, spot);
+        if (!placed) continue;
         a.ctrl.teleport(spot);
         a.loco.reset(a.ctrl.state());
         plantOnGround(a);
@@ -253,6 +272,7 @@ void Crowd::stream(const Vec3& viewPos, const Vec3& viewFwd) {
             // is a few pixels and the fog has them anyway.
             if (dot(normalizeSafe(rel, fwd), fwd) > 0.2f && lengthXZ(rel) < 46.0f)
                 continue;
+            if (!canPlace(a, spot)) continue;
             a.ctrl.teleport(spot);
             a.loco.reset(a.ctrl.state());
             plantOnGround(a);
