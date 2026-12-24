@@ -46,7 +46,7 @@ struct Desk {
         WorldSave s;
         s.newYork = true; s.clockHours = 21.5f;
         SlotExtra x;
-        x.money = 750; x.played = 98000; x.when = 1798146900;
+        x.money = 750; x.played = 98000; x.when = (int64_t)std::time(nullptr) + 20000;
         x.place = "Hamilton Green"; slots.write(1, s, x, error);
         x.place = "The corner of Seventeenth Street and the Avenue of the Americas"; x.when -= 90000; x.money = 1234567; slots.write(3, s, x, error);
         x.place = "Riverfront Walk"; x.when += 80000; slots.write(0, s, x, error);

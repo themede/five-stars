@@ -2147,7 +2147,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return hit;
     }, &camWorld);
     FootInput footInput;
-    FootScript footScript(flagText(L"-keys "));
+    FootScript footScript(flagText(L"-keys"));
 
     // A car is four metres long and does sixty: it wants a longer arm and more
     // room to zoom than a person does.
