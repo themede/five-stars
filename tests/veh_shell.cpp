@@ -635,7 +635,40 @@ static void testCrash() {
     check(ms < 0.5f, "a frame's skinning of it, CPU, ms", ms, "< 0.5");
 }
 
+// Up its track a rolling door stays in the box, its slats as long as they were.
+static void testRolling() {
+    std::printf("[a rolling door]\n");
+    const VehicleDef d = vehicleDef("box_truck");
+    VehicleShell s;
+    s.build(d, usualPaint(d));
+    const int slot = s.slot("roll_door");
+    const PartDef &door = d.parts[(size_t)slot], &box = d.parts[(size_t)d.part("box")];
+    float out = -1e9f, low = 1e9f, stretch = 0.0f, back = 0.0f;
+    const std::vector<Vec3> was = seen(s, slot);
+    for (int k = 0; k <= 20; ++k) {
+        s.roll(slot, 2.0f * door.half.y * (float)k / 20);
+        low = 1e9f;
+        for (int i = 0; i < s.pieceCount(); ++i) {
+            const ShellPiece& p = s.piece(i);
+            if (p.slot != slot) continue;
+            for (const SimpleVertex& v : p.mesh.verts) { const Vec3 q = v.pos + d.totalCg(); out = std::max(out, q.y - (box.center.y + box.half.y - 0.03f)); low = std::min(low, q.y); }
+            for (size_t t = 0; t + 2 < p.mesh.idx.size(); t += 3) {
+                const uint32_t a = p.mesh.idx[t], b = p.mesh.idx[t + 1];
+                stretch = std::max(stretch, std::fabs(length(p.mesh.verts[a].pos - p.mesh.verts[b].pos) - length(p.shut[a].pos - p.shut[b].pos)));
+            }
+        }
+    }
+    s.roll(slot, 0.0f);
+    back = furthest(seen(s, slot), was, [](const Vec3& p) { return p; });
+    check(out < 0.0f, "through the box's roof, m", out, "< 0");
+    check(low > door.center.y + door.half.y - 0.10f, "open, its foot is up at, m", low, "> its top");
+    check(stretch < 0.05f, "a slat stretched round the bend, m", stretch, "< 0.05");
+    check(back < 1.0e-5f, "shut again, off by, m", back, "0");
+    check(!s.roll(s.slot("box"), 1.0f), "what is no rolling door is refused", 0, "0");
+}
+
 int main() {
+    testRolling();
     testPanels();
     testUnwrap();
     testByHand();

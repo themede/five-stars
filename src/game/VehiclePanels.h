@@ -33,6 +33,12 @@ std::vector<PanelMesh> plainWheel(const VehicleDef& d, int station);
 // as far apart as the bays of its frame.
 float panelCell(const VehicleDef& d);
 
+// The track of a rolling door: where what is at height `y` on a door as high as
+// need be would be, def's axes. Straight up to the shut door's top, round a
+// bend, then level and ahead under the roof.
+constexpr float kRollBend = 0.15f;
+Vec3 rollTrack(const PartDef& door, float y);
+
 // The colour such a vehicle is usually in.
 Vec3 usualPaint(const VehicleDef& d);
 

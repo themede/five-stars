@@ -217,7 +217,7 @@ static void kitOpen(VehicleShell& sh) {
         const PartJoint& j = d.parts[i].joint;
         if (j.open <= 0.0f) continue;
         if (j.kind == HoldKind::Hinged) sh.hold((int)i, Quat::axisAngle(normalize(j.axis), j.open), Vec3());
-        if (j.kind == HoldKind::Sliding) sh.hold((int)i, Quat::identity(), normalize(j.axis) * j.open);
+        if (j.kind == HoldKind::Sliding && !sh.roll((int)i, j.open)) sh.hold((int)i, Quat::identity(), normalize(j.axis) * j.open);
     }
 }
 

@@ -66,6 +66,7 @@ struct ShellPiece {
     bool model = false;                   // put there, not the plain panel
     bool crack = false;                   // the cracks in what is there
     ShellLook look = ShellLook::Count;
+    std::vector<SimpleVertex> shut;       // a rolling door's, once it has been opened: `mesh` when shut
     SimpleMeshData mesh;                  // as built: car space, a wheel's in its slot's axes
     Material material;
     const SurfaceTexture* surface = nullptr;
@@ -99,6 +100,9 @@ public:
     // On top of all that, by hand: turned about its slot's origin and moved by
     // `shift`, with everything it carries. Opens a door that has no lattice.
     void hold(int slot, const Quat& q, const Vec3& shift);
+    // A rolling door this far up its track, m (0: shut), slat after slat round
+    // the bend. False if the slot is no such door.
+    bool roll(int slot, float open);
     void show(int slot, bool on) { m_place[(size_t)slot].hidden = !on; }
     // Cracks over the glass in a slot, running out from the point of it nearest
     // `from` (car space, as built); null takes them away again.

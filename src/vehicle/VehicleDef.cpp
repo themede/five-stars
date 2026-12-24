@@ -969,8 +969,8 @@ static VehicleDef boxTruck() {
     B.axleBeam(1, "rails", 290.0f, 0.43f, 160000.0f);
     B.span("box", PartKind::CargoBox, "rails", -0.5f * W, 0.5f * W, 0.86f, 3.24f, zR + 0.05f, zCab - 0.12f, 850.0f, PartMaterial::Aluminium);
     B.bolts(HoldKind::Bolted, 40000.0f, 0.43f, 0.88f, zCab - 0.40f, zR + 0.45f, 4);
-    B.span("roll_door", PartKind::RollDoor, "box", -0.5f * W + 0.10f, 0.5f * W - 0.10f, 1.00f, 3.10f, zR + 0.03f, zR + 0.09f, 85.0f, PartMaterial::Aluminium);
-    B.slide(Vec3(-0.5f * W + 0.10f, 2.05f, zR + 0.06f), Vec3(0.5f * W - 0.10f, 2.05f, zR + 0.06f), Vec3(0, 1, 0), 2.0f, Vec3(0.0f, 1.02f, zR + 0.06f), 9000.0f, 9000.0f);
+    B.span("roll_door", PartKind::RollDoor, "box", -0.5f * W + 0.10f, 0.5f * W - 0.10f, 1.00f, 3.00f, zR + 0.03f, zR + 0.09f, 85.0f, PartMaterial::Aluminium);
+    B.slide(Vec3(-0.5f * W + 0.10f, 2.00f, zR + 0.06f), Vec3(0.5f * W - 0.10f, 2.00f, zR + 0.06f), Vec3(0, 1, 0), 2.0f, Vec3(0.0f, 1.02f, zR + 0.06f), 9000.0f, 9000.0f);
     B.span("bumper_f", PartKind::BumperFront, "rails", -1.08f, 1.08f, 0.41f, 0.75f, zF - 0.19f, zF - 0.01f, 58.0f);
     B.hold(HoldKind::Bolted, 30000.0f, { Vec3(-0.43f, 0.66f, zF - 0.20f), Vec3(0.43f, 0.66f, zF - 0.20f) });
     B.span("underrun", PartKind::UnderrunBar, "rails", -1.05f, 1.05f, 0.44f, 0.60f, zR + 0.06f, zR + 0.18f, 46.0f);

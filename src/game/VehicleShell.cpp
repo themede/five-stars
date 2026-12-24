@@ -80,6 +80,7 @@ void VehicleShell::wear(ShellPiece& p) const {
     const float k = on->c.uv / p.uv;
     p.uv = on->c.uv;
     for (SimpleVertex& v : p.mesh.verts) { v.uv[0] *= k; v.uv[1] *= k; }
+    for (SimpleVertex& v : p.shut) { v.uv[0] *= k; v.uv[1] *= k; }
     for (SimpleVertex& v : p.now) { v.uv[0] *= k; v.uv[1] *= k; }
 }
 
@@ -224,6 +225,31 @@ void VehicleShell::wheel(int station, const Quat& q, const Vec3& centre) {
 void VehicleShell::hold(int slot, const Quat& q, const Vec3& shift) {
     m_place[(size_t)slot].q = q;
     m_place[(size_t)slot].shift = shift;
+}
+
+bool VehicleShell::roll(int slot, float open) {
+    if (slot < 0 || slot >= (int)m_def.parts.size() || m_def.parts[(size_t)slot].kind != PartKind::RollDoor) return false;
+    const PartDef& d = m_def.parts[(size_t)slot];
+    open = clampf(open, 0.0f, 2.0f * d.half.y);
+    for (size_t i = 0; i < m_pieces.size(); ++i) {
+        ShellPiece& p = m_pieces[i];
+        if (p.slot != slot) continue;
+        if (p.shut.empty()) p.shut = p.mesh.verts;
+        if (open <= 0.0f) p.mesh.verts = p.shut;
+        for (size_t v = 0; v < p.shut.size() && open > 0.0f; ++v) {
+            const Vec3 was = p.shut[v].pos + m_def.totalCg();
+            const float y = was.y + open;
+            const Vec3 at = rollTrack(d, y), up = normalizeSafe(rollTrack(d, y + 0.01f) - rollTrack(d, y - 0.01f), Vec3(0, 1, 0)), in(0, -up.z, up.y);
+            SimpleVertex& to = p.mesh.verts[v];
+            to = p.shut[v];
+            to.pos = m_def.toBody(Vec3(was.x, 0, 0) + Vec3(0, at.y, at.z) + in * (was.z - d.center.z));
+            to.nrm = Vec3(to.nrm.x, 0, 0) + up * p.shut[v].nrm.y + in * p.shut[v].nrm.z;
+        }
+        uvTangents(p.mesh);
+        bindPiece(p);
+        if (i < m_stale.size()) m_stale[i] = 1;
+    }
+    return true;
 }
 
 // ---------------------------------------------------------------- asking ---
