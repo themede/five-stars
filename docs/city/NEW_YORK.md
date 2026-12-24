@@ -31,7 +31,7 @@ x runs east, z runs north. West edge x = -600, river from x = 765.
 * **Crosstown Expressway**, west to east at z = 240: rises from Tenth Avenue,
   crosses every avenue 7 m up, two interchanges, climbs to 15 m, passes over
   River Drive and becomes the **Kings Bridge**: a suspension bridge to a rock in
-  the river with a toll plaza, where the road turns round. No road in the district
+  the river, where the road turns round. No road in the district
   is a dead end, so nobody ever has to make a U-turn on a deck.
 
 ### Elements chosen
@@ -150,6 +150,11 @@ printed output is identical line for line, numbers included.
 | ny_drive | the map, and six drives of 1.0 to 3.4 km on the real chassis over ramps, both highways and the bridge |
 | ny_rider, ny_fleet | cab and buses: 60 trips, no jumps, no red light crossed, half an hour of three bus lines |
 | ny_sample, ny_bus | the geometry helpers and the bus |
+| ny_elevated | the viaduct, ten stairs from pavement to platform, four trains over three rounds of the timetable |
+| ny_landmarks_a, ny_landmarks_b | ten named buildings: sound geometry, budgets, clear of roads and decks |
+| ny_roofs, ny_street | what is on roofs, walls and pavements: nothing floats, covers a window or narrows a pavement below 2 m |
+| ny_harbour, ny_park | piers, ship and park can be walked; boats and birds never meet over an hour |
+| ny_tops | what is under a foot, against a plain search |
 
 Traffic over 8 seeds of 180 s: 65-77 km/h on the highway, 17-26 km/h in the
 streets, 8-33 cars on and 8-18 off the highway a run, 4 crashes in about 129,000
@@ -157,12 +162,28 @@ car-seconds, and at worst 36 of 90 cars standing at once (lights included).
 
 ### Frame time
 
-`-bench 400 -novsync`, one run at a time, before the parts of the district were added.
+`-novsync`, one run at a time. "Bare" is the district before its parts were added.
 
 | | average | 95 % | worst | card memory |
 |---|---|---|---|---|
 | Times Square, before | 3.19 ms | 3.85 ms | 4.84 ms | 2666 MiB |
 | Times Square, after | 3.17 ms | 3.79 ms | 7.18 ms | 2602 MiB |
-| New York | 3.05 ms | 3.57 ms | 14.44 ms | 2858 MiB |
+| New York, bare | 3.05 ms | 3.57 ms | 14.44 ms | 2858 MiB |
+| New York with landmarks, railway, roofs, streets, harbour, park | 3.26 ms | 3.98 ms | 4.57 ms | 3178 MiB |
+| the same, warehouse quarter | 3.44 ms | 4.11 ms | 4.84 ms | 3242 MiB |
 
 The worst frame in New York is a block being sent to the card.
+
+The worst frame of the bare district was a block being sent to the card.
+
+### Walked and ridden in the running game
+
+`-walkto x,z;x,z` holds the controller towards one point after another. From the
+pavement of 11th Street up the stair, past the turnstile and up to the platform
+(10.10 m) takes 27 s at a walk. `-train`, `-bus` and `-taxi` start aboard.
+`-save <seconds>` writes a save by itself: position, car and hour come back on the
+bridge over the river as on the ground.
+
+Found this way and fixed: standing on a bridge over deep water counted as swimming;
+solid boxes were walls but never floors; a body knocked down beside a thin wall
+took the floor behind that wall.
