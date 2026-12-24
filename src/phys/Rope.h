@@ -31,6 +31,7 @@ struct RopeSpec {
     float bend = 0.02f;         // N m^2, stiffness against bending (E I)
     float strength = 1.0e4f;    // N it parts at, 0 = never
     float friction = 0.5f;
+    float settle = 0.002f;      // s: the damping of its stretch, as a time (c = k * settle)
     float link = 0.15f;         // m, about how long a piece of it stays straight
     uint8_t material = 0;       // PhysMat
 };

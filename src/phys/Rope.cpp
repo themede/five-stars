@@ -23,6 +23,7 @@ RopeSpec ropeSpec(RopeKind kind, float diameter) {
         s.stretch = 560.0f * d2;
         s.bend = 1.0e-6f * d4;
         s.friction = 0.6f;
+        s.settle = 0.008f;
         s.material = (uint8_t)PhysMat::Cloth;
         break;
     case RopeKind::Cable:       // 6 x 19 steel, EN 12385: 10 mm is 0.36 kg/m, parts at 58 kN
@@ -99,12 +100,18 @@ static Rope build(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& a
     rope.spec = spec;
     rope.length = length_;
     const int n = (int)at.size() - 1;
-    const float l = length_ / (float)n, m = spec.mass * l;
+    // The pieces share the length out as the points lie.
+    std::vector<float> len((size_t)n);
+    float line = 0.0f;
+    for (int i = 0; i < n; ++i) line += len[(size_t)i] = length(at[(size_t)i + 1] - at[(size_t)i]);
+    for (float& l : len) l = line > 1.0e-6f ? std::max(l * length_ / line, 0.2f * length_ / (float)n) : length_ / (float)n;
+    auto inertia = [&](float l) { return spec.mass * l * (l * l / 12.0f + 0.25f * spec.radius * spec.radius); };
     const int group = rs.newGroup();
     Vec3 dir(0, 1, 0);
     Quat q = Quat::identity();
     std::vector<Vec3> from((size_t)n), to((size_t)n);          // each piece's two ends in its own axes
     for (int i = 0; i < n; ++i) {
+        const float l = len[(size_t)i], m = spec.mass * l;
         // Turned from the last piece the shortest way, so nothing is twisted.
         const Vec3 next = normalizeSafe(at[(size_t)i + 1] - at[(size_t)i], dir);
         q = normalize(fromTo(dir, next) * q);
@@ -129,15 +136,15 @@ static Rope build(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& a
         // own length cannot be seen, and a needle's tiny one there only makes
         // the solver's life hard.
         b.invMass = 1.0f / m;
-        const float inertia = m * (l * l / 12.0f + 0.25f * spec.radius * spec.radius);
-        b.invI = Vec3(1.0f / inertia, 1.0f / inertia, 1.0f / inertia);
+        b.invI = Vec3(1.0f / inertia(l), 1.0f / inertia(l), 1.0f / inertia(l));
         from[(size_t)i] = Vec3(0.0f, -0.5f * l - shift, 0.0f);
         to[(size_t)i] = Vec3(0.0f, 0.5f * l - shift, 0.0f);
         rope.body.push_back(rs.addBody(b));
     }
-    int last = -1;
+    std::vector<int> row;
     for (int i = 0; i <= n; ++i) {
         const bool first = i == 0, end = i == n;
+        const float l0 = first ? 0.0f : len[(size_t)i - 1], l1 = end ? 0.0f : len[(size_t)i], l = 0.5f * (l0 + l1);
         if ((first && !ea.tied) || (end && !eb.tied)) { rope.joint.push_back(-1); continue; }
         Joint j;
         j.kind = JointKind::Ball;
@@ -153,19 +160,19 @@ static Rope build(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& a
             j.pb = to[(size_t)i - 1];
             j.motor = true;                             // to straight, as hard as it is stiff
             j.motorCompliance = l / std::max(spec.bend, 1.0e-6f);
-            j.motorDamping = 0.02f * m * l * l + 0.05f * spec.bend / l;
+            j.motorDamping = j.bendC = 0.02f * spec.mass * l * l * l + 0.05f * spec.bend / l;
         }
-        j.chain = true;
-        j.prev = last;
+        // Of the piece after it: see RigidSet::steadyChain.
+        j.pieceI = end ? 0.0f : inertia(l1);
+        j.pieceL = l1;
         j.breakForce = spec.strength;
         // A link gives as the half pieces either side of it do.
-        j.stretchK = spec.stretch / (first || end ? 0.5f * l : l);
-        j.stretchC = 0.002f * j.stretchK;
-        const int ji = rs.addJoint(j);
-        if (last >= 0) rs.joint(last).next = ji;
-        last = ji;
-        rope.joint.push_back(ji);
+        j.stretchK = spec.stretch / l;
+        j.stretchC = spec.settle * j.stretchK;
+        rope.joint.push_back(rs.addJoint(j));
+        row.push_back(rope.joint.back());
     }
+    rs.chainJoints(row);
     return rope;
 }
 
@@ -181,21 +188,16 @@ Rope makeRope(RigidSet& rs, const RopeSpec& spec, const RopeEnd& a, const RopeEn
 }
 
 Rope makeRopeAlong(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& path, const RopeEnd& a, const RopeEnd& b) {
+    // Every corner of the path is a joint: a piece laid across one would start
+    // inside whatever the path goes around.
     float L = 0.0f;
-    for (size_t i = 1; i < path.size(); ++i) L += length(path[i] - path[i - 1]);
-    const int n = pieces(spec, L);
-    std::vector<Vec3> at;
-    size_t k = 1;
-    float gone = 0.0f;                                  // path length up to path[k - 1]
-    for (int i = 0; i <= n; ++i) {
-        const float s = L * (float)i / (float)n;
-        float step = length(path[k] - path[k - 1]);
-        while (k + 1 < path.size() && gone + step < s) {
-            gone += step;
-            ++k;
-            step = length(path[k] - path[k - 1]);
-        }
-        at.push_back(path[k - 1] + (path[k] - path[k - 1]) * (step > 0.0f ? std::min((s - gone) / step, 1.0f) : 0.0f));
+    std::vector<Vec3> at = { path.front() };
+    for (size_t i = 1; i < path.size(); ++i) {
+        const float l = length(path[i] - path[i - 1]);
+        if (l < 1.0e-4f) continue;
+        const int n = pieces(spec, l);
+        for (int k = 1; k <= n; ++k) at.push_back(lerp(path[i - 1], path[i], (float)k / (float)n));
+        L += l;
     }
     return build(rs, spec, at, L, a, b);
 }

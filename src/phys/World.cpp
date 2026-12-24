@@ -306,7 +306,7 @@ void PhysWorld::solveIsland(int ii) {
             m_rigid.integrateVelocities(groups.data(), ng, h, gravity);
             m_rigid.warmJoints(groups.data(), ng);
             m_rigid.warmStart(contacts);
-            m_rigid.solveJoints(groups.data(), ng, h, true);
+            m_rigid.solveJoints(groups.data(), ng, h, true, &contacts);
             m_rigid.solveContacts(contacts, h, true);
             m_rigid.integratePositions(groups.data(), ng, h);
             m_rigid.solveJoints(groups.data(), ng, h, false);

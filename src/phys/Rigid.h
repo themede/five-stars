@@ -159,6 +159,8 @@ struct Joint {
     bool  chain = false;
     int   prev = -1, next = -1;
     float stretchK = 0.0f, stretchC = 0.0f; // N/m and N s/m of the rope this link stands for
+    float pieceI = 0.0f, pieceL = 0.0f;     // the piece between this link and the next: inertia and length
+    float bendC = 0.0f;                     // N m s: motorDamping while slack
 };
 
 // What is left of impulse `add` on top of `acc` for a joint that can take
@@ -211,6 +213,22 @@ struct ChainPose {
     double e[9] = {};                       // coupling to the next link
     double gamma = 0.0, bias = 0.0;         // softness, and speed per metre of stretch
     double rhs[3] = {};
+    int    grip = -1;                       // the place in m_grips of the piece between this link and the next
+};
+
+// A piece of a tight rope and the contacts solved together with the rope.
+struct ChainGrip {
+    struct Row { Vec3 d, arm, turn; int contact = 0, way = 0; };    // way: 0 normal, 1 and 2 the tangents
+    int    body = -1;
+    int    contacts = 0;
+    int    contact[3] = {};
+    bool   on[3] = {};                      // holding, as far as is known yet
+    float  soft[3] = {};                    // slide speed per friction impulse: 0 held, < 0 no friction
+    float  lead[3][2] = {};                 // and the slide it would still pull at zero for: see brake()
+    bool   stale = false;                   // changed since it was prepared
+    int    rows = 0;
+    Row    row[9];
+    double s[81] = {};                      // inverse of how the rows push on each other
 };
 
 // One point of contact, found at the start of an outer step and solved every
@@ -230,6 +248,7 @@ struct RigidContact {
     float rolling = 0.0f;                   // m
     float vn0 = 0.0f;                       // normal speed when found (< 0 closing)
     float friction = 0.5f, restitution = 0.0f;
+    bool  held = false;                     // a tight rope lies on it: lambdaN is solved with the rope
 };
 
 class RigidSet {
@@ -243,6 +262,9 @@ public:
     // hit each other and sleep by themselves, as when a joint breaks.
     void removeJoint(int i);
     void wakeJoint(int i);                  // after changing a motor, a winch, a limit
+    // Joints end to end in a row, each sharing a body with the next, solved as
+    // one from here on (Rope.cpp).
+    void chainJoints(const std::vector<int>& joints);
     // Joints that broke since the last clearJointEvents, oldest first, 256 at
     // most. A broken one keeps its slot until removeJoint.
     const std::vector<JointEvent>& jointEvents() const { return m_jointEvents; }
@@ -285,7 +307,7 @@ public:
     void integrateVelocities(const int* groups, int n, float h, const Vec3& gravity);
     void warmStart(std::vector<RigidContact>& contacts);
     void warmJoints(const int* groups, int n);
-    void solveJoints(const int* groups, int n, float h, bool useBias);
+    void solveJoints(const int* groups, int n, float h, bool useBias, std::vector<RigidContact>* contacts = nullptr);
     void solveContacts(std::vector<RigidContact>& contacts, float h, bool useBias);
     void integratePositions(const int* groups, int n, float h);
     // After the sub steps: bounces, and the impulses kept for next step.
@@ -349,8 +371,19 @@ private:
     void prepareAxis(int ji);
     void warmAxis(int ji);
     void solveAxis(int ji, float h, bool useBias, bool first);
-    void prepareChain(int head, float h);
-    void solveChain(int head, float h, bool first);
+    void layChains(const int* groups, int n, float h, std::vector<RigidContact>& contacts);
+    void pressGrip(ChainGrip& g, float h, std::vector<RigidContact>& contacts);
+    bool sortGrip(ChainGrip& g, float h, std::vector<RigidContact>& contacts, int round);
+    ChainGrip* gripOf(int ji) {             // of a link of a rope: its piece's contacts, if there are any
+        const int at = m_joints[(size_t)ji].next < 0 ? -1 : m_cpose[(size_t)ji].grip;
+        return at >= 0 && m_grips[(size_t)at].contacts ? &m_grips[(size_t)at] : nullptr;
+    }
+    void prepareGrip(ChainGrip& g, const std::vector<RigidContact>& contacts);
+    void prepareChain(int head, float h, const std::vector<RigidContact>* contacts);
+    void steadyChain(int head, float h);
+    void setPiece(int ji, float inertia);
+    void solveChain(int head, float h, bool first, std::vector<RigidContact>* contacts);
+    void sweepChain(int head);
     void solveWeld(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
     int  chainHead(int ji) const;
     void unchain(int ji);
@@ -365,6 +398,9 @@ private:
     std::vector<ChainPose> m_cpose;                  // by joint
     std::vector<int>       m_ties;                   // joints with `apart`
     std::vector<int>       m_freeJoints;
+    std::vector<ChainGrip> m_grips;                  // by ChainPose::grip
+    std::vector<float>     m_leaners;                // by body, scratch: how many of a rope's equations it is in
+    std::vector<int>       m_chainAt;                // by body: the link before it, if it is a piece of a rope
     std::vector<uint8_t>   m_groupGave;              // by group: a joint of it broke this step
     std::vector<JointEvent> m_jointEvents;
     std::vector<int>       m_walk, m_side;           // splitAt's scratch

@@ -141,7 +141,7 @@ void RigidSet::clear() {
     m_bodies.clear(); m_joints.clear(); m_memo.clear(); m_jpose.clear();
     m_groupBodies.clear(); m_groupJoints.clear(); m_groupCand.clear(); m_groupShapes.clear();
     m_free.clear();
-    m_apose.clear(); m_cpose.clear(); m_ties.clear(); m_freeJoints.clear(); m_groupGave.clear(); m_jointEvents.clear();
+    m_apose.clear(); m_cpose.clear(); m_chainAt.clear(); m_leaners.clear(); m_grips.clear(); m_ties.clear(); m_freeJoints.clear(); m_groupGave.clear(); m_jointEvents.clear();
 }
 
 int RigidSet::newGroup() {
@@ -170,6 +170,7 @@ int RigidSet::addBody(const RigidBody& src) {
     }
     if (m_memo.size() < m_bodies.size()) m_memo.resize(m_bodies.size());
     m_memo[(size_t)idx].n = 0;
+    if (m_leaners.size() < m_bodies.size()) m_leaners.resize(m_bodies.size(), 0.0f);
     m_groupBodies[(size_t)b.group].push_back(idx);
     return idx;
 }
@@ -676,7 +677,8 @@ void RigidSet::solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody*
     }
 }
 
-void RigidSet::solveJoints(const int* groups, int n, float h, bool useBias) {
+void RigidSet::solveJoints(const int* groups, int n, float h, bool useBias, std::vector<RigidContact>* contacts) {
+    if (contacts && useBias) layChains(groups, n, h, *contacts);
     // Forward, then (with jointPasses 2) back: one pass in a fixed order hands
     // each joint's correction to the next one along the chain.
     for (int k = 0; k < n; ++k) {
@@ -693,12 +695,15 @@ void RigidSet::solveJoints(const int* groups, int n, float h, bool useBias) {
                 const JointPose& p = m_jpose[(size_t)ji];
                 // A rope is a real spring, not a drift correction: there is
                 // nothing for the relax pass to take back.
-                if (j.chain && !useBias) continue;
+                if (j.chain && !useBias) {
+                    if (pass == 0 && j.prev < 0) steadyChain(ji, h);
+                    continue;
+                }
                 if (!useBias && pass == 0) j.yielding = false;
                 if (p.hasAxis) solveAxis(ji, h, useBias, pass == 0);
                 if (j.kind < JointKind::Distance || j.kind == JointKind::Slider) solveJoint(j, p, a, b, h, useBias);
                 // The sweep is past the whole rope: all its links at once.
-                if (j.chain && ((pass & 1) ? j.prev : j.next) < 0) solveChain(chainHead(ji), h, pass == 0);
+                if (j.chain && ((pass & 1) ? j.prev : j.next) < 0) solveChain(chainHead(ji), h, pass == 0, contacts);
                 if (!useBias && pass == jointPasses - 1 && (j.breakForce > 0.0f || j.breakTorque > 0.0f)) strain(ji, h);
             }
         }
@@ -979,6 +984,7 @@ void RigidSet::solveContacts(std::vector<RigidContact>& contacts, float h, bool 
     const int passes = useBias ? std::max(1, contactIterations) : 1;
     for (int it = 0; it < passes; ++it) {
         for (RigidContact& c : contacts) {
+            if (c.held) { c.maxLambdaN = std::max(c.maxLambdaN, c.lambdaN); continue; }
             RigidBody& a = m_bodies[(size_t)c.a];
             RigidBody* b = c.b >= 0 ? &m_bodies[(size_t)c.b] : nullptr;
             const float s = dot(c.n, anchorA(a, c) - anchorB(b, c));
