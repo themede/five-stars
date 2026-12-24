@@ -40,7 +40,7 @@ struct CastConcrete {
         h -= .0011f*sst(0.f,.55f,fine) + .0032f*sst(0.f,.6f,big);
         // the grout ran out here and left the stones showing
         const float lost = sst(.02f,.16f, fbm2(u,v, 26,26,3,seed+9) - .56f + .30f*sst(.06f,0.f,a.joint)*saturate(.5f+1.4f*noise2(u,v,6,6,seed+12)));
-        const Cell stone = cells(u,v, 210,210,seed+10, .9f); h -= lost*(.0028f - .0022f*sst(.55f,.15f,stone.d1));
+        const Cell stone = cells(u,v, 210,210,seed+10, .9f); h -= lost*(.0018f - .0014f*sst(.55f,.15f,stone.d1));
         // the tie: a cone, open or filled with a dab of mortar
         const bool filled = rnd(a.hole,2) < .45f; const float t = a.tie + .0006f*mid;
         const float cone = sst(.0165f,.0125f,t); h -= filled ? cone*(.0018f - .0008f*mid) : cone*(.0110f + .004f*sst(.012f,.0f,t));
@@ -62,7 +62,7 @@ struct CastConcrete {
         c = c*(1 - .42f*b.m[0]);
         const Cell stone = cells(u,v, 210,210,seed+10, .9f);
         const Vec3 pebble = lerp(Vec3(.47f,.44f,.40f), Vec3(.64f,.60f,.54f), rnd(stone.id,5));
-        c = lerp(c, lerp(Vec3(.40f,.385f,.36f), pebble, sst(.5f,.35f,stone.d1)), .85f*b.m[1]);
+        c = lerp(c, lerp(Vec3(.47f,.455f,.43f), pebble, sst(.5f,.35f,stone.d1)), .65f*b.m[1]);
         if (b.m[2] < 0) c = lerp(c, Vec3(.655f,.640f,.600f)*(1+.08f*fine), -b.m[2]);
         else c = lerp(c, Vec3(.24f,.225f,.205f), .8f*b.m[2]);
         c = c*(1 - .45f*sst(-.0009f,.0002f, crack.sample(u,v)));
@@ -215,7 +215,7 @@ struct BrushedSteel {
     void shape(float u, float v, kit::Body& b) const {
         const float line = scratch.sample(u,v);
         b.m[0] = hair(u,v); b.m[1] = sst(-.0004f,.0002f,line);
-        b.h = .0000230f*b.m[0] + .00045f*kit::fbm2(u,v, 3,3,2,seed+4) - .00004f*b.m[1];
+        b.h = .0000500f*b.m[0] + .00045f*kit::fbm2(u,v, 3,3,2,seed+4) - .00004f*b.m[1];
     }
     void dress(float u, float v, const kit::Body& b, const kit::Near&, Pixel& p) const {
         using namespace kit;
