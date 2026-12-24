@@ -15,7 +15,7 @@ inline void addOrganic(std::vector<TileRecipe>& out) {
     using namespace pm::tiles;
     out.insert(out.end(), {
         grown::laid(pm::tiles::wood,grown::floorBoards(),.010f,.40f,grown::oak),
-        grown::grew(bark,.030f,1.1f,.30f,[](float u,float v,int s,Pixel& p){grown::furrowed(u,v,s,p,bark.metres);}),
+        grown::grew(bark,.030f,1.1f,.22f,[](float u,float v,int s,Pixel& p){grown::furrowed(u,v,s,p,bark.metres);}),
         grown::drawn(planeBark,1,.012f,grown::drawPlaneBark,1.1f),
         grown::drawn(foliage,2,.016f,[](Swatch& s,float L,int seed){grown::drawLeaves(s,L,seed,grown::Bush());},1.2f),
         grown::drawn(pm::tiles::skin,2,.0006f,grown::drawSkin),

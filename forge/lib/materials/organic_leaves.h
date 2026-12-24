@@ -130,9 +130,9 @@ inline void drawIvy(Swatch& sw, float L, int seed) {
         l.z = -.030f*(1 - front) + rng.in(-.003f, .003f);
         l.tilt = rng.in(.14f, .42f); l.roll = rng.in(-.22f, .22f); l.cup = rng.in(.05f, .26f);
         const float young = saturate(sq(rng())*1.1f - .8f*(l.len - .08f)/.06f*.2f);
-        Vec3 c = mix(Vec3(.395f,.478f,.345f), Vec3(.545f,.600f,.390f), young);
+        Vec3 c = mix(Vec3(.395f,.478f,.345f), Vec3(.520f,.580f,.385f), young);
         if (i % 41 == 7) c = mix(c, Vec3(.54f,.42f,.31f), rng.in(.30f, .65f));             // the first to turn, never two together
-        l.tone = c*rng.in(.90f, 1.10f); l.matte = rng.in(.50f, .64f);
+        l.tone = c*rng.in(.90f, 1.10f); l.matte = rng.in(.58f, .72f);
         all.push_back(l);
     }
     std::stable_sort(all.begin(), all.end(), [](const IvyLeaf& p, const IvyLeaf& q) { return p.z < q.z; });

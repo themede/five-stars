@@ -213,7 +213,7 @@ inline void oak(const Stack& st, float u, float v, Pixel& p) {
     const OnBoard o = boardAt(st, u, v);
     const Grain g = grainAt(kind, o, seed);
     const int id = o.id;
-    const float tone = 1 + .075f*o.of.tone, warm = o.of.warm;
+    const float tone = 1 + .062f*o.of.tone, warm = o.of.warm;
 
     Vec3 light = Vec3(.575f,.510f,.440f), dark = Vec3(.455f,.388f,.325f);
     Vec3 c = mix(light, dark, saturate(.85f*g.late + .10f));
@@ -263,7 +263,7 @@ inline Grey greyWood(const Stack& st, float u, float v) {
     const int id = o.id;
     w.m = seamAt(kind, o, .016f, g.fibre);
     w.n = nailAt(st, o);
-    const float tone = 1 + .085f*o.of.tone, brown = .235f + .185f*o.of.warm;
+    const float tone = 1 + .062f*o.of.tone, brown = .235f + .185f*o.of.warm;
     const float patch = fbUV(u, v, 7, 9, 3, seed + 70);
     const float washed = saturate(.70f*g.early + .18f - .30f*g.fibre);       // how much is gone here
     Vec3 c = mix(Vec3(.565f,.548f,.520f), Vec3(.470f,.445f,.412f), saturate(.55f*g.late + .55f*washed*washed));
@@ -308,7 +308,7 @@ inline void paintedBoards(const Stack& st, float u, float v, Pixel& p) {
     const Grain& g = w.g; const OnBoard& o = w.o;
     const float x = o.x, y = o.y; const int s = seed*17 + o.id*5;
     const float broad = fbUV(u, v, 5, 6, 3, seed + 80), tongue = fb(x/.120f, y/.0140f, 0, 0, 3, s + 81), chip = fb(x/.026f, y/.0085f, 0, 0, 2, s + 82);
-    float hold = .33f - .13f*o.of.wear - .20f*broad + .42f*tongue + .17f*chip - .16f*g.late - .55f*g.crack - .35f*g.knot;
+    float hold = .33f - .11f*o.of.wear - .13f*broad + .42f*tongue + .17f*chip - .16f*g.late - .55f*g.crack - .35f*g.knot;
     hold -= .40f*sst(.018f, .002f, std::min(o.toEdge*1.6f, o.toEnd*.7f)) + .30f*sst(.013f, .003f, w.n.d);
     const float film = sst(-.012f, .012f, hold), old = sst(-.110f, -.085f, hold + .05f*chip);
     // Cracks in what still holds: long ones with the grain, short ones between.
@@ -355,6 +355,7 @@ inline void varnished(const Stack& st, float u, float v, Pixel& p) {
 // off the log like paper off a roll, so the knife runs along the years and in
 // and out of them: broad flames, islands and shores instead of straight grain.
 inline void plywood(float u, float v, int seed, Pixel& p, float L) {
+    u = fr(u + .23f); v = fr(v + .37f);                                    // no joint on the seam of the tile
     const float wide = L*.5f;                                              // two sheets of 4 by 8 feet, upright
     const int sheet = u < .5f ? 0 : 1, s = seed*37 + sheet*101;
     const float x = fr(u*2)*wide, y = v*L, toSide = std::min(x, wide - x), toEnd = std::min(y, L - y);
@@ -406,7 +407,7 @@ inline TileRecipe laid(Tile spec, Boards kind, float radius, float calm, BoardPa
         Swatch s;
         s.begin(L, L, L/size);
         s.field([&](float x, float y, Pixel& p) { paint(st, x/L, y/L, p); });
-        under::even(s, calm, .75f, 0);
+        under::even(s, calm, .75f, 0, .7f);
         settle(s, radius, 1.15f);
         return s;
     }};
