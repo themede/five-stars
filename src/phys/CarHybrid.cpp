@@ -183,9 +183,17 @@ void CarHybrid::init(CarKind kind, PhysWorld& world, const CarDims* lattice) {
 }
 
 bool CarHybrid::init(const VehicleDef& d, PhysWorld& world) {
+    SoftBody nodes;
+    CarLattice names;
+    return buildVehicleLattice(d, nodes, names) && init(d, nodes, names, world);
+}
+
+bool CarHybrid::init(const VehicleDef& d, const SoftBody& nodes, const CarLattice& names, PhysWorld& world) {
     shutdown();
-    if (!car.init(d) || !buildVehicleLattice(d, body, lat)) return false;
+    if (names.wheels != d.wheelCount() || !car.init(d)) return false;
     def = d;
+    body = nodes;
+    lat = names;
     dims = carDims(car.spec, d.powertrain);
     join(world);
     return true;

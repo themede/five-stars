@@ -12,6 +12,8 @@
 //      every event comes once;
 //    * repair() gives back the car as built, any number of times; save() and
 //      load() give back the car as it was;
+//    * the same goes for a truck on six wheels, which has no lattice of its own
+//      here yet and gets a plain grid of the right weight;
 //    * all of it costs next to nothing while everything is asleep.
 //
 //  Build:
@@ -28,6 +30,7 @@
 #include <functional>
 #include <vector>
 #include "../src/phys/CarParts.h"
+#include "veh_defs.h"
 
 using namespace pm;
 
@@ -46,13 +49,22 @@ struct Scene {
     CarParts parts;
     std::vector<CrashEvent> log;       // everything that has happened
     explicit Scene(CarKind kind, const std::function<void(StaticWorld&)>& build = nullptr, bool withParts = true) {
+        ground(build);
+        car.init(kind, pw);
+        if (withParts) car.addSystem(&parts);
+        car.place(Vec3(), 0.0f);
+    }
+    Scene(const VehicleDef& def, const SoftBody& nodes, const CarLattice& names) {
+        ground(nullptr);
+        check(car.init(def, nodes, names, pw), "a hybrid on that many wheels", names.wheels);
+        car.addSystem(&parts);
+        car.place(Vec3(), 0.0f);
+    }
+    void ground(const std::function<void(StaticWorld&)>& build) {
         world.setGround(0.0f);
         if (build) build(world);
         world.build();
         pw.init(&world, 0);
-        car.init(kind, pw);
-        if (withParts) car.addSystem(&parts);
-        car.place(Vec3(), 0.0f);
     }
     ~Scene() { car.shutdown(); pw.shutdown(); }
     void step(const CarInput& in = CarInput()) {
@@ -378,6 +390,143 @@ static void testWheelHold() {
 }
 
 // Every part and every wheel off at once, at speed, every car there is.
+// Nodes on a box-shaped grid, two wide and two high, weighing `kg` with their
+// middle at `mid`; each braced to all of its own station and the next.
+static std::vector<int> grid(SoftBody& b, int group, float halfX, float y0, float y1, float z0, float z1, int stations, float kg, const Vec3& mid) {
+    const float ym = 0.5f * (y0 + y1), zm = 0.5f * (z0 + z1), step = (z1 - z0) / (float)(stations - 1);
+    float zz = 0.0f;
+    for (int i = 0; i < stations; ++i) zz += sq(z0 + step * i - zm) / (float)stations;
+    const float a = (mid.y - ym) / sq(0.5f * (y1 - y0)), c = (mid.z - zm) / zz;
+    std::vector<int> out;
+    for (int i = 0; i < stations; ++i)
+        for (int k = 0; k < 4; ++k) {
+            const Vec3 p(k & 1 ? halfX : -halfX, k & 2 ? y1 : y0, z0 + step * i);
+            const float m = kg / (4.0f * stations) * (1.0f + a * (p.y - ym)) * (1.0f + c * (p.z - zm));
+            out.push_back(b.addNode(p, m, 0.05f, group, NodeSurface));
+        }
+    BeamSpec s;
+    s.k = 1.5e7f; s.c = 4.0e3f; s.yieldC = s.yieldT = 4.0e5f; s.breakStrain = 0.3f; s.group = group;
+    for (int i = 0; i < (int)out.size(); ++i)
+        for (int j = i + 1; j < (int)out.size() && j / 4 <= i / 4 + 1; ++j) {
+            s.a = out[(size_t)i]; s.b = out[(size_t)j];
+            b.addBeam(s);
+        }
+    return out;
+}
+
+static void bolt(SoftBody& b, int node, std::vector<int> to, int group) {
+    std::sort(to.begin(), to.end(), [&](int p, int q) { return lengthSq(b.x[(size_t)p] - b.x[(size_t)node]) < lengthSq(b.x[(size_t)q] - b.x[(size_t)node]); });
+    BeamSpec s;
+    s.kind = BeamKind::Mount; s.k = 1.0e7f; s.c = 4.0e3f; s.yieldC = s.yieldT = 2.0e5f; s.breakStrain = 0.1f; s.group = group; s.a = node;
+    for (int i = 0; i < 4; ++i) { s.b = to[(size_t)i]; b.addBeam(s); }
+}
+
+// Rails, a box bolted to them and six hubs: the right weight in the right
+// place and nothing more. How a truck folds is veh_lattice's business.
+static void plainTruck(const VehicleDef& d, SoftBody& b, CarLattice& lat) {
+    const PartDef& box = d.parts[(size_t)d.part("box")];
+    lat.wheels = d.wheelCount();
+    lat.groups = { { "frame", "body" }, { "box", "box" } };
+    lat.groupOfPart.assign(d.parts.size(), -1);
+    lat.groupOfPart[0] = 0;
+    lat.groupOfPart[(size_t)d.part("box")] = 1;
+    float kg = d.mass - box.mass;
+    Vec3 mid = d.cg * d.mass - Vec3(0, 2.6f, box.center.z) * box.mass;
+    for (const AxleDef& a : d.axles) {
+        kg -= 2.0f * a.wheelMass;
+        mid -= Vec3(0, a.tyreRadius, a.z) * (2.0f * a.wheelMass);
+    }
+    b.clear();
+    const std::vector<int> frame = grid(b, 0, 0.9f, 0.4f, 1.5f, -4.6f, 4.1f, 10, kg, mid / kg);
+    const std::vector<int> load = grid(b, 1, 1.2f, 1.6f, 3.6f, -4.8f, 2.2f, 5, box.mass, Vec3(0, 2.6f, box.center.z));
+    for (int i = 0; i < (int)load.size(); ++i) if (i % 4 < 2) bolt(b, load[(size_t)i], frame, 1);
+    for (int k = 0; k < lat.wheels; ++k) {
+        const AxleDef& a = d.axles[(size_t)(k / 2)];
+        const float side = wheelIsLeft(k) ? -1.0f : 1.0f;
+        lat.wheelGroup[k] = (int)lat.groups.size();
+        lat.groups.push_back({ "wheel_" + std::to_string(k), "wheel" });
+        lat.hubOut[k] = b.addNode(Vec3(side * 0.5f * a.track, a.tyreRadius, a.z), 0.5f * a.wheelMass, a.tyreRadius, lat.wheelGroup[k], NodeSurface | NodeHub);
+        lat.hubIn[k] = b.addNode(Vec3(side * (0.5f * a.track - 0.2f), a.tyreRadius, a.z), 0.5f * a.wheelMass, 0.1f, lat.wheelGroup[k], NodeHub);
+        BeamSpec s;
+        s.a = lat.hubIn[k]; s.b = lat.hubOut[k]; s.k = 1.0e7f; s.c = 4.0e3f; s.group = lat.wheelGroup[k];
+        b.addBeam(s);
+        std::vector<int> near = frame;
+        near.erase(std::remove_if(near.begin(), near.end(), [&](int n) { return b.x[(size_t)n].x * side < 0.0f; }), near.end());
+        bolt(b, lat.hubIn[k], near, lat.wheelGroup[k]);
+        bolt(b, lat.hubOut[k], near, lat.wheelGroup[k]);
+        lat.strut[k] = *std::min_element(near.begin(), near.end(), [&](int p, int q) {
+            const Vec3 top(side * 0.9f, 1.5f, a.z);
+            return lengthSq(b.x[(size_t)p] - top) < lengthSq(b.x[(size_t)q] - top);
+        });
+    }
+    for (Vec3& p : b.x) p -= d.cg;
+    b.setGroupCount((int)lat.groups.size());
+    b.finalize();
+}
+
+static void testTruck() {
+    std::printf("[a truck on three axles: a dual pair off the last at 40 km/h, then its box]\n");
+    const VehicleDef d = vehdefs::rigid3();
+    SoftBody b;
+    CarLattice lat;
+    plainTruck(d, b, lat);
+    check(std::fabs(b.mass() - d.mass) < 1.0f && length(b.centerOfMass()) < 0.01f, "the grid weighs what the def does, about its middle, kg", b.mass());
+    Scene s(d, b, lat);
+    hold(s, 2.0f);
+    float was[6], y0 = s.car.car.position().y;
+    for (int k = 0; k < 6; ++k) was[k] = s.car.car.wheel(k).load;
+    s.car.wakeNow();
+    hold(s, 3.0f);
+    float moved = 0.0f;
+    for (int k = 0; k < 6; ++k) moved = std::max(moved, std::fabs(s.car.car.wheel(k).load / was[k] - 1.0f));
+    check(s.car.wakes == 1 && !s.car.latticeAwake(), "woken where it stands it sleeps again", s.car.wakes);
+    check(moved < 0.02f && std::fabs(s.car.car.position().y - y0) < 0.005f, "the same load on all six (2%), %", 100.0f * moved);
+
+    speedUp(s, 40.0f);
+    check(s.car.car.speedKmh() >= 40.0f, "it drives, km/h", s.car.car.speedKmh());
+    s.parts.tearWheel(5);
+    Sum p = total(s);
+    s.step();
+    Sum q = total(s);
+    const int wb = s.parts.wheelBody(5);
+    check(wb >= 0 && s.count(CrashEventType::WheelOff) == 1, "the sixth wheel off, told once", s.count(CrashEventType::WheelOff));
+    if (wb < 0) return;
+    const RigidBody& w = s.pw.rigids().body(wb);
+    check(std::fabs(1.0f / w.invMass - d.axles[2].wheelMass) < 1.0f && w.half.x > d.axles[2].tyreWidth, "both tyres of it, kg", 1.0f / w.invMass);
+    check(length(q.p - p.p) < 0.01f * length(p.p), "momentum kept (under 1%), %", 100.0f * length(q.p - p.p) / length(p.p));
+    const Vec3 from = w.x;
+    CarInput brake;
+    brake.brake = 1.0f;
+    float still = -1.0f, slept = -1.0f;
+    for (int i = 0; i < 240 * 120 && (w.awake || slept < 0.0f); ++i) {
+        s.step(brake);
+        if (still < 0.0f && s.car.car.speedKmh() < 0.5f) still = i * kDt;
+        if (still >= 0.0f && slept < 0.0f && !s.car.latticeAwake()) slept = i * kDt;
+    }
+    const Vec3 up = rotate(s.car.car.rotation(), Vec3(0, 1, 0));
+    std::printf("        it rolled %.0f m; the truck stood after %.1f s, asleep %.1f s later, leaning %.1f degrees; loads kN", lengthXZ(w.x - from), still, slept - still,
+                std::acos(clampf(up.y, -1.0f, 1.0f)) / DEG2RAD);
+    for (int k = 0; k < 6; ++k) std::printf(" %.1f", s.car.car.wheel(k).load / 1000.0f);
+    std::printf("\n");
+    check(!w.awake && lengthXZ(w.x - from) > 20.0f && lengthXZ(w.x - from) < 400.0f, "it rolls away and lies down, m", lengthXZ(w.x - from));
+    check(slept >= 0.0f && slept - still < 3.0f, "the truck sleeps within 3 s of stopping, s", slept - still);
+    check(s.car.car.wheel(5).load == 0.0f && up.y > std::cos(5.0f * DEG2RAD), "stands on five, within 5 degrees, degrees", std::acos(clampf(up.y, -1.0f, 1.0f)) / DEG2RAD);
+
+    const int box = s.part("box");
+    s.parts.tearOff(box);
+    s.step();
+    const float kg = d.mass - d.axles[2].wheelMass - d.parts[(size_t)box].mass;
+    check(s.parts.state(box) == PartState::Off && s.count(CrashEventType::PartOff, box) == 1, "the box off its bolts, told once", s.count(CrashEventType::PartOff, box));
+    check(std::fabs(s.car.car.spec.mass - kg) < 2.0f, "and the truck that much lighter, kg", s.car.car.spec.mass);
+
+    s.car.repair();
+    s.car.place(Vec3(), 0.0f);
+    hold(s, 2.0f);
+    moved = 0.0f;
+    for (int k = 0; k < 6; ++k) moved = std::max(moved, std::fabs(s.car.car.wheel(k).load / was[k] - 1.0f));
+    check(moved < 0.01f && s.pw.softCount() == 1, "repaired: six wheels and the loads it began with (1%), %", 100.0f * moved);
+}
+
 static void testStripped() {
     std::printf("[stripped bare at 80 km/h]\n");
     for (int k = 0; k < (int)CarKind::Count; ++k) {
@@ -646,6 +795,7 @@ int main() {
     testWheelLeaves(CarKind::Hatchback);
     testWheelLeaves(CarKind::Van);
     testWheelHold();
+    testTruck();
     testStripped();
     testGlass();
     testRepair();

@@ -99,6 +99,10 @@ public:
     // Any vehicle, from what it is made of: chassis and lattice both from the
     // def. False (and nothing joined) if either cannot be built yet.
     bool init(const VehicleDef& def, PhysWorld& world);
+    // The same on a lattice that is already there (readPhysCar, a test's own):
+    // nodes about their centre of mass, which stands where the def's does.
+    // False if its wheels are not the def's.
+    bool init(const VehicleDef& def, const SoftBody& nodes, const CarLattice& names, PhysWorld& world);
     void shutdown();
     // Parts, glass, mechanics: see CarSystem.h. Not owned; must outlive the car
     // or be removed. Added after init() it is attached at once.

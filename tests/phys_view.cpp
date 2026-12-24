@@ -816,11 +816,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 // The chassis' tyres, as it holds them: the lattice has hubs
                 // and no tyres, and a wheel knocked out of line shows here.
                 const CarHybrid& h = *sc.hybrid;
-                const float r = h.car.spec.tyre.radius, wdt = h.car.spec.tyre.width;
                 if (!shadowPass) gfx.setMaterial(Materials::gunmetal());
-                for (int k = 0; k < 4; ++k) {
+                for (int k = 0; k < h.lat.wheels; ++k) {
                     if (h.wheel(k).gone) continue;
                     const WheelState& w = h.car.wheel(k);
+                    const TyreSpec& ty = h.car.axle(k / 2).tyre;
+                    const float r = ty.radius, wdt = ty.width;
                     gfx.drawStatic(box, matScale(Vec3(wdt, 2.0f * r, 2.0f * r)) * matFromQuatPos(w.rot, w.pos),
                                    Vec3(0.18f, 0.18f, 0.20f), shadowPass);
                 }
