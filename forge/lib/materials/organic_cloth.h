@@ -34,6 +34,7 @@ struct Weave {
     float hairy = .5f;              // fibre standing off the threads
     Vec3 warp = Vec3(.62f,.61f,.60f), weft = Vec3(.66f,.65f,.63f);
     float vary = .06f;              // tone from thread to thread
+    float dive = 0;                 // how dark a thread gets where it goes under
     float weftLow = 0;              // the weft pulled in behind the warp, in thread radii
     float worn = 0;                 // crowns rubbed down to the yarn's core
     Vec3 core = Vec3(.80f,.79f,.77f);
@@ -83,7 +84,7 @@ inline void weave(Swatch& sw, float L, int seed, const Weave& w) {
                 best = h;
                 // Fibres wind round the thread.
                 const float twist = gn(s*1.1f + d*1.5f, d*3.2f + i*5.1f, 0, 0, seed + t.id + 3), strand = gn(s*2.6f + d*3.4f, d*5.5f + i*3.3f, 0, 0, seed + t.id + 4);
-                const float tone = 1 + t.tone + .08f*w.slub*swell + .085f*twist + .055f*strand - (.16f + (isWarp ? 0.f : .55f*w.weftLow))*(1 - round);
+                const float tone = 1 + t.tone + w.dive*std::min(0.f, z - .55f) + .08f*w.slub*swell + .085f*twist + .055f*strand - (.16f + (isWarp ? 0.f : .55f*w.weftLow))*(1 - round);
                 c = (isWarp ? w.warp : w.weft)*tone; k = isWarp ? 1.f : 0.f;
                 core = w.worn*sst(1.02f, 1.60f, h + .22f*twist + .20f*swell)*(isWarp ? 1.f : .4f);
                 r = w.rough + .05f*twist + .04f*(1 - round);
@@ -110,9 +111,9 @@ inline Weave twill(int ends, int picks, int up, int down) {
 // Jeans: blue warp over white weft. Only the skin of the warp takes the dye, so
 // rubbed crowns show the white heart, the thick places of a thread first.
 inline void drawDenim(Swatch& sw, float L, int seed) {
-    Weave w = twill(120, 100, 3, 1);
-    w.warp = Vec3(.545f,.545f,.547f); w.weft = Vec3(.800f,.797f,.786f); w.core = Vec3(.745f,.745f,.741f);
-    w.warpWide = 1.36f; w.weftWide = 1.02f; w.weftLow = .42f; w.slub = .9f; w.vary = .080f; w.worn = knob(pm::tiles::denim, "worn", .42f, 0, 1, "how far the crowns are rubbed white"); w.height = .00017f; w.hairy = .55f; w.rough = .80f;
+    Weave w = twill(184, 128, 3, 1);          // 23 by 16 threads to a centimetre: the lines climb steeply
+    w.warp = Vec3(.492f,.492f,.494f); w.weft = Vec3(.880f,.877f,.866f); w.core = Vec3(.735f,.735f,.731f);
+    w.warpWide = 1.14f; w.weftWide = 1.30f; w.weftLow = .05f; w.dive = .13f; w.slub = .6f; w.vary = .060f; w.worn = knob(pm::tiles::denim, "worn", .34f, 0, 1, "how far the crowns are rubbed white"); w.height = .00017f; w.hairy = .55f; w.rough = .80f;
     weave(sw, L, seed, w);
 }
 // Duck: heavy plain weave of uneven yarn. Bags, awnings, shoes.
