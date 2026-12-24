@@ -17,6 +17,7 @@
 //                the game would have it (CrashShell): what bends, hangs, falls
 //                off, cracks and goes dark
 //    kit_side_on a hatchback side on into a post at 60 km/h: glass
+//    kit_scrape_X  vehicle X, models and all, along a wall at 60 km/h, then its side close up
 //    kit_shed    doors, bonnet, bumper and a wheel off at 40 km/h, then how they lie
 //    kit_crash   a hatchback into the edge of a wall at 80 km/h, drawn by its
 //                shell on its lattice. Its bonnet and left front door
@@ -425,6 +426,31 @@ static void sceneKitShed(Scene& sc) {
     };
 }
 
+// Along a concrete wall on its right, 12 degrees into it, at 60 km/h.
+static void sceneKitScrape(Scene& sc, const char* name) {
+    const VehicleDef d = vehicleDef(name);
+    const float wall = 0.5f * d.width + 0.45f, z1 = 2.0f + 2.3f * d.length;
+    sc.world.addBox(Vec3(wall + 0.5f, 0.5f, 0.5f * (2.0f + z1)), Vec3(0.5f, 0.5f, 0.5f * (z1 - 2.0f)));
+    auto st = kitWreck(sc, name);
+    if (!st) return;
+    CarHybrid* h = sc.hybrid.get();
+    const float a = 12.0f * PI / 180.0f;
+    h->car.setBodyState(h->car.position(), Quat::axisAngle(Vec3(0, 1, 0), a), Vec3(std::sin(a), 0, std::cos(a)) * (60.0f / 3.6f), Vec3());
+    sc.shots = { 0.30f, 0.50f, 4.0f, 4.1f, 4.2f, 4.3f };
+    sc.tick = [=](Scene& s, float t) {
+        if (t > 0.9f + 0.05f * d.length) h->input.brake = 1.0f;
+        const Vec3 fw = h->car.forward();
+        const float yaw = std::atan2(fw.x, fw.z), len = 0.5f * d.length;
+        const Vec3 side(fw.z, 0, -fw.x);              // its right
+        s.focus = h->car.position() + Vec3(0, 0.1f, 0);
+        s.camSpin = 0.0f;
+        s.camDist = 4.0f + len; s.camHeight = 1.5f; s.camAng = yaw + (t < 1.0f ? -0.5f : 1.2f);
+        if (t > 4.05f) { s.focus = h->car.position() + fw * (0.7f * len) + side * 0.6f; s.camDist = 2.4f; s.camHeight = 1.1f; s.camAng = yaw + 0.95f; }
+        if (t > 4.15f) { s.focus = h->car.position() + side * 0.8f; s.camAng = yaw + 1.3f; }
+        if (t > 4.25f) { s.focus = h->car.position() - fw * (0.7f * len) + side * 0.6f; s.camAng = yaw + 2.1f; }
+    };
+}
+
 static bool viewKit(const std::string& name, Scene& sc) {
     if (name == "kit_row") sceneKitRow(sc);
     else if (name == "kit_side") sceneKitSide(sc);
@@ -434,6 +460,7 @@ static bool viewKit(const std::string& name, Scene& sc) {
     else if (name == "kit_break") sceneKitBreak(sc);
     else if (name == "kit_side_on") sceneKitSideOn(sc);
     else if (name == "kit_shed") sceneKitShed(sc);
+    else if (name.rfind("kit_scrape_", 0) == 0) sceneKitScrape(sc, name.substr(11).c_str());
     else if (name.rfind("kit_one_", 0) == 0) sceneKitOne(sc, name.substr(8));
     else return false;
     return !sc.shots.empty();
