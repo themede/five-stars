@@ -138,7 +138,8 @@ struct Pressed { Vec3 j; float loss = 0.0f; float by = 0.0f; };   // impulse on 
 
 // Pushes A off B along n (from B into A) by up to `depth`: this sub step's
 // travel together in full, older depth easily and no faster than maxDepenetration, and
-// friction against the slide. `slide`: the only direction friction acts in
+// friction against the slide, of what presses now: old depth coming out is no
+// load, and counted as one it held a wheel jammed at five times its weight. `slide`: the only direction friction acts in
 // (a tyre's tread turns under it the other way).
 Pressed press(const Grip& A, const Grip& B, const Vec3& n, float depth, float mu, float h, const Vec3* slide = nullptr) {
     Pressed r;
@@ -172,7 +173,7 @@ Pressed press(const Grip& A, const Grip& B, const Vec3& n, float depth, float mu
     if (mu > 0.0f && tl > 1.0e-9f) {
         const Vec3 d = t * (1.0f / tl);
         const float Wt = along(A, d) + along(B, d);
-        const float cut = Wt > 0.0f ? std::min(tl, mu * (fresh + old) * Wt / W) : 0.0f;
+        const float cut = Wt > 0.0f ? std::min(tl, mu * fresh * Wt / W) : 0.0f;
         if (cut > 0.0f) {
             push(A, d * (-cut / Wt), h);
             push(B, d * (cut / Wt), h);

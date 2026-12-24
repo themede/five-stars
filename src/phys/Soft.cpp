@@ -171,6 +171,7 @@ void SoftBody::prepare(float h) {
     const float invH2 = 1.0f / (h * h);
     m_hot.resize(m_order.size());
     m_hotForce.assign(m_order.size(), 0.0f);
+    m_panel.reserve(m_order.size());
     for (size_t k = 0; k < m_order.size(); ++k) {
         const Beam& b = beams[m_order[k]];
         HotBeam& hb = m_hot[k];
@@ -436,6 +437,12 @@ void SoftBody::solveBeams(float h) {
     // of this sub step's travel that stretches or squeezes it is taken out by
     // the share kap = min(c h, 1/(wa+wb)) - never more than all of it, so it
     // can stop the two ends closing but never throw them apart.
+    //
+    // Not a panel's: in a hood left bent, the travel "so far" is mostly other
+    // beams' pushes not answered yet. Damping that is a force out of nowhere,
+    // different for every order of the beams, and across a thin sheet nothing
+    // resists it: such a hood lay on the road and shook at 3 m/s for ever.
+    // Theirs comes after the pass, when a thing at rest has not travelled.
     float dampLoss = 0.0f;
     const size_t nb = m_hot.size();
     HotBeam* hot = m_hot.data();
@@ -445,8 +452,9 @@ void SoftBody::solveBeams(float h) {
     Vec3* __restrict DX = m_dx.data();
     const Vec3* __restrict XP = xp.data();
     const float* W = w.data();
-    const uint8_t kLimit = (uint8_t)BeamKind::Limit, kSupport = (uint8_t)BeamKind::Support;
+    const uint8_t kLimit = (uint8_t)BeamKind::Limit, kSupport = (uint8_t)BeamKind::Support, kSkin = (uint8_t)BeamKind::Skin;
     const float relCap = dampCapSpeed * h;
+    m_panel.clear();
     for (size_t k = 0; k < nb; ++k) {
         HotBeam& hb = hot[k];
         if (!hb.live) continue;
@@ -503,7 +511,9 @@ void SoftBody::solveBeams(float h) {
         }
         force[k] = F;
         // A strap that hangs slack and a stop nothing has reached do nothing.
-        if (hb.kap > 0.0f && (C != 0.0f || (hb.kind != kLimit && hb.kind != kSupport))) {
+        if (hb.kind == kSkin) {
+            if (hb.kap > 0.0f) m_panel.push_back({ (uint16_t)k, d });
+        } else if (hb.kap > 0.0f && (C != 0.0f || (hb.kind != kLimit && hb.kind != kSupport))) {
             // Travel along the beam this sub step, after the fix: its length
             // now (L + (wa+wb) dl) less its length at the start of the sub
             // step measured along today's direction, which is L less the
@@ -516,6 +526,15 @@ void SoftBody::solveBeams(float h) {
         const Vec3 ca = d * (wa * dl), cb = d * (wb * dl);
         DX[hb.a] -= ca;
         DX[hb.b] += cb;
+    }
+    for (const auto& p : m_panel) {
+        const HotBeam& hb = hot[p.first];
+        float rel = dot(DX[hb.b] - DX[hb.a], p.second);
+        if (relCap > 0.0f) rel = clampf(rel, -relCap, relCap);
+        const float dl = -rel * hb.kap;
+        dampLoss += hb.lossK * rel * rel;
+        DX[hb.a] -= p.second * (W[hb.a] * dl);
+        DX[hb.b] += p.second * (W[hb.b] * dl);
     }
     m_dampLoss += dampLoss;
 }

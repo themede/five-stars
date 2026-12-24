@@ -332,6 +332,7 @@ private:
     };
     std::vector<HotBeam>    m_hot;
     std::vector<float>      m_hotForce;
+    std::vector<std::pair<uint16_t, Vec3>> m_panel;   // solveBeams: skin beams of this pass and their directions
     float m_preparedH = 0.0f;            // the sub step inv/kap were worked out for
     Vec3  m_lo, m_hi;
     float m_mass = 0.0f;
