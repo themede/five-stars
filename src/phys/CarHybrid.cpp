@@ -33,6 +33,7 @@ CarDims carDims(const ChassisSpec& c, CarKind k) {
     case CarKind::EV:     d.shape = CarShape::Saloon; d.engine = CarEngine::Electric; break;
     default:              d.shape = CarShape::Hatch;  d.engine = CarEngine::Front; break;
     }
+    carHangs(vehicleDefOf(k), d);
     return d;
 }
 
@@ -354,7 +355,7 @@ void CarHybrid::repair() {
 }
 
 namespace {
-const float kSaveTag = 7302.0f;   // this layout; a new one gets a new number
+const float kSaveTag = 7303.0f;   // this layout; a new one gets a new number
 }
 
 void CarHybrid::save(std::vector<float>& out) const {
@@ -413,6 +414,7 @@ void CarHybrid::save(std::vector<float>& out) const {
     for (const SoftFold& f : body.folds) {
         out.push_back(f.sb);
         out.push_back(f.sc);
+        out.push_back(f.gap);
         out.push_back(f.on ? 1.0f : 0.0f);
     }
     out.push_back((float)m_systems.size());
@@ -472,7 +474,7 @@ bool CarHybrid::load(const float* in, int count) {
         bm.yc = num();
         bm.yt = num();
     }
-    for (SoftFold& f : body.folds) { f.sb = num(); f.sc = num(); f.on = num() != 0.0f; }
+    for (SoftFold& f : body.folds) { f.sb = num(); f.sc = num(); f.gap = num(); f.on = num() != 0.0f; }
     if (!ok) { repair(); return false; }
     for (int k = 0; k < lat.wheels; ++k)      // a wheel knocked off but still in the lattice meets the world
         if (m_wheel[k].lost)

@@ -73,11 +73,15 @@ inline CrashResult crashCar(const CarDims& d, float kmh, bool print, int substep
     };
     auto ahead = [&](int node) { return dot(car.x[(size_t)node] - pillarB(), forward()); };
     auto by = [&]() { return pillarB().y; };
+    // The nose is what stood ahead of the front axle: a door swung open past it
+    // is not.
+    std::vector<int> nose;
+    for (int i = 0; i < car.nodeCount(); ++i)
+        if (!(car.flags[(size_t)i] & NodeHub) && car.x[(size_t)i].z > car.x[(size_t)lat.hubOut[0]].z) nose.push_back(i);
     auto noseAhead = [&]() {
         const Vec3 b = pillarB(), f = forward();
         float z = -1e9f;
-        for (int i = 0; i < car.nodeCount(); ++i)
-            if (!(car.flags[(size_t)i] & NodeHub)) z = std::max(z, dot(car.x[(size_t)i] - b, f) + car.radius[(size_t)i]);
+        for (int i : nose) z = std::max(z, dot(car.x[(size_t)i] - b, f) + car.radius[(size_t)i]);
         return z;
     };
     auto apertureShape = [&](int dk, float* out) {
