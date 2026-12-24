@@ -43,7 +43,7 @@ struct TruckStand {
         if (!buildVehicleLattice(d, body, lat)) return false;
         if (substeps > 0) body.substeps = substeps;
         rest = body.x;
-        body.transform(Quat::identity(), off + Vec3(0.0f, d.cg.y, 0.0f));
+        body.transform(Quat::identity(), off + Vec3(0.0f, d.totalCg().y, 0.0f));
         body.canSleep = false;
         float front = -1e9f;
         for (int i = 0; i < body.nodeCount(); ++i) front = std::max(front, body.x[(size_t)i].z + body.radius[(size_t)i]);
@@ -51,9 +51,9 @@ struct TruckStand {
         world.setGround(0.0f);
         if (wall) world.addBox(Vec3(0.0f, 2.5f, wallZ + 0.5f), Vec3(5.0f, 2.5f, 0.5f));
         // Landing legs: ahead of the axles only a coupling would hold it up.
-        if (d.cg.z > d.axles[0].z) {
-            const Vec3 r = rest[(size_t)lat.rails[0]] + d.cg;
-            world.addBox(off + Vec3(0.0f, 0.5f * (r.y - 0.045f), r.z - d.cg.z - 0.6f), Vec3(0.8f, 0.5f * (r.y - 0.045f), 0.4f));
+        if (d.totalCg().z > d.axles[0].z) {
+            const Vec3 r = rest[(size_t)lat.rails[0]] + d.totalCg();
+            world.addBox(off + Vec3(0.0f, 0.5f * (r.y - 0.045f), r.z - d.totalCg().z - 0.6f), Vec3(0.8f, 0.5f * (r.y - 0.045f), 0.4f));
         }
         world.build();
         pw.init(&world, 0);
@@ -81,7 +81,7 @@ inline TruckResult truckCrash(const VehicleDef& d, float kmh, bool print, int su
     const CarLattice& lat = S.lat;
     S.settle();
     std::vector<int> stiff;                  // rails from the first axle back
-    const float zAx = d.axles[0].z - d.cg.z;
+    const float zAx = d.axles[0].z - d.totalCg().z;
     for (int n : lat.rails) if (S.rest[(size_t)n].z < zAx) stiff.push_back(n);
     const std::vector<int> cab = partNodes(d, b, lat, "cab"), box = partNodes(d, b, lat, "box"), eng = lat.engine;
     std::vector<int> wallF, wallR;
@@ -110,6 +110,8 @@ inline TruckResult truckCrash(const VehicleDef& d, float kmh, bool print, int su
     r.rebound = -vc.back();
     r.energyErr = (e0 - (b.kineticEnergy() + potential() + b.elasticEnergy() + b.plasticWork() - pl0 + b.contactLoss() - ct0)) / ke0;
 
+    // What stayed bent, not what still swings: brought to rest first.
+    S.settle(120);
     std::vector<Vec3> now;
     carSpaceNodes(b, stiff, S.rest, now);
     auto moved = [&](const std::vector<int>& of) { Vec3 m; for (int i : of) m += now[(size_t)i] - S.rest[(size_t)i]; return of.empty() ? m : m / (float)of.size(); };
@@ -123,12 +125,14 @@ inline TruckResult truckCrash(const VehicleDef& d, float kmh, bool print, int su
     }
     if (!eng.empty()) {
         r.engineBack = -moved(eng).z;
-        // The floor over it: the cab's middle line nearest each top corner.
+        // The floor that stood over it: nearest each top corner now. Ahead of
+        // the engine the floor is lower, and folds up against its face.
         r.engineUnder = 1e9f;
         for (int e : eng) {
             float bd = 1e9f, y = 0.0f;
             for (size_t k = 1; k < lat.cabin.size(); k += 3) {
                 const Vec3& f = now[(size_t)lat.cabin[k]];
+                if (S.rest[(size_t)lat.cabin[k]].y < S.rest[(size_t)e].y) continue;
                 if (std::fabs(f.z - now[(size_t)e].z) < bd) { bd = std::fabs(f.z - now[(size_t)e].z); y = f.y; }
             }
             if (bd < 0.4f) r.engineUnder = std::min(r.engineUnder, y - now[(size_t)e].y);
@@ -151,7 +155,7 @@ inline TruckResult truckCrash(const VehicleDef& d, float kmh, bool print, int su
         std::printf(" kJ; torn %d\n", b.brokenBeams());
         std::printf("                  rails' front in %.3f m, bow behind the axle %.3f m (z %+.2f); cab shorter by %.3f m (%.2f left), its back wall %+.3f m back, mounts torn %d of %d;"
                     " engine %+.3f m back, %.3f m under the cab floor, mounts torn %d of %d; box %+.3f m forward, bolts torn %d of %d\n",
-                    r.frameCrush, r.bow, S.rest[(size_t)bowNode].z + d.cg.z, r.cabShort, r.cabRoom, r.cabBack, r.cabMountsTorn, r.cabMounts, r.engineBack, r.engineUnder,
+                    r.frameCrush, r.bow, S.rest[(size_t)bowNode].z + d.totalCg().z, r.cabShort, r.cabRoom, r.cabBack, r.cabMountsTorn, r.cabMounts, r.engineBack, r.engineUnder,
                     r.engineMountsTorn, r.engineMounts, r.boxForward, r.boxBoltsTorn, r.boxBolts);
     }
     return r;

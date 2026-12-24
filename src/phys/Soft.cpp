@@ -495,12 +495,17 @@ void SoftBody::solveBeams(float h) {
     if (!folds.empty()) solveFolds(h);
 }
 
+// How far beside the triangle under it, in its own sides, a node still lands on
+// the stack.
+constexpr float kBeside = 0.3f;
+constexpr float kSwungIn = 0.02f;   // m
+
 // Every push here is the gradient of something that does not change when the
 // whole body moves or turns, so it adds no momentum and no spin.
 void SoftBody::solveFolds(float h) {
     const float h2 = h * h, invH2 = 1.0f / h2;
     Vec3* DX = m_dx.data();
-    const Vec3* XP = xp.data();
+    Vec3* XP = xp.data();
     const float* W = w.data();
     for (SoftFold& f : folds) {
         if ((flags[f.p] | flags[f.a] | flags[f.b] | flags[f.c]) & NodeGone) continue;
@@ -542,20 +547,35 @@ void SoftBody::solveFolds(float h) {
         const float cl2 = lengthSq(cr), dn = dot(d, cr);
         if (cl2 < 1.0e-10f || (dn > 0.0f && dn * dn >= f.gap * f.gap * cl2)) continue;
         const float cl = std::sqrt(cl2);
-        const float sb = clampf(dot(cross(d, e2), cr) / cl2, -0.3f, 1.3f), sc = clampf(dot(cross(e1, d), cr) / cl2, -0.3f, 1.3f);
-        const float sa = 1.0f - sb - sc;
+        // Beside the bay there is nothing to stack on.
+        const float sb = dot(cross(d, e2), cr) / cl2, sc = dot(cross(e1, d), cr) / cl2, sa = 1.0f - sb - sc;
+        if (std::min(sa, std::min(sb, sc)) < -kBeside) continue;
         const float ws = W[f.p] + sa * sa * W[f.a] + sb * sb * W[f.b] + sc * sc * W[f.c];
         if (ws <= 0.0f) continue;
-        const Vec3 push = cr * ((f.gap - dn / cl) / (ws * cl));
-        // What it takes, by the work of its push: against the speed the two
-        // sides had come this far with and the one they are left with.
+        // The little it is in by from the sub step before is this stop not
+        // having pushed hard enough yet. A corner that swung in from the side
+        // is deep in at once: that is cleared slowly and gives no speed, as at
+        // a wall (solveWorld), or it would be thrown out.
         const float dn0 = dot(XP[f.p] - XP[f.a] * sa - XP[f.b] * sb - XP[f.c] * sc, cr) / cl;
-        const float push1 = f.gap - dn / cl;
-        m_contactLoss -= push1 / (ws * h) * 0.5f * ((dn / cl - dn0) + (f.gap - dn0)) / h;
-        DX[f.p] += push * W[f.p];
-        DX[f.a] -= push * (sa * W[f.a]);
-        DX[f.b] -= push * (sb * W[f.b]);
-        DX[f.c] -= push * (sc * W[f.c]);
+        const float depth = f.gap - dn / cl;
+        const float travel = f.gap - dn0 < kSwungIn ? depth : std::min(depth, std::max(dn0 - dn / cl, 0.0f));
+        const float old = std::min(depth - travel, maxDepenetration * h);
+        const Vec3 per = cr * (1.0f / (ws * cl)), stop = per * travel, clear = per * old;
+        const float vn = -dot(v[f.p] - v[f.a] * sa - v[f.b] * sb - v[f.c] * sc, cr) / cl;
+        if (vn > 0.0f) {
+            const float an = std::min(vn, travel / h);
+            m_contactLoss += 0.5f * (vn * vn - (vn - an) * (vn - an)) / ws;
+        }
+        if (old > 0.0f) {
+            XP[f.p] += clear * W[f.p];
+            XP[f.a] -= clear * (sa * W[f.a]);
+            XP[f.b] -= clear * (sb * W[f.b]);
+            XP[f.c] -= clear * (sc * W[f.c]);
+        }
+        DX[f.p] += stop * W[f.p];
+        DX[f.a] -= stop * (sa * W[f.a]);
+        DX[f.b] -= stop * (sb * W[f.b]);
+        DX[f.c] -= stop * (sc * W[f.c]);
     }
 }
 

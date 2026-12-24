@@ -49,6 +49,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "veh_defs.h"
 #include "veh_lattice.h"
 
 using namespace pm;
@@ -145,6 +146,20 @@ static std::vector<VehicleDef> variations() {
     for (AxleDef& a : trail.axles) a.driven = false;
     weigh(trail);
     v.push_back(trail);
+
+    // With what they are made to carry: the box truck at its plated 7.5 t, a
+    // tipper's load on three axles, a full semi-trailer, a bus with 70 people.
+    auto loaded = [&](VehicleDef d, float kg) { d.name += "_loaded"; d.cargo = kg; v.push_back(d); };
+    loaded(truck, 2800.0f);
+    loaded(bed, 2500.0f);
+    v.push_back(vehdefs::rigid3());
+    loaded(vehdefs::rigid3(), 14000.0f);
+    v.push_back(vehdefs::tractor64());
+    v.push_back(vehdefs::tractor42());
+    v.push_back(vehdefs::semi3());
+    loaded(vehdefs::semi3(), 24000.0f);
+    v.push_back(vehdefs::bus12());
+    loaded(vehdefs::bus12(), 4800.0f);
     return v;
 }
 
@@ -214,18 +229,19 @@ static RestResult rest(const VehicleDef& d, const Vec3& off, bool print) {
     r.ok = true;
     if (print && r.drift > 1.0e-3f)
         std::printf("        node %d (%s, %+.2f %+.2f %+.2f) drifts %.4f m\n", worst, S.lat.groups[(size_t)b.ngroup[(size_t)worst]].name.c_str(),
-                    S.rest[(size_t)worst].x, S.rest[(size_t)worst].y + d.cg.y, S.rest[(size_t)worst].z + d.cg.z, r.drift);
+                    S.rest[(size_t)worst].x, S.rest[(size_t)worst].y + d.totalCg().y, S.rest[(size_t)worst].z + d.totalCg().z, r.drift);
     if (print && r.yield > 0.0f)
         for (const Beam& m : b.beams)
             if (m.rest != m.rest0)
                 std::printf("        %s beam of %s (%+.2f %+.2f %+.2f to %+.2f %+.2f %+.2f) flowed %.2f mm\n", beamKindName(m.kind), S.lat.groups[(size_t)m.group].name.c_str(),
-                            S.rest[m.a].x, S.rest[m.a].y + d.cg.y, S.rest[m.a].z + d.cg.z, S.rest[m.b].x, S.rest[m.b].y + d.cg.y, S.rest[m.b].z + d.cg.z, (m.rest - m.rest0) * 1000.0f);
+                            S.rest[m.a].x, S.rest[m.a].y + d.totalCg().y, S.rest[m.a].z + d.totalCg().z, S.rest[m.b].x, S.rest[m.b].y + d.totalCg().y, S.rest[m.b].z + d.totalCg().z, (m.rest - m.rest0) * 1000.0f);
     return r;
 }
 
-static void testLaws() {
+static void testLaws(const char* only) {
     std::printf("[a lattice for every vehicle on a frame]\n");
     for (const VehicleDef& d : variations()) {
+        if (only && d.name != only) continue;
         const std::vector<std::string> bad = checkVehicleDef(d);
         for (const std::string& s : bad) std::printf("        %s\n", s.c_str());
         SoftBody b;
@@ -239,13 +255,14 @@ static void testLaws() {
         latticeMass(b, m, cg, I);
         const Vec3 T = vehicleInertia(d);
         Vec3 pc;
-        for (const PartDef& q : d.parts) pc += q.center * q.mass / d.mass;
-        for (int s = 0; s < d.wheelCount(); ++s) pc += d.wheelAt(s) * (d.axles[(size_t)s / 2].wheelMass / d.mass);
-        if (length(pc - d.cg) > 0.05f)
-            std::printf("        the def's own parts balance at y %.2f z %+.2f, the def says %.2f %+.2f\n", pc.y, pc.z, d.cg.y, d.cg.z);
+        for (const PartDef& q : d.parts) pc += q.center * q.mass / d.totalMass();
+        for (int s = 0; s < d.wheelCount(); ++s) pc += d.wheelAt(s) * (d.axles[(size_t)s / 2].wheelMass / d.totalMass());
+        if (d.cargo > 0.0f) pc += d.cargoCentre() * (d.cargo / d.totalMass());
+        if (length(pc - d.totalCg()) > 0.05f)
+            std::printf("        the def's own parts balance at y %.2f z %+.2f, the def says %.2f %+.2f\n", pc.y, pc.z, d.totalCg().y, d.totalCg().z);
         std::printf("        %d nodes %d beams %d folds %d tris, %d groups; %.0f kg, inertia %.0f %.0f %.0f (def %.0f %.0f %.0f)\n", b.nodeCount(), b.beamCount(),
                     (int)b.folds.size(), (int)b.tris.size(), (int)lat.groups.size(), m, I.x, I.y, I.z, T.x, T.y, T.z);
-        check(std::fabs(m / d.mass - 1.0f) < 0.01f, "mass against the def, share", m / d.mass - 1.0f);
+        check(std::fabs(m / d.totalMass() - 1.0f) < 0.01f, "mass against the def, share", m / d.totalMass() - 1.0f);
         check(length(cg) < 0.01f, "centre of mass off the def's, m", length(cg));
         const float eI = std::max(std::fabs(I.x / T.x - 1), std::max(std::fabs(I.y / T.y - 1), std::fabs(I.z / T.z - 1)));
         check(eI < 0.05f, "worst inertia against the def, share", eI);
@@ -288,6 +305,7 @@ static void testLaws() {
             want[(size_t)at] += d.parts[i].mass;
             for (int n = 0; n < b.nodeCount(); ++n) if (b.ngroup[(size_t)n] == lat.groupOfPart[i]) got[i] += b.nmass[(size_t)n];
         }
+        if (d.cargo > 0.0f) want[(size_t)d.cargoPart()] += d.cargo;
         for (size_t i = 0; i < d.parts.size(); ++i)
             if (want[i] > 0.0f && std::fabs(got[i] / want[i] - 1.0f) > worstPart) { worstPart = std::fabs(got[i] / want[i] - 1.0f); who = d.parts[i].name; }
         check(missing == 0, "parts that should have nodes and have none", missing);
@@ -308,7 +326,7 @@ static void testLaws() {
         float apart = 0.0f;
         for (size_t i = 0; i < f.at.size() && i < r.at.size(); ++i) apart = std::max(apart, length(f.at[i] - r.at[i]));
         check(f.ok && apart < 1.0e-3f, "1 km from the origin: worst node against at it, m", apart);
-        check(f.ke < 0.05f * d.mass / 1350.0f, "1 km from the origin: still moving, J", f.ke);
+        check(f.ke < 0.05f * d.totalMass() / 1350.0f, "1 km from the origin: still moving, J", f.ke);
     }
 }
 
@@ -350,9 +368,11 @@ static void testCrash() {
     check(fine < 0.05f, "energy unaccounted on fine steps, share of the start", fine);
 }
 
-int main() {
-    testLaws();
-    testCrash();
+// One vehicle by name, or "crash", while working on it.
+int main(int argc, char** argv) {
+    const std::string what = argc > 1 ? argv[1] : "";
+    if (what != "crash") testLaws(what.empty() ? nullptr : what.c_str());
+    if (what.empty() || what == "crash") testCrash();
     std::printf(g_fail ? "\nFAILED (%d failures)\n" : "\nall good (0 failures)\n", g_fail);
     return g_fail ? 1 : 0;
 }
