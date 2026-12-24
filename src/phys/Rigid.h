@@ -112,6 +112,7 @@ struct JointAxis {
     float friction = 0.0f;                  // dry: N or N m that has to be overcome to move at all
     float q = 0.0f;                         // where it is, kept by the solver
     float accLo = 0.0f, accHi = 0.0f, accSpring = 0.0f, accMotor = 0.0f, accFriction = 0.0f;
+    void idle() { accLo = accHi = accSpring = accMotor = accFriction = 0.0f; }     // all switched off
     bool any() const {
         return k > 0.0f || c > 0.0f || hertz > 0.0f || motorMax > 0.0f || friction > 0.0f || lo > -kFree || hi < kFree;
     }
@@ -271,6 +272,7 @@ public:
     // hit each other and sleep by themselves, as when a joint breaks.
     void removeJoint(int i);
     void wakeJoint(int i);                  // after changing a motor, a winch, a limit
+    float jointTravel(int i);               // a hinge's angle or a slider's travel, as its bodies stand now
     // Joints end to end in a row, each sharing a body with the next, solved as
     // one from here on (Rope.cpp).
     void chainJoints(const std::vector<int>& joints);
@@ -401,6 +403,7 @@ private:
     bool holds(int head) const;
     void solveWeld(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
     int  chainHead(int ji) const;
+    void poseJoint(int ji);
     bool tiedInto(int body, int ji) const;
     void unchain(int ji);
     void strain(int ji, float h);

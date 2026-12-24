@@ -61,7 +61,7 @@ void ropeCurve(const Vec3& a, const Vec3& b, float length_, int n, std::vector<V
     out.clear();
     const Vec3 d = b - a;
     const double D = std::sqrt((double)d.x * d.x + (double)d.z * d.z), V = d.y, L = length_;
-    if (L * L <= D * D + V * V) {
+    if (L * L <= (D * D + V * V) * (1.0 + 1.0e-6)) {     // in floats "just taut" is a hair more or less
         for (int i = 0; i <= n; ++i) out.push_back(a + d * ((float)i / (float)n));
         return;
     }
@@ -95,17 +95,28 @@ void ropeCurve(const Vec3& a, const Vec3& b, float length_, int n, std::vector<V
     }
 }
 
+// The rope's joint in its i-th place, or (`after`) the second one of a knot
+// there; -1 if it has gone. One goes with the crate it was tied to, and its
+// number may be somebody else's by now.
+static int linkAt(const RigidSet& rs, const Rope& rope, size_t i, bool after = false) {
+    const int ji = after ? rope.knot[i] : rope.joint[i];
+    if (ji < 0) return -1;
+    const bool before = !after && (i == rope.body.size() || rope.knot[i] >= 0);
+    const Joint& j = rs.joint(ji);
+    return j.used && j.a == rope.body[before ? i - 1 : i] ? ji : -1;
+}
 static bool whole(const RigidSet& rs, int ji) { return ji >= 0 && !rs.joint(ji).broken; }
 
 // Every run of whole links is solved as one.
 static void chain(RigidSet& rs, const Rope& rope) {
     std::vector<int> row;
     auto done = [&] { if (!row.empty()) rs.chainJoints(row); row.clear(); };
-    for (size_t i = 0; i < rope.joint.size(); ++i) {
-        if (whole(rs, rope.joint[i])) row.push_back(rope.joint[i]); else done();
-        if (rope.knot[i] < 0) continue;
-        if (whole(rs, rope.knot[i])) row.push_back(rope.knot[i]); else done();
-    }
+    for (size_t i = 0; i < rope.joint.size(); ++i)
+        for (bool after : { false, true }) {
+            if (after && rope.knot[i] < 0) continue;
+            const int ji = linkAt(rs, rope, i, after);
+            if (whole(rs, ji)) row.push_back(ji); else done();
+        }
     done();
 }
 
@@ -126,8 +137,10 @@ static void straighten(Joint& j, const RopeSpec& spec, float l) {
 // to is right there, and would push it off its own knot.
 static float clearOf(const RopeSpec& spec, float l) { return std::min(4.0f * spec.radius, 0.4f * l); }
 
-static Rope build(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& at, float length_, const RopeEnd& ea,
+static Rope build(RigidSet& rs, const RopeSpec& spec, std::vector<Vec3> at, float length_, const RopeEnd& ea,
                   const RopeEnd& eb) {
+    if (at.size() < 2) at.push_back(at.front());
+    length_ = std::max(length_, 0.01f);
     Rope rope;
     rope.spec = spec;
     rope.length = length_;
@@ -219,7 +232,7 @@ Rope makeRopeAlong(RigidSet& rs, const RopeSpec& spec, const std::vector<Vec3>& 
     // Every corner of the path is a joint: a piece laid across one would start
     // inside whatever the path goes around.
     float L = 0.0f;
-    std::vector<Vec3> at = { path.front() };
+    std::vector<Vec3> at = { path.empty() ? a.at : path.front() };
     for (size_t i = 1; i < path.size(); ++i) {
         const float l = length(path[i] - path[i - 1]);
         if (l < 1.0e-4f) continue;
@@ -248,7 +261,7 @@ static void drawBack(RigidSet& rs, const Rope& rope, size_t i, float side, float
 int tieRope(RigidSet& rs, Rope& rope, float at, int body) {
     int i = -1;
     for (int k = 1; k + 1 < (int)rope.joint.size(); ++k)
-        if (rope.knot[(size_t)k] < 0 && whole(rs, rope.joint[(size_t)k]) &&
+        if (rope.knot[(size_t)k] < 0 && whole(rs, linkAt(rs, rope, (size_t)k)) &&
             (i < 0 || std::fabs(rope.along[(size_t)k] - at) < std::fabs(rope.along[(size_t)i] - at))) i = k;
     if (i < 0) return -1;
     const size_t k = (size_t)i;
@@ -287,11 +300,12 @@ void untieRope(RigidSet& rs, Rope& rope, int knot) {
     const float l0 = rope.along[k] - rope.along[k - 1], l1 = rope.along[k + 1] - rope.along[k];
     drawBack(rs, rope, k - 1, 1.0f, -clearOf(rope.spec, l0));
     drawBack(rs, rope, k, -1.0f, -clearOf(rope.spec, l1));
-    Joint j = rs.joint(rope.knot[k]);
-    const Joint before = rs.joint(rope.joint[k]);
-    const bool held = whole(rs, rope.joint[k]) && whole(rs, rope.knot[k]);
-    rs.removeJoint(rope.joint[k]);
-    rs.removeJoint(rope.knot[k]);
+    const int jb = linkAt(rs, rope, k), ja = linkAt(rs, rope, k, true);
+    const bool held = whole(rs, jb) && whole(rs, ja);
+    Joint j = held ? rs.joint(ja) : Joint();
+    const Joint before = held ? rs.joint(jb) : Joint();
+    if (jb >= 0) rs.removeJoint(jb);
+    if (ja >= 0) rs.removeJoint(ja);
     rope.joint[k] = rope.knot[k] = -1;
     if (held) {
         j.b = before.a;
@@ -306,8 +320,8 @@ void untieRope(RigidSet& rs, Rope& rope, int knot) {
 }
 
 void removeRope(RigidSet& rs, Rope& rope) {
-    for (const std::vector<int>* all : { &rope.joint, &rope.knot })
-        for (int ji : *all)                             // the parted ones keep their slots until told
+    for (size_t i = 0; i < rope.joint.size(); ++i)      // the parted ones keep their slots until told
+        for (int ji : { linkAt(rs, rope, i), linkAt(rs, rope, i, true) })
             if (ji >= 0 && rs.joint(ji).broken) rs.removeJoint(ji);
     for (int b : rope.body) rs.removeBody(b);           // its joints go with it
     rope.body.clear();
@@ -318,18 +332,19 @@ void removeRope(RigidSet& rs, Rope& rope) {
 
 void cutRope(RigidSet& rs, Rope& rope, float at) {
     const int n = (int)rope.body.size();
-    if (n < 2) return;
-    int i = 1;
-    while (i + 1 < n && std::fabs(rope.along[(size_t)i + 1] - at) < std::fabs(rope.along[(size_t)i] - at)) ++i;
-    int& ji = rope.joint[(size_t)i];
+    if (n < 1) return;
+    int i = n > 1 ? 1 : 0;                              // one piece: off its nearer end
+    while (i + 1 < std::max(n, 2) && std::fabs(rope.along[(size_t)i + 1] - at) < std::fabs(rope.along[(size_t)i] - at)) ++i;
+    const int ji = linkAt(rs, rope, (size_t)i);
     if (ji >= 0) rs.removeJoint(ji);
-    ji = -1;
+    rope.joint[(size_t)i] = -1;
 }
 
 float ropeTension(const RigidSet& rs, const Rope& rope) {
     float t = 0.0f;
-    for (const std::vector<int>* all : { &rope.joint, &rope.knot })
-        for (int ji : *all) if (whole(rs, ji)) t = std::max(t, rs.joint(ji).lastForce);
+    for (size_t i = 0; i < rope.joint.size(); ++i)
+        for (int ji : { linkAt(rs, rope, i), linkAt(rs, rope, i, true) })
+            if (whole(rs, ji)) t = std::max(t, rs.joint(ji).lastForce);
     return t;
 }
 
@@ -337,7 +352,7 @@ void ropePoints(const RigidSet& rs, const Rope& rope, std::vector<Vec3>& points,
     points.clear();
     starts.clear();
     const size_t n = rope.body.size();
-    auto held = [&](size_t i) { return whole(rs, rope.joint[i]); };
+    auto held = [&](size_t i) { return whole(rs, linkAt(rs, rope, i)); };
     auto tied = [&](size_t i) { return rope.knot[i] >= 0; };
     // A piece's own end: past its cap at a loose end or a break.
     auto endOf = [&](size_t i, float side) {
@@ -345,7 +360,7 @@ void ropePoints(const RigidSet& rs, const Rope& rope, std::vector<Vec3>& points,
         return b.toWorld(Vec3(0.0f, side * std::max(b.half.y + b.radius, 0.0f), 0.0f));
     };
     for (size_t i = 0; i < n; ++i) {
-        const int from = i == 0 || !tied(i) ? rope.joint[i] : rope.knot[i];
+        const int from = linkAt(rs, rope, i, tied(i));
         if (i == 0 || !held(i) || !whole(rs, from)) {
             starts.push_back((int)points.size());
             points.push_back((i == 0 || tied(i)) && whole(rs, from) ? jointAnchorA(rs, from) : endOf(i, -1.0f));

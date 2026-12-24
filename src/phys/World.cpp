@@ -179,7 +179,7 @@ void PhysWorld::buildIslands() {
         }
     }
 
-    // Groups tied by a rope, a spring or a gear can hit each other, so they
+    // Groups tied by a rope or a spring can hit each other, so they
     // stay two, but they are solved together.
     auto unitOf = [&](int g) {
         return (int)(std::lower_bound(m_units.begin() + (int)m_soft.size(), m_units.end(), g,

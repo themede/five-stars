@@ -97,7 +97,7 @@ void RigidSet::prepareAxis(int ji) {
             j.axis.q += j.ratio * from((b->x - j.gb) + jp.rb, ub);
             ub = ub * j.ratio;
             addSide(p, j.b, ub, cross(jp.rb, ub));
-        }
+        } else j.axis.q += j.ratio * length(j.pb - j.gb);
         break;
     }
     case JointKind::Gear: {
@@ -130,7 +130,7 @@ void RigidSet::prepareAxis(int ji) {
     } else if (j.kind < JointKind::Distance && jp.kOk) {
         // A door turns about its pin, not about its middle.
         Vec3 u = cross(p.ir[0], jp.ra);
-        if (b) u += cross(-p.ir[1], jp.rb) * -1.0f;
+        if (b) u -= cross(p.ir[1], jp.rb);
         p.invE -= dot(u, Vec3(dot(jp.k0, u), dot(jp.k1, u), dot(jp.k2, u)));
         p.invE = std::max(p.invE, 0.01f * p.invM);
     }
@@ -217,7 +217,7 @@ void RigidSet::solveAxis(int ji, float h, bool useBias, bool first) {
             float now = x.accSpring - (h * k * (x.q - x.rest) + g * rate() + x.accSpring) / (1.0f + g * p.invM);
             if (x.pullOnly) now = x.q > x.rest ? std::min(now, 0.0f) : 0.0f;
             to(x.accSpring, clampf(now, -x.springMax * h, x.springMax * h));
-        }
+        } else if (useBias) to(x.accSpring, 0.0f);          // switched off
         float hi = x.hi;
         if (x.motorMax > 0.0f && winds(j)) {
             // The drum. `hi` is the rope that is out; it follows the load in,
@@ -232,12 +232,10 @@ void RigidSet::solveAxis(int ji, float h, bool useBias, bool first) {
             hi = x.hi + std::max(speed, 0.0f) * h;
         } else if (x.motorMax > 0.0f) {
             to(x.accMotor, clampf(x.accMotor - m * (rate() - x.speed), -x.motorMax * h, x.motorMax * h));
-        } else if (x.accMotor != 0.0f) {
-            x.accMotor = 0.0f;
-        }
+        } else to(x.accMotor, 0.0f);
         if (x.friction > 0.0f)
             to(x.accFriction, clampf(x.accFriction - m * rate(), -x.friction * h, x.friction * h));
-        else x.accFriction = 0.0f;
+        else to(x.accFriction, 0.0f);
 
         // Limits. Short of one, it may be reached this sub step and no more;
         // past it, or held between two that are equal, the drift spring.
@@ -326,8 +324,8 @@ void RigidSet::solveWeld(Joint& j, const JointPose& p, RigidBody& a, RigidBody* 
     const Vec3 s0(S[0][0], S[0][1], S[0][2]), s1(S[1][0], S[1][1], S[1][2]), s2(S[2][0], S[2][1], S[2][2]);
     const Vec3 c0 = cross(s1, s2), c1 = cross(s2, s0), c2 = cross(s0, s1);
     const float det = dot(s0, c0);
-    if (det <= 0.0f) return;
-    const Vec3 L = Vec3(dot(c0, u), dot(c1, u), dot(c2, u)) * (-1.0f / det);
+    // Neither side can turn: the point alone.
+    const Vec3 L = det > 0.0f ? Vec3(dot(c0, u), dot(c1, u), dot(c2, u)) * (-1.0f / det) : Vec3();
     const Vec3 v2 = vr + B[0] * L.x + B[1] * L.y + B[2] * L.z;
     Vec3 dL = L * ms - j.accLock * is;
     Vec3 dP = Vec3(dot(p.k0, v2), dot(p.k1, v2), dot(p.k2, v2)) * -ms - j.accP * is;
@@ -368,8 +366,10 @@ bool RigidSet::jointsBusy(int g) const {
             const RigidBody& o = m_bodies[(size_t)p.body[i]];
             v += dot(p.l[i], o.v) + dot(p.r[i], o.w);
         }
+        // A weak motor on something heavy is slow to start. One that cannot
+        // move it at all is not busy.
+        if (x.motorMax > 0.0f && v * x.speed > 0.0f && std::fabs(v) > std::min(1.0e-3f, 0.2f * std::fabs(x.speed))) return true;
         v = std::fabs(v);
-        if (x.motorMax > 0.0f && v > 0.2f * std::fabs(x.speed) && x.speed != 0.0f) return true;
         if (winds(j) && x.speed < 0.0f && x.q < x.hi - 1.0e-3f && x.hi > x.lo) return true;   // taking up slack
         if ((x.k > 0.0f || x.hertz > 0.0f) && v > 1.0e-3f && std::fabs(x.q - x.rest) > 2.0e-3f &&
             !(x.pullOnly && x.q < x.rest)) return true;
@@ -583,14 +583,25 @@ void RigidSet::steadyChain(int head, float h) {
     }
     // What hangs on it, it brakes where it bends, at the knots: a moment of
     // friction times pull times its radius. A lamp stops in a minute for it,
-    // a ton on a crane does not.
+    // a ton on a crane does not. That is against what it hangs from, which
+    // may itself be on its way somewhere.
+    int tail = head;
+    while (m_joints[(size_t)tail].next >= 0) tail = m_joints[(size_t)tail].next;
     for (int ji = head; ji >= 0; ji = m_joints[(size_t)ji].next) {
         const Joint& j = m_joints[(size_t)ji];
         if (!j.apart || j.b < 0) continue;
+        const int from = ji != head && m_joints[(size_t)head].apart ? head : tail;
+        const int o = m_joints[(size_t)from].b;
+        if (from == ji || !m_joints[(size_t)from].apart || o == j.b) continue;
         RigidBody& b = m_bodies[(size_t)j.b];
         const RigidBody& p = m_bodies[(size_t)j.a];
-        const float v = length(b.v), off = p.friction * p.radius * length(j.accP) * b.invMass / std::max(L, 0.25f);
-        if (v > 0.0f) b.v = b.v * std::max(1.0f - off / v, 0.0f);
+        const Vec3 v = b.v - (o >= 0 ? m_bodies[(size_t)o].v : Vec3());
+        const float speed = length(v), both = b.invMass + (o >= 0 ? m_bodies[(size_t)o].invMass : 0.0f);
+        if (speed > 0.0f && both > 0.0f) {
+            const Vec3 off = v * (std::min(p.friction * p.radius * length(j.accP) / std::max(L, 0.25f), speed / both) / speed);
+            b.v -= off * b.invMass;
+            if (o >= 0) m_bodies[(size_t)o].v += off * m_bodies[(size_t)o].invMass;
+        }
         settle(b);
     }
     // Its last centimetre would still take it minutes. Once nothing on the
@@ -669,7 +680,10 @@ void RigidSet::layChains(const int* groups, int n, float h, std::vector<RigidCon
                 g.pinched = g.clamped = false;
                 any = true;
             }
-    if (!any) return;
+    if (!any) {
+        if (!m_grips.empty()) for (RigidContact& c : contacts) c.held = false;      // a rope parted
+        return;
+    }
     // Deeper than that counts as no more: held there, not pushed out for it.
     auto stay = [&](RigidContact& c, float deep) {
         const Vec3 in = c.n * std::min(gapOf(m_bodies, c) + deep, 0.0f);
@@ -1181,6 +1195,7 @@ void RigidSet::splitAt(int a, int b) {
         if (side[(size_t)b]) return;
     }
     const int ng = newGroup();
+    m_groupGave[(size_t)ng] = m_groupGave[(size_t)g];                   // a break not told of yet
     auto move = [&](std::vector<int>& from, std::vector<int>& to, auto mine) {
         size_t keep = 0;
         for (int i : from) { if (mine(i)) to.push_back(i); else from[keep++] = i; }
@@ -1244,11 +1259,10 @@ void RigidSet::bodyGone(int body) {
     for (int ji : m_ties)
         if ((m_joints[(size_t)ji].a == body || m_joints[(size_t)ji].b == body) &&
             std::find(mine.begin(), mine.end(), ji) == mine.end()) mine.push_back(ji);
+    for (int ji : mine) { wakeJoint(ji); dropJoint(ji); }     // all of them, before anything is split
     int first = -1;
     for (int ji : mine) {
         const Joint& j = m_joints[(size_t)ji];
-        wakeJoint(ji);
-        dropJoint(ji);
         if (!j.apart) {
             const int other = j.a == body ? j.b : j.a;
             if (first < 0) first = other;
@@ -1259,6 +1273,11 @@ void RigidSet::bodyGone(int body) {
     }
     const int g = m_bodies[(size_t)body].group;
     if (m_groupBodies[(size_t)g].empty() && m_groupJoints[(size_t)g].empty()) m_freeGroups.push_back(g);
+}
+
+float RigidSet::jointTravel(int ji) {
+    poseJoint(ji);
+    return m_joints[(size_t)ji].axis.q = followed(m_joints[(size_t)ji], m_jpose[(size_t)ji]);
 }
 
 bool RigidSet::tie(int k, int& ga, int& gb) const {
@@ -1315,8 +1334,8 @@ int jointHinge(RigidSet& rs, int a, int b, const Vec3& at, const Vec3& axis, flo
 
 int jointSlider(RigidSet& rs, int a, int b, const Vec3& at, const Vec3& axis, float lo, float hi) {
     Joint j = blank(rs, a, b, JointKind::Slider, at, at, axis);
-    j.axis.lo = lo;
-    j.axis.hi = hi;
+    j.axis.lo = std::min(lo, hi);
+    j.axis.hi = std::max(lo, hi);
     return rs.addJoint(j);
 }
 
@@ -1368,7 +1387,7 @@ int jointPulley(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, cons
 int jointWinch(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, float maxForce, float minLength) {
     Joint j = line(rs, a, b, pa, pb);
     j.axis.hi = j.axis.q;
-    j.axis.lo = minLength;
+    j.axis.lo = std::min(minLength, j.axis.q);
     j.axis.motorMax = maxForce;
     return rs.addJoint(j);
 }
@@ -1381,7 +1400,7 @@ int jointGear(RigidSet& rs, int ja, int jb, float ratio, float backlash) {
     j.ja = ja;
     j.jb = jb;
     j.ratio = ratio;
-    const float q = rs.joint(ja).axis.q + ratio * rs.joint(jb).axis.q;
+    const float q = rs.jointTravel(ja) + ratio * rs.jointTravel(jb);
     j.axis.q = q;
     j.axis.lo = q - backlash;
     j.axis.hi = q + backlash;

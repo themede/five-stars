@@ -145,7 +145,7 @@ void RigidSet::clear() {
 }
 
 int RigidSet::newGroup() {
-    if (!m_freeGroups.empty()) {                    // one that lost its last body (bodyGone)
+    if (!m_freeGroups.empty()) {                    // one that lost its last body, or joined another
         const int g = m_freeGroups.back();
         m_freeGroups.pop_back();
         m_groupCand[(size_t)g].clear();
@@ -226,6 +226,8 @@ int RigidSet::addJoint(const Joint& j) {
             for (int ji : m_groupJoints[(size_t)gb]) m_groupJoints[(size_t)ga].push_back(ji);
             m_groupBodies[(size_t)gb].clear();
             m_groupJoints[(size_t)gb].clear();
+            m_groupGave[(size_t)ga] |= m_groupGave[(size_t)gb];
+            m_freeGroups.push_back(gb);
         }
     }
     m_groupJoints[(size_t)ga].push_back(idx);
@@ -479,20 +481,24 @@ static JointPose jointPose(const Joint& j, const RigidBody& a, const RigidBody* 
     return p;
 }
 
+void RigidSet::poseJoint(int ji) {
+    const Joint& j = m_joints[(size_t)ji];
+    m_jpose[(size_t)ji] = jointPose(j, m_bodies[(size_t)j.a], j.b >= 0 ? &m_bodies[(size_t)j.b] : nullptr);
+}
+
 void RigidSet::prepareJoints(const int* groups, int n) {
     bool gears = false;
     for (int k = 0; k < n; ++k) {
         for (int ji : m_groupJoints[(size_t)groups[k]]) {
             const Joint& j = m_joints[(size_t)ji];
             if (j.broken) continue;
-            const RigidBody& a = m_bodies[(size_t)j.a];
-            const RigidBody* b = j.b >= 0 ? &m_bodies[(size_t)j.b] : nullptr;
-            if (!a.awake && (!b || !b->awake)) continue;
+            if (!m_bodies[(size_t)j.a].awake && (j.b < 0 || !m_bodies[(size_t)j.b].awake)) continue;
             if (j.chain) { poseLink(ji); continue; }
-            m_jpose[(size_t)ji] = jointPose(j, a, b);
+            poseJoint(ji);
             // Last, a gear reads the poses of the joints it meshes.
             if (j.kind == JointKind::Gear) gears = true;
             else if (j.axis.any() || j.kind >= JointKind::Distance) prepareAxis(ji);
+            else m_joints[(size_t)ji].axis.idle();
         }
     }
     for (int k = 0; gears && k < n; ++k)
@@ -684,6 +690,10 @@ void RigidSet::solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody*
     }
     if (!useBias) {
         j.lastForce = length(j.accP) * invH;
+        if (j.kind == JointKind::Slider) {              // across the rail, and along it
+            const JointAxis& x = j.axis;
+            j.lastForce = std::sqrt(j.lastForce * j.lastForce + sq((x.accLo + x.accHi + x.accSpring + x.accMotor + x.accFriction) * invH));
+        }
         j.lastTorque = length(j.accLock) * invH;
     }
 }

@@ -12,6 +12,8 @@
 //      edge and sleeps; round a bar it holds and slides by Euler's e^(mu a);
 //    * it parts at its strength, can be cut, and says where its pieces are;
 //    * between two moving bodies it passes momentum on and makes none;
+//    * a weight tied into its middle pulls it as W / 2 sin does, a bridge of
+//      planks bears a man, a hand can take hold of it and let go;
 //    * the same a kilometre out, at 30, 60 and 144 frames a second, and to the
 //      last bit on one thread or eight;
 //    * a warmed-up step allocates nothing, and what it costs.
@@ -458,6 +460,100 @@ static std::vector<Rope> rig(Lab& lab, int n) {
     return out;
 }
 
+static float quickest(const RigidSet& rs) {
+    float v = 0.0f;
+    for (int i = 0; i < rs.bodyCount(); ++i) if (rs.body(i).alive) v = std::max(v, length(rs.body(i).v));
+    return v;
+}
+static bool asleep(const RigidSet& rs) {
+    for (int i = 0; i < rs.bodyCount(); ++i) if (rs.body(i).alive && rs.body(i).awake) return false;
+    return true;
+}
+
+// Things tied into the middle of a rope, and ropes nobody should make.
+static void testKnots(const Vec3& o) {
+    const RopeSpec s = ropeSpec(RopeKind::Rope, 0.024f);
+    {
+        Lab lab(false);
+        Rope r = makeRope(lab.rs, s, { o + Vec3(-3, 2, 0) }, { o + Vec3(3, 2, 0) }, 6.3f);
+        std::vector<Vec3> p;
+        std::vector<int> st;
+        ropePoints(lab.rs, r, p, st);
+        const size_t mid = p.size() / 2;
+        const int k = lab.rs.addBody(boxBody(p[mid] - Vec3(0, 0.1f, 0), Vec3(0.1f), 100.0f));
+        const int knot = tieRope(lab.rs, r, r.along[mid], k);
+        const double e0 = lab.energy();
+        double top = e0;
+        lab.run(30.0f, [&](float) { top = std::max(top, lab.energy()); });
+        // Two straight halves, longer by what the pull stretches them.
+        const double W = (100.0 + 0.5 * s.mass * 6.3) * G;
+        double T = 1000.0;
+        for (int i = 0; i < 50; ++i) { const double c = 6.0 / (6.3 * (1.0 + T / s.stretch)); T = W / (2.0 * std::sqrt(1.0 - c * c)); }
+        near_(ropeTension(lab.rs, r), T, 0.01, "100 kg tied into the middle of 6.3 m across 6 m: pull, N");
+        check(top - e0 < 1.0, "  energy gained as it dropped, J", top - e0);
+        untieRope(lab.rs, r, knot);
+        lab.run(3.0f);
+        ropePoints(lab.rs, r, p, st);
+        check(st.size() == 1 && lab.rs.body(k).x.y < o.y - 30.0f, "  let go, it falls and the rope is whole: parts", (double)st.size());
+        check(ropeTension(lab.rs, r) < 40.0f, "  and slack again, N", ropeTension(lab.rs, r));
+    }
+    {
+        Lab lab(false);
+        Rope r[2];
+        std::vector<Vec3> p;
+        std::vector<int> st;
+        for (int i = 0; i < 2; ++i) r[i] = makeRope(lab.rs, s, { o + Vec3(-3, 2, i ? 0.4f : -0.4f) }, { o + Vec3(3, 2, i ? 0.4f : -0.4f) }, 6.3f);
+        ropePoints(lab.rs, r[0], p, st);
+        for (size_t i = 3; i + 3 < p.size(); i += 3) {
+            const int k = lab.rs.addBody(boxBody(p[i] + Vec3(0, 0.0f, 0.4f), Vec3(0.15f, 0.02f, 0.5f), 4.0f));
+            for (Rope& x : r) tieRope(lab.rs, x, x.along[i], k);
+        }
+        const int man = lab.rs.addBody(boxBody(o + Vec3(0, 1.8f, 0), Vec3(0.25f, 0.5f, 0.25f), 80.0f));
+        float quick = 0.0f, when = -1.0f;
+        lab.run(40.0f, [&](float t) { quick = std::max(quick, quickest(lab.rs)); if (when < 0.0f && asleep(lab.rs)) when = t; });
+        check(quick < 15.0f, "80 kg dropped on a bridge of planks: quickest anything goes, m/s", quick);
+        check(lab.rs.body(man).x.y > o.y + 0.8f, "  he stands on it, m", lab.rs.body(man).x.y - o.y);
+        check(ropeTension(lab.rs, r[0]) < 2000.0f, "  a rope pulls, N", ropeTension(lab.rs, r[0]));
+        check(when > 0.0f, "  all asleep after s", when);
+    }
+    {
+        Lab lab(true);
+        const int c = lab.rs.addBody(boxBody(Vec3(0, 0.35f, 0), Vec3(0.3f), 100.0f));
+        makeRopeAlong(lab.rs, ropeSpec(RopeKind::Rope, 0.02f), { Vec3(-1, 0.012f, 0), Vec3(1, 0.012f, 0.1f) }, { Vec3(), -1, false }, { Vec3(), -1, false });
+        float when = -1.0f;
+        lab.run(8.0f, [&](float t) { if (when < 0.0f && asleep(lab.rs)) when = t; });
+        check(when > 0.0f && lab.rs.body(c).x.y < 0.33f, "a crate stood on a rope: asleep after s", when);
+    }
+    {
+        Lab lab(true);
+        const int c = lab.rs.addBody(boxBody(Vec3(0, 1.0f, 0), Vec3(0.1f), 5.0f));
+        makeRope(lab.rs, s, { Vec3(0, 1.1f, 0) }, { Vec3(0, 1.1f, 0), c });
+        makeRopeAlong(lab.rs, s, { Vec3(3, 1, 0), Vec3(3, 1, 0) }, { Vec3(3, 1, 0) }, { Vec3(3, 1, 0), -1, false });
+        lab.run(1.0f);
+        check(quickest(lab.rs) < 1.0f, "ropes of no length do no harm: m/s", quickest(lab.rs));
+        std::vector<Vec3> p;
+        ropeCurve(Vec3(), Vec3(0.25f, -1.0f, 2.0f), length(Vec3(0.25f, -1.0f, 2.0f)), 2, p);
+        check(length(p[1] - Vec3(0.125f, -0.5f, 1.0f)) < 1.0e-3f, "a rope just taut is a straight line, off by m", length(p[1] - Vec3(0.125f, -0.5f, 1.0f)));
+    }
+    {
+        // The crate it is tied to goes, and something else gets the number.
+        Lab lab(false);
+        const int c = lab.rs.addBody(boxBody(Vec3(0, 2, 0), Vec3(0.2f), 20.0f));
+        Rope r = makeRope(lab.rs, s, { Vec3(0, 5, 0) }, { Vec3(0, 2.2f, 0), c });
+        lab.run(0.1f);
+        lab.rs.removeBody(c);
+        const int far_ = lab.rs.addBody(boxBody(Vec3(50, 5, 0), Vec3(0.2f), 1000.0f));
+        const int w = jointWeld(lab.rs, far_, -1, Vec3(50, 5, 0));
+        lab.run(0.5f);
+        std::vector<Vec3> p;
+        std::vector<int> st;
+        ropePoints(lab.rs, r, p, st);
+        check(p.back().x < 1.0f && ropeTension(lab.rs, r) < 200.0f, "its crate taken away, a rope ends where it ends, m", p.back().x);
+        removeRope(lab.rs, r);
+        check(lab.rs.joint(w).used, "  and is removed without taking a stranger's joint", 0.0);
+    }
+}
+
 static void testAgain() {
     const StaticShape beam = slab(Vec3(0, 1, 10), Vec3(0.5f, 1, 12));
     uint64_t h[3];
@@ -557,6 +653,7 @@ int main(int argc, char** argv) {
     run("lying on things", [] { testLies(kNear); testEdge(kNear, 40.0f); testEdge(kNear, 60.0f); testBar(kNear); });
     run("parting", [] { testParts(kNear); });
     run("between moving things", [] { testTow(kNear); testCaught(); testCrates(); });
+    run("tied into the middle", [] { testKnots(kNear); });
     run("the same again", [] { testAgain(); });
     run("a kilometre out: hanging, loaded, swinging", [] { testHang(kFar); testLoads(kFar); testSwing(kFar, 0.01); });
     run("a kilometre out: lying on things", [] { testLies(kFar); testEdge(kFar, 60.0f); testBar(kFar); });

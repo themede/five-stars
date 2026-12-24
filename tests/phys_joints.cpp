@@ -575,6 +575,71 @@ static void testTied() {
 }
 
 // ----------------------------------------------------------------------------
+// What a fresh pair of eyes found wrong.
+static void testOdds() {
+    {
+        Lab lab(false);
+        lab.awake();
+        lab.pw.gravity = Vec3();
+        const int a = lab.rs.addBody(boxBody(Vec3(0.5f, 5, 0), Vec3(0.5f, 0.02f, 0.02f), 5.0f)), b = lab.rs.addBody(boxBody(Vec3(-0.5f, 5, 0), Vec3(0.5f, 0.02f, 0.02f), 5.0f));
+        const int j = jointHinge(lab.rs, a, b, Vec3(0, 5, 0), Vec3(0, 0, 1));
+        jointServo(lab.rs, j, 0.1f, 2.0f, 0.0f);
+        Period p(0.1f);
+        lab.run(4.0f, [&](float t) { p.add(t, lab.dt, lab.rs.joint(j).axis.q); });
+        near_(1.0 / p.period(), 2.0, 0.01, "two loose bars hinged end to end, a 2 Hz servo: Hz");
+    }
+    {
+        Lab lab(false);
+        lab.awake();
+        const int a = lab.rs.addBody(boxBody(Vec3(0, 5, 0), Vec3(0.1f), 5.0f));
+        const int j = jointSlider(lab.rs, a, -1, Vec3(0, 5, 0), Vec3(0, 1, 0));
+        jointServo(lab.rs, j, 0.0f, 5.0f, 1.0f);
+        lab.run(1.0f);
+        jointServo(lab.rs, j, 0.0f, 0.0f, 0.0f);
+        lab.run(1.0f);
+        near_(lab.rs.body(a).v.y, -9.81, 0.01, "a servo switched off lets go: after 1 s, m/s");
+    }
+    {
+        Lab lab(false);
+        const int a = lab.rs.addBody(boxBody(Vec3(0, 5, 0), Vec3(0.1f), 5.0f));
+        lab.rs.body(a).invI = Vec3();
+        jointWeld(lab.rs, a, -1, Vec3(0, 5, 0));
+        const int c = lab.rs.addBody(boxBody(Vec3(3, 2, 0), Vec3(0.1f), 5.0f));
+        jointPulley(lab.rs, c, -1, Vec3(3, 2, 0), Vec3(4, 2, 0), Vec3(3, 5, 0), Vec3(4, 5, 0));
+        lab.run(2.0f);
+        check(lab.rs.body(a).x.y > 4.99f, "welded, a thing that can not turn stays, m", lab.rs.body(a).x.y);
+        check(lab.rs.body(c).x.y > 1.99f, "over a pulley to a rope tied off, m", lab.rs.body(c).x.y);
+    }
+    {
+        Lab lab(false);
+        const int a = lab.rs.addBody(boxBody(Vec3(0, 5, 0), Vec3(2, 2, 0.2f), 1000.0f));
+        jointMotor(lab.rs, jointHinge(lab.rs, a, -1, Vec3(0, 5, 0), Vec3(0, 0, 1)), 1.0f, 200.0f);
+        lab.run(20.0f);
+        near_(lab.rs.body(a).w.z, 1.0, 0.01, "a weak motor gets a heavy wheel going, rad/s");
+    }
+    {
+        // A hub with four things on it, two of them joined to each other.
+        Lab lab(false);
+        lab.pw.gravity = Vec3();
+        RigidSet& rs = lab.rs;
+        int b[5];
+        const Vec3 at[5] = { Vec3(0, 5, 0), Vec3(-1, 5, 0), Vec3(1, 5, 0), Vec3(1, 6, 0), Vec3(0, 7, 0) };
+        for (int i = 0; i < 5; ++i) b[i] = rs.addBody(boxBody(at[i], Vec3(0.1f), 5.0f));
+        for (int i = 1; i < 5; ++i) jointBall(rs, b[0], b[i], at[i]);
+        jointBall(rs, b[2], b[3], at[3]);
+        lab.run(0.05f);
+        rs.removeBody(b[0]);
+        int wrong = 0;
+        for (int g = 0; g < rs.groupCount(); ++g)
+            for (int j : rs.groupJoints(g)) wrong += !rs.joint(j).used || rs.body(rs.joint(j).a).group != g;
+        check(wrong == 0 && rs.body(b[2]).group == rs.body(b[3]).group && rs.body(b[4]).group != rs.body(b[2]).group &&
+                  rs.body(b[1]).group != rs.body(b[2]).group, "a hub taken out leaves its things apart, wrong lists", wrong);
+        const int was = rs.groupCount();
+        for (int i = 0; i < 100; ++i) rs.removeJoint(jointWeld(rs, b[1], b[4], Vec3(-0.5f, 6, 0)));
+        check(rs.groupCount() <= was + 1, "a hundred welds made and undone: groups more", rs.groupCount() - was);
+    }
+}
+
 int main() {
     std::printf("[a pendulum]\n");                       testPendulum(kNear, 0.002f);
     testSlack();
@@ -585,6 +650,7 @@ int main() {
     std::printf("[winches]\n");                          testWinch(kNear, 0.005f); testWinchSlack();
     std::printf("[gears]\n");                            testGear(kNear, 0.005f);
     std::printf("[welds that give]\n");                  testBreak(kNear); testBreakBlow(); testPieces(); testTied();
+    std::printf("[odds and ends]\n");                  testOdds();
     std::printf("\n[the same a kilometre out: a float is good to 0.06 mm there]\n");
     testPendulum(kFar, 0.01f);
     testSpring(kFar, 0.01f);

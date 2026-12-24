@@ -40,6 +40,7 @@ int jointSpringK(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, flo
 
 // One rope from a, up over the fixed point ga, across to gb and down to b.
 // With ratio 2, b hangs in the bight: it moves half as far with twice the pull.
+// b = -1: tied off at pb, and a is held by a rope that does not move.
 int jointPulley(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, const Vec3& ga, const Vec3& gb,
                 float ratio = 1.0f);
 // A rope from a wound on a drum at pb; it stops with minLength still out. Set
@@ -52,7 +53,8 @@ int jointWinch(RigidSet& rs, int a, int b, const Vec3& pa, const Vec3& pb, float
 int jointGear(RigidSet& rs, int ja, int jb, float ratio, float backlash = 0.0f);
 
 // A motor on a hinge, slider, winch or pulley: at `speed` (rad/s, m/s), with
-// `strength` at most (N m, N). Strength 0 lets go.
+// `strength` at most (N m, N). Strength 0 switches it off; a winch then keeps
+// the rope it has out.
 void jointMotor(RigidSet& rs, int j, float speed, float strength);
 // A spring to one place on a hinge or slider: a door that closes itself, a
 // servo. `strength` is the most it pushes with.
