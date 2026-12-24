@@ -425,6 +425,13 @@ void  tidy(Vec3& v) { v = Vec3(tidy(v.x), tidy(v.y), tidy(v.z)); }
 
 struct Maker {
     VehicleDef d;
+    // A heavy vehicle has on each axle the brakes that stop what the axle is
+    // plated for.
+    void brakesByPlate() {
+        float all = 0.0f;
+        for (const AxleDef& a : d.axles) all += a.ratedLoad;
+        for (AxleDef& a : d.axles) a.brakeShare = a.ratedLoad / all;
+    }
     int add(const char* name, PartKind k, const char* parent, const Vec3& c, const Vec3& half, float kg,
             PartMaterial m = PartMaterial::Steel, int side = 0) {
         PartDef p;
@@ -951,16 +958,17 @@ static VehicleDef tipper() {
     d.brakeDelay = 0.30f;
     AxleDef f;
     f.z = 2.50f; f.track = 2.05f; f.tyreRadius = 0.52f; f.tyreWidth = 0.315f; f.steered = true;
-    f.brakeShare = 0.36f; f.suspension = SuspensionKind::SolidLeaf; f.wheelMass = 180.0f; f.ratedLoad = 8000.0f;
+    f.suspension = SuspensionKind::SolidLeaf; f.wheelMass = 180.0f; f.ratedLoad = 8000.0f;
     AxleDef r = f;
-    r.z = -1.10f; r.track = 1.83f; r.dual = true; r.steered = false; r.driven = true; r.handbrake = true; r.brakeShare = 0.32f;
+    r.z = -1.10f; r.track = 1.83f; r.dual = true; r.steered = false; r.driven = true; r.handbrake = true;
     r.wheelMass = 285.0f; r.ratedLoad = 9500.0f; r.suspension = SuspensionKind::Bogie;
     AxleDef r2 = r;
     r2.z = -2.50f;
     d.axles = { f, r, r2 };
+    B.brakesByPlate();
     d.zFront = f.z + 1.475f;
     d.cg = Vec3(0.0f, 1.20f, (5500.0f * f.z + 6600.0f * 0.5f * (r.z + r2.z)) / d.mass);   // 5.5 t on the front axle
-    const float zF = d.zFront, zR = zF - d.length, zCab = zF - 1.95f;
+    const float zF = d.zFront, zR = zF - d.length;
     char nm[32];
 
     B.span("rails", PartKind::Frame, nullptr, -0.43f, 0.43f, 0.79f, 1.07f, zR + 0.05f, zF - 0.25f, 2100.0f, PartMaterial::HighSteel);
@@ -983,12 +991,13 @@ static VehicleDef tipper() {
     B.axleBeam(0, "rails", 330.0f, 0.43f, 220000.0f);
     B.axleBeam(1, "rails", 720.0f, 0.43f, 300000.0f);        // its share of the bogie's springs and rods too
     B.axleBeam(2, "rails", 690.0f, 0.43f, 300000.0f);
-    // The tub: its headboard stands as high as the box, its sides as high as
+    // The tub, 4.85 m: its load has to sit well back, or 26 t are more than the
+    // front axle bears. Its headboard stands as high as the box, its sides as high as
     // the tailgate. It turns on two pivots behind the bogie; the ram and the
     // hold-downs at its front are its latch.
-    B.span("bed", PartKind::FlatBed, "rails", -1.25f, 1.25f, 1.10f, 2.90f, zR + 0.09f, zCab - 0.13f, 2700.0f);
+    B.span("bed", PartKind::FlatBed, "rails", -1.25f, 1.25f, 1.10f, 2.90f, zR + 0.09f, zR + 4.94f, 2700.0f);
     B.hinge(Vec3(-0.43f, 1.12f, zR + 0.25f), Vec3(0.43f, 1.12f, zR + 0.25f), Vec3(-1, 0, 0), 0.87f,
-            { Vec3(-0.43f, 1.12f, zCab - 0.40f), Vec3(0.43f, 1.12f, zCab - 0.40f) }, 400000.0f, 150000.0f);
+            { Vec3(-0.43f, 1.12f, zR + 4.67f), Vec3(0.43f, 1.12f, zR + 4.67f) }, 400000.0f, 150000.0f);
     B.span("tailgate", PartKind::Tailgate, "bed", -1.18f, 1.18f, 1.28f, 2.38f, zR + 0.01f, zR + 0.09f, 190.0f);
     B.hinge(Vec3(-1.15f, 2.36f, zR + 0.05f), Vec3(1.15f, 2.36f, zR + 0.05f), Vec3(1, 0, 0), 1.2f, { Vec3(-0.95f, 1.30f, zR + 0.05f), Vec3(0.95f, 1.30f, zR + 0.05f) }, 40000.0f, 35000.0f);
     B.span("underrun", PartKind::UnderrunBar, "rails", -1.15f, 1.15f, 0.48f, 0.78f, zR + 0.06f, zR + 0.18f, 85.0f);
@@ -1017,13 +1026,14 @@ static VehicleDef tractor() {
     d.brakeDelay = 0.30f;
     AxleDef f;
     f.z = 2.63f; f.track = 2.06f; f.tyreRadius = 0.51f; f.tyreWidth = 0.295f; f.steered = true;
-    f.brakeShare = 0.32f; f.suspension = SuspensionKind::SolidLeaf; f.wheelMass = 155.0f; f.ratedLoad = 5450.0f;
+    f.suspension = SuspensionKind::SolidLeaf; f.wheelMass = 155.0f; f.ratedLoad = 5450.0f;
     AxleDef r = f;
-    r.z = -1.31f; r.track = 1.83f; r.dual = true; r.steered = false; r.driven = true; r.handbrake = true; r.brakeShare = 0.34f;
+    r.z = -1.31f; r.track = 1.83f; r.dual = true; r.steered = false; r.driven = true; r.handbrake = true;
     r.wheelMass = 250.0f; r.ratedLoad = 7700.0f; r.suspension = SuspensionKind::SolidAir;
     AxleDef r2 = r;
     r2.z = -2.63f;
     d.axles = { f, r, r2 };
+    B.brakesByPlate();
     d.zFront = f.z + 1.25f;
     d.cg = Vec3(0.0f, 0.93f, (4350.0f * f.z + 3350.0f * 0.5f * (r.z + r2.z)) / d.mass);   // 4.35 t on the steer axle
     const float zF = d.zFront, zR = zF - d.length, zC1 = zF - 1.62f, zC0 = zF - 2.95f;
@@ -1149,20 +1159,21 @@ static VehicleDef cityBus() {
     d.brakeDelay = 0.30f;
     AxleDef f;
     f.z = 3.60f; f.track = 2.17f; f.tyreRadius = 0.485f; f.tyreWidth = 0.305f; f.steered = true;
-    f.brakeShare = 0.45f; f.suspension = SuspensionKind::SolidAir; f.wheelMass = 150.0f; f.ratedLoad = 6600.0f;
+    f.suspension = SuspensionKind::SolidAir; f.wheelMass = 150.0f; f.ratedLoad = 7100.0f;   // two 305/70 R22.5 at 3550 kg
     AxleDef r = f;
-    r.z = -3.60f; r.track = 1.88f; r.dual = true; r.steered = false; r.driven = true; r.handbrake = true; r.brakeShare = 0.55f;
+    r.z = -3.60f; r.track = 1.88f; r.dual = true; r.steered = false; r.driven = true; r.handbrake = true;
     r.wheelMass = 255.0f; r.ratedLoad = 11800.0f;
     d.axles = { f, r };
+    B.brakesByPlate();
     d.zFront = f.z + 2.18f;
-    d.cg = Vec3(0.0f, 1.12f, f.z * (4450.0f - 7800.0f) / d.mass);    // 4.45 t on the front axle
+    d.cg = Vec3(0.0f, 1.12f, f.z * (4350.0f - 7900.0f) / d.mass);    // 4.35 t on the front axle
     const float zF = d.zFront, zR = zF - d.length;
     char nm[32];
 
     B.span("rails", PartKind::Frame, nullptr, -0.45f, 0.45f, 0.36f, 0.58f, zR + 0.13f, zF - 0.13f, 2300.0f, PartMaterial::HighSteel);
     B.span("cabin", PartKind::Cabin, "rails", -1.295f, 1.295f, 0.34f, 3.10f, zR + 0.08f, zF - 0.08f, 5200.0f);
     B.bolts(HoldKind::Bolted, 60000.0f, 0.45f, 0.57f, zF - 0.50f, zR + 0.60f, 9);
-    B.add("engine", PartKind::Engine, "rails", Vec3(0.0f, 0.95f, zR + 1.30f), Vec3(0.45f, 0.45f, 0.60f), 1100.0f, PartMaterial::Iron);
+    B.add("engine", PartKind::Engine, "rails", Vec3(0.0f, 0.95f, zR + 1.30f), Vec3(0.45f, 0.45f, 0.60f), 1000.0f, PartMaterial::Iron);
     B.hold(HoldKind::Mounted, 150000.0f, { Vec3(-0.45f, 0.58f, zR + 0.90f), Vec3(0.45f, 0.58f, zR + 0.90f), Vec3(-0.45f, 0.58f, zR + 1.70f), Vec3(0.45f, 0.58f, zR + 1.70f) });
     B.add("gearbox", PartKind::Gearbox, "engine", Vec3(0.0f, 0.72f, zR + 2.28f), Vec3(0.28f, 0.25f, 0.40f), 390.0f, PartMaterial::Aluminium);
     B.hold(HoldKind::Bolted, 220000.0f);
@@ -1173,7 +1184,7 @@ static VehicleDef cityBus() {
     B.add("fuel_tank", PartKind::FuelTank, "rails", Vec3(0.82f, 0.52f, 2.00f), Vec3(0.34f, 0.17f, 0.90f), 370.0f, PartMaterial::Steel, 1);
     B.hold(HoldKind::Bolted, 45000.0f);
     B.axleBeam(0, "rails", 330.0f, 0.45f, 220000.0f);
-    B.axleBeam(1, "rails", 620.0f, 0.45f, 300000.0f);
+    B.axleBeam(1, "rails", 780.0f, 0.45f, 300000.0f);   // dropped, with its hub gears
 
     // Two doors on the kerb side: ahead of the front axle and between the axles.
     const float xSide = 1.27f;

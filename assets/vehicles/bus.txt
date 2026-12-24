@@ -3,7 +3,7 @@ name bus
 class bus
 frame ladder
 mass 12250
-cg 0 1.12 -0.98449
+cg 0 1.12 -1.04327
 size 12.19 2.59 3.1
 clearance 0.32
 front 5.78
@@ -22,9 +22,9 @@ axle 3.6
     track 2.17
     tyre 0.485 0.305
     steer 1
-    brake 0.45
-    load 4450
-    rated 6600
+    brake 0.37566
+    load 4350
+    rated 7100
     spring solid_air
     wheel 150
 
@@ -33,9 +33,9 @@ axle -3.6
     tyre 0.485 0.305
     dual
     drive
-    brake 0.55
+    brake 0.62434
     handbrake
-    load 7800
+    load 7900
     rated 11800
     spring solid_air
     wheel 255
@@ -44,7 +44,7 @@ part rails
     kind frame
     at 0 0.47 -0.315
     half 0.45 0.11 5.965
-    kg 2281.1
+    kg 2098
     of high_steel
 
 part cabin
@@ -52,7 +52,7 @@ part cabin
     on rails
     at 0 1.72 -0.315
     half 1.295 1.38 6.015
-    kg 4976.8
+    kg 4959.3
     of steel
     held bolted 60000
     point -0.45 0.57 5.28
@@ -79,7 +79,7 @@ part engine
     on rails
     at 0 0.95 -5.11
     half 0.45 0.45 0.6
-    kg 1263.9
+    kg 1304.4
     of iron
     held mounted 150000
     point -0.45 0.58 -5.51
@@ -141,7 +141,7 @@ part axle_1
     on rails
     at 0 0.485 -3.6
     half 0.59212 0.1455 0.1552
-    kg 620
+    kg 780
     of iron
     held mounted 300000
     point -0.45 0.6305 -3.6

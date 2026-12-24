@@ -21,7 +21,7 @@ axle 2.63
     track 2.06
     tyre 0.51 0.295
     steer 1
-    brake 0.32
+    brake 0.26139
     load 4350
     rated 5450
     spring solid_leaf
@@ -32,7 +32,7 @@ axle -1.31
     tyre 0.51 0.295
     dual
     drive
-    brake 0.34
+    brake 0.3693
     handbrake
     load 1675
     rated 7700
@@ -44,7 +44,7 @@ axle -2.63
     tyre 0.51 0.295
     dual
     drive
-    brake 0.34
+    brake 0.3693
     handbrake
     load 1675
     rated 7700
