@@ -176,9 +176,7 @@ static void carIntoCar() {
     // Equal masses: each changes by half of it and what they part at.
     check(tail.dvB > 24.0f && tail.dvB < 33.0f, "the struck car thrown to half the speed and a little (24-33 km/h)", tail.dvB);
     check(in(tail.rearB) > 0.15f && in(tail.rearB) < 0.50f, "tail in (0.15-0.50 m)", in(tail.rearB));
-    // One car in seventy ends a crash with its shut hood trembling, touching
-    // nothing: the lattice drives a panel its hinges hold bent. This is one.
-    goal(tail.restless > 0.0f, "both come to rest and sleep, s", tail.restless);
+    rest(tail);
     goal(tail.rebound < 0.20f, "they part at under 0.2 of the speed they met", tail.rebound);
 
     Crash uneven;
