@@ -470,6 +470,17 @@ static bool hasTyre(const SoftBody& b, int node) {
     return false;
 }
 
+// A seam inside a flat stretch of the skin, a panel's diagonal say, bent by less
+// than ten degrees. Nothing can be hard against it that is not first against
+// a node's face or the panel's own rim, and half the seams of a car are these.
+static inline bool flat(const SoftBody& b, const SoftEdge& e) {
+    if (e.l == e.r) return false;
+    const Vec3 &p = b.x[e.a], d = b.x[e.b] - p;
+    const Vec3 n = cross(d, b.x[e.l] - p), m = cross(b.x[e.r] - p, d);
+    const float c = dot(n, m);
+    return c > 0.0f && c * c > 0.97f * lengthSq(n) * lengthSq(m);
+}
+
 static inline bool touchable(const SoftBody& b, int i) {
     const uint32_t f = b.flags[(size_t)i];
     if (!(f & NodeSurface) || (f & NodeGone)) return false;
@@ -908,13 +919,13 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
     for (size_t j = 0; j < P.b->edges.size(); ++j) {
         const Box e = edgeBox(1, P.b->edges[j]);
         if (P.b->edges[j].beam >= 0 && P.b->beams[(size_t)P.b->edges[j].beam].broken) continue;
-        if (!apart(e.lo, e.hi, rlo, rhi)) P.edgesB.push_back((uint16_t)j);
+        if (!apart(e.lo, e.hi, rlo, rhi) && !flat(*P.b, P.b->edges[j])) P.edgesB.push_back((uint16_t)j);
     }
     for (size_t i = 0; i < a.edges.size(); ++i) {
         const SoftEdge& ea = a.edges[i];
         if (ea.beam >= 0 && a.beams[(size_t)ea.beam].broken) continue;
         Box e = edgeBox(0, ea);
-        if (apart(e.lo, e.hi, rlo, rhi)) continue;
+        if (apart(e.lo, e.hi, rlo, rhi) || flat(a, ea)) continue;
         e.lo -= pad;
         e.hi += pad;
         const Vec3 a0 = a.x[ea.a], a1 = a.x[ea.b];

@@ -122,7 +122,9 @@ void SoftBody::skinChanged() {
         size_t e = i + 1;
         while (e < sides.size() && sides[e].key == sides[i].key) ++e;
         if (e - i == 1) tris[sides[i].tri].bits |= sides[i].bit;
-        edges.push_back({ (uint16_t)(sides[i].key >> 16), (uint16_t)(sides[i].key & 0xFFFFu) });
+        auto far = [&](const Side& s) { const SoftTri& t = tris[s.tri]; return s.bit == TriOpenAB ? t.c : (s.bit == TriOpenBC ? t.a : t.b); };
+        const uint16_t l = far(sides[i]), r = e - i == 2 ? far(sides[i + 1]) : l;
+        edges.push_back({ (uint16_t)(sides[i].key >> 16), (uint16_t)(sides[i].key & 0xFFFFu), -1, l, r });
         i = e;
     }
     const size_t skin = edges.size();

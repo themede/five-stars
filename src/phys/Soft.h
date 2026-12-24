@@ -134,7 +134,9 @@ struct SoftBreak {                // a beam that tore this step
     BeamKind kind = BeamKind::Frame;
 };
 
-struct SoftEdge { uint16_t a = 0, b = 0; int beam = -1; };   // a side of a triangle, once; or a bar
+// A side of a triangle, once; or a bar (then `beam`). `l`, `r`: the far corners
+// of the two triangles it is a seam of, the same node twice if it is not one.
+struct SoftEdge { uint16_t a = 0, b = 0; int beam = -1; uint16_t l = 0, r = 0; };
 
 // A wheel somebody else carries (the chassis, CarHybrid): a cylinder fixed to
 // the axle line of two hub nodes. It does not meet the ground here - that is
