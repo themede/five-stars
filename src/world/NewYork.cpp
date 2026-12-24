@@ -260,8 +260,10 @@ float NyBlock::away(const Vec3& p) const {
 // ============================== the buildings ================================
 namespace {
 const Vec3 kBrickTint[] = {
-    { .40f, .25f, .21f }, { .44f, .31f, .25f }, { .34f, .22f, .19f }, { .50f, .42f, .34f },
-    { .38f, .29f, .26f }, { .56f, .50f, .42f }, { .30f, .22f, .21f }, { .43f, .35f, .30f } };
+    // Over a photograph of red brick, which is most of the colour already: the green
+    // and blue in these take it to brown, buff and the greys of painted fronts.
+    { .36f, .26f, .24f }, { .34f, .34f, .32f }, { .27f, .22f, .22f }, { .48f, .58f, .56f },
+    { .26f, .29f, .32f }, { .50f, .66f, .66f }, { .22f, .20f, .22f }, { .38f, .46f, .42f } };
 const Vec3 kBrownTint[] = { { .33f, .21f, .16f }, { .38f, .25f, .19f }, { .29f, .19f, .15f }, { .44f, .33f, .26f } };
 const Vec3 kStoneTint[] = { { .60f, .56f, .49f }, { .52f, .50f, .46f }, { .66f, .61f, .52f }, { .45f, .45f, .45f } };
 const Vec3 kGlassTint[] = { { .20f, .25f, .30f }, { .30f, .33f, .35f }, { .16f, .19f, .22f }, { .27f, .30f, .28f } };

@@ -1686,6 +1686,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         nyc.standTops(nycTops);
         heroProbe.tops = &nycTops;
         crowd.setStep(StandTops::kStep);
+        beats.cfg.cooldown = 75.0f;     // a city of its own size: less at every corner
         loco.setHeightQuery(&GroundProbe::cb, &heroProbe);
         heroFall.setHeightQuery(&GroundProbe::fallen, &heroProbe);
         carplay.setDecks(&carProbe);
@@ -3587,11 +3588,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // in once they have settled.
         debris.setWind(weather.out().wind * 0.25f);
         MovingHull hulls[40];
+        int hullCar[40] = {};
         int nHull = 0;
         hulls[nHull++] = carplay.bodyHull();
         if (kTrafficCars > 0) {
             for (int i = 0; i < traffic.count() && nHull < 40; ++i) {
                 const TrafficCar& tc = traffic.car(i);
+                // With more cars than places, the ones near the player.
+                if (traffic.count() >= 40 && lengthXZ(tc.pos - cam.position()) > 90.0f) continue;
+                hullCar[nHull] = i;
                 hulls[nHull].center = tc.pos;
                 hulls[nHull].half = Vec3(tc.halfWidth, 0.70f, tc.halfLength);
                 hulls[nHull].rot = Quat::rotY(tc.yaw);
@@ -3614,9 +3619,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 earMix.impact(debris.hullPoint(0), he);
             }
             if (kTrafficCars > 0) {
-                for (int i = 0; i < traffic.count(); ++i) {
+                for (int h = 1; h < nHull; ++h) {
+                    const int i = hullCar[h];
                     TrafficCar& tc = traffic.car(i);
-                    const Vec3 tj = debris.hullImpulse(1 + i);
+                    const Vec3 tj = debris.hullImpulse(h);
                     if (lengthSq(tj) <= 4.0f) continue;
                     const float invm = 1.0f / std::max(tc.mass, 1.0f);
                     if (tc.wrecked()) {
@@ -3625,13 +3631,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         const Vec3 dv = tj * invm;
                         tc.speed = std::max(0.0f, tc.speed + dot(dv, tc.forward()));
                         tc.lateralRate += dot(dv, tc.right());
-                        const float te = debris.hullEnergy(1 + i);
+                        const float te = debris.hullEnergy(h);
                         if (te > 80.0f)
                             tc.scare = std::max(tc.scare, 2.5f);
                         if (te > 280.0f)
-                            earMix.impact(debris.hullPoint(1 + i), te);
+                            earMix.impact(debris.hullPoint(h), te);
                         if (te > 9000.0f)
-                            traffic.applyHit(i, debris.hullPoint(1 + i), tj, te);
+                            traffic.applyHit(i, debris.hullPoint(h), tj, te);
                     }
                 }
             }
@@ -5898,7 +5904,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     hf.note(fleetLine);
                 }
                 if (newYork && (taxi.hired() || taxi.phase() == TaxiPhase::Refused)) hf.note(taxi.prompt());
-                if (beats.live()) hf.note(beats.prompt());
+                if (beats.live() && (!newYork || beats.scene().resolved || beats.scene().witnessed ||
+                                     lengthXZ(beats.scene().a - cs.pos) < 16.0f)) hf.note(beats.prompt());
                 if (carplay.driving() && dash.cabin() > 0.15f) hf.note(dash.prompt());
                 if (phone.phase() != PhonePhase::Closed) hf.note(phone.prompt());
                 char bayLine[96];
