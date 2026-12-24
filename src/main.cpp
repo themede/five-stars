@@ -112,7 +112,10 @@
 //                -res <w>x<h>  -fullscreen (borderless, the whole monitor)
 //                -quality low|medium|high|ultra  -volume <0..100>  -novsync
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
-//                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up)
+//                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up;
+//                 -wallgait 0..2 is how fast)
+//                -walldemo [deg off square] -wallkind 0..4 (building, post, bench end, low and broad, planter)
+//                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
@@ -161,6 +164,8 @@
 #include "anim/Locomotion.h"
 #include "anim/HairMotion.h"
 #include "anim/Knockdown.h"
+#include "game/WallMeet.h"
+#include "game/WallDemo.h"
 #include "anim/Melee.h"
 #include "game/Character.h"
 #include "game/BodyHeat.h"
@@ -1239,11 +1244,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // corner each way and back, the same at a sprint, and a stop. The degrees turn
     // the whole of it, to where the ground is clear.
     const bool runDemo = hasFlag(L"-rundemo");
-    const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || hasFlag(L"-walkdemo");
+    // `-walldemo [degrees off square]` runs the player into the nearest building and
+    // away again after two seconds; `-wallkind 1` a bollard, `2` the end of a bench,
+    // `3` the broad side of a bench or a table, `4` a planter;
+    // `-wallgait <0..2>` how fast.
+    const bool wallDemo = hasFlag(L"-walldemo");
+    const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || wallDemo || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
-    bool weaponDrawn = (!walkDemo || runDemo) && !hasFlag(L"-fists") &&
+    bool weaponDrawn = (!walkDemo || runDemo || (wallDemo && hasFlag(L"-weapon"))) && !hasFlag(L"-fists") &&
                        (aimPose || hasFlag(L"-weapon") || hasFlag(L"-demo"));
     if (hasFlag(L"-weapon")) {
         const int k = (int)flagValue(L"-weapon", 3.0f) - 1;
@@ -1308,6 +1318,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Knockdown heroFall;
     heroFall.init(&heroRig, 0xFA11u);
     heroFall.setBody(heroBody);
+    heroFall.cfg.peopleProof = true;     // people slow the player, they never floor him
+    WallMeet heroWalls;                  // walls, poles and corners in the player's way
+    heroWalls.init(&heroRig);
+    heroWalls.setBody(heroBody);
 
     Pose pose;
     pose.init(heroRig.skel);
@@ -1545,6 +1559,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // neither module ever learns whose they are.
     std::vector<VehicleSense> streetCars;
     crowd.setCity(&walk, &roads, &streetCars);
+    heroWalls.setWorld(&obstacles, &streetCars, &loose);
     crowd.populate(spawnPos, 58.0f);
     for (int i=0; i<crowd.count(); ++i) crowd.actor(i).meshVariant = i%kBodyVariants;
     for (int i = 0; i < crowd.count() && i < (int)world.capsules.size(); ++i)
@@ -2794,7 +2809,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     other.fall.knock(other.ctrl, side * 3.0f, 1.2f);
                 if (touchDemo == 4 || walkTime < 1.8f) other.fall.holdDown();
             }
-            gait = touchDemo == 2 ? 1 : 0;
+            gait = hasFlag(L"-wallgait") ? (int)flagValue(L"-wallgait", 1.0f) : touchDemo == 2 ? 1 : 0;
             if (touchDemo != 3 && touchDemo != 5 && walkTime >= 1.6f && walkTime < 5.5f) moveDir = fwd;
             if (touchDemo == 3) {
                 const float beat = std::fmod(walkTime, 1.2f);
@@ -2810,6 +2825,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             moveDir = leg < 0.0f ? Vec3() : leg < 1.3f ? fwd : leg < 2.0f ? side * -1.0f : leg < 2.6f ? fwd
                     : leg < 3.3f ? side : leg < 5.1f ? fwd * -1.0f : Vec3();
             if (walkTime >= 15.0f) demo = false;
+        } else if (demo && wallDemo && !selecting) {
+            static Vec3 start, into;
+            if (walkTime <= 0.0f && wallDemoSpot(obstacles, spawnPos, (int)flagValue(L"-wallkind", 0.0f),
+                                                 flagValue(L"-walldemo", 0.0f), 5.0f, start, into)) {
+                hero.teleport(start);
+                hero.setYaw(std::atan2(into.x, into.z));
+                loco.reset(hero.state());
+            }
+            // `-walltrip`: his feet are taken from under him on the way there.
+            if (hasFlag(L"-walltrip") && walkTime < 1.6f && walkTime + dt >= 1.6f) heroFall.trip(hero, 0.8f);
+            walkTime += dt;
+            gait = (int)flagValue(L"-wallgait", 1.0f);
+            moveDir = walkTime < 0.8f ? Vec3() : walkTime < 4.0f ? into : walkTime < 5.0f ? -into : Vec3();
         } else if (demo && walkDemo && !selecting) {
             // Exercise normal controller inputs, including coasting into a stop.
             // The path stays on the plaza, south of the fountain.
@@ -3783,10 +3811,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else                   heroFall.trip(hero, 1.0f);
         }
 
-        // Walking, they go round a trunk by themselves; at a sprint nobody looks down.
-        if (gait < 2 && !driving && !swimming)
+        // They go round a trunk by themselves, at a sprint too: nobody falls over it.
+        if (!driving && !swimming)
             moveDir = crowd.floor().bend(0, hero.state().pos, moveDir);
+        moveDir = heroWalls.steer(dt, hero, driving || swimming || heroFall.active() || heroVault.active() ||
+                                            jumper.airborne() || carplay.entryActive() || taxi.seated(),
+                                  moveDir, gait);
         hero.update(moveDir, gait, dt);
+        heroWalls.soften(dt, hero);
         const bool brushOff = heroFall.active() || heroVault.active() || swimming || brawling ||
                               driving || carplay.entryActive() || taxi.seated();
         if (!brushOff) hero.addImpulse(heroBrush.push(dt, hero.state().velocity));
@@ -3959,10 +3991,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             c.setVelocity(now + (before - now) * y);
         };
         giveBack(hero, heroVel, heroYield);
-        if (lengthXZ(heroHit) > 0.05f)
-            hero.addImpulse(heroHit);
-        if (!heroFall.active() && lengthXZ(heroHit) > 2.55f)
-            heroFall.strike(hero, heroHit, 0.55f);
+        heroWalls.shoved(hero, heroFall, heroVel, heroHit);
+        heroWalls.met(crowd.playerInto(), crowd.playerWall());
+        loco.absorbLand(heroWalls.blow());
         for (int i = 0; i < nShove; ++i) {
             giveBack(crowd.actor(i).ctrl, npcVel[i], npcYield[i]);
             if (lengthXZ(npcHit[i]) > 0.05f)
@@ -4296,16 +4327,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (jumper.state().landed)
                 loco.absorbLand(hero.recover());
             loco.update(cs, dt, pose);
+            heroFall.handOver(dt, hero, pose);
             heroUnder.walk(dt, crowd.floor(), 0, cs, loco, pose);
             {
                 float met = 0.0f;
-                if (heroUnder.consumeTrip(met) && !heroFall.active()) heroFall.trip(hero, met);
+                if (heroUnder.consumeTrip(met) && !heroFall.active()) heroFall.overSomebody(hero, met);
             }
             {
                 Locomotion::Snag sn;
                 while (loco.consumeSnag(sn)) {
-                    if (!heroFall.active())
-                        heroFall.trip(hero, clampf(sn.rise / 0.22f, 0.35f, 1.15f));
+                    if (!heroFall.active() && heroFall.stumble(hero, sn.rise) == HitResult::Stagger)
+                        loco.absorbLand(hero.recover());
                 }
             }
             {
@@ -4337,6 +4369,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const BrushBody heroTouch{ &heroBrush, &heroRig, &pose, hero.state().velocity,
                                        moveDir * heroPace, hero.mass(), brushOff };
             crowd.touch(dt, &heroTouch);
+            // Last: a hand kept out of the stone stays out of it.
+            const bool full = !unarmed || fistsUp || fists.busy();
+            heroWalls.layer(dt, hero.state(), pose, (brushOff && !brawling) || jumper.airborne(), full, full);
         }
         guardAfter("crowd.animate");
         remotes.animate(dt);
@@ -4435,9 +4470,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         heroFall.cfg.stepSpeed = 2.60f * (0.40f + 0.60f * saturate(heroHealth * 0.01f))
                                * (1.0f - 0.35f * hero.effort())
                                * (0.45f + 0.55f * heroWounds.speedMul());
-        heroFall.cfg.restMin  = 0.55f * (1.0f + 1.40f * heroWounds.shock());
-        heroFall.cfg.restMax  = 1.60f * (1.0f + 1.80f * heroWounds.shock());
-        heroFall.cfg.riseTime = 1.85f * (1.0f + 0.70f * (1.0f - heroWounds.speedMul()));
+        // Sound, he is up sooner than the crowd is, and sooner still with the stick held.
+        heroFall.cfg.restMin  = 0.30f * (1.0f + 3.40f * heroWounds.shock());
+        heroFall.cfg.restMax  = 0.70f * (1.0f + 5.40f * heroWounds.shock());
+        heroFall.cfg.riseTime = (lengthXZ(moveDir) > 0.1f ? 1.20f : 1.50f)
+                              * (1.0f + 1.10f * (1.0f - heroWounds.speedMul()));
 
         // Keep the weapon world's hit capsules on the bodies.
         for (int i = 0; i < crowd.count() && i < (int)world.capsules.size(); ++i)
@@ -4796,6 +4833,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.focusHeight = 1.0f;
             cam.lockOrbit(spawnYaw + PI * 0.5f, .10f);
             cam.setArmLength(3.0f);
+        } else if (wallDemo && demo && !driving && !cam.fixedView()) {
+            cam.focusHeight = 1.0f;
+            cam.lockOrbit(flagValue(L"-wallview", 90.0f) * DEG2RAD + quatYawOf(Quat::rotY(cs.yaw)), .12f);
+            cam.setArmLength(3.2f);
         } else if (walkDemo && demo && !driving && !cam.fixedView()) {
             // Hold the camera on the same side of the path through the turn.
             cam.focusHeight = 1.02f;

@@ -67,6 +67,9 @@ struct KnockdownConfig {
     float minStaggerSpeed = 0.55f; // under this a hit is absorbed without a step
     float stepSpeed       = 2.60f; // how fast the support can travel, m/s at 1.79 m
     float staggerTravel   = 0.90f; // ... and how far it may, as a fraction of height
+    float slamSpeed       = 4.30f; // m/s into a wall that the arms cannot hold
+    float handOverTime    = 0.22f; // s the pose takes from one owner to the next
+    bool  peopleProof = false;       // nobody on foot can put this one down (bumped, overSomebody)
     float sweepHeight     = 0.35f; // a hit below this share of the body is a sweep:
                                    // there is no recovery step to take
 };
@@ -140,6 +143,26 @@ public:
     // body sits down on its back behind them. Same `strength` as trip().
     HitResult slip(Character& body, float strength);
 
+    // He ran into a wall himself: `into` is the speed it took out of him, `n`
+    // faces out of it. The hands and a step hold a jog; a sprint straight into
+    // masonry is a step or two back, and only somebody hurt, spent or on ice
+    // loses that race. `top` is how high the thing stands above his feet, m: what
+    // is below the hips stops the legs, and the trunk folds over it.
+    HitResult slam(Character& body, float into, const Vec3& n, float top = 9.0f);
+    // Legs that will not catch what a sound pair does without a thought.
+    static bool unsteady(const Character& body);
+
+    // A toe caught a lip `rise` metres high (Locomotion::Snag). Sound legs on dry
+    // ground catch it - a dip and a few short strides, Stagger, with the stick
+    // still in charge. Hurt, winded at full speed or on ice it is trip().
+    HitResult stumble(Character& body, float rise);
+
+    // Somebody ran or fell into him (bumped), or lies under his feet (overSomebody).
+    // A hit() and a trip() like any other - but with cfg.peopleProof, the player's,
+    // a shove and a few short strides: always upright, and the stick stays his.
+    HitResult bumped(Character& body, const Vec3& impulse, float height);
+    HitResult overSomebody(Character& body, float strength);
+
     // A moving thing arrived: a bumper, a crate, a body. Slow enough and
     // the feet still have a race to run (a parking nudge is a stagger, not
     // the pavement). Fast enough and the feet are simply gone.
@@ -180,6 +203,12 @@ public:
     // body's position back through the controller and fills the pose.
     void update(float dt, Character& body, Pose& pose);
 
+    // The gait has the body back: call it over the gait's finished pose while
+    // active() is false. For a moment it is still partly the pose the fall
+    // ended in, so nothing jumps. The way in needs no call: update() starts from
+    // whatever `pose` was last frame.
+    void handOver(float dt, const Character& body, Pose& pose);
+
     // The same (user, x, z) height the gait already reads. Without it a
     // fall is a fall on a plane at Character::groundHeight(), so a body
     // that starts on a roof lands on that roof, but one that slides onto
@@ -199,6 +228,8 @@ private:
     void  aimFall(const Vec3& hitDir, float lever, float yaw);
     void  beginFall(Character& body, const Vec3& hitDir, float speed, float lever);
     void  slideStep(float dt, Character& body);
+    void  keepPose(const Character& body, const Pose& pose);
+    void  mixPose(const Character& body, Pose& pose, float was) const;
     HitResult loseFeet(Character& body, float strength, float way);
     void  updateStagger(float dt, Character& body);
     void  followGround(Character& body);
@@ -239,6 +270,14 @@ private:
     Spring1 m_spine, m_head, m_armRaise, m_armSpread, m_elbow;
     Spring1 m_hip, m_knee, m_legSpread, m_crouchSpring;
     Spring1 m_stagger;         // 0..1, how much of the balance pose is showing
+    float   m_over = 0.0f;     // rad the trunk is over what stopped the legs, fading
+
+    // --- from one owner of the pose to the next ---
+    std::vector<Quat> m_wasRot;
+    std::vector<Vec3> m_wasPos;
+    Vec3  m_wasRoot;           // from the body's position
+    float m_mixT = 0.0f;       // s left of it
+    bool  m_catch = false;     // the next update() is the first of this fall
 
     uint32_t m_rng = 1u;
 };
