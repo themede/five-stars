@@ -176,6 +176,7 @@
 #include "world/StreetProps.h"
 #include "world/RoadsVisual.h"
 #include "world/Facades.h"
+#include "world/CityTrees.h"
 #include "world/Terrain.h"
 #include "world/Grass.h"
 #include "world/TimesScreens.h"
@@ -1628,7 +1629,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             plants.settings.maxPlants = std::max(plants.settings.maxPlants, plants.count() + 8);
             const int i = plants.plant(PlantKind::Sapling, pit.pos, 1.7f * (float)nth, true);
             if (i < 0) continue;
-            plants.at(i).height = 4.3f + 0.35f * (float)(nth % 4);
+            // Every fifth one was planted last year: stakes, a grille, two metres.
+            plants.at(i).height = nth % 5 == 0 ? 2.2f : 4.3f + 0.35f * (float)(nth % 4);
             plants.at(i).radius = 1.05f + 0.10f * (float)(nth % 3);
         }
     }
@@ -1661,6 +1663,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (grass.create(gfx, terrain, err)) plants.settings.drawGrass = false;
             else OutputDebugStringA((err + "\n").c_str());
         }
+    }
+
+    // Trees that were grown rather than built out of quads, beds of flowers and
+    // reeds, where the plants above stand. Without assets/city/trees they keep
+    // the look they have.
+    CityTrees trees;
+    if (!timesSquare && !hasFlag(L"-oldtrees") && !hasFlag(L"-noveg")) {
+        std::string err;
+        trees.setWater(&water);
+        for (const Prop& p : props) if (p.mass <= 0.0f) trees.addWall(p.center, p.half);
+        for (const RoadTreePit& pit : street.layout().pits) trees.addPit(pit.pos);
+        if (!trees.load(gfx, assetRoot + "\\city\\trees", err)) OutputDebugStringA((err + "\n").c_str());
     }
 
     ThirdPersonCamera cam;
@@ -5001,7 +5015,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cityRender.draw(gfx, true);
             houses.draw(gfx);
             screens.draw(gfx, true, lampDim,totalTime);
-            plants.draw(gfx, true, cam.position());
+            if (trees.ready()) trees.draw(gfx, plants, cam.position()); else plants.draw(gfx, true, cam.position());
             drawDebris(true);
             carplay.draw(gfx, true);
             drawCab(true);
@@ -5184,7 +5198,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         cityRender.draw(gfx, false, lampDim);
         houses.draw(gfx);
         screens.draw(gfx, false, lampDim,totalTime);
-        plants.draw(gfx, false, cam.position());
+        if (trees.ready()) trees.draw(gfx, plants, cam.position()); else plants.draw(gfx, false, cam.position());
         drawCab(false);
         drawDebris(false);
 
@@ -5787,6 +5801,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     pathMesh.release();
     water.releaseMeshes();
     plants.releaseMeshes();
+    trees.release();
     boxMesh.release();
     for (Soldier& person : pedestrians) person.release();
     for (Soldier& resident : residents) resident.release();

@@ -73,3 +73,13 @@ facade.hlsl   PSMain            ps
 facade.hlsl   VSPrepass         vs
 facade.hlsl   PSPrepass         ps
 facade.hlsl   VSShadow          vs
+tree.hlsl     VSMain            vs
+tree.hlsl     PSBark            ps
+tree.hlsl     PSPreBark         ps
+tree.hlsl     PSLeaf            ps
+tree.hlsl     PSPreLeaf         ps
+tree.hlsl     VSShadow          vs
+tree.hlsl     PSShadowLeaf      ps
+tree.hlsl     VSImpostor        vs
+tree.hlsl     PSImpostor        ps
+tree.hlsl     PSPreImpostor     ps
