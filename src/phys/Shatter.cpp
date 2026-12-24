@@ -264,10 +264,15 @@ struct Solid { std::vector<std::vector<Vec3>> f; };
 
 // Keeps the side where dot(n, x) <= d.
 void clip(Solid& s, const Vec3& n, float d) {
+    float far = -1e30f;
+    for (const std::vector<Vec3>& l : s.f) for (const Vec3& u : l) far = std::max(far, dot(n, u) - d);
+    if (far < 0.0f) return;                             // most of the planes never reach it
     std::vector<Vec3> cap;
     Solid o;
+    o.f.reserve(s.f.size() + 1);
     for (const std::vector<Vec3>& l : s.f) {
         std::vector<Vec3> k;
+        k.reserve(l.size() + 1);
         for (size_t i = 0; i < l.size(); ++i) {
             const Vec3 &u = l[i], &v = l[(i + 1) % l.size()];
             const float du = dot(n, u) - d, dv = dot(n, v) - d;
@@ -281,20 +286,24 @@ void clip(Solid& s, const Vec3& n, float d) {
                 cap.push_back(c);
             }
         }
-        if (k.size() >= 3) o.f.push_back(k);
+        if (k.size() >= 3) o.f.push_back(std::move(k));
     }
     if (cap.size() >= 3) {
         Vec3 c;
         for (const Vec3& p : cap) c += p;
         c *= 1.0f / (float)cap.size();
         const Vec3 u = normalizeSafe(projectOnPlane(std::fabs(n.x) < 0.8f ? Vec3(1, 0, 0) : Vec3(0, 1, 0), n), Vec3(0, 0, 1)), v = cross(n, u);
-        std::sort(cap.begin(), cap.end(), [&](const Vec3& a, const Vec3& b) { return std::atan2(dot(a - c, v), dot(a - c, u)) < std::atan2(dot(b - c, v), dot(b - c, u)); });
+        std::vector<std::pair<float, Vec3>> round;
+        round.reserve(cap.size());
+        for (const Vec3& p : cap) round.push_back({ std::atan2(dot(p - c, v), dot(p - c, u)), p });
+        std::sort(round.begin(), round.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
         std::vector<Vec3> k;
-        for (const Vec3& p : cap) if (k.empty() || lengthSq(p - k.back()) > 1.0e-12f) k.push_back(p);
+        k.reserve(cap.size());
+        for (const auto& p : round) if (k.empty() || lengthSq(p.second - k.back()) > 1.0e-12f) k.push_back(p.second);
         while (k.size() > 1 && lengthSq(k.front() - k.back()) <= 1.0e-12f) k.pop_back();
-        if (k.size() >= 3) o.f.push_back(k);
+        if (k.size() >= 3) o.f.push_back(std::move(k));
     }
-    s = o;
+    s = std::move(o);
 }
 
 void blockCrumble(const Vec3& half, PhysMat mat, const ShatterBlow& b, Shattered& out) {

@@ -16,13 +16,17 @@ using namespace pm;
 
 // 1.35 t as wide and high as a hatchback's front, on four springs over the
 // ground, so it is not dragged along on its belly.
-struct Car {
+struct Car : PhysStepHook {
+    PhysWorld* pw = nullptr;
+    const StaticWorld* st_ = nullptr;
     int   body = -1;
     bool  brake = false;
     float ride = 0.62f;             // height of the box's centre, standing
-    // Before every step.
-    void push(PhysWorld& w, const StaticWorld& st) const {
+    void afterStep(float) override {}
+    void beforeStep(float) override {
         if (body < 0) return;
+        PhysWorld& w = *pw;
+        const StaticWorld& st = *st_;
         RigidBody& b = w.rigids().body(body);
         if (!b.alive || !b.awake) return;
         const float m = b.mass(), k = m * 9.81f / 4.0f / 0.10f, c = 0.6f * std::sqrt(k * m / 4.0f);
@@ -57,8 +61,12 @@ struct World {
     World() {
         st.setGround(0.0f);
         pw.init(&st, 0);
+        car.pw = &pw;
+        car.st_ = &st;
+        pw.addHook(&car);
         bw.init(pw, st);
     }
+    ~World() { pw.removeHook(&car); }
     uint32_t add(const char* name, const Vec3& at = Vec3(), const Quat& q = Quat::identity()) {
         const uint32_t id = bw.add(propBuild(name), at, q);
         st.build();
@@ -91,7 +99,6 @@ struct World {
     const RigidBody& body(int i) const { return pw.rigids().body(i); }
     float carSpeed() const { return length(body(car.body).v); }
     void step() {
-        car.push(pw, st);
         pw.stepOnce();
         worst = std::max(worst, bw.stats().ms);
         spent += bw.stats().ms;

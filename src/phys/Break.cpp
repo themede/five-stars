@@ -24,9 +24,9 @@ namespace pm {
 namespace {
 
 const float kCell = 4.0f;                   // m, the map of planted things
-const int   kWindow = 96;                   // pieces taken into one net
+const int   kWindow = 32;                   // pieces taken into one net
 const int   kSides = 14, kTouches = 160;
-const int   kWorks = 48;                    // blows worked out in one step before the rest just gives
+const int   kWorks = 32;                    // blows worked out in one step before the rest just gives
 const float kSlow = 0.25f;                  // m/s: anything slower is a load and not a blow
 const int   kTag = 0x42524B;                // our joints, in Joint::user
 
@@ -518,7 +518,8 @@ int BreakWorld::newLump() {
     l.pieces.clear();
     l.whole = l.breakable = l.small = l.foreign = false;
     l.awakeFor = l.lying = 0.0f;
-    l.rest = 0;
+    l.stood = Stood();
+    l.quiet = 0;
     l.fade = -1.0f;
     ++m_live;
     return li;
@@ -565,8 +566,12 @@ void BreakWorld::setUp(int li, int ti, const Vec3& P, const Quat& R) {
     l.breakable = l.least < 1e29f;
     massAxes(l.m, l.axes, l.I);
     l.reach = 0.0f;
+    l.lo = Vec3(1e30f);
+    l.hi = Vec3(-1e30f);
     for (int i : l.pieces) {
         const Piece& p = w.pieces[(size_t)i];
+        l.lo = minV(l.lo, p.lo);
+        l.hi = maxV(l.hi, p.hi);
         for (int k = 0; k < 8; ++k)
             l.reach = std::max(l.reach, length(Vec3(k & 1 ? p.hi.x : p.lo.x, k & 2 ? p.hi.y : p.lo.y, k & 4 ? p.hi.z : p.lo.z) - l.m.com));
     }
@@ -789,12 +794,30 @@ void BreakWorld::hold(int li) {
         const Vec3 s = rotate(conjugate(b.q), b.w);
         L += rotate(b.q, Vec3(s.x / b.invI.x, s.y / b.invI.y, s.z / b.invI.z));
     }
+    auto spinOf = [&](const Vec3& l_) {
+        const Quat ax = normalize(l.R * l.axes);
+        const Vec3 lb = rotate(conjugate(ax), l_);
+        return rotate(ax, Vec3(lb.x / l.I.x, lb.y / l.I.y, lb.z / l.I.z));
+    };
+    // How it lies is told by where all of them have got to, not by how the
+    // first one has turned: a rail pushed straight up out of the ground turns
+    // the panel and not itself.
     const RigidBody& root = rs.body(l.bodies[0]);
     l.R = normalize(root.q * conjugate(l.bq[0]));
+    Vec3 D;
+    for (size_t k = 0; k < l.bodies.size(); ++k) {
+        const RigidBody& b = rs.body(l.bodies[k]);
+        const Vec3 r = rotate(l.R, l.bc[k] - l.m.com);
+        D += cross(r, b.x - X - r) * b.mass();
+        const Quat d = b.q * conjugate(normalize(l.R * l.bq[k]));
+        const Vec3 s = rotate(conjugate(b.q), Vec3(d.x, d.y, d.z) * (d.w < 0.0f ? -2.0f : 2.0f));
+        D += rotate(b.q, Vec3(s.x / b.invI.x, s.y / b.invI.y, s.z / b.invI.z));
+    }
+    const Vec3 turn = spinOf(D);
+    const float a = length(turn);
+    if (a > 1.0e-7f && a < 0.5f) l.R = normalize(Quat::axisAngle(turn / a, a) * l.R);
     l.P = X - rotate(l.R, l.m.com);
-    const Quat ax = normalize(l.R * l.axes);
-    const Vec3 lb = rotate(conjugate(ax), L);
-    const Vec3 W = rotate(ax, Vec3(lb.x / l.I.x, lb.y / l.I.y, lb.z / l.I.z));
+    const Vec3 W = spinOf(L);
     for (size_t k = 0; k < l.bodies.size(); ++k) {
         RigidBody& b = rs.body(l.bodies[k]);
         b.x = l.P + rotate(l.R, l.bc[k]);
@@ -883,6 +906,10 @@ void BreakWorld::settleDown() {
         const int li = i < (int)m_ofBody.size() ? m_ofBody[(size_t)i] : -1;
         const Lump* l = li < 0 || m_lumps[(size_t)li].foreign ? nullptr : &m_lumps[(size_t)li];
         bool calm = l ? l->awakeFor > 2.0f * calmAfter && length(b.v) < 0.4f : b.still >= rs.sleepTime;
+        if (!l && !calm) m_heap[(size_t)h].still = false;
+        m_heap[(size_t)h].m += b.mass();
+        const Vec3 wl = rotate(conjugate(b.q), b.w);
+        m_heap[(size_t)h].e += 0.5f * (b.mass() * lengthSq(b.v) + sq(wl.x) / b.invI.x + sq(wl.y) / b.invI.y + sq(wl.z) / b.invI.z);
         if (calm && l && m_static->hasGround()) {
             // Not with a corner in the ground, pressed there by the heap.
             const Vec3 e = b.shape == RigidShapeKind::Box ? absRot(b.q, b.half) : Vec3(b.radius);
@@ -890,7 +917,7 @@ void BreakWorld::settleDown() {
             if (deep > 0.008f && deep < 0.10f) { moveLump(li, Vec3(0, 0.5f * deep, 0)); calm = false; }
         }
         m_heap[(size_t)h].calm &= calm;
-        any |= calm && l;
+        any |= l != nullptr;
     }
     if (!any) return;
     std::sort(m_heap.begin(), m_heap.end(), [](const Heap& a, const Heap& b) { return a.lo.x < b.lo.x || (a.lo.x == b.lo.x && a.group < b.group); });
@@ -901,10 +928,31 @@ void BreakWorld::settleDown() {
         for (int k = i + 1; k < n && m_heap[(size_t)k].lo.x <= m_heap[(size_t)i].hi.x; ++k)
             if (!apart(m_heap[(size_t)i].lo, m_heap[(size_t)i].hi, m_heap[(size_t)k].lo, m_heap[(size_t)k].hi)) {
                 const int a = top(i), b = top(k);
-                m_heap[(size_t)a].up = b;
-                m_heap[(size_t)b].calm &= m_heap[(size_t)a].calm;
+                if (a == b) continue;
+                Heap& A = m_heap[(size_t)a];
+                Heap& B = m_heap[(size_t)b];
+                A.up = b;
+                B.calm &= A.calm;
+                B.still &= A.still;
+                B.m += A.m;
+                B.e += A.e;
             }
-    for (int i = 0; i < n; ++i) if (m_heap[(size_t)top(i)].calm) rs.sleepGroup(m_heap[(size_t)i].group);
+    // A splinter caught under a panel is wrung round for ever by what presses
+    // it and carries the panel along. A heap is at rest when all of it
+    // together has no more in it than its weight at 10 cm/s, for a second.
+    for (int i = 0; i < n; ++i) m_heapOf[(size_t)m_heap[(size_t)i].group] = i;
+    for (int i = 0; i < n; ++i) m_heap[(size_t)i].rest = m_heap[(size_t)i].up == i && m_heap[(size_t)i].still && m_heap[(size_t)i].e < 0.005f * m_heap[(size_t)i].m;
+    for (size_t i = 0; i < m_lumps.size(); ++i) {
+        Lump& l = m_lumps[i];
+        if (!l.live || l.foreign || !lumpAwake((int)i)) continue;
+        Heap& h = m_heap[(size_t)top(m_heapOf[(size_t)rs.body(l.bodies[0]).group])];
+        l.quiet = h.rest && l.awakeFor > 0.0f ? l.quiet + 1 : 0;
+        h.quiet = std::min(h.quiet, l.quiet);
+    }
+    for (int i = 0; i < n; ++i) {
+        const Heap& h = m_heap[(size_t)top(i)];
+        if (h.calm || (h.rest && h.quiet >= 8 && h.quiet < 1 << 20)) rs.sleepGroup(m_heap[(size_t)i].group);
+    }
 }
 
 // Bodies that were ever joined stay one group: they do not touch each other
@@ -1090,11 +1138,11 @@ void BreakWorld::listUnits() {
             if (l.bodies[0] != i) continue;
             Vec3 w;
             velocity(u.lump, u.v, w);
-            const Vec3 c = l.P + rotate(l.R, l.m.com);
+            const Vec3 c = l.P + rotate(l.R, (l.lo + l.hi) * 0.5f);
             u.im = 1.0f / l.m.mass;
             u.rim = length(w) * l.reach;
             u.speed = length(u.v) + u.rim;
-            const Vec3 r(l.reach + u.speed * dt * 1.3f + 0.01f);
+            const Vec3 r = absRot(l.R, (l.hi - l.lo) * 0.5f) + Vec3(u.speed * dt * 1.3f + 0.01f);
             u.lo = c - r;
             u.hi = c + r;
         } else {
@@ -1219,7 +1267,7 @@ bool BreakWorld::gather(const Target& g, Mode mode, float dt) {
         Side& s = m_sides[1];
         velocity(g.lump, s.v, s.w);
         const Quat iR = conjugate(R);
-        const Vec3 c = P + rotate(R, l.m.com), r(l.reach + (length(s.v) + length(s.w) * l.reach) * dt * 1.3f + 0.01f);
+        const Vec3 c = P + rotate(R, (l.lo + l.hi) * 0.5f), r = absRot(R, (l.hi - l.lo) * 0.5f) + Vec3((length(s.v) + length(s.w) * l.reach) * dt * 1.3f + 0.01f);
         lo = c - r;
         hi = c + r;
         s.v = rotate(iR, s.v);
@@ -1473,7 +1521,11 @@ float BreakWorld::collide(const Target& g, float dt, float enough) {
     if (mode != Mode::Weight) {
         bool chain = false;
         for (const Touch& t : m_touch) chain |= t.o != 1;
-        for (int it = 0; it < (chain ? 14 : 0); ++it) for (Touch& t : m_touch) if (t.o != 1) pass(t);
+        for (int it = 0; it < (chain ? 14 : 0); ++it) {
+            float moved = 0.0f, all = 0.0f;
+            for (Touch& t : m_touch) if (t.o != 1) { moved += pass(t); all += std::fabs(t.jn); }
+            if (moved <= 0.02f * all) break;
+        }
     }
     for (Side& s : m_sides) { s.v1 = s.v; s.w1 = s.w; }
     float most = 0.0f;                                  // each touch by itself
@@ -1490,15 +1542,18 @@ float BreakWorld::collide(const Target& g, float dt, float enough) {
     // each its part; from there the rounds below have little to move. And not
     // quite the same part, for no floor and no board is flat to a millimetre.
     int all_ = 0;
-    for (const Touch& t : m_touch) all_ += t.o == 1;
+    for (size_t i = 0; i < m_touch.size(); ++i) {
+        Touch& t = m_touch[i];
+        all_ += t.o == 1;
+        t.part = 0.7f + 0.6f * (float)(mix((uint32_t)i * 131u + (uint32_t)(t.piece + 1)) >> 24) / 255.0f;
+    }
     for (int it = 0; it < (all_ > 1 ? 16 : 0); ++it) {
         for (Touch& t : m_touch) {
             if (t.o != 1) continue;
             const Side& a = m_sides[(size_t)t.s];
             const Side& b = m_sides[(size_t)t.o];
             const float want = t.jn + (dot(a.v - b.v, t.n) + dot(a.w, t.row[0].la) - dot(b.w, t.row[0].lb)) * t.row[0].m / (float)all_;
-            const float part = 0.7f + 0.6f * (float)(mix((uint32_t)(&t - m_touch.data()) * 131u + (uint32_t)(t.piece + 1)) >> 24) / 255.0f;
-            t.dj = (t.both ? want - t.jn : std::max(want, 0.0f) - t.jn) * part;
+            t.dj = (t.both ? want - t.jn : std::max(want, 0.0f) - t.jn) * t.part;
         }
         for (Touch& t : m_touch) {
             if (t.o != 1) continue;
@@ -1511,11 +1566,11 @@ float BreakWorld::collide(const Target& g, float dt, float enough) {
             b.w += t.row[0].sb * t.dj;
         }
     }
-    const int rounds = mode == Mode::Weight ? 80 : 30;
+    const int rounds = mode == Mode::Weight ? 80 : 16;
     for (int it = 0; it < rounds; ++it) {
         float moved = 0.0f, all = 0.0f;
         for (Touch& t : m_touch) { moved += pass(t); all += std::fabs(t.jn); }
-        if (moved < 1.0e-3f * all) break;
+        if (moved < 5.0e-3f * all) break;
     }
     float e = 0.0f;
     for (const Touch& t : m_touch) if (t.o == 1) e += 0.5f * t.jn * t.v;
@@ -1716,6 +1771,35 @@ void BreakWorld::pickNodes(const Job& j) {
     if (!j.blow && sore < np) take(sore);
     spread(0);
     if (!j.blow) for (int p = 0; p < np; ++p) { const size_t had = m_nodes.size(); take(p); spread(had); }
+
+    // The order is only a matter of what the sums cost. As found is good for a
+    // wall, but boards on rails go first and the rails last: a board meets
+    // nothing but its rails, and so leaves nothing between itself and the rest.
+    const int nn = (int)m_nodes.size();
+    if (nn < 6) return;
+    uint16_t deg[kWindow] = {};
+    auto cost = [&]() {
+        int first[kWindow], sum = 0;
+        for (int k = 0; k < nn; ++k) {
+            first[k] = k;
+            const int p = m_nodes[(size_t)k];
+            for (int i = m_bondAt[(size_t)p]; i < m_bondAt[(size_t)p + 1]; ++i) {
+                const Bond& b = w.bonds[(size_t)m_bondList[(size_t)i]];
+                const int o = b.a == p ? b.b : b.a, on = o >= 0 ? m_nodeOf[(size_t)o] : -1;
+                if (on >= 0) { first[k] = std::min(first[k], on); ++deg[k]; }
+            }
+            for (int i = first[k]; i <= k; ++i) sum += i - std::max(first[k], first[i]) + 1;
+        }
+        return sum;
+    };
+    const int found = cost();
+    int by[kWindow];
+    for (int k = 0; k < nn; ++k) by[k] = deg[k] * kWindow + k;
+    std::sort(by, by + nn);
+    m_order.assign(m_nodes.begin(), m_nodes.end());
+    auto put = [&](int k, int p) { m_nodes[(size_t)k] = p; m_nodeOf[(size_t)p] = k; };
+    for (int k = 0; k < nn; ++k) put(k, m_order[(size_t)(by[k] % kWindow)]);
+    if (cost() >= found) for (int k = 0; k < nn; ++k) put(k, m_order[(size_t)k]);
 }
 
 void BreakWorld::addLoad(int node, const Vec3& at, const Vec3& f, const Vec3& mo) {
@@ -2162,7 +2246,13 @@ void BreakWorld::drain(float dt) {
         m_todo[(size_t)i].serial = ~0u;                 // it may come again
         const uint32_t before = m_serial;
         if (!work(g, dt)) {
-            if (g.lump >= 0 && g.serial == m_lumps[(size_t)g.lump].serial && m_lumps[(size_t)g.lump].pieces.size() == 1) m_lumps[(size_t)g.lump].rest = 2;
+            // It had it and it stood it: the same again does not count for a
+            // few steps, only something harder.
+            if (g.mode == Mode::Blow && !m_touch.empty() && (g.lump < 0 || g.serial == m_lumps[(size_t)g.lump].serial)) {
+                Stood& s = g.lump < 0 ? m_things[(size_t)g.thing].stood : m_lumps[(size_t)g.lump].stood;
+                s.e = s.ask;
+                s.tick = m_tick;
+            }
             continue;
         }
         m_listed = false;                               // who is where has changed
@@ -2177,14 +2267,20 @@ void BreakWorld::drain(float dt) {
 }
 
 void BreakWorld::lookRound() {
-    const bool look = m_tick % 60 == 0;                 // for steady loads: four times a second
+    // For steady loads: each of them four times a second, not all at once.
+    auto lookAt = [&](const Unit& u) { return (m_tick + (u.lump >= 0 ? u.lump : u.body)) % 60 == 0; };
     listUnits();
-    // Nobody breaks a loose board by lying beside it, but in a heap everything
-    // is beside everything: one that has just been looked at sits out two steps.
-    auto wants = [&](const Unit& u) { return u.lump >= 0 && m_lumps[(size_t)u.lump].breakable && m_lumps[(size_t)u.lump].rest == 0; };
-    for (const Unit& u : m_units) if (u.lump >= 0 && m_lumps[(size_t)u.lump].rest > 0) --m_lumps[(size_t)u.lump].rest;
+    // In a heap everything is beside everything, and what drags along a wall
+    // is at it every step: whether this blow is news.
+    auto news = [&](Stood& s, float e) {
+        if (s.asked != m_tick) { s.asked = m_tick; s.ask = 0.0f; }
+        s.ask = std::max(s.ask, e);
+        return m_tick - s.tick > 6 || e > 1.2f * s.e;
+    };
+    auto wants = [&](const Unit& u) { return u.lump >= 0 && m_lumps[(size_t)u.lump].breakable; };
     for (size_t i = 0; i < m_units.size(); ++i) {
         const Unit& u = m_units[i];
+        const bool look = lookAt(u);
         const float e = 0.5f * sq(u.speed) / u.im;
         const bool fast = u.speed > kSlow && e > 0.02f;
         if (!m_map.empty() && (fast || look) && u.hi.x - u.lo.x < 60.0f && u.hi.z - u.lo.z < 60.0f)
@@ -2193,10 +2289,10 @@ void BreakWorld::lookRound() {
                     const auto c = m_map.find(cellKey(x, z));
                     if (c == m_map.end()) continue;
                     for (int ti : c->second) {
-                        const Thing& t = m_things[(size_t)ti];
+                        Thing& t = m_things[(size_t)ti];
                         if (apart(u.lo, u.hi, t.lo, t.hi)) continue;
-                        if (fast && e > m_kinds[(size_t)t.kind]->least * (t.own ? 0.3f : 1.0f)) push(ti, -1);
-                        else if (look) weighSoon(ti);
+                        if (fast && e > m_kinds[(size_t)t.kind]->least * (t.own ? 0.3f : 1.0f)) { if (news(t.stood, e)) push(ti, -1); }
+                        else if (look && m_tick - t.weighed > 60) weighSoon(ti);
                     }
                 }
         if (!m_live) continue;
@@ -2205,8 +2301,12 @@ void BreakWorld::lookRound() {
             const bool a = wants(u), b = wants(o);
             if ((!a && !b) || apart(u.lo, u.hi, o.lo, o.hi)) continue;
             const float both = energy(u, o);
-            if (a && (look || both > m_lumps[(size_t)u.lump].least)) push(m_lumps[(size_t)u.lump].thing, u.lump, both > m_lumps[(size_t)u.lump].least ? Mode::Blow : Mode::Weight);
-            if (b && (look || both > m_lumps[(size_t)o.lump].least)) push(m_lumps[(size_t)o.lump].thing, o.lump, both > m_lumps[(size_t)o.lump].least ? Mode::Blow : Mode::Weight);
+            for (const Unit* x : { &u, &o }) {
+                if (!(x == &u ? a : b)) continue;
+                Lump& l = m_lumps[(size_t)x->lump];
+                if (both > l.least) { if (news(l.stood, both)) push(l.thing, x->lump); }
+                else if (x == &u ? look : lookAt(o)) push(l.thing, x->lump, Mode::Weight);
+            }
         }
         // Thrown against the ground or a wall.
         if (!wants(u) || e < m_lumps[(size_t)u.lump].least) continue;
@@ -2216,7 +2316,7 @@ void BreakWorld::lookRound() {
             m_static->query(u.lo, u.hi, m_found);
             near = !m_found.empty();
         }
-        if (near) push(m_lumps[(size_t)u.lump].thing, u.lump);
+        if (near && news(m_lumps[(size_t)u.lump].stood, e)) push(m_lumps[(size_t)u.lump].thing, u.lump);
     }
 }
 
@@ -2233,6 +2333,7 @@ void BreakWorld::beforeStep(float dt) {
             const int ti = m_asked.front();
             m_asked.erase(m_asked.begin());
             m_things[(size_t)ti].asked = false;
+            m_things[(size_t)ti].weighed = m_tick;
             if (m_things[(size_t)ti].live) push(ti, -1, Mode::Weight);
         }
         drain(dt);
@@ -2250,7 +2351,9 @@ void BreakWorld::afterStep(float dt) {
         Lump& l = m_lumps[i];
         if (!l.live) continue;
         m_stats.bodies += (int)l.bodies.size();
-        if (!lumpAwake((int)i)) { l.awakeFor = 0.0f; continue; }
+        // Woken at once by a neighbour it goes on counting from where it was,
+        // or a heap wakes itself for ever by turns.
+        if (!lumpAwake((int)i)) { l.awakeFor = std::max(0.0f, l.awakeFor - dt); continue; }
         hold((int)i);
         readPose((int)i);
         Vec3 v, w;
@@ -2258,7 +2361,8 @@ void BreakWorld::afterStep(float dt) {
         const float speed = length(v), rim = length(w) * l.reach;
         // Half a second of real movement and it counts from the start again; a
         // twitch of a heap that is settling does not.
-        l.awakeFor = speed > 1.0f || rim > 1.5f ? std::max(0.0f, l.awakeFor - 8.0f * dt) : l.awakeFor + dt;
+        const bool brisk = speed > 1.0f || rim > 1.5f;
+        l.awakeFor = brisk ? std::max(0.0f, l.awakeFor - 8.0f * dt) : l.awakeFor + dt;
         if (!l.foreign) {
             // A chip thrown off spins as fast as it flies, no faster, and air
             // is thick to something that light.
@@ -2269,8 +2373,11 @@ void BreakWorld::afterStep(float dt) {
             }
             const float spin = length(w), most = l.small ? 40.0f : 90.0f;
             if (spin * kw > most) kw = most / spin;
-            // Rocking on a splinter for ever is not what planks do.
-            if (l.awakeFor > calmAfter && speed < 0.4f && rim < 0.6f) {
+            // Rocking on a splinter for ever is not what planks do, and a
+            // splinter does not roll on for ever by itself.
+            // What is still in one piece is left alone: somebody may be
+            // pushing it along slowly.
+            if (l.awakeFor > calmAfter && !brisk && !(l.whole && !m_things[(size_t)l.thing].own)) {
                 const float k = std::exp((l.awakeFor > 2.0f * calmAfter ? -120.0f : -6.0f) * dt);
                 kv *= k;
                 kw *= k;

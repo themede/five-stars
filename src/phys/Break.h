@@ -229,6 +229,8 @@ private:
     struct Cut { int piece = -1; ShatterBlow blow; };
     struct Hinge { int bond = -1, joint = -1, la = -1, lb = -1; float age = 0.0f; };
     struct Shape { int piece = -1, shape = -1; };
+    // The last blow it had and stood, J, and when; what it is asked this step.
+    struct Stood { float e = 0.0f, ask = 0.0f; int tick = -1000, asked = -1; };
     struct Thing {
         uint32_t gen = 0;
         bool  live = false;
@@ -244,7 +246,9 @@ private:
         std::vector<int>   lumps;
         int   sore = -1;                    // a piece next to the last break
         bool  asked = false;                // its steady load is to be looked at
+        int   weighed = -1000;              // when it last was
         bool  hung = false;                 // it is in m_hung
+        Stood stood;
     };
     struct Lump {
         bool  live = false;
@@ -263,10 +267,12 @@ private:
         Vec3  P;                            // the prop's axes, world
         Quat  R = Quat::identity();
         float awakeFor = 0.0f, lying = 0.0f, fade = -1.0f;
+        int   quiet = 0;                    // looks in a row its heap was at rest
+        Vec3  lo, hi;                       // bounds, prop axes
         float reach = 0.0f;                 // from the centre of mass to its farthest corner
         float least = 0.0f;                 // J: nothing in it gives for less
         bool  held = false;                 // hangs from something that stands
-        int   rest = 0;                     // steps a single piece that has just stood a look is left alone
+        Stood stood;
     };
     // A thing or part of it a blow may land on: lump = -1: what is planted.
     enum class Mode : uint8_t { Blow, Weight, LetGo };
@@ -291,7 +297,7 @@ private:
         Vec3  at, n, t1, t2;
         float mu = 0.5f;
         float v = 0.0f;                     // closing speed as the target is met
-        float jn = 0.0f, j1 = 0.0f, j2 = 0.0f, dj = 0.0f;
+        float jn = 0.0f, j1 = 0.0f, j2 = 0.0f, dj = 0.0f, part = 1.0f;
         // Per direction (n, t1, t2): its lever about each side's centre, and
         // the spin a unit of impulse gives there.
         struct Row { Vec3 la, lb, sa, sb; float m = 0.0f; } row[3];
@@ -416,11 +422,11 @@ private:
     std::vector<Target> m_todo;
     std::vector<char>   m_off;                          // by piece: no longer held, not sorted out yet
     std::vector<int>    m_loadHead;
-    struct Heap { int up = 0, group = 0; bool calm = true; Vec3 lo, hi; };
+    struct Heap { int up = 0, group = 0; bool calm = true, still = true, rest = false; Vec3 lo, hi; float m = 0.0f, e = 0.0f; int quiet = 1 << 20; };
     std::vector<Heap>   m_heap;                         // awake groups, those that touch joined up
     std::vector<int>    m_heapOf;                       // by group
     std::vector<int>    m_loosened;                     // groups of bodies that lost a hinge
-    std::vector<int>    m_nodeOf, m_nodes, m_bondAt, m_bondList, m_linkBond, m_loadOf, m_root;
+    std::vector<int>    m_nodeOf, m_nodes, m_order, m_bondAt, m_bondList, m_linkBond, m_loadOf, m_root;
     std::vector<NetLink> m_links;
     std::vector<NetForce> m_forces;
     std::vector<double> m_f, m_x;
