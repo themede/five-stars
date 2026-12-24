@@ -197,14 +197,19 @@ Town::Town(const NewYork& city) : m_grid((size_t)(kNx * kNz)) {
             const bool body = nextFacade < b.facades.size() && lengthSq(b.facades[nextFacade].center - x.center) < 1e-6f;
             const Vec3 h = x.round ? Vec3(x.half.x * 1.12f, x.half.y + 0.6f, x.half.z * 1.12f) : x.half;
             const Vec3 up = x.round ? Vec3(0, 0.6f, 0) : Vec3();
+            // Over a shop (NewYork::shopLots) the house starts at the shop's ceiling:
+            // to this file it is a house like any other, with somebody else's front.
+            const bool shop = body && b.facades[nextFacade].upper && x.center.y - x.half.y < 5.0f;
             m_boxes.push_back({ x.center - h + up, x.center + h + up, body, x.round });
+            if (shop) m_boxes.back().lo.y = 0.0f;
             const Box& kept = m_boxes.back();
             for (int gx = cellX(kept.lo.x); gx <= cellX(kept.hi.x); ++gx)
                 for (int gz = cellZ(kept.lo.z); gz <= cellZ(kept.hi.z); ++gz) m_grid[(size_t)(gz * kNx + gx)].push_back((int)m_boxes.size() - 1);
             if (!body) continue;
             const CityFacade& f = b.facades[nextFacade++];
-            if (!f.upper) {
+            if (!f.upper || shop) {
                 House h2;
+                h2.shop = shop;
                 h2.block = (int)i;
                 h2.zone = b.zone;
                 h2.out = f.out;
@@ -220,8 +225,9 @@ Town::Town(const NewYork& city) : m_grid((size_t)(kNx * kNz)) {
             }
             House& h3 = m_houses.back();
             h3.tiers.push_back({ x.center - x.half, x.center + x.half, x.tint, x.skin, f });
+            if (shop) h3.tiers.back().lo.y = 0.0f;
             // Only a tower steps back this low.
-            if (f.upper && h3.tiers.front().hi.y < 30.0f) h3.kind = Kind::Tower;
+            if (f.upper && !shop && h3.tiers.front().hi.y < 30.0f) h3.kind = Kind::Tower;
         }
     }
     for (House& h : m_houses) {

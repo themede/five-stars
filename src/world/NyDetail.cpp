@@ -38,6 +38,21 @@ void NyPatches::into(NyDetail& d) {
     m_last = 0;
 }
 
+std::vector<NyRect> nyWithout(const NyRect& r, const std::vector<NyRect>& holes) {
+    std::vector<NyRect> left{ r }, next;
+    for (const NyRect& h : holes) {
+        next.clear();
+        for (const NyRect& a : left) {
+            const float x0 = std::max(a.x0, h.x0), x1 = std::min(a.x1, h.x1), z0 = std::max(a.z0, h.z0), z1 = std::min(a.z1, h.z1);
+            if (x1 <= x0 || z1 <= z0) { next.push_back(a); continue; }
+            const NyRect bits[4] = { { a.x0, a.z0, a.x1, z0 }, { a.x0, z1, a.x1, a.z1 }, { a.x0, z0, x0, z1 }, { x1, z0, a.x1, z1 } };
+            for (const NyRect& b : bits) if (b.x1 - b.x0 > 0.005f && b.z1 - b.z0 > 0.005f) next.push_back(b);
+        }
+        left.swap(next);
+    }
+    return left;
+}
+
 namespace nymesh {
 
 void quad(SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col) {

@@ -41,16 +41,17 @@ void NewYorkRender::Chunk::bound() {
 }
 
 // ================================= baking ====================================
-void NewYorkRender::bakeFar(const NyBlock& b, int id, Chunk& out) {
+void NewYorkRender::bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, int id, Chunk& out) {
     const Vec3 roof(.115f, .115f, .12f);
     if (b.zone != NyZone::Shore) {
         const Vec3 c(0.5f * (b.px0 + b.px1), 0.012f, 0.5f * (b.pz0 + b.pz1));
         SimpleMeshData& pave = out.skin[(int)NySkin::Pavement];
-        float hole[4] = { 1e9f, 1e9f, 1e9f, 1e9f };
+        std::vector<NyRect> holes;
+        for (const NyRect& r : cuts)
+            if (r.x1 > b.px0 && r.x0 < b.px1 && r.z1 > b.pz0 && r.z0 < b.pz1) holes.push_back(r);
         for (const NyBox& x : b.boxes)
             if ((x.skin == NySkin::Grass || x.skin == NySkin::Asphalt) && x.half.y < 0.05f && x.half.x > 20.0f && x.half.z > 5.0f) {
-                hole[0] = x.center.x - x.half.x; hole[1] = x.center.z - x.half.z;
-                hole[2] = x.center.x + x.half.x; hole[3] = x.center.z + x.half.z;
+                holes.push_back({ x.center.x - x.half.x, x.center.z - x.half.z, x.center.x + x.half.x, x.center.z + x.half.z });
             }
         // In pieces, so the vertex colour can carry a little dirt.
         const int nx = std::max(1, (int)((b.px1 - b.px0) / 12.0f)), nz = std::max(1, (int)((b.pz1 - b.pz0) / 12.0f));
@@ -61,17 +62,8 @@ void NewYorkRender::bakeFar(const NyBlock& b, int id, Chunk& out) {
                 // None under a lawn or the tarmac of the strip: sheets a centimetre
                 // apart flicker from across the district.
                 const float s = 0.30f + 0.03f * (float)(((i * 7 + k * 13 + id * 3) % 5) - 2);
-                auto piece = [&](float ax, float az, float bx, float bz) {
-                    if (bx - ax > 0.01f && bz - az > 0.01f)
-                        quad(pave, Vec3(ax, c.y, bz), Vec3(bx, c.y, bz), Vec3(bx, c.y, az), Vec3(ax, c.y, az), Vec3(s, s, s * 0.97f));
-                };
-                const float hx0 = clampf(hole[0], x0, x1), hx1 = clampf(hole[2], x0, x1);
-                const float hz0 = clampf(hole[1], z0, z1), hz1 = clampf(hole[3], z0, z1);
-                if (hx1 <= hx0 || hz1 <= hz0) { piece(x0, z0, x1, z1); continue; }
-                piece(x0, z0, x1, hz0);
-                piece(x0, hz1, x1, z1);
-                piece(x0, hz0, hx0, hz1);
-                piece(hx1, hz0, x1, hz1);
+                for (const NyRect& p : nyWithout({ x0, z0, x1, z1 }, holes))
+                    quad(pave, Vec3(p.x0, c.y, p.z1), Vec3(p.x1, c.y, p.z1), Vec3(p.x1, c.y, p.z0), Vec3(p.x0, c.y, p.z0), Vec3(s, s, s * 0.97f));
             }
     }
     for (const NyBox& x : b.boxes) {
@@ -181,7 +173,7 @@ bool NewYorkRender::create(Renderer& gfx, const NewYork& city, const RoadNet& ne
         const unsigned n = std::min(6u, std::max(1u, std::thread::hardware_concurrency() / 2));
         for (unsigned t = 0; t < n; ++t)
             pool.emplace_back([&] {
-                for (int i; (i = next.fetch_add(1)) < (int)blocks.size(); ) bakeFar(blocks[(size_t)i], i, m_chunks[(size_t)i]);
+                for (int i; (i = next.fetch_add(1)) < (int)blocks.size(); ) bakeFar(blocks[(size_t)i], city.cuts(), i, m_chunks[(size_t)i]);
             });
         for (std::thread& t : pool) t.join();
     }

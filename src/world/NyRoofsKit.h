@@ -90,6 +90,7 @@ struct House {
     std::vector<Tier> tiers;      // bottom to top
     uint32_t seed = 1;
     bool  glass = false;
+    bool  shop = false;           // its ground floor is a shop, made by NyShops
     float above = 0.0f;           // how far the layout's own things rise over the top roof
     const Tier& top() const { return tiers.back(); }
 };

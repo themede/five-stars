@@ -109,6 +109,15 @@ struct NyBlock {
 
 struct NyLabel { const char* text; Vec3 pos; int rank; };     // for the map
 
+// A rectangle of ground, seen from above.
+struct NyRect {
+    float x0, z0, x1, z1;
+    bool has(float x, float z) const { return x > x0 && x < x1 && z > z0 && z < z1; }
+};
+// The ground floor of a house left out of its walls: NyShops builds the front and
+// the room behind it. The house stands above, from `high` up.
+struct NyShopLot { NyRect at; Vec3 out; float high; };
+
 class NewYork {
 public:
     // Roads first: everything else is placed around them.
@@ -132,6 +141,11 @@ public:
     void standTops(StandTops& out) const;
     // More of them, from the parts of the district made elsewhere (NyDetail).
     void addSolids(const std::vector<Solid>& s) { m_extra.insert(m_extra.end(), s.begin(), s.end()); }
+    // Holes in the pavement, and where there is room under the ground (NyDetail).
+    void addUnder(const std::vector<NyRect>& cuts, const std::vector<NyRect>& vaults) { m_cuts = cuts; m_vaults = vaults; }
+    const std::vector<NyRect>& cuts() const { return m_cuts; }
+    const std::vector<NyRect>& vaults() const { return m_vaults; }
+    const std::vector<NyShopLot>& shopLots() const { return m_shops; }
     void addLabels(const std::vector<NyLabel>& l) { m_labels.insert(m_labels.end(), l.begin(), l.end()); }
     // The bridge: towers, anchorages, the island. Drawn and collided with.
     const std::vector<NyBox>& landmarks() const { return m_marks; }
@@ -159,6 +173,9 @@ private:
     int m_site[(int)NySite::Count] = {};
     std::vector<NyBox> m_marks;
     std::vector<Solid> m_extra;
+    std::vector<NyRect> m_cuts, m_vaults;
+    std::vector<NyShopLot> m_shops;
+    int m_shopTurn = 0;
     std::vector<CityLamp> m_lamps;
     std::vector<NyLabel> m_labels;
     Decks m_decks;

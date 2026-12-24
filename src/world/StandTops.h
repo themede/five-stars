@@ -21,6 +21,17 @@ public:
 
     void clear();
     void add(const Vec3& centre, const Vec3& half, bool stand = true);
+    // Below the pavement: where it is cut away, and the stretches with rooms under it.
+    struct Area { float x0, z0, x1, z1; };
+    void addCut(const Area& a) { m_cuts.push_back(a); }
+    void addVault(const Area& a) { m_vaults.push_back(a); }
+    // Nothing of the ground itself is under a body whose feet are at y.
+    bool noGround(float x, float z, float y) const {
+        for (const Area& a : m_cuts) if (x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1) return true;
+        if (y > -0.6f) return false;
+        for (const Area& a : m_vaults) if (x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1) return true;
+        return false;
+    }
     // Is there something solid at height y between two places close together?
     bool wallBetween(float x0, float z0, float x1, float z1, float y) const;
     bool empty() const { return m_boxes.empty(); }
@@ -37,6 +48,7 @@ private:
         return ((uint32_t)x * 73856093u ^ (uint32_t)z * 19349663u) & (kBuckets - 1);
     }
     static constexpr size_t kBuckets = 1u << 14;
+    std::vector<Area> m_cuts, m_vaults;
     std::vector<Box> m_boxes;
     std::vector<std::vector<Cell>> m_table;
 };

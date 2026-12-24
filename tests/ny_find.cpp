@@ -7,7 +7,11 @@
 using namespace pm;
 
 int main(int argc, char** argv) {
-    if (argc < 4) return 0;
+    if (argc < 4) {
+        RoadNet n; NewYork c; NewYork::layRoads(n); c.build(n);
+        for (const NyShopLot& s : c.shopLots()) std::printf("shop lot x %.1f..%.1f z %.1f..%.1f out %.0f\n", s.at.x0, s.at.x1, s.at.z0, s.at.z1, s.out.x);
+        return 0;
+    }
     const float x = (float)std::atof(argv[1]), z = (float)std::atof(argv[2]), r = (float)std::atof(argv[3]);
     RoadNet net; NewYork city; NewYork::layRoads(net); city.build(net);
     NyDetail d; buildNyParts(city, net, d);

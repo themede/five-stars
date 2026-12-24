@@ -118,6 +118,7 @@ struct GroundProbe {
     bool  onFloor = false;       // aboard something with a floor of its own, at `floor`
     float floor = 0.0f;
 
+    static constexpr float kDeep = -40.0f;   // no floor at all
     float height(float x, float z) const;
     // The deck or the top above the ground here, if there is one to stand on.
     bool  raised(float x, float z, float& y) const;

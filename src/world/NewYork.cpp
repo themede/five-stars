@@ -310,6 +310,20 @@ void NewYork::house(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng) {
         b.top = std::max(b.top, top);
         return b.boxes.size() - 1;
     };
+    // Every few houses along an avenue the ground floor is a real shop, made
+    // elsewhere: the house then starts at its ceiling.
+    auto front = [&](float inset, float top, const Vec3& tint, NySkin skin, CityFacade::Kind kind, unsigned faces) {
+        const float cz = 0.5f * (lot.z0 + lot.z1);
+        const bool shop = ew && !lot.corner && wide > 7.4f && wide < 24.0f && deep > 14.0f && std::fabs(cz) < 760.0f &&
+                          zone != NyZone::Strip && zone != NyZone::Tower && m_shopTurn++ % 5 == 2;
+        const float high = 4.4f;
+        const size_t i = body(inset, 0.0f, shop ? high : 0.0f, top, tint, skin, kind, true, faces, shop);
+        if (shop) {
+            const NyBox& B = b.boxes[i];
+            m_shops.push_back({ { B.center.x - B.half.x, B.center.z - B.half.z, B.center.x + B.half.x, B.center.z + B.half.z }, lot.out, high });
+        }
+        return i;
+    };
     // A parapet round the roof and what stands on it.
     auto roof = [&](size_t bodyIndex, const Vec3& tint, bool tank) {
         const NyBox B = b.boxes[bodyIndex];
@@ -346,7 +360,7 @@ void NewYork::house(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng) {
     if (zone == NyZone::Tenement || zone == NyZone::Strip) {
         const float h = zone == NyZone::Strip ? 8.6f + 2.7f * (float)dice(rng, 2) : 14.2f + 2.75f * (float)dice(rng, 3);
         const Vec3 tint = kBrickTint[dice(rng, 8)];
-        const size_t i = body(0.9f, 0.0f, 0, h, tint, NySkin::Brick, CityFacade::Brownstone, true, lot.corner ? 15u : 3u, false);
+        const size_t i = front(0.9f, h, tint, NySkin::Brick, CityFacade::Brownstone, lot.corner ? 15u : 3u);
         const NyBox B = b.boxes[i];
         const float f = ew ? B.half.x : B.half.z;
         const Vec3 side = ew ? Vec3(0, 0, 1) : Vec3(1, 0, 0), aside(std::fabs(lot.out.x), 0, std::fabs(lot.out.z));
@@ -365,7 +379,7 @@ void NewYork::house(NyBlock& b, const Lot& lot, NyZone zone, uint32_t& rng) {
         const float h = 24.0f + 3.4f * (float)dice(rng, zone == NyZone::Tower ? 11 : 8);
         const bool stone = rnd(rng) < 0.35f;
         const Vec3 tint = stone ? kStoneTint[dice(rng, 4)] : kBrickTint[dice(rng, 8)];
-        const size_t i = body(0.0f, 0.0f, 0, h, tint, stone ? NySkin::Stone : NySkin::Brick, CityFacade::Tower, true, 15u, false);
+        const size_t i = front(0.0f, h, tint, stone ? NySkin::Stone : NySkin::Brick, CityFacade::Tower, 15u);
         if (h > 40.0f && wide > 14.0f)
             roof(body(3.0f, 2.6f, h, h + 3.4f * (float)(2 + dice(rng, 3)), tint, stone ? NySkin::Stone : NySkin::Brick,
                       CityFacade::Tower, false, 15u, true), tint, true);
@@ -794,6 +808,8 @@ void City::buildNewYork() {
 
 void NewYork::standTops(StandTops& out) const {
     out.clear();
+    for (const NyRect& r : m_cuts) out.addCut({ r.x0, r.z0, r.x1, r.z1 });
+    for (const NyRect& r : m_vaults) out.addVault({ r.x0, r.z0, r.x1, r.z1 });
     for (const NyBlock& b : m_blocks)
         for (const NyBox& x : b.boxes) if (x.solid) out.add(x.center, x.half);
     for (const NyBox& x : m_marks) if (x.solid) out.add(x.center, x.half);
@@ -848,7 +864,8 @@ void NewYork::solidsNear(const Vec3& p, float radius, std::vector<Solid>& out) c
     // Nearest first, so a full pool loses the far ones.
     std::sort(out.begin(), out.end(), [&](const Solid& a, const Solid& b) {
         auto d = [&](const Solid& s) {
-            return sq(std::max(std::fabs(s.center.x - p.x) - s.half.x, 0.0f)) + sq(std::max(std::fabs(s.center.z - p.z) - s.half.z, 0.0f));
+            return sq(std::max(std::fabs(s.center.x - p.x) - s.half.x, 0.0f)) + sq(std::max(std::fabs(s.center.z - p.z) - s.half.z, 0.0f)) +
+                   sq(3.0f * std::max(std::fabs(s.center.y - p.y) - s.half.y, 0.0f));
         };
         return d(a) < d(b);
     });

@@ -18,7 +18,8 @@ inline Vec3 along(const Vec3& right) { return Vec3(-right.z, 0, right.x); }
 
 float GroundProbe::height(float x, float z) const {
     if (onFloor) return floor;
-    const float y = ground ? ground->heightAt(x, z) : 0.0f;
+    float y = ground ? ground->heightAt(x, z) : 0.0f;
+    if (tops && tops->noGround(x, z, refY)) y = kDeep;
     float up;
     return raised(x, z, up) ? std::max(y, up) : y;
 }

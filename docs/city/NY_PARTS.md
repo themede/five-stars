@@ -41,7 +41,7 @@ x east, z north, y up. Left handed: `cross(up, dir)` is the right hand side of
   the bridge east of x = 765 (the shore). `city.decks().ceiling(x, z, 0)` is the
   underside of whatever deck is over a point, 1e9 when none; `decks().below(...)`
   the surface. Ramps come down to street level: ask, do not assume.
-* The park: `ny::kParkX0..X1, kParkZ0..Z1`. Water surface about y = -1.2 (see
+* The park: `ny::kParkX0..X1, kParkZ0..Z1`. Water surface about y = -0.35 (see
   `Water.h`), river from x = 765 to about 1400 and beyond.
 * The player starts at (-69.5, 0, -148) facing +z.
 
@@ -94,3 +94,33 @@ Then look. `nyPicture` writes 1280 x 720 BMPs; `bash build_ny/png.sh a.bmp` make
 PNG to open. Look from where a player stands (eye 1.7 m), from across the street and
 from above, find what is wrong or bare, fix it, look again. The picture has no
 buildings of the district in it, only the part.
+
+## Rooms, floors and places
+
+Everything below works in the game; a part only fills the vectors of `NyDetail`.
+
+* **Floors.** The top of every solid is something to stand on: a person steps up
+  0.45 m at most and falls off an edge. So a floor is a solid box, a stair is a box
+  per step (rise 0.15 to 0.19 m), an upper storey is a box with a hole left for the
+  stair. A body is 0.35 m in radius and needs 1.85 m of head room; doors at least
+  1.1 m wide and 2.2 m high, passages 1.4 m.
+* **A building one can enter** is walls as several thin solids (0.15 to 0.4 m) with
+  a gap at the door, a ceiling solid, and inside faces to match. No door leaves that
+  need opening: hold them open, or leave them out.
+* **`rooms`**: the inside of each enclosed space, for its sound, its light and the
+  rain. Sky light does not know about roofs, so set `ambient` (0.35 a bright hall
+  with windows, 0.2 a shop, 0.12 a cellar) and give it `lamps` of its own. The
+  engine lights with the sixteen nearest, so few and strong: one per 6 to 10 m,
+  power 60 to 200, range 9 to 16. Their glass is `glow`.
+* **`places`**: where F does something: `NyUse` in `NyDetail.h`. Put the spot on a
+  floor, clear of solids.
+* **Under the ground.** `cuts` takes away the pavement (never a roadway, a lawn or
+  the strip along the crosstown); `vaults` says over which rectangle there are rooms
+  below. Down there only solids are floors. Leave at least 0.6 m between a ceiling
+  and the street, and a wall or a railing round every hole but at the stair.
+* **Shops.** `city.shopLots()` are ground floors left open under real houses: a
+  rectangle, the side of the street, and the height of the house above (4.4 m). The
+  part that fills them builds the front, both side walls, the back and the ceiling.
+* `tests/ny_walk.h` walks a body through solids step by step: use it to prove that
+  every room can be entered and left. `build_ny/ny_find.exe x z r` lists what is at
+  a place; `build_ny/ny_find.exe` alone lists the shop lots.

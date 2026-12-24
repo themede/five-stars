@@ -69,7 +69,7 @@ private:
         std::atomic<int> state{ 0 };      // 0 queued, 1 baked, 2 on the card
         size_t tris = 0;
     };
-    static void bakeFar(const NyBlock& b, int id, Chunk& out);
+    static void bakeFar(const NyBlock& b, const std::vector<NyRect>& cuts, int id, Chunk& out);
     static void bakeNear(const NyBlock& b, int id, CityBatches& out);
     void worker();
     bool uploadChunk(Renderer& gfx, Chunk& c);

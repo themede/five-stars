@@ -1221,6 +1221,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // the player are in the lists above, in slots of their own at the end.
     NewYork nyc;
     NyDetail nycDetail;
+    std::vector<Room> nycRooms;           // their names point into nycDetail.rooms
     const int poolBase = (int)obstacles.size();
     const int poolSlots = newYork ? nyc.cfg.solidSlots : 0;
     for (int i = 0; i < poolSlots; ++i) {
@@ -1522,6 +1523,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         buildNyParts(nyc, roads, nycDetail);
         nyc.addSolids(nycDetail.solids);
         nyc.addLabels(nycDetail.labels);
+        nyc.addUnder(nycDetail.cuts, nycDetail.vaults);
+        if (!nycDetail.cuts.empty()) {               // the ground sheet, with the holes in it
+            SimpleMeshData sheet;
+            for (float x0 = -1500.0f; x0 < NewYork::kShore; x0 += 400.0f)
+                for (float z0 = -2000.0f; z0 < 2000.0f; z0 += 400.0f)
+                    for (const NyRect& r : nyWithout({ x0, z0, std::min(x0 + 400.0f, NewYork::kShore), z0 + 400.0f }, nycDetail.cuts))
+                        nymesh::quad(sheet, Vec3(r.x0, -0.03f, r.z1), Vec3(r.x1, -0.03f, r.z1), Vec3(r.x1, -0.03f, r.z0),
+                                     Vec3(r.x0, -0.03f, r.z0), Vec3(0.30f, 0.30f, 0.29f));
+            for (float x0 = NewYork::kShore; x0 < 2300.0f; x0 += 384.0f)
+                for (float z0 = -2000.0f; z0 < 2000.0f; z0 += 400.0f)
+                    nymesh::quad(sheet, Vec3(x0, -11.3f, z0 + 400), Vec3(std::min(x0 + 384.0f, 2300.0f), -11.3f, z0 + 400),
+                                 Vec3(std::min(x0 + 384.0f, 2300.0f), -11.3f, z0), Vec3(x0, -11.3f, z0), Vec3(0.30f, 0.30f, 0.29f));
+            groundMesh.release();
+            groundMesh = gfx.createSimpleMesh(sheet.verts, sheet.idx);
+        }
+        for (const NyRoom& r : nycDetail.rooms) {
+            Room m;
+            m.kind = RoomKind::Hideout;
+            m.minp = r.lo; m.maxp = r.hi;
+            m.ambient = r.ambient; m.muffle = r.muffle;
+            m.weatherSeal = true;
+            m.name = r.name;
+            nycRooms.push_back(m);
+        }
         roads.setSignalView(spawnPos, 260.0f);
         lamps = nyc.lamps();
         lamps.insert(lamps.end(), nycDetail.lamps.begin(), nycDetail.lamps.end());
@@ -3192,6 +3217,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             float up;
             const Vec3 at = hero.state().pos;
             heroProbe.onFloor = false;
+            const Room* inside = nullptr;
+            for (const Room& r : nycRooms)
+                if (r.contains(at + Vec3(0, 1, 0)) && (!inside || r.volume() < inside->volume())) inside = &r;
+            interiors.setOpenRoom(inside);
+            if (nycTops.noGround(at.x, at.z, at.y)) feetGround.height = GroundProbe::kDeep;
             if (heroProbe.raised(at.x, at.z, up) && up > feetGround.height + 0.01f) {
                 feetGround.feel = groundFeel(Surface::Concrete);
                 feetGround.height = up;

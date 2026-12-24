@@ -34,8 +34,40 @@ struct NyPart {
     void   bounds(Vec3& lo, Vec3& hi) const;
 };
 
+// A room, by its inside: what the player hears, how dark it is, whether it rains.
+struct NyRoom {
+    Vec3  lo, hi;
+    float ambient = 0.45f;         // sky light left, against the street's 1
+    float muffle = 0.5f;           // 0 the street, 1 a sealed cellar
+    char  name[32] = "";
+};
+// A place where F does something. What it does is the game's business (src/game);
+// a part only says that a counter, a bench or a lift is here.
+enum class NyUse : int {
+    Shop = 0,                      // id: ShopKind (src/game/Shops.h). Stand at the counter
+    Seat,                          // sit down facing yaw
+    Lift,                          // to `to`
+    Look,                          // read `name`
+    Work,                          // id: JobKind (src/game/Jobs.h). Where a job is given
+    Count
+};
+struct NyPlace {
+    NyUse use = NyUse::Look;
+    Vec3  pos;                     // where the player stands, feet
+    float radius = 1.2f, yaw = 0.0f;
+    int   id = 0;
+    Vec3  to;
+    char  name[48] = "";
+};
+
 struct NyDetail {
     std::vector<NyPart>         parts;
+    // Ground taken away: no pavement is drawn there and nobody stands on it. Only
+    // inside a block's kerbs, never on a roadway. And where rooms are under the
+    // ground, so that whoever is down there stands on their floors.
+    std::vector<NyRect>         cuts, vaults;
+    std::vector<NyRoom>         rooms;
+    std::vector<NyPlace>        places;
     std::vector<NewYork::Solid> solids;    // to walk into, drive into, shoot at
     std::vector<CityLamp>       lamps;     // light sources, on after dark
     std::vector<NyLabel>        labels;    // names for the map
@@ -73,6 +105,9 @@ struct NyMover {
     // same arguments must give the same picture: position is a function of time.
     virtual void update(double seconds, float hour, const Vec3& eye) = 0;
 };
+
+// What is left of a rectangle when others are taken out of it.
+std::vector<NyRect> nyWithout(const NyRect& r, const std::vector<NyRect>& holes);
 
 // Triangles. Every face is given by the way it looks, so none can be inside out.
 namespace nymesh {

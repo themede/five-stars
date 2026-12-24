@@ -18,7 +18,7 @@ public:
     Fronts(const NewYork& city, NyDetail& out) : m_city(city), m_town(city), m_out(out) {}
 
     void run() {
-        for (const House& h : m_town.houses()) one(h);
+        for (const House& h : m_town.houses()) if (!h.shop) one(h);
         m_bulk.into(m_out);
         m_fine.into(m_out);
     }

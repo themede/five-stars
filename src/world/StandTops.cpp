@@ -7,6 +7,8 @@ namespace pm {
 void StandTops::clear() {
     m_boxes.clear();
     m_table.clear();
+    m_cuts.clear();
+    m_vaults.clear();
 }
 
 void StandTops::add(const Vec3& c, const Vec3& h, bool stand) {
