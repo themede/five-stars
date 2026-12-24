@@ -3,6 +3,7 @@
 // drawn finer than the map and filtered down.
 #pragma once
 #include "common.h"
+#include "ground_tools.h"
 
 namespace materials {
 namespace grown {
@@ -10,6 +11,12 @@ namespace grown {
 inline Vec3 mix(const Vec3& a, const Vec3& b, float t) { return a + (b - a)*t; }
 inline float rnd(int a, int b, int seed) { return hf(a, b, seed); }
 inline float rndIn(int a, int b, int seed, float lo, float hi) { return lo + (hi - lo)*hf(a, b, seed); }
+
+// The i-th of a series of places over a tile (0..1), each far from the ones
+// before it: things laid in this order leave neither bald patches nor heaps,
+// which is what the eye finds again in the next repeat.
+inline float spreadU(int i, int seed) { return fr(hf(1, 7, seed) + i*.7548777f + .035f*hf(i, 5, seed)); }
+inline float spreadV(int i, int seed) { return fr(hf(2, 7, seed) + i*.5698403f + .035f*hf(i, 6, seed)); }
 
 // Gradient noise in the plane, about -1..1. The lattice wraps every px by py
 // cells; 0 leaves an axis open, for a coordinate that never meets the seam.
