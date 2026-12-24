@@ -384,7 +384,7 @@ void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
         r.setSurface(nullptr);
     }
     for (const Plant& p : m_plants) {
-        if (p.kind != PlantKind::Grass && p.kind != PlantKind::Reed) continue;
+        if (p.kind != PlantKind::Reed && !(p.kind == PlantKind::Grass && settings.drawGrass)) continue;
         const GpuMesh& mesh = m_draw->foliage[(int)p.kind];
         if (!mesh.indexCount) continue;
         const float dx = p.base.x - viewPos.x;

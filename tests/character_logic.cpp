@@ -95,6 +95,17 @@ static void testSprintWinds() {
           (double)c.gaitUsed());
     check(c.effort() > 0.85f, "effort is near empty", c.effort());
 
+    // Shift held for forty seconds more: never slower than a jog, and the legs
+    // come back while jogging.
+    float slowest = 99.0f, fastest = 0.0f;
+    for (int i = 0; i < (int)(40.0f / dt); ++i) {
+        c.update(Vec3(0.0f, 0.0f, 1.0f), 2, dt);
+        slowest = std::min(slowest, c.state().speed);
+        fastest = std::max(fastest, c.state().speed);
+    }
+    check(slowest > 0.97f * c.config.jogSpeed, "held on, it never gets slower than a jog, m/s", slowest);
+    check(fastest > 0.80f * c.config.sprintSpeed, "and it sprints again once the breath is back, m/s", fastest);
+
     c.setGaitCap(0);
     c.update(Vec3(0.0f, 0.0f, 1.0f), 2, dt);
     check(c.gaitUsed() == 0, "a punch cap forces a walk even on shift",
@@ -401,31 +412,43 @@ static void testPivotBeforeTheWalk() {
           c.state().speed);
 }
 
-static void testCutDrifts() {
-    std::printf("[a sprint cut keeps the old heading]\n");
-    Character run, walk;
-    run.init(Vec3(), 0.0f);
-    walk.init(Vec3(), 0.0f);
+// Until 24 December this test asked for the opposite: a sprint that turned its
+// face and flew on sideways for a second, eight metres of it. On the screen that
+// was a skid, so now the feet have to take the old line away. Ice still slides.
+static void testCutHolds() {
+    std::printf("[a cut goes where the stick goes, and only ice drifts]\n");
     const float dt = 1.0f / 120.0f;
-    for (int i = 0; i < 240; ++i) {
-        run.update(Vec3(0, 0, 1), 2, dt);
-        walk.update(Vec3(0, 0, 1), 0, dt);
-    }
-    check(run.state().speed > 5.0f, "it reached a sprint, m/s", run.state().speed);
-
-    for (int i = 0; i < 66; ++i) {          // 0.55 s of 90
-        run.update(Vec3(1, 0, 0), 2, dt);
-        walk.update(Vec3(1, 0, 0), 0, dt);
-    }
-    check(run.state().velocity.z > 3.60f,
-          "0.55 s later the sprint is still on the old line, m/s",
-          run.state().velocity.z);
-    check(walk.state().velocity.z < 0.80f,
-          "a walk has already left that line, m/s",
-          walk.state().velocity.z);
-    check(std::fabs(run.state().sideVel) > 1.60f,
-          "and the leftover is across the feet, m/s",
-          std::fabs(run.state().sideVel));
+    struct Cut { float turned = -1.0f, on = 0.0f, side = 0.0f, low = 99.0f; };
+    const auto cut = [&](int gait, float deg, float grip) {
+        Character c;
+        c.init(Vec3(), 0.0f);
+        for (int i = 0; i < 300; ++i) c.update(Vec3(0, 0, 1), gait, dt);
+        c.setTraction(grip);
+        const Vec3 from = c.state().pos;
+        const float a = deg * DEG2RAD;
+        Cut r;
+        for (int i = 1; i <= 360; ++i) {
+            c.update(Vec3(std::sin(a), 0, std::cos(a)), gait, dt);
+            const CharacterState& s = c.state();
+            const float off = std::fabs(wrapPi(a - std::atan2(s.velocity.x, s.velocity.z)));
+            if (r.turned < 0.0f && s.speed > 0.5f && off < 10.0f * DEG2RAD) r.turned = (float)i * dt;
+            r.on = std::max(r.on, s.pos.z - from.z);
+            r.side = std::max(r.side, std::fabs(s.sideVel));
+            r.low = std::min(r.low, s.speed);
+        }
+        return r;
+    };
+    const Cut jog = cut(1, 90, 1), run = cut(2, 90, 1), back = cut(2, 180, 1), left = cut(2, -90, 1), ice = cut(2, 90, 0.2f);
+    check(jog.turned > 0.0f && jog.turned < 0.42f, "a jog has turned a corner after, s", jog.turned);
+    check(jog.on < 0.90f, "and went on the old way for, m", jog.on);
+    check(run.turned > 0.0f && run.turned < 0.55f, "a sprint has turned a corner after, s", run.turned);
+    check(run.on < 2.00f, "and went on the old way for, m", run.on);
+    check(run.side < 1.60f, "flying sideways at most at, m/s", run.side);
+    check(run.low > 3.80f, "and is still running in the middle of it, m/s", run.low);
+    check(std::fabs(left.turned - run.turned) < 0.01f, "to the left just as to the right, s", left.turned);
+    check(back.turned > 0.0f && back.turned < 0.95f, "a sprint runs back after, s", back.turned);
+    check(back.on < 2.40f, "and went on the old way for, m", back.on);
+    check(ice.on > 2.2f * run.on && ice.side > 3.0f, "ice carries him on, m", ice.on);
 }
 
 static void testGaitDropsThroughPlants() {
@@ -523,7 +546,7 @@ int main() {
     testWalkDeparts();
     testSandSinksTheFeet();
     testPivotBeforeTheWalk();
-    testCutDrifts();
+    testCutHolds();
     testGaitDropsThroughPlants();
     testLandRecovers();
 

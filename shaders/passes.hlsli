@@ -5,17 +5,20 @@
 //  three pairs of entry points in it:
 //
 //    scene     VS(...) -> SV_POSITION ...   PS -> float4 SV_Target
-//              rgb = linear radiance, never clamped; a = packReflect(roughness,
-//              metallic), or 1 for "no screen space reflection here".
-//    prepass   PS -> PrepassOut. Must move the vertices EXACTLY as the scene
-//              entry does: the scene pass tests against the depth written here.
+//              rgb = linear radiance, never clamped; a = 1.
+//    prepass   PS -> float4 SV_Target, made by packPrepass(). Must move the
+//              vertices EXACTLY as the scene entry does: the scene pass tests
+//              against the depth written here.
 //    shadow    VS writes mul(float4(world, 1), gShadowViewProj). A pixel shader
 //              only if it clips.
 //
 //  Registers a module may use without asking:
-//    t20..t31 textures, s5..s7 samplers, b9 and b13 constant buffers.
-//  Everything below that belongs to the engine and is bound in every pass
-//  (s2 = anisotropic wrap is usable in the shadow pass as well).
+//    t10..t19 textures, s4 and s5 samplers, b9 and b11 constant buffers.
+//  t10..t16 are the material scans of pbr.hlsli: a shader that calls
+//  applySurface() and its friends cannot have them. The compiler drops what an
+//  entry point does not read, so sharing the numbers costs nothing. Both stages
+//  see one table: a texture the vertex shader reads has its slot to itself too.
+//  s2 (anisotropic wrap) is bound from the first scene pass on.
 // =============================================================================
 #ifndef PM_PASSES_HLSLI
 #define PM_PASSES_HLSLI
@@ -57,31 +60,7 @@ float3x3 instanceBasis(PMInstance i)
                     i.r0.z, i.r1.z, i.r2.z);
 }
 
-// Wind sway of a plant: nothing at the foot, gFx.z metres for every metre of
-// height in a fresh breeze, and two frequencies so a row of them does not march.
-float3 swayPoint(float3 wp, float3 origin, float amount, float time)
-{
-    if (amount <= 0.0) return wp;
-    float h = max(wp.y - origin.y, 0.0);
-    float2 w = gWind.xz;
-    float speed = length(w);
-    float2 dir = speed > 0.05 ? w / speed : float2(1.0, 0.0);
-    float phase = dot(origin.xz, float2(0.71, 1.13));
-    float slow = sin(time * 1.1 + phase);
-    float fast = sin(time * 3.7 + phase * 2.3 + wp.x * 1.9 + wp.z * 1.4);
-    float bend = amount * pow(h, 1.2) * saturate(0.10 + speed * 0.10);
-    wp.xz += dir * bend * (0.55 + 0.45 * slow) + float2(-dir.y, dir.x) * bend * 0.35 * fast;
-    wp.y  -= bend * bend * 0.35;
-    return wp;
-}
-
 // ------------------------------------------------------------- prepass ------
-struct PrepassOut
-{
-    float4 geo : SV_Target0;   // rg octahedral normal, b roughness/metal, a view depth
-    float2 vel : SV_Target1;   // uv now minus uv last frame
-};
-
 // Distance along the camera's forward axis, not the distance to the camera.
 // That is what makes the ray reconstruction later a plain multiply.
 float viewDepth(float3 worldPos) { return dot(worldPos - gCamPos.xyz, gCamFwd.xyz); }
@@ -97,22 +76,10 @@ float2 octEncode(float3 n)
     return n.xy;
 }
 
-float2 velocityOf(float3 worldNow, float3 worldBefore)
+// N in world space. The one target of the prepass, as prepass.hlsl packs it.
+float4 packPrepass(float3 N, float roughness, float metallic, float3 worldPos)
 {
-    float4 a = mul(float4(worldNow, 1.0), gViewProjClean);
-    float4 b = mul(float4(worldBefore, 1.0), gPrevViewProj);
-    if (b.w <= 1e-4) return float2(0.0, 0.0);
-    float2 na = a.xy / max(a.w, 1e-4), nb = b.xy / b.w;
-    return float2(na.x - nb.x, nb.y - na.y) * 0.5;
-}
-
-// N world space, worldBefore = worldNow for anything that does not move.
-PrepassOut packPrepass(float3 N, float roughness, float metallic, float3 worldNow, float3 worldBefore)
-{
-    PrepassOut o;
-    o.geo = float4(octEncode(normalize(N)), packRoughMetal(roughness, metallic), viewDepth(worldNow));
-    o.vel = velocityOf(worldNow, worldBefore);
-    return o;
+    return float4(octEncode(normalize(N)), packRoughMetal(roughness, metallic), viewDepth(worldPos));
 }
 
 #endif

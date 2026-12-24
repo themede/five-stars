@@ -83,14 +83,17 @@ int SoftBody::addTri(int a, int b, int c, int group, uint8_t material) {
     return (int)tris.size() - 1;
 }
 
-int SoftBody::addFold(int p, int a, int b, int c, float gap, float k, float yield, int group) {
+int SoftBody::addFold(int p, int a, int b, int c, float gap, float k, float yield, int group, float press) {
     const Vec3 xa = x[(size_t)a], d = x[(size_t)p] - xa;
-    // Wound so that the plane faces p.
-    if (dot(d, cross(x[(size_t)b] - xa, x[(size_t)c] - xa)) < 0.0f) std::swap(b, c);
+    // Wound so that the plane faces p; the point of a panel is in it, either way will do.
+    if (press <= 0.0f && dot(d, cross(x[(size_t)b] - xa, x[(size_t)c] - xa)) < 0.0f) std::swap(b, c);
     const Vec3 eb = normalizeSafe(x[(size_t)b] - xa, Vec3(0, 1, 0)), ec = normalizeSafe(x[(size_t)c] - xa, Vec3(1, 0, 0));
     SoftFold f;
     f.p = (uint16_t)p; f.a = (uint16_t)a; f.b = (uint16_t)b; f.c = (uint16_t)c;
-    f.gap = dot(d, normalizeSafe(cross(eb, ec), Vec3())) > gap ? gap : 0.0f;
+    const float high = dot(d, normalizeSafe(cross(eb, ec), Vec3()));
+    f.gap = press > 0.0f ? high : high > gap ? gap : 0.0f;
+    f.flat = f.gap;
+    f.press = press;
     f.sb = dot(d, eb);
     f.sc = dot(d, ec);
     f.compliance = k > 0.0f ? 1.0f / k : 0.0f;
@@ -189,6 +192,11 @@ void SoftBody::prepare(float h) {
     m_hot.resize(m_order.size());
     m_hotForce.assign(m_order.size(), 0.0f);
     m_panel.reserve(m_order.size());
+    m_selfWatch = false;
+    if (!panels.empty()) {
+        m_joined.assign((x.size() * x.size() + 63) / 64, 0);
+        m_bolted.assign(panels.size() * panels.size(), 0);
+    }
     for (size_t k = 0; k < m_order.size(); ++k) {
         const Beam& b = beams[m_order[k]];
         HotBeam& hb = m_hot[k];
@@ -196,6 +204,14 @@ void SoftBody::prepare(float h) {
         hb.index = m_order[k];
         hb.kind = (uint8_t)b.kind;
         hb.live = b.broken ? 0 : 1;
+        if (!panels.empty()) {
+            if (b.kind != BeamKind::Support && b.kind != BeamKind::Limit) {
+                const size_t g = (size_t)ngroup[b.a], q = (size_t)ngroup[b.b];
+                m_bolted[g * panels.size() + q] = m_bolted[q * panels.size() + g] = 1;
+            }
+            m_selfWatch |= b.broken != 0;
+            if (!b.broken) for (size_t at : { (size_t)b.a * x.size() + b.b, (size_t)b.b * x.size() + b.a }) m_joined[at >> 6] |= 1ull << (at & 63);
+        }
         hb.rest = b.rest;
         hb.yc = b.yc; hb.yt = b.yt;
         const float ws = w[b.a] + w[b.b];
@@ -392,8 +408,34 @@ float SoftBody::maxSpeed() const {
 }
 
 // ------------------------------------------------------------- stepping ----
+Vec3 flushNormal(const Vec3& n, const Vec3& face) {
+    const float l2 = lengthSq(face);
+    if (l2 < 0.25f) return n;
+    const Vec3 f = face * (1.0f / std::sqrt(l2));
+    const float in = -dot(n, f);
+    if (in < 0.3f) return n;
+    const Vec3 t = n + f * in;
+    const float tl = length(t), most = 0.2f * in;
+    return tl <= most ? n : normalize(t * (most / tl) - f * in);
+}
+
+void SoftBody::facePanels() {
+    m_face.assign(x.size(), Vec3());
+    if (panels.empty()) return;
+    const Vec3 mid = (m_lo + m_hi) * 0.5f;
+    for (const SoftTri& t : tris) {
+        const size_t g = (size_t)t.group;
+        if ((t.bits & TriGone) || !panels[g] || (g < hanging.size() && hanging[g])) continue;
+        Vec3 n = cross(x[t.b] - x[t.a], x[t.c] - x[t.a]);
+        if (dot(n, x[t.a] - mid) < 0.0f) n = n * -1.0f;
+        for (int i : { (int)t.a, (int)t.b, (int)t.c }) m_face[(size_t)i] += n;
+    }
+    for (Vec3& n : m_face) n = normalizeSafe(n, Vec3());
+}
+
 void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
-    m_contactCount = m_touching = 0;
+    m_contactCount = m_touching = m_selfTouching = 0;
+    rubs.clear();
     m_contactJ = Vec3();
     if (x.empty()) return;
     recentre();
@@ -412,6 +454,7 @@ void SoftBody::beginStep(const StaticWorld& world, float stepDt) {
     m_flows = m_plasticWork > m_flowedAt;
     m_flowedAt = m_plasticWork;
     m_perStep = 1.0f / stepDt;
+    if (m_awake) facePanels();
     if (!m_awake || !collideWorld) return;
 
     // Margin: the furthest any node can get this step, plus a little for the
@@ -574,6 +617,9 @@ void SoftBody::solveBeams(float h) {
 // the stack.
 constexpr float kBeside = 0.3f;
 
+// How far a panel goes in before there is as much again behind it.
+constexpr float kBacking = 0.04f;
+
 // Every push here is the gradient of something that does not change when the
 // whole body moves or turns, so it adds no momentum and no spin.
 void SoftBody::solveFolds(float h) {
@@ -600,7 +646,10 @@ void SoftBody::solveFolds(float h) {
             if (sum <= 0.0f) continue;
             float lam = -C / sum;
             const float cap = f.yield * h2;
-            if (std::fabs(lam) > cap) {
+            // Sheet metal does not flow along itself: a panel's point slips from
+            // what snags it and is back where it was, or it left a hole behind.
+            if (std::fabs(lam) > cap && f.press > 0.0f) lam = lam > 0.0f ? cap : -cap;
+            else if (std::fabs(lam) > cap) {
                 lam = lam > 0.0f ? cap : -cap;
                 const float F = lam * invH2;
                 const float slid = s + ws * lam + F * f.compliance;   // as a beam's new rest length
@@ -612,6 +661,54 @@ void SoftBody::solveFolds(float h) {
             DX[f.p] += u * (lam * W[f.p]);
             DX[nb] += gb * (lam * W[nb]);
             DX[f.a] += ga * (lam * W[f.a]);
+        }
+        if (f.press > 0.0f) {
+            const Vec3 pa = XP[f.a] + DX[f.a];
+            const Vec3 e1 = (XP[f.b] + DX[f.b]) - pa, e2 = (XP[f.c] + DX[f.c]) - pa, d = (XP[f.p] + DX[f.p]) - pa;
+            const Vec3 cr = cross(e1, e2);
+            const float cl2 = lengthSq(cr);
+            // What carried it is crushed to a sliver: which way that faces
+            // whips round, and a point held to it would be thrown. Opened up
+            // again, it holds the point where that has got to.
+            const bool sliver = f.on;
+            f.on = cl2 < 0.1f * lengthSq(e1) * lengthSq(e2) || cl2 < 1.0e-6f;
+            if (f.on) {
+                // Nothing says how high it stands now: it goes along with the
+                // nearest of them, or it would swing there for good.
+                const float wa = W[f.p] + W[f.a];
+                if (wa <= 0.0f) continue;
+                const Vec3 rel = DX[f.p] - DX[f.a], j = rel * (-0.2f / wa);
+                m_dampLoss += 0.5f * (1.0f - 0.8f * 0.8f) * lengthSq(rel) * invH2 / wa;
+                DX[f.p] += j * W[f.p];
+                DX[f.a] -= j * W[f.a];
+                continue;
+            }
+            const float sb = dot(cross(d, e2), cr) / cl2, sc = dot(cross(e1, d), cr) / cl2, sa = 1.0f - sb - sc;
+            if (std::min(sa, std::min(sb, sc)) < -1.0f) continue;
+            const float ws = W[f.p] + sa * sa * W[f.a] + sb * sb * W[f.b] + sc * sc * W[f.c], sum = ws + f.compliance * invH2;
+            if (ws <= 0.0f) continue;
+            const Vec3 n = cr * (1.0f / std::sqrt(cl2));
+            const float high = dot(d, n);
+            if (sliver) f.gap = high;
+            float lam = (f.gap - high) / sum;
+            const float in = std::min(std::fabs(f.gap - f.flat) / kBacking, 3.0f), cap = f.press * (1.0f + in * in) * h2;
+            if (std::fabs(lam) > cap) {
+                lam = lam > 0.0f ? cap : -cap;
+                const float F = lam * invH2, now = high + ws * lam + F * f.compliance;
+                const float work = std::fabs(F * (now - f.gap));
+                m_plasticWork += work;
+                m_groups[(size_t)f.group].plasticWork += work;
+                f.gap = now;
+            }
+            // Sheet metal does not ring.
+            const Vec3 rel = DX[f.p] - DX[f.a] * sa - DX[f.b] * sb - DX[f.c] * sc + n * (ws * lam);
+            const Vec3 j = n * lam - rel * (0.05f / ws);
+            m_dampLoss += 0.5f * (1.0f - 0.95f * 0.95f) * lengthSq(rel) * invH2 / ws;
+            DX[f.p] += j * W[f.p];
+            DX[f.a] -= j * (sa * W[f.a]);
+            DX[f.b] -= j * (sb * W[f.b]);
+            DX[f.c] -= j * (sc * W[f.c]);
+            continue;
         }
         // The folds stacked solid: on p and on the point of the plane under it.
         if (f.gap <= 0.0f) continue;
@@ -672,7 +769,7 @@ void SoftBody::solveWorld(const StaticWorld& world, float h) {
         const bool ok = p.shape < 0 ? world.sphereVsGroundAt(origin, x[i], radius[i], 0.0f, hit)
                                     : world.sphereVsAt(origin, p.shape, x[i], radius[i], 0.0f, hit);
         if (!ok || hit.depth <= 0.0f) continue;
-        const Vec3 nrm = hit.normal;
+        const Vec3 nrm = p.shape < 0 ? hit.normal : flushNormal(hit.normal, m_face[i]);
         const Vec3 x0 = x[i];
         // Undo all of this sub step's travel into the surface, and at most
         // maxDepenetration * h of whatever depth was there before it: pushing
@@ -720,7 +817,29 @@ void SoftBody::solveWorld(const StaticWorld& world, float h) {
             m_contactLoss += nmass[i] * loss;
         }
         ++m_contactCount;
+        if (keepRubs && !(flags[i] & NodeHub) && travelIn > 0.0f) {
+            const Vec3 went = m_dx[i] - nrm * dot(m_dx[i], nrm);
+            const float along = length(went), N = travelIn * nmass[i] * invH;
+            SoftRub r;
+            r.node = (int)i;
+            r.at = x[i] - nrm * radius[i];
+            r.n = nrm * N;
+            r.slid = went;
+            r.work = friction * N * along * invH;
+            rubbed(r);
+        }
     }
+}
+
+void SoftBody::rubbed(const SoftRub& r) {
+    for (SoftRub& q : rubs)
+        if (q.node == r.node) {
+            const Vec3 n = q.n + r.n, slid = q.slid + r.slid;
+            const float work = q.work + r.work;
+            q = r; q.n = n; q.slid = slid; q.work = work;
+            return;
+        }
+    rubs.push_back(r);
 }
 
 void SoftBody::finishSubstep(float h) {
@@ -736,6 +855,10 @@ void SoftBody::finishSubstep(float h) {
     for (size_t i = 0; i < n; ++i) { x[i] = xp[i] + m_dx[i]; v[i] = m_dx[i] * invH; }
 }
 
+// m/s and 1/s: what lies against something and moves slower than this loses its
+// speed at this rate.
+static const float kRocking = 0.5f, kRub = 2.0f;
+
 float SoftBody::endStep(float stepDt) {
     for (auto& f : m_force) f = Vec3();
     if (!m_awake) return m_still;
@@ -746,6 +869,14 @@ float SoftBody::endStep(float stepDt) {
         float most = 0.0f;
         for (int i = 0; i < nodeCount(); ++i) most = std::max(most, lengthSq(went(i)));
         rests = most < sleepSpeed * sleepSpeed;
+        // Rocking on two or three points, a thing slides nowhere, and no contact
+        // takes anything from it: a door that leaned on its car swung for ever.
+        // Sheet and trim rub at the points it stands on.
+        if (!rests && most < kRocking * kRocking) {
+            const float keep = 1.0f - kRub * stepDt;
+            m_contactLoss += kineticEnergy() * (1.0f - keep * keep);
+            for (Vec3& vi : v) vi *= keep;
+        }
         // A bonnet on two of its corners, a door leant on the car: it rocks where
         // it is, slow again and again. A small swing holds its clock and does not
         // set it back, or it would be watched for as long as it rocks.

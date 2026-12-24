@@ -5,6 +5,7 @@
 //    skeleton_view -age 6 -height 1.15 -female 1 -shot six        one picture
 //    skeleton_view -row -shot row                     the same person at 11 ages
 //    skeleton_view -street 7 -shot street             12 people off the street
+//    skeleton_view -plan -shot plan                   the 20 of docs/skeleton/PLAN.md
 //
 //  Who:    -age 2..90  -height m (without it: usual for the age)  -female 0..1
 //          -build -1.4..5  -legs -arms -shoulders -hips -head -hands -feet (SD)
@@ -18,6 +19,7 @@
 //                          are a grown man's and woman's)
 //  -selftest               presses every control of the panel with a mouse that
 //                          is not there and checks that the person changed
+//  -bench                  how long a frame of the window takes
 //  -shot name | folder\name   writes name.png and .bmp (default folder: shots
 //          next to the exe). The same line gives the same file, byte for byte.
 //
@@ -72,10 +74,13 @@ struct Actor {
     Locomotion loco;
     Pose       pose;
     Going      going = Stands;
-    int        mesh = -1;                        // the mannequin's, refitted when the person changes
+    int        mesh[2] = { -1, -1 };             // the mannequin's, refitted when the person changes: close up, and quick
     uint64_t   fitted = 0;                       // the version of the rig the mesh was made for
+    bool       rough = false;                    // and it was the quick one
     float      room = 0.0f;                      // the widest stride so far
-    bool woman() const { return spec.female > 0.5f; }
+    // Whose mesh. A small girl has no waist and no bust: until thirteen everybody
+    // gets the plain one, and the plan does the rest.
+    bool woman() const { return spec.female > 0.5f && spec.age >= 13.0f; }
 
     void start(const BodySpec& s) {
         spec = s;
@@ -97,8 +102,9 @@ struct Actor {
     }
     // Somebody else from now on; the body gets there in `seconds`.
     void become(const BodySpec& s, float seconds) {
-        if ((s.female > 0.5f) != woman()) fitted = 0;             // the other body
+        const bool was = woman();
         spec = s;
+        if (woman() != was) fitted = 0;                           // the other body
         who = makePerson(s);
         morph.to(rig, who.plan, seconds);
         ctrl.applyPhysique(who.phys);
@@ -120,6 +126,7 @@ struct Bodies {
     SkinMeshData plain[2][2];                    // [woman][0 = close, 1 = in a row]
     HeadMarks    marks[2];
     struct Painted { int body = -1, head = -1; SurfaceTexture bodyMaps, headMaps; bool tried = false; } painted[2];
+    HumanRig     made[2];                        // what each was made around: a woman's body is one already
     bool ready = false;
 
     static std::string assets() {
@@ -153,6 +160,7 @@ struct Bodies {
                 for (uint32_t i : m.head.idx) d.idx.push_back(base + i);
                 unpaint(d);
             }
+        for (int w = 0; w < 2; ++w) made[w].build(ready ? meshPlan((float)w) : meshPlan(0.0f));
         if (ready) return;
         std::printf("  no people in %s: the engine's own body instead\n", assets().c_str());
         for (int w = 0; w < 2; ++w) { marks[w] = loftedMarks(); plain[w][0] = plain[w][1] = st.meshData(0); }
@@ -189,8 +197,10 @@ struct App {
     Bodies bodies;
     std::vector<std::unique_ptr<Actor>> cast;    // an Actor has a Locomotion that points into it
     SkinMeshData fittedMesh;
-    std::vector<int> spare;                      // meshes of the stage that are ours to refit
-    float fitMs = 0.0f;                          // the last refit
+    std::vector<int> spare[2];                   // meshes of the stage that are ours to refit
+    bool  hurry = false;                         // a slider is on the move: the light mesh, a third of the work
+    float frameMs = 0.0f;
+    float fitMs = 0.0f, bendMs = 0.0f;           // the last refit: all of it, and without the card
 
     BodySpec spec;                               // what the sliders show
     bool  byAge = true;                          // height follows the age
@@ -203,11 +213,16 @@ struct App {
     bool  openWho = true, openShape = true, openView = true;
     float panelX = 0, panelY = 10, panelW = 380, numbersX = 74, numbersY = 40;
     std::wstring said;
+    float saidFor = 0.0f;                        // seconds more
 
     bool open(int w, int h, bool visible, const std::string& folder) {
         if (!st.open(w, h, visible, folder)) return false;
         bodies.load(st);
-        st.outline(bodies.plain[0][1]);
+        SkinMeshData grown = bodies.plain[0][1];
+        BodyFit fit;
+        fit.build(bodies.made[0], st.grownRig(), bodies.marks[0]);
+        refitMesh(fit, grown.verts, grown.idx);
+        st.outline(grown);
         return true;
     }
     ~App() { if (st.isOpen()) bodies.release(); }
@@ -239,6 +254,12 @@ struct App {
         }
         cut(r);
     }
+    void plan() {
+        crowd = 3;
+        std::vector<BodySpec> r;
+        for (const RowPerson& p : skeletonRow()) r.push_back(p.spec);
+        cut(r);
+    }
     void street() {
         crowd = 2;
         std::vector<BodySpec> r;
@@ -266,7 +287,7 @@ struct App {
         for (size_t i = 0; i < cast.size(); ++i) {
             Actor& a = *cast[i];
             st.add(a.rig, L"");
-            a.mesh = i < spare.size() ? spare[i] : -1;
+            for (int k = 0; k < 2; ++k) a.mesh[k] = i < spare[k].size() ? spare[k][i] : -1;
             a.fitted = 0;
             words(i);
         }
@@ -308,26 +329,31 @@ struct App {
             if (paint) {
                 // The shared mesh, bent by matrices: how the game would draw them.
                 BodyFit fit;
-                fit.build(st.meshRig(), a.rig, marks);
+                fit.build(bodies.made[a.woman() ? 1 : 0], a.rig, marks);
                 fit.palette(a.pose, p.bones);
                 p.mesh = paint->body;
                 p.mesh2 = paint->head;
             } else {
                 // The mesh itself moved onto this person, and their own rig under it.
-                if (a.fitted != a.rig.version) {
+                const bool rough = hurry || cast.size() > 4;
+                int& mesh = a.mesh[rough ? 1 : 0];
+                if (a.fitted != a.rig.version || a.rough != rough) {
                     QueryPerformanceCounter(&t0);
                     BodyFit fit;
-                    fit.build(st.meshRig(), a.rig, marks);
-                    fittedMesh = bodies.plain[a.woman() ? 1 : 0][cast.size() > 4 ? 1 : 0];
+                    fit.build(bodies.made[a.woman() ? 1 : 0], a.rig, marks);
+                    fittedMesh = bodies.plain[a.woman() ? 1 : 0][rough ? 1 : 0];
                     refitMesh(fit, fittedMesh.verts, fittedMesh.idx);
-                    if (a.mesh >= 0) st.setMesh(a.mesh, fittedMesh);
-                    else { a.mesh = st.addMesh(fittedMesh); spare.push_back(a.mesh); }
+                    QueryPerformanceCounter(&t1);
+                    bendMs = (float)((double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)freq.QuadPart);
+                    if (mesh >= 0) st.setMesh(mesh, fittedMesh);
+                    else { mesh = st.addMesh(fittedMesh); spare[rough ? 1 : 0].push_back(mesh); }
                     a.fitted = a.rig.version;
+                    a.rough = rough;
                     QueryPerformanceCounter(&t1);
                     fitMs = (float)((double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)freq.QuadPart);
                 }
                 a.pose.skinningMatrices(a.rig.skel, p.bones);
-                p.mesh = a.mesh;
+                p.mesh = mesh;
                 p.mesh2 = -1;
             }
             p.room = a.going == Stands ? 0.0f : a.room;
@@ -410,6 +436,7 @@ struct App {
         ui.valuef(L"Хват кисти", L"%.0f кг", grip(p));
         ui.valuef(L"Шаг", L"%.2f м/с", 1.45f * p.speedScale());
         ui.valuef(L"Бег", L"%.1f м/с", 6.20f * p.sprintScale());
+        if (frameMs > 0.0f) ui.valuef(L"Кадр окна", L"%.0f мс", frameMs);
         ui.endPanel();
     }
     // Force of this body in kilograms of grip: strength per kilogram times the kilograms.
@@ -421,12 +448,12 @@ struct App {
         todo = 0;
         switch (t) {
         case 1: one(); break;
-        case 2: ages(); break;
-        case 3: ++dice; street(); break;
+        case 2: frame = 0; ages(); break;
+        case 3: frame = 0; ++dice; street(); break;
         case 4: random(); break;
         case 5: { const float a = spec.age, f = spec.female; spec = BodySpec(); spec.age = a; spec.female = f; byAge = true; changed(0.45f); break; }
         case 6: picture(); break;
-        case 7: changed(0.10f); break;
+        case 7: changed(0.0f); break;             // the hand on the slider is smooth enough
         default: break;
         }
     }
@@ -442,10 +469,27 @@ struct App {
         st.marginRight = margin;
         const std::string where = st.folder() + "\\" + name + ".png";
         said = L"снимок: " + std::wstring(where.begin(), where.end());
+        saidFor = 6.0f;
     }
 
     // ---- the window ----------------------------------------------------------
+    // Window knows whether the button is down now. A click that comes and goes
+    // inside one frame it has never seen, so they are counted at the door; and so
+    // is the place where the button came up, or a drag that ends in a slow frame
+    // stops half way.
+    struct Hand { int clicks = 0; bool up = false; float x = 0.0f, y = 0.0f; };
+    static Hand& hand() { static Hand h; return h; }
+    static Vec3& lastMouse() { static Vec3 p; return p; }
+    static WNDPROC& door() { static WNDPROC p = nullptr; return p; }
+    static LRESULT CALLBACK atTheDoor(HWND h, UINT m, WPARAM w, LPARAM l) {
+        if (m == WM_LBUTTONDOWN) { ++hand().clicks; hand().up = false; }
+        if (m == WM_LBUTTONUP) { hand().up = true; hand().x = lastMouse().x; hand().y = lastMouse().y; }
+        if (m == WM_MOUSEMOVE) lastMouse() = Vec3((float)(short)LOWORD(l), (float)(short)HIWORD(l), 0.0f);
+        return CallWindowProcW(door(), h, m, w, l);
+    }
     void run() {
+        door() = (WNDPROC)SetWindowLongPtrW(st.window().hwnd(), GWLP_WNDPROC, (LONG_PTR)&App::atTheDoor);
+        bool wasDown = false;
         st.panel = [this](DevUI& ui) { panel(ui); };
         LARGE_INTEGER freq, prev, now;
         QueryPerformanceFrequency(&freq);
@@ -458,25 +502,37 @@ struct App {
             if (win.width() < 200 || win.height() < 200) { Sleep(30); continue; }
             if (win.resized()) { st.gfx().resize(win.width(), win.height()); panelX = 0.0f; }
             QueryPerformanceCounter(&now);
-            const float dt = clampf((float)((double)(now.QuadPart - prev.QuadPart) / (double)freq.QuadPart), 1.0f / 500.0f, 1.0f / 15.0f);
+            const float raw = (float)((double)(now.QuadPart - prev.QuadPart) / (double)freq.QuadPart), dt = clampf(raw, 1.0f / 500.0f, 1.0f / 15.0f);
             prev = now;
+            frameMs = lerpf(frameMs, 1000.0f * raw, frameMs > 0.0f ? 0.1f : 1.0f);
 
             DevUIInput in;
             in.mouseX = win.mouseX();
             in.mouseY = win.mouseY();
-            in.mouseDown = win.keyDown(VK_LBUTTON);
-            in.mouseClicked = win.keyPressed(VK_LBUTTON);
+            in.mouseClicked = hand().clicks > 0 && !wasDown;
+            in.mouseDown = win.keyDown(VK_LBUTTON) || in.mouseClicked;
+            if (hand().up && (wasDown || in.mouseClicked)) {      // one frame more, where it was let go
+                in.mouseX = hand().x;
+                in.mouseY = hand().y;
+                in.mouseDown = true;
+            }
+            hand().up = false;
+            hand().clicks = 0;
+            wasDown = in.mouseDown;
             in.navUp = win.keyPressed(VK_UP);
             in.navDown = win.keyPressed(VK_DOWN);
             in.navLeft = win.keyPressed(VK_LEFT);
             in.navRight = win.keyPressed(VK_RIGHT);
             in.navActivate = win.keyPressed(VK_RETURN);
             in.navFast = win.keyDown(VK_SHIFT);
-            if (in.mouseClicked) turning = !st.ui().wantsMouse();
+            // By the panel's own place and not by wantsMouse(): that one is a frame
+            // old, and a picture taken in between has no panel in it.
+            const bool onPanel = (in.mouseX >= panelX && in.mouseX <= panelX + panelW) || st.ui().wantsMouse();
+            if (in.mouseClicked) { turning = !onPanel; lastX = in.mouseX; }
             if (!in.mouseDown) turning = false;
             if (turning) st.turn += (in.mouseX - lastX) * 0.010f;
             lastX = in.mouseX;
-            if (win.wheel() != 0.0f && !st.ui().wantsMouse()) frame = (frame + (win.wheel() > 0.0f ? 1 : 3)) % 4;
+            if (win.wheel() != 0.0f && !onPanel) frame = (frame + (win.wheel() > 0.0f ? 1 : 3)) % 4;
             if (win.keyPressed('S')) todo = 6;
             if (win.keyPressed('R')) todo = 4;
 
@@ -484,10 +540,52 @@ struct App {
             dress();
             st.marginRight = panelW + 24.0f;
             st.draw(in);
+            const bool moved = todo == 7;
             act();
+            hurry = moved || (hurry && in.mouseDown);
+            if (!said.empty() && (saidFor -= raw) < 0.0f) said.clear();
         }
     }
     float lastX = 0.0f;
+
+    // How long a frame takes, and what of it: the window is only as quick to
+    // the mouse as this, and a click shorter than a frame is lost.
+    int bench() {
+        st.panel = [this](DevUI& ui) { panel(ui); };
+        st.marginRight = 404.0f;
+        const auto run = [&](const char* name, bool move) {
+            LARGE_INTEGER a, b, freq;
+            QueryPerformanceFrequency(&freq);
+            for (int i = 0; i < 10; ++i) { step(1.0f / 60.0f); dress(); st.draw(DevUIInput()); }
+            QueryPerformanceCounter(&a);
+            const int n = 40;
+            for (int i = 0; i < n; ++i) {
+                hurry = move;
+                if (move) { spec.age = 10.0f + (float)i; changed(0.0f); }
+                step(1.0f / 60.0f);
+                dress();
+                st.draw(DevUIInput());
+            }
+            QueryPerformanceCounter(&b);
+            std::printf("  %-34s %6.1f ms a frame\n", name, (double)(b.QuadPart - a.QuadPart) * 1000.0 / (double)freq.QuadPart / n);
+        };
+        ghost = false;
+        run("standing, no outline", false);
+        ghost = true;
+        run("standing", false);
+        run("a slider on the move", true);
+        frame = 3;
+        run("standing, foot close up", false);
+        frame = 0;
+        going = Walks;
+        run("walking", false);
+        going = Stands;
+        ages();
+        run("eleven ages", false);
+        going = Walks;
+        run("eleven ages walking", false);
+        return 0;
+    }
 
     // ---- nobody at the mouse ---------------------------------------------------
     // Clicks every row of the panel at four fifths of its slider and says what
@@ -541,7 +639,7 @@ struct App {
             step(1.0f / 60.0f);
             dress();
             QueryPerformanceCounter(&t1);
-            const float ms = (float)((double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)freq.QuadPart);
+            const float ms = (float)((double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)freq.QuadPart), bent = bendMs, fitted = fitMs;
             st.draw(in);
             options = options || going != Stands || show || view || frame;
             if (asked != 7) continue;
@@ -555,9 +653,9 @@ struct App {
             if (!known) { tall = tall || !byAge; }
             float moved = 0.0f;                  // the point that went furthest, centimetres
             for (size_t i = 0; i < std::min(bodyWas.size(), fittedMesh.verts.size()); ++i) moved = std::max(moved, 100.0f * length(fittedMesh.verts[i].pos - bodyWas[i].pos));
-            std::printf("  %-10s height %.3f -> %.3f  mass %5.1f -> %5.1f  leg %.3f -> %.3f  arm %.3f -> %.3f  shoulders %.3f -> %.3f  body moved %.1f cm, in %.1f ms\n", name,
+            std::printf("  %-10s height %.3f -> %.3f  mass %5.1f -> %5.1f  leg %.3f -> %.3f  arm %.3f -> %.3f  shoulders %.3f -> %.3f  body moved %.1f cm, in %.1f ms (refit %.1f, with the card %.1f)\n", name,
                         was.height, a.rig.plan.height, massWas, a.who.phys.mass, was.hipY, a.rig.plan.hipY,
-                        was.upperArm + was.forearm + was.hand, a.rig.plan.upperArm + a.rig.plan.forearm + a.rig.plan.hand, 2.0f * was.shoulderX, 2.0f * a.rig.plan.shoulderX, moved, ms);
+                        was.upperArm + was.forearm + was.hand, a.rig.plan.upperArm + a.rig.plan.forearm + a.rig.plan.hand, 2.0f * was.shoulderX, 2.0f * a.rig.plan.shoulderX, moved, ms, bent, fitted);
             check(std::fabs(a.rig.plan.height - a.who.plan.height) < 1.0e-4f && std::fabs(a.rig.plan.hipY - a.who.plan.hipY) < 1.0e-4f, "the rig got to where the slider is");
             check(a.fitted == a.rig.version, "the body on the screen is of this rig");
             if (known || spec.height > 0.0f || height != heightWas) check(moved > 0.2f, "the body on the screen moved");
@@ -574,7 +672,7 @@ struct App {
 int wmain(int argc, wchar_t** argv) {
     App app;
     std::string shotName, folder;
-    bool row = false, crowd = false, panel = false, test = false;
+    bool row = false, plan = false, crowd = false, panel = false, test = false, bench = false;
     const auto word = [&](int i) { return i < argc ? std::wstring(argv[i]) : std::wstring(); };
     const auto number = [&](int& i) { ++i; return i < argc ? (float)_wtof(argv[i]) : 0.0f; };
     for (int i = 1; i < argc; ++i) {
@@ -599,6 +697,7 @@ int wmain(int argc, wchar_t** argv) {
             app.byAge = false;
         }
         else if (a == L"-row") row = true;
+        else if (a == L"-plan") plan = true;
         else if (a == L"-street") { crowd = true; app.dice = (uint32_t)number(i); }
         else if (a == L"-walk") app.going = Walks;
         else if (a == L"-run") app.going = Runs;
@@ -608,6 +707,7 @@ int wmain(int argc, wchar_t** argv) {
         else if (a == L"-panel") panel = true;
         else if (a == L"-dressed") app.dressed = true;
         else if (a == L"-selftest") test = true;
+        else if (a == L"-bench") test = bench = true;
         else if (a == L"-view") { const std::wstring v = word(++i); app.view = v == L"side" ? 1 : v == L"back" ? 2 : v == L"quarter" ? 3 : 0; }
         else if (a == L"-frame") { const std::wstring v = word(++i); app.frame = v == L"head" ? 1 : v == L"hand" ? 2 : v == L"foot" ? 3 : 0; }
         else if (a == L"-shot") { const std::wstring v = word(++i); for (wchar_t c : v) shotName.push_back(c < 128 ? (char)c : '_'); }
@@ -622,9 +722,10 @@ int wmain(int argc, wchar_t** argv) {
     const int screenW = GetSystemMetrics(SM_CXSCREEN), screenH = GetSystemMetrics(SM_CYSCREEN);
     if (!app.open(shoot ? 1760 : std::min(1760, screenW * 9 / 10), shoot ? 990 : std::min(1000, screenH * 85 / 100), !shoot, folder)) return 1;
     if (row) app.ages();
+    else if (plan) app.plan();
     else if (crowd) app.street();
     else app.one();
-    if (test) return app.selftest();
+    if (test) return bench ? app.bench() : app.selftest();
     if (!shoot) { app.run(); return 0; }
 
     app.step(1.0f / 120.0f);

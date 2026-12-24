@@ -20,26 +20,24 @@
 #include "pbr.hlsli"
 #include "passes.hlsli"
 
-Texture2DArray gFacAC : register(t20);   // 2048: colour, tint in alpha
-Texture2DArray gFacAN : register(t21);   // normal xy
-Texture2DArray gFacAO : register(t22);   // r occlusion, g height, b metal, a roughness
-Texture2DArray gFacBC : register(t23);   // 1024, the same three
-Texture2DArray gFacBN : register(t24);
-Texture2DArray gFacBO : register(t25);
-Texture2D gGrunge : register(t26);       // r blotches, g runs, b fine, a splashes
-Texture2D gRooms  : register(t27);       // 4 x 2 back walls
-Texture2D gSigns  : register(t28);       // 2 x 8 boards, alpha = lettering
-SamplerState gFacSamp  : register(s5);
-SamplerState gFacClamp : register(s6);
+Texture2DArray gFacAC : register(t10);   // 2048: colour, tint in alpha
+Texture2DArray gFacAN : register(t11);   // normal xy
+Texture2DArray gFacAO : register(t12);   // r occlusion, g height, b metal, a roughness
+Texture2DArray gFacBC : register(t13);   // 1024, the same three
+Texture2DArray gFacBN : register(t14);
+Texture2DArray gFacBO : register(t15);
+Texture2D gGrunge : register(t16);       // r blotches, g runs, b fine, a splashes
+Texture2D gRooms  : register(t17);       // 4 x 2 back walls
+Texture2D gSigns  : register(t18);       // 2 x 8 boards, alpha = lettering
+SamplerState gFacSamp  : register(s4);
+SamplerState gFacClamp : register(s5);
 
-#define FAC_BUILDINGS 64
-#define FAC_ROWS 10
-cbuffer CBFacBuildings : register(b9) { float4 gFac[FAC_BUILDINGS * FAC_ROWS]; };
-cbuffer CBFacFrame : register(b13)
+Texture2D gFac : register(t19);          // a row to a building, ten texels of colours and codes
+cbuffer CBFacFrame : register(b11)
 {
     float4 gFacFrame;      // x night 0..1
 };
-float4 fac(uint b, int row) { return gFac[b * FAC_ROWS + row]; }
+float4 fac(uint b, int row) { return gFac.Load(int3(row, (int)b, 0)); }
 
 #define M_WOOD    6
 #define M_IRON    8
@@ -116,7 +114,10 @@ FacOut VSMain(FacIn v)
     FacOut o;
     uint b = facBuilding(v);
     float3 local = facLocal(v);
-    o.wpos = v.i0.xyz + facRotate(local, v.i2);
+    precise float3 wpos = facWorld(v);
+    precise float4 clip = mul(float4(wpos, 1.0), gViewProj);
+    o.wpos = wpos;
+    o.clip = clip;
     o.nrm = normalize(facRotate(v.nrm.xyz, v.i2));
     float3 T = normalize(facRotate(v.tan.xyz, v.i2));
     o.tan = float4(T, v.anchor.w);
@@ -149,7 +150,6 @@ FacOut VSMain(FacIn v)
     o.id = uint4(mat, v.mat.y, b, v.mat.w);
     o.inst = float4(v.i1.xy, v.i1.w, v.i2.z);
     o.more = float2(v.i2.w, (float)code);
-    o.clip = mul(float4(o.wpos, 1.0), gViewProj);
     return o;
 }
 
@@ -164,18 +164,20 @@ struct PreOut
 PreOut VSPrepass(FacIn v)
 {
     PreOut o;
-    o.wpos = v.i0.xyz + facRotate(facLocal(v), v.i2);
+    precise float3 wpos = facWorld(v);
+    precise float4 clip = mul(float4(wpos, 1.0), gViewProj);
+    o.wpos = wpos;
+    o.clip = clip;
     o.nrm = facRotate(v.nrm.xyz, v.i2);
     o.rough = v.mat.x == M_GLASS ? 0.05 : 0.85;
-    o.clip = mul(float4(o.wpos, 1.0), gViewProj);
     return o;
 }
-PrepassOut PSPrepass(PreOut i)
+float4 PSPrepass(PreOut i) : SV_Target
 {
     float3 N = normalize(i.nrm), ignored = 1.0;
     float rough = i.rough, metal = 0.0;
     if (i.rough > 0.1) applyWeatherSurface(ignored, rough, metal, N, i.wpos);
-    return packPrepass(N, rough, metal, i.wpos, i.wpos);
+    return packPrepass(N, rough, metal, i.wpos);
 }
 float4 VSShadow(FacIn v) : SV_POSITION { return mul(float4(facWorld(v), 1.0), gShadowViewProj); }
 
@@ -397,7 +399,7 @@ float4 facOpaque(FacOut i, float dist)
 
     applyWeatherSurface(base, rough, metal, Nm, i.wpos);
     float3 c = shadeSurface(Nm, i.wpos, base, rough, metal, ao, i.clip.xy, 0.0);
-    return float4(applyFog(c, i.wpos), packReflect(rough, metal));
+    return float4(applyFog(c, i.wpos), 1.0);
 }
 
 // ------------------------------------------------------------------- glass --
@@ -546,7 +548,7 @@ float4 facGlass(FacOut i, float dist)
     c += min(directLight(s, gLightDir.xyz, gLightColor.rgb, sh), 24.0) * (1.0 - film);
     c += evalPunctualLights(s, i.wpos) * 0.6;
     c += gWet.z * 0.10;
-    return float4(applyFog(c, i.wpos), packReflect(0.05, 0.0));
+    return float4(applyFog(c, i.wpos), 1.0);
 }
 
 float4 PSMain(FacOut i) : SV_Target
@@ -566,7 +568,7 @@ float4 PSMain(FacOut i) : SV_Target
         applyWeatherSurface(base, rough, metal, N, i.wpos);
         float3 c = shadeSurface(N, i.wpos, base, rough, 0.0, 1.0, i.clip.xy, 0.0);
         c += t.rgb * gFacFrame.x * (0.10 + 0.55 * t.a);
-        return float4(applyFog(c, i.wpos), packReflect(rough, 0.0));
+        return float4(applyFog(c, i.wpos), 1.0);
     }
     if (mat == M_LAMP)
     {

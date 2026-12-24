@@ -499,6 +499,41 @@ static void testTripAndSlip() {
     check(std::min(knee, shove.knee) > 0.03f, "no knee in the ground either, metres", std::min(knee, shove.knee));
 }
 
+// Whichever side the blow comes from, a body comes to rest on its chest or its
+// back: on its edge one arm and one leg are in the ground and the others stand
+// a metre up in the air.
+static void testLiesFlat() {
+    std::printf("[lies flat, whichever side the blow came from]\n");
+    float high = 0.0f, low = 9.0f, turned = 0.0f;
+    for (int k = 0; k < 12; ++k) {
+        const float a = PI * (float)k / 6.0f;
+        Body b;
+        b.init();
+        b.kd.knock(b.ctrl, Vec3(std::sin(a), 0.0f, std::cos(a)) * 3.0f, 1.2f);
+        float below = 0.0f, t = 0.0f;
+        bool sane = true;
+        run(b, 1.0f / 100.0f, 3.0f, below, sane, [&] {
+            b.kd.holdDown();
+            t += 0.01f;
+            if (t < 2.5f) return false;
+            for (int i = 0; i < 2; ++i)
+                for (int bone : { b.rig.hand[i], b.rig.calf[i], b.rig.foot[i] }) {
+                    high = std::max(high, b.pose.worldPos[bone].y);
+                    low = std::min(low, b.pose.worldPos[bone].y);
+                }
+            return true;
+        });
+        run(b, 1.0f / 100.0f, 8.0f, below, sane, [&] { return !b.kd.active(); });
+        // The controller faces the way the drawn body does when it takes over.
+        const Vec3 l = b.pose.worldPos[b.rig.upperarm[0]], r = b.pose.worldPos[b.rig.upperarm[1]];
+        const float drawn = std::atan2(-(r.z - l.z), r.x - l.x);
+        turned = std::max(turned, std::fabs(wrapPi(drawn - b.ctrl.state().yaw)));
+    }
+    check(high < 0.40f, "highest hand, knee or ankle, metres", high);
+    check(low > -0.02f, "lowest hand, knee or ankle, metres", low);
+    check(turned < 0.10f, "gets up facing where the controller faces, rad", turned);
+}
+
 int main() {
     testShoveIsNotAKnockdown();
     testFall();
@@ -514,6 +549,7 @@ int main() {
     testSlopeSlide();
     testHoldDownBlocksRise();
     testTripAndSlip();
+    testLiesFlat();
 
     std::printf("\n%s (%d failures)\n", g_fail ? "FAILED" : "all good", g_fail);
     return g_fail ? 1 : 0;

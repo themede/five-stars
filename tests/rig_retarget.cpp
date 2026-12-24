@@ -79,7 +79,8 @@ static void testSamePerson() {
 static Vec3 placeOn(const HumanRig& r, const Pose& p, int bone, const Vec3& at) {
     const Vec3 l = rotate(conjugate(p.worldRot[(size_t)bone]), at - p.worldPos[(size_t)bone]);
     int next = bone + 1;                                // the next bone along is the next row for all of these
-    const Vec3 mine = r.skel.bones[(size_t)next].bindLocalPos;
+    Vec3 mine = r.skel.bones[(size_t)next].bindLocalPos;
+    if (bone == r.head) mine = mine * (r.headScale / r.plan.at(BodyZone::Head).y);      // the skull, not the mark in it
     const HumanBone& a = humanBone(bone), &b = humanBone(next);
     const float t = saturate(dot(l, mine) / dot(mine, mine));
     const Vec3 side = l - mine * t;
@@ -93,15 +94,18 @@ static Vec3 placeOn(const HumanRig& r, const Pose& p, int bone, const Vec3& at) 
 static void testContacts(const RigBody& body, bool verbose) {
     std::printf("[soles and palms, an adult's pose on the row and the row's on an adult]\n");
     HumanRig man; man.build(planFor(rigPeople()[13].spec));
+    HumanRig hero; hero.build(1.79f);                   // the one the game's poses are made on
 
     Worst sole, spot, skin, knee, floorPalm, meet, deepest;
     for (const RigPerson& w : rigPeople()) {
         HumanRig other; other.build(planFor(w.spec));
-        for (int back = 0; back < 2; ++back) {
-            const HumanRig& from = back ? other : man;
-            const HumanRig& to = back ? man : other;
+        for (int way = 0; way < 4; ++way) {
+            const bool back = way & 1;
+            const HumanRig& adult = way < 2 ? man : hero;
+            const HumanRig& from = back ? other : adult;
+            const HumanRig& to = back ? adult : other;
             for (const RigPose& q : rigPoses()) {
-                const std::string n = std::string(q.name) + (back ? ", from " : ", on ") + w.name;
+                const std::string n = std::string(q.name) + (way < 2 ? "" : ", the hero's") + (back ? ", from " : ", on ") + w.name;
                 const Pose a = q.make(from);
                 Pose b; b.init(to.skel);
                 transferPose(from, a, to, b);

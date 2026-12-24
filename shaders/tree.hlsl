@@ -2,10 +2,9 @@
 //  tree.hlsl - bark, leaves, blades and impostors.
 //
 //  One vertex shader moves every vertex, so the prepass, the scene and the
-//  shadow maps agree about where a leaf is to the bit. Leaves are cut out once,
-//  in the prepass (with MSAA coverage, so the cut is antialiased), and the scene
-//  pass then shades exactly the samples that survived with a depth EQUAL test:
-//  no second alpha test, no overdraw, and no way for the two to disagree.
+//  shadow maps agree about where a leaf is to the bit. A leaf is cut out with
+//  MSAA coverage, so the cut is antialiased, and both camera passes ask the same
+//  function for it, so they cannot disagree.
 //
 //  Lighting of a leaf is three things a wall does not have: a bent normal that
 //  makes a crown of cards shade like one volume, light that comes through the
@@ -14,23 +13,23 @@
 // =============================================================================
 #include "pbr.hlsli"
 
-cbuffer CBTree : register(b13)
+cbuffer CBTree : register(b11)
 {
-    float4 gTree;        // x MSAA samples, y frame dither phase, z 1 = the prepass did not run, w unused
+    float4 gTree;        // x MSAA samples, y frame dither phase, zw unused
     float4 gTreeSun;     // unused, reserved
 };
 
-Texture2DArray gBarkC : register(t50);
-Texture2DArray gBarkN : register(t51);
-Texture2DArray gBarkD : register(t52);    // roughness, occlusion, height
-Texture2DArray gLeafC : register(t53);    // colour, coverage
-Texture2DArray gLeafN : register(t54);
-Texture2DArray gLeafD : register(t55);    // roughness, transmission, occlusion, tint mask
-Texture2DArray gImpC  : register(t56);
-Texture2DArray gImpN  : register(t57);
-Texture2DArray gImpD  : register(t58);    // roughness, transmission, occlusion, leaf mask
-SamplerState gTreeWrap  : register(s10);
-SamplerState gTreeClamp : register(s11);
+Texture2DArray gBarkC : register(t10);
+Texture2DArray gBarkN : register(t11);
+Texture2DArray gBarkD : register(t12);    // roughness, occlusion, height
+Texture2DArray gLeafC : register(t13);    // colour, coverage
+Texture2DArray gLeafN : register(t14);
+Texture2DArray gLeafD : register(t15);    // roughness, transmission, occlusion, tint mask
+Texture2DArray gImpC  : register(t16);
+Texture2DArray gImpN  : register(t17);
+Texture2DArray gImpD  : register(t18);    // roughness, transmission, occlusion, leaf mask
+SamplerState gTreeWrap  : register(s4);
+SamplerState gTreeClamp : register(s5);
 
 #define SLICE_IVY     6
 #define SLICE_FLOWERS 7
@@ -155,8 +154,6 @@ ShadowOut VSShadow(VSIn v)
     o.clip = mul(float4(wp, 1.0), gShadowViewProj);
     return o;
 }
-
-void PSShadowBark(ShadowOut i) {}
 
 void PSShadowLeaf(ShadowOut i)
 {
@@ -305,7 +302,7 @@ float3 shadeLeaf(Leaf l, float3 wpos, float2 pixel)
 
     Surface s = makeSurface(l.Nf, wpos, 0.0, l.rough, 0.0, ao * ao);
     s.reflectance = 0.36;
-    c += evalIBL(s) * saturate(l.sky * 0.8) * 0.75;
+    c += evalIBL(s, wpos) * saturate(l.sky * 0.8) * 0.75;
     c += directLight(s, L, gLightColor.rgb, sh * 0.8);
 
     Surface lamp = s;
@@ -318,13 +315,11 @@ float3 shadeLeaf(Leaf l, float3 wpos, float2 pixel)
     return applyFog(c, wpos);
 }
 
-float4 PSLeaf(VSOut i) : SV_Target
+float4 PSLeaf(VSOut i, out uint cov : SV_Coverage) : SV_Target
 {
-    if (gTree.z > 0.5)
-    {
-        fadeClip(i.tint.w, i.clip.xy);
-        clip(leafAlpha(i) - 0.5);
-    }
+    fadeClip(i.tint.w, i.clip.xy);
+    cov = coverageMask(leafAlpha(i));
+    if (cov == 0u) discard;
     float4 tex = gLeafC.Sample(gTreeWrap, i.uv);
     float2 nxy = gLeafN.Sample(gTreeWrap, i.uv).rg * 2.0 - 1.0;
     float4 dat = gLeafD.Sample(gTreeWrap, i.uv);
@@ -371,7 +366,7 @@ float4 PSLeaf(VSOut i) : SV_Target
 // -------------------------------------------------------------------- bark --
 float4 PSBark(VSOut i) : SV_Target
 {
-    if (gTree.z > 0.5) fadeClip(i.tint.w, i.clip.xy);
+    fadeClip(i.tint.w, i.clip.xy);
     int slice = (int)i.uv.z;
     float3 N = normalize(i.nrm.xyz);
     float3 T = normalize(i.tan.xyz - N * dot(N, i.tan.xyz));
@@ -513,9 +508,11 @@ float4 PSPreImpostor(ImpOut i, out uint cov : SV_Coverage) : SV_Target
     return float4(octEnc(N), packRoughMetal(0.8, 0.0), viewDepthOf(i.wpos));
 }
 
-float4 PSImpostor(ImpOut i) : SV_Target
+float4 PSImpostor(ImpOut i, out uint cov : SV_Coverage) : SV_Target
 {
-    if (gTree.z > 0.5) { fadeClip(i.mixf.y, i.clip.xy); clip(impAlpha(i) - 0.5); }
+    fadeClip(i.mixf.y, i.clip.xy);
+    cov = coverageMask(impAlpha(i));
+    if (cov == 0u) discard;
     float3 uv = impUv(i);
     float3 c = gImpC.Sample(gTreeClamp, uv).rgb;
     float4 d = gImpD.Sample(gTreeClamp, uv);

@@ -30,6 +30,19 @@
 
 namespace pm {
 
+// An opening in the sidewalk with soil in it. A street tree stands in one.
+struct RoadTreePit {
+    Vec3  pos;
+    float yaw = 0.0f;              // along the kerb
+};
+
+// What the sidewalk round one block is laid with, and a point inside that block.
+// A block nobody names picks its own.
+struct RoadPaving {
+    Vec3 inside;
+    int  style = 0;                // 0 concrete flags, 1 bluestone, 2 hexagonal block
+};
+
 struct V2 {
     float x = 0, z = 0;
     V2() = default;

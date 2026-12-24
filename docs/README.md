@@ -97,6 +97,8 @@ In the water:
 | `Ctrl` | dive: exhale and a stroke downwards |
 | `Space` | push upwards, for air |
 
+City art of the Village, how its sets are made and what turns it off: [city/art.md](city/art.md).
+
 Command line flags: `-demo -skel -ik -wire -car -sea -fists -noscan`
 `-nosoldier` (the previous player body), `-aim` (hold the aim without a mouse, for
 screenshots), `-weapon <1..6>` (which weapon to start with)
@@ -190,6 +192,11 @@ src/net/Wire.h           packets: pose, handshake, hit — numbers, not JSON
 src/net/Socket.*         a single UDP datagram
 src/net/Session.*        host / join / LAN, 20 Hz snapshot, interpolation
 src/net/Remotes.*        the other player as Character + Locomotion in this city
+src/world/StreetProps.*  models in place of the street furniture boxes
+src/world/Terrain.*, Grass.*  painted ground and what grows on it
+src/world/RoadsLayout.*, RoadsVisual.*  asphalt, kerbs, walks, covers
+src/world/Facades*       houses in place of the building boxes
+src/world/CityTrees.*    grown trees and flower beds
 shaders/pbr.hlsli        BRDF, IBL, shadeSurface
 shaders/ibl.hlsl         environment generation
 shaders/prepass.hlsl     depth and normals

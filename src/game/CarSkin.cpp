@@ -87,7 +87,7 @@ void drawnCarParts(CarKind kind, std::vector<SkinPart>& out) {
     // breaks).
     add(SkinPartKind::Shell, 0, "shell", { "body", "glass_front", "glass_rear", "glass_side_l", "glass_side_r" }, d);
     CarBody::buildChrome(spec, d);
-    add(SkinPartKind::Chrome, 0, "chrome", { "body", "bumper_f", "bumper_r", "glass_front", "glass_rear" }, d);
+    add(SkinPartKind::Chrome, 0, "chrome", { "body", "bumper_f", "bumper_r", "glass_front", "glass_rear", "hood" }, d);
 
     const char* panelName[PanelCount] = { "bumper_f", "bumper_r", "hood", "trunk", "door_l", "door_r",
                                           "mirror_l", "mirror_r" };
