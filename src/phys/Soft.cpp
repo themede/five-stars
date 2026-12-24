@@ -555,10 +555,15 @@ void SoftBody::solveFolds(float h) {
         if (ws <= 0.0f) continue;
         // What it is in by from the sub step before is this stop not having
         // pushed hard enough yet, if it was at work then. If not, the corner
-        // swung in from the side: that is cleared slowly and gives no speed,
-        // as at a wall (solveWorld), or it would be thrown out.
+        // swung in from the side, and the metal is stacked that much closer: the
+        // stop is from there on where the corner is. Pushed out of it instead,
+        // against the beams that hold it in, it shook a wreck for good. What is
+        // through the sheet is cleared slowly and gives no speed, as at a wall
+        // (solveWorld).
         const float dn0 = dot(XP[f.p] - XP[f.a] * sa - XP[f.b] * sb - XP[f.c] * sc, cr) / cl;
+        if (!was) f.gap = std::min(f.gap, std::max(dn0, 0.005f));
         const float depth = f.gap - dn / cl;
+        if (depth <= 0.0f) continue;
         const float travel = was ? depth : std::min(depth, std::max(dn0 - dn / cl, 0.0f));
         const float old = std::min(depth - travel, maxDepenetration * h);
         f.on = depth - travel - old < 1.0e-5f;
