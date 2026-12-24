@@ -14,12 +14,13 @@ struct CastConcrete {
         for (int i = 0; i < 5; ++i)
             kit::stroke(crack, L, L*fr(.41f*i + .3f*hf(i,1,s)), L*fr(.63f*i + .3f*hf(i,2,s)), 1.57f + 1.1f*(hf(i,3,s)-.5f), .25f + .6f*hf(i,4,s), .0007f, .42f, s*29+i, 1, .006f);
     }
-    struct At { float x, y, joint, tie; int sheet, hole; };      // x, y within the sheet
+    struct At { float x, y, joint, tie, tx; int sheet, hole; };  // x, y within the sheet
     At locate(float u, float v) const {
-        At a; const float X = u*L/side, Y = v*L/side; const int i = (int)std::floor(X), j = (int)std::floor(Y);
+        At a; const float X = u*L/side + .27f, Y = v*L/side + .31f;     // no joint of the forms on the edge of the tile
+        const int across = (int)std::lround(L/side), i = wrapi((int)std::floor(X), across), j = wrapi((int)std::floor(Y), across);
         a.x = fr(X)*side; a.y = fr(Y)*side; a.sheet = (i*7 + j*13 + 1)*17 + seed*911;
         a.joint = std::min(std::min(a.x, side-a.x), std::min(a.y, side-a.y));
-        const float tx = fr(X*2)*.6f - .3f, ty = fr(Y*2)*.6f - .3f; a.tie = std::sqrt(tx*tx + ty*ty);
+        const float tx = fr(X*2)*.6f - .3f, ty = fr(Y*2)*.6f - .3f; a.tie = std::sqrt(tx*tx + ty*ty); a.tx = tx;
         a.hole = a.sheet*4 + (fr(X) > .5f ? 1 : 0) + (fr(Y) > .5f ? 2 : 0);
         return a;
     }
@@ -67,12 +68,12 @@ struct CastConcrete {
         c = c*(1 - .45f*sst(-.0009f,.0002f, crack.sample(u,v)));
         // rain: grey tracks everywhere, a little rust out of the open ties
         const float track = saturate(around.run)*saturate(.55f + .95f*fbm2(u,v, 190,8,3,seed+23));
-        const float rusty = b.m[2] >= 0 ? sst(.030f,.004f, std::fabs(fr(u*L/.6f)*.6f - .3f))*track : 0;
+        const float rusty = b.m[2] >= 0 ? sst(.030f,.004f, std::fabs(a.tx))*track : 0;
         c = mulv(c, lerp(Vec3(1,1,1), Vec3(.80f,.785f,.76f), .7f*track)); c = mulv(c, lerp(Vec3(1,1,1), Vec3(1.03f,.86f,.68f), .50f*rusty));
         const float lime = sst(.12f,.45f, fbm2(u,v, 60,5,3,seed+24))*sst(.05f,.4f, fbm2(u,v, 8,6,3,seed+25));
         c = lerp(c, Vec3(.71f,.70f,.675f), .22f*lime);
         const float deep = saturate(-around.relief/.0020f); c = c*(1 - .16f*deep);
-        p.c = c; p.r = .80f + .06f*fine - .07f*sst(-.2f,.3f,mottle)*(1-b.m[1]) + .10f*b.m[0] + .05f*track;
+        p.c = c; p.r = .80f + .06f*fine - .07f*sst(-.2f,.3f,mottle)*(1-b.m[1])*sst(.004f,.05f,a.joint) + .10f*b.m[0] + .05f*track;
     }
 };
 
