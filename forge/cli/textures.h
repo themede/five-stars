@@ -11,6 +11,7 @@
 #include "../lib/materials.h"
 #include "tex_pictures.h"
 #include "tex_store.h"
+#include "tex_scene.h"
 #include <charconv>
 
 namespace tex {
@@ -18,7 +19,7 @@ namespace tex {
 struct Options {
     std::vector<std::string> names;             // materials and families as typed
     int size = 0, seed = 1;
-    bool publish = false, pin = false;
+    bool publish = false, pin = false, light = false;
     std::string base;                           // prev, pin, game; empty: pin if there is one, else prev
     float atU = .5f, atV = .5f;                 // centre of the crop
 };
@@ -48,6 +49,7 @@ inline bool parse(int argc, char** argv, Options& o) {
         auto next = [&] { return ++i < argc ? argv[i] : ""; };
         if (arg == "--export") o.publish = true;
         else if (arg == "--pin") o.pin = true;
+        else if (arg == "--light") o.light = true;
         else if (arg == "--size") { if (!wholeNumber(next(), o.size) || !tileSizeValid(o.size)) return fail(arg, "a power of two from 64 to 2048"); }
         else if (arg == "--seed") { if (!wholeNumber(next(), o.seed) || o.seed < 0 || o.seed > 65535) return fail(arg, "an integer from 0 to 65535"); }
         else if (arg == "--base") {
@@ -161,20 +163,22 @@ inline Image tileSheet(const TileMaps& m, const Options& o, const std::string& t
     return sh.compose();
 }
 
-// Keeps the bake and compares it with the reference. Returns the lines to print.
-inline std::vector<std::string> keepAndCompare(const std::string& dir, const TileMaps& maps, const std::string& name, const Options& o) {
-    std::vector<std::string> out;
+// Keeps the bake and compares it with the reference.
+struct Kept { std::vector<std::string> lines; std::string now, base, baseName; };   // folders of maps; base empty: nothing to compare with
+inline Kept keepAndCompare(const std::string& dir, const TileMaps& maps, const std::string& name, const Options& o) {
+    Kept out;
     const std::string now = slotDir(dir, "now", o.seed), prev = slotDir(dir, "prev", o.seed), pin = slotDir(dir, "pin", o.seed);
+    out.now = now;
     TileMaps last;
     const bool had = readMaps(now, last), same = had && sameMaps(last, maps);
     if (!same) {
         if (had) { removeDir(prev); MoveFileA(now.c_str(), prev.c_str()); }
         mkdirs(now);
-        if (!maps.write(now)) out.push_back("could not keep the maps in " + shortPath(now));
+        if (!maps.write(now)) out.lines.push_back("could not keep the maps in " + shortPath(now));
     }
     if (o.pin) {
         mkdirs(pin);
-        out.push_back(maps.write(pin) ? "pinned: later runs with this seed compare with this bake (--base prev for the last one)" : "could not write " + shortPath(pin));
+        out.lines.push_back(maps.write(pin) ? "pinned: later runs with this seed compare with this bake (--base prev for the last one)" : "could not write " + shortPath(pin));
         return out;
     }
     std::string base = o.base;
@@ -182,16 +186,74 @@ inline std::vector<std::string> keepAndCompare(const std::string& dir, const Til
     const std::string from = base == "game" ? gameDir(name) : base == "pin" ? pin : prev;
     TileMaps was;
     if (from.empty() || !readMaps(from, was)) {
-        if (!o.base.empty()) out.push_back("nothing to compare with: no " + base + " maps for seed " + std::to_string(o.seed));
+        if (!o.base.empty()) out.lines.push_back("nothing to compare with: no " + base + " maps for seed " + std::to_string(o.seed));
         return out;
     }
+    out.base = from;
+    out.baseName = base;
     std::vector<std::string> lines;
     const std::string file = dir + "\\diff.png";
     lines.push_back("compared with " + (base == "game" ? "the game's maps" : base == "pin" ? std::string("the pinned bake") : std::string("the bake before")) + (sameMaps(was, maps) ? ": identical" : ""));
     if (!writePng(file, diffSheet(was, maps, o, lines))) return out;
-    out.insert(out.end(), lines.begin(), lines.end());
-    out.push_back("diff: " + shortPath(file));
+    out.lines.insert(out.lines.end(), lines.begin(), lines.end());
+    out.lines.push_back("diff: " + shortPath(file));
     return out;
+}
+
+// light.png: every shot of the scene. light_diff.png: was / now / difference
+// of the first four, when there is something to compare with.
+inline bool lightSheets(Scene& scene, const std::string& dir, const Kept& kept, float metres, const std::string& title, std::vector<Image>& now) {
+    std::string error;
+    const double start = forge::now();
+    now.clear();
+    auto render = [&](const std::string& maps, size_t count, std::vector<Image>& out) {
+        if (!scene.open(error) || !scene.load(maps, metres, error)) return false;
+        for (size_t i = 0; i < count; ++i) {
+            out.emplace_back();
+            if (!scene.shot(sceneShots()[i], out.back())) { error = "the window was closed"; return false; }
+        }
+        return true;
+    };
+    if (!render(kept.now, sceneShots().size(), now)) { fprintf(stderr, "light: %s\n", error.c_str()); return false; }
+    Sheet sh;
+    sh.cols = 2;
+    sh.tileW = now[0].w; sh.tileH = now[0].h;
+    for (size_t i = 0; i < now.size(); ++i) sh.add(now[i], std::string(sceneShots()[i].name));
+    sh.notes.push_back(title + "   " + scene.sizes());
+    if (!writePng(dir + "\\light.png", sh.compose())) return false;
+    printf("  light: %s", shortPath(dir + "\\light.png").c_str());
+    std::vector<Image> was;
+    if (!kept.base.empty() && render(kept.base, 4, was)) {
+        Sheet d;
+        d.cols = 3;
+        d.tileW = 520; d.tileH = 520 * now[0].h / now[0].w;
+        for (size_t i = 0; i < was.size(); ++i) {
+            const Difference x = difference(was[i], now[i]);
+            const std::string what = sceneShots()[i].name;
+            d.add(was[i], "was " + what);
+            d.add(now[i], "now " + what);
+            d.add(x.picture, "difference x4");
+            char l[160];
+            snprintf(l, sizeof l, "%-24s mean difference %.1f of 255, %.0f%% of pixels moved by more than 8", what.c_str(), x.mean, x.changed);
+            d.notes.push_back(l);
+        }
+        if (!writePng(dir + "\\light_diff.png", d.compose())) return false;
+        printf("   was / now: light_diff.png");
+    }
+    printf("   (%.1f s)\n", forge::now() - start);
+    return true;
+}
+
+// The day view and the far wall of one material, for the sheets of a run over
+// many. The maps go through a scratch folder: the renderer reads files.
+inline bool quickLight(Scene& scene, const std::string& scratch, const TileMaps& maps, float metres, std::vector<Image>& now) {
+    std::string error;
+    mkdirs(scratch);
+    now.assign(5, Image());
+    if (maps.write(scratch) && scene.open(error) && scene.load(scratch, metres, error) &&
+        scene.shot(sceneShots()[0], now[0]) && scene.shot(sceneShots()[4], now[4])) return true;
+    fprintf(stderr, "light: %s\n", error.empty() ? "no picture" : error.c_str());
+    return false;
 }
 
 inline int look(const Options& o) {
@@ -199,9 +261,12 @@ inline int look(const Options& o) {
     if (!choose(o, chosen)) return 1;
     const bool each = !o.names.empty();
     const std::string root = outDir("textures");
-    Sheet sheet;
-    sheet.cols = std::min(4, std::max(1, (int)chosen.size()));
+    Scene scene;
+    Sheet sheet, day, distant;
+    day.cols = distant.cols = sheet.cols = std::min(4, std::max(1, (int)chosen.size()));
     sheet.tileW = sheet.tileH = 512;
+    day.tileW = distant.tileW = 512;
+    day.tileH = distant.tileH = 512 * 500 / 760;
     for (const TileRecipe& recipe : chosen) {
         const int n = o.size ? o.size : recipe.size;
         const double start = forge::now();
@@ -225,13 +290,21 @@ inline int look(const Options& o) {
         printf("%-40s  seed %d  %.2fs%s\n", caption, o.seed, baked, o.publish ? "  exported" : "");
         maps.lit = litFromMaps(maps);
         sheet.add(repeats(maps.lit, 2, sheet.tileW), caption);
-        if (!each) continue;
+        std::vector<Image> lit;
+        if (!each) {
+            if (o.light && !quickLight(scene, root + "\\_scratch", maps, recipe.metres, lit)) return 1;
+            if (o.light) { day.add(lit[0], recipe.name); distant.add(lit[4], recipe.name); }
+            continue;
+        }
         const std::string dir = root + "\\" + recipe.name;
         mkdirs(dir);
-        for (const std::string& l : keepAndCompare(dir, maps, recipe.name, o)) printf("  %s\n", l.c_str());
+        const Kept kept = keepAndCompare(dir, maps, recipe.name, o);
+        for (const std::string& l : kept.lines) printf("  %s\n", l.c_str());
         if (!writePng(dir + "\\sheet.png", tileSheet(maps, o, caption)) ||
             !writePng(dir + "\\crop.png", crop(maps.lit, o.atU, o.atV, 1024, 1024)) ||
             !writePng(dir + "\\repeat.png", repeats(maps.lit, 4, 1536))) return 1;
+        if (o.light && !lightSheets(scene, dir, kept, recipe.metres, caption, lit)) return 1;
+        if (o.light) { day.add(lit[0], recipe.name); distant.add(lit[4], recipe.name); }
         printf("  sheet: %s   (crop.png 1:1, repeat.png 4x4 beside it)\n", shortPath(dir + "\\sheet.png").c_str());
         fflush(stdout);
     }
@@ -240,6 +313,10 @@ inline int look(const Options& o) {
     const std::string path = root + "\\sheet.png";
     if (!writePng(path, sheet.compose())) return 1;
     printf("sheet: %s\n", shortPath(path).c_str());
+    if (o.light) {
+        if (!writePng(root + "\\light.png", day.compose()) || !writePng(root + "\\far.png", distant.compose())) return 1;
+        printf("light: %s   (far.png: the same walls from far, where repeats show)\n", shortPath(root + "\\light.png").c_str());
+    }
     return 0;
 }
 
