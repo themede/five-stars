@@ -102,29 +102,29 @@ float fitMasses(std::vector<NodeDef>& nodes, float total, const Vec3& target, fl
     const double budget = std::max((double)total - fixed, (double)total * 0.2);
     const size_t N = nodes.size();
     std::vector<double> base(N), cap(N), m(N);
-    std::vector<std::array<double, 6>> a(N);
-    const double c[6] = { total, 0.0, 0.0, target.x, target.y, target.z };
-    const double scale[6] = { total, 0.05 * total, 0.05 * total, target.x, target.y, target.z };
+    std::vector<std::array<double, 7>> a(N);
+    const double c[7] = { total, 0.0, 0.0, target.x, target.y, target.z, 0.0 };
+    const double scale[7] = { total, 0.05 * total, 0.05 * total, target.x, target.y, target.z, 0.05 * total };
     for (size_t i = 0; i < N; ++i) {
         const NodeDef& n = nodes[i];
         base[i] = n.fit ? n.w * budget / weights : n.w;
         cap[i] = std::log((double)std::max(n.span, 1.0f));
         const double x = n.p.x, y = n.p.y, z = n.p.z;
-        const double row[6] = { 1.0, z, y, y * y + z * z, x * x + z * z, x * x + y * y };
-        for (int k = 0; k < 6; ++k) a[i][(size_t)k] = row[k] / scale[k];
+        const double row[7] = { 1.0, z, y, y * y + z * z, x * x + z * z, x * x + y * y, x };
+        for (int k = 0; k < 7; ++k) a[i][(size_t)k] = row[k] / scale[k];
     }
     // The function Newton minimises: sum of the fitted masses minus the
     // multipliers against what the conditions want of them.
-    auto evaluate = [&](const double* lam, double* F, double H[6][6]) {
-        for (int k = 0; k < 6; ++k) F[k] = -c[k] / scale[k];
-        if (H) for (int r = 0; r < 6; ++r) for (int k = 0; k < 6; ++k) H[r][k] = 0.0;
+    auto evaluate = [&](const double* lam, double* F, double H[7][7]) {
+        for (int k = 0; k < 7; ++k) F[k] = -c[k] / scale[k];
+        if (H) for (int r = 0; r < 7; ++r) for (int k = 0; k < 7; ++k) H[r][k] = 0.0;
         double g = 0.0;
         for (size_t i = 0; i < N; ++i) {
             double mi = base[i];
             bool free = false;
             if (nodes[i].fit) {
                 double s = 0.0;
-                for (int k = 0; k < 6; ++k) s += a[i][(size_t)k] * lam[k];
+                for (int k = 0; k < 7; ++k) s += a[i][(size_t)k] * lam[k];
                 free = s > -cap[i] && s < cap[i];
                 const double sc = std::max(-cap[i], std::min(cap[i], s));
                 mi = base[i] * std::exp(sc);
@@ -133,13 +133,13 @@ float fitMasses(std::vector<NodeDef>& nodes, float total, const Vec3& target, fl
                 g += mi * (1.0 + (s - sc));
             }
             m[i] = mi;
-            for (int k = 0; k < 6; ++k) F[k] += a[i][(size_t)k] * mi;
+            for (int k = 0; k < 7; ++k) F[k] += a[i][(size_t)k] * mi;
             if (H && free)
-                for (int r = 0; r < 6; ++r)
-                    for (int k = 0; k < 6; ++k) H[r][k] += a[i][(size_t)r] * a[i][(size_t)k] * mi;
+                for (int r = 0; r < 7; ++r)
+                    for (int k = 0; k < 7; ++k) H[r][k] += a[i][(size_t)r] * a[i][(size_t)k] * mi;
         }
         // fixed nodes add constants to the conditions, nothing to minimise
-        for (int k = 0; k < 6; ++k) {
+        for (int k = 0; k < 7; ++k) {
             double fixedPart = 0.0;
             for (size_t i = 0; i < N; ++i)
                 if (!nodes[i].fit) fixedPart += a[i][(size_t)k] * m[i];
@@ -147,32 +147,32 @@ float fitMasses(std::vector<NodeDef>& nodes, float total, const Vec3& target, fl
         }
         return g;
     };
-    auto missOf = [](const double* F) { double s = 0; for (int k = 0; k < 6; ++k) s += F[k] * F[k]; return s; };
-    double lam[6] = { 0, 0, 0, 0, 0, 0 }, F[6], H[6][6];
+    auto missOf = [](const double* F) { double s = 0; for (int k = 0; k < 7; ++k) s += F[k] * F[k]; return s; };
+    double lam[7] = { 0, 0, 0, 0, 0, 0, 0 }, F[7], H[7][7];
     double g = evaluate(lam, F, H);
     for (int it = 0; it < 100 && missOf(F) > 1.0e-14; ++it) {
-        double A[6][7];
-        for (int r = 0; r < 6; ++r) {
-            for (int k = 0; k < 6; ++k) A[r][k] = H[r][k] + (r == k ? 1.0e-9 : 0.0);
-            A[r][6] = -F[r];
+        double A[7][8];
+        for (int r = 0; r < 7; ++r) {
+            for (int k = 0; k < 7; ++k) A[r][k] = H[r][k] + (r == k ? 1.0e-9 : 0.0);
+            A[r][7] = -F[r];
         }
-        for (int col = 0; col < 6; ++col) {
+        for (int col = 0; col < 7; ++col) {
             int piv = col;
-            for (int r = col + 1; r < 6; ++r) if (std::fabs(A[r][col]) > std::fabs(A[piv][col])) piv = r;
-            for (int k = 0; k < 7; ++k) std::swap(A[col][k], A[piv][k]);
-            for (int r = 0; r < 6; ++r) {
+            for (int r = col + 1; r < 7; ++r) if (std::fabs(A[r][col]) > std::fabs(A[piv][col])) piv = r;
+            for (int k = 0; k < 8; ++k) std::swap(A[col][k], A[piv][k]);
+            for (int r = 0; r < 7; ++r) {
                 if (r == col || std::fabs(A[col][col]) < 1.0e-30) continue;
                 const double f = A[r][col] / A[col][col];
-                for (int k = col; k < 7; ++k) A[r][k] -= f * A[col][k];
+                for (int k = col; k < 8; ++k) A[r][k] -= f * A[col][k];
             }
         }
-        double step[6];
-        for (int r = 0; r < 6; ++r) step[r] = std::fabs(A[r][r]) > 1.0e-30 ? A[r][6] / A[r][r] : 0.0;
+        double step[7];
+        for (int r = 0; r < 7; ++r) step[r] = std::fabs(A[r][r]) > 1.0e-30 ? A[r][7] / A[r][r] : 0.0;
         double t = 1.0;
         bool better = false;
         for (int ls = 0; ls < 40; ++ls, t *= 0.5) {
-            double l2[6], F2[6];
-            for (int k = 0; k < 6; ++k) l2[k] = lam[k] + t * step[k];
+            double l2[7], F2[7];
+            for (int k = 0; k < 7; ++k) l2[k] = lam[k] + t * step[k];
             const double g2 = evaluate(l2, F2, nullptr);
             if (g2 < g) {
                 std::memcpy(lam, l2, sizeof(lam));
@@ -185,8 +185,8 @@ float fitMasses(std::vector<NodeDef>& nodes, float total, const Vec3& target, fl
     }
     evaluate(lam, F, nullptr);
     double worst = 0.0;
-    for (int k = 0; k < 6; ++k) {
-        const double mk = std::fabs(F[k]) * (k == 1 || k == 2 ? 0.05 : 1.0);
+    for (int k = 0; k < 7; ++k) {
+        const double mk = std::fabs(F[k]) * (k == 1 || k == 2 || k == 6 ? 0.05 : 1.0);
         if (miss) miss[k] = (float)mk;
         worst = std::max(worst, mk);
     }

@@ -158,7 +158,7 @@ struct CarLattice {
     // How far the masses missed the chassis (worst of mass, centre of mass,
     // three inertias, as a share): 0 when the lattice can carry them.
     float fitMiss = 0.0f;
-    float fitMissEach[6] = {};   // mass, centre z, centre y, pitch, yaw, roll
+    float fitMissEach[7] = {};   // mass, centre z, centre y, pitch, yaw, roll, centre x
 
     int groupOf(const char* kind) const;  // first group of that kind, -1 if none
 };

@@ -186,7 +186,8 @@ struct Generator {
         Vec3 sum;
         for (const Vec3& e : dir) sum += Vec3(std::fabs(e.x), std::fabs(e.y), std::fabs(e.z));
         const float each = force / std::max((sum.x + sum.y + sum.z) / 3.0f, 0.5f);
-        for (int n : picked) ids.push_back(B.beam(c, n, kind, kFrame, each, g, clampf(slip / B.len(c, n), 0.05f, 1.0f)));
+        // A bracket bends a millimetre or two before it stays bent.
+        for (int n : picked) ids.push_back(B.beam(c, n, kind, std::min(kFrame, each / 0.0015f), each, g, clampf(slip / B.len(c, n), 0.05f, 1.0f)));
         return ids;
     }
 
@@ -583,8 +584,9 @@ void Generator::buildBlock(size_t i) {
     const float r = clampf(0.5f * std::min(p.half.x, std::min(p.half.y, p.half.z)), 0.02f, 0.05f);
     for (int k = 0; k < 8; ++k) {
         const Vec3 o((k & 1 ? 1.0f : -1.0f) * p.half.x, (k & 2 ? 1.0f : -1.0f) * p.half.y, (k & 4 ? 1.0f : -1.0f) * p.half.z);
-        nodes[i].push_back(B.node(c + rotate(p.rot, o), p.mass / 8.0f, false, g,
-                                  NodeSurface | (p.kind == PartKind::Engine ? NodeEngine : 0u), r));
+        // Its middle is near that of its box, not in it: the fit may lean on it.
+        nodes[i].push_back(B.node(c + rotate(p.rot, o), p.mass / 8.0f, true, g,
+                                  NodeSurface | (p.kind == PartKind::Engine ? NodeEngine : 0u), r, 1.25f));
     }
     // Cast iron does not fold; a tank and a radiator do.
     const float yield = solid ? 0.0f : metal(p.material) * 1.5e-4f * p.strength;
@@ -617,16 +619,14 @@ void Generator::buildPanel(size_t i) {
     if (dot(out, c - body) < 0.0f) out = out * -1.0f;
     out = normalizeSafe(out, Vec3(0, 1, 0)) * std::max(length(out), 0.04f);
     const int rows = he[lng] > 0.45f ? 3 : 2;
+    // A sheet, or a cover as deep as a lorry's bonnet or its wing.
+    const bool deep = he[thin] > 0.18f;
+    const float each = p.mass / (float)(2 * rows + (deep ? 4 : 1));
     std::vector<int>& N = nodes[i];
     for (int r = 0; r < rows; ++r)
         for (int s = -1; s <= 1; s += 2)
-            N.push_back(B.node(c + out + el * lerpf(-1.0f, 1.0f, (float)r / (float)(rows - 1)) + ew * (float)s,
-                               p.mass / (float)(rows == 3 ? 6 : 5), true, g, NodeSurface, 0.025f, 2.5f));
-    // Pressed to a crown, not a flat sheet: four nodes in one plane cannot
-    // tell which way they have turned.
-    const Vec3 crown = normalize(out) * 0.04f;
-    if (rows == 3) for (size_t k = 2; k < 4; ++k) B.nodes[(size_t)N[k]].p += crown;
-    else N.push_back(B.node(c + out + crown, p.mass / 5.0f, true, g, NodeSurface, 0.025f, 2.5f));
+            N.push_back(B.node(c + out + el * lerpf(-1.0f, 1.0f, (float)r / (float)(rows - 1)) + ew * (float)s, each, true, g, NodeSurface, 0.025f, 2.5f));
+    const size_t skin = N.size();
     // A stamped panel with an inner frame: folds in the hand of a crash, not
     // under a boot.
     const float yield = 25.0e3f * p.strength * clampf(p.mass / 25.0f, 0.3f, 2.0f);
@@ -638,9 +638,33 @@ void Generator::buildPanel(size_t i) {
                 B.beam(N[(size_t)(2 * r + a)], N[(size_t)(2 * r + 2 + b)], a == b ? BeamKind::Frame : BeamKind::Skin, a == b ? kFrame : kSkin, yield, g);
         face(N[(size_t)(2 * r)], N[(size_t)(2 * r + 1)], N[(size_t)(2 * r + 3)], N[(size_t)(2 * r + 2)], g, 0, body);
     }
+    if (deep) {                                // its sides, down to where it is held
+        const int o[4] = { 0, 1, 2 * rows - 1, 2 * rows - 2 };
+        for (int k = 0; k < 4; ++k)
+            N.push_back(B.node(at(N[(size_t)o[k]]) - out * 2.0f, each, true, g, NodeSurface, 0.025f, 2.5f));
+        for (size_t k = 0; k < 4; ++k) {
+            const size_t q = (k + 1) % 4;
+            const int a = N[(size_t)o[k]], b = N[(size_t)o[q]], al = N[skin + k], bl = N[skin + q];
+            B.beam(a, al, BeamKind::Frame, kFrame, yield, g);
+            B.beam(al, bl, BeamKind::Frame, kFrame, yield, g);
+            B.beam(a, bl, BeamKind::Skin, kSkin, yield, g);
+            B.beam(b, al, BeamKind::Skin, kSkin, yield, g);
+            if (rows == 3 && k % 2 == 1) for (int e : { al, bl }) B.beam(N[k == 1 ? 3 : 2], e, BeamKind::Skin, kSkin, yield, g);
+            face(a, b, bl, al, g, 0, body);
+        }
+        B.beam(N[skin], N[skin + 2], BeamKind::Skin, kSkin, yield, g);
+        B.beam(N[skin + 1], N[skin + 3], BeamKind::Skin, kSkin, yield, g);
+    } else {
+        // The inner frame, as deep as a door is. Without it the sheet has no
+        // stiffness across itself and cannot tell which way it has turned.
+        N.push_back(B.node(c + out - normalize(out) * std::max(0.15f * length(el + ew), 0.06f), each, true, g, 0, 0.0f, 2.5f));
+        for (size_t s = 0; s < skin; ++s) B.beam(N.back(), N[s], BeamKind::Skin, kSkin, yield, g);
+    }
     if (rows == 3) for (int s = 0; s < 2; ++s) B.beam(N[(size_t)s], N[(size_t)(4 + s)], BeamKind::Skin, kSkin, yield, g);
-    else for (int s = 0; s < 4; ++s) B.beam(N[4], N[(size_t)s], BeamKind::Skin, kSkin, yield, g);
-    if (p.kind == PartKind::Hood && lat.hood.empty()) lat.hood = N;
+    std::vector<int> freeN = N;                // what it can be held by
+    if (!deep) freeN.pop_back();
+    const std::vector<int> outer = freeN;
+    if (p.kind == PartKind::Hood && lat.hood.empty()) lat.hood.assign(N.begin(), N.begin() + (long)skin);
 
     CarLattice::Hinge H;
     H.group = g;
@@ -648,10 +672,10 @@ void Generator::buildPanel(size_t i) {
     const BeamKind hk = j.kind == HoldKind::Hinged || j.kind == HoldKind::Sliding ? BeamKind::Hinge : BeamKind::Mount;
     // The hinges are on an edge: the nodes nearest the line through them take
     // turns, so two hinges never hang on one node.
-    std::vector<int> freeN = N;
-    if (rows == 2) freeN.pop_back();
-    if (j.at.empty() && j.latch.empty())       // a wing: bolted round its edge
-        for (int n : freeN) fasten(n, on, holdOf(j), BeamKind::Mount, 0.06f, g);
+    if (j.at.empty() && j.latch.empty())       // bolted round its edge
+        for (int n : outer) fasten(n, on, holdOf(j), BeamKind::Mount, 0.06f, g);
+    // On one line of bolts and nothing else it would swing about it.
+    const int per = j.latch.empty() && j.at.size() < 3 ? 2 : 1;
     auto take = [&](const Vec3& q) {
         const int n = nearest(B.nodes, freeN, q);
         if (freeN.size() > 1) freeN.erase(std::find(freeN.begin(), freeN.end(), n));
@@ -659,8 +683,7 @@ void Generator::buildPanel(size_t i) {
     };
     for (const Vec3& q : j.at) {
         const Vec3 w = d.toBody(q);
-        const int n = take(w);
-        fasten(n, on, holdOf(j), hk, 0.10f, g);
+        for (int k = 0; k < per; ++k) fasten(take(w), on, holdOf(j) / (float)per, hk, 0.10f, g);
         const int b = nearest(B.nodes, on, w);
         if (H.a < 0) H.a = b;
         else if (b != H.a) H.b = b;
@@ -680,7 +703,7 @@ void Generator::buildPanel(size_t i) {
     }
     if (H.a >= 0) lat.hinges.push_back(H);
     // Resting on what it closes, all round.
-    for (int n : N) {
+    for (int n : outer) {
         std::vector<std::pair<float, int>> by;
         for (int m : on) by.push_back({ length(at(m) - at(n)), m });
         std::sort(by.begin(), by.end());
@@ -736,9 +759,10 @@ void Generator::hold(size_t i) {
     // A bolt has torn out of its hole after some centimetres, rubber and its
     // bracket after twice that; a weld drags its plate along.
     const float slip = j.kind == HoldKind::Bolted ? 0.06f : (j.kind == HoldKind::Welded ? 0.20f : 0.12f);
-    if (p.kind == PartKind::Axle && !j.at.empty()) {
-        // A spring takes hold of the beam ahead of it and behind it, or the
-        // axle would roll over under its own brakes.
+    if (isBlock(p) && !j.at.empty() && j.at.size() < 3) {
+        // A spring takes hold of an axle ahead of it and behind it, a trailer's
+        // legs are braced: on two points alone they would swing on the line
+        // between them.
         for (const Vec3& q : j.at)
             for (int z = 0; z < 2; ++z)
                 fasten(nodes[i][(size_t)(2 + (q.x > p.center.x ? 1 : 0) + 4 * z)], to, 0.5f * holdOf(j), BeamKind::Mount, slip, g);
@@ -780,6 +804,10 @@ void Generator::hold(size_t i) {
             if (freeN.size() > 1) freeN.erase(std::find(freeN.begin(), freeN.end(), n));
             fasten(n, to, holdOf(j), BeamKind::Mount, slip, g);
         }
+        // Its floor lies on the rails all along: bolts hold it there, they do
+        // not carry the load.
+        for (const ShellRing& r : shells[i])
+            for (int s : { hIL, hIR }) B.support(r.n[s], nearest(B.nodes, to, at(r.n[s])), g);
         return;
     }
     if (!shells[i].empty()) {                // over the rails, all along
@@ -799,7 +827,7 @@ void Generator::buildGlass(size_t i) {
     const PartDef& p = d.parts[i];
     int s = p.parent;
     const PartDef& on = d.parts[(size_t)s];
-    if (isPanel(on.kind) && std::fabs(p.center.y - on.center.y) < on.half.y && nodes[(size_t)s].size() == 6) {
+    if (isPanel(on.kind) && std::fabs(p.center.y - on.center.y) < on.half.y && nodes[(size_t)s].size() == 7) {
         // Set in a panel (a tall tailgate): it opens with it. The half of the
         // panel it is in is glass.
         const std::vector<int>& N = nodes[(size_t)s];
@@ -1013,11 +1041,15 @@ void Generator::outOfPlane() {
         nrm = normalizeSafe(nrm, Vec3(1, 0, 0));
         float off = 0.0f;
         for (const Vec3& e : dir) off = std::max(off, std::fabs(dot(e, nrm)));
-        if (off > 0.15f) continue;
+        if (off > 0.12f) continue;
+        // Its own part's or one it is held by already.
+        std::vector<char> known(lat.groups.size(), 0);
+        known[(size_t)B.nodes[i].g] = 1;
+        for (int n : next[i]) known[(size_t)B.nodes[(size_t)n].g] = 1;
         int best = -1;
         float bs = 1e30f;
         for (size_t j = 0; j < B.nodes.size(); ++j) {
-            if (j == i || (B.nodes[j].f & NodeHub) || std::find(next[i].begin(), next[i].end(), (int)j) != next[i].end()) continue;
+            if (j == i || !known[(size_t)B.nodes[j].g] || (B.nodes[j].f & NodeHub) || std::find(next[i].begin(), next[i].end(), (int)j) != next[i].end()) continue;
             const Vec3 r = at((int)j) - at((int)i);
             const float L = length(r), up = std::fabs(dot(r, nrm)) / std::max(L, 1.0e-3f);
             if (L < 0.05f || up < 0.3f) continue;
@@ -1114,7 +1146,7 @@ void Generator::build(SoftBody& out) {
     for (float span = 2.5f; span < 30.0f; span *= 2.0f) {
         std::vector<NodeDef> tried = B.nodes;
         if (fitMasses(tried, mass, I, nullptr) < 1.0e-3f) break;
-        for (NodeDef& n : B.nodes) n.span = 2.0f * span;
+        for (NodeDef& n : B.nodes) if (n.span >= 2.5f) n.span = 2.0f * span;
     }
     // Nor a beam stiffer than its lighter end can stand at a car's sub step:
     // on a node of a kilogram and a half a dozen beams of 4e7 N/m shook a

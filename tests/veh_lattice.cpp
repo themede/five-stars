@@ -112,6 +112,7 @@ static std::vector<VehicleDef> vehicles() {
     VehicleDef bare = truck;                  // cab and rails
     bare.name = "no_box";
     drop(bare, "box");
+    bare.height = 2.38f;
     weigh(bare);
     v.push_back(bare);
 
@@ -147,8 +148,8 @@ static std::vector<VehicleDef> vehicles() {
     both(deck, 2500.0f);
 
     // Defs with no more than the few parts a chassis needs: no axle beams, no
-    // joints, no bumpers.
-    for (VehicleDef d : { vehdefs::rigid3(), vehdefs::tractor42(), vehdefs::bus12() }) { weigh(d); v.push_back(d); }
+    // joints, no bumpers. Not all checkVehicleDef would have.
+    for (VehicleDef d : { vehdefs::rigid3(), vehdefs::tractor42(), vehdefs::bus12() }) { weigh(d); d.name = "bare_" + d.name; v.push_back(d); }
     return v;
 }
 
@@ -227,11 +228,13 @@ static RestResult rest(const VehicleDef& d, const Vec3& off, bool print) {
     return r;
 }
 
+static bool isPane(PartKind k) { return k == PartKind::Windscreen || k == PartKind::RearWindow || k == PartKind::SideWindow; }
+
 static void testLaws(const char* only) {
     std::printf("[a lattice for every vehicle on a frame]\n");
     for (const VehicleDef& d : vehicles()) {
         if (only && d.name != only) continue;
-        const std::vector<std::string> bad = checkVehicleDef(d);
+        const std::vector<std::string> bad = d.name.rfind("bare_", 0) == 0 ? std::vector<std::string>() : checkVehicleDef(d);
         for (const std::string& s : bad) std::printf("        %s\n", s.c_str());
         SoftBody b;
         CarLattice lat;
@@ -292,7 +295,7 @@ static void testLaws(const char* only) {
                              k == PartKind::SlideDoor || k == PartKind::Hood || k == PartKind::Tailgate || k == PartKind::BumperRear || k == PartKind::RearWindow;
             if (own && lat.groupOfPart[i] < 0) { ++missing; std::printf("        %s has no group\n", d.parts[i].name.c_str()); }
             int at = (int)i;
-            while (at > 0 && (lat.groupOfPart[(size_t)at] < 0 || d.parts[(size_t)at].kind == PartKind::Windscreen || d.parts[(size_t)at].kind == PartKind::SideWindow)) at = d.parts[(size_t)at].parent;
+            while (at > 0 && (lat.groupOfPart[(size_t)at] < 0 || isPane(d.parts[(size_t)at].kind))) at = d.parts[(size_t)at].parent;
             want[(size_t)at] += d.parts[i].mass;
             for (int n = 0; n < b.nodeCount(); ++n) if (b.ngroup[(size_t)n] == lat.groupOfPart[i]) got[i] += b.nmass[(size_t)n];
         }
@@ -300,7 +303,9 @@ static void testLaws(const char* only) {
         for (size_t i = 0; i < d.parts.size(); ++i)
             if (want[i] > 0.0f && std::fabs(got[i] / want[i] - 1.0f) > worstPart) { worstPart = std::fabs(got[i] / want[i] - 1.0f); who = d.parts[i].name; }
         check(missing == 0, "parts that should have nodes and have none", missing);
-        std::printf("        furthest from its weight: %s\n", who.c_str());
+        std::printf("        furthest from its weight: %s; fit off by", who.c_str());
+        for (float e : lat.fitMissEach) std::printf(" %.4f", e);
+        std::printf("\n");
         check(worstPart < 0.35f, "a part's nodes against its weight in the def, worst share", worstPart);
         int hubs = 0;
         for (int s = 0; s < lat.wheels; ++s) {
