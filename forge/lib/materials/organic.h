@@ -25,7 +25,7 @@ inline void addOrganic(std::vector<TileRecipe>& out) {
         grown::drawn(hair,3,.0009f,grown::drawHair),
         grown::laid(greyPlanks,grown::deckBoards(),.012f,.50f,grown::greyBoards),
         grown::laid(paintedPlanks,grown::sidingBoards(),.010f,.40f,grown::paintedBoards),
-        grown::laid(walnut,grown::counterBoards(),.006f,.45f,grown::varnished),
+        grown::laid(walnut,grown::counterBoards(),.006f,.30f,grown::varnished),
         grown::drawn(jersey,2,.0006f,grown::drawJersey),
         grown::drawn(canvas,2,.0010f,grown::drawCanvas),
         grown::drawn(tweed,2,.0010f,grown::drawTweed),
