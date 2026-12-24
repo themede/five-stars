@@ -596,8 +596,8 @@ void Generator::buildPanel(size_t i) {
                 B.beam(N[(size_t)(2 * r + a)], N[(size_t)(2 * r + 2 + b)], a == b ? BeamKind::Frame : BeamKind::Skin, a == b ? kFrame : kSkin, yield, g);
         const int c0 = N[(size_t)(2 * r)], c1 = N[(size_t)(2 * r + 1)], c2 = N[(size_t)(2 * r + 3)], c3 = N[(size_t)(2 * r + 2)];
         if (!wing) { face(c0, c1, c2, c3, g, 0, body); continue; }
-        if (dot(cross(at(c1) - at(c0), at(c2) - at(c0)), at(c0) - body) > 0.0f) B.sheet(c0, c1, c2, c3, 0.4f * each, g, 1.0e3f);
-        else B.sheet(c0, c3, c2, c1, 0.4f * each, g, 1.0e3f);
+        if (dot(cross(at(c1) - at(c0), at(c2) - at(c0)), at(c0) - body) > 0.0f) B.sheet(c0, c1, c2, c3, 0.25f * each, g, 1.0e3f);
+        else B.sheet(c0, c3, c2, c1, 0.25f * each, g, 1.0e3f);
     }
     if (deep) {                                // its sides, down to where it is held
         const int o[4] = { 0, 1, 2 * rows - 1, 2 * rows - 2 };

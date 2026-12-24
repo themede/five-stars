@@ -290,6 +290,16 @@ std::vector<int> Build::fasten(int c, const std::vector<int>& to, float force, B
 
 void Build::finish(SoftBody& out, float total, const Vec3& inertia) {
     lat.fitMiss = fitMasses(nodes, total, inertia, lat.fitMissEach);
+    // Each of them gives as much as keeps the centre of mass where it is.
+    for (const FoldDef& f : folds) {
+        if (f.kg <= 0.0f) continue;
+        const Vec3 pa = nodes[(size_t)f.a].p, e1 = nodes[(size_t)f.b].p - pa, e2 = nodes[(size_t)f.c].p - pa, d = nodes[(size_t)f.p].p - pa, cr = cross(e1, e2);
+        const float sb = dot(cross(d, e2), cr) / lengthSq(cr), sc = dot(cross(e1, d), cr) / lengthSq(cr);
+        nodes[(size_t)f.a].w -= f.kg * (1.0f - sb - sc);
+        nodes[(size_t)f.b].w -= f.kg * sb;
+        nodes[(size_t)f.c].w -= f.kg * sc;
+        nodes[(size_t)f.p].w += f.kg;
+    }
     out.clear();
     for (const NodeDef& n : nodes) out.addNode(n.p, n.w, n.r, n.g, n.f);
     out.setGroupCount((int)lat.groups.size());
@@ -799,8 +809,8 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
                 B.quad(r.n[sLS], q.n[sLS], q.n[sLB], r.n[sLB], gBody, 0);
                 B.quad(r.n[sRS], r.n[sRB], q.n[sRB], q.n[sRS], gBody, 0);
             } else {
-                B.sheet(r.n[sLS], q.n[sLS], q.n[sLB], r.n[sLB], 0.10f, gBody, 2.0e3f);
-                B.sheet(r.n[sRS], r.n[sRB], q.n[sRB], q.n[sRS], 0.10f, gBody, 2.0e3f);
+                B.sheet(r.n[sLS], q.n[sLS], q.n[sLB], r.n[sLB], 0.05f, gBody, 2.0e3f);
+                B.sheet(r.n[sRS], r.n[sRB], q.n[sRB], q.n[sRS], 0.05f, gBody, 2.0e3f);
             }
         }
     }
@@ -970,7 +980,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         // a panel a centimetre or two proud of the side.
         const float x = side * (sideX + (prof ? 0.02f : 0.05f));
         // Heavier behind, where the lock and the glass are.
-        const float kg = d.doorKg[rear ? 1 : 0], fore = 0.20f * kg, aft = 0.26f * kg;
+        const float kg = d.doorKg[rear ? 1 : 0], fore = 0.20f * kg, aft = 0.28f * kg;
         const float yl = Y(prof ? P.doorFoot + 0.03f : ySill + 0.12f), yh = Y(yBelt - 0.03f);
         const float za = (prof && !rear) ? std::min(P.zDoorF, ra.z + 0.10f) : ra.z - 0.03f;
         const float zb = rb.z + 0.03f;
@@ -998,7 +1008,7 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
                 const float s = (float)c / (kAlong - 1), t = (float)u / (kUp - 1);
                 if (u != 1 && (c == 0 || c == kAlong - 1)) { skin[u][c] = c ? (u ? rh : rl) : (u ? fh : fl); continue; }
                 const bool back = s > 0.5f;
-                skin[u][c] = B.panel(Vec3(x, lerpf(yl, yh, t), lerpf(za, zb, s)), 0.005f * kg, false, back ? rl : fl, back ? fl : rl, back ? rh : fh, gDoor[dk], 1.5e3f);
+                skin[u][c] = B.panel(Vec3(x, lerpf(yl, yh, t), lerpf(za, zb, s)), 0.03f * kg, back ? rl : fl, back ? fl : rl, back ? rh : fh, gDoor[dk], 1.5e3f);
             }
         for (int u = 0; u + 1 < kUp; ++u)
             for (int c = 0; c + 1 < kAlong; ++c) {
