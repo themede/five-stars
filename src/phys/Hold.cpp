@@ -44,6 +44,11 @@ int Hold::body() const {
 }
 
 void Hold::aim(const Vec3& eye, const Vec3& dir, float frameDt) {
+    m_left = std::max(frameDt, m_props->phys().stepDt);
+    // Smoothed: the eyes move by whole steps, the frame is not a whole number of them.
+    const Vec3 v = m_aimed ? clampLength((eye - m_eye) / m_left, 60.0f) : Vec3();
+    m_eyeVel += (v - m_eyeVel) * std::min(1.0f, m_left / 0.08f);
+    m_aimed = true;
     m_eye = eye;
     m_dir = normalizeSafe(dir, m_dir);
     // Straight up or down there is no heading: keep the last.
@@ -51,9 +56,9 @@ void Hold::aim(const Vec3& eye, const Vec3& dir, float frameDt) {
     if (m_state == HoldState::Empty) return;
     // From wherever it has got to, to where it should be by the frame's end:
     // a frame that ran one step and one that ran two come out the same.
-    const Vec3 g = goal();
-    m_left = std::max(frameDt, m_props->phys().stepDt);
-    m_goVel = (g - m_go) / m_left;
+    // Those eyes will have moved on by then too: without it a thing carried at
+    // a run is nearer the face at 30 fps than at 144.
+    m_goVel = (goal() + m_eyeVel * m_left - m_go) / m_left;
 }
 
 Vec3 Hold::goal() const {
@@ -164,7 +169,7 @@ void Hold::carry(RigidBody& b, float dt) {
     // A spring of the arms' stiffness with the arms' own weight on it: heavy
     // things come round slowly, and nothing comes round faster than a hand.
     const float w = std::sqrt(spec.stiffness / (m + spec.armMass));
-    const Vec3 v = m_atVel + clampLength((m_at - b.x) * (0.5f * w), spec.handSpeed);
+    const Vec3 v = m_eyeVel + clampLength(m_atVel - m_eyeVel + (m_at - b.x) * (0.5f * w), spec.handSpeed);
     Vec3 F = (v - b.v) * (m * 2.0f * w / (1.0f + 2.0f * w * dt));
     // Hold up all but what makes it hang by weight over stiffness.
     F.y += m * g * spec.armMass / (m + spec.armMass);
@@ -175,10 +180,10 @@ void Hold::carry(RigidBody& b, float dt) {
 }
 
 void Hold::drag(RigidBody& b, float dt) {
-    // By the side that was taken hold of, but pulled level with its middle: a
-    // wardrobe pulled by its top edge comes down on whoever pulls.
+    // By the side that was taken hold of, but low down: a wardrobe on concrete
+    // pulled by its middle comes down on whoever pulls, and they know it.
     const Vec3 at = b.x + rotate(b.q, m_grip);
-    const Vec3 r(at.x - b.x.x, 0.0f, at.z - b.x.z);
+    const Vec3 r(at.x - b.x.x, std::min(at.y - b.x.y, -0.7f * halfAlong(b, b.q, Vec3(0, 1, 0))), at.z - b.x.z);
     const float m = b.mass();
     Vec3 e = m_at - at;
     e.y = 0.0f;
@@ -224,14 +229,19 @@ void Hold::beforeStep(float dt) {
         m_goVel.y = -0.5f;
     }
     // Eyes that stop reporting stop moving: one step past the frame, no more.
-    if (m_left <= -dt) m_goVel = Vec3();
+    if (m_left <= -dt) m_goVel = m_eyeVel = Vec3();
     m_left -= dt;
     m_go += m_goVel * dt;
     // The hand after the eyes: a second-order follower, so its speed has no
     // steps in it either.
     const float W = 60.0f;
     m_atVel += ((m_go - m_at) * (W * W) + (m_goVel - m_atVel) * (2.0f * W)) * (dt / (1.0f + 2.0f * W * dt + W * W * dt * dt));
+    // Eyes flick right round in a tenth of a second; arms do not. And the hand
+    // is on the thing: it cannot be far ahead of it.
+    m_atVel = m_eyeVel + clampLength(m_atVel - m_eyeVel, spec.handSpeed);
     m_at += m_atVel * dt;
+    const Vec3 held = m_state == HoldState::Drag ? b.x + rotate(b.q, m_grip) : b.x;
+    m_at = held + clampLength(m_at - held, 0.5f);
 
     switch (m_state) {
     case HoldState::Carry:
@@ -250,11 +260,10 @@ void Hold::beforeStep(float dt) {
         if (m_low > 3.0f) { let(HoldEnd::Dropped); return; }
     }
 
-    const Vec3 held = m_state == HoldState::Drag ? b.x + rotate(b.q, m_grip) : b.x;
-    Vec3 gap = m_at - held;
+    Vec3 gap = m_go - held;
     if (m_state != HoldState::Carry) gap.y = 0.0f;
-    // Out of reach, or on the other side of a wall.
-    bool lost = length(gap) > spec.letGo;
+    // Out of reach and not coming, or on the other side of a wall.
+    bool lost = length(gap) > spec.letGo && dot(b.v - m_eyeVel, normalizeSafe(gap, Vec3())) < 0.3f;
     PhysRayHit h;
     if (!lost && length(gap) > 0.3f) lost = physRayStatic(m_props->phys().statics(), m_eye, held, h) && h.t < 0.95f;
     m_lost = lost ? m_lost + dt : 0.0f;

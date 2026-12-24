@@ -34,7 +34,7 @@ struct HoldSpec {
     float torque = 40.0f;           // N m, turning it in the hands
     float stiffness = 1500.0f;      // N/m: 10 kg hangs 6.5 cm low, 30 kg 20
     float armMass = 3.5f;           // kg that moves with whatever is held
-    float handSpeed = 3.0f;         // m/s, no faster towards where it belongs
+    float handSpeed = 4.0f;         // m/s, no faster towards where it belongs
     float reach = 1.8f;             // m from the eyes, to take hold
     float letGo = 0.9f;             // m behind where it should be
     float letGoTime = 0.25f;        // s of that
@@ -94,6 +94,8 @@ private:
     HoldEnd    m_end = HoldEnd::None;
     PropHandle m_prop, m_last;
     Vec3  m_eye, m_dir = Vec3(0, 0, 1);
+    Vec3  m_eyeVel;
+    bool  m_aimed = false;
     float m_yaw = 0.0f;                     // the eyes' heading
     Quat  m_rel = Quat::identity();         // the body's turn, seen from that heading
     Vec3  m_grip;                           // where it was taken hold of, body axes
