@@ -850,7 +850,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
             if ((t.bits & TriGone) || apart(tb.lo, tb.hi, rlo, rhi)) continue;
             const Vec3 tlo = tb.lo - Vec3(kPad), thi = tb.hi + Vec3(kPad);
             const Vec3 q0 = T.x[t.a] + off[1 - k], q1 = T.x[t.b] + off[1 - k], q2 = T.x[t.c] + off[1 - k];
-            const float tr = length((T.v[t.a] + T.v[t.b] + T.v[t.c]) * (1.0f / 3.0f) - mean) * dt * kReach;
+            const Vec3 tv = (T.v[t.a] + T.v[t.b] + T.v[t.c]) * (1.0f / 3.0f);
             for (uint16_t i : P.nodes) {
                 const Vec3 r(N.radius[i]);
                 if (apart(nb[i].lo - r, nb[i].hi + r, tlo, thi)) continue;
@@ -858,7 +858,9 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
                 float s[3];
                 nearestShares(p, q0, q1, q2, s);
                 const Vec3 d = p - (q0 * s[0] + q1 * s[1] + q2 * s[2]);
-                if (lengthSq(d) > sq(N.radius[i] + kPad + tr + length(nb[i].hi - nb[i].lo))) continue;
+                // By how fast they move against each other: two crushed noses
+                // travel together, and what lies in them stays where it is.
+                if (lengthSq(d) > sq(N.radius[i] + kPad + length(N.v[i] - tv) * dt * kReach)) continue;
                 const bool within = P.born && lengthSq(d) < sq(std::max(0.0f, N.radius[i] - kBorn));
                 P.onTri[k].push_back({ ((uint32_t)ti << 16) | i, within ? kPassing : signOf(dot(d, cross(q1 - q0, q2 - q0))) });
             }
@@ -916,7 +918,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
         e.lo -= pad;
         e.hi += pad;
         const Vec3 a0 = a.x[ea.a], a1 = a.x[ea.b];
-        const float ra = length(0.5f * (a.v[ea.a] + a.v[ea.b]) - mean) * dt * kReach;
+        const Vec3 av = 0.5f * (a.v[ea.a] + a.v[ea.b]);
         for (uint16_t j : P.edgesB) {
             const SoftEdge& eb = P.b->edges[j];
             const Box f = edgeBox(1, eb);
@@ -924,8 +926,7 @@ void SoftContacts::beginPair(int index, RigidSet& rs, float dt) {
             const Vec3 b0 = P.b->x[eb.a] + off[1], b1 = P.b->x[eb.b] + off[1];
             Vec3 c1, c2;
             segSeg(a0, a1, b0, b1, c1, c2);
-            const float rb = length(0.5f * (P.b->v[eb.a] + P.b->v[eb.b]) - mean) * dt * kReach;
-            if (lengthSq(c1 - c2) > sq(kSkin + kPad + ra + rb)) continue;
+            if (lengthSq(c1 - c2) > sq(kSkin + kPad + length(av - 0.5f * (P.b->v[eb.a] + P.b->v[eb.b])) * dt * kReach)) continue;
             const bool within = P.born && lengthSq(c1 - c2) < sq(kSkin - kBorn);
             P.edge.push_back({ ((uint32_t)i << 16) | j, within ? kPassing : signOf(dot(cross(a1 - a0, b1 - b0), c1 - c2)) });
         }
