@@ -73,6 +73,12 @@ foreach(i RANGE 0 5)
     math(EXPR b "20 + ${i}")
     list(APPEND PM_DXC_ARGS -fvk-bind-register s${i} 0 ${b} 1)
 endforeach()
+# The ray scene: HLSL space1, descriptor set 3. Shader files called rt_* may
+# trace rays, which takes shader model 6.5 (ShaderUtil.cpp decides the same way).
+foreach(i RANGE 0 2)
+    list(APPEND PM_DXC_ARGS -fvk-bind-register t${i} 1 ${i} 3)
+endforeach()
+list(APPEND PM_DXC_ARGS -fvk-bind-register s0 1 3 3)
 set(PM_SHADERS "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(PM_SPV "${CMAKE_CURRENT_BINARY_DIR}/shaders/spv")
 file(MAKE_DIRECTORY "${PM_SPV}")
@@ -90,8 +96,12 @@ foreach(line ${PM_SPIRV_LINES})
     list(GET parts 1 e)
     list(GET parts 2 st)
     set(out "${PM_SPV}/${f}.${e}.spv")
+    set(sm 6_0)
+    if(f MATCHES "^rt_")
+        set(sm 6_5)
+    endif()
     add_custom_command(OUTPUT "${out}"
-        COMMAND "${PM_DXC}" -T ${st}_6_0 -E ${e} ${PM_DXC_ARGS} -I "${PM_SHADERS}" -Fo "${out}" "${PM_SHADERS}/${f}"
+        COMMAND "${PM_DXC}" -T ${st}_${sm} -E ${e} ${PM_DXC_ARGS} -I "${PM_SHADERS}" -Fo "${out}" "${PM_SHADERS}/${f}"
         DEPENDS "${PM_SHADERS}/${f}" ${PM_HLSLI}
         COMMENT "SPIR-V ${f} ${e}" VERBATIM)
     list(APPEND PM_SPIRV_OUT "${out}")

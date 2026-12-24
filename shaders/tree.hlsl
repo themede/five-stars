@@ -276,7 +276,7 @@ float3 shadeLeaf(Leaf l, float3 wpos, float2 pixel)
     float ndl = dot(l.N, L);
     // The receiver steps towards the light: a blade should be shaded by the
     // crown, not by the proxy card it is itself a part of.
-    float sh = shadowFactor(wpos + L * 0.10, l.N, saturate(ndl)) * lerp(1.0, screen.g, 0.5);
+    float sh = shadowFactor(rtOn(RT_SUN) ? wpos : wpos + L * 0.10, l.N, saturate(ndl)) * lerp(1.0, screen.g, 0.5);
 
     // ---- reflected ----
     float front = saturate((ndl + 0.22) / 1.22);

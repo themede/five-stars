@@ -414,7 +414,7 @@ void PostFX::render(gpu::View* dst, int dstW, int dstH, float dt) {
 
         // Reflections first: they belong to the scene, so the lens effects that
         // follow have to blur them along with everything else.
-        if (m_set.ssr && m_set.ssrIntensity > 1e-3f && m_progSsr.prog) {
+        if (m_set.ssr && !m_traced && m_set.ssrIntensity > 1e-3f && m_progSsr.prog) {
             m_dev->setTexture(0, scene);
             time(GpuPass::Reflections);
             pass(m_workTex[0]->target(), m_width, m_height, m_progSsr);

@@ -123,6 +123,7 @@ struct CityTerrain::Gpu {
     gpu::Texture *albedo = nullptr, *surf = nullptr, *c0 = nullptr, *c1 = nullptr, *noise = nullptr;
     gpu::Sampler *wrap = nullptr, *clamp = nullptr;      // the device's
     gpu::ConstantBuffer* cb = nullptr;
+    float mapScale = 0.0f;               // map uv per metre
     void release() {
         mesh.release();
         safeRelease(albedo); safeRelease(surf); safeRelease(c0); safeRelease(c1); safeRelease(noise);
@@ -612,6 +613,7 @@ bool CityTerrain::createGpu(Renderer& r, const std::string& dir, std::string& er
     m_gpu->clamp = r.device()->sampler(sd);
 
     CBTerrain c = {};
+    m_gpu->mapScale = 0.5f / settings.halfSize;
     c.map[0] = 0.5f / settings.halfSize; c.map[1] = 0.0f; c.map[2] = m_plaza.x; c.map[3] = m_plaza.z;
     c.plaza[0] = settings.plazaRadius; c.plaza[1] = m_hasPlaza ? 1.0f : 0.0f; c.plaza[2] = settings.sandFrom; c.plaza[3] = settings.sandFull;
     c.range[0] = kPathRange; c.range[1] = kHardRange; c.range[2] = kPropRange; c.range[3] = 1.0f / std::max(settings.grassDistance, 1.0f);
@@ -660,7 +662,20 @@ void CityTerrain::bind(Renderer& r) const {
 }
 
 void CityTerrain::draw(Renderer& r) const {
-    if (!m_gpu || !m_gpu->mesh.vb || !r.bindProgram(m_prog)) return;
+    if (!m_gpu || !m_gpu->mesh.vb) return;
+    if (r.pass() == RenderPass::Rays) {
+        gpu::RayDraw d;
+        d.vb = m_gpu->mesh.vb; d.ib = m_gpu->mesh.ib; d.stride = m_gpu->mesh.stride; d.count = m_gpu->mesh.indexCount;
+        d.cullBack = true;                       // nobody looks at the land from below
+        d.rec.format = (uint32_t)gpu::RayFormat::Terrain; d.rec.flags = gpu::RayTerrain;
+        d.rec.tint[0] = 0.060f; d.rec.tint[1] = 0.105f; d.rec.tint[2] = 0.020f;       // turf
+        d.rec.extra[0] = 0.21f; d.rec.extra[1] = 0.19f; d.rec.extra[2] = 0.16f;       // paving and grit
+        d.rec.tex[1] = r.rayTexture(m_gpu->c1->srv());
+        d.rec.uv[0] = m_gpu->mapScale;
+        r.addRay(d);
+        return;
+    }
+    if (!r.bindProgram(m_prog)) return;
     gpu::Device* dev = r.device();
     bind(r);
     dev->setVertexBuffer(m_gpu->mesh.vb, m_gpu->mesh.stride);

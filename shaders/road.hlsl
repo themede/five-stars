@@ -755,7 +755,10 @@ float roadWet(inout float3 c, inout float r, inout float m, inout float ao, inou
     c *= lerp(1.0, lerp(0.86, 0.50, porous), damp);
     float film = saturate(wet * 1.25 - 0.12) * lerp(0.35, 1.0, up);
     float low = saturate(0.5 - h * 380.0);
-    r = lerp(r, lerp(0.30, 0.13, low), film * 0.92);
+    // The film was made this rough for a mirror that knows no roughness. A traced
+    // one does, and real water on stones is a good deal smoother.
+    const float2 sheen = rtOn(RT_MIRROR) ? float2(0.13, 0.05) : float2(0.30, 0.13);
+    r = lerp(r, lerp(sheen.x, sheen.y, low), film * (rtOn(RT_MIRROR) ? 0.985 : 0.92));
     N = normalize(lerp(N, Ng, film * (0.25 + 0.45 * low)));
 
     float level = saturate((wet - 0.25) / 0.75);

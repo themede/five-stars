@@ -214,6 +214,26 @@ void PropSet::draw(Renderer& gfx) {
     m_stats = PropStats();
     m_stats.instances = (int)m_inst.size();
 
+    if (pass == RenderPass::Rays) {
+        for (const Instance& in : m_inst) {
+            if (!in.shown || in.model < 0 || !gfx.visible(in.centre, in.radius)) continue;
+            const float d = std::max(0.0f, in.lodDist - in.radius);
+            const int lod = d < clampf(in.radius * 5.0f, 5.0f, 20.0f) ? 0 : d < clampf(in.radius * 20.0f, 16.0f, 70.0f) ? 1 : 2;
+            const PropModelInfo::Lod& l = m_lib.m_models[(size_t)in.model].lod[lod];
+            gpu::RayDraw q;
+            q.vb = m_lib.m_vb; q.ib = m_lib.m_ib; q.stride = sizeof(FileVertex); q.base = (int32_t)l.base;
+            for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) q.world[r * 4 + c] = in.world.m[c][r];
+            q.mask = in.fixture > 0.0f ? gpu::RayMaskFixture : gpu::RayMaskWorld;
+            q.rec.format = (uint32_t)gpu::RayFormat::Props;
+            q.rec.tint[0] = in.tint.x; q.rec.tint[1] = in.tint.y; q.rec.tint[2] = in.tint.z;
+            q.rec.emissive = in.fixture * m_night;
+            q.rec.tex[0] = gfx.rayTexture(m_lib.m_albedo->srv()); q.rec.tex[1] = gfx.rayTexture(m_lib.m_orm->srv());
+            if (l.opaque) { q.first = l.first; q.count = l.opaque; gfx.addRay(q); }
+            if (l.cut) { q.first = l.first + l.opaque; q.count = l.cut; q.rec.flags |= gpu::RayCut; gfx.addRay(q); }
+        }
+        return;
+    }
+
     // Pick: what is in the pass, at which level. The key sorts by model and
     // level, so one instanced draw takes one run of it.
     m_pick.clear();
