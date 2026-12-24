@@ -396,10 +396,60 @@ static void testCrash() {
 }
 
 // One vehicle by name, or "crash", while working on it.
+// A hatch drawn along a rail at the height of its doors: dents where the rail
+// went, and the rest of the car as it was.
+static void testScrape() {
+    std::printf("[drawn along a rail at 40 km/h]\n");
+    SoftBody b;
+    CarLattice lat;
+    const VehicleDef d = vehicleDef("hatch");
+    if (!buildVehicleLattice(d, b, lat)) { check(false, "a lattice for it", 0); return; }
+    const std::vector<Vec3> was = b.x;
+    b.transform(Quat::identity(), Vec3(0.0f, d.totalCg().y, 0.0f));
+    b.canSleep = false;
+    float side = 0.0f, nose = 0.0f;
+    for (const SoftFold& f : b.folds) if (f.press > 0.0f) side = std::max(side, was[f.p].x);
+    for (const Vec3& p : was) nose = std::max(nose, p.z);
+    StaticWorld w;
+    w.setGround(0.0f);
+    w.addCapsule(Vec3(side + 0.03f, 0.76f, nose + 0.2f), Vec3(side + 0.03f, 0.76f, nose + 9.0f), 0.10f);
+    w.build();
+    PhysWorld pw;
+    pw.init(&w, 0);
+    pw.add(&b);
+    for (int i = 0; i < 120; ++i) pw.stepOnce();
+    const float a = 2.0f * DEG2RAD, v = 40.0f / 3.6f;
+    b.setVelocity(Vec3(std::sin(a) * v, 0.0f, std::cos(a) * v));
+    for (int i = 0; i < 240; ++i) pw.stepOnce();
+    std::vector<Vec3> now;                 // back in the car's space, by its cabin
+    carSpaceNodes(b, lat.cabin, was, now);
+    int dents = 0, far = 0;
+    float deep = 0.0f, bent = 0.0f;
+    bool sane = true;
+    for (const SoftFold& f : b.folds) {
+        const float in = std::fabs(f.gap - f.flat);
+        if (f.press <= 0.0f || in < 0.015f) continue;
+        ++(was[f.p].x > 0.0f ? dents : far);
+        deep = std::max(deep, in);
+    }
+    for (int i = 0; i < b.nodeCount(); ++i) {
+        const Vec3 off = now[(size_t)i] - was[(size_t)i];
+        sane = sane && length(off) < 10.0f;
+        const std::string& k = lat.groups[(size_t)b.ngroup[(size_t)i]].kind;
+        if (k == "body" && (was[(size_t)i].x < 0.2f || was[(size_t)i].y > 0.45f)) bent = std::max(bent, length(off));
+    }
+    check(sane, "every node still somewhere near the car", sane);
+    check(dents >= 3, "points of its side dented over 1.5 cm (3 or more)", dents);
+    check(deep < 0.20f, "the deepest dent (under 20 cm), m", deep);
+    check(far == 0, "points of the other side dented", far);
+    check(bent < 0.03f, "the roof and the other side of the body moved (under 3 cm), m", bent);
+}
+
 int main(int argc, char** argv) {
     const std::string what = argc > 1 ? argv[1] : "";
-    if (what != "crash") testLaws(what.empty() ? nullptr : what.c_str());
+    if (what != "crash" && what != "scrape") testLaws(what.empty() ? nullptr : what.c_str());
     if (what.empty() || what == "crash") testCrash();
+    if (what.empty() || what == "scrape") testScrape();
     std::printf(g_fail ? "\nFAILED (%d failures)\n" : "\nall good (0 failures)\n", g_fail);
     return g_fail ? 1 : 0;
 }
