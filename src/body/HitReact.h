@@ -59,7 +59,7 @@ void skinPoint(const HumanRig& rig, const Pose& pose, Part p, const Vec3& at,
 // ---------------------------------------------------------------------------
 //  What the body ran into, for whoever keeps the wounds.
 // ---------------------------------------------------------------------------
-struct BodyImpact {
+struct BodyHitImpact {
     Part    part = Part::Chest;
     HitZone zone = HitZone::Body;
     int8_t  side = 0;                   // -1 left, +1 right, as Wound::side
@@ -76,18 +76,18 @@ public:
     void reset();
     void feed(const BodySense& s, float dt);
     // One blow that did not come through the sense (a fist, a car's edge).
-    void add(const BodyImpact& i);
+    void add(const BodyHitImpact& i);
     // Hands over what is finished and forgets it. Returns how many.
-    int  take(BodyImpact* out, int max);
+    int  take(BodyHitImpact* out, int max);
 
     float minSpeed  = 1.6f;             // m/s: under this it is a touch
     float minEnergy = 4.0f;             // J
 
 private:
-    struct Open { bool on = false; float t = 0.0f; BodyImpact i; float J = 0.0f; };
+    struct Open { bool on = false; float t = 0.0f; BodyHitImpact i; float J = 0.0f; };
     static constexpr int kMax = 32;
     Open m_open[kPartCount];
-    BodyImpact m_done[kMax];
+    BodyHitImpact m_done[kMax];
     int m_n = 0;
 };
 

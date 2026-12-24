@@ -3517,7 +3517,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         if (!swimming && !driving && !heroFall.active() &&
             hero.slideExcess() > 3.60f && hero.traction() < 0.62f)
-            heroFall.trip(hero, saturate((hero.slideExcess() - 3.20f) / 2.40f));
+            heroFall.slip(hero, saturate((hero.slideExcess() - 3.20f) / 2.40f));
         {
             const Vec3 feet = (carplay.driving() || carplay.entryActive())
                 ? carplay.car().position() : hero.state().pos;

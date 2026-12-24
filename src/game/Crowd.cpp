@@ -1199,7 +1199,7 @@ void Crowd::animate(float dt) {
             }
             if (!a.fall.active() && a.ctrl.slideExcess() > 3.60f &&
                 a.ctrl.traction() < 0.62f)
-                a.fall.trip(a.ctrl, saturate((a.ctrl.slideExcess() - 3.20f) / 2.40f));
+                a.fall.slip(a.ctrl, saturate((a.ctrl.slideExcess() - 3.20f) / 2.40f));
             a.fists.update(dt, a.ctrl.state(), a.pose);
         }
         const bool handsUp = a.fists.busy() || a.fists.guarding();
