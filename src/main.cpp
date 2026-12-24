@@ -109,6 +109,7 @@
 //                -ultra (1920 x 1080, full effects, 4x MSAA where supported)
 //                -res <w>x<h>  -fullscreen (borderless, the whole monitor)
 //                -quality low|medium|high|ultra  -volume <0..100>  -novsync
+//                -rt off|low|high   ray traced light, on a card that can
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
 //                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up)
 //                -crouchdemo (lower, walk low, stop, rise)
@@ -2241,6 +2242,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The preset first, so that a single switch can still be taken off it.
     wchar_t quality[16] = {};
     if (flagText(L"-quality", quality, 16)) applyQuality(gfx, qualityFromName(quality));
+    // Ray tracing: -rt off|low|high. -rtfx picks effects one by one, for
+    // measuring: any of sun,lamps,ao,gi,refl. -rtview 1..5 shows what rays see.
+    {
+        wchar_t text[64] = {};
+        if (flagText(L"-rt", text, 64)) {
+            const int p = rtPresetFromName(text);
+            if (p >= 0) applyRtPreset((RtPreset)p, gfx.rays());
+        }
+        if (flagText(L"-rtfx", text, 64)) {
+            RtSettings& s = gfx.rays();
+            s = RtSettings();
+            s.sun = wcsstr(text, L"sun") != nullptr; s.lamps = wcsstr(text, L"lamps") != nullptr;
+            s.bounce = wcsstr(text, L"gi") != nullptr; s.ambient = s.bounce || wcsstr(text, L"ao") != nullptr;
+            s.reflections = wcsstr(text, L"refl") != nullptr;
+        }
+        if (hasFlag(L"-rtview")) gfx.rays().view = (int)flagValue(L"-rtview", 1.0f);
+        if (gfx.rays().any() && !gfx.raysAvailable())
+            printf("ray tracing: this graphics card has no ray queries, drawing without\n");
+    }
     if (hasFlag(L"-nodof")) gfx.post().dof = false;
     // Keep the next block in focus during play. Leave close-up modes alone.
     if (!villageDemo && !showPortrait && !faceCam && !inspect) {
@@ -5039,13 +5059,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (a.bones.empty()) continue;
                 const Vec3 delta = a.pos() + Vec3(0, a.phys.height * 0.5f, 0) - cp;
                 const float d2 = lengthSq(delta);
-                if (d2 > sq(shadow ? 23.0f : 70.0f)) continue;
-                if (!shadow) {
+                const bool rays = gfx.pass() == RenderPass::Rays;      // in a mirror there is no behind
+                if (d2 > sq(rays ? 45.0f : shadow ? 23.0f : 70.0f)) continue;
+                if (!shadow && !rays) {
                     const float z = dot(delta, cfw);
                     if (z < -pedRadius ||
                         std::fabs(dot(delta, cr)) > z * tanHalf * aspect + padX ||
                         std::fabs(dot(delta, cu)) > z * tanHalf + padY) continue;
                 }
+                gfx.setRayOwner(100 + (uint64_t)i);
                 gfx.setBones(a.bones.data(), (int)a.bones.size());
                 // Cycle outfit, model and complexion at different periods so
                 // a repeat of the same clothing does not create a twin.
@@ -5065,6 +5087,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const RemoteBody* r = remotes.at(i);
                 if (!r || r->bones.empty()) continue;
                 if (!shadowPass && lengthXZ(r->ctrl.state().pos - cs.pos) > 70.0f) continue;
+                gfx.setRayOwner(100000 + (uint64_t)i);
                 gfx.setBones(r->bones.data(), (int)r->bones.size());
                 const Vec3 tint = lerp(Vec3(0.75f, 0.92f, 1.15f),
                                        Vec3(1.6f, 0.45f, 0.40f),
@@ -5079,10 +5102,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // from the car's seated solver instead of the gait.
         auto drawPlayer = [&](bool shadowPass) {
             if (playerBones.empty()) return;
+            gfx.setRayOwner(1);
             gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose());
             if (resident.valid())
                 resident.drawBody(gfx, inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))),
-                                  shadowPass, inCabin && (!shadowPass || gfx.inDepthPrepass()), speech);
+                                  shadowPass, inCabin && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass()), speech);
             else
                 gfx.drawSkinned(bodyMesh[0], Vec3(1, 1, 1), shadowPass);
 
@@ -5213,7 +5237,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (size_t i = 0; i < props.size(); ++i)
             if (streetProps.owns((int)i)) streetProps.place((int)i, propWorld(props[i]), props[i].gone);
 
-        for (int c = 0; c < kShadowCascades; ++c) {
+        for (int c = gfx.firstCascade(); c < kShadowCascades; ++c) {
             gfx.beginShadowPass(c);
             drawDepthOnly(false);
         }
@@ -5236,12 +5260,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         }
 
-        gfx.beginDepthPrepass();
-        drawDepthOnly(true);
-        gfx.endDepthPrepass();
-
-        gfx.beginScenePass();
-        gfx.drawSky();
+        // Everything solid, with its materials: once for the picture, and once
+        // before it for the rays when there are any (Renderer::beginRays).
+        auto drawSolids = [&]() {
         terrain.draw(gfx);
         grass.draw(gfx);
         // Materials are per draw for everything except the character, whose
@@ -5381,7 +5402,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The car sets its own materials: paint, glass and rubber are three
         // different surfaces on one object.
         carplay.draw(gfx, false);
-        carplay.drawEffects(gfx);        // rubber and smoke; owns its own line flush
+        if (gfx.pass() != RenderPass::Rays) carplay.drawEffects(gfx);        // rubber and smoke; owns its own line flush
         // The traffic, after the player's car: same meshes, same materials, one
         // body and four wheels each.
         if (kTrafficCars > 0) traffic.draw(gfx, false, cam.position());
@@ -5397,6 +5418,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.setMaterial(Material());
         drawPlayer(false);
         drawCrowd(false);
+        gfx.setRayOwner(0);
+        };
+
+        if (gfx.beginRays(cam.position())) {
+            drawSolids();
+            gfx.endRays();
+        }
+
+        gfx.beginDepthPrepass();
+        drawDepthOnly(true);
+        gfx.endDepthPrepass();
+
+        gfx.beginScenePass();
+        gfx.drawSky();
+        drawSolids();
 
         // The sea, after everything opaque: it is transparent, and it needs the
         // depth of what is behind it to know how much water the light came

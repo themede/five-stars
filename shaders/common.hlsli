@@ -25,6 +25,7 @@ cbuffer CBFrame : register(b0)
     float4 gCamFwd;        // xyz = camera forward, w = how built up the district is
     float4 gCascadeSplits; // far distance of each cascade, along camera forward
     float4 gShadowTexel;   // world size of one shadow texel, per cascade
+    float4 gRt;            // x which effects are ray traced (RT_*), 0 = none; zw the TAA nudge, in NDC
 };
 
 // Changes between shadow passes, so it is not part of the frame constants. It
@@ -468,9 +469,42 @@ float cascadeVisibility(int c, float3 worldPos, float3 N, float ndotl, out bool 
     return s * (1.0 / 16.0);
 }
 
+// Screen space results of the depth prepass: r = ambient occlusion, g = contact
+// shadow. With ray tracing on, also b = how much of the sun is seen and a = the
+// view depth it was asked at. Read by pixel, never filtered.
+Texture2D gScreenAO : register(t5);
+
+// Ray traced light, by pixel. Layer 0 reflections (a = 1 + the roughness traced,
+// 0 = none), 1 lamps, seen over sent, 2 light from all round, over the open sky's.
+// t6 is the depth prepass in the water and the weather, which come later.
+Texture2DArray gRtLight : register(t6);
+#define RT_SUN     1
+#define RT_LAMPS   2
+#define RT_AMBIENT 4
+#define RT_MIRROR  8
+bool rtOn(int effect) { return ((int)gRt.x & effect) != 0; }
+
+// The pixel whose rays started from this very point. False for anything the
+// prepass did not see: a pane of glass, a raindrop, a point stepped off its
+// surface. Those keep what they had before rays.
+bool rtPixelOf(float3 worldPos, out int3 px)
+{
+    const float4 c = mul(float4(worldPos, 1.0), gViewProj);
+    float2 size; gScreenAO.GetDimensions(size.x, size.y);
+    px = int3((int2)(float2(c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5) * size), 0);
+    if (c.w <= 0.0 || any(px.xy < 0) || any(px.xy >= (int2)size)) return false;
+    const float z = dot(worldPos - gCamPos.xyz, gCamFwd.xyz);
+    return abs(gScreenAO.Load(px).a - z) < 0.012 + 0.012 * z;
+}
+
 float shadowFactor(float3 worldPos, float3 N, float ndotl)
 {
     float viewZ = dot(worldPos - gCamPos.xyz, gCamFwd.xyz);
+    [branch] if (rtOn(RT_SUN))
+    {
+        int3 px;
+        if (rtPixelOf(worldPos, px)) return lerp(1.0, gScreenAO.Load(px).b, gLightColor.w);
+    }
     if (viewZ > gCascadeSplits.w) return 1.0;
 
     int c = selectCascade(viewZ);

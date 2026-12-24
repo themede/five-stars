@@ -128,6 +128,8 @@ public:
 
     PostSettings&       settings()       { return m_set; }
     const PostSettings& settings() const { return m_set; }
+    // The scene already has its reflections: the screen space ones stay out.
+    void setTracedReflections(bool on) { m_traced = on; }
     const std::string&  lastError() const { return m_err; }
 
     // Last metered value, read back asynchronously - a few frames stale, which
@@ -146,6 +148,7 @@ private:
     std::wstring m_shaderDir;
     std::string  m_err;
     PostSettings m_set;
+    bool m_traced = false;
     int m_width = 0, m_height = 0, m_samples = 1;
 
     GpuProgram m_progResolve, m_progLum, m_progAdapt;

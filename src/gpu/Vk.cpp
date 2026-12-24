@@ -61,9 +61,11 @@ static void closeLoader(void* lib) {
 #endif
 }
 
+static const char* const kRayExtensions[3] = { VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME };
+
 bool Context::init(const Options& o) {
     m_validation = false; m_vmsgs = 0; m_vlog.clear();
-    m_pushDesc = false; m_maxPush = 0; m_memoryBudget = false;
+    m_pushDesc = false; m_maxPush = 0; m_memoryBudget = false; m_rayQuery = false;
     m_lib = openLoader(); if (!m_lib) return fail("no Vulkan loader (vulkan-1.dll / libvulkan) on this machine");
     getInstanceProc = (PFN_vkGetInstanceProcAddr)loaderSym(m_lib, "vkGetInstanceProcAddr"); if (!getInstanceProc) return fail("the Vulkan loader has no vkGetInstanceProcAddr");
 #define PM_VK_LOAD_G(f) f = (PFN_##f)getInstanceProc(VK_NULL_HANDLE, #f);
@@ -133,9 +135,30 @@ bool Context::init(const Options& o) {
     u2.features.shaderInt16 = f2.features.shaderInt16; u2.features.depthClamp = f2.features.depthClamp; u2.features.independentBlend = f2.features.independentBlend;
     u2.features.depthBiasClamp = f2.features.depthBiasClamp; u2.features.shaderStorageImageWriteWithoutFormat = f2.features.shaderStorageImageWriteWithoutFormat;
     u2.features.shaderStorageImageReadWithoutFormat = f2.features.shaderStorageImageReadWithoutFormat; u2.features.imageCubeArray = f2.features.imageCubeArray;
+    // Ray tracing: the extensions first, then the features behind them, then all of it or nothing.
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR uAs = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR };
+    VkPhysicalDeviceRayQueryFeaturesKHR uRq = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+    { uint32_t n = 0; vkEnumerateDeviceExtensionProperties(m_phys, nullptr, &n, nullptr); std::vector<VkExtensionProperties> ep(n); vkEnumerateDeviceExtensionProperties(m_phys, nullptr, &n, ep.data());
+      int have = 0; for (auto& x : ep) for (const char* e : kRayExtensions) if (!strcmp(x.extensionName, e)) ++have;
+      if (have == 3) {
+          VkPhysicalDeviceRayQueryFeaturesKHR fRq = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR };
+          VkPhysicalDeviceAccelerationStructureFeaturesKHR fAs = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR }; fAs.pNext = &fRq;
+          VkPhysicalDeviceFeatures2 q = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 }; q.pNext = &fAs;
+          vkGetPhysicalDeviceFeatures2(m_phys, &q);
+          m_rayQuery = fAs.accelerationStructure && fRq.rayQuery && f12.bufferDeviceAddress && f2.features.shaderInt64 &&
+                       f12.runtimeDescriptorArray && f12.shaderSampledImageArrayNonUniformIndexing && f12.descriptorBindingPartiallyBound;
+      } }
+    if (m_rayQuery) {
+        VkPhysicalDeviceAccelerationStructurePropertiesKHR ap = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR };
+        VkPhysicalDeviceProperties2 p2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; p2.pNext = &ap;
+        vkGetPhysicalDeviceProperties2(m_phys, &p2); m_rayScratchAlign = ap.minAccelerationStructureScratchOffsetAlignment;
+        u12.bufferDeviceAddress = VK_TRUE; u2.features.shaderInt64 = VK_TRUE;
+        uAs.accelerationStructure = VK_TRUE; uRq.rayQuery = VK_TRUE; uAs.pNext = &uRq; u13.pNext = &uAs;
+    }
     m_feat = u2.features;
     float prio = 1; VkDeviceQueueCreateInfo qc = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qc.queueFamilyIndex = m_family; qc.queueCount = 1; qc.pQueuePriorities = &prio;
     std::vector<const char*> dexts; if (o.surface) dexts.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    if (m_rayQuery) for (const char* e : kRayExtensions) dexts.push_back(e);
     { uint32_t n = 0; vkEnumerateDeviceExtensionProperties(m_phys, nullptr, &n, nullptr); std::vector<VkExtensionProperties> ep(n); vkEnumerateDeviceExtensionProperties(m_phys, nullptr, &n, ep.data());
       for (auto& x : ep) {
           if (!strcmp(x.extensionName, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) { dexts.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME); m_pushDesc = true; }
