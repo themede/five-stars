@@ -248,8 +248,9 @@ void VehicleShell::pose(const std::vector<Vec3>& x, bool live) {
     for (size_t i = 0; i < m_place.size(); ++i) {
         const PartKind k = m_slots[i].part < 0 ? PartKind::Count : m_def.parts[(size_t)m_slots[i].part].kind;
         const bool inside = k == PartKind::Frame || (k >= PartKind::Engine && k <= PartKind::FuelTank) || k == PartKind::Seat || k == PartKind::SteerWheel;
-        // Live, so will it for a panel that has gone less than a centimetre.
-        m_place[i].waits = ((unsigned)i + m_turn) % 2 && m_place[i].step < (inside ? 0.2f : live ? 0.01f : 0.0f);
+        // Live, so will it for a panel that has gone less than a centimetre, but
+        // for the nose: a bonnet and what is under it go together.
+        m_place[i].waits = ((unsigned)i + m_turn) % 2 && m_place[i].step < (inside ? 0.2f : live && !inFront(i) ? 0.01f : 0.0f);
     }
     auto still = [&](const ShellPiece& p) { return !p.now.empty() && (m_place[(size_t)p.slot].waits || m_place[(size_t)p.slot].drift < kSeen); };
     for (size_t i = 0; i < m_pieces.size(); ++i) {

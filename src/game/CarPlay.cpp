@@ -12,7 +12,7 @@ namespace pm {
 
 
 // ================================ setup =====================================
-CarPlay::CarPlay(bool newCar) : m_crash(newCar ? new CrashCar : nullptr), m_car(m_crash ? m_crash->car() : m_own) {}
+CarPlay::CarPlay(bool newCar, const std::string& vehicle) : m_crash(newCar ? new CrashCar : nullptr), m_named(vehicle), m_car(m_crash ? m_crash->car() : m_own) {}
 CarPlay::~CarPlay() = default;
 
 bool CarPlay::init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw) {
@@ -21,7 +21,8 @@ bool CarPlay::init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw
     m_customPaint = false;
     m_paint = carPaint(kind);
     if (m_crash) {
-        if (!m_crash->make(&gfx, kind, m_paint, m_assetRoot, groundPos, yaw)) return false;
+        m_namedFor = kind;
+        if (!m_crash->make(&gfx, m_named, kind, m_error, m_paint, m_assetRoot, groundPos, yaw)) return false;
     } else {
         m_car.init(kind);
         m_car.place(groundPos, yaw);
@@ -213,7 +214,7 @@ void CarPlay::setKind(CarKind k) {
     m_kind = k;
     m_customPaint = false;
     m_paint = carPaint(k);
-    if (m_crash) m_crash->make(m_gfx, k, m_paint, m_assetRoot, Vec3(p.x, 0.0f, p.z), yaw);
+    if (m_crash) m_crash->make(m_gfx, k == m_namedFor ? m_named : std::string(), k, m_error, m_paint, m_assetRoot, Vec3(p.x, 0.0f, p.z), yaw);
     else {
         m_car.init(k);
         m_car.place(Vec3(p.x, 0.0f, p.z), yaw);

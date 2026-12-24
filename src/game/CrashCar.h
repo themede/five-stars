@@ -33,8 +33,11 @@ public:
     Vehicle& car() { return m_hybrid.car; }
     const Vehicle& car() const { return m_hybrid.car; }
 
-    // Any of the game's cars, whole, standing there. `gfx` may be null (tests).
-    bool make(Renderer* gfx, CarKind kind, const Vec3& paint, const std::string& assets, const Vec3& ground, float yaw);
+    // A vehicle to drive, whole, standing there: by its name (a file in
+    // <assets>/vehicles before the catalogue, vehicleNamed), or with an empty
+    // name the one that is `kind`. False, and why in `err`, if there is none by
+    // that name or it has no steering wheel. `gfx` may be null (tests).
+    bool make(Renderer* gfx, const std::string& name, CarKind kind, std::string& err, const Vec3& paint, const std::string& assets, const Vec3& ground, float yaw);
     void paint(Renderer* gfx, const Vec3& rgb);
     void place(const Vec3& ground, float yaw) { m_hybrid.place(ground, yaw); }
     void repair();
@@ -92,6 +95,7 @@ private:
     CarParts    m_parts;
     CrashShell  m_view;
     VehicleSkins m_skins;
+    bool m_struck = false;                // its nodes have been given speeds of their own since the last step
     bool m_up = false;                    // the world has been started
     const std::vector<SolidBox>* m_blocks = nullptr;
     std::vector<SolidBox> m_seen;         // as the static world has them

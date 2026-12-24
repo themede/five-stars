@@ -100,7 +100,8 @@
 //                -times (Times Square, default) -village or -town (Washington Square)
 //                -notraffic -front -load (person.sav) -vault -wasted -taxi
 //                -radio -street
-//                -newcar (the player's car from the crash engine)
+//                -newcar [name] (the player's car from the crash engine;
+//                 a name is a file in assets/vehicles, docs/vehicle/SKELETON.md)
 //                -carat <x,z,yaw[,km/h[,steer[,throttle]]]> (start driving there)
 //                -radio -phone -garage
 //                -host [port]  -join host[:port]  -lan  -name <nick>
@@ -163,6 +164,7 @@
 #include "audio/Output.h"
 #include "render/AnimalMesh.h"
 #include "game/CarPlay.h"
+#include "vehicle/VehicleFile.h"
 #include "game/Traffic.h"
 #include "game/Minimap.h"
 #include "game/Nav.h"
@@ -1032,7 +1034,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         obstacles.push_back(p.tread ? Obstacle{Vec3(0,-1000,0), Vec3()} : Obstacle{p.center, p.half});
         carBlocks.push_back(SolidBox{ p.center, p.half });
     }
-    if (FILE* f = nullptr; !fopen_s(&f, "boxes_tmp.txt", "w")) { for (const Prop& p : props) fprintf(f, "%.2f %.2f %.2f %.2f %.2f %.2f %d\n", p.center.x, p.center.y, p.center.z, p.half.x, p.half.y, p.half.z, (int)p.tread); fclose(f); } //TMP
 
 
     // ---- weather -----------------------------------------------------------
@@ -1327,10 +1328,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // the weather and the weapon world.
     const std::string assetRoot = findAssetRoot();
     // -newcar: the player's car is the crash engine's (game/CrashCar.h).
-    CarPlay carplay(hasFlag(L"-newcar"));
+    // Its value is a vehicle's name, a file in assets/vehicles or the catalogue's.
+    wchar_t newCarW[64] = {};
+    char newCarName[64] = {};
+    if (flagText(L"-newcar", newCarW, 64)) wideToAscii(newCarW, newCarName, 64);
+    CarPlay carplay(hasFlag(L"-newcar"), newCarName);
     carplay.setAssetRoot(assetRoot);
     if (!carplay.init(gfx, CarKind::Sports, village.carPad().pos, village.carPad().yaw)) {
-        MessageBoxA(win.hwnd(), "Failed to build the car meshes", "person", MB_ICONERROR);
+        std::string why = "Failed to build the car meshes";
+        if (!carplay.error().empty()) {
+            why = "-newcar: " + carplay.error() + "\n\nThere are:";
+            for (const std::string& n : allVehicleNames(assetRoot + "/vehicles")) why += " " + n;
+        }
+        MessageBoxA(win.hwnd(), why.c_str(), "person", MB_ICONERROR);
         return 1;
     }
     carplay.setBlocks(&carBlocks);
@@ -2555,8 +2565,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!selecting && win.keyPressed('P')) navToCar = !navToCar;
 
         // ---- car -----------------------------------------------------------
-        static int tmpF = 0; const bool tmpNow = hasFlag(L"-getout") && ((tmpF == 0 && totalTime > 1.0f) || (tmpF == 1 && totalTime > 4.5f)); if (tmpNow) ++tmpF; //TMP
-        if (!selecting && (tmpNow || win.keyPressed('F'))) { //TMPF
+        if (!selecting && win.keyPressed('F')) {
             if (carplay.driving()) {
                 carplay.leave();
                 fists.reset();

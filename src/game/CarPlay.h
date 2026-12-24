@@ -43,7 +43,11 @@ class CarPlay {
 public:
     // `newCar`: the crash engine's car (CrashCar.h) in place of the chassis
     // with VehicleDamage. Everything below works the same for both.
-    explicit CarPlay(bool newCar = false);
+    // `vehicle`: its name; it stands in for the kind the car is made as. Empty:
+    // the kind's own.
+    explicit CarPlay(bool newCar = false, const std::string& vehicle = std::string());
+    // Why init() failed, if the new car knows.
+    const std::string& error() const { return m_error; }
     ~CarPlay();
     bool init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw);
     void release();
@@ -191,6 +195,8 @@ private:
 
     Vehicle    m_own;                      // the chassis, unless a CrashCar brings its own
     std::unique_ptr<CrashCar> m_crash;     // -newcar
+    std::string m_named, m_error;          // -newcar's value; what was wrong with it
+    CarKind m_namedFor = CarKind::Sports;
     Vehicle&   m_car;                      // whichever it is
     VehicleLocators m_loc;
     CarKind    m_kind = CarKind::Hatchback;

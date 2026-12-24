@@ -121,8 +121,8 @@ void CrashShell::follow(float dt) {
         for (Off& o : m_off) layOut(o);
     }
     // It is over when the lattice sleeps, or if it will not, when nothing has
-    // stirred for half a second: not at every pause in a crash.
-    if (m_unrested && m_settle == 0 && (!h.latticeAwake() || fresh || ++m_still > 30)) { shell.rest(); m_unrested = false; }
+    // stirred for a tenth of a second: not at every pause in a crash.
+    if (m_unrested && m_settle == 0 && (!h.latticeAwake() || fresh || ++m_still > 6)) { shell.rest(); m_unrested = false; }
     look(!fresh);
     // Emptied since, and perhaps filled again: all of it is new.
     if (m_heard > h.events.size() || (m_heard && (h.events[m_heard - 1].value != m_last.value || length(h.events[m_heard - 1].point - m_last.point) > 0.0f))) m_heard = 0;

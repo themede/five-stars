@@ -6,10 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include "../world/Ground.h"
-#include <windows.h> //TMP
-#undef near //TMP
-static double cyc(){ULONG64 c;QueryThreadCycleTime(GetCurrentThread(),&c);static double hz=0;if(hz==0){LARGE_INTEGER f,a,b;QueryPerformanceFrequency(&f);ULONG64 c0,c1;QueryThreadCycleTime(GetCurrentThread(),&c0);unsigned long long t0=__rdtsc();QueryPerformanceCounter(&a);do{QueryPerformanceCounter(&b);}while(b.QuadPart-a.QuadPart<f.QuadPart/50);hz=(double)(__rdtsc()-t0)/((double)(b.QuadPart-a.QuadPart)/f.QuadPart);(void)c1;}return (double)c/hz*1000.0;} //TMP
-static double cy0,cy1; //TMP
+#include "../vehicle/VehicleFile.h"
 
 namespace pm {
 
@@ -32,8 +29,10 @@ float ms(std::chrono::high_resolution_clock::time_point from) {
 }
 } // namespace
 
-bool CrashCar::make(Renderer* gfx, CarKind kind, const Vec3& rgb, const std::string& assets, const Vec3& ground, float yaw) {
-    const VehicleDef def = vehicleDefOf(kind);
+bool CrashCar::make(Renderer* gfx, const std::string& name, CarKind kind, std::string& err, const Vec3& rgb, const std::string& assets, const Vec3& ground, float yaw) {
+    const VehicleDef def = vehicleNamed(name.empty() ? vehicleDefOf(kind).name : name, err, assets + "/vehicles");
+    if (def.axles.empty()) return false;
+    if (def.firstOf(PartKind::SteerWheel) < 0) { err = "\"" + def.name + "\" has no steering wheel, so nobody can drive it"; return false; }
     if (!m_up) {
         syncBlocks();
         m_static.build();
@@ -42,11 +41,12 @@ bool CrashCar::make(Renderer* gfx, CarKind kind, const Vec3& rgb, const std::str
         m_hybrid.addSystem(&m_parts);
         m_up = true;
     }
-    if (!m_hybrid.init(def, m_world)) return false;
+    if (!m_hybrid.init(def, m_world)) { err = "no lattice can be made of \"" + def.name + "\""; return false; }
     m_hybrid.place(ground, yaw);
     m_skins.release();
     m_skins.load(def, assets + "/vehicles");
     if (gfx) m_skins.upload(*gfx);
+    m_struck = false;
     m_severity = 0.0f;
     m_impacts.clear();
     paint(gfx, rgb);
@@ -62,6 +62,7 @@ void CrashCar::paint(Renderer* gfx, const Vec3& rgb) {
 }
 
 void CrashCar::repair() {
+    m_struck = false;
     m_hybrid.repair();
     m_view.restored();
     m_severity = 0.0f;
@@ -192,7 +193,7 @@ void CrashCar::push(const Vec3& j, const Vec3& at, float radius) {
     const float J = length(j);
     if (J <= 0.0f) return;
     SoftBody& b = m_hybrid.body;
-    if (radius <= 0.0f && !m_hybrid.latticeAwake()) {
+    if (radius <= 0.0f && !m_hybrid.latticeAwake() && !m_struck) {
         c.addImpulse(j, at);
         b.placeRigid(c.rotation(), c.position(), m_hybrid.rest(), c.velocity(), c.angularVel());
         if (m_hybrid.propped()) m_hybrid.wakeNow();
@@ -217,12 +218,12 @@ void CrashCar::push(const Vec3& j, const Vec3& at, float radius) {
     for (int i = 0; i < b.nodeCount(); ++i)
         if (!b.gone(i)) b.v[(size_t)i] += dv + cross(dw, o + b.x[(size_t)i] - c.position());
     m_hybrid.wakeNow();
+    m_struck = true;
 }
 
 // ------------------------------------------------------------------ frame --
 void CrashCar::update(float dt, const CarInput& in) {
     const auto t0 = std::chrono::high_resolution_clock::now();
-    cy0=cyc(); //TMP
     m_impacts.clear();
     syncBlocks();
     dt = clampf(dt, 1.0e-4f, (float)kMostSteps * kStep);
@@ -244,6 +245,7 @@ void CrashCar::update(float dt, const CarInput& in) {
     for (int i = 0; i < steps; ++i) {
         const Vec3 was = c.velocity();
         m_world.stepOnce();
+        m_struck = false;
         if (!m_hybrid.latticeAwake() || !(m_hybrid.body.contactCount() > 0 || m_hybrid.body.touching() > 0)) continue;
         const Vec3 d = c.velocity() - was;
         const float a = length(d) / m_world.stepDt;
@@ -266,15 +268,12 @@ void CrashCar::update(float dt, const CarInput& in) {
         m_impacts.push_back(im);
     }
     m_physMs = ms(t0);
-    cy1=cyc(); //TMP
 
     const auto t1 = std::chrono::high_resolution_clock::now();
     m_view.follow(dt);
     m_hybrid.events.clear();              // the shell has read them
     if (m_hybrid.latticeAwake()) judge();
     m_shellMs = ms(t1);
-    { static FILE* f = nullptr; if (!f) fopen_s(&f, "car_tmp.txt", "w"); static int n = 0; //TMP
-      if (f) { const Vec3 p = c.position(); fprintf(f, "%d steps %d pos %.2f %.2f %.2f kmh %.1f awake %d prop %d wakes %d con %d tch %d sev %.2f phys %.2f shell %.2f up %.2f imp %d fwd %.2f %.2f\n", n++, steps, p.x, p.y, p.z, c.speedKmh(), (int)m_hybrid.latticeAwake(), (int)m_hybrid.propped(), m_hybrid.wakes, m_hybrid.body.contactCount(), m_hybrid.body.touching(), m_severity, cy1-cy0, cyc()-cy1, c.up().y, (int)m_impacts.size(), c.forward().x, c.forward().z); fflush(f); } } //TMP
 }
 
 // How bad it is, for the HUD and the garage.
@@ -390,6 +389,7 @@ void CrashCar::blast(const Vec3& centre, float energy, float radius) {
         b.v[(size_t)i] += out * (v * share[(size_t)i]);
     }
     m_hybrid.wakeNow();
+    m_struck = true;
     if (energy < 4000.0f) return;
     const std::vector<PartDef>& parts = m_hybrid.def.parts;
     for (int i = 0; i < (int)parts.size(); ++i) {
