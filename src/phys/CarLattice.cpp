@@ -849,8 +849,11 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         B.beam(fl, ra.n[bl], BeamKind::Hinge, kFrame, hy, gDoor[dk], 0.4f);
         B.beam(fh, ra.n[sl], BeamKind::Hinge, kFrame, hy, gDoor[dk], 0.4f);
         B.beam(fh, ra.n[bl], BeamKind::Hinge, kFrame, hy, gDoor[dk], 0.4f);
-        h.latch.push_back(B.beam(rl, rb.n[sl], BeamKind::Latch, kFrame, 10.0e3f * fs, gDoor[dk], 0.25f));
-        h.latch.push_back(B.beam(rh, rb.n[bl], BeamKind::Latch, kFrame, 10.0e3f * fs, gDoor[dk], 0.25f));
+        // One latch, half of it on each node of the shut edge. A beam yields in
+        // tension at 1.5 of what it is given.
+        const float half = 0.5f * d.doorLatch / 1.5f;
+        h.latch.push_back(B.beam(rl, rb.n[sl], BeamKind::Latch, kFrame, half, gDoor[dk], 0.25f));
+        h.latch.push_back(B.beam(rh, rb.n[bl], BeamKind::Latch, kFrame, half, gDoor[dk], 0.25f));
         lat.hinges.push_back(h);
         // Resting on the body all along: it cannot be pushed into the car.
         for (int k = rear ? ringB : firstCabin; k <= (rear ? ringC : ringB); ++k) {
