@@ -14,9 +14,7 @@
 //      the panel back; a slot nobody has is refused.
 //  Then a hatchback into a wall at 60 km/h, drawn by its shell.
 //
-//  The cars stand on their own lattices (VehicleLattice.h). What has none yet
-//  gets one made here: eight nodes in the corners of each solid part's box,
-//  bolted to the part it is on. It is there to move the shell, not to crash.
+//  Every vehicle stands on its own lattice (VehicleLattice.h).
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /DUNICODE /D_UNICODE tests\veh_shell.cpp
@@ -61,59 +59,10 @@ struct Rig {
     SoftBody b;
     CarLattice lat;
     std::vector<Vec3> rest;
-    bool own = false;           // the vehicle's own, not one made here
 };
 
-// Glass hangs on its frame's nodes; the rest is solid enough to have some.
-static bool hasNodes(PartKind k) {
-    return k != PartKind::Windscreen && k != PartKind::RearWindow && k != PartKind::SideWindow && k != PartKind::HeadLamp &&
-           k != PartKind::TailLamp && k != PartKind::Mirror && k != PartKind::Indicator;
-}
-
-static void boxLattice(const VehicleDef& d, Rig& r) {
-    r.b.clear();
-    r.lat = CarLattice();
-    r.lat.groupOfPart.assign(d.parts.size(), -1);
-    std::vector<std::vector<int>> nodes(d.parts.size());
-    auto beam = [&](int a, int b, BeamKind kind, int group) {
-        BeamSpec s;
-        s.a = a; s.b = b; s.kind = kind; s.group = group;
-        r.b.addBeam(s);
-    };
-    for (size_t i = 0; i < d.parts.size(); ++i) {
-        const PartDef& p = d.parts[i];
-        r.lat.groups.push_back({ p.name, p.name });
-        r.lat.groupOfPart[i] = (int)i;
-        if (!hasNodes(p.kind)) continue;
-        for (int c = 0; c < 8; ++c) {
-            const Vec3 k(c & 1 ? 1.0f : -1.0f, c & 2 ? 1.0f : -1.0f, c & 4 ? 1.0f : -1.0f);
-            const Vec3 h(std::max(p.half.x, 0.02f), std::max(p.half.y, 0.02f), std::max(p.half.z, 0.02f));
-            nodes[i].push_back(r.b.addNode(d.toBody(p.center + rotate(p.rot, h * k)), p.mass / 8, 0.0f, (int)i));
-        }
-        for (int a = 0; a < 8; ++a) for (int b = a + 1; b < 8; ++b) beam(nodes[i][(size_t)a], nodes[i][(size_t)b], BeamKind::Frame, (int)i);
-        int on = p.parent;
-        while (on >= 0 && nodes[(size_t)on].empty()) on = d.parts[(size_t)on].parent;
-        if (on >= 0) for (int c = 0; c < 8; ++c) beam(nodes[i][(size_t)c], nodes[(size_t)on][(size_t)c], BeamKind::Mount, (int)i);
-    }
-    const std::vector<VehicleSlot> slots = vehicleSlots(d);
-    for (const VehicleSlot& s : slots) {
-        if (s.wheel < 0) continue;
-        const int g = (int)r.lat.groups.size();
-        r.lat.groups.push_back({ s.name, "wheel" });
-        const Vec3 out = rotate(s.rot, Vec3(0.12f, 0, 0));
-        r.lat.wheelGroup[s.wheel] = g;
-        r.lat.hubIn[s.wheel] = r.b.addNode(d.toBody(s.origin - out), 20.0f, 0.0f, g);
-        r.lat.hubOut[s.wheel] = r.b.addNode(d.toBody(s.origin + out), 20.0f, 0.0f, g);
-        beam(r.lat.hubIn[s.wheel], r.lat.hubOut[s.wheel], BeamKind::Frame, g);
-        for (int c = 0; c < 8; ++c) beam(c & 1 ? r.lat.hubIn[s.wheel] : r.lat.hubOut[s.wheel], nodes[0][(size_t)c], BeamKind::Mount, g);
-    }
-    r.b.setGroupCount((int)r.lat.groups.size());
-    r.b.finalize();
-}
-
 static void makeRig(const VehicleDef& d, Rig& r) {
-    r.own = buildVehicleLattice(d, r.b, r.lat);
-    if (!r.own) boxLattice(d, r);
+    if (!buildVehicleLattice(d, r.b, r.lat)) std::printf("        %s has no lattice\n", d.name.c_str());
     r.rest = r.b.x;
 }
 
@@ -236,6 +185,47 @@ static void testPanels() {
     check(low > 0.0f, "lowest thing but the wheels, over the road, m: " + whoLow, low, "> 0");
     // A plain vehicle is a stand-in: it must not cost what a model does.
     check(most < 20000, "triangles in the heaviest of them", most, "< 20000");
+}
+
+// ---------------------------------------------------------------- pictures --
+// A square metre of any picture is a square metre on every panel, and a
+// normal map leans the way the metal does.
+static void testUnwrap() {
+    std::printf("[the panels unwrapped]\n");
+    double all = 0.0, squeezed = 0.0, turned = 0.0, mirrored = 0.0;
+    double byKind[(int)PartKind::Count + 1] = {};
+    for (const std::string& name : vehicleNames()) {
+        const VehicleDef d = vehicleDef(name);
+        VehicleShell s;
+        s.build(d, usualPaint(d));
+        for (int i = 0; i < s.pieceCount(); ++i) {
+            const SimpleMeshData& m = s.piece(i).mesh;
+            const VehicleSlot& sl = s.slots()[(size_t)s.piece(i).slot];
+            const int kind = sl.part >= 0 ? (int)d.parts[(size_t)sl.part].kind : (int)PartKind::Count;
+            for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
+                const SimpleVertex* v[3] = { &m.verts[m.idx[t]], &m.verts[m.idx[t + 1]], &m.verts[m.idx[t + 2]] };
+                const Vec3 e = v[1]->pos - v[0]->pos, f = v[2]->pos - v[0]->pos;
+                const float ue = v[1]->uv[0] - v[0]->uv[0], ve = v[1]->uv[1] - v[0]->uv[1], uf = v[2]->uv[0] - v[0]->uv[0], vf = v[2]->uv[1] - v[0]->uv[1];
+                const float det = ue * vf - uf * ve, area = 0.5f * length(cross(e, f));
+                all += area;
+                if (std::fabs(det) < 1.0e-9f) { squeezed += area; byKind[kind] += area; continue; }
+                const Vec3 U = (e * vf - f * ve) / det, V = (f * ue - e * uf) / det;     // a metre of u, of v
+                const float lu = length(U), lv = length(V);
+                if (std::max(lu, lv) > 1.25f || std::min(lu, lv) < 0.80f) { squeezed += area; byKind[kind] += area; }
+                for (const SimpleVertex* x : v) {
+                    const Vec3 T((float)x->tan[0], (float)x->tan[1], (float)x->tan[2]);
+                    if (dot(normalizeSafe(T, Vec3()), U / lu) < 0.94f) turned += area / 3;
+                    if (dot(cross(x->nrm, T) * (float)x->tan[3], V) <= 0.0f) mirrored += area / 3;
+                }
+            }
+        }
+    }
+    int worst = 0;
+    for (int k = 0; k <= (int)PartKind::Count; ++k) if (byKind[k] > byKind[worst]) worst = k;
+    std::printf("        %.0f m2 of panels; most of what is squeezed is on %s: %.1f m2\n", all, worst == (int)PartKind::Count ? "wheels" : partKindName((PartKind)worst), byKind[worst]);
+    check(squeezed / all < 0.03, "unwrapped a quarter too big or small, share of the area", squeezed / all, "< 0.03");
+    check(turned / all < 0.03, "tangents 20 degrees off the way u grows, share", turned / all, "< 0.03");
+    check(mirrored / all < 0.001, "a dent would light as a bump, share", mirrored / all, "< 0.001");
 }
 
 // ----------------------------------------------------------- with no nodes --
@@ -440,7 +430,7 @@ static void testDentedBumper() {
         Rig r;
         makeRig(d, r);
         const int id = d.firstOf(PartKind::BumperFront);
-        if (!r.own || id < 0) continue;
+        if (id < 0) continue;
         VehicleShell s;
         s.build(d, usualPaint(d));
         s.bind(r.b, r.lat, r.rest);
@@ -594,8 +584,42 @@ static void testCrash() {
     check(ms < 0.5f, "a frame's skinning of it, CPU, ms", ms, "< 0.5");
 }
 
+// Up its track a rolling door stays in the box, its slats as long as they were.
+static void testRolling() {
+    std::printf("[a rolling door]\n");
+    const VehicleDef d = vehicleDef("box_truck");
+    VehicleShell s;
+    s.build(d, usualPaint(d));
+    const int slot = s.slot("roll_door");
+    const PartDef &door = d.parts[(size_t)slot], &box = d.parts[(size_t)d.part("box")];
+    float out = -1e9f, low = 1e9f, stretch = 0.0f, back = 0.0f;
+    const std::vector<Vec3> was = seen(s, slot);
+    for (int k = 0; k <= 20; ++k) {
+        s.roll(slot, 2.0f * door.half.y * (float)k / 20);
+        low = 1e9f;
+        for (int i = 0; i < s.pieceCount(); ++i) {
+            const ShellPiece& p = s.piece(i);
+            if (p.slot != slot) continue;
+            for (const SimpleVertex& v : p.mesh.verts) { const Vec3 q = v.pos + d.totalCg(); out = std::max(out, q.y - (box.center.y + box.half.y - 0.03f)); low = std::min(low, q.y); }
+            for (size_t t = 0; t + 2 < p.mesh.idx.size(); t += 3) {
+                const uint32_t a = p.mesh.idx[t], b = p.mesh.idx[t + 1];
+                stretch = std::max(stretch, std::fabs(length(p.mesh.verts[a].pos - p.mesh.verts[b].pos) - length(p.shut[a].pos - p.shut[b].pos)));
+            }
+        }
+    }
+    s.roll(slot, 0.0f);
+    back = furthest(seen(s, slot), was, [](const Vec3& p) { return p; });
+    check(out < 0.0f, "through the box's roof, m", out, "< 0");
+    check(low > door.center.y + door.half.y - 0.10f, "open, its foot is up at, m", low, "> its top");
+    check(stretch < 0.05f, "a slat stretched round the bend, m", stretch, "< 0.05");
+    check(back < 1.0e-5f, "shut again, off by, m", back, "0");
+    check(!s.roll(s.slot("box"), 1.0f), "what is no rolling door is refused", 0, "0");
+}
+
 int main() {
+    testRolling();
     testPanels();
+    testUnwrap();
     testByHand();
     testOnNodes();
     testDentedBumper();

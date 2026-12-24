@@ -43,7 +43,7 @@ part rails
     kind frame
     at 0 0.72 -0.61
     half 0.43 0.11 3.64
-    kg 1045.9
+    kg 1042.4
     of high_steel
 
 part cab
@@ -51,7 +51,7 @@ part cab
     on rails
     at 0 1.52 2.35
     half 1.02 0.8 0.85
-    kg 748.5
+    kg 749.3
     of steel
     held mounted 60000
     point -0.43 0.78 2.95
@@ -278,7 +278,7 @@ part box
     on rails
     at 0 2.05 -1.46
     half 1.15 1.19 2.84
-    kg 800.6
+    kg 803.3
     of aluminium
     held bolted 40000
     point -0.43 0.88 1.1
@@ -293,13 +293,13 @@ part box
 part roll_door
     kind roll_door
     on box
-    at 0 2.05 -4.29
-    half 1.05 1.05 0.03
+    at 0 2 -4.29
+    half 1.05 1 0.03
     kg 85
     of aluminium
     held sliding 9000
-    point -1.05 2.05 -4.29
-    point 1.05 2.05 -4.29
+    point -1.05 2 -4.29
+    point 1.05 2 -4.29
     axis 0 1 0
     open 2
     latch 0 1.02 -4.29

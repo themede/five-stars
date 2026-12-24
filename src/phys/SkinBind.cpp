@@ -17,8 +17,9 @@ static void findNeighbours(const SoftBody& b, SkinRig& rig) {
         return e.kind != BeamKind::Limit && e.kind != BeamKind::Support && e.kind != BeamKind::Hinge && e.kind != BeamKind::Latch;
     };
     std::vector<std::vector<int>> same((size_t)n), any((size_t)n);
-    for (const Beam& e : b.beams) {
-        if (!holds(e) || e.broken) continue;
+    for (size_t k = 0; k < b.beams.size() && k < rig.torn.size(); ++k) {
+        const Beam& e = b.beams[k];
+        if (!holds(e) || rig.torn[k]) continue;
         any[e.a].push_back(e.b);
         any[e.b].push_back(e.a);
         if (b.ngroup[e.a] == b.ngroup[e.b]) {
@@ -83,10 +84,18 @@ void buildSkinRig(const SoftBody& b, const std::vector<Vec3>& rest, SkinRig& rig
     rig.rest = rest;
     rig.q.assign((size_t)b.nodeCount(), Quat::identity());
     rig.at.assign((size_t)b.nodeCount(), SkinFrame());
-    findNeighbours(b, rig);
+    rig.torn.assign(b.beams.size(), 0);
+    dropTorn(b, rig);
 }
 
-void dropTorn(const SoftBody& b, SkinRig& rig) { findNeighbours(b, rig); }
+void dropTorn(const SoftBody& b, SkinRig& rig, const std::vector<int>* home) {
+    for (size_t k = 0; k < b.beams.size() && k < rig.torn.size(); ++k) {
+        const Beam& e = b.beams[k];
+        if (home && (*home)[e.a] != (*home)[e.b]) rig.torn[k] = 1;
+        else if (!b.gone(e.a) || !b.gone(e.b) || !home) rig.torn[k] |= e.broken;
+    }
+    findNeighbours(b, rig);
+}
 
 void updateSkinRig(SkinRig& rig, const std::vector<Vec3>& x) {
     const int n = (int)rig.rest.size();
