@@ -182,7 +182,8 @@ struct UiTheme {
 
 // The notice and the hint of the moment, over the game: right under the money, and
 // right above the weapon. The rest of the edge belongs to the HUD.
-void drawNotices(DevUI& ui, float w, float h, const Settings& set, const Journal& journal, const Hints& hints);
+// `lower`: something else has the top right corner, the task in hand.
+void drawNotices(DevUI& ui, float w, float h, const Settings& set, const Journal& journal, const Hints& hints, bool lower = false);
 
 // Words broken into lines no wider than `w`: how many there are. With `ui` they are
 // drawn as well, at most `most` of them; keys marked by withKeys() in `key`.

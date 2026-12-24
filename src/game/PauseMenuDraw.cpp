@@ -350,7 +350,7 @@ void PauseMenu::draw(DevUI& ui, float w, float h) const {
     p.page();
 }
 
-void drawNotices(DevUI& ui, float w, float h, const Settings& set, const Journal& journal, const Hints& hints) {
+void drawNotices(DevUI& ui, float w, float h, const Settings& set, const Journal& journal, const Hints& hints, bool lower) {
     const float s = std::max(ui.scale(), 0.6f), line = ui.lineHeight(), pad = 18.0f * s, in = 13.0f * s;
     const UiTheme t(&set);
     float shown = 0.0f;
@@ -360,7 +360,7 @@ void drawNotices(DevUI& ui, float w, float h, const Settings& set, const Journal
         const int lines = flowText(ui, note->text, tw, 2);
         const float ch = (float)(1 + titled + lines) * line + 18.0f * s;
         const Brush b{ ui, shown, (1.0f - shown) * 0.8f * pad };
-        const PauseBox box{ w - pad - cw, pad + 2.4f * line + 6.0f * s, cw, ch };
+        const PauseBox box{ w - pad - cw, lower ? 0.36f * h : pad + 2.4f * line + 6.0f * s, cw, ch };
         b.rect(box, t.plate);
         b.rect(box.x, box.y, 3.0f * s, box.h, t.gold);
         float y = box.y + 8.0f * s;

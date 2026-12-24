@@ -6655,7 +6655,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
             }
             if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !menu.visible())
-                drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints);
+                drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints,
+                            newYork && (jobs.state().running() || !story.state().objective.empty()));
             if (menu.visible()) menu.draw(devui, (float)win.width(), (float)win.height());
             devui.end();
         }
