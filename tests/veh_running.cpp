@@ -21,7 +21,30 @@
 //    [5] a laden 80,000 lb van semi-trailer rolls over at 0.36 g: FHWA, Western
 //        Uniformity Scenario Analysis, 2004
 //        https://www.fhwa.dot.gov/policy/otps/truck/wusr/fig07_2desc.cfm
-//    [3] and [4] are quoted from memory, not from the page.
+//    [6] ISO 14791, as its background paper describes it: J. Aurell,
+//        "Simplified procedure for determining lateral stability of heavy
+//        vehicle combinations": 80 km/h, a marked lane change of one sine of
+//        2 m/s^2, or one sine of the steering wheel, both at 0.3 to 0.6 Hz; the
+//        most the last unit's centre of gravity gets over the most the first
+//        one gets, at the worst frequency
+//        https://hvttforum.org/wp-content/uploads/2019/11/SIMPLIFIED-PROCEDURE-FOR-DETERMINING-LATERAL-STABILITY-OF-HEAVY-VEHICLE-COMBINATIONS-Aurell-.pdf
+//    [7] another road test of the same magazine, 27 October 2022: 460 hp, 6x2,
+//        8.75 t and 44 t with its trailer: 0-80 km/h 50.2 s, 32-64 km/h 24.3 s,
+//        48-80 km/h 26.3 s
+//        https://www.volvotrucks.co.uk/content/dam/volvo-trucks/markets/uk/home/CMO_271022_VOLVO_FH_460_ROAD_TEST.pdf
+//    [8] I. Knight and others, "Longer and/or longer and heavier goods
+//        vehicles", TRL PPR 285, 2008: how much harder than the tractor its
+//        trailer is thrown in a lane change. Figure 58: 1.26 for a 4x2 with a
+//        13.6 m three-axle semi-trailer (Aurell, 2003). Table 52: 1.29 on
+//        average, 0.09 the standard deviation, 0.97 to 1.50 in all, for 43
+//        tractors with semi-trailers on the road in Australia (Prem, 2002)
+//        http://data.parliament.uk/DepositedPapers/Files/DEP2008-1410/DEP2008-1410.pdf
+//    [9] J. Edgar and others, "Applying performance standards to the Australian
+//        heavy vehicle fleet", 2002: the lane change of those 43, SAE J2179, is
+//        1.46 m aside over 61 m at 88 km/h, 0.15 g at the most
+//        https://hvttforum.org/wp-content/uploads/2019/11/Applying-Performance-Standards-To-The-Australian-Heavy-Vehicle-Fleet-Edgar-.pdf
+//    [3] and [4] are quoted from memory, not from the page; [5] as a search
+//    engine shows it.
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\veh_running.cpp
@@ -101,6 +124,7 @@ static bool upTo(Machine& m, float kmh, float within = 200.0f) {
 
 static float g_grade = 0.0f;       // rise over run, from z = 0 on
 static float slope(void*, float, float z) { return g_grade * z; }
+static float sideSlope(void*, float x, float) { return g_grade * x; }
 
 // ------------------------------------------------------------ 1. the cars ---
 // They were tuned before any of this: a hundred km/h, back to a stop and a
@@ -139,6 +163,54 @@ static void testCars() {
         worst = std::fmax(worst, std::fmax(std::fabs(t / w.t100 - 1.0), std::fabs(s / w.stop - 1.0)) * 100.0);
     }
     check(worst < 0.1, "0-100 and 100-0 moved by, %", worst, "< 0.1");
+}
+
+// A parked car stays where it is, whichever way it stands on the hill: on its
+// handbrake or its brakes, for a minute. (On slip alone they crept 2 to 4 m.)
+// Rolled to a stop with nothing pressed: the tyres must not push the car about.
+static void testStill() {
+    std::printf("\nrolled to a stop, no pedal, no handbrake\n");
+    for (int k = 0; k < 7; ++k) {
+        Vehicle v;
+        v.init((CarKind)k);
+        v.place(Vec3(), 0.0f);
+        const CarInput in;
+        for (int i = 0; i < 480; ++i) v.update(1.0f / 240.0f, in);
+        v.setBodyState(v.position(), v.rotation(), Vec3(0.6f, 0.0f, 1.0f), Vec3(0.0f, 0.3f, 0.0f));
+        Vec3 was[4];
+        float jump = 0.0f;
+        for (int i = 0; i < 4800; ++i) {
+            v.update(1.0f / 240.0f, in);
+            for (int w = 0; w < 4; ++w) {
+                const Vec3 f = v.forces().tyre[w];
+                if (i > 3600) jump = std::fmax(jump, length(f - was[w]));
+                was[w] = f;
+            }
+        }
+        char what[96];
+        std::snprintf(what, sizeof what, "%s: a tyre's push changes in a step by, N", carName((CarKind)k));
+        check(jump < 10.0f, what, jump, "< 10, a kilogram");
+    }
+}
+
+static void testStanding() {
+    std::printf("\nthe seven cars parked on 18%%\n");
+    double most[2] = {}, turned = 0.0;
+    g_grade = 0.18f;
+    for (int k = 0; k < (int)CarKind::Count; ++k) for (int way = 0; way < 3; ++way) for (int foot = 0; foot < 2; ++foot) {
+        Machine m((CarKind)k);
+        g_grade = way == 1 ? -0.18f : 0.18f;
+        m.surface(way == 2 ? sideSlope : slope);
+        m.place();
+        for (int i = 0; i < 360; ++i) { CarInput in; (foot ? in.brake : in.handbrake) = 1.0f; m.step(in); }
+        const Vec3 at = m.a.position(), nose = m.a.forward();
+        for (int i = 0; i < 7200; ++i) { CarInput in; (foot ? in.brake : in.handbrake) = 1.0f; m.step(in); }
+        most[foot] = std::fmax(most[foot], (double)length(m.a.position() - at));
+        turned = std::fmax(turned, (double)length(m.a.forward() - nose) * RAD2DEG);
+    }
+    check(most[0] < 0.01, "on the handbrake, up, down and across: the worst of them moved, m", most[0], "< 0.01 in a minute");
+    check(most[1] < 0.01, "on the foot brake", most[1], "< 0.01 in a minute");
+    check(turned < 0.1, "... and turned by, degrees", turned, "< 0.1");
 }
 
 // ---------------------------------------------------------- 2. axle loads ---
@@ -205,21 +277,42 @@ static void testBogies() {
 }
 
 // ------------------------------------------------------- 3. going forward ---
+struct Climb { float at[4] = { -1, -1, -1, -1 }; };      // s to 32, 48, 64 and 80 km/h
+static Climb flatOut(Machine& m) {
+    m.place();
+    Climb c;
+    const float mark[4] = { 32.0f, 48.0f, 64.0f, 80.0f };
+    for (float t = 0.0f; t < 150.0f && c.at[3] < 0.0f; t += DT) {
+        CarInput in; in.throttle = 1.0f;
+        shift(m.a, in); m.step(in);
+        for (int k = 0; k < 4; ++k) if (c.at[k] < 0.0f && m.kmh() >= mark[k]) c.at[k] = t;
+    }
+    return c;
+}
+
 static void testPower() {
     std::printf("\nspeed and grades\n");
     {   // the road test, on its own numbers
         Machine m(tractor42(), vehicleDef("semi_trailer"), 25680.0f);
-        m.place();
-        float t = 0.0f, at[4] = { -1, -1, -1, -1 };
-        const float mark[4] = { 32.0f, 48.0f, 64.0f, 80.0f };
-        for (; t < 150.0f && at[3] < 0.0f; t += DT) {
-            CarInput in; in.throttle = 1.0f;
-            shift(m.a, in); m.step(in);
-            for (int k = 0; k < 4; ++k) if (at[k] < 0.0f && m.kmh() >= mark[k]) at[k] = t;
-        }
+        const Climb c = flatOut(m);
+        const float* at = c.at;
         check(std::fabs(at[3] / 54.8f - 1.0f) < 0.10f, "40 t, 420 hp: 0-80 km/h, s", at[3], "54.8 on the road, within 10%");
         check(std::fabs((at[3] - at[1]) / 35.0f - 1.0f) < 0.10f, "40 t, 420 hp: 48-80 km/h, s", at[3] - at[1], "35.0 on the road, within 10%");
-        note("40 t, 420 hp: 32-64 km/h, s", at[2] - at[0], "18.0 on the road: all 309 kW with no time to shift");
+        note("40 t, 420 hp: 32-64 km/h, s", at[2] - at[0], "18.0 in [1], all 309 kW end to end with no time to shift");
+    }
+    {   // the other road test: its engine, its gears and its weight
+        VehicleDef d = tractor42();
+        d.parts[0].mass += 8750.0f - d.mass;
+        d.mass = 8750.0f;
+        DieselDrive& e = d.diesel;
+        e.torque = 2600.0f; e.torqueFrom = 900.0f; e.torqueTo = 1250.0f; e.powerKW = 338.0f;
+        e.firstGear = 11.73f; e.topGear = 0.78f;
+        const VehicleDef semi = vehicleDef("semi_trailer");
+        Machine m(d, semi, 44000.0f - d.mass - semi.mass);
+        const Climb c = flatOut(m);
+        check(std::fabs((c.at[2] - c.at[0]) / 24.3f - 1.0f) < 0.10f, "44 t, 460 hp: 32-64 km/h, s", c.at[2] - c.at[0], "24.3 on the road, within 10%");
+        note("44 t, 460 hp: 0-80 km/h, s", c.at[3], "50.2 on the road");
+        note("44 t, 460 hp: 48-80 km/h, s", c.at[3] - c.at[1], "26.3 on the road: 326 of 338 kW at the wheels");
     }
     struct P { const char* n; std::unique_ptr<Machine> m; float lo60, hi60, loTop, hiTop, grade; };
     std::vector<P> all;
@@ -505,6 +598,52 @@ static void testTipping() {
 }
 
 // ------------------------------------------------------------ 7. the rig ----
+// One lane change of a 40 t rig: the most sideways m/s^2 its units' centres of
+// mass get, and its steer axle. Along a path marked on the road, y = A (w x/v -
+// sin(w x/v)) with `hard` m/s^2 in it, steered to keep the steer axle on it; or
+// one sine of the steering wheel, as much of it as would hold that much on a
+// steady bend.
+struct Lane { float first = 1.0f, last = 0.0f, axle = 1.0f, off = 0.0f; bool straight = true; };
+static Lane laneChange(const VehicleDef& tractor, float cargo, float kmh, float hz, float hard, bool sine) {
+    Machine m(tractor, vehicleDef("semi_trailer"), cargo);
+    upTo(m, kmh);
+    const float v = kmh / 3.6f, w = TWO_PI * hz, A = hard / (w * w), over = v / hz;
+    auto drive = [&](float steer) { CarInput in; in.steer = clampf(steer, -1.0f, 1.0f); hold(m, in, kmh); shift(m.a, in); m.step(in); };
+    for (float t = 0.0f; t < 6.0f; t += DT) drive(0.03f);
+    const float bend = m.a.angularVel().y / m.v() / 0.03f;      // 1/m for a full turn of the wheel
+    for (float t = 0.0f; t < 10.0f; t += DT) drive(0.0f);
+    const Vec3 arm(0.0f, 0.0f, m.a.axle(0).z);
+    auto nose = [&]() { return m.a.position() + rotate(m.a.rotation(), arm); };
+    auto noseV = [&]() { return m.a.velocity() + cross(m.a.angularVel(), rotate(m.a.rotation(), arm)); };
+    const Vec3 along = normalize(Vec3(m.a.velocity().x, 0.0f, m.a.velocity().z)), right(along.z, 0.0f, -along.x);
+    const Vec3 start = nose() + along * (0.8f * v);
+    auto phase = [&](float x) { return clampf(w * x / v, 0.0f, TWO_PI); };
+    Lane r;
+    r.first = r.axle = 0.0f;
+    Vec3 was[3] = { m.a.velocity(), m.b.velocity(), noseV() };
+    float g[3] = {};
+    for (float t = 0.0f; t < 14.0f; t += DT) {
+        const Vec3 at = nose() - start;
+        const float x = dot(at, along), y = dot(at, right), p = phase(x);
+        const float want = A * (p - std::sin(p)), slant = x > 0.0f && x < over ? A * w / v * (1.0f - std::cos(p)) : 0.0f;
+        // The path's own bend a fifth of a second on, and what it is off by.
+        float steer = (hard / (v * v) * std::sin(phase(x + 0.2f * v)) + 0.1f * (want - y) + 0.3f * (slant - dot(noseV(), right) / v)) / bend;
+        if (sine) steer = hard / (v * v) * std::sin(clampf(w * (t - 1.0f), 0.0f, TWO_PI)) / bend;
+        else r.off = std::fmax(r.off, std::fabs(y - want));
+        drive(steer);
+        const Vec3 now[3] = { m.a.velocity(), m.b.velocity(), noseV() };
+        float* most[3] = { &r.first, &r.last, &r.axle };
+        for (int k = 0; k < 3; ++k) {
+            const Vec3 side = (k == 1 ? m.b : m.a).right();
+            g[k] = damp(g[k], dot(now[k] - was[k], normalize(Vec3(side.x, 0.0f, side.z))) / DT, 30.0f, DT);
+            was[k] = now[k];
+            *most[k] = std::fmax(*most[k], std::fabs(g[k]));
+        }
+    }
+    r.straight = m.sane() && m.b.up().y > 0.99f && std::fabs(m.c.angle()) < 0.1f;
+    return r;
+}
+
 static void testRig() {
     std::printf("\nthe rig on a wet road, and let go of\n");
     {   // The classic one: a trailer whose brakes do not work pushes a tractor
@@ -519,31 +658,36 @@ static void testRig() {
         check(b.sane && b.bend * RAD2DEG < 20.0f, "no trailer brakes, tractor on its ABS: bends to, degrees", b.bend * RAD2DEG, "< 20");
         check(e.sane && e.bend * RAD2DEG < 15.0f, "empty, all brakes and ABS, in a bend: bends to, degrees", e.bend * RAD2DEG, "< 15");
     }
-    {   // One quick lane change at 88 km/h, a cycle of 2.5 s (SAE J2179): the
-        // trailer's sideways g against the steer axle's. A tractor with one
-        // semi-trailer passes it on about as it is; doubles are the ones that
-        // crack the whip (1.0 against 2 and more, from memory). Checked where
-        // the wheels are; up at the load the body's swing comes on top.
-        Machine m(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f);
-        upTo(m, 88.0f);
-        float front = 0.0f, back = 0.0f, high = 0.0f, sa = 0.0f, sb = 0.0f, sh = 0.0f;
-        auto steerAxle = [&]() { return m.a.velocity() + cross(m.a.angularVel(), rotate(m.a.rotation(), Vec3(0.0f, 0.0f, m.a.axle(0).z))); };
-        auto trailerRoad = [&]() { return m.b.velocity() + cross(m.b.angularVel(), rotate(m.b.rotation(), Vec3(0.0f, -m.b.spec.cgHeight, 0.0f))); };
-        Vec3 va = steerAxle(), vb = trailerRoad(), vh = m.b.velocity();
-        for (float t = 0.0f; t < 12.0f; t += DT) {
-            CarInput in; in.steer = t < 2.5f ? 0.16f * std::sin(TWO_PI * 0.4f * t) : 0.0f; hold(m, in, 88.0f); shift(m.a, in); m.step(in);
-            sa = damp(sa, dot(steerAxle() - va, m.a.right()) / DT, 30.0f, DT);
-            sb = damp(sb, dot(trailerRoad() - vb, m.b.right()) / DT, 30.0f, DT);
-            sh = damp(sh, dot(m.b.velocity() - vh, m.b.right()) / DT, 30.0f, DT);
-            va = steerAxle(); vb = trailerRoad(); vh = m.b.velocity();
-            high = std::fmax(high, std::fabs(sh));
-            front = std::fmax(front, std::fabs(sa));
-            back = std::fmax(back, std::fabs(sb));
+    // How much harder the trailer is thrown than the tractor. The 4x2 is the
+    // rig of [8]'s 1.26, on the wheel alone as [6] allows: it steers neutral, and
+    // the marks need a better driver than this one. The 6x4 has 43 like it on
+    // the road; both are given the spread of those.
+    const VehicleDef three = vehicleDef("tractor"), two = tractor42();
+    struct R { const char* n; const VehicleDef& d; float cargo; bool sine; float lo, hi; const char* want; };
+    const R rigs[] = { { "4x2, one sine of the wheel", two, 25680.0f, true, 1.17f, 1.35f, "1.26 +- 0.09" },
+                       { "6x4, one sine of the wheel", three, 25100.0f, true, 1.20f, 1.38f, "1.29 +- 0.09" },
+                       { "6x4, marked lane change", three, 25100.0f, false, 1.20f, 1.38f, "1.29 +- 0.09" } };
+    for (const R& r : rigs) {
+        Lane worst;
+        float f = 0.0f, off = 0.0f;
+        bool straight = true;
+        for (float hz : { 0.3f, 0.4f, 0.5f, 0.6f }) {
+            const Lane l = laneChange(r.d, r.cargo, 80.0f, hz, 2.0f, r.sine);
+            if (l.last / l.first > worst.last / worst.first) { worst = l; f = hz; }
+            off = std::fmax(off, l.off);
+            straight = straight && l.straight;
         }
-        check(back / front > 0.75f && back / front < 1.25f, "lane change: trailer's sideways g over the steer axle's", back / front, "about 1");
-        note("... up at the load, 2.3 m, swinging in roll", high / front, "what a gauge in the load would read");
-        note("... the steer axle's, g", front / G, "0.15 in the standard");
-        check(m.sane() && m.tail().up().y > 0.95f && std::fabs(m.c.angle()) < 0.1f, "... and runs straight again, degrees", m.c.angle() * RAD2DEG, "< 6");
+        char what[96];
+        std::snprintf(what, sizeof what, "%s, 80 km/h: trailer over tractor (%.1f Hz)", r.n, f);
+        check(worst.last / worst.first > r.lo && worst.last / worst.first < r.hi, what, worst.last / worst.first, r.want);
+        if (!r.sine) check(off < 0.15f, "... the steer axle off the marks by, m", off, "< 0.15, or it is another manoeuvre");
+        check(straight, "... and runs straight again", straight, "upright, bent under 6 degrees");
+    }
+    {   // The very lane change those 43 were put through [9].
+        const Lane l = laneChange(three, 25100.0f, 88.0f, 0.4f, 0.15f * G, false);
+        check(std::fabs(l.axle / (0.15f * G) - 1.0f) < 0.10f, "6x4, SAE J2179 at 88 km/h: steer axle, g", l.axle / G, "0.15 asked, within 10%");
+        check(l.last / l.first > 1.20f && l.last / l.first < 1.38f, "... trailer over tractor", l.last / l.first, "1.29 +- 0.09");
+        check(l.last / l.axle > 0.97f && l.last / l.axle < 1.50f, "... trailer over steer axle", l.last / l.axle, "0.97 - 1.50, all 43 of them");
     }
     {   // Let go: the trailer stands on its legs, the tractor drives off.
         Machine m(vehicleDef("tractor"), vehicleDef("semi_trailer"), 25100.0f);
@@ -563,6 +707,8 @@ static void testRig() {
 
 int main() {
     testCars();
+    testStill();
+    testStanding();
     testLoads();
     testBogies();
     testPower();

@@ -151,6 +151,17 @@ struct EngineAudio {
     bool  blowoff  = false;     // one shot: dump valve
 };
 
+// What a crash has left the engine with, from whoever keeps track of it
+// (phys/CarMech). As it comes from the factory none of it changes anything.
+struct EngineCare {
+    float cooling  = 1.0f;      // of the radiator's work, 0..1
+    float oil      = 1.0f;      // of the oil pressure, 0..1
+    bool  fed      = true;      // fuel and a spark, or a battery's current
+    bool  starter  = true;      // something to turn it over with
+    float heatMass = 34.0e3f;   // J/K of what warms with the fire: in the minute that
+                                // matters, 3 cm deep, two fifths of the engine
+};
+
 // ---------------------------------------------------------------------------
 class Engine {
 public:
@@ -166,6 +177,21 @@ public:
     // The engine brake's lever, 0..1. Works with the pedal up and the crank
     // well above idle, and only if the spec has one.
     void setEngineBrake(float on) { m_brakeLever = saturate(on); }
+
+    // ---- what is wrong with it ----
+    // With less than all of its cooling it keeps a balance of heat: what the
+    // fuel leaves in the metal against what the radiator that is left and the
+    // air take away. Too hot, or its bearings run dry, and it seizes for good.
+    // An electric motor saves itself: it cuts its current until it has cooled.
+    void  setCare(const EngineCare& c) { m_care = c; }
+    const EngineCare& care() const { return m_care; }
+    bool  seized() const { return m_seized; }
+    void  seize();
+    float bearingC() const { return m_bearing; }
+    // As it stood in the garage: warm, whole and running. Keeps the spec.
+    void  mend();
+    // For a saved game: its heat and whether it is seized or running.
+    void  putHeat(float coolantC, float bearingC, bool seized, bool running);
 
     // ---- per frame, standalone ----
     // `throttle` is the pedal 0..1, `load` is what the clutch takes off the
@@ -213,6 +239,8 @@ private:
     float governedThrottle(float pedal, float dt);
     void  updateTurbo(float dt, float pedal);
     void  updateThermal(float dt);
+    void  updateHeat(float dt);
+    void  updateBearings(float dt);
     void  updateLimiter(float dt);
     void  postStep(float dt, float load);
 
@@ -239,6 +267,11 @@ private:
     bool  m_starterOn   = false;
     bool  m_autoStarter = false;
     bool  m_running     = false;
+
+    EngineCare  m_care;
+    bool  m_seized   = false;
+    bool  m_saving   = false;            // an electric one, too hot: cut until it cools
+    float m_bearing  = 20.0f;            // the crank's bearings, C: the block's while oiled
 
     EngineAudio m_audio;
     uint32_t    m_rng = 0x1BADB002u;
