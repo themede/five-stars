@@ -80,21 +80,23 @@ Plane litPlane(const TileMaps& m) {
 // over runs of 1/64 of the tile and divided by how lively the texture is right
 // beside it. The wrap is one of those lines. It must not stand out: FAIL when
 // it is well above the liveliest one line in a hundred and nothing inside looks
-// like it (the edges of joints and frames do, and come more than once).
-struct SeamResult { float ratio = 0, jump = 0; const char* where = ""; bool alone = false; };
-SeamResult seamOf(const Image& im, int channel, const char* label) {
+// like it (the edges of joints and frames do).
+//
+// The slope across the line is different: central differences spread a step of
+// the height over the two texels beside it, equal on both, so there it is a
+// stripe that is looked for. Slopes that only change sign at the edge are a
+// valley or a ridge, two frames that meet, and no fault.
+struct SeamResult { float ratio = 0, jump = 0; std::string where; bool alone = false; };
+SeamResult seamOf(const Image& im, int channel, const char* label, int stripeAxis = -1) {
     SeamResult worst;
-    const int n = im.w, seg = std::max(4, n / 64), segs = n / seg, reach = 5;
-    static thread_local char names[8][32];
+    const int n = im.w, seg = std::max(4, n / 64), segs = n / seg, reach = 6;
     for (int axis = 0; axis < 2; ++axis) {
-        std::vector<float> mean((size_t)n * segs);      // mean step across line x (between x-1 and x) per run
+        const bool stripe = axis == stripeAxis;
+        std::vector<float> mean((size_t)n * segs);      // of every run of every line
         forge::parallelFor(n, [&](int x) {
             for (int s = 0; s < segs; ++s) {
                 int sum = 0;
-                for (int k = s * seg; k < (s + 1) * seg; ++k) {
-                    const int a = (x + n - 1) % n;
-                    sum += axis ? (int)im.at(k, x)[channel] - im.at(k, a)[channel] : (int)im.at(x, k)[channel] - im.at(a, k)[channel];
-                }
+                for (int k = s * seg; k < (s + 1) * seg; ++k) sum += axis ? im.at(k, x)[channel] : im.at(x, k)[channel];
                 mean[(size_t)x * segs + s] = sum / (float)seg;
             }
         });
@@ -102,45 +104,40 @@ SeamResult seamOf(const Image& im, int channel, const char* label) {
         for (int x = 0; x < n; ++x) {
             double s2 = 0, j2 = 0;
             for (int s = 0; s < segs; ++s) {
-                auto step = [&](int k) { return mean[(size_t)((x + k + n) % n) * segs + s]; };
+                auto line = [&](int k) { return mean[(size_t)((x + k + n) % n) * segs + s]; };     // -1 and 0 are the two beside the wrap
+                auto step = [&](int k) { return line(k) - line(k - 1); };
                 float around = 0;
-                for (int k = 1; k <= reach; ++k) around += step(k) * step(k) + step(-k) * step(-k);
-                const float j = step(0) - .5f * (step(1) + step(-1));
-                const float r = std::min(20.f, std::fabs(j) / (std::sqrt(around / (2 * reach)) + .5f));
+                for (int k = 2; k <= reach; ++k) around += step(k) * step(k) + step(-k) * step(-k);
+                const float j = stripe ? .5f * (line(-1) + line(0)) - .25f * (line(-3) + line(-2) + line(1) + line(2))
+                                       : step(0) - .5f * (step(1) + step(-1));
+                const float r = std::min(20.f, std::fabs(j) / (std::sqrt(around / (2 * reach - 2)) + .5f));
                 s2 += r * r;
                 j2 += j * j;
             }
             score[x] = (float)std::sqrt(s2 / segs);
             jump[x] = (float)std::sqrt(j2 / segs);
         }
-        std::vector<float> inside;
-        for (int x = reach + 1; x < n - reach; ++x) inside.push_back(score[x]);
-        std::vector<float> sorted = inside;
-        const float ref = std::max(.2f, quantile(sorted, .99));
-        const float ratio = score[0] / ref;
-        int alike = 0;                                  // places inside that jump about as hard
-        for (int x = reach + 1, last = -100; x < n - reach; ++x) if (score[x] >= .8f * score[0] && jump[x] >= .7f * jump[0] && x - last > 8) { ++alike; last = x; }
-        if (ratio > worst.ratio) {
-            static std::atomic<int> turn{ 0 };
-            char* name = names[turn++ & 7];
-            snprintf(name, 32, "%s, %s edge", label, axis ? "top/bottom" : "left/right");
-            worst.ratio = ratio; worst.jump = jump[0]; worst.where = name; worst.alone = alike < 2;
-        }
+        std::vector<float> inside(score.begin() + reach + 1, score.end() - reach);
+        const float ratio = score[0] / std::max(.2f, quantile(inside, .99));
+        bool alone = true;                              // nowhere inside does a line jump about as hard
+        for (int x = reach + 1; x < n - reach; ++x) if (score[x] >= .6f * score[0] && jump[x] >= .6f * jump[0]) alone = false;
+        if (ratio > worst.ratio) worst = { ratio, jump[0], std::string(label) + (axis ? ", top/bottom edge" : ", left/right edge"), alone };
     }
     return worst;
 }
-void checkSeam(Report& r, const TileMaps& m, TileFindings& f) {
+void checkSeam(Report& r, const TileMaps& m, const TileCheckInfo& info, TileFindings& f) {
     Image grey(m.color.w, m.color.h, 1);
     for (size_t i = 0; i < grey.px.size(); ++i) grey.px[i] = (uint8_t)((54 * m.color.px[i*3] + 183 * m.color.px[i*3+1] + 19 * m.color.px[i*3+2]) >> 8);
-    SeamResult w;
     // A joint that runs along the edge is a strong line with doubles inside: it
-    // counts as no more than they do.
+    // counts as no more than they do. Under 0.8 of 255 nobody sees a line,
+    // however even the texture is.
     auto weight = [](const SeamResult& s) { return s.alone && s.jump > .8f ? s.ratio : std::min(1.f, s.ratio); };
-    for (const SeamResult& s : { seamOf(grey, 0, "colour"), seamOf(m.normal, 0, "relief"), seamOf(m.normal, 1, "relief"), seamOf(m.roughness, 0, "roughness") })
-        if (weight(s) > weight(w) || !*w.where) w = s;
+    SeamResult w;
+    for (const SeamResult& s : { seamOf(grey, 0, "colour"), seamOf(m.normal, 0, "relief", 0), seamOf(m.normal, 1, "relief", 1), seamOf(m.roughness, 0, "roughness") })
+        if (weight(s) > weight(w) || w.where.empty()) w = s;
     f.seam = weight(w);
-    // Under 0.8 of 255 nobody sees a line, however even the texture is.
-    r.add("seam", f.seam > 1.6f ? kFail : f.seam > 1.2f ? kWarn : kOk, "%.2f of the liveliest lines inside (warn 1.2, FAIL 1.6), jump %.1f of 255 in %s%s", f.seam, w.jump, w.where,
+    if (info.panel) { r.add("seam", kNA, "one picture on one object, its edges are frames"); return; }
+    r.add("seam", f.seam > 1.6f ? kFail : f.seam > 1.2f ? kWarn : kOk, "%.2f of the liveliest lines inside (warn 1.2, FAIL 1.6), jump %.1f of 255 in %s%s", f.seam, w.jump, w.where.c_str(),
           w.ratio > 1.2f && !w.alone ? ", a joint like others inside" : "");
 }
 
@@ -333,11 +330,12 @@ void checkRelief(Report& r, const TileMaps& m, const Plane& full, const TileChec
     int level = kOk;
     std::string why;
     auto say = [&](int lv, const char* text) { level = std::max(level, lv); why += std::string("; ") + text; };
-    if (typical < .15f) say(kFail, "flat: no relief at all");
+    // A flat texel is stored as 128, a third of a degree off the middle of the scale.
+    if (typical < .36f) say(kWarn, "flat: the normal map is empty");
     else if (typical < .8f) say(kWarn, "too faint to catch the light");
     if (steep > 80) say(kFail, "cliffs: a normal map cannot hold them"); else if (steep > 65) say(kWarn, "very steep edges, lit as thin white and black lines");
     // Clipping and rounding leave 1 to 10 %; a flipped channel leaves half.
-    if (typical >= .15f && odd > 35) say(kFail, "no surface has such slopes (a channel flipped, or maps of two materials)"); else if (typical >= .8f && odd > 20) say(kWarn, "partly not the slopes of a surface");
+    if (typical >= .8f && odd > 35) say(kFail, "no surface has such slopes (a channel flipped, or maps of two materials)"); else if (typical >= .8f && odd > 20) say(kWarn, "partly not the slopes of a surface");
     if (agree < -.15) say(kFail, "inside out: the hollows are lit and the bumps shaded");
     r.add("relief", level, "slopes %.1f typical, %.0f steepest, %.2g mm deep; unexplained %.0f%%, agrees with occlusion %+.2f%s", typical, steep, (hi - lo) * 1000, odd, agree, why.c_str());
 }
@@ -434,7 +432,7 @@ void checkTile(Report& r, const TileMaps& m, const TileCheckInfo& info, TileFind
     std::vector<Plane> pyramid;
     for (; lit.n >= 8; lit = halved(lit)) pyramid.push_back(inLab(lit));
     const Plane colour = colourPlane(m.color), slope = slopes(m.normal);
-    checkSeam(r, m, f);
+    checkSeam(r, m, info, f);
     checkRepeat(r, pyramid, info, f);
     checkAlbedo(r, colour);
     checkRough(r, m, info);
