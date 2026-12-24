@@ -163,6 +163,11 @@ public:
     // speed at the end of every sub step and goes nowhere), and
     // nothing touching (or the car standing still). Then it sleeps.
     float calmSpeed = 0.05f;     // m/s
+    // A car that stands goes to sleep after this long whatever still twitches
+    // on it: a torn bonnet shivering on the engine must not cost a step of the
+    // lattice for the rest of the game. gaveUp(): it was put to sleep so.
+    float standAfter = 1.5f;     // s
+    bool  gaveUp() const { return m_gaveUp; }
     float sleepAfter = 0.25f;    // s
     bool  allowSleep = true;
     // 1/s: how fast shaking inside the lattice dies away, relative to its
@@ -206,6 +211,8 @@ private:
     float m_calm = 0.0f;
     std::vector<Vec3> m_stood;   // where its nodes were when it last stirred, body axes
     float m_stoodFor = 0.0f;
+    float m_fidget = 0.0f;       // s it has stood while something in it will not lie still
+    bool  m_gaveUp = false;
     bool  looseLies() const;
     bool  stirred();             // has any gone a millimetre from there?
 

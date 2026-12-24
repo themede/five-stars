@@ -15,6 +15,10 @@
 //    partsCrush    side on into a post at 90: the near door rammed in, the far one hanging
 //    partsTruck    the box truck brakes from 50 with its doors unlatched, then loses its box
 //    partsTruckWall  ... into a wall at 80
+//    partsSwipe    60 km/h along a wall it meets at 12 degrees: the hatchback's near side
+//    partsClip     60 km/h past a post that takes 12 cm of its bumper's corner
+//    partsClipVan  ... the van, the post 5 cm outside its side: the mirror
+//    partsSwipePickup, partsClipPickup  the same two for the pickup, whose bumper peels off from one end
 //    partsBumper   the pickup with its bumper left on the bolts of one side
 // =============================================================================
 #include "../../src/phys/CarParts.h"
@@ -230,6 +234,33 @@ static void partsTruck(Scene& sc, bool wall) {
     };
 }
 
+// Close up on the near side, front three quarters, from beside the wall's line.
+static void partsSwipe(Scene& sc, const char* def, int how) {
+    const VehicleDef d = vehicleDef(def);
+    const float half = 0.5f * d.width;
+    const float yaw = how == 0 ? -12.0f * DEG2RAD : 0.0f, v = 60.0f / 3.6f;
+    if (how == 0) sc.world.addBox(Vec3(-half - 1.6f, 1.0f, 12.0f), Vec3(0.3f, 1.0f, 12.0f));
+    else {
+        const float x = how == 1 ? -half - 0.10f + 0.12f : -half - 0.15f;
+        sc.world.addCapsule(Vec3(x, -0.5f, d.zFront + 3.0f), Vec3(x, 2.2f, d.zFront + 3.0f), 0.10f);
+    }
+    auto pv = partsScene(sc, def);
+    CarHybrid* h = sc.hybrid.get();
+    sc.groundHalf = 200.0f;
+    h->place(Vec3(), yaw);
+    h->car.setBodyState(h->car.position(), h->car.rotation(), h->car.forward() * v, Vec3());
+    sc.shots = { 0.10f, 0.30f, 0.50f, 1.0f, 2.5f, 6.0f };
+    const bool wall = how == 0;
+    sc.tick = [h, wall](Scene& s, float t) {
+        const Vec3 f = h->car.forward();
+        s.focus = h->car.position() + f * (t < 0.8f ? 0.9f : 0.2f);
+        s.camDist = t < 0.8f ? 3.4f : 4.6f; s.camHeight = 1.5f;
+        // Along a wall: from ahead, just clear of its face; after it, from the side.
+        s.camAng = std::atan2(f.x, f.z) + (wall && t < 1.2f ? -0.12f : -0.5f * PI + 0.9f);
+        h->input.brake = t > 0.9f ? 0.5f : 0.0f;
+    };
+}
+
 static void partsBumper(Scene& sc) {
     auto pv = partsScene(sc, "pickup");
     CarHybrid* h = sc.hybrid.get();
@@ -256,6 +287,11 @@ static bool viewParts(const std::string& name, Scene& sc) {
     else if (name == "partsCrush") partsPost(sc, 90.0f);
     else if (name == "partsTruck") partsTruck(sc, false);
     else if (name == "partsTruckWall") partsTruck(sc, true);
+    else if (name == "partsSwipe") partsSwipe(sc, "hatch", 0);
+    else if (name == "partsClip") partsSwipe(sc, "hatch", 1);
+    else if (name == "partsSwipePickup") partsSwipe(sc, "pickup", 0);
+    else if (name == "partsClipPickup") partsSwipe(sc, "pickup", 1);
+    else if (name == "partsClipVan") partsSwipe(sc, "van", 2);
     else if (name == "partsBumper") partsBumper(sc);
     else if (name == "partsWheel") partsWheel(sc);
     else if (name == "partsSwing") partsSwing(sc);

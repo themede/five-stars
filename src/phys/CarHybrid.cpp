@@ -378,6 +378,7 @@ void CarHybrid::save(std::vector<float>& out) const {
     out.push_back(m_awake ? 1.0f : 0.0f);
     out.push_back(m_propped ? 1.0f : 0.0f);
     out.push_back(m_calm);
+    out.push_back(m_fidget);
     const Vec3 c = m_awake ? m_c : car.position();
     const Quat q = m_awake ? m_q : car.rotation();
     put(c);
@@ -447,7 +448,7 @@ bool CarHybrid::load(const float* in, int count) {
     auto vec = [&]() { Vec3 p; p.x = num(); p.y = num(); p.z = num(); return p; };
     if (num() != kSaveTag || num() != (float)body.nodeCount() || num() != (float)m_new.beamCount()) return false;
     const bool awake = num() != 0.0f, propped = num() != 0.0f;
-    const float calm = num();
+    const float calm = num(), fidget = num();
     const Vec3 c = vec();
     Quat q;
     q.x = num(); q.y = num(); q.z = num(); q.w = num();
@@ -503,6 +504,7 @@ bool CarHybrid::load(const float* in, int count) {
             if (!body.gone(i)) body.v[(size_t)i] = v + rotate(q, vrel[(size_t)i]);
         m_awake = true;
         m_calm = calm;
+        m_fidget = fidget;
         body.wake();
     }
     m_propped = propped;
@@ -538,7 +540,7 @@ void CarHybrid::sleepNow(float jump) {
     lastSleepJump = jump;
     body.sleep();
     m_awake = false;
-    m_calm = m_stoodFor = 0.0f;
+    m_calm = m_stoodFor = m_fidget = 0.0f;
     ++sleeps;
     // Standing, and its wheels do not carry all of it: something under the
     // body does, and that is the lattice's contact, which has just gone to
@@ -646,15 +648,18 @@ void CarHybrid::afterStep(float dt) {
         bool swinging = false;         // what hangs and lies on something comes to rest first
         if (looseLies() && still)
             for (size_t i = 0; i < m_loose.size() && !swinging; ++i)
-                swinging = m_loose[i] && m_inCar[i] && lengthSq(body.v[i] - m_v) > sq(2.0f * calmSpeed);
+                swinging = m_loose[i] && m_inCar[i] && lengthSq(body.went((int)i) - m_v) > sq(2.0f * calmSpeed);
         if (allowSleep && !lost && !swinging && internal < calmSpeed && (!touching || still)) m_calm += dt;
         else m_calm = 0.0f;
-        m_stoodFor = allowSleep && !lost && !swinging && still && internal >= calmSpeed && !stirred() ? m_stoodFor + dt : 0.0f;
+        m_stoodFor = allowSleep && !lost && !swinging && still && !stirred() ? m_stoodFor + dt : 0.0f;
         // What lies against it and it go to sleep in the same step (the
         // world's islands see to that), or the first would be woken at once.
         const bool ready = m_calm >= sleepAfter || m_stoodFor >= sleepAfter;
         body.restful = ready && body.touching() > 0;
-        if (!body.awake() || (ready && !body.restful)) sleepNow(m_calm >= sleepAfter ? internal : 0.001f / sleepAfter);
+        m_fidget = allowSleep && !lost && still ? m_fidget + dt : 0.0f;
+        m_gaveUp = m_fidget > standAfter;
+        if (m_gaveUp) sleepNow(0.0f);
+        else if (!body.awake() || (ready && !body.restful)) sleepNow(m_calm >= sleepAfter ? internal : 0.001f / sleepAfter);
     }
     if (!m_awake) {
         m_c = car.position();

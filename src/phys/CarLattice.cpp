@@ -593,6 +593,12 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
             const int e = B.node(Vec3((s ? 1.0f : -1.0f) * (sideX - 0.02f), Y(yRail), zEnd), 2.0f, true, g, NodeSurface, 0.03f, 4.0f);
             for (int q : { s ? r : l, m, n }) B.beam(e, q, BeamKind::Skin, kSkin, 6.0e3f, g);
             for (int q : { s ? upR : upL, s ? inR : inL }) B.beam(e, q, BeamKind::Mount, kSkin, 3.0e3f, g, 0.3f);
+            // A skin of its own, from the wrapped end to the middle: what is
+            // seen to peel off, and to lie on the road.
+            const int b = s ? r : l;
+            const bool turn = (s == 1) == (p.z > 0.0f);
+            for (const auto& [a, c] : { std::pair<int, int>(e, b), std::pair<int, int>(b, m) })
+                if (turn) B.tri(a, n, c, g, 2); else B.tri(a, c, n, g, 2);
         }
     };
     cover(rings[0].n[sLR], rings[0].n[sMid], rings[0].n[sRR], Vec3(0.0f, Y(yRail + 0.12f), rings[0].z), zF - 0.24f, rings[0].n[sLU], rings[0].n[sRU], rings[2].n[sLR], rings[2].n[sRR], gBumperF);
@@ -996,8 +1002,11 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat, const std
         // One latch, half of it on each node of the shut edge. A beam yields in
         // tension at 1.5 of what it is given.
         const float half = 0.5f * d.doorLatch / 1.5f;
-        h.latch.push_back(B.beam(rl, rb.n[sl], BeamKind::Latch, kFrame, half, gDoor[dk], 0.25f));
-        h.latch.push_back(B.beam(rh, rb.n[bl], BeamKind::Latch, kFrame, half, gDoor[dk], 0.25f));
+        // The striker drags the pillar's sheet with it for some 4 cm before it
+        // lets go; as a share alone, the short beam to the belt gave at 16 mm
+        // and a pole at 32 km/h opened the van's far side.
+        for (const auto& [n, on] : { std::pair<int, int>(rl, rb.n[sl]), std::pair<int, int>(rh, rb.n[bl]) })
+            h.latch.push_back(B.beam(n, on, BeamKind::Latch, kFrame, half, gDoor[dk], std::max(0.25f, 0.04f / B.len(n, on))));
         lat.hinges.push_back(h);
         // The frame of the opening is no skin, and is all there is behind the
         // door to stop a nose that has pushed it in.

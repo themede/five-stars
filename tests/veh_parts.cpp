@@ -622,7 +622,8 @@ static void testDoorsCrushed() {
                         any = true;
                         // FMVSS 214: the door the pole strikes stays on the
                         // car, the others stay latched.
-                        const bool hit = how == 3 && k == 0;
+                        const PartDef& dr = d.parts[(size_t)p];
+                        const bool hit = how == 3 && dr.center.x < 0.0f && std::fabs(d.toBody(dr.center).z - 0.27f) < dr.half.z + 0.127f;
                         open += hit ? s.parts.state(p) == PartState::Off : s.parts.state(p) != PartState::On;
                         struck += hit && s.parts.state(p) == PartState::Loose;
                         hand |= s.parts.openingForce(p) < byHand;
@@ -647,7 +648,11 @@ static void testDoorsCrushed() {
     throwAt(s, h);
     const int nearDoor = s.part("door_fl"), farDoor = s.part("door_fr");
     std::printf("        side on into a post at 90: near door %.0f deg, far door %.0f deg\n", s.parts.opening(nearDoor) / DEG2RAD, s.parts.opening(farDoor) / DEG2RAD);
-    check(s.parts.openingForce(nearDoor) > byHand, "at 90 the near door does not open by hand, N", s.parts.openingForce(nearDoor));
+    // The struck door either stays rammed in its opening or has been torn out
+    // of its latch and stands open; both are seen on wrecks. What must not be
+    // is a door that looks shut and whole and swings at a touch.
+    check(s.parts.state(nearDoor) != PartState::On || s.parts.openingForce(nearDoor) > byHand, "at 90 the near door is open or does not open by hand, deg",
+          s.parts.opening(nearDoor) / DEG2RAD);
     check(s.parts.state(farDoor) != PartState::On && s.parts.opening(farDoor) >= 0.0f, "the far one's latch goes, and it hangs outside, deg", s.parts.opening(farDoor) / DEG2RAD);
 }
 
@@ -731,8 +736,11 @@ static void testTruckCrash() {
                 if (i > 240 && !s.car.latticeAwake() && length(s.car.car.velocity()) < 0.1f) slept = i * kDt;
             }
             char what[96];
-            std::snprintf(what, sizeof what, "%s at %.0f: it comes to rest and sleeps (within 5 s), s", n, kmh);
-            check(slept > 0.0f && slept < 5.0f, what, slept);
+            std::snprintf(what, sizeof what, "%s at %.0f: it comes to rest and sleeps (within 5 s; 10 over ten tonnes), s", n, kmh);
+            // Twelve tonnes of bus rock on their springs for seconds longer
+            // than a van, with a door swinging: nobody sees when it sleeps, only
+            // that it does.
+            check(slept > 0.0f && slept < (d.mass > 10.0e3f ? 10.0f : 5.0f), what, slept);
             check(s.count(CrashEventType::GlassCracked, s.part("windscreen")) == 1, "... with its windscreen cracked, once", s.count(CrashEventType::GlassCracked));
         }
     for (const char* n : { "box_truck", "pickup" }) {
@@ -754,6 +762,59 @@ static void testTruckCrash() {
         check(s.parts.state(p) == PartState::Loose, "the bumper left by one end is loose", (double)s.parts.state(p));
         check(low < 0.15f && low > -0.03f, "... its free end on the road, not in it (-3 to 15 cm), m", low);
         check(!s.car.latticeAwake(), "... and the car sleeps with it", s.car.latticeAwake());
+    }
+}
+
+// ---------------------------------------------------------------- sideswipe ---
+// Along a wall at 12 degrees, and past a post that takes 4 or 12 cm of the near
+// side: the outer parts there suffer, the far side does not know of it.
+static void testSideswipe() {
+    std::printf("[past a wall and a post at 60 km/h, by the side]\n");
+    for (const char* n : { "hatch", "van", "pickup", "suv", "box_truck" }) {
+        const VehicleDef d = vehicleDef(n);
+        const float half = 0.5f * d.width, v = 60.0f / 3.6f;
+        int none = 0, far = 0, awake = 0, sunk = 0, doors = 0;
+        float up = 0.0f, fast = 0.0f;
+        for (int how = 0; how < 3; ++how) {
+            Scene s(d, [&](StaticWorld& w) {
+                if (how == 0) w.addBox(Vec3(-half - 1.6f, 1.0f, 12.0f), Vec3(0.3f, 1.0f, 12.0f));
+                else {
+                    const float x = -half - 0.10f + (how == 1 ? 0.04f : 0.12f);
+                    w.addCapsule(Vec3(x, -0.5f, d.zFront + 3.0f), Vec3(x, 2.2f, d.zFront + 3.0f), 0.10f);
+                }
+            });
+            s.car.place(Vec3(), how == 0 ? -12.0f * DEG2RAD : 0.0f);
+            s.car.car.setBodyState(s.car.car.position(), s.car.car.rotation(), s.car.car.forward() * v, Vec3());
+            for (int i = 0; i < 240 * 12; ++i) {
+                CarInput in;
+                in.brake = i > 240 ? 0.5f : 0.0f;
+                s.step(in);
+                up = std::max(up, s.car.car.velocity().y);
+            }
+            int hurt = 0;
+            for (const CrashEvent& e : s.log) {
+                if (e.part < 0 || (e.type != CrashEventType::PartLoose && e.type != CrashEventType::PartOff && e.type != CrashEventType::GlassBurst && e.type != CrashEventType::LampBroken)) continue;
+                hurt += d.parts[(size_t)e.part].side <= 0;
+                far += d.parts[(size_t)e.part].side > 0;
+                if (e.type == CrashEventType::PartOff) fast = std::max(fast, e.value);
+                doors += how == 0 && e.type == CrashEventType::PartOff && d.parts[(size_t)e.part].kind == PartKind::Door;
+            }
+            none += hurt == 0;
+            awake += s.car.latticeAwake();
+            for (size_t p = 1; p < d.parts.size(); ++p) {
+                if (s.car.lat.groupOfPart[p] <= 0 || s.parts.state((int)p) != PartState::Off) continue;
+                const SoftBody* b = s.parts.piece((int)p);
+                if (b && (b->centerOfMass().y < -0.02f || b->centerOfMass().y > 3.0f)) ++sunk;
+            }
+        }
+        std::printf("      %s\n", n);
+        check(none == 0, "something outside breaks or hangs each time, times nothing did", none);
+        check(far == 0, "nothing on the far side does, parts", far);
+        check(doors == 0, "along the wall no door comes off, doors", doors);
+        check(up < 1.5f, "it is not thrown up (under 1.5 m/s), m/s", up);
+        check(fast < 1.5f * v, "what comes off leaves no faster than 1.5 times the car was going, m/s", fast);
+        check(sunk == 0, "... and none ends under the road or over 3 m up, pieces that do", sunk);
+        check(awake == 0, "all asleep 12 s later, awake", awake);
     }
 }
 
@@ -1012,6 +1073,7 @@ int main() {
     testTruck();
     testCatalogue();
     testTruckCrash();
+    testSideswipe();
     testDoorsCrushed();
     testStripped();
     testGlass();

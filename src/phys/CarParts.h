@@ -106,6 +106,7 @@ public:
     // 130 ms and is back; one that is bent stays past it.
     float burstBend = 0.04f;
     float burstBendTime = 0.15f;          // s
+    float lampTouch = 15.0f, glassTouch = 60.0f;     // J of a rub on the thing itself, in one step
     float lampBend = 0.015f, lampJerk = 8.0f;        // a side of its triangle, m; m/s
     // What each has been through at worst so far, whether it broke or not.
     float glassStretch(int part) const;
@@ -176,6 +177,8 @@ private:
     bool opposes(const Item& it, const Beam& bm, const Vec3& p, const Vec3& u, float open) const;
     int  itemAt(int part) const;                    // its own item, or what carries it; -1 the body
     void loosen(CarHybrid& car, Item& it);
+    void unzip(CarHybrid& car, Item& it);
+    void touched(CarHybrid& car, const Vec3& at, float joules);
     bool byOneEnd(CarHybrid& car, Item& it);
     void letSwing(CarHybrid& car, Item& it);        // its beams from then on
     void leave(CarHybrid& car, Item& it, bool tell);
