@@ -186,9 +186,13 @@ static void testThePlayersOwnFists() {
 static void testThePlayerJoinsIn() {
     std::printf("[the player hits one of two who are fighting]\n");
     Street s(6, 0x99u);
-    s.put(0, Vec3(-0.35f, 0.0f, 0.75f));
-    s.put(1, Vec3(0.45f, 0.0f, 0.95f));
     for (int f = 0; f < 60 * 30; ++f) {
+        // The brawl wanders off from a player who stands still, so before each of
+        // his punches the two are put back within his reach.
+        if (f % 90 == 0) {
+            s.put(0, Vec3(-0.35f, 0.0f, 0.75f));
+            s.put(1, Vec3(0.45f, 0.0f, 0.95f));
+        }
         for (int i = 0; i < 2; ++i) s.crowd.actor(i).health = 100.0f;
         s.health = 100.0f;
         s.quarrel(0, 1);
