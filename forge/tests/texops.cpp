@@ -127,14 +127,59 @@ static void testErosion() {
     // a tower with upright walls falls into a heap no steeper than its angle of rest
     e.wash = 0; e.crumble = 1; e.rest = .7f; const tex::Worn c = tex::erode(tex::make(128, 1, [](float u, float v) { return std::max(std::fabs(u - .5f), std::fabs(v - .5f)) < .06f ? .04f : 0.f; }), e, 1); float steep = 0; for (int y = 0; y < 128; ++y) for (int x = 0; x < 128; ++x) steep = std::max(steep, std::fabs(c.h.px(x,y) - c.h.px(x+1,y))*128); check(steep < 1.0f, "a tower crumbles to a heap", "slope 5.12 -> %.2f", steep);
 }
+static void testBank() {
+    // a slab 4 cm high with upright sides: a bank of 1 in 1 at its foot, the top as it was
+    const Map h = tex::make(256, 1, [](float u, float v) { return std::max(std::fabs(u - .5f), std::fabs(v - .5f)) < .2f ? .04f : 0.f; });
+    const Map b = tex::bank(h, 1);
+    float steep = 0; bool top = true;
+    for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) {
+        steep = std::max(steep, std::fabs(b.px(x,y) - b.px(x+1,y))*256);
+        if (h.px(x,y) > 0) top &= b.px(x,y) == h.px(x,y);
+    }
+    check(top && steep < 2 && std::fabs(b.at(.28f,.5f) - .02f) < .003f && b.at(.1f,.5f) < 1e-6f, "bank: a cliff gets a foot, the top keeps its shape", "slope 10.2 -> %.2f, half way %.4f of .04 m", steep, b.at(.28f,.5f));
+    const Map moved = tex::bank(tex::make(256, 1, [&](float u, float v) { return h.at(u + .5f, v + .5f); }), 1);
+    float off = 0; for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) off = std::max(off, std::fabs(moved.px(x,y) - b.px(x+128,y+128)));
+    check(off < 1e-5f, "bank: the same across the edge of the tile", "off by %.1e m", off);
+    Swatch s = tex::canvas(1, 256); tex::setHeight(s, h); tex::settle(s, .05f, 1);
+    const Map deep = tex::occlusion(h, .05f); float dim = 0; for (size_t i = 0; i < deep.v.size(); ++i) dim = std::max(dim, std::fabs(deep[i] - s.lv[0].ao[i]));
+    check(dim == 0 && s.reach == 0 && s.lv.back().nx == 1, "settle: the shade is by the true depth");
+}
+static void testDeal() {
+    // running bond, 24 courses of 12, and squares of a quarter of the tile: how far their mean tone strays
+    const int rows = 24, cols = 12, n = rows*cols;
+    auto brick = [&](float u, float v) { const int r = std::min(rows - 1, (int)(v*rows)); const float x = u*cols + (r & 1)*.5f; return r*cols + (int)std::floor(x) % cols; };
+    auto blotch = [&](const std::vector<float>& t) { const Map m = tex::make(256, 1, [&](float u, float v) { return t[brick(u, v)]; }); return stddev(tex::blur(m, .10f)); };
+    double chance = 0, dealt = 0;
+    std::vector<float> first;
+    for (int seed = 1; seed <= 3; ++seed) {
+        const std::vector<float> t = tex::deal(n, brick, seed);
+        if (seed == 1) first = t;
+        std::vector<float> r(n); for (int i = 0; i < n; ++i) r[i] = 2*hf(i, 5, seed) - 1;
+        chance += blotch(r)/3; dealt += blotch(t)/3;
+    }
+    std::vector<float> order = first; std::sort(order.begin(), order.end()); bool all = true; for (int i = 0; i < n; ++i) all &= std::fabs(order[i] - ((i + .5f)/n*2 - 1)) < 1e-6f;
+    check(all && first == tex::deal(n, brick, 1), "deal hands out every tone once, the same for a seed");
+    check(dealt < .4*chance, "deal: dark bricks do not gather", "blotches %.4f by chance, %.4f dealt", chance, dealt);
+}
 static void testCalm() {
     auto make = [](bool spot) { Swatch s = tex::canvas(1, 256); tex::each(s, [&](float u, float v, int, Swatch::Px& p) { p.c = Vec3(.5f,.45f,.4f)*(1 + .15f*tex::fbm2(u, v, 40, 40, 2, 1) - (spot ? .7f*sst(.02f, .012f, std::hypot(u - .3f, v - .6f)) : 0)); }); return s; };
-    Swatch s = make(true); const Map was = tex::tone(s); tex::calm(s, .1f); const Map now = tex::tone(s); float moved = 0; for (int y = 0; y < 256; ++y) for (int x = 128; x < 256; ++x) moved = std::max(moved, std::fabs(now.px(x,y) - was.px(x,y)));
+    Swatch s = make(true); const Map was = tex::tone(s); tex::calm(s); const Map now = tex::tone(s); float moved = 0; for (int y = 0; y < 256; ++y) for (int x = 128; x < 256; ++x) moved = std::max(moved, std::fabs(now.px(x,y) - was.px(x,y)));
     check(was.at(.3f,.6f) < .16f && now.at(.3f,.6f) > .3f && moved < .02f, "calm softens a lone spot and leaves the rest", "%.2f -> %.2f, elsewhere %.3f", was.at(.3f,.6f), now.at(.3f,.6f), moved);
+    // one wide orange stain among eight grey ones: keep says how much of the orange is left
+    auto orange = [](float keep) {
+        Swatch q = tex::canvas(1, 256);
+        tex::each(q, [&](float u, float v, int, Swatch::Px& p) {
+            const float x = u*3, y = v*3, k = sst(.24f, .2f, std::hypot(x - std::floor(x) - .5f, y - std::floor(y) - .5f));
+            p.c = lerp(Vec3(.6f,.6f,.6f), u > .67f && v > .67f ? Vec3(.6f,.4f,.2f) : Vec3(.4f,.4f,.4f), k); });
+        if (keep < 1) tex::calm(q, keep);
+        const Vec3 c = q.lv[0].c[(size_t)213*256 + 213]; return c.x - c.z;
+    };
+    const float o1 = orange(1), o5 = orange(.5f), o0 = orange(0);
+    check(o1 > .39f && o5/o1 > .45f && o5/o1 < .62f && o0/o1 < .1f, "calm: a stain larger than a patch goes the way of its neighbours", "orange %.2f, keep .5 %.2f, keep 0 %.2f", o1, o5, o0);
 }
 
 int main(int argc, char** argv) {
     if (argc > 1 && !strcmp(argv[1], "demo")) return demoSheet(argc > 2 ? argv[2] : "build\\forge\\look\\texops", argc > 3 ? atoi(argv[3]) : 1);
-    testNoise(); testFilters(); testShape(); testScatter(); testLines(); testLayers(); testErosion(); testCalm(); testEven();
+    testNoise(); testFilters(); testShape(); testScatter(); testLines(); testLayers(); testErosion(); testBank(); testDeal(); testCalm(); testEven();
     printf("%d failed\n", failures); return failures ? 1 : 0;
 }

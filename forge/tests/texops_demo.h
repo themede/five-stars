@@ -96,6 +96,42 @@ static int demoSheet(const std::string& dir, int seed) {
     add(litOf(demoErosion(1024, seed), .03f), "erode"); time("erosion"); add(litOf(demoCobbles(1024, seed), .02f), "fill occlusion"); time("cobbles"); add(flipped(litOf(demoOver(1024, seed), .012f)), "over"); time("over");
     { Swatch f = tex::finer(.02f, 512, 4, .0004f, [&](Swatch& q) { std::vector<tex::Stroke> k; for (int i = 0; i < 260; ++i) { tex::Stroke o; const float x = hf(i, 1, seed)*.02f, y = hf(i, 2, seed)*.02f, d = 6.28f*hf(i, 3, seed), bend = 90*(hf(i, 4, seed) - .5f); for (int p = 0; p < 24; ++p) { const float t = p*.0004f; o.p.push_back(Vec3(x + std::cos(d + bend*t)*t, y + std::sin(d + bend*t)*t, .00012f)); } k.push_back(o); }
         const tex::Map h = tex::draw(q.Nx, .02f, k); tex::each(q, [&](float, float, int i, Px& p) { p.h = .00006f*std::sqrt(h[i]); p.c = lerp(Vec3(.16f,.17f,.2f), Vec3(.75f,.7f,.62f), sst(0, .1f, h[i])); }); }); TileRecipe r{ "f", .02f, 512, [&](int, int) { return f; } }; TileMaps m; std::string e; bakeTile(r, 512, 1, m, e); add(m.lit, "finer draw"); time("finer"); }
+    // Plaster with one yellow stain among its ordinary grey ones, before and after.
+    for (int k = 0; k < 2; ++k) {
+        Swatch f = tex::canvas(L, n);
+        tex::each(f, [&](float u, float v, int, Px& p) {
+            const float grey = tex::marks(u, v, 9, 9, seed + 40, .5f, .2f, .7f), g = tex::fbm2(u, v, 60, 60, 3, seed + 41), d = std::hypot(u - .62f, v - .4f);
+            p.c = lerp(Vec3(.66f,.63f,.58f)*(1 + .08f*g - .16f*grey), Vec3(.60f,.42f,.20f), sst(.10f, .03f, d + .03f*g)); p.h = .0004f*g; });
+        if (k) tex::calm(f);
+        add(litOf(f, .01f), k ? "calm after" : "calm before");
+    }
+    time("calm");
+    // The same bricks with tones by chance and dealt out.
+    for (int k = 0; k < 2; ++k) {
+        const int cols = 14, rows = 42;
+        auto whose = [&](float u, float v) { const int r = std::min(rows - 1, (int)(v*rows)); return r*cols + (int)std::floor(u*cols + .5f*(r & 1)) % cols; };
+        std::vector<float> tone(rows*cols);
+        for (int i = 0; i < rows*cols; ++i) tone[i] = 2*hf(i, 3, seed + 50) - 1;
+        if (k) tone = tex::deal(rows*cols, whose, seed);
+        Swatch f = tex::canvas(3, n);
+        tex::each(f, [&](float u, float v, int, Px& p) {
+            const float x = u*cols + .5f*((int)(v*rows) & 1), y = v*rows, d = std::min((.5f - std::fabs(fr(x) - .5f))*3/cols, (.5f - std::fabs(fr(y) - .5f))*3/rows);
+            p.c = lerp(Vec3(.60f,.57f,.52f), Vec3(.56f,.34f,.26f)*(1 + .28f*tone[whose(u, v)]), sst(.003f, .009f, d)); p.h = .006f*sst(.002f, .009f, d); });
+        add(litOf(f, .01f), k ? "deal" : "tones by chance");
+    }
+    time("deal");
+    // Round slabs with upright edges, finished as usual and with settle().
+    for (int k = 0; k < 2; ++k) {
+        const std::vector<tex::Spot> at = tex::pack(L, 60, .04f, .12f, 1.2f, seed + 60, .9f);
+        const tex::Cover st = tex::scatter(n, L, at, 1, [](float x, float y, const tex::Spot& o) { return std::hypot(x, y) < o.r ? .02f + .01f*o.rnd(1) + .06f*(o.rnd(2) - .5f)*x : tex::none; });
+        Swatch f = tex::canvas(L, n);
+        tex::each(f, [&](float, float, int i, Px& p) { p.h = st.who[i] < 0 ? 0 : st.h[i]; p.c = st.who[i] < 0 ? Vec3(.35f,.32f,.28f) : Vec3(.62f,.60f,.56f); });
+        if (k) tex::settle(f, .03f, 1); else f.finish(.03f);
+        TileRecipe r{ "slabs", L, n, [&](int, int) { return f; } }; TileMaps maps; std::string error;
+        bakeTile(r, n, 1, maps, error);
+        add(maps.lit, k ? "settle" : "finish");
+    }
+    time("settle");
     const tex::Map a = tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 5, 5, 5, seed); }), b = tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 5, 5, 5, seed + 9); });
     add(greyOf(a), "fbm2"); add(greyOf(tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 60, 5, 3, seed); })), "fbm2 60 by 5 cells"); add(greyOf(tex::make(n, L, [&](float u, float v) { return tex::ridge2(u, v, 6, 6, 3, seed); })), "ridge2");
     const tex::Map m = tex::make(n, L, [&](float u, float v) { return tex::marks(u, v, 8, 8, seed, .6f); }); add(greyOf(m), "marks"); add(greyOf(tex::warp(m, a, b, .12f)), "warp"); add(greyOf(tex::blurAlong(m, .5f, .12f)), "blurAlong");

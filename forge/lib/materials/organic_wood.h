@@ -415,6 +415,7 @@ inline TileRecipe laid(Tile spec, Boards kind, float radius, float calm, BoardPa
         s.begin(L, L, L/size);
         s.field([&](float x, float y, Pixel& p) { paint(st, x/L, y/L, p); });
         under::even(s, calm, .75f, 0, .7f);
+        tex::calm(s);
         settle(s, radius, 1.15f);
         return s;
     }};

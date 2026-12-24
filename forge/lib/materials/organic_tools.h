@@ -192,6 +192,7 @@ TileRecipe grew(Tile spec, float radius, float slope, float calm, PaintFn paint)
         s.begin(L, L, L/size);
         s.field([&](float x, float y, Pixel& p) { paint(x/L, y/L, seed, p); });
         if (calm > 0) under::even(s, calm, .8f, 0);
+        tex::calm(s);
         settle(s, radius, slope);
         return s;
     }};
@@ -208,6 +209,7 @@ TileRecipe drawn(Tile spec, int k, float radius, DrawFn draw, float slope = 0) {
         Swatch big;
         big.begin(L, L, L/fine);
         draw(big, L, seed);
+        if (slope > 0) tex::calm(big);                  // no leaf or flake that the eye finds again in every tile
         settle(big, radius, slope);
         if (fine == size) return big;
         Swatch s;
