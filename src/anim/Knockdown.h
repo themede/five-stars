@@ -136,6 +136,10 @@ public:
     // from tripping at a walk. `strength` 0..1 scales how badly.
     HitResult trip(Character& body, float strength);
 
+    // The other way to lose your feet: on ice they shoot out in front, and the
+    // body sits down on its back behind them. Same `strength` as trip().
+    HitResult slip(Character& body, float strength);
+
     // A moving thing arrived: a bumper, a crate, a body. Slow enough and
     // the feet still have a race to run (a parking nudge is a stagger, not
     // the pavement). Fast enough and the feet are simply gone.
@@ -193,6 +197,7 @@ private:
     void  aimFall(const Vec3& hitDir, float lever, float yaw);
     void  beginFall(Character& body, const Vec3& hitDir, float speed, float lever);
     void  slideStep(float dt, Character& body);
+    HitResult loseFeet(Character& body, float strength, float way);
     void  updateStagger(float dt, Character& body);
     void  followGround(Character& body);
     float groundAt(const Character& body, float x, float z) const;
