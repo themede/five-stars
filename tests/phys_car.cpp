@@ -222,6 +222,12 @@ static void testKinds() {
                                          text.c_str() + ls + 1, t2.c_str() + ls + 1);
                 same = false;
             }
+            // A file from before beams had a "bar" reads as it did.
+            if (same) {
+                std::string old = text;
+                for (size_t at; (at = old.find(" bar\n")) != std::string::npos;) old.erase(at, 4);
+                same = old != text && readPhysCar(old, r, rl, err) && writePhysCar(r, rl, d) == old;
+            }
             if (!same) { ++roundTrip; if (ki == 0) std::printf("        round trip differs (hatch)\n"); }
         }
     }

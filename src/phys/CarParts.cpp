@@ -1029,10 +1029,11 @@ void CarParts::pushWheels() {
 // Two things that lie against each other wake each other: the one still awake
 // starts the other's clock again as soon as it sleeps. Counted here, over any
 // waking, they are both ready in the same step sooner or later and go together.
+// Those that touch are the world's to put to sleep, all of them at once.
 void CarParts::settlePieces(float dt) {
     for (size_t k = 0; k < m_pieces.size(); ++k) {
         SoftBody& s = *m_pieces[k];
-        if (!s.awake()) continue;
+        if (!s.awake() || s.touching() > 0) continue;
         m_pieceStill[k] = s.maxSpeed() < s.sleepSpeed ? m_pieceStill[k] + dt : 0.0f;
         if (m_pieceStill[k] > s.sleepTime) s.sleep();
     }
@@ -1056,6 +1057,12 @@ void CarParts::afterStep(CarHybrid& car, float dt) {
         for (Item& it : m_items) {
             if (it.state == PartState::Off) continue;
             const bool fastened = !it.hinge.empty() || !it.latch.empty();
+            // The def gives a part one latch; the lattice lays it as half a
+            // latch on each node of the shut edge. Torn off one of them it has
+            // let go of its striker, and half a latch holds nothing shut.
+            if (it.state == PartState::On && !torn(it.latch))
+                for (int e : it.latch)
+                    if (m_car->body.beams[(size_t)e].broken) { unlatch(it.part); break; }
             const bool hingeGone = torn(it.hinge), latchGone = torn(it.latch);
             if (fastened ? hingeGone && latchGone : !it.press.empty() && torn(it.press)) leave(car, it, true);
             else if (it.state == PartState::On && ((hingeGone && !it.hinge.empty()) || (latchGone && !it.latch.empty())))
@@ -1146,6 +1153,7 @@ void CarParts::save(std::vector<float>& out) const {
             out.push_back(bm.yc);
             out.push_back(bm.yt);
         }
+        for (const SoftFold& f : s.folds) { out.push_back(f.sb); out.push_back(f.sc); }
     }
     for (int k = 0; k < m_car->lat.wheels; ++k) {
         out.push_back(m_wheelBody[k] >= 0 ? 1.0f : 0.0f);
@@ -1210,6 +1218,7 @@ bool CarParts::load(CarHybrid& car, const float* in, int count) {
         }
         if (num() != (float)s.beamCount()) return false;
         for (Beam& bm : s.beams) { bm.broken = (uint8_t)num(); bm.rest = num(); bm.yc = num(); bm.yt = num(); }
+        for (SoftFold& f : s.folds) { f.sb = num(); f.sc = num(); }
         s.beamsChanged();
         m_pieceShape.emplace_back();
         m_pieceStill.push_back(0.0f);

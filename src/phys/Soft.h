@@ -82,6 +82,7 @@ struct BeamSpec {
                                   // metal folds up and stays: only stretching tears.
     float    lmin = 1.0f, lmax = 1.0f;   // Limit: slack band, fractions of length
     int      group = 0;
+    bool     bar = false;         // stands bare: touches things like a side of the skin does
 };
 
 struct Beam {
@@ -98,12 +99,24 @@ struct Beam {
     float    brk = 0.0f;
     float    lmin = 1.0f, lmax = 1.0f;
     float    force = 0.0f;        // N on the last sub step of the last outer step, + = tension
+    uint8_t  bar = 0;             // BeamSpec::bar
+};
+
+enum : uint8_t {
+    // This side of the triangle has no neighbour: something may go round it.
+    // Worked out by skinChanged(), read by the contacts (SoftContact.cpp).
+    TriOpenAB = 1u << 0,
+    TriOpenBC = 1u << 1,
+    TriOpenCA = 1u << 2,
+    // Out of the skin: touches nothing (a pane that burst). Whoever sets it
+    // calls skinChanged() after.
+    TriGone   = 1u << 3,
 };
 
 struct SoftTri {
     uint16_t a = 0, b = 0, c = 0;
     uint8_t  material = 0;
-    uint8_t  pad = 0;
+    uint8_t  bits = 0;            // TriOpen*, TriGone
     int16_t  group = 0;
 };
 
@@ -143,6 +156,24 @@ struct SoftBreak {                // a beam that tore this step
     BeamKind kind = BeamKind::Frame;
 };
 
+// A side of a triangle, once; or a bar (then `beam`). `l`, `r`: the far corners
+// of the two triangles it is a seam of, the same node twice if it is not one.
+struct SoftEdge { uint16_t a = 0, b = 0; int beam = -1; uint16_t l = 0, r = 0; };
+
+// A wheel somebody else carries (the chassis, CarHybrid): a cylinder fixed to
+// the axle line of two hub nodes. It does not meet the ground here - that is
+// the suspension's - but walls, posts, other cars and crates do, and push on
+// the hub through it. Only used while its outer hub node is NodeNoWorld; a
+// wheel that came off is its own thing again.
+struct SoftTyre {
+    int   in = -1, out = -1;      // hub nodes
+    float radius = 0.3f, halfWidth = 0.1f;
+    // Where its middle is from the outer hub node and which way its axle
+    // points (unit), world axes, for the coming outer step. Zero axis: on the
+    // hub line, middle at the outer node.
+    Vec3  offset, axis;
+};
+
 class SoftBody {
 public:
     // ---- building ----------------------------------------------------------
@@ -156,8 +187,11 @@ public:
     // stop alone, for two parts that only must not pass through each other.
     int  addFold(int p, int a, int b, int c, float gap, float k, float yield, int group = 0);
     void setGroupCount(int n) { m_groups.assign((size_t)std::max(n, 1), SoftGroupStats()); }
+    void addTyre(const SoftTyre& t) { tyres.push_back(t); }
     // Masses to inverse masses, group totals. Call once after building.
     void finalize();
+    // Call after changing `tris` by hand: finds the sides without a neighbour.
+    void skinChanged();
 
     // ---- placing -----------------------------------------------------------
     void transform(const Quat& q, const Vec3& t);     // rest shape kept (world: q (origin + x) + t)
@@ -192,7 +226,9 @@ public:
     void solveBeams(float h);
     void solveWorld(const StaticWorld& world, float h);
     void finishSubstep(float h);
-    void endStep(float stepDt);
+    // How long it has been still, s. PhysWorld puts bodies that touch to
+    // sleep together: one asleep alone would be woken by its neighbour.
+    float endStep(float stepDt);
     // Per-beam constants for a sub step of length h (done on demand).
     void prepare(float h);
 
@@ -232,6 +268,12 @@ public:
     float maxSpeed() const;
     void  bounds(Vec3& lo, Vec3& hi) const { lo = m_lo + origin; hi = m_hi + origin; }   // world space
     int   contactCount() const { return m_contactCount; }
+    int   touching() const { return m_touching; }
+    // How a node really went over the last outer step, m/s. Not v where things
+    // press on each other: what the beams push into a contact and the contact
+    // puts back is speed to the solver, sub step after sub step, and goes
+    // nowhere. Whether something lies still is asked of this.
+    Vec3  went(int i) const { return (x[(size_t)i] - m_was[(size_t)i]) * m_perStep; }
     Vec3  contactImpulse() const { return m_contactJ; }   // last outer step, N s
 
     // ---- state, public so the car and the renderer can read it -------------
@@ -248,6 +290,8 @@ public:
     std::vector<float>    w, nmass, radius;
     std::vector<uint32_t> flags;
     std::vector<int16_t>  ngroup;
+    std::vector<SoftEdge> edges;          // of the skin, each once, then the bars (skinChanged)
+    std::vector<SoftTyre> tyres;
     std::vector<Beam>     beams;
     std::vector<SoftTri>  tris;
     std::vector<SoftFold> folds;
@@ -272,17 +316,30 @@ public:
     int   substeps = 0;
     float sleepSpeed = 0.04f;     // m/s
     float sleepTime  = 0.5f;      // s below it before the body sleeps
+    // Which rigid bodies it meets: both must agree (RigidBody::layer, collideMask).
+    uint32_t layer = 1u, collideMask = 0xFFFFFFFFu;
     bool  canSleep = true;
+    // With canSleep off its owner says when. This is how: it may, together with
+    // whatever lies against it. One of two alone would be woken by the other.
+    bool  restful = false;
     bool  collideWorld = true;
 
 private:
     void solveFolds(float h);
     struct NodeShape { uint16_t node; int shape; };   // shape -1 = the ground
+    // A side of a static shape (a post's axis, a box's edge) near a triangle.
+    // key: shape, which side, triangle. p, d from the body's origin.
+    // Bit 60 set: near a bar instead.
+    struct TriSeg { uint64_t key = 0; int8_t side = 0; Vec3 p, d; float r = 0.0f; };
+    struct TyreShape { int tyre; int shape; };
 
+    friend class SoftContacts;                        // the skin against everything (SoftContact.h)
     std::vector<Vec3>       m_force;
     std::vector<Vec3>       m_dx;        // this sub step's travel so far, per node
     std::vector<int>        m_cand;
     std::vector<NodeShape>  m_pairs;
+    std::vector<TriSeg>     m_triSegs, m_triSegsWas;
+    std::vector<TyreShape>  m_tyreShapes;
     std::vector<SoftGroupStats> m_groups;
     std::vector<SoftBreak>  m_breaks;
     std::vector<uint16_t>   m_order;     // beams by colour: no two in a run share a node
@@ -303,6 +360,9 @@ private:
     };
     std::vector<HotBeam>    m_hot;
     std::vector<float>      m_hotForce;
+    float                   m_flowedAt = 0.0f;   // plastic work when the outer step began
+    bool                    m_flows = false;     // metal gave way in the step before
+    std::vector<std::pair<uint16_t, Vec3>> m_panel;   // solveBeams: skin beams of this pass and their directions
     float m_preparedH = 0.0f;            // the sub step inv/kap were worked out for
     Vec3  m_lo, m_hi;
     float m_mass = 0.0f;
@@ -312,6 +372,9 @@ private:
     float m_still = 0.0f;
     int   m_brokenTotal = 0;
     int   m_contactCount = 0;
+    int   m_touching = 0;             // of those, with other bodies (SoftContacts)
+    std::vector<Vec3> m_was;          // x at the start of the outer step
+    float m_perStep = 0.0f;
     Vec3  m_contactJ;
     bool  m_awake = true;
 };

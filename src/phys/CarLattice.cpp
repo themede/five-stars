@@ -497,7 +497,11 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
             B.quad(r.n[sRR], r.n[sRU], q.n[sRU], q.n[sRR], gBody, 0);
         }
     }
-    B.quad(rings[0].n[sLR], rings[0].n[sLU], rings[0].n[sRU], rings[0].n[sRR], gBumperF, 2);
+    // The front face over the bumper's middle and the radiator top: a post
+    // meets the nodes that stand where it hits, not a board from corner to
+    // corner.
+    B.quad(rings[0].n[sLR], rings[0].n[sLU], rings[1].n[sMid], rings[0].n[sMid], gBumperF, 2);
+    B.quad(rings[0].n[sRR], rings[0].n[sMid], rings[1].n[sMid], rings[0].n[sRU], gBumperF, 2);
     // The four rails are box sections, not rods on ball joints: they fold
     // along themselves, whatever hits them from which side (SoftFold). The
     // sideways strength is a rail's plastic moment, some 7 kN m, over half a
@@ -714,6 +718,11 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         for (int a = 0; a < 8; ++a)
             for (int b = a + 1; b < 8; ++b)
                 B.beam(lat.engine[(size_t)a], lat.engine[(size_t)b], BeamKind::Frame, 5.0e7f, 0.0f, gEngine);
+        // Its faces: a post through the nose is stopped by the block, not only
+        // by its corners.
+        const int face[6][4] = { { 4, 5, 7, 6 }, { 0, 2, 3, 1 }, { 0, 4, 6, 2 }, { 1, 3, 7, 5 }, { 2, 6, 7, 3 }, { 0, 1, 5, 4 } };
+        for (const int* f : face)
+            B.quad(lat.engine[(size_t)f[0]], lat.engine[(size_t)f[1]], lat.engine[(size_t)f[2]], lat.engine[(size_t)f[3]], gEngine, 2);
         // Mounts to the two nearest rail (or floor) nodes on its side.
         for (int c = 0; c < 8; ++c) {
             const int e = lat.engine[(size_t)c];
@@ -855,6 +864,15 @@ void buildCarLattice(const CarDims& d, SoftBody& out, CarLattice& lat) {
         h.latch.push_back(B.beam(rl, rb.n[sl], BeamKind::Latch, kFrame, half, gDoor[dk], 0.25f));
         h.latch.push_back(B.beam(rh, rb.n[bl], BeamKind::Latch, kFrame, half, gDoor[dk], 0.25f));
         lat.hinges.push_back(h);
+        // The frame of the opening is no skin, and is all there is behind the
+        // door to stop a nose that has pushed it in.
+        auto bar = [&](int a, int b) {
+            for (BeamSpec& s : B.beams)
+                if (s.kind == BeamKind::Frame && ((s.a == a && s.b == b) || (s.a == b && s.b == a))) s.bar = true;
+        };
+        bar(ra.n[sl], ra.n[bl]);
+        bar(rb.n[sl], rb.n[bl]);
+        for (int k = rear ? ringB : firstCabin; k < (rear ? ringC : ringB); ++k) bar(rings[(size_t)k].n[sl], rings[(size_t)k + 1].n[sl]);
         // Resting on the body all along: it cannot be pushed into the car.
         for (int k = rear ? ringB : firstCabin; k <= (rear ? ringC : ringB); ++k) {
             const Ring& r = rings[(size_t)k];
@@ -1040,9 +1058,10 @@ std::string writePhysCar(const SoftBody& b, const CarLattice& lat, const CarDims
             std::snprintf(line, sizeof(line), " %.5f %.5f", (double)bm.lmin, (double)bm.lmax);
             o << line;
         }
-        std::snprintf(line, sizeof(line), " %.6g %.6g %.6g %.6g %.6g %.6g %s\n",
+        std::snprintf(line, sizeof(line), " %.6g %.6g %.6g %.6g %.6g %.6g %s%s\n",
                       bm.compliance > 0.0f ? 1.0 / (double)bm.compliance : 0.0, (double)bm.damp, (double)bm.yc,
-                      (double)bm.yt, (double)bm.harden, (double)bm.brk, lat.groups[(size_t)bm.group].name.c_str());
+                      (double)bm.yt, (double)bm.harden, (double)bm.brk, lat.groups[(size_t)bm.group].name.c_str(),
+                      bm.bar ? " bar" : "");
         o << line;
     }
     for (const SoftFold& f : b.folds) {
@@ -1159,6 +1178,7 @@ bool readPhysCar(const std::string& text, SoftBody& b, CarLattice& lat, std::str
             std::string gname;
             if (!(ls >> s.k >> s.c >> s.yieldC >> s.yieldT >> s.harden >> s.breakStrain)) return fail("beam numbers");
             if (ls >> gname) { if (!groupId(gname, s.group)) return fail("beam in an unknown group"); }
+            if (ls >> gname) { if (gname != "bar") return fail("unknown word after a beam's group"); s.bar = true; }
             if (s.a < 0 || s.b < 0 || s.a >= b.nodeCount() || s.b >= b.nodeCount()) return fail("beam node out of range");
             b.addBeam(s);
         } else if (w == "fold") {

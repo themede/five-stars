@@ -647,7 +647,9 @@ static void testGlass() {
         if (h.how == 3 && h.kmh == 60) {
             const int fr = s.part("door_fr");
             check(s.parts.state(fr) == PartState::Loose, "... and at 60 the far door's latch goes and it hangs", (int)s.parts.state(fr));
-            for (int i = 0; i < 240 * 6; ++i) s.step();
+            CarInput braked;        // it comes off the post rolling: in neutral it would for ten seconds
+            braked.brake = 1.0f;
+            for (int i = 0; i < 240 * 6; ++i) s.step(braked);
             check(!s.car.latticeAwake(), "it hangs on a car that sleeps", s.car.latticeAwake());
             const float a = s.parts.opening(fr);
             check(a > 0.0f && a < 1.4f, "... outside, not in the cabin (0 to 80 deg open), deg", a / DEG2RAD);
