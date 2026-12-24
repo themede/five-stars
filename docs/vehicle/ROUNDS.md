@@ -38,6 +38,13 @@ that is always needed.
 A shorter round: one visible goal, frames before and after, a test for a gross error, a
 report of up to 25 lines.
 
+## The skeleton comes first (the user's decision, 2026-12-24, later the same day)
+
+What the user needs is the skeleton: parts that work on physics, onto which models
+and textures are hung later, and which is easy to add to (`SKELETON.md`). No more
+rounds of polishing. What is begun gets closed, small faults stay written down, and
+new work on destruction starts only when the user asks for it.
+
 ## Who owns what
 
 | Part | Files | Test | Scenes |
