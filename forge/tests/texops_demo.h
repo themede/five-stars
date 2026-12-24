@@ -96,6 +96,16 @@ static int demoSheet(const std::string& dir, int seed) {
     add(litOf(demoErosion(1024, seed), .03f), "erode"); time("erosion"); add(litOf(demoCobbles(1024, seed), .02f), "fill occlusion"); time("cobbles"); add(flipped(litOf(demoOver(1024, seed), .012f)), "over"); time("over");
     { Swatch f = tex::finer(.02f, 512, 4, .0004f, [&](Swatch& q) { std::vector<tex::Stroke> k; for (int i = 0; i < 260; ++i) { tex::Stroke o; const float x = hf(i, 1, seed)*.02f, y = hf(i, 2, seed)*.02f, d = 6.28f*hf(i, 3, seed), bend = 90*(hf(i, 4, seed) - .5f); for (int p = 0; p < 24; ++p) { const float t = p*.0004f; o.p.push_back(Vec3(x + std::cos(d + bend*t)*t, y + std::sin(d + bend*t)*t, .00012f)); } k.push_back(o); }
         const tex::Map h = tex::draw(q.Nx, .02f, k); tex::each(q, [&](float, float, int i, Px& p) { p.h = .00006f*std::sqrt(h[i]); p.c = lerp(Vec3(.16f,.17f,.2f), Vec3(.75f,.7f,.62f), sst(0, .1f, h[i])); }); }); TileRecipe r{ "f", .02f, 512, [&](int, int) { return f; } }; TileMaps m; std::string e; bakeTile(r, 512, 1, m, e); add(m.lit, "finer draw"); time("finer"); }
+    // Plaster with one yellow stain among its ordinary grey ones, before and after.
+    for (int k = 0; k < 2; ++k) {
+        Swatch f = tex::canvas(L, n);
+        tex::each(f, [&](float u, float v, int, Px& p) {
+            const float grey = tex::marks(u, v, 9, 9, seed + 40, .5f, .2f, .7f), g = tex::fbm2(u, v, 60, 60, 3, seed + 41), d = std::hypot(u - .62f, v - .4f);
+            p.c = lerp(Vec3(.66f,.63f,.58f)*(1 + .08f*g - .16f*grey), Vec3(.60f,.42f,.20f), sst(.10f, .03f, d + .03f*g)); p.h = .0004f*g; });
+        if (k) tex::calm(f);
+        add(litOf(f, .01f), k ? "calm after" : "calm before");
+    }
+    time("calm");
     const tex::Map a = tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 5, 5, 5, seed); }), b = tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 5, 5, 5, seed + 9); });
     add(greyOf(a), "fbm2"); add(greyOf(tex::make(n, L, [&](float u, float v) { return tex::fbm2(u, v, 60, 5, 3, seed); })), "fbm2 60 by 5 cells"); add(greyOf(tex::make(n, L, [&](float u, float v) { return tex::ridge2(u, v, 6, 6, 3, seed); })), "ridge2");
     const tex::Map m = tex::make(n, L, [&](float u, float v) { return tex::marks(u, v, 8, 8, seed, .6f); }); add(greyOf(m), "marks"); add(greyOf(tex::warp(m, a, b, .12f)), "warp"); add(greyOf(tex::blurAlong(m, .5f, .12f)), "blurAlong");

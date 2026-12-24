@@ -394,11 +394,61 @@ Worn erode(const Map& h, const Weather& e, int seed) {
 }
 
 // ----------------------------------------------------- less repetition ---
-void calm(Swatch& s, float radius, float limit) {
-    // the usual contrast is the median over the tile of the contrast in a patch
-    const Map t = tone(s), low = blur(t, .5f*radius); Map d(t.n, t.L); each(d, [&](float, float, int i, float& x) { x = sq(t.v[i] - low.v[i]); });
-    Map e = blur(d, .4f*radius); each(e, [&](float, float, int, float& x) { x = std::sqrt(std::max(0.f, x)); }); const float most = limit*std::max(quantile(e, .5f), 1e-5f);
-    std::vector<Vec3>& c = s.lv[0].c; each(e, [&](float, float, int i, float& x) { if (x <= most) return; const float k = most/x, want = low.v[i] + (t.v[i] - low.v[i])*k; c[i] = c[i]*(want/std::max(t.v[i], .02f)); });
+void calm(Swatch& s, float keep) {
+    // On a copy 128 texels wide, in hundredths of sRGB: for every patch of 1/21 of
+    // the tile, the patch elsewhere that is most like it and how unlike that one is.
+    // Elsewhere is a sixth of the tile away, or a large stain is its own double.
+    const int size = s.Nx, n = std::min(size, 128), f = size/n, B = 6, step = 2, side = n/step, m = n - 1, away = std::max(B, n/6);
+    std::vector<Vec3>& c = s.lv[0].c;
+    std::vector<Vec3> p((size_t)n*n);
+    parallelFor(n, [&](int y) { for (int x = 0; x < n; ++x) {
+        Vec3 a(0,0,0);
+        for (int j = 0; j < f; ++j) for (int i = 0; i < f; ++i) a = a + c[(size_t)(y*f + j)*size + x*f + i];
+        p[(size_t)y*n + x] = a*(100.f/(f*f));
+    } });
+    const std::vector<Vec3> was = p;
+    std::vector<float> odd((size_t)side*side);
+    std::vector<int> twin((size_t)side*side);
+    float window[B*B];
+    for (int j = 0; j < B; ++j) for (int k = 0; k < B; ++k) window[j*B + k] = (B/2.f - std::fabs(j - (B-1)/2.f))*(B/2.f - std::fabs(k - (B-1)/2.f));
+    float usual = 0;
+    const float go = 1 - std::cbrt(saturate(keep));                 // three times this leaves `keep`
+    for (int pass = 0; pass < 3; ++pass) {
+        parallelFor(side*side, [&](int i) {
+            const int px = i % side*step, py = i/side*step;
+            float best = 1e9f; int from = 0;
+            for (int ty = 0; ty < n; ++ty) for (int tx = 0; tx < n; ++tx) {
+                if (std::min(tx, n - tx) < away && std::min(ty, n - ty) < away) continue;
+                float e = 0;
+                for (int j = 0; j < B && e < best; ++j) {
+                    const Vec3 *A = &p[(size_t)((py + j) & m)*n], *T = &p[(size_t)((py + ty + j) & m)*n];
+                    for (int k = 0; k < B; ++k) { const Vec3 d = A[(px + k) & m] - T[(px + tx + k) & m]; e += dot(d, d); }
+                }
+                if (e < best) { best = e; from = ty*n + tx; }
+            }
+            odd[i] = std::sqrt(best/(B*B)); twin[i] = from;
+        });
+        if (pass == 0) { std::vector<float> o = odd; std::nth_element(o.begin(), o.begin() + o.size()/2, o.end()); usual = o[o.size()/2]; }
+        // what is odder than the tile usually is goes part of the way to its twin
+        std::vector<Vec3> move((size_t)n*n, Vec3(0,0,0));
+        std::vector<float> sum((size_t)n*n, 0.f);
+        for (int i = 0; i < side*side; ++i) {
+            const float over = (odd[i] - usual)/(usual + 1), k = over > .25f ? go*(1 - .25f/over) : 0;
+            const int px = i % side*step, py = i/side*step, tx = twin[i] % n, ty = twin[i]/n;
+            for (int j = 0; j < B; ++j) for (int q = 0; q < B; ++q) {
+                const size_t a = (size_t)((py + j) & m)*n + ((px + q) & m), t = (size_t)((py + ty + j) & m)*n + ((px + tx + q) & m);
+                move[a] = move[a] + (p[t] - p[a])*(k*window[j*B + q]); sum[a] += window[j*B + q];
+            }
+        }
+        for (size_t i = 0; i < p.size(); ++i) p[i] = p[i] + move[i]*(1/sum[i]);
+    }
+    Map d[3] = { Map(n, s.Lx), Map(n, s.Lx), Map(n, s.Lx) };
+    for (size_t i = 0; i < p.size(); ++i) { const Vec3 q = (p[i] - was[i])*.01f; d[0].v[i] = q.x; d[1].v[i] = q.y; d[2].v[i] = q.z; }
+    parallelFor(size, [&](int y) { for (int x = 0; x < size; ++x) {
+        const float u = (x + .5f)/size, v = (y + .5f)/size;
+        Vec3& o = c[(size_t)y*size + x];
+        o = Vec3(saturate(o.x + d[0].at(u, v)), saturate(o.y + d[1].at(u, v)), saturate(o.z + d[2].at(u, v)));
+    } });
 }
 Map even(const Map& m, float radius, float keep) {
     const Map b = blur(m, .3f*radius); const float a = mean(m); Map o = m; each(o, [&](float, float, int i, float& x) { x -= (1 - keep)*(b.v[i] - a); }); return o;
