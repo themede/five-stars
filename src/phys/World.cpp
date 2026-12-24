@@ -136,8 +136,12 @@ void PhysWorld::buildIslands() {
                ((uint64_t)(iz + (1 << 20)) & m);
     };
     auto cellOf = [&](float v) { return (int)std::floor(v * inv); };
+    // A sleeper away from everything that moves is in no pair: it costs its bounds.
+    Vec3 wlo(1e30f), whi(-1e30f);
+    for (const Box& b : boxes) if (b.moving) { wlo = minV(wlo, b.lo); whi = maxV(whi, b.hi); }
     for (int i = 0; i < nu; ++i) {
         const Box& b = boxes[(size_t)i];
+        if (!b.moving && (b.lo.x > whi.x || b.hi.x < wlo.x || b.lo.y > whi.y || b.hi.y < wlo.y || b.lo.z > whi.z || b.hi.z < wlo.z)) continue;
         const int x0 = cellOf(b.lo.x), x1 = cellOf(b.hi.x), y0 = cellOf(b.lo.y), y1 = cellOf(b.hi.y);
         const int z0 = cellOf(b.lo.z), z1 = cellOf(b.hi.z);
         if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 64) { m_big.push_back(i); continue; }
@@ -424,6 +428,7 @@ void PhysWorld::stepOnce() {
     }
     auto job = [this](int i) { solveIsland(i); };
     m_jobs.forEach((int)m_islands.size(), job);
+    m_rigid.dropLoads();
     m_stats.awakeSoft = 0;
     for (SoftBody* s : m_soft) m_stats.awakeSoft += s->awake() ? 1 : 0;
     m_stats.awakeRigid = 0;
