@@ -35,14 +35,13 @@ static void weights() {
     within("1 m steel box, 99.5% air, kg", propMass(block("b", Vec3(1.0f), PhysMat::Steel, 0.0f, 0.995f)).mass, 39.0, 39.2);
     // a shell turns harder than a lump: 5/3 for a thin cube
     RigidBody a, b;
-    Vec3 at; Quat q;
     const PropDef lump = block("l", Vec3(0.5f), PhysMat::Wood, 10.0f), shell = block("s", Vec3(0.5f), PhysMat::Wood, 10.0f, 0.999f);
-    propBody(lump, propMass(lump), Vec3(), Quat::identity(), a, at, q);
-    propBody(shell, propMass(shell), Vec3(), Quat::identity(), b, at, q);
+    propBody(lump, propMass(lump), Vec3(), Quat::identity(), a);
+    propBody(shell, propMass(shell), Vec3(), Quat::identity(), b);
     within("a shell's inertia over a lump's", a.invI.y / b.invI.y, 1.64, 1.68);
     // the crate by its boards: between the two
     const PropDef c = crate();
-    propBody(c, propMass(c), Vec3(), Quat::identity(), b, at, q);
+    propBody(c, propMass(c), Vec3(), Quat::identity(), b);
     const float solidI = propMass(c).mass * 0.36f / 6.0f;
     within("a crate's inertia over a lump's", 1.0f / b.invI.y / solidI, 1.45, 1.67);
 }
