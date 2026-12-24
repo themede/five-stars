@@ -85,8 +85,8 @@ struct Actor {
     Melee      fists;
     Brush      brush;           // shoulders, arms and head against other people
     FistState  aim;             // what the fists are aimed at, on a living body
-    // The part that was hit gives way. By pointer: body/HitReact.h and
-    // vehicle/Chassis.h both define a pm::BodyImpact and cannot meet in one file.
+    // The part that was hit gives way. By pointer, so that who includes the
+    // crowd does not include body/HitReact.h with it.
     // Empty = no reaction; the contact and the count do not need it.
     std::shared_ptr<HitReact> react;
     Pose       pose;
