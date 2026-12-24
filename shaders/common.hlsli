@@ -550,6 +550,20 @@ float3 airColour(float3 d)
     c += gLightColor.rgb * open * (0.030 * pow(saturate(mu * 0.5 + 0.5), 4.0) * (0.35 + 0.65 * low)
                                  + 0.055 * pow(saturate(mu), 18.0));
 
+    // A low sun reaches the eye through so much air that only the red end is
+    // left: a band of it along the horizon, strongest under the sun, and a
+    // faint rose on the side of the sky that faces it.
+    float dusk = (1.0 - smoothstep(0.05, 0.42, gLightDir.y)) * (1.0 - gFog.w) * open;
+    if (dusk > 0.0)
+    {
+        float toward = saturate(mu * 0.5 + 0.5);
+        float band = exp(-up * 4.2);
+        float3 ember = float3(1.00, 0.44, 0.14) * (0.62 * pow(toward, 3.5) * band)
+                     + float3(1.00, 0.62, 0.30) * (0.50 * pow(saturate(mu), 10.0))
+                     + float3(0.55, 0.26, 0.30) * (0.20 * pow(1.0 - toward, 2.0) * exp(-up * 6.0));
+        c = c * lerp(1.0, float3(0.80, 0.74, 0.78), dusk * band) + ember * dusk;
+    }
+
     // The glow a city puts into its own night haze.
     c += float3(0.0200, 0.0150, 0.0125) * gFog.w * low;
     return c;
@@ -649,7 +663,9 @@ float3 skyColour(float3 d)
     float4 cl = cloudLayer(d, 6);
     c = lerp(c, cl.rgb, cl.a);
 
-    c = lerp(groundColour(), c, saturate(d.y * 26.0 + 0.62));
+    // Sky all the way down to the horizon; what is under it is only seen where
+    // the world ends, and over the sea nothing is.
+    if (!waterExists()) c = lerp(groundColour(), c, saturate(d.y * 26.0 + 1.0));
     c += float3(0.60, 0.65, 0.80) * gWet.z;          // lightning lights the whole dome
     return c;
 }

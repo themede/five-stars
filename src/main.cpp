@@ -1959,6 +1959,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     // Hours. Fixed by default so a screenshot is reproducible; N runs the clock.
     float timeOfDay = hasFlag(L"-night") ? 21.5f : 15.0f;
+    // `-hour H` photographs any other time of day.
+    if (const std::string h = flagText(L"-hour"); !h.empty())
+        timeOfDay = clampf((float)std::atof(h.c_str()), 0.0f, 23.99f);
     if (hasFlag(L"-nodof")) gfx.post().dof = false;
     // Keep the next block in focus during play. Leave close-up modes alone.
     if (!villageDemo && !showPortrait && !faceCam && !inspect) {

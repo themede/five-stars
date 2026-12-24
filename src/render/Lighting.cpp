@@ -125,7 +125,11 @@ LightingState evaluateLighting(float timeOfDayHours, const AtmosphereIn& a) {
     // model - auto exposure still does the work.
     // Clear daylight is allowed to look bright: a meter alone turns noon grey.
     L.exposureHint = saturate(a.snowCover) * 0.30f
-                   + 0.35f * daylight * clear
+                   + 0.42f * daylight * clear
+                   // White air and white ground meter as grey. Both are bright.
+                   + 0.55f * daylight * saturate(a.snowCover)
+                   + 0.60f * daylight * saturate((95.0f - a.fogEnd) / 60.0f)
+                   + 0.22f * daylight * saturate(a.cloudiness) * (1.0f - clear)
                    - saturate(a.wetness) * 0.12f * (1.0f - daylight * 0.45f);
 
     L.shadowFar = clampf(fogEnd * 0.92f, 40.0f, 140.0f);
