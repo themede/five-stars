@@ -225,7 +225,7 @@ struct Panels : Pens {
     }
 
     void frontEnd() {
-        wells(lo.y - 0.1f, lo.z - 0.2f, hi.z);
+        wells(lo.y - 0.05f, lo.z - 0.2f, hi.z);
         PanelPen m = pen(ShellLook::Metal, kRail);
         const AxleDef& a = d.axles.front();
         const float in = 0.5f * a.track - 0.5f * a.tyreWidth - 0.10f;
@@ -268,7 +268,7 @@ struct Panels : Pens {
     }
 
     void rearEnd() {
-        wells(lo.y - 0.1f, lo.z, hi.z);
+        wells(lo.y - 0.05f, lo.z, hi.z);
         P2 gf, gt;
         const bool gate = sh.gateLine(gf, gt);
         const Shape& h = sh;
@@ -609,8 +609,10 @@ struct Panels : Pens {
         // breadth, where there is nothing to meet).
         const AxleDef& a = s > 0 ? d.axles.front() : d.axles.back();
         const float corner = p.center.z + s * (h.z - depth - back), room = s * (corner - a.z) - sh.archR(a) - 0.03f;
-        const float wrap = clampf(room, 0.0f, !sh.carLike ? 0.14f : d.cls == VehicleClass::Pickup ? 0.26f : 0.60f);
-        auto wide = [&](float z) { return (sh.carLike ? sh.sideX(p.center.y + h.y) * sh.taper(z) + 0.02f : h.x) - depth; };
+        // A steel bar is as wide as it is; a plastic one covers the corners.
+        const bool cover = sh.carLike && d.cls != VehicleClass::Pickup;
+        const float wrap = clampf(room, 0.0f, cover ? 0.60f : 0.08f);
+        auto wide = [&](float z) { return (cover ? sh.sideX(p.center.y + h.y) * sh.taper(z) + 0.02f : h.x) - depth; };
         std::vector<Vec3> path;
         for (int k = 0; k <= 3 && wrap > 0.05f; ++k) { const float z = corner - s * wrap * (1.0f - (float)k / 4); path.push_back(Vec3(-wide(z), p.center.y, z)); }
         for (int k = 0; k <= 14; ++k) {

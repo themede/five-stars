@@ -11,12 +11,18 @@
 //                is held to
 //    kit_one_X   vehicle X of the catalogue close up: from ahead, from behind,
 //                and with all it has standing open
+//    kit_crash   a hatchback into the edge of a wall at 80 km/h, drawn by its
+//                shell on its lattice. Its bonnet and left front door
+//                are models put in those slots (striped), the rest is
+//                plain panels: they have to go together
 //
 //@src src\game\VehicleShell.cpp
 //@src src\game\VehiclePanels.cpp
 //@src src\game\PanelKit.cpp
+//@src src\phys\VehicleLattice.cpp
 // =============================================================================
 #include "../../src/game/VehicleShell.h"
+#include "../../src/phys/VehicleLattice.h"
 
 struct KitStage {
     struct Stand { VehicleShell shell; Vec3 at; float turn = 0.0f; int set = 0; };
@@ -68,12 +74,17 @@ static float kitHitchZ() {
 
 static void sceneKitRow(Scene& sc) {
     auto st = std::make_shared<KitStage>();
-    const std::vector<std::string> names = vehicleNames();
+    // Cars, light ones, trucks, the rig, the bus: each group together.
+    const auto group = [](const std::string& n) {
+        return n == "van" || n == "pickup" || n == "suv" ? 1 : n == "box_truck" || n == "tipper" ? 2 : n == "tractor" || n == "semi_trailer" ? 3 : n == "bus" ? 4 : 0;
+    };
+    std::vector<std::string> names = vehicleNames();
+    std::stable_sort(names.begin(), names.end(), [&](const std::string& a, const std::string& b) { return group(a) < group(b); });
     float x = 0.0f;
     std::vector<float> at;
     for (const std::string& n : names) {
         const bool semi = n == "semi_trailer";
-        const int set = n == "pickup" || n == "suv" || n == "van" ? 1 : n == "box_truck" || n == "tipper" ? 2 : n == "tractor" || semi || n == "bus" ? 3 : 0;
+        const int set = group(n);
         if (semi) { at.push_back(at.back()); st->add(n, Vec3(at.back(), 0, kitHitchZ()), set); continue; }
         st->add(n, Vec3(x, 0, 0), set);
         at.push_back(x);
@@ -81,19 +92,19 @@ static void sceneKitRow(Scene& sc) {
     }
     // Stand back far enough to have them all in; then a group at a time.
     const float mid = 0.5f * at.back();
-    st->looks.push_back({ { 0, 1, 2, 3 }, Vec3(mid, 0.0f, -3.0f), 38.0f, 13.0f, 0.55f, false });
+    st->looks.push_back({ { 0, 1, 2, 3, 4 }, Vec3(mid, 0.0f, -3.0f), 31.0f, 10.0f, 0.45f, false });
     auto closer = [&](int set, float dist, float height, float ang) {
         float lo = 1e9f, hi = -1e9f;
         for (auto& s : st->stands) if (s->set == set) { lo = std::min(lo, s->at.x); hi = std::max(hi, s->at.x); }
-        st->looks.push_back({ { set }, Vec3(0.5f * (lo + hi), 0.8f, set == 3 ? -3.0f : 0.0f), dist, height, ang, false });
+        st->looks.push_back({ { set }, Vec3(0.5f * (lo + hi), 0.8f, set == 3 ? -5.0f : 0.0f), dist, height, ang, false });
     };
-    closer(0, 15.0f, 5.5f, 0.50f);
-    closer(1, 9.0f, 3.2f, 0.60f);
-    closer(1, 9.0f, 3.2f, PI - 0.60f);
-    closer(2, 11.0f, 3.5f, 0.65f);
-    closer(2, 11.0f, 3.5f, PI - 0.65f);
-    closer(3, 17.0f, 5.0f, 0.75f);
-    closer(3, 17.0f, 5.0f, PI - 0.75f);
+    closer(0, 13.0f, 4.2f, 0.45f);
+    closer(1, 7.0f, 2.4f, 0.60f);
+    closer(1, 7.0f, 2.4f, PI - 0.60f);
+    closer(2, 8.0f, 2.6f, 0.65f);
+    closer(2, 8.5f, 2.6f, PI - 0.65f);
+    closer(3, 13.5f, 3.6f, 0.90f);
+    closer(4, 10.0f, 2.8f, 0.80f);
     kitStage(sc, st);
 }
 
@@ -177,10 +188,92 @@ static void sceneKitOne(Scene& sc, const std::string& name) {
     kitStage(sc, st);
 }
 
+// Somebody's model of a flat part: a slab as big as its slot, striped, so its
+// bending can be followed.
+static ShellModel kitStriped(const VehicleDef& d, const VehicleSlot& s) {
+    ShellModel m;
+    m.material.roughness = 0.4f;
+    const PartDef& p = d.parts[(size_t)s.part];
+    const Vec3 mid = rotate(conjugate(s.rot), p.center - s.origin), h = p.half;
+    const int ax = h.x < h.y && h.x < h.z ? 0 : h.y < h.z ? 1 : 2, n = 24;
+    const Vec3 out = ax == 0 ? Vec3(1, 0, 0) : ax == 1 ? Vec3(0, 1, 0) : Vec3(0, 0, 1), u = ax == 0 ? Vec3(0, 0, 1) : Vec3(1, 0, 0), v = ax == 1 ? Vec3(0, 0, 1) : Vec3(0, 1, 0);
+    for (int side = -1; side <= 1; side += 2)
+        for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) {
+            const uint32_t base = (uint32_t)m.mesh.verts.size();
+            for (int k = 0; k < 4; ++k) {
+                const float a = -1.0f + 2.0f * (float)(i + (k == 1 || k == 2)) / n, b = -1.0f + 2.0f * (float)(j + (k >= 2)) / n;
+                SimpleVertex x;
+                x.pos = mid + rotate(p.rot, (u * a + v * b + out * (float)side) * h);
+                x.nrm = rotate(p.rot, out * (float)side);
+                x.col = (j / 3) % 2 ? Vec3(0.85f, 0.35f, 0.02f) : Vec3(0.80f, 0.80f, 0.76f);
+                m.mesh.verts.push_back(x);
+            }
+            for (uint32_t k : { 0u, 1u, 2u, 0u, 2u, 3u }) m.mesh.idx.push_back(base + k);
+        }
+    return m;
+}
+
+static void sceneKitCrash(Scene& sc) {
+    struct Crash { VehicleShell shell; CarLattice lat; SoftBody* car = nullptr; std::vector<Vec3> rest, x; Mat4 at; int broken = 0; float yaw = 0.0f; };
+    auto st = std::make_shared<Crash>();
+    const VehicleDef d = vehicleDef("hatch");
+    auto car = std::make_unique<SoftBody>();
+    if (!buildVehicleLattice(d, *car, st->lat)) return;
+    st->rest = car->x;
+    st->shell.build(d, usualPaint(d));
+    st->shell.bind(*car, st->lat, st->rest);
+    for (const char* n : { "hood", "door_fl" }) {
+        const int s = st->shell.slot(n);
+        if (s >= 0) st->shell.put(n, { kitStriped(d, st->shell.slots()[(size_t)s]) });
+    }
+    car->transform(Quat::identity(), Vec3(0.0f, d.totalCg().y, 0.0f));
+    car->canSleep = false;
+    float front = -1e9f;
+    for (int i = 0; i < car->nodeCount(); ++i) front = std::max(front, car->pos(i).z + car->radius[(size_t)i]);
+    sc.world.setGround(0.0f);
+    sc.world.addBox(Vec3(-2.1f, 1.5f, front + 0.51f), Vec3(2.0f, 1.5f, 0.5f));      // to 10 cm left of the middle
+    sc.world.build();
+    sc.pw.init(&sc.world, 0);
+    sc.pw.add(car.get());
+    for (int i = 0; i < 120; ++i) sc.pw.stepOnce();
+    car->setVelocity(Vec3(0.0f, 0.0f, 80.0f / 3.6f));
+    st->car = car.get();
+    sc.softs.push_back(std::move(car));
+    sc.rods = false;
+    sc.shots = { 0.004f, 0.05f, 0.10f, 0.40f, 1.0f, 1.2f, 1.4f, 1.6f };
+    sc.tick = [st](Scene& s, float t) {
+        Vec3 c;
+        for (int i : st->lat.cabin) c += st->car->pos(i) * (1.0f / (float)st->lat.cabin.size());
+        s.focus = c + Vec3(0, 0.1f, 0.6f);
+        s.camDist = 4.6f; s.camHeight = 2.0f; s.camSpin = 0.0f;
+        // The wall stands to its left, so from the right first; once it has
+        // spun clear, round it: its left side, that corner, from above.
+        s.camAng = t < 0.6f ? 0.9f : st->yaw + (t < 1.1f ? 0.9f : t < 1.3f ? -HALF_PI : t < 1.5f ? -0.8f : 0.35f);
+        if (t > 1.5f) { s.camDist = 2.6f; s.camHeight = 4.2f; }
+    };
+    sc.gfxInit = [st](Scene&, Renderer& gfx) { st->shell.upload(gfx); };
+    sc.gfxFrame = [st](Scene&, Renderer& gfx) {
+        Quat q; Vec3 c, c0;
+        carSpaceNodes(*st->car, st->lat.cabin, st->rest, st->x, &q, &c, &c0);
+        int broken = 0;
+        for (const Beam& b : st->car->beams) broken += b.broken;
+        if (broken != st->broken) { st->shell.torn(*st->car); st->broken = broken; }
+        st->shell.pose(st->x);
+        st->shell.upload(gfx);
+        st->at = matTranslate(c0 * -1.0f) * matFromQuatPos(q, c);
+        const Vec3 ahead = rotate(q, Vec3(0, 0, 1));
+        st->yaw = std::atan2(ahead.x, ahead.z);
+    };
+    sc.gfxDone = [st](Scene&, Renderer&) { st->shell.release(); };
+    sc.gfxDraw = [st](Scene&, Renderer& gfx, bool shadow) { st->shell.draw(gfx, st->at, Vec3(1, 1, 1), shadow); };
+    sc.report = [st](Scene&, FILE* f, float t) { std::fprintf(f, "t=%.2f  %d beams torn, shell posed in %.2f ms\n", t, st->broken, st->shell.lastPoseMs()); };
+}
+
 static bool viewKit(const std::string& name, Scene& sc) {
     if (name == "kit_row") sceneKitRow(sc);
     else if (name == "kit_side") sceneKitSide(sc);
     else if (name == "kit_parts") sceneKitParts(sc);
+    else if (name == "kit_crash") sceneKitCrash(sc);
     else if (name.rfind("kit_one_", 0) == 0) sceneKitOne(sc, name.substr(8));
     else return false;
     return !sc.shots.empty();
