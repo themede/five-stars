@@ -342,6 +342,12 @@ struct Panels : Pens {
                 const float g = pane ? -0.012f : kShut;
                 holes.push_back(rectPoly(q.center.x - q.half.x - g, q.center.x + q.half.x + g, along(q.center - up) - g, along(q.center + up) + g));
             }
+            // The wheels stand in its floor.
+            if (under) for (const AxleDef& x : d.axles) {
+                const float in = 0.5f * x.track - 0.5f * x.tyreWidth * (x.dual ? 2.15f : 1.0f) - (x.steered ? 0.10f : 0.05f), r = h.archR(x), at = (x.z - a.u) * dz;
+                holes.push_back(rectPoly(in, 5.0f, at - r, at + r));
+                holes.push_back(rectPoly(-5.0f, -in, at - r, at + r));
+            }
             // A car's front wall is its bulkhead, not a face.
             const bool bulkhead = h.carLike && out.z > 0.7f && b.v < h.belt + 0.06f && a.v < h.belt + 0.06f;
             const float camber = roof ? (boxy ? 0.035f : 0.03f) : 0.0f;

@@ -870,7 +870,7 @@ static void cabOver(Maker& B, const CabOver& c) {
         B.hold(HoldKind::Glued, 2000.0f * k);
         B.add(sideName("mirror", s, nm, sizeof nm), PartKind::Mirror, door, Vec3(s * (c.hw + 0.18f), c.belt + 0.23f, zd1 + 0.10f), Vec3(0.12f, 0.24f, 0.06f), 5.5f * k, PartMaterial::Plastic, s);
         B.hold(HoldKind::Bolted, 1600.0f * k);
-        B.add(sideName("head", s, nm, sizeof nm), PartKind::HeadLamp, c.lampsOn, Vec3(s * c.lampX, c.lampY, zF - 0.10f), Vec3(0.17f, 0.10f, 0.08f), 4.0f * k, PartMaterial::Plastic, s);
+        B.add(sideName("head", s, nm, sizeof nm), PartKind::HeadLamp, c.lampsOn, Vec3(s * c.lampX, c.lampY, zF - (std::string(c.lampsOn) == "cab" ? 0.10f : 0.05f)), Vec3(0.17f, 0.10f, 0.08f), 4.0f * k, PartMaterial::Plastic, s);
         B.hold(HoldKind::Bolted, 2500.0f * k);
         B.add(sideName("seat", s, nm, sizeof nm), PartKind::Seat, "cab", Vec3(s * 0.60f * c.hw, c.doorFoot + 0.42f, zd0 + 0.08f), Vec3(0.26f, 0.42f, 0.28f), 32.0f * k, PartMaterial::Steel, s);
         B.hold(HoldKind::Bolted, 40000.0f);
