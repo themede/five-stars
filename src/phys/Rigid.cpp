@@ -5,6 +5,8 @@
 // =============================================================================
 #include "Rigid.h"
 #include "Collide.h"
+#include "Hull.h"
+#include "PhysMaterial.h"
 #include <algorithm>
 #include <cmath>
 
@@ -148,7 +150,6 @@ static inline Vec3 rotVec(Quat q) {
 void RigidSet::clear() {
     m_bodies.clear(); m_joints.clear(); m_memo.clear(); m_jpose.clear();
     m_groupBodies.clear(); m_groupJoints.clear(); m_groupCand.clear(); m_groupShapes.clear();
-    m_groupReports.clear();
     m_free.clear();
 }
 
@@ -157,7 +158,6 @@ int RigidSet::newGroup() {
     m_groupJoints.emplace_back();
     m_groupCand.emplace_back();
     m_groupShapes.emplace_back();
-    m_groupReports.emplace_back();
     return (int)m_groupBodies.size() - 1;
 }
 
@@ -241,7 +241,7 @@ bool RigidSet::groupAwake(int g) const {
     return false;
 }
 
-static void bodyBounds(const RigidBody& b, Vec3& lo, Vec3& hi) {
+void rigidBounds(const RigidBody& b, Vec3& lo, Vec3& hi) {
     Vec3 e;
     switch (b.shape) {
     case RigidShapeKind::Sphere: e = Vec3(b.radius); break;
@@ -274,13 +274,79 @@ static void bodyBounds(const RigidBody& b, Vec3& lo, Vec3& hi) {
     lo = b.x - e; hi = b.x + e;
 }
 
+// ------------------------------------------------------ a body's shapes --
+int rigidShapeCount(const RigidBody& b) {
+    return b.shape == RigidShapeKind::Compound ? (b.shapes ? (int)b.shapes->list.size() : 0) : 1;
+}
+
+static void posed(RigidShapeKind kind, const Vec3& c, const Quat& q, const Vec3& half, float radius, const Hull* hull,
+                  ConvexShape& out) {
+    switch (kind) {
+    case RigidShapeKind::Sphere:
+    case RigidShapeKind::Capsule: {
+        const Vec3 e = kind == RigidShapeKind::Capsule ? rotate(q, Vec3(0, half.y, 0)) : Vec3();
+        out.kind = ConvexShape::Round;
+        out.a0 = c - e;
+        out.a1 = c + e;
+        out.r = radius;
+        return;
+    }
+    case RigidShapeKind::Box:
+        out.kind = ConvexShape::Box;
+        out.box = boxPose(c, q, half);
+        return;
+    case RigidShapeKind::Hull:
+    case RigidShapeKind::Compound:
+        out.kind = ConvexShape::Hull;
+        out.hull = hullPose(*hull, c, q);
+        return;
+    }
+}
+
+void rigidShapeAt(const RigidBody& b, int i, const Vec3& origin, ConvexShape& out) {
+    const Vec3 at = b.x - origin;
+    if (b.shape != RigidShapeKind::Compound) { posed(b.shape, at, b.q, b.half, b.radius, nullptr, out); return; }
+    const RigidShape& s = b.shapes->list[(size_t)i];
+    posed(s.kind, at + rotate(b.q, s.c), b.q * s.q, s.half, s.radius, s.hull.get(), out);
+}
+
+uint8_t rigidShapeMaterial(const RigidBody& b, int i) {
+    if (b.shape != RigidShapeKind::Compound) return b.material;
+    const uint8_t m = b.shapes->list[(size_t)i].material;
+    return m ? m : b.material;
+}
+
+int rigidShapePiece(const RigidBody& b, int i) {
+    return b.shape == RigidShapeKind::Compound ? b.shapes->list[(size_t)i].piece : b.piece;
+}
+
+float rigidReach(const RigidBody& b) {
+    switch (b.shape) {
+    case RigidShapeKind::Sphere:  return b.radius;
+    case RigidShapeKind::Capsule: return b.half.y + b.radius;
+    case RigidShapeKind::Box:     return length(b.half);
+    default:                      return b.shapes ? b.shapes->reach : 0.0f;
+    }
+}
+
+float rigidThin(const RigidBody& b) {
+    switch (b.shape) {
+    case RigidShapeKind::Sphere:
+    case RigidShapeKind::Capsule: return b.radius;
+    case RigidShapeKind::Box:     return std::min(b.half.x, std::min(b.half.y, b.half.z));
+    default:                      return b.shapes ? b.shapes->thin : 0.0f;
+    }
+}
+
 void RigidSet::groupBounds(int g, float reach, Vec3& lo, Vec3& hi) const {
     lo = Vec3(1e30f); hi = Vec3(-1e30f);
     for (int bi : m_groupBodies[(size_t)g]) {
         const RigidBody& b = m_bodies[(size_t)bi];
         Vec3 l, h;
-        bodyBounds(b, l, h);
-        const float r = reach + length(b.v) * (1.0f / 240.0f) * 1.5f;
+        rigidBounds(b, l, h);
+        // Its spin only counts past the slack already in `reach`.
+        const float r = reach + length(b.v) * (1.0f / 240.0f) * 1.5f +
+                        std::max(0.0f, length(b.w) * (1.0f / 240.0f) * rigidReach(b) - 0.03f);
         lo = minV(lo, l - Vec3(r));
         hi = maxV(hi, h + Vec3(r));
     }
@@ -300,6 +366,9 @@ static int samples(const RigidBody& b, Vec3* pts, float* rad) {
         pts[0] = Vec3(0, -b.half.y, 0); pts[1] = Vec3(); pts[2] = Vec3(0, b.half.y, 0);
         rad[0] = rad[1] = rad[2] = b.radius;
         return 3;
+    case RigidShapeKind::Hull:
+    case RigidShapeKind::Compound:
+        return 0;                               // see groundTouches
     case RigidShapeKind::Box: {
         int n = 0;
         for (int k = 0; k < 8; ++k) {
@@ -321,15 +390,17 @@ void RigidSet::beginGroup(int g, const StaticWorld& world, float stepDt) {
         b.hitJ = Vec3();
         b.hitPeak = 0.0f;
         refreshInertia(b);
+        b.farStep = length(b.v) * stepDt * 1.5f + 0.03f + rigidThin(b);
         if (!b.awake || b.kinematic) continue;
         Vec3 lo, hi;
-        bodyBounds(b, lo, hi);
+        rigidBounds(b, lo, hi);
         const float reach = length(b.v) * stepDt * 1.5f + length(b.w) * stepDt *
                             (length(b.half) + b.radius) + 0.03f;
         lo -= Vec3(reach); hi += Vec3(reach);
         if (world.hasGround()) {
             const float gy = world.groundAt(b.x.x, b.x.z);
-            if (lo.y <= gy + 0.05f) cand.push_back({ bi, -1 });
+            // (the end of a long thing may be over higher ground than its middle)
+            if (lo.y <= gy + 0.05f + (b.shape == RigidShapeKind::Compound ? rigidReach(b) : 0.0f)) cand.push_back({ bi, -1 });
         }
         // One thread solves a group at a time, so its scratch is its own.
         std::vector<int>& shapes = m_groupShapes[(size_t)g];
@@ -345,6 +416,11 @@ void RigidSet::integrateVelocities(const int* groups, int n, float h, const Vec3
             RigidBody& b = m_bodies[(size_t)bi];
             if (!b.alive || !b.awake || b.invMass <= 0.0f) continue;
             b.v += (g + b.force * b.invMass) * h;
+            b.whirls = dot(b.w, b.w) > whirlSpin * whirlSpin;
+            if (b.whirls) {
+                b.w += iiw(b, b.torque) * h;        // the gyroscopic part comes with the turn itself
+                continue;
+            }
             // torque and the gyroscopic term
             const Vec3 L = Iw(b, b.w);
             b.w += invIw(b, b.torque - cross(b.w, L)) * h;
@@ -360,10 +436,39 @@ void RigidSet::integratePositions(const int* groups, int n, float h) {
             b.xp = b.x;
             b.qp = b.q;
             if (!b.awake) continue;
-            b.x += b.v * h;
+            Vec3 d = b.v * h;
+            if (!b.kinematic) {
+                // Hit so hard this step that it would leave what was looked up
+                // round it: it goes as far as that, and on with the next step.
+                const float go = length(d), far = std::min(b.farStep, b.farFound);
+                if (go > far) d = d * (std::max(far, 0.0f) / go);
+                b.farStep -= std::min(go, far);
+                b.farFound -= std::min(go, far);
+            }
+            b.x += d;
             const float turn = length(b.w) * h;
             if (turn > maxTurn) b.w = b.w * (maxTurn / turn);
-            spin(b.q, b.w * h);
+            if (b.whirls && !b.kinematic) {
+                // Turned by the spin it has half way, which its angular
+                // momentum gives. What little energy the step still gets
+                // wrong it may lose, never gain.
+                const Vec3 L = Iw(b, b.w);
+                const float e0 = dot(b.w, L);
+                const int parts = std::min(8, 1 + (int)(std::min(turn, maxTurn) * 16.0f));
+                const float hp = h / (float)parts;
+                for (int i = 0; i < parts; ++i) {
+                    const Quat q0 = b.q;
+                    spin(b.q, b.w * (0.5f * hp));
+                    const Vec3 mid = invIw(b, L);
+                    b.q = q0;
+                    spin(b.q, mid * hp);
+                    b.w = invIw(b, L);
+                }
+                const float e1 = dot(b.w, L);
+                if (e1 > e0) b.w = b.w * std::sqrt(e0 / e1);
+            } else {
+                spin(b.q, b.w * h);
+            }
             refreshInertia(b);
         }
     }
@@ -703,10 +808,13 @@ void RigidSet::solveJoints(const int* groups, int n, float h, bool useBias) {
 // coordinates), a point on b (b's local coordinates, or a fixed world point
 // on the static world) and the direction from b into a. Its separation at any
 // moment is how far apart the anchors are along the normal, negative when
-// they overlap, so every sub step sees the gap as the bodies have moved.
-static inline Vec3 anchorA(const RigidBody& a, const RigidContact& c) { return a.x + rotate(a.q, c.la); }
-static inline Vec3 anchorB(const RigidBody* b, const RigidContact& c) {
-    return b ? b->x + rotate(b->q, c.lb) : c.lb;
+// they overlap, so every sub step sees the gap as the bodies have moved. It is
+// summed from how far each has moved since, never from where they are: a
+// kilometre out two such places a hair apart are the same float.
+static inline float gapNow(const RigidBody& a, const RigidBody* b, const RigidContact& c) {
+    float s = c.gap0 + dot(c.n, (a.x - a.foundX) + rotate(a.q, c.la));
+    if (b) s -= dot(c.n, (b->x - b->foundX) + rotate(b->q, c.lb));
+    return s;
 }
 
 static inline void contactImpulse(RigidBody& a, RigidBody* b, const RigidContact& c, const Vec3& p) {
@@ -732,56 +840,104 @@ static inline Vec3 relVel(const RigidBody& a, const RigidBody* b, const RigidCon
 }
 
 // The axis of a round body: a capsule's segment, a sphere's centre twice.
-static void axisOf(const RigidBody& b, Vec3& p0, Vec3& p1) {
+static void axisOf(const RigidBody& b, const Vec3& at, Vec3& p0, Vec3& p1) {
     const Vec3 e = rotate(b.q, Vec3(0, b.shape == RigidShapeKind::Capsule ? b.half.y : 0.0f, 0));
-    p0 = b.x - e;
-    p1 = b.x + e;
+    p0 = at - e;
+    p1 = at + e;
 }
 
-// Contacts of body a against body b closer than `margin`: surface points on
-// each, a normal per point from b into a. Returns the count, at most 4.
+// Contacts of simple body a against simple body b closer than `margin`, about
+// a's centre: surface points on each, a normal per point from b into a.
+// Returns the count, at most 4.
 static int pairContacts(const RigidBody& a, const RigidBody& b, Vec3* pa, Vec3* pb, Vec3* nEach,
                         float margin) {
+    const Vec3 at = b.x - a.x;
     const bool aRound = a.shape != RigidShapeKind::Box, bRound = b.shape != RigidShapeKind::Box;
     if (!aRound && !bRound) {
         Vec3 n;
-        const int k = collideBoxBox(boxPose(a.x, a.q, a.half), boxPose(b.x, b.q, b.half), margin, n, pa, pb);
+        const int k = collideBoxBox(boxPose(Vec3(), a.q, a.half), boxPose(at, b.q, b.half), margin, n, pa, pb);
         for (int i = 0; i < k; ++i) nEach[i] = n;
         return k;
     }
     Vec3 a0, a1, b0, b1;
     if (aRound && bRound) {
-        axisOf(a, a0, a1);
-        axisOf(b, b0, b1);
+        axisOf(a, Vec3(), a0, a1);
+        axisOf(b, at, b0, b1);
         return collideCapsuleCapsule(a0, a1, a.radius, b0, b1, b.radius, margin, nEach, pa, pb);
     }
     if (aRound) {
-        axisOf(a, a0, a1);
-        return collideCapsuleBox(a0, a1, a.radius, boxPose(b.x, b.q, b.half), margin, nEach, pa, pb);
+        axisOf(a, Vec3(), a0, a1);
+        return collideCapsuleBox(a0, a1, a.radius, boxPose(at, b.q, b.half), margin, nEach, pa, pb);
     }
-    axisOf(b, b0, b1);
-    const int k = collideCapsuleBox(b0, b1, b.radius, boxPose(a.x, a.q, a.half), margin, nEach, pb, pa);
+    axisOf(b, at, b0, b1);
+    const int k = collideCapsuleBox(b0, b1, b.radius, boxPose(Vec3(), a.q, a.half), margin, nEach, pb, pa);
     for (int i = 0; i < k; ++i) nEach[i] = -nEach[i];
     return k;
 }
 
 // ------------------------------------------------------ finding contacts --
+// What the two surfaces do to each other. A side with a material is what the
+// table says it is; one without has the numbers its body carries, and a static
+// shape without leaves it to the other, as it always did.
+static void surface(const RigidBody& a, const RigidBody* b, uint8_t ma, uint8_t mb, RigidContact& c) {
+    if (!ma && !mb) {
+        c.friction = b ? std::sqrt(a.friction * b->friction) : a.friction;
+        c.restitution = b ? std::max(a.restitution, b->restitution) : a.restitution;
+        c.rolling = b ? std::max(a.rolling, b->rolling) : a.rolling;
+        return;
+    }
+    const PhysMaterial &A = physMaterial(ma), &B = physMaterial(mb);
+    c.rolling = std::max(ma ? A.rolling : a.rolling, mb ? B.rolling : (b ? b->rolling : 0.0f));
+    if ((ma && mb) || (ma && !b)) {
+        c.friction = physFriction((PhysMat)ma, (PhysMat)mb);
+        c.restitution = physRestitution((PhysMat)ma, (PhysMat)mb);
+        return;
+    }
+    const float ea = ma ? A.restitution : a.restitution, eb = mb ? B.restitution : b->restitution;
+    c.friction = std::sqrt((ma ? A.friction : a.friction) * (mb ? B.friction : b->friction));
+    c.restitution = std::max(ea, eb) * (std::min(ea, eb) > 0.0f ? 1.0f : 0.5f);
+}
+
+// The impulses a point of the same two bodies within 2 cm of this one ended
+// last step with. Each remembered point warms one new point at most.
+void RigidSet::warmFrom(int body, int other, const Vec3& at, RigidContact& c) {
+    ContactMemo& m = m_memo[(size_t)body];
+    float best = 0.02f * 0.02f;
+    int k = -1;
+    for (int i = 0; i < m.n; ++i) {
+        if (m.pt[i].other != other || (m.used & (1u << i))) continue;
+        const Vec3 d = m.pt[i].la - at;
+        const float d2 = dot(d, d);
+        if (d2 < best) { best = d2; k = i; }
+    }
+    if (k < 0) return;
+    m.used |= 1u << k;
+    c.lambdaN = m.pt[k].lambdaN;
+    c.jt1 = dot(m.pt[k].jt, c.t1);
+    c.jt2 = dot(m.pt[k].jt, c.t2);
+    c.jr = m.pt[k].jr;
+}
+
 // One contact point: anchors, effective masses along the normal and two
-// tangents, and the impulses it ended last step with if a point of the same
-// two bodies was within 2 cm of it then.
-void RigidSet::addContact(int ai, int bi, int shape, const Vec3& n, const Vec3& pa, const Vec3& pb,
-                          std::vector<RigidContact>& out) {
+// tangents, the surfaces, and the impulses it starts from.
+void RigidSet::addContact(int ai, int bi, int shape, const Touch& t, std::vector<RigidContact>& out) {
     RigidBody& a = m_bodies[(size_t)ai];
     RigidBody* b = bi >= 0 ? &m_bodies[(size_t)bi] : nullptr;
+    const Vec3& n = t.n;
     RigidContact c;
     c.a = ai;
     c.b = bi;
     c.shape = shape;
     c.n = n;
-    c.la = rotate(conjugate(a.q), pa - a.x);
-    c.lb = b ? rotate(conjugate(b->q), pb - b->x) : pb;
-    c.ra = pa - a.x;
-    c.rb = b ? pb - b->x : Vec3();
+    c.ra = t.pa;
+    c.rb = b ? t.pb - (b->x - a.x) : Vec3();
+    c.la = rotate(conjugate(a.q), c.ra);
+    c.lb = b ? rotate(conjugate(b->q), c.rb) : a.x + t.pb;
+    c.gap0 = dot(n, t.pa - t.pb) - dot(n, c.ra) + (b ? dot(n, c.rb) : 0.0f);
+    c.pieceA = t.pieceA;
+    c.pieceB = t.pieceB;
+    c.matA = t.matA;
+    c.matB = t.matB;
     c.t1 = normalize(std::fabs(n.x) > 0.57f ? Vec3(n.y, -n.x, 0.0f) : Vec3(0.0f, n.z, -n.y));
     c.t2 = cross(n, c.t1);
     auto mass = [&](const Vec3& d) {
@@ -792,144 +948,316 @@ void RigidSet::addContact(int ai, int bi, int shape, const Vec3& n, const Vec3& 
     c.massT1 = mass(c.t1);
     c.massT2 = mass(c.t2);
     c.vn0 = dot(n, relVel(a, b, c));
-    c.friction = b ? std::sqrt(a.friction * b->friction) : a.friction;
-    c.restitution = b ? std::max(a.restitution, b->restitution) : a.restitution;
-    c.rolling = b ? std::max(a.rolling, b->rolling) : a.rolling;
-    const int other = bi >= 0 ? bi : -10 - shape;
-    // Each remembered point warms one new point at most.
-    ContactMemo& m = m_memo[(size_t)ai];
-    float best = 0.02f * 0.02f;
-    int k = -1;
-    for (int i = 0; i < m.n; ++i) {
-        if (m.pt[i].other != other || (m.used & (1u << i))) continue;
-        const Vec3 d = m.pt[i].la - c.la;
-        const float d2 = dot(d, d);
-        if (d2 < best) { best = d2; k = i; }
-    }
-    if (k >= 0) {
-        m.used |= 1u << k;
-        c.lambdaN = m.pt[k].lambdaN;
-        c.jt1 = dot(m.pt[k].jt, c.t1);
-        c.jt2 = dot(m.pt[k].jt, c.t2);
-        c.jr = m.pt[k].jr;
-    }
+    surface(a, b, t.matA, t.matB, c);
+    warmFrom(ai, bi >= 0 ? bi : -10 - shape, c.la, c);
+    if (b && c.lambdaN == 0.0f) warmFrom(bi, ai, c.lb, c);
     out.push_back(c);
 }
 
+// A table on a floor touches it with sixteen corners in one plane, and four of
+// them hold it as well: points that lie in one plane of what they touch, with
+// one normal, come down to four.
+int RigidSet::thinOut(Touch* t, int n) {
+    if (n <= 4) return n;
+    Touches room;
+    Touch* const keep = room.data();
+    bool done[kTouch] = {};
+    int m = 0;
+    for (int i = 0; i < n; ++i) {
+        if (done[i]) continue;
+        Vec3 p[kTouch];
+        float dep[kTouch];
+        int at[kTouch], k = 0;
+        for (int j = i; j < n; ++j) {
+            if (done[j] || dot(t[j].n, t[i].n) < 0.9998f || std::fabs(dot(t[j].pb - t[i].pb, t[i].n)) > 0.001f) continue;
+            done[j] = true;
+            p[k] = t[j].pb;
+            dep[k] = dot(t[j].pb - t[j].pa, t[j].n);
+            at[k++] = j;
+        }
+        if (k <= 4) { for (int j = 0; j < k; ++j) keep[m++] = t[at[j]]; continue; }
+        const int left = keepFourSteady(p, dep, k, t[i].n);
+        for (int j = 0; j < left; ++j)
+            for (int q = 0; q < k; ++q) {
+                const Vec3 d = t[at[q]].pb - p[j];
+                if (dot(d, d) == 0.0f && dot(t[at[q]].pb - t[at[q]].pa, t[at[q]].n) == dep[j]) { keep[m++] = t[at[q]]; break; }
+            }
+    }
+    for (int i = 0; i < m; ++i) t[i] = keep[i];
+    return m;
+}
+
+// Something that goes farther in a step than it is thick. The points nearest
+// now say nothing about where it will hit: a splinter flying past the corner of
+// a wall would bounce off the air beside it, off the plane through the corner.
+// So it is moved along its way until it touches, and the contact is what it
+// touches there, waiting for it at the distance it still has to go.
+int RigidSet::sweptContacts(const ConvexShape& A, const ConvexShape& B, const Vec3& go,
+                            float margin, Touch* t, int room) const {
+    Vec3 n[4], pa[4], pb[4], hitN, at;
+    float s = 0.0f;
+    if (room < 4) return 0;
+    int k;
+    Vec3 on;                                        // how far along
+    if (sweep(A, B, go, s, hitN, at)) {
+        on = go * s;
+        ConvexShape there = A;
+        there.a0 += on; there.a1 += on; there.box.c += on; there.hull.c += on;
+        k = collide(there, B, contactMargin, n, pa, pb);
+        if (k == 0 && !(B.kind == ConvexShape::Tri && B.inner)) { k = 1; n[0] = hitN; pa[0] = pb[0] = at; }
+    } else {
+        k = collide(A, B, margin, n, pa, pb);
+    }
+    for (int i = 0; i < k; ++i) { t[i].n = n[i]; t[i].pa = pa[i] - on; t[i].pb = pb[i]; t[i].pieceB = -1; }
+    return k;
+}
+
 // The contacts of body bi against static shape `shape` (-1 ground).
-void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float margin,
+void RigidSet::staticContacts(int bi, int shape, const StaticWorld& world, float stepDt,
                               std::vector<RigidContact>& out) {
     RigidBody& b = m_bodies[(size_t)bi];
+    const int pieces = rigidShapeCount(b);
+    const bool several = b.shape == RigidShapeKind::Compound;
+    const Vec3 go = b.v * stepDt;
+    const float turn = length(b.w) * rigidReach(b) * stepDt;
+    const float margin = contactMargin + length(go) + turn;
+    Touches room;
+    Touch* const t = room.data();
+    int k = 0;
     if (shape >= 0) {
-        // Every body shape against every static one, solved for what it is.
         const StaticShape& s = world.shape(shape);
-        Vec3 n[4], pa[4], pb[4];
-        int k = 0;
-        if (b.shape == RigidShapeKind::Box) {
-            const BoxPose A = boxPose(b.x, b.q, b.half);
-            switch (s.kind) {
-            case StaticKind::Box:
-            case StaticKind::OBox:
-                k = collideBoxBox(A, boxPose(s.c, s.kind == StaticKind::OBox ? s.q : Quat::identity(), s.h), margin,
-                                  n[0], pa, pb);
-                for (int i = 1; i < k; ++i) n[i] = n[0];
-                break;
-            case StaticKind::Capsule:
-                // the post is A here: swap the sides back
-                k = collideCapsuleBox(s.c, s.h, s.r, A, margin, n, pb, pa);
-                for (int i = 0; i < k; ++i) n[i] = -n[i];
-                break;
-            case StaticKind::Tri: {
-                const Vec3 t[3] = { s.c, s.h, s.t };
-                k = collideBoxTri(A, t, s.r, margin, n[0], pa, pb);
-                for (int i = 1; i < k; ++i) n[i] = n[0];
-                break;
+        const bool quick = dot(go, go) > sq(rigidThin(b));
+        if (several || quick) {
+            ConvexShape A, B;
+            world.shapeAt(shape, b.x, B);
+            const Vec3 slo = s.lo - b.x, shi = s.hi - b.x;
+            for (int i = 0; i < pieces && k + 4 <= kTouch; ++i) {
+                rigidShapeAt(b, i, b.x, A);
+                Vec3 lo, hi;
+                A.bounds(lo, hi);
+                if (lo.x > shi.x + margin || hi.x < slo.x - margin || lo.y > shi.y + margin || hi.y < slo.y - margin ||
+                    lo.z > shi.z + margin || hi.z < slo.z - margin) continue;
+                int got;
+                if (quick) got = sweptContacts(A, B, go, contactMargin + turn, t + k, kTouch - k);
+                else {
+                    Vec3 n[4], pa[4], pb[4];
+                    got = collide(A, B, margin, n, pa, pb);
+                    for (int j = 0; j < got; ++j) { t[k + j].n = n[j]; t[k + j].pa = pa[j]; t[k + j].pb = pb[j]; t[k + j].pieceB = -1; }
+                }
+                for (int j = 0; j < got; ++j, ++k) {
+                    t[k].pieceA = (int16_t)rigidShapePiece(b, i);
+                    t[k].matA = rigidShapeMaterial(b, i);
+                }
             }
-            }
+            if (several) k = thinOut(t, k);
         } else {
-            Vec3 a0, a1;
-            axisOf(b, a0, a1);
-            switch (s.kind) {
-            case StaticKind::Box:
-            case StaticKind::OBox:
-                k = collideCapsuleBox(a0, a1, b.radius,
-                                      boxPose(s.c, s.kind == StaticKind::OBox ? s.q : Quat::identity(), s.h), margin,
-                                      n, pa, pb);
-                break;
-            case StaticKind::Capsule:
-                k = collideCapsuleCapsule(a0, a1, b.radius, s.c, s.h, s.r, margin, n, pa, pb);
-                break;
-            case StaticKind::Tri: {
-                const Vec3 t[3] = { s.c, s.h, s.t };
-                k = collideCapsuleTri(a0, a1, b.radius, t, s.r, margin, n, pa, pb);
-                break;
+            // Every simple shape against every static one, solved for what it is.
+            Vec3 n[4], pa[4], pb[4];
+            const Vec3 at = s.c - b.x;
+            if (b.shape == RigidShapeKind::Box) {
+                const BoxPose A = boxPose(Vec3(), b.q, b.half);
+                switch (s.kind) {
+                case StaticKind::Box:
+                case StaticKind::OBox:
+                    k = collideBoxBox(A, boxPose(at, s.kind == StaticKind::OBox ? s.q : Quat::identity(), s.h), margin,
+                                      n[0], pa, pb);
+                    for (int i = 1; i < k; ++i) n[i] = n[0];
+                    break;
+                case StaticKind::Capsule:
+                    // the post is A here: swap the sides back
+                    k = collideCapsuleBox(at, s.h - b.x, s.r, A, margin, n, pb, pa);
+                    for (int i = 0; i < k; ++i) n[i] = -n[i];
+                    break;
+                case StaticKind::Tri: {
+                    const Vec3 v[3] = { at, s.h - b.x, s.t - b.x };
+                    k = collideBoxTri(A, v, s.r, margin, n[0], pa, pb, (unsigned)(s.flags >> 1) & 7u);
+                    for (int i = 1; i < k; ++i) n[i] = n[0];
+                    break;
+                }
+                }
+            } else {
+                Vec3 a0, a1;
+                axisOf(b, Vec3(), a0, a1);
+                switch (s.kind) {
+                case StaticKind::Box:
+                case StaticKind::OBox:
+                    k = collideCapsuleBox(a0, a1, b.radius,
+                                          boxPose(at, s.kind == StaticKind::OBox ? s.q : Quat::identity(), s.h), margin,
+                                          n, pa, pb);
+                    break;
+                case StaticKind::Capsule:
+                    k = collideCapsuleCapsule(a0, a1, b.radius, at, s.h - b.x, s.r, margin, n, pa, pb);
+                    break;
+                case StaticKind::Tri: {
+                    const Vec3 v[3] = { at, s.h - b.x, s.t - b.x };
+                    k = collideCapsuleTri(a0, a1, b.radius, v, s.r, margin, n, pa, pb, (unsigned)(s.flags >> 1) & 7u);
+                    break;
+                }
+                }
             }
+            for (int i = 0; i < k; ++i) {
+                t[i].n = n[i]; t[i].pa = pa[i]; t[i].pb = pb[i];
+                t[i].pieceA = b.piece;
+                t[i].pieceB = -1;
+                t[i].matA = b.material;
             }
         }
-        for (int i = 0; i < k; ++i) addContact(bi, -1, shape, n[i], pa[i], pb[i], out);
+        for (int i = 0; i < k; ++i) {
+            t[i].matB = s.material;
+            addContact(bi, -1, shape, t[i], out);
+        }
         return;
     }
     // The ground: a height field, smooth under anything this size. Corners of
-    // a box, the ends and middle of a capsule.
-    Vec3 pts[8];
-    float rad[8];
-    SurfaceHit hit;
-    const int ns = samples(b, pts, rad);
-    for (int s = 0; s < ns; ++s) {
-        const Vec3 pw = b.x + rotate(b.q, pts[s]);
-        const bool ok = shape < 0 ? world.sphereVsGround(pw, rad[s], margin, hit)
-                                  : world.sphereVs(shape, pw, rad[s], margin, hit);
-        if (!ok || hit.depth <= -margin) continue;
-        // The deepest point of the sample sphere, on the body; the surface
-        // point on the world.
-        addContact(bi, -1, shape, hit.normal, pw - hit.normal * rad[s], hit.point, out);
+    // a box or a hull, the ends and middle of a capsule.
+    Vec3 pts[Hull::kMaxVerts];
+    float rad[Hull::kMaxVerts];
+    for (int i = 0; i < pieces; ++i) {
+        int ns;
+        Vec3 at;
+        Quat q = b.q;
+        if (several) {
+            const RigidShape& s = b.shapes->list[(size_t)i];
+            at = rotate(b.q, s.c);
+            q = b.q * s.q;
+            if (s.hull) {
+                ns = (int)s.hull->verts.size();
+                for (int j = 0; j < ns; ++j) { pts[j] = s.hull->verts[(size_t)j]; rad[j] = 0.0f; }
+            } else {
+                RigidBody one;
+                one.shape = s.kind;
+                one.half = s.half;
+                one.radius = s.radius;
+                ns = samples(one, pts, rad);
+            }
+        } else {
+            ns = samples(b, pts, rad);
+        }
+        for (int j = 0; j < ns; ++j) {
+            const Vec3 p = at + rotate(q, pts[j]);
+            SurfaceHit hit;
+            if (!world.sphereVsGroundAt(b.x, p, rad[j], margin, hit) || hit.depth <= -margin) continue;
+            if (k == kTouch) k = thinOut(t, k);
+            if (k == kTouch) break;
+            // The deepest point of the sample sphere, on the body; the surface
+            // point on the world.
+            t[k].n = hit.normal;
+            t[k].pa = p - hit.normal * rad[j];
+            t[k].pb = hit.point;
+            t[k].pieceB = -1;
+            t[k].pieceA = (int16_t)rigidShapePiece(b, i);
+            t[k].matA = rigidShapeMaterial(b, i);
+            t[k].matB = hit.material;
+            ++k;
+        }
     }
+    if (several) k = thinOut(t, k);
+    for (int i = 0; i < k; ++i) addContact(bi, -1, shape, t[i], out);
 }
 
 // How far a body can carry a point in one outer step.
 static inline float stepReach(const RigidBody& b, float dt) {
-    return (length(b.v) + length(b.w) * (length(b.half) + b.radius)) * dt;
+    return (length(b.v) + length(b.w) * rigidReach(b)) * dt;
 }
 
 void RigidSet::findContacts(const int* groups, int n, const int* pairs, int npairs, const StaticWorld& world,
                             float stepDt, std::vector<RigidContact>& out) {
-    out.clear();
+    if (!out.empty()) {
+        // Half way through a step: what the ones found before did stays to be
+        // read, and a bounce they owe is paid now, before they are forgotten.
+        restitution(out);
+        size_t m = 0;
+        for (RigidContact& c : out) {
+            if (c.sumN <= 0.0f) continue;
+            c.spent = true;
+            c.massN = c.massT1 = c.massT2 = c.lambdaN = c.jt1 = c.jt2 = c.friction = c.restitution = c.rolling = 0.0f;
+            c.jr = Vec3();
+            if (&out[m] != &c) out[m] = c;
+            ++m;
+        }
+        out.resize(m);
+    }
     prepareJoints(groups, n);
     for (int k = 0; k < n; ++k)
-        for (int bi : m_groupBodies[(size_t)groups[k]]) m_memo[(size_t)bi].used = 0;
+        for (int bi : m_groupBodies[(size_t)groups[k]]) {
+            RigidBody& b = m_bodies[(size_t)bi];
+            m_memo[(size_t)bi].used = 0;
+            b.foundX = b.x;
+            b.foundV = b.v;
+            b.farFound = contactMargin + length(b.v) * stepDt + rigidThin(b);
+        }
     for (int k = 0; k < n; ++k) {
         for (const Cand& cd : m_groupCand[(size_t)groups[k]]) {
             RigidBody& b = m_bodies[(size_t)cd.body];
             if (!b.awake || b.invMass <= 0.0f) continue;
-            staticContacts(cd.body, cd.shape, world, contactMargin + stepReach(b, stepDt), out);
+            staticContacts(cd.body, cd.shape, world, stepDt, out);
         }
     }
-    Vec3 pa[8], pb[8], ne[8];
     for (int pi = 0; pi < npairs; ++pi) {
-        {
-            const int ga = pairs[2 * pi], gb = pairs[2 * pi + 1];
-            for (int ia : m_groupBodies[(size_t)ga]) {
-                RigidBody& a = m_bodies[(size_t)ia];
-                if (!a.alive) continue;
-                Vec3 alo, ahi;
-                bodyBounds(a, alo, ahi);
-                for (int ib : m_groupBodies[(size_t)gb]) {
-                    RigidBody& b = m_bodies[(size_t)ib];
-                    if (!b.alive) continue;
-                    if (a.invMass <= 0.0f && b.invMass <= 0.0f) continue;
-                    if (!(a.collideMask & b.layer) || !(b.collideMask & a.layer)) continue;
-                    const float mg = contactMargin + stepReach(a, stepDt) + stepReach(b, stepDt);
-                    Vec3 blo, bhi;
-                    bodyBounds(b, blo, bhi);
-                    if (alo.x > bhi.x + mg || ahi.x < blo.x - mg || alo.y > bhi.y + mg ||
-                        ahi.y < blo.y - mg || alo.z > bhi.z + mg || ahi.z < blo.z - mg) continue;
-                    const int k = pairContacts(a, b, pa, pb, ne, mg);
-                    if (k > 0) {
-                        if (!a.awake) { a.awake = true; a.still = 0.0f; }
-                        if (!b.awake) { b.awake = true; b.still = 0.0f; }
+        const int ga = pairs[2 * pi], gb = pairs[2 * pi + 1];
+        for (int ia : m_groupBodies[(size_t)ga]) {
+            RigidBody& a = m_bodies[(size_t)ia];
+            if (!a.alive) continue;
+            Vec3 alo, ahi;
+            rigidBounds(a, alo, ahi);
+            for (int ib : m_groupBodies[(size_t)gb]) {
+                RigidBody& b = m_bodies[(size_t)ib];
+                if (!b.alive) continue;
+                if (a.invMass <= 0.0f && b.invMass <= 0.0f) continue;
+                if (!(a.collideMask & b.layer) || !(b.collideMask & a.layer)) continue;
+                const float mg = contactMargin + stepReach(a, stepDt) + stepReach(b, stepDt);
+                Vec3 blo, bhi;
+                rigidBounds(b, blo, bhi);
+                if (alo.x > bhi.x + mg || ahi.x < blo.x - mg || alo.y > bhi.y + mg ||
+                    ahi.y < blo.y - mg || alo.z > bhi.z + mg || ahi.z < blo.z - mg) continue;
+                Touches room;
+                Touch* const t = room.data();
+                int k = 0;
+                const Vec3 go = (a.v - b.v) * stepDt;
+                const bool quick = dot(go, go) > sq(std::min(rigidThin(a), rigidThin(b)));
+                if (!quick && a.shape != RigidShapeKind::Compound && b.shape != RigidShapeKind::Compound) {
+                    Vec3 pa[4], pb[4], ne[4];
+                    k = pairContacts(a, b, pa, pb, ne, mg);
+                    for (int i = 0; i < k; ++i) {
+                        t[i].n = ne[i]; t[i].pa = pa[i]; t[i].pb = pb[i];
+                        t[i].pieceA = a.piece; t[i].pieceB = b.piece;
+                        t[i].matA = a.material; t[i].matB = b.material;
                     }
-                    for (int i = 0; i < k; ++i) addContact(ia, ib, -2, ne[i], pa[i], pb[i], out);
+                } else {
+                    const float turn = contactMargin + (length(a.w) * rigidReach(a) + length(b.w) * rigidReach(b)) * stepDt;
+                    const int na = rigidShapeCount(a), nb = rigidShapeCount(b);
+                    ConvexShape A, B;
+                    for (int i = 0; i < na; ++i) {
+                        rigidShapeAt(a, i, a.x, A);
+                        Vec3 lo, hi;
+                        A.bounds(lo, hi);
+                        for (int j = 0; j < nb && k + 4 <= kTouch; ++j) {
+                            rigidShapeAt(b, j, a.x, B);
+                            B.bounds(blo, bhi);
+                            if (lo.x > bhi.x + mg || hi.x < blo.x - mg || lo.y > bhi.y + mg || hi.y < blo.y - mg ||
+                                lo.z > bhi.z + mg || hi.z < blo.z - mg) continue;
+                            int got;
+                            if (quick) got = sweptContacts(A, B, go, turn, t + k, kTouch - k);
+                            else {
+                                Vec3 pa[4], pb[4], ne[4];
+                                got = collide(A, B, mg, ne, pa, pb);
+                                for (int q = 0; q < got; ++q) { t[k + q].n = ne[q]; t[k + q].pa = pa[q]; t[k + q].pb = pb[q]; }
+                            }
+                            for (int q = 0; q < got; ++q, ++k) {
+                                t[k].pieceA = (int16_t)rigidShapePiece(a, i);
+                                t[k].pieceB = (int16_t)rigidShapePiece(b, j);
+                                t[k].matA = rigidShapeMaterial(a, i);
+                                t[k].matB = rigidShapeMaterial(b, j);
+                            }
+                        }
+                    }
+                    if (na > 1 || nb > 1) k = thinOut(t, k);
                 }
+                if (k > 0) {
+                    if (!a.awake) { a.awake = true; a.still = 0.0f; }
+                    if (!b.awake) { b.awake = true; b.still = 0.0f; }
+                }
+                for (int i = 0; i < k; ++i) addContact(ia, ib, -2, t[i], out);
             }
         }
     }
@@ -960,7 +1288,7 @@ void RigidSet::solveContacts(std::vector<RigidContact>& contacts, float h, bool 
         for (RigidContact& c : contacts) {
             RigidBody& a = m_bodies[(size_t)c.a];
             RigidBody* b = c.b >= 0 ? &m_bodies[(size_t)c.b] : nullptr;
-            const float s = dot(c.n, anchorA(a, c) - anchorB(b, c));
+            const float s = gapNow(a, b, c);
             float bias = 0.0f, ms = 1.0f, is = 0.0f;
             if (s > 0.0f) {
                 bias = s * invH;                    // not touching yet: close the gap, no more
@@ -1016,8 +1344,10 @@ void RigidSet::solveContacts(std::vector<RigidContact>& contacts, float h, bool 
     if (useBias) return;
     // After the relax pass the impulses are this sub step's: what the
     // contacts did to each body.
-    for (const RigidContact& c : contacts) {
+    for (RigidContact& c : contacts) {
         RigidBody& a = m_bodies[(size_t)c.a];
+        c.sumN += c.lambdaN;
+        c.sumT += c.t1 * c.jt1 + c.t2 * c.jt2;
         a.hitJ += c.n * c.lambdaN;
         a.hitPeak = std::max(a.hitPeak, c.lambdaN * invH);
         if (c.b >= 0) {
@@ -1038,6 +1368,7 @@ void RigidSet::restitution(std::vector<RigidContact>& contacts) {
         const float lam = std::max(c.lambdaN + imp, 0.0f);
         const float dl = lam - c.lambdaN;
         c.lambdaN = lam;
+        c.sumN += dl;
         if (dl != 0.0f) contactImpulse(a, b, c, c.n * dl);
     }
 }
@@ -1047,7 +1378,13 @@ bool RigidSet::spinsFast(const int* groups, int n, float h) const {
     for (int k = 0; k < n; ++k)
         for (int bi : m_groupBodies[(size_t)groups[k]]) {
             const RigidBody& b = m_bodies[(size_t)bi];
-            if (b.awake && dot(b.w, b.w) > lim * lim) return true;
+            if (!b.awake) continue;
+            if (dot(b.w, b.w) > lim * lim) return true;
+            // Turned aside: the rest of the step, some four sub steps, no
+            // longer goes where it was looked.
+            const Vec3 dv = b.v - b.foundV;
+            const float thin = rigidThin(b), t2 = 16.0f * h * h;
+            if (dot(b.v, b.v) * t2 > thin * thin && dot(dv, dv) * t2 > std::max(contactMargin * contactMargin, 0.25f * thin * thin)) return true;
         }
     return false;
 }
@@ -1056,11 +1393,15 @@ void RigidSet::storeContacts(const int* groups, int n, const std::vector<RigidCo
     for (int k = 0; k < n; ++k)
         for (int bi : m_groupBodies[(size_t)groups[k]]) m_memo[(size_t)bi].n = 0;
     for (const RigidContact& c : contacts) {
-        ContactMemo& m = m_memo[(size_t)c.a];
-        if (m.n >= ContactMemo::kMax) continue;
+        if (c.spent) continue;
+        // With body a; a slab with thirty things on it has no more room, and
+        // then the thing on it keeps the point.
+        const bool atA = m_memo[(size_t)c.a].n < ContactMemo::kMax;
+        if (!atA && (c.b < 0 || m_memo[(size_t)c.b].n >= ContactMemo::kMax)) continue;
+        ContactMemo& m = m_memo[(size_t)(atA ? c.a : c.b)];
         ContactMemo::Point& p = m.pt[m.n++];
-        p.other = c.b >= 0 ? c.b : -10 - c.shape;
-        p.la = c.la;
+        p.other = atA ? (c.b >= 0 ? c.b : -10 - c.shape) : c.a;
+        p.la = atA ? c.la : c.lb;
         p.lambdaN = c.lambdaN;
         p.jt = c.t1 * c.jt1 + c.t2 * c.jt2;
         p.jr = c.jr;

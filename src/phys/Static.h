@@ -41,7 +41,11 @@ enum class StaticKind : uint8_t { Box, OBox, Capsule, Tri };
 
 // Surface the shape is made of. The table of what each one means lives in
 // PhysMaterial.h; the shapes only carry the index.
+struct ConvexShape;
+
 struct StaticShape {
+    // flags: bit 0 - switched off; bits 1..3 - the edge from corner k to the
+    // next is a seam of the mesh, not an edge (build() finds them).
     StaticKind kind = StaticKind::Box;
     uint8_t    material = 0;
     uint16_t   flags = 0;
@@ -133,6 +137,9 @@ public:
     int count() const { return (int)m_shapes.size(); }
     float cellSize = 64.0f;            // m; set before adding anything
     const StaticShape& shape(int i) const { return m_shapes[(size_t)i]; }
+    // The same as a convex shape about the point `origin` (Collide.h).
+    void shapeAt(int i, const Vec3& origin, ConvexShape& out) const;
+    uint8_t groundMaterial() const { return m_groundMat; }
     const std::vector<StaticEdge>& edges() const { return m_edges; }
     bool hasGround() const { return m_hasGround; }
     void setNoGround() { m_hasGround = false; }

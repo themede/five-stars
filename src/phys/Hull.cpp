@@ -10,6 +10,7 @@
 //  patch would be cut along a diagonal nobody drew.
 // =============================================================================
 #include "Hull.h"
+#include "Collide.h"
 #include <algorithm>
 #include <cmath>
 
@@ -17,39 +18,23 @@ namespace pm {
 
 namespace {
 
-struct D3 {
-    double x = 0, y = 0, z = 0;
-    D3() = default;
-    D3(double X, double Y, double Z) : x(X), y(Y), z(Z) {}
-    explicit D3(const Vec3& v) : x(v.x), y(v.y), z(v.z) {}
-    D3 operator+(const D3& o) const { return D3(x + o.x, y + o.y, z + o.z); }
-    D3 operator-(const D3& o) const { return D3(x - o.x, y - o.y, z - o.z); }
-    D3 operator*(double s) const { return D3(x * s, y * s, z * s); }
-    Vec3 f() const { return Vec3((float)x, (float)y, (float)z); }
-};
-inline double dot(const D3& a, const D3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-inline D3 cross(const D3& a, const D3& b) {
-    return D3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-}
-inline double length(const D3& a) { return std::sqrt(dot(a, a)); }
-
 // A triangle while the hull grows. adj[k] is across the edge v[k] -> v[k + 1].
 struct Tri {
     int v[3], adj[3];
-    D3 n;
+    Vec3d n;
     double d = 0;
     bool alive = true;
-    void plane(const std::vector<D3>& p) {
+    void plane(const std::vector<Vec3d>& p) {
         n = cross(p[(size_t)v[1]] - p[(size_t)v[0]], p[(size_t)v[2]] - p[(size_t)v[0]]);
         const double l = length(n);
-        n = l > 0 ? n * (1.0 / l) : D3(0, 0, 0);
+        n = l > 0 ? n * (1.0 / l) : Vec3d(0, 0, 0);
         d = dot(n, p[(size_t)v[0]]);
     }
-    double above(const D3& q) const { return dot(n, q) - d; }
+    double above(const Vec3d& q) const { return dot(n, q) - d; }
 };
 
 struct Grower {
-    std::vector<D3> p;
+    std::vector<Vec3d> p;
     std::vector<Tri> t;
     double tol = 0;             // nothing this close to a plane is off it
 
@@ -59,7 +44,7 @@ struct Grower {
         // the point farthest off that plane.
         int ex[6] = { 0, 0, 0, 0, 0, 0 };
         for (int i = 1; i < n; ++i) {
-            const D3& q = p[(size_t)i];
+            const Vec3d& q = p[(size_t)i];
             if (q.x < p[(size_t)ex[0]].x) ex[0] = i;
             if (q.x > p[(size_t)ex[1]].x) ex[1] = i;
             if (q.y < p[(size_t)ex[2]].y) ex[2] = i;
@@ -75,7 +60,7 @@ struct Grower {
                 if (l > best) { best = l; a = ex[i]; b = ex[j]; }
             }
         if (best <= tol) return false;
-        const D3 ab = (p[(size_t)b] - p[(size_t)a]) * (1.0 / best);
+        const Vec3d ab = (p[(size_t)b] - p[(size_t)a]) * (1.0 / best);
         int c = -1;
         best = tol;
         for (int i = 0; i < n; ++i) {
@@ -83,7 +68,7 @@ struct Grower {
             if (l > best) { best = l; c = i; }
         }
         if (c < 0) return false;
-        D3 nn = cross(p[(size_t)b] - p[(size_t)a], p[(size_t)c] - p[(size_t)a]);
+        Vec3d nn = cross(p[(size_t)b] - p[(size_t)a], p[(size_t)c] - p[(size_t)a]);
         nn = nn * (1.0 / length(nn));
         int d = -1;
         best = tol;
@@ -116,7 +101,7 @@ struct Grower {
     // Takes in point i, seen by face f. False (and nothing changed) if the
     // hole it would leave is not one plain loop.
     bool add(int i, int f) {
-        const D3& q = p[(size_t)i];
+        const Vec3d& q = p[(size_t)i];
         // Faces the point is in the plane of go too, or the fan would lay a
         // sliver along them.
         std::vector<int> seen{ f }, stack{ f };
@@ -273,16 +258,16 @@ bool buildHull(const Vec3* pts, int n, Hull& out, int maxVerts) {
         hi = maxV(hi, pts[i]);
         far = std::max(far, std::max(std::fabs(pts[i].x), std::max(std::fabs(pts[i].y), std::fabs(pts[i].z))));
     }
-    const D3 mid = (D3(lo) + D3(hi)) * 0.5;
-    const double size = length(D3(hi) - D3(lo));
+    const Vec3d mid = (Vec3d(lo) + Vec3d(hi)) * 0.5;
+    const double size = length(Vec3d(hi) - Vec3d(lo));
     Grower g;
     // As flat as a float that far out can say, and a hair of its size.
     g.tol = std::max(size * 2.0e-5, (double)far * 2.0e-7);
     g.p.reserve((size_t)n);
     for (int i = 0; i < n; ++i) {
-        const D3 q = D3(pts[i]) - mid;
+        const Vec3d q = Vec3d(pts[i]) - mid;
         bool twin = false;
-        for (const D3& o : g.p) if (length(o - q) <= g.tol) { twin = true; break; }
+        for (const Vec3d& o : g.p) if (length(o - q) <= g.tol) { twin = true; break; }
         if (!twin) g.p.push_back(q);
     }
     if (g.p.size() < 4 || !g.start()) return false;
@@ -300,9 +285,9 @@ bool buildHull(const Vec3* pts, int n, Hull& out, int maxVerts) {
     double vol = 0, c[3] = { 0, 0, 0 }, m[6] = { 0, 0, 0, 0, 0, 0 };
     for (const auto& r : rings)
         for (size_t k = 1; k + 1 < r.size(); ++k) {
-            const D3 &a = g.p[(size_t)r[0]], &b = g.p[(size_t)r[k]], &e = g.p[(size_t)r[k + 1]];
+            const Vec3d &a = g.p[(size_t)r[0]], &b = g.p[(size_t)r[k]], &e = g.p[(size_t)r[k + 1]];
             const double v = dot(a, cross(b, e)) / 6.0;
-            const D3 s = a + b + e;
+            const Vec3d s = a + b + e;
             vol += v;
             c[0] += v * s.x * 0.25; c[1] += v * s.y * 0.25; c[2] += v * s.z * 0.25;
             const double w = v / 20.0;
@@ -314,7 +299,7 @@ bool buildHull(const Vec3* pts, int n, Hull& out, int maxVerts) {
             m[5] += w * (a.y * a.z + b.y * b.z + e.y * e.z + s.y * s.z);
         }
     if (vol <= 0) return false;
-    const D3 com(c[0] / vol, c[1] / vol, c[2] / vol);
+    const Vec3d com(c[0] / vol, c[1] / vol, c[2] / vol);
     out.com = (mid + com).f();
     out.volume = (float)vol;
     out.cov[0] = (float)(m[0] / vol - com.x * com.x);
@@ -329,7 +314,7 @@ bool buildHull(const Vec3* pts, int n, Hull& out, int maxVerts) {
         Hull::Face f;
         f.first = (uint16_t)out.loop.size();
         f.count = (uint16_t)r.size();
-        D3 nn;
+        Vec3d nn;
         for (size_t k = 0; k < r.size(); ++k) {
             const int v = r[k];
             if (index[(size_t)v] < 0) {
@@ -368,12 +353,12 @@ bool buildHull(const Vec3* pts, int n, Hull& out, int maxVerts) {
     for (const Vec3& v : out.verts) {
         out.lo = minV(out.lo, v);
         out.hi = maxV(out.hi, v);
-        out.radius = std::max(out.radius, pm::length(v));
+        out.radius = std::max(out.radius, length(v));
     }
     out.thin = 1e30f;
     for (const Hull::Face& f : out.faces) {
         float low = 1e30f;
-        for (const Vec3& v : out.verts) low = std::min(low, pm::dot(f.n, v));
+        for (const Vec3& v : out.verts) low = std::min(low, dot(f.n, v));
         out.thin = std::min(out.thin, 0.5f * (f.d - low));
     }
     return true;
@@ -508,11 +493,11 @@ void turned(const Quat& q, const float c[6], double out[6]) {
 bool assemble(std::vector<Part>& parts, const Vec3& pos, const Quat& rot, RigidBody& out) {
     out = RigidBody();
     double M = 0;
-    D3 com;
+    Vec3d com;
     int heaviest = 0;
     for (size_t i = 0; i < parts.size(); ++i) {
         M += parts[i].mass;
-        com = com + D3(parts[i].s.c) * parts[i].mass;
+        com = com + Vec3d(parts[i].s.c) * parts[i].mass;
         if (parts[i].mass > parts[(size_t)heaviest].mass) heaviest = (int)i;
     }
     if (parts.empty() || M <= 0) { out.alive = false; out.invMass = 0.0f; return false; }
@@ -542,7 +527,7 @@ bool assemble(std::vector<Part>& parts, const Vec3& pos, const Quat& rot, RigidB
     for (const Part& p : parts) {
         double c[6];
         turned(p.s.q, p.cov, c);
-        const D3 d = D3(p.s.c) - com;
+        const Vec3d d = Vec3d(p.s.c) - com;
         const double off[6] = { d.x * d.x, d.y * d.y, d.z * d.z, d.x * d.y, d.x * d.z, d.y * d.z };
         for (int k = 0; k < 6; ++k) C[k] += p.mass / M * (c[k] + off[k]);
     }
@@ -558,7 +543,7 @@ bool assemble(std::vector<Part>& parts, const Vec3& pos, const Quat& rot, RigidB
     sh->thin = 1e30f;
     for (const Part& p : parts) {
         RigidShape s = p.s;
-        s.c = rotate(toBody, (D3(p.s.c) - com).f());
+        s.c = rotate(toBody, (Vec3d(p.s.c) - com).f());
         s.q = normalize(toBody * p.s.q);
         const Vec3 ax = rotate(s.q, Vec3(1, 0, 0)), ay = rotate(s.q, Vec3(0, 1, 0)), az = rotate(s.q, Vec3(0, 0, 1));
         if (s.hull) {

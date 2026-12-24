@@ -35,6 +35,7 @@ namespace pm {
 
 class SoftBody;
 struct Hull;
+struct ConvexShape;
 
 // Compound is a body's only: its shapes are in RigidBody::shapes. Hull is a
 // piece's only: a body that is one hull is a Compound of one.
@@ -101,11 +102,15 @@ struct RigidBody {
     bool  awake = true;
     bool  kinematic = false;                // moved by the game, infinite mass
     bool  alive = true;
+    bool  whirls = false;                   // turning fast enough to be carried by its angular momentum this sub step
     float still = 0.0f;
     Vec3  force, torque;                    // outside loads for this outer step
     Vec3  hitJ;                             // impulse taken from contacts last outer step
     float hitPeak = 0.0f;                   // largest single contact impulse last outer step
     Vec3  iiw[3];                           // world inverse inertia (rows), kept by the solver
+    Vec3  foundX, foundV;                   // where it was, and how fast, when its contacts were found
+    float farStep = 0.0f, farFound = 0.0f;  // m it can still go before the shapes looked up for this step, and the
+                                            // contacts found among them, no longer cover it
 
     Vec3 toWorld(const Vec3& local) const { return x + rotate(q, local); }
     Vec3 pointVel(const Vec3& world) const { return v + cross(w, world - x); }
@@ -122,6 +127,17 @@ struct RigidBody {
 // Mass properties from shape and density (kg/m^3).
 void rigidSetMass(RigidBody& b, float mass);
 float rigidVolume(const RigidBody& b);
+
+// The convex shapes a body is made of, one at a time, about the point
+// `origin` (world): what queries and drawing go through.
+int  rigidShapeCount(const RigidBody& b);
+void rigidShapeAt(const RigidBody& b, int i, const Vec3& origin, ConvexShape& out);
+uint8_t rigidShapeMaterial(const RigidBody& b, int i);
+int  rigidShapePiece(const RigidBody& b, int i);
+// The farthest point from the centre of mass, and half the smallest width.
+float rigidReach(const RigidBody& b);
+float rigidThin(const RigidBody& b);
+void  rigidBounds(const RigidBody& b, Vec3& lo, Vec3& hi);
 
 enum class JointKind : uint8_t {
     Ball,       // a point, free in rotation (then limited by the cone below)
@@ -178,6 +194,7 @@ struct RigidContact {
     int   shape = -2;                       // static shape, -1 ground, -2 = body b
     Vec3  la, lb;                           // anchors: on a (a's local), on b (b's local, or world if static)
     Vec3  ra, rb;                           // the anchors' offsets from the centres when found (world)
+    float gap0 = 0.0f;                      // separation when found, less what ra and rb have in it
     Vec3  n;                                // from b into a
     Vec3  t1, t2;                           // tangents
     float massN = 0.0f, massT1 = 0.0f, massT2 = 0.0f;   // effective masses
@@ -192,20 +209,9 @@ struct RigidContact {
     Vec3  sumT;                             // friction impulse over it, on a (world)
     int16_t pieceA = -1, pieceB = -1;       // RigidShape::piece of the two
     uint8_t matA = 0, matB = 0;
-};
-
-// What one point of contact did over the last outer step, for whoever listens
-// to it: a sound, a scratch, a load on the nails of a crate.
-struct ContactReport {
-    int   a = -1, b = -1;                   // bodies; b = -1: the static world
-    int   shape = -1;                       // static shape, -1 the ground (only if b = -1)
-    int16_t pieceA = -1, pieceB = -1;       // RigidShape::piece
-    uint8_t matA = 0, matB = 0;
-    Vec3  p, n;                             // where (world), and out of b into a
-    float impulse = 0.0f;                   // N s along n, on a (and back on b)
-    Vec3  friction;                         // N s across, on a
-    float approach = 0.0f;                  // m/s it was closing at when found, 0 if it was not
-    float slide = 0.0f;                     // m/s across, at the end of the step
+    // Found again half way through the step (see spinsFast): this one has done
+    // what it did, and stays only to be read.
+    bool    spent = false;
 };
 
 class RigidSet {
@@ -232,10 +238,6 @@ public:
     void applyImpulse(int body, const Vec3& impulse, const Vec3& worldPoint);
     void groupBounds(int g, float reach, Vec3& lo, Vec3& hi) const;
     float groupCost(int g) const;
-    // The contacts that pushed in the last outer step group g was awake for,
-    // held by the group of ContactReport::a. Read them between steps
-    // (PhysStepHook::afterStep), all groups to see all of them.
-    const std::vector<ContactReport>& contacts(int g) const { return m_groupReports[(size_t)g]; }
 
     // ---- stepping, per island (called by PhysWorld) ------------------------
     // Contact candidates against the static world for every body of a group.
@@ -261,7 +263,9 @@ public:
     // of h? Then the contacts found at the start of the step no longer cover
     // it: a 5 cm box glancing off a post at 100 km/h spins at several hundred
     // rad/s and turns right round in one step, and the corners that were at
-    // the back go into the post. PhysWorld then finds them again.
+    // the back go into the post. PhysWorld then finds them again. The same
+    // for a small thing going fast that has been turned aside: what was found
+    // was what lay in its old way.
     bool spinsFast(const int* groups, int n, float h) const;
     // How long the group has been still (0 while anything in it moves).
     float endGroup(int g, float stepDt);
@@ -294,9 +298,22 @@ public:
     // No body turns more than this in one sub step, whatever hit it: a
     // safety net under the contacts, not a speed anything reaches in play.
     float maxTurn = 0.25f * PI;      // rad per sub step
+    // Turning faster than this, a body keeps its angular momentum and its
+    // spin follows from where it has turned to. The plain step of the
+    // gyroscopic term feeds a long thin thing energy: a stick thrown with a
+    // spin of 10 rad/s had seven times its energy after four seconds of flight.
+    float whirlSpin = 2.0f;          // rad/s
 
 private:
     struct Cand { int body; int shape; };   // shape -1 = ground
+    // A point on its way to being a contact: about body a's centre.
+    struct Touch { Vec3 n, pa, pb; int16_t pieceA = -1, pieceB = -1; uint8_t matA = 0, matB = 0; };
+    static const int kTouch = 96;
+    struct Touches {                        // room for them, not cleared: most bodies need four
+        alignas(Touch) unsigned char raw[sizeof(Touch) * kTouch];
+        Touch* data() { return reinterpret_cast<Touch*>(raw); }
+    };
+    static int thinOut(Touch* t, int n);
     // The contact points a body ended last step with, for the warm start.
     struct ContactMemo {
         static const int kMax = 24;
@@ -305,10 +322,12 @@ private:
         uint32_t used = 0;                   // matched this step
         Point pt[kMax];
     };
-    void staticContacts(int body, int shape, const StaticWorld& world, float margin,
+    void staticContacts(int body, int shape, const StaticWorld& world, float stepDt,
                         std::vector<RigidContact>& out);
-    void addContact(int a, int b, int shape, const Vec3& n, const Vec3& pa, const Vec3& pb,
-                    std::vector<RigidContact>& out);
+    int  sweptContacts(const ConvexShape& A, const ConvexShape& B, const Vec3& go,
+                       float margin, Touch* t, int room) const;
+    void addContact(int a, int b, int shape, const Touch& t, std::vector<RigidContact>& out);
+    void warmFrom(int body, int other, const Vec3& at, RigidContact& c);
     void solveJoint(Joint& j, const JointPose& p, RigidBody& a, RigidBody* b, float h, bool useBias);
     void prepareJoints(const int* groups, int n);
     std::vector<JointPose> m_jpose;                  // by joint
@@ -319,7 +338,6 @@ private:
     std::vector<std::vector<int>> m_groupJoints;
     std::vector<std::vector<Cand>> m_groupCand;
     std::vector<std::vector<int>>  m_groupShapes;   // query scratch, one per group
-    std::vector<std::vector<ContactReport>> m_groupReports;
     std::vector<int> m_free;
 };
 

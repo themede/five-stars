@@ -2,6 +2,7 @@
 //  Collide.cpp - contact points for every pair of shapes. See Collide.h.
 // =============================================================================
 #include "Collide.h"
+#include "Hull.h"
 #include "Static.h"
 #include <algorithm>
 #include <cmath>
@@ -358,8 +359,26 @@ int collideCapsuleCapsule(const Vec3& a0, const Vec3& a1, float ra, const Vec3& 
 // Separating axes (the triangle's normal, the box's three, the nine edge
 // crosses), then: the box face against the triangle clipped to it, the
 // triangle clipped to a box face, or the closest points of two edges.
+
+// The corners of t farthest along L: is all of that a seam the surface goes on
+// across? Then L is not a way out of the surface, only out of this triangle.
+static bool onSeam(const Vec3* t, const Vec3& L, unsigned inner) {
+    if (!inner) return false;
+    const float d[3] = { dot(t[0], L), dot(t[1], L), dot(t[2], L) };
+    const float top = std::max(d[0], std::max(d[1], d[2])) - 1.0e-4f;
+    int n = 0, last = 0;
+    bool on[3];
+    for (int k = 0; k < 3; ++k) { on[k] = d[k] >= top; if (on[k]) { ++n; last = k; } }
+    if (n == 3) return false;                       // the face itself
+    if (n == 2) {
+        const int e = on[0] && on[1] ? 0 : (on[1] && on[2] ? 1 : 2);
+        return (inner >> e & 1u) != 0;
+    }
+    return (inner >> last & 1u) && (inner >> ((last + 2) % 3) & 1u);
+}
+
 int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Vec3& nOut, Vec3* pa,
-                  Vec3* pb) {
+                  Vec3* pb, unsigned inner) {
     Vec3 nT = cross(t[1] - t[0], t[2] - t[0]);
     const float ln = length(nT);
     if (ln < 1.0e-9f) return 0;
@@ -403,6 +422,19 @@ int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Ve
         return true;
     };
     if (!consider(nT, 0, 0, 0)) return 0;
+    if (onlyFace) {
+        // Behind the face, but has it come through it? A box standing on a
+        // step is behind the riser too, and over its top edge by the hair it
+        // sinks: only something well inside the triangle's sides came through.
+        const float hair = -std::min(0.01f, 0.3f * std::min(A.h[0], std::min(A.h[1], A.h[2])));
+        for (int i = 0; i < 6; ++i) {
+            const Vec3 L = i < 3 ? A.ax[i] : normalizeSafe(cross(t[(i + 1) % 3] - t[i - 3], nT), nT);
+            if (std::fabs(dot(L, nT)) > 0.7f) continue;
+            const float c = dot(A.c, L), r = boxReach(A, L);
+            const float a = dot(t[0], L), b = dot(t[1], L), e = dot(t[2], L);
+            if (std::max(c - r - std::max(a, std::max(b, e)), std::min(a, std::min(b, e)) - c - r) > hair) return 0;
+        }
+    }
     if (!onlyFace) {
         for (int i = 0; i < 3; ++i) if (!consider(A.ax[i], 1, i, 0)) return 0;
         for (int i = 0; i < 3; ++i)
@@ -410,6 +442,10 @@ int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Ve
                 if (!consider(cross(A.ax[i], t[(j + 1) % 3] - t[j]), 2, i, j)) return 0;
     }
     if (kind < 0) return 0;
+    if (kind != 0 && onSeam(t, bestL, inner)) {
+        kind = 0;                                   // the seam is not a side: out of the face, whatever it says there
+        bestL = cside >= 0.0f ? nT : -nT;
+    }
     const Vec3 L = bestL;                          // from the triangle into the box
     nOut = L;
 
@@ -490,7 +526,7 @@ int collideBoxTri(const BoxPose& A, const Vec3* t, float thick, float margin, Ve
 
 // -------------------------------------------------- capsule vs triangle ---
 int collideCapsuleTri(const Vec3& a0, const Vec3& a1, float r, const Vec3* t, float thick, float margin,
-                      Vec3* n, Vec3* pa, Vec3* pb) {
+                      Vec3* n, Vec3* pa, Vec3* pb, unsigned seams) {
     Vec3 nT = cross(t[1] - t[0], t[2] - t[0]);
     const float ln = length(nT);
     if (ln < 1.0e-9f) return 0;
@@ -517,6 +553,8 @@ int collideCapsuleTri(const Vec3& a0, const Vec3& a1, float r, const Vec3* t, fl
         out.nn = nn;
         out.depth = r - dist;
         out.pb = q - nn * dist;
+        // Past a seam: the triangle over there holds it, straight out of its face.
+        if (seams && std::fabs(dot(nn, nT)) < 0.9998f && onSeam(t, nn, seams)) return false;
         return out.depth > -margin;
     };
     Cand ends[2], inner;
@@ -555,6 +593,798 @@ int collideCapsuleTri(const Vec3& a0, const Vec3& a1, float r, const Vec3* t, fl
     if (okE[1]) put(ends[1]);
     if (okI) put(inner);
     return k;
+}
+
+
+// ================================================================ hulls ===
+// A flat-sided shape about the point the contact is worked out in: its corners
+// and planes there, its faces and edges from the hull.
+namespace {
+
+struct Poly {
+    const Hull* h = nullptr;
+    Vec3  v[Hull::kMaxVerts];
+    Vec3  n[Hull::kMaxFaces];
+    float d[Hull::kMaxFaces];
+    int   nv = 0, nf = 0;
+    Vec3  lo, hi;
+};
+
+void poseCorners(const HullPose& P, Vec3* v, Vec3& lo, Vec3& hi) {
+    lo = Vec3(1e30f);
+    hi = Vec3(-1e30f);
+    for (size_t i = 0; i < P.h->verts.size(); ++i) {
+        const Vec3& p = P.h->verts[i];
+        v[i] = P.c + P.ax[0] * p.x + P.ax[1] * p.y + P.ax[2] * p.z;
+        lo = minV(lo, v[i]);
+        hi = maxV(hi, v[i]);
+    }
+}
+
+void pose(const HullPose& P, Poly& o) {
+    o.h = P.h;
+    o.nv = (int)P.h->verts.size();
+    o.nf = (int)P.h->faces.size();
+    poseCorners(P, o.v, o.lo, o.hi);
+    for (int i = 0; i < o.nf; ++i) {
+        const Hull::Face& f = P.h->faces[(size_t)i];
+        o.n[i] = P.ax[0] * f.n.x + P.ax[1] * f.n.y + P.ax[2] * f.n.z;
+        o.d[i] = f.d + dot(o.n[i], P.c);
+    }
+}
+
+const Hull& unitBox() {
+    static const Hull box = [] {
+        Vec3 p[8];
+        for (int k = 0; k < 8; ++k) p[k] = Vec3((k & 1) ? 1.0f : -1.0f, (k & 2) ? 1.0f : -1.0f, (k & 4) ? 1.0f : -1.0f);
+        Hull h;
+        buildHull(p, 8, h);
+        return h;
+    }();
+    return box;
+}
+
+void pose(const BoxPose& B, Poly& o) {
+    const Hull& u = unitBox();
+    o.h = &u;
+    o.nv = 8;
+    o.nf = 6;
+    const Vec3 x = B.ax[0] * B.h[0], y = B.ax[1] * B.h[1], z = B.ax[2] * B.h[2];
+    const Vec3 e(std::fabs(x.x) + std::fabs(y.x) + std::fabs(z.x), std::fabs(x.y) + std::fabs(y.y) + std::fabs(z.y),
+                 std::fabs(x.z) + std::fabs(y.z) + std::fabs(z.z));
+    o.lo = B.c - e;
+    o.hi = B.c + e;
+    for (int i = 0; i < 8; ++i) o.v[i] = B.c + x * u.verts[(size_t)i].x + y * u.verts[(size_t)i].y + z * u.verts[(size_t)i].z;
+    for (int i = 0; i < 6; ++i) {
+        const Vec3& n = u.faces[(size_t)i].n;
+        o.n[i] = B.ax[0] * n.x + B.ax[1] * n.y + B.ax[2] * n.z;
+        o.d[i] = dot(o.n[i], B.c) + std::fabs(n.x) * B.h[0] + std::fabs(n.y) * B.h[1] + std::fabs(n.z) * B.h[2];
+    }
+}
+
+inline float lowest(const Vec3* v, int n, const Vec3& L, int& at) {
+    float m = dot(v[0], L);
+    at = 0;
+    for (int i = 1; i < n; ++i) {
+        const float d = dot(v[i], L);
+        if (d < m) { m = d; at = i; }
+    }
+    return m;
+}
+
+inline bool edgeNear(const Vec3& a, const Vec3& b, const Vec3& lo, const Vec3& hi, float r) {
+    return std::min(a.x, b.x) <= hi.x + r && std::max(a.x, b.x) >= lo.x - r && std::min(a.y, b.y) <= hi.y + r &&
+           std::max(a.y, b.y) >= lo.y - r && std::min(a.z, b.z) <= hi.z + r && std::max(a.z, b.z) >= lo.z - r;
+}
+
+// The best way apart found so far. The same bias to faces as box against box,
+// and for the same reasons.
+struct Way {
+    float s = -1e30f;
+    int   kind = -1, ia = 0, ib = 0;
+    Vec3  L;
+    void offer(float t, int k, int a, int b, const Vec3& dir) {
+        const float m = std::fabs(s);
+        if (kind < 0 || t > (k == 2 ? s + 0.05f * m + 0.001f : (k == 1 ? s + 0.02f * m + 1.0e-4f : s))) {
+            s = t; kind = k; ia = a; ib = b; L = dir;
+        }
+    }
+};
+
+// Of the faces that meet in corner v, the one most against L.
+int facing(const Poly& P, int v, const Vec3& L) {
+    int best = 0;
+    float low = 1e30f;
+    for (int f = 0; f < P.nf; ++f) {
+        const float d = dot(P.n[f], L);
+        if (d >= low) continue;
+        const Hull::Face& F = P.h->faces[(size_t)f];
+        for (int k = 0; k < F.count; ++k)
+            if (P.h->loop[(size_t)(F.first + k)] == v) { low = d; best = f; break; }
+    }
+    return best;
+}
+
+const int kRing = 2 * Hull::kMaxVerts + 8;      // every cut adds one corner at most
+
+int ringOf(const Poly& P, int f, Vec3* out) {
+    const Hull::Face& F = P.h->faces[(size_t)f];
+    for (int k = 0; k < F.count; ++k) out[k] = P.v[P.h->loop[(size_t)(F.first + k)]];
+    return F.count;
+}
+
+int cutRing(const Vec3* in, int n, const Vec3& nrm, float off, Vec3* out) {
+    int m = 0;
+    float dp = n ? dot(in[0], nrm) - off : 0.0f;
+    const float d0 = dp;
+    for (int i = 0; i < n; ++i) {
+        const Vec3& p = in[i];
+        const Vec3& q = in[i + 1 < n ? i + 1 : 0];
+        const float dq = i + 1 < n ? dot(q, nrm) - off : d0;
+        if (dp <= 0.0f && m < kRing) out[m++] = p;
+        if ((dp < 0.0f) != (dq < 0.0f) && dp != dq && m < kRing) out[m++] = p + (q - p) * (dp / (dp - dq));
+        dp = dq;
+    }
+    return m;
+}
+
+// Ring `ring` of n points cut to what is over the face with corners `face`
+// (nf of them, normal N): the parts not deeper than -margin under the plane at
+// `top`, four of them. Points as cut, and how deep.
+int patch(Vec3* ring, int n, const Vec3* face, int nf, const Vec3& N, float top, float grow, float margin, Vec3* p, float* dep) {
+    Vec3 tmp[kRing];
+    Vec3 *a = ring, *b = tmp;
+    for (int k = 0; k < nf && n > 0; ++k) {
+        const Vec3& e0 = face[k];
+        const Vec3 o = normalizeSafe(cross(face[k + 1 < nf ? k + 1 : 0] - e0, N), Vec3());
+        n = cutRing(a, n, o, dot(e0, o) + grow, b);
+        std::swap(a, b);
+    }
+    int m = 0;
+    float dd[kRing];
+    for (int k = 0; k < n; ++k) {
+        const float d = top - dot(a[k], N);
+        if (d <= -margin) continue;
+        tmp[m] = a[k];                              // m <= k, so a == tmp is safe
+        dd[m++] = d;
+    }
+    m = keepFourSteady(tmp, dd, m, N);
+    for (int k = 0; k < m; ++k) { p[k] = tmp[k]; dep[k] = dd[k]; }
+    return m;
+}
+
+int collidePoly(const Poly& A, const Poly& B, float margin, Vec3& nOut, Vec3* pa, Vec3* pb) {
+    Way w;                                          // L from A towards B
+    int at;
+    for (int i = 0; i < A.nf; ++i) {
+        const float s = lowest(B.v, B.nv, A.n[i], at) - A.d[i];
+        if (s > margin) return 0;
+        w.offer(s, 0, i, at, A.n[i]);
+    }
+    for (int i = 0; i < B.nf; ++i) {
+        const float s = lowest(A.v, A.nv, B.n[i], at) - B.d[i];
+        if (s > margin) return 0;
+        w.offer(s, 1, at, i, -B.n[i]);
+    }
+    // Edge against edge. Only a pair whose normals' arcs cross (one's from A,
+    // the other's turned round) can be the way apart, and only edges that come
+    // near the other shape: the closest points of the pair are as far apart as
+    // the shapes are deep.
+    const float near = std::max(margin, std::fabs(w.s)) + 0.001f;
+    uint8_t eb[Hull::kMaxEdges];
+    int neb = 0;
+    const std::vector<Hull::Edge>& EB = B.h->edges;
+    for (size_t j = 0; j < EB.size(); ++j)
+        if (edgeNear(B.v[EB[j].a], B.v[EB[j].b], A.lo, A.hi, near)) eb[neb++] = (uint8_t)j;
+    if (neb)
+        for (size_t i = 0; i < A.h->edges.size(); ++i) {
+            const Hull::Edge& ea = A.h->edges[i];
+            const Vec3 &a0 = A.v[ea.a], &a1 = A.v[ea.b];
+            if (!edgeNear(a0, a1, B.lo, B.hi, near)) continue;
+            const Vec3 u = a1 - a0;
+            const Vec3 &na = A.n[ea.f0], &nb = A.n[ea.f1];
+            for (int q = 0; q < neb; ++q) {
+                const Hull::Edge& e = EB[eb[q]];
+                const float c = dot(B.n[e.f0], u), d = dot(B.n[e.f1], u);
+                if (c * d >= 0.0f) continue;
+                const Vec3 v = B.v[e.b] - B.v[e.a];
+                const float a = dot(na, v), b = dot(nb, v);
+                if (a * b >= 0.0f || c * b >= 0.0f) continue;
+                Vec3 L = cross(u, v);
+                const float ll = dot(L, L);
+                if (ll < 2.5e-5f * dot(u, u) * dot(v, v)) continue;     // as good as parallel: the faces know
+                L = L * (dot(L, na + nb) > 0.0f ? 1.0f / std::sqrt(ll) : -1.0f / std::sqrt(ll));
+                const float s = dot(L, B.v[e.a] - a0);
+                if (s > margin) return 0;
+                w.offer(s, 2, (int)i, eb[q], L);
+            }
+        }
+    nOut = -w.L;
+    if (w.kind == 2) {
+        const Hull::Edge &ea = A.h->edges[(size_t)w.ia], &e = EB[(size_t)w.ib];
+        segSeg(A.v[ea.a], A.v[ea.b], B.v[e.a], B.v[e.b], pa[0], pb[0]);
+        return dot(nOut, pa[0] - pb[0]) < margin ? 1 : 0;
+    }
+    const bool refA = w.kind == 0;
+    const Poly &R = refA ? A : B, &I = refA ? B : A;
+    const int rf = refA ? w.ia : w.ib, iv = refA ? w.ib : w.ia;
+    const Vec3 N = R.n[rf];
+    Vec3 ring[kRing], face[Hull::kMaxVerts], p[4];
+    float dep[4];
+    const int ni = ringOf(I, facing(I, iv, N), ring), nr = ringOf(R, rf, face);
+    int k = patch(ring, ni, face, nr, N, R.d[rf], 0.0f, margin, p, dep);
+    if (k == 0) {
+        // Past the end of the face, corner to corner: the corner nearest.
+        if (w.s < -0.001f) return 0;
+        p[0] = I.v[iv];
+        dep[0] = -w.s;
+        k = 1;
+    }
+    for (int i = 0; i < k; ++i) {
+        const Vec3 onR = p[i] + N * dep[i];
+        pa[i] = refA ? onR : p[i];
+        pb[i] = refA ? p[i] : onR;
+    }
+    return k;
+}
+
+} // namespace
+
+HullPose hullPose(const Hull& h, const Vec3& c, const Quat& q) {
+    HullPose p;
+    p.h = &h;
+    p.c = c;
+    p.ax[0] = rotate(q, Vec3(1, 0, 0));
+    p.ax[1] = rotate(q, Vec3(0, 1, 0));
+    p.ax[2] = rotate(q, Vec3(0, 0, 1));
+    return p;
+}
+
+// The deepest point first would pick another corner of a level patch every
+// step, as the depths flicker in their last bits, and a drum on its sixteen
+// corners would never keep an impulse. So: the farthest along a direction that
+// follows from the normal alone, the farthest from that, and the widest to
+// either side, each with a lean that settles ties the same way every time. A
+// point that is deeper than all of those by a real amount is let in after.
+int keepFourSteady(Vec3* p, float* dep, int n, const Vec3& L) {
+    int m = 0;
+    for (int k = 0; k < n; ++k) {
+        bool twin = false;
+        for (int q = 0; q < m && !twin; ++q) {
+            const Vec3 d = p[q] - p[k];
+            if (dot(d, d) < 1.0e-6f) {
+                twin = true;
+                if (dep[k] > dep[q]) { p[q] = p[k]; dep[q] = dep[k]; }
+            }
+        }
+        if (!twin) { p[m] = p[k]; dep[m] = dep[k]; ++m; }
+    }
+    if (m <= 4) return m;
+    const Vec3 t1 = normalize(std::fabs(L.x) > 0.57f ? Vec3(L.y, -L.x, 0.0f) : Vec3(0.0f, L.z, -L.y)), t2 = cross(L, t1);
+    const Vec3 u = t1 * 0.921f + t2 * 0.389f, v = t2 * 0.921f - t1 * 0.389f;
+    int pick[4] = { 0, -1, -1, -1 };
+    float best = -1e30f;
+    for (int k = 0; k < m; ++k) {
+        const float s = dot(p[k], u) + 0.01f * dot(p[k], v) + 4.0f * dep[k];
+        if (s > best) { best = s; pick[0] = k; }
+    }
+    best = -1e30f;
+    for (int k = 0; k < m; ++k) {
+        if (k == pick[0]) continue;
+        const Vec3 d = p[k] - p[pick[0]];
+        const float s = length(d) + 0.01f * dot(d, v);
+        if (s > best) { best = s; pick[1] = k; }
+    }
+    const Vec3 along = normalize(p[pick[1]] - p[pick[0]]), side = cross(L, along);
+    float hi = 1.0e-5f, lo = 1.0e-5f;
+    for (int k = 0; k < m; ++k) {
+        if (k == pick[0] || k == pick[1]) continue;
+        const Vec3 d = p[k] - p[pick[0]];
+        const float w = dot(d, side), lean = 0.01f * dot(d, along);
+        if (w > 0.0f && w + lean > hi) { hi = w + lean; pick[2] = k; }
+        if (w < 0.0f && -w + lean > lo) { lo = -w + lean; pick[3] = k; }
+    }
+    int deepest = 0;
+    float held = -1e30f;
+    for (int k = 1; k < m; ++k) if (dep[k] > dep[deepest]) deepest = k;
+    for (int q : pick) if (q >= 0) held = std::max(held, dep[q]);
+    if (dep[deepest] > held + 0.0005f) {
+        int q = pick[2] < 0 ? 2 : (pick[3] < 0 ? 3 : 0);
+        if (pick[q] >= 0) {
+            float near = 1e30f;
+            for (int k = 0; k < 4; ++k) {
+                const Vec3 d = p[pick[k]] - p[deepest];
+                if (dot(d, d) < near) { near = dot(d, d); q = k; }
+            }
+        }
+        pick[q] = deepest;
+    }
+    Vec3 c[4];
+    float d[4];
+    int k = 0;
+    for (int q : pick) if (q >= 0) { c[k] = p[q]; d[k++] = dep[q]; }
+    for (int q = 0; q < k; ++q) { p[q] = c[q]; dep[q] = d[q]; }
+    return k;
+}
+
+int collideHullHull(const HullPose& A, const HullPose& B, float margin, Vec3& n, Vec3* pa, Vec3* pb) {
+    Poly a, b;
+    pose(A, a);
+    pose(B, b);
+    return collidePoly(a, b, margin, n, pa, pb);
+}
+
+int collideHullBox(const HullPose& A, const BoxPose& B, float margin, Vec3& n, Vec3* pa, Vec3* pb) {
+    Poly a, b;
+    pose(A, a);
+    pose(B, b);
+    return collidePoly(a, b, margin, n, pa, pb);
+}
+
+// ----------------------------------------------------- hull vs triangle ---
+// As box against triangle: the triangle's normal, the hull's faces, and edges
+// against edges, where a triangle's edge can only push out sideways or up.
+int collideHullTri(const HullPose& Ah, const Vec3* t, float thick, float margin, Vec3& nOut, Vec3* pa,
+                   Vec3* pb, unsigned inner) {
+    Vec3 nT = cross(t[1] - t[0], t[2] - t[0]);
+    const float ln = length(nT);
+    if (ln < 1.0e-9f) return 0;
+    nT = nT / ln;
+    const float d0 = dot(t[0], nT), cside = dot(Ah.c, nT) - d0;
+    const bool oneSided = thick <= 0.0f;
+    thick = std::max(thick, 0.0f);
+    if (oneSided && cside < -0.25f) return 0;       // well behind it: it belongs there
+    Poly A;
+    pose(Ah, A);
+    Way w;                                          // L from the triangle into A
+    int at;
+    const Vec3 up = oneSided || cside >= 0.0f ? nT : -nT;
+    {
+        const float s = lowest(A.v, A.nv, up, at) - dot(t[0], up) - thick;
+        if (s > margin) return 0;
+        w.offer(s, 0, at, 0, up);
+    }
+    const bool through = oneSided && cside < 0.0f;
+    const float hair = -std::min(0.01f, 0.3f * Ah.h->thin);
+    for (int i = 0; i < A.nf; ++i) {
+        int v;
+        const float s = lowest(t, 3, A.n[i], v) - A.d[i] - thick;
+        if (s > margin) return 0;
+        const float lean = dot(A.n[i], nT);
+        if (through) {                              // see collideBoxTri
+            if (std::fabs(lean) < 0.7f && s > hair) return 0;
+        } else if (!(oneSided && lean > 1.0e-3f)) {
+            w.offer(s, 1, v, i, -A.n[i]);
+        }
+    }
+    const float near = std::max(margin, std::fabs(w.s)) + thick + 0.001f;
+    const Vec3 tlo = minV(t[0], minV(t[1], t[2])), thi = maxV(t[0], maxV(t[1], t[2]));
+    for (int k = 0; k < 3; ++k) {
+        const Vec3 &t0 = t[k], &t1 = t[(k + 1) % 3];
+        const Vec3 e = t1 - t0;
+        const Vec3 o = cross(e, nT);                // out of the triangle, across this edge
+        if (through) {
+            const Vec3 ou = normalizeSafe(o, nT);
+            if (lowest(A.v, A.nv, ou, at) - dot(t0, ou) > hair) return 0;
+            continue;
+        }
+        if ((inner >> k & 1u) || !edgeNear(t0, t1, A.lo, A.hi, near)) continue;
+        for (size_t i = 0; i < A.h->edges.size(); ++i) {
+            const Hull::Edge& ea = A.h->edges[i];
+            const Vec3 &na = A.n[ea.f0], &nb = A.n[ea.f1];
+            const float a = dot(na, e), b = dot(nb, e);
+            if (a * b >= 0.0f) continue;
+            const Vec3 &a0 = A.v[ea.a], &a1 = A.v[ea.b];
+            if (!edgeNear(a0, a1, tlo, thi, near)) continue;
+            const Vec3 u = a1 - a0;
+            Vec3 L = cross(u, e);
+            const float ll = dot(L, L);
+            if (ll < 2.5e-5f * dot(u, u) * dot(e, e)) continue;
+            L = L * (dot(L, na + nb) > 0.0f ? -1.0f / std::sqrt(ll) : 1.0f / std::sqrt(ll));
+            if (dot(L, o) < 0.0f || (oneSided && dot(L, nT) < 0.0f)) continue;
+            const float s = dot(L, a0 - t0) - thick;
+            if (s > margin) return 0;
+            w.offer(s, 2, (int)i, k, L);
+        }
+    }
+    if (w.kind != 0 && onSeam(t, w.L, inner)) {
+        w.kind = 0;
+        w.L = up;
+        w.s = lowest(A.v, A.nv, up, w.ia) - dot(t[0], up) - thick;
+    }
+    const Vec3 L = w.L;
+    nOut = L;
+    if (w.kind == 2) {
+        const Hull::Edge& ea = A.h->edges[(size_t)w.ia];
+        segSeg(A.v[ea.a], A.v[ea.b], t[w.ib], t[(w.ib + 1) % 3], pa[0], pb[0]);
+        pb[0] += L * thick;
+        return dot(L, pa[0] - pb[0]) < margin ? 1 : 0;
+    }
+    Vec3 ring[kRing], face[Hull::kMaxVerts], p[4];
+    float dep[4];
+    int k;
+    if (w.kind == 0) {
+        const int ni = ringOf(A, facing(A, w.ia, L), ring);
+        const bool front = dot(L, nT) > 0.0f;
+        face[0] = t[0]; face[1] = front ? t[1] : t[2]; face[2] = front ? t[2] : t[1];
+        k = patch(ring, ni, face, 3, L, dot(t[0], L) + thick, thick, margin, p, dep);
+        for (int i = 0; i < k; ++i) { pa[i] = p[i]; pb[i] = p[i] + L * dep[i]; }
+        return k;
+    }
+    ring[0] = t[0]; ring[1] = t[1]; ring[2] = t[2];
+    const int nr = ringOf(A, w.ib, face);
+    k = patch(ring, 3, face, nr, A.n[w.ib], A.d[w.ib] + thick, thick, margin, p, dep);
+    for (int i = 0; i < k; ++i) {
+        pb[i] = p[i] + L * thick;
+        pa[i] = p[i] - L * (dep[i] - thick);
+    }
+    return k;
+}
+
+// ------------------------------------------------------ closest points ---
+// Gilbert, Johnson and Keerthi's walk (1988): the difference of two convex
+// shapes is convex, and how far apart they are is how far it is from the
+// origin. Keep up to four of its corners, find the nearest point of what they
+// span, look for a corner farther that way, drop the ones not needed. In
+// doubles: near touching, the direction is a difference of nearly equal
+// numbers, and it is the contact's normal.
+namespace {
+
+struct Corner { Vec3d w, a, b; double l = 0; };
+
+// The nearest point to the origin of what s[0..n) spans: weights set, corners
+// with none dropped. Returns false if the origin is inside (n = 4).
+void nearSegment(Corner* s, int& n) {
+    const Vec3d d = s[1].w - s[0].w;
+    const double dd = dot(d, d), t = dd > 0 ? -dot(s[0].w, d) / dd : 0;
+    if (t <= 0) { s[0].l = 1; n = 1; return; }
+    if (t >= 1) { s[0] = s[1]; s[0].l = 1; n = 1; return; }
+    s[0].l = 1 - t;
+    s[1].l = t;
+}
+
+void nearTriangle(Corner* s, int& n) {
+    const Vec3d &a = s[0].w, &b = s[1].w, &c = s[2].w;
+    const Vec3d ab = b - a, ac = c - a;
+    const double d1 = -dot(ab, a), d2 = -dot(ac, a), d3 = -dot(ab, b), d4 = -dot(ac, b), d5 = -dot(ab, c), d6 = -dot(ac, c);
+    auto one = [&](int i) { const Corner k = s[i]; s[0] = k; s[0].l = 1; n = 1; };
+    auto two = [&](int i, int j, double t) {
+        const Corner p = s[i], q = s[j];
+        s[0] = p; s[1] = q; s[0].l = 1 - t; s[1].l = t; n = 2;
+    };
+    if (d1 <= 0 && d2 <= 0) return one(0);
+    if (d3 >= 0 && d4 <= d3) return one(1);
+    const double vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) return two(0, 1, d1 - d3 > 0 ? d1 / (d1 - d3) : 0);
+    if (d6 >= 0 && d5 <= d6) return one(2);
+    const double vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) return two(0, 2, d2 - d6 > 0 ? d2 / (d2 - d6) : 0);
+    const double va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return two(1, 2, (d4 - d3) + (d5 - d6) > 0 ? (d4 - d3) / ((d4 - d3) + (d5 - d6)) : 0);
+    const double k = va + vb + vc;
+    if (k <= 0) return two(0, 1, 0.5);              // no area: any of it will do for a start
+    s[0].l = va / k;
+    s[1].l = vb / k;
+    s[2].l = vc / k;
+}
+
+inline Vec3d spanned(const Corner* s, int n) {
+    Vec3d v;
+    for (int i = 0; i < n; ++i) v = v + s[i].w * s[i].l;
+    return v;
+}
+
+bool nearTetra(Corner* s, int& n) {
+    static const int f[4][4] = { { 0, 1, 2, 3 }, { 0, 2, 3, 1 }, { 0, 3, 1, 2 }, { 1, 3, 2, 0 } };
+    Corner best[3];
+    int bn = 0;
+    double bd = 1e300;
+    for (const int* k : f) {
+        const Vec3d nn = cross(s[k[1]].w - s[k[0]].w, s[k[2]].w - s[k[0]].w);
+        const double o = -dot(nn, s[k[0]].w), i = dot(nn, s[k[3]].w - s[k[0]].w);
+        if (o * i > 0 && std::fabs(i) > 1e-18) continue;    // on the inside of this one
+        Corner q[3] = { s[k[0]], s[k[1]], s[k[2]] };
+        int m = 3;
+        nearTriangle(q, m);
+        const Vec3d v = spanned(q, m);
+        if (dot(v, v) < bd) { bd = dot(v, v); bn = m; for (int j = 0; j < m; ++j) best[j] = q[j]; }
+    }
+    if (!bn) return false;
+    n = bn;
+    for (int j = 0; j < bn; ++j) s[j] = best[j];
+    return true;
+}
+
+// Corners a (moved by `by`) and b, no radii. The distance, 0 if they overlap.
+double closest(const Vec3* a, int na, const Vec3d& by, const Vec3* b, int nb, Vec3d& pa, Vec3d& pb) {
+    Corner s[4];
+    int n = 0;
+    Vec3d v = Vec3d(a[0]) + by - Vec3d(b[0]);
+    double vv = dot(v, v);
+    for (int it = 0; it < 48; ++it) {
+        int ia = 0, ib = 0;
+        double la = 1e300, hb = -1e300;
+        for (int i = 0; i < na; ++i) { const double d = a[i].x * v.x + a[i].y * v.y + a[i].z * v.z; if (d < la) { la = d; ia = i; } }
+        for (int i = 0; i < nb; ++i) { const double d = b[i].x * v.x + b[i].y * v.y + b[i].z * v.z; if (d > hb) { hb = d; ib = i; } }
+        Corner c;
+        c.a = Vec3d(a[ia]) + by;
+        c.b = Vec3d(b[ib]);
+        c.w = c.a - c.b;
+        if (n && vv - dot(v, c.w) <= 1e-9 * vv + 1e-16) break;      // nothing nearer that way
+        bool again = false;
+        for (int i = 0; i < n; ++i) again |= dot(s[i].w - c.w, s[i].w - c.w) == 0;
+        if (again) break;
+        const Corner keep[4] = { s[0], s[1], s[2], s[3] };
+        const int had = n;
+        s[n++] = c;
+        if (n == 1) s[0].l = 1;
+        else if (n == 2) nearSegment(s, n);
+        else if (n == 3) nearTriangle(s, n);
+        else if (!nearTetra(s, n)) return 0;
+        const Vec3d u = spanned(s, n);
+        const double uu = dot(u, u);
+        if (had && uu >= vv) {                                      // as good as it gets in this many bits
+            for (int i = 0; i < had; ++i) s[i] = keep[i];
+            n = had;
+            break;
+        }
+        v = u;
+        vv = uu;
+        if (vv < 1e-18) return 0;
+    }
+    pa = pb = Vec3d();
+    for (int i = 0; i < n; ++i) { pa = pa + s[i].a * s[i].l; pb = pb + s[i].b * s[i].l; }
+    return std::sqrt(vv);
+}
+
+// A shape as corners with a radius round them.
+int corners(const ConvexShape& S, Vec3* v, float& r) {
+    r = 0.0f;
+    switch (S.kind) {
+    case ConvexShape::Round: {
+        r = S.r;
+        v[0] = S.a0;
+        v[1] = S.a1;
+        const Vec3 d = S.a1 - S.a0;
+        return dot(d, d) > 1.0e-12f ? 2 : 1;
+    }
+    case ConvexShape::Box:
+        for (int k = 0; k < 8; ++k)
+            v[k] = S.box.c + S.box.ax[0] * ((k & 1) ? S.box.h[0] : -S.box.h[0]) + S.box.ax[1] * ((k & 2) ? S.box.h[1] : -S.box.h[1]) +
+                   S.box.ax[2] * ((k & 4) ? S.box.h[2] : -S.box.h[2]);
+        return 8;
+    case ConvexShape::Hull: {
+        Vec3 lo, hi;
+        poseCorners(S.hull, v, lo, hi);
+        return (int)S.hull.h->verts.size();
+    }
+    case ConvexShape::Tri:
+        r = std::max(S.r, 0.0f);
+        for (int k = 0; k < 3; ++k) v[k] = S.t[k];
+        return 3;
+    }
+    return 0;
+}
+
+} // namespace
+
+// ------------------------------------------------------ capsule vs hull ---
+// Where the axis comes nearest the hull says which way is out. Over a face,
+// the stretch of axis over it touches at both ends; along an edge, both ends
+// of the stretch beside it; else the one nearest point.
+int collideCapsuleHull(const Vec3& a0, const Vec3& a1, float r, const HullPose& Bh, float margin,
+                       Vec3* n, Vec3* pa, Vec3* pb) {
+    Poly B;
+    pose(Bh, B);
+    const Vec3 ax[2] = { a0, a1 };
+    const Vec3 along = a1 - a0;
+    const bool point = dot(along, along) < 1.0e-12f;
+    Vec3d qa, qb;
+    const double dist = closest(ax, point ? 1 : 2, Vec3d(), B.v, B.nv, qa, qb);
+    if (dist - r > margin) return 0;
+    Vec3 N;
+    int face = -1;
+    if (dist > 1.0e-6) {
+        N = ((qa - qb) * (1.0 / dist)).f();
+        float best = 0.9995f;
+        for (int f = 0; f < B.nf; ++f) {
+            const float d = dot(B.n[f], N);
+            if (d > best) { best = d; face = f; }
+        }
+    } else {
+        // The axis itself is inside: out through the face it is least behind.
+        float best = -1e30f;
+        for (int f = 0; f < B.nf; ++f) {
+            const float s = std::min(dot(a0, B.n[f]), dot(a1, B.n[f])) - B.d[f];
+            if (s > best) { best = s; face = f; }
+        }
+    }
+    int k = 0;
+    auto put = [&](const Vec3& q, const Vec3& nn, float d) {
+        if (r - d <= -margin) return;
+        n[k] = nn;
+        pa[k] = q - nn * r;
+        pb[k] = q - nn * d;
+        ++k;
+    };
+    // The share of the axis between two planes across it, from t0 to t1.
+    float t0 = 0.0f, t1 = 1.0f;
+    auto keep = [&](const Vec3& o, float off) {     // dot(p, o) <= off
+        const float p = dot(a0, o) - off, d = dot(along, o);
+        if (std::fabs(d) < 1.0e-9f) { if (p > 0.0f) t1 = -1.0f; return; }
+        if (d > 0.0f) t1 = std::min(t1, -p / d);
+        else t0 = std::max(t0, -p / d);
+    };
+    if (face >= 0) {
+        const Vec3 fn = B.n[face];
+        const Hull::Face& F = B.h->faces[(size_t)face];
+        if (!point)
+            for (int e = 0; e < F.count; ++e) {
+                const Vec3 &p = B.v[B.h->loop[(size_t)(F.first + e)]], &q = B.v[B.h->loop[(size_t)(F.first + (e + 1) % F.count)]];
+                const Vec3 o = normalizeSafe(cross(q - p, fn), Vec3());
+                keep(o, dot(p, o));
+            }
+        if (!point && t1 - t0 > 1.0e-4f) {
+            for (const float s : { t0, t1 }) {
+                const Vec3 q = a0 + along * s;
+                put(q, fn, dot(q, fn) - B.d[face]);
+            }
+            if (k) return k;
+        }
+        if (dist <= 1.0e-6) {
+            const Vec3 q = point || dot(a0, fn) < dot(a1, fn) ? a0 : a1;
+            put(q, fn, dot(q, fn) - B.d[face]);
+            return k;
+        }
+    } else if (!point) {
+        int v;
+        const float top = -lowest(B.v, B.nv, -N, v);
+        const float la = length(along);
+        for (const Hull::Edge& e : B.h->edges) {
+            const Vec3 &p = B.v[e.a], &q = B.v[e.b];
+            if (dot(p, N) < top - 2.0e-4f || dot(q, N) < top - 2.0e-4f) continue;
+            const Vec3 u = q - p;
+            const float lu = length(u);
+            if (length(cross(u, along)) > 0.05f * lu * la) continue;
+            keep(u / lu, dot(q, u / lu));
+            keep(-u / lu, -dot(p, u / lu));
+            if (t1 - t0 <= 1.0e-3f) break;
+            for (const float s : { t0, t1 }) {
+                const Vec3 c = a0 + along * s;
+                const Vec3 b = lerp(p, q, segmentParam(p, q, c));
+                const float d = length(c - b);
+                if (d > 1.0e-6f) put(c, (c - b) / d, d);
+            }
+            if (k) return k;
+            break;
+        }
+    }
+    put(qa.f(), N, (float)dist);
+    return k;
+}
+
+// --------------------------------------------------- any of the shapes ---
+Vec3 ConvexShape::centre() const {
+    switch (kind) {
+    case Round: return (a0 + a1) * 0.5f;
+    case Box:   return box.c;
+    case Hull:  return hull.c;
+    case Tri:   return (t[0] + t[1] + t[2]) / 3.0f;
+    }
+    return Vec3();
+}
+
+void ConvexShape::bounds(Vec3& lo, Vec3& hi) const {
+    switch (kind) {
+    case Round:
+        lo = minV(a0, a1) - Vec3(r);
+        hi = maxV(a0, a1) + Vec3(r);
+        break;
+    case Box: {
+        const Vec3 e(boxReach(box, Vec3(1, 0, 0)), boxReach(box, Vec3(0, 1, 0)), boxReach(box, Vec3(0, 0, 1)));
+        lo = box.c - e;
+        hi = box.c + e;
+        break;
+    }
+    case Hull: {
+        Vec3 v[pm::Hull::kMaxVerts];
+        poseCorners(hull, v, lo, hi);
+        break;
+    }
+    case Tri:
+        lo = minV(t[0], minV(t[1], t[2])) - Vec3(r);
+        hi = maxV(t[0], maxV(t[1], t[2])) + Vec3(r);
+        break;
+    }
+}
+
+int collide(const ConvexShape& A, const ConvexShape& B, float margin, Vec3* n, Vec3* pa, Vec3* pb) {
+    typedef ConvexShape S;
+    // Each pair is written one way round; the other way is the same, turned.
+    const bool turn = (A.kind == S::Tri) || (B.kind == S::Hull && A.kind == S::Box) || (B.kind == S::Round && A.kind != S::Round);
+    if (turn) {
+        if (B.kind == S::Tri) return 0;
+        const int k = collide(B, A, margin, n, pb, pa);
+        for (int i = 0; i < k; ++i) n[i] = -n[i];
+        return k;
+    }
+    int k = 0;
+    if (A.kind == S::Round) {
+        switch (B.kind) {
+        case S::Round: return collideCapsuleCapsule(A.a0, A.a1, A.r, B.a0, B.a1, B.r, margin, n, pa, pb);
+        case S::Box:   return collideCapsuleBox(A.a0, A.a1, A.r, B.box, margin, n, pa, pb);
+        case S::Hull:  return collideCapsuleHull(A.a0, A.a1, A.r, B.hull, margin, n, pa, pb);
+        case S::Tri:   return collideCapsuleTri(A.a0, A.a1, A.r, B.t, B.r, margin, n, pa, pb, B.inner);
+        }
+    } else if (A.kind == S::Box) {
+        k = B.kind == S::Tri ? collideBoxTri(A.box, B.t, B.r, margin, n[0], pa, pb, B.inner)
+                             : collideBoxBox(A.box, B.box, margin, n[0], pa, pb);
+    } else {
+        k = B.kind == S::Tri   ? collideHullTri(A.hull, B.t, B.r, margin, n[0], pa, pb, B.inner)
+            : B.kind == S::Box ? collideHullBox(A.hull, B.box, margin, n[0], pa, pb)
+                               : collideHullHull(A.hull, B.hull, margin, n[0], pa, pb);
+    }
+    for (int i = 1; i < k; ++i) n[i] = n[0];
+    return k;
+}
+
+float distanceBetween(const ConvexShape& A, const ConvexShape& B, Vec3& pa, Vec3& pb, Vec3& n) {
+    Vec3 a[Hull::kMaxVerts], b[Hull::kMaxVerts];
+    float ra, rb;
+    const int na = corners(A, a, ra), nb = corners(B, b, rb);
+    Vec3d qa, qb;
+    const double d = closest(a, na, Vec3d(), b, nb, qa, qb);
+    if (d - ra - rb <= 0.0) return 0.0f;
+    n = ((qa - qb) * (1.0 / d)).f();
+    pa = qa.f() - n * ra;
+    pb = qb.f() + n * rb;
+    return (float)(d - ra - rb);
+}
+
+// Conservative advancement: the plane across the closest points keeps the two
+// apart, so A can go on until it reaches that plane, and look again.
+bool sweep(const ConvexShape& A, const ConvexShape& B, const Vec3& d, float& t, Vec3& n, Vec3& at) {
+    if (B.kind == ConvexShape::Tri && B.r <= 0.0f) {
+        const Vec3 nT = cross(B.t[1] - B.t[0], B.t[2] - B.t[0]);
+        if (dot(nT, d) >= 0.0f || dot(nT, A.centre() - B.t[0]) < 0.0f) return false;
+    }
+    Vec3 a[Hull::kMaxVerts], b[Hull::kMaxVerts];
+    float ra, rb;
+    const int na = corners(A, a, ra), nb = corners(B, b, rb);
+    const Vec3d by(d);
+    const double r = (double)ra + rb, len = length(by), tol = 1.0e-4;
+    double s = 0;
+    Vec3d qa, qb;
+    for (int it = 0; it < 64; ++it) {
+        const double dist = closest(a, na, by * s, b, nb, qa, qb);
+        if (it == 0 && dist - r <= tol) {
+            Vec3d out;
+            if (dist > 0) out = (qa - qb) * (1.0 / dist);
+            // In touch, give or take a millimetre, and not going in: free to go.
+            if (dist > 0 && dist - r > -1.0e-3 && dot(by, out) >= -1.0e-3 * len) return false;
+            t = 0.0f;
+            Vec3 nn[4], pa[4], pb[4];
+            const int k = collide(A, B, 1.0e-3f, nn, pa, pb);
+            int deep = 0;
+            for (int i = 1; i < k; ++i)
+                if (dot(pa[i] - pb[i], nn[i]) < dot(pa[deep] - pb[deep], nn[deep])) deep = i;
+            if (k) { n = nn[deep]; at = pb[deep]; return true; }
+            n = dist > 0 ? out.f() : normalizeSafe(-d, Vec3(0, 1, 0));
+            at = dist > 0 ? qb.f() + n * rb : A.centre();
+            return true;
+        }
+        if (dist <= 0) break;                       // a hair past it: where it was last is the place
+        const Vec3d out = (qa - qb) * (1.0 / dist);
+        n = out.f();
+        at = qb.f() + n * rb;
+        if (dist - r <= tol) break;
+        const double closing = -dot(by, out);
+        if (closing <= 1.0e-9 * len) return false;
+        s += (dist - r - 0.5 * tol) / closing;
+        if (s > 1.0) return false;
+    }
+    t = (float)s;
+    return true;
 }
 
 } // namespace pm

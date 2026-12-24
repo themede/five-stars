@@ -2,6 +2,7 @@
 //  Static.cpp - shapes, the cells and their trees, and the sphere test.
 // =============================================================================
 #include "Static.h"
+#include "Collide.h"
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -432,6 +433,31 @@ bool StaticWorld::sphereVsAt(const Vec3& origin, int shape, const Vec3& p, float
     out.shape = shape;
     out.material = s.material;
     return true;
+}
+
+void StaticWorld::shapeAt(int i, const Vec3& o, ConvexShape& out) const {
+    const StaticShape& s = m_shapes[(size_t)i];
+    switch (s.kind) {
+    case StaticKind::Box:
+        out.kind = ConvexShape::Box;
+        out.box.c = s.c - o;
+        out.box.ax[0] = Vec3(1, 0, 0); out.box.ax[1] = Vec3(0, 1, 0); out.box.ax[2] = Vec3(0, 0, 1);
+        out.box.h[0] = s.h.x; out.box.h[1] = s.h.y; out.box.h[2] = s.h.z;
+        break;
+    case StaticKind::OBox:
+        out.kind = ConvexShape::Box;
+        out.box = boxPose(s.c - o, s.q, s.h);
+        break;
+    case StaticKind::Capsule:
+        out.kind = ConvexShape::Round;
+        out.a0 = s.c - o; out.a1 = s.h - o; out.r = s.r;
+        break;
+    case StaticKind::Tri:
+        out.kind = ConvexShape::Tri;
+        out.t[0] = s.c - o; out.t[1] = s.h - o; out.t[2] = s.t - o; out.r = s.r;
+        out.inner = (unsigned)(s.flags >> 1) & 7u;
+        break;
+    }
 }
 
 float StaticWorld::groundAt(float x, float z) const {
