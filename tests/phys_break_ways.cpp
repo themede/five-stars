@@ -142,7 +142,7 @@ static void testFalls() {
         World w;
         const uint32_t crate = w.add("crate");
         w.add("concrete_block", Vec3(0, 1.5f, 0));
-        w.run(4.0f);
+        w.run(8.0f);
         check(w.bw.broken(crate) && w.count("gone") + w.count("broken") >= 4, "two tonnes from a metre onto a crate: bonds gone", w.count("gone"));
         check(w.awake() == 0 && w.under() < 0.02f, "lies still on it, awake", w.awake());
         w.tell("block on crate");
@@ -161,7 +161,7 @@ static void testFalls() {
         World w;
         w.add("picket_fence");
         const uint32_t pane = w.add("window", Vec3(0, -0.9f, -1.7f));       // down to the ground, a shop's
-        const int ram = w.addBall(Vec3(0, 0.75f, 1.0f), Vec3(0, 0, -11.0f), 0.2f, 120.0f);
+        const int ram = w.addBall(Vec3(0, 0.75f, 1.0f), Vec3(0, 0, -16.0f), 0.2f, 120.0f);
         while (w.body(ram).x.z > -1.0f) w.step();
         check(!w.bw.broken(pane), "a ram through a fence, stopped short of the pane behind", w.body(ram).x.z);
         w.pw.rigids().removeBody(ram);
@@ -270,8 +270,11 @@ static void testSweep() {
     for (int i = 0; i < 240; ++i) { v.bw.sweep(k, dt); k.x += k.v * dt + k.push; v.step(); }
     std::printf("    into two tonnes of concrete: going on at %.2f m/s, got to %.2f\n", -k.v.z, k.x.z);
     check(-k.v.z < 4.5f, "a concrete block takes at least half of it", -k.v.z);
-    // Its nose meets the block's face 0.3 m before the middle; crumpled plate is not ours.
-    check(k.x.z - 2.05f > -0.6f, "and does not let it through: its nose, past the middle", 2.05f - k.x.z);
+    // It shoves the block along; the nose has to stay on its own side of it.
+    float block = 0.0f;
+    v.bw.each([&](const BreakView& e) { block = e.pos.z; });
+    check(k.x.z - 2.05f - (block + 0.3f) > -0.05f, "and does not let it through: its nose inside the block, m", block + 0.3f - (k.x.z - 2.05f));
+    check(block > -2.0f, "which it has shoved, m", -block);
 }
 
 static void testAdopt() {

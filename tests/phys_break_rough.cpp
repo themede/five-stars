@@ -2,7 +2,9 @@
 //       src\phys\Break.cpp src\phys\BreakNet.cpp src\phys\Shatter.cpp src\phys\PropDef.cpp src\phys\PhysMaterial.cpp
 //       src\phys\Collide.cpp src\phys\World.cpp src\phys\Rigid.cpp src\phys\Soft.cpp src\phys\Static.cpp src\phys\Jobs.cpp
 #include "phys_break_kit.h"
+#include <atomic>
 #include <cstring>
+#include <thread>
 using namespace pm;
 using breakkit::World;
 static int g_fail = 0;
@@ -13,31 +15,38 @@ static void check(bool ok, const char* what, double got) {
 
 // Nothing that gives may first be a wall: whatever breaks takes its share, it
 // does not stop a car dead between one step and the next.
-static void testNoWalls(const char* only) {
+static void testNoWalls() {
     std::printf("[no car stopped dead: 16 ways into each thing at each speed]\n");
-    int all = 0;
-    for (const char* prop : { "fence_bay", "fence_run", "picket_fence", "brick_wall", "bench" }) {
-        if (only && std::strcmp(only, prop)) continue;
-        std::printf("    %-14s", prop);
-        for (float v : { 4.0f, 8.33f, 14.0f, 30.0f }) {
-            int dead = 0;
-            float most = 0.0f;
-            for (int k = 0; k < 16; ++k) {
-                World w;
-                w.add(prop);
-                const float yaw = 0.15f * (float)(k % 3 - 1), x = -0.75f + 0.1f * (float)k;
-                const Vec3 dir = rotate(Quat::rotY(yaw), Vec3(0, 0, -1));
-                w.addCar(Vec3(x, 0, 0) - dir * 2.8f, dir, v);
-                float one = 0.0f;
-                for (int i = 0; i < (int)(240.0f * (3.0f / v + 0.15f)); ++i) {
-                    const float had = w.carSpeed();
-                    w.step();
-                    one = std::max(one, (had - w.carSpeed()) / v);
-                }
-                dead += one > 0.3f;
-                most = std::max(most, one);
+    static const char* const props[] = { "fence_bay", "fence_run", "picket_fence", "brick_wall", "bench" };
+    static const float speeds[] = { 4.0f, 8.33f, 14.0f, 30.0f };
+    static float one[5 * 4 * 16];                       // the most of its speed it lost in one step
+    std::atomic<int> next{ 0 };
+    auto work = [&]() {
+        for (int c; (c = next++) < 5 * 4 * 16;) {
+            const int k = c % 16;
+            const float v = speeds[c / 16 % 4], yaw = 0.15f * (float)(k % 3 - 1), x = -0.75f + 0.1f * (float)k;
+            World w;
+            w.add(props[c / 64]);
+            const Vec3 dir = rotate(Quat::rotY(yaw), Vec3(0, 0, -1));
+            w.addCar(Vec3(x, 0, 0) - dir * 2.8f, dir, v);
+            for (int i = 0; i < (int)(240.0f * (3.0f / v + 0.15f)); ++i) {
+                const float had = w.carSpeed();
+                w.step();
+                one[c] = std::max(one[c], (had - w.carSpeed()) / v);
             }
-            std::printf("  %4.1f m/s: %2d (%.2f)", v, dead, most);
+        }
+    };
+    std::thread a(work), b(work);                       // each world by itself; the suite runs others beside us
+    work();
+    a.join();
+    b.join();
+    int all = 0;
+    for (int p = 0; p < 5; ++p) {
+        std::printf("    %-14s", props[p]);
+        for (int s = 0; s < 4; ++s) {
+            const float* o = one + (p * 4 + s) * 16;
+            const int dead = (int)std::count_if(o, o + 16, [](float x) { return x > 0.3f; });
+            std::printf("  %4.1f m/s: %2d (%.2f)", speeds[s], dead, *std::max_element(o, o + 16));
             all += dead;
         }
         std::printf("\n");
@@ -294,22 +303,18 @@ static void testLeaning() {
     check(w.count("held") <= 40, "times it says that it holds, at most four a second", w.count("held"));
 }
 
-// With a name: only the runs into that prop, to have them side by side.
-int main(int argc, char** argv) {
-    if (argc > 1 && std::strcmp(argv[1], "rest")) testNoWalls(argv[1]);
-    else {
-        testBall();
-        testMany();
-        testAir();
-        testWalker();
-        testBullets();
-        testStreaming();
-        testBadNumbers();
-        testSameName();
-        testCantilever();
-        testLeaning();
-        if (argc < 2) testNoWalls(nullptr);
-    }
+int main() {
+    testNoWalls();
+    testBall();
+    testMany();
+    testAir();
+    testWalker();
+    testBullets();
+    testStreaming();
+    testBadNumbers();
+    testSameName();
+    testCantilever();
+    testLeaning();
     if (g_fail) std::printf("%d FAILED\n", g_fail); else std::printf("all passed\n");
     return g_fail != 0;
 }

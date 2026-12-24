@@ -2407,7 +2407,8 @@ void BreakWorld::drain(float dt) {
         // is loose can wait, it gives way as it is.
         if (i >= kWorks && g.mode == Mode::Blow) {
             if (g.lump >= 0) continue;
-            g.mode = Mode::LetGo;
+            // A pane or a door is soon done, and has nothing to let go of.
+            if (built(m_things[(size_t)g.thing]).pieces.size() > 8) g.mode = Mode::LetGo;
         }
         m_todo[(size_t)i].serial = ~0u;                 // it may come again
         const uint32_t before = m_serial;
