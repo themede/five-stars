@@ -53,7 +53,7 @@ inline void drawHair(Swatch& sw, float L, int seed) {
         const float tress = gn(place*n*.27f, v, 0, 1, s + 3);
         const float rim = sst(.62f, 1.f, std::fabs(across));
         const float tone = rndIn(id, 5, seed, -.05f, .05f);
-        p.c = colour*(1 + tone + .24f*strand + .20f*fine + .12f*tress - .20f*rim);
+        p.c = colour*(1 + tone + .24f*strand + .20f*fine + .10f*tress - .20f*rim);
         p.h = best + .000034f*strand + .000022f*fine + .00006f*tress;
         p.r = .40f - .05f*strand - .04f*tress + .10f*rim;
     });
@@ -73,6 +73,8 @@ inline void drawHair(Swatch& sw, float L, int seed) {
             q.c = mix(q.c, colour*tone, .85f*here); q.h += .000045f*here; q.r = lerpf(q.r, .37f, here);
         });
     }
+    // A pale lock would stand as a stripe in every repeat.
+    under::even(sw, .016f, .85f, 0, .5f);
 }
 
 } // namespace grown

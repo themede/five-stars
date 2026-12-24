@@ -21,7 +21,7 @@ inline void gravelTile(Swatch& sw, int seed) {
             Stone k; (Rock&)k = rock(p, .95f, 1.25f, .45f, rng);
             float g = rng.in(.42f, .68f), t = rng();
             k.c = t < .50f ? Vec3(g*1.01f, g, g*.975f) : t < .72f ? Vec3(g*1.07f, g*.985f, g*.87f) : t < .84f ? Vec3(g*.97f, g*.98f, g*.985f)*.86f : t < .93f ? Vec3(g*1.04f, g*.90f, g*.83f)*.92f : Vec3(.70f, .685f, .65f);
-            k.r = rng.in(.68f, .84f); k.z = -.0095f + .0030f*layer + rng.in(-.0015f, .0015f);
+            k.r = rng.in(.78f, .92f); k.z = -.0095f + .0030f*layer + rng.in(-.0015f, .0015f);
             all.push_back(k);
         }
     }
@@ -34,6 +34,7 @@ inline void gravelTile(Swatch& sw, int seed) {
         float dusty = sst(.75f, .15f, a/k.H);                // dust lies on the shoulders, rain washes the top
         q.h = h + .00010f*g; q.r = k.r + .08f*dusty; q.c = lerp(k.c*(1 + .09f*g), Vec3(.44f, .415f, .375f), .42f*dusty)*(.80f + .20f*sst(0.f, .5f, a/k.H));
     });
+    for (float& h : sw.lv[0].h) h *= .55f;                   // full height is all cliffs at this texel; shade keeps the depth
     even(sw, .30f, .9f, .9f);
 }
 
@@ -66,18 +67,19 @@ struct Leaf {
         return best;
     }
 };
-inline Leaf leaf(float x, float y, int kind, float size, Rng& rng) {
+// `t` 0..1 picks how far the leaf has turned.
+inline Leaf leaf(float x, float y, int kind, float size, float t, Rng& rng) {
     Leaf f; f.x = x; f.y = y; f.kind = kind; f.R = size*.62f; f.reach = f.R*1.55f; f.id = 0;
     float a = rng()*2*kPi; f.cs = std::cos(a); f.sn = std::sin(a);
     auto lobe = [&](int i, float ang, float len, float wid) { ang += rng.in(-.09f, .09f); f.ax[i] = std::sin(ang); f.ay[i] = std::cos(ang); f.len[i] = len*rng.in(.92f, 1.06f); f.wid[i] = wid*rng.in(.9f, 1.1f); };
     if (kind == 0) { f.n = 5; lobe(0, 0, 1.62f, .40f); lobe(1, .78f, 1.32f, .33f); lobe(2, -.78f, 1.32f, .33f); lobe(3, 1.52f, .82f, .23f); lobe(4, -1.52f, .82f, .23f); }
     else if (kind == 1) { f.n = 1; lobe(0, 0, 1.70f, .30f); }
     else { f.n = 1; lobe(0, 0, 1.60f, kind == 2 ? .36f : .3f); }
-    float t = rng();
     Vec3 brown = lerp(Vec3(.415f, .315f, .222f), Vec3(.590f, .475f, .345f), rng());
     Vec3 yellow = lerp(Vec3(.640f, .540f, .325f), Vec3(.590f, .535f, .345f), rng());
-    f.c = t < .72f ? brown : t < .87f ? lerp(yellow, brown, rng.in(.05f, .60f)) : t < .95f ? Vec3(.470f, .335f, .240f)*rng.in(.85f, 1.15f) : lerp(yellow, Vec3(.445f, .445f, .300f), rng.in(.3f, .8f));
-    if (kind == 2 || kind == 3) f.c = lerp(yellow, f.c, kind == 3 ? .12f : .35f);
+    f.c = t < .72f ? brown : t < .87f ? lerp(yellow, brown, rng.in(.30f, .75f)) : t < .95f ? Vec3(.470f, .335f, .240f)*rng.in(.85f, 1.15f) : lerp(yellow, Vec3(.445f, .445f, .300f), rng.in(.3f, .8f));
+    if (kind == 2 || kind == 3) f.c = lerp(yellow, f.c, kind == 3 ? .30f : .35f);
+    if (size > .10f) f.c = lerp(f.c, brown, .45f);           // a big bright leaf is what the eye counts repeats by
     f.rim = lerp(f.c, Vec3(.37f, .270f, .185f), .62f);
     f.curl = rng.in(.004f, .022f)*(kind == 2 ? .35f : 1.f); f.fold = rng.in(-.010f, .012f); f.lift = rng.in(.0012f, .0050f); f.spots = rng.in(0.f, 1.f);
     return f;
@@ -86,12 +88,17 @@ inline void leavesTile(Swatch& sw, int seed) {
     const float L = sw.Lx;
     Earth e; e.dark = Vec3(.315f, .265f, .205f); e.pale = Vec3(.500f, .435f, .350f); e.twigs = 1.6f; e.stones = .7f; earth(sw, seed, e);
     std::vector<Leaf> all; Rng rng(seed, 81);
-    auto drop = [&](int n, int kind, float s0, float s1, float gap) {
-        for (const Place& p : pack(L, sizes(n, s0*.5f, s1*.5f, 1.f, rng), gap, 10, rng)) all.push_back(leaf(p.x, p.y, kind, p.r*2, rng));
+    auto drop = [&](int n, int kind, float s0, float s1) {
+        std::vector<float> r = sizes(n, s0*.5f, s1*.5f, 1.f, rng);
+        std::vector<Place> at = spaced(L, n, rng); std::vector<Seat> seats;
+        for (size_t i = 0; i < at.size(); ++i) at[i].r = r[(i*37 + 11) % r.size()];
+        for (const Place& p : at) seats.push_back({ p.x, p.y, p.r*p.r });
+        std::vector<float> t = deal(seats, L, .7f, rng);
+        for (size_t i = 0; i < at.size(); ++i) all.push_back(leaf(at[i].x, at[i].y, kind, at[i].r*2, t[i], rng));
     };
     // Old crumbs first, then the big leaves of plane trees, small ones on top.
-    drop(420, 2, .020f, .036f, 1.2f); drop(105, 0, .070f, .150f, .72f); drop(60, 1, .075f, .125f, 1.0f);
-    drop(75, 0, .065f, .175f, .80f); drop(18, 3, .055f, .080f, 2.0f); drop(260, 2, .018f, .034f, 1.6f);
+    drop(420, 2, .020f, .036f); drop(105, 0, .070f, .150f); drop(60, 1, .075f, .125f);
+    drop(75, 0, .065f, .175f); drop(18, 3, .055f, .080f); drop(260, 2, .018f, .034f);
     for (size_t i = 0; i < all.size(); ++i) all[i].id = (int)i;
     const int torn = (int)(L/.016f), cr = (int)(L/.026f), fine = (int)(L/.0035f);
     lay(sw, all, [&](const Leaf& f, float dx, float dy, Texel& q) {
@@ -101,8 +108,8 @@ inline void leavesTile(Swatch& sw, int seed) {
         if (d <= 0) return;
         float r2 = (dx*dx + dy*dy)/sq(f.R), cx = dx*f.cs + dy*f.sn;
         float c = noise2(u*cr, v*cr, cr, cr, seed + 20 + f.id%13), g = noise2(u*fine, v*fine, fine, fine, seed + 3);
-        float small = f.R/.045f, rib = sst(.035f, .004f, vein);
-        float h = f.lift + f.curl*r2*(.5f + .5f*c)*.45f + f.fold*std::fabs(cx)/f.R*.45f + .0017f*small*c*sst(0.f, .3f, d) - .0004f*rib*small;
+        float bulk = f.R/.045f, rib = sst(.035f, .004f, vein);
+        float h = f.lift + f.curl*r2*(.5f + .5f*c)*.45f + f.fold*std::fabs(cx)/f.R*.45f + .0017f*bulk*c*sst(0.f, .3f, d) - .0004f*rib*bulk;
         h = lerpf(std::min(h, q.h + .0011f), h, sst(0.f, .16f, d));        // the rim comes down to what it lies on
         q.h = std::max(q.h + .0003f, h);
         float dry = sst(.22f, .0f, d + .07f*n), spot = sst(.40f, .75f, n + .5f*g)*f.spots;
@@ -122,7 +129,8 @@ inline void leavesTile(Swatch& sw, int seed) {
         float h = .0042f + w*std::sqrt(1 - a*a); if (h <= q.h) return;
         q.h = h; q.c = all[(size_t)k.id].rim*1.35f; q.r = .75f;
     });
-    even(sw, .55f, .8f, .8f);
+    for (float& h : sw.lv[0].h) h *= .75f;
+    even(sw, .60f, .85f, .8f);
 }
 
 } } // namespace materials::under

@@ -14,6 +14,7 @@ struct TileRecipe {
 
 struct TileMaps {
     Image color, normal, roughness, occlusion;
+    Image metallic;   // empty unless the swatch sets m somewhere
     Image lit;   // preview only, diffuse light from the upper left
 
     // The destination folder must already exist. Surface.cpp recognises

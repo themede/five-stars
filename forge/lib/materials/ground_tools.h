@@ -116,6 +116,8 @@ inline std::vector<Place> pack(float L, const std::vector<float>& r, float gap, 
     }
     return out;
 }
+// About `n` places, as far from each other as chance allows: no bunches, no bald spots.
+inline std::vector<Place> spaced(float L, int n, Rng& rng) { return pack(L, std::vector<float>((size_t)n, .345f*L/std::sqrt((float)std::max(n, 1))), 1.f, 60, rng); }
 // `n` radii from big to small; `skew` above 1 makes small ones more common.
 inline std::vector<float> sizes(int n, float rmin, float rmax, float skew, Rng& rng) {
     std::vector<float> r((size_t)n);
@@ -202,6 +204,34 @@ inline bool onBit(const Bit& k, float dx, float dy, float& t, float& across, flo
     return true;
 }
 
+// Deals out a random number 0..1 to every piece so that no neighbourhood of
+// about `wave` metres ends up with more high ones than another. Chance alone
+// makes groups of light stones, and a group is what the eye finds again in the
+// next repeat. All values stay in use: only who gets which one changes.
+struct Seat { float x, y, area; };
+inline std::vector<float> deal(const std::vector<Seat>& at, float L, float wave, Rng& rng) {
+    const int n = (int)at.size(); std::vector<float> t((size_t)n), avg((size_t)n);
+    for (float& v : t) v = rng();
+    const float s2 = 2*sq(wave*.35f);
+    std::vector<int> order((size_t)n);
+    for (int pass = 0; pass < 6; ++pass) {
+        forge::parallelFor(n, [&](int i) {
+            float sum = 0, w = 0;
+            for (int j = 0; j < n; ++j) {
+                float dx = std::fabs(at[(size_t)i].x - at[(size_t)j].x), dy = std::fabs(at[(size_t)i].y - at[(size_t)j].y);
+                dx = std::min(dx, L - dx); dy = std::min(dy, L - dy);
+                float d2 = dx*dx + dy*dy; if (d2 > s2*4.5f) continue;
+                float g = std::exp(-d2/s2)*at[(size_t)j].area; sum += g*t[(size_t)j]; w += g;
+            }
+            avg[(size_t)i] = sum/w;
+        });
+        for (int i = 0; i < n; ++i) { t[(size_t)i] -= .9f*(avg[(size_t)i] - .5f); order[(size_t)i] = i; }
+        std::sort(order.begin(), order.end(), [&](int a, int b) { return t[(size_t)a] < t[(size_t)b] || (t[(size_t)a] == t[(size_t)b] && a < b); });
+        for (int i = 0; i < n; ++i) t[(size_t)order[(size_t)i]] = (i + .5f)/n;
+    }
+    return t;
+}
+
 // Flat round blots with a wavering edge: chewing gum trodden in, spills.
 struct Blot { float x, y, reach; float r, wob[3], ph[3]; Vec3 c; float a; int id; };
 inline Blot blot(float x, float y, float r, float wobble, Rng& rng) {
@@ -218,10 +248,14 @@ inline void gum(Swatch& sw, int seed, float perMetre2) {
     Rng rng(seed, 61);
     std::vector<Blot> all;
     std::vector<float> r = sizes((int)(perMetre2*sw.Lx*sw.Ly), .0065f, .0185f, 1.3f, rng);
-    for (const Place& p : pack(sw.Lx, r, 2.2f, 20, rng)) {
-        Blot b = blot(p.x, p.y, p.r, .30f, rng);
+    // Kept apart from each other: a bunch of spots would be found again in the next repeat.
+    const std::vector<Place> at = spaced(sw.Lx, (int)r.size(), rng);
+    std::vector<Seat> seats; for (const Place& p : at) seats.push_back({ p.x, p.y, 1.f });
+    const std::vector<float> pick = deal(seats, sw.Lx, 2.2f/std::sqrt(perMetre2), rng);
+    for (const Place& p : at) {
+        Blot b = blot(p.x, p.y, r[(size_t)(pick[(size_t)(&p - at.data())]*(r.size() - 1))], .30f, rng);
         b.c = rng.chance(.86f) ? Vec3(.255f, .25f, .245f)*rng.in(.85f, 1.35f) : Vec3(.60f, .575f, .56f);
-        b.a = rng.in(.50f, .86f); b.id = p.id; all.push_back(b);
+        b.a = rng.in(.42f, .68f); b.id = p.id; all.push_back(b);
     }
     const int mott = (int)(sw.Lx/.007f);
     lay(sw, all, [&](const Blot& b, float dx, float dy, Texel& q) {
