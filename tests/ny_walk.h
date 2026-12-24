@@ -65,12 +65,16 @@ public:
         return false;
     }
 private:
+    static bool onLand(float x, float z) {
+        for (const NyRect& r : NewYork::land()) if (x > std::max(r.x0, ny::kShoreX) && x < r.x1 && z > r.z0 && z < r.z1) return true;
+        return false;
+    }
     // The floor under a cell for feet at height `h`, if a body fits over it.
     bool stand(int cx, int cz, float h, float& y) const {
         if (cx < 0 || cz < 0 || cx >= m_w || cz >= m_h) return false;
         const float x = m_lo.x + kCell * ((float)cx + 0.5f), z = m_lo.z + kCell * ((float)cz + 0.5f);
         const std::vector<int>& near_ = m_at[(size_t)(cz * m_w + cx)];
-        y = x < landX ? 0.0f : -1e9f;
+        y = x < landX || onLand(x, z) ? 0.0f : -1e9f;
         for (int i : near_) {
             const NewYork::Solid& s = m_solids[(size_t)i];
             const float top = s.center.y + s.half.y;
@@ -96,7 +100,8 @@ private:
 inline std::vector<NyPart> nyStandIn(const NewYork& city) {
     std::vector<NyPart> out(1);
     NyPart& p = out[0];
-    for (const NyBlock& b : city.blocks()) {
+    for (const NyBlock* pb : city.allBlocks()) {
+        const NyBlock& b = *pb;
         for (const NyBox& x : b.boxes) {
             if (!x.drawn) continue;
             if (x.fence) { const bool ew = x.half.x > x.half.z; const float run = ew ? x.half.x : x.half.z; for (float t = -run; t < run; t += .6f) nymesh::beam(p.of(NySkin::Metal), x.center + (ew ? Vec3(t, -x.half.y, 0) : Vec3(0, -x.half.y, t)), x.center + (ew ? Vec3(t, x.half.y, 0) : Vec3(0, x.half.y, t)), .012f, x.tint); nymesh::beam(p.of(NySkin::Metal), x.center + (ew ? Vec3(-run, x.half.y, 0) : Vec3(0, x.half.y, -run)), x.center + (ew ? Vec3(run, x.half.y, 0) : Vec3(0, x.half.y, run)), .025f, x.tint); continue; }
@@ -112,11 +117,13 @@ inline std::vector<NyPart> nyStandIn(const NewYork& city) {
     }
     for (const NyBox& x : city.landmarks()) if (x.drawn) nymesh::box(p.of(x.skin), x.center, x.half, x.tint);
     for (const Decks::Solid& s : city.decks().solids()) nymesh::box(p.of(NySkin::Pavement), s.center, s.half, Vec3(.42f, .42f, .40f));
-    nymesh::prism(p.of(NySkin::Stone), [] { std::vector<Vec3> o; for (int i = 0; i < 24; ++i) o.push_back(Vec3(ny::kIslandX + 66 * std::cos(TWO_PI * i / 24.0f), 0, ny::kCrossZ + 66 * std::sin(TWO_PI * i / 24.0f))); return o; }(), -11, 10, Vec3(.3f, .3f, .3f));
+    nymesh::prism(p.of(NySkin::Stone), [] { std::vector<Vec3> o; for (int i = 0; i < 24; ++i) o.push_back(Vec3(ny::kIslandX + ny::kIslandR * std::cos(TWO_PI * i / 24.0f), 0, ny::kCrossZ + ny::kIslandR * std::sin(TWO_PI * i / 24.0f))); return o; }(), -11, 10, Vec3(.3f, .3f, .3f));
     for (float x = 765; x < 2300; x += 307)
         for (float z = -2400; z < 2600; z += 500) nymesh::facing(p.of(NySkin::Metal), Vec3(0, 1, 0), Vec3(x, -.35f, z), Vec3(x + 307, -.35f, z), Vec3(x + 307, -.35f, z + 500), Vec3(x, -.35f, z + 500), Vec3(.10f, .14f, .15f));
     for (float x = -1500; x < 700; x += 453)
         for (float z = -2000; z < 2000; z += 500) nymesh::facing(p.of(NySkin::Asphalt), Vec3(0, 1, 0), Vec3(x, -.05f, z), Vec3(x + 453, -.05f, z), Vec3(x + 453, -.05f, z + 500), Vec3(x, -.05f, z + 500), Vec3(.7f, .7f, .7f));
+    for (const NyRect& r : NewYork::land())
+        if (r.x0 > 800) nymesh::box(p.of(NySkin::Asphalt), Vec3(.5f * (r.x0 + r.x1), -5.55f, .5f * (r.z0 + r.z1)), Vec3(.5f * (r.x1 - r.x0), 5.5f, .5f * (r.z1 - r.z0)), Vec3(.7f, .7f, .7f));
     return out;
 }
 // A mover's models where they are now, as still parts.

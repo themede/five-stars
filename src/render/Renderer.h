@@ -207,6 +207,8 @@ struct WaterConstants {
     float absorb[4]  = { 0.45f, 0.09f, 0.035f, 1.0f };    // rgb extinction per metre, w foam amount
     float shore[4]   = { 0, 1, 26.0f, 13.0f };            // xy shore normal (xz), z distance, w max depth
     float shoreB[4]  = { 78.0f, 3.2f, 47.0f, 0.22f };     // x slope length, y wobble, z wobble length, w bed relief
+    float shoreC[4]  = { 0, 0, 90.0f, 0 };                // x far bank (0 none), y headland, z beach length
+    float basin[4]   = { 0, 0, 0, 0 };                    // a dock cut into the far bank: x0 z0 x1 z1
     float waveA[kMaxWaves][4] = {};   // per wave: x dirX, y dirZ, z amplitude, w wave number (deep water)
     float waveB[kMaxWaves][4] = {};   // per wave: x omega, y phase, z steepness, w unused
 };

@@ -277,7 +277,7 @@ void Decks::layColumns(const RoadNet& net) {
         DeckHit h;                              // another road between here and the ground
         for (float dx : { -1.4f, 0.0f, 1.4f })
             for (float dz : { -1.4f, 0.0f, 1.4f })
-                if (below(p.x + dx, p.z + dz, deckY - 2.0f, h)) return true;
+                if (below(p.x + dx, p.z + dz, deckY - 2.0f, h) && h.link >= 0) return true;
         return false;
     };
     for (const Strip& s : m_strips) {
@@ -291,14 +291,18 @@ void Decks::layColumns(const RoadNet& net) {
                 if (j < 1 || j + 1 >= (int)s.p.size()) continue;
                 const Vec3 p = s.p[(size_t)j], r = s.right[(size_t)j];
                 if (p.y < 3.6f) break;
-                if (p.x > spanX0 && p.x < spanX1) break;
+                bool spanned = false;
+                for (const auto& sp : spans) spanned = spanned || (!ramp && p.x > sp.first && p.x < sp.second);
+                if (spanned) break;
+                // On a rock: none under a road that lies on it, short ones under one over it.
                 bool onDisc = false;
+                float foot = p.x > waterX - 1.0f && p.x < landX ? -14.0f : 0.0f;
                 for (const Disc& d : m_discs)
-                    if (sq(p.x - d.c.x) + sq(p.z - d.c.z) < sq(d.r + 2.0f)) onDisc = true;
+                    if (sq(p.x - d.c.x) + sq(p.z - d.c.z) < sq(d.r + 2.0f)) { onDisc = p.y < d.c.y + 3.0f; foot = d.c.y; }
                 if (onDisc) break;
                 const float half = (ramp && L.laneCount() < 2) ? 0.0f : L.halfWidth() - 2.2f;
                 if (busy(p - r * half, p.y) || busy(p + r * half, p.y)) continue;
-                m_bents.push_back({ p - Vec3(0, kThick, 0), r, half, p.x > waterX - 1.0f ? -14.0f : 0.0f });
+                m_bents.push_back({ p - Vec3(0, kThick, 0), r, half, foot });
                 break;
             }
         }

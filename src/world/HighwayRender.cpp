@@ -189,6 +189,7 @@ void bakeBridge(const NewYork& city, std::vector<Chunk>& out) {
     }
     // The cables: a parabola between the towers, straight to the anchorages.
     const Vec3 steel(.24f, .33f, .37f);
+    constexpr float kEnd = ny::kIslandX - 60.0f;      // the anchorage on the rock
     const float top = 63.0f, x0 = ny::kTowerX0, x1 = ny::kTowerX1, mid = 0.5f * (x0 + x1);
     SimpleMeshData& m = skin(span, NySkin::Metal);
     auto deckY = [&](float x) {
@@ -200,15 +201,15 @@ void bakeBridge(const NewYork& city, std::vector<Chunk>& out) {
         const float z = ny::kCrossZ + (float)s * 10.2f;
         auto cable = [&](float x) {
             if (x < x0) return lerpf(14.5f, top, (x - 784.0f) / (x0 - 784.0f));
-            if (x > x1) return lerpf(top, 11.5f, (x - x1) / (1408.0f - x1));
+            if (x > x1) return lerpf(top, ny::kIslandDeck + 2.8f, (x - x1) / (kEnd - x1));
             const float t = (x - mid) / (x1 - mid);
             return sag + (top - sag) * t * t;
         };
-        for (float x = 784.0f; x < 1408.0f; x += 8.0f) {
-            const float nx = std::min(x + 8.0f, 1408.0f);
+        for (float x = 784.0f; x < kEnd; x += 8.0f) {
+            const float nx = std::min(x + 8.0f, kEnd);
             beam(m, Vec3(x, cable(x), z), Vec3(nx, cable(nx), z), 0.22f, steel);
             const float d = deckY(nx);
-            if (cable(nx) > d + 1.0f && nx < 1400.0f) beam(m, Vec3(nx, d - 0.6f, z), Vec3(nx, cable(nx), z), 0.045f, steel * 0.8f);
+            if (cable(nx) > d + 1.0f && nx < 1408.0f) beam(m, Vec3(nx, d - 0.6f, z), Vec3(nx, cable(nx), z), 0.045f, steel * 0.8f);
         }
         // A stiffening truss along each side of the deck, below the parapet.
         for (float x = 790.0f; x < 1392.0f; x += 8.0f) {

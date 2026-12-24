@@ -35,6 +35,10 @@ struct Frustum {
     bool sees(const Vec3& lo, const Vec3& hi) const;
 };
 
+// The ground under everything: the land, a hand below the pavements laid on it and
+// without the holes cut in it, and the bed of the river.
+void bakeNyGround(const std::vector<NyRect>& cuts, SimpleMeshData& sheet);
+
 class NewYorkRender {
 public:
     ~NewYorkRender();
@@ -79,6 +83,7 @@ private:
     struct Moving { Chunk mesh; std::vector<Mat4> at; };
     std::vector<Moving> m_moving;
     std::vector<Chunk> m_chunks;           // blocks first, in their own order
+    std::vector<const NyBlock*> m_blocks;          // both boroughs'
     std::vector<std::shared_ptr<Near>> m_near;
     std::vector<std::shared_ptr<Near>> m_queue;
     std::mutex m_lock;

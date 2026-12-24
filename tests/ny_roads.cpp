@@ -90,7 +90,7 @@ static void layout(const RoadNet& net) {
 static void decks(const RoadNet& net, const NewYork& city) {
     std::printf("the decks\n");
     const Decks& D = city.decks();
-    float worst = 0.0f, steep = 0.0f;
+    float worst = 0.0f, steep = 0.0f, over = 0.0f;
     int hole = 0, low = 0, blocked = 0, shown = 0;
     std::vector<NewYork::Solid> close;
     for (int li = 0; li < net.linkCount(); ++li)
@@ -102,7 +102,7 @@ static void decks(const RoadNet& net, const NewYork& city) {
                 for (float s = 0; s < len; s += fast ? 2.0f : 9.0f) {
                     const Vec3 p = net.lanePoint(r, s), side = net.laneRightAt(r, s), dir = net.laneDirAt(r, s);
                     if (fast) {
-                        steep = std::max(steep, std::fabs(net.laneGrade(r, s)));
+                        (p.x > 1400.0f ? over : steep) = std::max(p.x > 1400.0f ? over : steep, std::fabs(net.laneGrade(r, s)));
                         for (float u : { -1.2f, 0.0f, 1.2f }) {
                             DeckHit h;
                             const Vec3 q = p + side * u;
@@ -133,11 +133,12 @@ static void decks(const RoadNet& net, const NewYork& city) {
                     }
                 }
             }
-    std::printf("     surface against lane: %.3f m; steepest %.1f %%; %d columns, %d rails, %d solids\n",
-                worst, steep * 100.0f, (int)D.bents().size(), (int)D.rails().size(), (int)D.solids().size());
+    std::printf("     surface against lane: %.3f m; steepest %.1f %%, east of the rock %.1f %%; %d columns, %d rails, %d solids\n",
+                worst, steep * 100.0f, over * 100.0f, (int)D.bents().size(), (int)D.rails().size(), (int)D.solids().size());
     check(hole == 0, "there is road under every lane, a car's width of it");
     check(worst < 0.06f, "... at the height the lane says");
     check(steep < 0.085f, "no ramp is steeper than 8.5 %");
+    check(over < 0.07f, "... and none to the second borough steeper than 7 %");
     check(low == 0, "at least 5 m clear under every deck");
     check(blocked == 0, "no lane, up or down, has anything standing in it");
 
@@ -199,7 +200,9 @@ static Run drive(uint32_t seed, float seconds) {
     t.cfg.spawnMin = s.trafficMin; t.cfg.spawnMax = s.trafficMax;
     t.cfg.despawn = s.trafficDrop; t.cfg.behind = s.trafficMax + 20.0f; t.cfg.popDist = 220.0f;
     const Vec3 views[4] = { Vec3(700, 8, -160), Vec3(60, 8, 240), Vec3(690, 8, 200), Vec3(700, 8, 420) };
-    const Vec3 eye = views[seed % 4];
+    // Seeds from 100 up: the bridge's second reach and the borough behind it.
+    const Vec3 kings[4] = { Vec3(1800, 14, 240), Vec3(2100, 5, 240), Vec3(2372, 2, -100), Vec3(2300, 2, 400) };
+    const Vec3 eye = seed >= 100 ? kings[seed % 4] : views[seed % 4];
     t.prime(eye);
     Run r;
     std::vector<int> cls;
@@ -254,7 +257,7 @@ int main(int argc, char** argv) {
         }
         std::printf("  %d runs: %d crashes in %d of them, %.0f car-seconds; highway %.0f km/h, streets %.0f km/h\n",
                     n, sum.crashes, bad, sum.carSeconds, sum.kmh, sum.streetKmh);
-        check(sum.kmh > 60.0f, "traffic does highway speed on the highway");
+        check(sum.kmh > (first >= 100 ? 52.0f : 60.0f), "traffic does highway speed on the highway");
         check(sum.exits > 5 * n && sum.enters > 5 * n, "it gets on and off");
         check((float)sum.crashes < sum.carSeconds / 6000.0f, "and hardly ever hits anything");
         std::printf("%d of %d failed\n", g_fail, g_run);

@@ -21,8 +21,8 @@ constexpr float kWater = -0.35f;
 constexpr float kDeck  = 1.2f;                 // pier decks: over the promenade's railing
 constexpr float kBed   = -11.4f;
 constexpr float kPierX = 766.0f;               // where pier decks begin
-constexpr float kBankX = 1720.0f;              // the other bank's bulkhead
+constexpr float kBankX = kings::kBankX;              // the other bank's bulkhead
 // The ferry's berths: two slips each side, one boat to a lane.
-constexpr float kSlipZ = 14.0f, kBerthW = 847.0f, kBerthE = 1688.0f;
+constexpr float kSlipZ = 14.0f, kBerthW = 847.0f, kBerthE = kBankX - 32.0f;
 }
 } // namespace pm
