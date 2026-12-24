@@ -27,7 +27,7 @@ inline void sidewalkTile(Swatch& sw, int seed) {
         float worn = sst(-.10f, .45f, c + .5f*m);            // where feet took the paste off, the sand shows
         float tone = .945f + .055f*hf(id, 3, seed);
         Vec3 paste = Vec3(.585f, .574f, .552f)*tone;
-        paste = paste*(1 + .13f*c + .07f*m + (.05f + .07f*worn)*g + .055f*broom*inner*(1 - .45f*worn) - .035f*(1 - inner));
+        paste = paste*(1 + .08f*c + .07f*m + (.05f + .07f*worn)*g + .055f*broom*inner*(1 - .45f*worn) - .035f*(1 - inner));
         float round = 1 - sq(1 - sst(0.f, .0095f, d));       // the edging tool leaves a round shoulder
         p.c = paste*(1 - .16f*sst(.030f, .0f, d)*(.8f + 1.2f*m));
         p.h = -.0055f*(1 - round) + inner*(.00042f*broom*(1 - .55f*worn)) + .00022f*g*(.5f + worn) + .00035f*m;
@@ -65,7 +65,7 @@ inline void sidewalkTile(Swatch& sw, int seed) {
     });
     // Spills, long dried: soft and hardly darker, or the eye would count them.
     std::vector<Blot> spill;
-    for (const Place& p : pack(L, sizes(26, .03f, .16f, 1.4f, rng), 1.1f, 20, rng)) { Blot b = blot(p.x, p.y, p.r, .5f, rng); b.a = rng.in(.03f, .075f); spill.push_back(b); }
+    for (const Place& p : pack(L, sizes(22, .03f, .11f, 1.4f, rng), 1.1f, 20, rng)) { Blot b = blot(p.x, p.y, p.r, .5f, rng); b.a = rng.in(.02f, .055f); spill.push_back(b); }
     lay(sw, spill, [&](const Blot& b, float dx, float dy, Texel& q) {
         float in = inBlot(b, dx, dy); if (in <= 0) return;
         q.c = q.c*(1 - b.a*sst(0.f, .55f, in));
