@@ -2340,7 +2340,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<AnimalThreat>   animalNear;
     std::vector<ParticleVertex> eventPuffs;
     std::vector<EventSpot>      animalSpots;
-    bool eventPress = false, animalPress = false;
+    bool eventPress = false, animalPress = false, snowDay = false;
     StandIns  standIns;
 
     std::vector<std::vector<int>> nycMoverIds;
@@ -2410,7 +2410,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-event kind[,which]` holds one here and now, and puts the player beside it.
     if (int k = 0, which = 0; newYork && std::sscanf(flagText(L"-event").c_str(), "%d,%d", &k, &which) >= 1 && k >= 0 && k < kCityEventKinds) {
         const float hour = hasFlag(L"-hour") ? flagValue(L"-hour", 12.0f) : 12.0f;
-        if (events.force((CityEventKind)k, hour, which)) {
+        if (events.force((CityEventKind)k, hour - 0.4f, which)) {        // well under way: `-hour` stops the clock
             const EventSite& s = events.site(events.today().front());
             const Vec3 at = s.crowd.empty() ? s.at : s.crowd.front().at;
             std::fprintf(stderr, "event %s at %s %.1f %.1f yaw %.2f, player %.1f %.1f\n", cityEventInfo(s.kind).name, s.name, s.at.x, s.at.z, s.yaw, at.x, at.z);
@@ -5817,16 +5817,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const size_t count = bigCity ? std::min<size_t>(16, lamps.size()) : lamps.size();
             // Another floor counts as further off, and a lamp that is out as out of reach.
             const Vec3 lampEye = cam.position();
+            const auto cutOff = [&](const Vec3& p) {                     // the current is off in this street
+                for (const NyRect& r : events.scene().dark) if (p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1) return true;
+                return false;
+            };
             const auto lampRank = [&](const Lamp& l) {
                 Vec3 d = l.pos - lampEye;
                 if (std::fabs(d.y) > 5.0f) d.y *= 3.0f;
-                return lengthSq(d) + (lampDim > 0.001f || l.always ? 0.0f : 1e9f);
+                return lengthSq(d) + ((lampDim > 0.001f || l.always) && !cutOff(l.pos) ? 0.0f : 1e9f);
             };
             if (bigCity)
                 std::partial_sort(lamps.begin(), lamps.begin() + count, lamps.end(),
                     [&](const Lamp& a, const Lamp& b) { return lampRank(a) < lampRank(b); });
             for (size_t li = 0; li < count; ++li) {
                 const Lamp& L = lamps[li];
+                if (cutOff(L.pos)) continue;
                 const float burns = L.always ? 1.0f : lampDim;
                 if (burns < 0.001f || (lampDim < 0.001f && lampRank(L) > (interiors.indoors() ? 2500.0f : 500.0f))) break;
                 PunctualLight p;
@@ -5934,6 +5939,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 events.update(ef, dt);
                 roads.setShut(events.closed());
                 if (nycSeconds < 1.0) traffic.clearShut();
+                // The day of the first snow has its snow.
+                if (const bool white = events.scene().snow > 0.05f; white != snowDay) {
+                    snowDay = white;
+                    if (!online.active()) {
+                        weather.setAutoCycle(!white, 45.0f, 120.0f);
+                        if (white) weather.setKind(WeatherKind::Snow, 10.0f);
+                    }
+                }
                 placeEventSolids();
                 animalNear.clear();
                 for (const auto& p : street.people())
@@ -6556,6 +6569,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 mi.clearMarker = win.keyPressed('X');
                 mi.dt = dt;
                 bigMap.update(mi, mapPos);
+                if (newYork) {
+                    std::vector<EventMark> on;
+                    events.marks(on);
+                    std::vector<MapPlace> today;
+                    for (const EventMark& m : on) today.push_back({ m.name, m.pos, '!' });
+                    bigMap.setToday(std::move(today));
+                }
                 bigMap.draw(devui, mi.screenW, mi.screenH, mapPos, mapYaw, carplay.car().position(), carplay.driving());
                 win.setMuted(true);
             } else if (selecting) {

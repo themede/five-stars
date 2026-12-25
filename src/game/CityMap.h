@@ -47,6 +47,7 @@ public:
     void addArea(const MapArea& a) { m_areas.push_back(a); }
     void addName(const MapName& n) { m_names.push_back(n); }
     void addPlace(const MapPlace& p) { m_places.push_back(p); }
+    void setToday(std::vector<MapPlace> all) { m_today = std::move(all); }        // what is on in the streets now
     void clear();
 
     bool isOpen() const { return m_open; }
@@ -99,7 +100,7 @@ private:
     const RoadNet* m_roads = nullptr;
     std::vector<MapArea>  m_areas;
     std::vector<MapName>  m_names;
-    std::vector<MapPlace> m_places;
+    std::vector<MapPlace> m_places, m_today;
     std::vector<std::vector<int>> m_leaving;       // node -> ways that start there
     float m_x0 = -200, m_z0 = -200, m_x1 = 200, m_z1 = 200;
     float m_w = 1280, m_h = 720;

@@ -293,4 +293,7 @@ the old and the new tree. `city_service` still has 2 failures since the streets 
 the same vehicle without (more than 1.25 asked).
 
 Frame: 6.0 ms on average, 7.4 at the 95th percentile, 9.2 at worst (700 frames, 1440x810
-window, card free), before the events and animals were joined in.
+window, card free), before the events and animals were joined in; 5.8, 7.2 and 7.7 ms with them
+(500 frames, the next day). Looked at in the game: parade, street fair, house fire, water main,
+fireworks, first snow, and the day's events on the map. In a power cut lamps go out but the
+windows still shine; the bangs of the fireworks have no sound yet.

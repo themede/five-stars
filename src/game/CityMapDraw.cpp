@@ -153,16 +153,18 @@ void CityMap::draw(DevUI& ui, float w, float h, const Vec3& player, float yaw, c
         ui.fillRect(x - r - 1.5f, y - r - 1.5f, 2 * r + 3, 2 * r + 3, UiColor(0, 0, 0, 0.75f));
         ui.fillRect(x - r, y - r, 2 * r, 2 * r, c);
     };
-    for (const MapPlace& p : m_places) {
+    for (const std::vector<MapPlace>* some : { &m_places, &m_today })
+    for (const MapPlace& p : *some) {
+        const bool on = some == &m_today;                  // named at any scale, and in its own colour
         float x, y;
         toScreen(p.pos, x, y);
         if (!pen.on(x, y, x, y, 0)) continue;
         const float r = 0.52f * line;
         ui.fillRect(x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2, UiColor(0, 0, 0, 0.7f));
-        ui.fillRect(x - r, y - r, 2 * r, 2 * r, UiColor(0.80f, 0.84f, 0.90f));
+        ui.fillRect(x - r, y - r, 2 * r, 2 * r, on ? UiColor(1.0f, 0.62f, 0.22f) : UiColor(0.80f, 0.84f, 0.90f));
         const wchar_t g[2] = { (wchar_t)(unsigned char)p.glyph, 0 };
         ui.textAt(x - 0.5f * ui.measureText(g), y - 0.5f * line, g, UiColor(0.08f, 0.10f, 0.13f));
-        if (z > 0.9f) pen.shadowed(x + r + 5, y - 0.5f * line, wide(p.text.c_str()), kTextDim);
+        if (on || z > 0.9f) pen.shadowed(x + r + 5, y - 0.5f * line, wide(p.text.c_str()), kTextDim);
     }
     float x, y;
     if (!driving) { toScreen(car, x, y); blob(x, y, 4.0f * s, UiColor(0.98f, 0.82f, 0.30f)); }

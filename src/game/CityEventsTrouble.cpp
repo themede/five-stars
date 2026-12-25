@@ -70,20 +70,15 @@ void stageWaterMain(EventStage& st) {
         // A column that leans and shudders, and comes down again as rain.
         const float h = full[i] * flow * (1.0f + .05f * st.wave(1.7f, .3f * (float)i) + .04f * st.wave(3.1f));
         const Vec3 lean(.05f * h * st.wave(.21f, .4f * (float)i), 0, .05f * h * st.wave(.17f, .1f));
-        Vec3 last = hole[i] + Vec3(0, .1f, 0);
-        for (int k = 1; k <= 7; ++k) {
-            const float f = (float)k / 7;
-            const Vec3 p = hole[i] + Vec3(0, .1f + h * f, 0) + lean * (f * f);
-            st.span(EventThing::Jet, last, p, (i ? .55f : .8f) * (.7f + 1.3f * f));
-            last = p;
-        }
-        for (int k = 0; k < 10; ++k) {                                     // broad strands falling back
-            const double c = st.t * .55 + .1 * k;
-            const float f = (float)(c - std::floor(c)), a = TWO_PI * (float)k / 10 + .7f * (float)i;
-            const float r0 = .16f * h * f + .3f, r1 = .16f * h * std::min(f + .16f, 1.2f) + .3f;
+        // Spray, not a body: every lump is thrown up, slows, opens and falls outward on its own arc.
+        const float v0 = std::sqrt(19.6f * h), fly = 2.0f * v0 / 9.8f;
+        const int lumps = i ? 70 : 110;
+        for (int k = 0; k < lumps; ++k) {
+            const float t = (float)st.turns(1.0 / fly, (double)k / lumps) * fly, a = 2.39996f * (float)k;
+            const float out = .10f + 1.5f * sq(unit((uint32_t)k, 21)), y = v0 * t - 4.9f * t * t, old = t / fly;
             const Vec3 d(std::sin(a), 0, std::cos(a));
-            const float y0 = h * (1.0f - f * f), y1 = std::max(h * (1.0f - sq(f + .16f)), .02f);
-            if (y0 > .3f) st.span(EventThing::Jet, hole[i] + lean + d * r0 + Vec3(0, y0, 0), hole[i] + lean + d * r1 + Vec3(0, y1, 0), .12f + .16f * f);
+            st.puff(hole[i] + d * (.18f + out * t * (.4f + .6f * old)) + Vec3(0, .1f + std::max(y, 0.0f), 0) + lean * sq(old),
+                    d * out + Vec3(0, v0 - 9.8f * t, 0), .28f + .95f * old, (.62f - .42f * old) * flow, true, unit((uint32_t)k, 22));
         }
         for (int k = 0; k < 6; ++k) {
             const float a = 2.4f * (float)k, f = (float)st.turns(1.5, .37 * k);
