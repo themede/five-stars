@@ -30,7 +30,7 @@ powershell -File C:\projects\person\tools\load\cap.ps1          first, always
 forge\build.bat libs   then   tools\anatomy\skin_look.bat build
 tools\anatomy\skin_look.bat out.png -way was|ours|scan|photo|mix [-f] [-dark] [-view front|quarter|eye|cheek] [-light side|soft] [-show colour|relief|shine]
 powershell -File tools\anatomy\skin_look_sheet.ps1 -Who woman|man|tones      the three sheets of the proof
-build\forge\forge.exe look anatomy_skin --nolod --set real=1 --set map=4      the game mesh in the engine (map 1..4 = A..D, dark=1)
+build\forge\forge.exe look anatomy_skin --nolod --set map=4      the game mesh in the engine (map 1..4 = A..D, dark=1)
 ```
 
 `-fresh` after any change of shape: the head is kept in `build\forge\skin_look`. A new skin on a kept head takes 2 to 5 s.
@@ -42,17 +42,22 @@ numbers from memory of that table, not reread), two GGX lobes of shine, shine an
 the ear, down against the light. Separation of colour into melanin and blood follows the published idea (Donner and Jensen; read in
 search summaries only); the factors in `pigment()` were chosen by eye, not fitted to spectra.
 
-**The head in the sheets is not exactly the head of the branch.** The flesh is averaged over about 6 mm and the crease on
-the middle line is rounded, so faults of shape are not taken for faults of the skin. `-asis` shows the shape as it is.
+**The head in the sheets is the shape of the branch, with one exception.** The flesh under the brow hangs 8 mm over the upper lid and
+hides it; the viewer takes up to 7 mm off it there. `-asis` leaves it, `-smooth` averages the flesh over 6 mm as the first sheets did.
 
 ## In the engine
 
-`docs/anatomy/proof/maps/engine_d.jpg`: plain skin and D under the present light, and D under the skin light of anat-living (d83f76b, tried
-and put back, not in this branch). All by `forge look anatomy_skin --nolod --set real=1 --set female=1`, the last two with `--set map=4`.
-The maps arrive: tone, freckles, relief, shine. The new light changes little in this one view; no other view was compared.
-Not good yet: cheeks redder than in the viewer, an edge at the temple where hair will be, only the rim of the lips gets lip colour
-(outline of the map and lips of the mesh disagree), and the tone breaks where the maps end (y = 1.50).
-The mesh is broken at nose, lips and neck, so this picture does not judge the variants. `unwrap` FAILS there (12.16% blurry), with and without the maps.
+`proof/maps/engine_d_new_face.jpg`: D on the game mesh with the face of 25 December evening, `forge look anatomy_skin --nolod --set map=4`,
+with `--set female=1` for the woman. Lips, nose, eyes and ears take their colour in the right place; `unwrap` of the body passes now, atlas 1 warns
+(overlap .3%). Not good yet: cheeks and nose redder than in the viewer, an edge at the hair line because there is no hair, a step in tone where the maps end (y = 1.50),
+the upper lid hidden as above. `engine_d.jpg` is the earlier try on the older, broken head; it also compares the skin light of anat-living
+(d83f76b, tried and put back): little change in that one view.
+
+## Refit to the new face
+
+Masks, portrait and hair hang on the marks, so they followed the new face. By hand: the line of the beard and its density, the direction of a man's cropped hair
+(it parted at the temple), neck lines and the lower end of the beard now follow the chin, broad tint of the portrait weaker (yellow and red patches).
+The first row (old texture) is laid on by `old_skin.h`, which picks wrong places at the outer corner of the eye on the new head: do not judge that spot.
 
 ## Found on the way
 
