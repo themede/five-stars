@@ -1,97 +1,132 @@
 // =============================================================================
-//  Vault.h - climbing over a low obstacle.
+//  Vault.h - up onto a thing, or over it.
 //
-//  A body that walks into a waist-high box currently just stops. The interesting
-//  part is the half-second in between: a hand on the lip, the trailing foot
-//  pushes, the lead foot clears, and you land on the other side. Same idea as
-//  VehicleEntry and Knockdown's get-up - a scripted PATH of pelvis and feet,
-//  not a scripted pose, so a short body and a tall one both clear the same
-//  fence for different reasons (reach, time) rather than because somebody
-//  authored two clips.
+//  Two halves. The first decides what Space does here: decideSpace() looks at
+//  the edge ahead, how high it is for THIS body, how much room there is on top
+//  for the feet and for the head, and what the ground does beyond, and answers
+//  with one word (SpaceMove). The heights are shares of the body's height:
 //
-//  Nothing here knows what a fence is. It is handed axis-aligned boxes (the
-//  same Obstacle the crowd already walks around) and a body height. It
-//  answers two questions:
+//      up to .10    Walk     nothing to climb, the gait takes it
+//      .10 to .30   Onto     one foot up, stand on it              (StepUp)
+//      .30 to .55   Onto     a hand on the edge, a foot up         (Hand)
+//                            at a run a jump, one foot lands on it (Leap)
+//      .55 to .80   Onto     both hands, push up, a foot between   (Climb)
+//      .80 to 1.35  Hang     not ours: src/body/Climb
+//      above        Jump     a plain one
 //
-//      1. is there a vault in this facing, and of what kind?
-//      2. if you commit, where are the feet / pelvis this frame?
+//  Thin things with free ground behind are gone Over at a run, and from a stand
+//  as well when there is no room on them for the feet: a foot over (Step) or a
+//  hand on the top and the legs round its side (Vault).
 //
-//  Three kinds, decided by geometry rather than a tag on the box:
+//  The second half is the move. It is not a pose blended to a pose: every foot
+//  and hand has a TRACK of places in the frame of the edge - lying still where
+//  it carries, on its way where it does not - and the hips have one too. Then
+//  the hips give way until everything that carries can be reached, and a heel
+//  comes up when the leg is short. So a planted hand stays where it is because
+//  nothing moves it, for a short body and a tall one alike.
 //
-//      Step    - a kerb or low crate: one foot up and over
-//      Vault   - a thin rail or fence: both hands, the body swings
-//      Mantle  - a thicker crate: a knee on the lip, then a drop
+//  Nothing here knows what a bench is: it gets boxes.
 //
-//  A wall that is too tall, a building that is too thick, a landing that is
-//  already occupied - those are not vaults. The probe says no, and the
-//  controller keeps walking.
-//
-//  Units: metres, seconds, left-handed like the rest of the engine.
+//  Units: metres, seconds, radians, left-handed, Y up, left is -X.
 // =============================================================================
 #pragma once
+#include <algorithm>
 #include "Skeleton.h"
 #include "../game/Physique.h"
 
 namespace pm {
 
 struct VaultBox {
-    Vec3 center, half;
+    Vec3  center, half;
+    float yaw = 0.0f;              // a parked car is not along the axes
+    int   id = -1;                 // the caller's: comes back in VaultOffer::id
 };
 
-enum class VaultKind : uint8_t { None = 0, Step, Vault, Mantle };
+enum class SpaceMove : uint8_t { Jump = 0, Walk, Over, Onto, Hang };
+enum class VaultKind : uint8_t { None = 0, Step, Vault, StepUp, Hand, Climb, Leap };
 
+// Where the move is: feet still on the ground, weight on the hands or on the
+// foot that is up, on the way over the edge, and coming to rest.
 enum class VaultStage : uint8_t { None = 0, Plant, Hang, Swing, Land };
 
 struct VaultConfig {
     float reach         = 0.95f;   // how far ahead the probe looks
+    float reachPerSpeed = 0.20f;   // ... and per m/s over 1.5: a runner decides earlier
     float minAlign      = 0.52f;   // facing must point into the face
-    float minHeight     = 0.18f;   // under this you just walk
-    float maxHeightFrac = 0.78f;   // of body height - a 1.9 m wall is a wall
-    float maxThickness  = 1.20f;   // thicker than this is a building
-    float standGap      = 0.42f;   // feet from the face, both sides
-    float maxSideSlip   = 0.55f;   // how far past the face edge is still "in front"
-    float stepHeight    = 0.40f;   // at or under: a step, not a vault
-    float vaultThick    = 0.50f;   // at or under, and not a step: a vault
-    float stepTime      = 0.48f;
-    float vaultTime     = 0.82f;
-    float mantleTime    = 1.22f;
+    float minHeight     = 0.13f;   // under this nothing stops a foot, whoever's it is
+    float walkFrac      = 0.10f;   // the table above, shares of the body's height
+    float stepFrac      = 0.30f;
+    float handFrac      = 0.55f;
+    float climbFrac     = 0.80f;
+    float hangFrac      = 1.35f;
+    float strideFrac    = 0.36f;   // over a thing: up to here a leg goes over it, above a hand helps
+    float overThick     = 0.50f;   // thicker than this is not vaulted at a run
+    float overMost      = 0.80f;   // ... and this not at all, room on top or not
+    float runSpeed      = 2.40f;   // m/s: from here it is a run
+    float feetDeep      = 0.27f;   // m of top a shoe needs, of a 1.79 m body
+    float feetWide      = 0.34f;   // m for two of them side by side
+    float maxDrop       = 1.60f;   // m the ground beyond may lie lower than this side
+    float standGap      = 0.42f;   // feet from the face on the far side
+    float maxSideSlip   = 0.25f;   // how far past the face edge is still "in front"
 };
 
 struct VaultOffer {
-    bool      ok = false;
+    bool      ok = false;          // Vault::begin will take it
+    SpaceMove move = SpaceMove::Jump;
     VaultKind kind = VaultKind::None;
     Vec3      approach;            // ground, this side
     Vec3      lip;                 // top of the face, at the contact
-    Vec3      land;                // ground, far side
+    Vec3      land;                // where it ends: on the top, or the ground beyond
     Vec3      normal;              // outward from the box, toward the body
     float     height = 0.0f;       // lip y - ground y
+    float     share = 0.0f;        // ... of the body's height
     float     thickness = 0.0f;
-    float     align = 0.0f;        // facing · -normal
+    float     width = 0.0f;        // of the face
+    float     align = 0.0f;        // facing . -normal
     float     dist = 99.0f;        // feet to the face, metres
-    int       box = -1;
+    float     room = 0.0f;         // free top beyond `land`, metres
+    int       box = -1;            // index in the list that was asked
+    int       id = -1;             // VaultBox::id
 };
 
+const char* spaceMoveName(SpaceMove m);
 const char* vaultKindName(VaultKind k);
 const char* vaultStageName(VaultStage s);
 
-// Pure geometry. `bodyHeight` is soles-to-crown. The nearest legal face wins.
-// `heightFn` is the far side (and the approach) as their own ground: a fence
-// on a drop lands lower, not at the height you started from. Optional - a
-// test without one is a single plane, which is what the yard fence is.
+// What Space does here. Pure geometry; `bodyHeight` is soles to crown. The
+// offer is filled for Over, Onto (ok) and Hang (lip, normal, height; not ok:
+// somebody else's move). `heightFn` is the ground on this side and beyond.
+VaultOffer decideSpace(const Vec3& feet, float yaw, float groundY, float speed,
+                       float bodyHeight, const VaultBox* boxes, int count,
+                       const VaultConfig& cfg = VaultConfig(),
+                       float (*heightFn)(void*, float, float) = nullptr,
+                       void* heightUser = nullptr);
+
+// The same from a stand, and only what Vault can do itself.
 VaultOffer findVault(const Vec3& feet, float yaw, float groundY,
                      float bodyHeight, const VaultBox* boxes, int count,
                      const VaultConfig& cfg = VaultConfig(),
                      float (*heightFn)(void*, float, float) = nullptr,
                      void* heightUser = nullptr);
 
+// A few numbers against time. Two equal keys in a row are exactly still, and
+// nothing between two keys goes past either of them.
+template <int N> struct VaultTrack {
+    static constexpr int kMost = 14;
+    float t[kMost] = {};
+    float v[kMost][N] = {};
+    float in = 0.0f, out = 0.0f;   // slope of channel 0 at both ends
+    int   n = 0;
+    void  clear() { n = 0; in = out = 0.0f; }
+    void  key(float at, const float (&x)[N]);
+    void  sample(float at, float (&x)[N]) const;
+};
+
 class Vault {
 public:
     void init(HumanRig* rig);
     void reset();
 
-    // The body doing the climbing. Reach and how long a move takes both scale
-    // with stature: a short person cannot clear a lip a tall one hangs on,
-    // and a long body takes a little longer to fold over the same rail.
     void setBody(const Physique& p);
     void setBody(float height, float mass = kRefMass);
     float bodyHeight() const { return m_height; }
@@ -101,34 +136,45 @@ public:
                      float (*heightFn)(void*, float, float) = nullptr,
                      void* heightUser = nullptr, float speed = 0.0f) const;
 
-    // Starts the move. False if the offer is empty or a climb is already on.
-    // `speed` is how fast the body arrives, m/s: a run makes it short and most
-    // of it is left on the far side.
-    bool begin(const VaultOffer& o, const Vec3& feet, float yaw, float speed = 0.0f);
+    // Starts the move. False if the offer is not ours or a move is already on.
+    // `speed` is how fast the body arrives, m/s. `now` is the pose on the
+    // screen: the feet start from where they really are.
+    bool begin(const VaultOffer& o, const Vec3& feet, float yaw, float speed = 0.0f,
+               const Pose* now = nullptr);
 
-    // The box moved. The path is the same climb, on the new mark, so a
-    // crate you are halfway over does not leave you hanging in the air.
+    // The box moved: everything goes with it.
     void carry(const Vec3& d);
 
     bool       active() const { return m_stage != VaultStage::None; }
     VaultStage stage() const { return m_stage; }
     VaultKind  kind()  const { return m_offer.kind; }
+    bool       onto()  const { return m_offer.move == SpaceMove::Onto; }
     const VaultOffer& offer() const { return m_offer; }
 
     Vec3  feet() const { return m_feet; }
+    // For HeroMotion::floorUnder: the lowest ground of the move. feet() rises
+    // with the hips, and a floor that did would lift the foot he still stands on.
+    float floorY() const { return m_at.y + std::min(m_low, 0.0f); }
     float yaw()  const { return m_yaw; }
-    int   lead() const { return m_lead; }       // the foot that lands last, 0 left
+    int   lead() const { return m_last; }       // the foot that lands last, 0 left
     float u()    const { return m_u; }          // 0..1 through the whole move
+    float time() const { return m_T; }          // s, all of it
     float lipClearance() const { return m_clear; } // how far the pelvis is above the lip
-    // Average XZ speed of the path. The gait takes over with this rather
-    // than from a dead stop, which is what teleporting onto the far side
-    // used to do to a running vault.
+    // What carries: 1 on its place, 0 free. Place: under the ball, under the palm.
+    float footHold(int side) const { return m_footHold[side]; }
+    float handHold(int side) const { return m_handHold[side]; }
+    Vec3  footPlace(int side) const { return m_ball[side]; }
+    Vec3  handPlace(int side) const { return m_palm[side]; }
+    // Where the point under the palm is in a drawn pose, to hold against handPlace().
+    static Vec3 palmOf(const HumanRig& rig, const Pose& p, int side);
+    static Vec3 ballOf(const HumanRig& rig, const Pose& p, int side);
+
+    // XZ speed at the end of it: the gait takes over with this.
     Vec3  leftoverVel() const { return m_leftover; }
 
-    // What the legs have to catch on the far side. The path is not a
-    // free fall from the lip - hands take a vault, a step is meant to
-    // be planted - but a drop off the far bank is still a drop, and
-    // leftover speed is still a leftover.
+    // What the legs have to catch at the end. Hands take a vault, a step is
+    // planted, and on top of a thing nothing has fallen; but a drop beyond a
+    // fence is still a drop.
     struct Landing {
         VaultKind kind = VaultKind::None;
         float drop = 0.0f;         // lip.y - land.y, metres
@@ -147,31 +193,39 @@ public:
     // True on the single frame the move finished. Clears itself.
     bool consumeFinished() { const bool f = m_finished; m_finished = false; return f; }
 
-    // Advances the path and writes the pose. The caller teleports the
+    // Advances the move and writes the pose. The caller teleports the
     // controller onto feet() afterwards, the same way VehicleEntry does.
     void update(float dt, Pose& out);
 
     VaultConfig cfg;
 
 private:
-    struct Targets {
-        Vec3  pelvis;
-        Quat  bodyRot = Quat::identity();
-        Vec3  foot[2];
-        Vec3  hand[2];
-        float pitch[2] = {};       // toes down, rad
-        float lean = 0.0f, roll = 0.0f;
-        float poleOut = 0.0f;      // knees out to this side
-        float handW[2] = {};
-    };
+    // Channels. All places are in the frame of the edge: s ahead from the
+    // face, x to the right along it, y above the ground he starts from.
+    enum { S, X, Y };
+    enum { Pitch = 3, Bend, Roll, Twist, ArmL, ArmR, BodyN };   // hips and trunk
+    enum { Toe = 3, Turn, Hold, FootN };                        // the ball of a foot
+    using Body = VaultTrack<BodyN>;
+    using Foot = VaultTrack<FootN>;
+    using Hand = VaultTrack<1>;                                 // how much it is on its place
 
-    float stageEnd() const;
-    float moveTime() const;
-    void  advance();
-    void  evaluate(Targets& t) const;
-    void  buildPose(const Targets& t, Pose& pose) const;
-    Vec3  stanceFoot(const Vec3& at, float yaw, int side) const;
-    Vec3  footArc(const Vec3& a, const Vec3& b, float e, float clear) const;
+    void  plan(const Pose* now);
+    void  planStepUp(float t0), planHand(float t0), planClimb(float t0), planLeap(float t0);
+    void  planStride(float t0), planAcross(float t0), planVault(float t0);
+    void  body(float t, float s, float x, float y, float pitch, float bend,
+               float roll = 0, float twist = 0, float armL = 0, float armR = 0);
+    void  still(int f, float until);            // stays where it is until then
+    void  push(int f, float at, float toe);     // the heel comes up, the ball stays
+    void  pass(int f, float t, float s, float x, float y, float toe);
+    void  put(int f, float t, float s, float x, float y);
+    void  up(int f, float t0, float t1, float s, float x, float clear, float wide = 0);     // from the ground on to the top
+    void  hold(int h, float from, float on, float off, float gone, float s, float x);
+    void  setTimes(float a, float b, float c);
+    void  buildPose(Pose& pose);
+    float inside(const Vec3& p, float skin) const;                  // how deep in the thing, m
+    float turnOut(const Vec3& root, const Vec3& end, const Vec3& pole, float side, float L1, float L2, float skin, bool shin) const;
+    void  planElbowsAndKnees();
+    Vec3  world(float s, float x, float y) const;
     void  writeLanding();
 
     HumanRig*  m_rig = nullptr;
@@ -179,17 +233,37 @@ private:
     float      m_height = kRefHeight;
     VaultOffer m_offer;
     VaultStage m_stage = VaultStage::None;
-    Vec3       m_startFeet;
-    Vec3       m_startStance[2];
-    Vec3       m_landStance[2];
-    Vec3       m_feet;
-    float      m_yaw = 0.0f, m_yaw0 = 0.0f, m_yaw1 = 0.0f;
-    float      m_speed = 0.0f;      // as it arrived
-    float      m_t = 0.0f;
-    float      m_u = 0.0f;
+
+    // the frame of the edge
+    Vec3       m_at, m_ahead = Vec3(0, 0, 1), m_side = Vec3(1, 0, 0);
+    float      m_yaw1 = 0.0f, m_yaw0 = 0.0f;
+    // this body
+    float      m_k = 1.0f, m_stand = 0.965f, m_foot = 0.115f;
+    float      m_top = 0.0f, m_deep = 0.0f, m_end = 0.0f, m_low = 0.0f, m_endX = 0.0f;
+    float      m_pace = 1.0f;      // how much quicker than from a stand
+    int        m_lead = 1, m_last = 0;      // the foot that goes first; that lands last
+
+    Body       m_body;
+    Foot       m_feetT[2];
+    Hand       m_handT[2];
+    float      m_palmS[2] = {}, m_palmX[2] = {};
+    float      m_knee[2][4] = {};  // a hand on his own knee: from, on, off, gone
+    float      m_kneeW[2] = {};
+    // How far the knees and the elbows turn out so as not to go into the thing,
+    // worked out for the whole move before it starts: a knee makes way early.
+    static constexpr int kOut = 48;
+    float      m_out[4][kOut + 1] = {};
+    bool       m_measure = false;
+    float      m_need[4] = {};
+    float      m_cut[3] = {};      // ends of Plant, Hang, Swing, s
+
+    Vec3       m_feet, m_ball[2], m_palm[2];
+    float      m_footHold[2] = {}, m_handHold[2] = {};
+    float      m_yaw = 0.0f;
+    float      m_speed = 0.0f;     // as it arrived
+    float      m_t = 0.0f, m_T = 1.0f, m_u = 0.0f;
     float      m_clear = 0.0f;
     Vec3       m_leftover;
-    int        m_lead = 1;          // 0 left, 1 right - the first foot over
     bool       m_finished = false;
     Landing    m_landing;
 };
