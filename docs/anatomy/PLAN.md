@@ -122,6 +122,11 @@ Muscles and bones have to leave room for the fat and 2 mm of skin inside these g
    rounds; it ends when a round finds no heavy fault.
 4. **Review in the game**: frames by day and night, close, walking and in a crowd, beside the present people.
 
+5. **Show the user** (asked on 25 December), only after the last review and its improvements: was and now side by side, same
+   camera, light, place and size, frames **of the game** and not of the studio. "Was" is the build of 73a1db5 with its shipped
+   people, "now" is the new one. Face from front, three quarters and side, by day and at night; eyes and mouth close; whole
+   figure from front, side and back; walking; then different people, figures 1 to 7, 20 and 75 years. Under it in plain
+   words: what got better, what did not, what is still weak, what it costs in frame time. No picture is chosen to flatter.
 What the variety review asks: are twelve skulls told apart without skin and hair; do long and round heads, narrow and wide
 jaws, high and flat noses all look like living people; does nobody look like a scaled copy; do 1.50 m and 2.00 m, thin and
 stout, 20 and 75 years hold up through `BodyPlan` and `BodyFit`? Children need their own skull (large vault, small face,
