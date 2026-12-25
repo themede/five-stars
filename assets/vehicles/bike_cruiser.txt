@@ -1,0 +1,277 @@
+# A heavy cruiser: a big twin, long and low. Our own design.
+vehicle 1
+name bike_cruiser
+class motorcycle
+frame ladder
+mass 312
+cg 0.00749 0.46391 0.00468
+size 2.4 0.92 1.14
+clearance 0.12
+front 1.17
+steer_lock 0.61
+
+motor 1.8
+    cylinders 2 v_twin
+    torque 158 3000
+    power_at 4900
+    limiter 5600
+    gears 6 3.2 0.95
+    final 3
+
+ride
+    head 0.54 0.145
+    drag 0.62
+    lean 0.58
+    grip 1.0 1.02
+    camber 0.98 0.98
+    brakes 1.05
+    springs 1.7 1.8
+    travel 0.13 0.11
+    rider 82
+    hip 0 0.76 -0.30
+    hand 0.39 1.02 0.22
+    foot 0.27 0.32 0.42
+    knee 0.22 0.68 0.12
+
+axle 0.815
+    single
+    tyre 0.325 0.13
+    steer 1
+    brake 0.6
+    rated 260
+    spring fork
+    wheel 19
+
+axle -0.815
+    single
+    tyre 0.325 0.18
+    drive
+    brake 0.4
+    rated 350
+    spring swing_arm
+    wheel 23
+
+part frame
+    kind frame
+    at 0 0.46 0.02
+    half 0.13 0.24 0.52
+    kg 38
+    of steel
+
+part engine
+    kind engine
+    on frame
+    at 0 0.4 0.12
+    half 0.19 0.25 0.26
+    kg 100.9
+    of aluminium
+    held bolted 80000
+
+part gearbox
+    kind gearbox
+    on engine
+    at 0 0.33 -0.24
+    half 0.14 0.13 0.13
+    kg 24
+    of aluminium
+    held bolted 80000
+
+part fork
+    kind fork
+    on frame
+    at 0 0.68 0.56
+    half 0.13 0.38 0.06
+    lean -0.54
+    kg 21
+    of steel
+    held bolted 60000
+
+part swing_arm
+    kind swing_arm
+    on frame
+    at 0 0.33 -0.58
+    half 0.15 0.05 0.27
+    kg 12
+    of steel
+    held bolted 60000
+
+part handlebar
+    kind handlebar
+    on fork
+    at 0 1.02 0.3
+    half 0.44 0.07 0.13
+    kg 5
+    of steel
+    held bolted 9000
+
+part tank
+    kind fuel_tank
+    on frame
+    at 0 0.78 0.16
+    half 0.165 0.11 0.29
+    kg 24
+    of steel
+    held bolted 9000
+
+part seat
+    kind seat
+    on frame
+    at 0 0.68 -0.33
+    half 0.17 0.06 0.23
+    kg 6
+    of plastic
+    held bolted 6000
+
+part fender_front
+    kind fender
+    on fork
+    at 0 0.6 0.8
+    half 0.085 0.07 0.28
+    kg 3
+    of steel
+    held bolted 4000
+
+part fender_rear
+    kind fender
+    on frame
+    at 0 0.62 -0.86
+    half 0.115 0.1 0.32
+    kg 7
+    of steel
+    held bolted 8000
+
+part battery
+    kind battery
+    on frame
+    at 0 0.55 -0.33
+    half 0.1 0.07 0.07
+    kg 6
+    of plastic
+    held bolted 3000
+
+part exhaust
+    kind exhaust
+    on engine
+    at 0.2 0.28 -0.55
+    half 0.055 0.09 0.55
+    kg 11
+    of steel
+    side right
+    held bolted 8000
+
+part air_box
+    kind grille
+    on engine
+    at 0.21 0.56 0.12
+    half 0.05 0.09 0.09
+    kg 2.2
+    of steel
+    side right
+    held bolted 3000
+
+part chain
+    kind chain
+    on gearbox
+    at -0.13 0.33 -0.55
+    half 0.016 0.075 0.42
+    kg 2.5
+    of rubber
+    held bolted 30000
+
+part peg_l
+    kind footpeg
+    on frame
+    at -0.25 0.3 0.42
+    half 0.1 0.025 0.1
+    kg 1.6
+    of steel
+    side left
+    held bolted 6000
+
+part peg_r
+    kind footpeg
+    on frame
+    at 0.25 0.3 0.42
+    half 0.1 0.025 0.1
+    kg 1.6
+    of steel
+    side right
+    held bolted 6000
+
+part head_lamp
+    kind head_lamp
+    on fork
+    at 0 0.86 0.62
+    half 0.095 0.095 0.08
+    kg 2
+    of steel
+    held bolted 2500
+
+part tail_lamp
+    kind tail_lamp
+    on fender_rear
+    at 0 0.66 -1.17
+    half 0.05 0.03 0.025
+    kg 0.4
+    of plastic
+    held bolted 1500
+
+part mirror_l
+    kind mirror
+    on handlebar
+    at -0.4 1.1 0.32
+    half 0.06 0.035 0.03
+    kg 0.5
+    of steel
+    side left
+    held bolted 700
+
+part mirror_r
+    kind mirror
+    on handlebar
+    at 0.4 1.1 0.32
+    half 0.06 0.035 0.03
+    kg 0.5
+    of steel
+    side right
+    held bolted 700
+
+part indicator_f_l
+    kind indicator
+    on fork
+    at -0.2 0.8 0.52
+    half 0.035 0.03 0.03
+    kg 0.2
+    of steel
+    side left
+    held bolted 500
+
+part indicator_f_r
+    kind indicator
+    on fork
+    at 0.2 0.8 0.52
+    half 0.035 0.03 0.03
+    kg 0.2
+    of steel
+    side right
+    held bolted 500
+
+part indicator_r_l
+    kind indicator
+    on fender_rear
+    at -0.17 0.62 -1.08
+    half 0.035 0.03 0.03
+    kg 0.2
+    of steel
+    side left
+    held bolted 500
+
+part indicator_r_r
+    kind indicator
+    on fender_rear
+    at 0.17 0.62 -1.08
+    half 0.035 0.03 0.03
+    kg 0.2
+    of steel
+    side right
+    held bolted 500

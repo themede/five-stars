@@ -1,0 +1,269 @@
+# A light town scooter, belt drive, flat floor. Our own design.
+vehicle 1
+name bike_scooter
+class motorcycle
+frame ladder
+mass 130
+cg -0.00292 0.40888 -0.09571
+size 1.92 0.72 1.16
+clearance 0.13
+front 0.96
+steer_lock 0.66
+
+motor 0.155
+    cylinders 1 inline
+    torque 14.4 6500
+    power_at 8000
+    limiter 9400
+    gears 1 2.35 2.35
+    final 8.3
+    variator 7600 0.76
+
+ride
+    head 0.46 0.09
+    drag 0.37
+    lean 0.7
+    grip 1.05 1.07
+    camber 0.98 0.98
+    brakes 0.95
+    springs 2.0 2.1
+    travel 0.10 0.09
+    rider 75
+    hip 0 0.83 -0.32
+    hand 0.29 1.00 0.33
+    foot 0.17 0.33 0.18
+    knee 0.17 0.72 0.12
+
+axle 0.67
+    single
+    tyre 0.245 0.11
+    steer 1
+    brake 0.55
+    rated 130
+    spring fork
+    wheel 8
+
+axle -0.67
+    single
+    tyre 0.255 0.13
+    drive
+    brake 0.45
+    rated 200
+    spring swing_arm
+    wheel 10
+
+part frame
+    kind frame
+    at 0 0.38 0.02
+    half 0.12 0.14 0.42
+    kg 20
+    of steel
+
+part engine
+    kind engine
+    on frame
+    at 0 0.34 -0.315
+    half 0.13 0.13 0.165
+    kg 36.78
+    of aluminium
+    held bolted 30000
+
+part fork
+    kind fork
+    on frame
+    at 0 0.58 0.51
+    half 0.1 0.33 0.05
+    lean -0.46
+    kg 7.5
+    of steel
+    held bolted 30000
+
+part swing_arm
+    kind swing_arm
+    on engine
+    at -0.13 0.28 -0.5
+    half 0.045 0.09 0.25
+    kg 8
+    of aluminium
+    side left
+    held bolted 30000
+
+part handlebar
+    kind handlebar
+    on fork
+    at 0 1 0.35
+    half 0.34 0.06 0.09
+    kg 3
+    of steel
+    held bolted 6000
+
+part tank
+    kind fuel_tank
+    on frame
+    at 0 0.3 0.12
+    half 0.1 0.07 0.17
+    kg 7.5
+    of plastic
+    held bolted 6000
+
+part floor
+    kind fairing
+    on frame
+    at 0 0.27 0.13
+    half 0.19 0.055 0.26
+    kg 3
+    of plastic
+    held bolted 2500
+
+part body
+    kind fairing
+    on frame
+    at 0 0.59 -0.44
+    half 0.17 0.13 0.42
+    kg 6
+    of plastic
+    held bolted 2500
+
+part seat
+    kind seat
+    on body
+    at 0 0.755 -0.4
+    half 0.145 0.06 0.33
+    kg 5
+    of plastic
+    held bolted 5000
+
+part shield
+    kind fairing
+    on frame
+    at 0 0.62 0.5
+    half 0.2 0.27 0.1
+    kg 5
+    of plastic
+    held bolted 2500
+
+part windscreen
+    kind windscreen
+    on handlebar
+    at 0 1.09 0.42
+    half 0.15 0.07 0.05
+    kg 0.6
+    of plastic
+    held bolted 900
+
+part fender_front
+    kind fender
+    on fork
+    at 0 0.44 0.68
+    half 0.075 0.06 0.18
+    kg 0.9
+    of plastic
+    held bolted 1500
+
+part battery
+    kind battery
+    on frame
+    at 0 0.5 0.4
+    half 0.06 0.05 0.05
+    kg 2.5
+    of plastic
+    held bolted 2500
+
+part exhaust
+    kind exhaust
+    on engine
+    at 0.165 0.33 -0.58
+    half 0.05 0.07 0.24
+    kg 4
+    of steel
+    side right
+    held bolted 5000
+
+part head_lamp_l
+    kind head_lamp
+    on shield
+    at -0.1 0.78 0.6
+    half 0.07 0.035 0.05
+    kg 0.5
+    of plastic
+    side left
+    held bolted 1200
+
+part head_lamp_r
+    kind head_lamp
+    on shield
+    at 0.1 0.78 0.6
+    half 0.07 0.035 0.05
+    kg 0.5
+    of plastic
+    side right
+    held bolted 1200
+
+part tail_lamp
+    kind tail_lamp
+    on body
+    at 0 0.66 -0.87
+    half 0.1 0.03 0.025
+    kg 0.3
+    of plastic
+    held bolted 1200
+
+part mirror_l
+    kind mirror
+    on handlebar
+    at -0.3 1.12 0.36
+    half 0.06 0.035 0.03
+    kg 0.3
+    of plastic
+    side left
+    held bolted 500
+
+part mirror_r
+    kind mirror
+    on handlebar
+    at 0.3 1.12 0.36
+    half 0.06 0.035 0.03
+    kg 0.3
+    of plastic
+    side right
+    held bolted 500
+
+part indicator_f_l
+    kind indicator
+    on shield
+    at -0.18 0.66 0.6
+    half 0.03 0.025 0.02
+    kg 0.08
+    of plastic
+    side left
+    held bolted 400
+
+part indicator_f_r
+    kind indicator
+    on shield
+    at 0.18 0.66 0.6
+    half 0.03 0.025 0.02
+    kg 0.08
+    of plastic
+    side right
+    held bolted 400
+
+part indicator_r_l
+    kind indicator
+    on body
+    at -0.15 0.62 -0.85
+    half 0.03 0.02 0.02
+    kg 0.08
+    of plastic
+    side left
+    held bolted 400
+
+part indicator_r_r
+    kind indicator
+    on body
+    at 0.15 0.62 -0.85
+    half 0.03 0.02 0.02
+    kg 0.08
+    of plastic
+    side right
+    held bolted 400

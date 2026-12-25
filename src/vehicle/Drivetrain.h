@@ -73,6 +73,12 @@ struct GearboxSpec {
     // without drive: its box goes straight to the gear it wants, past the ones
     // between, and to first when the truck has stopped.
     bool  skips        = false;
+
+    // A belt between two cones (a scooter): gear 1 slides between its ratio
+    // and `variatorTop`, keeping the engine at `variatorRpm` with the throttle
+    // open and lower with less of it. 0: there is none.
+    float variatorRpm  = 0.0f;
+    float variatorTop  = 0.0f;
 };
 
 enum class GearboxKind : int {
@@ -152,6 +158,9 @@ struct MotorDrive {
     int   gears = 0;
     float firstGear = 1.0f, topGear = 1.0f;   // the ones between close up toward the top
     float finalDrive = 1.0f;       // primary drive x chain
+    // A scooter's belt: one gear whose ratio slides from the one above down to
+    // `variatorTop` to hold the engine near these rpm. 0: a gearbox.
+    float variatorRpm = 0.0f, variatorTop = 0.0f;
 };
 PowertrainSpec motorPowertrain(const MotorDrive& m);
 
@@ -293,6 +302,7 @@ private:
     float m_rpmWas     = 0.0f;
     float m_sinceUp    = 10.0f;     // s since the box last went up
     float m_hillTimer  = 0.0f;      // ... and until it may try again, having failed
+    float m_variatorLow = 0.0f;     // the ratio its belt starts from
     float m_rpmRate    = 0.0f;      // how fast the revs climb in gear, rpm/s: how heavy it is
 };
 

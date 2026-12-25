@@ -219,9 +219,24 @@ PowertrainSpec motorPowertrain(const MotorDrive& m) {
     e.stallRpm = 0.46f * e.idleRpm;
     e.starterRpm = 0.63f * e.idleRpm; e.starterTorque *= size;
     // A few big pistons need a heavier wheel to get from one stroke to the next.
-    e.inertia *= size * std::sqrt(4.0f / (float)std::max(m.cylinders, 1));
+    // The kind's own crank is a car's idea of a light one: in first gear it would
+    // weigh as much as the rider. A 600's whole turning mass is 0.014 kg m^2.
+    e.inertia = 0.014f * size * std::sqrt(m.litres / (float)std::max(m.cylinders, 1) / 0.15f);
     e.frictionNm *= size; e.pumpingNm *= size; e.idleFlow *= size;
     e.frictionPerRad *= size;
+    // The plate's torque is what leaves the crank, its own losses come on top.
+    // A big twin is out of breath well before its limiter, the others are not.
+    const float top = m.layout == EngineLayout::VTwin ? 0.86f : 0.93f, end = m.layout == EngineLayout::VTwin ? 0.68f : 0.80f;
+    auto loss = [&](float rpm) { return e.frictionNm + e.frictionPerRad * rpmToRad(rpm); };
+    e.peakTorque = m.torque + loss(m.torqueRpm);
+    auto at = [&](float rpm, float share) { e.curve.pts.push_back({ rpm, (share * m.torque + loss(rpm)) / e.peakTorque }); };
+    at(0.0f, 0.36f);
+    at(e.idleRpm, 0.55f);
+    at(lerpf(e.idleRpm, m.torqueRpm, 0.55f), 0.88f);
+    at(m.torqueRpm, 1.0f);
+    at(m.powerRpm, top);
+    at(m.limiterRpm, end);
+    at(1.14f * m.limiterRpm, 0.35f);
 
     GearboxSpec& g = p.gearbox;
     g = gearboxSpec(GearboxKind::Bike6);
@@ -234,6 +249,14 @@ PowertrainSpec motorPowertrain(const MotorDrive& m) {
         g.ratios[i] = 1.0f / lerpf(1.0f / m.firstGear, 1.0f / m.topGear, t);
     }
     g.finalDrive = m.finalDrive;
+    g.variatorRpm = m.variatorRpm; g.variatorTop = m.variatorTop;
+    if (g.variatorRpm > 0.0f) {                // a belt slips and warms, and its clutch grips late
+        g.efficiency = 0.84f;
+        p.clutch.launchRpm = 0.55f * g.variatorRpm - 0.5f * e.idleRpm;
+    } else {
+        p.clutch.capacity = 1.25f;             // four fingers: it slips before the front comes up
+        p.clutch.launchRpm = std::max(0.62f * m.torqueRpm - e.idleRpm, 0.8f * e.idleRpm);   // pulled away on it, as it is done
+    }
     p.layout = DriveLayout::RWD;
     p.rearDiff.kind = DiffKind::Locked;        // one wheel
     return p;
@@ -395,6 +418,7 @@ void Powertrain::init(const PowertrainSpec& s, bool engineRunning) {
     m_timedShift = s.gearbox.automatic;
     m_axleOmega = m_rpmWas = m_rpmRate = m_hillTimer = 0.0f;
     m_sinceUp = 10.0f;
+    m_variatorLow = s.gearbox.ratios[1];
 }
 
 // ------------------------------------------------------------- ratios -------
@@ -656,6 +680,11 @@ const PowertrainOut& Powertrain::update(float dt, const DriveInput& in, const Ax
     if (in.shiftDown) shiftDown();
     if (gb.automatic) autoShift(in);
     advanceShift(dt);
+    if (gb.variatorRpm > 0.0f) {
+        const float hold = rpmToRad(gb.variatorRpm) * lerpf(0.55f, 1.0f, smoothstep01(in.throttle * 1.25f));
+        const float want = clampf(hold / std::max(std::fabs(axle.omega) * gb.finalDrive, 1.0f), gb.variatorTop, m_variatorLow);
+        m_spec.gearbox.ratios[1] = damp(gb.ratios[1], want, 6.0f, dt);
+    }
 
     // ---- engine ----
     m_engine.setIgnition(in.ignition);

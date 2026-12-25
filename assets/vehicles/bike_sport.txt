@@ -1,0 +1,325 @@
+# A 600 four for the road and the track. Our own design.
+vehicle 1
+name bike_sport
+class motorcycle
+frame ladder
+mass 190
+cg 0.00389 0.52604 0.07302
+size 2.04 0.7 1.12
+clearance 0.13
+front 1.02
+steer_lock 0.47
+
+motor 0.6
+    cylinders 4 inline
+    torque 65 10800
+    power_at 13400
+    limiter 15000
+    gears 6 2.58 1.15
+    final 5.8
+
+ride
+    head 0.42 0.098
+    drag 0.33
+    lean 0.86
+    grip 1.3 1.34
+    camber 0.98 0.98
+    brakes 1.45
+    springs 2.0 2.15
+    travel 0.115 0.115
+    rider 78
+    hip 0 0.83 -0.27
+    hand 0.29 0.86 0.42
+    foot 0.23 0.40 -0.34
+    knee 0.165 0.76 -0.02
+
+axle 0.69
+    single
+    tyre 0.3 0.12
+    steer 1
+    brake 0.68
+    rated 180
+    spring fork
+    wheel 13.5
+
+axle -0.69
+    single
+    tyre 0.315 0.18
+    drive
+    brake 0.32
+    rated 230
+    spring swing_arm
+    wheel 16.5
+
+part frame
+    kind frame
+    at 0 0.64 0.1
+    half 0.14 0.17 0.37
+    kg 20
+    of aluminium
+
+part engine
+    kind engine
+    on frame
+    at 0 0.44 0.1
+    half 0.21 0.19 0.23
+    kg 62.93
+    of aluminium
+    held bolted 60000
+
+part fork
+    kind fork
+    on frame
+    at 0 0.62 0.52
+    half 0.115 0.32 0.07
+    lean -0.42
+    kg 14
+    of aluminium
+    held bolted 50000
+
+part swing_arm
+    kind swing_arm
+    on engine
+    at 0 0.345 -0.41
+    half 0.13 0.05 0.29
+    kg 8.5
+    of aluminium
+    held bolted 50000
+
+part handlebar
+    kind handlebar
+    on fork
+    at 0 0.86 0.42
+    half 0.33 0.05 0.07
+    kg 3
+    of aluminium
+    held bolted 9000
+
+part tank
+    kind fuel_tank
+    on frame
+    at 0 0.85 0.12
+    half 0.155 0.1 0.22
+    kg 17
+    of steel
+    held bolted 9000
+
+part seat
+    kind seat
+    on frame
+    at 0 0.78 -0.28
+    half 0.13 0.045 0.19
+    kg 3
+    of plastic
+    held bolted 6000
+
+part tail
+    kind fairing
+    on seat
+    at 0 0.85 -0.66
+    half 0.105 0.075 0.24
+    kg 3.5
+    of plastic
+    held bolted 2500
+
+part nose
+    kind fairing
+    on frame
+    at 0 0.86 0.72
+    half 0.2 0.16 0.2
+    kg 4
+    of plastic
+    held bolted 2500
+
+part windscreen
+    kind windscreen
+    on nose
+    at 0 1.02 0.62
+    half 0.14 0.09 0.13
+    kg 0.6
+    of plastic
+    held bolted 1200
+
+part fairing_l
+    kind fairing
+    on frame
+    at -0.225 0.56 0.24
+    half 0.045 0.25 0.36
+    kg 2.6
+    of plastic
+    side left
+    held bolted 2500
+
+part fairing_r
+    kind fairing
+    on frame
+    at 0.225 0.56 0.24
+    half 0.045 0.25 0.36
+    kg 2.6
+    of plastic
+    side right
+    held bolted 2500
+
+part belly
+    kind fairing
+    on engine
+    at 0 0.21 0.08
+    half 0.15 0.06 0.34
+    kg 1.6
+    of plastic
+    held bolted 2500
+
+part fender_front
+    kind fender
+    on fork
+    at 0 0.56 0.62
+    half 0.08 0.06 0.18
+    kg 0.8
+    of plastic
+    held bolted 1500
+
+part radiator
+    kind radiator
+    on frame
+    at 0 0.55 0.42
+    half 0.17 0.13 0.03
+    kg 3
+    of aluminium
+    held bolted 4000
+
+part battery
+    kind battery
+    on frame
+    at 0 0.7 -0.2
+    half 0.06 0.05 0.07
+    kg 2.2
+    of plastic
+    held bolted 3000
+
+part exhaust
+    kind exhaust
+    on engine
+    at 0.17 0.4 -0.42
+    half 0.06 0.08 0.3
+    kg 5.5
+    of steel
+    side right
+    held bolted 6000
+
+part chain
+    kind chain
+    on engine
+    at -0.115 0.345 -0.36
+    half 0.012 0.06 0.36
+    kg 1.7
+    of steel
+    held bolted 30000
+
+part peg_l
+    kind footpeg
+    on frame
+    at -0.21 0.4 -0.33
+    half 0.055 0.02 0.05
+    kg 0.6
+    of aluminium
+    side left
+    held bolted 5000
+
+part peg_r
+    kind footpeg
+    on frame
+    at 0.21 0.4 -0.33
+    half 0.055 0.02 0.05
+    kg 0.6
+    of aluminium
+    side right
+    held bolted 5000
+
+part head_lamp_l
+    kind head_lamp
+    on nose
+    at -0.09 0.86 0.9
+    half 0.06 0.03 0.05
+    kg 0.5
+    of plastic
+    side left
+    held bolted 1200
+
+part head_lamp_r
+    kind head_lamp
+    on nose
+    at 0.09 0.86 0.9
+    half 0.06 0.03 0.05
+    kg 0.5
+    of plastic
+    side right
+    held bolted 1200
+
+part tail_lamp
+    kind tail_lamp
+    on tail
+    at 0 0.88 -0.9
+    half 0.07 0.022 0.02
+    kg 0.25
+    of plastic
+    held bolted 1200
+
+part mirror_l
+    kind mirror
+    on nose
+    at -0.29 1.02 0.62
+    half 0.06 0.035 0.03
+    kg 0.35
+    of plastic
+    side left
+    held bolted 600
+
+part mirror_r
+    kind mirror
+    on nose
+    at 0.29 1.02 0.62
+    half 0.06 0.035 0.03
+    kg 0.35
+    of plastic
+    side right
+    held bolted 600
+
+part indicator_f_l
+    kind indicator
+    on nose
+    at -0.25 0.8 0.66
+    half 0.035 0.015 0.02
+    kg 0.08
+    of plastic
+    side left
+    held bolted 400
+
+part indicator_f_r
+    kind indicator
+    on nose
+    at 0.25 0.8 0.66
+    half 0.035 0.015 0.02
+    kg 0.08
+    of plastic
+    side right
+    held bolted 400
+
+part indicator_r_l
+    kind indicator
+    on tail
+    at -0.13 0.79 -0.84
+    half 0.035 0.015 0.02
+    kg 0.08
+    of plastic
+    side left
+    held bolted 400
+
+part indicator_r_r
+    kind indicator
+    on tail
+    at 0.13 0.79 -0.84
+    half 0.035 0.015 0.02
+    kg 0.08
+    of plastic
+    side right
+    held bolted 400

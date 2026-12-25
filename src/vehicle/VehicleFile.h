@@ -37,6 +37,23 @@
 //        limiter 13000              rpm
 //        gears 6 2.75 1             how many, the first and the top ratio
 //        final 5.8                  primary drive and chain together
+//        variator 6500 0.8          a scooter's belt: rpm it holds at full throttle; how low the ratio goes
+//
+//    ride                           a motorcycle's only. Then, about it:
+//        head 0.42 0.1              rake in radians, trail
+//        drag 0.33                  Cd * A with the rider
+//        lean 0.85                  as far as the pegs let it, radians
+//        grip 1.2 1.2               the tyres' friction, front and rear
+//        camber 0.95 0.95           side force of a leaning tyre, of grip x load a radian
+//        brakes 1.2                 of what would stop it at 1 g
+//        no_abs
+//        springs 2.1 2.2            Hz, front and rear
+//        travel 0.12 0.12           m, front and rear
+//        rider 78                   kg
+//        hip 0 0.84 -0.25           where the person sits; hand, foot and knee: the right one's
+//        hand 0.3 0.92 0.4
+//        foot 0.24 0.36 -0.25
+//        knee 0.17 0.76 0.1
 //
 //    axle 2.1                       z; front to back. Then, about this axle:
 //        track 1.9                  between the wheel stations' centres
