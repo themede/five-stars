@@ -68,3 +68,61 @@ from its door). A new kind of house is one `KindRule`: which storey is what, the
 
 A line of a tour: `name tower storey room hour seconds turn [fire|cut|stuck|bell|press|ride|panel|hoist]`; the room is a number, -1, or
 a name with `_` for spaces; storey -1 looks for the first that has that room.
+`ride` puts the player into a moving lift, `panel` opens its board, `hoist` climbs into the cradle or the site's hoist.
+
+## Tests
+
+    bash tools/city/lib.sh                      once after a build of the game
+    bash tools/city/test.sh ny_tower            then build_test/ny_tower/ny_tower.exe <tower> [storey]
+
+| Test | Asks |
+|---|---|
+| `ny_tower` | every storey made twice the same; a body walks from the lifts into every room, to every seat and every thing to do, up both stairs; triangles, solids, time |
+| `tower_folk <tower>` | a day of eleven storeys: nobody stands for ever, sits on another's lap, walks through things; a fire bell empties the floor in 85 s |
+| `tower_lifts [tower]` | sixty trips with others in the cars; a way for the people to each of their places |
+| `tower_doings <tower>` | every act begun and ended, every paper has words, letters with one right hole, a stranger is asked and shown out, the bad days end |
+
+All four are green for all twelve towers: 323 storeys, 9,600 rooms, 28,500 places for people, 10,100 things to do.
+
+The older tests that see the same city, on this branch: `ny_pool`, `ny_tops`, `ny_civic`, `ny_homes`, `ny_halls_a`,
+`ny_halls_b`, `ny_roofs`, `ny_venue`, `ny_roads`, `ny_drive`, `city_service` have nothing wrong (without a folder `build_ny`
+some report the pictures they cannot write). Red before the towers and still: `ny_street` 1, `folk_town` 3 (a
+fourth, the slowest hundredth of a frame, on a full machine), `street_scenes` 1, `folk_streets` 1 (5.5 % caught
+on a crossing by the green where 5 % are allowed; the city without the towers gives 5.7 %).
+
+## Measured
+
+2026-12-25, RTX 5070, 1440x810, while two or three other games ran on the same card.
+
+| What | Number | Limit |
+|---|---|---|
+| card memory of the towers, inside | 2 to 77 MB by the storey | 100 MB |
+| processor, the towers' own update, trading floor, 11:00 | 0.14 to 0.16 ms a frame | |
+| processor, giving the towers to the card | 0.011 to 0.016 ms a frame | |
+| card time of the towers | **not measured** | 0.3 ms |
+| heaviest storey | 244,727 triangles, 597 solids | |
+| building a storey, on a worker thread | mean 6 to 131 ms by the tower, slowest 1.5 s, on a full machine | |
+
+The card time is open. Two attempts: with other games on the card a frame took 420 ms (three games want more memory than it has), and a share
+of 0.3 ms cannot be seen in that; the second was stopped when other games came back. To measure it: an empty card, `PM_FULL_LOAD=1`, `PM_GFX_PROFILE=1`, the towers drawn
+once and five times, a quarter of the difference. Outside, storey 0 of near towers is still drawn (lit lobbies seen
+from the street), so "nothing outside" is not strictly met either; its cost is not measured.
+
+## What came out of looking
+
+- People did not leave at a fire bell: whoever waited for their turn to go was sent for a coffee first.
+- In flats two people sat in one chair: somebody had borrowed it, and its owner came home.
+- The middle of a row of seats had no way out, so half an audience never came.
+- Inside a lift the view trailed behind the car and smeared; it looks out of a corner of the car now.
+- At night a lobby was black from the pavement, and a man before a lamp was cut out of black paper.
+- Iron indoors had rust on it. Only the building site keeps it.
+- "Various firms" stood on twenty buttons of one lift. Each names the firm behind the first door now.
+
+## Missing
+
+- Some large rooms are thin: the hotel's gymnasium, sauna and laundry, the middle of the scenery dock, the
+  floor of the news studio, the offices of the vice consuls.
+- The goods entrance of the lofts has no roller door, and its goods lift is one of the six in the core.
+- Lit windows of the front are the city's own and do not know who is at work behind them.
+- Nobody but the player rides the cradle, and the two window cleaners never come down to the street.
+- The dress of the people is the crowd's: some guests of a party have come with a rucksack.
