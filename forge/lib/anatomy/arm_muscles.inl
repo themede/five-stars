@@ -85,7 +85,7 @@ inline void upperArmMuscles(Body& b, const Size& z) {
         m.add(Flesh(z).turn(24).bone(.1890f,j.y-.052f,-.0110f, .0060f,.0040f).meat(.1940f,j.y-.085f,-.0195f, .0110f,.0110f).meat(.1950f,j.y-.125f,-.0230f, .0150f,.0150f).meat(.1935f,j.y-.170f,-.0230f, .0150f,.0145f).meat(.1880f,j.y-.212f,-.0230f, .0135f,.0115f).meat(.1770f,e+.038f,-.0220f, .0110f,.0078f).on(ol, .0080f, .0030f), .0022f);
         m.add(Flesh(z).turn(0).bone(.1800f,j.y-.105f,-.0090f, .0110f,.0045f).meat(.1710f,j.y-.160f,-.0110f, .0240f,.0120f).meat(.1715f,j.y-.215f,-.0120f, .0285f,.0125f).meat(.1725f,e+.030f,-.0150f, .0250f,.0085f).on(ol + Vec3(0,.002f,.002f), .0100f, .0032f), .0030f);
         giveMuscle(b, "triceps", low, m);
-        auto back = [&](float y, float k) { return Vec3(0,0,-k*(z.push(y) - 1) - .0012f*pull); };                    // the flat tendon rides on the grown heads
+        auto back = [&](float y, float k) { return Vec3(0,0,-k*(z.push(y) - 1)*(1 - .75f*pull) - .0008f*pull); };                    // the flat tendon rides on the grown heads
         Shape t; t.add(Tube({ {z.M(.1760f,j.y-.150f,-.0350f),.0045f,.0022f}, {z.M(.1750f,j.y-.195f,-.0360f) + back(j.y-.195f,.0060f),.0090f,.0026f}, {z.M(.1725f,e+.045f,-.0315f) + back(e+.045f,.0190f),.0110f,.0026f}, {ol + Vec3(0,.008f,-.0045f) + back(e+.02f,.0100f),.0095f,.0026f}, {ol + Vec3(0,-.004f,-.0030f),.0080f,.0022f} })); giveTendon(b, "triceps", low, t);
     }
     { Shape m; m.add(Flesh(z).turn(20).on(b.at("humerus_lat") + Vec3(-.006f,0,-.007f), .0040f, .0035f).meat(.1860f,e-.018f,-.0180f, .0100f,.0070f).meat(.1790f,e-.045f,-.0195f, .0085f,.0055f).bone(.1720f,e-.078f,-.0205f, .0045f,.0030f)); giveMuscle(b, "anconeus", low, m); }

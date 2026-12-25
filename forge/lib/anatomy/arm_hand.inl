@@ -4,7 +4,7 @@
 // back of the hand (+X), u down from the wrist joint, z towards the thumb.
 struct Hand {
     const HandFrame& h; Vec3 wrist; float r, knob;                                                                       // r: thickness against the man's
-    explicit Hand(const Size& z) : h(handFrame(z.b.who.female)), wrist(z.b.at("j_wrist")), r(z.hand), knob(1 + .13f*z.old) {}                 // knob: worn joints grow at their rims
+    explicit Hand(const Size& z) : h(handFrame(z.b.who.female)), wrist(z.b.at("j_wrist")), r(z.hand), knob(1 + .20f*z.old) {}                 // knob: worn joints grow at their rims
     Vec3 at(float d, float u, float z) const { return wrist + Vec3(d*h.breadth, -u*h.size, z*h.breadth)*.001f; }
     Vec3 joint(int f, int j) const { return wrist + h.joint[f][j]; }
     Vec3 along(int f, int j) const { return normalize(h.joint[f][j+1] - h.joint[f][j]); }

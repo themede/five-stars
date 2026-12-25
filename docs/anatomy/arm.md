@@ -40,52 +40,70 @@ lumps, joining), `arm_bones.inl`, `arm_hand.inl`, `arm_muscles.inl`.
 
 From general anatomical knowledge (from memory, not from a data set): head of the humerus 48 mm, width over the
 epicondyles 62 mm, blade 145 mm high, radius 32 mm wide at the wrist. The woman's bones are .87 of the man's in thickness,
-her bellies .815, hands `HandFrame::girth`. `muscle` 0 to 1 scales the bellies by .84 to 1.16. Arm length comes from the rig.
+her bellies .815, hands `HandFrame::girth`. Arm length comes from the rig.
 
-Girth over bones and muscles alone (convex tape, `muscle` .5), and what is left for fat and skin inside the targets of section 6:
+Girth over bones and muscles alone (convex tape, seed 0, muscle .5), and what is left for fat and skin inside the targets of section 6:
 
 | cm | upper arm, y 1.31 to 1.28 | room | forearm, y 1.11 | room | wrist, y .92 |
 | --- | --- | --- | --- | --- | --- |
 | man | 27.2 (target 31.8) | 7.3 mm | 24.7 (target 28.5) | 6.0 mm | 13.2 |
 | woman | 22.6 (target 27.5) | 8.0 mm | 20.6 (target 24.5) | 6.2 mm | |
 
-## People differ
+## People differ, train, pull and age
 
-The code reads `Who::v.boneThick` (bones, 4.5% of thickness per deviation, marks of elbow and wrist with them) and `hands`
-(thickness of bones and muscles of the hand, 4.5%; the joints stay on `handFrame()`). The 4.5% is from memory of the spread of
-elbow and hand breadth, to be checked. `Variation` is on `anat/base` since 89132d9 and not on this branch; `armHeavy` and
-`armHands` in `landmarks.inl` give 0 without it, so the same files work before and after the join.
+* **Bones** (`boneThick`): .06 of the thickness per deviation, elbow and wrist marks with them. That is 3.7 mm on an elbow of
+  62 mm. **Hand** (`hands`): .06 of thickness of bones and muscles; the joints stay on `handFrame()`, so length and
+  spread of the fingers do not change. Both spreads are from memory (elbow and hand breadth differ by 5 to 6%), to be checked.
+* **Muscle** (`Size::grow`, `amp`): by group, .84 at 0, 1 at .5, 1.17 at 1, and at 2: shoulder 1.80, upper arm 1.62, forearm 1.42.
+  All growth is by height: full over the middle of the limb, .40 at the elbow, .25 at the wrist. All flesh at one height
+  moves out together, so neighbours are pushed and not swallowed. Depth grows faster than breadth (power 1.2 against .9), the joining
+  radius of the heads stays: a big arm shows its heads. Factors were chosen by the girths below, which are from memory.
+* **Tension** (`Flesh::pulled`): each head draws together by a fifth along its own line and is thickened until its volume is
+  what it was. Tendons of biceps, triceps, inner wrist and back of the hand lift by 1 to 5 mm.
+* **Age** (45 to 80, smooth): finger joints up to 20% thicker, knuckles 10%; muscles of the hand 26% thinner, those between the
+  bones 38% and 1.6 mm deeper. Loss of muscle elsewhere is `shape.muscle`'s, or it would count twice.
+* Bones do not depend on muscle, except 1 mm on the deltoid's crest above 1.
+
+| muscles and bones, cm | thin (1) | ordinary | athlete (3) | bodybuilder (4) | the same, tense | strongman (5) |
+| --- | --- | --- | --- | --- | --- | --- |
+| man, upper arm y 1.31 | 25 | 27 | 32 | 44 | 46 | 40 |
+| man, forearm y 1.11 | 23 | 25 | 29 | 35 | 36 | 33 |
+| woman, upper arm | 21 | 23 | | 36 | | |
+
+Measured with a tape that reads up to .5 cm too much. Skin over a dry bodybuilder should add about 2 cm (an estimate, no skin built yet).
 
 ## Checks, and what is red
 
 | Check | Man | Woman |
 | --- | --- | --- |
-| `tools\anatomy\test.bat arm` on this branch | green, 55 parts, none missing | one red: `carpal_4`, 30% in the sketch of the femur |
-| scratch copy: `anat/base` 89132d9 + these files, seeds 0 to 6 | green | only the same `carpal_4` |
-| the same with the bones of anat-leg (8c8544d) and anat-trunk (457071c) | `phalanx_3_3` | `phalanx_3_3` |
+| figures 0 to 7, slack and tense, 30 and 75 years; seeds 1 to 6, also as tense old bodybuilders (88 runs) | 44 of 44 green | `carpal_4` in each, nothing else |
+| seeds 7 to 30 | 24 of 24 green | the same |
+| scratch copy with the real bones of anat-leg (8fe5078) and anat-trunk (7800aaf), 6 runs | `phalanx_3_3`, 18 to 21% | `phalanx_3_3`, 23 to 26% |
 
-`carpal_4` is the pisiform. The scratch rows need no merge here: the copies were put together outside the tree.
+`carpal_4` is the pisiform, 29 to 31% in the **sketch** of the femur. In the scratch copy the flesh of leg and trunk got a stand-in
+for `shape`, since those branches still use the old `muscle`.
 
-Pictures in `proof/arm/`: man and woman, bones and muscles, six sides each; the man's shoulder and hand close up. They come from a
-small CPU viewer over the same fields, because the cameras of `forge look` stand for a whole body; its sheets
-were looked at too and show the same shapes. People of different seeds are not pictured: `Variation` is not on this branch.
+Pictures in `proof/arm/`: `bones`, `muscles` (man above, woman below), `shoulder_hand` (man), `people` (slender, seeds 1, 2, 3, 5, heavy;
+hands slender, typical, heavy), `figures` (1, 0, 3, 4, 5, 7), `tense_age` (slack and tense; wrist and back of the hand: ordinary,
+tense, 75 years). They come from a small CPU viewer over the same fields, because the cameras of `forge look` stand for a whole
+body; its sheets were looked at too.
 
 1. **The hand hangs inside the hip.** The arm hangs at x = .175, the trochanter lies at .153 to .158 on the height of the
    wrist, and the fingers of `handFrame()` close towards the body. With the sketch of the femur the woman's pisiform is in
-   it; with the real femur the pisiform is free and the tip of the middle finger is 20 to 25% in the bone. Wrist, frame
+   it; with the real femur the pisiform is free and the tip of the middle finger is 18 to 26% in the bone. Wrist, frame
    and hip are given, so no shape of the hand can cure it. See Wiring 1 and 2.
-2. **`mesh` in the sheet says FAIL**, man: 112 flipped edges in the bones, 1314 with muscles; nothing is inside out. With
-   muscles there are also 16 small holes (78 open edges), whose cause was not looked for. The flipped edges: `surfaceNets` puts one vertex into a cell even if the surface passes
-   it twice; the edges there get four triangles. Tried in a scratch copy: one vertex for each separate piece of inside in a
-   cell takes the parts with faults (both sexes) from 93 to 28, and leaves one bone, `phalanx_1_2`. The other 27 are thin
-   rims of muscles against bones, and tendons. See Wiring 3.
+2. **`mesh` in the sheet says FAIL**: 112 flipped edges in the man's bones, 1314 with muscles. anat-skull found `out.orient()` at the end of
+   `surfaceNets` turning good triangles (its note in the shared folder); a scratch mesher here showed that one vertex per cell
+   does it too where the surface passes a cell twice (93 faulty parts to 28). With muscles there are also 8 to 16 small holes,
+   and 2 parts inside out in the tense bodybuilder; their causes were not looked for. See Wiring 3.
+3. **Time**: the arm with muscles took 24 s to build on a fairly free processor, 40 to 100 s with other sessions at work. The plan says 20.
 
 ## Wiring
 
 1. `forge/tests/anatomy.cpp`: do not hold a part of the hand against bones of the leg (or test the arms turned out).
 2. `skin.h`: arms and trunk + legs have to be two unions, or the skin grows the hands to the thighs in the bind pose.
    Inside the hand a blend of 3 mm or less: with 12 mm the fingers grow together.
-3. `forge/core/field.cpp`, `surfaceNets`: a vertex for each piece of inside in a cell. It changes the vertices of every
+3. `forge/core/field.cpp`, `surfaceNets`: no `orient()`, then a vertex for each piece of inside in a cell. It changes the vertices of every
    recipe that uses it, so it is the lead's decision.
 4. `iliotibial_tract` is built by both anat-leg and anat-trunk.
 5. `forge/cli/forge.cpp:126`: `forge look anatomy` rebuilds only when the recipe, `core` or `parts` change, not `forge/lib/anatomy/*.h`
@@ -103,5 +121,5 @@ were looked at too and show the same shapes. People of different seeds are not p
 * No lumbricals, no retinacula. The palm between the bones and the tendon sheet is hollow: a fat pad there is anat-skin's.
 * The rear deltoid is lumpy where its slips meet under the corner of the acromion; the inner edge of infraspinatus and
   subscapularis is scalloped. Both lie under trapezius, fat and skin.
-* `age` is not used.
+* The bones do not thin with age. On old hands the tendon of the little finger shows as a dot in its pad.
 
