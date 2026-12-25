@@ -9,6 +9,7 @@
 #include <vector>
 #include "CityEvents.h"
 #include "../world/NyShoreSpots.h"
+#include "../world/NyVenueSpots.h"
 
 namespace pm {
 
@@ -75,10 +76,46 @@ public:
         }
     }
 
+    // The twenty places of NyVenue: whoever is on the same floor or near it.
+    void venues(const Vec3& eye, float hour, float seconds, std::vector<EventPerson>& out) {
+        const int turn = (int)(hour * 2.0f);
+        int i = -1;
+        for (const NyVenueSpot& s : kNyVenueSpots) {
+            ++i;
+            const Vec3 at(s.x, s.y, s.z);
+            if (std::fabs(s.x - eye.x) > 40.0f || std::fabs(s.z - eye.z) > 40.0f || std::fabs(s.y + 1.6f - eye.y) > 6.0f) { if (!m_in.empty()) m_in.erase(i); continue; }
+            auto got = m_in.find(i);
+            if (got == m_in.end() || (got->second.turn != turn && lengthXZ(at - eye) > 14.0f)) {
+                const bool late = s.venue == NyVenue::NightClub || s.venue == NyVenue::Comedy, roof = s.venue == NyVenue::RoofBar || s.venue == NyVenue::Lanes || s.venue == NyVenue::DimSum;
+                const bool open = late ? hour >= 19.0f || hour < 4.0f : roof ? hour >= 11.0f || hour < 2.0f : s.venue == NyVenue::Radio || s.venue == NyVenue::PressHall || s.venue == NyVenue::Laundromat ? true : hour >= 8.0f && hour < 22.0f;
+                Who w;
+                w.turn = turn; w.seed = stir((uint32_t)i * 6151u + 17u + (s.act == NyVenueAct::Work ? 0u : (uint32_t)turn * 131u));
+                w.here = open && (s.act == NyVenueAct::Work || (w.seed >> 9 & 15u) < 11u);
+                got = m_in.insert_or_assign(i, w).first;
+            }
+            if (!got->second.here) continue;
+            const uint32_t h = got->second.seed;
+            EventPerson p;
+            p.pos = at; p.yaw = s.yaw; p.seed = h;
+            switch (s.act) {
+            case NyVenueAct::Sit:  p.act = (h & 3u) == 0 ? FolkAct::SitPhone : (h & 3u) == 1 ? FolkAct::SitTalk : FolkAct::Sit; break;
+            case NyVenueAct::Work: p.act = FolkAct::Counter; break;
+            case NyVenueAct::Look: p.act = (h & 3u) == 0 ? FolkAct::Pockets : FolkAct::Gaze; break;
+            case NyVenueAct::Dance:
+                p.act = FolkAct::Dance;
+                p.yaw += 0.7f * std::sin(seconds * 1.1f + (float)(h & 63u));
+                break;
+            default: p.act = (h & 1u) ? FolkAct::Talk : FolkAct::Stand; break;
+            }
+            out.push_back(p);
+        }
+    }
+
 private:
     static constexpr float kStroll = 2.0f;       // more of them than the plan's one in ten metres
     struct Who { int turn = 0; uint32_t seed = 1; bool here = false; };
     std::unordered_map<int, Who> m_who;
+    std::unordered_map<int, Who> m_in;
 
     static uint32_t stir(uint32_t h) { h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; return h ^ h >> 16; }
     static bool actOf(const ShoreSpot& s, uint32_t i, FolkAct& act) {

@@ -173,6 +173,7 @@ struct TrafficCar {
 
 struct TrafficSettings {
     int   maxCars   = 26;
+    float room      = 0.0f;      // metres of lane near the eye for each car, so that one long bridge does not get them all; 0: not asked
     // The ring new cars appear in, and how far away they are taken out again.
     float spawnMin  = 55.0f;
     float spawnMax  = 135.0f;
@@ -326,6 +327,9 @@ private:
     float rnd01();
     float rndRange(float a, float b) { return a + (b - a) * rnd01(); }
 
+    int   most(const Vec3& viewPos);                 // cars the roads near by have room for
+    Vec3  m_mostAt = Vec3(1e9f, 0, 1e9f);
+    int   m_most = 0;
     void  spawn(const Vec3& viewPos, const Vec3& viewFwd);
     void  despawn(const Vec3& viewPos, const Vec3& viewFwd);
     bool  addCar(const LaneRef& lane, float s, bool primed);

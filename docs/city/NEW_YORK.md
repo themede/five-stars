@@ -381,3 +381,31 @@ helicopter has no sound of its own.
 some come back days later. `F` and 1 to 4 answer (`StreetHud.h` shows it). `-incident key` begins
 one. Tests: 25 and 6 checks, 0 failed; wired, not yet watched in the game. Discounts are not given in
 the shops yet.
+
+## People with aims
+
+`src/game/Minds*`: 16 roles with plans by the hour, 15,274 places to go to, routes over 135 km of
+pavement, couples and families that keep together, 200 named regulars. They replace the walkers
+who went round their block (`-aimless` brings those back). Chatter still has the last word: its
+orders reach them as `MindBid`. Tests: `minds_net` 14, `minds_pose` 10, `minds_life` 28,
+`minds_town` 8 checks, 0 failed. Costs about 0.36 ms a frame, over the 0.3 aimed at.
+
+## Venues
+
+`src/world/NyVenue*`: twenty more places to walk into, from a department store with escalators to a
+night club, a bowling alley, a press hall and an ice rink; `SpotCrowd::venues` puts people there.
+Test: `ny_venue` 0 failed. Seen in the game: the club, the store.
+
+## Queens
+
+`src/world/Queens*`, the third borough: an avenue under an elevated railway, a night market, rows of
+brick houses, a park with a steel globe, a cemetery, works, an airfield, a second long bridge. Nine
+tests, 0 failed. Seen in the game: the avenue by day, the whole of it from above. About 0.6 GB of
+the card's memory.
+
+`TrafficSettings::room` (25 m of lane for each car) keeps the traffic to what the roads near by can
+carry. Before, a long bridge got all 260 cars: 2,864 hits on Kings Bridge in two minutes; now none
+in 75 seconds at 46 km/h. `traffic_flow` is as before.
+
+**Memory of the card.** With all this the game wants about 5 GB. Alone on the 12 GB card that is
+fine; beside other programs that hold 7 GB it all but stops. Buffers by distance would cure it.

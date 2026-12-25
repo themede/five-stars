@@ -32,6 +32,7 @@ struct NewYorkSettings {
     float farPlane   = 2200.0f;
     int   traffic    = 260;
     float trafficMin = 80.0f, trafficMax = 270.0f, trafficDrop = 340.0f;
+    float trafficRoom = 25.0f;              // metres of lane near the eye for each car
     int   people     = 44;
     int   streetFolk = 320;      // and the light ones, who have no body to bump into
 };

@@ -1,4 +1,5 @@
 #include "NewYork.h"
+#include "Queens.h"
 #include "Roads.h"
 #include "Water.h"
 #include <algorithm>
@@ -333,6 +334,8 @@ void NewYork::layRoads(RoadNet& net) {
     ramp(footS[4], cj[1], false); ramp(footN[4], cj[1], true);
     layKings(net, cj[2], nameBridge, nameRamp, nameLoop);
 
+    queens::layRoads(net);                    // last, so ids, signals and seeds of the first two stay
+
     net.finish(0x4E5943u);
 }
 
@@ -359,6 +362,7 @@ const char* NewYork::placeName(const Vec3& p) {
         return p.x < kShoreX ? "Crosstown Expressway" : p.x > kings::kDownX + 120.0f ? "Kings Plaza" :
                std::fabs(p.x - kIslandX) < kIslandR && p.y < kIslandDeck - 3.0f ? "Rock Island" : "Kings Bridge";
     if (partPlace) if (const char* n = partPlace(p)) return n;
+    if (queens::covers(p.x, p.z) || (p.x > kDriveX - 10.0f && p.z > 962.0f && p.y > 3.0f)) return queens::placeName(p);
     if (p.x > 1640.0f) return kingsPlace(p);
     if (p.x > kShoreX) return std::fabs(p.x - kIslandX) < 90.0f && std::fabs(p.z - kCrossZ) < 90.0f ? "Rock Island" : "East River";
     if (p.x > kParkX0 && p.x < kParkX1 && p.z > kParkZ0 && p.z < kParkZ1) return "Hamilton Green";
@@ -1120,7 +1124,8 @@ void NewYork::buildKings(uint32_t seed) {
     }
     for (int a = 0; a + 1 < kings::kAvenues; ++a) {
         NyBlock b{};
-        b.x0 = b.px0 = kings::kAvenueX[a] - (a == 0 ? avenueLine(0) : 0.0f);
+        b.x0 = b.px0 = kings::kAvenueX[a];
+        if (a == 0) { b.x0 = queens::kGateX; b.px0 += avenueKerb(0); }           // Cooperage Street goes on north
         b.x1 = b.px1 = kings::kAvenueX[a + 1] + (a + 2 == kings::kAvenues ? avenueLine(4) : 0.0f);
         b.z0 = kStreetZ[0] + streetLine(0); b.pz0 = kStreetZ[0] + streetKerb(0);
         b.z1 = b.pz1 = b.z0 + 28.0f;
@@ -1238,6 +1243,7 @@ void NewYork::build(const RoadNet& net, uint32_t seed) {
     buildShore(rng);
     buildBridge();
     buildKings(seed ^ 0x4B1465u);
+    for (NyBlock& b : queens::plan().blocks) m_kings.push_back(std::move(b));      // the third borough's, after the second's
     for (const NyBlock* b : allBlocks()) m_lamps.insert(m_lamps.end(), b->lamps.begin(), b->lamps.end());
 
     // Highway lamps, on the parapet, every other bent.

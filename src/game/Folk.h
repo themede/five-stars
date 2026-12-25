@@ -25,6 +25,7 @@
 #include "FolkGait.h"
 #include "FolkPlan.h"
 #include "FolkProps.h"
+#define PM_FOLK_FOLLOWS 1
 
 namespace pm {
 
@@ -43,11 +44,13 @@ struct FolkFeed {
     float  degrees = 18.0f;            // of the air, for what they put on
 };
 class Townsfolk;
+class MindsStage;
 class NewYork;
 struct FolkFrustum { Vec3 eye, fwd, right, up; float tanHalf = 0.6f, aspect = 1.78f; };
 
 class Folk {
 public:
+    MindsStage* stage = nullptr;       // people with an aim of their own (Minds) in place of those who go round
     const Townsfolk* town = nullptr;   // who they are and what they wear; without it, two bodies in many colours
     struct Person {
         uint32_t  key = 0;             // which place, way or seat
@@ -117,6 +120,7 @@ private:
     struct Seat { Vec3 in; float yaw; int kind; };          // kind 0 a seat, 1 a rail, 2 a pole
 
     void think(const FolkFeed& f);
+    void follow(const FolkFeed& f, float dt);          // MindsFolk.cpp
     void gatherRoom(int room, const FolkFeed& f, float extra);
     void gatherTrains(const FolkFeed& f);
     bool wants(int spot, const float* full, const FolkFeed& f, uint32_t& life) const;

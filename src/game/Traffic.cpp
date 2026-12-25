@@ -205,9 +205,31 @@ void Traffic::removeCar(int i) {
     m_cars.erase(m_cars.begin() + i);
 }
 
+int Traffic::most(const Vec3& viewPos) {
+    if (cfg.room <= 0.0f) return cfg.maxCars;
+    if (lengthXZ(viewPos - m_mostAt) > 25.0f) {
+        m_mostAt = viewPos;
+        float metres = 0.0f;
+        std::vector<int> near_;
+        m_net->linksNear(viewPos, cfg.spawnMax, near_);
+        for (int id : near_)
+            for (int dir = 0; dir < 2; ++dir) {
+                const int lanes = m_net->link(id).lanes[dir];
+                if (lanes <= 0) continue;
+                LaneRef r;
+                r.link = id; r.dir = dir; r.index = 0;
+                const float len = m_net->laneLength(r);
+                for (float s = 5.0f; s < len; s += 10.0f)
+                    if (lengthXZ(m_net->lanePoint(r, s) - viewPos) < cfg.spawnMax) metres += 10.0f * (float)lanes;
+            }
+        m_most = (int)(metres / cfg.room);
+    }
+    return std::min(cfg.maxCars, m_most);
+}
+
 void Traffic::prime(const Vec3& viewPos) {
     if (!m_net) return;
-    for (int k = 0; k < cfg.maxCars * 3 && (int)m_cars.size() < cfg.maxCars; ++k) {
+    for (int k = 0, full = most(viewPos); k < cfg.maxCars * 3 && (int)m_cars.size() < full; ++k) {
         LaneRef lane;
         float s = 0.0f;
         if (!m_net->spotNear(viewPos, 18.0f, cfg.spawnMax, m_rng, lane, s)) break;
@@ -217,7 +239,7 @@ void Traffic::prime(const Vec3& viewPos) {
 }
 
 void Traffic::spawn(const Vec3& viewPos, const Vec3& viewFwd) {
-    int want = cfg.maxCars - (int)m_cars.size();
+    int want = most(viewPos) - (int)m_cars.size();
     while (want-- > 0) {
         bool placed = false;
         for (int tries = 0; tries < 6 && !placed; ++tries) {

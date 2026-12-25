@@ -5,6 +5,7 @@
 // district are not made at all.
 #include "NyHarbourFar.h"
 #include "NyHarbourKit.h"
+#include "Queens.h"
 
 namespace pm {
 namespace nyharbour {
@@ -23,7 +24,11 @@ struct Far {
     Vec3 back;                                 // the way nobody ever looks from
     float relief = 1.0f;
 
-    NyPart& at(const Vec3& p) { return land.at(p); }
+    // The third borough stands where some of this was drawn. It is still drawn, on a
+    // sheet nobody sees, so that the random numbers after it do not move.
+    bool   borough = false;
+    NyPart nowhere;
+    NyPart& at(const Vec3& p) { return borough && queens::covers(p.x, p.z) ? nowhere : land.at(p); }
 
     // Four walls less the back one, and a roof.
     void shell(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col) {
@@ -318,6 +323,7 @@ void buildFarShore(NyDetail& out) {
 
     // The other bank.
     f.back = Vec3(1, 0, 0);
+    f.borough = true;
     f.relief = 1.1f;
     warehouses(f);
     otherBank(f);
@@ -337,6 +343,7 @@ void buildFarShore(NyDetail& out) {
     f.row(true, kNorthEnd + 200, 34, kBankX + 150, kBehind + 60, 22, 60, 30, { P{ 2350, 40, 160 } });
     f.back = Vec3(1, 0, 0);
 
+    f.borough = false;
     suspensionBridge(f, 1500);
     cantileverBridge(f, 1850);
 

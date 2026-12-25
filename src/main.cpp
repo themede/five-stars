@@ -201,6 +201,8 @@
 #include "game/CurbLife.h"
 #include "game/ShoreRides.h"
 #include "game/SpotCrowd.h"
+#include "game/MindsBids.h"
+#include "game/MindsStage.h"
 #include "game/CityPolice.h"
 #include "game/CityPoliceDraw.h"
 #include "game/Incidents.h"
@@ -1617,6 +1619,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         traffic.cfg.despawn = nyc.cfg.trafficDrop;
         traffic.cfg.behind = nyc.cfg.trafficMax + 20.0f;
         traffic.cfg.popDist = 220.0f;
+        traffic.cfg.room = nyc.cfg.trafficRoom;
         traffic.drawFar = 420.0f;
     }
     // The city's own cars: those that stand at its kerbs, and those of its traffic.
@@ -2395,6 +2398,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Folk      street;                     // and on the pavements
     CityEvents       events;              // fairs, parades, fires, whatever today brings
     CityEventsDraw   eventsDraw;
+    Minds            minds;               // what the walkers are about
+    MindsStage       mindStage;
+    std::vector<MindCar>   mindCarList;
+    std::vector<MindBus>   mindBusList;
+    std::vector<MindSight> mindSights;
+    std::vector<MindKeep>  mindKeepList;
+    std::vector<MindBid>   mindBidList;
     CityPolice       police;
     CityPoliceDraw   policeDraw;
     Incidents        incidents;
@@ -2468,6 +2478,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                             &metalSurface, &shopSigns, &wayfinding };
         folk.survey(nyc, nycDetail, nycTops);              // while the parts still have their geometry
         street.surveyStreets(nyc, nycTops, walk, roads);
+        if (!hasFlag(L"-aimless")) {
+            minds.init(nyc, roads, walk, nycTops, nycDetail, &fleet);
+            mindStage.init(&minds, &nycTops);
+            street.stage = &mindStage;
+        }
         events.init(nyc, roads, nycTops, &nycDetail);
         police.init(nyc, roads, nycTops, &nycDetail, walk);
         incidents.init(nyc, roads, nycTops, &nycDetail, walk);
@@ -2516,6 +2531,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         chatBody.init(rig, nycTops);
         chatBody.findDoors(nyc);
         nycMovers.push_back(street.makeProps());
+        if (street.stage) nycMovers.push_back(mindStage.makeThings());
         nycMovers.push_back(pages->makeFurniture());
         eventsDraw.init(rig);
         eventsDraw.makeMovers(nycMovers);
@@ -4238,6 +4254,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 };
                 for (const PoliceRoadUser& r : police.inRoad()) step(r.pos, r.vel, r.half, r.wide);
                 for (const IncidentRoadUser& r : incidents.inRoad()) step(r.pos, r.vel, r.half, r.wide);
+                for (const auto& r : minds.inRoad()) step(r.pos, r.vel, 0.35f, 0.35f);
             }
             // A deer in the road is the same kind of circle a person is: the
             // traffic already brakes for those, it has never needed to know
@@ -6258,6 +6275,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const EventPerson& p : incidents.scene().people) street.closed.push_back({ p.pos, 0.6f });
                 for (const PoliceFigure& p : police.figures()) street.closed.push_back({ p.body.pos, 0.6f });
                 for (const SceneKeep& k : scenes.keeps()) street.closed.push_back({ k.at, k.radius });
+                if (street.stage) {
+                    minds.cap = street.cap; minds.reach = street.reach; minds.farOff = street.farOff;
+                    MindFeed mf;
+                    mf.eye = ff.eye; mf.fwd = ff.fwd; mf.cosView = ff.cosView; mf.player = ff.player; mf.afoot = ff.afoot;
+                    mf.playerVel = Vec3(hero.state().velocity.x, 0, hero.state().velocity.z);
+                    mf.hour = ff.hour; mf.day = events.day(); mf.seconds = ff.seconds; mf.rain = ff.rain; mf.degrees = ff.degrees;
+                    mindCars(streetCars, ff.eye, 170.0f, mindCarList);
+                    mindBuses(fleet, mindBusList);
+                    mindBids(chat.orders(), mindBidList);
+                    mindKeepList.clear();
+                    mindKeeps(street.closed, mindKeepList);
+                    mindSights.clear();
+                    for (size_t i = 0; i < folk.plan().buskers.size(); ++i) {
+                        const FolkBusker& b = folk.plan().buskers[i];
+                        if (std::fabs(b.at.y) < 1.5f && lengthXZ(b.at - ff.eye) < 140.0f)
+                            mindSights.push_back({ b.at, 1.8f, 16.0f, 0.4f, MindLure::Music, 0x1000u + (uint32_t)i });
+                    }
+                    for (size_t i = 0; i < events.today().size(); ++i) {
+                        const EventPhase ph = events.today()[i].phase(timeOfDay);
+                        const EventSite& s = events.site(events.today()[i]);
+                        if (ph != EventPhase::Before && ph != EventPhase::Over && lengthXZ(s.at - ff.eye) < 200.0f)
+                            mindSights.push_back({ s.at, 3.0f, 40.0f, 0.5f, MindLure::Event, 0x2000u + (uint32_t)i });
+                    }
+                    mf.cars = &mindCarList; mf.buses = &mindBusList; mf.sights = &mindSights; mf.keeps = &mindKeepList; mf.bids = &mindBidList;
+                    minds.update(mf, dt);
+                }
                 street.update(ff, dt);
 
                 // ---- what they make of it
@@ -6297,7 +6340,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (!chatSaved.empty()) { chat.load(chatSaved); chatSaved.clear(); }       // its rests are counted from this clock
                 ChatBodyFeed cb;
                 cb.seconds = nycSeconds; cb.eye = cam.position(); cb.player = cf.player; cb.afoot = cf.afoot;
-                chatBody.update(street, chat.orders(), cb, dt);
+                if (!street.stage) chatBody.update(street, chat.orders(), cb, dt);      // else Minds carries them out
                 for (ChatReport r; chat.takeReport(r);)
                     if (r.player) {
                         Witness w;
@@ -6457,11 +6500,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 animals.update(af, dt);
                 animals.show(*animalThings, af.eye);
                 for (const AnimalPose& a : incidents.animals()) animalThings->add(a);
+                for (const AnimalPose& a : mindStage.dogs()) animalThings->add(a);
                 eventPress = animalPress = false;
                 const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
                 alsoThere = animals.people();
                 alsoThere.insert(alsoThere.end(), curbLife.people.begin(), curbLife.people.end());
                 spotCrowd.shore(cam.position(), timeOfDay, ff.rain, (float)std::fmod(nycSeconds, 3600.0), alsoThere);
+                spotCrowd.venues(cam.position(), timeOfDay, (float)std::fmod(nycSeconds, 3600.0), alsoThere);
                 // Whoever comes for the player.
                 for (int i = 0; i < wanted.copCount(); ++i) {
                     const Cop& c = wanted.cop(i);

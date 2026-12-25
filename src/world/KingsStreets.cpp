@@ -129,7 +129,7 @@ void wires(const NewYork& city, NyDetail& out) {
 
 void square(const NewYork& city, NyDetail& out) {
     const NyBlock* park = nullptr;
-    for (const NyBlock& b : city.kings()) if (b.zone == NyZone::Park) park = &b;
+    for (const NyBlock& b : city.kings()) if (b.zone == NyZone::Park && b.z1 < 905.0f) park = &b;
     if (!park) return;
     NyPart p, fine;
     fine.range = 200.0f;

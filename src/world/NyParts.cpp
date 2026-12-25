@@ -1,6 +1,7 @@
 #include "NyParts.h"
 #include "NyPlay.h"
 #include "Kings.h"
+#include "Queens.h"
 #include "NyElevated.h"
 #include "NyFacades.h"
 #include "NyHarbour.h"
@@ -13,6 +14,7 @@
 #include "NyShops.h"
 #include "NyShore.h"
 #include "NySigns.h"
+#include "NyVenue.h"
 #include "NyStreet.h"
 #include "NySubway.h"
 
@@ -28,12 +30,14 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out, unsign
     buildNyHarbour(city, net, out);
     buildNyPark(city, net, out);
     buildKings(city, net, out);
+    buildQueens(city, net, out);
     if (!(without & NyWithoutShore)) {
         buildNyShore(city, net, out);
         NewYork::partPlace = nyShorePlace;
     }
     buildNyPlay(city, net, out);
     if (!(without & NyWithoutCivic)) buildNyCivic(city, net, out);
+    if (!(without & NyWithoutVenues)) buildNyVenue(city, net, out);
     buildNyShops(city, net, out);        // after the rest: doors keep clear of what already stands
     if (!(without & NyWithoutHomes)) buildNyHomes(out);
     if (!(without & NyWithoutSigns)) buildNySigns(city, out);      // last: it reads what already stands
@@ -56,8 +60,10 @@ std::vector<std::unique_ptr<NyMover>> makeNyMovers() {
     all.push_back(makeNyHarbour());
     all.push_back(makeNyPark());
     all.push_back(makeKings());
+    all.push_back(makeQueens());
     all.push_back(makeNyCivic());
     all.push_back(makeNySigns());
+    all.push_back(makeNyVenue());
     return all;
 }
 }

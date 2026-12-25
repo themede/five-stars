@@ -534,6 +534,7 @@ void Folk::update(const FolkFeed& f, float dt) {
     dt = clampf(dt, 0.0f, 0.1f);
     m_now = f;
     ++m_frame;
+    if (stage) { follow(f, dt); return; }
     // Somewhere else all of a sudden, or hours later: there is nobody to be surprised.
     float later = std::fabs(f.hour - m_hourWas);
     later = std::min(later, 24.0f - later);
