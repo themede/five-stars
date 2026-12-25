@@ -6,9 +6,9 @@
 //  every build and test (tools/load/cap.ps1), so all of them together stay
 //  under 75% of the machine.
 //  Graphics card: the load of the WHOLE card is read from the driver (NVML,
-//  NVIDIA only) twice a second, and the shortest time a frame may take
-//  grows or shrinks until the card stays under 70%. Two games at once both see the sum,
-//  so both slow down.
+//  NVIDIA only) twice a second, and the shortest time a
+//  frame may take grows or shrinks until the card stays under 70%. Two games at
+//  once both see the sum, so both slow down.
 //
 //  That costs frames, not correctness: -shot and -bench advance by a fixed
 //  step. For measuring frame time set PM_FULL_LOAD=1, one run at a time;
@@ -69,7 +69,9 @@ public:
         if (t - m_from >= 500.0 && m_reads) {
             const double ms = (t - m_from) / m_frames;
             const double want = ms * m_sum / m_reads / kTarget;
-            m_floor = std::min(200.0, m_floor + (want > m_floor ? 0.5 : 0.25) * (want - m_floor));
+            // A nearly idle card says nothing about the work: a long hitch would only raise the floor.
+            if (want <= m_floor || m_sum / m_reads >= 0.4 * kTarget)
+                m_floor = std::min(200.0, m_floor + (want > m_floor ? 0.5 : 0.25) * (want - m_floor));
             if (m_log) { fprintf(m_log, "%.1f s  card %.0f%%  frame %.1f ms  floor %.1f ms\n", t * 1e-3, m_sum / m_reads, ms, m_floor); fflush(m_log); }
             m_from = t; m_frames = 0; m_sum = 0.0; m_reads = 0;
         }
