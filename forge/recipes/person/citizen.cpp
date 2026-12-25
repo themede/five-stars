@@ -31,7 +31,7 @@ static Loft LShirt, LJean[2], LSleeve[2], LShoe[2];
 static Swatch SW_KNIT, SW_RIB, SW_HAT, SW_DENIM, SW_LEATHER, SW_SKIN;
 static Yarn YJumper, YHat, YCuff;
 static bool HAT = true; static float RELIEF = 1, WEAR = 1;
-static bool RESIDENT = false, FEMALE = false, BASE = false;
+static bool RESIDENT = false, FEMALE = false, BASE = false, GLOVES = false;
 
 // ---------------------------------------------------------- swatches on pieces ---
 // A swatch on a piece whose u runs round it (lofts, rings): a whole number of
@@ -715,6 +715,7 @@ static void gloves() {
 }
 
 #include "resident_body.h"
+#include "hands.h"
 
 // ------------------------------------------------------------- preview pose ---
 static void setPose(Pose& p, int kind) {
@@ -783,6 +784,7 @@ static Recipe citizen() {
         int jcol = iparam("jumper", FEMALE ? 4 : RESIDENT ? 3 : 0, 0, 4, "свитер: 0 овсяный, 1 графит, 2 зелёный, 3 синий, 4 ржавый");
         int hcol = RESIDENT ? 0 : iparam("hat_colour", 4, 0, 4, "шапка: те же цвета");
         HAT = !RESIDENT && iparam("hat", 1, 0, 1, "шапка") != 0;
+        GLOVES = iparam("gloves", RESIDENT ? 0 : 1, 0, 1, "кожаные перчатки вместо голых рук") != 0;
         RELIEF = param("relief", 1.f, 0, 2, "рельеф материалов");
         WEAR = param("wear", 1.f, 0, 2, "износ");
         if (RESIDENT) {
@@ -844,7 +846,7 @@ static Recipe citizen() {
     r.build = [] {
         if (RESIDENT) portrait::build(FEMALE,RIG); else head();
         if (BASE) residentBody::build();
-        else { jumper(); jeans(); boots(); gloves(); }
+        else { jumper(); jeans(); boots(); if (GLOVES) gloves(); else hands::build(FEMALE); }
         if (RESIDENT) finishResidentSurface();
     };
     r.ao.sees = [](int g) { switch (g) { case 64: return (int)gH; case gT: return gT|gH; case gH: return gH|gT; case gAL: return (int)gAL; case gAR: return (int)gAR; case gLL: return gLL|gT|gBoot; case gLR: return gLR|gT|gBoot; case gBoot: return gBoot|gLL|gLR; default: return g; } };
@@ -855,7 +857,8 @@ static Recipe citizen() {
     r.atlases = { {4096, draft ? 1024 : 2048, "tex_citizen", "citizen"}, {4096, draft ? 1536 : 3072, "tex_citizen_head", "citizen_head"} };
     r.meshFile = "citizen.mesh"; r.partNames = { "body", "head" };
     r.view.title = "citizen"; r.view.poses = 3;
-    r.view.pose = [](int k, ViewPose& vp) { Pose p; setPose(p, k); p.skinningMatrices(RIG.skel, vp.bones); };
+    r.view.pose = [](int k, ViewPose& vp) { Pose p; setPose(p, k); p.skinningMatrices(RIG.skel, vp.bones);
+        vp.bones.resize(kFingerFirst + kFingerMatrices); placeFingers(vp.bones[RIG.hand[0]], vp.bones[RIG.hand[1]], nullptr, vp.bones.data()); };
     r.view.shots = { {"c0_front",1,-.40f,.05f,5.0f,.92f,22}, {"c1_side",1,1.45f,.05f,5.0f,.92f,22}, {"c2_back",1,2.75f,.06f,5.0f,.92f,22},
                      {"c3_face",1,-.30f,.02f,1.0f,1.66f,18}, {"c4_face_side",1,1.05f,.02f,1.0f,1.66f,18}, {"c5_torso",1,-.25f,.05f,2.4f,1.30f,20},
                      {"c6_shoes",1,-.70f,.15f,1.9f,.12f,20}, {"c7_walk",0,-.55f,.05f,5.0f,.92f,22}, {"c8_jeans_back",1,2.95f,.04f,2.6f,.62f,20},

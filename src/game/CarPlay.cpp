@@ -865,6 +865,7 @@ void CarPlay::poseDriver(float dt, const CarInput& use) {
     sr.throttle = saturate(use.throttle);
     sr.brake = saturate(use.brake + use.handbrake);
     sr.accel = m_accel;
+    sr.grip = m_fingers;
     // Entry blends onto the real seated pose, so the two cannot share a
     // buffer: writing the seat into the output and then blending onto itself
     // is a teleport with extra steps.
