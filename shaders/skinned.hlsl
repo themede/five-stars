@@ -424,6 +424,12 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor = pigment;
     }
 
+    if (raw == SLICE_UNIQUE_SKIN) {
+        // Hands take the complexion of the face: painted alone they came out
+        // orange, and the baked shade of a cupped palm nearly black.
+        baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .66), 0) * float3(1.0,1.03,1.08);
+        ao = lerp(1.0, ao, .55);
+    }
     if (portrait && skin) {
         // The portraits were lit warm; under the game's own sun that is orange.
         baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .84), 0) * float3(.985,1.0,1.03);
