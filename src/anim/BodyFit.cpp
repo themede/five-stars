@@ -402,7 +402,7 @@ void BodyFit::build(const HumanRig& mesh, const HumanRig& person, const HeadMark
             if (par > 0) gap = transformPoint(m_local[(size_t)par], pm_[i] - pm_[(size_t)par]) - (pp[i] - pp[(size_t)par]);
             const int far_ = farEnd(mesh, b);
             if (far_ < 0) {                                        // *_end: goes with its parent
-                m_stretch[i] = m_stretch[(size_t)par];
+                m_stretch[i] = par < 0 ? Vec3(1, 1, 1) : m_stretch[(size_t)par];   // the root has nobody to follow
                 m_local[i] = matScale(m_stretch[i]) * matTranslate(gap);
                 continue;
             }

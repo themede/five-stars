@@ -99,6 +99,11 @@ and a green `tests/soldier_hold`. A stage that does not look better in the GAME 
 - **Done when** all four residents export from one branch and the picture has not changed.
 
 ### Stage 1. Shape (large, gives the most)
+**State 2026-12-25: built on gfx/head.** `tools/people_look/fit_head.js` moves the CC0 MakeHuman head onto the portraits and writes
+`forge/lib/portrait/makehuman/*.cage`; `base.inl` subdivides and paints it. Outline within about 1.6 mm down to the jaw (man 2.7 mm at
+one place), face 57 to 60% of the sheet. The old head is still there: recipe parameter `tubehead=1`. Not met: skin under 60,000
+triangles, and point 6 (sliders for the crowd). The rest of the body: `FIGURE.md`.
+
 1. Base head with loops round eyes, mouth, nostrils and ears; mouth bag and lid insides included.
 2. Fit: 60 to 80 landmarks on the front and side portraits, smooth deformation between them, then a check of
    the outline against both portraits.

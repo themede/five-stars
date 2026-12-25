@@ -257,7 +257,7 @@ inline void paint(const S& s,M& m,bool f,const PngImage* front_=nullptr) {
     float browTail=spot(std::abs(x)-52,y-10,12,9);
     float jawIn=(f?20:15)*sst(f?-46.f:-52.f,-92,y);
     mix=std::max(mix,sst(44+7*browTail-jawIn,58+6*browTail-jawIn,std::abs(x)));
-    mix=std::max(mix,sst(-95,-109,y));
+    mix=std::max(mix,f?sst(-101,-122,y+.12f*(80-z)):sst(-95,-109,y));
     // Keep the second plate away from the background at the nape.
     float neck=sst(-93,-132,y);
     float occiput=(f?260.f:225.f)+(f?199.f:129.f)*sst(-8,-80,y);
@@ -302,12 +302,12 @@ inline void paint(const S& s,M& m,bool f,const PngImage* front_=nullptr) {
     const bool clipped=!f;                              // the plate has the man's nape
     float skinAtNape=sst(-58,-100,y)*sst(2.05f,2.77f,angle);
     float nape=sst(-55,-105,y)*sst(-21,-47,z);
-    float belowJaw=sst(-80,-102,y)*sst(90,51,z)*(f ? 1.f:.33f);
+    float belowJaw=(f?sst(-84,-112,y+.10f*(z-60)):sst(-80,-102,y))*sst(f?80:90,f?40:51,z)*(f ? 1.f:.33f);
     if (f) {
         // The plate has its own shadow under the jaw, from the lobe of the ear to
         // the chin. The jaw here casts one itself.
         float under=y+std::max(60.f,68+.78f*(z-8));
-        belowJaw=std::max(belowJaw,sst(11,-9,under+2*noise(p*.06f))*sst(74,34,z)*sst(1.95f,1.60f,angle));
+        belowJaw=std::max(belowJaw,std::max(sst(11,-9,under+2*noise(p*.06f))*sst(74,34,z),sst(31,15,under+3*noise(p*.06f))*sst(-.12f,-.42f,s.N.y))*sst(1.95f,1.60f,angle));
     }
     if (clipped) { skinAtNape=0; nape=0; belowJaw=0; }
     float exposed=std::max(std::max(neck,skinAtNape),std::max(nape,belowJaw));

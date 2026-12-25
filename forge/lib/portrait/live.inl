@@ -219,14 +219,14 @@ inline void addEyeParts(const Vec3& ball,const Vec3& corner,const std::array<flo
         const Vec3 c=corner+Vec3((co[0]-ci[0])*.10f,.25f,-1.0f); const float a=std::atan2(co[1]-ci[1],std::abs(co[0]-ci[0]))*(co[0]>ci[0]?1:-1)*.3f;
         With z; G.group=64; G.dens=.6f; G.paint=[](const S& s,M& m){ m.c=Vec3(.77f,.53f,.49f)*(1+.10f*noise(s.P*1500.f)); m.r=.24f; m.h=.00006f*noise(s.P*1700.f); };
         addGrid(18,10,.010f,.005f,true,[=](float u,float v){ float p=2*kPi*u,q=kPi*(v-.5f); Vec3 d(std::cos(q)*std::cos(p)*2.3f,std::sin(q)*1.25f,std::cos(q)*std::sin(p)*1.1f); d=Vec3(d.x*std::cos(a)-d.y*std::sin(a),d.x*std::sin(a)+d.y*std::cos(a),d.z); return metres(c+d); },nullptr);
-        for (Vtx& v:PCS.back().v) { v.motion=Vec3(0,0,0); v.n=normalizeSafe(mm(v.p)-c,Vec3(0,0,1)); }
+        for (Vtx& v:PCS.back().v) { v.motion=Vec3(0,0,0); v.n=normalizeSafe(mm(v.p)-c,Vec3(0,0,1)); }  windByNormals(PCS.back());
     }
 
     // the ball itself, looking straight ahead; the shader turns it and paints it
     {
         With z; G.shade=f?kShadeBallWoman:kShadeBallMan; G.group=64; G.dens=.25f; G.paint=[](const S&,M& m){ m.c=Vec3(.78f,.74f,.72f); m.r=.1f; };
         addGrid(40,26,.03f,.02f,true,[=](float u,float v){ float th=2.0f*(v<.45f?v*1.2f:.54f+(v-.45f)*.8364f),a=2*kPi*u; Vec3 d(std::sin(th)*std::cos(a),std::sin(th)*std::sin(a),std::cos(th)); return metres(ball+d*(kBall+cornea(d))); },nullptr);
-        for (Vtx& v:PCS.back().v) v.n=normalizeSafe(mm(v.p)-ball,Vec3(0,0,1));   // the shader works out the cornea's own
+        for (Vtx& v:PCS.back().v) v.n=normalizeSafe(mm(v.p)-ball,Vec3(0,0,1)); windByNormals(PCS.back());   // the shader works out the cornea's own
     }
 
     // lashes: tapered blades in small bundles, stuck to the lid by the root
@@ -391,7 +391,7 @@ inline void addTeeth(const Vec3& mid,bool f) {
         With z; G.group=64; G.dens=.8f; const Vec3 c(0,sy-8.5f,front-28.5f); 
         G.paint=[](const S& s,M& m){ m.c=Vec3(.66f,.33f,.31f)*(1+.10f*noise(s.P*900.f)+.06f*noise(s.P*2200.f)); m.r=.34f; m.h=.00010f*noise(s.P*1500.f); m.ao=lerpf(.12f,.60f,sst(.050f,.092f,s.P.z))/std::max(.06f,s.ao); };
         addGrid(32,18,.09f,.045f,true,[=](float u,float v){ float p=2*kPi*u,q=kPi*(v-.5f); Vec3 d(std::cos(q)*std::cos(p),std::sin(q),std::cos(q)*std::sin(p)); float groove=1.1f*bell(d.x/.16f)*saturate(d.y); return metres(c+Vec3(d.x*19.5f,d.y*6.5f-groove,d.z*24.f)); },nullptr);
-        for (Vtx& v:PCS.back().v) { v.motion=Vec3(1,0,1); v.n=normalizeSafe(mm(v.p)-c,Vec3(0,1,0)); }
+        for (Vtx& v:PCS.back().v) { v.motion=Vec3(1,0,1); v.n=normalizeSafe(mm(v.p)-c,Vec3(0,1,0)); }  windByNormals(PCS.back());
     }
 }
 

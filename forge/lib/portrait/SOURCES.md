@@ -25,3 +25,9 @@ Create an original, lifelike, high resolution photoreal portrait reference for t
 ## woman.png
 
 Create an original, lifelike, high resolution photoreal portrait reference for the diffuse skin texture of a realistic 3D game character. A single adult woman aged 28, fair warm peach skin, a few subtle natural freckles, brown hair pulled back neatly into a high bun behind her head with exposed ears, natural hairline, deep hazel brown eyes, well-shaped brows, natural lips, beautiful but believable everyday appearance, no makeup. Completely straight-on precise frontal view at eye level, symmetric framing, flat orthographic long lens, head perfectly upright, looking directly ahead, mouth gently closed, calm confident relaxed neutral expression, open eyes. Center the face, show the entire head from top of hair through chin with both ears completely visible, fill frame closely like a tightly framed passport photo. Only a little neck below chin. Light warm gray seamless background. Color-calibrated, flat fully diffuse shadowless bright soft studio lighting, very even illumination on both sides, almost no cast shadow, gentle form modeling, pores, fine skin texture, subtle variations of complexion, realistic sclera and irises, tiny catchlights. Razor-sharp natural detail everywhere. No jewelry, no glasses, no hats, no accessories, no text, no other views, no filters, no illustration. Square image.
+
+## makehuman/base.obj
+
+MakeHuman base mesh, CC0 since September 2020 (header of the file and section C of MakeHuman's LICENSE.md). Copyright Data Collection AB, Joel Palmius, Jonas Hauquier. https://raw.githubusercontent.com/makehumancommunity/makehuman/master/makehuman/data/3dobjs/base.obj
+
+The `*.cage` files beside it are its head, fitted to the plates by `node tools/people_look/fit_head.js`.
