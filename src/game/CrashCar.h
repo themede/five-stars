@@ -85,6 +85,7 @@ public:
     float physicsMs() const { return m_physMs; }
     float shellMs() const { return m_shellMs; }
     const CarHybrid& hybrid() const { return m_hybrid; }
+    const VehicleShell& shell() const { return m_view.shell; }
     const CarParts& parts() const { return m_parts; }
     const PhysWorld& world() const { return m_world; }
 

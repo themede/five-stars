@@ -215,8 +215,10 @@
 #include "world/Sidewalks.h"
 #include "world/Weather.h"
 #include "world/StreetWater.h"
-#include "game/WetGear.h"               // rain: people
 #include "world/SplashFx.h"                 // rain: sky
+#include "game/CarWater.h"      // rain: cars
+#include "game/CarRain.h"       // rain: cars
+#include "game/WetGear.h"               // rain: people
 #include "world/Water.h"
 #include "world/Fire.h"
 #include "world/Ground.h"
@@ -1810,6 +1812,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     StreetWater streetWater;
     streetWater.init(&roads, &ground);
     if (!streetWater.createTexture(gfx.device())) OutputDebugStringA("street water: no texture\n");
+    CarRain carRain;                        // rain: cars
+    if (!carRain.init(gfx)) OutputDebugStringA(("car rain: " + gfx.lastError() + "\n").c_str());
     bool  streetWaterSettle = true;         // start as the weather has left it
     // rain: people. The street's water and the rain as people have them.
     RainLinks rainLinks{ &streetWater, &weather };
@@ -3667,7 +3671,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // The car drinks the same two numbers as the character: in a blizzard
         // it slides for the same reason he does, and the storm blows it about.
-        carplay.update(dt, drv, weather.traction(), weather.out().wind);
+        // rain: cars - the wheels feel the puddles themselves, so the number for
+        // the whole map comes without them.
+        const float roadRain = saturate(weather.rainRate() / 25.0f);
+        carplay.setStreetWater(&streetWater, kCarObstacleId);
+        carplay.setRain(weather.wetness(), roadRain);
+        carplay.update(dt, drv, gripWithoutPuddles(weather), weather.out().wind);
         dash.update(dt, carplay.driving(), wanted.stars());
         if (carplay.driving() != driving) cameraFollowsCar(carplay.driving());
         if (carplay.consumeEntryFinished() && !carplay.driving()) {
@@ -3834,8 +3843,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
             // Wet asphalt is not the character's problem alone: the drivers
             // take the same number off their speed and add it to their gaps.
-            traffic.setGrip(weather.traction());
+            // rain: cars
+            traffic.setGrip(gripWithoutPuddles(weather));
+            traffic.setRain(weather.wetness(), roadRain);
             traffic.update(dt, cam.position(), cam.forward());
+            traffic.wade(streetWater, dt);
 
             for (int i = 0; i < traffic.count(); ++i) {
                 const TrafficCar& tc = traffic.car(i);
@@ -6507,13 +6519,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // depth of what is behind it to know how much water the light came
         // through. Its own spray and foam go on top of it.
         gfx.flushGlass(cam.position());
+        // rain: cars - what the rain has left on them, over the paint and the glass
+        if (weather.wetness() > 0.02f) {
+            carplay.queueRain(carRain, cam.position(), gfx);
+            if (kTrafficCars > 0) traffic.queueRain(carRain, cam.position(), gfx);
+            carRain.draw(gfx, weather.wetness(), saturate(weather.rainRate() / 25.0f));
+        }
         water.renderSurface(gfx, cam.position());
         water.render(gfx);
 
         // Rain / snow / hail / dust / splashes, simulated around the camera.
         weather.render(gfx, cam.position());
-        wetGear.drawDrops(gfx);     // rain: people
         splashFx.render(gfx, cam.position());       // rain: sky
+        wetGear.drawDrops(gfx);     // rain: people
 
         // Tracers and impact marks are lines, so they share the debug renderer.
         gfx.lineClear();
@@ -7098,6 +7116,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     street.release();
     wetGear.release();          // rain: people
     streetWater.release();
+    carRain.release();                      // rain: cars
     gfx.setOverlay(nullptr, nullptr);
     devui.shutdown();
     gfx.shutdown();
