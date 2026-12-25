@@ -22,8 +22,9 @@
 //
 //  It runs LAST, over a finished pose, exactly like the aim layer: it reads
 //  where the gait actually put the shoulder - breathing, footfall, lean - so
-//  the punch inherits all of it. It never touches the pelvis or the legs, so
-//  the body keeps walking underneath and the foot IK below is left alone.
+//  the punch inherits all of it. The hips turn and
+//  sink with it, but the feet stay where the gait planted them: the legs are
+//  seated again under the hips, and only the heel behind a blow comes up.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -241,6 +242,8 @@ private:
         bool  met = false;       // coming home from a body, not from thin air
         bool  rel = false;       // `held` is from the shoulder already
         bool  spotted = false;   // this swing was aimed at a place
+        float fit = 1.0f, sit = 0.0f;   // of the turn of the body there is room for; m to sit back
+        float outHeld = 1.0f;    // outShare when it met somebody
         float pull = 0.0f;       // 1 = still at `held`, 0 = home
         Vec3  held, heldDir;     // where it met somebody: world, then from the shoulder
     };
@@ -258,8 +261,12 @@ private:
     float outOf(const Arm& a, float ext) const;
     float loadOf(const Arm& a, float ext) const;
     Vec3  spotPath(const Arm& a, int hand, const Vec3& flat, const Pose& pose, float ext) const;
-    void  writeArm(Pose& pose, int hand, const Vec3& knuckles, const Vec3& fistAxis,
-                   const Vec3& pole, const Vec3& aim, float w) const;
+    float outShare(const Arm& a) const;
+    // `swivel`: how far the elbow is out from under the arm, radians. `pron`: the turn of the hand about the
+    // forearm, radians, 0 = thumb on the side of the biceps, + = palm down.
+    void  writeArm(Pose& pose, int hand, const Vec3& knuckles, float swivel, float pron,
+                   const Vec3& aim, float w, float dt);
+    void  driveBody(Pose& pose, const CharacterState& cs, float stance);
 
     HumanRig* m_rig = nullptr;
     Physique  m_phys;
@@ -290,10 +297,13 @@ private:
     float m_blockW[2] = { 0, 0 };
     Vec3  m_blockOff[2];         // from the shoulder, eased
 
-    // Torso drive. The shoulder does not arrive before the hip does, so the
-    // chest chases the punch through a spring and lands a beat behind it -
-    // that lag IS the kinetic chain.
-    Spring1 m_hipTwist, m_chestTwist, m_leanIn;
+    // The body behind the fist: hips over planted feet, the trunk on top of them
+    // a beat later, radians; how far it sinks into the knees, metres.
+    Spring1 m_hipTwist, m_chestTwist, m_leanIn, m_sink, m_sit;
+    float   m_turned = 0.0f;     // of the chest by this layer, this frame
+    // Which side the elbow is on, see elbowSide(): of the arm wanted, of the arm as it is.
+    struct ElbowTrack { float want = 0.0f, is = 0.0f; bool on = false; };
+    ElbowTrack m_elbow[2];
 
     uint32_t m_rng = 1u;
 };
