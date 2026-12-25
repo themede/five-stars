@@ -43,6 +43,7 @@ class BodyWounds;
 // Axis aligned world block. Only blocks that actually sit at body height are
 // solid - a high roof is something you walk under, not into.
 struct Obstacle {
+    static constexpr float kFloorMax = 2.70f;   // the top of anything lower can be stood on: 1.35 of a man of 1.96 m and a bit
     Vec3 center, half;
     bool blocksBody() const {
         float top = center.y + half.y, bottom = center.y - half.y;

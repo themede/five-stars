@@ -85,7 +85,7 @@ WallMeet::Hit WallMeet::first(const Vec3& pos, const Vec3& dir, float reach) con
             const float r = reach + m_radius + 0.1f;
             if (std::fabs(pos.x - o.center.x) > o.half.x + r || std::fabs(pos.z - o.center.z) > o.half.z + r) continue;
             const float top = o.center.y + o.half.y;
-            if (pos.y >= top - 0.12f && 2.0f * o.half.y < 2.55f) continue;       // he stands on it
+            if (pos.y >= top - 0.12f && 2.0f * o.half.y < Obstacle::kFloorMax) continue;       // he stands on it
             if (m_loose && m_loose->isMovableSlot((int)i) && m_loose->slotMass((int)i) < cfg.pushMass) continue;
             box(pos, dir, reach, o.center, Vec3(1, 0, 0), o.half.x, o.half.z, top - pos.y, &o, best);
         }

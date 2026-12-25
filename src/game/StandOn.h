@@ -41,7 +41,7 @@ struct CarTop {
 
 class StandOn {
 public:
-    static constexpr float kTallest = 2.55f;
+    static constexpr float kTallest = Obstacle::kFloorMax;
     static constexpr float kStep = 0.13f;       // feet this far under a top are still on it
 
     struct Support : LooseWorld::Support {

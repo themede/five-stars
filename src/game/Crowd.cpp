@@ -69,7 +69,7 @@ void Crowd::plantOnGround(Actor& a) {
             for (const Obstacle& o : *m_obs) {
                 if (!o.blocksBody()) continue;
                 const float top = o.center.y + o.half.y;
-                if (top <= gy + 0.02f || (2.0f * o.half.y) >= 2.55f) continue;
+                if (top <= gy + 0.02f || (2.0f * o.half.y) >= Obstacle::kFloorMax) continue;
                 if (p.y < top - 0.42f) continue;   // a hop lands on it; a walk into the side does not
                 if (std::fabs(p.x - o.center.x) > o.half.x - 0.04f) continue;
                 if (std::fabs(p.z - o.center.z) > o.half.z - 0.04f) continue;
@@ -1036,7 +1036,7 @@ Vec3 Crowd::avoidance(Actor& a, int self, const Vec3& dir, float pace,
             if (std::fabs(o.center.x - p.x) - o.half.x > reach ||
                 std::fabs(o.center.z - p.z) - o.half.z > reach || !o.blocksBody()) continue;
             const float top = o.center.y + o.half.y;
-            if (p.y >= top - 0.12f && 2.0f * o.half.y < 2.55f) continue;
+            if (p.y >= top - 0.12f && 2.0f * o.half.y < Obstacle::kFloorMax) continue;
             passBox(o.center, Vec3(0, 0, 1), o.half.z, o.half.x, Vec3());
         }
     }
@@ -1117,7 +1117,7 @@ Vec3 Crowd::wayOut(const Actor& a) const {
             for (const Obstacle& o : *m_obs) {
                 if (!o.blocksBody()) continue;
                 const float top = o.center.y + o.half.y;
-                if (p.y >= top - 0.12f && 2.0f * o.half.y < 2.55f) continue;
+                if (p.y >= top - 0.12f && 2.0f * o.half.y < Obstacle::kFloorMax) continue;
                 const float hx = o.half.x + a.radius + 0.05f, hz = o.half.z + a.radius + 0.05f;
                 const float rx = o.center.x - p.x, rz = o.center.z - p.z;
                 if (std::fabs(rx) > hx + kLook || std::fabs(rz) > hz + kLook) continue;
@@ -1172,7 +1172,7 @@ Vec3 Crowd::alongFaces(const Actor& a, Vec3 step, const Vec3& dir) const {
         const float d2 = dx * dx + dz * dz, near = a.radius + 0.06f;
         if (d2 > near * near || d2 < 1.0e-8f || !o.blocksBody()) continue;
         const float top = o.center.y + o.half.y;
-        if (p.y >= top - 0.12f && 2.0f * o.half.y < 2.55f) continue;
+        if (p.y >= top - 0.12f && 2.0f * o.half.y < Obstacle::kFloorMax) continue;
         const Vec3 n = Vec3(dx, 0.0f, dz) * (1.0f / std::sqrt(d2));
         const float into = dot(step, n);
         if (into >= 0.0f) continue;
@@ -1202,7 +1202,7 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN, float* outTop) {
         Vec3 mn = o.center - o.half, mx = o.center + o.half;
         // On the lid of a crate or a bench: that is standing, not a wall.
         // A brownstone is taller than a person; its top is not this case.
-        if (p.y >= mx.y - 0.12f && (mx.y - mn.y) < 2.55f) continue;
+        if (p.y >= mx.y - 0.12f && (mx.y - mn.y) < Obstacle::kFloorMax) continue;
 
         float cx = clampf(p.x, mn.x, mx.x);
         float cz = clampf(p.z, mn.z, mx.z);

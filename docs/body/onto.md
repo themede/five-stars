@@ -41,7 +41,7 @@ stays his. No climb or vault calls `heroFall` any more. What he keeps of a run o
 
 ## Standing up there
 
-`StandOn` is rebuilt round the player every frame. Its floors are static boxes up to 2.55 m (the height from which
+`StandOn` is rebuilt round the player every frame. Its floors are static boxes up to 2.70 m (the height from which
 `Crowd::pushOutOfWorld` calls a top a wall - keep the two equal), loose crates through `LooseWorld`, and cars: the top of
 each kind is read off the mesh that is drawn (`CarTop`). It also gives `Vault` its list of boxes.
 

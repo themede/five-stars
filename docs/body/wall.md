@@ -135,7 +135,5 @@ Replace the `spaceTap && !vaultOffer.ok` line with your function, nothing else h
 
 ## Left
 
-- `Crowd::pushOutOfWorld` lets go of a body only on boxes lower than 2.55 m. 1.35 of 1.96 m is 2.65 m, so a very
-  tall man on a very high box may be pushed off its edge.
 - The boxes of the world do not turn, so neither do the edges.
 - `src/input/FootInput.h`: a `-keys` script that begins with a digit hangs on its first item.
