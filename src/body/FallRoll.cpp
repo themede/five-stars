@@ -40,6 +40,9 @@ bool FallRoll::wanted(const BodySense& s) {
     const float speed = length(flat);
     if (speed < 2.0f || ability(s) < 0.45f) return false;
     if (s.at(Part::Chest).touching || s.at(Part::Head).touching || s.at(Part::Pelvis).touching) return false;
+    // On a knee there is no springing over it: the path would drag the body along.
+    for (Part p : { Part::ShinL, Part::ShinR })
+        if (s.at(p).touching && s.at(p).touchNormal.y > 0.35f) return false;
     const Vec3 dir = flat * (1.0f / speed);
     const float at = over(s, dir), rate = overRate(s, dir), t = timeToChest(s);
     if (at < 0.35f || t < 0.06f) return false;
