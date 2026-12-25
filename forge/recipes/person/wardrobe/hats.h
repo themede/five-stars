@@ -52,6 +52,12 @@ inline void eyelets(Hat& h, int slot) { for (int i = 0; i < 6; ++i) { float w = 
 inline void cuffRoll(Hat& h, float y0, float height, float th, int slot, int stitch, float puff) { SheetOpt o; o.th = th; o.slot = slot; o.stitch = stitch; o.W = .60f; o.H = height; o.loop = true; o.both = true; sheet(h.out, 72, 10, [&](float a, float v) { SP s = rimAt(h, a*2*kPi, y0 + v*height); s.p = s.p + s.n*(th*.6f + puff*std::sin(kPi*lerpf(.12f, .95f, v))); return s; }, o); }
 
 inline void toHead(Out& o) { o.headBone = RIG.head; }
+// The head of the anatomical body against the one these were shaped on: crown 11 mm lower, the whole of it 12.5 mm
+// further forward, eyes 13 mm higher (measured in stand.bin). A hat keeps its height over the eyes, glasses their eyes.
+inline void toNewHead(Out& o, bool hat) {
+    const Vec3 k(FEMALE ? .95f : 1.f, hat ? .90f : 1.f, .985f), at(0, hat ? 1.797f - 1.808f*.90f : .0128f, .0125f);
+    for (OV& v : o.v) { v.s = Vec3(v.s.x*k.x, v.s.y*k.y, v.s.z*k.z) + at; v.p = Vec3(v.p.x*k.x, v.p.y*k.y, v.p.z*k.z) + at; v.n = normalizeSafe(Vec3(v.n.x/k.x, v.n.y/k.y, v.n.z/k.z), v.n); }
+}
 
 // ----------------------------------------------------------------- glasses ---
 struct GlassCut { int shape = 0; float w = .052f, h = .042f, gap = .017f, y = 1.6765f, z = .1035f, curve = 3.0f, rim = .0013f; bool lens = true, doubleBar = false, half = false; float flat = 1; float temple = .0012f; };

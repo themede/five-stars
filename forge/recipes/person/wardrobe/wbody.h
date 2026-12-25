@@ -20,9 +20,9 @@ static bool FEMALE = false;
 
 namespace wear {
 
-static const float kArmUp = 35.f*kPi/180.f;
+static float kArmUp = 35.f*kPi/180.f;
 static float LEGUP = 0.f;                                   // set per garment, before anything is built
-static const float kShX = .174f, kShY = 1.435f, kHipX = .092f, kHipY = .930f;
+static float kShX = .174f, kShY = 1.435f, kHipX = .092f, kHipY = .930f;      // wstand.h puts in those of the anatomical body
 
 // Turns p outward (away from the midline) by `a` round (cx, cy). p.x >= 0 side.
 inline Vec3 turnOut(const Vec3& p, float cx, float cy, float a) {
@@ -45,6 +45,7 @@ template <class F> inline float metric(const F& f, const Vec3& p) {
 inline float taper(const Vec3& p, const Vec3& a, const Vec3& b, float ra, float rb) {
     Vec3 ax = b - a; float u = saturate(dot(p - a, ax)/dot(ax, ax)); return length(p - a - ax*u) - lerpf(ra, rb, u);
 }
+#include "wstand.h"
 // x >= 0 in all of these; legs and arms in the bind frame.
 inline float torsoFieldRaw(const Vec3& p) {
     float d = oval(p,{0,.944f,-.011f},FEMALE?.167f:.153f,.110f,FEMALE?.116f:.106f);
@@ -58,7 +59,7 @@ inline float torsoFieldRaw(const Vec3& p) {
     if (p.z > 0) { float x = p.x, y = p.y, collar = p.z-.065f-.024f*sst(.13f,.028f,x); d -= .003f*std::exp(-sq((y-1.454f-.12f*x)/.009f)-sq(collar/.036f))*sst(.145f,.115f,x); }
     return d;
 }
-inline float torsoField(const Vec3& p) { return metric([](const Vec3& q) { return torsoFieldRaw(q); }, p); }
+inline float torsoField(const Vec3& p) { if (STAND.on) return STAND.trunk(p, 0); return metric([](const Vec3& q) { return torsoFieldRaw(q); }, p); }
 inline float legFieldRaw(const Vec3& p) {
     Vec3 q = p; q.z *= 1-.12f*sst(.45f,.80f,p.y);
     float leg = taper(q,{.092f,.910f,0},{.095f,.515f,.003f},FEMALE?.089f:.086f,FEMALE?.049f:.055f);
@@ -73,7 +74,7 @@ inline float legFieldRaw(const Vec3& p) {
     leg = smax(leg,.002f-p.y,.009f);
     return leg;
 }
-inline float legField(const Vec3& p) { return metric([](const Vec3& q) { return legFieldRaw(q); }, p); }
+inline float legField(const Vec3& p) { if (STAND.on) return STAND.leg(p); return metric([](const Vec3& q) { return legFieldRaw(q); }, p); }
 inline float armFieldRaw(const Vec3& q) {
     float r = FEMALE ? .89f : 1;
     float arm = taper(q,{.174f,1.435f,.001f},{.181f,1.172f,-.002f},.051f*r,.034f*r);
@@ -84,13 +85,17 @@ inline float armFieldRaw(const Vec3& q) {
     if (q.y < 1.030f) { const float hand = hands::field((q - RIG.skel.bindWorldPos[RIG.hand[1]])*1000.f)*.001f; arm = lerpf(arm, hand, sst(1.030f, .990f, q.y)); }      // as in resident_body.h
     return arm;
 }
-inline float armField(const Vec3& p) { return metric([](const Vec3& q) { return armFieldRaw(q); }, p); }
+inline float armField(const Vec3& p) { if (STAND.on) return STAND.arm(p); return metric([](const Vec3& q) { return armFieldRaw(q); }, p); }
 inline float trunkField(const Vec3& p0) {                    // no arms: torso and both legs in the stand
-    Vec3 p(std::fabs(p0.x), p0.y, p0.z); float d = torsoField(p);
+    Vec3 p(std::fabs(p0.x), p0.y, p0.z); if (STAND.on) return STAND.trunk(p, LEGUP); float d = torsoField(p);
     return p.y < 1.05f ? smin(d, legField(legIn(p)), .061f*sst(.804f,.904f,p.y)) : d;
 }
+// Trunk and thighs with the legs as they hang: what the hip of trousers and the skirt of a coat are laid over.
+inline float hipField(const Vec3& p0, float from = .804f) {
+    Vec3 a(std::fabs(p0.x), p0.y, p0.z); if (STAND.on) return STAND.trunk(a, 0); return smin(torsoField(a), legField(a), .061f*sst(from,.904f,p0.y));
+}
 inline float bodyField(const Vec3& p0) {
-    Vec3 p(std::fabs(p0.x), p0.y, p0.z);
+    Vec3 p(std::fabs(p0.x), p0.y, p0.z); if (STAND.on) return STAND.body(p, LEGUP);
     return smin(trunkField(p), armField(armDown(p)), .042f*sst(1.327f,1.413f,p.y));
 }
 
@@ -98,7 +103,7 @@ inline float bodyField(const Vec3& p0) {
 // arm: 0 on the trunk, 1 on an arm; leg likewise. Both read in the stand.
 struct Carry { float arm = 0, leg = 0; };
 inline Carry carryOf(const Vec3& s) {
-    Vec3 p(std::fabs(s.x), s.y, s.z); Carry c;
+    Vec3 p(std::fabs(s.x), s.y, s.z); Carry c; if (STAND.on) { STAND.shares(STAND.toOpen(p, LEGUP), c.arm, c.leg); return c; }
     if (p.y > .80f || p.x > .30f) c.arm = sst(-.026f, .026f, torsoField(p) - armField(armDown(p)))*(p.x > .10f ? 1.f : 0.f);
     if (LEGUP > 0) c.leg = sst(.965f, .845f, p.y)*(1 - c.arm);
     return c;
@@ -106,6 +111,7 @@ inline Carry carryOf(const Vec3& s) {
 // The stand lowered into the rig's bind pose. dir: a direction, no translation.
 inline Vec3 lower(const Vec3& s, const Carry& c, float sideX, bool dir = false) {
     float sg = sideX < 0 ? -1.f : 1.f; Vec3 p(s.x*sg, s.y, s.z), o = p;
+    if (STAND.on) { o = STAND.lower(dir ? p : STAND.toOpen(p, LEGUP), c.arm, c.leg, dir, LEGUP); o.x *= sg; return o; }
     if (c.leg > 0) { Vec3 q = dir ? turnOut(p, 0, 0, -LEGUP) : legIn(p); o = lerp(o, q, c.leg); }
     if (c.arm > 0) { Vec3 q = dir ? turnOut(p, 0, 0, -kArmUp) : armDown(p); o = lerp(o, q, c.arm); }
     o.x *= sg; return o;
@@ -132,24 +138,27 @@ static Wfn gTorsoW, gArmW[2], gLegW[2], gBootW[2];
 inline void initWeights() { gTorsoW = wTorso(); for (int i = 0; i < 2; ++i) { gArmW[i] = wArm(i); gLegW[i] = wLeg(i); gBootW[i] = wBoot(i); } }
 inline BW weightAt(const Vec3& s, float skirt, bool boot = false) {
     Carry c = carryOf(s); Vec3 b = lower(s, c, s.x); int side = s.x > 0;
-    BW w = gTorsoW(b);
+    BW w = STAND.on ? STAND.weights(STAND.toOpen(Vec3(std::fabs(s.x), s.y, s.z), LEGUP), side != 0) : gTorsoW(b);
+    if (STAND.on && b.y >= .995f) return w;
     if (b.y < .995f && c.arm < 1) {
         // Over the fork every layer passes from leg to leg over the same width, the skin too (resident_body.h): with one
         // leg set back, trousers tied each side to its own leg came out through the coat at the seat.
         const float over = std::max(skirt, .070f*sst(.785f, .835f, b.y));
-        BW l = mixBW(gLegW[0](b), gLegW[1](b), sst(-over, over, s.x));
+        BW l = STAND.on ? w : mixBW(gLegW[0](b), gLegW[1](b), sst(-over, over, s.x));
+        if (STAND.on) { const Vec3 o = STAND.toOpen(Vec3(std::fabs(s.x), s.y, s.z), LEGUP); l = mixBW(STAND.weights(o, false), STAND.weights(o, true), sst(-over, over, s.x)); }
         if (boot) l = mixBW(gBootW[side](b), gLegW[side](b), sst(.125f, .21f, b.y));
         // cloth that spans both legs hangs from the hips as much as it lies on the thighs
         // and below the knee it swings with the thigh; only behind does a calf push it. Never more than
         // four bones: a fifth would be dropped, here one and there another, and the hem would come out ragged.
         if (skirt > .05f) {
-            const float low = sst(.62f, .45f, b.y), calf = .5f*low*sst(.03f, -.06f, s.z); BW t; float leg[2] = {0, 0}; for (int i = 0; i < 4; ++i) if (l.b[i] >= 18) leg[l.b[i] >= 22] += l.w[i];
+            const float low = sst(.62f, .45f, b.y), calf = .5f*low*sst(.03f, -.06f, s.z); BW t; float leg[2] = {0, 0}; for (int i = 0; i < 4; ++i) if (l.b[i] >= 18 && l.b[i] < 26) leg[l.b[i] >= 22] += l.w[i];
             const float all = std::max(leg[0] + leg[1], 1e-6f); for (int i = 0; i < 2; ++i) { t.b[i] = 18 + i*4; t.w[i] = leg[i]/all*(1 - calf); t.b[2+i] = 19 + i*4; t.w[2+i] = leg[i]/all*calf; }
             BW p; p.b[0] = RIG.pelvis; p.w[0] = 1; for (int i = 1; i < 4; ++i) { p.b[i] = 0; p.w[i] = 0; } l = mixBW(t, p, .22f*sst(.05f, .16f, skirt)*(1 - low));
         }
         w = mixBW(l, w, sst(.91f, .992f, b.y));
     }
-    return c.arm > 0 ? mixBW(w, gArmW[side](b), c.arm) : w;
+    if (STAND.on && c.arm > .5f) return STAND.weights(STAND.toOpen(Vec3(std::fabs(s.x), s.y, s.z), LEGUP), side != 0);
+    return c.arm > 0 && !STAND.on ? mixBW(w, gArmW[side](b), c.arm) : w;
 }
 
 // ------------------------------------------------------- the stand's grid ---

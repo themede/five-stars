@@ -23,7 +23,7 @@ struct Skin {
         q.crow = bell(p, ex + Vec3(.013f, -.001f, -.010f), .010f, .011f, .016f);
         q.lip = form->mouth.red(p); q.lipDry = q.lip; q.chin = bell(p, chin + Vec3(0,.004f,.010f), .017f, .013f, .020f); q.philtrum = bell(p, lerp(sub, st, .4f), .009f, .008f, .015f);
         q.ear = step01(tr.x - .003f, tr.x + .003f, p.x)*(1 - step01(.80f, 1.02f, std::hypot((p.y - tr.y - .003f)/.032f, (p.z - tr.z + .012f)/.021f)));
-        q.neck = step01(ja.y - .004f, ja.y - .034f, p.y + .20f*std::min(0.f, p.z - .03f)); const float hl = hairline(p); q.scalp = step01(-.004f, .004f, hl);
+        q.neck = step01(ja.y - .004f, ja.y - .034f, p.y + .20f*std::min(0.f, p.z - .03f)); const float hl = hairline(p); q.scalp = step01(-.022f, .034f, hl);
         // where a man shaves: upper lip, chin, jaw and up in front of the ear
         const float line = lerpf(st.y + .006f, tr.y + .002f, std::pow(saturate((p.x - ch.x - .006f)/(tr.x - ch.x - .010f)), 1.7f)); q.beard = f ? 0 : step01(line + .009f, line - .013f, p.y)*step01(1.545f + nk, 1.575f + nk, p.y)*step01(tr.z - .004f, tr.z + .010f, p.z)*(1 - q.lip); q.beard = f ? 0 : std::max(q.beard, (1-q.lip)*step01(ch.x + .010f, ch.x, p.x)*step01(sub.y + .000f, sub.y - .004f, p.y)*step01(1.545f + nk, 1.575f + nk, p.y)*front); q.beard *= 1 - .75f*bell(p, Vec3(ch.x*.72f, st.y - .016f, ch.z), .007f, .006f, .03f);
         return q;
@@ -38,9 +38,9 @@ struct Skin {
     // ---------------------------------------------------------------- colour ---
     void pigments(const Vec3& p, const Place& q, bool own, float& M, float& H, float& V) const {
         const Vec3 s = p + Vec3((float)(t.seed*7 % 97), 0, 0)*.01f; const float big = fbm(s*55.f, 3), mid = fbm(s*250.f + Vec3(2.2f,2.2f,2.2f)*noise(s*410.f) + Vec3(3,1,7), 4), small = noise(s*620.f), tiny = noise(s*1500.f);
-        M = t.melanin*(1 + .10f*big + .10f*q.forehead + .22f*q.lid + .20f*q.under - .10f*q.neck + .10f*q.scalp*.5f); H = t.blood*(1 + .16f*big);
+        M = t.melanin*(1 + .10f*big + .10f*q.forehead + .11f*q.lid + .10f*q.under - .10f*q.neck ); H = t.blood*(1 + .16f*big);
         const float r = t.ruddy*t.blood; H += r*(.62f*q.cheek*(1 + .6f*mid) + .72f*q.nose + .75f*q.wing + .60f*q.ear + .28f*q.chin + .20f*q.lid + .95f*q.rim + .12f*q.crow - .22f*q.forehead - .20f*q.neck - .16f*q.philtrum - .25f*q.under);
-        V = .27f*q.under + .10f*q.lid + .05f*q.neck*saturate(.5f + fbm(s*30.f, 2)) + t.beard*q.beard*.15f;
+        V = .13f*q.under + .04f*q.lid + .05f*q.neck*saturate(.5f + fbm(s*30.f, 2)) + t.beard*q.beard*.15f;
         if (own) { const float web = std::fabs(noise(s*560.f + Vec3(1,1,1)*(1.4f*small))); H *= 1 + .34f*mid + .20f*small + .10f*tiny + .22f*(.22f - web); M *= 1 + .14f*mid + .22f*small + .16f*tiny; }
     }
     float freckle(const Vec3& p, const Place& q, float amount) const {
@@ -56,12 +56,13 @@ struct Skin {
         for (auto& m : mole) if (p.z > .02f || p.y < 1.60f) { const float d = std::hypot(p.x-m.first.x, p.y-m.first.y)*(1 + .15f*noise(p*1800.f)); if (d < m.second*2 && p.z > 0) M += .95f*(1 - step01(m.second*.55f, m.second*1.15f, d)); }
         // roots of a shaven beard, seen through the skin
         if (q.beard > .02f) { const Cell c = cells(p*(1/(.95f*mm)), 60); const float dot_ = 1 - step01(.10f, .30f, c.d1); V += t.beard*q.beard*.42f*dot_*step01(.15f, .5f, rnd(c.id,0)); M += t.beard*q.beard*(.05f + .30f*dot_*step01(.15f, .5f, rnd(c.id,0))); }
-        if (q.scalp > 0) { M += .10f*q.scalp; V += .12f*q.scalp; }
+        if (q.scalp > 0) { M += .03f*q.scalp; V += .02f*q.scalp; }
         Vec3 c = pigment(M, H, V);
-        if (pic) { Vec3 fine, broad; float known; photo.at(p, n, fine, broad, known); const float skin = 1 - q.lip, depth = 1/(1 + .9f*std::max(0.f, t.melanin - .3f)); c = c*exp3(fine*((way == Way::Photo ? 1.45f : 1.25f)*skin*depth) + broad*((way == Way::Photo ? .62f : .36f)*skin*depth)); }
+        if (pic) { Vec3 fine, broad; float known; photo.at(p, n, fine, broad, known); const float skin = 1 - q.lip, depth = 1/(1 + .9f*std::max(0.f, t.melanin - .3f)); c = c*exp3(fine*((way == Way::Photo ? 1.25f : .85f)*skin*depth) + broad*((way == Way::Photo ? .55f : .24f)*skin*depth)); }
         if (way == Way::Scan) { const Vec3 k = scan.tint(p, n, Scan::kSize); c = Vec3(c.x*std::pow(k.x, 1.5f), c.y*std::pow(k.y, 1.7f), c.z*std::pow(k.z, 1.7f)); }
+        const float grey = .2126f*c.x + .7152f*c.y + .0722f*c.z; c = lerp(Vec3(grey,grey,grey), c, .86f);      // judged in the game: under its sun the plain sum of pigments is orange
         // The red of the lips: thin skin over blood, darker towards the slit, uneven along the folds.
-        if (q.lip > 0) { const float y = std::fabs(p.y - st.y); const float lm = t.melanin*(t.melanin > .6f ? .92f : 1.15f) + .05f, lb = (f ? 1.50f : 1.02f) + .30f*noise(p*420.f) + .16f*fbm(p*150.f, 2) + .22f*step01(.004f, 0, y); c = lerp(c, pigment(lm, lb, t.melanin > .6f ? .20f : f ? .24f : .26f), q.lip*.92f); }
+        if (q.lip > 0) { const float y = std::fabs(p.y - st.y); const float lm = t.melanin*(t.melanin > .6f ? .92f : 1.15f) + .05f, lb = (f ? 1.42f : 1.12f) + .30f*noise(p*420.f) + .16f*fbm(p*150.f, 2) + .22f*step01(.004f, 0, y); c = lerp(c, pigment(lm, lb, t.melanin > .6f ? .20f : f ? .24f : .26f), q.lip*.92f); }
         if (l && l->nail > 0) c = lerp(c, pigment(.12f + .10f*t.melanin, .62f + .10f*noise(p*300.f), .02f)*1.08f, l->nail*.9f);
         return c*exp3(Vec3(.34f,.62f,.68f)*-cav);
     }

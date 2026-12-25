@@ -2797,9 +2797,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-people <dir>` wears another export of the four people, to compare two.
     std::string peopleDir = flagText(L"-people");
     if (peopleDir.empty()) peopleDir = assetRoot + "\\character";
+    // `-oldpeople` wears the portrait people on their body of ovals instead of the anatomical ones (docs/anatomy/game.md).
+    const bool newPeople = !hasFlag(L"-oldpeople");
+    std::string residentDir[2];
     Soldier residents[2];
     for (int i = 0; i < 2; ++i) {
-        const std::string dir = peopleDir + (i ? "\\woman" : "\\man");
+        residentDir[i] = peopleDir + (newPeople ? i ? "\\new_woman" : "\\new_man" : i ? "\\woman" : "\\man");
+        const std::string& dir = residentDir[i];
         std::string err;
         ForgeLook look;
         look.mesh = "resident.mesh";
@@ -2814,11 +2818,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Wardrobe wardrobes[2];
     Outfit outfits[2] = { defaultOutfit(false), defaultOutfit(true) };
     std::string wardrobeDir = flagText(L"-wardrobe");
-    if (wardrobeDir.empty()) wardrobeDir = assetRoot + "\\character\\wardrobe";
+    if (wardrobeDir.empty()) wardrobeDir = assetRoot + (newPeople ? "\\character\\wardrobe_new" : "\\character\\wardrobe");
     for (int i = 0; i < 2 && !hasFlag(L"-nowardrobe"); ++i) {
         const char* who = i ? "woman" : "man";
         std::string err;
-        if (residents[i].valid() && !wardrobes[i].load(gfx, wardrobeDir, who, peopleDir + "\\" + who, err))
+        if (residents[i].valid() && !wardrobes[i].load(gfx, wardrobeDir, who, residentDir[i], err))
             OutputDebugStringA((err + "\n").c_str());
     }
     auto dress = [&](int i) {

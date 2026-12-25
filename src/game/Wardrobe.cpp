@@ -1,3 +1,4 @@
+#include "../anim/HelperBones.h"
 #include "Wardrobe.h"
 #include "../anim/Hands.h"
 #include "../anim/Skeleton.h"
@@ -8,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <unordered_map>
+#include <windows.h>
 
 namespace pm {
 namespace {
@@ -121,7 +123,8 @@ void Wardrobe::Garment::release() {
 // because an outfit draws only the part of them that shows.
 bool Wardrobe::loadBody(const std::string& dir, const std::string& resident, std::string& error) {
     for (int file = 0; file < 2; ++file) {
-        const std::string path = file ? resident + "\\resident.mesh" : dir + "\\body\\bare.mesh";
+        // A resident that is a bare body itself (the anatomical one) needs no second copy under the clothes.
+        const std::string bare = dir + "\\body\\bare.mesh", path = file || GetFileAttributesA(bare.c_str()) == INVALID_FILE_ATTRIBUTES ? resident + "\\resident.mesh" : bare;
         File in(path); uint32_t h[4] = {};
         if (!in.f || !in.get(h, 4) || h[0] != 0x4B534D50u || h[1] != 1u || h[2] != (uint32_t)sizeof(SkinVertex) || h[3] != (uint32_t)kLods) { error = "wardrobe: " + path + " is missing or from another build"; return false; }
         for (int l = 0; l < kLods; ++l) for (int part = 0; part < 2; ++part) {
@@ -164,10 +167,11 @@ bool Wardrobe::load(Renderer& gfx, const std::string& dir, const std::string& wh
         const bool pa = p.part == 1 || p.part == 2, qa = q.part == 1 || q.part == 2; if (pa != qa && p.pos[1] < 1.20f) continue;     // a hand hangs beside the hip
         if (lengthSq(d) < .027f * .027f && p.nrm[0] * q.nrm[0] + p.nrm[1] * q.nrm[1] + p.nrm[2] * q.nrm[2] > .2f) m_near[a].push_back((uint16_t)b); } });
     if (!loadBody(m_dir, resident, error)) { release(); return false; }
-    SurfaceMaps maps; if (!findSurfaceMaps(m_dir + "\\body", maps, error)) { release(); return false; }
+    SurfaceMaps maps; if (!findSurfaceMaps((GetFileAttributesA((m_dir + "\\body").c_str()) == INVALID_FILE_ATTRIBUTES ? resident : m_dir) + "\\body", maps, error)) { release(); return false; }
     maps.tilesPerMetre = -1; if (!m_skinMaps.load(gfx.device(), gfx.context(), maps, error)) { release(); return false; }
 
-    std::vector<bc::Encoded> img; const std::string fab = dir + "\\fabrics.bin";
+    std::vector<bc::Encoded> img; std::string fab = dir + "\\fabrics.bin";
+    if (GetFileAttributesA(fab.c_str()) == INVALID_FILE_ATTRIBUTES) fab = dir + "\\..\\wardrobe\\fabrics.bin";       // the fabrics know nothing of the body
     if (!bc::readCache(fab, FAB_COUNT, img) || img.size() != (size_t)FAB_COUNT * 2) { error = "wardrobe: " + fab + " is missing or from another build"; release(); return false; }
     auto send = [&](size_t first, VkFormat f) { std::vector<bc::Mips> s; for (size_t k = first; k < first + FAB_COUNT; ++k) s.push_back(std::move(img[k].mips)); return bc::upload(gfx.device(), img[first].w, img[first].h, f, s, m_fabBytes); };
     m_fabN = send(0, VK_FORMAT_BC5_UNORM_BLOCK); m_fabM = send(FAB_COUNT, VK_FORMAT_BC7_UNORM_BLOCK);
@@ -413,6 +417,9 @@ void Wardrobe::fit(Renderer& gfx) {
     }
         pressUnder(l, verts, top, hide); raiseOver(l, verts);
     });
+    // Cloth over the anatomical body (tag 115) bends with it; all of the fitting above counts in the plain bones.
+    const bool bends = !m_body[0].v.empty() && m_body[0].v[0].mat[3] == 115;
+    if (bends) bc::parallel((int)verts.size(), [&](int j) { for (GpuVertex& q : verts[j]) withHelpers(Vec3(q.pos[0], q.pos[1], q.pos[2]), q.bone, q.weight); });
     for (size_t k = 0; k < G; ++k) for (int l = 0; l < kLods; ++l) {
         Garment& g = *m_on[k]; drop(g.vb[l]); drop(g.ib[l]); const auto& v = verts[k * kLods + l]; const auto& ix = idx[k * kLods + l]; g.count[l] = (uint32_t)ix.size(); if (ix.empty()) continue;
         g.vb[l] = gfx.device()->createBuffer(v.size() * sizeof(GpuVertex), gpu::BufVertex, v.data()); g.ib[l] = gfx.device()->createBuffer(ix.size() * 4, gpu::BufIndex, ix.data());
@@ -430,7 +437,7 @@ void Wardrobe::fit(Renderer& gfx) {
     for (int l = 0; l < kLods; ++l) {                    // the skin that still shows
         const BodyPart& b = m_body[l]; std::vector<uint32_t> ix; ix.reserve(b.i.size());
         for (size_t t = 0; t + 2 < b.i.size(); t += 3) { int deep = 0; for (int e = 0; e < 3; ++e) { const uint16_t c = b.cell[b.i[t + e]]; deep += c != 0xffff && hide[c]; } if (deep < 3) for (int e = 0; e < 3; ++e) ix.push_back(b.i[t + e]); }
-        m_skin[l].release(); m_skin[l] = GpuMesh(); if (!ix.empty()) m_skin[l] = gfx.createSkinMesh(b.v, ix); m_tris[l] += (uint32_t)ix.size() / 3; m_bytes += b.v.size() * sizeof(SkinVertex) + ix.size() * 4;
+        m_skin[l].release(); m_skin[l] = GpuMesh(); if (!ix.empty()) { std::vector<SkinVertex> v = b.v; if (bends) for (SkinVertex& q : v) withHelpers(q.pos, q.bone, q.weight); m_skin[l] = gfx.createSkinMesh(v, ix); } m_tris[l] += (uint32_t)ix.size() / 3; m_bytes += b.v.size() * sizeof(SkinVertex) + ix.size() * 4;
     }
 
     // hair under a hat: drawn in to the hat's inside

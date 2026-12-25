@@ -71,6 +71,7 @@ static void addSkin() {
         finalizePiece(P[c]); }
 }
 // The ball looks straight ahead; the shader turns and paints it, and works out the shape of the cornea there.
+static void writeStand(const char* path);
 static constexpr float kBall = 12.f;
 static void addBalls() {
     for (int i = 0; i < 2; ++i) { Vec3 e = B.at("eye"); if (!i) e.x = -e.x; e = uneven(B, e);
@@ -81,12 +82,27 @@ static void addBalls() {
         const face::Eye& y = face::formOf(B)->eye; Vec3 c = y.caruncle(); if (!i) c.x = -c.x; G.shade = W.female ? kShadeHeadWoman : kShadeHeadMan; G.dens = .6f; G.paint = [](const S& s, M& m) { m.c = Vec3(.70f,.44f,.40f)*(1 + .10f*noise(s.P*1500.f)); m.r = .24f; };
         addGrid(18, 10, .010f, .005f, true, [=](float u, float v) { const float a = 2*kPi*u, q = kPi*(v-.5f); return c + Vec3(std::cos(q)*std::cos(a)*.0039f, std::sin(q)*.0018f, std::cos(q)*std::sin(a)*.0021f); }, nullptr);
         for (Vtx& v : PCS.back().v) { v.n = normalizeSafe(v.p - c, Vec3(0,0,1)); v.motion = Vec3(0,0,0); } windByNormals(PCS.back()); }
-    if (LOD == 0) { const face::Eye& y = face::formOf(B)->eye; const Vec3 e = B.at("eye"), s = B.at("stomion"), a = B.at("alare"), t = B.at("tragion"), c = B.at("cheilion"), n = B.at("pronasale"); FILE* o = nullptr; fopen_s(&o, "face.txt", "w"); auto put = [&](const char* k, const Vec3& v) { fprintf(o, "%s %.2f %.2f %.2f\n", k, v.x*1000, v.y*1000, v.z*1000); }; put("eye", e); put("stomion", s); put("cheilion", c); put("alare", a); put("tragion", t); put("nose", n); put("chin", B.at("chin_front")); put("glabella", B.at("glabella"));
+    if (LOD == 0) { writeStand("stand.bin"); const face::Eye& y = face::formOf(B)->eye; const Vec3 e = B.at("eye"), s = B.at("stomion"), a = B.at("alare"), t = B.at("tragion"), c = B.at("cheilion"), n = B.at("pronasale"); FILE* o = nullptr; fopen_s(&o, "face.txt", "w"); auto put = [&](const char* k, const Vec3& v) { fprintf(o, "%s %.2f %.2f %.2f\n", k, v.x*1000, v.y*1000, v.z*1000); }; put("eye", e); put("stomion", s); put("cheilion", c); put("alare", a); put("tragion", t); put("nose", n); put("chin", B.at("chin_front")); put("glabella", B.at("glabella"));
         for (size_t i = 0; i < y.upper.size(); i += 4) fprintf(o, "lid %.2f %.2f %.2f\n", (y.upper[i].x-e.x)*1000, (y.upper[i].y-e.y)*1000, (y.lower[i].y-e.y)*1000); fclose(o); }
 }
 static void addEyes() {
     for (int i = 0; i < 2; ++i) { Vec3 e = B.at("eye"); if (!i) e.x = -e.x; e = uneven(B, e); const float r = .0120f; TriMesh t; surfaceNets([e,r](const Vec3& p) { return length(p-e)-r; }, e-Vec3(.014f,.014f,.014f), e+Vec3(.014f,.014f,.014f), .0011f, t);
         With k; G.atlas = 1; G.shade = kShadeEye; G.w = rigid(B.rig.head); G.dens = 1.5f; G.paint = [e](const S& s, M& m) { const Vec3 d = normalize(s.P-e); const float a = std::acos(clampf(d.z,-1,1))*12.f; m.c = a < 2.0f ? Vec3(.03f,.03f,.03f) : a < 5.8f ? Vec3(.30f,.22f,.13f)*(1+.3f*noise(Vec3(std::atan2(d.y,d.x)*9,a,0))) : Vec3(.86f,.84f,.81f); m.r = .12f; }; ChartOptions co; co.lodErr[1] = .0003f; co.lodErr[2] = .0015f; addTriMesh(t, co); }
+}
+// stand.bin: the body as the clothes are cut on it (wardrobe/wstand.h) - the distance to the skin in the open pose,
+// the right hand by itself and finer, and the points of the mesh with their weights.
+static void writeStand(const char* path) {
+    FILE* o = nullptr; if (fopen_s(&o, path, "wb") || !o) return; const uint32_t magic = 0x44545342u; fwrite(&magic, 4, 1, o);
+    const float joints[4] = { F->open.S.x, F->open.S.y, F->open.H.x, F->open.H.y }, turns[2] = { skin::kArmOut, skin::kLegOut }; fwrite(joints, 4, 4, o); fwrite(turns, 4, 2, o);
+    auto grid = [&](const std::function<float(const Vec3&)>& f, Vec3 lo, Vec3 hi, float h) { int n[3] = { (int)((hi.x-lo.x)/h)+2, (int)((hi.y-lo.y)/h)+2, (int)((hi.z-lo.z)/h)+2 }; std::vector<int16_t> d((size_t)n[0]*n[1]*n[2]);
+        forge::parallelFor(n[2], [&](int z) { for (int y = 0; y < n[1]; ++y) for (int x = 0; x < n[0]; ++x) d[((size_t)z*n[1]+y)*n[0]+x] = (int16_t)clampf(f(Vec3(lo.x+x*h, lo.y+y*h, lo.z+z*h))*1e5f, -32000, 32000); });
+        fwrite(&lo.x, 4, 3, o); fwrite(&h, 4, 1, o); fwrite(n, 4, 3, o); fwrite(d.data(), 2, d.size(), o); };
+    grid([](const Vec3& p) { return (*F)(p); }, Vec3(-.012f,-.04f,-.27f), Vec3(.78f,1.96f,.31f), .004f);
+    grid([](const Vec3& p) { return (*F)(F->open.armOut(p)); }, Vec3(.115f,.735f,-.075f), Vec3(.265f,1.00f,.110f), .0016f);
+    std::vector<uint8_t> on(W.p.size(), 0); for (size_t i = 0; i < W.f[0].size(); ++i) { const int c = W.chart[0][i]; if (!skin::headChart(c) || c == skin::cHead) for (int k : W.f[0][i]) on[k] = 1; }
+    uint32_t n = 0; for (size_t i = 0; i < on.size(); ++i) n += on[i] && W.open[i].x > -1e-5f; fwrite(&n, 4, 1, o);
+    for (size_t i = 0; i < on.size(); ++i) if (on[i] && W.open[i].x > -1e-5f) { fwrite(&W.open[i].x, 4, 3, o); for (int k = 0; k < 4; ++k) { const int b = skin::gameBone(W.w[i].b[k], W.female); fwrite(&b, 4, 1, o); } fwrite(W.w[i].w, 4, 4, o); }
+    fclose(o);
 }
 static Recipe anatomy_skin() {
     Recipe r; r.name = "anatomy_skin";

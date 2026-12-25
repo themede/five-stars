@@ -1,3 +1,4 @@
+#include "../anim/HelperBones.h"
 #include "Soldier.h"
 #include "../anim/Hands.h"
 #include <cstdio>
@@ -71,6 +72,8 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
                         }
                     }
                 GpuMesh& mesh = isHead ? m_lod[l].head : m_lod[l].body;
+                if (!v.empty() && part == 0 && v[0].mat[3] == 115)       // the anatomical body (kShadeBody): bends that keep their thickness
+                    for (SkinVertex& sv : v) withHelpers(sv.pos, sv.bone, sv.weight);
                 mesh = gfx.createSkinMesh(v, idx);
                 mesh.twoSided = isHead;          // the hair is open cards
                 if (!mesh.indexCount) {

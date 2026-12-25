@@ -3,6 +3,7 @@
 #include "../anim/FaceMotion.h"
 #include "../anim/HairMotion.h"
 #include "../anim/Hands.h"
+#include "../anim/HelperBones.h"
 #include "../anim/SoftFlesh.h"
 #include "../anim/MuscleWork.h"
 #include "../game/SkinState.h"
@@ -1213,6 +1214,7 @@ void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, cons
     // person has (an imported one) keeps its own.
     static_assert(kHelperEnd <= kMaxBones, "fingers and helper bones fit in the palette");
     if (n > 16 && n <= kFingerFirst) placeFingers(bones[11], bones[16], hands, c.bones);
+    if (n > 25 && n <= kFingerFirst) placeHelpers(c.bones);
     if (m_pass == RenderPass::Rays) { m_rayPose = m_rayScene.addPose(&c, sizeof(c)); return; }
     m_cbBones->update(&c, sizeof(c));
     m_gpu.setCB(2, m_cbBones);
