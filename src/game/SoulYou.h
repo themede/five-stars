@@ -60,6 +60,7 @@ public:
     void deed(int soul, SoulDeed d, float size = 1.0f, const SoulSeen* seen = nullptr);
     void sees(int soul, const SoulSeen& seen, float away, float seconds);                  // he is in front of them: a face is learnt by looking
     void learnsName(int soul) { m_of[soul].name = true; }
+    void repaid(int soul) { m_of[soul].thanks *= 0.45f; }
     void forgives(int soul, float share) { SoulFace& f = m_of[soul]; f.grudge *= 1.0f - share; f.fear *= 1.0f - 0.7f * share; f.like += share * 0.15f * (1.0f - f.like); }
 
     struct Who { SoulKnowsBy by = SoulKnowsBy::Not; float sure = 0.0f; int fact = -1; };    // fact: what they have heard, if that is what they know him by

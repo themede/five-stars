@@ -55,6 +55,11 @@ public:
     int  takeCash() { const int c = m_cash; m_cash = 0; return c; }                        // given away, dollars
     int  partner() const { return m_you.soul; }
 
+    // Somebody says so, now or in a moment, whatever the others are at: for SoulCrowd and SoulJudge.
+    void still(int soul) { for (Lately& l : m_solo) if (l.soul == soul) { l.at = m_f.seconds; return; } m_solo.push_back({ soul, m_f.seconds }); }     // no muttering for a while
+    void aloud(int soul, const std::string& text, ChatTone tone, float carry, float later);
+    std::string didToYou(const char* did, bool third) const; // "helped me", as said to him or of him
+
     SoulSay say;
     struct Counts { int talks = 0, rows = 0, solo = 0, phones = 0, hails = 0, lines = 0, told = 0, yours = 0; } counts;
     static constexpr float kHear = 15.0f;
@@ -72,7 +77,7 @@ private:
         std::deque<Turn> turns;
         int  topics = 0, had = 0;        // had: bits of what has been spoken of
         uint64_t tales = 0;              // ... and of the kinds of news
-        bool row = false, closed = false, together = false;                    // together: they came together, and neither greet nor part
+        bool row = false, closed = false, together = false, nook = false;                  // together: they came together, and neither greet nor part
         Souls::Chat how;
         bool over = false;
     };
@@ -93,7 +98,6 @@ private:
     int  voices() const;
     bool quietAbout(int soul) const;
     SoulSeen seenNow() const;
-    std::string didToYou(const char* did, bool third) const; // "helped me", as said to him or of him
     // --- SoulTalkYou.cpp
     enum class Row : uint8_t { How = 0, Off, News, Name, About, Saw, Sorry, Praise, Insult, Way, Give, GiveMore, Topic, Work, Home, Kin, Me, Place, Back, Bye };
     struct Item { Row row; std::string text; int arg = -1; };
@@ -122,6 +126,8 @@ private:
     std::vector<Two> m_two;
     struct Lately { int soul; double at; };
     std::vector<Lately> m_solo, m_hailed;
+    struct Later { double at; int soul; std::string text; ChatTone tone; float carry; };
+    std::vector<Later> m_later;
     double m_nextAlone = 0.0, m_nextHail = 0.0;
     size_t m_met = 0;
     int    m_cash = 0;

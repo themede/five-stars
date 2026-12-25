@@ -127,6 +127,7 @@ struct MindBody {
     float    away = 0.0f;                      // from the eye
     int      number = -1;                      // of a regular; MindsRegulars has the name
     int      soul = -1;                        // of a resident; Souls knows the rest
+    int      nook = -1;                        // the doorway they stand in out of the rain, with whoever else is there
 };
 // A door somebody is at, for whoever can swing it.
 struct MindDoor { Vec3 at; float yaw = 0.0f, open = 0.0f; int place = -1; };

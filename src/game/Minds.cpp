@@ -475,6 +475,7 @@ void Minds::show() {
         b.woman = p.woman; b.child = p.child; b.old = p.old; b.scale = p.scale;
         b.pos = p.pos; b.yaw = p.yaw; b.vel = p.vel; b.speed = lengthXZ(p.vel);
         b.walks = !p.posed; b.act = p.act; b.fit = p.fit; b.gesture = p.gesture; b.since = p.since;
+        b.nook = p.aside == MindAside::Shelter && p.beat > 0 ? p.inside : -1;
         b.looks = p.looking; b.look = p.look; b.pair = p.pair; b.part = p.part; b.bags = p.bags; b.steps = p.steps;
         if (p.steps) {
             const MindTask* t = p.task();

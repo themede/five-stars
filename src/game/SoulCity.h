@@ -48,6 +48,7 @@ struct SoulNear {
     Vec3     pos;
     float    yaw = 0.0f, high = 1.75f, away = 0.0f, speed = 0.0f;       // away: from the player
     bool     busy = false, walks = true, phone = false, sits = false;
+    int      nook = -1;                  // under the same awning
     uint32_t pair = 0, mate = 0;         // two who stand or sit together share a pair; mate: whoever goes with them
 };
 
@@ -82,6 +83,7 @@ public:
     const SoulNear* nearOf(int soul) const { for (const SoulNear& n : m_near) if (n.soul == soul) return &n; return nullptr; }
     std::string page(int soul) const;    // all there is to say about one
     const SoulSeen& him() const { return m_f.him; }
+    const std::vector<Vec3>& officers() const { return m_f.officers; }
 
     std::string save() const;
     bool  load(const std::string& text);

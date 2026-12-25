@@ -407,7 +407,7 @@ void Minds::doAside(MindPerson& p, float dt) {
     }
     case MindAside::Shelter:
         p.doing = "shelters";
-        if (m_f.rain < 0.22f || p.tick > p.left) { endAside(p); return; }
+        if (m_f.rain < 0.22f || p.tick > p.left) { p.inside = -1; endAside(p); return; }
         if (walkTo(p, p.spot, 1.9f, 0.2f)) {
             if (p.beat == 0) { p.beat = 1; ++counts.shelters; }
             p.looking = std::fmod(p.tick + 5.0f * unit(p.seed, 4), 11.0f) < 3.0f; p.lookLeft = 0.3f; p.look = p.pos + heading(p.face) * 6.0f + Vec3(0, 9.0f, 0);          // will it stop?
@@ -516,12 +516,20 @@ void Minds::notice(MindPerson& p) {
     if (!canStop(p)) return;
     const MindStrip& w = m_net.strip(p.way[(size_t)p.leg].strip);
     // Wet through.
-    if (m_f.rain > 0.42f && !p.umbrella && w.in != 0.0f && p.roll() < 0.10f) {
+    // The old and those with children sooner, the hurried hardly; in a cloudburst nearly everybody, umbrella or not.
+    const float pours = saturate((m_f.rain - 0.35f) / 0.5f);
+    const float dodge = pours <= 0.0f || w.in == 0.0f ? 0.0f : p.umbrella ? 0.05f * saturate(2.0f * pours - 1.2f) : (0.05f + 0.22f * pours) * (p.old || p.child ? 1.8f : 1.0f) * (unit(p.seed, 91) < 0.25f ? 0.25f : 1.0f);
+    if (dodge > 0.0f && p.roll() < dodge) {
         const int k = m_places.nearest(MindPlace::Nook, p.pos + d * 6.0f, 14.0f);
-        if (k >= 0 && !holder(k, 0) && m_net.freeLine(p.pos, m_places.at(k).at, 0.22f)) {
+        // There is room for three under one awning, and one does not mind strangers now.
+        for (int slot = 0; k >= 0 && slot < 3; ++slot) {
+            if (holder(k, slot)) continue;
+            const MindSpot& n = m_places.at(k);
+            const Vec3 at = n.at + Vec3(n.face.z, 0, -n.face.x) * (slot == 0 ? 0.0f : slot == 1 ? 0.78f : -0.78f);
+            if (!m_net.free(at, 0.26f) || !m_net.freeLine(p.pos, at, 0.22f)) continue;
             startAside(p, MindAside::Shelter, 0, 40.0f + 90.0f * p.roll());
-            claim(p, k, 0);
-            p.spot = m_places.at(k).at; p.bearing = m_places.at(k).yaw();
+            claim(p, k, slot);
+            p.inside = k; p.spot = at; p.bearing = n.yaw() + (slot == 0 ? 0.0f : slot == 1 ? -0.3f : 0.3f);
             return;
         }
     }

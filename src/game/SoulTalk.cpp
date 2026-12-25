@@ -131,6 +131,7 @@ void SoulTalk::begin(Two& t) {
         if (roll() < 0.6f) { SoulCtx c = ctx(t.a, t.b); c.aim = m_city->legs.errand(t.a) ? m_city->legs.errand(t.a)->aim : a.plan.aim; if (c.aim != SoulAim::None) line(t, t.a, O::PhoneWhere, c, ChatTone::Phone); }
         return;
     }
+    if (t.nook) { line(t, t.a, O::Rain, ctx(t.a, t.b)); if (roll() < 0.5f) line(t, t.b, O::Rain, ctx(t.b, t.a)); return; }           // that is what one says there
     if (t.together) { if (roll() < 0.3f) { line(t, t.a, O::HowAre, ctx(t.a, t.b)); put(t, t.b, isHow(t.b, t.a, true)); } return; }
     const float h = m_f.hour;
     auto hello = [&](const Soul& s, const SoulTie* k, int me, int you) {
@@ -323,6 +324,12 @@ void SoulTalk::speak(int soul, const std::string& text, ChatTone tone, float car
     ++counts.lines;
 }
 
+void SoulTalk::aloud(int soul, const std::string& text, ChatTone tone, float carry, float later) {
+    if (text.empty()) return;
+    for (Two& t : m_two) if (t.a == soul || (t.b == soul && !t.phone)) t.over = true;
+    if (later <= 0.0f) speak(soul, text, tone, carry); else if (m_later.size() < 24) m_later.push_back({ m_f.seconds + later, soul, text, tone, carry });
+}
+
 void SoulTalk::pairs() {
     const SoulLegs& legs = m_city->legs;
     // Those who have just stopped for each other.
@@ -342,13 +349,13 @@ void SoulTalk::pairs() {
     for (const Two& t : m_two) { const SoulNear* a = m_city->nearOf(t.a); near_ += a && a->away < kHear; }
     if (near_ < 2 && m_f.talkative)
         for (const SoulNear& n : m_city->near_()) {
-            if ((!n.pair && !n.mate) || n.away > kHear || !quietAbout(n.soul)) continue;
+            if ((!n.pair && !n.mate && n.nook < 0) || n.away > kHear || !quietAbout(n.soul)) continue;
             if (std::any_of(m_solo.begin(), m_solo.end(), [&](const Lately& l) { return l.soul == n.soul; })) continue;
             for (const SoulNear& o : m_city->near_()) {
-                if (o.soul == n.soul || !(n.mate == o.key || o.mate == n.key || (n.pair && o.pair == n.pair)) || lengthXZ(o.pos - n.pos) > 2.6f || !quietAbout(o.soul)) continue;
+                if (o.soul == n.soul || !(n.mate == o.key || o.mate == n.key || (n.pair && o.pair == n.pair) || (n.nook >= 0 && o.nook == n.nook)) || lengthXZ(o.pos - n.pos) > 2.6f || !quietAbout(o.soul)) continue;
                 Two t;
                 t.a = n.soul; t.b = o.soul; t.next = m_f.seconds + 1.0; t.end = m_f.seconds + 25.0 + 30.0 * roll();
-                t.how.a = t.a; t.how.b = t.b; t.together = true;
+                t.how.a = t.a; t.how.b = t.b; t.together = true; t.nook = n.nook >= 0;
                 m_two.push_back(t);
                 m_solo.push_back({ n.soul, m_f.seconds + 60.0 }); m_solo.push_back({ o.soul, m_f.seconds + 60.0 });
                 ++counts.talks;
@@ -485,6 +492,12 @@ void SoulTalk::update(const SoulTalkFeed& f, float dt) {
         if (s.age > s.lasts || !n) { m_speech.erase(m_speech.begin() + (std::ptrdiff_t)i); continue; }
         s.head = n->pos + Vec3(0, (n->sits ? 1.32f : n->high) + 0.18f, 0); s.away = n->away;
         ++i;
+    }
+    for (size_t i = 0; i < m_later.size();) {
+        if (m_later[i].at > f.seconds) { ++i; continue; }
+        const Later l = m_later[i];
+        m_later.erase(m_later.begin() + (std::ptrdiff_t)i);
+        speak(l.soul, l.text, l.tone, l.carry);
     }
     pairs();
     alone();
