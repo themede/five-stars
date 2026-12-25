@@ -300,6 +300,23 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor = pigment;
     }
 
+    if (portrait && skin) {
+        // Shine where a face has it: brow, nose, lips; and pores that break it up.
+        float ax = abs(headPoint.x), front = smoothstep(20,60,headPoint.z);
+        float lips = exp(-pow((headPoint.y+62)/8.5,2)-pow(ax/22,2)*1.2)*front;
+        float zone = max(exp(-pow(ax/13,2)-pow((headPoint.y+22)/22,2)), .75*exp(-pow(ax/34,2)-pow((headPoint.y-42)/20,2)))*front;
+        shadeRough = saturate(shadeRough - .10*zone - .13*lips);
+        float mm = length(fwidth(headPoint)), near = 1-smoothstep(.10,.34,mm);
+        if (near > 0) {
+            float eyes = exp(-pow((ax-32)/17,2)-pow(headPoint.y/9,2))*front;
+            float cheek = exp(-pow((ax-24)/22,2)-pow((headPoint.y+30)/20,2))*front;
+            float4 s = portraitPores(headPoint,.82) + .55*portraitPores(headPoint+37,.47);
+            float k = near*(.45+.55*max(cheek,zone))*(1-lips)*(1-.85*eyes);
+            float3 slope = s.x*normalize(gBones[6][0].xyz) + s.y*normalize(gBones[6][1].xyz) + s.z*normalize(gBones[6][2].xyz);
+            N = normalize(N + (slope - N*dot(slope,N))*k*.085);
+            baseColor *= 1 - .10*k*saturate(s.w);
+        }
+    }
     if (scalp) shadeRough = .94;
     float strandId = 0, strandAt = 0;
     if (raw == 106) {
@@ -329,7 +346,7 @@ float4 PSMain(VSOut i) : SV_Target
         // roughness cannot be both, which is why a face goes waxy or chalk.
         float3 H = normalize(V + L);
         float oil = pow(saturate(dot(N, H)), 72.0) * saturate(NoL) * sh;
-        c += gLightColor.rgb * oil * (portrait ? .054 : .11);
+        c += gLightColor.rgb * oil * (portrait ? .085 : .11);
 
         // Fill from the sky, on the side the sun does not reach, and a rim
         // of the same sky so the silhouette is not a flat cutout.

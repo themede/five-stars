@@ -237,6 +237,18 @@ float3 portraitLocal(float3 p, int tag) {
     // forge/lib/portrait/head.h stretch(): the proportions of the two portraits
     return (p - float3(0,1.678,0)) * 1000.0 / (tag == 105 ? float3(.900,1.030,1.030) : float3(.950,1.085,1.085));
 }
+// Pores of the face, for the lens that comes close: small pits scattered in
+// head millimetres. Returns the slope in head space, w the depth (0..1).
+float4 portraitPores(float3 p, float cell) {
+    float3 g = p/cell - .5, b = floor(g); float4 r = 0;
+    for (int k = 0; k < 8; ++k) {
+        float3 c = b + float3(k&1,(k>>1)&1,k>>2);
+        float3 h = frac(sin(float3(dot(c,float3(127.1,311.7,74.7)),dot(c,float3(269.5,183.3,246.1)),dot(c,float3(113.5,271.9,124.6))))*43758.5453);
+        float3 d = p/cell - (c + .22 + .56*h); float w = lerp(7.0,15.0,h.x), e = exp(-w*dot(d,d))*lerp(.35,1.0,h.y);
+        r += float4(2.0*w*d*e,e);
+    }
+    return r;
+}
 float blinkWeight(float time) {
     float t = frac((time+1.75)/7.37)*7.37;
     float phase = min(abs(t-2.75),min(abs(t-5.34),abs(t-5.67)));
@@ -417,6 +429,7 @@ float strandCover(float3 strand, out float id, out float fibre)
     float tip = lerp(.34,1.0,id)*lerp(.72,1.0,smoothstep(0.0,.45,edge));
     float w = .56*(1.0 - pow(saturate(t/tip),3.0));
     w *= lerp(1.0,.80,strandHash(card,cell + 31.0));
+    w *= smoothstep(0.0,.035,t - .075*strandHash(card,cell + 53.0));        // roots do not start on one line
     float px = max(fwidth(strand.z)/.9*n,1e-4);
     // near: the edge of one fibre; far: how much of the pixel all of them fill
     float sharp = saturate((w - abs(fibre))/max(px,.06) + .5) * saturate(w*2.4);
@@ -429,8 +442,7 @@ bool strandClip(float3 strand, float sliceByte, float2 pixel)
     float cover = strandCover(strand,id,f);
     // The pattern moves every frame, or TAA has nothing to average and the
     // hair keeps a screen door in it.
-    pixel = floor(pixel) + 5.588238*fmod(floor(gCamPos.w*60.0),64.0);
-    float noise = frac(52.9829189*frac(dot(pixel,float2(.06711056,.00583715))));
+    float noise = frac(52.9829189*frac(dot(floor(pixel),float2(.06711056,.00583715))) + .61803399*fmod(floor(gCamPos.w*60.0 + .5),64.0));
     return cover < lerp(.12,.88,noise);
 }
 

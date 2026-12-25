@@ -178,7 +178,11 @@ inline float pinna(float y,float z,bool f) {
 // A triangle wave: walks to and fro over [0,n], for texture without a seam.
 inline float fold(float x,float n) { x=std::fmod(std::abs(x),2*n); return x>n?2*n-x:x; }
 
+static bool womansHead=false;
 inline float hairline(float az) {
+    // Hers is a low arch: highest at the parting, down past the temples.
+    if (womansHead) return 70 - 21*sst(.10f,.86f,az) - 45*sst(.84f,1.36f,az)
+                        + 13*sst(1.39f,1.66f,az) - 78*sst(1.76f,2.68f,az);
     return 67 - 9*sst(.3f,.89f,az) - 54*sst(.87f,1.36f,az)
          + 13*sst(1.39f,1.66f,az) - 78*sst(1.76f,2.68f,az);
 }
@@ -221,6 +225,8 @@ inline Vec3 point(float u,float v,bool f) {
     return world(p,f);
 }
 
+inline float azOf(float x,float z) { return std::atan2(x,z+7); }
+
 // Two calibrated orthographic plates. The nose and both orbits always
 // sample the front. The pinna, sideburn and temple always sample the side.
 inline void paint(const S& s,M& m,bool f) {
@@ -238,7 +244,7 @@ inline void paint(const S& s,M& m,bool f) {
     Vec3 front=sample(plate,px,py);
     Vec3 blur=(sample(plate,px-2.5f,py)+sample(plate,px+2.5f,py)+
                sample(plate,px,py-2.5f)+sample(plate,px,py+2.5f))*.25f;
-    front=front+(front-blur)*.35f;
+    front=front+(front-blur)*.10f;                        // the plate is crisp already; more turns pores to worms
     Vec3 uv=sideUV(y,z,f);
     float eyeKeep=spot(std::abs(x)-34,y-3,17,12)*sst(38,62,z);
     float mix=sst(.68f,1.19f,angle)*(1-sst(.04f,.41f,eyeKeep));
@@ -297,11 +303,21 @@ inline void paint(const S& s,M& m,bool f) {
         // The plate has its own shadow under the jaw, from the lobe of the ear to
         // the chin. The jaw here casts one itself.
         float under=y+std::max(60.f,68+.78f*(z-8));
-        belowJaw=std::max(belowJaw,sst(5,-6,under)*sst(62,44,z)*sst(1.95f,1.60f,angle));
+        belowJaw=std::max(belowJaw,sst(11,-9,under+2*noise(p*.06f))*sst(74,34,z)*sst(1.95f,1.60f,angle));
     }
     if (clipped) { skinAtNape=0; nape=0; belowJaw=0; }
     float exposed=std::max(std::max(neck,skinAtNape),std::max(nape,belowJaw));
     Vec3 throat=skin(f)*(1+.024f*noise(p*.091f)+.015f*noise(p*.38f));
+    if (f) {
+        // Real skin of the neck from the profile plate: moles, creases and pores,
+        // without the light that lay on it there.
+        float ax=azOf(x,z)*62, nx=486+fold(ax*5.f+30,190), ny=962+fold((y+70)*4.9f,112);
+        auto wide=[&](float r) { Vec3 a(0,0,0); for (int k=0;k<16;++k) { float w=k*.3927f, q=r*(k&1?1.f:.55f); a=a+sample(lateral,nx+q*std::cos(w),ny+q*std::sin(w)); } return a*(1/16.f); };
+        Vec3 here=sample(lateral,nx,ny), round=wide(26);
+        throat=mulv(skin(f),Vec3(1.f,.975f,.965f))*(1+.030f*noise(p*.045f));
+        throat=throat+(here-round)*1.05f;
+        throat=mulv(throat,Vec3(1+.012f*noise(p*.11f),1,1));
+    }
     if (!f) {
         // Neither plate sees the underside of the jaw. The beard goes on there
         // with the hairs of the cheek and thins out before the collar.
@@ -314,7 +330,7 @@ inline void paint(const S& s,M& m,bool f) {
     // Under the cards the scalp is only the dark between them; at the back of
     // the man's head it is the clipped fade, hair by hair, down to the nape.
     float streak=noise(Vec3(x*1.9f,y*.42f,z*1.9f)), rootsDark=.80f+.35f*streak;
-    float over=y-hairline(angle), under=f ? sst(-3,19,over+11*(streak-.3f)) : sst(5,24,over+7*streak);
+    float over=y-hairline(angle), under=f ? sst(-1,33,over+20*(streak-.25f)) : sst(5,24,over+7*streak);
     Vec3 base=(f&&lead?Vec3(.30f,.135f,.070f):Vec3(.150f,.102f,.075f))*rootsDark;
     if (f) m.c=lerp(m.c,base,under);
     else {
@@ -422,7 +438,7 @@ inline void finishContours(int segments,int rows,bool f) {
 }
 
 inline void build(bool f,const HumanRig& rig,int atlas=1) {
-    With head;
+    With head; womansHead=f;
     G.atlas=atlas; G.group=2; G.dens=1.45f;
     G.shade=f ? kShadeFaceWoman : kShadeFaceMan;
     // The weight transition follows the jaw curve. Face vertices are
