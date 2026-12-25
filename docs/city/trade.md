@@ -67,7 +67,8 @@ whole shift. The auction needs a Saturday between 14 and 18: `-day 295 -hour 14.
 ## Seen in the running game (2026-12-25)
 
 One or more of every kind was opened with F at its own place: carts, news stands, delis, bars, garages,
-cab firms, flats (owned and not), the bank, the auction. That found what no test had:
+cab firms, flats (owned and not), the bank, the auction. A whole shift was worked in a bar (ten customers, $31 in hand)
+and begun at an own cart. That found what no test had:
 
 - the page opened but was not drawn (an older branch in `main.cpp` caught it first);
 - the bank and the auction were never offered, and a shift in a bar ended at once, because being
@@ -83,7 +84,7 @@ cab firms, flats (owned and not), the bank, the auction. That found what no test
 
 ## Missing
 
-- **Fewer lines than asked**: about 9,500 of the 30,000. What was asked for is there; the rest would
+- **Fewer lines than asked**: about 9,350 of the 30,000 (7,850 of them in the game, 1,360 in tests). What was asked for is there; the rest would
   have been more of the same.
 - Shop interiors do not change with the fittings bought or the stock on the shelf.
 - Staff behind the counter of delis and bars are the city's own people, not the ones hired.
@@ -91,3 +92,7 @@ cab firms, flats (owned and not), the bank, the auction. That found what no test
 - Cars for repair in the garages are the garage's own scenery, not the ones in the books.
 - Nobody the player deals with is a resident with a home and a day (`minds`): regulars live only here.
 - `-tradedemo` right after a new game shows no past figures: the first ones come at midnight.
+
+Last run of all (2026-12-25, night): the eleven above, `shops`, `ny_shops`, `homes_game`, `phone_apps` and
+`jobs_board` 0 failed. `jobs_play` 2 failed: the hardest job takes 99.7 % of its time (known, in
+NEW_YORK.md) and 6 jobs an ordinary hand could not finish. No file it is built from was changed here.
