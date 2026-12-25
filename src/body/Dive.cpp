@@ -972,7 +972,7 @@ static LimbSet solveLeg(const HumanRig& rig, Pose& p, int i, Vec3 ankle, const V
 void RollPath::legs(float t, Pose& p, const AcroWorld& w) {
     const HumanRig& rig = *m_rig;
     const float reach = rig.legReach * 0.985f;
-    const float tightest = m_backward || std::fabs(m_rel0) > 100.0f * D ? 24.0f : 34.0f;     // deg left in the knee
+    const float tightest = !m_in.drawn || m_backward || std::fabs(m_rel0) > 100.0f * D ? 24.0f : 34.0f;     // deg left in the knee
     const float face = m_in.heading + key(m_rel, t);
     const Vec3 bodyF = rotate(p.worldRot[(size_t)rig.pelvis], Vec3(0, 0, 1));
     const bool onFeetFirst = m_in.entry != RollEntry::Hands;
@@ -994,7 +994,7 @@ void RollPath::legs(float t, Pose& p, const AcroWorld& w) {
         const float lead = first ? 0.11f : 0.19f;
         // Going forwards one foot is enough to go over from: the one still in the air
         // trails. Put down in front it would be under the head a moment later.
-        const bool trails = inAir && !m_backward;
+        const bool trails = inAir && !m_backward && (m_in.drawn || !onFeetFirst);
         if (t < leave + 0.12f && !trails) {
             Vec3 a = m_foot0[i];
             const float ground = m_com0.y - m_y0 + rig.ankleHeight;
@@ -1021,10 +1021,10 @@ void RollPath::legs(float t, Pose& p, const AcroWorld& w) {
                                        smoothstep01((L / reach - 0.92f) / 0.35f));
             // ... or when the seat comes down on it: past that the knee has nowhere
             // to go, and would turn over from one side of the foot to the other.
-            if (onFeetFirst && !m_backward) off = std::max(off, smoothstep01((0.66f - L / reach) / 0.24f));
+            if (m_in.drawn && onFeetFirst && !m_backward) off = std::max(off, smoothstep01((0.66f - L / reach) / 0.24f));
             // A foot well out in front is not waited for: the trunk goes over it, and
             // a leg that held on would end up beside the head.
-            if (onFeetFirst && !m_backward) {
+            if (m_in.drawn && onFeetFirst && !m_backward) {
                 const float front = smoothstep01((dot(m_foot0[i] - m_com0, m_dir) / m_k - 0.10f) / 0.20f);
                 off = std::max(off, front * smoothstep01((t - 0.03f) / 0.09f));
             }
@@ -1283,8 +1283,8 @@ void RollPath::clear(Pose& p, const AcroWorld& w) const {
             const Vec3 half = (e + h) * 0.5f;
             // A hand on its edge is as wide as it is long to the knuckles.
             const float edge = 0.030f * std::fabs(rotate(p.worldRot[(size_t)rig.hand[i]], Vec3(0, 0, 1)).y);
-            const float g = std::min({ h.y - w.floorAt(h.x, h.z, under) - (0.039f + 0.012f * lies) * k,
-                                       tip.y - w.floorAt(tip.x, tip.z, under) - (0.026f + edge) * k,
+            const float g = std::min({ h.y - w.floorAt(h.x, h.z, under) - (m_in.drawn ? 0.039f + 0.012f * lies : 0.032f + 0.018f * lies) * k,
+                                       tip.y - w.floorAt(tip.x, tip.z, under) - ((m_in.drawn ? 0.026f : 0.018f) + edge) * k,
                                        2.0f * (half.y - w.floorAt(half.x, half.z, under) - 0.054f * k) });
             const float soft = 0.010f * k;
             if (g < soft)
@@ -1530,7 +1530,7 @@ void RollPath::update(float dt, const AcroWorld& w, Pose& out) {
     m_vel.y = rests ? (c.y - before.y) / dt : vy;
     m_com = c;
     legs(t, out, w);
-    if (m_in.entry == RollEntry::Feet) legsWithin(dt, out);
+    if (m_in.drawn && m_in.entry == RollEntry::Feet) legsWithin(dt, out);
     refresh(rig, out);
     arms(t, out, w);
     refresh(rig, out);
@@ -1586,6 +1586,7 @@ bool Dive::begin(const DiveAsk& a, const AcroWorld& w) {
     const float rel = wrapPi(r.heading - a.yaw);
     m_octant = ((int)std::floor(rel / (PI * 0.25f) + 0.5f) + 8) & 7;
     r.entry = std::fabs(rel) > 112.0f * D && !a.stayDown ? RollEntry::Back : RollEntry::Hands;
+    r.drawn = true;
     const float hurt = std::max(a.limp[0], a.limp[1]);
     r.vigour = clampf(1.0f - 0.35f * a.strain - 0.35f * hurt, 0.55f, 1.0f);
     // What the legs give a body that is standing still. A low one has the

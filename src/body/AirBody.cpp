@@ -376,6 +376,7 @@ bool AirBody::begin(AirLanding kind, const CharacterState& cs, float down, const
         return true;
     }
     RollStart s;
+    s.drawn = true;
     s.entry = RollEntry::Feet;
     s.from = &pose;
     s.comVel = Vec3(cs.velocity.x, -down, cs.velocity.z);
@@ -392,6 +393,7 @@ bool AirBody::begin(AirLanding kind, const CharacterState& cs, float down, const
 bool AirBody::dive(const CharacterState& cs, const Vec3& way, const Pose& pose) {
     if (!m_rig || owns()) return false;
     RollStart s;
+    s.drawn = true;
     s.from = &pose;
     s.comVel = cs.velocity;
     s.yaw = cs.yaw;

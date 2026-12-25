@@ -192,6 +192,8 @@ struct RollStart {
     bool  useEndYaw = false;         // ... when it is not the heading
     bool  prone = false;             // stay down on the front (Hands only)
     bool  low = false;               // come up into a crouch
+    bool  drawn = false;             // nothing physical follows the path, it is what the eye sees:
+                                     // legs with weight, no step in front, palms and knees kept tighter
     float vigour = 1.0f;             // 1 fresh .. 0.6 spent: slower off the ground
 };
 
