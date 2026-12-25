@@ -34,10 +34,10 @@ inline float ease(float a, float b, float x) { const float t = saturate((x - a)/
 // metres behind the bone. The point of the elbow goes with the forearm, the crease lies in front.
 struct Shares { float upper, elbow, lower, turn, wrist, hand; };
 inline Shares shares(float t, float back) {
-    const float e = ease(.236f,.318f, t + .45f*back), h = ease(.488f,.562f, t), r = ease(.315f,.500f, t); Shares s;
+    const float e = ease(.226f,.328f, t + .45f*back), h = ease(.472f,.578f, t), r = ease(.315f,.500f, t); Shares s;
     s.upper = (1-e)*(1-e); s.elbow = 2*e*(1-e); const float low = e*e; s.hand = low*h*h; s.wrist = low*2*h*(1-h); const float fore = low*(1-h)*(1-h); s.turn = fore*r; s.lower = fore*(1-r); return s;
 }
 // The share of the arm in a point of the shoulder, `u` as the skin has it: out on the shoulder the skin goes with the
 // arm at once, only the armpit lags behind. `in`: metres from the joint towards the midline.
-inline float shoulder(float u, float in) { return lerpf(lerpf(u, ease(0, .85f, u), .55f), u, ease(-.005f, .045f, in)); }
+inline float shoulder(float u, float in) { return lerpf(lerpf(u, ease(0, .85f, u), .40f), u, ease(-.005f, .045f, in)); }
 } // namespace armbend
