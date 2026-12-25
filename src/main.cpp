@@ -124,6 +124,7 @@
 //                 seen from the street, who does not look (-bumpsees: he does); 0 he faces the player, 180 his back; touchdemo.txt is the trace)
 //                -walldemo [deg off square] -wallkind 0..4 (building, post, bench end, low and broad, planter)
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
+//                -falldemo <1..17,...> (every kind of fall, game/FallDemo.h)  -shotas <prefix> -shotfrom <s> -shotfast
 //                -entrydemo <from>[,<view>[,<kind>[,<height>]]] (into the car and out, game/EntryDemo.h)
 //                -risedemo <degrees>[,<m/s>] (knocked down that way, and up again) -oldrise (the old way up)
 //                -tripdemo <gait>[,<1 = the stick stays held>[,<1 = ice>[,<deg>]]] (his feet held back at 1.8 s, and caught)
@@ -197,6 +198,7 @@
 #include "game/StandOn.h"
 #include "game/WallMeet.h"
 #include "game/WallDemo.h"
+#include "game/FallDemo.h"
 #include "anim/Melee.h"
 #include "game/Character.h"
 #include "game/BodyHeat.h"
@@ -257,6 +259,9 @@
 #include "anim/HeroMotion.h"
 #include "body/Recover.h"
 #include "anim/Vault.h"
+#include "body/BodyPerson.h"
+#include "body/BodyWorld.h"
+#include "game/CrowdFall.h"
 #include "game/WallClimb.h"
 #include "game/WallYard.h"
 #include "weapon/Ballistics.h"
@@ -1346,11 +1351,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const int  jumpPeople = hasFlag(L"-jumppeople") ? (int)flagValue(L"-jumppeople", 1.0f) : 0;
     const float kJumpMeet[3] = { 1.6f, 0.4f, 6.2f }, kJumpLand[3] = { 2.2f, -1.0f, 8.8f };
     const bool jumpDemo = hasFlag(L"-jumpdemo") || stairDemo || airDemo.on();
+    FallDemo fallDemo;
+    if (hasFlag(L"-falldemo")) fallDemo.read(flagText(L"-falldemo"));
+    if (hasFlag(L"-fallpush")) fallDemo.push = flagValue(L"-fallpush", 3.4f);
+    fallDemo.lasts = flagValue(L"-falllong", 5.0f);
+    fallDemo.late = 0.01f * flagValue(L"-fallseed", 0.0f);
     // `-risedemo <degrees>[,<m/s>]`: he is knocked down that way and gets up:
     // 0 on his face, 180 on his back, 90 and -90 to the sides.
     const bool riseDemo = hasFlag(L"-risedemo");
     const bool tripDemo = hasFlag(L"-tripdemo");
-    const bool walkDemo = tripDemo || riseDemo || crouchDemo || touchDemo > 0 || runDemo || wallDemo || jumpDemo || aliveDemo || hasFlag(L"-walkdemo");
+    const bool walkDemo = fallDemo.kind > 0 || tripDemo || riseDemo || crouchDemo || touchDemo > 0 || runDemo || wallDemo || jumpDemo || aliveDemo || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
@@ -1446,6 +1456,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     heroFall.init(&heroRig, 0xFA11u);
     heroFall.setBody(heroBody);
     heroFall.cfg.peopleProof = true;     // people slow the player, they never floor him
+    // What carries him from "the feet are gone" to "he stands again": sixteen
+    // parts in a physics world of the falling. `-nobody` leaves the pendulum.
+    const bool bodyFalls = !hasFlag(L"-nobody");
+    BodyWorld bodyWorld;
+    bodyWorld.init();
+    for (const Prop& p : props) if (p.tread) bodyWorld.addSolid(p.center, p.half);
+    BodyPerson heroParts;
+    heroParts.init(&heroRig, 0xFA11u);
+    heroParts.setBody(heroBody);
+    if (bodyFalls) heroParts.setWorld(&bodyWorld.phys(), &bodyWorld.company());
+    heroParts.setAlways(true);
+    if (bodyFalls) heroFall.setFallBody(std::shared_ptr<FallBody>(&heroParts, [](FallBody*) {}));
     WallMeet heroWalls;                  // walls, poles and corners in the player's way
     heroWalls.init(&heroRig);
     heroWalls.setBody(heroBody);
@@ -1655,6 +1677,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // sea / roads / pavements the rest of the world already uses.
     Ground ground;
     ground.setWater(&water);
+    // The bed of the sea without the stairs: those are boxes, with edges.
+    bodyWorld.onWake([&] { bodyWorld.sync(obstacles); });
+    if (bodyFalls) crowd.setFallBodies(CrowdFall::make, &bodyWorld);
+    bodyWorld.setGround([](void* g, float x, float z) {
+        const Water* w = static_cast<const Ground*>(g)->water();
+        return w ? w->bedHeight(x, z) : 0.0f;
+    }, &ground);
     ground.setWalk(&walk);
     ground.setRoads(&roads);
     village.installLawns(ground);
@@ -2109,6 +2138,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool showMinimap = !cleanView && !hasFlag(L"-nomap");
     bool demo = walkDemo || hasFlag(L"-demo");
     float walkTime = 0;
+    std::vector<float> fallCam;          // -fallcam, metres from him, along his way
+    if (hasFlag(L"-fallcam")) {
+        float c[6];
+        if (sscanf_s(flagText(L"-fallcam").c_str(), "%f,%f,%f,%f,%f,%f", &c[0], &c[1], &c[2], &c[3], &c[4], &c[5]) == 6) fallCam.assign(c, c + 6);
+    }
+    Vec3 fallEye;
     if (hasFlag(L"-wire")) gfx.setWireframe(true);
     float fpsAcc = 0.0f, fpsTimer = 0.0f;
     int   fpsFrames = 0;
@@ -2566,6 +2601,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     float savedDofCoc = 0.009f;
     bool  savedDof = true;
     int shotIndex = 0;
+    // Several runs side by side, each with names of its own.
+    const std::string shotAs = hasFlag(L"-shotas") ? flagText(L"-shotas") : "shot";
+    const float shotFrom = flagValue(L"-shotfrom", 0.0f);
+    const bool  shotFast = sequence && hasFlag(L"-shotfast");
 
     // Hours. Fixed by default so a screenshot is reproducible; N runs the clock.
     float timeOfDay = hasFlag(L"-night") ? 21.5f : 15.0f;
@@ -3274,6 +3313,41 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (at(30.0f)) heroAlive.play(Alive::Idle::Sleeve);
             if (at(35.0f)) heroAlive.play(Alive::Idle::Neck);
             if (at(39.5f)) heroAlive.play(Alive::Idle::LookRound);
+        } else if (demo && fallDemo.kind > 0 && !selecting) {
+            const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw));
+            if (walkTime >= fallDemo.lasts && fallDemo.next()) {
+                walkTime = 0.0f;
+                heroFall.reset();
+                hero.setDown(false);
+                hero.setVelocity(Vec3());
+                heroHealth = 100.0f;
+            }
+            if (walkTime <= 0.0f) {
+                if (fallDemo.byWall()) {
+                    Vec3 s;
+                    fallDemo.wall = wallDemoSpot(obstacles, spawnPos, (int)flagValue(L"-wallkind", 0.0f), 0.0f, 5.0f, s, fallDemo.wallWay);
+                    fallDemo.wallFoot = s + fallDemo.wallWay * 5.0f;
+                }
+                const Vec3 from = fallDemo.start(spawnPos, fwd), way = fallDemo.way(fwd);
+                hero.setGroundHeight(ground.heightAt(from.x, from.z));
+                hero.teleport(Vec3(from.x, ground.heightAt(from.x, from.z), from.z));
+                hero.setYaw(std::atan2(way.x, way.z));
+                loco.reset(hero.state());
+            }
+            if (walkTime < FallDemo::kAt && walkTime + dt >= FallDemo::kAt) fallDemo.strike(heroFall, hero, fwd);
+            walkTime += dt;
+            gait = fallDemo.gait();
+            for (int i = 0; i < crowd.count(); ++i) {
+                Actor& a = crowd.actor(i);
+                if (lengthXZ(a.pos() - hero.state().pos) < FallDemo::kAlone) a.ctrl.teleport(a.pos() + Vec3(0, 0, 60.0f));
+            }
+            if (fallCam.size() == 6) {
+                const Vec3 way = fallDemo.way(fwd), at = hero.state().pos;
+                const Quat q = Quat::rotY(std::atan2(way.x, way.z));
+                fallEye = walkTime < 0.1f ? at : dampV(fallEye, at, 7.0f, dt);
+                cam.setFixedView(fallEye + rotate(q, Vec3(fallCam[0], fallCam[1], fallCam[2])), fallEye + rotate(q, Vec3(fallCam[3], fallCam[4], fallCam[5])), 50.0f * DEG2RAD);
+            }
+            moveDir = fallDemo.move(walkTime, fwd);
         } else if (demo && wallDemo && !selecting) {
             static Vec3 start, into;
             if (walkTime <= 0.0f && wallDemoSpot(obstacles, spawnPos, (int)flagValue(L"-wallkind", 0.0f),
@@ -4028,6 +4102,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             ++nHull;
         }
         debris.setHulls(hulls, nHull);
+        if (bodyFalls && bodyWorld.busy()) bodyWorld.movers(hulls, nHull);
         carplay.setMovers(hulls + 1, nHull - 1);
         loose.buryCarSolids();
         debris.update(dt);
@@ -4529,6 +4604,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                             seatUse().on() || taxi.seated(),
                                   moveDir, gait);
         hero.update(moveDir, gait, dt);
+        if (bodyFalls) {
+            if (bodyWorld.busy()) bodyWorld.sync(obstacles);
+            bodyWorld.step(dt, cam.position());
+        }
         heroWalls.soften(dt, hero);
         const bool brushOff = heroFall.active() || pathOwns() || swimming || brawling ||
                               driving || aboard() || taxi.seated();
@@ -5081,6 +5160,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else if (heroFall.active()) {
             // Off its feet the gait has nothing to say, and once the body is
             // back up the gait has to be restarted from where it now stands.
+            if (heroFall.phase() == FallPhase::Falling && !heroFall.carried()) bodyWorld.wake();
+            if (heroFall.carried()) {
+                const float limp[2] = { heroWounds.limpSide() < 0 ? heroWounds.limp() : 0.0f, heroWounds.limpSide() > 0 ? heroWounds.limp() : 0.0f };
+                heroParts.setPerson(heroHealth, hero.strain(), limp, heroWounds.conscious(), heroHealth > 0.0f);
+            }
             heroFall.update(dt, hero, pose);
             heroMotion.forget();
             heroUnder.fall(dt, crowd.floor(), 0, heroFall, pose);
@@ -5192,6 +5276,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroAim.reset();
             }
             crowd.playerReact(dt);
+            heroFall.watch(dt, hero, pose);
         }
         if (!noAlive && !heroWalks) heroAlive.update(live, cs, loco, dt, pose);
         guardAfter("hero pose and fall");
@@ -6006,6 +6091,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hair.update(head, air, dt, seated);
             face.update(head, faceIn, dt);
         }
+
+        // `-shotfast`: only the frames that are kept are drawn, for long films
+        // on a busy card. A few before the first of them settle the exposure.
+        const float filmTime = fallDemo.kind > 0 ? walkTime : totalTime;
+        if (shotFast && totalTime < shotAt && filmTime > shotFrom - 0.1f) {
+            if (filmTime >= shotFrom && (shotFrame + 1) % sequenceEvery != 0) { ++shotFrame; continue; }
+            gfx.postfx().resetHistory();
+        } else if (shotFast && totalTime < shotAt && totalTime > 0.3f) continue;
 
         // ---- frame constants ----------------------------------------------
         float aspect = (float)win.width() / (float)std::max(1, win.height());
@@ -6942,11 +7035,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // F12 any time, or `-shot <seconds>` for a picture a script can wait
         // for: the frame is read back off the swap chain, so nothing on top of
         // the window ends up in it.
-        if ((sequence && (++shotFrame % sequenceEvery == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
+        if ((sequence && filmTime >= shotFrom && (++shotFrame % sequenceEvery == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
             (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot))) {
             devBind.screenshot = false;
-            wchar_t shotPath[64];
-            swprintf_s(shotPath, L"shot%03d.bmp", shotIndex++);
+            wchar_t shotPath[260];
+            swprintf_s(shotPath, L"%hs%hs%03d.bmp", shotAs.c_str(), fallDemo.kind > 0 ? ("k" + std::to_string(fallDemo.kind) + "_").c_str() : "", shotIndex++);
             gfx.saveScreenshot(shotPath);
             if (shotAt > 0.0f && totalTime >= std::max(shotAt, nextShot)) {
                 if (++camViewAt >= camViews.size()) break;

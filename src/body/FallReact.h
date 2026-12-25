@@ -54,7 +54,7 @@ public:
     bool  down() const { return m_down > 0.0f; } // the trunk has met the ground
     bool  tumbling() const { return m_tumbling; }
     bool  rolling() const { return m_roll.active(); }    // over the shoulder, on RollPath
-    // Legs that have just been broken (Landing::staysDown) neither roll nor
+    // Legs that have just been broken (BodyLanding::staysDown) neither roll nor
     // come up. Stays set until it is taken back.
     void  setSpent(bool v) { m_spent = v; }
 
@@ -77,6 +77,8 @@ private:
     FallRoll  m_roll;
     bool      m_rolled = false;      // one roll to a fall
     bool      m_spent = false;
+    bool      m_ran = false;         // it began at a run
+    float     m_fromY = 0.0f;        // the ground where it began
     Spring1   m_headlong;            // 0..1, coming in head first
     float     m_loose = 0.0f;        // s left of the way out of a roll
     bool      m_tumbling = false;
@@ -94,6 +96,14 @@ private:
     float m_faceSide = 1.0f;         // which way the face turns, front falls
     float m_mood = 0.0f;             // 0..1, how much this one has their wits about them
     int   m_firstKnee = 0;           // which knee goes down first
+    // How this one comes to rest: drawn once a fall, so that no two lie alike.
+    struct Rest {
+        int   leg = 0;               // the one that is drawn up
+        float draw = 0.0f;           // ... how far, 0..1
+        float arm = 0.0f;            // 0..1, how far up the hand by the face is
+        float low = 0.0f;            // 0..1, how far from the body the other hand is
+        float roll = 0.0f;           // rad, onto one shoulder
+    } m_rest;
     // The hands: where each is going, and whether it has got there.
     struct Hand {
         Vec3  at;                    // where the palm is going

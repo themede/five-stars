@@ -249,6 +249,9 @@ public:
     // come from it so a beach walk is a beach walk for everybody, not a
     // yard with a different Y.
     void setGround(const Ground* g) { m_ground = g; }
+    // What carries people who fall (game/CrowdFall.h), made by the game. After init().
+    using FallMaker = std::shared_ptr<FallBody> (*)(void* user, Actor& a);
+    void setFallBodies(FallMaker make, void* user);
     // How people get up (body/Rise.h, made by the game). Again whenever a body changes size.
     using RiseMaker = std::shared_ptr<RiseHook> (*)(void* user, const Actor& a);
     void setRise(RiseMaker make, void* user);

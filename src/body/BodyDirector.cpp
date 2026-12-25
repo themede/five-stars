@@ -86,6 +86,7 @@ struct BodyDirector::Near {
     float leftT = 9.0f;
     struct Blow { Part part; Vec3 J, at; Vec3 all; };
     std::vector<Blow> blows;            // waiting for the parts
+    float slick = 0.0f;                 // s, and so is this
     ~Near() { if (counted && company) --company->awake; }
 };
 
@@ -199,6 +200,8 @@ FallPhase BodyDirector::phase() const {
     case BodyMode::Rise:    return FallPhase::Rising;
     case BodyMode::Limp:    return !m_fresh && (m_sense.at(Part::Chest).touching || m_sense.at(Part::Pelvis).touching)
                                    ? FallPhase::Down : FallPhase::Falling;
+    // Flat on the ground is down, though the limbs are still settling.
+    case BodyMode::Fall:    return m_lain > 0.15f ? FallPhase::Down : FallPhase::Falling;
     default:                return FallPhase::Falling;
     }
 }
@@ -332,10 +335,12 @@ void BodyDirector::begin(BodyMode mode, const BodyEvent& why) {
     m_why = why;
     m_now = nullptr;
     m_fresh = true;
-    m_landed = false;
+    m_landed = m_met = false;
+    m_lain = 0.0f;
     m_landing = 0.0f;
     m_sinceLanding = 9.0f;
     m_near->blows.clear();
+    m_near->slick = 0.0f;
 }
 
 HitResult BodyDirector::hit(Character& body, const Vec3& impulse, float height) {
@@ -387,6 +392,17 @@ HitResult BodyDirector::strike(Character& body, const Vec3& dv, float height) {
     return resultOf(m_mode);
 }
 
+// The one on its way ahead: what a kerb catches.
+int BodyDirector::forwardFoot(const Character& body) const {
+    if (!drawn() || m_near->before.worldPos.empty()) return 0;
+    float v[2];
+    for (int i = 0; i < 2; ++i) {
+        const size_t f = (size_t)m_rig->foot[i];
+        v[i] = dot(m_near->now.worldPos[f] - m_near->before.worldPos[f], body.state().velocity) + 0.02f * m_near->now.worldPos[f].y;
+    }
+    return v[1] > v[0] ? 1 : 0;
+}
+
 HitResult BodyDirector::trip(Character& body, float strength) {
     if (active()) return HitResult::None;
     if (!near(body.state().pos)) { m_far.cfg = cfg; return m_far.trip(body, strength); }
@@ -394,21 +410,10 @@ HitResult BodyDirector::trip(Character& body, float strength) {
     BodyEvent e;
     e.kind = BodyEventKind::Trip;
     e.strength = clampf(strength, 0.1f, 1.0f);
-    int foot = 0;
+    const int foot = forwardFoot(body);
     const Vec3 at = body.state().pos;
     e.point = at + normalizeSafe(flatOf(body.state().velocity), Vec3(std::sin(body.state().yaw), 0, std::cos(body.state().yaw))) * 0.2f;
-    if (drawn()) {
-        const Pose& n = m_near->now;
-        const Pose& b = m_near->before;
-        float best = -1.0e9f;
-        for (int i = 0; i < 2 && !b.worldPos.empty(); ++i) {
-            const size_t f = (size_t)m_rig->foot[i];
-            const Vec3 go = n.worldPos[f] - b.worldPos[f];
-            const float v = dot(go, body.state().velocity) + 0.02f * n.worldPos[f].y;
-            if (v > best) { best = v; foot = i; }
-        }
-        e.point = n.worldPos[(size_t)m_rig->toe[foot]];
-    }
+    if (drawn()) e.point = m_near->now.worldPos[(size_t)m_rig->toe[foot]];
     e.part = sided(Part::FootL, foot);
     return start(body, BodyMode::Balance, e) ? HitResult::Stagger : HitResult::None;
 }
@@ -478,7 +483,12 @@ void BodyDirector::noteLanding(float dt) {
         const PartSense& s = m_sense.at(p);
         if (s.touching && s.touchNormal.y > 0.35f) v = std::max(v, s.hitSpeed);
     }
-    if (v < 0.8f) return;
+    const bool flat = !m_fresh && m_sense.up.y < 0.45f && length(m_sense.comVel) < 0.8f &&
+                      (m_sense.at(Part::Chest).touching || m_sense.at(Part::Belly).touching || m_sense.at(Part::Pelvis).touching);
+    m_lain = flat ? m_lain + dt : 0.0f;
+    // Let down by the hands it may never be a blow, but he is on the ground.
+    if (v < 0.8f && (m_met || m_lain <= 0.0f)) return;
+    m_met = true;
     if (m_sinceLanding < tune.landAgain) { m_landing = std::max(m_landing, v); return; }     // the same arrival
     m_landing = v;
     m_landed = true;
@@ -534,6 +544,8 @@ void BodyDirector::update(float dt, Character& body, Pose& pose) {
     }
     const bool felt = !n.blows.empty();
     n.blows.clear();
+    if (n.slick > 0.0f) n.parts.slick(n.slick);
+    n.slick = 0.0f;
     if (m_fresh || felt) {
         // What the blow took is not a reading of this step's contacts.
         m_sense = n.parts.sense();
@@ -628,11 +640,74 @@ void BodyDirector::after(float dt, const Character& body, Pose& pose) {
         }
     }
     layer(dt, pose);
+    remember(dt, pose);
+}
+
+void BodyDirector::remember(float dt, const Pose& pose) {
+    Near& n = *m_near;
     std::swap(n.before, n.now);
     n.now = pose;
     const double t = m_world->timeNow();
     if (t - n.seen > 1.6 * dt + 0.005) n.before = Pose();   // a gap: no speed to read across it
     n.seen = t;
+}
+
+// ------------------------------------------------------- under a Knockdown ----
+void BodyDirector::watch(float dt, const Character&, const Pose& pose) {
+    if (!m_near || !m_rig || active() || (int)pose.localRot.size() != m_rig->skel.count()) return;
+    // Nobody falls so far from the eye that is worth the copy.
+    const BodyCompany* c = m_near->company;
+    if (c && !m_always && lengthXZ(pose.worldPos[(size_t)m_rig->root] - c->eye) > c->range) return;
+    remember(dt, pose);
+}
+
+// N s per kg and metre of height that a slip turns a body with.
+constexpr float kSlipTurn = 0.34f;
+
+bool BodyDirector::take(const FallStart& why, Character& body, const Pose&) {
+    if (active() || !near(body.state().pos)) return false;
+    switch (why.kind) {
+    case FallStart::Kind::Blow: {
+        // knock() would call a weak one a shove; somebody has already decided.
+        const float least = cfg.minKnockSpeed;
+        cfg.minKnockSpeed = 0.0f;
+        const bool ok = knock(body, why.dv, why.height);
+        cfg.minKnockSpeed = least;
+        return ok;
+    }
+    case FallStart::Kind::Trip:
+    case FallStart::Kind::Slip: {
+        BodyEvent e;
+        e.kind = why.kind == FallStart::Kind::Trip ? BodyEventKind::Trip : BodyEventKind::Slip;
+        e.strength = clampf(why.strength, 0.1f, 1.0f);
+        e.part = sided(Part::FootL, forwardFoot(body));
+        if (!start(body, BodyMode::Fall, e)) return false;
+        if (why.kind == FallStart::Kind::Slip) {
+            // The feet run on ahead, the chest stays behind: a turn over the
+            // back and no speed gained or lost.
+            const Vec3 v = flatOf(body.state().velocity);
+            const Vec3 way = lengthXZ(v) > 0.5f ? normalize(v) : rotate(Quat::rotY(body.state().yaw), Vec3(0, 0, 1));
+            const float J = kSlipTurn * e.strength * m_phys.mass * m_phys.height;
+            const Vec3 at = body.state().pos;
+            m_near->slick = 0.45f;
+            for (int i = 0; i < 2; ++i)
+                m_near->blows.push_back({ sided(Part::ShinL, i), way * (0.5f * J), at + Vec3(0, 0.12f * m_phys.height, 0), Vec3() });
+            m_near->blows.push_back({ Part::Chest, way * -J, at + Vec3(0, 0.74f * m_phys.height, 0), Vec3() });
+        }
+        return true;
+    }
+    default: return start(body, BodyMode::Fall, BodyEvent());
+    }
+}
+
+FallPhase BodyDirector::carry(float dt, Character& body, Pose& pose) {
+    update(dt, body, pose);
+    return phase();
+}
+
+void BodyDirector::push(Character& body, const Vec3& dv, float height) {
+    if (!active()) return;
+    hit(body, dv * m_phys.mass, height);
 }
 
 // ------------------------------------------------- for whoever has the skills ----

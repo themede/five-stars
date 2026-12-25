@@ -56,6 +56,7 @@ public:
     void setLanding(float speed) { m_land = speed; }
     // Stay down until told otherwise: shock, blood, a gun pointed at it.
     void setHold(bool on) { m_hold = on; }
+    void setHurry(bool on) { m_hurry = on; }        // up as soon as it is still
     // 0 sound .. 1 no good for leaning on.
     void setWeakArm(float left, float right) { m_weakArm[0] = left; m_weakArm[1] = right; }
 
@@ -100,6 +101,7 @@ private:
     Lying    m_lying = Lying::Front;
     float    m_land = 0.0f, m_weakArm[2] = { 0, 0 };
     bool     m_hold = false;
+    bool     m_hurry = false;
     bool     m_drawn = false;            // riseFrom(): there is no body to fall behind the plan
     // Muscles that have to carry it need longer than a body that is only drawn.
     float    tempo(float drawn, float carried) const { return m_drawn ? drawn : carried; }

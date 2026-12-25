@@ -29,6 +29,7 @@
 #include <memory>
 #include <vector>
 #include "ActiveBody.h"
+#include "../anim/FallBody.h"
 #include "../anim/Knockdown.h"
 
 namespace pm {
@@ -42,7 +43,7 @@ struct BodyCompany {
     int   awake = 0;            // kept by the directors
 };
 
-class BodyDirector {
+class BodyDirector : public FallBody {
 public:
     using HeightFn = Knockdown::HeightFn;
 
@@ -97,6 +98,18 @@ public:
     // On the finished pose of a frame in which active() was false.
     void      after(float dt, const Character& body, Pose& pose);
 
+    // ---- under a Knockdown (anim/FallBody.h) -------------------------------
+    // It decides who falls and why; here is only what the body does about it.
+    void      watch(float dt, const Character& body, const Pose& pose) override;
+    bool      take(const FallStart& why, Character& body, const Pose& pose) override;
+    FallPhase carry(float dt, Character& body, Pose& pose) override;
+    void      push(Character& body, const Vec3& dv, float height) override;
+    void      stayDown() override { holdDown(); }
+    void      drop() override { if (m_mode != BodyMode::Animated) reset(); }
+    float     fallTilt() const override { return tilt(); }
+    float     risen() const override { return riseFrac(); }
+    bool      landedAt(float& speed) override { speed = m_landing; return consumeLanded(); }
+
     BodyMode  mode() const { return m_mode; }
     bool      physical() const;                         // the sixteen parts have it
     const BodySense& sense() const { return m_sense; }  // of the last update()
@@ -146,6 +159,8 @@ private:
     BodyBehaviour* find(BodyMode mode, BodyEventKind kind) const;
     bool near(const Vec3& at) const;
     void begin(BodyMode mode, const BodyEvent& why);
+    void remember(float dt, const Pose& pose);
+    int  forwardFoot(const Character& body) const;
     void change(BodyMode mode, const BodyEvent& why);
     void takeOver(float dt, const Character& body, const Pose& pose);
     void giveBack(Character& body, const Pose& pose);
@@ -171,7 +186,8 @@ private:
     bool  m_fresh = false;              // the mode is set, the parts do not have the body yet
     float m_hold = 0.0f;                // s the last holdDown() is still good for
     float m_landing = 0.0f, m_sinceLanding = 9.0f;
-    bool  m_landed = false;
+    bool  m_landed = false, m_met = false;      // m_met: the ground has had him since he lost his feet
+    float m_lain = 0.0f;                // s flat and slow, while the fall is not over yet
     float m_slackFor = 0.0f;            // s in a mode nobody has a skill for
 
     float m_health = 100.0f, m_strain = 0.0f, m_limp[2] = { 0, 0 };

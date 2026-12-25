@@ -490,6 +490,7 @@ BodyMode GetUp::update(const BodySense& s, float dt, BodyGoal& goal) {
 
     if (m_mode == BodyMode::Lie) {
         m_lieT += dt;
+        if (m_hurry) m_pause = std::min(m_pause, 0.15f);
         const float speed = length(s.comVel);
         m_quiet = speed < 0.30f && s.supported ? m_quiet + dt : 0.0f;
         if (s.airTime > 0.25f && s.timeToGround > 0.15f) return BodyMode::Fall;

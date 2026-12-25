@@ -33,6 +33,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include "FallBody.h"
 #include "Skeleton.h"
 #include "../game/Character.h"
 #include "../game/Physique.h"
@@ -260,6 +261,14 @@ public:
         return 4.0f + 22.0f * saturate((landingSpeed - 1.8f) / 6.0f);
     }
 
+    // From "the feet are gone" to "he stands again" this one has the body, if it
+    // takes it (FallBody.h). Who falls and why is decided here all the same.
+    void setFallBody(std::shared_ptr<FallBody> b);
+    bool carried() const { return m_carried; }
+    // The finished pose of a frame it did not carry: it goes on from its speeds.
+    void watch(float dt, const Character& body, const Pose& pose) {
+        if (m_flesh && !m_carried) m_flesh->watch(dt, body, pose);
+    }
     void setRise(std::shared_ptr<RiseHook> r) { m_riser = std::move(r); }
     RiseHook* rise() const { return m_riser.get(); }
     // He wants to get up (a movement key): no lying about first.
@@ -306,6 +315,7 @@ private:
     void  mixPose(const Character& body, Pose& pose, float was) const;
     HitResult loseFeet(Character& body, float strength, float way);
     void  updateStagger(float dt, Character& body);
+    bool  carryFall(float dt, Character& body, Pose& pose);
     bool  hookedRise(float dt, Character& body, Pose& pose);
     void  dropRise(const Character& body);
     bool  hookedSteps(float dt, Character& body, Pose& pose);
@@ -325,6 +335,10 @@ private:
     HeightFn  m_lidFn = nullptr;
     void*     m_lidUser = nullptr;
     Vec3      m_groundN = Vec3(0, 1, 0);
+    std::shared_ptr<FallBody> m_flesh;
+    FallStart m_start = { FallStart::Kind::Race, Vec3(), 1.0f, 1.0f };     // of the fall that begins
+    bool      m_carried = false;    // m_flesh has the body
+    bool      m_asked = false;      // ... or did not want this fall
     std::shared_ptr<RiseHook> m_riser;
     bool      m_hooked = false;     // this rise is m_riser's
     std::shared_ptr<StepHook> m_stepper;
