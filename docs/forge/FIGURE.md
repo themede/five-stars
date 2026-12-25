@@ -21,3 +21,11 @@ Looked at: clay views without maps (`node tools/people_look/body.js <out> man=<r
 2. The body under the clothes: 1. It decides the shape of 2, 3 and 5, so they come after it.
 3. 2, 3 and 5 together, with the clothes session (branch claude/people-clothes-c05044), which owns these files now.
 4. 6, then 8 and 9.
+
+## What the wardrobe already covers (reported by the clothes session, 2026-12-25, not checked here)
+Branch claude/people-clothes-c05044, `docs/forge/WARDROBE.md`; looked at on three garments, on the man.
+- Done for the player's garments: 3, hip bumps of 5, trouser taper and hem of 2.
+- Partly: sleeves (2) are smooth and straight at the elbow; collars and cuffs (4) have a thick edge but stand off neck and wrist.
+- Open: back pockets of 5, needles, density. Point 1: garments are cut from the distance field in `recipes/person/wardrobe/wbody.h`,
+  so new bodies mean changing that field and remaking every garment.
+- The clothes baked into `resident.mesh` (`citizen.cpp`) keep all the faults: the crowd wears them, and the player without the wardrobe's assets.
