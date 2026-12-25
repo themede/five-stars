@@ -39,13 +39,14 @@ ok / FAIL. The start is dbefb47, measured by this session on the same machine, o
 | Test | At the start | Now | Still red |
 | --- | --- | --- | --- |
 | `body_fall` | 79 / 14 | 88 / 5 | hands first in 77 / 87 / 87 % of falls at 30 / 60 / 144 fps (30 fps was 80); the 46 kg body in 57 %; 22.9 mm into a stair edge, 20 allowed |
-| `body_core_director` | 24 FAIL | 17 FAIL | drawn joints past the limit in the stagger, two runs not identical |
+| `body_core_director` | 24 FAIL | 24 FAIL | 17 before main was merged in; origin/main alone has 24 as well (walk, air and landing work). Not the same 24: the two "asleep" lines are green here, the two "hardest landing told" (9.8 m/s) red; 8.7 without the rule about the knee |
 | `body_core_many` | 3 FAIL | 1 FAIL | the last body asleep after 8.0 s; the two cost lines were red only on a busy machine |
-| `body_hits` | 74 / 14 | 75 / 13 | the car, not this session's |
+| `body_hits` | 74 / 14 | 74 / 14 | the car, not this session's; 75 / 13 before the merge |
 | `body_acro` | same lines | same lines | diffed against the start: identical |
 | `body_balance` | 38 / 18 | 38 / 18 | the same count, diffed identical earlier on the branch |
 | `body_types`, `body_fall_logic`, `body_core` | green | green | |
-| `body_fall_hand` (new) | - | 60 / 1 | 1 of 180 falls takes 3.18 s until Down, 3.0 allowed |
+| `body_fall_hand` (new) | - | 60 / 1 | 1 of 180 falls takes 3.15 s until Down, 3.0 allowed |
+| `touch_bump`, `fall_and_rise`, `crowd_motion`, `crowd_collision`, `touch_floor_crowd`, `touch_fist_crowd` | same lines | same lines | no FallBody set: line for line as before the hook (but the ms) |
 
 `body_fall_hand` runs the game's order of a frame at 15, 20, 30, 60 and 144 fps, for 1.55, 1.79 and 1.96 m, at the origin
 and 1 km from it. `body_fall -far` has the same five red lines as at the origin.
@@ -61,13 +62,22 @@ and 1 km from it. `body_fall -far` has the same five red lines as at the origin.
 - after `ground.setWater`: `bodyWorld.setGround` with the bed of the sea; not `Ground::heightCb`, which has the stairs in it too
 - after `debris.setHulls`: `bodyWorld.movers`, the cars
 - after `hero.update`: `bodyWorld.sync` and `step`
-- in the branch `heroFall.active()`: `take`, `setPerson`, `carry`, `landedAt`; after the gait `heroParts.after`
+- `heroFall.setFallBody(&heroParts)`, `crowd.setFallBodies(CrowdFall::make, &bodyWorld)`, `bodyWorld.onWake`: the boxes are compared before the first body falls
+- in the branch `heroFall.active()`: `setPerson` while he is carried, then `heroFall.update` as ever; after the gait `heroFall.watch`
 - `-falldemo`, its camera, `-shotas`, `-shotfrom`, `-shotfast`, and `-tall` (climb-wall and climb-onto have the same one: keep one)
 
-When the seam moves into `Knockdown`: `setFallBody(FallBody*)`, `FallBody.h` stops including `Knockdown.h`, and
-`FallDemo::why` goes, which guesses the push from the change of speed. A lost shove is `Kind::Race`; people-bump's
-`loseShove()` has its speeds. get-up asks that its `RiseHook` takes over at Down; then let go of the parts there instead of
-running the director's own `GetUp`.
+The seam in `Knockdown` (null by default; who falls is decided there as before):
+
+- `beginFall`, `trip` and `slip` note how the fall began (`m_start`); a lost shove or race is `Kind::Race`, at the speeds of the parts
+- `carryFall()` at the top of `update()`: `take()` once for each fall, `carry()` until he stands; phase, tilt, rise and landing are
+  copied back. Refused (farther than 60 m, or 16 down already): the pendulum, from the first frame to the last
+- `hit` and `knock` on a carried body go to its parts, `holdDown` and `reset` too
+- `Crowd::touch` ends with `watch()`; no `HitReact` layer on somebody carried. `src/game/CrowdFall.h` is the body of one actor
+
+get-up's `Rise` takes over at the end of Lie (`docs/body/getup.md` on its branch); with `setWantsUp` the pause of Lie has to end
+as soon as the limbs are still. Both wait for the merge of the two branches.
+
+A roll over the shoulder is not begun from a knee: its path dragged the body along at 10 g and the head hit at 9.8 m/s.
 
 ## Looking at it
 
@@ -78,21 +88,13 @@ running the director's own `GetUp`.
 time: on a full card a kind takes about a minute.
 
 Before and after: `proof/round2/fall/ground.jpg`, `sides.jpg`, `stairs.jpg`; heights, 20 fps and the player's camera:
-`sizes.jpg`. Filmed at 20, 30, 60 and 144 fps.
+`sizes.jpg`; somebody run into at a sprint: `people.jpg` (`-touchdemo 6 -bump 2,90,0,0,1`, with and without `-nobody`). Filmed at 20, 30, 60 and 144 fps.
 
 ## Not done
 
-- People nearby still fall with the pendulum. What it takes, about 60 lines in files of `people-bump` and one new one:
-  - `Knockdown`: `setFallBody(shared_ptr<FallBody>)`; at the top of `update()`, once for each fall, `take()` with the pose
-    as last drawn, then `carry()` instead of the pendulum; tilt, rise and landing copied back; `keepPose()` when he stands;
-    `hit`, `knock`, `holdDown` and `reset` forwarded; `watch()` for the finished pose of every other frame.
-  - `Crowd`: a maker like get-up's `setRise`, `watch()` after `touch()`, no `HitReact` layer while he is carried.
-  - a `FallBody` per actor that makes its `BodyPerson` at the first fall within 60 m of the eye. `BodyCompany` already
-    lets no more than 16 fall at once; the rest keep the pendulum. It has to `sync()` the boxes before `take()`: they
-    are not compared while nobody is down.
-- Until the seam is in, a second blow while the player is falling or lying does not reach the parts.
+- More than 16 people falling at once, a death, a blow to somebody lying: in the code and the tests of the parts, not filmed in the crowd.
 - Loose crates are not solid to a falling body; cars are, and are not moved by it.
 - The steps after his balance before the fall belong to get-up's `StepHook`; this branch does not have it.
-- Not filmed: a kerb, `-touchdemo 5`, `-walldemo -walltrip` (kinds 16 and 17 of `-falldemo` are the falls at a wall). The game
+- Not filmed: a kerb, `-walldemo -walltrip` (kinds 16 and 17 of `-falldemo` are the falls at a wall). The game
   itself was not filmed 1 km from the origin; the tests were run there.
 - A sliding palm was not measured against the 2 cm of ROUND2.md.
