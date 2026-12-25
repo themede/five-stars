@@ -210,7 +210,7 @@ float4 PSMain(VSOut i) : SV_Target
     {
         float3 L = gLightDir.xyz;
         float3 V = normalize(gCamPos.xyz - i.wpos);
-        float reach = shadowFactor(i.wpos + L * 1.1, L, 1.0);
+        float reach = shadowFactor(rtOn(RT_SUN) ? i.wpos : i.wpos + L * 1.1, L, 1.0);
         float through = saturate(-dot(N, L)) * 0.75 + 0.22;
         float glow = 1.0 + 2.2 * pow(saturate(dot(-V, L)), 5.0);
         c += base * float3(1.25, 1.15, 0.45) * gLightColor.rgb

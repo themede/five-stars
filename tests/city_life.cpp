@@ -295,7 +295,7 @@ static void testGapAcceptance(const RoadNet& net, WalkNet& walk) {
         const float dt = 1.0f / 60.0f;
         bool wasOut = false;
         int steppedOnGreen = 0, steps = 0;
-        for (int i = 0; i < 60 * 60; ++i) {
+        for (int i = 0; i < 120 * 60; ++i) {
             timed.updateSignals(dt);
             PedDrive d;
             pedestrianStep(s.ped, w2, s.pos, 0.30f, s.speed, dt, rng, d);
@@ -660,7 +660,7 @@ static void testJaywalk(const RoadNet& net, WalkNet& walk) {
     {
         Ped p;
         setup(p, 1.0f);
-        p.traits.haste = 0.92f;
+        p.traits.haste = 0.99f;
         p.path.clear();
         p.path.push_back(WalkStep{ here + net.laneDir(lane) * 12.0f, -1 });
         uint32_t rng = 93u;

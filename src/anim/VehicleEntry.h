@@ -2,48 +2,43 @@
 //  VehicleEntry.h - getting into the car, and back out of it.
 //
 //  Standing and sitting are two different solvers (Locomotion derives the body
-//  from its feet, Seated pins the pelvis to a seat), and the interesting part
-//  is the second and a half in between. Cutting from one to the other is what
-//  the game did before this module: press F and the body teleports into the
-//  seat. Everything that reads as "getting in" happens in that gap.
+//  from its feet, Seated pins the pelvis to a seat), and this is what lies
+//  between them. It starts where the walk to the door ends and stops when the
+//  door is shut, on either side of it.
 //
-//  It is written the way Knockdown's get-up is written, and for the same
-//  reason: a scripted POSE would have to be authored per car, per door, per
-//  body height. A scripted PATH does not. What is scripted here is only where
-//  four points travel - the pelvis, the two feet and the hand on the door -
-//  and every joint under them is the same IK the rest of the animation uses.
-//  So a short driver in a tall van and a tall one in a sports car both climb
-//  in correctly, and neither was posed by hand.
+//  Nothing here is a posed animation. What is written down is when each foot
+//  takes a step and to where, a curve for the pelvis, a curve for which way the
+//  body faces, and what each hand holds; the joints under them are solved for
+//  whatever body and whatever car there are. The places all come from the
+//  doorway: how long the door is decides how far back one has to stand to let it
+//  by, the roof decides how low the head goes.
 //
-//  Two consequences worth stating, because they are what makes it look real:
+//  In: a hand on the handle, a step back out of the door's way as it comes, the
+//  outer foot beside the seat, the inner foot over the sill, down on to the seat
+//  half turned outward, the outer foot in after it, the door pulled shut.
+//  Out: the same the other way round, and the door thrown shut from behind it.
 //
-//    * The hand does not follow the door, the door follows the hand. Both read
-//      the same hinge, so the palm is on the handle by construction at every
-//      angle - the same trick that keeps the driver's hands on the rim.
-//    * One foot at a time. A foot is either planted at a world point or in its
-//      swing window; there is no frame where both are travelling, which is the
-//      whole difference between stepping into a car and skating into one.
+//  Three rules hold at every moment and tests/vehicle_entry.cpp measures them:
+//  a foot is planted or it is stepping, and only one steps at a time while the
+//  body is on its feet; a hand that holds the door is on it; the crown is under
+//  the roof whenever it is inside the roof's edge.
 //
 //  Nothing in here knows what a car is. It is handed a `Doorway` of world
-//  space points and the `SeatRig` the seated solver already uses; CarPlay
-//  fills both in from the chassis and the door panel.
+//  points and the `SeatRig` the seated solver already uses; CarPlay fills both.
 // =============================================================================
 #pragma once
 #include "Seated.h"
 
 namespace pm {
 
-// The way in, in world space, WITH THE DOOR SHUT. The door's own swing is
-// applied here rather than by the caller: the hand has to end up on the handle
-// at whatever angle the door happens to be, and there is only one way to
-// guarantee that - rotate the shut position about the same hinge the door
-// itself turns about.
+// The way in, in world space, WITH THE DOOR SHUT. The swing is applied here: the
+// hand and the panel turn about the same hinge, so they cannot drift apart.
 struct Doorway {
-    Vec3  standSpot;                    // ground, where the body works the door
+    Vec3  standSpot;                    // ground, where the body works the handle
     Vec3  handleOuter;                  // the handle you pull from outside
     Vec3  handleInner;                  // ... and the pull on the inside
     Vec3  sill;                         // top of the rocker, stepped over
-    Vec3  roofGrab;                     // top of the door frame, held going in
+    Vec3  roofGrab;                     // top of the door frame
     Vec3  hinge;                        // world hinge point
     Vec3  hingeAxis = Vec3(0, 1, 0);    // unit; a POSITIVE angle opens the door
     Quat  bodyRot = Quat::identity();   // the car's frame
@@ -51,6 +46,16 @@ struct Doorway {
     float openAngle = 1.05f;            // how far it opens. 0 = there is no
                                         // door any more: the body just gets in
     bool  leftSide = true;
+
+    float doorLen = 0.0f;               // hinge to the free edge; 0: a little past the handle
+    float floorY = 0.0f;                // world, the carpet; 0: a little under the sill
+    float treadY = -1.0e6f;             // world, a step under the sill of a high cab; far down: none
+    float roofY = 1.0e6f;               // world, the underside of the roof; far up: open car
+    float roofIn = 0.18f;               // how far in from the door's skin the roof starts
+    // The ground outside, if it is not flat (a kerb): the height at x, z.
+    float (*ground)(void*, float, float) = nullptr;
+    void* groundUser = nullptr;
+    float groundAt(const Vec3& p) const { return ground ? ground(groundUser, p.x, p.z) : groundY; }
 };
 
 // Door shut, in the same car space as `cockpitFor`. `origin` is the chassis
@@ -61,23 +66,39 @@ Doorway doorwayFor(const Vec3& origin, const Quat& bodyRot,
                    float cgHeight, float groundClearance, float bodyWidth,
                    float bodyLength, bool leftSide = true);
 
-struct EntryConfig {
-    float openTime   = 0.80f;   // reach out and pull the door open
-    float getInTime  = 1.05f;   // step in and drop into the seat
-    float pullTime   = 0.60f;   // reach back and pull it shut
-    float pushTime   = 0.55f;   // shove it open from inside
-    float getOutTime = 1.10f;   // haul yourself out of the seat
-    float shutTime   = 0.70f;   // swing it shut and let go
-    float stepHeight = 0.085f;  // how high a foot lifts on its way
-    float duck       = 0.11f;   // how far the head drops under the roof
-    float leanBack   = 0.13f;   // how far the body leans away from a door it
-                                // is pulling open, metres
+// How far a door may open so that somebody in the seat can still reach the pull
+// to shut it: a long door opens less.
+// `hip`: where the seat beside it puts the pelvis, and `rig` whose arm it is.
+float reachableOpening(const Doorway& d, const Vec3* hip = nullptr, const HumanRig* rig = nullptr);
+
+// When things happen, seconds from the start of the move.
+struct EntryTimes {
+    // in
+    float pull = 0.46f, open = 1.22f;       // the door comes
+    float inside = 1.26f;                   // the foot goes over the sill
+    float seat = 2.26f;                     // in the seat: the door is pulled
+    float in = 2.88f;                       // ... and shut, hands on the wheel
+    float slide = 1.25f;                    // from the far seat to the one behind the wheel
+    // out
+    float push = 0.18f, pushed = 0.80f;
+    float out = 1.66f;                      // on both feet beside the car
+    float swing = 2.04f, off = 2.64f;       // the door is thrown, and is shut
 };
 
 enum class EntryStage : uint8_t {
     None,
-    OpenDoor, GetIn,  PullDoor,     // in
-    PushDoor, GetOut, ShutDoor      // out
+    OpenDoor, GetIn,  PullDoor, SlideIn,    // in
+    SlideOut, PushDoor, GetOut, ShutDoor    // out
+};
+
+// Two poses of one body, mixed so that the hips travel straight from one to the
+// other however each of them splits the root and the pelvis.
+void blendBodies(const HumanRig& rig, const Pose& a, const Pose& b, float w, Pose& out);
+
+// The seat beside the door, when it is not the one the body is bound for.
+struct EntryVia {
+    const SeatRig* rig = nullptr;
+    const Pose* seated = nullptr;
 };
 
 class VehicleEntry {
@@ -85,59 +106,59 @@ public:
     void init(HumanRig* rig);
     void reset();
 
-    // The body standing at `feet` facing `yaw` starts climbing in. `d` is only
-    // read for the geometry the path is laid out from, so the caller may build
-    // it the same way it does every frame.
-    void beginEnter(const Doorway& d, const Vec3& feet, float yaw);
-    void beginExit(const Doorway& d);
+    // The body at `feet` facing `yaw` takes the handle. `from` is the pose it
+    // walked here in (null: standing), `vel` how fast it still goes: the move
+    // starts from its feet where they are.
+    void beginEnter(const Doorway& d, const Vec3& feet, float yaw,
+                    const Pose* from = nullptr, const Vec3& vel = Vec3(), bool slide = false);
+    void beginExit(const Doorway& d, const Pose* from = nullptr, bool slide = false);
+
+    // The player thought better of it. True: the body stands outside and is free
+    // at once, and the door falls shut behind it. False: it is half in already
+    // and gets out again as soon as it has sat down.
+    bool cancel();
+    // On its feet outside with nothing but the door to see to.
+    bool canWalkOff() const;
 
     bool       active() const { return m_stage != EntryStage::None; }
     bool       entering() const { return m_entering; }
     EntryStage stage() const { return m_stage; }
+    float      time() const { return m_t; }
 
-    // The body is in the seat and the car can be driven. It goes true BEFORE
-    // the door is shut, exactly as it does in a real car, and false the moment
-    // somebody starts getting out.
+    // The body is in the seat it was bound for. True before the door is shut,
+    // and false the moment somebody starts getting out.
     bool  inSeat() const { return m_inSeat; }
 
     float doorAngle() const { return m_door; }   // radians, 0 = shut
+    bool  leftDoor() const { return m_left; }    // whose angle that is
     Vec3  feet() const { return m_feet; }        // ground under the body
     float yaw()  const { return m_yaw; }
     float seatWeight() const { return m_seatW; }
-    Vec3  handTarget() const { return m_handTarget; }
+    float armWeight() const { return m_armW; }   // how much the door has of the near hand
+    Vec3  handTarget() const { return m_handTarget; }   // where its palm belongs
+    static Vec3 palm(const HumanRig& rig, const Pose& p, int side);
+    bool  planted(int side) const { return m_planted[side]; }
 
     // True on the single frame the move finished. Clears itself.
     bool  consumeFinished() { const bool f = m_finished; m_finished = false; return f; }
 
     // `seated` is the pose the seated solver produced this frame for the same
-    // body: the last half of getting in IS sitting down, so rather than
-    // guessing at it the move blends onto the real thing and cannot pop when
-    // it hands over. The door hand is then laid over the top of the blend,
-    // which is what lets a seated driver still be pulling the door shut.
+    // body: the last half of getting in IS sitting down, so the move ends on the
+    // real thing and cannot pop when it hands over.
     void update(float dt, const Doorway& d, const SeatRig& s,
-                const Pose& seated, Pose& out);
+                const Pose& seated, Pose& out, const EntryVia& via = EntryVia());
 
-    EntryConfig cfg;
+    EntryTimes cfg;
 
 private:
-    struct Targets {
-        Vec3  pelvis;
-        Quat  bodyRot = Quat::identity();
-        Vec3  foot[2];
-        float crouch = 0.0f;       // 0 standing, 1 down on the seat
-        float lookIn = 0.0f;       // 0..1, how much the head turns into the car
-    };
-
-    float stageTime() const;
-    void  advance(const Doorway& d, const SeatRig& s);
-    void  evaluate(const Doorway& d, const SeatRig& s, Targets& t);
-    void  buildPose(const Targets& t, Pose& pose) const;
-    void  applyDoorArm(const Doorway& d, Pose& pose) const;
-
-    // Standing pelvis height above the ground, from the bones rather than from
-    // a constant: a short body stands lower and has to drop less to sit down.
-    float standPelvisY(float groundY) const;
-    Vec3  stanceFoot(const Vec3& feet, float yaw, int side) const;
+    struct Frame;
+    struct Body;
+    void  evaluateIn(const Doorway& d, const Frame& f, const SeatRig& s, const Pose& seated, Body& b);
+    void  evaluateOut(const Doorway& d, const Frame& f, const SeatRig& s, const Pose& seated, Body& b);
+    void  solve(const Doorway& d, const Frame& f, const Body& b, const Pose& seated, Pose& out);
+    void  slide(const Doorway& d, const SeatRig& a, const Pose& pa, const SeatRig& b, const Pose& pb, Pose& out);
+    void  start(const Doorway& d, const Pose* from);
+    float standY() const;
     Vec3  doorPointAt(const Doorway& d, const Vec3& shutPos, float angle) const;
 
     HumanRig*  m_rig = nullptr;
@@ -145,26 +166,31 @@ private:
     bool  m_entering = true;
     bool  m_inSeat = false;
     bool  m_finished = false;
-    float m_t = 0.0f;
+    bool  m_slide = false;     // there is a seat to cross
+    bool  m_turnBack = false;  // cancelled with a leg in the car
+    bool  m_holdDoor = false;  // ... before the door was pulled
+    bool  m_left = true;
+    float m_t = 0.0f;          // on the move's own clock
+    float m_t0 = 0.0f;         // where on it this one began
+    float m_slideT = 0.0f;
 
-    // Where the move started and where it is going, both frozen at begin():
-    // the planted foot has to stay at a fixed world point while the body walks
-    // to the door, and it cannot do that against a target that is still moving.
-    Vec3  m_startFeet, m_startStance[2];
-    float m_startYaw = 0.0f;
-    Vec3  m_standSpot, m_standStance[2];
-    float m_faceCar = 0.0f, m_faceOut = 0.0f, m_carYaw = 0.0f;
+    // Where the move started, in the world: a planted foot stays there.
+    Vec3  m_startFoot[2], m_startPelvis, m_startVel;
+    float m_startFootYaw[2] = { 0, 0 };
+    float m_startYaw = 0.0f, m_startDoor = 0.0f, m_startArm = 0.0f;
+    float m_dt = 0.0f, m_duck = 0.0f, m_lean = 0.0f;   // the bow under the roof and to the door, radians
+    Pose  m_from;              // faded out over the first moments
+    float m_fade = 0.0f;       // seconds of that left
 
-    int   m_lead = 0;          // the foot that goes in first
     float m_door = 0.0f;
     float m_seatW = 0.0f;      // how much of the seated pose is showing
     float m_armW = 0.0f;       // ... and how much the door owns the near arm
+    bool  m_planted[2] = { true, true };
     Vec3  m_handTarget;
     Vec3  m_feet;
     float m_yaw = 0.0f;
 
     Pose  m_own;               // the pose this module builds itself
-    Pose  m_scratch;
 };
 
 } // namespace pm

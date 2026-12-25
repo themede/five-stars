@@ -79,6 +79,7 @@ private:
     bool loadMeshes(Renderer& r, const std::string& path, std::string& error);
     bool loadTextures(Renderer& r, const std::string& path, int first, int count, std::string& error);
     void buildLooks(const Vegetation& plants);
+    void addRays(Renderer& r, const Vegetation& plants, const Vec3& viewPos) const;
     Look lookOf(const Vegetation& plants, int i) const;
     void gather(Renderer& r, const Vegetation& plants, const Vec3& viewPos);
 

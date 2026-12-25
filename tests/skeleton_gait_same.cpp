@@ -10,8 +10,12 @@
 //  "in water" were taken again on 24 December from those same old sources with
 //  the exact spring step of core/Math.h, which replaced the explicit one. The
 //  four rows on foot were taken once more that day: the old gait was removed
-//  and the adult of build(float) walks and runs like everybody else. A last time
-//  when he learned to run and to take a corner (docs/skeleton/motion.md, "The run").
+//  and the adult of build(float) walks and runs like everybody else. Once more
+//  when he learned to run and to take a corner (docs/skeleton/motion.md, "The run"),
+//  and again when his legs stopped tangling left and right ("Left and right").
+//  The two "armed" rows only: the gun came out of the chest (docs/movement/arms.md).
+//  Those two rows once more when that work met the legs of "Left and right": each
+//  had been taken without the other.
 //
 //  `--print` writes the table instead of checking it. Only do that for a change
 //  of the movement that is meant, or the check checks nothing.

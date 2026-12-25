@@ -83,3 +83,17 @@ tree.hlsl     PSShadowLeaf      ps
 tree.hlsl     VSImpostor        vs
 tree.hlsl     PSImpostor        ps
 tree.hlsl     PSPreImpostor     ps
+# ray traced light (render/RtEffects, gpu/RayScene); the rt_ files are shader model 6.5
+rt_trace.hlsl   VSFullscreen      vs
+rt_trace.hlsl   PSSun             ps
+rt_trace.hlsl   PSLamps           ps
+rt_trace.hlsl   PSAmbient         ps
+rt_trace.hlsl   PSReflect         ps
+rt_trace.hlsl   PSView            ps
+rt_denoise.hlsl VSFullscreen      vs
+rt_denoise.hlsl PSTemporal        ps
+rt_denoise.hlsl PSAtrous          ps
+rt_denoise.hlsl PSResolve         ps
+rt_denoise.hlsl PSKeep            ps
+rt_skin.hlsl    CSSkin            cs
+rt_skin.hlsl    CSBake            cs

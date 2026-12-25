@@ -13,6 +13,8 @@ const char* gpuPassName(GpuPass p) {
         case GpuPass::SpotShadow:   return "spot shadows";
         case GpuPass::PointShadow:  return "point shadows";
         case GpuPass::Prepass:      return "prepass";
+        case GpuPass::Rays:         return "rays";
+        case GpuPass::RayBuild:     return "ray scene";
         case GpuPass::AO:           return "ao+contact";
         case GpuPass::Scene:        return "scene";
         case GpuPass::Taa:          return "resolve+taa";

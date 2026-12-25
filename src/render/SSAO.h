@@ -39,7 +39,8 @@ public:
     gpu::View* prepassRTV() const { return m_gbufTex ? m_gbufTex->target() : nullptr; }
 
     // Resolve, then AO, then blur. Leaves nothing bound.
-    void compute();
+    // `needed` false: only the resolve, somebody better does the rest.
+    void compute(bool needed = true);
 
     // r = ambient occlusion, g = contact shadow. Never null once init succeeded.
     gpu::View* aoSRV() const;

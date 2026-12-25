@@ -494,23 +494,29 @@ Vec3 Locomotion::keepPlantClear(Vec3 plant, const Leg& leg,
     return plant;
 }
 
+// Where the body will be, along its turning arc.
+Vec3 Locomotion::bodyAhead(const CharacterState& cs, float time, float& yaw, Vec3& velocity) const {
+    Vec3 p = cs.pos;
+    velocity = cs.velocity;
+    yaw = cs.yaw;
+    const int N = 4;
+    const float h = clampf(time, 0.0f, 0.7f) / N;
+    for (int k = 0; k < N; ++k) {
+        const float dy = cs.angVel * h;
+        yaw += dy;
+        velocity = rotate(Quat::rotY(dy), velocity);   // the velocity turns with the body
+        p += velocity * h;
+    }
+    return p;
+}
+
 Vec3 Locomotion::predictPlant(const Leg& leg, const CharacterState& cs, float timeAhead) const {
     if (!m_moving) return idlePlant(leg, cs);
 
     // Integrate the character forward along its turning arc, so the feet lead
     // into the turn instead of being dragged sideways behind the body.
-    float ta = clampf(timeAhead, 0.0f, 0.7f);
-    Vec3  p = cs.pos;
-    Vec3  v = cs.velocity;
-    float y = cs.yaw;
-    const int N = 4;
-    float h = ta / N;
-    for (int k = 0; k < N; ++k) {
-        float dy = cs.angVel * h;
-        y += dy;
-        v = rotate(Quat::rotY(dy), v);   // the velocity turns with the body
-        p += v * h;
-    }
+    Vec3 v; float y;
+    const Vec3 p = bodyAhead(cs, timeAhead, y, v);
 
     Vec3 fwd = yawFwd(y), right = yawRight(y);
     const float sharp = turnSharpness(cs);
@@ -577,6 +583,8 @@ void Locomotion::startSwing(Leg& leg, const CharacterState& cs, float duration) 
     leg.swingDur = leg.left = clampf(duration, 0.11f, 0.65f);
     leg.thigh0 = leg.thigh; leg.knee0 = leg.knee; leg.point0 = leg.point;
     leg.thighVel0 = leg.thighVel; leg.kneeVel0 = leg.kneeVel; leg.pointVel0 = leg.pointVel;
+    leg.beside0 = leg.beside; leg.besideVel0 = leg.besideVel;
+    leg.turned = 0.0f;
     leg.swingFrom = leg.contact;
     leg.swingFrom.y = plantYAt(leg.swingFrom);
     leg.swingTo = predictPlant(leg, cs, leg.swingDur);
@@ -620,7 +628,12 @@ Vec3 Locomotion::swingGroundPos(const Leg& leg, const Leg& other,
         const float with = lerpf(smoothstep01(t), t, 1.0f - m_duty);
         e = lerpf(e, with, 0.80f);
     }
-    Vec3 ground = lerp(leg.swingFrom, leg.swingTo, e);
+    // A leg in the air hangs from hips that turn, and goes round with them. Left on
+    // the old line over the ground it ends up beside a body that has turned away.
+    Vec3 from = leg.swingFrom;
+    if (leg.turned != 0.0f)
+        from = cs.pos + rotate(Quat::rotY(leg.turned), Vec3(from.x - cs.pos.x, 0.0f, from.z - cs.pos.z));
+    Vec3 ground = lerp(from, leg.swingTo, e);
     // Bow away from the body. Choosing a side of the touchdown chord
     // flips the arc in one frame as the chord swings through a right angle.
     const Vec3 outward = yawRight(cs.yaw) * leg.sideSign;
@@ -629,15 +642,14 @@ Vec3 Locomotion::swingGroundPos(const Leg& leg, const Leg& other,
                        + (m_moving ? 0.0f : 0.02f * m_b.hip))
                       * std::sin(PI * saturate(t));
     ground += outward * bow;
+    // It passes on its own side of the hips and of the leg that stands, wherever
+    // the turn has taken that one.
     const float lateral = dot(ground - cs.pos, outward);
-    ground += outward * (smoothstep01(t / 0.12f) * std::max(0.0f, minHalfStance() - lateral));
-
-    Vec3 otherP = other.contact;
-    Vec3 away(ground.x - otherP.x, 0.0f, ground.z - otherP.z);
-    const float keep = cfg.footSepMin * m_b.foot * 0.90f;
-    const float d = lengthXZ(away);
-    if (d < keep)
-        ground += (d > 1e-4f) ? away * ((keep - d) / d) : outward * keep;
+    float least = minHalfStance();
+    // Turned in under a turning body, that foot has its toes in the way too.
+    const float toes = 0.10f * std::max(0.0f, dot(yawFwd(other.contactYaw), outward));
+    least += other.stanceW * std::max(0.0f, dot(other.contact - cs.pos, outward) + (cfg.legClear + toes) * m_b.foot - least);
+    ground += outward * (smoothstep01(t / 0.25f) * std::max(0.0f, least - lateral));
 
     const float y0 = leg.swingFrom.y;
     const float y1 = plantYAt(ground);
@@ -701,7 +713,7 @@ void Locomotion::chooseSteppingLeg(const CharacterState& cs, float dt, float lp[
             const float twist = std::fabs(wrapPi(cs.yaw - leg.contactYaw));
             if (lat < 0.024f * m_b.hip)
                 offer(i, dur, 3.4f - lat * 8.0f);
-            else if (twist > cfg.twistLift)
+            else if (twist > lerpf(cfg.twistLift, 0.45f, m_run))
                 offer(i, dur, 2.1f + twist);
         }
         if (best >= 0) {
@@ -773,16 +785,36 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
             float rate = dt / leg.swingDur;
             if (m_run > 0.0f && m_moving && lp[i] > 0.8f * m_duty) {
                 const float due = (1.0f - lp[i]) / std::max(m_cadence, 0.7f) + dt;
-                rate = lerpf(rate, clampf(dt * (1.0f - leg.swingT) / due, 0.6f * rate, 1.7f * rate), m_run);
+                rate = lerpf(rate, clampf(dt * (1.0f - leg.swingT) / due, 0.6f * rate, 1.4f * rate), m_run);
             }
             leg.swingT = saturate(leg.swingT + rate);
+            leg.turned += cs.angVel * dt;
             float remain = dt * (1.0f - leg.swingT) / rate;
+            // The other foot leaving early sets the clock on and this one has to be
+            // down sooner. The body will not have got as far by then, and the landing
+            // comes back with it - left where it was, the leg shot out after it.
+            const float due = std::max(leg.left - dt, 0.0f);
+            if (m_moving && std::fabs(remain - due) > 0.004f) {
+                Vec3 v; float y0, y1;
+                const Vec3 p0 = bodyAhead(cs, due, y0, v), p1 = bodyAhead(cs, remain, y1, v);
+                leg.swingTo = p1 + rotate(Quat::rotY(y1 - y0), leg.swingTo - p0);
+            }
             leg.left = remain;
 
             // Re-predict the touchdown every frame so the foot tracks a turn
             // that started after the leg left the ground.
             Vec3 want = predictPlant(leg, cs, remain);
             leg.swingTo = lerp(leg.swingTo, want, 1.0f - std::exp(-14.0f * dt));
+            // The new place comes over a few frames, and in those the old one may be on
+            // the wrong side of a body that changed its mind.
+            if (m_moving) {
+                Vec3 v; float y;
+                const Vec3 p = bodyAhead(cs, remain, y, v), out = yawRight(y) * leg.sideSign;
+                const float at = dot(leg.swingTo - p, out);
+                leg.swingTo += out * std::max(0.0f, minHalfStance() - at);
+                // ... or so far out that a runner would have to throw the leg there.
+                if (m_run > 0.0f) leg.swingTo += out * (m_run * std::min(0.0f, cfg.runWidest * m_b.hip - at));
+            }
             considerSnag(leg, cs);
 
             const float t = leg.swingT;
@@ -869,6 +901,7 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
             // heel hits the ground. Roll each sole from its own touchdown.
             const float duty = std::max(0.001f, dutyFor(leg));
             const float u = m_moving ? saturate(leg.plantedTime * m_cadence / duty) : 0.5f;
+            const float rolled = leg.pitch;
             leg.pitch = footPitchStance(u) * m_gaitIntensity * lerpf(1.f,.56f,cs.crouch);
             leg.pivot = footPivotStance(u) * m_gaitIntensity;
             leg.pivotUp = 0.0f;
@@ -878,6 +911,17 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
                 // stay where they are.
                 leg.pivot = m_rig->plan.ballZ;
                 leg.pivotUp = m_rig->plan.ballY;
+            }
+            // Stopping, setting off again and a change of pace all move the clock, and
+            // the heel would slap down or fly up in one frame and jerk the hips along.
+            if (leg.plantedTime > 1.5f * dt && rolled >= 0.0f) {
+                const float eased = clampf(leg.pitch, std::max(rolled - 5.0f * dt, 0.0f),
+                                           rolled + lerpf(8.0f, 40.0f, m_run) * dt);
+                if (eased > leg.pitch) {
+                    leg.pivot = m_rig->plan.ballZ;
+                    leg.pivotUp = m_rig->plan.ballY;
+                }
+                leg.pitch = eased;
             }
         }
 
@@ -1334,7 +1378,23 @@ void Locomotion::swingRunningLegs(const CharacterState& cs, float dt, Pose& pose
                                          -0.08f, 0.45f, m_runStrike + thigh1 - knee1, 0.0f, t);
             const float shank = thigh - knee;
 
-            const float down = L1 * std::cos(thigh) + L2 * std::cos(shank), beside = dot(leg.ankle - hip, right);
+            const float down = L1 * std::cos(thigh) + L2 * std::cos(shank);
+            // Out to the side it goes from where it was under the hip to where it will
+            // be, in the body's own frame: the turn of the body is no part of that way.
+            const float inner = std::max(rig.hipHalfWidth - minHalfStance(), 0.0f);
+            const float beside1 = leg.sideSign * std::max(dot(ankle - land, yawRight(yaw)) * leg.sideSign, -inner);
+            float beside = hermite(leg.beside0, clampf(leg.besideVel0 * T, -0.3f, 0.3f) * m_k, beside1, 0.0f, lerpf(t, t * t, 0.6f));
+            const Leg& other = m_legs[1 - i];
+            {
+                // ... and past the standing leg, not through it.
+                const Vec3 foot = other.ankle - hip, top = pose.worldPos[rig.thigh[1 - i]] - hip;
+                const float reach = L1 * std::sin(thigh) + L2 * std::sin(shank);
+                const float up = saturate((-down - foot.y) / std::max(top.y - foot.y, 0.1f));
+                const Vec3 there = lerp(foot, top, up);
+                const float near1 = 1.0f - smoothstep01((std::fabs(reach - dot(there, fwd)) / m_k - 0.14f) / 0.22f);
+                const float least = dot(there, right) * leg.sideSign + cfg.legClear * m_b.foot;
+                beside += leg.sideSign * other.stanceW * near1 * smoothstep01(t / 0.25f) * std::max(0.0f, least - beside * leg.sideSign);
+            }
             Vec3 at = hip + fwd * (L1 * std::sin(thigh) + L2 * std::sin(shank)) + right * beside
                     - Vec3(0.0f, std::sqrt(std::max(down * down - beside * beside, 0.04f * down * down)), 0.0f);
             const float pitch = point - shank;
@@ -1363,7 +1423,9 @@ void Locomotion::swingRunningLegs(const CharacterState& cs, float dt, Pose& pose
         float thigh, knee;
         legAngles(L1, L2, dot(rel, fwd), -std::sqrt(sq(rel.y) + sq(dot(rel, right))), thigh, knee);
         const float point = leg.pitch + thigh - knee;
-        const float inv = 1.0f / dt;
+        const float inv = 1.0f / dt, beside = dot(rel, right);
+        leg.besideVel = (beside - leg.beside) * inv;
+        leg.beside = beside;
         leg.thighVel = (thigh - leg.thigh) * inv;
         leg.kneeVel  = (knee - leg.knee) * inv;
         leg.pointVel = (point - leg.point) * inv;

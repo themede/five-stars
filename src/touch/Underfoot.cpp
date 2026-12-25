@@ -176,9 +176,8 @@ void FloorPeople::walker(const LowBody& b, Man& w, float dt) {
     const Vec3 n = len > 1e-4f ? d * (1.0f / len) : ahead(cs.yaw) * -1.0f;
     const float into = -dot(cs.velocity, n);
     if (trunk((Part)part) && w.m.fall && !w.m.fall->active() && into > cfg.tripSpeed * std::sqrt(w.m.rig->scale)) {
-        w.m.fall->trip(*w.m.ctrl, 1.0f);
-        ++m_trips;
-        return;
+        w.m.fall->overSomebody(*w.m.ctrl, 1.0f);
+        if (w.m.fall->active()) { ++m_trips; return; }
     }
     // Never faster than somebody steps aside, on top of what they walked in by.
     const float step = std::min(room - len, (std::max(into, 0.0f) + 1.2f) * dt);
@@ -215,7 +214,7 @@ void FloorPeople::falling(const LowBody& b, Man& who, Man& w, float dt) {
         ++m_hits;
         const float mass = who.m.ctrl->mass() * cfg.share;
         const float height = clampf(c.point.y - b.floorY, 0.70f * w.m.rig->scale, 1.45f * w.m.rig->scale);
-        if (w.m.fall) w.m.fall->hit(*w.m.ctrl, n * (speed * mass), height);
+        if (w.m.fall) w.m.fall->bumped(*w.m.ctrl, n * (speed * mass), height);
         else          w.m.ctrl->addImpulse(n * (speed * mass / std::max(w.m.ctrl->mass(), 1.0f)));
         return;
     }

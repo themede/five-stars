@@ -353,7 +353,7 @@ void SeatedPose::update(const SeatRig& s, float dt, Pose& pose) {
         const Quat handWorld = boneLook(tangent * ((i == 0) ? 1.0f : -1.0f), axis);
         const Vec3 palm = rotate(handWorld, Vec3(0, 0, 1));
         twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], grip, pole, L1, L2,
-                  0.06f, lerpf(0.995f, 0.980f, own), own > 0.0f ? -1.0f : 1.0f, &palm);
+                  0.06f, lerpf(0.995f, 0.980f, own), own > 0.0f || s.elbows ? -1.0f : 1.0f, &palm);
         pose.localRot[rig.hand[i]] = conjugate(pose.worldRot[rig.lowerarm[i]]) * handWorld;
     }
 

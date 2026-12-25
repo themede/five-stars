@@ -20,6 +20,7 @@
 #pragma once
 #include "../render/DevUI.h"
 #include "../render/PostFX.h"
+#include "../render/RtEffects.h"
 
 namespace pm {
 
@@ -106,7 +107,7 @@ public:
     void build(DevUI& ui, DevBindings& b);
 
 private:
-    struct Look { PostSettings post; bool ao = true; bool pointShadows = true; };
+    struct Look { PostSettings post; bool ao = true; bool pointShadows = true; RtSettings rays; };
     static Look readLook(Renderer& g);
 
     void pageWeather(DevUI& ui, DevBindings& b);

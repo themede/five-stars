@@ -77,6 +77,15 @@ struct CityModel {
 };
 void buildCityModel(CarKind kind, const ChassisSpec& spec, const Vec3& paint,
                     bool detailed, CityModel& out);
+// A front door of that model, body space, shut: what a hand and a foot need of it.
+struct CityDoor {
+    Vec3  grip, pull, sill;         // the handle outside, the one inside, the top of the sill
+    float hingeZ = 0.0f, rearZ = 0.0f;
+    float floorY = 0.0f;            // the carpet
+    float roofY = 1.0e6f;           // under the roof; far up on the open car
+    float roofX = 0.0f;             // its edge, from the middle of the car
+};
+CityDoor cityDoor(CarKind kind, const ChassisSpec& spec, bool left);
 void buildCityWheel(float radius, float width, bool detailed, SimpleMeshData& out);
 
 // The shell: the hull, the fender arches and the greenhouse frame. Everything

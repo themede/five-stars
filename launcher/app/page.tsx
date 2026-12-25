@@ -213,6 +213,9 @@ export default function Launcher() {
             <Choice label={t("Качество")} value={settings.quality} onChange={(quality) => change({ quality })} options={[["low", t("Низкое")], ["medium", t("Среднее")], ["high", t("Высокое")], ["ultra", t("Ультра")]]} />
           </Row>
           <Row label={t("Сглаживание краёв")} hint={t("MSAA, сильно нагружает видеокарту")}><Choice label={t("Сглаживание краёв")} value={settings.msaa} onChange={(msaa) => change({ msaa })} options={[[1, t("Выкл.")], [2, "2×"], [4, "4×"]]} /></Row>
+          <Row label={t("Трассировка лучей RTX")} hint={!snap.rayTracing ? t("Недоступно: видеокарта или драйвер не умеют лучи") : { off: t("Тени и отражения рисуются обычным способом"), low: t("Настоящие тени и отражения, видно и то, что за кадром"), high: t("Ещё затенение углов и отражённый свет: для мощных видеокарт") }[settings.rays]}>
+            <Choice label={t("Трассировка лучей RTX")} value={snap.rayTracing ? settings.rays : "off"} disabled={!snap.rayTracing} onChange={(rays) => change({ rays })} options={[["off", t("Выкл.")], ["low", t("Низкая")], ["high", t("Высокая")]]} />
+          </Row>
 
           <h2>{t("Звук и игрок")}</h2>
           <Row label={t("Громкость")}><input type="range" aria-label={t("Громкость")} min={0} max={100} step={5} value={settings.volume} style={{ "--part": `${settings.volume}%` } as React.CSSProperties} onChange={(e) => change({ volume: Number(e.target.value) })} /><output>{settings.volume}%</output></Row>

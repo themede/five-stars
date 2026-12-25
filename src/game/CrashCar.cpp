@@ -2,6 +2,7 @@
 //  CrashCar.cpp - see CrashCar.h.
 // =============================================================================
 #include "CrashCar.h"
+#include "CrashDoor.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -421,7 +422,7 @@ bool CrashCar::lamp(bool head, bool left, Vec3& at, Vec3& dir) const {
 }
 
 void CrashCar::door(bool left, float angle) {
-    const int p = m_hybrid.def.firstOf(PartKind::Door, left ? -1 : 1);
+    const int p = frontDoorPart(m_hybrid.def, left);
     if (p < 0) return;
     if (m_parts.state(p) != PartState::On) angle = 0.0f;      // it swings by itself
     const PartJoint& j = m_hybrid.def.parts[(size_t)p].joint;
@@ -430,6 +431,10 @@ void CrashCar::door(bool left, float angle) {
     const Vec3 arm = m_hybrid.def.toBody(pin) - m_hybrid.def.toBody(m_view.shell.slots()[(size_t)p].origin);
     const Quat q = Quat::axisAngle(normalizeSafe(j.axis, Vec3(0, 1, 0)), std::min(angle, std::fabs(j.open)));
     m_view.shell.hold(p, q, arm - rotate(q, arm));
+}
+
+bool CrashCar::doorway(bool left, CarBody::CityDoor& out, Vec3& hinge, Vec3& axis, float& open) const {
+    return frontDoor(m_hybrid.def, left, out, hinge, axis, open);
 }
 
 void CrashCar::rim(const Quat& q) {
@@ -448,7 +453,7 @@ float CrashCar::rimRadius() const {
 }
 
 bool CrashCar::doorOff(bool left) const {
-    const int p = m_hybrid.def.firstOf(PartKind::Door, left ? -1 : 1);
+    const int p = frontDoorPart(m_hybrid.def, left);
     return p >= 0 && m_parts.state(p) == PartState::Off;
 }
 

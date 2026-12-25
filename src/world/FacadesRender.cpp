@@ -263,8 +263,49 @@ bool Facades::Gpu::begin(Renderer& r, float night) {
     return true;
 }
 
+// The modules are pushed out to the size of their hole in the vertex shader, so
+// every size is a structure of its own - a few hundred in a neighbourhood - and
+// a window is an instance of one.
+void Facades::addRays(Renderer& r) const {
+    gpu::RayDraw d;
+    d.vb = m_gpu->vb; d.ib = m_gpu->ib; d.stride = sizeof(FacadeVertex);
+    d.rec.format = (uint32_t)gpu::RayFormat::Facade;
+    d.rec.tex[0] = r.rayTexture(m_gpu->tex[0]->srv()); d.rec.tex[1] = r.rayTexture(m_gpu->tex[3]->srv());
+    d.rec.tex[2] = r.rayTexture(m_gpu->rows->srv());   d.rec.tex[3] = r.rayTexture(m_gpu->tex[8]->srv());
+    d.rec.uv[1] = m_night;
+    for (const FacadeBuilding& b : m_buildings) {
+        if (!r.visibleBox(b.mn, b.mx)) continue;
+        gpu::RayDraw w = d;
+        w.first = m_gpu->walls.first + b.wallFirst; w.count = b.wallCount; w.base = m_gpu->walls.base;
+        w.rec.uv[0] = -1.0f;
+        if (w.count) r.addRay(w);
+        for (int s = 0; s < 5; ++s) {
+            const FacadeFace& f = b.faces[s];
+            for (int i = f.firstInstance; i < f.firstInstance + f.instanceCount; ++i) {
+                const FModule m = (FModule)m_instModule[(size_t)i];
+                const FacadeInstance& a = m_instances[(size_t)i];
+                const float dist = length(a.pos - m_cam) / lodBias;
+                if (dist > std::min(reach(m), 160.0f)) continue;
+                // The level the camera draws, or a sill is in its own shadow.
+                const int lod = dist < 11.0f ? 0 : dist < 38.0f ? 1 : 2;
+                const Gpu::Span& g = m_gpu->module[(int)m * kFacadeLods + lod];
+                if (!g.count) continue;
+                gpu::RayDraw q = d;
+                q.first = g.first; q.count = g.count; q.base = g.base;
+                q.bake = true; q.half[0] = a.half.x; q.half[1] = a.half.y; q.half[2] = a.half.z;
+                const float at[12] = { a.c, 0, a.s, a.pos.x, 0, 1, 0, a.pos.y, -a.s, 0, a.c, a.pos.z };
+                memcpy(q.world, at, sizeof(at));
+                q.rec.uv[0] = a.building; q.rec.uv[2] = 0.0f; q.rec.uv[3] = a.misc;
+                q.rec.extra[0] = a.half.x; q.rec.extra[1] = a.half.y; q.rec.extra[2] = a.seed; q.rec.extra[3] = a.lit;
+                r.addRay(q);
+            }
+        }
+    }
+}
+
 void Facades::draw(Renderer& r) {
     if (!m_gpu) return;
+    if (r.pass() == RenderPass::Rays) { addRays(r); return; }
     const RenderPass pass = r.pass();
     const bool camera = pass == RenderPass::Prepass || pass == RenderPass::Scene;
     const bool shell = !camera && !(pass == RenderPass::Shadow && r.shadowCascade() == 0);

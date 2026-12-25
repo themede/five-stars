@@ -48,6 +48,10 @@ struct SeatRig {
     // WeaponHold puts a grip, and not along the wrist. Off for a mesh whose hand
     // is one piece.
     bool  grip = false;
+    // The body of build(height) has always sat with its elbows rolled inside
+    // out; true turns them the right way for it as well. Whoever moves an arm
+    // on and off the wheel needs both ends of that to be the same arm.
+    bool  elbows = false;
 };
 
 // Where the seat, the wheel and the pedals are, in the car's own space. Derived

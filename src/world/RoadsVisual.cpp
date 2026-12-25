@@ -472,7 +472,16 @@ void RoadsVisual::release() {
 
 // ================================= draw ======================================
 void RoadsVisual::draw(Renderer& r) const {
-    if (!m_mesh.vb || !r.bindProgram(m_prog)) return;
+    if (!m_mesh.vb) return;
+    if (r.pass() == RenderPass::Rays) {
+        gpu::RayDraw d;
+        d.vb = m_mesh.vb; d.ib = m_mesh.ib; d.stride = m_mesh.stride; d.count = m_mesh.indexCount;
+        d.rec.format = (uint32_t)gpu::RayFormat::Road;
+        d.rec.tex[0] = r.rayTexture(m_tex[0]->srv());
+        r.addRay(d);
+        return;
+    }
+    if (!r.bindProgram(m_prog)) return;
     gpu::Device* dev = r.device();
     gpu::Texture* const t[10] = { m_tex[0], m_tex[1], m_tex[2], m_tex[3], m_control, m_noise, m_symbols, m_decals, m_cells, m_cellIndex };
     for (int i = 0; i < 10; ++i) dev->setTexture(10 + i, t[i]->srv());

@@ -34,6 +34,7 @@ struct CBFrameGPU {
     float camFwd[4];
     float cascadeSplits[4];
     float shadowTexel[4];
+    float rt[4];
 };
 
 // One light, as the shader sees it.
@@ -181,7 +182,12 @@ bool Renderer::init(HWND hwnd, int width, int height, int maxSamples) {
         // cannot do.
         td.width = td.height = kPointShadowSize; td.layers = kMaxPointShadows * 6; td.cube = true;
         m_pointTex = m_gpu.createTexture(td);
-        if (!m_shadowTex || !m_spotTex || !m_pointTex) { m_lastError = "shadow map creation failed"; return false; }
+        gpu::TextureDesc none;
+        none.layers = 3;
+        const uint32_t zero[1] = { 0 };
+        const void* data[3] = { zero, zero, zero };
+        m_noLightTex = m_gpu.createTexture(none, data);
+        if (!m_shadowTex || !m_spotTex || !m_pointTex || !m_noLightTex) { m_lastError = "shadow map creation failed"; return false; }
         // Never drawn into until a light needs it, and read every frame: start
         // them as "nothing in the way".
         m_gpu.clearDepth(m_shadowTex->view(VK_IMAGE_VIEW_TYPE_2D_ARRAY, 0, 1, 0, kShadowCascades), 1.0f);
@@ -278,6 +284,7 @@ bool Renderer::reloadShaders() {
     if (!m_postfx.reloadShaders()) { m_lastError = m_postfx.lastError(); return false; }
     if (!m_ibl.reloadShaders())    { m_lastError = m_ibl.lastError();    return false; }
     if (!m_ssao.reloadShaders())   { m_lastError = m_ssao.lastError();   return false; }
+    if (!m_rtfx.reloadShaders())   { m_lastError = m_rtfx.lastError();   return false; }
 
     Program skin, ground, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water;
     if (!compileProgram(L"skinned.hlsl", "VSMain", "PSMain", skinLayout, 8, skin))       return false;
@@ -351,6 +358,7 @@ int Renderer::registerProgram(const ShaderProgramDesc& d) {
 }
 
 bool Renderer::bindProgram(int program) {
+    if (m_pass == RenderPass::Rays) return false;
     if (program < 0 || program >= (int)m_modules.size()) return false;
     const ModuleProgram& m = m_modules[(size_t)program];
     const bool camera = m_pass == RenderPass::Prepass || m_pass == RenderPass::Scene;
@@ -387,7 +395,12 @@ void Renderer::beginPass(RenderPass p, GpuPass timer, const Mat4& m, float texel
     }
 }
 
+// How far away a thing still matters to a ray: a bollard ten metres off is a
+// speck in a puddle, the tower at the end of the avenue is half of it.
+static bool rayWorthy(float dist, float r) { return dist < std::min(35.0f + r * 26.0f, 420.0f); }
+
 bool Renderer::visible(const Vec3& c, float r) const {
+    if (m_pass == RenderPass::Rays) return rayWorthy(length(c - m_rayEye) - r, r);
     for (int p = 0; p < m_planeCount; ++p) {
         const float* q = m_planes[p];
         if (q[0] * c.x + q[1] * c.y + q[2] * c.z + q[3] < -r) return false;
@@ -397,6 +410,10 @@ bool Renderer::visible(const Vec3& c, float r) const {
 
 bool Renderer::visibleBox(const Vec3& mn, const Vec3& mx) const {
     const Vec3 c = (mn + mx) * 0.5f, e = (mx - mn) * 0.5f;
+    if (m_pass == RenderPass::Rays) {
+        const Vec3 q(clampf(m_rayEye.x, mn.x, mx.x), clampf(m_rayEye.y, mn.y, mx.y), clampf(m_rayEye.z, mn.z, mx.z));
+        return rayWorthy(length(q - m_rayEye), length(e));
+    }
     for (int p = 0; p < m_planeCount; ++p) {
         const float* q = m_planes[p];
         const float r = std::fabs(q[0]) * e.x + std::fabs(q[1]) * e.y + std::fabs(q[2]) * e.z;
@@ -411,6 +428,7 @@ void Renderer::resize(int width, int height) {
     m_gpu.resize(width, height);
     if (!m_postfx.resize(width, height)) m_lastError = m_postfx.lastError();
     if (!m_ssao.resize(width, height))   m_lastError = m_ssao.lastError();
+    m_rtfx.resize(width, height);
     releaseObj(m_depthTex);
     createDepth();
 }
@@ -419,6 +437,8 @@ void Renderer::shutdown() {
     if (!m_cbFrame && !m_postfx.sceneRTV()) { m_gpu.shutdown(); return; }
     m_gpu.flush();
     m_profiler.shutdown();
+    m_rayScene.shutdown();
+    m_rtfx.shutdown();
     for (ModuleProgram& m : m_modules) { m.scene.release(); m.prepass.release(); m.shadow.release(); }
     m_modules.clear();
     m_progSkin.release(); m_progGround.release(); m_progShadowSkin.release();
@@ -430,7 +450,7 @@ void Renderer::shutdown() {
     releaseObj(m_cbShadowPass); releaseObj(m_cbLights);
     m_detail.shutdown();
     releaseObj(m_irisTex);
-    releaseObj(m_shadowTex); releaseObj(m_spotTex); releaseObj(m_pointTex);
+    releaseObj(m_shadowTex); releaseObj(m_spotTex); releaseObj(m_pointTex); releaseObj(m_noLightTex);
     releaseObj(m_depthTex);
     m_ssao.shutdown();
     m_ibl.shutdown();
@@ -577,7 +597,24 @@ void Renderer::setFrameConstants(const FrameConstants& fc) {
     memcpy(c.camRight, fc.camRight, sizeof(c.camRight));
     memcpy(c.camUp, fc.camUp, sizeof(c.camUp));
     memcpy(c.camFwd, fc.camFwd, sizeof(c.camFwd));
+    c.rt[0] = RtEffects::flags(m_rt); c.rt[1] = 0.0f;
+    c.rt[2] = c.rt[3] = 0.0f;
+    {
+        float jx = 0.0f, jy = 0.0f;
+        m_postfx.jitterPixels(jx, jy);
+        c.rt[2] = 2.0f * jx / (float)m_width; c.rt[3] = -2.0f * jy / (float)m_height;
+    }
     m_cbFrame->update(&c, sizeof(c));
+    if (m_rt.any()) {
+        m_frameBytes.assign((const uint8_t*)&c, (const uint8_t*)&c + sizeof(c));
+        m_rtCam.viewProj = fc.viewProj;
+        memcpy(m_rtCam.pos, fc.camPos, sizeof(m_rtCam.pos));
+        memcpy(m_rtCam.right, fc.camRight, sizeof(m_rtCam.right));
+        memcpy(m_rtCam.up, fc.camUp, sizeof(m_rtCam.up));
+        memcpy(m_rtCam.fwd, fc.camFwd, sizeof(m_rtCam.fwd));
+        m_rtCam.jitter[0] = c.rt[2]; m_rtCam.jitter[1] = c.rt[3];
+    }
+    m_night = fc.fog[3];
     m_gpu.setCB(0, m_cbFrame);
 
     // The camera, for the reprojection motion blur and the depth of field. The
@@ -606,6 +643,7 @@ void Renderer::setWeatherConstants(const WeatherConstants& wc) {
     memcpy(c.wind, wc.wind, sizeof(c.wind));
     memcpy(c.atmos, wc.atmos, sizeof(c.atmos));
     m_cbWeather->update(&c, sizeof(c));
+    m_weatherBytes.assign((const uint8_t*)&c, (const uint8_t*)&c + sizeof(c));
     m_gpu.setCB(3, m_cbWeather);
 
     memcpy(m_skyState.wet, wc.wet, sizeof(m_skyState.wet));
@@ -631,7 +669,19 @@ void Renderer::setWaterConstants(const WaterConstants& wc) {
 }
 
 void Renderer::fitShadowCascades(const CascadeView& v) {
-    m_cascades.fit(v, kShadowSize);
+    // First call of the frame: what the rays do is settled here, so that the
+    // shadow maps, the constants and the passes all speak of the same frame.
+    const bool was = m_rt.any();
+    m_rt = m_rtWanted;
+    if (!m_rt.any() || !startRays()) m_rt = RtSettings();
+    m_raysBuilt = false;
+    if (was && !m_rt.any()) {                    // switched off: give the memory back
+        m_gpu.setRaysActive(false);
+        m_rayScene.shutdown();
+        m_rtfx.resize(m_width, m_height);
+    }
+    m_postfx.setTracedReflections(m_rt.reflections);
+    m_cascades.fit(v, kShadowSize, m_rt.sun);
 }
 
 void Renderer::beginShadowPass(int cascade) {
@@ -641,7 +691,7 @@ void Renderer::beginShadowPass(int cascade) {
     // First point in the frame where both the frame and the weather constants
     // are uploaded, which is exactly what the capture pass needs to call
     // skyColour(). It is a no-op on the frames where the sky has not moved.
-    if (cascade == 0) { m_profiler.begin(GpuPass::Sky); m_ibl.update(m_skyState); }
+    if (cascade == firstCascade()) { m_profiler.begin(GpuPass::Sky); m_ibl.update(m_skyState); }
     m_passCascade = cascade;
     beginPass(RenderPass::Shadow, GpuPass::Shadow, m_cascades.viewProj(cascade), m_cascades.texelWorld(cascade));
 
@@ -684,7 +734,85 @@ void Renderer::endDepthPrepass() {
     m_prepassActive = false;
     m_pass = RenderPass::None;
     m_profiler.begin(GpuPass::AO);
-    m_ssao.compute();
+    m_ssao.compute(!(m_rt.sun && m_rt.ambient));
+    if (!m_raysBuilt) return;
+    m_profiler.begin(GpuPass::Rays);
+    m_ibl.bindForShading(m_skyState.lightDir[3]);
+    uploadLights();
+    m_rtfx.render(m_rt, m_rtCam, m_ssao.geometrySRV(), m_ssao.aoSRV());
+}
+
+// ------------------------------------------------------------------- rays ----
+bool Renderer::startRays() {
+    if (!m_gpu.hasRays() || m_raysBroken) return false;
+    std::string why;
+    if (!m_rtfx.ready() && !m_rtfx.init(&m_gpu, m_shaderDir, m_width, m_height)) why = m_rtfx.lastError();
+    if (why.empty() && !m_rayScene.ready()) {
+        std::vector<uint32_t> skin, bake;
+        const std::wstring path = m_shaderDir + L"rt_skin.hlsl";
+        if (loadShaderStage(path, "CSSkin", L"cs_6_5", skin, why) && loadShaderStage(path, "CSBake", L"cs_6_5", bake, why) &&
+            m_rayScene.init(&m_gpu, skin, bake, why)) why.clear();
+        else if (why.empty()) why = "rays: could not start";
+    }
+    if (!why.empty()) { m_raysBroken = true; m_lastError = why; return false; }
+    m_gpu.setRaysActive(true);
+    return true;
+}
+
+bool Renderer::beginRays(const Vec3& eye) {
+    if (!m_rt.any()) return false;
+    m_profiler.begin(GpuPass::RayBuild);
+    m_pass = RenderPass::Rays;
+    m_passTexel = 0.0f;
+    m_rayEye = eye; m_rayOwner = 0; m_rayPose = 0;
+    m_rayScene.begin();
+    return true;
+}
+
+void Renderer::endRays() {
+    if (m_pass != RenderPass::Rays) return;
+    m_pass = RenderPass::None;
+    m_rayScene.end(m_frameBytes.data(), m_frameBytes.size(), m_weatherBytes.data(), m_weatherBytes.size());
+    m_raysBuilt = true;
+}
+
+static void rayMatrix(const Mat4& m, float out[12]) {
+    for (int r = 0; r < 3; ++r) for (int c = 0; c < 4; ++c) out[r * 4 + c] = m.m[c][r];
+}
+
+void Renderer::addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& tint) {
+    // Where it is, from the matrix alone: meshes do not know their size.
+    gpu::RayDraw d;
+    d.vb = mesh.vb; d.ib = mesh.ib; d.stride = mesh.stride; d.count = mesh.indexCount;
+    rayMatrix(world, d.world);
+    gpu::RayRecord& r = d.rec;
+    r.format = (uint32_t)gpu::RayFormat::Simple;
+    r.tint[0] = tint.x; r.tint[1] = tint.y; r.tint[2] = tint.z;
+    r.emissive = m_material.emissive;
+    r.rough = m_material.roughness; r.metal = m_material.metallic; r.ao = m_material.ao; r.reflectance = m_material.reflectance;
+    if (m_material.clearCoat) r.flags |= gpu::RayCoat;
+    fillSurfaceConstants(r.uv);
+    const float z = r.uv[2], maps = r.uv[3];
+    r.uv[1] = z; r.uv[2] = maps; r.uv[3] = 0.0f;
+    if (m_surface && m_surface->valid()) { r.tex[0] = rayTexture(m_surface->albedo()); r.tex[1] = rayTexture(m_surface->orm()); }
+    if ((int)maps & 8) r.emissive = m_night;             // a tower's windows light up by themselves
+    if ((int)maps & 32) r.flags |= gpu::RayLeaf;
+    m_rayScene.add(d);
+}
+
+void Renderer::addSkinnedRay(const GpuMesh& mesh, const Vec3& tint) {
+    if (!m_rayPose) return;
+    gpu::RayDraw d;
+    d.vb = mesh.vb; d.ib = mesh.ib; d.stride = mesh.stride; d.count = mesh.indexCount;
+    d.owner = m_rayOwner; d.pose = m_rayPose;
+    gpu::RayRecord& r = d.rec;
+    r.format = (uint32_t)gpu::RayFormat::Skin;
+    r.tint[0] = tint.x; r.tint[1] = tint.y; r.tint[2] = tint.z;
+    fillSurfaceConstants(r.uv);
+    const float z = r.uv[2], maps = r.uv[3];
+    r.uv[1] = z; r.uv[2] = maps; r.uv[3] = 0.0f;
+    if (m_surface && m_surface->valid()) r.tex[0] = rayTexture(m_surface->albedo());
+    m_rayScene.add(d);
 }
 
 bool Renderer::addLight(const PunctualLight& l) {
@@ -695,6 +823,7 @@ bool Renderer::addLight(const PunctualLight& l) {
 
 int Renderer::prepareSpotShadows(const Vec3& cameraPos) {
     m_spotShadowCount = 0;
+    if (m_rt.lamps) return 0;
 
     // Nearest first. There are more lights than tiles in any real scene, and
     // the one behind the camera is the one nobody will miss.
@@ -786,7 +915,7 @@ static const Vec3 kCubeUp[6] = {
 
 int Renderer::preparePointShadows(const Vec3& cameraPos) {
     m_pointShadowCount = 0;
-    if (!m_pointShadowsOn) return 0;
+    if (!m_pointShadowsOn || m_rt.lamps) return 0;
 
     // Nearest first, same as the spots - but the bar is higher, because a slot
     // here costs six depth passes rather than one. A lamp the far side of the
@@ -888,11 +1017,16 @@ void Renderer::beginScenePass() {
 
     m_postfx.setGeometry(m_ssao.geometrySRV());
 
-    m_gpu.setTexture(5, m_ssao.aoSRV());
+    const bool traced = m_raysBuilt && m_rtfx.screenSRV() && m_rtfx.lightSRV();
+    m_gpu.setTexture(5, traced ? m_rtfx.screenSRV() : m_ssao.aoSRV());
+    m_gpu.setTexture(6, traced ? m_rtfx.lightSRV() : m_noLightTex->srv());
     m_gpu.setTexture(7, m_spotTex->srv());
     m_gpu.setTexture(9, m_pointTex->srv());
+    uploadLights();
+}
 
-    // Lights, packed and uploaded once for the whole pass.
+// Lights, packed and uploaded once for the whole pass.
+void Renderer::uploadLights() {
     {
         CBLightsGPU lc = {};
         lc.count[0] = (float)m_lightCount;
@@ -943,6 +1077,11 @@ void Renderer::present(bool vsync, float dt) {
     m_pass = RenderPass::None;
     gpu::View* bb = m_gpu.backbuffer()->target();
     m_postfx.render(bb, m_width, m_height, dt);
+    if (m_rt.view > 0 && m_raysBuilt) {
+        m_gpu.setRenderTargets(&bb, 1, nullptr);
+        m_ibl.bindForShading(m_skyState.lightDir[3]);
+        m_rtfx.view(m_rt, bb, m_ssao.geometrySRV());
+    }
     if (m_overlayFn) {
         m_profiler.begin(GpuPass::Overlay);
         m_gpu.setRenderTargets(&bb, 1, nullptr);
@@ -1018,12 +1157,14 @@ void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, cons
     // person has (an imported one) keeps its own.
     static_assert(kFingerFirst + kFingerMatrices <= kMaxBones, "fingers fit in the palette");
     if (n > 16 && n <= kFingerFirst) placeFingers(bones[11], bones[16], hands, c.bones);
+    if (m_pass == RenderPass::Rays) { m_rayPose = m_rayScene.addPose(&c, sizeof(c)); return; }
     m_cbBones->update(&c, sizeof(c));
     m_gpu.setCB(2, m_cbBones);
 }
 
 void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, const Vec3* skin) {
     if (!mesh.vb) return;
+    if (m_pass == RenderPass::Rays) { addSkinnedRay(mesh, tint); return; }
     CBObjectGPU o;
     o.world = Mat4::identity();
     o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z;
@@ -1054,6 +1195,7 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
 void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
                           float gridAmount) {
     if (!mesh.vb) return;
+    if (m_pass == RenderPass::Rays) { addStaticRay(mesh, world, tint); return; }
     CBObjectGPU o;
     o.world = world;
     o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z; o.tint[3] = gridAmount;
@@ -1075,7 +1217,7 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
 }
 
 void Renderer::queueGlass(const GpuMesh& mesh, const Mat4& world) {
-    if (mesh.vb) m_glass.push_back({ &mesh, world });
+    if (mesh.vb && m_pass != RenderPass::Rays) m_glass.push_back({ &mesh, world });
 }
 
 void Renderer::flushGlass(const Vec3& eye) {

@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <string>
 #include "KeyMap.h"
+#include "../input/Keys.h"
 
 namespace pm {
 
@@ -37,8 +38,8 @@ public:
     bool keyPressed(int vk)  const { return !m_muted && rawPressed(keyMap().physical(vk)); }
     // The key itself, for menus: arrows, Enter, Escape and the click on a
     // button stay where they are whatever the game's keys are set to.
-    bool rawDown(int vk)     const { return m_keys[vk & 0xFF]; }
-    bool rawPressed(int vk)  const { return m_keys[vk & 0xFF] && !m_keysPrev[vk & 0xFF]; }
+    bool rawDown(int vk)     const { return m_keys.down(vk); }
+    bool rawPressed(int vk)  const { return m_keys.pressed(vk); }
     int  anyPressed()        const { for (int i = 1; i < 256; ++i) if (rawPressed(i)) return i; return 0; }
     // While a menu is up the game hears no keys at all.
     void setKeysMuted(bool on) { m_muted = on; }
@@ -50,7 +51,7 @@ public:
     float mouseX()  const { return m_mouseX; }
     float mouseY()  const { return m_mouseY; }
 
-    void beginFrame();                     // latch previous key state, clear deltas
+    void beginFrame();                     // forget the presses already seen, clear deltas
     void setMouseCaptured(bool capture);
     bool mouseCaptured() const { return m_captured; }
     // A click normally takes the mouse back for the camera. Anything that owns
@@ -72,8 +73,7 @@ private:
     bool  m_clickToCapture = true;
     bool  m_muted = false;
 
-    bool  m_keys[256]     = {};
-    bool  m_keysPrev[256] = {};
+    Keys  m_keys;
     float m_mouseDX = 0, m_mouseDY = 0, m_wheel = 0;
     float m_mouseX = -1, m_mouseY = -1;
 };
