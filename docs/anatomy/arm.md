@@ -113,6 +113,33 @@ Sizes on the skin, millimetres, breadth x depth (scratch copy of the skin's reci
 | woman | 17.2 x 19.2 | 15.0 x 16.0 | 74 | 154 |
 | very stout man | 23.6 (middle finger) | 20.8 x 20.2 | 89 | 200 |
 
+## Bends (`arm_bend.inl`)
+
+Plain skinning between two bones puts a point on the straight line between its two places: at 125 degrees less than half of
+the section is left, the raised shoulder tore. Bones that go part of the way keep it. Five a side, the same for everybody,
+computed from the pose, nothing stored:
+
+| Helper | Turns about | How far |
+| --- | --- | --- |
+| `kShoulder`, `kDeltoid` | shoulder joint | 1/3 and 2/3 from the chest to the upper arm, always round the outside (`raised`), also past 180 degrees |
+| `kElbow` | elbow | half |
+| `kTurn` | wrist | 55% of the turn of the hand about the forearm: forearm turned without a waist |
+| `kWrist` | wrist | half of the bend, all of the turn |
+
+`armbend::places(rig, pose, side, out)` gives the bones, `armbend::shares(t, back)` the weights below the shoulder,
+`armbend::shoulder(u, in)` the share of the arm in a point of the shoulder; there the four shares are v^3, 3uv^2, 3u^2v, u^3, and
+v^3 goes to the bones of the trunk as the skin has them. More than four bones in a point: the four largest, made up to 1.
+
+Seen on a man, a woman and figure 7 (scratch viewer, not the game): arm at 88 and 170 degrees to the side, 165 forward, elbow at 90 and 145,
+wrist +-60, forearm turned +-85, fist, grip.
+
+What it needs: **skin** weights from these functions; **game** ten more matrices: `MAX_BONES` is 96 (`shaders/common.hlsli`, `kMaxBones`), seven are free.
+What is left for a stored correction: the fold in front of the armpit with the arm forward and up (the skin folds through itself there),
+the crease in the elbow past 130 degrees.
+The game's fist (`Hands.cpp`) is open: 76 to 82 / 98 / 62 degrees leave a hollow. Closed: 88 + finger / 106 / 74, thumb 22, 28, 60, spread -26.
+
+Checked by `forge_test_anatomy_bend` (a second): shares make up one and do not jump, no helper turns more than 1.6 degrees when the arm turns one, -20 to 210 to the side, -20 to 175 forward, +-90 of the forearm.
+
 ## Wiring
 
 1. `Flesh::base()` adds 1 mm of fat to a woman down to the fingertips: her finger joints are deeper than wide. None below the wrist would be right.

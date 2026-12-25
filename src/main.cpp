@@ -1393,6 +1393,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const bool livingOn = !hasFlag(L"-noliving");
     const int  heroFigure = hasFlag(L"-figure") ? std::min(std::max((int)flagValue(L"-figure", 0.0f), 0), (int)Figure::Count - 1) : -1;
     if (const std::string held = flagText(L"-living"); !held.empty()) for (LivingBody& l : heroLivings) l.skin.stage(held.c_str());
+    const uint32_t heroWho = (uint32_t)flagValue(L"-skinwho", 1.0f);          // whose blush, sweat and veins, for pictures
+    const float heroYears = flagValue(L"-skinage", 0.0f);                    // his age for skin and flesh alone, for pictures
     const FigureShape heroShapes[2] = { heroFigure >= 0 ? figureShape((Figure)heroFigure) : shapeOfBody(heroBody, 0.0f),
                                         heroFigure >= 0 ? figureShape((Figure)heroFigure) : shapeOfBody(heroBody, 1.0f) };
 
@@ -4209,7 +4211,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             sd.sun = tenv.sun * (1.0f - tenv.shade);
             sd.days = dt / 1440.0f;                                    // a day of the game is 24 minutes
             LivingBody& me = heroLivings[woman];
-            me.be(heroShapes[woman], woman ? 1.0f : 0.0f, o.item[WS_OUTER] >= 0 ? .5f : .2f, 1u);
+            me.be(heroShapes[woman], woman ? 1.0f : 0.0f, o.item[WS_OUTER] >= 0 ? .5f : .2f, heroWho, heroYears > 0 ? heroYears : heroBody.age);
             me.skin.update(dt, sd, me.shape);
         }
         if (fires.burningCount() > 0) {
@@ -5613,7 +5615,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const Actor& a = crowd.actor(i);
                 LivingBody& l = crowdLiving[i];
                 const float sex = (float)((i + i / kBodyVariants) & 1);     // the mesh drawCrowd gives them
-                if (!l.born) l.be(shapeOfBody(a.phys, sex), sex, .35f, (uint32_t)i + 2u);
+                if (!l.born) l.be(shapeOfBody(a.phys, sex), sex, .35f, (uint32_t)i + 2u, a.phys.age);
                 l.skin.update(dt, skinInAir(weather.temperature(), a.ctrl.effort(), a.fleeTimer > 0.0f ? 1.0f : 0.0f), l.shape);
                 if (a.bones.empty() || lengthSq(a.pos() - cam.position()) > sq(18.0f)) { l.rest(); continue; }
                 l.load.mass = a.phys.mass;
@@ -5626,7 +5628,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 LivingBody& l = remoteLiving[i];
                 if (!r) { l = LivingBody(); continue; }
                 const float sex = 0.0f;                                     // bodyMesh, the only one others are drawn with
-                if (!l.born) l.be(shapeOfBody(r->phys, sex), sex, .35f, (uint32_t)i + 1000u);
+                if (!l.born) l.be(shapeOfBody(r->phys, sex), sex, .35f, (uint32_t)i + 1000u, r->phys.age);
                 l.skin.update(dt, skinInAir(weather.temperature(), r->ctrl.effort(), 0.0f), l.shape);
                 if (r->bones.empty() || lengthSq(r->ctrl.state().pos - cam.position()) > sq(18.0f)) { l.rest(); continue; }
                 l.load.mass = r->phys.mass;

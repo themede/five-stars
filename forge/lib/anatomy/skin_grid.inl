@@ -84,6 +84,9 @@ inline void closeUp(Grid& g, const std::function<float(const Vec3&)>& c, const s
     g.each([&](size_t i, const Vec3& p) { const float r = std::min(most, c(p)), full = a.d[i] + r; g.d[i] = full + keep(p)*clampf(g.d[i]-full, 0, std::min(r, .006f)); });
 }
 // One, two, one along every axis, `times` over: a blur of .7 cells times the root of `times`.
+inline void soften(Grid& g, int times);
+// The same without the shrinking of what is round: twice the soft one less the twice softened.
+inline Grid veilOf(const Grid& g, int times) { Grid a = g; soften(a, times); Grid b = a; soften(b, times); for (size_t i = 0; i < a.d.size(); ++i) a.d[i] = 2*a.d[i]-b.d[i]; return a; }
 inline void soften(Grid& g, int times) {
     const int nx = g.nx, ny = g.ny, nz = g.nz, mid = g.middle; const size_t sz = (size_t)nx*ny;
     auto line = [times,nx](float* q, size_t step, int n) {              // rows of nx samples, blurred along `step`

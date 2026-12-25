@@ -45,12 +45,13 @@ inline void shoulderMuscles(Body& b, const Size& z) {
         const Slip s[11] = { { lerp(cl,ce,.71f) + Vec3(0,-.002f,.007f), c0, -46, .0098f, .0080f, 0 }, { lerp(cl,ce,.82f) + Vec3(0,-.002f,.008f), c0, -24, .0105f, .0090f, 0 }, { lerp(cl,ce,.97f) + Vec3(.003f,-.002f,.009f), c0, 0, .0110f, .0086f, 0 },
                              { ac + Vec3(-.002f,0,.012f), Vec3(.5f,0,-.85f), 28, .0115f, .0106f, 1 }, { ac + Vec3(.003f,0,-.002f), Vec3(.1f,0,-1), 60, .0120f, .0114f, 1 }, { ac + Vec3(.003f,0,-.018f), Vec3(-.1f,0,-1), 92, .0120f, .0108f, 1 },
                              { bend, Vec3(-.6f,0,-.8f), 120, .0115f, .0088f, 2 }, { lerp(bend, q.at(70,132,30), .5f) + Vec3(0,-.002f,0), s0, 132, .0115f, .0086f, 2 }, { q.at(70,132,30), s0, 146, .0110f, .0082f, 2 }, { q.at(53,125.5f,23), s0, 163, .0105f, .0070f, 2 }, { q.at(35,120.5f,15), s0, 180, .0095f, .0055f, 2 } };
+        const float big = std::max(0.f, z.grow(kShoulderMuscles) - 1), root = .0040f*(1 + .55f*big), end = 1 - .20f*std::min(1.f, big/.8f);      // a trained one rises from its bones and ends between its neighbours, it is no cap
         Shape m; for (int i = 0; i < 11; ++i) {
             const Slip& f = s[i]; const float t = f.turn*DEG2RAD; const Vec3 out(std::sin(t), 0, std::cos(t)), tan(std::cos(t), 0, -std::sin(t)); const bool joined = i && s[i-1].head == f.head;
             const float r = f.head == 1 ? .0292f : .0268f; const Vec3 c = j + Vec3(.002f,0,0);
-            Flesh g(z, f.line); g.on(f.from + Vec3(0,-.0030f,0), f.wide, .0040f).wide(tan);
+            Flesh g(z, f.line); g.on(f.from + Vec3(0,-.0030f,0), f.wide, root).wide(tan);
             g.over(c + out*(r*k) + Vec3(0,.004f,0), out, f.wide, f.thick*.92f, 1.0f).over(c + out*(r*.96f*k) + Vec3(0,-.028f,0), out, f.wide, f.thick*1.10f, .95f);
-            g.over(Vec3(.182f,j.y-.075f,0) + out*(.017f*k*z.push(j.y-.075f)), out, f.wide*.80f, f.thick*1.02f, .80f).over(Vec3(.183f,j.y-.105f,.001f) + out*(.0120f*k*z.push(j.y-.105f)), out, f.wide*.50f, f.thick*.70f, .55f).on(tub + Vec3(.003f,-.010f,0) + out*.003f, .0045f, .0032f);
+            g.over(Vec3(.182f,j.y-.075f,0) + out*(.017f*k*z.push(j.y-.075f)), out, f.wide*.80f*end, f.thick*1.02f*end, .80f).over(Vec3(.183f,j.y-.105f,.001f) + out*(.0120f*k*z.push(j.y-.105f)), out, f.wide*.50f, f.thick*.70f, .55f).on(tub + Vec3(.003f,-.010f,0) + out*.003f, .0045f, .0032f);
             m.add(g, joined ? .0060f : .0030f); }
         giveMuscle(b, "deltoid", up, m);
     }
@@ -128,12 +129,13 @@ inline void forearmMuscles(Body& b, const Size& z, const Hand& h) {
     { Shape m; m.add(Flesh(z, Vec3(0,1,0)).bone(.1680f,w+.038f,-.0210f, .0180f,.0028f).bone(.1665f,w+.036f,-.0050f, .0185f,.0042f).bone(.1705f,w+.034f,.0170f, .0180f,.0030f)); giveMuscle(b, "pronator_quadratus", low, m); }
 }
 inline void handMuscles(Body& b, const Size& z, const Hand& h) {
-    const int* on = b.rig.hand; const float r = h.r, w = b.at("j_wrist").y, pull = z.tense(), knob = h.knob; const Vec3 Z(0,0,1);
+    const int* on = b.rig.hand; const float r = h.r, w = b.at("j_wrist").y, pull = z.tense(), knob = h.knob; const Vec3 Z(0,0,1), deep(b.who.female ? .0009f : 0,0,0);
     for (int f = 0; f < 5; ++f) {                                                                                 // the long tendons, one part for each finger
         const float t = h.thick(f); auto S = [&](int j) { return normalize(cross(h.along(f,j), h.back(f,j))); }; auto past = [&](int j, float q, float up) { return lerp(h.joint(f,j), h.joint(f,j+1), q) + h.back(f,j)*(up*.001f*t); };
         if (f) { const float s = 2.5f - f; const Vec3 a = z.B(.1905f, w+.060f, -.001f + .0030f*s), c = z.B(.1885f, w+.012f, -.0005f + .0024f*s);
-            const std::vector<Sec> e = { {a,.0026f,.0018f,Z}, {c,.0022f,.0017f,Z}, {h.at(9.8f,14,-1 + 3.6f*s) + Vec3(.0012f*pull,0,0),.0021f,.0018f + .0003f*pull,Z}, {lerp(h.at(8.2f,30,-1 + 5*s), h.joint(f,0) + Vec3(.0080f*t,0,0), .45f) + Vec3(.0008f*t + .0032f*pull,0,0),.0020f,.0018f + .0005f*pull,Z}, {h.joint(f,0) + normalize(h.back(f,0) + Vec3(1,0,0))*(.0080f*t*knob + .0006f*pull),.0052f,.0014f,S(0)}, {past(0,.45f,5.8f),.0024f,.0016f,S(0)}, {past(0,.80f,5.4f),.0024f,.0016f,S(0)},
+            std::vector<Sec> e = { {a,.0026f,.0018f,Z}, {c,.0022f,.0017f,Z}, {h.at(9.8f,14,-1 + 3.6f*s) - deep + Vec3(.0012f*pull,0,0),.0021f,.0018f + .0003f*pull,Z}, {lerp(h.at(8.2f,30,-1 + 5*s), h.joint(f,0) + Vec3(.0080f*t,0,0), .45f) - deep + Vec3(.0008f*t + .0032f*pull,0,0),.0020f,.0018f + .0005f*pull,Z}, {h.joint(f,0) + normalize(h.back(f,0) + Vec3(1,0,0))*(.0074f*t*knob + .0006f*pull),.0046f,.0013f,S(0)}, {past(0,.45f,5.6f),.0030f,.0016f,S(0)}, {past(0,.80f,5.4f),.0024f,.0016f,S(0)},
                           {h.joint(f,1) + normalize(h.back(f,0) + h.back(f,1))*(.0058f*t*knob),.0024f,.0015f,S(1)}, {past(1,.5f,4.7f),.0021f,.0015f,S(1)}, {h.joint(f,2) + normalize(h.back(f,1) + h.back(f,2))*(.0044f*t*knob),.0021f,.0014f,S(2)}, {past(2,.32f,3.6f),.0017f,.0014f,S(2)} };
+            if (b.who.female) for (size_t i = 1; i < e.size(); ++i) { e[i].a *= .84f; e[i].b *= .90f; }      // hers are thinner cords and lie deeper
             giveChain(b, "extensor_digitorum_" + std::to_string(f+1), on, e, { 4, 6, 8, 10 }); }
         const float s = 2.5f - f; const Vec3 a = f ? z.B(.1650f, w+.050f, .0005f + .0032f*s) : z.B(.1665f, w+.045f, .0115f), c = f ? h.at(-11.5f,8,-1 + 2.4f*s) : h.at(-11.5f,8,6.5f);
         if (f) giveChain(b, "flexor_digitorum_" + std::to_string(f+1), on, { {a,.0028f,.0028f}, {c,.0024f,.0026f}, {h.at(f == 4 ? -9.0f : -11.5f,26,.5f + 3.2f*s),.0024f,.0026f}, {h.joint(f,0) - h.back(f,0)*(.0102f*t*knob) + Vec3(0,.006f,0),.0030f,.0024f,S(0)}, {past(0,.5f,-6.2f),.0032f,.0024f,S(0)}, {h.joint(f,1) - normalize(h.back(f,0) + h.back(f,1))*(.0060f*t*knob),.0030f,.0020f,S(1)}, {past(1,.5f,-4.8f),.0028f,.0019f,S(1)}, {h.joint(f,2) - normalize(h.back(f,1) + h.back(f,2))*(.0045f*t*knob),.0026f,.0015f,S(2)}, {past(2,.36f,-3.4f),.0020f,.0016f,S(2)} }, { 3, 5, 7, 8 });

@@ -86,7 +86,7 @@ Sources: **A** ANSUR II, Natick/TR-15/007, 4082 men, 1986 women; **B** Robinson 
 
 | mm | published man (SD) | at our height | ours | published woman (SD) | at our height | ours |
 | --- | --- | --- | --- | --- | --- | --- |
-| width across the crests (A, on bone) | 275 (17.5) | 281 | about 282 | 273 (22) | 300 | about 296 |
+| width across the crests (A, on bone) | 275 (17.5) | 281 | about 282 | 273 (22) | 300 | about 280 |
 | width of the rib cage (B) | 303 (22), 88 kg | - | 292 | 275 (20), 80 kg | 302 | 268 |
 | depth of the rib cage (B) | 195 (18) | - | 202 | 178 (15) | 196 | 182 |
 | breastbone without its tip (C) | 159 (11) | - | 164 | 133 (10) | 146 | 148 |
@@ -184,3 +184,19 @@ Bare man, muscle 0, .5, 1 and figure 4: chest 88.5, 91.9, 94.5, 99.8 (without ar
 * The upper arm at x .175 leaves too little room beside a chest of this girth: arm and flank overlap in the bind pose.
 * The deep turners of the thigh are one sheet with two clefts, not five muscles.
 * The skin's rays (`skin_wrap.inl`, `meet`) stop at the first way out of the flesh: any cave left anywhere makes a pit. A test "no muscle outside the skin" would catch it.
+
+## Movement (`trunk_move.inl`, test `forge/tests/anatomy_move.cpp`)
+
+Rules of the bind place, the pose and fat, sex, age. Nothing is stored in the mesh; the same lines can stand in a vertex shader. Pictures: `movement_*.png`
+(arms: without and with the blade; sitting: left half without, right half with the fold; breath: 0 and 1).
+
+| What | Use |
+| --- | --- |
+| `blade(rig, pose, side)` | place of a helper bone; its share of a point is `bladeShare(rest)`, taken from the trunk's bones there (chest, spine, clavicle), never from the arm |
+| `collarUp(raised(...))` | turn of the rig's clavicle for whoever poses a raised arm |
+| `breath(of, p, a)` | offset of a bind point, times its share of trunk bones; `a = Alive::breath()*lerp(.14, 1, Alive::breathEffort())` |
+| `fold(of, p, foldOf(rig, pose))` | the same for a bent or seated belly |
+
+Full breath at the nipple: man +5.7 cm, woman +4.8. Published: 6.6 and 4.9 with a tape (Respiratory Care, doi 10.4187/respcare.02415), 5.0 and 4.2 in another study.
+The turn of the blade (52 degrees at most, one for two of the arm after the first 30) is **from memory**: the papers could not be opened.
+Not done: the drawn ribs and muscles do not breathe, only the skin does. The top of a raised arm still thins to a stem without the arm's own helper (`arm_bend.inl`).

@@ -20,6 +20,8 @@ template<class F> inline void put(Body& b, const std::string& n, Layer l, const 
     if (pair) b.pair(n, l, pair, g, a, c); else b.add(n, l, bone, g, a, c);
 }
 #include "skull_neck.inl"
+#include "skull_move.inl"
+#include "skull_descent.inl"
 #include "skull_muscles.inl"
 inline void bones(Body& b) {
     const auto s = head(b.who); const int H = b.rig.head, two[2] = { H, H };
@@ -29,5 +31,23 @@ inline void bones(Body& b) {
     put(b, "nasal_bone", Layer::Bone, two, 0, [s](const Vec3& p) { return s->nasal(p); }, Vec3(-1.5f,-1,84), Vec3(13,30,111));
     put(b, "mandible", Layer::Bone, nullptr, H, [s](const Vec3& p) { return s->mandible(p); }, Vec3(-66,-102,-7), Vec3(66,4,100));
     neck(b);
+}
+// Moves a finished person (bones, muscles, face or only the head): jaw, throat, pulls. Muscles of this region are laid once more on
+// the closed bones and then taken along strand by strand; bones and teeth go as they are.
+inline void pose(Body& b, const Motion& mo) {
+    if (mo.still()) return; const Mover M(b, mo); Body t; t.who = b.who; t.rig = b.rig; t.marks = b.marks;
+    for (const Part& p : b.parts) if (p.layer == Layer::Bone || p.layer == Layer::Cartilage) t.parts.push_back(p);
+    const size_t own = t.parts.size(); muscles(t, &M); for (auto& k : t.marks) if (k.first.compare(0,5,"pull_") == 0) b.marks[k.first] = k.second;
+    for (size_t i = own; i < t.parts.size(); ++i) for (Part& p : b.parts) if (p.name == t.parts[i].name && p.side == t.parts[i].side) p = t.parts[i];
+    auto low = [](const std::string& n) { return n == "mandible" || n == "teeth_lower" || n == "gum_lower" || n == "tongue"; };
+    for (Part& p : b.parts) {
+        const float share = low(p.name) ? 1.f : p.name == "submandibular_gland" ? .7f : p.name == "parotid_gland" ? .25f : 0.f; const bool throat = p.name == "hyoid_bone" || p.name == "thyroid_cartilage" || p.name == "cricoid" || p.name == "windpipe";
+        if (share > 0 && mo.jaw > 0) { const Field f = p.f; const float a = -M.angle*share; const Vec3 c = M.pivot, s = M.slide*share, lo = p.lo, hi = p.hi; p.f = [f,a,c,s](const Vec3& q) { return f(c + Mover::turn(q - s - c, a)); };
+            p.lo = Vec3(1e9f,1e9f,1e9f); p.hi = p.lo*-1.f; for (int i = 0; i < 8; ++i) { const Vec3 q = M.jaw(Vec3(i&1?hi.x:lo.x, i&2?hi.y:lo.y, i&4?hi.z:lo.z), share); p.lo = minV(p.lo,q); p.hi = maxV(p.hi,q); } }
+        if (throat && mo.swallow > 0) { const Field f = p.f; const bool soft = p.name == "windpipe"; const Vec3 mid = p.name == "hyoid_bone" ? M.hyoid : p.name == "cricoid" ? M.larynx - Vec3(0,.022f,0) : M.larynx, d = M.swallow(mid);
+            p.f = [f,M,d,soft](const Vec3& q) { if (!soft) return f(q - d); Vec3 o = q; for (int i = 0; i < 4; ++i) o = q - M.swallow(Vec3(0,o.y,.04f)); return f(o)*.8f; }; p.hi += Vec3(0,.022f,.013f); }
+    }
+    for (const char* n : { "chin", "chin_front", "jaw_angle", "jaw_condyle", "jaw_coronoid", "jaw_canal", "infradentale" }) if (b.marks.count(n)) b.marks[n] = M.jaw(b.marks[n]);
+    b.marks["hyoid"] += M.swallow(M.hyoid); b.marks["larynx"] += M.swallow(M.larynx);
 }
 }} // namespace anat::skull
