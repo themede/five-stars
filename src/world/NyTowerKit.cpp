@@ -289,7 +289,9 @@ void Storey::draw(size_t r) {
     NyPart& q = part((int)r);
     // walls() asks for the finish the Works keeps: bare() has been there.
     const Finish& f = w.at((int)r).f;
-    walls(w.h, q, b, ways, f.dress);
+    Dress dress = f.dress;
+    if (me.look.bare && dress.skin == K::Plaster) dress.skin = K::Pavement;      // poured, not plastered
+    walls(w.h, q, b, ways, dress);
     const float du = b.u1 - b.u0, dv = b.v1 - b.v0;
     if (f.ground == Ground::Boards) {
         const bool longU = du > dv;
@@ -313,13 +315,13 @@ void Storey::draw(size_t r) {
     }
     std::vector<NyRect> cut;
     for (const Box3& o : me.holes) cut.push_back({ o.u0, o.v0, o.u1, o.v1 });
-    for (const NyRect& e : nyWithout({ b.u0, b.v0, b.u1, b.v1 }, cut)) flat(w.h, q.of(K::Plaster), e.x0, e.x1, e.z0, e.z1, b.y1, false, me.look.bare ? kConcrete * .8f : f.ceiling);
+    for (const NyRect& e : nyWithout({ b.u0, b.v0, b.u1, b.v1 }, cut)) flat(w.h, q.of(me.look.bare ? K::Pavement : K::Plaster), e.x0, e.x1, e.z0, e.z1, b.y1, false, me.look.bare ? kConcrete * .8f : f.ceiling);
     if (me.look.bare) {                                        // what a ceiling hides: beams, a duct, pipes
         const bool longU = du > dv;
         const float len = longU ? du : dv, wide = longU ? dv : du;
         for (float s = 2.2f; s < len - 1; s += 4.4f) {
-            if (longU) beamAlong(w, b.u0 + s, b.v0, b.u0 + s, b.v1, b.y1, .22f, .20f, K::Plaster, kConcrete * .85f);
-            else beamAlong(w, b.u0, b.v0 + s, b.u1, b.v0 + s, b.y1, .22f, .20f, K::Plaster, kConcrete * .85f);
+            if (longU) beamAlong(w, b.u0 + s, b.v0, b.u0 + s, b.v1, b.y1, .22f, .20f, K::Pavement, kConcrete * .85f);
+            else beamAlong(w, b.u0, b.v0 + s, b.u1, b.v0 + s, b.y1, .22f, .20f, K::Pavement, kConcrete * .85f);
         }
         if (wide > 3.5f && len > 5) {
             auto p = [&](float along_, float side, float down) { return longU ? w.h.at(b.u0 + along_, b.y1 - down, b.v0 + side) : w.h.at(b.u0 + side, b.y1 - down, b.v0 + along_); };

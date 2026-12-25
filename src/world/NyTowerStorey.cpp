@@ -60,6 +60,10 @@ std::unique_ptr<TowerStorey> buildTowerStorey(int tower, int number) {
     const TowerAt& t = towers()[(size_t)tower];
     if (number < 0 || number > t.storeys()) return nullptr;
     auto s = std::make_unique<TowerStorey>();
+    // The venues' furniture notes who sits at it in a list all threads share.
+    static std::mutex one;
+    std::lock_guard<std::mutex> hold(one);
+    nyven::takeSpots();
     {
         // Works hands its patches over when it goes: nothing is whole before the brace.
         Storey k(t, number, *s);
@@ -67,6 +71,15 @@ std::unique_ptr<TowerStorey> buildTowerStorey(int tower, int number) {
         else if (number == 0) ruleOf(t.kind).ground(k);
         else ruleOf(t.kind).floor(k);
         k.close();
+    }
+    for (const NyVenueSpot& v : nyven::takeSpots()) {
+        if (v.act != nyven::Act::Sit) continue;                  // who stands and serves, the storey has said itself
+        TowerSpot p;
+        p.pos = Vec3(v.x, s->y, v.z); p.yaw = v.yaw; p.act = FolkAct::SitEat; p.use = TowerUse::Lunch; p.what = "at lunch";
+        p.seat = v.y > s->y + .1f ? v.y - s->y : .46f; p.table = .76f;
+        p.seed = (uint32_t)((int)(v.x * 53.0f) * 7919 ^ (int)(v.z * 53.0f)) | 1u;
+        p.room = s->roomAt(p.pos + Vec3(0, .5f, 0));
+        if (p.room >= 0) s->spots.push_back(p);
     }
     auto take = [](auto& to, auto& from) { to.insert(to.end(), from.begin(), from.end()); from.clear(); };
     take(s->rooms.solids, s->wells.solids);

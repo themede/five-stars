@@ -362,7 +362,18 @@ void groundOf(Storey& k) {
     newsstand(k, k.wall(p.lobby, 3), k.x(p.lobby, 3, b.v0 + 6.4f), k.x(p.lobby, 3, b.v0 + 6.4f) + 3.0f);
     shoeStand(k, k.wall(p.lobby, 1), k.x(p.lobby, 1, b.v0 + 8.0f));
     turnstiles(k, k.cu - 4.6f, k.cu - .2f, k.core0 - 1.6f, kBronze * 1.4f);
-    coffers(k.w.h, k.w.h.form(.5f * (b.u0 + b.u1), .5f * (b.v0 + b.v1)), b, b.y1 - .16f, 6, 3, .22f, .14f, kCream * .95f, kGold * .8f, true);
+    coffers(k.w.h, k.w.h.form(.5f * (b.u0 + b.u1), .5f * (b.v0 + b.v1)), b, b.y1 - .24f, 6, 3, .26f, .16f, kCream * .95f, kGold * .55f + kCream * .35f, false);
+    // Marble shafts down both sides, palms between them, a runner from the doors to the lifts.
+    const float wide = b.u1 - b.u0, deep = b.v1 - b.v0;
+    for (float side : { -1.0f, 1.0f }) for (int i = 0; i < 2; ++i) {
+        const float u = k.cu + side * std::min(.5f * wide - 2.6f, 9.4f), v = b.v0 + deep * (i ? .72f : .30f);
+        const Vec3 foot = k.w.h.at(u, b.y0, v);
+        Mesh& m = k.w.h.form(u, v).of(K::Stone);
+        lathe(m, foot, { { .52f, 0 }, { .52f, .16f }, { .44f, .24f }, { .38f, .34f }, { .355f, b.y1 - b.y0 - .95f }, { .40f, b.y1 - b.y0 - .88f }, { .36f, b.y1 - b.y0 - .80f }, { .58f, b.y1 - b.y0 - .34f }, { .58f, b.y1 - b.y0 - .24f } }, Vec3(.20f, .30f, .25f), 20);
+        k.w.h.s.solid(u - .42f, u + .42f, b.y0, b.y1, v - .42f, v + .42f);
+        nya::palm(k.w.h, u + side * 1.35f, b.y0, v, 2.3f, kBronze);
+    }
+    nyciv::rug(k.w, k.cu - 1.5f, k.cu + 1.5f, b.v0 + 1.2f, k.core0 - 2.6f, b.y0 + .012f, Vec3(.30f, .05f, .05f), kGold * .7f);
     for (float u : { -8.0f, 0.0f, 8.0f }) pendant(k.w.h, k.w.h.at(k.cu + u, b.y1 - .05f, b.v0 + .45f * (b.v1 - b.v0)), .55f, .42f, Light::Lantern, 210);
     for (float u : { -5.0f, 5.0f }) {
         const Face c = k.at(k.cu + u, b.v0 + 5.0f, kToFront);
@@ -388,6 +399,19 @@ void groundOf(Storey& k) {
         TowerSpot& q = k.spot(f, 4.5f, .95f, FolkAct::Counter, TowerUse::Work, "counterman"); q.from = 6.5f; q.to = 17; q.table = 1.08f;
         k.act(f, 3.0f, 2.95f, TowerAct::Vend, "Order coffee and a roll", 5, 1.4f);
         k.spots(p.right, 2.6f, 95);
+        // Tables between the counter and the street, for those who have ten minutes.
+        const Box3 e = k.box(p.right);
+        for (float u = e.u0 + 2.0f; u < e.u1 - 5.0f; u += 2.9f) for (float v = e.v0 + 3.0f; v < e.v1 - 2.4f; v += 3.0f) {
+            const float turn = k.g.f() * TWO_PI;
+            nya::roundTable(k.w.h.thing(u, v), k.w.h.at(u, e.y0, v), .40f, kMarble * .8f, false);
+            k.w.h.s.solid(u - .3f, u + .3f, e.y0, e.y0 + .75f, v - .3f, v + .3f);
+            for (int i = 0; i < 2; ++i) {
+                const float a = turn + PI * (float)i;
+                const Face c = k.at(u + .78f * std::sin(a), v + .78f * std::cos(a), std::atan2(-std::sin(a), std::cos(a)));
+                nya::chair(k.w.h.thing(u, v), c, nya::Seat::Slat, kRed * .8f);
+                k.spot(c, 0, 0, FolkAct::SitEat, TowerUse::Lunch, "guest").table = .75f;
+            }
+        }
     }
     guardRoom(k, p.back[0], 0);
     mailRoom(k, p.back[1], 0);

@@ -7,5 +7,5 @@ void ground(Storey& k) { kOffices.ground(k); }
 void floor_(Storey& k) { kOffices.floor(k); }
 }
 #define LATER(name) const KindRule name = { plans, ground, floor_ };
-LATER(kTrading) LATER(kGrandHotel) LATER(kCheapHotel) LATER(kNewspaper) LATER(kLawFirm) LATER(kStudio) LATER(kHospital) LATER(kGrandFlats) LATER(kPlainFlats) LATER(kLofts) LATER(kSite)
+ LATER(kTrading) LATER(kGrandHotel) LATER(kCheapHotel) LATER(kNewspaper) LATER(kLawFirm) LATER(kStudio) LATER(kHospital) LATER(kGrandFlats) LATER(kPlainFlats) LATER(kLofts) LATER(kSite)
 } }

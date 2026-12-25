@@ -128,7 +128,46 @@ void waitingRoom(Storey& k, int room, int way, const Vec3& cloth, const char* de
 }
 
 // -------------------------------------------------------------- below stairs ---
+namespace {
+// The middle of a large back room: what stands there in rows, with ways round it. `one` puts a
+// thing 2.2 m by 1.0 m down on a Face in its middle.
+void inRows(Storey& k, int room, int way, float before, const std::function<void(const Face&)>& one) {
+    const Face f = k.wall(room, across(way));
+    const Box3& b = k.box(room);
+    const float deep = (way & 1) ? b.u1 - b.u0 : b.v1 - b.v0;
+    for (float d = before; d < deep - 2.8f; d += 2.9f)
+        for (float x = 2.6f; x < f.len - 2.4f; x += 3.3f) one(shifted(f, x, d));
+}
+void sortingTable(Storey& k, const Face& f) {
+    NyPart& q = k.part(f);
+    Mesh &m = q.of(K::Wood), &p = q.of(K::Plaster);
+    bar(m, f, -1.1f, 1.1f, .84f, .90f, -.5f, .5f, kOak, 0);
+    for (float x : { -1.02f, 1.02f }) for (float z : { -.42f, .42f }) crate(m, f, x - .04f, x + .04f, 0, .84f, z - .04f, z + .04f, kOak * .8f, kNoFoot);
+    bar(m, f, -1.0f, 1.0f, .20f, .24f, -.42f, .42f, kOak * .7f, 0);
+    for (int i = 0; i < 5; ++i) {                                // trays of letters, and what has not been touched yet
+        const float x = -.88f + .44f * (float)i, h = .03f + .12f * k.g.f();
+        if (k.g.chance(.75f)) bar(p, f, x - .13f, x + .13f, .90f, .90f + h, -.40f, -.12f, kPaper * k.g.in(.8f, 1.0f), 0);
+        if (k.g.chance(.55f)) crate(p, f, x - .15f, x + .15f, .24f, .24f + .1f + .2f * k.g.f(), -.2f, .2f, kCard * k.g.in(.8f, 1.1f), kNoFoot);
+    }
+    papers(p, f, .2f, .90f, .22f, 5, 3);
+    k.solid(f, -1.1f, 1.1f, 0, .90f, -.5f, .5f);
+}
+void transformer(Storey& k, const Face& f, float high) {
+    NyPart& q = k.part(f);
+    Mesh& m = q.of(K::Metal);
+    crate(q.of(K::Pavement), f, -1.0f, 1.0f, 0, .14f, -.55f, .55f, kConcrete, kNoFoot);
+    crate(m, f, -.80f, .80f, .14f, 1.55f, -.38f, .38f, kSage * 1.1f, kNoFoot);
+    for (int i = 0; i < 9; ++i) { const float x = -.72f + .18f * (float)i; for (float z : { -.50f, .38f }) crate(m, f, x - .02f, x + .02f, .25f, 1.40f, z, z + .12f, kSage * .9f, kNoFoot); }      // cooling fins
+    for (float x : { -.45f, 0.0f, .45f }) {                      // three phases, up to the ceiling
+        lathe(m, f.at(x, 1.55f, 0), { { .09f, 0 }, { .05f, .05f }, { .09f, .09f }, { .05f, .14f }, { .08f, .18f }, { .03f, .26f } }, Vec3(.34f, .16f, .10f), 10);
+        rod(m, f.at(x, 1.80f, 0), f.at(x, high, 0), .018f, .018f, Vec3(.72f, .40f, .24f), 6);
+    }
+    k.solid(f, -1.0f, 1.0f, 0, 1.6f, -.55f, .55f, Surface::Metal);
+}
+}
+
 void mailRoom(Storey& k, int room, int way) {
+    inRows(k, room, way, 3.4f, [&](const Face& at) { sortingTable(k, at); });
     const Face f = k.wall(room, across(way));
     NyPart& q = k.part(shifted(f, .5f * f.len));
     Mesh &m = q.of(K::Wood), &p = q.of(K::Plaster);
@@ -157,6 +196,7 @@ void mailRoom(Storey& k, int room, int way) {
     k.troughs(room, 2.8f, 75);
 }
 void switchRoom(Storey& k, int room, int way) {
+    inRows(k, room, way, 4.2f, [&](const Face& at) { transformer(k, at, k.ceiling(room)); });
     const Face f = k.wall(room, across(way));
     NyPart& q = k.part(shifted(f, .5f * f.len));
     Mesh& m = q.of(K::Metal);
