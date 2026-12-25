@@ -152,6 +152,13 @@ void Psyche::meet(PsySelf& s, const PsyPerson& p) {
     s.need[(int)PsyNeed::Company] = s.trait(PsyTrait::Sociable) * (p.pair ? 0.15f : 0.35f + 0.5f * psyUnit(s.rng, 9));
     s.need[(int)PsyNeed::Fun] = s.trait(PsyTrait::Playful) * (0.3f + 0.6f * psyUnit(s.rng, 10));
     s.regard = regard(id);
+    if (p.soul >= 0 && p.is && only < 0) {
+        s.soul = id = 0x53000000u + (uint32_t)p.soul;
+        s.kind = p.kind;
+        for (int i = 0; i < kPsyTraits; ++i) s.is[i] = p.is[i];
+        s.joy = p.joy; s.anger = 0.6f * p.anger; s.fear = 0.7f * p.fear; s.sorrow = p.sorrow; s.regard = p.regard;
+        return;
+    }
     if (PsySoul* o = soul(id, false)) if (o->lastDay != m_f.day) { ++o->met; o->lastDay = m_f.day; }
 }
 

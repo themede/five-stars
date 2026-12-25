@@ -30,6 +30,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -43,7 +44,7 @@ class CurbCars;
 struct PoliceWorks;
 
 // ---- what it is told, every frame -------------------------------------------------
-struct PolicePasser { Vec3 pos; bool hurt = false; };                         // somebody about: a witness, a shoulder to hide behind, or lying there
+struct PolicePasser { Vec3 pos; bool hurt = false; int soul = -1; };                         // somebody about: a witness, a shoulder to hide behind, or lying there
 struct PolicePatrol {                                                         // a car, van, engine or ambulance of CityService
     WagonKind kind = WagonKind::PoliceCar;
     int   unit = -1;
@@ -134,6 +135,10 @@ public:
     // `walk` so that whoever steps on a crossing is seen by the drivers.
     void init(const NewYork& city, const RoadNet& roads, const StandTops& tops, const NyDetail* detail, WalkNet& walk, uint32_t seed = 0xB1E5u);
     PoliceTuning tuning;
+    // Somebody of PolicePasser::soul has seen or heard it: does he ring, and what does he say? May be left out.
+    std::function<bool(int soul, PoliceAct a, PoliceLook& look, Vec3& where)> testify;
+    // Somebody has come to them with it, later.
+    void told(PoliceAct a, const PoliceLook& look, const Vec3& where, float severity = 1.0f);
 
     // ---- what the player does ----------------------------------------------------
     // At a place, by hand or by car. Whether anybody knows of it is found out here.

@@ -34,6 +34,11 @@ PsySoul* Psyche::soul(uint32_t id, bool make) {
 }
 
 void Psyche::remember(PsySelf& s, PsyWhat what, float weight, float sure, uint32_t about, uint8_t hands) {
+    if (s.body.soul >= 0 && about == 0) {
+        if (hands == 0 && m_lasting.size() < 64) m_lasting.push_back({ s.key, what, weight * sure });
+        s.regard = clampf(s.regard + 0.5f * weight * sure, -1.0f, 1.0f);
+        return;
+    }
     PsySoul* o = soul(s.soul, true);
     PsyMemory* same = nullptr;
     for (PsyMemory& m : o->memories) if (m.what == what && m.about == about) same = &m;
