@@ -90,6 +90,17 @@ int main() {
     check(plain > .12f && plain < .45f && plain < strong, "an ordinary fit man at work: some on the forearm", plain);
     check(fat < .02f, "a stout one: none", fat);
 
+    std::puts("-- people differ, and age");
+    {
+        float lo[2] = { 9, 9 }, hi[2] = {};
+        for (uint32_t who = 1; who <= 40; ++who) { SkinState k; k.init(who); k.setNature(who, 30); for (int i = 0; i < 1200; ++i) k.update(1 / 30.0f, hard, FigureShape()); const float v[2] = { k.blush(), k.sweat() }; for (int j = 0; j < 2; ++j) { lo[j] = std::min(lo[j], v[j]); hi[j] = std::max(hi[j], v[j]); } }
+        check(hi[0] - lo[0] > .2f && lo[0] > .4f, "forty people after the same run: the reddest against the palest", hi[0] - lo[0]);
+        check(hi[1] - lo[1] > .2f && lo[1] > .3f, "and the wettest against the driest", hi[1] - lo[1]);
+        SkinState o, y; o.init(1); y.init(1); o.setNature(5, 78); y.setNature(5, 25); for (int i = 0; i < 1800; ++i) { o.update(1 / 30.0f, hard, FigureShape()); y.update(1 / 30.0f, hard, FigureShape()); }
+        check(o.sweat() < .85f * y.sweat() && o.veins() > 1.3f * y.veins(), "at 78 less sweat and more veins than at 25", o.veins() / y.veins());
+        SkinState n; n.init(1); n.setNature(1, std::nanf("")); n.update(1, hard, FigureShape()); check(n.blush() >= 0, "an age that is not a number", n.blush());
+    }
+
     std::puts("-- joined to BodyHeat");
     {
         BodyHeat h; h.init(makePhysique(1.8f, 0)); SkinState k; k.init(1); ThermalWork w; w.gait = 2; w.effort = .8f; h.setWork(w);

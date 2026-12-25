@@ -49,7 +49,8 @@ struct FleshBody {
 };
 // `hold` 0 .. 1: how firmly the clothes keep it (a T-shirt .2, a buttoned coat .7).
 // `tense` per zone [kFleshZones], 0 .. 1, or null: what hangs on a tense muscle does not swing (MuscleWork::zones).
-FleshBody fleshBody(const FigureShape& shape, float female, float hold = .25f, const float* tense = nullptr);
+// `age` in years: from fifty on the skin holds less and everything hangs a little looser.
+FleshBody fleshBody(const FigureShape& shape, float female, float hold = .25f, const float* tense = nullptr, float age = 30);
 
 class SoftFlesh {
 public:
