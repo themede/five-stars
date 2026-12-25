@@ -2,7 +2,7 @@
 // =============================================================================
 //  LoadGuard.h - a development build leaves the computer room to breathe.
 //
-//  Processor: the process runs on the lowest 70% of the cores, the same ones as
+//  Processor: the process runs on the lowest 60% of the cores, the same ones as
 //  every build and test (tools/load/cap.ps1), so all of them together stay
 //  under 75% of the machine.
 //  Graphics card: the load of the WHOLE card is read from the driver (NVML,
@@ -97,7 +97,7 @@ private:
         if (!GetProcessAffinityMask(GetCurrentProcess(), &mine, &all) || !all) return;
         int n = 0;
         for (DWORD_PTR m = all; m; m &= m - 1) ++n;
-        const int keep = std::max(1, n * 7 / 10);
+        const int keep = std::max(1, n * 6 / 10);
         DWORD_PTR low = 0, left = all;
         for (int i = 0; i < keep; ++i) { const DWORD_PTR b = left & (~left + 1); low |= b; left ^= b; }
         if (mine & low) SetProcessAffinityMask(GetCurrentProcess(), mine & low);

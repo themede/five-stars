@@ -11,8 +11,8 @@ works on this computer while sessions run on it.
    powershell -NoProfile -ExecutionPolicy Bypass -File C:\projects\person\tools\load\cap.ps1
    ```
 
-   It keeps the session and everything it starts on 70% of the cores, the same ones for
-   all sessions. Run it again after the app or the session was restarted. Do not undo it
+   It keeps the session and everything it starts on 60% of the cores, the same ones for
+   all sessions; the rest is for the user's own programs. Run it again after the app or the session was restarted. Do not undo it
    (no `start /affinity`, no raised priority).
 2. **Look before something heavy** (a full build, a test suite, the game):
    `cap.ps1 -Show`. If the card is at 60% or more, or the processor at 75%, wait for the

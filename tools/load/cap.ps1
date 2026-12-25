@@ -5,7 +5,7 @@
     ... cap.ps1 -Parent                                                              only the calling shell (build.bat)
     ... cap.ps1 -Show                                                                change nothing, print the load now
 
-  Everything of ours runs on the same 70% of the cores (at normal
+  Everything of ours runs on the same 60% of the cores (at normal
   priority: a session with a lower one than the others gets nothing done), so any number of
   sessions together stay there; the rest, with what Windows itself does, is what
   keeps the total under 75%. Children inherit the cores of their parent: one
@@ -25,10 +25,10 @@ if ($Show) {
     exit 0
 }
 
-# The same count as LoadGuard.h: the lowest 70% of the cores.
+# The same count as LoadGuard.h: the lowest 60% of the cores.
 $all = (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
 if ($all -gt 62) { 'more than 62 processors: not capped'; exit 0 }
-$keep = [math]::Max(1, [math]::Floor($all * 0.7))
+$keep = [math]::Max(1, [math]::Floor($all * 0.6))
 $mask = ([int64]1 -shl $keep) - 1
 
 $procs = @{}; $kids = @{}

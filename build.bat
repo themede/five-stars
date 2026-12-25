@@ -1,9 +1,9 @@
 @echo off
 setlocal enabledelayedexpansion
 
-rem Only 70% of the cores, so the computer stays usable (CLAUDE.md).
+rem Only 60% of the cores, so the computer stays usable (CLAUDE.md).
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\load\cap.ps1" -Parent >nul 2>nul
-set /a JOBS=NUMBER_OF_PROCESSORS*7/10
+set /a JOBS=NUMBER_OF_PROCESSORS*6/10
 if %JOBS% lss 1 set JOBS=1
 
 set "PF86=%ProgramFiles(x86)%"
