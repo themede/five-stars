@@ -66,10 +66,12 @@ and `touch_bump`, `fall_and_rise`, `crowd_motion` pass in it; the game was not b
   `loseFeet` and `reset`.
 - `src/game/Crowd.*`: `setRise`, `setSteps`, and the limp passed to the rise hook.
 
-With `FallBody` of `fall-real` (their note in the shared folder): it carries from "the feet are gone" to "he stands".
-`StepHook` sits before that and does not meet it. For getting up there must be one owner: either `FallBody` ends at Down
-and `Rise` takes the lying pose, or it runs `GetUp` itself and `setRise` is not called for that body. The first is
-simpler and is what the films here show.
+Agreed with `fall-real` (2026-12-25, not written yet, a step for after both branches are merged): `BodyPerson` carries
+the player's fall until the end of its Lie (still, pause over, not held down), not the first Down frame: `phase()` says Down
+while the limbs still settle. Then it lets the parts go and `Rise::begin(body, drawn pose, landingSpeed())` takes the pose; if that says
+no, the director's own `GetUp` goes on. While `Rise` draws, `heroParts.watch(dt, body, pose)` is called each frame, so that a hit can
+`take()` the body back at its real speed. The movement key (`setWantsUp`) then has to shorten their Lie, since `Knockdown` is not in Down.
+`StepHook` comes before the feet are gone and does not meet any of this.
 
 ## Proof
 
