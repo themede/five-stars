@@ -44,12 +44,24 @@ float StepRace::rnd() {
     return (float)((m_rng >> 8) & 0xFFFFFF) / 16777216.0f;
 }
 
+void StepRace::steer(float rad) {
+    const Quat q = Quat::rotY(rad);
+    m_dir = rotate(q, m_dir);
+    m_carry = rotate(q, m_carry);
+    m_yaw = wrapPi(m_yaw + rad);
+}
+
 void StepRace::start(const BodySense& s, const Vec3& dir, float speed, const Vec3& carry, Style style) {
     const HumanRig& r = *m_rig;
     m_style = style;
     m_state = State::Racing;
     m_dir = normalizeSafe(flat(dir), yawForward(s.yaw));
     m_carry = flat(carry);
+    if (m_steady) {
+        const float most = 0.45f * m_vLose;
+        if (style != Style::Slip) m_carry += m_dir * std::max(speed - most, 0.0f);
+        speed = std::min(speed, most);
+    }
     m_yaw = s.yaw;
     m_time = m_calm = m_air = m_settle = m_push = 0.0f;
     m_steps = 0;
@@ -154,7 +166,7 @@ Vec3 StepRace::supportAt(float ahead) const {
         }
         gone += mv;
     }
-    const float brake = 2.6f, cv = lengthXZ(m_carry);
+    const float brake = m_brake, cv = lengthXZ(m_carry);
     const float tb = std::min(ahead, cv / brake);
     const Vec3 carried = cv > 1.0e-3f ? m_carry * ((cv * tb - 0.5f * brake * tb * tb) / cv) : Vec3();
     return m_support + m_dir * gone + carried;
@@ -319,7 +331,7 @@ void StepRace::moveFoot(const BodySense& s, Foot& f, int side, float dt) {
     const Vec3 toe = p + fw * (0.205f * m_k);
     const float lip = floorUnder(s, Vec3(toe.x, now, toe.z), 0.45f * m_k);
     // The real sole counts, not the planned one: it is late, and it is solid.
-    const float real = s.at(sided(Part::FootL, side)).pos.y - 0.0575f * m_k;
+    const float real = m_poser.drawn ? now : s.at(sided(Part::FootL, side)).pos.y - 0.0575f * m_k;
     if (lip > std::min(now, real) + 0.004f && f.t < 0.9f && f.wait < 0.40f) {
         f.wait += dt;
         p = Vec3(f.at.x, p.y, f.at.z);
@@ -426,7 +438,7 @@ void StepRace::pickHands(const BodySense& s, float dt) {
         h.off = std::max(h.off - dt, 0.0f);
         const bool racing = m_state == State::Racing;
         if (!h.going && !h.on) {
-            if (!racing || h.off > 0.0f || m_race.v < 0.25f || speedShare() < 0.38f) continue;
+            if (!racing || h.off > 0.0f || m_race.v < 0.25f || speedShare() < (m_poser.drawn ? 0.10f : 0.38f)) continue;
             Vec3 at, n;
             bool pull = false;
             int box = -1, shape = -1;
@@ -586,7 +598,9 @@ void StepRace::shape(const BodySense& s, float dt) {
     for (int i = 0; i < 2; ++i) {
         const Foot& f = m_foot[i];
         BodyPoser::Place p = m_poser.footAt(i, f.at + Vec3(0, f.y, 0), f.yaw, f.pitch);
-        p.carry = f.swing || f.y > 0.001f ? 0.0f : smoothstep01(f.age / 0.06f);
+        // Drawn, the hips are let go as the leg folds, not in the frame it lifts.
+        const float off = m_poser.drawn && f.swing && !f.down && m_steps > 1 ? 1.0f - smoothstep01(f.t / 0.40f) : 0.0f;
+        p.carry = f.swing || f.y > 0.001f ? off : smoothstep01(f.age / (m_poser.drawn ? 0.12f : 0.06f));
         // The knee over the foot, a little out.
         p.hint = p.at + fwd * (0.8f * m_k) + right * (0.16f * m_k * sideSign(i)) + Vec3(0, 0.45f * m_k, 0);
         m_poser.place(2 + i, p);
@@ -675,7 +689,13 @@ bool StepRace::update(const BodySense& s, float dt, BodyGoal& goal) {
             const BalanceRace::End e = m_race.step(h, along - push, &mv);
             m_support += m_dir * mv + m_carry * h;
             const float cv = lengthXZ(m_carry);
-            m_carry = cv > 2.6f * h ? m_carry * ((cv - 2.6f * h) / cv) : Vec3();
+            m_carry = cv > m_brake * h ? m_carry * ((cv - m_brake * h) / cv) : Vec3();
+            if (e == BalanceRace::End::Lost && m_steady) {
+                m_race.x = std::min(m_race.x, 0.6f * m_race.leanLimit);
+                m_race.v *= 0.5f;
+                m_race.travel = 0.0f;
+                break;
+            }
             if (e == BalanceRace::End::Lost) { m_state = State::Lost; break; }
             won = e == BalanceRace::End::Won && lengthXZ(m_carry) < 0.25f;
         }
@@ -685,7 +705,8 @@ bool StepRace::update(const BodySense& s, float dt, BodyGoal& goal) {
     }
 
     // ---- the body as it really is ------------------------------------------
-    const Vec3 err = flat(s.com - (m_support + m_dir * m_race.x));
+    // Drawn, the body is the plan a spring later: nothing to learn from it.
+    const Vec3 err = m_poser.drawn ? Vec3() : flat(s.com - (m_support + m_dir * m_race.x));
     m_drift = dampV(m_drift, clampLength(err, 0.22f * m_k), 5.0f, dt);
     m_air = s.supported ? 0.0f : m_air + dt;
     const float hipY = s.at(Part::Pelvis).pos.y - s.groundY;
@@ -706,7 +727,7 @@ bool StepRace::update(const BodySense& s, float dt, BodyGoal& goal) {
     }
     // What the caught foot took out of the body the plan has to lose as well:
     // first the walk that was still in it, then the race.
-    if (m_state == State::Racing && m_time > 0.05f && m_style != Style::Shove) {
+    if (m_state == State::Racing && m_time > 0.05f && m_style != Style::Shove && !m_poser.drawn) {
         const float cv = lengthXZ(m_carry);
         const Vec3 cd = cv > 1.0e-3f ? m_carry * (1.0f / cv) : m_dir;
         const float over = dot(m_carry + m_dir * m_race.v - flat(s.comVel), cd);
@@ -716,9 +737,9 @@ bool StepRace::update(const BodySense& s, float dt, BodyGoal& goal) {
             if (cv < 0.2f && over > 0.4f) m_race.v = std::max(m_race.v - (over - 0.4f) * (1.0f - std::exp(-5.0f * dt)), 0.0f);
         }
     }
-    if (slam > 3.4f) m_state = State::Lost;                 // off the wall like a sack
-    if (s.up.y < 0.42f || hipY < 0.50f * m_rig->hipHeight || length(err) > 0.55f * m_k || m_air > 0.40f ||
-        !s.conscious || !s.alive)
+    if (slam > 3.4f && !m_steady) m_state = State::Lost;                 // off the wall like a sack
+    const bool gone = s.up.y < 0.42f || hipY < 0.50f * m_rig->hipHeight || length(err) > 0.55f * m_k || m_air > 0.40f;
+    if ((gone && !m_steady) || !s.conscious || !s.alive)
         m_state = State::Lost;
 
     // ---- the feet ----------------------------------------------------------
