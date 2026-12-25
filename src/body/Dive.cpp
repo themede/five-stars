@@ -99,7 +99,7 @@ float AcroWorld::wallAhead(const Vec3& p, const Vec3& dir, float y0, float y1, f
 //  The outside of the body. Sizes are the character mesh's own (cloth and
 //  all) on the 1.79 m rig; tests/body_acro.cpp measures them against it.
 // ---------------------------------------------------------------------------
-void BodyShape::build(const HumanRig& r) {
+void BodyBalls::build(const HumanRig& r) {
     m_balls.clear();
     // Each part by its own size: in a child the head is most of a grown one.
     auto sizeOf = [&](Part p) {
@@ -178,7 +178,7 @@ static float ballGap(const Vec3& c, float r, const AcroWorld& w, float under) {
     return g;
 }
 
-float BodyShape::gap(const Pose& p, const AcroWorld& w, bool trunkOnly, int* which) const {
+float BodyBalls::gap(const Pose& p, const AcroWorld& w, bool trunkOnly, int* which) const {
     float best = 1.0e9f;
     const float under = p.worldPos[0].y + 0.35f;      // root = pelvis in a path pose
     for (size_t i = 0; i < m_balls.size(); ++i) {
@@ -190,7 +190,7 @@ float BodyShape::gap(const Pose& p, const AcroWorld& w, bool trunkOnly, int* whi
     return best;
 }
 
-float BodyShape::partGap(const Pose& p, const AcroWorld& w, Part part) const {
+float BodyBalls::partGap(const Pose& p, const AcroWorld& w, Part part) const {
     float best = 1.0e9f;
     const float under = p.worldPos[0].y + 0.35f;
     for (const BodyBall& b : m_balls)
