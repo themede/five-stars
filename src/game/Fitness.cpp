@@ -26,7 +26,7 @@ constexpr double kShare[2][G] = {                       // of all muscle: neck .
     { .022, .056, .042, .150, .048, .033, .125, .120, .315, .089 } };
 constexpr double kAtZero = 0.68, kPerUnit = 0.64;       // muscle of the shape -> times the ordinary
 constexpr double kUntrained = 1.15;                     // most muscle of people of the street, over the ordinary under the same weight
-constexpr double kLeast = 0.42, kMost = 2.25;           // the same scale: limits of a living body
+constexpr double kLeast = 0.42, kMost = 1.96;            // the same scale: limits of a living body
 
 // --- energy, kcal ---
 constexpr double kFatKcal = 9440, kLeanKcal = 1816;     // held by a kilogram
@@ -52,7 +52,7 @@ constexpr double kBearing[G] = { .8, .6, .7, 1.1, .6, .5, 1.2, 1.2, 1.15, 1.3 };
 constexpr double kGrows[G] = { 1, 1.1, 1.1, 1.05, 1.1, 1, .95, 1, .97, .85 };       // how far training takes it, against the rest
 constexpr double kPerFatH2 = 0.025;                     // more muscle per kg/m^2 of fat carried
 constexpr double kInBed[G] = { .95, .88, .88, .80, .88, .92, .80, .70, .71, .54 };  // what is left after months in bed
-constexpr double kHeartBed = 0.5, kHeartMost = 0.55, kHeartWork = 0.2;
+constexpr double kHeartBed = 0.5, kHeartMost = 0.40, kHeartWork = 0.2;
 
 double sat(double x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 double mix(double a, double b, double t) { return a + (b - a) * t; }
@@ -312,7 +312,7 @@ Living moving(float speed) {
     while (i < kOnFootRows - 2 && v > kOnFoot[i + 1].v) ++i;
     Living l = working(mix(kOnFoot[i].met, kOnFoot[i + 1].met, sat((v - kOnFoot[i].v) / (kOnFoot[i + 1].v - kOnFoot[i].v))));
     // Running is a little training for the legs; walking is ordinary life.
-    trains(l, { { kGluteMuscles, .8f }, { kThighMuscles, 1.f }, { kCalfMuscles, 1.5f }, { kCoreMuscles, .3f } }, (float)sat((v - 1.8) / 1.2));
+    trains(l, { { kGluteMuscles, .27f }, { kThighMuscles, .33f }, { kCalfMuscles, .5f }, { kCoreMuscles, .1f } }, (float)sat((v - 1.8) / 1.2));
     return l;
 }
 
@@ -402,14 +402,15 @@ float hungerOf(const FitBody& b) {
     const double full = b.fuel / fuelMax(b), used = std::max(b.usualFat, 0.6 * f.fatRef);
     double usual = 0;
     for (int g = 0; g < G; ++g) usual += f.ordinary(b, g) * f.ref[g];
-    const double lost = bound((used - b.fat) / used, -0.3, 1) + 1.5 * bound(1 - sumOf(b.muscle) / usual, 0, 0.5);
+    const double more = (used - b.fat) / used;              // fat put on takes hunger away, but not from an empty blood
+    const double lost = (more < 0 ? std::max(more, -0.3) * sat(2 * full) : std::min(more, 1.0)) + 1.5 * bound(1 - sumOf(b.muscle) / usual, 0, 0.5);
     return (float)sat(0.40 * (1 - sat(b.stomach / 500)) + 0.30 * bound(1 - 2 * full, -1, 1) + std::min(lost, 0.6));
 }
 double forceOf(const FitBody& b) {
     // With nothing in the blood the lean feel it more: a body lighter by hunger is not a faster one.
     const Frame f(b);
     const double left = b.fat / f.essential - 1, thin = bound(1 - b.fat / std::max(b.usualFat, 0.6 * f.fatRef), 0, 1);
-    return mix(0.75 - 0.3 * thin, 1, sat(b.fuel / fuelMax(b) / 0.25)) * mix(0.65, 1, sat(left / 0.6));
+    return mix(0.90 - 0.45 * thin, 1, sat(b.fuel / fuelMax(b) / 0.25)) * mix(0.65, 1, sat(left / 0.6));
 }
 double skillOf(const FitBody& b) {
     // Whoever trains gets stronger long before he gets bigger.
@@ -602,7 +603,7 @@ struct Kind { float ageMin, ageMax, women, taller, shoulders, heart; };
 const Kind kKinds[(int)Figure::Count] = {
     { 18, 75, .50f, 0, 0, 1.00f },          // Ordinary
     { 18, 75, .50f, 0, 0, 1.00f },          // Thin
-    { 18, 75, .45f, 0, 0, 1.45f },          // Runner
+    { 18, 75, .45f, 0, 0, 1.35f },          // Runner
     { 18, 65, .40f, .02f, .4f, 1.20f },     // Athlete
     { 22, 62, .15f, 0, .7f, 1.00f },        // Bodybuilder
     { 25, 55, .05f, .08f, .8f, 1.00f },     // Strongman

@@ -55,7 +55,9 @@ struct FitLife {
     }
     Living kept(Living l) const {
         if (selfKept) {
-            l.kcal = std::max(l.kcal, (float)(keepKcal(body, l.work) / 24.0));
+            // Somebody lean who grows would pay for it with the last of his fat.
+            const float lean = fatShare(body) < lerpf(0.08f, 0.16f, saturate(body.female)) ? 1.1f : 1.0f;
+            l.kcal = std::max(l.kcal, lean * (float)(keepKcal(body, l.work) / 24.0));
             l.protein = std::max(l.protein, (float)(1.6 * massOf(body) / 24.0));
             l.sleep = std::max(l.sleep, 1.0f / 3.0f);
         }
@@ -74,7 +76,7 @@ struct FitLife {
         const float most = body.ceiling;
         body = fitFromShape(specOf(body, spec), f);
         heartOf(body, nearestFigure(f));
-        body.ceiling = std::max(body.ceiling, most);
+        if (most == kHelpedCeiling) beyondNature(body, true);      // the help stays, what another figure needed does not
         remake();
     }
 

@@ -272,7 +272,7 @@ static void testStudies() {
         Routine r;
         r.cardio = 5;
         for (int w = 0; w < 16; ++w) live(b, 7 * kDay, routine(b, r));
-        within(b.heart, 1.12, 1.5, "five hours of running a week for 16 weeks: heart (1.15 to 1.2 on average)");
+        within(b.heart, 1.12, 1.35, "five hours of running a week for 16 weeks: heart (1.15 to 1.2 on average)");
         const auto grown = [&b](int g) { const FigureShape m = shapeOf(b); return m.muscle[g]; };
         b = fitFromShape(spec(25, 1.78f, 0, 0), FigureShape());
         r.cardio = 0; r.sets = 15; r.surplus = 0;
@@ -797,6 +797,32 @@ static void testPlayer() {
         check(f.starving() > 0 && f.who.phys.strengthPerKg() < .75f * run.who.phys.strengthPerKg(), "nothing eaten to the end: health goes, and the strength handed on with it", f.starving());
         const Physique w = f.worn();
         check(w.arm == 0 && w.leg == 0 && w.mass == f.who.phys.mass, "for a rig built by height: nobody measured the arm", w.mass);
+    }
+    // A thin one, looked after, does not burn his last fat to pay for growing.
+    for (int w = 0; w < 2; ++w) {
+        FitLife f;
+        f.start(spec(30, w ? 1.65f : 1.79f, (float)w, 0), figureShape(Figure::Thin));
+        for (int h = 0; h < 180 * 24 / 10 * 10; ++h) live(f.body, 360, f.kept(FitLife::now(h % 20 < 12 ? 3.5f : 0, false, false, 1, false, h % 20 == 19)), f.rules);
+        check(forceOf(f.body) > .97 && fatShare(f.body) > (w ? .13f : .06f), w ? "a thin woman on the move, looked after: share of fat" : "a thin man on the move, looked after: share of fat", fatShare(f.body));
+    }
+    {   // One day without food at the pace of life: published, no strength lost.
+        FitBody day1 = fitFromSpec(spec(30, 1.79f, 0, 22));
+        live(day1, 16 * 3600, doing(Act::Stand));
+        within(forceOf(day1), .85, 1, "sixteen hours without food, strength left (published 1)");
+        FitBody full = hero;
+        for (int h = 0; h < 72; ++h) { eat(full, foodOf(Food::Burger)); live(full, 3600, up, game); }
+        full.fuel = full.stomach = 0;
+        check(hungerOf(full) > .65f, "nothing in the blood is hunger, fat or not", hungerOf(full));
+    }
+    {   // The slider there and back.
+        FitLife f;
+        f.start(s);
+        f.become(figureShape(Figure::Bodybuilder));
+        f.become(FigureShape());
+        check(std::fabs(f.body.ceiling - kNaturalCeiling) < .02f, "a bodybuilder and back: the natural limit again", f.body.ceiling);
+        beyondNature(f.body, true);
+        f.become(figureShape(Figure::Thin));
+        check(f.body.ceiling >= kHelpedCeiling, "and help once given stays", f.body.ceiling);
     }
     // FitLife: nobody has to feed him while the game has no food, and running about does no harm.
     FitLife f;
