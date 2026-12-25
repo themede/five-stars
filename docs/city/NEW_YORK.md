@@ -356,3 +356,28 @@ gallery played, the tea cups boarded; the other rides only in the tests' own pic
 Frame on Fifth Avenue: 6.7 ms on average, 7.9 p95 (6.2 before; other programs were running).
 Not done: sunbathers, bathers and volleyball have spots but no poses; ride sounds are borrowed
 from the city's; the arcade's cabinets are scenery.
+
+## Signs and screens
+
+`src/world/NySigns*` and `src/render/CityScreens*`: 5,601 shop fronts with invented names, 496
+blade signs, 113 neon boards, awnings, goods and boards on the pavement, murals; 726 lit screens
+that play 64 programmes, the day's events among their news. About 300 MB of the card's memory;
+`buildNySigns(city, out, 0)` leaves the trimmings out. Seen in the game by day and at night. Tests:
+`ny_signs` 15, `city_screens` 30, `city_screens_type` 15 checks, 0 failed.
+
+## The services on foot
+
+`src/game/CityPolice*`: beats, riders, wardens, medics, firemen; a hunt that knows only what
+somebody saw and rang up about, a search, road blocks, a helicopter, arrest, the station's desk.
+In New York they decide the stars (`Wanted::follow`); every crime goes through `crime` in
+`main.cpp` to `CityPolice::act`. `-policescene name` begins a scene and turns the camera to it.
+Seen in the game: medics at a collapse, a hunt after a shot. Not seen yet: the arrest, the station,
+the road block, the helicopter. Not done: an ambulance leaves before its medics are through; the
+helicopter has no sound of its own.
+
+## Incidents
+
+`src/game/Incidents*`: 61 things that happen to somebody near the player, 283 ways for them to end;
+some come back days later. `F` and 1 to 4 answer (`StreetHud.h` shows it). `-incident key` begins
+one. Tests: 25 and 6 checks, 0 failed; wired, not yet watched in the game. Discounts are not given in
+the shops yet.

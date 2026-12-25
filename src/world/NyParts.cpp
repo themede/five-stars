@@ -12,6 +12,7 @@
 #include "NyHomes.h"
 #include "NyShops.h"
 #include "NyShore.h"
+#include "NySigns.h"
 #include "NyStreet.h"
 #include "NySubway.h"
 
@@ -35,6 +36,7 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out, unsign
     if (!(without & NyWithoutCivic)) buildNyCivic(city, net, out);
     buildNyShops(city, net, out);        // after the rest: doors keep clear of what already stands
     if (!(without & NyWithoutHomes)) buildNyHomes(out);
+    if (!(without & NyWithoutSigns)) buildNySigns(city, out);      // last: it reads what already stands
     // A lift with no light of its own is a black box at night.
     for (const NyPlace& p : out.places) {
         if (p.use != NyUse::Lift) continue;
@@ -55,6 +57,7 @@ std::vector<std::unique_ptr<NyMover>> makeNyMovers() {
     all.push_back(makeNyPark());
     all.push_back(makeKings());
     all.push_back(makeNyCivic());
+    all.push_back(makeNySigns());
     return all;
 }
 }

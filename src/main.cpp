@@ -201,6 +201,12 @@
 #include "game/CurbLife.h"
 #include "game/ShoreRides.h"
 #include "game/SpotCrowd.h"
+#include "game/CityPolice.h"
+#include "game/CityPoliceDraw.h"
+#include "game/Incidents.h"
+#include "game/StreetHud.h"
+#include "render/CityScreens.h"
+#include "world/NySigns.h"
 #include "world/NyShore.h"
 #include "game/CityEvents.h"
 #include "game/CityEventsDraw.h"
@@ -1693,6 +1699,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     nyharbour::HarbourMover* harbour = nullptr;
     float carrierYaw = 0.0f;
     bool  wasCarried = false;
+    CityScreens   nyScreens;              // the lit screens over the streets and in the windows
+    int           screenDay = 0;
+    float         screenHour = 0.0f;
     ShoreRides    shore;                  // the pleasure ground at the sea
     ShoreAnswer   shoreAns;
     NyShoreMover* shoreThings = nullptr;
@@ -2386,6 +2395,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Folk      street;                     // and on the pavements
     CityEvents       events;              // fairs, parades, fires, whatever today brings
     CityEventsDraw   eventsDraw;
+    CityPolice       police;
+    CityPoliceDraw   policeDraw;
+    Incidents        incidents;
+    IncidentsThings* incidentThings = nullptr;
+    std::vector<int> shutNow;
+    EventScene       townScene;           // the events, the police and the incidents in one, as drawn
+    StreetHud        streetHud;
+    bool             streetPress = false, stolenCar = false;
+    int              streetChoice = -1;
+    uint32_t         plate = 1;
+    std::vector<PolicePasser>  policePeople;
+    std::vector<PolicePatrol>  policeCars;
+    std::vector<PoliceTraffic> policeRoad;
+    // What the player has done. In New York the town's police find out who knows of it.
+    auto crime = [&](Crime c, const Vec3& where, const Witness* ears, int n, float severity = 1.0f) {
+        if (!newYork) { wanted.report(c, where, ears, n, severity); return; }
+        switch (c) {
+        case Crime::Discharge: police.act(PoliceAct::Shot, where, severity); break;
+        case Crime::Assault:   police.act(PoliceAct::Assault, where, severity); break;
+        case Crime::Murder:    police.act(PoliceAct::Murder, where, severity); break;
+        case Crime::Property:  police.act(severity > 1.0f ? PoliceAct::Blast : PoliceAct::Damage, where, 1.0f); break;
+        case Crime::Reckless:  police.act(std::fabs(carplay.car().speedKmh()) > 29.0f ? PoliceAct::HitAndRun : PoliceAct::Bump, where, severity); break;
+        default: break;                                      // an officer: hurt() has said so
+        }
+    };
     CityAnimals      animals;
     NyAnimals*       animalThings = nullptr;
     WindBlown*       blown = nullptr;
@@ -2435,6 +2469,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         folk.survey(nyc, nycDetail, nycTops);              // while the parts still have their geometry
         street.surveyStreets(nyc, nycTops, walk, roads);
         events.init(nyc, roads, nycTops, &nycDetail);
+        police.init(nyc, roads, nycTops, &nycDetail, walk);
+        incidents.init(nyc, roads, nycTops, &nycDetail, walk);
         scenes.init(nyc, roads, &nycDetail);
         animals.init(nyc, roads, nycTops, &nycDetail);
         street.reach = 125.0f; street.farOff = 85.0f;
@@ -2442,6 +2478,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             MessageBoxA(win.hwnd(), "Failed to build the New York meshes", "person", MB_ICONERROR);
             return 1;
         }
+        if (std::string why; !nyScreens.init(gfx, nySignScreens(), why)) std::fprintf(stderr, "city screens: %s\n", why.c_str());
         fleetRender.create(gfx, nycRender, fleet);
         if (!wagonRender.create(gfx, nycRender)) std::fprintf(stderr, "service vehicles have no meshes\n");
         nycMovers = makeNyMovers();
@@ -2484,6 +2521,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         eventsDraw.makeMovers(nycMovers);
         scenesDraw.init(rig);
         scenesDraw.makeMovers(nycMovers);
+        policeDraw.init(rig);
+        policeDraw.makeMovers(nycMovers);
+        nycMovers.push_back(std::make_unique<IncidentsThings>());
+        incidentThings = static_cast<IncidentsThings*>(nycMovers.back().get());
         nycMovers.push_back(std::make_unique<NyAnimals>());
         animalThings = static_cast<NyAnimals*>(nycMovers.back().get());
         nycMovers.push_back(std::make_unique<WindBlown>());
@@ -2511,6 +2552,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hero.teleport(at);
         }
     }
+    // `-incident key` and `-policescene name` begin one beside the player.
+    std::string incidentWant = flagText(L"-incident"), policeWant = flagText(L"-policescene");
     // The solid boxes around a point, moved into the pool when it has gone far
     // enough for the last lot to be running out.
     Vec3 poolAt(1e9f, 0, 1e9f);
@@ -2546,7 +2589,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The stalls, stages and lorries of an event come and go, so theirs are set every frame.
     auto placeEventSolids = [&] {
         solidNow.clear();
-        for (const auto* some : { &events.scene().solids, &scenes.solids() })
+        for (const auto* some : { &std::as_const(townScene).solids, &scenes.solids() })
             for (const EventSolid& s : *some) if (lengthXZ(s.centre - hero.state().pos) < 60.0f) solidNow.push_back(s);
         std::sort(solidNow.begin(), solidNow.end(), [&](const EventSolid& a, const EventSolid& b) {
             return lengthXZ(a.centre - hero.state().pos) - length(a.half) < lengthXZ(b.centre - hero.state().pos) - length(b.half); });
@@ -2565,6 +2608,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     };
     bool nycFirst = true;
     if (newYork) {
+        police.tuning = PoliceTuning();
         cam.farPlane = nyc.cfg.farPlane;
         cam.nearMax = 0.20f;
     }
@@ -2833,7 +2877,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (newYork) x.keep("shops", shops.save());
         if (newYork) x.keep("games", games.records.save());
         if (newYork) x.keep("story", story.save());
-        if (newYork) { x.keep("events", events.save()); x.keep("animals", animals.save()); x.keep("chatter", chat.save()); x.keep("shore", shore.save()); }
+        if (newYork) { x.keep("events", events.save()); x.keep("animals", animals.save()); x.keep("chatter", chat.save()); x.keep("shore", shore.save()); x.keep("police", police.save()); x.keep("incidents", incidents.save()); }
         if (pages) pages->keep(x);
     };
     auto mapShops = [&] {
@@ -2848,6 +2892,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (const std::string* t = savedExtra.find("events"); t && newYork) events.load(*t);
     if (const std::string* t = savedExtra.find("animals"); t && newYork) animals.load(*t);
     if (const std::string* t = savedExtra.find("shore"); t && newYork) shore.load(*t);
+    if (const std::string* t = savedExtra.find("police"); t && newYork) police.load(*t);
+    if (const std::string* t = savedExtra.find("incidents"); t && newYork) incidents.load(*t);
     if (const std::string* t = savedExtra.find("chatter"); t && newYork) chatSaved = *t;
     if (pages) {
         pages->init({ &shops, &jobs, &journal, &story, &games.records, &phone, &dash, &nyc, &nycDetail });
@@ -3339,7 +3385,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Digits answer the job's questions while it has any.
         const bool jobAsks = (jobs.state().running() && (!jobs.state().question.empty() || jobs.state().table.live)) ||
                              !story.state().options.empty();
-        for (int k = 0; !selecting && !chatAsks && !shore.busy() && k < (int)catalogue.size(); ++k) {
+        // The street's own questions: an officer's, or somebody's in trouble.
+        const bool streetAsks = newYork && !chatAsks && (!police.choices().empty() || !incidents.choices().empty());
+        streetChoice = -1;
+        if (streetAsks && !selecting && !pageOpen) for (int k = 0; k < 4; ++k) if (win.keyPressed('1' + k)) streetChoice = k;
+        for (int k = 0; !selecting && !chatAsks && !streetAsks && !shore.busy() && k < (int)catalogue.size(); ++k) {
             if (win.keyPressed('1' + k) && !(jobAsks && k < 3)) {
                 weaponDrawn = true;
                 if (k == curWeapon) continue;
@@ -3349,7 +3399,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         }
 
-        const bool unarmed = selecting || !weaponDrawn || shore.busy();
+        const bool unarmed = selecting || !weaponDrawn || shore.busy() || police.holding();
 
         // ---- weather input -------------------------------------------------
         if (win.keyPressed('K')) {
@@ -3479,7 +3529,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const bool onFoot = newYork && busAboard < 0 && !carplay.driving() && !fate.locked() && !carplay.entryActive() && !heroFall.active();
             const auto& shoreHas = shore.offers(nycSeconds, timeOfDay, hero.state().pos);
             const ShoreOffer* shoreHere = ShoreRides::within(shoreHas, hero.state().pos);
-            if (shore.busy() || (onFoot && !carried() && shoreHere && shoreHere->open)) {
+            char streetLine[160];
+            if (newYork && (police.holding() || (!carried() && busAboard < 0 && !fate.locked() && !carplay.entryActive() &&
+                                                 (incidents.offer(streetLine, 160) || police.offer(streetLine, 160))))) {
+                streetPress = true;
+                fists.reset();
+            } else if (shore.busy() || (onFoot && !carried() && shoreHere && shoreHere->open)) {
                 shorePress = true;
                 fists.reset();
             } else if (train.aboard()) {
@@ -3579,6 +3634,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         carStock.draw(r, p, CurbCarStock::lodAt(away), away, !depth ? CurbPass::Scene : r.inDepthPrepass() ? CurbPass::Prepass : CurbPass::Shadow);
                     });
                 poolAt = Vec3(1e9f, 0, 1e9f);
+                stolenCar = true;
+                plate = plate * 2654435761u + 11u;
                 Witness seen[24];
                 int nSeen = 0;
                 for (const auto& w : street.people())
@@ -3763,7 +3820,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             helm.turn = (win.keyDown('D') ? 1.0f : 0.0f) - (win.keyDown('A') ? 1.0f : 0.0f);
         }
         if (ride.walks()) ride.walk(nycSeconds, dt, moveDir * 1.5f);
-        if (taxi.seated() || busAboard >= 0 || carried()) {
+        if (taxi.seated() || busAboard >= 0 || carried() || police.holding()) {
             moveDir = Vec3(0, 0, 0);
             gait = 1;
         }
@@ -4172,6 +4229,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     o.radius = rb->radius;
                 }
                 trafficObstacles.push_back(o);
+            }
+            if (newYork) {
+                auto step = [&](const Vec3& pos, const Vec3& vel, float half, float wide) {
+                    TrafficObstacle o;
+                    o.pos = pos; o.vel = vel; o.radius = std::max(half, wide);
+                    trafficObstacles.push_back(o);
+                };
+                for (const PoliceRoadUser& r : police.inRoad()) step(r.pos, r.vel, r.half, r.wide);
+                for (const IncidentRoadUser& r : incidents.inRoad()) step(r.pos, r.vel, r.half, r.wide);
             }
             // A deer in the road is the same kind of circle a person is: the
             // traffic already brakes for those, it has never needed to know
@@ -4585,7 +4651,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool downed = heroFall.active();
         // Hands are either on a weapon or free. Unarmed, the mouse buttons mean
         // something else entirely: left throws a punch, right puts the guard up.
-        const bool brawling = unarmed && !selecting && !driving && !carplay.entryActive() &&
+        const bool brawling = unarmed && !selecting && !police.holding() && !driving && !carplay.entryActive() &&
                               !downed && !swimming && !heroVault.active() &&
                               !fate.locked();
         bool guard = false;
@@ -4891,7 +4957,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (crowd.actor(i).health >= pedHp[i] - 0.5f) continue;
                 const Crime hit = (crowd.actor(i).health <= 0.0f)
                     ? Crime::Murder : Crime::Reckless;
-                wanted.report(hit, crowd.actor(i).pos(), ears, nEar);
+                crime(hit, crowd.actor(i).pos(), ears, nEar);
             }
         }
 
@@ -5286,6 +5352,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 earMix.impact(s.pos, s.impulse * 18.0f);
             }
         }
+        if (newYork && unarmed && fists.strike().live) {
+            const Melee::Strike& s = fists.strike();
+            float at = 0.0f;
+            if (const int man = police.ray(s.pos - s.dir * 0.35f, s.dir, 0.7f, at); man >= 0) {
+                police.hurt(man, 9.0f, s.dir * s.impulse, true);
+                fists.reportContact();
+                fists.consumeStrike();
+                earMix.impact(s.pos, s.impulse * 18.0f);
+            }
+        }
         if (unarmed && swung) {
             Witness ears[48];
             int nEar = 0;
@@ -5303,7 +5379,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         hit = (crowd.actor(i).health <= 0.0f)
                             ? Crime::CopKill : Crime::CopHit;
                 }
-                wanted.report(hit, crowd.actor(i).pos(), ears, nEar);
+                crime(hit, crowd.actor(i).pos(), ears, nEar);
             }
         }
         if (wasteDemo && !wasteOnce && fate.alive() && totalTime > 0.40f) {
@@ -5492,6 +5568,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 earMix.gun(e.pos, std::max(e.value, 10.0f), settings.volume(Opt::VolumeGuns));
                 quarrel = 6.0f;
                 if (newYork) chat.happened(ChatWhat::Shot, e.pos, 1.0f, true);
+                if (newYork && e.shooter == kPlayerEntity) {
+                    // As far as the first thing the same shot has met.
+                    float reach_ = 120.0f, at = 0.0f;
+                    for (const WeaponEvent& hit : wsys.events())
+                        if (hit.type == WeaponEventType::Impact || hit.type == WeaponEventType::Damage) reach_ = std::min(reach_, length(hit.pos - e.pos));
+                    if (const int man = police.ray(e.pos, e.dir, reach_, at); man >= 0) police.hurt(man, 34.0f, e.dir * 6.0f, true);
+                }
                 // `impulse` is the free recoil in joules. A share of that
                 // reaches the feet: the shoulder takes the rest. On ice
                 // a magnum is a stagger, not just a camera kick.
@@ -5515,7 +5598,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         if (crowd.actor(i).health <= 0.0f) continue;
                         ears[nEar++].pos = crowd.actor(i).pos() + Vec3(0, 1.55f, 0);
                     }
-                    wanted.report(Crime::Discharge, e.pos, ears, nEar);
+                    crime(Crime::Discharge, e.pos, ears, nEar);
                 }
                 break;
             case WeaponEventType::Damage:
@@ -5561,7 +5644,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         if (lengthXZ(wanted.cop(c).pos - e.pos) < 1.65f)
                             hit = (hit == Crime::Murder) ? Crime::CopKill : Crime::CopHit;
                     }
-                    wanted.report(hit, e.pos, ears, nEar);
+                    crime(hit, e.pos, ears, nEar);
                 }
                 break;
             case WeaponEventType::Impact:
@@ -5586,7 +5669,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 loose.blast(e.pos, e.value, energy);
                 barriers.blast(e.pos, e.value, energy);
                 startleAll(e.pos, std::max(e.value * 2.4f, 20.0f), 1.0f);
-                wanted.report(Crime::Property, e.pos, nullptr, 0, 1.4f);
+                crime(Crime::Property, e.pos, nullptr, 0, 1.4f);
                 // Asphalt is not fuel. The blast pours a puddle, then asks
                 // whether that puddle (or the grass it landed on) takes.
                 fires.setFuelDisk(e.pos, std::max(e.value * 0.28f, 1.6f),
@@ -5600,8 +5683,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
 
         float punchPitch = 0.0f, punchYaw = 0.0f;
-        wanted.setPursuit(cs.pos, cs.velocity, cs.yaw, driving);
-        {
+        if (!newYork) {
+            wanted.setPursuit(cs.pos, cs.velocity, cs.yaw, driving);
             const bool hidden = !wanted.inSearch(cs.pos) || interiors.indoors()
                 || (wanted.copCount() > 0 && !wanted.seen());
             wanted.update(dt, hidden);
@@ -6036,6 +6119,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.post().focusDist = cam.focusDistance();
 
         gfx.clearLights();
+        if (newYork) {
+            if (timeOfDay < screenHour - 12.0f) ++screenDay;
+            screenHour = timeOfDay;
+            CityScreensFeed sf;
+            sf.seconds = nycSeconds; sf.hour = timeOfDay; sf.day = screenDay;
+            sf.celsius = weather.temperature(); sf.rain = saturate(weather.rainRate() / 8.0f);
+            sf.wind = length(weather.windAt(cam.position())); sf.snow = weather.snowCover() > 0.1f;
+            for (const EventPlan& e : events.today()) {
+                const EventPhase ph = e.phase(timeOfDay);
+                if (ph == EventPhase::Over) continue;
+                sf.news.push_back(cityEventInfo(e.kind).name);
+            }
+            nyScreens.update(gfx, sf, cam.position());
+            nyScreens.lights(gfx, cam.position(), lampDim, 4);
+        }
         if (lampDim > 0.001f || newYork) {
             // Only the nearest fixtures need real lights. Reserve slots for
             // car headlights and screen spill even at a busy intersection.
@@ -6157,6 +6255,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 street.cap = settings.share(Opt::People, nyc.cfg.streetFolk);
                 street.closed.clear();
                 for (const EventPerson& p : events.scene().people) street.closed.push_back({ p.pos, 0.6f });
+                for (const EventPerson& p : incidents.scene().people) street.closed.push_back({ p.pos, 0.6f });
+                for (const PoliceFigure& p : police.figures()) street.closed.push_back({ p.body.pos, 0.6f });
                 for (const SceneKeep& k : scenes.keeps()) street.closed.push_back({ k.at, k.radius });
                 street.update(ff, dt);
 
@@ -6202,7 +6302,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (r.player) {
                         Witness w;
                         w.pos = r.caller + Vec3(0, 1.55f, 0);
-                        wanted.report(r.what == ChatWhat::Fist ? Crime::Assault : r.what == ChatWhat::Crash || r.what == ChatWhat::PavementCar ? Crime::Property : Crime::Discharge, r.where, &w, 1);
+                        crime(r.what == ChatWhat::Fist ? Crime::Assault : r.what == ChatWhat::Crash || r.what == ChatWhat::PavementCar ? Crime::Property : Crime::Discharge, r.where, &w, 1);
                     }
 
                 // ---- what is on today, the animals, the wind
@@ -6212,7 +6312,97 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ef.press = eventPress; ef.held = win.keyDown('F') && !carplay.driving();
                 ef.wind = weather.windAt(cam.position()); ef.rain = ff.rain;
                 events.update(ef, dt);
-                roads.setShut(events.closed());
+                // ---- the services on foot
+                PoliceFeed lf;
+                lf.seconds = nycSeconds; lf.day = events.day(); lf.hour = timeOfDay; lf.rain = ff.rain; lf.snow = weather.snowCover(); lf.wind = ef.wind;
+                lf.eye = ef.eye; lf.look = ef.aim; lf.cosView = ff.cosView;
+                lf.driving = carplay.driving();
+                lf.player = lf.driving ? carplay.car().position() : ef.player;
+                lf.playerVel = lf.driving ? carplay.car().velocity() : hero.state().velocity;
+                lf.yaw = lf.driving ? std::atan2(rotate(carplay.car().rotation(), Vec3(0, 0, 1)).x, rotate(carplay.car().rotation(), Vec3(0, 0, 1)).z) : hero.state().yaw;
+                lf.coat = shops.outfit();
+                lf.carSpeed = length(carplay.car().velocity()); lf.carPaint = (int)(plate % 8u); lf.carPlate = plate; lf.stolen = stolenCar && lf.driving;
+                lf.armed = weaponDrawn && !police.holding() && ff.afoot;
+                lf.down = heroFall.active() || fate.phase() != WastedPhase::Alive;
+                lf.press = streetPress; lf.held = win.keyDown('F'); lf.choice = streetChoice;
+                lf.away = pageOpen;
+                lf.busy = story.state().running() || jobs.state().running() || interiors.indoors() || carried() || busAboard >= 0 || taxi.seated() || games.playing() != CityGame::None;
+                lf.cash = fate.cash();
+                policePeople.clear(); policeCars.clear(); policeRoad.clear();
+                for (int i = 0; i < crowd.count(); ++i)
+                    if (lengthXZ(crowd.actor(i).pos() - lf.player) < 60.0f) policePeople.push_back({ crowd.actor(i).pos(), crowd.actor(i).health <= 0.0f });
+                for (const auto& p : street.people()) if (p->away < 60.0f) policePeople.push_back({ p->pos, false });
+                for (size_t i = 0; i < service.units().size(); ++i) {
+                    const ServiceUnit& u = service.units()[i];
+                    if (!u.out() || (u.kind != WagonKind::PoliceCar && u.kind != WagonKind::PoliceVan && u.kind != WagonKind::Ambulance && u.kind != WagonKind::FireEngine)) continue;
+                    policeCars.push_back({ u.kind, (int)i, u.state.pos, u.state.yaw, u.ride.speed(), u.doing == ServiceDoing::Scene });
+                }
+                for (const VehicleSense& s : streetCars)
+                    if (lengthSq(s.vel) > 1.0f && lengthXZ(s.pos - lf.player) < 60.0f) policeRoad.push_back({ s.pos, s.vel, s.halfLength });
+                if (lf.driving) policeRoad.push_back({ lf.player, lf.playerVel, 2.3f });
+                lf.people = policePeople.data(); lf.peopleCount = (int)policePeople.size();
+                lf.cars = policeCars.data(); lf.carCount = (int)policeCars.size();
+                lf.traffic = policeRoad.data(); lf.trafficCount = (int)policeRoad.size();
+                police.update(lf, dt);
+                for (PoliceOrder o; police.take(o);) switch (o.kind) {
+                    case PoliceOrder::Pay: fate.setCash(std::max(0, fate.cash() - (int)o.amount)); break;
+                    case PoliceOrder::Stun: if (!carplay.driving() && !heroFall.active()) heroFall.hit(hero, o.push, heroBody.height * 0.72f); break;
+                    case PoliceOrder::Hold: weaponDrawn = false; fists.reset(); games.stop(); break;
+                    case PoliceOrder::Free: break;
+                    case PoliceOrder::Move:
+                        if (carplay.driving()) { carplay.leave(); cameraFollowsCar(false); }
+                        fists.reset(); heroFall.reset(); hero.setDown(false);
+                        hero.setGroundHeight(o.pos.y); hero.teleport(o.pos); hero.setYaw(o.yaw); hero.setVelocity(Vec3());
+                        heroProbe.refY = o.pos.y;
+                        loco.reset(hero.state()); cam.init(hero.state()); refreshPool(o.pos); interiors.snap(o.pos);
+                        gfx.postfx().resetHistory();
+                        break;
+                    case PoliceOrder::Hours: timeOfDay = std::fmod(timeOfDay + o.amount, 24.0f); break;
+                    case PoliceOrder::Disarm: weaponDrawn = false; break;
+                }
+                for (PoliceRide r; police.takeRide(r);) service.call(r.kind, r.at);
+                for (Vec3 up; police.takeHelped(up);) {}                  // the crowd gets its people up itself
+                wanted.follow(police.stars(), police.seen(), police.stance() == PoliceStance::Search, police.lastKnown());
+
+                // ---- somebody in trouble, somebody who makes it
+                IncidentFeed nf;
+                nf.seconds = nycSeconds; nf.day = events.day(); nf.hour = timeOfDay; nf.eye = ef.eye; nf.aim = ef.aim;
+                nf.player = lf.player; nf.velocity = lf.playerVel; nf.driving = lf.driving; nf.carYaw = lf.yaw;
+                nf.press = streetPress; nf.held = lf.held; nf.choice = police.choices().empty() ? streetChoice : -1;
+                nf.away = pageOpen; nf.busy = lf.busy || police.stance() >= PoliceStance::Word;
+                nf.danger = quarrel > 0.0f || wanted.stars() > 0;
+                for (const PoliceFigure& p : police.figures()) nf.police = nf.police || lengthXZ(p.body.pos - nf.player) < 25.0f;
+                nf.stars = wanted.stars(); nf.money = fate.cash(); nf.rain = ff.rain; nf.snow = lf.snow; nf.wind = ef.wind;
+                incidents.update(nf, dt);
+                if (const int got = incidents.takeCash()) fate.setCash(std::max(0, fate.cash() + got));
+                if (incidents.takeStars() > 0) police.act(PoliceAct::Nuisance, nf.player);
+                for (IncidentCall c; incidents.takeCall(c);) service.call(c.kind, c.at);
+                if (nycSeconds > 1.0 && !incidentWant.empty()) { incidents.begin(incidentKind(incidentWant.c_str()), nf.player, 4.0f); incidentWant.clear(); }
+                if (nycSeconds > 1.0 && !policeWant.empty()) {
+                    for (int k = 0; k < police.sceneKinds(); ++k) if (policeWant == police.sceneName(k)) police.begin(k, lf.player, 4.0f);
+                    policeWant.clear();
+                }
+                streetPress = false;
+                if (hasFlag(L"-incident") || hasFlag(L"-policescene")) {       // the camera finds them, for a picture
+                    Vec3 at; bool have = false;
+                    if (hasFlag(L"-incident")) { if (!incidents.scene().people.empty()) { at = incidents.scene().people[0].pos; have = true; } }
+                    else for (const PoliceFigure& p : police.figures())
+                        if (!have || lengthXZ(p.body.pos - lf.player) < lengthXZ(at - lf.player)) { at = p.body.pos; have = true; }
+                    if (have) {
+                        const Vec3 off = normalizeSafe(Vec3(lf.player.x - at.x, 0, lf.player.z - at.z), Vec3(0, 0, -1));
+                        cam.setFixedView(at + off * 5.0f + Vec3(0, 2.1f, 0), at + Vec3(0, 1.0f, 0), 0.0f);
+                    }
+                }
+                townScene = events.scene();
+                police.addTo(townScene);
+                incidents.addTo(townScene);
+                incidentThings->show(incidents.things());
+
+                shutNow = events.closed();
+                shutNow.insert(shutNow.end(), police.blocked().begin(), police.blocked().end());
+                std::sort(shutNow.begin(), shutNow.end());
+                shutNow.erase(std::unique(shutNow.begin(), shutNow.end()), shutNow.end());
+                roads.setShut(shutNow);
                 if (nycSeconds < 1.0) traffic.clearShut();
                 // The day of the first snow has its snow.
                 if (const bool white = events.scene().snow > 0.05f; white != snowDay) {
@@ -6232,7 +6422,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 curb.update(curbFeed, dt);
                 curbRender.update(gfx, curb, ef.eye, dt);
                 curbLife.update(curb.events(), dt);
-                if (theftIn > 0.0f && (theftIn -= dt) <= 0.0f) wanted.report(Crime::Property, theftAt, &theftSeen, 1);
+                if (theftIn > 0.0f && (theftIn -= dt) <= 0.0f) police.act(PoliceAct::CarTheft, theftAt);
                 for (const CurbEvent& e : curb.events())
                     if (e.kind == CurbEventKind::PullOut || e.kind == CurbEventKind::Arrive) poolAt = Vec3(1e9f, 0, 1e9f);     // the kerb has changed
 
@@ -6266,6 +6456,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 af.about = animalNear.data(); af.count = (int)animalNear.size();
                 animals.update(af, dt);
                 animals.show(*animalThings, af.eye);
+                for (const AnimalPose& a : incidents.animals()) animalThings->add(a);
                 eventPress = animalPress = false;
                 const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
                 alsoThere = animals.people();
@@ -6284,7 +6475,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (p.pose == EventPose::Folk) p.act = FolkAct::OnHips;
                     alsoThere.push_back(p);
                 }
-                eventsDraw.update(events.scene(), nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &alsoThere);
+                eventsDraw.update(townScene, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &alsoThere);
+                policeDraw.update(police, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
                 scenesDraw.update(scenes, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
                 chatScreen.also.clear();
                 for (const SceneWord& w : scenes.words()) {
@@ -6293,16 +6485,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     t.away = length(w.pos - ef.player);
                     if (t.away < t.carry) chatScreen.also.push_back(t);
                 }
+                uint32_t spoken = 0;
+                auto say = [&](const std::string& text, const Vec3& head, float left) {
+                    ChatSpeech t;
+                    t.key = 0x70110000u + spoken++; t.life = 0x9011CEu; t.text = text; t.head = head; t.age = 0.6f; t.lasts = 0.6f + std::max(left, 0.4f);
+                    t.away = length(head - ef.player);
+                    if (t.away < 22.0f) chatScreen.also.push_back(t);
+                };
+                for (const PoliceSpeech& l : police.lines()) if (!l.yours) say(l.text, l.pos, l.left);
+                for (const IncidentLine& l : incidents.lines()) if (!l.yours) say(l.text, l.pos, l.left);
+                streetHud.task = police.stance() >= PoliceStance::Word ? "" : incidents.objective();
+                streetHud.left = incidents.timeLeft(); streetHud.share = incidents.share(); streetHud.grab = police.grab(); streetHud.fade = police.fade();
+                streetHud.choices = police.choices().empty() ? incidents.choices() : police.choices();
+                streetHud.radio.clear();
+                for (const PoliceRadioLine& l : police.radio()) if (wanted.stars() > 0 || l.near_ > 0.6f) streetHud.radio.push_back({ l.who + ": " + l.text, l.near_ * saturate(l.left) });
                 blown->weather(ef.wind, ef.rain);
                 if (hero.state().speed > 3.0f) blown->wake(af.player, af.playerVel, 0.5f);
                 if (const int won = events.takeReward() + animals.takeReward()) fate.setCash(fate.cash() + won);
                 char told[160];
-                if (events.notice(told, 160) || animals.notice(told, 160)) {
+                if (events.notice(told, 160) || animals.notice(told, 160) || police.notice(told, 160) || incidents.notice(told, 160)) {
                     const std::string s = told;
                     journal.say(ToastKind::Info, L"", std::wstring(s.begin(), s.end()));
                 }
                 cityEar->noise.clear();
-                for (const EventNoise& n : events.scene().noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
+                for (const EventNoise& n : townScene.noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
                 for (const EventNoise& n : shoreNoise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
                 for (const EventNoise& n : curbLife.noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
                 for (const EventNoise& n : scenes.noise()) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id ^ 0x20000000u });
@@ -6340,8 +6546,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const PunctualLight& l : serviceLamps) gfx.addLight(l);
             // An event's own: the eight nearest.
             std::vector<const EventLight*> show;
-            for (const auto* some : { &events.scene().lights, &scenes.lights() })
-                for (const EventLight& l : *some) if (lengthSq(l.pos - cam.position()) < sq(120.0f)) show.push_back(&l);
+            for (const auto* some : { &std::as_const(townScene).lights, &scenes.lights() })
+                for (const EventLight& l : *some) if (lengthSq(l.pos - cam.position()) < sq(std::max(120.0f, l.range))) show.push_back(&l);
             const size_t n = std::min<size_t>(show.size(), 8);
             std::partial_sort(show.begin(), show.begin() + (ptrdiff_t)n, show.end(), [&](const EventLight* a, const EventLight* b) {
                 return lengthSq(a->pos - cam.position()) < lengthSq(b->pos - cam.position()); });
@@ -6431,6 +6637,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 street.draw(gfx, pedestrians, FolkFrustum{ cp, cfw, cr, cu, tanHalf, aspect }, shadowPass, shadow);
                 eventsDraw.draw(gfx, pedestrians, shadowPass, shadow);
                 scenesDraw.draw(gfx, pedestrians, shadowPass, shadow);
+                policeDraw.draw(gfx, pedestrians, shadowPass, shadow);
             }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -6542,6 +6749,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             cityRender.draw(gfx, true);
             if (newYork) nycRender.draw(gfx, true, cam.position(), 0.0f);
+            if (newYork) nyScreens.draw(gfx, true, lampDim);
             screens.draw(gfx, true, lampDim,totalTime);
             plants.draw(gfx, true, cam.position());
             drawDebris(true);
@@ -6715,6 +6923,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.setSurface(nullptr);
         cityRender.draw(gfx, false, lampDim);
         if (newYork) nycRender.draw(gfx, false, cam.position(), lampDim);
+        if (newYork) nyScreens.draw(gfx, false, lampDim);
         screens.draw(gfx, false, lampDim,totalTime);
         plants.draw(gfx, false, cam.position());
         drawCab(false);
@@ -6769,7 +6978,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         weather.render(gfx, cam.position());
         if (newYork) {
             eventPuffs.clear();
-            eventsDraw.particles(events.scene(), eventPuffs);
+            eventsDraw.particles(townScene, eventPuffs);
             for (const auto& p : blown->steam()) {
                 ParticleVertex v;
                 v.pos = p.pos; v.vel = p.vel * 0.03f; v.size = p.size; v.alpha = p.alpha; v.kind = 3.0f; v.rnd = p.rnd;
@@ -6914,6 +7123,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     events.marks(on);
                     std::vector<MapPlace> today;
                     for (const EventMark& m : on) today.push_back({ m.name, m.pos, '!' });
+                    std::vector<IncidentMark> about;
+                    incidents.marks(about);
+                    for (const IncidentMark& m : about) today.push_back({ m.name, m.pos, '!' });
                     bigMap.setToday(std::move(today));
                 }
                 bigMap.draw(devui, mi.screenW, mi.screenH, mapPos, mapYaw, carplay.car().position(), carplay.driving());
@@ -6956,7 +7168,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hf.shotDamage = hudDmg;
                 hf.shotHead   = hudHead;
                 hf.wantedStars     = wanted.stars();
-                hf.wantedLose      = wanted.loseProgress();
+                hf.wantedLose      = newYork ? police.lose() : wanted.loseProgress();
                 hf.wantedSeen      = wanted.seen();
                 hf.wantedSearching = wanted.searching();
                 hf.wantedBusted    = wanted.busted();
@@ -6981,7 +7193,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 char fleetLine[128];
                 TrainRide door;
                 const auto& shoreHas = shore.offers(nycSeconds, timeOfDay, cs.pos);
-                if (shore.busy()) {}                       // its own lines say it
+                if (newYork && !carried() && busAboard < 0 && (incidents.offer(fleetLine, 128) || police.offer(fleetLine, 128))) hf.note(fleetLine);
+                else if (shore.busy()) {}                  // its own lines say it
                 else if (newYork && !carplay.driving() && !carried() && !shoreHas.empty()) {
                     const ShoreOffer* here = ShoreRides::within(shoreHas, cs.pos);
                     std::snprintf(fleetLine, sizeof fleetLine, "%s%s", here && here->open ? "F  " : "", (here ? *here : shoreHas.front()).text.c_str());
@@ -7135,6 +7348,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 for (int i = 0; i < wanted.copCount(); ++i)
                     minimap.addMark(MapMarkKind::Cop, wanted.cop(i).pos, wanted.cop(i).yaw);
+                if (newYork) {
+                    std::vector<PoliceMark> on;
+                    police.marks(on);
+                    for (const PoliceMark& m : on)
+                        if (m.kind == PoliceMark::Chaser || m.kind == PoliceMark::Car || m.kind == PoliceMark::Copter) minimap.addMark(MapMarkKind::Cop, m.pos, m.yaw);
+                }
                 // Bottom left, over the health bar: see HudDraw for the grid.
                 const float ds = devui.scale(), side = settings.minimapSide(ds);
                 minimap.draw(devui, 18.0f * ds, (float)win.height() - (18.0f + 7.0f + 8.0f) * ds - side, side);
@@ -7374,6 +7593,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !pagesOpen() && !menu.visible())
             {
+                if (newYork) streetHud.draw(devui, (float)win.width(), (float)win.height());
                 if (shore.busy()) shore.hud(devui, (float)win.width(), (float)win.height());
                 if (newYork) {
                     const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
@@ -7662,6 +7882,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     gfx.setOverlay(nullptr, nullptr);
     devui.shutdown();
     town.release();
+    nyScreens.release();
     curbRender.release();
     carStock.release();
     gfx.shutdown();
