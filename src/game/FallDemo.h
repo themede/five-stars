@@ -51,15 +51,20 @@ struct FallDemo {
         const float v = gait() == 2 ? 6.0f : gait() == 1 ? 3.2f : 1.35f;
         return moving() ? v * (kAt - 0.60f - late) : 0.0f;
     }
+    // 16 and 17 need a wall: its foot and the way into it, from wallDemoSpot().
+    Vec3 wallFoot, wallWay;
+    bool wall = false;
+    bool byWall() const { return kind >= 16; }
     // The foot of the red steps of Times Square, or half way up them.
     Vec3 start(const Vec3& spawn, const Vec3& fwd) const {
         if (kind == 10) return Vec3(-15.0f, 0.0f, 7.2f);
         if (kind == 11) return Vec3(-15.0f, 0.0f, 2.6f);
         if (kind == 12) return Vec3(-15.0f, 0.0f, -3.55f);
+        if (byWall() && wall) return wallFoot - wallWay * (back() + (kind == 16 ? 1.1f : 0.75f));
         return spawn - fwd * back();
     }
     Vec3 way(const Vec3& fwd) const {
-        return kind == 10 ? Vec3(0, 0, -1) : steps() ? Vec3(0, 0, 1) : fwd;
+        return byWall() && wall ? wallWay : kind == 10 ? Vec3(0, 0, -1) : steps() ? Vec3(0, 0, 1) : fwd;
     }
     Vec3 move(float t, const Vec3& fwd) const {
         return moving() && t > 0.35f + late && t < kAt ? way(fwd) : Vec3();

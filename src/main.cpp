@@ -3066,6 +3066,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroHealth = 100.0f;
             }
             if (walkTime <= 0.0f) {
+                if (fallDemo.byWall()) {
+                    Vec3 s;
+                    fallDemo.wall = wallDemoSpot(obstacles, spawnPos, (int)flagValue(L"-wallkind", 0.0f), 0.0f, 5.0f, s, fallDemo.wallWay);
+                    fallDemo.wallFoot = s + fallDemo.wallWay * 5.0f;
+                }
                 const Vec3 from = fallDemo.start(spawnPos, fwd), way = fallDemo.way(fwd);
                 hero.setGroundHeight(ground.heightAt(from.x, from.z));
                 hero.teleport(Vec3(from.x, ground.heightAt(from.x, from.z), from.z));
