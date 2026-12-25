@@ -9,12 +9,12 @@ struct Meat {
         const Hull H = h; return [l,H,off](const Vec3& p) { float d = H.dist(p) - off; for (const Part& q : *l) { if (length(maxV(maxV(q.lo-p, p-q.hi), Vec3(0,0,0))) > d) continue; d = std::min(d, q.f(p)); } return d; };
     }
     // The flank between ribs and crest is hollow: taut fibres would bridge it, so they are drawn in towards what lies under them.
-    void waist(Plate& p, const Field& under) const { const float k = f ? .92f : .70f; for (int j = 0; j <= p.nv; ++j) for (int i = 1; i < p.nu; ++i) { Vec3& q = p.P[p.at(i,j)]; const float w = k*std::exp(-sq((q.y-1.112f)/.042f))*saturate(std::min(i,p.nu-i)/6.f), d = under(q) - p.T[p.at(i,j)]; if (d > 0) q = q - Hull::out(q)*(d*w); } }
+    void waist(Plate& p, const Field& under) const { const float k = f ? .84f : .70f; for (int j = 0; j <= p.nv; ++j) for (int i = 1; i < p.nu; ++i) { Vec3& q = p.P[p.at(i,j)]; const float w = k*std::exp(-sq((q.y-1.114f)/(f ? .054f : .046f)))*saturate(std::min(i,p.nu-i)/6.f), d = under(q) - p.T[p.at(i,j)]; if (d > 0) q = q - Hull::out(q)*(d*w); } }
     static Vec3 behind(const Vec3& p) { return normalizeSafe(Vec3(p.x*.55f, 0, p.z < -.02f ? -1.f : p.z*8), Vec3(0,0,-1)); }
     // fibres: grooves along the muscle, n of them; a: their depth
     static float grain(float v, int n, float a) { return a*std::cos(2*kPi*n*v); }
-    void put(const std::string& n, int bone, const Plate& p, Layer l = Layer::Muscle) { const int s[2] = { bone, bone }; addPlate(b, n, l, s, p); }
-    void put(const std::string& n, const int bone[2], const Plate& p, Layer l = Layer::Muscle) { addPlate(b, n, l, bone, p); }
+    void put(const std::string& n, int bone, Plate p, Layer l = Layer::Muscle) { const int s[2] = { bone, bone }; put(n, s, std::move(p), l); }
+    void put(const std::string& n, const int bone[2], Plate p, Layer l = Layer::Muscle) { for (float& t : p.T) if (t > .0008f) t = std::max(t, .0023f); addPlate(b, n, l, bone, p); }      // thinner than this a 2.5 mm grid tears it
 };
 
 inline void deepMuscles(Meat& M) {
@@ -56,7 +56,7 @@ inline void deepMuscles(Meat& M) {
 inline void backMuscles(Meat& M) {
     Body& b = M.b; const HumanRig& r = b.rig; const Cage& c = M.c; const Hull& h = M.h; const float g = M.g;
     {   // the long back muscles: a thick rope beside the spine, two bundles above the loin
-        static const float Y[] = { .962f, .990f,1.030f,1.075f,1.125f,1.180f,1.240f,1.300f,1.360f,1.420f,1.475f,1.512f };
+        static const float Y[] = { .974f, .990f,1.030f,1.075f,1.125f,1.180f,1.240f,1.300f,1.360f,1.420f,1.475f,1.512f };
         static const float X1[] = { .013f, .030f,.050f,.064f,.070f,.071f,.069f,.066f,.060f,.050f,.036f,.026f }, Z0[] = { -.0745f,-.0780f,-.0755f,-.0610f,-.0540f,-.0610f,-.0785f,-.0900f,-.0925f,-.0850f,-.0700f,-.0520f }, Z1[] = { -.0720f,-.0780f,-.0790f,-.0630f,-.0555f,-.0690f,-.0890f,-.0960f,-.0955f,-.0860f,-.0680f,-.0480f }, TT[] = { .0022f,.0050f,.0085f,.0145f,.0170f,.0148f,.0105f,.0080f,.0068f,.0058f,.0048f,.0035f };
         Plate::Rows rows; std::vector<float> th; for (int i = 0; i < 12; ++i) { rows.push_back({ Vec3(.0075f,Y[i],Z0[i]), Vec3(lerpf(.0075f,X1[i],.5f)*(i > 3 ? g : 1),Y[i],lerpf(Z0[i],Z1[i],.5f)-.001f), Vec3(X1[i]*(i > 3 ? g : 1),Y[i],Z1[i]) }); th.push_back(TT[i]*lerpf(1.f,M.up,.7f)); }
         Plate p(rows, 60, 26); p.thick([&](float u, float v) { const float split = std::exp(-sq((v-.60f)/.05f))*sst(.32f,.5f,u); return .0016f + crv(th,u)*(1-.30f*split)*std::pow(rim(v,.45f),.8f) + M.grain(v,5,.0002f); });
@@ -92,8 +92,8 @@ inline void chestAndBelly(Meat& M) {
         M.put("rectus_abdominis", r.spine1, p);
     }
     {   // the outer oblique: teeth on ribs 5-12, down and forwards to the crest and to the edge of the straight muscle
-        auto edge = [&](float y) { const float x = (M.f ? .92f : 1.f)*crv(std::vector<float>{.036f,.053f,.065f,.070f,.072f,.071f}, (y-.935f)/(1.26f-.935f)); return h.atFront(x, y, .0060f); };
-        std::vector<Vec3> from, to; const std::vector<float> an = {64,76,84,90,96,102,109,117}; for (int i = 0; i <= 28; ++i) { const float v = i/28.f; from.push_back(c.on(11.7f-6.7f*v, crv(an,v), .0030f)); }
+        auto edge = [&](float y) { const float x = (M.f ? .92f : 1.f)*crv(std::vector<float>{.034f,.050f,.060f,.064f,.068f,.069f}, (y-.935f)/(1.26f-.935f)); return h.atFront(x, y, .0088f); };
+        std::vector<Vec3> from, to; const std::vector<float> an = {54,68,79,87,94,101,109,117}; for (int i = 0; i <= 28; ++i) { const float v = i/28.f; from.push_back(c.on(11.7f-6.7f*v, crv(an,v), .0030f)); }
         to = { Vec3(cr.x-.030f,cr.y+.001f,-.046f)+Vec3(.002f,0,-.002f), Vec3(cr.x-.012f,cr.y+.002f,-.028f)+Vec3(.004f,0,-.002f), cr+Vec3(.003f,.001f,0), Vec3(cr.x-.001f,cr.y-.018f,.028f), as+Vec3(.001f,.003f,.002f), edge(.965f)+Vec3(.010f,0,0), edge(1.015f), edge(1.075f), edge(1.135f), edge(1.195f), edge(1.250f) };
         Plate p({ from, to }, 44, 58); p.thick([&](float u, float v) { const float tooth = std::fabs(fr(v*6.7f+.5f+.3f)-.5f)*2, gap = saturate((.20f-u)/.20f), apo = sst(.45f,.62f,v)*sst(.72f,.98f,u); return .0020f + (.0034f*M.up)*std::pow(rim(u,.35f),.8f)*rim(v,.12f)*(1-.6f*apo) - .0050f*sst(.45f,1.f,tooth)*gap + M.grain(v,14,.00022f)*(1-apo); });
         { const Field u = M.over(0,"internal_oblique transversus serratus_anterior hip_bone"); p.drape(u, Hull::out, 40, .30f, .10f); M.waist(p, u); } M.put("external_oblique", r.spine1, p);
@@ -108,8 +108,8 @@ inline void chestAndBelly(Meat& M) {
     {   // the great chest muscle: collarbone, breastbone and cartilages to the front of the arm bone, the lower fibres ending highest
         const Vec3 cl = lerp(sc, ac, .50f); auto bone = [&](Vec3 p) { return snap(b, "clavicle", p, .001f); };
         const std::vector<Vec3> from = { bone(cl+Vec3(0,.002f,.022f)), bone(lerp(sc,ac,.25f)+Vec3(0,.001f,.016f)), bone(sc+Vec3(.008f,-.003f,.008f)), h.atFront(.0120f*g,1.430f,.0030f), h.atFront(.0085f*g,1.395f,.0030f), h.atFront(.0085f*g,1.355f,.0030f), h.atFront(.0100f*g,1.318f,.0030f), h.atFront(.0200f*g,1.290f,.0035f), h.atFront(.0420f*g,1.268f,.0035f), h.atFront(.0660f*g,1.258f,.0040f) };
-        const Vec3 at(sh.x+.007f, sh.y-.058f, .0150f); auto arm = [&](Vec3 p) { return snap(b, "humerus", p, .001f); }; std::vector<Vec3> to; for (int i = 0; i < 10; ++i) { const float v = i/9.f; to.push_back(arm(at + Vec3(0, lerpf(-.026f,.016f,sst(.15f,.95f,v)), -.004f*v))); }
-        std::vector<Vec3> a, d; for (int i = 0; i < 10; ++i) { const float v = i/9.f; a.push_back(lerp(from[i],to[i],.42f) + Vec3(.002f, .004f*v, .016f)); d.push_back(lerp(from[i],to[i],.74f) + Vec3(-.004f, .004f-.010f*v, .014f-.004f*v)); }
+        const Vec3 at(sh.x+.007f, sh.y-.058f, .0150f); auto arm = [&](Vec3 p) { return snap(b, "humerus", p, .001f); }; std::vector<Vec3> to; for (int i = 0; i < 10; ++i) { const float v = i/9.f; to.push_back(arm(at + Vec3(0, lerpf(-.022f,.014f,sst(.15f,.95f,v)), .003f-.007f*v))); }
+        std::vector<Vec3> a, d; for (int i = 0; i < 10; ++i) { const float v = i/9.f; a.push_back(lerp(from[i],to[i],.42f) + Vec3(.002f, .004f*v, .016f)); d.push_back(lerp(from[i],to[i],.74f) + Vec3(-.004f, .002f-.016f*v, .022f-.026f*v)); }
         Plate p({ from, a, d, to }, 40, 54); const float t = M.up;
         p.thick([&](float u, float v) { const float e = std::pow(std::sin(kPi*std::pow(saturate(u*.95f+.02f),1.10f)),.65f), low = .72f+.40f*sst(.15f,.80f,v), cleft = std::exp(-sq((v-.255f)/.022f))*sst(1.f,.5f,u); return .0020f + (.0125f*t)*e*low*std::pow(rim(v,.14f),.7f) - .0016f*cleft*e + M.grain(v,11,.0004f)*e; });
         p.drape(M.over(.0005f,"pectoralis_minor serratus_anterior external_oblique clavicle"), [](const Vec3& q) { return normalizeSafe(Vec3(q.x*.7f,0,std::max(q.z,.01f)), Vec3(0,0,1)); }, 14, .16f, .10f); M.put("pectoralis_major", r.upperarm, p);
@@ -120,16 +120,16 @@ inline void outerBack(Meat& M) {
     Body& b = M.b; const HumanRig& r = b.rig; const Cage& c = M.c; const Hull& h = M.h; const float g = M.g; const Vec3 sh = b.at("j_shoulder"), ac = b.at("acromion"), ss = b.at("scapula_spine"), cr = b.at("iliac_crest"), ps = b.at("psis"), sl = b.at("scapula_low");
     auto tip = [&](int i) { return Spine::out(c.spine.v[i], processes(i,c.spine.v[i],M.f).spine); };
     {   // the tendon sheet of the loin, from the spine to the edge of the broad back muscle
-        const std::vector<Vec3> mid = { tip(8)+Vec3(.001f,0,-.002f), tip(10)+Vec3(.001f,0,-.002f), tip(12)+Vec3(.001f,0,-.002f), tip(14)+Vec3(.001f,0,-.002f), tip(16)+Vec3(.001f,0,-.002f), Vec3(.001f,1.018f,-.0750f), Vec3(.001f,.985f,-.0790f) }, out = { tip(8)+Vec3(.010f,0,0), Vec3(.030f*g,1.225f,-.098f), Vec3(.050f*g,1.170f,-.082f), Vec3(.066f,1.120f,-.074f), Vec3(.084f,1.072f,-.066f), ps+Vec3(.004f,.004f,-.002f), Vec3(.022f,.985f,-.0800f) };
+        const std::vector<Vec3> mid = { tip(8)+Vec3(.001f,0,-.002f), tip(10)+Vec3(.001f,0,-.002f), tip(12)+Vec3(.001f,0,-.002f), tip(14)+Vec3(.001f,0,-.002f), tip(16)+Vec3(.001f,0,-.002f), Vec3(.001f,1.018f,-.0750f), Vec3(.001f,.966f,-.0775f) }, out = { tip(8)+Vec3(.010f,0,0), Vec3(.030f*g,1.225f,-.098f), Vec3(.050f*g,1.170f,-.082f), Vec3(.066f,1.120f,-.074f), Vec3(.084f,1.072f,-.066f), ps+Vec3(.004f,.004f,-.002f), Vec3(.018f,.966f,-.0790f) };
         Plate p({ mid, out }, 18, 40); p.thick([](float, float) { return .0023f; }); p.drape(M.over(-.002f,"erector_spinae hip_bone sacrum_bone"), Meat::behind, 25, .30f, .15f); for (int j = 0; j <= p.nv; ++j) { p.P[p.at(0,j)].x = .0005f; }
         for (int j = 0; j <= p.nv; ++j) { const int e = p.at(p.nu,j); const float d = M.over(-.002f,"erector_spinae hip_bone")(p.P[e]); if (d < .0023f) p.P[e] = p.P[e] + Meat::behind(p.P[e])*(.0023f-d); }
         M.put("thoracolumbar_fascia", r.spine1, p, Layer::Tendon);
     }
     {   // the broad back muscle: spine T7 down, loin, crest and last ribs, round the side into the groove of the arm bone
-        const std::vector<Vec3> from = { tip(6)+Vec3(.0030f,0,-.001f), tip(8)+Vec3(.0045f,0,-.001f), Vec3(.024f*g,1.225f,-.0990f), Vec3(.044f*g,1.170f,-.0830f), Vec3(.060f,1.120f,-.0750f), Vec3(.080f,1.074f,-.0670f), Vec3(cr.x-.028f,cr.y,-.0480f), Vec3(cr.x-.016f,cr.y+.012f,-.0350f) };
-        const Vec3 at(sh.x-.0100f, sh.y-.060f, .0060f); std::vector<Vec3> to, a, d; for (int i = 0; i < 8; ++i) { const float v = i/7.f; to.push_back(snap(b,"humerus",at + Vec3(0,lerpf(-.014f,.014f,v),0),.001f)); a.push_back(h(lerpf(50.f,82.f,v), lerpf(1.310f,1.215f,v), .010f)); d.push_back(Vec3(sh.x-.034f*g, lerpf(1.350f,1.352f,v), lerpf(-.052f,-.020f,v))); }
+        const std::vector<Vec3> from = { tip(6)+Vec3(.0030f,0,-.001f), tip(8)+Vec3(.0045f,0,-.003f), Vec3(.024f*g,1.225f,-.1030f), Vec3(.044f*g,1.170f,-.0880f), Vec3(.060f,1.120f,-.0800f), Vec3(.080f,1.074f,-.0710f), Vec3(cr.x-.028f,cr.y,-.0480f), Vec3(cr.x-.016f,cr.y+.012f,-.0350f) };
+        const Vec3 at(sh.x-.0100f, sh.y-.060f, .0060f); std::vector<Vec3> to, a, d; for (int i = 0; i < 8; ++i) { const float v = i/7.f; to.push_back(snap(b,"humerus",at + Vec3(0,lerpf(-.014f,.014f,v),0),.001f)); a.push_back(h(lerpf(50.f,92.f,v), lerpf(1.310f,1.215f,v), .010f)); d.push_back(Vec3(sh.x-.034f*g, lerpf(1.350f,1.352f,v), lerpf(-.052f,-.020f,v))); }
         Plate p({ from, a, d, to }, 50, 44); const float t = M.up; p.thick([&](float u, float v) { const float e = sst(.05f,.70f,u)*sst(1.f,.80f,u); return .0021f + (.0012f + .0088f*e*(.45f+.55f*v))*t*rim(v,.13f)*sst(0.f,.10f,u) + M.grain(v,10,.0004f)*sst(0.f,.2f,u); });
-        { const Field u = M.over(0,"erector_spinae serratus_anterior external_oblique scapula teres_major hip_bone rhomboids"); p.drape(u, [](const Vec3& q) { return normalizeSafe(Vec3(q.x,0,q.z-.01f),Vec3(0,0,-1)); }, 26, .20f, .10f); M.waist(p, u); } M.put("latissimus", r.upperarm, p);
+        { const Field u = M.over(0,"erector_spinae thoracolumbar_fascia serratus_anterior external_oblique scapula teres_major hip_bone rhomboids"); p.drape(u, [](const Vec3& q) { return normalizeSafe(Vec3(q.x,0,q.z-.01f),Vec3(0,0,-1)); }, 26, .20f, .10f); M.waist(p, u); } M.put("latissimus", r.upperarm, p);
     }
     {   // the cowl: skull, neck and spine to T12, to the collarbone, shoulder top and spine of the blade
         const Vec3 in = b.at("inion"), c7 = b.at("c7"); const std::vector<Vec3> from = { in+Vec3(.020f,-.006f,.006f), in+Vec3(.005f,-.010f,.002f), Vec3(.003f,1.620f,-.0660f), Vec3(.003f,1.575f,-.0620f), c7+Vec3(.003f,.004f,-.002f), tip(1)+Vec3(.003f,0,-.002f), tip(3)+Vec3(.003f,0,-.002f), tip(5)+Vec3(.003f,0,-.002f), tip(7)+Vec3(.003f,0,-.002f), tip(9)+Vec3(.003f,0,-.002f), tip(11)+Vec3(.003f,0,-.002f) };
@@ -160,7 +160,7 @@ inline void hipMuscles(Meat& M) {
     {   // the great one: hip bone behind, sacrum, tail bone; coarse bundles down and out to the tract and the back of the thigh bone
         const std::vector<Vec3> from = { Vec3(cr.x-.056f,cr.y-.014f,-.0700f)+dx, ps+Vec3(.008f,.006f,-.003f), Vec3(.036f,1.000f,-.0830f)+dx, Vec3(.027f,.970f,-.0790f), Vec3(.018f,.944f,-.0720f), co+Vec3(.009f,.002f,-.002f) };
         const Vec3 tu = snap(b,"femur",Vec3(M.f ? .141f : .137f,.812f,-.0160f),.001f); const std::vector<Vec3> to = { it+Vec3(.001f,.034f,-.026f), it+Vec3(.001f,.018f,-.026f), it+Vec3(0,.000f,-.028f), it+Vec3(-.006f,-.018f,-.030f), Vec3(.150f,.826f,-.024f), tu };
-        std::vector<Vec3> a, d; const float back[6] = { -.088f,-.108f,-.1165f,-.1175f,-.112f,-.100f }, xa[6] = { .116f,.090f,.079f,.071f,.066f,.060f }, ya[6] = { 1.020f,.994f,.965f,.933f,.900f,.868f }, xd[6] = { .153f,.144f,.133f,.123f,.114f,.104f }, yd[6] = { .944f,.922f,.898f,.872f,.846f,.820f }, zd[6] = { -.046f,-.071f,-.088f,-.093f,-.088f,-.076f };
+        std::vector<Vec3> a, d; const float back[6] = { -.095f,-.108f,-.1165f,-.1175f,-.112f,-.100f }, xa[6] = { .110f,.090f,.079f,.071f,.066f,.060f }, ya[6] = { 1.020f,.994f,.965f,.933f,.900f,.868f }, xd[6] = { .150f,.144f,.133f,.123f,.114f,.104f }, yd[6] = { .944f,.922f,.898f,.872f,.846f,.820f }, zd[6] = { -.056f,-.071f,-.088f,-.093f,-.088f,-.076f };
         const float z = -.010f*(t-1)*3; for (int i = 0; i < 6; ++i) { a.push_back(Vec3(xa[i],ya[i],back[i]+z*.5f+.012f)+dx); d.push_back(Vec3(xd[i],yd[i],zd[i]+z*.5f+.010f)+dx); }
         Plate p({ from, a, d, to }, 40, 44); p.thick([&](float u, float v) { const float e = std::pow(std::sin(kPi*saturate(u*.95f+.025f)),.75f); return .0024f + (.0185f*t)*e*(.55f+.45f*std::sin(kPi*saturate(v*.80f+.10f)))*std::pow(rim(v,.30f),.85f) + M.grain(v,10,.0006f)*e; });
         p.drape(M.over(-1.f,"hip_bone sacrum_bone gluteus_medius"), [](const Vec3& q) { return normalizeSafe(Vec3(q.x*.5f,0,-.09f),Vec3(0,0,-1)); }, 5, .06f, .06f); M.put("gluteus_maximus", r.thigh, p);

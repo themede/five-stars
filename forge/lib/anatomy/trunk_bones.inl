@@ -183,6 +183,6 @@ inline void pelvis(Body& b) {
         f = smin(f, cone(p, Vec3(.0680f,.930f,-.0330f)+dx, Vec3(.0530f,.9240f,-.0500f)+dx, .0070f, .0024f), .006f);                  // spine of the sit bone
         f = smax(f, -(R - .0275f), .002f); f = smax(f, -(length(q - open*.022f) - .0235f), .003f); f = smax(f, -smax(R - .0290f, length(q - dot(q,open)*open + Vec3(0,.012f,0)) - .011f, .002f), .002f);   // the ball's place and the pit at its bottom
         return smax(f, .0022f - p.x, .002f); };
-    lo = minV(lo, Vec3(.001f, is.y-.016f, -.095f)); hi = maxV(hi, Vec3(.136f, top+.012f, .069f));
+    lo = minV(lo, Vec3(.001f, is.y-.022f, -.095f)); hi = maxV(hi, Vec3(.136f, top+.012f, .069f));
     const int both[2] = { r.pelvis, r.pelvis }; b.pair("hip_bone", Layer::Bone, both, hip, lo, hi);
 }

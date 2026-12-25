@@ -79,16 +79,27 @@ struct Plate {
             for (int z = std::max(0,(int)(l.z/g->c)); z <= std::min(g->nz-1,(int)(h.z/g->c)); ++z) for (int y = std::max(0,(int)(l.y/g->c)); y <= std::min(g->ny-1,(int)(h.y/g->c)); ++y) for (int x = std::max(0,(int)(l.x/g->c)); x <= std::min(g->nx-1,(int)(h.x/g->c)); ++x)
                 in[(z*g->ny+y)*g->nx+x].push_back({k, one(t, g->lo + Vec3(x+.5f,y+.5f,z+.5f)*g->c)});
         }
-        g->start.push_back(0); for (auto& l : in) { float m = 1e9f; for (auto& q : l) m = std::min(m, q.second); const size_t s0 = g->list.size(); for (auto& q : l) if (q.second <= m + 2.3f*half) g->list.push_back({q.second, q.first}); std::sort(g->list.begin()+s0, g->list.end()); g->start.push_back((uint32_t)g->list.size()); }
+        g->start.push_back(0); for (auto& l : in) { float m = 1e9f; for (auto& q : l) m = std::min(m, q.second); const size_t s0 = g->list.size(); for (auto& q : l) if (q.second <= m + 3.4f*half) g->list.push_back({q.second, q.first}); std::sort(g->list.begin()+s0, g->list.end()); g->start.push_back((uint32_t)g->list.size()); }
         const Vec3 LO = lo, HI = hi;
         return [g, one, band, LO, HI](const Vec3& p) {
             const float away = length(maxV(maxV(LO-p, p-HI), Vec3(0,0,0))); if (away > band) return away;
             const Vec3 q = (p - g->lo)*(1/g->c); const int x = std::clamp((int)q.x,0,g->nx-1), y = std::clamp((int)q.y,0,g->ny-1), z = std::clamp((int)q.z,0,g->nz-1); const int i = (z*g->ny+y)*g->nx+x;
-            const float slip = 1.15f*length(p - g->lo - Vec3(x+.5f,y+.5f,z+.5f)*g->c);     // nearest to the middle of the cell first: stop when none can be nearer
+            const float slip = 1.6f*length(p - g->lo - Vec3(x+.5f,y+.5f,z+.5f)*g->c);     // nearest to the middle of the cell first: stop when none can be nearer (1.6: the thickness changes too)
             float d = band; for (uint32_t k = g->start[i]; k < g->start[i+1]; ++k) { if (g->list[k].first - slip > d) break; d = std::min(d, one(g->t[g->list[k].second], p)); } return d;
         };
     }
 };
+// Turns every triangle the way its neighbours go. surfaceNets turns each by its own normal, which goes wrong in the
+// cells where a thin sheet has both faces; for the viewer, after the mesh is made (docs/anatomy/trunk.md, Wiring).
+inline void windAlike(TriMesh& m) {
+    std::unordered_map<uint64_t, std::vector<uint32_t>> by; const uint32_t n = (uint32_t)m.tris(); auto key = [](uint32_t a, uint32_t b) { if (a > b) std::swap(a,b); return ((uint64_t)a<<32)|b; };
+    for (uint32_t t = 0; t < n; ++t) for (int q = 0; q < 3; ++q) by[key(m.i[t*3+q], m.i[t*3+(q+1)%3])].push_back(t);
+    std::vector<char> seen(n, 0); auto goes = [&](uint32_t t, uint32_t a, uint32_t b) { for (int q = 0; q < 3; ++q) if (m.i[t*3+q] == a && m.i[t*3+(q+1)%3] == b) return true; return false; };
+    for (uint32_t s = 0; s < n; ++s) if (!seen[s]) {
+        std::vector<uint32_t> all(1, s); seen[s] = 1; for (size_t k = 0; k < all.size(); ++k) { const uint32_t t = all[k]; for (int q = 0; q < 3; ++q) { const uint32_t a = m.i[t*3+q], b = m.i[t*3+(q+1)%3]; const auto& l = by[key(a,b)]; if (l.size() != 2) continue; const uint32_t o = l[0] == t ? l[1] : l[0]; if (seen[o]) continue; seen[o] = 1; if (goes(o,a,b)) std::swap(m.i[o*3+1], m.i[o*3+2]); all.push_back(o); } }
+        double way = 0; for (uint32_t t : all) { const FV &a = m.v[m.i[t*3]], &b = m.v[m.i[t*3+1]], &c = m.v[m.i[t*3+2]]; way += dot(cross(b.p-a.p, c.p-a.p), a.n+b.n+c.n); } if (way < 0) for (uint32_t t : all) std::swap(m.i[t*3+1], m.i[t*3+2]);
+    }
+}
 inline void addPlate(Body& b, const std::string& n, Layer l, const int bone[2], const Plate& s) { Vec3 lo, hi; Field f = s.field(lo, hi); b.pair(n, l, bone, f, lo, hi); }
 // Rounded off towards the edges: 1 in the middle, 0 at the rim. e: how much of the way the rounding takes.
 inline float rim(float t, float e) { const float x = saturate(std::min(t, 1-t)/e); return std::sqrt(std::max(0.f, 1-sq(1-x))); }

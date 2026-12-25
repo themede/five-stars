@@ -2,6 +2,7 @@
 // What it is made of and where the numbers come from: docs/anatomy/trunk.md.
 #pragma once
 #include <memory>
+#include <unordered_map>
 #include "anatomy.h"
 namespace anat { namespace trunk {
 #include "trunk_shapes.inl"
