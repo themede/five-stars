@@ -160,6 +160,7 @@ float lvVeins(float around, float y, float radius, float seed, float px)
     float best = 0;
     [loop] for (int i = 0; i < VEINS; ++i)
     {
+        if (i >= VEIN_TRUNKS - 2 && lvHash(float2(i * 7.0, seed)) < .4) continue;         // which side branches one has is his own
         float4 v = kVein[i];
         float2 p = float2(around - v.x, y - v.y), e = float2(v.z - v.x, v.w - v.y);
         p.x = (p.x - 6.2831853 * round((p.x - .5 * e.x) / 6.2831853)) * radius; e.x *= radius;
