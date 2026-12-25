@@ -10,9 +10,12 @@
 #include "anatomy.h"
 #include "face.h"
 #include "../../../src/render/Png.h"
+#include <filesystem>
 namespace anat { namespace maps {
 constexpr float mm = .001f;
 inline float step01(float a, float b, float x) { return face::step01(a, b, x); }
+// The project folder, with a slash: a recipe runs in its own output folder, the viewer in the root.
+inline std::string root() { std::error_code e; std::string up; for (int i = 0; i < 8; ++i, up += "../") if (std::filesystem::exists(up + "forge/lib/portrait", e) && std::filesystem::exists(up + "assets/character", e)) return up; return ""; }
 inline Vec3 exp3(const Vec3& v) { return Vec3(std::exp(v.x), std::exp(v.y), std::exp(v.z)); }
 
 // Which way the maps are made: the variants shown to the user on 25 December 2026.

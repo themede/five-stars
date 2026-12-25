@@ -15,7 +15,7 @@ struct Photo {
             for (int x = 0; x < w; ++x) { T sum{}; auto g = [&](int y) { return b[(size_t)std::clamp(y, 0, h-1)*w + x]; }; for (int y = -r; y <= r; ++y) sum = sum + g(y); for (int y = 0; y < h; ++y) { a[(size_t)y*w+x] = sum*(1.f/(2*r+1)); sum = sum + g(y+r+1) - g(y-r); } } }
     }
     bool load(const Body& b) {
-        const bool f = b.who.female; pm::PngImage im; std::string e; if (!pm::loadPng(std::string("forge/lib/portrait/lead_") + (f ? "woman" : "man") + ".png", im, e)) { printf("[maps] photo: %s\n", e.c_str()); return false; }
+        const bool f = b.who.female; pm::PngImage im; std::string e; if (!pm::loadPng(root() + "forge/lib/portrait/lead_" + (f ? "woman" : "man") + ".png", im, e)) { printf("[maps] photo: %s\n", e.c_str()); return false; }
         w = im.width; h = im.height; const float k = w/1254.f; const size_t n = (size_t)w*h;
         // Bare skin, drawn by hand on the pictures at 1254 px.
         std::vector<Poly> bareIn = f ? std::vector<Poly>{ {{575,235},{650,195},{720,180},{790,205},{860,275},{915,345},{925,425},{850,425},{760,455},{700,480},{690,540},{655,560},{610,560},{585,540},{570,480},{505,440},{425,425},{440,380},{520,300}},

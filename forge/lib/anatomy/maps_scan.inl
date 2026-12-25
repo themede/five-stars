@@ -27,7 +27,7 @@ inline Vec3 pick(const pm::PngImage& m, float u, float v) {      // u, v in pixe
 struct Scan {
     pm::PngImage colour, normal; Vec3 mean; static constexpr float kSize = 46*mm;
     bool load() {
-        std::string e; const std::string d = "assets/character/skin/human_skin_5_"; if (!pm::loadPng(d + "diffuse.png", colour, e) || !pm::loadPng(d + "normalgl.png", normal, e)) { printf("[maps] scan: %s\n", e.c_str()); return false; }
+        std::string e; const std::string d = root() + "assets/character/skin/human_skin_5_"; if (!pm::loadPng(d + "diffuse.png", colour, e) || !pm::loadPng(d + "normalgl.png", normal, e)) { printf("[maps] scan: %s\n", e.c_str()); return false; }
         double s[3] = {}; const size_t n = colour.rgba.size()/4; for (size_t i = 0; i < n; ++i) for (int k = 0; k < 3; ++k) s[k] += colour.rgba[i*4+k]; mean = Vec3((float)(s[0]/n/255), (float)(s[1]/n/255), (float)(s[2]/n/255)); return true;
     }
     // Slope of the relief in space, and how the colour departs from its mean (a factor).

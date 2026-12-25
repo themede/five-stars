@@ -45,6 +45,15 @@ search summaries only); the factors in `pigment()` were chosen by eye, not fitte
 **The head in the sheets is not exactly the head of the branch.** The flesh is averaged over about 6 mm and the crease on
 the middle line is rounded, so faults of shape are not taken for faults of the skin. `-asis` shows the shape as it is.
 
+## In the engine
+
+`docs/anatomy/proof/maps/engine_d.jpg`: plain skin and D under the present light, and D under the skin light of anat-living (d83f76b, tried
+and put back, not in this branch). All by `forge look anatomy_skin --nolod --set real=1 --set female=1`, the last two with `--set map=4`.
+The maps arrive: tone, freckles, relief, shine. The new light changes little in this one view; no other view was compared.
+Not good yet: cheeks redder than in the viewer, an edge at the temple where hair will be, only the rim of the lips gets lip colour
+(outline of the map and lips of the mesh disagree), and the tone breaks where the maps end (y = 1.50).
+The mesh is broken at nose, lips and neck, so this picture does not judge the variants. `unwrap` FAILS there (12.16% blurry), with and without the maps.
+
 ## Found on the way
 
 1. **The hard change of tone down the forehead and chin is shape, not texture.** The two mirrored halves meet at an angle at
