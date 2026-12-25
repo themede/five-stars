@@ -107,7 +107,7 @@ foreach(line ${PM_SPIRV_LINES})
     list(GET parts 2 st)
     set(out "${PM_SPV}/${f}.${e}.spv")
     set(sm 6_0)
-    if(f MATCHES "^rt_")
+    if(f MATCHES "^(rt_|hair)")
         set(sm 6_5)
     endif()
     add_custom_command(OUTPUT "${out}"
