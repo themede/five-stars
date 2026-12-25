@@ -19,6 +19,18 @@ void PhoneApps::bank(PhonePage& g, const PhoneFeed& f) {
     });
     g.pair(-1, "In today", jobMoney(in), kGood);
     g.pair(-1, "Out today", jobMoney(out), out ? kBad : kDim);
+    if (f.money) {
+        const PhoneMoney& m = *f.money;
+        g.head("AT THE BRANCH");
+        g.pair(-1, "Account", jobMoney(m.account), m.account < 0 ? kBad : kInk);
+        if (m.savings) g.pair(-1, "Put by", jobMoney(m.savings), kInk);
+        if (m.owed) g.pair(-1, "Owed", jobMoney(m.owed) + ", Fridays " + jobMoney(m.friday), kBad);
+        g.pair(-1, "All told", jobMoney(m.worth), kGood);
+        if (!m.tax.empty()) g.text(m.tax, kDim);
+        if (!m.trade.empty()) g.text(m.trade, kDim);
+        if (!m.firms.empty()) g.head("YOURS");
+        for (size_t i = 0; i < m.firms.size(); ++i) g.two(-1, m.firms[i].name, m.firms[i].note, (m.firms[i].left > 0 ? "+" : "") + jobMoney(m.firms[i].left), m.firms[i].bad || m.firms[i].left < 0 ? kBad : kGood);
+    }
     // The balance after each of the last entries.
     if (m_bank.size() > 2) g.draw(3.4f, [this](JobPen& p, float x, float y, float w, float h, bool) {
         const size_t n = std::min<size_t>(m_bank.size(), 24), from = m_bank.size() - n;

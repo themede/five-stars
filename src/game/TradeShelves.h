@@ -40,6 +40,8 @@ public:
     std::string note(const ShopAt& s, int id) const override;
     void bought(const ShopAt& s, int id, int paid) override;
     float pawnShare(const ShopAt& s) const override;
+    bool haggles() const override { return true; }
+    Answer ask(const ShopAt& s, int id) override;      // three times a day in one shop, and once for one thing
 
     // ---- what the player has coming ----
     // Per cent off at every counter of a kind, from Incidents::discount; the caller keeps it up to date.
@@ -69,6 +71,7 @@ private:
         float  regard = 0, press = 0;
         int    spent = 0;
         int    dealId = -1, dealOff = 0;
+        int    asked[3] = { -1, -1, -1 };              // for what, today
     };
     One*       find(uint32_t key);
     const One* find(uint32_t key) const { return const_cast<TradeShelves*>(this)->find(key); }

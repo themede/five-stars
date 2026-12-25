@@ -234,7 +234,7 @@ bool TradeBank::take(TradeReader& r) {
         const std::string k = r.token();
         int kind = -1;
         for (int i = 0; i < (int)LoanKind::Count; ++i) if (k == kKind[i]) kind = i;
-        l.id = (int)r.num(1, 1000000000, 1); l.firm = (int)r.num(-1, 1000, -1);
+        l.id = (int)r.num(1, 1000000000, 1); l.firm = (int)r.num(-1, 100000, -1);
         l.first = r.num(0, kMostCents); l.left = r.num(0, kMostCents); l.weekly = r.num(1, kMostCents, 1);
         l.rate = (float)r.real(0, 1, .1); l.weeks = (int)r.num(1, 1000, 1); l.paid = (int)r.num(0, 100000); l.missed = (int)r.num(0, 3);
         if (kind >= 0 && l.left > 0 && (int)m_loans.size() < kLoans) { l.kind = (LoanKind)kind; m_nextId = std::max(m_nextId, l.id + 1); m_loans.push_back(l); }

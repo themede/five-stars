@@ -115,6 +115,24 @@ int main() {
         std::printf("    %d differ after a load, %d kB\n", diff, (int)text.size() / 1024);
         check(diff == 0, "saved and loaded, the same shops");
     }
+    {   // Asking for less: sometimes, more often where one is known, never twice for the same thing, and it is in the price.
+        int yes[2] = {}, n = 0, wrong = 0, again = 0; float off = 0;
+        for (int friend_ = 0; friend_ < 2; ++friend_) for (int d = 500; d < 540; ++d) {
+            day(d);
+            for (const ShopAt& s : at) {
+                t.regard(s, friend_ ? 100.0f : -100.0f);
+                const auto all = live.offers(s, 12.0f, 100000); if (all.empty()) continue;
+                const ShopOffer o = all[(size_t)(d % (int)all.size())];
+                const auto a = t.ask(s, o.id); wrong += a.say.empty(); ++n;
+                const auto now = live.offers(s, 12.0f, 100000); const ShopOffer* q = find(now, o.id);
+                if (a.yes) { ++yes[friend_]; wrong += !q || q->price > o.price; off += q ? 1.0f - (float)q->price / (float)std::max(1, o.price) : 0; } else wrong += !q || q->price < o.price;
+                again += t.ask(s, o.id).yes;
+            }
+        }
+        std::printf("    asked %d times: %d strangers and %d friends heard yes, %.0f%% off on average\n", n, yes[0], yes[1], 100.0 * off / std::max(1, yes[0] + yes[1]));
+        check(wrong == 0 && again == 0, "what the shopkeeper says is what it costs");
+        check(yes[0] > n / 20 && yes[1] > yes[0] * 3 / 2 && yes[1] < n / 2, "worth asking, and worth being known");
+    }
     std::printf("%d failed\n", g_failed);
     return g_failed != 0;
 }

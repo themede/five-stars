@@ -121,6 +121,9 @@ ShopMenu::Page ShopMenu::page(float w, float h, const DevUI& ui) const {
     p.act = { p.side.x + 14.0f * p.s, p.side.y + p.side.h - 2.6f * p.line, p.side.w - 28.0f * p.s, 1.9f * p.line };
     const float lx = ui.measureText(L"Leave") + 28.0f * p.s;
     p.leave = { p.all.x + p.all.w - pad - lx, foot + .15f * p.line, lx, 1.6f * p.line };
+    float left = p.leave.x - 8.0f * p.s;
+    if (m_asks) { const float a = ui.measureText(L"Ask for less") + 28.0f * p.s; p.ask = { left - a, p.leave.y, a, p.leave.h }; left -= a + 8.0f * p.s; }
+    if (!owner.empty()) { const float a = ui.measureText(wide(owner).c_str()) + 28.0f * p.s; p.owner = { left - a, p.leave.y, a, p.leave.h }; }
     return p;
 }
 ShopMenu::Box ShopMenu::rowBox(int row, float w, float h, const DevUI& ui) const {
@@ -146,10 +149,15 @@ ShopResult ShopMenu::update(const DevUIInput& in, float dt, Shops& shops, float 
     ShopResult none;
     if (!m_open) return none;
     m_age += dt;
+    m_asks = shops.quotes && shops.quotes->haggles() && !m_sell;
     const Page p = page(w, h, ui);
     const bool moved = in.mouseX != m_mouseX || in.mouseY != m_mouseY;
     m_mouseX = in.mouseX; m_mouseY = in.mouseY;
     if (in.mouseClicked && p.leave.has(in.mouseX, in.mouseY)) { m_open = false; return none; }
+    // At a pawnbroker's left and right are the two tabs.
+    const bool keys = m_at.kind != ShopKind::Pawn;
+    if (!owner.empty() && ((in.mouseClicked && p.owner.has(in.mouseX, in.mouseY)) || (keys && in.navLeft))) { m_owner = true; return none; }
+    const bool asks = m_asks && ((in.mouseClicked && p.ask.has(in.mouseX, in.mouseY)) || (keys && in.navRight));
     if (m_at.kind == ShopKind::Pawn) {
         bool sell = m_sell;
         if (in.navRight) sell = true;
@@ -172,6 +180,11 @@ ShopResult ShopMenu::update(const DevUIInput& in, float dt, Shops& shops, float 
     if (m_row >= m_top + p.rows) m_top = m_row - p.rows + 1;
     m_top = std::min(std::max(m_top, 0), last);
 
+    if (asks && shopHours(m_at).open(hour)) {
+        const ShopQuotes::Answer a = all[(size_t)m_row].pledge ? ShopQuotes::Answer{ false, "\"That is your own ticket. You signed it.\"" } : shops.quotes->ask(m_at, all[(size_t)m_row].id);
+        m_said = a.say; m_good = a.yes; m_age = 0; m_change = 0;
+        return none;
+    }
     // A row is chosen by pointing at it and taken by clicking it; the big button takes the chosen one.
     bool take_ = in.navActivate;
     for (int i = 0; i < p.rows && m_top + i < n; ++i)
@@ -287,11 +300,17 @@ void ShopMenu::draw(DevUI& ui, const Shops& shops, float hour, int cash, float w
 
     // Foot: what was said last, the keys, the way out.
     const float fy = p.leave.y + .3f * line;
-    const float room = p.leave.x - x0 - 14.0f * s;
+    const float room = (p.owner.w > 0 ? p.owner.x : p.ask.w > 0 ? p.ask.x : p.leave.x) - x0 - 14.0f * s;
     if (m_age < 5.0f && !m_said.empty()) ui.textAt(x0, fy, fitted(ui, wide(m_said), room).c_str(), faded(m_good ? kGood : kBad, std::min(1.0f, 5.0f - m_age)));
-    else ui.textAt(x0, fy, fitted(ui, m_at.kind == ShopKind::Pawn ? L"Up / Down: choose   Left / Right: buy or pawn   Enter: take   Esc: leave" : L"Up / Down or mouse: choose   Enter or click: buy   Esc: leave", room).c_str(), kDim);
+    else ui.textAt(x0, fy, fitted(ui, m_at.kind == ShopKind::Pawn ? L"Up / Down: choose   Left / Right: buy or pawn   Enter: take   Esc: leave" : p.owner.w > 0 ? L"Enter: buy   Left: the owner   Right: ask for less   Esc: leave" : p.ask.w > 0 ? L"Up / Down: choose   Enter: buy   Right: ask for less   Esc: leave" : L"Up / Down or mouse: choose   Enter or click: buy   Esc: leave", room).c_str(), kDim);
     ui.fillRect(p.leave.x, p.leave.y, p.leave.w, p.leave.h, p.leave.has(m_mouseX, m_mouseY) ? kRowOn : kRow);
     ui.textAt(p.leave.x + 14.0f * s, fy, L"Leave", kInk);
+    for (int i = 0; i < 2; ++i) {
+        const Box& b = i ? p.owner : p.ask;
+        if (b.w <= 0) continue;
+        ui.fillRect(b.x, b.y, b.w, b.h, b.has(m_mouseX, m_mouseY) ? kRowOn : kRow);
+        ui.textAt(b.x + 14.0f * s, fy, i ? wide(owner).c_str() : L"Ask for less", i ? kGold : kInk);
+    }
 }
 
 } // namespace pm

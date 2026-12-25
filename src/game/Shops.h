@@ -125,6 +125,10 @@ struct ShopQuotes {
     // A few words beside the price: "dock strike", "a quarter off". Empty: nothing to say.
     virtual std::string note(const ShopAt& s, int id) const = 0;
     virtual void bought(const ShopAt& s, int id, int paid) = 0;
+    // The customer asks for less. The words that come back are the shopkeeper's; what he agrees to is in price() from then on.
+    struct Answer { bool yes = false; std::string say; };
+    virtual bool   haggles() const { return false; }
+    virtual Answer ask(const ShopAt& s, int id) { (void)s; (void)id; return {}; }
     // Of what a pawnbroker usually gives.
     virtual float pawnShare(const ShopAt& s) const { (void)s; return 1.0f; }
 };

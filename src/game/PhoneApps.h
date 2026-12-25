@@ -23,6 +23,7 @@
 #include <vector>
 #include "JobBoardPen.h"
 #include "Phone.h"
+#include "TradePhone.h"
 
 namespace pm {
 class PhotoAlbum;
@@ -71,6 +72,7 @@ struct PhoneFeed {
     int    photoStars = 0, photoFound = 0;
     bool   cabNear = false;           // one could stop here
     bool   away = false;              // a menu, a film: nothing buzzes
+    const PhoneMoney* money = nullptr;                    // the account at the bank and what the player runs; null: none of it
 };
 
 struct PhoneInput {
