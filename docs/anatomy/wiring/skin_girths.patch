@@ -1,0 +1,22 @@
+diff --git a/forge/lib/anatomy/skin_fat.inl b/forge/lib/anatomy/skin_fat.inl
+index b273335..faa1451 100644
+--- a/forge/lib/anatomy/skin_fat.inl
++++ b/forge/lib/anatomy/skin_fat.inl
+@@ -53,7 +53,7 @@ constexpr int kTapeCount = 8;
+ struct Build {
+     bool f; float F, over, dry, P, M, old; const Variation& v; const FigureShape& s;      // over: fat beyond 1; dry: 1 at no fat, 0 from .12; P: place; M: mean muscle; old: 0 at 30 years, 1 at 75
+     explicit Build(const Who& w) : f(w.female), F(w.shape.fat), over(std::max(0.f, w.shape.fat-1)), dry(saturate(1-w.shape.fat/.12f)), P(w.shape.fatPlace), M(0), old(clampf((w.age-30)/45, 0, 1.3f)), v(w.v), s(w.shape) { for (float m : s.muscle) M += m/kMuscleGroups; }
+-    static float grown(float m) { return (m-.5f) + .5f*std::max(0.f, m-1); }      // girth goes faster once the bellies push each other apart
++    static float grown(float m) { return 1.8f*(m-.5f); }      // girth goes faster once the bellies push each other apart
+ };
+ inline float wantedGirth(const Tape& t, const Who& w) {
+     const Build b(w); const Variation& v = w.v; const auto& m = w.shape.muscle; const int i = (int)(&t-kTapes); float mus = 0, own = 0, place = 0, old = 0; auto z = [](float x) { return clampf(x, -2.5f, 2.5f); };
+@@ -66,7 +66,7 @@ inline float wantedGirth(const Tape& t, const Who& w) {
+         case 5: mus = m[kThighMuscles]; place = .08f; old = -.05f; break;
+         case 6: mus = m[kCalfMuscles]; own = .040f*z(v.calf); place = .02f; old = -.03f; break;
+         default: mus = m[kCalfMuscles]; own = .025f*z(v.boneThick); break; }
+-    return (w.female ? t.woman : t.man)*(1 + t.byFat*(b.F < .3f ? .6f : 1.f)*(b.F-.3f) + t.byMuscle*Build::grown(mus) + own + place*b.P*std::min(b.F, 1.5f) + old*b.old);
++    return (w.female ? t.woman : t.man)*(1 + t.byFat*((b.F < .3f ? .6f : w.female ? 1.22f : 1.f)*(b.F-.3f) + (w.female ? .0f : .10f)*b.over) + t.byMuscle*Build::grown(mus) + own + place*b.P*std::min(b.F, 1.5f) + old*b.old);
+ }
+ // A tape pulled tight: the hull of the points.
+ inline float tapeLength(std::vector<std::pair<float,float>> q) {
