@@ -15,7 +15,7 @@ struct TrunkForm {
         flare = vary(0, fem ? .0100f : .0085f, v.pelvis);                           // metres each side at the crest
         bone  = vary(1, .060f, v.boneThick);
         gut   = (fem ? .030f : .055f)*sst(.5f, 2.f, w.shape.fat);
-        rough = std::max(0.f, std::max(w.shape.muscle[kGluteMuscles], w.shape.muscle[kCoreMuscles]) - 1);
+        rough = std::max(0.f, std::max(w.shape.muscle[kGluteMuscles], w.shape.muscle[kCoreMuscles]) - 1); rough = std::min(rough, kMaxMuscle - 1);
     }
     float cage(float y) const { return sst(1.115f,1.20f,y)*(1 - .80f*sst(1.35f,1.47f,y))*(1 - sst(1.47f,1.51f,y)); }
     float loin(float y) const { return std::exp(-sq((y - 1.095f)/.045f)); }
