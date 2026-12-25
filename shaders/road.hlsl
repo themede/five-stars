@@ -748,7 +748,9 @@ float roadWet(inout float3 c, inout float r, inout float m, inout float ao, inou
               float3 wpos, float h, float pool, float porous, float foot)
 {
     float wet = saturate(gWet.x);
-    if (wet < 0.01) return 0.0;
+    float field = streetWaterWeight(wpos);
+    float mm = field > 0.0 ? streetWater(wpos.xz).x : 0.0;
+    if (wet < 0.01 && mm < 0.05) return 0.0;
     float up = saturate(Ng.y);
     // The film: pores fill first and go dark, then the crowns shine.
     float damp = saturate(wet * 1.7) * lerp(0.35, 1.0, up);
@@ -764,10 +766,13 @@ float roadWet(inout float3 c, inout float r, inout float m, inout float ao, inou
     float level = saturate((wet - 0.25) / 0.75);
     float stand = level * 1.75 - 1.0 + pool * 0.62;
     // relief breaks the shore line: water in the hollows, stones standing clear
-    float water = smoothstep(0.0, 0.16, stand - clamp(h * 120.0, -0.12, 0.16)) * smoothstep(0.80, 0.97, up);
+    float water = smoothstep(0.0, 0.16, stand - clamp(h * 120.0, -0.12, 0.16));
+    // Near the camera the real depth, against the relief of the stones in mm.
+    water = lerp(water, smoothstep(0.0, 1.5, mm - 0.9 - clamp(h * 1000.0, -1.2, 2.5)), field);
+    water *= smoothstep(0.80, 0.97, up);
     if (water > 0.001)
     {
-        c *= lerp(1.0, 0.55, water);
+        c *= lerp(1.0, 0.55 * lerp(1.0, 0.45 + 0.55 * exp(-mm * 0.06), field), water);
         r = lerp(r, 0.035, water);
         m *= 1.0 - water;
         ao = lerp(ao, 1.0, water * 0.8);
@@ -943,7 +948,7 @@ float4 PSRoadPre(RoadOut i) : SV_Target
     float rough = 0.86, metal = 0.0, ao = 1.0;
     float3 base = 0.2;
     float3 N = Ng;
-    if (gWet.x > 0.01)
+    if (gWet.x > 0.01 || gPuddle.y > 0.0)
     {
         Walk w = beginWalk(i);
         float4 ctl = gControl.SampleLevel(gClampS, (w.p - gCtl.xy) * gCtl.zw, 0);

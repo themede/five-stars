@@ -131,6 +131,7 @@
 //                -menu <page> (start in the pause menu)  -lang en|ru
 //                -noscan (flat materials, skip the ambientCG folders)
 //                -clear -cloudy -overcast -fog -rain -storm -snow -blizzard
+//                -puddles <0..1> (how full the hollows are at the start; 0 = watch them fill)
 //                -nowild -noveg -radio
 // =============================================================================
 #ifndef WIN32_LEAN_AND_MEAN
@@ -199,6 +200,7 @@
 #include "world/Roads.h"
 #include "world/Sidewalks.h"
 #include "world/Weather.h"
+#include "world/StreetWater.h"
 #include "world/Water.h"
 #include "world/Fire.h"
 #include "world/Ground.h"
@@ -1733,6 +1735,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!street.init(gfx, roads, paving, assetRoot, err)) OutputDebugStringA((err + "\n").c_str());
     }
 
+    // The puddles, laid out on the finished ground: gutters, pans, lawns.
+    StreetWater streetWater;
+    streetWater.init(&roads, &ground);
+    if (!streetWater.createTexture(gfx.device())) OutputDebugStringA("street water: no texture\n");
+    bool  streetWaterSettle = true;         // start as the weather has left it
+    float streetWaterFill = hasFlag(L"-puddles") ? saturate(flagValue(L"-puddles", 1.0f)) : -1.0f;
+
     // The plants hang on the same wind field the rain already uses. Asphalt,
     // pavement, sheds and the parked car stay empty; reeds only take the
     // shallows. Hedges go back into the wind as leaky obstacles afterwards.
@@ -2443,7 +2452,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             talk.loadDemo(sav.feet);
             timeOfDay = sav.clockHours;
             if (sav.weather >= 0 && sav.weather < (int)WeatherKind::Count)
-                weather.forceKind((WeatherKind)sav.weather);
+                { weather.forceKind((WeatherKind)sav.weather); streetWaterSettle = true; }
             weather.setWindDirection(sav.windDirDeg);
             if (sav.carKind >= 0 && sav.carKind < (int)CarKind::Count)
                 carplay.setKind((CarKind)sav.carKind);
@@ -3405,6 +3414,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Weather first: it decides how much grip the character has this frame
         // and which way the wind is pushing the bullets.
         weather.update(dt, cam.position(), cam.forward());
+        // The water in the street, right after the rain that feeds it. Whoever
+        // moves through it later in the frame calls streetWater.push().
+        {
+            const float len = length(weather.out().wind);
+            if (streetWaterSettle) { streetWater.settle(weather.rainRate()); streetWaterSettle = false; }
+            if (streetWaterFill >= 0.0f) { streetWater.setFill(streetWaterFill); streetWaterFill = -1.0f; }
+            streetWater.update(dt, cam.position(), weather.rainRate(), weather.temperature(), len);
+        }
         guardAfter("weather");
         feetGround = ground.sample(hero.state().pos);
         hero.setTraction(combinedTraction(weather.traction(), feetGround.feel));
@@ -5606,7 +5623,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // ---- render --------------------------------------------------------
         gfx.setSurfaceArray(wear.any() ? &wear : nullptr);
         gfx.setFrameConstants(fc);
-        gfx.setWeatherConstants(weather.constants());
+        {
+            WeatherConstants wc = weather.constants();
+            streetWater.upload();
+            streetWater.constants(wc.puddle);
+            gfx.setStreetWater(streetWater.texture());
+            gfx.setWeatherConstants(wc);
+        }
         // The wave set, the shore and how far under the surface the camera is.
         // Every shader reads it: the sea surface displaces vertices with it, the
         // sea bed gets its caustics from it, and the fog turns into water.
@@ -6618,6 +6641,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     traffic.releaseMeshes();
     roads.releaseMeshes();
     street.release();
+    streetWater.release();
     gfx.setOverlay(nullptr, nullptr);
     devui.shutdown();
     gfx.shutdown();

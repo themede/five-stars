@@ -76,7 +76,12 @@ cbuffer CBWeather : register(b3)
     float4 gWet;     // x = wetness, y = snow cover, z = lightning flash, w = precipitation
     float4 gWind;    // xyz = wind velocity (m/s), w = gust 0..1
     float4 gAtmos;   // x = fog density, y = temperature C, z = rain, w = snow
+    float4 gPuddle;  // x = 1 / window size, y = half window (0 = no field), zw = its middle
 };
+
+// The water in the street, world/StreetWater.h: the same depth the tyres and
+// the shoes feel. r = sqrt(mm / 64), g = stir (1 = something just went through).
+Texture2D gStreetWater : register(t20);
 
 // Water. All zero - in particular a wave count of zero and a level far below
 // anything - means "there is no sea in this world", and every shader behaves
@@ -894,8 +899,35 @@ float weatherHash(float2 p)
 
 // Standing water in the hollows. Dry ground never lights up; a soaked street
 // floods the flats and leaves the crowns of the cobbles dry. Walls shed it.
+// How far the field may be trusted here: 1 near the camera and at street level,
+// 0 past its edge and on anything raised above the street.
+float streetWaterWeight(float3 p)
+{
+    if (gPuddle.y <= 0.0) return 0.0;
+    float2 d = abs(p.xz - gPuddle.zw);
+    return saturate((gPuddle.y - max(d.x, d.y)) / 6.0) * saturate((0.45 - abs(p.y)) / 0.10);
+}
+
+// x = millimetres of standing water, y = stir. Bilinear by hand: the window is
+// a torus and not every pass has a wrapping sampler.
+float2 streetWater(float2 p)
+{
+    uint n, h;
+    gStreetWater.GetDimensions(n, h);
+    float2 t = p * gPuddle.x * (float)n - 0.5;
+    float2 f = frac(t);
+    int2 c = (int2)floor(t);
+    int m = max((int)n, 1);
+    int2 a = ((c % m) + m) % m, b = (a + 1) % m;
+    float2 s = lerp(lerp(gStreetWater.Load(int3(a, 0)).rg, gStreetWater.Load(int3(b.x, a.y, 0)).rg, f.x),
+                    lerp(gStreetWater.Load(int3(a.x, b.y, 0)).rg, gStreetWater.Load(int3(b, 0)).rg, f.x), f.y);
+    return float2(s.x * s.x * 64.0, s.y);
+}
+
 float puddleMask(float3 worldPos, float3 N)
 {
+    float field = streetWaterWeight(worldPos);
+    if (field > 0.99) return smoothstep(0.5, 2.4, streetWater(worldPos.xz).x) * saturate(N.y * 6.0 - 5.0);
     float wet = saturate(gWet.x);
     if (wet < 0.08) return 0.0;
     float up = saturate(N.y);
