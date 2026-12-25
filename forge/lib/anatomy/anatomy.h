@@ -17,15 +17,42 @@
 #include "../../core/field.h"
 #include "../../core/charts.h"
 #include "../../../src/anim/Skeleton.h"
+#include "../../../src/anim/BodyShape.h"
 
 namespace anat {
 
 enum class Layer { Bone, Cartilage, Tendon, Muscle, Fat, Skin, Tooth, Eye };
 // Skin: a form of the skin itself (lip, lid, ear). Tooth and Eye are never united with the skin.
+// How one person departs from the typical one of their sex, in standard
+// deviations: 0 typical, sane range -2.5 .. 2.5. Real people differ in all of
+// these at once, so no part may assume 0. A region turns a number into
+// millimetres with vary(mean, sd, z) and says in its document where the sd is from.
+struct Variation {
+    // skull (owner of the meaning: anat-skull); landmarks have to follow
+    float headLength = 0, headWidth = 0, headHeight = 0;  // a long narrow or a short round vault
+    float forehead = 0;                                  // - sloping back, + upright and high
+    float brow = 0;                                      // how far the brow ridge stands out
+    float faceLength = 0, cheekWidth = 0;                // nose root to chin; across the cheekbones
+    float jawWidth = 0, jawAngle = 0, chin = 0;          // across the angles; + squarer; + chin forward
+    float eyeSpacing = 0, socketHeight = 0;
+    float bite = 0;                                      // how far the tooth line stands forward
+    // face (anat-face)
+    float noseLength = 0, noseWidth = 0, noseBridge = 0, noseTip = 0;   // bridge: + high; tip: + turned up
+    float eyeSize = 0, eyeTilt = 0, lidFold = 0;         // tilt: + outer corner higher; fold: + covers more of the lid
+    float lips = 0, mouthWidth = 0, earSize = 0;
+    // body: height, limb lengths and joint places (shoulder and hip width) are NOT here: they come from BodyPlan
+    float ribDepth = 0, ribWidth = 0, waist = 0, pelvis = 0;   // pelvis: flare of the wings
+    float boneThick = 0;                                 // slender .. heavy bones, everywhere
+    float hands = 0, feet = 0;                           // breadth and thickness, not length
+    float calf = 0, buttocks = 0, breast = 0, belly = 0; // where this person carries muscle and fat
+};
+inline float vary(float mean, float sd, float z) { return mean + sd*clampf(z, -2.5f, 2.5f); }
+
 struct Who {
     bool  female = false;
-    float muscle = .5f;                                  // 0 untrained .. 1 athlete
-    float fat    = .3f;                                  // 0 dry .. 1 stout
+    BodyShape shape;                                     // muscle by group 0 .. 2 and fat 0 .. 2: src/anim/BodyShape.h
+    float age    = 30;                                   // years; grown people 18 .. 90 first, children after the join
+    Variation v;
 };
 struct Part {
     std::string name; Layer layer; int bone;             // bone: rig index it is rigid to (a muscle: the one it moves)
