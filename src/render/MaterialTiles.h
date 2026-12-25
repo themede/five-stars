@@ -19,6 +19,7 @@ inline constexpr Tile glazedtile {"glazedtile", 1.20f, 2048};
 inline constexpr Tile corrugated {"corrugated", 1.20f, 1024};
 inline constexpr Tile brushedsteel {"brushedsteel", .80f, 1024};
 inline constexpr Tile rollgate {"rollgate", 1.20f, 1024};
+inline constexpr Tile awning   {"awning",   1.20f, 2048};   // neutral, the shop gives the colour
 // ---- end of walls
 
 

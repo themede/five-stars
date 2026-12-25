@@ -28,6 +28,7 @@
 // =============================================================================
 #pragma once
 #include "Vk.h"
+#include "LoadGuard.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -481,6 +482,7 @@ private:
         bool stamped[kFrames] = {};
     } m_prof;
     void writeProfile();
+    LoadGuard m_load;   // keeps a development build off the last 30% of the card
 
     struct Stamps {
         VkQueryPool pool = VK_NULL_HANDLE;

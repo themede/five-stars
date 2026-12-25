@@ -488,8 +488,11 @@ void streetWear(float3 N, float3 wpos, inout float3 base, inout float roughness)
         float u = dot(wpos.xz, float2(N.z, -N.x));
         float y = wpos.y;
         float broad = finishFbm(float2(u * 0.21, y * 0.12));
-        float runs = finishNoise(float2(u * 2.7, y * 0.15))
-                   * finishNoise(float2(u * 8.3 + 5.0, y * 0.27 + 3.0));
+        // Every streak starts at a height of its own, or the noise shows its squares.
+        float drip = y + 3.1 * finishNoise(float2(u * 13.0, 0.5)) + 1.3 * finishNoise(float2(u * 41.0, 7.5));
+        float runs = finishNoise(float2(u * 2.7, drip * 0.15))
+                   * finishNoise(float2(u * 8.3 + 5.0, drip * 0.27 + 3.0))
+                   * (0.68 + 0.60 * finishNoise(float2(u * 34.0 + 9.0, drip * 0.55 + 7.0)));
         float foot = exp(-max(y, 0.0) * 1.7)
                    * (0.45 + finishNoise(float2(u * 1.9, y * 2.6)));
         base *= lerp(1.10, 0.80, smoothstep(0.28, 0.74, broad));

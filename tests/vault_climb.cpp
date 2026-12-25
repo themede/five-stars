@@ -95,20 +95,20 @@ int main() {
               "a kerb is walked, not climbed", 0.12);
 
         VaultBox house = boxAt(0.0f, 1.0f, 3.0f, 2.0f, 1.0f, 2.0f); // 4 m thick
-        check(!findVault(Vec3(0, 0, 0.5f), 0.0f, 0.0f, body, &house, 1, cfg).ok,
-              "a 4 m block is a building", 4.0);
+        const VaultOffer o = decideSpace(Vec3(0, 0, 0.5f), 0.0f, 0.0f, 0.0f, body, &house, 1, cfg);
+        check(!o.ok && o.move == SpaceMove::Hang, "a 2 m block is hung from, not climbed here", (double)o.move);
     }
 
-    std::printf("[step vs mantle]\n");
+    std::printf("[a low crate and a block]\n");
     {
         VaultBox crate = boxAt(0.0f, 0.16f, 2.0f, 0.35f, 0.16f, 0.35f); // 0.32 m
         const VaultOffer step = findVault(Vec3(0, 0, 1.15f), 0.0f, 0.0f, body, &crate, 1, cfg);
-        check(step.ok && step.kind == VaultKind::Step, "a low crate is a step",
+        check(step.ok && step.kind == VaultKind::StepUp, "a low crate is stepped on to",
               (double)step.kind);
 
         VaultBox block = boxAt(0.0f, 0.55f, 2.0f, 0.55f, 0.55f, 0.55f); // 1.1 m cube
         const VaultOffer mant = findVault(Vec3(0, 0, 1.0f), 0.0f, 0.0f, body, &block, 1, cfg);
-        check(mant.ok && mant.kind == VaultKind::Mantle, "a metre cube is a mantle",
+        check(mant.ok && mant.kind == VaultKind::Climb && mant.move == SpaceMove::Onto, "a metre cube is climbed on to",
               (double)mant.kind);
     }
 
@@ -132,7 +132,7 @@ int main() {
 
         const VaultOffer atPost = findVault(Vec3(0.0f, 0, 13.85f), 0.0f, 0.0f,
                                             body, scene, 2, cfg);
-        // The post is 1.60 m; 1.79 * 0.78 = 1.40, so the post itself is too
+        // The post is 1.60 m; 1.79 * 0.80 = 1.40, so the post itself is too
         // tall. The plank next to it may still win if we are close enough
         // to its face - standing dead on the post we want no climb or the plank.
         check(!atPost.ok || atPost.box == 0, "the post is not climbed",
@@ -217,8 +217,8 @@ int main() {
         };
         const float tStep = duration(low);
         const float tMant = duration(high);
-        check(tStep > 0.25f && tStep < 0.90f, "a step is under a second, s", tStep);
-        check(tMant > tStep + 0.20f, "a mantle takes longer than a step, s", tMant);
+        check(tStep > 0.25f && tStep < 1.40f, "a step up is a second and a bit, s", tStep);
+        check(tMant > tStep + 0.20f, "a climb takes longer than a step, s", tMant);
     }
 
     std::printf("[roof is ignored]\n");
@@ -253,14 +253,14 @@ int main() {
         v.setBody(1.79f, 74.0f);
         const VaultOffer o = v.probe(Vec3(0, 0, 3.05f), 0.0f, 0.0f, &fence, 1);
         check(v.begin(o, Vec3(0, 0, 3.05f), 0.0f), "begin for leftover", 1.0);
-        check(v.leftoverVel().z > 1.10f && v.leftoverVel().z < 3.20f,
-              "leftover is the path speed, m/s", v.leftoverVel().z);
+        check(v.leftoverVel().z > 0.40f && v.leftoverVel().z < 1.20f,
+              "from a stand he comes off it at a slow step, m/s", v.leftoverVel().z);
         check(std::fabs(v.leftoverVel().x) < 0.15f, "and along the vault, x",
               v.leftoverVel().x);
         const float dt = 1.0f / 120.0f;
         while (v.active()) v.update(dt, pose);
         check(v.consumeFinished(), "finished still pulses", 1.0);
-        check(v.leftoverVel().z > 1.10f, "leftover survives the landing, m/s",
+        check(v.leftoverVel().z > 0.40f, "leftover survives the landing, m/s",
               v.leftoverVel().z);
     }
 
@@ -282,7 +282,7 @@ int main() {
         };
 
         Vault step = landOf(crate, 1.05f);
-        check(step.kind() == VaultKind::Step, "low crate is a step",
+        check(step.kind() == VaultKind::StepUp, "low crate is a step up",
               (double)step.kind());
         check(step.landing().effective < 0.20f, "a step-over is a plant, m",
               step.landing().effective);
@@ -302,9 +302,9 @@ int main() {
               rail.tripStrength(0.40f, 0.0f));
 
         Vault mant = landOf(cube, 1.05f);
-        check(mant.kind() == VaultKind::Mantle, "the cube is a mantle",
+        check(mant.kind() == VaultKind::Climb, "the cube is a climb",
               (double)mant.kind());
-        check(mant.shouldTrip(1.0f, 0.0f), "coming off a knee onto the far side trips",
+        check(!mant.shouldTrip(0.4f, 0.0f), "and he stands on it: nothing has fallen",
               mant.shouldTrip(1.0f, 0.0f) ? 1.0 : 0.0);
 
         auto dropY = [](void*, float, float z) -> float {

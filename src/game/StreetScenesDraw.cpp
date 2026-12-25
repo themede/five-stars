@@ -70,7 +70,7 @@ void StreetScenesDraw::draw(Renderer& gfx, const Soldier* people, bool shadowPas
         const Soldier& body = people[b.look & 1];
         if (!body.valid()) continue;
         gfx.setBones(b.bones.data(), (int)b.bones.size());
-        body.drawPedestrian(gfx, b.away, shadowPass, (b.look * 7 + 3) % Soldier::kPedestrianLooks, (b.look * 5 + 1) % Soldier::kPedestrianLooks, 0.0f);
+        body.drawPedestrian(gfx, b.away, shadowPass, (b.look * 7 + 3) % Soldier::kPedestrianLooks, (b.look * 5 + 1) % Soldier::kPedestrianLooks);
     }
 }
 

@@ -65,7 +65,7 @@ void CityPoliceDraw::draw(Renderer& gfx, const Soldier* people, bool shadowPass,
         const Soldier& body = people[b.woman & 1];
         if (!body.valid()) continue;
         gfx.setBones(b.bones.data(), (int)b.bones.size());
-        body.drawPedestrian(gfx, b.away, shadowPass, b.outfit % Soldier::kPedestrianLooks, b.skin % Soldier::kPedestrianLooks, b.flinch);
+        body.drawPedestrian(gfx, b.away, shadowPass, b.outfit % Soldier::kPedestrianLooks, b.skin % Soldier::kPedestrianLooks);
     }
 }
 

@@ -2,7 +2,7 @@
 
 Session `climb-wall` of `ROUND2.md`, branch `claude/climb-wall-971743`.
 Code: `src/body/Climb.*` (the motion), `src/game/WallClimb.*` (the player and the boxes of the world),
-`src/game/BoxFloor.h` (static boxes are a floor), `src/game/WallYard.h` (a wall for pictures).
+`src/game/StandOn.*` (static boxes are a floor, `onto.md`), `src/game/WallYard.h` (a wall for pictures).
 
 ## What the player gets
 
@@ -49,7 +49,7 @@ Lowering is the same way backwards, a low edge is caught at `m_s0 > 0`.
 | Was | Is |
 | --- | --- |
 | In the game a wall above .78 of his height was only a hop on the spot | the table above |
-| Static boxes were not a floor: nobody could stand on one | `BoxFloor` |
+| Static boxes were not a floor: nobody could stand on one | `StandOn` |
 | Hands lay on the edge like boards, fingers up in the air | hooked fingers in the hang, flat palms in the press |
 | Both hands stayed as they were through the whole pull | they regrip one by one |
 | Wall-side knees and elbows jumped when they passed the edge | the way round the edge is round too |
@@ -117,7 +117,7 @@ In `src/main.cpp`, all of it small:
   question is whether his body is taken.
 - The decision block after the vault's: `heroWall.up()` on Space where the vault has no offer,
   `heroWall.down()` on C.
-- `heroFloor`, `setLidQuery` and the player's ground take `BoxFloor` in.
+- `heroFloor`, `setLidQuery` and the player's ground take `StandOn` in.
 - `heroWall.update()` in the place of the vault's update, `heroMotion.finish(MoveMode::Vault, ...)` and
   `land()` at the end on the top.
 - A fall that ends with `heroWall.slipped()` goes on as a sweep of his feet, `heroFall.hit`, and he lands on his back; a hit while he hangs calls
@@ -135,7 +135,5 @@ Replace the `spaceTap && !vaultOffer.ok` line with your function, nothing else h
 
 ## Left
 
-- `Crowd::pushOutOfWorld` lets go of a body only on boxes lower than 2.55 m. 1.35 of 1.96 m is 2.65 m, so a very
-  tall man on a very high box may be pushed off its edge.
 - The boxes of the world do not turn, so neither do the edges.
 - `src/input/FootInput.h`: a `-keys` script that begins with a digit hangs on its first item.

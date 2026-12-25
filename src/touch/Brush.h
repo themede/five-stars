@@ -57,6 +57,11 @@ public:
     // Character::update with the velocity it came to.
     Vec3 push(float dt, const Vec3& vel);
     bool stepping() const { return m_stepT < m_stepDur; }
+    // A shove dealt with elsewhere (Crowd::pushes) as this body feels it: the
+    // shoulder at `at` gives, the trunk goes along `n`, the eyes go to `face`.
+    // `dv`: what it did to the speed, m/s.
+    void jolt(const Pose& pose, const Vec3& at, const Vec3& n, float dv, const Vec3& face);
+
     // How hard they were bumped this frame, m/s of closing speed; 0 = not.
     // For a voice, a flinch, the health of a toe.
     float bumped() const { return m_bumped; }
@@ -157,6 +162,9 @@ struct BrushBody {
     Vec3            want;               // m/s asked of the legs: somebody blocked still pushes
     float           mass = kRefMass;
     bool            off = false;        // staggering, falling, lying, seated
+    bool            upright = false;    // ... but on their feet: the others still see them
+    bool            blind = false;      // does not see it coming; touched, he feels it
+    bool            shoves = false;     // walks on into people: the arms do not stop him short
 };
 
 // The whole pass over everybody. Costs a distance check for people with nobody

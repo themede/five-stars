@@ -17,6 +17,7 @@ struct CityBatches {
 struct CityTiles {
     const SurfaceTexture *stone = nullptr, *windows = nullptr, *door = nullptr;
     const SurfaceTexture *wood = nullptr, *metal = nullptr, *signs = nullptr, *directions = nullptr;
+    const SurfaceTexture *awnings = nullptr;
 };
 
 // Immutable, world-space batches. CityBox remains the gameplay representation.
@@ -35,7 +36,8 @@ public:
                 const SurfaceTexture& door, const SurfaceTexture& wood,
                 const SurfaceTexture& metal, const SurfaceTexture& signs,
                 const SurfaceTexture& directions,
-                const Facades* houses = nullptr);     // draws them itself: none here
+                const Facades* houses = nullptr,
+                const SurfaceTexture* awnings = nullptr);     // draws them itself: none here
     void draw(Renderer& gfx, bool depthOnly, float lampDim = 0) const;
     void addShopLight(Renderer& gfx, const Vec3& camera, float lampDim) const;
     void release();
@@ -46,7 +48,7 @@ private:
     const SurfaceTexture *woodTile = nullptr, *metalTile = nullptr;
     const SurfaceTexture *signTile = nullptr, *directionTile = nullptr;
     std::vector<Vec3> shopfronts;
-    const SurfaceTexture *stoneTile = nullptr, *windowTile = nullptr, *doorTile = nullptr;
+    const SurfaceTexture *stoneTile = nullptr, *windowTile = nullptr, *doorTile = nullptr, *awningTile = nullptr;
 };
 
 } // namespace pm

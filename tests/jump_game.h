@@ -40,6 +40,18 @@ struct Game {
     Pose pose;
     HeightF ground = [](float, float) { return 0.0f; };
     std::vector<VaultBox> boxes;
+    // The ground, and on a box its top, as StandOn has it in the game.
+    HeightF floor;
+    bool onTop = false;
+    float topAt(const Vec3& p, float wide) const {
+        float y = -1.0e9f;
+        for (const VaultBox& b : boxes) {
+            const float dx = std::max(std::fabs(p.x - b.center.x) - b.half.x, 0.0f), dz = std::max(std::fabs(p.z - b.center.z) - b.half.z, 0.0f);
+            const float top = b.center.y + b.half.y;
+            if (dx * dx + dz * dz <= wide * wide && p.y >= top - 0.13f) y = std::max(y, top);
+        }
+        return y;
+    }
     VaultOffer offer;
     float traction = 1.0f, limp = 0.0f;
 
@@ -47,22 +59,26 @@ struct Game {
     float t = 0;
 
     void init(const Vec3& at, float yaw) {
+        floor = [this](float x, float z) {
+            const float h = ground(x, z), top = topAt(Vec3(x, hero.state().pos.y + 0.29f, z), 0.0f);
+            return onTop || top < h + 0.36f ? std::max(h, top) : h;
+        };
         rig.build(phys.height);
         pose.init(rig.skel);
         hero.init(at, yaw);
         hero.applyPhysique(phys);
         hero.setGroundHeight(ground(at.x, at.z));
         loco.init(&rig);
-        loco.setHeightQuery(heightCb, &ground);
+        loco.setHeightQuery(heightCb, &floor);
         loco.reset(hero.state());
         loco.cfg.snagSpeed = 1.0e3f;
         jumper.init(); jumper.setBody(phys);
         jumper.cfg.windup = newAir ? AirConfig().windup : 0.07f;
         motion.init(&rig, &loco);
-        motion.setHeightQuery(heightCb, &ground);
+        motion.setHeightQuery(heightCb, &floor);
         vault.init(&rig); vault.setBody(phys);
         air.init(&rig, phys);
-        air.setHeightQuery(heightCb, &ground);
+        air.setHeightQuery(heightCb, &floor);
         fall.init(&rig);
         fall.setHeightQuery(heightCb, &ground);
     }
@@ -82,7 +98,14 @@ struct Game {
         hero.setGroundNormal(normalAt(at.x, at.z));
         hero.setMedium(1, 1, 1);
         hero.setFloating(false, 0);
-        hero.setGroundHeight(ground(at.x, at.z));
+        {
+            // Off a thing as low as a stair he keeps the height until his side is clear of it.
+            const float under = ground(at.x, at.z);
+            float y = topAt(at, 0.0f);
+            if (y < under && !jumper.airborne() && at.y > under + 0.02f && at.y < under + 0.36f) y = topAt(at, 0.30f);
+            onTop = y > under;
+            hero.setGroundHeight(onTop ? y : under);
+        }
 
         offer = vault.active() ? vault.offer()
               : vault.probe(hero.state().pos, hero.state().yaw, hero.groundHeight(),
@@ -101,7 +124,7 @@ struct Game {
         const bool asked = lengthSq(m.dir) > 0.01f;
         if (vault.active() || air.owns()) { m.dir = Vec3(); m.gait = 0; }
         hero.update(m.dir, m.gait, dt);
-        if (!vault.active() && !air.owns()) collide();
+        if (!vault.active() && !air.owns()) collide(dt);
 
         if (jumper.state().landed) {
             const float vy = landVy = -jumper.state().landVy;
@@ -132,7 +155,9 @@ struct Game {
                 hero.setVelocity(vault.leftoverVel());
                 const float vy = -vault.landing().landVy;
                 hero.absorbLand(jumper.landingEffort(vy));
-                if (vy > jumper.giveWay(hero.traction(), limp, hero.state().speed)) tripNow(vault.tripStrength(hero.traction(), limp));
+                if (vy > jumper.giveWay(hero.traction(), limp, hero.state().speed)) {
+                    air.slip(vault.tripStrength(hero.traction(), limp)); hero.absorbLand(2.60f); ++slips;      // he catches it
+                }
             } else hero.setVelocity(Vec3());
         }
 
@@ -145,7 +170,7 @@ struct Game {
             hero.setVelocity(air.velocity());
         }
         const CharacterState& cs = hero.state();
-        loco.setGroundY(motion.floorUnder(cs, hero.groundHeight(), !jumper.airborne() && !owned && !path && !fall.active(), dt));
+        loco.setGroundY(motion.floorUnder(cs, owned ? vault.floorY() : hero.groundHeight(), !jumper.airborne() && !owned && !path && !fall.active(), dt));
         if (fall.active()) {
             fall.update(dt, hero, pose);
             motion.forget();
@@ -170,7 +195,7 @@ struct Game {
         }
     }
 
-    void collide() {
+    void collide(float dt) {
         const float r = 0.30f;
         for (const VaultBox& b : boxes) {
             const Vec3 p = hero.state().pos;
@@ -179,7 +204,10 @@ struct Game {
             const float cz = clampf(p.z, b.center.z - b.half.z, b.center.z + b.half.z);
             const Vec3 d(p.x - cx, 0, p.z - cz);
             const float dist = lengthXZ(d);
-            if (dist < r && dist > 1e-4f) hero.pushOut(d * ((r - dist) / dist), d * (1.0f / dist));
+            if (dist >= r || dist <= 1e-4f) continue;
+            // Coming down beside it he is moved out, not put out in one frame.
+            const bool beside = jumper.airborne() && p.y > b.center.y + b.half.y - 0.70f;
+            hero.pushOut(d * ((beside ? std::min(r - dist, 2.4f * dt) : r - dist) / dist), d * (1.0f / dist));
         }
     }
 

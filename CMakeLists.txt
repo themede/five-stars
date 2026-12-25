@@ -48,6 +48,9 @@ target_include_directories(person PRIVATE "${PM_VULKAN_SDK}/Include")
 option(PM_PACKAGE "Build for the launcher's archive" OFF)
 if(NOT PM_PACKAGE)
     target_compile_definitions(person PRIVATE PM_SHADER_DIR=L\"${CMAKE_CURRENT_SOURCE_DIR}/shaders/\")
+else()
+    # Players get the whole card and every core (src/gpu/LoadGuard.h).
+    target_compile_definitions(person PRIVATE PM_NO_LOAD_GUARD)
 endif()
 target_compile_definitions(person PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)

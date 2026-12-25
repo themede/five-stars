@@ -24,7 +24,7 @@ void Folk::draw(Renderer& gfx, const Soldier* people, const FolkFrustum& v, bool
         const Soldier& body = people[p.look & 1];
         if (!body.valid()) continue;
         gfx.setBones(p.bones.data(), (int)p.bones.size());
-        body.drawPedestrian(gfx, away, shadowPass, (p.look * 7 + 3) % Soldier::kPedestrianLooks, (p.look * 5 + 1) % Soldier::kPedestrianLooks, 0.0f);
+        body.drawPedestrian(gfx, away, shadowPass, (p.look * 7 + 3) % Soldier::kPedestrianLooks, (p.look * 5 + 1) % Soldier::kPedestrianLooks);
     }
 }
 

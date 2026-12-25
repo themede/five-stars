@@ -47,7 +47,7 @@ void StandIns::draw(Renderer& gfx, const std::vector<StandIn>& who, const Soldie
         const Soldier& person = people[look & 1];
         if (!person.valid()) continue;
         gfx.setBones(bones.data(), (int)bones.size());
-        person.drawPedestrian(gfx, d, shadowPass, (look * 7 + 3) % Soldier::kPedestrianLooks, (look * 5 + 1) % Soldier::kPedestrianLooks, 0.0f);
+        person.drawPedestrian(gfx, d, shadowPass, (look * 7 + 3) % Soldier::kPedestrianLooks, (look * 5 + 1) % Soldier::kPedestrianLooks);
     }
 }
 
