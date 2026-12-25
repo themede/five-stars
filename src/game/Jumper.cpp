@@ -3,6 +3,10 @@
 
 namespace pm {
 
+// The normal is taken over 70 cm: beside a ledge it is the ledge that tilts it, and
+// a drop of 2.5 m was felt as 1.9 m/s. Steeper than a hill it is not the ground.
+static Vec3 underfoot(const Vec3& n) { return n.y < 0.87f ? Vec3(0, 1, 0) : n; }
+
 float Jumper::apexOf(float v, float g) {
     g = std::max(g, 1.0e-4f);
     return (v * v) / (2.0f * g);
@@ -132,7 +136,7 @@ void Jumper::update(float dt, Character& body, const JumpInput& in) {
         // The legs push the ground they are on. Flat: world-up. A slope
         // spends some of that impulse along the plane, so the hop is
         // shorter and the body is already travelling downhill/uphill.
-        const Vec3 n = body.groundNormal();
+        const Vec3 n = underfoot(body.groundNormal());
         const Vec3 boost = n * v;
         const Vec3 cur = body.state().velocity;
         body.setVelocity(Vec3(cur.x + boost.x, 0.0f, cur.z + boost.z));
@@ -196,7 +200,7 @@ void Jumper::update(float dt, Character& body, const JumpInput& in) {
     if (y <= ground && m_vy <= 0.0f) {
         // The plane takes the normal, the body keeps the tangent. A vertical
         // drop onto a slope is how you start sliding without a shove.
-        const Vec3 n = body.groundNormal();
+        const Vec3 n = underfoot(body.groundNormal());
         Vec3 vel(body.state().velocity.x, m_vy, body.state().velocity.z);
         const float vn = dot(vel, n);
         if (vn < 0.0f) vel -= n * vn;
