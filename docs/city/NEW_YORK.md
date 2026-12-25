@@ -297,3 +297,14 @@ window, card free), before the events and animals were joined in; 5.8, 7.2 and 7
 (500 frames, the next day). Looked at in the game: parade, street fair, house fire, water main,
 fireworks, first snow, and the day's events on the map. In a power cut lamps go out but the
 windows still shine; the bangs of the fireworks have no sound yet.
+
+## People who talk and react (2026-12-25)
+
+`src/game/Chatter*`: 14 kinds of character, 1,113 remarks, 202 short dialogues and 93 telephone
+halves; plates over the heads of those who speak (option "Talk in the streets"). `;` speaks to
+the person in front: ask the way (told by street names, or a marker on the map), greet, praise,
+insult. They notice bumping, staring, a drawn gun, rain; a shot sends those near it running or
+down, and somebody telephones the police some fourteen seconds later. `-scare <s>` fires one for
+a picture. Tests chatter, chatter_town, chatter_screen, chatter_words: 79 checks, 0 failed. Frame
+6.3 ms on average, 7.8 at the 95th percentile (500 frames; other work was running on the machine).
+Not done: speech has no sound, people who flee stop at the kerb, and nobody can fall.

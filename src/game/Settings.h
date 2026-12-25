@@ -32,7 +32,7 @@ enum class Opt : int {
     WindowSize = 0, VSync, Exposure, Fov, AntiAliasing, Msaa, ShadowDistance, LampShadows, AmbientOcclusion,
     Reflections, DepthOfField, MotionBlur, Bloom, Grain,
     // game
-    Difficulty, Traffic, People, Units, ClockRuns, DayLength, Autosave, Hints, Notices,
+    Difficulty, Traffic, People, Units, ClockRuns, DayLength, Autosave, Hints, Notices, StreetTalk,
     // on the screen
     HudPlace, HudClock, HudDirections, HudReticle, Minimap, MinimapSize, MinimapRotate, MinimapReach,
     // sound

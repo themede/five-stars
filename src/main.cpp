@@ -192,6 +192,8 @@
 #include "game/TrainRide.h"
 #include "game/CityGames.h"
 #include "game/CityPages.h"
+#include "game/ChatterBody.h"
+#include "game/ChatterScreen.h"
 #include "game/CityEvents.h"
 #include "game/CityEventsDraw.h"
 #include "game/CityAnimals.h"
@@ -2342,6 +2344,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<EventSpot>      animalSpots;
     bool eventPress = false, animalPress = false, snowDay = false;
     StandIns  standIns;
+    // What the people on the pavements say and how they take what happens round them.
+    Chatter       chat;
+    ChatterWay    chatWay;
+    ChatterBody   chatBody;
+    ChatterScreen chatScreen;
+    std::vector<ChatPerson> chatFolk;
+    PhoneFacts    chatFacts;
+    std::string   chatSaved;
+    auto onPavement = [&](const Vec3& p) {
+        for (const NyBlock& b : nyc.blocks()) if (p.x > b.px0 && p.x < b.px1 && p.z > b.pz0 && p.z < b.pz1) return true;
+        return false;
+    };
+    bool          talkKey = false;
+    float         chatFactsIn = 0.0f;
+    bool          aimingNow = false;
+    uint32_t      bangHeard = 0;
+    float         scareAt = hasFlag(L"-scare") ? flagValue(L"-scare", 3.0f) : -1.0f;       // a shot beside the player, for a picture
 
     std::vector<std::vector<int>> nycMoverIds;
     if (newYork) {
@@ -2388,6 +2407,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         folk.init(rig);
         nycMovers.push_back(folk.makeProps());
         street.init(rig);
+        chatWay.init(nyc, roads, bigMap);
+        chat.init(0xC4A7u, &chatWay);
+        chatBody.init(rig, nycTops);
+        chatBody.findDoors(nyc);
         nycMovers.push_back(street.makeProps());
         nycMovers.push_back(pages->makeFurniture());
         eventsDraw.init(rig);
@@ -2733,7 +2756,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (newYork) x.keep("shops", shops.save());
         if (newYork) x.keep("games", games.records.save());
         if (newYork) x.keep("story", story.save());
-        if (newYork) { x.keep("events", events.save()); x.keep("animals", animals.save()); }
+        if (newYork) { x.keep("events", events.save()); x.keep("animals", animals.save()); x.keep("chatter", chat.save()); }
         if (pages) pages->keep(x);
     };
     auto mapShops = [&] {
@@ -2747,6 +2770,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (const std::string* t = savedExtra.find("games"); t && newYork) games.records.load(*t);
     if (const std::string* t = savedExtra.find("events"); t && newYork) events.load(*t);
     if (const std::string* t = savedExtra.find("animals"); t && newYork) animals.load(*t);
+    if (const std::string* t = savedExtra.find("chatter"); t && newYork) chatSaved = *t;
     if (pages) {
         pages->init({ &shops, &jobs, &journal, &story, &games.records, &phone, &dash, &nyc, &nycDetail });
         pages->load(savedExtra);
@@ -2955,7 +2979,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         totalTime += dt;
         win.endTap();
         for (Press& k : presses)
-            if (k.at > 0.0f && totalTime >= k.at) { win.tapKey(k.key); k.at = 0.0f; }
+            if (k.at > 0.0f && totalTime >= k.at) { if (k.key == ';') talkKey = true; else win.tapKey(k.key); k.at = 0.0f; }
         // The menu stops the day, unless others are living it too. Not quite to
         // nothing: speeds are worked out by dividing by this.
         const bool paused = menu.isOpen() && !online.active();
@@ -3068,7 +3092,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             showSelection(true);
         } else if (win.keyPressed(VK_OEM_3)) {
             showDevPanel(!devpanel.visible());
-        } else if (win.keyPressed(VK_ESCAPE)) {
+        } else if (win.keyPressed(VK_ESCAPE) && !chatScreen.asking()) {
             if (devpanel.visible()) showDevPanel(false);
             else {
                 menu.moment.place = printable(std::string(village.placeName(hero.state().pos)));
@@ -3219,10 +3243,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!selecting && win.keyPressed('0')) weaponDrawn = !weaponDrawn;
         if (!selecting && games.playing() == CityGame::None && win.keyPressed('R')) gun.requestReload();
         if (!selecting && win.keyPressed('B')) gun.cycleFireMode();
+        // ; speaks to whoever is beside him; digits choose what to say.
+        const bool chatAsks = chatScreen.asking();
+        if (newYork && !selecting && !pageOpen) {
+            ChatKeys ck;
+            ck.talk = win.keyPressed(VK_OEM_1) || talkKey;
+            ck.back = chatAsks && win.keyPressed(VK_ESCAPE);
+            if (chatAsks) for (int k = 0; k < 9; ++k) if (win.keyPressed('1' + k)) ck.digit = k + 1;
+            chatWay.setMarker(bigMap.hasMarker(), bigMap.hasMarker() ? bigMap.marker() : Vec3());
+            chatScreen.bubbles = settings.on(Opt::StreetTalk);
+            chatScreen.input(chat, chatWay, hero.state().pos, ck);
+            Vec3 to;
+            std::string name;
+            if (chat.takeWay(to, name)) bigMap.setMarker(to);
+        }
+        talkKey = false;
         // Digits answer the job's questions while it has any.
         const bool jobAsks = (jobs.state().running() && (!jobs.state().question.empty() || jobs.state().table.live)) ||
                              !story.state().options.empty();
-        for (int k = 0; !selecting && k < (int)catalogue.size(); ++k) {
+        for (int k = 0; !selecting && !chatAsks && k < (int)catalogue.size(); ++k) {
             if (win.keyPressed('1' + k) && !(jobAsks && k < 3)) {
                 weaponDrawn = true;
                 if (k == curWeapon) continue;
@@ -4435,6 +4474,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         bool aiming = !driving && !carplay.entryActive() && !downed && !swimming &&
                       !heroVault.active() && !unarmed &&
                       (demoAim || aimPose || (win.mouseCaptured() && win.keyDown(VK_RBUTTON)));
+        aimingNow = aiming;
         hero.setAimLock(aiming || fistsUp, cam.yaw());
         if (aiming) gait = std::min(gait, 1);
         hero.setGaitCap(fistsUp ? 0 : 2);
@@ -5119,6 +5159,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             for (int i = 0; i < fistN; ++i) {
                 if (crowd.actor(i).health >= fistHp[i] - 0.5f) continue;
+                if (newYork) chat.happened(ChatWhat::Fist, crowd.actor(i).pos(), 0.8f, true);
                 Crime hit = (crowd.actor(i).health <= 0.0f)
                     ? Crime::Murder : Crime::Assault;
                 for (int c = 0; c < wanted.copCount(); ++c) {
@@ -5314,6 +5355,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 startleAll(e.pos, std::max(e.value, 10.0f), 1.0f);
                 earMix.gun(e.pos, std::max(e.value, 10.0f), settings.volume(Opt::VolumeGuns));
                 quarrel = 6.0f;
+                if (newYork) chat.happened(ChatWhat::Shot, e.pos, 1.0f, true);
                 // `impulse` is the free recoil in joules. A share of that
                 // reaches the feet: the shoulder takes the rest. On ice
                 // a magnum is a stagger, not just a camera kick.
@@ -5929,6 +5971,51 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 street.closed.clear();
                 for (const EventPerson& p : events.scene().people) street.closed.push_back({ p.pos, 0.6f });
                 street.update(ff, dt);
+
+                // ---- what they make of it
+                chatFactsIn -= dt;
+                if (chatFactsIn <= 0.0f) {
+                    chatFactsIn = 1.0f;
+                    chatFacts.clear();
+                    phoneFacts(chatFacts, &jobs.career, &journal, &story.book());
+                    chatFacts["fish"] = games.records.value[GameRecords::FishCaught];
+                    for (size_t i = 0; i < events.today().size(); ++i) {
+                        const EventPhase ph = events.today()[i].phase(timeOfDay);
+                        if (ph != EventPhase::Before && ph != EventPhase::Over) chatFacts["event." + std::to_string((int)events.today()[i].kind)] = 1;
+                    }
+                }
+                chatFolk.clear();
+                chatPeople(street, 0, chatFolk);
+                ChatFeed cf;
+                cf.seconds = nycSeconds; cf.hour = timeOfDay; cf.rain = ff.rain; cf.snow = weather.snowCover();
+                cf.degrees = weather.temperature(); cf.wind = length(weather.windAt(cam.position()));
+                cf.player = hero.state().pos; cf.velocity = hero.state().velocity; cf.look = cam.forward(); cf.afoot = ff.afoot;
+                cf.armed = weaponDrawn && ff.afoot; cf.aiming = aimingNow;
+                cf.quiet = story.state().talking() || pageOpen; cf.stars = wanted.stars();
+                cf.known = saturate((float)jobs.career.reputation / 100.0f);
+                cf.people = &chatFolk; cf.facts = &chatFacts;
+                if (scareAt >= 0.0f && totalTime >= scareAt) { scareAt = -1.0f; chat.happened(ChatWhat::Shot, cf.player, 1.0f, true); }
+                if (carplay.driving()) {
+                    const Vec3 at = carplay.car().position();
+                    if (length(carplay.car().velocity()) > 3.0f && onPavement(at)) chat.happened(ChatWhat::PavementCar, at, 1.0f, true);
+                    if (carplay.car().impacts().size() > 0 && std::fabs(jobSpeedWas) > 4.0f)
+                        chat.happened(ChatWhat::Crash, at, saturate(std::fabs(jobSpeedWas) / 15.0f), true);
+                }
+                for (const TrafficImpact& im : traffic.impacts())
+                    if (im.energy > 3000.0f) chat.happened(ChatWhat::Crash, im.point, saturate(im.energy / 60000.0f), false);
+                for (const EventBang& b : events.scene().bangs)
+                    if (b.id != bangHeard && b.age < 0.1f) { bangHeard = b.id; chat.happened(ChatWhat::Music, b.pos, 0.5f, false); }      // a rocket frightens nobody
+                chat.update(cf, dt);
+                if (!chatSaved.empty()) { chat.load(chatSaved); chatSaved.clear(); }       // its rests are counted from this clock
+                ChatBodyFeed cb;
+                cb.seconds = nycSeconds; cb.eye = cam.position(); cb.player = cf.player; cb.afoot = cf.afoot;
+                chatBody.update(street, chat.orders(), cb, dt);
+                for (ChatReport r; chat.takeReport(r);)
+                    if (r.player) {
+                        Witness w;
+                        w.pos = r.caller + Vec3(0, 1.55f, 0);
+                        wanted.report(r.what == ChatWhat::Fist ? Crime::Assault : r.what == ChatWhat::Crash || r.what == ChatWhat::PavementCar ? Crime::Property : Crime::Discharge, r.where, &w, 1);
+                    }
 
                 // ---- what is on today, the animals, the wind
                 EventFeed ef;
@@ -7021,8 +7108,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
             }
             if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !pagesOpen() && !menu.visible())
+            {
+                if (newYork) {
+                    const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
+                    chatScreen.draw(devui, (float)win.width(), (float)win.height(), ChatView{ cam.position(), fwd, right, cross(fwd, right), std::tan(0.5f * cam.fov()) }, chat, chatWay);
+                }
                 drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints,
                             newYork && (jobs.state().running() || !story.state().objective.empty()));
+            }
             if (menu.visible()) menu.draw(devui, (float)win.width(), (float)win.height());
             devui.end();
         }

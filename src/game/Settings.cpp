@@ -67,6 +67,7 @@ const std::vector<OptDef>& table() {
         choice(Opt::Autosave, P::Game, "autosave", L"Save by itself", L"Into a slot of its own, and only when nothing is going on.", kAuto, 2),
         flag(Opt::Hints, P::Game, "hints", L"Hints", L"A line about a thing the first time you are near it.", true),
         flag(Opt::Notices, P::Game, "notices", L"Notices", L"A note at the edge of the screen for a new place or an achievement.", true),
+        flag(Opt::StreetTalk, P::Game, "streettalk", L"Talk in the streets", L"What passers-by say, over their heads. Off: only what they answer you.", true),
 
         flag(Opt::HudPlace, P::Hud, "hudplace", L"Where you are", L"The street and the district, top left.", true),
         flag(Opt::HudClock, P::Hud, "hudclock", L"Clock", L"The hour, under the name of the street.", true),
