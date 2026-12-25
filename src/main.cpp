@@ -4250,14 +4250,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroWounds.hit(HitZone::Foot, WoundKind::Blunt,
                                40.0f + 100.0f * excess, 0);
             }
-            if (!heroFall.active() && heroWall.slipped()) {
-                heroSure = 0.0f;                // hands that gave out: he comes down on his back
-                heroFall.setSure(false);
-                heroFall.slip(hero, clampf(vy / 6.0f, 0.55f, 1.0f));
-            } else if (!heroFall.active() && vy > hold) {
+            if (!heroFall.active() && !heroWall.slipped() && vy > hold) {
                 heroSure = 0.0f;                // a real drop: that is not a jump
                 heroFall.setSure(false);
                 heroFall.trip(hero, clampf(0.28f + (vy - hold) / 2.40f, 0.28f, 1.15f));
+            }
+        }
+        // Hands that gave out: he comes down on his back, from a hang so low
+        // that it is no fall for the jumper as well.
+        if (heroWall.slipped() && !climbs() && !jumper.airborne()) {
+            if (!heroFall.active()) {
+                heroSure = 0.0f;
+                heroFall.setSure(false);
+                // The feet come down against the wall and stop there, the rest goes back.
+                const float push = 1.2f + 0.25f * saturate(-jumper.state().landVy / 5.0f);
+                heroFall.hit(hero, Vec3(std::sin(hero.state().yaw), 0, std::cos(hero.state().yaw)) * (hero.mass() * push), 0.12f * heroBody.height);
             }
             heroWall.landed();
         }
