@@ -79,6 +79,8 @@ void Knockdown::setBody(const Physique& p) {
 }
 
 void Knockdown::reset() {
+    m_hooked = false;
+    if (m_riser) m_riser->reset();
     m_phase = FallPhase::None;
     m_sure = false;
     m_tilt = m_tiltVel = m_lift = m_crouch = 0.0f;
@@ -168,6 +170,7 @@ bool Knockdown::knock(Character& body, const Vec3& dv, float height) {
         m_restTime = lerpf(cfg.restMin, cfg.restMax, rnd01());
         m_timer = 0.0f;
         if (m_phase == FallPhase::Rising) {
+            dropRise(body);
             m_phase = FallPhase::Down;
             m_rise = 0.0f;
             m_tilt = HALF_PI;
@@ -493,6 +496,10 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
     if (m_catch) { keepPose(body, pose); m_catch = false; }
     m_mixT = std::max(0.0f, m_mixT - dt);
 
+    if (m_phase == FallPhase::Rising && m_hooked && hookedRise(dt, body, pose)) return;
+    // held down in the middle of it (holdDown has no body to ask)
+    if (m_hooked && m_phase != FallPhase::Rising) { dropRise(body); m_catch = false; keepPose(body, pose); }
+
     // Anything that pushed the body while it was lying there (the crowd, a
     // wall, the car) moved the controller, not the pivot. Carry it over.
     const Vec3 nowPos = body.state().pos;
@@ -565,6 +572,11 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
             m_standPos.y = groundAt(body, m_standPos.x, m_standPos.z);
             m_rise = 0.0f;
             m_phase = FallPhase::Rising;
+            if (m_riser && m_riser->begin(body, pose, m_landing)) {
+                m_hooked = true;
+                hookedRise(dt, body, pose);
+                return;
+            }
         }
         break;
     }
@@ -640,6 +652,33 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
     buildPose(dt, pose);
     mixPose(body, pose, m_mixT / cfg.handOverTime);
     if (m_phase == FallPhase::None) keepPose(body, pose);
+}
+
+// The rise as the hook draws it. Always true: the frame is done.
+bool Knockdown::hookedRise(float dt, Character& body, Pose& pose) {
+    const bool on = m_riser->update(dt, cfg.riseTime, body, pose);
+    m_rise = on ? m_riser->frac() : 1.0f;
+    m_tilt = HALF_PI * (1.0f - m_rise);
+    m_yaw = body.state().yaw;
+    m_written = body.state().pos;
+    if (!on) {
+        m_hooked = false;
+        m_phase = FallPhase::None;
+        m_tilt = m_tiltVel = 0.0f;
+        body.setDown(false);
+        keepPose(body, pose);
+    }
+    return true;
+}
+
+// Down again in the middle of it: the rod lies under where the body is.
+void Knockdown::dropRise(const Character& body) {
+    if (!m_hooked) return;
+    m_hooked = false;
+    m_riser->reset();
+    m_pivot = body.state().pos - m_fallDir * (0.42f * cfg.bodyLength);
+    m_written = body.state().pos;
+    m_catch = true;
 }
 
 // ---------------------------------------------------------------------------

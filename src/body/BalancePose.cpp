@@ -164,6 +164,7 @@ void BodyPoser::init(const HumanRig& rig) {
 void BodyPoser::start(const Pose& p, const Vec3& pelvisVel, float fade) {
     const HumanRig& r = *m_rig;
     const Skeleton& sk = r.skel;
+    m_bent[0] = m_bent[1] = -1.0f;
     m_pel.value = p.worldPos[(size_t)r.pelvis];
     m_pel.vel = pelvisVel;
     m_pelQ.reset(p.worldRot[(size_t)r.pelvis]);
@@ -204,7 +205,7 @@ void BodyPoser::move(int limb, const Place& to, float seconds, float lift) {
     // Where it is now is where it starts from: free, or a place in the world.
     if (l.t >= 1.0f) {
         l.from = l.to;
-        if (l.to.kind == Hold::Thigh) {
+        if (l.to.kind == Hold::Thigh || (limb < 2 && l.to.kind == Hold::World)) {      // as it is drawn: on its tips, maybe
             l.from.kind = Hold::World;
             l.from.at = m_pose.worldPos[(size_t)r.hand[limb]];
             l.from.hint = m_pose.worldPos[(size_t)r.lowerarm[limb]];
@@ -218,6 +219,11 @@ void BodyPoser::move(int limb, const Place& to, float seconds, float lift) {
         l.from.hint = m_pose.worldPos[(size_t)mid];
         l.from.rot = m_pose.worldRot[(size_t)hand];
         l.from.carry = 0.0f;
+    }
+    if (limb < 2 && l.from.kind == Hold::World) {
+        // An arm that is nearly straight says little about where its elbow points.
+        const Vec3 sh = m_pose.worldPos[(size_t)r.upperarm[limb]], u = normalizeSafe(l.from.at - sh, Vec3(0, -1, 0));
+        l.from.hint += normalizeSafe(projectOnPlane(l.from.hint - sh, u), rotate(m_pose.worldRot[(size_t)r.upperarm[limb]], Vec3(0, 0, -1))) * (0.30f * m_k);
     }
     if (limb >= 2) { m_shoe[limb - 2].reset(0); m_shoeLow[limb - 2] = 0.0f; }     // it is in `from` already
     l.to = to;
@@ -271,6 +277,7 @@ BodyPoser::Eval BodyPoser::evalLimb(int limb, const Eval& free) const {
     if (l.t >= 1.0f) {
         Eval e = evalPlace(limb, l.to, free);
         e.freeness = l.to.kind == Hold::Free ? 1.0f : 0.0f;
+        e.knee = drawn && l.to.kind == Hold::Kneel ? 1.0f : 0.0f;
         return e;
     }
     const float go = limb < 2 ? l.t : saturate((l.t - 0.10f) / 0.90f);       // a foot comes up before it goes
@@ -282,6 +289,28 @@ BodyPoser::Eval BodyPoser::evalLimb(int limb, const Eval& free) const {
     e.mid = lerp(a.mid, b.mid, u);
     e.mid.y += l.lift * 0.5f * std::sin(PI * l.t);
     e.rot = slerp(a.rot, b.rot, u);
+    // A knee that comes under is dragged there: thigh and shin keep their lengths,
+    // so where the hips are says where on the ground it is, and the shin lies behind.
+    if (drawn && limb >= 2 && l.to.kind == Hold::Kneel) {
+        const Vec3 hip = m_pose.worldPos[(size_t)m_rig->thigh[limb - 2]];
+        const float kneeY = std::max(lerpf(a.mid.y, l.to.hint.y, smoothstep01(l.t / 0.35f)), l.to.hint.y);
+        const float dy = clampf(hip.y - kneeY, 0.0f, m_L1 * 0.999f);
+        const Vec3 back = normalizeSafe(Vec3(l.to.at.x - l.to.hint.x, 0, l.to.at.z - l.to.hint.z), Vec3(0, 0, -1));
+        const float ahead = dot(l.to.hint - Vec3(hip.x, l.to.hint.y, hip.z), back);     // + behind the hip
+        const float flat = std::sqrt(m_L1 * m_L1 - dy * dy);
+        const Vec3 across = lerp(a.mid, l.to.hint, u) - hip;
+        Vec3 k = hip + back * (ahead < 0.0f && l.t > 0.6f ? -flat : flat) + (across - back * dot(across, back));
+        k.y = kneeY;
+        const float there = smoothstep01((l.t - 0.60f) / 0.40f), in = smoothstep01(l.t / 0.35f);
+        k = lerp(k, l.to.hint, there);
+        const float k_ = m_k;      // high enough for the whole shoe at the angle it has by now
+        const float low = std::min(rotate(e.rot, Vec3(0, -0.092f * k_, 0.180f * k_)).y, rotate(e.rot, Vec3(0, -0.092f * k_, -0.070f * k_)).y);
+        const float footY = std::max(lerpf(a.end.y, l.to.at.y, in), floorAt(l.to.at) - low), fy = clampf(footY - k.y, -m_L2, m_L2);
+        const Vec3 f = Vec3(k.x, footY, k.z) + back * std::sqrt(std::max(m_L2 * m_L2 - fy * fy, 0.0f));
+        e.mid = lerp(e.mid, k, in);
+        e.end = lerp(e.end, lerp(f, l.to.at, there), in);
+    }
+    if (drawn && limb >= 2) e.knee = (l.from.kind == Hold::Kneel ? 1.0f - u : 0.0f) + (l.to.kind == Hold::Kneel ? u : 0.0f);
     e.freeness = (l.from.kind == Hold::Free ? 1.0f - u : 0.0f) + (l.to.kind == Hold::Free ? u : 0.0f);
     return e;
 }
@@ -305,7 +334,7 @@ void BodyPoser::solveLimb(int limb, const Eval& e) {
     // bend stands in for it; a knee has only the one way to go in any case.
     const Vec3 zNow = rotate(m_pose.worldRot[(size_t)A], Vec3(0, 0, arm_ ? -1.0f : 1.0f));
     Vec3 v = projectOnPlane(e.mid - root, u);
-    v = normalizeSafe(v + projectOnPlane(zNow, u) * ((arm_ ? 0.01f : 0.09f) * m_k), normalizeSafe(projectOnPlane(zNow, u), Vec3(0, 0, 1)));
+    v = normalizeSafe(v + projectOnPlane(zNow, u) * ((arm_ ? 0.04f : lerpf(0.09f, 0.002f, e.knee)) * m_k), normalizeSafe(projectOnPlane(zNow, u), Vec3(0, 0, 1)));
     const float ca = clampf((L1 * L1 + d * d - L2 * L2) / (2.0f * L1 * d), -1.0f, 1.0f);
     const float sa = std::sqrt(std::max(0.0f, 1.0f - ca * ca));
     const Vec3 mid = root + u * (L1 * ca) + v * (L1 * sa);
@@ -328,6 +357,41 @@ void BodyPoser::solveLimb(int limb, const Eval& e) {
             rotate(m_pose.worldRot[(size_t)sk.bones[(size_t)b].parent], m_pose.localPos[(size_t)b]);
 }
 
+// A palm the arm can no longer reach comes up over the finger tips, which stay:
+// how a hand leaves the ground it pushed off.
+void BodyPoser::onTips(int i, Eval& e) const {
+    const LimbState& l = m_limb[i];
+    if (l.to.kind != Hold::World || l.t < 0.5f || l.to.carry <= 0.0f) return;
+    const Vec3 sh = m_pose.worldPos[(size_t)m_rig->upperarm[i]];
+    const float reach = (m_A1 + m_A2) * 0.985f;
+    if (lengthSq(sh - e.end) <= reach * reach) return;
+    const Vec3 ends = e.end + rotate(e.rot, Vec3(0, -0.170f * m_k, 0));
+    const Vec3 lies = e.end - ends, up = normalizeSafe(sh - ends, Vec3(0, 1, 0)) * length(lies);
+    float lo = 0.0f, hi = 1.0f;
+    for (int n = 0; n < 12; ++n) {
+        const float m = 0.5f * (lo + hi);
+        const Vec3 w = ends + rotate(slerp(Quat::identity(), fromTo(lies, up), m), lies);
+        (lengthSq(sh - w) > reach * reach ? lo : hi) = m;
+    }
+    const Quat q = slerp(Quat::identity(), fromTo(lies, up), hi * smoothstep01((l.t - 0.5f) / 0.5f));
+    e.end = ends + rotate(q, lies);
+    e.rot = q * e.rot;
+}
+
+// A hand on its way. Straight arms start to bend with a snap, so it stays a little
+// short of straight; and its finger tips do not go through the ground.
+void BodyPoser::softArm(int i, Eval& e) const {
+    const LimbState& l = m_limb[i];
+    const float much = smoothstep01(l.t / 0.40f) * (l.to.kind == Hold::Free ? 1.0f : 1.0f - smoothstep01((l.t - 0.55f) / 0.45f));
+    const float ends = std::min(e.end.y, e.end.y + rotate(e.rot, Vec3(0, -0.170f * m_k, 0)).y) - floorAt(e.end);
+    if (l.to.kind != Hold::Free || l.t < 0.5f) e.end.y += std::max(0.020f * m_k - ends, 0.0f) * smoothstep01(l.t / 0.25f);
+    const Vec3 sh = m_pose.worldPos[(size_t)m_rig->upperarm[i]], to = e.end - sh;
+    const float d = length(to), R = m_A1 + m_A2, most = 0.86f * R, spare = 0.985f * R - most;
+    if (d <= most) return;
+    const float soft = most + spare * (1.0f - std::exp(-(d - most) / spare));
+    e.end = sh + to * (lerpf(std::min(d, 0.999f * R), soft, much) / d);
+}
+
 // A shoe on its way somewhere clears the ground with all of itself, not just
 // with the ankle, and at the angle an ankle can bring it to: the solver's foot
 // is one piece, and a toe that catches stays behind.
@@ -348,7 +412,7 @@ void BodyPoser::fitShoe(int limb) {
     const Quat q = m_pose.worldRot[(size_t)r.foot[i]];
     const float low = std::min(rotate(q, Vec3(0, -0.092f * m_k, 0.180f * m_k)).y, rotate(q, Vec3(0, -0.092f * m_k, -0.070f * m_k)).y);
     const float air = l.to.kind == Hold::Kneel ? 0.0f : 0.045f;
-    m_shoeLow[i] = floorY + air * m_k - (m_pose.worldPos[(size_t)r.foot[i]].y + low);
+    m_shoeLow[i] = floorAt(m_pose.worldPos[(size_t)r.foot[i]]) + air * m_k - (m_pose.worldPos[(size_t)r.foot[i]].y + low);
 }
 
 // A free limb is joint angles, and joint angles do not know where the ground
@@ -363,7 +427,7 @@ void BodyPoser::keepAboveFloor(int limb) {
     const float rad[2] = { (arm_ ? 0.045f : 0.055f) * m_k, (arm_ ? 0.030f : 0.045f) * m_k };
     for (int s = 0; s < 2; ++s) {
         const Vec3 a = m_pose.worldPos[(size_t)chain[s]], b = m_pose.worldPos[(size_t)chain[s + 1]];
-        const float want = floorY + rad[s];
+        const float want = floorAt(b) + rad[s];
         if (b.y >= want) continue;
         const Vec3 dir = b - a;
         const float L = length(dir);
@@ -501,14 +565,26 @@ void BodyPoser::build(float tuck, float dt) {
             fix += dir * (over * c);
             worst = std::max(worst, std::fabs(over * c));
         }
-        fix.y = std::max(fix.y, floorY + 0.118f * m_k - m_pel.value.y);        // a hand does not pull it into the ground
+        fix.y = std::max(fix.y, floorAt(m_pel.value) + hipLow * m_k - m_pel.value.y);        // a hand does not pull it into the ground
         if (worst < 2.0e-5f) break;
     }
     // Solved for this very moment it jumps whenever something starts or ends
     // carrying: the hips take a moment, and the knee gives for that long.
-    if (dt > 0.0f) springTo(m_fix, fix, 9.0f, dt);
-    if (lengthSq(m_fix.value) > 1.0e-10f) {
-        placeRoot(m_pel.value + m_fix.value);
+    if (dt > 0.0f) springTo(m_fix, fix, fixHz, dt);
+    // What is left of it at a knee on the ground is taken at once, by as much as
+    // the knee carries: it has skin and cloth on the ground and would be seen to slide.
+    Vec3 rest = m_fix.value;
+    for (int it = 0; drawn && it < 20; ++it)
+        for (int i = 0; i < 2; ++i) {
+            const LimbState& l = m_limb[2 + i];
+            const bool going = l.t < 1.0f && l.from.kind == Hold::Kneel && l.from.carry > 0.0f;
+            if (l.to.kind != Hold::Kneel && !going) continue;
+            const Vec3 to = (going ? l.from.hint : l.to.hint) - (m_pose.worldPos[(size_t)r.thigh[i]] + rest);
+            const float gap = (length(to) - m_L1) * (going ? l.from.carry * (1.0f - smoothstep01(l.t / 0.30f)) : carryOf(2 + i));
+            rest += normalizeSafe(to, Vec3(0, -1, 0)) * gap;
+        }
+    if (lengthSq(rest) > 1.0e-10f) {
+        placeRoot(m_pel.value + rest);
         m_pose.computeWorld(sk);
     }
 
@@ -526,6 +602,20 @@ void BodyPoser::build(float tuck, float dt) {
         };
         if (!held) keepAboveFloor(limb);
         Eval e = evalLimb(limb, freeEval());
+        if (arm_ && drawn) onTips(i, e);
+        if (arm_ && drawn) {
+            if (l.t < 1.0f) softArm(i, e);
+            // The angle of the elbow is what the eye follows: no faster than an arm bends.
+            const Vec3 sh = m_pose.worldPos[(size_t)r.upperarm[i]], out = e.end - sh;
+            const float d = std::max(length(out), 1.0e-3f);
+            float a = std::acos(clampf((d * d - m_A1 * m_A1 - m_A2 * m_A2) / (2.0f * m_A1 * m_A2), -1.0f, 1.0f));
+            if (m_bent[i] >= 0.0f && l.t < 1.0f && l.t > 0.0f) {
+                const float most = 7.0f * dt * (1.0f + 3.0f * smoothstep01((l.t - 0.6f) / 0.4f)), b = clampf(a, m_bent[i] - most, m_bent[i] + most);
+                e.end = sh + out * (std::sqrt(m_A1 * m_A1 + m_A2 * m_A2 + 2.0f * m_A1 * m_A2 * std::cos(b)) / d);
+                a = b;
+            }
+            m_bent[i] = a;
+        }
         if (!arm_ && l.t < 1.0f) e.end.y += m_shoe[i].value * smoothstep01((1.0f - l.t) / 0.18f);
         solveLimb(limb, e);
         if (l.t < 1.0f) keepAboveFloor(limb);
@@ -533,8 +623,8 @@ void BodyPoser::build(float tuck, float dt) {
         // Toes give over the ball of a foot whose heel is up.
         if (!arm_ && m_limb[limb].to.kind != Hold::Free) {
             const Vec3 f = rotate(m_pose.worldRot[(size_t)r.foot[i]], Vec3(0, 0, 1));
-            const float down = std::asin(clampf(-f.y, -1.0f, 1.0f));
-            m_pose.localRot[(size_t)r.toe[i]] = Quat::rotX(-clampf((down - 0.10f) * 0.85f, 0.0f, 1.1f) * (1.0f - off));
+            const float down = std::asin(clampf(-f.y, -1.0f, 1.0f)) + (drawn ? 0.06f + floorTilt.x * f.x + floorTilt.z * f.z : 0.0f);
+            m_pose.localRot[(size_t)r.toe[i]] = Quat::rotX(-clampf((down - 0.10f) * (drawn ? 1.0f : 0.85f), 0.0f, drawn ? 1.35f : 1.1f) * (1.0f - off));
         }
     }
     m_pose.computeWorld(sk);

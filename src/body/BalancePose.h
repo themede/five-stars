@@ -91,6 +91,12 @@ public:
     LegShape leg[2];
     float bodyHz = 3.0f, trunkHz = 3.0f, limbHz = 3.6f;
     float floorY = 0.0f;                     // nothing of the limbs goes below it
+    // On a slope: how it rises per metre, from the point where it is floorY.
+    Vec3  floorTilt, floorFrom;
+    bool  drawn = false;                 // nobody has to follow it with muscles: what carries is exact
+    float hipLow = 0.118f;               // k: no hand pulls the hips lower than this
+    float fixHz = 13.0f;                 // how fast the hips give way to what carries
+    float floorAt(const Vec3& p) const { return floorY + floorTilt.x * (p.x - floorFrom.x) + floorTilt.z * (p.z - floorFrom.z); }
 
     // Limbs 0..1 hands, 2..3 feet (as enum Limb). Start moving one to a place;
     // it is there after `seconds`, having been lifted `lift` on the way.
@@ -101,6 +107,11 @@ public:
     void  aim(int limb, const Vec3& at, const Vec3& hint);
     float progress(int limb) const { return m_limb[limb].t; }    // 1 = there
     const Place& goingTo(int limb) const { return m_limb[limb].to; }
+    // A palm the shoulder has gone too far from: it is on its finger tips by now.
+    bool  stretched(int i) const {
+        const LimbState& l = m_limb[i];
+        return l.t >= 1.0f && l.to.kind == Hold::World && length(l.to.at - m_pose.worldPos[(size_t)m_rig->upperarm[i]]) > (m_A1 + m_A2) * 0.985f + 0.004f * m_k;
+    }
     bool  carrying(int limb) const { return m_limb[limb].to.carry > 0.0f && m_limb[limb].t >= 1.0f; }
     float carryOf(int limb) const;           // smooth, 0..1
     float tuck() const { return m_tuck.value; }
@@ -129,17 +140,19 @@ public:
     float armLen() const   { return m_A1 + m_A2; }
     float upperArmLen() const { return m_A1; }
     float foreArmLen() const  { return m_A2; }
-    float kneeThick() const { return 0.052f * m_k; }
+    float kneeThick() const { return (drawn ? 0.100f : 0.085f) * m_k; }       // the joint above the ground, flesh and cloth pressed
 
 private:
     struct LimbState {
         Place from, to;
         float t = 1.0f, dur = 0.0f, lift = 0.0f;
     };
-    struct Eval { Vec3 end, mid; Quat rot; float freeness; };
+    struct Eval { Vec3 end, mid; Quat rot; float freeness; float knee = 0.0f; };      // knee: how much `mid` is a place on the ground
     Eval evalPlace(int limb, const Place& p, const Eval& free) const;
     Eval evalLimb(int limb, const Eval& free) const;
     void solveLimb(int limb, const Eval& e);
+    void onTips(int side, Eval& e) const;
+    void softArm(int side, Eval& e) const;
     void keepAboveFloor(int limb);
     void fitShoe(int limb);
     void build(float tuck, float dt);
@@ -159,6 +172,7 @@ private:
     Spring3 m_fix;                           // m the hips are off `pelvisAt` for what carries them
     Spring1 m_shoe[2];                       // m a travelling foot is lifted by, to clear the ground whole
     float m_shoeLow[2] = { 0, 0 };           // m it is still short of that
+    float     m_bent[2] = { -1.0f, -1.0f };      // rad, the elbows as they were drawn; -1 = not yet
     Pose  m_pose;
 };
 
