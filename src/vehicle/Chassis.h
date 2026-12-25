@@ -23,7 +23,7 @@
 #pragma once
 #include <cstdint>
 #include <vector>
-#include "Drivetrain.h"
+#include "Fleet.h"
 
 namespace pm {
 
@@ -77,6 +77,7 @@ struct ChassisSpec {
     float trackRear   = 1.53f;
     float frontWeight = 0.60f;   // static load fraction on the front axle
     float cgHeight    = 0.52f;   // centre of mass above the ground at rest
+    float cabForward  = 0.f;     // move the entire driving position and entrance together
 
     float bodyLength  = 4.32f;   // the collision box, and what the roll and
     float bodyWidth   = 1.80f;   // pitch inertias are computed from
@@ -122,6 +123,15 @@ struct ChassisSpec {
 
     SuspensionSpec sus;
     TyreSpec       tyre;
+    CarKind kind = CarKind::Hatchback;  // body-specific fixtures and damage volumes
+
+    // Floor of the cabin relative to the underside of the vehicle. Raising
+    // the seats to the window line must not raise the collision box.
+    float cabinClearance() const {
+        if(kind==CarKind::Regent || kind==CarKind::Summit) return groundClearance+.132f;
+        if(kind==CarKind::Vector) return groundClearance+.114f;
+        return groundClearance + (kind==CarKind::Hatchback?.134f:kind==CarKind::SUV?.168f:0.f);
+    }
 };
 
 ChassisSpec carChassis(CarKind k);

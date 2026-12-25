@@ -1,4 +1,5 @@
 #include "Drivetrain.h"
+#include "Fleet.h"
 #include <initializer_list>
 
 namespace pm {
@@ -73,12 +74,29 @@ GearboxSpec gearboxSpec(GearboxKind k) {
 // ------------------------------------------------------------- car specs ----
 const char* carName(CarKind k) {
     static const char* names[] = { "Hatchback", "HotHatch", "Sports", "Muscle",
-                                   "Rally", "Van", "EV" };
+                                   "Rally", "Van", "EV", "Sedan", "Wagon", "SUV",
+                                   "Box Truck", "City Bus" };
+    static_assert(sizeof(names)/sizeof(names[0]) == kOriginalCars);
+    if(const auto* v=fleetVariant(k)) return v->name;
     int i = (int)k;
-    return (i >= 0 && i < (int)CarKind::Count) ? names[i] : "?";
+    return (i >= 0 && i < kOriginalCars) ? names[i] : "?";
 }
 
 PowertrainSpec carSpec(CarKind k) {
+    if(const auto* v=fleetVariant(k)) {
+        PowertrainSpec p=carSpec(k==CarKind::Regent ? CarKind::Muscle : v->base);
+        p.engine.peakTorque*=v->torqueScale;
+        if(v->frontSplit>0) {
+            p.layout=DriveLayout::AWD;
+            p.frontSplit=v->frontSplit;
+            p.frontDiff.kind=DiffKind::LSD;
+        }
+        if(v->base==CarKind::Sports && v->torqueScale>1.05f) {
+            p.gearbox=gearboxSpec(GearboxKind::DSG7);
+            p.gearbox.finalDrive=3.46f/v->torqueScale+.56f;
+        }
+        return p;
+    }
     PowertrainSpec p;
     switch (k) {
     case CarKind::Hatchback:
@@ -132,6 +150,45 @@ PowertrainSpec carSpec(CarKind k) {
         p.gearbox.finalDrive = 4.40f;
         p.layout  = DriveLayout::FWD;
         p.clutch.capacity = 1.8f;
+        break;
+
+    case CarKind::BoxTruck:
+    case CarKind::CityBus: {
+        const bool bus=k==CarKind::CityBus;
+        p.engine=engineSpec(EngineKind::Diesel);
+        p.engine.name=bus?"Transit diesel":"Delivery diesel";
+        p.engine.peakTorque=bus?428.f:344.f;
+        p.engine.throttleLag=bus?3.45f:5.20f;
+        p.engine.inertia=bus?.61f:.46f;
+        p.gearbox=gearboxSpec(GearboxKind::Auto8);
+        p.gearbox.finalDrive=bus?6.10f:5.25f;
+        p.gearbox.upshiftRpm=bus?3500.f:3850.f;
+        p.gearbox.downshiftRpm=1350.f;
+        p.coupling=CouplingKind::Converter;
+        p.layout=DriveLayout::RWD;
+        p.rearDiff.kind=DiffKind::LSD;
+        break;
+    }
+    case CarKind::Sedan:
+    case CarKind::SUV:
+        p.engine = engineSpec(k == CarKind::SUV ? EngineKind::Diesel : EngineKind::InlineFour);
+        p.gearbox = gearboxSpec(GearboxKind::Auto8);
+        p.coupling = CouplingKind::Converter;
+        p.layout = k == CarKind::SUV ? DriveLayout::AWD : DriveLayout::FWD;
+        if (k == CarKind::SUV) {
+            p.gearbox.finalDrive = 3.85f;
+            p.gearbox.upshiftRpm = 4050.f;
+            p.gearbox.downshiftRpm = 1300.f;
+            p.frontSplit = 0.45f;
+            p.rearDiff.kind = DiffKind::LSD;
+        }
+        break;
+
+    case CarKind::Wagon:
+        p.engine = engineSpec(EngineKind::HotHatch);
+        p.gearbox = gearboxSpec(GearboxKind::DSG7);
+        p.layout = DriveLayout::AWD;
+        p.frontSplit = 0.6f;
         break;
 
     case CarKind::EV:
@@ -518,8 +575,27 @@ void Powertrain::splitRear(float axleTorque, float wl, float wr, float& l, float
 // ================================ TestCar ===================================
 void TestCar::init(CarKind k) {
     TestCarSetup s;
-    switch (k) {
+    switch (vehicleFamily(k)) {
     case CarKind::Hatchback: break;
+    case CarKind::BoxTruck:
+        s.mass=3420.f; s.wheelRadius=.40f; s.wheelInertia=2.15f;
+        s.drivenWeight=.60f; s.brakeTorque=6900.f; s.dragArea=2.63f;
+        break;
+    case CarKind::CityBus:
+        s.mass=5380.f; s.wheelRadius=.405f; s.wheelInertia=2.85f;
+        s.drivenWeight=.585f; s.brakeTorque=10500.f; s.dragArea=3.4f;
+        break;
+    case CarKind::Sedan:
+        s.mass = 1490.f; s.drivenWeight = .56f; s.brakeTorque = 3200.f;
+        break;
+    case CarKind::Wagon:
+        s.mass = 1670.f; s.wheelRadius = .335f; s.wheelInertia = 1.1f;
+        s.drivenWheels = 4; s.drivenWeight = 1.f; s.dragArea = .73f; s.brakeTorque = 3550.f;
+        break;
+    case CarKind::SUV:
+        s.mass = 2110.f; s.wheelRadius = .387f; s.wheelInertia = 1.65f;
+        s.drivenWheels = 4; s.drivenWeight = 1.f; s.dragArea = 1.04f; s.brakeTorque = 4050.f;
+        break;
     case CarKind::HotHatch:
         s.mass = 1420.0f; s.mu = 1.10f; s.brakeTorque = 3000.0f;
         break;
@@ -548,6 +624,12 @@ void TestCar::init(CarKind k) {
         s.mu = 1.05f; s.dragArea = 0.58f; s.brakeTorque = 3600.0f;
         break;
     default: break;
+    }
+    if(const auto* v=fleetVariant(k)) {
+        s.mass=v->mass; s.wheelRadius=v->radius; s.wheelInertia=v->mass*.00072f;
+        s.drivenWheels=v->frontSplit>0.f?4:2;
+        s.drivenWeight=v->frontSplit>0.f?1.f:1.f-v->frontWeight;
+        s.brakeTorque=v->mass*2.4f;
     }
     init(carSpec(k), s);
 }

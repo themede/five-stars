@@ -151,7 +151,7 @@ public:
     // position, a facing and a speed - a car has all three.
     CharacterState cameraState() const;
 
-    void draw(Renderer& gfx, bool shadowPass) const;
+    void draw(Renderer& gfx, bool shadowPass, float clockHours=0.f) const;
     void debugDraw(Renderer& gfx) const;
 
     // Rubber on the road and smoke off the tyres - both driven by the same
@@ -172,6 +172,7 @@ private:
     void buildMeshes(Renderer& gfx);
     void releaseMeshes();
     void rebuildCockpit();
+    void drawInstruments(Renderer& gfx, const Mat4& body, float clockHours) const;
     Doorway makeDoorway(bool leftSide) const;
     void    poseDriver(float dt, const CarInput& use);
 
@@ -192,7 +193,12 @@ private:
     DeformMesh m_panelMesh[PanelCount];
     DeformMesh m_paneMesh[GlassCount];
     DeformMesh m_lampMesh[LampCount];
-    GpuMesh    m_wheelMesh, m_steerMesh;
+    GpuMesh    m_wheelMesh, m_caliperMesh, m_steerMesh, m_gearLever;
+    GpuMesh    m_interiorMesh, m_displayMesh, m_needleMesh, m_fixedGlass;
+    Vec3       m_dial[2];
+    Vec3       m_readout;
+    bool       m_importedSteering = false;
+    GpuMesh    m_glyph[CarBody::kDashGlyphs];
 
     // Imported body from assets/cars. When this is valid the lofted shell,
     // panels, panes and lamps stay hidden - the file is the car.
@@ -221,6 +227,7 @@ private:
     TestWorld* m_world = nullptr;
     const Ground* m_ground = nullptr;
     Water*        m_water = nullptr;
+    float         m_wakePhase = 0.f;
     float         m_prevWaterFrac = 0.0f;
     int        m_worldBox = -1;
 

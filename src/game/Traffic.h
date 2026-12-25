@@ -367,20 +367,17 @@ private:
 
     // ---- rendering (TrafficRender.cpp) -------------------------------------
     // One set of meshes per kind of car, built from the same ChassisSpec the
-    // player's car is built from. The body is ONE mesh - shell, panels and glass
-    // merged - because a traffic car is never taken apart: it is twenty five
-    // cars' worth of draw calls that matters here, not one car's worth of doors.
+    // player's car is built from. Merge fixed panels and windows by material.
     struct KindMesh {
-        GpuMesh body, wheel, chrome;
+        GpuMesh body, wheel, chrome, cabin, glass, lamps[4];
         GpuMesh assetWheel[WheelCount];
         Vec3    wheelLocal[WheelCount];
-        Vec3    lampLocal[4];            // front L/R, then rear L/R
         float   cgHeight = 0.5f;
+        float   dualOffset = 0.f;
         bool    useAsset = false;
         bool    useAssetWheels = false;
     };
     KindMesh m_mesh[(int)CarKind::Count];
-    GpuMesh  m_lampMesh;                 // one lens, drawn per lamp
     float    m_night = 0.0f;
     std::string m_assetRoot;
     const SurfaceTexture* m_paintSurf  = nullptr;

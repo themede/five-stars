@@ -122,16 +122,35 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
 
     // Room to appear in. Checked against every car on the road rather than the
     // lane index, because a car that is halfway through a lane change is on both.
-    const int id = m_net->laneId(lane);
     for (const TrafficCar& o : m_cars) {
-        if (m_net->laneId(o.lane) != id) continue;
-        if (std::fabs(queuePos(o) - s) < 11.0f) return false;
+        // Streaming runs before the queue index is rebuilt. Honour both
+        // occupied lanes here too, including the target from the first
+        // frame of a lane change. The newcomer cannot dodge a merging car.
+        const bool merging = o.state == DriveState::Changing &&
+                             o.lane.sameRoad(lane) && o.targetIndex == lane.index;
+        if ((o.lane.sameLane(lane) || merging) && std::fabs(queuePos(o) - s) < 11.0f)
+            return false;
+        if (o.inJunction && o.nextLane.sameLane(lane) && o.conn.length - o.s + s < 11.0f)
+            return false;
     }
 
     TrafficCar c;
     c.lane = lane;
     c.s = s;
-    c.kind = (CarKind)((int)(rnd01() * (float)CarKind::Count) % (int)CarKind::Count);
+    // Preserve the passenger-car mix. Trucks and buses take up substantially
+    // more lane space and should not each be as common as a compact.
+    const float pick=rnd01();
+    if (pick>=.98f) c.kind=CarKind::CityBus;
+    else if (pick>=.94f) c.kind=CarKind::BoxTruck;
+    else if (pick>=.82f) {
+        // More everyday vehicles than exotics. Keep the old commercial
+        // probabilities and the number of random draws per spawn intact.
+        constexpr int first=int(CarKind::Regent);
+        c.kind=CarKind(std::min(int(CarKind::Count)-1,first+int((pick-.82f)/.12f*(int(CarKind::Count)-first))));
+    }
+    else if (pick>=.68f)
+        c.kind=CarKind(kOriginalCars+int((pick-.68f)/.14f*(int(CarKind::Regent)-kOriginalCars)));
+    else c.kind=CarKind(int((pick/.68f)*int(CarKind::BoxTruck)));
 
     // The body comes from the very spec the player's car is built from, so a van
     // in the traffic is the same size as a van the player can drive.
@@ -151,6 +170,11 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
 
     const float limit = m_net->laneSpeed(lane);
     c.desiredSpeed = limit * rndRange(0.80f, 1.02f + 0.20f * c.aggression);
+    if (commercialCab(c.kind)) {
+        c.reckless=false;
+        c.aggression*=.52f;
+        c.desiredSpeed=std::min(limit*.94f,c.desiredSpeed*(c.kind==CarKind::CityBus?.84f:.91f));
+    }
     c.intentTurn = -2;
     c.horn = 0.0f;
     c.blockWait = 0.0f;
@@ -589,16 +613,20 @@ void Traffic::think(int i, float dt) {
         // node has to be recorded with the claim, not when the car finally
         // arrives - a claim nobody can look up is no claim at all.
         if (!N.signalled && N.legs >= 3 && n < (int)m_nodeClaim.size()) {
+            // On a narrow junction leave the swept corner of a turning bus
+            // clear even before it arrives. A stopped queue cannot back up
+            // when the next driver claims the turn.
+            lineBack=std::max(lineBack,5.1f-N.radius);
             if (!c.claimed) {
                 const bool free = (m_nodeClaim[n] < 0 || m_nodeClaim[n] == i);
-                if (toEnd < 9.0f) {
-                    if (free) {
-                        m_nodeClaim[n] = i;
-                        c.claimed = true;
-                        c.node = n;
-                        c.claimHold = 0.0f;
-                    }
-                    else      stop = true;
+                if (free && toEnd < 9.0f) {
+                    m_nodeClaim[n] = i;
+                    c.claimed = true;
+                    c.node = n;
+                    c.claimHold = 0.0f;
+                } else if (!free) {
+                    const float braking=sq(c.speed)/(2.f*std::max(.1f,cfg.brakeComf));
+                    stop |= toEnd<std::max(9.f,braking+lineBack+c.halfLength);
                 }
             } else if (c.speed < 0.3f) {
                 // A claim that is never used is a junction that never clears.
@@ -678,7 +706,10 @@ void Traffic::think(int i, float dt) {
             // metres wide, so a car that stops astride its own stop line is
             // parked in the path of the road it is waiting to cross.
             Ahead line;
-            line.gap = std::max(toEnd - c.halfLength - lineBack, 0.0f);
+            // IDM already leaves minGap at rest. Its virtual leader must be
+            // that far beyond the intended stop, or each queue loses several
+            // metres of storage even when the lead bumper is at the line.
+            line.gap = std::max(toEnd - c.halfLength - lineBack + cfg.minGap, 0.0f);
             line.speed = 0.0f;
             acc = std::min(acc, idm(c, line, desired));
         }
@@ -710,6 +741,8 @@ void Traffic::think(int i, float dt) {
     if (c.speed < 0.05f) c.accel = std::max(c.accel, 0.0f);
 
     float pedal = clampf(acc, -cfg.brakeMax, cfg.accelMax);
+    if (commercialCab(c.kind))
+        pedal=std::min(pedal,c.kind==CarKind::CityBus?1.34f:1.84f);
     if (c.speed < 0.25f && pedal > 0.0f) {
         c.startWait += dt;
         if (c.startWait < c.reaction) pedal = 0.0f;

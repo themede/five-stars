@@ -28,14 +28,8 @@ static Vec3 bodyPoint(const ChassisSpec& ch, float yH, float zL) {
 }
 static void lampAt(const ChassisSpec& ch, bool head, bool right, Vec3& pos, Vec3& dir) {
     const float sx = right ? 1.0f : -1.0f;
-    const float g = -ch.cgHeight;
-    if (head) {
-        pos = Vec3(sx * 0.34f * ch.bodyWidth, g + 0.46f * ch.bodyHeight,  0.505f * ch.bodyLength);
-        dir = normalize(Vec3(sx * 0.10f, -0.16f, 1.0f));
-    } else {
-        pos = Vec3(sx * 0.35f * ch.bodyWidth, g + 0.47f * ch.bodyHeight, -0.455f * ch.bodyLength);
-        dir = Vec3(0.0f, 0.0f, -1.0f);
-    }
+    pos = vehicleLampLocal(ch, head, right);
+    dir = head ? normalize(Vec3(sx * .08f, -.14f, 1.f)) : Vec3(0,0,-1);
 }
 
 void VehicleLocators::add(const char* name, const Vec3& local, const Quat& rot, int wheel) {
@@ -57,8 +51,8 @@ void VehicleLocators::bind(const ChassisSpec& spec, bool driverOnLeft) {
     for (int i = 0; i < WheelCount; ++i)
         add(kWheelName[i], vehicleWheelPlantLocal(spec, i), Quat::identity(), i);
 
-    const VehicleCabinLocal cab = vehicleCabinLocal(spec.cgHeight, spec.groundClearance,
-                                                    spec.bodyWidth, driverOnLeft);
+    const VehicleCabinLocal cab = vehicleCabinLocal(spec.cgHeight, spec.cabinClearance(),
+                                                    spec.bodyWidth, driverOnLeft, spec.cabForward);
     const float passX = -cab.hip.x;
     add("seat_driver",    cab.hip,       Quat::identity());
     add("seat_passenger", Vec3(passX, cab.hip.y, cab.hip.z), Quat::identity());
@@ -69,9 +63,9 @@ void VehicleLocators::bind(const ChassisSpec& spec, bool driverOnLeft) {
     }
 
     const VehicleDoorLocal dL = vehicleDoorLocal(spec.cgHeight, spec.groundClearance,
-                                                 spec.bodyWidth, spec.bodyLength, true);
+                                                 spec.bodyWidth, spec.bodyLength, true, spec.cabForward);
     const VehicleDoorLocal dR = vehicleDoorLocal(spec.cgHeight, spec.groundClearance,
-                                                 spec.bodyWidth, spec.bodyLength, false);
+                                                 spec.bodyWidth, spec.bodyLength, false, spec.cabForward);
     add("door_l",  dL.handleOuter, lookAlongZ(Vec3(-1, 0, 0)));
     add("door_r",  dR.handleOuter, lookAlongZ(Vec3( 1, 0, 0)));
     add("hinge_l", dL.hinge,       lookAlongZ(dL.hingeAxis));

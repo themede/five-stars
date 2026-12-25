@@ -100,12 +100,15 @@ const char* carAssetFileName(CarKind k) {
     case CarKind::Rally:     return "suv.glb";
     case CarKind::Van:       return "van.glb";
     case CarKind::EV:        return "race-future.glb";
+    case CarKind::Sedan:     return "sedan.glb";
+    case CarKind::Wagon:     return "wagon.glb";
+    case CarKind::SUV:       return "suv.glb";
     default:                 return "sedan.glb";
     }
 }
 
 std::string carAssetPath(CarKind k, const std::string& assetRoot) {
-    if (assetRoot.empty()) return std::string();
+    if (assetRoot.empty() || commercialCab(k) || fleetVariant(k)) return std::string();
     const std::string dir = assetRoot + "\\cars\\";
     // Sports: a dropped VX220 / custom roadster wins over the Kenney fallback.
     if (k == CarKind::Sports) {
@@ -209,6 +212,11 @@ bool loadCarAsset(const std::string& path, const ChassisSpec& spec,
     }
 
     xformMesh(body, rot, mirrorX, s, t);
+    // The original fleet shares identical low-poly wheel geometry and an
+    // opaque cabin. Keep GLB overrides, including replacement body files.
+    out.starterMesh = allWheels && body.idx.size() <= 900*3;
+    for (int i = 0; i < WheelCount; ++i)
+        out.starterMesh = out.starterMesh && wheelPart[i].idx.size() == 332*3;
     out.body = std::move(body);
 
     if (allWheels) {

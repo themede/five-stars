@@ -111,8 +111,22 @@ enum class CarKind : int {
     Rally,          // AWD 2.0 turbo, close ratio 6 speed, locked diffs
     Van,            // FWD diesel, tall 6 speed
     EV,             // AWD electric, single speed
+    // Append only. Saves, garages and network packets contain these IDs.
+    Sedan,          // FWD 2.0, 8 speed automatic
+    Wagon,          // AWD turbo estate, 7 speed DSG
+    SUV,            // AWD diesel, 8 speed automatic
+    BoxTruck,       // delivery truck, rear drive
+    CityBus,        // short two-axle commuter bus
+    Vortice, Arco, Cuneo, Saetta, Tempesta, Riviera, Fiamma, Meridian,
+    Monarque, Luft75, Falke, Stallion, Comet, Kairo, Shiden, Sora,
+    Regent, Flux, Vector, Summit,
     Count
 };
+constexpr int kOriginalCars = int(CarKind::Vortice);
+static_assert(kOriginalCars==12);
+inline bool commercialCab(CarKind kind) {
+    return kind==CarKind::BoxTruck || kind==CarKind::CityBus;
+}
 const char*    carName(CarKind k);
 PowertrainSpec carSpec(CarKind k);
 

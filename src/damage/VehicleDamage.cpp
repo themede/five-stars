@@ -1,4 +1,5 @@
 #include "VehicleDamage.h"
+#include "../vehicle/Locators.h"
 #include <cmath>
 
 namespace pm {
@@ -108,6 +109,21 @@ void VehicleDamage::init(const ChassisSpec& ch, const Vec3* wheelLocal, uint32_t
         p.hingeMax = 1.25f;
         p.toughness = 34000.0f * scale;
         p.mass = 26.0f * scale;
+        if (ch.kind == CarKind::Sports) {
+            // Full-length frameless door with a side beam. The lightweight
+            // chassis mass would give it the hinge strength of a half door.
+            p.mass = 29.f;
+            p.toughness = 34000.f * (p.mass / 26.f);
+            p.center.z = .083f;
+            p.pivot.z = .699f;
+            p.half.z = .616f;
+        }
+        if(commercialCab(ch.kind)) {
+            p.center.z=ch.cabForward+.12f;
+            p.center.y=g+(ch.kind==CarKind::CityBus?1.47f:1.08f);
+            p.half.z=ch.kind==CarKind::CityBus?.55f:.45f;
+            p.pivot=Vec3(sx*.45f*W,p.center.y,p.center.z+p.half.z);
+        }
         m_geom[side ? PanelDoorR : PanelDoorL] = p;
     }
 
@@ -116,6 +132,8 @@ void VehicleDamage::init(const ChassisSpec& ch, const Vec3* wheelLocal, uint32_t
         const float sx = side ? 1.0f : -1.0f;
         p = PanelGeom();
         p.center = Vec3(sx * 0.52f * W, belt - 0.02f * H, 0.19f * L);
+        if(commercialCab(ch.kind))
+            p.center=ch.kind==CarKind::CityBus ? Vec3(sx*1.28f,g+2.34f,2.84f) : Vec3(sx*1.04f,g+1.43f,1.635f);
         p.pivot  = p.center;
         p.half   = Vec3(0.06f * W, 0.05f * H, 0.035f * L);
         p.hinged = false;
@@ -154,6 +172,29 @@ void VehicleDamage::init(const ChassisSpec& ch, const Vec3* wheelLocal, uint32_t
             q.v = Vec3(0.0f, (yTop - yBelt) * 0.5f, 0.0f);
             q.normal = Vec3(sx, 0.0f, 0.0f);
         }
+        // The bus windscreen is nearly vertical, and the rear window on the
+        // delivery truck belongs to the cab, ahead of the cargo box.
+        if (commercialCab(ch.kind)) {
+            const bool bus=ch.kind==CarKind::CityBus;
+            if (i==GlassWindscreen || i==GlassRear) {
+                const bool front=i==GlassWindscreen;
+                if (bus) {
+                    q.center=front?Vec3(0,g+2.30f,2.95f):Vec3(0,g+2.38f,-3.25f);
+                    q.u=Vec3(.92f,0,0);
+                    q.v=front?Vec3(0,.69f,-.20f):Vec3(0,.62f,.015f);
+                } else {
+                    q.center=front?Vec3(0,g+1.63f,1.67f):Vec3(0,g+1.59f,.38f);
+                    q.u=Vec3(.69f,0,0);
+                    q.v=front?Vec3(0,.21f,-.22f):Vec3(0,.21f,.07f);
+                }
+                q.normal=normalize(cross(q.u,q.v))*(front?1.f:-1.f);
+            } else {
+                const float sx=i==GlassSideR?1.f:-1.f;
+                q.center=bus?Vec3(sx*1.06f,g+2.18f,2.50f):Vec3(sx*.728f,g+1.60f,1.23f);
+                q.u=Vec3(0,0,bus?.39f:.37f);
+                q.v=Vec3(0,bus?.54f:.23f,0);
+            }
+        }
         m_pane[i] = q;
     }
 
@@ -164,9 +205,10 @@ void VehicleDamage::init(const ChassisSpec& ch, const Vec3* wheelLocal, uint32_t
     for (int side = 0; side < 2; ++side) {
         const float sx = side ? 1.0f : -1.0f;
         LampGeom lg;
-        lg.pos = Vec3(sx * 0.34f * W, g + 0.46f * H, 0.505f * L);
+        lg.pos = vehicleLampLocal(ch, true, side!=0);
         lg.dir = normalize(Vec3(sx * 0.08f, -0.14f, 1.0f));
         lg.half = Vec3(0.078f, 0.078f, 0.030f);
+        if (ch.kind==CarKind::Sports) lg.half=Vec3(.135f,.133f,.341f);
         lg.color = Vec3(1.00f, 0.96f, 0.88f);
         lg.intensity = 240.0f;
         lg.range = 34.0f;
@@ -174,9 +216,10 @@ void VehicleDamage::init(const ChassisSpec& ch, const Vec3* wheelLocal, uint32_t
         lg.head = true;
         m_lampGeom[side ? LampHeadR : LampHeadL] = lg;
 
-        lg.pos = Vec3(sx * 0.35f * W, g + 0.47f * H, -0.455f * L);
+        lg.pos = vehicleLampLocal(ch, false, side!=0);
         lg.dir = Vec3(0.0f, 0.0f, -1.0f);
         lg.half = Vec3(0.075f * W, 0.040f * H, 0.016f * L);
+        if (ch.kind==CarKind::Sports) lg.half=Vec3(.082f,.088f,.089f);
         lg.color = Vec3(1.00f, 0.10f, 0.05f);
         lg.intensity = 3.0f;             // it is seen, it does not light the road
         lg.range = 4.5f;
@@ -499,7 +542,13 @@ void VehicleDamage::impact(const Vec3& localPoint, const Vec3& localDir, float e
             if (m_lamps[i].broken) continue;
             const float d = boxDistance(localPoint, m_lampGeom[i].pos, m_lampGeom[i].half);
             const bool onIt = d < std::min(radius * 0.4f, 0.25f);   // it landed on the lens
-            if (onIt || m_dents.depthAt(m_lampGeom[i].pos) > 0.004f)
+            // A swept lens can run down the wing for half a metre. Test
+            // the part of the housing nearest the impact as well as its hub.
+            const LampGeom& lamp=m_lampGeom[i];
+            const Vec3 off=localPoint-lamp.pos, h=lamp.half;
+            const Vec3 edge=lamp.pos+Vec3(clampf(off.x,-h.x,h.x),clampf(off.y,-h.y,h.y),
+                                         clampf(off.z,-h.z,h.z));
+            if (onIt || m_dents.depthAt(lamp.pos) > .004f || m_dents.depthAt(edge) > .004f)
                 hurtLamp(i, 1.0f, localPoint);
         }
     }

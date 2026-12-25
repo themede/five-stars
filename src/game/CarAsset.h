@@ -23,6 +23,7 @@ struct CarAsset {
     SimpleMeshData wheel[WheelCount];
     Vec3  wheelFit[WheelCount];     // rest centres, body space (CG origin)
     bool  hasWheels = false;
+    bool  starterMesh = false;       // flat-window fleet, superseded by the city body
 
     bool valid() const { return !body.verts.empty() && !body.idx.empty(); }
 };

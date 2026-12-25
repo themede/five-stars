@@ -8,7 +8,23 @@ static const float kAirDensity = 1.225f;
 
 // ============================== presets =====================================
 ChassisSpec carChassis(CarKind k) {
+    if(const auto* v=fleetVariant(k)) {
+        ChassisSpec c=carChassis(v->base);
+        c.kind=k;
+        c.bodyLength=v->length; c.bodyWidth=v->width; c.bodyHeight=v->height;
+        c.mass=v->mass; c.frontWeight=v->frontWeight; c.wheelbase=v->wheelbase;
+        c.cabForward=v->cabForward; c.groundClearance=v->clearance;
+        c.cgHeight=v->height*(v->base==CarKind::Sports?.328f:.354f);
+        c.tyre.radius=v->radius; c.tyre.width=v->tyreWidth;
+        c.tyre.inertia=v->mass*.00072f;
+        c.trackFront=v->width-v->tyreWidth-.081f;
+        c.trackRear=c.trackFront+.018f;
+        c.brakeTorque=v->mass*(v->base==CarKind::Sports?6.65f:5.05f);
+        c.dragArea*=v->width*v->height/(v->base==CarKind::Sports?2.50f:2.82f);
+        return c;
+    }
     ChassisSpec c;
+    c.kind = k;
     switch (k) {
     case CarKind::Hatchback:
         break;                                   // the defaults are the hatch
@@ -19,13 +35,12 @@ ChassisSpec carChassis(CarKind k) {
         c.sus.antiRollFront = 0.55f; c.sus.antiRollRear = 0.38f;
         break;
     case CarKind::Sports:
-        // VX220 / Elise-class roadster. A glTF in assets/cars/vx220.glb is
-        // scaled onto this wheelbase; the lofted shell is the fallback.
-        c.mass = 890.0f; c.frontWeight = 0.40f; c.cgHeight = 0.38f;
-        c.wheelbase = 2.30f; c.trackFront = 1.45f; c.trackRear = 1.47f;
-        c.bodyLength = 3.80f; c.bodyWidth = 1.72f; c.bodyHeight = 1.14f;
+        // Put the new wheel arches astride the original cockpit origin.
+        c.mass = 890.0f; c.frontWeight = 0.564f; c.cgHeight = 0.38f;
+        c.wheelbase = 2.54f; c.trackFront = 1.62f; c.trackRear = 1.64f;
+        c.bodyLength = 4.36f; c.bodyWidth = 1.91f; c.bodyHeight = 1.31f;
         c.groundClearance = 0.11f;
-        c.tyre.radius = 0.29f; c.tyre.inertia = 0.85f; c.tyre.width = 0.195f;
+        c.tyre.radius = 0.335f; c.tyre.inertia = 0.85f; c.tyre.width = 0.245f;
         c.tyre.mu = 1.20f; c.tyre.loadSens = 0.18f;
         c.sus.rideFreqFront = 1.85f; c.sus.rideFreqRear = 2.05f;
         c.sus.travel = 0.17f; c.sus.antiRollFront = 0.50f; c.sus.antiRollRear = 0.45f;
@@ -72,6 +87,50 @@ ChassisSpec carChassis(CarKind k) {
         c.sus.antiRollFront = 0.30f; c.sus.antiRollRear = 0.18f;
         c.brakeTorque = 8600.0f; c.dragArea = 1.30f;
         c.steerMax = 36.0f * DEG2RAD; c.steerFalloff = 0.50f;
+        break;
+    case CarKind::BoxTruck:
+    case CarKind::CityBus: {
+        const bool bus=k==CarKind::CityBus;
+        c.mass=bus?5380.f:3420.f; c.frontWeight=bus?.415f:.40f;
+        c.cgHeight=bus?1.19f:.90f; c.cabForward=bus?2.31f:1.018f;
+        c.wheelbase=bus?3.55f:3.90f;
+        c.trackFront=bus?1.84f:1.72f; c.trackRear=bus?1.81f:1.73f;
+        c.bodyLength=bus?6.60f:6.35f; c.bodyWidth=bus?2.32f:2.14f;
+        c.bodyHeight=bus?3.24f:2.96f; c.groundClearance=bus?.31f:.25f;
+        c.tyre.radius=bus?.405f:.40f; c.tyre.width=bus?.257f:.235f;
+        c.tyre.inertia=bus?2.85f:2.15f; c.tyre.mu=.94f;
+        c.tyre.rollResist=.018f; c.tyre.loadSens=.09f;
+        c.sus.travel=.29f; c.sus.rideFreqFront=bus?1.18f:1.36f;
+        c.sus.rideFreqRear=bus?1.32f:1.56f;
+        c.sus.antiRollFront=.52f; c.sus.antiRollRear=.41f;
+        c.rollInertiaScale=.8f; c.brakeTorque=bus?24100.f:15700.f;
+        c.handbrake=bus?7900.f:5200.f; c.brakeBias=.55f;
+        c.dragArea=bus?3.4f:2.63f; c.steerMax=41.f*DEG2RAD;
+        c.steerSpeed=1.96f; c.steerFalloff=.65f;
+        break;
+    }
+    case CarKind::Sedan:
+        // Dimensions of the design sheet in forge/lib/car/cars.h.
+        c.mass = 1490.f; c.frontWeight = .56f;
+        c.bodyLength = 4.72f; c.bodyWidth = 1.83f; c.bodyHeight = 1.45f;
+        c.wheelbase = 2.75f; c.trackFront = 1.58f; c.trackRear = 1.57f;
+        c.groundClearance = .15f; c.tyre.width = .215f;
+        c.brakeTorque = 6800.f; c.dragArea = .63f;
+        break;
+    case CarKind::Wagon:
+        c.mass = 1670.f; c.frontWeight = .55f; c.cgHeight = .54f;
+        c.bodyLength = 4.86f; c.bodyWidth = 1.86f; c.bodyHeight = 1.54f;
+        c.wheelbase = 2.83f; c.trackFront = 1.60f; c.trackRear = 1.59f;
+        c.tyre.radius = .335f; c.tyre.width = .225f; c.tyre.inertia = 1.1f;
+        c.sus.rideFreqRear = 1.65f; c.brakeTorque = 7600.f; c.dragArea = .73f;
+        break;
+    case CarKind::SUV:
+        c.mass = 2110.f; c.frontWeight = .53f; c.cgHeight = .68f;
+        c.bodyLength = 4.77f; c.bodyWidth = 1.98f; c.bodyHeight = 1.85f;
+        c.wheelbase = 2.85f; c.trackFront = 1.67f; c.trackRear = 1.66f;
+        c.tyre.radius = .387f; c.tyre.width = .264f; c.tyre.inertia = 1.65f;
+        c.groundClearance = .25f; c.sus.travel = .28f;
+        c.brakeTorque = 9400.f; c.dragArea = 1.04f;
         break;
     case CarKind::EV:
         c.mass = 1900.0f; c.frontWeight = 0.50f; c.cgHeight = 0.42f;  // battery floor
@@ -344,14 +403,14 @@ void Vehicle::applyFluid(float dt, Vec3& F, Vec3& T) {
 
 Vec3 Vehicle::doorPoint(bool leftSide) const {
     const float x = (spec.bodyWidth * 0.5f + 0.70f) * (leftSide ? -1.0f : 1.0f);
-    return m_pos + rotate(m_rot, Vec3(x, -spec.cgHeight, 0.10f));
+    return m_pos + rotate(m_rot, Vec3(x, -spec.cgHeight, 0.10f+spec.cabForward));
 }
 
 // Feet level inside the cabin - the character stands at its feet, so that is
 // what the seat has to hand back.
 Vec3 Vehicle::seatPoint(bool leftSide) const {
     const float x = 0.36f * (leftSide ? -1.0f : 1.0f);
-    return m_pos + rotate(m_rot, Vec3(x, -spec.cgHeight + 0.32f, -0.05f));
+    return m_pos + rotate(m_rot, Vec3(x, -spec.cgHeight + 0.32f, -0.05f+spec.cabForward));
 }
 
 // ============================== steering ====================================

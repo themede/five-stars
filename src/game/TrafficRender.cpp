@@ -4,20 +4,16 @@
 //  Split off from Traffic.cpp so the driving can be tested against nothing but
 //  the road network (see tests/traffic_flow.cpp), exactly like Water and Roads.
 //
-//  The bodies are not new art. Every traffic car is lofted from the same
-//  ChassisSpec the player's car uses, through the same CarBody functions - so a
-//  van in the traffic is the size of the van the player can drive, and a change
-//  to a car's proportions shows up in both at once.
+//  Traffic uses the lighter variant of each player body with the same chassis
+//  placement. Meshes are shared across all vehicles of a given kind.
 //
-//  What is different is the granularity. CarPlay draws thirteen meshes per car,
-//  because the player's car can lose a door and burst a window. A traffic car
-//  cannot, so its shell, its eight panels and its four panes are merged into ONE
-//  mesh per kind at startup: five draws a car instead of seventeen, which is what
-//  makes twenty five of them affordable through six passes a frame.
+//  The shell and doors share one mesh. The windows share a transparent pass
+//  and each light retains its own lens for the brake and indicator signals.
 // =============================================================================
 #include "Traffic.h"
 #include "CarBody.h"
 #include "CarAsset.h"
+#include "../vehicle/Locators.h"
 #include "../damage/VehicleDamage.h"
 #include "../render/MeshBuilder.h"
 #include <algorithm>
@@ -26,9 +22,6 @@
 namespace pm {
 namespace {
 
-// Glass, as an absolute colour rather than a shade of the paint - dark enough
-// that the body tint on top of it still reads as a window.
-const Vec3 kGlassTint(0.20f, 0.23f, 0.27f);
 const Vec3 kHeadlight(1.00f, 0.96f, 0.88f);
 const Vec3 kTailLight(1.00f, 0.13f, 0.07f);
 const Vec3 kHazard(1.00f, 0.55f, 0.06f);
@@ -54,6 +47,7 @@ bool Traffic::createMeshes(Renderer& r) {
         const ChassisSpec sp = carChassis((CarKind)k);
         KindMesh& km = m_mesh[k];
         km.cgHeight = sp.cgHeight;
+        km.dualOffset = commercialCab(sp.kind) ? sp.tyre.width+.016f : 0.f;
 
         // Where the wheels sit at rest, derived the way the chassis derives it:
         // the centre of mass is not halfway between the axles, it is wherever the
@@ -69,19 +63,12 @@ bool Traffic::createMeshes(Renderer& r) {
                                     front ? toFront : -toRear);
         }
 
-        // Lamps, same millimetres as VehicleDamage so the lenses sit in the bezels.
-        const float gnd = -sp.cgHeight;
-        km.lampLocal[0] = Vec3(-0.34f * sp.bodyWidth, gnd + 0.46f * sp.bodyHeight,  0.505f * sp.bodyLength);
-        km.lampLocal[1] = Vec3( 0.34f * sp.bodyWidth, gnd + 0.46f * sp.bodyHeight,  0.505f * sp.bodyLength);
-        km.lampLocal[2] = Vec3(-0.35f * sp.bodyWidth, gnd + 0.47f * sp.bodyHeight, -0.455f * sp.bodyLength);
-        km.lampLocal[3] = Vec3( 0.35f * sp.bodyWidth, gnd + 0.47f * sp.bodyHeight, -0.455f * sp.bodyLength);
-
         km.useAsset = false;
         km.useAssetWheels = false;
         CarAsset asset;
         std::string aerr;
         const std::string path = carAssetPath((CarKind)k, m_assetRoot);
-        if (!path.empty() && loadCarAsset(path, sp, asset, aerr) && asset.valid()) {
+        if (!path.empty() && loadCarAsset(path, sp, asset, aerr) && asset.valid() && !asset.starterMesh) {
             km.body = r.createSimpleMesh(asset.body.verts, asset.body.idx);
             km.useAsset = km.body.indexCount > 0;
             if (km.useAsset && asset.hasWheels) {
@@ -95,36 +82,29 @@ bool Traffic::createMeshes(Renderer& r) {
         }
 
         if (!km.useAsset) {
-            VehicleDamage dmg;
-            dmg.init(sp, km.wheelLocal, 0x7AF0u + (uint32_t)k);
-
-            SimpleMeshData body, part;
-            Vec3 pivot;
+            CarBody::CityModel model;
             const Vec3 white(1, 1, 1);
-            CarBody::buildShell(sp, km.wheelLocal, white, part);
-            append(body, part, white);
-            for (int p = 0; p < PanelCount; ++p) {
-                CarBody::buildPanel(sp, p, dmg.panelGeom(p), white, part, pivot);
-                append(body, part, white);
+            CarBody::buildCityModel((CarKind)k,sp,white,false,model,m_assetRoot);
+            for (const auto& part : model.panel) append(model.shell,part,white);
+            for (const auto& part : model.glass) append(model.fixedGlass,part,white);
+            km.glass = r.createSimpleMesh(model.fixedGlass.verts,model.fixedGlass.idx);
+            for (int i=0; i<LampCount; ++i) {
+                auto& lens = model.lamp[i];
+                // Keep projector contrast when changing the signal colour.
+                for (auto& v : lens.verts)
+                    v.col=Vec3(std::max(v.col.x,std::max(v.col.y,v.col.z)));
+                km.lamps[i] = r.createSimpleMesh(lens.verts,lens.idx);
             }
-            for (int g = 0; g < GlassCount; ++g) {
-                CarBody::buildPane(sp, g, part);
-                append(body, part, kGlassTint);
-            }
-            km.body = r.createSimpleMesh(body.verts, body.idx);
-            CarBody::buildChrome(sp, part);
-            km.chrome = r.createSimpleMesh(part.verts, part.idx);
+            km.body = r.createSimpleMesh(model.shell.verts,model.shell.idx);
+            km.chrome = r.createSimpleMesh(model.metal.verts,model.metal.idx);
+            km.cabin = r.createSimpleMesh(model.cabin.verts,model.cabin.idx);
         }
         if (!km.useAssetWheels) {
             SimpleMeshData part;
-            CarBody::buildWheel(sp.tyre.radius, sp.tyre.width, part);
+            CarBody::buildCityWheel(sp.tyre.radius, sp.tyre.width, false, part, (CarKind)k);
             km.wheel = r.createSimpleMesh(part.verts, part.idx);
         }
     }
-
-    SimpleMeshData lens;
-    MeshBuilder::buildBox(Vec3(0.105f, 0.065f, 0.045f), Vec3(1, 1, 1), lens);
-    m_lampMesh = r.createSimpleMesh(lens.verts, lens.idx);
 
     return m_mesh[0].body.indexCount > 0;
 }
@@ -134,11 +114,13 @@ void Traffic::releaseMeshes() {
         m_mesh[k].body.release();
         m_mesh[k].wheel.release();
         m_mesh[k].chrome.release();
+        m_mesh[k].cabin.release();
+        m_mesh[k].glass.release();
+        for (GpuMesh& lens : m_mesh[k].lamps) lens.release();
         for (int i = 0; i < WheelCount; ++i) m_mesh[k].assetWheel[i].release();
         m_mesh[k].useAsset = false;
         m_mesh[k].useAssetWheels = false;
     }
-    m_lampMesh.release();
 }
 
 // ================================ drawing ====================================
@@ -165,10 +147,12 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
 
     if (!shadowPass) {
         Material mat;
-        mat.roughness = lerpf(0.38f, 0.72f, damage);
+        mat.roughness = lerpf(0.24f, 0.72f, damage);
+        mat.metallic = km.useAsset ? 0.f : .19f;
+        mat.vehicleFinish = !km.useAsset;
         mat.reflectance = 0.52f;
         r.setMaterial(mat);
-        r.setSurface(km.useAsset ? nullptr : m_paintSurf);
+        r.setSurface(!km.useAsset && wrecked ? m_paintSurf : nullptr);
     }
     const Vec3 tint = km.useAsset
         ? Vec3(1, 1, 1) * (1.0f - 0.30f * damage)
@@ -190,14 +174,22 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
             mat.roughness = lerpf(0.38f, 0.72f, damage);
             mat.reflectance = 0.52f;
             r.setMaterial(mat);
-            r.setSurface(m_paintSurf);
+            r.setSurface(nullptr);
         }
     }
 
-    if (dist < 75.0f) {
+    if (km.cabin.indexCount && dist<75.f) {
+        if (!shadowPass) {
+            r.setMaterial(Materials::polymer());
+            r.setSurface(nullptr);
+        }
+        r.drawStatic(km.cabin,body,Vec3(1,1,1),shadowPass);
+    }
+    if (dist < 110.0f) {
         if (!shadowPass) {
             Material rubber;
             rubber.roughness = 0.88f;
+            rubber.vehicleFinish = !km.useAssetWheels;
             rubber.reflectance = 0.35f;
             r.setMaterial(rubber);
             r.setSurface(km.useAssetWheels ? nullptr : m_rubberSurf);
@@ -209,34 +201,39 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
             const GpuMesh& wm = (km.useAssetWheels && km.assetWheel[i].indexCount > 0)
                 ? km.assetWheel[i] : km.wheel;
             r.drawStatic(wm, matFromQuatPos(wq, wp), Vec3(1, 1, 1), shadowPass);
+            if (km.dualOffset && !wheelIsFront(i) && !km.useAssetWheels) {
+                const Vec3 shift((wheelIsLeft(i)?1.f:-1.f)*km.dualOffset,0,0);
+                r.drawStatic(wm,matFromQuatPos(wq,wp+rotate(rot,shift)),Vec3(1),shadowPass);
+            }
         }
     }
 
     if (!shadowPass) r.setSurface(nullptr);
-    if (shadowPass || dist > 95.0f || m_lampMesh.indexCount == 0 || km.useAsset) return;
+    if (shadowPass || km.useAsset) return;
+    r.queueGlass(km.glass,body);
+    if (dist > 95.0f) return;
     const bool flash = std::fmod(clock, 0.72f) < 0.38f;
     const bool hazard = blinker >= 1.5f && flash;
     const bool leftInd  = blinker < -0.5f && blinker > -1.5f && flash;
     const bool rightInd = blinker >  0.5f && blinker <  1.5f && flash;
-    const float front = m_night * 34.0f;
-    const float rear  = m_night * 4.5f + brakeLight * 20.0f;
+    const float front = lerpf(.82f,22.f,m_night);
+    const float rear  = lerpf(.18f,2.6f,m_night) + brakeLight * 8.5f;
     for (int i = 0; i < 4; ++i) {
         const bool isFront = (i < 2);
         const bool isLeft  = (i == 0 || i == 2);
         float emissive = isFront ? front : rear;
         Vec3 lampTint = isFront ? kHeadlight : kTailLight;
         if (hazard || (leftInd && isLeft) || (rightInd && !isLeft)) {
-            emissive = 26.0f;
+            emissive = 13.0f;
             lampTint = kHazard;
         }
-        if (emissive < 0.05f) continue;
         Material m;
         m.roughness = 0.16f;
         m.reflectance = 0.6f;
         m.emissive = emissive;
+        m.vehicleFinish = true;
         r.setMaterial(m);
-        r.drawStatic(m_lampMesh, matFromQuatPos(rot, pos + rotate(rot, km.lampLocal[i])),
-                     lampTint, false);
+        r.drawStatic(km.lamps[i], body, lampTint, false);
     }
 }
 
@@ -262,7 +259,9 @@ void Traffic::addLights(Renderer& r, float dim, const Vec3& viewPos) const {
 
         const Vec3 fwd = c.forward();
         PunctualLight p;
-        p.position = Vec3(c.pos.x, 0.66f, c.pos.z) + fwd * (c.halfLength + 0.15f);
+        // One cone per traffic vehicle, centred between the actual lenses.
+        const Vec3 lamp=vehicleLampLocal(carChassis(c.kind),true,true);
+        p.position = c.pos + Vec3(0,lamp.y,0) + fwd * (lamp.z+.15f);
         p.direction = normalizeSafe(fwd + Vec3(0.0f, -0.22f, 0.0f), fwd);
         p.color = kHeadlight;
         p.intensity = 160.0f * dim;
