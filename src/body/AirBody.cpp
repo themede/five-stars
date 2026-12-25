@@ -395,7 +395,10 @@ bool AirBody::dive(const CharacterState& cs, const Vec3& way, const Pose& pose) 
     s.from = &pose;
     s.comVel = cs.velocity;
     s.yaw = cs.yaw;
-    s.heading = lengthSq(way) > 0.01f ? std::atan2(way.x, way.z) : cs.yaw;
+    // Ahead and to either side. Nobody throws himself backwards blind: with the
+    // stick behind him he goes over the shoulder nearest to it.
+    s.heading = cs.yaw;
+    if (lengthSq(way) > 0.01f) s.heading += clampf(wrapPi(std::atan2(way.x, way.z) - cs.yaw), -HALF_PI, HALF_PI);
     s.pushSpeed = std::max(cs.speed, 3.4f * m_rig->scale);
     s.keep = 0.80f;
     m_feet = m_at = cs.pos;
