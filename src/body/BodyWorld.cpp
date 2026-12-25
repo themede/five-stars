@@ -47,27 +47,29 @@ void BodyWorld::finish() {
     m_dirty = false;
 }
 
-void BodyWorld::movers(const BodyBox* box, const Quat* turn, const Vec3* vel, int count) {
+void BodyWorld::mover(int i, const Vec3& c, const Vec3& half, const Quat& q, const Vec3& v, const Vec3& w) {
     RigidSet& R = m_phys.rigids();
-    while ((int)m_mover.size() < count) {
+    while ((int)m_mover.size() <= i) {
         RigidBody b;
         b.shape = RigidShapeKind::Box;
         b.kinematic = true;
-        b.half = Vec3(0.9f, 0.7f, 2.1f);
+        b.half = half;
         b.x = b.xp = Vec3(0.0f, -1000.0f, 0.0f);
         m_mover.push_back(R.addBody(b));
     }
-    for (int i = 0; i < (int)m_mover.size(); ++i) {
-        RigidBody& b = R.body(m_mover[(size_t)i]);
-        if (i >= count) {
-            if (b.x.y > -900.0f) { b.x = b.xp = Vec3(0.0f, -1000.0f, 0.0f); b.v = b.w = Vec3(); }
-            continue;
-        }
-        b.half = box[i].half;
-        b.x = box[i].center;
-        b.q = turn[i];
-        b.v = vel[i];
-        b.w = Vec3();
+    RigidBody& b = R.body(m_mover[(size_t)i]);
+    b.half = half;
+    b.x = c;
+    b.q = q;
+    b.v = v;
+    b.w = w;
+}
+
+void BodyWorld::parkMovers(int from) {
+    for (int i = from; i < (int)m_mover.size(); ++i) {
+        RigidBody& b = m_phys.rigids().body(m_mover[(size_t)i]);
+        b.x = b.xp = Vec3(0.0f, -1000.0f, 0.0f);
+        b.v = b.w = Vec3();
     }
 }
 

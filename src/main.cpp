@@ -1239,7 +1239,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-entrydemo` may ask for a short or a tall player.
     float demoFrom[4] = {};
     const bool demoTall = sscanf_s(flagText(L"-entrydemo").c_str(), "%f,%f,%f,%f", &demoFrom[0], &demoFrom[1], &demoFrom[2], &demoFrom[3]) >= 4;
-    const Physique heroBody = makePhysique(demoTall && demoFrom[3] > 1.0f ? demoFrom[3] : 1.82f, 0.15f);
+    const Physique heroBody = makePhysique(demoTall && demoFrom[3] > 1.0f ? demoFrom[3] : hasFlag(L"-tall") ? flagValue(L"-tall", 1.82f) : 1.82f, 0.15f);
     HumanRig heroRig;
     heroRig.build(heroBody.height);
     AssetKit heroAttach;
@@ -1604,6 +1604,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // sea / roads / pavements the rest of the world already uses.
     Ground ground;
     ground.setWater(&water);
+    // The bed of the sea without the stairs: those are boxes, with edges.
+    bodyWorld.setGround([](void* g, float x, float z) {
+        const Water* w = static_cast<const Ground*>(g)->water();
+        return w ? w->bedHeight(x, z) : 0.0f;
+    }, &ground);
     ground.setWalk(&walk);
     ground.setRoads(&roads);
     village.installLawns(ground);
@@ -3799,6 +3804,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             ++nHull;
         }
         debris.setHulls(hulls, nHull);
+        if (bodyFalls && bodyWorld.busy()) bodyWorld.movers(hulls, nHull);
         carplay.setMovers(hulls + 1, nHull - 1);
         loose.buryCarSolids();
         debris.update(dt);

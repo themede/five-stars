@@ -45,10 +45,7 @@ $g.DrawImage($im,$x,$y,$w,$h); $s='{0:0.00}' -f (${o.from}-1.8+$i*${dt}); $g.Dra
 $bmp.Save('${path.resolve(o.out, name + '_k' + k + '.png')}','Png'); $g.Dispose(); $bmp.Dispose()
 `;
     });
-    const sheet = path.resolve(o.out, name + '.ps1');
-    fs.writeFileSync(sheet, ps);
-    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', sheet], { encoding: 'utf8' });
-    fs.unlinkSync(sheet);
+    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', '-'], { encoding: 'utf8', input: ps + '\nexit\n' });
     if (r.stderr) console.log(r.stderr); else for (const f of files) fs.unlinkSync(f);
     console.log(`${name}: ${files.length} frames of ${kinds.length} falls, ${((Date.now() - t0) / 1000).toFixed(0)} s, exit ${code}`);
 });

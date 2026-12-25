@@ -29,7 +29,11 @@ public:
     void setGround(StaticWorld::HeightFn fn, void* user) { m_static.setGroundFn(fn, user); }
     void addSolid(const Vec3& c, const Vec3& half) { m_static.addBox(c, half); m_dirty = true; }
     // Things that move by themselves (cars): solid to a body, not moved by it.
-    void movers(const BodyBox* box, const Quat* turn, const Vec3* vel, int count);
+    // Anything with center, half, rot, vel and angVel.
+    template <class Hull> void movers(const Hull* h, int count) {
+        for (int i = 0; i < count; ++i) mover(i, h[i].center, h[i].half, h[i].rot, h[i].vel, h[i].angVel);
+        parkMovers(count);
+    }
 
     void step(float dt, const Vec3& eye);
     bool busy() const { return m_company.awake > 0; }
@@ -38,6 +42,8 @@ public:
     float ms() const { return m_ms; }           // the last step()
 
 private:
+    void mover(int i, const Vec3& c, const Vec3& half, const Quat& q, const Vec3& v, const Vec3& w);
+    void parkMovers(int from);
     void put(size_t i, const Vec3& c, const Vec3& half);
     void finish();
     StaticWorld m_static;
