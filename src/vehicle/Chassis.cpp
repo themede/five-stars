@@ -515,7 +515,7 @@ void Vehicle::place(const Vec3& groundPos, float yaw) {
     }
     m_vel = Vec3();
     m_angVel = Vec3();
-    m_steer = 0.0f;
+    m_steer = m_rimPull = m_escCut = m_sideG = m_slideMeant = 0.0f;
     m_brake = m_airLine = 0.0f;
     for (int i = 0; i < m_wheelsN; ++i) {
         m_absHold[i] = 0.0f;
@@ -605,6 +605,11 @@ float Vehicle::driftAngle() const {
     if (lengthXZ(m_vel) < 0.5f) return 0.0f;
     const Vec3 f = forward();
     return wrapPi(std::atan2(m_vel.x, m_vel.z) - std::atan2(f.x, f.z));
+}
+
+float Vehicle::axleSlip(int a) const {
+    const Vec3 v = rotate(conjugate(m_rot), pointVel(m_pos + rotate(m_rot, Vec3(0.0f, 0.0f, m_axle[a].z))));
+    return std::atan2(v.x, std::max(std::fabs(v.z), 1.0f));
 }
 
 float Vehicle::skid() const {
@@ -717,20 +722,47 @@ Vec3 Vehicle::seatPoint(bool leftSide) const {
 }
 
 // ============================== steering ====================================
+// What the front tyres do to the rim. The side force acts a little behind the
+// steering axis: the caster's trail, always, and the patch's own, which goes as
+// the tyre lets go - the rim that turns light in the hands before the nose
+// runs wide. Of the most it can be, and + turns to the right.
+float Vehicle::roadOnRim() const {
+    float pull = 0.0f, most = 0.0f;
+    for (int a = 0; a < m_wheelsN / 2; ++a) {
+        const ChassisAxle& ax = m_axle[a];
+        if (ax.steer <= 0.0f) continue;
+        for (int i = 2 * a; i < 2 * a + 2; ++i) {
+            const WheelState& w = m_wheels[i];
+            const float peak = std::tan(HALF_PI / ax.tyre.Clat) / ax.tyre.Blat;
+            const float patch = std::max(1.0f - std::fabs(w.slipAngle) / (1.2f * peak), 0.0f);
+            pull -= w.fy * (0.5f + 0.5f * patch);
+            most += ax.tyre.mu * ax.load;
+        }
+    }
+    return most > 0.0f ? clampf(pull / most, -1.0f, 1.0f) : 0.0f;
+}
+
 void Vehicle::updateSteering(float dt, const CarInput& in) {
     // Less lock at speed. Without this the same stick deflection that parks the
     // car would spin it at 120 km/h, and no amount of tyre tuning saves that.
     const float sp = std::fabs(speed());
     const float limit = lerpf(1.0f, spec.steerFalloff,
                               saturate(sp / std::max(spec.steerFalloffSpeed, 1.0f)));
-    const float target = clampf(in.steer, -1.0f, 1.0f) * limit;
+    const float target = clampf(in.steer, -1.0f, 1.0f) * (in.wholeLock ? 1.0f : limit);
+    const float hands = saturate(in.hands);
 
     // Coming back to centre is quicker than steering out - the caster does that
     // for a real driver, and the hands only have to let go.
     const bool returning = std::fabs(target) < std::fabs(m_steer) && target * m_steer >= 0.0f;
     const float rate = (returning ? spec.steerReturn : spec.steerSpeed) /
                        std::max(spec.steerMax, 0.01f);
-    m_steer = moveTowards(m_steer, target, rate * dt);
+    m_steer = moveTowards(m_steer, target, rate * hands * dt);
+    // What the hands do not hold the road turns: back to the middle, and in a
+    // slide past it, to where the car is going. Backwards a caster only makes
+    // it worse, and there they hold on.
+    m_rimPull = roadOnRim();
+    if (hands < 1.0f && speed() > 0.0f)
+        m_steer = clampf(m_steer + (1.0f - hands) * spec.selfAlign * m_rimPull / std::max(spec.steerMax, 0.01f) * dt, -1.0f, 1.0f);
 
     // Ackermann: on the same circle the inside wheel is on a smaller radius and
     // must turn further, or it drags sideways at parking speed.
@@ -818,6 +850,12 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
         }
     }
 
+    // The parking brake at speed: a slide on purpose, for as long as the tail is
+    // out and half a second more. The aids stand back from it.
+    if (hand > 0.3f && speed() > 6.0f) m_slideMeant = 0.5f;
+    else if (std::fabs(axleSlip(m_wheelsN / 2 - 1)) < 0.10f || speed() < 3.0f) m_slideMeant = std::max(m_slideMeant - dt, 0.0f);
+    const float tcsSlip = spec.tcsSlip * (m_slideMeant > 0.0f ? 2.5f : 1.0f);
+
     // ---- TCS: cut drive on a spinning driven wheel -----------------------
     for (int i = 0; i < m_wheelsN; ++i) {
         const bool driven = m_axle[i / 2].driven;
@@ -826,10 +864,10 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
             m_tcsCut[i] = damp(m_tcsCut[i], 0.0f, 10.0f, dt);
             continue;
         }
-        if (w.slipRatio > spec.tcsSlip) {
+        if (w.slipRatio > tcsSlip) {
             m_tcsCut[i] = saturate(m_tcsCut[i] + dt * 12.0f);
             m_tcsLit = true;
-        } else if (w.slipRatio < spec.tcsSlip * 0.55f) {
+        } else if (w.slipRatio < tcsSlip * 0.55f) {
             m_tcsCut[i] = saturate(m_tcsCut[i] - dt * 7.0f);
         }
     }
@@ -840,6 +878,32 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
     // (less) gets the inside rear. The handbrake wins: ESC that fights a
     // slide the driver just asked for is a different car.
     for (int i = 0; i < m_wheelsN; ++i) m_escBrake[i] = 0.0f;
+    float cut = 0.0f, stray = 1.0f;                                           // stray: 0..1, the tail is out further than it may be
+    if (spec.esc && hand < 0.15f && speed() > 5.0f && !airborne()) {
+        // The rear steps out: the other way from the turn, further than its
+        // tyres have any use for. Opposite lock is a driver who means it.
+        // The parking brake pulled in a corner says it just as well, until the
+        // tail is back in line.
+        const float slip = axleSlip(m_wheelsN / 2 - 1), way = -signf(slip);   // the way the nose is turning in
+        const float held = spec.escFree * (m_slideMeant > 0.0f ? 1.0f : saturate(-m_steer * spec.steerMax * way / 0.05f));
+        const float out = std::fabs(slip) - spec.escSlip - held;
+        stray = saturate(out / 0.06f);
+        if (out > 0.0f) {
+            // Off the gas first, and a brake only while it is still coming round.
+            cut = saturate(out / 0.10f);
+            m_escBrake[way > 0.0f ? WheelFL : WheelFR] = saturate((out - 0.05f) / 0.25f) * saturate(m_angVel.y * way / 0.35f);
+        }
+        // Tall ones tip before they slide: the same brake takes the outside
+        // front's side force, and the speed.
+        const float lean = std::fabs(m_sideG) / tipAccel();
+        if (const float tip = saturate((lean - 0.62f) / 0.16f); tip > 0.0f) {
+            float& b = m_escBrake[m_sideG > 0.0f ? WheelFL : WheelFR];
+            b = std::max(b, tip);
+            cut = std::max(cut, tip);
+        }
+        if (cut > 0.0f) m_escLit = true;
+    }
+    m_escCut = damp(m_escCut, cut, cut > m_escCut ? 25.0f : 5.0f, dt);
     if (spec.esc && hand < 0.15f && v > 5.0f && !airborne()) {
         const float delta = m_steer * spec.steerMax;
         float yawDes = speed() * std::tan(clampf(delta, -1.15f, 1.15f)) /
@@ -853,16 +917,19 @@ void Vehicle::updateAids(float dt, const CarInput& in) {
         yawDes = clampf(yawDes, -maxYaw, maxYaw);
         const float yawErr = m_angVel.y - yawDes;
         const float dead = spec.escYaw;
-        if (std::fabs(yawErr) > dead) {
-            const float demand = saturate((std::fabs(yawErr) - dead) /
-                                          std::max(dead * 2.2f, 0.05f));
+        // More yaw than the wheels ask for is trouble only with the tail out:
+        // before that it is the driver taking lock off again.
+        const bool over = speed() > 0.5f ? yawErr * m_angVel.y >= 0.0f : yawErr * yawDes >= 0.0f;
+        const float demand = saturate((std::fabs(yawErr) - dead) / std::max(dead * 2.2f, 0.05f)) * (over ? stray : 1.0f);
+        if (demand > 0.0f) {
             m_escLit = true;
             // Backwards a brake pulls the other way round, so the side changes over.
             const float sense = (std::fabs(speed()) > 0.5f) ? signf(speed()) : 1.0f;
-            if (yawErr * yawDes >= 0.0f) {
+            if (over) {
                 // Oversteer, the error the way it turns. Too much right yaw -> brake the left front (outside of a
                 // right turn), and the other way around.
-                m_escBrake[yawErr * sense > 0.0f ? WheelFL : WheelFR] = demand;
+                float& b = m_escBrake[yawErr * sense > 0.0f ? WheelFL : WheelFR];
+                b = std::max(b, demand);
             } else {
                 m_escBrake[m_wheelsN - (yawDes * sense > 0.0f ? 1 : 2)] = demand * 0.75f;
             }
@@ -1104,7 +1171,8 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         float bt = spec.brakeTorque * 0.5f *
                    ax.brake * std::min(brake, m_faults.brakeLine[i]) *
                    (1.0f - m_absHold[i]);
-        bt += spec.brakeTorque * spec.escBrake * m_escBrake[i] * m_faults.brakeLine[i];
+        // The aid does not lock what it brakes: a sliding front tyre steers nothing.
+        bt += spec.brakeTorque * spec.escBrake * m_escBrake[i] * m_faults.brakeLine[i] * saturate((w.slipRatio + 0.22f) / 0.10f);
         if (ax.hand > 0.0f) bt += spec.handbrake * 0.5f * ax.hand * hand;   // never ABS'd
         brakeMag[i] = bt;
 
@@ -1243,12 +1311,14 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         float worst = 0.0f;
         for (int i = 0; i < m_wheelsN; ++i)
             if (m_axle[i / 2].driven) worst = std::max(worst, m_wheels[i].slipRatio);
-        if (worst > spec.tcsSlip) {
+        const float tcsSlip = spec.tcsSlip * (m_slideMeant > 0.0f ? 2.5f : 1.0f);
+        if (worst > tcsSlip) {
             tcsPedal *= lerpf(1.0f, 0.22f,
-                              saturate((worst - spec.tcsSlip) / 0.28f));
+                              saturate((worst - tcsSlip) / 0.28f));
             m_tcsLit = true;
         }
     }
+    if (m_escCut > 0.001f) tcsPedal *= 1.0f - m_escCut;
     di.throttle = m_drivePedal = tcsPedal;
     di.clutch = saturate(in.clutch);
     di.shiftUp = in.shiftUp;
@@ -1334,6 +1404,8 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         F += df + dr;
         T += cross(front - m_pos, df) + cross(rearP - m_pos, dr);
     }
+
+    m_sideG = damp(m_sideG, dot(F - gravity, right()) / std::max(spec.mass, 1.0f), 10.0f, dt);
 
     if (m_external) {
         // Someone else moves the body: hand them the forces instead. A parked

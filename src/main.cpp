@@ -130,6 +130,7 @@
 //                -tripdemo <gait>[,<1 = the stick stays held>[,<1 = ice>[,<deg>]]] (his feet held back at 1.8 s, and caught)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
+//                -chase (with -shot and a car: the camera the player has, not the 3/4 front)
 //                -route <ow3,w2,fwd1> (with -rundemo: a timetable along the path, letters as in -keys)
 //                -bones <file.csv> (every bone of the player and the people near him, each frame)
 //                -at <x,z,yawDeg> (start on foot there)
@@ -2030,6 +2031,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }, &camWorld);
     FootInput footInput;
     FootScript footScript(flagText(L"-keys"));
+    const bool keyScript = footScript.on();
+    const bool chaseShot = hasFlag(L"-chase");      // a scripted picture of a car through the player's own camera
     FootScript routeScript(flagText(L"-route"));
 
     // A car is four metres long and does sixty: it wants a longer arm and more
@@ -3594,10 +3597,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 held.right = win.keyDown('D');
                 held.hand  = win.keyDown(VK_SPACE);
             }
+            // `-keys` drives as well: w a s d, and j for Space.
+            held.ahead = held.ahead || footScript.holds('w');
+            held.back  = held.back  || footScript.holds('s');
+            held.left  = held.left  || footScript.holds('a');
+            held.right = held.right || footScript.holds('d');
+            held.hand  = held.hand  || footScript.holds('j');
             drv = driveInput.update(dt, held, carplay.car().speed(), carplay.car().pt().gear());
             if (demo) carAutopilot(totalTime, carplay.car().speed(), dt, carDemo, drv);
             if (entryDemo.throttle()) drv.throttle = 0.6f;
-            if (carScript) { drv = CarInput(); drv.steer = carAt[4]; drv.throttle = carAt[5]; }
+            if (carScript && !keyScript) { drv = CarInput(); drv.steer = carAt[4]; drv.throttle = carAt[5]; }
             carplay.autoGear(drv);
             if (win.keyPressed('C')) dash.next();
             if (win.keyPressed('X')) dash.prev();
@@ -5829,7 +5838,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.bobScale = 0.0f;
             cam.setArmLength(modelReach);
             cam.lockOrbit(faceTurn - 0.22f, 0.30f);
-        } else if (shotAt > 0.0f && driving) {
+        } else if (shotAt > 0.0f && driving && !chaseShot) {
             // A 3/4 front at eye height, so a screenshot of the car is the car
             // and not a roof plan of the village.
             cam.bobScale = 0.0f;
