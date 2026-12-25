@@ -1,6 +1,6 @@
 # The trunk: spine, ribs, pelvis and their muscles
 
-Session anat-trunk, 25 December 2026, branch `claude/anat-trunk-d84fc8`, built on `anat/base` at 3a6bed2.
+Session anat-trunk, 25 December 2026, branch `claude/anat-trunk-d84fc8`, with `anat/base` merged at 1436fd9.
 Pictures: `docs/anatomy/proof/trunk/`.
 
 ## What is built
@@ -9,6 +9,7 @@ Pictures: `docs/anatomy/proof/trunk/`.
 | --- | --- |
 | `trunk.h` | the order of building; `trunk::inside(b)`, the filling of chest, belly and pelvis for the skin |
 | `trunk_shapes.inl` | `Ribbon` (tube whose flat side turns), `Plate` (sheet of varying thickness on a grid of points, can be draped), `Hull` (outside of the rib cage, inside of the belly wall), `snap` (puts an end on a neighbour's bone) |
+| `trunk_form.inl` | `TrunkForm`: how this person's trunk differs. Marks, bones and muscles all go through it; read by `landmarks.inl` |
 | `trunk_bones.inl` | 17 vertebrae, discs, 24 ribs, 20 cartilages, breastbone, sacrum, tail bone, hip bones |
 | `trunk_muscles.inl` | the 17 muscles of the list and 4 tendons, from the inside out |
 
@@ -25,6 +26,42 @@ Pictures: `docs/anatomy/proof/trunk/`.
 * **Woman**: ribs 0.90 across, own hull table, sacrum 7% broader, hip bones and sit bones further apart, crest 8 mm lower,
   muscles above the belt 0.76 as thick.
 
+## People differ
+
+`TrunkForm` moves the marks first; the hull, the ribs, the wing of the hip bone and the muscles use the same functions, so they
+cannot part. Joints of the rig, spine, shoulder blade and socket stay. One standard deviation of each number of `Variation`:
+
+| Number | One step | What it stands for |
+| --- | --- | --- |
+| `ribWidth` | 5.6% of the width of the cage (16 mm in 284); ribs 9.5% flatter, wider arch | breadth of the chest differs by 1.5 to 2 cm among men, flesh included |
+| `ribDepth` | 14 mm, all at the front | depth of the chest differs by 2 to 2.5 cm, of which fat is a good half |
+| `waist` | 4.5% of the width of the belly wall, 2.5% of the lowest ribs | guess: the part of the waist that is not fat |
+| `pelvis` | 8.5 mm a side at the crest, which sinks 5 mm | breadth across the crests differs by 1.5 to 1.8 cm |
+| `boneThick` | 6% on ribs, crest and bars of the pelvis; 5% on the breastbone, 3.6% on vertebrae | guess |
+| `buttocks` | 9% on the great gluteal muscle | guess |
+
+Bones alone, girth at y 1.30 and half width of the crest: people 1 to 6 give 77.5 to 79.8 cm and 132 to 141 mm; the extremes among the first 200
+numbers (36 broad, 112 narrow, 38 deep, 114 flat, 32 broad hips, 108 narrow hips) 75.2 to 84.1 cm and 129 to 151 mm.
+`proof/trunk/people_bones.png`: above people 1 to 6, below those six, from front and side. `figures_muscles.png`: figures 1, 0, 3, 4, 4 tense, 7.
+
+**None of these was looked up**: they are remembered orders of size and have to be checked against a published survey in the review.
+
+* **Age**, from 35 to 82: chest up to 6 mm deeper, ribs 3% flatter, discs up to 24% thinner (the bodies take up the height, since the rig fixes
+  the spine), low lips on the rims of the vertebrae. The stoop is a pose and is not here. Less muscle comes from `shape`, not from the years.
+* **Fat inside the belly** pushes the wall out from fat .5 on: up to 30 mm at the front of a man, 18 mm of a woman.
+* **Heavy muscle** (past 1, glutes or core) thickens the crest and the upper front spine by about a millimetre.
+
+## Muscles by group, and at work
+
+`Flesh` in `trunk_muscles.inl`. Thickness against an ordinary fit person: .60 at 0, 1 at .5, and at 2: chest 1.75, back 2.0, core 1.7, glutes
+1.5. The growth fades towards the tendons. Past 1 the edges fill out, clefts and bundles deepen, the broad back muscle stands out sideways
+and the cowl rises beside the neck. Psoas, square loin muscle, obliques and straight belly muscle are core; the long back muscles are back;
+the tensor of the tract is glutes.
+
+A pulling muscle is drawn together by 15% along its fibres and thickened by the same share; clefts, tendon lines of the belly and fibres
+deepen. The volume does not stay exactly: the trunk gains 4 to 6% on ordinary people, 7 to 9% on bodybuilders and very thin ones,
+because sheets have a smallest thickness and the bundles of a rope beside the spine only thicken. Bones do not move.
+
 ## Marks changed in `landmarks.inl` (man / woman)
 
 | Mark | Now | Before |
@@ -38,6 +75,8 @@ Pictures: `docs/anatomy/proof/trunk/`.
 | pubis, woman | x .025 | x .022 |
 | ischium, woman | x .066 | x .064 |
 
+`sternal_notch`, `sc_joint`, `xiphoid`, `xiphoid_joint`, `rib_low`, `navel`, `iliac_crest`, `asis` and `psis` now depend on the person; the table is seed 0.
+
 New: `aiis` (.103 / .105, .974, .037), `symphysis`, `xiphoid_joint`, `navel`. The socket is a sphere of 27.5 mm round `j_hip`.
 
 ## Where the numbers come from
@@ -48,8 +87,15 @@ to the joints of the rig and to the girths of section 6. Check them against publ
 
 ## Measured
 
-`tools\anatomy\test.bat trunk` and `trunk -f`: 60 of 60 parts, 0 failed. The same with the arm, leg and skull of the
-neighbours as they were in the afternoon of 25 December (a copy outside the repository), man and woman: 0 failed.
+`tools\anatomy\test.bat trunk`, man and woman, 60 of 60 parts, **0 failed in 44 runs**: seeds 0 to 6; figures 1 to 7; 20 and 75 years; `-tense`
+alone, on figure 4, on figure 1 at 75, on figure 7 at 20, on seed 6 at 75; figure 5 at 75.
+
+With the real arm, leg and skull of the neighbours (their folders at 16:50, a copy outside the repository): **0 failed in 30 runs** for the trunk: seeds 0, 4,
+the eleven most extreme numbers of the first 200 (21, 28, 32, 34, 36, 38, 108, 110, 112, 114, 150), figure 4, 75 years tense.
+The third phalanx of the middle finger runs into a bone there (whole-body run); hand and hip share that room, see arm.md.
+
+The corners (muscle 0 and 2, fat 0 and 2, eight mixtures of sex, age and tension) were meshed and looked at: no empty part. One had four open
+edges (saw muscle, woman, muscle 2, tense).
 
 Girth of bones and muscles, tape over the hollows, `muscle` .5. "Clothed" adds 9 mm all round for the man and 11 mm for the woman,
 the fat of the present sketch in `skin.h` and 2 mm of skin:
@@ -60,8 +106,7 @@ the fat of the present sketch in `skin.h` and 2 mm of skin:
 | waist, y 1.11 | 75.8 | 81.5 | 79.5 | 66.7 | 73.6 | 70 |
 | hips, y .94 | 92.4 | 98.1 | 96 | 93.9 | 100.8 | 100 |
 
-Muscles from 0 to 1 move the man's chest from 89.5 to 94.3 and his waist from 74.2 to 77.0.
-All four corners of muscle and fat mesh without an empty part; the shared test only runs the middle one.
+Bare man, muscle 0, .5, 1 and figure 4: chest 88.5, 91.9, 94.5, 99.8 (without arms and shoulder blades); waist 73.6, 75.7, 77.3, 79.3. Figure 4 tense: 102.8 and 81.0.
 
 ## What failed on the way
 
@@ -70,12 +115,20 @@ All four corners of muscle and fat mesh without an empty part; the shared test o
   inner oblique is laid on the hull.
 * Sheets thinner than 4.6 mm come out of the 2.5 mm grid with holes: that is the smallest thickness now, thicker than a real tendon sheet.
 
+* A plate tells no distance beyond 24 mm (`Plate::kBand`). Muscles of a bodybuilder are thicker than that, so draping never found them clear of
+  what lies below and pushed them on without end: horns on the chest, lumps on the loin. Nothing waits for more than the band now; the very thickest
+  bellies may sink a few millimetres into the muscle below them, where it is not seen.
+
 ## Red
 
 * `mesh` in the sheet says **FAIL** for the trunk: about 700 flipped edges with muscles, 200 with bones alone. The cause is not
   the shapes: `surfaceNets` winds its quads rightly, then `out.orient()` (`forge/core/field.cpp:62`) turns single triangles by
   their vertex normals. anat-skull found the line. With triangles wound alike in a trial copy of the viewer, mine fell from 704 to 66;
   the rest sits in cells that hold two surfaces.
+  Second round, trunk with muscles: 616 flipped edges on person 0, 694 on figure 4; also 9 and 10 small holes, one at (-.020, 1.402, -.072)
+  where the fifth rib meets its vertebra. Whether the holes were there in the first round was not written down.
+* **Time**: the build in the viewer took 48 s for person 0 and 31 s for figure 4, against the 20 s asked. The computer was at its load limit with other
+  sessions and the heavier body was the faster one, so this says little; to be measured again on a quiet machine.
 
 ## Wiring (for the lead)
 
@@ -87,10 +140,10 @@ All four corners of muscle and fat mesh without an empty part; the shared test o
 
 ## Left
 
-* **The contract has grown since 3a6bed2** (`Who::shape`, `v`, `age`, `tense`, seeds 0 to 6, figures 1 to 7). None of it is here
-  yet, and `Who::muscle` is gone there: `Meat` in `trunk_muscles.inl` is the only place that reads it. `anat/base` was not
-  merged because the plan says to wait for the word.
+* Seeds 1 to 6 differ by one to three centimetres in the trunk; strongly different trunks come with other numbers, see the lower row of the picture.
+* The skin should add fat of the belly on top of the pushed wall, not instead of it: `TrunkForm::gut` is what the wall has already given.
 * The fold of the great chest muscle at the armpit is lumpy where its fibres cross.
+* The broad back muscle of figure 4 reaches x .188 to .195 and stands in the hanging arm: the game has to hold his arms off.
 * The upper arm at x .175 leaves too little room beside a chest of this girth: arm and flank overlap in the bind pose.
 * The woman's waist is about 5% over the target, the man's chest 3% under.
 * The deep muscles between hip bone and femur (piriformis and the others) are not built: they are not on the list and are covered.

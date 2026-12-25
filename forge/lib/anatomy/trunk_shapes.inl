@@ -42,6 +42,7 @@ struct Ribbon {
 // is negative there is nothing, which is how a toothed or notched edge is cut.
 // The distance is to the triangles of the grid, found through a table of cells.
 struct Plate {
+    static constexpr float kBand = .024f;                // no distance is told beyond this: nothing may wait for a larger one
     int nu = 0, nv = 0; std::vector<Vec3> P; std::vector<float> T;
     typedef std::vector<std::vector<Vec3>> Rows;         // rows[k]: a line across the fibres, from v = 0 to v = 1
     Plate(const Rows& rows, int alongN, int acrossN) : nu(alongN), nv(acrossN), P((nu+1)*(nv+1)), T(P.size(), .003f) {
@@ -54,14 +55,14 @@ struct Plate {
     Plate& drape(const Field& under, const std::function<Vec3(const Vec3&)>& out, int times = 40, float tight = .35f, float across = .12f) {
         for (int it = 0; it <= times; ++it) {
             if (it < times) { std::vector<Vec3> Q = P; for (int j = 0; j <= nv; ++j) for (int i = 1; i < nu; ++i) { const Vec3 u = (P[at(i-1,j)]+P[at(i+1,j)])*.5f; Vec3 q = lerp(P[at(i,j)], u, tight); if (j && j < nv) q = lerp(q, (P[at(i,j-1)]+P[at(i,j+1)])*.5f, across); Q[at(i,j)] = q; } P.swap(Q); }
-            for (int j = 0; j <= nv; ++j) for (int i = 1; i < nu; ++i) { Vec3& p = P[at(i,j)]; const float t = std::max(T[at(i,j)], .001f); for (int s = 0; s < 3; ++s) { const float d = under(p); if (d >= t) break; p = p + out(p)*std::min(t-d, .02f); } }
+            for (int j = 0; j <= nv; ++j) for (int i = 1; i < nu; ++i) { Vec3& p = P[at(i,j)]; const float t = clampf(T[at(i,j)], .001f, kBand-.0005f); for (int s = 0; s < 3; ++s) { const float d = under(p); if (d >= t) break; p = p + out(p)*std::min(t-d, .02f); } }
         }
         return *this;
     }
     Field field(Vec3& lo, Vec3& hi) const {
         struct Tri { Vec3 a, b, c; float ta, tb, tc; };
         struct Cells { std::vector<Tri> t; std::vector<uint32_t> start; std::vector<std::pair<float,uint32_t>> list; Vec3 lo; int nx, ny, nz; float c; };
-        auto g = std::make_shared<Cells>(); const float band = .024f; g->c = .010f; float tm = 0; lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f;
+        auto g = std::make_shared<Cells>(); const float band = kBand; g->c = .010f; float tm = 0; lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f;
         for (size_t i = 0; i < P.size(); ++i) { const float r = std::max(T[i], 0.f)+.004f; tm = std::max(tm, T[i]); lo = minV(lo, P[i]-Vec3(r,r,r)); hi = maxV(hi, P[i]+Vec3(r,r,r)); }
         for (int j = 0; j < nv; ++j) for (int i = 0; i < nu; ++i) { const int a = at(i,j), b = at(i+1,j), c = at(i+1,j+1), d = at(i,j+1); if (std::max(std::max(T[a],T[b]),std::max(T[c],T[d])) <= 0) continue; g->t.push_back({P[a],P[b],P[c],T[a],T[b],T[c]}); g->t.push_back({P[a],P[c],P[d],T[a],T[c],T[d]}); }
         const float pad = band + g->c; g->lo = lo - Vec3(pad,pad,pad); const Vec3 e = hi - lo; g->nx = (int)((e.x+2*pad)/g->c)+1; g->ny = (int)((e.y+2*pad)/g->c)+1; g->nz = (int)((e.z+2*pad)/g->c)+1;
@@ -98,8 +99,9 @@ inline float rim(float t, float e) { const float x = saturate(std::min(t, 1-t)/e
 // one closed form: at every height a rounded section of half width W between a
 // front z F and a back z B. th: angle from the back (0) over the side (90) to the front (180).
 struct Hull {
-    bool fem;
     struct Row { float y, W, F, B; };
+    std::vector<Row> r;                                  // of this person
+    explicit Hull(const TrunkForm& t) : r(rows(t.fem)) { for (Row& q : r) { q.W = q.W*t.across(q.y) + t.aside(q.y); q.F += t.ahead(q.y); } }
     static const std::vector<Row>& rows(bool f) {
         static const std::vector<Row> m = { {.90f,.070f,.055f,-.050f}, {.95f,.100f,.072f,-.056f}, {1.00f,.114f,.082f,-.060f}, {1.05f,.107f,.085f,-.058f}, {1.10f,.103f,.084f,-.060f}, {1.14f,.115f,.092f,-.071f}, {1.19f,.132f,.098f,-.086f}, {1.24f,.140f,.098f,-.096f},
             {1.29f,.142f,.099f,-.103f}, {1.34f,.134f,.086f,-.102f}, {1.38f,.121f,.074f,-.096f}, {1.42f,.106f,.063f,-.086f}, {1.45f,.090f,.053f,-.073f}, {1.48f,.066f,.040f,-.055f}, {1.51f,.045f,.028f,-.036f} };
@@ -108,7 +110,7 @@ struct Hull {
         return f ? w : m;
     }
     Row sec(float y) const {
-        const auto& r = rows(fem); const int n = (int)r.size(); if (y <= r[0].y) return r[0]; if (y >= r[n-1].y) return r[n-1]; int i = 0; while (y > r[i+1].y) ++i; const float t = (y-r[i].y)/(r[i+1].y-r[i].y);
+        const int n = (int)r.size(); if (y <= r[0].y) return r[0]; if (y >= r[n-1].y) return r[n-1]; int i = 0; while (y > r[i+1].y) ++i; const float t = (y-r[i].y)/(r[i+1].y-r[i].y);
         auto g = [&](int k) -> const Row& { return r[std::clamp(k,0,n-1)]; }; auto q = [&](float Row::*m) { return Loft::cr(g(i-1).*m, g(i).*m, g(i+1).*m, g(i+2).*m, t); }; return {y, q(&Row::W), q(&Row::F), q(&Row::B)};
     }
     static constexpr float kE = .87f;                    // 2 / the exponent of the section: a little boxier than an ellipse

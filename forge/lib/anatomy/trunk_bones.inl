@@ -7,7 +7,8 @@
 struct Spine {
     struct V { Vec3 c, up, fwd; float a, d, h; };        // centre, its frame, half width, depth and height of the body
     V v[17];                                             // T1..T12, L1..L5
-    explicit Spine(bool fem) {
+    float disc[2];                                       // half the gap between two bodies: chest, loin
+    explicit Spine(const TrunkForm& t) {
         const std::vector<Vec3> way = { {0,1.523f,-.008f}, {0,1.500f,-.014f}, {0,1.434f,-.036f}, {0,1.362f,-.046f}, {0,1.286f,-.039f}, {0,1.226f,-.022f}, {0,1.170f,-.007f}, {0,1.118f,.001f}, {0,1.064f,-.005f}, {0,1.036f,-.016f} };
         std::vector<Vec3> p; std::vector<float> s; const int n = 400; for (int i = 0; i <= n; ++i) { p.push_back(crv(way, (float)i/n)); s.push_back(i ? s.back()+length(p[i]-p[i-1]) : 0.f); }
         auto where = [&](float y) { int i = 0; while (i < n && p[i].y > y) ++i; return s[i]; }; const float s0 = where(1.500f), s1 = where(1.064f);
@@ -15,8 +16,8 @@ struct Spine {
         static const float H[17] = { .0162f,.0170f,.0174f,.0178f,.0183f,.0189f,.0194f,.0199f,.0206f,.0216f,.0228f,.0242f, .0256f,.0262f,.0264f,.0262f,.0262f };   // heights of the bodies
         static const float A[17] = { .0150f,.0142f,.0138f,.0138f,.0141f,.0146f,.0151f,.0156f,.0163f,.0174f,.0188f,.0203f, .0213f,.0222f,.0231f,.0241f,.0252f };   // half widths
         static const float D[17] = { .0086f,.0092f,.0100f,.0108f,.0116f,.0124f,.0131f,.0137f,.0142f,.0147f,.0151f,.0154f, .0158f,.0163f,.0168f,.0170f,.0170f };   // half depths
-        float at[17]; at[0] = 0; for (int i = 1; i < 17; ++i) { const float disc = i < 12 ? .0042f : .0088f; at[i] = at[i-1] + (H[i-1]+H[i])*.5f + disc; } const float k = (s1-s0)/at[16];
-        for (int i = 0; i < 17; ++i) { const float d = s0 + at[i]*k; V& q = v[i]; q.c = on(d); q.up = normalizeSafe(on(d-.012f)-on(d+.012f), Vec3(0,1,0)); q.fwd = Vec3(0,-q.up.z,q.up.y); const float w = fem ? .91f : 1.f; q.a = A[i]*w; q.d = D[i]*w; q.h = H[i]*.5f*k; }
+        const float thin = 1 - .24f*t.old; disc[0] = .0021f*thin; disc[1] = .0044f*thin; float at[17]; at[0] = 0; for (int i = 1; i < 17; ++i) { const float disc = (i < 12 ? .0042f : .0088f)*thin; at[i] = at[i-1] + (H[i-1]+H[i])*.5f + disc; } const float k = (s1-s0)/at[16];
+        for (int i = 0; i < 17; ++i) { const float d = s0 + at[i]*k; V& q = v[i]; q.c = on(d); q.up = normalizeSafe(on(d-.012f)-on(d+.012f), Vec3(0,1,0)); q.fwd = Vec3(0,-q.up.z,q.up.y); const float w = (t.fem ? .91f : 1.f)*lerpf(1.f,t.bone,.6f); q.a = A[i]*w; q.d = D[i]*w; q.h = H[i]*.5f*k; }
     }
     static Vec3 out(const V& q, const Vec3& l) { return q.c + Vec3(l.x,0,0) + q.up*l.y + q.fwd*l.z; }      // from the bone's own frame
     static Vec3 in(const V& q, const Vec3& p) { const Vec3 d = p - q.c; return Vec3(d.x, dot(d,q.up), dot(d,q.fwd)); }
@@ -37,14 +38,14 @@ inline VShape processes(int i, const Spine::V& q, bool fem) {
     else { static const float X[5] = { .0370f,.0430f,.0475f,.0445f,.0460f }, back[5] = { .0465f,.0475f,.0475f,.0455f,.0380f }; const int k = i-12; s.tp = Vec3(X[k]*w, q.h*.22f, -q.d-.0145f); s.spine = Vec3(0, -.0085f, -q.d-back[k]*w); }
     return s;
 }
-inline Field vertebra(int i, const Spine::V q, bool fem) {
+inline Field vertebra(int i, const Spine::V q, bool fem, float old) {
     const VShape s = processes(i, q, fem); const bool loin = i >= 12; const float T = saturate(i/11.f), L = loin ? (i-12)/4.f : 0; (void)L;
     const float cx = loin ? .0125f : lerpf(.0100f,.0088f,saturate(i/5.f)), pr = loin ? .0062f : lerpf(.0040f,.0048f,T);         // half width of the canal, radius of the pedicle
     const float zl = -q.d - (loin ? .0215f : .0190f);                                                                       // where the arch closes behind
     return [=](const Vec3& P) {
         Vec3 p = Spine::in(q, P); p.x = std::fabs(p.x);
         // the body: narrower at its waist, hollow behind, rims at both ends
-        const float y = p.y/q.h, waist = 1 - (loin ? .10f : .08f)*saturate(1-y*y), a = q.a*waist, d = q.d*waist, back = p.z < 0 ? .90f : 1.f;
+        const float y = p.y/q.h, waist = 1 - (loin ? .10f : .08f)*saturate(1-y*y) + .045f*old*sst(.70f,1.f,std::fabs(y)), a = q.a*waist, d = q.d*waist, back = p.z < 0 ? .90f : 1.f;
         const float e = std::pow(std::pow(p.x/a, 2.35f) + std::pow(std::fabs(p.z)/(d*back), 2.35f), 1/2.35f), side = e < 1e-4f ? -d : length(Vec3(p.x,0,p.z))*(1-1/e);
         float f = smax(side, std::fabs(p.y) - q.h, .003f); f = smax(f, -(length(Vec3(p.x, 0, p.z+q.d*.90f+.016f)) - .0162f), .003f);
         const float py = q.h*.38f; f = smin(f, cone(p, Vec3(cx+pr*.55f,py,-q.d*.62f), Vec3(cx+pr*.75f,py-.001f,-q.d-.011f), pr, pr*1.08f), .004f);          // pedicle
@@ -73,14 +74,14 @@ inline void boxOf(const Spine::V& q, const VShape& s, Vec3& lo, Vec3& hi) {
 // Rib i (1..12) leaves the spine, turns at its angle and runs round the hull,
 // sinking all the way. How far it comes round and how low is in the tables.
 struct Cage {
-    Hull hull; Spine spine; bool fem;
+    TrunkForm form; Hull hull; Spine spine; bool fem;
     float drop[13], endX[13], t0[13], t1[13], y0[13];
-    explicit Cage(bool f) : hull{f}, spine(f), fem(f) {
+    explicit Cage(const TrunkForm& t) : form(t), hull(t), spine(t), fem(t.fem) {
         static const float D[13] = { 0, .046f,.066f,.080f,.090f,.099f,.108f,.120f,.130f,.133f,.132f,.108f,.058f };
         static const float X[13] = { 0, .034f,.046f,.055f,.062f,.069f,.077f,.087f,.100f,.108f,.111f,0,0 };
-        const float w = f ? .90f : 1.f;
-        for (int i = 1; i <= 12; ++i) { const Spine::V& q = spine.v[i-1]; drop[i] = D[i]*(f ? .95f : 1.f); endX[i] = X[i]*w; y0[i] = (q.c + q.up*(q.h*.6f)).y - (i < 3 ? .003f : .005f); const float ys = y0[i] - drop[i]*.06f;
-            t0[i] = hull.side(i == 1 ? .044f*w : i == 2 ? .052f*w : .056f*w, ys); t1[i] = i <= 10 ? hull.front(endX[i], y0[i]-drop[i]) : i == 11 ? 112.f : 74.f; }
+        const float w = fem ? .90f : 1.f;
+        for (int i = 1; i <= 12; ++i) { const Spine::V& q = spine.v[i-1]; drop[i] = D[i]*(fem ? .95f : 1.f)*lerpf(1.f,form.slope,i/10.f); endX[i] = X[i]*w*(1 + 1.7f*form.wide*i/10.f); y0[i] = (q.c + q.up*(q.h*.6f)).y - (i < 3 ? .003f : .005f); const float ys = y0[i] - drop[i]*.06f;
+            t0[i] = hull.side(i == 1 ? .044f*w : i == 2 ? .052f*w : .056f*w, ys); t1[i] = i <= 10 ? hull.front(endX[i], y0[i]-drop[i]) : i == 11 ? std::min(112.f, t1[10]-24.f) : 74.f; }
     }
     // height of rib i (may be a fraction: between two ribs) at angle th
     float height(float i, float th) const {
@@ -90,7 +91,7 @@ struct Cage {
     Vec3 end(int i) const { return on((float)i, t1[i], -.0036f); }
     Vec3 up(float th, float y) const { return normalizeSafe(hull.on(th,y+.005f)-hull.on(th,y-.005f), Vec3(0,1,0)); }
     Ribbon rib(int i) const {
-        const Spine::V& q = spine.v[i-1]; const VShape s = processes(i-1, q, fem); std::vector<RKnot> k; const Vec3 up1(0,1,0); const float g = fem ? .90f : 1.f, H = (i == 1 ? .0076f : i == 2 ? .0066f : i > 10 ? .0056f : .0068f)*g, R = (i == 1 ? .0033f : .0037f)*g;
+        const Spine::V& q = spine.v[i-1]; const VShape s = processes(i-1, q, fem); std::vector<RKnot> k; const Vec3 up1(0,1,0); const float g = (fem ? .90f : 1.f)*form.bone, H = (i == 1 ? .0076f : i == 2 ? .0066f : i > 10 ? .0056f : .0068f)*g, R = (i == 1 ? .0033f : .0037f)*g;
         const float hy = i == 1 || i > 10 ? q.h*.25f : q.h*.80f;
         k.push_back({Spine::out(q, Vec3(q.a*.98f, hy, -q.d*.72f)), .0052f*g, .0046f*g, up1});                                                     // head
         k.push_back({Spine::out(q, Vec3(lerpf(q.a, s.tp.x, .50f), lerpf(hy, s.tp.y, .5f), -q.d-.0075f)), .0044f*g, .0034f*g, up1});                       // neck
@@ -109,18 +110,18 @@ inline float sternumW(float y, float g) {
 }
 
 inline void spineAndRibs(Body& b) {
-    const Cage c(b.who.female); const HumanRig& r = b.rig;
+    const Cage c{TrunkForm(b.who)}; const HumanRig& r = b.rig;
     for (int i = 0; i < 17; ++i) { Vec3 lo, hi; const Spine::V& q = c.spine.v[i]; boxOf(q, processes(i,q,b.who.female), lo, hi);
         const int bone = q.c.y > b.at("j_chest").y ? r.chest : q.c.y > r.plan.spine2Y ? r.spine2 : q.c.y > r.plan.spine1Y ? r.spine1 : r.pelvis;
-        b.add(i < 12 ? "vertebra_t"+std::to_string(i+1) : "vertebra_l"+std::to_string(i-11), Layer::Bone, bone, vertebra(i,q,b.who.female), lo, hi); }
+        b.add(i < 12 ? "vertebra_t"+std::to_string(i+1) : "vertebra_l"+std::to_string(i-11), Layer::Bone, bone, vertebra(i,q,b.who.female,c.form.old), lo, hi); }
     {   // discs, one part
-        const Spine s = c.spine; Vec3 lo(-.03f,1.02f,-.075f), hi(.03f,1.505f,.030f);
-        b.add("discs", Layer::Cartilage, r.spine1, [s](const Vec3& p) { float d = 1; for (int i = 0; i < 17; ++i) { const Spine::V& q = s.v[i]; if (std::fabs(p.y-q.c.y) > .05f) continue; const float g = i < 11 ? .0021f : .0044f; const Vec3 l = Spine::in(q,p); const float y = l.y + q.h + g; const float e = std::sqrt(sq(l.x/(q.a*.97f)) + sq(l.z/(q.d*.97f))); d = std::min(d, smax(e < 1e-4f ? -q.d : length(Vec3(l.x,0,l.z))*(1-1/e), std::fabs(y)-(g+.0008f), .002f)); } return d; }, lo, hi);
+        const Spine s = c.spine; Vec3 lo(-.034f,1.02f,-.080f), hi(.034f,1.505f,.034f);
+        b.add("discs", Layer::Cartilage, r.spine1, [s](const Vec3& p) { float d = 1; for (int i = 0; i < 17; ++i) { const Spine::V& q = s.v[i]; if (std::fabs(p.y-q.c.y) > .05f) continue; const float g = s.disc[i < 11 ? 0 : 1]; const Vec3 l = Spine::in(q,p); const float y = l.y + q.h + g; const float e = std::sqrt(sq(l.x/(q.a*.97f)) + sq(l.z/(q.d*.97f))); d = std::min(d, smax(e < 1e-4f ? -q.d : length(Vec3(l.x,0,l.z))*(1-1/e), std::fabs(y)-(g+.0008f), .002f)); } return d; }, lo, hi);
     }
     const int two[2] = { r.chest, r.chest }, low[2] = { r.spine2, r.spine2 };
     for (int i = 1; i <= 12; ++i) { const Ribbon k = c.rib(i); Vec3 lo, hi; k.box(lo, hi); b.pair("rib_"+std::to_string(i), Layer::Bone, i <= 7 ? two : low, k, lo, hi); }
     // cartilages: 1-7 to the breastbone, 8-10 each to the one above
-    const float g = b.who.female ? .90f : 1.f; const Hull& h = c.hull; std::vector<Vec3> path[11];
+    const float g = (b.who.female ? .90f : 1.f)*lerpf(1.f,c.form.bone,.8f); const Hull& h = c.hull; std::vector<Vec3> path[11];
     for (int i = 1; i <= 10; ++i) {
         const Vec3 e = c.end(i), tang = normalizeSafe(e - c.on((float)i, c.t1[i]-5, -.0036f), Vec3(-1,0,0)); std::vector<Vec3> p; const float r0 = i < 8 ? .0062f*g : .0056f*g;
         auto f = [&](float x, float y) { return h.atFront(x, y, -.0040f); };
@@ -134,12 +135,12 @@ inline void spineAndRibs(Body& b) {
     }
     b.add("sternum", Layer::Bone, r.chest, [h,g](const Vec3& p) {
         const float y = clampf(p.y,1.262f,1.4605f), w = sternumW(y,g), xi = sst(1.300f,1.290f,p.y); float t = lerpf(.0052f,.0062f,sst(1.38f,1.44f,y)); t = lerpf(t,.0030f,xi); float z = p.z - sternumZ(h,y) - .002f*xi; z -= .0022f*std::exp(-sq((y-1.4075f)/.006f));
-        float f = smax(std::fabs(p.x)-w, std::fabs(z)-t, .005f); const float top = p.y - (1.4600f - .0050f*std::exp(-sq(p.x/.010f))); f = smax(f, top, .004f); return smax(f, 1.2630f-p.y, .003f)*.9f; }, Vec3(-.036f,1.258f,.030f), Vec3(.036f,1.466f,.104f));
+        float f = smax(std::fabs(p.x)-w, std::fabs(z)-t, .005f); const float top = p.y - (1.4600f - .0050f*std::exp(-sq(p.x/.010f))); f = smax(f, top, .004f); return smax(f, 1.2630f-p.y, .003f)*.9f; }, Vec3(-.044f,1.258f,sternumZ(h,1.4605f)-.016f), Vec3(.044f,1.466f,std::max(sternumZ(h,1.262f),sternumZ(h,1.30f))+.016f));
 }
 
 // ---------------------------------------------------------------- pelvis ---
 inline void pelvis(Body& b) {
-    const bool F = b.who.female; const HumanRig& r = b.rig; const float g = F ? 1.07f : 1.f;
+    const TrunkForm tf(b.who); const bool F = b.who.female; const HumanRig& r = b.rig; const float k = tf.bone, ro = tf.rough; const float g = F ? 1.07f : 1.f;
     {   // sacrum: a wedge bent back and then forward, five fused bones, holes at both sides of the middle
         const std::vector<Vec3> way = { {0,1.036f,-.016f}, {0,1.016f,-.033f}, {0,.994f,-.0500f}, {0,.971f,-.0600f}, {0,.952f,-.0625f}, {0,.937f,-.0600f} };
         struct S { Vec3 p, t; float s; }; std::vector<S> k; for (int i = 0; i <= 40; ++i) { const Vec3 p = crv(way, i/40.f); k.push_back({p, {}, i ? k.back().s+length(p-k.back().p) : 0.f}); } for (int i = 0; i <= 40; ++i) k[i].t = normalizeSafe(k[std::min(40,i+1)].p-k[std::max(0,i-1)].p, Vec3(0,-1,0)); const float len = k.back().s;
@@ -161,16 +162,19 @@ inline void pelvis(Body& b) {
     // hip bone: the wing is a plate from the socket to the crest; below, two bars close a ring round the hole
     const Vec3 C = b.at("j_hip"), as = b.at("asis"), ps = b.at("psis"), cr = b.at("iliac_crest"), is = b.at("ischium"), pu = b.at("pubis"), ai = b.at("aiis"); const float top = cr.y;
     const Vec3 dx(F ? .003f : 0, 0, 0);
-    Plate wing({
+    Plate::Rows wr = {
         { Vec3(.0535f,.988f,-.0660f)+dx, Vec3(.0625f,.975f,-.0460f)+dx, Vec3(.0780f,.963f,-.0230f), Vec3(.0850f,.960f,-.0020f), Vec3(.0920f,.962f,.0150f), ai+Vec3(-.005f,-.004f,-.010f) },
         { Vec3(.0535f,1.002f,-.0700f)+dx, Vec3(.0700f,1.000f,-.0530f)+dx, Vec3(.0880f,.996f,-.0300f), Vec3(.1010f,.994f,-.0060f), Vec3(.1070f,.992f,.0180f), Vec3(.1110f,.990f,.0400f) },
         { Vec3(.0500f,1.018f,-.0790f)+dx, Vec3(.0760f,1.026f,-.0610f)+dx, Vec3(.1040f,1.029f,-.0370f), Vec3(.1230f,1.026f,-.0080f), Vec3(.1240f,1.016f,.0230f), Vec3(.1170f,1.002f,.0480f) },
-        { ps+Vec3(.0020f,.002f,.0030f), Vec3(.0760f,top-.012f,-.0660f)+dx, Vec3(cr.x-.0240f,top-.001f,-.0420f), cr+Vec3(-.002f,-.004f,0), Vec3(cr.x-.0040f,top-.022f,.0300f), as+Vec3(-.003f,-.002f,-.003f) } }, 26, 34);
-    wing.thick([](float u, float v) { const float crest = sst(.80f,.98f,u), base = sst(.35f,0.f,u), back = sst(.34f,.10f,v), tub = std::exp(-sq((v-.68f)/.07f)); return .0036f + .0032f*crest + .0062f*base*sst(0.f,.16f,v) + .0058f*back*sst(0.f,.10f,u+.6f*v) + .0018f*tub*crest - .0006f*std::exp(-sq((u-.55f)/.2f)-sq((v-.5f)/.2f)) + .0015f*sst(.92f,1.f,v); });
+        { ps+Vec3(.0020f,.002f,.0030f), tf.wing(Vec3(.0760f,top-.012f,-.0660f)+dx), Vec3(cr.x-.0240f,top-.001f,-.0420f), cr+Vec3(-.002f,-.004f,0), Vec3(cr.x-.0040f,top-.022f,.0300f), as+Vec3(-.003f,-.002f,-.003f) } };
+    for (int i = 0; i < 3; ++i) for (Vec3& q : wr[i]) q = tf.wing(q);
+    Plate wing(wr, 26, 34);
+    auto heavy = [k](Ribbon s) { for (RKnot& q : s.k) { q.rx *= lerpf(1.f,k,.8f); q.rz *= k; } return s; };
+    wing.thick([k,ro](float u, float v) { const float crest = sst(.80f,.98f,u), base = sst(.35f,0.f,u), back = sst(.34f,.10f,v), tub = std::exp(-sq((v-.68f)/.07f)); return .0036f + (.0032f*k + .0011f*ro)*crest + .0062f*base*sst(0.f,.16f,v) + .0058f*back*sst(0.f,.10f,u+.6f*v) + .0018f*tub*crest - .0006f*std::exp(-sq((u-.55f)/.2f)-sq((v-.5f)/.2f)) + .0015f*sst(.92f,1.f,v); });
     Vec3 lo, hi; const Field w = wing.field(lo, hi); const Vec3 open = normalizeSafe(Vec3(.80f,-.42f,.42f), Vec3(1,0,0));
-    const Ribbon back({ {Vec3(.0790f,.955f,-.0220f),.0190f,.0130f,Vec3(1,0,.5f)}, {Vec3(.0740f,.925f,-.0290f)+dx,.0175f,.0125f,Vec3(1,0,.5f)}, {lerp(C,is,.70f)+Vec3(-.002f,.002f,-.007f),.0180f,.0125f,Vec3(.5f,0,1)}, {is+Vec3(0,.005f,.002f),.0165f,.0130f,Vec3(.35f,.35f,1)} });
-    const Ribbon ram({ {is+Vec3(-.002f,-.001f,.006f),.0150f,.0095f,Vec3(0,1,.4f)}, {Vec3(is.x*.80f,.8650f,-.0130f),.0125f,.0062f,Vec3(.3f,1,0)}, {Vec3(is.x*.54f,.8775f,.0170f),.0105f,.0050f,Vec3(.3f,1,-.2f)}, {Vec3(.0150f,.8960f,.0420f),.0115f,.0062f,Vec3(.2f,1,-.3f)} });
-    const Ribbon sup({ {Vec3(.0800f,.946f,.0190f),.0155f,.0120f,Vec3(0,1,0)}, {Vec3(.0600f,.9370f,.0360f),.0105f,.0082f,Vec3(0,1,0)}, {Vec3(.0380f,.9270f,.0490f),.0080f,.0068f,Vec3(0,1,0)}, {Vec3(.0170f,.9130f,.0530f),.0100f,.0068f,Vec3(0,1,0)} });
+    const Ribbon back = heavy({{ {Vec3(.0790f,.955f,-.0220f),.0190f,.0130f,Vec3(1,0,.5f)}, {Vec3(.0740f,.925f,-.0290f)+dx,.0175f,.0125f,Vec3(1,0,.5f)}, {lerp(C,is,.70f)+Vec3(-.002f,.002f,-.007f),.0180f,.0125f,Vec3(.5f,0,1)}, {is+Vec3(0,.005f,.002f),.0165f,.0130f,Vec3(.35f,.35f,1)} }});
+    const Ribbon ram = heavy({{ {is+Vec3(-.002f,-.001f,.006f),.0150f,.0095f,Vec3(0,1,.4f)}, {Vec3(is.x*.80f,.8650f,-.0130f),.0125f,.0062f,Vec3(.3f,1,0)}, {Vec3(is.x*.54f,.8775f,.0170f),.0105f,.0050f,Vec3(.3f,1,-.2f)}, {Vec3(.0150f,.8960f,.0420f),.0115f,.0062f,Vec3(.2f,1,-.3f)} }});
+    const Ribbon sup = heavy({{ {Vec3(.0800f,.946f,.0190f),.0155f,.0120f,Vec3(0,1,0)}, {Vec3(.0600f,.9370f,.0360f),.0105f,.0082f,Vec3(0,1,0)}, {Vec3(.0380f,.9270f,.0490f),.0080f,.0068f,Vec3(0,1,0)}, {Vec3(.0170f,.9130f,.0530f),.0100f,.0068f,Vec3(0,1,0)} }});
     const Field hip = [=](const Vec3& p) {
         float f = w(p);
         // the cup: a thick shell round the joint, open outwards, forwards and down
@@ -179,7 +183,7 @@ inline void pelvis(Body& b) {
         f = smin(f, ellipsoid(p - Vec3(.0120f,.9070f,.0510f), Vec3(.0100f,.0190f,.0085f)), .006f);
         f = smin(f, length(p - pu - Vec3(-.001f,-.001f,-.002f)) - .0048f, .005f);                                              // tubercle
         f = smin(f, cone(p, Vec3(.0970f,.958f,.0170f), ai+Vec3(-.002f,-.002f,-.006f), .0095f, .0062f), .012f);                      // lower front spine
-        f = smin(f, length(p - as - Vec3(-.004f,-.002f,-.004f)) - .0060f, .012f);                                              // upper front spine
+        f = smin(f, length(p - as - Vec3(-.004f,-.002f,-.004f)) - (.0060f*k + .0008f*ro), .012f);                                              // upper front spine
         f = smin(f, cone(p, Vec3(.0680f,.930f,-.0330f)+dx, Vec3(.0530f,.9240f,-.0500f)+dx, .0070f, .0024f), .006f);                  // spine of the sit bone
         f = smax(f, -(R - .0275f), .002f); f = smax(f, -(length(q - open*.022f) - .0235f), .003f); f = smax(f, -smax(R - .0290f, length(q - dot(q,open)*open + Vec3(0,.012f,0)) - .011f, .002f), .002f);   // the ball's place and the pit at its bottom
         return smax(f, .0022f - p.x, .002f); };
