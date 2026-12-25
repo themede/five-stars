@@ -54,6 +54,7 @@ int Storey::core(const Services& s) {
         RoomLook l = s.lobby;
         l.zone = plan.zone == TowerZone::Shut ? TowerZone::Shut : plan.zone;
         lobby = room(cu + kLobby0, cu + kLobby1, core0, core1, l, "Lifts");
+        spots(lobby, 1.9f, 75);
         opening(lobby, 0, cu + kLobby0 + .12f, cu + kLobby1 - .12f, 2.62f, s.metal);
         opening(lobby, 2, cu + kLobby0 + .12f, cu + kLobby1 - .12f, 2.62f, s.metal);
         for (int side = 0; side < 2; ++side)

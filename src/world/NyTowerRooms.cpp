@@ -178,7 +178,7 @@ void privateOffice(Storey& k, int room, int sun, int way, const OfficeLook& l) {
     bool seated = false;
     // Against the walls that have neither the windows nor the door.
     for (int w : { left(sun), right(sun) }) {
-        if (w == way) continue;
+        if (w == way || onGlass(k, room, w)) continue;
         const Face o = k.wall(room, w);
         const float a = w == right(sun) ? o.len - front + .1f : .25f, b = w == right(sun) ? o.len - .25f : front - .1f;
         // x of the part beside the desk; the rest of the wall is nearer the door.
@@ -256,7 +256,8 @@ void meetingRoom(Storey& k, int room, int way, const Vec3& wood, const Vec3& clo
     lathe(q.of(K::Metal), f.at(0, .755f, 0), { { .07f, 0 }, { .09f, .12f }, { .05f, .20f }, { .06f, .23f }, { 0, .23f } }, kSteel, 10);
     // Something to look at on the far short wall from the door.
     int w = longU ? 1 : 2;
-    if (w == way) w = across(w);
+    if (w == way || onGlass(k, room, w)) w = across(w);
+    if (w == way || onGlass(k, room, w)) for (int i = 0; i < 4; ++i) if (i != way && !onGlass(k, room, i)) w = i;
     const Face s = k.wall(room, w);
     if (screen) {
         bar(k.part(s).of(K::Metal), s, .5f * s.len - .95f, .5f * s.len + .95f, 1.0f, 2.1f, 0, .04f, kSteel, 0);

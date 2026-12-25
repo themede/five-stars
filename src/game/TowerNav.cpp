@@ -6,6 +6,8 @@
 
 namespace pm {
 
+static constexpr uint8_t kIsle = 9;                          // a body fits, but no way leads there
+
 void TowerNav::build(const TowerStorey& s) {
     const TowerAt& t = towers()[(size_t)s.tower];
     m_x0 = t.at.x0 - .6f; m_z0 = t.at.z0 - .6f; m_y = s.y;
@@ -32,6 +34,20 @@ void TowerNav::build(const TowerStorey& s) {
         mark(b, .40f, 1);
         mark(b, .20f, 0);
     }
+    // A gap between two rows of chairs where a body fits but which it cannot get out of is no floor:
+    // whoever sits there starts from the aisle. Only small ones; a sealed room stays what it is.
+    std::vector<uint8_t> seen(m_free.size(), 0);
+    std::vector<int> isle;
+    for (int c = 0; c < (int)m_free.size(); ++c) {
+        if (!m_free[(size_t)c] || seen[(size_t)c]) continue;
+        isle.assign(1, c); seen[(size_t)c] = 1;
+        for (size_t i = 0; i < isle.size(); ++i) {
+            const int x = isle[i] % m_w, z = isle[i] / m_w;
+            const int by[4] = { x > 0 ? isle[i] - 1 : -1, x + 1 < m_w ? isle[i] + 1 : -1, z > 0 ? isle[i] - m_w : -1, z + 1 < m_h ? isle[i] + m_w : -1 };
+            for (int n : by) if (n >= 0 && m_free[(size_t)n] && !seen[(size_t)n]) { seen[(size_t)n] = 1; isle.push_back(n); }
+        }
+        if (isle.size() < 40) for (int n : isle) m_free[(size_t)n] = kIsle;
+    }
     m_stamp.assign(m_free.size(), 0); m_cost.assign(m_free.size(), 0); m_from.assign(m_free.size(), -1);
     m_run = 0;
 }
@@ -47,7 +63,7 @@ int TowerNav::snap(const Vec3& p, float reach) const {
     for (int z = std::max(0, pz - r); z <= std::min(m_h - 1, pz + r); ++z)
         for (int x = std::max(0, px - r); x <= std::min(m_w - 1, px + r); ++x) {
             const int c = z * m_w + x;
-            if (!m_free[(size_t)c]) continue;
+            if (!m_free[(size_t)c] || m_free[(size_t)c] == kIsle) continue;
             const Vec3 m = mid(c);
             const float d = sq(m.x - p.x) + sq(m.z - p.z);
             if (d < gap) { gap = d; best = c; }
@@ -71,7 +87,9 @@ bool TowerNav::sees(const Vec3& a, const Vec3& b) const {
 bool TowerNav::path(const Vec3& a, const Vec3& b, std::vector<Vec3>& out) {
     out.clear();
     if (m_free.empty()) return false;
-    const int from = snap(a, 1.6f), to = snap(b, 1.6f);
+    int from = snap(a, 1.6f), to = snap(b, 1.6f);
+    if (from < 0) from = snap(a, 3.0f);                         // the middle of a row of seats
+    if (to < 0) to = snap(b, 3.0f);
     if (from < 0 || to < 0) return false;
     if (++m_run == 0) { std::fill(m_stamp.begin(), m_stamp.end(), 0u); m_run = 1; }
     using Open = std::pair<float, int>;

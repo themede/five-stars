@@ -35,6 +35,7 @@ struct TowerDid {
     std::vector<std::string> notes;
 };
 
+struct TowerDeed;
 class TowerDoings {
 public:
     // The thing within reach, null: none. A door's bell and its lock count as things.
@@ -76,7 +77,7 @@ private:
     void order(TowerPage& page);
     void service(TowerPage& page);
     void sights(TowerPage& page);
-    void read(TowerPage& page, int id);
+    void read(TowerPage& page, const TowerDo& d);
     void knock(const TowerDo& d, TowerStore& store, TowerFolk& folk, TowerAccess& access);
     uint32_t place(int id) const { return (uint32_t)(m_in.tower * 7919 + m_in.storey * 131 + id * 17 + m_in.day * 977 + 3); }
 
@@ -87,6 +88,7 @@ private:
     Kind      m_kind = Kind::None;
     TowerAct  m_act = TowerAct::Read;
     int       m_id = 0;
+    const TowerDeed* m_deed = nullptr;
     std::string m_text, m_after;
     float     m_time = 0, m_whole = 1, m_health = 0;
     int       m_cash = 0;
@@ -120,6 +122,19 @@ private:
 
 // The words on boards, memos, logs, cards and screens: by the kind of house, what it is and which.
 std::string towerWords(int tower, int storey, int id, uint32_t seed);
+const char* towerLeaf(const std::string& prompt, uint32_t seed);        // what is written on the thing itself; null if it is just some paper
+// A thing to do that has its own outcome: a while that passes, or strokes to be timed.
+struct TowerDeed {
+    const char* prompt;
+    bool        hand;                        // timed strokes; else it only takes a while
+    const char* doing;                       // null: the prompt itself
+    float       length;                      // seconds, or strokes
+    const char *good, *poor;
+    float       health;
+    int         cash;                        // paid once, or for each good stroke
+};
+const TowerDeed* towerDeed(const std::string& prompt);
+int towerDeeds(const TowerDeed*& first);     // all of them, for the test
 std::string towerMemo(TowerKind kind, uint32_t seed, int day);
 
 } // namespace pm

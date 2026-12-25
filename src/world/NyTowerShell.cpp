@@ -119,13 +119,61 @@ void hoarding(Site& s, const TowerAt& t) {
     sign(*std::make_unique<Inside>(s), f, .74f * t.plan.w, 2.7f, .20f, "HARD HATS BEYOND THIS POINT", kGold, kBlack, false);
 }
 
+// The storeys that have no walls yet, for whoever looks up: slabs, columns, girders and a crane.
+// All of it a little slimmer than the storey itself draws it, so that the two never fight.
+void frameOf(Site& s, const TowerAt& t, const TowerBody& b, const Vec3& core) {
+    using namespace towercore;
+    constexpr float kIn = .05f, kThick = .5f * kTowerSlab - .03f;
+    const NyRect shafts{ core.x - kHalfU, core.z - kHalfV, core.x + kHalfU, core.z + kHalfV };
+    const float u0 = b.u0 + .6f, u1 = b.u1 - .6f, v0 = b.v0 + .6f, v1 = b.v1 - .6f;
+    const int nu = std::max(4, (int)std::lround((u1 - u0) / 8.4f)), nv = std::max(2, (int)std::lround((v1 - v0) / 8.4f));
+    SimpleMeshData &stone = s.of(K::Stone), &iron = s.of(K::Metal);
+    const Vec3 red(.36f, .11f, .06f), x = t.plan.r, z = t.plan.in;
+    for (int i = 0; i <= b.floors; ++i) {
+        const float y = b.y0 + b.step * (float)i;
+        for (const NyRect& r : nyWithout({ b.u0 + kIn, b.v0 + kIn, b.u1 - kIn, b.v1 - kIn }, { shafts }))
+            block(stone, t.plan.at(.5f * (r.x0 + r.x1), y - .5f * kTowerSlab, .5f * (r.z0 + r.z1)), x * (.5f * (r.x1 - r.x0)), kUp * kThick, z * (.5f * (r.z1 - r.z0)), kConcrete);
+        if (i == b.floors) break;
+        const float top = y + b.step - kTowerSlab - .22f;
+        for (float v : { v0, v1 }) beam(iron, t.plan.at(u0, top, v), t.plan.at(u1, top, v), .10f, red);
+        for (float u : { u0, u1 }) beam(iron, t.plan.at(u, top, v0), t.plan.at(u, top, v1), .10f, red);
+    }
+    auto post = [&](float u, float v) { beam(iron, t.plan.at(u, b.y0, v), t.plan.at(u, b.y1, v), .13f, red); };
+    for (int i = 0; i <= nu; ++i) for (float v : { v0, v1 }) post(lerpf(u0, u1, (float)i / (float)nu), v);
+    for (int i = 1; i < nv; ++i) for (float u : { u0, u1 }) post(u, lerpf(v0, v1, (float)i / (float)nv));
+    // The crane, on the ledge behind, where the open storeys have its mast: a long arm over the street and a short one with the weights.
+    const float mu = b.u0 + 9.0f + kTowerSkin, mv = b.v1 + 1.9f, high = b.y1 + 17.0f, h = .74f;
+    float ledge = 0;
+    for (const TowerBody& o : t.bodies) if (o.v1 > b.v1 + 1) ledge = std::max(ledge, o.y1);
+    const Vec3 yellow(.62f, .40f, .05f);
+    auto truss = [&](const Vec3& p, const Vec3& q, const Vec3& e, const Vec3& f, float bay) {
+        const int n = std::max(2, (int)(length(q - p) / bay));
+        const Vec3 c[4] = { e + f, e - f, e * -1.0f - f, f - e };
+        for (const Vec3& k : c) beam(iron, p + k, q + k, .07f, yellow);
+        for (int i = 0; i < n; ++i) for (int k = 0; k < 4; ++k)
+            beam(iron, lerp(p, q, (float)i / (float)n) + c[k], lerp(p, q, (float)(i + 1) / (float)n) + c[(k + 1) & 3], .035f, yellow);
+    };
+    const Vec3 foot = t.plan.at(mu, ledge, mv), head = foot + kUp * (high - ledge);
+    truss(foot, head, x * h, z * h, 2.4f);
+    const Vec3 arm = normalize(z * -1.0f + x * .45f), side = cross(arm, kUp);
+    truss(head + arm * -11.0f, head + arm * 34.0f, side * .6f, kUp * .6f, 2.2f);
+    block(stone, head - arm * 9.5f - kUp * 1.3f, arm * 1.3f, kUp * 1.2f, side * .8f, kConcrete);
+    block(iron, head - kUp * 1.9f + side * 1.6f, arm * .9f, kUp * 1.1f, side * .8f, yellow * .9f);          // where the driver sits
+    const Vec3 peak = head + kUp * 5.5f;
+    for (const Vec3& e : { side * .6f, side * -.6f }) beam(iron, head + e, peak, .08f, yellow);
+    beam(iron, peak, head + arm * 25.0f + kUp * .6f, .03f, kSteel); beam(iron, peak, head - arm * 9.0f + kUp * .6f, .03f, kSteel);
+    const Vec3 trolley = head + arm * 19.0f - kUp * .7f, hook = trolley - kUp * 9.0f;
+    beam(iron, trolley, hook, .025f, kSteel); block(iron, hook, arm * .25f, kUp * .4f, side * .25f, yellow);
+}
+
 void bodiesOf(Site& s, const TowerAt& t) {
     const Vec3 roofCol = kRoof;
     const Vec3 c = towerCore(t);
     using namespace towercore;
     for (size_t i = 0; i < t.bodies.size(); ++i) {
         const TowerBody& b = t.bodies[i];
-        if (!b.open)
+        if (b.open) frameOf(s, t, b, c);
+        else
             for (int k = 0; k < 4; ++k) panel(s.of(t.skin), t.plan.wall(k, b.u0, b.u1, b.v0, b.v1), 0, k & 1 ? b.v1 - b.v0 : b.u1 - b.u0, b.y0, b.y1, 0, t.tint);
         // The roof, or the ledge round the body that stands on it.
         std::vector<NyRect> cut;

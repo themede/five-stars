@@ -212,12 +212,14 @@ void TowerRender::draw(Renderer& gfx, bool depthOnly, const Vec3& eye) {
     for (int s = 0; s < (int)NySkin::Count; ++s) {
         if (!depthOnly) {
             Material m = kinds[s];
-            if (s == (int)NySkin::Metal) { m.metallic = .35f; m.roughness = .50f; }
+            if (s == (int)NySkin::Metal) { m.metallic = .35f; m.roughness = .46f; }
+            // The photograph of iron has rust on it: right for a building site, not for a desk or a door.
+            const bool enamel = s == (int)NySkin::Metal && !m_show.rough;
             if (s == (int)NySkin::Stone) m.roughness = .55f;       // polished floors, not a pavement
             const bool paint = s == (int)NySkin::Plaster;            // painted smooth: the photograph of plaster is of a house front
             if (paint) { m = Material(); m.roughness = .82f; }
             gfx.setMaterial(m);
-            gfx.setSurface(paint ? nullptr : m_tiles.skin[s]);
+            gfx.setSurface(paint || enamel ? nullptr : m_tiles.skin[s]);
         }
         each(s);
     }

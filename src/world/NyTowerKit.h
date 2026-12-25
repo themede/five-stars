@@ -158,4 +158,5 @@ const char* ordinal(int n);                      // "TWELFTH"
 void roofStorey(Storey& k);                      // the same for all: hut, machines, rails, a tank
 RoomLook look(const Vec3& wall, Ground g, const Vec3& fa, const Vec3& fb, TowerZone z = TowerZone::Staff);
 
+bool onGlass(const Storey& k, int room, int wall);     // that wall is the outer one, windows and all: nothing hangs there
 } } // namespace pm::nytower

@@ -10,6 +10,7 @@ namespace {
 constexpr int kWho = 100;                    // pages of the doings: a hundred and the act
 float part(uint32_t a) { a ^= a >> 15; a *= 0x85EBCA77u; a ^= a >> 13; return (float)(a >> 8) / 16777216.0f; }
 std::string money(int n) { char s[24]; std::snprintf(s, sizeof s, "$%d", n); return s; }
+int ware(int id) { return id == 20 ? 6 : id == 21 ? 7 : std::min(5, std::max(0, id)); }
 bool lodging(int tower) { const TowerKind k = towers()[(size_t)tower].kind; return k == TowerKind::GrandHotel || k == TowerKind::CheapHotel; }
 }
 
@@ -95,8 +96,10 @@ void TowerDoings::vend(TowerPage& page, int id) {
     static const Ware tray[] = { { "Soup and bread", 5, 14 }, { "Hash with an egg", 7, 20 }, { "Pie", 4, 10 }, { "Coffee", 1, 3 } };
     static const Ware tobacco[] = { { "Matches", 1, 0 }, { "Liquorice", 1, 2 } };
     static const Ware counter[] = { { "Coffee and a roll", 3, 7 }, { "Two eggs any way", 6, 16 }, { "The special. Do not ask", 5, 12 } };
-    static const struct { const Ware* w; int n; const char* title; } all[] = { { food, 3, "The machine hums" }, { drink, 3, "The machine hums, coldly" }, { kiosk, 3, "The newsstand" }, { tray, 4, "Today" }, { tobacco, 2, "Tobacco and matches" }, { counter, 3, "At the counter" } };
-    const auto& a = all[(size_t)std::min(5, std::max(0, id))];
+    static const Ware flowers[] = { { "Carnations", 6, 0 }, { "Something yellow", 4, 0 }, { "Grapes", 5, 5 } };
+    static const Ware drugs[] = { { "Plasters", 4, 12 }, { "Cough drops", 2, 3 }, { "A bottle of tonic", 12, 30 } };
+    static const struct { const Ware* w; int n; const char* title; } all[] = { { food, 3, "The machine hums" }, { drink, 3, "The machine hums, coldly" }, { kiosk, 3, "The newsstand" }, { tray, 4, "Today" }, { tobacco, 2, "Tobacco and matches" }, { counter, 3, "At the counter" }, { flowers, 3, "Flowers" }, { drugs, 3, "The pharmacy" } };
+    const auto& a = all[(size_t)ware(id)];
     std::vector<TowerLine> l;
     for (int i = 0; i < a.n; ++i) l.push_back({ i, a.w[i].name, money(a.w[i].price), m_in.cash + m_did.cash >= a.w[i].price });
     page.open(kWho + (int)TowerAct::Vend, a.title, "", std::move(l));
@@ -203,7 +206,13 @@ void TowerDoings::sights(TowerPage& page) {
     page.open(kWho + (int)TowerAct::Telescope, "The telescope", "A coin's worth of the city", std::move(l));
     page.columns(2);
 }
-void TowerDoings::read(TowerPage& page, int id) {
+void TowerDoings::read(TowerPage& page, const TowerDo& d) {
+    const int id = d.id;
+    if (const char* leaf = towerLeaf(d.name, place(id))) {
+        page.open(kWho + (int)TowerAct::Read, "", towers()[(size_t)m_in.tower].name, { { 9, "Put it back", "" } });
+        page.text(leaf);
+        return;
+    }
     page.open(kWho + (int)TowerAct::Read, id == 1 ? "TENANTS" : id >= 200 && id < 300 ? "On the board" : id >= 300 ? "" : "Lying on top", towers()[(size_t)m_in.tower].name, { { 9, "Put it back", "" } });
     page.text(towerWords(m_in.tower, m_in.storey, id, place(id)));
 }
@@ -239,9 +248,20 @@ void TowerDoings::begin(const TowerDo& d, const TowerDoingFeed& f, TowerStore& s
     const uint32_t once = place((int)d.act * 64 + d.room);
     const bool before = std::find(m_done.begin(), m_done.end(), once) != m_done.end();
     const TowerKind kind = towers()[(size_t)f.tower].kind;
+    // What has an outcome of its own comes first; the rest goes by what sort of thing it is.
+    m_deed = towerDeed(d.name);
+    if (m_deed) {
+        const TowerDeed& q = *m_deed;
+        if (q.hand) { hand(q.doing ? q.doing : q.prompt, (int)q.length, 1.0f, .18f, q.cash); return; }
+        if (q.cash < 0 && f.cash < -q.cash) { m_did.notes.push_back("That is " + money(-q.cash) + ", and you have not got it."); return; }
+        if (q.cash > 0 && before) { m_did.notes.push_back("Once a day is enough for that."); return; }
+        if (q.cash > 0) m_done.push_back(once);
+        moment(q.doing ? q.doing : q.prompt, q.length, q.good, q.health, q.cash);
+        return;
+    }
     bool paged = true;
     switch (d.act) {
-    case TowerAct::Read: read(page, d.id); break;
+    case TowerAct::Read: read(page, d); break;
     case TowerAct::Desk: desk(page, access); break;
     case TowerAct::Vend: vend(page, d.id); break;
     case TowerAct::Computer: computer(page, d.id); break;
@@ -286,6 +306,7 @@ void TowerDoings::begin(const TowerDo& d, const TowerDoingFeed& f, TowerStore& s
     }
     case TowerAct::Bell: case TowerAct::Knock: m_kind = Kind::None; knock(d, store, folk, access); break;
     case TowerAct::Breaker:
+        if (d.id != 0) { moment(d.name, 3, "A click, a hum, and a lamp that says ON."); break; }
         if (alarm.dark(f.tower)) { alarm.restore(); m_did.notes.push_back("It goes home with a bang. The building hums again."); }
         else { alarm.cut(f.tower, 120); access.crime(.6f); m_did.notes.push_back("Thirty floors go dark at once. Somewhere a lift stops."); }
         break;
@@ -294,19 +315,36 @@ void TowerDoings::begin(const TowerDo& d, const TowerDoingFeed& f, TowerStore& s
         alarm.bell(f.tower, "pulled"); if (!alarm.burning()) access.crime(.5f);
         break;
     case TowerAct::Extinguisher: m_foam = 14; m_did.notes.push_back("The extinguisher. Fourteen seconds of it: hold F."); break;
-    case TowerAct::Treat:
+    case TowerAct::Treat: {
+        // What only looks into him costs nothing and mends nothing; the rest is below.
+        static const struct { int id; const char *doing, *said; } look[] = {
+            { 1, "Reading the card, smallest line first", "\"E,\" you say. It was a door handle. Your eyes are fine; it is the letters." },
+            { 3, "Open wide", "\"You grind them,\" says the dentist. \"Who is it that you dislike?\"" },
+            { 4, "Look the other way", "One small glass of you, labelled and taken off on a trolley. You get a biscuit." },
+            { 7, "Raise a hand when you hear it", "You hear all of them, and one that was not played." },
+            { 8, "The table slides", "\"Nothing in there that should not be. A coin, perhaps.\"" },
+            { 9, "It knocks like a neighbour", "Twenty minutes of knocking in twelve seconds. They keep your keys for a while." },
+            { 12, "Breathe in. Hold it", "Your own ribs, all of them, grey on black. You look thinner in there." },
+            { 13, "Cold jelly", "\"That is your heart. It is where we left it.\"" },
+        };
+        bool only = false;
+        for (const auto& q : look) if (q.id == d.id && (d.id != 3 || f.health >= 99)) { moment(q.doing, 6, q.said, 1); only = true; }
+        if (only) break;
+        if (d.id == 14) { hand("Pass him what he asks for", 7, .9f, .17f, 9); break; }
+        if (d.id == 15) { moment("Tweezers", 4, "A splinter as long as the story you will make of it.", 3); break; }
         if (f.health >= 99) { m_did.notes.push_back("\"There is nothing wrong with you that I can bill for.\""); break; }
         if (f.cash < 30) { m_did.notes.push_back("\"Thirty dollars, and I ask no questions. Twenty, and I ask some.\""); break; }
-        moment("Hold still", 6, "Four stitches and a mint.", 100, -30); break;
+        moment(d.id == 2 ? "Wet plaster, turn by turn" : d.id == 6 ? "Under the warm lamp" : "Hold still", 6, d.id == 2 ? "It was not broken. It is very white, and it comes off again." : "Four stitches and a mint.", 100, -30); break;
+    }
     case TowerAct::Visit: moment("Sitting by the bed", 7, part(once) < .5f ? "\"You are not my son,\" says the bed. \"But you will do. Come again.\"" : "He tells you about a boat. It was blue. It is important that it was blue.", 3); break;
     case TowerAct::Piano:
-        hand("Something slow, from memory", 8, .75f, .24f, 0); break;
-    case TowerAct::Exercise: hand("Up, and hold it", 8, .85f, .20f, 0); break;
-    case TowerAct::Sew: hand("A straight seam", 10, 1.05f, .17f, 3); break;
-    case TowerAct::Rivet: hand("Hot rivet: hit it as it sits", 9, 1.15f, .16f, 5); break;
-    case TowerAct::Press: hand("Bring the cylinders together", 5, .95f, .14f, 8); break;
-    case TowerAct::Record: hand("In time with the band", 9, 1.0f, .19f, 4); break;
-    case TowerAct::OnAir: hand("Look at the red light, and smile", 7, .8f, .16f, 6); break;
+        hand(d.name, 8, .75f, .24f, 0); break;
+    case TowerAct::Exercise: hand(d.name, 8, .85f, .20f, 0); break;
+    case TowerAct::Sew: hand(d.name, 10, 1.05f, .17f, 3); break;
+    case TowerAct::Rivet: hand(d.name, 9, 1.15f, .16f, 5); break;
+    case TowerAct::Press: hand(d.name, 5, .95f, .14f, 8); break;
+    case TowerAct::Record: hand(d.name, 9, 1.0f, .19f, 4); break;
+    case TowerAct::OnAir: hand(d.name, 7, .8f, .16f, 6); break;
     case TowerAct::Crane: hand("Let the beam down on its bolts", 6, .70f, .11f, 9); break;
     case TowerAct::Hoist: case TowerAct::Cradle: {
         // It hangs on this side of the tower, from the roof to over the canopy; or stands inside the frame.
@@ -359,9 +397,9 @@ void TowerDoings::answer(int line, TowerPage& page, TowerFolk& folk, TowerAccess
         break;
     }
     case TowerAct::Vend: {
-        static const float health[6][4] = { { 2, 6, 4 }, { 3, 2, 4 }, { 0, 1, 0 }, { 14, 20, 10, 3 }, { 0, 2 }, { 7, 16, 12 } };
-        static const int price[6][4] = { { 1, 3, 2 }, { 2, 1, 2 }, { 1, 1, 4 }, { 5, 7, 4, 1 }, { 1, 1 }, { 3, 6, 5 } };
-        const int k = std::min(5, std::max(0, m_id)), i = std::min(3, line);
+        static const float health[8][4] = { { 2, 6, 4 }, { 3, 2, 4 }, { 0, 1, 0 }, { 14, 20, 10, 3 }, { 0, 2 }, { 7, 16, 12 }, { 0, 0, 5 }, { 12, 3, 30 } };
+        static const int price[8][4] = { { 1, 3, 2 }, { 2, 1, 2 }, { 1, 1, 4 }, { 5, 7, 4, 1 }, { 1, 1 }, { 3, 6, 5 }, { 6, 4, 5 }, { 4, 2, 12 } };
+        const int k = ware(m_id), i = std::min(3, line);
         m_did.cash -= price[k][i]; m_did.health += health[k][i];
         if (k == 2 && i == 0) { std::string s = "The Ledgerman: "; s += m_in.news.empty() ? "NOTHING HAPPENED YESTERDAY" : m_in.news[(size_t)(place(3) % (uint32_t)m_in.news.size())]; m_did.notes.push_back(s); }
         page.say(k < 2 ? "It falls with a thump." : "\"There you are.\"");
@@ -506,13 +544,14 @@ TowerDid TowerDoings::update(const TowerDoingFeed& f, TowerStore& store, TowerFo
                 const int pay = m_hits * m_each;
                 m_did.cash += pay;
                 if (m_act == TowerAct::Exercise) m_did.health += .8f * (float)m_hits;
-                char t[112];
+                char t[176];
                 const bool well = m_hits * 4 >= m_rounds * 3;
                 static const struct { TowerAct a; const char *good, *poor; } said[] = {
                     { TowerAct::Piano, "Somebody in the next room has stopped talking to listen.", "Somebody in the next room has shut the door." },
                     { TowerAct::Exercise, "You feel taller.", "You feel every stair of the way here." },
+                    { TowerAct::Treat, "\"You have good hands,\" says the surgeon. \"Wash them.\"", "\"The other one. The other one! Give it here.\"" },
                     { TowerAct::Sew, "A seam like a ruled line.", "It holds. It wanders, but it holds." },
-                    { TowerAct::Rivet, "They ring like bells.", "The foreman takes out half of them again." },
+                    { TowerAct::Rivet, "The foreman looks at it for a long time and says nothing. That is praise.", "The foreman has half of it done again." },
                     { TowerAct::Press, "The first copy comes down the belt, still warm.", "Forty yards of black paper." },
                     { TowerAct::Record, "\"That is the one,\" says the glass.", "\"Once more,\" says the glass, tired." },
                     { TowerAct::OnAir, "Two people have telephoned, and one of them was kind.", "You waved at your own picture." },
@@ -520,6 +559,7 @@ TowerDid TowerDoings::update(const TowerDoingFeed& f, TowerStore& store, TowerFo
                 };
                 const char* w = "";
                 for (const auto& q : said) if (q.a == m_act) w = well ? q.good : q.poor;
+                if (m_deed) w = well ? m_deed->good : m_deed->poor;
                 if (pay) std::snprintf(t, sizeof t, "%s  %d of %d, $%d.", w, m_hits, m_rounds, pay); else std::snprintf(t, sizeof t, "%s", w);
                 m_did.notes.push_back(t);
             }

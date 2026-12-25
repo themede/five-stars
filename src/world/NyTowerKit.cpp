@@ -413,6 +413,16 @@ void Storey::close() {
     }
 }
 
+bool onGlass(const Storey& k, int room, int wall) {
+    const Box3& b = k.box(room);
+    switch (wall & 3) {
+    case 0:  return b.v0 < k.V0 + .05f;
+    case 1:  return b.u1 > k.U1 - .05f;
+    case 2:  return b.v1 > k.V1 - .05f;
+    default: return b.u0 < k.U0 + .05f;
+    }
+}
+
 } // namespace nytower
 
 int TowerStorey::roomAt(const Vec3& p) const {

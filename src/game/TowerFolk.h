@@ -90,6 +90,7 @@ private:
     void walk(TowerOne& o, TowerFloor& s, const TowerFolkFeed& in);
     void lift(TowerOne& o, const TowerFloor* s, TowerLifts& lifts, const TowerFolkFeed& in);
     void free(TowerOne& o);
+    void claim(const TowerOne& o);                           // their own place: whoever else sits in it gets up
     TowerOne& make(const TowerFloor& s, int spot, TowerUse kind);
     std::vector<TowerOne> m_all;
     std::vector<Floor>    m_floors;

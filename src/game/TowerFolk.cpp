@@ -87,6 +87,9 @@ void TowerFolk::free(TowerOne& o) {
     if (Floor* f = floor(o.tower, o.storey)) if (o.spot < (int)f->taken.size()) f->taken[(size_t)o.spot] = 0;
     o.spot = -1;
 }
+void TowerFolk::claim(const TowerOne& o) {
+    for (TowerOne& q : m_all) if (q.id != o.id && q.tower == o.tower && q.storey == o.storey && q.spot == o.own && o.own >= 0) { q.last = q.spot; q.spot = -1; q.left = 0; }
+}
 
 TowerOne& TowerFolk::make(const TowerFloor& s, int spot, TowerUse kind) {
     TowerOne o;
@@ -170,7 +173,8 @@ void TowerFolk::arrive(Floor& f, const TowerFloor& s, int spot, TowerLifts& lift
     const TowerAt& t = towers()[(size_t)s.tower];
     const TowerSpot& p = s.s->spots[(size_t)spot];
     TowerOne& o = make(s, spot, p.use);
-    if (!theirs(p.use) || !f.taken[(size_t)spot]) { o.spot = spot; f.taken[(size_t)spot] = 1; }
+    if (theirs(p.use)) claim(o);
+    o.spot = spot; f.taken[(size_t)spot] = 1;
     if (s.number == 0) {
         o.pos = street(t, o.seed, 1.6f);
         go(o, p.pos);
@@ -207,6 +211,7 @@ void TowerFolk::leave(TowerOne& o, const TowerFloor& s, const TowerFolkFeed& in)
 
 // What somebody does when they have been where they were long enough.
 void TowerFolk::next(TowerOne& o, Floor& f, const TowerFloor& s, const TowerFolkFeed& in) {
+    if (in.alarm) { leave(o, s, in); return; }                   // no coffee now
     const std::vector<TowerSpot>& all = s.s->spots;
     auto choose = [&](auto&& good) {
         int best = -1, seen = 0;
@@ -231,6 +236,7 @@ void TowerFolk::next(TowerOne& o, Floor& f, const TowerFloor& s, const TowerFolk
         // Back to work: their own place is theirs whatever the list says.
         o.last = o.spot;
         free(o);
+        claim(o);
         o.spot = o.own; f.taken[(size_t)o.own] = 1; o.left = 50 + 170 * rnd();
         go(o, all[(size_t)o.own].pos);
         return;

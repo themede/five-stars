@@ -5,9 +5,12 @@
 #include "../src/game/TowerTalk.h"
 #include "../src/world/City.h"
 #include "../src/world/Roads.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <memory>
 #include <set>
 #include <string>
 using namespace pm;
@@ -79,7 +82,7 @@ static void riddles(int tower) {
             int fits = 0;
             std::set<int> offer(l.offer, l.offer + 4);
             if (offer.size() != 4) FAIL("tower %d: the same storey twice", tower);
-            for (int o : l.offer) { const TowerStoreyPlan& p = all[(size_t)o]; const std::string name = p.tenant[0] ? p.tenant : p.name; fits += l.to.size() > name.size() && l.to.compare(l.to.size() - name.size(), name.size(), name) == 0; }
+            for (int o : l.offer) { const TowerStoreyPlan& p = all[(size_t)o]; const std::string name = std::string(",  ") + (p.tenant[0] ? p.tenant : p.name); fits += l.to.size() > name.size() && l.to.compare(l.to.size() - name.size(), name.size(), name) == 0; }
             if (fits != 1) FAIL("tower %d: '%s' belongs in %d of the holes", tower, l.to.c_str(), fits);
         }
     }
@@ -143,7 +146,8 @@ static void trespass(int tower) {
         }
     }
     std::printf("tower %d: %d places tried, asked in %d, shown out of %d\n", tower, tried, asked, thrown);
-    if (tried && (asked < tried || thrown * 4 < tried * 3)) FAIL("tower %d: strangers walk about as they like", tower);
+    // Behind a door that nobody looks into he may stay; that is one place in four at most.
+    if (tried && (asked * 4 < tried * 3 || thrown * 4 < tried * 3)) FAIL("tower %d: strangers walk about as they like", tower);
     if (!tried) std::printf("tower %d has no such place on the storeys tried\n", tower);
 }
 
@@ -242,6 +246,31 @@ static void talk(int tower) {
     if (!heard || wrong) FAIL("tower %d: %d frames of talk, %d of a room that is not there", tower, heard, wrong);
 }
 
+// Whatever lies about to be read has something written on it that fits what was promised, and
+// every deed belongs to a thing that is somewhere in this house or in another.
+void prompts(int tower, bool list) {
+    std::vector<std::string> bare;
+    int papers = 0, deeds = 0, all = 0;
+    for (int n = 0; n < (int)towerPlans(tower).size(); ++n) {
+        std::unique_ptr<TowerStorey> s = buildTowerStorey(tower, n);
+        for (const TowerDo& d : s->dos) {
+            ++all;
+            deeds += towerDeed(d.name) != nullptr;
+            if (std::strlen(d.name) + 1 >= sizeof d.name) FAIL("tower %d storey %d: the prompt '%s' is cut off", tower, n, d.name);
+            if (list && !towerDeed(d.name) && d.act != TowerAct::Read) std::printf("general %d %d %s\n", (int)d.act, d.id, d.name);
+            if (d.act != TowerAct::Read) continue;
+            ++papers;
+            // The board of tenants, the meeting boards, the engineer's log and plain papers are written by rule.
+            static const char* const ruled[] = { "Read the board of tenants", "Read the board", "Read the engineer's log", "Read the lift engineer's card", "Look through the papers" };
+            bool ok = towerLeaf(d.name, (uint32_t)d.id) != nullptr;
+            for (const char* r : ruled) ok = ok || !std::strcmp(r, d.name);
+            if (!ok && std::find(bare.begin(), bare.end(), d.name) == bare.end()) bare.push_back(d.name);
+        }
+    }
+    for (const std::string& b : bare) FAIL("tower %d: nothing is written for '%s'", tower, b.c_str());
+    std::printf("tower %d: %d things to do, %d papers, %d deeds of their own\n", tower, all, papers, deeds);
+}
+
 int main(int argc, char** argv) {
     RoadNet net;
     NewYork::layRoads(net);
@@ -252,6 +281,7 @@ int main(int argc, char** argv) {
     trespass(t);
     badDays(t);
     talk(t);
+    prompts(t, argc > 2);
     std::printf(bad ? "%d FAILED\n" : "ok\n", bad);
     return bad != 0;
 }

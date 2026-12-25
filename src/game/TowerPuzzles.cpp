@@ -80,20 +80,19 @@ void TowerMail::make(int tower, uint32_t seed, int letters) {
     const std::vector<TowerStoreyPlan>& all = towerPlans(tower);
     std::vector<int> known;
     for (int i = 1; i + 1 < (int)all.size(); ++i) {
-        if (!all[(size_t)i].tenant[0]) continue;
-        int same = 0;                                           // a name on two storeys would have two right answers
-        for (const TowerStoreyPlan& p : all) same += std::string(p.tenant) == all[(size_t)i].tenant;
-        if (same == 1) known.push_back(i);
+        // Of a name that several storeys share only the lowest is ever offered: it would have two right answers.
+        const auto shown = [&](int n) { return std::string(all[(size_t)n].tenant[0] ? all[(size_t)n].tenant : all[(size_t)n].name); };
+        bool again = false;
+        for (int j : known) again = again || shown(j) == shown(i);
+        if (!again) known.push_back(i);
     }
-    if (known.size() < 4) { known.clear(); for (int i = 1; i + 1 < (int)all.size(); ++i) known.push_back(i); }
     if (known.size() < 4) return;
-    const bool named = towerPlans(tower)[(size_t)known[0]].tenant[0] != 0;
     static const char* const who[] = { "MR. A. LUND", "MRS. PELL", "THE CASHIER", "MISS OKORO", "MR. J. SARTO", "THE SECRETARY", "DR. WEISS", "MR. T. QUAN", "WHOM IT CONCERNS" };
     for (int k = 0; k < letters; ++k) {
         Letter l;
         l.right = known[(size_t)g.n((int)known.size())];
         const TowerStoreyPlan& p = all[(size_t)l.right];
-        l.to = std::string(who[g.n(9)]) + ",  " + (named && p.tenant[0] ? p.tenant : p.name);
+        l.to = std::string(who[g.n(9)]) + ",  " + (p.tenant[0] ? p.tenant : p.name);
         const int place = g.n(4);
         for (int i = 0; i < 4; ++i) {
             if (i == place) { l.offer[i] = l.right; continue; }

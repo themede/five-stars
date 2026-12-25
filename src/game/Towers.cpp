@@ -206,6 +206,21 @@ bool Towers::lights(Renderer& gfx, const Vec3& eye) const {
         }
         p.castsShadow = i < 6;                                  // the far ones light a wall one cannot see behind
         gfx.addLight(p);
+        // What the floor throws back: without it the ceiling over a lamp is black, and so is whatever stands between two of them.
+        if (i < 10 && !dark) {
+            PunctualLight q;
+            q.position = l.pos - Vec3(0, 1.3f, 0); q.color = l.color * .92f; q.intensity = l.intensity * .20f; q.range = 11.0f;
+            q.castsShadow = false;
+            gfx.addLight(q);
+        }
+    }
+    // By night there is no sky to lend a room its base of light: whoever stands between the eye and a lamp
+    // would be cut out of black paper.
+    if (!dark && n) {
+        PunctualLight q;
+        q.position = eye + Vec3(0, .7f, 0); q.color = all[0].lamp->color; q.intensity = 3.2f; q.range = 8.0f;
+        q.castsShadow = false;
+        gfx.addLight(q);
     }
     return true;
 }
@@ -257,6 +272,14 @@ void Towers::bad(const std::string& what) {
     if (t < 0) return;
     if (what == "press") m_press = true;
     else if (what == "cut") m_alarm.cut(t, 90);
+    else if (what == "ride" || what == "panel") {
+        const LiftCar& c = m_lifts.car(0);
+        m_give.moved = true; m_give.to = towerCar(towers()[(size_t)t], 0, c.y); m_give.yaw = m_in.yaw;
+        if (what == "ride") m_lifts.go(0, c.at > m_lifts.storeys() / 2 ? 0 : m_lifts.storeys() - 2); else m_pressIn = 1.0f;
+    } else if (what == "hoist") {
+        if (const TowerFloor* s = here())
+            for (const TowerDo& d : s->s->dos) if (d.act == TowerAct::Cradle || d.act == TowerAct::Hoist) { m_give.moved = true; m_give.to = d.pos; m_give.to.y = s->s->y; m_give.yaw = d.yaw; m_pressIn = 1.0f; }
+    }
     else if (what == "stuck") { m_alarm.stick(m_lifts, std::max(0, m_car)); }
     else if (what == "bell") m_alarm.bell(t, "pulled");
     else if (what == "fire") {
@@ -460,6 +483,7 @@ bool Towers::visit(int tower, int storey, int room, Vec3& at, float& yaw) {
 
 void Towers::update(Renderer& gfx, const TowerFeed& f) {
     m_in = f;
+    if (m_pressIn > 0 && (m_pressIn -= f.dt) <= 0) m_press = true;
     m_in.press = f.press || m_press;
     m_press = false;
     where(f);
@@ -512,6 +536,7 @@ void Towers::update(Renderer& gfx, const TowerFeed& f) {
     d.store = &m_store; d.lifts = &m_lifts; d.tower = m_eyeTower; d.storey = m_eyeStorey; d.stair = m_eyeStair;
     if (m_car >= 0 && m_eyeTower == m_tower) d.next = m_lifts.car(m_car).to;
     d.seconds = f.seconds; d.lit = m_eyeTower < 0 || !m_alarm.dark(m_eyeTower);
+    d.rough = m_eyeTower >= 0 && towers()[(size_t)m_eyeTower].kind == TowerKind::Site;
     if (m_eyeTower >= 0) for (const TowerFlame& q : m_alarm.flames()) d.flames.push_back({ q.pos, q.size });
     if (m_doings.cradle().out) d.cradles.push_back({ m_doings.cradle().at, m_doings.cradle().face });
     TowerDraw::Cradle hang;

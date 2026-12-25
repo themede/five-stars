@@ -21,6 +21,7 @@ struct TowerDraw {                           // what to show, from the director
     int   tower = -1, storey = -1;           // where the eye is; -1: outside
     int   next = -1;                         // the storey the player's lift is going to: it has to be there when the doors open
     bool  stair = false;                     // the eye is in a stair well
+    bool  rough = false;                     // a building site: iron with rust on it
     bool  lit = true;                        // the current is on
     struct Flame { Vec3 pos; float size; };
     std::vector<Flame> flames;

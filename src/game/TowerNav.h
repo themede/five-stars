@@ -31,7 +31,7 @@ private:
     int  snap(const Vec3& p, float reach) const;
     float m_x0 = 0, m_z0 = 0, m_y = 0;
     int   m_w = 0, m_h = 0;
-    std::vector<uint8_t> m_free;                            // 0 blocked, 1 a body fits, 2 with room to spare
+    std::vector<uint8_t> m_free;                            // 0 blocked, 1 a body fits, 2 with room to spare, 9 fits but is cut off
     // Kept between searches: clearing eight thousand cells costs more than finding a way.
     std::vector<uint32_t> m_stamp;
     std::vector<float>    m_cost;

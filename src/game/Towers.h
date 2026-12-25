@@ -78,7 +78,8 @@ public:
     // A room by its name ("Typing pool"), on the storey or, for -1, on the first that has one.
     bool named(int tower, int& storey, const std::string& name, int& room);
 
-    // A bad day by name, for a picture or a test: fire, cut, stuck, bell.
+    // A bad day by name, for a picture or a test: fire, cut, stuck, bell. Also: ride and panel put the
+    // player into a lift, hoist before the cradle or the hoist of the storey.
     void bad(const std::string& what);
     // Smoke, flames' light, bells, the hum of the place, and the lift's chime.
     void scene(EventScene& out) const;
@@ -120,6 +121,7 @@ private:
     TowerTalk   m_talk;
     int         m_roomAt = -1;               // the place he stands in, of the storey's own list
     bool        m_press = false;             // asked for by bad(): for a picture of a page
+    float       m_pressIn = 0;               // ... or in so many seconds, when he stands where he has been put
     float       m_chime = 0;
     Vec3        m_chimeAt;
     TowerFeed   m_in;
