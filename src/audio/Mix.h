@@ -22,7 +22,7 @@ namespace pm {
 struct EngineAudio;
 
 enum class MixBus : int {
-    Foot = 0, Engine, Wind, Rain, Thunder, Gun, Impact, Skid, Count
+    Foot = 0, Engine, Wind, Rain, Thunder, Gun, Impact, Skid, Splash, Count
 };
 const char* mixBusName(MixBus b);
 
@@ -33,6 +33,14 @@ struct MixStep {
     Surface surface = Surface::Dirt;
     float   strength = 0.5f;
     float   loudness = 0.5f;
+};
+
+// What the rain falls on, as heard from here. All 0..1, all 0 = open street.
+struct RainHeard {
+    float roof = 0.0f;          // a roof overhead: the hush goes, drumming comes
+    float car = 0.0f;           // sitting in one: drops on thin steel
+    float puddle = 0.0f;        // standing water near the ear: plinks
+    float drip = 0.0f;          // only the edges are still giving
 };
 
 // How a surface colours a footstep: the tone and the noise, not a sample name.
@@ -86,7 +94,17 @@ public:
     void setEngine(const EngineAudio& a, const Vec3& pos);
     void setWind(float loudness);
     void setRain(float loudness);
+    void setRain(float loudness, const RainHeard& on);
     void setSkid(float amount, const Vec3& pos);
+
+    // ---- water thrown up (StreetWater::hits) -------------------------------
+    // One splash: a shoe, somebody falling, a drip off an awning.
+    void splash(const Vec3& pos, float litres, float speed);
+    // Tyres are one sound, not a splash a frame. Between beginHiss and endHiss
+    // every wheel in water adds its litres; endHiss turns them into the loop.
+    void beginHiss() { m_hissAcc = 0.0f; m_hissPan = 0.0f; m_hissFast = 0.0f; }
+    void hiss(const Vec3& pos, float litres, float speed);
+    void endHiss(float dt);
 
     void update(float dt);
 
@@ -96,6 +114,8 @@ public:
 
     int voices(MixVoice* out, int maxOut) const;
     int voiceCount() const { return m_nVoice; }
+
+    const RainHeard& rainOn() const { return m_rainOn; }
 
     // What the engine was doing when setEngine last ran. Output needs the
     // real rpm, not a 40-200 Hz stand-in, or every car is a sawtooth.
@@ -134,6 +154,9 @@ private:
     bool  m_engCrank = false;
     bool  m_engLimit = false;
     float m_skidPan = 0.0f;
+    RainHeard m_rainOn;
+    float m_hissAcc = 0.0f, m_hissPan = 0.0f, m_hissFast = 0.0f;
+    float m_hissLevel = 0.0f, m_hissSide = 0.0f, m_hissTone = 0.0f;
 };
 
 } // namespace pm

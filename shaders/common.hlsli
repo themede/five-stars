@@ -927,6 +927,52 @@ float2 streetWater(float2 p)
     return float2(s.x * s.x * 64.0, s.y);
 }
 
+// The slope of standing water: a ring for every drop that has just landed, and
+// the chop behind a wheel or a foot. `foot` is the pixel's size in metres.
+float2 streetRipples(float2 p, float rain, float stir, float foot)
+{
+    float2 g = 0.0;
+    float t = gCamPos.w;
+    float fine = saturate(1.6 - foot * 90.0);
+    [branch] if (rain > 0.002 && fine > 0.0)
+    {
+        [unroll] for (int k = 0; k < 4; ++k)
+        {
+            // Four sheets of cells turned against each other. A cell holds one
+            // drop at a time, somewhere else in it each time round.
+            float size = 0.21 + 0.083 * (float)k, a = 0.7 + 1.9 * (float)k;
+            float2 q = float2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)) / size;
+            float2 c = floor(q);
+            float h = frac(sin(dot(c, float2(12.9898, 78.233)) + (float)k * 3.7) * 43758.5453);
+            float beat = t * (1.25 + 0.5 * h) + h * 17.0;
+            float2 r = frac(sin(float2(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3))) + floor(beat) * 1.37) * 43758.5453);
+            if (frac(r.x * 7.13 + r.y * 3.71) > saturate(rain * 1.6)) continue;      // no drop this time
+            float2 d = frac(q) - (0.36 + 0.28 * r);
+            float l = length(d) + 1e-4, ph = frac(beat);
+            float x = (l - ph * 0.34) * 15.0;                                       // rings run outwards
+            float wave = x * exp(-x * x) * 2.3 * (1.0 - ph) * (1.0 - ph) * saturate((0.36 - l) * 12.0);
+            float2 s = d / l * wave;
+            g += float2(s.x * cos(a) + s.y * sin(a), -s.x * sin(a) + s.y * cos(a));
+        }
+        g *= 0.42 * fine;
+    }
+    if (stir > 0.004)
+    {
+        float2 w = float2(sin(p.x * 23.0 + p.y * 9.0 + t * 9.0) + 0.6 * sin(p.x * 41.0 - p.y * 31.0 - t * 14.0),
+                          sin(p.y * 25.0 - p.x * 7.0 - t * 10.0) + 0.6 * sin(p.y * 43.0 + p.x * 29.0 + t * 13.0));
+        g += w * 0.11 * stir * saturate(1.3 - foot * 30.0);
+    }
+    return g;
+}
+
+// What is left of the ground's colour under this much street water: it is not
+// clean, a centimetre already takes the lighter stones down.
+float3 underStreetWater(float3 c, float mm, float water)
+{
+    float3 through = c * 0.62 * exp(-mm * float3(0.050, 0.055, 0.064));
+    return lerp(c, through + float3(0.012, 0.011, 0.009) * (1.0 - exp(-mm * 0.055)), water);
+}
+
 float puddleMask(float3 worldPos, float3 N)
 {
     float field = streetWaterWeight(worldPos);

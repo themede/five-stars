@@ -437,12 +437,19 @@ float4 PSMain(VSOut i) : SV_Target
         base *= lerp(1.0, lerp(0.64, 0.46, g.porous), wet);
         rough = lerp(rough, lerp(0.26, 0.58, g.porous), wet * 0.9);
         float pool = poolMask(i.wpos, 1.0 - g.h, g.paved, g.turf, Ng.y);
-        base = lerp(base, base * 0.52, pool);
+        float field = streetWaterWeight(i.wpos);
+        float2 sw = field > 0.0 ? streetWater(p) : 0.0;
+        base = underStreetWater(base, lerp(4.0, sw.x, field), pool);
         rough = lerp(rough, 0.035, pool);
         ao = lerp(ao, 1.0, pool);
         N = normalize(lerp(N, float3(0, 1, 0), pool * 0.94));
         float rain = saturate(gAtmos.z) * wet * saturate(1.0 - (dist - 8.0) / 26.0);
-        if (rain > 0.002) N = rainRipples(p, N, rain * (0.12 + 2.0 * pool));
+        if (rain > 0.002) N = rainRipples(p, N, rain * 0.12 * (1.0 - pool));
+        if (pool > 0.002)
+        {
+            float2 slope = streetRipples(p, saturate(gAtmos.z), sw.y * field, sqrt(max(length(dx) * length(dy), 1e-10)));
+            N = normalize(N + float3(slope.x, 0.0, slope.y) * pool);
+        }
     }
     float snowAmt = terSnow(p);
     float snow = 0.0;
