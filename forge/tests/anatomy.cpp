@@ -1,5 +1,5 @@
 // anatomy.cpp - is the person made of forge/lib/anatomy put together like one?
-// Build: forge\build.bat tests   Run: build\forge\forge_test_anatomy.exe [skull|trunk|arm|leg|face] [-f]
+// Build and run: tools\anatomy\test.bat [skull|trunk|arm|leg|face] [-f] [-seed N] [-figure 1..7] [-tense] [-age 18..90]   (another person: personWho; a figure: BodyShape.h)
 // For every part: it exists, its box holds it, bones touch their neighbours, a
 // muscle reaches from one bone to another and does not run through a bone.
 // The names below ARE the task of each session: a missing one is a failure.
@@ -29,9 +29,12 @@ static std::vector<std::string> wanted(int region) {
 static bool softEnds(const std::string& n) { static const auto w = words("frontalis corrugator orbicularis_oculi nasalis levator_labii zygomaticus_minor zygomaticus_major orbicularis_oris buccinator depressor_anguli depressor_labii mentalis platysma interossei thenar hypothenar foot_sole"); return std::find(w.begin(), w.end(), n) != w.end(); }
 
 int main(int argc, char** argv) {
-    int region = kAll; Who w; const char* names[] = { "all", "skull", "trunk", "arm", "leg", "face" };
-    for (int i = 1; i < argc; ++i) { bool known = false; if (!strcmp(argv[i], "-f")) { w.female = known = true; } for (int r = 0; r < 6; ++r) if (!strcmp(argv[i], names[r])) { region = r; known = true; } if (!known) { printf("what is '%s'?\n", argv[i]); return 1; } }
-    const Body b = person(w);                                // always the whole body: neighbours matter
+    int region = kAll, seed = 0, figure = 0, age = 0; bool tense = false; bool female = false; const char* names[] = { "all", "skull", "trunk", "arm", "leg", "face" };
+    for (int i = 1; i < argc; ++i) { bool known = false; if (!strcmp(argv[i], "-f")) { female = known = true; } if (!strcmp(argv[i], "-age") && i + 1 < argc) { age = std::max(18, atoi(argv[++i])); continue; } if (!strcmp(argv[i], "-tense")) { tense = known = true; } if (!strcmp(argv[i], "-seed") && i + 1 < argc) { seed = atoi(argv[++i]); continue; } if (!strcmp(argv[i], "-figure") && i + 1 < argc) { figure = (int)clampf((float)atoi(argv[++i]), 0, (float)Figure::Count - 1); continue; } for (int r = 0; r < 6; ++r) if (!strcmp(argv[i], names[r])) { region = r; known = true; } if (!known) { printf("what is '%s'?\n", argv[i]); return 1; } }
+    Who who = personWho((uint32_t)seed, female); if (figure) who.shape = figureShape((Figure)figure);
+    if (age) who.age = (float)age;
+    if (tense) for (float& t : who.tense) t = 1;
+    const Body b = person(who);                                // always the whole body: neighbours matter
     int fails = 0, warned = 0; std::set<std::string> have, mine; for (const Part& p : b.parts) have.insert(p.name);
     for (int r = 1; r <= 5; ++r) if (!region || r == region) { int miss = 0; std::string l; for (auto& n : wanted(r)) { mine.insert(n); if (!have.count(n)) { ++miss; l += " " + n; } } printf("[%s] %-5s %zu parts wanted, %d missing%s\n", miss ? "FAIL" : " ok ", names[r], wanted(r).size(), miss, l.c_str()); fails += miss; }
     { std::map<std::string,int> seen; for (const Part& p : b.parts) if (++seen[p.name + (char)('1' + p.side)] == 2) { printf("[FAIL] %s is there twice\n", p.name.c_str()); ++fails; } }
