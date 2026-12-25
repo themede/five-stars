@@ -1,4 +1,4 @@
-# Getting up in the game, filmed from a lens near the ground: one contact sheet a case.
+﻿# Getting up in the game, filmed from a lens near the ground: one contact sheet a case.
 #
 #   powershell -File tools\getup\film.ps1 -Tag after [-Only front_side,back_side] [-Hz 60] [-More "-oldrise"]
 #
@@ -14,6 +14,10 @@ $cases = [ordered]@{
     front_side = @("-risedemo 0",   ($side -f "1.0"));    back_side  = @("-risedemo 180", ($side -f "-1.0"))
     left_front = @("-risedemo -90", "~-1.0,0.55,3.6,-1.0,0.55,0,40"); right_front = @("-risedemo 90", "~1.0,0.55,3.6,1.0,0.55,0,40")
     front_ahead = @("-risedemo 0",  "~0.6,0.55,4.6,0,0.5,1.0,40"); back_ahead = @("-risedemo 180", "~0.8,0.55,3.0,0,0.5,-1.0,40")
+    front_player = @("-risedemo 0", "");  back_player = @("-risedemo 180", "")
+    trip_walk = @("-tripdemo 0", "~4.0,0.9,3.2,0,0.8,3.2,45");  trip_jog = @("-tripdemo 1", "~5.0,0.9,6.5,0,0.8,6.5,50")
+    trip_go = @("-tripdemo 1,1", "");  slip_walk = @("-tripdemo 0,0,1", "~4.0,0.9,3.2,0,0.8,3.2,45")
+    people = @("-touchdemo 5", "");  wall_trip = @("-walldemo -walltrip", "")
 }
 $out = "$root\build_getup\film\$Tag"
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -26,12 +30,12 @@ foreach ($c in $todo) {
     New-Item -ItemType Directory -Force $d | Out-Null
     Get-ChildItem $d -Filter shot*.bmp | Remove-Item
     $shot = 1.0 + $From + $Step * $Count + 0.3
-    $arg = "$($cases[$c][0]) -cam `"$($cases[$c][1])`" -shot $shot -sequence $Every -hz $Hz -notraffic -fists -nohud -clear -nowild -noalive -village -res 640x480 -quality low -novsync $More"
+    $arg = "$($cases[$c][0]) $(if ($cases[$c][1]) { '-cam ' + $cases[$c][1] }) -shot $shot -sequence $Every -hz $Hz -notraffic -fists -nohud -clear -nowild -noalive -village -res 640x480 -quality low -novsync $More"
     $running += Start-Process $Exe -ArgumentList $arg -WorkingDirectory $d -PassThru -WindowStyle Minimized
 }
 $t0 = Get-Date
 foreach ($p in $running) {
-    $left = 120000 - ((Get-Date) - $t0).TotalMilliseconds
+    $left = 200000 - ((Get-Date) - $t0).TotalMilliseconds
     if (-not $p.WaitForExit([int][Math]::Max($left, 1000))) { "timed out: $($p.Id)"; Stop-Process -Id $p.Id -Force }
 }
 Add-Type -AssemblyName System.Drawing

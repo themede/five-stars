@@ -62,6 +62,11 @@ void Crowd::setRise(RiseMaker make, void* user) {
         a.fall.setRise(make ? make(user, a) : nullptr);
 }
 
+void Crowd::setSteps(StepMaker make, void* user) {
+    for (Actor& a : m_actors)
+        a.fall.setSteps(make ? make(user, a) : nullptr);
+}
+
 void Crowd::plantOnGround(Actor& a) {
     const Vec3 p = a.pos();
     if (m_ground) {

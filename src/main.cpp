@@ -1632,8 +1632,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const Crowd::RiseMaker riseOf = [](void* user, const Actor& a) -> std::shared_ptr<RiseHook> {
         return makeRise(a.rig, a.phys, (uint32_t)a.entity * 3571u + 11u, static_cast<const RiseWorld*>(user));
     };
+    const Crowd::StepMaker stepsOf = [](void* user, const Actor& a) -> std::shared_ptr<StepHook> {
+        return makeRecover(a.rig, a.phys, (uint32_t)a.entity * 2917u + 5u, static_cast<const RiseWorld*>(user));
+    };
     const std::shared_ptr<Recover> heroSteps = makeRecover(heroRig, heroBody, 0x5A1u, &riseWorld);
-    if (!hasFlag(L"-oldrise")) { heroFall.setRise(heroRise); heroFall.setSteps(heroSteps); crowd.setRise(riseOf, &riseWorld); }
+    if (!hasFlag(L"-oldrise")) { heroFall.setRise(heroRise); heroFall.setSteps(heroSteps); crowd.setRise(riseOf, &riseWorld); crowd.setSteps(stepsOf, &riseWorld); }
     carplay.car().setLidQuery(looseLidY, &loose);
     crowd.setGround(&ground);
     remotes.setGround(&ground);

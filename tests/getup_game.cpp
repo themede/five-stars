@@ -162,7 +162,7 @@ struct Body {
         t += dt;
         ctrl.update(gait >= 0 && t < trip + 0.05f ? Vec3(0, 0, 1) : Vec3(), std::max(gait, 0), dt);
         if (gait >= 0 && t >= trip && t - dt < trip) {
-            fence = ctrl.state().pos + Vec3(0, 1.0f, 1.2f);
+            fence = ctrl.state().pos + Vec3(0, 1.0f, 0.85f);
             if (slips) fall.slip(ctrl, 0.5f); else fall.trip(ctrl, 0.7f);
         }
         if (fall.active()) {
@@ -297,7 +297,7 @@ static int stepsCheck(bool verbose) {
     int fails = 0;
     for (const char* n : { "walk", "slip", "jog", "run", "fence" }) {
         int fell = 0, runs = 0;
-        float slide = 0, slideAt = 0, deep = 0, acc = 0, accAt = 0, took = 0, speed = 0, in = 0; int bone = 0;
+        float slide = 0, slideAt = 0, deep = 0, acc = 0, accAt = 0, hand = -1, handAt = 0, took = 0, speed = 0, in = 0; int bone = 0;
         for (int s = 0; s < 3; ++s) for (int q = 0; q < 8; ++q) for (float hz : { 60.0f, 144.0f, 20.0f }) {
             Case c;
             c.name = n; c.hz = hz; c.seed = 8u + (uint32_t)q;
@@ -322,7 +322,14 @@ static int stepsCheck(bool verbose) {
                         if (hz >= 60.0f && a > acc) { acc = a; accAt = b.t - b.trip; bone = k; if (verbose && a > 1500.0f) std::printf("    acc %s %.2f %.0f q %d %.0f @%.3f %s\n", n, c.h, hz, q, a, accAt, b.rig.skel.bones[(size_t)k].name.c_str()); }
                     }
                 p2 = p1; p1 = b.pose.worldPos;
-                if (n == std::string("fence") && b.t > b.trip) in = std::max(in, b.pose.worldPos[(size_t)b.rig.chest].z + 0.10f - (b.fence.z - 0.1f));
+                if (n == std::string("fence") && b.t > b.trip) {
+                    const float face = b.fence.z - 0.1f;
+                    in = std::max(in, b.pose.worldPos[(size_t)b.rig.chest].z + 0.10f - face);
+                    for (int l = 0; l < 2; ++l) {
+                        const float palm = b.pose.worldPos[(size_t)b.rig.hand[l]].z - face;
+                        if (palm > hand) { hand = palm; handAt = b.t - b.trip; }
+                    }
+                }
                 for (int l = 0; l < 2; ++l) {
                     const Vec3 ball = b.pose.worldPos[(size_t)b.rig.toe[l]];
                     deep = std::max(deep, 0.02f - ball.y);
@@ -340,8 +347,8 @@ static int stepsCheck(bool verbose) {
         const bool walk = std::string(n) == "walk" || std::string(n) == "slip" || std::string(n) == "fence";
         const bool ok = (!walk || fell <= runs / 10) && slide < 0.02f && deep < 0.02f && acc < 400.0f && in < 0.02f;
         fails += !ok;
-        std::printf("  %s %-6s %.2f m/s: fell %d of %d, up after %.2f s, a sole slides %.3f, toe under %.3f, wall %.3f, jerk %.0f (%s @%.2f)\n", ok ? "ok  " : "FAIL", n, speed, fell, runs, took, slide, deep, in, acc,
-                    g_meshRig.skel.bones[(size_t)bone].name.c_str(), accAt);
+        std::printf("  %s %-6s %.2f m/s: fell %d of %d, up after %.2f s, a sole slides %.3f, toe under %.3f, wall %.3f, jerk %.0f (%s @%.2f), hand in %.3f @%.2f\n", ok ? "ok  " : "FAIL", n, speed, fell, runs, took, slide, deep, in, acc,
+                    g_meshRig.skel.bones[(size_t)bone].name.c_str(), accAt, hand, handAt);
     }
 
     return fails ? 1 : 0;
@@ -402,7 +409,7 @@ int main(int argc, char** argv) {
                 sh.cell(next, sc);
                 sh.setGround([&](float x, float z) { return b.world.height(nullptr, x, z); });
                 sh.ground(sc.at, 3.0f);
-                if (n == "fence" && b.t > b.trip) sh.box(b.fence, Vec3(0.9f, 1.0f, 0.02f), 0.0f, Vec3(0.6f, 0.6f, 0.55f));
+                if (n == "fence" && b.t > b.trip) sh.box(b.fence, Vec3(0.9f, 1.0f, 0.1f), 0.0f, Vec3(0.6f, 0.6f, 0.55f));
                 if (n == "wall") sh.box(Vec3(0.75f, 0.6f, 1.0f), Vec3(0.02f, 0.6f, 1.0f), 0.0f, Vec3(0.6f, 0.6f, 0.55f));
                 sh.body(g_mesh, g_meshRig, b.pose, b.rig.scale);
                 char s[64];

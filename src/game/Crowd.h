@@ -228,6 +228,9 @@ public:
     // How people get up (body/Rise.h, made by the game). Again whenever a body changes size.
     using RiseMaker = std::shared_ptr<RiseHook> (*)(void* user, const Actor& a);
     void setRise(RiseMaker make, void* user);
+    // How a trip or a slip is caught (body/Recover.h). Same rules.
+    using StepMaker = std::shared_ptr<StepHook> (*)(void* user, const Actor& a);
+    void setSteps(StepMaker make, void* user);
     void setWeatherTraction(float t) { m_weatherT = clampf(t, 0.05f, 1.20f); }
     void setWind(const Vec3& airVel) { m_wind = Vec3(airVel.x, 0.0f, airVel.z); }
     void setRain(float r) { m_rain = saturate(r); }

@@ -426,7 +426,7 @@ void StepRace::pickHands(const BodySense& s, float dt) {
         h.off = std::max(h.off - dt, 0.0f);
         const bool racing = m_state == State::Racing;
         if (!h.going && !h.on) {
-            if (!racing || h.off > 0.0f || m_race.v < 0.25f || speedShare() < 0.38f) continue;
+            if (!racing || h.off > 0.0f || m_race.v < 0.25f || speedShare() < (m_poser.drawn ? 0.10f : 0.38f)) continue;
             Vec3 at, n;
             bool pull = false;
             int box = -1, shape = -1;
