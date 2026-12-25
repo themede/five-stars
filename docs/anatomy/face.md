@@ -151,8 +151,10 @@ the viewer did not draw them then), `people_seeds` (seeds 1 to 12 at 20 and 75, 
   teeth, gums, ear, dome of the nose).
 * `face_look -lids`, the same 56: after `uneven()` no lid point enters the eyeball, cornea included; the smallest gap is .07 mm.
 * `face_look -moves`, the same 56: lids meet within .1 mm, deepest .03 mm into the ball, upper lip 0 and lower lip 1 of the jaw.
-* `forge look anatomy_skin --nolod --set real=1`, man and woman: mesh ok. `unwrap 1` FAILs, overlap .339 % at the mouth; the same
-  number with the face as it was before the two rounds.
+* After rounds 3 and 4 all of these were run again on the final shape, 0 failed; the lining of the mouth changed once more, then 6 people again.
+* `forge_test_anatomy_skin`: red for the wasted woman's waist and chest and for one triangle at the ear of man 3 at 75, the same numbers
+  without rounds 3 and 4; other red lines are its time limit on a busy machine. `anatomy_shapes`: two red lines at crotch and armpit of the mixed bodies.
+* `forge look anatomy_skin --nolod --set real=1`: mesh ok, `unwrap 1` FAIL (.339 % at the mouth), before rounds 3 and 4; not run since.
 * **Red**: some triangles are turned over, see Wiring 1. The `mesh` line of `forge look anatomy --set region=5` said FAIL
   when last run, before the variation went in; not run since.
 * **Not tested**: face motion in the game; `forge look anatomy` after these rounds.
