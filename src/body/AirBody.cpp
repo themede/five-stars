@@ -100,7 +100,8 @@ void AirBody::ground(const JumpState& hop, const CharacterState& cs, float dt, P
     // How far the hips go: v^2 over what the legs brake with. HeroMotion carries
     // the first of it over the seam, the rest is asked for here.
     const float hard = saturate((m_landV - 3.0f) / (speedOf(cfg.knees) - 3.0f));
-    const float deep = r.legReach * hard * lerpf(0.42f, 0.27f, m_landRun);
+    // Running, a hop of his own hardly shows: he has the next stride to lose the rest in.
+    const float deep = r.legReach * hard * lerpf(0.42f, 0.27f * hard, m_landRun);
     const float tDown = 0.13f + 0.05f * hard, tHold = 0.04f + 0.08f * hard, tUp = lerpf(0.28f, 0.50f, hard);
     float land = 0.0f;
     if (m_landT < tDown) land = std::sin(HALF_PI * m_landT / tDown);
@@ -244,8 +245,9 @@ void AirBody::air(const JumpState& hop, const CharacterState& cs, int lead, floa
     reach.lean = lerpf(0.10f, 0.02f, run) + 0.10f * hard;
     reach.bend = 0.10f + 0.12f * hard;
     reach.nod = nod;
-    reach.hip[L] = lerpf(0.42f, 0.62f, run); reach.knee[L] = lerpf(0.28f, 0.22f, run);
-    reach.hip[R] = lerpf(0.05f, -0.22f, run); reach.knee[R] = lerpf(0.55f, 1.05f, run);
+    // At a run the foot is already coming back under him when it meets the ground.
+    reach.hip[L] = lerpf(0.42f, 0.36f, run); reach.knee[L] = lerpf(0.28f, 0.22f, run);
+    reach.hip[R] = lerpf(0.05f, -0.12f, run); reach.knee[R] = lerpf(0.55f, 1.35f, run);
     for (int i = 0; i < 2; ++i) {
         const float d = i == L ? 0.09f : -0.05f;
         reach.hip[i] = lerpf(reach.hip[i], 0.34f + d + 0.16f * run, both);
@@ -329,11 +331,15 @@ void AirBody::air(const JumpState& hop, const CharacterState& cs, int lead, floa
     for (int i = 0; i < 2; ++i) {
         const Vec3 a = pose.worldPos[(size_t)r.foot[i]];
         const Quat q = pose.worldRot[(size_t)r.foot[i]];
-        float in = 0.0f;
+        float in = -1.0f;
         for (float z : { -0.055f * k, r.plan.ballZ }) {
             const Vec3 p = a + rotate(q, Vec3(0.0f, -r.ankleHeight, z));
             in = std::max(in, height(p.x, p.z, p.y) - p.y);
         }
+        // A straight leg folds with the root of what it is shortened by, so a foot met all
+        // at once throws the knee out in a frame. It begins a little above the floor.
+        const float soft = 0.025f * k;
+        if (in < soft) in = in > -soft ? (in + soft) * (in + soft) / (4.0f * soft) : 0.0f;
         // Deep at once is a wall beside him, not a floor he was on.
         if (in > 0.35f * k || in > std::max(m_lift[i] + 0.06f * k + 3.0f * dt, 0.12f * k)) in = 0.0f;
         // Up with the edge, down again as a leg that is let go of.
