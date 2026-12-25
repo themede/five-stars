@@ -117,6 +117,7 @@
 //                 -wallgait 0..2 is how fast)
 //                -walldemo [deg off square] -wallkind 0..4 (building, post, bench end, low and broad, planter)
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
+//                -entrydemo <from>[,<view>[,<kind>[,<height>]]] (into the car and out, game/EntryDemo.h)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
 //                -at <x,z,yawDeg> (start on foot there)
@@ -187,6 +188,8 @@
 #include "audio/Output.h"
 #include "render/AnimalMesh.h"
 #include "game/CarPlay.h"
+#include "game/EntryDemo.h"
+#include "game/SeatUse.h"
 #include "vehicle/VehicleFile.h"
 #include "game/Traffic.h"
 #include "game/Minimap.h"
@@ -807,6 +810,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (timesSquare) {
         taxiCab.pos = Vec3(-8.45f,0,-38.9f);
         taxiCab.yaw = PI;
+        // By the west kerb of 7th Avenue, the side a southbound cab lets out on.
+        taxi.addStop("W 44th St", Vec3(-4.4f, 0, -80.0f));
+        taxi.addStop("W 43rd St", Vec3(-4.4f, 0, -116.0f));
+        taxi.addStop("W 41st St", Vec3(-4.4f, 0, -188.0f));
+        taxi.addStop("W 47th St", Vec3(-4.4f, 0, 28.0f));
     }
     const ChassisSpec cabSpec=carChassis(CarKind::Hatchback);
     float cabSpin=0;
@@ -1221,7 +1229,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // like anybody else they get a skeleton built at that height. `rig` above
     // is only the rig the body MESH was authored around: it is the thing every
     // body in the world is skinned ONTO, and it is nobody in particular.
-    const Physique heroBody = makePhysique(1.82f, 0.15f);
+    // `-entrydemo` may ask for a short or a tall player.
+    float demoFrom[4] = {};
+    const bool demoTall = sscanf_s(flagText(L"-entrydemo").c_str(), "%f,%f,%f,%f", &demoFrom[0], &demoFrom[1], &demoFrom[2], &demoFrom[3]) >= 4;
+    const Physique heroBody = makePhysique(demoTall && demoFrom[3] > 1.0f ? demoFrom[3] : 1.82f, 0.15f);
     HumanRig heroRig;
     heroRig.build(heroBody.height);
     AssetKit heroAttach;
@@ -1382,6 +1393,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         nav.stampSolid(o.center, o.half, 0.40f);
     NavFollow navFollow;
     bool navToCar = false;
+    bool boardKeysFree = false;     // the movement keys were let go after the door key
     float navRepath = 0.0f;
 
     // Register them with the weapon world so rounds actually hit them.
@@ -1882,6 +1894,46 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         carplay.push(v.forward() * (v.spec.mass * speed), v.position());
         for (int i = 0; i < WheelCount; ++i) v.setWheelMotion(i, speed / v.tyreRadius(i), v.wheel(i).compression, 0.0f);
     }
+    // Seats that are not behind the player's own wheel: benches, chairs, the cab.
+    Rest rest;
+    CabRide cabRide;
+    rest.init(&heroRig);
+    cabRide.init(&heroRig, CarKind::Hatchback, &ground);
+    float cabYaw = taxiCab.yaw;
+    bool seatKeysFree = false;
+    auto seatUse = [&]() -> SeatUse& { return cabRide.on() ? (SeatUse&)cabRide : (SeatUse&)rest; };
+    auto aboard = [&]() { return carplay.entryActive() || seatUse().holds(); };
+    EntryDemo entryDemo;
+    if (sscanf_s(flagText(L"-entrydemo").c_str(), "%d,%d,%d,%f,%f", &entryDemo.from, &entryDemo.view,
+                 &entryDemo.kind, &entryDemo.height, &entryDemo.drive) >= 1) {
+        if (entryDemo.kind >= 0 && entryDemo.kind < (int)CarKind::Count) carplay.setKind((CarKind)(carKind = entryDemo.kind));
+        const Vehicle& v = carplay.car();
+        const Quat q = Quat::rotY(quatYawOf(v.rotation()));
+        Vec3 car = v.position(), at = entryDemo.start(car, q, v.spec.bodyWidth, v.spec.bodyLength);
+        if (entryDemo.from == 5) {
+            // The cab has parked too close to the driver's door.
+            const Vec3 by = car - rotate(q, Vec3(0.5f * (cabSpec.bodyWidth + v.spec.bodyWidth) + 0.30f, 0.0f, 0.0f));
+            taxiCab.pos = Vec3(by.x, 0.0f, by.z);
+            taxiCab.yaw = cabYaw = quatYawOf(q);
+        }
+        if (entryDemo.cab()) { car = taxiCab.pos; at = car + Vec3(1.5f, 0, -13.0f); }
+        if (entryDemo.seat()) {
+            float best = 1.0e9f;
+            const Vec3 near_ = hero.state().pos;
+            for (const CityFixture& f : village.fixtures()) {
+                if (f.kind != (entryDemo.from == 7 ? FixtureKind::Bench : FixtureKind::Cafe) || lengthXZ(f.base - near_) > best) continue;
+                best = lengthXZ(f.base - near_);
+                car = f.base;
+                at = f.base + f.out * (entryDemo.from == 7 ? 2.4f : -2.4f) + cross(Vec3(0, 1, 0), f.out) * (entryDemo.from == 7 ? 1.3f : 1.6f);
+                entryDemo.out = f.out * (entryDemo.from == 7 ? 1.0f : -1.0f);
+            }
+            entryDemo.base = car;
+        }
+        hero.setGroundHeight(ground.heightAt(at.x, at.z));
+        hero.teleport(at);
+        hero.setYaw(std::atan2(car.x - at.x, car.z - at.z));
+        loco.reset(hero.state());
+    }
     cameraFollowsCar(carplay.driving());
     if (hasFlag(L"-radio")) dash.setStation(1);
 
@@ -2365,8 +2417,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (sav.carKind >= 0 && sav.carKind < (int)CarKind::Count)
                 carplay.setKind((CarKind)sav.carKind);
             carplay.place(Vec3(sav.carPos.x, 0.0f, sav.carPos.z), sav.carYaw);
+            rest.reset();
+            cabRide.reset();
             if (carplay.driving() && !sav.driving)
-                hero.teleport(carplay.leave());
+                hero.teleport(carplay.putOut());
             else if (!carplay.driving() && sav.driving)
                 carplay.enter();
             cameraFollowsCar(carplay.driving());
@@ -2492,7 +2546,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     ThirdPersonCamera gameCamera;
     auto showSelection = [&](bool on) {
         if (on) {
-            if (devpanel.visible() || carplay.driving() || carplay.entryActive()) return;
+            if (devpanel.visible() || carplay.driving() || aboard()) return;
             previewWoman = woman;
             gameCamera = cam;
             cam.clearFixedView();
@@ -3009,16 +3063,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!selecting && win.keyPressed('P')) navToCar = !navToCar;
 
         // ---- car -----------------------------------------------------------
-        if (!selecting && win.keyPressed('F')) {
-            if (carplay.driving()) {
-                carplay.leave();
-                fists.reset();
-                cameraFollowsCar(false);
-            } else if (!fate.locked() && !carplay.entryActive() && !heroFall.active() &&
+        const bool doorKey = (entryDemo.car() && entryDemo.press(dt, carplay.driving(), carplay.entryActive())) ||
+                             (entryDemo.seat() && entryDemo.pressSeat(dt, rest.seated())) || win.keyPressed('F');
+        if (!selecting && doorKey) {
+            if (rest.on()) {
+                rest.leave();
+            } else if (cabRide.on()) {
+                // The cab is left by paying for it.
+            } else if (carplay.driving()) {
+                carplay.leave();            // out once it stands; the camera follows the body then
+            } else if (carplay.approaching() || carplay.entryActive()) {
+                carplay.cancelBoard();
+            } else if (!fate.locked() && !heroFall.active() &&
                        !swimmer.swimming() && !jumper.airborne() &&
                        !heroVault.active() &&
                        carplay.nearDoor(hero.state().pos) &&
-                       carplay.beginBoard(hero.state().pos, hero.state().yaw)) {
+                       carplay.beginBoard(hero.state().pos)) {
                 // A body on the floor or in the water is not getting in. And
                 // once it is in, those two machines have to let go or the
                 // seated pose loses to a swim or a knockdown.
@@ -3031,6 +3091,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 // The camera stays on the body until it is actually in the
                 // seat - cutting to the car while they are still opening the
                 // door is the same teleport the climb is here to replace.
+            } else if (!fate.locked() && !heroFall.active() && !swimmer.swimming() &&
+                       !jumper.airborne() && !heroVault.active() && !taxi.seated() &&
+                       rest.begin(village.fixtures(), hero.state().pos, carplay.around())) {
+                fists.reset();
+                seatKeysFree = false;
             }
         }
         if (carplay.driving() && win.keyPressed('V') && !devpanel.visible()) {
@@ -3092,20 +3157,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         taxiCab.free = !taxi.hired();
         if (!driving && !fate.locked() && !carplay.entryActive()) {
             float pocket = (float)fate.cash();
-            if (win.keyPressed('J')) {
+            const bool cabKey = entryDemo.cab() && !cabRide.on() && totalTime > 0.4f &&
+                                taxi.phase() != TaxiPhase::Riding && taxi.phase() != TaxiPhase::Hailing && !entryDemo.rode;
+            const bool cabPay = entryDemo.cab() && cabRide.seated() && taxi.phase() == TaxiPhase::Arrived;
+            if (win.keyPressed('J') || cabKey || cabPay) {
                 if (taxi.phase() == TaxiPhase::Idle || taxi.phase() == TaxiPhase::Refused)
                     taxi.hail(hero.state().pos, &taxiCab, 1, -1, wanted.stars(), pocket);
-                else if (taxi.phase() == TaxiPhase::Boarding)
-                    taxi.board(hero.state().pos);
+                else if (taxi.phase() == TaxiPhase::Boarding) {
+                    // Round to the door beside the driver, and in. Straight into
+                    // the seat only if that door has no room to open.
+                    seatKeysFree = false;
+                    if (cabRide.on()) cabRide.leave();
+                    else if (lengthXZ(hero.state().pos - taxiCab.pos) <= taxi.cfg.boardRadius && !rest.on() &&
+                             !heroFall.active() && !cabRide.begin(hero.state().pos, carplay.around()))
+                        cabRide.sitIn();
+                }
                 else if (taxi.phase() == TaxiPhase::Arrived) {
-                    if (taxi.pay(pocket)) fate.setCash((int)pocket);
+                    if (taxi.pay(pocket)) {
+                        fate.setCash((int)pocket);
+                        cabRide.leave();
+                        entryDemo.rode = true;
+                    }
                 }
             }
             if (win.keyPressed('H')) {
                 Vec3 drop;
                 if (taxi.skip(pocket, drop)) {
                     fate.setCash((int)pocket);
-                    hero.teleport(drop);
+                    if (cabRide.seated()) cabRide.leave();      // by the door, there
+                    else { cabRide.reset(); hero.teleport(drop); }
                     taxiCab.pos = drop;
                 }
             }
@@ -3139,6 +3219,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 drv.handbrake = win.keyDown(VK_SPACE) ? 1.0f : 0.0f;
             }
             if (demo) carAutopilot(totalTime, carplay.car().speed(), dt, carDemo, drv);
+            if (entryDemo.throttle()) drv.throttle = 0.6f;
             if (carScript) { drv = CarInput(); drv.steer = carAt[4]; drv.throttle = carAt[5]; }
             carplay.autoGear(drv);
             if (win.keyPressed('C')) dash.next();
@@ -3146,11 +3227,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
             moveDir = Vec3(0, 0, 0);          // the body is a passenger now
             gait = 1;
-        } else if (carplay.entryActive()) {
-            moveDir = Vec3(0, 0, 0);
-            gait = 1;
+        } else if (carplay.approaching() || carplay.entryActive()) {
+            // The way to the door and the climb have the legs. The movement
+            // keys take them back, if they went down after the door key did;
+            // on the way out a held key will do.
+            const bool keys = lengthXZ(moveDir) > 0.05f && !demo;
+            if (!keys) boardKeysFree = true;
+            if (keys && (boardKeysFree || !carplay.boarding()) &&
+                (carplay.approaching() || carplay.walkOff()))
+                carplay.cancelBoard();
+            else if (carplay.approaching() && !heroFall.active() && !swimmer.swimming())
+                moveDir = carplay.approach(dt, hero.state(), pose, gait);
+            else {
+                if (carplay.approaching()) carplay.cancelBoard();
+                moveDir = Vec3(0, 0, 0);
+                gait = 1;
+            }
+        } else {
+            boardKeysFree = false;
         }
-        if (taxi.seated()) {
+        if (seatUse().on()) {
+            // The same bargain as with the car: the way there has the legs, and
+            // the movement keys take them back once they have been let go of.
+            SeatUse& seat = seatUse();
+            const bool keys = lengthXZ(moveDir) > 0.05f && !demo;
+            if (!keys) seatKeysFree = true;
+            if (heroFall.active() || swimmer.swimming()) seat.reset();
+            else if (keys && seatKeysFree) {
+                if (!seat.walkOff()) { moveDir = Vec3(0, 0, 0); gait = 1; }
+            } else {
+                moveDir = Vec3(0, 0, 0);
+                if (seat.walking()) moveDir = seat.approach(dt, hero.state(), pose, gait);
+            }
+        } else if (taxi.seated()) {
             moveDir = Vec3(0, 0, 0);
             gait = 1;
         }
@@ -3293,13 +3402,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // it slides for the same reason he does, and the storm blows it about.
         carplay.update(dt, drv, weather.traction(), weather.out().wind);
         dash.update(dt, carplay.driving(), wanted.stars());
-        if (carplay.driving() && !driving) cameraFollowsCar(true);
+        if (carplay.driving() != driving) cameraFollowsCar(carplay.driving());
         if (carplay.consumeEntryFinished() && !carplay.driving()) {
             hero.setGroundHeight(carplay.entryFeet().y);
             hero.teleport(carplay.entryFeet());
             hero.setYaw(carplay.entryYaw());
             loco.reset(hero.state());
-            cameraFollowsCar(false);
+            Vec3 torn;
+            if (carplay.consumeThrown(torn)) heroFall.knock(hero, torn * 0.8f, 0.9f);
             // The sill is a step down onto whatever the weather left.
             // Dry tarmac is a step; ice or a bad leg is not.
             if (!heroFall.active() &&
@@ -3308,6 +3418,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     + 0.42f * (1.0f - hero.traction())
                     + 0.28f * heroWounds.limp(), 0.28f, 1.05f));
             }
+        }
+        rest.update(dt);
+        for (SeatUse* s : { (SeatUse*)&rest, (SeatUse*)&cabRide }) {
+            if (!s->consumeFinished()) continue;
+            hero.teleport(s->feet());
+            hero.setYaw(s->yaw());
+            loco.reset(hero.state());
         }
         for (const BodyImpact& im : carplay.impacts()) {
             if (im.energy > 450.0f)
@@ -3565,6 +3682,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ++nHull;
             }
         }
+        if (nHull < 40 && timesSquare) {
+            // The yellow cab is no part of the traffic.
+            hulls[nHull].center = taxiCab.pos + Vec3(0, 0.75f, 0);
+            hulls[nHull].half = Vec3(0.5f * cabSpec.bodyWidth, 0.70f, 0.5f * cabSpec.bodyLength);
+            hulls[nHull].rot = Quat::rotY(taxiCab.yaw);
+            ++nHull;
+        }
         debris.setHulls(hulls, nHull);
         carplay.setMovers(hulls + 1, nHull - 1);
         loose.buryCarSolids();
@@ -3790,7 +3914,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool autoVault = vaultDemo && !heroVault.active() && vaultOffer.ok &&
                                totalTime > 0.35f && totalTime < 0.55f;
         if ((spaceTap || autoVault) && vaultOffer.ok && !heroVault.active() &&
-            !driving && !carplay.entryActive() && !swimming &&
+            !driving && !aboard() && !swimming &&
             !heroFall.active() && !jumper.airborne() && !fate.locked()) {
             heroVault.begin(vaultOffer, hero.state().pos, hero.state().yaw, hero.state().speed);
         }
@@ -3801,7 +3925,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // drink, the float height. On land Space is a jump; in the water it
         // is already a kick. A knockdown or a climb owns the body the same
         // way, so the jumper lets go rather than fight them for Y.
-        if (swimming || driving || carplay.entryActive() || heroVault.active()) {
+        if (swimming || driving || aboard() || heroVault.active()) {
             // Those owners already wrote Y this frame. Releasing floating
             // here would snap a dive (or a climb) back to the bed.
             jumper.cancel(nullptr);
@@ -3821,7 +3945,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool downed = heroFall.active();
         // Hands are either on a weapon or free. Unarmed, the mouse buttons mean
         // something else entirely: left throws a punch, right puts the guard up.
-        const bool brawling = unarmed && !selecting && !driving && !carplay.entryActive() &&
+        const bool brawling = unarmed && !selecting && !driving && !aboard() &&
                               !downed && !swimming && !heroVault.active() &&
                               !fate.locked();
         bool guard = false;
@@ -3833,7 +3957,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             me.rig = &heroRig; me.pose = &pose; me.fists = &fists;
             me.aim = &heroAim; me.phys = &heroBody;
             me.yaw = hero.state().yaw; me.hands = brawling;
-            me.present = !driving && !carplay.entryActive();
+            me.present = !driving && !carplay.entryActive() && !cabRide.holds();
             crowd.setPlayerBody(me);
         }
         if (brawling) {
@@ -3866,22 +3990,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // was throwing punches toward the camera while the body followed WASD,
         // so a hook walked one way and landed another.
         const bool fistsUp = brawling && (guard || fists.busy());
-        bool aiming = !driving && !carplay.entryActive() && !downed && !swimming &&
+        bool aiming = !driving && !aboard() && !downed && !swimming &&
                       !heroVault.active() && !unarmed &&
                       (demoAim || aimPose || footScript.holds('x') || (win.mouseCaptured() && win.keyDown(VK_RBUTTON)));
         // Fired from the hip the body turns to the shot as well: the arms alone
         // cannot reach behind it. The camera stays where it is.
-        const bool trigger = gun.valid() && !unarmed && !driving && !carplay.entryActive() &&
+        const bool trigger = gun.valid() && !unarmed && !driving && !aboard() &&
             !downed && !swimming && !talk.talking() && !heroVault.active() && !fate.locked() &&
             (demoFire || (firePose && std::fmod(totalTime, 1.5f) < 0.05f) ||
              (win.mouseCaptured() && win.keyDown(VK_LBUTTON)));
         const bool aimed = aiming || trigger ||
-            (shotAge < 0.70f && !unarmed && !driving && !carplay.entryActive() &&
+            (shotAge < 0.70f && !unarmed && !driving && !aboard() &&
              !downed && !swimming && !heroVault.active());
         hero.setAimLock(aimed || fistsUp, aimYaw);
         if (aimed) gait = std::min(gait, 1);
         hero.setGaitCap(fistsUp ? 0 : 2);
-        hero.setCrouch(requestCrouch && !selecting && !driving && !carplay.entryActive() &&
+        hero.setCrouch(requestCrouch && !selecting && !driving && !aboard() &&
                        !downed && !swimming && !heroVault.active() && !jumper.airborne() &&
                        !fate.locked() && !talk.talking());
         if (heroVault.active()) {
@@ -3953,7 +4077,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hero.soak(heroHeat.sweat() * 0.10f * dt);
         loco.setLimp(heroWounds.limp(), heroWounds.limpSide());
         if ((!heroWounds.conscious() || heroHeat.collapsing()) &&
-            !driving && !carplay.entryActive() && !swimming) {
+            !driving && !aboard() && !swimming) {
             if (heroFall.active()) heroFall.holdDown();
             else                   heroFall.trip(hero, 1.0f);
         }
@@ -3968,12 +4092,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!driving && !swimming)
             moveDir = crowd.floor().bend(0, hero.state().pos, moveDir);
         moveDir = heroWalls.steer(dt, hero, driving || swimming || heroFall.active() || heroVault.active() ||
-                                            jumper.airborne() || carplay.entryActive() || taxi.seated(),
+                                            jumper.airborne() || aboard() || carplay.approaching() ||
+                                            seatUse().on() || taxi.seated(),
                                   moveDir, gait);
         hero.update(moveDir, gait, dt);
         heroWalls.soften(dt, hero);
         const bool brushOff = heroFall.active() || heroVault.active() || swimming || brawling ||
-                              driving || carplay.entryActive() || taxi.seated();
+                              driving || aboard() || taxi.seated();
         if (!brushOff) hero.addImpulse(heroBrush.push(dt, hero.state().velocity));
         guardAfter("hero.update");
         if (heroStand.ok && !driving && !swimming &&
@@ -4105,7 +4230,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             npcYield[i] = 0.0f;
             npcHit[i] = Vec3();
         }
-        if (!driving && !carplay.entryActive()) {
+        if (!driving && !aboard()) {
             heroYield = loose.shoveBody(hero.state().pos, kPlayerRadius,
                                         hero.state().velocity, hero.mass());
             heroHit = loose.lastShoveOnBody();
@@ -4122,7 +4247,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
             }
         }
-        if (!carplay.driving() && !carplay.entryActive())
+        if (!carplay.driving() && !aboard())
             remotes.shoveLocal(hero, kPlayerRadius, hero.mass());
         remotes.shoveCrowd(crowd);
         // Every car on the street is met as a solid inside resolve() - the
@@ -4131,9 +4256,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         float pedHp[48];
         const int pedN = crowd.count() < 48 ? crowd.count() : 48;
         for (int i = 0; i < pedN; ++i) pedHp[i] = crowd.actor(i).health;
-        crowd.setPlayerAboard(driving || carplay.entryActive() || taxi.seated());
+        crowd.setPlayerAboard(driving || aboard() || taxi.seated());
         {
-            const bool away = driving || carplay.entryActive() || taxi.seated() || swimming ||
+            const bool away = driving || aboard() || taxi.seated() || swimming ||
                               jumper.airborne() || heroVault.active();
             crowd.setPlayerGround(away ? nullptr : &heroRig, &pose, heroUnder.raised());
         }
@@ -4350,6 +4475,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hero.teleport(carplay.entryFeet());
             hero.setYaw(carplay.entryYaw());
             hero.setVelocity(Vec3());
+        } else if (seatUse().holds()) {
+            hero.setGroundHeight(seatUse().feet().y);
+            hero.teleport(seatUse().feet());
+            hero.setYaw(seatUse().yaw());
+            hero.setVelocity(Vec3());
         } else if (carplay.driving()) {
             hero.teleport(carplay.car().seatPoint(true));
         } else if (vaultOwned) {
@@ -4477,6 +4607,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             pose = carplay.driverPose();
             heroMotion.forget();
             fists.reset();
+        } else if (seatUse().holds()) {
+            pose = seatUse().pose();
+            heroMotion.forget();
+            fists.reset();
         } else if (vaultOwned) {
             fists.reset();
             heroMotion.finish(MoveMode::Vault, cs, 0.0f, dt, pose);
@@ -4495,6 +4629,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             loco.update(cs, dt, pose);
             heroFall.handOver(dt, hero, pose);
+            carplay.handOver(dt, pose);
+            rest.handOver(dt, pose);
+            cabRide.handOver(dt, pose);
             heroMotion.finish(MoveMode::Gait, cs, jumper.state().windup, dt, pose);
             heroUnder.walk(dt, crowd.floor(), 0, cs, loco, pose);
             {
@@ -4528,7 +4665,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (brawling) { crowd.playerAim(dt); fists.update(dt, cs, pose); }
             else {
                 // A gun drawn with the fists up: they come down on the way to it.
-                if (!unarmed && fists.raised() && !driving && !carplay.entryActive() &&
+                if (!unarmed && fists.raised() && !driving && !aboard() &&
                     !downed && !swimming && !heroVault.active() && !fate.locked()) {
                     fists.drop();
                     fists.update(dt, cs, pose);
@@ -4635,8 +4772,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         {
             WastedWarp warp;
             if (fate.consumeWarp(warp)) {
-                if (warp.eject && carplay.driving()) {
-                    carplay.leave();
+                rest.reset();
+                cabRide.reset();
+                if (warp.eject) {
+                    carplay.putOut();
                     fists.reset();
                     cameraFollowsCar(false);
                 }
@@ -4714,7 +4853,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         Vec3 gripPos = loco.gripPos();
         Quat gripRot = loco.gripRot();
         if (resident.valid()) {
-            const bool inCar = driving || carplay.entryActive();
+            const bool inCar = driving || aboard();
             shotAge = trigger ? 0.0f : shotAge + dt;
             WeaponHoldInput hi;
             hi.armed  = !unarmed && gun.valid() && !inCar;
@@ -4945,8 +5084,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         if (wanted.endingReady()) {
             const Vec3 pad = wanted.respawnPoint();
-            if (carplay.driving()) {
-                carplay.leave();
+            rest.reset();
+            cabRide.reset();
+            if (carplay.driving() || carplay.entryActive()) {
+                carplay.putOut();
                 fists.reset();
                 cameraFollowsCar(false);
             }
@@ -4963,7 +5104,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const Vec3 cabStart=taxiCab.pos;
         taxi.drive(dt, taxiCab.pos, taxiCab.yaw);
         cabSpin += lengthXZ(taxiCab.pos-cabStart)/cabSpec.tyre.radius;
-        if (taxi.seated()) {
+        // It turns like a car, not like the arrow it is steered by.
+        cabYaw = wrapPi(cabYaw + clampf(wrapPi(taxiCab.yaw - cabYaw), -2.2f * dt, 2.2f * dt));
+        cabRide.place(taxiCab.pos + Vec3(0, ground.heightAt(taxiCab.pos.x, taxiCab.pos.z) - taxiCab.pos.y + cabSpec.cgHeight, 0), cabYaw);
+        cabRide.update(dt);
+        if (cabRide.seated() && taxi.phase() == TaxiPhase::Boarding && taxi.board(taxiCab.pos) && timesSquare) {
+            // Into the lane first, then along it.
+            const Vec3 lane(-4.0f, 0, taxiCab.pos.z + (taxi.destPos().z < taxiCab.pos.z ? -6.0f : 6.0f));
+            taxi.setWaypoints(&lane, 1);
+        }
+        if (cabRide.holds()) {
+            pose = cabRide.pose();
+            hero.setGroundHeight(cabRide.feet().y);
+            hero.teleport(cabRide.feet());
+            hero.setYaw(cabRide.yaw());
+        } else if (taxi.seated()) {
             const Vec3 fwd(std::sin(taxiCab.yaw), 0.0f, std::cos(taxiCab.yaw));
             const Vec3 right = cross(Vec3(0, 1, 0), fwd);
             hero.teleport(taxiCab.pos + fwd * -0.25f + right * 0.42f);
@@ -4976,6 +5131,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The camera does not know what it is following: a car hands it the
         // same CharacterState a person does, only with a car's speeds in it.
         const CharacterState camState = carplay.driving() ? carplay.cameraState() : cs;
+        if (entryDemo.on()) {
+            wanted.reset();             // no arrest in the middle of a picture
+            Vec3 eye, at;
+            if (entryDemo.seat()) entryDemo.seatCamera(eye, at);
+            else if (entryDemo.cab()) entryDemo.camera(taxiCab.pos, Quat::rotY(cabYaw), cabSpec.bodyWidth, 0.0f, eye, at);
+            else entryDemo.camera(carplay.car().position() - Vec3(0, carplay.car().spec.cgHeight, 0),
+                             Quat::rotY(quatYawOf(carplay.car().rotation())),
+                             carplay.car().spec.bodyWidth, carplay.cockpit().hip.z, eye, at);
+            cam.setFixedView(eye, at, 0.80f);
+        }
         // The camera must be allowed to follow the body under the surface, so
         // its floor is the sea bed rather than the old flat plane.
         cam.floorHeight = water.bedHeight(cs.pos.x, cs.pos.z) + 0.30f;
@@ -5470,7 +5635,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const Vec3 tint(.99f,.53f,.012f);
             const Vec3 p=taxiCab.pos+Vec3(0,ground.heightAt(taxiCab.pos.x,taxiCab.pos.z),0);
             traffic.drawCar(gfx,depth,cam.position(),CarKind::Hatchback,p+Vec3(0,cabSpec.cgHeight,0),
-                            taxiCab.yaw,0,cabSpin,tint);
+                            cabYaw,0,cabSpin,tint,0,0,0,0,cabRide.door());
             // The availability light rides on the crown of the roof.
             if (!depth) {
                 Material lamp=Materials::polymer();
@@ -5479,7 +5644,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gfx.setMaterial(lamp);
             }
             const Mat4 roof=matScale(Vec3(.68f,.175f,.235f)) *
-                matFromQuatPos(Quat::rotY(taxiCab.yaw),p+Vec3(0,cabSpec.bodyHeight+.074f,0));
+                matFromQuatPos(Quat::rotY(cabYaw),p+Vec3(0,cabSpec.bodyHeight+.074f,0));
             gfx.drawStatic(boxMesh,roof,taxi.hired()?Vec3(.09f):Vec3(1,.78f,.32f),depth);
         };
         auto drawDepthOnly = [&](bool withGround) {

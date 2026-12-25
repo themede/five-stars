@@ -32,6 +32,7 @@
 #include "../world/Ground.h"
 #include "CarBody.h"
 #include "Character.h"
+#include "DoorWalk.h"
 
 namespace pm {
 
@@ -139,22 +140,47 @@ public:
 
     // ---- the player --------------------------------------------------------
     bool driving() const { return m_driving; }
+    // What stands and drives about, for whoever has to walk round it.
+    NearSolids around() const { return NearSolids{ m_blocks, &m_movers }; }
     bool nearDoor(const Vec3& feet, float* outDist = nullptr) const;
     // Instant sit. Used by `-car` and anything else that wants the body already
     // in the seat: the climb is a different call, because cutting to the seat
     // is what this used to do for every F press.
     bool enter();
-    // Walk to the door, open it, sit, shut it. False if already in, already
-    // climbing, or the car is moving too fast to board.
-    bool beginBoard(const Vec3& feet, float yaw);
-    Vec3 leave();               // starts the climb out; returns the stand spot
+    // Go to the door, open it, sit, shut it: the driver's own door, round the
+    // car if need be, and the other one with a move across the seats when that
+    // is up against something. False if already in, already on the way, the car
+    // is moving, or neither door opens.
+    bool beginBoard(const Vec3& feet);
+    // On the way to the handle. The character does the walking: approach() says
+    // where to, and starts the climb from `pose` once it is there.
+    bool approaching() const { return m_walk.on(); }
+    Vec3 approach(float dt, const CharacterState& who, const Pose& pose, int& gait);
+    // Not after all: the walk is called off, or the climb if it still can be.
+    void cancelBoard();
+    // Out by the door. A car on the move is stopped first; asked again before it
+    // stands, the driver stays. False: nobody to get out.
+    bool leave();
+    // Out this instant, no climb: a respawn, a load. Returns where to stand.
+    Vec3 putOut();
+    // The body that was climbing is on its feet and wants to go: it may.
+    bool walkOff() { return m_entry.canWalkOff() && m_entry.cancel(); }
+    // The car was knocked away from under somebody getting in or out of it. Once.
+    bool consumeThrown(Vec3& vel);
+    // Lets go of the last pose of the climb over the first steps after it.
+    void handOver(float dt, Pose& pose);
 
     bool  entryActive() const { return m_entry.active(); }
-    bool  boarding() const { return m_entry.active() && !m_entry.inSeat(); }
+    bool  boarding() const { return m_walk.on() || (m_entry.active() && m_entry.entering()); }   // on the way in
     bool  entering() const { return m_entry.entering(); }
-    Vec3  entryFeet() const { return m_entry.feet(); }
-    float entryYaw() const { return m_entry.yaw(); }
-    bool  consumeEntryFinished() { return m_entry.consumeFinished(); }
+    Vec3  entryFeet() const { return m_steppedOut ? m_outAt : m_entry.feet(); }
+    float entryYaw() const { return m_steppedOut ? quatYawOf(m_car.rotation()) : m_entry.yaw(); }
+    bool  consumeEntryFinished() {
+        if (m_entry.consumeFinished()) { m_steppedOut = false; return true; }
+        const bool f = m_steppedOut && !m_outTold;
+        m_outTold = true;
+        return f;
+    }
     const Pose& driverPose() const { return m_driverPose; }
 
     // What the third person camera follows. The camera only ever wanted a
@@ -192,6 +218,7 @@ private:
     void rebuildCockpit();
     Doorway makeDoorway(bool leftSide) const;
     void    poseDriver(float dt, const CarInput& use);
+    void    beginOut();
 
     Vehicle    m_own;                      // the chassis, unless a CrashCar brings its own
     std::unique_ptr<CrashCar> m_crash;     // -newcar
@@ -205,6 +232,21 @@ private:
     bool       m_driving = false;
     bool       m_leftDoor = true;
     VehicleEntry m_entry;
+    DoorWalk   m_walk;
+    float      m_doorRoom = 1.05f;         // how far the one in use may open here
+    // A bus: its doors slide, and there is a whole cabin between them and the
+    // wheel. Nobody is taken through its wall: they walk to the front door and
+    // are at the wheel, and the other way round.
+    bool       noDoors() const;
+    Vec3       busDoor() const;
+    bool       m_steppedOut = false, m_outTold = false;
+    Vec3       m_outAt;
+    GpuMesh    m_tread;                    // the step of a high cab
+    bool       m_wantOut = false;          // braking to a stop to get out
+    bool       m_thrown = false;
+    float      m_handOver = 0.0f;          // seconds of the climb's last pose left
+    const std::vector<SolidBox>* m_blocks = nullptr;
+    std::vector<MovingHull> m_movers;
 
     // The bodywork, in the pieces a car is made of: one welded shell, eight
     // bolted-on panels and four panes. Each one deforms with the dent field
@@ -269,6 +311,8 @@ private:
     HumanRig*  m_rig = nullptr;
     SeatedPose m_seated;
     Pose       m_seatScratch;           // seated solve, so entry can blend onto it
+    SeatedPose m_beside;                // the same in the other seat, on the way through it
+    Pose       m_besidePose;
     Pose       m_driverPose;
     std::vector<Mat4> m_driverBones;
     const HumanRig*   m_meshRig = nullptr;

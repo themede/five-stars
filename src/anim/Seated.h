@@ -44,6 +44,10 @@ struct SeatRig {
     // Legs that do not reach `pedal` hang over it, or lie on it if the knee
     // does not get that far.
     float edge = 0.36f;
+    // The body of build(height) has always sat with its elbows rolled inside
+    // out; true turns them the right way for it as well. Whoever moves an arm
+    // on and off the wheel needs both ends of that to be the same arm.
+    bool  elbows = false;
 };
 
 // Where the seat, the wheel and the pedals are, in the car's own space. Derived
