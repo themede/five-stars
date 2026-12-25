@@ -34,6 +34,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 #include "../core/Math.h"
@@ -97,6 +98,8 @@ enum class DriveState : int {
 };
 
 struct TrafficCar {
+    // Of another stock than the seven kinds: what it is there, -1 for none (Traffic::dress).
+    int      model = -1, modelLook = 0;
     // ---- where it is on the network ----------------------------------------
     LaneRef  lane;              // the lane it belongs to (the one it is leaving,
                                 // while it is changing lanes)
@@ -299,6 +302,10 @@ public:
                  float clock = 0.0f, float blinker = 0.0f, float pitch = 0.0f) const;
     // How far away the last car is drawn.
     float drawFar = 180.0f;
+    // A city with cars of its own: picks one for a newcomer and gives its size (the seed, the
+    // car to fill in), and draws it (metres from the eye, for a shadow or a prepass).
+    std::function<ChassisSpec(uint32_t, TrafficCar&)> dress;
+    std::function<void(Renderer&, const TrafficCar&, float, bool)> drawOwn;
     // Headlights and tail lights, for once the sun is down. `dim` is the same
     // 0..1 the street lamps come up with, and the budget is shared with them -
     // only the few nearest cars get a real light, the rest stay emissive.

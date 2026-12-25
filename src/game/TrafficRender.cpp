@@ -244,6 +244,11 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
 
 void Traffic::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
     for (const TrafficCar& c : m_cars) {
+        if (c.model >= 0 && drawOwn) {
+            const float away = lengthXZ(c.pos - viewPos);
+            if (away <= (shadowPass && !r.inDepthPrepass() ? 55.0f : drawFar)) drawOwn(r, c, away, shadowPass);
+            continue;
+        }
         drawCar(r, shadowPass, viewPos, c.kind, c.pos, c.yaw, c.steer,
                 c.wheelSpin, c.paint, c.brakeLight, c.damage, c.clock, c.blinker, c.pitch);
     }

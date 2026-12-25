@@ -161,7 +161,7 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
 
     // The body comes from the very spec the player's car is built from, so a van
     // in the traffic is the same size as a van the player can drive.
-    const ChassisSpec sp = carChassis(c.kind);
+    const ChassisSpec sp = dress ? dress((uint32_t)(rnd01() * 16777216.0f), c) : carChassis(c.kind);
     c.halfLength  = sp.bodyLength * 0.5f;
     c.halfWidth   = sp.bodyWidth * 0.5f;
     c.cgHeight    = sp.cgHeight;
@@ -173,7 +173,7 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
     c.reckless   = rnd01() < cfg.recklessFrac;
     // A pushy driver is a quick one off the line as well as a close one behind.
     c.reaction   = rndRange(cfg.reactMin, cfg.reactMax) * (1.25f - 0.5f * c.aggression);
-    c.paint      = kTrafficPaint[(int)(rnd01() * (float)kPaintCount) % kPaintCount];
+    if (c.model < 0) c.paint = kTrafficPaint[(int)(rnd01() * (float)kPaintCount) % kPaintCount];
 
     const float limit = m_net->laneSpeed(lane);
     c.temper = rndRange(0.80f, 1.02f + 0.20f * c.aggression);

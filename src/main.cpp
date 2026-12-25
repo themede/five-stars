@@ -195,6 +195,9 @@
 #include "game/ChatterBody.h"
 #include "game/ChatterScreen.h"
 #include "game/StreetScenesDraw.h"
+#include "game/CurbCarsRender.h"
+#include "game/CurbCarsRoad.h"
+#include "game/CurbLife.h"
 #include "game/CityEvents.h"
 #include "game/CityEventsDraw.h"
 #include "game/CityAnimals.h"
@@ -1606,6 +1609,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         traffic.cfg.popDist = 220.0f;
         traffic.drawFar = 420.0f;
     }
+    // The city's own cars: those that stand at its kerbs, and those of its traffic.
+    CurbCars        curb;
+    CurbCarStock    carStock;
+    CurbCarsRender  curbRender;
+    CurbFeed        curbFeed;
+    CurbLife        curbLife;
+    std::vector<CurbSight>      curbRoad;
+    std::vector<NewYork::Solid> curbSolids;
+    std::vector<EventPerson>    alsoThere;
+    if (newYork) {
+        curb.survey(nyc, roads);
+        carStock.create();
+        curbRender.create(carStock);
+        traffic.dress = [&](uint32_t seed, TrafficCar& c) {
+            const CurbRoadCar b = curbRoadCar(seed, curbFeed.hour);
+            c.model = (int)b.model; c.modelLook = b.look; c.paint = b.paint;
+            c.kind = curbKind(b.model);
+            return curbChassis(b.model);
+        };
+        traffic.drawOwn = [&](Renderer& r, const TrafficCar& c, float away, bool depth) {
+            CurbRoadCar b;
+            b.model = (NyCarId)c.model; b.look = c.modelLook; b.paint = c.paint;
+            CurbRoadState s;
+            s.pos = c.pos; s.yaw = c.yaw; s.pitch = c.pitch; s.steer = c.steer; s.wheelSpin = c.wheelSpin;
+            s.brakeLight = c.brakeLight; s.damage = c.damage; s.clock = c.clock; s.blinker = c.blinker; s.night = curbFeed.night;
+            carStock.draw(r, curbRoadPose(b, s), CurbCarStock::lodAt(away), away,
+                          !depth ? CurbPass::Scene : r.inDepthPrepass() ? CurbPass::Prepass : CurbPass::Shadow, c.damage);
+        };
+    }
     traffic.init(&roads, 0x7A4F1Cu);
     traffic.setAssetRoot(assetRoot);
     if (!traffic.createMeshes(gfx)) {
@@ -2470,6 +2502,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (pages)
             for (const NewYork::Solid& s : pages->solids())
                 if (length(s.center - at) < nyc.cfg.solidLoad) poolNear.insert(poolNear.begin(), s);
+        curb.solidsNear(at, 45.0f, curbSolids);
+        poolNear.insert(poolNear.begin(), curbSolids.begin(), curbSolids.end());
         const Vec3 nowhere(0.0f, -1000.0f, 0.0f);
         for (int i = 0; i < poolSlots - kEventSlots; ++i) {          // the last are the events'
             const size_t k = (size_t)(poolBase + i);
@@ -3982,6 +4016,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         trafficObstacles.clear();
         if (newYork) {
             service.obstacles(trafficObstacles);
+            for (const CurbBlock& b : curb.blocks()) {
+                TrafficObstacle o;
+                o.pos = b.pos; o.vel = b.vel; o.fwd = b.fwd; o.vehicle = true;
+                o.halfLength = b.halfLength; o.halfWidth = b.halfWidth; o.radius = b.halfLength; o.mass = 1400.0f;
+                trafficObstacles.push_back(o);
+            }
             for (const EventGate& g : events.gates()) {
                 if (lengthXZ(g.pos - cam.position()) > 260.0f) continue;
                 TrafficObstacle o;
@@ -5461,6 +5501,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (e.entity >= 0) break;                 // it hit somebody, not a thing
                 // `dir` on an impact is the surface normal, so the round was
                 // travelling into it.
+                if (CurbTrace at; newYork && curb.trace(e.pos + e.dir * 0.6f, e.dir * -1.0f, 1.4f, at)) { curb.shoot(at); break; }
                 if (!carplay.takeBullet(e.pos, e.dir * -1.0f, e.value)) {
                     if (loose.hitPoint(e.pos, e.dir * -1.0f, e.value))
                         earMix.impact(e.pos, e.value);
@@ -5469,6 +5510,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 break;
             case WeaponEventType::Explosion: {
+                if (newYork) curb.blast(e.pos, std::max(e.value, 3.0f));
                 // The event carries the radius and the damage; the blast is
                 // worth roughly a kilojoule of structure per point of it.
                 const float energy = (float)e.count * 1100.0f;
@@ -6067,6 +6109,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         if (white) weather.setKind(WeatherKind::Snow, 10.0f);
                     }
                 }
+                // ---- the cars at the kerbs
+                curbRoad.clear();
+                for (const VehicleSense& s : streetCars) curbRoad.push_back({ s.pos, s.vel, s.halfLength });
+                curbFeed.day = events.day(); curbFeed.hour = timeOfDay; curbFeed.eye = ef.eye; curbFeed.look = ef.aim;
+                curbFeed.player = ef.player; curbFeed.night = lampDim; curbFeed.road = &curbRoad;
+                if (carplay.driving())
+                    for (const BodyImpact& im : carplay.car().impacts()) if (im.energy > 450.0f) curb.bump(im.point, 0.8f, std::fabs(jobSpeedWas));
+                curb.update(curbFeed, dt);
+                curbRender.update(gfx, curb, ef.eye, dt);
+                curbLife.update(curb.events(), dt);
+                for (const CurbEvent& e : curb.events())
+                    if (e.kind == CurbEventKind::PullOut || e.kind == CurbEventKind::Arrive) poolAt = Vec3(1e9f, 0, 1e9f);     // the kerb has changed
+
                 sceneFeed.seconds = nycSeconds; sceneFeed.day = events.day(); sceneFeed.hour = timeOfDay; sceneFeed.rain = ff.rain;
                 sceneFeed.wind = ef.wind; sceneFeed.eye = ff.eye; sceneFeed.fwd = ff.fwd; sceneFeed.cosView = ff.cosView;
                 sceneFeed.player = ef.player; sceneFeed.afoot = ff.afoot;
@@ -6099,7 +6154,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 animals.show(*animalThings, af.eye);
                 eventPress = animalPress = false;
                 const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
-                eventsDraw.update(events.scene(), nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &animals.people());
+                alsoThere = animals.people();
+                alsoThere.insert(alsoThere.end(), curbLife.people.begin(), curbLife.people.end());
+                eventsDraw.update(events.scene(), nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &alsoThere);
                 scenesDraw.update(scenes, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
                 chatScreen.also.clear();
                 for (const SceneWord& w : scenes.words()) {
@@ -6118,6 +6175,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 cityEar->noise.clear();
                 for (const EventNoise& n : events.scene().noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
+                for (const EventNoise& n : curbLife.noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
                 for (const EventNoise& n : scenes.noise()) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id ^ 0x20000000u });
                 for (const EventNoise& n : animals.noise()) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id ^ 0x40000000u });
                 cityEar->also.clear();
@@ -6360,6 +6418,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             carplay.draw(gfx, true);
             drawCab(true);
             if (kTrafficCars > 0) traffic.draw(gfx, true, cam.position());
+            if (newYork) curbRender.draw(gfx, curb, true);
             if (jobProps) { jobProps->drawCars(gfx, traffic, cam.position(), true); storyProps->drawCars(gfx, traffic, cam.position(), true); }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -6554,6 +6613,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The traffic, after the player's car: same meshes, same materials, one
         // body and four wheels each.
         if (kTrafficCars > 0) traffic.draw(gfx, false, cam.position());
+        if (newYork) curbRender.draw(gfx, curb, false);
         if (jobProps) { jobProps->drawCars(gfx, traffic, cam.position(), false); storyProps->drawCars(gfx, traffic, cam.position(), false); }
         for (int i = 0; i < remotes.count(); ++i) {
             const RemoteBody* r = remotes.at(i);
@@ -7463,6 +7523,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     gfx.setOverlay(nullptr, nullptr);
     devui.shutdown();
     town.release();
+    curbRender.release();
+    carStock.release();
     gfx.shutdown();
     win.destroy();
     if (!startAgain.empty()) {

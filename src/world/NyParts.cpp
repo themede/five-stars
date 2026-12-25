@@ -10,7 +10,6 @@
 #include "NyRoofs.h"
 #include "NyCivic.h"
 #include "NyHomes.h"
-#include "NyParking.h"
 #include "NyShops.h"
 #include "NyStreet.h"
 #include "NySubway.h"
@@ -31,7 +30,6 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out, unsign
     if (!(without & NyWithoutCivic)) buildNyCivic(city, net, out);
     buildNyShops(city, net, out);        // after the rest: doors keep clear of what already stands
     if (!(without & NyWithoutHomes)) buildNyHomes(out);
-    buildNyParking(city, net, out);
     // A lift with no light of its own is a black box at night.
     for (const NyPlace& p : out.places) {
         if (p.use != NyUse::Lift) continue;

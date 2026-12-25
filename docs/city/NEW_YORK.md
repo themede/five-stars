@@ -328,3 +328,13 @@ something for the player on `F`. Walkers go round them, their words use the plat
 their boxes share the 64 slots of the events, the nearest first. Tests: street_scenes 32 checks,
 street_scenes_things 5, folk_town 20, 0 failed. Frame 6.6 ms on average, 8.1 at the 95th
 percentile (500 frames). Movers have no van; not every scene has been looked at in the game.
+
+## Cars (2026-12-25)
+
+`src/world/NyCars*`: 31 invented models of 1957 to 2021 in three levels; `src/game/CurbCars*`:
+5,980 kerb places with their own calendar, cars that pull out and park, vans that unload, tickets,
+clamps, alarms, glass and tyres that can be shot; `CurbLife.h` shows who is at their doors. They
+replace `NyParking`, and the traffic drives the same models through two hooks (`Traffic::dress`,
+`Traffic::drawOwn`), so the other districts keep their seven kinds. Tests: ny_cars 2,736 checks,
+curb_cars 40, curb_cars_draw 45, traffic_flow as before, 0 failed. Frame 6.2 ms on average, 7.4 at
+the 95th percentile (500 frames). A double-parked van is an obstacle, the street is not closed for it.
