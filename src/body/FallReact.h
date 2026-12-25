@@ -77,6 +77,8 @@ private:
     FallRoll  m_roll;
     bool      m_rolled = false;      // one roll to a fall
     bool      m_spent = false;
+    bool      m_ran = false;         // it began at a run
+    float     m_fromY = 0.0f;        // the ground where it began
     Spring1   m_headlong;            // 0..1, coming in head first
     float     m_loose = 0.0f;        // s left of the way out of a roll
     bool      m_tumbling = false;

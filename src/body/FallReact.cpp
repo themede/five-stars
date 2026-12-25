@@ -28,6 +28,8 @@ void FallReact::begin(const BodySense& s, const BodyEvent& why) {
     m_loose = 0.0f;
     m_headlong.reset(0.0f);
     m_mood = rnd01();
+    m_ran = lengthXZ(s.comVel) > 3.2f;
+    m_fromY = groundUnder(s, s.com);
     m_roll.reset();
     for (Hand& h : m_hand) h = Hand();
     if (m_rig) m_ease.begin(*m_rig, s);
@@ -290,7 +292,10 @@ BodyMode FallReact::update(const BodySense& s, float dt, BodyGoal& goal) {
     // Too fast to stop, or turning over whatever the arms do: with it, then.
     if (!m_rolled && !m_spent && m_clock >= m_delay && m_clock < m_delay + 0.35f && FallRoll::wanted(s)) {
         m_rolled = true;
-        m_roll.begin(s, m_mood * able > 0.45f);
+        // On the feet again only out of a run, on the level: nobody rolls down
+        // a staircase and walks off.
+        const bool level = std::fabs(groundUnder(s, s.com + s.comVel * 0.3f) - m_fromY) < 0.12f;
+        m_roll.begin(s, m_ran && level && m_mood * able > 0.45f);
     }
     if (m_roll.active()) {
         switch (m_roll.update(s, dt, goal)) {
@@ -430,8 +435,9 @@ BodyMode FallReact::update(const BodySense& s, float dt, BodyGoal& goal) {
         goal.strength[idx(Part::ShinL) + i] *= lerpf(1.0f, 0.06f, up);
     }
     topple(s, soft, able, goal);
-    // A neck is worth holding to the last.
-    goal.strength[idx(Part::Head)] = std::max(goal.strength[idx(Part::Head)], awake ? lerpf(1.0f, 0.06f, settle) * able : 0.45f * able);
+    // A neck is worth holding to the last: until the head has come down with it.
+    const float nodOff = smoothstep01((m_down - 0.55f) / 0.5f);
+    goal.strength[idx(Part::Head)] = std::max(goal.strength[idx(Part::Head)], awake ? lerpf(1.0f, 0.06f, nodOff) * able : 0.45f * able);
 
     goal.strength[idx(Part::Head)] = std::max(goal.strength[idx(Part::Head)], 0.95f * again * able);
 

@@ -47,9 +47,7 @@ bool FallRoll::wanted(const BodySense& s) {
     // On the front the arms can still deal with a body coming in head low; on
     // the back and the side there is only the neck.
     const bool front = dot(s.fwd, dir) > 0.5f;
-    // It takes a run to roll out of: somebody shoved off his feet where he
-    // stood just goes down.
-    const bool turns = speed > 3.5f && landing > (front ? 1.95f : 1.90f);
+    const bool turns = speed > (front ? 2.4f : 2.0f) && landing > (front ? 1.95f : 1.90f);
     const bool fast = speed > 4.0f && landing > 1.2f && dot(s.fwd, dir) > -0.3f;
     if (!turns && !fast) return false;
     // A staircase has its own way of rolling, but one may fly right over it.
