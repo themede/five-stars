@@ -16,7 +16,7 @@ struct Eye {
         // ap: distance to the opening as it is now; zone: to the opening of an eye awake, which bounds the lids.
         Line ring, wide; for (int i = 0; i <= n; ++i) { ring.push_back(upper[i]); wide.push_back(awake[i]); } for (int i = n-1; i > 0; --i) { ring.push_back(lower[i] - Vec3(0, .02f*mm, 0)); wide.push_back(awakeLow[i]); }
         auto fill = [&](const Line& r, Sampled2& s) { s.build([r](float x, float y) { return lineDist(r, x, y, true); }, en.x - 16*mm, c.y - 26*mm, ex.x + 24*mm, c.y + 26*mm, .25f*mm); }; fill(ring, ap); fill(wide, zone);
-        std::vector<Knot> k; for (int i = 4; i <= n-3; i += 3) k.push_back({ lower[i] + Vec3(0, .15f*mm, .1f*mm), .35f*mm, .35f*mm }); tear = Tube(k, Vec3(1,0,0), 2);
+        std::vector<Knot> k; for (int i = 4; i <= n-3; i += 3) k.push_back({ lower[i] + Vec3(0, -.02f*mm, 0), .55f*mm, .55f*mm }); tear = Tube(k, Vec3(1,0,0), 2);
     }
     float creaseAt(float u) const { return u < .45f ? lerpf(vc[0], vc[1], step01(-.05f, .45f, u)) : lerpf(vc[1], vc[2], step01(.45f, 1.f, u)); }
     float ball(const Vec3& p) const { const Vec3 q = p - c; return std::min(length(q) - R, length(q - Vec3(0,0,5*mm)) - 7.8f*mm); }
@@ -47,10 +47,10 @@ struct Eye {
         return std::max(smax(d, -slit, lerpf(.4f, 1.1f, open)*mm), -pocket);
     }
     void add(Body& b) const {
-        const Eye e = *this; const int s[2] = { b.rig.head, b.rig.head }; const Vec3 r(13.4f*mm,13.4f*mm,13.4f*mm), o = c;
+        const Eye e = *this; const int s[2] = { b.rig.head, b.rig.head }; const Vec3 r(16*mm,16*mm,16*mm), o = c;
         b.pair("eyeball", Layer::Eye, s, [e](const Vec3& p) { return e.ball(p); }, c - r, c + r);
         // Iris: a shallow cone 3 mm behind the front of the cornea, a hole for the pupil in it.
-        b.pair("iris", Layer::Eye, s, [o](const Vec3& p) { const Vec3 q = p - o; const float x = std::sqrt(q.x*q.x + q.y*q.y); return std::max(std::max(x - 6.0f*mm, 1.9f*mm - x), std::fabs(q.z - 9.6f*mm + .08f*x) - .3f*mm); }, c + Vec3(-7,-7,7)*mm, c + Vec3(7,7,11)*mm);
+        b.pair("iris", Layer::Eye, s, [o](const Vec3& p) { const Vec3 q = p - o; const float x = std::sqrt(q.x*q.x + q.y*q.y); return std::max(std::max(x - 6.0f*mm, 1.9f*mm - x), std::fabs(q.z - 9.6f*mm + .08f*x) - .5f*mm); }, c + Vec3(-7,-7,7)*mm, c + Vec3(7,7,11)*mm);
         Vec3 lo, hi; tear.s->box(lo, hi, 1*mm); b.pair("tear_line", Layer::Eye, s, tear, lo, hi);
         const Vec3 k = caruncle(); b.pair("caruncle", Layer::Eye, s, [k](const Vec3& p) { return ellipsoid(p - k, Vec3(2.1f,1.5f,1.7f)*mm); }, k - Vec3(3,3,3)*mm, k + Vec3(3,3,3)*mm);
         auto lid = [e](bool upper) { return [e,upper](const Vec3& p) { const float a = e.ap(p.x, p.y), sd = upper ? -e.side(p) : e.side(p); const float h = std::max(0.f, e.bed(p));

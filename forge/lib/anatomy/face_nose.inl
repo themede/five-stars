@@ -2,7 +2,7 @@
 // The upper third is bone and belongs to the skull; `bridge` covers it so that the skin has one line.
 struct Nose {
     Vec3 n, tip, sn, al; float skin = 1.5f*mm; float bh; Tube crura, lateral, wing, hole; Vec3 dome;
-    Nose(const Body& b, const Look& l) : n(b.at("nasion")), tip(b.at("pronasale")), sn(b.at("subnasale")), al(b.at("alare")), bh(l.noseHump*mm) {
+    Nose(const Body& b, const Look& l) : n(b.at("nose_root")), tip(b.at("pronasale")), sn(b.at("subnasale")), al(b.at("alare")), bh(l.noseHump*mm) {
         const float dy = (sn.y - n.y)*(l.noseLength - 1); tip.y += dy; sn.y += dy*.75f; al.y += dy*.9f; al.x *= l.noseWidth; tip.z += (tip.z - sn.z)*(l.noseTip - 1);
         const float f = b.who.female ? .92f : 1.f;
         dome = tip + Vec3(2.7f*f, .3f, -5.0f)*mm;
@@ -38,8 +38,8 @@ struct Nose {
         const Line pl = { Vec3(ridge(.42f) - 2.6f*mm, lerpf(n.y, tip.y, .42f), 0), Vec3(ridge(.85f) - 3.4f*mm, lerpf(n.y, tip.y, .85f), 0), Vec3(tip.z - 7*mm, tip.y - .5f*mm, 0), Vec3(sn.z + .5f*mm, sn.y + 3*mm, 0), Vec3(sn.z - 9*mm, sn.y + 3*mm, 0), Vec3(sn.z - 26*mm, sn.y + 17*mm, 0), Vec3(ridge(.42f) - 15*mm, n.y - 12*mm, 0) };
         b.add("nose_septum", Layer::Cartilage, h, [pl](const Vec3& p) { const float a = lineDist(pl, p.z, p.y, true) - .4f*mm, x = std::fabs(p.x) - 1.2f*mm; return std::min(std::max(a,x), 0.f) + std::sqrt(sq(std::max(a,0.f)) + sq(std::max(x,0.f))); }, Vec3(-2.5f*mm, sn.y, sn.z - 29*mm), Vec3(2.5f*mm, n.y - 8*mm, tip.z));
         b.add("nose_tip", Layer::Cartilage, h, [e](const Vec3& p) { return e.cartilage(mir(p)); }, Vec3(-al.x, sn.y - 4*mm, al.z - 6*mm), Vec3(al.x, tip.y + 11*mm, tip.z + 2*mm));
-        b.pair("nose_side", Layer::Cartilage, s, [e](const Vec3& p) { return std::max(std::max(std::max(e.pyramid(p, .40f, .86f, e.skin), -e.pyramid(p, .40f, .86f, e.skin + 1.3f*mm)), 1.3f*mm - p.x), e.al.z - 1*mm - p.z); }, Vec3(0, tip.y - 1*mm, al.z - 3*mm), Vec3(al.x, n.y - 10*mm, tip.z));
-        Vec3 lo, hi; wing.s->box(lo, hi, 1*mm); b.pair("nose_wing", Layer::Skin, s, [e](const Vec3& p) { return smax(e.wing(p), -e.hole(p), 1*mm); }, lo, hi);
+        b.pair("nose_side", Layer::Cartilage, s, [e](const Vec3& p) { return std::max(std::max(std::max(e.pyramid(p, .40f, .86f, e.skin), -e.pyramid(p, .36f, .90f, e.skin + 1.7f*mm)), 1.3f*mm - p.x), e.al.z - 1*mm - p.z); }, Vec3(0, tip.y - 1*mm, al.z - 3*mm), Vec3(al.x, n.y - 10*mm, tip.z));
+        Vec3 lo, hi; wing.s->box(lo, hi, 2.5f*mm); b.pair("nose_wing", Layer::Skin, s, [e](const Vec3& p) { return smax(e.wing(p), -e.hole(p), 1*mm); }, lo, hi);
         b.mark("pronasale", tip); b.mark("subnasale", sn); b.mark("alare", al);
     }
 };

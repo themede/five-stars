@@ -15,7 +15,7 @@ inline void landmarks(Body& b) {
     m("jaw_angle", f ? .047f : .052f, 1.612f, .010f); m("chin", 0, f ? 1.580f : 1.574f, .092f); m("zygoma", f ? .062f : .066f, 1.665f, .055f);
     m("hyoid", 0, 1.548f, .042f); m("larynx", 0, 1.525f, f ? .044f : .052f);
     // skin points of the face (owner: face); face::soft moves them when a Look asks for another nose or mouth
-    m("nasion", 0, 1.697f, f ? .1025f : .1045f); m("pronasale", 0, f ? 1.6515f : 1.6505f, f ? .1245f : .1275f); m("subnasale", 0, f ? 1.6445f : 1.6430f, f ? .1060f : .1075f); m("alare", f ? .0158f : .0178f, f ? 1.6495f : 1.6485f, f ? .1030f : .1045f);
+    m("nose_root", 0, 1.697f, f ? .1025f : .1045f); m("pronasale", 0, f ? 1.6515f : 1.6505f, f ? .1245f : .1275f); m("subnasale", 0, f ? 1.6445f : 1.6430f, f ? .1060f : .1075f); m("alare", f ? .0158f : .0178f, f ? 1.6495f : 1.6485f, f ? .1030f : .1045f);
     m("stomion", 0, f ? 1.6225f : 1.6210f, f ? .1045f : .1055f); m("cheilion", f ? .0238f : .0255f, f ? 1.6220f : 1.6203f, f ? .0920f : .0925f); m("tragion", f ? .0690f : .0725f, 1.668f, .001f);
     // trunk (owner: trunk)
     m("c7", 0, 1.518f, -.062f); m("sternal_notch", 0, 1.458f, .048f); m("sc_joint", .022f, 1.463f, .043f); m("xiphoid", 0, 1.272f, .092f);

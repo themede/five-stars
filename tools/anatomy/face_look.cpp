@@ -1,7 +1,7 @@
 // face_look.cpp - close pictures of the face without the graphics card: marches rays through the fields.
 // The head under the face is a private stand-in made of our own horizontal sections, only for looking:
 // the real one comes from the skull, its muscles and skin.h.
-//   tools\anatomy\face_look.bat out.png [-f] [-parts] [-size N] [-shots head|eye|nose|mouth|ear|all] [key=value ...]
+//   tools\anatomy\face_look.bat out.png [-f] [-parts] [-real] [-only part,part] [-mesh] [-size N] [-shots head|eye|nose|mouth|ear|all] [key=value ...]
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -26,7 +26,17 @@ struct Head {
     float radius(float a, float y) const { int j = 0; const int n = (int)ys.size(); while (j < n-2 && y > ys[j+1]) ++j; const float t = saturate((y-ys[j])/(ys[j+1]-ys[j])); return Loft::cr(row(j-1,a), row(j,a), row(j+1,a), row(j+2,a), t); }
     Sampled2 map; void bake() { map.build([this](float a, float y) { return radius(clampf(a*1000, 0, 180), y); }, 0, 1.47f, .1801f, 1.809f, .0005f);
         for (int k = 0; k < 90; ++k) { const auto o = map.d; const int n = map.nx; auto v = [&](int i, int j) { return o[(size_t)std::clamp(j, 0, map.ny-1)*n + std::clamp(i, 0, n-1)]; }; for (int j = 0; j < map.ny; ++j) for (int i = 0; i < n; ++i) map.d[(size_t)j*n + i] = .5f*v(i,j) + .125f*(v(i-1,j)+v(i+1,j)+v(i,j-1)+v(i,j+1)); } }
+    // -real: the bones, muscles and fat of the region, 3.5 mm of skin and fat over them, kept on a grid of 1.5 mm.
+    std::vector<float> g; int gx = 0, gy = 0, gz = 0; Vec3 g0; const float gh = .0015f;
+    void flesh(const Body& b) {
+        const Field u = unite(b, [](const Part& q) { return q.side != 0 && q.layer != Layer::Tooth && q.layer != Layer::Eye && q.layer != Layer::Skin && q.name.compare(0, 5, "nose_") && q.name != "platysma"; }, .010f);
+        g0 = Vec3(-.003f, 1.48f, -.115f); gx = 66; gy = 224; gz = 168; g.resize((size_t)gx*gy*gz); std::atomic<int> n{0}; auto w = [&] { for (int k; (k = n++) < gz; ) for (int j = 0; j < gy; ++j) for (int i = 0; i < gx; ++i) g[((size_t)k*gy + j)*gx + i] = u(g0 + Vec3((float)i, (float)j, (float)k)*gh) - .0035f; };
+        std::vector<std::thread> t; for (int i = 0; i < 10; ++i) t.emplace_back(w); for (auto& q : t) q.join();
+    }
+    float grid(Vec3 p) const { p.x = std::fabs(p.x); const Vec3 q = (p - g0)*(1/gh), c(clampf(q.x, 0, gx-1.01f), clampf(q.y, 0, gy-1.01f), clampf(q.z, 0, gz-1.01f)); const int i = (int)c.x, j = (int)c.y, k = (int)c.z; const float u = c.x-i, v = c.y-j, t = c.z-k; auto at = [&](int a, int b, int e) { return g[((size_t)(k+e)*gy + j+b)*gx + i+a]; };
+        return lerpf(lerpf(lerpf(at(0,0,0),at(1,0,0),u), lerpf(at(0,1,0),at(1,1,0),u), v), lerpf(lerpf(at(0,0,1),at(1,0,1),u), lerpf(at(0,1,1),at(1,1,1),u), v), t) + length(q - c)*gh; }
     float operator()(const Vec3& p) const {
+        if (!g.empty()) return grid(p);
         const float x = std::fabs(p.x), a = std::atan2(x, p.z)*.18f/kPi, rho = std::sqrt(x*x + p.z*p.z), y = clampf(p.y, 1.471f, 1.8085f), q = map(a, y);
         const float dy = (map(a, y+.002f) - map(a, y-.002f))/.004f, da = (map(std::min(.18f, a+.002f), y) - map(std::max(0.f, a-.002f), y))/(.004f/.18f*kPi)/std::max(.02f, q);
         const float d = (rho - q)/std::sqrt(1 + dy*dy + da*da); return p.y > 1.8085f ? std::max(d, p.y - 1.8085f) : std::max(d, 1.471f - p.y);
@@ -35,21 +45,26 @@ struct Head {
 struct Shot { const char* name; float yaw, pitch; Vec3 at; float span; };
 
 int main(int argc, char** argv) {
-    if (argc < 2) { printf("face_look out.png [-f] [-parts] [-size N] [-shots name] [key=value]\n"); return 1; }
-    Who w; bool parts = false; int size = 640; std::string want = "head"; std::vector<std::pair<std::string,float>> set;
-    for (int i = 2; i < argc; ++i) { std::string a = argv[i]; if (a == "-f") w.female = true; else if (a == "-parts") parts = true; else if (a == "-size") size = atoi(argv[++i]); else if (a == "-shots") want = argv[++i]; else { const size_t e = a.find('='); if (e == std::string::npos) { printf("what is '%s'?\n", argv[i]); return 1; } set.push_back({a.substr(0,e), (float)atof(a.c_str()+e+1)}); } }
+    if (argc < 2) { printf("face_look out.png [-f] [-parts] [-real] [-only part,part] [-mesh] [-size N] [-shots name] [key=value]\n"); return 1; }
+    Who w; bool parts = false, mesh = false, real = false; int size = 640; std::string want = "head", only; std::vector<std::pair<std::string,float>> set;
+    for (int i = 2; i < argc; ++i) { std::string a = argv[i]; if (a == "-f") w.female = true; else if (a == "-parts") parts = true; else if (a == "-real") real = true; else if (a == "-only") { only = argv[++i]; parts = true; } else if (a == "-mesh") mesh = true; else if (a == "-size") size = atoi(argv[++i]); else if (a == "-shots") want = argv[++i]; else { const size_t e = a.find('='); if (e == std::string::npos) { printf("what is '%s'?\n", argv[i]); return 1; } set.push_back({a.substr(0,e), (float)atof(a.c_str()+e+1)}); } }
     const auto t0 = std::chrono::steady_clock::now();
     face::Look l = face::Look::of(w); for (auto& s : set) { std::map<std::string,float*> k = { {"noseLength",&l.noseLength},{"noseWidth",&l.noseWidth},{"noseTip",&l.noseTip},{"noseHump",&l.noseHump},{"lipFull",&l.lipFull},{"mouthWidth",&l.mouthWidth},{"eyeTilt",&l.eyeTilt},{"eyeOpen",&l.eyeOpen},{"crease",&l.crease},{"earSize",&l.earSize},{"earOut",&l.earOut},{"fat",&w.fat} }; if (!k.count(s.first)) { printf("no knob %s\n", s.first.c_str()); return 1; } *k[s.first] = s.second; }
-    Body b; b.who = w; b.rig.build(); landmarks(b); face::soft(b, l); const face::Form& form = *face::formOf(b);
-    Head head(w.female); head.bake(); const Field skin = [&](const Vec3& p) { return form.dress(p, head(p)); };
+    Body b; b.who = w; b.rig.build(); landmarks(b); if (real) { skull::bones(b); skull::muscles(b); } face::soft(b, l); const face::Form& form = *face::formOf(b);
+    if (mesh) {                                              // every part as the lead's viewer meshes it, then on a grid of 0.7 mm
+        for (const Part& p : b.parts) { if (p.side == 0) continue; const Vec3 d = p.hi - p.lo; const float coarse = clampf(std::min(d.x, std::min(d.y, d.z))/14, .0007f, .0025f);
+            for (float h : { coarse, .001f, .0007f }) { TriMesh m; surfaceNets(p.f, p.lo, p.hi, h, m); const MeshStats a = meshStats(m); const double raw = m.volume(); DecOpt o; o.err = h*.08f; o.maxEdge = .02f; decimate(&p.f, m, o); m.compact(); const MeshStats c = meshStats(m); printf("%-13s h %.2f mm  %6zu tris  open %zu  edges of 3+ %zu  after decimation: %6zu tris, open %zu, 3+ %zu, degenerate %zu, volume %.2f ml%s\n", p.name.c_str(), h*1000, a.tris, a.openEdges, a.nonManifold, c.tris, c.openEdges, c.nonManifold, c.degenerate, m.volume()*1e6, raw < 0 ? " INSIDE OUT" : ""); } }
+        return 0; }
+    Head head(w.female); head.bake(); if (real) head.flesh(b); const Field skin = [&](const Vec3& p) { return form.dress(p, head(p)); };
     std::vector<const Part*> eyes, hard; for (const Part& p : b.parts) if (p.side != 0) { if (p.name == "eyeball" || p.name == "caruncle" || p.name == "tear_line") eyes.push_back(&p); else if (p.layer == Layer::Tooth) hard.push_back(&p); }
-    std::vector<const Part*> all; for (const Part& p : b.parts) all.push_back(&p);
+    std::vector<const Part*> all; for (const Part& p : b.parts) if (only.empty() || ("," + only + ",").find("," + p.name + ",") != std::string::npos) all.push_back(&p);
     const Vec3 e = b.at("eye"), t = b.at("pronasale"), m = b.at("stomion"), a = b.at("tragion");
     std::vector<Shot> shots; auto put = [&](const char* set_, std::vector<Shot> s) { if (want == set_ || want == "all") for (auto& q : s) shots.push_back(q); };
     put("head", { {"front",0,0,{0,1.690f,0},.27f}, {"three quarters",.75f,.05f,{0,1.690f,0},.27f}, {"side",1.5708f,0,{0,1.690f,0},.27f} });
     put("eye", { {"eye front",0,0,e,.058f}, {"eye 3/4",.7f,.05f,e,.058f}, {"eye side",1.45f,0,e,.058f} });
     put("nose", { {"nose front",0,0,t,.07f}, {"nose 3/4",.75f,0,t,.07f}, {"nose side",1.5708f,0,t,.07f}, {"nose below",.0f,-.75f,t,.07f} });
     put("mouth", { {"mouth front",0,0,m,.075f}, {"mouth 3/4",.75f,0,m,.075f}, {"mouth side",1.5708f,0,m,.075f} });
+    put("teeth", { {"teeth front",0,0,m + Vec3(0,0,-.02f),.085f}, {"teeth 3/4",.75f,.1f,m + Vec3(0,0,-.02f),.085f}, {"teeth from below",0,-1.2f,m + Vec3(0,0,-.03f),.085f} });
     put("ear", { {"ear side",1.5708f,0,a,.085f}, {"ear 3/4",.9f,0,a,.085f}, {"ear front",.1f,0,a,.085f}, {"ear zoom",1.3f,0,a,.03f}, {"ear back",2.6f,0,a,.085f} });
     if (parts) for (Shot& s : shots) if (s.span > .2f) { s.at = Vec3(0,1.655f,.04f); s.span = .16f; }
     const int cols = want == "all" ? 4 : (int)shots.size(), rows = ((int)shots.size() + cols - 1)/cols; Image im(cols*size, rows*size, 3, 60);
@@ -72,7 +87,7 @@ int main(int argc, char** argv) {
             else if (who->name.rfind("gum", 0) == 0 || who->name == "tongue") base = Vec3(.62f,.26f,.25f); else if (who->layer == Layer::Tooth) { base = Vec3(.80f,.76f,.66f); gloss = .4f; sharp = 60; }
             else if (who->layer == Layer::Cartilage) base = Vec3(.55f,.68f,.72f); else if (who->layer == Layer::Fat) base = Vec3(.80f,.66f,.30f); else if (who->name == "iris") base = Vec3(.26f,.17f,.10f);
             const Vec3 key = normalize(right*-.55f + up*.65f - look*.75f), fill = normalize(right*.9f + up*.1f - look*.5f), H = normalize(key - dir);
-            float sh; const Part* z; const bool dark = march(p + n*6e-4f, key, .12f, &sh, &z); float ao = 1; for (int i = 1; i <= 4; ++i) { const float r = .0011f*i*i; ao -= saturate((r - f(p + n*r))/r)*.20f; } ao = std::max(.12f, ao);
+            float sh; const Part* z; const bool dark = march(p + n*6e-4f, key, .12f, &sh, &z); float ao = 1; for (int i = 1; i <= 4; ++i) { const float r = .0011f*i*i; ao -= saturate((r - (who ? f(p + n*r) : skin(p + n*r)))/r)*.20f; } ao = std::max(.12f, ao);
             const float lit = std::max(0.f, (dot(n,key)+.15f)/1.15f)*(dark ? .12f : 1.f); col = base*(lit*.95f + std::max(0.f, dot(n,fill))*.16f*ao + (.22f + .10f*dot(n,up))*ao); if (!dark) { const float g = gloss*std::pow(std::max(0.f, dot(n,H)), sharp); col += Vec3(g,g,g); }
         } }
         uint8_t* o = im.at(x, y); o[0] = (uint8_t)(255*std::pow(saturate(col.x), 1/2.2f)); o[1] = (uint8_t)(255*std::pow(saturate(col.y), 1/2.2f)); o[2] = (uint8_t)(255*std::pow(saturate(col.z), 1/2.2f)); } };

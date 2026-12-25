@@ -1,7 +1,7 @@
 // face_ear.inl - the auricle: a thin plate W(u,v) folded into helix, antihelix and concha, a rolled
 // rim on it, tragus, lobe, canal. Included by face.h. Ear frame in mm: u to the front, v up, w out.
 struct Ear {
-    Vec3 o, U, V, W; float k = 1; Sampled2 w, edge; Tube rim; Vec3 lo, hi;
+    Vec3 o, U, V, W; float k = 1; Sampled2 w, edge; Tube rim; Vec3 lo, hi, canal[2];
     static Line outline() { return curve({ {9,9,0},{7.5f,20,0},{0,29,0},{-10,31.5f,0},{-20,26,0},{-25,14,0},{-24.5f,1,0},{-20,-11,0},{-14,-21,0},{-9.5f,-29,0},{-3,-32,0},{3,-29,0},{6,-21,0},{8.5f,-9,0} }, 8, true); }
     static Line concha() { return curve({ {4,8.5f,0},{-3,10.5f,0},{-10,8.5f,0},{-14,1,0},{-12.5f,-7,0},{-7,-13,0},{-1,-14.5f,0},{3.0f,-10.5f,0},{4.5f,-2,0} }, 8, true); }
     static float height(const Line& out, const Line& con, const Line& anti, const Line& inf, const Line& crus, float u, float v) {
@@ -22,6 +22,7 @@ struct Ear {
         // The rolled rim: springs from the concha as the crus, runs over the top and dies into the lobe.
         const Vec3 way[] = { {6.6f,6.0f,1.0f},{8.4f,10.5f,1.6f},{7.0f,18.5f,2.0f},{-.4f,26.8f,2.4f},{-9.8f,29.2f,2.5f},{-18.4f,24.2f,2.3f},{-23,13.4f,2.1f},{-22.6f,1.4f,1.9f},{-18.6f,-9.8f,1.7f},{-13.6f,-19.0f,1.2f},{-9.6f,-25.5f,.7f} };
         std::vector<Knot> kn; for (const Vec3& q : way) kn.push_back({ at(q.x, q.y, w(q.x, q.y) + (q.z < 1.1f ? -.2f : q.z - 1.0f)), q.z*1.12f*k, q.z*.92f*k }); rim = Tube(kn, W, 6);
+        canal[0] = at(1.0f,-2.6f,-9.f); canal[1] = b.marks.count("ear_canal") ? b.at("ear_canal") : canal[0] + Vec3(-13,1,1)*mm;
         lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f; for (int i = 0; i < 8; ++i) { const Vec3 q = at(i&1 ? 12.f : -29.f, i&2 ? 35.f : -36.f, i&4 ? 14.f : -14.f); lo = minV(lo, q); hi = maxV(hi, q); }
     }
     Vec3 at(float u, float v, float h) const { return o + (U*u + V*v + W*h)*k; }
@@ -35,6 +36,6 @@ struct Ear {
         if (!nearby(p)) return d; const Vec3 q = local(p);
         const float air = std::max(edge(q.x, q.y) + 2.5f, (w(q.x, q.y) - q.z)*slope(q.x, q.y))*k; d = smax(d, -air, 2.5f*mm); return smin(d, form(p), 2.6f*mm);
     }
-    float cut(const Vec3& p, float d) const { return nearby(p) || (p.x > o.x - 22*mm && length(p - o) < 30*mm) ? smax(d, -sdCapsule(p, at(1.0f,-2.6f,-9.f), at(1.0f,-2.6f,-9.f) + Vec3(-13,1,1)*mm, 2.9f*mm), 1.6f*mm) : d; }
+    float cut(const Vec3& p, float d) const { return nearby(p) || (p.x > o.x - 22*mm && length(p - o) < 30*mm) ? smax(d, -sdCapsule(p, canal[0], canal[1], 2.9f*mm), 1.6f*mm) : d; }
     void add(Body& b) const { const Ear e = *this; const int s[2] = { b.rig.head, b.rig.head }; b.pair("ear", Layer::Skin, s, [e](const Vec3& p) { return e.cut(p, e.form(p)); }, lo - Vec3(3,3,3)*mm, hi + Vec3(3,3,3)*mm); }
 };
