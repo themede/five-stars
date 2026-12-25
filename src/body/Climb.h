@@ -187,6 +187,7 @@ private:
     void  footwork(float dt);
     void  finish(ClimbEnd e);
     bool  braced(float y) const { return -y < m_offer.below - 0.05f; }
+    bool  legsHang() const;             // the wall ends above where the feet would be
 
     const HumanRig* m_rig = nullptr;
     Physique     m_phys;

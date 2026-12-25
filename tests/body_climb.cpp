@@ -8,7 +8,7 @@
 //  a second, at the origin and a kilometre from it.
 //
 //    body_climb.exe [body 0..2] [-v]
-//    body_climb.exe -t <body> <wall> <gait> <fps> [hang s] [along] [yaw: down]      one climb, frame by frame
+//    body_climb.exe -t <body> <wall> <gait> <fps> [hang s] [along] [yaw: down] [slab]   one climb, frame by frame
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\body_climb.cpp
@@ -83,15 +83,17 @@ struct Try {
     float fps = 60.0f, far_ = 0.0f, hang = 0.0f, along = 0.0f, depth = 3.0f, at = 0.55f;
     bool  lower = false;             // from the top, turned this way from the edge
     float yaw = PI;
+    float slab = 0.0f;               // so thick, with nothing under it; 0: a wall to the ground
     std::string name() const {
         char s[160];
-        std::snprintf(s, sizeof s, "%.2f m, wall %.2f, gait %d, %.0f fps%s%s", kH[body], wall, gait, fps, far_ > 0 ? ", far" : "", along != 0 ? ", along" : lower ? ", down" : "");
+        std::snprintf(s, sizeof s, "%.2f m, wall %.2f, gait %d, %.0f fps%s%s", kH[body], wall, gait, fps, far_ > 0 ? ", far" : "", along != 0 ? ", along" : lower ? ", down" : slab > 0 ? ", slab" : "");
         return s;
     }
 };
 
 struct Sums {
     Worst handSlide, handGap, handIn, footSlide, footIn, armIn, legIn, trunkIn, ground, jump, rush;
+    Worst swing, out, settle;             // hands to ankles off the plumb line, degrees
     int runs = 0, tops = 0;
     bool finite = true;
 };
@@ -106,6 +108,7 @@ static void climb(const Try& c, Sums& s) {
     VaultBox b;
     b.half = Vec3(3.0f, 0.5f * top, 0.5f * c.depth);
     b.center = org + Vec3(0, 0.5f * top, (c.lower ? -0.30f : c.at) * who.rig.legScale + 0.5f * c.depth);
+    if (c.slab > 0.0f) { b.half.y = 0.5f * c.slab; b.center.y = org.y + top - b.half.y; }
     AcroWorld w; w.boxes = &b; w.count = 1;
     Climb cl;
     cl.init(&who.rig, who.phys);
@@ -150,6 +153,17 @@ static void climb(const Try& c, Sums& s) {
             }
         p2 = p1; p1 = p.worldPos;
         p.skinningMatrices(g_mesh.rig.skel, who.rig.scale, mats);
+        if (c.slab > 0.0f && cl.stage() == ClimbStage::Hang) {
+            // The whole of him is one pendulum: it never swings out further than it
+            // came in, and it comes to rest hanging straight down.
+            const HumanRig& r = who.rig;
+            const Vec3 up = (p.worldPos[(size_t)r.hand[0]] + p.worldPos[(size_t)r.hand[1]]) * 0.5f, low = (p.worldPos[(size_t)r.foot[0]] + p.worldPos[(size_t)r.foot[1]]) * 0.5f;
+            const float deg = std::atan2(up.z - low.z, up.y - low.y) * 180.0f / PI;
+            if (g_trace) std::printf("%.3f lean %.1f\n", t, deg);
+            s.swing.add(std::fabs(deg), at);
+            if (t - caught > 0.5f) s.out.add(deg, at);
+            if (t - caught > 4.5f) s.settle.add(std::fabs(deg), at);
+        }
         for (int l = 0; l < 5; ++l) {
             std::vector<Vec3> q(of[l].size());
             std::vector<float> d(of[l].size());
@@ -210,6 +224,7 @@ static void show(const char* what, const Sums& s) {
     s.ground.show("skin in the ground, m", 0.02f);
     s.jump.show("a bone jumps in a 60th of a second, m", 0.12f);
     if (s.rush.v > 0.0f) s.rush.show("... or in the first moment out of a sprint, m", 0.18f);
+    if (s.swing.v > 0.0f) { s.swing.show("a free hang swings, degrees", 35.0f); s.out.show("... back out, degrees", 25.0f); s.settle.show("... and after 4.5 s, degrees", 10.0f); }
     check("no NaN", s.finite, 1.0f);
 }
 
@@ -222,6 +237,7 @@ int main(int argc, char** argv) {
         if (argc > 6) c.hang = (float)std::atof(argv[6]);
         if (argc > 7) c.along = (float)std::atof(argv[7]);
         if (argc > 8) { c.lower = true; c.yaw = (float)std::atof(argv[8]); }
+        if (argc > 9) { c.lower = false; c.slab = (float)std::atof(argv[9]); }
         c.at = c.gait == 2 && c.wall > 1.0f ? 1.30f : c.gait < 0 && c.fps > 100.0f ? 0.90f : 0.55f;
         Sums s; g_trace = true;
         climb(c, s);
@@ -230,7 +246,7 @@ int main(int argc, char** argv) {
     }
     for (int body = 0; body < 3; ++body) {
         if (only >= 0 && only != body) continue;
-        Sums up, hang, thin, down;
+        Sums up, hang, thin, down, slab;
         for (float wall : { 0.80f, 0.95f, 1.10f, 1.25f, 1.34f })
             for (int gait : { -1, 1, 2 })
                 for (float fps : { 20.0f, 60.0f, 144.0f }) {
@@ -246,6 +262,10 @@ int main(int argc, char** argv) {
             Try c; c.body = body; c.wall = wall; c.depth = depth;
             climb(c, thin);
         }
+        for (float fps : { 20.0f, 60.0f, 144.0f }) for (int gait : { -1, 1 }) {
+            Try c; c.body = body; c.wall = 1.25f; c.slab = 0.30f; c.hang = 5.5f; c.gait = gait; c.fps = fps;
+            climb(c, slab);
+        }
         for (float yaw : { PI, 0.0f, 2.4f }) for (float fps : { 20.0f, 60.0f, 144.0f }) {
             Try c; c.body = body; c.wall = 1.9f; c.lower = true; c.yaw = yaw; c.fps = fps; c.far_ = fps == 60.0f ? 1000.0f : 0.0f;
             climb(c, down);
@@ -254,6 +274,7 @@ int main(int argc, char** argv) {
         std::snprintf(s, sizeof s, "%.2f m: up a wall", kH[body]); show(s, up);
         std::snprintf(s, sizeof s, "%.2f m: hanging, along the edge, up", kH[body]); show(s, hang);
         std::snprintf(s, sizeof s, "%.2f m: a fence of 10 and 25 cm", kH[body]); show(s, thin);
+        std::snprintf(s, sizeof s, "%.2f m: a slab with nothing under it", kH[body]); show(s, slab);
         std::snprintf(s, sizeof s, "%.2f m: down over the edge", kH[body]); show(s, down);
     }
     std::printf("%s (%d failures)\n", g_fail ? "FAILED" : "all good", g_fail);

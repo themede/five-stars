@@ -276,6 +276,8 @@ static const float kFootOut = 0.20f;                   // to the side, on the wa
 static const float kHangFoot[2] = { 0.74f, 0.83f };    // the leading leg, the other
 
 // Out from the wall, an ankle whose toes stand against it.
+bool Climb::legsHang() const { return !braced(m_hipHang - (kHangFoot[1] + 0.08f) * m_z.kl); }
+
 float Climb::wallOut() const {
     return -m_z.ball.y * std::cos(45 * D) + m_z.ball.z * std::sin(45 * D) + 0.045f * m_z.kf;
 }
@@ -293,6 +295,13 @@ Climb::Frame Climb::pathAt(float s) const {
     const float lo[kUp] = { -28 * D, -16 * D, -30 * D, -34 * D, -40 * D, -26 * D, -4 * D };
     f.hip = Vec3(0, hipYAt(s), track(kS, oz, kUp, s));
     f.pitch = track(kS, pi, kUp, s);
+    const bool hangs = legsHang();
+    if (hangs) {
+        // No wall to stand off from: he hangs down plumb under his hands.
+        const float u = smoothstep01(s / 0.40f);
+        f.hip.z = lerpf(0.24f * k, f.hip.z, u);
+        f.pitch = lerpf(5.0f * D, f.pitch, u);
+    }
     f.curl = track(kS, cu, kUp, s);
     f.look = track(kS, lo, kUp, s);
 
@@ -357,12 +366,10 @@ Climb::Frame Climb::pathAt(float s) const {
     const float ground = -m_offer.height + a + 0.02f;
     for (int i = 0; i < 2; ++i) {
         f.foot[i].y = std::max(f.foot[i].y, ground);
-        if (!braced(f.foot[i].y) && f.foot[i].y < -0.05f) {
-            // Nothing there to stand against: the legs hang.
-            f.footW[i] = 1.0f - smoothstep01((-f.foot[i].y - m_offer.below + 0.05f) / 0.10f);
-        }
-        f.thigh[i] = (i == L ? 16.0f : 6.0f) * D;
-        f.calf[i] = (i == L ? 34.0f : 20.0f) * D;
+        // Nothing there to stand against: the legs hang until they come up over the lip.
+        if (hangs) f.footW[i] = smootherstep01(i == L ? (s - 0.36f) / 0.33f : (s - 0.56f) / 0.33f);
+        f.thigh[i] = (i == L ? 14.0f : 6.0f) * D;
+        f.calf[i] = (i == L ? 27.0f : 15.0f) * D;
     }
     // The hands stay as long as the arms reach, then swing free.
     for (int i = 0; i < 2; ++i) {
@@ -560,10 +567,10 @@ bool Climb::begin(const LedgeOffer& o, const Pose& pose, const Vec3& vel) {
         m_tBrake = clampf(2.6f * std::max(gap, 0.05f) / std::max(in, 0.1f), 0.065f, m_tCatch);
         m_vz1 = 0.0f;
     }
-    if (!braced(m_hipHang - 0.6f * m_z.kl)) {
+    if (legsHang()) {
         // Nothing under the lip to stop the legs: the run goes into the swing.
         m_tBrake = m_tCatch;
-        m_vz1 = -std::min(0.75f * in, 2.6f);
+        m_vz1 = -std::min(0.75f * in, 1.5f * m_z.k);
     }
     m_foot[0] = -kFootOut * m_z.kl;
     m_foot[1] = kFootOut * m_z.kl;
@@ -575,8 +582,11 @@ bool Climb::begin(const LedgeOffer& o, const Pose& pose, const Vec3& vel) {
 // the joint between turns about the line from one end of the limb to the other.
 void Climb::clearJoints(Pose& p, float arms) const {
     const HumanRig& r = *m_rig;
+    // A wall that ends above the feet stops nothing under its lower edge.
+    const bool ends = legsHang();
+    auto there = [&](float y) { return ends ? smoothstep01((y + m_offer.below) / (0.10f * m_z.k) + 1.0f) : 1.0f; };
     // How far along `d` a ball has to go to be out of the corner of the wall.
-    auto out = [](const Vec3& c, float rad, const Vec3& d) {
+    auto out = [&](const Vec3& c, float rad, const Vec3& d) {
         const float ez = rad - c.z, ey = rad - c.y;
         if (ez <= 0.0f || ey <= 0.0f) return 0.0f;
         const float tz = d.z > 0.05f ? ez / d.z : 1.0e9f, ty = d.y > 0.05f ? ey / d.y : 1.0e9f;
@@ -588,7 +598,7 @@ void Climb::clearJoints(Pose& p, float arms) const {
             const float tc = -b + std::sqrt(b * b - q);
             if (c.y + d.y * tc >= 0.0f && c.z + d.z * tc >= 0.0f) t = std::min(t, tc);
         }
-        return t;
+        return t * there(c.y);
     };
     // Toes first: a foot on its way to the wall stops at it.
     for (int i = 0; i < 2; ++i) {
@@ -597,7 +607,7 @@ void Climb::clearJoints(Pose& p, float arms) const {
         const Vec3 tip = local(an + rotate(q, Vec3(0, m_z.ball.y * 0.6f, m_z.ball.z + 0.055f * m_z.kf)));
         const float in = 0.022f * m_z.kf - tip.z;
         if (in <= 0.0f || tip.y > -0.02f) continue;
-        nudgeLeg(r, p, i, an + m_offer.normal * (in * saturate((-0.02f - tip.y) / 0.10f)));
+        nudgeLeg(r, p, i, an + m_offer.normal * (in * saturate((-0.02f - tip.y) / 0.10f) * there(tip.y)));
     }
     for (int pass = 0; pass < 8; ++pass)
         for (int limb = 0; limb < 4; ++limb) {
@@ -781,9 +791,9 @@ void Climb::leap(float dt, const ClimbInput& in, Pose& out) {
 //  wall - or a pendulum where there is no wall.
 // ---------------------------------------------------------------------------
 void Climb::swing(float dt) {
-    const bool wall = braced(m_hipHang - 0.6f * m_z.kl);
+    const bool wall = !legsHang();
     const float L = -m_hipHang + 0.1f;
-    const float wo = wall ? 8.0f : std::sqrt(kG / L), zo = wall ? 0.30f : 0.13f;
+    const float wo = wall ? 8.0f : std::sqrt(kG / L), zo = wall ? 0.30f : 0.17f;
     const float wy = 12.0f, zy = 0.50f;
     const float ws = wall ? 6.5f : std::sqrt(kG / L), zs = wall ? 0.26f : 0.13f;
     const int n = std::max(1, (int)std::ceil(dt * 480.0f));
@@ -891,7 +901,7 @@ void Climb::update(float dt, const ClimbInput& in, Pose& out) {
             const float late = m_t - m_tCatch;
             m_legT = m_tCatch;
             // The hands stop, the hips go on in under them.
-            m_outV = m_s0 > 0.0f ? m_vz1 : std::min(m_vz1, (braced(m_hipHang - 0.6f * m_z.kl) ? -0.45f : -1.0f) * m_z.k);
+            m_outV = m_s0 > 0.0f ? m_vz1 : std::min(m_vz1, (legsHang() ? -1.0f : -0.45f) * m_z.k);
             // One leg pushed, so he comes on a little aslant.
             m_sideV = m_s0 > 0.0f ? 0.0f : (m_lead ? 0.30f : -0.30f) * m_z.k;
             m_out = 0.0f;
@@ -950,7 +960,10 @@ void Climb::update(float dt, const ClimbInput& in, Pose& out) {
         f.hip.y += 0.5f * sq(m_out) / -m_hipHang * loose * (f.footW[0] < 0.5f ? 1.0f : 0.0f);
         f.hip.y += std::max(m_sag, -0.022f * m_z.ka) * loose;
         // Hips in, the trunk leans back: it all turns about the hands.
-        f.pitch += 0.50f * m_out / m_z.up * loose;
+        const float lean = m_out / (0.1f - m_hipHang);
+        // Swung in, the arms are stopped by the slab and only what is under them goes on.
+        const float free = lean * lerpf(1.0f, 1.8f, smoothstep01(-m_out / (0.12f * m_z.k)));
+        f.pitch += (legsHang() ? free : 0.50f * m_out / m_z.up) * loose;
         f.roll += -0.9f * m_side / m_z.up * loose;
         for (int i = 0; i < 2; ++i) {
             f.hand[i] = Vec3(m_hand[i], f.hand[i].y + 0.055f * m_z.ka * m_handLift[i], 0.0f);
@@ -961,7 +974,7 @@ void Climb::update(float dt, const ClimbInput& in, Pose& out) {
             f.foot[i].x = lerpf(m_foot[i], home, smootherstep01((step - 0.12f) / 0.76f));
             f.foot[i].z += 0.05f * m_z.kl * m_footLift[i];
             f.foot[i].y += 0.02f * m_z.kl * m_footLift[i];
-            if (f.footW[i] < 1.0f) { f.thigh[i] -= m_out * 1.1f; f.calf[i] += std::fabs(m_out) * 0.4f; }
+            if (f.footW[i] < 1.0f) { f.thigh[i] -= 0.35f * lean * loose; f.calf[i] += 0.4f * std::fabs(lean) * loose; }
         }
         if (m_legT >= 0.0f)
             for (int i = 0; i < 2; ++i) f.foot[i].z += 0.18f * m_z.kl * std::sqrt(saturate(1.0f - legOnWall(i, m_legT + dt)));
