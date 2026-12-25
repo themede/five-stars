@@ -80,6 +80,7 @@ struct CBBonesGPU {
     SkinLook skin;
 };
 static_assert(sizeof(HairPose) == 2 * 4 * sizeof(float), "CBBones hair must match two float4s");
+static_assert(sizeof(CBBonesGPU) <= gpu::kCBRange, "CBBones must fit in one constant buffer range");
 static_assert(sizeof(FacePose) == 4 * 4 * sizeof(float), "CBBones face must match four float4s");
 static_assert(sizeof(FleshPose) + sizeof(SkinLook) == 4 * 4 * sizeof(float), "CBBones flesh and skin must match four uint4s");
 struct CBWeatherGPU {
@@ -1162,7 +1163,7 @@ void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, cons
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
     // Fingers ride on the hand bones, 11 and 16. A rig with more bones than a
     // person has (an imported one) keeps its own.
-    static_assert(kFingerFirst + kFingerMatrices <= kMaxBones, "fingers fit in the palette");
+    static_assert(kHelperEnd <= kMaxBones, "fingers and helper bones fit in the palette");
     if (n > 16 && n <= kFingerFirst) placeFingers(bones[11], bones[16], hands, c.bones);
     if (m_pass == RenderPass::Rays) { m_rayPose = m_rayScene.addPose(&c, sizeof(c)); return; }
     m_cbBones->update(&c, sizeof(c));
