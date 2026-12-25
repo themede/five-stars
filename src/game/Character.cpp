@@ -408,8 +408,11 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // of the body is still a runner, squared so the mass only shows at
     // speed. A 180 is a choice - that one still uses the full brake.
     const float stopU = saturate(m_st.speed / std::max(config.sprintSpeed, 1.0f));
+    // A walker lets the last step carry him: stopped inside a tenth of a second the
+    // body stands while its feet are still a stride apart.
+    const float strolls = 1.0f - smoothstep01((m_st.speed / std::max(config.walkSpeed, 0.25f) - 1.0f) / 0.8f);
     const float stopRate = lerpf(config.brake, config.brake * config.coast,
-                                 stopU * stopU);
+                                 stopU * stopU) * lerpf(1.0f, 0.42f, hasInput || m_aimLock ? 0.0f : strolls);
     const bool launching = hasInput && !reversing &&
                            m_targetSpeedSmoothed > m_st.speed;
     float rate = !hasInput ? stopRate
