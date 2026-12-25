@@ -7,9 +7,9 @@ struct Eye {
     static float up(float u) { return std::pow(std::max(0.f, std::sin(kPi*std::pow(saturate(u), .93f))), .78f)*lerpf(.45f, 1.f, step01(0, .24f, u)); }
     static float dn(float u) { return std::pow(std::max(0.f, std::sin(kPi*std::pow(saturate(u), 1.14f))), .85f)*lerpf(.35f, 1.f, step01(0, .26f, u)); }
     Eye(const Body& b, const Look& l) : c(b.at("eye")), open(l.eyeOpen), full(l.foldFull), bag(l.bag), hood(l.hood), trough(l.trough), female(b.who.female) {
-        const float t = std::tan(l.eyeTilt*kPi/180), w = 29.2f*mm*l.eyeWidth; const float mid = c.y - .3f*mm;
-        en = Vec3(c.x - 15.6f*mm*l.eyeWidth, mid - t*w*.5f, c.z + 8.2f*mm); ex = Vec3(en.x + w, mid + t*w*.5f, c.z + 5.6f*mm);
-        Line awake, awakeLow; const float hu = (female ? 5.0f : 4.6f)*l.eyeHeight*mm, hl = 5.3f*lerpf(1, l.eyeHeight, .6f)*mm; const int n = 40; vc[0] = 1.9f*mm*l.crease; vc[1] = 3.3f*mm*l.crease; vc[2] = 2.6f*mm*l.crease*(1 - .8f*hood);
+        const float t = std::tan(l.eyeTilt*kPi/180), w = 28.4f*mm*l.eyeWidth; const float mid = c.y - .3f*mm;
+        en = Vec3(c.x - 15.6f*mm*l.eyeWidth, mid - t*w*.5f, c.z + 9.2f*mm); ex = Vec3(en.x + w, mid + t*w*.5f, c.z + 2.8f*mm);
+        Line awake, awakeLow; const float hu = (female ? 4.9f : 4.2f)*l.eyeHeight*mm, hl = 5.3f*lerpf(1, l.eyeHeight, .6f)*mm; const int n = 40; vc[0] = 1.9f*mm*l.crease; vc[1] = 3.3f*mm*l.crease; vc[2] = 2.6f*mm*l.crease*(1 - .8f*hood);
         for (int i = 0; i <= n; ++i) { const float u = (float)i/n, x = lerpf(en.x, ex.x, u), y = lerpf(en.y, ex.y, u); const float lo = y - hl*dn(u), hi = y + hu*up(u), sh = lo + .06f*(hi-lo);
             auto on = [&](float yy) { return onBed(x, yy); }; const float a = lerpf(sh, hi, l.eyeOpen), d = lerpf(sh, lo, l.eyeOpen);
             awake.push_back(on(hi)); awakeLow.push_back(on(lo)); upper.push_back(on(a)); lower.push_back(on(d)); shut.push_back(on(sh)); crease.push_back(on(hi + creaseAt(u))); }
@@ -27,16 +27,16 @@ struct Eye {
     // Lid with everything behind it, no opening yet.
     float solid(const Vec3& p, float a) const {
         const float u = (p.x-en.x)/(ex.x-en.x), z = zone(p.x, p.y), cr = creaseAt(saturate(u)) + (1 - open)*5.5f*mm*std::sin(kPi*saturate(u)), s = side(p), top = step01(-1.5f*mm, 1.5f*mm, s);
-        const float fade = step01(-.16f, .10f, u)*(1 - step01(1.02f, 1.35f, u));
-        const float tu = 1.9f + fade*(lerpf(.9f, 2.1f, open)*full*(1 + .55f*hood*step01(.35f, .85f, u))*step01(cr - .2f*mm, cr + 2.6f*mm, a) - .45f*bump(a - cr, lerpf(1.6f, .95f, open)*mm));
-        const float tl = 1.8f + .35f*bump(a - 2.8f*mm, 2.4f*mm) + bag*bump(z - 6.0f*mm, 3.4f*mm) + 2.0f*step01(4*mm, 13*mm, z);
+        const float fade = step01(-.04f, .20f, u)*(1 - step01(1.02f, 1.35f, u));
+        const float tu = 1.9f + fade*(lerpf(.9f, 2.1f, open)*full*lerpf(.6f, 1.f, step01(.05f, .55f, u))*(1 + .55f*hood*step01(.35f, .85f, u))*step01(cr - .2f*mm, cr + std::max(2.6f, 1.9f*full*(1 + .55f*hood))*mm, a) - lerpf(.2f, .45f, step01(0, .4f, u))*bump(a - cr, lerpf(1.6f, .95f, open)*mm));
+        const float tl = 1.8f + .35f*bump(a - 2.8f*mm, 2.4f*mm) + bag*bump(z - 6.0f*mm, 3.4f*mm)*step01(-.05f, .25f, u)*(1 - .75f*step01(.5f, 1.f, u)) + 2.0f*step01(4*mm, 13*mm, z);
         return bed(p) - lerpf(tl, tu, top)*mm;
     }
     float flare() const { return lerpf(.05f, .28f, open); }
     bool nearby(const Vec3& p) const { return p.x > en.x - 15*mm && p.x < ex.x + 24*mm && std::fabs(p.y - c.y) < 26*mm && p.z > c.z - 34*mm; }
     float join(const Vec3& p, float d) const {
         if (!nearby(p)) return d; const float a = ap(p.x, p.y), z = zone(p.x, p.y);
-        const float hole = std::max(z - 3.5f*mm, c.z - 2*mm - p.z); d = smax(d, -hole, 7*mm);            // the head's own flesh makes room
+        const float hole = std::max(z - lerpf(1.2f, 3.5f, step01(0, .25f, (p.x-en.x)/(ex.x-en.x)))*mm, c.z - 2*mm - p.z); d = smax(d, -hole, 7*mm);            // the head's own flesh makes room
         d = smin(d, sdCapsule(p, ex + Vec3(-2,0,-8)*mm, ex + Vec3(3.5f,1,-20)*mm, 5*mm), 13*mm);     // and carries the outer corner back to the rim of the socket
         // With the years a groove runs under the bag, deepest towards the nose. A dent of limited depth.
         if (trough > 0) { const float u = (p.x-en.x)/(ex.x-en.x); d += trough*mm*bump(z - 11*mm, 2.6f*mm)*step01(1*mm, -4*mm, side(p))*step01(-.25f, .1f, u)*(1 - .7f*step01(.3f, 1.05f, u))*step01(c.z - 6*mm, c.z + 1*mm, p.z); }

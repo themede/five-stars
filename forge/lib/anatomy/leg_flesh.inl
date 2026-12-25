@@ -17,7 +17,7 @@ inline Rings sleeveOf(const Body& b) {
         {385,214,52,32, 6,5}, {405,146,46,30, 5,4}, {380,40,60,26, 3,2.5f},                                              // the two heads of the calf; the front of the shin
         {285,185,34,60, 0,-2.5f}, {840,0,40,60, 0,-2}, {606,0,16,26, -2,-3} };                                          // a tense belly draws up from its tendon
     std::vector<Ring> r; for (const Cuff& c : man) {
-        const float up = saturate((c.y - 560)/300.f), y = B.slide(c.y), top = Build::smooth(790, 900, c.y), big = B.big(c.y)*(1 - .7f*top), s = B.size(c.y), k = 1 + (s-1)*c.m*(s > 1 ? 1 - .5f*top : 1.f) - (f ? (1-c.m)*.035f : 0) + (B.bone-1)*(1-c.m)*.7f;
+        const float up = saturate((c.y - 560)/300.f), y = B.slide(c.y), top = Build::smooth(790, 900, c.y), big = B.big(c.y)*(1 - .7f*top), s = B.size(c.y), k = 1 + (s-1)*c.m*(s > 1 ? 1 - .5f*top - .35f*std::exp(-sq((c.y-425)/28)) : 1.f) - (f ? (1-c.m)*.035f : 0) + (B.bone-1)*(1-c.m)*.7f;
         const float dry = 2.f*B.old*(1-c.m); Ring q{y, c.x + (f ? 4*up : 0) + 6*up*big, c.z - 2*up*big, {}};             // big thighs go outwards and back, not into each other
         for (int i = 0; i < 12; ++i) { const float a = i*kPi/6, x = std::sin(a), z = std::cos(a); q.r[i] = k/std::sqrt(sq(x/(x > 0 ? c.out : c.in)) + sq(z/(z > 0 ? c.front : c.back))) - dry;
             for (const Swell& w : heads) { float d = std::fabs(i*30.f - w.deg); while (d > 180) d = std::fabs(d - 360); q.r[i] += (w.big*big + w.tense*B.tense(c.y))*std::exp(-sq((c.y-w.y)/w.tall) - sq(d/w.wide)); }
@@ -98,8 +98,8 @@ inline void flesh(Body& b) {
         for (int i = 0; i < 4; ++i) { const Vec3 h = kMeta[i].b, t = kToe[i][0], m = kMeta[i].a; r.push_back(Line({ P(101-2.f*(3-i),54.5f,58,4,2.8f), P(lerpf(m.x,h.x,.3f)+(i ? 6.f : 7.f),lerpf(m.y,h.y,.3f)+(i ? 9.f : 11.f),lerpf(m.z,h.z,.3f),2.8f,2.4f), P(h.x+(i ? 6.f : 8.f),h.y+(i ? 8.f : 9.f),h.z-8,2.6f,2.4f), P(t.x+(i ? 3.f : 5.f),t.y+(i ? 7.f : 9.5f),t.z+7,2.5f,2.3f) })); }
         return r; }(), 3, false);
     F.add("foot_sole", toe, [&] { std::vector<Rope> r = {
-            Line({ P(94,13,-38,9,2.6f), P(95,17,-12,11,5), P(97,20,22,15,7), P(98,18.5f,60,18,6), P(98,13,95,20,3.8f), P(98,11,112,19,2.4f) }),                        // short flexor and the tough sheet over it
-            Line({ P(84,17,-40,5,4), P(76,24,-16,8,8), P(68,26,18,8,8.5f), P(63,23,55,7.5f,7), P(60,18.5f,95,6.5f,5.5f), P(58,17,130,4,4), P(59,16,152,3.6f,3.4f) }),       // along the inner edge to the big toe
+            Line({ P(94,13,-38,9,2.6f), P(95,17,-12,11,5), P(99,22,22,12,6), P(100,21.5f,58,13,5), P(99,14.5f,95,18,3.8f), P(98,11,112,19,2.4f) }),                        // short flexor and the tough sheet over it
+            Line({ P(84,17,-40,5,4), P(77,26,-16,7.5f,7), P(71,32,18,7,6.5f), P(67,31,52,6.5f,5.5f), P(62,22,95,6.5f,5.5f), P(58,17,130,4,4), P(59,16,152,3.6f,3.4f) }),       // along the inner edge to the big toe
             Line({ P(106,16,-40,5,4), P(114,18,-12,7,6), P(122,17,22,7,6.5f), P(130,15.5f,60,6,5.5f), P(134,13.5f,95,5,4.5f), P(135,14,122,3.4f,3.6f) }),                // along the outer edge to the little toe
             Line({ P(95,30,-14,8,6), P(94,31,18,11,7), P(93,29,45,12,6), P(94,24,75,14,6) }),                                                                    // quadratus, deep
             Line({ P(82,30,72,7,5), P(76,23,96,10,8), P(74,18,122,7,5), P(72,16,146,4,3.4f) }) };                                                                // short flexor and adductor of the big toe
@@ -110,7 +110,7 @@ inline void flesh(Body& b) {
     // ---------------------------------------------------- pads of fat that belong to the joints: behind the kneecap and in the hollow of the knee, before the achilles
     const Rings& c = C; auto pad = [&](const char* n, const int bone[2], float y0, float y1, float under, float front = 1.f) { Vec3 lo(1e9f,y0-.004f,1e9f), hi(-1e9f,y1+.004f,-1e9f); for (int i = 0; i <= 8; ++i) { const float y = lerpf(y0,y1,i/8.f); const Vec3 m = c.middle(y); float r = 0; for (int k = 0; k < 12; ++k) r = std::max(r, c.reach(y,k*30.f)); r += .004f; lo.x = std::min(lo.x,m.x-r); lo.z = std::min(lo.z,m.z-r); hi.x = std::max(hi.x,m.x+r); hi.z = std::max(hi.z,m.z+r); }
         jobs.push_back({n, Layer::Fat, bone, Flesh::rest(F.a, y0, y1, under, front), lo, hi, .002f, .0022f}); };
-    pad("knee_pad", calf, .455f, .600f, .008f); pad("achilles_pad", foot, .060f, .230f, .007f, -.012f);
+    pad("knee_pad", calf, .455f, .600f, .0100f); pad("achilles_pad", foot, .060f, .230f, .007f, -.012f);
     pad("thigh_septa", thigh, .600f, .800f, .012f); pad("calf_septa", calf, .230f, .462f, .010f, -.006f);                    // and the fat with the vessels between the bellies
     Baked::into(b, jobs);
 }
