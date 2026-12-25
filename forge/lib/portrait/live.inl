@@ -355,7 +355,7 @@ inline void addEye(const HeadSkin& H,const Window& win,bool f,float sg) {
 inline void addMouth(const HeadSkin& H,const Window& win,bool f) {
     const Trace seam(lipLine(f),f); const float xa=seam.x.back(),xb=seam.x.front(); const int n=win.half(),K=2*n;
     enum { IN=9, OUT=15 }; const int R=IN+OUT;
-    static const float in[IN+1][4]={ {58,2,.15f,.25f},{44,10,.85f,.6f},{30,14,1.10f,1},{18,13,1.12f,1},{11,9,1.08f,1},{8,5,1.03f,1},{5.6f,2.6f,1.01f,1},{3.2f,1.1f,1,1},{1.3f,.3f,1,1},{0,0,1,1} };    // back, away from the seam, width
+    static const float in[IN+1][4]={ {58,0,0,0},{44,10,.70f,.6f},{30,14,.86f,1},{18,13,.92f,1},{11,9,.96f,1},{8,5,.98f,1},{5.6f,2.6f,1,1},{3.2f,1.1f,1,1},{1.3f,.3f,1,1},{0,0,1,1} };    // back, away from the seam, width
     Rings g(K,R); std::vector<float> len(R+1,0);
     const auto cm=H.find(0,seam.at(0)); const Vec3 mid=H.at(cm[0],cm[1]);
     for (int k=0;k<K;++k) {
@@ -365,7 +365,7 @@ inline void addMouth(const HeadSkin& H,const Window& win,bool f) {
         for (int r=0;r<=IN;++r) {
             const float* c=in[r]; Vec3 p(x*c[2],lerpf(mid.y,M.y,c[3])+sgn*c[1]*std::pow(open,.5f),M.z-c[0]*lerpf(.75f,1,open));
             if (r<=2) p.z=std::min(p.z,mid.z-c[0]);
-            Vtx& q=g.at(k,r); q.p=metres(p); q.motion=Vec3(w0,sgn*open*(r>=7?1.f:r>=5?.5f:0.f),r>=IN?0:r==8?.05f:r==7?.2f:r==6?.5f:r==5?.8f:1.f);
+            Vtx& q=g.at(k,r); q.p=metres(p); q.motion=Vec3(r?w0:.5f,sgn*open*(r>=7?1.f:r>=5?.5f:0.f),r>=IN?0:r==8?.05f:r==7?.2f:r==6?.5f:.8f);     // .8 at most: cheeks and lips take the lining along, 1 = teeth and tongue
         }
         const auto b=win.border(k,true); const Vec3 B=H.v(b[0],b[1]); const Vec3 kk=stretch(f); const float wB=jawShare(B.x/kk.x,B.y/kk.y);
         for (int r=1;r<=OUT;++r) {

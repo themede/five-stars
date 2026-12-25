@@ -315,14 +315,14 @@ void moveFace(inout float3 pos, inout float3 nrm, int tag, float3 data) {
     float inside = 0, lip = 0, share;
     if (live && !lids) { share = data.x; lip = data.y; inside = data.z; }
     else share = jawShare(p.xy);
-    share *= lerp(smoothstep(-137,-103,p.y)*smoothstep(-8,46,p.z), 1.0, inside);
+    share *= lerp(smoothstep(-137,-103,p.y)*smoothstep(-8,46,p.z), 1.0, saturate(inside*1.25));
     float a = .30*gFaceMouth.x*share, sn, cs;
     sincos(a,sn,cs);
     float3 pivot = float3(0,1.655,.012), d = pos-pivot;
     pos = pivot + float3(d.x, d.y*cs-d.z*sn, d.y*sn+d.z*cs);
     nrm = float3(nrm.x, nrm.y*cs-nrm.z*sn, nrm.y*sn+nrm.z*cs);
 
-    float outer = front*(1.0-inside);
+    float outer = front*(1.0-smoothstep(.82,.96,inside));
     float3 move = 0;
     float my = p.y+62.0;
     float smile = gFaceMouth.z, pucker = gFaceMouth.y, bare = gFaceMouth.w + .22*max(smile,0);

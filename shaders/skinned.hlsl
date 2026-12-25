@@ -579,7 +579,10 @@ float4 PSMain(VSOut i) : SV_Target
         c += float3(.014,.008,.007)*lip*(1-smoothstep(16,26,abs(headPoint.x)))*light;
     }
     // No sky reaches the inside of a mouth, whatever the terms above assume.
-    if (live && headPoint.y < -25) c *= lerp(1.0, saturate(ao*1.15), saturate(i.col.z*1.4));
+    if (live && headPoint.y < -25) {
+        c *= lerp(1.0, saturate(ao*1.15), saturate(i.col.z*1.4));
+        c *= lerp(1.0, float3(.62,.30,.28), smoothstep(.02,.25,i.col.z)*(1-smoothstep(.82,.96,i.col.z)));     // the wet side of a lip: red, not the sky's grey
+    }
     c = applyFog(c, i.wpos);
     return float4(c, 1.0);
 }
