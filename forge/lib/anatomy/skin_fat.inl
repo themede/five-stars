@@ -38,17 +38,36 @@ inline Goes goesWith(const Body& b, const Part& p) {
     return Goes::Trunk;
 }
 
-// Tape measures of section 6 of PLAN.md at muscle .5, fat .3, and how they go with
-// muscle and fat. The heights are those the numbers were taken at (fit_body.js).
-// The slopes are chosen: fat 1 is a BMI of about 33, muscle 1 a trained athlete.
+// Tape measures of section 6 of PLAN.md at muscle .5, fat .3 for the typical person,
+// and how they go with muscle, fat, its place, age and the person. The heights are
+// those the numbers were taken at (fit_body.js). The slopes are chosen, not
+// measured: fat 1 is a BMI of about 33, muscle 1 a trained athlete, 2 the stage.
 enum Limb { kTrunkTape, kArmTape, kLegTape };
 struct Tape { const char* name; Limb limb; float y, man, woman, byFat, byMuscle; };
 constexpr Tape kTapes[] = {
-    {"hips",      kTrunkTape,  .90f, .960f, 1.000f, .27f, .04f}, {"waist",   kTrunkTape, 1.11f, .795f, .700f, .46f, .00f}, {"chest", kTrunkTape, 1.32f, 1.005f, .915f, .25f, .10f},
+    {"hips",      kTrunkTape,  .90f, .960f, 1.000f, .27f, .04f}, {"waist",   kTrunkTape, 1.11f, .795f, .700f, .46f, .05f}, {"chest", kTrunkTape, 1.32f, 1.005f, .915f, .25f, .10f},
     {"upper arm", kArmTape,   1.30f, .318f, .275f, .32f, .26f},  {"forearm", kArmTape,   1.10f, .285f, .245f, .15f, .15f},
     {"thigh",     kLegTape,    .78f, .575f, .595f, .28f, .12f},  {"calf",    kLegTape,    .37f, .372f, .372f, .17f, .11f}, {"ankle", kLegTape,    .12f, .223f, .222f, .08f, .02f} };
 constexpr int kTapeCount = 8;
-inline float wantedGirth(const Tape& t, const Who& w) { return (w.female ? t.woman : t.man)*(1 + t.byFat*(w.fat < .3f ? .6f : 1.f)*(w.fat-.3f) + t.byMuscle*(w.muscle-.5f)); }
+// What a person is made of, in the numbers the skin needs.
+struct Build {
+    bool f; float F, over, dry, P, M, old; const Variation& v; const BodyShape& s;      // over: fat beyond 1; dry: 1 at no fat, 0 from .12; P: place; M: mean muscle; old: 0 at 30 years, 1 at 75
+    explicit Build(const Who& w) : f(w.female), F(w.shape.fat), over(std::max(0.f, w.shape.fat-1)), dry(saturate(1-w.shape.fat/.12f)), P(w.shape.fatPlace), M(0), old(clampf((w.age-30)/45, 0, 1.3f)), v(w.v), s(w.shape) { for (float m : s.muscle) M += m/kMuscleGroups; }
+    static float grown(float m) { return (m-.5f) + .5f*std::max(0.f, m-1); }      // girth goes faster once the bellies push each other apart
+};
+inline float wantedGirth(const Tape& t, const Who& w) {
+    const Build b(w); const Variation& v = w.v; const auto& m = w.shape.muscle; const int i = (int)(&t-kTapes); float mus = 0, own = 0, place = 0, old = 0; auto z = [](float x) { return clampf(x, -2.5f, 2.5f); };
+    switch (i) {
+        case 0: mus = m[kGluteMuscles]; own = .020f*z(v.pelvis)+.015f*z(v.buttocks); place = .07f; break;
+        case 1: mus = m[kCoreMuscles]; own = .030f*z(v.waist)+.022f*z(v.belly); place = -.10f; old = .05f; break;
+        case 2: mus = .5f*(m[kChestMuscles]+m[kBackMuscles]); own = .018f*z(v.ribWidth)+.018f*z(v.ribDepth)+(w.female ? .010f*z(v.breast) : 0); place = -.03f; break;
+        case 3: mus = m[kUpperArmMuscles]; old = -.04f; break;
+        case 4: mus = m[kForearmMuscles]; own = .015f*z(v.boneThick); old = -.03f; break;
+        case 5: mus = m[kThighMuscles]; place = .08f; old = -.05f; break;
+        case 6: mus = m[kCalfMuscles]; own = .040f*z(v.calf); place = .02f; old = -.03f; break;
+        default: mus = m[kCalfMuscles]; own = .025f*z(v.boneThick); break; }
+    return (w.female ? t.woman : t.man)*(1 + t.byFat*(b.F < .3f ? .6f : 1.f)*(b.F-.3f) + t.byMuscle*Build::grown(mus) + own + place*b.P*std::min(b.F, 1.5f) + old*b.old);
+}
 // A tape pulled tight: the hull of the points.
 inline float tapeLength(std::vector<std::pair<float,float>> q) {
     std::sort(q.begin(), q.end()); std::vector<std::pair<float,float>> h; auto run = [&] { const size_t base = h.size(); for (auto& p : q) { while (h.size() >= base+2 && (h.back().first-h[h.size()-2].first)*(p.second-h[h.size()-2].second) - (h.back().second-h[h.size()-2].second)*(p.first-h[h.size()-2].first) <= 0) h.pop_back(); h.push_back(p); } h.pop_back(); };
@@ -67,18 +86,23 @@ struct Curve {                                           // the same, looked up
 };
 inline float toSegment(const Vec3& p, const Vec3& a, const Vec3& b) { return sdCapsule(p, a, b, 0); }
 
+// What the regions give besides their parts. `dresses`: carve lays nose, lips, lids
+// and ears itself (face::dress), so those parts stay out of the flesh. `filling`: what the trunk is full of.
+typedef float (*Carve)(const Body&, const Vec3&, float);
+struct Sources { Carve carve = face::carve; bool dresses = false; Field filling; };
+
 struct Flesh {
     const Body& b; Open open; Grid body, head, hand, foot; float layer[kTapeCount], bare[kTapeCount]; std::vector<Item> forms; double seconds = 0, closing = 0, laying = 0;
     Vec3 bust, navel; float bustSize = 0; std::vector<Vec3> nail[pm::kFingers];                 // nail: middle, along, out of the nail, half sizes
-    typedef float (*Carve)(const Body&, const Vec3&, float); Carve carve;
-    explicit Flesh(const Body& body_, Carve carve_ = face::carve) : b(body_), carve(carve_) { const double t0 = forge::now(); open.S = b.at("j_shoulder"); open.H = b.at("j_hip"); for (float& l : layer) l = .004f + .02f*b.who.fat; gather(); shape(); seconds = forge::now()-t0; }
+    Sources src; Build w; int reach = 3;
+    explicit Flesh(const Body& body_, const Sources& src_ = {}) : b(body_), src(src_), w(body_.who) { const double t0 = forge::now(); open.S = b.at("j_shoulder"); open.H = b.at("j_hip"); for (float& l : layer) l = .004f + .02f*w.F; gather(); shape(); seconds = forge::now()-t0; }
     Flesh(const Flesh&) = delete;
 
     // The finished skin at a point of the open pose.
     float operator()(const Vec3& q) const {
         const Vec3 p(std::fabs(q.x), q.y, q.z); float d = sampled(p) + folds(p);
         for (const Item& i : forms) { const float o = length(maxV(maxV(i.lo-p, p-i.hi), Vec3(0,0,0))); if (o < .01f && o < d+.004f) d = smin(d, i.f(p), .003f); }
-        if (p.y > 1.48f && p.x < .13f) d = carve(b, p, d);
+        if (p.y > 1.48f && p.x < .13f) d = src.carve(b, p, d);
         return d;
     }
     float meat(const Vec3& q) const { return sampled(Vec3(std::fabs(q.x), q.y, q.z)); }      // without lips, lids and ears
@@ -96,7 +120,7 @@ struct Flesh {
     float roomFor(int i) const { return (wantedGirth(kTapes[i], b.who) - bare[i])/(2*kPi); }
 
     // ------------------------------------------------------------ thickness ---
-    float base(float dry, float fat) const { return dry + fat*b.who.fat + (b.who.female ? .001f : 0); }
+    float base(float dry, float fat) const { return dry + fat*w.F + (w.f ? .001f : 0); }
     Curve ofTrunk, ofArm, ofLeg, inTrunk, inArm, inLeg;
     void curves() {
         ofTrunk.set({{kTapes[0].y,layer[0]},{kTapes[1].y,layer[1]},{kTapes[2].y,layer[2]},{1.44f,base(.0025f,.009f)},{1.53f,base(.0020f,.007f)},{1.58f,base(.0010f,.005f)},{1.64f,base(.0006f,.0030f)}});
@@ -108,16 +132,16 @@ struct Flesh {
     }
     // Metres of fat and skin over a point of the open pose.
     float thickness(const Vec3& p) const {
-        const bool f = b.who.female; const float skin_ = .0018f, F = b.who.fat;
+        const bool f = w.f; const float skin_ = .0018f*(1-.3f*w.old), F = w.F;
         const float sa = open.armShare(p), sl = open.legShare(p);
         float t = 0;
         if (sa < 1 && sl < 1) {
             const float s = std::fabs(p.x)/std::max(1e-4f, std::sqrt(sq(p.x)+sq(p.z))), c = p.z/std::max(1e-4f, std::sqrt(sq(p.x)+sq(p.z))), fr = sq(std::max(0.f,c)), bk = sq(std::max(0.f,-c)), sd = s*s;
-            const float hip = fr*(f ? .70f : .80f) + bk*(f ? 1.30f : 1.15f) + sd*(f ? 1.20f : .95f), waist = fr*(f ? 1.20f : 1.35f) + bk*(f ? .75f : .60f) + sd*(f ? .95f : 1.10f), chest = fr*(f ? .75f : .85f) + bk*.85f + sd*1.15f;
-            const float h = smoothstep01((p.y-kTapes[0].y)/(1.06f-kTapes[0].y)), w = smoothstep01((p.y-1.15f)/.15f), pat = lerpf(lerpf(hip, waist, h), chest, w);
+            const float hip = fr*(f ? .70f : .80f) + bk*((f ? 1.30f : 1.15f)+.12f*clampf(w.v.buttocks,-2.f,2.f)) + sd*(f ? 1.20f : .95f), big = clampf(.12f*w.v.belly - .22f*w.P + .18f*w.old, -.35f, .45f), waist = fr*((f ? 1.20f : 1.35f)+big) + bk*(f ? .75f : .60f) + sd*(f ? .95f : 1.10f), chest = fr*(f ? .75f : .85f) + bk*.85f + sd*1.15f;
+            const float h = smoothstep01((p.y-kTapes[0].y)/(1.06f-kTapes[0].y)), up = smoothstep01((p.y-1.15f)/.15f), pat = lerpf(lerpf(hip, waist, h), chest, up);
             t = pat*ofTrunk(p.y);
             t *= 1 - .75f*bell(std::min(toSegment(p, b.at("sc_joint"), b.at("acromion")), 1.f)/.014f);                          // collarbone
-            t *= 1 - .35f*bell(length(p-b.at("asis"))/.022f);
+            t *= 1 - .35f*bell(length(p-b.at("asis"))/.022f)*(1-saturate(w.over)); if (p.y > 1.50f && p.x < .12f) t += onFace(p);
         }
         if (sa > 0) {
             const Vec3 q = open.armIn(p); const float s = (q.z)/std::max(1e-4f, std::sqrt(sq(q.x-open.S.x)+sq(q.z)));
@@ -132,7 +156,17 @@ struct Flesh {
             l *= lerpf(shin, thigh, smoothstep01((q.y-.46f)/.10f)); l *= 1 - .5f*bell(length(q-b.at("patella"))/.024f);
             l *= 1 - .7f*bell(std::min(length(q-b.at("malleolus_lat")), length(q-b.at("malleolus_med")))/.012f); t = lerpf(t, l, sl);
         }
-        const float thin = sa > 0 ? sa*smoothstep01((.93f-open.armIn(p).y)/.05f) : sl > 0 ? sl*smoothstep01((.05f-open.legIn(p).y)/.03f)*smoothstep01((p.z-.09f)/.05f) : 0; (void)F; return skin_*(1-.35f*thin) + std::max(0.f, t);
+        const float thin = sa > 0 ? sa*smoothstep01((.93f-open.armIn(p).y)/.05f) : sl > 0 ? sl*smoothstep01((.05f-open.legIn(p).y)/.03f)*smoothstep01((p.z-.09f)/.05f) : 0; (void)F; return skin_*(1-.35f*thin) + std::max(0.f, t)*(1-.4f*w.old*thin);
+    }
+    // Fat of cheek, chin and neck: a second chin when stout, jowls with the years.
+    float onFace(const Vec3& p) const {
+        const float F = w.F, chin = b.at("chin").y; const Vec3 jaw = b.at("jaw_angle"); float t = 0;
+        t += (.0060f*std::max(0.f,F-.3f))*bell(length(Vec3((p.x-.040f)/.024f,(p.y-(chin+.052f))/.030f,(p.z-.050f)/.035f)));                       // cheek
+        t += (.012f*std::max(0.f,F-.55f)+.0025f*w.old)*bell(length(Vec3(p.x/.045f,(p.y-(chin-.012f))/.020f,(p.z-.045f)/.032f)));               // under the chin
+        t += (.0040f*std::max(0.f,F-.6f)+.0032f*w.old)*bell(length(Vec3((p.x-.72f*jaw.x)/.015f,(p.y-(.5f*(chin+jaw.y)+.002f))/.013f,(p.z-.048f)/.022f)));      // jowl
+        t += .0045f*w.over*smoothstep01((1.60f-p.y)/.05f);                                                                                       // the whole neck
+        t += .008f*w.over*smoothstep01(-p.z/.03f)*bell((p.y-1.555f)/.030f);                                                                  // nape
+        return t;
     }
     // How freely the skin rounds over what is under it: 0 where it lies on bone and tendon.
     float loose(const Vec3& p) const {
@@ -147,12 +181,12 @@ struct Flesh {
         if (sa < 1 && p.y > 1.42f) { c = lerpf(c, .016f, smoothstep01(-p.z/.03f)*smoothstep01((p.y-1.42f)/.08f)*smoothstep01((1.70f-p.y)/.04f)*(1-sa)); c = std::max(c, .010f*smoothstep01((p.y-1.53f)/.06f)*smoothstep01((p.x-.022f)/.012f)*smoothstep01((1.685f-p.y)/.02f)); }     // nape, cheeks
         if (p.y > 1.28f && p.y < 1.50f && p.x > .06f && p.x < .26f) c = std::max(c, .026f*bell(length(Vec3(p.x-open.S.x+.045f, (p.y-open.S.y+.050f)*.8f, (std::fabs(p.z)-.030f)*.7f))/.050f));      // between breast, shoulder blade and arm
         if (p.y > 1.66f && p.x < .13f) c = std::max(c, .018f*smoothstep01((p.y-1.650f)/.03f)*std::max(smoothstep01((.040f-p.z)/.05f), smoothstep01((p.x-.040f)/.025f)*(1-smoothstep01((p.y-1.705f)/.03f))));      // temples and the back of the head
-        return c*(1 + .5f*b.who.fat*(1-sa)*(1-sl)*smoothstep01((1.5f-p.y)/.1f));
+        return c*(1 + (.5f*std::min(w.F,1.5f) - .30f*w.dry)*(1-sa)*(1-sl)*smoothstep01((1.5f-p.y)/.1f));
     }
 
     // ---------------------------------------------------------------- folds ---
     float folds(const Vec3& p) const {
-        float d = 0; const float F = b.who.fat;
+        float d = 0; const float F = std::min(w.F, 1.4f);
         if (p.y > .80f && p.y < 1.12f) {
             if (p.z < .02f) {
                 d += std::min(.020f, .004f + .45f*layer[0])*bell(p.x/.0075f)*smoothstep01((p.y-.850f)/.03f)*(1-smoothstep01((p.y-.955f)/.055f))*smoothstep01(-p.z/.03f);          // between the buttocks
@@ -162,11 +196,28 @@ struct Flesh {
                 d += (.006f + .010f*F)*bell(length(Vec3(p.x*1.1f, p.y-navel.y, 0))/.0065f);
             }
         }
-        if (p.y > 1.0f && p.y < 1.45f && p.x < .05f && p.z < 0) d += .0022f*(1-.6f*F)*bell(p.x/.012f)*smoothstep01((p.y-1.0f)/.06f)*(1-smoothstep01((p.y-1.40f)/.05f));   // furrow of the spine
+        if (p.y > 1.0f && p.y < 1.45f && p.x < .05f && p.z < 0) d += .0022f*std::max(0.f,1-.6f*F)*bell(p.x/.012f)*smoothstep01((p.y-1.0f)/.06f)*(1-smoothstep01((p.y-1.40f)/.05f));   // furrow of the spine
+        if (w.over > 0 && p.y > .96f && p.y < 1.25f) {                       // rolls at the flank and across the back
+            const float side = smoothstep01((.10f-p.z)/.10f)*smoothstep01((p.x-.03f)/.05f)*(1-open.armShare(p)); d += .0085f*std::min(1.f,w.over)*side*(bell((p.y-1.165f-.012f*bell((p.z+.02f)/.08f))/.0150f) + .8f*bell((p.y-1.015f)/.0150f)); }
+        if (w.over > 0 && p.y > 1.50f && p.y < 1.60f && p.z < .02f) d += .0035f*std::min(1.f,w.over)*bell((p.y-1.540f)/.006f)*smoothstep01((-.01f-p.z)/.03f);
+        if (w.old > 0) years(p, d);
         if (bustSize > 0) { const float r = length(p-bust); d -= .0016f*bell(r/.012f) + .0030f*bell(r/.0052f); }
         else if (p.y > 1.2f && p.y < 1.4f) d -= .0011f*bell(length(p-bust)/.008f);
         if (p.x > .3f && p.y < 1.1f) { const Vec3 q = open.armIn(p); for (const auto& n : nail) if (!n.empty()) d -= .0007f*onNail(n, q); }
         return d;
+    }
+    // What slack skin does: from the wing of the nose past the mouth, from the mouth to
+    // the jaw, cords down the front of the neck, folds over elbow and knee.
+    void years(const Vec3& p, float& d) const {
+        const float a = w.old;
+        if (p.y > 1.56f && p.y < 1.68f && p.z > .04f && p.x < .06f) {
+            auto mark = [&](const char* n, const Vec3& q) { auto i = b.marks.find(n); return i == b.marks.end() ? q : i->second; };
+            const Vec3 wing = mark("alare", Vec3(.0175f,1.6480f,.0900f)), lip = mark("cheilion", Vec3(.0245f,1.6130f,.0820f)); auto line = [&](const Vec3& s, const Vec3& e) { const float t = saturate(((p.x-s.x)*(e.x-s.x)+(p.y-s.y)*(e.y-s.y))/std::max(1e-6f, sq(e.x-s.x)+sq(e.y-s.y))); const float x = p.x-lerpf(s.x,e.x,t), y = p.y-lerpf(s.y,e.y,t); return bell(std::sqrt(x*x+y*y)/.0030f)*(.35f+.65f*std::sin(kPi*clampf(t,.08f,.92f))); };
+            d += .0017f*a*line(wing+Vec3(.003f,.001f,0), Vec3(lip.x+.0085f, lip.y+.001f, 0)) + .0014f*a*line(lip+Vec3(.0025f,-.004f,0), Vec3(lip.x+.0045f, lip.y-.021f, 0));
+        }
+        if (p.y > 1.46f && p.y < 1.575f && p.z > 0) d -= .0022f*a*bell((p.x-lerpf(.020f,.010f,saturate((p.y-1.47f)/.09f)))/.0045f)*smoothstep01((p.y-1.465f)/.02f)*smoothstep01((1.575f-p.y)/.02f);
+        if (p.x > .2f && p.y > 1.0f && p.y < 1.35f) { const Vec3 q = open.armIn(p); const float y = q.y-b.at("olecranon").y; if (q.z < 0 && std::fabs(y) < .05f) d += .0011f*a*(bell((y-.012f)/.0035f)+bell((y-.026f)/.0035f))*smoothstep01(-q.z/.015f); }
+        if (p.y > .45f && p.y < .60f) { const Vec3 q = open.legIn(p), k = b.at("patella"); d += .0014f*a*(bell((q.y-k.y-.030f)/.0050f)+.8f*bell((q.y-k.y-.050f)/.0055f))*bell((q.x-k.x)/.030f)*smoothstep01(q.z/.02f); }
     }
     static float onNail(const std::vector<Vec3>& n, const Vec3& q) {     // 1 on the plate, 0 off it
         const Vec3 r = q-n[0], side = cross(n[1], n[2]); if (dot(r,n[2]) < 0 || lengthSq(r) > 4e-4f) return 0; const float u = std::fabs(dot(r,side))/n[3].x, v = std::fabs(dot(r,n[1]))/n[3].y; return 1 - smoothstep01((std::sqrt(std::sqrt(sq(sq(u)) + sq(sq(v)))) - .86f)/.22f);
@@ -181,7 +232,7 @@ private:
     void gather() {
         const Open o = open; auto same = [](const Vec3& p) { return p; };
         for (const Part& q : b.parts) {
-            if (q.side == 0 || q.layer == Layer::Tooth || q.layer == Layer::Eye) continue;                 // the left side is the mirror image
+            if (q.side == 0 || q.layer == Layer::Tooth || q.layer == Layer::Eye || (src.dresses && (q.layer == Layer::Skin || q.name.compare(0,5,"nose_") == 0))) continue;                 // the left side is the mirror image
             if (q.layer == Layer::Skin) { forms.push_back({q.f, q.lo, q.hi}); continue; }
             const Goes g = goesWith(b, q);
             if (g == Goes::Trunk) { if (q.side < 0 && q.lo.x >= -1e-4f) put({q.f,q.lo,q.hi}); else if (q.side < 0) { whole.push_back({q.f,q.lo,q.hi}); if (q.hi.y > 1.47f) headOnly.push_back(whole.back()); } else put({q.f,q.lo,q.hi}); }
@@ -192,8 +243,8 @@ private:
             if (g == Goes::Leg) { put(turned(q.f, q.lo, q.hi, [o](const Vec3& p) { return o.hipIn(p); }, {same, [o](const Vec3& p) { return o.legOut(p); }}, .006f)); if (q.lo.y < .2f) footOnly.push_back({q.f,q.lo,q.hi}); }
         }
         // what fills the trunk: lungs, heart, bowel. Never reaches the skin.
-        const Strand bowel({{Vec3(0,.965f,-.005f),.055f,.040f},{Vec3(0,1.06f,.010f),.085f,.048f},{Vec3(0,1.20f,.008f),.095f,.062f},{Vec3(0,1.33f,.000f),.090f,.062f},{Vec3(0,1.43f,-.010f),.040f,.035f},{Vec3(0,1.50f,-.012f),.020f,.020f}}); Item i; i.f = bowel; bowel.box(i.lo, i.hi, .05f); i.lo.x = -.11f; i.hi.x = .11f; whole.push_back(i);
-        const pm::HandFrame& hf = pm::handFrame(b.who.female); const Vec3 w = b.at("j_wrist");
+        const Strand bowel({{Vec3(0,.965f,-.005f),.055f,.040f},{Vec3(0,1.06f,.010f),.085f,.048f},{Vec3(0,1.20f,.008f),.095f,.062f},{Vec3(0,1.33f,.000f),.090f,.062f},{Vec3(0,1.43f,-.010f),.040f,.035f},{Vec3(0,1.50f,-.012f),.020f,.020f}}); if (src.filling) { whole.push_back({src.filling, Vec3(-.17f,.93f,-.12f), Vec3(.17f,1.47f,.13f)}); } Item i; i.f = bowel; bowel.box(i.lo, i.hi, .05f); i.lo.x = -.11f; i.hi.x = .11f; whole.push_back(i);
+        const pm::HandFrame& hf = pm::handFrame(w.f); const Vec3 w = b.at("j_wrist");
         for (int f = 0; f < pm::kFingers; ++f) for (int j = 0; j < 4; ++j) digit[1+f].push_back(w+hf.joint[f][j]);
         for (int f = 0; f < pm::kFingers; ++f) { const Vec3 a = w+hf.joint[f][2], t = w+hf.joint[f][3], along = normalize(t-a); Vec3 out = hf.pulp[f]*-1.f; const float bent = hf.bent[f][0]+hf.bent[f][1]+hf.bent[f][2]; (void)bent; out = normalize(out - along*dot(out,along)); const float wide = (f == pm::kThumb ? .0062f : f == pm::kLittle ? .0042f : .0052f)*hf.girth;
             nail[f] = { lerp(a, t, .70f) + out*.006f, along, out, Vec3(wide, wide*1.15f, 0) }; }
@@ -206,14 +257,14 @@ private:
         return d;
     }
 public:
-    float sideLimit(const Tape& t) const { return t.y > 1.2f ? open.S.x+.012f : .27f; }      // the arm begins there
+    float sideLimit(const Tape& t) const { return t.y > 1.2f ? open.S.x+.012f+.020f*w.over : .27f+.07f*w.over; }      // the arm begins there
 private:
     template<class F> float measure(const Tape& t, const F& f) const {
         std::vector<std::pair<float,float>> q; const int n = 60; const bool trunk = t.limb == kTrunkTape;
         for (int i = 0; i < (trunk ? n+1 : 2*n); ++i) {
             const float a = kPi*i/n, x = std::sin(a), z = std::cos(a); const Vec3 c = trunk ? Vec3(0,t.y,0) : t.limb == kArmTape ? Vec3(open.S.x,t.y,0) : Vec3(open.H.x,t.y,0);
             auto put_ = [&](const Vec3& p) { return trunk ? p : t.limb == kArmTape ? open.armOut(p) : open.legOut(p); };
-            const float far_ = trunk ? std::min(.26f, x > .1f ? sideLimit(t)/x : 9.f) : .125f;
+            const float wide = .26f+.12f*w.over; float far_ = trunk ? std::min(wide, x > .1f ? sideLimit(t)/x : 9.f) : t.limb == kLegTape ? .125f+.055f*w.over : .125f; if (t.limb == kLegTape) while (far_ > .02f && put_(c + Vec3(x,0,z)*far_).x < .0015f) far_ -= .002f;
             if (t.limb == kArmTape && t.y > 1.2f) { float r = .010f, was = -1; for (; r < far_; r += .003f) { const float d = f(put_(c + Vec3(x,0,z)*r)); if (d >= 0) { r -= .003f*d/std::max(1e-6f, d-was); break; } was = d; } q.push_back({x*r,z*r}); continue; }
             float r = far_, was = f(put_(c + Vec3(x,0,z)*r)); if (was < 0) { q.push_back({x*r,z*r}); if (trunk) q.push_back({-x*r,z*r}); continue; }
             for (r -= .004f; r > .008f; r -= .004f) { const float d = f(put_(c + Vec3(x,0,z)*r)); if (d < 0) { r += .004f*(-d)/(was-d); break; } was = d; }
@@ -222,34 +273,40 @@ private:
         if (t.limb == kArmTape && t.y > 1.2f) offTheArmpit(q, 0); return tapeLength(q);
     }
     void shape() {
-        const float F = b.who.fat, M = b.who.muscle, keep = clampf((.46f - .9f*F)*(.55f+.75f*M), .0f, .8f)*(b.who.female ? .6f : 1.f); auto kept = [this,keep](const Vec3& p) { return keep*smoothstep01((loose(p)-.10f)/.35f); };
-        const double t0 = forge::now(); body.size(Vec3(-.008f,-.03f,-.21f), Vec3(.68f,1.85f,.30f), .004f); fill(body, whole, .008f);
+        const float F = w.F, M = w.M, keep = clampf((.46f - .9f*F)*(.55f+.75f*M) + .22f*w.dry, .0f, .85f)*(w.f ? .7f : 1.f); reach = F > .85f ? 7 : 3; auto kept = [this,keep](const Vec3& p) { return keep*smoothstep01((loose(p)-.10f)/.35f); };
+        const double t0 = forge::now(); if (F > .85f) body.size(Vec3(-.008f,-.03f,-.31f), Vec3(.70f,1.85f,.43f), .004f); else body.size(Vec3(-.008f,-.03f,-.21f), Vec3(.68f,1.85f,.30f), .004f); fill(body, whole, .008f);
         head.size(Vec3(-.0025f,1.49f,-.135f), Vec3(.115f,1.85f,.155f), .00125f); fill(head, headOnly, .003f);
-        const Vec3 w = b.at("j_wrist"), a = b.at("j_ankle"); hand.size(w+Vec3(-.075f,-.225f,-.065f), w+Vec3(.050f,.050f,.095f), .001f); fill(hand, handOnly, .0015f);
+        const Vec3 wr = b.at("j_wrist"), a = b.at("j_ankle"); hand.size(wr+Vec3(-.075f,-.225f,-.065f), wr+Vec3(.050f,.050f,.095f), .001f); fill(hand, handOnly, .0015f);
         foot.size(a+Vec3(-.085f,-.11f,-.11f), a+Vec3(.085f,.075f,.235f), .0013f); fill(foot, footOnly, .0025f);
         const Open o = open; auto c = [this](const Vec3& p) { return hollow(p); };
         curves(); { std::thread side[] = { std::thread([&] { closeUp(head, c, [keep](const Vec3&) { return .4f*keep; }, 1|4); }),
-                                 std::thread([&] { closeUp(hand, [this,o](const Vec3& q) { return hollow(o.armOut(q)); }, [](const Vec3&) { return .12f; }, 8); }),
-                                 std::thread([&] { closeUp(foot, [this,o](const Vec3& q) { return hollow(o.legOut(q)); }, [kept,o](const Vec3& q) { return kept(o.legOut(q)); }, 8); }) }; closeUp(body, c, kept, 1, 3); for (auto& s : side) s.join(); }
+                                 std::thread([&] { closeUp(hand, [this,o](const Vec3& q) { return hollow(o.armOut(q))*(1-.35f*w.old); }, [this](const Vec3&) { return .12f+.25f*w.old; }, 8); }),
+                                 std::thread([&] { closeUp(foot, [this,o](const Vec3& q) { return hollow(o.legOut(q)); }, [kept,o](const Vec3& q) { return kept(o.legOut(q)); }, 8); }) }; closeUp(body, c, kept, 1, reach); for (auto& s : side) s.join(); }
         const double t1 = forge::now(); const Grid bodyIn = body, footIn = foot;
         for (int i = 0; i < kTapeCount; ++i) bare[i] = measure(kTapes[i], [&](const Vec3& p) { return bodyIn.at(p); });
-        for (int i = 0; i < kTapeCount; ++i) layer[i] = clampf(roomFor(i)*1.15f - .001f, 0, .16f);       // a good first guess saves turns
-        auto front = [&](float x, float y) { for (float z = .29f; z > 0; z -= .002f) if (body.at(Vec3(x,y,z)) < 0) return Vec3(x,y,z); return Vec3(x,y,.1f); };
+        for (int i = 0; i < kTapeCount; ++i) layer[i] = clampf(roomFor(i)*1.15f - .001f, 0, .145f);       // a good first guess saves turns
+        auto front = [&](float x, float y) { for (float z = .42f; z > 0; z -= .002f) if (body.at(Vec3(x,y,z)) < 0) return Vec3(x,y,z); return Vec3(x,y,.1f); };
         navel = Vec3(0, b.at("l4").y+.012f, .1f);
-        const int turns = 6;
+        const int turns = 6; const float most = reach*8*body.h*.98f;
         for (int turn = 0; turn < turns; ++turn) {
-            curves(); body.each([&](size_t i, const Vec3& p) { body.d[i] = bodyIn.d[i] > .125f || bodyIn.d[i] < -.03f ? bodyIn.d[i] : bodyIn.d[i] - thickness(p); });
+            curves(); body.each([&](size_t i, const Vec3& p) { body.d[i] = bodyIn.d[i] > most || bodyIn.d[i] < -.03f ? bodyIn.d[i] : bodyIn.d[i] - thickness(p); });
             foot.each([&](size_t i, const Vec3& q) { foot.d[i] = std::fabs(footIn.d[i]) > .03f ? footIn.d[i] : footIn.d[i] - thickness(o.legOut(q)); });
             bustSize = 0;
-            if (b.who.female) {                                         // two balls run together: the full lower one and the slope above it
-                const float R = .050f + .020f*F - .003f*M; const Vec3 wall = front(.080f, 1.285f), up = front(.082f, 1.345f), low = wall + Vec3(0,-.004f,-R*.47f), high = up + Vec3(-.004f,0,-R*.62f);
-                body.each([&](size_t i, const Vec3& p) { if (p.y < 1.15f || p.y > 1.46f || p.z < -.01f || p.x > .19f) return; const Vec3 q = p-low; const float e = (length(Vec3(q.x/1.08f, q.y, q.z/1.02f)) - R); body.d[i] = smin(body.d[i], smin(e, length(p-high)-R*.74f, .045f), .026f); });
-                bustSize = R;
+            const float sag = .020f*w.old + .010f*std::min(w.over,1.f), manly = w.f ? 1 : saturate((F-.7f)/.5f);
+            if (manly > 0) {                                            // two balls run together: the full lower one and the slope above it; on a stout man a shallow one
+                const float R = w.f ? .050f + .020f*std::min(F,1.f) + .012f*w.over - .003f*std::min(M,1.f) + .0050f*clampf(w.v.breast,-2.f,2.5f) : .034f + .018f*(F-.7f), in_ = w.f ? .47f : .47f+.45f*(1-manly)+.12f; const Vec3 wall = front(.080f, 1.285f), up = front(.082f, 1.345f), low = wall + Vec3(.004f*w.over,-.004f-sag,-R*in_), high = up + Vec3(-.004f,-.5f*sag,-R*(in_+.15f));
+                body.each([&](size_t i, const Vec3& p) { if (p.y < 1.12f || p.y > 1.46f || p.z < -.01f || p.x > .22f) return; const Vec3 q = p-low; const float e = (length(Vec3(q.x/1.08f, q.y, q.z/1.02f)) - R); body.d[i] = smin(body.d[i], smin(e, length(p-high)-R*.74f, .045f), .026f); });
+                if (w.f) bustSize = R;
             }
-            soften(body, 2); const Grid firm = body; soften(body, std::max(1, (int)std::lround(2 + 32*F - 6*(M-.5f) + (b.who.female ? 4 : 0))));
+            const float hang = std::max(0.f, F-.75f) + .30f*std::max(0.f,-w.P)*std::min(F,1.f) + .10f*std::max(0.f,w.v.belly)*std::min(1.f,F*1.5f) + .12f*w.old*std::min(1.f,F*1.5f);
+            if (hang > .03f) {                                          // the belly rests on itself
+                const float A = std::min(1.35f, hang); const Vec3 r(.120f+.045f*A, .075f+.030f*A, .040f+.060f*A), m(0, 1.010f-.030f*A, front(0, 1.010f).z - r.z*(1.0f-.42f*A)), g(1/r.x,1/r.y,1/r.z);
+                body.each([&](size_t i, const Vec3& p) { if (p.y < .82f || p.y > 1.20f || p.z < 0 || p.x > .26f) return; const Vec3 q = p-m, a_(q.x*g.x,q.y*g.y,q.z*g.z), n_(a_.x*g.x,a_.y*g.y,a_.z*g.z); const float k = length(a_), e = k*(k-1)/std::max(1e-4f,length(n_)); body.d[i] = smin(body.d[i], e, .040f); });
+            }
+            soften(body, 2); const Grid firm = body; soften(body, std::max(1, (int)std::lround(2 + 32*std::min(F,1.1f) - 6*(M-.5f) + (w.f ? 4 : 0))));
             body.each([&](size_t i, const Vec3& p) { if (std::fabs(firm.d[i]) < .03f) body.d[i] = lerpf(firm.d[i], body.d[i], loose(p)); }); soften(foot, 3);
-            bust = b.who.female ? front(.086f, 1.281f) : front(.102f, 1.300f); navel.z = front(0, navel.y).z;
-            float worst = 0; for (int i = 0; i < kTapeCount; ++i) { const float e = (wantedGirth(kTapes[i], b.who) - girth(i))/(2*kPi); worst = std::max(worst, std::fabs(e)); if (turn+1 < turns) layer[i] = clampf(layer[i] + e*1.05f, 0, .16f); }
+            bust = w.f ? front(.086f, 1.281f-.6f*sag) : front(.102f, 1.300f); navel.z = front(0, navel.y).z;
+            float worst = 0; for (int i = 0; i < kTapeCount; ++i) { const float e = (wantedGirth(kTapes[i], b.who) - girth(i))/(2*kPi); worst = std::max(worst, std::fabs(e)); if (turn+1 < turns) layer[i] = clampf(layer[i] + e*1.05f, 0, .145f); }
             if (worst < .0005f) break;
         }
         closing = t1-t0; laying = forge::now()-t1;

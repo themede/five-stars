@@ -2,7 +2,7 @@
 // three levels, two atlases (body, head), weights on the rig and the fingers.
 //   forge look anatomy_skin                 the stand-in bones and muscles under the skin
 //   ... --set real=1                        the regions of forge/lib/anatomy/person.h
-//   ... --set female=1 --set muscle=0..100 --set fat=0..100
+//   ... --set female=1 --set muscle=0..200 --set fat=0..200 --set figure=1..7 --set seed=1.. --set age=18..90
 // What it is made of and what to do next: docs/anatomy/skin.md.
 #include "../../lib/anatomy/person.h"
 namespace anat {
@@ -40,9 +40,12 @@ static void addEyes() {
 static Recipe anatomy_skin() {
     Recipe r; r.name = "anatomy_skin";
     r.setup = [] {
-        Who w; w.female = iparam("female", 0, 0, 1, "0 мужчина, 1 женщина") != 0; w.muscle = iparam("muscle", 50, 0, 100, "мышцы, %")*.01f; w.fat = iparam("fat", 30, 0, 100, "жир, %")*.01f;
+        const int seed = iparam("seed", 0, 0, 9999, "номер человека, 0 обычный"); Who w = personWho((uint32_t)seed, iparam("female", 0, 0, 1, "0 мужчина, 1 женщина") != 0);
+        const int fig = iparam("figure", 0, 0, (int)Figure::Count - 1, "0 как есть, 1 худой, 2 бегун, 3 атлет, 4 бодибилдер, 5 силач, 6 полный, 7 очень полный"); if (fig) w.shape = figureShape((Figure)fig);
+        const int mu = iparam("muscle", -1, -1, 200, "мышцы, %, -1 как есть"), fa = iparam("fat", -1, -1, 200, "жир, %, -1 как есть"), age = iparam("age", 0, 0, 90, "возраст, 0 как есть"), tense = iparam("tense", 0, 0, 100, "напряжение мышц, %");
+        if (mu >= 0) w.shape.setMuscle(mu*.01f); if (fa >= 0) w.shape.fat = fa*.01f; if (age) w.age = (float)std::max(18, age); for (float& q : w.tense) q = tense*.01f;
         const bool real = iparam("real", 0, 0, 1, "0 временные кости и мышцы, 1 настоящие области") != 0;
-        B = real ? person(w) : standin::person(w); F.reset(new skin::Flesh(B, real ? face::carve : standin::carve)); W = skin::wear(*F); U = skin::unwrapOf(W); if (U[0].uv.empty()) { printf("[anatomy_skin] the unwrap does not fit the cage: forge_test_anatomy_skin -bake\n"); std::exit(1); }
+        B = real ? person(w) : standin::person(w); skin::Sources src; if (!real) src.carve = standin::carve; F.reset(new skin::Flesh(B, src)); W = skin::wear(*F); U = skin::unwrapOf(W); if (U[0].uv.empty()) { printf("[anatomy_skin] the unwrap does not fit the cage: forge_test_anatomy_skin -bake\n"); std::exit(1); }
         printf("[anatomy_skin] fat and skin %.1f s, mesh %.1f s, %zu/%zu/%zu triangles, %d rays lost, %d turned over\n", F->seconds, W.seconds, W.f[0].size()*2, W.f[1].size()*2, W.f[2].size()*2, W.missed, W.tangled);
     };
     r.build = [] { addSkin(); addEyes(); };

@@ -1,7 +1,9 @@
 // anatomy.cpp - looks at a person from the inside out.
 //   forge look anatomy                      bones and muscles
 //   forge look anatomy --set layer=0        bones only        --set layer=2: skin
-//   ... --set female=1  --set muscle=0..100  --set fat=0..100
+//   ... --set female=1  --set muscle=0..200  --set fat=0..200  --set figure=1..7 (thin, runner, athlete, bodybuilder, strongman, stout, obese)
+//   ... --set seed=1..9999                  another person: skull, face, build, age (0 the typical one)
+//   ... --set tense=0..100                  every muscle pulled tight
 //   ... --set region=1..5                   skull, trunk, arm, leg, face alone (0 all)
 #include "../../lib/anatomy/person.h"
 using namespace anat;
@@ -22,7 +24,7 @@ static Vec3 colourOf(Layer l) {
     }
 }
 static TriMesh meshOf(const Field& f, Vec3 lo, Vec3 hi, float h, float err) {
-    TriMesh m; surfaceNets(f, lo, hi, h, m); DecOpt o; o.err = err; o.maxEdge = .02f; decimate(&f, m, o); m.compact(); return m;
+    TriMesh m; surfaceNets(f, lo, hi, h, m); DecOpt o; o.err = err; o.maxEdge = .02f; decimate(&f, m, o); m.compact(); for (FV& q : m.v) q.p = uneven(B, q.p); return m;
 }
 static void makeMeshes() {
     for (const Part& p : B.parts) {
@@ -43,7 +45,11 @@ static Recipe anatomy() {
     Recipe r; r.name = "anatomy";
     r.setup = [] {
         LAYER = iparam("layer", 1, 0, 2, "0 кости, 1 кости и мышцы, 2 кожа"); REGION = iparam("region", 0, 0, 5, "0 всё, 1 череп, 2 туловище, 3 рука, 4 нога, 5 лицо");
-        Who w; w.female = iparam("female", 0, 0, 1, "0 мужчина, 1 женщина") != 0; w.muscle = iparam("muscle", 50, 0, 100, "мышцы, %")*.01f; w.fat = iparam("fat", 30, 0, 100, "жир, %")*.01f;
+        const int seed = iparam("seed", 0, 0, 9999, "номер человека, 0 обычный"); Who w = personWho((uint32_t)seed, iparam("female", 0, 0, 1, "0 мужчина, 1 женщина") != 0);
+        const int fig = iparam("figure", 0, 0, (int)Figure::Count - 1, "0 как есть, 1 худой, 2 бегун, 3 атлет, 4 бодибилдер, 5 силач, 6 полный, 7 очень полный"); if (fig) w.shape = figureShape((Figure)fig);
+        const int mu = iparam("muscle", -1, -1, 200, "мышцы, %, -1 как есть"), fa = iparam("fat", -1, -1, 200, "жир, %, -1 как есть"); if (mu >= 0) w.shape.setMuscle(mu*.01f); if (fa >= 0) w.shape.fat = fa*.01f;
+        const int age = iparam("age", 0, 0, 90, "возраст, 0 как есть"); if (age) w.age = (float)std::max(18, age);
+        const int tense = iparam("tense", 0, 0, 100, "напряжение мышц, %"); for (float& t : w.tense) t = tense*.01f;
         double t0 = forge::now(); B = person(w, REGION); MESHES.clear(); if (LAYER < 2) makeMeshes(); else makeSkin();
         printf("[anatomy] %zu parts, %zu landmarks, meshed in %.1f s\n", B.parts.size(), B.marks.size(), forge::now() - t0);
     };

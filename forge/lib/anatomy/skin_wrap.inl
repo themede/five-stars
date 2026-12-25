@@ -6,7 +6,7 @@
 // the cage, the first `count[1]` the middle level. So one unwrap, one set of
 // weights and one numbering serve every level of every person.
 struct Sheet4 {                                          // one level while it is being made
-    std::vector<Vec3> p; std::vector<Face4> f; std::vector<uint8_t> chart, fixed, digit; std::vector<Shares> w; std::vector<float> loose; std::vector<std::pair<int,int>> seam, crease;
+    std::vector<Vec3> p, rest; std::vector<Face4> f; std::vector<uint8_t> chart, fixed, digit; std::vector<Shares> w; std::vector<float> loose; std::vector<std::pair<int,int>> seam, crease;
 };
 inline uint64_t edgeKey(int a, int b) { if (a > b) std::swap(a,b); return ((uint64_t)(uint32_t)a << 32) | (uint32_t)b; }
 
@@ -19,7 +19,7 @@ inline Vec3 settle(const Flesh& s, Vec3 p, float most, int k = 0) {
 inline Vec3 meet(const Flesh& s, const CageVert& q, bool& missed) {
     if (q.fit == kFixed) return q.p; if (q.fit == kNear) return settle(s, q.p, .004f);
     const Vec3 d = q.p - q.o; const float L = length(d), step = std::min(.002f, L*.06f); const Vec3 u = d*(1/std::max(1e-6f, L)); auto f = [&](float t) { const Vec3 p = q.o + u*t; return q.fit == kRayMeat ? s.meat(p) : s(p, q.digit); };
-    const bool middle = q.o.x*q.p.x > 0 || std::fabs(q.o.x) > .02f; const float most = q.web ? L : q.beyond > 0 ? L+q.beyond : q.last ? L*1.45f+.012f : L*2.4f+.03f;
+    const bool middle = q.o.x*q.p.x > 0 || std::fabs(q.o.x) > .02f; const float most = q.web ? L : q.beyond > 0 ? L+q.beyond : q.last ? L*1.45f+.012f : L*3.4f+.03f;
     if (q.last) { float was = f(most); for (float t = most-step; t > L*.4f; t -= step) { const float v = f(t); if (v < 0) return q.o + u*(t + step*(-v)/std::max(1e-7f, was-v)); was = v; } }
     else { bool in = false; float was = 1; for (float t = 0; t < most; t += step) { const Vec3 p = q.o + u*t; if (middle && std::fabs(q.o.x) > .02f && p.x*q.o.x < 0) return Vec3(q.o.x > 0 ? .0012f : -.0012f, p.y, p.z); const float v = f(t); if (v < 0) in = true; else if (in) return q.o + u*(t - step*v/std::max(1e-7f, v-was)); was = v; } }
     if (q.web) return q.p; if (q.beyond > 0) { Vec3 p = q.p; for (int k = 0; k < 3; ++k) p = settle(s, p, .012f); return p; } missed = true; return settle(s, q.p, .03f, q.digit);
@@ -27,7 +27,7 @@ inline Vec3 meet(const Flesh& s, const CageVert& q, bool& missed) {
 inline Sheet4 divide(const Sheet4& a) {
     Sheet4 o; const size_t nv = a.p.size(); std::unordered_map<uint64_t,int> id; std::vector<std::array<int,2>> ends, faces; std::vector<std::array<int,4>> fe(a.f.size());
     for (size_t i = 0; i < a.f.size(); ++i) for (int k = 0; k < 4; ++k) { const int x = a.f[i][k], y = a.f[i][(k+1)%4]; auto r = id.insert({edgeKey(x,y),(int)ends.size()}); if (r.second) { ends.push_back({x,y}); faces.push_back({(int)i,-1}); } else faces[r.first->second][1] = (int)i; fe[i][k] = r.first->second; }
-    const size_t ne = ends.size(), nf = a.f.size(); o.p.resize(nv+ne+nf); o.fixed.resize(o.p.size()); o.digit.resize(o.p.size()); o.w.resize(o.p.size()); o.loose.resize(o.p.size());
+    const size_t ne = ends.size(), nf = a.f.size(); o.p.resize(nv+ne+nf); o.rest = a.rest; for (auto& e : ends) o.rest.push_back((a.rest[e[0]]+a.rest[e[1]])*.5f); for (auto& q : a.f) o.rest.push_back((a.rest[q[0]]+a.rest[q[1]]+a.rest[q[2]]+a.rest[q[3]])*.25f); o.fixed.resize(o.p.size()); o.digit.resize(o.p.size()); o.w.resize(o.p.size()); o.loose.resize(o.p.size());
     std::vector<Vec3> fc(nf); for (size_t i = 0; i < nf; ++i) { const Face4& q = a.f[i]; fc[i] = (a.p[q[0]]+a.p[q[1]]+a.p[q[2]]+a.p[q[3]])*.25f; uint8_t x = 1; float l = 0; Shares w{}; for (int k : q) { x &= a.fixed[k]; l += .25f*a.loose[k]; for (int b = 0; b < kBonesHere; ++b) w[b] += .25f*a.w[k][b]; } const size_t n = nv+ne+i; o.p[n] = fc[i]; o.fixed[n] = x; o.loose[n] = l; o.w[n] = w; o.digit[n] = a.digit[q[0]] == a.digit[q[2]] && a.digit[q[1]] == a.digit[q[3]] && a.digit[q[0]] == a.digit[q[1]] ? a.digit[q[0]] : 0; }
     std::set<uint64_t> sharp; for (auto& e : a.crease) sharp.insert(edgeKey(e.first,e.second)); std::vector<std::array<int,2>> along(nv, {-1,-1}); for (auto& e : a.crease) for (int k = 0; k < 2; ++k) { const int x = k ? e.second : e.first, y = k ? e.first : e.second; along[x][along[x][0] < 0 ? 0 : 1] = y; }
     std::vector<Vec3> sumF(nv, Vec3(0,0,0)), sumE(nv, Vec3(0,0,0)); std::vector<int> deg(nv, 0);
@@ -83,12 +83,12 @@ inline Turn openTurn(const Flesh& s, int bone) {
     for (int k = 0; k < 2; ++k) { const float m = k ? 1.f : -1.f; for (int q : {g.upperarm[k],g.lowerarm[k],g.hand[k],g.handEnd[k]}) if (q == bone) return {m*kArmOut, Vec3(m*s.open.S.x,s.open.S.y,0)}; for (int q : {g.thigh[k],g.calf[k],g.foot[k],g.toe[k]}) if (q == bone) return {m*kLegOut, Vec3(m*s.open.H.x,s.open.H.y,0)}; } return {};
 }
 // The shares run into each other where the trunk meets the limbs (`times` rounds), and
-// round the armpit no edge may join two very different ones, or a raised arm tears it.
+// round the armpit (by the drawn cage, not by the person: the weights are everyone's) no edge may join two very different ones, or a raised arm tears it.
 inline void blendShares(Sheet4& m, int times, float step, int most) {
     std::vector<std::vector<int>> nb(m.p.size()); for (auto& q : m.f) for (int k = 0; k < 4; ++k) nb[q[k]].push_back(q[(k+1)%4]);
     auto mix = [&](std::vector<Shares>& n, size_t i, float k) { for (int b = 0; b < kBonesHere; ++b) { float a = 0; for (int x : nb[i]) a += m.w[x][b]; n[i][b] = lerpf(m.w[i][b], a/nb[i].size(), k); } };
     for (int t = 0; t < times; ++t) { auto n = m.w; for (size_t i = 0; i < nb.size(); ++i) { const float k = .6f*saturate(m.loose[i]*3); if (k > 0) mix(n, i, k); } m.w.swap(n); }
-    std::vector<int> pit; for (size_t i = 0; i < nb.size(); ++i) { const float x = std::fabs(m.p[i].x); if (m.p[i].y > 1.08f && m.p[i].y < 1.46f && x > .06f && x < .275f) pit.push_back((int)i); }
+    std::vector<int> pit; for (size_t i = 0; i < nb.size(); ++i) { const float x = std::fabs(m.rest[i].x), y = m.rest[i].y; if (y > 1.08f && y < 1.46f && x > .06f && x < .275f) pit.push_back((int)i); }
     std::vector<uint8_t> hot(nb.size()); std::vector<Shares> n = m.w;
     for (int t = 0; t < most; ++t) { std::fill(hot.begin(), hot.end(), (uint8_t)0); bool any = false; for (int i : pit) for (int x : nb[i]) { float d = 0; for (int b = 0; b < 26; ++b) d += std::fabs(m.w[x][b]-m.w[i][b]); if (.5f*d > step) { hot[i] = 1; any = true; } } if (!any) break;
         for (int i : pit) { bool near_ = hot[i]; for (int x : nb[i]) near_ |= hot[x] != 0; if (near_) mix(n, i, .6f); else n[i] = m.w[i]; } for (int i : pit) m.w[i] = n[i]; }
@@ -104,7 +104,7 @@ inline void openPit(Sheet4& m) {
 inline GameMesh wear(const Flesh& s) {
     const double t0 = forge::now(); Cage c = Drawer(s).draw(); GameMesh g; g.female = s.b.who.female; 
     Sheet4 m; m.p.resize(c.v.size()); m.f = c.f; m.chart = c.chart; m.seam = c.seam; m.crease = c.crease; g.armRing = c.armRing; g.legRing = c.legRing;
-    for (auto& q : c.v) { m.fixed.push_back(q.fit == kFixed); m.digit.push_back((uint8_t)q.digit); m.w.push_back(q.w); m.loose.push_back(q.loose); }
+    for (auto& q : c.v) { m.rest.push_back(q.p); m.fixed.push_back(q.fit == kFixed); m.digit.push_back((uint8_t)q.digit); m.w.push_back(q.w); m.loose.push_back(q.loose); }
     std::vector<uint8_t> lost(c.v.size(), 0); forge::parallelFor((int)c.v.size(), [&](int i) { bool miss = false; m.p[i] = meet(s, c.v[i], miss); lost[i] = miss; if (std::fabs(c.v[i].p.x) < 1e-6f) m.p[i].x = 0; }); for (size_t i = 0; i < lost.size(); ++i) if (lost[i]) { ++g.missed; g.lost.push_back(c.v[i].p); }
     relax(s, m, 0, .5f, 6, .010f); untangle(m.p, m.f, m.fixed, 12); g.f[2] = m.f; g.chart[2] = m.chart; g.seam[2] = m.seam; g.count[2] = m.p.size();
     m = divide(m); relax(s, m, .30f, .3f, 4, .006f); untangle(m.p, m.f, m.fixed, 30); g.f[1] = m.f; g.chart[1] = m.chart; g.seam[1] = m.seam; g.count[1] = m.p.size();
