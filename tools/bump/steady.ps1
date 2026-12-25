@@ -1,10 +1,10 @@
 # The player keeps his feet, filmed (docs/touch/bump.md): bumps and somebody lying from
 # behind the player, a wall, and a blow to the face from the side.
 #
-#   powershell -File tools\bump\steady.ps1 -Exe build\person.exe -Tag after [-Only wall,blow] [-Jobs 3]
+#   powershell -File tools\bump\steady.ps1 -Exe build\person.exe -Tag after [-Only wall,blow]
 #
 # Frames and a sheet a case in build_bump\steady\<tag>.
-param([string]$Exe, [string]$Tag, [string[]]$Only = @(), [int]$Jobs = 3)
+param([string]$Exe, [string]$Tag, [string[]]$Only = @(), [int]$Jobs = 1)
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $Exe = (Resolve-Path $Exe).Path
 if ($Only.Count -eq 1) { $Only = $Only[0] -split ',' }
@@ -25,7 +25,7 @@ foreach ($c in $todo) {
     New-Item -ItemType Directory -Force $d | Out-Null
     Get-ChildItem $d -Filter shot*.bmp | Remove-Item
     $end = $cases[$c][1] + 12 * $cases[$c][2]
-    $running += Start-Process $Exe -ArgumentList "$($cases[$c][0]) -shot $end -sequence 3 -hz 60 -notraffic -fists -nohud -clear -nowild -res 960x540 -quality low -novsync" -WorkingDirectory $d -PassThru -WindowStyle Minimized
+    $running += Start-Process $Exe -ArgumentList "$($cases[$c][0]) -shot $end -sequence 3 -hz 60 -notraffic -fists -nohud -clear -nowild -res 960x540 -quality low" -WorkingDirectory $d -PassThru -WindowStyle Minimized
 }
 $t0 = Get-Date
 foreach ($p in $running) {

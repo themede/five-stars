@@ -7,7 +7,7 @@
 # Each case runs in its own folder build_bump\film\<tag>\<case> (frames, touchdemo.txt),
 # the sheets land in build_bump\film\<tag>\<case>.png. A frame's number is its time
 # from the first contact, s.
-param([string]$Exe, [string]$Tag, [string[]]$Only = @(), [int]$Hz = 60, [int]$Jobs = 2, [string]$More = "", [switch]$Sheets,
+param([string]$Exe, [string]$Tag, [string[]]$Only = @(), [int]$Hz = 60, [int]$Jobs = 1, [string]$More = "", [switch]$Sheets,
       [double[]]$At = @(-0.10, 0.0, 0.05, 0.10, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0, 1.4, 2.0))
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $Exe = (Resolve-Path $Exe).Path
@@ -29,7 +29,7 @@ foreach ($c in $(if ($Sheets) { @() } else { $todo })) {
     New-Item -ItemType Directory -Force $d | Out-Null
     Get-ChildItem $d -Filter shot*.bmp | Remove-Item
     $shot = 5.6
-    $arg = "-touchdemo 6 -bump $($cases[$c]) -shot $shot -sequence 3 -hz $Hz -notraffic -fists -nohud -clear -nowild -res 960x540 -quality medium -novsync $More"
+    $arg = "-touchdemo 6 -bump $($cases[$c]) -shot $shot -sequence 3 -hz $Hz -notraffic -fists -nohud -clear -nowild -res 960x540 -quality medium $More"
     $running += Start-Process $Exe -ArgumentList $arg -WorkingDirectory $d -PassThru -WindowStyle Minimized
 }
 $t0 = Get-Date
