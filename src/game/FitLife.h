@@ -75,9 +75,9 @@ struct FitLife {
         if (body.steps == m_seen) return;
         m_seen = body.steps;
         if (shapeStep(shapeOf(body), shape) >= kShows || std::fabs(massOf(body) / who.phys.mass - 1.0) >= kCarries ||
-            std::fabs(forceOf(body) - m_force) >= 0.04) remake();
+            std::fabs(forceOf(body) * skillOf(body) - m_force) >= 0.04) remake();
     }
-    void remake() { who = personOf(body, spec); shape = shapeOf(body); m_seen = body.steps; m_force = forceOf(body); fresh = true; }
+    void remake() { who = personOf(body, spec); shape = shapeOf(body); m_seen = body.steps; m_force = forceOf(body) * skillOf(body); fresh = true; }
 
     // How long the breath of a sprint lasts, over an ordinary one's: for Character::setStamina.
     float breath() const { return clampf(staminaOf(body) * (1.0f - 0.5f * tiredOf(body)), 0.4f, 1.8f); }

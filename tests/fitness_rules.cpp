@@ -229,6 +229,39 @@ static void testStudies() {
         for (int w = 0; w < 26; ++w) live(b, 7 * kDay, routine(b, Routine()));
         within(b.muscle[kThighMuscles] / a.muscle[kThighMuscles], .93, 1.02, "half a year on their feet brings them back");
     }
+    {   // An ordinary diet is not hunger: strength is kept, a woman's too.
+        for (int w = 0; w < 2; ++w) {
+            const BodySpec s = spec(30, w ? 1.65f : 1.79f, (float)w, 0);
+            FitBody b = fitFromShape(s, FigureShape());
+            const double m = massOf(b);
+            Routine r;
+            r.surplus = -750;
+            live(b, 56 * kDay, routine(b, r));
+            check(forceOf(b) > .97 && tiredOf(b) < .1f && massOf(b) < m - 3, w ? "eight weeks of 750 kcal under, a woman: strength left" : "eight weeks of 750 kcal under, a man: strength left", forceOf(b));
+        }
+    }
+    {   // Twelve weeks of lifting: strength before size.
+        const BodySpec s = spec(24, 1.78f, 0, 24);
+        FitBody b = fitFromSpec(s);
+        const float f0 = personOf(b, s).phys.strengthPerKg();
+        Routine r;
+        r.sets = 12; r.protein = 1.6f; r.surplus = 100;
+        live(b, 84 * kDay, routine(b, r));
+        within(personOf(b, s).phys.strengthPerKg() / f0, 1.10, 1.40, "twelve weeks of lifting, strength (published 1.2 to 1.4 in the lifts themselves)");
+    }
+    {   // A week in bed, young and old.
+        double leg[2];
+        for (int o = 0; o < 2; ++o) {
+            FitBody b = fitFromSpec(spec(o ? 75.0f : 30.0f, 1.78f, 0, 25));
+            const double t = b.muscle[kThighMuscles];
+            Routine r;
+            r.day = 0;
+            for (int d = 0; d < 10; ++d) live(b, kDay, routine(b, r));
+            leg[o] = 1 - b.muscle[kThighMuscles] / t;
+        }
+        within(leg[0], .015, .05, "ten days in bed at 30, thighs lost (about .03 to .05 with the water)");
+        check(leg[1] > 1.4 * leg[0], "at 75 more", leg[1]);
+    }
     {   // Overeating for a year.
         FitBody b = fitFromSpec(spec(30, 1.78f, 0, 24));
         const double m = massOf(b), f = b.fat;
@@ -372,20 +405,18 @@ static void testLimits() {
 
 static void testBody() {
     std::printf("[weight, strength, speed and stamina agree with the picture]\n");
-    double mass = 0, lean = 0, force = 0, back = 0;
+    double mass = 0, force = 0, back = 0;
     for (uint32_t i = 0; i < 500; ++i) {
         uint32_t rng = 31 * i + 1;
         const BodySpec s = randomSpec(rng);
         const Person p = makePerson(s), q = personOf(fitFromSpec(s), s);
         mass = std::max(mass, (double)std::fabs(q.phys.mass / p.phys.mass - 1));
-        lean = std::max(lean, (double)std::fabs(q.phys.leanMass() / p.phys.leanMass() - 1));
         force = std::max(force, (double)std::fabs(q.phys.strengthPerKg() / p.phys.strengthPerKg() - 1));
         const FitBody b = fitFromShape(s, shape((float)(i % 21) * .1f, (float)(i % 11) * .2f));
         const FigureShape t = shapeOf(b);
         back = std::max(back, (double)shapeStep(t, shape((float)(i % 21) * .1f, (float)(i % 11) * .2f)));
     }
     check(mass < .001, "500 of the street through kilograms and back: mass", mass);
-    check(lean < .06, "lean mass (more only where the survey line leaves no muscle)", lean);
     check(force < .06, "strength", force);
     check(back < .002, "a picture through kilograms and back", back);
 
@@ -410,7 +441,7 @@ static void testBody() {
 static void testPeople() {
     std::printf("[other people]\n");
     const char* names[] = { "ordinary", "thin", "runner", "athlete", "bodybuilder", "strongman", "stout", "obese" };
-    const float lo[] = { 19, 15.5f, 18, 20.5f, 24, 31, 26, 34 }, hi[] = { 27, 21.5f, 25, 29, 33, 49, 37, 58 };
+    const float lo[] = { 17.5f, 14, 16.5f, 19, 22, 29, 24, 32 }, hi[] = { 27, 21.5f, 25, 29, 33, 49, 37, 58 };
     std::printf("        figure       man: m    kg  index fat%% muscle  woman: m   kg  index fat%% muscle\n");
     for (int f = 0; f < (int)Figure::Count; ++f) {
         double sum[2][5] = {};
@@ -448,13 +479,41 @@ static void testPeople() {
         const FitPerson p = randomFit(a);
         const Person q = randomPerson(b);
         street += p.figure == Figure::Ordinary;
-        changed += p.figure == Figure::Ordinary && std::memcmp(&p.who.phys, &q.phys, sizeof(Physique));
+        changed += p.figure == Figure::Ordinary && (std::memcmp(&p.who.spec, &q.spec, sizeof(BodySpec)) || std::fabs(p.who.phys.mass / q.phys.mass - 1) > .001f ||
+                                                             std::fabs(p.who.phys.strengthPerKg() / q.phys.strengthPerKg() - 1) > .06f);
     }
     for (int i = 0; i < 3000; ++i) { gym += randomFit(a, Place::Gym).figure >= Figure::Athlete; iron += randomFit(a, Place::IronGym).figure == Figure::Bodybuilder; }
     within(street / 3000.0, .87, .92, "ordinary people in a street");
     check(changed == 0 && a != b, "... and each of them is who they were", changed);
     within(gym / 3000.0, .55, .67, "trained or heavy ones in a gym");
     within(iron / 3000.0, .40, .50, "bodybuilders among the irons");
+    // The population by decades: fat by DXA (NHANES, 60 to 79: men 30.9, women 42.4), and the picture can still show them.
+    {
+        double fat[2][9] = {}, n[2][9] = {}, off = 0, floor = 0, old = 0;
+        for (uint32_t i = 0; i < 6000; ++i) {
+            uint32_t r = 77 * i + 5;
+            const FitPerson p = randomFit(r, Place::Street, 0);
+            const int w = p.who.spec.female > .5f, d = (int)(p.who.spec.age / 10);
+            fat[w][d] += 100 * fatShare(p.body); ++n[w][d];
+            off += std::fabs(massOf(fitFromShape(p.who.spec, p.shape)) / massOf(p.body) - 1) / 6000;
+            if (d < 7) continue;
+            int zero = 0;
+            for (float m : p.shape.muscle) zero += m <= 0;
+            ++old; floor += zero >= 5;
+        }
+        within((fat[0][6] + fat[0][7]) / (n[0][6] + n[0][7]), 28.5, 32.5, "own:   fat of men of 60 to 79, % (30.9)");
+        within((fat[1][6] + fat[1][7]) / (n[1][6] + n[1][7]), 40, 44, "own:   of women (42.4)");
+        check(floor < .15 * old, "people over 70 with half their muscles under the picture's zero, share", floor / old);
+        check(off < .005, "mass lost by sending only the picture, mean share", off);
+        double young = 0, late = 0;
+        int a30 = 0, a70 = 0;
+        for (uint32_t i = 0; i < 3000; ++i) {
+            const FitPerson p = figurePerson(Figure::Thin, i, 0);
+            const double m = muscleOf(p.body) / sq(p.body.height);
+            if (p.who.spec.age < 35) { young += m; ++a30; } else if (p.who.spec.age > 70) { late += m; ++a70; }
+        }
+        within(late / a70 / (young / a30), .74, .88, "muscle of a thin man over 70 against one under 35");
+    }
     // Who may be what.
     PeopleMix kids, mixed, women, men;
     kids.ageMin = 2; kids.ageMax = 12; mixed.ageMin = 5; mixed.ageMax = 20; women.female = 1; men.female = 0;

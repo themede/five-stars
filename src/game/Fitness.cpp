@@ -33,18 +33,19 @@ constexpr double kFatCost = 179, kLeanCost = 229;       // work of laying it dow
 constexpr double kRest0 = 300, kRestLean = 22, kRestFat = 3.1;    // a day
 constexpr double kTef = 0.10;                           // of what is eaten goes into eating it
 constexpr double kThrift = 0.08;                        // rest goes down that much with no fuel, up when full
-constexpr double kDefend = 0.60, kDefendMost = 0.12;    // ... and by the fat lost or gained lately, over the mass
+constexpr double kDefend = 0.60, kDefendMost = 0.16;    // ... and by the fat lost or gained lately, over the mass
 constexpr double kFuelPerMuscle = 62;                   // glycogen at the most
 constexpr double kGutHour = 500, kFatMostH2 = 45;       // digested in an hour; nobody eats on past that much fat
 constexpr double kStomachMax = 2500, kDayWork = 0.42;   // ordinary day, kcal per kg and hour above rest
 constexpr double kForbes = 4.0;                         // kg of muscle that go with a kg of fat, times the fat
 
 // --- how fast, days ---
-constexpr double kDigestDays = 2.0 / 24, kFuelDays = 1.5, kProteinDays = 3, kTrainDays = 10, kSoreDays = 1.5, kMoveDays = 3;
+constexpr double kDigestDays = 2.0 / 24, kFuelDays = 1.5, kRefillDays = 0.6, kProteinDays = 3, kTrainDays = 10, kSoreDays = 1.5, kMoveDays = 1.2;
 constexpr double kGrowDays = 985, kRegainDays = 90, kFadeDays = 365, kIdleDays = 90, kHeartDays = 21, kUsualDays = 1100;
 
 // --- training ---
 constexpr double kSleepMost = 40, kSoreMost = 50, kProteinMost = 650;     // hours, sets, grams a day: more changes nothing
+constexpr double kSkill = 0.18;                         // more force from the same muscle, trained
 constexpr double kSetsScale = 7, kSoreSets = 25;        // sets a week for 63% of the most; how soon a session tires
 constexpr double kBearing[G] = { .8, .6, .7, 1.1, .6, .5, 1.2, 1.2, 1.15, 1.3 };    // how much of the own weight it carries
 constexpr double kPerFatH2 = 0.025;                     // more muscle per kg/m^2 of fat carried
@@ -65,6 +66,15 @@ double ageMuscle(double age) {
     int i = 0;
     while (i < 5 && age > at[i + 1]) ++i;
     return mix(v[i], v[i + 1], sat((age - at[i]) / (at[i + 1] - at[i])));
+}
+
+// Share of fat of somebody of whom only the index is known. bodyFatShare() is a
+// straight line and makes the old and the heavy too fat (women over 70: 47%, 42
+// by DXA). Gallagher 2000 bends; DXA reads a point and a half more. Children keep the line.
+double usualFatShare(float age, float female, float bmi) {
+    const double man = 1 - sat(female), i = std::max((double)bmi, 12.0);
+    const double grown = 0.01 * (66.0 - 848 / i + 0.079 * age - 16.4 * man + 0.05 * man * age + 39.0 * man / i);
+    return mix(bodyFatShare(age, female, bmi), bound(grown, 0.04, 0.60), sat((age - 16) / 4));
 }
 
 // A child has less lean body for its height than a grown person.
@@ -116,7 +126,7 @@ constexpr double kStepDays = kFitStep / kDay;
 double gone(double days) { return 1 - std::exp(-kStepDays / days); }
 
 void step(FitBody& b, const FitRules& rules, FitLedger& book) {
-    static const double digest = gone(kDigestDays), settle = gone(kFuelDays), protein = gone(kProteinDays), forget = gone(kTrainDays),
+    static const double digest = gone(kDigestDays), settle = gone(kFuelDays), refill = gone(kRefillDays), protein = gone(kProteinDays), forget = gone(kTrainDays),
                         heal = gone(kSoreDays), habit = gone(kMoveDays);
     const double pace = std::isfinite(rules.pace) ? bound(rules.pace, 0, 100) : 1;
     const Frame f(b);
@@ -150,7 +160,7 @@ void step(FitBody& b, const FitRules& rules, FitLedger& book) {
     const double feed = sat(full / 0.4), meat = 0.6 + 0.4 * sat((b.protein / mass - 0.5) / 1.1);
     const double rested = 1 - 0.3 * sat((b.sleepDebt - 12) / 24), old = mix(1, 0.5, sat((f.age - 40) / 40));
     const double regain = 1 - std::exp(-kStepDays * pace / kRegainDays), grow = 1 - std::exp(-kStepDays * pace / kGrowDays);
-    const double fade = 1 - std::exp(-kStepDays * pace * mix(1 / kIdleDays, 1 / kFadeDays, use));
+    const double fade = 1 - std::exp(-kStepDays * pace * mix((1 + sat((f.age - 40) / 40)) / kIdleDays, 1 / kFadeDays, use));    // the old lose it faster in bed
     double hold[G], room[G];
     for (int g = 0; g < G; ++g) {
         const double sets = n.sets[g] > 0 ? n.sets[g] * std::exp(-b.sore[g] / kSoreSets) : 0;
@@ -183,7 +193,10 @@ void step(FitBody& b, const FitRules& rules, FitLedger& book) {
 
     // --- what is over or missing goes to fat and muscle ---
     const double top = fuelMax(b);
-    double flow = (b.fuel - 0.5 * top) * settle;
+    // What is missing is fetched sooner than what is over is put away: on a diet
+    // the blood stays full and the fat goes.
+    double flow = b.fuel - 0.5 * top;
+    flow *= flow < 0 ? refill : settle;
     flow = std::max(flow, b.fuel - top);
     flow = std::min(flow, b.fuel);
     b.fuel -= flow;
@@ -396,6 +409,12 @@ double forceOf(const FitBody& b) {
     const double left = b.fat / f.essential - 1, thin = bound(1 - b.fat / std::max(b.usualFat, 0.6 * f.fatRef), 0, 1);
     return mix(0.75 - 0.3 * thin, 1, sat(b.fuel / fuelMax(b) / 0.25)) * mix(0.65, 1, sat(left / 0.6));
 }
+double skillOf(const FitBody& b) {
+    // Whoever trains gets stronger long before he gets bigger.
+    double did = 0;
+    for (double t : b.train) did += (t > 0 ? trained(t) : 0) / G;
+    return 1 + kSkill * did;
+}
 float tiredOf(const FitBody& b) {
     double sore = 0;
     for (double s : b.sore) sore += sat(s / 20) / G;
@@ -492,7 +511,7 @@ FitBody fitFromSpec(const BodySpec& who) {
     FitBody b = someone(whole(who));
     b.height = p.height;
     const Frame f(b);
-    b.fat = (double)p.mass * bodyFatShare(p.age, p.female, p.bmi());
+    b.fat = std::max((double)p.mass * usualFatShare(p.age, p.female, p.bmi()), 1.6 * f.essential);      // thin, not starving
     double m = p.mass - f.bones - (1 + kFatHolds) * b.fat;
     if (m < 1.02 * kLeast * f.all) {                       // the line of the survey left too little: hold the mass
         m = 1.02 * kLeast * f.all;
@@ -522,14 +541,15 @@ Person personOf(const FitBody& b, const BodySpec& who) {
     // What the formulas of Physique took this weight to be made of.
     const Frame f(b);
     const double fat0 = (double)p.mass * bodyFatShare(p.age, p.female, p.bmi()), lean0 = p.mass - fat0;
-    const double muscle0 = std::max(lean0 - f.bones - kFatHolds * fat0, kLeast * f.all);
+    // Its strength was measured on people of this age: on the muscle they have, not on what that line leaves them.
+    const double muscle0 = std::max(p.mass - f.bones - (1 + kFatHolds) * p.mass * usualFatShare(p.age, p.female, p.bmi()), kLeast * f.all);
     const double mass = massIn(b, f), lean = mass - b.fat, muscle = sumOf(b.muscle);
     p.lean *= (float)(lean / lean0);
     p.mass = (float)mass;
     // Force goes with the cross section of the MUSCLE; strengthPerKg() counts
     // all that is lean, so vigour carries the difference.
     const float force = (float)forceOf(b);
-    p.vigour *= (float)std::pow(muscle / lean / (muscle0 / lean0), 0.667) * force;
+    p.vigour *= (float)std::pow(muscle / lean / (muscle0 / lean0), 0.667) * force * (float)skillOf(b);
     // A belly lies low and a chest high: what this figure adds to the usual centre.
     FitBody same = b;
     same.fat = f.fatRef;
@@ -566,12 +586,20 @@ struct Kind { float ageMin, ageMax, women, taller, shoulders, heart; };
 const Kind kKinds[(int)Figure::Count] = {
     { 18, 75, .50f, 0, 0, 1.00f },          // Ordinary
     { 18, 75, .50f, 0, 0, 1.00f },          // Thin
-    { 18, 60, .45f, 0, 0, 1.45f },          // Runner
-    { 18, 45, .40f, .02f, .4f, 1.20f },     // Athlete
-    { 22, 50, .15f, 0, .7f, 1.00f },        // Bodybuilder
-    { 25, 48, .05f, .08f, .8f, 1.00f },     // Strongman
+    { 18, 75, .45f, 0, 0, 1.45f },          // Runner
+    { 18, 65, .40f, .02f, .4f, 1.20f },     // Athlete
+    { 22, 62, .15f, 0, .7f, 1.00f },        // Bodybuilder
+    { 25, 55, .05f, .08f, .8f, 1.00f },     // Strongman
     { 25, 75, .50f, 0, 0, 1.00f },          // Stout
     { 25, 70, .50f, 0, 0, 1.00f } };        // Obese
+
+// The figures are drawn of the young. The same life at 75 has less muscle and the same fat.
+void age(FitBody& b) {
+    const Frame f(b);
+    for (int g = 0; g < G; ++g) b.muscle[g] = std::max(b.muscle[g] * f.keeps, 1.02 * kLeast * f.ref[g]);
+    b.ceiling = kNaturalCeiling;
+    atRest(b);
+}
 
 FitPerson deal(Figure f, uint32_t seed, float women, const PeopleMix& mix) {
     const Kind& k = kKinds[(int)f];
@@ -593,6 +621,7 @@ FitPerson deal(Figure f, uint32_t seed, float women, const PeopleMix& mix) {
     b.fat = clampf(b.fat * (1.0f + 0.20f * d.bell()), 0, kMaxFat);
     b.fatPlace = clampf(b.fatPlace + lerpf(-0.3f, 0.4f, s.female) + 0.4f * d.bell(), -1, 1);
     p.body = fitFromShape(s, b);
+    age(p.body);
     p.body.heart = k.heart;
     p.body.cardio = -kHeartWork * std::log(1 - bound((k.heart - 1) / kHeartMost, 0, 0.95));
     p.shape = shapeOf(p.body);
@@ -610,7 +639,7 @@ FitPerson figurePerson(Figure f, uint32_t seed, float female) {
 float placeShare(Place p, Figure f) {
     //                                            -    thin  runner athl. bodyb. strong stout obese
     static const float t[(int)Place::Count][(int)Figure::Count] = {
-        /* Street  */ { 0, .040f, .020f, .040f, .004f, .003f, 0, 0 },
+        /* Street  */ { 0, .015f, .020f, .040f, .004f, .003f, 0, 0 },
         /* Gym     */ { 0, .050f, .060f, .360f, .160f, .040f, .050f, 0 },
         /* IronGym */ { 0, .010f, 0, .280f, .450f, .180f, 0, 0 },
         /* Park    */ { 0, .030f, .350f, .120f, .005f, 0, 0, 0 },
@@ -644,6 +673,7 @@ FitPerson randomFit(uint32_t& rng, Place place, float special, const PeopleMix& 
     p.who = makePerson(plain);                             // exactly as the game deals them today
     p.body = fitFromSpec(plain);
     p.shape = shapeOf(p.body);
+    if (k > 0) p.who = personOf(p.body, plain);            // beside figures the same rules for all; else as the game deals them
     return p;
 }
 
