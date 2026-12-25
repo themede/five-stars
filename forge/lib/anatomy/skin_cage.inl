@@ -14,7 +14,7 @@ constexpr int kBonesHere = 26 + 30;                      // the rig's, then the 
 constexpr int fingerHere(int side, int f, int j) { return 26 + side*15 + f*3 + j; }
 typedef std::array<float,kBonesHere> Shares;
 typedef std::array<int,4> Face4;
-struct CageVert { Vec3 p, o; Fit fit = kRay; bool last = false; Shares w{}; float loose = 0; int digit = 0; bool web = false; };      // p, o in the open pose; last: outermost crossing; loose: how freely it slides
+struct CageVert { Vec3 p, o; Fit fit = kRay; bool last = false; Shares w{}; float loose = 0; int digit = 0; bool web = false; float beyond = 0; };      // beyond: metres past p the ray may go before it is taken to have run into the arm; p, o in the open pose; last: outermost crossing; loose: how freely it slides
 struct Cage {
     std::vector<CageVert> v; std::vector<Face4> f; std::vector<uint8_t> chart; std::vector<std::pair<int,int>> seam, crease;
     std::vector<int> armRing, legRing;                                                              // some rings, for the tests
@@ -83,7 +83,7 @@ struct Drawer {
         for (int r = 0; r < n; ++r) { row.push_back({}); for (int j = 0; j < N; ++j) { const float ph = 2*kPi*j/N; const R& q = rows[r]; Vec3 p(q.a*std::sin(ph), fsb(ph,q.f,q.s,q.k), q.d*std::cos(ph)-.003f), o(p.x*.35f, p.y, 0);
             if (r >= 11 && r < n-1) o.x = p.x*lerpf(.35f,.92f,ease(.070f,.125f,std::fabs(p.x))*ease(.15f,.35f,std::fabs(std::cos(ph))));      // straight out through the breast, not slanting into the armpit
             if (r >= 13 && r < 17 && std::fabs(p.x) > .145f) p.z *= 1.25f; if (r == n-1) { o = Vec3(p.x*.75f, p.y-.06f, -.010f); if (std::fabs(p.x) < .09f) o = Vec3(p.x*.5f, p.y-.02f, -.010f); }
-            row.back().push_back(put(p, o, kRay, false, trunkShares(p), r > 12 || r < 2 ? .5f : 0)); } }
+            row.back().push_back(put(p, o, kRay, false, trunkShares(p), r > 12 || r < 2 ? .5f : 0)); if (r >= 10 && r < 16 && std::fabs(p.x) > .10f) c.v.back().beyond = .022f; } }
         // shoulders up to the neck
         const float na = f ? .052f : .057f; auto neck = [&](int j, float yf, float ys, float yb, float a, float d, float turn) { const float ph = lerpf(2*kPi*j/N, azimuth(j), turn); return Vec3(a*std::sin(ph), fsb(ph,yf,ys,yb), -.012f + d*std::cos(ph)); };
         kYoke = n; const Ring last = row.back();
@@ -117,8 +117,10 @@ struct Drawer {
         // the lid's edge: where the opening ends, looked for on a ball a little larger than the eye's
         const float r = .0133f; auto on = [&](float x, float y, float R) { return Vec3(e.x+x, e.y+y, e.z + R*std::sqrt(std::max(.07f, 1-sq(x/(R*1.24f))-sq(y/R)))); };
         const bool open = s(on(0,0,r)) > 0; std::vector<Vec3> rim; for (int i = 0; i < 16; ++i) { const auto d = onRing(i,4,4); float x = d.first*.0148f, y = d.second*(d.second > 0 ? .0054f : .0043f);
-            if (open) { const float X = d.first*.0155f, Y = d.second*(std::fabs(d.second) < .2f ? .003f : .0110f); for (float t = .1f; t <= 1; t += .01f) if (s(on(X*t,Y*t,r)) < 0) { x = X*t; y = Y*t; break; } } Vec3 q = on(x,y,r); for (float z = e.z+.030f; z > q.z; z -= .0004f) if (s(Vec3(e.x+x*1.10f,e.y+y*1.25f,z)) < 0) { q.z = std::max(q.z, std::min(z, e.z+r)-.0006f); break; } rim.push_back(q); }
-        const auto w = one(g.head); Ring m, in, eq, far_; for (int i = 0; i < 16; ++i) { m.push_back(put(rim[i], e, kFixed, false, w)); const Vec3 d = rim[i]-e; in.push_back(put(e + Vec3(d.x*1.02f,d.y*1.04f,0) + Vec3(0,0,std::max(.0030f, d.z-.0014f)), e, kFixed, false, w)); }
+            if (open && std::fabs(d.second) < .2f) { float far_ = 0; const float sx = d.first > 0 ? 1.f : -1.f; for (float yy = -.0035f; yy <= .0035f; yy += .0005f) { float X = .006f; if (s(on(sx*X,yy,r)) < 0) continue; while (X < .0165f && s(on(sx*X,yy,r)) > 0) X += .0002f; if (X > far_+.0003f) { far_ = X; y = yy; } } if (far_ > 0) x = sx*(far_+.0009f); }      // a corner is where the slit ends, at whatever height
+            else if (open) { const float X = d.first*.0155f, Y = d.second*(std::fabs(d.second) < .2f ? .003f : .0110f); for (float t = .1f; t <= 1; t += .01f) if (s(on(X*t,Y*t,r)) < 0) { x = X*t; y = Y*t; break; } } Vec3 q = on(x,y,r); for (float z = e.z+.030f; z > q.z; z -= .0004f) if (s(Vec3(e.x+x*(std::fabs(d.second) < .2f ? 1.04f : 1.10f),e.y+y*(std::fabs(d.second) < .2f ? 1.f : 1.25f),z)) < 0) { q.z = std::max(q.z, std::min(z, e.z+r)-.0006f); break; } rim.push_back(q); }
+        for (int k = 0; k < 3; ++k) { const auto a_ = rim; for (int i = 0; i < 16; ++i) if (i != 6 && i != 14) rim[i].z = .5f*a_[i].z + .25f*(a_[(i+1)%16].z+a_[(i+15)%16].z); }
+        const auto w = one(g.head); Ring m, in, eq, far_; for (int i = 0; i < 16; ++i) { m.push_back(put(rim[i], e, kFixed, false, w)); const Vec3 d = rim[i]-e; in.push_back(put(e + Vec3(d.x*(std::fabs(d.x) > .012f ? .965f : 1.01f),d.y*1.04f,0) + Vec3(0,0,std::max(.0030f, d.z-.0014f)), e, kFixed, false, w)); }
         for (int i = 0; i < 16; ++i) { const auto d = onRing(i,4,4); eq.push_back(put(e+Vec3(d.first*.0127f,d.second*.0127f,.0010f), e, kFixed, false, w)); far_.push_back(put(e+Vec3(d.first*.0092f,d.second*.0092f,-.0090f), e, kFixed, false, w)); }
         tube(k,m,cHead); tube(m,in,C); tube(in,eq,C); tube(eq,far_,C); cap(far_,4,4,C,[&](float u, float v) { const auto d = disc(u,v); return put(e+Vec3(d.first*.0092f,d.second*.0092f,-.0128f), e, kFixed, false, w); });
         for (int i = 0; i < 16; ++i) c.crease.push_back({m[i],m[(i+1)%16]});

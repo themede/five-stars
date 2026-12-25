@@ -74,10 +74,10 @@ inline void solid(Grid& g, int shut) {
 }
 // Fills every hollow narrower than twice `c`: what loose tissue does between
 // two muscles. `keep`: the share of the old groove that stays to be seen.
-inline void closeUp(Grid& g, const std::function<float(const Vec3&)>& c, float keep, int shut, int reach = 2) {
+inline void closeUp(Grid& g, const std::function<float(const Vec3&)>& c, const std::function<float(const Vec3&)>& keep, int shut, int reach = 2) {
     redistance(g, reach); Grid a = g; a.each([&](size_t i, const Vec3& p) { a.d[i] -= c(p); });
     solid(a, shut); redistance(a, reach);
-    g.each([&](size_t i, const Vec3& p) { const float r = c(p), full = a.d[i] + r; g.d[i] = full + keep*clampf(g.d[i]-full, 0, std::min(r, .006f)); });
+    g.each([&](size_t i, const Vec3& p) { const float r = c(p), full = a.d[i] + r; g.d[i] = full + keep(p)*clampf(g.d[i]-full, 0, std::min(r, .006f)); });
 }
 // One, two, one along every axis, `times` over: a blur of .7 cells times the root of `times`.
 inline void soften(Grid& g, int times) {

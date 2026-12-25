@@ -10,6 +10,7 @@ struct Sheet4 {                                          // one level while it i
 };
 inline uint64_t edgeKey(int a, int b) { if (a > b) std::swap(a,b); return ((uint64_t)(uint32_t)a << 32) | (uint32_t)b; }
 
+inline float ownSide(float was, float x) { return std::fabs(was) < 1e-5f ? 0.f : was > 0 ? std::max(x, .0006f) : std::min(x, -.0006f); }      // thighs that touch stay two thighs
 inline Vec3 settle(const Flesh& s, Vec3 p, float most, int k = 0) {
     const Vec3 from = p; for (int i = 0; i < 5; ++i) { const float d = s(p, k); if (std::fabs(d) < 2e-5f) break; const Vec3 g = s.grad(p, 6e-4f, k); const float l = lengthSq(g); if (l < .04f) break; p = p - g*clampf(d/l, -.004f, .004f); }
     const Vec3 m = p - from; const float l = length(m); return l > most ? from + m*(most/l) : p;
@@ -18,10 +19,10 @@ inline Vec3 settle(const Flesh& s, Vec3 p, float most, int k = 0) {
 inline Vec3 meet(const Flesh& s, const CageVert& q, bool& missed) {
     if (q.fit == kFixed) return q.p; if (q.fit == kNear) return settle(s, q.p, .004f);
     const Vec3 d = q.p - q.o; const float L = length(d), step = std::min(.002f, L*.06f); const Vec3 u = d*(1/std::max(1e-6f, L)); auto f = [&](float t) { const Vec3 p = q.o + u*t; return q.fit == kRayMeat ? s.meat(p) : s(p, q.digit); };
-    const bool middle = q.o.x*q.p.x > 0 || std::fabs(q.o.x) > .02f; const float most = q.web ? L : q.last ? L*1.45f+.012f : L*2.4f+.03f;
+    const bool middle = q.o.x*q.p.x > 0 || std::fabs(q.o.x) > .02f; const float most = q.web ? L : q.beyond > 0 ? L+q.beyond : q.last ? L*1.45f+.012f : L*2.4f+.03f;
     if (q.last) { float was = f(most); for (float t = most-step; t > L*.4f; t -= step) { const float v = f(t); if (v < 0) return q.o + u*(t + step*(-v)/std::max(1e-7f, was-v)); was = v; } }
     else { bool in = false; float was = 1; for (float t = 0; t < most; t += step) { const Vec3 p = q.o + u*t; if (middle && std::fabs(q.o.x) > .02f && p.x*q.o.x < 0) return Vec3(q.o.x > 0 ? .0012f : -.0012f, p.y, p.z); const float v = f(t); if (v < 0) in = true; else if (in) return q.o + u*(t - step*v/std::max(1e-7f, v-was)); was = v; } }
-    if (q.web) return q.p; missed = true; return settle(s, q.p, .03f, q.digit);
+    if (q.web) return q.p; if (q.beyond > 0) { Vec3 p = q.p; for (int k = 0; k < 3; ++k) p = settle(s, p, .012f); return p; } missed = true; return settle(s, q.p, .03f, q.digit);
 }
 inline Sheet4 divide(const Sheet4& a) {
     Sheet4 o; const size_t nv = a.p.size(); std::unordered_map<uint64_t,int> id; std::vector<std::array<int,2>> ends, faces; std::vector<std::array<int,4>> fe(a.f.size());
@@ -40,7 +41,7 @@ inline Sheet4 divide(const Sheet4& a) {
 // Slides points along the skin towards the middle of their neighbours, then back onto it.
 inline void relax(const Flesh& s, Sheet4& m, float all, float loose, int times, float most) {
     std::vector<std::vector<int>> nb(m.p.size()); for (auto& q : m.f) for (int k = 0; k < 4; ++k) nb[q[k]].push_back(q[(k+1)%4]);      // closed and oriented: each edge once from either end
-    for (int t = 0; t < times; ++t) { std::vector<Vec3> n = m.p; forge::parallelFor(64, [&](int j) { for (size_t i = j; i < m.p.size(); i += 64) { if (m.fixed[i] || nb[i].empty()) continue; const float k = all + loose*m.loose[i]; if (k <= 0 && t+1 < times) continue; Vec3 c(0,0,0); for (int x : nb[i]) c = c+m.p[x]; Vec3 d = c*(1.f/nb[i].size()) - m.p[i]; const Vec3 u = normalizeSafe(s.grad(m.p[i], 1e-3f, m.digit[i]), Vec3(0,1,0)); d = d - u*dot(d,u); n[i] = settle(s, m.p[i] + d*k, most, m.digit[i]); if (std::fabs(m.p[i].x) < 1e-5f) n[i].x = 0; } }); m.p.swap(n); }
+    for (int t = 0; t < times; ++t) { std::vector<Vec3> n = m.p; forge::parallelFor(64, [&](int j) { for (size_t i = j; i < m.p.size(); i += 64) { if (m.fixed[i] || nb[i].empty()) continue; const float k = all + loose*m.loose[i]; if (k <= 0 && t+1 < times) continue; Vec3 c(0,0,0); for (int x : nb[i]) c = c+m.p[x]; Vec3 d = c*(1.f/nb[i].size()) - m.p[i]; const Vec3 u = normalizeSafe(s.grad(m.p[i], 1e-3f, m.digit[i]), Vec3(0,1,0)); d = d - u*dot(d,u); n[i] = settle(s, m.p[i] + d*k, most, m.digit[i]); n[i].x = ownSide(m.p[i].x, n[i].x); } }); m.p.swap(n); }
 }
 inline std::vector<Vec3> normalsOf(const std::vector<Vec3>& p, const std::vector<Face4>& f) {
     std::vector<Vec3> n(p.size(), Vec3(0,0,0)); for (auto& q : f) for (int k = 0; k < 4; ++k) { const Vec3 a = p[q[(k+3)%4]]-p[q[k]], b = p[q[(k+1)%4]]-p[q[k]]; const Vec3 c = cross(b,a); const float l = length(c), s = std::sqrt(lengthSq(a)*lengthSq(b)); if (l > 1e-14f) n[q[k]] = n[q[k]] + c*(std::asin(std::min(1.f,l/std::max(1e-14f,s)))/l); } for (Vec3& q : n) q = normalizeSafe(q, Vec3(0,1,0)); return n;
@@ -53,8 +54,8 @@ inline int untangle(std::vector<Vec3>& p, const std::vector<Face4>& f, const std
     std::vector<std::vector<int>> nb(p.size()); for (auto& q : f) for (int k = 0; k < 4; ++k) nb[q[k]].push_back(q[(k+1)%4]); int bad = 0;
     for (int t = 0; t <= times; ++t) { const auto n = normalsOf(p, f); std::vector<uint8_t> hit(p.size(), 0); bad = 0;
         for (auto& q : f) { const auto x = split(p,q); for (int k = 0; k < 6; k += 3) { const Vec3 c = cross(p[x[k+1]]-p[x[k]], p[x[k+2]]-p[x[k]]), m = n[x[k]]+n[x[k+1]]+n[x[k+2]]; if (dot(c,m) < margin*length(c)*length(m)) { ++bad; for (int j : q) hit[j] = 1; } } }
-        if (!bad || t == times) break; if (t%6 == 5) { auto h = hit; for (size_t i = 0; i < p.size(); ++i) if (hit[i]) for (int x : nb[i]) h[x] = 1; hit.swap(h); }
-        for (int k = 0; k < 2; ++k) { auto o = p; for (size_t i = 0; i < p.size(); ++i) if (hit[i] && !fixed[i] && !nb[i].empty()) { Vec3 c(0,0,0); for (int x : nb[i]) c = c+p[x]; o[i] = lerp(p[i], c*(1.f/nb[i].size()), .5f); if (std::fabs(p[i].x) < 1e-6f) o[i].x = 0; } p.swap(o); } }
+        if (!bad || t == times) break; for (int grow = std::min(6, t/12); grow > 0; --grow) { auto h = hit; for (size_t i = 0; i < p.size(); ++i) if (hit[i]) for (int x : nb[i]) h[x] = 1; hit.swap(h); }
+        for (int k = 0; k < 2; ++k) { auto o = p; for (size_t i = 0; i < p.size(); ++i) if (hit[i] && !fixed[i] && !nb[i].empty()) { Vec3 c(0,0,0); for (int x : nb[i]) c = c+p[x]; o[i] = lerp(p[i], c*(1.f/nb[i].size()), .5f); o[i].x = ownSide(p[i].x, o[i].x); } p.swap(o); } }
     return bad;
 }
 struct Unwrap;
@@ -82,7 +83,7 @@ inline GameMesh wear(const Flesh& s) {
     {   // the shares run into each other where the trunk meets the limbs
         std::vector<std::vector<int>> nb(m.p.size()); for (auto& q : m.f) for (int k = 0; k < 4; ++k) nb[q[k]].push_back(q[(k+1)%4]);
         for (int t = 0; t < 4; ++t) { auto n = m.w; for (size_t i = 0; i < nb.size(); ++i) { const float k = .6f*saturate(m.loose[i]*3); if (k <= 0) continue; for (int b = 0; b < kBonesHere; ++b) { float a = 0; for (int x : nb[i]) a += m.w[x][b]; n[i][b] = lerpf(m.w[i][b], a/nb[i].size(), k); } } m.w.swap(n); } }
-    m = divide(m); relax(s, m, .25f, .2f, 3, .003f); g.tangled = untangle(m.p, m.f, m.fixed, 80); g.f[0] = m.f; g.chart[0] = m.chart; g.seam[0] = m.seam; g.count[0] = m.p.size();
+    m = divide(m); relax(s, m, .25f, .2f, 3, .003f); g.tangled = untangle(m.p, m.f, m.fixed, 60); if (g.tangled) g.tangled = untangle(m.p, m.f, std::vector<uint8_t>(m.p.size(), 0), 120, .03f); g.f[0] = m.f; g.chart[0] = m.chart; g.seam[0] = m.seam; g.count[0] = m.p.size();
     g.open = m.p; g.openN = normalsOf(m.p, m.f); g.p.resize(m.p.size()); g.n.resize(m.p.size()); g.w.resize(m.p.size());
     auto blend = [&](const BW& w, float& A, float& B, float& X, float& Y) { A = B = X = Y = 0; for (int k = 0; k < 4; ++k) { if (w.w[k] <= 0) continue; const Turn r = openTurn(s, w.b[k]); const float cs = std::cos(r.a), sn = std::sin(r.a); A += w.w[k]*cs; B += w.w[k]*sn; X += w.w[k]*(r.o.x - cs*r.o.x + sn*r.o.y); Y += w.w[k]*(r.o.y - sn*r.o.x - cs*r.o.y); } };
     for (size_t i = 0; i < m.p.size(); ++i) {
@@ -95,4 +96,11 @@ inline GameMesh wear(const Flesh& s) {
     for (size_t i = 0; i < m.p.size(); ++i) { float A, B, X, Y; blend(g.w[i],A,B,X,Y); const float D = A*A+B*B; const Vec3 n = g.openN[i]; g.n[i] = normalizeSafe(Vec3((A*n.x+B*n.y)/D, (A*n.y-B*n.x)/D, n.z), n);
     }
     g.seconds = forge::now()-t0; return g;
+}
+// A tape of section 6 pulled round the finished mesh: the hull of the cut.
+inline float meshGirth(const Flesh& s, const GameMesh& g, const Tape& t, int level = 0) {
+    std::vector<std::pair<float,float>> q; auto in = [&](const Vec3& p) { return t.limb == kTrunkTape ? p : t.limb == kArmTape ? s.open.armIn(p) : s.open.legIn(p); };
+    for (size_t i = 0; i < g.f[level].size(); ++i) { const int c = g.chart[level][i]; if (t.limb == kArmTape ? c != cArm : t.limb == kLegTape ? c != cLeg : c != cFront && c != cBack && c != cLeg && c != cLegL) continue; const Face4& f = g.f[level][i];
+        for (int k = 0; k < 4; ++k) { const Vec3 a = in(g.open[f[k]]), b = in(g.open[f[(k+1)%4]]); if ((a.y < t.y) != (b.y < t.y)) { Vec3 p = lerp(a,b,(t.y-a.y)/(b.y-a.y)); if (t.limb == kTrunkTape) p.x = clampf(p.x, -s.sideLimit(t), s.sideLimit(t)); q.push_back({p.x,p.z}); } } }
+    return q.size() < 3 ? 0 : tapeLength(q);
 }
