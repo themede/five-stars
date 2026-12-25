@@ -200,4 +200,4 @@ same three steps round `b.loco.init` (95) and `b.loco.update` (200).
 
 ### Build
 
-Add `src\anim\Carriage.cpp` wherever `src\anim\Alive.cpp` is listed by name.
+Nothing to add: `CMakeLists.txt` takes sources by GLOB. Tests that list their sources need `src\anim\Carriage.cpp` once `Crowd.cpp` uses it.
