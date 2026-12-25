@@ -2,14 +2,14 @@
 // Authored on +X in metres. The opening is a closed curve in the frontal plane laid on a "bed":
 // the ball, widened towards both corners, which stand a little outside the ball.
 struct Eye {
-    Vec3 c, en, ex; float R = 11.8f*mm, limbus = 5.7f*mm, vc[3]; Line upper, lower, shut, crease; Sampled2 ap, zone; float open; Tube tear, lash;
+    Vec3 c, en, ex; float R = 11.8f*mm, limbus = 5.7f*mm, vc[3]; Line upper, lower, shut, crease; Sampled2 ap, zone; float open, full, bag; Tube tear, lash;
     float bedX0, bedX1; bool female;
     static float up(float u) { return std::pow(std::max(0.f, std::sin(kPi*std::pow(saturate(u), .93f))), .78f)*lerpf(.45f, 1.f, step01(0, .24f, u)); }
     static float dn(float u) { return std::pow(std::max(0.f, std::sin(kPi*std::pow(saturate(u), 1.14f))), .85f)*lerpf(.35f, 1.f, step01(0, .26f, u)); }
-    Eye(const Body& b, const Look& l) : c(b.at("eye")), open(l.eyeOpen), female(b.who.female) {
-        const float t = std::tan(l.eyeTilt*kPi/180), w = 29.2f*mm; const float mid = c.y - .3f*mm;
-        en = Vec3(c.x - 15.6f*mm, mid - t*w*.5f, c.z + 8.2f*mm); ex = Vec3(en.x + w, mid + t*w*.5f, c.z + 5.6f*mm);
-        Line awake, awakeLow; const float hu = (female ? 5.0f : 4.6f)*mm, hl = 5.3f*mm; const int n = 40; vc[0] = 1.9f*mm*l.crease; vc[1] = 3.3f*mm*l.crease; vc[2] = 2.6f*mm*l.crease;
+    Eye(const Body& b, const Look& l) : c(b.at("eye")), open(l.eyeOpen), full(l.foldFull), bag(l.bag), female(b.who.female) {
+        const float t = std::tan(l.eyeTilt*kPi/180), w = 29.2f*mm*l.eyeWidth; const float mid = c.y - .3f*mm;
+        en = Vec3(c.x - 15.6f*mm*l.eyeWidth, mid - t*w*.5f, c.z + 8.2f*mm); ex = Vec3(en.x + w, mid + t*w*.5f, c.z + 5.6f*mm);
+        Line awake, awakeLow; const float hu = (female ? 5.0f : 4.6f)*l.eyeHeight*mm, hl = 5.3f*lerpf(1, l.eyeHeight, .6f)*mm; const int n = 40; vc[0] = 1.9f*mm*l.crease; vc[1] = 3.3f*mm*l.crease; vc[2] = 2.6f*mm*l.crease;
         for (int i = 0; i <= n; ++i) { const float u = (float)i/n, x = lerpf(en.x, ex.x, u), y = lerpf(en.y, ex.y, u); const float lo = y - hl*dn(u), hi = y + hu*up(u), sh = lo + .06f*(hi-lo);
             auto on = [&](float yy) { return onBed(x, yy); }; const float a = lerpf(sh, hi, l.eyeOpen), d = lerpf(sh, lo, l.eyeOpen);
             awake.push_back(on(hi)); awakeLow.push_back(on(lo)); upper.push_back(on(a)); lower.push_back(on(d)); shut.push_back(on(sh)); crease.push_back(on(hi + creaseAt(u))); }
@@ -28,8 +28,8 @@ struct Eye {
     float solid(const Vec3& p, float a) const {
         const float u = (p.x-en.x)/(ex.x-en.x), z = zone(p.x, p.y), cr = creaseAt(saturate(u)) + (1 - open)*5.5f*mm*std::sin(kPi*saturate(u)), s = side(p), top = step01(-1.5f*mm, 1.5f*mm, s);
         const float fade = step01(-.16f, .10f, u)*(1 - step01(1.02f, 1.35f, u));
-        const float tu = 1.9f + fade*(lerpf(.9f, 2.1f, open)*step01(cr - .2f*mm, cr + 2.6f*mm, a) - .45f*bump(a - cr, lerpf(1.6f, .95f, open)*mm));
-        const float tl = 1.8f + .35f*bump(a - 2.8f*mm, 2.4f*mm) + 2.0f*step01(4*mm, 13*mm, z);
+        const float tu = 1.9f + fade*(lerpf(.9f, 2.1f, open)*full*step01(cr - .2f*mm, cr + 2.6f*mm, a) - .45f*bump(a - cr, lerpf(1.6f, .95f, open)*mm));
+        const float tl = 1.8f + .35f*bump(a - 2.8f*mm, 2.4f*mm) + bag*bump(z - 6.5f*mm, 4*mm) + 2.0f*step01(4*mm, 13*mm, z);
         return bed(p) - lerpf(tl, tu, top)*mm;
     }
     float flare() const { return lerpf(.05f, .28f, open); }
@@ -58,8 +58,8 @@ struct Eye {
         const Vec3 l0(en.x - 11*mm, c.y - 17*mm, c.z - 4*mm), l1(ex.x + 11*mm, c.y + 19*mm, c.z + 20*mm);
         b.pair("upper_lid", Layer::Skin, s, lid(true), l0, l1); b.pair("lower_lid", Layer::Skin, s, lid(false), l0, l1);
         // Fat of the socket: a cushion that narrows behind the ball, and the small pads that carry the lower lid.
-        const float fat = b.who.fat; b.pair("eye_fat", Layer::Fat, s, [o,e,fat](const Vec3& p) { const Vec3 q = p - o; const Vec3 ax(-.32f, 0, -.947f); const float t = clampf(dot(q, ax), 0, 24*mm); const float cone = (length(q - ax*t) - lerpf(14.2f, 6.f, t/(24*mm))*mm)*.92f;
-            const float pad = sdCapsule(q, Vec3(-7,-10,6)*mm, Vec3(8,-9.6f,4)*mm, lerpf(2.2f, 3.6f, fat)*mm); return std::max(smin(std::max(cone, q.z - 4*mm), pad, 4*mm), -(length(q) - e.R - .3f*mm)); }, c + Vec3(-24,-18,-34)*mm, c + Vec3(17,17,14)*mm);
+        const float fat = b.who.shape.fat; b.pair("eye_fat", Layer::Fat, s, [o,e,fat](const Vec3& p) { const Vec3 q = p - o; const Vec3 ax(-.32f, 0, -.947f); const float t = clampf(dot(q, ax), 0, 24*mm); const float cone = (length(q - ax*t) - lerpf(14.2f, 6.f, t/(24*mm))*mm)*.92f;
+            const float pad = sdCapsule(q, Vec3(-7,-10,6)*mm, Vec3(8,-9.6f,4)*mm, lerpf(1.9f, 3.6f, std::min(fat, 1.6f))*mm); return std::max(smin(std::max(cone, q.z - 4*mm), pad, 4*mm), -(length(q) - e.R - .3f*mm)); }, c + Vec3(-24,-20,-34)*mm, c + Vec3(17,17,16)*mm);
         b.mark("endocanthion", en); b.mark("exocanthion", ex);
     }
     Vec3 caruncle() const { return en + Vec3(2.7f, .1f, -1.7f)*mm; }
