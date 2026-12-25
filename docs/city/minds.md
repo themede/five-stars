@@ -74,3 +74,10 @@ lines out of 600 in the first 120 talks. In a shower 7 stand under awnings, in a
   to ask `SoulYou::regard`.
 - Confronting him ends in words. A fist would have to come from `Psyche` and the fighting.
 - A dismissal that brings a protest needs sixty who know of it; it is rare in a quiet week.
+
+## Looked at in the game
+
+A street at noon, a talk with an old lady (menu, answer), and a protest at East 22nd Street after the merge
+with main: seven stand together and answer whoever calls. Not looked at: people under awnings in the rain, a
+quarrel or a warning to the player, loading a save. Those are covered by tests only (`minds_rain`,
+`soul_crowd`, `soul_city`).
