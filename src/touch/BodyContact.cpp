@@ -23,6 +23,7 @@ constexpr float kLet = 0.35f;         // and let go this fast
 constexpr float kDrawMost = 0.40f;    // and never further than this, m
 constexpr float kGain = 0.12f;        // a leg that gives less than this for its foot is not asked, m/m
 constexpr float kGrip = 0.15f;        // friction of clothes on clothes
+constexpr float kRound = 0.55f;       // of a walk, times how far off the line he is: the pace round somebody in the way
 constexpr int   kContacts = 16;
 constexpr Part  kLeg[3] = { Part::ThighL, Part::ShinL, Part::FootL };
 
@@ -242,6 +243,8 @@ void BodyParting::meet(int ia, int ib, float dt) {
             t.yield = std::min(std::max(depth, 0.0f), give);
             m_touch.push_back(t);
             depth -= give;
+            // An arm that swung round behind him does not pull him back to its owner.
+            if (arm && dot(h, centre) < 0.0f) continue;
         } else {
             if (ram && q.depth > -kNear) { t.yield = 0.0f; m_touch.push_back(t); }
             if (arm) continue;
@@ -426,8 +429,31 @@ void BodyParting::apply(int who, Character& ctrl) const {
     const Man& m = m_men[(size_t)who];
     if (lengthSq(m.push) <= 0.0f && !m.stops) return;
     ctrl.pushOut(m.push, Vec3());
-    for (int i = 0; i < m.stops; ++i)
-        ctrl.pushOut(Vec3(), m.stop[i].n, m.stop[i].n * m.stop[i].v);
+    const auto stops = [&]() {
+        int met = -1;
+        float most = 0.0f;
+        for (int i = 0; i < m.stops; ++i) {
+            const float lost = ctrl.pushOut(Vec3(), m.stop[i].n, m.stop[i].n * m.stop[i].v);
+            if (lost > most) { most = lost; met = i; }
+        }
+        return met;
+    };
+    const int met = stops();
+    // The legs of somebody who walks take back every step to the side that is not
+    // where he is going, so at a shoulder he stood and pushed for ever. He goes
+    // round it: never faster than what the way he goes has of that side.
+    const CharacterState& cs = ctrl.state();
+    if (met < 0 || m.off || !cs.hasInput || ctrl.aimLock()) return;   // locked, the feet are not asked the way he faces
+    const Vec3 to(std::sin(cs.inputYaw), 0.0f, std::cos(cs.inputYaw)), n = m.stop[met].n;
+    const float into = -dot(to, n);
+    const Vec3 side = to + n * into;
+    const float off = length(side);
+    if (into < 0.2f || off < 0.30f) return;
+    const Vec3 way = side * (1.0f / off);
+    const float want = kRound * ctrl.config.walkSpeed * off, has = dot(cs.velocity, way);
+    if (has >= want) return;
+    ctrl.setVelocity(cs.velocity + way * (want - has));
+    stops();
 }
 
 } // namespace pm

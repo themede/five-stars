@@ -71,7 +71,8 @@ struct KnockdownConfig {
     float staggerTravel   = 0.90f; // ... and how far it may, as a fraction of height
     float slamSpeed       = 4.30f; // m/s into a wall that the arms cannot hold
     float handOverTime    = 0.22f; // s the pose takes from one owner to the next
-    bool  peopleProof = false;       // nobody on foot can put this one down (bumped, overSomebody)
+    bool  peopleProof = false;       // the player: no person, kerb, slip, trip or wall puts this one down
+    float shortStagger = 0.35f;      // s, the longest such a thing keeps the stick from him
     // --- pushed by a person (shove) ---
     float shoveTime       = 0.11f; // s two bodies need to hand the speed over
     float feltAt          = 0.10f; // s until the feet have understood and go
@@ -189,6 +190,8 @@ public:
     // loses that race. `top` is how high the thing stands above his feet, m: what
     // is below the hips stops the legs, and the trunk folds over it.
     HitResult slam(Character& body, float into, const Vec3& n, float top = 9.0f);
+    // Consciousness or health gone: down where he stands or runs, whoever he is.
+    void collapse(Character& body);
     // Legs that will not catch what a sound pair does without a thought.
     static bool unsteady(const Character& body);
 
@@ -302,6 +305,7 @@ private:
     bool  updateShove(float dt, Character& body);       // false: the race is lost
     void  stepFeet(float dt, const Character& body);
     void  loseShove();
+    void  limbsFromShove();                             // the channels of the fall start from its arms
     Vec3  footHome(int side) const;                     // from the support, as the gait stands
     void  buildShove(float dt, const Character& body, Pose& pose);
     void  aimFall(const Vec3& hitDir, float lever, float yaw);
@@ -360,6 +364,7 @@ private:
 
     // --- the balance race ---
     BalanceRace m_race;
+    bool  m_short = false;     // it is won after cfg.shortStagger, whatever
     float m_stepCycle = 0.0f;  // 0..1, which foot is under the body right now
 
     // Posture channels, all critically damped so the limbs never snap.
@@ -371,6 +376,7 @@ private:
     // --- pushed by a person: the same race in the plane, with real feet ---
     struct Shove {
         bool  on = false, fresh = false;    // fresh: the feet are not read off the pose yet
+        bool  drawn = false;                // not a push: the race of a blow, drawn on these feet
         Vec3  left;                         // m/s still to come from whoever pushes
         float rate = 0.0f;                  // ... and how fast, m/s^2
         Vec3  x, v;                         // the weight ahead of the support, m, m/s

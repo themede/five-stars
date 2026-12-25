@@ -104,6 +104,7 @@ void Knockdown::reset() {
     m_mixT = 0.0f;
     m_catch = false;
     m_over = 0.0f;
+    m_short = false;
     m_sh = Shove();
 }
 
@@ -235,6 +236,7 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
         // Caught again while still fighting for it. Same race, worse odds: only
         // the part of the new hit along the way it is already going counts.
         m_race.v += comSpeed * dot(dir, m_fallDir);
+        m_short = false;
         return HitResult::Stagger;
     }
 
@@ -257,7 +259,14 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
     m_tilt = 0.0f;
     m_tiltVel = 0.0f;
     m_slide = Vec3();
-    m_sh.mid = 0.0f;
+    m_short = false;
+    // The race decides; what is seen of it are the feet a push has.
+    m_sh = Shove();
+    m_sh.drawn = m_sh.fresh = true;
+    m_sh.dir = dir;
+    m_sh.who = cs.pos - dir * 0.8f + Vec3(0, 0.9f * cfg.bodyLength, 0);
+    m_sh.trunk.vel = dir * std::min(1.1f * comSpeed, 2.6f);
+    for (int i = 0; i < 2; ++i) { m_sh.spread[i].reset(0.08f); m_sh.elbow[i].reset(0.25f); }
     m_landed = false;
     m_catch = true;
     m_phase = FallPhase::Stagger;
@@ -292,13 +301,19 @@ HitResult Knockdown::loseFeet(Character& body, float strength, float way) {
         m_race.start(0.0f);
         m_over = m_stepCycle = m_tilt = m_tiltVel = 0.0f;
         m_slide = Vec3();
-        m_landed = false;
+        m_landed = m_short = false;
+        m_sh = Shove();
         m_steps = Steps::Asked;                              // it needs the pose: the next update()
         m_stepStrength = s;
         m_stepWay = way;
         m_stepVel = Vec3(cs.velocity.x, 0.0f, cs.velocity.z);
         m_phase = FallPhase::Stagger;
         body.setDown(true);
+        return HitResult::Stagger;
+    }
+    if (cfg.peopleProof) {              // a broken stride: some of the speed, never the stick
+        body.addImpulse(dir * (-(0.12f + 0.13f * std::min(s, 1.0f)) * speed));
+        body.absorbLand(2.60f + 1.60f * saturate(s));
         return HitResult::Stagger;
     }
     const HitResult r = hit(body, dir * (way * speed * cfg.mass * s), cfg.bodyLength * 0.12f);
@@ -322,6 +337,17 @@ HitResult Knockdown::trip(Character& body, float strength) {
     return r;
 }
 
+void Knockdown::collapse(Character& body) {
+    if (m_phase != FallPhase::None) { holdDown(); return; }
+    const Vec3 v(body.state().velocity.x, 0.0f, body.state().velocity.z);
+    const float yaw = body.state().yaw, speed = lengthXZ(v);
+    const Vec3 dir = normalizeSafe(v, Vec3(std::sin(yaw), 0.0f, std::cos(yaw)));
+    beginFall(body, dir * -1.0f, std::max(speed, cfg.minKnockSpeed * 0.6f), cfg.bodyLength * 0.12f - comLength());
+    m_start = { FallStart::Kind::Race, Vec3(), 1.0f, 1.0f };       // the legs go, nobody pushed
+    m_slide = v * cfg.carryOwnSpeed;
+    body.setVelocity(m_slide);
+}
+
 HitResult Knockdown::slip(Character& body, float strength) {
     return loseFeet(body, strength, 1.0f);
 }
@@ -333,6 +359,12 @@ HitResult Knockdown::slam(Character& body, float into, const Vec3& n, float top)
     // the knees either: the legs are stopped by it, not taken away.
     const float at = clampf(0.90f * top, (cfg.sweepHeight + 0.01f) * cfg.bodyLength, 0.70f * cfg.bodyLength);
     const HitResult r = hit(body, n * (cfg.mass * (unsteady(body) ? 0.40f : 0.13f) * into), at);
+    m_sh.drawn = m_sh.fresh = false;     // the hands and the trunk of it are WallMeet's and m_over's
+    if (r == HitResult::Stagger && cfg.peopleProof) {
+        m_race.v = std::min(m_race.v, 0.55f * m_race.losingSpeed());
+        m_short = true;
+        m_timer = 0.0f;
+    }
     if (r == HitResult::Stagger)
         m_over = 1.25f * (1.0f - saturate((top / cfg.bodyLength - 0.36f) / 0.22f)) * saturate(into / 6.0f);
     return r;
@@ -396,6 +428,7 @@ void Knockdown::holdDown() {
         m_tilt = std::max(m_tilt, 0.16f);
         m_tiltVel = std::max(m_race.v / std::max(comLength(), 0.20f), 1.10f);
         m_slide = m_slide + m_fallDir * (m_race.v * 0.45f);
+        if (m_sh.drawn) { limbsFromShove(); m_catch = true; }
         m_phase = FallPhase::Falling;
         return;
     }
@@ -633,12 +666,18 @@ void Knockdown::loseShove() {
     m_landed = false;
     s.left = Vec3();
     s.mid = cfg.comHeight - 0.42f;
+    limbsFromShove();
+    m_phase = FallPhase::Falling;
+}
+
+void Knockdown::limbsFromShove() {
+    Shove& s = m_sh;
+    s.drawn = false;
     m_armRaise.reset(0.5f * (s.raise[0].value + s.raise[1].value));
     m_armSpread.reset(0.5f * (s.spread[0].value + s.spread[1].value));
     m_elbow.reset(0.5f * (s.elbow[0].value + s.elbow[1].value));
     m_spine.reset(0.0f); m_head.reset(0.0f); m_hip.reset(0.15f); m_knee.reset(0.35f);
     m_legSpread.reset(0.10f); m_crouchSpring.reset(s.drop.value); m_stagger.reset(0.0f);
-    m_phase = FallPhase::Falling;
 }
 
 void Knockdown::buildShove(float dt, const Character& body, Pose& pose) {
@@ -845,7 +884,9 @@ void Knockdown::updateStagger(float dt, Character& body) {
     const float hold = body.traction() * 0.85f * kGravity * std::max(m_groundN.y, 0.15f);
     const float along = dot(gXZ, m_fallDir);
     float move = 0.0f;
-    const BalanceRace::End end = m_race.step(dt, std::max(along - hold, 0.0f), &move);
+    BalanceRace::End end = m_race.step(dt, std::max(along - hold, 0.0f), &move);
+    m_timer += dt;
+    if (m_short && (end == BalanceRace::End::Lost || m_timer >= cfg.shortStagger - 0.5f * dt)) end = BalanceRace::End::Won;
 
     m_pivot = m_pivot + m_fallDir * move;
     followGround(body);
@@ -853,6 +894,13 @@ void Knockdown::updateStagger(float dt, Character& body) {
                                        std::max(0.42f * cfg.bodyLength, 0.15f));
 
     m_tilt = m_race.lean();
+    if (m_sh.drawn) {
+        m_sh.time += dt;
+        m_sh.x = m_fallDir * m_race.x;
+        m_sh.v = m_fallDir * m_race.v;
+        m_sh.sup = m_fallDir * (move / std::max(dt, 1.0e-4f));
+        stepFeet(dt, body);
+    }
 
     if (end == BalanceRace::End::Lost) {
         m_tilt = std::max(m_tilt, 0.02f);
@@ -886,7 +934,7 @@ bool Knockdown::carryFall(float dt, Character& body, Pose& pose) {
         m_start.kind = FallStart::Kind::Race;       // unless the next one says otherwise
         m_carried = m_flesh->take(why, body, pose);
         if (!m_carried) return false;
-        m_catch = m_carry = false;
+        m_catch = m_carry = m_sh.drawn = false;
         m_mixT = 0.0f;
     }
     const FallPhase was = m_phase;
@@ -981,7 +1029,15 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
             if (over) { m_sh.on = false; m_tilt = m_lift = 0.0f; keepPose(body, pose); }
             return;
         }
+        const bool drawn = m_sh.drawn;
         updateStagger(dt, body);
+        if (drawn && m_phase == FallPhase::Falling) {
+            limbsFromShove();
+            keepPose(body, pose);
+            m_carry = true;
+            m_carryTilt = m_tilt;
+            m_carryRoot = m_fallDir * m_race.x + m_wasRoot;
+        }
         if (m_phase == FallPhase::None) {
             // Back on its feet under its own power. Hand the body over where
             // the feet actually ended up, not where the hit found them.
@@ -994,10 +1050,14 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
             // catch that leftover - it is a hop the legs just ate.
             body.setVelocity(m_fallDir * m_race.v);
             body.absorbLand(2.80f + std::fabs(m_race.v) * 0.80f);
-            m_tilt = 0.0f;
             m_lift = 0.0f;
-            buildPose(dt, pose);
-            mixPose(body, pose, m_mixT / cfg.handOverTime);
+            if (drawn) buildShove(dt, body, pose);
+            m_tilt = 0.0f;
+            m_sh.drawn = false;
+            if (!drawn) {
+                buildPose(dt, pose);
+                mixPose(body, pose, m_mixT / cfg.handOverTime);
+            }
             keepPose(body, pose);
             return;
         }
@@ -1123,8 +1183,24 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
     else if (m_phase != FallPhase::None)
         body.setVelocity(m_slide);
 
+    if (m_phase == FallPhase::Stagger && m_sh.drawn) { buildShove(dt, body, pose); return; }
     buildPose(dt, pose);
     mixPose(body, pose, m_mixT / cfg.handOverTime);
+    if (m_mixT > 0.0f && (m_phase == FallPhase::Falling || m_phase == FallPhase::Down)) {
+        // Lost in the middle of a step: the knee that was in front comes down first,
+        // and the rest of him over it, not through the ground.
+        const float size = cfg.bodyLength / 1.79f;
+        float low = 0.0f;
+        for (int i = 0; i < 2; ++i) {
+            const Vec3 knee = pose.worldPos[(size_t)m_rig->calf[i]], hand = pose.worldPos[(size_t)m_rig->hand[i]];
+            low = std::max(low, groundAt(body, knee.x, knee.z) + 0.05f * size - knee.y);
+            low = std::max(low, groundAt(body, hand.x, hand.z) + 0.03f * size - hand.y);
+        }
+        if (low > 0.0f) {
+            pose.localPos[(size_t)m_rig->root].y += low;
+            pose.computeWorld(m_rig->skel);
+        }
+    }
     if (m_phase == FallPhase::None) keepPose(body, pose);
 }
 

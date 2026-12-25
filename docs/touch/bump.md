@@ -34,6 +34,29 @@ suddenly fly off. Files: `Knockdown::shove`, `Crowd::pushes`, `BodyParting::ram 
 10. **Passers-by among themselves** only go round and brush shoulders. One of them pushes only when he flees or has
    lost his balance, so people can go down one after another when the player runs into a group.
 
+## The player is steady, the others react
+
+The user's word, 25 December: like GTA, like RDR 2. `KnockdownConfig::peopleProof` is the player.
+
+| What | The player | The others |
+| --- | --- | --- |
+| A trip, a slip (`trip`, `slip`), after a car or water too | a broken stride: a dip, 12-25 % of the speed, the stick is never taken | a fall |
+| A kerb, somebody lying (`stumble`, `overSomebody`) | the same dip | a dip; hurt or on ice a trip |
+| Run into (`bumped`) | up to 1.4 m/s aside | `shove` |
+| A wall, a bench (`slam`) | a step back on 0.55 of what would put him down, over after `shortStagger`, 0.35 s | the race, lost by whoever is hurt or on ice |
+| Health or consciousness gone (`collapse`), a car, a finishing blow | a real fall | the same |
+
+`StepHook` of getting up (branch `claude/get-up-67ffe8`) is to be asked before the broken stride: it draws the same thing better.
+
+**A blow that does not put down** used to swing both legs round a clock with the arms straight out: he stood on one leg
+in the air for most of a second. The race still decides, number for number; what is seen of it are the feet of a push
+(`Shove::drawn`).
+
+**Somebody in the way.** The legs take back every step to the side that is not where he is going, so at a shoulder the
+player stood and pushed for ever (with the new walk at 60 and 144 fps). `BodyParting::apply` keeps 0.55 of a walk, times
+how far off the line he is, going round. Straight on he still stops. An arm that has swung round behind somebody
+no longer pulls that person back to its owner.
+
 ## Numbers
 
 | Where | Name | Value | What it does |
@@ -68,9 +91,9 @@ x 1.60 / 1.79 / 1.95 m, 1 km from the origin.
 | | Walk | Run | Sprint |
 | --- | --- | --- | --- |
 | Met, of 75 | 60 | 75 | 75 |
-| Went down | 0 | 5 | 61 |
-| Steps | 0-5 | 3-12 | 0-7 |
-| Moved at most, m | 0.92 | 3.46 | 3.90 |
+| Went down | 0 | 6 | 60 |
+| Steps | 0-6 | 2-12 | 0-8 |
+| Moved at most, m | 0.94 | 3.61 | 3.87 |
 
 Limits: chest moving 0.08 s after the touch (0.05 at a run and a sprint), no more speed in a frame than that frame's
 part of the push, standing feet under 0.12 m/s, nobody thrown before the touch, whoever falls does not lie back
@@ -89,3 +112,7 @@ powershell -File tools\bump\film.ps1 -Exe build\person.exe -Tag after
 14 cases from one fixed lens, one sheet each in `build_bump\film\after`. One case by hand, from the root of the
 repository: `person.exe -touchdemo 6 -bump <gait 0..2>,<degrees he is turned>,<his m/s>,<m off the line>,<people>`.
 He does not see the player coming; with `-bumpsees` he does.
+
+`tests/player_steady.cpp`: the player through every row of the table at three gaits, 15 to 144 fps, three heights, dry and on ice:
+never down, never longer than 0.35 s without the stick; the real falls still are; 144 blows caught on standing feet.
+`tools/bump/steady.ps1` films it from behind the player (`-herocam`), with the wall and the blow to the face.

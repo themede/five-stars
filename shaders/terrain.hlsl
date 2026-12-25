@@ -441,6 +441,7 @@ float4 PSMain(VSOut i) : SV_Target
         float2 sw = field > 0.0 ? streetWater(p) : 0.0;
         base = underStreetWater(base, lerp(4.0, sw.x, field), pool);
         rough = lerp(rough, 0.035, pool);
+        churnedWater(base, rough, p, sw.y * field, pool);
         ao = lerp(ao, 1.0, pool);
         N = normalize(lerp(N, float3(0, 1, 0), pool * 0.94));
         float rain = saturate(gAtmos.z) * wet * saturate(1.0 - (dist - 8.0) / 26.0);
