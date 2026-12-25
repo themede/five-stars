@@ -140,6 +140,8 @@ public:
 
     // ---- the player --------------------------------------------------------
     bool driving() const { return m_driving; }
+    // What stands and drives about, for whoever has to walk round it.
+    NearSolids around() const { return NearSolids{ m_blocks, &m_movers }; }
     bool nearDoor(const Vec3& feet, float* outDist = nullptr) const;
     // Instant sit. Used by `-car` and anything else that wants the body already
     // in the seat: the climb is a different call, because cutting to the seat
@@ -217,7 +219,6 @@ private:
     Doorway makeDoorway(bool leftSide) const;
     void    poseDriver(float dt, const CarInput& use);
     void    beginOut();
-    NearSolids around() const { return NearSolids{ m_blocks, &m_movers }; }
 
     Vehicle    m_own;                      // the chassis, unless a CrashCar brings its own
     std::unique_ptr<CrashCar> m_crash;     // -newcar

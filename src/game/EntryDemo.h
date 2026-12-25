@@ -5,7 +5,8 @@
 //    -entrydemo <from>[,<view>[,<kind>[,<height>]]]
 //
 //  from: 1 beside the driver's door, 2 the far side, 3 behind the car,
-//        4 in front of it, 5 the far side with the driver's door against a wall
+//        4 in front of it, 5 the far side with the driver's door against a wall,
+//        6 a ride in the yellow cab, 7 a bench, 8 a cafe chair
 //  view: 0 front quarter on the driver's side, 1 rear quarter on that side,
 //        2 from above, 3 square on to the door, 4 the far side
 //  kind: a CarKind; height: the player's, metres
@@ -46,9 +47,28 @@ struct EntryDemo {
         if (m_step == 2 && m_t > 1.5f + drive) { m_step = 3; return true; }
         return false;
     }
+    bool car() const { return from > 0 && (from < 6 || from > 8); }
+    bool cab() const { return from == 6; }
+    bool seat() const { return from == 7 || from == 8; }
+    // Onto the seat and off it again.
+    bool pressSeat(float dt, bool seated) {
+        m_t += dt;
+        if (m_step == 0 && m_t > 1.0f) { m_step = 1; return true; }
+        if (m_step == 1 && seated) { m_step = 2; m_t = 0.0f; }
+        if (m_step == 2 && m_t > 2.5f) { m_step = 3; return true; }
+        return false;
+    }
     bool throttle() const { return m_step == 2 && m_t > 0.5f && m_t < 0.5f + drive; }
 
     // `width` and `seatZ` of this car: a lorry's door is far ahead of its middle.
+    Vec3  base, out = Vec3(0, 0, 1);        // of the bench or the table
+    bool  rode = false;                     // the cab has been paid
+    void seatCamera(Vec3& eye, Vec3& at) const {
+        const Vec3 right = cross(Vec3(0, 1, 0), out);
+        const float s = view == 1 ? -1.0f : 1.0f;
+        eye = base + out * (view == 2 ? 0.4f : 2.7f) + right * (s * (view == 2 ? 3.6f : 2.5f)) + Vec3(0, 1.45f, 0);
+        at = base + out * 0.25f + Vec3(0, 0.75f, 0);
+    }
     void camera(const Vec3& car, const Quat& rot, float width, float seatZ, Vec3& eye, Vec3& at) const {
         Vec3 e(-4.0f, 1.55f, 2.6f), t(-0.75f, 0.80f, -0.10f);
         if (view == 1) { e = Vec3(-3.4f, 1.70f, -3.2f); }
