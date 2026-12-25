@@ -63,6 +63,7 @@ struct MemoryStats {
     uint64_t localAllocated = 0, localPeak = 0;  // blocks owned by this Device since init
     bool hasBudget = false;
     uint64_t localUsage = 0, localBudget = 0;    // driver estimates for the process, only if hasBudget
+    uint64_t vertices = 0, indices = 0, accels = 0, pictures = 0, targets = 0, rings = 0;    // what is alive, by kind
 };
 
 struct Allocation {
@@ -251,7 +252,7 @@ public:
     Context& vk() { return m_ctx; }
     const std::string& lastError() const { return m_err; }
     int validationMessages() const { return m_ctx.validationMessages(); }
-    MemoryStats memoryStats() const;
+    MemoryStats memoryStats(bool kinds = false) const;     // `kinds`: and what it is spent on
     uint32_t maxSamples(VkFormat color) const;
     bool formatRenders(VkFormat f) const;
 

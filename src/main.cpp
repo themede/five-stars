@@ -8427,7 +8427,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // `-bench`: wall time from this present to the next, warm-up skipped.
         if (benchFrames > 0) {
-            const auto memory = gfx.device()->memoryStats();
+            const auto memory = gfx.device()->memoryStats(benchSeen + 1 >= benchFrames);
             peakDriverUsage = std::max(peakDriverUsage, memory.localUsage);
             LARGE_INTEGER t;
             QueryPerformanceCounter(&t);
@@ -8456,6 +8456,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                 peakDriverUsage / MiB, memory.localBudget / MiB);
                     else
                         fprintf(bf, "driver_usage_peak_mib unavailable\n");
+                    fprintf(bf, "local_blocks_now_mib %.1f\n", memory.localAllocated / MiB);
+                    fprintf(bf, "vertices_mib %.1f\nindices_mib %.1f\nray_structures_mib %.1f\npictures_mib %.1f\ntargets_mib %.1f\nrings_mib %.1f\n",
+                            memory.vertices / MiB, memory.indices / MiB, memory.accels / MiB, memory.pictures / MiB, memory.targets / MiB, memory.rings / MiB);
                     // Driver usage includes the blocks. Adding them counts most allocations twice.
                     fprintf(bf, "vram_target_mib 8192\nvram_over_target %d\n",
                             std::max(peakDriverUsage, memory.localPeak) > (8ull << 30));

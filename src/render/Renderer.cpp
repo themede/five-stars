@@ -260,10 +260,10 @@ bool Renderer::reloadShaders() {
     };
     static const E simpleLayout[] = {
         { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
-        { "NORMAL",   0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
-        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 24 },
-        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    36 },
-        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   44 },
+        { "NORMAL",   0, VK_FORMAT_A2B10G10R10_SNORM_PACK32, 12 },
+        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 16 },
+        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    28 },
+        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   36 },
     };
     static const E lineLayout[] = {
         { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,     0 },
@@ -333,10 +333,10 @@ bool Renderer::compileModule(ModuleProgram& m) {
 int Renderer::registerProgram(const ShaderProgramDesc& d) {
     static const gpu::VertexElement simple[] = {
         { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
-        { "NORMAL",   0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
-        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 24 },
-        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    36 },
-        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   44 },
+        { "NORMAL",   0, VK_FORMAT_A2B10G10R10_SNORM_PACK32, 12 },
+        { "COLOR",    0, VK_FORMAT_R32G32B32_SFLOAT, 16 },
+        { "TEXCOORD", 1, VK_FORMAT_R32G32_SFLOAT,    28 },
+        { "TANGENT",  0, VK_FORMAT_R8G8B8A8_SNORM,   36 },
     };
     if (!d.file) { m_lastError = "registerProgram: no file"; return -1; }
     const gpu::VertexElement* layout = d.layout ? d.layout : simple;
@@ -1129,16 +1129,30 @@ GpuMesh Renderer::createSkinMesh(const std::vector<SkinVertex>& v, const std::ve
     return m;
 }
 
+static std::vector<PackedVertex> packed(const std::vector<SimpleVertex>& v) {
+    std::vector<PackedVertex> out(v.size());
+    auto ten = [](float x) { return (uint32_t)(int32_t)std::lround(clampf(x, -1.0f, 1.0f) * 511.0f) & 1023u; };
+    for (size_t i = 0; i < v.size(); ++i) {
+        const SimpleVertex& a = v[i];
+        PackedVertex& b = out[i];
+        b.pos = a.pos; b.col = a.col;
+        b.nrm = ten(a.nrm.x) | ten(a.nrm.y) << 10 | ten(a.nrm.z) << 20;
+        b.uv[0] = a.uv[0]; b.uv[1] = a.uv[1];
+        std::memcpy(b.tan, a.tan, 4);
+    }
+    return out;
+}
+
 GpuMesh Renderer::createSimpleMesh(const std::vector<SimpleVertex>& v, const std::vector<uint32_t>& idx) {
     GpuMesh m;
     if (v.empty() || idx.empty()) return m;
     std::vector<uint32_t> i = idx;
     m_orient.add(orientToNormals(v.data(), v.size(), i.data(), i.size()));
-    m.vb = m_gpu.createBuffer(v.size() * sizeof(SimpleVertex), gpu::BufVertex, v.data());
+    m.vb = m_gpu.createBuffer(v.size() * sizeof(PackedVertex), gpu::BufVertex, packed(v).data());
     m.ib = m_gpu.createBuffer(i.size() * sizeof(uint32_t), gpu::BufIndex, i.data());
     if (!m.vb || !m.ib) { m.release(); return m; }
     m.indexCount = (uint32_t)i.size();
-    m.stride = sizeof(SimpleVertex);
+    m.stride = sizeof(PackedVertex);
     return m;
 }
 
@@ -1147,7 +1161,7 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     if (v.empty() || idx.empty()) { m.indexCount = 0; return; }
     std::vector<uint32_t> i = idx;
     orientToNormals(v.data(), v.size(), i.data(), i.size());
-    const uint32_t vb = (uint32_t)(v.size() * sizeof(SimpleVertex));
+    const uint32_t vb = (uint32_t)(v.size() * sizeof(PackedVertex));
     const uint32_t ib = (uint32_t)(i.size() * sizeof(uint32_t));
     if (!m.vb || !m.ib || vb > m.vbBytes || ib > m.ibBytes) {
         m.release();
@@ -1158,9 +1172,9 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
         if (!m.vb || !m.ib) { m.release(); return; }
         m.vbBytes = vb + vb / 2;
         m.ibBytes = ib + ib / 2;
-        m.stride = sizeof(SimpleVertex);
+        m.stride = sizeof(PackedVertex);
     }
-    m_gpu.updateBuffer(m.vb, v.data(), vb);
+    m_gpu.updateBuffer(m.vb, packed(v).data(), vb);
     m_gpu.updateBuffer(m.ib, i.data(), ib);
     m.indexCount = (uint32_t)i.size();
 }

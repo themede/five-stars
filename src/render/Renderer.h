@@ -70,6 +70,16 @@ struct SimpleVertex {
     int8_t  tan[4] = { 127, 0, 0, 1 };
 };
 
+// The same on the card: the normal in ten bits an axis. A city has fifty million of them.
+struct PackedVertex {
+    Vec3     pos;
+    uint32_t nrm = 0;            // VK_FORMAT_A2B10G10R10_SNORM_PACK32
+    Vec3     col;                // whole floats: RoadsRender keeps marks in it, far above 1
+    float    uv[2] = { 0, 0 };
+    int8_t   tan[4] = { 127, 0, 0, 1 };
+};
+static_assert(sizeof(PackedVertex) == 40, "rtStride and rtUvAt in rt_scene.hlsli, Terrain.cpp's layout");
+
 struct LineVertex {
     Vec3  pos;
     float col[4];
