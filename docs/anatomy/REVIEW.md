@@ -1,24 +1,50 @@
-# Two rounds of review for every part (the user, 25 December)
+# Ten rounds of review for every part (the user, 25 December)
 
-The user's order: every session reviews its part, corrects it, reviews again, corrects again, and only then reports.
-Skin maps are left out: `anat-textures` works on them apart.
+The user's order: ten rounds of review; after each round correct, then tell everybody. This replaces the two rounds asked for before;
+rounds already done count. Skin maps are left out: `anat-textures` works on them apart.
 
 **Before the first round** merge `anat/whole` into your branch: all regions, face, skin, carriage, fitness and living are
-joined there. All eight people tried (man, woman, bodybuilder, runner, very stout, 75 years, seeds 3 and 5) pass `tools\anatomy\test.bat`.
-`BodyShape` of `src/anim` is now called `FigureShape`.
+joined there. `BodyShape` of `src/anim` is now called `FigureShape`.
 
-**One round**
-1. *Look.* Your part on the whole person, not alone: `forge\build.bat libs`, `forge\build.bat anatomy_skin`, then
+## The rounds
+Each has one question, so ten rounds do not find the same thing ten times.
+
+| Round | Question | People to look at |
+| --- | --- | --- |
+| 1 | **Gross faults**: what is not human at first sight, from all sides, on the whole person? | man, woman |
+| 2 | **Anatomy**: is each form in its place, of the right size and direction? Against published tables, source named | man, woman |
+| 3 | **Borders** with the neighbours: steps, gaps, wings, folds where two parts meet | man, woman, figure 4 |
+| 4 | **The woman** for herself: what is still a man made smaller? | women of figures 1, 2, 4, 6 |
+| 5 | **Figures**: thin, stout, very stout, bodybuilder, and the way between them | figures 1 to 7, both sexes |
+| 6 | **Different people**: told apart, all believable, no copies | 12 seeds, extreme seeds |
+| 7 | **Age**: 20, 45, 75 years | both sexes |
+| 8 | **Movement**: bent, raised, tense, sitting, crouching, running; for the face: open mouth, blink, smile | man, woman, figures 4 and 7 |
+| 9 | **Code and cost**: ends of the range, bad input, build time, triangles, memory, 15 to 144 fps | all |
+| 10 | **Everything again** by a new reviewer who knows only the pictures; compare with round 1 | all |
+
+Parts without a mesh (fitness, carriage, living) ask the same questions of their rules, movement and picture.
+
+## One round
+1. **Look** at your part on the whole person: `forge\build.bat libs`, `forge\build.bat anatomy_skin`, then
    `build\forge\forge.exe look anatomy_skin --nolod --set real=1 [--set female=1] [--set figure=N] [--set seed=N] [--set age=N]`;
    muscles with `look anatomy --nolod --set layer=1 --set region=N`; face with `tools\anatomy\face_look.bat out.png -shots all -skin [-f]`.
-   One `--set` before every knob. At least: man, woman, figures 1, 4 and 7, age 75, two seeds; near and at 15 m.
-2. *Review by fresh eyes.* Give the pictures and the code to a subagent that does not know your opinion: what is not human here,
-   what is wrong by anatomy, where does the code break at the ends of its range? Compare with published sizes, and name the source.
-3. *List* the faults by how much a player sees them. Correct from the top. A green test does not close a fault that is seen.
-4. *Prove*: tests green for both sexes, the same cameras before and after.
+   One `--set` before every knob. Reuse pictures; build only what the question needs.
+2. **Review**: a subagent that has not seen your opinion gets the pictures, the question and the matter of the last rounds that is still open.
+   One reviewer a round is enough. It names place, picture, what is right in nature, and weight: heavy, middle, light.
+3. **Correct** heavy and middle faults, from the most seen. A green test does not close a fault that is seen. Never make up a fault to fill a round:
+   "nothing heavy found" is a good result, write it down and go on.
+4. **Prove**: tests green for both sexes, the same cameras before and after. Commit.
+5. **Tell everybody**: add the round to YOUR file `C:\projects\person\.claude\anatomy-rounds\<part>.md` (skull, face, trunk, arm, leg, skin,
+   fitness, carriage, living): commit, what was found, what is corrected, what is open, **which marks, names or borders moved** and who has to act.
+   At the start of every round read the files of the others, and merge the branch of a neighbour whose change touches you.
+   Send a message only when a neighbour must act before going on; do not answer thanks or receipts.
 
-**Second round**: the same again with a new reviewer, on the corrected part.
+Section 12 of `PLAN.md` lists what is to be added; do the lines marked **now** that name your part, inside the round that asks about it.
 
-Own files only; a fault in another part goes to its session or to the lead. Load rule of `CLAUDE.md`: `cap.ps1` first, `-Show` before heavy
-work, one build and one picture at a time (nine sessions share the computer). Commit after each round on your own branch, do not push.
-Report: what each round found, what is corrected, what is still bad, with before and after pictures in `docs/anatomy/proof/<part>/`.
+## Rules
+Own files only. Load rule of `CLAUDE.md`: `cap.ps1` first, `-Show` before heavy work, one build and one picture at a time: nine sessions share
+the computer, so wait your turn. Do not push. If a fault comes back a third time, stop patching it: say why and propose another way.
+Report to the lead after round 10 (or when stuck): what got better, what is still bad, before and after in `docs/anatomy/proof/<part>/`.
+
+## After that
+The lead joins all branches and does the same for the whole person, then the game, then shows the user.
