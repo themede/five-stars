@@ -44,3 +44,17 @@ The studio hides the two faults that made people look cut out and pasted in:
 
 Take frames in the shade, in the sun and at night:
 `person.exe -woman -hour 13 -front 0.75 -turn 25 -shot 2 -nohud`.
+
+## Joined on 2026-12-25
+
+Face, hands and the standing pose are in, on top of main 7852803. The four residents were
+exported once after that; whoever changes `head.h`, `live.inl`, `hands.h` or `citizen.cpp`
+exports all four again (about two minutes) and commits them together with the code.
+
+* A mesh now has finger slots (32 and up). Code that indexes rig bones with a mesh's bones
+  goes through `rigBone()` in `src/anim/Hands.h`.
+* Known red: `body_fit_logic` 3 checks for the men, 4 for the women (cloth at the shoulder at 75, the neck
+  at 2.05 m, the forearm normal at 10, the unwrap of the upper arm at 14); `touch_shape_fit`
+  woman 16.3, ped_man 16.0, ped_woman 16.6 mm against a limit of 16: the capsules of
+  `BodyShape.cpp` were fitted to the old bodies and wait for `touch_shape_fit fit`.
+* Speed of the joined build is not measured yet: the card was full of other sessions.
