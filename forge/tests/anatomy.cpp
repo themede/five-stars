@@ -52,14 +52,14 @@ int main(int argc, char** argv) {
             if (f < 0) { ++in; if (!x || !y || !z || x == nx || y == ny || z == nz) ++face; } if (std::fabs(f) < h) skin.push_back(q); }
         vol[i] = in*(double)(d.x/nx)*(d.y/ny)*(d.z/nz); if (!in) { fail("empty"); continue; } if (face) fail("sticks out of its box");
         if (p.layer != Layer::Bone && p.layer != Layer::Muscle) continue;
-        int touched = 0; float nearest = 1e9f; std::vector<char> deep(skin.size(), 0);
-        for (const Part& q : b.parts) { if (&q == &p || !hard(q)) continue; float m = 1e9f;
-            for (size_t k = 0; k < skin.size(); ++k) { const Vec3& s = skin[k]; if (length(maxV(maxV(q.lo-s, s-q.hi), Vec3(0,0,0))) > .006f) continue; const float f = q.f(s); m = std::min(m, f); if (f < -.003f) deep[k] = 1; }
+        int touched = 0; float nearest = 1e9f; std::vector<char> deep(skin.size(), 0); std::string into; float worst = 0;
+        for (const Part& q : b.parts) { if (&q == &p || !hard(q)) continue; if (q.name == "femur" && (p.name.rfind("phalanx_", 0) == 0 || p.name.rfind("metacarpal_", 0) == 0 || p.name.rfind("carpal_", 0) == 0)) continue; float m = 1e9f;      // the hands hang against the thighs in the pose of the rig only: skin.h builds with arms and legs spread
+            for (size_t k = 0; k < skin.size(); ++k) { const Vec3& s = skin[k]; if (length(maxV(maxV(q.lo-s, s-q.hi), Vec3(0,0,0))) > .006f) continue; const float f = q.f(s); m = std::min(m, f); if (f < -.003f) { deep[k] = 1; if (f < worst) worst = f, into = q.name; } }
             nearest = std::min(nearest, m); if (m < .004f) ++touched; }
         char t[160]; const double run = skin.empty() ? 0 : 100.0*std::count(deep.begin(), deep.end(), 1)/skin.size();
         if (p.layer == Layer::Bone && nearest > .006f && p.name != "hyoid_bone") { snprintf(t, sizeof t, "floats, no other bone within 6 mm"); fail(t); }
         if (p.layer == Layer::Muscle && touched < (softEnds(p.name) ? 1 : 2)) { snprintf(t, sizeof t, "touches %d bones", touched); fail(t); }
-        if (run > (p.layer == Layer::Muscle ? 12 : 8)) { snprintf(t, sizeof t, "%.0f%% of it runs deeper than 3 mm inside a bone", run); fail(t); }
+        if (run > (p.layer == Layer::Muscle ? 12 : 8)) { snprintf(t, sizeof t, "%.0f%% of it runs deeper than 3 mm inside a bone, deepest %.1f mm in %s", run, -worst*1000, into.c_str()); fail(t); }
     } };
     std::vector<std::thread> ts; const int n = std::max(2, (int)std::thread::hardware_concurrency()/3); for (int i = 0; i < n; ++i) ts.emplace_back(work); for (auto& t : ts) t.join();
     double bone = 0, meat = 0; for (size_t i = 0; i < b.parts.size(); ++i) { if (!say[i].empty()) printf("%s", say[i].c_str()); const double v = vol[i]*(b.parts[i].side == 1 ? 2 : 1)*1000; if (b.parts[i].layer == Layer::Bone) bone += v; if (b.parts[i].layer == Layer::Muscle) meat += v; }

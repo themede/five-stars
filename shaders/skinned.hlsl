@@ -23,7 +23,7 @@ struct VSOut
     float4 mat   : TEXCOORD3;
     float2 uv    : TEXCOORD4;
     float4 tan   : TEXCOORD5;
-    float3 rest  : TEXCOORD6;
+    float4 rest  : TEXCOORD6;   // xyz bind pose, w share of the arm bones
 };
 
 // Iris photograph. Bound only when assets/character/eye/iris.png loaded.
@@ -59,7 +59,8 @@ VSOut VSMain(VSIn i)
     m += gBones[i.bones.w] * i.weight.w;
     float3 t = normalize(mul(float4(bindTan, 0.0), m).xyz);
 
-    o.rest = i.pos;
+    float4 b = (float4)i.bones;
+    o.rest = float4(i.pos, dot(i.weight, step(9,b)*step(b,12) + step(14,b)*step(b,17) + step(32,b)));
     o.wpos = p;
     o.nrm  = n;
     o.col  = i.col;
@@ -309,7 +310,9 @@ float4 PSMain(VSOut i) : SV_Target
     if (raw == SLICE_LASHUP || raw == SLICE_LASHLO) slice = SLICE_HAIR;
     bool eye = (raw == SLICE_SCLERA || raw == SLICE_IRIS || raw == SLICE_UNIQUE_EYE);
     bool portrait = faceIsHead(raw), live = faceIsLive(raw), ball = faceIsBall(raw);
-    float3 headPoint = portraitLocal(i.rest,raw);
+    float3 headPoint = portraitLocal(i.rest.xyz,raw);
+    bool newHead = lvNewHead(raw,i.rest.xyz,i.rest.w);
+    float3 faceAt = newHead ? lvHeadOf(i.rest.xyz) : headPoint;
     bool unique = (portrait || raw==106 || raw == SLICE_UNIQUE || raw == SLICE_UNIQUE_SKIN || raw == SLICE_UNIQUE_EYE || raw == SLICE_UNIQUE_CLOTH) && !ball;
     bool nail = (raw == SLICE_NAIL || (raw >= 50 && raw <= 54));
     if (raw >= 40 && raw <= 44) slice = 0;
@@ -354,7 +357,7 @@ float4 PSMain(VSOut i) : SV_Target
     }
     else if (ball)
     {
-        EyeSurface e = eyeball(i.rest,raw,normalize(gCamPos.xyz-i.wpos));
+        EyeSurface e = eyeball(i.rest.xyz,raw,normalize(gCamPos.xyz-i.wpos));
         baseColor = e.base; N = e.N; roughness = e.rough; metallic = 0; ao = e.ao;
     }
     else if (!eye && !nail)
@@ -433,6 +436,7 @@ float4 PSMain(VSOut i) : SV_Target
     if (portrait && skin) {
         // The portraits were lit warm; under the game's own sun that is orange.
         baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .84), 0) * float3(.985,1.0,1.03);
+        ao = lerp(1.0, ao, .62);                       // the plates hold a part of that shade already
         // Shine where a face has it: brow, nose, lips; and pores that break it up.
         float ax = abs(headPoint.x), front = smoothstep(20,60,headPoint.z);
         float lips = exp(-pow((headPoint.y+62)/8.5,2)-pow(ax/22,2)*1.2)*front;
@@ -459,6 +463,16 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor *= lerp(.50,1.06,ao);                // the lower layers are shaded from lamps as well as from the sky
         shadeRough = .88;
     }
+    if (skin && raw != SLICE_GUM && raw != SLICE_LOWERGUM && !(live && i.col.z > .8 && headPoint.y < -25))
+        livingSkin(i.rest.xyz, i.rest.w, portrait || newHead, faceAt, i.wpos, N, baseColor, shadeRough);
+    if (skin) gFleshN = normalize(i.nrm);
+    if (portrait || newHead) {
+        // The edge of the lower lid is a shelf that looks straight up, under the brow and the upper lid. No shadow map is
+        // fine enough to say so, and every street lamp drew an orange line along it.
+        float3 at = i.rest.xyz*1000.0 - (newHead ? float3(sign(i.rest.x)*31.5,1690,85.5) : float3(0,1678,0) + faceBall(raw,i.rest.x < 0 ? -1.0 : 1.0));
+        float3 up = normalize(gBones[6][1].xyz);
+        gHood = float4(up, smoothstep(18,15,abs(at.x))*smoothstep(-9,-7,at.y)*smoothstep(5,2,at.y)*smoothstep(-6,-2,at.z)*smoothstep(.12,.40,dot(gFleshN,up)));
+    }
     float3 c = shadeSurface(N, i.wpos, baseColor, shadeRough, metallic, ao, i.clip.xy, sss);
 
     float3 V = normalize(gCamPos.xyz - i.wpos);
@@ -476,11 +490,9 @@ float4 PSMain(VSOut i) : SV_Target
         float blood = saturate(-NoL) * (living ? .41 : 1.0);
         c *= lerp(float3(1.0, 1.0, 1.0), float3(1.18, 0.82, 0.72), blood * 0.40);
 
-        // Oil layer. Skin is a rough body under a thin smoother coat; one
-        // roughness cannot be both, which is why a face goes waxy or chalk.
+        // The oil on a face is the second lobe in pbr.hlsli; bare arms and old bodies keep the added one.
         float3 H = normalize(V + L);
-        float oil = pow(saturate(dot(N, H)), 72.0) * saturate(NoL) * sh;
-        c += gLightColor.rgb * oil * (living ? .085 : .11);
+        if (!living) c += gLightColor.rgb * pow(saturate(dot(N, H)), 72.0) * saturate(NoL) * sh * .11;
 
         // Fill from the sky, on the side the sun does not reach, and a rim
         // of the same sky so the silhouette is not a flat cutout.
@@ -489,12 +501,12 @@ float4 PSMain(VSOut i) : SV_Target
         float rim = pow(1.0 - NoV, 2.6) * saturate(0.35 + NoL);
         c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * (living ? .06 : .40);
 
-        // Thin skin in backlight: ears, nose wings, lips. Curvature is the
-        // same estimate the Penner table uses, so a cheek (broad) stays
-        // dark and a small feature glows red when the sun is behind it.
-        float curv = length(fwidth(N)) / max(length(fwidth(i.wpos)), 1e-5);
-        float thin = saturate((curv - 8.0) / 14.0);
-        float back = saturate(-NoL);
+        // Light through thin flesh. On a face that is the ear and nothing else: guessed from
+        // curvature it lit every fold, the corners of the eyes and the throat orange.
+        float thin, back = saturate(-NoL);
+        if (portrait || newHead) thin = smoothstep(66,76,abs(faceAt.x)) * smoothstep(-52,-40,faceAt.y) * smoothstep(34,20,faceAt.y);
+        else if (living) thin = 0;                    // guessed from curvature it lit the belly, the armpit and every drop of sweat
+        else { float curv = length(fwidth(gFleshN)) / max(length(fwidth(i.wpos)), 1e-5); thin = saturate((curv - 8.0) / 14.0); }
         c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * (living ? .055 : .17);
         if (living) {
             // Only a breath of extra sky. More, and the face shines in a shadow
