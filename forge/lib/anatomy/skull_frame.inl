@@ -16,8 +16,8 @@ struct HeadFrame {
     explicit HeadFrame(bool female) : HeadFrame(typicalOf(female)) {}
     explicit HeadFrame(const Who& w) : f(w.female), sx(w.female ? .945f : 1.f), sz(w.female ? .99f : 1.f), up(w.female ? .965f : 1.f), down(w.female ? .93f : 1.f), v(w.v), old(clampf((w.age - 35)/40, 0, 1.4f)) {
         for (float* q : { &v.headLength, &v.headWidth, &v.headHeight, &v.forehead, &v.brow, &v.faceLength, &v.cheekWidth, &v.jawWidth, &v.jawAngle, &v.chin, &v.eyeSpacing, &v.socketHeight, &v.bite, &v.boneThick, &v.noseWidth, &v.noseBridge, &v.noseLength, &v.eyeTilt }) *q = clampf(*q, -2.5f, 2.5f);
-        v.socketHeight = v.socketHeight + .5f*old; v.jawAngle -= .5f*old; v.bite -= .4f*old;      // sockets open, the angle of the jaw opens, the tooth line sinks back with the years
-        typical = !(v.headLength || v.headWidth || v.headHeight || v.forehead || v.faceLength || v.cheekWidth || v.jawWidth || v.jawAngle || v.chin || v.eyeSpacing || v.socketHeight || v.bite || v.noseWidth || v.noseBridge || v.noseLength);
+        v.socketHeight = v.socketHeight + .5f*old; v.jawAngle -= .5f*old; v.bite -= .4f*old; v.noseWidth += .4f*old;      // sockets open, the angle of the jaw opens, the tooth line sinks back with the years
+        typical = !(old > 0 || v.headLength || v.headWidth || v.headHeight || v.forehead || v.faceLength || v.cheekWidth || v.jawWidth || v.jawAngle || v.chin || v.eyeSpacing || v.socketHeight || v.bite || v.noseWidth || v.noseBridge || v.noseLength);
     }
     static Who typicalOf(bool female) { Who w; w.female = female; return w; }
     static float bump(float t) { t = std::max(0.f, 1 - t*t); return t*t; }                        // 1 in the middle, 0 from t = 1 on
@@ -53,6 +53,15 @@ struct HeadFrame {
         // the nose opening and the nasal bones over it
         const float mid = sst(60,84,z); d.x += x*v.noseWidth*.070f*bump((y+12)/30)*(1 - sst(13,27,x))*mid; d.z += v.noseBridge*1.5f*bump(std::hypot(x/14, (y-12)/21))*mid;
         d.y -= v.noseLength*1.6f*bump((y+20)/26)*(1 - sst(14,32,x))*mid;
+        if (old > 0) {
+            // bone lost with the years: the edges that bear the teeth draw back from them, the socket opens at its upper inner and lower outer corner,
+            // the face under it sinks back, the lower jaw thins in front of its angle
+            const float fore = sst(24,50,z), body = bump(std::hypot((x-36)/22, std::hypot((y+82)/18, (z-52)/34)));
+            d.y += old*(1.2f*bump((y+44)/10) - 1.6f*bump((y+63)/10))*fore;
+            const float a = bump(std::hypot(x-16, y-35)/16)*deep, b = bump(std::hypot(x-45, y-2)/16)*deep; d.x += old*(-1.0f*a + 1.3f*b); d.y += old*(1.7f*a - 1.9f*b);
+            d.z -= old*(1.5f*b + 2.2f*bump(std::hypot((x-20)/24, (y+20)/24))*mid);
+            d.x -= old*1.6f*body; d.z -= old*.8f*body;
+        }
         d.x *= side; return d;
     }
     float yScale(float mm) const { return lerpf(down, up, sst(-40, 40, mm)); }

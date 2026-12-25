@@ -60,8 +60,15 @@ Four forms have no number of their own and follow the difference of two others: 
 breadth of the forehead (forehead - jawWidth), breadth of the chin (jawAngle - chin), height of the cheekbones (cheekWidth - faceLength);
 a long low head carries a bun behind. Sizes of these are guesses, chosen by eye.
 
-Age, from 35 on, full at 75: sockets half a spread higher, angle of the jaw half a spread more open, tooth line .4 back. Direction from general knowledge,
-amounts guessed. Lost teeth and the thin jaw after them are not done.
+Age (`Who::age`), from 35 on, full at 75 (at 90 1.4 times as much), typical man, mm. Directions from general knowledge, amounts guessed:
+
+* sockets 1.4 higher; the upper inner corner opens by 2, the lower outer by 2.3 and sinks back 1.5;
+* the face beside the nose sinks back 2.2, nose opening 3 % wider, tooth line .9 back;
+* the edges that bear the teeth draw back 1.2 (upper) and 1.6 (lower): marks `prosthion` and `infradentale` go with them, the `bite_*` marks nearly stay, so more of each tooth shows;
+* angle of the jaw 1.7 higher and 1.2 forward, its body 1.6 thinner outside in front of the angle;
+* temple muscle 30 % thinner, masseter 18 %, neck 12 %, face 10 %.
+
+All teeth are taken as kept; a toothless jaw is not done. `uneven()` comes later: everything here is even and mirrored.
 
 ## Muscles follow the build (`Who::shape`)
 
@@ -72,10 +79,40 @@ its ends stay thin, its strands run together. Width of the neck at y 1.58 withou
 | --- | --- | --- |
 | .15 (thin) | 111, 113 | 102, 102 |
 | .5 (ordinary) | 113, 115 | 104, 103 |
-| 1 (athlete) | 117, 117 | 107, 103 |
+| 1 (athlete) | 118, 117 | 107, 103 |
 | 1.6 (bodybuilder) | 131, 119 | 115, 104 |
 
 `fat` changes nothing here; that is the skin's.
+
+### Tense (`Who::tense[kNeckMuscles]`)
+
+Drives the neck and also masseter and temple muscle (they have no group of their own). The ends stay on the bone, the belly draws together and thickens, the tendons get
+longer and narrower, neck muscles pull straight and stand out. The temple muscle takes half of it. Not tense: face muscles, `platysma`, `digastric`, `mylohyoid`.
+Measured, slack to tense, volume and largest level cut: ordinary man volume within 5 %, cut +12 to +28 %; bodybuilder volume within 9 %
+(`splenius` the worst), cut +12 to +31 %.
+
+## Lines of pull of the face
+
+Skin moves from `to` towards `from`; wrinkles lie across that line. Head millimetres of the typical man (x from the midline, y above the Frankfurt plane, z forward);
+for anyone else read the marks `pull_<muscle>_from`, `pull_<muscle>_to`.
+
+| Muscle | from | to | direction of pull | wrinkles |
+| --- | --- | --- | --- | --- |
+| `frontalis` | 24, 90, 69 | 23, 39, 99 | +.02, +.86, -.50 | level lines over the forehead |
+| `corrugator` | 5, 33, 102 | 26, 45, 97 | -.85, -.49, +.20 | upright folds between the brows |
+| `orbicularis_oculi` | 11, 20, 89 | 47, 14, 81 | a ring; the outer corner goes in: -.96, +.16, +.23 | rays from the outer corner, fine arcs under the lid |
+| `nasalis` | 15, -29, 88 | 6, -8, 104 | +.32, -.75, -.58 | fine lines over the side of the nose |
+| `levator_labii` | 24, 1, 89 | 16, -38, 90 | +.21, +.98, -.03 | upper part of the fold from nose to mouth |
+| `zygomaticus_minor` | 44, -14, 83 | 22, -41, 92 | +.61, +.76, -.24 | fold from nose to mouth |
+| `zygomaticus_major` | 50, -14, 63 | 29, -53, 84 | +.43, +.80, -.42 | the same fold lower down, arcs in the cheek |
+| `buccinator` | 34, -50, 52 | 28, -54, 79 | +.20, +.15, -.97 | upright line beside the corner of the mouth |
+| `orbicularis_oris` | 28, -54, 76 | 0, -54, 97 | a ring; closes to the middle | short rays from the lips |
+| `depressor_anguli` | 30, -88, 70 | 29, -57, 80 | +.04, -.95, -.31 | line down from the corner of the mouth (lies along the pull: it is the edge of the cheek above) |
+| `depressor_labii` | 20, -89, 85 | 12, -66, 88 | +.34, -.93, -.14 | level fold under the lower lip |
+| `mentalis` | 7, -70, 91 | 7, -91, 95 | -.02, +.99, -.17 | level fold above the chin, dimpled chin |
+| `platysma` | 80, -192, 39 | 35, -71, 72 | +.34, -.91, -.25 | level rings of the neck; its edges make the upright bands |
+
+The wrinkles column is general knowledge. `procerus` and `risorius` are not built: the level line at the root of the nose has no muscle of its own.
 
 ## Marks for the neighbours (`landmarks.inl`)
 
@@ -106,11 +143,11 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 
 ## Checks
 
-* `tools\anatomy\test.bat skull`, man and woman: 0 failed for seeds 0 to 6, figures 1 to 7, and seeds 7 to 12 as bodybuilder (women: as thin). 40 runs.
+* `tools\anatomy\test.bat skull`, man and woman: 0 failed for seeds 0 to 6, figures 1 to 7, seeds 7 to 12 as bodybuilder (women: as thin); seeds 0 to 6 tense and at 75 years, figures 1, 3, 4, 5, 7 tense, a thin tense person of 90. 80 runs.
 * Sheet: reads as a skull and neck from front, side and back; proof in `proof/skull/`.
-* Viewer: seed 4, bones: 14 s in all, of it build 8. Figure 5 with muscles: 46 s in all, of it build 10 and levels 14 (busy computer).
-* Looked at: seeds 1 to 6 of both sexes as bones (`people_men.png`, `people_women.png`), figures 1 to 6 as a man (`figures_men.png`), figure 5 as a woman. Seeds 0 to 6 with muscles, both sexes. The muscle sheet was taken before the last change to the eye ring.
-* **Not green on the sheet**, so this done criterion is not met: `mesh` FAIL (flipped edges: bones of seed 4 346; figure 5 with muscles 10 911) and, with muscles only, `unwrap` FAIL (overlap 1.9 %, thousands of tiny pieces). `frontalis` and `platysma` look
+* Viewer: bones at 75 years 13 s in all; tense man with muscles 27 s, of it build 13 (up to twice that on a busy computer).
+* Looked at: seeds 1 to 6 of both sexes as bones (`people_men.png`, `people_women.png`), figures 1 to 6 as a man (`figures_men.png`), figure 5 as a woman. Seeds 0 to 6 with muscles, both sexes. Tense: ordinary man and bodybuilder. Age 80: a man, women of seeds 0 to 6.
+* **Not green on the sheet**, so this done criterion is not met: `mesh` FAIL (flipped edges: bones at 75 years 318; tense man with muscles 12 366) and, with muscles only, `unwrap` FAIL (overlap 2.2 %, thousands of tiny pieces). `frontalis` and `platysma` look
   full of holes there; on a finer grid (1 mm) they are whole. Cause and cure: Wiring 1 and 2.
 
 ## Wiring (requests to the lead)
@@ -131,7 +168,7 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 * The teeth are missing on purpose (anat-face); without them the mouth looks open.
 * No seams between the skull plates, no inside of the braincase, simple base of the skull.
 * `orbicularis_oculi` now lies inside the lids of anat-face (10.0 mm before the eye centre 9 mm above it, the lid's skin about 10.3; computed for the typical man only).
-* `splenius` of a bodybuilder is still slightly lumpy at its lower edge, under the trapezius.
+* `splenius` of a tense bodybuilder is still a little lumpy, under the trapezius. The upper edge of the temple muscle is frayed on the preview grid, more so on women and the old.
 * A man and a woman of one seed share their traits, as `personWho` gives them.
 * The pterygoids, omohyoid and the small muscles under the skull are not built (hidden).
-* In `proof/skull/` `sheet_*` come from `forge look` (bones: seed 4; muscles: figure 5), the others from a small CPU viewer in the session's scratch folder. `people_*`: seeds 1 to 6 from the left.
+* In `proof/skull/` `sheet_man_muscles.png` comes from `forge look` (typical man, tense), the others from a small CPU viewer in the session's scratch folder. `people_*`: seeds 1 to 6 from the left. `tense.png`: slack over tense; `age.png`: 30 years, 80 years, 80 with muscles.
