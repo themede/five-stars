@@ -17,20 +17,23 @@ inline Vec3 crv(const std::vector<Vec3>& v, float t) {
 // Like Strand, but every knot has its own flat direction, and far segments cost little.
 struct RKnot { Vec3 p; float rx, rz; Vec3 wide; };
 struct Ribbon {
-    std::vector<RKnot> k;
+    std::vector<RKnot> k; struct Ball { Vec3 c; float r; }; std::vector<Ball> balls;      // one round every six segments: a far group is passed over whole
+    static constexpr int kGroup = 6;
     Ribbon(const std::vector<RKnot>& c, int per = 5) {
         std::vector<Vec3> p, w; std::vector<float> a, b; for (auto& q : c) { p.push_back(q.p); w.push_back(q.wide); a.push_back(q.rx); b.push_back(q.rz); }
         const int n = ((int)c.size()-1)*per; for (int i = 0; i <= n; ++i) { const float t = (float)i/n; k.push_back({crv(p,t), std::max(3e-4f,crv(a,t)), std::max(3e-4f,crv(b,t)), normalizeSafe(crv(w,t), Vec3(0,1,0))}); }
+        group();
     }
+    void group() { balls.clear(); for (size_t i = 0; i + 1 < k.size(); i += kGroup) { const size_t e = std::min(i+kGroup, k.size()-1); Ball b{(k[i].p+k[e].p)*.5f, 0}; for (size_t j = i; j <= e; ++j) b.r = std::max(b.r, length(k[j].p-b.c)+std::max(k[j].rx,k[j].rz)); balls.push_back(b); } }
     float operator()(const Vec3& p) const {
         float best = 1e9f;
-        for (size_t i = 0; i + 1 < k.size(); ++i) {
+        for (size_t g = 0; g < balls.size(); ++g) { if (length(p-balls[g].c) - balls[g].r > best) continue; for (size_t i = g*kGroup, e = std::min(i+kGroup, k.size()-1); i < e; ++i) {
             const Vec3 a = k[i].p, d = k[i+1].p - a; const float l2 = std::max(1e-12f, dot(d,d)), t = saturate(dot(p-a,d)/l2); const Vec3 q = p - a - d*t; const float len = length(q);
             const float rx = lerpf(k[i].rx,k[i+1].rx,t), rz = lerpf(k[i].rz,k[i+1].rz,t); if (len - std::max(rx,rz) > best) continue;
             const Vec3 along = d*(1/std::sqrt(l2)), w0 = lerp(k[i].wide,k[i+1].wide,t), w = normalizeSafe(w0 - along*dot(w0,along), Vec3(0,0,1));
             const float x = dot(q,w), rest = length(q - w*x), k0 = std::sqrt(sq(x/rx) + sq(rest/rz)), k1 = std::sqrt(sq(x/(rx*rx)) + sq(rest/(rz*rz)));
             best = std::min(best, k1 > 1e-6f ? k0*(k0-1)/k1 : -std::min(rx,rz));
-        }
+        } }
         return best;
     }
     void box(Vec3& lo, Vec3& hi, float pad = .004f) const { lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f; for (auto& q : k) { const float r = std::max(q.rx,q.rz)+pad; lo = minV(lo, q.p-Vec3(r,r,r)); hi = maxV(hi, q.p+Vec3(r,r,r)); } }
@@ -61,7 +64,8 @@ struct Plate {
     }
     Field field(Vec3& lo, Vec3& hi) const {
         struct Tri { Vec3 a, b, c; float ta, tb, tc; };
-        struct Cells { std::vector<Tri> t; std::vector<uint32_t> start; std::vector<std::pair<float,uint32_t>> list; Vec3 lo; int nx, ny, nz; float c; };
+        struct Cells { std::vector<Tri> t; std::vector<uint32_t> start; std::vector<std::pair<float,uint32_t>> list; Vec3 lo; int nx, ny, nz; float c;
+                       std::vector<int> fine; std::vector<uint32_t> fstart; std::vector<std::pair<float,uint32_t>> flist; };     // near the sheet every cell is cut in 27
         auto g = std::make_shared<Cells>(); const float band = kBand; g->c = .010f; float tm = 0; lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f;
         for (size_t i = 0; i < P.size(); ++i) { const float r = std::max(T[i], 0.f)+.004f; tm = std::max(tm, T[i]); lo = minV(lo, P[i]-Vec3(r,r,r)); hi = maxV(hi, P[i]+Vec3(r,r,r)); }
         for (int j = 0; j < nv; ++j) for (int i = 0; i < nu; ++i) { const int a = at(i,j), b = at(i+1,j), c = at(i+1,j+1), d = at(i,j+1); if (std::max(std::max(T[a],T[b]),std::max(T[c],T[d])) <= 0) continue; g->t.push_back({P[a],P[b],P[c],T[a],T[b],T[c]}); g->t.push_back({P[a],P[c],P[d],T[a],T[c],T[d]}); }
@@ -81,10 +85,22 @@ struct Plate {
                 in[(z*g->ny+y)*g->nx+x].push_back({k, one(t, g->lo + Vec3(x+.5f,y+.5f,z+.5f)*g->c)});
         }
         g->start.push_back(0); for (auto& l : in) { float m = 1e9f; for (auto& q : l) m = std::min(m, q.second); const size_t s0 = g->list.size(); for (auto& q : l) if (q.second <= m + 3.4f*half) g->list.push_back({q.second, q.first}); std::sort(g->list.begin()+s0, g->list.end()); g->start.push_back((uint32_t)g->list.size()); }
+        const float part = g->c/3, h3 = part*.8661f; g->fine.assign(N, -1); g->fstart.push_back(0); std::vector<std::pair<float,uint32_t>> few;
+        for (int i = 0; i < N; ++i) {
+            const uint32_t s0 = g->start[i], s1 = g->start[i+1]; if (s0 == s1 || g->list[s0].first > half + .005f) continue; g->fine[i] = (int)g->fstart.size() - 1;
+            const Vec3 at = g->lo + Vec3((float)(i%g->nx),(float)(i/g->nx%g->ny),(float)(i/(g->nx*g->ny)))*g->c;
+            for (int k = 0; k < 27; ++k) { const Vec3 p = at + Vec3(k%3+.5f,k/3%3+.5f,k/9+.5f)*part; const float slip = 1.6f*length(p - at - Vec3(.5f,.5f,.5f)*g->c); float m = band*2; few.clear();
+                for (uint32_t q = s0; q < s1; ++q) { if (g->list[q].first - slip > m + 3.4f*h3) break; const float d = one(g->t[g->list[q].second], p); m = std::min(m, d); if (d <= m + 3.4f*h3) few.push_back({d, g->list[q].second}); }
+                const size_t f0 = g->flist.size(); for (auto& q : few) if (q.first <= m + 3.4f*h3) g->flist.push_back(q); std::sort(g->flist.begin()+f0, g->flist.end()); g->fstart.push_back((uint32_t)g->flist.size()); }
+        }
         const Vec3 LO = lo, HI = hi;
         return [g, one, band, LO, HI](const Vec3& p) {
             const float away = length(maxV(maxV(LO-p, p-HI), Vec3(0,0,0))); if (away > band) return away;
             const Vec3 q = (p - g->lo)*(1/g->c); const int x = std::clamp((int)q.x,0,g->nx-1), y = std::clamp((int)q.y,0,g->ny-1), z = std::clamp((int)q.z,0,g->nz-1); const int i = (z*g->ny+y)*g->nx+x;
+            if (g->fine[i] >= 0) {
+                const float c3 = g->c/3; const Vec3 u = p - g->lo - Vec3((float)x,(float)y,(float)z)*g->c; const int a = std::clamp((int)(u.x/c3),0,2), b = std::clamp((int)(u.y/c3),0,2), c = std::clamp((int)(u.z/c3),0,2), j = g->fine[i] + (c*3+b)*3+a;
+                const float slip = 1.6f*length(u - Vec3(a+.5f,b+.5f,c+.5f)*c3); float d = band; for (uint32_t k = g->fstart[j]; k < g->fstart[j+1]; ++k) { if (g->flist[k].first - slip > d) break; d = std::min(d, one(g->t[g->flist[k].second], p)); } return d;
+            }
             const float slip = 1.6f*length(p - g->lo - Vec3(x+.5f,y+.5f,z+.5f)*g->c);     // nearest to the middle of the cell first: stop when none can be nearer (1.6: the thickness changes too)
             float d = band; for (uint32_t k = g->start[i]; k < g->start[i+1]; ++k) { if (g->list[k].first - slip > d) break; d = std::min(d, one(g->t[g->list[k].second], p)); } return d;
         };
@@ -103,10 +119,10 @@ struct Hull {
     std::vector<Row> r;                                  // of this person
     explicit Hull(const TrunkForm& t) : r(rows(t.fem)) { for (Row& q : r) { q.W = q.W*t.across(q.y) + t.aside(q.y); q.F += t.ahead(q.y); } }
     static const std::vector<Row>& rows(bool f) {
-        static const std::vector<Row> m = { {.90f,.070f,.055f,-.050f}, {.95f,.100f,.072f,-.056f}, {1.00f,.114f,.082f,-.060f}, {1.05f,.107f,.085f,-.058f}, {1.10f,.103f,.084f,-.060f}, {1.14f,.115f,.092f,-.071f}, {1.19f,.132f,.098f,-.086f}, {1.24f,.140f,.098f,-.096f},
-            {1.29f,.142f,.099f,-.103f}, {1.34f,.134f,.086f,-.102f}, {1.38f,.121f,.074f,-.096f}, {1.42f,.106f,.063f,-.086f}, {1.45f,.090f,.053f,-.073f}, {1.48f,.066f,.040f,-.055f}, {1.51f,.045f,.028f,-.036f} };
-        static const std::vector<Row> w = { {.90f,.072f,.055f,-.050f}, {.95f,.102f,.070f,-.056f}, {1.00f,.112f,.078f,-.060f}, {1.05f,.099f,.076f,-.058f}, {1.10f,.079f,.066f,-.055f}, {1.14f,.094f,.077f,-.066f}, {1.19f,.111f,.085f,-.079f}, {1.24f,.121f,.087f,-.088f},
-            {1.29f,.121f,.084f,-.092f}, {1.34f,.116f,.078f,-.092f}, {1.38f,.108f,.071f,-.089f}, {1.42f,.096f,.062f,-.081f}, {1.45f,.083f,.053f,-.070f}, {1.48f,.062f,.040f,-.054f}, {1.51f,.043f,.028f,-.036f} };
+        static const std::vector<Row> m = { {.90f,.070f,.055f,-.050f}, {.95f,.100f,.072f,-.056f}, {1.00f,.114f,.082f,-.060f}, {1.05f,.107f,.085f,-.058f}, {1.10f,.103f,.084f,-.060f}, {1.14f,.115f,.092f,-.071f}, {1.19f,.133f,.098f,-.086f}, {1.24f,.143f,.098f,-.096f},
+            {1.29f,.146f,.099f,-.103f}, {1.34f,.138f,.086f,-.102f}, {1.38f,.121f,.074f,-.096f}, {1.42f,.106f,.063f,-.086f}, {1.45f,.090f,.053f,-.073f}, {1.48f,.066f,.040f,-.055f}, {1.51f,.045f,.028f,-.036f} };
+        static const std::vector<Row> w = { {.90f,.072f,.055f,-.050f}, {.95f,.102f,.070f,-.056f}, {1.00f,.112f,.078f,-.060f}, {1.05f,.102f,.075f,-.058f}, {1.10f,.077f,.065f,-.055f}, {1.14f,.095f,.076f,-.066f}, {1.19f,.113f,.085f,-.079f}, {1.24f,.125f,.087f,-.088f},
+            {1.29f,.127f,.085f,-.093f}, {1.34f,.121f,.079f,-.092f}, {1.38f,.108f,.071f,-.089f}, {1.42f,.096f,.062f,-.081f}, {1.45f,.083f,.053f,-.070f}, {1.48f,.062f,.040f,-.054f}, {1.51f,.043f,.028f,-.036f} };
         return f ? w : m;
     }
     Row sec(float y) const {
