@@ -5,7 +5,10 @@ Session **anat-fitness**, 25 December 2026, section 9 of [PLAN.md](PLAN.md). Rul
 | File | What |
 | --- | --- |
 | `src/game/Fitness.h/.cpp` | the state of a body, living, eating, conversion, people by figure and by place, bytes |
-| `tests/fitness_rules.cpp` | 105 checks; `fitness_rules.exe 3` runs one part (0 to 9), `-line` prints the story of one man |
+| `src/game/FitLife.h` | the same from frame to frame: clock, the moment to make the body again, one word for the save |
+| `src/game/BodyMass.h/.cpp` | mass, share, centre and thickness of the sixteen parts, centre of mass |
+| `tests/fitness_rules.cpp` | twelve parts; `fitness_rules.exe 3` runs one (0 to 11), `-line` prints the story of one man |
+| `forge/tests/fitness_volume.cpp` | volume of the finished skin against the weight; `tools\anatomy\fitness_volume.bat -people -keep DIR` |
 | `tests/fitness_view.cpp` | the same story on the body the game wears today, needs the graphics card |
 
 ```
@@ -75,7 +78,7 @@ Good as it stands: a man of 60 to 79 has 30.9% on average and a woman 42.4% (DXA
 stage 5.8 to 10.7%; index 40 in a man 33.6 to 37.6%. **One request:** a woman's 0 is 13%, but women on the stage were measured down
 to 8.1%. 10% would leave room for them. Nothing here has to change with it: the scale is only read through the function.
 
-Muscle 2 of `BodyShape` is a lean index of about 28 at 1.79 m. Tested competitors have 25.1; over 25 takes drugs (Kouri 1995). The
+Muscle 2 of `FigureShape` is a lean index of about 28 at 1.79 m. Tested competitors have 25.1; over 25 takes drugs (Kouri 1995). The
 heaviest professionals are beyond the scale. For a woman figure 4 is well over the tested 18.3.
 
 ## Figures and places
@@ -134,87 +137,42 @@ for the new body, which takes `shapeOf()` as it is.
 
 `BodySpec::build` ends at index 48. Heavier people have their true mass in `Physique`, and a body drawn for 48.
 
+## Weight of the parts
+
+`bodyMassOf()`: the ordinary man and woman are de Leva 1996, table 4 (read; the foot from memory). Muscle over or under the ordinary goes to the parts
+where the group lies, fat by sex and `fatPlace`; both tables of places are **chosen, not measured**. Children follow `segmentShares(age)`.
+Obese people: more trunk, less shank, hand and forearm, as Chambers 2010 (from a search excerpt).
+
+The volume of the skin was measured against the weight for 20 people. Today 12 are off by more than 5%, with
+[wiring/skin_girths.patch](wiring/skin_girths.patch) 2 (`proof/fitness/volume_*.txt`). The patch is a request to anat-skin; the picture was not looked at.
+
 ## Wiring
 
-For the lead. Line numbers of this branch (0ff180c); go by the piece of code. CMake globs `src`, so nothing to add there.
-Nothing below was compiled in the game.
+For the lead. Two patches against the branch, checked with `git apply --check`.
 
-**1. The player, `src/main.cpp:1234`.** Needs `#include "game/Fitness.h"`. As in `docs/skeleton/person.md`, item 4, plus the state:
+**[wiring/fitness.patch](wiring/fitness.patch)**: the player's body lives. `main.cpp`, `Save`, `Character`, `DevPanel`; it compiled with `/W3`, the game was
+**not started** with it. Flags `-figure N`, `-lived days`, `-fitpace`. What to know:
 
-```cpp
-BodySpec heroSpec; heroSpec.height = flagValue(L"-tall", 1.82f); heroSpec.build = 0.15f;      // and -entrydemo
-FitBody  heroFit = fitFromSpec(heroSpec);
-FitRules fitRules; fitRules.pace = kGamePace;                                     // 10, chosen by the user
-Person   heroWho = personOf(heroFit, heroSpec);
-Physique heroBody = heroWho.phys;                                                 // was const
-BodyShape heroShape = shapeOf(heroFit);
-```
+* A day of the body is 48 real minutes (`FitLife::kClock`), in the living layer of `main.cpp` 24. One has to change.
+* `selfKept` is on: until there is food and a bed the player eats what he spends. With both in the game set it to false.
+* On the move counts a quarter (`kBusy`): eight minutes of jogging would be four hours of the body's clock.
+* A woman as the player becomes weaker and slower than today. That is a decision about the game, not made here.
+* `heroWounds.init` is not repeated when the body changes: it would heal him. It keeps the first weight.
+* Changes under ten minutes of the body's clock (20 s of play) are lost with each save and load.
 
-`heroRig.build(heroWho.plan)` only together with `BodyFit` (person.md says why). Until then keep `heroRig.build(heroBody.height)`.
+**[wiring/weight.patch](wiring/weight.patch)**: the physics takes how many times heavier each part is than usual, on top of the table of `BodyTypes.cpp`.
+Tested with `body_core` in a copy: today's bodies print the same. **Two faults are open with it** and absent without it: `path` of the very stout
+draws a toe at 9.5 to 10.8 m/s (limit 9), and a hand of the thin man leaves its part by 0.070 m in one landing (limit 0.06).
+`HitReact.cpp:215` and `Dive.cpp:211` still use the table.
 
-**2. Every frame, `src/main.cpp:4164`,** next to `ThermalWork tw`, which asks the same question:
+**Food, exercise.** `eat(body, foodOf(Food::Burger))` returns the share that fitted; under a half the item stays. `hungerOf`: over .4 it is time to eat,
+over .7 nothing is left in the blood. `lifting(kPushDay)` and the others for as long as a bench is used; ten to twenty hard sets a week for a group is all a body can use.
 
-```cpp
-Living now = driving ? doing(Act::Sit) : swimming ? doing(Act::Swim, swimmer.state().effort)
-           : fists.striking() || fists.busy() ? doing(Act::Fight, fists.striking() ? 1.0f : 0.3f)
-           : moving(hero.state().speed);
-live(heroFit, dt * kBodyClock, now, fitRules);
-```
+**The user chose pace 10**; two years of training are about 58 hours of play. **The player may pass the natural limit**: `beyondNature(body, true)`.
+Its price for health is open and costs nothing now.
 
-Climbing (`heroVault` and the climb state): `doing(Act::Climb)`. `kBodyClock` is body seconds in a real second, 30 = a day in 48 minutes.
-Do **not** use `clockSpeed`: it is 90, usually off, and the keys `,` and `.` jump the clock. A slept or skipped night is one call:
-`live(heroFit, 8 * 3600, doing(Act::Sleep), fitRules)`; a skipped month `routine(heroFit, Routine())`.
+**NPCs, `src/game/Crowd.cpp:123`.** `const FitPerson who = randomFit(m_rng, place); a.phys = who.who.phys;`. Keep `who.shape`, or only
+`nearestFigure(who.shape)` to share eight ready mixes; drop `who.body`. The crowd is chaotic: compare over many seeds. NPCs do not live through `live()`.
 
-**3. When the body changed,** after that call:
-
-```cpp
-const BodyShape s = shapeOf(heroFit);
-if (shapeStep(s, heroShape) > 0.02f) {
-    heroShape = s;                                   // here the new body is mixed, once
-    heroWho = personOf(heroFit, heroSpec);
-    heroBody = heroWho.phys;
-    hero.applyPhysique(heroBody);  fists.setBody(heroBody);  swimmer.setBody(heroBody);  jumper.setBody(heroBody);
-    heroVault.setBody(heroBody);   heroFall.setBody(heroBody);  heroWalls.setBody(heroBody);  heroHeat.applyPhysique(heroBody);
-}
-```
-
-`heroWounds.init` (1318) and `heroAir.init` (1339) reset state: they need a `setBody` first. `kPlayerRadius` (1245) is a constant and has to
-become `heroBody.radius()`.
-
-**4. Stamina, request to the owner of `Character`.** Add `void setStamina(float s) { m_stamina = clampf(s, 0.4f, 1.8f); }` and, in
-`Character.cpp:188`, `dt / (9.0f * m_stamina)`; in 193 and 195 `dt * m_stamina / ...`. Call `hero.setStamina(staminaOf(heroFit) * (1 - 0.5f * tiredOf(heroFit)))`
-beside `setHeatScale` (4193). Without it stamina is not felt. In 67 `config.sprintSpeed *= p.sprintScale()` instead of `v` (item 5 of person.md): a stout man
-is slow through `dash`, which nobody reads today.
-
-**5. Food, `src/game/Inventory.h:27`.** New `ItemId`s before `Count` (`Count` moves, saved numbers do not), one `itemDef` row each, and on use:
-`if (eat(heroFit, foodOf(Food::Burger)) > 0.5f) inventory.remove(...)`. `eat` returns the share that still fitted; under a half the item stays.
-`hungerOf(heroFit)` is for the HUD. `wastingAway(heroFit)`: take health, about 5 a day of the body's clock.
-
-**6. Exercise.** A weight bench or a rack: `lifting(kPushDay)`, `kPullDay`, `kLegDay` or `kWholeBody` for as long as it is used. Ten to twenty hard
-sets a week for a group is all it can use, so hours at the bar in one day give little: that is meant.
-
-**7. Save, `src/game/Save.h/.cpp`.** Optional lines beside `woman` (writing: line 66, reading: line 177): `person` with 32 hex digits (`packSpec`,
-person.md item 7) and `fitness` with 208 (`packFit`, `kFitBytes` = 104). A missing line or `false`: `fitFromSpec(heroSpec)`. In `main.cpp` write it at 2909
-beside `sav.woman`, read it at 2472 **before** `hero.applyPhysique`. The file version stays 1. A line may have 255 characters there (`Save.cpp:90`), these have 216.
-
-**8. Net, `src/net/Wire.h`, `Session.cpp:210` and `:222`, `Remotes.cpp:90`.** `packSpec` (16 bytes) and `packShape` (14) once in `Hello` and `Roster`, and
-again after item 3. Eight people at 30 bytes are 240, over `kOnlinePktMax` = 192: send one packet for each person. The kilograms are not sent: on the
-other side `fitFromShape(spec, shape)` and `personOf` give them. This changes the packets, so `kOnlineVersion` has to go up.
-
-**9. Panel, `src/game/DevPanel.h:49` and `.cpp:129`,** a card after "Тело и огонь": `FitBody* fit`, `FitRules* fitRules`, `BodySpec* spec` in the bind, and
-
-* sliders "Жир" 0 to 2 and "Мышцы" 0 to 2: take `shapeOf(*fit)`, change it, `*fit = fitFromShape(*spec, shape)`; eight buttons with `figureShape()`;
-* slider "Темп изменений" 1 to 100 on `fitRules->pace`; buttons "Неделя", "Месяц", "Год" with `live(*fit, n * kDay, routine(*fit, r), *fitRules)`;
-* numbers: `massOf`, `fatShare`, `muscleOf`, `hungerOf`, `tiredOf`, `staminaOf`, `keepKcal`.
-
-**The user chose pace 10** (25 December): with a day of 48 minutes two years of training are about 58 hours of play.
-**The player may pass the natural limit** (the user, 25 December): `beyondNature(heroFit, true)` lifts it from 1.62 to 2.0, `false` puts it back and
-what was built above fades though the training goes on. What switches it (a dealer, a course that runs out) and what it costs in health is not decided;
-the rules here take nothing for it. A checkbox "Сверх природного" on the panel is enough to try it.
-
-**10. NPCs, `src/game/Crowd.cpp:123`.** Now: `const FitPerson who = randomFit(m_rng, place); a.phys = who.who.phys;`. The people change against
-`randomPhysique` (person.md, item 2), and the crowd is chaotic: compare over many seeds. Keep `who.shape`, or only `nearestFigure(who.shape)` to share eight
-ready mixes; drop `who.body`. A gym, a beach or a diner passes its `Place`. NPCs do not live through `live()`.
-
-**11. Request to the owner of `Physique`.** A heavy person is as fast on foot there as a light one; `personOf` lowers `dash` and `pace` by strength
-per kilogram. If that moves into `physiqueFor`, take it out of `personOf`. It would change the street, so it was left alone.
+**Net.** `packSpec` (16 bytes) and `packShape` (14) in `Hello` and `Roster`; eight people are over `kOnlinePktMax` = 192, so one packet a person, and
+`kOnlineVersion` goes up. `fitFromShape` and `personOf` give the kilograms on the other side.
