@@ -3,7 +3,7 @@
 //
 //  Build (from the repo root, inside a VS x64 developer prompt):
 //      cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\skin_state.cpp ^
-//         src\game\SkinState.cpp src\game\Fitness.cpp src\game\Person.cpp ^
+//         src\game\SkinState.cpp src\game\Fitness.cpp src\game\BodyMass.cpp src\game\Person.cpp ^
 //         src\anim\MuscleWork.cpp src\anim\BodyPlan.cpp src\anim\SoftFlesh.cpp src\game\BodyHeat.cpp ^
 //         src\game\Physique.cpp /Fobuild\tobj\ /Fe:build\skin_state.exe
 // =============================================================================

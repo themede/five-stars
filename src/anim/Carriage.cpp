@@ -176,6 +176,7 @@ LocoConfig Carriage::gait(const LocoConfig& base) const {
     const float tread = 1.0f - 0.60f * oneTread();
     c.strideBase     *= tread;
     c.stridePerSpeed *= tread;
+    c.strideMin      *= 1.0f - 0.40f * oneTread();
     const float flat = m.shuffle * m_run;
     c.strideBase     *= 1.0f - 0.18f * flat;
     c.stridePerSpeed *= 1.0f - 0.18f * flat;

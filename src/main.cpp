@@ -207,6 +207,7 @@
 #include "game/Character.h"
 #include "game/BodyHeat.h"
 #include "game/SkinState.h"
+#include "game/FitLife.h"
 #include "game/Soldier.h"
 #include "game/Crowd.h"
 #include "game/Wildlife.h"
@@ -218,6 +219,7 @@
 #include "game/CarPlay.h"
 #include "game/EntryDemo.h"
 #include "game/SeatUse.h"
+#include "anim/Carriage.h"
 #include "vehicle/VehicleFile.h"
 #include "game/Traffic.h"
 #include "game/Minimap.h"
@@ -1472,7 +1474,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `-entrydemo` may ask for a short or a tall player, and so does `-tall <m>`.
     float demoFrom[4] = {};
     const bool demoTall = sscanf_s(flagText(L"-entrydemo").c_str(), "%f,%f,%f,%f", &demoFrom[0], &demoFrom[1], &demoFrom[2], &demoFrom[3]) >= 4;
-    const Physique heroBody = makePhysique(demoTall && demoFrom[3] > 1.0f ? demoFrom[3] : flagValue(L"-tall", 1.82f), 0.15f);
+    // Eats, sleeps, trains and changes by it: docs/anatomy/fitness.md. A man and a
+    // woman to choose from are two people, each with a life of their own.
+    // `-figure 0..7` starts as one of the figures, `-lived 180` after so many days
+    // at the gym, `-fitpace` how much faster than life a body changes.
+    const int heroFigure = hasFlag(L"-figure") ? std::min(std::max((int)flagValue(L"-figure", 0.0f), 0), (int)Figure::Count - 1) : -1;
+    bool woman = hasFlag(L"-woman") && !hasFlag(L"-man");
+    FitLife heroFits[2];
+    for (int i = 0; i < 2; ++i) {
+        BodySpec s;
+        s.height = demoTall && demoFrom[3] > 1.0f ? demoFrom[3] : flagValue(L"-tall", 1.82f);
+        s.build = 0.15f;            // s.female stays 0: the woman to play is as strong and fast as before; whether she should not be is for the user
+        if (heroFigure >= 0) heroFits[i].start(s, figureShape((Figure)heroFigure)); else heroFits[i].start(s);
+        heroFits[i].rules.pace = flagValue(L"-fitpace", kGamePace);
+        if (const float days = flagValue(L"-lived", 0.0f); days > 0.0f) {
+            Routine gym; gym.sets = 14.0f; gym.protein = 1.8f; gym.surplus = 200.0f;
+            live(heroFits[i].body, days * kDay, routine(heroFits[i].body, gym));
+            heroFits[i].remake();
+        }
+    }
+    int fitWorn = woman;                 // whose body everybody below has been told of
+    Physique heroBody = heroFits[woman].worn();
     HumanRig heroRig;
     heroRig.build(heroBody.height);
     AssetKit heroAttach;
@@ -1483,7 +1505,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Character hero;
     hero.init(spawnPos, spawnYaw);
     hero.applyPhysique(heroBody);
-    const float kPlayerRadius = heroBody.radius();
+    float kPlayerRadius = heroBody.radius();
 
     Locomotion loco;
     loco.init(&heroRig);
@@ -1600,6 +1622,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     heroMotion.init(&heroRig, &loco);
     // A toe on a kerb is a stumble nobody asked for: the player steps up.
     loco.cfg.snagSpeed = 1.0e3f;
+    // How he carries himself: by figure, muscle, age (docs/anatomy/carriage.md). Ordinary = as always.
+    Carriage heroCarriage;
+    heroCarriage.init(&heroRig);
+    const LocoConfig heroGait = loco.cfg;            // his own numbers: always start from these
+    const MoveConfig heroMove = hero.config;
 
     // Over a lip, Space is a climb, not a hop. Same split as the jump: the
     // probe is geometry, the pose is a path of feet and hands.
@@ -1667,12 +1694,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     LivingBody heroLivings[2];                        // the man and the woman, each with a tan of their own
     std::vector<LivingBody> crowdLiving, remoteLiving;
     const bool livingOn = !hasFlag(L"-noliving");
-    const int  heroFigure = hasFlag(L"-figure") ? std::min(std::max((int)flagValue(L"-figure", 0.0f), 0), (int)Figure::Count - 1) : -1;
     if (const std::string held = flagText(L"-living"); !held.empty()) for (LivingBody& l : heroLivings) l.skin.stage(held.c_str());
     const uint32_t heroWho = (uint32_t)flagValue(L"-skinwho", 1.0f);          // whose blush, sweat and veins, for pictures
     const float heroYears = flagValue(L"-skinage", 0.0f);                    // his age for skin and flesh alone, for pictures
-    const FigureShape heroShapes[2] = { heroFigure >= 0 ? figureShape((Figure)heroFigure) : shapeOfBody(heroBody, 0.0f),
-                                        heroFigure >= 0 ? figureShape((Figure)heroFigure) : shapeOfBody(heroBody, 1.0f) };
 
     // ---- other people ------------------------------------------------------
     const int kCrowdSize = newYork ? nyc.cfg.people : timesSquare ? 44 : 16;
@@ -2109,6 +2133,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return f->on->lidAt(x, z, s) && (f->onLid || s.y < h + 0.36f) ? std::max(h, s.y) : h;
     };
     heroMotion.setHeightQuery(heroFloorCb, &heroFloor);
+    heroCarriage.setHeightQuery(&Ground::heightCb, &ground);
     heroFall.setHeightQuery(&Ground::heightCb, &ground);
     heroAir.setHeightQuery(heroFloorCb, &heroFloor);
     crowd.setHeightQuery(&Ground::heightCb, &ground);
@@ -2131,6 +2156,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         crowd.setStep(StandTops::kStep);
         beats.cfg.cooldown = 75.0f;     // a city of its own size: less at every corner
         loco.setHeightQuery(&GroundProbe::cb, &heroProbe);
+        heroCarriage.setHeightQuery(&GroundProbe::cb, &heroProbe);
         heroFall.setHeightQuery(&GroundProbe::fallen, &heroProbe);
         carplay.setDecks(&carProbe);
     }
@@ -2724,7 +2750,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::string peopleDir = flagText(L"-people");
     if (peopleDir.empty()) peopleDir = assetRoot + "\\character";
     Soldier residents[2];
-    bool woman = hasFlag(L"-woman") && !hasFlag(L"-man");
     for (int i = 0; i < 2; ++i) {
         const std::string dir = peopleDir + (i ? "\\woman" : "\\man");
         std::string err;
@@ -3390,6 +3415,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             heroProbe.refY = sav.feet.y;
             carProbe.refY = sav.carPos.y;
             if (!hasFlag(L"-woman") && !hasFlag(L"-man")) woman = sav.woman;
+            for (int i = 0; i < 2; ++i) if (!sav.body[i].empty()) heroFits[i].read(sav.body[i]);
+            fitWorn = -1;                // told of below, on the first frame
             hero.init(sav.feet, sav.yaw);
             hero.applyPhysique(heroBody);
             interiors.snap(sav.feet);
@@ -3550,6 +3577,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         sav.carYaw = quatYawOf(carplay.car().rotation());
         sav.driving = carplay.driving();
         sav.woman = woman;
+        for (int i = 0; i < 2; ++i) sav.body[i] = heroFits[i].text();
         for (int i = 0; i < 2; ++i)
             for (int r = 0; r < kSkinRegions && (heroLivings[i].born || heroLivings[i].skin.tanKnown()); ++r) sav.tan[i][r] = heroLivings[i].skin.tan(r);
         for (int i = 0; i < 2; ++i)
@@ -3781,6 +3809,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         jumper.reset();
         heroMotion.reset();
         heroAir.reset();
+        heroCarriage.reset();
     };
 
     while (true) {
@@ -5959,6 +5988,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             heroHeat.setWork(tw);
             heroHeat.update(dt, tenv);
 
+            // The same work feeds or wears the body. A new one is put on with both feet on the ground.
+            FitLife& fit = heroFits[woman];
+            fit.frame(dt, FitLife::now(hero.state().speed, driving, swimming, fists.striking() ? 1.0f : swimming ? swimmer.state().effort : 0.3f,
+                                       heroVault.active(), fists.striking() || fists.busy()));
+            heroHealth = std::max(0.0f, heroHealth - fit.starving() * dt);
+            if ((fit.fresh || fitWorn != (int)woman) && !pathOwns() && !jumper.airborne() && !downed) {
+                fit.fresh = false;
+                fitWorn = woman;
+                heroBody = fit.worn();
+                kPlayerRadius = heroBody.radius();
+                hero.applyPhysique(heroBody);    fists.setBody(heroBody);     swimmer.setBody(heroBody);
+                jumper.setBody(heroBody);        heroVault.setBody(heroBody); heroFall.setBody(heroBody);
+                heroWalls.setBody(heroBody);     heroHeat.applyPhysique(heroBody);
+                heroAir.init(&heroRig, heroBody);
+            }
+
             // What the same weather and work do to his skin, and how his clothes hold him.
             const Outfit& o = outfits[woman];
             const auto id = [&](int slot) { return o.item[slot] >= 0 ? wearItem(o.item[slot]).id : ""; };
@@ -5972,7 +6017,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             sd.sun = tenv.sun * (1.0f - tenv.shade);
             sd.days = dt / 1440.0f;                                    // a day of the game is 24 minutes
             LivingBody& me = heroLivings[woman];
-            me.be(heroShapes[woman], woman ? 1.0f : 0.0f, o.item[WS_OUTER] >= 0 ? .5f : .2f, heroWho, heroYears > 0 ? heroYears : heroBody.age);
+            me.be(heroFits[woman].shape, woman ? 1.0f : 0.0f, o.item[WS_OUTER] >= 0 ? .5f : .2f, heroWho, heroYears > 0 ? heroYears : heroBody.age);
             me.skin.update(dt, sd, me.shape);
         }
         if (fires.burningCount() > 0) {
@@ -5984,6 +6029,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         }
         hero.setHeatScale(heroHeat.staminaMul());
+        hero.setStamina(heroFits[woman].breath());
         hero.setStrain(std::max(heroStrain, heroWounds.shock()));
         hero.setHurtScale(heroWounds.speedMul());
         fists.setStrain(std::max({heroStrain,
@@ -6018,7 +6064,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                   moveDir, gait);
         seasonWish = moveDir;
         if (seasonsLife.ride().on) moveDir = Vec3();
-        hero.update(moveDir, gait, dt);
+        heroCarriage.setBody(heroFits[woman].shape, heroBody);
+        loco.cfg = heroCarriage.gait(heroGait);
+        hero.config = heroCarriage.tune(heroMove);
+        hero.update(moveDir * heroCarriage.stairPace(), gait, dt);
         if (bodyFalls) {
             if (bodyWorld.busy()) bodyWorld.sync(obstacles);
             bodyWorld.step(dt, cam.position());
@@ -6610,15 +6659,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             fists.reset();
         } else if (seatUse().holds()) {
             pose = seatUse().pose();
+            heroCarriage.seat(dt, pose);
             heroMotion.forget();
             fists.reset();
         } else if (airOwned) {
             fists.reset();
             heroMotion.finish(airRolls ? MoveMode::Air : MoveMode::Vault, cs, 0.0f, dt, pose);
             if (!heroAir.owns()) heroMotion.land(cs, heroAir.lead(), 0.0f);
+            heroCarriage.update(CarriageInput{ 0.0f, 0.0f }, cs, loco, dt, pose);      // his manner leaves softly
         } else if (vaultOwned) {
             fists.reset();
             heroMotion.finish(MoveMode::Vault, cs, 0.0f, dt, pose);
+            heroCarriage.update(CarriageInput{ 0.0f, 0.0f }, cs, loco, dt, pose);      // his manner leaves softly
             if (!heroVault.active()) {
                 heroMotion.land(cs, heroVault.lead(), 0.0f);
                 loco.absorbLand(hero.recover());
@@ -6632,6 +6684,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             heroMotion.air(jumper.state(), cs, dt, pose);
             heroAir.air(jumper.state(), cs, heroMotion.lead(), unarmed ? 1.0f : 0.0f, dt, pose);
             heroMotion.finish(MoveMode::Air, cs, 0.0f, dt, pose);
+            heroCarriage.update(CarriageInput{ 0.0f, 0.0f }, cs, loco, dt, pose);      // his manner leaves softly
             fists.reset();
         } else {
             if (jumper.state().landed) {
@@ -6681,6 +6734,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const bool lent = newYork && (carried() || taxi.seated() || busAboard >= 0 || seasonsLife.ride().on || games.playing() != CityGame::None);
             live.allow = !lent && !aiming && !fistsUp && !fists.guarding() && !heroFall.active() ? 1.0f : 0.0f;
             if (!noAlive) heroAlive.update(live, cs, loco, dt, pose);
+            CarriageInput carry;
+            carry.allow = live.allow > 0.5f && loco.aimWeight() <= 0.0f ? 1.0f : 0.0f;
+            carry.arms = live.arms;
+            heroCarriage.update(carry, cs, loco, dt, pose);
             // The punch layer goes on last, over a finished pose, exactly like
             // the aim layer: it wants the shoulder where the gait put it.
             if (brawling) { crowd.playerAim(dt); fists.update(dt, cs, pose); }
@@ -7681,8 +7738,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (livingOn) {
             LivingBody& me = heroLivings[woman];
             me.load = MuscleLoad();
-            static const float kFigureMass[(int)Figure::Count] = { 1, .78f, .88f, 1.08f, 1.38f, 1.62f, 1.28f, 1.72f };     // -figure is a picture: his weight goes with it
-            me.load.mass = heroBody.mass * (heroFigure >= 0 ? kFigureMass[heroFigure] : 1.0f);
+            me.load.mass = heroBody.mass;
             me.load.water = swimming ? 1.0f : 0.0f;
             me.load.carried = seated || seatUse().on() || taxi.seated() ? 1.0f : swimming ? .95f : 0.0f;
             const bool armed = !seated && !unarmed && gun.valid() && !swimming && !pathOwns();
@@ -9155,6 +9211,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             devBind.fps      = fpsShown;
             devBind.bodyCoreC = heroHeat.coreC();
             devBind.bodySkinC = heroHeat.skinC();
+            devBind.fit = &heroFits[woman];
             devBind.fireBurning = fires.burningCount();
             devBind.fireHeat    = fires.heatAt(hero.state().pos);
             devBind.npcCount = crowd.count();

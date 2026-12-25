@@ -69,6 +69,7 @@ bool saveWorld(const char* path, const WorldSave& s, std::string& error) {
     for (int i = 0; i < 2; ++i)
         if (s.tan[i][0] >= 0.0f)
             wrote = wrote && std::fprintf(f, "tan %d %.4f %.4f %.4f %.4f %.4f\n", i, s.tan[i][0], s.tan[i][1], s.tan[i][2], s.tan[i][3], s.tan[i][4]) >= 0;
+    for (int i = 0; i < 2; ++i) if (!s.body[i].empty()) wrote = wrote && std::fprintf(f, "body%d %s\n", i, s.body[i].c_str()) >= 0;
     for (const std::string& w : s.wear) wrote = wrote && std::fprintf(f, "wear %s\n", w.c_str()) >= 0;
     wrote = wrote && std::fflush(f) == 0 && std::ferror(f) == 0;
     const int closed = std::fclose(f);
@@ -199,6 +200,8 @@ bool loadWorld(const char* path, WorldSave& out, std::string& error) {
                 for (int i = 0; i < 5; ++i) s.tan[(int)v[0]][i] = v[i + 1] >= 0.0f && v[i + 1] <= 1.0f ? v[i + 1] : -1.0f;
             continue;
         }
+        if (isKey(line, "body0")) { s.body[0] = afterKey(line, "body0"); continue; }
+        if (isKey(line, "body1")) { s.body[1] = afterKey(line, "body1"); continue; }
         if (isKey(line, "wear")) {
             if (s.wear.size() < 64) s.wear.push_back(afterKey(line, "wear"));
             continue;

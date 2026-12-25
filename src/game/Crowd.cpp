@@ -45,6 +45,7 @@ void Crowd::setHeightQuery(Locomotion::HeightFn fn, void* user) {
     m_heightUser = user;
     for (Actor& a : m_actors) {
         a.loco.setHeightQuery(fn, user);
+        a.carriage.setHeightQuery(fn, user);
         a.fall.setHeightQuery(fn, user);
         plantOnGround(a);
     }
@@ -183,6 +184,13 @@ void Crowd::init(HumanRig* meshRig, int count, uint32_t seed, float radius) {
         a.loco.cfg.armSwingGain   *= rndRange(0.80f, 1.25f);
         a.loco.cfg.stanceWidth    += rndRange(-0.012f, 0.022f);
         a.loco.cfg.toeOutAngle    += rndRange(-0.06f, 0.10f);
+        a.carriage.init(&a.rig);
+        a.ownWalk = (seed + (uint32_t)i * 3571u) | 1u;
+        a.carriage.setBody(a.shape, a.phys, a.ownWalk);
+        a.carriage.setHeightQuery(m_heightFn, m_heightUser);
+        a.gaitOwn = a.loco.cfg;
+        a.moveOwn = a.ctrl.config;
+        a.loco.cfg = a.carriage.gait(a.gaitOwn);
         a.loco.setHeightQuery(m_heightFn, m_heightUser);
         a.loco.reset(a.ctrl.state());
         plantOnGround(a);
@@ -333,6 +341,7 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
 
     for (int i = 0; i < (int)m_actors.size(); ++i) {
         Actor& a = m_actors[i];
+        a.carriage.setBody(a.shape, a.phys, a.ownWalk);     // also while they lie: that is how the manner comes back softly
         plantOnGround(a);
         a.ctrl.setWind(m_wind);
         Vec3 p = a.pos();
@@ -728,7 +737,9 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
             }
         }
 
-        a.ctrl.update(a.steer, gait, dt);
+        a.loco.cfg = a.carriage.gait(a.gaitOwn);
+        a.ctrl.config = a.carriage.tune(a.moveOwn);
+        a.ctrl.update(a.steer * a.carriage.stairPace(), gait, dt);
         a.ctrl.addImpulse(a.brush.push(dt, a.ctrl.state().velocity));
     }
 }
@@ -1692,6 +1703,9 @@ void Crowd::animate(float dt) {
             if (!a.fall.active() && a.ctrl.slideExcess() > 3.60f &&
                 a.ctrl.traction() < 0.62f)
                 a.fall.slip(a.ctrl, saturate((a.ctrl.slideExcess() - 3.20f) / 2.40f));
+            CarriageInput carry;
+            carry.allow = a.fall.active() || a.foe >= 0 || a.fists.busy() || a.fists.guarding() ? 0.0f : 1.0f;
+            a.carriage.update(carry, a.ctrl.state(), a.loco, dt, a.pose);
             a.fists.update(dt, a.ctrl.state(), a.pose);
             if (m_wetWorld) rainArm(a, dt);
         }

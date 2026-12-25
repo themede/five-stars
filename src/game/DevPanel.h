@@ -27,6 +27,7 @@ namespace pm {
 class Weather;
 class Water;
 class Renderer;
+struct FitLife;
 
 // What the panel is allowed to touch. Pointers, not copies: see the header.
 struct DevBindings {
@@ -40,6 +41,7 @@ struct DevBindings {
     bool*  showSkeleton = nullptr;
     bool*  showIK       = nullptr;
     bool*  demo         = nullptr;
+    FitLife* fit        = nullptr;   // the player's body: fat, muscle, hunger
 
     // Read only, filled by the app each frame. Numbers rather than pointers to
     // the engines they came from: the panel has no business including the

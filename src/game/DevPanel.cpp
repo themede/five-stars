@@ -1,4 +1,5 @@
 ﻿#include "DevPanel.h"
+#include "FitLife.h"
 #include "../world/Weather.h"
 #include "../world/Water.h"
 #include "../render/Renderer.h"
@@ -131,6 +132,43 @@ void DevPanel::pageWeather(DevUI& ui, DevBindings& b) {
     ui.stat(L"Кожа", L"%.1f °C", b.bodySkinC);
     ui.stat(L"Горит клеток", L"%d", b.fireBurning);
     ui.stat(L"Жар у тела", L"%.2f", b.fireHeat);
+    ui.endCard();
+    if (!b.fit) return;
+
+    FitLife& f = *b.fit;
+    ui.beginCard(L"Телосложение", uiicon::People);
+    ui.stat(L"Вес", L"%.1f кг, жира %.0f%%", massOf(f.body), 100.0 * fatShare(f.body));
+    ui.stat(L"Мышцы", L"%.1f кг", muscleOf(f.body));
+    ui.meter(L"Голод", hungerOf(f.body), L"%.0f%%", 100.0f * hungerOf(f.body));
+    ui.meter(L"Усталость", tiredOf(f.body), L"%.0f%%", 100.0f * tiredOf(f.body));
+    ui.meter(L"Дыхание", 0.5f * f.breath(), L"%.2f", f.breath());
+    FigureShape s = shapeOf(f.body);
+    float muscle = 0.0f;
+    for (float m : s.muscle) muscle += m / (float)kMuscleGroups;
+    const float before = muscle;
+    if (ui.slider(L"Жир", &s.fat, 0.0f, kMaxFat, L"%.2f", 0.05f)) f.become(s);
+    if (ui.slider(L"Мышцы, шкала", &muscle, 0.0f, kMaxMuscle, L"%.2f", 0.05f)) {
+        for (float& m : s.muscle) m = clampf(m + muscle - before, 0.0f, kMaxMuscle);
+        f.become(s);
+    }
+    ui.slider(L"Темп изменений", &f.rules.pace, 1.0f, 100.0f, L"%.0f×", 1.0f);
+    ui.checkbox(L"Ест и спит сам", &f.selfKept);
+    if (f.body.course > 0) ui.stat(L"Курс", L"ещё %.0f дн. тела", f.body.course);
+    else ui.stat(L"Откат", L"%.0f%%", 100.0f * crashOf(f.body));
+    static const wchar_t* const kCourse[] = { L"Принять курс" };
+    if (ui.buttons(kCourse, 1) == 0) f.takeCourse();
+    static const wchar_t* const kFood[] = { L"Обед", L"Бургер", L"Белок" };
+    static const Food kEaten[] = { Food::Dinner, Food::Burger, Food::ProteinShake };
+    if (const int i = ui.buttons(kFood, 3); i >= 0) eat(f.body, foodOf(kEaten[i]));
+    static const wchar_t* const kSkip[] = { L"Ночь сна", L"Месяц в зале", L"Месяц лежать" };
+    const int k = ui.buttons(kSkip, 3);
+    if (k == 0) f.skip(8.0, doing(Act::Sleep));
+    if (k > 0) {
+        Routine r;
+        if (k == 1) { r.sets = 14.0f; r.protein = 1.8f; r.surplus = 200.0f; } else { r.day = 0.1f; r.surplus = 300.0f; }
+        live(f.body, 30 * kDay, routine(f.body, r));       // a month of life, whatever the pace
+        f.changed();
+    }
     ui.endCard();
 }
 
