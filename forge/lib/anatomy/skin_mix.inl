@@ -44,7 +44,7 @@ inline void between(const float* k, int n, float x, float* w) { for (int i = 0; 
 // In the armpit and between the buttocks the points of a level lie crowded and every body settles them its own
 // way; there the stored differences are evened out once, so that sums of them stay smooth.
 inline void calmPit(std::vector<Vec3>& a, const std::vector<Vec3>& from, const GameMesh& g, const std::vector<Around>& at) {
-    size_t o = 0; for (int l = 0; l < 3; ++l) { const size_t n = g.count[l]; std::vector<std::pair<int,float>> zone; for (size_t i = 0; i < n; ++i) { const Vec3& e = g.even[i]; const float r = length(Vec3((std::fabs(e.x)-.185f)/.075f, (e.y-1.325f)/.105f, e.z/.115f)), r2 = length(Vec3(e.x/.045f, (e.y-.880f)/.095f, (e.z+.070f)/.100f)), k = 1-smoothstep01((std::min(r,r2)-.55f)/.45f); if (k > 0) zone.push_back({(int)i, k}); }
+    size_t o = 0; for (int l = 0; l < 3; ++l) { const size_t n = g.count[l]; std::vector<std::pair<int,float>> zone; for (size_t i = 0; i < n; ++i) { const Vec3& e = g.even[i]; const float r = length(Vec3((std::fabs(e.x)-.185f)/.075f, (e.y-1.325f)/.105f, e.z/.115f)), r2 = length(Vec3(e.x/.075f, (e.y-.875f)/.120f, (e.z+.070f)/.150f)), k = std::max(1-smoothstep01((r-.55f)/.45f), 1-smoothstep01((r2-.30f)/.70f)); if (k > 0) zone.push_back({(int)i, k}); }
         std::vector<Vec3> q(zone.size()); const int times = l == 0 ? 120 : l == 1 ? 32 : 8; for (int t = 0; t < times; ++t) { for (size_t j = 0; j < zone.size(); ++j) { const int v = zone[j].first; Vec3 c(0,0,0); for (int k : at[l].next[v]) c = c + a[o+k]-from[o+k]; q[j] = from[o+v] + lerp(a[o+v]-from[o+v], c*(1.f/at[l].next[v].size()), .6f*zone[j].second); } for (size_t j = 0; j < zone.size(); ++j) a[o+zone[j].first] = q[j]; } o += n; }
 }
 template<class Make> ShapeSet shapesOf(bool female, const Make& make, const ShapeSet* masksOf = nullptr) {
@@ -65,7 +65,7 @@ inline void evenOut(std::vector<Vec3>& p, const std::vector<Vec3>& base, const s
     std::vector<Vec3> q(p.size()), o; std::vector<uint8_t> on(p.size()); std::vector<int> hit;
     for (int round = 0; round < 14; ++round) { std::fill(on.begin(), on.end(), (uint8_t)0); hit.clear(); auto take = [&](int i) { if (!on[i]) { on[i] = 1; hit.push_back(i); } };
         for (size_t i = 0; i < p.size(); ++i) q[i] = w[i].out(p[i]);
-        for (const auto* P : { &p, &q }) { const auto n = normalsOf(*P, f); for (auto& c : f) { const auto x = split(c); for (int k = 0; k < 6; k += 3) { const Vec3 a = cross((*P)[x[k+1]]-(*P)[x[k]], (*P)[x[k+2]]-(*P)[x[k]]), m = n[x[k]]+n[x[k+1]]+n[x[k+2]]; if (dot(a,m) < .03f*length(a)*length(m)) for (int j : c) take(j); } } }
+        for (const auto* P : { &p, &q }) { const auto n = normalsOf(*P, f); for (auto& c : f) { const auto x = split(c); for (int k = 0; k < 6; k += 3) { const Vec3 a = cross((*P)[x[k+1]]-(*P)[x[k]], (*P)[x[k+2]]-(*P)[x[k]]), m = n[x[k]]+n[x[k+1]]+n[x[k+2]]; if (dot(a,m) < .004f*length(a)*length(m)) for (int j : c) take(j); } } }
         if (hit.empty()) return; for (int r = 0; r < 2+round; ++r) for (size_t e = hit.size(), i = 0; i < e; ++i) for (int k : at.next[hit[i]]) take(k);
         o.resize(hit.size()); for (int t = 0; t < 20+10*round; ++t) { for (size_t i = 0; i < hit.size(); ++i) { const int v = hit[i]; Vec3 c(0,0,0); for (int k : at.next[v]) c = c + p[k]-base[k]; o[i] = base[v] + lerp(p[v]-base[v], c*(1.f/at.next[v].size()), .5f); } for (size_t i = 0; i < hit.size(); ++i) p[hit[i]] = o[i]; } }
 }
@@ -80,7 +80,8 @@ inline GameMesh mixed(const ShapeSet& S, const Who& w, const Shape* head = nullp
     all(sOld, clampf((w.age-30)/45, 0, 1.3f)); for (int i = 0; i < kFrameAxes; ++i) all(sFrame+i, clampf(w.v.*kFrame[i].v, -2.5f, 2.5f)/kFrameStep);
     if (head) head->add(p, [](size_t) { return 1.f; });
     size_t o = 0; for (int l = 0; l < 3; ++l) { std::vector<Vec3>& P = l ? g.coarse[l-1].p : g.p; for (Vec3& q : P) q = p[o++]; }
-    g.tangled = g.folded = 0; for (int l = 0; l < 3; ++l) { Placed* c = l ? &g.coarse[l-1] : nullptr; const auto settle = [&] { return bothPoses(g.count[l], g.f[l], S.at[l], g.swing, l ? c->p : g.p, l ? c->n : g.n, l ? c->open : g.open, l ? c->openN : g.openN, 12); }; auto r = settle(); if (r.first+r.second) { evenOut(l ? c->p : g.p, S.like.bind(l), g.f[l], S.at[l], g.swing); r = settle(); } g.tangled += r.first; g.folded += r.second; }
+    g.tangled = g.folded = 0; for (int l = 0; l < 3; ++l) { Placed* c = l ? &g.coarse[l-1] : nullptr; const auto settle = [&](int turns) { return bothPoses(g.count[l], g.f[l], S.at[l], g.swing, l ? c->p : g.p, l ? c->n : g.n, l ? c->open : g.open, l ? c->openN : g.openN, turns, .012f); }; auto r = settle(5);      // light repairs first: the heavy one moves points visibly
+        if (r.first+r.second) { evenOut(l ? c->p : g.p, S.like.bind(l), g.f[l], S.at[l], g.swing); r = settle(5); if (r.first+r.second) r = settle(40); } g.tangled += r.first; g.folded += r.second; }
     g.seconds = forge::now()-t0; return g;
 }
 // Moves every point of the finished mesh by `f` (uneven() of person.h) and draws the normals again.
