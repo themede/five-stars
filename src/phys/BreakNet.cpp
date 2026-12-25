@@ -46,7 +46,7 @@ static void axes(const Vec3& n, Vec3 e[3]) {
     e[2] = cross(n, e[1]);
 }
 
-void BreakNet::build(int blocks, const NetLink* links, int count, int hold) {
+void BreakNet::build(int blocks, const NetLink* links, int count, int hold, const double* rest) {
     m_n = blocks * 6;
     m_first.resize((size_t)m_n);
     m_at.resize((size_t)m_n);
@@ -99,7 +99,7 @@ void BreakNet::build(int blocks, const NetLink* links, int count, int hold) {
         const int f = m_first[(size_t)i];
         // A breath of a spring to where it stands: a block that nothing holds
         // any more goes far away instead of dividing by nothing.
-        const double full = li[i] * (1.0 + 1.0e-10) + 1.0e-3;
+        const double full = (li[i] + (rest ? rest[i] : 0.0)) * (1.0 + 1.0e-10) + 1.0e-3;
         if (hold >= 0 && i / 6 == hold) {
             for (int j = f; j < i; ++j) li[j] = 0.0;
             li[i] = 1.0e15;

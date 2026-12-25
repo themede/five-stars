@@ -63,7 +63,10 @@ struct WeatherPreset {
 WeatherPreset lerpPreset(const WeatherPreset& a, const WeatherPreset& b, float t);
 
 // ------------------------------------------------------------- particles ----
-enum class PKind : uint8_t { Rain = 0, Snow = 1, Hail = 2, Dust = 3, Splash = 4 };
+enum class PKind : uint8_t { Rain = 0, Snow = 1, Hail = 2, Dust = 3, Splash = 4, Drip = 5, Count = 6 };
+
+// What a drop came down on. It decides what the landing looks like.
+enum class Landing : uint8_t { Dry = 0, Wet, Water, Roof, Ice };
 
 struct Particle {
     Vec3  pos, vel;
@@ -80,6 +83,25 @@ struct Particle {
     float dragL = 0.0f;
     float dragQ = 0.0f;
     PKind kind = PKind::Rain;
+    Landing on = Landing::Dry;      // landings only
+    // Rain lives in one of two boxes: a small dense one round the camera, where
+    // single drops are seen, and the big one everything else uses.
+    bool  close = false;
+    Vec3  air;                      // rain and drips: the wind here, asked for now and then
+};
+
+// An edge that water runs off: an awning, a ledge, the rim of a crown.
+struct DripEdge {
+    Vec3  a, b;                     // the lip, world
+    float store = 0.0f;             // 0..1, how much it still has to give
+};
+
+// A car, for the rain: a yawed box with a lower deck at both ends.
+struct WetRoof {
+    Vec3  pos;                      // middle of the footprint, on the ground
+    Vec3  fwd = Vec3(0, 0, 1);
+    float halfWidth = 0.9f, halfLength = 2.1f;
+    float deck = 0.92f, roof = 1.42f;   // metres above pos
 };
 
 // Roofs / ledges. Precipitation is cut above them, splashes land on top.
@@ -128,12 +150,19 @@ struct WeatherSettings {
     float volumeRadius = 22.0f;     // half extent of the sim box, XZ
     float volumeHeight = 26.0f;     // height of the box above the ground
     float volumeAhead = 9.0f;       // how far the box leads the camera
-    int   maxRain = 6000;
+    int   maxRain = 7500;
     int   maxSnow = 4000;
     int   maxHail = 1200;
     int   maxDust = 600;
-    int   maxSplash = 720;
-    float rainStreak = 0.050f;      // streak length = speed * this (seconds)
+    int   maxSplash = 1600;
+    int   maxDrip = 420;
+    float closeShare = 0.68f;       // of the rain that falls in the small box
+    float closeRadius = 7.5f;       // half extent of it, XZ
+    float closeHeight = 11.0f;
+    float closeAhead = 3.5f;
+    float rainStreak = 0.030f;      // streak length = speed * this: the exposure, seconds
+    float hailStreak = 0.025f;
+    bool  farRain = true;           // the layers past the simulated drops
     // Air density, kg/m^3. Sea level at 15 C. Thin mountain air is about 0.9,
     // and everything falls measurably faster in it - the drag scales with it.
     float airDensity = 1.225f;
@@ -234,11 +263,34 @@ public:
     void clearShelters() { m_shelters.clear(); m_wind.clearObstacles(); }
     void addShelter(const Vec3& mn, const Vec3& mx, float porosity = 0.0f) {
         m_shelters.push_back(Shelter{ mn, mx });
+        edgesOf(m_shelters.back());
         m_wind.addObstacle(mn, mx, porosity);
     }
     // Crates and wreckage: rain lands on them where they are this frame,
     // not where they were authored. The same boxes now also take the wind.
     void setLooseShelters(const Shelter* s, int n);
+
+    // How much water stands at a place, in mm (StreetWater::depthMM). Null:
+    // the one number of the whole map decides whether a drop meets water.
+    using WaterDepthFn = float (*)(void* user, float x, float z);
+    void setWaterDepthFn(WaterDepthFn fn, void* user) { m_depthFn = fn; m_depthUser = user; }
+
+    // Cars this frame. Rain lands on them; the wind does not care.
+    void setWetRoofs(const WetRoof* r, int n);
+
+    // Water runs off these. Shelters that hang over the street (between two and
+    // nine metres up) get their edges by themselves.
+    void addDripEdge(const Vec3& a, const Vec3& b) { m_edges.push_back(DripEdge{ a, b, 0.0f }); }
+    void addDripCrown(const Vec3& centre, float radius);     // a tree
+    void clearDripEdges() { m_edges.clear(); }
+    int  dripEdges() const { return (int)m_edges.size(); }
+    int  dripCount() const { return m_count[(int)PKind::Drip]; }
+
+    // Somebody else's drop has come down here (SplashFx, a wet sleeve).
+    void landDrop(const Vec3& pos, float dropRadius, float speed) {
+        addSplash(pos, dropRadius, speed, landingOn(pos.x, pos.z));
+    }
+    Landing landingOn(float x, float z) const;      // on the street, not on a roof
 
     WeatherPreset   presets[(int)WeatherKind::Count];
     WeatherSettings settings;
@@ -255,8 +307,14 @@ private:
     void  updateWind(float dt);
     void  updateLightning(float dt);
     void  updateAccumulation(float dt);
-    void  addSplash(const Vec3& pos, float dropRadius, float impactSpeed, bool icy);
-    bool  hitRoof(const Vec3& prev, const Vec3& now, float& roofY) const;
+    void  addSplash(const Vec3& pos, float dropRadius, float impactSpeed, Landing on);
+    // 0 no, 1 a roof with a face worth a landing, 2 something too small or too
+    // round for its box: the drop is gone, and nothing is drawn on the air.
+    int   hitRoof(const Vec3& now, float& roofY) const;
+    bool  hitCar(const Vec3& now, float& roofY) const;
+    void  gatherNear();
+    void  edgesOf(const Shelter& s);
+    void  updateDrips(float dt);
     // Air velocity a particle of this size sees at this point: mean wind, the
     // ground boundary layer, turbulence, and the wake behind any shelter.
     Vec3  airAt(const Vec3& p) const;
@@ -299,13 +357,19 @@ private:
     // integrate() holds a reference into that vector while it runs.
     std::vector<Particle> m_parts;
     std::vector<Particle> m_splashQueue;
-    int  m_count[5] = { 0, 0, 0, 0, 0 };
-    Vec3 m_volCenter;
+    int  m_count[(int)PKind::Count] = {};
+    Vec3 m_volCenter, m_closeCenter;
     Vec3 m_camPos;
     bool m_camSheltered = false;
 
     std::vector<Shelter> m_shelters;
     std::vector<Shelter> m_loose;
+    std::vector<Shelter> m_near;            // the shelters that reach into the box now
+    std::vector<WetRoof> m_cars;
+    std::vector<DripEdge> m_edges;
+    uint32_t m_tick = 0;
+    WaterDepthFn m_depthFn = nullptr;
+    void* m_depthUser = nullptr;
     GroundHeightFn m_groundFn = nullptr;
     void* m_groundUser = nullptr;
     GroundHeightFn m_landFn = nullptr;

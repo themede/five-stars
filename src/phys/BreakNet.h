@@ -39,8 +39,9 @@ class BreakNet {
 public:
     // Sets the matrix up and factors it. `hold`: a block fixed where it is, for
     // a thing nothing else holds, whose loads must then add up to nothing;
-    // -1 = none.
-    void build(int blocks, const NetLink* links, int count, int hold = -1);
+    // -1 = none. `rest`: six to a block, N/m and N m/rad, what holds each to
+    // where it is by itself - its own mass, when there is no time to move it.
+    void build(int blocks, const NetLink* links, int count, int hold = -1, const double* rest = nullptr);
     // Loads in, where the blocks go out: per block three forces and three
     // moments about its centre, then three shifts and three turns.
     void solve(std::vector<double>& x) const;

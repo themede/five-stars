@@ -25,11 +25,15 @@ namespace {
 
 const float kCell = 4.0f;                   // m, the map of planted things
 const int   kWindow = 32, kWindowAll = 64;  // pieces taken into one net: for a blow, for a steady load
+const int   kWindowAt = 10;                 // and for a blow at what stands: the far ones have no time to help
 const int   kSides = 16, kFront = 12;       // who has a hand in one blow, and how many of them at first hand
 const int   kTouches = 160;
 const int   kWorks = 20;                    // blows worked out in one step before the rest just gives
 const int   kPatience = 12;                 // steps a thing waits to be weighed while blows fall
 const float kSlow = 0.25f;                  // m/s: anything slower is a load and not a blow
+const float kFast = 10.0f;                  // m/s: slower than this is a push, and goes through all of it
+const float kHeavy = 1.0f / 200.0f;         // 1/kg: lighter than 200 kg is stopped by a fence, and does not tear through
+const float kSlip = 8.0e-3f;                // m a nail gives before it holds the most it can
 const int   kTag = 0x42524B;                // our joints, in Joint::user
 
 // N/m of a body-sized lump of it pressed locally: what decides how high the
@@ -103,7 +107,7 @@ void BreakWorld::finishBond(Bond& b, const PropBond& p, const Built& w) {
     // degrees, mortar a tenth of a millimetre. Nails slip much further, 3 to
     // 5 mm at the most they hold, and that is what lets a crate take a fall:
     // the corner gives, and forty nails have a share of it before one is out.
-    const float part = b.hangs ? 0.4f : 0.1f, most = b.hangs ? 8.0e-3f : 5.0e-3f;
+    const float part = b.hangs ? 0.4f : 0.1f, most = b.hangs ? kSlip : 5.0e-3f;
     const float gn = clampf(part * b.E / b.T, 1.0e-4f, most), gt = clampf(part * b.E / b.S, 1.0e-4f, most);
     const float ga = clampf(part * b.E / b.M, 2.0e-4f / wide, b.hangs ? 0.2f : 0.06f);
     b.kn = b.T / gn; b.kt = b.S / gt; b.kb = b.M / ga; b.kw = b.W / ga;
@@ -1163,6 +1167,17 @@ void BreakWorld::regroup(int ti, int li) {
         makeBodies(nl, v + cross(s, at - X) + rotate(R, kick / l.m.mass), s);
     }
     if (li < 0) {
+        // What hung from a piece that has just come off hangs from that piece
+        // now, not from the spot in the air where it was.
+        for (size_t i = 0; i < t.hinges.size();) {
+            const Hinge h = t.hinges[i];
+            const Bond& b = w.bonds[(size_t)h.bond];
+            const bool stands = b.b < 0 || w.pieces[(size_t)b.a].lump == kPlanted || w.pieces[(size_t)b.b].lump == kPlanted;
+            if (h.lb >= 0 || (stands && b.state == Bent)) { ++i; continue; }
+            m_world->rigids().removeJoint(h.joint);
+            t.hinges[i] = t.hinges.back();
+            t.hinges.pop_back();
+        }
         // What stays up has to do it with fewer nails than before.
         weighSoon(ti);
         for (size_t i = 0; i < w.pieces.size(); ++i) {
@@ -1574,7 +1589,7 @@ bool BreakWorld::gather(const Target& g, Mode mode, float dt) {
 // target - a board and the car behind it are one by the time they reach the
 // rail - and then with it. What is left to break things with is the energy
 // the second part alone would eat.
-float BreakWorld::collide(const Target& g, float dt, float enough) {
+float BreakWorld::collide(const Target& g, float dt, float enough, bool again) {
     const Mode mode = g.mode;
     if (mode == Mode::Weight) {
         // The same sums give a steady load: everything falls for one step, and
@@ -1652,7 +1667,7 @@ float BreakWorld::collide(const Target& g, float dt, float enough) {
         all_ += t.o == 1;
         t.part = 0.7f + 0.6f * (float)(mix((uint32_t)i * 131u + (uint32_t)(t.piece + 1)) >> 24) / 255.0f;
     }
-    for (int it = 0; it < (all_ > 1 ? 16 : 0); ++it) {
+    for (int it = 0; it < (all_ > 1 ? (again ? 6 : 16) : 0); ++it) {
         for (Touch& t : m_touch) {
             if (t.o != 1) continue;
             const Side& a = m_sides[(size_t)t.s];
@@ -1684,7 +1699,7 @@ float BreakWorld::collide(const Target& g, float dt, float enough) {
 
 // How a piece itself stands the load on it: bent as a beam, pressed through as
 // a plate, or split between two jaws.
-void BreakWorld::weakPiece(const Piece& p, int node, bool looseOne, const Vec3& a, const Vec3& al, Weak& best, float& give) const {
+void BreakWorld::weakPiece(const Piece& p, int node, bool moves, const Vec3& a, const Vec3& al, Weak& best, float& give) const {
     if (!p.one || p.tiny || p.cracked) return;
     const BreakStyle style = shatterStyle(p.half, p.mat);
     if (style == BreakStyle::None || style == BreakStyle::Tear) return;
@@ -1757,11 +1772,11 @@ void BreakWorld::weakPiece(const Piece& p, int node, bool looseOne, const Vec3& 
         lo = std::min(lo, pt[n - 1].s);
         hi = std::max(hi, pt[n - 1].s);
     }
-    if (looseOne)
+    if (moves)
         for (int k = 0; k < 6; ++k) {                   // its own weight in the shake, spread along it
             const float s = h[L] * (((float)k + 0.5f) / 3.0f - 1.0f);
             const Vec3 r = e * s + (p.m.com - p.c);
-            pt[n++] = { s, r, (a + cross(al, p.c + r - m_sides[1].x)) * (-p.m.mass / 6.0f), Vec3() };
+            pt[n++] = { s, r, (a + cross(al, p.c + r - p.m.com)) * (-p.m.mass / 6.0f), Vec3() };
         }
     if (n < 2) return;
     std::sort(pt, pt + n, [](const Pt& x, const Pt& y) { return x.s < y.s; });
@@ -1873,7 +1888,7 @@ void BreakWorld::listBonds(const Built& w) {
 // of a long fence is taken as standing still.
 void BreakWorld::pickNodes(Job& j) {
     const Built& w = *j.w;
-    const int np = (int)w.pieces.size(), most = j.blow ? kWindow : kWindowAll;
+    const int np = (int)w.pieces.size(), most = !j.blow ? kWindowAll : j.fast <= 0.0f ? kWindow : kWindowAt;
     m_nodeOf.assign((size_t)np, -1);
     m_nodes.clear();
     auto take = [&](int p) {
@@ -2059,7 +2074,14 @@ BreakWorld::Weak BreakWorld::weakest(Job& j) {
             m_linkBond.push_back(bi);
         }
     }
-    m_net.build(nn, m_links.data(), (int)m_links.size(), j.root);
+    m_rest.clear();
+    if (j.quick > 0.0f)
+        for (int k = 0; k < nn; ++k) {
+            const SolidMass& m = w.pieces[(size_t)m_nodes[(size_t)k]].m;
+            const double q = (double)j.quick * j.quick;
+            for (double i : { m.mass, m.mass, m.mass, m.I.x, m.I.y, m.I.z }) m_rest.push_back(i * q);
+        }
+    m_net.build(nn, m_links.data(), (int)m_links.size(), m_rest.empty() ? j.root : -1, m_rest.empty() ? nullptr : m_rest.data());
     m_x = m_f;
     m_net.solve(m_x);
     j.C = j.squeeze;
@@ -2091,7 +2113,15 @@ BreakWorld::Weak BreakWorld::weakest(Job& j) {
     float give = 0.0f;
     for (int k = 0; k < nn; ++k) {
         const float was = best.s;
-        weakPiece(w.pieces[(size_t)m_nodes[(size_t)k]], k, j.loose, j.acc, j.spin, best, give);
+        const Piece& p = w.pieces[(size_t)m_nodes[(size_t)k]];
+        Vec3 a = j.loose ? j.acc + cross(j.spin, p.m.com - m_sides[1].x) : Vec3(), al = j.spin;
+        if (j.quick > 0.0f) {
+            const double* x = &m_x[(size_t)k * 6];
+            const float q = j.quick * j.quick;
+            a += Vec3((float)x[0], (float)x[1], (float)x[2]) * q;
+            al += Vec3((float)x[3], (float)x[4], (float)x[5]) * q;
+        }
+        weakPiece(p, k, j.loose || j.quick > 0.0f, a, al, best, give);
         if (best.s < was) best.piece = m_nodes[(size_t)k];
     }
     j.C += give;
@@ -2257,7 +2287,7 @@ bool BreakWorld::work(const Target& g, float dt) {
             }
         };
         const float least = 0.9f * (j.loose ? m_lumps[(size_t)g.lump].least : m_kinds[(size_t)t.kind]->least * (t.own ? 0.3f : 1.0f));
-        const float E0 = collide(g, dt, least);
+        const float E0 = collide(g, dt, least, turn > 0 && j.quick > 0.0f);
         j.left = E0;
         j.used = 0.0f;
         if (j.blow && E0 < least) break;
@@ -2279,8 +2309,27 @@ bool BreakWorld::work(const Target& g, float dt) {
             break;
         }
         listBonds(*j.w);
+        j.fast = 0.0f;
+        if (j.blow && !j.loose) for (const Touch& c : m_touch) if (c.o == 1 && c.jn > 0.0f && m_sides[(size_t)c.s].im < kHeavy) j.fast = std::max(j.fast, c.v);
+        if (j.fast < kFast) j.fast = 0.0f;
         pickNodes(j);
         if (m_nodes.empty()) break;
+        // A push has time to go through all of it and finds the weakest nails
+        // there are, those by the posts: a whole bay goes flat. What comes at
+        // 50 km/h has them out in half a millisecond, and the rest has not
+        // moved by then: it tears where it is hit, a board at a time.
+        if (j.fast > 0.0f) {
+            float by = 0.0f, on = 0.0f;                 // kg; a boot is stopped by a door, a car is not
+            int last = -1;
+            for (const Touch& c : m_touch) {
+                if (c.o != 1 || c.jn <= 0.0f) continue;
+                if (c.s != last) by += m_sides[(size_t)c.s].im > 0.0f ? 1.0f / m_sides[(size_t)c.s].im : 1.0e6f;
+                last = c.s;
+            }
+            for (int p : m_nodes) on += j.w->pieces[(size_t)p].m.mass;
+            j.fast *= by / std::max(by + on, 1.0e-6f);
+        }
+        j.quick = turn == 0 ? j.fast / kSlip : std::min(j.quick, j.fast / kSlip);     // the clock runs on
         if (j.blow) stretch();
         loadNodes(j, dt);
         j.dir = rotate(j.R, normalizeSafe(j.sum, Vec3(0, 1, 0)));
@@ -2289,7 +2338,15 @@ bool BreakWorld::work(const Target& g, float dt) {
         bool parted = false, any = false;
         for (int round = 0; round < 64 && !parted; ++round) {
             if (!j.blow && m_extra.empty() && round == 2) break;        // the rest of it next step
-            const Weak weak = weakest(j);
+            Weak weak = weakest(j);
+            // What gives only after it has gone further has that much longer,
+            // and by then the push has got further too.
+            for (int longer = 0; longer < 4 && j.quick > 0.0f; ++longer) {
+                const float v = j.fast, went = (float)(weak.s * j.C) / std::max(length(j.sum), 1.0e-9f);
+                if ((weak.link >= 0 || weak.piece >= 0) && went * j.quick < 1.3f * v) break;
+                j.quick = went * j.quick < 8.0f * v ? v / went : 0.125f * j.quick;
+                weak = weakest(j);
+            }
             if (weak.link < 0 && weak.piece < 0) break;
             if (!j.blow) {
                 if (weak.s > 1.0f) break;               // it bears it
@@ -2672,7 +2729,7 @@ void BreakWorld::shove(int li, float dt) {
     if (!gather(g, Mode::Blow, dt)) return;
     m_touch.erase(std::remove_if(m_touch.begin(), m_touch.end(), [&](const Touch& t) { return t.o != 1 || m_sides[(size_t)t.s].given < 0; }), m_touch.end());
     if (m_touch.empty()) return;
-    collide(g, dt, 0.0f);
+    collide(g, dt, 0.0f, false);
     settle(g, 1.0f);
 }
 
