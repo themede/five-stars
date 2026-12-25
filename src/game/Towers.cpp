@@ -184,10 +184,22 @@ void Towers::doors(const TowerFeed& f) {
 }
 
 bool Towers::lights(Renderer& gfx, const Vec3& eye) const {
-    if (m_eyeTower < 0) return false;
     struct Pick { const CityLamp* lamp; float away; };
     static thread_local std::vector<Pick> all;
     all.clear();
+    if (m_eyeTower < 0) {
+        // From the pavement one looks into a lit lobby: a few of its lamps, and the street keeps its own.
+        for (const auto& f : m_store.all()) if (f->number == 0 && !m_alarm.dark(f->tower))
+            for (const CityLamp& l : f->s->rooms.lamps) if (const float d = lengthSq(l.pos - eye); d < sq(26.0f)) all.push_back({ &l, d });
+        const size_t few = std::min<size_t>(6, all.size());
+        std::partial_sort(all.begin(), all.begin() + (std::ptrdiff_t)few, all.end(), [](const Pick& a, const Pick& b) { return a.away < b.away; });
+        for (size_t i = 0; i < few; ++i) {
+            PunctualLight p;
+            p.position = all[i].lamp->pos - Vec3(0, .4f, 0); p.color = all[i].lamp->color; p.intensity = all[i].lamp->intensity * .8f; p.range = std::max(9.0f, all[i].lamp->range);
+            gfx.addLight(p);
+        }
+        return false;
+    }
     const float floor = towerPlans(m_eyeTower)[(size_t)m_eyeStorey].y;
     for (const auto& f : m_store.all()) {
         if (f->tower != m_eyeTower || std::abs(f->number - m_eyeStorey) > (m_eyeStair ? 1 : 0)) continue;
