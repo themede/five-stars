@@ -2,8 +2,8 @@
 // itself the way the game does it. Included inside `namespace anat` by the recipe
 // and the test, after skin.h.
 namespace bent {
-enum { kBind, kOpened, kSit, kReach, kCrouch, kPoses };
-inline const char* name(int k) { static const char* n[] = { "bind", "open", "sit", "reach", "crouch" }; return n[k]; }
+enum { kBind, kOpened, kSit, kReach, kCrouch, kRun, kPoses };
+inline const char* name(int k) { static const char* n[] = { "bind", "open", "sit", "reach", "crouch", "run" }; return n[k]; }
 // Every matrix the mesh's bones can name, for one pose. Fingers follow the hand
 // unless `fist` closes them, 0..1.
 inline std::vector<Mat4> palette(const HumanRig& g, int kind, bool woman, float fist = 0, skin::Bends* bends = nullptr) {
@@ -14,6 +14,7 @@ inline std::vector<Mat4> palette(const HumanRig& g, int kind, bool woman, float 
         if (kind == kSit)    { turn(g.thigh[i], Quat::rotZ(s*8*D)*Quat::rotX(-88*D)); turn(g.calf[i], Quat::rotX(92*D)); turn(g.upperarm[i], Quat::rotZ(s*14*D)*Quat::rotX(-38*D)); turn(g.lowerarm[i], Quat::rotX(-82*D)); turn(g.hand[i], Quat::rotX(18*D)); }
         if (kind == kReach)  { turn(g.clav[i], Quat::rotZ(s*22*D)); turn(g.upperarm[i], Quat::rotZ(s*118*D)); turn(g.lowerarm[i], Quat::rotZ(s*24*D)); turn(g.thigh[i], Quat::rotZ(s*24*D)); }
         if (kind == kCrouch) { turn(g.thigh[i], Quat::rotZ(s*12*D)*Quat::rotX(-108*D)); turn(g.calf[i], Quat::rotX(130*D)); turn(g.foot[i], Quat::rotX(-22*D)); turn(g.upperarm[i], Quat::rotZ(s*16*D)*Quat::rotX(-60*D)); turn(g.lowerarm[i], Quat::rotX(-128*D)); }
+        if (kind == kRun)    { const bool fore = i == 1; turn(g.thigh[i], Quat::rotX((fore ? -62 : 24)*D)); turn(g.calf[i], Quat::rotX((fore ? 78 : 38)*D)); turn(g.foot[i], Quat::rotX((fore ? -6 : 24)*D)); turn(g.upperarm[i], Quat::rotZ(s*8*D)*Quat::rotX((fore ? 48 : -36)*D)); turn(g.lowerarm[i], Quat::rotX(-92*D)); }
     }
     if (bends) *bends = skin::bendsNow(g, p);
     std::vector<Mat4> m; p.skinningMatrices(sk, m); m.resize(kFingerFirst+kFingerMatrices); placeFingers(m[g.hand[0]], m[g.hand[1]], nullptr, m.data());

@@ -73,7 +73,7 @@ inline GameMesh mixed(const ShapeSet& S, const Who& w, const Shape* head = nullp
     const double t0 = forge::now(); GameMesh g = S.like; std::vector<Vec3> p = S.base; auto all = [&](int s, float k) { if (k) S.s[s].add(p, [k](size_t) { return k; }); };
     static const float fats[] = { 0, .3f, 1, 2 }; float f[4]; between(fats, 4, clampf(w.shape.fat, 0, kMaxFat), f); all(sDry, f[0]); all(sStout, f[2]); all(sObese, f[3]);
     float less[kMuscleGroups], more[kMuscleGroups], pull[kMuscleGroups]; bool any[3] = {};
-    for (int i = 0; i < kMuscleGroups; ++i) { const float m = clampf(w.shape.muscle[i], 0, kMaxMuscle); less[i] = std::max(0.f, (.5f-m)/.5f)/255; more[i] = std::max(0.f, Build::grown(m)/Build::grown(kMaxMuscle))/255; pull[i] = w.tense[i]/255; any[0] |= less[i] > 0; any[1] |= more[i] > 0; any[2] |= pull[i] > 0; }
+    for (int i = 0; i < kMuscleGroups; ++i) { const float m = clampf(w.shape.muscle[i], 0, kMaxMuscle); less[i] = std::max(0.f, (.5f-m)/.5f)/255; more[i] = std::max(0.f, (m-.5f)/(kMaxMuscle-.5f))/255; pull[i] = w.tense[i]/255; any[0] |= less[i] > 0; any[1] |= more[i] > 0; any[2] |= pull[i] > 0; }
     const float* by[3] = { less, more, pull }; const int id[3] = { sWasted, sHuge, sTense };
     for (int q = 0; q < 3; ++q) if (any[q]) { const float* k = by[q]; S.s[id[q]].add(p, [&S,k](size_t i) { float s = 0; for (int g = 0; g < kMuscleGroups; ++g) s += S.mask[g][i]*k[g]; return s; }); }
     if (w.shape.fatPlace) all(w.shape.fatPlace < 0 ? sBelly : sHips, std::fabs(clampf(w.shape.fatPlace, -1, 1))*std::min(w.shape.fat, 1.5f));
@@ -86,7 +86,8 @@ inline GameMesh mixed(const ShapeSet& S, const Who& w, const Shape* head = nullp
 }
 // Moves every point of the finished mesh by `f` (uneven() of person.h) and draws the normals again.
 template<class F> void bend(GameMesh& g, const F& f) {
-    for (int l = 0; l < 3; ++l) { auto& p = l ? g.coarse[l-1].p : g.p; auto& n = l ? g.coarse[l-1].n : g.n; auto& o = l ? g.coarse[l-1].open : g.open; const auto was = normalsOf(p, g.f[l]); std::vector<uint8_t> moved(p.size(), 0); for (size_t i = 0; i < p.size(); ++i) { const Vec3 q = f(p[i]); moved[i] = lengthSq(q-p[i]) > 0; p[i] = q; o[i] = g.swing[i].out(q); }
+    for (int l = 0; l < 3; ++l) { auto& p = l ? g.coarse[l-1].p : g.p; auto& n = l ? g.coarse[l-1].n : g.n; auto& o = l ? g.coarse[l-1].open : g.open; const auto was = normalsOf(p, g.f[l]); std::vector<uint8_t> moved(p.size(), 0); for (size_t i = 0; i < p.size(); ++i) { const Vec3 q = f(p[i]); moved[i] = lengthSq(q-p[i]) > 0; p[i] = q; }
+        { const auto shifted = p; untangle(p, g.f[l], Around(g.f[l], p.size()), nullptr, 40, .01f); for (size_t i = 0; i < p.size(); ++i) { if (lengthSq(p[i]-shifted[i]) > 0) moved[i] = 1; o[i] = g.swing[i].out(p[i]); } }      // a shift can turn a thin triangle of the ear over
         const auto now = normalsOf(p, g.f[l]); for (size_t i = 0; i < p.size(); ++i) if (moved[i]) n[i] = normalizeSafe(n[i] + now[i]-was[i], n[i]); }
 }
 // What the body takes up, m3, and weighs, kg: fat .9 and the rest 1.1 of water.

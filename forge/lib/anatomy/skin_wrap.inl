@@ -109,7 +109,7 @@ inline void blendShares(Sheet4& m, int times, float step, int most) {
 inline void openPit(Sheet4& m) {
     const Around at(m.f, m.p.size()); std::vector<uint8_t> on(m.p.size(), 0); std::vector<int> hit; auto take = [&](int i) { if (!on[i]) { on[i] = 1; hit.push_back(i); } };
     for (size_t i = 0; i < m.p.size(); ++i) { const float x = std::fabs(m.p[i].x); if (m.p[i].y < 1.24f || m.p[i].y > 1.40f || x < .13f || x > .25f) continue; float s = 1; for (int k : at.next[i]) s = std::min(s, length(m.p[k]-m.p[i])); if (s < .0015f) take((int)i); }
-    std::vector<float> much(hit.size(), .5f); const int rings = 9; for (int r = 0; r < rings; ++r) { for (size_t e = hit.size(), i = 0; i < e; ++i) for (int k : at.next[hit[i]]) take(k); much.resize(hit.size(), .5f*sq(1-(float)std::max(0,r-1)/(rings-1))); }      // less and less farther out, or the edge of the repair shows
+    std::vector<float> much(hit.size(), .5f); const int rings = 7; for (int r = 0; r < rings; ++r) { for (size_t e = hit.size(), i = 0; i < e; ++i) for (int k : at.next[hit[i]]) take(k); much.resize(hit.size(), .5f*sq(1-(float)std::max(0,r-1)/(rings-1))); }      // less and less farther out, or the edge of the repair shows
     std::vector<Vec3> o(hit.size()); for (int t = 0; t < 90; ++t) { for (size_t i = 0; i < hit.size(); ++i) { Vec3 c(0,0,0); for (int k : at.next[hit[i]]) c = c+m.p[k]; o[i] = lerp(m.p[hit[i]], c*(1.f/at.next[hit[i]].size()), much[i]); } for (size_t i = 0; i < hit.size(); ++i) m.p[hit[i]] = o[i]; }
 }
 // The armpit is shut in the bind pose and wide in the open one: put right in both, turn about; every level for itself.
@@ -132,15 +132,17 @@ inline std::pair<int,int> bothPoses(size_t n, const std::vector<Face4>& f, const
     const auto own = normalsOf(P, f); for (int turn = 0; turn < 8; ++turn) { std::vector<uint8_t> bad(n, 0); bool any = false; for (auto& q : f) { const auto x = split(q); for (int k = 0; k < 6; k += 3) { const Vec3 c = cross(P[x[k+1]]-P[x[k]], P[x[k+2]]-P[x[k]]), s = N[x[k]]+N[x[k+1]]+N[x[k+2]]; if (dot(c,s) <= .02f*length(c)*length(s)) { any = true; for (int j = 0; j < 3; ++j) bad[x[k+j]] = 1; } } } if (!any) break; for (size_t i = 0; i < n; ++i) if (bad[i]) N[i] = own[i]; }
     return {a,b};
 }
+// The points on the midline between the legs belong at the top of the fork: in the gap below it nothing holds them, and evening out lets them sink.
+inline void toFork(const Flesh& s, Sheet4& m) { for (size_t i = 0; i < m.p.size(); ++i) { Vec3& p = m.p[i]; if (m.fixed[i] || std::fabs(m.rest[i].x) > 1e-6f || p.y > .872f || p.y < .70f) continue; p.x = 0; Vec3 q(0, .872f, p.z); if (s(q) > 0) continue; while (q.y > p.y && s(q) < 0) q.y -= .001f; if (q.y > p.y) { q.y += .001f*saturate(s(q)/std::max(1e-6f, s(q)-s(q+Vec3(0,.001f,0)))); p = q; } } }
 inline GameMesh wear(const Flesh& s) {
     const double t0 = forge::now(); Cage c = Drawer(s).draw(); GameMesh g; g.female = s.b.who.female; 
     Sheet4 m; m.p.resize(c.v.size()); m.f = c.f; m.chart = c.chart; m.seam = c.seam; m.crease = c.crease; g.armRing = c.armRing; g.legRing = c.legRing;
     for (auto& q : c.v) { m.rest.push_back(q.even); m.fixed.push_back(q.fit == kFixed); m.digit.push_back((uint8_t)q.digit); m.w.push_back(q.w); m.loose.push_back(q.loose); m.lip.push_back(q.lip); }
     std::vector<uint8_t> lost(c.v.size(), 0); forge::parallelFor((int)c.v.size(), [&](int i) { bool miss = false; m.p[i] = meet(s, c.v[i], miss); lost[i] = miss; if (std::fabs(c.v[i].p.x) < 1e-6f) m.p[i].x = 0; }); for (size_t i = 0; i < lost.size(); ++i) if (lost[i]) { ++g.missed; g.lost.push_back(c.v[i].p); }
-    relax(s, m, 0, .5f, 6, .010f); untangle(m.p, m.f, m.fixed, 12); g.f[2] = m.f; g.chart[2] = m.chart; g.seam[2] = m.seam; g.count[2] = m.p.size();
-    m = divide(m); relax(s, m, .30f, .3f, 4, .006f, .16f); untangle(m.p, m.f, m.fixed, 30); g.f[1] = m.f; g.chart[1] = m.chart; g.seam[1] = m.seam; g.count[1] = m.p.size();
+    relax(s, m, 0, .5f, 6, .010f); toFork(s, m); untangle(m.p, m.f, m.fixed, 12); g.f[2] = m.f; g.chart[2] = m.chart; g.seam[2] = m.seam; g.count[2] = m.p.size();
+    m = divide(m); toFork(s, m); relax(s, m, .30f, .3f, 4, .006f, .16f); toFork(s, m); untangle(m.p, m.f, m.fixed, 30); g.f[1] = m.f; g.chart[1] = m.chart; g.seam[1] = m.seam; g.count[1] = m.p.size();
     blendShares(m, 20, .070f, 300);
-    m = divide(m); relax(s, m, .25f, .2f, 4, .003f, .22f); calm(s, m, 8); untangle(m.p, m.f, m.fixed, 60); openPit(m); blendShares(m, 0, .0215f, 400);
+    m = divide(m); toFork(s, m); relax(s, m, .25f, .2f, 4, .003f, .22f); toFork(s, m); calm(s, m, 8); untangle(m.p, m.f, m.fixed, 60); openPit(m); blendShares(m, 0, .0215f, 400);
     g.f[0] = m.f; g.chart[0] = m.chart; g.seam[0] = m.seam; g.count[0] = m.p.size();
     g.open = m.p; g.openN = normalsOf(m.p, m.f); g.p.resize(m.p.size()); g.n.resize(m.p.size()); g.w.resize(m.p.size()); g.swing.resize(m.p.size()); g.even = m.rest; g.lip = m.lip;
     auto blend = [&](const BW& w, float& A, float& B, float& X, float& Y) { A = B = X = Y = 0; for (int k = 0; k < 4; ++k) { if (w.w[k] <= 0) continue; const Turn r = openTurn(s, w.b[k]); const float cs = std::cos(r.a), sn = std::sin(r.a); A += w.w[k]*cs; B += w.w[k]*sn; X += w.w[k]*(r.o.x - cs*r.o.x + sn*r.o.y); Y += w.w[k]*(r.o.y - sn*r.o.x - cs*r.o.y); } };
