@@ -190,7 +190,7 @@ bool getWorker(TradeReader& r, Worker& k) {
     for (int i = 0; i < kWorkTraits; ++i) if (t == kTraits[i].key) k.trait = (WorkTrait)i;
     k.hand = (float)r.real(.05, .98, .5); k.manner = (float)r.real(.05, .98, .5); k.honest = (float)r.real(0, 1, .8); k.stamina = (float)r.real(.05, .98, .6);
     k.wage = r.num(100, 100000, 3000); k.mood = (float)r.real(0, 1, .6); k.tired = (float)r.real(0, 1);
-    k.shift = (Shift)r.num(0, 2); k.off = (int)r.num(0, 6, 6); k.since = (int)r.num(0, 1000000); k.sickTill = (int)r.num(-1, 1000000, -1); k.awayTill = (int)r.num(-1, 1000000, -1);
+    k.shift = (Shift)r.num(0, 2); k.off = (int)r.num(0, 6, 6); k.since = (int)r.num(-1000, 1000000); k.sickTill = (int)r.num(-1, 1000000, -1); k.awayTill = (int)r.num(-1, 1000000, -1);
     k.asked = (int)r.num(-100, 1000000, -100); k.unpaid = (int)r.num(0, 100); k.claims = (int)r.num(-50, 50); k.taken = r.num(0, kMostCents);
     return k.id > 0;
 }
