@@ -246,9 +246,17 @@ float3 furnishedRoom(float2 aperture, float2 uv, float2 slope, float4 seed,
     float2 clothUV = uv + slope*.115/aperture;
     if (office)
     {
-        float edgeY = 1.03-.57*seed.z;
-        float stripe = .75+.18*cos(clothUV.y*145);
-        surface = lerp(surface,plaster*stripe,smoothstep(edgeY-.015,edgeY+.015,clothUV.y));
+        // Slats of 45 mm, each lit along its upper edge and dark where it tucks
+        // under the next, with ladder tapes and a rail at the bottom.
+        float edgeY = 1.03-.57*seed.z*seed.z-.04*seed.x;
+        float low = (clothUV.y-edgeY)*aperture.y, slat = frac(low/.045);
+        float crisp = 1-smoothstep(.30,.95,feather/.045);
+        float tone = lerp(.80,(.58+.44*slat)*lerp(.30,1,smoothstep(.02,.20,slat)),crisp);
+        float tape = abs(abs(clothUV.x-.5)*aperture.x-.30*aperture.x);
+        tone *= 1-.22*(1-smoothstep(.010,.010+feather,tape));
+        if (low<.035) tone = .70;
+        float3 vinyl = lerp(float3(.52,.51,.48),float3(.40,.37,.32),frac(seed.y*3.7));
+        surface = lerp(surface,vinyl*tone,smoothstep(-.5*feather,.5*feather,low));
     }
     else if (!store)
     {
@@ -294,10 +302,14 @@ float3 interiorThroughGlass(float3 reflection, float3 wpos, float3 normal, float
     float f0 = office ? .11+.07*seed.x : store ? .085 : .095;
     float F = f0 + (1-f0)*pow(1-saturate(-dot(incident,paneN)),5);
     float3 sky = streetMirror(wpos,mirror,.6,.6)*gIblParams.y;
+    // A pane that looks down mirrors the street, not the pale horizon under the sky.
+    float down = wpos.y + mirror.y/max(length(mirror.xz),.02)*23;
+    float3 street = .115*(gSky.rgb*.42 + gLightColor.rgb*.07)*gIblParams.y;
+    sky = lerp(sky,street*(.8+.4*finishNoise(wpos.xz*.6+mirror.xz*9)),(1-smoothstep(.2,2.4,down))*saturate(gCamFwd.w));
     float3 L = gLightDir.xyz;
     float glint = pow(saturate(dot(mirror,L)),1800)*90 + pow(saturate(dot(mirror,L)),160)*1.1;
     float facing = saturate(dot(normal,L));
-    float lee = shadowFactor(wpos,normal,facing)*smoothstep(.03,.15,facing);
+    float lee = shadowFactor(wpos,normal,facing)*smoothstep(.03,.15,facing)*gReliefSun;
     float3 pane = irradiance*room*(1-F)*lerp(1,.80,office) + sky*F*lerp(.45,1,ao)
                 + gLightColor.rgb*glint*F*lee;
     // All pane or all sash: a trace of the wall's own shading is enough to put

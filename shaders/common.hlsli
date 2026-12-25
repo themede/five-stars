@@ -48,6 +48,8 @@ cbuffer CBObject : register(b1)
     // set is painted for it, see applyUniqueSurface), y normal strength,
     // z 0 = off, 1 = replace colour, 2+mean = modulate by colour/mean,
     // w which of its maps exist as a bit field (1 colour, 2 normal,
+    // 256 relief: normal.a is a height and gDetailParams.xyz are the units
+    // across, the rows and the depth in metres, see tiles::Tile;
     // 4 material), 8 fit a panel onto a unit box, 16 world weathering.
     float4 gSurface;
     // One per material slice, for the scans the character wears:

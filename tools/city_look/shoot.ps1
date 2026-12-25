@@ -8,6 +8,8 @@ $views = [ordered]@{
   iron = '80.8,1.9,-157.4,80.8,3.1,-155.2'; street = '60,1.7,-164,100,9,-150'
   brick_near = '82.5,7.6,-158.4,81.6,7.5,-154.5'; brownstone_near = '-78.5,7.6,-194.4,-79.4,7.5,-190.5'; glazedtile_near = '-78.5,9.6,-122.4,-79.4,9.5,-118.5'
   castconcrete_near = '82,7.6,21.6,81,7.5,25.5'; brickpaint_near = '-109.7,7.6,129.6,-110.6,7.5,133.5'; plaster_near = '-54,7.6,-165.6,-53,7.5,-169.5'
+  brick_close = '84,7.4,-156.1,82,7.3,-154.5'; brownstone_close = '-77,7.4,-192.1,-79,7.3,-190.5'; plaster_close = '-52,7.4,-167.9,-54,7.3,-169.5'
+  brickpaint_close = '-108,7.4,131.9,-110,7.3,133.5'; castconcrete_close = '83.5,7.4,23.9,81.5,7.3,25.5'; glazedtile_close = '-77,9.2,-120.1,-79,9.1,-118.5'
   limestone_near = '-74.4,3.5,-193,-75.2,3.4,-190.5'; roofs = '-60,34,-60,40,14,30'
 }
 $pick = @($views.Keys | Where-Object { -not $Only -or ($Only -split ',') -contains $_ })
