@@ -145,9 +145,9 @@ Seen on a man, a woman and figure 7 (scratch viewer, not the game): arm at 88 an
 wrist +-60, forearm turned +-85, fist, grip.
 
 What it needs: **skin** weights from these functions; **game** ten more matrices: `MAX_BONES` is 96 (`shaders/common.hlsli`, `kMaxBones`), seven are free.
-What is left for a stored correction: the fold in front of the armpit with the arm forward and up (the skin folds through itself there),
+What is left for a stored correction: the fold in front of the armpit with the arm forward, 88 degrees and more (the skin folds through itself there, longest on the heavy; today's two bones do it too),
 the crease in the elbow past 130 degrees.
-The game's fist (`Hands.cpp`) is open: 76 to 82 / 98 / 62 degrees leave a hollow. Closed: 88 + finger / 106 / 74, thumb 22, 28, 60, spread -26.
+The game's fist (`Hands.cpp`) is open: 76 to 82 / 98 / 62 degrees leave a hollow. Closed: 94 + finger / 112 / 84, thumb 34, 38, 72, spread -26: the thumb lies over the fingers.
 
 Checked by `forge_test_anatomy_bend` (a second): shares make up one and do not jump, no helper turns more than 1.6 degrees when the arm turns one, -20 to 210 to the side, -20 to 175 forward, +-90 of the forearm.
 
