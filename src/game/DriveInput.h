@@ -70,9 +70,10 @@ struct DriveTuning {
     float counterShare = 0.90f;
     float counterAngle = 0.42f;
     float counterLead = 0.28f;           // s it sees the tail coming
-    float meantAngle = 0.36f;            // the tail may hang this far once the parking brake asked for it
+    float meantAngle = 0.32f;            // the tail may hang this far once the parking brake asked for it
 
     float gasStart = 0.30f,   gasRise = 0.22f,   gasFall = 0.10f;    // what a key gives at once, s to all of it, s to nothing
+    float liftFrom = 0.44f, liftOver = 0.22f, liftLead = 0.15f;      // rad, rad, s: the same aid's foot, coming off the gas
     float brakeStart = 0.35f, brakeRise = 0.14f, brakeFall = 0.08f;
     float handsSlow = 2.6f,   handsFast = 1.5f;                     // rad/s at the wheels, standing and at 35 m/s
     float gather = 0.12f;                                            // s until the hands move that fast
@@ -94,6 +95,12 @@ public:
         m_held = way && way == m_way ? m_held + dt : 0.0f;
         m_way = way;
         in.wholeLock = true;
+        // The other half of catching a slide: past what the wheel alone can
+        // catch the foot comes off, by as much. A trigger is the player's own.
+        if (tune.counterSteer && k.ahead && p.ahead < 0.02f && v > 4.0f && s.along > 0.0f) {
+            const float runs = std::fabs(s.tail + (tune.liftLead + dt) * clampf((s.tail - m_tail) / dt, -2.5f, 2.5f));
+            in.throttle *= 1.0f - 0.9f * saturate((runs - tune.liftFrom) / tune.liftOver);
+        }
 
         if (ask == 0.0f && v > 3.0f && s.along > 0.0f) {
             // Let go: the road brings the rim back and the hands help it and hold
@@ -101,6 +108,14 @@ public:
             // they open, and it runs to where the car is going.
             in.hands = lerpf(0.60f, 0.0f, saturate((std::fabs(s.tail) - 0.07f) / 0.07f));
             in.steer = 0.0f;
+            // A tail that runs away faster than the caster winds the rim is
+            // caught by the hands: to where the car goes, and ahead of the swing.
+            if (tune.counterSteer) {
+                const float swing = clampf((s.tail - m_tail) / dt, -2.5f, 2.5f);
+                const float quick = saturate((std::fabs(s.tail) - 0.20f) / 0.12f) * saturate(swing * signf(s.tail) / 0.4f);
+                in.steer = quick > 0.0f ? clampf(s.nose + (0.10f + 2.0f * dt) * swing, -s.lock, s.lock) / std::max(s.lock, 0.01f) : 0.0f;
+                in.hands = std::max(in.hands, quick);
+            }
             m_angle = s.steer;
             m_tail = s.tail;
             return in;

@@ -14,7 +14,7 @@ axle 1.29
     tyre 0.32 0.21
     steer 1
     drive
-    brake 0.58
+    brake 0.5
     load 728
     rated 975
     spring strut
@@ -24,7 +24,7 @@ axle -1.29
     track 1.6
     tyre 0.32 0.21
     drive
-    brake 0.42
+    brake 0.5
     handbrake
     load 572
     rated 975
