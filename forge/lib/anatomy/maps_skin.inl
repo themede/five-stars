@@ -21,7 +21,7 @@ struct Skin {
         q.lid = byEye ? step01(-.001f, .001f, sd)*(1 - step01(.0045f, .0095f, z)) : 0; q.rim = byEye ? 1 - step01(.0002f, .0013f, a) : 0;
         q.crow = bell(p, ex + Vec3(.013f, -.001f, -.010f), .010f, .011f, .016f);
         q.lip = form->mouth.red(p); q.lipDry = q.lip; q.chin = bell(p, chin + Vec3(0,.004f,.010f), .017f, .013f, .020f); q.philtrum = bell(p, lerp(sub, st, .4f), .009f, .008f, .015f);
-        q.ear = step01(tr.x - .003f, tr.x + .003f, p.x)*(1 - step01(.030f, .042f, std::fabs(p.y - tr.y - .004f)))*step01(.030f, .012f, std::fabs(p.z - tr.z + .014f));
+        q.ear = step01(tr.x - .003f, tr.x + .003f, p.x)*(1 - step01(.80f, 1.02f, std::hypot((p.y - tr.y - .003f)/.032f, (p.z - tr.z + .012f)/.021f)));
         q.neck = step01(ja.y - .004f, ja.y - .034f, p.y + .20f*std::min(0.f, p.z - .03f)); const float hl = hairline(p); q.scalp = step01(-.004f, .004f, hl);
         // where a man shaves: upper lip, chin, jaw and up in front of the ear
         const float line = lerpf(st.y + .010f, tr.y - .002f, step01(ch.x + .010f, tr.x - .004f, p.x)); q.beard = f ? 0 : step01(line + .007f, line - .006f, p.y)*step01(1.545f, 1.575f, p.y)*step01(tr.z - .004f, tr.z + .010f, p.z)*(1 - q.lip); q.beard = f ? 0 : std::max(q.beard, (1-q.lip)*step01(ch.x + .010f, ch.x, p.x)*step01(sub.y + .000f, sub.y - .004f, p.y)*step01(1.545f, 1.575f, p.y)*front); q.beard *= 1 - .75f*bell(p, Vec3(ch.x*.72f, st.y - .016f, ch.z), .007f, .006f, .03f);

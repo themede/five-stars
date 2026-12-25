@@ -18,5 +18,5 @@ for ($i = 0; $i -lt $cells.Count; $i++) {
     $m = [Drawing.Image]::FromFile((Resolve-Path $f)); $x = ($i % $cols)*$Size; $y = [math]::Floor($i/$cols)*$Size; $g.DrawImage($m, $x, $y, $Size, $Size); $m.Dispose()
     if ($cells[$i][2]) { $z = $g.MeasureString($cells[$i][2], $font); $g.FillRectangle($back, $x, $y, $z.Width + 16, $z.Height + 8); $g.DrawString($cells[$i][2], $font, [Drawing.Brushes]::White, $x + 8, $y + 4) }
 }
-$enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }; $p = New-Object Drawing.Imaging.EncoderParameters 1; $p.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]90)
+$enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }; $p = New-Object Drawing.Imaging.EncoderParameters 1; $p.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), ([long]76)
 $b.Save("$PWD\$Out\variants_$Who.jpg", $enc, $p); "$Out\variants_$Who.jpg"
