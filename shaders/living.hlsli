@@ -111,7 +111,15 @@ void muscleBulge(inout float3 pos, inout float3 nrm, float4 weights, uint4 bones
 // ----------------------------------------------------------------- the skin --
 float4 lookBytes(uint v) { return float4(v & 255u, (v >> 8) & 255u, (v >> 16) & 255u, v >> 24) / 255.0; }
 
-float lvHash(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+// Whole numbers in, 0 .. 1 out. In integers: with frac(sin()) the compiler rounds a corner differently in two neighbouring
+// cells, and the noise falls apart into boxes.
+float lvHash(float2 p)
+{
+    uint2 q = uint2(int2(floor(p + .5)));
+    uint h = q.x * 1597334677u ^ q.y * 3812015801u;
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+    return float(h >> 8) / 16777215.0;
+}
 float lvNoise(float2 p)
 {
     float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f);
@@ -124,7 +132,8 @@ float2 lvDots(float3 p, float cell, float dense)
     for (int k = 0; k < 8; ++k)
     {
         float3 c = b + float3(k & 1, (k >> 1) & 1, k >> 2);
-        float3 h = frac(sin(float3(dot(c, float3(127.1, 311.7, 74.7)), dot(c, float3(269.5, 183.3, 246.1)), dot(c, float3(113.5, 271.9, 124.6)))) * 43758.5453);
+        float2 n = c.xy + c.z * float2(37, 17);
+        float3 h = float3(lvHash(n), lvHash(n + float2(5003, 0)), lvHash(n + float2(0, 7001)));
         float3 d = p / cell - (c + .25 + .5 * h);
         float e = exp(-lerp(9.0, 20.0, h.x) * dot(d, d)) * step(h.y, dense);
         r = max(r, float2(e, smoothstep(.25, .6, e)));
@@ -210,7 +219,8 @@ void livingSkin(float3 rest, float arm, bool portrait, float3 head, float3 wpos,
     arm = smoothstep(.3, .7, arm);
     const float wob = 5.0 * (lvNoise(float2(mm.x + mm.z, mm.z - mm.x) * .04) - .5);
     const float upper = arm * smoothstep(1262, 1286, mm.y + wob), fore = arm - upper;
-    const float collar = 1476 - 34 * smoothstep(-20, 70, mm.z) * (1 - smoothstep(20, 90, abs(mm.x)));
+    // A T-shirt lies on the shoulders: its hole is a ring round the root of the neck, lower in front, 80 mm to each side.
+    const float collar = 1480 - 48 * smoothstep(-20, 70, mm.z) + 1.3 * max(0, abs(mm.x) - 66) + 26 * pow(min(abs(mm.x), 66) / 66, 2);
     const float top = (1 - arm) * smoothstep(collar - 9, collar + 9, mm.y + wob);
     const float leg = (1 - arm) * (1 - smoothstep(880, 920, mm.y)), trunk = saturate(1 - arm - top - leg);
     float cheek = 0, nose = 0, ear = 0, brow = 0, lips = 0, eyes = 0;
@@ -224,7 +234,7 @@ void livingSkin(float3 rest, float arm, bool portrait, float3 head, float3 wpos,
         lips = saturate(1.25 * exp(-pow((head.y + 62) / lerp(7.5, 3.5, saturate(ax / 26)), 2) - pow(ax / 20, 2) * .8)) * front;
         eyes = exp(-pow((ax - 31) / 19, 4) - pow(head.y / 12, 4)) * front;
     }
-    const float neck = portrait ? smoothstep(-84, -112, head.y) : 0;
+    const float neck = portrait ? 1 - smoothstep(-112, -84, head.y) : 0;
 
     // Pigment and blood as they are: something that swallows light in the skin, so the same
     // blush is strong on pale skin and faint on dark, and nobody turns grey or pink-painted.
@@ -232,15 +242,23 @@ void livingSkin(float3 rest, float arm, bool portrait, float3 head, float3 wpos,
     const float tan_ = top * tans.x + fore * tans.y + upper * tans.z + trunk * tans.w + leg * more.x;
     float3 soak = float3(.24, .50, .80) * ((tan_ - .35) * lerp(.45, 1.0, light) * (1 - .6 * lips));
     const float patchy = .72 + .38 * lvNoise3(mm * .055) + .18 * lvNoise3(mm * .14 + 7.0);
-    float red = blush * (portrait ? max(max(cheek, nose * .8), max(ear * .75, .50 * brow)) * .85 + .30 + .30 * neck * patchy
-                                  : .30 * (trunk + top) * smoothstep(1220, 1420, mm.y) * patchy + .16);
+    float red = blush * (portrait ? max(max(cheek, nose * .8), max(ear * .75, .50 * brow)) * .85 + lerp(.40, .30, neck) + .30 * neck * patchy
+                                  : .30 * (trunk + top) * smoothstep(1220, 1420, mm.y) * patchy + lerp(.16, .30, (1 - arm) * smoothstep(1400, 1530, mm.y)));
     red = saturate(red + face * saturate(cheek + nose + ear)) * patchy;
     red *= lerp(.45, 1.0, light);                                             // under dark skin the same blood hardly shows
     soak += float3(.02, .40, .31) * red;
-    soak -= float3(.02, .16, .13) * lerp(.45, 1.0, light) * pallor * (1 - .5 * lips);
+    soak -= float3(.02, .12, .09) * lerp(.45, 1.0, light) * pallor * (1 - .5 * lips);
     soak += float3(.42, .22, .02) * blue * lips + float3(.09, .04, .0) * blue * (portrait ? .5 * eyes + .35 * neck : .35);
+    // Cold skin is not chalk: between pale islands the blood stands in the small veins and draws a violet net (cutis marmorata).
+    [branch] if (blue > .05 && !portrait)
+    {
+        const float3 bent = mm * .034 + .9 * (float3(lvNoise3(mm * .045), lvNoise3(mm * .045 + 31.0), lvNoise3(mm * .045 + 67.0)) - .5);
+        float net = 1 - smoothstep(.0, .17, abs(lvNoise3(bent + 3.0) - .5)), away = 1 - smoothstep(1.5, 4.0, length(fwidth(mm)));
+        net = lerp(.35, net, away);                                          // further off the net is one even tint
+        soak += float3(.05, .15, .06) * net * blue * lerp(.45, 1.0, light) * saturate(leg + .8 * arm + .35 * trunk) * patchy;
+    }
     base *= exp(-soak);
-    base = lerp(base, dot(base, float3(.2126, .7152, .0722)).xxx * float3(1.03, 1.0, .95), .10 * lerp(.45, 1.0, light) * pallor);
+    base = lerp(base, dot(base, float3(.2126, .7152, .0722)).xxx * float3(1.03, 1.0, .95), .05 * lerp(.45, 1.0, light) * pallor);
 
     // How much of the way down the body is the way down in the world, along the skin: 1 on somebody who stands,
     // 0 on what is level, negative on a raised arm. Water does not run up.
@@ -281,8 +299,10 @@ void livingSkin(float3 rest, float arm, bool portrait, float3 head, float3 wpos,
         }
         [branch] if (run > .02 && px < 1.2)
         {
-            float u = arm > .5 ? around * 36.0 : leg > .5 ? atan2(mm.x - side * 95, mm.z) * (mm.y > 500 ? 75.0 : 50.0) : atan2(mm.x, mm.z + 12.0) * (portrait ? 78.0 : 120.0);
+            float u = arm > .5 ? around * 36.0 : leg > .5 ? atan2(mm.x - side * 95, mm.z) * 62.0 : atan2(mm.x, mm.z + 12.0) * (portrait ? 78.0 : 120.0);
             float2 r = lvRuns(u, mm.y, run * (portrait ? 1.0 : zone), seed) * (portrait ? (1 - smoothstep(44, 66, head.y)) * (1 - eyes) : 1.0) * falls * (1 - smoothstep(.5, 1.2, px));
+            // The way round is counted anew on every limb: a run ends before the border instead of being cut by it.
+            r *= portrait ? 1.0 : (1 - smoothstep(1532, 1548, mm.y)) * smoothstep(0, .5, abs(arm - .5) * 2 - .3) * smoothstep(3, 18, abs(mm.y - 900) + 100 * arm);
             height += .24 * r.x; drops = max(drops, r.y);      // water lies flat on skin: a run is 2 mm wide and a quarter high
         }
         rough = min(rough, lerp(rough, .27, film * .95));       // never drier than the rain made it
