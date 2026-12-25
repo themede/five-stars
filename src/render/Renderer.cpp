@@ -3,6 +3,9 @@
 #include "../anim/FaceMotion.h"
 #include "../anim/HairMotion.h"
 #include "../anim/Hands.h"
+#include "../anim/SoftFlesh.h"
+#include "../anim/MuscleWork.h"
+#include "../game/SkinState.h"
 #include "MeshOrient.h"
 #include "Png.h"
 #include <cmath>
@@ -74,10 +77,15 @@ struct CBBonesGPU {
     Mat4 bones[kMaxBones];
     HairPose hair;
     FacePose face;
+    FleshPose flesh;
+    SkinLook skin;
+    MusclePose muscle;
     float bodyWet[8] = {};   // last: who does not read it need not know
 };
 static_assert(sizeof(HairPose) == 2 * 4 * sizeof(float), "CBBones hair must match two float4s");
+static_assert(sizeof(CBBonesGPU) <= gpu::kCBRange, "CBBones must fit in one constant buffer range");
 static_assert(sizeof(FacePose) == 4 * 4 * sizeof(float), "CBBones face must match four float4s");
+static_assert(sizeof(FleshPose) + sizeof(SkinLook) + sizeof(MusclePose) == 6 * 4 * sizeof(float), "CBBones flesh, skin and muscle must match six uint4s");
 struct CBWeatherGPU {
     float wet[4];
     float wind[4];
@@ -533,6 +541,7 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->weathering()) maps |= 16;
     if (m_surface->foliage())    maps |= 32;
     if (m_surface->worn() && !m_clean)      maps |= 64;
+    if (m_surface->deep() > 0)   maps |= 256;
     out[3] = (float)maps;
 }
 
@@ -1188,17 +1197,21 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
 }
 
 void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, const HandPalette* hands,
-                        const FacePose* face, const float* bodyWet) {
+                        const FacePose* face, const float* bodyWet, const FleshPose* flesh, const SkinLook* skin,
+                        const MusclePose* muscle) {
     CBBonesGPU c;
     if (bodyWet) for (int i = 0; i < 8; ++i) c.bodyWet[i] = bodyWet[i];
     if (hair) c.hair = *hair;
     if (face) c.face = *face;
+    if (flesh) c.flesh = *flesh;
+    if (skin) c.skin = *skin;
+    if (muscle) c.muscle = *muscle;
     int n = count < kMaxBones ? count : kMaxBones;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
     // Fingers ride on the hand bones, 11 and 16. A rig with more bones than a
     // person has (an imported one) keeps its own.
-    static_assert(kFingerFirst + kFingerMatrices <= kMaxBones, "fingers fit in the palette");
+    static_assert(kHelperEnd <= kMaxBones, "fingers and helper bones fit in the palette");
     if (n > 16 && n <= kFingerFirst) placeFingers(bones[11], bones[16], hands, c.bones);
     if (m_pass == RenderPass::Rays) { m_rayPose = m_rayScene.addPose(&c, sizeof(c)); return; }
     m_cbBones->update(&c, sizeof(c));
@@ -1248,6 +1261,11 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
     o.detail[3] = m_material.emissive;
+    if (m_surface && m_surface->deep() > 0) {       // no procedural detail under a scan
+        o.detail[0] = (float)m_surface->across();
+        o.detail[1] = (float)m_surface->rows();
+        o.detail[2] = m_surface->deep();
+    }
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));

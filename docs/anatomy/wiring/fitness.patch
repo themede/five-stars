@@ -1,0 +1,293 @@
+diff --git a/src/game/Character.cpp b/src/game/Character.cpp
+index b63f567..0d8a6c6 100644
+--- a/src/game/Character.cpp
++++ b/src/game/Character.cpp
+@@ -64,7 +64,7 @@ void Character::applyPhysique(const Physique& p) {
+     const float v = p.speedScale();
+     config.walkSpeed   *= v;
+     config.jogSpeed    *= v;
+-    config.sprintSpeed *= v;
++    config.sprintSpeed *= p.sprintScale();
+ 
+     const float a = p.accelScale();
+     config.accelGround *= a;
+@@ -185,14 +185,14 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
+     // It is the sprinting that costs, not the wish: a winded runner still asked
+     // to sprint is jogging, pants for a while and then gets his breath back in it.
+     if (hasInput && gait >= 2 && !m_winded)
+-        m_effort = saturate(m_effort + dt / 9.0f);
++        m_effort = saturate(m_effort + dt / (9.0f * m_stamina));
+     else if (hasInput && gait >= 2) {
+         m_panting = std::max(0.0f, m_panting - dt);
+-        if (m_panting <= 0.0f) m_effort = saturate(m_effort - dt / 9.0f);
++        if (m_panting <= 0.0f) m_effort = saturate(m_effort - dt * m_stamina / 9.0f);
+     } else if (hasInput)
+-        m_effort = saturate(m_effort - dt / 5.5f);
++        m_effort = saturate(m_effort - dt * m_stamina / 5.5f);
+     else
+-        m_effort = saturate(m_effort - dt / 3.2f);
++        m_effort = saturate(m_effort - dt * m_stamina / 3.2f);
+ 
+     const float spent = saturate(m_effort + 0.70f * m_strain);
+     if (spent > 0.90f) {
+diff --git a/src/game/Character.h b/src/game/Character.h
+index 1468bc1..73f16f5 100644
+--- a/src/game/Character.h
++++ b/src/game/Character.h
+@@ -214,6 +214,8 @@ public:
+     // watts buy. Strain only caps a sprint; heat slows every gait.
+     void setHeatScale(float s) { m_heatScale = clampf(s, 0.18f, 1.0f); }
+     float heatScale() const { return m_heatScale; }
++    // How long the breath lasts, 1 = ordinary: FitLife::breath().
++    void setStamina(float s) { m_stamina = clampf(s, 0.4f, 1.8f); }
+ 
+     // Hard ceiling on the gait this frame. A punch, a guard, a crouch: the
+     // caller already knows the body is busy, and this is how it tells the
+@@ -272,6 +274,7 @@ private:
+     float m_strain = 0.0f;
+     float m_hurtScale = 1.0f;
+     float m_heatScale = 1.0f;
++    float m_stamina = 1.0f;
+     bool  m_winded = false;
+     int   m_gaitUsed = 1;
+     int   m_gaitCap = 2;
+diff --git a/src/game/DevPanel.cpp b/src/game/DevPanel.cpp
+index 2a5c4fd..9028ca1 100644
+--- a/src/game/DevPanel.cpp
++++ b/src/game/DevPanel.cpp
+@@ -1,4 +1,5 @@
+ ﻿#include "DevPanel.h"
++#include "FitLife.h"
+ #include "../world/Weather.h"
+ #include "../world/Water.h"
+ #include "../render/Renderer.h"
+@@ -132,6 +133,43 @@ void DevPanel::pageWeather(DevUI& ui, DevBindings& b) {
+     ui.stat(L"Горит клеток", L"%d", b.fireBurning);
+     ui.stat(L"Жар у тела", L"%.2f", b.fireHeat);
+     ui.endCard();
++    if (!b.fit) return;
++
++    FitLife& f = *b.fit;
++    ui.beginCard(L"Телосложение", uiicon::People);
++    ui.stat(L"Вес", L"%.1f кг, жира %.0f%%", massOf(f.body), 100.0 * fatShare(f.body));
++    ui.stat(L"Мышцы", L"%.1f кг", muscleOf(f.body));
++    ui.meter(L"Голод", hungerOf(f.body), L"%.0f%%", 100.0f * hungerOf(f.body));
++    ui.meter(L"Усталость", tiredOf(f.body), L"%.0f%%", 100.0f * tiredOf(f.body));
++    ui.meter(L"Дыхание", 0.5f * f.breath(), L"%.2f", f.breath());
++    FigureShape s = shapeOf(f.body);
++    float muscle = 0.0f;
++    for (float m : s.muscle) muscle += m / (float)kMuscleGroups;
++    const float before = muscle;
++    if (ui.slider(L"Жир", &s.fat, 0.0f, kMaxFat, L"%.2f", 0.05f)) f.become(s);
++    if (ui.slider(L"Мышцы, шкала", &muscle, 0.0f, kMaxMuscle, L"%.2f", 0.05f)) {
++        for (float& m : s.muscle) m = clampf(m + muscle - before, 0.0f, kMaxMuscle);
++        f.become(s);
++    }
++    ui.slider(L"Темп изменений", &f.rules.pace, 1.0f, 100.0f, L"%.0f×", 1.0f);
++    ui.checkbox(L"Ест и спит сам", &f.selfKept);
++    if (f.body.course > 0) ui.stat(L"Курс", L"ещё %.0f дн. тела", f.body.course);
++    else ui.stat(L"Откат", L"%.0f%%", 100.0f * crashOf(f.body));
++    static const wchar_t* const kCourse[] = { L"Принять курс" };
++    if (ui.buttons(kCourse, 1) == 0) f.takeCourse();
++    static const wchar_t* const kFood[] = { L"Обед", L"Бургер", L"Белок" };
++    static const Food kEaten[] = { Food::Dinner, Food::Burger, Food::ProteinShake };
++    if (const int i = ui.buttons(kFood, 3); i >= 0) eat(f.body, foodOf(kEaten[i]));
++    static const wchar_t* const kSkip[] = { L"Ночь сна", L"Месяц в зале", L"Месяц лежать" };
++    const int k = ui.buttons(kSkip, 3);
++    if (k == 0) f.skip(8.0, doing(Act::Sleep));
++    if (k > 0) {
++        Routine r;
++        if (k == 1) { r.sets = 14.0f; r.protein = 1.8f; r.surplus = 200.0f; } else { r.day = 0.1f; r.surplus = 300.0f; }
++        live(f.body, 30 * kDay, routine(f.body, r));       // a month of life, whatever the pace
++        f.changed();
++    }
++    ui.endCard();
+ }
+ 
+ // ---------------------------------------------------------------- time ------
+diff --git a/src/game/DevPanel.h b/src/game/DevPanel.h
+index 1403100..c7b2e54 100644
+--- a/src/game/DevPanel.h
++++ b/src/game/DevPanel.h
+@@ -27,6 +27,7 @@ namespace pm {
+ class Weather;
+ class Water;
+ class Renderer;
++struct FitLife;
+ 
+ // What the panel is allowed to touch. Pointers, not copies: see the header.
+ struct DevBindings {
+@@ -40,6 +41,7 @@ struct DevBindings {
+     bool*  showSkeleton = nullptr;
+     bool*  showIK       = nullptr;
+     bool*  demo         = nullptr;
++    FitLife* fit        = nullptr;   // the player's body: fat, muscle, hunger
+ 
+     // Read only, filled by the app each frame. Numbers rather than pointers to
+     // the engines they came from: the panel has no business including the
+diff --git a/src/game/Save.cpp b/src/game/Save.cpp
+index 3ededd2..032747b 100644
+--- a/src/game/Save.cpp
++++ b/src/game/Save.cpp
+@@ -65,6 +65,7 @@ bool saveWorld(const char* path, const WorldSave& s, std::string& error) {
+         std::fprintf(f, "health %.3f\n", s.health) >= 0 &&
+         std::fprintf(f, "woman %d\n", s.woman ? 1 : 0) >= 0 &&
+         std::fprintf(f, "times %d\n", s.timesSquare ? 1 : 0) >= 0;
++    for (int i = 0; i < 2; ++i) if (!s.body[i].empty()) wrote = wrote && std::fprintf(f, "body%d %s\n", i, s.body[i].c_str()) >= 0;
+     for (const std::string& w : s.wear) wrote = wrote && std::fprintf(f, "wear %s\n", w.c_str()) >= 0;
+     wrote = wrote && std::fflush(f) == 0 && std::ferror(f) == 0;
+     const int closed = std::fclose(f);
+@@ -184,6 +185,8 @@ bool loadWorld(const char* path, WorldSave& out, std::string& error) {
+             s.timesSquare = parseInts(afterKey(line, "times"), &t, 1) && t == 1;
+             continue;
+         }
++        if (isKey(line, "body0")) { s.body[0] = afterKey(line, "body0"); continue; }
++        if (isKey(line, "body1")) { s.body[1] = afterKey(line, "body1"); continue; }
+         if (isKey(line, "wear")) {
+             if (s.wear.size() < 64) s.wear.push_back(afterKey(line, "wear"));
+             continue;
+diff --git a/src/game/Save.h b/src/game/Save.h
+index 7a4adcd..f8551b4 100644
+--- a/src/game/Save.h
++++ b/src/game/Save.h
+@@ -40,6 +40,7 @@ struct WorldSave {
+     float health = 100.0f;
+     bool  woman = false;          // optional v1 field, older snapshots use the man
+     bool  timesSquare = false;    // old snapshots were taken in the Village
++    std::string body[2];          // the man's and the woman's, FitLife::text(); empty in older snapshots
+     std::vector<std::string> wear;   // "man top tee_crew 3", see Wardrobe.h; empty in older snapshots
+ };
+ 
+diff --git a/src/main.cpp b/src/main.cpp
+index 436cbc3..681b4bd 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -186,6 +186,7 @@
+ #include "game/Character.h"
+ #include "game/BodyHeat.h"
+ #include "game/SkinState.h"
++#include "game/FitLife.h"
+ #include "game/Soldier.h"
+ #include "game/Crowd.h"
+ #include "game/Wildlife.h"
+@@ -1232,7 +1233,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+     // `-entrydemo` may ask for a short or a tall player.
+     float demoFrom[4] = {};
+     const bool demoTall = sscanf_s(flagText(L"-entrydemo").c_str(), "%f,%f,%f,%f", &demoFrom[0], &demoFrom[1], &demoFrom[2], &demoFrom[3]) >= 4;
+-    const Physique heroBody = makePhysique(demoTall && demoFrom[3] > 1.0f ? demoFrom[3] : flagValue(L"-tall", 1.82f), 0.15f);
++    // Eats, sleeps, trains and changes by it: docs/anatomy/fitness.md. A man and a
++    // woman to choose from are two people, each with a life of their own.
++    // `-figure 0..7` starts as one of the figures, `-lived 180` after so many days
++    // at the gym, `-fitpace` how much faster than life a body changes.
++    const int heroFigure = hasFlag(L"-figure") ? std::min(std::max((int)flagValue(L"-figure", 0.0f), 0), (int)Figure::Count - 1) : -1;
++    bool woman = hasFlag(L"-woman") && !hasFlag(L"-man");
++    FitLife heroFits[2];
++    for (int i = 0; i < 2; ++i) {
++        BodySpec s;
++        s.height = demoTall && demoFrom[3] > 1.0f ? demoFrom[3] : flagValue(L"-tall", 1.82f);
++        s.build = 0.15f; s.female = (float)i;
++        if (heroFigure >= 0) heroFits[i].start(s, figureShape((Figure)heroFigure)); else heroFits[i].start(s);
++        heroFits[i].rules.pace = flagValue(L"-fitpace", kGamePace);
++        if (const float days = flagValue(L"-lived", 0.0f); days > 0.0f) {
++            Routine gym; gym.sets = 14.0f; gym.protein = 1.8f; gym.surplus = 200.0f;
++            live(heroFits[i].body, days * kDay, routine(heroFits[i].body, gym));
++            heroFits[i].remake();
++        }
++    }
++    int fitWorn = woman;                 // whose body everybody below has been told of
++    Physique heroBody = heroFits[woman].worn();
+     HumanRig heroRig;
+     heroRig.build(heroBody.height);
+     AssetKit heroAttach;
+@@ -1243,7 +1264,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+     Character hero;
+     hero.init(spawnPos, spawnYaw);
+     hero.applyPhysique(heroBody);
+-    const float kPlayerRadius = heroBody.radius();
++    float kPlayerRadius = heroBody.radius();
+ 
+     Locomotion loco;
+     loco.init(&heroRig);
+@@ -1391,7 +1412,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+     LivingBody heroLiving;
+     std::vector<LivingBody> crowdLiving;
+     const bool livingOn = !hasFlag(L"-noliving");
+-    const int  heroFigure = hasFlag(L"-figure") ? std::min(std::max((int)flagValue(L"-figure", 0.0f), 0), (int)Figure::Count - 1) : -1;
+     if (const std::string held = flagText(L"-living"); !held.empty()) heroLiving.skin.stage(held.c_str());
+ 
+     // ---- other people ------------------------------------------------------
+@@ -2088,7 +2108,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+     std::string peopleDir = flagText(L"-people");
+     if (peopleDir.empty()) peopleDir = assetRoot + "\\character";
+     Soldier residents[2];
+-    bool woman = hasFlag(L"-woman") && !hasFlag(L"-man");
+     for (int i = 0; i < 2; ++i) {
+         const std::string dir = peopleDir + (i ? "\\woman" : "\\man");
+         std::string err;
+@@ -2478,6 +2497,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+         }
+         if (sav.timesSquare == timesSquare) {
+             if (!hasFlag(L"-woman") && !hasFlag(L"-man")) woman = sav.woman;
++            for (int i = 0; i < 2; ++i) if (!sav.body[i].empty()) heroFits[i].read(sav.body[i]);
++            fitWorn = -1;                // told of below, on the first frame
+             hero.init(sav.feet, sav.yaw);
+             hero.applyPhysique(heroBody);
+             interiors.snap(sav.feet);
+@@ -2913,6 +2934,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+             sav.carYaw = quatYawOf(carplay.car().rotation());
+             sav.driving = carplay.driving();
+             sav.woman = woman;
++            for (int i = 0; i < 2; ++i) sav.body[i] = heroFits[i].text();
+             for (int i = 0; i < 2; ++i)
+                 for (const std::string& l : outfitLines(outfits[i])) sav.wear.push_back((i ? "woman " : "man ") + l);
+             sav.timesSquare = timesSquare;
+@@ -4191,6 +4213,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+             heroHeat.setWork(tw);
+             heroHeat.update(dt, tenv);
+ 
++            // The same work feeds or wears the body. A new one is put on with both feet on the ground.
++            FitLife& fit = heroFits[woman];
++            fit.frame(dt, FitLife::now(hero.state().speed, driving, swimming, fists.striking() ? 1.0f : swimming ? swimmer.state().effort : 0.3f,
++                                       heroVault.active(), fists.striking() || fists.busy()));
++            heroHealth = std::max(0.0f, heroHealth - fit.starving() * dt);
++            if ((fit.fresh || fitWorn != (int)woman) && !pathOwns() && !jumper.airborne() && !downed) {
++                fit.fresh = false;
++                fitWorn = woman;
++                heroBody = fit.worn();
++                kPlayerRadius = heroBody.radius();
++                hero.applyPhysique(heroBody);    fists.setBody(heroBody);     swimmer.setBody(heroBody);
++                jumper.setBody(heroBody);        heroVault.setBody(heroBody); heroFall.setBody(heroBody);
++                heroWalls.setBody(heroBody);     heroHeat.applyPhysique(heroBody);
++                heroAir.init(&heroRig, heroBody);
++            }
++
+             // What the same weather and work do to his skin, and how his clothes hold him.
+             const Outfit& o = outfits[woman];
+             const auto id = [&](int slot) { return o.item[slot] >= 0 ? wearItem(o.item[slot]).id : ""; };
+@@ -4204,9 +4242,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+             sd.sun = tenv.sun * (1.0f - tenv.shade);
+             sd.days = dt / 1440.0f;                                    // a day of the game is 24 minutes
+             const float sex = woman ? 1.0f : 0.0f;
+-            heroLiving.be(heroFigure >= 0 ? figureShape((Figure)heroFigure)
+-                                          : shapeFromFat(bodyFatShare(heroBody.age, sex, heroBody.bmi()), sex),
+-                          sex, o.item[WS_OUTER] >= 0 ? .5f : .2f, 1u);
++            heroLiving.be(fit.shape, sex, o.item[WS_OUTER] >= 0 ? .5f : .2f, 1u);
+             heroLiving.skin.update(dt, sd, heroLiving.shape);
+         }
+         if (fires.burningCount() > 0) {
+@@ -4218,6 +4254,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+             }
+         }
+         hero.setHeatScale(heroHeat.staminaMul());
++        hero.setStamina(heroFits[woman].breath());
+         hero.setStrain(std::max(heroStrain, heroWounds.shock()));
+         hero.setHurtScale(heroWounds.speedMul());
+         fists.setStrain(std::max({heroStrain,
+@@ -6431,6 +6468,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+             devBind.fps      = fpsShown;
+             devBind.bodyCoreC = heroHeat.coreC();
+             devBind.bodySkinC = heroHeat.skinC();
++            devBind.fit = &heroFits[woman];
+             devBind.fireBurning = fires.burningCount();
+             devBind.fireHeat    = fires.heatAt(hero.state().pos);
+             devBind.npcCount = crowd.count();
