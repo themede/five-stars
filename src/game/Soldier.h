@@ -39,9 +39,11 @@ public:
 
     // Bones have to be set already. Leaves no surface bound.
     void drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead = false) const;
+    // The head alone, over a body the wardrobe draws; `other` replaces its mesh (hair under a hat).
+    void drawHead(Renderer& gfx, float cameraDist, bool depthOnly, const GpuMesh* const other[3]) const;
     static constexpr int kPedestrianLooks = 12;
     void drawPedestrian(Renderer& gfx, float cameraDist, bool depthOnly,
-                        int outfit, int complexion, float flinch) const;
+                        int outfit, int complexion) const;
     void drawRifle(Renderer& gfx, const Mat4& world, float cameraDist, bool depthOnly) const;
 
     // The modelled rifle, in weapon space.

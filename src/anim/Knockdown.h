@@ -70,6 +70,9 @@ struct KnockdownConfig {
     float slamSpeed       = 4.30f; // m/s into a wall that the arms cannot hold
     float handOverTime    = 0.22f; // s the pose takes from one owner to the next
     bool  peopleProof = false;       // nobody on foot can put this one down (bumped, overSomebody)
+    // --- pushed by a person (shove) ---
+    float shoveTime       = 0.11f; // s two bodies need to hand the speed over
+    float feltAt          = 0.10f; // s until the feet have understood and go
     float sweepHeight     = 0.35f; // a hit below this share of the body is a sweep:
                                    // there is no recovery step to take
 };
@@ -162,6 +165,21 @@ public:
     // a shove and a few short strides: always upright, and the stick stays his.
     HitResult bumped(Character& body, const Vec3& impulse, float height);
     HitResult overSomebody(Character& body, float strength);
+    // Somebody walked or ran into this one. `dv` is what the push will have given
+    // the body once it is over, m/s: it comes over shoveTime, not in one frame, on
+    // top of whatever way the body was going. `turn`, rad/s, is what an
+    // off-centre one does about the spine, `from` the face of whoever it was. The
+    // trunk goes first, the hips after it, and two real feet step after the weight
+    // (docs/touch/bump.md). Again while it still runs: the rest of a longer push.
+    // Nobody falls by decree: the race for balance says who does.
+    HitResult shove(Character& body, const Vec3& dv, float height, float turn, const Vec3& from);
+    // Somebody goes on pressing: their next steps are that way, m/s.
+    void      press(const Vec3& pace, float dt);
+    bool      shoved() const { return m_sh.on; }
+    int       steps()  const { return m_sh.steps; }     // taken since the shove
+    // Where a sole stands, and whether it does. Only while shoved().
+    bool      planted(int side) const { return m_sh.foot[side].t >= 1.0f; }
+
     // Sure of his feet: the player in a jump of his own and for a moment after it.
     // trip() and slip() are nothing then; a blow (hit, strike, knock) is a blow.
     void setSure(bool on) { m_sure = on; }
@@ -229,6 +247,12 @@ public:
 private:
     float rnd01();
     void  buildPose(float dt, Pose& pose);
+    void  readFeet(const Character& body, const Pose& pose);
+    bool  updateShove(float dt, Character& body);       // false: the race is lost
+    void  stepFeet(float dt, const Character& body);
+    void  loseShove();
+    Vec3  footHome(int side) const;                     // from the support, as the gait stands
+    void  buildShove(float dt, const Character& body, Pose& pose);
     void  aimFall(const Vec3& hitDir, float lever, float yaw);
     void  beginFall(Character& body, const Vec3& hitDir, float speed, float lever);
     void  slideStep(float dt, Character& body);
@@ -277,10 +301,39 @@ private:
     Spring1 m_stagger;         // 0..1, how much of the balance pose is showing
     float   m_over = 0.0f;     // rad the trunk is over what stopped the legs, fading
 
+    // --- pushed by a person: the same race in the plane, with real feet ---
+    struct Shove {
+        bool  on = false, fresh = false;    // fresh: the feet are not read off the pose yet
+        Vec3  left;                         // m/s still to come from whoever pushes
+        float rate = 0.0f;                  // ... and how fast, m/s^2
+        Vec3  x, v;                         // the weight ahead of the support, m, m/s
+        Vec3  sup;                          // how fast the support travels, m/s
+        float room = 0.0f, time = 0.0f;     // m of ground bought, s since it began
+        Vec3  dir = Vec3(0, 0, 1);          // the push
+        bool  caught = false;               // the weight is over the feet again
+        struct Foot {
+            Vec3  at, from, to;             // under the ankle, on the ground
+            float yaw = 0, yawFrom = 0;
+            float t = 1.0f, dur = 0.25f, lift = 0.0f, high = 0.0f;
+        } foot[2];
+        int   steps = 0;
+        Spring3 trunk;                      // rad, the way it leans, world
+        Spring1 twist, raise[2], spread[2], elbow[2], drop, look;
+        float yawVel = 0.0f;
+        float high = 1.0f;                  // how far over the weight it landed
+        float mid = 0.0f;                   // of the fall it ended in: update(), the reported point
+        Vec3  who;
+    } m_sh;
+
     // --- from one owner of the pose to the next ---
     std::vector<Quat> m_wasRot;
     std::vector<Vec3> m_wasPos;
     Vec3  m_wasRoot;           // from the body's position
+    // A shove that is lost: the pose he staggered in goes over with him while it
+    // is left, instead of standing in the air until the fall has caught up.
+    bool  m_carry = false;
+    float m_carryTilt = 0.0f;
+    Vec3  m_carryRoot;         // from the pivot
     float m_mixT = 0.0f;       // s left of it
     bool  m_catch = false;     // the next update() is the first of this fall
 

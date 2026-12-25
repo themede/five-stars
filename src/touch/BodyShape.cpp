@@ -46,6 +46,15 @@ void capOf(const HumanRig& rig, const Pose& pose, int i, TouchCap& c) {
     if (i >= 4 && (i & 1)) { a.x = -a.x; b.x = -b.x; }
     c.a = pose.worldPos[from] + rotate(q, a);
     c.b = pose.worldPos[(size_t)partEndBone(rig, p)] + rotate(q, b);
+    if (p == Part::HandL || p == Part::HandR) {
+        // Melee brings the last bone of a closed hand in to the knuckles (cfg.clench).
+        // An open hand is a flat thing with its ball in the palm; a fist is a ball
+        // right behind the knuckles, on the line of the forearm.
+        const size_t end = (size_t)partEndBone(rig, p);
+        const float full = std::max(rig.skel.boneLength((int)end), 1e-4f);
+        const float shut = saturate((1.0f - length(pose.localPos[end]) / full) * 4.0f);
+        if (shut > 0.0f) c.b = lerp(c.b, pose.worldPos[end] + rotate(q, Vec3(0.0f, c.r, 0.0f)), shut);
+    }
 }
 
 void closest(const TouchCap& x, const TouchCap& y, Vec3& px, Vec3& py) {

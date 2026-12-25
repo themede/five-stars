@@ -445,12 +445,13 @@ float Underfoot::liftOver(const Vec3& sole, float yaw, const TouchCap* c, int n)
 }
 
 void Underfoot::walk(float dt, const FloorPeople& floor, int self, const CharacterState& cs,
-                     const Locomotion& loco, Pose& pose) {
+                     Locomotion& loco, Pose& pose) {
     m_raised = m_tip = 0.0f;
     m_haveRoot = false;
     TouchCap cap[64];
     Part part[64];
     const int n = nearCaps(floor, self, cs.pos, 1.3f, cap, part, 64);
+    if (n > 0) loco.stepCarefully();
     m_busy = n > 0 || lengthXZ(m_hips) > 5e-4f || m_drop > 5e-4f;
     for (const Foot& f : m_foot) m_busy = m_busy || lengthXZ(f.off) > 5e-4f || f.lift > 5e-4f;
     if (!m_busy) {

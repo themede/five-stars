@@ -10,6 +10,7 @@ constexpr float kReach = 1.25f;       // two standing people further apart than 
 constexpr float kStep = 0.05f;        // the path of a frame is looked at this often, m
 constexpr float kSlop = 0.002f;       // resting contact is left alone under this, m
 constexpr float kArmGive = 0.30f;     // the most an arm can get out of the way, m
+constexpr float kNear = 0.015f;       // of somebody who rams: this near is touching, m
 constexpr float kAhead = 0.12f;       // legs and trunks this near already slow their owners, m
 constexpr float kBrake = 16.0f;       // how hard, m/s2
 constexpr float kPart = 1.5f;         // trunks that a pose put into each other part this fast, m/s
@@ -125,7 +126,7 @@ int BodyParting::add(const HumanRig& rig, Pose& pose, const Character& ctrl, boo
     m.mass = std::max(ctrl.mass(), 1.0f);
     m.share = 1.0f;
     m.radius = ctrl.physique().radius(); m.height = ctrl.physique().height;
-    m.off = off; m.low = false; m.shaped = m.out = false; m.stops = 0;
+    m.off = off; m.low = false; m.shaped = m.out = m.rams = m.spared = false; m.stops = 0;
     m.id = id >= 0 ? id : (int)m_men.size();
     m.posed = pose.worldPos.size() >= (size_t)kHumanSkinBoneCount && rig.root >= 0
            && lengthSq(pose.worldPos[(size_t)rig.head] - pose.worldPos[(size_t)rig.pelvis]) > 1e-4f;    // made, never animated
@@ -177,7 +178,16 @@ void BodyParting::meet(int ia, int ib, float dt) {
     const Vec3 centre = dist > 1e-3f ? between * (1.0f / dist) : Vec3(1, 0, 0);
     if (!a.posed || !b.posed) {
         const float pen = a.radius + b.radius - dist;
-        if (pen > 0.0f) { m_rows.push_back({ ia, ib, centre, pen, 0.0f, 0.0f }); slow(a, b, centre, 0.0f); }
+        if (pen > 0.0f) {
+            m_rows.push_back({ ia, ib, centre, pen, 0.0f, 0.0f });
+            if ((a.rams || b.rams) && !a.spared && !b.spared) {
+                BodyTouch t;
+                t.a = ia; t.b = ib; t.closing = -dot(a.vel - b.vel, centre);
+                t.at.normal = centre; t.at.depth = pen;
+                t.at.point = (a.pos + b.pos) * 0.5f + Vec3(0, 0.36f * (a.height + b.height), 0);
+                m_touch.push_back(t);
+            } else slow(a, b, centre, 0.0f);
+        }
         return;
     }
     if (!a.low && !b.low && dist > kReach + 0.5f * length(a.shift - b.shift)) return;
@@ -203,6 +213,7 @@ void BodyParting::meet(int ia, int ib, float dt) {
     if (!n) return;
     const Vec3 left = rel * (1.0f - done);
     const float closing = -dot(a.vel - b.vel, centre);
+    const bool ram = (a.rams || b.rams) && !a.spared && !b.spared && !a.low && !b.low && closing > 0.5f;
     for (int k = 0; k < n; ++k) {
         TouchContact& q = c[k];
         Vec3 h = flat(q.normal);
@@ -231,11 +242,14 @@ void BodyParting::meet(int ia, int ib, float dt) {
             t.yield = std::min(std::max(depth, 0.0f), give);
             m_touch.push_back(t);
             depth -= give;
-        } else if (arm) continue;
+        } else {
+            if (ram && q.depth > -kNear) { t.yield = 0.0f; m_touch.push_back(t); }
+            if (arm) continue;
+        }
         // Legs are settle()'s: they give way under the two bodies that meet.
         // Only what is left past the most a leg can be drawn back is pushed.
         if (leg && !a.low && !b.low) { depth -= kLegGive; if (depth <= 0.0f) continue; }
-        if (!arm || depth > 0.0f) slow(a, b, h, -depth);
+        if (!ram && (!arm || depth > 0.0f)) slow(a, b, h, -depth);
         if (depth <= 0.0f) continue;
         const float rate = isLow(q.a) || isLow(q.b) ? kPartLegs : leg ? kPartThigh : kPart + 10.0f * std::max(depth - 0.05f, 0.0f);
         depth = std::min(depth, std::max(came, 0.0f) + rate * dt);

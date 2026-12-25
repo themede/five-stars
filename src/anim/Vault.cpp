@@ -490,7 +490,7 @@ void Vault::evaluate(Targets& t) const {
     const Vec3 edge = Vec3(o.lip.x, top + 0.035f * k, o.lip.z) + ahead * std::min(0.06f, th * 0.5f);
     t.hand[0] = edge - side * (0.21f * k);
     t.hand[1] = edge + side * (0.21f * k);
-    const float touch = ramp(0.0f, 0.32f, u);
+    const float touch = ramp(0.0f, 0.36f, u);
     if (rail) {
         // The legs need the room on their side: that hand goes first.
         t.handW[trail] = touch * (1.0f - ramp(0.62f, 0.86f, u));

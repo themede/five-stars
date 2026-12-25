@@ -14,6 +14,7 @@ struct Cage {
     std::vector<CageVert> v; std::vector<CageFace> f;
     std::vector<std::array<float,2>> up[2], lo[2], seam; Vec3 mouth; float corner=0;      // edges of the lids (left eye first, +x) and the line between the lips, by x
 };
+static std::vector<int> cageDrops;                              // faces of the neck a body with real topology draws itself
 inline Cage readCage(const std::string& name) {
     auto path=std::filesystem::path(__FILE__).parent_path()/"makehuman"/(name+".cage");
     std::ifstream in(path); std::string line; std::getline(in,line); size_t nv=0,nf=0; Cage c; in>>nv>>nf;
@@ -129,7 +130,9 @@ inline Vec3 speaking(const Cage& c,const CageVert& q,int kind,bool f) {
 
 // ----------------------------------------------------------------- the whole
 inline void buildBase(bool f) {
-    const std::string who=std::string(lead?"":"ped_")+(f?"woman":"man"); const Cage c=readCage(who); const Fine m=refine(c,LOD);
+    const std::string who=std::string(lead?"":"ped_")+(f?"woman":"man"); Cage c=readCage(who);
+    if (!cageDrops.empty()) { std::vector<uint8_t> off(c.f.size(),0); for (int i:cageDrops) off.at((size_t)i)=1; std::vector<CageFace> f2; for (size_t i=0;i<off.size();++i) if (!off[i]) f2.push_back(c.f[i]); c.f=f2; }
+    const Fine m=refine(c,LOD);
     if (lead&&LOD==0) cleanLids(f);
     if (LOD==0) { scalpSkin.clear(); for (auto& t:m.t[0]) { if (m.v[t[0].v].ear<.03f) continue; scalpSkin.push_back({metres(m.v[t[0].v].p),metres(m.v[t[1].v].p),metres(m.v[t[2].v].p)}); } }
     const PngImage* front=lead?&clean:nullptr;

@@ -136,8 +136,15 @@ void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hid
     gfx.setSurface(nullptr);
 }
 
+void Soldier::drawHead(Renderer& gfx, float cameraDist, bool depthOnly, const GpuMesh* const other[3]) const {
+    const int l = pick(gfx, cameraDist, depthOnly);
+    gfx.setSurface(&m_headMaps);
+    gfx.drawSkinned(other && other[l] ? *other[l] : m_lod[l].head, Vec3(1, 1, 1), depthOnly);
+    gfx.setSurface(nullptr);
+}
+
 void Soldier::drawPedestrian(Renderer& gfx, float cameraDist, bool depthOnly,
-                             int outfit, int complexion, float flinch) const {
+                             int outfit, int complexion) const {
     // The scene and the camera depth prepass must choose the very same LOD.
     // Lamp and sun shadows can share the least expensive silhouette.
     const bool shadow = depthOnly && !gfx.inDepthPrepass();
@@ -166,11 +173,9 @@ void Soldier::drawPedestrian(Renderer& gfx, float cameraDist, bool depthOnly,
         {1.04f,.92f,.88f}, {.66f,.54f,.48f}, {.83f,.71f,.67f}, {1.11f,1.07f,1.04f},
         {.94f,.92f,.86f}, {.78f,.66f,.55f}, {1.06f,.98f,.90f}, {.86f,.83f,.79f}
     };
-    const Vec3 hit(1.6f, .45f, .40f);
-    const float weight = saturate(flinch);
     gfx.setSurface(&m_bodyMaps);
-    const Vec3 skin = lerp(head[complexion], hit, weight);
-    gfx.drawSkinned(lv.body, lerp(cloth[outfit], hit, weight), false, &skin);
+    const Vec3 skin = head[complexion];
+    gfx.drawSkinned(lv.body, cloth[outfit], false, &skin);
     gfx.setSurface(&m_headMaps);
     gfx.drawSkinned(lv.head, skin, false);
     gfx.setSurface(nullptr);

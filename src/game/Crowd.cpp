@@ -320,7 +320,7 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
         a.ctrl.setWind(m_wind);
         Vec3 p = a.pos();
 
-        a.flinch = damp(a.flinch, 0.0f, 3.0f, dt);
+        a.pushedT = std::max(0.0f, a.pushedT - dt);
         a.goalTimer -= dt;
         a.punchTimer -= dt;
         if (a.scareT > 0.0f && (a.scareT -= dt) <= 0.0f && a.foe < 0 && !a.held) {
@@ -456,8 +456,19 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
                 a.goal = p + desired * 12.0f;
                 gait = 2;
                 a.idleTimer = 0.0f;
-            } else if (a.held) {
+            } else if (a.huffT > 0.0f) {
+                // Turned to whoever it was, until it is said or he is gone.
+                a.huffT -= dt;
+                if (a.huffWho == 0) a.huffAt = playerPos;
+                const Vec3 to(a.huffAt.x - p.x, 0.0f, a.huffAt.z - p.z);
+                if (lengthXZ(to) > 9.0f) a.huffT = 0.0f;
+                else if (lengthXZ(to) > 0.2f) a.ctrl.setAimLock(true, std::atan2(to.x, to.z));
+                a.glanceAt = a.huffAt; a.glanceT = std::max(a.glanceT, 0.3f);
                 desired = Vec3();
+            } else if (a.held) {
+                desired = normalizeSafe(a.heldGo, Vec3());
+                stroll = lengthXZ(a.heldGo) / std::max(a.ctrl.config.walkSpeed, 0.5f);
+                gait = 0;
             } else if (a.idleTimer > 0.0f && !(m_city.walk && m_city.walk->valid())) {
                 // In a town the pedestrian brain owns standing still: this
                 // timer would otherwise freeze somebody next to a kerb with
@@ -765,6 +776,10 @@ Vec3 Crowd::avoidance(Actor& a, int self, const Vec3& dir, float pace,
         const Vec3 x(q.x - p.x, 0.0f, q.z - p.z);
         const float dist = lengthXZ(x);
         if (dist > reach || dist < 1.0e-4f) return;
+        // Whoever stands there has no eyes in his back: he is touched first.
+        if (a.unaware) return;
+        const float yaw = a.ctrl.state().yaw;
+        if (!walking && dist > a.radius + rb + 0.04f && x.x * std::sin(yaw) + x.z * std::cos(yaw) < -0.5f * dist) return;
         const Vec3 v(u.x - w.x, 0.0f, u.z - w.z);
         const float vv = v.x * v.x + v.z * v.z;
         const float b = x.x * v.x + x.z * v.z;
@@ -1234,30 +1249,137 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN, float* outTop) {
     return worst;
 }
 
-// A walk into somebody is a shoulder, not a ghost. The shove is the
-// cancelled close; the look is who just hit you; the stagger only
-// starts once it is a jog. A sprint is still a tackle.
-void Crowd::bowlInto(Character& hitter, float hitterMass,
-                     Character& victim, Knockdown& victimFall, float victimChest,
-                     float reach, Actor* victimActor) {
-    if (victimFall.grounded() || victimFall.phase() == FallPhase::Falling) return;
-    const Vec3 d = victim.state().pos - hitter.state().pos;
-    if (!(lengthXZ(d) <= reach)) return;
-    const Vec3 n = normalizeSafe(Vec3(d.x, 0.0f, d.z), Vec3(0, 0, 1));
-    // Who is actually running at whom. Relative closing alone would blame
-    // a standing body for being arrived at, and knock the sprinter over.
-    const float approach = dot(hitter.state().velocity, n);
-    if (!(approach >= BrushConfig().tackle)) return;      // slower than that is Brush's
-    const float closing = approach - dot(victim.state().velocity, n);
-    if (!(closing >= BrushConfig().tackle)) return;
+// Somebody walked, ran or was thrown into somebody. Both bodies are where the
+// parting has left them; what is settled here is the speed. It is shared by the
+// two weights like in any meeting of two bodies, and handed over by
+// Knockdown::shove in the time that takes, starting this very frame.
+// People about their business see each other and go round, also when they hurry
+// over a crossing; what is left of it is a shoulder. Whoever flees or has lost
+// his balance goes into whoever is there.
+bool Crowd::runsBlind(const Actor& a) const {
+    return a.fall.staggering() || (a.fleeTimer > 0.0f && a.ctrl.state().speed > push.runs);
+}
 
-    if (victimActor) {
-        victimActor->flinch = std::max(victimActor->flinch, saturate(closing / 2.40f));
-        victimActor->glanceAt = hitter.state().pos;
-        victimActor->glanceT = std::max(victimActor->glanceT, 0.85f + 0.55f * saturate(closing / 3.0f));
+void Crowd::pushes(Character& player, float playerMass, Knockdown* playerFall) {
+    const int hero = (int)m_actors.size();
+    const std::vector<BodyTouch>& touch = m_bodies.touches();
+    for (size_t i = 0; i < touch.size(); ++i) {
+        // The deepest place of the pair speaks for it.
+        const BodyTouch* t = &touch[i];
+        bool first = true;
+        for (size_t j = 0; j < touch.size() && first; ++j)
+            if (touch[j].a == t->a && touch[j].b == t->b)
+                if (touch[j].at.depth > t->at.depth || (touch[j].at.depth == t->at.depth && j < i)) first = false;
+        if (!first) continue;
+        if ((t->a == hero) != (t->b == hero)) {
+            // Somebody he goes on pressing while they still step for their balance
+            // takes those steps out of his way.
+            Actor& a = m_actors[(size_t)(t->a == hero ? t->b : t->a)];
+            if (a.fall.shoved() && a.pushedT < push.again - 0.20f) {
+                const Vec3 to(a.pos().x - player.state().pos.x, 0.0f, a.pos().z - player.state().pos.z);
+                const float yaw = player.state().yaw;
+                const Vec3 go(std::sin(yaw), 0.0f, std::cos(yaw)), across(go.z, 0.0f, -go.x);
+                const float is = dot(to, across);
+                if (dot(to, go) > 0.0f)
+                    a.fall.press(across * ((is > 0.03f || (is > -0.03f && (a.entity & 1))) ? push.aside : -push.aside), m_dt);
+            }
+        }
+        if (t->closing < 0.5f) continue;
+        const float height = t->at.point.y;
+
+        // What the arms and feet were doing about it is in the pose the stagger
+        // starts from. Left on, it would be added a second time and then fade.
+        const auto stagger = [&](Actor& a, const Vec3& dv, float up, float turn, const Vec3& from) {
+            const bool was = a.fall.active();
+            a.fall.shove(a.ctrl, dv, up, turn, from);
+            if (was || !a.fall.active()) return;
+            a.brush.reset();
+            m_bodies.loose((int)(&a - m_actors.data()));
+        };
+        struct Side { Character* c; Knockdown* f; Brush* b; const Pose* pose; float m; Actor* a; };
+        const auto side = [&](int who) {
+            if (who == hero) return Side{ &player, playerFall, nullptr, m_playerPose, playerMass, nullptr };
+            Actor& a = m_actors[(size_t)who];
+            return Side{ &a.ctrl, &a.fall, &a.brush, &a.pose, a.mass(), &a };
+        };
+        Side s[2] = { side(t->a), side(t->b) };
+        const Vec3 way = normalizeSafe(Vec3(s[0].c->state().pos.x - s[1].c->state().pos.x, 0.0f,
+                                            s[0].c->state().pos.z - s[1].c->state().pos.z), Vec3(0, 0, 1));
+        // Whoever comes on is the one who pushes. The speeds are those of before
+        // the parting: it does not take any from a pair that rams.
+        const Vec3 v0 = s[0].c->state().velocity, v1 = s[1].c->state().velocity;
+        const bool aComes = -dot(v0, way) > dot(v1, way);
+        Side& by = aComes ? s[0] : s[1];
+        Side& on = aComes ? s[1] : s[0];
+        const Vec3 n0 = aComes ? -way : way;                    // from him into the other
+        const Vec3 rel = by.c->state().velocity - on.c->state().velocity;
+        const float closing = dot(rel, n0);
+        float& cool = on.a ? on.a->pushedT : m_playerPushedT;
+        if (closing < 0.5f || cool > 0.0f) continue;
+        if (on.f && (on.f->grounded() || on.f->phase() == FallPhase::Falling)) continue;
+
+        const float share = by.m / (by.m + on.m);
+        const float give = std::min(closing * share * push.legs, push.most);
+        const float lose = closing * (1.0f - share);
+        const bool seen = on.a && on.a->foe >= 0;
+        if (give < push.felt || seen || (by.a && on.a && !runsBlind(*by.a))) continue;                 // a shoulder: Brush has it
+        cool = push.again;
+
+        // Between where he is and where he was going: a push off the middle also
+        // sends the other one that way.
+        Vec3 n = normalizeSafe(n0 * 0.6f + normalizeSafe(Vec3(rel.x, 0, rel.z), n0) * 0.4f, n0);
+        // Still staggering and run into again: out of the way, to the side he is
+        // on already. Nobody is driven along the street in front of somebody.
+        if (on.a && on.a->fall.shoved()) {
+            const Vec3 go = normalizeSafe(Vec3(by.c->state().velocity.x, 0, by.c->state().velocity.z), n0), across(go.z, 0, -go.x);
+            const float is = dot(on.c->state().pos - by.c->state().pos, across);
+            n = normalizeSafe(n + across * ((is > 0.03f || (is > -0.03f && (on.a->entity & 1))) ? 0.9f : -0.9f), n);
+        }
+        const Vec3 at = t->at.point;
+        const Vec3 faceBy = by.c->state().pos + Vec3(0, by.c->physique().height * 0.92f, 0);
+        const Vec3 faceOn = on.c->state().pos + Vec3(0, on.c->physique().height * 0.92f, 0);
+        const Vec3 arm(at.x - on.c->state().pos.x, 0.0f, at.z - on.c->state().pos.z);
+        const float turn = (arm.z * n.x - arm.x * n.z) * give * 9.0f;    // rad/s about the spine
+
+        if (!on.a) {
+            // The player: a shoulder and a few short strides, never the floor.
+            if (playerFall && !playerFall->sure())
+                playerFall->bumped(player, n * (give * playerMass), playerMass > 0 ? player.physique().height * 0.64f : 1.1f);
+            else player.addImpulse(n * std::min(give, 1.0f));
+            m_playerJolt = { true, at, n, give, faceBy };
+        } else {
+            Actor& a = *on.a;
+            stagger(a, n * give, clampf(height - a.pos().y, 0.50f * a.phys.height, 0.80f * a.phys.height), turn, faceBy);
+            a.upset = std::max(a.upset, give);
+            a.huffWho = by.a ? by.a->entity : 0;
+            a.huffAt = by.c->state().pos;
+            a.idleTimer = 0.0f;
+        }
+        if (!by.a) {
+            player.addImpulse(n0 * -std::min(lose * push.player, std::max(dot(player.state().velocity, n0), 0.0f)));
+            // Out of a sprint it costs him the stride as well.
+            if (closing > 4.0f) player.absorbLand(2.60f + 0.25f * saturate((closing - 4.0f) / 2.5f));
+            m_playerJolt = { true, at, -n0, lose * push.player, faceOn };
+        } else if (by.a->fall.staggering() || lose > 1.2f) {
+            stagger(*by.a, n0 * -lose, 0.60f * by.a->phys.height, 0.0f, faceOn);
+        } else {
+            by.c->addImpulse(n0 * -lose);
+            by.b->jolt(*by.pose, at, -n0, lose, faceOn);
+        }
     }
-    hitter.addImpulse(n * (-closing * 0.35f));
-    victimFall.bumped(victim, n * (closing * hitterMass * 0.55f), victimChest);
+}
+
+// They have their feet back. Whoever has the nerve turns round and wants to know
+// what that was; the others look and get away from there at a quick walk.
+void Crowd::steady(Actor& a) {
+    a.unaware = false;          // he knows now
+    if (a.upset < push.cross) { a.upset = 0.0f; return; }
+    const Vec3 at = a.huffWho == 0 ? m_playerPos : a.huffAt;
+    a.glanceAt = at;
+    a.glanceT = std::max(a.glanceT, 1.6f);
+    if (a.nerve > 0.40f) a.huffT = 1.6f + 0.8f * a.nerve;
+    else a.ped.fright = 1.0f;
+    a.upset = 0.0f;
 }
 
 // A car is a solid, standing or moving, and it is the same solid for the
@@ -1300,7 +1422,6 @@ void Crowd::meetCars(Character& body, float radius, Knockdown* fall,
                 fall->strike(body, along * std::min(carSpeed * 0.30f, 2.6f), 0.12f);
                 if (actor) {
                     actor->health = std::max(0.0f, actor->health - (6.0f + 1.6f * carSpeed));
-                    actor->flinch = 1.0f;
                     actor->hitByRider = c.rider;
                 }
                 hitT = 0.8f;
@@ -1325,7 +1446,6 @@ void Crowd::meetCars(Character& body, float radius, Knockdown* fall,
             fall->strike(body, t.normal * t.closing, c.bumper);
             if (actor) {
                 actor->health = std::max(0.0f, actor->health - t.closing * 3.0f);
-                actor->flinch = 1.0f;
                 actor->glanceAt = c.pos;
                 actor->glanceT = std::max(actor->glanceT, 1.6f);
                 actor->foe = -1;
@@ -1345,7 +1465,6 @@ void Crowd::meetCars(Character& body, float radius, Knockdown* fall,
             // A bumper nosing into your legs gets a look, and a step back.
             actor->glanceAt = c.pos;
             actor->glanceT = std::max(actor->glanceT, 1.1f);
-            actor->flinch = std::max(actor->flinch, 0.25f);
         }
     }
 }
@@ -1368,6 +1487,7 @@ void Crowd::pushOutOfRoad(Actor& a) {
 
 void Crowd::resolve(Character& player, float playerRadius, float dt,
                     Knockdown* playerFall) {
+    m_dt = dt;
     m_contacts = 0;
     m_carContacts = m_carHits = m_runOvers = 0;
     m_playerCarHitT = std::max(0.0f, m_playerCarHitT - dt);
@@ -1376,7 +1496,7 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
         a.hitByRider = -1;
     }
     const float playerMass = std::max(player.mass(), 1.0f);
-    const float playerChest = player.physique().height * 0.64f;
+    m_playerPushedT = std::max(0.0f, m_playerPushedT - dt);
 
     // Who is on the ground. Pairs with one of them in it have rules of their
     // own (FloorPeople::meet), and the cylinders below leave them alone.
@@ -1388,24 +1508,14 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
     m_floor.gather(m_floorMen.data(), (int)m_floorMen.size(), dt);
     const bool playerLow = m_floor.low(0) != nullptr;
 
-    // Player into the crowd, and the crowd into the player. A sprinting
-    // NPC used to only shove; the same momentum that flattened them now
-    // has to be won by the player's own feet.
-    for (Actor& a : m_actors) {
-        if (playerLow || m_floor.low(a.entity)) continue;
-        bowlInto(player, playerMass, a.ctrl, a.fall, a.phys.height * 0.64f,
-                 a.radius + 0.55f, &a);
-        if (playerFall && !playerFall->sure())
-            bowlInto(a.ctrl, a.mass(), player, *playerFall, playerChest,
-                     a.radius + playerRadius + 0.25f, nullptr);
-    }
-
     // Everybody still on their feet, by the bodies that are drawn. Pairs with
     // somebody low in them belong to m_floor.
     m_bodies.begin();
     for (Actor& a : m_actors) {
         const int who = m_bodies.add(a.rig, a.pose, a.ctrl, a.fall.active(), a.entity);
         m_bodies.weigh(who, a.mass(), a.radius);
+        if (runsBlind(a)) m_bodies.ram(who);
+        if (a.pushedT > 0.0f) m_bodies.spare(who);
         if (m_floor.low(a.entity)) m_bodies.leave(who);
     }
     const bool playerHere = !m_playerAboard;
@@ -1414,11 +1524,13 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
         const int who = m_bodies.add(drawn ? *m_playerRig : *m_rig, drawn ? *m_playerPose : m_noPose,
                                      player, playerFall && playerFall->active(), 0);
         m_bodies.weigh(who, playerMass, playerRadius);
+        m_bodies.ram(who);
         if (playerLow) m_bodies.leave(who);
     }
     m_bodies.solve(dt);
     for (int i = 0; i < (int)m_actors.size(); ++i) m_bodies.apply(i, m_actors[(size_t)i].ctrl);
     if (playerHere) m_bodies.apply((int)m_actors.size(), player);
+    pushes(player, playerMass, playerFall);
     m_contacts = m_bodies.contacts();
     m_floor.meet(dt);
 
@@ -1476,6 +1588,7 @@ void Crowd::animate(float dt) {
             if (!a.fall.active()) {
                 a.loco.reset(a.ctrl.state());
                 a.loco.absorbLand(a.ctrl.recover());
+                steady(a);
             }
         } else {
             // A beaten body does not walk evenly. Health is the only
@@ -1534,6 +1647,18 @@ void Crowd::animate(float dt) {
                 a.fall.slip(a.ctrl, saturate((a.ctrl.slideExcess() - 3.20f) / 2.40f));
             a.fists.update(dt, a.ctrl.state(), a.pose);
         }
+        // "What was that?": the forearms come up and open for a moment.
+        a.huff = damp(a.huff, a.huffT > 0.7f && a.huffT < 1.9f && !a.fall.active() && a.foe < 0 ? 1.0f : 0.0f, 9.0f, dt);
+        if (a.huff > 0.01f && !a.fall.active()) {
+            for (int i = 0; i < 2; ++i) {
+                const float s = i ? 1.0f : -1.0f, w = a.huff * (i == (a.entity & 1) ? 1.0f : 0.65f);
+                Quat& up = a.pose.localRot[(size_t)a.rig.upperarm[i]];
+                Quat& low = a.pose.localRot[(size_t)a.rig.lowerarm[i]];
+                up = slerp(up, Quat::rotX(-0.38f) * Quat::rotZ(s * 0.34f) * Quat::rotY(s * 0.75f), w);
+                low = slerp(low, Quat::rotX(-1.15f), w);
+            }
+            a.pose.computeWorld(a.rig.skel);
+        }
         const bool handsUp = a.fists.busy() || a.fists.guarding();
         if (a.react) a.react->setHandsBusy(handsUp, handsUp);
         if (a.react && !a.fall.grounded()) a.react->layer(dt, a.pose);
@@ -1546,9 +1671,14 @@ void Crowd::touch(float dt, const BrushBody* player) {
     m_brushBodies.clear();
     for (Actor& a : m_actors) {
         m_brushBodies.push_back({ &a.brush, &a.rig, &a.pose, a.ctrl.state().velocity, a.steer * a.steerPace,
-                                  a.mass(), a.fall.active() || a.foe >= 0 || a.fists.busy() });
+                                  a.mass(), a.fall.active() || a.foe >= 0 || a.fists.busy(), a.fall.staggering(), a.unaware });
     }
-    if (player) m_brushBodies.push_back(*player);
+    if (player) {
+        m_brushBodies.push_back(*player);
+        if (m_playerJolt.on && player->brush && !player->off)
+            player->brush->jolt(*player->pose, m_playerJolt.at, m_playerJolt.n, m_playerJolt.dv, m_playerJolt.face);
+    }
+    m_playerJolt.on = false;
     brushAll(m_brushBodies.data(), (int)m_brushBodies.size(), dt);
     m_bodies.settle(dt);
     for (Actor& a : m_actors) skin(a);
@@ -1622,7 +1752,6 @@ static void landPunch(Body& v, const FistHit& s, PunchHit& out) {
 // and how it is going: size, nerve, and what is left of you.
 void Crowd::offended(Actor& a, int attacker, const Vec3& attackerPos, float attackerMass,
                      const PunchHit& h) {
-    a.flinch = 1.0f;
     if (a.foe == attacker) return;
     const float odds = a.nerve * saturate(a.health * 0.01f) *
                        clampf(a.phys.mass / std::max(attackerMass, 1.0f), 0.5f, 1.6f);
@@ -1811,7 +1940,6 @@ bool Crowd::knockDown(int entity, const Vec3& dv, float height) {
         if (r == HitResult::None) return false;
         // Whatever hit that hard also hurt, and they will want to be somewhere
         // else once they are up again.
-        a.flinch = 1.0f;
         a.foe = -1;
         a.fleeTimer = 5.0f;
         a.fleeFrom = Vec3(a.pos().x - dv.x, 0.0f, a.pos().z - dv.z);
@@ -1846,7 +1974,6 @@ void Crowd::applyHit(int entity, const Vec3& shooterPos, float damage, Vec3 impu
         Vec3 away = normalizeSafe(Vec3(a.pos().x - shooterPos.x, 0.0f, a.pos().z - shooterPos.z),
                                   Vec3(0, 0, 1));
         a.health -= damage;
-        a.flinch = 1.0f;
         a.foe = -1;
         a.fleeTimer = 4.5f;
         a.fleeFrom = Vec3(shooterPos.x, 0.0f, shooterPos.z);
@@ -1857,7 +1984,7 @@ void Crowd::applyHit(int entity, const Vec3& shooterPos, float damage, Vec3 impu
         // need more than that before they lose a step, so a round is
         // scaled into the same currency a punch already uses. A call
         // with no impulse (a parked nudge, debris after strike) stays
-        // a flinch.
+        // nothing the feet feel.
         Vec3 shove = impulse;
         shove.y = 0.0f;
         if (lengthXZ(shove) < 0.5f)

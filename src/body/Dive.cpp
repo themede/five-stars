@@ -675,6 +675,7 @@ bool RollPath::begin(const RollStart& in, const AcroWorld& w) {
     m_held[0] = m_held[1] = false;
     m_wallN = m_off = Vec3();
     m_haveLast = false;
+    m_haveLegs = false;
     m_landed = in.entry != RollEntry::Hands;
 
     m_com0 = comOf(rig, m_from);
@@ -928,11 +929,11 @@ static float softAbove(float g, float m) { return g >= m ? g : m * std::exp(std:
 
 static constexpr float kAnkleUp = 33.0f * D, kAnkleDown = 42.0f * D;
 
-static LimbSet solveLeg(const HumanRig& rig, Pose& p, int i, Vec3 ankle, const Vec3& pole, const Quat& foot) {
+static LimbSet solveLeg(const HumanRig& rig, Pose& p, int i, Vec3 ankle, const Vec3& pole, const Quat& foot, float tightest) {
     // The calf is against the thigh at some 140 degrees.
     const float L1 = rig.thighLen, L2 = rig.calfLen;
     const auto fold = [&](float deg) { return std::sqrt(L1 * L1 + L2 * L2 - 2.0f * L1 * L2 * std::cos(deg * D)); };
-    const float least = fold(41.0f), hard = fold(24.0f);
+    const float least = fold(41.0f), hard = fold(tightest);
     const Vec3 ahead = normalizeSafe(Vec3(pole.x, 0, pole.z), Vec3(0, 0, 1));
     const auto room = [&](const Vec3& to) {
         const Vec3 h = p.worldPos[(size_t)rig.thigh[i]];
@@ -971,6 +972,7 @@ static LimbSet solveLeg(const HumanRig& rig, Pose& p, int i, Vec3 ankle, const V
 void RollPath::legs(float t, Pose& p, const AcroWorld& w) {
     const HumanRig& rig = *m_rig;
     const float reach = rig.legReach * 0.985f;
+    const float tightest = !m_in.drawn || m_backward || std::fabs(m_rel0) > 100.0f * D ? 24.0f : 34.0f;     // deg left in the knee
     const float face = m_in.heading + key(m_rel, t);
     const Vec3 bodyF = rotate(p.worldRot[(size_t)rig.pelvis], Vec3(0, 0, 1));
     const bool onFeetFirst = m_in.entry != RollEntry::Hands;
@@ -990,7 +992,10 @@ void RollPath::legs(float t, Pose& p, const AcroWorld& w) {
         const bool first = i == m_side;
         const float down = first ? m_T[6] : m_T[6] + second() * (m_T[7] - m_T[6]);
         const float lead = first ? 0.11f : 0.19f;
-        if (t < leave + 0.12f && !(m_in.entry == RollEntry::Hands && inAir)) {
+        // Going forwards one foot is enough to go over from: the one still in the air
+        // trails. Put down in front it would be under the head a moment later.
+        const bool trails = inAir && !m_backward && (m_in.drawn || !onFeetFirst);
+        if (t < leave + 0.12f && !trails) {
             Vec3 a = m_foot0[i];
             const float ground = m_com0.y - m_y0 + rig.ankleHeight;
             const float carried = lengthXZ(wayAt(m_T[2]) - m_com0 - m_dir * distAt(m_T[2]));
@@ -1012,12 +1017,21 @@ void RollPath::legs(float t, Pose& p, const AcroWorld& w) {
             a += m_dir * (0.045f * m_k * heel);
             const float L = length(a - hip);
             // It lets go when its time comes, or when the leg runs out.
-            const float off = std::max(smoothstep01((t - leave + 0.02f) / 0.13f),
+            float off = std::max(smoothstep01((t - leave + 0.02f) / 0.13f),
                                        smoothstep01((L / reach - 0.92f) / 0.35f));
+            // ... or when the seat comes down on it: past that the knee has nowhere
+            // to go, and would turn over from one side of the foot to the other.
+            if (m_in.drawn && onFeetFirst && !m_backward) off = std::max(off, smoothstep01((0.66f - L / reach) / 0.24f));
+            // A foot well out in front is not waited for: the trunk goes over it, and
+            // a leg that held on would end up beside the head.
+            if (m_in.drawn && onFeetFirst && !m_backward) {
+                const float front = smoothstep01((dot(m_foot0[i] - m_com0, m_dir) / m_k - 0.10f) / 0.20f);
+                off = std::max(off, front * smoothstep01((t - 0.03f) / 0.09f));
+            }
             const Quat flat = Quat::rotY(quatYawOf(m_footRot0[i])) * Quat::rotX(0.75f * heel);
             const Vec3 pole = m_in.entry == RollEntry::Hands ? bodyF * 0.9f + out * 0.2f
                                                              : yawFwd(m_in.yaw) + out * 0.2f + Vec3(0, 1.0f, 0);
-            const LimbSet on = solveLeg(rig, p, i, a, pole, flat);
+            const LimbSet on = solveLeg(rig, p, i, a, pole, flat, tightest);
             now = mix(on, had, off);
         } else if (t > down - lead && !m_in.prone) {
             // Coming up: the foot of the leading side first, the other steps past.
@@ -1036,13 +1050,53 @@ void RollPath::legs(float t, Pose& p, const AcroWorld& w) {
                 pitch = 0.95f * over;
             }
             const LimbSet on = solveLeg(rig, p, i, a, yawFwd(face) * 0.8f + bodyF * (m_backward ? 0.0f : 0.4f) + out * 0.12f + Vec3(0, 0.35f, 0),
-                                       Quat::rotY(face + s * 0.10f) * Quat::rotX(pitch));
+                                       Quat::rotY(face + s * 0.10f) * Quat::rotX(pitch), tightest);
             now = mix(had, on, smootherstep01(u * 1.1f));
         }
         p.localRot[th] = now.up;
         p.localRot[ca] = now.fore;
         p.localRot[fo] = now.end;
     }
+}
+
+// A hip and a knee have the weight of the leg on them: they start, turn and stop,
+// at some 15 rad/s at the most. What the plan asks for beyond that is a leg going
+// through itself, and it is made to take its time. By the time the feet are due
+// on the ground again the legs do exactly what they are told.
+void RollPath::legsWithin(float dt, Pose& p) {
+    const HumanRig& rig = *m_rig;
+    const float close = smoothstep01((m_t - m_T[3]) / std::max(m_T[5] - m_T[3], 0.05f));
+    const float w = lerpf(34.0f, 220.0f, close * close), most = lerpf(15.0f, 40.0f, close);
+    const auto turn = [&](const Quat& now, const Quat& want, Vec3& spin) {
+        Quat d = want * conjugate(now);
+        if (d.w < 0.0f) d = Quat(-d.x, -d.y, -d.z, -d.w);
+        const Vec3 v(d.x, d.y, d.z);
+        const float sn = length(v);
+        const Vec3 e = sn > 1.0e-6f ? v * (2.0f * std::atan2(sn, d.w) / sn) : Vec3();
+        // Critically damped, solved and not stepped: the same at any frame rate.
+        const float x = std::exp(-w * dt);
+        const Vec3 b = spin - e * w;                   // of -e, which goes to nothing
+        const Vec3 left = (b * dt - e) * x;
+        Vec3 by = left + e;
+        spin = (b - (b * dt - e) * w) * x;
+        const float an = length(by);
+        if (an > most * dt) { by = by * (most * dt / an); spin = by * (1.0f / dt); }
+        const float n = length(by);
+        return n > 1.0e-6f ? normalize(Quat::axisAngle(by * (1.0f / n), n) * now) : now;
+    };
+    for (int i = 0; i < 2; ++i) {
+        if (!m_haveLegs) {
+            m_legWas[i] = legSet(rig, m_from, i);
+            for (Vec3& s : m_legSpin[i]) s = Vec3();
+        }
+        const LimbSet to = legSet(rig, p, i);
+        LimbSet& s = m_legWas[i];
+        s.up = turn(s.up, to.up, m_legSpin[i][0]);
+        s.fore = turn(s.fore, to.fore, m_legSpin[i][1]);
+        s.end = turn(s.end, to.end, m_legSpin[i][2]);
+        setLeg(rig, p, i, s);
+    }
+    m_haveLegs = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1229,8 +1283,8 @@ void RollPath::clear(Pose& p, const AcroWorld& w) const {
             const Vec3 half = (e + h) * 0.5f;
             // A hand on its edge is as wide as it is long to the knuckles.
             const float edge = 0.030f * std::fabs(rotate(p.worldRot[(size_t)rig.hand[i]], Vec3(0, 0, 1)).y);
-            const float g = std::min({ h.y - w.floorAt(h.x, h.z, under) - (0.032f + 0.018f * lies) * k,
-                                       tip.y - w.floorAt(tip.x, tip.z, under) - (0.018f + edge) * k,
+            const float g = std::min({ h.y - w.floorAt(h.x, h.z, under) - (m_in.drawn ? 0.039f + 0.012f * lies : 0.032f + 0.018f * lies) * k,
+                                       tip.y - w.floorAt(tip.x, tip.z, under) - ((m_in.drawn ? 0.026f : 0.018f) + edge) * k,
                                        2.0f * (half.y - w.floorAt(half.x, half.z, under) - 0.054f * k) });
             const float soft = 0.010f * k;
             if (g < soft)
@@ -1476,10 +1530,13 @@ void RollPath::update(float dt, const AcroWorld& w, Pose& out) {
     m_vel.y = rests ? (c.y - before.y) / dt : vy;
     m_com = c;
     legs(t, out, w);
+    if (m_in.drawn && m_in.entry == RollEntry::Feet) legsWithin(dt, out);
     refresh(rig, out);
     arms(t, out, w);
     refresh(rig, out);
     clear(out, w);
+    // The next frame goes on from the leg that was drawn, ground and all.
+    if (m_haveLegs) for (int i = 0; i < 2; ++i) m_legWas[i] = legSet(rig, out, i);
 
     m_yawOut = wrapPi(m_in.heading + key(m_rel, t));
     m_feet = Vec3(c.x, ground, c.z);
@@ -1529,6 +1586,7 @@ bool Dive::begin(const DiveAsk& a, const AcroWorld& w) {
     const float rel = wrapPi(r.heading - a.yaw);
     m_octant = ((int)std::floor(rel / (PI * 0.25f) + 0.5f) + 8) & 7;
     r.entry = std::fabs(rel) > 112.0f * D && !a.stayDown ? RollEntry::Back : RollEntry::Hands;
+    r.drawn = true;
     const float hurt = std::max(a.limp[0], a.limp[1]);
     r.vigour = clampf(1.0f - 0.35f * a.strain - 0.35f * hurt, 0.55f, 1.0f);
     // What the legs give a body that is standing still. A low one has the

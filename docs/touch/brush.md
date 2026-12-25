@@ -1,5 +1,8 @@
 # Brush: trunk, shoulders and arms next to another person
 
+> Since 25 December 2026 whoever walks or runs **into** somebody pushes them: `bowlInto`, `flinch` and the 3.6 m/s
+> below are gone, see [bump.md](bump.md). `Brush` has what is less than that: a shoulder in passing.
+
 Files: `src/touch/Brush.*`, `tests/touch_brush*`. State on 2026-12-24: three
 rounds done, **not wired into the game**, nothing committed.
 
