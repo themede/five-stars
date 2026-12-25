@@ -49,8 +49,11 @@ int main(int argc, char** argv) {
     };
     // The player goes where people are, and stands about.
     r.f.afoot = true;
-    for (int i = 0; i < 30 * 70; ++i) {
-        if (i % 300 == 0) {
+    // Three corners, for at one it hangs on who happens to come by.
+    const Vec3 corners[] = { Vec3(0, 1.7f, 0), Vec3(60, 1.7f, 90), Vec3(430, 1.7f, -330) };
+    for (int i = 0; i < 30 * 120; ++i) {
+        if (i % 1200 == 0) { const size_t had = heard.size(); r.go(corners[i / 1200], r.f.hour); r.f.afoot = true; std::printf("    %zu lines so far\n", had); }
+        if (i % 300 == 60) {
             const SoulNear* best = nullptr; int crowd = 0;
             for (const SoulNear& n : c.near_()) { int k = 0; for (const SoulNear& o : c.near_()) k += lengthSq(o.pos - n.pos) < 100.0f; if (k > crowd) { crowd = k; best = &n; } }
             if (best) { r.f.player = best->pos + Vec3(1.5f, 0, 0); r.f.eye = r.f.player + Vec3(0, 1.7f, 0); }
@@ -60,7 +63,7 @@ int main(int argc, char** argv) {
     std::printf("    heard in %.0f s:\n", seconds);
     for (size_t i = 0; i < heard.size() && i < 40; ++i) std::printf("      %s\n", heard[i].c_str());
     check((int)c.near_().size() > 40, "residents in the street", fmt("%d", (int)c.near_().size()));
-    check(heard.size() > 12 && most <= 3, "one hears them, three at once at the most", fmt("%d lines, %d talks, %d on the phone, %d to themselves, %d hails, at most %d at once", (int)heard.size(), talk.counts.talks, talk.counts.phones, talk.counts.solo, talk.counts.hails, most));
+    check(heard.size() > 12.0 / 70.0 * seconds && most <= 3, "one hears them, three at once at the most", fmt("%d lines, %d talks, %d on the phone, %d to themselves, %d hails, at most %d at once", (int)heard.size(), talk.counts.talks, talk.counts.phones, talk.counts.solo, talk.counts.hails, most));
     check(1000.0 * talkCost / frames < 0.05, "the talk costs next to nothing", fmt("%.4f ms a frame, worst %.2f; the souls %.4f, worst %.2f", 1000.0 * talkCost / frames, 1000.0 * talkWorst, 1000.0 * c.cost.mean, 1000.0 * c.cost.worst));
 
     // Two who know each other, any two: whole talks.
