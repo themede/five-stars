@@ -136,6 +136,13 @@ void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hid
     gfx.setSurface(nullptr);
 }
 
+void Soldier::drawHead(Renderer& gfx, float cameraDist, bool depthOnly, const GpuMesh* const other[3]) const {
+    const int l = pick(gfx, cameraDist, depthOnly);
+    gfx.setSurface(&m_headMaps);
+    gfx.drawSkinned(other && other[l] ? *other[l] : m_lod[l].head, Vec3(1, 1, 1), depthOnly);
+    gfx.setSurface(nullptr);
+}
+
 void Soldier::drawPedestrian(Renderer& gfx, float cameraDist, bool depthOnly,
                              int outfit, int complexion) const {
     // The scene and the camera depth prepass must choose the very same LOD.

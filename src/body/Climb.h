@@ -179,7 +179,7 @@ private:
     Physique     m_phys;
     ClimbFitness m_fit;
     Sizes        m_z;
-    BodyShape    m_shape;
+    BodyBalls    m_shape;
     LedgeOffer   m_offer;
     Vec3         m_right;
     Vec3         m_drift;
