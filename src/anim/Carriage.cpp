@@ -13,7 +13,7 @@ static inline float sideOf(int i)      { return i == 0 ? -1.0f : 1.0f; }
 // ---------------------------------------------------------------------------
 static float over(float muscle) { return muscle - 0.5f; }
 
-Manner mannerOf(const FigureShape& shape, const Physique& who) {
+Manner mannerOf(const FigureShape& shape, const Physique& who, uint32_t seed) {
     Manner m;
     // Out of its scale is a fault of the caller; it must not grow a body without end.
     float g[kMuscleGroups];
@@ -34,7 +34,7 @@ Manner mannerOf(const FigureShape& shape, const Physique& who) {
 
     m.step     = -0.012f * stout + 0.035f * springy - 0.080f * old - 0.020f * broad;
     m.width    = (0.230f + 0.030f * belly) * stout + 0.200f * thighs - 0.140f * light + 0.100f * old - 0.060f * female;
-    m.stand    = 0.008f * stout + 0.022f * thighs - 0.006f * light + 0.004f * old;
+    m.stand    = 0.012f * stout + 0.022f * thighs - 0.006f * light + 0.004f * old - 0.007f * female;
     m.toeOut   = 0.022f * stout + 0.050f * thighs - 0.030f * light + 0.030f * old - 0.020f * female;
     m.lift     = -0.060f * stout + 0.080f * springy - 0.200f * old;
     m.swing    = -0.070f * stout - 0.420f * broad + 0.030f * light - 0.260f * old + 0.060f * female * (1.0f - broad);
@@ -47,14 +47,36 @@ Manner mannerOf(const FigureShape& shape, const Physique& who) {
     m.leanBack = 0.010f * stout * (1.0f - 0.6f * belly);
     m.bend     = 0.003f * old;
     m.spring   = 0.011f * springy;
-    m.armOut   = 0.150f * broad + 0.010f * stout + 0.030f * old + 0.015f * light;
+    m.armOut   = 0.150f * broad + 0.010f * stout + 0.030f * old;
     m.girdle   = 0.700f * broad + 0.150f * female * (1.0f - broad);
     // Her pelvis tips and turns more with every step, her chest does not lean any more than his.
     m.hipDrop  = 0.018f * female * (1.0f - 0.4f * old) - 0.008f * old;
     m.hipTurn  = 0.250f * female * (1.0f - 0.4f * old);
-    m.kneesOut = 0.060f * stout + 0.250f * thighs;
+    m.kneesOut = 0.060f * stout + 0.160f * thighs;
     m.heavy    = saturate(0.30f * stout + 0.35f * broad);
     m.care     = old;
+
+    if (seed) {
+        // Their own walk. One spread of each number is what tables give between people of one
+        // kind (toes 5 deg, feet 25 mm, stride 5%), taken a little tighter, two spreads at most.
+        uint32_t r = seed * 2654435761u + 77u;
+        const auto one = [&] {
+            float sum = 0;
+            for (int i = 0; i < 3; ++i) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; sum += (float)(r >> 8) / 16777215.0f; }
+            return clampf((sum - 1.5f) * 2.0f, -2.0f, 2.0f);
+        };
+        m.step   += 0.035f * one();
+        m.width  += 0.110f * one();
+        m.toeOut += 0.060f * one();
+        m.lift   += 0.080f * one();
+        m.swing  += 0.150f * one();
+        m.sway   += 0.012f * std::max(one(), 0.0f);
+        m.stoop  += 0.045f * one();
+        m.armOut += 0.025f * std::max(one(), 0.0f);
+        m.girdle += 0.140f * one();
+        m.spring += 0.004f * std::max(one(), 0.0f);
+        m.hipTurn += 0.120f * one();
+    }
 
     // Girths, fitted to the bodies of forge/lib/anatomy (carriage_test girth): a power of
     // the mass this much fat makes of the same lean body, and a share per unit of muscle.

@@ -10,6 +10,7 @@
 #include <memory>
 #include "../src/anim/Alive.h"
 #include "../src/anim/Carriage.h"
+#include "../src/game/Fitness.h"
 #include "carriage_body.h"
 #include "skeleton_gait.h"
 
@@ -127,6 +128,7 @@ struct FigurePerson {
     std::string name;
     FigureShape shape;
     Physique  phys;
+    uint32_t  seed = 0;                       // their own walk: mannerOf
     HumanRig  rig;
     std::shared_ptr<const RealBody> real;     // null: the mesh of today
 };
@@ -176,6 +178,26 @@ inline FigurePerson realOf(const std::string& folder, int f, float age = 30, flo
     return p;
 }
 
+// Somebody of the street by number: proportions, weight, age and habits of their own. In the new
+// skin they wear the body of the nearest figure, on their own bones.
+inline FigurePerson streetPerson(const std::string& folder, uint32_t seed, Figure kind = Figure::Ordinary, float female = -1) {
+    FitPerson q;
+    if (kind == Figure::Ordinary && female < 0) { uint32_t r = seed * 7919u + 3u; q = randomFit(r); }
+    else q = figurePerson(kind, seed, female);
+    FigurePerson p; p.seed = seed; p.shape = q.shape; p.phys = q.who.phys;
+    char t[64]; std::snprintf(t, sizeof t, "%u: %.0f y %.2f m %.0f kg", seed, p.phys.age, p.phys.height, p.phys.mass); p.name = t;
+    const int f = (int)nearestFigure(q.shape);
+    BodySpec spec = q.who.spec; BodyPlan plan = q.who.plan;
+    if (!folder.empty()) for (int z = 0; z < (int)BodyZone::Count; ++z) if ((BodyZone)z != BodyZone::Head) { Vec3& v = plan.at((BodyZone)z); v.x = v.z = plan.height / kPlanRefHeight; }
+    p.rig.build(plan);
+    if (folder.empty()) return p;
+    static HumanRig ref; if (ref.root < 0) ref.build();
+    auto b = std::make_shared<RealBody>();
+    const bool w = spec.female > 0.5f, old = p.phys.age > 60 && (f == 0 || f == 6);
+    if (b->load(folder + "\\" + bodyFile(f, w, old ? 75.0f : 30.0f), ref)) p.real = b;
+    return p;
+}
+
 // A flight of stairs along +Z: level, ten steps up, level, ten down.
 inline float stairsAt(void*, float, float z) {
     const float rise = 0.165f, tread = 0.29f, from = 4.0f, top = 3.0f;
@@ -205,7 +227,7 @@ struct FigureWalker {
         base = w.loco.cfg; move = w.body.config;
         alive.init(&w.rig, 7);
         carriage.init(&w.rig);
-        carriage.setBody(p.shape, p.phys);
+        carriage.setBody(p.shape, p.phys, p.seed);
         if (on) w.loco.cfg = carriage.gait(base);
         w.loco.init(&w.rig);
         w.loco.reset(w.body.state());

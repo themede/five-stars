@@ -16,7 +16,7 @@
 //        /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\"
 //        tests\carriage_view.cpp src\anim\Carriage.cpp src\anim\Alive.cpp src\anim\Locomotion.cpp src\anim\BodyFit.cpp
 //        src\anim\Seated.cpp src\anim\SitDown.cpp src\anim\VehicleEntry.cpp src\anim\Swim.cpp src\anim\WeaponHold.cpp
-//        src\game\Character.cpp src\game\Physique.cpp
+//        src\game\Character.cpp src\game\Physique.cpp src\game\Fitness.cpp src\game\BodyMass.cpp src\game\Person.cpp
 //        src\anim\Skeleton.cpp src\anim\BodyPlan.cpp src\anim\Hands.cpp src\vehicle\Locators.cpp src\vehicle\Chassis.cpp
 //        src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp
 //        src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp
@@ -81,6 +81,7 @@ static std::vector<Frame> film(const FigurePerson& p, bool layer, const std::str
         const auto shown = [&](float t) { for (int i = 0; i < (int)(t * 120); ++i) { s.update(dt, q); if (layer) f.carriage.seat(dt, q); } };
         for (int i = 0; i < 600 && s.feet().z > 0.62f; ++i) shown(1.01f / 120);
         for (int k = 0; k < n; ++k) { out.push_back(take(f, q, Vec3(0, 0, 0.35f), 0)); shown(k < n - 1 ? 0.26f : 0); }
+        std::printf("  soles over the ground on the chair, %s%s: %.0f %.0f mm (standing %.0f)\n", p.name.c_str(), layer ? "" : " plain", 1000 * (q.worldPos[(size_t)f.w.rig.foot[0]].y), 1000 * q.worldPos[(size_t)f.w.rig.foot[1]].y, 1000 * f.w.pose.worldPos[(size_t)f.w.rig.foot[0]].y);
         return out;
     }
     if (what == "up" || what == "down") {
@@ -201,9 +202,10 @@ int main(int argc, char** argv) {
         for (int i = 5; i < argc; ++i) {
             if (!std::strcmp(argv[i], "-plain")) { layer = false; continue; }
             if (!std::strcmp(argv[i], "-blind")) { blind = true; continue; }
-            int f = 0, w = 0, age = 30;
-            if (sscanf_s(argv[i], "%d:%d:%d", &f, &w, &age) != 3) { std::printf("what is '%s'?\n", argv[i]); return 2; }
-            const FigurePerson p = who(f, (float)age, (float)w);
+            int f = 0, w = 0, age = 30; uint32_t seed = 0;
+            if (argv[i][0] == 's') { sscanf_s(argv[i], "s%u:%d:%d", &seed, &f, &w); if (!std::strchr(argv[i], ':')) w = -1; }      // s12 of the street, s12:7:1 of a kind
+            else if (sscanf_s(argv[i], "%d:%d:%d", &f, &w, &age) != 3) { std::printf("what is '%s'?\n", argv[i]); return 2; }
+            const FigurePerson p = seed ? streetPerson(kBodies, seed, (Figure)f, (float)w) : who(f, (float)age, (float)w);
             const int n = what == "stand" ? 3 : what == "walk" || what == "jog" || what == "sprint" || what == "crouch" ? 8 : 10;
             const std::vector<Frame> strip = film(p, layer, what, n);
             st.clear();

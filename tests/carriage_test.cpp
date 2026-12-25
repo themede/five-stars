@@ -13,6 +13,8 @@
 //  grow    thin -> stout -> obese -> bodybuilder -> ordinary while walking: no jump
 //  rates   15 .. 144 frames a second show the same person
 //  stairs  up and down a flight
+//  people  forty of the street with habits of their own
+//  halt    stopping from a jog
 //  arms    the trunk opens them as far as it must, at any frame rate
 //  alive   over anim/Alive.h: soles stay, hands that meet stay together
 //  push    pushed people slide and trip no more than without the layer
@@ -25,7 +27,7 @@
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\carriage_test.cpp
 //        src\anim\Carriage.cpp src\anim\Alive.cpp src\anim\Locomotion.cpp src\anim\BodyFit.cpp
 //        src\anim\Seated.cpp src\anim\Swim.cpp src\anim\WeaponHold.cpp
-//        src\game\Character.cpp src\game\Physique.cpp
+//        src\game\Character.cpp src\game\Physique.cpp src\game\Fitness.cpp src\game\BodyMass.cpp src\game\Person.cpp
 //        src\anim\Skeleton.cpp src\anim\BodyPlan.cpp src\render\MeshBuilder.cpp
 //        /Fobuild\tobj\ /Fe:build\carriage_test.exe
 // =============================================================================
@@ -538,6 +540,57 @@ static void norms() {
     }
 }
 
+// From a jog to a stand: how long it takes, and how long one foot hangs in the air at the end.
+static void halt() {
+    std::printf("halt: from a jog; seconds to stand on both feet, longest time on one foot after the order\n");
+    float ordinary = 0;
+    for (const FigurePerson& p : everybody()) {
+        float time = 0, hang = 0;
+        for (int start = 0; start < 6; ++start) {
+            FigureWalker f; f.init(p, true); const int go = 240 + start * 6; float air = 0, last = 0;
+            for (int i = 0; i < go + 240; ++i) {
+                f.step(1 / 60.0f, order(i < go ? Jog : Stand, 0)); if (i < go) continue;
+                const bool up = f.w.loco.legDebug(0).swinging || f.w.loco.legDebug(1).swinging;
+                air = up ? air + 1 / 60.0f : 0; hang = std::max(hang, air); if (up) last = (float)(i - go) / 60;
+            }
+            time += last / 6;
+        }
+        if (ordinary == 0) ordinary = hang;
+        std::printf("      %-16s %.2f s, on one foot %.2f\n", p.name.c_str(), time, hang);
+        check(p.name + ": hangs on one foot no longer than the ordinary man, times", hang / ordinary, 0, 1.25);
+    }
+}
+
+// People of the street by number, with habits of their own: told apart, nobody strange, soles stay.
+static void people() {
+    std::printf("people: 40 of the street and twins of one build        m/s stride  apart toes  sway stoop swing elbow\n");
+    std::vector<Seen> s; int strange = 0; float slip = 0, extra = 0;
+    for (uint32_t i = 1; i <= 40; ++i) {
+        const FigurePerson p = streetPerson("", i); 
+        const Seen a = watch(p, true, Walk, 60, 6), b = watch(p, false, Walk, 60, 6);
+        const float k = p.phys.height;
+        if (i <= 12) std::printf("      %-28s %5.2f %5.2f %6.3f %5.1f %5.1f %5.1f %5.2f %5.1f\n", p.name.c_str(), a.stride * a.cadence / 120, a.stride, a.width, mannerOf(p.shape, p.phys, i).toeOut / DEG2RAD + 6.9f, a.sway, a.stoop, a.swing, a.out);
+        slip = std::max(slip, a.slip); extra = std::max(extra, a.slip - b.slip);
+        const float cadence = a.cadence;
+        if (!a.finite || a.stride / k < 0.6f || a.stride / k > 1.05f || cadence < 90 || cadence > 145 || a.width / k < 0.045f || a.width / k > 0.17f || a.sway > 11) { ++strange; std::printf("      strange: %s\n", p.name.c_str()); }
+    }
+    check("people outside what is walked by healthy ones", strange, 0, 0);
+    check("soles slide more than without the layer, m", extra, -9, 0.003);
+    float least = 9; std::vector<Manner> m;
+    for (uint32_t i = 1; i <= 40; ++i) m.push_back(mannerOf(FigureShape(), Physique(), i));
+    double mean[7] = {}, dev[7] = {};
+    for (const Manner& q : m) for (int k = 0; k < 7; ++k) mean[k] += q.data()[k] / 40;
+    for (const Manner& q : m) for (int k = 0; k < 7; ++k) dev[k] += sq(q.data()[k] - (float)mean[k]) / 40;
+    for (size_t a = 0; a < m.size(); ++a) for (size_t b = 0; b < a; ++b) {
+        float d = 0; const float unit[7] = { 0.035f, 0.11f, 1, 1, 0.06f, 0.08f, 0.15f };
+        for (int k : { 0, 1, 4, 5, 6 }) d += sq((m[a].data()[k] - m[b].data()[k]) / unit[k]);
+        least = std::min(least, std::sqrt(d));
+    }
+    check("the two most alike of 40 twins, in spreads", least, 0.35, 9);
+    check("the average twin takes the step of the build, share", mean[0], -0.015, 0.015);
+    check("spread of the step, share", std::sqrt(dev[0]), 0.02, 0.05);
+}
+
 // Standing at ease (anim/Alive.h) and the carriage over it.
 static void alive() {
     std::printf("alive: 40 s at ease, a cuff pulled at 20 s\n");
@@ -639,7 +692,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "table")) { table(); return 0; }
     if (argc > 1 && !std::strcmp(argv[1], "girth")) { girth(); return 0; }
     const struct { const char* name; void (*run)(); } parts[] = {
-        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "norms", norms }, { "arms", arms }, { "alive", alive }, { "push", push }, { "ends", ends } };
+        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "norms", norms }, { "arms", arms }, { "alive", alive }, { "people", people }, { "halt", halt }, { "push", push }, { "ends", ends } };
     int ran = 0;
     for (const auto& p : parts) {
         bool want = argc < 2;
