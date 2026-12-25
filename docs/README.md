@@ -25,6 +25,11 @@ in `build\`. The HLSL shaders are compiled to SPIR-V during the build
 editing is live too — you edit a `.hlsl`, press **F5** in the game, `dxcompiler.dll`
 recompiles and overwrites the `.spv`, with no rebuild.
 
+A development build and `build.bat` leave the computer room: 60% of the cores and at most
+70% of the graphics card (`tools/load/cap.ps1`, `src/gpu/LoadGuard.h`; the rules are in
+`CLAUDE.md`). `PM_FULL_LOAD=1` turns that off in the game for measuring frame time; a
+packaged build never has it.
+
 ## Controls
 
 | | |
@@ -3075,7 +3080,7 @@ by the CPU. Screenshots and numbers: `docs/forge/proof/vulkan.md`.
 
 ```
 set B=-spirv -fspv-target-env=vulkan1.3 -fvk-use-dx-layout -fvk-use-dx-position-w
-set R=-fvk-bind-register b1 0 0 2 -fvk-bind-register t3 0 3 1 -fvk-bind-register s2 0 22 1
+set R=-fvk-bind-register b1 0 0 2 -fvk-bind-register t3 0 3 1 -fvk-bind-register s2 0 23 1
 dxc -T vs_6_0 -E VSMain %B% %R% tests\gpu_gfx.hlsl -Fo build\gpu_gfx_vs.spv
 dxc -T ps_6_0 -E PSMain %B% %R% tests\gpu_gfx.hlsl -Fo build\gpu_gfx_ps.spv
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\gpu_gfx.cpp

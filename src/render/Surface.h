@@ -52,6 +52,10 @@ struct SurfaceMaps {
     // architecture can instead take broad variations in world space.
     bool  fitBox = false;
     bool  weathering = false;
+    // tile_Height.png of a baked tile, and what it means: see tiles::Tile.
+    std::string height;
+    float deep = 0;
+    int   across = 0, rows = 0;
 };
 
 // Looks in `folder` for the names the scan libraries use - Color/Albedo/Diffuse
@@ -74,6 +78,10 @@ public:
     gpu::View* orm()    const { return m_ormTex    ? m_ormTex->srv()    : nullptr; }
 
     float tilesPerMetre()  const { return m_tiles; }
+    // Relief the shader walks through; 0 when the folder had no height map.
+    float deep()           const { return m_deep; }
+    int   across()         const { return m_across; }
+    int   rows()           const { return m_rows; }
     float normalStrength() const { return m_normalStrength; }
     bool  modulates()      const { return m_modulate; }
     bool  fitsBox()        const { return m_fitBox; }
@@ -104,6 +112,8 @@ private:
     bool  m_modulate = false;
     bool  m_fitBox = false, m_weathering = false, m_foliage = false, m_worn = false;
     int   m_width = 0, m_height = 0;
+    float m_deep = 0;
+    int   m_across = 0, m_rows = 0;
     std::string m_name;
 };
 

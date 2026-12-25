@@ -64,7 +64,8 @@ bool saveWorld(const char* path, const WorldSave& s, std::string& error) {
         std::fprintf(f, "gun %d %d %d\n", s.weapon, s.mag, s.reserve) >= 0 &&
         std::fprintf(f, "health %.3f\n", s.health) >= 0 &&
         std::fprintf(f, "woman %d\n", s.woman ? 1 : 0) >= 0 &&
-        std::fprintf(f, "times %d\n", s.timesSquare ? 1 : 0) >= 0;
+        std::fprintf(f, "times %d\n", s.timesSquare ? 1 : 0) >= 0 &&
+        std::fprintf(f, "newyork %d\n", s.newYork ? 1 : 0) >= 0;
     for (const std::string& w : s.wear) wrote = wrote && std::fprintf(f, "wear %s\n", w.c_str()) >= 0;
     wrote = wrote && std::fflush(f) == 0 && std::ferror(f) == 0;
     const int closed = std::fclose(f);
@@ -182,6 +183,11 @@ bool loadWorld(const char* path, WorldSave& out, std::string& error) {
         if (isKey(line, "times")) {
             int t = 0;
             s.timesSquare = parseInts(afterKey(line, "times"), &t, 1) && t == 1;
+            continue;
+        }
+        if (isKey(line, "newyork")) {
+            int t = 0;
+            s.newYork = parseInts(afterKey(line, "newyork"), &t, 1) && t == 1;
             continue;
         }
         if (isKey(line, "wear")) {

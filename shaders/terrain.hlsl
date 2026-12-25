@@ -373,13 +373,20 @@ Ground evalGround(float3 wpos, float dist, float2 dx, float2 dy)
 }
 
 // Water lying on it. `low` is how deep the pixel sits in its own relief.
-float poolMask(float2 p, float low, float paved, float turf, float up)
+float poolMask(float3 wpos, float low, float paved, float turf, float up)
 {
+    const float2 p = wpos.xz;
+    float field = streetWaterWeight(wpos);
+    float real = 0.0;
+    if (field > 0.0)
+        real = smoothstep(0.0, 1.8, streetWater(p).x - 0.8 + (low - 0.5) * 3.0) * saturate(up * 6.0 - 5.0) * (1.0 - 0.9 * turf);
+    if (field > 0.99) return real;
     float wet = saturate(gWet.x);
-    if (wet < 0.15) return 0.0;
+    if (wet < 0.15) return real * field;
     float n = gTerNoise.SampleLevel(gTerWrap, p * 0.047, 0).g * 0.62 + gTerNoise.SampleLevel(gTerWrap, p * 0.23, 0).r * 0.38;
     float level = (wet - 0.25) * 0.95 - n * 1.95 + 0.24 - 0.14 * (1.0 - paved);
-    return smoothstep(0.0, 0.09, level + (low - 0.5) * 0.24) * saturate(up * 6.0 - 5.0) * (1.0 - 0.9 * turf) * lerp(0.8, 1.0, paved);
+    float far = smoothstep(0.0, 0.09, level + (low - 0.5) * 0.24) * saturate(up * 6.0 - 5.0) * (1.0 - 0.9 * turf) * lerp(0.8, 1.0, paved);
+    return lerp(far, real, field);
 }
 
 float3 rainRipples(float2 p, float3 N, float amount)
@@ -425,17 +432,25 @@ float4 PSMain(VSOut i) : SV_Target
 
     // ---- weather -----------------------------------------------------------
     float wet = saturate(gWet.x);
-    if (wet > 0.01)
+    if (wet > 0.01 || gPuddle.y > 0.0)      // puddles outlive the film
     {
         base *= lerp(1.0, lerp(0.64, 0.46, g.porous), wet);
         rough = lerp(rough, lerp(0.26, 0.58, g.porous), wet * 0.9);
-        float pool = poolMask(p, 1.0 - g.h, g.paved, g.turf, Ng.y);
-        base = lerp(base, base * 0.52, pool);
+        float pool = poolMask(i.wpos, 1.0 - g.h, g.paved, g.turf, Ng.y);
+        float field = streetWaterWeight(i.wpos);
+        float2 sw = field > 0.0 ? streetWater(p) : 0.0;
+        base = underStreetWater(base, lerp(4.0, sw.x, field), pool);
         rough = lerp(rough, 0.035, pool);
+        churnedWater(base, rough, p, sw.y * field, pool);
         ao = lerp(ao, 1.0, pool);
         N = normalize(lerp(N, float3(0, 1, 0), pool * 0.94));
         float rain = saturate(gAtmos.z) * wet * saturate(1.0 - (dist - 8.0) / 26.0);
-        if (rain > 0.002) N = rainRipples(p, N, rain * (0.12 + 2.0 * pool));
+        if (rain > 0.002) N = rainRipples(p, N, rain * 0.12 * (1.0 - pool));
+        if (pool > 0.002)
+        {
+            float2 slope = streetRipples(p, saturate(gAtmos.z), sw.y * field, sqrt(max(length(dx) * length(dy), 1e-10)));
+            N = normalize(N + float3(slope.x, 0.0, slope.y) * pool);
+        }
     }
     float snowAmt = terSnow(p);
     float snow = 0.0;
@@ -471,13 +486,13 @@ float4 PSPrepass(VSOut i) : SV_Target
     float3 N = normalize(i.nrm);
     float rough = 0.90;
     float wet = saturate(gWet.x);
-    if (wet > 0.01)
+    if (wet > 0.01 || gPuddle.y > 0.0)      // puddles outlive the film
     {
         float4 f0 = terFields(p);
         float turf = terCover(p).r;
         float paved = saturate(-f0.x * 12.0);
         rough = lerp(rough, lerp(0.58, 0.30, paved), wet * 0.9);
-        rough = lerp(rough, 0.035, poolMask(p, 0.5, paved, turf * (1.0 - paved), N.y));
+        rough = lerp(rough, 0.035, poolMask(i.wpos, 0.5, paved, turf * (1.0 - paved), N.y));
     }
     if (waterExists())
     {

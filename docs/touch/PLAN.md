@@ -15,7 +15,7 @@ taken with rough capsules, about 1 cm off; "after" with those measured on the me
 | --- | --- | --- | --- |
 | Pressed together: face, back, side; the other one 1.55 / 1.79 / 1.96 m | 25-33 cm of air | -1.0 to +0.5 cm | -1 to +4 cm |
 | Walking at 3.3 m/s into somebody standing | hand 16 cm in the chest, 16 frames | 0.4 cm at most | 2 cm, 2 frames |
-| Running at 6.2 m/s into somebody standing | thigh 12 cm in the thigh, 52 frames | 2.7 cm for one frame; they are knocked over | 2 cm, 2 frames |
+| Running at 6.2 m/s into somebody standing | thigh 12 cm in the thigh, 52 frames | 2.7 cm for one frame; they are knocked over ([bump.md](bump.md)) | 2 cm, 2 frames |
 | The one walked into | chest turns 5 degrees, slides 1.29 m | turns 15-26 degrees, moves 0.42 m at most | 10-35 degrees, 0.5 m |
 | A punch that counts | fist 2-26 cm away from the skin | 1 cm into it, every time | within 2 cm |
 | Walking over somebody lying down | shin 18 cm in the chest, 38 frames | never inside | 3 cm |
@@ -37,12 +37,12 @@ cylinders (who is near) --> BodyShape of both --> touchBodies: where, with what,
         (BodyContact)       way (Brush)          on the skin (Fist)   whoever lies (Underfoot)
 ```
 
-The order of a frame, in `Crowd` and `main.cpp`: `think` -> `resolve` (floor, tackles from 3.6 m/s, parting, walls and
+The order of a frame, in `Crowd` and `main.cpp`: `think` -> `resolve` (floor, parting, pushes, walls and
 cars) -> `animate` (gait or fall, feet, fists, `HitReact`) -> `touch` (`Brush`, then the last parting of the poses) ->
 `resolveFight`. Who wires something new keeps this order: `touch` needs finished poses.
 
 Parts of the body come from `src/body/BodyTypes.h`. Reactions to a hit are `HitReact` and `Knockdown`; there is no
-second system. Details: [shape.md](shape.md), [brush.md](brush.md), [fist.md](fist.md), [floor.md](floor.md). Their
+second system. Details: [shape.md](shape.md), [brush.md](brush.md), [fist.md](fist.md), [floor.md](floor.md), [bump.md](bump.md). Their
 "wiring" sections are done; they stay as a description of what was inserted.
 
 To look at it in the game, with the pictures landing in the current folder:
@@ -51,7 +51,8 @@ To look at it in the game, with the pictures landing in the current folder:
 person.exe -touchdemo 1 -shot 4.6 -sequence -notraffic -fists -nohud
 ```
 
-1 is a shoulder at a walk, 2 straight on at a jog, 3 punches, 4 somebody lying down. Run it from the root of the
+1 is a shoulder at a walk, 2 straight on at a jog, 3 punches, 4 somebody lying down, 6 any meeting from a fixed lens
+(`-bump`, [bump.md](bump.md)). Run it from the root of the
 repository.
 
 ## 3. Still red or not good

@@ -18,6 +18,7 @@ static double profNow() {
 static const VkPipelineStageFlags2 kShaderStages = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 static const VkDeviceSize kBlockSize = 64ull << 20;
 static const VkDeviceSize kChunkSize = 32ull << 20;
+static const size_t kSpareChunks = 4;             // kept for the next busy frame; loading a city takes twenty, once
 static const VkDeviceSize kFlushStaging = 256ull << 20;
 
 static VkDeviceSize alignUp(VkDeviceSize v, VkDeviceSize a) { return a ? (v + a - 1) / a * a : v; }
@@ -66,11 +67,16 @@ static uint32_t blockBytes(VkFormat f) {
 }
 
 // ================================================================== memory ==
-MemoryStats Device::memoryStats() const {
+MemoryStats Device::memoryStats(bool kinds) const {
     MemoryStats s;
     if (!m_ctx.device()) return s;
     s.localAllocated = m_localAllocated;
     s.localPeak = m_localPeak;
+    if (kinds) for (const DeviceBuffer* b : m_liveBuf)
+        (b->m_usage & BufAccel ? s.accels : b->m_usage & BufIndex ? s.indices : s.vertices) += b->m_alloc.size;
+    if (kinds) for (const Texture* t : m_liveTex)
+        (t->m_desc.usage & (UsageColor | UsageDepth | UsageStorage) ? s.targets : s.pictures) += t->m_alloc.size;
+    for (const Chunk& c : m_chunks) s.rings += c.size;
     s.hasBudget = m_ctx.hasMemoryBudget();
     VkPhysicalDeviceMemoryBudgetPropertiesEXT budget = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
     if (s.hasBudget) {
@@ -140,23 +146,23 @@ bool Device::allocate(const VkMemoryRequirements& r, VkMemoryPropertyFlags want,
 void Device::freeAllocation(Allocation& a) {
     if (a.block < 0 || a.block >= (int)m_blocks.size()) { a = Allocation(); return; }
     Block& b = m_blocks[(size_t)a.block];
-    if (b.dedicated) {
+    auto giveBack = [&] {
         if (b.map) vkUnmapMemory(m_ctx.device(), b.mem);
         vkFreeMemory(m_ctx.device(), b.mem, nullptr);
         if (localHeap(m_ctx.memoryProperties(), b.type)) m_localAllocated -= b.size;
         b = Block();
-        a = Allocation();
-        return;
-    }
+    };
+    if (b.dedicated) { giveBack(); a = Allocation(); return; }
     VkDeviceSize off = a.offset, size = a.size;
     auto next = b.free.lower_bound(off);
     if (next != b.free.end() && off + size == next->first) { size += next->second; next = b.free.erase(next); }
     if (next != b.free.begin()) {
         auto prev = std::prev(next);
-        if (prev->first + prev->second == off) { prev->second += size; a = Allocation(); return; }
-    }
-    b.free[off] = size;
+        if (prev->first + prev->second == off) { prev->second += size; off = prev->first; size = prev->second; }
+        else b.free[off] = size;
+    } else b.free[off] = size;
     a = Allocation();
+    if (off == 0 && size == b.size) giveBack();          // nobody lives there any more
 }
 
 // ==================================================================== ring ==
@@ -577,7 +583,7 @@ Program* Device::createProgram(const std::vector<uint32_t>& vsCode, const char* 
             } else if (set == 1 && op == 26 && b >= kTexSlots && b < kTexSlots + kSampSlots) {
                 p->m_sampMask |= 1u << (b - kTexSlots);
             } else {
-                error = "a shader resource is outside the engine's slots (b0-b11, t0-t19, s0-s5)"; return false;
+                error = "a shader resource is outside the engine's slots (b0-b11, t0-t20, s0-s5)"; return false;
             }
         }
         return true;
@@ -786,6 +792,7 @@ bool Device::init(const Desc& d) {
         f.chunks.push_back(c); f.chunk = 0; f.offset = kCBRange;
     }
     m_ready = true;
+    m_load.start();
     {
         char v[8] = {};
         m_prof.on = GetEnvironmentVariableA("PM_GFX_PROFILE", v, sizeof(v)) > 0 && v[0] == '1';
@@ -970,7 +977,7 @@ void Device::ensureFrame() {
     // The ring: keep the frame's own chunk, hand the extras back.
     for (size_t i = 1; i < f.chunks.size(); ++i) {
         const int c = f.chunks[i];
-        if (m_chunks[(size_t)c].size == kChunkSize) m_freeChunks.push_back(c);
+        if (m_chunks[(size_t)c].size == kChunkSize && m_freeChunks.size() < kSpareChunks) m_freeChunks.push_back(c);
         else { const VkDescriptorSet sets[2] = { m_chunks[(size_t)c].set, m_chunks[(size_t)c].set2 }; vkFreeDescriptorSets(m_ctx.device(), m_pool, 2, sets); vkDestroyBuffer(m_ctx.device(), m_chunks[(size_t)c].buf, nullptr);
                freeAllocation(m_chunks[(size_t)c].alloc); m_chunks[(size_t)c] = Chunk(); }
     }
@@ -1078,6 +1085,7 @@ void Device::present(bool vsync) {
         if (m_prof.last > 0.0) { m_prof.frameMs += now - m_prof.last; ++m_prof.frames; }
         m_prof.last = now;
     }
+    m_load.frame();
 }
 
 void Device::writeProfile() {

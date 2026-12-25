@@ -62,11 +62,13 @@ static const RadioSeg kFever[] = {
 };
 
 static const RadioStationDef kStations[] = {
-    { "COAST", "Coast FM",     kCoast, (int)(sizeof(kCoast) / sizeof(kCoast[0])),  0.0f },
-    { "VROCK","Vice Rock",    kRock,  (int)(sizeof(kRock)  / sizeof(kRock[0])),  11.0f },
-    { "PULSE","Pulse 9",      kPulse, (int)(sizeof(kPulse) / sizeof(kPulse[0])),   7.5f },
-    { "WTLK", "Talk AM",      kTalk,  (int)(sizeof(kTalk)  / sizeof(kTalk[0])),    3.0f },
-    { "FEVER","Fever Night",  kFever, (int)(sizeof(kFever) / sizeof(kFever[0])),  15.0f },
+    { "ESCAPE", "The Fire Escape",  kCoast, (int)(sizeof(kCoast) / sizeof(kCoast[0])),  0.0f },
+    { "STOOP", "Stoop Radio",  kRock,  (int)(sizeof(kRock)  / sizeof(kRock[0])),  11.0f },
+    { "MIRROR", "Mirror Ferry",  kPulse, (int)(sizeof(kPulse) / sizeof(kPulse[0])),   7.5f },
+    { "BASEMENT", "Basement Door",  kTalk,  (int)(sizeof(kTalk)  / sizeof(kTalk[0])),    3.0f },
+    { "AZOTEA", "Radio Azotea",  kFever, (int)(sizeof(kFever) / sizeof(kFever[0])),  15.0f },
+    { "QUIET CAR", "The Quiet Car", kCoast, (int)(sizeof(kCoast) / sizeof(kCoast[0])), 5.0f },
+    { "LAST TRAIN", "After the Last Train", kPulse, (int)(sizeof(kPulse) / sizeof(kPulse[0])), 9.0f },
 };
 
 static constexpr int kStationN = (int)(sizeof(kStations) / sizeof(kStations[0]));

@@ -28,6 +28,7 @@ void Character::init(const Vec3& pos, float yaw) {
     m_liftVel = 0.0f;
     m_wet = 0.0f;
     m_sink = 0.0f;
+    m_wadeMM = m_wade = 0.0f;
 }
 
 void Character::setGroundNormal(const Vec3& n) {
@@ -221,6 +222,12 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // the gait does.
     gaitSpeed *= m_mediumSpeed * m_hurtScale * m_heatScale;
 
+    // The street's own water: a puddle over the soles is work at every step.
+    const float deep = smoothstep01((m_wadeMM - 10.0f) / 38.0f);
+    m_wade = (deep > 0.0f || m_wade > 1.0e-3f) ? damp(m_wade, deep, 9.0f, dt) : 0.0f;
+    if (m_wade > 0.0f)
+        gaitSpeed *= 1.0f - m_wade * lerpf(0.12f, 0.26f, saturate(m_st.speed / std::max(config.sprintSpeed, 1.0f)));
+
     // Somebody hurt who has run himself empty sinks toward a walk. Healthy legs
     // still jog: a sprint that ends slower than a jog is no use to anybody.
     if (useGait == 1 && spent > 0.75f)
@@ -381,7 +388,7 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     if (!hasInput)
         m_targetSpeedSmoothed = damp(m_targetSpeedSmoothed, 0.0f, 8.0f, dt);
     else if (targetSpeed < m_targetSpeedSmoothed - 0.15f)
-        m_targetSpeedSmoothed = damp(m_targetSpeedSmoothed, targetSpeed, 1.55f, dt);
+        m_targetSpeedSmoothed = damp(m_targetSpeedSmoothed, targetSpeed, 1.55f + 6.0f * m_wade, dt);
     else
         m_targetSpeedSmoothed = damp(m_targetSpeedSmoothed, targetSpeed, useGait > 0 ? 7.0f : 3.40f, dt);
 

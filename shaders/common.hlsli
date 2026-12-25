@@ -48,6 +48,8 @@ cbuffer CBObject : register(b1)
     // set is painted for it, see applyUniqueSurface), y normal strength,
     // z 0 = off, 1 = replace colour, 2+mean = modulate by colour/mean,
     // w which of its maps exist as a bit field (1 colour, 2 normal,
+    // 256 relief: normal.a is a height and gDetailParams.xyz are the units
+    // across, the rows and the depth in metres, see tiles::Tile;
     // 4 material), 8 fit a panel onto a unit box, 16 world weathering.
     float4 gSurface;
     // One per material slice, for the scans the character wears:
@@ -69,6 +71,9 @@ cbuffer CBBones : register(b2)
     float4 gFaceMore;    // x pupil, y sneer, z convergence
     uint4  gFlesh[3];    // FleshPose, src/anim/SoftFlesh.h
     uint4  gSkinLook;    // SkinLook, src/game/SkinState.h
+    // One person's own wetness, src/game/WetBody.h
+    float4 gBodyWet;     // x hair, y shoulders, z trunk, w thighs
+    float4 gBodyWetLow;  // x shins, y shoes, z water running over them, w 1 = use it, 0 = as wet as the street
 };
 #include "living.hlsli"
 
@@ -79,7 +84,12 @@ cbuffer CBWeather : register(b3)
     float4 gWet;     // x = wetness, y = snow cover, z = lightning flash, w = precipitation
     float4 gWind;    // xyz = wind velocity (m/s), w = gust 0..1
     float4 gAtmos;   // x = fog density, y = temperature C, z = rain, w = snow
+    float4 gPuddle;  // x = 1 / window size, y = half window (0 = no field), zw = its middle
 };
+
+// The water in the street, world/StreetWater.h: the same depth the tyres and
+// the shoes feel. r = sqrt(mm / 64), g = stir (1 = something just went through).
+Texture2D gStreetWater : register(t20);
 
 // Water. All zero - in particular a wave count of zero and a level far below
 // anything - means "there is no sea in this world", and every shader behaves
@@ -96,11 +106,22 @@ cbuffer CBWater : register(b6)
     float4 gWaterAbsorb;   // rgb = extinction per metre, w = foam amount
     float4 gShore;         // xy = shore normal (xz), z = distance, w = max depth
     float4 gShoreB;        // x = slope length, y = wobble amp, z = wobble length, w = bed relief
+    float4 gShoreC;        // x = far bank along the normal (0 none), y = headland, z = beach slope length
+    float4 gShoreBasin;    // a dock cut into the far bank: x0 z0 x1 z1
     float4 gWaveA[8];      // x dirX, y dirZ, z amplitude, w wave number
     float4 gWaveB[8];      // x omega, y phase, z steepness
 };
 
 bool waterExists() { return gWaterParams.w > 0.5; }
+
+// Out into the water from the land on the other bank: x past its quays, y past its
+// beach. Mirrors Water::farShore.
+float2 waterFarShore(float2 p)
+{
+    float2 n = gShore.xy;
+    float quay = max(gShoreC.x - dot(p, n), min(gShoreBasin.z - p.x, min(p.y - gShoreBasin.y, gShoreBasin.w - p.y)));
+    return float2(quay, p.x * n.y - p.y * n.x - gShoreC.y);
+}
 
 // Signed distance out to sea from the shore line. Mirrors Water::shoreDistance.
 float waterShoreDist(float2 p)
@@ -109,7 +130,13 @@ float waterShoreDist(float2 p)
     float along = p.x * n.y - p.y * n.x;
     float wob = gShoreB.y * (sin(along / max(gShoreB.z, 1.0)) * 0.7 +
                              sin(along / max(gShoreB.z * 0.37, 1.0)) * 0.3);
-    return dot(p, n) - gShore.z + wob;
+    float d = dot(p, n) - gShore.z + wob;
+    if (gShoreC.x > 0.0)
+    {
+        float2 o = waterFarShore(p);
+        d = min(d, max(o.x, o.y));
+    }
+    return d;
 }
 
 // The sea bed, and zero on dry land - so it is also the terrain height the
@@ -119,6 +146,11 @@ float waterBed(float2 p)
     float d = waterShoreDist(p);
     if (d <= 0.0) return 0.0;
     float y = -gShore.w * (1.0 - exp(-d / max(gShoreB.x, 1.0)));
+    if (gShoreC.x > 0.0)
+    {
+        float2 o = max(waterFarShore(p), 0.0);
+        y = max(y, -gShore.w * max(1.0 - exp(-o.x / max(gShoreB.x, 1.0)), 1.0 - exp(-o.y / max(gShoreC.z, 1.0))));
+    }
     y += gShoreB.w * saturate(d / 6.0) * sin(p.x * 0.21 + 1.3) * sin(p.y * 0.17 - 0.7);
     return y;
 }
@@ -897,12 +929,101 @@ float weatherHash(float2 p)
 
 // Standing water in the hollows. Dry ground never lights up; a soaked street
 // floods the flats and leaves the crowns of the cobbles dry. Walls shed it.
+// How far the field may be trusted here: 1 near the camera and at street level,
+// 0 past its edge and on anything raised above the street.
+float streetWaterWeight(float3 p)
+{
+    if (gPuddle.y <= 0.0) return 0.0;
+    float2 d = abs(p.xz - gPuddle.zw);
+    return saturate((gPuddle.y - max(d.x, d.y)) / 6.0) * saturate((0.45 - abs(p.y)) / 0.10);
+}
+
+// x = millimetres of standing water, y = stir. Bilinear by hand: the window is
+// a torus and not every pass has a wrapping sampler.
+float2 streetWater(float2 p)
+{
+    uint n, h;
+    gStreetWater.GetDimensions(n, h);
+    float2 t = p * gPuddle.x * (float)n - 0.5;
+    float2 f = frac(t);
+    int2 c = (int2)floor(t);
+    int m = max((int)n, 1);
+    // Unsigned: Vulkan leaves the remainder of a negative number undefined, and the
+    // card moved every puddle west or south of the origin 32 m from where it is felt.
+    int2 a = (int2)((uint2)(c + m * 65536) % (uint)m), b = (a + 1) % m;
+    float2 s = lerp(lerp(gStreetWater.Load(int3(a, 0)).rg, gStreetWater.Load(int3(b.x, a.y, 0)).rg, f.x),
+                    lerp(gStreetWater.Load(int3(a.x, b.y, 0)).rg, gStreetWater.Load(int3(b, 0)).rg, f.x), f.y);
+    return float2(s.x * s.x * 64.0, s.y);
+}
+
+// The slope of standing water: a ring for every drop that has just landed, and
+// the chop behind a wheel or a foot. `foot` is the pixel's size in metres.
+float2 streetRipples(float2 p, float rain, float stir, float foot)
+{
+    float2 g = 0.0;
+    float t = gCamPos.w;
+    float fine = saturate(1.6 - foot * 90.0);
+    [branch] if (rain > 0.002 && fine > 0.0)
+    {
+        [unroll] for (int k = 0; k < 4; ++k)
+        {
+            // Four sheets of cells turned against each other. A cell holds one
+            // drop at a time, somewhere else in it each time round.
+            float size = 0.21 + 0.083 * (float)k, a = 0.7 + 1.9 * (float)k;
+            float2 q = float2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)) / size;
+            float2 c = floor(q);
+            float h = frac(sin(dot(c, float2(12.9898, 78.233)) + (float)k * 3.7) * 43758.5453);
+            float beat = t * (1.25 + 0.5 * h) + h * 17.0;
+            float2 r = frac(sin(float2(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3))) + floor(beat) * 1.37) * 43758.5453);
+            if (frac(r.x * 7.13 + r.y * 3.71) > saturate(rain * 1.6)) continue;      // no drop this time
+            float2 d = frac(q) - (0.36 + 0.28 * r);
+            float l = length(d) + 1e-4, ph = frac(beat);
+            float x = (l - ph * 0.34) * 15.0;                                       // rings run outwards
+            float wave = x * exp(-x * x) * 2.3 * (1.0 - ph) * (1.0 - ph) * saturate((0.36 - l) * 12.0);
+            float2 s = d / l * wave;
+            g += float2(s.x * cos(a) + s.y * sin(a), -s.x * sin(a) + s.y * cos(a));
+        }
+        g *= 0.42 * fine;
+    }
+    if (stir > 0.004)
+    {
+        float2 w = float2(sin(p.x * 23.0 + p.y * 9.0 + t * 9.0) + 0.6 * sin(p.x * 41.0 - p.y * 31.0 - t * 14.0),
+                          sin(p.y * 25.0 - p.x * 7.0 - t * 10.0) + 0.6 * sin(p.y * 43.0 + p.x * 29.0 + t * 13.0));
+        g += w * 0.11 * stir * saturate(1.3 - foot * 30.0);
+    }
+    return g;
+}
+
+// What is left of the ground's colour under this much street water: it is not
+// clean, a centimetre already takes the lighter stones down.
+float3 underStreetWater(float3 c, float mm, float water)
+{
+    float3 through = c * 0.62 * exp(-mm * float3(0.050, 0.055, 0.064));
+    return lerp(c, through + float3(0.012, 0.011, 0.009) * (1.0 - exp(-mm * 0.055)), water);
+}
+
+// Water that a wheel or a foot has just been through is full of air: paler, and
+// no mirror until the bubbles are gone.
+void churnedWater(inout float3 c, inout float r, float2 p, float stir, float water)
+{
+    if (stir < 0.3) return;
+    // Torn into shreds of foam that thin out as it calms down.
+    float n = skyNoise(p * 6.0) * 0.55 + skyNoise(p * 19.0) * 0.45;
+    float a = saturate(stir * 1.4 - 0.4) * water;
+    a *= smoothstep(0.75 - 0.55 * a, 1.05 - 0.45 * a, n + 0.15) * 0.8 + 0.2;
+    c = lerp(c, float3(0.24, 0.245, 0.24), a * 0.42);
+    r = lerp(r, 0.30, a);
+}
+
 float puddleMask(float3 worldPos, float3 N)
 {
+    float field = streetWaterWeight(worldPos);
+    if (gMaterial.w >= 2.0) return 0.0;                 // lacquer: a car has drops, not puddles
+    if (field > 0.99) return smoothstep(0.5, 2.4, streetWater(worldPos.xz).x) * saturate(N.y * 6.0 - 5.0);
     float wet = saturate(gWet.x);
     if (wet < 0.08) return 0.0;
     float up = saturate(N.y);
-    float cell = weatherHash(floor(worldPos.xz * 1.65));
+    float cell = saturate((skyNoise(worldPos.xz * 1.65) - 0.5) * 1.5 + 0.5);     // patches, not squares
     float fine = weatherHash(worldPos.xz * 0.37);
     float hollow = cell * 0.70 + fine * 0.30;
     return saturate((wet - 0.22) * 1.55 - hollow * 0.95) * saturate(up * 1.35 - 0.40);
