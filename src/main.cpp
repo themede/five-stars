@@ -119,6 +119,9 @@
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
 //                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up;
 //                 -wallgait 0..2 is how fast)
+//                -touchdemo 6 -bump <gait>[,<face deg>[,<his m/s>[,<aside m>[,<people>]]]] (run into somebody
+//                -herocam (with -touchdemo: from behind the player, as he is played)
+//                 seen from the street, who does not look (-bumpsees: he does); 0 he faces the player, 180 his back; touchdemo.txt is the trace)
 //                -walldemo [deg off square] -wallkind 0..4 (building, post, bench end, low and broad, planter)
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
 //                -entrydemo <from>[,<view>[,<kind>[,<height>]]] (into the car and out, game/EntryDemo.h)
@@ -1315,6 +1318,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // two people meet: 1 a shoulder at a walk, 2 straight on at a jog, 3 punches,
     // 4 somebody lying down after a blow from the side, 5 the same getting up next to them.
     const int  touchDemo = hasFlag(L"-touchdemo") ? (int)flagValue(L"-touchdemo", 1.0f) : 0;
+    // 6 is the player walked, run or sprinted into somebody, by `-bump`: how fast, which
+    // way that one is turned, how fast he walks himself, how far off the line he
+    // stands, how many people there are. The lens stands still, so that two builds
+    // can be compared frame by frame.
+    float bumpIs[5] = { 1, 0, 0, 0, 1 };
+    sscanf_s(flagText(L"-bump").c_str(), "%f,%f,%f,%f,%f", &bumpIs[0], &bumpIs[1], &bumpIs[2], &bumpIs[3], &bumpIs[4]);
     // `-rundemo [degrees]` runs the player through what a stick does: a jog with a
     // corner each way and back, the same at a sprint, and a stop. The degrees turn
     // the whole of it, to where the ground is clear. With `-sides [s]` it is left and
@@ -1332,6 +1341,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // `3` the broad side of a bench or a table, `4` a planter;
     // `-wallgait <0..2>` how fast.
     const bool wallDemo = hasFlag(L"-walldemo");
+    const bool heroCam = hasFlag(L"-herocam");      // -touchdemo seen from behind the player
     // `-jumpdemo [degrees]`: a jump standing, at a walk, at a jog back and at a sprint.
     const int  jumpPeople = hasFlag(L"-jumppeople") ? (int)flagValue(L"-jumppeople", 1.0f) : 0;
     const float kJumpMeet[3] = { 1.6f, 0.4f, 6.2f }, kJumpLand[3] = { 2.2f, -1.0f, 8.8f };
@@ -3149,6 +3159,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             moveDir = (walkTime >= 2.05f && walkTime < 4.45f)
                       ? Vec3(std::sin(spawnYaw),0,std::cos(spawnYaw)) : Vec3();
             if (walkTime >= 7.f) demo = false;
+        } else if (demo && touchDemo == 6 && !selecting && crowd.count() > 0) {
+            const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw)), side(fwd.z, 0, -fwd.x);
+            const float meet = bumpIs[0] >= 1.5f ? 6.5f : bumpIs[0] >= 0.5f ? 4.0f : 2.4f, setBy = 1.2f;
+            const float pace[3] = { 1.45f, 3.30f, 6.20f };
+            const float yaw = spawnYaw + PI + bumpIs[1] * DEG2RAD;
+            const Vec3 own(std::sin(yaw), 0, std::cos(yaw));
+            const int n = std::min(crowd.count(), std::max(1, (int)bumpIs[4]));
+            for (int i = 0; i < crowd.count(); ++i) {
+                Actor& o = crowd.actor(i);
+                o.held = walkTime < 9.0f;
+                o.unaware = o.held && !hasFlag(L"-bumpsees");
+                o.heldGo = (walkTime > setBy + 0.1f && i < n) ? own * bumpIs[2] : Vec3();
+                if (walkTime >= setBy) continue;
+                // Rows of three, the first of them on the line; whoever is not needed is out of the picture.
+                const float row = (float)(i / 3), col = (float)((i % 3 + 1) % 3 - 1);
+                Vec3 at = spawnPos + fwd * (meet + row * 0.95f) + side * (bumpIs[3] + col * 0.62f)
+                        - own * (bumpIs[2] * meet / pace[std::min(2, std::max(0, (int)bumpIs[0]))]);
+                if (i >= n) at = spawnPos - fwd * (9.0f + 1.2f * (float)(i / 6)) + side * (float)(i % 6);
+                o.ctrl.teleport(Vec3(at.x, o.pos().y, at.z));
+                o.ctrl.setVelocity(Vec3());
+                o.ctrl.setYaw(yaw);
+                o.loco.reset(o.ctrl.state());
+            }
+            walkTime += dt;
+            gait = (int)bumpIs[0];
+            moveDir = walkTime >= 1.6f && walkTime < 5.0f ? fwd : Vec3();
+            const Vec3 at = spawnPos + fwd * (meet + 0.9f) + Vec3(0, 0.95f, 0);
+            if (!heroCam) cam.setFixedView(at + side * 5.0f + Vec3(0, 0.45f, 0), at, 40.0f * DEG2RAD);
         } else if (demo && touchDemo > 0 && !selecting && crowd.count() > 0) {
             Actor& other = crowd.actor(0);
             const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw)), side(fwd.z, 0, -fwd.x);
@@ -3245,7 +3283,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 loco.reset(hero.state());
             }
             // `-walltrip`: his feet are taken from under him on the way there.
-            if (hasFlag(L"-walltrip") && walkTime < 1.6f && walkTime + dt >= 1.6f) heroFall.trip(hero, 0.8f);
+            if (hasFlag(L"-walltrip") && walkTime < 1.6f && walkTime + dt >= 1.6f) heroFall.collapse(hero);
             walkTime += dt;
             gait = (int)flagValue(L"-wallgait", 1.0f);
             moveDir = walkTime < 0.8f ? Vec3() : walkTime < 4.0f ? into : walkTime < 5.0f ? -into : Vec3();
@@ -4474,8 +4512,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         heroRise->setLimp(heroWounds.limpSide() == 0 ? heroWounds.limp() : 0.0f, heroWounds.limpSide() == 1 ? heroWounds.limp() : 0.0f);
         if ((!heroWounds.conscious() || heroHeat.collapsing()) &&
             !driving && !aboard() && !swimming) {
-            if (heroFall.active()) heroFall.holdDown();
-            else                   heroFall.trip(hero, 1.0f);
+            heroFall.collapse(hero);
         }
 
         // A jump of his own, or a climb, ends on the feet: from the key until a
@@ -5180,11 +5217,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             wasDown = down;
         }
         crowd.animate(dt);
+        if (touchDemo == 6 && demo && crowd.count() > 0) {
+            static FILE* tf = nullptr;
+            if (!tf && fopen_s(&tf, "touchdemo.txt", "w") == 0)
+                std::fprintf(tf, "     t   his ahead side speed | phase tilt | me ahead speed | apart\n");
+            if (tf) {
+                const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw)), side(fwd.z, 0, -fwd.x);
+                const Actor& o = crowd.actor(0);
+                const Vec3 a = o.pos() - spawnPos, b = hero.state().pos - spawnPos;
+                std::fprintf(tf, "%6.3f %7.3f %6.3f %6.3f | %d %5.2f | %7.3f %6.3f | %5.3f | hero %d\n", walkTime, dot(a, fwd), dot(a, side),
+                             o.ctrl.state().speed, (int)o.fall.phase(), o.fall.tilt(), dot(b, fwd), hero.state().speed,
+                             lengthXZ(a - b), (int)heroFall.phase());
+                std::fflush(tf);
+            }
+        }
         {
             heroBrush.setHandsBusy(!unarmed, !unarmed);
             const float heroPace = gait <= 0 ? hero.config.walkSpeed : hero.config.jogSpeed;
             const BrushBody heroTouch{ &heroBrush, &heroRig, &pose, hero.state().velocity,
-                                       moveDir * heroPace, hero.mass(), brushOff };
+                                       moveDir * heroPace, hero.mass(), brushOff,
+                                       heroFall.staggering(), false, true };
             crowd.touch(dt, &heroTouch);
             // Last: a hand kept out of the stone stays out of it.
             const bool full = !unarmed || fistsUp || fists.busy();
@@ -5727,7 +5779,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.setArmLength(2.60f);
         } else if (touchDemo > 0 && demo && !driving && !cam.fixedView()) {
             cam.focusHeight = 1.0f;
-            cam.lockOrbit(spawnYaw + PI * 0.5f, .10f);
+            cam.lockOrbit(spawnYaw + (heroCam ? 0.35f : PI * 0.5f), heroCam ? .16f : .10f);
             cam.setArmLength(3.0f);
         } else if (wallDemo && demo && !driving && !cam.fixedView()) {
             cam.focusHeight = 1.0f;
@@ -6191,11 +6243,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const int complexion = (i * 5 + group * 7) % kBodyVariants;
                 const Soldier& person = pedestrians[(i + group) & 1];
                 if (person.valid()) {
-                    person.drawPedestrian(gfx, std::sqrt(d2), shadowPass, outfit, complexion, a.flinch);
+                    person.drawPedestrian(gfx, std::sqrt(d2), shadowPass, outfit, complexion);
                 } else {
-                    const Vec3 tint = lerp(Vec3(1), Vec3(1.6f, 0.45f, 0.40f), a.flinch);
                     gfx.setSurface(nullptr);
-                    gfx.drawSkinned(bodyMesh[outfit], tint, shadowPass);
+                    gfx.drawSkinned(bodyMesh[outfit], Vec3(1), shadowPass);
                 }
                 wetGear.draw(gfx, a, shadowPass);       // rain: people
             }
@@ -6205,9 +6256,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (!shadowPass && lengthXZ(r->ctrl.state().pos - cs.pos) > 70.0f) continue;
                 gfx.setRayOwner(100000 + (uint64_t)i);
                 gfx.setBones(r->bones.data(), (int)r->bones.size());
-                const Vec3 tint = lerp(Vec3(0.75f, 0.92f, 1.15f),
-                                       Vec3(1.6f, 0.45f, 0.40f),
-                                       saturate((100.0f - r->health) * 0.02f));
+                const Vec3 tint(0.75f, 0.92f, 1.15f);      // whose side, never how hurt
                 const int var = r->meshVariant < kBodyVariants ? r->meshVariant : 1;
                 gfx.drawSkinned(bodyMesh[var], tint, shadowPass);
             }

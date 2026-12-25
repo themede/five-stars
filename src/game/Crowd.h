@@ -80,6 +80,18 @@ struct CrowdPlayer {
     bool       present = true;          // a body in the street: not in a car
 };
 
+// What a push between two people is worth: docs/touch/bump.md, "Numbers".
+struct PushConfig {
+    float felt    = 0.40f;      // m/s given to the body: under this it is a shoulder, Brush's
+    float legs    = 1.15f;      // whoever runs into you goes on pushing: a bit over the plain share
+    float most    = 3.0f;       // m/s, nobody hands over more on foot: a fall, not a flight
+    float runs    = 2.4f;       // m/s: a pedestrian this fast runs into people, slower ones go round
+    float aside   = 0.70f;      // m/s: pressed on, they step out of his way this fast
+    float again   = 0.70f;      // s before they can be run into anew: one meeting is one push
+    float player  = 0.70f;      // of his own share the player really loses
+    float cross   = 0.45f;      // m/s of push they still have something to say about
+};
+
 struct Actor {
     Physique   phys;            // how tall, how heavy - the source of the rest
     HumanRig   rig;             // ... and a skeleton built at that height
@@ -106,6 +118,8 @@ struct Actor {
     float goalTimer = 0.0f;
     float idleTimer = 0.0f;
     bool  held = false;         // stands where they are, for staged pictures; hit, they still fight or run
+    bool  unaware = false;      // on the phone: does not see anybody coming
+    Vec3  heldGo;               // ... or walks this way at this speed, m/s
     int   gait = 1;
     float speedMul = 1.0f;
     // What the legs are actually being asked for, after the avoidance has had
@@ -146,7 +160,6 @@ struct Actor {
 
     // reactions
     float health = 100.0f;
-    float flinch = 0.0f;        // 0..1, fades out
     float fleeTimer = 0.0f;
     Vec3  fleeFrom;
     Vec3  fleeDir;              // the way out they picked ...
@@ -161,6 +174,12 @@ struct Actor {
     float foeTimer = 0.0f;      // how much longer they are interested
     float punchTimer = 0.0f;    // the beat between their punches
     float baseStepSpeed = 2.6f; // what their balance is worth when unhurt
+    float pushedT = 0.0f;       // s until the same push counts again
+    float upset = 0.0f;         // how hard they were pushed, m/s, until they are steady again
+    float huffT = 0.0f;         // s left of standing there and asking what that was ...
+    float huff = 0.0f;          // ... 0..1, the arms of it
+    Vec3  huffAt;               // ... of whom, world
+    int   huffWho = -1;
     Vec3  glanceAt;             // who they just bumped, world
     float glanceT = 0.0f;       // seconds left looking there
 
@@ -351,6 +370,8 @@ public:
 
     float areaRadius = 26.0f;
 
+    PushConfig push;
+
     // Readouts, not state: how many are in the roadway this instant, and how
     // many are stood at a kerb waiting to be.
     int   inRoadway() const;
@@ -363,9 +384,10 @@ private:
     bool  canPlace(const Actor& actor, const Vec3& spot) const;
     // `outTop`: how high above the feet the thing that took the most ends.
     float pushOutOfWorld(Character& c, float r, Vec3* outN = nullptr, float* outTop = nullptr);
-    void  bowlInto(Character& hitter, float hitterMass,
-                   Character& victim, Knockdown& victimFall, float victimChest,
-                   float reach, Actor* victimActor = nullptr);
+    // Who ran into whom this frame, and what it does to both (docs/touch/bump.md).
+    void  pushes(Character& player, float playerMass, Knockdown* playerFall);
+    bool  runsBlind(const Actor& a) const;
+    void  steady(Actor& a);             // on their feet again after a push
     void  pushOutOfRoad(Actor& a);
     void  meetCars(Character& body, float radius, Knockdown* fall,
                    int entity, Actor* actor, float dt, float& hitT);
@@ -416,6 +438,8 @@ private:
     Pose*           m_playerPose = nullptr;
     Pose            m_noPose;            // whoever has none is a cylinder
     BodyParting     m_bodies;
+    float           m_playerPushedT = 0.0f;
+    struct { bool on; Vec3 at, n; float dv; Vec3 face; } m_playerJolt = {};     // for the player's Brush, in touch()
     std::vector<BrushBody> m_brushBodies;
     float           m_playerRaised = 0.0f;
     Vec3 m_playerPos;
