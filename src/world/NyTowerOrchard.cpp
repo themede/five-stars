@@ -669,6 +669,22 @@ void groundOf(Storey& k) {
         board(k.w, q.f, 0, 1.0f, 1.3f, .9f, false);
         k.act(q.f, 0, .9f, TowerAct::Read, "Read the tenants' notices", 723, .9f);
     }
+    // Where the house sits: old men over a board on one side, whoever has forgotten a key on the other.
+    for (float t : { .22f, .78f }) if (const Fit::Put q = f.stand(1.25f, 1.05f, .8f, kToFront, t, .45f)) {
+        const Vec3 m = k.t.inPlan(q.f.o);
+        rug(k.w, m.x - 1.2f, m.x + 1.2f, m.z - 1.0f, m.z + 1.0f, k.y + .006f, t < .5f ? Vec3(.24f, .05f, .05f) : kBottle * 2.2f, kGold * .7f);
+        lowTable(k, m.x, m.z, .34f, .34f, kOak);
+        for (float e : { -1.0f, 1.0f }) {
+            const Face c = k.at(m.x + e * .80f, m.z, e < 0 ? kToRight : kToLeft);
+            chair(k.part(c), c, Seat::Club, t < .5f ? kBottle * 2.4f : Vec3(.30f, .07f, .06f));
+            k.solid(c, -.34f, .34f, 0, .42f, -.34f, .30f);
+            TowerSpot& who = k.spot(c, 0, 0, t < .5f ? FolkAct::SitTable : e < 0 ? FolkAct::SitPaper : FolkAct::SitPhone, TowerUse::Wait, t < .5f ? "chess player" : "tenant without a key");
+            hoursOf(who, t < .5f ? 14.0f : 16.0f, t < .5f ? 21.0f : 23.0f);
+        }
+        if (t < .5f) chessBoard(k.part(q.f), q.f, .425f);
+        if (t < .5f) k.act(shifted(q.f, 0, .75f), 0, 0, TowerAct::Read, "Look at the game of chess", 0, .8f);
+        else floorLamp(k, q.f.at(1.0f, 0, -.85f), Vec3(.75f, .62f, .40f), 45);
+    }
     for (float u : { -6.0f, 0.0f, 6.0f }) globe(k.w, k.cu + u, b.y1, b.v0 + .5f * (b.v1 - b.v0), .2f, 90, .4f);
     hoursOf(k.spot(k.at(k.cu + 3.2f, b.v0 + 4.0f, kToFront), 0, 0, FolkAct::Sweep, TowerUse::Work, "superintendent"), 6.6f, 7.8f);
     if (p.left >= 0) {

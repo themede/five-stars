@@ -352,6 +352,12 @@ void groundOf(Storey& k) {
         k.solid(q.f, -.32f, .32f, 0, .3f, -.32f, .32f);
         mannequin(k, q.f.at(0, .30f, 0), kToFront, t < .5f ? clothTone(1) : clothTone(0), t < .5f ? 0 : 1);
     }
+    // What is always on its way through: rails of this week's coats, waiting for the lift or for the van.
+    for (int i = 0; i < 3; ++i) if (const Fit::Put q = f.stand(.95f, .36f, .75f, kToFront, .15f + .35f * (float)i, i & 1 ? .75f : .55f)) {
+        coatRail(k, q.f, .85f, (uint32_t)(i * 71 + 5));
+        k.solid(q.f, -.88f, .88f, 0, 1.7f, -.26f, .26f);
+        if (i != 1) hoursOf(k.spot(q.f, -.2f, -.62f, i ? FolkAct::Shelf : FolkAct::Wait, TowerUse::Work, i ? "checker of the rails" : "push boy", false), 8, 17);
+    }
     for (float u : { -5.5f, 0.0f, 5.5f }) dish(k.w, k.cu + u, b.y1, .5f * (b.v0 + b.v1), 110, kBottle * 2, 1.0f);
     for (int i = 0; i < 3; ++i) hoursOf(k.spot(k.at(k.cu - 3.2f + .8f * (float)i, b.v1 - 1.3f - .3f * (float)(i & 1), kToBack), 0, 0, i & 1 ? FolkAct::Bags : FolkAct::Wait, TowerUse::Wait, "waiting for the lift"), 7, 9);
     if (p.left >= 0) { goodsEntrance(k, p.left, k.V0 + 3.4f); lunchCounter(k, p.right, k.V0 + 3.4f); }

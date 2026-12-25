@@ -680,15 +680,6 @@ void cat(Storey& k, const Vec3& o, const Vec3& to, const Vec3& col) {
     for (float e : { -.03f, .03f }) tri(m, to, o + to * .23f + side * (e - .02f) + kUp * .19f, o + to * .23f + side * (e + .02f) + kUp * .19f, o + to * .23f + side * e + kUp * .235f, col * .8f);
     rod(m, o - to * .08f + kUp * .04f, o - to * .02f + side * .16f + kUp * .03f, .018f, .012f, col * .85f, 5);
 }
-void chessBoard(NyPart& q, const Face& f, float y) {
-    Mesh& m = q.of(K::Wood);
-    crate(m, f, -.20f, .20f, y, y + .02f, -.20f, .20f, kWalnut, 0);
-    for (int i = 0; i < 8; ++i) for (int j = 0; j < 8; ++j) if ((i + j) & 1) bar(m, turnedBack(f), -.18f + .045f * (float)i, -.135f + .045f * (float)i, y + .02f, y + .022f, -.18f + .045f * (float)j, -.135f + .045f * (float)j, kCream, 0);
-    for (int i = 0; i < 9; ++i) {                            // a game stopped in the middle
-        const float x = -.157f + .045f * (float)((i * 5) % 8), d = -.157f + .045f * (float)((i * 3 + i / 4) % 8);
-        lathe(m, f.at(x, y + .022f, d), { { .015f, 0 }, { .007f, .02f }, { .012f, .04f }, { 0, .055f } }, i & 1 ? kBlack * 1.5f : kLinen, 6);
-    }
-}
 void parlourOf(const Unit& u, const Rooms& r, const Theme& t, int kind, int number) {
     Storey& k = *u.k;
     const Cell& c = r.parlour;

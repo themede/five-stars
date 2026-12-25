@@ -358,7 +358,8 @@ void Storey::close() {
         if (std::fabs(under.y1 - y) < .05f) mass(w.s, { under.u0, under.u1, y - kTowerSlab, y, under.v0, under.v1 }, { { body.u0, body.u1, y - 1, y + 1, body.v0, body.v1 } }, Surface::Stone);
     }
     for (size_t i = 0; i < m_rooms.size(); ++i) draw(i);
-    // Between the rooms: jambs, casings, glass.
+    // Between the rooms: jambs, casings, glass. A casing stands before the panelling it cuts, or the two flicker.
+    constexpr float kProud = .055f;
     for (const Hole& o : m_holes) {
         const Box3& b = o.b;
         const float deep = o.alongU ? b.v1 - b.v0 : b.u1 - b.u0;
@@ -394,9 +395,9 @@ void Storey::close() {
                 if (c < lowOf(r.b, i) || c > highOf(r.b, i)) continue;
                 const Face f = inner(t.plan, r.b, i);
                 const float xa = along(r.b, i, lowOf(b, i)), xb = along(r.b, i, highOf(b, i)), a = std::min(xa, xb), e = std::max(xa, xb), wide = .07f;
-                bar(m, f, a - wide, a, b.y0, b.y1, 0, .025f, o.casing, kNoFoot | kNoTop);
-                bar(m, f, e, e + wide, b.y0, b.y1, 0, .025f, o.casing, kNoFoot | kNoTop);
-                bar(m, f, a - wide, e + wide, b.y1, b.y1 + wide, 0, .025f, o.casing);
+                bar(m, f, a - wide, a, b.y0, b.y1, 0, kProud, o.casing, kNoFoot | kNoTop);
+                bar(m, f, e, e + wide, b.y0, b.y1, 0, kProud, o.casing, kNoFoot | kNoTop);
+                bar(m, f, a - wide, e + wide, b.y1, b.y1 + wide, 0, kProud, o.casing);
                 if (o.glazed) bar(m, f, a - wide, e + wide, b.y0 - wide, b.y0, 0, .04f, o.casing);
             }
         }

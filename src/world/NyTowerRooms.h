@@ -116,6 +116,7 @@ void bathroom(Storey& k, int room, int way, const Vec3& tile);                  
 void vending(Storey& k, const Face& f, float x, int kind);
 void coffeePot(Storey& k, const Face& f, float x, float high, float d);
 void copier(Storey& k, const Face& f, float x);
+void chessBoard(NyPart& q, const Face& f, float y);                    // .40 square, a game stopped in the middle
 void lowTable(Storey& k, float u, float v, float hu, float hv, const Vec3& col);
 void waterCooler(Storey& k, const Face& f, float x);
 void rack(Storey& k, const Face& f, float x0, float x1, float high, float deep, int kind, const Vec3& metal = kSteel);        // steel shelves, full

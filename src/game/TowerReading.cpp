@@ -195,6 +195,7 @@ const Leaf kLeaves[] = {
     { "Read the tenants' notices", { "MEETING on the heat. Bring a coat.\n\nFOUND one boot.\n\nWHOEVER TAKES THE EGGS: we know, and we should like you to come to breakfast." } },
     { "See what is on tonight", { "Cards in the library. A film in the small room, the one with the ship. The ship does what it did last week." } },
     { "Read yesterday's paper", { "Somebody has done the crossword in ink and got it wrong with great confidence.", "It has been ironed. There is still a warm smell to it. The news is cold." } },
+    { "Look at the game of chess", { "White has a queen, two rooks and the better chair. Black has all the time in the world.", "Nobody has moved for a quarter of an hour. One of them may be asleep. It is his move." } },
     { "Read the rules of the house", { "Residents do not run, shout, or speak of money in the lift. Trade by the side door. Dogs may be taller than the desk but not than the doorman." } },
     { "Read the notes in the margin of the score", { "'Slower.' 'Slower.' 'No.' And at the hard place, in a child's hand: 'you can do it mama'." } },
     { "Turn over the papers on the table", { "A guest list with two names struck out, and one of them written in again by somebody else." } },

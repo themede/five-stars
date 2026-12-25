@@ -385,4 +385,14 @@ void storeRoom(Storey& k, int room, int way, int kind) {
     k.troughs(room, 3.0f, 60);
 }
 
+void chessBoard(NyPart& q, const Face& f, float y) {
+    Mesh& m = q.of(K::Wood);
+    crate(m, f, -.20f, .20f, y, y + .02f, -.20f, .20f, kWalnut, 0);
+    for (int i = 0; i < 8; ++i) for (int j = 0; j < 8; ++j) if ((i + j) & 1) bar(m, turnedBack(f), -.18f + .045f * (float)i, -.135f + .045f * (float)i, y + .02f, y + .022f, -.18f + .045f * (float)j, -.135f + .045f * (float)j, kCream, 0);
+    for (int i = 0; i < 9; ++i) {                            // a game stopped in the middle
+        const float x = -.157f + .045f * (float)((i * 5) % 8), d = -.157f + .045f * (float)((i * 3 + i / 4) % 8);
+        lathe(m, f.at(x, y + .022f, d), { { .015f, 0 }, { .007f, .02f }, { .012f, .04f }, { 0, .055f } }, i & 1 ? kBlack * 1.5f : Vec3(.70f, .68f, .62f), 6);
+    }
+}
+
 } } // namespace pm::nytower
