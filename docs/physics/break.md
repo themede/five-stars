@@ -154,17 +154,33 @@ six run-ins offset by a palm's width.
    * "a ram, a fence, a pane" was one run, and the pane does not always break (75 of 90
      before, 59 of 90 after). Now nine runs, five have to.
 
+### Round 7: boards instead of panels
+
+A blow of something over 200 kg at 10 m/s or more is over in v / 8 mm: until then the mass
+of each piece holds it where it is (`Job::quick`, `rest` in `BreakNet::build`), so the
+nails give where the car hits and not by the posts. The net for it is 10 pieces: with 14 the
+step was dearer and 3 of 320 run-ins at 14 m/s lost over 30% of the speed at once, with 10
+none. Slower blows are worked out as before.
+
+A board on a bent nail stayed tied to a spot in the air when the rail it hung from came off:
+285 such ties after 40 run-ins, 0 now (`regroup` drops them, `hang` ties them anew).
+
+| | before | after |
+|---|---|---|
+| `brk_run` | whole clean panels lying flat | single boards, snapped rails, torn edges |
+| step a car goes through a fence | 3.4-3.7 ms | 3.3-3.9 ms |
+| `phys_break_ways`, energy line | 8.3 J, red | green |
+
 ## What is bad
 
 * **Energy is still added now and then.** Of 360 different run-ins into a fence, a bench and
   a picket fence 19 have a step that adds more than 5 J, 50 J at the most (before this round
   13 of 360, 107 J). In the runs looked into, Break's own hook added nothing: it came in the
-  solver's step, in jammed heaps and among pieces on nails. Whose it is, is not proved. One
-  line of `phys_break_ways` is red for it, 8.3 J at 20 m/s. It does not throw things: of 60
+  solver's step, in jammed heaps and among pieces on nails. Whose it is, is not proved. It does not throw things: of 60
   run-ins at 30 km/h one piece lies beyond 40 m, none beyond 60.
-* Whole bays lie down as clean panels, not a board out of place: seen in `brk_run`.
-* With its post knocked to pieces a bay may stay up on the nails of the next post without
-  sagging: `brk_hang`. Before this round the bits of the post dragged both bays down.
+* A bay beside the breach still lies down as a panel now and then, and below 10 m/s always.
+* With its post knocked to pieces a bay settles to the ground and may stay up on the nails of the next post without
+  falling: `brk_hang`. Before round 6 the bits of the post dragged both bays down.
 * The loss on the fence from the rail side is 5.1%: below the middle of the target, no
   margin.
 * 60 windows or a wall in one step give a peak of 6-14 ms (up to 31 ms in the common tree).

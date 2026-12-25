@@ -344,6 +344,8 @@ private:
         size_t given = 0;                   // of m_loads: not from bonds
         int   root = -1;
         int   first = 0;                    // the node of the piece it lands on
+        float fast = 0.0f;                  // m/s it comes at
+        float quick = 0.0f;                 // 1/s: how soon it is over; 0 = there is all the time to spread
     };
 
     int  find(uint32_t id) const;
@@ -394,8 +396,8 @@ private:
     bool gather(const Target& g, Mode mode, float dt);
     void meetTouch(int s, int o, int piece, const Geo* a, int na, const Geo* b, int nb, float dt, float mu);
     int  sideOf(int unit, const Vec3& P, const Quat& R);
-    float collide(const Target& g, float dt, float enough);     // 0 at once if it cannot come to `enough` J
-    void weakPiece(const Piece& p, int node, bool looseOne, const Vec3& a, const Vec3& al, Weak& best, float& give) const;
+    float collide(const Target& g, float dt, float enough, bool again);     // 0 at once if it cannot come to `enough` J
+    void weakPiece(const Piece& p, int node, bool moves, const Vec3& a, const Vec3& al, Weak& best, float& give) const;
     uint32_t idOf(int ti) const;
     bool here(const Job& j, int p) const {
         return (j.own ? j.w->pieces[(size_t)p].lump : j.g.lump) == j.g.lump && !m_off[(size_t)p];
@@ -444,6 +446,7 @@ private:
     bool                m_listed = false;
     bool                m_muted = false;                // work() was not done: the same as a moment ago
     int                 m_waited = 0;                   // steps since anything was weighed
+    std::vector<double> m_rest;                         // what their own mass holds the blocks with
     std::vector<Side>   m_sides;
     std::vector<Touch>  m_touch;
     std::vector<Given>  m_given;
