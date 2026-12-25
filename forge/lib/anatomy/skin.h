@@ -4,6 +4,7 @@
 //   skin::Flesh f(body);            closes the hollows, lays the fat, draws the tape
 //   f(p)                            distance at p, in the OPEN pose (skin_fat.inl)
 //   skin::GameMesh g = skin::wear(f)   the game's mesh with three levels, weights, unwrap
+//   skin::ShapeSet, skin::mixed(set, who)   any person as a mix of a few stored bodies (skin_mix.inl)
 //   skin::surface(body)             the same field in the bind pose, for the viewer
 #pragma once
 #include "anatomy.h"
@@ -23,6 +24,8 @@ namespace anat { namespace skin {
 #include "skin_cage.inl"
 #include "skin_wrap.inl"
 #include "skin_unwrap.inl"
+#include "skin_mix.inl"
+#include "skin_bend.inl"
 // The skin as one field in the bind pose, for looking at a region with the lead's
 // viewer. Arm and trunk lie inside each other there, as they do in the game's mesh.
 inline Field surface(const Body& b) {

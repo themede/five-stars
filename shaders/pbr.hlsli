@@ -291,6 +291,9 @@ float pointShadowFactor(int slot, float3 worldPos, float3 N, float3 lightPos)
     return sum * 0.125;
 }
 
+// Something close by that hangs over this pixel and is too small for a shadow map: xyz up from it, w how much it hides.
+static float4 gHood = 0;
+
 float3 evalPunctualLights(Surface s, float3 worldPos)
 {
     float3 sum = 0.0, seen = 1.0;
@@ -333,6 +336,7 @@ float3 evalPunctualLights(Surface s, float3 worldPos)
         int pslot = (int)gLights[i].cone.w;
         if (pslot >= 0)
             shadow = pointShadowFactor(pslot, worldPos, s.N, gLights[i].posRange.xyz);
+        shadow *= 1.0 - gHood.w * smoothstep(.10, .45, dot(L, gHood.xyz)) * .92;
         if (shadow <= 0.0) continue;
 
         sum += directLight(s, L, gLights[i].color.rgb * gLights[i].color.w, shadow) * atten;
@@ -388,7 +392,8 @@ float3 evalIBL(Surface s, float3 worldPos)
     float  lod = s.roughness * max(gIblParams.x - 1.0, 0.0);
     float3 Rd  = specularDominantDir(s.N, R, s.roughness);
     float3 pre = gSpecular.SampleLevel(gIblSamp, Rd, lod).rgb;
-    if (s.roughness < 0.34 && gCamFwd.w > 0.01)
+    // Not on skin: sweat is a patchy film, and the walls came and went in it like blotches and scratches.
+    if (s.sss <= 0.0 && s.roughness < 0.34 && gCamFwd.w > 0.01)
         pre = lerp(streetMirror(worldPos, Rd, lod, 0.3), pre, smoothstep(0.20, 0.34, s.roughness));
     float occlusion = specularAO(NoV, s.ao, s.roughness);
     [branch] if (gRt.x > 0.5)
@@ -401,7 +406,7 @@ float3 evalIBL(Surface s, float3 worldPos)
             // A rough surface mirrors the same half of the world it gathers from.
             pre *= lerp(1.0, all, smoothstep(0.10, 0.60, s.roughness) * 0.85);
         }
-        const float4 m = rtMirror(worldPos, s.roughness);
+        const float4 m = s.sss > 0.0 ? (float4)0.0 : rtMirror(worldPos, s.roughness);
         pre = lerp(pre, m.rgb / max(gIblParams.y, 1e-3), m.a);
         occlusion = lerp(occlusion, 1.0, m.a);
     }

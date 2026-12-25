@@ -9,11 +9,11 @@
 inline void faceMarks(Body& b) {
     const bool f = b.who.female; auto on = [&](const char* bone, const Vec3& man, const Vec3& woman) { return b.marks.count(bone) ? b.at(bone) : f ? woman : man; }; auto V = [](float x, float y, float z) { return Vec3(x,y,z); };
     const Vec3 spine = on("nose_spine", V(0,1.6490f,.0965f), V(0,1.6504f,.0955f)), side = on("nose_side", V(.0127f,1.6580f,.0900f), V(.0120f,1.6589f,.0891f)), front = on("bite_front", V(0,1.6190f,.0970f), V(0,1.6228f,.0960f)), canine = on("bite_canine", V(.0190f,1.6190f,.0880f), V(.0180f,1.6228f,.0871f));
-    b.mark("nose_root", on("nasion", V(0,1.6990f,.0975f), V(0,1.6980f,.0955f)) + V(0, f ? -.001f : -.002f, .007f));
-    b.mark("subnasale", spine + (f ? V(0,-.0059f,.0105f) : V(0,-.0060f,.0110f))); b.mark("pronasale", spine + (f ? V(0,.0011f,.0290f) : V(0,.0015f,.0310f)));
+    b.mark("nose_root", on("nasion", V(0,1.6990f,.0975f), V(0,1.6980f,.0955f)) + V(0, f ? -.003f : -.002f, f ? .0045f : .0042f));
+    b.mark("subnasale", spine + (f ? V(0,-.0059f,.0105f) : V(0,-.0060f,.0110f))); b.mark("pronasale", spine + (f ? V(0,.0034f,.0278f) : V(0,.0029f,.0305f)));
     b.mark("alare", V(side.x*(f ? 1.317f : 1.402f), side.y - .0095f, side.z + (f ? .0139f : .0145f)));
-    b.mark("stomion", front + (f ? V(0,-.0003f,.0085f) : V(0,.0020f,.0085f))); b.mark("cheilion", canine + (f ? V(.0058f,-.0008f,.0049f) : V(.0065f,.0013f,.0045f)));
-    b.mark("tragion", on("ear_canal", V(.0620f,1.6720f,-.0060f), V(.0586f,1.6720f,-.0059f)) + V(.0104f,-.0040f,.0070f));
+    b.mark("stomion", front + (f ? V(0,.0014f,.0085f) : V(0,.0020f,.0085f))); b.mark("cheilion", canine + (f ? V(.0058f,.0009f,.0049f) : V(.0065f,.0013f,.0045f)));
+    b.mark("tragion", on("ear_canal", V(.0620f,1.6720f,-.0060f), V(.0586f,1.6720f,-.0059f)) + V(.0104f,-.0005f,.0070f));
 }
 #include "trunk_form.inl"
 // Heavy or slender arm bones, broad or narrow hands, in standard deviations (arm.md says how much one is).
@@ -44,11 +44,11 @@ inline void landmarks(Body& b) {
     m("hyoid", 0, (f ? 1.580f : 1.575f) + hang, .043f); m("larynx", 0, (f ? 1.560f : 1.555f) + hang, f ? .045f : .053f);              // front of the hyoid; the Adam's apple
     faceMarks(b);                                        // skin points of the face (owner: face), hung on the bones above
     // trunk (owner: trunk)
-    m("c7", 0, 1.518f, -.062f); m("sternal_notch", 0, 1.458f, .048f); m("sc_joint", .022f, 1.463f, .043f); m("xiphoid", 0, 1.272f, .092f);
+    m("c7", 0, 1.518f, -.062f); m("sternal_notch", 0, 1.458f, .048f); m("sc_joint", .022f, 1.463f, .043f); m("xiphoid", 0, f ? 1.291f : 1.272f, f ? .090f : .092f);
     m("rib_low", f ? .100f : .110f, 1.140f, .052f); m("l4", 0, 1.078f, -.062f); m("sacrum", 0, 1.035f, -.070f); m("coccyx", 0, .920f, -.054f);
-    m("iliac_crest", f ? .143f : .140f, f ? 1.054f : 1.062f, -.008f); m("asis", f ? .126f : .122f, f ? 1.002f : 1.008f, .058f); m("psis", f ? .046f : .043f, 1.022f, -.082f);
+    m("iliac_crest", f ? .134f : .130f, f ? 1.064f : 1.072f, -.008f); m("asis", f ? .126f : .122f, f ? 1.002f : 1.008f, .058f); m("psis", f ? .046f : .043f, 1.026f, -.069f);
     m("pubis", f ? .025f : .022f, .915f, .056f); m("ischium", f ? .066f : .058f, .865f, -.042f);
-    m("aiis", f ? .105f : .103f, .974f, .037f); m("symphysis", 0, .908f, .058f); m("xiphoid_joint", 0, 1.296f, .086f); m("navel", 0, 1.075f, .100f);
+    m("aiis", f ? .105f : .103f, .974f, .037f); m("symphysis", 0, .908f, .058f); m("xiphoid_joint", 0, f ? 1.312f : 1.296f, .086f); m("navel", 0, 1.075f, .100f);
     { const TrunkForm t(b.who); for (const char* n : { "sternal_notch", "sc_joint", "xiphoid", "xiphoid_joint", "rib_low", "navel" }) { Vec3& q = b.marks[n]; q = t.cageMark(q); }
       b.marks["rib_low"].y += .11f*(1 - t.slope); for (const char* n : { "iliac_crest", "asis", "psis" }) { Vec3& q = b.marks[n]; q = t.wing(q); } }
     // shoulder girdle and arm (owner: arm)
@@ -58,7 +58,7 @@ inline void landmarks(Body& b) {
     { const float k = 1 + kArmSpread*armHeavy(b.who); for (const char* n : { "deltoid_tuberosity", "humerus_lat", "humerus_med", "olecranon", "radial_styloid", "ulnar_styloid" }) { Vec3& q = b.marks[n]; q.x = p.shoulderX + (q.x - p.shoulderX)*k; q.z *= k; } }
     // leg (owner: leg; docs/anatomy/leg.md says what changed). Marks lie on the surface of the bone, `patella` in the middle of it.
     const float bt = vary(1, .05f, b.who.v.boneThick);                    // thick or slender bones; the middle of the joint stays
-    m("trochanter", .095f + (f ? .063f : .058f)*(.4f + .6f*bt), .932f, -.014f); m("femur_lat", .095f + (f ? .037f : .041f)*bt, .512f, -.002f); m("femur_med", .095f - (f ? .037f : .041f)*bt, .512f, -.002f); m("patella", .095f, .518f, .046f);
+    m("trochanter", .095f + (f ? .063f : .058f)*(.4f + .6f*bt), .932f, -.014f); m("femur_lat", .095f + (f ? .037f : .041f)*bt, .512f, -.002f); m("femur_med", .095f - (f ? .037f : .041f)*bt, .512f, -.002f); m("patella", .095f, .518f, .0485f);
     m("tibial_tuberosity", .095f, .452f, -.002f + .036f*bt); m("fibula_head", .095f + (f ? .032f : .036f)*bt, .468f, -.016f); m("malleolus_lat", .095f + (f ? .0302f : .0325f)*bt, .080f, -.010f); m("malleolus_med", .095f - (f ? .0307f : .033f)*bt, .092f, .004f); m("heel", .095f, .032f, -.054f);
     m("trochanter_minor", .110f, .872f, -.021f); m("gluteal_tuberosity", .095f + (f ? .047f : .043f)*(.6f + .4f*bt), .842f, -.011f); m("gerdy", .095f + (f ? .022f : .025f)*bt, .463f, .018f); m("pes_anserinus", .095f - .020f*bt, .444f, .013f);
 }

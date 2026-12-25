@@ -42,6 +42,7 @@ struct FacePose;
 struct HandPalette;
 struct FleshPose;
 struct SkinLook;
+struct MusclePose;
 
 constexpr int kMaxBones   = 112;   // MAX_BONES in common.hlsli; no more than kCBRange holds
 constexpr int kShadowSize = 2048;
@@ -413,7 +414,7 @@ public:
     void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr,
                   const HandPalette* hands = nullptr, const FacePose* face = nullptr,
                   const float* bodyWet = nullptr,      // 8 numbers, game/WetBody.h; null = as wet as the street
-                  const FleshPose* flesh = nullptr, const SkinLook* skin = nullptr);
+                  const FleshPose* flesh = nullptr, const SkinLook* skin = nullptr, const MusclePose* muscle = nullptr);
     void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass,
                      const Vec3* skin = nullptr);   // skin: complexion of the bare skin on a dyed body
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
