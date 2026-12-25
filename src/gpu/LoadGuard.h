@@ -11,7 +11,8 @@
 //  so both slow down.
 //
 //  The rest costs frames, not correctness: -shot and -bench advance by a fixed
-//  step. For measuring frame time set PM_FULL_LOAD=1, one run at a time.
+//  step. For measuring frame time set PM_FULL_LOAD=1, one run at a time;
+//  PM_LOAD_LOG=1 writes what the guard sees and does to load_guard.log.
 //  A packaged build (PM_PACKAGE, what players get) has none of this.
 //  Header only: tests list Gfx.cpp by hand in their cl lines.
 // =============================================================================
@@ -23,6 +24,7 @@
 #endif
 #include <windows.h>
 #include <algorithm>
+#include <cstdio>
 
 namespace pm { namespace gpu {
 
@@ -30,7 +32,7 @@ class LoadGuard {
 public:
     static constexpr double kTarget = 63.0;   // aimed at, so that swings stay under 70
 
-    ~LoadGuard() { if (m_timer) CloseHandle(m_timer); }
+    ~LoadGuard() { if (m_timer) CloseHandle(m_timer); if (m_log) fclose(m_log); }
 
     void start() {
 #ifndef PM_NO_LOAD_GUARD
@@ -45,6 +47,7 @@ public:
         if (!init || !byIndex || !m_read || init() != 0 || byIndex(0, &m_card) != 0) return;
         m_timer = CreateWaitableTimerExW(nullptr, nullptr, 0x2 /* high resolution */, TIMER_ALL_ACCESS);
         m_on = m_timer != nullptr;
+        if (GetEnvironmentVariableA("PM_LOAD_LOG", v, sizeof(v)) > 0 && v[0] == '1') fopen_s(&m_log, "load_guard.log", "w");
 #endif
     }
 
@@ -64,12 +67,13 @@ public:
         if (t - m_from >= 500.0 && m_reads) {
             const double ms = (t - m_from) / m_frames;
             const double over = std::min(1.6, std::max(0.6, m_sum / m_reads / kTarget)) - 1.0;
-            m_rest = std::min(100.0, std::max(0.0, m_rest + 0.4 * ms * over));
+            m_rest = std::min(200.0, std::max(0.0, m_rest + 0.4 * ms * over));
+            if (m_log) { fprintf(m_log, "%.1f s  card %.0f%%  frame %.1f ms  rest %.1f ms\n", t * 1e-3, m_sum / m_reads, ms, m_rest); fflush(m_log); }
             m_from = t; m_frames = 0; m_sum = 0.0; m_reads = 0;
         }
         if (m_rest > 0.05) {
             LARGE_INTEGER due; due.QuadPart = -(LONGLONG)(m_rest * 1e4);
-            if (SetWaitableTimer(m_timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(m_timer, 200);
+            if (SetWaitableTimer(m_timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(m_timer, 400);
         }
     }
 
@@ -97,6 +101,7 @@ private:
     ReadFn m_read = nullptr;
     void*  m_card = nullptr;
     HANDLE m_timer = nullptr;
+    FILE*  m_log = nullptr;
     double m_from = 0.0, m_rest = 0.0;
     double m_asked = 0.0, m_sum = 0.0;
     int    m_frames = 0, m_reads = 0;
