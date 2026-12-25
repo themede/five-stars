@@ -90,6 +90,7 @@ struct Sheet {
     float hand = 0, handLeft = 0;                   // degrees round, km/h left
     float cones = 0;                                // km/h
     float dab = 0, dabSlide = 0;                    // a tenth of a second of the key at 100 km/h: degrees round, degrees of slide
+    float brakeSlide = 0, brakeYaw = 0, gasSlide = 0;   // the brake, or all the gas, in a corner: degrees of slide, deg/s more
     float held = 0, least = 0, most = 0;            // a slide by the keys: s, and between which angles
     bool  sane = true;
 };
@@ -211,6 +212,7 @@ static Sheet measure(CarKind kind) {
     if (!to100) s.to100 = s.squat = s.stop = s.dive = s.stray = kNever;
     if (!to80) s.yaw = s.half = s.over = s.latG = s.roll = s.slide = s.tap = s.tapYaw = s.lift = s.liftSlide = kNever;
     if (!to100) s.dab = s.dabSlide = kNever;
+    if (!to80) s.brakeSlide = s.brakeYaw = s.gasSlide = kNever;
     if (!to80) s.held = s.least = s.most = kNever;
     if (!to60) s.hand = s.handLeft = kNever;
     if (to100) {
@@ -291,6 +293,35 @@ static Sheet measure(CarKind kind) {
         const float still = std::fabs(d.car.angularVel().y) * kDeg;
         check(s.dabSlide < 3.0f && s.dab > 0.3f && s.dab < 6.0f && still < 1.0f, n + ": a tap of A at 100 km/h turns it a little and leaves it calm, degrees", s.dab);
     }
+    // The brake into the corner at 70 km/h, and W to the floor in one at 45: which
+    // end lets go first is most of what a car is like.
+    if (to80) {
+        Drive d(kind);
+        s.sane = d.reach(70.0f * kKmh) && s.sane;
+        float before = 0.0f;
+        while (d.t < 1.9f) {
+            DriveKeys k = d.at(70.0f * kKmh);
+            k.right = true;
+            if (d.t >= 0.8f) { k.ahead = false; k.back = true; } else before = d.car.angularVel().y * kDeg;
+            d.step(k);
+            if (d.t < 0.8f || d.car.speed() < 4.0f) continue;
+            s.brakeYaw = std::max(s.brakeYaw, d.car.angularVel().y * kDeg - before);
+            s.brakeSlide = std::max(s.brakeSlide, d.slide());
+        }
+        s.sane = s.sane && d.sane;
+    }
+    if (to80) {
+        Drive d(kind);
+        s.sane = d.reach(45.0f * kKmh) && s.sane;
+        while (d.t < 2.5f) {
+            DriveKeys k;
+            k.right = k.ahead = true;
+            d.step(k);
+            s.gasSlide = std::max(s.gasSlide, d.slide());
+        }
+        s.sane = s.sane && d.sane;
+        check(s.brakeSlide < 40.0f && s.gasSlide < 40.0f, n + ": neither the brake nor the gas in a corner spins it, degrees", std::max(s.brakeSlide, s.gasSlide));
+    }
     if (to80) {
         const Drift d = holdSlide(kind, 1.0f / 60.0f);
         s.held = d.held; s.least = d.least; s.most = d.most;
@@ -334,6 +365,7 @@ int main(int argc, char** argv) {
           { "tap: turned, deg", &Sheet::tap, 1 }, { "tap: deg/s", &Sheet::tapYaw, 1 },
           { "gas off: turns more, deg/s", &Sheet::lift, 1 }, { "gas off: slides, deg", &Sheet::liftSlide, 1 } },
         { { "tap at 100: turned, deg", &Sheet::dab, 1 }, { "tap at 100: slides, deg", &Sheet::dabSlide, 1 },
+          { "brake in a corner: turns more, deg/s", &Sheet::brakeYaw, 1 }, { "slides, deg", &Sheet::brakeSlide, 1 }, { "gas in a corner: slides, deg", &Sheet::gasSlide, 1 },
           { "slide by the keys, s", &Sheet::held, 1 }, { "from, deg", &Sheet::least, 0 }, { "to, deg", &Sheet::most, 0 } } };
     for (const std::vector<Column>& t : tables) {
         std::printf("\n| car |");

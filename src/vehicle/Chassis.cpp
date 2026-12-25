@@ -28,8 +28,12 @@ ChassisSpec carChassis(CarKind k) {
     ChassisSpec c;
     c.kind = k;
     switch (k) {
-    case CarKind::Hatchback:
-        break;                                   // the defaults are the hatch
+    case CarKind::Hatchback:                     // the defaults are the hatch
+        // Forgiving: soft, leans to say so, and runs wide before the tail moves.
+        c.sus.rideFreqFront = 1.18f; c.sus.rideFreqRear = 1.32f;
+        c.sus.antiRollFront = 0.36f; c.sus.antiRollRear = 0.16f;
+        c.sus.restLength = 0.37f; c.sus.travel = 0.26f;
+        break;
     case CarKind::HotHatch:
         c.mass = 1420.0f; c.frontWeight = 0.62f; c.cgHeight = 0.50f;
         c.wheelbase = 2.60f; c.tyre.mu = 1.10f; c.brakeTorque = 6600.0f;
@@ -56,8 +60,12 @@ ChassisSpec carChassis(CarKind k) {
         c.bodyLength = 4.90f; c.bodyWidth = 1.92f; c.bodyHeight = 1.40f;
         c.tyre.radius = 0.35f; c.tyre.inertia = 1.30f; c.tyre.width = 0.27f;
         c.tyre.mu = 1.05f;
-        c.sus.rideFreqFront = 1.30f; c.sus.rideFreqRear = 1.40f;
-        c.sus.antiRollFront = 0.35f; c.sus.antiRollRear = 0.22f;
+        // Squats on the gas, leans, and hangs its tail out further than the rest
+        // before the player's aid says no.
+        c.sus.rideFreqFront = 1.12f; c.sus.rideFreqRear = 1.08f;
+        c.sus.antiRollFront = 0.42f; c.sus.antiRollRear = 0.30f;
+        c.sus.restLength = 0.42f; c.sus.travel = 0.31f;   // a spring this soft stands 21 cm down
+        c.tailFree = 0.18f;
         c.brakeTorque = 8600.0f; c.dragArea = 0.78f;
         c.steerMax = 32.0f * DEG2RAD;
         // A muscle car is allowed to light the rears and to step out: TCS and
@@ -70,9 +78,11 @@ ChassisSpec carChassis(CarKind k) {
         c.tyre.mu = 1.22f; c.tyre.loadSens = 0.16f;
         c.sus.restLength = 0.42f; c.sus.travel = 0.30f;   // long legs, it jumps
         c.sus.rideFreqFront = 1.90f; c.sus.rideFreqRear = 2.00f;
-        c.sus.antiRollFront = 0.30f; c.sus.antiRollRear = 0.30f;
+        // The brake turns it: most of it is on the rear, and the bar there stiff.
+        c.sus.antiRollFront = 0.22f; c.sus.antiRollRear = 0.55f;
         c.groundClearance = 0.22f;
-        c.brakeTorque = 7800.0f; c.brakeBias = 0.58f; c.handbrake = 3400.0f;
+        c.brakeTorque = 7800.0f; c.brakeBias = 0.50f; c.handbrake = 3400.0f;
+        c.tailFree = 0.26f;
         c.dragArea = 0.80f; c.steerMax = 38.0f * DEG2RAD;
         // Aids off: a locked rear and a spinning wheel ARE the handling.
         c.abs = false; c.tcs = false; c.esc = false;
@@ -84,8 +94,9 @@ ChassisSpec carChassis(CarKind k) {
         c.rollInertiaScale = 0.85f;
         c.tyre.radius = 0.34f; c.tyre.inertia = 1.40f; c.tyre.mu = 0.95f;
         c.tyre.rollResist = 0.018f;
-        c.sus.rideFreqFront = 1.25f; c.sus.rideFreqRear = 1.45f;
-        c.sus.travel = 0.26f;
+        // Heavy: slow at the wheel, late to lean and late to come back.
+        c.sus.rideFreqFront = 1.10f; c.sus.rideFreqRear = 1.32f;
+        c.sus.restLength = 0.40f; c.sus.travel = 0.31f; c.steerSpeed = 0.62f; c.steerReturn = 1.5f;
         c.sus.antiRollFront = 0.30f; c.sus.antiRollRear = 0.18f;
         c.brakeTorque = 8600.0f; c.dragArea = 1.30f;
         c.steerMax = 36.0f * DEG2RAD; c.steerFalloff = 0.50f;

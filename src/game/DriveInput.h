@@ -173,7 +173,11 @@ private:
         const bool ahead = k.ahead || p.ahead > 0.02f, back = k.back || p.back > 0.02f, reverse = gear < 0;
         const float w = k.ahead ? 1.0f : 0.0f, s = k.back ? 1.0f : 0.0f;
         const DriveTuning& t = tune;
-        m_gas   = foot(m_gas,   reverse ? s : w, reverse ? p.back : p.ahead, t.gasStart, t.gasRise, t.gasFall, dt);
+        // Setting off, the foot goes straight down; and it is one foot: on the
+        // brake it is not on the gas.
+        const float start = std::fabs(along) < 4.0f ? 1.0f : t.gasStart;
+        if (reverse ? w > 0.0f : s > 0.0f) m_gas = 0.0f;
+        m_gas   = foot(m_gas,   reverse ? s : w, reverse ? p.back : p.ahead, start, t.gasRise, t.gasFall, dt);
         m_brake = foot(m_brake, reverse ? w : s, reverse ? p.ahead : p.back, t.brakeStart, t.brakeRise, t.brakeFall, dt);
         in.throttle = m_gas;
         in.brake = m_brake;
