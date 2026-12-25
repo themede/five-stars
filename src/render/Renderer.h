@@ -36,6 +36,7 @@
 namespace pm {
 
 struct HairPose;
+struct HandPalette;
 
 constexpr int kMaxBones   = 96;
 constexpr int kShadowSize = 2048;
@@ -353,8 +354,11 @@ public:
     void setPointShadows(bool on) { m_pointShadowsOn = on; }
     bool pointShadows() const { return m_pointShadowsOn; }
 
-    void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr);
-    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech = 0);
+    // `hands`: how the fingers are bent (anim/Hands.h). Without it they hang open.
+    void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr,
+                  const HandPalette* hands = nullptr);
+    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech = 0,
+                     const Vec3* skin = nullptr);   // skin: complexion of the bare skin on a dyed body
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
                     float gridAmount = 0.0f);
     void drawGround(const GpuMesh& mesh);

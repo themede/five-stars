@@ -206,6 +206,7 @@
 #include "net/Remotes.h"
 #include "game/Jumper.h"
 #include "anim/Swim.h"
+#include "anim/Hands.h"
 #include "anim/Jump.h"
 #include "anim/Vault.h"
 #include "weapon/Ballistics.h"
@@ -1311,6 +1312,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Pose pose;
     pose.init(heroRig.skel);
     HairMotion hair;
+    HandMotion heroHands;
 
     // ---- other people ------------------------------------------------------
     const int kCrowdSize = timesSquare ? 44 : 16;
@@ -1949,6 +1951,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!pedestrians[i].load(gfx, dir, err, look))
             OutputDebugStringA((err + "\n").c_str());
     }
+
+    carplay.setFingers(residents[0].hasFingers());
+    crowd.fingers = pedestrians[0].hasFingers() && pedestrians[1].hasFingers();
 
     // Explicit overrides keep their original scale. Baked tiles have a
     // physical period shared with Forge and preserve a character's skin tone.
@@ -4952,9 +4957,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The player's pose belongs to the player's rig; the mesh is the
         // shared one, scaled onto it. Same call the crowd makes.
         pose.skinningMatrices(rig.skel, heroRig.scale / rig.scale, bones);
-        fistClench(rig, fists, bones);
+        if (!resident.hasFingers()) fistClench(rig, fists, bones);
         const bool seated = carplay.driving() || carplay.entryActive();
         const std::vector<Mat4>& playerBones = seated ? carplay.driverBones() : bones;
+        if ((int)playerBones.size() > rig.hand[1]) {
+            HandCue cue;
+            cue.speed = cs.speed;
+            cue.seated = seated;
+            cue.wheel = carplay.driving() && !carplay.entryActive();
+            cue.swimming = swimming;
+            cue.climbing = heroVault.active();
+            cue.falling = heroFall.active() || jumper.airborne();
+            cue.armed = !seated && !unarmed && gun.valid() && !swimming && !heroVault.active();
+            cue.weapon = cue.armed ? heroHold.weight() : 0.0f;
+            cue.firing = shotAge < 0.10f;
+            cue.talking = talk.talking();
+            for (int i = 0; i < 2; ++i) {
+                cue.fist[i] = fists.clenched(i);
+                cue.push[i] = heroBrush.palm(i) > 0.35f;
+            }
+            heroHands.update(dt, cue, playerBones[rig.hand[0]], playerBones[rig.hand[1]]);
+        }
         if ((int)playerBones.size() > rig.head) {
             const Mat4& head = playerBones[rig.head];
             const Vec3 air = (seated || interiors.sealed()) ? Vec3() : weather.windAt(HairMotion::centre(head));
@@ -5164,7 +5187,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         std::fabs(dot(delta, cr)) > z * tanHalf * aspect + padX ||
                         std::fabs(dot(delta, cu)) > z * tanHalf + padY) continue;
                 }
-                gfx.setBones(a.bones.data(), (int)a.bones.size());
+                // Fingers of whoever is near enough to see them: closed at a run
+                // and in a fight. Everybody else's hang as they were modelled.
+                static HandPalette crowdHands;
+                const bool nearHands = crowd.fingers && !shadow && d2 < sq(14.0f);
+                if (nearHands) {
+                    HandCue cue;
+                    cue.speed = a.ctrl.state().speed;
+                    cue.falling = a.fall.active();
+                    for (int h = 0; h < 2; ++h) { cue.fist[h] = a.fists.clenched(h); cue.push[h] = a.brush.palm(h) > 0.35f; }
+                    HandGoal g[2];
+                    handGoals(cue, g);
+                    handPalette(g[0].pose, g[1].pose, crowdHands);
+                }
+                gfx.setBones(a.bones.data(), (int)a.bones.size(), nullptr, nearHands ? &crowdHands : nullptr);
                 // Cycle outfit, model and complexion at different periods so
                 // a repeat of the same clothing does not create a twin.
                 const int group = i / kBodyVariants;
@@ -5197,7 +5233,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // from the car's seated solver instead of the gait.
         auto drawPlayer = [&](bool shadowPass) {
             if (playerBones.empty()) return;
-            gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose());
+            gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose(), &heroHands.palette());
             if (resident.valid())
                 resident.drawBody(gfx, inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))),
                                   shadowPass, inCabin && (!shadowPass || gfx.inDepthPrepass()), speech);

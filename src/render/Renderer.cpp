@@ -1,6 +1,7 @@
 // Renderer.cpp - the game renderer on Vulkan (src/gpu/Gfx.h). See Renderer.h.
 #include "Renderer.h"
 #include "../anim/HairMotion.h"
+#include "../anim/Hands.h"
 #include "MeshOrient.h"
 #include "Png.h"
 #include <cmath>
@@ -1002,17 +1003,22 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     m.indexCount = (uint32_t)i.size();
 }
 
-void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair) {
+void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, const HandPalette* hands) {
     CBBonesGPU c;
     if (hair) c.hair = *hair;
     int n = count < kMaxBones ? count : kMaxBones;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
+    // Fingers ride on the hand bones, 11 and 16. A rig with more bones than a
+    // person has (an imported one) keeps its own.
+    static_assert(kFingerFirst + kFingerMatrices <= kMaxBones, "fingers fit in the palette");
+    if (n > 16 && n <= kFingerFirst) placeFingers(bones[11], bones[16], hands, c.bones);
     m_cbBones->update(&c, sizeof(c));
     m_gpu.setCB(2, m_cbBones);
 }
 
-void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech) {
+void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech,
+                           const Vec3* skin) {
     if (!mesh.vb) return;
     CBObjectGPU o;
     o.world = Mat4::identity();
@@ -1022,10 +1028,10 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     o.tint[3] = m_irisTex ? 2.0f : 1.0f;
     o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
     o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance + (m_material.clearCoat ? 2.0f : 0.0f);
-    o.detail[0] = (float)(int)m_material.detail;
-    o.detail[1] = detailTilesPerMetre(m_material.detail);
-    o.detail[2] = m_material.detailStrength;
     o.detail[3] = speech;  // skinned pass uses this slot for jaw activation
+    // It has no use for the first three either: the slices carry their own detail.
+    const Vec3 bare = skin ? *skin : tint;
+    o.detail[0] = bare.x; o.detail[1] = bare.y; o.detail[2] = bare.z;
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));

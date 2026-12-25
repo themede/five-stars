@@ -8,9 +8,12 @@
 //    people_view <people dir> <out dir> <man,woman,ped_man,ped_woman> <view,view...>
 //  A view is a name from the table below; name@21.5 is that view at 21.5 h,
 //  name+t4.35 at that second (the blink is at 2.75 s in a 7.37 s cycle, less
-//  1.75), name+s1 while speaking. Hidden window, no clock: the same files give
+//  1.75), name+s1 while speaking, name+h3 with the fingers in that HandShape
+//  (anim/Hands.h: 0 relaxed .. 3 fist, 4 grip, 5 trigger, 6 wheel, 7 flat, 10 point).
+//   Hidden window, no clock: the same files give
 //  the same picture.
 // =============================================================================
+#include "../src/anim/Hands.h"
 #include "../src/anim/Skeleton.h"
 #include "../src/core/Window.h"
 #include "../src/game/Soldier.h"
@@ -31,7 +34,9 @@ namespace Gdiplus { using std::min; using std::max; }
 #pragma warning(pop)
 using namespace pm;
 
-struct Shot { Vec3 eye, at; float fov; bool walk = false; };
+// arm: 1 the right hand is held up with the palm to the camera, 2 with its back.
+// Then eye and at are measured from the middle of that hand.
+struct Shot { Vec3 eye, at; float fov; bool walk = false; int arm = 0; };
 static const std::map<std::string, Shot> kShots = {
     { "front",   { Vec3( .00f,1.700f, 1.02f), Vec3(0,1.668f,.02f), 20 } },
     { "quarter", { Vec3( .66f,1.705f,  .78f), Vec3(0,1.668f,.01f), 20 } },
@@ -51,6 +56,14 @@ static const std::map<std::string, Shot> kShots = {
     { "bodyside",{ Vec3(3.40f,1.150f, .10f), Vec3(0,.925f,0), 33 } },
     { "walk",    { Vec3(1.90f,1.300f, 2.90f), Vec3(0,.925f,0), 33, true } },
     { "hands",   { Vec3( .85f,1.020f,  .85f), Vec3(.20f,.860f,.10f), 17 } },
+    { "palm",    { Vec3( .02f,.02f, .85f), Vec3(0,0,0), 17, false, 1 } },
+    { "dorsum",  { Vec3( .06f,.10f, .85f), Vec3(0,0,0), 17, false, 2 } },
+    { "thumb",   { Vec3(-.62f,.10f, .58f), Vec3(0,0,0), 17, false, 1 } },
+    { "edge",    { Vec3( .66f,.08f, .54f), Vec3(0,0,0), 17, false, 1 } },
+    { "tips",    { Vec3( .10f,.66f, .52f), Vec3(0,0,0), 17, false, 1 } },
+    { "nails",   { Vec3( .10f,.30f, .55f), Vec3(0,.05f,0), 10, false, 2 } },
+    { "knuckles",{ Vec3( .16f,.40f, .55f), Vec3(0,.0f,0), 11, false, 2 } },
+    { "wrist",   { Vec3( .30f,.05f, .80f), Vec3(0,-.09f,0), 15, false, 2 } },
     { "shoes",   { Vec3( .80f,.620f, 1.00f), Vec3(0,.110f,.05f), 24 } },
     { "legs",    { Vec3( .80f,.900f, 1.90f), Vec3(0,.560f,0), 28 } },
     { "torso",   { Vec3( .60f,1.350f, 1.55f), Vec3(0,1.220f,0), 28 } },
@@ -58,7 +71,7 @@ static const std::map<std::string, Shot> kShots = {
     { "street",  { Vec3( .90f,1.650f, 3.00f), Vec3(0,1.450f,0), 22 } },
 };
 
-static void pose(const HumanRig& rig, bool walk, std::vector<Mat4>& bones) {
+static Vec3 pose(const HumanRig& rig, bool walk, std::vector<Mat4>& bones, int arm = 0) {
     Pose p; const Skeleton& sk = rig.skel;
     p.init(sk); p.resetToBind(sk); p.computeWorld(sk);
     p.localPos[rig.pelvis] = sk.bones[rig.pelvis].bindLocalPos + Vec3(0, walk ? -.030f : -.008f, 0);
@@ -77,7 +90,14 @@ static void pose(const HumanRig& rig, bool walk, std::vector<Mat4>& bones) {
         p.setWorldRot(sk, rig.upperarm[i], boneLook(normalize(Vec3(s * .16f, -1, sw)), Vec3(0,0,1))); p.computeWorld(sk);
         p.setWorldRot(sk, rig.lowerarm[i], boneLook(normalize(Vec3(s * .07f, -1, sw + (walk ? .30f : .16f))), Vec3(0,0,1))); p.computeWorld(sk);
     }
+    if (arm) {
+        const Vec3 x(0, 0, arm == 1 ? -1.f : 1.f), y(0, -1, 0), z = cross(x, y);
+        p.setWorldRot(sk, rig.upperarm[1], boneLook(normalize(Vec3(.50f, -.80f, .42f)), Vec3(0,0,1))); p.computeWorld(sk);
+        p.setWorldRot(sk, rig.lowerarm[1], boneLook(normalize(Vec3(.16f, .95f, .22f)), z)); p.computeWorld(sk);
+        p.setWorldRot(sk, rig.hand[1], quatFromBasis(x, y, z)); p.computeWorld(sk);
+    }
     p.skinningMatrices(sk, bones);
+    return p.worldPos[rig.hand[1]] + rotate(p.worldRot[rig.hand[1]], Vec3(-.01f, -.085f, .008f));
 }
 
 static std::vector<std::string> split(const std::string& s) {
@@ -98,7 +118,8 @@ int main(int argc, char** argv) {
     if (!gfx.init(win.hwnd(), win.width(), win.height())) { std::printf("renderer: %s\n", gfx.lastError().c_str()); return 1; }
     PostSettings& ps = gfx.post(); ps.motionBlur = false; ps.dof = false; ps.grain = 0;
     HumanRig rig; rig.build();
-    std::vector<Mat4> stand, walk; pose(rig, false, stand); pose(rig, true, walk);
+    std::vector<Mat4> stand, walk; std::vector<Mat4> raised[2]; Vec3 held[2]; pose(rig, false, stand); pose(rig, true, walk);
+    for (int i = 0; i < 2; ++i) held[i] = pose(rig, false, raised[i], i + 1);
     SimpleMeshData md; MeshBuilder::buildBox(Vec3(.5f), Vec3(1,1,1), md); GpuMesh box = gfx.createSimpleMesh(md.verts, md.idx);
     ULONG_PTR tok; Gdiplus::GdiplusStartupInput in; Gdiplus::GdiplusStartup(&tok, &in, nullptr);
     CLSID png; { UINT n = 0, sz = 0; Gdiplus::GetImageEncodersSize(&n, &sz); std::vector<uint8_t> b(sz); auto* e = (Gdiplus::ImageCodecInfo*)b.data(); Gdiplus::GetImageEncoders(n, sz, e);
@@ -119,8 +140,11 @@ int main(int argc, char** argv) {
                     s.eye = s.at + (s.eye - s.at) * 2.f; s.fov = 2 * std::atan(std::tan(10 * DEG2RAD) * .5f) / DEG2RAD;
                 }
                 Vec3 eye = s.eye; if (range > 0) eye = s.at + normalize(s.eye - s.at) * range;
+                if (s.arm) { eye = eye + held[s.arm - 1]; s.at = s.at + held[s.arm - 1]; }
+                const HandPose& hp = handPose((HandShape)(int)num("+h", s.walk ? 1.f : 0.f)); static HandPalette hands; handPalette(hp, hp, hands);
+                const std::vector<Mat4>& now = s.arm ? raised[s.arm - 1] : s.walk ? walk : stand;
                 const float far_ = length(eye - Vec3(0, 1.1f, 0));
-                gfx.setBones(s.walk ? walk.data() : stand.data(), (int)stand.size());
+                gfx.setBones(now.data(), (int)now.size(), nullptr, &hands);
                 std::vector<uint8_t> px;
                 for (int f = 0; f < 26; ++f) {
                     win.beginFrame(); win.pumpMessages();
@@ -139,7 +163,7 @@ int main(int argc, char** argv) {
                     gfx.setFrameConstants(fc);
                     CascadeView cv; cv.camPos = eye; cv.camFwd = fw; cv.camRight = rg; cv.camUp = up; cv.tanHalfFovY = th; cv.aspect = asp; cv.nearZ = .1f; cv.farZ = 16;
                     cv.lightDir = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]); gfx.fitShadowCascades(cv);
-                    auto body = [&](bool depth) { gfx.setBones(s.walk ? walk.data() : stand.data(), (int)stand.size());
+                    auto body = [&](bool depth) { gfx.setBones(now.data(), (int)now.size(), nullptr, &hands);
                         if (ped) person.drawPedestrian(gfx, far_, depth, (int)num("+o", 1), (int)num("+c", 0), 0); else person.drawBody(gfx, far_, depth, false, speech); };
                     auto set = [&](bool depth) {
                         Material m; m.roughness = .85f; m.detailStrength = 0; gfx.setMaterial(m);

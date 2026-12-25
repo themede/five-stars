@@ -1,4 +1,5 @@
 #include "Soldier.h"
+#include "../anim/Hands.h"
 #include <cstdio>
 
 namespace pm {
@@ -61,12 +62,14 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
             const bool isHead = part == 1 && !look.headMaps.empty();
             if (part == 0 || isHead) {
                 for (const SkinVertex& sv : v)
-                    for (int b = 0; b < 4; ++b)
-                        if (sv.bone[b] >= kHumanSkinBoneCount) {
+                    for (int b = 0; b < 4; ++b) {
+                        if (isFingerBone(sv.bone[b])) m_fingers = true;
+                        else if (sv.bone[b] >= kHumanSkinBoneCount) {
                             error = "character: weighted to a bone the rig does not have";
                             release();
                             return false;
                         }
+                    }
                 GpuMesh& mesh = isHead ? m_lod[l].head : m_lod[l].body;
                 mesh = gfx.createSkinMesh(v, idx);
                 mesh.twoSided = isHead;          // the hair is open cards
@@ -110,6 +113,7 @@ bool Soldier::load(Renderer& gfx, const std::string& dir, std::string& error, co
 
 void Soldier::release() {
     m_crowdDepth.release();
+    m_fingers = false;
     for (Level& l : m_lod) { l.body.release(); l.rifle.release(); l.head.release(); l = Level(); }
     m_bodyMaps.release();
     m_rifleMaps.release();
@@ -165,9 +169,10 @@ void Soldier::drawPedestrian(Renderer& gfx, float cameraDist, bool depthOnly,
     const Vec3 hit(1.6f, .45f, .40f);
     const float weight = saturate(flinch);
     gfx.setSurface(&m_bodyMaps);
-    gfx.drawSkinned(lv.body, lerp(cloth[outfit], hit, weight), false);
+    const Vec3 skin = lerp(head[complexion], hit, weight);
+    gfx.drawSkinned(lv.body, lerp(cloth[outfit], hit, weight), false, 0, &skin);
     gfx.setSurface(&m_headMaps);
-    gfx.drawSkinned(lv.head, lerp(head[complexion], hit, weight), false);
+    gfx.drawSkinned(lv.head, skin, false);
     gfx.setSurface(nullptr);
 }
 
