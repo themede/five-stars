@@ -109,7 +109,7 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 * `tools\anatomy\test.bat skull`, man and woman: 0 failed for seeds 0 to 6, figures 1 to 7, and seeds 7 to 12 as bodybuilder (women: as thin). 40 runs.
 * Sheet: reads as a skull and neck from front, side and back; proof in `proof/skull/`.
 * Viewer: seed 4, bones: 14 s in all, of it build 8. Figure 5 with muscles: 46 s in all, of it build 10 and levels 14 (busy computer).
-* Looked at: seeds 1 to 6 of both sexes as bones (`people_men.png`, `people_women.png`), figures 1 to 6 as a man (`figures_men.png`), figure 5 as a woman. Seeds with muscles were only tested, not looked at.
+* Looked at: seeds 1 to 6 of both sexes as bones (`people_men.png`, `people_women.png`), figures 1 to 6 as a man (`figures_men.png`), figure 5 as a woman. Seeds 0 to 6 with muscles, both sexes. The muscle sheet was taken before the last change to the eye ring.
 * **Not green on the sheet**, so this done criterion is not met: `mesh` FAIL (flipped edges: bones of seed 4 346; figure 5 with muscles 10 911) and, with muscles only, `unwrap` FAIL (overlap 1.9 %, thousands of tiny pieces). `frontalis` and `platysma` look
   full of holes there; on a finer grid (1 mm) they are whole. Cause and cure: Wiring 1 and 2.
 

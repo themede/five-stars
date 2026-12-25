@@ -104,7 +104,10 @@ inline void muscles(Body& b) {
     { // rings round the eye: lids inside, over the rim outside; they start and end at the ligament of the inner corner
       Look l = thin(1.25f); std::vector<Fibre> v; const int rings = 11; std::vector<Row> rows; const int turn = 24;
       for (int k = 0; k <= turn; ++k) { const float a = kPi - 2*kPi*k/turn, c = std::cos(a), q = std::sin(a); Row r; for (int i = 0; i < 4; ++i) { const float u = i/3.f, ax = c < 0 ? lerpf(14.5f, 22.5f, u) : lerpf(14.5f, 25.5f, u), ay = q > 0 ? lerpf(6.5f, 25.f, u) : lerpf(5.5f, 27.f, u); const float x = 30.8f + ax*c, y = 17.5f + ay*q - .10f*ax*c, over = std::max(0.f, x-47); r.push_back(on(x-over, y) + W(over*.0007f, 0, -over*.0008f)); } rows.push_back(r); }
-      l.tendon = .8f; l.full = 1.7f; l.widest = .0024f; l.first = .8f; l.soft = .4f; v = bundle(rows, rings, l, lie(.25f)); const Vec3 in = b.at("orbit_in"), out = on(47,14); M.add("orbicularis_oculi", H, v, l.blend, true, &in, &out); }
+      l.tendon = .8f; l.full = 1.7f; l.widest = .0024f; l.first = .8f; l.soft = .4f;
+      // a heavy brow hangs over the socket: for this muscle the hollow under it is filled, or the fibres fall in
+      const Field filled = [front,h,k = 1 + .12f*std::max(0.f, h.v.brow) + .08f*std::max(0.f, h.v.boneThick)](const Vec3& w) { const Vec3 p = h.toHead(w); const float x = std::fabs(p.x); return smin(front(w), h.dist(blob(Vec3(x, p.y, p.z + (x-31)*.30f), Vec3(38,30,72), Vec3(14,11*k,14*k))), .008f); };
+      v = bundle(rows, rings, l, Lay{&filled, .00025f, true}); const Vec3 in = b.at("orbit_in"), out = on(47,14); M.add("orbicularis_oculi", H, v, l.blend, true, &in, &out); }
     { Look l = thin(1.4f); auto P = [&](float x, float y, float z) { return h.toWorld(Vec3(x,y,z)); };
       M.add("nasalis", H, join(bundle({ face({{16,-28},{19,-24}}), Row{P(15,-14,95),P(15,-9,95)}, Row{P(8.5f,-5,104),P(8,0,102.5f)}, Row{P(.6f,-3,112),P(.6f,3,109.5f)} }, 3, l, Lay{&front, .0004f, false}),
           bundle({ face({{10,-33},{14,-33}}), Row{P(13,-27,93),P(16,-26,92)}, Row{P(14,-20,95),P(16.5f,-19,94)} }, 2, l, Lay{&front, 0, false})), l.blend); }
