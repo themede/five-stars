@@ -211,15 +211,25 @@ static void testField() {
     Vehicle c; roll(c, CarKind::Hatchback, Vec3(gutter, 0, -10), 0.0f, 50);
     WheelWater ww;
     const float px = s.half - 0.35f;
-    float before = 0, after = 0;
-    for (float z = -5; z < 0; z += 0.25f) before += w.depthMM(px, z);
-    for (int i = 0; i < 60; ++i) { ww.feel(c, w, 1 / 60.0f); c.update(1 / 60.0f, CarInput()); ww.push(c, w); }
-    for (float z = -5; z < 0; z += 0.25f) after += w.depthMM(px, z);
-    check(after < 0.45f * before, "it leaves a track behind it, share of the water left", after / before);
-    for (int i = 0; i < 240; ++i) w.update(1 / 60.0f, Vec3(), 0, -1, 0);
-    float later = 0;
-    for (float z = -5; z < 0; z += 0.25f) later += w.depthMM(px, z);
-    check(later > after + 0.3f * (before - after), "that closes within seconds, share", later / before);
+    // The field flows all the while, as it does in the game: a fast track closes fast.
+    float still[80];
+    for (int k = 0; k < 80; ++k) still[k] = w.depthMM(px, -10.0f + 0.25f * (float)k);
+    float left[3] = { 0, 0, 0 };                    // half a metre behind the rear wheel, three, eight
+    int n = 0;
+    for (int i = 0; i < 60; ++i) {
+        w.update(1 / 60.0f, Vec3(), 0, -1, 0);
+        ww.feel(c, w, 1 / 60.0f); c.update(1 / 60.0f, CarInput()); ww.push(c, w);
+        if (i < 40) continue;
+        const float back[3] = { 0.5f, 3.0f, 8.0f };
+        for (int k = 0; k < 3; ++k) {
+            const int at = (int)std::floor((c.wheel(3).contactPoint.z - back[k] + 10.0f) / 0.25f + 0.5f);
+            if (at >= 0 && at < 80) left[k] += w.depthMM(px, -10.0f + 0.25f * (float)at) / std::max(still[at], 0.1f);
+        }
+        ++n;
+    }
+    std::printf("        track, share of the water left: %.2f half a metre behind the wheel, %.2f at 3 m, %.2f at 8 m\n", left[0] / n, left[1] / n, left[2] / n);
+    check(left[0] < 0.75f * n, "it leaves a track behind it, share of the water left", left[0] / n);
+    check(left[2] > left[0], "that closes behind it", left[2] / n);
 
     c.place(Vec3(gutter, 3.0f, 0), 0.0f);
     c.setGroundHeight(3.0f);

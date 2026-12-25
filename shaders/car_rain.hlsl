@@ -77,7 +77,7 @@ float3 beads(float2 p, float size, float share, float seed, float px, float t)
     float age = t * (0.10 + 0.16 * h.x) + h.y * 13.0;
     float3 k = hash3(c + seed + floor(age) * 7.31);
     float grown = smoothstep(0.0, 0.08, frac(age)) * (0.7 + 0.3 * frac(age));
-    float r = (0.10 + 0.19 * k.z * k.z) * grown;
+    float r = (0.12 + 0.17 * k.z) * grown;
     if (hash3(c.yx + floor(age) * 3.7 + seed).x > share || r < 0.01) return 0.0;
     float3 l = lens((f - (k.xy - 0.5) * 0.42) / r, clamp(px / (size * r), 0.08, 1.0));
     l.z *= saturate(1.6 - px / (size * r) * 0.8);
@@ -87,7 +87,7 @@ float3 beads(float2 p, float size, float share, float seed, float px, float t)
 // Drops on their way: `along` in the direction they go, `gone` how far so far.
 float3 runs(float along, float across, float gone, float share, float seed, float px)
 {
-    const float lane = 0.034;
+    const float lane = 0.046;
     float i = floor(across / lane);
     float3 h = hash3(float2(i, seed));
     float wander = 0.20 * sin(along * (17.0 + 9.0 * h.x) + h.y * 6.3) + 0.09 * sin(along * 53.0 + h.z * 6.3);
@@ -200,21 +200,19 @@ float4 PSRain(RainOut i) : SV_Target
     float many = wet * open * back;
     // Wind strips the small ones off a car that is moving; the runs take over.
     over(l, beads(p, 0.0105, many * 0.75, seed + 3.0, px, t * (0.3 + rain)));
-    over(l, beads(p + 0.37, 0.021, many * (0.62 - 0.25 * gFlow.z), seed + 11.0, px, t * (0.3 + rain)));
-    over(l, beads(p + 0.91, 0.043, many * rain * 0.40 * (1.0 - 0.6 * gFlow.z), seed + 23.0, px, t * (0.3 + rain)));
+    over(l, beads(p + 0.37, 0.024, many * (0.75 - 0.25 * gFlow.z), seed + 11.0, px, t * (0.3 + rain)));
+    over(l, beads(p + 0.91, 0.050, many * (0.15 + 0.45 * rain) * (1.0 - 0.6 * gFlow.z), seed + 23.0, px, t * (0.3 + rain)));
 
-    float run = wet * back * (0.10 + 0.60 * rain);
+    float run = wet * back * (0.18 + 0.72 * rain);
     if (!top)
-        over(l, runs(-p.y, p.x, gFlow.x * (0.6 + rain), run * (1.0 - gFlow.z * (side ? 0.85 : 1.0)), seed + 5.0, px));
+        over(l, runs(-p.y, p.x, gFlow.x, run * (1.0 - gFlow.z * (side ? 0.85 : 1.0)), seed + 5.0, px) * float3(1, -1, 1));
     // The air: along the flanks and the roof towards the tail, up the windscreen.
     float3 g = 0.0;
     if (gFlow.z > 0.02)
     {
-        if (top)               g = runs(-p.y, p.x, gFlow.y, run * gFlow.z, seed + 9.0, px).yxz * float3(1, 1, 1);
-        else if (side)         g = runs(-p.x, p.y - 0.10 * p.x, gFlow.y, run * gFlow.z, seed + 9.0, px);
+        if (top)               g = runs(-p.y, p.x, gFlow.y, run * gFlow.z, seed + 9.0, px) * float3(1, -1, 1);
+        else if (side)       { g = runs(-p.x, p.y - 0.10 * p.x, gFlow.y, run * gFlow.z, seed + 9.0, px); g.xy = g.yx * float2(-1, 1); }
         else if (n.z > 0.0)    g = runs(p.y, p.x, gFlow.y * 0.6, run * gFlow.z, seed + 9.0, px);
-        if (side) g.xy = g.yx * float2(-1, 1);
-        else if (top) g.xy = g.yx * float2(1, -1);
         over(l, g);
     }
 
@@ -235,15 +233,15 @@ float4 PSRain(RainOut i) : SV_Target
     if (glass)
     {
         float3 T = normalize(-V - (wu * l.x + wv * l.y) * 1.5);
-        add = lerp(add, add + skyAt(T, 2.0) * 0.55, 1.0);
+        add += skyAt(T, 2.0) * 0.55;
         cover = 0.62;
     }
     else
     {
         float3 H = skyAt(N, 4.0);
         float rim = saturate(dot(normalize(float3(l.xy, 0.35)), float3(0.0, -0.80, 0.6)));
-        add += H * (0.05 + 0.16 * rim * rim);
-        cover = 0.34;
+        add += H * (0.05 + 0.32 * rim * rim);
+        cover = 0.42;
     }
     float ao = 1.0;
     float4 o = float4(add, cover) * l.z;            // premultiplied
