@@ -1,3 +1,9 @@
+@echo off
+rem tools\street\view.bat : tests\street_view.cpp on the objects of build_city (tools\city\build.bat first), into build_city.
+rem VIEW_NAME: an exe and objects of its own; VIEW_SRC: sources newer than build_city, compiled in their place.
+cd /d "%~dp0..\.."
+call "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul
+for /d %%d in ("C:\VulkanSDK\*") do set "VULKAN_SDK=%%d"
 if not defined VIEW_NAME set "VIEW_NAME=street_view"
 set "OUT=build_city\view\%VIEW_NAME%"
 if not exist %OUT% mkdir %OUT%
