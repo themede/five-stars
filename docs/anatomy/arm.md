@@ -155,6 +155,20 @@ computed from the pose, nothing stored:
 `armbend::shoulder(u, in)` the share of the arm in a point of the shoulder; there the four shares are v^3, 3uv^2, 3u^2v, u^3, and
 v^3 goes to the bones of the trunk as the skin has them. More than four bones in a point: the four largest, made up to 1.
 
+Slot in the palette: `kArmHelperFirst + side*5 + helper` (`src/anim/Hands.h`; 92 to 101, left first, the order of the enum).
+112 matrices are the ceiling of one constant buffer range, so there will be no further helpers.
+Where a rig bone is asked for (damage, attachments: `rigBone()`), a helper stands for:
+
+| Helper | Rig bone | Left | Right | Why |
+| --- | --- | --- | --- | --- |
+| `kShoulder` | chest | 4 | 4 | a third of the way only: armpit and edge of the chest |
+| `kDeltoid` | upper arm | 9 | 14 | two thirds: the cap of the shoulder |
+| `kElbow` | forearm | 10 | 15 | same pivot as the forearm |
+| `kTurn` | forearm | 10 | 15 | lower half of the forearm, turns but does not bend |
+| `kWrist` | hand | 11 | 16 | same pivot as the hand, all of its turn |
+
+In code: `const int of[5] = { 4, 9 + 5*side, 10 + 5*side, 10 + 5*side, 11 + 5*side };` Not compiled or tried by us.
+
 Seen on a man, a woman and figure 7 (scratch viewer, not the game): arm at 88 and 170 degrees to the side, 165 forward, elbow at 90 and 145,
 wrist +-60, forearm turned +-85, fist, grip.
 
