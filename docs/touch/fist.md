@@ -25,10 +25,10 @@ aimed high and low; 15, 30, 60, 144 fps). The old code failed 16 of its 28 rows:
 | Fist closed at the hit | 0.7 | 0.9 | 0.85 |
 | Way of the fist against the forearm at the hit | 107° | 64° | 65° |
 | Elbow, most bent | 152° | 143° | 145° |
-| Upper arm across the chest | 36° | 34° | 35° |
+| Upper arm across the chest | 36° | 25° | 35° |
 | Body turned into the blow at the hit, least: jab / cross / hook | 6 / 5 / 6° | 9 / 22 / 23° | 4° |
 | Other hand at the hit, below the shoulders | 71 cm | 13 cm above | 5 cm |
-| Jump of a joint between two frames at 144 fps | 15.7 cm | 4.7 cm | 5 cm |
+| Jump of a joint between two frames at 144 fps | 15.7 cm | 4.2 cm | 5 cm |
 | Hand turning about the forearm | 14 600 °/s | 1350 °/s | 2000 °/s |
 | Top speed of the knuckles | 23 m/s | 16 m/s | 17 m/s |
 
@@ -49,7 +49,10 @@ How it works now, all in `Melee.cpp`:
 * Forearm and fist are **one straight bone** from the elbow to the knuckles; the two-bone solve goes
   to the knuckles, so the wrist cannot bend.
 * The elbow is an **angle about the line from the shoulder** (`elbowSide`): 0 where it falls by itself,
-  + outwards. Straight blows 0.17 → 0.60, hook 1.66 (shoulder height). It turns at most 22 rad/s.
+  + outwards. Straight blows 0.17 → 0.60, hook 1.66 (shoulder height). It turns at most 18 rad/s,
+  always round by the outside: out of an arm swinging behind a walking man the short way leads through the
+  chest. Between frames it is kept as a direction in the chest's axes, because under a hand straight
+  above the shoulder the zero of the angle turns round by itself.
 * `limitShoulder` swings the elbow until the shoulder can hold it: 22° across the chest, 40° behind,
   78° about its own length. The elbow stays within 14-143°, and the reach softens from 88 % on.
 * The turn of the hand is shared, 55 % along the forearm.
@@ -60,6 +63,9 @@ How it works now, all in `Melee.cpp`:
 * `BodyShape`: the ball of a **closed** hand sits right behind the knuckles on the forearm's line. It
   used to be the ball of an open hand. An open hand is as it was.
 * `fistMeet` parts raised hands up to 10 times over instead of 5: `touch_fist` is green for the first time.
+
+`punch_anatomy` stands still. The same arm on the walk, sideways and turning, with the real mesh of the
+sleeve, is `tests/arms_move.cpp`: run both (it found the elbow going 24 cm through the chest).
 
 Looking at it:
 
