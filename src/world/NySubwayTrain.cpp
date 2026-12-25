@@ -4,6 +4,8 @@
 //
 // Two kinds. The avenue has ribbed steel cars with a stripe in the line's green;
 // the shuttle got the old ones, olive and cream, with cane seats and bare bulbs.
+// The three later lines took the ribbed car and had it painted and upholstered by
+// whoever was in office that year.
 #include "NySubwayKit.h"
 #include <algorithm>
 #include <cmath>
@@ -17,9 +19,12 @@ constexpr float kSill = 1.98f, kHead = 2.78f, kEave = 3.12f, kRoof = 3.55f, kSki
 constexpr float kIn = kCarWide - kSkin;
 
 struct Livery { Vec3 body, stripe, roof, door, lining, seatA, seatB, floor; bool old; };
-const Livery kLivery[2] = {
+const Livery kLivery[kLines] = {
     { Vec3(.50f, .52f, .53f), ink::lineCol, Vec3(.33f, .34f, .34f), Vec3(.46f, .48f, .49f), Vec3(.62f, .61f, .56f), Vec3(.62f, .22f, .03f), Vec3(.66f, .46f, .06f), Vec3(.10f, .10f, .105f), false },
-    { Vec3(.085f, .11f, .06f), Vec3(.58f, .50f, .32f), Vec3(.075f, .08f, .06f), Vec3(.07f, .09f, .05f), Vec3(.56f, .52f, .40f), Vec3(.48f, .34f, .15f), Vec3(.44f, .30f, .13f), Vec3(.16f, .10f, .065f), true } };
+    { Vec3(.085f, .11f, .06f), Vec3(.58f, .50f, .32f), Vec3(.075f, .08f, .06f), Vec3(.07f, .09f, .05f), Vec3(.56f, .52f, .40f), Vec3(.48f, .34f, .15f), Vec3(.44f, .30f, .13f), Vec3(.16f, .10f, .065f), true },
+    { Vec3(.47f, .49f, .52f), Vec3(.03f, .10f, .40f), Vec3(.30f, .31f, .33f), Vec3(.42f, .44f, .48f), Vec3(.58f, .60f, .62f), Vec3(.04f, .14f, .42f), Vec3(.16f, .30f, .50f), Vec3(.12f, .12f, .14f), false },
+    { Vec3(.60f, .57f, .50f), Vec3(.62f, .20f, .02f), Vec3(.40f, .38f, .34f), Vec3(.56f, .18f, .03f), Vec3(.66f, .63f, .55f), Vec3(.40f, .10f, .03f), Vec3(.50f, .24f, .06f), Vec3(.14f, .10f, .085f), false },
+    { Vec3(.52f, .53f, .56f), Vec3(.28f, .04f, .30f), Vec3(.35f, .35f, .38f), Vec3(.24f, .05f, .27f), Vec3(.60f, .60f, .60f), Vec3(.26f, .08f, .30f), Vec3(.40f, .20f, .44f), Vec3(.09f, .09f, .11f), false } };
 const Vec3 kUnder(.05f, .05f, .052f), kPole(.60f, .61f, .62f), kPane(.05f, .07f, .09f);
 // Windows between the doors, south to north.
 constexpr float kWindow[6][2] = { { -7.0f, -5.95f }, { -3.95f, -2.60f }, { -2.30f, -0.95f }, { 0.95f, 2.30f }, { 2.60f, 3.95f }, { 5.95f, 7.0f } };
@@ -170,13 +175,14 @@ void inside(Kit& k, const Livery& L, bool cab, int seed) {
         const Panel p = panelOn(kOwn, true, (float)e * kIn, -e, d, 3.045f);
         plate(k.mesh(Fine, S::Plaster, p.o), p, -0.62f, -0.055f, 0.62f, 0.055f, 0.006f, ink::white);
         SimpleMeshData& m = k.mesh(Close, S::Plaster, p.o);
-        line(m, p, -0.52f, -0.015f, 0.52f, -0.015f, 0.009f, 0.009f, L.old ? ink::shuttleCol : ink::lineCol);
-        const int stops = L.old ? 2 : 5, all[5] = { 0, 1, 2, 4, 5 };
+        line(m, p, -0.52f, -0.015f, 0.52f, -0.015f, 0.009f, 0.009f, L.stripe * (L.old ? 0.5f : 1.0f));
+        const std::vector<int>& all = services()[(size_t)(&L - kLivery)].stops;      // a line's first service calls everywhere
+        const int stops = (int)all.size();
         for (int i = 0; i < stops; ++i) {
             const float x = -0.5f + 1.0f * (float)i / (float)(stops - 1);
-            const char* name = L.old ? kStation[6 + i].name : kStation[all[i]].name;
+            const char* name = stationAt(all[(size_t)i]).name;
             disc(m, p, x, -0.015f, 0.018f, 0.012f, ink::black, 8);
-            paintWord(m, p, name, clampf(x, -0.60f + 0.5f * wordWide(name, 0.026f), 0.60f - 0.5f * wordWide(name, 0.026f)), 0.030f, 0.026f, 0.012f, ink::black);
+            paintWord(m, p, name, clampf(x, -0.60f + 0.5f * wordWide(name, 0.026f), 0.60f - 0.5f * wordWide(name, 0.026f)), stops > 5 && (i & 1) ? -0.044f : 0.030f, stops > 5 ? 0.020f : 0.026f, 0.012f, ink::black);
         }
     }
 }
@@ -237,10 +243,10 @@ constexpr float kNearCar = 33.0f, kBeside = 17.0f, kSeen = 260.0f;
 struct Trains final : NyMover {
     // For each livery: a cab car, a trailer, both from afar, doors shut, and leaves by
     // the way they slide. Then the lamps of a train and the lights of the signals.
-    enum { Cab = 0, Trailer, CabFar, TrailerFar, CabSmall, TrailerSmall, Shut, Ahead, Behind_, Each, Head = 2 * Each, Tail, Lens0, Count = Lens0 + 3 };
+    enum { Cab = 0, Trailer, CabFar, TrailerFar, CabSmall, TrailerSmall, Shut, Ahead, Behind_, Each, Head = kLines * Each, Tail, Lens0, Count = Lens0 + 3 };
     Trains() {
         models.resize(Count);
-        for (int i = 0; i < 2; ++i) {
+        for (int i = 0; i < kLines; ++i) {
             const Livery& L = kLivery[i];
             auto at = [&](int m) -> NyPart& { return models[(size_t)(i * Each + m)].part; };
             for (int c = 0; c < 2; ++c) {
@@ -259,10 +265,17 @@ struct Trains final : NyMover {
         for (int i = 0; i < 3; ++i) rod(models[(size_t)(Lens0 + i)].part.glow, Vec3(0, 0, -0.02f), Vec3(0, 0, 0.02f), 0.075f, 0.07f, aspect[i], 10);
     }
 
+    static bool openTo(const Vec3& eye) {                // near enough to a stair to see down it
+        for (const Stair& q : allStairs()) if (lengthSq(q.mouth - eye) < 40.0f * 40.0f) return true;
+        return false;
+    }
     void update(double seconds, float, const Vec3& eye) override {
         for (NyModel& m : models) m.at.clear();
-        for (int t = 0; t < kTrains; ++t) {
-            const int base = t == kShuttle ? Each : 0, n = carsOf(t);
+        if (eye.y > 0.5f && !openTo(eye)) return;        // from the street one hears them and that is all
+        for (int t = 0; t < trainCount(); ++t) {
+            const int line = services()[(size_t)serviceOf(t)].line, base = line * Each, n = carsOf(t);
+            // A whole train is on one side of a tunnel's length or the other.
+            if (length(car(seconds, t, n / 2).pos - eye) > kSeen + 0.5f * (float)n * kCarPitch) continue;
             for (int i = 0; i < n; ++i) {
                 const Car c = car(seconds, t, i);
                 const float away = length(c.pos - eye);
@@ -284,7 +297,7 @@ struct Trains final : NyMover {
             }
         }
         for (const Signal& g : signals()) {
-            const Way w = wayOf(g.shuttle);
+            const Way w = wayOf(g.line);
             if (length(w.p(0, 0, g.s) - eye) > kSeen) continue;
             const int a = aspectOf(g, seconds);
             const Vec3 f = w.along() * (float)-g.way;

@@ -64,7 +64,7 @@ struct TrainRide {
         if (under) {
             open = nysub::car(t, train, index).door > 0.5f;
             const int s = nysub::nextStation(t, train);
-            if (s >= 0) std::snprintf(name, sizeof(name), "%s", nysub::kStation[s].name);
+            if (s >= 0) std::snprintf(name, sizeof(name), "%s", nysub::stationAt(s).name);
         } else {
             const nyel::Car c = nyel::car(t, train, index);
             open = c.door > 0.5f;

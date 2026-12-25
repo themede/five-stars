@@ -1,4 +1,4 @@
-// NySubwayKit.h - what the files of the subway share: the shape of the two lines,
+// NySubwayKit.h - what the files of the subway share: the shape of the lines,
 // the plan of each station's ticket hall, and the few things tiled walls, stairs
 // and enamel signs are made of. Nobody else includes it.
 #pragma once
@@ -19,7 +19,10 @@ constexpr float kSlabLow = -4.35f;         // underside of a ticket hall's floor
 constexpr float kHallTop = -0.95f;         // its ceiling
 constexpr float kBoxEnd = 3.4f;            // a station's walls go on this far past its platforms
 constexpr float kLineEnd = 945.4f;
-constexpr float kPoints[2][2] = { { -812.0f, -768.0f }, { 768.0f, 812.0f } };
+constexpr float kInner = 1.6f;             // the two middle tracks of four
+constexpr float kInnerEnd = 704.6f;        // ... which stop at a bumper this far out
+constexpr float kShaft = 22.6f;            // from a deep platform's end wall to the wall of the hall above
+constexpr float kDeepWall = 6.7f;
 
 struct Way {                               // a line's own axes in the world
     Vec3 o;
@@ -31,19 +34,24 @@ struct Way {                               // a line's own axes in the world
         return ns ? NyRect{ o.x + a0, o.z + s0, o.x + a1, o.z + s1 } : NyRect{ o.x + s0, o.z + a0, o.x + s1, o.z + a1 };
     }
 };
-inline Way wayOf(bool shuttle) { return shuttle ? Way{ Vec3(0, 0, kShuttleZ), false } : Way{ Vec3(kX, 0, 0), true }; }
-float middle(bool shuttle, float s);       // the tunnel's centre, across
-float spread(bool shuttle, float s);       // each track's centre from it; 0 for one track
-float railY(bool shuttle, float s);
-inline float reach(bool shuttle, float s) { return spread(shuttle, s) + kReach; }
-bool  atPoints(float s, float margin);
-bool  inStation(bool shuttle, float s, float margin);
+inline Way wayOf(int line) { const LineLook& l = lineOf(line); return { l.o, l.ns }; }
+Way   hallWay(int station);                // a hall lies along its avenue, whatever runs below
+float middle(int line, float s);           // the tunnel's centre, across
+float spread(int line, float s);           // each track's centre from it; 0 for one track. Of four tracks, the outer
+float railY(int line, float s);
+inline float reach(int line, float s) { return spread(line, s) + kReach; }
+struct Points { float s0, s1; bool inner; };
+const std::vector<Points>& pointsOf(int line);
+bool  innerTracks(int line, float s);
+bool  atPoints(int line, float s, float margin, bool inner = false);
+bool  inStation(int line, float s, float margin);
+std::vector<int> onLine(int line);         // its stations, in order along it
 
-struct Signal { bool shuttle; float s; int way; };
+struct Signal { int line; float s; int way; };
 const std::vector<Signal>& signals();
 Vec3 lens(const Signal& g, int aspect);    // 0 red, 1 yellow, 2 green
 int  aspectOf(const Signal& g, double seconds);
-float trackAt(float s, int way, bool crossLeaving);     // which side of the middle, -1 west to 1 east
+float trackAt(int line, float s, int way, bool crossLeaving, bool inner = false);     // which side of the middle, -1 west to 1 east
 
 // ============================= a station's plan ==============================
 struct Rect2 { float a0, s0, a1, s1; };
@@ -137,7 +145,7 @@ void line(SimpleMeshData& m, const Panel& p, float x0, float y0, float x1, float
 float wordWide(const char* text, float high);
 void  paintWord(SimpleMeshData& m, const Panel& p, const char* text, float x, float y, float high, float z, const Vec3& col, float weight = 0.62f);
 void  tileWord(SimpleMeshData& m, const Panel& p, const char* text, float x, float y, float high, float z, const Vec3& col);
-void  bullet(SimpleMeshData& m, const Panel& p, bool shuttle, float x, float y, float r, float z);
+void  bullet(SimpleMeshData& m, const Panel& p, int service, float x, float y, float r, float z);
 void  arrow(SimpleMeshData& m, const Panel& p, float x, float y, float size, int dir, float z, const Vec3& col);     // 0 right, 1 up, 2 left, 3 down
 
 // A bar with a square section, a to b, open ended.
@@ -152,8 +160,9 @@ void railing(Kit& k, const Vec3& a, const Vec3& b, float high, float every, cons
 
 // ================================ things =====================================
 void nameTablet(Kit& k, const Panel& p, const char* name, const Look& l);          // mosaic, centred
-void nameBoard(Kit& k, const Panel& p, const char* name, bool shuttle, float wide); // enamel, centred
-void hangingSign(Kit& k, const Panel& p, const char* text, int way, bool lineBullet, bool shuttleBullet, float ceiling);
+void nameBoard(Kit& k, const Panel& p, const char* name, int service, float wide); // enamel, centred
+void hangingSign(Kit& k, const Panel& p, const char* text, int way, int marks, float ceiling);      // marks: a bit for each service
+int  marksOf(const Station& t);            // the services that stop there, of its own line
 void poster(Kit& k, const Panel& p, int kind);                                    // 1.0 x 1.5 m, foot at y = 0
 void systemMap(Kit& k, const Panel& p, int here);                                 // 1.5 x 1.7 m, foot at y = 0
 void bench(Kit& k, const Vec3& at, const Vec3& out, const Vec3& col, bool seat);
@@ -164,11 +173,13 @@ void rubble(Kit& k, const Vec3& at, float r, uint32_t seed);
 void phone(Kit& k, const Panel& p);
 void machine(Kit& k, const Panel& p, const char* text, const Vec3& col);           // 0.9 x 1.9 m, stands out 0.7
 
-void layLine(Kit& k, bool shuttle);                // track, tunnels, signals and the rooms off them
+void layLine(Kit& k, int line);                    // track, tunnels, signals and the rooms off them
 void layStation(Kit& k, int station);
 void layVault(Kit& k, int station);                // the shell of the deep one, in place of a flat ceiling
 void layHall(Kit& k, int station);
 void layStair(Kit& k, const Stair& q);
+std::vector<Gap> hallDoors(int station, int side); // openings in a hall's side walls: to other lines
+void layDeep(Kit& k, int station);                 // NyUnderDeep.cpp: a platform far down, and the way to it
 void layTransfer(Kit& k);                          // from the hall under 20th Street to the shuttle
 
 namespace ink {

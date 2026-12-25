@@ -7,6 +7,11 @@
 //  elevated railway. As up there, where a car is depends on the time and on
 //  nothing else, so whoever asks gets the same answer.
 //
+//  Three more came later, and have tables of their own further down: four tracks
+//  under Eighth Avenue, express and local; and two deep ones, under the river to
+//  Kings and to Queens. All of them are numbered like the first two, after them, so
+//  whoever only knows the eight old stations and the seven old trains still does.
+//
 //  A line is measured by two numbers: `s` along it and `a` across it. For the
 //  avenue s is z and a is x + 60; for the shuttle s is x and a is z + 160.
 // =============================================================================
@@ -31,9 +36,14 @@ constexpr float kDoorAt[3] = { -4.9f, 0.0f, 4.9f };  // door centres along a car
 constexpr float kDoorHalf = 0.65f;
 constexpr int   kLineTrains = 6, kShuttle = 6, kTrains = 7;      // train 6 is the shuttle
 constexpr int   kCars = 8, kShuttleCars = 4;
-constexpr int   carsOf(int train) { return train == kShuttle ? kShuttleCars : kCars; }
+constexpr int   kDeepCars = 6;
+constexpr int   kEighthTrains = 6, kExpressTrains = 3;
+constexpr int   carsOf(int train) { return train == kShuttle ? kShuttleCars : train < kTrains + kEighthTrains + kExpressTrains ? kCars : kDeepCars; }
 
-enum class Layout : int { Side = 0, Island, Vault, Ghost, Single };
+enum class Layout : int { Side = 0, Island, Vault, Ghost, Single,
+                          Express,       // four tracks and two islands between them
+                          Deep };        // an island far down, between two tubes
+enum : int { kFifth = 0, kShuttleLine, kEighth, kCrosstown, kNorthern, kLines };
 struct Station {
     const char* name;
     int   street;             // the street of the avenue's grid it lies under
@@ -43,6 +53,15 @@ struct Station {
     float wall;               // the platform's back wall, from the middle of the line
     Layout layout;
     int   corners;            // street stairs: 1 southwest, 2 southeast, 4 northwest, 8 northeast
+    // What the first eight are too old to have written down; stationAt() knows it for all.
+    int   line = 0;
+    float avenue = 0;         // the avenue its hall lies under
+    float cross = 0, kerb = 0;                       // the street that crosses there, and its kerb
+    float hallHalf = 0;       // half the hall, wall to wall; the stairs are just outside
+    int   host = -1;          // the station whose hall it uses, if it has none of its own
+    int   end = 0;            // a deep one: at which end of the platform the moving stairs come down
+    float mouth[4] = {};      // a stair's first step from the kerb; 0: as usual
+    const char* where = "";   // the crossing's name, for those outside the avenue's grid
     float platformY() const { return rail + kFloorUp; }
     bool  stops() const { return layout != Layout::Ghost; }
 };
@@ -57,6 +76,21 @@ constexpr Station kStation[kStations] = {
     { "TERMINAL",       10, true,    -4.0f, 32.0f,  -9.0f,  5.4f, Layout::Single, 0 },
     { "THIRD AVENUE",   10, true,   359.0f, 32.0f,  -9.0f,  5.4f, Layout::Single, 1 | 4 } };
 
+// Every station and every train there is. Stations 0..7 are the table above.
+const Station& stationAt(int i);
+int  stationCount();
+struct Service {
+    const char *letter, *name;
+    int  line, first, trains, cars;                  // its first train's number, how many, how long
+    bool inner = false;                              // on the two middle tracks
+    std::vector<int> stops;                          // stations, south to north or west to east
+};
+const std::vector<Service>& services();
+int  serviceOf(int train);
+int  trainCount();
+struct LineLook { const char* name; const char* letter; Vec3 col; bool ns; Vec3 o; float s0, s1; };
+const LineLook& lineOf(int line);
+
 struct Car {
     Vec3  pos;                // on the rails under the middle of the car
     float yaw = 0.0f;         // the way its own front points; it never turns round
@@ -70,7 +104,8 @@ struct Car {
 };
 // Car 0 is the southern end of a train, the western one of the shuttle.
 Car    car(double seconds, int train, int index);
-double cycle();               // seconds after which every train is where it was
+double cycleOf(int service);
+double cycle();               // of the old line and its shuttle: seconds after which every train is where it was
 
 // A place in a car in the world: x to the right of its front, y over its floor, z ahead.
 Vec3 inside(const Car& c, float x, float y, float z);
@@ -80,6 +115,18 @@ bool board(double seconds, const Vec3& p, int& train, int& index, float& along);
 // Where one stands on the platform beside a door. False while the doors are shut.
 bool alight(double seconds, int train, int index, float along, Vec3& p);
 int  nextStation(double seconds, int train);         // or the one it stands at
+int  lastStation(double seconds, int train);         // where it is bound: the end of its line
+// The trains that will stand at a station within so many seconds, those standing there
+// first. `at` the doors begin to open, `leaves` they have shut; `a` is the track, across.
+struct Arrival { int train, bound; double at, leaves; float a; int side; };
+std::vector<Arrival> arrivals(double seconds, int station, double within);
+// Trouble: from `at` on every train of a service slows, stands for `stand` seconds
+// wherever it is, and goes on that much late. Kept in order of `at`; whoever makes
+// them (UnderTrouble) never changes one that has begun.
+struct Hold { double at, stand; };
+void setHolds(int service, std::vector<Hold> holds);
+double serviceClock(double seconds, int service);    // what the timetable thinks it is
+bool   held(double seconds, int service);
 
 // The street stairs: in the avenue's pavement along the wall, going down away from
 // the corner. Here in the header, so the street can ask without the railway.
@@ -96,14 +143,13 @@ struct Stair {
     Vec3   mouth, down;                              // stand here to go down that way
 };
 inline float hallHalf(bool shuttle) { return shuttle ? kHallHalfShuttle : kHallHalf; }
+inline float hallHalf(const Station& t) { return t.hallHalf > 0 ? t.hallHalf : hallHalf(t.shuttle); }
 // The crossing a station's hall lies under, and its kerb, along s.
-inline float crossing(const Station& t) { return t.shuttle ? 430.0f : ny::streetZ(t.street); }
-inline float crossKerb(const Station& t) { return t.shuttle ? 7.2f : ny::wideStreet(t.street) ? 7.0f : 4.6f; }
-inline std::vector<Stair> stairs() {
-    std::vector<Stair> all;
-    for (int i = 0; i < kStations; ++i)
+inline float crossing(const Station& t) { return t.kerb > 0 ? t.cross : t.shuttle ? 430.0f : ny::streetZ(t.street); }
+inline float crossKerb(const Station& t) { return t.kerb > 0 ? t.kerb : t.shuttle ? 7.2f : ny::wideStreet(t.street) ? 7.0f : 4.6f; }
+inline void stairsOf(const Station& t, int i, std::vector<Stair>& all) {
+        const float axis = t.kerb > 0 ? t.avenue : kX;
         for (int c = 0; c < 4; ++c) {
-            const Station& t = kStation[i];
             if (!(t.corners & (1 << c))) continue;
             Stair q;
             q.station = i; q.shuttle = t.shuttle;
@@ -111,20 +157,26 @@ inline std::vector<Stair> stairs() {
             q.dir = (c & 2) ? 1 : -1;
             // The shuttle's own street is the other way round: its corners are 1 south, 4 north.
             if (t.shuttle) { q.side = (c & 2) ? 1 : -1; q.dir = -1; }
-            q.a0 = hallHalf(t.shuttle) + 0.32f; q.a1 = q.a0 + 1.48f;
-            q.top = crossing(t) + (float)q.dir * (crossKerb(t) + 5.2f);
+            q.a0 = hallHalf(t) + 0.32f; q.a1 = q.a0 + 1.48f;
+            q.top = crossing(t) + (float)q.dir * (crossKerb(t) + (t.mouth[c] > 0 ? t.mouth[c] : 5.2f));
             const float lo = std::fmin((float)q.side * q.a0, (float)q.side * q.a1), hi = lo + 1.48f;
             const float s0 = std::fmin(q.top, q.top + (float)q.dir * kFlight), s1 = s0 + kFlight, m = 0.5f * (lo + hi);
             const float d = (float)q.dir;
             if (t.shuttle) { q.hole = { s0, kShuttleZ + lo, s1, kShuttleZ + hi }; q.mouth = Vec3(q.top - d, 0, kShuttleZ + m); q.down = Vec3(d, 0, 0); }
-            else           { q.hole = { kX + lo, s0, kX + hi, s1 }; q.mouth = Vec3(kX + m, 0, q.top - d); q.down = Vec3(0, 0, d); }
+            else           { q.hole = { axis + lo, s0, axis + hi, s1 }; q.mouth = Vec3(axis + m, 0, q.top - d); q.down = Vec3(0, 0, d); }
             all.push_back(q);
         }
+}
+inline std::vector<Stair> stairs() {                 // the old ones, station 0 to 7
+    std::vector<Stair> all;
+    for (int i = 0; i < kStations; ++i) stairsOf(kStation[i], i, all);
     return all;
 }
+const std::vector<Stair>& allStairs();               // and every other
+const std::vector<NyRect>& ground();                 // the ground its tunnels and halls lie under
 // Is this spot in a stair, its railing or the two metres before its mouth?
 inline bool covers(float x, float z, float r) {
-    static const std::vector<Stair> all = stairs();
+    const std::vector<Stair>& all = allStairs();
     for (const Stair& q : all) {
         const Vec3 m = q.mouth - q.down;
         const float x0 = std::fmin(q.hole.x0, m.x) - 0.12f - r, x1 = std::fmax(q.hole.x1, m.x) + 0.12f + r;
