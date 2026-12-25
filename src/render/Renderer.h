@@ -203,6 +203,7 @@ struct WeatherConstants {
     float wet[4]   = { 0, 0, 0, 0 };   // x wetness, y snow cover, z lightning flash, w precip
     float wind[4]  = { 0, 0, 0, 0 };   // xyz wind velocity (m/s), w gust 0..1
     float atmos[4] = { 0, 20, 0, 0 };  // x fog density, y temperature C, z rain, w snow
+    float puddle[4] = { 0, 0, 0, 0 };  // StreetWater::constants()
 };
 
 // How many Gerstner components the surface is built from. Eight is already more
@@ -261,6 +262,8 @@ public:
     // ---- frame flow ----
     void setFrameConstants(const FrameConstants& fc);
     void setWeatherConstants(const WeatherConstants& wc);
+    // The depth of the water in the street (world/StreetWater.h), t20 in every pass.
+    void setStreetWater(gpu::Texture* t) { m_streetWater = t; }
     // The sea, for every shader that has to know where it is: the surface pass
     // itself, the underwater fog in common.hlsli, and the caustics.
     void setWaterConstants(const WaterConstants& wc);
@@ -533,6 +536,7 @@ private:
     uint64_t      m_rayOwner = 0;
     uint32_t      m_rayPose = 0;
     float         m_night = 0.0f;
+    gpu::Texture* m_streetWater = nullptr;               // world/StreetWater owns it
     std::vector<uint8_t> m_frameBytes, m_weatherBytes;   // b0 and b3, for the compute passes
 
     Program m_progSkin, m_progGround, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky;
