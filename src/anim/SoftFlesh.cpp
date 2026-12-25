@@ -7,7 +7,7 @@ namespace {
 // Bones by their fixed numbers (docs/skeleton/rig.md). Radii end where the flesh
 // does, so that a vertex on the far side of the limb or the trunk stays put.
 const FleshPlace kPlaces[kFleshZones] = {
-    { 2,  Vec3( 0.000f, 1.060f,  0.095f), Vec3(0.170f, 0.160f, 0.140f) },
+    { 2,  Vec3( 0.000f, 0.985f,  0.095f), Vec3(0.170f, 0.220f, 0.140f) },
     { 4,  Vec3(-0.078f, 1.305f,  0.105f), Vec3(0.088f, 0.095f, 0.100f) },
     { 4,  Vec3( 0.078f, 1.305f,  0.105f), Vec3(0.088f, 0.095f, 0.100f) },
     { 1,  Vec3(-0.080f, 0.925f, -0.095f), Vec3(0.110f, 0.125f, 0.110f) },
@@ -35,6 +35,13 @@ bool finite(const Vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && 
 
 const FleshPlace& fleshPlace(int zone) { return kPlaces[zone]; }
 
+Vec3 fromZone(const Vec3& at, const Vec3& r, const Vec3& p) {
+    Vec3 d((p.x - at.x) / r.x, (p.y - at.y) / r.y, (p.z - at.z) / r.z);
+    if (std::fabs(at.z) > .03f && at.y < 1.5f && d.z * at.z > 0) d.z = 0;
+    if (at.x == 0 && d.y < 0) d.y *= 1.65f;                  // the belly: held above, free at its lower edge
+    return d;
+}
+
 uint32_t FleshPose::pack(const Vec3& m) {
     const auto ten = [](float v) { return (uint32_t)(512 + (int)std::lround(clampf(v / kFleshRange, -1.0f, 1.0f) * 511.0f)); };
     return ten(m.x) | (ten(m.y) << 10) | (ten(m.z) << 20);
@@ -48,17 +55,17 @@ Vec3 FleshPose::unpack(uint32_t b) {
 FleshBody fleshBody(const FigureShape& s, float female, float hold, const float* tense) {
     // man, woman: how much of the fat settles here; hips: and how that shifts with fatPlace. limit: the travel of a
     // very stout body, metres. ride: a limb and a head are thrown about harder than the trunk and hold their flesh tighter.
-    struct Kind { float man, woman, hips, limit, ride; MuscleGroup group; };
-    static const Kind belly   = { 1.00f, 0.80f, -.45f, .034f, 1.0f, kCoreMuscles },  breast = { 0.42f, 1.55f, -.05f, .032f, 1.0f, kChestMuscles },
-                      buttock = { 0.75f, 1.10f,  .40f, .030f, .9f, kGluteMuscles }, thigh  = { 0.60f, 0.85f,  .40f, .021f, .55f, kThighMuscles },
-                      arm     = { 0.55f, 0.75f,  .00f, .015f, .40f, kUpperArmMuscles }, cheek = { 0.70f, 0.75f, .00f, .0055f, .14f, kNeckMuscles };
+    struct Kind { float man, woman, hips, limit, ride; };
+    static const Kind belly   = { 1.00f, 0.80f, -.45f, .034f, 1.0f },  breast = { 0.42f, 1.55f, -.05f, .032f, 1.0f },
+                      buttock = { 0.75f, 1.10f,  .40f, .030f, .9f }, thigh  = { 0.60f, 0.85f,  .40f, .021f, .55f },
+                      arm     = { 0.55f, 0.75f,  .00f, .015f, .40f }, cheek = { 0.70f, 0.75f, .00f, .0055f, .14f };
     static const Kind* const kinds[kFleshZones] = { &belly, &breast, &breast, &buttock, &buttock, &thigh, &thigh, &arm, &arm, &cheek, &cheek };
     FleshBody b;
     for (int z = 0; z < kFleshZones; ++z) {
         const Kind& k = *kinds[z];
         const float fat = clampf(s.fat, 0, kMaxFat) * lerpf(k.man, k.woman, saturate(female)) * (1.0f + k.hips * clampf(s.fatPlace, -1, 1));
         const float soft = saturate(fat / 1.5f);
-        const float work = z < kCheekL && tense ? saturate(tense[k.group]) : 0.0f;
+        const float work = tense ? saturate(tense[z]) : 0.0f;
         const float free = (1.0f - .75f * saturate(hold)) * (1.0f - .8f * work * (1.0f - .6f * soft));
         FleshBody::Zone& o = b.zone[z];
         // Fat on a big muscle rides on something firm. 3 Hz is a heavy belly, 9 Hz a muscle.
