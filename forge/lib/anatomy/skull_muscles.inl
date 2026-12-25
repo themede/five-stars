@@ -20,7 +20,7 @@ struct Fibre {
 };
 typedef std::vector<Vec3> Row;
 struct Lay { const Field* on = nullptr; float gap = 0; bool stick = false; };      // surface to lie on, metres above it; stick: also pulled down onto it
-struct Look { float thick = .003f, peak = .45f, tendon = .35f; float blend = .0012f; float full = 1.18f; };
+struct Look { float thick = .003f, peak = .45f, tendon = .35f; float blend = .0012f; float full = 1.18f, widest = 1; };
 inline Vec3 along(const Row& r, float t) { if (r.size() == 1) return r[0]; const float x = saturate(t)*(r.size()-1); const int i = std::min((int)x, (int)r.size()-2); return lerp(r[i], r[i+1], x-i); }
 inline Vec3 rest(const Field& f, Vec3 p, float want, bool stick) { for (int i = 0; i < 5; ++i) { const float d = f(p); if (std::fabs(d-want) < 5e-5f || (d > want && !stick)) break; p += normalOf(f, p, 8e-4f)*clampf(want-d, -.006f, .006f); } return p; }
 inline std::vector<Fibre> bundle(const std::vector<Row>& rows, int n, const Look& L, const Lay& lay) {
@@ -30,12 +30,18 @@ inline std::vector<Fibre> bundle(const std::vector<Row>& rows, int n, const Look
         for (int s = 0; s < m; ++s) { const int r = std::min(s/per, R-2); const float u = (float)(s - r*per)/per; auto g = [&](int k) { k = std::clamp(k, 0, R-1); return rows[k].size() == 1 ? rows[k][0] : along(rows[k], t); };
             const Vec3 a = g(r-1), b = g(r), d = g(r+1), e = g(r+2); l.push_back(Vec3(Loft::cr(a.x,b.x,d.x,e.x,u), Loft::cr(a.y,b.y,d.y,e.y,u), Loft::cr(a.z,b.z,d.z,e.z,u))); }
     }
+    auto fatAt = [&](int s) { const float v = (float)s/(m-1), x = v < L.peak ? v/std::max(.05f,L.peak) : (1-v)/std::max(.05f,1-L.peak); return lerpf(L.tendon, 1, std::pow(std::sin(.5f*kPi*saturate(x)), 1.2f)); };
+    // laid down, smoothed along and across the fibres, lifted once more where that sank it
+    if (lay.on) for (int pass = 0; pass < 3; ++pass) {
+        for (int i = 0; i <= n+1; ++i) for (int s = 0; s < m; ++s) { const bool end = s == 0 || s == m-1; const float th = L.thick*fatAt(s); c[i][s] = rest(*lay.on, c[i][s], end ? th*.25f : th*.95f + lay.gap, lay.stick && !end && pass == 0); }
+        if (pass == 2) break;
+        for (int k = 0; k < 3; ++k) { const auto o2 = c; for (int i = 0; i <= n+1; ++i) for (int s = 1; s+1 < m; ++s) { Vec3 q = lerp(o2[i][s], (o2[i][s-1]+o2[i][s+1])*.5f, .5f); if (i > 0 && i <= n) q = lerp(q, (o2[i-1][s]+o2[i+1][s])*.5f, .35f); c[i][s] = q; } }
+    }
     for (int i = 1; i <= n; ++i) {
         Fibre f; for (int s = 0; s < m; ++s) {
-            const float v = (float)s/(m-1), x = v < L.peak ? v/std::max(.05f,L.peak) : (1-v)/std::max(.05f,1-L.peak), fat = lerpf(L.tendon, 1, std::pow(std::sin(.5f*kPi*saturate(x)), 1.2f)), th = L.thick*fat;
-            const Vec3 side = c[i+1][s] - c[i-1][s]; const float half = i == 1 || i == n ? .5f : .25f; float w = std::max(length(side)*half*L.full, L.thick*.32f); if (n == 1) w = std::max(length(side)*.5f, th*1.2f);
-            const bool end = s == 0 || s == m-1; Vec3 p = c[i][s]; if (lay.on) p = rest(*lay.on, p, (end ? th*.25f : th*.95f + lay.gap), lay.stick && !end);
-            f.k.push_back({p, normalizeSafe(side, Vec3(1,0,0)), w, th}); }
+            const float th = L.thick*fatAt(s);
+            const Vec3 side = c[i+1][s] - c[i-1][s]; const float half = i == 1 || i == n ? .5f : .25f; float w = std::max(length(side)*half*L.full, L.thick*.32f); w = std::min(w, L.widest);
+            f.k.push_back({c[i][s], normalizeSafe(side, Vec3(1,0,0)), w, th}); }
         f.box(); o.push_back(std::move(f));
     }
     return o;
@@ -63,9 +69,10 @@ inline void muscles(Body& b) {
     Maker M(b); const HeadFrame& h = M.h; const bool f = b.who.female; const int H = b.rig.head, N = b.rig.neck; const float s = M.strong, g = M.mimic;
     const auto sk = skull::head(f);
     // what face muscles lie on: the bones, the wall of teeth between the jaws, the eyeball under the lids
-    const Vec3 eye = b.at("eye");
-    const Field bone = [sk,h](const Vec3& w) { const Vec3 p = h.toHead(w); return h.dist(std::min(std::min(sk->cranium(p), sk->maxilla(p)), std::min(sk->zygomatic(Vec3(std::fabs(p.x),p.y,p.z)), sk->mandible(p)))); };
-    const Field front = [bone,h,eye](const Vec3& w) { const Vec3 p = h.toHead(w); const float teeth = h.dist(blob(p, Vec3(0,-54,50), Vec3(33,19,47))); return smin(smin(bone(w), teeth, .006f), length(Vec3(std::fabs(w.x),w.y,w.z)-eye) - .0132f, .010f); };
+    const Vec3 eye = b.at("eye"); auto W = [](float x, float y, float z) { return Vec3(x,y,z); };
+    const Field bone = [sk,h](const Vec3& w) { const Vec3 p = h.toHead(w); return h.dist(std::min(smin(smin(sk->cranium(p), sk->maxilla(p), 5), sk->zygomatic(Vec3(std::fabs(p.x),p.y,p.z)), 5), sk->mandible(p))); };
+    const Field front = [bone,h,eye](const Vec3& w) { const Vec3 p = h.toHead(w); const float teeth = h.dist(blob(p, Vec3(0,-54,50), Vec3(33,19,47))); const float x = std::fabs(p.x), fat = h.dist(blob(Vec3(x, p.y, p.z + (x-31)*.27f), Vec3(31,17.5f,70), Vec3(24,22,15.5f)));      // the socket is full of fat up to its rim
+        return smin(smin(smin(bone(w), teeth, .006f), fat, .005f), length(Vec3(std::fabs(w.x),w.y,w.z)-eye) - .0132f, .008f); };
     // a point of the face given by x and y alone: comes in from the front
     auto on = [&](float x, float y) { Vec3 p = h.toWorld(Vec3(x,y,122)); for (int i = 0; i < 60; ++i) { const float d = front(p); if (d < .0004f) break; p.z -= std::max(d*.8f, .0003f); if (p.z < .03f) break; } return p; };
     auto face = [&](const std::vector<P2>& v) { Row r; for (const P2& q : v) r.push_back(on(q.x,q.y)); return r; };
@@ -73,38 +80,38 @@ inline void muscles(Body& b) {
     auto thin = [&](float mm, float peak = .5f) { Look l; l.thick = mm*.001f*g; l.peak = peak; l.tendon = .45f; l.blend = .0009f; return l; };
 
     // ---- chewing -------------------------------------------------------------
-    { Look l; l.thick = .0050f*s; l.peak = .70f; l.tendon = .22f; l.blend = .0016f;
+    { Look l; l.thick = .0052f*s; l.peak = .84f; l.tendon = .10f; l.blend = .0016f;
       M.add("temporalis", H, bundle({ M.head({{50,30,72},{54,50,58},{57,68,38},{61,84,10},{65,82,-18},{69,62,-40},{67,36,-44},{66,18,-30}}), M.head({{49,18,64},{53,30,52},{58,40,34},{62,46,12},{65,44,-8},{67,36,-24},{66,24,-26},{65,15,-18}}),
-          M.head({{49,4,56},{51,5,49},{53,6,42},{55,7,34},{56,8,28},{57,8,24},{58,8,20},{58,8,17}}), M.head({{45,-11,34},{46,-6,33},{46,-2,31.5f},{46,-3,29},{46,-6,27}}) }, 18, l, Lay{&bone, 0, false}), l.blend); }
-    { Look l; l.thick = .0058f*s; l.peak = .5f; l.tendon = .45f; l.blend = .0016f; Look d = l; d.thick = .0036f*s;
+          M.head({{49,4,56},{51,5,49},{53,6,42},{55,7,34},{56,8,28},{57,8,24},{58,8,20},{58,8,17}}), M.head({{45,-11,34},{46,-6,33},{46,-2,31.5f},{46,-3,29},{46,-6,27}}) }, 26, l, Lay{&bone, 0, false}), l.blend); }
+    { Look l; l.full = 1.35f; l.thick = .0058f*s; l.peak = .5f; l.tendon = .45f; l.blend = .0016f; Look d = l; d.thick = .0036f*s;
       const float out = 3.2f*s;
-      M.add("masseter", H, join(bundle({ M.head({{49,-17,69},{55,-13,63},{61,-10,53}}), M.head({{53+out,-36,54},{57+out,-34,46},{59+out,-32,36}}), M.head({{50,-70,34},{52,-66,22},{52,-58,10}}) }, 8, l, Lay{&bone, 0, false}),
-          bundle({ M.head({{61,-9,50},{64.5f,-6,36},{65.5f,-4,20}}), M.head({{56,-26,38},{58,-24,28},{58.5f,-22,16}}), M.head({{49,-44,30},{50.5f,-42,20},{51,-36,9}}) }, 6, d, Lay{&bone, 0, false})), l.blend); }
+      M.add("masseter", H, join(bundle({ M.head({{49,-18,69},{56,-13,61},{63,-8,46}}), M.head({{53+out,-38,54},{57+out,-36,42},{59+out,-33,29}}), M.head({{49,-73,32},{52,-69,18},{51,-57,5}}) }, 8, l, Lay{&bone, 0, false}),
+          bundle({ M.head({{62,-8,48},{64.5f,-5.5f,34},{65.5f,-4,17}}), M.head({{56,-28,38},{58,-25,26},{58.5f,-20,11}}), M.head({{49,-50,30},{51,-46,17},{51,-32,4}}) }, 6, d, Lay{&bone, 0, false})), l.blend); }
 
     // ---- face, the deep ones first ---------------------------------------------
-    { Look l = thin(1.7f); M.add("buccinator", H, bundle({ M.head({{32,-37,66},{33,-38,50},{33,-50,42},{34,-62,44},{34,-66,58}}), M.head({{32,-44,73},{34,-46,62},{35,-53,58},{35,-60,60},{33,-65,68}}), M.head({{28,-51,80},{28.5f,-53,79},{28.5f,-54.5f,79},{28.5f,-56,79},{28,-58,79}}) }, 8, l, lie(.3f)), l.blend); }
+    { Look l = thin(1.7f); M.add("buccinator", H, bundle({ M.head({{32,-37,67},{32.5f,-40,50},{33.5f,-50,44},{34.5f,-60,48},{33.5f,-65,62}}), M.head({{32,-44,74},{34,-47,66},{35,-53,63},{34.5f,-59,65},{33,-63,71}}), M.head({{28,-51,80},{28.5f,-53,79},{28.5f,-54.5f,79},{28.5f,-56,79},{28,-58,79}}) }, 8, l, Lay{&front, .0003f, false}), l.blend); }
     { Look l = thin(2.1f); M.add("corrugator", H, bundle({ face({{4,31},{6,35}}), face({{13,36},{14,40.5f}}), face({{25,43},{27,47}}) }, 2, l, lie(.2f)), l.blend); }
     { Look l = thin(3.6f, .55f); M.add("mentalis", H, bundle({ face({{3,-70},{10,-70}}), face({{3,-80},{11,-79}}), face({{4,-91},{10,-90}}) }, 3, l, lie(0)), l.blend); }
     { Look l = thin(1.4f); l.tendon = .7f; M.add("frontalis", H, bundle({ face({{5,96},{22,94},{44,76}}), face({{6,66},{25,67},{45,58}}), face({{5,35},{22,41},{41,38}}) }, 9, l, lie(1.f)), l.blend); }
     { // rings round the eye: lids inside, over the rim outside; they start and end at the ligament of the inner corner
       Look l = thin(1.25f); std::vector<Fibre> v; const int rings = 9; std::vector<Row> rows; const int turn = 24;
-      for (int k = 0; k <= turn; ++k) { const float a = kPi - 2*kPi*k/turn, c = std::cos(a), q = std::sin(a); Row r; for (int i = 0; i < 4; ++i) { const float u = i/3.f, ax = c < 0 ? lerpf(14.5f, 22.5f, u) : lerpf(14.5f, 28.5f, u), ay = q > 0 ? lerpf(6.5f, 25.f, u) : lerpf(5.5f, 27.f, u); r.push_back(on(30.8f + ax*c, 17.5f + ay*q - .10f*ax*c)); } rows.push_back(r); }
-      l.tendon = .8f; v = bundle(rows, rings, l, lie(.5f)); const Vec3 in = b.at("orbit_in"), out = on(47,14); M.add("orbicularis_oculi", H, v, l.blend, true, &in, &out); }
+      for (int k = 0; k <= turn; ++k) { const float a = kPi - 2*kPi*k/turn, c = std::cos(a), q = std::sin(a); Row r; for (int i = 0; i < 4; ++i) { const float u = i/3.f, ax = c < 0 ? lerpf(14.5f, 22.5f, u) : lerpf(14.5f, 25.5f, u), ay = q > 0 ? lerpf(6.5f, 25.f, u) : lerpf(5.5f, 27.f, u); const float x = 30.8f + ax*c, y = 17.5f + ay*q - .10f*ax*c, over = std::max(0.f, x-47); r.push_back(on(x-over, y) + W(over*.0007f, 0, -over*.0008f)); } rows.push_back(r); }
+      l.tendon = .8f; l.full = 1.35f; v = bundle(rows, rings, l, lie(.5f)); const Vec3 in = b.at("orbit_in"), out = on(47,14); M.add("orbicularis_oculi", H, v, l.blend, true, &in, &out); }
     { Look l = thin(1.4f); auto P = [&](float x, float y, float z) { return h.toWorld(Vec3(x,y,z)); };
       M.add("nasalis", H, join(bundle({ face({{16,-28},{19,-24}}), Row{P(15,-14,95),P(15,-9,95)}, Row{P(8.5f,-5,104),P(8,0,102.5f)}, Row{P(.6f,-3,112),P(.6f,3,109.5f)} }, 3, l, Lay{&front, .0004f, false}),
           bundle({ face({{10,-33},{14,-33}}), Row{P(13,-27,93),P(16,-26,92)}, Row{P(14,-20,95),P(16.5f,-19,94)} }, 2, l, Lay{&front, 0, false})), l.blend); }
     { Look l = thin(1.6f); M.add("levator_labii", H, join(bundle({ face({{23,-3},{36,-4}}), face({{20,-20},{29,-20}}), face({{12,-37},{21,-39}}) }, 5, l, lie(.8f)), bundle({ face({{9,15},{12,13}}), face({{14.5f,-5},{18,-6}}), face({{16.5f,-22},{19.5f,-23}}), face({{12,-36},{15,-37}}) }, 2, l, lie(1.f))), l.blend); }
-    { Look l = thin(1.8f); M.add("zygomaticus_minor", H, bundle({ face({{42,-10},{45,-11}}), face({{32,-26},{35,-28}}), face({{20,-41},{22.5f,-43}}) }, 2, l, lie(1.6f)), l.blend); }
-    { Look l = thin(2.6f); M.add("zygomaticus_major", H, bundle({ M.head({{51,-13,69},{55,-13,65}}), M.head({{43,-31,75},{47,-34,71}}), M.head({{28,-50,82},{30,-55,80}}) }, 3, l, Lay{&front, .002f, true}), l.blend); }
+    { Look l = thin(1.8f); M.add("zygomaticus_minor", H, bundle({ M.head({{42,-11,80},{46,-12,78}}), M.head({{32,-26,88},{35,-29,85}}), M.head({{20,-40,93},{23,-43,91}}) }, 2, l, Lay{&front, .0012f, false}), l.blend); }
+    { Look l = thin(2.6f); M.add("zygomaticus_major", H, bundle({ M.head({{51,-13,69},{55,-13,65}}), M.head({{40,-32,79},{44,-35,75}}), M.head({{27.5f,-50,85},{30,-56,82}}) }, 3, l, Lay{&front, .0012f, false}), l.blend); }
     { // rings round the mouth, half of each: the other half is the mirror image
       Look l = thin(2.5f); l.tendon = .85f; std::vector<Row> rows; const int turn = 14;
       for (int k = 0; k <= turn; ++k) { const float a = .5f*kPi*1.06f - kPi*1.12f*k/turn + .03f*kPi, c = std::cos(a), q = std::sin(a); Row r; for (int i = 0; i < 3; ++i) { const float u = i/2.f, ax = lerpf(24.f, 29.5f, u), ay = q > 0 ? lerpf(3.6f, 18.f, u) : lerpf(3.6f, 17.f, u); r.push_back(on(ax*c, -54 + ay*q)); } rows.push_back(r); }
-      const Vec3 mid = on(0,-54), corner = on(28,-54); M.add("orbicularis_oris", H, bundle(rows, 5, l, lie(.4f)), l.blend, false, &corner, &mid); }
+      const Vec3 mid = on(0,-54), corner = on(28,-54); l.full = 1.35f; M.add("orbicularis_oris", H, bundle(rows, 6, l, lie(.4f)), l.blend, false, &corner, &mid); }
     { Look l = thin(1.6f); M.add("depressor_labii", H, bundle({ face({{13,-91},{26,-87}}), face({{11,-79},{23,-76}}), face({{6,-68},{17,-65}}) }, 5, l, lie(1.f)), l.blend); }
     { Look l = thin(1.9f); M.add("depressor_anguli", H, bundle({ M.head({{22,-92,80},{30,-88,70},{38,-83,58}}), M.head({{25,-75,82},{30,-74,76},{35,-72,70}}), M.head({{27.5f,-57,81},{29,-57,80},{30.5f,-57,78}}) }, 5, l, lie(1.8f)), l.blend); }
 
     // ---- floor of the mouth and front of the neck ----------------------------------
-    const Vec3 hy = b.at("hyoid"), la = b.at("larynx"), notch = b.at("sternal_notch"), sc = b.at("sc_joint"); auto W = [](float x, float y, float z) { return Vec3(x,y,z); };
+    const Vec3 hy = b.at("hyoid"), la = b.at("larynx"), notch = b.at("sternal_notch"), sc = b.at("sc_joint");
     const Field hard = unite(b, [](const Part& p) { return p.side != 0 && (p.layer == Layer::Bone || p.layer == Layer::Cartilage) && (p.name.compare(0,8,"vertebra") == 0 || p.name == "windpipe" || p.name == "cricoid" || p.name == "thyroid_cartilage" || p.name == "hyoid_bone" || p.name == "mandible"); }, 0);
     { Look l; l.thick = .0016f*lerpf(1,s,.5f); l.tendon = .8f; l.blend = .001f;
       Row edge = M.head({{2,-88,81},{12,-86,76},{22,-79,64},{31,-70,50},{38,-62,36}}), mid; const Row end = { hy+W(.001f,-.002f,.001f), hy+W(.003f,-.002f,.001f), hy+W(.006f,-.002f,0), hy+W(.010f,-.001f,-.003f), hy+W(.013f,0,-.007f) };
@@ -118,19 +125,19 @@ inline void muscles(Body& b) {
     // ---- depth of the neck -----------------------------------------------------------
     { Look l; l.thick = .0045f*s; l.tendon = .4f; l.blend = .002f; Row from; for (int n = 3; n <= 7; ++n) from.push_back(onBone(b, n, Vec3(n == 7 ? 33.f : 26.f, -3, n <= 5 ? 1.f : -3.f)));
       M.add("scalenes", N, bundle({ from, Row{W(.036f,1.545f,.010f), W(.040f,1.542f,.003f), W(.044f,1.538f,-.006f), W(.046f,1.533f,-.014f), W(.047f,1.527f,-.020f)}, Row{W(.046f,1.478f,.020f), W(.054f,1.482f,.010f), W(.060f,1.486f,-.004f), W(.066f,1.484f,-.016f), W(.074f,1.478f,-.026f)} }, 8, l, Lay{&hard, 0, false}), l.blend); }
-    { Look l; l.thick = .0050f*s; l.tendon = .4f; l.blend = .002f; Row from; for (int n = 1; n <= 4; ++n) from.push_back(onBone(b, n, Vec3(n == 1 ? 38.f : 27.f, -4, -5))); const Vec3 t = b.at("scapula_top");
-      M.add("levator_scapulae", N, bundle({ from, Row{W(.043f,1.560f,-.014f), W(.044f,1.550f,-.020f), W(.043f,1.542f,-.026f), W(.041f,1.535f,-.031f)}, Row{t+W(.004f,.006f,.006f), t+W(0,0,.004f), t+W(-.004f,-.010f,0), t+W(-.006f,-.020f,-.002f)} }, 4, l, Lay{&hard, 0, false}), l.blend); }
+    { Look l; l.thick = .0050f*s; l.tendon = .4f; l.blend = .002f; Row from; for (int n = 1; n <= 4; ++n) from.push_back(onBone(b, n, Vec3(n == 1 ? 38.f : 27.f, -4, -5))); const Vec3 t = b.at("scapula_top"); l.full = 1.4f;
+      M.add("levator_scapulae", N, bundle({ from, Row{W(.045f,1.556f,-.010f), W(.047f,1.550f,-.019f), W(.046f,1.546f,-.028f), W(.043f,1.542f,-.037f)}, Row{t+W(.006f,.006f,.010f), t+W(.002f,.002f,.006f), t+W(-.004f,-.008f,0), t+W(-.006f,-.018f,-.002f)} }, 5, l, Lay{&hard, 0, false}), l.blend); }
     { // the thick column on both sides of the spines, up to the back of the head
       Look l; l.thick = .0085f*lerpf(1,s,.8f); l.tendon = .45f; l.blend = .003f; l.peak = .6f; l.full = 1.3f;
-      M.add("semispinalis", N, bundle({ Row{W(.010f,1.440f,-.050f), W(.020f,1.450f,-.046f), W(.030f,1.470f,-.036f)}, Row{W(.010f,1.530f,-.044f), W(.018f,1.535f,-.040f), W(.026f,1.540f,-.032f)}, Row{W(.010f,1.590f,-.046f), W(.018f,1.592f,-.042f), W(.027f,1.595f,-.033f)}, M.head({{9,-3,-70},{20,-2,-68},{32,-2,-61}}) }, 4, l, Lay{&hard, 0, false}), l.blend); }
+      M.add("semispinalis", N, bundle({ Row{W(.008f,1.440f,-.050f), W(.020f,1.450f,-.046f), W(.030f,1.470f,-.036f)}, Row{W(.007f,1.530f,-.044f), W(.018f,1.535f,-.040f), W(.026f,1.540f,-.032f)}, Row{W(.006f,1.590f,-.046f), W(.018f,1.592f,-.042f), W(.027f,1.595f,-.033f)}, M.head({{4,-3,-72},{18,-2,-69},{32,-2,-61}}) }, 4, l, Lay{&hard, 0, false}), l.blend); }
     const Field deep = unite(b, [](const Part& p) { return p.side != 0 && (p.name == "semispinalis" || p.name == "levator_scapulae" || p.name == "scalenes" || p.name.compare(0,8,"vertebra") == 0); }, .004f);
-    { Look l; l.thick = .0038f*s; l.tendon = .5f; l.blend = .0018f; Row from; for (int n = 4; n <= 6; ++n) from.push_back(onBone(b, n, Vec3(2,-6,-34))); from.push_back(b.at("c7")+W(.002f,0,-.001f)); from.push_back(b.at("c7")+W(.002f,-.040f,-.006f));
+    { Look l; l.thick = .0038f*s; l.tendon = .5f; l.full = 1.4f; l.widest = .0060f; l.blend = .0018f; const Vec3 c7 = b.at("c7"); const Row from = { W(.0025f,1.585f,-.046f), W(.0025f,1.565f,-.050f), W(.0025f,1.542f,-.057f), c7+W(.0025f,0,-.001f), c7+W(.0025f,-.040f,-.006f) };
       M.add("splenius", H, bundle({ from, Row{W(.018f,1.605f,-.060f), W(.024f,1.590f,-.056f), W(.029f,1.575f,-.052f), W(.033f,1.560f,-.047f), W(.036f,1.545f,-.044f)}, M.head({{40,4,-60},{46,2,-52},{52,-2,-42},{56,-10,-32},{56,-18,-24}}) }, 9, l, Lay{&deep, 0, false}), l.blend); }
     const Field deeper = unite(b, [](const Part& p) { return p.side != 0 && (p.name == "splenius" || p.name == "semispinalis" || p.name == "levator_scapulae" || p.name == "scalenes" || p.name == "sternohyoid" || p.name == "thyroid_cartilage" || p.name == "mandible"); }, .004f);
     { Look l; l.thick = .0062f*s; l.tendon = .42f; l.blend = .0022f; l.peak = .55f;
-      M.add("sternocleidomastoid", H, bundle({ Row{notch+W(.010f,.002f,.004f), notch+W(.016f,.006f,.003f), sc+W(.012f,.007f,.002f), W(.052f,sc.y+.012f,.036f)}, Row{W(.021f,1.505f,.050f), W(.027f,1.507f,.046f), W(.035f,1.509f,.040f), W(.046f,1.511f,.030f)}, Row{W(.043f,1.570f,.029f), W(.049f,1.570f,.020f), W(.053f,1.570f,.010f), W(.054f,1.570f,-.002f)}, M.head({{56,-27,-9},{61,-14,-16},{61,-3,-30},{53,4,-46}}) }, 8, l, Lay{&deeper, 0, false}), l.blend); }
+      M.add("sternocleidomastoid", H, bundle({ Row{notch+W(.010f,.002f,.004f), notch+W(.016f,.006f,.003f), sc+W(.012f,.007f,.002f), W(.052f,sc.y+.012f,.036f)}, Row{W(.021f,1.505f,.050f), W(.027f,1.507f,.046f), W(.035f,1.509f,.040f), W(.046f,1.511f,.030f)}, Row{W(.041f,1.570f,.029f), W(.047f,1.570f,.020f), W(.050f,1.570f,.010f), W(.051f,1.570f,-.003f)}, M.head({{56,-27,-9},{61,-14,-16},{61,-3,-30},{53,4,-46}}) }, 8, l, Lay{&deeper, 0, false}), l.blend); }
     { // the skin muscle: from the jaw and the corner of the mouth over the neck to the collarbone
       const Field all = unite(b, [](const Part& p) { return p.side != 0 && p.layer != Layer::Eye && p.name != "orbicularis_oculi"; }, .010f);
       Look l; l.thick = .0010f*g; l.tendon = .9f; l.blend = .0009f;
-      M.add("platysma", N, bundle({ Row{W(.022f,1.462f,.056f), W(.060f,1.476f,.048f), W(.100f,1.488f,.034f), W(.140f,1.494f,.016f)}, Row{W(.020f,1.505f,.062f), W(.044f,1.512f,.052f), W(.064f,1.522f,.034f), W(.076f,1.532f,.012f)}, Row{hy+W(.010f,-.012f,.010f), W(.036f,1.565f,.046f), W(.056f,1.572f,.030f), W(.066f,1.580f,.010f)}, M.head({{12,-98,82},{28,-91,72},{42,-80,52},{55,-66,24}}), M.head({{20,-84,88},{31,-72,78},{42,-62,66},{56,-46,38}}) }, 13, l, Lay{&all, .0008f, false}), l.blend); }
+      M.add("platysma", N, bundle({ Row{W(.022f,1.462f,.056f), W(.060f,1.476f,.048f), W(.100f,1.488f,.034f), W(.140f,1.494f,.016f)}, Row{W(.020f,1.505f,.062f), W(.044f,1.512f,.052f), W(.064f,1.522f,.034f), W(.076f,1.532f,.012f)}, Row{hy+W(.010f,-.012f,.010f), W(.036f,1.565f,.046f), W(.056f,1.572f,.030f), W(.066f,1.580f,.010f)}, M.head({{12,-98,82},{28,-91,72},{42,-82,55},{51,-75,36}}), M.head({{20,-84,88},{31,-73,78},{40,-66,67},{48,-62,54}}) }, 13, l, Lay{&all, .0008f, false}), l.blend); }
 }

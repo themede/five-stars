@@ -38,14 +38,14 @@ struct Head {
         temporalLine({{{50,24,78},2.4f,3.4f},{{48.5f,34,75},2.f,3},{{51,46,68},1.8f,3},{{55,62,50},1.f,2.4f},{{54,78,26},.6f,1.4f}}, Vec3(0,0,1)),
         zygRoot({{{61,4,-14},3,3},{{63.5f,2.5f,-3},3.2f,3},{{64.5f,.5f,8},3.4f,2.8f},{{65.5f,-1,20},3.8f,2.3f}}, Vec3(0,1,0)),
         mast(f ? std::vector<Knot>{{{55,-1,-21},11,11},{{52.5f,-20,-15.5f},5,5}} : std::vector<Knot>{{{56,-1,-22},13,13},{{53.5f,-24,-16},6.2f,6.2f}}),
-        styloid({{{46,-10,-3},3.2f,3.2f},{{44,-22,1},1.8f,1.8f},{{41,-35,6},1.f,1.f}}),
+        styloid({{{46,-8,-5},4.f,4.f},{{44,-22,0},2.6f,2.6f},{{41.5f,-34,5},2.f,2.f}}),
         nuchal(f ? std::vector<Knot>{{{0,3,-75},4,2},{{28,7,-69},4,1.8f},{{50,3,-46},4,2}} : std::vector<Knot>{{{0,3.5f,-75},5,3.2f},{{12,6,-73},4,2},{{30,7.5f,-67.5f},4,2},{{50,3,-46},4,3}}, Vec3(0,1,0)),
         pteryg({{{14,-4,38},7,3.6f},{{15,-20,38},6.5f,2.6f},{{16,-35,37},5,1.8f}}, Vec3(0,0,1)),
         frontalProc({{{17,-3,88},5,3},{{13.5f,8,90.5f},3.6f,2.8f},{{10,18,91.5f},3.2f,2.6f},{{7.5f,26,92.5f},3,2.6f}}),
         canineRoot({{{18.8f,-48,85.6f},3.4f,3.4f},{{18.4f,-36,84.4f},3,3},{{17.5f,-26,84.5f},2,2}}),
         cheekUp({{{47,-9,76},9,5},{{48.5f,0,77.5f},6.6f,3.8f},{{49.8f,9,78},4.8f,3.2f},{{50.3f,20,77.5f},3.6f,3.2f}}, Vec3(.6f,0,-.8f)),
         cheekIn({{{30,-5,84},4.5f,1.8f},{{38,-8,80},8,3.6f},{{47,-10,75.5f},9.5f,4.6f}}, Vec3(0,1,0)),
-        arch({{{47,-10,75},9.5f,4.6f},{{54,-9.5f,67},7.6f,3.4f},{{61,-6.5f,54},4.6f,2.3f},{{64.8f,-3.5f,40},3.9f,2},{{65.8f,-1.5f,28},3.8f,2.1f},{{65.6f,-1,18},3.8f,2.4f}}, Vec3(0,1,0)),
+        arch({{{47,-10,75},9.5f,4.6f},{{54,-9.5f,67},8.f,3.6f},{{61,-6.5f,54},5.6f,2.8f},{{64.8f,-3.5f,40},3.9f,2},{{65.8f,-1.5f,28},3.8f,2.1f},{{65.6f,-1,18},3.8f,2.4f}}, Vec3(0,1,0)),
         cheekLow({{{36,-18,70},5,5},{{45,-16.5f,70.5f},5,4.4f},{{53,-13,66},3.4f,2.8f}}, Vec3(0,1,0)),
         condyleNeck({{{49,-20,5},5.5f,2.8f},{{49.5f,-12,5},5,3.6f},{{50,-6,6},4.2f,5.5f}}, Vec3(0,0,1)),
         oblique({{{42,-30,30},2.f,1.2f},{{39,-50,38},3,2.8f},{{35,-62,48},3,2.4f},{{31,-72,58},2.4f,1.8f}}, Vec3(0,1,0)),
@@ -63,7 +63,7 @@ struct Head {
         const float k = std::pow(std::pow(std::fabs(x)/rx, 2.7f) + std::pow(std::fabs(y)/ry, 2.7f), 1/2.7f);
         return (k - 1)*std::min(rx,ry)*.85f;
     }
-    float noseHole(const Vec3& p) const { const float d = polygon(nose, p.x, p.y); return std::max(d, 52 - p.z); }
+    float noseHole(const Vec3& p) const { const float away = std::max(p.x-13, std::max(p.y-10, -26-p.y)); if (away > 4) return away; const float d = polygon(nose, p.x, p.y); return smax(d, 57 - p.z, 5); }
 
     float cranium(const Vec3& w) const {
         const Vec3 p(std::fabs(w.x), w.y, w.z); float d = vault(p);
@@ -75,11 +75,11 @@ struct Head {
             d = smin(d, zygRoot(p), 5); if (p.z < 12) { d = smin(d, cone(p, mast.k.front(), mast.k.back(), .72f), 7); d = smin(d, nuchal(p), 12); }
             d = smin(d, blob(p, Vec3(17,-25,1), Vec3(6,6,11)), 5); d = smin(d, pteryg(p), 6); d = smin(d, blob(p, Vec3(0,-8,30), Vec3(15,11,22)), 8);
             d = smax(d, -blob(p, Vec3(0,-28,-13), Vec3(15,15,17.5f)), 3);        // the great hole
-            d = smax(d, -blob(p, Vec3(50,-10,7.5f), Vec3(12,9,8.5f)), 4);        // the socket of the jaw
+            d = smax(d, -blob(p, Vec3(50,-10,7.5f), Vec3(12,9,8.5f)), 6);        // the socket of the jaw
             d = smax(d, -(sdCapsule(p, Vec3(66,-1.5f,-7), Vec3(46,1,-5), 3.6f)), 2);      // the ear canal
             d = smin(d, styloid(p), 3);
         }
-        if (p.z > 36) { d = smax(d, -orbit(p), 1.6f); if (p.y < 14) d = smax(d, -noseHole(p), 1); }
+        if (p.z > 36) { d = smax(d, -orbit(p), 3.f); if (p.y < 14) d = smax(d, -noseHole(p), 1); }
         return d;
     }
     float maxilla(const Vec3& w) const {
@@ -87,32 +87,33 @@ struct Head {
         d = smin(d, frontalProc(p), 5); d = smin(d, canineRoot(p), 7);
         for (float a : {0.f, 1.f}) d = smin(d, sdCapsule(p, Vec3(4.5f+a*8,-46,91.6f-a*2.6f), Vec3(4.2f+a*7.4f,-36,88.6f-a*2.4f), 1.9f), 7);      // roots of the front teeth
         d = std::max(d, -45.5f - p.y); d = smax(d, -blob(p, Vec3(0,-49,60), Vec3(20,14,28)), 3);      // cut for the teeth, vault of the palate
-        d = smax(d, -orbit(p), 1.6f); d = smax(d, -noseHole(p), 1.6f);
+        d = smax(d, -orbit(p), 3.f); d = smax(d, -noseHole(p), 2.4f);
         d = smin(d, cone(p, {Vec3(0,-24.5f,88),3,3}, {Vec3(0,-23.5f,95.5f),1.2f,1.2f}, 1.f), 3);      // the spine under the nose
-        d = smin(d, blob(p, Vec3(0,-10,66), Vec3(1.7f,17,17)), 2); d = smin(d, blob(p, Vec3(8.4f,-13,70), Vec3(2.8f,3.6f,13)), 2.5f);      // the wall between the nostrils, the lower shells
-        return std::max(d, -cranium(w) - .1f);
+        d = smin(d, blob(p, Vec3(0,-10,66), Vec3(2.2f,17,17)), 3); d = smin(d, blob(p, Vec3(8.4f,-13,70), Vec3(3.2f,4,13)), 3);      // the wall between the nostrils, the lower shells
+        return d > 3 ? d : smax(d, -cranium(w) - .3f, 2.4f);
     }
     float zygomatic(const Vec3& p) const {
-        float d = smin(smin(cheekUp(p), cheekIn(p), 9), smin(arch(p), cheekLow(p), 10), 9); d = smin(d, blob(p, Vec3(46,-10,73), Vec3(11,10,6)), 8);
-        d = smax(d, -orbit(p), 1.6f); return std::max(std::max(d, -cranium(p) - .1f), -maxilla(p) - .1f);
+        float d = smin(smin(cheekUp(p), cheekIn(p), 9), smin(arch(p), cheekLow(p), 10), 9); d = smin(d, blob(p, Vec3(46,-10,73), Vec3(10,9.5f,4.6f)), 8);
+        d = smax(d, -orbit(p), 3.f); return d > 3 ? d : smax(smax(d, -cranium(p) - .3f, 2.4f), -maxilla(p) - .3f, 2.4f);
     }
     float nasal(const Vec3& p) const {
         // a narrow roof: ridge on the midline, going down and forward, wider at the lower end
         const float t = saturate((27 - p.y)/23), ridge = lerpf(97.f, 107.5f, t) - 2.2f*std::sin(kPi*t), side = .55f + .35f*(1-t);
         const float x = std::max(0.f, p.x), top = p.z - (ridge - x*x*.10f - x*side*.75f), wide = 7.4f + 2.4f*t*t - .8f*std::sin(kPi*t);
-        float d = std::max(std::max(top, -top - 5.f)*.72f, std::max(p.y - 27, 3.5f - p.y - x*.25f)); d = smax(d, p.x - wide, 1.5f);
-        return std::max(std::max(d, -.3f - p.x), std::max(-cranium(p), -maxilla(p)) - .3f);
+        float d = smax(smax(top, -top - 6.f, 1.5f)*.72f, smax(p.y - 27, 3.5f - p.y - x*.25f, 1), 1.5f); d = smax(d, p.x - wide, 2);
+        if (d > 3) return d;
+        return smax(smax(d, -.3f - p.x, .8f), smax(-cranium(p), -maxilla(p), 1.5f) - .8f, 1.8f);
     }
     float mandible(const Vec3& w) const {
         const Vec3 p(std::sqrt(w.x*w.x + 1.f) - 1.f, w.y, w.z); const bool f = h.f; const float end = jaw.along(36);
         auto half = [&](float s, float y) { const float r = sst(end-14, end+8, s), body = lerpf(6.4f, 4.4f, sst(-90,-62,y)); return lerpf(body, lerpf(3.4f, 2.6f, sst(-60,-25,y)), r); };
         auto lean = [&](float s, float y) {                                       // teeth stand further in than the lower edge, the angle turns out
             const float r = sst(end-20, end+6, s), up = saturate((y+96)/36), chin = 1 - sst(8, 24, s);
-            return lerpf(lerpf(1.6f, -3.6f, up), 0.f, r) + chin*(1.2f - 1.f*up) + r*(f ? .6f : 2.6f)*(1 - sst(-68,-46,y)); };
+            return lerpf(lerpf(1.6f, -3.6f, up), 0.f, r) + chin*(1.2f + 2.8f*up) + r*(f ? .6f : 2.6f)*(1 - sst(-68,-46,y)); };
         float d = jaw.eval(p, half, lean, 3.2f);
         d = smin(d, blob(p, f ? Vec3(0,-88,87.5f) : Vec3(0,-88,88), f ? Vec3(8,7,5) : Vec3(9,7,6)), 7);
         d = smin(d, f ? blob(p, Vec3(7,-93,85.5f), Vec3(5,3,4)) : blob(p, Vec3(11,-92,84.5f), Vec3(5.5f,4,5)), 6);
         d = smin(d, condyleNeck(p), 4); d = smin(d, blob(p, Vec3(50.5f,-4.5f,7), Vec3(10,3.6f,4.4f)), 4); d = smin(d, oblique(p), 6);
-        return smax(d, -sdCapsule(p, Vec3(30,-76,74), Vec3(24,-77,70), 1.4f), 1.2f);
+        return smax(d, -sdCapsule(p, Vec3(30,-76,74), Vec3(26,-76.6f,71.6f), 1.8f), 2.5f);
     }
 };

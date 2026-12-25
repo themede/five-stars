@@ -8,18 +8,18 @@ struct Vertebra {
         const Vec3 Y(0,1,0);
         if (n == 1) {                                                                        // atlas: a ring without a body
             r.emplace_back(std::vector<Knot>{{{0,0,10.5f},5,3.2f},{{8,0,9.5f},4.2f,2.8f},{{15,0,4},4,3.4f}}, Y);
-            r.emplace_back(std::vector<Knot>{{{17,1,-8},3,3.2f},{{17.5f,1.5f,-18},2.4f,2.8f},{{12,1,-28},3,2.6f},{{0,0,-33.5f},4.4f,3.2f}}, Y);
+            r.emplace_back(std::vector<Knot>{{{17,1,-8},3,3.2f},{{17.5f,1.5f,-18},2.8f,2.8f},{{12,1,-28},3,2.8f},{{0,0,-33.5f},4.4f,3.2f}}, Y);
             r.emplace_back(std::vector<Knot>{{{22,-1,1},3.6f,2.4f},{{30,-2,2},2.8f,2.2f},{{tp-3,-2.5f,-2},4,3.6f}}, Y);
             r.emplace_back(std::vector<Knot>{{{22,-1,-7},3,2.4f},{{30,-2,-8},2.8f,2.4f},{{tp-3,-2.5f,-3},4,3.6f}}, Y); return;
         }
         const bool axis = n == 2; const float back = axis ? -26.f : -24.f;
-        r.emplace_back(std::vector<Knot>{{{px-1,0,-12},axis?6.f:5.2f,2.8f},{{px*.62f,-1.5f,-19},axis?6.5f:5.2f,2.4f},{{0,-3,back},axis?7.f:5.5f,3}}, Y);
+        r.emplace_back(std::vector<Knot>{{{px-1,0,-12},axis?6.f:5.2f,2.8f},{{px*.62f,-1.5f,-19},axis?6.5f:5.2f,2.8f},{{0,-3,back},axis?7.f:5.5f,3}}, Y);
         r.emplace_back(std::vector<Knot>{{{0,-3,back+1},axis?6.f:4.8f,3.4f},{{0,-3-drop*.55f,(back-spine)*.5f},n==7?4.6f:4.f,2.4f},{{0,-3-drop,-spine+(n==7?3.5f:2.5f)},n==7?4.8f:3.2f,n==7?4.f:2.8f}}, Y);
         if (split) r.emplace_back(std::vector<Knot>{{{0,-3-drop*.8f,-spine*.84f},2.6f,2.4f},{{axis?5.f:4.f,-4-drop,-spine+1.6f},axis?3.2f:2.4f,axis?2.8f:2.2f}}, Y);
         r.emplace_back(std::vector<Knot>{{{w*.72f,1.5f,-d*.4f},3.4f,2.6f},{{px-1,0,-9},4,3}}, Y);
         // two roots round the hole of the artery
         if (axis) r.emplace_back(std::vector<Knot>{{{13,-3,0},3.4f,2.6f},{{20,-4,-1},2.8f,2.2f},{{tp-2,-6,-5},2.4f,2.2f}}, Y);
-        else r.emplace_back(std::vector<Knot>{{{w*.9f,0,2},2.8f,2.2f},{{w+7,-1,3.4f},2.2f,1.8f},{{std::min(tp-3,w+13),-2.f,2.5f},n==6?3.8f:2.6f,n==7?1.4f:2.f}}, Y);
+        else r.emplace_back(std::vector<Knot>{{{w*.9f,0,2},2.8f,2.2f},{{w+7,-1,3.4f},2.6f,2.2f},{{std::min(tp-3,w+13),-2.f,2.5f},n==6?3.8f:2.6f,n==7?2.f:2.3f}}, Y);
         r.emplace_back(std::vector<Knot>{{{px-1,-1,-8},3.4f,2.6f},{{px+4,-1.5f,-6},2.8f,2.2f},{{tp-2.4f,-3,n==7?-6.f:-4.f},n==7?3.8f:2.6f,2.4f}}, Y);
         if (!axis && n != 7) r.emplace_back(std::vector<Knot>{{{w+12,-2.4f,2.6f},2,1.4f},{{tp-2.4f,-3.4f,-3.6f},2,1.4f}}, Y);
     }
@@ -78,8 +78,8 @@ inline void neck(Body& b) {
     local("hyoid_bone", Layer::Bone, hy, { Rod({{{0,0,-3},5.4f,3.2f},{{9,.5f,-5.5f},5,3},{{14,1.5f,-10},3.4f,2.2f},{{19,4,-20},2.4f,1.7f},{{22,7,-31},2.6f,2.2f}}, Y), Rod({{{12,3,-6},1.8f,1.8f},{{13.5f,8.5f,-8},1.2f,1.2f}}, Y) }, 3, nullptr);
     // shield cartilage: two plates that meet in front, sharper in a man; notch above, horns behind
     const float a = f ? .86f : .70f, dx = std::sin(a), dz = std::cos(a); auto q = [=](float s, float y) { return Vec3(dx*s, y, -3 - dz*s); };
-    local("thyroid_cartilage", Layer::Cartilage, la, { Rod({{q(0,-8),9.5f,2.2f},{q(8,-7),13,1.9f},{q(18,-7),14,1.8f},{q(28,-8),14,1.8f},{q(33,-8),13,2.2f}}, Y), Rod({{q(33,3),3,2.4f},{q(34.5f,16),2.4f,2.2f},{q(33.5f,25),2,2}}, Vec3(0,0,1)), Rod({{q(32,-18),2.6f,2.2f},{q(31,-29),2.2f,2.2f}}, Vec3(0,0,1)) }, 2,
+    local("thyroid_cartilage", Layer::Cartilage, la, { Rod({{q(0,-8),9.5f,2.8f},{q(8,-7),12.5f,2.5f},{q(18,-7),13.5f,2.4f},{q(28,-8),13.5f,2.4f},{q(32,-8),12.5f,2.8f}}, Y), Rod({{q(33,3),3,2.4f},{q(34.5f,16),2.4f,2.2f},{q(33.5f,25),2,2}}, Vec3(0,0,1)), Rod({{q(32,-18),2.6f,2.2f},{q(31,-29),2.2f,2.2f}}, Vec3(0,0,1)) }, 2,
         [](const Vec3& p, float d) { return smax(d, -blob(p, Vec3(0,7,-4), Vec3(5,9,9)), 2); });
-    local("cricoid", Layer::Cartilage, la + Vec3(0,-.028f,-.010f)*k, { Rod({{{0,0,-2},3.6f,2.4f},{{8,1.5f,-5},4.4f,2.4f},{{12.5f,4,-13},7,2.6f},{{8,6,-22},9,2.8f},{{0,6.5f,-24.5f},9.5f,3}}, Y) }, 2, nullptr);
+    local("cricoid", Layer::Cartilage, la + Vec3(0,-.028f,-.010f)*k, { Rod({{{0,0,-2},3.6f,2.4f},{{8,1.5f,-5},4.8f,2.8f},{{12.5f,4,-13},7,3.f},{{8,6,-22},9,2.8f},{{0,6.5f,-24.5f},9.5f,3}}, Y) }, 2, nullptr);
     local("windpipe", Layer::Cartilage, la + Vec3(0,-.034f,-.010f)*k, { Rod({{{0,0,-12},9.5f,8.5f},{{0,-30,-17},9.5f,8.5f},{{0,-62,-26},9.5f,8.5f}}) }, 1, [](const Vec3& p, float d) { return d + .5f*std::cos(p.y*2*kPi/5); });
 }

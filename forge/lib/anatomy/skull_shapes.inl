@@ -79,7 +79,7 @@ struct Bent {
         }
     }
     template<class H, class C> float eval(const Vec3& p, H half, C lean, float edge) const {
-        float s, n; locate(p, s, n); const float h = half(s, p.y), m = n - lean(s, p.y), a = polygon(out, s, p.y) + edge, q = std::fabs(m) - (h - std::min(edge, h));
+        float s, n; locate(p, s, n); const float h = half(s, p.y), m = n - lean(s, p.y); if (std::fabs(m) > h + 9) return std::fabs(m) - h; const float a = polygon(out, s, p.y) + edge, q = std::fabs(m) - (h - std::min(edge, h));
         const float r = std::min(edge, h); return std::hypot(std::max(a,0.f), std::max(q,0.f)) + std::min(std::max(a,q), 0.f) - r;
     }
 };
