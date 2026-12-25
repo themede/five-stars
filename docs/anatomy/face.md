@@ -125,7 +125,7 @@ Proof, `proof/face/`: `people_seeds` (seeds 0 to 6, man and woman), `people_figu
 * `face_look -mesh`, grid 0.7 mm, the same 48 people and 8 extremes (every number at +-2.5 sd, also at age 90 with fat 0
   and 2): no part open or inside out. A few edges with three or more triangles stay where surfaces nearly touch (lids,
   teeth, gums, ear, dome of the nose).
-* `face_look -lids`, the same 56: after `uneven()` the lids stay .07 to .61 mm off the eyeball, cornea included.
+* `face_look -lids`, the same 56: after `uneven()` no lid point enters the eyeball, cornea included; the smallest gap is .07 mm.
 * **Red**: some triangles are turned over, see Wiring 1. The `mesh` line of `forge look anatomy --set region=5` said FAIL
   when last run, before the variation went in; not run since.
 * **Not tested**: the face on a skull that varies. The skull branch did not read `Variation` when this was written.
@@ -145,7 +145,7 @@ Proof, `proof/face/`: `people_seeds` (seeds 0 to 6, man and woman), `people_figu
 4. `skin.h`: use `face::dress` as described above.
 5. The game mesh needs its own loops round lids, lips and nostrils; the slit and the lid edge are finer than any grid.
 6. Eyeballs after `uneven()`: the shift makes a ball up to .14 mm out of round in seeds 1 to 6 (.30 at 2.5 sd). An eye that
-   turns has to stay a true ball: move it whole by `uneven(b, eye)`. Lids then touch it by up to .05 mm in seed 3 (.19 at
+   turns has to stay a true ball: move it whole by `uneven(b, eye)`. Lids then touch it by up to .05 mm in seed 3 (.20 at
    2.5 sd). Taking the whole eye region, lids too, by one shift near the ball would remove both.
 7. `meshStats` leaves out needle triangles and then counts their edges as open: upper lip, man of 55, 8 open edges in a
    closed mesh. `project` leaves up to 40 points of a lid mesh more than .05 mm off the surface at sharp edges.
