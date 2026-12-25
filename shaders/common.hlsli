@@ -67,6 +67,9 @@ cbuffer CBBones : register(b2)
     float4 gFaceMouth;   // x jaw, y lips round, z smile, w lips off the teeth
     float4 gFaceBrow;    // x inner raise, y outer raise, z frown, w squint
     float4 gFaceMore;    // x pupil, y sneer, z convergence
+    // One person's own wetness, src/game/WetBody.h
+    float4 gBodyWet;     // x hair, y shoulders, z trunk, w thighs
+    float4 gBodyWetLow;  // x shins, y shoes, z water running over them, w 1 = use it, 0 = as wet as the street
 };
 
 // Weather. All zero = fair weather, so every shader behaves exactly as it did

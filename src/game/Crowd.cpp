@@ -86,7 +86,9 @@ void Crowd::plantOnGround(Actor& a) {
         a.ctrl.setGroundHeight(gy);
         a.ctrl.setSink(sink);
         a.ctrl.setGroundNormal(gn);
-        a.ctrl.setTraction(combinedTraction(m_weatherT, feel));
+        const float mm = m_wetWorld ? m_wetWorld->depthMM(p.x, p.z) : 0.0f;
+        a.ctrl.setWade(mm);
+        a.ctrl.setTraction(combinedTraction(shoeGrip(m_weatherT, m_wetWorld, mm, s.feel.surface, a.rain.roof), feel));
         a.loco.setGroundY(gy);
         a.loco.setFeel(feel);
         return;
@@ -320,6 +322,7 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
         a.ctrl.setWind(m_wind);
         Vec3 p = a.pos();
 
+        if (m_wetWorld) feelRain(a, dt);
         a.flinch = damp(a.flinch, 0.0f, 3.0f, dt);
         a.goalTimer -= dt;
         a.punchTimer -= dt;
@@ -458,6 +461,8 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
                 a.idleTimer = 0.0f;
             } else if (a.held) {
                 desired = Vec3();
+            } else if (m_wetWorld && rainErrand(a, dt, p, desired, gait, stroll)) {
+                a.goal = p + desired * 4.0f;
             } else if (a.idleTimer > 0.0f && !(m_city.walk && m_city.walk->valid())) {
                 // In a town the pedestrian brain owns standing still: this
                 // timer would otherwise freeze somebody next to a kerb with
@@ -476,6 +481,9 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
                 desired = drive.desired;
                 gait = drive.gait;
                 stroll = drive.pace;
+                // Out in it, with nothing overhead: not at a stroll.
+                if (a.rain.falls > 0.02f && gait <= 0 && a.ped.phase == PedPhase::Walk)
+                    stroll *= 1.0f + a.rain.falls * lerpf(0.22f, 0.55f, a.ped.traits.haste);
                 a.goal = p + desired * 4.0f;
                 // Waiting at a kerb is not standing still with your eyes shut:
                 // the head turns to whatever is coming. Only the head - the
@@ -622,6 +630,10 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
             float brake = 1.0f;
             Vec3 corr = avoidance(a, i, dir, pace, playerPos, playerVel,
                                   playerRadius, brake, a.passBias);
+            if (raining() && !hurry) {
+                const float side = roundPuddle(a, dir, pace, keepKerb, dt);
+                corr += Vec3(dir.z, 0.0f, -dir.x) * side;
+            }
             if (offKerb(dir * pace + corr) && !offKerb(dir))
                 corr = dir * std::min(dot(corr, dir), 0.0f);
             // The brake is on the way forward, not on the step aside: easing
@@ -1471,7 +1483,18 @@ void Crowd::animate(float dt) {
             a.fists.reset();
             a.fall.update(dt, a.ctrl, a.pose);
             a.under.fall(dt, m_floor, a.entity, a.fall, a.pose);
-            if (a.fall.consumeLanded())
+            const bool landed = a.fall.consumeLanded();
+            if (raining() && !a.pose.worldPos.empty()) {
+                // Down in it, and again for every stride's length they slide on.
+                const Vec3 v = a.ctrl.state().velocity;
+                a.rain.slid += a.fall.grounded() ? lengthXZ(v) * dt : 0.0f;
+                if (landed || a.rain.slid > 0.6f) {
+                    a.rain.slid = 0.0f;
+                    bodyInWater(m_wetWorld, a.pose.worldPos[a.rig.pelvis], a.pose.worldPos[a.rig.head], v,
+                                landed ? a.fall.landingSpeed() : 0.0f, a.entity, &a.rain.body);
+                }
+            }
+            if (landed)
                 a.health = std::max(0.0f, a.health - Knockdown::landHurt(a.fall.landingSpeed()));
             if (!a.fall.active()) {
                 a.loco.reset(a.ctrl.state());
@@ -1487,7 +1510,7 @@ void Crowd::animate(float dt) {
                 a.loco.setLimp(saturate((hurt - 0.18f) / 0.55f), a.entity & 1);
             else
                 a.loco.setLimp(0.0f, -1);
-            a.loco.setBurden(m_rain, 0.0f, hurt, (a.foe >= 0) ? 0.40f : 0.0f);
+            a.loco.setBurden(m_wetWorld ? a.rain.falls : m_rain, 0.0f, hurt, (a.foe >= 0) ? 0.40f : 0.0f);
             {
                 const float yaw = a.ctrl.state().yaw;
                 Vec3 look(std::sin(yaw), 0.0f, std::cos(yaw));
@@ -1533,6 +1556,7 @@ void Crowd::animate(float dt) {
                 a.ctrl.traction() < 0.62f)
                 a.fall.slip(a.ctrl, saturate((a.ctrl.slideExcess() - 3.20f) / 2.40f));
             a.fists.update(dt, a.ctrl.state(), a.pose);
+            if (m_wetWorld) rainArm(a, dt);
         }
         const bool handsUp = a.fists.busy() || a.fists.guarding();
         if (a.react) a.react->setHandsBusy(handsUp, handsUp);
@@ -1889,6 +1913,235 @@ bool Crowd::attention(const Vec3& from, float yaw, float maxDist, Vec3& outDir) 
     if (!found) return false;
     outDir = normalizeSafe(at - from, fwd);
     return true;
+}
+
+// ---------------------------------------------------------------------------
+//  The rain. What it does to people is WetBody.h; what they do about it is here.
+//  None of it runs without a RainWorld, and none of it touches the crowd's dice.
+// ---------------------------------------------------------------------------
+void Crowd::feelRain(Actor& a, float dt) {
+    RainMind& m = a.rain;
+    const RainWorld& w = *m_wetWorld;
+    m.roll(a.entity);
+    m.again = std::max(0.0f, m.again - dt);
+    m.calm  = std::max(0.0f, m.calm - dt);
+    m.cross = std::max(0.0f, m.cross - dt);
+    m.got   = damp(m.got, 0.0f, 0.8f, dt);
+    if (!w.on && m.body.dry() && m.up <= 0.0f && m.carried <= 0.0f && m.spot < 0) { m.falls = 0.0f; m.roof = false; return; }
+
+    if ((m.roofT -= dt) <= 0.0f) {
+        m.roofT = 0.22f + 0.015f * (float)(a.entity % 7);
+        m.roof = w.on && w.roofed(a.pos() + Vec3(0.0f, 1.2f, 0.0f));
+    }
+    const float rain = w.on ? w.rainMMH : 0.0f;
+    const bool handsFree = !a.fall.active() && a.foe < 0 && a.fleeTimer <= 0.0f;
+    const bool wants = handsFree && !m.roof && rain > (m.gear == RainGear::Paper ? 5.0f : 1.5f);
+    m.up = (m.gear == RainGear::None) ? 0.0f : moveTowards(m.up, wants ? 1.0f : 0.0f, dt * (handsFree ? 1.5f : 5.0f));
+    m.carried = rain > 1.0f && m.gear == RainGear::Umbrella ? 25.0f : std::max(0.0f, m.carried - dt);
+
+    const float open = m.roof ? 0.0f : m.gear == RainGear::Umbrella ? lerpf(1.0f, 0.18f, m.up)
+                                     : m.gear == RainGear::Paper ? lerpf(1.0f, 0.75f, m.up) : 1.0f;
+    m.falls = damp(m.falls, saturate(rain / 12.0f) * open, 2.0f, dt);
+    if (rain <= 0.0f && m.falls < 1.0e-3f) m.falls = 0.0f;
+
+    WetAir air;
+    air.rainMMH = rain;
+    air.airC = w.airC;
+    air.wind = lengthXZ(w.wind);
+    air.speed = a.ctrl.state().speed;
+    air.roof = m.roof;
+    air.held = m.gear == RainGear::Umbrella ? m.up : 0.0f;
+    air.paper = m.gear == RainGear::Paper ? m.up : 0.0f;
+    m.body.update(dt, air);
+
+    if (m.spot >= 0 && (!handsFree || !w.on)) leaveShelter(a, 5.0f);
+}
+
+void Crowd::leaveShelter(Actor& a, float again) {
+    a.rain.spot = -1;
+    a.rain.there = false;
+    a.rain.again = again;
+    // The errand is thought of afresh, from here.
+    a.ped.path.clear();
+    a.ped.phase = PedPhase::Walk;
+    a.ped.crossing = -1;
+    a.ped.rethink = 0.0f;
+    a.ped.haveLast = false;
+}
+
+// What the rain makes somebody do instead of their errand. False: nothing, the
+// errand goes on.
+bool Crowd::rainErrand(Actor& a, float dt, const Vec3& p, Vec3& desired, int& gait, float& stroll) {
+    RainMind& m = a.rain;
+    if (!raining()) return false;
+    const RainWorld& w = *m_wetWorld;
+    if (a.ped.phase != PedPhase::Walk && m.spot < 0) return false;    // not in the road
+
+    // Drenched by a car: they stop and look after it.
+    if (m.cross > 0.0f) {
+        const Vec3 to = normalizeSafe(Vec3(m.crossAt.x - p.x, 0.0f, m.crossAt.z - p.z), Vec3(0, 0, 1));
+        a.ctrl.setAimLock(true, std::atan2(to.x, to.z));
+        desired = Vec3();
+        gait = 0;
+        a.ped.haveLast = false;
+        return true;
+    }
+
+    auto taken = [&](int k) {
+        const Vec3& at = w.spots[(size_t)k].pos;
+        for (const Actor& b : m_actors)
+            if (&b != &a && (b.rain.spot == k || lengthXZ(b.pos() - at) < 0.70f)) return true;
+        return lengthXZ(m_playerPos - at) < 0.70f;
+    };
+    if (m.spot < 0) {
+        if (w.spots.empty() || w.rainMMH < 5.0f || m.again > 0.0f || m.roof || m.gear == RainGear::Umbrella) return false;
+        m.again = 0.8f + 0.1f * (float)(a.entity % 5);
+        // Whoever came with somebody goes where they go.
+        const Actor* with = a.buddy >= 0 ? find(a.buddy) : nullptr;
+        if (m.bold > 0.62f && !(with && with->rain.spot >= 0)) { m.again = 6.0f; return false; }
+        float best = 20.0f;
+        int at = -1;
+        for (int k = 0; k < (int)w.spots.size(); ++k) {
+            const Vec3 to(w.spots[(size_t)k].pos.x - p.x, 0.0f, w.spots[(size_t)k].pos.z - p.z);
+            const float d = lengthXZ(to);
+            if (d >= best || taken(k)) continue;
+            // Straight there, on the pavement, with nothing in between.
+            bool clear = true;
+            const int n = 1 + (int)(d / 0.6f);
+            for (int s = 0; s <= n && clear; ++s) {
+                const Vec3 q = p + to * ((float)s / (float)n);
+                if (m_city.walk && m_city.walk->valid() && m_city.walk->onRoadway(q)) clear = false;
+                if (m_obs && clear)
+                    for (const Obstacle& o : *m_obs)
+                        if (std::fabs(q.x - o.center.x) < o.half.x + 0.18f &&
+                            std::fabs(q.z - o.center.z) < o.half.z + 0.18f && o.blocksBody()) { clear = false; break; }
+            }
+            if (!clear) continue;
+            best = d;
+            at = k;
+        }
+        if (at < 0) { m.again = 2.5f; return false; }
+        m.spot = at;
+        m.there = false;
+        m.spotT = 0.0f;
+    }
+
+    if (m.spot >= (int)w.spots.size()) { leaveShelter(a, 5.0f); return false; }
+    const ShelterSpot& s = w.spots[(size_t)m.spot];
+    const Vec3 to(s.pos.x - p.x, 0.0f, s.pos.z - p.z);
+    const float d = lengthXZ(to);
+    m.spotT += dt;
+    a.ped.haveLast = false;
+    // It has let up, or it never will; or the way there turned out not to be one.
+    if (d > 26.0f || w.rainMMH < 2.0f || (m.there && m.spotT > m.patience) || (!m.there && m.spotT > 14.0f)) {
+        leaveShelter(a, w.rainMMH < 2.0f ? 5.0f : 45.0f + 60.0f * m.bold);
+        return false;
+    }
+    if (d < 0.35f && !m.there) { m.there = true; m.spotT = 0.0f; }
+    if (m.there && d < 0.9f) {
+        desired = Vec3();
+        gait = 0;
+        a.ctrl.setAimLock(true, std::atan2(s.out.x, s.out.z));
+        return true;
+    }
+    desired = to * (1.0f / std::max(d, 1.0e-3f));
+    gait = d > 2.5f ? 1 : 0;
+    stroll = 1.0f;
+    return true;
+}
+
+// Round deep water, not through it. A few ways of passing are laid over the next
+// steps, the depth is read along each, and the driest that is not a detour wins.
+// The gutter runs the whole length of the street: every way crosses it, so none
+// is better and they step through. Returns the step to the right, m/s.
+float Crowd::roundPuddle(Actor& a, const Vec3& dir, float pace, bool keepKerb, float dt) const {
+    RainMind& m = a.rain;
+    const RainWorld& w = *m_wetWorld;
+    const Vec3 p = a.pos();
+    if (!w.reaches(p) || pace < 0.4f) { m.aim = 0.0f; m.side = damp(m.side, 0.0f, 6.0f, dt); return m.side; }
+    const Vec3 r(dir.z, 0.0f, -dir.x);
+    const float every = 0.12f;
+    if ((m.look -= dt) <= 0.0f) {
+        m.look = every;
+        // Wet shoes stop minding.
+        const float minds = 1.0f - 0.45f * m.body.at(WetZone::Shoes);
+        static const float offs[] = { 0.0f, 0.30f, -0.30f, 0.60f, -0.60f, 0.95f, -0.95f, 1.35f, -1.35f, 1.80f, -1.80f };
+        static const float along[] = { 0.35f, 0.75f, 1.15f, 1.6f, 2.1f, 2.7f, 3.3f };
+        float best = 1.0e9f, bestOff = 0.0f;
+        for (const float off : offs) {
+            float cost = 0.40f * std::fabs(off);
+            if (off * m.aim < 0.0f) cost += 0.60f;            // the side once taken is kept
+            for (const float s : along) {
+                const Vec3 q = p + dir * s + r * (off * smoothstep01(s / 1.7f));
+                cost += minds * smoothstep01((w.depthMM(q.x, q.z) - 2.5f) / 9.0f);
+                Vec3 out;
+                // Off the road the answer is zero everywhere, so the margin goes into the place asked about.
+                if (keepKerb && off != 0.0f && m_city.walk->roadwayDepth(q + r * (off > 0.0f ? 0.15f : -0.15f), out) > 0.0f) cost += 4.0f;
+            }
+            if (cost < best - 1.0e-4f) { best = cost; bestOff = off; }
+            if (off == 0.0f && cost < 0.35f) break;           // dry enough as it is
+        }
+        m.aim = bestOff;
+    }
+    const float want = clampf(m.aim * 1.25f * pace / 1.4f, -0.62f * pace, 0.62f * pace);
+    m.side = damp(m.side, want, 5.0f, dt);
+    return m.side;
+}
+
+void Crowd::meetSpray(float dt) {
+    if (!raining()) return;
+    (void)dt;
+    for (Actor& a : m_actors) {
+        const Vec3 p = a.pos();
+        if (!m_wetWorld->reaches(p)) continue;
+        const WaterHit* by = nullptr;
+        const float litres = sprayOnto(m_wetWorld, p, a.entity, &by);
+        if (litres <= 0.0f || !by) continue;
+        RainMind& m = a.rain;
+        m.body.splash(litres);
+        m.got += litres;
+        if (m.got < 0.10f || m.calm > 0.0f || a.fall.active() || a.foe >= 0 || a.fleeTimer > 0.0f) continue;
+        // A start back from it, and then a look after whoever it was.
+        m.cross = 2.8f;
+        m.calm = 10.0f;
+        ++m.drenched;
+        m.crossAt = by->pos + Vec3(by->vel.x, 0.0f, by->vel.z) * 1.2f;
+        a.glanceAt = m.crossAt;
+        a.glanceT = m.cross;
+        const Vec3 away = normalizeSafe(Vec3(p.x - by->pos.x, 0.0f, p.z - by->pos.z), Vec3(0, 0, 1));
+        Vec3 out;
+        if (!m_city.walk || m_city.walk->roadwayDepth(p + away * 0.6f, out) <= 0.0f) a.ctrl.addImpulse(away * 0.9f);
+    }
+}
+
+// The one arm that is not walking: up with an umbrella, on the head with a
+// newspaper, or shaking a fist after a car. Over the finished gait and fists.
+void Crowd::rainArm(Actor& a, float dt) {
+    RainMind& m = a.rain;
+    const bool busy = a.fists.busy() || a.fists.guarding();
+    const bool holds = m.gear != RainGear::None && m.up > 0.0f;
+    m.shake = damp(m.shake, m.cross > 0.0f && m.cross < 2.3f && a.nerve > 0.30f && !busy ? 1.0f : 0.0f, 9.0f, dt);
+    if (m.shake < 1.0e-3f) m.shake = 0.0f;
+    if (busy || (!holds && m.shake <= 0.0f) || a.pose.worldPos.empty()) return;
+
+    const HumanRig& rig = a.rig;
+    const Quat face = Quat::rotY(a.ctrl.state().yaw);
+    const auto raise = [&](int side, const Vec3& local, const Vec3& pole, float weight) {
+        const float s = side ? 1.0f : -1.0f, k = rig.armScale;
+        const Vec3 at = a.pose.worldPos[rig.upperarm[side]] + rotate(face, Vec3(local.x * s, local.y, local.z) * k);
+        solveTwoBoneIK(a.pose, rig.skel, rig.upperarm[side], rig.lowerarm[side], at,
+                       rotate(face, Vec3(pole.x * s, pole.y, pole.z)), rig.upperArmLen, rig.forearmLen, weight);
+        a.pose.localRot[rig.hand[side]] = slerp(a.pose.localRot[rig.hand[side]], Quat::identity(), weight);
+    };
+    if (holds) {
+        const float w = smoothstep01(m.up);
+        if (m.gear == RainGear::Umbrella) raise(1, Vec3(-0.05f, -0.17f, 0.27f), Vec3(0.35f, -1.0f, -0.25f), w);
+        else                              raise(1, Vec3(-0.07f, 0.36f, 0.10f), Vec3(1.0f, 0.1f, 0.55f), w);
+    }
+    // The free hand: the other is keeping them dry.
+    if (m.shake > 0.0f)
+        raise(holds ? 0 : 1, Vec3(0.06f, 0.17f + 0.045f * std::sin(m.cross * 19.0f), 0.30f), Vec3(0.6f, -1.0f, 0.0f), m.shake);
+    a.pose.computeWorld(rig.skel);
 }
 
 } // namespace pm
