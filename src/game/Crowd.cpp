@@ -57,6 +57,16 @@ void Crowd::setLidQuery(Knockdown::HeightFn fn, void* user) {
         a.fall.setLidQuery(fn, user);
 }
 
+void Crowd::setRise(RiseMaker make, void* user) {
+    for (Actor& a : m_actors)
+        a.fall.setRise(make ? make(user, a) : nullptr);
+}
+
+void Crowd::setSteps(StepMaker make, void* user) {
+    for (Actor& a : m_actors)
+        a.fall.setSteps(make ? make(user, a) : nullptr);
+}
+
 void Crowd::plantOnGround(Actor& a) {
     const Vec3 p = a.pos();
     if (m_ground) {
@@ -1478,15 +1488,14 @@ void Crowd::animate(float dt) {
                 a.loco.absorbLand(a.ctrl.recover());
             }
         } else {
-            // A beaten body does not walk evenly. Health is the only
+            // A beaten body does not walk evenly, nor get up evenly. Health is the only
             // wound the crowd has, so the side is just which person
             // they are - two people shot in the same fight still limp
             // on opposite legs.
             const float hurt = 1.0f - saturate(a.health * 0.01f);
-            if (hurt > 0.22f)
-                a.loco.setLimp(saturate((hurt - 0.18f) / 0.55f), a.entity & 1);
-            else
-                a.loco.setLimp(0.0f, -1);
+            const float limp = hurt > 0.22f ? saturate((hurt - 0.18f) / 0.55f) : 0.0f;
+            a.loco.setLimp(limp, limp > 0.0f ? a.entity & 1 : -1);
+            if (RiseHook* up = a.fall.rise()) up->setLimp(a.entity & 1 ? 0.0f : limp, a.entity & 1 ? limp : 0.0f);
             a.loco.setBurden(m_rain, 0.0f, hurt, (a.foe >= 0) ? 0.40f : 0.0f);
             {
                 const float yaw = a.ctrl.state().yaw;

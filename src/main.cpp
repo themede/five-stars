@@ -125,6 +125,8 @@
 //                -walldemo [deg off square] -wallkind 0..4 (building, post, bench end, low and broad, planter)
 //                 -wallgait 0..2 -wallview <deg> -walltrip (run into it, stand, back away; a fall)
 //                -entrydemo <from>[,<view>[,<kind>[,<height>]]] (into the car and out, game/EntryDemo.h)
+//                -risedemo <degrees>[,<m/s>] (knocked down that way, and up again) -oldrise (the old way up)
+//                -tripdemo <gait>[,<1 = the stick stays held>[,<1 = ice>[,<deg>]]] (his feet held back at 1.8 s, and caught)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
 //                -route <ow3,w2,fwd1> (with -rundemo: a timetable along the path, letters as in -keys)
@@ -307,6 +309,7 @@
 #include "anim/Swim.h"
 #include "anim/Hands.h"
 #include "anim/HeroMotion.h"
+#include "body/Recover.h"
 #include "anim/Vault.h"
 #include "game/BoxFloor.h"
 #include "game/WallClimb.h"
@@ -1494,7 +1497,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const int  jumpPeople = hasFlag(L"-jumppeople") ? (int)flagValue(L"-jumppeople", 1.0f) : 0;
     const float kJumpMeet[3] = { 1.6f, 0.4f, 6.2f }, kJumpLand[3] = { 2.2f, -1.0f, 8.8f };
     const bool jumpDemo = hasFlag(L"-jumpdemo") || stairDemo || airDemo.on();
-    const bool walkDemo = crouchDemo || touchDemo > 0 || runDemo || wallDemo || jumpDemo || aliveDemo || hasFlag(L"-walkdemo");
+    // `-risedemo <degrees>[,<m/s>]`: he is knocked down that way and gets up:
+    // 0 on his face, 180 on his back, 90 and -90 to the sides.
+    const bool riseDemo = hasFlag(L"-risedemo");
+    const bool tripDemo = hasFlag(L"-tripdemo");
+    const bool walkDemo = tripDemo || riseDemo || crouchDemo || touchDemo > 0 || runDemo || wallDemo || jumpDemo || aliveDemo || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
@@ -2066,6 +2073,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return f->loose->lidAt(x, z, s) && s.ok ? std::max(top, s.y) : top;
     }, &heroFloor);
     crowd.setLidQuery(looseLidY, &loose);
+    // Getting up over hands, knees and feet (docs/body/getup.md). `-oldrise`: as it was.
+    RiseWorld riseWorld;
+    riseWorld.height = &Ground::heightCb;  riseWorld.heightUser = &ground;
+    riseWorld.lid = looseLidY;             riseWorld.lidUser = &loose;
+    riseWorld.solids = [](void* user, const Vec3& at, float r, StaticWorld& into) {
+        for (const Obstacle& o : *static_cast<const std::vector<Obstacle>*>(user)) {
+            const Vec3 d = o.center - at;
+            if (o.half.x > 0.05f && std::fabs(d.x) < o.half.x + r && std::fabs(d.z) < o.half.z + r && std::fabs(d.y) < o.half.y + r)
+                into.addBox(o.center, o.half);
+        }
+    };
+    riseWorld.solidsUser = &obstacles;
+    const std::shared_ptr<Rise> heroRise = makeRise(heroRig, heroBody, 0x6E7u, &riseWorld);
+    heroRise->setQuick(true);
+    const Crowd::RiseMaker riseOf = [](void* user, const Actor& a) -> std::shared_ptr<RiseHook> {
+        return makeRise(a.rig, a.phys, (uint32_t)a.entity * 3571u + 11u, static_cast<const RiseWorld*>(user));
+    };
+    const Crowd::StepMaker stepsOf = [](void* user, const Actor& a) -> std::shared_ptr<StepHook> {
+        return makeRecover(a.rig, a.phys, (uint32_t)a.entity * 2917u + 5u, static_cast<const RiseWorld*>(user));
+    };
+    const std::shared_ptr<Recover> heroSteps = makeRecover(heroRig, heroBody, 0x5A1u, &riseWorld);
+    if (!hasFlag(L"-oldrise")) { heroFall.setRise(heroRise); heroFall.setSteps(heroSteps); crowd.setRise(riseOf, &riseWorld); crowd.setSteps(stepsOf, &riseWorld); }
     carplay.car().setLidQuery(looseLidY, &loose);
     crowd.setGround(&ground);
     remotes.setGround(&ground);
@@ -4047,6 +4076,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const float beat = std::fmod(walkTime, 1.2f);
                 demoPunch = walkTime > 1.5f && beat < dt * 1.5f;
             }
+        } else if (demo && riseDemo && !selecting) {
+            float way[2] = { 0.0f, 3.0f };
+            sscanf_s(flagText(L"-risedemo").c_str(), "%f,%f", &way[0], &way[1]);
+            const float to = spawnYaw + way[0] * DEG2RAD;
+            if (walkTime < 1.0f && walkTime + dt >= 1.0f) heroFall.knock(hero, Vec3(std::sin(to), 0, std::cos(to)) * way[1], 1.2f);
+            walkTime += dt;
+            moveDir = Vec3();
+        } else if (demo && tripDemo && !selecting) {
+            float how[4] = { 0.0f, 0.0f, 0.0f, 0.0f };      // deg from where he stood facing
+            sscanf_s(flagText(L"-tripdemo").c_str(), "%f,%f,%f,%f", &how[0], &how[1], &how[2], &how[3]);
+            const float way = spawnYaw + how[3] * DEG2RAD;
+            if (walkTime < 1.8f && walkTime + dt >= 1.8f) {
+                if (how[2] > 0.0f) heroFall.slip(hero, 0.5f); else heroFall.trip(hero, 0.7f);
+            }
+            walkTime += dt;
+            gait = (int)how[0];
+            moveDir = walkTime > 0.3f && (walkTime < 1.85f || (how[1] > 0.0f && walkTime < 4.0f)) ? Vec3(std::sin(way), 0, std::cos(way)) : Vec3();
         } else if (demo && runDemo && !selecting) {
             const float to = spawnYaw + flagValue(L"-rundemo", 0.0f) * DEG2RAD;
             const Vec3 fwd(std::sin(to), 0, std::cos(to)), side(fwd.z, 0, -fwd.x);
@@ -5677,6 +5723,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (heroHeat.sweat() > 0.18f && !swimming)
             hero.soak(heroHeat.sweat() * 0.10f * dt);
         loco.setLimp(heroWounds.limp(), heroWounds.limpSide());
+        heroSteps->setHurry(moveDir);
+        heroSteps->setSteady(heroWounds.conscious() && !heroHeat.collapsing());
+        heroFall.setWantsUp(lengthXZ(moveDir) > 0.1f);
+        heroSteps->setLimp(heroWounds.limpSide() == 0 ? heroWounds.limp() : 0.0f, heroWounds.limpSide() == 1 ? heroWounds.limp() : 0.0f);
+        heroRise->setLimp(heroWounds.limpSide() == 0 ? heroWounds.limp() : 0.0f, heroWounds.limpSide() == 1 ? heroWounds.limp() : 0.0f);
         if ((!heroWounds.conscious() || heroHeat.collapsing()) &&
             !driving && !aboard() && !swimming) {
             if (heroFall.active()) heroFall.holdDown();
