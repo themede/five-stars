@@ -116,7 +116,7 @@ public:
 
     // Over a pose the gait has just written (world transforms valid).
     void walk(float dt, const FloorPeople& floor, int self, const CharacterState& cs,
-              const Locomotion& loco, Pose& pose);
+              Locomotion& loco, Pose& pose);
     // Over a pose the knockdown has just written: somebody who comes down across
     // a body lies on it and slides off, instead of sinking into it.
     void fall(float dt, const FloorPeople& floor, int self, const Knockdown& fall, Pose& pose);

@@ -19,3 +19,7 @@ https://raw.githubusercontent.com/makehumancommunity/makehuman/master/makehuman/
 Licence: CC0 (header of the file: "This asset was explicitly released as CC0
 in september 2020."; section C of MakeHuman's LICENSE.md). The heads of man,
 woman, ped_man and ped_woman are its head topology moved onto our portraits.
+
+MakeHuman body shapes, skeleton and weights (makehuman/data/targets, rigs), same
+authors and licence (CC0). Used by tools/people_look/fit_body.js; see
+forge/lib/people/makehuman/SOURCES.md. Not in the shipped models yet.

@@ -181,14 +181,19 @@ bool findTrip(const HumanRig& rig, const BodySense& s, float dt, BodyEvent& out,
             }
         }
         for (int i = 0; i < lowN; ++i) {
+            // All of the way since the last frame: a toe does ten centimetres in one.
             Vec3 at, n;
-            float d;
-            pointVsBox(f.toe, low[i].c, low[i].h, low[i].q, at, n, d);
+            float d = 1.0f, when = 0.0f;
+            for (int j = 1; j <= 4; ++j) {
+                when = 0.25f * (float)j;
+                pointVsBox(lerp(was, f.toe, when), low[i].c, low[i].h, low[i].q, at, n, d);
+                if (d <= 0.015f * k && dot(n, dir) <= -0.2f) break;
+            }
             if (d > 0.015f * k || dot(n, dir) > -0.2f) continue;
             const Quat q = low[i].q;
             const Vec3 h = low[i].h;
             const float half = std::fabs(rotate(q, Vec3(h.x, 0, 0)).y) + std::fabs(rotate(q, Vec3(0, h.y, 0)).y) + std::fabs(rotate(q, Vec3(0, 0, h.z)).y);
-            offer(Vec3(at.x, std::max(at.y, low[i].c.y + half), at.z), 2.0f * half, 0.5f);
+            offer(Vec3(at.x, std::max(at.y, low[i].c.y + half), at.z), 2.0f * half, when);
         }
         // Nothing under a sole that is about to stand.
         if (best > 1.0e8f && s.world && f.vel.y < 0.3f) {
