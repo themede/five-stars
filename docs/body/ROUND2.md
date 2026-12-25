@@ -63,3 +63,16 @@ where there is room for the feet; without room he goes over. The numbers are a s
 4. Afterwards the lead session merges the five on one branch, runs all movement tests and films it again.
 
 Later, after these: falling out of a moving car, hits by a car on the physical body, pedestrians who climb.
+
+## Joining the round (noted 2026-12-25)
+
+The new walk went into `origin/main` as `8a173f9` after this branch was cut from `cb5f1bd`. None of the round's
+sessions has it yet.
+
+1. Merge `origin/main` into `body/round2` first, then the sessions' branches one at a time.
+2. Files the walk changed that the round may touch: `anim/Vault.cpp` (climb-onto changes it too), `body/ActiveBody.cpp`,
+   `body/Stumble.cpp`, `touch/Underfoot.*` (`walk()` takes a non-const `Locomotion&`), `game/Character.cpp`, `main.cpp`.
+3. Retake the on-foot rows of `skeleton_gait_same`.
+4. Red rows the walk brought, as its session reports them (not rerun here): `touch_floor` 3, `people_run` 1,
+   `touch_fist` +2, `touch_contact` +3, `body_hits` +1; better: `body_balance` 1 fewer, `soldier_hold` 2 fewer.
+   `punch-arms` reports `touch_fist` green on its own branch, without the walk: run it again on the joined one.
