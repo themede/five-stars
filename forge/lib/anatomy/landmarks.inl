@@ -59,4 +59,11 @@ inline void landmarks(Body& b) {
     // leg (owner: leg)
     m("trochanter", f ? .158f : .153f, .932f, -.014f); m("femur_lat", .136f, .512f, -.002f); m("femur_med", .054f, .512f, -.002f); m("patella", .095f, .518f, .046f);
     m("tibial_tuberosity", .095f, .455f, .036f); m("fibula_head", .131f, .468f, -.016f); m("malleolus_lat", .127f, .080f, -.010f); m("malleolus_med", .062f, .092f, .004f); m("heel", .095f, .032f, -.052f);
+    m("deltoid_tuberosity", .188f, 1.325f, .004f); m("humerus_lat", .205f, elbow+.006f, 0); m("humerus_med", .143f, elbow+.006f, -.004f); m("olecranon", .173f, elbow+.008f, -.026f);
+    m("radial_styloid", .177f, wrist+.004f, .025f); m("ulnar_styloid", .173f, wrist+.006f, -.025f);
+    // leg (owner: leg; docs/anatomy/leg.md says what changed). Marks lie on the surface of the bone, `patella` in the middle of it.
+    const float bt = vary(1, .05f, b.who.v.boneThick);                    // thick or slender bones; the middle of the joint stays
+    m("trochanter", .095f + (f ? .063f : .058f)*(.4f + .6f*bt), .932f, -.014f); m("femur_lat", .095f + (f ? .037f : .041f)*bt, .512f, -.002f); m("femur_med", .095f - (f ? .037f : .041f)*bt, .512f, -.002f); m("patella", .095f, .518f, .046f);
+    m("tibial_tuberosity", .095f, .452f, -.002f + .036f*bt); m("fibula_head", .095f + (f ? .032f : .036f)*bt, .468f, -.016f); m("malleolus_lat", .095f + (f ? .0302f : .0325f)*bt, .080f, -.010f); m("malleolus_med", .095f - (f ? .0307f : .033f)*bt, .092f, .004f); m("heel", .095f, .032f, -.054f);
+    m("trochanter_minor", .110f, .872f, -.021f); m("gluteal_tuberosity", .095f + (f ? .047f : .043f)*(.6f + .4f*bt), .842f, -.011f); m("gerdy", .095f + (f ? .022f : .025f)*bt, .463f, .018f); m("pes_anserinus", .095f - .020f*bt, .444f, .013f);
 }
