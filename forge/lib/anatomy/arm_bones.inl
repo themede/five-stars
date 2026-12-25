@@ -43,7 +43,7 @@ inline Shape radiusShape(const Size& z, const Shape& humerus, const Shape& ulna,
     s.add(Lump(P(.1830f,e-.0450f,.0060f), Vec3(.0048f,.0100f,.0058f)*k), .004f);                                    // tuberosity of the biceps
     s.add(Tube({ {z.b.at("radial_styloid") + Vec3(0,.017f,-.0035f*k),.0058f*k,.0062f*k}, {z.b.at("radial_styloid") + Vec3(0,.002f,-.0010f*k),.0036f*k,.0030f*k} }), .005f);
     s.add(Lump(P(.1868f,w+.012f,.0080f), Vec3(.0028f,.0090f,.0028f)*k), .003f);                                     // Lister's tubercle
-    return s.fit(humerus, .0010f, .0014f).cut(Lump(P(.1890f,e-.0010f,.004f), Vec3(.0160f,.0125f,.0160f)*k), .0020f).fit(ulna, .0007f).fit(wrist, .0009f, .002f);
+    return s.fit(humerus, .0010f, .0014f).cut(Lump(P(.1890f,e-.0010f,.004f), Vec3(.0160f,.0125f,.0160f)*k), .0036f).fit(ulna, .0007f).fit(wrist, .0009f, .002f);
 }
 inline Shape scapulaShape(const Body& b, const Size& z) {
     const Blade q(b); const float k = z.bone; const Vec3 j = b.at("j_shoulder"), ac = b.at("acromion"); Shape s;

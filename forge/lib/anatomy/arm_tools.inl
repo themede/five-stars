@@ -70,7 +70,8 @@ inline void giveMuscle(Body& b, const std::string& n, const int bone[2], Shape s
 // `meat`: how thick the bellies are. Both work outwards from the axis of the limb.
 struct Size {
     float bone, meat, hand; const Body& b;
-    explicit Size(const Body& body) : b(body) { const bool f = b.who.female; bone = f ? .87f : 1.f; meat = (f ? .815f : 1.f)*lerpf(.84f, 1.16f, b.who.muscle); hand = handFrame(f).girth*lerpf(.94f, 1.06f, b.who.muscle); }
+    explicit Size(const Body& body) : b(body) { const bool f = b.who.female; bone = (f ? .87f : 1.f)*(1 + .045f*armHeavy(b.who, 0)); meat = (f ? .815f : 1.f)*lerpf(.84f, 1.16f, b.who.muscle); hand = handFrame(f).girth*lerpf(.94f, 1.06f, b.who.muscle)*(1 + .045f*armHands(b.who, 0)); }
     Vec3 B(float x, float y, float z) const { return Vec3(.175f + (x-.175f)*bone, y, z*bone); }
-    Vec3 M(float x, float y, float z) const { return Vec3(.176f + (x-.176f)*meat, y, z*meat); }
+    // A thin muscle still lies ON its bone: its middle moves in only half as far as it shrinks.
+    Vec3 M(float x, float y, float z) const { const float o = std::max(meat, .5f*(meat+bone)); return Vec3(.176f + (x-.176f)*o, y, z*o); }
 };
