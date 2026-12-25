@@ -1,0 +1,45 @@
+// face_nose.inl - cartilages of the nose, wings, nostrils. Included by face.h.
+// The upper third is bone and belongs to the skull; `bridge` covers it so that the skin has one line.
+struct Nose {
+    Vec3 n, tip, sn, al; float skin = 1.5f*mm; float bh; Tube crura, lateral, wing, hole; Vec3 dome;
+    Nose(const Body& b, const Look& l) : n(b.at("nasion")), tip(b.at("pronasale")), sn(b.at("subnasale")), al(b.at("alare")), bh(l.noseHump*mm) {
+        const float dy = (sn.y - n.y)*(l.noseLength - 1); tip.y += dy; sn.y += dy*.75f; al.y += dy*.9f; al.x *= l.noseWidth; tip.z += (tip.z - sn.z)*(l.noseTip - 1);
+        const float f = b.who.female ? .92f : 1.f;
+        dome = tip + Vec3(2.7f*f, .3f, -5.0f)*mm;
+        // Lower lateral cartilage: foot at the spine, up the columella, over the dome, back along the wing.
+        crura = Tube({ {Vec3(2.9f*mm, sn.y + 1.6f*mm, sn.z + .2f*mm), 1.1f*mm, 1.5f*mm}, {Vec3(1.7f*mm, sn.y + .9f*mm, lerpf(sn.z, tip.z, .35f)), 1.1f*mm, 1.6f*mm}, {Vec3(1.7f*mm, lerpf(sn.y, tip.y, .42f), lerpf(sn.z, tip.z, .64f)), 1.4f*mm, 1.9f*mm}, {dome, 3.0f*mm, 3.0f*mm} }, Vec3(1,0,0));
+        lateral = Tube({ {dome, 3.2f*mm, 2.8f*mm}, {Vec3(al.x*.36f, tip.y + 1.8f*mm, tip.z - 9.5f*mm), 3.6f*mm, 1.2f*mm}, {Vec3(al.x*.55f, tip.y + 2.4f*mm, tip.z - 16*mm), 3.0f*mm, .8f*mm} }, Vec3(0,1,.25f));
+        // Wing: fat and fibre, no cartilage. A comma from the tip round the nostril to its sill.
+        const float t = 2.5f*f*mm; const float y = al.y;
+        wing = Tube({ {Vec3(al.x*.40f, y + 2.6f*mm, tip.z - 7.0f*mm), 2.6f*mm, 1.7f*mm}, {Vec3(al.x*.66f, y + 2.5f*mm, lerpf(al.z, tip.z, .42f)), 3.8f*mm, 1.9f*mm}, {Vec3(al.x - t*1.05f, y + .9f*mm, al.z + 2.6f*mm), 5.4f*mm, t}, {Vec3(al.x - t*1.2f, y - .4f*mm, al.z - 2.4f*mm), 5.0f*mm, t*1.1f}, {Vec3(al.x*.72f, y - 2.6f*mm, al.z - 4.2f*mm), 3.4f*mm, 2.3f*mm}, {Vec3(al.x*.52f, y - 4.4f*mm, al.z - 2.8f*mm), 1.9f*mm, 1.7f*mm} }, Vec3(-.25f,1,.12f));
+        // Nostril: a drop, its point towards the tip, opening down and a little out.
+        const Vec3 o(al.x*.455f, sn.y - .5f*mm, lerpf(sn.z, tip.z, .27f)); const Vec3 lng = normalize(Vec3(-.42f, .25f, .87f));
+        hole = Tube({ {o + Vec3(1.0f,-5,.5f)*mm, 5.0f*mm, 2.9f*mm}, {o + Vec3(.2f,0,0)*mm, 4.7f*mm, 2.5f*mm}, {o + Vec3(-.4f,5,-1.5f)*mm, 4.3f*mm, 2.3f*mm}, {o + Vec3(-1.4f,11,-7)*mm, 3.8f*mm, 2.2f*mm} }, lng, 6);
+    }
+    float ridge(float t) const { return lerpf(n.z, tip.z - 1.6f*mm, t) + bh*std::sin(kPi*saturate(t*1.25f)) - 1.9f*mm*std::sin(kPi*saturate(t))*(1-t)*.9f; }
+    // Section of the pyramid at height y: a cone of two circles, wide at the face, narrow at the ridge.
+    float pyramid(const Vec3& p, float t0, float t1, float in) const {
+        const float t = clampf((n.y - p.y)/(n.y - tip.y), t0, t1), y = lerpf(n.y, tip.y, t); const float zr = ridge(t) - in, rr = (lerpf(4.8f, 4.0f, step01(0, .5f, t)) + 2.0f*step01(.5f, 1, t))*mm - in*.5f, wb = lerpf(8.0f*mm, al.x*.96f, std::pow(saturate(t), 1.1f)) - in, zb = lerpf(n.z - 17*mm, al.z - 11*mm, t);
+        const float h = std::max(1*mm, zr - rr - zb), k = (wb - rr)/h, a = std::sqrt(std::max(.01f, 1 - k*k)); const float x = std::fabs(p.x), z = p.z - zb; const float q = -k*x + a*z;   // iq: uneven capsule
+        float d; if (q < 0) d = std::sqrt(x*x + z*z) - wb; else if (q > a*h) d = std::sqrt(x*x + sq(z-h)) - rr; else d = x*a + z*k - wb;
+        const float e = std::fabs(p.y - y); return e > 0 ? (d > 0 ? std::sqrt(d*d + e*e) : std::max(d, e)) : d;
+    }
+    float cartilage(const Vec3& p) const { return smin(crura(p), lateral(p), 1.6f*mm); }
+    float form(const Vec3& p) const {
+        float d = smin(pyramid(p, -.32f, .96f, .4f*mm), cartilage(Vec3(std::sqrt(p.x*p.x + 1.7f*mm*mm), p.y, p.z)) - skin, 9.0f*mm); d = smin(d, sdCapsule(p, Vec3(0, dome.y, dome.z), Vec3(0, sn.y + 2.2f*mm, sn.z + 1*mm), 2.6f*mm), 2.2f*mm);
+        d = smin(d, sdCapsule(p, al + Vec3(-6.5f,3.5f,-5)*mm, al + Vec3(-7,-.5f,-7)*mm, 3.4f*mm), 6*mm); return smin(d, wing(p), lerpf(1.8f, 6.f, step01(al.z + 1*mm, al.z + 11*mm, p.z))*mm);
+    }
+    bool nearby(const Vec3& p) const { return p.x < al.x + 24*mm && p.y < n.y + 26*mm && p.y > sn.y - 22*mm && p.z > al.z - 22*mm; }
+    float join(const Vec3& p, float d) const { return nearby(p) ? smin(d, form(p), lerpf(4.0f, 12.f, step01(al.y - 1*mm, al.y + 18*mm, p.y))*mm) : d; }
+    float cut(const Vec3& p, float d) const { return nearby(p) ? smax(d, -hole(p), 1.3f*mm) : d; }
+    void add(Body& b) const {
+        const Nose e = *this; const int s[2] = { b.rig.head, b.rig.head }; const int h = b.rig.head;
+        // Septum: a plate in the midline between the nasal bones, the spine of the upper jaw and the tip.
+        const Line pl = { Vec3(ridge(.42f) - 2.6f*mm, lerpf(n.y, tip.y, .42f), 0), Vec3(ridge(.85f) - 3.4f*mm, lerpf(n.y, tip.y, .85f), 0), Vec3(tip.z - 7*mm, tip.y - .5f*mm, 0), Vec3(sn.z + .5f*mm, sn.y + 3*mm, 0), Vec3(sn.z - 9*mm, sn.y + 3*mm, 0), Vec3(sn.z - 26*mm, sn.y + 17*mm, 0), Vec3(ridge(.42f) - 15*mm, n.y - 12*mm, 0) };
+        b.add("nose_septum", Layer::Cartilage, h, [pl](const Vec3& p) { const float a = lineDist(pl, p.z, p.y, true) - .4f*mm, x = std::fabs(p.x) - 1.2f*mm; return std::min(std::max(a,x), 0.f) + std::sqrt(sq(std::max(a,0.f)) + sq(std::max(x,0.f))); }, Vec3(-2.5f*mm, sn.y, sn.z - 29*mm), Vec3(2.5f*mm, n.y - 8*mm, tip.z));
+        b.add("nose_tip", Layer::Cartilage, h, [e](const Vec3& p) { return e.cartilage(mir(p)); }, Vec3(-al.x, sn.y - 4*mm, al.z - 6*mm), Vec3(al.x, tip.y + 11*mm, tip.z + 2*mm));
+        b.pair("nose_side", Layer::Cartilage, s, [e](const Vec3& p) { return std::max(std::max(std::max(e.pyramid(p, .40f, .86f, e.skin), -e.pyramid(p, .40f, .86f, e.skin + 1.3f*mm)), 1.3f*mm - p.x), e.al.z - 1*mm - p.z); }, Vec3(0, tip.y - 1*mm, al.z - 3*mm), Vec3(al.x, n.y - 10*mm, tip.z));
+        Vec3 lo, hi; wing.s->box(lo, hi, 1*mm); b.pair("nose_wing", Layer::Skin, s, [e](const Vec3& p) { return smax(e.wing(p), -e.hole(p), 1*mm); }, lo, hi);
+        b.mark("pronasale", tip); b.mark("subnasale", sn); b.mark("alare", al);
+    }
+};

@@ -1,14 +1,99 @@
 // face.h - what the skull alone does not make: eyeballs, lids, nose cartilage,
-// lips, ears, teeth, tongue, fat pads. Owner: the session "anat-face" (docs/anatomy/PLAN.md).
-// FIRST SKETCH by the lead session: it only shows how a part is added.
+// lips, ears, teeth, tongue, fat pads, and the openings in the skin.
+// Owner: the session "anat-face" (docs/anatomy/PLAN.md). What is where, the named
+// edge curves and the sources of the numbers: docs/anatomy/face.md.
+//
+// Form   everything about one face, built once from the landmarks and a Look.
+// soft   adds its parts to the Body.
+// dress  joins the thin skinned forms (nose, lips, lids, ears) to a head and cuts the openings.
+// carve  only the openings, for a skin that has united the parts by itself.
 #pragma once
+#include <deque>
+#include <mutex>
 #include "anatomy.h"
 namespace anat { namespace face {
-// Added after every bone and muscle.
-inline void soft(Body& b) {
-    const Vec3 c = b.at("eye"); const int s[2] = { b.rig.head, b.rig.head };
-    b.pair("eyeball", Layer::Eye, s, [c](const Vec3& p) { return length(p - c) - .012f; }, c - Vec3(.014f,.014f,.014f), c + Vec3(.014f,.014f,.014f));
+const float mm = .001f;
+typedef std::vector<Vec3> Line;
+
+// The few numbers that make one face differ from another. Factors are around 1.
+struct Look {
+    float noseLength = 1, noseWidth = 1, noseTip = 1;    // root to tip, wing to wing, how far the tip stands out
+    float noseHump = .4f;                                // mm the bridge rises over the straight line (below 0: a dip)
+    float lipFull = 1, mouthWidth = 1;
+    float eyeTilt = 4;                                   // degrees, outer corner above the inner one
+    float eyeOpen = 1;                                   // 1 awake, 0 shut
+    float crease = 1;                                    // how much lid shows under the fold
+    float earSize = 1, earOut = 1;
+    static Look of(const Who& w) { Look l; if (w.female) { l.noseHump = -.3f; l.eyeTilt = 6; l.crease = 1.25f; l.earSize = .93f; l.earOut = .9f; } return l; }
+};
+
+// ------------------------------------------------------------- helpers ---
+inline float bump(float x, float w) { return std::exp(-sq(x/w)); }
+inline float step01(float a, float b, float x) { const float t = saturate((x-a)/(b-a)); return t*t*(3-2*t); }
+inline Vec3 mir(const Vec3& p) { return Vec3(std::fabs(p.x), p.y, p.z); }
+// A smooth curve through the points, `per` pieces between two of them.
+inline Line curve(const Line& c, int per = 8, bool closed = false) {
+    const int n = (int)c.size(); Line o; auto g = [&](int i) { return closed ? c[(i+n)%n] : c[std::clamp(i, 0, n-1)]; };
+    for (int i = 0; i + (closed ? 0 : 1) < n; ++i) for (int s = 0; s < per; ++s) { const float t = (float)s/per; const Vec3 a = g(i-1), b = g(i), d = g(i+1), e = g(i+2); o.push_back(Vec3(Loft::cr(a.x,b.x,d.x,e.x,t), Loft::cr(a.y,b.y,d.y,e.y,t), Loft::cr(a.z,b.z,d.z,e.z,t))); }
+    if (!closed) o.push_back(c.back()); return o;
 }
+// Distance in the xy plane to an open line, and signed (negative inside) to a closed one.
+inline float lineDist(const Line& l, float x, float y, bool closed) {
+    float best = 1e9f; bool in = false; const size_t n = l.size();
+    for (size_t i = 0; i + (closed ? 0 : 1) < n; ++i) { const Vec3 &a = l[i], &b = l[(i+1)%n]; const float dx = b.x-a.x, dy = b.y-a.y, t = saturate(((x-a.x)*dx + (y-a.y)*dy)/std::max(1e-12f, dx*dx+dy*dy)); best = std::min(best, sq(x-a.x-dx*t) + sq(y-a.y-dy*t));
+        if (closed && (a.y > y) != (b.y > y) && x < a.x + (y-a.y)*dx/dy) in = !in; }
+    best = std::sqrt(best); return in ? -best : best;
+}
+// A strand with its box, so that far points cost nothing. Unlike Strand it measures the way along the
+// curve with the larger radius, so a flat section has no ribs where the curve bends.
+struct Tube { std::shared_ptr<Strand> s; Vec3 lo, hi;
+    float near_(const Vec3& p) const {
+        float best = 1e9f; const auto& k = s->k;
+        for (size_t i = 0; i + 1 < k.size(); ++i) {
+            const Vec3 a = k[i].p, d = k[i+1].p - a; const float l2 = std::max(1e-12f, dot(d,d)), t = saturate(dot(p-a,d)/l2); const float rx = lerpf(k[i].rx,k[i+1].rx,t), rz = lerpf(k[i].rz,k[i+1].rz,t), rm = std::max(rx,rz);
+            const Vec3 q = p - a - d*t; if (dot(q,q) > sq(std::max(best,0.f) + rm)) continue;
+            const Vec3 along = d*(1/std::sqrt(l2)), w = normalizeSafe(s->wide - along*dot(s->wide,along), Vec3(0,0,1)); const float x = dot(q,w), g = dot(q,along), y2 = std::max(0.f, dot(q,q) - x*x - g*g);
+            const float k0 = std::sqrt(sq(x/rx) + y2/sq(rz) + sq(g/rm)), k1 = std::sqrt(sq(x/(rx*rx)) + y2/sq(rz*rz) + sq(g/(rm*rm))); best = std::min(best, k1 > 1e-6f ? std::max(k0*(k0-1)/k1, std::sqrt(dot(q,q)) - rm) : -std::min(rx,rz));
+        }
+        return best;
+    }
+    Tube() {} Tube(const std::vector<Knot>& k, Vec3 wide, int per = 12) : s(std::make_shared<Strand>(k, wide, per)) { s->box(lo, hi, 0); }
+    float operator()(const Vec3& p) const { const float f = length(maxV(maxV(lo-p, p-hi), Vec3(0,0,0))); if (f > 13*mm) return f; const float v = near_(p); return lerpf(v, std::max(v, f), step01(6*mm, 13*mm, f)); } };
+inline float ellipsoid(const Vec3& q, const Vec3& r) { const float a = length(Vec3(q.x/r.x, q.y/r.y, q.z/r.z)), b = length(Vec3(q.x/(r.x*r.x), q.y/(r.y*r.y), q.z/(r.z*r.z))); return b > 1e-6f ? a*(a-1)/b : -std::min(r.x, std::min(r.y, r.z)); }
+
+#include "face_eye.inl"
+#include "face_nose.inl"
+#include "face_mouth.inl"
+#include "face_ear.inl"
+
+struct Form {
+    Look look; Who who; Eye eye; Nose nose; Mouth mouth; Ear ear; std::map<std::string, Line> edges;
+    Form(const Body& b, const Look& l) : look(l), who(b.who), eye(b, l), nose(b, l), mouth(b, l), ear(b, l) {
+        edges["lid_upper"] = eye.upper; edges["lid_lower"] = eye.lower; edges["lid_shut"] = eye.shut; edges["lid_crease"] = eye.crease;
+        edges["lip_slit"] = mouth.slit; edges["lip_border_upper"] = mouth.bow; edges["lip_border_lower"] = mouth.under;
+    }
+    // The head's own skin `d` with nose, lips, lids and ears on it, openings cut.
+    float dress(const Vec3& w, float d) const {
+        const Vec3 p = mir(w); d = ear.join(p, d); d = nose.join(p, d); d = mouth.join(p, d); d = eye.join(p, d); return cut(p, d);
+    }
+    float cut(const Vec3& w, float d) const { const Vec3 p = mir(w); return ear.cut(p, mouth.cut(p, nose.cut(p, eye.cut(p, d)))); }
+};
+// Forms live as long as the program; a Body remembers its own by the mark "face_id".
+inline std::deque<Form>& forms() { static std::deque<Form> f; return f; }
+inline const Form* formOf(const Body& b) { auto i = b.marks.find("face_id"); return i == b.marks.end() ? nullptr : &forms()[(size_t)(i->second.x + .5f)]; }
+
+// Added after every bone and muscle.
+inline void soft(Body& b, const Look& look) {
+    static std::mutex busy; const Form* f; { std::lock_guard<std::mutex> l(busy); forms().emplace_back(b, look); b.mark("face_id", Vec3((float)(forms().size()-1), 0, 0)); f = &forms().back(); }
+    f->eye.add(b); f->nose.add(b); f->mouth.add(b); f->ear.add(b);
+    // Cheek fat: the malar pad on the cheekbone and, lower and deeper, the buccal pad.
+    const int h[2] = { b.rig.head, b.rig.head }; const float k = lerpf(.75f, 1.35f, b.who.fat) * (b.who.female ? 1.08f : 1.f); const Vec3 z = b.at("zygoma"), al = b.at("alare"), ch = b.at("cheilion");
+    const Vec3 a = lerp(z, al, .46f) + Vec3(0, -.004f, .001f), c = lerp(b.at("jaw_angle"), ch, .55f) + Vec3(.004f, .012f, -.004f); const Vec3 ra(.0165f, .0125f*(.6f+.4f*k), .0060f*k), rc(.0085f*k, .0150f, .0140f); const Vec3 m = lerp(a, ch, .38f) + Vec3(.002f, .001f, -.004f), rm(.0095f, .0110f, .0062f*k); const float yaw = .72f;
+    b.pair("cheek_fat", Layer::Fat, h, [=](const Vec3& p) { Vec3 q = p - a; q = Vec3(q.x*std::cos(yaw) - q.z*std::sin(yaw), q.y, q.x*std::sin(yaw) + q.z*std::cos(yaw)); return smin(smin(ellipsoid(q, ra), ellipsoid(p - m, rm), .010f), ellipsoid(p - c, rc), .008f); }, minV(a, c) - Vec3(.026f,.026f,.026f), maxV(a, c) + Vec3(.026f,.026f,.026f));
+}
+inline void soft(Body& b) { soft(b, Look::of(b.who)); }
 // Openings cut into the finished skin (d: its distance at p): lids, nostrils, mouth, ear canal.
-inline float carve(const Body&, const Vec3&, float d) { return d; }
+inline float carve(const Body& b, const Vec3& p, float d) { const Form* f = formOf(b); return f ? f->cut(p, d) : d; }
+// The whole face laid on a head that has no nose, lips, lids or ears yet. `b` may die afterwards.
+inline Field dress(const Body& b, Field head) { const Form* f = formOf(b); if (!f) return head; return [f, head](const Vec3& p) { return f->dress(p, head(p)); }; }
 }} // namespace anat::face
