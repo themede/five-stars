@@ -136,6 +136,8 @@
 //                -noscan (flat materials, skip the ambientCG folders)
 //                -clear -cloudy -overcast -fog -rain -storm -snow -blizzard
 //                -puddles <0..1> (how full the hollows are at the start; 0 = watch them fill)
+//                -splashdemo [2] (made-up wheels and a shoe through the nearest puddle, with -puddles 1;
+//                 2 = the shoe alone, from close by)
 //                -nowild -noveg -radio
 // =============================================================================
 #ifndef WIN32_LEAN_AND_MEAN
@@ -205,6 +207,7 @@
 #include "world/Sidewalks.h"
 #include "world/Weather.h"
 #include "world/StreetWater.h"
+#include "world/SplashFx.h"                 // rain: sky
 #include "world/Water.h"
 #include "world/Fire.h"
 #include "world/Ground.h"
@@ -1791,6 +1794,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
     plants.installObstacles(weather.windField());
+
+    // rain: sky - drops ask how deep the water is, trees drip, splashes fly.
+    weather.setWaterDepthFn([](void* w, float x, float z) { return ((const StreetWater*)w)->depthMM(x, z); }, &streetWater);
+    for (int i = 0; i < plants.count(); ++i) {
+        const Plant& t = plants.at(i);
+        if (t.kind == PlantKind::Sapling && t.height > 2.5f)
+            weather.addDripCrown(t.base + Vec3(0, t.height * 0.48f, 0), std::max(t.radius, t.height * 0.22f));
+    }
+    SplashFx splashFx;
+    splashFx.init();
+    splashFx.setGround(&Water::precipitationHeight, &water);
+    splashFx.setWind([](void* w, const Vec3& q) { return ((const Weather*)w)->windField().velocityFast(q); }, &weather);
+    const bool splashDemo = hasFlag(L"-splashdemo");
+    const bool splashShoe = splashDemo && flagValue(L"-splashdemo", 1.0f) > 1.5f;
+    bool splashDemoSet = false;
+    Vec3 splashAt, splashDir(0, 0, 1), splashFoot;
+    RainHeard rainHeard;
     if (!plants.createMeshes(gfx)) {
         MessageBoxA(win.hwnd(), "Failed to build the plant meshes", "person", MB_ICONERROR);
         return 1;
@@ -3937,6 +3957,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ++nRoof;
             }
             weather.setLooseShelters(roof, nRoof);
+            // rain: sky - and on the cars, where it makes a mist and no ring.
+            {
+                static std::vector<WetRoof> wet;
+                wet.clear();
+                const Vehicle& own = carplay.car();
+                WetRoof c;
+                c.fwd = normalizeSafe(rotate(own.rotation(), Vec3(0, 0, 1)), Vec3(0, 0, 1));
+                c.pos = own.position() - Vec3(0, own.spec.cgHeight, 0);
+                c.halfWidth = own.spec.bodyWidth * 0.46f; c.halfLength = own.spec.bodyLength * 0.48f;
+                c.roof = own.spec.bodyHeight; c.deck = c.roof * 0.66f;
+                wet.push_back(c);
+                for (int i = 0; kTrafficCars > 0 && i < traffic.count(); ++i) {
+                    const TrafficCar& tc = traffic.car(i);
+                    if (lengthXZ(tc.pos - cam.position()) > 30.0f) continue;
+                    c.fwd = tc.forward();
+                    c.pos = tc.pos - Vec3(0, tc.cgHeight, 0);
+                    c.halfWidth = tc.halfWidth * 0.92f; c.halfLength = tc.halfLength * 0.96f;
+                    c.roof = 1.42f; c.deck = 0.94f;
+                    wet.push_back(c);
+                }
+                weather.setWetRoofs(wet.data(), (int)wet.size());
+            }
             // Stamp while they move, and once more the frame they settle,
             // so a bin that just landed is a wall and not a hole in the mesh.
             static int looseWereAwake = 0;
@@ -5521,6 +5563,73 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                    camFrozen ? 0.0f : win.wheel(), dt);
         guardAfter("camera");
 
+        // rain: sky - everybody has pushed by now: what they threw flies, and is heard.
+        {
+            if (splashDemo) {
+                if (!splashDemoSet) {
+                    // The wettest six metres near by, and a puddle beside them.
+                    splashDemoSet = true;
+                    float best = -1.0f;
+                    for (int k = 0; k < 6000; ++k) {
+                        const float a = (float)(k % 16) * (PI / 16.0f);
+                        const Vec3 d(std::sin(a), 0, std::cos(a));
+                        const Vec3 c = hero.state().pos + Vec3((float)((k / 16) % 19 - 9) * 1.5f, 0, (float)(k / 304 - 9) * 1.5f);
+                        float least = 1.0e9f, sum = 0.0f;
+                        for (int j = -3; j <= 3; ++j) {
+                            const float mm = streetWater.depthMM(c.x + d.x * (float)j, c.z + d.z * (float)j);
+                            least = std::min(least, mm); sum += std::min(mm, 14.0f);
+                        }
+                        if (least + sum * 0.2f > best) { best = least + sum * 0.2f; splashAt = c; splashDir = d; }
+                    }
+                    const Vec3 across(splashDir.z, 0, -splashDir.x);
+                    float deep = -1.0f;
+                    for (int k = 0; k < 49; ++k) {
+                        const Vec3 c = splashAt + across * (1.7f + 0.2f * (float)(k / 7)) + splashDir * (0.3f * (float)(k % 7 - 3));
+                        const float mm = streetWater.depthMM(c.x, c.z);
+                        if (mm > deep) { deep = mm; splashFoot = c; }
+                    }
+                    if (camViews.empty())
+                        cam.setFixedView(splashAt + across * 5.2f - splashDir * 1.6f + Vec3(0, 1.15f, 0), splashAt + across * 0.8f + Vec3(0, 0.25f, 0), 0.0f);
+                    if (camViews.empty() && splashShoe)
+                        cam.setFixedView(splashFoot + across * 1.5f + Vec3(0, 0.55f, 0), splashFoot + Vec3(0, 0.12f, 0), 0.0f);
+                }
+                // Front and rear wheel of one side, 14 m/s, every second and a half.
+                const float run = std::fmod(totalTime, 1.5f) * 14.0f - 7.0f, step = 14.0f * dt;
+                for (int w = 0; w < 2 && !splashShoe; ++w) {
+                    const float at = run - 2.6f * (float)w;
+                    if (at < -7.0f || at > 7.0f) continue;
+                    streetWater.push(splashAt + splashDir * (at - step), splashAt + splashDir * at,
+                                     splashDir * 14.0f, 0.21f, WaterHitKind::Tyre);
+                }
+                if (std::fmod(totalTime + 0.4f, 0.8f) < dt)
+                    streetWater.push(splashFoot, splashFoot + splashDir * 0.12f,
+                                     splashDir * 2.6f + Vec3(0, -4.2f, 0), 0.13f, WaterHitKind::Foot);
+            }
+            splashFx.update(dt, streetWater.hits(), cam.position());
+            for (size_t i = 0; i < splashFx.landings().size(); i += 2) {
+                const SplashLanding& l = splashFx.landings()[i];
+                weather.landDrop(l.pos, 0.0016f, l.speed);
+            }
+            earMix.beginHiss();
+            for (const WaterHit& h : streetWater.hits()) {
+                const float speed = length(h.vel);
+                if (h.kind == WaterHitKind::Tyre) earMix.hiss(h.pos, h.litres, speed);
+                else earMix.splash(h.pos, h.litres, speed);
+            }
+            earMix.endHiss(dt);
+            const Vec3 ear = cam.position();
+            float mm = 0.0f;
+            for (int k = 0; k < 5; ++k)
+                mm += 0.2f * streetWater.depthMM(ear.x + (k == 1 ? 2.0f : k == 2 ? -2.0f : 0.0f), ear.z + (k == 3 ? 2.0f : k == 4 ? -2.0f : 0.0f));
+            const float slow = 1.0f - std::exp(-dt / 0.35f);
+            const bool inCar = inCabin;
+            auto ease = [&](float& v, float want) { v += (want - v) * slow; };
+            ease(rainHeard.car, inCar ? 1.0f : 0.0f);
+            ease(rainHeard.roof, !inCar && (interiors.indoors() || weather.sheltered(ear)) ? 1.0f : 0.0f);
+            ease(rainHeard.puddle, saturate(mm / 3.0f));
+            ease(rainHeard.drip, 1.0f - saturate(weather.current().rain * 5.0f));
+        }
+
         // The ear sits at the camera. Walls are the same boxes the crowd
         // walks around, so a bang behind the shed is the Hearing number.
         {
@@ -5540,7 +5649,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             earMix.setWalls(walls, nw);
             earMix.setWind(weather.out().windLoudness);
-            earMix.setRain(weather.out().rainLoudness);
+            earMix.setRain(weather.out().rainLoudness, rainHeard);     // rain: sky
             earMix.setEngine(carplay.car().pt().engine().audio(), carplay.car().position());
             earMix.setSkid(carplay.car().skid(), carplay.car().position());
             earMix.update(dt);
@@ -6187,6 +6296,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // Rain / snow / hail / dust / splashes, simulated around the camera.
         weather.render(gfx, cam.position());
+        splashFx.render(gfx, cam.position());       // rain: sky
 
         // Tracers and impact marks are lines, so they share the debug renderer.
         gfx.lineClear();
