@@ -48,7 +48,7 @@ struct ClimbConfig {
     float maxHeightFrac = 1.35f;     // over this nobody
     float hold          = 28.0f;     // s a fresh, average body can hang
     float pullTime      = 1.46f;     // s from the hang to standing on top
-    float lowerTime     = 1.45f;     // s from standing on top to the hang
+    float lowerTime     = 1.78f;     // s from standing on top to the hang
     float shimmyStep    = 0.28f;     // m a hand travels, of a 1.79 m body
     float shimmyTime    = 0.25f;     // s it takes
 };
@@ -156,6 +156,7 @@ private:
         float press = 0;             // elbows over the hands (0) .. behind them (1)
         float elbowUp[2] = { 0, 0 }; // 0 elbows down (pulling) .. 1 out (pressing)
         Vec3  foot[2];               // ankle
+        float footTurn[2] = { 0, 0 };
         float toe[2] = { 0, 0 };     // 0 flat .. 1 toes up against the wall
         float footW[2] = { 1, 1 };
         float knee[2] = { 0, 0 };    // 0 to the side (against a wall) .. 1 ahead
@@ -214,6 +215,7 @@ private:
     bool  m_flat = false;                              // the hands come down on the top, not over the edge
     float m_s0 = 0.0f;                                 // where on the way up the hands arrive
     Vec3  m_plant[2];
+    float m_footYaw[2] = { 0, 0 };     // of a foot on the ground, before it turns
     bool  m_planted[2] = { true, true };
     float m_yaw0 = 0.0f;
     acro::LimbSet m_legFree[2];

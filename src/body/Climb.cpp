@@ -293,7 +293,7 @@ Climb::Frame Climb::pathAt(float s) const {
     // A body hangs from its fingers and is pressed up on its palms: one hand
     // after the other lets go for a moment and comes down flat on the top.
     for (int i = 0; i < 2; ++i) {
-        const float u = regrip(i, s), q = smootherstep01(u);
+        const float u = regrip(i, s), q = smootherstep01((u - 0.10f) / 0.80f);
         f.tilt[i] = lerpf(72.0f * D, 0.0f, q);
         f.handIn[i] = lerpf(-0.010f, 0.080f, q);
         f.hand[i].y = 0.050f * m_z.ka * std::sin(PI * u);
@@ -360,7 +360,8 @@ Climb::Frame Climb::pathAt(float s) const {
     }
     // The hands stay as long as the arms reach, then swing free.
     for (int i = 0; i < 2; ++i) {
-        const float off = i == L ? 0.64f : 0.70f;
+        // Caught late on the way, they first come to rest.
+        const float off = std::max(i == L ? 0.64f : 0.70f, m_s0 + (i == L ? 0.03f : 0.08f));
         f.handW[i] = 1.0f - smootherstep01((s - off) / 0.16f);
         f.armUp[i] = lerpf(46.0f, i == L ? -14.0f : 18.0f, smoothstep01((s - 0.76f) / 0.24f)) * D;
         f.armBend[i] = lerpf(52.0f, 26.0f, smoothstep01((s - 0.76f) / 0.24f)) * D;
@@ -416,13 +417,15 @@ void Climb::build(const Frame& f, Pose& p) const {
         set.fore = Quat::rotX(f.calf[i]);
         set.end = Quat::rotX(18.0f * D);
         if (f.footW[i] > 0.0f) {
-            const Vec3 side = rotate(Quat::rotY(f.turn), m_right) * sgn;
-            const Vec3 ahead = rotate(Quat::rotY(f.turn), -n);
+            // The knee goes with the foot and the hips both.
+            const Quat about = Quat::rotY(0.5f * (f.turn + f.footTurn[i]));
+            const Vec3 side = rotate(about, m_right) * sgn;
+            const Vec3 ahead = rotate(about, -n);
             const Vec3 pole = lerp(ahead * 0.30f + side * 0.95f + up * 0.30f, ahead + side * 0.12f, f.knee[i]);
             leg(r, p, i, world(f.foot[i]), pole);
             const float al = f.toe[i] * 45.0f * D;             // toes up
             const float open = lerpf(16.0f, 6.0f, f.knee[i]) * D * sgn;
-            const Vec3 fw = rotate(Quat::rotY(open), ahead * std::cos(al) + up * std::sin(al));
+            const Vec3 fw = rotate(Quat::rotY(open), rotate(Quat::rotY(f.footTurn[i]), -n) * std::cos(al) + up * std::sin(al));
             const Vec3 ux = normalizeSafe(up - fw * dot(up, fw), up);
             footRot(r, p, i, quatFromBasis(cross(ux, fw), ux, fw));
             set = mix(set, legSet(r, p, i), f.footW[i]);
@@ -481,6 +484,10 @@ bool Climb::begin(const LedgeOffer& o, const Pose& pose, const Vec3& vel) {
     m_yaw0 = wrapPi(std::atan2(pf.x, pf.z) - m_yaw);
     const Vec3 fl = pose.worldPos[(size_t)m_rig->foot[0]], fr = pose.worldPos[(size_t)m_rig->foot[1]];
     m_plant[0] = local(fl); m_plant[1] = local(fr);
+    for (int i = 0; i < 2; ++i) {
+        const Vec3 d = pose.worldPos[(size_t)m_rig->toe[i]] - pose.worldPos[(size_t)m_rig->foot[i]];
+        m_footYaw[i] = m_yaw0 + wrapPi(std::atan2(d.x, d.z) - (i ? 6.0f : -6.0f) * D - m_yaw - m_yaw0);
+    }
 
     if (o.lower) {
         m_flat = false;
@@ -516,7 +523,7 @@ bool Climb::begin(const LedgeOffer& o, const Pose& pose, const Vec3& vel) {
     }
     const bool canHang = o.height + m_hipHang > 0.62f * m_z.kl;
     if (canHang) m_s0 = 0.0f;
-    m_flat = m_s0 > 0.40f;                              // straight onto the palms
+    m_flat = m_s0 > 0.30f;                              // straight onto the palms
     m_hip1 = pathAt(m_s0).hip;
     if (m_s0 <= 0.0f) m_hip1.y += 0.045f * m_z.ka;     // caught a little bent, then let down
     const float vy1 = m_s0 > 0.0f ? 0.7f : -0.55f;
@@ -560,7 +567,15 @@ void Climb::clearJoints(Pose& p, float arms) const {
         const float ez = rad - c.z, ey = rad - c.y;
         if (ez <= 0.0f || ey <= 0.0f) return 0.0f;
         const float tz = d.z > 0.05f ? ez / d.z : 1.0e9f, ty = d.y > 0.05f ? ey / d.y : 1.0e9f;
-        return std::min(tz, ty);
+        // Round the edge itself the way is round too.
+        const float q = sq(c.y) + sq(c.z) - sq(rad), b = c.y * d.y + c.z * d.z;
+        if (c.y > 0.0f && c.z > 0.0f && q >= 0.0f) return 0.0f;
+        float t = std::min(tz, ty);
+        if (q < 0.0f) {
+            const float tc = -b + std::sqrt(b * b - q);
+            if (c.y + d.y * tc >= 0.0f && c.z + d.z * tc >= 0.0f) t = std::min(t, tc);
+        }
+        return t;
     };
     // Toes first: a foot on its way to the wall stops at it.
     for (int i = 0; i < 2; ++i) {
@@ -581,7 +596,8 @@ void Climb::clearJoints(Pose& p, float arms) const {
             const float w = smoothstep01(a.y / (0.36f * m_z.k) + 0.5f);
             const Vec3 d = normalize(Vec3(0, w, 1.0f - 0.8f * w));
             const float s = isArm ? m_z.ka : m_z.kl;
-            float need = std::max(out(k, (isArm ? 0.048f : 0.080f) * s, d), 2.0f * out((a + k) * 0.5f, (isArm ? 0.045f : 0.090f) * s, d));
+            float need = std::max(out(k, (isArm ? 0.048f : 0.088f) * s, d), 2.0f * out((a + k) * 0.5f, (isArm ? 0.045f : 0.090f) * s, d));
+            if (!isArm) need = std::max(need, 1.35f * out(a + (k - a) * 0.74f, 0.088f * s, d));
             need = std::max(need, 2.0f * out((k + e) * 0.5f, (isArm ? 0.040f : 0.055f) * s, d));
             if (need <= 0.0f) continue;
             // The joint can only go round a circle; the part of the way that is
@@ -716,7 +732,11 @@ void Climb::leap(float dt, const ClimbInput& in, Pose& out) {
             // Up on the ball of the foot as it pushes.
             const float rise = 58.0f * D * smoothstep01((t - 0.6f * m_tDip) / std::max(m_tOff - 0.6f * m_tDip, 0.05f));
             const Vec3 up1 = rotate(Quat::rotX(rise), m_z.toe);
-            const Vec3 an = m_plant[i] + Vec3(0, m_z.toe.y - up1.y, up1.z - m_z.toe.z);
+            Vec3 an = m_plant[i] + Vec3(0, m_z.toe.y - up1.y, up1.z - m_z.toe.z);
+            // The knee does not slam straight: the foot is drawn up a little first.
+            const Vec3 away = an - local(m_work.worldPos[(size_t)r.thigh[i]]);
+            const float full = r.thighLen + r.skel.boneLength(r.foot[i]), x0 = 0.945f, far_ = length(away) / full;
+            if (far_ > x0) an = an - away * (1.0f - (x0 + (0.995f - x0) * (1.0f - std::exp(-(far_ - x0) / (0.995f - x0)))) / far_);
             // Close to the wall there is only room for the knee at the side.
             const float x = clampf((0.5f * (f.hip.z + an.z) - 0.10f * m_z.kl) / (0.30f * m_z.kl), 0.05f, 0.98f);
             leg(r, m_work, i, world(an), yawFwd(m_yaw) * x + m_right * (sgn * std::sqrt(1.0f - x * x)));
@@ -732,7 +752,7 @@ void Climb::leap(float dt, const ClimbInput& in, Pose& out) {
     aboveGround(m_work);
     clearJoints(m_work, 1.0f);
 
-    const float w = smootherstep01(t / std::max(1.6f * m_tDip, 0.15f));
+    const float w = smootherstep01(t / std::max(1.6f * m_tDip, 0.18f));
     if (w < 1.0f) {
         blend(r, m_from, m_work, w, out);
         aboveGround(out);
@@ -979,8 +999,10 @@ void Climb::update(float dt, const ClimbInput& in, Pose& out) {
         f.hand[0] = Vec3(m_hand[0], 0, 0); f.hand[1] = Vec3(m_hand[1], 0, 0);
         const int first = m_yaw0 > 0.0f ? 0 : 1;
         for (int i = 0; i < 2; ++i) {
-            const float v = saturate(i == first ? u / 0.55f : (u - 0.45f) / 0.55f), g = smootherstep01(v);
-            f.foot[i] = lerp(m_plant[i], f.foot[i], g) + Vec3(0, 0.07f * m_z.kl * std::sin(PI * v), 0);
+            const float v = saturate(i == first ? u / 0.55f : (u - 0.45f) / 0.55f), g = smootherstep01((v - 0.14f) / 0.72f);
+            f.foot[i] = lerp(m_plant[i], f.foot[i], g) + Vec3(0, 0.07f * m_z.kl * smoothstep01(std::min(v, 1.0f - v) / 0.42f), 0);
+            // It stays as it stands, and turns in the air.
+            f.footTurn[i] = m_footYaw[i] * (1.0f - g);
             f.knee[i] = 1.0f;
         }
         build(f, m_work);

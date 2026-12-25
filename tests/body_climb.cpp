@@ -8,7 +8,7 @@
 //  a second, at the origin and a kilometre from it.
 //
 //    body_climb.exe [body 0..2] [-v]
-//    body_climb.exe -t <body> <wall> <gait> <fps> [hang s] [along]      one climb, frame by frame
+//    body_climb.exe -t <body> <wall> <gait> <fps> [hang s] [along] [yaw: down]      one climb, frame by frame
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\body_climb.cpp
@@ -221,6 +221,7 @@ int main(int argc, char** argv) {
         Try c; c.body = std::atoi(argv[2]); c.wall = (float)std::atof(argv[3]); c.gait = std::atoi(argv[4]); c.fps = (float)std::atof(argv[5]);
         if (argc > 6) c.hang = (float)std::atof(argv[6]);
         if (argc > 7) c.along = (float)std::atof(argv[7]);
+        if (argc > 8) { c.lower = true; c.yaw = (float)std::atof(argv[8]); }
         c.at = c.gait == 2 && c.wall > 1.0f ? 1.30f : 0.55f;
         Sums s; g_trace = true;
         climb(c, s);
