@@ -1,7 +1,7 @@
 // face_ear.inl - the auricle: a thin plate W(u,v) folded into helix, antihelix and concha, a rolled
 // rim on it, tragus, lobe, canal. Included by face.h. Ear frame in mm: u to the front, v up, w out.
 struct Ear {
-    Vec3 o, U, V, W; float k = 1; Sampled2 w, edge; Tube rim; Vec3 root[2]; Vec3 lo, hi, canal[2];
+    Vec3 o, U, V, W; float k = 1; Sampled2 w, edge; Tube rim; Vec3 root[2], under; Vec3 lo, hi, canal[2];
     static Line outline() { return curve({ {9,9,0},{7.5f,20,0},{0,29,0},{-10,31.5f,0},{-20,26,0},{-25,14,0},{-24.5f,1,0},{-20,-11,0},{-14,-21,0},{-9.5f,-29,0},{-3,-32,0},{3,-29,0},{6,-21,0},{8.5f,-9,0} }, 8, true); }
     static Line concha() { return curve({ {4,8.5f,0},{-3,10.5f,0},{-10,8.5f,0},{-14,1,0},{-12.5f,-7,0},{-7,-13,0},{-1,-14.5f,0},{3.0f,-10.5f,0},{4.5f,-2,0} }, 8, true); }
     static float height(const Line& out, const Line& con, const Line& anti, const Line& inf, const Line& crus, float u, float v) {
@@ -23,7 +23,7 @@ struct Ear {
         const Vec3 way[] = { {6.6f,6.0f,1.0f},{8.4f,10.5f,1.6f},{7.0f,18.5f,2.0f},{-.4f,26.8f,2.4f},{-9.8f,29.2f,2.5f},{-18.4f,24.2f,2.3f},{-23,13.4f,2.1f},{-22.6f,1.4f,1.9f},{-18.6f,-9.8f,1.7f},{-13.6f,-19.0f,1.2f},{-9.6f,-25.5f,.7f} };
         std::vector<Knot> kn; for (const Vec3& q : way) kn.push_back({ at(q.x, q.y, w(q.x, q.y) + (q.z < 1.1f ? -.2f : q.z - 1.0f)), q.z*1.12f*k, q.z*.92f*k }); rim = Tube(kn, W, 6);
         canal[0] = at(3.0f,-2.2f,-9.f); canal[1] = b.marks.count("ear_canal") ? b.at("ear_canal") : canal[0] + Vec3(-13,1,1)*mm;
-        root[0] = at(7.0f, 9, -4.5f); root[1] = at(2.5f, -22, -5.5f);       // along this line the ear grows out of the cheek
+        root[0] = at(8.5f, 9, -3.5f); root[1] = at(5.0f, -17, -4.5f); under = at(7.6f, -2.4f, 1.2f);       // along this line the ear grows out of the cheek
         lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f; for (int i = 0; i < 8; ++i) { const Vec3 q = at(i&1 ? 12.f : -29.f, i&2 ? 35.f : -36.f, i&4 ? 14.f : -14.f); lo = minV(lo, q); hi = maxV(hi, q); }
     }
     Vec3 at(float u, float v, float h) const { return o + (U*u + V*v + W*h)*k; }
@@ -33,7 +33,7 @@ struct Ear {
     float slope(float u, float v) const { const float a = w(u+.7f, v) - w(u-.7f, v), b = w(u, v+.7f) - w(u, v-.7f); return 1/std::sqrt(1 + (a*a + b*b)/1.96f); }
     float plate(const Vec3& q) const { const float lobe = 1 - step01(-26, -14, q.y), t = lerpf(1.25f, 2.3f, lobe); const float h = std::fabs(q.z - w(q.x, q.y))*slope(q.x, q.y) - t, e = edge(q.x, q.y) + t*.6f; return smax(h, e, 1.8f*t)*k; }
     float form(const Vec3& p) const { return smin(plate(local(p)), rim(p), 1.1f*mm); }
-    float stem(const Vec3& p) const { return sdCapsule(p, root[0], root[1], 4.4f*k); }
+    float stem(const Vec3& p) const { return smin(sdCapsule(p, root[0], root[1], 4.4f*k), length(p - under) - 3.7f*k, 3*mm); }      // and the tragus is solid behind
     float join(const Vec3& p, float d) const {
         if (!nearby(p)) return d; const Vec3 q = local(p);
         const float air = std::max(edge(q.x, q.y) + lerpf(2.5f, 7.f, step01(1, 6, q.x)), (w(q.x, q.y) - q.z)*slope(q.x, q.y))*k; d = smax(d, -air, 2.5f*mm); // in front and behind it grows out of the head, only its open side has a sharp edge
