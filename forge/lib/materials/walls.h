@@ -14,7 +14,7 @@ inline kit::Finish wall(float ao, float reach = 0, Vec3 mean = Vec3(0,0,0), floa
 inline void addWalls(std::vector<TileRecipe>& out) {
     using namespace pm::tiles;
     out.insert(out.end(), {
-        kit::built<Brickwork>(brick, wall(.018f, 0, Vec3(.588f,.416f,.333f), .7f)),
+        kit::built<Brickwork>(brick, wall(.018f, 0, Vec3(.560f,.402f,.338f), .7f)),
         kit::built<Limestone>(stone, wall(.016f, .22f, Vec3(.718f,.686f,.608f), .9f)),
         kit::built<Brownstone>(brownstone, wall(.016f, .25f, Vec3(0,0,0), .9f)),
         kit::built<Render>(plaster, wall(.012f, 0, Vec3(.792f,.753f,.682f), .8f)),

@@ -72,8 +72,8 @@ struct Brickwork {
         const At a = locate(u, v); const int id = a.id; const float t = b.m[3], q = hue(a.row, a.col), d = b.m[2];
         static const Vec3 fire[7] = { Vec3(.400f,.280f,.240f), Vec3(.465f,.292f,.230f), Vec3(.520f,.316f,.240f), Vec3(.560f,.340f,.255f),
                                       Vec3(.590f,.368f,.278f), Vec3(.635f,.405f,.300f), Vec3(.690f,.480f,.370f) };
-        Vec3 c = ramp(fire, .04f + .92f*(t + .10f*(1-t)*(1-t)));
-        c = c + Vec3(.030f,-.004f,-.030f)*(2*q-1);
+        Vec3 c = ramp(fire, .14f + .66f*(t + .10f*(1-t)*(1-t)));
+        c = c + Vec3(.018f,-.002f,-.018f)*(2*q-1);
         // the fire reached one side of the brick more than the other
         const float flash = fbm2(u,v, 13,20,3,id+30), body = fbm2(u,v, 70,110,3,id+31), fine = fbm2(u,v, 420,420,2,seed+32);
         c = c*(1 + .20f*flash + .16f*body + .15f*fine);

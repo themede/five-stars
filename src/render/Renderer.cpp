@@ -533,6 +533,7 @@ void Renderer::fillSurfaceConstants(float out[4]) const {
     if (m_surface->weathering()) maps |= 16;
     if (m_surface->foliage())    maps |= 32;
     if (m_surface->worn() && !m_clean)      maps |= 64;
+    if (m_surface->deep() > 0)   maps |= 256;
     out[3] = (float)maps;
 }
 
@@ -1248,6 +1249,11 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
     o.detail[3] = m_material.emissive;
+    if (m_surface && m_surface->deep() > 0) {       // no procedural detail under a scan
+        o.detail[0] = (float)m_surface->across();
+        o.detail[1] = (float)m_surface->rows();
+        o.detail[2] = m_surface->deep();
+    }
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));
