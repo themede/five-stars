@@ -315,8 +315,9 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& w
         Quat rot = q;
 
         if (m_sling > 0.001f) {
-            // Across the back, muzzle down past the left hip.
-            const Vec3 sp = chest + C(Vec3(0.085f * kx, 0.010f * ky, -0.285f * rig.plan.at(BodyZone::Chest).z));
+            // Across the back, muzzle down past the left hip: against the jacket. The
+            // pack it once lay on is only something to put on now, and it goes into that one.
+            const Vec3 sp = chest + C(Vec3(0.085f * kx, 0.010f * ky, -0.175f * rig.plan.at(BodyZone::Chest).z));
             const Quat sr = basis(C(Vec3(-0.42f, -0.90f, 0.06f)), C(Vec3(0.90f, -0.42f, -0.25f)));
             const float t = smoothstep01(m_sling);
             pos = lerp(pos, sp, t);
