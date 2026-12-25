@@ -51,6 +51,11 @@ public:
     void gone(const MindPerson& p);
     bool knows(uint32_t a, uint32_t b, float& warm) const; // would they stop for each other?
     void met(uint32_t a, uint32_t b, float seconds);       // they have
+    // ... and how it went, the last few of them by a number that only grows: SoulTalk lets one hear it.
+    struct Met { Souls::Chat how; double at = 0.0; float seconds = 0.0f; };
+    static constexpr size_t kMets = 32;
+    size_t mets() const { return m_metN; }
+    const Met& metAt(size_t i) const { return m_met[i % kMets]; }
 
     struct Counts { long long cast = 0, doors = 0, stairs = 0, edge = 0, there = 0, refused = 0, next = 0, chats = 0, company = 0, strangers = 0; } counts;
 
@@ -78,6 +83,8 @@ private:
     // the time, a hundred people a frame.
     std::deque<int> m_pool;
     size_t   m_scan = 0;
+    Met      m_met[kMets];
+    size_t   m_metN = 0;
     uint32_t m_filled = 0;                     // the frame the street was last filled in
     Vec3     m_poolEye;
     std::unordered_map<int, Errand> m_out;     // whoever has a body

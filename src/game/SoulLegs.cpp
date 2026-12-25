@@ -418,7 +418,7 @@ void SoulLegs::met(uint32_t a, uint32_t b, float seconds) {
     const int x = soulOf(a), y = soulOf(b);
     if (x < 0 || y < 0) return;
     ++counts.chats;
-    m_souls->speak(x, y, clampf(seconds / 240.0f, 0.03f, 0.3f), true);
+    m_met[m_metN++ % kMets] = { m_souls->speak(x, y, clampf(seconds / 240.0f, 0.03f, 0.3f), true), m_f.seconds, seconds };
 }
 
 } // namespace pm

@@ -42,12 +42,12 @@ float SoulKnow::interest(int a, int b, const SoulBelief& k) const {
     return w;
 }
 
-int SoulKnow::choice(int a, int b) const {
+int SoulKnow::choice(int a, int b, uint64_t not_) const {
     if (!m_souls->is(a) || !m_souls->is(b)) return -1;
     int best = -1;
     float most = 0.05f;
     const std::vector<SoulBelief>& l = m_of[(size_t)a];
-    for (size_t i = 0; i < l.size(); ++i) { const float w = interest(a, b, l[i]); if (w > most) { most = w; best = (int)i; } }
+    for (size_t i = 0; i < l.size(); ++i) { if (not_ >> (int)m_facts[(size_t)l[i].fact].tale & 1u) continue; const float w = interest(a, b, l[i]); if (w > most) { most = w; best = (int)i; } }
     return best;
 }
 

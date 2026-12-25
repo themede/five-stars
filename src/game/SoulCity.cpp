@@ -48,7 +48,8 @@ void SoulCity::update(const SoulCityFeed& f, float dt) {
     if (!m_minds || !f.mind) return;
     m_f = f; m_mind = *f.mind;
     m_day = m_mind.day; m_hour = m_mind.hour;
-    if (!m_ready) { if (!m_made) return; attach(); }
+    if (!m_ready) wait();                                     // whatever of it the loading has not taken
+    if (!m_ready) return;
     const double t0 = clockNow();
     // A save, a night in a cell, a story: another day of the same week is found for them.
     const double gap = soulTime() - souls.now();
@@ -70,6 +71,7 @@ void SoulCity::update(const SoulCityFeed& f, float dt) {
         if (b.soul < 0 || !souls.is(b.soul)) continue;
         SoulNear n;
         n.soul = b.soul; n.key = b.key; n.life = b.life; n.pos = b.pos; n.yaw = b.yaw; n.high = 1.79f * b.scale; n.speed = b.speed; n.walks = b.walks; n.away = lengthXZ(b.pos - m_mind.player);
+        n.phone = b.act == FolkAct::Call; n.pair = b.pair; n.mate = b.mate; n.sits = b.act == FolkAct::Sit || b.act == FolkAct::SitTalk;
         n.busy = b.carry == FolkCarry::Phone || b.act == FolkAct::Call || b.act == FolkAct::Phone || b.pair != 0;
         m_near.push_back(n);
     }

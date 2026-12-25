@@ -107,7 +107,7 @@ public:
 
     // ---- telling ----
     // What a would tell b now: -1 nothing. An index into of(a).
-    int   choice(int a, int b) const;
+    int   choice(int a, int b, uint64_t not_ = 0) const;             // not_: kinds of news to leave out, as bits
     // a tells b so: what b has made of it. The fact that was heard may be another than the one that was meant.
     struct Told { int fact = -1; bool news = false, doubted = false, corrected = false; float sure = 0.0f; };
     Told  tell(int a, int b, int belief);

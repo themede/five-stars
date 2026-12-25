@@ -11,7 +11,7 @@ using folk::unit;
 
 const SoulAimInfo& soulAimInfo(SoulAim a) {
     static const SoulAimInfo k[] = {
-        { "nothing", "nowhere in particular", 0.0f }, { "sleep", "to bed", 4.0f }, { "rest", "home, to put my feet up", 1.0f }, { "eat", "to get something to eat", 1.5f },
+        { "nothing", "nowhere in particular", 0.0f }, { "sleep", "to bed", 4.0f }, { "rest", "home for a bit", 1.0f }, { "eat", "to get something to eat", 1.5f },
         { "work", "to work", 0.0f }, { "school", "to school", 0.0f }, { "groceries", "for groceries", 20.0f }, { "clothes", "to buy something to wear", 90.0f },
         { "errand", "for a few things for the house", 60.0f }, { "coffee", "for a coffee", 4.0f }, { "drink", "for a drink", 20.0f }, { "walk", "for a walk", 9.0f },
         { "dog", "out with the dog", 6.0f }, { "bench", "to sit for a while", 6.0f }, { "windows", "to look at the windows", 24.0f }, { "church", "to church", 40.0f },

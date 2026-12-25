@@ -357,6 +357,7 @@ public:
     void  wish(int soul, SoulAim a, int who, int place, float hours, float keen = 1.0f, bool now = false);
     // What one thinks of another, moved by what one has heard. Makes the tie when there is none and `make`.
     void  feels(int soul, int about, float like, float trust, float sore, bool make = false);
+    void  earns(int soul, float dollars) { if (is(soul)) { m_all[(size_t)soul].money += dollars; m_all[(size_t)soul].changed = true; } }
     void  spoken(int firm, float better);                  // the name of a firm goes up or down
     // Between two who stand together: how it goes, and what comes of it. `hours` they have.
     struct Chat { int a = -1, b = -1; float warmth = 0.0f; bool quarrel = false, madeUp = false, invited = false, fresh = false; int date = -1; };
