@@ -7425,6 +7425,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     for (const BodyImpact& im : carplay.car().impacts()) if (im.energy > 450.0f) curb.bump(im.point, 0.8f, std::fabs(jobSpeedWas));
                 curb.update(curbFeed, dt);
                 curbRender.update(gfx, curb, ef.eye, dt);
+                police.kerbs(curb, ef.player, dt);
                 curbLife.update(curb.events(), dt);
                 if (theftIn > 0.0f && (theftIn -= dt) <= 0.0f) police.act(PoliceAct::CarTheft, theftAt);
                 for (const CurbEvent& e : curb.events())

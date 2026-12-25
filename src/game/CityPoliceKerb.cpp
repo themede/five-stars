@@ -11,7 +11,7 @@ const ParkedAt* car(const PoliceWorks& w, const Vec3& near_, float within, uint3
     float least = within;
     for (const ParkedAt& p : w.parked) {
         const float d = lengthXZ(p.at - near_);
-        if (d > within) continue;
+        if (d > within || !p.here) continue;
         const float k = d * (.5f + folk::unit(seed, (uint32_t)(&p - w.parked.data())));
         if (k < least) { least = k; best = &p; }
     }
@@ -34,7 +34,7 @@ class Warden : public PoliceScene {
     bool next() {
         const ParkedAt* best = nullptr;
         float least = 45.0f;
-        for (const ParkedAt& p : W->parked) if (std::find(had.begin(), had.end(), &p) == had.end()) if (const float d = lengthXZ(p.at - m(a).pos); d < least) { least = d; best = &p; }
+        for (const ParkedAt& p : W->parked) if (p.here && std::find(had.begin(), had.end(), &p) == had.end()) if (const float d = lengthXZ(p.at - m(a).pos); d < least) { least = d; best = &p; }
         at_ = best;
         if (best) had.push_back(best);
         return best != nullptr;

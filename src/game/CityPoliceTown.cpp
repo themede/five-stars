@@ -1,9 +1,26 @@
 // The town as the services know it, and what goes on in it when nobody runs. See CityPoliceWorks.h.
 #include "CityPoliceStage.h"
+#include "CurbCars.h"
 #include <algorithm>
 #include <cmath>
 
 namespace pm {
+
+// ---- the cars at the kerbs, which come and go: near the player, every second ----------------------
+void CityPolice::kerbs(const CurbCars& curb, const Vec3& eye, float dt) {
+    std::vector<ParkedAt>& all = m->parked;
+    if (all.size() != curb.places().size()) {
+        all.clear();
+        for (size_t i = 0; i < curb.places().size(); ++i) {
+            const CurbPlace& c = curb.places()[i];
+            all.push_back({ Vec3(c.at.x, 0, c.at.z), Vec3(std::sin(c.yaw), 0, std::cos(c.yaw)), 0.5f * c.len, (int)i, false });
+        }
+        m_kerbIn = 0.0f;
+    }
+    if ((m_kerbIn -= dt) > 0.0f) return;
+    m_kerbIn = 1.0f;
+    for (ParkedAt& p : all) p.here = lengthXZ(p.at - eye) < 130.0f && curb.carAt(p.place).here;
+}
 
 // ---- once: where everything is ---------------------------------------------------------------------
 void PoliceWorks::survey(const NyDetail* detail) {
@@ -29,17 +46,6 @@ void PoliceWorks::survey(const NyDetail* detail) {
         }
         PolicePost p{ s.at, 0.0f, 2, "the station" };
         if (ground.settle(p.at, .34f, 3.0f)) posts.push_back(p);
-    }
-    // Parked cars are boxes in the strip beside the kerb.
-    if (detail) for (const NewYork::Solid& s : detail->solids) {
-        const float a = std::max(s.half.x, s.half.z), b = std::min(s.half.x, s.half.z);
-        if (a < 1.7f || a > 3.0f || b < .6f || b > 1.2f || s.center.y > 1.5f || s.center.y < .2f) continue;
-        const int l = roads->nearestLink(s.center, .2f);
-        if (l < 0 || roads->link(l).parking <= 0.0f) continue;
-        float at = 0.0f, side = 0.0f;
-        roads->project(l, s.center, at, side);
-        if (std::fabs(side) < roads->link(l).halfWidth() - 2.4f) continue;
-        parked.push_back({ Vec3(s.center.x, 0, s.center.z), roads->link(l).dir * (side > 0 ? 1.0f : -1.0f), a });
     }
     for (const NyBlock* b : city.allBlocks()) {
         for (const CityFixture& f : b->fixtures) if (f.kind == FixtureKind::Hydrant) hydrants.push_back(f.base);

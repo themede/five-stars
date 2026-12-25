@@ -39,6 +39,7 @@
 
 namespace pm {
 class PoliceGround;
+class CurbCars;
 struct PoliceWorks;
 
 // ---- what it is told, every frame -------------------------------------------------
@@ -192,11 +193,14 @@ public:
     int   running(int kind = -1) const;                          // how many of a kind are on; -1: of all
     int   finished(int kind) const;                              // ... have come to their own end
     PoliceWorks& works() { return *m; }
+    // Each frame, once CurbCars has been updated: which cars wardens, tow crews and patrols find.
+    void kerbs(const CurbCars& curb, const Vec3& eye, float dt);
     const PoliceGround& ground() const;
     static constexpr float kStep = 1.0f / 30.0f;
 
 private:
     std::unique_ptr<PoliceWorks> m;
+    float m_kerbIn = 0.0f;
 };
 
 } // namespace pm

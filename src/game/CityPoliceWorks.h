@@ -150,7 +150,7 @@ struct PolicePlace {                                       // somewhere on a pav
     Vec3 p(float a, float i) const { return at + along * a + in * i; }
 };
 struct PolicePost { Vec3 at; float yaw = 0.0f; int two = 1; const char* name = ""; };        // where somebody always stands
-struct ParkedAt { Vec3 at, fwd; float half = 2.2f; };
+struct ParkedAt { Vec3 at, fwd; float half = 2.2f; int place = -1; bool here = true; };     // place: CurbCars'; here: it stands there now
 
 struct PoliceWorks {
     // ---- the town, once (CityPoliceTown.cpp) ----

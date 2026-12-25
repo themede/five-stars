@@ -4,6 +4,7 @@
 #include "city_police_town.h"
 #include "../src/game/CityPolice.h"
 #include "../src/game/CityPoliceStage.h"
+#include "../src/game/CurbCars.h"
 #include <cstring>
 #include <map>
 
@@ -70,6 +71,12 @@ struct Sim {
         g_r = seed * 7919u + 13u;
         police.init(g_town.city, g_town.net, g_town.tops, &g_town.d, g_town.walk, seed * 31u + 5u);
         police.tuning.town = town;
+        static CurbCars curb;
+        static const bool stand = [] { curb.survey(g_town.city, g_town.net); return true; }();
+        (void)stand;
+        CurbFeed cf; cf.hour = hour; cf.eye = cf.player = at;
+        curb.update(cf, 0.1f);
+        police.kerbs(curb, at, 0.1f);
         f = PoliceFeed(); f.hour = hour; f.cash = 1000; f.coat = 1;
         bot = Bot(); bot.pos = at;
     }
