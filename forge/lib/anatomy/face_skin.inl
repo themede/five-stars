@@ -4,6 +4,22 @@
 struct Soft {
     Vec3 n, sn, st, ch, al, cn, eye; float fold, malar, brow, chinPad, mouthPad, full; bool female;
     Soft(const Body& b, const Look& l, const Vec3& root, const Vec3& base, const Vec3& wing, const Vec3& corner) : n(root), sn(base), st(b.at("stomion")), ch(corner), al(wing), cn(b.at("chin")), eye(b.at("eye")), fold(l.fold), malar(l.malar), brow(b.who.female ? .3f : 1.7f), chinPad(b.who.female ? 1.9f : 3.2f), mouthPad(b.who.female ? 4.1f : 4.9f), full(clampf(b.who.shape.fat - .3f, -.6f, 1.5f)), female(b.who.female) {}
+    // How far forward the head's own skin may lie at the root of the nose, in the socket and under the eye. A layer of fat that bridges
+    // hollows fills them up to the brow, and the eye ends in a pit. Measured from the ball and the root of the nose, so it follows the person.
+    float room(const Eye& e, const Vec3& p, float d) const {
+        if (p.z < .035f || p.x > e.ex.x + 24*mm || p.y > e.c.y + 34*mm || p.y < e.c.y - 38*mm) return d;
+        const float x = p.x, dy = p.y - e.side0(x), over = std::max(0.f, full), arc = step01(0, 12*mm, x), up = std::max(0.f, dy) + (x < e.c.x ? 1.5f : 5.f)*mm*sq((x - e.c.x - 2*mm)/(18*mm))*arc*step01(4*mm, 14*mm, dy), dn = std::max(0.f, -dy) + 9*mm*sq((x - e.c.x + 3*mm)/(19*mm))*step01(4*mm, 14*mm, -dy);      // the edge of the hollow is an arch over and under the eye
+        const float side = e.c.z + 11.2f*mm - .62f*std::max(0.f, x - e.c.x - 3*mm), mid = n.z - 3.5f*mm, across = step01(2*mm, e.en.x + 3*mm, x);
+        float z = lerpf(mid, side, across) + .56f*std::max(0.f, up - 6*mm) + sq(std::max(0.f, up - 17*mm))/(9*mm) + (.36f + .10f*over)*std::max(0.f, dn - 7*mm) + sq(std::max(0.f, dn - 22*mm))/(12*mm) + (female ? .8f : 0.f)*mm*step01(8*mm, 16*mm, dn);
+        z += (1.2f + 2.2f*step01(8*mm, 20*mm, std::fabs(dy)))*over*mm; const float w = (1 - step01(e.ex.x + 2*mm, e.ex.x + 24*mm, x))*(1 - step01(e.c.y + 18*mm, e.c.y + 34*mm, p.y))*step01(e.c.y - 38*mm, e.c.y - 24*mm, p.y)*step01(.035f, .055f, p.z);
+        return w > 0 ? lerpf(d, smax(d, (p.z - z)*.88f, lerpf(16, 11, step01(-6*mm, 2*mm, dy))*mm), w) : d;
+    }
+    // The same behind the lips: where the cheeks are full, the skin under the red may not come further forward than the lips stand.
+    float roomMouth(const Mouth& m, const Vec3& p, float d) const {
+        if (p.z < .035f || p.x > ch.x + 34*mm || p.y > sn.y + 20*mm || p.y < st.y - 34*mm) return d; const float x = std::min(p.x, ch.x), dy = p.y - m.slitY(x), out = std::max(0.f, p.x - ch.x);
+        const float far_ = std::sqrt(sq(dy*(dy > 0 ? .85f : 1.f)) + sq(out)), z = m.sagZ(x) - 2.6f*mm + .30f*std::max(0.f, far_ - 8*mm) + sq(std::max(0.f, far_ - 9*mm))/(22*mm) - .30f*out;      // opens evenly all round, so it has no edge
+        const float w = (1 - step01(24*mm, 34*mm, far_)); return lerpf(d, smax(d, (p.z - z)*.9f, 14*mm), w);
+    }
     // metres of thickness over a place of the front
     float pad(const Vec3& p) const {
         if (p.z < .035f || p.y > n.y + 40*mm || p.y < cn.y - 12*mm) return 0; const float x = p.x, y = p.y; const float front = step01(.035f, .060f, p.z);

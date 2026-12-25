@@ -32,13 +32,15 @@ const FleshPlace& fleshPlace(int zone);
 // From the middle of a zone, 1 is its edge. What lies further out than the middle, belly, breast and buttock of a stout
 // body above all, belongs to it however far it stands out: there the reach along z does not count.
 Vec3 fromZone(const Vec3& at, const Vec3& radius, const Vec3& p);
+// d/dp of half the square of fromZone(): none where the distance has stopped counting.
+Vec3 zoneSlope(const Vec3& at, const Vec3& radius, const Vec3& p);
 
 constexpr float kFleshRange = 0.048f;            // metres, the most a packed offset can say
 
 // What the shaders read: eleven offsets of ten bits an axis, in the bind frame. All zero: no flesh moves.
 struct FleshPose {
     uint32_t zone[kFleshZones] = {};
-    uint32_t on = 0;
+    uint32_t on = 0;                             // 0 off, else 1 + a thousandth for every .001 the belly is wider
     static uint32_t pack(const Vec3& metres);
     static Vec3 unpack(uint32_t bits);
 };
@@ -46,6 +48,7 @@ struct FleshPose {
 // How the flesh of one person hangs.
 struct FleshBody {
     struct Zone { float hertz = 8, damping = .5f, gain = 0, limit = 0; } zone[kFleshZones];
+    float wide = 1;                              // of the belly: the trunk of a stout body is wider than the zone was drawn
 };
 // `hold` 0 .. 1: how firmly the clothes keep it (a T-shirt .2, a buttoned coat .7).
 // `tense` per zone [kFleshZones], 0 .. 1, or null: what hangs on a tense muscle does not swing (MuscleWork::zones).

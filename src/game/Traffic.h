@@ -34,16 +34,23 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 #include "../core/Math.h"
 #include "../world/Roads.h"
 #include "../world/Sidewalks.h"
 #include "../vehicle/Chassis.h"
+#include "DriversWill.h"
+#include "CarRain.h"
 
 namespace pm {
 
 class Ground;
+class StreetWater;
+
+// `who` of a traffic wheel's WaterHit: this, plus its place in the list this frame.
+constexpr int kTrafficWaterId = 1000;
 
 // Something that is not a traffic car but that a traffic car still has to brake
 // for: the player's car, a body in the road, a prop. The game fills these in
@@ -97,6 +104,13 @@ enum class DriveState : int {
 };
 
 struct TrafficCar {
+    uint32_t   id = 0;          // its own for as long as it is there: numbers move up, this stays
+    DriverWill will;            // what whoever is at the wheel wants (Drivers.h)
+    DriverSees sees;            // ... and has to go by
+    float      skew = 0.0f;     // still crooked in its lane after a knock, radians
+    bool       leans = false;   // off the middle of its lane by its own will, or on the way back to it
+    // Of another stock than the seven kinds: what it is there, -1 for none (Traffic::dress).
+    int      model = -1, modelLook = 0;
     // ---- where it is on the network ----------------------------------------
     LaneRef  lane;              // the lane it belongs to (the one it is leaving,
                                 // while it is changing lanes)
@@ -112,6 +126,7 @@ struct TrafficCar {
     // ---- motion -------------------------------------------------------------
     Vec3  pos;                  // centre of mass, world
     float yaw = 0.0f;
+    float pitch = 0.0f;         // nose up, radians: a ramp's slope
     float speed = 0.0f;         // along the path, m/s
     float accel = 0.0f;
     float lateral = 0.0f;       // offset from the lane centre, m
@@ -134,10 +149,13 @@ struct TrafficCar {
 
     // ---- the driver ---------------------------------------------------------
     float desiredSpeed = 14.0f;
+    float temper = 1.0f;        // that, as a share of the limit where they started
     float aggression = 0.5f;    // 0 = timid, 1 = tailgates and takes gaps
     bool  reckless = false;     // runs a yellow it should have stopped for
     float reaction = 0.6f;      // seconds between the road changing and this
                                 // driver doing anything about it
+    float peopleWait = 0.0f;    // on a green, held by those who walk over
+    float peopleGo = 0.0f;      // on his way between them: seconds in which only somebody right before him stops him
     float startWait = 0.0f;     // how long they have been sat at a standstill
                                 // with a reason to move
 
@@ -152,6 +170,17 @@ struct TrafficCar {
     float wheelSpin = 0.0f;
     float steer = 0.0f;         // front wheel angle, radians, for the render
     float brakeLight = 0.0f;    // 0..1
+
+    // ---- in the rain (TrafficWater.cpp) -------------------------------------
+    float track = 1.55f, tyreWidth = 0.21f;
+    float toFront = 1.3f;       // centre of mass to the front axle
+    Vec3  wheelWas[4];          // where each stood last frame ...
+    bool  rolled = false;       // ... if it did
+    float wading = 0.0f;        // m/s^2 the water in front of the wheels takes
+    float afloat = 0.0f;        // 0..1 of the grip gone to standing water
+    float puddleMM = 0.0f;      // the deepest the driver sees ahead, and how far off
+    float puddleGap = 0.0f;
+    BodyWater wet;              // on the body, for CarRain
 
     // ---- once it has gone wrong ---------------------------------------------
     Vec3  vel;                  // free body velocity while wrecked
@@ -168,12 +197,18 @@ struct TrafficCar {
 
 struct TrafficSettings {
     int   maxCars   = 26;
+    float room      = 0.0f;      // metres of lane near the eye for each car, so that one long bridge does not get them all; 0: not asked
     // The ring new cars appear in, and how far away they are taken out again.
     float spawnMin  = 55.0f;
     float spawnMax  = 135.0f;
     float despawn   = 170.0f;   // gone at any angle past this
     float behind    = 90.0f;    // ... or this, once it is out of the view cone
     float viewCos   = 0.40f;    // what counts as "in front of the camera"
+    float popDist   = 90.0f;    // a car may appear in view from here out
+    // On a highway a driver plans further ahead and moves over more slowly.
+    float fastLook  = 170.0f;   // m of road scanned for the car in front
+    float fastPlan  = 420.0f;   // m before the exit at which they pick it
+    float fastChangeTime = 2.6f;
 
     // The car following model (IDM).
     float minGap    = 2.4f;     // bumper to bumper at a standstill, m
@@ -197,12 +232,21 @@ struct TrafficSettings {
     float accelLag = 5.5f;      // 1/s
     float reactMin = 0.35f;
     float reactMax = 1.05f;
+
+    // A wet road, on top of what the grip already says. Nobody measures grip:
+    // they see the shine and the spray, go slower, and leave more room.
+    float wetSpeed   = 0.92f;   // of the speed they would like
+    float rainSpeed  = 0.92f;   // ... in a downpour, for what they cannot see
+    float wetHeadway = 1.45f;   // times the gap
+    float wetBrake   = 0.65f;   // times the braking they plan with: earlier, softer
+    float deepMM     = 12.0f;   // what is worth slowing down for
 };
 
 class Traffic {
 public:
     void init(RoadNet* net, uint32_t seed = 0x7A4F1Cu);
     void clear();
+    void clearShut();            // whoever is inside a closed road: when the game starts in the middle of a parade
 
     // Everything that is not traffic but is still in the way. The pointer is
     // kept, not the contents: the game refills the vector each frame.
@@ -222,6 +266,15 @@ public:
     // multiplies it, so ice is a longer slide rather than the same
     // 7.5 m/s^2 the dry town used to get for free.
     void setGrip(float g) { m_grip = clampf(g, 0.25f, 1.0f); }
+
+    // How wet the road looks and how hard it rains, both 0..1. Zero is the dry
+    // town to the last digit.
+    void setRain(float wet, float rain) { m_wet = saturate(wet); m_rain = saturate(rain); }
+    // After update(): every wheel near the camera goes through the water it has
+    // under it, and leaves the drivers what they will meet.
+    void wade(StreetWater& w, float dt);
+    // The water on the bodies near the eye (TrafficRender.cpp).
+    void queueRain(CarRain& layer, const Vec3& eye, const Renderer& r) const;
 
     // The height field a wreck has left the rail onto. On the lane a car sits
     // on the road; off it the box follows the same ground the feet and the
@@ -288,8 +341,14 @@ public:
                  CarKind kind, const Vec3& pos, float yaw, float steer,
                  float wheelSpin, const Vec3& paint,
                  float brakeLight = 0.0f, float damage = 0.0f,
-                 float clock = 0.0f, float blinker = 0.0f,
+                 float clock = 0.0f, float blinker = 0.0f, float pitch = 0.0f,
                  float rightDoor = 0.0f) const;       // radians open; the cab's kind only
+    // How far away the last car is drawn.
+    float drawFar = 180.0f;
+    // A city with cars of its own: picks one for a newcomer and gives its size (the seed, the
+    // car to fill in), and draws it (metres from the eye, for a shadow or a prepass).
+    std::function<ChassisSpec(uint32_t, TrafficCar&)> dress;
+    std::function<void(Renderer&, const TrafficCar&, float, bool)> drawOwn;
     // Headlights and tail lights, for once the sun is down. `dim` is the same
     // 0..1 the street lamps come up with, and the budget is shared with them -
     // only the few nearest cars get a real light, the rest stay emissive.
@@ -304,12 +363,16 @@ private:
         float gap = 1e9f;       // bumper to bumper, m
         float speed = 1e9f;     // what it is doing, m/s along my heading
         bool  stuck = false;    // a wreck, or something that will not pull away
+        int   who = -1;         // which car, or which obstacle
         bool  valid() const { return gap < 1e8f; }
     };
 
     float rnd01();
     float rndRange(float a, float b) { return a + (b - a) * rnd01(); }
 
+    int   most(const Vec3& viewPos);                 // cars the roads near by have room for
+    Vec3  m_mostAt = Vec3(1e9f, 0, 1e9f);
+    int   m_most = 0;
     void  spawn(const Vec3& viewPos, const Vec3& viewFwd);
     void  despawn(const Vec3& viewPos, const Vec3& viewFwd);
     bool  addCar(const LaneRef& lane, float s, bool primed);
@@ -320,14 +383,21 @@ private:
     void  advance(int i, float dt);      // integrate, and change span at the end
     void  placeOnPath(int i);            // position and yaw from the path
     void  driveWreck(int i, float dt);   // a free body sliding to a stop
+    bool  mend(int i);                   // ... and one that can still drive goes back on the rail
     float groundAt(float x, float z) const;
     Vec3  groundNormal(float x, float z) const;
+    float changeTime(const TrafficCar& c) const {
+        return m_net->fast(c.lane) ? cfg.fastChangeTime : cfg.changeTime;
+    }
     void  collide();                     // traffic against traffic, and the world
     void  collideBox(int i, const TrafficObstacle& o);   // ... a car that is not ours
     // Is the junction clear of anything whose path crosses mine? This is what a
     // driver does at the line before pulling out, and it is the only thing
     // standing between a green light and somebody still finishing a left turn.
     bool  junctionClear(int me, int nodeId) const;
+    // Is this lane's own part of a crossing free of people, now and when the car gets there?
+    bool  laneOver(const TrafficCar& c, const LaneRef& lane, const Crossing& x) const;
+    bool  between(TrafficCar& c, const LaneRef& lane, const Crossing& x, Light light) const;
     void  crash(int i, int other, const Vec3& point, const Vec3& normal,
                 float closing, int obstacleId, float otherMass);
 
@@ -342,6 +412,8 @@ private:
     bool  laneChangeSafe(int me, const LaneRef& target) const;
     Ahead scanObstacles(int me) const;
     float idm(const TrafficCar& c, const Ahead& a, float desired) const;
+    float brakePlan() const { return cfg.brakeComf * lerpf(1.0f, cfg.wetBrake, m_wet); }
+    float brakeMost(const TrafficCar& c) const;          // ... and what the tyres have
 
     // The crossing on this approach, if there is one and it is in use. Handed
     // back as a distance to stop at, so the caller can hand it to the IDM the
@@ -354,6 +426,7 @@ private:
     const std::vector<TrafficObstacle>* m_obs = nullptr;
     const std::vector<Crossing>* m_cross = nullptr;
     float m_grip = 1.0f;
+    float m_wet = 0.0f, m_rain = 0.0f;
     float (*m_height)(void*, float, float) = nullptr;
     void* m_heightUser = nullptr;
     const Ground* m_ground = nullptr;
@@ -364,7 +437,7 @@ private:
     std::vector<std::vector<int>> m_laneCars;
     std::vector<int> m_nodeClaim;
 
-    uint32_t m_rng = 1u;
+    uint32_t m_rng = 1u, m_ids = 0u;
 
     // ---- rendering (TrafficRender.cpp) -------------------------------------
     // One set of meshes per kind of car, built from the same ChassisSpec the
@@ -382,6 +455,7 @@ private:
         // The same car in two pieces, for when its right front door is open.
         GpuMesh openBody, openChrome, openClear, door, doorTrim, doorClear;
         Vec3    doorPin;
+        Windscreen screen;
     };
     KindMesh m_mesh[(int)CarKind::Count];
     GpuMesh  m_lampMesh;                 // one lens, drawn per lamp

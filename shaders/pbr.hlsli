@@ -503,8 +503,11 @@ void streetWear(float3 N, float3 wpos, inout float3 base, inout float roughness)
         float u = dot(wpos.xz, float2(N.z, -N.x));
         float y = wpos.y;
         float broad = finishFbm(float2(u * 0.21, y * 0.12));
-        float runs = finishNoise(float2(u * 2.7, y * 0.15))
-                   * finishNoise(float2(u * 8.3 + 5.0, y * 0.27 + 3.0));
+        // Every streak starts at a height of its own, or the noise shows its squares.
+        float drip = y + 3.1 * finishNoise(float2(u * 13.0, 0.5)) + 1.3 * finishNoise(float2(u * 41.0, 7.5));
+        float runs = finishNoise(float2(u * 2.7, drip * 0.15))
+                   * finishNoise(float2(u * 8.3 + 5.0, drip * 0.27 + 3.0))
+                   * (0.68 + 0.60 * finishNoise(float2(u * 34.0 + 9.0, drip * 0.55 + 7.0)));
         float foot = exp(-max(y, 0.0) * 1.7)
                    * (0.45 + finishNoise(float2(u * 1.9, y * 2.6)));
         base *= lerp(1.10, 0.80, smoothstep(0.28, 0.74, broad));
@@ -684,13 +687,119 @@ float3 streetMirror(float3 wpos, float3 R, float lod, float crisp)
     return lerp(sky, face, wall);
 }
 
-float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos,
+// What the relief of the wall itself keeps the sun off, 0..1. Set by
+// applySurface and by a recessed window, read by shadeSurface.
+static float gReliefSun = 1.0;
+
+// Where in the tile this brick or block is taken from: any other one that fits
+// the bond. Joints stay in line and no two stretches of a wall are alike.
+float2 bondShift(float2 st)
+{
+    float across = abs(gDetailParams.x), rows = gDetailParams.y;
+    if (across < 0.5) return 0.0;
+    float row = floor(st.y * rows);
+    float every = 2.0;
+    if (gDetailParams.x < 0.0)
+    {
+        every = 6.0;
+        if (row - 6.0 * floor(row / 6.0) > 4.5) across *= 2.0;
+    }
+    float col = floor(st.x * across + 0.5 * (row - 2.0 * floor(row * 0.5)));
+    float h = weatherHash(float2(col, row) + floor(gWorld[3].xz) * 0.37);
+    float k = weatherHash(float2(row, col) * 1.31 + 19.7);
+    return float2(floor(h * across) / across, floor(k * rows / every) * every / rows);
+}
+
+// Walks the eye's ray into the height map, then the sun's ray out of it. `st`
+// comes back where the ray lands; `shift` is the unit it landed on.
+void walkRelief(float3 N, float3 T, float3 B, float3 wpos, float dist, float lod, float bonded,
+                inout float2 st, inout float2 shift)
+{
+    float near = 1.0 - smoothstep(16.0, 26.0, dist);
+    float deep = gDetailParams.z * gSurface.x * 1.25 * near;       // in tiles
+    float3 V = (gCamPos.xyz - wpos) / max(dist, 1e-4);
+    float vn = saturate(dot(V, N));
+    float2 into = -float2(dot(V, T), dot(V, B)) / max(vn, 0.22) * deep;
+    int steps = (int)lerp(18.0, 8.0, vn);
+    float layer = 1.0 / steps, ray = 1.0, before = 1.0, here = 1.0;
+    float2 p = st;
+    [loop] for (int i = 0; i < steps; ++i)
+    {
+        shift = bondShift(p) * bonded;
+        here = gSurfNormal.SampleLevel(gDetailSamp, p + shift, lod).a;
+        if (here >= ray) break;
+        before = here;
+        ray -= layer;
+        p += into * layer;
+    }
+    // Between the last two steps, where the two lines cross.
+    float over = max(here - ray, 0.0), under = max(ray + layer - before, 0.0);
+    float back = ray < 1.0 ? over / max(over + under, 1e-4) : 0.0;
+    p -= into * layer * back;
+    ray = min(ray + layer * back, 1.0);
+    st = p;
+    shift = bondShift(p) * bonded;
+
+    float3 L = gLightDir.xyz;
+    float ln = dot(L, N);
+    [branch] if (ln > 0.02)
+    {
+        float2 out2 = float2(dot(L, T), dot(L, B)) / max(ln, 0.12) * deep;
+        float rise = (1.0 - ray) / 6.0, block = 0.0;
+        [loop] for (int k = 1; k <= 5; ++k)
+        {
+            float2 q = p + out2 * rise * k;
+            float h = gSurfNormal.SampleLevel(gDetailSamp, q + bondShift(q) * bonded, lod).a;
+            block = max(block, h - (ray + rise * k) - 0.02);
+        }
+        gReliefSun *= 1.0 - saturate(block * 9.0) * 0.92 * near;
+    }
+}
+
+// `gx`, `gy`: how the surface coordinates change across a pixel, before anybody
+// bent them.
+float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float2 gx, float2 gy, float3 wpos,
                     inout float3 baseColor, inout float roughness,
                     inout float metallic, inout float ao)
 {
     if (gSurface.z < 0.5) return N;
     float2 st = uv * gSurface.x;
+    gx *= gSurface.x;
+    gy *= gSurface.x;
     int maps = (int)(gSurface.w + 0.5);
+    // Gram-Schmidt for the same reason the detail path does it: the stored
+    // tangent is not exactly perpendicular to the normal being shaded with.
+    T = normalize(T - N * dot(N, T));
+    float3 B = cross(N, T) * handedness;
+    if (maps & 256)
+    {
+        float dist = distance(gCamPos.xyz, wpos);
+        // A brick smaller than a pixel must not be drawn at random: it would
+        // shimmer. By then the tile is an even tone and its repeat is not seen.
+        float foot = max(length(gx), length(gy)) * max(abs(gDetailParams.x), gDetailParams.y);
+        float bonded = foot < 0.55 ? 1.0 : 0.0;
+        float2 shift = bondShift(st) * bonded;
+        [branch] if (dist < 26.0)
+        {
+            uint w, h;
+            gSurfNormal.GetDimensions(w, h);
+            float lod = max(0.0, log2(max(min(length(gx), length(gy)), 1e-7) * w));
+            walkRelief(N, T, B, wpos, dist, lod, bonded, st, shift);
+        }
+        [branch] if (abs(gDetailParams.x) > 0.5)
+        {
+            // Where a wall was rebuilt the bricks come from another load. The
+            // edge of such a place runs along the joints. Whole units only.
+            float2 many = float2(abs(gDetailParams.x), gDetailParams.y);
+            float2 unit = floor(st * many + float2(0.5 * frac(floor(st.y * many.y) * 0.5) * 2.0, 0.0));
+            float2 at = unit / many / gSurface.x + gWorld[3].xz * 0.71;
+            float load = finishNoise(at * float2(0.33, 0.41)) + 0.16 * (weatherHash(unit + 3.3) - 0.5);
+            float other = smoothstep(0.60, 0.66, load);
+            baseColor *= lerp(1.0, float3(0.80, 0.83, 0.87), other);
+            baseColor *= 1.0 + 0.10 * bonded * (weatherHash(unit * 1.7 + 8.1) - 0.5);
+        }
+        st += shift;
+    }
     bool modulate = gSurface.z > 1.5;
     float mean = max(gSurface.z - 2.0, 0.005);
     // The repeat sampler has anisotropy enabled. Let it see the full
@@ -698,7 +807,7 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
     // 1.5 on distant buildings made brick joints flicker as the camera moved.
     if (maps & 1)
     {
-        float3 c = gSurfAlbedo.Sample(gDetailSamp, st).rgb;
+        float3 c = gSurfAlbedo.SampleGrad(gDetailSamp, st, gx, gy).rgb;
         if (maps & 32) baseColor *= lerp(1.0, clamp(c / mean, 0.3, 2.0), 0.55);
         else baseColor = modulate ? baseColor * clamp(c / mean, 0.18, 3.0) : c;
         if (maps & 8)
@@ -728,7 +837,7 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
 
     if (maps & 4)
     {
-        float3 orm = gSurfOrm.Sample(gDetailSamp, st).rgb;
+        float3 orm = gSurfOrm.SampleGrad(gDetailSamp, st, gx, gy).rgb;
         ao *= orm.r;
         // The map replaces the material's roughness rather than nudging it. A
         // scan measured this surface; the number in the material was a guess.
@@ -740,16 +849,12 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
     // can no longer be seen has to go into the roughness.
     if ((maps & 2) && !(maps & 8))
         roughness += (1.0 - roughness) * 0.42
-                   * smoothstep(1.5, 6.0, gSurfNormal.CalculateLevelOfDetailUnclamped(gDetailSamp, st));
+                   * smoothstep(1.5, 6.0, gSurfNormal.CalculateLevelOfDetailUnclamped(gDetailSamp, uv * gSurface.x));
     if ((maps & 64) && !(maps & 128)) streetWear(N, wpos, baseColor, roughness);
 
     if (maps & 2)
     {
-        // Gram-Schmidt for the same reason the detail path does it: the stored
-        // tangent is not exactly perpendicular to the normal being shaded with.
-        T = normalize(T - N * dot(N, T));
-        float3 B = cross(N, T) * handedness;
-        float2 nxy = (gSurfNormal.Sample(gDetailSamp, st).rg * 2.0 - 1.0) * gSurface.y;
+        float2 nxy = (gSurfNormal.SampleGrad(gDetailSamp, st, gx, gy).rg * 2.0 - 1.0) * gSurface.y;
         float  nz  = sqrt(saturate(1.0 - dot(nxy, nxy)));
         N = normalize(nxy.x * T + nxy.y * B + nz * N);
     }
@@ -868,7 +973,7 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
     }
 
     float ndl = saturate(dot(s.N, gLightDir.xyz));
-    float sh  = shadowFactor(worldPos, s.N, ndl) * screen.g;
+    float sh  = shadowFactor(worldPos, s.N, ndl) * screen.g * gReliefSun;
 
     float3 c = directLight(s, gLightDir.xyz, gLightColor.rgb, sh);
     c += evalIBL(s, worldPos);

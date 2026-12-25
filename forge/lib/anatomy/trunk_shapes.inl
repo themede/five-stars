@@ -103,7 +103,7 @@ struct Plate {
                 const float c3 = g->c/3; const Vec3 u = p - g->lo - Vec3((float)x,(float)y,(float)z)*g->c; const int a = std::clamp((int)(u.x/c3),0,2), b = std::clamp((int)(u.y/c3),0,2), c = std::clamp((int)(u.z/c3),0,2), j = (c*3+b)*3+a;
                 const float slip = 1.6f*length(u - Vec3(a+.5f,b+.5f,c+.5f)*c3); float d = band; for (uint32_t k = F->start[j]; k < F->start[j+1]; ++k) { if (F->list[k].first - slip > d) break; d = std::min(d, one(g->t[F->list[k].second], p)); } return d;
             }
-            const float slip = 1.6f*length(p - g->lo - Vec3(x+.5f,y+.5f,z+.5f)*g->c);     // nearest to the middle of the cell first: stop when none can be nearer (1.6: the thickness changes too)
+            const float slip = 1.6f*length(p - g->lo - Vec3(x+.5f,y+.5f,z+.5f)*g->c);     // nearest to the middle of the cell first: stop when none can be nearer (1.6: the thickness changes too; checked against a search of all at slopes up to 3.7)
             float d = band; for (uint32_t k = g->start[i]; k < g->start[i+1]; ++k) { if (g->list[k].first - slip > d) break; d = std::min(d, one(g->t[g->list[k].second], p)); } return d;
         };
     }
@@ -121,9 +121,9 @@ struct Hull {
     std::vector<Row> r;                                  // of this person
     explicit Hull(const TrunkForm& t) : r(rows(t.fem)) { for (Row& q : r) { q.W = q.W*t.across(q.y) + t.aside(q.y); q.F += t.ahead(q.y); } }
     static const std::vector<Row>& rows(bool f) {
-        static const std::vector<Row> m = { {.90f,.070f,.055f,-.050f}, {.95f,.100f,.072f,-.056f}, {1.00f,.114f,.082f,-.060f}, {1.05f,.107f,.085f,-.058f}, {1.10f,.103f,.084f,-.060f}, {1.14f,.115f,.092f,-.071f}, {1.19f,.133f,.098f,-.086f}, {1.24f,.143f,.098f,-.096f},
+        static const std::vector<Row> m = { {.90f,.070f,.055f,-.050f}, {.95f,.100f,.070f,-.056f}, {1.00f,.114f,.0755f,-.060f}, {1.05f,.107f,.0805f,-.058f}, {1.10f,.103f,.084f,-.060f}, {1.14f,.115f,.092f,-.071f}, {1.19f,.133f,.098f,-.086f}, {1.24f,.143f,.098f,-.096f},
             {1.29f,.146f,.099f,-.103f}, {1.34f,.138f,.086f,-.102f}, {1.38f,.121f,.074f,-.096f}, {1.42f,.106f,.063f,-.086f}, {1.45f,.090f,.053f,-.073f}, {1.48f,.066f,.040f,-.055f}, {1.51f,.045f,.028f,-.036f} };
-        static const std::vector<Row> w = { {.90f,.072f,.055f,-.050f}, {.95f,.102f,.070f,-.056f}, {1.00f,.112f,.078f,-.060f}, {1.05f,.100f,.074f,-.058f}, {1.10f,.082f,.063f,-.055f}, {1.14f,.098f,.076f,-.066f}, {1.19f,.118f,.086f,-.079f}, {1.24f,.131f,.087f,-.088f},
+        static const std::vector<Row> w = { {.90f,.072f,.055f,-.050f}, {.95f,.102f,.0695f,-.056f}, {1.00f,.112f,.0745f,-.060f}, {1.05f,.100f,.0730f,-.058f}, {1.10f,.082f,.063f,-.055f}, {1.14f,.098f,.076f,-.066f}, {1.19f,.118f,.086f,-.079f}, {1.24f,.131f,.087f,-.088f},
             {1.29f,.134f,.088f,-.094f}, {1.34f,.128f,.082f,-.093f}, {1.38f,.113f,.073f,-.089f}, {1.42f,.096f,.062f,-.081f}, {1.45f,.083f,.053f,-.070f}, {1.48f,.062f,.040f,-.054f}, {1.51f,.043f,.028f,-.036f} };
         return f ? w : m;
     }

@@ -38,8 +38,18 @@ const FleshPlace& fleshPlace(int zone) { return kPlaces[zone]; }
 Vec3 fromZone(const Vec3& at, const Vec3& r, const Vec3& p) {
     Vec3 d((p.x - at.x) / r.x, (p.y - at.y) / r.y, (p.z - at.z) / r.z);
     if (std::fabs(at.z) > .03f && at.y < 1.5f && d.z * at.z > 0) d.z = 0;
+    // Thigh, arm, shoulder: past some way from the middle the reach round the limb does not count either, so a thick one moves whole.
+    if (std::fabs(at.z) <= .03f && at.x != 0 && at.y < 1.5f) {
+        const float out = std::sqrt(d.x * d.x + d.z * d.z), most = at.y < .9f ? .57f : at.y > 1.36f ? .35f : .5f;
+        if (out > most) { d.x *= most / out; d.z *= most / out; }
+    }
     if (at.x == 0 && d.y < 0) d.y *= 1.65f;                  // the belly: held above, free at its lower edge
     return d;
+}
+
+Vec3 zoneSlope(const Vec3& at, const Vec3& r, const Vec3& p) {
+    const Vec3 d = fromZone(at, r, p), raw((p.x - at.x) / r.x, (p.y - at.y) / r.y, (p.z - at.z) / r.z);
+    return Vec3(std::fabs(raw.x - d.x) < 1e-5f ? d.x / r.x : 0.0f, d.y / r.y * (at.x == 0 && d.y < 0 ? 1.65f : 1.0f), std::fabs(raw.z - d.z) < 1e-5f ? d.z / r.z : 0.0f);
 }
 
 uint32_t FleshPose::pack(const Vec3& m) {
@@ -58,26 +68,33 @@ FleshBody fleshBody(const FigureShape& s, float female, float hold, const float*
     struct Kind { float man, woman, hips, limit, ride; };
     static const Kind belly   = { 1.00f, 0.80f, -.45f, .034f, 1.0f },  breast = { 0.42f, 1.55f, -.05f, .039f, 1.0f },
                       buttock = { 0.75f, 1.10f,  .40f, .030f, .9f }, thigh  = { 0.60f, 0.85f,  .40f, .021f, .55f },
-                      arm     = { 0.55f, 0.75f,  .00f, .015f, .40f }, cheek = { 0.70f, 0.75f, .00f, .0055f, .14f };
+                      arm     = { 0.55f, 0.95f,  .00f, .015f, .40f }, cheek = { 0.70f, 0.75f, .00f, .0055f, .14f };
     static const Kind* const kinds[kFleshZones] = { &belly, &breast, &breast, &buttock, &buttock, &thigh, &thigh, &arm, &arm, &cheek, &cheek };
     const float old = smoothstep01((age - 50.0f) / 30.0f), girl = smoothstep01((age - 11.0f) / 6.0f);
     FleshBody b;
     for (int z = 0; z < kFleshZones; ++z) {
         const Kind& k = *kinds[z];
         const float own = clampf(s.fat, 0, kMaxFat) + .12f * old;
+        // Hips and thighs of a lean woman are not those of a lean man: she keeps some there whatever she does.
+        const float keeps = z >= kButtockL && z <= kThighR ? (z <= kButtockR ? .17f : .14f) * saturate(female) * girl * (1.0f - smoothstep01((own - .2f) / .4f)) : 0.0f;
         // A woman has breasts at any weight: gland and fat of their own, more of it when she is stout.
+        const float hers = z == kBreastL || z == kBreastR ? saturate(female) * girl : 0.0f;       // hers never stops growing with her weight
         const float fat = z == kBreastL || z == kBreastR ? lerpf(own * k.man, own * lerpf(k.man, k.woman - .35f, girl) + .58f * girl, saturate(female))
-                        : own * lerpf(k.man, k.woman, saturate(female)) * (1.0f + k.hips * clampf(s.fatPlace, -1, 1));
-        const float soft = saturate(fat / 1.5f);
+                        : own * lerpf(k.man, k.woman, saturate(female)) * (1.0f + k.hips * clampf(s.fatPlace, -1, 1)) + keeps;
+        const float soft = lerpf(saturate(fat / 1.5f), fat / (fat + .56f), hers);
         const float work = tense ? saturate(tense[z]) : 0.0f;
         const float free = (1.0f - .75f * saturate(hold)) * (1.0f - .8f * work * (1.0f - .6f * soft));
+        // A trained trunk is a tight wall with much of the fat behind it: it goes along as one piece.
+        const int under = z == kBelly ? kCoreMuscles : z == kButtockL || z == kButtockR ? kGluteMuscles : z == kThighL || z == kThighR ? kThighMuscles : kUpperArmMuscles;
+        const float firm = z == kBreastL || z == kBreastR || z >= kCheekL ? 0.0f : (z == kBelly ? 1.0f : .5f) * saturate((s.muscle[under] - .6f) / 1.4f);
         FleshBody::Zone& o = b.zone[z];
         // Fat on a big muscle rides on something firm. 3 Hz is a heavy belly, 9 Hz a muscle.
-        o.hertz = lerpf(9.0f, 3.1f, std::sqrt(soft)) * (z >= kCheekL ? 1.5f : 1.0f) * (1.0f + .35f * work + .25f * saturate(hold)) * (1.0f - .10f * old);
+        o.hertz = lerpf(9.0f, 3.1f, std::sqrt(soft)) * (z >= kCheekL ? 1.5f : 1.0f) * (1.0f + .35f * work + .25f * saturate(hold)) * (1.0f - .10f * old) * (1.0f + .35f * firm);
         o.damping = lerpf(.50f, .30f, soft) + .12f * saturate(hold);
-        o.gain = k.ride * free * smoothstep01(fat / .9f);
-        o.limit = k.limit * free * (.12f + .88f * smoothstep01(fat / 1.4f));
+        o.gain = k.ride * free * smoothstep01(fat / .9f) * (1.0f - .45f * firm);
+        o.limit = k.limit * free * (.12f + .88f * lerpf(smoothstep01(fat / 1.4f), fat / (fat + .33f), hers)) * (1.0f - .35f * firm);
     }
+    b.wide = 1.0f + .32f * smoothstep01((clampf(s.fat, 0, kMaxFat) - .5f) / 1.3f);
     return b;
 }
 
@@ -100,7 +117,7 @@ void SoftFlesh::update(const FleshBody& body, const Mat4* bones, int count, floa
     }
     const bool first = m_seen == 1;
     m_seen = 2;
-    m_pose.on = 1;
+    m_pose.on = 1u + (uint32_t)(1000.0f * clampf(body.wide - 1.0f, 0, 1));
     // Somebody who lies has something under him: his flesh rests on it and does not hang through it.
     const Vec3 trunk = normalizeSafe(Vec3(bones[2].m[1][0], bones[2].m[1][1], bones[2].m[1][2]), Vec3(0, 1, 0));
     const float pulls = (1.0f - saturate(water)) * (.15f + .85f * smoothstep01((std::fabs(trunk.y) - .15f) / .35f));

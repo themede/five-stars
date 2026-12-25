@@ -16,6 +16,7 @@ const char* mixBusName(MixBus b) {
     case MixBus::Gun:     return "gun";
     case MixBus::Impact:  return "impact";
     case MixBus::Skid:    return "skid";
+    case MixBus::Splash:  return "splash";
     default:              return "mix";
     }
 }
@@ -265,6 +266,58 @@ void AudioMix::setRain(float loudness) {
     m_loopTone[(int)MixBus::Rain] = 0.0f;
 }
 
+void AudioMix::setRain(float loudness, const RainHeard& on) {
+    setRain(loudness);
+    m_rainOn.roof = saturate(on.roof);
+    m_rainOn.car = saturate(on.car);
+    m_rainOn.puddle = saturate(on.puddle);
+    m_rainOn.drip = saturate(on.drip);
+}
+
+void AudioMix::splash(const Vec3& pos, float litres, float speed) {
+    if (litres <= 0.0f) return;
+    float muff = 0.0f;
+    // The ear hears doublings: a tenth of a litre is a step, ten are a body.
+    const float big = saturate((std::log10(std::max(litres, 1.0e-4f)) + 3.0f) / 4.0f);
+    const float a = arrive(pos, 3.2f, 34.0f, &muff) * big * lerpf(0.35f, 1.0f, saturate(speed / 6.0f));
+    if (a < 0.004f) return;
+    MixVoice v;
+    v.bus = MixBus::Splash;
+    v.amp = a * 0.85f;
+    v.tone = lerpf(1500.0f, 420.0f, big) * lerpf(1.0f, 0.6f, muff);
+    v.noise = 0.95f;
+    v.bright = (0.35f + 0.45f * saturate(speed / 7.0f)) * (1.0f - muff * 0.7f);
+    v.life = lerpf(0.10f, 0.55f, big);
+    v.pan = panOf(pos);
+    v.drive = big;
+    v.surface = Surface::Water;
+    pushVoice(v);
+}
+
+void AudioMix::hiss(const Vec3& pos, float litres, float speed) {
+    if (litres <= 0.0f) return;
+    const float a = arrive(pos, 7.0f, 60.0f, nullptr) * litres;
+    m_hissAcc += a;
+    m_hissPan += a * panOf(pos);
+    m_hissFast += a * speed;
+}
+
+void AudioMix::endHiss(float dt) {
+    dt = clampf(dt, 1.0f / 480.0f, 1.0f / 15.0f);
+    // Litres a second at the ear, so that it does not depend on the frame rate.
+    const float flow = m_hissAcc / dt;
+    const float want = 1.0f - std::exp(-flow / 5.0f);
+    // Opens with the wheel, closes as the water comes down behind it.
+    const float k = 1.0f - std::exp(-dt / (want > m_hissLevel ? 0.03f : 0.22f));
+    m_hissLevel += (want - m_hissLevel) * k;
+    if (m_hissAcc > 1.0e-6f) {
+        m_hissSide += (m_hissPan / m_hissAcc - m_hissSide) * std::max(k, 0.2f);
+        m_hissTone = lerpf(700.0f, 2600.0f, saturate(m_hissFast / m_hissAcc / 22.0f));
+    }
+    m_loop[(int)MixBus::Splash] = m_hissLevel * 0.62f;
+    m_loopTone[(int)MixBus::Splash] = m_hissTone;
+}
+
 void AudioMix::setSkid(float amount, const Vec3& pos) {
     float muff = 0.0f;
     const float a = arrive(pos, 8.0f, 40.0f, &muff) * saturate(amount);
@@ -319,7 +372,7 @@ int AudioMix::voices(MixVoice* out, int maxOut) const {
         v.amp = m_loop[i] * m_master;
         v.tone = m_loopTone[i];
         v.noise = (i == (int)MixBus::Rain || i == (int)MixBus::Wind ||
-                   i == (int)MixBus::Skid) ? 0.92f : 0.35f;
+                   i == (int)MixBus::Skid || i == (int)MixBus::Splash) ? 0.92f : 0.35f;
         v.bright = (i == (int)MixBus::Rain) ? 0.80f : 0.35f;
         v.loop = true;
         v.life = 1.0f;
@@ -329,6 +382,8 @@ int AudioMix::voices(MixVoice* out, int maxOut) const {
             v.pan = m_engPan;
         } else if (i == (int)MixBus::Skid) {
             v.pan = m_skidPan;
+        } else if (i == (int)MixBus::Splash) {
+            v.pan = m_hissSide;
         }
         out[n++] = v;
     }

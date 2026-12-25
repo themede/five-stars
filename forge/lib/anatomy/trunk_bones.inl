@@ -151,7 +151,7 @@ inline void pelvis(Body& b) {
             Vec3 p(std::fabs(P.x), P.y, P.z); float bd = 1e9f; int bi = 0; float bt = 0; for (int i = 0; i < 40; ++i) { const Vec3 d = k[i+1].p-k[i].p, q(0,p.y-k[i].p.y,p.z-k[i].p.z); const float t = saturate(dot(q,d)/dot(d,d)), e = lengthSq(q-d*t); if (e < bd) { bd = e; bi = i; bt = t; } }
             const Vec3 c = lerp(k[bi].p,k[bi+1].p,bt), t = normalizeSafe(lerp(k[bi].t,k[bi+1].t,bt), Vec3(0,-1,0)), fw(0,-t.y,t.z); const Vec3 q(0,p.y-c.y,p.z-c.z); const float z = dot(q, Vec3(0,t.z,-t.y)), s = lerpf(k[bi].s,k[bi+1].s,bt)/len, over = dot(q,t); (void)fw;
             // z > 0 is the hollow front. Wings at the top, narrow at the tip.
-            const float w = g*crv(std::vector<float>{.0500f,.0550f,.0515f,.0390f,.0285f,.0165f}, s), dz = crv(std::vector<float>{.0165f,.0170f,.0135f,.0105f,.0080f,.0060f}, s); const float x = p.x;
+            static const std::vector<float> wide{.0500f,.0550f,.0515f,.0390f,.0285f,.0165f}, deep{.0165f,.0170f,.0135f,.0105f,.0080f,.0060f}; const float w = g*crv(wide, s), dz = crv(deep, s); const float x = p.x;
             const float wing = sst(.020f,.050f,x), thick = dz*(1-.36f*wing), mid = -.004f*wing - .0045f*(1-sq(saturate(x/std::max(.01f,w))))*sst(.05f,.35f,s);
             float f = smax(x - w, std::fabs(z-mid) - thick, .010f); f = smax(f, std::fabs(over) - .0005f, .003f);
             for (int i = 0; i < 4; ++i) { const float sy = (.285f+.185f*i), dx = x - g*(.0235f-.0022f*i), ds = (s-sy)*len, rr = .0048f-.0006f*i, hole = std::sqrt(dx*dx*.7f+ds*ds) - rr; f = smax(f, -smax(hole, -(std::fabs(z-mid)-thick*.35f), .002f), .003f); }  // holes, not through

@@ -7,7 +7,7 @@ struct Mouth {
     float upH(float x) const { const float t = saturate(x/ch.x); return hu*(1.f + .13f*bump(t - .22f, .13f) - .10f*bump(t, .10f))*std::pow(1 - std::pow(t, 2.0f), .88f); }
     float loH(float x) const { const float t = saturate(x/ch.x); return hl*std::pow(1 - std::pow(t, 2.5f), .85f); }
     Mouth(const Body& b, const Look& l, const Vec3& base) : st(b.at("stomion")), ch(b.at("cheilion")), sn(base), female(b.who.female) {
-        ch.z -= ch.x*(l.mouthWidth - 1)*.45f; ch.x *= l.mouthWidth; ch.y -= l.cornerDrop*mm; hu = (female ? 7.7f : 6.3f)*mm*lerpf(.45f, 1.f, l.lipFull); hl = (female ? 9.3f : 8.7f)*mm*lerpf(.5f, 1.f, l.lipFull); arcZ = b.marks.count("bite_front") ? b.at("bite_front").z + 3*mm : st.z - 5.5f*mm; edgeY = b.marks.count("bite_front") ? b.at("bite_front").y + (female ? -.3f : 2.f)*mm : st.y;          // the skull says where the teeth meet
+        ch.z -= ch.x*(l.mouthWidth - 1)*.45f; ch.x *= l.mouthWidth; ch.y -= l.cornerDrop*mm; hu = (female ? 8.1f : 6.3f)*mm*lerpf(.45f, 1.f, l.lipFull); hl = (female ? 9.7f : 8.7f)*mm*lerpf(.5f, 1.f, l.lipFull); arcZ = b.marks.count("bite_front") ? b.at("bite_front").z + 3*mm : st.z - 5.5f*mm; edgeY = b.marks.count("bite_front") ? b.at("bite_front").y + (female ? -.3f : 2.f)*mm : st.y;          // the skull says where the teeth meet
         const float full = lerpf(.6f, 1.f, l.lipFull); std::vector<Knot> ku, kl, kr, ks, km; const int n = 9;
         auto pt = [&](float x, float y, float z) { return Vec3(x, y, z); };
         for (int i = -1; i <= n; ++i) { const float t = (float)i/n, x = ch.x*t, ax = std::fabs(x), at = std::fabs(t), z = sagZ(ax), y = slitY(ax), a = upH(ax), c = loH(ax);
@@ -33,7 +33,7 @@ struct Mouth {
         if (!nearby(p)) return d; const float cut0 = p.y - slitY(p.x);
         // Upper and lower meet hard along the slit; each is blended with the face on its own side.
         const float du = upper(p), dl = lower(p), k = lerpf(4, 9, step01(.35f*ch.x, 1.05f*ch.x, p.x))*mm; const float r = std::max(std::fabs(cut0) - std::min(1.2f*mm, .20f*(cut0 > 0 ? hu : hl)), std::max(p.x - ch.x + 3*mm, st.z - 20*mm - p.z)); d = smax(d, -r, 5*mm);
-        d = std::min(smin(d, du, k), smin(d, dl, k)); const Vec3 q = p - ch; return d + 1.5f*mm*std::exp(-(sq(q.x*.7f) + sq(q.y) + sq(q.z*.35f))/sq(4.8f*mm));      // the corner sinks in, never deeper than this
+        d = std::min(smin(d, du, k), smin(d, dl, k)); const Vec3 q = p - ch; return d + 2.2f*mm*std::exp(-(sq(q.x*.7f) + sq(q.y) + sq(q.z*.35f))/sq(4.6f*mm)) - .7f*mm*std::exp(-(sq(q.x - 9*mm) + sq(q.y + .5f*mm) + sq(q.z*.3f))/sq(5.5f*mm));      // the corner sinks in, never deeper than this
     }
     float cut(const Vec3& p, float d) const { return nearby(p) ? smax(d, -std::max(std::max(std::fabs(p.y - slitY(p.x)) - .05f*mm, p.x - ch.x + .4f*mm), sagZ(p.x) - 20*mm - p.z), .35f*mm) : d; }
     // 1 on the red of the lips, 0 on the skin: for painting.

@@ -166,6 +166,6 @@ who lies sank into the ground; goosebumps on palms; undefined `smoothstep` order
 
 Pictures: `2_` arm and `3_` rain and night, left before round 2, right after; `4_` age 75, seed 3, figure 1, woman, 15 m, grey sky; `5_` landing; `6_` cold.
 
-**Belongs to others**: square patch round the lips, line and pit on the neck of the new head, torn elbow and flat lower edge of the very
+**Belongs to others**: square patch round the lips, pit on the neck of the new head, torn elbow and flat lower edge of the very
 stout belly (all the same with `-noliving`); the hem of `tank` follows a woman's arms; a seam at the wrist; the red tint of a man who is
 hit is in this branch's base only, main has dropped it.

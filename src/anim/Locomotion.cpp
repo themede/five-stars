@@ -254,7 +254,7 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
     const float walking = 1.0f - smoothstep01((cs.speed / m_vk - 1.6f) / 1.8f);
     const float ageStep = 1.0f + (m_b.step - 1.0f) * walking;
     m_stride  = clampf((cfg.strideBase + cfg.stridePerSpeed * cs.speed / m_vk) * m_k,
-                       0.80f * m_k, cfg.strideMax * m_k) * ageStep;
+                       cfg.strideMin * m_k, cfg.strideMax * m_k) * ageStep;
     // Soft ground shortens the stride: the foot sinks and the push-off has
     // less of a firm edge to leave from. Cadence rises to keep the speed.
     m_stride *= lerpf(1.0f, 0.88f, saturate(m_feel.sink / 0.06f));
@@ -1463,8 +1463,9 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
             if (leg.swinging) loose += m_run * m_k * smoothstep01((1.0f - leg.swingT) / 0.35f) + m_walk * m_k;
             // Come down a little further than the hips were told, that foot takes them
             // along over two or three frames and not in one.
-            const float gently = (leg.swinging || leg.plantedTime < 0.08f) && m_moving
-                               ? std::max(yOff - m_pelvisYOffset + 2.0f * m_k / m_b.vel * dt, 0.0f) : 1.0f;
+            const float gently = (leg.swinging || leg.plantedTime < 0.25f) && m_moving
+                               ? std::max(yOff - m_pelvisYOffset + (2.0f + 25.0f * (leg.swinging ? 0.0f : std::max(leg.plantedTime - 0.08f, 0.0f)))
+                                                                   * m_k / m_b.vel * dt, 0.0f) : 1.0f;
             worst = std::max(worst, std::min(d - maxReach - loose, gently));
             // A walker's hips have no flight to fall through: they go down evenly, to
             // where that foot can reach the ground by the time it gets there.

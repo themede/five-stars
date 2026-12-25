@@ -123,7 +123,12 @@ float4 PSMain(VSOut i) : SV_Target
     // Rain ripples: a few overlapping cells so a downpour is a stipple, not
     // a grid of identical rings. Puddles take a harder hit - standing water
     // rings further than a damp pavement.
-    float rainAmt = saturate(gAtmos.z) * saturate(gWet.x) * fadeFine;
+    // Rings need water lying flat: none on a wall, and none on a car, whose drops
+    // are drawn by car_rain.hlsl.
+    float rainAmt = gMaterial.w >= 2.0 ? 0.0 : saturate(gAtmos.z) * saturate(gWet.x) * fadeFine * saturate(N.y * 5.0 - 4.0);
+    // Standing water in the street: the field the tyres and the shoes push about.
+    const float street = gMaterial.w >= 2.0 ? 0.0 : streetWaterWeight(i.wpos) * saturate(i.nrm.y * 6.0 - 5.0);
+    rainAmt *= 1.0 - street;                   // it has rings of its own, below
     if (rainAmt > 0.002)
     {
         float puddle = puddleMask(i.wpos, N);
@@ -152,13 +157,53 @@ float4 PSMain(VSOut i) : SV_Target
     // both perturb the same normal and modulate the same roughness, and
     // running them together would be photographed gravel with invented gravel
     // on top of it.
+    const float2 gx = ddx(i.uv), gy = ddy(i.uv);
+    const bool pane = ((int)gSurface.w & 8) != 0 && i.uv.x > 1.5;
+    // An office window sits back in the wall. The wall is a plain box, so the
+    // recess is worked out here: the ray goes on past the face of the wall and
+    // meets either the glass or one of the four sides of the opening.
+    [branch] if (pane && abs(i.col.z * 16.0 - 3.0) < 0.4)
+    {
+        const float back = 0.17 * (1.0 - smoothstep(110.0, 190.0, dist));
+        const float2 size = i.col.xy * 16.0;
+        float3 side = normalize(i.tan.xyz), high = cross(N, side);
+        float3 eye = (i.wpos - gCamPos.xyz) / max(dist, 1e-4);
+        float2 slope = float2(dot(eye, side), dot(eye, high)) / max(-dot(eye, N), 0.035);
+        float2 at = (frac(i.uv) - 0.5) * size, half2 = size * 0.5;
+        float2 reach = (half2 * (step(0.0, slope) * 2.0 - 1.0) - at) / ((step(0.0, slope) * 2.0 - 1.0) * max(abs(slope), 1e-4));
+        float t = min(back, min(reach.x, reach.y));
+        float2 hit = at + slope * t;
+        // The sun gets in through the same opening.
+        float ln = dot(gLightDir.xyz, N);
+        float2 lit = hit + float2(dot(gLightDir.xyz, side), dot(gLightDir.xyz, high)) / max(ln, 0.03) * t;
+        float2 past = abs(lit) - half2;
+        float soft = 0.008 + dist * 0.0006;
+        gReliefSun = ln > 0.0 ? 1.0 - smoothstep(-soft, soft, max(past.x, past.y)) : 0.0;
+        if (t < back - 1e-4)
+        {
+            // The reveal: rendered masonry, dusty on the sill, sooty under the head.
+            bool upright = reach.x < reach.y;
+            float3 Ns = upright ? side * (slope.x > 0.0 ? -1.0 : 1.0) : high * (slope.y > 0.0 ? -1.0 : 1.0);
+            float2 q = float2(upright ? hit.y : hit.x, t);
+            float grain = finishFbm(q * float2(7.0, 23.0) + floor(i.uv) * 3.1);
+            float3 c0 = float3(0.205, 0.172, 0.132) * (0.66 + 0.50 * grain);
+            if (!upright) c0 *= slope.y > 0.0 ? 0.62 : 1.12 - 0.30 * smoothstep(0.4, 0.7, grain);
+            float open = lerp(1.0, 0.45, t / max(back, 1e-3));
+            float3 cs = shadeSurface(Ns, i.wpos, c0, 0.88, 0.0, open, i.clip.xy, 0.0);
+            return float4(applyFog(cs, i.wpos), 1.0);
+        }
+        i.uv = floor(i.uv) + clamp(hit / size + 0.5, 0.0005, 0.9995);
+        float2 corner = half2 - abs(hit);
+        ao *= lerp(0.50, 1.0, smoothstep(0.0, 0.20, min(corner.x, hit.y > 0.0 ? corner.y : 1.0)));
+    }
+
     if (gSurface.z > 0.5 && gSurface.x < 0.0)
     {
         N = applyUniqueSurface(N, i.tan.xyz, i.tan.w, i.uv, base, roughness, metallic, ao);
     }
     else if (gSurface.z > 0.5)
     {
-        N = applySurface(N, i.tan.xyz, i.tan.w, i.uv, i.wpos, base, roughness, metallic, ao);
+        N = applySurface(N, i.tan.xyz, i.tan.w, i.uv, gx, gy, i.wpos, base, roughness, metallic, ao);
         float crack = 0.0;
         if (road || paint) crack = roadWear(i.wpos, road ? i.col.xy : 0.0, base, roughness, ao);
         if (paint)
@@ -180,6 +225,16 @@ float4 PSMain(VSOut i) : SV_Target
     // also smooths the wood, or a downpour will dissolve the window frame.
     float paneMask = 1.0 - smoothstep(.15, .56, roughness);
     applyWeatherSurface(base, roughness, metallic, N, i.wpos);
+    [branch] if (street > 0.0)
+    {
+        float2 sw = streetWater(i.wpos.xz);
+        float water = smoothstep(0.5, 2.4, sw.x) * street, stir = sw.y * street;
+        float foot = sqrt(max(length(ddx(p)) * length(ddy(p)), 1e-10));
+        float2 slope = streetRipples(i.wpos.xz, saturate(gAtmos.z), stir, foot);
+        N = normalize(lerp(N, normalize(float3(slope.x, 1.0, slope.y)), water));
+        base = lerp(base, float3(0.012, 0.011, 0.009), water * (1.0 - exp(-sw.x * 0.055)));
+        churnedWater(base, roughness, i.wpos.xz, stir, max(water, 0.75 * street));
+    }
 
     // The wet street mirroring the sky used to be a hand-written Fresnel over
     // skyColour(). It is not needed any more: a low roughness surface picks the
@@ -219,7 +274,7 @@ float4 PSMain(VSOut i) : SV_Target
 
     // Emission is added after shading and before fog: a lamp is not lit by the
     // scene, it IS the scene's light, and it still has to sit behind the haze.
-    if (((int)gSurface.w & 8) != 0 && i.uv.x > 1.5)
+    if (pane)
         c = interiorThroughGlass(c, i.wpos, i.nrm, i.tan.xyz, i.uv, i.col,
                                  paneMask, gDetailParams.w, dist, ao);
     else

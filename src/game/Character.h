@@ -141,6 +141,12 @@ public:
         m_mediumTurn  = clampf(turnScale,  0.05f, 2.0f);
     }
 
+    // Standing water in the street, mm where the feet are. Millimetres are
+    // nothing; past a shoe's sole every step has to be pulled out of it, and a
+    // runner pays about twice what a walker does. 0 = exactly as before.
+    void setWade(float mm) { m_wadeMM = clampf(mm, 0.0f, 120.0f); }
+    float wade() const { return m_wade; }           // 0..1, eased: how deep it feels
+
     // While the body is swimming the controller no longer owns its height: the
     // water does, through buoyancy. It keeps steering the XZ and writes the
     // height it is given, exactly as it writes the ground height on land.
@@ -214,6 +220,8 @@ public:
     // watts buy. Strain only caps a sprint; heat slows every gait.
     void setHeatScale(float s) { m_heatScale = clampf(s, 0.18f, 1.0f); }
     float heatScale() const { return m_heatScale; }
+    // How long the breath lasts, 1 = ordinary: FitLife::breath().
+    void setStamina(float s) { m_stamina = clampf(s, 0.4f, 1.8f); }
 
     // Hard ceiling on the gait this frame. A punch, a guard, a crouch: the
     // caller already knows the body is busy, and this is how it tells the
@@ -261,6 +269,7 @@ private:
     bool  m_floating = false;
     float m_liftVel = 0.0f;
     float m_mediumSpeed = 1.0f, m_mediumAccel = 1.0f, m_mediumTurn = 1.0f;
+    float m_wadeMM = 0.0f, m_wade = 0.0f;
 
     // applyPhysique multiplies the reference numbers. Capture them once so a
     // second call (a reset, a body swap) does not stack the scale on itself.
@@ -272,6 +281,7 @@ private:
     float m_strain = 0.0f;
     float m_hurtScale = 1.0f;
     float m_heatScale = 1.0f;
+    float m_stamina = 1.0f;
     bool  m_winded = false;
     int   m_gaitUsed = 1;
     int   m_gaitCap = 2;

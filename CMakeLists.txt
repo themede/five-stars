@@ -15,6 +15,13 @@ file(GLOB_RECURSE PERSON_SOURCES CONFIGURE_DEPENDS
 list(FILTER PERSON_SOURCES EXCLUDE REGEX
     "src/game/(CarBodyModel|PeopleFormat)\\.(cpp|h)$")
 
+# A regex of sources to leave out of this build directory only: modules that are
+# being written while something else is being tested.
+set(PM_SKIP "" CACHE STRING "Sources to leave out of this build")
+if(PM_SKIP)
+    list(FILTER PERSON_SOURCES EXCLUDE REGEX "${PM_SKIP}")
+endif()
+
 add_executable(person WIN32 ${PERSON_SOURCES})
 
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src" FILES ${PERSON_SOURCES})
@@ -41,6 +48,9 @@ target_include_directories(person PRIVATE "${PM_VULKAN_SDK}/Include")
 option(PM_PACKAGE "Build for the launcher's archive" OFF)
 if(NOT PM_PACKAGE)
     target_compile_definitions(person PRIVATE PM_SHADER_DIR=L\"${CMAKE_CURRENT_SOURCE_DIR}/shaders/\")
+else()
+    # Players get the whole card and every core (src/gpu/LoadGuard.h).
+    target_compile_definitions(person PRIVATE PM_NO_LOAD_GUARD)
 endif()
 target_compile_definitions(person PRIVATE
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -66,11 +76,11 @@ foreach(i RANGE 0 11)
         list(APPEND PM_DXC_ARGS -fvk-bind-register b${i} 0 ${i} 0)
     endif()
 endforeach()
-foreach(i RANGE 0 19)
+foreach(i RANGE 0 20)
     list(APPEND PM_DXC_ARGS -fvk-bind-register t${i} 0 ${i} 1)
 endforeach()
 foreach(i RANGE 0 5)
-    math(EXPR b "20 + ${i}")
+    math(EXPR b "21 + ${i}")
     list(APPEND PM_DXC_ARGS -fvk-bind-register s${i} 0 ${b} 1)
 endforeach()
 # The ray scene: HLSL space1, descriptor set 3. Shader files called rt_* may

@@ -293,6 +293,49 @@ float3 faceFolds(float3 p, bool woman) {
     return g;
 }
 
+// ------------------------------------------------------------------ the rain
+// How wet this point of the body is, from the six places WetBody.h keeps, by
+// where it lies on the mesh as it was modelled. Cloth takes water in patches
+// with a crooked edge, so it creeps down a back and up from a hem.
+float bodyWetAt(float3 rest, bool head)
+{
+    float y = rest.y, w;
+    if (head) w = gBodyWet.x;
+    else {
+        bool arm = abs(rest.x) > .235;
+        w = lerp(gBodyWet.z, gBodyWet.y, smoothstep(1.20, 1.42, y));
+        if (!arm) {
+            w = lerp(gBodyWet.w, w, smoothstep(.82, .98, y));
+            w = lerp(gBodyWetLow.x, w, smoothstep(.38, .60, y));
+            w = lerp(gBodyWetLow.y, w, smoothstep(.07, .13, y));
+        }
+        float2 q = float2(rest.x + rest.z*.8, y);
+        float n = .65*eyeNoise(q*float2(17,9)) + .35*eyeNoise(q*float2(61,37) + 5);
+        w = smoothstep(n*.55, n*.55 + .45, w);
+    }
+    return w;
+}
+
+// Drops standing on skin, some of them on their way down. Millimetres, head
+// frame; xy the slope, z how much of a drop is here.
+float3 skinBeads(float3 p, float amount)
+{
+    float3 sum = 0;
+    for (int k = 0; k < 2; ++k) {
+        float cell = k ? 3.1 : 6.3;
+        float2 q = float2(p.x + (k ? 11.3 : 0) + .35*p.z, p.y)/cell;
+        float lane = eyeHash(float2(floor(q.x), 3+k));
+        if (lane > .74) q.y += gCamPos.w*(lane-.6)*4.0;
+        float2 id = floor(q), f = q-id-.5;
+        float r = eyeHash(id+7.1*k);
+        f -= .30*(float2(eyeHash(id+1.7), eyeHash(id+4.9))-.5);
+        float size = (.16+.26*r)*step(1-.62*amount, eyeHash(id+9.3));
+        float d = length(f);
+        if (d < size) { float u = d/size; sum += float3(-f/max(size,.01)*u*.9, 1)*(1-u*u*u*u); }
+    }
+    return sum;
+}
+
 float4 PSMain(VSOut i) : SV_Target
 {
     float3 N = normalize(i.nrm);
@@ -377,10 +420,40 @@ float4 PSMain(VSOut i) : SV_Target
 
     // Rain wets skin and cloth too, strongest on the surfaces that face the
     // sky. No snow build-up here - the body keeps moving, so nothing settles.
-    float wet = ball ? 0 : saturate(gWet.x) * lerp(0.45, 1.0, saturate(N.y * 0.5 + 0.5));
+    // Somebody with a wetness of their own (gBodyWetLow.w) goes by that: the
+    // street says nothing about a man who has just come out of a door.
+    bool scalp = portrait && roughness > .69;
+    bool own = gBodyWetLow.w > .5, hairy = scalp || raw == 106 || slice == SLICE_HAIR;
+    bool bareSkin = !hairy && (portrait || raw == 0 || raw == SLICE_UNIQUE_SKIN || raw == SLICE_LOWERLIP || (raw >= 40 && raw <= 44));
+    float soak = 0, film = 0, wet = 0;                 // wet: rain on the skin, for livingSkin()
+    if (!own) {
+        wet = ball ? 0 : saturate(gWet.x) * lerp(0.45, 1.0, saturate(N.y * 0.5 + 0.5));
+        baseColor *= lerp(1.0, bareSkin ? 0.93 : 0.68, wet);
+        roughness  = lerp(roughness, bareSkin ? 0.30 : 0.10, wet);
+    } else if (!ball && !eye) {
+        soak = bodyWetAt(i.rest, portrait || raw == 106);
+        film = gBodyWetLow.z * lerp(.45, 1.0, saturate(N.y*.5+.5));
+        if (bareSkin) {
+            // Skin takes no water in: it carries it, in a sheet and in drops.
+            soak = 0;
+            film = max(film, .35*gBodyWet.x);
+            wet = film;
+            baseColor *= 1 - .08*film;
+            roughness = lerp(roughness, .24, .75*film);
+        } else if (hairy) {
+            baseColor *= lerp(1.0, .46, soak);
+        } else {
+            // Water between the fibres: darker and deeper in colour, and the nap
+            // lies down. It shines only where water stands on it.
+            float grey = dot(baseColor, float3(.2126,.7152,.0722));
+            baseColor = max(lerp(grey.xxx, baseColor, 1 + .22*soak), 0) * lerp(1.0, .44, soak);
+            roughness = lerp(roughness, lerp(min(roughness,.56), .27, film*saturate(N.y*.7+.5)), soak);
+            if (i.rest.y < .12) roughness = lerp(roughness, .17, soak);
+        }
+    }
+
     // Only skin scatters. Eyes are wet glass over a pigment, hair is a fibre,
     // cloth is cloth. The slice the vertex carries already says which.
-    bool scalp = portrait && roughness > .69;
     bool skin = ((portrait && !scalp) || raw == 0 || raw == SLICE_LOWERLIP || raw == SLICE_LIDUP || raw == SLICE_LIDLO ||
                  raw == SLICE_GUM || raw == SLICE_LOWERGUM || (raw >= 40 && raw <= 44) ||
                  raw == SLICE_UNIQUE_SKIN);
@@ -453,7 +526,16 @@ float4 PSMain(VSOut i) : SV_Target
             baseColor *= 1 - .10*k*saturate(s.w);
         }
     }
-    if (scalp) shadeRough = .94;
+    if (portrait && skin && film > .02 && headPoint.z > -20) {
+        float mm = length(fwidth(headPoint)), near = 1-smoothstep(.25,.9,mm);
+        if (near > 0) {
+            float3 bead = skinBeads(headPoint, film)*near;
+            float3 slope = bead.x*normalize(gBones[6][0].xyz) + bead.y*normalize(gBones[6][1].xyz);
+            N = normalize(N - (slope - N*dot(slope,N))*.85);
+            shadeRough = lerp(shadeRough, .07, saturate(bead.z));
+        }
+    }
+    if (scalp) shadeRough = lerp(.94, .40, soak);
     float strandId = 0, strandAt = 0;
     if (raw == 106) {
         // Each fibre is a small cylinder with its own shade; roots sit in the dark.
@@ -461,7 +543,7 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor *= lerp(.66,1.34,strandId) * lerp(.70,1.0,smoothstep(.0,.18,i.col.x));
         N = normalize(N + normalize(i.tan.xyz)*strandAt*.9);
         baseColor *= lerp(.50,1.06,ao);                // the lower layers are shaded from lamps as well as from the sky
-        shadeRough = .88;
+        shadeRough = lerp(.88, .38, soak);             // wet strands lie together and shine as one
     }
     if (skin && raw != SLICE_GUM && raw != SLICE_LOWERGUM && !(live && i.col.z > .8 && headPoint.y < -25)) {
         gRainOnSkin = wet;
@@ -539,9 +621,10 @@ float4 PSMain(VSOut i) : SV_Target
         float3 H = normalize(V + L);
         float3 tint = lerp(baseColor, sqrt(max(baseColor, 0.0)), 0.55);
         float sheen = sheenLobe(saturate(dot(N, H)), saturate(NoL), max(NoV, 0.05), 0.42);
-        c += tint * gLightColor.rgb * sheen * saturate(NoL) * sh * 0.85;
+        float nap = 1.0 - .85*soak;                     // wet fibres do not stand up
+        c += tint * gLightColor.rgb * sheen * saturate(NoL) * sh * 0.85 * nap;
         float graze = pow(1.0 - NoV, 3.0);
-        c += tint * gSky.rgb * graze * ao * 0.16;
+        c += tint * gSky.rgb * graze * ao * 0.16 * nap;
     }
     else if (raw == SLICE_UNIQUE)
     {

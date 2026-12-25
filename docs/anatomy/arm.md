@@ -1,7 +1,8 @@
 # Shoulder, arm and hand
 
 Session anat-arm, 25 December 2026. Contract: `PLAN.md`. Files: `forge/lib/anatomy/arm.h`, `arm_tools.inl` (tubes,
-lumps, joining), `arm_bones.inl`, `arm_hand.inl`, `arm_muscles.inl`, `arm_flesh.inl` (soft pads).
+lumps, joining), `arm_bones.inl`, `arm_hand.inl`, `arm_muscles.inl`, `arm_flesh.inl` (soft pads), `arm_bend.inl` (helper bones for
+bends, not included by `arm.h`).
 
 ## What is built
 
@@ -17,7 +18,7 @@ lumps, joining), `arm_bones.inl`, `arm_hand.inl`, `arm_muscles.inl`, `arm_flesh.
   `adductor_pollicis`. Deltoid is eleven slips in three heads; triceps three heads, biceps two. `thumb_extensors` is one part.
 * **Tendons** are parts of their own (`<muscle>_tendon`, layer Tendon). Finger tendons are cut at the joints
   (`_tendon`, `_tendon_1` ...), because the grid over a box round a bent finger is coarser than a tendon.
-* **Soft pads** (`arm_flesh.inl`, layer Fat): `finger_fat_1..5`, `palm_fat` (palm, both balls, webs, wrist), `elbow_fat` (front of the elbow and between
+* **Soft pads** (`arm_flesh.inl`, layer Fat): `armpit_fat`, `arm_back_fat` (only where there is any: women, the stout, the old), `finger_fat_1..5`, `palm_fat` (palm, both balls, webs, wrist), `elbow_fat` (front of the elbow and between
   the long muscles). Written as sizes ON THE SKIN; what `skin.h` lays over a hand is taken off (`skin` in `armFat`). **If `Flesh::thickness()`
   changes below the wrist, change that line too**, or every finger changes its width.
 * `giveMuscle` cuts a muscle back to 2.7 mm under the surface of every bone present, ribs included. Neighbours overlap below the surface on
@@ -57,14 +58,15 @@ Girth over bones and muscles alone (convex tape, seed 0, muscle .5), and what is
 * **Bones** (`boneThick`): .06 of the thickness per deviation, elbow and wrist marks with them. That is 3.7 mm on an elbow of
   62 mm. **Hand** (`hands`): .06 of thickness of bones and muscles; the joints stay on `handFrame()`, so length and
   spread of the fingers do not change. Both spreads are from memory (elbow and hand breadth differ by 5 to 6%), to be checked.
-* **Muscle** (`Size::grow`, `amp`): by group, .84 at 0, 1 at .5, 1.17 at 1, and at 2: shoulder 1.80, upper arm 1.62, forearm 1.42.
+* **Muscle** (`Size::grow`, `amp`): by group, .84 at 0, 1 at .5, 1.17 at 1, and at 2: shoulder 1.80, upper arm 1.62, forearm 1.42 (woman 1.52, 1.42, 1.32).
   All growth is by height: full over the middle of the limb, .40 at the elbow, .25 at the wrist. All flesh at one height
   moves out together, so neighbours are pushed and not swallowed. Depth grows faster than breadth (power 1.2 against .9), the joining
   radius of the heads stays: a big arm shows its heads. Factors were chosen by the girths below, which are from memory.
 * **Tension** (`Flesh::pulled`): each head draws together by a fifth along its own line and is thickened until its volume is
   what it was. Tendons of biceps, triceps, inner wrist and back of the hand lift by 1 to 5 mm.
-* **Age** (45 to 80, smooth): finger joints up to 20% thicker, knuckles 10%; muscles of the hand 26% thinner, those between the
-  bones 38% and 1.6 mm deeper. Loss of muscle elsewhere is `shape.muscle`'s, or it would count twice.
+* **Age** (45 to 80, smooth): finger joints up to 27% thicker, knuckles 14%; muscles of the hand 26% thinner, those between the
+  bones 38% and 1.6 mm deeper. The bellies of the arm are 13% thinner at 80; what a person loses
+  by not training is `shape.muscle`'s.
 * Bones do not depend on muscle, except 1 mm on the deltoid's crest above 1.
 
 | muscles and bones, cm | thin (1) | ordinary | athlete (3) | bodybuilder (4) | the same, tense | strongman (5) |
@@ -88,10 +90,10 @@ that cannot be nearer, a shape leaves out bones too far to cut it. The vertices 
 Meshing one arm took 5.5 s of processor time before and takes 4.4 to 4.9 s now, with six more parts (179 against 198 thousand vertices): a small gain.
 The clock time of a whole build was not compared, the computer was full (33 to 43 s for one arm).
 
-## Two rounds of review (25 December)
+## Rounds of review (25 December)
 
-Each round: the finished skin on the whole person, 24 views of the arm, reviewed by an agent that did not know our opinion.
-Published sizes are from memory (Garrett, DIN 33402, ANSUR), not looked up.
+Each round: the finished skin on the whole person, reviewed by an agent that did not know our opinion.
+Published sizes: ANSUR II as quoted by secondary sources, not looked up in the report itself.
 
 | Round | Found | Done |
 | --- | --- | --- |
@@ -104,6 +106,15 @@ Published sizes are from memory (Garrett, DIN 33402, ANSUR), not looked up.
 | 2 | palm too narrow and the same for every `hands` | borders follow `hands`: 78 to 92 mm |
 | 2 | no head of the ulna, cuff at the thumb, webs too high, gutters in the forearm | bone 4.5 mm outwards, tubes end inside, webs 4 mm lower, pads between the muscles |
 | 2 | collarbone and front of the deltoid lost in one slope | collarbone 2 mm forward, front and side slips 1 to 2 mm thicker |
+| 3 | cave in front of the armpit, torn crater at the rear of the bodybuilder | `armpit_fat`: front fold, rear fold and a vault between them, on the collarbone, placed in the open pose |
+| 3 | the palm ends early, a plate between the fingers | pads under the fingers 3 to 7 mm farther out, thicker saddles |
+| 3 | the deltoid of the strong sits like a cap | thicker origin, narrower lower end |
+| 4 | a strong woman has a man's muscle; her fingers do not taper; tendons too strong | tops 1.52 / 1.42 / 1.32; `kHerTaper`; tendons .9 mm lower and thinner |
+| 4 | no softness at the back of her arm | `arm_back_fat` |
+| 5 | the very stout have the hand of the thin; the bodybuilder has everybody's hand | fat on fingers 1.7 mm a unit, tendons buried 2.7 mm a unit; balls of the hand grow with training |
+| 5 | round patches on chest and back of figures 5 and 7, hooked hole at the rear armpit | **not the arm**: they stay without the arm's fat, triceps, latissimus and teres. `bothPoses` of the skin |
+| 6 | twelve people, one hand a sex | thick knuckles with thin bones of the finger or the other way (`gnarl`: `boneThick` against `hands`), balls of the hand by `calf`. Lengths stay: they are the game's |
+| 7 | 75 looks like a leaner 20 | muscle 13% thinner in width (a quarter of the section), tendons stand out more, end joints 27% thicker, soft back of the arm hangs lower |
 
 Sizes on the skin, millimetres, breadth x depth (scratch copy of the skin's recipe for the hand):
 
@@ -134,9 +145,9 @@ Seen on a man, a woman and figure 7 (scratch viewer, not the game): arm at 88 an
 wrist +-60, forearm turned +-85, fist, grip.
 
 What it needs: **skin** weights from these functions; **game** ten more matrices: `MAX_BONES` is 96 (`shaders/common.hlsli`, `kMaxBones`), seven are free.
-What is left for a stored correction: the fold in front of the armpit with the arm forward and up (the skin folds through itself there),
+What is left for a stored correction: the fold in front of the armpit with the arm forward, 88 degrees and more (the skin folds through itself there, longest on the heavy; today's two bones do it too),
 the crease in the elbow past 130 degrees.
-The game's fist (`Hands.cpp`) is open: 76 to 82 / 98 / 62 degrees leave a hollow. Closed: 88 + finger / 106 / 74, thumb 22, 28, 60, spread -26.
+The game's fist (`Hands.cpp`) is open: 76 to 82 / 98 / 62 degrees leave a hollow. Closed: 94 + finger / 112 / 84, thumb 34, 38, 72, spread -26: the thumb lies over the fingers.
 
 Checked by `forge_test_anatomy_bend` (a second): shares make up one and do not jump, no helper turns more than 1.6 degrees when the arm turns one, -20 to 210 to the side, -20 to 175 forward, +-90 of the forearm.
 
@@ -159,12 +170,13 @@ Checked by `forge_test_anatomy_bend` (a second): shares make up one and do not j
 
 ## Left
 
-* Seen on the skin, not in the arm's files: the raised arm shrinks to a stem at the shoulder, a round pit in the chest of figure 4, puckers in the armpit,
-  pinched wrist and elbow in deep bends, no relief of the nails, an open fist. List: `anat-arm-skin-faults.md` in the shared notes.
+* Seen on the skin, not in the arm's files: puckers and a hooked hole in the armpit, round patches beside it on the very heavy, no relief of the nails.
+  Until the helper bones are in the game: a stem at the raised shoulder, pinched wrist and elbow, and an open fist. List: `anat-arm-skin-faults.md` in the shared notes.
 * Not looked at from 15 m.
 * Palm 5 mm narrower than published (knuckles are the game's joints); little change of the deltoid shows through the skin.
 * Thicker rims where muscles meet bones, to get rid of the last flipped edges.
-* Numbers are from memory; compare with published measurements in the review.
+* A woman's forearm has no carrying angle (12 to 15 degrees; a man 7 to 10): the rig puts elbow and wrist on one line.
+* Random people are alike in muscle and fat (`personWho`, the lead's).
 * No lumbricals, no retinacula.
 * The rear deltoid is lumpy where its slips meet under the corner of the acromion; the inner edge of infraspinatus and
   subscapularis is scalloped. Both lie under trapezius, fat and skin.

@@ -40,10 +40,11 @@ void SkinState::setTan(const float share[kSkinRegions]) {
     publish();
 }
 
-void SkinState::setNature(uint32_t seed, float age) {
+void SkinState::setNature(uint32_t seed, float age, float female) {
     const auto own = [seed](uint32_t k) { uint32_t h = (seed + k * 977u) * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return (float)(h & 1023u) / 1023.0f; };
     m_blushes = lerpf(.70f, 1.20f, own(1)); m_sweats = lerpf(.70f, 1.20f, own(2)); m_shows = lerpf(.65f, 1.25f, own(3));
     m_old = ramp(45.0f, 80.0f, std::isfinite(age) ? age : 30.0f);
+    m_female = std::isfinite(female) ? saturate(female) : 0.0f;
 }
 
 void SkinState::update(float dt, const SkinDrive& d, const FigureShape& shape) {
@@ -70,18 +71,21 @@ void SkinState::update(float dt, const SkinDrive& d, const FigureShape& shape) {
 
     // The sweat of heat comes from BodyHeat; hard work and a fright bring some at once.
     const float wash = saturate(d.rinse);
-    const float damp_ = saturate(std::max({ saturate(d.sweat), .85f * ramp(.25f, .90f, m_heat), .3f * saturate(d.fear) }));
-    ease(m_sweat, m_sweats * (1.0f - .30f * m_old) * damp_ * (1.0f - wash), 16.0f, wash > .3f ? 4.0f : 70.0f, dt);
+    // A heavy body makes more heat at the same pace, a trained one begins to sweat sooner.
+    const float heavy = ramp(.5f, 1.6f, shape.fat), begins = .25f - .08f * heavy - .05f * ramp(.6f, 1.0f, shape.muscle[kThighMuscles]);
+    float damp_ = saturate(std::max({ saturate(d.sweat), .85f * ramp(begins, .90f, m_heat), .3f * saturate(d.fear) }));
+    damp_ -= .30f * m_female * ramp(.45f, 1.0f, damp_);        // she begins at the same heat but gives less at the most (Gagnon and Kenny 2012)
+    ease(m_sweat, m_sweats * (1.0f + .30f * heavy) * (1.0f - .30f * m_old) * damp_ * (1.0f - wash), 16.0f, wash > .3f ? 4.0f : 70.0f, dt);
     ease(m_run, ramp(.45f, .95f, m_sweat), 14.0f, 30.0f, dt);
 
     ease(m_goose, (1.0f - .40f * m_old) * saturate(std::max(1.0f - ramp(26.0f, 30.0f, d.skinC), .55f * saturate(d.fear))) * (1.0f - m_blush), 4.0f, 14.0f, dt);
 
     // Veins stand on what is dry and trained, and swell with work and heat.
     const float arms = std::max(shape.muscle[kForearmMuscles], shape.muscle[kUpperArmMuscles]);
-    const float dry = 1.0f - ramp(.12f, .80f, shape.fat);
+    const float dry = (1.0f - .15f * m_female) * (1.0f - ramp(.12f, 1.3f, shape.fat + .20f * m_female));
     const float swell = std::max(m_blush, ramp(33.5f, 35.5f, d.skinC));
     // Old skin is thin and has little fat under it: the veins of the forearm stand without any training.
-    const float bare = std::max(dry * lerpf(.30f, 1.0f, ramp(.4f, 1.5f, arms)), .60f * m_old * (1.0f - ramp(.4f, 1.2f, shape.fat)));
+    const float bare = std::max(dry * std::min(lerpf(.30f, 1.0f, ramp(.4f, 1.5f, arms)) + .30f * (1.0f - ramp(.05f, .25f, shape.fat + .20f * m_female)), 1.0f), .60f * m_old * (1.0f - ramp(.4f, 1.2f, shape.fat)));
     ease(m_vein, saturate(m_shows * bare) * lerpf(.55f, 1.0f, swell) * (1.0f - .6f * chill), 12.0f, 40.0f, dt);
 
     // A sunny day outdoors (a quarter of it in full sun) takes an eighth of the way to brown; it fades in weeks.
@@ -95,11 +99,12 @@ void SkinState::update(float dt, const SkinDrive& d, const FigureShape& shape) {
 
 void SkinState::publish() {
     float* const value[8] = { &m_blush, &m_face, &m_pallor, &m_blue, &m_goose, &m_sweat, &m_run, &m_vein };
-    for (int i = 0; i < 8; ++i) if (m_holds & (1u << i)) *value[i] = m_held[i];
+    const float own[8] = { m_blushes * (1.0f - .35f * m_old), 1, 1, 1, 1.0f - .40f * m_old, m_sweats * (1.0f - .30f * m_old), 1, m_shows };     // a held value is what the average person shows
+    for (int i = 0; i < 8; ++i) if (m_holds & (1u << i)) *value[i] = saturate(m_held[i] * own[i]);
     if (m_holds & (1u << 8)) m_tan[kSkinHead] = m_tan[kSkinForearm] = m_held[8];     // the lines stay where the shirt was
     m_look.blush = byte(m_blush); m_look.face = byte(m_face); m_look.pallor = byte(m_pallor); m_look.blue = byte(m_blue);
     m_look.goose = byte(m_goose); m_look.sweat = byte(m_sweat); m_look.run = byte(m_run);
-    m_look.vein = byte(m_vein);
+    m_look.vein = byte(m_vein); m_look.female = byte(m_female);
     for (int i = 0; i < kSkinRegions; ++i) m_look.tan[i] = byte(m_tan[i]);
     m_look.seed = m_seed;
     m_look.on = 255;

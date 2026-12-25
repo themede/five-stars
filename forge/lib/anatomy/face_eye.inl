@@ -2,13 +2,13 @@
 // Authored on +X in metres. The opening is a closed curve in the frontal plane laid on a "bed":
 // the ball, widened towards both corners, which stand a little outside the ball.
 struct Eye {
-    Vec3 c, en, ex; float R = 11.8f*mm, limbus = 5.7f*mm, vc[3]; Line upper, lower, shut, crease; Sampled2 ap, zone; float open, full, bag, hood, trough; Tube tear, lash;
+    Vec3 c, en, ex; float R = 11.8f*mm, limbus = 5.7f*mm, vc[3]; Line upper, lower, shut, crease; Sampled2 ap, zone; float open, full, bag, hood, trough, epi; Tube tear, lash;
     float bedX0, bedX1; bool female;
     static float up(float u) { return std::pow(std::max(0.f, std::sin(kPi*std::pow(saturate(u), .93f))), .78f)*lerpf(.45f, 1.f, step01(0, .24f, u)); }
     static float dn(float u) { return std::pow(std::max(0.f, std::sin(kPi*std::pow(saturate(u), 1.14f))), .85f)*lerpf(.35f, 1.f, step01(0, .26f, u)); }
-    Eye(const Body& b, const Look& l) : c(b.at("eye")), open(l.eyeOpen), full(l.foldFull), bag(l.bag), hood(l.hood), trough(l.trough), female(b.who.female) {
+    Eye(const Body& b, const Look& l) : c(b.at("eye")), open(l.eyeOpen), full(l.foldFull), bag(l.bag), hood(l.hood), trough(l.trough), epi(l.fold2), female(b.who.female) {
         const float t = std::tan(l.eyeTilt*kPi/180), w = 28.4f*mm*l.eyeWidth; const float mid = c.y - .3f*mm;
-        en = Vec3(c.x - 15.6f*mm*l.eyeWidth, mid - t*w*.5f, c.z + 9.2f*mm); ex = Vec3(en.x + w, mid + t*w*.5f, c.z + 2.8f*mm);
+        en = Vec3(c.x - 15.6f*mm*l.eyeWidth, mid - t*w*.5f, c.z + 9.2f*mm); en = en + Vec3(1.7f, -.6f, .3f)*(epi*mm); ex = Vec3(en.x + w - 1.7f*epi*mm, mid + t*w*.5f, c.z + 2.8f*mm);
         Line awake, awakeLow; const float hu = (female ? 4.9f : 4.2f)*l.eyeHeight*mm, hl = 5.3f*lerpf(1, l.eyeHeight, .6f)*mm; const int n = 40; vc[0] = 1.9f*mm*l.crease; vc[1] = 3.3f*mm*l.crease; vc[2] = 2.6f*mm*l.crease*(1 - .8f*hood);
         for (int i = 0; i <= n; ++i) { const float u = (float)i/n, x = lerpf(en.x, ex.x, u), y = lerpf(en.y, ex.y, u); const float lo = y - hl*dn(u), hi = y + hu*up(u), sh = lo + .06f*(hi-lo);
             auto on = [&](float yy) { return onBed(x, yy); }; const float a = lerpf(sh, hi, l.eyeOpen), d = lerpf(sh, lo, l.eyeOpen);
@@ -22,6 +22,7 @@ struct Eye {
     float ball(const Vec3& p) const { const Vec3 q = p - c; return std::min(length(q) - R, length(q - Vec3(0,0,5*mm)) - 7.8f*mm); }
     float bed(const Vec3& p) const { return smin(length(p - c) - R, sdCapsule(p, en + Vec3(2.5f,0,-4)*mm, ex + Vec3(-1.5f,0,-4)*mm, 4*mm), 6*mm); }
     Vec3 onBed(float x, float y) const { float z = c.z + 24*mm; for (int i = 0; i < 40; ++i) { const float d = bed(Vec3(x,y,z)); if (d < .01f*mm) break; z -= d*.9f; } return Vec3(x, y, std::max(z, c.z)); }
+    float side0(float x) const { return lerpf(en.y, ex.y, clampf((x-en.x)/(ex.x-en.x), 0, 1.3f)); }      // the line between the corners
     // Which lid a place belongs to: above 0 the upper one.
     float side(const Vec3& p) const { const float u = (p.x-en.x)/(ex.x-en.x); return p.y - lerpf(en.y, ex.y, u); }
     // Lid with everything behind it, no opening yet.
@@ -40,6 +41,7 @@ struct Eye {
         d = smin(d, sdCapsule(p, ex + Vec3(-2,0,-8)*mm, ex + Vec3(3.5f,1,-20)*mm, 5*mm), 13*mm);     // and carries the outer corner back to the rim of the socket
         // With the years a groove runs under the bag, deepest towards the nose. A dent of limited depth.
         if (trough > 0) { const float u = (p.x-en.x)/(ex.x-en.x); d += trough*mm*bump(z - 11*mm, 2.6f*mm)*step01(1*mm, -4*mm, side(p))*step01(-.25f, .1f, u)*(1 - .7f*step01(.3f, 1.05f, u))*step01(c.z - 6*mm, c.z + 1*mm, p.z); }
+        if (epi > 0) d = smin(d, sdCapsule(p, en + Vec3(4.5f,6.0f,1.4f)*mm, en + Vec3(-1.6f,-2.2f,-.6f)*mm, 2.0f*mm) + (1 - epi)*2.5f*mm, 4*mm);      // the fold runs down past the inner corner
         return smin(d, smax(smax(solid(p, a), z - 8.5f*mm, 5*mm), c.z - 1.5f*mm - p.z, 8*mm), lerpf(12, 8, step01(-6*mm, 0, side(p)))*mm);
     }
     float cut(const Vec3& p, float d) const {
@@ -54,7 +56,7 @@ struct Eye {
         // Iris: a shallow cone 3 mm behind the front of the cornea, a hole for the pupil in it.
         b.pair("iris", Layer::Eye, s, [o](const Vec3& p) { const Vec3 q = p - o; const float x = std::sqrt(q.x*q.x + q.y*q.y); return std::max(std::max(x - 6.0f*mm, 1.9f*mm - x), std::fabs(q.z - 9.6f*mm + .08f*x) - .5f*mm); }, c + Vec3(-7,-7,7)*mm, c + Vec3(7,7,11)*mm);
         Vec3 lo, hi; tear.s->box(lo, hi, 1*mm); b.pair("tear_line", Layer::Eye, s, tear, lo, hi);
-        const Vec3 k = caruncle(); b.pair("caruncle", Layer::Eye, s, [k](const Vec3& p) { return ellipsoid(p - k, Vec3(2.1f,1.5f,1.7f)*mm); }, k - Vec3(3,3,3)*mm, k + Vec3(3,3,3)*mm);
+        const Vec3 k = caruncle(); b.pair("caruncle", Layer::Eye, s, [k](const Vec3& p) { return ellipsoid(p - k, Vec3(3.2f,1.6f,1.9f)*mm); }, k - Vec3(4,3,3.4f)*mm, k + Vec3(4,3,3.4f)*mm);
         auto lid = [e](bool upper) { return [e,upper](const Vec3& p) { const float a = e.ap(p.x, p.y), sd = upper ? -e.side(p) : e.side(p); const float h = std::max(0.f, e.bed(p));
             float d = smax(e.solid(p, a), e.zone(p.x, p.y) - (upper ? 9.f : 7.f)*mm, 2*mm); d = smax(d, e.flare()*std::min(h, 2.2f*mm) - a, 1.0f*mm); d = smax(std::max(d, -(std::min(e.bed(p), e.ball(p)) - .12f*mm)), e.c.z - 2.5f*mm - p.z, 1*mm); return std::max(d, sd); }; };
         const Vec3 l0(en.x - 11*mm, c.y - 17*mm, c.z - 4*mm), l1(ex.x + 11*mm, c.y + 19*mm, c.z + 20*mm);
@@ -64,5 +66,5 @@ struct Eye {
             const float pad = sdCapsule(q, Vec3(-7,-10,6)*mm, Vec3(8,-9.6f,4)*mm, lerpf(1.9f, 3.6f, std::min(fat, 1.6f))*mm); return std::max(smin(std::max(cone, q.z - 4*mm), pad, 4*mm), -(length(q) - e.R - .3f*mm)); }, c + Vec3(-24,-20,-34)*mm, c + Vec3(17,17,16)*mm);
         b.mark("endocanthion", en); b.mark("exocanthion", ex);
     }
-    Vec3 caruncle() const { return en + Vec3(2.7f, .1f, -1.7f)*mm; }
+    Vec3 caruncle() const { return en + Vec3(3.4f, .0f, -2.6f)*mm; }
 };

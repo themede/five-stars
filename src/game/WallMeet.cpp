@@ -85,12 +85,13 @@ WallMeet::Hit WallMeet::first(const Vec3& pos, const Vec3& dir, float reach) con
             const float r = reach + m_radius + 0.1f;
             if (std::fabs(pos.x - o.center.x) > o.half.x + r || std::fabs(pos.z - o.center.z) > o.half.z + r) continue;
             const float top = o.center.y + o.half.y;
-            if (pos.y >= top - 0.12f && 2.0f * o.half.y < 2.55f) continue;       // he stands on it
+            if (pos.y >= top - 0.12f && 2.0f * o.half.y < Obstacle::kFloorMax) continue;       // he stands on it
             if (m_loose && m_loose->isMovableSlot((int)i) && m_loose->slotMass((int)i) < cfg.pushMass) continue;
             box(pos, dir, reach, o.center, Vec3(1, 0, 0), o.half.x, o.half.z, top - pos.y, &o, best);
         }
     if (m_cars)
         for (const VehicleSense& c : *m_cars) {
+            if (c.rider == 0) continue;         // he is on it
             if (lengthXZ(c.bodyVel) > 1.0f || std::fabs(c.yawRate) > 0.3f) continue;     // that one is met, not walked round
             if (lengthXZ(pos - c.pos) > c.halfLength + c.halfWidth + m_radius + reach) continue;
             const Vec3 f = normalizeSafe(Vec3(c.fwd.x, 0.0f, c.fwd.z), Vec3(0, 0, 1));

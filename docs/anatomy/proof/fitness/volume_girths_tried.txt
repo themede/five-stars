@@ -1,0 +1,21 @@
+Second version of skin_girths.patch. Men and stout women and seeds: women's slope does not touch them or hardly (measured with 1.8); the seven women below with 1.55.
+man bodybuilder         96.9   30.2   7.2% |     91.9     92.6   -0.8% ok  
+man athlete             82.2   25.7  11.4% |     77.9     79.7   -2.3% ok  
+man strongman          132.4   41.3  30.4% |    129.3    131.5   -1.7% ok  
+man thin                60.0   18.7   9.6% |     60.7     58.8   +3.3% ok  
+man runner              69.7   21.7   9.0% |     68.1     67.7   +0.6% ok  
+man obese              145.4   45.4  48.2% |    144.2    149.4   -3.5% ok  
+man stout               99.2   31.0  33.0% |     99.9     99.9   +0.0% ok  
+woman stout             98.1   30.6  41.0% |     97.9     99.7   -1.9% ok  
+man seed 5              82.7   25.8  23.7% |     83.1     82.2   +1.1% ok  
+man seed 3              80.4   25.1  24.5% |     83.5     80.1   +4.2% ok  
+woman seed 5            79.6   24.8  31.7% |     79.8     79.9   -0.2% ok  
+woman seed 3            77.7   24.3  32.5% |     81.3     78.2   +3.9% ok  
+man ordinary            73.6   23.0  15.0% |     70.6     72.2   -2.3% ok  
+woman bodybuilder       87.5   27.3  14.3% |     82.4     84.6   -2.6% ok  
+woman strongman        127.6   39.8  38.4% |    130.9    128.3   +2.0% ok  
+woman athlete           76.0   23.7  19.0% |     71.7     74.5   -3.7% ok  
+woman thin              56.1   17.5  17.0% |     56.9     55.4   +2.8% ok  
+woman runner            64.6   20.2  16.3% |     62.9     63.3   -0.7% ok  
+woman obese            147.0   45.9  54.6% |    144.6    152.3   -5.0% FAIL
+woman ordinary          69.5   21.7  23.0% |     65.8     68.9   -4.4% ok  

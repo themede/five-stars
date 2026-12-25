@@ -1,0 +1,149 @@
+// =============================================================================
+//  NyDetail.h - how a part of New York is handed to the game.
+//
+//  The district is made by many hands: one file lays the elevated railway, one
+//  the piers, one the clutter on the pavements. Each fills an NyDetail and knows
+//  nothing about the renderer, the physics or the map; those three read it.
+//
+//  Pure data and plain geometry. No device, so a test can build a part and look
+//  at every triangle of it.
+// =============================================================================
+#pragma once
+#include <vector>
+#include "City.h"
+#include "NewYork.h"
+#include "../render/MeshBuilder.h"
+#include "../render/Renderer.h"
+
+namespace pm {
+
+// Geometry over one patch of ground, sorted by what it is made of. Vertex colour
+// is a tint over the material's texture, about 0.05 (dark) to 0.7 (white paint).
+struct NyPart {
+    SimpleMeshData skin[(int)NySkin::Count];
+    SimpleMeshData glass;          // window panes, made by CityRender::bakeFacade only
+    SimpleMeshData paint;          // markings on a road: colour + (200,200,200)
+    SimpleMeshData glow;           // lamp glass: lit at night, colour is the light's
+    // Drawn only when the eye is nearer than this. 0: always (buildings, bridges).
+    // Small things: 60 to 160 m. Keep a patch under about 90 m across when it has one.
+    float range = 0.0f;
+    bool  lit = false;             // the glow burns by day too: a train, a room (found by itself)
+    bool  clean = false;           // mostly in a room: no soot from the street on it (found by itself)
+
+    SimpleMeshData& of(NySkin s) { return skin[(int)s]; }
+    bool   empty() const;
+    size_t tris() const;
+    void   bounds(Vec3& lo, Vec3& hi) const;
+};
+
+// A room, by its inside: what the player hears, how dark it is, whether it rains.
+struct NyRoom {
+    Vec3  lo, hi;
+    float ambient = 0.45f;         // sky light left, against the street's 1
+    float muffle = 0.5f;           // 0 the street, 1 a sealed cellar
+    char  name[32] = "";
+    bool  home = false;            // somebody's, or for sale: no strangers in it
+};
+// A place where F does something. What it does is the game's business (src/game);
+// a part only says that a counter, a bench or a lift is here.
+enum class NyUse : int {
+    Shop = 0,                      // id: ShopKind (src/game/Shops.h). Stand at the counter
+    Seat,                          // sit down facing yaw
+    Lift,                          // to `to`
+    Look,                          // read `name`
+    Work,                          // id: JobKind (src/game/Jobs.h). Where a job is given
+    Count
+};
+struct NyPlace {
+    NyUse use = NyUse::Look;
+    Vec3  pos;                     // where the player stands, feet
+    float radius = 1.2f, yaw = 0.0f;
+    int   id = 0;
+    Vec3  to;
+    char  name[48] = "";
+};
+
+struct NyDetail {
+    std::vector<NyPart>         parts;
+    // Ground taken away: no pavement is drawn there and nobody stands on it. Only
+    // inside a block's kerbs, never on a roadway. And where rooms are under the
+    // ground, so that whoever is down there stands on their floors.
+    std::vector<NyRect>         cuts, vaults;
+    std::vector<NyRoom>         rooms;
+    std::vector<NyPlace>        places;
+    std::vector<NewYork::Solid> solids;    // to walk into, drive into, shoot at
+    std::vector<CityLamp>       lamps;     // light sources, on after dark
+    std::vector<NyLabel>        labels;    // names for the map
+    std::vector<NyTree>         trees;     // drawn by the vegetation system
+
+    void solid(const Vec3& c, const Vec3& half, Surface s = Surface::Stone) { solids.push_back({ c, half, s, false, false }); }
+};
+
+// Parts by the square of ground they stand on, so distance and view can drop them.
+class NyPatches {
+public:
+    explicit NyPatches(float size = 80.0f, float range = 0.0f) : m_size(size), m_range(range) {}
+    NyPart& at(const Vec3& p);
+    void into(NyDetail& d);
+private:
+    struct Cell { int x, z; NyPart part; };
+    float m_size, m_range;
+    std::vector<Cell> m_cells;
+    size_t m_last = 0;
+};
+
+// A thing that moves: one mesh in its own space (x right, y up, +z forward, metres,
+// origin on the ground at its middle), drawn at each transform given that frame.
+struct NyModel {
+    NyPart part;
+    std::vector<Mat4> at;
+};
+
+// Something in the district that moves by itself: trains, boats, a carousel.
+// Built with the rest; update() writes each model's transforms and nothing else.
+struct NyMover {
+    std::vector<NyModel> models;
+    virtual ~NyMover() = default;
+    // `seconds` since the start, `hour` of the day 0..24, `eye` the camera. The
+    // same arguments must give the same picture: position is a function of time.
+    virtual void update(double seconds, float hour, const Vec3& eye) = 0;
+};
+
+// In one of the rooms, or anywhere under the pavement.
+inline bool nyIndoors(const std::vector<NyRoom>& rooms, const Vec3& p) {
+    if (p.y < -0.6f) return true;
+    for (const NyRoom& r : rooms)
+        if (p.x > r.lo.x - 0.2f && p.x < r.hi.x + 0.2f && p.y > r.lo.y - 0.2f && p.y < r.hi.y + 0.4f && p.z > r.lo.z - 0.2f && p.z < r.hi.z + 0.2f) return true;
+    return false;
+}
+// What is left of a rectangle when others are taken out of it.
+std::vector<NyRect> nyWithout(const NyRect& r, const std::vector<NyRect>& holes);
+
+// Triangles. Every face is given by the way it looks, so none can be inside out.
+namespace nymesh {
+// Corners in order round the face, either way round; `out` says which side is seen.
+void facing(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col);
+// Corners anticlockwise seen from outside.
+void quad(SimpleMeshData& m, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Vec3& col);
+void tri(SimpleMeshData& m, const Vec3& out, const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& col);
+// Axis aligned. No underside when it stands on the ground.
+void box(SimpleMeshData& m, const Vec3& c, const Vec3& h, const Vec3& col, const Vec3* roof = nullptr);
+// Any orientation: three half extents, at right angles.
+void block(SimpleMeshData& m, const Vec3& c, const Vec3& x, const Vec3& y, const Vec3& z, const Vec3& col);
+// A square bar from a to b, open ended.
+void beam(SimpleMeshData& m, const Vec3& a, const Vec3& b, float half, const Vec3& col);
+// A round bar from a to b, `ra` thick at a and `rb` at b, with caps.
+void rod(SimpleMeshData& m, const Vec3& a, const Vec3& b, float ra, float rb, const Vec3& col, int sides = 8);
+// Upright: a cylinder with a cone of `cone` metres on it.
+void drum(SimpleMeshData& m, const Vec3& c, float radius, float halfHigh, float cone, const Vec3& col, int sides = 14);
+// A ball, squashed by the half extents.
+void ball(SimpleMeshData& m, const Vec3& c, const Vec3& half, const Vec3& col, int rings = 6, int sides = 10);
+struct Ring { float r, y; };
+// A profile (radius, height), bottom to top, turned about the upright axis at c: urns, domes, posts.
+void lathe(SimpleMeshData& m, const Vec3& c, const std::vector<Ring>& profile, const Vec3& col, int sides = 16);
+// A flat outline in the xz plane, anticlockwise from above, raised from y0 to y1
+// with a top. Convex.
+void prism(SimpleMeshData& m, const std::vector<Vec3>& outline, float y0, float y1, const Vec3& col, const Vec3* roof = nullptr);
+}
+
+} // namespace pm

@@ -67,6 +67,19 @@ public:
     // Cannot be moved: seated, on a ladder, getting up (Knockdown pulls them
     // back to where they rise). Others go round.
     void pin(int who) { m_men[(size_t)who].share = 0.0f; }
+    // Runs into people instead of being slowed to a stand in front of them: what
+    // the two do about the speed is somebody else's (Crowd::pushes). One of the
+    // pair is enough. A contact is reported from `kNear` off the skin then.
+    void ram(int who) { m_men[(size_t)who].rams = true; }
+    // Runs on through whoever he has just pushed: they are no wall to him, the two
+    // bodies part mostly by the other one, and he keeps up to `pace` m/s into them.
+    void barge(int who, float pace) { Man& m = m_men[(size_t)who]; m.barge = pace; m.share *= 0.35f; }
+    // Has just been run into: for a moment nobody rams this one again, whoever
+    // did is held up by the body in front of him.
+    void spare(int who) { m_men[(size_t)who].spared = true; }
+    // Catching their balance from now on: those feet are nobody's to move, and
+    // what settle() added to them last frame is in the pose they start from.
+    void loose(int who) { m_men[(size_t)who].off = true; }
     // Somebody else parts this one from everybody: FloorPeople, whoever is low.
     void leave(int who) { m_men[(size_t)who].out = true; }
     void solve(float dt);
@@ -87,8 +100,8 @@ private:
     struct Man {
         const HumanRig* rig; Pose* pose;
         Vec3  pos, vel, shift, push;    // shift: travelled since the pose was made
-        float turn, mass, share, radius, height;
-        bool  off, low, posed, shaped, out;  // low: not upright
+        float turn, mass, share, radius, height, barge;
+        bool  off, low, posed, shaped, out, rams, spared;  // low: not upright
         int   stops, id;
         Stop  stop[6];
         BodyShape body;                 // where the pose was made, turned to the yaw of now

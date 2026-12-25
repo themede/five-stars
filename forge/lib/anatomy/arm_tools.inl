@@ -82,13 +82,13 @@ struct Size {
     explicit Size(const Body& body) : b(body) {
         const bool f = b.who.female; bone = (f ? .87f : 1.f)*(1 + kArmSpread*armHeavy(b.who)); meat = f ? .815f : 1.f; hand = handFrame(f).girth*(1 + kArmSpread*armHands(b.who));
         old = smoothstepf(45, 80, b.who.age); eY = b.at("j_elbow").y; sY = b.at("j_shoulder").y; wY = b.at("j_wrist").y;
-        handMeat = (.92f + .16f*std::min(1.f, muscle(kForearmMuscles)) + .08f*std::max(0.f, muscle(kForearmMuscles) - 1))*(1 + .06f*saturate(b.who.tense[kForearmMuscles]))*(1 - .26f*old);
+        handMeat = (.92f + .16f*std::min(1.f, muscle(kForearmMuscles)) + .15f*std::max(0.f, muscle(kForearmMuscles) - 1))*(1 + .06f*saturate(b.who.tense[kForearmMuscles]))*(1 - .26f*old);
     }
     static float smoothstepf(float a, float c, float x) { const float t = saturate((x-a)/(c-a)); return t*t*(3 - 2*t); }
     Size of(int g) const { Size s = *this; s.group = g; return s; }
     float muscle(int g) const { return clampf(b.who.shape.muscle[g], 0, kMaxMuscle); }
     float tense() const { return saturate(b.who.tense[group]); }
-    float grow(int g) const { const float m = muscle(g), top = b.who.female ? (g == kShoulderMuscles ? 1.52f : g == kUpperArmMuscles ? 1.42f : 1.32f) : g == kShoulderMuscles ? 1.80f : g == kUpperArmMuscles ? 1.62f : 1.42f; return (1 - .09f*old)*(m < .5f ? lerpf(.84f, 1, m*2) : m < 1 ? lerpf(1, 1.17f, m*2 - 1) : lerpf(1.17f, top, m - 1)); }      // muscle goes with the years
+    float grow(int g) const { const float m = muscle(g), top = b.who.female ? (g == kShoulderMuscles ? 1.52f : g == kUpperArmMuscles ? 1.42f : 1.32f) : g == kShoulderMuscles ? 1.80f : g == kUpperArmMuscles ? 1.62f : 1.42f; return (1 - .13f*old)*(m < .5f ? lerpf(.84f, 1, m*2) : m < 1 ? lerpf(1, 1.17f, m*2 - 1) : lerpf(1.17f, top, m - 1)); }      // muscle goes with the years
     float amp(int g, float y) const {
         const float k = grow(g); if (k <= 1) return k; float p = 1;
         if (g == kUpperArmMuscles) p = lerpf(.52f, 1, smoothstepf(eY, eY + .100f, y))*lerpf(1, .75f, smoothstepf(sY - .080f, sY - .030f, y));

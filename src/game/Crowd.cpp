@@ -45,6 +45,7 @@ void Crowd::setHeightQuery(Locomotion::HeightFn fn, void* user) {
     m_heightUser = user;
     for (Actor& a : m_actors) {
         a.loco.setHeightQuery(fn, user);
+        a.carriage.setHeightQuery(fn, user);
         a.fall.setHeightQuery(fn, user);
         plantOnGround(a);
     }
@@ -55,6 +56,21 @@ void Crowd::setLidQuery(Knockdown::HeightFn fn, void* user) {
     m_lidUser = user;
     for (Actor& a : m_actors)
         a.fall.setLidQuery(fn, user);
+}
+
+void Crowd::setFallBodies(FallMaker make, void* user) {
+    for (Actor& a : m_actors)
+        a.fall.setFallBody(make ? make(user, a) : nullptr);
+}
+
+void Crowd::setRise(RiseMaker make, void* user) {
+    for (Actor& a : m_actors)
+        a.fall.setRise(make ? make(user, a) : nullptr);
+}
+
+void Crowd::setSteps(StepMaker make, void* user) {
+    for (Actor& a : m_actors)
+        a.fall.setSteps(make ? make(user, a) : nullptr);
 }
 
 void Crowd::plantOnGround(Actor& a) {
@@ -69,7 +85,7 @@ void Crowd::plantOnGround(Actor& a) {
             for (const Obstacle& o : *m_obs) {
                 if (!o.blocksBody()) continue;
                 const float top = o.center.y + o.half.y;
-                if (top <= gy + 0.02f || (2.0f * o.half.y) >= 2.55f) continue;
+                if (top <= gy + 0.02f || (2.0f * o.half.y) >= Obstacle::kFloorMax) continue;
                 if (p.y < top - 0.42f) continue;   // a hop lands on it; a walk into the side does not
                 if (std::fabs(p.x - o.center.x) > o.half.x - 0.04f) continue;
                 if (std::fabs(p.z - o.center.z) > o.half.z - 0.04f) continue;
@@ -86,7 +102,9 @@ void Crowd::plantOnGround(Actor& a) {
         a.ctrl.setGroundHeight(gy);
         a.ctrl.setSink(sink);
         a.ctrl.setGroundNormal(gn);
-        a.ctrl.setTraction(combinedTraction(m_weatherT, feel));
+        const float mm = m_wetWorld ? m_wetWorld->depthMM(p.x, p.z) : 0.0f;
+        a.ctrl.setWade(mm);
+        a.ctrl.setTraction(combinedTraction(shoeGrip(m_weatherT, m_wetWorld, mm, s.feel.surface, a.rain.roof), feel));
         a.loco.setGroundY(gy);
         a.loco.setFeel(feel);
         return;
@@ -166,6 +184,13 @@ void Crowd::init(HumanRig* meshRig, int count, uint32_t seed, float radius) {
         a.loco.cfg.armSwingGain   *= rndRange(0.80f, 1.25f);
         a.loco.cfg.stanceWidth    += rndRange(-0.012f, 0.022f);
         a.loco.cfg.toeOutAngle    += rndRange(-0.06f, 0.10f);
+        a.carriage.init(&a.rig);
+        a.ownWalk = (seed + (uint32_t)i * 3571u) | 1u;
+        a.carriage.setBody(a.shape, a.phys, a.ownWalk);
+        a.carriage.setHeightQuery(m_heightFn, m_heightUser);
+        a.gaitOwn = a.loco.cfg;
+        a.moveOwn = a.ctrl.config;
+        a.loco.cfg = a.carriage.gait(a.gaitOwn);
         a.loco.setHeightQuery(m_heightFn, m_heightUser);
         a.loco.reset(a.ctrl.state());
         plantOnGround(a);
@@ -316,11 +341,13 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
 
     for (int i = 0; i < (int)m_actors.size(); ++i) {
         Actor& a = m_actors[i];
+        a.carriage.setBody(a.shape, a.phys, a.ownWalk);     // also while they lie: that is how the manner comes back softly
         plantOnGround(a);
         a.ctrl.setWind(m_wind);
         Vec3 p = a.pos();
 
-        a.flinch = damp(a.flinch, 0.0f, 3.0f, dt);
+        a.pushedT = std::max(0.0f, a.pushedT - dt);
+        if (m_wetWorld) feelRain(a, dt);
         a.goalTimer -= dt;
         a.punchTimer -= dt;
         if (a.scareT > 0.0f && (a.scareT -= dt) <= 0.0f && a.foe < 0 && !a.held) {
@@ -456,8 +483,21 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
                 a.goal = p + desired * 12.0f;
                 gait = 2;
                 a.idleTimer = 0.0f;
-            } else if (a.held) {
+            } else if (a.huffT > 0.0f) {
+                // Turned to whoever it was, until it is said or he is gone.
+                a.huffT -= dt;
+                if (a.huffWho == 0) a.huffAt = playerPos;
+                const Vec3 to(a.huffAt.x - p.x, 0.0f, a.huffAt.z - p.z);
+                if (lengthXZ(to) > 9.0f) a.huffT = 0.0f;
+                else if (lengthXZ(to) > 0.2f) a.ctrl.setAimLock(true, std::atan2(to.x, to.z));
+                a.glanceAt = a.huffAt; a.glanceT = std::max(a.glanceT, 0.3f);
                 desired = Vec3();
+            } else if (a.held) {
+                desired = normalizeSafe(a.heldGo, Vec3());
+                stroll = lengthXZ(a.heldGo) / std::max(a.ctrl.config.walkSpeed, 0.5f);
+                gait = 0;
+            } else if (m_wetWorld && rainErrand(a, dt, p, desired, gait, stroll)) {
+                a.goal = p + desired * 4.0f;
             } else if (a.idleTimer > 0.0f && !(m_city.walk && m_city.walk->valid())) {
                 // In a town the pedestrian brain owns standing still: this
                 // timer would otherwise freeze somebody next to a kerb with
@@ -476,6 +516,9 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
                 desired = drive.desired;
                 gait = drive.gait;
                 stroll = drive.pace;
+                // Out in it, with nothing overhead: not at a stroll.
+                if (a.rain.falls > 0.02f && gait <= 0 && a.ped.phase == PedPhase::Walk)
+                    stroll *= 1.0f + a.rain.falls * lerpf(0.22f, 0.55f, a.ped.traits.haste);
                 a.goal = p + desired * 4.0f;
                 // Waiting at a kerb is not standing still with your eyes shut:
                 // the head turns to whatever is coming. Only the head - the
@@ -622,6 +665,10 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
             float brake = 1.0f;
             Vec3 corr = avoidance(a, i, dir, pace, playerPos, playerVel,
                                   playerRadius, brake, a.passBias);
+            if (raining() && !hurry) {
+                const float side = roundPuddle(a, dir, pace, keepKerb, dt);
+                corr += Vec3(dir.z, 0.0f, -dir.x) * side;
+            }
             if (offKerb(dir * pace + corr) && !offKerb(dir))
                 corr = dir * std::min(dot(corr, dir), 0.0f);
             // The brake is on the way forward, not on the step aside: easing
@@ -690,7 +737,9 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
             }
         }
 
-        a.ctrl.update(a.steer, gait, dt);
+        a.loco.cfg = a.carriage.gait(a.gaitOwn);
+        a.ctrl.config = a.carriage.tune(a.moveOwn);
+        a.ctrl.update(a.steer * a.carriage.stairPace(), gait, dt);
         a.ctrl.addImpulse(a.brush.push(dt, a.ctrl.state().velocity));
     }
 }
@@ -765,6 +814,10 @@ Vec3 Crowd::avoidance(Actor& a, int self, const Vec3& dir, float pace,
         const Vec3 x(q.x - p.x, 0.0f, q.z - p.z);
         const float dist = lengthXZ(x);
         if (dist > reach || dist < 1.0e-4f) return;
+        // Whoever stands there has no eyes in his back: he is touched first.
+        if (a.unaware) return;
+        const float yaw = a.ctrl.state().yaw;
+        if (!walking && dist > a.radius + rb + 0.04f && x.x * std::sin(yaw) + x.z * std::cos(yaw) < -0.5f * dist) return;
         const Vec3 v(u.x - w.x, 0.0f, u.z - w.z);
         const float vv = v.x * v.x + v.z * v.z;
         const float b = x.x * v.x + x.z * v.z;
@@ -1036,7 +1089,7 @@ Vec3 Crowd::avoidance(Actor& a, int self, const Vec3& dir, float pace,
             if (std::fabs(o.center.x - p.x) - o.half.x > reach ||
                 std::fabs(o.center.z - p.z) - o.half.z > reach || !o.blocksBody()) continue;
             const float top = o.center.y + o.half.y;
-            if (p.y >= top - 0.12f && 2.0f * o.half.y < 2.55f) continue;
+            if (p.y >= top - 0.12f && 2.0f * o.half.y < Obstacle::kFloorMax) continue;
             passBox(o.center, Vec3(0, 0, 1), o.half.z, o.half.x, Vec3());
         }
     }
@@ -1117,7 +1170,7 @@ Vec3 Crowd::wayOut(const Actor& a) const {
             for (const Obstacle& o : *m_obs) {
                 if (!o.blocksBody()) continue;
                 const float top = o.center.y + o.half.y;
-                if (p.y >= top - 0.12f && 2.0f * o.half.y < 2.55f) continue;
+                if (p.y >= top - 0.12f && 2.0f * o.half.y < Obstacle::kFloorMax) continue;
                 const float hx = o.half.x + a.radius + 0.05f, hz = o.half.z + a.radius + 0.05f;
                 const float rx = o.center.x - p.x, rz = o.center.z - p.z;
                 if (std::fabs(rx) > hx + kLook || std::fabs(rz) > hz + kLook) continue;
@@ -1172,7 +1225,7 @@ Vec3 Crowd::alongFaces(const Actor& a, Vec3 step, const Vec3& dir) const {
         const float d2 = dx * dx + dz * dz, near = a.radius + 0.06f;
         if (d2 > near * near || d2 < 1.0e-8f || !o.blocksBody()) continue;
         const float top = o.center.y + o.half.y;
-        if (p.y >= top - 0.12f && 2.0f * o.half.y < 2.55f) continue;
+        if (p.y >= top - 0.12f && 2.0f * o.half.y < Obstacle::kFloorMax) continue;
         const Vec3 n = Vec3(dx, 0.0f, dz) * (1.0f / std::sqrt(d2));
         const float into = dot(step, n);
         if (into >= 0.0f) continue;
@@ -1197,12 +1250,12 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN, float* outTop) {
     Vec3  worstN;
     if (!m_obs) return 0.0f;
     for (const Obstacle& o : *m_obs) {
-        if (!o.blocksBody()) continue;
         Vec3 p = c.state().pos;
+        if (m_step > 0.0f ? !o.blocksBodyAt(p.y, m_step) : !o.blocksBody()) continue;
         Vec3 mn = o.center - o.half, mx = o.center + o.half;
         // On the lid of a crate or a bench: that is standing, not a wall.
         // A brownstone is taller than a person; its top is not this case.
-        if (p.y >= mx.y - 0.12f && (mx.y - mn.y) < 2.55f) continue;
+        if (p.y >= mx.y - 0.12f && (mx.y - mn.y) < Obstacle::kFloorMax) continue;
 
         float cx = clampf(p.x, mn.x, mx.x);
         float cz = clampf(p.z, mn.z, mx.z);
@@ -1234,30 +1287,143 @@ float Crowd::pushOutOfWorld(Character& c, float r, Vec3* outN, float* outTop) {
     return worst;
 }
 
-// A walk into somebody is a shoulder, not a ghost. The shove is the
-// cancelled close; the look is who just hit you; the stagger only
-// starts once it is a jog. A sprint is still a tackle.
-void Crowd::bowlInto(Character& hitter, float hitterMass,
-                     Character& victim, Knockdown& victimFall, float victimChest,
-                     float reach, Actor* victimActor) {
-    if (victimFall.grounded() || victimFall.phase() == FallPhase::Falling) return;
-    const Vec3 d = victim.state().pos - hitter.state().pos;
-    if (!(lengthXZ(d) <= reach)) return;
-    const Vec3 n = normalizeSafe(Vec3(d.x, 0.0f, d.z), Vec3(0, 0, 1));
-    // Who is actually running at whom. Relative closing alone would blame
-    // a standing body for being arrived at, and knock the sprinter over.
-    const float approach = dot(hitter.state().velocity, n);
-    if (!(approach >= BrushConfig().tackle)) return;      // slower than that is Brush's
-    const float closing = approach - dot(victim.state().velocity, n);
-    if (!(closing >= BrushConfig().tackle)) return;
+// Somebody walked, ran or was thrown into somebody. Both bodies are where the
+// parting has left them; what is settled here is the speed. It is shared by the
+// two weights like in any meeting of two bodies, and handed over by
+// Knockdown::shove in the time that takes, starting this very frame.
+// People about their business see each other and go round, also when they hurry
+// over a crossing; what is left of it is a shoulder. Whoever flees or has lost
+// his balance goes into whoever is there.
+bool Crowd::runsBlind(const Actor& a) const {
+    return a.fall.staggering() || (a.fleeTimer > 0.0f && a.ctrl.state().speed > push.runs);
+}
 
-    if (victimActor) {
-        victimActor->flinch = std::max(victimActor->flinch, saturate(closing / 2.40f));
-        victimActor->glanceAt = hitter.state().pos;
-        victimActor->glanceT = std::max(victimActor->glanceT, 0.85f + 0.55f * saturate(closing / 3.0f));
+void Crowd::pushes(Character& player, float playerMass, Knockdown* playerFall) {
+    const int hero = (int)m_actors.size();
+    const std::vector<BodyTouch>& touch = m_bodies.touches();
+    for (size_t i = 0; i < touch.size(); ++i) {
+        // The deepest place of the pair speaks for it.
+        const BodyTouch* t = &touch[i];
+        bool first = true;
+        for (size_t j = 0; j < touch.size() && first; ++j)
+            if (touch[j].a == t->a && touch[j].b == t->b)
+                if (touch[j].at.depth > t->at.depth || (touch[j].at.depth == t->at.depth && j < i)) first = false;
+        if (!first) continue;
+        if ((t->a == hero) != (t->b == hero)) {
+            // Somebody he goes on pressing while they still step for their balance
+            // takes those steps out of his way.
+            Actor& a = m_actors[(size_t)(t->a == hero ? t->b : t->a)];
+            if (a.fall.shoved() && a.pushedT < push.again - 0.20f) {
+                const Vec3 to(a.pos().x - player.state().pos.x, 0.0f, a.pos().z - player.state().pos.z);
+                const float yaw = player.state().yaw;
+                const Vec3 go(std::sin(yaw), 0.0f, std::cos(yaw)), across(go.z, 0.0f, -go.x);
+                const float is = dot(to, across);
+                if (dot(to, go) > 0.0f)
+                    a.fall.press(across * ((is > 0.03f || (is > -0.03f && (a.entity & 1))) ? push.aside : -push.aside), m_dt);
+            }
+        }
+        if (t->closing < 0.5f) continue;
+        const float height = t->at.point.y;
+
+        // What the arms and feet were doing about it is in the pose the stagger
+        // starts from. Left on, it would be added a second time and then fade.
+        const auto stagger = [&](Actor& a, const Vec3& dv, float up, float turn, const Vec3& from) {
+            const bool was = a.fall.active();
+            a.fall.shove(a.ctrl, dv, up, turn, from);
+            if (was || !a.fall.active()) return;
+            a.brush.reset();
+            m_bodies.loose((int)(&a - m_actors.data()));
+        };
+        struct Side { Character* c; Knockdown* f; Brush* b; const Pose* pose; float m; Actor* a; };
+        const auto side = [&](int who) {
+            if (who == hero) return Side{ &player, playerFall, nullptr, m_playerPose, playerMass, nullptr };
+            Actor& a = m_actors[(size_t)who];
+            return Side{ &a.ctrl, &a.fall, &a.brush, &a.pose, a.mass(), &a };
+        };
+        Side s[2] = { side(t->a), side(t->b) };
+        const Vec3 way = normalizeSafe(Vec3(s[0].c->state().pos.x - s[1].c->state().pos.x, 0.0f,
+                                            s[0].c->state().pos.z - s[1].c->state().pos.z), Vec3(0, 0, 1));
+        // Whoever comes on is the one who pushes. The speeds are those of before
+        // the parting: it does not take any from a pair that rams.
+        const Vec3 v0 = s[0].c->state().velocity, v1 = s[1].c->state().velocity;
+        const bool aComes = -dot(v0, way) > dot(v1, way);
+        Side& by = aComes ? s[0] : s[1];
+        Side& on = aComes ? s[1] : s[0];
+        const Vec3 n0 = aComes ? -way : way;                    // from him into the other
+        const Vec3 rel = by.c->state().velocity - on.c->state().velocity;
+        const float closing = dot(rel, n0);
+        float& cool = on.a ? on.a->pushedT : m_playerPushedT;
+        if (closing < 0.5f || cool > 0.0f) continue;
+        if (on.f && (on.f->grounded() || on.f->phase() == FallPhase::Falling)) continue;
+
+        const float share = by.m / (by.m + on.m);
+        const float give = std::min(closing * share * push.legs, push.most);
+        const float lose = closing * (1.0f - share);
+        const bool seen = on.a && on.a->foe >= 0;
+        if (give < push.felt || seen || (by.a && on.a && !runsBlind(*by.a))) continue;                 // a shoulder: Brush has it
+        cool = push.again;
+
+        // Between where he is and where he was going: a push off the middle also
+        // sends the other one that way.
+        Vec3 n = normalizeSafe(n0 * 0.6f + normalizeSafe(Vec3(rel.x, 0, rel.z), n0) * 0.4f, n0);
+        // Still staggering and run into again: out of the way, to the side he is
+        // on already. Nobody is driven along the street in front of somebody.
+        if (on.a && on.a->fall.shoved()) {
+            const Vec3 go = normalizeSafe(Vec3(by.c->state().velocity.x, 0, by.c->state().velocity.z), n0), across(go.z, 0, -go.x);
+            const float is = dot(on.c->state().pos - by.c->state().pos, across);
+            n = normalizeSafe(n + across * ((is > 0.03f || (is > -0.03f && (on.a->entity & 1))) ? 0.9f : -0.9f), n);
+        }
+        // The player runs past them, not behind them: they go off to the side they are on.
+        else if (on.a && !by.a && closing > push.runs) {
+            const Vec3 go = normalizeSafe(Vec3(by.c->state().velocity.x, 0, by.c->state().velocity.z), n0), across(go.z, 0, -go.x);
+            const float is = dot(on.c->state().pos - by.c->state().pos, across);
+            n = normalizeSafe(n + across * ((is > 0.03f || (is > -0.03f && (on.a->entity & 1))) ? push.past : -push.past), n);
+        }
+        const Vec3 at = t->at.point;
+        const Vec3 faceBy = by.c->state().pos + Vec3(0, by.c->physique().height * 0.92f, 0);
+        const Vec3 faceOn = on.c->state().pos + Vec3(0, on.c->physique().height * 0.92f, 0);
+        const Vec3 arm(at.x - on.c->state().pos.x, 0.0f, at.z - on.c->state().pos.z);
+        const float turn = (arm.z * n.x - arm.x * n.z) * give * 9.0f;    // rad/s about the spine
+
+        if (!on.a) {
+            // The player: a shoulder and a few short strides, never the floor.
+            if (playerFall && !playerFall->sure())
+                playerFall->bumped(player, n * (give * playerMass), playerMass > 0 ? player.physique().height * 0.64f : 1.1f);
+            else player.addImpulse(n * std::min(give, 1.0f));
+            m_playerJolt = { true, at, n, give, faceBy };
+        } else {
+            Actor& a = *on.a;
+            stagger(a, n * give, clampf(height - a.pos().y, 0.50f * a.phys.height, 0.80f * a.phys.height), turn, faceBy);
+            a.upset = std::max(a.upset, give);
+            a.huffWho = by.a ? by.a->entity : 0;
+            a.huffAt = by.c->state().pos;
+            a.idleTimer = 0.0f;
+        }
+        if (!by.a) {
+            player.addImpulse(n0 * -std::min(lose * push.player, std::max(dot(player.state().velocity, n0), 0.0f)));
+            // Out of a sprint it costs him the stride as well.
+            if (closing > 4.0f) player.absorbLand(2.60f + 0.25f * saturate((closing - 4.0f) / 2.5f));
+            m_playerJolt = { true, at, -n0, lose * push.player, faceOn };
+        } else if (by.a->fall.staggering() || lose > 1.2f) {
+            stagger(*by.a, n0 * -lose, 0.60f * by.a->phys.height, 0.0f, faceOn);
+        } else {
+            by.c->addImpulse(n0 * -lose);
+            by.b->jolt(*by.pose, at, -n0, lose, faceOn);
+        }
     }
-    hitter.addImpulse(n * (-closing * 0.35f));
-    victimFall.bumped(victim, n * (closing * hitterMass * 0.55f), victimChest);
+}
+
+// They have their feet back. Whoever has the nerve turns round and wants to know
+// what that was; the others look and get away from there at a quick walk.
+void Crowd::steady(Actor& a) {
+    a.unaware = false;          // he knows now
+    if (a.upset < push.cross) { a.upset = 0.0f; return; }
+    const Vec3 at = a.huffWho == 0 ? m_playerPos : a.huffAt;
+    a.glanceAt = at;
+    a.glanceT = std::max(a.glanceT, 1.6f);
+    if (a.nerve > 0.40f) a.huffT = 1.6f + 0.8f * a.nerve;
+    else a.ped.fright = 1.0f;
+    a.upset = 0.0f;
 }
 
 // A car is a solid, standing or moving, and it is the same solid for the
@@ -1300,7 +1466,6 @@ void Crowd::meetCars(Character& body, float radius, Knockdown* fall,
                 fall->strike(body, along * std::min(carSpeed * 0.30f, 2.6f), 0.12f);
                 if (actor) {
                     actor->health = std::max(0.0f, actor->health - (6.0f + 1.6f * carSpeed));
-                    actor->flinch = 1.0f;
                     actor->hitByRider = c.rider;
                 }
                 hitT = 0.8f;
@@ -1325,7 +1490,6 @@ void Crowd::meetCars(Character& body, float radius, Knockdown* fall,
             fall->strike(body, t.normal * t.closing, c.bumper);
             if (actor) {
                 actor->health = std::max(0.0f, actor->health - t.closing * 3.0f);
-                actor->flinch = 1.0f;
                 actor->glanceAt = c.pos;
                 actor->glanceT = std::max(actor->glanceT, 1.6f);
                 actor->foe = -1;
@@ -1345,7 +1509,6 @@ void Crowd::meetCars(Character& body, float radius, Knockdown* fall,
             // A bumper nosing into your legs gets a look, and a step back.
             actor->glanceAt = c.pos;
             actor->glanceT = std::max(actor->glanceT, 1.1f);
-            actor->flinch = std::max(actor->flinch, 0.25f);
         }
     }
 }
@@ -1368,6 +1531,7 @@ void Crowd::pushOutOfRoad(Actor& a) {
 
 void Crowd::resolve(Character& player, float playerRadius, float dt,
                     Knockdown* playerFall) {
+    m_dt = dt;
     m_contacts = 0;
     m_carContacts = m_carHits = m_runOvers = 0;
     m_playerCarHitT = std::max(0.0f, m_playerCarHitT - dt);
@@ -1376,7 +1540,7 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
         a.hitByRider = -1;
     }
     const float playerMass = std::max(player.mass(), 1.0f);
-    const float playerChest = player.physique().height * 0.64f;
+    m_playerPushedT = std::max(0.0f, m_playerPushedT - dt);
 
     // Who is on the ground. Pairs with one of them in it have rules of their
     // own (FloorPeople::meet), and the cylinders below leave them alone.
@@ -1388,24 +1552,14 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
     m_floor.gather(m_floorMen.data(), (int)m_floorMen.size(), dt);
     const bool playerLow = m_floor.low(0) != nullptr;
 
-    // Player into the crowd, and the crowd into the player. A sprinting
-    // NPC used to only shove; the same momentum that flattened them now
-    // has to be won by the player's own feet.
-    for (Actor& a : m_actors) {
-        if (playerLow || m_floor.low(a.entity)) continue;
-        bowlInto(player, playerMass, a.ctrl, a.fall, a.phys.height * 0.64f,
-                 a.radius + 0.55f, &a);
-        if (playerFall && !playerFall->sure())
-            bowlInto(a.ctrl, a.mass(), player, *playerFall, playerChest,
-                     a.radius + playerRadius + 0.25f, nullptr);
-    }
-
     // Everybody still on their feet, by the bodies that are drawn. Pairs with
     // somebody low in them belong to m_floor.
     m_bodies.begin();
     for (Actor& a : m_actors) {
         const int who = m_bodies.add(a.rig, a.pose, a.ctrl, a.fall.active(), a.entity);
         m_bodies.weigh(who, a.mass(), a.radius);
+        if (runsBlind(a)) m_bodies.ram(who);
+        if (a.pushedT > 0.0f) m_bodies.spare(who);
         if (m_floor.low(a.entity)) m_bodies.leave(who);
     }
     const bool playerHere = !m_playerAboard;
@@ -1414,11 +1568,15 @@ void Crowd::resolve(Character& player, float playerRadius, float dt,
         const int who = m_bodies.add(drawn ? *m_playerRig : *m_rig, drawn ? *m_playerPose : m_noPose,
                                      player, playerFall && playerFall->active(), 0);
         m_bodies.weigh(who, playerMass, playerRadius);
+        m_bodies.ram(who);
+        if (player.state().hasInput && player.gaitUsed() > 0 && !(playerFall && playerFall->active()))
+            m_bodies.barge(who, push.barge * (player.gaitUsed() > 1 ? player.config.sprintSpeed : player.config.jogSpeed));
         if (playerLow) m_bodies.leave(who);
     }
     m_bodies.solve(dt);
     for (int i = 0; i < (int)m_actors.size(); ++i) m_bodies.apply(i, m_actors[(size_t)i].ctrl);
     if (playerHere) m_bodies.apply((int)m_actors.size(), player);
+    pushes(player, playerMass, playerFall);
     m_contacts = m_bodies.contacts();
     m_floor.meet(dt);
 
@@ -1471,32 +1629,45 @@ void Crowd::animate(float dt) {
             a.fists.reset();
             a.fall.update(dt, a.ctrl, a.pose);
             a.under.fall(dt, m_floor, a.entity, a.fall, a.pose);
-            if (a.fall.consumeLanded())
+            const bool landed = a.fall.consumeLanded();
+            if (raining() && !a.pose.worldPos.empty()) {
+                // Down in it, and again for every stride's length they slide on.
+                const Vec3 v = a.ctrl.state().velocity;
+                a.rain.slid += a.fall.grounded() ? lengthXZ(v) * dt : 0.0f;
+                if (landed || a.rain.slid > 0.6f) {
+                    a.rain.slid = 0.0f;
+                    bodyInWater(m_wetWorld, a.pose.worldPos[a.rig.pelvis], a.pose.worldPos[a.rig.head], v,
+                                landed ? a.fall.landingSpeed() : 0.0f, a.entity, &a.rain.body);
+                }
+            }
+            if (landed)
                 a.health = std::max(0.0f, a.health - Knockdown::landHurt(a.fall.landingSpeed()));
             if (!a.fall.active()) {
                 a.loco.reset(a.ctrl.state());
                 a.loco.absorbLand(a.ctrl.recover());
+                steady(a);
             }
         } else {
-            // A beaten body does not walk evenly. Health is the only
+            // A beaten body does not walk evenly, nor get up evenly. Health is the only
             // wound the crowd has, so the side is just which person
             // they are - two people shot in the same fight still limp
             // on opposite legs.
             const float hurt = 1.0f - saturate(a.health * 0.01f);
-            if (hurt > 0.22f)
-                a.loco.setLimp(saturate((hurt - 0.18f) / 0.55f), a.entity & 1);
-            else
-                a.loco.setLimp(0.0f, -1);
-            a.loco.setBurden(m_rain, 0.0f, hurt, (a.foe >= 0) ? 0.40f : 0.0f);
+            const float limp = hurt > 0.22f ? saturate((hurt - 0.18f) / 0.55f) : 0.0f;
+            a.loco.setLimp(limp, limp > 0.0f ? a.entity & 1 : -1);
+            if (RiseHook* up = a.fall.rise()) up->setLimp(a.entity & 1 ? 0.0f : limp, a.entity & 1 ? limp : 0.0f);
+            a.loco.setBurden(m_wetWorld ? a.rain.falls : m_rain, 0.0f, hurt, (a.foe >= 0) ? 0.40f : 0.0f);
             {
                 const float yaw = a.ctrl.state().yaw;
                 Vec3 look(std::sin(yaw), 0.0f, std::cos(yaw));
+                // A direction: what counts is how much higher the other face is.
+                const float up = 1.65f - 0.92f * a.phys.height;
                 if (a.glanceT > 0.0f) {
                     a.glanceT = std::max(0.0f, a.glanceT - dt);
-                    look = normalizeSafe(Vec3(a.glanceAt.x - a.pos().x, 1.50f,
+                    look = normalizeSafe(Vec3(a.glanceAt.x - a.pos().x, up,
                                               a.glanceAt.z - a.pos().z), look);
                 } else if (a.foe >= 0) {
-                    look = normalizeSafe(Vec3(a.goal.x - a.pos().x, 1.45f,
+                    look = normalizeSafe(Vec3(a.goal.x - a.pos().x, up,
                                               a.goal.z - a.pos().z), look);
                 } else if (a.lookTraffic) {
                     // At a kerb: the head is on the road, the body is not.
@@ -1506,7 +1677,7 @@ void Crowd::animate(float dt) {
                                    m_playerPos.z - a.pos().z);
                     const float d = lengthXZ(toP);
                     if (d > 0.40f && d < 4.80f && dot(toP, look) > -0.35f * d) {
-                        look = normalizeSafe(Vec3(toP.x, 1.55f, toP.z), look);
+                        look = normalizeSafe(Vec3(toP.x, up, toP.z), look);
                     } else if (a.ctrl.state().speed < 0.20f) {
                         // Standing about, nobody in particular: the eyes wander.
                         // Two slow sines per person, so nobody looks round in
@@ -1532,11 +1703,27 @@ void Crowd::animate(float dt) {
             if (!a.fall.active() && a.ctrl.slideExcess() > 3.60f &&
                 a.ctrl.traction() < 0.62f)
                 a.fall.slip(a.ctrl, saturate((a.ctrl.slideExcess() - 3.20f) / 2.40f));
+            CarriageInput carry;
+            carry.allow = a.fall.active() || a.foe >= 0 || a.fists.busy() || a.fists.guarding() ? 0.0f : 1.0f;
+            a.carriage.update(carry, a.ctrl.state(), a.loco, dt, a.pose);
             a.fists.update(dt, a.ctrl.state(), a.pose);
+            if (m_wetWorld) rainArm(a, dt);
+        }
+        // "What was that?": the forearms come up and open for a moment.
+        a.huff = damp(a.huff, a.huffT > 0.7f && a.huffT < 1.9f && !a.fall.active() && a.foe < 0 ? 1.0f : 0.0f, 9.0f, dt);
+        if (a.huff > 0.01f && !a.fall.active()) {
+            for (int i = 0; i < 2; ++i) {
+                const float s = i ? 1.0f : -1.0f, w = a.huff * (i == (a.entity & 1) ? 1.0f : 0.65f);
+                Quat& up = a.pose.localRot[(size_t)a.rig.upperarm[i]];
+                Quat& low = a.pose.localRot[(size_t)a.rig.lowerarm[i]];
+                up = slerp(up, Quat::rotX(-0.38f) * Quat::rotZ(s * 0.34f) * Quat::rotY(s * 0.75f), w);
+                low = slerp(low, Quat::rotX(-1.15f), w);
+            }
+            a.pose.computeWorld(a.rig.skel);
         }
         const bool handsUp = a.fists.busy() || a.fists.guarding();
         if (a.react) a.react->setHandsBusy(handsUp, handsUp);
-        if (a.react && !a.fall.grounded()) a.react->layer(dt, a.pose);
+        if (a.react && !a.fall.grounded() && !a.fall.carried()) a.react->layer(dt, a.pose);
     }
 }
 
@@ -1546,12 +1733,17 @@ void Crowd::touch(float dt, const BrushBody* player) {
     m_brushBodies.clear();
     for (Actor& a : m_actors) {
         m_brushBodies.push_back({ &a.brush, &a.rig, &a.pose, a.ctrl.state().velocity, a.steer * a.steerPace,
-                                  a.mass(), a.fall.active() || a.foe >= 0 || a.fists.busy() });
+                                  a.mass(), a.fall.active() || a.foe >= 0 || a.fists.busy(), a.fall.staggering(), a.unaware });
     }
-    if (player) m_brushBodies.push_back(*player);
+    if (player) {
+        m_brushBodies.push_back(*player);
+        if (m_playerJolt.on && player->brush && !player->off)
+            player->brush->jolt(*player->pose, m_playerJolt.at, m_playerJolt.n, m_playerJolt.dv, m_playerJolt.face);
+    }
+    m_playerJolt.on = false;
     brushAll(m_brushBodies.data(), (int)m_brushBodies.size(), dt);
     m_bodies.settle(dt);
-    for (Actor& a : m_actors) skin(a);
+    for (Actor& a : m_actors) { a.fall.watch(dt, a.ctrl, a.pose); skin(a); }
 }
 
 // One mesh, every body: the pose belongs to this person's rig and the mesh is
@@ -1622,7 +1814,6 @@ static void landPunch(Body& v, const FistHit& s, PunchHit& out) {
 // and how it is going: size, nerve, and what is left of you.
 void Crowd::offended(Actor& a, int attacker, const Vec3& attackerPos, float attackerMass,
                      const PunchHit& h) {
-    a.flinch = 1.0f;
     if (a.foe == attacker) return;
     const float odds = a.nerve * saturate(a.health * 0.01f) *
                        clampf(a.phys.mass / std::max(attackerMass, 1.0f), 0.5f, 1.6f);
@@ -1811,7 +2002,6 @@ bool Crowd::knockDown(int entity, const Vec3& dv, float height) {
         if (r == HitResult::None) return false;
         // Whatever hit that hard also hurt, and they will want to be somewhere
         // else once they are up again.
-        a.flinch = 1.0f;
         a.foe = -1;
         a.fleeTimer = 5.0f;
         a.fleeFrom = Vec3(a.pos().x - dv.x, 0.0f, a.pos().z - dv.z);
@@ -1846,7 +2036,6 @@ void Crowd::applyHit(int entity, const Vec3& shooterPos, float damage, Vec3 impu
         Vec3 away = normalizeSafe(Vec3(a.pos().x - shooterPos.x, 0.0f, a.pos().z - shooterPos.z),
                                   Vec3(0, 0, 1));
         a.health -= damage;
-        a.flinch = 1.0f;
         a.foe = -1;
         a.fleeTimer = 4.5f;
         a.fleeFrom = Vec3(shooterPos.x, 0.0f, shooterPos.z);
@@ -1857,7 +2046,7 @@ void Crowd::applyHit(int entity, const Vec3& shooterPos, float damage, Vec3 impu
         // need more than that before they lose a step, so a round is
         // scaled into the same currency a punch already uses. A call
         // with no impulse (a parked nudge, debris after strike) stays
-        // a flinch.
+        // nothing the feet feel.
         Vec3 shove = impulse;
         shove.y = 0.0f;
         if (lengthXZ(shove) < 0.5f)
@@ -1889,6 +2078,247 @@ bool Crowd::attention(const Vec3& from, float yaw, float maxDist, Vec3& outDir) 
     if (!found) return false;
     outDir = normalizeSafe(at - from, fwd);
     return true;
+}
+
+// ---------------------------------------------------------------------------
+//  The rain. What it does to people is WetBody.h; what they do about it is here.
+//  None of it runs without a RainWorld, and none of it touches the crowd's dice.
+// ---------------------------------------------------------------------------
+void Crowd::feelRain(Actor& a, float dt) {
+    RainMind& m = a.rain;
+    const RainWorld& w = *m_wetWorld;
+    m.roll(a.entity);
+    m.again = std::max(0.0f, m.again - dt);
+    m.calm  = std::max(0.0f, m.calm - dt);
+    m.cross = std::max(0.0f, m.cross - dt);
+    m.got   = damp(m.got, 0.0f, 0.8f, dt);
+    if (!w.on && m.body.dry() && m.up <= 0.0f && m.carried <= 0.0f && m.spot < 0) { m.falls = 0.0f; m.roof = false; return; }
+
+    if ((m.roofT -= dt) <= 0.0f) {
+        m.roofT = 0.22f + 0.015f * (float)(a.entity % 7);
+        m.roof = w.on && w.roofed(a.pos() + Vec3(0.0f, 1.2f, 0.0f));
+    }
+    const float rain = w.on ? w.rainMMH : 0.0f;
+    const bool handsFree = !a.fall.active() && a.foe < 0 && a.fleeTimer <= 0.0f;
+    const bool wants = handsFree && !m.roof && rain > (m.gear == RainGear::Paper ? 5.0f : 1.5f);
+    m.up = (m.gear == RainGear::None) ? 0.0f : moveTowards(m.up, wants ? 1.0f : 0.0f, dt * (handsFree ? 1.5f : 5.0f));
+    m.carried = rain > 1.0f && m.gear == RainGear::Umbrella ? 25.0f : std::max(0.0f, m.carried - dt);
+
+    const float open = m.roof ? 0.0f : m.gear == RainGear::Umbrella ? lerpf(1.0f, 0.18f, m.up)
+                                     : m.gear == RainGear::Paper ? lerpf(1.0f, 0.75f, m.up) : 1.0f;
+    m.falls = damp(m.falls, saturate(rain / 12.0f) * open, 2.0f, dt);
+    if (rain <= 0.0f && m.falls < 1.0e-3f) m.falls = 0.0f;
+
+    WetAir air;
+    air.rainMMH = rain;
+    air.airC = w.airC;
+    air.wind = lengthXZ(w.wind);
+    air.speed = a.ctrl.state().speed;
+    air.roof = m.roof;
+    air.held = m.gear == RainGear::Umbrella ? m.up : 0.0f;
+    air.paper = m.gear == RainGear::Paper ? m.up : 0.0f;
+    m.body.update(dt, air);
+
+    if (m.spot >= 0 && (!handsFree || !w.on)) leaveShelter(a, 5.0f);
+}
+
+void Crowd::leaveShelter(Actor& a, float again) {
+    a.rain.spot = -1;
+    a.rain.there = false;
+    a.rain.again = again;
+    // The errand is thought of afresh, from here.
+    a.ped.path.clear();
+    a.ped.phase = PedPhase::Walk;
+    a.ped.crossing = -1;
+    a.ped.rethink = 0.0f;
+    a.ped.haveLast = false;
+}
+
+// What the rain makes somebody do instead of their errand. False: nothing, the
+// errand goes on.
+bool Crowd::rainErrand(Actor& a, float dt, const Vec3& p, Vec3& desired, int& gait, float& stroll) {
+    RainMind& m = a.rain;
+    if (!raining()) return false;
+    const RainWorld& w = *m_wetWorld;
+    if (a.ped.phase != PedPhase::Walk && m.spot < 0) return false;    // not in the road
+
+    // Drenched by a car: they stop and look after it.
+    if (m.cross > 0.0f) {
+        const Vec3 to = normalizeSafe(Vec3(m.crossAt.x - p.x, 0.0f, m.crossAt.z - p.z), Vec3(0, 0, 1));
+        a.ctrl.setAimLock(true, std::atan2(to.x, to.z));
+        desired = Vec3();
+        gait = 0;
+        a.ped.haveLast = false;
+        return true;
+    }
+
+    auto taken = [&](int k) {
+        const Vec3& at = w.spots[(size_t)k].pos;
+        for (const Actor& b : m_actors)
+            if (&b != &a && (b.rain.spot == k || lengthXZ(b.pos() - at) < 0.70f)) return true;
+        return lengthXZ(m_playerPos - at) < 0.70f;
+    };
+    if (m.spot < 0) {
+        if (w.spots.empty() || w.rainMMH < 5.0f || m.again > 0.0f || m.roof || m.gear == RainGear::Umbrella) return false;
+        m.again = 0.8f + 0.1f * (float)(a.entity % 5);
+        // Whoever came with somebody goes where they go.
+        const Actor* with = a.buddy >= 0 ? find(a.buddy) : nullptr;
+        if (m.bold > 0.62f && !(with && with->rain.spot >= 0)) { m.again = 6.0f; return false; }
+        float best = 20.0f;
+        int at = -1;
+        for (int k = 0; k < (int)w.spots.size(); ++k) {
+            const Vec3 to(w.spots[(size_t)k].pos.x - p.x, 0.0f, w.spots[(size_t)k].pos.z - p.z);
+            const float d = lengthXZ(to);
+            if (d >= best || taken(k)) continue;
+            // Straight there, on the pavement, with nothing in between.
+            bool clear = true;
+            const int n = 1 + (int)(d / 0.6f);
+            for (int s = 0; s <= n && clear; ++s) {
+                const Vec3 q = p + to * ((float)s / (float)n);
+                if (m_city.walk && m_city.walk->valid() && m_city.walk->onRoadway(q)) clear = false;
+                if (m_obs && clear)
+                    for (const Obstacle& o : *m_obs)
+                        if (std::fabs(q.x - o.center.x) < o.half.x + 0.18f &&
+                            std::fabs(q.z - o.center.z) < o.half.z + 0.18f && o.blocksBody()) { clear = false; break; }
+            }
+            if (!clear) continue;
+            best = d;
+            at = k;
+        }
+        if (at < 0) { m.again = 2.5f; return false; }
+        m.spot = at;
+        m.there = false;
+        m.spotT = 0.0f;
+    }
+
+    if (m.spot >= (int)w.spots.size()) { leaveShelter(a, 5.0f); return false; }
+    const ShelterSpot& s = w.spots[(size_t)m.spot];
+    const Vec3 to(s.pos.x - p.x, 0.0f, s.pos.z - p.z);
+    const float d = lengthXZ(to);
+    m.spotT += dt;
+    a.ped.haveLast = false;
+    // It has let up, or it never will; or the way there turned out not to be one.
+    if (d > 26.0f || w.rainMMH < 2.0f || (m.there && m.spotT > m.patience) || (!m.there && m.spotT > 14.0f)) {
+        leaveShelter(a, w.rainMMH < 2.0f ? 5.0f : 45.0f + 60.0f * m.bold);
+        return false;
+    }
+    if (d < 0.35f && !m.there) { m.there = true; m.spotT = 0.0f; }
+    if (m.there && d < 0.9f) {
+        desired = Vec3();
+        gait = 0;
+        a.ctrl.setAimLock(true, std::atan2(s.out.x, s.out.z));
+        return true;
+    }
+    desired = to * (1.0f / std::max(d, 1.0e-3f));
+    gait = d > 2.5f ? 1 : 0;
+    stroll = 1.0f;
+    return true;
+}
+
+// Round deep water, not through it. A few ways of passing are laid over the next
+// steps, the depth is read along each, and the driest that is not a detour wins.
+// The gutter runs the whole length of the street: every way crosses it, so none
+// is better and they step through. Returns the step to the right, m/s.
+float Crowd::roundPuddle(Actor& a, const Vec3& dir, float pace, bool keepKerb, float dt) const {
+    RainMind& m = a.rain;
+    const RainWorld& w = *m_wetWorld;
+    const Vec3 p = a.pos();
+    if (!w.reaches(p) || pace < 0.4f) { m.aim = 0.0f; m.side = damp(m.side, 0.0f, 6.0f, dt); return m.side; }
+    const Vec3 r(dir.z, 0.0f, -dir.x);
+    const float every = 0.12f;
+    if ((m.look -= dt) <= 0.0f) {
+        m.look = every;
+        // Wet shoes stop minding.
+        const float minds = 1.0f - 0.45f * m.body.at(WetZone::Shoes);
+        static const float offs[] = { 0.0f, 0.30f, -0.30f, 0.60f, -0.60f, 0.95f, -0.95f, 1.35f, -1.35f, 1.80f, -1.80f };
+        static const float along[] = { 0.35f, 0.75f, 1.15f, 1.6f, 2.1f, 2.7f, 3.3f };
+        float best = 1.0e9f, bestOff = 0.0f;
+        for (const float off : offs) {
+            float cost = 0.40f * std::fabs(off);
+            if (off * m.aim < 0.0f) cost += 0.60f;            // the side once taken is kept
+            for (const float s : along) {
+                const Vec3 q = p + dir * s + r * (off * smoothstep01(s / 1.7f));
+                cost += minds * smoothstep01((w.depthMM(q.x, q.z) - 2.5f) / 9.0f);
+                Vec3 out;
+                // Off the road the answer is zero everywhere, so the margin goes into the place asked about.
+                if (keepKerb && off != 0.0f && m_city.walk->roadwayDepth(q + r * (off > 0.0f ? 0.15f : -0.15f), out) > 0.0f) cost += 4.0f;
+            }
+            if (cost < best - 1.0e-4f) { best = cost; bestOff = off; }
+            if (off == 0.0f && cost < 0.35f) break;           // dry enough as it is
+        }
+        m.aim = bestOff;
+    }
+    const float want = clampf(m.aim * 1.25f * pace / 1.4f, -0.62f * pace, 0.62f * pace);
+    m.side = damp(m.side, want, 5.0f, dt);
+    return m.side;
+}
+
+void Crowd::meetSpray(float dt) {
+    if (!raining()) return;
+    (void)dt;
+    for (Actor& a : m_actors) {
+        const Vec3 p = a.pos();
+        if (!m_wetWorld->reaches(p)) continue;
+        const WaterHit* by = nullptr;
+        const float litres = sprayOnto(m_wetWorld, p, a.entity, &by);
+        if (litres <= 0.0f || !by) continue;
+        RainMind& m = a.rain;
+        m.body.splash(litres);
+        m.got += litres;
+        if (m.got < 0.10f || m.calm > 0.0f || a.fall.active() || a.foe >= 0 || a.fleeTimer > 0.0f) continue;
+        // A start back from it, and then a look after whoever it was.
+        m.cross = 2.8f;
+        m.calm = 10.0f;
+        ++m.drenched;
+        m.crossAt = by->pos + Vec3(by->vel.x, 0.0f, by->vel.z) * 1.2f;
+        a.glanceAt = m.crossAt;
+        a.glanceT = m.cross;
+        const Vec3 away = normalizeSafe(Vec3(p.x - by->pos.x, 0.0f, p.z - by->pos.z), Vec3(0, 0, 1));
+        Vec3 out;
+        if (!m_city.walk || m_city.walk->roadwayDepth(p + away * 0.6f, out) <= 0.0f) a.ctrl.addImpulse(away * 0.9f);
+    }
+}
+
+// The one arm that is not walking: up with an umbrella, on the head with a
+// newspaper, or shaking a fist after a car. Over the finished gait and fists.
+void Crowd::rainArm(Actor& a, float dt) {
+    RainMind& m = a.rain;
+    const bool busy = a.fists.busy() || a.fists.guarding();
+    const bool holds = m.gear != RainGear::None && m.up > 0.0f;
+    m.shake = damp(m.shake, m.cross > 0.0f && m.cross < 2.3f && a.nerve > 0.30f && !busy ? 1.0f : 0.0f, 9.0f, dt);
+    if (m.shake < 1.0e-3f) m.shake = 0.0f;
+    if (busy || (!holds && m.shake <= 0.0f) || a.pose.worldPos.empty()) return;
+
+    const HumanRig& rig = a.rig;
+    const Quat face = Quat::rotY(a.ctrl.state().yaw);
+    const auto raise = [&](int side, const Vec3& local, const Vec3& pole, float weight) {
+        const float s = side ? 1.0f : -1.0f, k = rig.armScale;
+        const Vec3 at = a.pose.worldPos[rig.upperarm[side]] + rotate(face, Vec3(local.x * s, local.y, local.z) * k);
+        solveTwoBoneIK(a.pose, rig.skel, rig.upperarm[side], rig.lowerarm[side], at,
+                       rotate(face, Vec3(pole.x * s, pole.y, pole.z)), rig.upperArmLen, rig.forearmLen, weight);
+        a.pose.localRot[rig.hand[side]] = slerp(a.pose.localRot[rig.hand[side]], Quat::identity(), weight);
+    };
+    if (holds) {
+        const float w = smoothstep01(m.up);
+        if (m.gear == RainGear::Umbrella) raise(1, Vec3(-0.05f, -0.17f, 0.27f), Vec3(0.35f, -1.0f, -0.25f), w);
+        else {
+            // On the slope of the paper beside the crown, fingers up it, palm down on it.
+            const Vec3 crown = a.pose.worldPos[rig.head] + Vec3(0, kSkullTop * rig.headScale, 0);
+            const Vec3 wrist = crown + rotate(face, Vec3(0.235f, -0.095f, 0.03f));
+            solveTwoBoneIK(a.pose, rig.skel, rig.upperarm[1], rig.lowerarm[1], wrist,
+                           rotate(face, Vec3(1.0f, 0.1f, 0.55f)), rig.upperArmLen, rig.forearmLen, w);
+            a.pose.computeWorld(rig.skel);
+            const Vec3 reach = rotate(face, normalize(Vec3(-0.80f, 0.60f, 0.08f)));
+            const Vec3 back = normalize(cross(reach, rotate(face, Vec3(0, 0, 1.0f))));       // of the hand
+            const Quat flat = quatFromBasis(back, reach * -1.0f, cross(back, reach * -1.0f));
+            Quat& hand = a.pose.localRot[rig.hand[1]];
+            hand = slerp(hand, inverse(a.pose.worldRot[rig.lowerarm[1]]) * flat, w);
+        }
+    }
+    // The free hand: the other is keeping them dry.
+    if (m.shake > 0.0f)
+        raise(holds ? 0 : 1, Vec3(0.06f, 0.17f + 0.045f * std::sin(m.cross * 19.0f), 0.30f), Vec3(0.6f, -1.0f, 0.0f), m.shake);
+    a.pose.computeWorld(rig.skel);
 }
 
 } // namespace pm

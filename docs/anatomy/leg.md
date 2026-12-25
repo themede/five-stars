@@ -1,7 +1,8 @@
 # Leg and foot
 
-Region 4 of [PLAN.md](PLAN.md), 25 December 2026. Branch `claude/anat-leg-dd1efa`, on `anat/base` at 1436fd9.
-Pictures: [proof/leg](proof/leg) (own CPU preview of the same fields, one colour per muscle; not frames of the viewer).
+Region 4 of [PLAN.md](PLAN.md), 25 December 2026. Branch `claude/anat-leg-dd1efa`, with `anat/whole` at bb11f53 merged in.
+Pictures: [proof/leg](proof/leg). Bones and muscles are an own CPU preview from before the review; `review_*` show the real game skin before and after it
+(rows: hip; sitting and crouching; knee straight, 90, 130 degrees; foot; lower leg. f woman, mg4 bodybuilder, fg7 very stout woman, mg1 thin man).
 
 ## What is built
 
@@ -13,18 +14,22 @@ Pictures: [proof/leg](proof/leg) (own CPU preview of the same fields, one colour
 | `leg_bones.inl` | femur, patella, tibia, fibula |
 | `leg_foot.inl` | the 26 bones of the foot, long and cross arch |
 | `leg_flesh.inl` | muscles, tendons, ligaments, fat between them |
+| `leg_soft.inl` | fat with a shape of its own: hip, seat, groin, inner knee, ankle, foot, toes |
 
 All 50 parts the check asks for, and besides them `quadriceps_tendon`, `iliotibial_tract`, `knee_ligaments` (Tendon),
-`knee_pad`, `achilles_pad`, `thigh_septa`, `calf_septa` (Fat).
+`knee_pad`, `achilles_pad`, `thigh_septa`, `calf_septa` and the parts of `leg_soft.inl` (Fat).
 
 Muscles are ropes with a thin start and end that swell until they meet; the border lies where both are equally far from
 their own surface. Bones and tendons win over muscle. A sleeve rounds the outside. The nine thick bellies are sampled on a
-1.5 mm grid and smoothed; tendons and thin muscles stay exact, because smoothing ate them.
+1.5 mm grid and smoothed; tendons and thin muscles on a 1.1 mm grid without smoothing, which ate them.
 
 The woman is not a scaled man: slimmer bones (.91), condyles closer together and trochanter further out, so the thigh runs
 in more steeply; foot .93 as wide; muscle .955 as thick.
 
 ## Numbers
+
+The girths and volumes of flesh in this file were measured before the review and not again; the girths with skin were, and still meet their targets
+(except the calf of the bodybuilder: 45.0 cm against 43.8 wanted).
 
 Shapes, origins and insertions are general anatomical knowledge **from memory**, no source was opened. The same goes for
 the sex factors above. Joints come from the rig. No body model was used.
@@ -53,7 +58,7 @@ measurements, from memory; no table was opened.** One standard deviation:
 | `calf` | calf muscle 6.5% thicker and 9 mm further down | girth of the calf about 37 +- 2.6 cm, part of it fat |
 | `age` 45 to 85 | muscle down to 89%, up to 2 mm less over knee and ankle, arch 5 mm lower | general knowledge, rounded |
 
-Muscle (`kThighMuscles`, `kCalfMuscles`): 0 to 1 is 90 to 110% in thickness; 1 to 2 goes on to 130% (thigh) and 133% (calf).
+Muscle (`kThighMuscles`, `kCalfMuscles`): 0 to .5 is 82 to 100% in thickness, .5 to 1 is 100 to 110%; 1 to 2 goes on to 130% (thigh) and 133% (calf).
 Only bellies grow: a bead thinner than about 4 mm is tendon and keeps its size. Above 1 the heads stand out of the sleeve,
 the thigh moves outwards and back, and no flesh comes nearer to the middle of the body than 3.5 mm. The rough line of the femur grows up to 1.5 mm.
 Tense: the belly gathers in its middle and leaves its ends, tendons behind the knee and the achilles come out 2 to 3.5 mm.
@@ -68,7 +73,6 @@ Girth of the flesh, cm:
 | woman, seed 0 / bodybuilder | 48.6 / 61.9 | 31.6 / 42.3 | 21.1 / 21.1 |
 | man, seed 4 / seed 5 | 47.9 / 50.0 | 28.8 / 35.0 | 21.4 / 21.3 |
 
-Pictures: `people_seeds_1_6` (six men, six women); `figures`, from the left: man, tense, 75 years, figures 1, 2, 3, 4, 4 tense, 5, 6, 7, woman 4.
 
 ## Marks
 
@@ -78,22 +82,38 @@ fibula_head x f .127; malleolus_lat x m .1275, f .1252; malleolus_med x f .0643;
 New: trochanter_minor (.110, .872, -.021); gluteal_tuberosity (m .138, f .142, .842, -.011);
 gerdy (m .120, f .117, .463, .018); pes_anserinus (.075, .444, .013).
 
+## Two rounds of review (25 December)
+
+Each: pictures of the game skin in nine people, a reviewer who did not know my opinion, corrections, the same cameras again.
+
+| Round | Found, in the leg's own files | Corrected by |
+| --- | --- | --- |
+| 1 | bodybuilders without buttocks | the skin looks for its outside from the axis of the body and met an open hollow at the pelvic floor; `groin_fat` fills it |
+| 1 | pits in the groin of the thin man, open crotch | `groin_fat`, `inguinal_fat`, `femoral_fat` |
+| 1 | foot without skin, no arch, beaded toes | `foot_fat`, `toe_fat_1..5`; inner rope of `foot_sole` higher |
+| 1 | notch and bump at the hip of the woman | `hip_fat` (and once more in round 2) |
+| 1 | calf of the bodybuilder starts like a shelf; thin man too thick | sleeve softer at y .425; muscle 0 is now 82% |
+| 2 | pit beside the kneecap, worst in the very stout | `knee_fat` beside and below the kneecap, inner vastus ends thinner |
+| 2 | hamstrings start as a knob | first beads deeper and thinner |
+| 2 | toes of the stout run into each other | toes take no fat of their own |
+| 2 | gap between the thighs too square | sleeve 7 mm (woman), 4 mm (man) further in; **little changed on the skin** |
+| 2 | ankle bones do not show | `ankle_fat`; **still only faint** |
+
+Sizes in the review are from memory; no survey of body measurements was opened. What belongs to skin and trunk was written down for them.
+
 ## State of the checks
 
-`tools\anatomy\test.bat leg`: 34 runs (man and woman: seeds 0 to 6, figures 1 to 7, `-tense`, `-age 75`, figure 4 tense). Each has 50 parts
-wanted, 0 missing and the same 2 FAIL: `rectus_femoris: touches 1 bones` and `adductors: touches 1 bones`.
-Both need the pelvis. **With it they are green**: a scratch copy with the trunk of `claude/anat-trunk-d84fc8` (7800aaf) gave 0 failed in all
-8 runs tried (man; woman; man seed 3; woman seed 5; man figure 1; woman figure 4; man figure 4 tense; man 75 years). `rectus_femoris` starts at the mark `aiis` when it exists, else below `asis`.
+`tools\anatomy\test.bat leg`: 34 runs (man and woman: seeds 0 to 6, figures 1 to 7, `-tense`, `-age 75`, figure 4 tense), all 50 parts, **0 failed**.
+Whole body: 0 failed for the man, the woman, man of figure 4, woman of figure 7.
 
-Two conditions of PLAN.md section 7 are **not met** in the viewer:
+Two conditions of PLAN.md section 7 are still **not met** in the viewer:
 
-* **`mesh` has FAIL** (muscles of everyone, bones of some). Flipped edges in the muscles: man 1240, tense woman of
-  figure 4 1522. They come from `out.orient()` at the end of `surfaceNets`, `forge/core/field.cpp:62`: on a scratch copy without
-  that line the same shapes give 0 flipped edges in every part of both sexes. anat-skull found the same. One closed bubble
-  inside the woman's `semitendinosus` stays inside out even then. What also stays: edges of 3+ triangles (warn), and the
-  viewer's 4 to 24 open edges, whose cause was not found; the scratch mesher has none.
-* **Under 20 s**: muscles of both legs take 36 to 55 s of "build" (unwrap included), on a computer shared with other
-  sessions. Meshing and thinning of one side alone took 4 to 6 s on six threads.
+* **`mesh` has FAIL**, as before the review: flipped edges 420 (man), 542 (woman), a few parts inside out, 2 holes in the woman, one at the foot.
+  In the scratch mesher the flipped edges of one side fell from 648 to 399 (man) and from 700 to 533 (woman).
+* **Under 20 s**: "build" took 131 s (man, processor at 88%) and 93 s (woman, 72%), against 36 to 55 s measured earlier on a calmer computer.
+  **The viewer is not shown to be faster.** Old and new shapes one after the other on the same busy computer: meshing and thinning one leg took
+  15 to 16 s before and 6 to 6.5 s after on six threads; 70 to 76 s before and 53 to 65 s after on one. The rest is the viewer: parts one by one, both sides, unwrap.
+
 
 ## What failed on the way
 
@@ -103,19 +123,16 @@ Two conditions of PLAN.md section 7 are **not met** in the viewer:
 * Dark patches in the bellies were real holes: the box ended on the surface. Boxes now have 3.5 to 4 mm of room.
 * `forge look` showed an old build: it does not notice changes in `forge/lib/anatomy`. Run `forge\build.bat anatomy` first.
 
-## Wiring (for the lead)
+## For the lead
 
-1. anat-trunk at 7800aaf still read `Who::muscle` in `trunk_muscles.inl:5` and did not compile with the new `Who`.
-2. `forge/core/field.cpp:62`: drop `out.orient()` or make it keep triangles that already agree with their neighbours.
-3. Viewer: mesh side 1 only and mirror it; mesh parts in parallel.
-4. Forge: watch `forge/lib/anatomy` for changes.
+Viewer: mesh side 1 only and mirror it; mesh parts in parallel (`makeMeshes`). Not tried in the recipe.
 
 ## Left
 
 * Real sources for the spreads. Lengths of single toes do not vary.
 * The sole muscles stop at the present size: there is no group for them.
-* Weight against volume and the thickness of fat are for anat-skin.
-* Seeds 1 to 6 differ in calf, bone and foot; thighs of ordinary people stay much alike until fat is on them.
+* Ankle bones, the slit of the bent hip, the crease of the knee at 130 degrees: the skin decides them (weights, filling of hollows).
+* A chip at the root of the little toe in the very stout.
 * Big bellies show faint rings across the fibres, where the pieces of a rope meet.
-* Looks: toes are a little beaded; short toe extensors break up where the long tendons cross them; faint ripples on
+* Looks: short toe extensors break up where the long tendons cross them; faint ripples on
   `vastus_lateralis` and the deep flexors; short flexors of the sole are one part.

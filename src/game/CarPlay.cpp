@@ -1,8 +1,11 @@
 #include "CarPlay.h"
 #include "CrashCar.h"
+#include "RouteDriver.h"
+#include "../world/Highway.h"
 #include "CarBody.h"
 #include "CarAsset.h"
 #include "../world/Water.h"
+#include "../world/StreetWater.h"
 #include "../render/MeshBuilder.h"
 #include "../weapon/Ballistics.h"
 #include <cmath>
@@ -34,6 +37,8 @@ bool CarPlay::init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw
 
 void CarPlay::buildMeshes(Renderer& gfx) {
     releaseMeshes();
+    m_screen = Windscreen();
+    if (m_crash) fitScreen();
     rebuildCockpit();
 
     Vec3 wheelLocal[WheelCount];
@@ -103,6 +108,7 @@ void CarPlay::buildMeshes(Renderer& gfx) {
             m_paneMesh[i].create(gfx,model.glass[i],m_dmg.paneGeom(i).center);
             if (!model.clear[i].idx.empty())
                 m_clearMesh[i] = gfx.createSimpleMesh(model.clear[i].verts,model.clear[i].idx);
+            if (i == GlassWindscreen) m_screen.fit(model.clear[i].verts, model.clear[i].idx);
         }
         for (int i = 0; i < LampCount; ++i) {
             m_lampMesh[i].create(gfx,model.lamp[i],m_dmg.lampGeom(i).pos);
@@ -222,6 +228,7 @@ void CarPlay::setKind(CarKind k) {
     const Vec3 p = m_car.position();
     const float yaw = quatYawOf(m_car.rotation());
     m_kind = k;
+    m_look = nullptr;
     m_customPaint = false;
     m_paint = carPaint(k);
     if (m_crash) m_crash->make(m_gfx, k == m_namedFor ? m_named : std::string(), k, m_error, m_paint, m_assetRoot, Vec3(p.x, 0.0f, p.z), yaw);
@@ -234,6 +241,26 @@ void CarPlay::setKind(CarKind k) {
     m_loc.evaluate(m_car);
 }
 
+void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
+                     std::function<void(Renderer&, const CarPlay&, bool)> look) {
+    m_walk.stop();
+    if (m_crash) {                             // the crash engine has bodies of its own: the nearest of them, in this paint
+        setKind(k);
+        m_crash->place(ground, yaw);
+        setPaint(paint);
+        return;
+    }
+    m_kind = k;
+    m_customPaint = true;
+    m_paint = paint;
+    m_car.init(s.pt, s.ch, true);
+    m_car.place(ground, yaw);
+    if (m_gfx) buildMeshes(*m_gfx);
+    else m_loc.bind(m_car.spec);
+    repair();
+    m_loc.evaluate(m_car);
+    m_look = std::move(look);
+}
 void CarPlay::setBlocks(const std::vector<SolidBox>* b) { m_blocks = b; if (m_crash) m_crash->setBlocks(b); else m_car.setBlocks(b); }
 void CarPlay::setBarriers(IBarrier* b) { if (m_crash) m_crash->setBarriers(b); else m_car.setBarriers(b); }
 void CarPlay::setMovers(const MovingHull* hulls, int count) { m_movers.assign(hulls, hulls + count); if (m_crash) m_crash->setMovers(hulls, count); }
@@ -247,6 +274,11 @@ void CarPlay::setGround(const Ground* g) {
     if (m_crash) { m_crash->setGround(g); return; }
     if (g) m_car.setGroundHeightFn(&Ground::heightCb, const_cast<Ground*>(g));
     else   m_car.setGroundHeightFn(nullptr, nullptr);
+}
+
+void CarPlay::setDecks(GroundProbe* p) {
+    m_decks = p;
+    if (p) m_car.setGroundHeightFn(&GroundProbe::cb, p);
 }
 
 void CarPlay::attachToWorld(TestWorld& world) {
@@ -287,12 +319,18 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
             const WheelState& w = m_car.wheel(i);
             const Vec3 p = w.contact ? w.contactPoint
                                      : o + rotate(q, m_car.wheelRestLocal(i));
-            const GroundFeel feel = m_ground->sample(p.x, p.z).feel;
+            DeckHit deck;
+            const bool onDeck = m_decks && m_decks->decks &&
+                                m_decks->decks->below(p.x, p.z, m_decks->refY + m_decks->reach, deck);
+            const GroundFeel feel = onDeck ? groundFeel(Surface::Concrete) : m_ground->sample(p.x, p.z).feel;
             m_car.setWheelGrip(i, feel.traction);
             m_car.setWheelRoll(i, feel.roll);
             m_car.setWheelSink(i, feel.sink);
         }
     }
+
+    if (m_street) m_wheelWater.feel(m_car, *m_street, dt);
+    else          m_wheelWater.clear(m_car);
 
     CarInput use = in;
     // Asked to stop to let the driver out.
@@ -324,6 +362,8 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
     if (m_crash) m_crash->update(dt, use);
     else m_car.update(dt, use);
     m_loc.evaluate(m_car);
+    const float litres = m_street ? m_wheelWater.push(m_car, *m_street, m_streetWho) : 0.0f;
+    m_wet.update(dt, std::fabs(m_car.speed()), litres, m_rain, m_driving);
 
     if (m_water && m_car.waterFraction() > 0.03f) {
         const Vec3 p = m_car.position();
@@ -665,15 +705,7 @@ bool CarPlay::takeBlast(const Vec3& worldCenter, float energy, float radius) {
 }
 
 void CarPlay::autoGear(CarInput& in) const {
-    const Powertrain& p = m_car.pt();
-    if (in.gearRequest != kGearKeep) return;         // the driver asked for one
-    if (p.gear() == 0 && in.throttle > 0.05f) { in.gearRequest = 1; return; }
-    if (p.spec().gearbox.automatic || p.gear() <= 0) return;
-
-    const float rpm = m_car.out().engineRpm;
-    const float up = lerpf(4200.0f, 6400.0f, saturate(in.throttle));
-    if (rpm > up && p.gear() < p.gearCount())      in.shiftUp = true;
-    else if (rpm < 1450.0f && p.gear() > 1)        in.shiftDown = true;
+    shiftForDriver(m_car, in);
 }
 
 // ========================== rubber and smoke ================================
@@ -692,7 +724,10 @@ void CarPlay::updateEffects(float dt) {
     for (int i = 0; i < WheelCount; ++i) {
         const WheelState& w = m_car.wheel(i);
         const Vec3 p = w.contactPoint + Vec3(0.0f, 0.012f, 0.0f);
-        if (!w.contact || w.skid < 0.30f) { m_marking[i] = false; m_smokeTimer[i] = 0.0f; continue; }
+        // Water keeps the tread cool: a wet slide leaves a faint line and no
+        // smoke, one through a puddle leaves nothing.
+        const float wet = std::max(m_wetRoad, saturate(m_car.wheelWater(i) / 1.5f));
+        if (!w.contact || w.skid < 0.30f || m_car.wheelWater(i) > 1.0f) { m_marking[i] = false; m_smokeTimer[i] = 0.0f; continue; }
 
         // ---- marks ----
         if (!m_marking[i]) {
@@ -704,14 +739,14 @@ void CarPlay::updateEffects(float dt) {
             m.a = m_lastMark[i];
             m.b = p;
             m.life = 1.0f;
-            m.strength = saturate(w.skid);
+            m.strength = saturate(w.skid) * (1.0f - 0.75f * wet);
             m_lastMark[i] = p;
         }
 
         // ---- smoke ----
         // Rate follows how hard the tyre is being abused, so a gentle slide
         // wisps and a burnout boils.
-        if (w.skid < 0.55f || m_smoke.size() > 220) continue;
+        if (w.skid < 0.55f || m_smoke.size() > 220 || wet > 0.45f) continue;
         m_smokeTimer[i] += dt * (w.skid - 0.4f) * 34.0f;
         while (m_smokeTimer[i] >= 1.0f) {
             m_smokeTimer[i] -= 1.0f;
@@ -845,8 +880,11 @@ Doorway CarPlay::makeDoorway(bool leftSide) const {
     }
     const float side = leftSide ? -1.0f : 1.0f;
     const Vec3 stand = W(Vec3(door.grip.x + side * 0.42f, -s.cgHeight, door.grip.z - 0.30f));
-    d.groundY = m_ground ? m_ground->heightAt(stand.x, stand.z) : o.y - s.cgHeight;
-    if (m_ground) {
+    d.groundY = m_decks ? m_decks->height(stand.x, stand.z) : m_ground ? m_ground->heightAt(stand.x, stand.z) : o.y - s.cgHeight;
+    if (m_decks) {
+        d.ground = &GroundProbe::cb;
+        d.groundUser = m_decks;
+    } else if (m_ground) {
         d.ground = &Ground::heightCb;
         d.groundUser = const_cast<Ground*>(m_ground);
     }
@@ -1077,7 +1115,8 @@ void CarPlay::handOver(float dt, Pose& pose) {
 CharacterState CarPlay::cameraState() const {
     CharacterState cs;
     const Vec3 p = m_car.position();
-    cs.pos = Vec3(p.x, 0.0f, p.z);          // the arm expects feet level
+    // The arm expects feet level: the street, or the bridge the car is on.
+    cs.pos = Vec3(p.x, m_decks ? std::max(p.y - m_car.spec.cgHeight, 0.0f) : 0.0f, p.z);
     cs.yaw = quatYawOf(m_car.rotation());
     cs.velocity = Vec3(m_car.velocity().x, 0.0f, m_car.velocity().z);
     cs.speed = lengthXZ(cs.velocity);
@@ -1092,6 +1131,7 @@ CharacterState CarPlay::cameraState() const {
 
 // ================================ render ====================================
 void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
+    if (m_look) { m_look(gfx, *this, shadowPass); return; }
     const Mat4 body = m_car.bodyMatrix();
     if (m_crash) {
         m_crash->draw(gfx, shadowPass);
@@ -1264,6 +1304,60 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
     }
 
     drawCabin(gfx, shadowPass, body);
+}
+
+// The crash engine's car brings its own windscreen, as built.
+void CarPlay::fitScreen() {
+    m_screen = Windscreen();
+    const VehicleShell& s = m_crash->shell();
+    for (int i = 0, slot = s.slot("windscreen"); i < s.pieceCount(); ++i) {
+        const ShellPiece& p = s.piece(i);
+        if (p.slot == slot && p.look == ShellLook::Glass && !p.crack) { m_screen.fit(p.mesh.verts, p.mesh.idx); if (m_screen.ok) return; }
+    }
+}
+
+void CarPlay::queueRain(CarRain& layer, const Vec3& eye, const Renderer& gfx) const {
+    CarRain::Car c;
+    c.toWorld = m_car.bodyMatrix();
+    c.ground = -m_car.spec.cgHeight;
+    c.water = m_wet;
+    if (m_crash) {
+        const VehicleShell& s = m_crash->shell();
+        const int slot = s.slot("windscreen");
+        bool there = false;
+        for (int i = 0; i < s.pieceCount(); ++i) there |= s.piece(i).slot == slot && s.visible(i) && s.piece(i).look == ShellLook::Glass;
+        if (m_screen.ok && there) c.screen = &m_screen;
+        if (!layer.begin(c, eye, gfx)) return;
+        for (int i = 0; i < s.pieceCount(); ++i) {
+            const ShellPiece& p = s.piece(i);
+            if (!s.visible(i) || p.crack || p.over >= 0) continue;
+            if (p.look == ShellLook::Paint || p.look == ShellLook::Glass) layer.add(s.gpu(i), p.look == ShellLook::Glass, s.matrix(i));
+        }
+        return;
+    }
+    if (!m_useAsset && m_screen.ok && !m_dmg.glass(GlassWindscreen).shattered) c.screen = &m_screen;
+    if (!layer.begin(c, eye, gfx)) return;
+    if (m_useAsset) { layer.add(m_assetBody.gpu(), false); return; }
+    // What hangs open is taken from the car to where it hangs, then back.
+    const Quat q = m_car.rotation();
+    const Mat4 toCar = matTranslate(m_car.position() * -1.0f) * matFromQuatPos(conjugate(q), Vec3());
+    layer.add(m_shell.gpu(), false);
+    for (int i = 0; i < PanelCount; ++i) {
+        const PanelState st = m_dmg.panel(i).state;
+        if (st == PanelState::Detached || !m_panelMesh[i].valid()) continue;
+        int joint = i;
+        if (st == PanelState::Attached && (i == PanelMirrorL || i == PanelMirrorR)) {
+            const int door = i == PanelMirrorL ? PanelDoorL : PanelDoorR;
+            if (m_dmg.panel(door).state != PanelState::Detached) joint = door;
+        }
+        layer.add(m_panelMesh[i].gpu(), false, panelMatrix(joint) * toCar);
+    }
+    for (int i = 0; i < GlassCount; ++i) {
+        const bool side = i == GlassSideL || i == GlassSideR;
+        const int door = i == GlassSideL ? PanelDoorL : PanelDoorR;
+        if (m_dmg.glass(i).shattered || (side && m_dmg.panel(door).state == PanelState::Detached)) continue;
+        layer.add(m_clearMesh[i], true, side ? panelMatrix(door) * toCar : Mat4::identity());
+    }
 }
 
 void CarPlay::drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body) const {

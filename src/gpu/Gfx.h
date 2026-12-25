@@ -7,7 +7,7 @@
 //  the work underneath:
 //
 //  * Slots. b0..b11 are dynamic uniform buffers in descriptor set 0, pointing
-//    into a per-frame ring; t0..t19 and s0..s5 are push descriptors in set 1.
+//    into a per-frame ring; t0..t20 and s0..s5 are push descriptors in set 1.
 //    Shaders keep their HLSL registers - the compiler maps register to binding
 //    (see shaderArgs()). Vertex and pixel stage share one table, as the engine
 //    never binds two different things to the same register in the two stages.
@@ -28,6 +28,7 @@
 // =============================================================================
 #pragma once
 #include "Vk.h"
+#include "LoadGuard.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -43,7 +44,7 @@ constexpr int kCBSlots   = 12;       // b0..b11
 // twelve, and set 0 - everything else, which changes once a pass - stays bound.
 constexpr int kDrawCBFirst = 1, kDrawCBCount = 2;
 inline bool isDrawCB(int slot) { return slot >= kDrawCBFirst && slot < kDrawCBFirst + kDrawCBCount; }
-constexpr int kTexSlots  = 20;       // t0..t19
+constexpr int kTexSlots  = 21;       // t0..t20 (CMakeLists.txt binds the same)
 constexpr int kSampSlots = 6;        // s0..s5
 constexpr int kMaxTargets = 4;
 constexpr uint32_t kCBRange = 8192;  // largest cbuffer a shader may declare
@@ -63,6 +64,7 @@ struct MemoryStats {
     uint64_t localAllocated = 0, localPeak = 0;  // blocks owned by this Device since init
     bool hasBudget = false;
     uint64_t localUsage = 0, localBudget = 0;    // driver estimates for the process, only if hasBudget
+    uint64_t vertices = 0, indices = 0, accels = 0, pictures = 0, targets = 0, rings = 0;    // what is alive, by kind
 };
 
 struct Allocation {
@@ -251,7 +253,7 @@ public:
     Context& vk() { return m_ctx; }
     const std::string& lastError() const { return m_err; }
     int validationMessages() const { return m_ctx.validationMessages(); }
-    MemoryStats memoryStats() const;
+    MemoryStats memoryStats(bool kinds = false) const;     // `kinds`: and what it is spent on
     uint32_t maxSamples(VkFormat color) const;
     bool formatRenders(VkFormat f) const;
 
@@ -480,6 +482,7 @@ private:
         bool stamped[kFrames] = {};
     } m_prof;
     void writeProfile();
+    LoadGuard m_load;   // keeps a development build off the last 30% of the card
 
     struct Stamps {
         VkQueryPool pool = VK_NULL_HANDLE;
