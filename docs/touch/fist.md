@@ -1,14 +1,90 @@
 # Fists that touch (session 3, touch-fist)
 
-Files: `src/touch/Fist.*` (new), `src/anim/Melee.*`, `tests/melee_fight.cpp`,
-`tests/touch_fist*`. **Not wired into the game yet**: until `## Wiring` is
-applied the game fights as before (only the resting guard is tighter). Nothing is committed.
+Files: `src/touch/Fist.*`, `src/anim/Melee.*`, `tests/melee_fight.cpp`, `tests/touch_fist*`,
+`tests/punch_*`, `tools/punch/`. Wired into the game since 2026-12-24 (`## Wiring` is how it was
+done). The arm itself was redone on 2026-12-25: the next section is the one that holds for poses.
 
 A punch picks a place on the living body, follows it, stops on the skin about 1 cm
 in, is held there 0.05-0.08 s and goes home. The touch is the hit; there is no other
 way to count one. A miss flies on to arm's length and comes back 1.45 times slower.
 
-## Before → now
+## The arm (2026-12-25)
+
+The user: "the arms are crooked when the character punches, no geometry is respected". It was
+the pose, not the mesh. The same mesh is whole as soon as the bones are right.
+`tests/punch_anatomy.cpp` walks every frame of 1920 strikes (jab, cross, hook; both hands; from the
+guard and from hanging arms; four pairs of heights, 1.55 to 1.96 m; thin air and 0.62, 0.72, 0.84 m;
+aimed high and low; 15, 30, 60, 144 fps). The old code failed 16 of its 28 rows:
+
+| Worst over all strikes | Before | Now | Limit |
+| --- | --- | --- | --- |
+| Hand turned against the elbow | 180° | 64° | 80° |
+| ... of it at the wrist alone | 180° | 29° | 45° |
+| Wrist bent, any frame | 85° | 8° | 20° |
+| Wrist bent at the hit | 69° | 1° | 5° |
+| Fist closed at the hit | 0.7 | 0.9 | 0.85 |
+| Way of the fist against the forearm at the hit | 107° | 64° | 65° |
+| Elbow, most bent | 152° | 143° | 145° |
+| Upper arm across the chest | 36° | 25° | 35° |
+| Body turned into the blow at the hit, least: jab / cross / hook | 6 / 5 / 6° | 9 / 22 / 23° | 4° |
+| Other hand at the hit, below the shoulders | 71 cm | 13 cm above | 5 cm |
+| Jump of a joint between two frames at 144 fps | 15.7 cm | 4.2 cm | 5 cm |
+| Hand turning about the forearm | 14 600 °/s | 1350 °/s | 2000 °/s |
+| Top speed of the knuckles | 23 m/s | 16 m/s | 17 m/s |
+
+The speed rows are only a guard against jerks. The fist was to stay as fast as the fight was built
+for, and an elbow opening at that speed is faster than a real one (4400 °/s, 6300 before).
+
+What was wrong, in order of how much it showed:
+
+1. The hand was laid by `boneLook(fist, aim)`, and on a straight blow the two are parallel: the roll
+   was anything. All of it landed on the wrist, whose skin blends over 2 cm: a candy wrapper.
+2. The wrist was solved to the target and the fist hung on it at its own angle.
+3. The side of the elbow came from a pole direction. As the arm passed it, the elbow flipped.
+4. The trunk turned after the fist had arrived. Hips and legs did nothing.
+5. On a blow into the air the other arm hung at the hip.
+
+How it works now, all in `Melee.cpp`:
+
+* Forearm and fist are **one straight bone** from the elbow to the knuckles; the two-bone solve goes
+  to the knuckles, so the wrist cannot bend.
+* The elbow is an **angle about the line from the shoulder** (`elbowSide`): 0 where it falls by itself,
+  + outwards. Straight blows 0.17 → 0.60, hook 1.66 (shoulder height). It turns at most 18 rad/s,
+  always round by the outside: out of an arm swinging behind a walking man the short way leads through the
+  chest. Between frames it is kept as a direction in the chest's axes, because under a hand straight
+  above the shoulder the zero of the angle turns round by itself.
+* `limitShoulder` swings the elbow until the shoulder can hold it: 22° across the chest, 40° behind,
+  78° about its own length. The elbow stays within 14-143°, and the reach softens from 88 % on.
+* The turn of the hand is shared, 55 % along the forearm.
+* `driveBody`: the hips turn over feet that stay planted, the heel behind the blow lifts, the trunk
+  follows, the head keeps looking. With the other man close the shoulder stays further back.
+* From hanging arms the wrist travels round the front of the body and brings the gait's own roll
+  along, letting go of it on the way. `placeFist` moves the whole arm and keeps the wrist.
+* `BodyShape`: the ball of a **closed** hand sits right behind the knuckles on the forearm's line. It
+  used to be the ball of an open hand. An open hand is as it was.
+* `fistMeet` parts raised hands up to 10 times over instead of 5: `touch_fist` is green for the first time.
+
+`punch_anatomy` stands still. The same arm on the walk, sideways and turning, with the real mesh of the
+sleeve, is `tests/arms_move.cpp`: run both (it found the elbow going 24 cm through the chest).
+
+Looking at it:
+
+    node tools/phys/ctest.js punch_anatomy --wx --dir build_punch      (-v: where the worst is; film: angles a frame)
+    tools/punch/build_view.bat now                                       (wants forge\build.bat libs once)
+    WHO=man,woman tools/punch/try.sh cross+r+g,hook+l+g+m side,front,top,fist 3 6 10 260
+
+    node tools/punch/compare.js before.png now.png out.png 0,2,3          (red bar before, green after)
+
+For the owners of the meshes, nothing here can cure it:
+
+* The cuffs of the jacket stand off the wrist; from above one looks into the sleeve and sees its pale inside.
+* With the upper arm at shoulder height (a hook) the underside of the sleeve ends in a sharp corner at
+  the armpit and its cloth is stretched. It was so before too.
+
+Seen in the game with `-touchdemo 3`, not of the arm: the blow now lands on the face, and the man who is hit
+staggers with both arms stretched out, on one leg, for most of a second (`Knockdown`).
+
+## Before → now (the contact, 2026-12-24)
 
 | What | Before | Now |
 | --- | --- | --- |
@@ -47,17 +123,12 @@ Sheets: `build_touch_fist/tree/o/shots/fist_{jab,cross,hook,hand,guard,miss,figh
 
 ## What is left
 
-* **`touch_fist two` and `six` are red**: the 2 cm limit is broken on 3 frames of about 51 000
-  (3.5, 2.8 and 2.1 cm), always hand in hand at the moment of a hit. The limit was not loosened.
 * **Forearms**: only the hand is kept out. The striker's forearm goes up to 11 cm (once 20)
   into the other one's arms at close range. Session 1's body contact has to part them.
 * **Trunks** in free fights touch by 1-4 cm, once 6.6 cm in the bout of six at 144 fps. The
   test stage parts people by circles; the same session's contact is the cure.
-* **Fingers**: the hand mesh has no finger joints. The fist is the open hand squashed, and from
-  under a metre the fingers can still be seen. It needs joints in the mesh.
 * A hook of a short one at the belly of a tall one often ends on a hanging forearm.
-* The body stays upright; there is no weaving or leaning into a punch.
-* Not looked at in the running game. The wired `main.cpp` was compiled, not run.
+* There is no weaving: a fighter leans into a blow but does not slip one.
 * Players over the network still use `remotes.hitByStrike` with its own distance check.
 
 ## HitReact is not needed for the contact
@@ -100,7 +171,7 @@ so there the body may start to give only when the fist is already leaving.
 | `melee_fight` | 0 failures | 0 failures |
 | `crowd_collision`, `street_bodies`, `fall_and_rise`, `city_life` | green | green |
 | `touch_fist open covered aside cost` | green | same code |
-| `touch_fist two six` | red, 3 frames, see above | same code |
+| `touch_fist two six` | red, 3 frames; green since 2026-12-25 | same code |
 | `touch_fist_crowd` (player and crowd) | does not compile | 0 failures |
 | 120 duels in the crowd (3 x 40) | 16.5 hits each, over in 6.8 s, someone floored in 50 of 120 | 11 hits, 5.1 s, 65 of 120 |
 

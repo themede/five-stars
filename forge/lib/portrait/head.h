@@ -12,6 +12,7 @@
 namespace portrait {
 static PngImage plate, lateral;
 static bool lead;
+static bool bareNeck;                                  // the throat is seen down to the collar bones
 inline void removeLock(PngImage& im,const std::vector<std::array<float,3>>& way);
 inline void load(bool female) {
     lead = iparam("pedestrian",0,0,1,"0 игрок, 1 прохожий") == 0;
@@ -329,6 +330,10 @@ inline void paint(const S& s,M& m,bool f,const PngImage* front_=nullptr) {
         Vec3 hairs=sample(lateral,790+fold(x*5.2f+40,230),915+fold(z*5.f+x*.9f,125));
         pigment=lerp(pigment,mulv(hairs,Vec3(.92f,.88f,.86f)),beard);
         exposed*=1-beard*sst(-128,-110,y);
+        if (bareNeck) {                                 // no collar to end it: shaved where the jaw turns into the throat
+            const float shaved=sst(-99,-107,y)*sst(3,-13,y+107+.30f*(z-46)+5*noise(p*.35f));
+            exposed=std::max(exposed,shaved);
+        }
     }
     m.c=lerp(pigment,throat,exposed);
     // Under the cards the scalp is only the dark between them; at the back of
@@ -445,18 +450,21 @@ inline void finishContours(int segments,int rows,bool f) {
     }
 }
 
+inline Wfn neckWeights(bool f,const HumanRig& rig) {               // the body takes the same where it joins
+    Wfn base=chain({{rig.chest,0,0},{rig.neck,1.535f,.03f},{rig.head,1.596f,.037f}},false);
+    return [base,f](const Vec3& p){
+        Vec3 q=local(p,f);
+        float jaw=sst(3,62,q.z)*sst(bareNeck ? -160.f : -121.f,-102,q.y);     // a bare throat has no collar to hide a sudden change
+        return base(p+Vec3(0,jaw*.080f,0));
+    };
+}
 inline void build(bool f,const HumanRig& rig,int atlas=1) {
     With head; womansHead=f;
     G.atlas=atlas; G.group=2; G.dens=1.45f;
     G.shade=f ? kShadeFaceWoman : kShadeFaceMan;
     // The weight transition follows the jaw curve. Face vertices are
     // rigid even when they are below the neck joint in the bind pose.
-    Wfn base=chain({{rig.chest,0,0},{rig.neck,1.535f,.03f},{rig.head,1.596f,.037f}},false);
-    G.w=[base,f](const Vec3& p){
-        Vec3 q=local(p,f);
-        float jaw=sst(3,62,q.z)*sst(-121,-102,q.y);
-        return base(p+Vec3(0,jaw*.080f,0));
-    };
+    G.w=neckWeights(f,rig);
     if (iparam("tubehead",0,0,1,"1 = the old lofted head")==0) {
         buildBase(f);
         G.w=rigid(rig.head);
