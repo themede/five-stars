@@ -4,8 +4,8 @@
 // bases of the metatarsals form the cross arch. The bones stop 10 mm above the
 // floor: the pad of the sole and the skin are under them.
 struct Foot {
-    float g;                                             // a woman's foot is narrower for its length
-    Vec3 p(float x, float y, float z) const { return mm(95 + (x-95)*g, y, z); }
+    float g; const Build* w;                              // breadth; the arch comes from the person
+    Vec3 p(float x, float y, float z) const { return mm(95 + (x-95)*g, w->arch(x,y,z), z); }
     Vec3 p(const Vec3& a) const { return p(a.x, a.y, a.z); }
 };
 // Long bone from a to b (joint faces): base, waist, head. Radii: across, through.
@@ -33,9 +33,10 @@ inline const Vec3 kToe[5][4] = {                         // joints of each toe, 
     { {129.3f,17.5f,124.5f}, {127.6f,18,143.5f}, {126.4f,14.5f,152}, {125.2f,11.5f,160.5f} },
 };
 inline void footBones(Body& b) {
-    const Foot F{ b.who.female ? .93f : 1.f }; const float g = F.g; const int* foot = b.rig.foot; const int* toe = b.rig.toe;
+    const Build B(b); const float D = B.deep; const Foot F{ B.foot, &B }; const float g = F.g; const int* foot = b.rig.foot; const int* toe = b.rig.toe;
     const Vec3 headX = normalize(Vec3(.93f,0,.36f));     // the head of the talus looks forwards and inwards
     {   // ---- talus: pulley, neck, head
+        const Foot F{ (B.f ? .93f : 1.f)*lerpf(B.bone, B.foot/(B.f ? .93f : 1.f), .3f), &B }; const float g = F.g;       // it sits in the fork of the ankle, so it goes with the shin
         Form q; q.drum(F.p(94,75,2), kX, 19.6f, 15.4f*g, 4.5f, 4); q.egg(F.p(94,61.5f,0), 18*g, 11.5f, 21, 5);
               q.egg(F.p(111,62,1), 7*g, 6.5f, 9, 5); q.egg(F.p(90,60.5f,-21), 7, 4.5f, 6, 5);                              // outer and hind process
         q.bar(F.p(90,64,15), F.p(83,57,29), 12, 10.5f, 6); q.egg(F.p(81.5f,55,33), 13.2f*g, 11.2f, 10, 4, false, headX);
@@ -64,7 +65,7 @@ inline void footBones(Body& b) {
         q.egg(F.p(127,34,53), 5, 14, 9, 4, true); q.bar(F.p(130,21,43), F.p(100,19,51), 3.4f, 3.4f, 3, true); q.into(b, "cuboid", foot);
     }
     for (int i = 0; i < 5; ++i) {
-        const RayAt& r = kMeta[i]; const std::string n = std::to_string(i+1); Form q; ray(q, F.p(r.a), F.p(r.b), r.bx*g, r.bz, r.waist*g, r.hx*g, r.hz, i ? 2.f : 1.2f);
+        const RayAt& r = kMeta[i]; const std::string n = std::to_string(i+1); Form q; ray(q, F.p(r.a), F.p(r.b), r.bx*g, r.bz*D, r.waist*g, r.hx*g, r.hz*D, i ? 2.f : 1.2f);
         if (!i) { q.egg(F.p(60.5f,14.6f,136), 4.4f*g, 4.2f, 6, 2.5f); q.egg(F.p(70.5f,14.6f,136), 4.2f*g, 4.2f, 5.6f, 2.5f); }      // sesamoids
         else q.egg(F.p(r.b) + mm(0,-3.5f,-9), 5*g, 4.6f, 6.5f, 4);                                                  // the head reaches back under the bone
         if (i == 4) q.bar(F.p(125.5f,26.5f,63), F.p(130,24.5f,50), 6.6f*g, 4.8f*g, 7);                                           // knob on the outer edge

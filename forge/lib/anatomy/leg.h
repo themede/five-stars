@@ -15,6 +15,7 @@
 #include "anatomy.h"
 namespace anat { namespace leg {
 #include "leg_shape.inl"
+#include "leg_who.inl"
 #include "leg_bones.inl"
 #include "leg_foot.inl"
 #include "leg_flesh.inl"

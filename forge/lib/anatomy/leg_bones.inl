@@ -4,14 +4,14 @@
 // width over the condyles 82 mm, plateau 76 x 50, kneecap 44 x 45 x 20, width
 // over the ankles 66. A woman's are about a tenth thinner for the same length.
 inline const Vec3 kX(1,0,0), kY(0,1,0), kZ(0,0,1);
-inline float slim(const Body& b) { return b.who.female ? .91f : 1.f; }
+inline float slim(const Body& b) { return (b.who.female ? .91f : 1.f)*Build(b).bone; }
 
 inline void longBones(Body& b) {
-    const bool f = b.who.female; const float g = slim(b);
+    const Build B(b); const bool f = B.f; const float g = slim(b);
     // ---- femur
     {
         const Vec3 H = b.at("j_hip"), T = b.at("trochanter"), L = b.at("femur_lat"), M = b.at("femur_med"), m0 = b.at("trochanter_minor"); const float o = T.x*1000 - 153;   // how much further out the shaft starts
-        auto R = [&](float y, float x, float z, float w, std::array<float,12> r) { Ring q{y,x + o*w,z,{}}; for (int i = 0; i < 12; ++i) q.r[i] = r[i]*g; return q; };
+        auto R = [&](float y, float x, float z, float w, std::array<float,12> r) { Ring q{y,x + o*w,z,{}}; for (int i = 0; i < 12; ++i) q.r[i] = r[i]*g; if (y > 610 && y < 870) q.r[6] += B.crest; return q; };
         // the shaft: bowed forwards, the rough line as a corner behind, which parts above the knee and leaves the flat hollow between
         auto shaft = std::make_shared<Rings>(std::vector<Ring>{
             R(920,137,-11, 1,   {13,14,15,15,15,14,13,14,15,15,15,14}),
@@ -78,7 +78,7 @@ inline void longBones(Body& b) {
     }
     // ---- fibula
     {
-        const Vec3 F = b.at("fibula_head"), A = b.at("malleolus_lat"); auto k = [&](float x, float y, float z, float rx, float rz) { return Bead{mm(95+(x-95)*(f ? .955f : 1.f),y,z), rx*.001f*g, rz*.001f*g, kX}; };
+        const Vec3 F = b.at("fibula_head"), A = b.at("malleolus_lat"); auto k = [&](float x, float y, float z, float rx, float rz) { return Bead{mm(95+(x-95)*(f ? .955f : 1.f)*(1 + (B.bone-1)*.9f),y,z), rx*.001f*g, rz*.001f*g, kX}; };
         Form q; q.egg(F + mm(-10*g,-3,0), 10*g, 11, 12*g, 4); q.egg(F + mm(-8*g,6,-3), 6*g, 7, 7*g, 8);
         q.rope({ k(122,460,-16,8,9), k(122,442,-16,6,6.6f), k(120.5f,400,-17,6.2f,7), k(119,320,-16,6.2f,7.2f), k(117.5f,240,-13,5.8f,7), k(117,170,-10.5f,5.6f,6.6f), k(118.5f,125,-9.5f,6.6f,8), k(119.5f,100,-9,7,10) }, 5);
         q.egg(A + mm(-6.9f*g,4,1), 6.9f*g, 19, 11.5f, 5); q.egg(A + mm(-6*g,-9,0), 5*g, 9, 7, 5);

@@ -162,6 +162,7 @@ struct Baked {
     }
 };
 
+inline constexpr float kMidline = 4;                      // flesh of one leg stays this far from the middle of the body, mm: skin has to fit between
 // --------------------------------------------------------------- Flesh ---
 // Muscles as ropes that swell until they meet. Where two swollen neighbours want
 // the same place the border runs half way between them; bones and tendons always
@@ -169,7 +170,7 @@ struct Baked {
 // neither holes nor overlaps, and a muscle keeps the way its ropes give it.
 struct Flesh {
     struct Meat { std::string name; Layer layer; const int* bone; std::vector<Rope> ropes; float swell; bool sleeve; Vec3 lo, hi; };
-    struct All { std::vector<Meat> m; std::vector<Part> bones; std::unique_ptr<Rings> sleeve; float top = 0, low = 0; };
+    struct All { std::vector<Meat> m; std::vector<Part> bones; std::unique_ptr<Rings> sleeve; float top = 0, low = 0; std::function<float(float)> ridge; };      // ridge: how far a big or tense belly may stand out of the sleeve
     std::shared_ptr<All> a = std::make_shared<All>();
     void add(const std::string& n, const int bone[2], std::vector<Rope> r, float swell = 5, bool sleeve = true, Layer l = Layer::Muscle) {
         Meat m{n, l, bone, std::move(r), swell*.001f, sleeve, Vec3(1e9f,1e9f,1e9f), Vec3(-1e9f,-1e9f,-1e9f)}; const float e = m.swell + .0035f;
@@ -187,7 +188,8 @@ struct Flesh {
                 if (a.m[j].layer == Layer::Tendon) cord = std::min(cord, h.d); else d = smax(d, (own.u - h.u)*(own.r*h.r/(own.r + h.r)) + .00015f, clampf(own.r*.6f, .0012f, .006f)); }
             d = smax(d, .0002f - cord, soft); }
         d = smax(d, .0002f - bone(a, p, .0002f + std::max(.0035f, .0035f - d)), soft);
-        if (m.sleeve) { const float past = std::max(std::max(p.y - a.top, a.low - p.y), 0.f), out = std::sqrt(past*past + 1e-4f) - .01f; d = smax(d, (*a.sleeve)(p) + (m.layer == Layer::Tendon ? -.001f : 0.f) - out*.8f, .009f); }
+        if (m.sleeve) { const float past = std::max(std::max(p.y - a.top, a.low - p.y), 0.f), out = std::sqrt(past*past + 1e-4f) - .01f; d = smax(d, (*a.sleeve)(p) - a.ridge(p.y) + (m.layer == Layer::Tendon ? -.001f : 0.f) - out*.8f, .009f); }
+        if (m.layer != Layer::Tendon) d = smax(d, (kMidline-.5f)*.001f - p.x, .003f);
         return d;
     }
     // What bones and muscles leave free under the sleeve, `under` metres deep, between two heights and behind `front`: pads of fat.
