@@ -34,7 +34,7 @@ TradeHour TradeTown::now() const {
 void TradeTown::advance(int day, float hour) {
     const int h = std::min(std::max((int)hour, 0), 23);
     if (m_day < 0) {                                   // the first look at the clock
-        m_day = day; m_hour = h;
+        m_day = day; m_hour = h; bank.date(m_day);
         TradeDay d; d.day = day; d.degrees = m_degrees;
         market.day(d); market.takeNews();
         const float none[kWorkRoles] = {};
@@ -47,7 +47,7 @@ void TradeTown::advance(int day, float hour) {
     if (ahead > kCatchUp) {                            // a leap: the days between are not lived through, and nothing is owed for them
         const int64_t to = (int64_t)day * 24 + h - kCatchUp;
         const int skipped = (int)(to / 24) - m_day;
-        m_day = (int)(to / 24); m_hour = (int)(to % 24);
+        m_day = (int)(to / 24); m_hour = (int)(to % 24); bank.date(m_day);
         for (TradeFirm& f : firms) { f.since += skipped; f.licenceTill += skipped; f.today.day = m_day; }
         ahead = kCatchUp;
     }
@@ -71,7 +71,7 @@ void TradeTown::step() {
     if (listener) listener->hour(m_day, m_hour);
     if (++m_hour < 24) return;
     midnight();
-    m_hour = 0; ++m_day;
+    m_hour = 0; ++m_day; bank.date(m_day);
 }
 void TradeTown::midnight() {
     for (size_t i = 0; i < firms.size(); ++i) {

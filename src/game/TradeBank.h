@@ -82,6 +82,7 @@ public:
     // Each midnight. `purse`: what is in the pocket; if a payment is due and the account is short,
     // the clerk rings and it is brought over. Returns how much was taken out of it.
     Cents day(int day, Cents purse, std::vector<BankWord>& words);
+    void  date(int day) { m_day = day; }               // the clock has turned over
     void  trustBy(float d);
 
     void save(TradeWriter& w) const;
@@ -95,7 +96,7 @@ private:
     std::vector<Loan> m_loans;
     std::vector<BankEntry> m_entries;
     float m_trust = 560, m_base = .055f;
-    int   m_day = 0, m_nextId = 1;
+    int   m_day = 0, m_nextId = 1;                  // m_day: what the statement is dated by
     TradeRand m_rng{ 0xBA2Cu };
 };
 
