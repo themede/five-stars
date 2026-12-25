@@ -90,12 +90,15 @@ inline float toSegment(const Vec3& p, const Vec3& a, const Vec3& b) { return sdC
 // and ears itself (face::dress), so those parts stay out of the flesh. `filling`: what the trunk is full of.
 typedef float (*Carve)(const Body&, const Vec3&, float);
 struct Sources { Carve carve = face::carve; bool dresses = false; Field filling; };
+// Those of a whole person (person.h).
+inline Sources sourcesOf(const Body& b) { Sources s; if (face::formOf(b)) { s.dresses = true; s.carve = [](const Body& q, const Vec3& p, float d) { return face::formOf(q)->dress(p, d); }; } s.filling = trunk::inside(b); return s; }
 
 struct Flesh {
     const Body& b; Open open; Grid body, head, hand, foot; float layer[kTapeCount], bare[kTapeCount]; std::vector<Item> forms; double seconds = 0, closing = 0, laying = 0;
     Vec3 bust, navel; float bustSize = 0; std::vector<Vec3> nail[pm::kFingers];                 // nail: middle, along, out of the nail, half sizes
     Sources src; Build w; int reach = 3;
-    explicit Flesh(const Body& body_, const Sources& src_ = {}) : b(body_), src(src_), w(body_.who) { const double t0 = forge::now(); open.S = b.at("j_shoulder"); open.H = b.at("j_hip"); for (float& l : layer) l = .004f + .02f*w.F; gather(); shape(); seconds = forge::now()-t0; }
+    explicit Flesh(const Body& body_) : Flesh(body_, sourcesOf(body_)) {}
+    Flesh(const Body& body_, const Sources& src_) : b(body_), src(src_), w(body_.who) { const double t0 = forge::now(); open.S = b.at("j_shoulder"); open.H = b.at("j_hip"); for (float& l : layer) l = .004f + .02f*w.F; gather(); shape(); seconds = forge::now()-t0; }
     Flesh(const Flesh&) = delete;
 
     // The finished skin at a point of the open pose.

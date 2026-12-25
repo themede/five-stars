@@ -18,12 +18,15 @@ struct Item { Field f; Vec3 lo, hi; };                   // a form in the space 
 
 // Union of the items. Bricks no item comes near stay "far outside".
 inline void fill(Grid& g, const std::vector<Item>& items, float k) {
-    const int B = 8, bz = (g.nz+B-1)/B, by = (g.ny+B-1)/B, bx = (g.nx+B-1)/B; const float far_ = g.h*B;
+    const int B = g.h > .003f ? 4 : 8, bz = (g.nz+B-1)/B, by = (g.ny+B-1)/B, bx = (g.nx+B-1)/B; const float far_ = g.h*8, half = .5f*std::sqrt(3.f)*g.h*(B-1);
     forge::parallelFor(bz*by, [&](int job) {
         const int Z = job/by*B, Y = job%by*B; std::vector<const Item*> near_;
         for (int X = 0; X < bx*B; X += B) {
             const Vec3 a = g.p(X,Y,Z), b = a + Vec3(1,1,1)*(g.h*(B-1)); near_.clear();
             for (const Item& i : items) if (length(maxV(maxV(i.lo-b, a-i.hi), Vec3(0,0,0))) < 2*g.h + k) near_.push_back(&i);
+            // what lies much farther from the middle of the brick than the nearest form cannot be felt in it; half as much again, for the forms are not true distances
+            if (near_.size() > 2) { const Vec3 m = (a+b)*.5f; float D = 1e9f; std::vector<float> v(near_.size()); for (size_t i = 0; i < near_.size(); ++i) { const Item& q = *near_[i]; const float o = length(maxV(maxV(q.lo-m, m-q.hi), Vec3(0,0,0))); v[i] = std::max(o, q.f(m)); if (v[i] != v[i]) v[i] = -1; D = std::min(D, v[i]); } size_t n = 0; for (size_t i = 0; i < near_.size(); ++i) if (v[i] <= D + 3*half + 2*k) near_[n++] = near_[i]; near_.resize(n);
+                if (D < -1.8f*half - k) { for (int z = Z; z < std::min(Z+B, g.nz); ++z) for (int y = Y; y < std::min(Y+B, g.ny); ++y) for (int x = X; x < std::min(X+B, g.nx); ++x) g.d[g.id(x,y,z)] = D; continue; } }
             for (int z = Z; z < std::min(Z+B, g.nz); ++z) for (int y = Y; y < std::min(Y+B, g.ny); ++y) for (int x = X; x < std::min(X+B, g.nx); ++x) {
                 const Vec3 p = g.p(x,y,z); float d = far_;
                 for (const Item* i : near_) { const float o = length(maxV(maxV(i->lo-p, p-i->hi), Vec3(0,0,0))); if (o > d + k || o > far_) continue; const float v = i->f(p); if (v == v) d = smin(d, v, k); }
