@@ -895,7 +895,9 @@ void CarPlay::poseDriver(float dt, const CarInput& use) {
     // Entry blends onto the real seated pose, so the two cannot share a
     // buffer: writing the seat into the output and then blending onto itself
     // is a teleport with extra steps.
-    m_seated.update(sr, dt, m_entry.active() ? m_seatScratch : m_driverPose);
+    // Nor into the last pose of the climb while handOver() lets go of it.
+    Pose& seat = m_driving && !m_entry.active() ? m_driverPose : m_seatScratch;
+    m_seated.update(sr, dt, seat);
 
     if (m_entry.active()) {
         // By the far door the seat beside it comes first.
@@ -925,7 +927,7 @@ void CarPlay::poseDriver(float dt, const CarInput& use) {
         }
     } else if (m_entry.doorAngle() > 0.0f) {
         Pose none;
-        m_entry.update(dt, makeDoorway(m_leftDoor), sr, m_driverPose, none);
+        m_entry.update(dt, makeDoorway(m_leftDoor), sr, seat, none);
     }
 
     if (m_driving || m_entry.active()) {

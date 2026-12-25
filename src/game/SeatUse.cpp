@@ -149,9 +149,15 @@ bool CabRide::begin(const Vec3& feet, const NearSolids& around) {
     if (on() || !m_rig) return false;
     m_room = 2.0f;
     const Doorway d = doorway();
-    m_room = around.doorRoom(d);
-    if (m_room < 0.62f || !around.free(d.standSpot, 0.20f)) return false;
-    return m_walk.plan(feet, d.standSpot, m_at, m_yawCar, Vec3(0.5f * m_spec.bodyWidth, 0, 0.5f * m_spec.bodyLength), around);
+    // The cab itself is among the cars, and is not in its own way.
+    std::vector<MovingHull> cars;
+    if (around.cars)
+        for (const MovingHull& h : *around.cars)
+            if (lengthXZ(h.center - m_at) > 0.5f) cars.push_back(h);
+    const NearSolids rest{ around.blocks, &cars };
+    m_room = rest.doorRoom(d);
+    if (m_room < 0.62f || !rest.free(d.standSpot, 0.20f)) return false;
+    return m_walk.plan(feet, d.standSpot, m_at, m_yawCar, Vec3(0.5f * m_spec.bodyWidth, 0, 0.5f * m_spec.bodyLength), rest);
 }
 
 void CabRide::arrived(const CharacterState& who, const Pose& pose) {

@@ -72,6 +72,7 @@ public:
     // `at` is the chassis origin of the cab, which stands.
     void place(const Vec3& at, float yaw) { m_at = at; m_yawCar = yaw; }
     bool begin(const Vec3& feet, const NearSolids& around);
+    void sitIn() { if (!on() && m_rig) m_in = true; }       // the door has no room to open
     void update(float dt);
     bool holds() const override { return m_entry.active() || m_in; }
     bool seated() const { return m_in && !m_entry.active(); }

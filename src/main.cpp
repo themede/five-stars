@@ -1844,15 +1844,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const Quat q = Quat::rotY(quatYawOf(v.rotation()));
         Vec3 car = v.position(), at = entryDemo.start(car, q, v.spec.bodyWidth, v.spec.bodyLength);
         if (entryDemo.from == 5) {
-            // Close up against the back of a newsstand.
-            for (const CityFixture& f : village.fixtures())
-                if (f.kind == FixtureKind::Newsstand && f.out.x < 0.0f) {
-                    car = f.base - f.out * (0.85f + 0.22f + 0.5f * v.spec.bodyWidth);
-                    // Its left side to the wall: left of forward is `out`.
-                    carplay.place(Vec3(car.x, 0.0f, car.z), std::atan2(f.out.z, -f.out.x));
-                    at = entryDemo.start(carplay.car().position(), Quat::rotY(quatYawOf(carplay.car().rotation())), v.spec.bodyWidth, v.spec.bodyLength);
-                    break;
-                }
+            // The cab has parked too close to the driver's door.
+            const Vec3 by = car - rotate(q, Vec3(0.5f * (cabSpec.bodyWidth + v.spec.bodyWidth) + 0.30f, 0.0f, 0.0f));
+            taxiCab.pos = Vec3(by.x, 0.0f, by.z);
+            taxiCab.yaw = cabYaw = quatYawOf(q);
         }
         if (entryDemo.cab()) { car = taxiCab.pos; at = car + Vec3(1.5f, 0, -13.0f); }
         if (entryDemo.seat()) {
@@ -3021,7 +3016,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (cabRide.on()) cabRide.leave();
                     else if (lengthXZ(hero.state().pos - taxiCab.pos) <= taxi.cfg.boardRadius && !rest.on() &&
                              !heroFall.active() && !cabRide.begin(hero.state().pos, carplay.around()))
-                        taxi.board(hero.state().pos);
+                        cabRide.sitIn();
                 }
                 else if (taxi.phase() == TaxiPhase::Arrived) {
                     if (taxi.pay(pocket)) {
@@ -3532,6 +3527,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hulls[nHull].mass = tc.mass;
                 ++nHull;
             }
+        }
+        if (nHull < 40 && timesSquare) {
+            // The yellow cab is no part of the traffic.
+            hulls[nHull].center = taxiCab.pos + Vec3(0, 0.75f, 0);
+            hulls[nHull].half = Vec3(0.5f * cabSpec.bodyWidth, 0.70f, 0.5f * cabSpec.bodyLength);
+            hulls[nHull].rot = Quat::rotY(taxiCab.yaw);
+            ++nHull;
         }
         debris.setHulls(hulls, nHull);
         carplay.setMovers(hulls + 1, nHull - 1);
