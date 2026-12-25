@@ -16,6 +16,13 @@
 //     13 14    shoved from behind and from the front at a walk
 //     15       hit hard, as a car would, from the left
 //     16 17    trips at a jog into a wall; shoved down next to it
+//     18       shoved from behind, a movement key held from then on
+//     19       shoved from behind, and from the side as he lies there
+//     20       shoved from the front with nothing left: he is dead
+//     21       thirty people shoved over at once in front of him
+//     22       one of them, and once more as he lies there
+//     23       a hard shove from the front once he has died and come back
+//  Kinds 21 and 22 write falldemo.txt: who the parts have, and what it costs.
 //  `-fallpush <m/s>` is how hard the shoves are, `-fallseed <n>` starts him
 //  that many hundredths of a second later: another foot in front.
 // =============================================================================
@@ -54,7 +61,13 @@ struct FallDemo {
     // 16 and 17 need a wall: its foot and the way into it, from wallDemoSpot().
     Vec3 wallFoot, wallWay;
     bool wall = false;
-    bool byWall() const { return kind >= 16; }
+    bool byWall() const { return kind == 16 || kind == 17; }
+    // 21, 22: people in rows in front of him.
+    static constexpr float kAgain = 3.6f;        // s, the second shove
+    int people() const { return kind == 21 ? 30 : kind == 22 ? 1 : 0; }
+    Vec3 place(int i, const Vec3& spawn, const Vec3& fwd) const {
+        return spawn + fwd * (2.5f + 1.2f * (float)(i / 6)) + Vec3(fwd.z, 0, -fwd.x) * (kind == 22 ? 0.0f : 1.2f * ((float)(i % 6) - 2.5f));
+    }
     // The foot of the red steps of Times Square, or half way up them.
     Vec3 start(const Vec3& spawn, const Vec3& fwd) const {
         if (kind == 10) return Vec3(-15.0f, 0.0f, 7.2f);
@@ -67,6 +80,7 @@ struct FallDemo {
         return byWall() && wall ? wallWay : kind == 10 ? Vec3(0, 0, -1) : steps() ? Vec3(0, 0, 1) : fwd;
     }
     Vec3 move(float t, const Vec3& fwd) const {
+        if (kind == 18) return t > kAt ? fwd : Vec3();
         return moving() && t > 0.35f + late && t < kAt ? way(fwd) : Vec3();
     }
     // Nobody walks into the picture: put away whoever is close.
@@ -77,8 +91,8 @@ struct FallDemo {
         switch (kind) {
         case 1: case 2: case 3: case 10: case 12: case 16: fall.trip(body, 0.8f); break;
         case 9:  fall.slip(body, 0.9f); break;
-        case 4: case 13: fall.knock(body, f * push, chest); break;
-        case 5: case 14: case 11: fall.knock(body, f * -push, chest); break;
+        case 4: case 13: case 18: case 19: fall.knock(body, f * push, chest); break;
+        case 5: case 14: case 11: case 20: case 23: fall.knock(body, f * -push, chest); break;
         case 6:  fall.knock(body, right * push, chest); break;
         case 7:  fall.knock(body, right * -push, chest); break;
         case 8:  fall.hit(body, right * (push * body.mass()), 0.18f); break;

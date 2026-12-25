@@ -2655,6 +2655,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hero.applyPhysique(heroBody);
             interiors.snap(sav.feet);
             heroFall.reset();
+            heroParts.mend();
             swimmer.reset();
             jumper.reset();
             heroVault.reset();
@@ -3057,6 +3058,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hero.init(spawnPos, spawnYaw);
             hero.applyPhysique(heroBody);
             heroFall.reset();
+            heroParts.mend();
             swimmer.reset();
             jumper.reset();
             heroMotion.reset();
@@ -3335,14 +3337,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 loco.reset(hero.state());
             }
             if (walkTime < FallDemo::kAt && walkTime + dt >= FallDemo::kAt) fallDemo.strike(heroFall, hero, fwd);
+            const auto at = [&](float t) { return walkTime < t && walkTime + dt >= t; };
+            const Vec3 aside(fwd.z, 0, -fwd.x);
+            if (fallDemo.kind == 19 && at(FallDemo::kAgain)) heroFall.knock(hero, aside * fallDemo.push, 0.3f);
+            if (fallDemo.kind == 20 && at(FallDemo::kAt)) heroHealth = 0.0f;
+            const int asked = std::min(fallDemo.people(), crowd.count());
+            for (int i = 0; i < asked; ++i) {
+                Actor& a = crowd.actor(i);
+                a.held = true;
+                if (walkTime < 1.0f) {
+                    const Vec3 p = fallDemo.place(i, spawnPos, fwd);
+                    a.ctrl.teleport(Vec3(p.x, ground.heightAt(p.x, p.z), p.z));
+                    a.ctrl.setVelocity(Vec3());
+                    a.ctrl.setYaw(spawnYaw + 1.3f * (float)i);
+                    a.loco.reset(a.ctrl.state());
+                }
+                const float to = spawnYaw + 2.4f * (float)i;
+                if (at(FallDemo::kAt)) a.fall.knock(a.ctrl, Vec3(std::sin(to), 0, std::cos(to)) * fallDemo.push, 0.72f * a.phys.height);
+                if (fallDemo.kind == 22 && at(FallDemo::kAgain)) a.fall.knock(a.ctrl, aside * fallDemo.push, 0.3f);
+            }
+            if (asked > 0) {
+                static FILE* log = nullptr;
+                if (!log && fopen_s(&log, "falldemo.txt", "w") == 0) std::fprintf(log, "kind t | off their feet, by the parts, awake | world ms | phase of the first, his speed\n");
+                int down = 0, parts = 0;
+                for (int i = 0; i < asked; ++i) { down += crowd.actor(i).fall.active() ? 1 : 0; parts += crowd.actor(i).fall.carried() ? 1 : 0; }
+                if (log) { std::fprintf(log, "%d %.3f | %d %d %d | %.2f | %d %.2f\n", fallDemo.kind, walkTime, down, parts, bodyWorld.company().awake, bodyWorld.ms(), (int)crowd.actor(0).fall.phase(), crowd.actor(0).ctrl.state().speed); std::fflush(log); }
+            }
             walkTime += dt;
             gait = fallDemo.gait();
-            for (int i = 0; i < crowd.count(); ++i) {
+            for (int i = asked; i < crowd.count(); ++i) {
                 Actor& a = crowd.actor(i);
                 if (lengthXZ(a.pos() - hero.state().pos) < FallDemo::kAlone) a.ctrl.teleport(a.pos() + Vec3(0, 0, 60.0f));
             }
             if (fallCam.size() == 6) {
-                const Vec3 way = fallDemo.way(fwd), at = hero.state().pos;
+                const Vec3 way = fallDemo.way(fwd), at = fallDemo.kind == 22 && asked > 0 ? crowd.actor(0).pos() : hero.state().pos;
                 const Quat q = Quat::rotY(std::atan2(way.x, way.z));
                 fallEye = walkTime < 0.1f ? at : dampV(fallEye, at, 7.0f, dt);
                 cam.setFixedView(fallEye + rotate(q, Vec3(fallCam[0], fallCam[1], fallCam[2])), fallEye + rotate(q, Vec3(fallCam[3], fallCam[4], fallCam[5])), 50.0f * DEG2RAD);
@@ -5161,7 +5189,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // Off its feet the gait has nothing to say, and once the body is
             // back up the gait has to be restarted from where it now stands.
             if (heroFall.phase() == FallPhase::Falling && !heroFall.carried()) bodyWorld.wake();
-            if (heroFall.carried()) {
+            // A new life is told before the next fall takes him, or he falls dead.
+            if (heroFall.carried() || (heroHealth > 0.0f && heroWounds.conscious())) {
                 const float limp[2] = { heroWounds.limpSide() < 0 ? heroWounds.limp() : 0.0f, heroWounds.limpSide() > 0 ? heroWounds.limp() : 0.0f };
                 heroParts.setPerson(heroHealth, hero.strain(), limp, heroWounds.conscious(), heroHealth > 0.0f);
             }
@@ -5441,6 +5470,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hero.init(warp.pos, warp.yaw);
                 hero.applyPhysique(heroBody);
                 heroFall.reset();
+                heroParts.mend();
                 swimmer.reset();
                 jumper.reset();
                 heroMotion.reset();
