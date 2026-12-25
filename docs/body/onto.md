@@ -2,7 +2,7 @@
 
 Session `climb-onto` of `ROUND2.md`, branch `claude/climb-onto-a7b0d4`, 2026-12-25.
 Code: `src/anim/Vault.*` (the decision and the moves), `src/game/StandOn.*` (the floor on top of things).
-Pictures: `proof/round2/onto_*.jpg`, the same box, camera and moment before and after.
+Pictures: `proof/round2/onto_*.png`, the same box and camera; the upper row is before, the lower after. `onto_heights`: 1.55 m above, 1.96 m below. `onto_loose` and `onto_planter`: after only.
 
 ## What Space does
 
@@ -13,7 +13,7 @@ looks at the edge ahead, the size of the top, room for the feet and the body up 
 | --- | --- | --- |
 | up to .10 | the gait does it | the gait |
 | .10 - .30 | `StepUp`: one foot, the weight over it, up | the same, and he runs on |
-| .30 - .55 | `Hand`: a hand on the edge, a foot up, the other hand on his knee | `Leap`: a jump on to it |
+| .30 - .55 | `Hand`: hands on the edge, a foot up between them | `Leap`: a jump on to it |
 | .55 - .80 | `Climb`: both hands, push off, press, a foot between the hands, up | the same, quicker |
 | .80 - 1.35 | `SpaceMove::Hang`, `ok == false`: for `climb-wall` | the same |
 | above | a plain jump | a plain jump |
@@ -28,6 +28,7 @@ stand he gets on to it if his feet have room there, and otherwise goes over.
 - `planHands`: a hand lets go when the body rises out of its reach. Holding on longer kept him down and then let him
   shoot up at 8-10 m/s.
 - `planLag`: what the holding feet took from the hips is given back over 0.3 s, for the same reason.
+- No hand on his own knee: he is so deep over that foot that the hand sat by his ear.
 - `planElbowsAndKnees`: how far each knee and elbow has to turn out to stay clear of the thing is worked out for the
   whole move at its start, so nothing is corrected from frame to frame.
 - `Vault::floorY()` is the lowest ground of the move and has to be given to `HeroMotion::floorUnder` while it runs.
@@ -39,6 +40,9 @@ stand he gets on to it if his feet have room there, and otherwise goes over.
 `Crowd::pushOutOfWorld` calls a top a wall - keep the two equal), loose crates through `LooseWorld`, and cars: the top of
 each kind is read off the mesh that is drawn (`CarTop`). It also gives `Vault` its list of boxes.
 
+- `Obstacle::blocksBody` lets a body through whatever ends below 0.35 m. Such a slab is no wall but it is a floor, and
+  `StandOn` takes it as one; he also walks up on to it without Space.
+- `LooseWorld::shoveBody` is not called for him while a move runs: it pushed the crate out from under his feet.
 - `overEdge`: off a thing no higher than a stair he keeps the height until his side is clear of it. Before, the
   box pushed him out by up to 0.3 m in one frame.
 - `offEdge`: the same while he falls beside something higher, at 2.4 m/s.
@@ -74,3 +78,8 @@ Where the 2 cm of the plan is not reached:
 - a foot in the first 0.1 s of a take-over at a sprint, 30 fps: 6 cm; a palm at 30 fps: 3 cm;
 - a knee or an elbow passing the edge, measured with its flesh: up to 5 cm.
 The limits in the test stand at these values; tighten them when the moves get better.
+
+## Merging with `climb-wall`
+
+Both branches gave the player a floor on static boxes. Keep `StandOn` (it also has cars, crates and edges) and drop the
+hooks of `src/game/BoxFloor.h`. Both added `-tall`; keep one. Either fix of `findFlag` is enough.
