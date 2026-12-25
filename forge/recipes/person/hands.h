@@ -299,6 +299,7 @@ static void build(bool woman) {
     // The coarsest level is the one that casts the shadow. It lies a hair under
     // the skin, or its flat triangles come through and speckle it.
     if (LOD == 2) for (size_t i = first; i < end; ++i) for (Vtx& v : PCS[i].v) v.p = v.p - v.n*.0011f;
+    for (size_t i = first; i < end; ++i) windByNormals(PCS[i]);
     // The left hand is the right one in a mirror, on the same piece of the atlas.
     instancePieces((int)first, (int)(end - first), [](const V& p) { return V(-p.x, p.y, p.z); });
     for (size_t i = end; i < PCS.size(); ++i) { PCS[i].group = gAL; for (Vtx& v : PCS[i].v) for (int j = 0; j < 4; ++j) {

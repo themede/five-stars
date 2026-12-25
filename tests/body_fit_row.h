@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include "../src/anim/BodyFit.h"
+#include "../src/anim/Hands.h"
 #include "../src/render/MeshBuilder.h"
 
 namespace pm {
@@ -74,6 +75,8 @@ inline bool residentMesh(const std::string& dir, const std::string& name, int lo
             SkinMeshData& d = part ? out.head : out.body;
             d.verts.resize(n[0]); d.idx.resize(n[1]);
             ok = fread(d.verts.data(), sizeof(SkinVertex), n[0], f) == n[0] && fread(d.idx.data(), 4, n[1], f) == n[1];
+            // The fingers have palette slots of their own; to the rig they are the hand.
+            for (SkinVertex& v : d.verts) for (uint8_t& b : v.bone) b = (uint8_t)rigBone(b);
         }
     fclose(f);
     if (!ok) return false;

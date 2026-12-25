@@ -82,6 +82,7 @@ inline Warp comp(const Warp& outer, const Warp& inner) { return [=](const Vec3& 
 void finalizePiece(Piece& P);
 // Turns a finished piece inside out: normals, handedness and winding.
 void flipPiece(Piece& P);
+void windByNormals(Piece& P);                             // each triangle turned to face the normals of its corners
 // Copies pieces [first, first+count) through the warp w (which may mirror):
 // the copies keep the unwrap, share the atlas rectangle of their original and
 // are painted once, by it. For parts a thing repeats: four wheels, bolts.
