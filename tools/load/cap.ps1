@@ -5,8 +5,8 @@
     ... cap.ps1 -Parent                                                              only the calling shell (build.bat)
     ... cap.ps1 -Show                                                                change nothing, print the load now
 
-  Everything of ours runs on the same 70% of the cores and below normal
-  priority (what the user has open goes first), so any number of
+  Everything of ours runs on the same 70% of the cores (at normal
+  priority: a session with a lower one than the others gets nothing done), so any number of
   sessions together stay there; the rest, with what Windows itself does, is what
   keeps the total under 75%. Children inherit the cores of their parent: one
   call covers every build, test and game the session starts afterwards, and
@@ -58,7 +58,6 @@ while ($todo.Count) {
     try {
         $p = Get-Process -Id $id
         $p.ProcessorAffinity = [IntPtr]$mask
-        if ($p.PriorityClass -eq 'Normal') { $p.PriorityClass = 'BelowNormal' }
         ++$done
     } catch { }
     # A process id is used again after its owner ends: a child is younger than its parent.

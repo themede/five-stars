@@ -69,8 +69,8 @@ public:
         if (t - m_from >= 500.0 && m_reads) {
             const double ms = (t - m_from) / m_frames;
             const double want = ms * m_sum / m_reads / kTarget;
-            // A nearly idle card says nothing about the work: a long hitch would only raise the floor.
-            if (want <= m_floor || m_sum / m_reads >= 0.4 * kTarget)
+            // A nearly idle card or a single long hitch says nothing about the work of a frame.
+            if (want <= m_floor || (m_frames > 1 && m_sum / m_reads >= 0.4 * kTarget))
                 m_floor = std::min(200.0, m_floor + (want > m_floor ? 0.5 : 0.25) * (want - m_floor));
             if (m_log) { fprintf(m_log, "%.1f s  card %.0f%%  frame %.1f ms  floor %.1f ms\n", t * 1e-3, m_sum / m_reads, ms, m_floor); fflush(m_log); }
             m_from = t; m_frames = 0; m_sum = 0.0; m_reads = 0;
