@@ -73,7 +73,7 @@ simpler and is what the films here show.
 ## Proof
 
 `tests/getup_game.cpp`: `check [-player]` (getting up), `steps` (trips), `player` (the player's rules), `sheet <case>` (pictures). Heights 1.55, 1.79, 1.96 m; 20, 30,
-60, 144 fps; one case 1 km from the origin. Films: `tools/getup/film.ps1`.
+60, 144 fps; one case 1 km from the origin. Films: `tools/getup/film.ps1`; strips from the game, before and after: `proof/getup/{rise,trip,people}.jpg`.
 
 | Getting up, worst of all cases | Now | Wanted |
 | --- | --- | --- |

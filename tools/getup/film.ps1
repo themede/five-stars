@@ -35,7 +35,7 @@ foreach ($c in $todo) {
 }
 $t0 = Get-Date
 foreach ($p in $running) {
-    $left = 200000 - ((Get-Date) - $t0).TotalMilliseconds
+    $left = 400000 - ((Get-Date) - $t0).TotalMilliseconds
     if (-not $p.WaitForExit([int][Math]::Max($left, 1000))) { "timed out: $($p.Id)"; Stop-Process -Id $p.Id -Force }
 }
 Add-Type -AssemblyName System.Drawing
