@@ -51,13 +51,13 @@ inline void footBones(Body& b) {
         q.egg(F.p(83,26,-14), 7, 10, 24, 6, true); q.into(b, "calcaneus", foot);
     }
     {   // ---- navicular: a boat, hollow behind, with its knob on the inside
-        Form q; q.egg(F.p(79.5f,49.5f,46.5f), 18.5f*g, 13.5f, 8.6f, 3, false, headX); q.egg(F.p(65,43.5f,42.5f), 7, 8, 7.5f, 7);
+        Form q; q.egg(F.p(79.5f,49.5f,46.5f), 18.5f*g, 13.5f, 7.6f, 3, false, headX); q.egg(F.p(65,43.5f,42.5f), 7, 8, 7.5f, 7);
         q.egg(F.p(81.5f,55,33), 14.4f*g, 12.4f, 11.2f, 2, true, headX); q.into(b, "navicular", foot);
     }
     {   // ---- cuneiforms: three wedges, the first broad below, the others broad above
         Form a; a.block(F.p(69.5f,39,63), 8*g, 14, 10, 6, 3); a.egg(F.p(68,29.5f,63), 8.6f*g, 8.5f, 10, 7); a.into(b, "cuneiform_1", foot);
-        Form c; c.block(F.p(84,51.5f,61), 7*g, 7, 8, 4, 3); c.block(F.p(84.5f,44,61), 5*g, 8, 7.4f, 3.6f, 7); c.into(b, "cuneiform_2", foot);
-        Form d; d.block(F.p(97.8f,49,61.2f), 6.6f*g, 7, 9.6f, 4, 3); d.block(F.p(97,41,61), 4.8f*g, 8, 8.6f, 3.6f, 7); d.into(b, "cuneiform_3", foot);
+        Form c; c.block(F.p(84.2f,51.5f,61.6f), 6.7f*g, 7, 7.2f, 4, 3); c.block(F.p(84.8f,44,61.6f), 4.2f*g, 8, 6.8f, 3.4f, 6); c.into(b, "cuneiform_2", foot);
+        Form d; d.block(F.p(98,49,61.2f), 6.4f*g, 7, 9.6f, 4, 3); d.block(F.p(97.6f,41,61), 4.4f*g, 8, 8.6f, 3.6f, 7); d.into(b, "cuneiform_3", foot);
     }
     {   // ---- cuboid: long inside, short outside, a groove below for the peroneal tendon
         Form q; q.block(F.p(113.5f,34,40.5f), 11.5f*g, 11.5f, 17, 7, 3); q.egg(F.p(114,25.5f,37), 10*g, 5, 9, 5);

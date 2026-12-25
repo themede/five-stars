@@ -6,8 +6,9 @@ inline float boxFar(const Vec3& p, const Vec3& lo, const Vec3& hi) { return leng
 // A smooth tube of elliptic section whose wide side may turn along the way.
 struct Bead { Vec3 p; float rx, rz; Vec3 w; };           // half width along w, half thickness across it
 struct Rope {
-    std::vector<Bead> k; Vec3 lo, hi;
-    explicit Rope(const std::vector<Bead>& c, int per = 6) {
+    std::vector<Bead> k; Vec3 lo, hi; int per; bool band = false;      // band: a flat strap with full edges, for tendons
+    struct Box { Vec3 lo, hi; }; std::vector<Box> span;      // of each stretch between two given beads
+    explicit Rope(const std::vector<Bead>& c, bool flat = false, int per_ = 6) : per(per_), band(flat) {
         const int n = (int)c.size(); auto g = [&](int i) -> const Bead& { return c[std::clamp(i, 0, n-1)]; };
         auto q = [](float a, float b, float d, float e, float t) { return Loft::cr(a,b,d,e,t); };
         auto q3 = [&](const Vec3& a, const Vec3& b, const Vec3& d, const Vec3& e, float t) { return Vec3(q(a.x,b.x,d.x,e.x,t), q(a.y,b.y,d.y,e.y,t), q(a.z,b.z,d.z,e.z,t)); };
@@ -17,17 +18,20 @@ struct Rope {
         }
         k.push_back(c.back()); lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f;
         for (const Bead& b : k) { const float r = std::max(b.rx,b.rz) + .002f; lo = minV(lo, b.p-Vec3(r,r,r)); hi = maxV(hi, b.p+Vec3(r,r,r)); }
+        for (int i = 0; i + 1 < n; ++i) { Box x{Vec3(1e9f,1e9f,1e9f), Vec3(-1e9f,-1e9f,-1e9f)}; for (int s = 0; s <= per; ++s) { const Bead& b = k[i*per+s]; const float r = std::max(b.rx,b.rz); x.lo = minV(x.lo, b.p-Vec3(r,r,r)); x.hi = maxV(x.hi, b.p+Vec3(r,r,r)); } span.push_back(x); }
     }
     // Swollen by up to `swell` (a thin tendon hardly at all). `u`: 0 on the surface, -1 on the axis, whatever the size; `r`: half thickness there.
     struct Hit { float d = 1.f, u = 1e3f, r = .01f; };
     Hit hit(const Vec3& p, float swell = 0) const {
-        Hit o; for (size_t i = 0; i + 1 < k.size(); ++i) {
+        Hit o; for (size_t g = 0; g < span.size(); ++g) { if (boxFar(p, span[g].lo, span[g].hi) > o.d + swell + .03f) continue; for (size_t i = g*per; i < (g+1)*per; ++i) {
             const Vec3 a = k[i].p, d = k[i+1].p - a; const float l2 = std::max(1e-12f, dot(d,d)), t = saturate(dot(p-a,d)/l2); const Vec3 q = p - a - d*t;
             float rx = lerpf(k[i].rx,k[i+1].rx,t), rz = lerpf(k[i].rz,k[i+1].rz,t); const float s = swell*saturate((std::min(rx,rz)-.0034f)/.006f); rx += s; rz += s; if (length(q) - std::max(rx,rz) > o.d + .03f) continue;
             const Vec3 along = d*(1/std::sqrt(l2)), w0 = lerp(k[i].w,k[i+1].w,t), w = normalizeSafe(w0 - along*dot(w0,along), Vec3(0,0,1));
-            const float x = dot(q,w), rest = length(q - w*x), k0 = std::sqrt(sq(x/rx) + sq(rest/rz)), r = std::min(rx,rz);
-            const float f = k0 > 1 ? k0*(k0-1)/std::sqrt(sq(x/(rx*rx)) + sq(rest/(rz*rz))) : (k0-1)*r; o.d = std::min(o.d, f); if (k0-1 < o.u) { o.u = k0-1; o.r = r; }
-        }
+            const float x = std::fabs(dot(q,w)), rest = length(q - w*std::fabs(dot(q,w))*(dot(q,w) < 0 ? -1.f : 1.f)), r = std::min(rx,rz), X = x/rx, Z = rest/rz; float k0, f;
+            if (band) { k0 = std::sqrt(std::sqrt(sq(sq(X)) + sq(sq(Z)))); const float c = 1/std::max(1e-9f, k0*k0*k0); f = (k0-1)/std::max(1e-3f, std::sqrt(sq(X*X*X*c/rx) + sq(Z*Z*Z*c/rz))); }
+            else { k0 = std::sqrt(X*X + Z*Z); f = k0 > 1 ? k0*(k0-1)/std::sqrt(sq(X/rx) + sq(Z/rz)) : 0; }
+            if (k0 < 1) f = (k0-1)*r; o.d = std::min(o.d, f); if (k0-1 < o.u) { o.u = k0-1; o.r = r; }
+        } }
         return o;
     }
     float operator()(const Vec3& p) const { return hit(p).d; }
@@ -129,12 +133,12 @@ struct Flesh {
                 if (a.m[j].layer == Layer::Tendon) cord = std::min(cord, h.d); else d = smax(d, (own.u - h.u)*(own.r*h.r/(own.r + h.r)) + .00015f, .0012f); }
             d = smax(d, .0002f - cord, .0006f); }
         d = smax(d, .0002f - bone(a, p), .0006f);
-        if (m.sleeve) { const float out = std::max(std::max(p.y - a.top, a.low - p.y), 0.f); d = smax(d, (*a.sleeve)(p) + (m.layer == Layer::Tendon ? -.001f : 0.f) - out*.8f, .009f); }
+        if (m.sleeve) { const float past = std::max(std::max(p.y - a.top, a.low - p.y), 0.f), out = std::sqrt(past*past + 1e-4f) - .01f; d = smax(d, (*a.sleeve)(p) + (m.layer == Layer::Tendon ? -.001f : 0.f) - out*.8f, .009f); }
         return d;
     }
     // What bones and muscles leave free under the sleeve, `under` metres deep, between two heights and behind `front`: pads of fat.
     static Field rest(std::shared_ptr<All> s, float y0, float y1, float under, float front) {
-        return [=](const Vec3& p) { const float ends = std::max(std::max(y0 - p.y, p.y - y1), p.z - front); float d = smax((*s->sleeve)(p) + under, ends, .012f); if (d > .02f) return d;
+        return [=](const Vec3& p) { const float ends = std::max(std::max(y0 - p.y, p.y - y1), p.z - front); float d = smax((*s->sleeve)(p) + under, ends, .022f); if (d > .02f) return d;
             for (const Meat& m : s->m) if (boxFar(p, m.lo, m.hi) < .01f) d = smax(d, .0004f - raw(m, p).d, .001f); return smax(d, .0004f - bone(*s, p), .002f); };
     }
     void into(Body& b) const { for (size_t i = 0; i < a->m.size(); ++i) { const Meat& m = a->m[i]; auto s = a; b.pair(m.name, m.layer, m.bone, [s,i](const Vec3& p) { return eval(*s, i, p); }, m.lo, m.hi); } }
