@@ -113,6 +113,11 @@ void CarPlay::buildMeshes(Renderer& gfx) {
         CarBody::buildCityWheel(m_car.spec.tyre.radius, m_car.spec.tyre.width, true, d);
         m_wheelMesh = gfx.createSimpleMesh(d.verts, d.idx);
     }
+    if (m_crash) {
+        SimpleMeshData step;
+        MeshBuilder::buildBox(Vec3(0.15f, 0.02f, 0.19f), Vec3(0.10f, 0.10f, 0.11f), step);
+        m_tread = gfx.createSimpleMesh(step.verts, step.idx);
+    }
     CarBody::buildSteeringWheel(m_pit.wheelRadius, d);
     m_steerMesh = gfx.createSimpleMesh(d.verts, d.idx);
 }
@@ -128,6 +133,7 @@ void CarPlay::releaseMeshes() {
     m_wheelMesh.release();
     m_steerMesh.release();
     m_interiorMesh.release();
+    m_tread.release();
     m_displayMesh.release();
     m_needleMesh.release();
     m_useAsset = false;
@@ -854,6 +860,7 @@ Doorway CarPlay::makeDoorway(bool leftSide) const {
     d.sill = W(Vec3(door.sill.x, door.sill.y, m_pit.hip.z));
     d.floorY = W(Vec3(door.sill.x, door.floorY, m_pit.hip.z)).y;
     d.doorLen = hinge.z - door.rearZ;
+    if (d.floorY - d.groundY > 0.62f) d.treadY = d.groundY + 0.48f * (d.floorY - d.groundY);
     if (door.roofY < 1.0e5f) {
         d.roofY = W(Vec3(side * door.roofX, door.roofY, m_pit.hip.z)).y;
         d.roofIn = std::fabs(door.grip.x) - door.roofX;
@@ -941,6 +948,28 @@ bool CarPlay::enter() {
 
 namespace { constexpr float kDoorEnough = 0.62f; }  // radians a body gets through
 
+bool CarPlay::noDoors() const {
+    CarBody::CityDoor d;
+    Vec3 h, a;
+    float o;
+    return m_crash && !m_crash->doorway(true, d, h, a, o) && !m_crash->doorway(false, d, h, a, o);
+}
+
+Vec3 CarPlay::busDoor() const {
+    const ChassisSpec& s = m_car.spec;
+    float z = 0.5f * s.bodyLength - 1.5f;
+    if (m_crash) {
+        const VehicleDef& def = m_crash->hybrid().def;
+        float front = -1.0e6f;
+        for (const PartDef& part : def.parts)
+            if (part.kind == PartKind::SlideDoor && part.side > 0) front = std::max(front, def.toBody(part.center).z);
+        if (front > -1.0e5f) z = front;
+    }
+    Vec3 p = m_car.position() + rotate(m_car.rotation(), Vec3(0.5f * s.bodyWidth + 0.45f, -s.cgHeight, z));
+    if (m_ground) p.y = m_ground->heightAt(p.x, p.z);
+    return p;
+}
+
 bool CarPlay::beginBoard(const Vec3& feet) {
     if (m_driving || m_entry.active() || m_walk.on()) return false;
     if (std::fabs(m_car.speedKmh()) > 6.0f) return false;
@@ -950,6 +979,8 @@ bool CarPlay::beginBoard(const Vec3& feet) {
     }
     const NearSolids near_ = around();
     const Vec3 half(0.5f * m_car.spec.bodyWidth, 0, 0.5f * m_car.spec.bodyLength);
+    if (noDoors())
+        return m_walk.plan(feet, busDoor(), m_car.position(), quatYawOf(m_car.rotation()), half, near_);
     for (const bool left : { true, false }) {
         m_doorRoom = 2.0f;
         const Doorway d = makeDoorway(left);
@@ -973,6 +1004,7 @@ Vec3 CarPlay::approach(float dt, const CharacterState& who, const Pose& pose, in
     if (!m_walk.there()) return dir;
     m_walk.stop();
     m_handOver = 0.0f;
+    if (noDoors()) { m_driving = true; return Vec3(); }
     m_entry.beginEnter(makeDoorway(m_leftDoor), who.pos, who.yaw, &pose, who.velocity, !m_leftDoor);
     return Vec3();
 }
@@ -991,7 +1023,13 @@ bool CarPlay::leave() {
 
 void CarPlay::beginOut() {
     m_wantOut = false;
-    if (!m_rig) { putOut(); return; }
+    if (!m_rig || noDoors()) {
+        m_outAt = noDoors() ? busDoor() : m_car.doorPoint(true);
+        putOut();
+        m_steppedOut = true;
+        m_outTold = false;
+        return;
+    }
     // The driver's door, the other if that one is blocked, and if both are the
     // one that gives more: nobody is ever shut in.
     if (!m_entry.active()) {
@@ -1054,6 +1092,28 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
     const Mat4 body = m_car.bodyMatrix();
     if (m_crash) {
         m_crash->draw(gfx, shadowPass);
+        for (const bool left : { true, false }) {
+            const Doorway d = makeDoorway(left);
+            if (!m_tread.indexCount || d.treadY < d.groundY || noDoors()) continue;
+            const Quat q = m_car.rotation();
+            const float side = left ? -1.0f : 1.0f, rear = d.doorLen;
+            // Where evaluateIn puts the outer foot: under the back of the door.
+            Vec3 at = rotate(conjugate(q), d.hinge - m_car.position());
+            const Vec3 grip = rotate(conjugate(q), d.handleOuter - m_car.position());
+            const float hipZ = m_pit.hip.z;
+            at = Vec3(grip.x + side * 0.02f, 0.48f * (d.floorY - d.groundY) - m_car.spec.cgHeight - 0.02f,
+                      hipZ + std::max(0.05f, at.z - rear + 0.24f - hipZ) + 0.05f);
+            // A cab over its axle is climbed by the hub: no plate there.
+            bool hub = false;
+            for (int i = 0; i < WheelCount; ++i)
+                hub |= std::fabs(m_car.wheelRestLocal(i).z - at.z) < m_car.spec.tyre.radius + 0.19f;
+            if (hub) continue;
+            if (!shadowPass) {
+                gfx.setSurface(nullptr);
+                gfx.setMaterial(Materials::polymer());
+            }
+            gfx.drawStatic(m_tread, matTranslate(at) * body, Vec3(1, 1, 1), shadowPass);
+        }
         drawCabin(gfx, shadowPass, matTranslate(m_cabinShift) * body);
         return;
     }

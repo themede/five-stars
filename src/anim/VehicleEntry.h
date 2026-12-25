@@ -49,6 +49,7 @@ struct Doorway {
 
     float doorLen = 0.0f;               // hinge to the free edge; 0: a little past the handle
     float floorY = 0.0f;                // world, the carpet; 0: a little under the sill
+    float treadY = -1.0e6f;             // world, a step under the sill of a high cab; far down: none
     float roofY = 1.0e6f;               // world, the underside of the roof; far up: open car
     float roofIn = 0.18f;               // how far in from the door's skin the roof starts
     // The ground outside, if it is not flat (a kerb): the height at x, z.

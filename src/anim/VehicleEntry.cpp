@@ -393,8 +393,12 @@ void VehicleEntry::evaluateIn(const Doorway& d, const Frame& f, const SeatRig& s
         p.y = d.groundAt(p) + rig.ankleHeight;
         return p;
     };
-    Vec3 besideFoot = f.at(0.25f, 0, beside);
-    besideFoot.y = d.groundAt(besideFoot) + rig.ankleHeight;
+    // A high cab is climbed: the outer foot goes on the step.
+    const float tr = std::max(0.0f, d.treadY - d.groundY), Hs = H + tr;
+    Vec3 besideFoot = f.at(tr > 0.0f ? 0.10f : 0.25f, 0, beside);
+    besideFoot.y = (tr > 0.0f ? d.treadY : d.groundAt(besideFoot)) + rig.ankleHeight;
+    // From a high seat the ground is out of reach: that foot comes along sooner.
+    const float hang = 0.36f * saturate((length(besideFoot - seated.worldPos[rig.thigh[O]]) - 0.93f * rig.legReach) / 0.16f);
     const Vec3 inFoot = f.at(std::min(hip.x + 0.13f, -0.20f), floor + rig.ankleHeight, 0.40f * k);
     const float over = std::max(sill.y, floor) + rig.ankleHeight + 0.09f;
     const float gripTurn = 62 * DEG2RAD, backTurn = 50 * DEG2RAD;
@@ -405,9 +409,9 @@ void VehicleEntry::evaluateIn(const Doorway& d, const Frame& f, const SeatRig& s
         { O, 0.24f, 0.44f, stance(atGrip, gripTurn, O), f.yaw(gripTurn), 0.06f },
         { I, c.pull - 0.01f, c.pull + 0.17f, stance(atBack, backTurn, I), f.yaw(backTurn), 0.06f },
         { O, c.pull + 0.18f, c.pull + 0.37f, stance(atBack, backTurn, O), f.yaw(backTurn), 0.06f },
-        { O, 0.98f, c.inside - 0.03f, besideFoot, f.yaw(12 * DEG2RAD), 0.09f },
+        { O, 0.98f, c.inside - 0.03f, besideFoot, f.yaw(12 * DEG2RAD), 0.09f + 0.2f * tr },
         { I, c.inside - 0.03f, 1.80f, inFoot, f.yaw(4 * DEG2RAD), 0.02f, true, f.at(0.03f, over, 0.34f * k) },
-        { O, c.seat - 0.18f, c.seat + 0.22f, seated.worldPos[rig.foot[O]], f.yaw(0), 0.03f, true, f.at(0.02f, over, 0.40f * k) },
+        { O, std::max(c.seat - 0.18f - hang, 1.80f), c.seat + 0.22f - 0.5f * hang, seated.worldPos[rig.foot[O]], f.yaw(0), 0.03f, true, f.at(0.02f, over, 0.40f * k) },
         { I, c.seat + 0.24f, c.seat + 0.44f, seated.worldPos[rig.foot[I]], f.yaw(0), 0.03f },
     };
     const int nSteps = (int)(sizeof(steps) / sizeof(steps[0]));
@@ -423,13 +427,13 @@ void VehicleEntry::evaluateIn(const Doorway& d, const Frame& f, const SeatRig& s
         if (at > m_t0 + 0.12f) key[n++] = { at, { a, h, z, turnDeg * DEG2RAD, bend } };
     };
     // Down to a low handle with the hips and the knees, not the back alone.
-    const float low = clampf((H + 0.47f * rig.trunkScale - grip.y - 0.44f * rig.trunkScale) * 1.5f, 0.0f, 0.80f);
-    add(0.40f, atGrip.x, H - 0.012f - 0.13f * low, atGrip.z, 62, 0.07f + low);
+    const float low = clampf((H + 0.03f * rig.trunkScale - grip.y) * 1.5f, 0.0f, 0.80f);
+    add(0.40f, atGrip.x + 0.22f * low, H - 0.012f - 0.13f * low, atGrip.z, 62, 0.07f + low);
     add(c.pull + 0.28f, lerpf(atGrip.x, atBack.x, 0.55f) + 0.03f, H - 0.02f - 0.02f * low, lerpf(atGrip.z, atBack.z, 0.55f), 56, 0.01f + 0.25f * low);
     add(0.98f, atBack.x, H - 0.012f, atBack.z, 44, 0.05f);
-    add(1.28f, lerpf(atBack.x, 0.25f, 0.60f), H - 0.04f, lerpf(atBack.z, beside, 0.60f), 20, 0.12f);
-    add(1.58f, 0.15f, lerpf(H, hip.y, 0.26f), beside - 0.03f, 4, 0.40f);
-    add(1.88f, lerpf(0.15f, hip.x, 0.55f), lerpf(H, hip.y, 0.76f), lerpf(beside, hip.z, 0.55f) + 0.02f, -14, 0.52f);
+    add(1.28f, lerpf(atBack.x, 0.25f, 0.60f), H - 0.04f + 0.25f * tr, lerpf(atBack.z, beside, 0.60f), 20, 0.12f);
+    add(1.58f, 0.15f, lerpf(Hs, hip.y, 0.26f), beside - 0.03f, 4, 0.40f);
+    add(1.88f, lerpf(0.15f, hip.x, 0.55f), lerpf(Hs, hip.y, 0.76f), lerpf(beside, hip.z, 0.55f) + 0.02f, -14, 0.52f);
     add(2.16f, hip.x + 0.03f, hip.y + 0.012f, hip.z + 0.01f, -20, 0.26f);
     add(c.seat + 0.30f, hip.x, hip.y, hip.z, 0, 0.0f);
     float v0[kKeyParts] = { dot(m_startVel, f.out), 0, dot(m_startVel, f.fwd), 0, 0 }, v[kKeyParts];
@@ -450,7 +454,9 @@ void VehicleEntry::evaluateIn(const Doorway& d, const Frame& f, const SeatRig& s
         const float open = std::max(m_startDoor, d.openAngle);
         const Vec3 sat = seated.worldPos[rig.pelvis];
         const float near_ = std::min(open, reachableOpening(d, &sat, &rig));
-        const float along = lerpf(open, near_, ramp(t, 1.62f, 2.14f));
+        // ... and not on the foot that is still out.
+        const float past = std::atan2(rig.footScale * 0.16f + 0.24f, std::max(hinge.z - beside - 0.20f, 0.05f));
+        const float along = lerpf(open, std::min(open, std::max(near_, past)), ramp(t, 1.62f, 2.14f));
         m_door = m_holdDoor ? along : along * (1.0f - ramp5(t, c.seat + 0.02f, c.in - 0.04f));
     }
     if (noDoor) b.armW = 0.0f;
@@ -489,14 +495,17 @@ void VehicleEntry::evaluateOut(const Doorway& d, const Frame& f, const SeatRig& 
         return p;
     };
     Vec3 outFoot = f.at(0.27f, 0, beside + 0.02f), nextFoot = f.at(0.30f, 0, beside - 0.24f);
+    const float tr = std::max(0.0f, d.treadY - d.groundY), Hs = H + tr;
     outFoot.y = d.groundAt(outFoot) + rig.ankleHeight;
+    if (tr > 0.0f) { outFoot = f.at(0.10f, tr + rig.ankleHeight, beside); nextFoot += f.out * 0.10f; }
     nextFoot.y = d.groundAt(nextFoot) + rig.ankleHeight;
     const float over = std::max(sill.y, floor) + rig.ankleHeight + 0.09f;
     const float endTurn = 34 * DEG2RAD;
+    const float hang = 0.20f * saturate((length(outFoot - seated.worldPos[rig.thigh[O]]) - 0.93f * rig.legReach) / 0.16f);
     const EntryTimes& c = cfg;
 
     const Step steps[] = {
-        { O, 0.36f, 0.82f, outFoot, f.yaw(-24 * DEG2RAD), 0.03f, true, f.at(0.02f, over, 0.40f * k) },
+        { O, 0.36f + 0.5f * hang + (tr > 0.0f ? 0.12f : 0.0f), 0.82f + hang, outFoot, f.yaw(-24 * DEG2RAD), 0.03f, true, f.at(0.02f, over, 0.40f * k) },
         { I, 1.04f, 1.56f, nextFoot, f.yaw(0), 0.03f, true, f.at(0.03f, over, 0.30f * k) },
         { O, 1.57f, 1.84f, stance(behind, endTurn, O), f.yaw(endTurn), 0.06f },
         { I, 1.85f, 2.07f, stance(behind, endTurn, I), f.yaw(endTurn), 0.06f },
@@ -511,8 +520,8 @@ void VehicleEntry::evaluateOut(const Doorway& d, const Frame& f, const SeatRig& 
         { 0.00f, { hip.x, hip.y, hip.z, 0, 0.0f } },
         { 0.34f, { hip.x, hip.y, hip.z, -5 * DEG2RAD, 0.04f } },
         { 0.70f, { hip.x + 0.05f, hip.y + 0.015f, hip.z + 0.02f, -30 * DEG2RAD, 0.36f } },
-        { 0.96f, { lerpf(hip.x, 0.15f, 0.48f), lerpf(hip.y, H, 0.22f), lerpf(hip.z, beside, 0.5f) + 0.04f, -26 * DEG2RAD, 0.66f } },
-        { 1.26f, { 0.14f, lerpf(hip.y, H, 0.76f), beside, -16 * DEG2RAD, 0.44f } },
+        { 0.96f, { lerpf(hip.x, 0.15f, 0.48f), lerpf(hip.y, Hs, 0.22f), lerpf(hip.z, beside, 0.5f) + 0.04f, -26 * DEG2RAD, 0.66f } },
+        { 1.26f, { 0.14f, lerpf(hip.y, Hs, 0.76f), beside, -16 * DEG2RAD, 0.44f } },
         { 1.56f, { 0.27f, H - 0.03f, beside - 0.07f, 4 * DEG2RAD, 0.10f } },
         { 1.80f, { lerpf(0.29f, behind.x, 0.55f), H - 0.02f, lerpf(beside - 0.1f, behind.z, 0.55f), 20 * DEG2RAD, 0.05f } },
         { 2.06f, { behind.x, H - 0.012f, behind.z, endTurn, 0.05f } },
@@ -637,22 +646,26 @@ void VehicleEntry::solve(const Doorway& d, const Frame& f, const Body& b, const 
         copyPose(out, m_own);
         if (room(out) < need) {
             // The first angle that does, not any: more bow is not always lower.
-            float lo = 0.0f, hi = 0.0f;
+            // From a reclined seat a bow lifts the head first: if none will do,
+            // the one that hurts least.
+            float lo = 0.0f, hi = 0.0f, least = 0.0f, best = room(out);
             while (hi < 1.05f && room(out) < need) {
                 lo = hi;
                 hi += 0.12f;
                 copyPose(m_own, out);
                 bendBy(out, rig, Quat::axisAngle(axis, hi), 0.35f);
+                if (room(out) > best) { best = room(out); least = hi; }
             }
+            const bool found = room(out) >= need;
             for (int i = 0; i < 6; ++i) {
                 const float mid = 0.5f * (lo + hi);
                 copyPose(m_own, out);
                 bendBy(out, rig, Quat::axisAngle(axis, mid), 0.35f);
                 if (room(out) < need) lo = mid; else hi = mid;
             }
-            want = hi;
+            want = found ? hi : least;
         }
-        const float pace = 3.2f * m_dt;
+        const float pace = 8.0f * m_dt;
         m_duck += clampf(want - m_duck, -pace, pace);
         copyPose(m_own, out);
         if (m_duck > 0.0f) bendBy(out, rig, Quat::axisAngle(axis, m_duck), 0.35f);
@@ -660,10 +673,10 @@ void VehicleEntry::solve(const Doorway& d, const Frame& f, const Body& b, const 
 
     // ---- legs -----------------------------------------------------------------
     const Vec3 ahead(std::sin(b.yaw), 0, std::cos(b.yaw)), right(ahead.z, 0, -ahead.x);
-    const float down = saturate((standY() - (pelvis.y - d.groundY)) / 0.45f);
     for (int i = 0; i < 2; ++i) {
         const float w = 1.0f - b.footSeat[i];
         if (w < 1.0e-3f) continue;
+        const float down = saturate((standY() - (pelvis.y - foot[i].at.y + rig.ankleHeight)) / 0.45f);
         const Vec3 pole = ahead + kUp * (0.9f * down) + right * ((i ? 0.16f : -0.16f) * (1.0f + down));
         // A leg in the air comes to its full length softly: the last centimetre
         // of it is ten of the knee's.
@@ -685,7 +698,7 @@ void VehicleEntry::solve(const Doorway& d, const Frame& f, const Body& b, const 
         // is taken after.
         const float reach = 0.965f * (rig.upperArmLen + rig.forearmLen);
         // A back bends at a back's pace too.
-        const float most = std::min(m_entering || m_t > 1.4f ? 1.20f : 0.90f, m_lean + 5.0f * m_dt);
+        const float most = std::min(m_entering || m_t > 1.4f ? 1.20f : 0.60f, m_lean + 5.0f * m_dt);
         copyPose(out, m_own);
         for (int pass = 0; pass < 8; ++pass) {
             const Vec3 sh = m_own.worldPos[rig.upperarm[doorHand]], to = b.hand - sh;
@@ -696,7 +709,9 @@ void VehicleEntry::solve(const Doorway& d, const Frame& f, const Body& b, const 
             if (lengthSq(axis) < 1.0e-8f) break;
             // The back only turns the shoulder by what is square to it.
             const float lever = std::max(length(axis) / std::max(length(to), 0.05f), 0.12f);
-            const float a = std::min(gap / lever, most - leaned);
+            // ... and by nothing when the arm already points there.
+            const float use = saturate((length(axis) / std::max(length(to), 0.05f) - 0.06f) / 0.14f);
+            const float a = std::min(gap / lever, most - leaned) * use;
             const Quat q = Quat::axisAngle(normalize(axis), a);
             bendBy(m_own, rig, q, 0.45f);
             bendBy(out, rig, slerp(Quat::identity(), q, b.armW), 0.45f);
@@ -775,6 +790,7 @@ void VehicleEntry::update(float dt, const Doorway& d, const SeatRig& s,
     if (!m_rig) return;
     if ((int)out.localRot.size() < m_rig->skel.count()) out.init(m_rig->skel);
     dt = clampf(dt, 1.0f / 480.0f, 1.0f / 15.0f);
+    if (active() && d.treadY > d.groundY) dt *= 0.74f;      // further to go, both ways
 
     m_dt = dt;
     if (m_stage == EntryStage::None) {

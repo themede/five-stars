@@ -2,6 +2,7 @@
 //  CrashCar.cpp - see CrashCar.h.
 // =============================================================================
 #include "CrashCar.h"
+#include "CrashDoor.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -421,7 +422,7 @@ bool CrashCar::lamp(bool head, bool left, Vec3& at, Vec3& dir) const {
 }
 
 void CrashCar::door(bool left, float angle) {
-    const int p = m_hybrid.def.firstOf(PartKind::Door, left ? -1 : 1);
+    const int p = frontDoorPart(m_hybrid.def, left);
     if (p < 0) return;
     if (m_parts.state(p) != PartState::On) angle = 0.0f;      // it swings by itself
     const PartJoint& j = m_hybrid.def.parts[(size_t)p].joint;
@@ -433,30 +434,7 @@ void CrashCar::door(bool left, float angle) {
 }
 
 bool CrashCar::doorway(bool left, CarBody::CityDoor& out, Vec3& hinge, Vec3& axis, float& open) const {
-    const VehicleDef& def = m_hybrid.def;
-    const int p = def.firstOf(PartKind::Door, left ? -1 : 1);
-    if (p < 0) return false;
-    const PartDef& door = def.parts[(size_t)p];
-    if (door.joint.at.empty() || std::fabs(door.joint.axis.y) < 0.5f) return false;
-    hinge = Vec3();
-    for (const Vec3& a : door.joint.at) hinge += a / (float)door.joint.at.size();
-    hinge = def.toBody(hinge);
-    axis = door.joint.axis;
-    open = std::fabs(door.joint.open);
-    const float side = left ? -1.0f : 1.0f;
-    const Vec3 c = def.toBody(door.center), h = door.half;
-    out = CarBody::CityDoor();
-    out.hingeZ = hinge.z;
-    out.rearZ = c.z - h.z;
-    out.grip = Vec3(c.x + side * (h.x + 0.02f), c.y + 0.55f * h.y, out.rearZ + 0.16f);
-    out.pull = Vec3(c.x - side * (h.x + 0.03f), c.y + 0.30f * h.y, c.z - 0.10f);
-    out.sill = Vec3(c.x, c.y - h.y, c.z);
-    const int seat = def.firstOf(PartKind::Seat, left ? -1 : 1), cell = def.firstOf(PartKind::Cabin);
-    out.floorY = seat < 0 ? out.sill.y - 0.03f : def.toBody(def.parts[(size_t)seat].center).y - def.parts[(size_t)seat].half.y;
-    const Vec3 cab = cell < 0 ? Vec3() : def.toBody(def.parts[(size_t)cell].center), half = cell < 0 ? Vec3() : def.parts[(size_t)cell].half;
-    out.roofY = cell < 0 ? roof() : cab.y + half.y - 0.06f;
-    out.roofX = std::max(half.x, std::fabs(c.x)) - 0.17f;
-    return true;
+    return frontDoor(m_hybrid.def, left, out, hinge, axis, open);
 }
 
 void CrashCar::rim(const Quat& q) {
@@ -475,7 +453,7 @@ float CrashCar::rimRadius() const {
 }
 
 bool CrashCar::doorOff(bool left) const {
-    const int p = m_hybrid.def.firstOf(PartKind::Door, left ? -1 : 1);
+    const int p = frontDoorPart(m_hybrid.def, left);
     return p >= 0 && m_parts.state(p) == PartState::Off;
 }
 

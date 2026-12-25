@@ -171,9 +171,14 @@ public:
     bool  entryActive() const { return m_entry.active(); }
     bool  boarding() const { return m_walk.on() || (m_entry.active() && m_entry.entering()); }   // on the way in
     bool  entering() const { return m_entry.entering(); }
-    Vec3  entryFeet() const { return m_entry.feet(); }
-    float entryYaw() const { return m_entry.yaw(); }
-    bool  consumeEntryFinished() { return m_entry.consumeFinished(); }
+    Vec3  entryFeet() const { return m_steppedOut ? m_outAt : m_entry.feet(); }
+    float entryYaw() const { return m_steppedOut ? quatYawOf(m_car.rotation()) : m_entry.yaw(); }
+    bool  consumeEntryFinished() {
+        if (m_entry.consumeFinished()) { m_steppedOut = false; return true; }
+        const bool f = m_steppedOut && !m_outTold;
+        m_outTold = true;
+        return f;
+    }
     const Pose& driverPose() const { return m_driverPose; }
 
     // What the third person camera follows. The camera only ever wanted a
@@ -228,6 +233,14 @@ private:
     VehicleEntry m_entry;
     DoorWalk   m_walk;
     float      m_doorRoom = 1.05f;         // how far the one in use may open here
+    // A bus: its doors slide, and there is a whole cabin between them and the
+    // wheel. Nobody is taken through its wall: they walk to the front door and
+    // are at the wheel, and the other way round.
+    bool       noDoors() const;
+    Vec3       busDoor() const;
+    bool       m_steppedOut = false, m_outTold = false;
+    Vec3       m_outAt;
+    GpuMesh    m_tread;                    // the step of a high cab
     bool       m_wantOut = false;          // braking to a stop to get out
     bool       m_thrown = false;
     float      m_handOver = 0.0f;          // seconds of the climb's last pose left

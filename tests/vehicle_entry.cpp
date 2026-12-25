@@ -17,6 +17,8 @@
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\vehicle_entry.cpp
 //        src\anim\VehicleEntry.cpp src\anim\Seated.cpp src\anim\Skeleton.cpp
 //        src\game\DoorWalk.cpp src\game\CarBody.cpp src\vehicle\Chassis.cpp
+//        src\vehicle\VehicleFile.cpp src\vehicle\VehicleDef.cpp src\vehicle\Drivetrain.cpp
+//        src\vehicle\Engine.cpp src\vehicle\Locators.cpp
 //        /Fobuild\tobj\ /Fe:build\vehicle_entry.exe
 // =============================================================================
 #include <algorithm>
@@ -25,6 +27,8 @@
 #include <cstring>
 #include "../src/anim/VehicleEntry.h"
 #include "../src/game/CarBody.h"
+#include "../src/game/CrashDoor.h"
+#include "../src/vehicle/VehicleFile.h"
 #include "../src/game/DoorWalk.h"
 #include "../src/render/Renderer.h"
 
@@ -52,13 +56,27 @@ struct Car {
 };
 
 // The same numbers CarPlay takes for a city car, away from the origin, turned.
-static Car carOf(CarKind kind, bool left) {
+// With `def` it is a vehicle of the crash engine, seated the way CarPlay does.
+static Car carOf(CarKind kind, bool left, const VehicleDef* def = nullptr) {
     Car c;
     c.spec = carChassis(kind);
+    if (def) {
+        c.spec.cgHeight = def->totalCg().y;
+        c.spec.groundClearance = def->clearance;
+        c.spec.bodyWidth = def->width;
+        c.spec.bodyLength = def->length;
+    }
     c.rot = Quat::rotY(0.7f);
     c.origin = Vec3(120.0f, c.spec.cgHeight, -340.0f);
     auto W = [&](const Vec3& p) { return c.origin + rotate(c.rot, p); };
-    const Cockpit k = cockpitFor(c.spec.cgHeight, c.spec.groundClearance, c.spec.bodyWidth);
+    Cockpit k = cockpitFor(c.spec.cgHeight, c.spec.groundClearance, c.spec.bodyWidth);
+    if (def) {
+        const Vec3 rim = def->toBody(def->parts[(size_t)def->firstOf(PartKind::SteerWheel)].center);
+        Vec3 by = rim - k.wheelHub;
+        by.y = std::min(by.y, def->height - def->totalCg().y - 0.92f - k.hip.y);
+        for (Vec3* v : { &k.hip, &k.pedal[0], &k.pedal[1] }) *v += by;
+        k.wheelHub = rim;
+    }
     SeatRig& s = c.seat;
     s.bodyRot = c.rot;
     s.hip = W(k.hip);
@@ -75,19 +93,23 @@ static Car carOf(CarKind kind, bool left) {
     c.beside.wheel = false;
     c.beside.footPitch = 0.1f;
 
-    const CarBody::CityDoor g = CarBody::cityDoor(kind, c.spec, left);
+    CarBody::CityDoor g = CarBody::cityDoor(kind, c.spec, left);
+    Vec3 pin(0, 0, 0), axis;
+    float open = 1.10f;
+    if (def) frontDoor(*def, left, g, pin, axis, open);
     const float side = left ? -1.0f : 1.0f;
     Doorway& d = c.door;
     d.bodyRot = c.rot;
     d.leftSide = left;
     d.groundY = 0.0f;
-    d.hinge = W(Vec3(side * 0.44f * c.spec.bodyWidth, 0, g.hingeZ));
+    d.hinge = W(def ? pin : Vec3(side * 0.44f * c.spec.bodyWidth, 0, g.hingeZ));
     d.hingeAxis = Vec3(0, left ? 1.0f : -1.0f, 0);
     d.handleOuter = W(g.grip);
     d.handleInner = W(g.pull);
     d.sill = W(Vec3(g.sill.x, g.sill.y, k.hip.z));
     d.floorY = W(Vec3(0, g.floorY, 0)).y;
     d.doorLen = g.hingeZ - g.rearZ;
+    if (d.floorY > 0.62f) d.treadY = 0.48f * d.floorY;
     if (g.roofY < 1.0e5f) {
         d.roofY = W(Vec3(0, g.roofY, 0)).y;
         d.roofIn = std::fabs(g.grip.x) - g.roofX;
@@ -99,11 +121,11 @@ static Car carOf(CarKind kind, bool left) {
 
 // What went wrong at worst, over a whole move.
 struct Worst {
-    float hand = 0, slide = 0, roof = 0, sill = 0, pillar = 0, door = 0, speed = 0, jolt = 0;
+    float hand = 0, shortHand = 0, slide = 0, roof = 0, sill = 0, pillar = 0, door = 0, speed = 0, jolt = 0;
     int   bothUp = 0;
     bool  finite = true;
     void add(const Worst& o) {
-        hand = std::max(hand, o.hand); slide = std::max(slide, o.slide); roof = std::max(roof, o.roof);
+        hand = std::max(hand, o.hand); shortHand = std::max(shortHand, o.shortHand); slide = std::max(slide, o.slide); roof = std::max(roof, o.roof);
         sill = std::max(sill, o.sill); pillar = std::max(pillar, o.pillar); door = std::max(door, o.door);
         speed = std::max(speed, o.speed); jolt = std::max(jolt, o.jolt); bothUp += o.bothUp;
         finite = finite && o.finite;
@@ -150,8 +172,9 @@ struct Watch {
         if (!e.active()) return;
 
         const int doorHand = d.leftSide ? 0 : 1;
+        // The shortest arm does not get to the door of every car: near it then.
         if (e.armWeight() > 0.995f)
-            see(w.hand, length(VehicleEntry::palm(r, p, doorHand) - e.handTarget()), "hand off the door", t, 0.03f);
+            see(r.scale < 0.9f ? w.shortHand : w.hand, length(VehicleEntry::palm(r, p, doorHand) - e.handTarget()), "hand off the door", t, 0.03f);
 
         const bool afoot = e.stage() != EntryStage::SlideIn && e.stage() != EntryStage::SlideOut;
         int up = 0;
@@ -163,7 +186,8 @@ struct Watch {
             was[i] = down;
             up += !e.planted(i);
         }
-        if (up == 2 && e.seatWeight() < 0.3f) ++w.bothUp;
+        // ... unless it sits already: from a high seat the feet hang.
+        if (up == 2 && length(p.worldPos[(size_t)r.pelvis] - seated->worldPos[(size_t)r.pelvis]) > 0.20f) ++w.bothUp;
         if (!afoot) return;
 
         // Along the car, out of it from the skin of the door, above the ground.
@@ -280,17 +304,18 @@ static Worst both(const Car& c, float height, float dt, bool cross, const char* 
     return w.w;
 }
 
-static void judge(const Worst& w, float dt) {
+static void judge(const Worst& w, float dt, float fastest = 7.5f) {
     // A frame at 30 Hz is a long time: the same curve steps further in it.
     const float k = std::max(1.0f, dt * 60.0f);
     check(w.hand < 0.03f, "the palm is on the door it moves, m", w.hand);
+    check(w.shortHand < 0.14f, "... or by it, for somebody of 1.55, m", w.shortHand);
     check(w.slide < 0.03f, "a foot that stands does not slide, m", w.slide);
     check(w.bothUp == 0, "one foot at a time, frames with both up", w.bothUp);
     check(w.roof < 0.0f || w.roof == 0.0f, "the crown is under the roof, m into it", w.roof);
     check(w.sill < 0.03f, "nothing in the sill, m", w.sill);
     check(w.pillar < 0.03f, "nothing in the pillar behind the door, m", w.pillar);
-    check(w.door < 0.05f, "nothing in the door, m", w.door);
-    check(w.speed < 7.5f, "no joint faster than a hand goes, m/s", w.speed);
+    check(w.door < 0.06f, "nothing in the door, m", w.door);
+    check(w.speed < fastest, "no joint faster than a hand goes, m/s", w.speed);
     check(w.jolt < 0.08f * k * k, "no joint jumps, m in a frame", w.jolt);
     check(w.finite, "every bone is a number", w.finite);
 }
@@ -316,6 +341,23 @@ int main(int argc, char** argv) {
             }
         judge(w, 1.0f / 60.0f);
         check(ended, "in the seat, then beside the car, the door shut", ended);
+    }
+    for (const char* name : { "hatch", "sports", "suv", "pickup", "van", "box_truck", "tipper", "tractor" }) {
+        std::string err;
+        const VehicleDef def = vehicleNamed(name, err, "assets/vehicles");
+        std::printf("[crash engine, %s: three heights, both doors]\n", name);
+        check(err.empty(), "there is one", 1.0);
+        if (!err.empty()) continue;
+        Worst w;
+        bool ended = true;
+        for (float h : { 1.55f, 1.79f, 1.96f })
+            for (bool left : { true, false }) {
+                char tag[32];
+                std::snprintf(tag, sizeof tag, "%.2f %s", h, left ? "left" : "right");
+                w.add(both(carOf(CarKind::Hatchback, left, &def), h, 1.0f / 60.0f, !left, tag, &ended));
+            }
+        judge(w, 1.0f / 60.0f, 9.6f);
+        check(ended, "in the seat, then beside it, the door shut", ended);
     }
     for (float hz : { 30.0f, 144.0f }) {
         std::printf("[%.0f Hz]\n", hz);

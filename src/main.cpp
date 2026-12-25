@@ -4797,7 +4797,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             wanted.reset();             // no arrest in the middle of a picture
             Vec3 eye, at;
             entryDemo.camera(carplay.car().position() - Vec3(0, carplay.car().spec.cgHeight, 0),
-                             Quat::rotY(quatYawOf(carplay.car().rotation())), eye, at);
+                             Quat::rotY(quatYawOf(carplay.car().rotation())),
+                             carplay.car().spec.bodyWidth, carplay.cockpit().hip.z, eye, at);
             cam.setFixedView(eye, at, 0.80f);
         }
         // The camera must be allowed to follow the body under the surface, so

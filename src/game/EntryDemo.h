@@ -14,6 +14,7 @@
 //  and the seat are the game's own.
 // =============================================================================
 #pragma once
+#include <algorithm>
 #include "../core/Math.h"
 
 namespace pm {
@@ -47,12 +48,16 @@ struct EntryDemo {
     }
     bool throttle() const { return m_step == 2 && m_t > 0.5f && m_t < 0.5f + drive; }
 
-    void camera(const Vec3& car, const Quat& rot, Vec3& eye, Vec3& at) const {
+    // `width` and `seatZ` of this car: a lorry's door is far ahead of its middle.
+    void camera(const Vec3& car, const Quat& rot, float width, float seatZ, Vec3& eye, Vec3& at) const {
         Vec3 e(-4.0f, 1.55f, 2.6f), t(-0.75f, 0.80f, -0.10f);
         if (view == 1) { e = Vec3(-3.4f, 1.70f, -3.2f); }
         if (view == 2) { e = Vec3(-2.6f, 4.60f, -0.6f); t = Vec3(-0.75f, 0.4f, 0.0f); }
         if (view == 3) { e = Vec3(-4.6f, 1.25f, 0.1f); }
         if (view == 4) { e = Vec3(4.0f, 1.70f, 2.6f); t.x = 0.75f; }
+        const Vec3 by((e.x < 0.0f ? -1.0f : 1.0f) * std::max(0.0f, 0.5f * width - 0.9f), 0.0f, seatZ);
+        e += by;
+        t += by;
         eye = car + rotate(rot, e);
         at = car + rotate(rot, t);
     }
