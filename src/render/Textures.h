@@ -53,7 +53,7 @@ public:
     // Built once - it depends on the diffusion profile, not on the scene.
     gpu::View* sssSrv() const { return m_sssTex ? m_sssTex->srv() : nullptr; }
     // Curvature, in 1/metres, that the top of the table corresponds to.
-    static float sssMaxCurvature() { return 12.0f; }
+    static float sssMaxCurvature() { return 150.0f; }   // the wing of a nose; rows go by the square root
 
 private:
     bool buildSssLut(gpu::Device* dev, int size);

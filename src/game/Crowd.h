@@ -26,6 +26,7 @@
 #include "Character.h"
 #include "Physique.h"
 #include "../anim/Locomotion.h"
+#include "../anim/Carriage.h"
 #include "../anim/Knockdown.h"
 #include "../anim/Melee.h"
 #include "../touch/BodyContact.h"
@@ -106,6 +107,11 @@ struct Actor {
     HumanRig   rig;             // ... and a skeleton built at that height
     Character  ctrl;
     Locomotion loco;
+    FigureShape shape;          // muscle and fat; ordinary until somebody rolls one
+    Carriage   carriage;        // how that body carries itself
+    LocoConfig gaitOwn;         // as rolled at birth, before the carriage
+    MoveConfig moveOwn;
+    uint32_t   ownWalk = 0;     // habits of their own
     Knockdown  fall;            // owns the body while it is off its feet
     Underfoot  under;           // the feet over whoever lies in the way
     Melee      fists;
