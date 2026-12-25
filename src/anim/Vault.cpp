@@ -894,7 +894,7 @@ void Vault::buildPose(Pose& pose) {
         const Vec3 r = cross(v, u) * s;
         return v * std::cos(a) + r * std::sin(a);
     };
-    for (int it = 0; it < 16; ++it) {
+    for (int it = 0; it < 6; ++it) {
         Vec3 give;
         for (int i = 0; i < 2; ++i) {
             const Vec3 hip = pose.worldPos[rig.thigh[i]];

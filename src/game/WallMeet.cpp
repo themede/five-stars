@@ -91,6 +91,7 @@ WallMeet::Hit WallMeet::first(const Vec3& pos, const Vec3& dir, float reach) con
         }
     if (m_cars)
         for (const VehicleSense& c : *m_cars) {
+            if (c.rider == 0) continue;         // he is on it
             if (lengthXZ(c.bodyVel) > 1.0f || std::fabs(c.yawRate) > 0.3f) continue;     // that one is met, not walked round
             if (lengthXZ(pos - c.pos) > c.halfLength + c.halfWidth + m_radius + reach) continue;
             const Vec3 f = normalizeSafe(Vec3(c.fwd.x, 0.0f, c.fwd.z), Vec3(0, 0, 1));

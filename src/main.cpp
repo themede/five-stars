@@ -176,6 +176,7 @@
 #include "anim/HairMotion.h"
 #include "anim/FaceMotion.h"
 #include "anim/Knockdown.h"
+#include "game/StandOn.h"
 #include "game/WallMeet.h"
 #include "game/WallDemo.h"
 #include "anim/Melee.h"
@@ -437,7 +438,7 @@ static const wchar_t* findFlag(const wchar_t* flag) {
     for (const wchar_t* at = wcsstr(cl, flag); at; at = wcsstr(at + 1, flag)) {
         const bool starts = at == cl || at[-1] == L' ' || at[-1] == L'\t' || at[-1] == L'"';
         const wchar_t e = at[n];
-        if (starts && (e == 0 || e == L' ' || e == L'\t' || e == L'"')) return at;
+        if (starts && (e == 0 || flag[n - 1] == L' ' || e == L' ' || e == L'\t' || e == L'"')) return at;
     }
     return nullptr;
 }
@@ -1005,6 +1006,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
 
+    // For pictures: `-box x,z,width,height,depth[,kg][;...]` puts things to climb on.
+    for (std::string left = flagText(L"-box "); !left.empty(); ) {
+        float v[6] = {};
+        if (sscanf_s(left.c_str(), "%f,%f,%f,%f,%f,%f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) >= 5) {
+            Prop p;
+            p.half = Vec3(v[2], v[3], v[4]) * 0.5f;
+            p.center = Vec3(v[0], p.half.y, v[1]);
+            p.world = matScale(p.half * 2.0f) * matTranslate(p.center);
+            p.tint = v[5] > 0.0f ? Vec3(0.55f, 0.38f, 0.24f) : Vec3(0.62f, 0.62f, 0.60f);
+            p.surface = v[5] > 0.0f ? Surface::Wood : Surface::Concrete;
+            p.mass = v[5];
+            props.push_back(p);
+        }
+        const size_t cut = left.find(';');
+        left = cut == std::string::npos ? std::string() : left.substr(cut + 1);
+    }
+
     // ---- the things that do not survive being hit --------------------------
     // A timber fence to drive through, a guard rail to fold, brick pillars that
     // take a proper run up, and concrete blocks that simply win. They are
@@ -1351,7 +1369,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Vault heroVault;
     heroVault.init(&heroRig);
     heroVault.setBody(heroBody);
-    std::vector<VaultBox> vaultWorld;
+    StandOn standOn;                        // the tops he can be on: boxes, cars, crates
+    int heroCar = -1;                       // the car he is on, as streetCars counts them
 
     talk.loadDemo(spawnPos);
     {
@@ -1591,12 +1610,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     carplay.setGround(&ground);
     carplay.setWater(&water);
     // On a crate the lid is the floor, all the way to its edge.
-    struct HeroFloor { Ground* g; LooseWorld* loose; bool onLid; } heroFloor{ &ground, &loose, false };
+    struct HeroFloor { Ground* g; StandOn* on; bool onLid; } heroFloor{ &ground, &standOn, false };
     heroMotion.setHeightQuery([](void* user, float x, float z) -> float {
         const HeroFloor* f = static_cast<const HeroFloor*>(user);
         const float h = Ground::heightCb(f->g, x, z);
-        LooseWorld::Support s;
-        return f->onLid && f->loose->lidAt(x, z, s) && s.ok ? std::max(h, s.y) : h;
+        StandOn::Support s;
+        return f->onLid && f->on->lidAt(x, z, s) ? std::max(h, s.y) : h;
     }, &heroFloor);
     heroFall.setHeightQuery(&Ground::heightCb, &ground);
     crowd.setHeightQuery(&Ground::heightCb, &ground);
@@ -1828,13 +1847,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The boom traces the same static boxes the rounds do. Characters are
     // ignored: clipping a shoulder is cheaper than the camera leaping off
     // every passer-by.
-    struct CamWorld { TestWorld* w; int ignore; } camWorld{ &world, kPlayerEntity };
-    struct VaultFloor { Ground* g; LooseWorld* loose; } vaultFloor{ &ground, &loose };
+    // ... and `over` is the box he has just gone over: the boom does not close on
+    // his back because of it until it is well behind him.
+    struct CamWorld { TestWorld* w; int ignore; int over; } camWorld{ &world, kPlayerEntity, -1 };
+    struct VaultFloor { Ground* g; StandOn* on; } vaultFloor{ &ground, &standOn };
     auto vaultFloorCb = [](void* user, float x, float z) -> float {
         const VaultFloor* f = static_cast<const VaultFloor*>(user);
         float h = Ground::heightCb(f->g, x, z);
-        LooseWorld::Support s;
-        if (f->loose->lidAt(x, z, s) && s.ok && s.y > h + 0.02f)
+        StandOn::Support s;
+        if (f->on->lidAt(x, z, s) && s.y > h + 0.02f)
             h = s.y;
         return h;
     };
@@ -1849,8 +1870,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // On foot the boom is a ball, and people and thrown things are not walls.
     cam.setSweep([](void* user, const Vec3& a, const Vec3& b, float radius, float& t) {
         bool hit = false;
-        for (const TestWorld::Box& x : static_cast<const CamWorld*>(user)->w->boxes)
-            if (x.entity < 0) hit |= ThirdPersonCamera::sweepBox(a, b, x.mn, x.mx, radius, false, t);
+        const CamWorld* cw = static_cast<const CamWorld*>(user);
+        for (const TestWorld::Box& x : cw->w->boxes)
+            if (x.entity < 0 && (cw->over < 0 || &x != &cw->w->boxes[(size_t)cw->over])) hit |= ThirdPersonCamera::sweepBox(a, b, x.mn, x.mx, radius, false, t);
         return hit;
     }, &camWorld);
     FootInput footInput;
@@ -3868,10 +3890,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // - how high the body floats. Exactly the seam the weather uses for
         // grip, one level deeper. A crate lid has to be the floor first, or
         // the swimmer writes the sea bed and a raft is a swim.
-        LooseWorld::Support heroStand;
-        heroStand.ok = false;
+        standOn.begin(&obstacles, &loose, hero.state().pos);
+        for (int i = 0; i < (int)streetCars.size(); ++i) {
+            // The player's own, then the others' on the net, then the traffic.
+            const VehicleSense& c = streetCars[(size_t)i];
+            const int t = i - ((int)streetCars.size() - traffic.count());
+            const bool own = i == 0;
+            if ((own && (driving || carplay.entryActive())) || (!own && (kTrafficCars <= 0 || t < 0))) continue;
+            standOn.car(i, own ? carplay.kind() : traffic.car(t).kind,
+                        Vec3(c.pos.x, Ground::heightCb(&ground, c.pos.x, c.pos.z), c.pos.z), c.fwd, c.bodyVel, c.yawRate);
+        }
+        StandOn::Support heroStand;
         if (!driving) {
-            if (loose.groundAt(hero.state().pos, kPlayerRadius, heroStand) &&
+            if (standOn.groundAt(hero.state().pos, heroStand) &&
                 heroStand.ok) {
                 hero.setGroundHeight(heroStand.y);
                 hero.setSink(0.0f);
@@ -3902,7 +3933,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gy = heroStand.y;
                 gn = heroStand.normal;
                 sink = 0.0f;
-            } else if (loose.groundAt(hero.state().pos, kPlayerRadius, heroStand) &&
+            } else if (standOn.groundAt(hero.state().pos, heroStand) &&
                        heroStand.y > gy + 0.02f) {
                 gy = heroStand.y;
                 gn = heroStand.normal;
@@ -3941,17 +3972,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // A lip in front turns Space into a climb. The hop is what is left
         // when there is nothing to go over - same key, two machines, the
         // geometry decides which one fires.
-        vaultWorld.clear();
-        for (const Obstacle& o : obstacles) {
-            if (o.half.x <= 0.05f || o.center.y < -10.0f) continue;
-            vaultWorld.push_back(VaultBox{ o.center, o.half });
-        }
         VaultOffer vaultOffer;
         if (!heroVault.active()) {
             vaultOffer = heroVault.probe(hero.state().pos, hero.state().yaw,
                                          hero.groundHeight(),
-                                         vaultWorld.empty() ? nullptr : vaultWorld.data(),
-                                         (int)vaultWorld.size(),
+                                         standOn.boxes().data(), (int)standOn.boxes().size(),
                                          vaultFloorCb, &vaultFloor, hero.state().speed);
         } else {
             vaultOffer = heroVault.offer();
@@ -3962,10 +3987,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if ((spaceTap || autoVault) && vaultOffer.ok && !heroVault.active() &&
             !driving && !aboard() && !swimming &&
             !heroFall.active() && !jumper.airborne() && !fate.locked()) {
-            heroVault.begin(vaultOffer, hero.state().pos, hero.state().yaw, hero.state().speed);
+            heroVault.begin(vaultOffer, hero.state().pos, hero.state().yaw, hero.state().speed, &pose);
         }
         if (heroFall.active() && heroVault.active())
             heroVault.reset();
+        if (heroVault.active()) camWorld.over = heroVault.onto() ? -1 : heroVault.offer().id;
+        if (camWorld.over >= 0 && !heroVault.active()) {
+            const Obstacle& o = obstacles[(size_t)camWorld.over];
+            const Vec3 d = hero.state().pos - o.center;
+            if (std::max(std::fabs(d.x) - o.half.x, std::fabs(d.z) - o.half.z) > 4.5f) camWorld.over = -1;
+        }
 
         // The hop after the water: the swimmer writes the bed and, in the
         // drink, the float height. On land Space is a jump; in the water it
@@ -3979,12 +4010,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             jumper.cancel(&hero);
         } else {
             JumpInput ji;
+            // vaultOffer.move == SpaceMove::Hang: an edge above his chest, with its
+            // place in lip and normal. Climb takes it here; until then it is a jump.
             ji.pressed = spaceTap && !vaultOffer.ok && !fate.locked();
             jumper.update(dt, hero, ji);
             // Catch the hop this frame, before the controller shoves
             // a sprint into legs that have just taken the plane.
             if (jumper.state().landed && !jumper.airborne())
                 hero.absorbLand(jumper.landingEffort(-jumper.state().landVy));
+            // Down beside what he stepped off: out from its side before it is a wall.
+            if (jumper.airborne() && jumper.state().vy <= 0.0f && !heroStand.ok) {
+                const Vec3 out = standOn.offEdge(hero.state().pos, kPlayerRadius);
+                hero.teleport(hero.state().pos + clampLength(out, 2.4f * dt));
+            }
+        }
+        // His feet are on that car: it is not a thing that runs into him.
+        if (heroVault.active() && StandOn::carOf(heroVault.offer().id) >= 0) heroCar = StandOn::carOf(heroVault.offer().id);
+        else if (heroStand.ok && heroStand.car >= 0) heroCar = heroStand.car;
+        else if (driving || !jumper.airborne()) heroCar = -1;
+        if (heroCar >= 0 && heroCar < (int)streetCars.size()) {
+            streetCars[(size_t)heroCar].rider = 0;
+            // It drives off with him: at a walk he keeps his feet, no faster.
+            if (heroStand.car == heroCar && lengthXZ(heroStand.vel) > 5.0f && !heroFall.active()) {
+                hero.setVelocity(heroStand.vel);
+                heroFall.slip(hero, 0.9f);
+            }
         }
 
         guardAfter("cars, impacts, swim and jump");
@@ -4529,10 +4579,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else if (carplay.driving()) {
             hero.teleport(carplay.car().seatPoint(true));
         } else if (vaultOwned) {
-            LooseWorld::Support vaultLip;
-            if (loose.lidAt(heroVault.offer().lip.x, heroVault.offer().lip.z,
-                            vaultLip) && vaultLip.ok)
-                heroVault.carry(vaultLip.vel * dt);
+            heroVault.carry(standOn.velocityOf(heroVault.offer().id, heroVault.offer().lip) * dt);
             heroVault.update(dt, pose);
             // The path already chose the far-side height. Write it before
             // teleport so bodyY() is the landing, not last frame's approach.
@@ -4650,7 +4697,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 stepFeel.traction = std::max(stepFeel.traction, 1.0f);
             }
             heroFloor.onLid = plantY > feetGround.height + 0.02f;
-            loco.setGroundY(heroMotion.floorUnder(cs, plantY, !driving && !swimming && !vaultOwned &&
+            loco.setGroundY(heroMotion.floorUnder(cs, heroVault.active() ? heroVault.floorY() : plantY, !driving && !swimming && !vaultOwned &&
                                                   !heroFall.active() && !jumper.airborne(), dt));
             loco.setFeel(stepFeel);
         }
