@@ -92,10 +92,10 @@ body; its sheets were looked at too.
    wrist, and the fingers of `handFrame()` close towards the body. With the sketch of the femur the woman's pisiform is in
    it; with the real femur the pisiform is free and the tip of the middle finger is 18 to 26% in the bone. Wrist, frame
    and hip are given, so no shape of the hand can cure it. See Wiring 1 and 2.
-2. **`mesh` in the sheet says FAIL**: 112 flipped edges in the man's bones, 1314 with muscles. anat-skull found `out.orient()` at the end of
-   `surfaceNets` turning good triangles (its note in the shared folder); a scratch mesher here showed that one vertex per cell
-   does it too where the surface passes a cell twice (93 faulty parts to 28). With muscles there are also 8 to 16 small holes,
-   and 2 parts inside out in the tense bodybuilder; their causes were not looked for. See Wiring 3.
+2. **`mesh` in the sheet says FAIL**: 112 flipped edges in the man's bones, 1314 with muscles, and 8 to 16 small holes. Nothing is inside out.
+   The repair of `surfaceNets` on `claude/mystifying-hawking-1596d0` (a45ed70, not joined; its numbers are in `SURFACE_NETS.md` there) reports
+   6 and 972, and no holes in the tense bodybuilder (12 before). By its account the rest are creases on thin rims of the muscles.
+
 3. **Time**: the arm with muscles took 24 s to build on a fairly free processor, 40 to 100 s with other sessions at work. The plan says 20.
 
 ## Wiring
@@ -103,8 +103,7 @@ body; its sheets were looked at too.
 1. `forge/tests/anatomy.cpp`: do not hold a part of the hand against bones of the leg (or test the arms turned out).
 2. `skin.h`: arms and trunk + legs have to be two unions, or the skin grows the hands to the thighs in the bind pose.
    Inside the hand a blend of 3 mm or less: with 12 mm the fingers grow together.
-3. `forge/core/field.cpp`, `surfaceNets`: no `orient()`, then a vertex for each piece of inside in a cell. It changes the vertices of every
-   recipe that uses it, so it is the lead's decision.
+3. Join `claude/mystifying-hawking-1596d0` (`surfaceNets`); it changes the vertices of other recipes, so it is the lead's decision.
 4. `iliotibial_tract` is built by both anat-leg and anat-trunk.
 5. `forge/cli/forge.cpp:126`: `forge look anatomy` rebuilds only when the recipe, `core` or `parts` change, not `forge/lib/anatomy/*.h`
    and `*.inl`. It then shows the old shapes without a word. Until fixed: delete `build/forge/forge_anatomy.exe` first.
@@ -114,9 +113,11 @@ body; its sheets were looked at too.
 * Muscles cut exactly at the bone's surface: feather edges, ragged borders, parts inside out.
 * A finger tendon as one part: the grid over its box is 2.5 mm, the ribbon came out in pieces.
 * Bellies scaled towards the axis of the limb: at `muscle` 0 they sank into the radius. The middle now moves half as far.
+* A supraspinatus that grew to all sides came through the thin blade: loose bits and hollows behind it. It grows up and back now.
 
 ## Left
 
+* Thicker rims where muscles meet bones, to get rid of the last flipped edges.
 * Numbers are from memory; compare with published measurements in the review.
 * No lumbricals, no retinacula. The palm between the bones and the tendon sheet is hollow: a fat pad there is anat-skin's.
 * The rear deltoid is lumpy where its slips meet under the corner of the acromion; the inner edge of infraspinatus and

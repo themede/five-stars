@@ -55,7 +55,8 @@ inline void shoulderMuscles(Body& b, const Size& z) {
         giveMuscle(b, "deltoid", up, m);
     }
     const Vec3 great = z.B(.1960f, j.y+.012f, -.004f), N = q.n;
-    { Shape m; m.add(Flesh(z, q.v).on(q.at(4,137,6), .0100f, .0040f).grown(q.at(32,136,11), .0120f, .0085f).on(q.at(62,139,13), .0085f, .0080f)
+    {   // it fills its hollow and can only grow up and back out of it: outwards on all sides it would come through the thin blade
+      Shape m; const Flesh s(z); const float more = .60f*std::max(0.f, s.deep(j.y) - 1), broad = .60f*std::max(0.f, s.across(j.y) - 1); m.add(Flesh(z, q.v).on(q.at(4,137 + 4*k*broad,6 + 4*k*more), .0100f*(1 + .4f*broad), .0040f*(1 + more)).on(q.at(32,136 + 12*k*broad,11 + 8.5f*k*more), .0120f*(1 + broad), .0085f*(1 + more)).on(q.at(62,139 + 6*k*broad,13 + 5*k*more), .0085f*(1 + .7f*broad), .0080f*(1 + .6f*more))
                      .wide(Vec3(0,0,1)).on(j + Vec3(-.008f,.0275f*k,-.006f), .0085f, .0046f).on(great, .0070f, .0046f)); giveMuscle(b, "supraspinatus", up, m); }
     { Shape m; for (int i = 0; i < 7; ++i) { const float t = i/6.f;                                                 // a fan that gathers behind the head
           m.add(Flesh(z, q.v).on(q.at(lerpf(0,10,t), lerpf(110,28,t), 5), .0095f, .0046f).over(q.at(lerpf(38,40,t), lerpf(114,62,t), 7), N, .0095f, .0072f, .7f).over(q.at(lerpf(72,76,t), lerpf(120,104,t), 6), N, .0095f, .0065f, .8f)
