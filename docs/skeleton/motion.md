@@ -1,7 +1,7 @@
 # Movement on any body
 
 Session 4 `skel-motion`. Files: `src/anim/Locomotion.*`, `Seated.*`, `Swim.*`, `WeaponHold.*`. The plan:
-[PLAN.md](PLAN.md), the bones: [rig.md](rig.md). Started 23 December 2026, last round 24 December 2026.
+[PLAN.md](PLAN.md), the bones: [rig.md](rig.md). Started 23 December 2026, last round 25 December 2026.
 
 Tests, all built the same way:
 
@@ -24,6 +24,66 @@ Two words used below:
 **24 December 2026, later: the old gait is gone.** The user asked for it. On foot the body of `build(float)`, the
 player and the crowd, now walks, runs and turns like a planned person: `Build::tidy`, `cfg.toeRoll` and `cfg.armClear`
 were removed from `Locomotion`. Seats and water still keep the old adult. "Before" and "old adult" below are history.
+
+## The walk
+
+25 December 2026, branch `claude/gait-crooked-b780ee`. The user: people "walk crooked", and above all the way the feet are
+moved. The walk was still the old one, a foot carried along an arc over the ground with the legs following by IK. It is
+now swung from the joints like the run (`Locomotion::planWalk`, `rollWalkingFoot`, `walkRise`, `swingRunningLegs`).
+
+What was seen, most visible first, and what came of it. The adult at 1.45 m/s, 60 fps:
+
+| fault | before | now | people |
+| --- | --- | --- | --- |
+| Walks on bent legs: least knee of the standing leg / late in the stance | 14-16° / 31-40° | 7° / rises only with the heel | 5-8° |
+| Flat-footed: pitch of the sole as the toes leave | 17-29° | 59-63° | 55-60° |
+| Feet apart, heel to heel across | 21 cm | 14.5 cm | 8-14 cm |
+| The foot swings round outside instead of past the other leg | 6 cm | 1-2 cm | about 1 cm |
+| ... and is carried high, toes in the air | 8 cm | 2-3 cm | 1-2 cm |
+| The stop: halts in 0.1 s, a foot out in front, then both feet up for 0.15 s | yes | one step under the body, the other foot closes | |
+| Hips twist / head turns with every step | ±14° / ±12° | ±5° / ±2° | ±4-5°, head still |
+| Hips: flat, then a drop of 3 cm in 0.05 s | yes | an even rise and fall of 3 cm | about 4 cm |
+| Round a corner both feet are in the air | 0.17 s | not at 90° | never |
+| Setting off, the second step comes a third of a second late and leaves flat | yes | even from the second step on | |
+
+- **When.** `m_walk` is the share of it: from 0.25 to 0.80 m/s, straight ahead only, and none of it crouched, limping,
+  in a sharp turn, on a toddler, on ice, on stairs (the ground is looked at 0.75 s ahead), when pushed along without
+  wanting to go anywhere, or with somebody lying at his feet (`stepCarefully`, called by `Underfoot`). There the old
+  careful step is still used. A run takes over through `m_run`.
+- **The heel** comes up because the leg behind has run out of length, not by a curve of time: the pitch is solved so
+  that the knee keeps to its plan.
+- **The hips** are as high as a nearly straight leg lets them be, lowest between the feet. The leg in the air no longer
+  pulls them down in one frame: they go down evenly to where the landing foot can be reached.
+- **Corners.** The foot in the air hurries so as to be down before the standing one is twisted past 30° (`Leg::hurry`);
+  the standing one waits for it.
+- **First step.** The gait clock runs with the first step (`m_tick`), not with the speed of a man hardly moving.
+- **Stop.** `Character` brakes a walker who lets go more softly (`strolls`); aiming and changes of direction are as sharp
+  as before.
+- **To the physics.** A foot taken at the push-off is turned further out of the ground and eases back more slowly
+  (`ActiveBody::flattenFoot`, `write`).
+- The left and the right leg measure the same. In the run, a difference of up to 10° between them at 60 fps is one frame
+  of the fastest part of the stride, not a limp: at 144 fps it is gone.
+
+### Filming it
+
+    build\person.exe -rundemo 90 -route z0.7,ow3.3,1.5 -front 3 -turn 90 -bones b.csv -shot 5.3 -sequence 4 -nohud -clear -hour 12 -notraffic
+
+`-route` is a timetable for the player's keys, in the letters of `-keys`, turned with `-rundemo`: `o` walk, `f` sprint,
+`w a s d`, a number of seconds after each. Begin it with a letter (`z0.7` stands still). `-bones` writes every bone of the
+player (id -1) and of everybody within 14 m, each frame. `-keys` and `-at` had stopped reading their values and do again.
+
+### Left over in the walk
+
+- The trunk leans into a corner at a walk by up to 13° and the head leads by 45°; people about half of that.
+- Sideways, backwards and on stairs it is the careful step, on more bent legs than need be.
+- The first step out of a stand is still taken off a flat foot.
+- `touch_floor`: three rows of stepping over somebody are red (0.032-0.036 m, limit 0.03) that were 0.029 at the most.
+  Started 10-30 cm further away the old walk fails such rows too (shins 0.037-0.050).
+- `people_run`, a man falling in front of a jogger: he keeps 0.279 of his way, limit 0.30, before 0.569. Moved in time by
+  0.1-0.4 s it is 0.51-0.70, as before; the old walk was not seen to fail it.
+- `touch_fist` (red before too): the fist goes 0.033 m deep, before 0.028; `touch_contact` has 13 red rows, before 10;
+  `body_hits` 14, before 13. Nobody looked for the reason.
+- Turning straight back at a walk, both feet are off the ground for one frame.
 
 ## The run
 
@@ -296,9 +356,9 @@ numbers, and the table `skeleton_gait_same.inl` has to be taken again. Rows 6-10
 | what | number |
 | --- | --- |
 | The trailing knee bends too fast as the weight moves over | 19 to 39° in 0.07 s, people about 0.2 s |
-| The knee on a walk still does not get straighter | 15°, people 3-7°; any straighter and the joint snaps |
+| The knee on a walk still does not get straighter | was 15°; 7° since "The walk", people 3-7° |
 | Knee jolt on a jog and a sprint | was 1577 and 1565 °/s in one frame; 677 and 1224 since "The run" |
-| Both feet off the ground: turning back while walking / setting off | 0.18 / 0.10 s |
+| Both feet off the ground: turning back while walking / setting off | was 0.18 / 0.10 s; one frame / none since "The walk" |
 | Step at 5.7 / 6.0 / 7.0 years against the papers, which disagree with each other | -8.7 / +6.7 / +5.2% |
 | A driver from 1.90 m up does not fit this cabin: hand in the thigh | up to 0.069 of the arm, the knee 37 cm from the middle |
 | Rifle at the shoulder with short arms: forearm in the chest | 0.153 of the arm |
