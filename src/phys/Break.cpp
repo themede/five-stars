@@ -25,12 +25,14 @@ namespace {
 
 const float kCell = 4.0f;                   // m, the map of planted things
 const int   kWindow = 32, kWindowAll = 64;  // pieces taken into one net: for a blow, for a steady load
-const int   kWindowAt = 14;                 // and for a blow at what stands: the far ones have no time to help
+const int   kWindowAt = 10;                 // and for a blow at what stands: the far ones have no time to help
 const int   kSides = 16, kFront = 12;       // who has a hand in one blow, and how many of them at first hand
 const int   kTouches = 160;
 const int   kWorks = 20;                    // blows worked out in one step before the rest just gives
 const int   kPatience = 12;                 // steps a thing waits to be weighed while blows fall
 const float kSlow = 0.25f;                  // m/s: anything slower is a load and not a blow
+const float kFast = 10.0f;                  // m/s: slower than this is a push, and goes through all of it
+const float kHeavy = 1.0f / 200.0f;         // 1/kg: lighter than 200 kg is stopped by a fence, and does not tear through
 const float kSlip = 8.0e-3f;                // m a nail gives before it holds the most it can
 const int   kTag = 0x42524B;                // our joints, in Joint::user
 
@@ -1165,6 +1167,17 @@ void BreakWorld::regroup(int ti, int li) {
         makeBodies(nl, v + cross(s, at - X) + rotate(R, kick / l.m.mass), s);
     }
     if (li < 0) {
+        // What hung from a piece that has just come off hangs from that piece
+        // now, not from the spot in the air where it was.
+        for (size_t i = 0; i < t.hinges.size();) {
+            const Hinge h = t.hinges[i];
+            const Bond& b = w.bonds[(size_t)h.bond];
+            const bool stands = b.b < 0 || w.pieces[(size_t)b.a].lump == kPlanted || w.pieces[(size_t)b.b].lump == kPlanted;
+            if (h.lb >= 0 || (stands && b.state == Bent)) { ++i; continue; }
+            m_world->rigids().removeJoint(h.joint);
+            t.hinges[i] = t.hinges.back();
+            t.hinges.pop_back();
+        }
         // What stays up has to do it with fewer nails than before.
         weighSoon(ti);
         for (size_t i = 0; i < w.pieces.size(); ++i) {
@@ -1875,7 +1888,7 @@ void BreakWorld::listBonds(const Built& w) {
 // of a long fence is taken as standing still.
 void BreakWorld::pickNodes(Job& j) {
     const Built& w = *j.w;
-    const int np = (int)w.pieces.size(), most = !j.blow ? kWindowAll : j.loose || j.fast < 6.0f ? kWindow : kWindowAt;
+    const int np = (int)w.pieces.size(), most = !j.blow ? kWindowAll : j.fast <= 0.0f ? kWindow : kWindowAt;
     m_nodeOf.assign((size_t)np, -1);
     m_nodes.clear();
     auto take = [&](int p) {
@@ -2274,7 +2287,7 @@ bool BreakWorld::work(const Target& g, float dt) {
             }
         };
         const float least = 0.9f * (j.loose ? m_lumps[(size_t)g.lump].least : m_kinds[(size_t)t.kind]->least * (t.own ? 0.3f : 1.0f));
-        const float E0 = collide(g, dt, least, turn > 0);
+        const float E0 = collide(g, dt, least, turn > 0 && j.quick > 0.0f);
         j.left = E0;
         j.used = 0.0f;
         if (j.blow && E0 < least) break;
@@ -2296,19 +2309,20 @@ bool BreakWorld::work(const Target& g, float dt) {
             break;
         }
         listBonds(*j.w);
+        j.fast = 0.0f;
+        if (j.blow && !j.loose) for (const Touch& c : m_touch) if (c.o == 1 && c.jn > 0.0f && m_sides[(size_t)c.s].im < kHeavy) j.fast = std::max(j.fast, c.v);
+        if (j.fast < kFast) j.fast = 0.0f;
         pickNodes(j);
         if (m_nodes.empty()) break;
         // A push has time to go through all of it and finds the weakest nails
         // there are, those by the posts: a whole bay goes flat. What comes at
         // 50 km/h has them out in half a millisecond, and the rest has not
         // moved by then: it tears where it is hit, a board at a time.
-        j.fast = 0.0f;
-        if (j.blow && !j.loose) {
+        if (j.fast > 0.0f) {
             float by = 0.0f, on = 0.0f;                 // kg; a boot is stopped by a door, a car is not
             int last = -1;
             for (const Touch& c : m_touch) {
                 if (c.o != 1 || c.jn <= 0.0f) continue;
-                j.fast = std::max(j.fast, c.v);
                 if (c.s != last) by += m_sides[(size_t)c.s].im > 0.0f ? 1.0f / m_sides[(size_t)c.s].im : 1.0e6f;
                 last = c.s;
             }
