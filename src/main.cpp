@@ -1378,6 +1378,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     WallClimb heroWall;
     heroWall.init(&heroRig, heroBody);
     heroWall.setWorld(&obstacles);
+    if (hasFlag(L"-hold")) heroWall.climb().cfg.hold = flagValue(L"-hold", 28.0f);      // s, for a picture of the hands giving out
     const auto climbs = [&] { return heroVault.active() || heroWall.active(); };
     std::vector<VaultBox> vaultWorld;
 
