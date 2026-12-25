@@ -91,8 +91,8 @@ struct Size {
     float grow(int g) const { const float m = muscle(g), top = g == kShoulderMuscles ? 1.80f : g == kUpperArmMuscles ? 1.62f : 1.42f; return (1 - .09f*old)*(m < .5f ? lerpf(.84f, 1, m*2) : m < 1 ? lerpf(1, 1.17f, m*2 - 1) : lerpf(1.17f, top, m - 1)); }      // muscle goes with the years
     float amp(int g, float y) const {
         const float k = grow(g); if (k <= 1) return k; float p = 1;
-        if (g == kUpperArmMuscles) p = lerpf(.40f, 1, smoothstepf(eY, eY + .085f, y))*lerpf(1, .75f, smoothstepf(sY - .080f, sY - .030f, y));
-        if (g == kForearmMuscles) p = lerpf(.25f, 1, smoothstepf(wY + .050f, wY + .150f, y))*lerpf(1, .50f, smoothstepf(eY - .025f, eY + .030f, y));
+        if (g == kUpperArmMuscles) p = lerpf(.52f, 1, smoothstepf(eY, eY + .100f, y))*lerpf(1, .75f, smoothstepf(sY - .080f, sY - .030f, y));
+        if (g == kForearmMuscles) p = lerpf(.25f, 1, smoothstepf(wY + .050f, wY + .150f, y))*lerpf(1, .62f, smoothstepf(eY - .025f, eY + .030f, y));
         return 1 + (k - 1)*p; }
     float around(float y) const { return lerpf(amp(kForearmMuscles, y), amp(kUpperArmMuscles, y), smoothstepf(eY - .020f, eY + .040f, y)); }   // how far the flesh at this height is pushed out
     float push(float y) const { return std::max(1.f, around(y)); }
