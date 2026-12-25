@@ -99,7 +99,7 @@ Means of 400 men and 400 women each (`figurePerson`):
 
 `randomFit(rng, place)`: a street is 91% people of the population as they are today, a gym 61% athletes and heavier, an iron gym 44%
 bodybuilders. The shares are **chosen, not measured**. With `special = 0` the spec and the `Physique` are `randomPerson()` bit for bit,
-and in any street everybody who comes out ordinary is exactly who they were. One step of `rng`, as before.
+and in any street whoever comes out ordinary keeps build and weight, with strength and speed by `personOf()` like the figures beside them. One step of `rng`, as before.
 
 ## Numbers
 
