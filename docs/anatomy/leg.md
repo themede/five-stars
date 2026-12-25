@@ -28,6 +28,9 @@ in more steeply; foot .93 as wide; muscle .955 as thick.
 
 ## Numbers
 
+The girths and volumes of flesh in this file were measured before the review and not again; the girths with skin were, and still meet their targets
+(except the calf of the bodybuilder: 45.0 cm against 43.8 wanted).
+
 Shapes, origins and insertions are general anatomical knowledge **from memory**, no source was opened. The same goes for
 the sex factors above. Joints come from the rig. No body model was used.
 
