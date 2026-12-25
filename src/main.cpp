@@ -4758,7 +4758,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         } else if (jumper.airborne()) {
             heroMotion.air(jumper.state(), cs, dt, pose);
-            heroAir.air(jumper.state(), cs, heroMotion.lead(), 1.0f, dt, pose);
+            heroAir.air(jumper.state(), cs, heroMotion.lead(), unarmed ? 1.0f : 0.0f, dt, pose);
             heroMotion.finish(MoveMode::Air, cs, 0.0f, dt, pose);
             fists.reset();
         } else {

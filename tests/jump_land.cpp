@@ -91,6 +91,8 @@ int main(int argc, char** argv) {
                         AcroWorld w; w.groundY = 0;
                         deepOwn.see(-balls.gap(g.pose, w, false), tag);
                     } else for (int i = 0; i < 2; ++i) {
+                        const Vec3 kn = g.pose.worldPos[(size_t)g.rig.calf[i]];
+                        knee.see(0.055f * g.rig.scale - kn.y, tag);
                         // Against the ground he landed on: the ledge behind his heels has no wall here.
                         const Vec3 a = g.pose.worldPos[(size_t)g.rig.foot[i]];
                         for (float z : { -0.055f * g.rig.scale, g.rig.plan.ballZ })
@@ -143,6 +145,7 @@ int main(int argc, char** argv) {
     }
     most("rolling or kneeling, deepest in the ground, m", deepOwn, 0.02f);
     most("landing and running on, deepest sole, m", deepFeet, 0.02f);
+    most("landing and running on, deepest knee, m", knee, 0.02f);
     most("a palm off its spot, m", palm, 0.02f);
     if (onlyHz == 0 || onlyHz > 100) {
         most("a bone off its own way in 1/144 s, m", jumpSlow, 0.05f);
