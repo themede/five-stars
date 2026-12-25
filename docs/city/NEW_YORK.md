@@ -464,3 +464,20 @@ year. Snow falls by the chance of the day. Known: the people do not dress for th
 **Frame.** Fifth Avenue at 14:00 with all four wired: 11.2 ms on average, 10.0 median, 19.7 at the 95th
 percentile, with other programs on the card (before: 10.1, 11.1, 12.5). The average is the same within
 the noise; the worst frames need a measurement on a free card.
+
+## The new people from main (2026-12-25)
+
+origin/main 8a173f9 is in: new heads, faces, fingers, the living pose and the new walk. `Alive` stays
+silent while the player is carried, plays a game or skates. Every test but the `_view` ones was run
+on the merged tree (255). Against the tree before it, only these are new and red: `people_run` 1 (a
+man who falls at a jog gets on 0.28 of his way), `touch_floor` 3, `touch_contact` 13 in place of 10,
+`body_fit_logic` 20 in place of 16; their sources are main's own, unchanged here.
+
+`city_police` had 3 red since the kerbs got real cars: wardens, tow crews and traffic stops found
+nothing to stand beside. `CityPolice::kerbs` tells them now; 60 checks, 0 failed.
+
+Red and ours, not cured: `city_service` 4, `folk_town` 3 (4 of 8,518 places touch a solid),
+`ny_street` 1 (posts at corners in Queens stand on the line people walk), `ny_queens_city` 2
+(8 triangles over the bridge's road, the old harbour's boats), `jobs_play` 1 (the hardest job
+leaves 1 % of its time), `photo_mode` 1 and `pause_menu` 1 (text over an edge at some sizes),
+`street_scenes` 1 (feet slide 2 cm under an awning), `camera_foot` 1, `ny_kings` 1 (road fingerprint).
