@@ -84,7 +84,7 @@ BodyMass bodyMassOf(const FitBody& b, const BodyPlan& plan) {
         const float x = s ? 1.0f : -1.0f;
         put(4 + s, x * plan.shoulderX, plan.shoulderY - .577f * plan.upperArm, 0);
         put(6 + s, x * plan.shoulderX, elbow - .458f * plan.forearm, 0);
-        put(8 + s, x * plan.shoulderX, wrist - .50f * plan.hand, 0);
+        put(8 + s, x * plan.shoulderX, wrist - .36f * plan.hand, 0);
         put(10 + s, x * plan.hipX, lerpf(plan.hipY, plan.kneeY, lerpf(.4095f, .3612f, fem)), .004f * k);
         put(12 + s, x * plan.hipX, lerpf(plan.kneeY, plan.ankleY, .443f), -.010f * k);
         put(14 + s, x * plan.hipX, .45f * plan.ankleY, .35f * plan.ballZ);

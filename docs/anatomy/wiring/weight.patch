@@ -128,10 +128,10 @@ index 975f2a8..cfc3e6d 100644
      // ---- shape -------------------------------------------------------------
      // Everything the rig and the collision need, in metres.
 diff --git a/src/game/Fitness.cpp b/src/game/Fitness.cpp
-index ad1a1a5..60b6329 100644
+index da1901f..96401de 100644
 --- a/src/game/Fitness.cpp
 +++ b/src/game/Fitness.cpp
-@@ -534,7 +534,10 @@ Person personOf(const FitBody& b, const BodySpec& who) {
+@@ -570,7 +570,16 @@ Person personOf(const FitBody& b, const BodySpec& who) {
      FitBody same = b;
      same.fat = f.fatRef;
      for (int g = 0; g < G; ++g) same.muscle[g] = f.ref[g];
@@ -139,7 +139,13 @@ index ad1a1a5..60b6329 100644
 +    const BodyMass w = bodyMassOf(b, r.plan), w0 = bodyMassOf(same, r.plan);
 +    p.com += w.com.y - w0.com.y;
 +    p.comZ = w.com.z - w0.com.z;
-+    for (int i = 0; i < kMassParts; ++i) p.heavier[i] = w.share[i] / w0.share[i];
++    // Against an ordinary man: the table of BodyTypes.cpp is one for both sexes.
++    same.female = 0;
++    const Frame male(same);
++    same.fat = male.fatRef;
++    for (int g = 0; g < G; ++g) same.muscle[g] = male.ref[g];
++    const BodyMass table = bodyMassOf(same, r.plan);
++    for (int i = 0; i < kMassParts; ++i) p.heavier[i] = w.share[i] / table.share[i];
      // More to carry on the same legs: slower. Physique has no such rule of its own.
      const Physique usual = physiqueFor(p.age, p.female, p.height, 0.0f);
      const float k = p.strengthPerKg() / usual.strengthPerKg();

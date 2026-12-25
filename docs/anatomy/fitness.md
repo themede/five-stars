@@ -23,7 +23,7 @@ node tools\phys\ctest.js fitness_view --wx --dir build_fitness
   Everybody carries what ordinary life leaves them with (`nature`) and the most that training can build (`ceiling`).
 * **Mass** = bones and organs (by height and sex) + muscle + 1.18 x fat. Those 0.18 kg are the water and protein around the fat.
 * **Energy.** Food goes to the stomach, then to fuel. Rest, movement and digestion take from fuel. Fuel over half flows into tissue
-  within a day and a half, fuel under half is refilled from tissue. How much muscle goes with the fat depends on the fat there is
+  within a day and a half, fuel under half is refilled from tissue in about half a day, so an ordinary diet is not hunger. How much muscle goes with the fat depends on the fat there is
   (Forbes): lean people gain and lose more muscle. Training and protein protect muscle, deep hunger doubles its loss.
 * **Training.** Hard sets a week, remembered for ten days, set a goal between ordinary life and the ceiling, and the muscle
   approaches it over years. The nearer, the slower. Food, protein, sleep and age decide how much of that happens. A sore muscle
@@ -42,35 +42,36 @@ The rule that a body defends its usual fat (`kDefend`) was added after CALERIE c
 
 | | Published | Model |
 | --- | --- | --- |
-| own: +1000 kcal, 84 of 100 days: weight, fat, lean | 8.1 (4.3 to 13.3), 5.4, 2.7 kg | 7.7, 4.9, 2.8 |
-| own: 12 weeks of lifting, lean | 1.4 to 1.6 kg | 1.6 |
-| own: 90 days in bed: thighs, calves | -18%, -29% | -17%, -27% |
-| own: oxygen after 3 weeks in bed | -27% | -24% |
-| own: two years of 12% less food: weight, fat, lean | -7.6, -5.4, -2.0 kg | -9.0, -6.5, -2.4 |
-| own: Minnesota, 24 weeks of hunger: weight left | 76% | 73% |
-| own: the same, resting energy left | 60% | 75%: a real body saves harder |
-| other: 1 MJ a day less, in the end; share in the first year | 10 kg; half | 9.5 kg; .57 |
-| other: lifting on 500 kcal under | no gain | -0.2 kg |
+| own: +1000 kcal, 84 of 100 days: weight, fat, lean | 8.1 (4.3 to 13.3), 5.4, 2.7 kg | 7.8, 4.9, 2.9 |
+| own: 12 weeks of lifting, lean | 1.4 to 1.6 kg | 1.5 |
+| own: 90 days in bed: thighs, calves | -18%, -29% | -17%, -28% |
+| own: oxygen after 3 weeks in bed | -27% | -29% |
+| own: two years of 12% less food: weight, fat, lean | -7.6, -5.4, -2.0 kg | -9.3, -6.8, -2.5 |
+| own: Minnesota, 24 weeks of hunger: weight left | 76% | 70% |
+| own: the same, resting energy left | 60% | 73%: a real body saves harder |
+| other: 1 MJ a day less, in the end; share in the first year | 10 kg; half | 9.6 kg; .60 |
+| other: lifting on 500 kcal under | no gain | +0.1 kg |
 | own: eleven years of training, lean index | about 25 | 25.0 |
-| other: no food at all, days | 45 to 73 | 76 |
+| other: no food at all, days | 45 to 73 | 77 |
 
 In the Minnesota run activity falls from well over ordinary to four fifths of it; the steps are a guess, and the result depends on them.
-A year of 500 kcal too much gives 11 kg. A year of training gives 6.1 kg of lean mass, two years 10.7; the test allows 4 to 9 and 7 to 14.
+A year of 500 kcal too much gives 11 kg. A year of training gives 6.3 kg of lean mass, two years 10.9; the test allows 4 to 9 and 7 to 14.
+In Minnesota 2.1 kg of fat are left, all a body cannot burn; published 3.3.
 **No study of two years of training with kilograms was found**; those bounds are what coaches say, from memory.
 
 One man of 25, 1.80 m, helped beyond the natural ceiling (`fitness_rules.exe -line`):
 
 | Month | Life | kg | fat | muscle, kg | shape: fat, chest | total strength | sprint | stamina |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | thin | 61 | 10% | 26 | .12, .15 | .90 | 1.08 | 1.06 |
-| 18 | ate and sat | 90 | 29% | 31 | .86, .29 | .91 | .90 | .82 |
-| 30 | diet and gym | 73 | 13% | 33 | .25, .43 | 1.03 | 1.04 | 1.25 |
-| 78 | trained hard | 102 | 15% | 56 | .31, 1.53 | 1.44 | 1.01 | .82 |
-| 84 | ready for the stage | 94 | 9% | 56 | .10, 1.54 | 1.45 | 1.05 | 1.06 |
-| 96 | stopped | 80 | 14% | 39 | .26, .74 | 1.18 | 1.02 | .93 |
-| 128 | ran and ate little | 63 | 11% | 27 | .16, .18 | 1.01 | 1.05 | 1.39 |
+| 0 | thin | 61 | 10% | 26 | .12, .15 | .86 | 1.05 | 1.06 |
+| 18 | ate and sat | 90 | 29% | 31 | .86, .29 | .92 | .91 | .82 |
+| 30 | diet and gym | 73 | 9% | 37 | .12, .68 | 1.26 | 1.12 | 1.20 |
+| 78 | trained hard | 101 | 13% | 57 | .24, 1.74 | 1.66 | 1.09 | .83 |
+| 84 | ready for the stage | 91 | 6% | 57 | .00, 1.74 | 1.70 | 1.11 | 1.04 |
+| 96 | stopped | 77 | 11% | 39 | .16, .81 | 1.19 | 1.05 | .96 |
+| 128 | ran and ate little | 58 | 6% | 26 | .00, .14 | .92 | 1.03 | 1.32 |
 
-Largest change of the picture in one day: .0033 of the scale.
+Largest change of the picture in one day: .0037 of the scale.
 
 ### The scale of `fatShareOf()`
 
@@ -87,18 +88,18 @@ Means of 400 men and 400 women each (`figurePerson`):
 
 | | man: m, kg, index, fat, muscle | woman: m, kg, index, fat, muscle |
 | --- | --- | --- |
-| ordinary | 1.75, 71, 23.0, 15%, 32 | 1.62, 57, 21.7, 23%, 21 |
-| thin | 1.75, 58, 18.7, 10%, 25 | 1.62, 46, 17.5, 17%, 17 |
-| runner | 1.76, 68, 21.7, 9%, 34 | 1.62, 53, 20.2, 16%, 23 |
-| athlete | 1.78, 82, 25.6, 11%, 43 | 1.65, 65, 23.7, 19%, 29 |
-| bodybuilder | 1.76, 94, 30.3, 7%, 59 | 1.63, 72, 27.3, 14%, 40 |
-| strongman | 1.84, 141, 41.3, 30%, 61 | 1.71, 116, 39.8, 38%, 41 |
-| stout | 1.75, 95, 30.9, 33%, 32 | 1.61, 80, 30.4, 41%, 21 |
-| obese | 1.76, 140, 45.3, 48%, 34 | 1.62, 120, 45.8, 54%, 23 |
+| ordinary | 1.75, 69, 22.4, 15%, 30 | 1.62, 56, 21.2, 23%, 20 |
+| thin | 1.75, 56, 18.3, 10%, 23 | 1.62, 45, 17.2, 17%, 16 |
+| runner | 1.75, 65, 21.2, 9%, 32 | 1.62, 52, 19.7, 17%, 21 |
+| athlete | 1.78, 80, 25.2, 12%, 42 | 1.64, 63, 23.3, 19%, 28 |
+| bodybuilder | 1.76, 92, 29.6, 7%, 57 | 1.62, 71, 26.8, 15%, 38 |
+| strongman | 1.84, 139, 40.9, 31%, 59 | 1.70, 115, 39.5, 39%, 40 |
+| stout | 1.75, 93, 30.2, 33%, 30 | 1.61, 78, 29.9, 41%, 20 |
+| obese | 1.76, 138, 44.7, 48%, 32 | 1.62, 119, 45.3, 55%, 22 |
 
-`randomFit(rng, place)`: a street is 89% people of the population as they are today, a gym 61% athletes and heavier, an iron gym 45%
+`randomFit(rng, place)`: a street is 91% people of the population as they are today, a gym 61% athletes and heavier, an iron gym 44%
 bodybuilders. The shares are **chosen, not measured**. With `special = 0` the spec and the `Physique` are `randomPerson()` bit for bit,
-and in any street everybody who comes out ordinary is exactly who they were. One step of `rng`, as before.
+and in any street whoever comes out ordinary keeps build and weight, with strength and speed by `personOf()` like the figures beside them. One step of `rng`, as before.
 
 ## Numbers
 
@@ -130,9 +131,9 @@ no menopause except in where fat settles; an injury does not stop training.
 
 ![one man on the present body](proof/fitness/present_body.png)
 
-It knows only mass over height squared. The man of 98 kg with 34% fat and the same man at 110 kg with 56 kg of muscle are the **same
+It knows only mass over height squared. The man of 90 kg with 29% fat and the same man at 101 kg with 57 kg of muscle are the **same
 shape**, one a little wider: no belly, no shoulders, no chest. The trained man even gets the thicker belly. The mannequin of the test
-scene also hides the difference between 61 and 98 kg more than it should. So weight can go into the game now, bodybuilders have to wait
+scene also hides the difference between 61 and 90 kg more than it should. So weight can go into the game now, bodybuilders have to wait
 for the new body, which takes `shapeOf()` as it is.
 
 `BodySpec::build` ends at index 48. Heavier people have their true mass in `Physique`, and a body drawn for 48.
@@ -144,14 +145,15 @@ where the group lies, fat by sex and `fatPlace`; both tables of places are **cho
 Obese people: more trunk, less shank, hand and forearm, as Chambers 2010 (from a search excerpt).
 
 The volume of the skin was measured against the weight for 20 people. Today 12 are off by more than 5%, with
-[wiring/skin_girths.patch](wiring/skin_girths.patch) 2 (`proof/fitness/volume_*.txt`). The patch is a request to anat-skin; the picture was not looked at.
+[wiring/skin_girths.patch](wiring/skin_girths.patch) 1, the obese woman at 5.0 (`proof/fitness/volume_*.txt`). The patch is a request to anat-skin; the picture was not looked at.
 
 ## Wiring
 
 For the lead. Two patches against the branch, checked with `git apply --check`.
 
-**[wiring/fitness.patch](wiring/fitness.patch)**: the player's body lives. `main.cpp`, `Save`, `Character`, `DevPanel`; it compiled with `/W3`, the game was
-**not started** with it. Flags `-figure N`, `-lived days`, `-fitpace`. What to know:
+**[wiring/fitness.patch](wiring/fitness.patch)**: the player's body lives. `main.cpp`, `Save`, `Character`, `DevPanel`; the game was built and
+run with it ([in_game.jpg](proof/fitness/in_game.jpg): hero, bodybuilder and a very stout man after six seconds of running; the picture is still the old body).
+Of 30 runs one crashed after its picture was saved and one had not ended after 100 s; 12 runs without the patch had neither. **Whose fault it is is open.** Flags `-figure N`, `-lived days`, `-fitpace`. What to know:
 
 * A day of the body is 48 real minutes (`FitLife::kClock`), in the living layer of `main.cpp` 24. One has to change.
 * `selfKept` is on: until there is food and a bed the player eats what he spends. With both in the game set it to false.
@@ -168,8 +170,18 @@ draws a toe at 9.5 to 10.8 m/s (limit 9), and a hand of the thin man leaves its 
 **Food, exercise.** `eat(body, foodOf(Food::Burger))` returns the share that fitted; under a half the item stays. `hungerOf`: over .4 it is time to eat,
 over .7 nothing is left in the blood. `lifting(kPushDay)` and the others for as long as a bench is used; ten to twenty hard sets a week for a group is all a body can use.
 
-**The user chose pace 10**; two years of training are about 58 hours of play. **The player may pass the natural limit**: `beyondNature(body, true)`.
-Its price for health is open and costs nothing now.
+**The user chose pace 10**; two years of training are about 58 hours of play. **The player may pass the natural limit, and pays with a course and
+the crash after it** (the user's choice of three). `FitLife::takeCourse()` when he buys one; false means refused (under 18, or two taken already), keep the money then.
+
+* **While it works**, 70 days of the body = 7 of the clock = 5.6 hours of play at 48 minutes a day, trained muscle grows four times as fast and past the natural limit.
+  A beginner who lifts gains 6.2 kg in ten weeks; published 6.1 +- 0.6 ([Bhasin 1996](https://pubmed.ncbi.nlm.nih.gov/8637535/), own: tuned to it).
+  At pace 10 somebody straight from the couch gets only 3.1 kg: training is remembered for ten days of the clock, so he should be in training first.
+  Without lifting it gives nothing. A real one gives some; here it is a rule of the game.
+* **When it ends**, one course costs an eighth of the strength and about a fifth of the breath, two or more in a row up to a quarter and a third. Nothing grows, and what is over the limit melts:
+  half a year of the body after six courses 39% of the extra is left. It fades in 45 days of the body after one (3.6 hours of play), 90 at most.
+* **The next course hides it**, and the debt grows. That is the trap, on purpose. The size of the crash is **chosen, not measured**.
+* `crashOf(body)`, 0 to 1, is for the screen and for whoever wants the face or the mood to show it. Both numbers are in the save; saves from before load.
+* Open: who sells it and for how much. `beyondNature(body, true)` stays as the free switch for tests and for people who are born into the game that way.
 
 **NPCs, `src/game/Crowd.cpp:123`.** `const FitPerson who = randomFit(m_rng, place); a.phys = who.who.phys;`. Keep `who.shape`, or only
 `nearestFigure(who.shape)` to share eight ready mixes; drop `who.body`. The crowd is chaotic: compare over many seeds. NPCs do not live through `live()`.
