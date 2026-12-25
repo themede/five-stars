@@ -43,7 +43,7 @@ struct HandPalette;
 struct FleshPose;
 struct SkinLook;
 
-constexpr int kMaxBones   = 96;
+constexpr int kMaxBones   = 112;   // MAX_BONES in common.hlsli; no more than kCBRange holds
 constexpr int kShadowSize = 2048;
 
 // ------------------------------------------------------------- vertices -----
