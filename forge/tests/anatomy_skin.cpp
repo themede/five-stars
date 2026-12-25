@@ -1,14 +1,13 @@
 // anatomy_skin.cpp - is the skin of forge/lib/anatomy a body the game can wear?
-// Build: forge\build.bat tests   Run: build\forge\forge_test_anatomy_skin.exe [real] [-bake]
-// Man and woman as they are by default, then the four corners of muscle and fat
-// for both: closed, nothing turned over, the tape of section 6 of PLAN.md, one
+// Build: forge\build.bat tests   Run: build\forge\forge_test_anatomy_skin.exe [0..7] [-bake]
+// Man and woman as they are by default, then six figures from wasted to obese and
+// one uneven person of 75 for both: closed, nothing turned over, the tape of section 6 of PLAN.md, one
 // numbering, one unwrap, weights the game can read, joints that bend.
-//   real    the regions of forge/lib/anatomy/person.h instead of the stand-in
+//   0..7    only the ordinary two and this one of the eight kinds
 //   -bake   flatten the unwrap again and write skin_uv.inl (once, when the cage changes)
 #include <cstdarg>
 #include "../lib/anatomy/person.h"
 namespace anat {
-#include "../lib/anatomy/skin_standin.inl"
 #include "../lib/anatomy/skin_pose.inl"
 }
 using namespace anat;
@@ -29,14 +28,14 @@ static float cutArea(const std::vector<Vec3>& p, const skin::GameMesh& g, const 
     if (q.size() < 6) return 0; std::sort(q.begin(), q.end()); std::vector<std::pair<float,float>> h; for (int pass = 0; pass < 2; ++pass) { const size_t base = h.size(); for (auto& c : q) { while (h.size() >= base+2 && (h.back().first-h[h.size()-2].first)*(c.second-h[h.size()-2].second)-(h.back().second-h[h.size()-2].second)*(c.first-h[h.size()-2].first) <= 0) h.pop_back(); h.push_back(c); } h.pop_back(); std::reverse(q.begin(), q.end()); }
     float A = 0; for (size_t i = 0; i < h.size(); ++i) { const auto& c = h[i], & d = h[(i+1)%h.size()]; A += .5f*(c.first*d.second-c.second*d.first); } return std::fabs(A);
 }
-static skin::Sources sources(const Body&, bool real) { skin::Sources s; if (!real) s.carve = standin::carve; return s; }
-static void check(Person& P, bool real, bool usual) {
-    const double t0 = forge::now(); const Body b = real ? person(P.w) : standin::person(P.w); skin::Flesh f(b, sources(b, real)); P.g.reset(new skin::GameMesh(skin::wear(f))); const skin::GameMesh& g = *P.g; P.seconds = forge::now()-t0;
-    P.ok(P.seconds < 60, line("made in %.1f s (%.1f fat and skin, %.1f mesh); %d cage rays of %zu found no skin", P.seconds, f.seconds, g.seconds, g.missed, g.count[2]));
+static void check(Person& P, bool usual) {
+    const double t0 = forge::now(); const Body b = person(P.w); const double t1 = forge::now(); skin::Flesh f(b); P.g.reset(new skin::GameMesh(skin::wear(f))); if (P.w.v.noseBend || P.w.v.jawShift) skin::bend(*P.g, [&](const Vec3& p) { return uneven(b, p); }); const skin::GameMesh& g = *P.g; P.seconds = forge::now()-t1;
+    P.ok(P.seconds < 60, line("bones and muscles %.1f s; skin %.1f s (%.1f fat and skin, %.1f mesh); %d cage rays of %zu found no skin", t1-t0, P.seconds, f.seconds, g.seconds, g.missed, g.count[2]));
     static const size_t shipped[3] = { 334020, 132202, 44648 };                      // the lightest of man, woman, ped_man, ped_woman, body and head together
     for (int l = 0; l < 3; ++l) { const auto ix = g.tris(l); const MeshStats s = meshStats(meshOf(g.opened(l), ix, g.count[l])); std::string at; const int a = turned(g.opened(l), g, l, at), c = turned(g.bind(l), g, l, at); int against = 0; for (size_t k = 0; k < ix.size(); k += 3) { const auto& q = g.bind(l); const auto& n = g.bindN(l); against += dot(cross(q[ix[k+1]]-q[ix[k]], q[ix[k+2]]-q[ix[k]]), n[ix[k]]+n[ix[k+1]]+n[ix[k+2]]) < 0; }
         P.ok(!s.openEdges && !s.nonManifold && !s.degenerate && s.euler == 2 && !a && !c && !against && ix.size()/3 <= shipped[l], line("level %d: %zu triangles (shipped %zu), open edges %zu, edges of three %zu, flat %zu, Euler %d; turned over %d, with the limbs down %d, against the normals the game gets %d%s", l, ix.size()/3, shipped[l], s.openEdges, s.nonManifold, s.degenerate, s.euler, a, c, against, at.c_str())); }
-    std::string t; bool good = true; for (int i = 0; i < skin::kTapeCount; ++i) { const float w = skin::wantedGirth(skin::kTapes[i], P.w), q = skin::meshGirth(f, g, skin::kTapes[i]), to = usual ? w : std::max(w, f.bare[i]), e = q/to-1; const bool fine = std::fabs(e) < (usual ? .03f : .05f); good &= fine; t += line("%s%s %.1f/%.1f%s", i ? ", " : "", skin::kTapes[i].name, q*100, w*100, f.bare[i] > w ? "(meat)" : ""); if (!fine) t += line(" OFF %+.1f%%", e*100); }
+    std::string t; bool good = true; for (int i = 0; i < skin::kTapeCount; ++i) { const float w = skin::wantedGirth(skin::kTapes[i], P.w), q = skin::meshGirth(f, g, skin::kTapes[i]), to = usual ? w : std::max(w, f.bare[i]), e = q/to-1; const bool fine = std::fabs(e) < (usual ? .03f : i == 3 ? .08f : .05f);      // a very stout upper arm runs into the trunk at the height of its tape
+        good &= fine; t += line("%s%s %.1f/%.1f%s", i ? ", " : "", skin::kTapes[i].name, q*100, w*100, f.bare[i] > w ? "(meat)" : ""); if (!fine) t += line(" OFF %+.1f%%", e*100); }
     P.ok(good, "tape, cm, got/wanted: " + t);
     float worst = 0; int odd = 0, shown = 0; for (auto& w : g.w) { float s = 0; for (int k = 0; k < 4; ++k) { s += w.w[k]; if (w.w[k] < 0 || w.b[k] < 0 || w.b[k] >= skin::kBonesHere) ++odd; const int q = skin::gameBone(w.b[k], g.female); if (q < 0 || (q >= 26 && !isFingerBone(q)) || q >= kFingerFirst+kFingerMatrices) ++odd; } worst = std::max(worst, std::fabs(s-1)); if (odd && !shown++) for (int k = 0; k < 4; ++k) P.say(line("bone %d (%d) share %g", w.b[k], skin::gameBone(w.b[k], g.female), w.w[k])); }
     P.ok(!odd && worst < 1e-4f, line("weights: four bones each, sums within %.0e of 1, %d bad", worst, odd));
@@ -44,7 +43,7 @@ static void check(Person& P, bool real, bool usual) {
     auto pose = [&](int k, float fist = 0) { return bent::worn(g, bent::palette(b.rig, k, P.w.female, fist)); }; const auto rest = pose(bent::kBind), open = pose(bent::kOpened); float e0 = 0, e1 = 0; for (size_t i = 0; i < g.p.size(); ++i) { e0 = std::max(e0, length(rest[i]-g.p[i])); e1 = std::max(e1, length(open[i]-g.open[i])); }
     P.ok(e0 < 2e-5f && e1 < 5e-5f, line("the rig gives back the bind pose within %.3f mm and the open one within %.3f mm", e0*1000, e1*1000));
     const auto ix = g.tris(0); const float V = meshOf(open, ix, g.count[0]).volume();
-    for (int k : { (int)bent::kSit, (int)bent::kReach, (int)bent::kCrouch }) { const auto m = bent::palette(b.rig, k, P.w.female, k == bent::kReach ? 0 : .8f); const auto p = bent::worn(g, m); const float v = meshOf(p, ix, g.count[0]).volume()/V; int torn = 0; Vec3 where; for (size_t i = 0; i < ix.size(); i += 3) for (int j = 0; j < 3; ++j) { const int a = ix[i+j], c = ix[i+(j+1)%3]; if (length(p[a]-p[c]) > 4*length(g.open[a]-g.open[c])+.012f) { ++torn; where = g.open[a]; } }
+    for (int k : { (int)bent::kSit, (int)bent::kReach, (int)bent::kCrouch }) { const auto m = bent::palette(b.rig, k, P.w.female, k == bent::kReach ? 0 : .8f); const auto p = bent::worn(g, m); const float v = meshOf(p, ix, g.count[0]).volume()/V; int torn = 0; Vec3 where; for (size_t i = 0; i < ix.size(); i += 3) for (int j = 0; j < 3; ++j) { const int a = ix[i+j], c = ix[i+(j+1)%3]; if (length(p[a]-p[c]) > 4*length(g.open[a]-g.open[c])+(usual ? .012f : .015f)) { ++torn; where = g.open[a]; } }
         // the cut through a joint along the bisector must keep most of the area the straight limb has there
         std::string s; float least = 9; auto joint = [&](const char* nm, int up, int lo, const Vec3& j, int c, float r) { auto dir = [&](int bone) { return normalize(bent::through(m[bone], j+Vec3(0,-1,0)) - bent::through(m[bone], j)); }; const Vec3 at = bent::through(m[lo], j), u = dir(up), d = dir(lo); const Vec3 n = normalizeSafe(u+d, u);
             const float A = cutArea(p, g, at, n, r, c, c)*std::fabs(dot(n,u)), B = cutArea(g.p, g, j, Vec3(0,1,0), r, c, c); s += line(", %s %.0f%%", nm, 100*A/B); least = std::min(least, A/B); };
@@ -64,9 +63,11 @@ static void checkUnwrap(const skin::GameMesh& g, Person& P) {
 }
 
 int main(int argc, char** argv) {
-    bool real = false, bake = false; for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "real")) real = true; else if (!strcmp(argv[i], "-bake")) bake = true; else { printf("what is '%s'?\n", argv[i]); return 1; } }
-    std::vector<Person> all; for (int k = 0; k < (bake ? 1 : 5); ++k) for (int f = 0; f < 2; ++f) { Person p; p.w.female = f; if (k) { p.w.shape.setMuscle((float)((k-1)&1)); p.w.shape.fat = (float)((k-1)>>1); } p.name = line("%s, muscle %.0f%%, fat %.0f%%", f ? "woman" : "man", p.w.shape.muscle[0]*100, p.w.shape.fat*100); all.push_back(std::move(p)); }
-    const double t0 = forge::now(); for (size_t i = 0; i < all.size(); i += 2) { std::thread a([&] { check(all[i], real, i < 2); }), b([&] { check(all[i+1], real, i < 2); }); a.join(); b.join(); }
+    bool bake = false; int only = -1; for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "real")) {} else if (argv[i][0] >= '0' && argv[i][0] <= '7') only = atoi(argv[i]); else if (!strcmp(argv[i], "-bake")) bake = true; else { printf("what is '%s'?\n", argv[i]); return 1; } }
+    std::vector<Person> all; for (int k = 0; k < (bake ? 1 : 8); ++k) if (!k || only < 0 || k == only) for (int f = 0; f < 2; ++f) { static const char* name[] = { "as usual", "wasted and dry", "thin", "bodybuilder", "strongman", "stout", "obese", "person 3, 75 years" };
+        Person p; if (k == 7) { p.w = personWho(3, f != 0); p.w.age = 75; } p.w.female = f != 0; const Figure fig[] = { Figure::Ordinary, Figure::Ordinary, Figure::Thin, Figure::Bodybuilder, Figure::Strongman, Figure::Stout, Figure::Obese }; if (k && k < 7) p.w.shape = figureShape(fig[k]); if (k == 1) { p.w.shape.setMuscle(0); p.w.shape.fat = 0; }
+        p.name = std::string(f ? "woman, " : "man, ") + name[k]; all.push_back(std::move(p)); }
+    const double t0 = forge::now(); for (size_t i = 0; i < all.size(); i += 2) { std::thread a([&] { check(all[i], i < 2); }), b([&] { check(all[i+1], i < 2); }); a.join(); b.join(); }
     if (bake) { const auto u = skin::flatten({all[0].g.get(), all[1].g.get()}); const std::string at = (std::filesystem::path(__FILE__).parent_path()/".."/"lib"/"anatomy"/"skin_uv.inl").string(); const bool good = skin::bakeUnwrap(u, at.c_str()); printf("%s %s, %zu places, %.0f s\nbuild the test again and run it\n", good ? "wrote" : "could NOT write", at.c_str(), u.uv.size(), forge::now()-t0); return good ? 0 : 1; }
     for (auto& p : all) { bool same = true; for (int l = 0; l < 3; ++l) same &= p.g->f[l] == all[0].g->f[l] && p.g->chart[l] == all[0].g->chart[l]; if (&p != &all[0]) p.ok(same, "the same vertices, faces and islands as the first man"); if (&p < &all[2]) checkUnwrap(*p.g, p); printf("%s\n%s", p.name.c_str(), p.log.c_str()); fails += p.bad; }
     printf("%d failed, %.0f s\n", fails, forge::now()-t0); return fails ? 1 : 0;

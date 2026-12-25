@@ -29,8 +29,9 @@ static TriMesh meshOf(const Field& f, Vec3 lo, Vec3 hi, float h, float err) {
 static void makeMeshes() {
     for (const Part& p : B.parts) {
         if (LAYER == 0 && p.layer != Layer::Bone && p.layer != Layer::Cartilage && p.layer != Layer::Tooth) continue;
-        const Vec3 d = p.hi - p.lo; const float h = clampf(std::min(d.x, std::min(d.y, d.z))/14, .0007f, .0025f);   // a finger bone needs a finer grid than a femur
-        Made q; q.m = meshOf(p.f, p.lo, p.hi, h, h*.08f); q.bone = p.bone; q.c = colourOf(p.layer); q.skin = false;
+        const Vec3 d = p.hi - p.lo; const float h0 = clampf(std::min(d.x, std::min(d.y, d.z))/14, .0007f, .0025f);   // a finger bone needs a finer grid than a femur
+        const float h = p.thin > 0 ? std::min(h0, std::max(.0005f, p.thin*.5f)) : h0;                                 // a sheet thinner than the grid tears into scales
+        Made q; q.m = meshOf(p.f, p.lo, p.hi, h, h0*.08f); q.bone = p.bone; q.c = colourOf(p.layer); q.skin = false;
         if (q.m.tris()) MESHES.push_back(std::move(q)); else printf("[anatomy] EMPTY %s\n", p.name.c_str());
     }
 }

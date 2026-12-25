@@ -10,7 +10,7 @@ struct Build {
         deep = vary(1, .04f, w.v.feet);                            // its bones top to bottom
         lift = vary(0, 2.f, w.v.feet) - 5*old;                      // the inner arch, mm; it sinks with age
         // muscle 0 .. 1 is a tenth either way, 1 .. 2 grows by as much again and more; bones and tendons take no part
-        auto size = [&](MuscleGroup g, float most) { const float m = clampf(w.shape.muscle[g], 0, kMaxMuscle); return (m < 1 ? .90f + .20f*m : 1.10f + (most - 1.10f)*(m - 1))*(f ? .955f : 1.f)*(1 - .11f*old); };
+        auto size = [&](MuscleGroup g, float most) { const float m = clampf(w.shape.muscle[g], 0, kMaxMuscle); return (m < .5f ? .82f + .36f*m : m < 1 ? .90f + .20f*m : 1.10f + (most - 1.10f)*(m - 1))*(f ? .955f : 1.f)*(1 - .11f*old); };
         thighS = size(kThighMuscles, 1.30f); calfS = size(kCalfMuscles, 1.33f)*vary(1, .065f, w.v.calf);
         thighBig = saturate(w.shape.muscle[kThighMuscles] - 1); calfBig = saturate(w.shape.muscle[kCalfMuscles] - 1);
         thighT = saturate(w.tense[kThighMuscles]); calfT = saturate(w.tense[kCalfMuscles]);
