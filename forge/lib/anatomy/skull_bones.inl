@@ -36,7 +36,7 @@ struct Head {
         nose(curve({{0,9},{4.2f,6.5f},{6.8f,0},{10.2f,-9},{12.4f,-16.5f},{11,-22},{6.5f,-24.6f},{2.5f,-23},{0,-22.5f},{-4,-22},{-4,9}}, true, 5)),
         brow(f ? std::vector<Knot>{{{2,34,93.5f},3.5f,2.5f},{{16,38,93.5f},3.5f,2.4f},{{28,41,89},3.4f,2.2f}} : std::vector<Knot>{{{0,33,96.5f},7,5},{{9,35,97},6.5f,4.8f},{{21,39.5f,95.5f},6,4.6f},{{33,41.5f,90},4,3}}, Vec3(0,1,0)),
         rim({{{10,26,93},3.5f,3.5f},{{15,33,93},3.6f,3.6f},{{24,37.2f,92.5f},3.3f,3.4f},{{34,37,90.5f},3.2f,3.4f},{{43,33,85.5f},3.4f,3.6f},{{49,25.5f,79.5f},3.8f,3.6f},{{50.5f,19,77},3.6f,3.2f}}, Vec3(0,1,0)),
-        temporalLine({{{50,24,78},2.4f,3.4f},{{48.5f,34,75},1.7f,3},{{50.4f,46,68},1.3f,3},{{54,62,50},.7f,2.4f},{{53.5f,78,26},.4f,1.4f}}, Vec3(0,0,1)),
+        temporalLine({{{50,24,78},2.4f,3.4f},{{48.2f,34,75},1.5f,3},{{49.6f,46,68},.9f,3},{{52.6f,62,50},.4f,2.6f},{{54.5f,79,24},.2f,2.2f},{{59.5f,88,-4},.1f,2.f},{{62.f,82,-34},.1f,2.f}}, Vec3(0,0,1)),
         zygRoot({{{61,4,-14},3,3},{{63.5f,2.5f,-3},3.2f,3},{{64.f,.5f,8},3.4f,2.8f},{{64.3f,-1,20},3.8f,2.2f}}, Vec3(0,1,0)),
         mast(f ? std::vector<Knot>{{{55,-1,-21},11,11},{{52.5f,-20,-15.5f},5,5}} : std::vector<Knot>{{{56,-1,-22},13,13},{{53.5f,-24,-16},6.2f,6.2f}}),
         styloid({{{46,-8,-5},4.f,4.f},{{44,-22,0},2.6f,2.6f},{{41.5f,-34,5},2.f,2.f}}),
@@ -96,7 +96,7 @@ struct Head {
         for (float a : {0.f, 1.f}) d = smin(d, sdCapsule(p, Vec3(4.5f+a*8,-46,91.6f-a*2.6f), Vec3(4.2f+a*7.4f,-36,88.6f-a*2.4f), 1.9f), 7);      // roots of the front teeth
         d = std::max(d, -45.5f - p.y); d = smax(d, -blob(p, Vec3(0,-49,60), Vec3(20,14,28)), 3);      // cut for the teeth, vault of the palate
         d = smax(d, -orbit(p), 3.f); d = smax(d, -noseHole(p), 2.4f);
-        d = smin(d, cone(p, {Vec3(0,-24.5f,88),3,3}, {Vec3(0,-23.5f,95.5f),1.2f,1.2f}, 1.f), 3);      // the spine under the nose
+        d = smin(d, cone(p, {Vec3(0,-24.5f,88),3,3}, {Vec3(0,-24.f,92.6f),1.7f,1.7f}, 1.f), 3);      // the spine under the nose
         d = smin(d, blob(p, Vec3(0,-10,66), Vec3(2.2f,17,17)), 3); d = smin(d, blob(p, Vec3(8.4f,-13,70), Vec3(3.2f,4,13)), 3);      // the wall between the nostrils, the lower shells
         return d > 3 ? d : smax(d, -cranium(w) - .3f, 2.4f);
     }
@@ -108,7 +108,7 @@ struct Head {
         // a narrow roof: ridge on the midline, going down and forward, wider at the lower end
         const float t = saturate((27 - p.y)/23), ridge = lerpf(97.f, 107.5f, t) - 2.2f*std::sin(kPi*t), side = .55f + .35f*(1-t);
         const float x = std::max(0.f, p.x), top = p.z - (ridge - x*x*.10f - x*side*.75f), wide = 7.4f + 2.4f*t*t - .8f*std::sin(kPi*t);
-        float d = smax(smax(top, -top - 6.f, 1.5f)*.72f, smax(p.y - 27, 3.5f - p.y - x*.25f, 1), 1.5f); d = smax(d, p.x - wide, 2);
+        float d = smax(smax(top, -top - 6.f, 1.5f)*.72f, smax(p.y - 27, 3.5f - p.y - x*.25f, 1), 2.4f); d = smax(d, p.x - wide, 2);
         if (d > 3) return d;
         return smax(smax(d, -.3f - p.x, .8f), smax(-cranium(p), -maxilla(p), 1.5f) - .8f, 1.8f);
     }
