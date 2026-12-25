@@ -290,6 +290,7 @@
 #include "net/Session.h"
 #include "net/Remotes.h"
 #include "game/Jumper.h"
+#include "game/Dresser.h"
 #include "body/AirBody.h"
 #include "game/AirDemo.h"
 #include "anim/Swim.h"
@@ -747,31 +748,6 @@ static void carAutopilot(float t, float along, float dt, CarDemoState& st, CarIn
         st.resume -= dt;
         in.gearRequest = 1;
     }
-}
-
-static void drawResidentChoice(DevUI& ui, float screenW, float screenH, bool woman, bool ready) {
-    const float s = ui.scale(), line = ui.lineHeight();
-    const UiColor ink(0.95f, 0.96f, 0.98f), accent(1.0f, 0.78f, 0.32f);
-    const UiColor dim(0.72f, 0.77f, 0.84f);
-    const wchar_t* action = ready ? L"Enter   Выбрать" : L"Модель недоступна";
-    const float w = ui.measureText(L"Модель недоступна") + 46.0f * s;
-    const float x = screenW * 0.045f, h = line * 5.0f + 54.0f * s;
-    const float y = (screenH - h) * 0.5f, pad = 15.0f * s;
-    ui.fillRect(x, y, w, h, UiColor(0.04f, 0.055f, 0.08f, 0.92f));
-    ui.fillRect(x, y, w, 3.0f * s, accent);
-    ui.textAt(x + pad, y + pad, L"ПЕРСОНАЖ", ink);
-    ui.textRight(x + w - pad, y + pad, woman ? L"02 / 02" : L"01 / 02", accent);
-    const float row = y + pad + line + 10.0f * s;
-    for (int i = 0; i < 2; ++i) {
-        const bool active = woman == (i == 1);
-        const float top = row + i * (line + 6.0f * s);
-        if (active) ui.fillRect(x, top, w, line + 6.0f * s, accent);
-        ui.textAt(x + pad, top + 3.0f * s, i ? L"Женщина" : L"Мужчина",
-                  active ? UiColor(0.05f, 0.055f, 0.07f) : ink);
-        if (active) ui.textRight(x + w - pad, top + 3.0f * s, L"< >", UiColor(0.06f, 0.07f, 0.08f));
-    }
-    ui.textAt(x + pad, y + h - 2.0f * line - pad, action, ready ? ink : accent);
-    ui.textAt(x + pad, y + h - line - pad, L"Esc     Назад", dim);
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
@@ -2568,6 +2544,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!residents[i].load(gfx, dir, err, look))
             OutputDebugStringA((err + "\n").c_str());
     }
+    // The clothes they put on. Without assets/character/wardrobe the residents
+    // keep the ones baked into their mesh. `-wear cap:1,tee_crew` dresses the
+    // player, `-nowardrobe` leaves the baked ones, `-wardrobe <dir>` is another export.
+    Wardrobe wardrobes[2];
+    Outfit outfits[2] = { defaultOutfit(false), defaultOutfit(true) };
+    std::string wardrobeDir = flagText(L"-wardrobe");
+    if (wardrobeDir.empty()) wardrobeDir = assetRoot + "\\character\\wardrobe";
+    for (int i = 0; i < 2 && !hasFlag(L"-nowardrobe"); ++i) {
+        const char* who = i ? "woman" : "man";
+        std::string err;
+        if (residents[i].valid() && !wardrobes[i].load(gfx, wardrobeDir, who, peopleDir + "\\" + who, err))
+            OutputDebugStringA((err + "\n").c_str());
+    }
+    auto dress = [&](int i) {
+        std::string err;
+        if (wardrobes[i].valid() && wardrobes[i].worn() != outfits[i] && !wardrobes[i].wear(gfx, outfits[i], err))
+            OutputDebugStringA((err + "\n").c_str());
+    };
     // Two shared pedestrians, independent of the player's current preview.
     Soldier pedestrians[2];
     for (int i = 0; i < 2; ++i) {
@@ -3186,6 +3180,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     if (loaded) {
         const WorldSave& sav = savedGame;
+        for (int i = 0; i < 2 && !sav.wear.empty(); ++i) {
+            const std::string who = i ? "woman " : "man ";
+            Outfit o = defaultOutfit(i == 1); bool any = false;
+            for (const std::string& w : sav.wear)
+                if (w.compare(0, who.size(), who) == 0) any |= readOutfitLine(w.c_str() + who.size(), o);
+            if (any) outfits[i] = o;
+        }
         if (sav.timesSquare == timesSquare && sav.newYork == newYork) {
             refreshPool(sav.feet);
             heroProbe.refY = sav.feet.y;
@@ -3274,14 +3275,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     // Preview changes the displayed skin only. Cancel returns to the same
     // character, camera angle, zoom and mouse mode the player had on entry.
+    if (!flagText(L"-wear").empty()) outfits[woman] = outfitFromList(flagText(L"-wear").c_str());
     bool selecting = false, previewWoman = woman;
+    Dresser dresser;
+    Outfit outfitsBefore[2];
+    dresser.row = clampf(flagValue(L"-wearslot", 0.0f), 0.0f, (float)WS_COUNT);
     ThirdPersonCamera gameCamera;
     auto showSelection = [&](bool on) {
         if (on) {
             if (devpanel.visible() || carplay.driving() || aboard()) return;
             previewWoman = woman;
+            outfitsBefore[0] = outfits[0]; outfitsBefore[1] = outfits[1];
+            dresser.open();
             gameCamera = cam;
             cam.clearFixedView();
+            cam.minDistance = 0.45f;
             cam.focusHeight = 0.99f;
             cam.focusLift = cam.frameShift = cam.bobScale = 0.0f;
             cam.fovOverride = 0.88f;
@@ -3342,6 +3350,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         sav.carYaw = quatYawOf(carplay.car().rotation());
         sav.driving = carplay.driving();
         sav.woman = woman;
+        for (int i = 0; i < 2; ++i)
+            for (const std::string& l : outfitLines(outfits[i])) sav.wear.push_back((i ? "woman " : "man ") + l);
         sav.timesSquare = timesSquare;
         sav.newYork = newYork;
         sav.weapon = weaponDrawn ? (curWeapon + 1) : 0;
@@ -3685,14 +3695,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else if (mapWasOpen) {
             if (win.keyPressed(VK_ESCAPE) || win.keyPressed('M') || win.keyPressed(VK_TAB)) showBigMap(false);
         } else if (selecting) {
-            if (win.keyPressed(VK_ESCAPE) || win.keyPressed(VK_TAB)) {
+            if (win.rawPressed(VK_ESCAPE) || win.keyPressed(VK_TAB)) {
+                outfits[0] = outfitsBefore[0]; outfits[1] = outfitsBefore[1];
                 showSelection(false);
             } else {
-                if (win.rawPressed(VK_LEFT) || win.rawPressed(VK_RIGHT) ||
-                    win.rawPressed(VK_UP) || win.rawPressed(VK_DOWN)) {
-                    previewWoman = !previewWoman;
-                    gfx.postfx().resetHistory();
-                }
+                DresserInput di;
+                di.up = win.rawPressed(VK_UP); di.down = win.rawPressed(VK_DOWN);
+                di.left = win.rawPressed(VK_LEFT); di.right = win.rawPressed(VK_RIGHT);
+                di.colourBack = win.rawPressed('Q'); di.colourOn = win.rawPressed('E');
+                di.mouseDown = win.rawDown(VK_LBUTTON); di.mouseClicked = win.rawPressed(VK_LBUTTON);
+                di.mouseX = win.mouseX(); di.mouseY = win.mouseY(); di.wheel = win.wheel();
+                if (dresser.update(di, dt, previewWoman, outfits[previewWoman])) gfx.postfx().resetHistory();
                 if (win.rawPressed(VK_RETURN) && residents[previewWoman].valid()) {
                     woman = previewWoman;
                     showSelection(false);
@@ -3747,7 +3760,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 win.setMouseCaptured(true);
             resumeCapture = false;
         }
-        const Soldier& resident = residents[selecting ? previewWoman : woman];
+        const int shown = selecting ? previewWoman : woman;
+        const Soldier& resident = residents[shown];
+        dress(shown);
         if (win.keyPressed(VK_F1)) showSkeleton = !showSkeleton;
         if (win.keyPressed(VK_F2)) gfx.setWireframe(!gfx.wireframe());
         if (win.keyPressed(VK_F3)) showIK = !showIK;
@@ -6786,9 +6801,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // the face shot a frame late and let the mouse walk the boom off
         // -front on the same tick.
         if (selecting) {
-            cam.focusHeight = 0.99f;
+            cam.focusHeight = dresser.height;
+            cam.setArmLength(dresser.reach);
+            cam.frameShift = -0.17f * dresser.reach;      // beside the panel, not under it
             cam.setAim(0.0f, 1.0f);
-            cam.lockOrbit(camState.yaw + PI - 0.42f, 0.06f);
+            cam.lockOrbit(camState.yaw + PI - 0.42f + dresser.turn, 0.06f);
         } else if (onModel) {
             // Slightly above the horizontal and turned a few degrees off axis:
             // a sphere lit and viewed from the same direction shows its
@@ -7804,7 +7821,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (newYork && taxi.seated() && !cabRide.holds()) return;         // sitting in the back, out of sight
             gfx.setRayOwner(1);
             gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose(), &heroHands.palette(), &face.pose());
-            if (resident.valid())
+            if (resident.valid() && wardrobes[shown].valid()) {
+                const float far_ = inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0)));
+                const bool noHead = inCabin && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass());
+                const Wardrobe& w = wardrobes[shown];
+                const GpuMesh* hairUnderHat[3] = { w.hair(0), w.hair(1), w.hair(2) };
+                w.draw(gfx, far_, shadowPass, noHead);
+                if (!noHead) resident.drawHead(gfx, far_, shadowPass, hairUnderHat);
+            } else if (resident.valid())
                 resident.drawBody(gfx, inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))),
                                   shadowPass, inCabin && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass()));
             else
@@ -8311,8 +8335,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 bigMap.draw(devui, mi.screenW, mi.screenH, mapPos, mapYaw, carplay.car().position(), carplay.driving());
                 win.setMuted(true);
             } else if (selecting) {
-                drawResidentChoice(devui, (float)win.width(), (float)win.height(),
-                                   previewWoman, resident.valid());
+                dresser.draw(devui, (float)win.width(), (float)win.height(),
+                             previewWoman, outfits[previewWoman], resident.valid());
             } else if (!cleanView) {
                 float doorDist = 99.0f;
                 const bool atDoor = carplay.nearDoor(hero.state().pos, &doorDist);
@@ -9110,6 +9134,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     trees.release();
     boxMesh.release();
     for (Soldier& person : pedestrians) person.release();
+    for (Wardrobe& w : wardrobes) w.release();
     for (Soldier& resident : residents) resident.release();
     gunBodyMesh.release();
     gunBarrelMesh.release();
