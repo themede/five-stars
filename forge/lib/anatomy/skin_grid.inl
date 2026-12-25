@@ -1,7 +1,7 @@
 // skin_grid.inl - a field kept in a box of samples, and the three things fat
 // needs from it: true distances, filled hollows, softened edges. Part of skin.h.
 struct Grid {
-    Vec3 lo; float h = 0; int nx = 0, ny = 0, nz = 0; std::vector<float> d;
+    Vec3 lo; float h = 0; int nx = 0, ny = 0, nz = 0; int middle = 0; std::vector<float> d;      // middle: the column of samples that lies on x = 0, if the grid begins just beyond it; 0: none
     void size(const Vec3& a, const Vec3& b, float step) { lo = a; h = step; nx = (int)std::ceil((b.x-a.x)/h)+1; ny = (int)std::ceil((b.y-a.y)/h)+1; nz = (int)std::ceil((b.z-a.z)/h)+1; d.assign((size_t)nx*ny*nz, 1.f); }
     size_t id(int x, int y, int z) const { return ((size_t)z*ny + y)*nx + x; }
     Vec3 p(int x, int y, int z) const { return lo + Vec3(x*h, y*h, z*h); }
@@ -82,12 +82,12 @@ inline void closeUp(Grid& g, const std::function<float(const Vec3&)>& c, const s
 }
 // One, two, one along every axis, `times` over: a blur of .7 cells times the root of `times`.
 inline void soften(Grid& g, int times) {
-    const int nx = g.nx, ny = g.ny, nz = g.nz; const size_t sz = (size_t)nx*ny;
+    const int nx = g.nx, ny = g.ny, nz = g.nz, mid = g.middle; const size_t sz = (size_t)nx*ny;
     auto line = [times,nx](float* q, size_t step, int n) {              // rows of nx samples, blurred along `step`
         std::vector<float> was(nx), now(nx);
         for (int t = 0; t < times; ++t) { std::copy(q, q+nx, was.begin()); for (int k = 1; k+1 < n; ++k) { float* r = q + k*step, *up = r + step; for (int x = 0; x < nx; ++x) { now[x] = r[x]; r[x] = .25f*was[x] + .5f*r[x] + .25f*up[x]; } was.swap(now); } } };
     forge::parallelFor(nz, [&](int z) { float* q = &g.d[z*sz];
-        for (int y = 0; y < ny; ++y) for (int t = 0; t < times; ++t) { float* r = q + y*nx; float was = r[0]; for (int x = 1; x+1 < nx; ++x) { const float now = r[x]; r[x] = .25f*was + .5f*now + .25f*r[x+1]; was = now; } }
+        for (int y = 0; y < ny; ++y) for (int t = 0; t < times; ++t) { float* r = q + y*nx; float was = r[0]; for (int x = 1; x+1 < nx; ++x) { const float now = r[x]; r[x] = .25f*was + .5f*now + .25f*r[x+1]; was = now; } for (int k = 1; k <= mid; ++k) r[mid-k] = r[mid+k]; }      // the other half is the mirror image: no crease down the middle
         line(q, nx, ny); });
     forge::parallelFor(ny, [&](int y) { line(&g.d[(size_t)y*nx], sz, nz); });
 }
