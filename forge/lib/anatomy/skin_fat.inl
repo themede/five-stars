@@ -51,7 +51,7 @@ constexpr Tape kTapes[] = {
 constexpr int kTapeCount = 8;
 // What a person is made of, in the numbers the skin needs.
 struct Build {
-    bool f; float F, over, dry, P, M, old; const Variation& v; const BodyShape& s;      // over: fat beyond 1; dry: 1 at no fat, 0 from .12; P: place; M: mean muscle; old: 0 at 30 years, 1 at 75
+    bool f; float F, over, dry, P, M, old; const Variation& v; const FigureShape& s;      // over: fat beyond 1; dry: 1 at no fat, 0 from .12; P: place; M: mean muscle; old: 0 at 30 years, 1 at 75
     explicit Build(const Who& w) : f(w.female), F(w.shape.fat), over(std::max(0.f, w.shape.fat-1)), dry(saturate(1-w.shape.fat/.12f)), P(w.shape.fatPlace), M(0), old(clampf((w.age-30)/45, 0, 1.3f)), v(w.v), s(w.shape) { for (float m : s.muscle) M += m/kMuscleGroups; }
     static float grown(float m) { return (m-.5f) + .5f*std::max(0.f, m-1); }      // girth goes faster once the bellies push each other apart
 };

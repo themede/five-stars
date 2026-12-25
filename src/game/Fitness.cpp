@@ -15,7 +15,7 @@ namespace {
 constexpr int G = kMuscleGroups;
 
 // --- what a body is made of, kg per m^2 of height, man and woman ---
-constexpr double kMuscleH2[2] = { 10.30, 8.10 };         // muscle .5 of BodyShape: ordinary and fit
+constexpr double kMuscleH2[2] = { 10.30, 8.10 };         // muscle .5 of FigureShape: ordinary and fit
 constexpr double kFrameH2[2]  = { 8.61, 7.70 };         // bone, organs, skin, blood
 constexpr double kFatRefH2[2] = { 3.45, 5.00 };         // fat of the same person
 constexpr double kEssentialH2[2] = { 0.65, 1.60 };      // fat nobody can burn
@@ -397,9 +397,9 @@ bool wastingAway(const FitBody& b) { return b.fuel < 0.01 * fuelMax(b) && b.fat 
 // ===========================================================================
 //  Kilograms <-> picture <-> numbers.
 // ===========================================================================
-BodyShape shapeOf(const FitBody& b) {
+FigureShape shapeOf(const FitBody& b) {
     const Frame f(b);
-    BodyShape s;
+    FigureShape s;
     for (int g = 0; g < G; ++g) s.muscle[g] = clampf((float)((b.muscle[g] / f.ref[g] - kAtZero) / kPerUnit), 0, kMaxMuscle);
     // fatShareOf() rises all the way: halving finds where it says what we weigh.
     const float share = (float)(b.fat / massIn(b, f)), fem = saturate(b.female);
@@ -413,7 +413,7 @@ BodyShape shapeOf(const FitBody& b) {
     return s;
 }
 
-float shapeStep(const BodyShape& a, const BodyShape& b) {
+float shapeStep(const FigureShape& a, const FigureShape& b) {
     float d = std::max(std::fabs(a.fat - b.fat), 0.5f * std::fabs(a.fatPlace - b.fatPlace));
     for (int g = 0; g < G; ++g) d = std::max(d, std::fabs(a.muscle[g] - b.muscle[g]));
     return d;
@@ -458,7 +458,7 @@ BodySpec whole(const BodySpec& who) {
 
 } // namespace
 
-FitBody fitFromShape(const BodySpec& who, const BodyShape& shape) {
+FitBody fitFromShape(const BodySpec& who, const FigureShape& shape) {
     FitBody b = someone(whole(who));
     const Frame f(b);
     b.fatPlace = clampf(shape.fatPlace, -1, 1);
@@ -564,7 +564,7 @@ FitPerson deal(Figure f, uint32_t seed, float women, const PeopleMix& mix) {
 
     FitPerson p;
     p.figure = f;
-    BodyShape b = figureShape(f);
+    FigureShape b = figureShape(f);
     const float all = 0.10f * d.bell();
     for (float& x : b.muscle) x = clampf(x + all + 0.06f * d.bell(), 0, kMaxMuscle);
     b.fat = clampf(b.fat * (1.0f + 0.20f * d.bell()), 0, kMaxFat);
@@ -618,11 +618,11 @@ FitPerson randomFit(uint32_t& rng, Place place, float special, const PeopleMix& 
     return p;
 }
 
-Figure nearestFigure(const BodyShape& s) {
+Figure nearestFigure(const FigureShape& s) {
     int best = 0;
     float least = 1e9f;
     for (int i = 0; i < (int)Figure::Count; ++i) {
-        const BodyShape f = figureShape((Figure)i);
+        const FigureShape f = figureShape((Figure)i);
         float d = 4.0f * sq(f.fat - s.fat);                // fat is seen first
         for (int g = 0; g < G; ++g) d += (float)(2 * kShare[0][g] + 0.1) * 0.7f * sq(f.muscle[g] - s.muscle[g]);
         if (d < least) { least = d; best = i; }
@@ -706,7 +706,7 @@ bool unpackFit(const uint8_t* in, size_t count, FitBody& out) {
     return true;
 }
 
-void packShape(const BodyShape& s, uint8_t out[kShapeBytes]) {
+void packShape(const FigureShape& s, uint8_t out[kShapeBytes]) {
     Writer w{ out };
     w.bytes(kShapeVersion, 1);
     for (float m : s.muscle) w.num(m, kMaxMuscle / 250.0, 1);
@@ -715,9 +715,9 @@ void packShape(const BodyShape& s, uint8_t out[kShapeBytes]) {
     w.bytes(sumOfBytes(out, kShapeBytes - 1) & 255u, 1);
 }
 
-bool unpackShape(const uint8_t* in, size_t count, BodyShape& out) {
+bool unpackShape(const uint8_t* in, size_t count, FigureShape& out) {
     if (!in || count < (size_t)kShapeBytes || in[0] != kShapeVersion || in[kShapeBytes - 1] != (sumOfBytes(in, kShapeBytes - 1) & 255u)) return false;
-    BodyShape s;
+    FigureShape s;
     for (int g = 0; g < G; ++g) { if (in[1 + g] > 250) return false; s.muscle[g] = in[1 + g] * kMaxMuscle / 250.0f; }
     if (in[1 + G] > 250) return false;
     s.fat = in[1 + G] * kMaxFat / 250.0f;

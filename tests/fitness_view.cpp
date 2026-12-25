@@ -35,7 +35,7 @@ int main() {
     const auto stand = [&](const wchar_t* name) {
         HumanRig r;
         r.build(personOf(b, who).plan);
-        const BodyShape s = shapeOf(b);
+        const FigureShape s = shapeOf(b);
         StagePerson& p = st.add(r, name);
         p.notef(L"%.0f kg", massOf(b));
         p.notef(L"fat %.0f%%", 100 * fatShare(b));

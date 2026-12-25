@@ -62,11 +62,11 @@ struct Manner {
 static_assert(sizeof(Manner) == sizeof(float) * Manner::kCount, "Manner is a row of floats");
 
 // Age and sex come from the physique; its mass is not read (see tune above).
-Manner mannerOf(const BodyShape& shape, const Physique& who);
+Manner mannerOf(const FigureShape& shape, const Physique& who);
 
 // The flesh of a plan taken to a shape: how the present body mesh can wear a
 // figure through BodyFit until the new one is there. Ordinary changes nothing.
-void wearShape(BodyPlan& plan, const BodyShape& shape, float female);
+void wearShape(BodyPlan& plan, const FigureShape& shape, float female);
 
 struct CarriageInput {
     float allow = 1.0f;     // 0: something else owns the body (a fall, a seat, water, an aim). Leaves in 0.15 s
@@ -78,7 +78,7 @@ public:
     void init(const HumanRig* rig) { m_rig = rig; reset(); }
     void reset();                                            // forgets the motion, keeps the body
     // May be said every frame. The first body is there at once, the next ones are grown into.
-    void setBody(const BodyShape& shape, const Physique& who) { setManner(mannerOf(shape, who)); }
+    void setBody(const FigureShape& shape, const Physique& who) { setManner(mannerOf(shape, who)); }
     void setManner(const Manner& m);
 
     // `base` = the person's own cfg, kept by the caller, never the last answer.

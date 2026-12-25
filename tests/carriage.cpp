@@ -248,11 +248,11 @@ static void grow() {
     // And between two figures the numbers themselves have no step.
     float most = 0;
     for (int a = 0; a < (int)Figure::Count; ++a) for (int b = 0; b < a; ++b) {
-        const BodyShape A = figureShape((Figure)a), B = figureShape((Figure)b);
+        const FigureShape A = figureShape((Figure)a), B = figureShape((Figure)b);
         Manner was; Physique who;
         const Manner m0 = mannerOf(A, who), m1 = mannerOf(B, who);
         for (int i = 0; i <= 200; ++i) {
-            BodyShape s; const float t = (float)i / 200;
+            FigureShape s; const float t = (float)i / 200;
             for (int g = 0; g < kMuscleGroups; ++g) s.muscle[g] = lerpf(A.muscle[g], B.muscle[g], t);
             s.fat = lerpf(A.fat, B.fat, t); s.fatPlace = lerpf(A.fatPlace, B.fatPlace, t);
             const Manner m = mannerOf(s, who);

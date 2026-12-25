@@ -38,7 +38,7 @@ static BodySpec spec(float age, float height, float female, float bmi) {
     s.age = age; s.height = height; s.female = female; s.bmi = bmi;
     return s;
 }
-static BodyShape shape(float muscle, float fat) { BodyShape s; s.setMuscle(muscle); s.fat = fat; return s; }
+static FigureShape shape(float muscle, float fat) { FigureShape s; s.setMuscle(muscle); s.fat = fat; return s; }
 static double diff(const FitBody& a, const FitBody& b) {
     double d = std::fabs(a.fat - b.fat);
     for (int g = 0; g < kMuscleGroups; ++g) d = std::max(d, std::fabs(a.muscle[g] - b.muscle[g]));
@@ -47,7 +47,7 @@ static double diff(const FitBody& a, const FitBody& b) {
 
 // ---------------------------------------------------------------------------
 static void testScales() {
-    std::printf("[the scales of BodyShape against published people]\n");
+    std::printf("[the scales of FigureShape against published people]\n");
     within(fatShareOf(.04f, 0), .050, .107, "other: fat of a man on the stage, 5.0 .. 10.7%");
     within(fatShareOf(.04f, 1), .081, .183, "other: of a woman on the stage, 8.1 .. 18.3%");
     // US median BMI is about 29 at 60-79; DXA means 30.9 and 42.4%.
@@ -56,7 +56,7 @@ static void testScales() {
     within(fatShareOf(1.f, 1), .38, .46, "other: woman of 60-79, DXA mean 42.4%, is stout (1)");
     const FitBody man40 = fitFromSpec(spec(35, 1.76f, 0, 40));
     within(fatShare(man40), .33, .41, "other: man of index 40, DXA 33.6 .. 37.6% (Physique says)");
-    const FitBody fit = fitFromShape(spec(30, 1.79f, 0, 0), BodyShape());
+    const FitBody fit = fitFromShape(spec(30, 1.79f, 0, 0), FigureShape());
     within(massOf(fit), 72.5, 75, "ordinary man of 1.79: kRefMass 73.7");
     const FitBody bb = fitFromShape(spec(30, 1.79f, 0, 0), figureShape(Figure::Bodybuilder));
     within(leanOf(bb) / sq(1.79f), 25, 30.5, "other: lean index of a bodybuilder, 25.1 tested .. over 30 with drugs");
@@ -68,7 +68,7 @@ static void testScales() {
     within(muscleOf(mean) / massOf(mean), .25, .35, "own:   of the mean woman, 30.6%");
     // Mifflin-St Jeor.
     within(restingKcal(fit), .95 * (10 * massOf(fit) + 6.25 * 179 - 145), 1.05 * (10 * massOf(fit) + 6.25 * 179 - 145), "rest of the man, 5% round Mifflin");
-    const FitBody w = fitFromShape(spec(30, 1.63f, 1, 0), BodyShape());
+    const FitBody w = fitFromShape(spec(30, 1.63f, 1, 0), FigureShape());
     within(restingKcal(w), .95 * (10 * massOf(w) + 6.25 * 163 - 311), 1.05 * (10 * massOf(w) + 6.25 * 163 - 311), "of the woman");
 }
 
@@ -323,13 +323,13 @@ static void testLimits() {
         if (i % 9 == 0) l.sets[i % kMuscleGroups] = bad[(i / 9) % 5];
         FitRules r;
         r.pace = i % 5 == 0 ? 100.0f : i % 17 == 0 ? bad[i % 5] : 1.0f;
-        BodyShape s = shapeOf(b);
+        FigureShape s = shapeOf(b);
         for (int k = 0; k < 40; ++k) {
             eat(b, { bad[(i + k) % 5], bad[(i + 2 * k) % 5] });
             // Thirty years in one call only for two of them: it is half a second each.
             const double odd = k ? 0 : i > 10 && bad[i % 5] == 1e9f ? 1e6 : (double)bad[i % 5];
             live(b, k % 8 == 0 ? odd : kFitStep, l, r);
-            const BodyShape t = shapeOf(b);
+            const FigureShape t = shapeOf(b);
             if (r.pace == 1.0f && k % 8) jump = std::max(jump, (double)shapeStep(s, t));
             s = t;
         }
@@ -343,7 +343,7 @@ static void testLimits() {
     check(sound, "400 people fed nonsense and a year of it stay people", 1);
     check(jump < .01, "largest change of the picture in ten minutes at pace 1", jump);
 
-    FitBody b = fitFromShape(spec(30, 1.78f, 0, 0), BodyShape());
+    FitBody b = fitFromShape(spec(30, 1.78f, 0, 0), FigureShape());
     double days = 0;
     while (!wastingAway(b) && days < 400) { live(b, kDay, doing(Act::Lie)); ++days; }
     within(days, 45, 90, "other: days without food until nothing is left (hunger strikes: 45 .. 73)");
@@ -370,7 +370,7 @@ static void testBody() {
         lean = std::max(lean, (double)std::fabs(q.phys.leanMass() / p.phys.leanMass() - 1));
         force = std::max(force, (double)std::fabs(q.phys.strengthPerKg() / p.phys.strengthPerKg() - 1));
         const FitBody b = fitFromShape(s, shape((float)(i % 21) * .1f, (float)(i % 11) * .2f));
-        const BodyShape t = shapeOf(b);
+        const FigureShape t = shapeOf(b);
         back = std::max(back, (double)shapeStep(t, shape((float)(i % 21) * .1f, (float)(i % 11) * .2f)));
     }
     check(mass < .001, "500 of the street through kilograms and back: mass", mass);
@@ -390,7 +390,7 @@ static void testBody() {
     check(x.sprintScale() < .85f * o.sprintScale() && x.speedScale() < o.speedScale() && x.accelScale() < .8f, "a very stout man is slow", x.sprintScale());
     check(total(t) < total(o), "a thin one is weaker", total(t) / total(o));
     // Ten percent more to carry takes 4-5% of the speed.
-    FitBody l = fitFromShape(s, BodyShape());
+    FitBody l = fitFromShape(s, FigureShape());
     const float v0 = personOf(l, s).phys.dash;
     l.fat += .1 * massOf(l) / 1.18;
     within(1 - personOf(l, s).phys.dash / v0, .03, .055, "own:   a tenth more weight, share of top speed lost (.04 - .05)");
@@ -470,9 +470,9 @@ static void testBytes() {
         const double fat = c.fat;
         caught = caught && !unpackFit(by, sizeof(by), c) && c.fat == fat;
         uint8_t sb[kShapeBytes];
-        const BodyShape s = shapeOf(b);
+        const FigureShape s = shapeOf(b);
         packShape(s, sb);
-        BodyShape t;
+        FigureShape t;
         all = all && unpackShape(sb, sizeof(sb), t);
         lost = std::max(lost, (double)shapeStep(s, t) * .5);
         sb[i % kShapeBytes] = (uint8_t)(sb[i % kShapeBytes] ^ (1u << (i % 8)));
@@ -509,10 +509,10 @@ static void story() {
     FitBody b = fitFromShape(s, figureShape(Figure::Thin));
     beyondNature(b, true);
     int month = 0;
-    BodyShape last = shapeOf(b);
+    FigureShape last = shapeOf(b);
     double jump = 0;
     const auto line = [&](const char* what) {
-        const BodyShape h = shapeOf(b);
+        const FigureShape h = shapeOf(b);
         const Person p = personOf(b, s);
         std::printf("  %5d  %-20s %6.1f  %5.1f  %6.1f %3.0f  %6.1f       %5.2f %5.2f %5.2f %5.2f |  %5.2f   %5.2f  %5.2f   | %5.2f %5.2f\n", month, what, massOf(b),
                     massOf(b) / sq(b.height), b.fat, 100 * fatShare(b), muscleOf(b), h.fat, h.muscle[kUpperArmMuscles], h.muscle[kChestMuscles],
@@ -523,7 +523,7 @@ static void story() {
         for (int m = 1; m <= months; ++m) {
             for (int d = 0; d < 30; ++d) {
                 live(b, kDay, routine(b, r));
-                const BodyShape h = shapeOf(b);
+                const FigureShape h = shapeOf(b);
                 jump = std::max(jump, (double)shapeStep(h, last));
                 last = h;
             }

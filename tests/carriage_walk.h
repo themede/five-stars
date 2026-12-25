@@ -1,5 +1,5 @@
 // =============================================================================
-//  carriage_walk.h - the figures of BodyShape on their feet, with and without
+//  carriage_walk.h - the figures of FigureShape on their feet, with and without
 //  the layer of anim/Carriage.h. Shared by carriage.cpp and carriage_view.cpp.
 //
 //  The new body does not exist yet: the present mesh wears the figure through
@@ -13,7 +13,7 @@ namespace pm {
 
 struct FigurePerson {
     std::string name;
-    BodyShape shape;
+    FigureShape shape;
     Physique  phys;
     HumanRig  rig;
 };
@@ -23,7 +23,7 @@ inline const char* figureName(int f) {
     return n[f];
 }
 
-inline FigurePerson personOf(const BodyShape& shape, const std::string& name, float age = 30, float female = 0, float height = 0) {
+inline FigurePerson personOf(const FigureShape& shape, const std::string& name, float age = 30, float female = 0, float height = 0) {
     FigurePerson p;
     p.name = name; p.shape = shape;
     BodySpec s; s.age = age; s.female = female; s.height = height > 0 ? height : (female > 0.5f ? 1.66f : 1.79f);

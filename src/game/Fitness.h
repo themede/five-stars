@@ -4,7 +4,7 @@
 //  A person is kept in kilograms: fat, and muscle for each MuscleGroup. Food
 //  goes in as kilocalories, living takes them out, and what is left over or
 //  missing is paid in fat and muscle. Everything else is read off those
-//  kilograms: the picture (BodyShape), the joints and the thickness of today's
+//  kilograms: the picture (FigureShape), the joints and the thickness of today's
 //  body (BodySpec) and what the body can do (Physique, by its own formulas).
 //
 //      FitBody me = fitFromSpec(heroSpec);
@@ -12,7 +12,7 @@
 //      live(me, dt * clockSpeed, moving(speed));             // every frame
 //      live(me, 8 * 3600, doing(Act::Sleep));                // or a night
 //      live(me, 30 * kDay, routine(me, Routine()));          // or a month
-//      BodyShape s = shapeOf(me);  Person p = personOf(me, heroSpec);
+//      FigureShape s = shapeOf(me);  Person p = personOf(me, heroSpec);
 //
 //  TIME. `seconds` are seconds of the game's clock. Inputs are only collected
 //  until ten minutes of body time are full, and then the body takes one step of
@@ -47,7 +47,7 @@ constexpr double kDay = 86400.0, kFitStep = 600.0;      // seconds of the clock
 struct FitBody {
     // --- who it is: does not change by living ---
     float height = kRefHeight, female = 0.0f, bornAge = 30.0f;   // age when `steps` was 0
-    float fatPlace = 0.0f;                  // BodyShape::fatPlace
+    float fatPlace = 0.0f;                  // FigureShape::fatPlace
     float ceiling = kNaturalCeiling;        // most muscle training can build, over the ordinary
     float nature[kMuscleGroups] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };   // what ordinary life keeps, the same scale
 
@@ -152,14 +152,14 @@ bool   wastingAway(const FitBody& b);       // nothing left to burn: the game sh
 // ---------------------------------------------------------------------------
 //  Kilograms <-> the picture <-> the numbers of the game.
 // ---------------------------------------------------------------------------
-BodyShape shapeOf(const FitBody& b);
+FigureShape shapeOf(const FitBody& b);
 // The largest change of any number of the shape: mix a new body when it has
 // grown past about .02, not every frame.
-float shapeStep(const BodyShape& a, const BodyShape& b);
+float shapeStep(const FigureShape& a, const FigureShape& b);
 
 // A person who lives an ordinary life stays exactly like this. Muscle over the
 // ordinary is taken as trained: it goes when the training stops.
-FitBody fitFromShape(const BodySpec& who, const BodyShape& shape);
+FitBody fitFromShape(const BodySpec& who, const FigureShape& shape);
 // Everybody the game has already: fat by bodyFatShare() of Physique.h, the rest lean.
 FitBody fitFromSpec(const BodySpec& who);
 
@@ -174,7 +174,7 @@ Person personOf(const FitBody& b, const BodySpec& who);
 // ---------------------------------------------------------------------------
 struct FitPerson {
     Figure    figure = Figure::Ordinary;    // Ordinary = one of the population, thin or stout as they come
-    BodyShape shape;
+    FigureShape shape;
     Person    who;
     FitBody   body;                         // may be thrown away: only needed by somebody who will change
 };
@@ -187,7 +187,7 @@ float placeShare(Place p, Figure f);        // 0..1; Ordinary = the rest
 // exactly the spec randomSpec() would have given: `special` = 0 is today's street.
 FitPerson randomFit(uint32_t& rng, Place p = Place::Street, float special = 1.0f, const PeopleMix& mix = PeopleMix());
 // The ready figure that looks most like this: what a crowd shares.
-Figure nearestFigure(const BodyShape& s);
+Figure nearestFigure(const FigureShape& s);
 
 // ---------------------------------------------------------------------------
 //  Bytes, little endian. A reader refuses a version it does not know, a wrong
@@ -197,7 +197,7 @@ constexpr int kFitBytes = 104, kShapeBytes = 14;
 constexpr uint8_t kFitVersion = 1, kShapeVersion = 1;
 void packFit(const FitBody& b, uint8_t out[kFitBytes]);                 // the save: everything
 bool unpackFit(const uint8_t* bytes, size_t count, FitBody& out);
-void packShape(const BodyShape& s, uint8_t out[kShapeBytes]);           // the net: the picture alone
-bool unpackShape(const uint8_t* bytes, size_t count, BodyShape& out);
+void packShape(const FigureShape& s, uint8_t out[kShapeBytes]);           // the net: the picture alone
+bool unpackShape(const uint8_t* bytes, size_t count, FigureShape& out);
 
 } // namespace pm

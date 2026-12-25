@@ -12,7 +12,7 @@ static inline float sideOf(int i)      { return i == 0 ? -1.0f : 1.0f; }
 // ---------------------------------------------------------------------------
 static float over(float muscle) { return muscle - 0.5f; }
 
-Manner mannerOf(const BodyShape& shape, const Physique& who) {
+Manner mannerOf(const FigureShape& shape, const Physique& who) {
     Manner m;
     const float* g = shape.muscle;
     const float fat = clampf(shape.fat, 0.0f, kMaxFat), female = saturate(who.female), age = who.age;
@@ -69,7 +69,7 @@ Manner mannerOf(const BodyShape& shape, const Physique& who) {
     return m;
 }
 
-void wearShape(BodyPlan& p, const BodyShape& shape, float female) {
+void wearShape(BodyPlan& p, const FigureShape& shape, float female) {
     Physique who; who.female = female;
     const Manner m = mannerOf(shape, who);
     const auto wear = [&](BodyZone z, float x, float deep) {
