@@ -64,8 +64,10 @@ struct Plate {
     }
     Field field(Vec3& lo, Vec3& hi) const {
         struct Tri { Vec3 a, b, c; float ta, tb, tc; };
+        struct Fine { uint32_t start[28]; std::vector<std::pair<float,uint32_t>> list; };        // a cell cut in 27
         struct Cells { std::vector<Tri> t; std::vector<uint32_t> start; std::vector<std::pair<float,uint32_t>> list; Vec3 lo; int nx, ny, nz; float c;
-                       std::vector<int> fine; std::vector<uint32_t> fstart; std::vector<std::pair<float,uint32_t>> flist; };     // near the sheet every cell is cut in 27
+                       std::unique_ptr<std::atomic<const Fine*>[]> fine; int n = 0;                // near the sheet, made when first asked for, by whichever thread asks
+                       ~Cells() { for (int i = 0; i < n; ++i) delete fine[i].load(); } };
         auto g = std::make_shared<Cells>(); const float band = kBand; g->c = .010f; float tm = 0; lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f;
         for (size_t i = 0; i < P.size(); ++i) { const float r = std::max(T[i], 0.f)+.004f; tm = std::max(tm, T[i]); lo = minV(lo, P[i]-Vec3(r,r,r)); hi = maxV(hi, P[i]+Vec3(r,r,r)); }
         for (int j = 0; j < nv; ++j) for (int i = 0; i < nu; ++i) { const int a = at(i,j), b = at(i+1,j), c = at(i+1,j+1), d = at(i,j+1); if (std::max(std::max(T[a],T[b]),std::max(T[c],T[d])) <= 0) continue; g->t.push_back({P[a],P[b],P[c],T[a],T[b],T[c]}); g->t.push_back({P[a],P[c],P[d],T[a],T[c],T[d]}); }
@@ -85,21 +87,21 @@ struct Plate {
                 in[(z*g->ny+y)*g->nx+x].push_back({k, one(t, g->lo + Vec3(x+.5f,y+.5f,z+.5f)*g->c)});
         }
         g->start.push_back(0); for (auto& l : in) { float m = 1e9f; for (auto& q : l) m = std::min(m, q.second); const size_t s0 = g->list.size(); for (auto& q : l) if (q.second <= m + 3.4f*half) g->list.push_back({q.second, q.first}); std::sort(g->list.begin()+s0, g->list.end()); g->start.push_back((uint32_t)g->list.size()); }
-        const float part = g->c/3, h3 = part*.8661f; g->fine.assign(N, -1); g->fstart.push_back(0); std::vector<std::pair<float,uint32_t>> few;
-        for (int i = 0; i < N; ++i) {
-            const uint32_t s0 = g->start[i], s1 = g->start[i+1]; if (s0 == s1 || g->list[s0].first > half + .005f) continue; g->fine[i] = (int)g->fstart.size() - 1;
-            const Vec3 at = g->lo + Vec3((float)(i%g->nx),(float)(i/g->nx%g->ny),(float)(i/(g->nx*g->ny)))*g->c;
-            for (int k = 0; k < 27; ++k) { const Vec3 p = at + Vec3(k%3+.5f,k/3%3+.5f,k/9+.5f)*part; const float slip = 1.6f*length(p - at - Vec3(.5f,.5f,.5f)*g->c); float m = band*2; few.clear();
-                for (uint32_t q = s0; q < s1; ++q) { if (g->list[q].first - slip > m + 3.4f*h3) break; const float d = one(g->t[g->list[q].second], p); m = std::min(m, d); if (d <= m + 3.4f*h3) few.push_back({d, g->list[q].second}); }
-                const size_t f0 = g->flist.size(); for (auto& q : few) if (q.first <= m + 3.4f*h3) g->flist.push_back(q); std::sort(g->flist.begin()+f0, g->flist.end()); g->fstart.push_back((uint32_t)g->flist.size()); }
-        }
+        g->fine.reset(new std::atomic<const Fine*>[N]); g->n = N; for (int i = 0; i < N; ++i) g->fine[i].store(nullptr, std::memory_order_relaxed);
+        auto cut = [one](const Cells& g, int i, const Vec3& at) -> const Fine* {
+            const uint32_t s0 = g.start[i], s1 = g.start[i+1]; const float part = g.c/3, h3 = part*.8661f; Fine* F = new Fine; std::vector<std::pair<float,uint32_t>> few;
+            for (int k = 0; k < 27; ++k) { const Vec3 p = at + Vec3(k%3+.5f,k/3%3+.5f,k/9+.5f)*part; const float slip = 1.6f*length(p - at - Vec3(.5f,.5f,.5f)*g.c); float m = kBand*2; few.clear();
+                for (uint32_t q = s0; q < s1; ++q) { if (g.list[q].first - slip > m + 3.4f*h3) break; const float d = one(g.t[g.list[q].second], p); m = std::min(m, d); if (d <= m + 3.4f*h3) few.push_back({d, g.list[q].second}); }
+                F->start[k] = (uint32_t)F->list.size(); for (auto& q : few) if (q.first <= m + 3.4f*h3) F->list.push_back(q); std::sort(F->list.begin()+F->start[k], F->list.end()); }
+            F->start[27] = (uint32_t)F->list.size(); const Fine* none = nullptr; if (g.fine[i].compare_exchange_strong(none, F)) return F; delete F; return none; };
         const Vec3 LO = lo, HI = hi;
-        return [g, one, band, LO, HI](const Vec3& p) {
+        return [g, one, cut, band, half, LO, HI](const Vec3& p) {
             const float away = length(maxV(maxV(LO-p, p-HI), Vec3(0,0,0))); if (away > band) return away;
             const Vec3 q = (p - g->lo)*(1/g->c); const int x = std::clamp((int)q.x,0,g->nx-1), y = std::clamp((int)q.y,0,g->ny-1), z = std::clamp((int)q.z,0,g->nz-1); const int i = (z*g->ny+y)*g->nx+x;
-            if (g->fine[i] >= 0) {
-                const float c3 = g->c/3; const Vec3 u = p - g->lo - Vec3((float)x,(float)y,(float)z)*g->c; const int a = std::clamp((int)(u.x/c3),0,2), b = std::clamp((int)(u.y/c3),0,2), c = std::clamp((int)(u.z/c3),0,2), j = g->fine[i] + (c*3+b)*3+a;
-                const float slip = 1.6f*length(u - Vec3(a+.5f,b+.5f,c+.5f)*c3); float d = band; for (uint32_t k = g->fstart[j]; k < g->fstart[j+1]; ++k) { if (g->flist[k].first - slip > d) break; d = std::min(d, one(g->t[g->flist[k].second], p)); } return d;
+            const uint32_t s0 = g->start[i]; if (s0 != g->start[i+1] && g->list[s0].first <= half + .005f) {
+                const Fine* F = g->fine[i].load(std::memory_order_acquire); if (!F) F = cut(*g, i, g->lo + Vec3((float)x,(float)y,(float)z)*g->c);
+                const float c3 = g->c/3; const Vec3 u = p - g->lo - Vec3((float)x,(float)y,(float)z)*g->c; const int a = std::clamp((int)(u.x/c3),0,2), b = std::clamp((int)(u.y/c3),0,2), c = std::clamp((int)(u.z/c3),0,2), j = (c*3+b)*3+a;
+                const float slip = 1.6f*length(u - Vec3(a+.5f,b+.5f,c+.5f)*c3); float d = band; for (uint32_t k = F->start[j]; k < F->start[j+1]; ++k) { if (F->list[k].first - slip > d) break; d = std::min(d, one(g->t[F->list[k].second], p)); } return d;
             }
             const float slip = 1.6f*length(p - g->lo - Vec3(x+.5f,y+.5f,z+.5f)*g->c);     // nearest to the middle of the cell first: stop when none can be nearer (1.6: the thickness changes too)
             float d = band; for (uint32_t k = g->start[i]; k < g->start[i+1]; ++k) { if (g->list[k].first - slip > d) break; d = std::min(d, one(g->t[g->list[k].second], p)); } return d;
@@ -121,8 +123,8 @@ struct Hull {
     static const std::vector<Row>& rows(bool f) {
         static const std::vector<Row> m = { {.90f,.070f,.055f,-.050f}, {.95f,.100f,.072f,-.056f}, {1.00f,.114f,.082f,-.060f}, {1.05f,.107f,.085f,-.058f}, {1.10f,.103f,.084f,-.060f}, {1.14f,.115f,.092f,-.071f}, {1.19f,.133f,.098f,-.086f}, {1.24f,.143f,.098f,-.096f},
             {1.29f,.146f,.099f,-.103f}, {1.34f,.138f,.086f,-.102f}, {1.38f,.121f,.074f,-.096f}, {1.42f,.106f,.063f,-.086f}, {1.45f,.090f,.053f,-.073f}, {1.48f,.066f,.040f,-.055f}, {1.51f,.045f,.028f,-.036f} };
-        static const std::vector<Row> w = { {.90f,.072f,.055f,-.050f}, {.95f,.102f,.070f,-.056f}, {1.00f,.112f,.078f,-.060f}, {1.05f,.102f,.075f,-.058f}, {1.10f,.077f,.065f,-.055f}, {1.14f,.095f,.076f,-.066f}, {1.19f,.113f,.085f,-.079f}, {1.24f,.125f,.087f,-.088f},
-            {1.29f,.127f,.085f,-.093f}, {1.34f,.121f,.079f,-.092f}, {1.38f,.108f,.071f,-.089f}, {1.42f,.096f,.062f,-.081f}, {1.45f,.083f,.053f,-.070f}, {1.48f,.062f,.040f,-.054f}, {1.51f,.043f,.028f,-.036f} };
+        static const std::vector<Row> w = { {.90f,.072f,.055f,-.050f}, {.95f,.102f,.070f,-.056f}, {1.00f,.112f,.078f,-.060f}, {1.05f,.100f,.074f,-.058f}, {1.10f,.082f,.063f,-.055f}, {1.14f,.098f,.076f,-.066f}, {1.19f,.118f,.086f,-.079f}, {1.24f,.131f,.087f,-.088f},
+            {1.29f,.134f,.088f,-.094f}, {1.34f,.128f,.082f,-.093f}, {1.38f,.113f,.073f,-.089f}, {1.42f,.096f,.062f,-.081f}, {1.45f,.083f,.053f,-.070f}, {1.48f,.062f,.040f,-.054f}, {1.51f,.043f,.028f,-.036f} };
         return f ? w : m;
     }
     Row sec(float y) const {
