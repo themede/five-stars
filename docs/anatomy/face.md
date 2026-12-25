@@ -79,8 +79,11 @@ One sd of each `Variation` number. "Read" means read in a search summary or abst
 | `lidFold` | crease and covering fold | memory |
 | `earSize` | 6.5 % | read: 57.62 +- 5.03, both sexes together; within one sex from memory |
 
-* **Age**: the ear grows .22 mm a year (Heathcote 1995, through a review). Thinner lips, a sinking nose tip and a lower
-  eye opening are published as directions; their amounts are from memory.
+* **Age**, from 30 on, at 75 years: the fold sags over the crease, most at the outer corner; the eye opens 17 % less; a
+  bag of about 1.3 mm with a groove of about the same depth under it; lips thinner by .27 of their fullness factor, their
+  border and the philtrum flatter, corners 1.6 mm lower; nose 3.6 % longer, its tip 1.9 mm lower; the ear grows
+  .22 mm a year (Heathcote 1995, through a review); cheek fat 3.2 mm lower. The directions are
+  published, the amounts other than the ear's are from memory. Folds and wrinkles belong to anat-skin.
 * **`shape.fat`**: hollow cheeks and deep eyes when dry, full cheeks and narrower eyes when stout; amounts from memory.
   `shape.muscle` changes nothing here. The double chin belongs to anat-skin.
 
@@ -111,17 +114,18 @@ From memory, not checked: radii of ball and cornea, iris, lid thickness, lower t
 It runs on the processor, a few seconds a sheet. `-seed N` and `-figure 1..7` pick a person, and any
 number of `Variation` can be set by name. The head there is a stand-in made of our own sections, stretched by the same
 `Variation`, only for looking. `-real` puts the face on the skull and muscles of the region instead; `-mesh` meshes
-every part and counts faults.
+every part and counts faults; `-uneven` shows the face after `uneven()`; `-lids` measures the gap between lids and ball.
 
-Proof, `proof/face/`: `people_seeds` (seeds 0 to 6, man and woman), `people_figures` (figures 1 to 7), `eye` (man, shut,
-woman), `nose_mouth` (man, then the woman's mouth), `ear`, `parts_teeth`.
+Proof, `proof/face/`: `people_seeds` (seeds 0 to 6, man and woman), `people_figures` (figures 1 to 7), `people_ages` (20 to
+90 years), `eye` (man, shut, woman, man of 75), `nose_mouth_ear` (man, the woman's mouth, ear), `parts_teeth`.
 
 ## Checks
 
-* `test.bat face`, seeds 0 to 6 and figures 1 to 7, man and woman: 28 runs, 0 failed.
-* `face_look -mesh`, grid 0.7 mm, the same 28 people and 8 extremes (every number at +-2.5 sd, also at age 85 with fat 0
+* `test.bat face`, seeds 0 to 6, figures 1 to 7, ages 18, 55, 75, 90 and seeds 1 to 6 at 75, man and woman: 48 runs, 0 failed.
+* `face_look -mesh`, grid 0.7 mm, the same 48 people and 8 extremes (every number at +-2.5 sd, also at age 90 with fat 0
   and 2): no part open or inside out. A few edges with three or more triangles stay where surfaces nearly touch (lids,
   teeth, gums, ear, dome of the nose).
+* `face_look -lids`, the same 56: after `uneven()` the lids stay .07 to .61 mm off the eyeball, cornea included.
 * **Red**: some triangles are turned over, see Wiring 1. The `mesh` line of `forge look anatomy --set region=5` said FAIL
   when last run, before the variation went in; not run since.
 * **Not tested**: the face on a skull that varies. The skull branch did not read `Variation` when this was written.
@@ -140,13 +144,19 @@ woman), `nose_mouth` (man, then the woman's mouth), `ear`, `parts_teeth`.
    3 s to 70 s. Not tried again after the last changes.
 4. `skin.h`: use `face::dress` as described above.
 5. The game mesh needs its own loops round lids, lips and nostrils; the slit and the lid edge are finer than any grid.
-6. Skull: the nasal bones should follow `noseBridge`, or a high bridge is all skin.
+6. Eyeballs after `uneven()`: the shift makes a ball up to .14 mm out of round in seeds 1 to 6 (.30 at 2.5 sd). An eye that
+   turns has to stay a true ball: move it whole by `uneven(b, eye)`. Lids then touch it by up to .05 mm in seed 3 (.19 at
+   2.5 sd). Taking the whole eye region, lids too, by one shift near the ball would remove both.
+7. `meshStats` leaves out needle triangles and then counts their edges as open: upper lip, man of 55, 8 open edges in a
+   closed mesh. `project` leaves up to 40 points of a lid mesh more than .05 mm off the surface at sharp edges.
+8. Skull: the nasal bones should follow `noseBridge`, or a high bridge is all skin.
 
 ## What failed on the way
 
 * `pow(sin(pi*u), .8)` at u = 1 is not a number, because the sine is slightly below zero. It broke the outer eye corner.
 * A flat `Strand` shows ribs where it bends. `face::Tube` measures the way along the curve with the larger radius.
 * Skipping a tube outside its box made a shelf over the nose tip: the skipped value and the true one differed at the border.
+* Lids were kept clear of the white ball only, and the upper one cut .2 mm into the cornea. They are clear of both now.
 * Lids bounded by the present opening left the ball bare when shut. They are bounded by the open eye now (`zone`).
 
 ## Left

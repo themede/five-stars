@@ -11,18 +11,18 @@ struct Mouth {
         const float full = lerpf(.6f, 1.f, l.lipFull); std::vector<Knot> ku, kl, kr, ks, km; const int n = 9;
         auto pt = [&](float x, float y, float z) { return Vec3(x, y, z); };
         for (int i = -1; i <= n; ++i) { const float t = (float)i/n, x = ch.x*t, ax = std::fabs(x), at = std::fabs(t), z = sagZ(ax), y = slitY(ax), a = upH(ax), c = loH(ax);
-            if (i >= 0) { slit.push_back(pt(x, y, z)); bow.push_back(pt(x, y + a, z + (3.6f - 3.0f*at)*mm*full)); under.push_back(pt(x, y - c, z + (1.6f - 1.6f*at)*mm)); }
+            if (i >= 0) { slit.push_back(pt(x, y, z)); bow.push_back(pt(x, y + a, z + (3.6f - 3.0f*at - .8f*(1 - l.crisp))*mm*full)); under.push_back(pt(x, y - c, z + (1.6f - 1.6f*at)*mm)); }
             // The red: a roll of elliptic section, its thickest place near the slit above, lower down below.
             const float pu = lerpf(6.0f, 2.2f, std::pow(at, 1.7f))*full, pl = (lerpf(6.4f, 2.0f, std::pow(at, 2.0f)) + .5f*bump(at - .26f, .17f))*full;
             ku.push_back({ pt(x, y + std::max(.7f*mm, a*.52f), z - (.3f + .9f*at)*mm), std::max(1.5f*mm, a*.60f), pu*mm });
             kl.push_back({ pt(x, y - std::max(.7f*mm, c*.50f), z - (2.2f + .2f*at)*mm), std::max(1.0f*mm, c*.56f), pl*mm });
-            kr.push_back({ pt(x, y + a + .2f*mm, z + (3.4f - 2.9f*at)*mm*full), lerpf(1.1f, .35f, at)*mm, lerpf(1.1f, .35f, at)*mm });
+            kr.push_back({ pt(x, y + a + .2f*mm, z + (3.4f - 2.9f*at - 1.0f*(1 - l.crisp)*(1 - at))*mm*full), lerpf(1.1f, .35f, at)*mm, lerpf(1.1f, .35f, at)*mm*lerpf(.45f, 1.f, l.crisp) });
         }
         up = Tube(ku, Vec3(0,1,.12f), 6); lo = Tube(kl, Vec3(0,1,-.18f), 6); roll = Tube(kr, Vec3(0,1,0), 5);
         tub = Tube({ {Vec3(-2*mm, st.y + 2.0f*mm, st.z + 1.6f*mm), 2.2f*mm, 3.0f*mm}, {Vec3(2*mm, st.y + 2.0f*mm, st.z + 1.6f*mm), 2.2f*mm, 3.0f*mm} }, Vec3(0,1,0), 2);
         // Skin of the upper lip and the two columns of the philtrum: from the peaks of the bow to the columella.
         const float px = ch.x*.215f; const Vec3 pk(px, slitY(px) + upH(px), sagZ(px) + 3.0f*mm*full);
-        column = Tube({ {pk + Vec3(.2f,0,-1.6f)*mm, 2.1f*mm, 1.7f*mm}, {lerp(pk, Vec3(px*.72f, sn.y, sn.z), .5f) + Vec3(0,0,-2.5f)*mm, 2.1f*mm, 1.7f*mm}, {Vec3(px*.66f, sn.y - .5f*mm, sn.z - 2.4f*mm), 1.8f*mm, 1.6f*mm} }, Vec3(1,0,0), 6);
+        column = Tube({ {pk + Vec3(.2f,0,-1.6f - 1.3f*(1 - l.crisp))*mm, 2.1f*mm, 1.7f*mm}, {lerp(pk, Vec3(px*.72f, sn.y, sn.z), .5f) + Vec3(0,0,-2.5f - .9f*(1 - l.crisp))*mm, 2.1f*mm, 1.7f*mm}, {Vec3(px*.66f, sn.y - .5f*mm, sn.z - 2.4f*mm), 1.8f*mm, 1.6f*mm} }, Vec3(1,0,0), 6);
         for (int i = -1; i <= 6; ++i) { const float t = i/6.f, x = ch.x*1.02f*t, ax = std::fabs(x), z = sagZ(ax), y0 = slitY(ax) + upH(ax); ks.push_back({ pt(x, lerpf(y0, sn.y, .45f) + 0*mm, z - (3.8f + 1.6f*t*t)*mm), lerpf(9.5f, 6, std::fabs(t))*mm, lerpf(5.6f, 4.0f, t*t)*mm }); km.push_back({ pt(x, slitY(ax) - loH(ax) - 2.2f*mm, z - (9.4f + 1.0f*t*t)*mm), lerpf(6.5f, 4.5f, t*t)*mm, lerpf(5.0f, 3.6f, t*t)*mm }); }
         skinU = Tube(ks, Vec3(0,1,-.05f), 3); skinL = Tube(km, Vec3(0,1,0), 3);
     }

@@ -1,7 +1,7 @@
 // face_look.cpp - close pictures of the face without the graphics card: marches rays through the fields.
 // The head under the face is a private stand-in made of our own horizontal sections, only for looking:
 // the real one comes from the skull, its muscles and skin.h.
-//   tools\anatomy\face_look.bat out.png [-f] [-seed N] [-figure 1..7] [-parts] [-real] [-only part,part] [-mesh] [-size N] [-shots head|eye|nose|mouth|ear|teeth|all] [key=value ...]
+//   tools\anatomy\face_look.bat out.png [-f] [-seed N] [-figure 1..7] [-parts] [-real] [-only part,part] [-mesh] [-lids] [-uneven] [-size N] [-shots head|eye|nose|mouth|ear|teeth|all] [key=value ...]
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -63,21 +63,32 @@ struct Head {
 struct Shot { const char* name; float yaw, pitch; Vec3 at; float span; };
 
 int main(int argc, char** argv) {
-    if (argc < 2) { printf("face_look out.png [-f] [-parts] [-real] [-only part,part] [-mesh] [-size N] [-shots name] [key=value]\n"); return 1; }
-    Who w; bool parts = false, mesh = false, real = false; int size = 640, seed = 0, figure = 0; std::string want = "head", only; std::vector<std::pair<std::string,float>> set;
-    for (int i = 2; i < argc; ++i) { std::string a = argv[i]; if (a == "-f") w.female = true; else if (a == "-parts") parts = true; else if (a == "-real") real = true; else if (a == "-only") { only = argv[++i]; parts = true; } else if (a == "-mesh") mesh = true; else if (a == "-seed") seed = atoi(argv[++i]); else if (a == "-figure") figure = std::clamp(atoi(argv[++i]), 0, (int)Figure::Count - 1); else if (a == "-size") size = atoi(argv[++i]); else if (a == "-shots") want = argv[++i]; else { const size_t e = a.find('='); if (e == std::string::npos) { printf("what is '%s'?\n", argv[i]); return 1; } set.push_back({a.substr(0,e), (float)atof(a.c_str()+e+1)}); } }
+    if (argc < 2) { printf("face_look out.png [-f] [-parts] [-real] [-only part,part] [-mesh] [-lids] [-uneven] [-size N] [-shots name] [key=value]\n"); return 1; }
+    Who w; bool parts = false, mesh = false, lids = false, crooked = false, real = false; int size = 640, seed = 0, figure = 0; std::string want = "head", only; std::vector<std::pair<std::string,float>> set;
+    for (int i = 2; i < argc; ++i) { std::string a = argv[i]; if (a == "-f") w.female = true; else if (a == "-parts") parts = true; else if (a == "-real") real = true; else if (a == "-only") { only = argv[++i]; parts = true; } else if (a == "-mesh") mesh = true; else if (a == "-lids") lids = true; else if (a == "-uneven") crooked = true; else if (a == "-seed") seed = atoi(argv[++i]); else if (a == "-figure") figure = std::clamp(atoi(argv[++i]), 0, (int)Figure::Count - 1); else if (a == "-size") size = atoi(argv[++i]); else if (a == "-shots") want = argv[++i]; else { const size_t e = a.find('='); if (e == std::string::npos) { printf("what is '%s'?\n", argv[i]); return 1; } set.push_back({a.substr(0,e), (float)atof(a.c_str()+e+1)}); } }
     const auto t0 = std::chrono::steady_clock::now();
     w = personWho((uint32_t)seed, w.female); if (figure) w.shape = figureShape((Figure)figure); Variation& v = w.v; float eyeOpen = 1;
-    for (auto& s : set) { std::map<std::string,float*> k = { {"eyeOpen",&eyeOpen},{"fat",&w.shape.fat},{"age",&w.age},{"noseLength",&v.noseLength},{"noseWidth",&v.noseWidth},{"noseBridge",&v.noseBridge},{"noseTip",&v.noseTip},{"eyeSize",&v.eyeSize},{"eyeTilt",&v.eyeTilt},{"lidFold",&v.lidFold},{"lips",&v.lips},{"mouthWidth",&v.mouthWidth},{"earSize",&v.earSize},{"headLength",&v.headLength},{"headWidth",&v.headWidth},{"faceLength",&v.faceLength},{"cheekWidth",&v.cheekWidth},{"jawWidth",&v.jawWidth},{"chin",&v.chin},{"brow",&v.brow},{"eyeSpacing",&v.eyeSpacing},{"bite",&v.bite} }; if (!k.count(s.first)) { printf("no knob %s\n", s.first.c_str()); return 1; } *k[s.first] = s.second; }
+    for (auto& s : set) { std::map<std::string,float*> k = { {"eyeOpen",&eyeOpen},{"fat",&w.shape.fat},{"age",&w.age},{"noseLength",&v.noseLength},{"noseWidth",&v.noseWidth},{"noseBridge",&v.noseBridge},{"noseTip",&v.noseTip},{"eyeSize",&v.eyeSize},{"eyeTilt",&v.eyeTilt},{"lidFold",&v.lidFold},{"lips",&v.lips},{"mouthWidth",&v.mouthWidth},{"earSize",&v.earSize},{"headLength",&v.headLength},{"headWidth",&v.headWidth},{"faceLength",&v.faceLength},{"cheekWidth",&v.cheekWidth},{"jawWidth",&v.jawWidth},{"chin",&v.chin},{"brow",&v.brow},{"eyeSpacing",&v.eyeSpacing},{"bite",&v.bite},{"noseBend",&v.noseBend},{"jawShift",&v.jawShift},{"eyeLevel",&v.eyeLevel},{"cheekUneven",&v.cheekUneven} }; if (!k.count(s.first)) { printf("no knob %s\n", s.first.c_str()); return 1; } *k[s.first] = s.second; }
     Body b; b.who = w; b.rig.build(); landmarks(b); Head head(w.female); head.v = w.v; head.fat = w.shape.fat; if (!real) head.move(b); if (real) { skull::bones(b); skull::muscles(b); } face::soft(b, eyeOpen); const face::Form& form = *face::formOf(b);
     if (mesh) {                                              // every part on a grid of 0.7 mm; -only takes some of them
         for (const Part& p : b.parts) { if (p.side == 0 || (!only.empty() && ("," + only + ",").find("," + p.name + ",") == std::string::npos)) continue;
             TriMesh m; surfaceNets(p.f, p.lo, p.hi, .0007f, m); const MeshStats a = meshStats(m); std::map<std::pair<uint32_t,uint32_t>,int> way; int turned = 0; Vec3 at(0,0,0);
             for (size_t k = 0; k+2 < m.i.size(); k += 3) for (int e = 0; e < 3; ++e) if (++way[{m.i[k+e], m.i[k+(e+1)%3]}] == 2) { if (!turned++) at = m.v[m.i[k+e]].p; }      // an edge walked twice the same way: one of its triangles is turned over
+            // open: used by one triangle only. meshStats is stricter, it leaves out needle triangles and then calls their edges open
+            size_t open = 0; for (auto& e : way) open += e.second == 1 && !way.count({e.first.second, e.first.first});
             // the volume is taken about the part itself: from the ground, 1.7 m below, one turned triangle outweighs a whole lid
             const Vec3 o = (p.lo + p.hi)*.5f; for (auto& x : m.v) x.p = x.p - o; const double vol = m.volume()*1e6;
-            printf("%-13s %6zu tris, open %zu, edges of 3+ %zu, turned %d, volume %.2f ml%s", p.name.c_str(), a.tris, a.openEdges, a.nonManifold, turned, vol, vol <= 0 ? " INSIDE OUT" : ""); if (turned) printf(" at %.1f %.1f %.1f mm", at.x*1000, at.y*1000, at.z*1000); printf("\n"); }
+            printf("%-13s %6zu tris, open %zu, edges of 3+ %zu, turned %d, volume %.2f ml%s", p.name.c_str(), a.tris, open, a.nonManifold, turned, vol, vol <= 0 ? " INSIDE OUT" : ""); if (turned) printf(" at %.1f %.1f %.1f mm", at.x*1000, at.y*1000, at.z*1000); printf("\n"); }
         return 0; }
+    if (lids) {                                              // do the lids still lie on the ball after uneven()? The gap to the moved ball, and to a true ball at the moved middle
+        const Part* ball = nullptr; for (const Part& p : b.parts) if (p.name == "eyeball" && p.side == 1) ball = &p; const Vec3 c = b.at("eye"); const float R = form.eye.R; float out = 0; int bad = 0;
+        for (const Part& p : b.parts) if (p.side == 1 && (p.name == "upper_lid" || p.name == "lower_lid")) { TriMesh m; surfaceNets(p.f, p.lo, p.hi, .0007f, m);
+            float a0 = 1, a1 = 0, b0 = 1, b1 = 0, s0 = 1, s1 = 0; int n = 0, loose = 0;
+            for (auto& q : m.v) { const float g = ball->f(q.p); if (std::fabs(p.f(q.p)) > .05e-3f) { ++loose; continue; } if (std::fabs(g) > .0006f) continue; ++n; const Vec3 foot = q.p - normalOf(ball->f, q.p)*g; a0 = std::min(a0, g); a1 = std::max(a1, g);
+                for (float s : { 1.f, -1.f }) { auto w = [&](const Vec3& x) { return uneven(b, Vec3(x.x*s, x.y, x.z)); }; const Vec3 P = w(q.p), F = w(foot), N = normalize(Vec3(normalOf(ball->f, foot).x*s, normalOf(ball->f, foot).y, normalOf(ball->f, foot).z)); const float h = dot(P - F, N), t = length(q.p - (c + Vec3(0,0,5*face::mm))) < 8.6f*face::mm ? h : length(P - w(c)) - R; b0 = std::min(b0, h); b1 = std::max(b1, h); s0 = std::min(s0, t); s1 = std::max(s1, t); } }
+            const bool ok = n > 100 && b0 > -.05e-3f && b1 < .7e-3f; bad += !ok; printf("[%s] %s: %d points by the ball, gap %.3f .. %.3f mm, uneven %.3f .. %.3f, to a true ball %.3f .. %.3f; %d points of the mesh off their own surface\n", ok ? " ok " : "FAIL", p.name.c_str(), n, a0*1000, a1*1000, b0*1000, b1*1000, s0*1000, s1*1000, loose); }
+        for (float s : { 1.f, -1.f }) for (int i = 0; i < 4000; ++i) { const float y = 1 - 2*(i + .5f)/4000, r = std::sqrt(1 - y*y), f = i*2.39996f; const Vec3 q = c + Vec3(r*std::cos(f), y, r*std::sin(f))*R; out = std::max(out, std::fabs(length(uneven(b, Vec3(q.x*s, q.y, q.z)) - uneven(b, Vec3(c.x*s, c.y, c.z))) - R)); }
+        printf("ball out of round by %.3f mm\n", out*1000); return bad != 0; }
     head.bake(); if (real) head.flesh(b); const Field skin = [&](const Vec3& p) { return form.dress(p, head(p)); };
     std::vector<const Part*> eyes, hard; for (const Part& p : b.parts) if (p.side != 0) { if (p.name == "eyeball" || p.name == "caruncle" || p.name == "tear_line") eyes.push_back(&p); else if (p.layer == Layer::Tooth) hard.push_back(&p); }
     std::vector<const Part*> all; for (const Part& p : b.parts) if (only.empty() || ("," + only + ",").find("," + p.name + ",") != std::string::npos) all.push_back(&p);
@@ -93,7 +104,7 @@ int main(int argc, char** argv) {
     const int cols = want == "all" ? 4 : (int)shots.size(), rows = ((int)shots.size() + cols - 1)/cols; Image im(cols*size, rows*size, 3, 60);
     auto away = [](const Part& p, const Vec3& q) { return length(maxV(maxV(p.lo-q, q-p.hi), Vec3(0,0,0))); };
     auto nearest = [&](const std::vector<const Part*>& s, const Vec3& q, const Part** who) { float d = 1; for (const Part* p : s) { const float f = away(*p, q); if (f >= d) continue; const float v = f > .002f ? f : p->f(q); if (v < d) { d = v; *who = p; } } return d; };
-    auto scene = [&](const Vec3& p, const Part** who) { *who = nullptr; if (parts) return nearest(all, p, who); float d = skin(p); const Vec3 q = face::mir(p); const Part* k = nullptr; const float x = std::min(nearest(eyes, q, &k), p.z > 0 ? nearest(hard, q, &k) : 1.f); if (x < d) { d = x; *who = k; } return d; };
+    auto scene = [&](const Vec3& w, const Part** who) { const Vec3 p = crooked ? w*2.f - uneven(b, w) : w; *who = nullptr; if (parts) return nearest(all, p, who); float d = skin(p); const Vec3 q = face::mir(p); const Part* k = nullptr; const float x = std::min(nearest(eyes, q, &k), p.z > 0 ? nearest(hard, q, &k) : 1.f); if (x < d) { d = x; *who = k; } return d; };
     auto march = [&](Vec3 o, const Vec3& d, float far_, float* at, const Part** who) { float s = 0; for (int i = 0; i < 420 && s < far_; ++i) { const float v = scene(o + d*s, who); if (v < 4e-5f) { *at = s; return true; } s += clampf(v*.72f, 3e-5f, .0035f); } return false; };
     std::atomic<int> next{0}; auto work = [&] { for (int y; (y = next++) < im.h; ) for (int x = 0; x < im.w; ++x) {
         const size_t k = (size_t)(y/size*cols + x/size); if (k >= shots.size()) continue; const Shot& s = shots[k];

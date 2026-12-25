@@ -13,6 +13,7 @@
 #include "anatomy.h"
 namespace anat { namespace face {
 const float mm = .001f;
+inline float step01(float a, float b, float x) { const float t = saturate((x-a)/(b-a)); return t*t*(3-2*t); }
 typedef std::vector<Vec3> Line;
 
 // One person's face in factors and millimetres, worked out from Who: Variation in standard deviations,
@@ -22,15 +23,17 @@ struct Look {
     float lipFull, mouthWidth, cornerDrop;                               // factors; mm the corners of the mouth hang
     float eyeWidth, eyeHeight, eyeTilt, crease, foldFull, bag;           // factors, degrees; how much lid shows, how full the fold is, bag under the eye in mm
     float earSize, earOut, flesh;                                        // flesh: thickness of the fat pads
+    float hood, trough, crisp;                                           // years: outer lid sagging over the crease 0 .. 1, mm of the groove under the bag, sharpness of the lip border 1 .. 0
     float eyeOpen = 1;                                                   // 1 awake, 0 shut: a pose, not a person
     static Look of(const Who& w) {
         const Variation& v = w.v; const bool f = w.female; const float old = clampf(w.age - 30, -12, 60), aged = std::max(0.f, old), fat = clampf(w.shape.fat, 0, kMaxFat), over = std::max(0.f, fat - .3f); Look l;
         l.noseLength = vary(1, .055f, v.noseLength) + .0008f*aged; l.noseWidth = vary(1, .075f, v.noseWidth) + .035f*over + .0008f*aged;
-        l.bridge = vary(0, 1.3f, v.noseBridge); l.tipUp = vary(0, 1.5f, v.noseTip) - .035f*aged; l.tipOut = vary(0, .9f, v.noseLength) + vary(0, 1.0f, v.noseBridge) - vary(0, .3f, v.noseTip);
+        l.bridge = vary(0, 1.3f, v.noseBridge); l.tipUp = vary(0, 1.5f, v.noseTip) - .042f*aged; l.tipOut = vary(0, .9f, v.noseLength) + vary(0, 1.0f, v.noseBridge) - vary(0, .3f, v.noseTip);
         l.noseHump = std::max(-1.8f, (f ? -.3f : .4f) + .7f*v.noseBridge - .5f*v.noseTip);
         l.lipFull = clampf(vary(1, f ? .20f : .24f, v.lips) - .006f*aged, .32f, 1.65f); l.mouthWidth = vary(1, .075f, v.mouthWidth); l.cornerDrop = .035f*aged;
-        l.eyeWidth = vary(1, .040f, v.eyeSize); l.eyeHeight = clampf(vary(1, .075f, v.eyeSize) - .0025f*aged - .10f*over, .55f, 1.25f); l.eyeTilt = vary(f ? 6.f : 4.f, 2.2f, v.eyeTilt) - .02f*aged;
-        l.crease = clampf((f ? 1.25f : 1.f) - .30f*v.lidFold - .010f*aged - .16f*over + .5f*std::max(0.f, .2f - fat), .12f, 2.f); l.foldFull = clampf(.62f + 1.25f*fat, .62f, 1.6f) + .15f*v.lidFold; l.foldFull = clampf(l.foldFull, .45f, 1.8f); l.bag = .018f*aged + .5f*over;
+        l.eyeWidth = vary(1, .040f, v.eyeSize); l.eyeHeight = clampf(vary(1, .075f, v.eyeSize) - .0038f*aged - .10f*over, .55f, 1.25f); l.eyeTilt = vary(f ? 6.f : 4.f, 2.2f, v.eyeTilt) - .02f*aged;
+        l.crease = clampf((f ? 1.25f : 1.f) - .30f*v.lidFold - .0155f*aged - .16f*over + .5f*std::max(0.f, .2f - fat), .12f, 2.f); l.foldFull = clampf(.62f + 1.25f*fat, .62f, 1.6f) + .15f*v.lidFold; l.foldFull = clampf(l.foldFull, .45f, 1.8f); l.bag = .5f*over + 1.5f*step01(5, 55, aged);
+        l.hood = .85f*step01(5, 55, aged); l.trough = 1.5f*step01(5, 55, aged)*lerpf(1.15f, .75f, saturate(fat)); l.crisp = 1 - .75f*step01(0, 60, aged);
         l.earSize = (f ? .93f : 1.f)*vary(1, .065f, v.earSize) + .0035f*aged; l.earOut = f ? .9f : 1.f; l.flesh = .50f + 1.25f*std::pow(fat, .75f)*.72f;
         return l;
     }
@@ -38,7 +41,6 @@ struct Look {
 
 // ------------------------------------------------------------- helpers ---
 inline float bump(float x, float w) { return std::exp(-sq(x/w)); }
-inline float step01(float a, float b, float x) { const float t = saturate((x-a)/(b-a)); return t*t*(3-2*t); }
 inline Vec3 mir(const Vec3& p) { return Vec3(std::fabs(p.x), p.y, p.z); }
 // A smooth curve through the points, `per` pieces between two of them.
 inline Line curve(const Line& c, int per = 8, bool closed = false) {
@@ -97,7 +99,7 @@ inline void soft(Body& b, float eyeOpen = 1) {
     static std::mutex busy; const Form* f; { std::lock_guard<std::mutex> l(busy); forms().emplace_back(b, look); b.mark("face_id", Vec3((float)(forms().size()-1), 0, 0)); f = &forms().back(); }
     f->eye.add(b); f->nose.add(b); f->mouth.add(b); f->ear.add(b);
     // Cheek fat: the malar pad on the cheekbone and, lower and deeper, the buccal pad.
-    const int h[2] = { b.rig.head, b.rig.head }; const float k = look.flesh*(b.who.female ? 1.08f : 1.f), sink = .06f*mm*std::max(0.f, b.who.age - 40);     // the pads slide down with the years
+    const int h[2] = { b.rig.head, b.rig.head }; const float k = look.flesh*(b.who.female ? 1.08f : 1.f), sink = .08f*mm*std::max(0.f, b.who.age - 35);     // the pads slide down with the years
      const Vec3 z = b.at("zygoma"), al = b.at("alare"), ch = b.at("cheilion");
     const Vec3 a = lerp(z, al, .46f) + Vec3(0, -.004f - sink, .001f), c = lerp(b.at("jaw_angle"), ch, .55f) + Vec3(.004f, .012f, -.004f); const Vec3 ra(.0165f, .0125f*(.6f+.4f*k), .0060f*k), rc(.0085f*k, .0150f, .0140f); const Vec3 m = lerp(a, ch, .38f) + Vec3(.002f, .001f, -.004f), rm(.0095f, .0110f, .0062f*k); const Vec3 pad(.026f + .010f*k, .026f + .010f*k, .026f + .010f*k); const float yaw = .72f;
     b.pair("cheek_fat", Layer::Fat, h, [=](const Vec3& p) { Vec3 q = p - a; q = Vec3(q.x*std::cos(yaw) - q.z*std::sin(yaw), q.y, q.x*std::sin(yaw) + q.z*std::cos(yaw)); return smin(smin(ellipsoid(q, ra), ellipsoid(p - m, rm), .010f), ellipsoid(p - c, rc), .008f); }, minV(a, c) - Vec3(.026f,.026f,.026f), maxV(a, c) + Vec3(.026f,.026f,.026f));
