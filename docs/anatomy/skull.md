@@ -165,12 +165,68 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 
 `sternocleidomastoid` has two heads: a cord from the breastbone and a flat sheet from the collarbone, one belly from the middle of the neck up.
 
+## Movement
+
+`skull_move.inl`. One set of rules moves bones, muscles and skin, so they cannot part.
+
+```
+skull::Motion m; m.jaw = .5f;                        // 0 shut .. 1 as wide as it goes; also swallow, neck, pull[...]
+m = skull::moodOf(skull::Mood::Smile);               // Smile, Anger, Fear, Pain, Effort; second argument: strength
+skull::pose(body, m);                                // bones, teeth, tongue, muscles of a finished Body
+skull::Mover M(body, m); p = M.onSkin(p);            // one place of the skin, .05 to .08 microseconds
+skull::swallowAt(seconds)                            // the throat over time
+```
+
+`Mover` must be made from the body at rest. Lids are not moved: that is `face::moveOf().toShut`. A mesh needs an open slit between the lips.
+
+**Jaw.** It turns about `jaw_condyle` while its head slides forward and down. Only the opening is given; the turn follows from it and agrees with people:
+
+| | Here, man / woman | Published |
+| --- | --- | --- |
+| between the front teeth, more than when shut | 51 / 44.5 mm | 51.3 +- 8.3 / 44.3 +- 6.7 (Khare 2012, PMC3428458, 463 and 431 people) |
+| turn at the widest | 33.5 / 30.3 degrees | 34 / 32 (Ferrario 2005, pubmed 15777532, abstract) |
+| head of the jaw forward, down | 13.5, 4.2 / 13.5, 3.1 mm | 15.2 +- 3.4; 4.4 / 3.1 (Ingervall 1972, X-ray, 5.6% too large) |
+
+Muscles go with it strand by strand: `temporalis` and `masseter` from bone to jaw, the ring of the mouth and `buccinator` stretch, `platysma` and the floor of the mouth follow the chin. A strand that gets longer gets thinner.
+
+**Pulls.** Fourteen, named in `pullName()`. Each draws the place where the muscle ends towards where it starts, most there and less around it (the way of Waters 1987, from memory).
+
+| Pull | mm at full | From where |
+| --- | --- | --- |
+| `smile`, corner of the mouth | 11.5; way 49 degrees over level, and back | closed smile 9.4 man, 9.3 woman; out 4.9, up 5.7, back 3.9 (Schutte 2023, PMC9911205). Ours at full is wider than a closed smile, `moodOf` uses .85 |
+| `brow_in`, `brow_out` | 8, 7 | 7.9 +- 3.2 / 7.4 +- 3.0 (pubmed 36149617) |
+| `frown` | 6 | brow down 4.8 at the outer edge of the iris, women (PMC5300927); inward not found |
+| the others | 2 to 9 | by eye |
+
+Moods follow the action units of FACS (secondary source) and for pain the PSPI (PMC3296481: 4, 6 or 7, 9 or 10, 43). For effort nothing whole is published: brow, chewing muscle and `zygomaticus` rise (pubmed 20832447, 25435786, PMC6298643), the rest is by eye.
+
+**Swallowing.** Tongue bone 14.5 up and 12.5 forward (woman 12.5, 10.5), larynx 23 up. Published means of studies: tongue bone up 5.8 to 25, forward 7.6 to 18, larynx up 21 to 34 (Molfenter and Steele 2011, PMC3756522). Up in .35 s (published .39), the whole second by eye.
+
+**Neck under effort.** `Motion::neck` tightens the muscles like `Who::tense` and lifts the skin over the sternomastoid (3.2 mm) and the bands of `platysma` (2.2 mm). By eye; no measurement of `platysma` in strain was found.
+
+Test: `forge/tests/skull_move.cpp`, 7 seeds of both sexes, among them a bodybuilder, a person of 80 and the four descents. It checks the opening, the turn, jaw in skull (at most .84% of its surface deeper than 1.5 mm), jaw in cheekbone,
+parts out of their box, folds of the skin (volume left at the worst place .28), and jaw through skin 8 mm thick (at least 1.1 mm left).
+
+## Descent
+
+`skull::descend(who.v, skull::Descent::EastAsia, share)` moves the means of fourteen numbers of `Variation` by parts of a standard deviation; Europe is the zero, and the person's own numbers stay on top. Shares can be mixed. Call it after `personWho`.
+It touches numbers that anat-face reads too: `noseLength`, `noseWidth`, `noseBridge`, `eyeTilt`. Lids and lips (`lidFold`, `lips`) are left to anat-face.
+
+| | Basis |
+| --- | --- |
+| EastAsia | Thai series, 126 men and 126 women (PMC13878193), against Brazilians of European ancestry (59, PMC10785597): length -2.3 sd, halved here; nose opening +.9; jaws +.5. Flat root of the nose: Howells 1990, in words only. **It is a South-East Asian series**; brow, cheekbones and slant from memory |
+| Africa | Brazilians of African ancestry (35, same paper): length -.7, breadth -.6, height -.5, jaws forward 7 mm (here 1.4 sd, 3.2 mm), nose opening +.5. Root of the nose from memory |
+| SouthAsia, America | from memory. No table found |
+
+The differences between two people of one descent are larger than these. Howells' own measurements (28 peoples) would replace the guesses; they are a file to download, which needs the user's word.
+
 ## Checks
 
 * `tools\anatomy\test.bat skull`, man and woman: 0 failed for seeds 0 to 6, figures 1 to 7, seeds 7 to 12 as bodybuilder (women: as thin); seeds 0 to 6 tense and at 75 years, figures 1, 3, 4, 5, 7 tense, a thin tense person of 90. 80 runs.
 * Sheet: reads as a skull and neck from front, side and back; last seen before the two reviews.
 * Viewer: bones at 75 years 13 s in all; tense man with muscles 27 s, of it build 13 (up to twice that on a busy computer).
-* Looked at: seeds 1 to 12 of both sexes as bones (`twelve_seeds.png`), ordinary man and woman under skin (`under_skin_before_after.png`), the whole man's neck (`neck_before_after.png`), a tense bodybuilder, a woman of 90 (seed 5), a man of 80. With muscles: figures 1 and 7 as a man, figure 4 as a woman, seed 3 as a man, seed 5 as a woman; figure 7 as a man also under skin. Not looked at after the reviews: anything at 15 m, the other figures under skin.
+* After round 7 and the join: 78 of 80 runs green, the two others were `mentalis` of seed 3 (13% too deep, limit 12); corrected, then 36 runs green (seeds 0 to 6 of both sexes at 30 and 75 years, figures 1, 4, 7 and two more). The other 44 were not repeated.
+* Not looked at: anything at 15 m; descents under skin; the lead’s viewer after `thin`.
 * **Not green on the sheet**, so this done criterion is not met: `mesh` FAIL (flipped edges: bones at 75 years 318; woman with muscles 16 053, and 2 loose specks inside out at the thin edge of `temporalis`) and, with muscles only, `unwrap` FAIL (overlap 3.0 %, thousands of tiny pieces). `frontalis` and `platysma` look
   full of holes there; on a finer grid (1 mm) they are whole. Cause and cure: Wiring 1 and 2.
 
@@ -179,14 +235,11 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 1. `forge/core/field.cpp:62`: `out.orient()` at the end of `surfaceNets` turns single triangles by their normals, although `quad`
    has wound them correctly. On a scratch copy without that line all my parts have 0 flipped edges (thousands before).
    Edges with 3 and more triangles remain, a warn. Other users of `surfaceNets` were not tried.
-2. Viewer: the step comes from the box of a part, so a thin sheet in a big box is meshed at 2.5 mm: `platysma` is 2 mm thick, `frontalis` 3.
-   A step per part (about 0.8 mm for them) would show them clean. This is the cause of the scales and holes on neck and forehead; a sheet would have to be over 4 mm thick to survive that grid. Asked: `float thin = 0` in `Part`, and a cell of at most half of it.
+2. Done (284291c): `Part::thin`, the full thickness of a sheet in metres. The viewer then takes a grid of at most half of it, not under .5 mm. Fifteen of my muscles set it. Region 1: triangles 183 102 to 229 128 (+25%), time 72 to 97 s on a busy computer.
 3. `forge look` does not rebuild after a change in `forge/lib/anatomy` (`forge/cli/forge.cpp:113` watches the recipe, core headers and libraries)
    and shows the old body. Until that is changed delete `build/forge/forge_anatomy.exe` before a look.
 4. `disc_c7` lies under C7 and waits for the first chest bone of anat-trunk; the middle of C7 is at (0, 1.528, -.008), its top looks 17 degrees forward.
-5. On this branch breastbone, collarbone, ribs and shoulder blade are missing, so the lower ends of `sternocleidomastoid`, `sternohyoid`,
-   `scalenes`, `levator_scapulae` and `platysma` were set by marks and by eye. Look at them after the join.
-
+5. A skin with a face: give `Mover::slitAt` the lips’ own curve (`face::formOf(b)->mouth.slitY`). Along a straight line some points of the upper lip go with the jaw, and strings hang across the open mouth.
 6. `skin_fat.inl`, `hollow()`: the filling radius changes over the vault and at the temple, and the skin steps there (crown, stripe, ledge above the ear). The bone is even.
    Proof and a likely cure: `anat-skull-crown-step.md` in the shared notes.
 7. **The neck is long because the shoulders sit low against the head.** Ear canal to `c7` 154 mm; the army's neck link is 112 for a man of 178 cm. C7 cannot rise alone: its body (y 1.528) sits on T1 (1.500).
@@ -195,7 +248,20 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 9. Hollow cheeks: no bone or muscle was missing in front of `masseter`; the parotid behind it was, and is here now. The slanting hollow from cheekbone to jaw is the gap between `masseter` and `buccinator`: that is `cheek_fat`, which could be fuller (anat-face, anat-skin).
 10. The level furrow on the temple (world y 1.713) is `hollow()` again (6); the ledge under it was partly the thick lower edge of `temporalis` and is thinned.
 
+11. Descent: call `skull::descend(who.v, ..)` after `personWho`, chosen by the seed. Movement: the game mesh is moved by `face::Mover` of anat-face; `skull::pose` is for bones and muscles, `skull::Mover::onSkin` for a skin that has no face of its own and for swallowing and neck cords.
+
+## Reviews
+
+Four rounds, as ordered (first two, then ten, then four). Movement (8) was done, and what was begun of figures, people and ages (5 to 7) was finished; code and cost (9) and the last look (10) were not done.
+
+| Round | Found by the reviewer | Corrected | Not mine or left |
+| --- | --- | --- | --- |
+| 3, 4 borders, woman | jaw edge lost in the neck; straight nape; no Adam’s apple; square chin of the woman | `platysma` lies on the neck instead of hanging from the jaw: under the jaw the skin goes in 13 mm from y 1.62 to 1.58, z .040 (3 before); larynx 5 mm forward in the man; her chin and jaw taper | nape: `trapezius` stood 8 to 11 mm off `splenius` (anat-trunk); larynx and collarbones bridged by the skin |
+| 5 to 7 figures, people, ages | thin necks too thick; same face heights and jaw outline; old skull like the young | thin necks thinner (muscle at the thin end .46 instead of .72); wider spread of face height and jaw; with age the socket, jaw angle and jaws go a third further | chin of the very stout, temple edge: skin. Holes above the bodybuilder’s eye are gone since the join with anat-face |
+
 ## Left
+
+* `platysma` has a faint ripple where it crosses the front edge of the sternomastoid (1 mm grid, muscles only; not seen through skin).
 
 * The teeth are missing on purpose (anat-face); without them the mouth looks open.
 * No seams between the skull plates, no inside of the braincase, simple base of the skull.
@@ -203,4 +269,5 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 * `splenius` of a tense bodybuilder is still a little lumpy, under the trapezius.
 * A man and a woman of one seed share their traits, as `personWho` gives them.
 * The pterygoids, omohyoid, stylohyoid, occipitalis and the small muscles under the skull are not built (hidden).
-* In `proof/skull/`: `under_skin_before_after.png` (man before, man now, woman now; `tools/anatomy/face_look -skin`), `neck_before_after.png` (left before, right now; ears and lips are fat and are left out on the right), `twelve_seeds.png` (seeds 1 to 12, men above, women below), `tense.png` (slack over tense), `age.png` (30 years, 80 years, 80 with muscles). All but the first come from a small CPU viewer in the session's scratch folder at a 1 mm grid, so the scales of the lead's viewer do not show there.
+* The Adam’s apple still does not show in profile: the cartilage is there, 5 mm further forward, but the skin bridges over it.
+* In `proof/skull/`: `borders_before_after.png` (man before, man now, woman before, woman now) and `bodybuilder_before_after.png`: rounds 3 and 4 with the newest face, trunk and skin joined, so not all of it is mine; `movement.png` (rest, jaw open, smile, anger, fear, pain, effort; man and woman), `descent.png` (men: Europe, East Asia, Africa, South Asia, America), `tense.png` and `twelve_seeds.png` (both older than round 3). From a small CPU viewer in the session’s scratch folder.

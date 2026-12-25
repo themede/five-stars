@@ -31,7 +31,7 @@ inline Motion moodOf(Mood m, float k = 1) {
 inline float swallowAt(float t) { return t <= 0 || t >= 1.05f ? 0.f : sst(0,.35f,t)*(1 - sst(.55f,1.05f,t)); }
 
 struct Mover {
-    Motion m; Vec3 pivot, slide; float angle = 0; Vec3 hyoid, larynx, notch, chin, ramus; float up = 0, fore = 0; float slit = 0; Vec3 corner;
+    Motion m; Vec3 pivot, slide; float angle = 0; Vec3 hyoid, larynx, notch, chin, ramus; float up = 0, fore = 0; float slit = 0; Vec3 corner; std::function<float(float)> slitAt;      // slitAt: height of the line between the lips at |x|, if the face has a curved one
     struct Line { Vec3 to, way; float mm, r; int lip; };                                  // lip: 1 only what stays with the skull, -1 only what goes with the jaw, 0 both
     std::vector<Line> lines; std::vector<Vec3> cord, band;
     static Vec3 turn(const Vec3& d, float a) { const float c = std::cos(a), s = std::sin(a); return Vec3(d.x, d.y*c - d.z*s, d.y*s + d.z*c); }
@@ -82,7 +82,7 @@ struct Mover {
         const Vec3 d = out*(m.neck*(.0032f*A*up + .0022f*B*up2 - .0012f*(1 - std::max(A*up, B*up2))*mid)); return Vec3(p.x < 0 ? -d.x : d.x, d.y, d.z); }
     // Share of the jaw for skin and lips. Between the lips it jumps from 0 to 1; towards the corner both come to a half, so the open mouth is an oval, not a box.
     float lips(const Vec3& p) const {
-        const float x = std::fabs(p.x)/corner.x, out = std::max(0.f, std::fabs(p.x) - corner.x*.92f), b = lerpf(.00015f, .026f, sst(0,.024f,out)), y = p.y - lerpf(slit, corner.y, saturate(x)); const float s = 1 - sst(-b, b, y);
+        const float x = std::fabs(p.x)/corner.x, out = std::max(0.f, std::fabs(p.x) - corner.x*.92f), b = lerpf(.00015f, .026f, sst(0,.024f,out)), y = p.y - (slitAt ? slitAt(std::min(std::fabs(p.x), corner.x)) : lerpf(slit, corner.y, saturate(x))); const float s = 1 - sst(-b, b, y);
         const float near_ = 1 - std::sqrt(std::max(0.f, 1 - sq(std::min(1.f, x))));                // 0 in the middle, 1 at the corner, as an ellipse goes
         return lerpf(s, .5f, near_*(1 - sst(.004f, .024f, std::fabs(y)))*(x < 1 ? 1.f : 1 - sst(1.25f, 2.3f, x))); }
     // The same with the throat under it and the cheek behind: the way from chin to collar is long, or the skin would fold.

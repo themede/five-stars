@@ -41,7 +41,7 @@ inline void landmarks(Body& b) {
     h("chin_front", 0,f ? -84.f : -87.f,f ? 92.9f : 94.8f); h("chin", 0,f ? -93.f : -96.f,87); h("jaw_angle", f ? 47.5f : 51.f, f ? -53.5f : -62.f, 7); h("jaw_condyle", 50,-4,7); h("jaw_coronoid", 46,-2,31); h("jaw_canal", 26,-77,72);
     h("malar", 52,-10,79); h("zygoma", 65.9f,-2,32);                                                                   // front of the cheekbone; widest point of its arch
     const float hang = .5f*(b.at("chin").y - usual.toWorld(Vec3(0,f ? -93.f : -96.f,87)).y);                                      // tongue bone and larynx go half the way with the chin
-    m("hyoid", 0, (f ? 1.580f : 1.575f) + hang, .043f); m("larynx", 0, (f ? 1.560f : 1.555f) + hang, f ? .045f : .053f);              // front of the hyoid; the Adam's apple
+    m("hyoid", 0, (f ? 1.580f : 1.575f) + hang, .043f); m("larynx", 0, (f ? 1.560f : 1.555f) + hang, f ? .046f : .058f);              // front of the hyoid; the Adam's apple
     faceMarks(b);                                        // skin points of the face (owner: face), hung on the bones above
     // trunk (owner: trunk)
     m("c7", 0, 1.518f, -.062f); m("sternal_notch", 0, 1.458f, .048f); m("sc_joint", .022f, 1.463f, .043f); m("xiphoid", 0, f ? 1.291f : 1.272f, f ? .090f : .092f);
