@@ -295,6 +295,13 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
         }
         const float y=l==Light::Green ? 3.18f : l==Light::Yellow ? 3.55f : 3.92f;
         r.drawStatic(m_headMesh,matFromQuatPos(rotation,h.pos+Vec3(0,y,0)),colour,shadowPass);
+        // The left arrow, below the others: lit while those who turn have the junction to themselves.
+        if (m_plan && l == Light::Red && lightFor(h.node, h.link, -1) == Light::Green && !shadowPass) {
+            const Vec3 left = rotate(rotation, Vec3(1, 0, 0));
+            const Vec3 at = h.pos + Vec3(0, 2.81f, 0);
+            for (int k = 0; k < 3; ++k)
+                r.drawStatic(m_headMesh, matScale(k ? Vec3(0.42f, 0.42f, 1) : Vec3(1.1f, 0.30f, 1)) * matFromQuatPos(rotation, k ? at + left * 0.05f + Vec3(0, k == 1 ? 0.055f : -0.055f, 0) : at), Vec3(0.20f, 1.00f, 0.35f), false);
+        }
     }
 }
 

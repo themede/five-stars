@@ -123,6 +123,7 @@ void CityService::obstacles(std::vector<TrafficObstacle>& out) const {
             o.halfWidth = p.halfWidth;
             o.vehicle = true;
             o.mass = p.mass;
+            o.stays = m_units[(size_t)b.unit].doing == ServiceDoing::Standing && m_units[(size_t)b.unit].wait > 4.0f;
             out.push_back(o);
         }
     }
@@ -246,7 +247,7 @@ void CityService::unpick(Traffic& traffic, float dt) const {
         if (c.inJunction) {
             // Half way round a corner it points at whoever waits on the next road, and stands
             // there for ever: it looks straight ahead, not along its curve. Look for it.
-            if (c.speed > 2.5f) continue;
+            if (c.speed > 2.5f || c.holds) continue;
             bool open = true;
             for (float d = 0.0f; d < 5.0f && open; d += 1.6f) {
                 const float s = c.s + d;

@@ -720,6 +720,7 @@ int RoadNet::axisGroup(int linkId) const {
 }
 
 void RoadNet::updateSignals(float dt) {
+    if (m_plan) m_plan->step(dt);
     const float c = signals.cycle();
     m_clock += dt;
     if (c > 0.0f && m_clock > c) m_clock = std::fmod(m_clock, c);
@@ -729,6 +730,7 @@ Light RoadNet::light(int nodeId, int fromLink) const {
     if (nodeId < 0 || nodeId >= (int)m_nodes.size()) return Light::Green;
     const RoadNode& N = m_nodes[nodeId];
     if (!N.signalled) return Light::Green;
+    if (m_plan) return m_plan->light(nodeId, fromLink, 0);
 
     const float c = signals.cycle();
     const float half = c * 0.5f;
@@ -743,6 +745,7 @@ float RoadNet::lightRemaining(int nodeId, int fromLink) const {
     if (nodeId < 0 || nodeId >= (int)m_nodes.size()) return 1e9f;
     const RoadNode& N = m_nodes[nodeId];
     if (!N.signalled) return 1e9f;
+    if (m_plan) return m_plan->left(nodeId, fromLink, 0);
 
     const float c = signals.cycle();
     const float half = c * 0.5f;
@@ -751,6 +754,17 @@ float RoadNet::lightRemaining(int nodeId, int fromLink) const {
     if (u < signals.green) return signals.green - u;
     if (u < signals.green + signals.yellow) return signals.green + signals.yellow - u;
     return c - u;
+}
+
+Light RoadNet::lightFor(int nodeId, int fromLink, int turn) const {
+    if (m_plan && nodeId >= 0 && nodeId < (int)m_nodes.size() && m_nodes[nodeId].signalled) return m_plan->light(nodeId, fromLink, turn);
+    return light(nodeId, fromLink);
+}
+
+float RoadNet::redFor(int nodeId, int fromLink) const {
+    if (light(nodeId, fromLink) != Light::Red) return 0.0f;
+    if (m_plan) return m_plan->redFor(nodeId, fromLink);
+    return signals.cycle() - signals.green - signals.yellow - lightRemaining(nodeId, fromLink);
 }
 
 } // namespace pm
