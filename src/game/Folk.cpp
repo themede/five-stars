@@ -296,7 +296,8 @@ void Folk::clothe(Person& p, uint32_t seed, bool outdoors, FolkHall hall) const 
 
 void Folk::sitOrStand(Person& p, int spot, uint32_t life, const FolkFeed& f) {
     const FolkSpot& s = m_plan.spots[(size_t)spot];
-    const uint32_t seed = mix(s.seed, life);
+    // Two who talk in the street come and go by one number; they are not twins for that.
+    const uint32_t seed = mix(s.role ? mix(s.seed, 71) : s.seed, life);
     dress(p, seed);
     p.hall = s.hall; p.job = s.job; p.fit = s.fit; p.pos = s.at; p.yaw = s.yaw;
     p.act = s.acts ? s.act[mix(seed, 35) % s.acts] : FolkAct::Stand;
@@ -407,16 +408,19 @@ void Folk::walk(Person& p, const FolkFeed& f, float dt) {
         const Vec3 e = o - p.pos;
         if (std::fabs(e.y) > 1.2f) return;
         const float a = dot(e, d), b = dot(e, r), closing = std::max(0.0f, p.speed - dot(vel, d));
-        const float see = 1.3f + 1.4f * closing;
-        if (a < -0.25f || a > see || std::fabs(b) > wide + 0.35f) return;
+        const float big = std::max(0.0f, wide - 0.65f);              // a stall, a crowd: seen sooner and passed for longer
+        const float see = 1.3f + 1.4f * closing + 2.2f * big;
+        if (a < -0.25f - big || a > see || std::fabs(b) > wide + 0.35f) return;
         // Pass where there is room, by preference on the side one is on already.
         const float need = wide + 0.10f, atR = p.side + b + need, atL = p.side + b - need;
         const bool fitsR = atR <= right, fitsL = atL >= -left;
         if (fitsR && (!fitsL || std::fabs(atR - p.side) <= std::fabs(atL - p.side) + 0.12f)) want = std::max(want, atR);
         else if (fitsL) want = std::min(want, atL);
         const float gap = std::fabs(b);
-        if (gap < wide) brake = std::min(brake, saturate((a - 0.55f) / 0.9f));
+        if (gap < wide) brake = std::min(brake, saturate((a - 0.55f - big) / 0.9f));
     };
+    // Whoever is inside already just walks out.
+    if (street) for (const Keep& c : closed) if (lengthXZ(c.at - p.pos) > c.radius) meet(c.at, c.radius, Vec3());
     if (f.afoot) meet(f.player, 0.62f, Vec3());
     nearTo(p.pos, [&](const Person& o) {
         if (&o != &p && !o.rides) meet(o.pos, 0.52f, o.walks ? heading(o.yaw) * o.speed : Vec3());

@@ -194,6 +194,7 @@
 #include "game/CityPages.h"
 #include "game/ChatterBody.h"
 #include "game/ChatterScreen.h"
+#include "game/StreetScenesDraw.h"
 #include "game/CityEvents.h"
 #include "game/CityEventsDraw.h"
 #include "game/CityAnimals.h"
@@ -2341,7 +2342,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     NyAnimals*       animalThings = nullptr;
     WindBlown*       blown = nullptr;
     std::vector<AnimalThreat>   animalNear;
-    std::vector<ParticleVertex> eventPuffs;
+    std::vector<ParticleVertex> eventPuffs, scenePuffs;
+    // The small things of every day at the walls and kerbs: stalls, workmen, players, quarrels.
+    StreetScenes     scenes;
+    StreetScenesDraw scenesDraw;
+    SceneFeed        sceneFeed;
+    std::vector<EventSolid> solidNow;
     std::vector<EventSpot>      animalSpots;
     bool eventPress = false, animalPress = false, snowDay = false;
     StandIns  standIns;
@@ -2381,6 +2387,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         folk.survey(nyc, nycDetail, nycTops);              // while the parts still have their geometry
         street.surveyStreets(nyc, nycTops, walk, roads);
         events.init(nyc, roads, nycTops, &nycDetail);
+        scenes.init(nyc, roads, &nycDetail);
         animals.init(nyc, roads, nycTops, &nycDetail);
         street.reach = 125.0f; street.farOff = 85.0f;
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
@@ -2408,7 +2415,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Everybody but the player and the old crowd is dressed from here.
         if (!hasFlag(L"-plainfolk")) {
             town.build(rig);
-            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = &town;
+            if (town.init(gfx)) folk.town = street.town = standIns.town = eventsDraw.town = scenesDraw.town = &town;
         }
         standIns.init(rig);
         folk.init(rig);
@@ -2422,6 +2429,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         nycMovers.push_back(pages->makeFurniture());
         eventsDraw.init(rig);
         eventsDraw.makeMovers(nycMovers);
+        scenesDraw.init(rig);
+        scenesDraw.makeMovers(nycMovers);
         nycMovers.push_back(std::make_unique<NyAnimals>());
         animalThings = static_cast<NyAnimals*>(nycMovers.back().get());
         nycMovers.push_back(std::make_unique<WindBlown>());
@@ -2436,6 +2445,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     auto startleAll = [&](const Vec3& p, float radius, float strength) {
         wildlife.startle(p, radius, strength);
         if (newYork) animals.alarm(p, radius);
+        if (strength > sceneFeed.alarm) { sceneFeed.danger = p; sceneFeed.alarm = strength; }
     };
     // `-event kind[,which]` holds one here and now, and puts the player beside it.
     if (int k = 0, which = 0; newYork && std::sscanf(flagText(L"-event").c_str(), "%d,%d", &k, &which) >= 1 && k >= 0 && k < kCityEventKinds) {
@@ -2480,10 +2490,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     refreshPool(spawnPos);
     // The stalls, stages and lorries of an event come and go, so theirs are set every frame.
     auto placeEventSolids = [&] {
-        const auto& all = events.scene().solids;
+        solidNow.clear();
+        for (const auto* some : { &events.scene().solids, &scenes.solids() })
+            for (const EventSolid& s : *some) if (lengthXZ(s.centre - hero.state().pos) < 60.0f) solidNow.push_back(s);
+        std::sort(solidNow.begin(), solidNow.end(), [&](const EventSolid& a, const EventSolid& b) {
+            return lengthXZ(a.centre - hero.state().pos) - length(a.half) < lengthXZ(b.centre - hero.state().pos) - length(b.half); });
+        const auto& all = solidNow;
         size_t next = 0;
         for (int i = 0; i < kEventSlots; ++i) {
-            while (next < all.size() && lengthXZ(all[next].centre - hero.state().pos) > 60.0f) ++next;
+
             const bool have = next < all.size();
             const Vec3 c = have ? all[next].centre : Vec3(0, -1000, 0), h = have ? all[next].half : Vec3();
             next += have;
@@ -3428,6 +3443,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 fists.reset();
             } else if (onFoot && animals.offer(line_, 128)) {
                 animalPress = true;
+                fists.reset();
+            } else if (const SceneOffer* deal = onFoot ? scenes.offerAt(hero.state().pos) : nullptr; deal && fate.cash() + deal->cash >= 0) {
+                const SceneGive g = scenes.use(deal->id);
+                fate.setCash(fate.cash() + g.cash);
+                heroHealth = clampf(heroHealth + (float)g.health, 0.0f, 100.0f);
+                if (g.say[0]) { const std::string s = g.say; journal.say(ToastKind::Info, L"", std::wstring(s.begin(), s.end())); }
                 fists.reset();
             } else if (onFoot && games.playing() == CityGame::None &&
                        games.start(hero.state().pos, cam.forward(), (uint32_t)(nycSeconds * 60.0) + 1u)) {
@@ -5974,13 +5995,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 ff.degrees = weather.temperature();
                 town.tend(gfx);
                 standIns.moment.degrees = ff.degrees; standIns.moment.rain = ff.rain; standIns.moment.hour = timeOfDay;
-                eventsDraw.moment = standIns.moment;
+                eventsDraw.moment = scenesDraw.moment = standIns.moment;
                 folk.closed.clear();
                 if (games.playing() != CityGame::None) folk.closed.push_back({ hero.state().pos, 1.6f });
                 folk.update(ff, dt);
                 street.cap = settings.share(Opt::People, nyc.cfg.streetFolk);
                 street.closed.clear();
                 for (const EventPerson& p : events.scene().people) street.closed.push_back({ p.pos, 0.6f });
+                for (const SceneKeep& k : scenes.keeps()) street.closed.push_back({ k.at, k.radius });
                 street.update(ff, dt);
 
                 // ---- what they make of it
@@ -6045,6 +6067,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         if (white) weather.setKind(WeatherKind::Snow, 10.0f);
                     }
                 }
+                sceneFeed.seconds = nycSeconds; sceneFeed.day = events.day(); sceneFeed.hour = timeOfDay; sceneFeed.rain = ff.rain;
+                sceneFeed.wind = ef.wind; sceneFeed.eye = ff.eye; sceneFeed.fwd = ff.fwd; sceneFeed.cosView = ff.cosView;
+                sceneFeed.player = ef.player; sceneFeed.afoot = ff.afoot;
+                sceneFeed.playerVel = Vec3(std::sin(hero.state().yaw), 0, std::cos(hero.state().yaw)) * hero.state().speed;
+                sceneFeed.taken.clear();
+                for (const EventPlan& e : events.today()) {
+                    const EventPhase ph = e.phase(timeOfDay);
+                    if (ph == EventPhase::Before || ph == EventPhase::Over) continue;
+                    const EventSite& s = events.site(e);
+                    sceneFeed.taken.push_back({ s.at, std::max(s.length, s.wide) });
+                }
+                scenes.update(sceneFeed, dt);
+                sceneFeed.alarm = 0.0f;
                 placeEventSolids();
                 animalNear.clear();
                 for (const auto& p : street.people())
@@ -6065,6 +6100,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 eventPress = animalPress = false;
                 const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
                 eventsDraw.update(events.scene(), nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &animals.people());
+                scenesDraw.update(scenes, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
+                chatScreen.also.clear();
+                for (const SceneWord& w : scenes.words()) {
+                    ChatSpeech t;
+                    t.key = w.id; t.life = 0x5CE4Eu; t.text = w.text; t.head = w.pos; t.age = w.since; t.lasts = 3.2f;
+                    t.away = length(w.pos - ef.player);
+                    if (t.away < t.carry) chatScreen.also.push_back(t);
+                }
                 blown->weather(ef.wind, ef.rain);
                 if (hero.state().speed > 3.0f) blown->wake(af.player, af.playerVel, 0.5f);
                 if (const int won = events.takeReward() + animals.takeReward()) fate.setCash(fate.cash() + won);
@@ -6075,6 +6118,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 cityEar->noise.clear();
                 for (const EventNoise& n : events.scene().noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
+                for (const EventNoise& n : scenes.noise()) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id ^ 0x20000000u });
                 for (const EventNoise& n : animals.noise()) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id ^ 0x40000000u });
                 cityEar->also.clear();
                 for (const Folk* some : { &folk, &street })
@@ -6109,7 +6153,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const PunctualLight& l : serviceLamps) gfx.addLight(l);
             // An event's own: the eight nearest.
             std::vector<const EventLight*> show;
-            for (const EventLight& l : events.scene().lights) if (lengthSq(l.pos - cam.position()) < sq(120.0f)) show.push_back(&l);
+            for (const auto* some : { &events.scene().lights, &scenes.lights() })
+                for (const EventLight& l : *some) if (lengthSq(l.pos - cam.position()) < sq(120.0f)) show.push_back(&l);
             const size_t n = std::min<size_t>(show.size(), 8);
             std::partial_sort(show.begin(), show.begin() + (ptrdiff_t)n, show.end(), [&](const EventLight* a, const EventLight* b) {
                 return lengthSq(a->pos - cam.position()) < lengthSq(b->pos - cam.position()); });
@@ -6198,6 +6243,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 folk.draw(gfx, pedestrians, FolkFrustum{ cp, cfw, cr, cu, tanHalf, aspect }, shadowPass, shadow);
                 street.draw(gfx, pedestrians, FolkFrustum{ cp, cfw, cr, cu, tanHalf, aspect }, shadowPass, shadow);
                 eventsDraw.draw(gfx, pedestrians, shadowPass, shadow);
+                scenesDraw.draw(gfx, pedestrians, shadowPass, shadow);
             }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -6539,6 +6585,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 v.pos = p.pos; v.vel = p.vel * 0.03f; v.size = p.size; v.alpha = p.alpha; v.kind = 3.0f; v.rnd = p.rnd;
                 eventPuffs.push_back(v);
             }
+            scenePuffs.clear();
+            scenesDraw.particles(scenes, scenePuffs);
+            eventPuffs.insert(eventPuffs.end(), scenePuffs.begin(), scenePuffs.end());
             if (!eventPuffs.empty()) gfx.drawParticles(eventPuffs);
         }
 
@@ -6755,6 +6804,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                          CityRide::offer(nycSeconds, cs.pos, fleetLine, 128)) hf.note(fleetLine);
                 else if (newYork && !carplay.driving() && (boats[0].reach(cs.pos) || boats[1].reach(cs.pos))) hf.note("F  take the boat");
                 else if (newYork && !carplay.driving() && (events.offer(fleetLine, 128) || animals.offer(fleetLine, 128))) hf.note(fleetLine);
+                else if (const SceneOffer* deal = newYork && !carplay.driving() ? scenes.offerAt(cs.pos) : nullptr) {
+                    std::snprintf(fleetLine, sizeof fleetLine, "F  %s%s", deal->text, fate.cash() + deal->cash < 0 ? "  (not enough money)" : "");
+                    hf.note(fleetLine);
+                }
                 else if (newYork && !carplay.driving() && games.playing() == CityGame::None &&
                          games.offer(cs.pos, cam.forward(), fleetLine, 128)) hf.note(fleetLine);
                 else if (pages && !carplay.driving() && pages->reach.page != HomePage::None && (!placeHere || pages->reach.page == HomePage::Caller))

@@ -121,6 +121,7 @@ void ChatterScreen::draw(DevUI& ui, float w, float h, const ChatView& v, const C
     // ---- the plates: the answer first, then the loud ones, then the nearest ----
     std::vector<const ChatSpeech*> all;
     for (const ChatSpeech& t : chat.speech()) if (bubbles || t.tone == ChatTone::Answer) all.push_back(&t);
+    if (bubbles) for (const ChatSpeech& t : also) all.push_back(&t);
     auto weight = [](const ChatSpeech& t) { return (t.tone == ChatTone::Answer ? -1000.0f : t.tone == ChatTone::Loud ? -40.0f : 0.0f) + t.away; };
     std::sort(all.begin(), all.end(), [&](const ChatSpeech* a, const ChatSpeech* b) { return weight(*a) < weight(*b); });
     std::unordered_map<uint64_t, int> slots;

@@ -33,6 +33,7 @@ struct ChatBox { float x0, y0, x1, y1; };
 class ChatterScreen {
 public:
     bool bubbles = true;               // the option: off leaves only answers to the player
+    std::vector<ChatSpeech> also;      // said by others than the folk of Chatter, in this frame
     std::string key = ";";             // as the hint names it
 
     void input(Chatter& chat, const ChatterWay& way, const Vec3& player, const ChatKeys& k);

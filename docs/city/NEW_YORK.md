@@ -318,3 +318,13 @@ bodies back. Tests: townsfolk 46 checks, folk_town 20 checks with everybody dres
 Frame 6.4 ms on average, 8.1 at the 95th percentile (500 frames). Triangles are 1.5 to 2 times
 what was planned. Not done: a hit no longer tints the body; clothes are chosen when somebody
 arrives, so nobody puts on a coat when it begins to rain; cloth pokes through a little in laps.
+
+## Everyday scenes (2026-12-25)
+
+`src/game/StreetScenes*`, `src/world/NyScenes*`: 73 small scenes at walls, kerbs and doors (food
+carts with queues, shoe shine, movers, school classes, chess, breakers, quarrels, a proposal, an
+open hydrant in July), 3,344 places, by hour, day, season, weather and quarter; 48 of them have
+something for the player on `F`. Walkers go round them, their words use the plates of Chatter,
+their boxes share the 64 slots of the events, the nearest first. Tests: street_scenes 32 checks,
+street_scenes_things 5, folk_town 20, 0 failed. Frame 6.6 ms on average, 8.1 at the 95th
+percentile (500 frames). Movers have no van; not every scene has been looked at in the game.
