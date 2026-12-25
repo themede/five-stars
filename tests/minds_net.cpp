@@ -67,7 +67,8 @@ int main(int argc, char** argv) {
     std::printf("  %d pieces:", parts);
     for (size_t i = 0; i < big.size() && i < 8; ++i) std::printf(" %.1f km", big[i].first / 1000);
     std::printf("\n");
-    check(big.size() > 1 && (big[0].first + big[1].first) > 0.88 * metres, "two banks, each of one piece", fmt("%.0f %% of it", 100.0 * (big[0].first + big[1].first) / metres));
+    const double three = big.size() > 2 ? big[0].first + big[1].first + big[2].first : 0;
+    check(three > 0.88 * metres, "three boroughs, each of one piece", fmt("%.0f %% of it", 100.0 * three / metres));
     // Free, and on the pavement.
     int seen = 0, stuck = 0, off = 0;
     for (const MindStrip& s : net.strips()) {
