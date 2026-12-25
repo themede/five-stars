@@ -264,6 +264,11 @@ HitResult Knockdown::loseFeet(Character& body, float strength, float way) {
     // The impulse is its own momentum, applied at the ankle - which is exactly
     // the sweep case.
     const float s = clampf(strength, 0.1f, 1.5f);
+    if (m_stepper && m_stepper->shrugs(body, way)) {
+        body.addImpulse(dir * (-(0.12f + 0.13f * s) * speed));
+        body.absorbLand(2.60f + 1.60f * saturate(s));
+        return HitResult::Stagger;
+    }
     if (m_stepper && m_stepper->wants(body, s, way)) {
         m_yaw = cs.yaw;
         m_pivot = m_written = cs.pos;
@@ -584,7 +589,7 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
         slideStep(dt, body);
 
         m_timer += dt;
-        if (m_timer >= m_restTime && lengthXZ(m_slide) < 0.2f) {
+        if (m_timer >= (m_wantsUp ? std::min(m_restTime, 0.15f) : m_restTime) && lengthXZ(m_slide) < 0.2f) {
             // Where the feet will be once they are pulled under the hips: the
             // body stands up roughly where it was lying, not where it fell
             // from, which is why the pivot has to move during the rise.

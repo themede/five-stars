@@ -71,7 +71,7 @@ bool Rise::update(float dt, float seconds, Character& body, Pose& pose) {
     // `seconds` is what the game asks of an ordinary rise; the plan is written
     // for a sound person in no hurry. All of it runs faster or slower together,
     // springs too, in steps the plan is the same for at any frame rate.
-    const float whole = dt * m_up.wholeTime() / std::max(seconds * kPace * m_pace, 0.6f);
+    const float whole = dt * m_up.wholeTime() / std::max(m_quick ? kQuick * (1.0f + 0.12f * (m_pace - 1.0f)) : seconds * kPace * m_pace, 0.6f);
     const int   n = std::max(1, (int)std::ceil(whole * 90.0f));
     const float h = whole / (float)n;
     BodyMode m = BodyMode::Rise;

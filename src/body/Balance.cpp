@@ -44,12 +44,24 @@ float StepRace::rnd() {
     return (float)((m_rng >> 8) & 0xFFFFFF) / 16777216.0f;
 }
 
+void StepRace::steer(float rad) {
+    const Quat q = Quat::rotY(rad);
+    m_dir = rotate(q, m_dir);
+    m_carry = rotate(q, m_carry);
+    m_yaw = wrapPi(m_yaw + rad);
+}
+
 void StepRace::start(const BodySense& s, const Vec3& dir, float speed, const Vec3& carry, Style style) {
     const HumanRig& r = *m_rig;
     m_style = style;
     m_state = State::Racing;
     m_dir = normalizeSafe(flat(dir), yawForward(s.yaw));
     m_carry = flat(carry);
+    if (m_steady) {
+        const float most = 0.45f * m_vLose;
+        if (style != Style::Slip) m_carry += m_dir * std::max(speed - most, 0.0f);
+        speed = std::min(speed, most);
+    }
     m_yaw = s.yaw;
     m_time = m_calm = m_air = m_settle = m_push = 0.0f;
     m_steps = 0;
@@ -154,7 +166,7 @@ Vec3 StepRace::supportAt(float ahead) const {
         }
         gone += mv;
     }
-    const float brake = 2.6f, cv = lengthXZ(m_carry);
+    const float brake = m_brake, cv = lengthXZ(m_carry);
     const float tb = std::min(ahead, cv / brake);
     const Vec3 carried = cv > 1.0e-3f ? m_carry * ((cv * tb - 0.5f * brake * tb * tb) / cv) : Vec3();
     return m_support + m_dir * gone + carried;
@@ -677,7 +689,13 @@ bool StepRace::update(const BodySense& s, float dt, BodyGoal& goal) {
             const BalanceRace::End e = m_race.step(h, along - push, &mv);
             m_support += m_dir * mv + m_carry * h;
             const float cv = lengthXZ(m_carry);
-            m_carry = cv > 2.6f * h ? m_carry * ((cv - 2.6f * h) / cv) : Vec3();
+            m_carry = cv > m_brake * h ? m_carry * ((cv - m_brake * h) / cv) : Vec3();
+            if (e == BalanceRace::End::Lost && m_steady) {
+                m_race.x = std::min(m_race.x, 0.6f * m_race.leanLimit);
+                m_race.v *= 0.5f;
+                m_race.travel = 0.0f;
+                break;
+            }
             if (e == BalanceRace::End::Lost) { m_state = State::Lost; break; }
             won = e == BalanceRace::End::Won && lengthXZ(m_carry) < 0.25f;
         }
@@ -719,9 +737,9 @@ bool StepRace::update(const BodySense& s, float dt, BodyGoal& goal) {
             if (cv < 0.2f && over > 0.4f) m_race.v = std::max(m_race.v - (over - 0.4f) * (1.0f - std::exp(-5.0f * dt)), 0.0f);
         }
     }
-    if (slam > 3.4f) m_state = State::Lost;                 // off the wall like a sack
-    if (s.up.y < 0.42f || hipY < 0.50f * m_rig->hipHeight || length(err) > 0.55f * m_k || m_air > 0.40f ||
-        !s.conscious || !s.alive)
+    if (slam > 3.4f && !m_steady) m_state = State::Lost;                 // off the wall like a sack
+    const bool gone = s.up.y < 0.42f || hipY < 0.50f * m_rig->hipHeight || length(err) > 0.55f * m_k || m_air > 0.40f;
+    if ((gone && !m_steady) || !s.conscious || !s.alive)
         m_state = State::Lost;
 
     // ---- the feet ----------------------------------------------------------

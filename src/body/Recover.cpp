@@ -43,11 +43,18 @@ void Recover::sense(const Character& body, const Pose& now, const Pose& before, 
 // At a walk everybody catches himself, at a run hardly anybody. What no steps can
 // win is the fall it was, at once: Stumble's own measure, a little past even.
 bool Recover::wants(const Character& body, float strength, float way) {
+    if (m_steady) return true;
     const float k = m_phys.height / kRefHeight, speed = lengthXZ(body.state().velocity);
     const float weak = 1.0f - 0.45f * saturate((0.8f - body.hurtScale()) / 0.6f) - 0.20f * std::max(m_limp[0], m_limp[1]);
     const float share = way < 0.0f ? speed / (m_step.cfg.loseSpeed * std::sqrt(k)) * (0.62f + 0.38f * strength)
                                    : 0.34f + 0.34f * strength + 0.11f * speed / std::sqrt(k);
     return share < 1.08f * weak;
+}
+
+bool Recover::shrugs(const Character& body, float way) {
+    if (!m_steady) return false;
+    const float v = lengthXZ(body.state().velocity) / std::sqrt(m_phys.height / kRefHeight);
+    return v > (way > 0.0f && lengthXZ(m_hurry) < 0.1f ? 2.4f : 4.4f);
 }
 
 bool Recover::begin(const Character& body, const Pose& pose, const Vec3& vel, float strength, float way) {
@@ -74,6 +81,7 @@ bool Recover::begin(const Character& body, const Pose& pose, const Vec3& vel, fl
     m_offRot.clear();
     m_offPos.clear();
     m_vel = vel;
+    m_came = lengthXZ(vel);
     m_time = 0.0f;
     m_on = true;
     return true;
@@ -94,6 +102,11 @@ void Recover::ease(Pose& p) const {
 StepHook::End Recover::update(float dt, Character& body, Pose& pose) {
     const int   n = std::max(1, (int)std::ceil(dt * 90.0f - 0.01f));
     const float h = dt / (float)n;
+    m_step.core().setGoing(m_steady && lengthXZ(m_hurry) > 0.1f);
+    if (m_steady && lengthXZ(m_hurry) > 0.1f) {
+        const float by = wrapPi(std::atan2(m_hurry.x, m_hurry.z) - m_step.core().yaw());
+        m_step.core().steer(clampf(by, -2.4f * dt, 2.4f * dt));
+    }
     BodyMode m = BodyMode::Balance;
     const Vec3 was = m_prev.worldPos[(size_t)m_rig->pelvis];
     for (int i = 0; i < n && m == BodyMode::Balance; ++i) {
@@ -116,14 +129,21 @@ StepHook::End Recover::update(float dt, Character& body, Pose& pose) {
     if (dt > 0.0f) m_vel = Vec3(hips.x - was.x, 0.0f, hips.z - was.z) * (1.0f / dt);
     const StepRace& c = m_step.core();
     // With the stick held he walks out of it as soon as the body is over a foot again.
-    const bool off = lengthXZ(m_hurry) > 0.1f && m_time > 0.35f && m == BodyMode::Balance &&
-                     c.state() != StepRace::State::Racing && (c.footCarries(0) || c.footCarries(1));
+    const bool hurry = lengthXZ(m_hurry) > 0.1f && m == BodyMode::Balance;
+    const bool off = hurry && (m_steady ? m_time + 0.5f * dt >= kHeld
+                                        : m_time > 0.35f && c.state() != StepRace::State::Racing && (c.footCarries(0) || c.footCarries(1)));
     const bool stands = m == BodyMode::Animated;
     const Vec3 at = stands ? c.stand().state().pos : hips;
     const float g = m_ground.at(at);
     body.setGroundHeight(g);
     body.teleport(Vec3(at.x, g, at.z));
+    if (m_steady) body.setYaw(c.yaw());
     body.setVelocity(stands ? Vec3() : clampLength(m_vel, 6.0f));
+    if (off && m_steady && !c.against()) {             // the plan's speed, not the last frame's of the hips
+        const Vec3 v = c.going();
+        const float has = lengthXZ(v);
+        body.setVelocity(normalizeSafe(v, yawForward(c.yaw())) * clampf(has, 0.50f * m_came, m_came));
+    }
     if (stands || off) { m_on = false; return End::Stands; }
     if (m != BodyMode::Balance) { m_on = false; return End::Lost; }
     return End::Running;

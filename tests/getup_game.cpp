@@ -43,6 +43,9 @@ struct Case {
     Vec3  origin;
     uint32_t seed = 7;
     bool  old = false;
+    bool  player = false;            // steady, quick, and a key held from the trip or the landing on
+    float stick = 0.0f;              // deg he pushes it to the left of where he went; 999 = lets go
+    int   pace = -1;                 // the gait of a slip
 };
 
 static bool g_slope = false;
@@ -97,8 +100,12 @@ struct Body {
         rise->setLimp(c.limp[0], c.limp[1]);
         steps = makeRecover(rig, phys, c.seed + 9u, &world);
         if (!c.old) { fall.setRise(rise); fall.setSteps(steps); }
+        steps->setSteady(c.player);
+        rise->setQuick(c.player);
+        fall.setWantsUp(c.player && c.stick < 900.0f);
         gait = c.name == "walk" || c.name == "slip" || c.name == "fence" ? 0 : c.name == "jog" ? 1 : c.name == "run" ? 2 : -1;
         slips = c.name == "slip";
+        if (c.pace >= 0) gait = c.pace;
         trip = 1.6f + 0.13f * (float)(c.seed % 8u);
         if (c.name == "fence") {
             world.solids = [](void* user, const Vec3&, float, StaticWorld& into) { into.addBox(*static_cast<const Vec3*>(user), Vec3(3.0f, 1.5f, 0.1f)); };
@@ -160,7 +167,11 @@ struct Body {
     }
     void step(float dt) {
         t += dt;
-        ctrl.update(gait >= 0 && t < trip + 0.05f ? Vec3(0, 0, 1) : Vec3(), std::max(gait, 0), dt);
+        Vec3 move = gait >= 0 && t < trip ? Vec3(0, 0, 1) : Vec3();
+        if (c.player && gait >= 0 && t >= trip && c.stick < 900.0f) move = Vec3(std::sin(c.stick * DEG2RAD), 0, std::cos(c.stick * DEG2RAD));
+        if (!c.player && gait >= 0 && t < trip + 0.05f) move = Vec3(0, 0, 1);
+        steps->setHurry(c.player ? move : Vec3());
+        ctrl.update(move, std::max(gait, 0), dt);
         if (gait >= 0 && t >= trip && t - dt < trip) {
             fence = ctrl.state().pos + Vec3(0, 1.0f, 0.85f);
             if (slips) fall.slip(ctrl, 0.5f); else fall.trip(ctrl, 0.7f);
@@ -355,6 +366,69 @@ static int stepsCheck(bool verbose) {
     return fails ? 1 : 0;
 }
 
+// The player's own rules (ROUND2.md, "The player is steady").
+static int playerCheck() {
+    int fails = 0;
+    for (const char* n : { "walk", "jog", "run", "slip", "slipjog", "sliprun", "fence", "fencerun" })
+        for (float stick : { 0.0f, 70.0f, 999.0f }) {
+            int down = 0, runs = 0, stuck = 0;
+            float held = 0, kept = 9, turned = 999, acc = 0, accAt = 0, deep = 0, slide = 0; int bone = 0;
+            std::string at;
+            for (int s = 0; s < 3; ++s) for (int q = 0; q < 4; ++q) for (float hz : { 15.0f, 20.0f, 30.0f, 60.0f, 144.0f }) {
+                const std::string full = n;
+                Case c;
+                c.player = true; c.stick = stick; c.hz = hz; c.seed = 8u + (uint32_t)(q * 2 + (s & 1));
+                c.name = full.substr(0, 4) == "slip" ? "slip" : full.substr(0, 5) == "fence" ? "fence" : full;
+                c.pace = full == "slipjog" ? 1 : full == "sliprun" || full == "fencerun" ? 2 : -1;
+                c.h = s == 0 ? 1.55f : s == 1 ? 1.79f : 1.96f; c.m = s == 0 ? 46.0f : s == 1 ? 73.7f : 108.0f;
+                if (q == 3) c.origin = Vec3(1000, 0, 1000);
+                Body b;
+                b.init(c);
+                b.start();
+                const float dt = 1.0f / hz;
+                float speed = 0, up = -1;
+                std::vector<Vec3> p1, p2;
+                Vec3 foot[2]; bool on[2] = {};
+                for (int i = 0; i < (int)(7.0f * hz); ++i) {
+                    if (b.t + dt < b.trip) speed = lengthXZ(b.ctrl.state().velocity);
+                    b.step(dt);
+                    if (b.fall.phase() > FallPhase::Stagger) { ++down; break; }
+                    if (hz >= 60.0f && b.t >= b.trip + dt && p2.size() == b.pose.worldPos.size())
+                        for (int k = 0; k < b.rig.skel.count(); ++k) {
+                            if (!b.rig.skel.bones[(size_t)k].isDeform() || k == b.rig.root) continue;
+                            const float a = length(b.pose.worldPos[(size_t)k] - p1[(size_t)k] * 2.0f + p2[(size_t)k]) / (dt * dt);
+                            if (a > acc) { acc = a; accAt = b.t - b.trip; bone = k; }
+                        }
+                    p2 = p1; p1 = b.pose.worldPos;
+                    if (b.t < b.trip) continue;
+                    for (int l = 0; l < 2; ++l) {
+                        const Vec3 ball = b.pose.worldPos[(size_t)b.rig.toe[l]];
+                        if (b.steps->on()) deep = std::max(deep, 0.02f - ball.y);
+                        const StepRace& r = b.steps->core();
+                        const bool now = b.steps->on() && r.footCarries(l) && !r.footHeld(l) && !r.standing() && r.poser().carryOf(2 + l) > 0.95f;
+                        if (now && on[l] && lengthXZ(ball - foot[l]) > slide) { slide = lengthXZ(ball - foot[l]); char w[96]; std::snprintf(w, sizeof w, "%.2f m %.0f fps seed %d @%.2f y %.3f", c.h, hz, (int)c.seed, b.t - b.trip, ball.y); at = w; }
+                        if (now && !on[l]) foot[l] = ball;
+                        on[l] = now;
+                    }
+                    if (up < 0 && b.t > b.trip + 0.5f * dt && !b.fall.active()) {
+                        up = b.t - b.trip;
+                        if (up - dt > held) held = up - dt;          // the frame that gives it back is his
+                        const Vec3 v = b.ctrl.state().velocity;
+                        if (lengthXZ(v) / std::max(speed, 0.1f) < kept) kept = lengthXZ(v) / std::max(speed, 0.1f);
+                        turned = std::min(turned, std::fabs(b.ctrl.state().yaw) * 57.3f);
+                    }
+                    if (up >= 0 && b.t > b.trip + up + 0.4f) break;
+                }
+                ++runs; stuck += up < 0;
+            }
+            const bool key = stick < 900.0f;
+            const bool ok = !down && !stuck && (!key || held < 0.40f) && (stick != 70.0f || held < 0.1f || turned > 30.0f) && slide < 0.02f && deep < 0.03f;
+            fails += !ok;
+            std::printf("  %s %-8s stick %3.0f: fell %d of %d, stuck %d, held %.2f s, speed kept %.2f, turned %.0f, sole %.3f, toe %.3f, jerk %.0f (%s @%.2f); sole at %s\n", ok ? "ok  " : "FAIL", n, stick, down, runs, stuck, held, kept, turned, slide, deep, acc, g_meshRig.skel.bones[(size_t)bone].name.c_str(), accAt, at.c_str());
+        }
+    return fails;
+}
+
 int main(int argc, char** argv) {
     g_meshRig.build();
     MeshBuilder::buildCharacter(g_meshRig, g_mesh);
@@ -368,6 +442,10 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (a == "sheet") sheet = true;
         else if (a == "check") sheet = false;
+        else if (a == "player") return playerCheck() ? 1 : 0;
+        else if (a == "-player") base.player = true;
+        else if (a == "-stick") base.stick = num();
+        else if (a == "-pace") base.pace = (int)num();
         else if (a == "steps") { sheet = false; stepsOnly = true; }
         else if (a == "-h") base.h = num();
         else if (a == "-m") base.m = num();
@@ -459,7 +537,8 @@ int main(int argc, char** argv) {
     }
     const auto check = [&](bool ok, const char* what, float v) { std::printf("  %s %-60s %.4g\n", ok ? "ok  " : "FAIL", what, v); fails += !ok; };
     check(stuck == 0, "everybody gets up, did not", (float)stuck);
-    check(slow < 3.5f && quick > 1.5f, "it takes 1.5 to 3.5 s, longest", slow);
+    if (base.player) check(slow < 1.75f && quick > 1.0f, "the player takes about 1.5 s, longest", slow);
+    else check(slow < 3.5f && quick > 1.5f, "it takes 1.5 to 3.5 s, longest", slow);
     check(w.away < 0.65f, "he stands up where he lay, m away", w.away);
     check(w.palm < 0.02f, "a palm that carries stays, m", w.palm);
     check(w.sole < 0.02f, "a sole that carries stays, m", w.sole);

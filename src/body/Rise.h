@@ -50,6 +50,10 @@ public:
     // 0 sound .. 1 carries nothing. Health and breath come from the Character.
     void setLimp(float left, float right) override { m_limp[0] = left; m_limp[1] = right; }
 
+    // The player: about kQuick seconds from lying still, age and wounds cost him little.
+    void setQuick(bool on) { m_quick = on; }
+    static constexpr float kQuick = 1.5f;
+
     bool begin(const Character& body, const Pose& lying, float landing) override;
     bool update(float dt, float seconds, Character& body, Pose& pose) override;
     float frac() const override;
@@ -72,7 +76,7 @@ private:
     Pose             m_prev;
     Vec3             m_at;                   // the point reported to the controller
     float            m_pace = 1.0f;          // how long he takes, of what a sound adult who fell softly does
-    bool             m_on = false;
+    bool             m_on = false, m_quick = false;
 };
 
 inline std::shared_ptr<Rise> makeRise(const HumanRig& rig, const Physique& phys, uint32_t seed, const RiseWorld* world) {

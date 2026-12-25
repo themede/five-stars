@@ -100,6 +100,8 @@ struct StepHook {
     virtual ~StepHook() = default;
     // Is this one worth a try? `way` -1: the feet were held back, +1: they ran away.
     virtual bool wants(const Character& body, float strength, float way) = 0;
+    // Or is it no more than a broken stride, with the gait and the stick going on?
+    virtual bool shrugs(const Character&, float /*way*/) { return false; }
     // `pose` as last drawn, `vel` what the body had.
     virtual bool begin(const Character& body, const Pose& pose, const Vec3& vel, float strength, float way) = 0;
     virtual End  update(float dt, Character& body, Pose& pose) = 0;
@@ -239,6 +241,8 @@ public:
 
     void setRise(std::shared_ptr<RiseHook> r) { m_riser = std::move(r); }
     RiseHook* rise() const { return m_riser.get(); }
+    // He wants to get up (a movement key): no lying about first.
+    void setWantsUp(bool on) { m_wantsUp = on; }
     void setSteps(std::shared_ptr<StepHook> s) { m_stepper = std::move(s); }
 
     // Advances the stagger, the fall, the settle and the rise, writes the
@@ -296,6 +300,7 @@ private:
     std::shared_ptr<RiseHook> m_riser;
     bool      m_hooked = false;     // this rise is m_riser's
     std::shared_ptr<StepHook> m_stepper;
+    bool     m_wantsUp = false;
     enum class Steps : uint8_t { No, Asked, On };
     Steps     m_steps = Steps::No;  // this stagger is m_stepper's
     float     m_stepStrength = 0.0f, m_stepWay = 0.0f;
