@@ -973,14 +973,24 @@ float3 underStreetWater(float3 c, float mm, float water)
     return lerp(c, through + float3(0.012, 0.011, 0.009) * (1.0 - exp(-mm * 0.055)), water);
 }
 
+// Water that a wheel or a foot has just been through is full of air: paler, and
+// no mirror until the bubbles are gone.
+void churnedWater(inout float3 c, inout float r, float stir, float water)
+{
+    float a = saturate(stir * 1.3 - 0.1) * water;
+    c = lerp(c, float3(0.20, 0.205, 0.20), a * 0.45);
+    r = lerp(r, 0.30, a);
+}
+
 float puddleMask(float3 worldPos, float3 N)
 {
     float field = streetWaterWeight(worldPos);
+    if (gMaterial.w >= 2.0) return 0.0;                 // lacquer: a car has drops, not puddles
     if (field > 0.99) return smoothstep(0.5, 2.4, streetWater(worldPos.xz).x) * saturate(N.y * 6.0 - 5.0);
     float wet = saturate(gWet.x);
     if (wet < 0.08) return 0.0;
     float up = saturate(N.y);
-    float cell = weatherHash(floor(worldPos.xz * 1.65));
+    float cell = saturate((skyNoise(worldPos.xz * 1.65) - 0.5) * 1.5 + 0.5);     // patches, not squares
     float fine = weatherHash(worldPos.xz * 0.37);
     float hollow = cell * 0.70 + fine * 0.30;
     return saturate((wet - 0.22) * 1.55 - hollow * 0.95) * saturate(up * 1.35 - 0.40);

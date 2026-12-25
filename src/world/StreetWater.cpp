@@ -182,7 +182,10 @@ void StreetWater::update(float dt, const Vec3& focus, float rainMMH, float tempe
             const int from = a > b ? o : q, to = a > b ? q : o;
             const float have = cellMM(from);
             if (have <= 0.0f || m_site[to].cap == 0) return;
-            const float f = std::min(0.16f * std::fabs(a - b), have * 0.24f);
+            // Shallow water creeps over rough stone, deep water runs: the track of a
+            // wheel stays open for a second or two in a film and closes at once in a gutter.
+            const float k = clampf(have * 0.0012f, 0.004f, 0.16f);
+            const float f = std::min(k * std::fabs(a - b), have * 0.24f);
             m_next[from] -= f; m_next[to] += f;
         };
         for (int j = m_aj; j <= m_bj; ++j)

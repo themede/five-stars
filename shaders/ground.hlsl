@@ -123,7 +123,9 @@ float4 PSMain(VSOut i) : SV_Target
     // Rain ripples: a few overlapping cells so a downpour is a stipple, not
     // a grid of identical rings. Puddles take a harder hit - standing water
     // rings further than a damp pavement.
-    float rainAmt = saturate(gAtmos.z) * saturate(gWet.x) * fadeFine;
+    // Rings need water lying flat: none on a wall, and none on a car, whose drops
+    // are drawn by car_rain.hlsl.
+    float rainAmt = gMaterial.w >= 2.0 ? 0.0 : saturate(gAtmos.z) * saturate(gWet.x) * fadeFine * saturate(N.y * 5.0 - 4.0);
     if (rainAmt > 0.002)
     {
         float puddle = puddleMask(i.wpos, N);
