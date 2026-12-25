@@ -257,6 +257,12 @@ void Souls::decide(Soul& s) {
         struct Pick { SoulAim aim; float w; int who, place; };
         Pick best[5];
         int n = 0;
+        if (s.wish.aim != SoulAim::None) {
+            const Soul::Wish w = s.wish;
+            // What is on one's mind waits for the morning, but not for ever.
+            if (w.till < m_now) s.wish = Soul::Wish();
+            else if (s.of(SoulNeed::Sleep) < 0.9f && (free > 0.5f || w.keen > 1.5f) && (w.aim == SoulAim::Hide || (hour() > 7.5f && hour() < 22.5f))) { s.wish = Soul::Wish(); if (begin(s, w.aim, w.who, w.place)) return; }
+        }
         for (int i = 1; i < kSoulAims; ++i) {
             int who = kSoulNobody, place = -1;
             float w = want(s, (SoulAim)i, free, who, place);

@@ -29,8 +29,18 @@ float soulLeft(const SoulMemory& m, double now) {
     return m.weight * std::exp2(-(float)((now - m.at) / 24.0) / (soulFades(m.what) * (1.0f + 0.35f * (float)std::min<int>(m.times - 1, 8))));
 }
 
+// Would anybody else want to hear of it?
+static bool talkedOf(SoulWhat w) {
+    switch (w) {
+    case SoulWhat::Met: case SoulWhat::Missed: case SoulWhat::Praised: case SoulWhat::Paid: case SoulWhat::Repaid: case SoulWhat::Borrowed: case SoulWhat::Well: case SoulWhat::GotGift: case SoulWhat::Greeted:
+    case SoulWhat::HeardNews: case SoulWhat::Wet: case SoulWhat::Lonely: case SoulWhat::GoodDay: case SoulWhat::BadDay: case SoulWhat::NewFriend: return false;
+    default: return true;
+    }
+}
+
 void Souls::remember(Soul& s, SoulWhat w, float feel, float weight, int who, int place, float amount) {
     constexpr size_t kMost = 24;
+    if (who != kSoulPlayer && talkedOf(w)) { m_news[m_newsN % kNews] = { s.id, w, who, place, m_now, amount, feel, weight }; ++m_newsN; }
     // The mood of the hour goes into it.
     s.joy = clampf(s.joy + 0.18f * feel * weight, 0.0f, 1.0f);
     for (SoulMemory& m : s.memories)
@@ -53,6 +63,26 @@ void Souls::remember(Soul& s, SoulWhat w, float feel, float weight, int who, int
 
 void Souls::happens(int soul, SoulWhat what, float feel, float weight, int who, int place, float amount) {
     if (is(soul)) { Soul& s = m_all[(size_t)soul]; pass(s); remember(s, what, feel, weight, who, place, amount); }
+}
+
+void Souls::wish(int soul, SoulAim a, int who, int place, float hours, float keen, bool now) {
+    if (!is(soul)) return;
+    Soul& s = m_all[(size_t)soul];
+    if (s.wish.till > m_now && s.wish.keen > keen) return;
+    s.wish.aim = a; s.wish.who = who; s.wish.place = place; s.wish.till = m_now + hours; s.wish.keen = keen;
+    if (now && s.with < 0 && !s.going) think(soul);
+}
+
+void Souls::feels(int soul, int about, float like, float trust, float sore, bool make) {
+    if (!is(soul) || soul == about) return;
+    Soul& s = m_all[(size_t)soul];
+    SoulTie* t = tieOf(s, about);
+    if (!t) { if (!make) return; t = &bond(s, about, SoulKin::Regular, 0.0f, 0.25f, 0.02f); }
+    t->like = clampf(t->like + like, -1.0f, 1.0f); t->trust = saturate(t->trust + trust); t->sore = saturate(t->sore + sore);
+}
+
+void Souls::spoken(int firm, float better) {
+    if (firm >= 0 && firm < (int)m_firms.size()) { float& n = m_firms[(size_t)firm].name; n = saturate(n + better); }
 }
 
 void Souls::shake(int soul, float fear, float anger) {

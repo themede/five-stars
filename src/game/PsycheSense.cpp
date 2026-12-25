@@ -31,6 +31,7 @@ void Psyche::people(float dt) {
         PsySelf& s = m_all[p.key];
         if (s.key == 0 || s.life != p.life) { s = PsySelf(); s.key = p.key; s.there = true; meet(s, p); }
         s.there = true; s.body = p; s.changed = m_f.seconds;
+        if (p.soul >= 0 && only < 0) s.regard = p.regard;
         s.away = lengthXZ(p.pos - m_f.player);
     }
     for (auto i = m_all.begin(); i != m_all.end();) {

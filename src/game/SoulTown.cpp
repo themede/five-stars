@@ -234,7 +234,8 @@ std::string Souls::save() const {
     return o;
 }
 
-bool Souls::load(const std::string& text) {
+bool Souls::load(const std::string& text, double shift) {
+    const int days_ = (int)std::floor(shift / 24.0 + 0.5);
     std::istringstream in(text);
     std::string word, line;
     int version = 0;
@@ -266,7 +267,7 @@ bool Souls::load(const std::string& text) {
                 if (!(l >> what >> who >> place >> times >> when >> feel >> weight >> amount)) break;
                 if (what < 0 || what >= kSoulWhats || (who >= 0 && !is(who)) || place >= m_ground.size()) continue;
                 SoulMemory m;
-                m.what = (SoulWhat)what; m.who = who; m.place = place; m.times = (uint8_t)std::max(1, std::min(times, 255)); m.at = when; m.feel = clampf(feel, -1.0f, 1.0f); m.weight = clampf(weight, 0.0f, 1.0f); m.amount = amount;
+                m.what = (SoulWhat)what; m.who = who; m.place = place; m.times = (uint8_t)std::max(1, std::min(times, 255)); m.at = when + shift; m.feel = clampf(feel, -1.0f, 1.0f); m.weight = clampf(weight, 0.0f, 1.0f); m.amount = amount;
                 if (s.memories.size() >= 24) s.memories.erase(s.memories.begin());
                 s.memories.push_back(m);
             } else if (word == "t") {
@@ -274,7 +275,7 @@ bool Souls::load(const std::string& text) {
                 if (!(l >> who >> kin >> like >> trust >> close >> owes >> sore >> day_ >> days)) break;
                 if (kin < 0 || kin >= (int)SoulKin::Count || (who != kSoulPlayer && !is(who)) || who == id) continue;
                 SoulTie& k = bond(s, who, (SoulKin)kin, like, trust, close);
-                k.kin = (SoulKin)kin; k.like = clampf(like, -1.0f, 1.0f); k.trust = saturate(trust); k.close = saturate(close); k.owes = owes; k.sore = saturate(sore); k.day = (int16_t)day_; k.days = (int16_t)days;
+                k.kin = (SoulKin)kin; k.like = clampf(like, -1.0f, 1.0f); k.trust = saturate(trust); k.close = saturate(close); k.owes = owes; k.sore = saturate(sore); k.day = (int16_t)(day_ + days_); k.days = (int16_t)days;
             } else break;
         }
     }

@@ -220,6 +220,8 @@ struct Soul {
     bool        changed = false;         // is no longer what the seed made of them: goes into the save
     float       worked = 0.0f;           // hours not yet paid for
     bool        atWork = false;
+    // Something that has been put into his head: he does it when he next has a choice.
+    struct Wish { SoulAim aim = SoulAim::None; int who = kSoulNobody, place = -1; double till = 0.0; float keen = 0.0f; } wish;
     SoulWhy     why = SoulWhy::None;     // what the last thing failed for
     SoulAim     lost = SoulAim::None;    // ... and what it was
 
@@ -287,8 +289,15 @@ struct SoulFeed {
     float  rain = 0.0f, snow = 0.0f, degrees = 16.0f;
 };
 
+// What they believe of a place, by whoever keeps count of what they believe (SoulKnow.h).
+struct SoulLore {
+    virtual ~SoulLore() = default;
+    virtual float shuns(int soul, int place) const = 0;    // 0: nothing against it .. 1: not for the world; less than 0: well spoken of
+};
+
 class Souls {
 public:
+    SoulLore* lore = nullptr;
     // `known` come first, and keep their numbers.
     void init(SoulGround ground, uint32_t seed = 0x50A15u, const SoulSettings& settings = {}, std::vector<SoulKnown> known = {});
     // Goes on until the clock of the feed, or until so many seconds have been spent on it;
@@ -324,6 +333,14 @@ public:
     static constexpr size_t kTrips = 4096;
     size_t trips() const { return m_tripN; }
     const Trip& trip(size_t i) const { return m_trip[i % kTrips]; }
+    // What has happened to anybody that others might talk about, and who has talked with whom: two more such lists.
+    struct News { int soul = -1; SoulWhat what = SoulWhat::Met; int who = kSoulNobody, place = -1; double at = 0.0; float amount = 0.0f, feel = 0.0f, weight = 0.0f; };
+    struct Talked { int a = -1, b = -1, place = -1; double at = 0.0; float hours = 0.0f, warmth = 0.0f; bool quarrel = false, near_ = false; };
+    static constexpr size_t kNews = 4096, kTalked = 8192;
+    size_t news() const { return m_newsN; }
+    const News& news(size_t i) const { return m_news[i % kNews]; }
+    size_t talked() const { return m_talkedN; }
+    const Talked& talked(size_t i) const { return m_talked[i % kTalked]; }
     float late(int soul) const;                            // hours behind the shift that has begun
     // Somebody who is somewhere and has something to do soon does it now: true when he has set out.
     bool  setOut(int soul, float within);
@@ -336,12 +353,17 @@ public:
     void  happens(int soul, SoulWhat what, float feel, float weight, int who = kSoulNobody, int place = -1, float amount = 0.0f);
     void  shake(int soul, float fear, float anger);
     void  think(int soul);                                 // whatever they are at, they think again now
+    // Puts something into their head for the next hours. `now`: they drop what they are at.
+    void  wish(int soul, SoulAim a, int who, int place, float hours, float keen = 1.0f, bool now = false);
+    // What one thinks of another, moved by what one has heard. Makes the tie when there is none and `make`.
+    void  feels(int soul, int about, float like, float trust, float sore, bool make = false);
+    void  spoken(int firm, float better);                  // the name of a firm goes up or down
     // Between two who stand together: how it goes, and what comes of it. `hours` they have.
     struct Chat { int a = -1, b = -1; float warmth = 0.0f; bool quarrel = false, madeUp = false, invited = false, fresh = false; int date = -1; };
-    Chat  speak(int a, int b, float hours);
+    Chat  speak(int a, int b, float hours, bool seen = false);
 
     std::string save() const;
-    bool  load(const std::string& text);
+    bool  load(const std::string& text, double shift = 0.0);           // shift: hours by which now is later than it was then
 
     struct Counts {
         long long steps = 0, aims[kSoulAims] = {}, kept[kSoulAims] = {}, failed[(int)SoulWhy::Count] = {}, lost[kSoulAims][(int)SoulWhy::Count] = {}, again = 0, dropped = 0, dates = 0, met = 0, stoodUp = 0, talks = 0,
@@ -452,6 +474,9 @@ private:
     std::vector<int>      m_onWay, m_wayAt;                // m_wayAt: by soul, where in m_onWay
     std::vector<Trip>     m_trip = std::vector<Trip>(kTrips);
     size_t                m_tripN = 0;
+    std::vector<News>     m_news = std::vector<News>(kNews);
+    std::vector<Talked>   m_talked = std::vector<Talked>(kTalked);
+    size_t                m_newsN = 0, m_talkedN = 0;
     std::priority_queue<Due> m_due;
     float roll() { m_rng ^= m_rng << 13; m_rng ^= m_rng >> 17; m_rng ^= m_rng << 5; return (float)(m_rng >> 8) / 16777216.0f; }
 };

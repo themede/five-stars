@@ -26,7 +26,17 @@ int Souls::seek(const Soul& s, MindPlace k, int from, float most, int shop) cons
     a.n = mix(s.seed, 0x3000u + (uint32_t)((int)k * 32 + shop + 1));
     a.not_ = s.tried; a.nots = 4;
     a.piece = m_ground.at(from).piece;
-    return m_ground.pick(a);
+    int best = m_ground.pick(a);
+    if (!lore || best < 0) return best;
+    // Not where they say one gets poisoned; rather where a friend has eaten well.
+    float bad = lore->shuns(s.id, best);
+    for (int t = 0; t < 2 && bad > 0.25f; ++t) {
+        a.n = mix(a.n, 0x77u + (uint32_t)t);
+        const int o = m_ground.pick(a);
+        const float b = o < 0 ? 9.0f : lore->shuns(s.id, o);
+        if (b < bad) { bad = b; best = o; }
+    }
+    return bad > 0.9f ? -1 : best;
 }
 
 bool Souls::plan(Soul& s, float free) {

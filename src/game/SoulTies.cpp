@@ -142,7 +142,7 @@ bool Souls::couldLove(const Soul& a, const Soul& b) const {
 }
 
 // ---- two who stand together -----------------------------------------------------------------------------------
-Souls::Chat Souls::speak(int ia, int ib, float hours) {
+Souls::Chat Souls::speak(int ia, int ib, float hours, bool seen) {
     Chat c;
     c.a = ia; c.b = ib;
     if (!is(ia) || !is(ib) || ia == ib) return c;
@@ -163,7 +163,9 @@ Souls::Chat Souls::speak(int ia, int ib, float hours) {
     // It takes a temper, a reason, or both.
     auto edge = [&](const Soul& s, const SoulTie& t) { return 0.10f * s.trait(PsyTrait::Hot) + 0.55f * s.anger * (0.3f + s.trait(PsyTrait::Hot)) + 0.25f * t.sore - 0.10f * t.like - 0.08f * s.trait(PsyTrait::Patient) + (t.owes > 40.0f && day() - t.day > 5 ? 0.08f : 0.0f) + (t.kin == SoulKin::Rival ? 0.12f : 0.0f); };
     const float hot = 0.5f * (edge(a, ta) + edge(b, tb)) - 0.16f * c.warmth;
-    if (a.roll() < 0.45f * clampf(hot, 0.0f, 0.6f) * (0.35f + 0.65f * std::min(1.0f, hours))) { quarrel(a, b, clampf(0.25f + hot + 0.3f * a.roll(), 0.1f, 1.0f)); c.quarrel = true; return c; }
+    Talked& note = m_talked[m_talkedN++ % kTalked];
+    note = { ia, ib, a.place == b.place ? a.place : -1, m_now, hours, c.warmth, false, seen };
+    if (a.roll() < 0.45f * clampf(hot, 0.0f, 0.6f) * (0.35f + 0.65f * std::min(1.0f, hours))) { quarrel(a, b, clampf(0.25f + hot + 0.3f * a.roll(), 0.1f, 1.0f)); c.quarrel = note.quarrel = true; return c; }
     const float grow = std::sqrt(clampf(hours, 0.05f, 4.0f));
     auto warm = [&](Soul& s, SoulTie& t, const Soul& o) {
         t.like = clampf(t.like + 0.045f * grow * c.warmth * (1.0f - std::fabs(t.like)), -1.0f, 1.0f);

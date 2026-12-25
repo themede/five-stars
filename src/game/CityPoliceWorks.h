@@ -159,6 +159,7 @@ struct PoliceWorks {
     WalkNet*     walk = nullptr;
     const RoadNet* roads = nullptr;
     const PoliceTuning* tuning = nullptr;
+    const std::function<bool(int, PoliceAct, PoliceLook&, Vec3&)>* testify = nullptr;
     std::vector<PolicePost> posts;
     std::vector<ParkedAt> parked;
     std::vector<Vec3> hydrants, doorways, corners, ride;   // ride: the way round the park, on a horse
