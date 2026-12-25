@@ -5,7 +5,7 @@ Looked at: clay views without maps (`node tools/people_look/body.js <out> man=<r
 
 | # | Where | What is wrong | What to do | Size |
 |---|---|---|---|---|
-| 1 | Proportions | The woman is the man with small changes: half width at 1.35 m 225 against 243 mm, at the waist 219 against 219, same shoes, same jeans, same folds in the same places. Square shoulders in both | One body under the clothes per person (the CC0 MakeHuman body, as with the head): own shoulders, waist, hips, legs; clothes built over it | large |
+| 1 | Proportions | **Bodies made 2026-12-25, see `BODY.md`; clothes not moved onto them yet.** The woman is the man with small changes: half width at 1.35 m 225 against 243 mm, at the waist 219 against 219, same shoes, same jeans, same folds in the same places. Square shoulders in both | One body under the clothes per person (the CC0 MakeHuman body, as with the head): own shoulders, waist, hips, legs; clothes built over it | large |
 | 2 | Clothes | Sleeves and legs are straight tubes: no elbow, no knee, no calf, folds are even rings. Trouser ends flare out and stand off the boot | Bend and taper from the body; folds that start at the armpit, elbow, crotch and knee and die out; hem that rests on the boot | large |
 | 3 | Shoulder | The sleeve is a separate tube pushed into the torso: a step all round the armhole, seen from every side | Sleeve and torso as one surface, the seam as relief only | medium |
 | 4 | Collar and cuffs | Edges are thin as paper and stand off: a finger of air round the wrist, a wide ring round the neck; the skin behind them is dark | Turned edge 2 to 3 mm thick, tighter opening, skin going on inside | small |

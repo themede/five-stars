@@ -3,6 +3,7 @@
 // silhouette and of the atlas, so it follows every deformation and LOD.
 namespace residentBody {
 static TriMesh body;
+static bool SOCKS = true;
 
 static float oval(Vec3 p, Vec3 c, float rx, float ry, float rz) {
     Vec3 d = p-c;
@@ -96,14 +97,14 @@ static void fabric(const S& s, M& m, float border, bool trim, float line) {
     m.r = .83f; m.h = .00021f*fibre + .0003f*rib*(trim?1:.15f) + .0007f*sst(.003f,0,border);
     stitch(border-.007f,p.x+p.z+.7f*p.y,m,Vec3(.59f,.56f,.51f));
 }
-static void paint(const S& s, M& m) {
+static bool paint(const S& s, M& m) {                         // true: bare skin
     Vec3 p = s.P; float x = std::fabs(p.x), y = p.y, z = p.z;
     bool arm = s.d>.5f;
     if (!arm && y>=.694f && y<=1.037f) {
         float edge = std::min(y-.694f,1.037f-y);
         float panel = std::fabs(x-.146f-.04f*(y-.86f)-.005f*std::sin(y*20.f));
         fabric(s,m,edge,y>1.002f || edge<.019f,panel);
-        return;
+        return false;
     }
     if (FEMALE && !arm) {
         float scoop = 1.425f+.140f*sst(.0f,.093f,x);
@@ -111,19 +112,20 @@ static void paint(const S& s, M& m) {
         float edge = std::min(y-1.218f,std::min(scoop,opening)-y);
         if (edge>=0) {
             fabric(s,m,edge,y<1.249f || edge<.016f,std::fabs(x-.135f+.11f*(y-1.321f)));
-            return;
+            return false;
         }
     }
-    if (y<.175f) {
+    if (y<.175f && SOCKS) {
         fabric(s,m,.175f-y,y>.145f,1);
         m.c = m.c*.84f;
-        return;
+        return false;
     }
     float flush = std::exp(-sq((y-.5f)/.058f)) + (arm ? std::exp(-sq((y-1.17f)/.048f)) : 0);
     float spots = noise(p*112.f);
     auto px = tri(SW_SKIN,p,s.N,s.fw);
     m.c = mulv(cSkin,Vec3(1+.04f*flush,1-.055f*flush,1-.04f*flush))*(1+.030f*spots+.041f*fbm(p*25.f,3));
     m.r = .59f+.04f*spots; m.h = px.h*.65f;
+    return true;
 }
 static void build() {
     With k;
@@ -134,7 +136,7 @@ static void build() {
         DecOpt opt; opt.err = .00024f; opt.maxEdge = .018f; opt.spread = .40f;
         decimate(&f,body,opt);
     }
-    G.atlas = 0; G.group = gT; G.shade = kShadeSkin; G.paint = paint;
+    G.atlas = 0; G.group = gT; G.shade = kShadeSkin; G.paint = [](const S& s, M& m) { paint(s,m); };
     Wfn torso = wTorso(), leg[] = {wLeg(0),wLeg(1)}, foot[] = {wBoot(0),wBoot(1)}, arm[] = {wArm(0),wArm(1)};
     G.w = [=](const Vec3& p) {
         int i = p.x>0; float x = std::fabs(p.x), y = p.y;
