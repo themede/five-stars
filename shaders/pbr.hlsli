@@ -163,7 +163,7 @@ float3 directLight(Surface s, float3 L, float3 lightColor, float shadow)
         float3 wrapped = gSssLut.SampleLevel(gIblSamp, uv, 0).rgb;
         diffuseFall = lerp(diffuseFall, wrapped, s.sss);
         float w = saturate((rawNoL + .42) / 1.42);
-        diffuseFall = lerp(diffuseFall, w * lerp(float3(1.0,.80,.70), float3(.94,.94,.94), w), s.soft * .55);
+        diffuseFall = lerp(diffuseFall, w * lerp(float3(1.0,.88,.81), float3(.94,.94,.94), w), s.soft * .55);
     }
 
     return (Fd * diffuseFall + Fr * NoL) * lightColor * shadow;

@@ -351,9 +351,9 @@ float4 PSMain(VSOut i) : SV_Target
         // Fill from the sky, on the side the sun does not reach, and a rim
         // of the same sky so the silhouette is not a flat cutout.
         float fill = saturate(-NoL * 0.45 + 0.18);
-        c += gSky.rgb * baseColor * fill * 0.22;
+        c += gSky.rgb * baseColor * fill * (portrait ? .07 : 0.22);
         float rim = pow(1.0 - NoV, 2.6) * saturate(0.35 + NoL);
-        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * (portrait ? .13 : .40);
+        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * (portrait ? .06 : .40);
 
         // Thin skin in backlight: ears, nose wings, lips. Curvature is the
         // same estimate the Penner table uses, so a cheek (broad) stays
@@ -363,8 +363,9 @@ float4 PSMain(VSOut i) : SV_Target
         float back = saturate(-NoL);
         c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * (portrait ? .055 : .17);
         if (portrait) {
-            c += baseColor*gSky.rgb*.40*saturate(.55+.45*NoV);
-            c += sqrt(max(baseColor,0)) * gSky.rgb*.064*(1-saturate(NoL));
+            // Only a breath of extra sky. More, and the face shines in a shadow
+            // that everything round it lies in, and looks cut out and pasted.
+            c += baseColor*gSky.rgb*.09*ao*saturate(.55+.45*NoV);
         }
     }
     else if (raw == 106)
@@ -376,7 +377,7 @@ float4 PSMain(VSOut i) : SV_Target
         float jitter = (strandId - .5)*.16;
         float open = sh*smoothstep(-.35,.55,NoL)*lerp(.6,1.0,ao);
         c += gLightColor.rgb*(kajiya(T,L,V,90.0,N*(.07+jitter))*.030 + baseColor*kajiya(T,L,V,16.0,N*(-.10+jitter))*.30)*open;
-        c += gSky.rgb*(baseColor*.30 + .004)*kajiya(T,float3(0,1,0),V,10.0,N*jitter)*ao;
+        c += gSky.rgb*(baseColor*.55 + .012)*kajiya(T,float3(0,1,0),V,10.0,N*jitter)*ao;
         c += baseColor*gLightColor.rgb*sh*pow(saturate(dot(V,-L)),4.0)*.55;   // sun through the edge of the hair
     }
     else if (raw == SLICE_UNIQUE_CLOTH)
@@ -386,13 +387,13 @@ float4 PSMain(VSOut i) : SV_Target
         // Its colour is the cloth's own, lifted - a dyed fibre scatters its dye.
         float up = saturate(N.y * 0.5 + 0.5);
         float fill = saturate(0.42 - NoL * 0.45) * lerp(0.35, 1.0, up) * ao;
-        c += gSky.rgb * baseColor * fill * 0.55;
+        c += gSky.rgb * baseColor * fill * 0.12;
         float3 H = normalize(V + L);
         float3 tint = lerp(baseColor, sqrt(max(baseColor, 0.0)), 0.55);
         float sheen = sheenLobe(saturate(dot(N, H)), saturate(NoL), max(NoV, 0.05), 0.42);
         c += tint * gLightColor.rgb * sheen * saturate(NoL) * sh * 0.85;
         float graze = pow(1.0 - NoV, 3.0);
-        c += tint * gSky.rgb * graze * ao * 0.55;
+        c += tint * gSky.rgb * graze * ao * 0.16;
     }
     else if (raw == SLICE_UNIQUE)
     {
