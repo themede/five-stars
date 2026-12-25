@@ -2,7 +2,7 @@
 //  punch_view.cpp - the strikes on the residents' real meshes, frame by frame.
 //
 //    punch_view.exe <people dir> <out dir> <man,woman> <strike,...> <view,...> [every=2] [from=0] [tiles=16] [tile=300]
-//      strike: jab|cross|hook|guard, +l / +r the hand, +g from the guard, +m at a man
+//      strike: jab|cross|hook, +l / +r the hand, +g from the guard, +m at a man
 //      view:   front side other back top play fist elbow shoulder
 //  One sheet a person and strike: a row a view, a column a frame. The poses are
 //  punch_lab.h's, so punch_anatomy.exe has the numbers of the same frames.
