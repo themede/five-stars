@@ -23,7 +23,7 @@ inline void landmarks(Body& b) {
     h("bite_front", 0,-54,97); h("bite_canine", 19,-54,88); h("bite_premolar", 25.5f,-54,74); h("bite_molar", 28.5f,-54,56); h("bite_back", 29.5f,-53,44);  // where upper and lower teeth meet
     h("chin_front", 0,-86,f ? 92.f : 93.5f); h("chin", 0,-96,87); h("jaw_angle", f ? 48.f : 51.f, f ? -60.f : -62.f, 7); h("jaw_condyle", 50,-4,7); h("jaw_coronoid", 46,-2,31); h("jaw_canal", 26,-77,72);
     h("malar", 52,-10,75); h("zygoma", 66,-2,32);                                                                   // front of the cheekbone; widest point of its arch
-    m("hyoid", 0, f ? 1.572f : 1.566f, .044f); m("larynx", 0, f ? 1.549f : 1.544f, f ? .046f : .054f);              // front of the hyoid; the Adam's apple
+    m("hyoid", 0, f ? 1.580f : 1.575f, .043f); m("larynx", 0, f ? 1.560f : 1.555f, f ? .045f : .053f);              // front of the hyoid; the Adam's apple
     // trunk (owner: trunk)
     m("c7", 0, 1.518f, -.062f); m("sternal_notch", 0, 1.458f, .048f); m("sc_joint", .022f, 1.463f, .043f); m("xiphoid", 0, 1.272f, .092f);
     m("rib_low", f ? .112f : .125f, 1.135f, .030f); m("l4", 0, 1.062f, -.058f); m("sacrum", 0, 1.035f, -.070f); m("coccyx", 0, .925f, -.062f);
