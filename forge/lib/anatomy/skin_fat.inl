@@ -102,13 +102,15 @@ struct Flesh {
     Flesh(const Flesh&) = delete;
 
     // The finished skin at a point of the open pose.
-    float operator()(const Vec3& q) const {
-        const Vec3 p(std::fabs(q.x), q.y, q.z); float d = sampled(p) + folds(p);
+    float operator()(const Vec3& q) const { const Vec3 p(std::fabs(q.x), q.y, q.z); return forked(p, unforked(p)); }
+    // The same with thighs that touch run together, as a tape pulled round one of them must see it.
+    float unforked(const Vec3& p) const {
+        float d = sampled(p) + folds(p);
         for (const Item& i : forms) { const float o = length(maxV(maxV(i.lo-p, p-i.hi), Vec3(0,0,0))); if (o < .01f && o < d+.004f) d = smin(d, i.f(p), .003f); }
         if (p.y > 1.48f && p.x < .13f) d = src.carve(b, p, d);
-        if (p.y < .87f && p.x < .05f) d = smax(d, .0014f - (p.y < kFork ? p.x : std::sqrt(p.x*p.x + sq(p.y-kFork))), lerpf(.004f, .030f, smoothstep01((kFork-p.y)/.03f)));      // thighs that touch are two thighs: the skin turns back at the fork, however stout, and where they press together the rim is round
         return d;
     }
+    static float forked(const Vec3& p, float d) { return p.y > .87f || p.x > .05f ? d : smax(d, .0014f - (p.y < kFork ? p.x : std::sqrt(p.x*p.x + sq(p.y-kFork))), lerpf(.004f, .030f, smoothstep01((kFork-p.y)/.03f))); }      // thighs that touch are two thighs: the skin turns back at the fork, however stout, and where they press together the rim is round
     static constexpr float kFork = .848f;                                // height of the fork of the legs
     float meat(const Vec3& q) const { return sampled(Vec3(std::fabs(q.x), q.y, q.z)); }      // without lips, lids and ears
     // Fingers 1..5 and toes 6..10 (0: the rest) are kept apart half way between
@@ -120,7 +122,7 @@ struct Flesh {
         const float own = line(only); float other = 1; for (int k = std::max(a,only-1); k <= std::min(a+4,only+1); ++k) if (k != only) other = std::min(other, line(k)); return smax(d, .5f*(own-other) + .0004f, .0010f);
     }
     Vec3 grad(const Vec3& p, float e = 1e-3f, int k = 0) const { const Flesh& f = *this; return Vec3(f(p+Vec3(e,0,0),k)-f(p-Vec3(e,0,0),k), f(p+Vec3(0,e,0),k)-f(p-Vec3(0,e,0),k), f(p+Vec3(0,0,e),k)-f(p-Vec3(0,0,e),k))*(.5f/e); }
-    float girth(int i) const { const Tape& t = kTapes[i]; return measure(t, [&](const Vec3& p) { return (*this)(p); }); }
+    float girth(int i) const { const Tape& t = kTapes[i]; return measure(t, [&](const Vec3& p) { return unforked(Vec3(std::fabs(p.x), p.y, p.z)); }); }
     // How much of the wanted girth is left for fat once muscles and bones are in, metres of thickness.
     float roomFor(int i) const { return (wantedGirth(kTapes[i], b.who) - bare[i])/(2*kPi); }
 
@@ -142,7 +144,7 @@ struct Flesh {
         float t = 0;
         if (sa < 1 && sl < 1) {
             const float s = std::fabs(p.x)/std::max(1e-4f, std::sqrt(sq(p.x)+sq(p.z))), c = p.z/std::max(1e-4f, std::sqrt(sq(p.x)+sq(p.z))), fr = sq(std::max(0.f,c)), bk = sq(std::max(0.f,-c)), sd = s*s;
-            const float hip = fr*(f ? .70f : .80f) + bk*((f ? 1.30f : 1.15f)+.12f*clampf(w.v.buttocks,-2.f,2.f)) + sd*(f ? 1.20f : .95f), stout = std::min(1.f, w.over), big = clampf(.12f*w.v.belly - .22f*w.P + .18f*w.old, -.35f, .45f), waist = fr*((f ? 1.20f : 1.35f)+big) + bk*((f ? .75f : .60f)+.15f*stout) + sd*(f ? .95f : 1.10f), chest = fr*((f ? .75f : .85f)+.15f*stout) + bk*(.85f-.42f*stout) + sd*1.15f;
+            const float hip = fr*(f ? .70f : .80f) + bk*((f ? 1.30f : 1.15f)+.12f*clampf(w.v.buttocks,-2.f,2.f)) + sd*(f ? 1.20f : .95f), stout = std::max(std::min(1.f, w.over), .7f*saturate((F-.45f)*2)), big = clampf(.12f*w.v.belly - .22f*w.P + .18f*w.old, -.35f, .45f), waist = fr*((f ? 1.20f : 1.35f)+big) + bk*((f ? .75f : .60f)+.15f*stout) + sd*(f ? .95f : 1.10f), chest = fr*((f ? .75f : .85f)+.15f*stout) + bk*(.85f-.42f*stout) + sd*1.15f;
             const float h = smoothstep01((p.y-kTapes[0].y)/(1.06f-kTapes[0].y)), up = smoothstep01((p.y-1.15f)/.15f), pat = lerpf(lerpf(hip, waist, h), chest, up);
             t = pat*ofTrunk(p.y);
             t += sd*(1-w.dry)*std::min(F,.6f)*saturate(2-2*F)*(f ? .022f : .012f)*bell((p.y-1.090f)/.032f);                                         // the pad over the crest of the hip
@@ -312,7 +314,8 @@ private:
         for (int i = 0; i < (trunk ? n+1 : 2*n); ++i) {
             const float a = kPi*i/n, x = std::sin(a), z = std::cos(a); const Vec3 c = trunk ? Vec3(0,t.y,0) : t.limb == kArmTape ? Vec3(open.S.x,t.y,0) : Vec3(open.H.x,t.y,0);
             auto put_ = [&](const Vec3& p) { return trunk ? p : t.limb == kArmTape ? open.armOut(p) : open.legOut(p); };
-            const float wide = .26f+.12f*w.over; float far_ = trunk ? std::min(wide, x > .1f ? sideLimit(t)/x : 9.f) : t.limb == kLegTape ? .125f+.055f*w.over : .125f; if (t.limb == kLegTape) while (far_ > .02f && put_(c + Vec3(x,0,z)*far_).x < .0015f) far_ -= .002f;
+            const float wide = .26f+.12f*w.over; float far_ = trunk ? std::min(wide, x > .1f ? sideLimit(t)/x : 9.f) : std::max(t.limb == kLegTape ? .125f+.055f*w.over : .125f, 1.4f*wantedGirth(t, b.who)/(2*kPi));      // never shorter than what it is asked to read
+            if (t.limb == kLegTape) while (far_ > .02f && put_(c + Vec3(x,0,z)*far_).x < .0015f) far_ -= .002f;
             if (t.limb == kArmTape && t.y > 1.2f) { float r = .010f, was = -1; for (; r < far_; r += .003f) { const float d = f(put_(c + Vec3(x,0,z)*r)); if (d >= 0) { r -= .003f*d/std::max(1e-6f, d-was); break; } was = d; } q.push_back({x*r,z*r}); continue; }
             float r = far_, was = f(put_(c + Vec3(x,0,z)*r)); if (was < 0) { q.push_back({x*r,z*r}); if (trunk) q.push_back({-x*r,z*r}); continue; }
             for (r -= .004f; r > .008f; r -= .004f) { const float d = f(put_(c + Vec3(x,0,z)*r)); if (d < 0) { r += .004f*(-d)/(was-d); break; } was = d; }
@@ -342,7 +345,7 @@ private:
             bustSize = 0;
             const float sag = .020f*w.old + .010f*std::min(w.over,1.f), manly = w.f ? 1 : saturate((F-.7f)/.5f);
             if (manly > 0) {                                            // two balls run together: the full lower one and the slope above it; on a stout man a shallow one
-                const float R = w.f ? .058f + .024f*std::min(F,1.f) + .012f*w.over - .003f*std::min(M,1.f) + .0050f*clampf(w.v.breast,-2.f,2.5f) : .034f + .018f*(F-.7f), in_ = w.f ? .40f : .47f+.45f*(1-manly)+.12f; const Vec3 wall = front(.080f, 1.285f), up = front(.082f, 1.345f), low = wall + Vec3(.004f*w.over,-.004f-sag,-R*in_), high = up + Vec3(-.004f,-.5f*sag,-R*(in_+.15f));
+                const float R = w.f ? (F < .3f ? .052f + .044f*F : .058f + .024f*std::min(F,1.f)) + .012f*w.over - .003f*std::min(M,1.f) + .0050f*clampf(w.v.breast,-2.f,2.5f) : .034f + .018f*(F-.7f), in_ = w.f ? .40f : .47f+.45f*(1-manly)+.12f; const Vec3 wall = front(.080f, 1.285f), up = front(.082f, 1.345f), low = wall + Vec3(.004f*w.over,-.004f-sag,-R*in_), high = up + Vec3(-.004f,-.5f*sag,-R*(in_+.15f));
                 body.each([&](size_t i, const Vec3& p) { if (p.y < 1.12f || p.y > 1.46f || p.z < -.01f || p.x > .22f) return; const Vec3 q = p-low; const float e = (length(Vec3(q.x/1.10f, q.y, q.z*(w.f ? 1.10f : .98f))) - R); body.d[i] = smin(body.d[i], smin(e, length(p-high)-R*.74f, .045f), .026f); });
                 if (w.f) bustSize = R;
             }
