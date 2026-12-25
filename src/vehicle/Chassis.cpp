@@ -1013,7 +1013,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
     for (int i = 0; i < m_wheelsN; ++i) {
         WheelState& w = m_wheels[i];
         const ChassisAxle& ax = m_axle[i / 2];
-        const TyreSpec& tyre = ax.tyre;
+        const TyreSpec& rubber = ax.tyre;
         const float r = tyreRadius(i);
 
         // What a puncture actually costs. Three numbers, and between them they
@@ -1074,7 +1074,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         if (m_wheelWater[i] > 0.0f && !w.lost && m_waterY <= w.contactPoint.y + 0.02f) {
             const Vec3 flat = projectOnPlane(pv, n);
             const float over = length(flat);
-            const TyreWater tw = tyrewater::at(m_wheelWater[i], over, tyre.width, tyrewater::pressure(ax.nominal, infl));
+            const TyreWater tw = tyrewater::at(m_wheelWater[i], over, rubber.width, tyrewater::pressure(ax.nominal, infl));
             flatGrip *= tw.grip;
             w.afloat = 1.0f - tw.contact;
             // Never more than would stop this corner.
@@ -1082,46 +1082,14 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
             if (over > 0.01f) waterF = flat * (-w.waterDrag / over);
         }
 
-        // Slip ratio against a floor speed, so a standing wheel does not divide
-        // by nothing and report infinite slip.
-        const float ref = std::max(std::fabs(vLong), 1.5f);
+        const float ref = tyre::slipFloor(vLong);
         w.slipRatio = (w.omega * r - vLong) / ref;
+        tyre::relaxSlipAngle(rubber, vLong, vLat, dt, w.slipAngle);
 
-        // Lateral force needs rolling distance to build, not time: that is the
-        // relaxation length, and it is what stops the tyre from screaming into
-        // an oscillation the moment the car is nudged sideways at a standstill.
-        const float alphaTarget = std::atan2(-vLat, std::max(std::fabs(vLong), 1.0f));
-        const float build = saturate((std::fabs(vLong) + 0.8f) * dt /
-                                     std::max(tyre.relaxLat, 0.05f));
-        w.slipAngle += (alphaTarget - w.slipAngle) * build;
-
-        // Load sensitivity: the more you press a tyre, the less it gives back
-        // per newton. Weight transfer therefore always costs total grip.
-        const float mu = tyre.mu * m_grip * m_wheelGrip[i] * flatGrip *
-                         clampf(1.0f - tyre.loadSens * (w.load / ax.nominal - 1.0f),
-                                0.35f, 1.6f);
-
-        const float bk = tyre.Blong * w.slipRatio;
-        float fx = mu * w.load * std::sin(tyre.Clong * std::atan(bk));
-        float fy = mu * w.load * std::sin(tyre.Clat *
-                                          std::atan(tyre.Blat * w.slipAngle));
-
-        // Camber thrust: a leaning tyre pushes sideways the way it leans, even
-        // going dead straight. On a healthy car the cambers are zero and this
-        // line does nothing; on a car with a folded corner it is the reason it
-        // will not track straight however carefully it is driven.
-        fy += mu * w.load * 0.55f * w.camber;
-
-        // One contact patch, one friction budget: drive hard enough and the
-        // tyre stops steering. Understeer on power and a lift-off snap are both
-        // this line.
-        const float total = std::sqrt(fx * fx + fy * fy);
+        const float mu = tyre::friction(rubber, m_grip, m_wheelGrip[i], flatGrip, w.load, ax.nominal);
         const float limit = mu * w.load;
-        if (total > limit && total > 1.0e-3f) {
-            const float s = limit / total;
-            fx *= s;
-            fy *= s;
-        }
+        const tyre::Force push = tyre::force(rubber, mu, w.load, w.slipRatio, w.slipAngle, w.camber);
+        float fx = push.x, fy = push.y;
 
         // A tyre that slides along its length slides sideways with the same
         // rubber: the push is against the way the patch goes over the road, and
@@ -1130,7 +1098,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         const float slid = m_def ? saturate((std::fabs(w.slipRatio) - 0.15f) / 0.45f) : 0.0f;
         if (slid > 0.0f) {
             const float gx = w.omega * r - vLong, gy = -vLat;
-            const float g = limit * std::fabs(std::sin(tyre.Clong * std::atan(bk))) / std::max(std::sqrt(gx * gx + gy * gy), 0.05f);
+            const float g = limit * std::fabs(std::sin(rubber.Clong * std::atan(rubber.Blong * w.slipRatio))) / std::max(std::sqrt(gx * gx + gy * gy), 0.05f);
             fx = lerpf(fx, g * gx, slid);
             fy = lerpf(fy, g * gy, slid);
         }
@@ -1171,20 +1139,15 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         T += cross(w.contactPoint - m_pos, f);
         m_forces.tyre[i] = f;
 
-        // How hard the tyre resists a change in wheel speed. Past the peak the
-        // derivative goes negative and is dropped: that is wheelspin, and it is
-        // supposed to run away.
-        const float dShape = tyre.Clong * tyre.Blong *
-                             std::cos(tyre.Clong * std::atan(bk)) / (1.0f + bk * bk);
-        tyreK[i] = std::max(mu * w.load * dShape, 0.0f) * (r / ref) * r;
+        tyreK[i] = tyre::spinStiffness(rubber, mu, w.load, w.slipRatio, r, ref);
         // But the road may only stop the slip, not throw the wheel out the other
         // side of it: a light wheel past the peak did, and then a car standing
         // still pushed against itself with half its weight, a new way every
         // step. (On the move the seven cars are tuned with it.)
         const float slipW = std::fabs(w.omega - vLong / r);
-        if (slipW > 1.0e-4f && std::fabs(vLong) < 0.5f && m_drivePedal < 0.05f) tyreK[i] = std::max(tyreK[i], std::fabs(fx) * r / slipW - tyre.inertia / dt);
+        if (slipW > 1.0e-4f && std::fabs(vLong) < 0.5f && m_drivePedal < 0.05f) tyreK[i] = std::max(tyreK[i], std::fabs(fx) * r / slipW - rubber.inertia / dt);
 
-        const float roll = -tyre.rollResist * flatRoll * m_wheelRoll[i] * w.load * r *
+        const float roll = -rubber.rollResist * flatRoll * m_wheelRoll[i] * w.load * r *
                            clampf(w.omega * 2.0f, -1.0f, 1.0f);
         roadTorque[i] = stands ? 0.0f : -fx * r + roll - bt * clampf(w.omega * 2.0f, -1.0f, 1.0f);
         // The wedge lifts ahead of the axle, and so turns a floating wheel back:
@@ -1192,7 +1155,7 @@ void Vehicle::solveForces(float dt, const CarInput& in, Vec3& F, Vec3& T) {
         if (w.afloat > 0.0f && !stands)
             roadTorque[i] -= 0.05f * w.afloat * w.load * r * clampf(w.omega * 2.0f, -1.0f, 1.0f);
 
-        w.skid = saturate(std::sqrt(sq(w.slipRatio / 0.28f) + sq(w.slipAngle / 0.22f)) - 1.0f);
+        w.skid = tyre::skid(w.slipRatio, w.slipAngle);
     }
 
     // ---- 4. powertrain -----------------------------------------------------

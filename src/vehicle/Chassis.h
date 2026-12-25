@@ -25,6 +25,7 @@
 #include <memory>
 #include <vector>
 #include "Drivetrain.h"
+#include "Tyre.h"
 
 namespace pm {
 
@@ -56,22 +57,6 @@ struct SuspensionSpec {
     float antiRollFront = 0.45f;  // roll bar rate, as a fraction of the corner rate
     float antiRollRear  = 0.28f;
     float bumpStopRate  = 14.0f;  // multiplier on the rate past `travel`
-};
-
-// ------------------------------------------------------------------ tyre ----
-struct TyreSpec {
-    float radius     = 0.32f;
-    float width      = 0.21f;
-    float inertia    = 0.90f;   // kg m^2 per wheel, rim + tyre + brake disc
-    float mu         = 1.05f;   // peak friction at the nominal corner load
-    float loadSens   = 0.22f;   // mu lost per unit of load above nominal. This
-                                // single number is why a car understeers when
-                                // the outside front is overloaded in a corner.
-    float Blong = 10.0f, Clong = 1.50f;   // peaks near 17% slip ratio
-    float Blat  = 11.0f, Clat  = 1.42f;   // peaks near 9 degrees of slip angle
-    float relaxLat   = 0.45f;   // relaxation length, m: lateral force needs
-                                // rolling distance to build, not just time
-    float rollResist = 0.014f;
 };
 
 // ------------------------------------------------------------------ axle ----
