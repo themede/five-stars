@@ -25,6 +25,9 @@ const ballAt=(f,s)=>f?[29*s,1,70.2]:[30*s,.6,72.6];
 // profile points u,v : glabella.. ; y may be overruled by the front picture
 const prof=f=>f?{fore2:[1051,250],fore:[1091,360],glab:[1104,440],nas:[1096,525],bridge:[1131,590],tip:[1193,680],sub:[1118,745],ulip:[1136,800],sto:[1118,826],llip:[1126,862],ment:[1096,905],pog:[1102,965],menton:[1056,1021],throat:[846,1004],neck:[806,1080]}
  :{fore2:[1000,290],fore:[1040,420],glab:[1058,490],nas:[1042,548],bridge:[1085,630],tip:[1140,705],sub:[1078,765],ulip:[1088,828],sto:[1068,852],llip:[1076,885],ment:[1046,908],pog:[1076,985],menton:[1020,1080],throat:[815,1068],neck:[790,1130]};
+// the same plates, point by point from under the lower lip to the collar: man, woman
+const CHIN=[[[1046,908],[1060,918],[1079,935],[1085,955],[1090,980],[1091,1005],[1087,1035],[1077,1058],[1060,1076],[1035,1087],[1010,1091],[960,1089],[900,1083],[850,1077],[822,1078],[808,1105],[800,1150],[785,1190]],
+ [[1096,905],[1099,925],[1101,945],[1102,965],[1096,985],[1085,1004],[1070,1016],[1050,1021],[1010,1021],[970,1019],[930,1013],[890,1003],[850,998],[830,1000],[815,1012],[800,1050],[786,1100],[775,1150]]];
 const mv={fore2:5243,fore:3750,glab:237,nas:132,bridge:201,tip:5054,sub:343,ulip:466,sto:520,llip:495,lbot:491,ment:733,pog:5162,menton:780,throat:791,neck:809};
 function solve(A,b){const n=A.length,m=b[0].length;for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;[A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];const d=A[i][i];for(let r=i+1;r<n;r++){const k=A[r][i]/d;if(!k)continue;for(let c=i;c<n;c++)A[r][c]-=k*A[i][c];for(let c=0;c<m;c++)b[r][c]-=k*b[i][c]}}const x=b.map(r=>r.slice());for(let i=n-1;i>=0;i--)for(let c=0;c<m;c++){let s=b[i][c];for(let k=i+1;k<n;k++)s-=A[i][k]*x[k][c];x[i][c]=s/A[i][i]}return x}
 const D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
@@ -46,6 +49,9 @@ function eyeCurves(p,k){const e=p.eyes[k];if(e.c){const[o,t,n,b]=e.c;const arcOf
 const earR=[];faces.forEach(f=>f.kind==0&&f.q.forEach(([i,t])=>{const T=M.T[t];earR[i]=Math.min(Math.hypot(T[0]-.845,T[1]-.625),Math.hypot(T[0]-.845,T[1]-.343))}));
 function earMap(s,e,ox,s0,E0,f){const a=[7.348,.483],b=[6.823,.577],c=[7.16,.344];const A=e.top,B=e.bot,C=e.back;const m=[[a[0]-b[0],a[1]-b[1]],[c[0]-b[0],c[1]-b[1]]],d=m[0][0]*m[1][1]-m[0][1]*m[1][0];
  return v=>{const y=v[1]-b[0],z=v[2]-b[1],p=(y*m[1][1]-z*m[1][0])/d,q=(z*m[0][0]-y*m[0][1])/d;return[s*(ox-(.879-v[0]*s)*92),B[0]+p*(A[0]-B[0])+q*(C[0]-B[0]),B[1]+p*(A[1]-B[1])+q*(C[1]-B[1])]}}
+// middle line of the base from under the lower lip, round the chin, down the throat
+const comp_=i=>sst(.03,.12,nearD[i]);
+function chinChain(){const on=i=>Math.abs(V[i][0])<.003,out=[491];for(;;){const i=out[out.length-1];let b=-1,d=9;for(const g of vf.get(i)||[]){const Q=faces[g].q,k=Q.findIndex(a=>a[0]==i);for(const j of[Q[(k+1)%4][0],Q[(k+3)%4][0]])if(on(j)&&!out.includes(j)&&(out.length>1||V[j][1]<V[i][1])&&faces[g].kind!=1){const e=D(V[i],V[j]);if(e<d){d=e;b=j}}}if(b<0||V[b][1]<5.35)break;out.push(b)}return out}
 exports.fit=function(who,opt={}){const p=P[who],f=p.f,k=st(f);const E0=ballAt(f,1);
  // similarity first
  const s0=E0[0]/30.8;const base=V.map(v=>[v[0]*100*s0,(v[1]-7.284)*100*s0+E0[1],(v[2]-1.25)*100*s0+E0[2]]);
@@ -100,6 +106,20 @@ exports.fit=function(who,opt={}){const p=P[who],f=p.f,k=st(f);const E0=ballAt(f,
  const NK=[[-187,50,74,-80],[-160,44,65,-73],[-141,42,62,-67],[-125,43,61,-63],[-113,48,61,-61]];
  for(const i of used){const[x,y,z]=pos[i];const Y=y/k[1],w=sst(-118,-146,Y);if(!w||!neckV.has(i))continue;let r=0;while(r<3&&Y>NK[r+1][0])r++;const t=Math.max(0,Math.min(1,(Y-NK[r][0])/(NK[r+1][0]-NK[r][0]))),v=c=>mix(NK[r][c],NK[r+1][c],t);
   const W=v(2)*k[0]*(f?.835:1),fr=(v(1)-(f?7.5:0))*k[2],bk=(v(3)-(f?11:0))*k[2],p0=-15*k[2];const zz=z-p0,rz=zz>0?fr-p0:p0-bk,l=Math.hypot(x/W,zz/rz)||1;pos[i]=[mix(x,x/l,w),y,mix(z,p0+zz/l,w)]}
+ // the line from the lower lip round the chin to the throat, traced densely on the profile plate and
+ // matched by length: landmarks alone leave a pointed chin, a hollow under it and a sunken throat
+ {const TR=CHIN[f].map(q=>side(f,...q)),y0=side(f,...pr.llip)[0],y1=side(f,...pr.menton)[0],a0=mid.llip[1],a1=mid.menton[1];
+  const T=[[mid.lbot[1],mid.lbot[2]],...TR.map(([y,z])=>[y>y1?a0+(y-y0)*(a1-a0)/(y1-y0):y+a1-y1,z])].filter((q,i)=>!i||q[0]<mid.lbot[1]-2);
+  const chain=chinChain();const C=()=>chain.map(i=>[pos[i][1],pos[i][2]]);
+  const cum=P=>{const o=[0];for(let i=1;i<P.length;i++)o.push(o[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));return o};
+  let last=99;for(let it=0;it<3;it++){const c=C();let n=c.findIndex((q,i)=>i>8&&q[0]<T[T.length-1][0]);if(n<0)n=c.length-1;const cc_=c.slice(0,n+1),ct=cum(T),cb=cum(cc_);
+   const at=l=>{let i=0;while(i<ct.length-2&&ct[i+1]<l)i++;const q=(l-ct[i])/(ct[i+1]-ct[i]);return[mix(T[i][0],T[i+1][0],q),mix(T[i][1],T[i+1][1],q)]};
+   // the chin's lowest point stays with the lowest point of the plate
+   const low=P=>P.reduce((b,q,i)=>q[1]>P[0][1]-40&&q[0]<P[b][0]?i:b,0),lt=ct[low(T)],lb=cb[low(cc_)];
+   const res=cc_.map((q,i)=>{const l=cb[i]<lb?cb[i]/lb*lt:lt+(cb[i]-lb)/(cb[n]-lb||1)*(ct[ct.length-1]-lt);const t=at(l);return[t[0]-q[0],t[1]-q[1]]});
+   const worst=Math.max(...res.map(r=>Math.hypot(...r)));if(process.env.CHIN)console.log(who,it,'worst mm',worst.toFixed(1));if(worst>last)break;last=worst;
+   const next=pos.slice();for(const i of used){const[x,y,z]=pos[i];if(y>T[0][0]+12||z<5)continue;let W=1e-3,dy=0,dz=0,near=1e9;cc_.forEach((q,j)=>{const d=((y-q[0])**2+(z-q[1])**2)/49;near=Math.min(near,d);const w=Math.exp(-d);W+=w;dy+=w*res[j][0];dz+=w*res[j][1]});
+    const under=sst(-4,6,(mid.menton[1]+6)-y)*sst(75,55,z),wide=mix(17,30,under),k=Math.exp(-((x/wide)**2))*Math.exp(-Math.max(0,near-1)*.5)*sst(5,20,z)*comp_(i);next[i]=[x,y+dy/W*k,z+dz/W*k]}pos=next}}
  return{pos,name,src,dst,mid,p,L}};
 function cc(pos,fc){const N=pos.length,out=pos.slice(),fp=fc.map(f=>[0,1,2].map(c=>(pos[f.q[0]][c]+pos[f.q[1]][c]+pos[f.q[2]][c]+pos[f.q[3]][c])/4)),E=new Map(),vfc=[],ve=[];
  fc.forEach((f,i)=>f.q.forEach((a,k)=>{const b=f.q[(k+1)%4],key=a<b?a*1e6+b:b*1e6+a;let e=E.get(key);if(!e){e={a,b,f:[]};E.set(key,e);(ve[a]=ve[a]||[]).push(e);(ve[b]=ve[b]||[]).push(e)}e.f.push(i);(vfc[a]=vfc[a]||[]).push(i)}));
