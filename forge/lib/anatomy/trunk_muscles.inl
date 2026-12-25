@@ -114,7 +114,7 @@ inline void chestAndBelly(Meat& M) {
         const Vec3 at(sh.x+.007f, sh.y-.058f, .0150f); auto arm = [&](Vec3 p) { return snap(b, "humerus", p, .001f); }; std::vector<Vec3> to; for (int i = 0; i < 10; ++i) { const float v = i/9.f; to.push_back(arm(at + Vec3(0, lerpf(-.022f,.014f,sst(.15f,.95f,v)), .003f-.007f*v))); }
         std::vector<Vec3> a, d; for (int i = 0; i < 10; ++i) { const float v = i/9.f; a.push_back(lerp(from[i],to[i],.42f) + Vec3(.002f, .004f*v, .016f)); d.push_back(lerp(from[i],to[i],.74f) + Vec3(-.004f, .002f-.016f*v, .022f-.026f*v)); }
         Plate p({ from, a, d, to }, 40, 54); const float t = M.up;
-        p.thick([&](float u, float v) { const float e = std::pow(std::sin(kPi*std::pow(saturate(u*.95f+.02f),1.10f)),.65f), low = .72f+.40f*sst(.15f,.80f,v), cleft = std::exp(-sq((v-.255f)/.022f))*sst(1.f,.5f,u); return .0020f + (.0125f*t)*e*low*std::pow(rim(v,.14f),.7f) - .0016f*cleft*e + M.grain(v,11,.0004f)*e; });
+        p.thick([&](float u, float v) { const float e = std::pow(std::sin(kPi*std::pow(saturate(u*.95f+.02f),1.10f)),.65f), low = .72f+.40f*sst(.15f,.80f,v), cleft = std::exp(-sq((v-.255f)/.022f))*sst(1.f,.5f,u); const float fold = 1-.45f*sst(.50f,.90f,v)*sst(.50f,.78f,u); return .0020f + (.0125f*t)*e*low*fold*std::pow(rim(v,.14f),.7f) - .0016f*cleft*e + M.grain(v,11,.0004f)*e; });
         p.drape(M.over(.0005f,"pectoralis_minor serratus_anterior external_oblique clavicle"), [](const Vec3& q) { return normalizeSafe(Vec3(q.x*.7f,0,std::max(q.z,.01f)), Vec3(0,0,1)); }, 14, .16f, .10f); M.put("pectoralis_major", r.upperarm, p);
     }
 }
