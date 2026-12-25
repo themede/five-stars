@@ -181,6 +181,56 @@ static void testOverheatFadesTorque() {
           hot / std::max(ok, 1.0f));
 }
 
+// The order of firing: every engine's cycle is two turns, and what is known of
+// each one's sound is there to be heard.
+static void testFiring() {
+    std::printf("[firing] who fires when\n");
+    int wrong = 0;
+    for (int k = 0; k < (int)EngineKind::Count; ++k) {
+        const EngineFiring f = engineFiring(engineSpec((EngineKind)k));
+        for (int i = 0; i < f.count; ++i) wrong += f.at[i] < 0.0f || f.at[i] >= 720.0f || (i && f.at[i] <= f.at[i - 1]);
+    }
+    check(wrong == 0, "every cycle in order, inside two turns", wrong);
+    check(std::fabs(firingHz(engineSpec(EngineKind::InlineFour), 3000.0f) - 100.0f) < 1.0e-3f, "a four at 3000, Hz", firingHz(engineSpec(EngineKind::InlineFour), 3000.0f));
+    check(std::fabs(firingHz(engineSpec(EngineKind::V8Muscle), 3000.0f) - 200.0f) < 1.0e-3f, "a V8 at 3000, Hz", firingHz(engineSpec(EngineKind::V8Muscle), 3000.0f));
+    check(engineFiring(engineSpec(EngineKind::Electric)).count == 0, "an electric one does not fire", 0);
+    const EngineFiring v8 = engineFiring(engineSpec(EngineKind::V8Muscle));
+    int left = 0, twice = 0;
+    for (int i = 0; i < 8; ++i) { left += v8.bank[i] == 0; twice += v8.bank[i] == v8.bank[(i + 1) % 8]; }
+    check(left == 4 && twice == 2, "a V8's banks: four each, twice in a row on both", twice);
+}
+
+// Three motorcycles out of their papers. The figures are of such machines from
+// memory, not of any one.
+static void testMotorcycles() {
+    std::printf("[motorcycle] an engine from its papers\n");
+    struct Paper { const char* name; MotorDrive m; float kW[2]; };
+    MotorDrive four, twin, single;
+    four.litres = 0.6f; four.torque = 64.0f; four.torqueRpm = 9500.0f; four.powerRpm = 11500.0f; four.limiterRpm = 13000.0f;
+    four.gears = 6; four.firstGear = 2.75f; four.topGear = 1.0f; four.finalDrive = 5.8f;
+    twin.litres = 1.6f; twin.cylinders = 2; twin.layout = EngineLayout::VTwin; twin.torque = 125.0f; twin.torqueRpm = 3200.0f; twin.powerRpm = 5000.0f; twin.limiterRpm = 5600.0f;
+    twin.gears = 6; twin.firstGear = 3.3f; twin.topGear = 1.0f; twin.finalDrive = 3.0f;
+    single.litres = 0.125f; single.cylinders = 1; single.torque = 11.5f; single.torqueRpm = 6500.0f; single.powerRpm = 8500.0f; single.limiterRpm = 9500.0f;
+    single.gears = 5; single.firstGear = 2.8f; single.topGear = 0.9f; single.finalDrive = 9.0f;
+    const Paper papers[] = { { "600 four", four, { 55, 95 } }, { "1600 V-twin", twin, { 40, 70 } }, { "125 single", single, { 7, 12 } } };
+    for (const Paper& p : papers) {
+        Powertrain t;
+        t.init(motorPowertrain(p.m));
+        const float kW = t.engine().peakOutputKW();
+        std::printf("    %s\n", p.name);
+        check(kW > p.kW[0] && kW < p.kW[1], "power, kW", kW);
+        DriveInput in;
+        AxleState still;
+        still.inertia = 0.6f;
+        for (int i = 0; i < 240 * 5; ++i) t.update(1.0f / 240.0f, in, still);
+        const float want = t.spec().engine.idleRpm;
+        check(t.engine().running() && std::fabs(t.engine().rpm() - want) < 0.12f * want, "idles in neutral, rpm", t.engine().rpm());
+        bool down = true;
+        for (int g = 2; g <= t.gearCount(); ++g) down = down && t.totalRatio(g) < t.totalRatio(g - 1);
+        check(down && std::fabs(t.totalRatio(1) - p.m.firstGear * p.m.finalDrive) < 1.0e-3f, "each gear longer than the last, the first is", t.totalRatio(1));
+    }
+}
+
 int main() {
     testIdleHolds();
     testStallHysteresis();
@@ -189,6 +239,8 @@ int main() {
     testAntiLagHoldsBoost();
     testEvRegen();
     testOverheatFadesTorque();
+    testFiring();
+    testMotorcycles();
 
     std::printf("\n%s (%d failure%s)\n",
                 g_fail ? "FAILED" : "ALL OK", g_fail, g_fail == 1 ? "" : "s");

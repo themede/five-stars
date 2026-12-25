@@ -919,6 +919,9 @@ struct Panels : Pens {
         case PartKind::FifthWheel: fifthWheel(); break;
         case PartKind::Axle: axle(); break;
         case PartKind::LandingGear: legs(); break;
+        // A motorcycle's own: nothing plain to show yet, a model fills the slot.
+        case PartKind::Fork: case PartKind::SwingArm: case PartKind::Handlebar: case PartKind::Footpeg:
+        case PartKind::Fairing: case PartKind::Exhaust: case PartKind::Chain:
         case PartKind::Count: break;
         }
     }
@@ -952,7 +955,7 @@ std::vector<PanelMesh> plainPart(const VehicleDef& d, int part, const Vec3& pain
 }
 
 std::vector<PanelMesh> plainWheel(const VehicleDef& d, int station) {
-    const AxleDef& a = d.axles[(size_t)(station / 2)];
+    const AxleDef& a = d.axleAt(station);
     Pens out;
     const float w = a.tyreWidth, R = a.tyreRadius;
     const bool heavy = a.dual || a.ratedLoad > 2500.0f;
@@ -1014,6 +1017,7 @@ Vec3 usualPaint(const VehicleDef& d) {
     case VehicleClass::Truck: return Vec3(0.11f, 0.28f, 0.44f);
     case VehicleClass::Tractor: return Vec3(0.42f, 0.06f, 0.05f);
     case VehicleClass::Bus: return Vec3(0.74f, 0.50f, 0.08f);
+    case VehicleClass::Motorcycle:
     case VehicleClass::Trailer:
     case VehicleClass::Count: break;
     }

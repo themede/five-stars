@@ -2064,6 +2064,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                            rotate(vq, Vec3(0, 0, -1)), 900.0f);
     }
 
+    PlayerDrive driveInput;                 // the player's hands and feet at a wheel
     bool cockpitView = hasFlag(L"-cockpit");
     bool cockpitActive = false;
     float cabinYaw = 0.f, cabinPitch = -.125f;
@@ -3579,26 +3580,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
 
         CarInput drv;
+        if (!driving) driveInput.reset();
         if (driving) {
             // On foot the same keys mean walking, so the whole mapping swaps
-            // over rather than being shared: W is "go", and which way "go" is
-            // depends on the gear, exactly like an automatic.
-            const bool wantFwd  = win.mouseCaptured() && win.keyDown('W');
-            const bool wantBack = win.mouseCaptured() && win.keyDown('S');
-            const float along = carplay.car().speed();
-            if (carplay.car().pt().gear() >= 0) {
-                drv.throttle = wantFwd ? 1.0f : 0.0f;
-                drv.brake    = wantBack ? 1.0f : 0.0f;
-                if (wantBack && !wantFwd && along < 0.6f) drv.gearRequest = -1;
-            } else {
-                drv.throttle = wantBack ? 1.0f : 0.0f;
-                drv.brake    = wantFwd ? 1.0f : 0.0f;
-                if (wantFwd && !wantBack && along > -0.6f) drv.gearRequest = 1;
-            }
+            // over rather than being shared (game/DriveInput.h).
+            DriveKeys held;
             if (win.mouseCaptured()) {
-                drv.steer = (win.keyDown('D') ? 1.0f : 0.0f) - (win.keyDown('A') ? 1.0f : 0.0f);
-                drv.handbrake = win.keyDown(VK_SPACE) ? 1.0f : 0.0f;
+                held.ahead = win.keyDown('W');
+                held.back  = win.keyDown('S');
+                held.left  = win.keyDown('A');
+                held.right = win.keyDown('D');
+                held.hand  = win.keyDown(VK_SPACE);
             }
+            drv = driveInput.update(dt, held, carplay.car().speed(), carplay.car().pt().gear());
             if (demo) carAutopilot(totalTime, carplay.car().speed(), dt, carDemo, drv);
             if (entryDemo.throttle()) drv.throttle = 0.6f;
             if (carScript) { drv = CarInput(); drv.steer = carAt[4]; drv.throttle = carAt[5]; }

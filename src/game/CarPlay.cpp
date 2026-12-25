@@ -673,18 +673,6 @@ bool CarPlay::takeBlast(const Vec3& worldCenter, float energy, float radius) {
     return true;
 }
 
-void CarPlay::autoGear(CarInput& in) const {
-    const Powertrain& p = m_car.pt();
-    if (in.gearRequest != kGearKeep) return;         // the driver asked for one
-    if (p.gear() == 0 && in.throttle > 0.05f) { in.gearRequest = 1; return; }
-    if (p.spec().gearbox.automatic || p.gear() <= 0) return;
-
-    const float rpm = m_car.out().engineRpm;
-    const float up = lerpf(4200.0f, 6400.0f, saturate(in.throttle));
-    if (rpm > up && p.gear() < p.gearCount())      in.shiftUp = true;
-    else if (rpm < 1450.0f && p.gear() > 1)        in.shiftDown = true;
-}
-
 // ========================== rubber and smoke ================================
 // `WheelState::skid` is already the answer to "is this patch past its limit",
 // so neither of these is a driving effect bolted on top - they are the tyre

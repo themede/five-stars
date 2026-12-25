@@ -56,10 +56,33 @@ enum class EngineKind : int {
 };
 const char* engineName(EngineKind k);
 
+// --------------------------------------------------------------- layout -----
+// How the cylinders stand and in what order they fire. It changes no torque:
+// it is what the engine sounds like, how it shakes and what is seen of it.
+constexpr int kMaxCylinders = 12;
+enum class EngineLayout : int {
+    Inline = 0,         // evenly: a single, a twin, a four, a six
+    V,                  // evenly, bank after bank: a V6
+    CrossV8,            // evenly in all, unevenly in each bank: the burble
+    VTwin,              // 45 degrees on one crank pin: 315, then 405
+    None,               // electric
+    Count
+};
+const char* engineLayoutName(EngineLayout l);
+
+// The firings of one cycle, two turns of the crank.
+struct EngineFiring {
+    int     count = 0;                    // 0: it does not fire
+    float   at[kMaxCylinders] = {};       // degrees of 720, from the first, rising
+    uint8_t bank[kMaxCylinders] = {};     // 0 or 1: which exhaust it goes to
+};
+
 // ---------------------------------------------------------------- spec ------
 struct EngineSpec {
     const char* name  = "2.0 I4";
     EngineKind  kind  = EngineKind::InlineFour;
+    int          cylinders = 4;
+    EngineLayout layout    = EngineLayout::Inline;
 
     // ---- rev range ----
     float idleRpm       = 820.0f;
@@ -136,6 +159,11 @@ struct EngineSpec {
 };
 
 EngineSpec engineSpec(EngineKind k);
+EngineFiring engineFiring(const EngineSpec& s);
+// Firings a second: the note it sings.
+inline float firingHz(const EngineSpec& s, float rpm) {
+    return s.layout == EngineLayout::None ? 0.0f : rpm / 120.0f * (float)s.cylinders;
+}
 
 // --------------------------------------------------------------- audio ------
 // Everything a sound system needs without it knowing any physics. The one shot

@@ -1244,7 +1244,7 @@ void carHangs(const VehicleDef& d, CarDims& c) {
 }
 
 bool buildVehicleLattice(const VehicleDef& d, SoftBody& out, CarLattice& lat) {
-    if (d.axles.empty() || d.parts.empty() || d.parts[0].kind != PartKind::Frame) return false;
+    if (d.axles.empty() || d.singleTrack() || d.parts.empty() || d.parts[0].kind != PartKind::Frame) return false;
     lat = CarLattice();
     // A car's body in three pieces has a generator of its own, with a crash
     // tuned to a car's. A bus is one long shell on a low floor: as a truck.

@@ -138,6 +138,23 @@ enum class DieselKind : int {
 DieselDrive    dieselDrive(DieselKind k);
 PowertrainSpec dieselPowertrain(const DieselDrive& d);
 
+// ----------------------------------------------------------- motorcycles ----
+// The same for a motorcycle: what stands in its papers, and a box in one lump
+// with the engine. The clutch works by itself as a car's does.
+struct MotorDrive {
+    float litres = 0.0f;           // 0: none
+    int   cylinders = 4;
+    EngineLayout layout = EngineLayout::Inline;
+    float torque = 0.0f;           // Nm at the crank, at
+    float torqueRpm = 0.0f;        // ... this rpm
+    float powerRpm = 0.0f;         // where it gives the most power
+    float limiterRpm = 0.0f;
+    int   gears = 0;
+    float firstGear = 1.0f, topGear = 1.0f;   // the ones between close up toward the top
+    float finalDrive = 1.0f;       // primary drive x chain
+};
+PowertrainSpec motorPowertrain(const MotorDrive& m);
+
 // Wheel stations a vehicle may have: six axles, one a side. A pair of dual
 // tyres is one station (AxleDef::dual). Station 2a is the left end of axle a,
 // 2a + 1 the right: a car's are WheelFL, FR, RL, RR as they always were.

@@ -403,6 +403,58 @@ static void testByHand() {
     check(!load.empty() && nose > 0.04f * d.mass && nose < 0.15f * d.mass, "a drawbar's usual share of it on the eye, 4 to 15%, kg", nose);
 }
 
+// One wheel behind the other: the same text, the same checks, and the car's
+// chassis has to turn it away rather than give it four wheels.
+static void testSingleTrack() {
+    std::printf("a motorcycle\n");
+    const char* text =
+        "vehicle 1\n"
+        "name plain_600\n"
+        "class motorcycle\n"
+        "frame ladder\n"
+        "mass 190\n"
+        "cg 0 0.5 0.02\n"
+        "size 2.05 0.72 1.12\n"
+        "clearance 0.13\n"
+        "front 1.03\n"
+        "motor 0.6\n"
+        "  cylinders 4 inline\n  torque 64 9500\n  power_at 11500\n  limiter 13000\n  gears 6 2.75 1\n  final 5.8\n"
+        "axle 0.7\n  single\n  tyre 0.3 0.12\n  steer 1\n  brake 0.7\n  rated 180\n  spring fork\n  wheel 14\n"
+        "axle -0.7\n  single\n  tyre 0.31 0.18\n  drive\n  brake 0.3\n  rated 250\n  spring swing_arm\n  wheel 17\n"
+        "part frame\n  kind frame\n  at 0 0.62 0.02\n  half 0.13 0.2 0.36\n  kg 32\n  of aluminium\n"
+        "part engine\n  kind engine\n  on frame\n  at 0 0.4 0.06\n  half 0.2 0.2 0.2\n  kg 62\n  of aluminium\n  held bolted 60000\n"
+        "part fork\n  kind fork\n  on frame\n  at 0 0.6 0.56\n  half 0.1 0.3 0.2\n  kg 15\n  of aluminium\n  held bolted 50000\n"
+        "part arm\n  kind swing_arm\n  on engine\n  at 0 0.34 -0.42\n  half 0.12 0.05 0.28\n  kg 9\n  of aluminium\n  held bolted 50000\n"
+        "part bars\n  kind handlebar\n  on fork\n  at 0 0.93 0.45\n  half 0.36 0.05 0.06\n  kg 6\n  of aluminium\n  held bolted 9000\n"
+        "part tank\n  kind fuel_tank\n  on frame\n  at 0 0.86 0.14\n  half 0.15 0.1 0.22\n  kg 15\n  of steel\n  held bolted 9000\n"
+        "part seat\n  kind seat\n  on frame\n  at 0 0.8 -0.36\n  half 0.13 0.05 0.28\n  kg 7\n  of plastic\n  held bolted 6000\n"
+        "part tail\n  kind fairing\n  on seat\n  at 0 0.86 -0.8\n  half 0.09 0.06 0.2\n  kg 3\n  of plastic\n  held bolted 2000\n"
+        "part screen\n  kind fairing\n  on fork\n  at 0 0.96 0.65\n  half 0.16 0.14 0.15\n  kg 4\n  of plastic\n  held bolted 2000\n"
+        "part pipe\n  kind exhaust\n  on engine\n  at 0.17 0.4 -0.38\n  half 0.05 0.07 0.3\n  kg 6\n  of steel\n  side right\n  held bolted 6000\n";
+    VehicleDef d;
+    std::string err;
+    const bool read = readVehicleDef(text, d, err);
+    if (!read) std::printf("        %s\n", err.c_str());
+    check(read, "it reads", read);
+    const std::vector<std::string> bad = checkVehicleDef(d);
+    for (const std::string& b : bad) std::printf("        %s\n", b.c_str());
+    check(bad.empty(), "and can be built", (double)bad.size());
+    check(d.wheelCount() == 2 && d.wheelAt(0).x == 0.0f && d.wheelAt(1).z == -0.7f, "two wheels, both in the middle", d.wheelCount());
+    int wheels = 0;
+    for (const VehicleSlot& s : vehicleSlots(d)) wheels += s.wheel >= 0;
+    check(wheels == 2, "a slot for each", wheels);
+    VehicleDef again;
+    const std::string out = writeVehicleDef(d);
+    check(readVehicleDef(out, again, err) && writeVehicleDef(again) == out && again.motor.cylinders == 4 && again.axles[1].single, "written and read, the same", 1);
+    Vehicle car;
+    check(!car.init(d), "the car's chassis turns it away", 0);
+    d.axles[1].single = false;
+    check(!checkVehicleDef(d).empty(), "a single wheel and a pair on one vehicle is a mistake", (double)checkVehicleDef(d).size());
+    d.axles[1].single = true;
+    d.motor.cylinders = 0;
+    check(!checkVehicleDef(d).empty(), "and so is an engine of no cylinders", (double)checkVehicleDef(d).size());
+}
+
 // A file is a vehicle: nobody has to tell the code.
 static void testNamed() {
     std::printf("a vehicle by its file\n");
@@ -440,6 +492,7 @@ int main(int argc, char** argv) {
     testRejects();
     testText(argc > 1 && !std::strcmp(argv[1], "--write"));
     testByHand();
+    testSingleTrack();
     std::printf(g_fail ? "\nFAILED (%d failures)\n" : "\nall good (%d failures)\n", g_fail);
     return g_fail ? 1 : 0;
 }

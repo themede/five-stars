@@ -35,6 +35,7 @@
 #include "CarWater.h"
 #include "Character.h"
 #include "DoorWalk.h"
+#include "DriveInput.h"
 
 namespace pm {
 
@@ -119,9 +120,7 @@ public:
     // grip and wind come straight from Weather, exactly like the character's.
     void update(float dt, const CarInput& in, float grip, const Vec3& wind);
 
-    // A driver's right hand: keeps a manual gearbox in its band so the player
-    // only has to steer. Automatics already shift themselves.
-    void autoGear(CarInput& in) const;
+    void autoGear(CarInput& in) const { pm::autoGear(m_car, in); }
 
     // ---- the cockpit -------------------------------------------------------
     // Seat, wheel and pedals, in car space (see `cockpitFor` in anim/Seated.h).

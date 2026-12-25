@@ -9,7 +9,7 @@
 //
 //    vehicle 1                      the format's number, first
 //    name box_truck
-//    class truck                    car suv pickup van truck tractor bus trailer
+//    class truck                    car suv pickup van truck tractor bus trailer motorcycle
 //    frame ladder                   unibody ladder
 //    powertrain van                 a car's: hatch hot_hatch sports muscle rally van ev;
 //                                   none: a trailer. A truck has a diesel instead, below
@@ -30,17 +30,26 @@
 //        final 3.9
 //        converter                  an automatic; without it an automated clutch
 //
+//    motor 0.6                      a motorcycle's engine, litres. Then, about it:
+//        cylinders 4 inline         how many; inline v cross_v8 v_twin
+//        torque 64 9500             Nm, at this rpm
+//        power_at 11500             rpm of the most power
+//        limiter 13000              rpm
+//        gears 6 2.75 1             how many, the first and the top ratio
+//        final 5.8                  primary drive and chain together
+//
 //    axle 2.1                       z; front to back. Then, about this axle:
 //        track 1.9                  between the wheel stations' centres
 //        tyre 0.4 0.225             radius and width of one tyre
 //        dual                       two tyres a side
+//        single                     one wheel in the middle; no track then
 //        steer 1                    share of the wheel's angle
 //        drive
 //        brake 0.5                  share of all the braking
 //        handbrake
 //        load 2580                  kg it carries standing empty
 //        rated 3200                 kg it is built for
-//        spring solid_leaf          strut wishbone twist_beam solid_leaf solid_air bogie
+//        spring solid_leaf          strut wishbone twist_beam solid_leaf solid_air bogie fork swing_arm
 //        wheel 62                   kg of one station
 //
 //    part door_fl                   a parent before its children, the root first. Then:

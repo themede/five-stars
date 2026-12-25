@@ -32,7 +32,7 @@
 
 namespace pm {
 
-enum class VehicleClass : uint8_t { Car = 0, Suv, Pickup, Van, Truck, Tractor, Bus, Trailer, Count };
+enum class VehicleClass : uint8_t { Car = 0, Suv, Pickup, Van, Truck, Tractor, Bus, Trailer, Motorcycle, Count };
 
 // What carries the load. A unibody's shell IS the structure: crush it and the
 // car is bent. A ladder frame is two rails the cab and the box only sit on:
@@ -59,6 +59,8 @@ enum class PartKind : uint8_t {
     // the parent), and the legs a trailer stands on without a tractor
     Axle, LandingGear,
     Spoiler,                              // a lip or a wing over the tail
+    // a motorcycle's. Its frame, engine, tank, seat and lamps are the kinds above
+    Fork, SwingArm, Handlebar, Footpeg, Fairing, Exhaust, Chain,
     Count
 };
 
@@ -101,13 +103,16 @@ struct PartDef {
     int   side = 0;                   // -1 left, +1 right, 0 middle
 };
 
-enum class SuspensionKind : uint8_t { Strut = 0, Wishbone, TwistBeam, SolidLeaf, SolidAir, Bogie, Count };
+enum class SuspensionKind : uint8_t { Strut = 0, Wishbone, TwistBeam, SolidLeaf, SolidAir, Bogie, Fork, SwingArm, Count };
 
 struct AxleDef {
     float z = 0.0f;
     float track = 1.55f;              // centre to centre of the wheel stations
     float tyreRadius = 0.32f, tyreWidth = 0.21f;   // of one tyre
     bool  dual = false;               // two tyres a side
+    // One wheel in the middle instead of one a side; `track` says nothing then.
+    // All the axles of a vehicle or none: it is driven by vehicle/Bike, not Chassis.
+    bool  single = false;
     bool  steered = false, driven = false;
     float steerShare = 1.0f;          // of the front axle's angle; negative steers the other way
     float brakeShare = 0.5f;          // of the whole brake torque
@@ -130,12 +135,16 @@ struct VehicleDef {
     std::vector<PartDef> parts;       // a parent always before its children; [0] is the root
     CarKind powertrain = CarKind::Hatchback;   // a car's, unless it has a diesel of its own:
     DieselDrive diesel;               // litres > 0 (Drivetrain.h: dieselDrive() has the usual four)
+    MotorDrive  motor;                // litres > 0: a motorcycle's engine and box
     float cargo = 0.0f;               // kg on board now, spread over the cargo part
     bool  hasPowertrain = true;       // a trailer has none
     float steerLock = 0.61f;          // the inner front wheel at full lock, radians
     float brakeDelay = 0.0f;          // s from the pedal to three quarters of the force: air. 0: hydraulic
 
-    int  wheelCount() const { return (int)axles.size() * 2; }
+    // Stations: 2a and 2a + 1 are the ends of axle a; on single wheels, a is.
+    bool singleTrack() const { return !axles.empty() && axles[0].single; }
+    int  wheelCount() const { return (int)axles.size() * (singleTrack() ? 1 : 2); }
+    const AxleDef& axleAt(int station) const { return axles[(size_t)(singleTrack() ? station : station / 2)]; }
     int  part(const char* partName) const;            // -1 if none
     int  firstOf(PartKind k, int side = 2) const;     // 2: any side
     Vec3 wheelAt(int station) const;                  // hub centre, def axes

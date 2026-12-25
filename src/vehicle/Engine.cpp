@@ -70,6 +70,7 @@ EngineSpec engineSpec(EngineKind k) {
 
     case EngineKind::V6Turbo:
         s.name = "3.0 V6 twin turbo";
+        s.cylinders = 6; s.layout = EngineLayout::V;
         s.idleRpm = 760.0f;   s.peakTorqueRpm = 3000.0f; s.peakPowerRpm = 6000.0f;
         s.redlineRpm = 6700.0f; s.limiterRpm = 7000.0f;
         s.peakTorque = 230.0f; s.inertia = 0.26f;
@@ -82,6 +83,7 @@ EngineSpec engineSpec(EngineKind k) {
 
     case EngineKind::V8Muscle:
         s.name = "6.2 V8";
+        s.cylinders = 8; s.layout = EngineLayout::CrossV8;
         s.idleRpm = 700.0f;   s.stallRpm = 280.0f;
         s.peakTorqueRpm = 4600.0f; s.peakPowerRpm = 5900.0f;
         s.redlineRpm = 6100.0f; s.limiterRpm = 6400.0f;
@@ -129,6 +131,7 @@ EngineSpec engineSpec(EngineKind k) {
         // stall, no heat model worth the name and no fuel - an EV's energy is
         // metered in kWh somewhere else, so fuelUsed() stays at zero here.
         s.name = "permanent magnet motor";
+        s.cylinders = 0; s.layout = EngineLayout::None;
         s.idleRpm = 0.0f;     s.stallRpm = 0.0f;
         s.peakTorqueRpm = 4200.0f; s.peakPowerRpm = 4200.0f;
         s.redlineRpm = 13000.0f; s.limiterRpm = 15000.0f;
@@ -147,6 +150,30 @@ EngineSpec engineSpec(EngineKind k) {
     default: break;
     }
     return s;
+}
+
+// --------------------------------------------------------------- layout -----
+const char* engineLayoutName(EngineLayout l) {
+    static const char* const n[] = { "inline", "v", "cross_v8", "v_twin", "none" };
+    static_assert(sizeof n / sizeof n[0] == (size_t)EngineLayout::Count, "a name for each");
+    return (size_t)l < (size_t)EngineLayout::Count ? n[(size_t)l] : "?";
+}
+
+EngineFiring engineFiring(const EngineSpec& s) {
+    EngineFiring f;
+    if (s.layout == EngineLayout::None) return f;
+    f.count = std::min(std::max(s.cylinders, 1), kMaxCylinders);
+    for (int i = 0; i < f.count; ++i) {
+        f.at[i] = 720.0f * (float)i / (float)f.count;
+        f.bank[i] = s.layout == EngineLayout::V ? (uint8_t)(i & 1) : (uint8_t)0;
+    }
+    if (s.layout == EngineLayout::VTwin && f.count == 2) { f.at[1] = 315.0f; f.bank[1] = 1; }
+    if (s.layout == EngineLayout::CrossV8 && f.count == 8) {
+        // 1-8-7-2-6-5-4-3, odd ones on the left.
+        static const uint8_t side[8] = { 0, 1, 0, 1, 1, 0, 1, 0 };
+        for (int i = 0; i < 8; ++i) f.bank[i] = side[i];
+    }
+    return f;
 }
 
 // --------------------------------------------------------------- setup ------

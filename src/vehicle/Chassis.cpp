@@ -110,7 +110,7 @@ static bool saysNothingNew(const VehicleDef& d) {
 }
 
 bool Vehicle::init(const VehicleDef& def) {
-    if (def.axles.empty() || def.wheelCount() > kMaxWheels || !(def.mass > 0.0f)) return false;
+    if (def.axles.empty() || def.singleTrack() || def.wheelCount() > kMaxWheels || !(def.mass > 0.0f)) return false;
     if (saysNothingNew(def)) { init(def.powertrain); return true; }
     PowertrainSpec p = def.diesel.litres > 0.0f ? dieselPowertrain(def.diesel) : carSpec(def.powertrain);
     bool front = false, rear = false;

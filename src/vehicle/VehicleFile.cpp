@@ -46,7 +46,7 @@ std::string writeVehicleDef(const VehicleDef& d) {
     o.line("name", d.name);
     o.line("class", vehicleClassName(d.cls));
     o.line("frame", frameKindName(d.frame));
-    if (!d.hasPowertrain || d.diesel.litres <= 0.0f) o.line("powertrain", d.hasPowertrain ? powertrainName(d.powertrain) : "none");
+    if (!d.hasPowertrain || (d.diesel.litres <= 0.0f && d.motor.litres <= 0.0f)) o.line("powertrain", d.hasPowertrain ? powertrainName(d.powertrain) : "none");
     o.line("mass", num(d.mass));
     o.line("cg", num(d.cg));
     o.line("size", num(d.length) + " " + num(d.width) + " " + num(d.height));
@@ -66,10 +66,22 @@ std::string writeVehicleDef(const VehicleDef& d) {
         o.sub("final", num(e.finalDrive));
         if (e.converter) o.sub("converter");
     }
+    if (d.hasPowertrain && d.motor.litres > 0.0f) {
+        const MotorDrive& m = d.motor;
+        o.s += '\n';
+        o.line("motor", num(m.litres));
+        o.sub("cylinders", std::to_string(m.cylinders) + " " + engineLayoutName(m.layout));
+        o.sub("torque", num(m.torque) + " " + num(m.torqueRpm));
+        o.sub("power_at", num(m.powerRpm));
+        o.sub("limiter", num(m.limiterRpm));
+        o.sub("gears", std::to_string(m.gears) + " " + num(m.firstGear) + " " + num(m.topGear));
+        o.sub("final", num(m.finalDrive));
+    }
     for (const AxleDef& a : d.axles) {
         o.s += '\n';
         o.line("axle", num(a.z));
-        o.sub("track", num(a.track));
+        if (a.single) o.sub("single");
+        else o.sub("track", num(a.track));
         o.sub("tyre", num(a.tyreRadius) + " " + num(a.tyreWidth));
         if (a.dual) o.sub("dual");
         if (a.steered) o.sub("steer", num(a.steerShare));
@@ -146,7 +158,7 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
     Reader r;
     std::istringstream in(text);
     std::string row;
-    enum { Head, Diesel, Axle, Part } where = Head;
+    enum { Head, Diesel, Motor, Axle, Part } where = Head;
     bool begun = false;
     auto done = [&](bool ok) { err = r.err; return ok; };
     while (std::getline(in, row)) {
@@ -169,6 +181,10 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
             ok = r.one(d.diesel.litres);
             if (ok && d.diesel.litres <= 0.0f) ok = r.fail("a diesel of no litres");
             where = Diesel;
+        } else if (k == "motor") {
+            ok = r.one(d.motor.litres);
+            if (ok && d.motor.litres <= 0.0f) ok = r.fail("an engine of no litres");
+            where = Motor;
         } else if (k == "axle") {
             AxleDef a;
             ok = r.one(a.z);
@@ -211,10 +227,30 @@ bool readVehicleDef(const std::string& text, VehicleDef& d, std::string& err) {
             else if (k == "final") ok = r.one(e.finalDrive);
             else if (k == "converter") { ok = r.words(0, "nothing"); e.converter = true; }
             else ok = r.fail("\"" + k + "\" says nothing about a diesel");
+        } else if (where == Motor) {
+            MotorDrive& m = d.motor;
+            if (k == "cylinders") {
+                float n = 0.0f;
+                ok = r.words(2, "how many and how they stand") && r.number(1, n) && r.named(2, engineLayoutName, m.layout);
+                if (ok && (n < 1.0f || n > (float)kMaxCylinders || n != std::floor(n))) ok = r.fail("\"" + r.w[1] + "\" is not a number of cylinders");
+                if (ok) m.cylinders = (int)n;
+            }
+            else if (k == "torque") ok = r.words(2, "Nm and rpm") && r.number(1, m.torque) && r.number(2, m.torqueRpm);
+            else if (k == "power_at") ok = r.one(m.powerRpm);
+            else if (k == "limiter") ok = r.one(m.limiterRpm);
+            else if (k == "gears") {
+                Vec3 v;
+                ok = r.three(v);
+                if (ok && (v.x < 1.0f || v.x > (float)kMaxGears || v.x != std::floor(v.x))) ok = r.fail("\"" + r.w[1] + "\" is not a number of gears, 1 to " + std::to_string(kMaxGears));
+                if (ok) { m.gears = (int)v.x; m.firstGear = v.y; m.topGear = v.z; }
+            }
+            else if (k == "final") ok = r.one(m.finalDrive);
+            else ok = r.fail("\"" + k + "\" says nothing about a motorcycle's engine");
         } else if (where == Axle) {
             AxleDef& a = d.axles.back();
             if (k == "track") ok = r.one(a.track);
             else if (k == "tyre") ok = r.words(2, "a radius and a width") && r.number(1, a.tyreRadius) && r.number(2, a.tyreWidth);
+            else if (k == "single") { ok = r.words(0, "nothing"); a.single = true; }
             else if (k == "dual") { ok = r.words(0, "nothing"); a.dual = true; }
             else if (k == "steer") { ok = r.one(a.steerShare); a.steered = true; }
             else if (k == "drive") { ok = r.words(0, "nothing"); a.driven = true; }

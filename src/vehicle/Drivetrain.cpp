@@ -147,6 +147,41 @@ PowertrainSpec carSpec(CarKind k) {
     return p;
 }
 
+// ----------------------------------------------------------- motorcycles ----
+PowertrainSpec motorPowertrain(const MotorDrive& m) {
+    PowertrainSpec p;
+    EngineSpec& e = p.engine;
+    e = engineSpec(EngineKind::Motorcycle);    // a 600 four; the rest goes by the size
+    const float size = m.litres / 0.6f;
+    e.name = "motorcycle engine";
+    e.cylinders = m.cylinders; e.layout = m.layout;
+    e.peakTorque = m.torque;
+    e.peakTorqueRpm = m.torqueRpm; e.peakPowerRpm = m.powerRpm;
+    e.limiterRpm = m.limiterRpm; e.redlineRpm = 0.96f * m.limiterRpm;
+    e.idleRpm = clampf(0.1f * m.limiterRpm, 900.0f, 1400.0f);
+    e.stallRpm = 0.46f * e.idleRpm;
+    e.starterRpm = 0.63f * e.idleRpm; e.starterTorque *= size;
+    // A few big pistons need a heavier wheel to get from one stroke to the next.
+    e.inertia *= size * std::sqrt(4.0f / (float)std::max(m.cylinders, 1));
+    e.frictionNm *= size; e.pumpingNm *= size; e.idleFlow *= size;
+    e.frictionPerRad *= size;
+
+    GearboxSpec& g = p.gearbox;
+    g = gearboxSpec(GearboxKind::Bike6);
+    g.name = "motorcycle box";
+    g.gearCount = std::min(std::max(m.gears, 1), kMaxGears);
+    for (int i = 0; i <= kMaxGears; ++i) g.ratios[i] = 0.0f;
+    // Even steps of road speed per rpm: the ratios run evenly the other way up.
+    for (int i = 1; i <= g.gearCount; ++i) {
+        const float t = (float)(i - 1) / (float)std::max(g.gearCount - 1, 1);
+        g.ratios[i] = 1.0f / lerpf(1.0f / m.firstGear, 1.0f / m.topGear, t);
+    }
+    g.finalDrive = m.finalDrive;
+    p.layout = DriveLayout::RWD;
+    p.rearDiff.kind = DiffKind::Locked;        // one wheel
+    return p;
+}
+
 // ------------------------------------------------------ trucks and buses ----
 DieselDrive dieselDrive(DieselKind k) {
     DieselDrive d;
@@ -188,6 +223,7 @@ PowertrainSpec dieselPowertrain(const DieselDrive& d) {
     e.redlineRpm = 1.25f * d.ratedRpm;
     e.limiterRpm = 1.15f * d.ratedRpm;
     e.cutResume = 60.0f;
+    e.cylinders = d.litres > 6.0f ? 6 : 4;
     e.inertia = 0.27f * d.litres;              // a long stroke and a 430 mm flywheel
     e.frictionNm = 7.0f * d.litres;
     e.frictionPerRad = 0.055f * d.litres;
