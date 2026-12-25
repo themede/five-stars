@@ -59,6 +59,7 @@ bool WallClimb::begin(const LedgeOffer& o, const Character& me, const Pose& pose
     m_box = o.box;
     m_boxAt = m_boxes && o.box >= 0 && o.box < (int)m_boxes->size() ? (*m_boxes)[(size_t)o.box].center : Vec3();
     m_done = m_slipped = false;
+    m_fresh = true;                  // and the tap that began it is not a second one
     m_wasDown = true;                // the key that brought him here is still held
     m_back = 0.0f;
     return true;
@@ -77,7 +78,8 @@ void WallClimb::update(float dt, const Vec3& way, bool space, bool letGo, Charac
     ClimbInput in;
     const float along = dot(way, right), into = -dot(way, n);
     in.along = std::fabs(along) > 0.5f ? along : 0.0f;
-    in.up = space || into > 0.7f;
+    in.up = (space && !m_fresh) || into > 0.7f;
+    m_fresh = false;
     m_back = into < -0.7f ? m_back + dt : 0.0f;
     in.drop = gone || (letGo && !m_wasDown) || m_back > 0.25f;
     m_wasDown = letGo;
@@ -98,6 +100,26 @@ void WallClimb::update(float dt, const Vec3& way, bool space, bool letGo, Charac
             me.teleport(feet);
         }
         me.setVelocity(Vec3(v.x, 0.0f, v.z));
+    }
+}
+
+void WallClimb::fingers(HandGoal goal[2]) const {
+    if (!active()) return;
+    // The palm is against the wall and the knuckles are at its edge: all the way
+    // from there to the top is a bend of the fingers.
+    static const HandPose hook = [] {
+        const float d = PI / 180.0f;
+        HandPose p = handPose(HandShape::Flat);
+        const float bend[3] = { 80.0f, 16.0f, 12.0f };
+        for (int f = kIndex; f < kFingers; ++f) for (int j = 0; j < 3; ++j) p.flex[f][j] = bend[j] * d;
+        return p;
+    }();
+    const bool air = m_climb.stage() == ClimbStage::Leap;
+    for (int i = 0; i < 2; ++i) {
+        const float h = m_climb.hooked(i) * (air ? 0.25f : m_climb.gripping(i) ? 1.0f : 0.6f);
+        goal[i].pose = lerp(handPose(HandShape::Flat), hook, h);
+        goal[i].rate = 24.0f;
+        goal[i].holds = !air;
     }
 }
 

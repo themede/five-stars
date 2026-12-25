@@ -18,6 +18,7 @@
 // =============================================================================
 #pragma once
 #include <vector>
+#include "../anim/Hands.h"
 #include "../body/Climb.h"
 #include "Character.h"
 #include "Crowd.h"
@@ -53,8 +54,8 @@ public:
     // Somebody hit him while he hung there.
     void knockedOff() { m_climb.cancel(); m_done = false; m_slipped = true; }
 
-    // For the fingers: this hand is on the edge.
-    bool holds(int side) const { return m_climb.gripping(side); }
+    // The fingers: hooked over the edge while he hangs, flat once he presses.
+    void fingers(HandGoal goal[2]) const;
     Climb& climb() { return m_climb; }
 
 private:
@@ -68,7 +69,7 @@ private:
     int   m_box = -1;
     Vec3  m_boxAt;
     ClimbEnd m_end = ClimbEnd::None;
-    bool  m_done = false, m_slipped = false, m_wasDown = false;
+    bool  m_done = false, m_slipped = false, m_wasDown = false, m_fresh = false;
     float m_back = 0.0f;
 };
 

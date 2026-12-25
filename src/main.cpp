@@ -5510,7 +5510,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 cue.fist[i] = fists.clenched(i);
                 cue.push[i] = heroBrush.palm(i) > 0.35f;
             }
-            heroHands.update(dt, cue, playerBones[rig.hand[0]], playerBones[rig.hand[1]]);
+            HandGoal fingers[2];
+            handGoals(cue, fingers);
+            heroWall.fingers(fingers);
+            heroHands.update(dt, fingers, playerBones[rig.hand[0]], playerBones[rig.hand[1]]);
         }
         if ((int)playerBones.size() > rig.head) {
             const Mat4& head = playerBones[rig.head];
