@@ -174,7 +174,6 @@ Bare man, muscle 0, .5, 1 and figure 4: chest 88.5, 91.9, 94.5, 99.8 (without ar
 
 ## Left
 
-* A narrow waist on a broad pelvis (woman 112) still shows a ledge at the crest: `review_people.png`, last row.
 * Skinned heavy chest is still round below, and the belly of a dry bodybuilder shows its blocks only faintly: the skin closes grooves narrower than 25 mm.
 * Seeds 1 to 6 differ by one to three centimetres in the trunk; strongly different trunks come with other numbers, see the lower row of the picture.
 * The skin should add fat of the belly on top of the pushed wall, not instead of it: `TrunkForm::gut` is what the wall has already given.
@@ -184,6 +183,23 @@ Bare man, muscle 0, .5, 1 and figure 4: chest 88.5, 91.9, 94.5, 99.8 (without ar
 * The upper arm at x .175 leaves too little room beside a chest of this girth: arm and flank overlap in the bind pose.
 * The deep turners of the thigh are one sheet with two clefts, not five muscles.
 * The skin's rays (`skin_wrap.inl`, `meet`) stop at the first way out of the flesh: any cave left anywhere makes a pit. A test "no muscle outside the skin" would catch it.
+
+## Rounds 3 and 4, and what was begun beyond
+
+The order changed on the way: two rounds, then ten, at last four. Rounds 5, 6, 7 and 9 were already looked at; what could be corrected here was, the rest is handed over.
+
+| Found | Round | Corrected |
+| --- | --- | --- |
+| Shelf at a woman's hip bone | 3, 4 | crest .134 instead of .141, slimmer `gluteus_medius`, waist runs out slower: one curve |
+| Two hollows beside the spine at the last ribs, on everybody | 3, 5, 6 | `erector_spinae` thin on the ribs and thick below them: the back falls 1 to 7 mm every 2 cm, it was up to 11 |
+| Trapezius 9 to 10 mm off the muscles of the nape, 23 on the bodybuilder with a bump | 3, skull | a thin sheet on the nape in strong men too: 5 to 8 mm; it grows on the slope to the shoulder |
+| Bag-like chest of the bodybuilder | 3 | lower fibres thinner |
+| Same muscle at 20 and 75 | 7 | an eighth less at 80 |
+| Belly fold jumped by .45 in one frame when both legs passed level sideways or back | 9 | a smooth measure; test: legs turned degree by degree, at most .06 a degree |
+| Two lists made anew for every point of the sacrum, a hull asked where none is wanted, sheets under 2.3 mm | 9 | done once, skipped, 2.3 mm |
+
+Pictures: `round3_before_after.png` (man, woman, bodybuilder: before round 3 left, the end right), `round4_before_after.png`, `movement_*.png`.
+After the merge with the skull: 18 of 18 runs of the trunk test green, `anatomy_move` green.
 
 ## Movement (`trunk_move.inl`, test `forge/tests/anatomy_move.cpp`)
 
