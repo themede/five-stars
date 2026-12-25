@@ -13,7 +13,7 @@
 //  not drawn at all.
 // =============================================================================
 #pragma once
-#include "WardrobeFile.h"
+#include "WardrobeFit.h"
 #include "WardrobeItems.h"
 #include "../render/Renderer.h"
 #include <memory>
@@ -36,14 +36,6 @@ std::vector<std::string> outfitLines(const Outfit& o);
 bool readOutfitLine(const char* text, Outfit& o);
 // "tee_crew:2,jeans_straight": items with their dyes, for command lines and tools.
 Outfit outfitFromList(const char* text);
-
-// A garment as the file has it.
-struct ClothData {
-    ClothHeader head = {};
-    std::vector<ClothVertex> v[3]; std::vector<uint16_t> i[3];
-    std::vector<CellSpan> span; std::vector<float> hat;
-    bool read(const std::string& path, std::string& error);
-};
 
 class Wardrobe {
 public:
@@ -68,27 +60,20 @@ public:
     float fitMs() const { return m_fitMs; }
 
 private:
-    struct GpuVertex { float pos[3]; int16_t nrm[4]; int8_t tan[4]; float uv[2]; uint8_t bone[4], weight[4], seam[4], kind[4]; };      // 48 bytes, matches kLayout
     struct Garment {
         std::string id; ClothData data; int item = -1, slot = 0;
         gpu::DeviceBuffer* vb[kLods] = {}; gpu::DeviceBuffer* ib[kLods] = {}; uint32_t count[kLods] = {};
         gpu::ConstantBuffer* cb = nullptr; uint8_t dye = 255;
         void release();
     };
-    struct BodyPart { std::vector<SkinVertex> v; std::vector<uint32_t> i; std::vector<uint16_t> cell; };
 
-    bool loadBody(const std::string& dir, const std::string& resident, std::string& error);
     void fit(Renderer& gfx);
-    void pressUnder(int lod, std::vector<std::vector<GpuVertex>>& verts, const std::vector<std::vector<float>>& top, const std::vector<uint8_t>& hide) const;
-    void raiseOver(int lod, std::vector<std::vector<GpuVertex>>& verts) const;
     void paint(Renderer& gfx, Garment& g, int dye);
     void rayCopy(Renderer& gfx);
 
     bool m_ready = false, m_hat = false;
     std::string m_dir;
-    std::vector<BodyCell> m_cells;
-    std::vector<std::vector<uint16_t>> m_near;           // the cells round each cell
-    BodyPart m_body[kLods], m_headData[kLods];
+    FitBody m_bare;                                      // the skin, the head and the net of cells
     GpuMesh m_skin[kLods], m_head[kLods];
     GpuMesh m_ray;                                       // all that is worn as one plain mesh, for the traced light
     std::vector<SkinVertex> m_rayV; std::vector<uint32_t> m_rayI; std::vector<uint16_t> m_rayOf;   // and which garment and material a vertex is
