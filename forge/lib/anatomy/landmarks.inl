@@ -15,6 +15,7 @@ inline void faceMarks(Body& b) {
     b.mark("stomion", front + (f ? V(0,-.0003f,.0085f) : V(0,.0020f,.0085f))); b.mark("cheilion", canine + (f ? V(.0058f,-.0008f,.0049f) : V(.0065f,.0013f,.0045f)));
     b.mark("tragion", on("ear_canal", V(.0620f,1.6720f,-.0060f), V(.0586f,1.6720f,-.0059f)) + V(.0104f,-.0040f,.0070f));
 }
+#include "trunk_form.inl"
 inline void landmarks(Body& b) {
     const BodyPlan& p = b.rig.plan; const bool f = b.who.female;
     auto m = [&](const char* n, float x, float y, float z) { b.mark(n, Vec3(x,y,z)); };
@@ -40,9 +41,12 @@ inline void landmarks(Body& b) {
     faceMarks(b);                                        // skin points of the face (owner: face), hung on the bones above
     // trunk (owner: trunk)
     m("c7", 0, 1.518f, -.062f); m("sternal_notch", 0, 1.458f, .048f); m("sc_joint", .022f, 1.463f, .043f); m("xiphoid", 0, 1.272f, .092f);
-    m("rib_low", f ? .112f : .125f, 1.135f, .030f); m("l4", 0, 1.062f, -.058f); m("sacrum", 0, 1.035f, -.070f); m("coccyx", 0, .925f, -.062f);
-    m("iliac_crest", f ? .142f : .140f, 1.062f, -.008f); m("asis", f ? .124f : .122f, 1.008f, .058f); m("psis", .043f, 1.022f, -.082f);
-    m("pubis", .022f, .915f, .056f); m("ischium", f ? .064f : .058f, .865f, -.042f);
+    m("rib_low", f ? .100f : .110f, 1.140f, .052f); m("l4", 0, 1.078f, -.062f); m("sacrum", 0, 1.035f, -.070f); m("coccyx", 0, .920f, -.054f);
+    m("iliac_crest", f ? .143f : .140f, f ? 1.054f : 1.062f, -.008f); m("asis", f ? .126f : .122f, f ? 1.002f : 1.008f, .058f); m("psis", f ? .046f : .043f, 1.022f, -.082f);
+    m("pubis", f ? .025f : .022f, .915f, .056f); m("ischium", f ? .066f : .058f, .865f, -.042f);
+    m("aiis", f ? .105f : .103f, .974f, .037f); m("symphysis", 0, .908f, .058f); m("xiphoid_joint", 0, 1.296f, .086f); m("navel", 0, 1.075f, .100f);
+    { const TrunkForm t(b.who); for (const char* n : { "sternal_notch", "sc_joint", "xiphoid", "xiphoid_joint", "rib_low", "navel" }) { Vec3& q = b.marks[n]; q = t.cageMark(q); }
+      b.marks["rib_low"].y += .11f*(1 - t.slope); for (const char* n : { "iliac_crest", "asis", "psis" }) { Vec3& q = b.marks[n]; q = t.wing(q); } }
     // shoulder girdle and arm (owner: arm)
     m("acromion", f ? .180f : .190f, 1.484f, -.008f); m("coracoid", .143f, 1.456f, .032f); m("scapula_low", .095f, 1.305f, -.096f); m("scapula_top", .072f, 1.450f, -.080f); m("scapula_spine", .080f, 1.425f, -.092f);
     m("deltoid_tuberosity", .188f, 1.325f, .004f); m("humerus_lat", .205f, elbow+.006f, 0); m("humerus_med", .143f, elbow+.006f, -.004f); m("olecranon", .173f, elbow+.008f, -.026f);
