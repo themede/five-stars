@@ -154,6 +154,8 @@
 //                -splashdemo [2] (made-up wheels and a shoe through the nearest puddle, with -puddles 1;
 //                 2 = the shoe alone, from close by)
 //                -nowild -noveg -radio
+//                -gather vigil|protest|watch|feast (five seconds in, those about come together before the player)
+//                -nosouls (strangers only) -meet <s>[,1] (that far in: before a resident, or before two who talk)
 // =============================================================================
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -263,6 +265,11 @@
 #include "game/SpotCrowd.h"
 #include "game/MindsBids.h"
 #include "game/MindsStage.h"
+#include "game/CityPoliceGround.h"
+#include "game/SoulCity.h"
+#include "game/SoulTalk.h"
+#include "game/SoulCrowd.h"
+#include "game/SoulJudge.h"
 #include "game/CityPolice.h"
 #include "game/CityPoliceDraw.h"
 #include "game/Incidents.h"
@@ -3015,6 +3022,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     CityEventsDraw   eventsDraw;
     Minds            minds;               // what the walkers are about
     MindsStage       mindStage;
+    SoulCity         soulCity;            // minds: who they are, all day and every day
+    SoulTalk         soulTalk;            // minds: ... and what they say
+    SoulCrowd        soulCrowd;           // minds: ... together
+    SoulJudge        soulJudge;           // minds: ... and about him
+    const std::string gatherWant = flagText(L"-gather");
+    bool             gatherDone = gatherWant.empty();
+    float            meetAt = hasFlag(L"-meet") ? flagValue(L"-meet", 5.0f) : 0.0f;
+    int              meetPick = 0;
+    if (const std::string m = flagText(L"-meet"); m.find(',') != std::string::npos) meetPick = std::atoi(m.c_str() + m.find(',') + 1);
     std::vector<MindCar>   mindCarList;
     std::vector<MindBus>   mindBusList;
     std::vector<MindSight> mindSights;
@@ -3036,12 +3052,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // What the player has done. In New York the town's police find out who knows of it.
     auto crime = [&](Crime c, const Vec3& where, const Witness* ears, int n, float severity = 1.0f) {
         if (!newYork) { wanted.report(c, where, ears, n, severity); return; }
+        auto act = [&](PoliceAct a, float hard) { soulCity.did(a, where, hard); police.act(a, where, hard); };      // minds: first who saw it, then who rings
         switch (c) {
-        case Crime::Discharge: police.act(PoliceAct::Shot, where, severity); break;
-        case Crime::Assault:   police.act(PoliceAct::Assault, where, severity); break;
-        case Crime::Murder:    police.act(PoliceAct::Murder, where, severity); break;
-        case Crime::Property:  police.act(severity > 1.0f ? PoliceAct::Blast : PoliceAct::Damage, where, 1.0f); break;
-        case Crime::Reckless:  police.act(std::fabs(carplay.car().speedKmh()) > 29.0f ? PoliceAct::HitAndRun : PoliceAct::Bump, where, severity); break;
+        case Crime::Discharge: act(PoliceAct::Shot, severity); break;
+        case Crime::Assault:   act(PoliceAct::Assault, severity); break;
+        case Crime::Murder:    act(PoliceAct::Murder, severity); break;
+        case Crime::Property:  act(severity > 1.0f ? PoliceAct::Blast : PoliceAct::Damage, 1.0f); break;
+        case Crime::Reckless:  act(std::fabs(carplay.car().speedKmh()) > 29.0f ? PoliceAct::HitAndRun : PoliceAct::Bump, severity); break;
         default: break;                                      // an officer: hurt() has said so
         }
     };
@@ -3074,6 +3091,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         chat.happened(w, pos, size, player);
         psyche.happened((PsyWhat)(int)w, pos, size, player);
         if (w == ChatWhat::Shot) drivers.bang(pos, size, player);
+        if (w == ChatWhat::Crash && !player) soulCity.seen(SoulTale::Crash, pos, 0.2f + 0.6f * size);        // minds:
     };
     std::vector<ChatPerson> chatFolk;
     PhoneFacts    chatFacts;
@@ -3595,6 +3613,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         x.keep("hints", hints.toText());
         if (newYork) x.keep("jobs", jobs.save());
         if (newYork) x.keep("shops", shops.save());
+        if (newYork && street.stage) x.keep("souls", soulCity.save());          // minds:
         if (newYork) x.keep("games", games.records.save());
         if (newYork) { x.keep("story", story.save()); x.keep("tales", tales.save()); }
         if (newYork) { x.keep("events", events.save()); x.keep("animals", animals.save()); x.keep("chatter", chat.save()); x.keep("psyche", psyche.save()); x.keep("drivers", drivers.save()); x.keep("seasons", seasonsLife.save()); x.keep("shore", shore.save()); x.keep("police", police.save()); x.keep("incidents", incidents.save()); }
@@ -3618,6 +3637,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (const std::string* t = savedExtra.find("seasons"); t && newYork) seasonsLife.load(*t);
     if (const std::string* t = savedExtra.find("psyche"); t && newYork) psycheSaved = *t;
     if (const std::string* t = savedExtra.find("drivers"); t && newYork) driversSaved = *t;
+    // minds: made on a thread of its own while the rest loads
+    if (newYork && street.stage && !hasFlag(L"-nosouls")) {
+        soulCity.init(minds, events.day(), timeOfDay);
+        soulCity.clear = [&](const Vec3& eye, const Vec3& at) { return police.ground().shown(eye, at) > 0.0f; };
+        police.testify = [&](int soul, PoliceAct a, PoliceLook& look, Vec3& where) { return soulCity.testify(soul, a, look, where); };
+        if (const std::string* t = savedExtra.find("souls")) soulCity.load(*t);
+        soulTalk.init(soulCity);
+        soulCrowd.init(soulCity, soulTalk, minds.net());
+        soulJudge.init(soulCity, soulTalk);
+        chat.elsewhere = [&](uint32_t key) { return soulCity.ready() && soulCity.legs.soulOf(key) >= 0; };
+        chatScreen.other = &soulTalk;
+    }
     if (pages) {
         pages->init({ &shops, &jobs, &journal, &story, &games.records, &phone, &dash, &nyc, &nycDetail });
         pages->load(savedExtra);
@@ -4123,7 +4154,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             std::string name;
             if (chat.takeWay(to, name)) bigMap.setMarker(to);
         }
-        talkKey = false;
+        if (!(meetAt > 0.0f && talkKey && !chat.speaking() && !chat.offered())) talkKey = false;           // minds: -meet asks until there is somebody
         // Digits answer the job's questions while it has any.
         const bool jobAsks = (jobs.state().running() && (!jobs.state().question.empty() || jobs.state().table.live)) ||
                              !story.state().options.empty() || !tales.state().s.options.empty();
@@ -8020,6 +8051,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                             mindSights.push_back({ s.at, 3.0f, 40.0f, 0.5f, MindLure::Event, 0x2000u + (uint32_t)i });
                     }
                     mf.cars = &mindCarList; mf.buses = &mindBusList; mf.sights = &mindSights; mf.keeps = &mindKeepList; mf.bids = &mindBidList;
+                    // minds: where their lives have got to, before their bodies are moved
+                    SoulCityFeed sf;
+                    sf.mind = &mf; sf.clock = runClock ? clockSpeed : 0.0f; sf.year = kYearStart; sf.snow = weather.snowCover();
+                    sf.him.coat = shops.outfit(); sf.him.driving = carplay.driving(); sf.him.paint = sf.him.driving ? (int)(plate % 8u) : -1; sf.plate = plate;
+                    sf.him.armed = weaponDrawn && ff.afoot; sf.him.stars = wanted.stars(); sf.aiming = aimingNow; sf.quiet = pageOpen;
+                    for (const PoliceFigure& p : police.figures()) if (p.wear >= PoliceWear::Officer && p.wear <= PoliceWear::Rider) sf.officers.push_back(p.body.pos);
+                    soulCity.update(sf, dt);
+                    // -meet <s>[,<pick>]: that far in he stands before one of them, for a picture. pick 1: two who talk
+                    if (meetAt > 0.0f && totalTime > meetAt && !chat.speaking()) {
+                        const SoulNear* who = nullptr;
+                        for (const SoulNear& n : soulCity.near_())
+                            if (n.speed < 0.2f && !n.phone && (meetPick != 1 || n.pair) && (!who || n.away < who->away)) who = &n;
+                        if (who) {
+                            meetAt = meetPick == 1 ? 0.0f : totalTime + 1.0f;                    // until one of them stays
+                            if (meetPick != 1) talkKey = true;
+                            const Vec3 to = who->pos + Vec3(std::sin(who->yaw + (meetPick == 1 ? 1.2f : 0.0f)), 0, std::cos(who->yaw + (meetPick == 1 ? 1.2f : 0.0f))) * (meetPick == 1 ? 2.6f : 1.7f);
+                            const float yaw = std::atan2(who->pos.x - to.x, who->pos.z - to.z);
+                            hero.setGroundHeight(who->pos.y); hero.teleport(to); hero.setYaw(yaw); hero.setVelocity(Vec3());
+                            heroProbe.refY = who->pos.y; loco.reset(hero.state()); cam.init(hero.state()); gfx.postfx().resetHistory();
+                            std::printf("%s", soulCity.page(who->soul).c_str());
+                        }
+                    }
+                    for (SoulCity::Statement s; soulCity.take(s);) { police.told(s.act, s.look, s.where); soulTalk.officer(s); }
                     minds.update(mf, dt);
                 }
                 street.update(ff, dt);
@@ -8061,6 +8115,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (!chatSaved.empty()) { chat.load(chatSaved); chatSaved.clear(); }       // its rests are counted from this clock
                 psycheWho.clear();
                 psychePeople(street, 0, &chat, psycheWho);
+                soulCity.toPsyche(psycheWho);                  // minds:
                 PsyFeed yf;
                 yf.seconds = nycSeconds; yf.day = events.day(); yf.hour = timeOfDay; yf.rain = ff.rain; yf.snow = cf.snow; yf.degrees = cf.degrees;
                 yf.eye = cam.position(); yf.player = cf.player; yf.velocity = cf.velocity; yf.look = cf.look;
@@ -8069,7 +8124,44 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 psyche.talkative = settings.on(Opt::StreetTalk);
                 psyche.update(yf, dt);
                 if (!psycheSaved.empty()) { psyche.load(psycheSaved); psycheSaved.clear(); }
+                soulCity.fromPsyche(psyche);                   // minds:
+                SoulTalkFeed tkf;
+                tkf.seconds = nycSeconds; tkf.player = cf.player; tkf.look = cf.look; tkf.afoot = cf.afoot; tkf.quiet = cf.quiet; tkf.talkative = settings.on(Opt::StreetTalk);
+                tkf.hour = timeOfDay; tkf.rain = cf.rain; tkf.snow = cf.snow; tkf.degrees = cf.degrees; tkf.cash = fate.cash();
+                soulTalk.update(tkf, dt);
+                if (const int given = soulTalk.takeCash()) fate.setCash(std::max(0, fate.cash() - given));
                 psycheOrders(psyche, &chat, streetOrders);
+                // minds: those who stand together, and those who have something to settle with him. What frightens them goes before it.
+                {
+                    SoulCrowdFeed cwf;
+                    cwf.seconds = nycSeconds; cwf.player = cf.player; cwf.rain = cf.rain; cwf.quiet = cf.quiet;
+                    for (const PoliceFigure& p : police.figures())
+                        if (p.wear == PoliceWear::Medic && p.body.speed > 0.4f) { cwf.movers.push_back(p.body.pos); cwf.movesTo.push_back(p.body.pos + Vec3(std::sin(p.body.yaw), 0, std::cos(p.body.yaw)) * 8.0f); }
+                    if (!gatherDone && soulCity.ready() && totalTime > 5.0f) {
+                        const int k = gatherWant == "vigil" ? 0 : gatherWant == "protest" ? 1 : gatherWant == "watch" ? 2 : 3;
+                        const SoulTale about[] = { SoulTale::Killed, SoulTale::Hurt, SoulTale::Shot, SoulTale::Wed };
+                        gatherDone = soulCity.near_().size() > 40 && soulCrowd.call((SoulCause)k, about[k], cf.player + normalizeSafe(Vec3(cf.look.x, 0, cf.look.z), Vec3(0, 0, 1)) * 7.0f) >= 0;
+                        if (gatherDone) printf("gather: %zu mean to come\n", soulCrowd.gatherings().back().members.size());
+                    }
+                    soulCrowd.update(cwf, dt);
+                    if (gatherDone && !gatherWant.empty() && std::fmod(totalTime, 5.0f) < dt && !soulCrowd.gatherings().empty()) {
+                        const SoulGathering& g = soulCrowd.gatherings()[0];
+                        printf("gather: %.0f s, %zu places at %.0f %.0f, most there %d\n", totalTime, g.slots.size(), g.at.x, g.at.z, g.came);
+                    }
+                    SoulJudgeFeed jf;
+                    jf.seconds = nycSeconds; jf.player = cf.player; jf.velocity = cf.velocity; jf.afoot = cf.afoot; jf.armed = cf.armed; jf.quiet = cf.quiet; jf.stars = wanted.stars();
+                    soulJudge.update(jf, dt);
+                    for (const std::vector<ChatOrder>* l : { &soulJudge.orders(), &soulCrowd.orders() })
+                        for (const ChatOrder& o : *l) {
+                            bool scared = false;
+                            for (const ChatOrder& s : streetOrders) scared |= s.key == o.key && s.what >= ChatDo::Flee && s.what <= ChatDo::HandsUp;
+                            if (scared) continue;
+                            streetOrders.erase(std::remove_if(streetOrders.begin(), streetOrders.end(), [&](const ChatOrder& s) { return s.key == o.key; }), streetOrders.end());
+                            streetOrders.push_back(o);
+                        }
+                    for (SoulJudge::Tip t; soulJudge.takeTip(t);) police.told(PoliceAct::Nuisance, t.look, t.where);
+                    if (const int got = soulJudge.takeCash()) fate.setCash(fate.cash() + got);
+                }
                 ChatBodyFeed cb;
                 cb.seconds = nycSeconds; cb.eye = cam.position(); cb.player = cf.player; cb.afoot = cf.afoot;
                 if (!street.stage) chatBody.update(street, streetOrders, cb, dt);      // else Minds carries them out
@@ -8114,7 +8206,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 policePeople.clear(); policeCars.clear(); policeRoad.clear();
                 for (int i = 0; i < crowd.count(); ++i)
                     if (lengthXZ(crowd.actor(i).pos() - lf.player) < 60.0f) policePeople.push_back({ crowd.actor(i).pos(), crowd.actor(i).health <= 0.0f });
-                for (const auto& p : street.people()) if (p->away < 60.0f) policePeople.push_back({ p->pos, false });
+                for (const auto& p : street.people()) if (p->away < 60.0f) policePeople.push_back({ p->pos, false, soulCity.ready() ? soulCity.legs.soulOf(p->key) : -1 });        // minds: the third
                 for (size_t i = 0; i < service.units().size(); ++i) {
                     const ServiceUnit& u = service.units()[i];
                     if (!u.out() || (u.kind != WagonKind::PoliceCar && u.kind != WagonKind::PoliceVan && u.kind != WagonKind::Ambulance && u.kind != WagonKind::FireEngine)) continue;
@@ -8305,6 +8397,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 scenesDraw.update(scenes, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
                 chatScreen.also.clear();
                 psycheSpeech(psyche, chatScreen.also);
+                for (const ChatSpeech& t : soulTalk.speech()) if (t.away < t.carry) chatScreen.also.push_back(t);      // minds:
                 for (const DriverSpeech& l : drivers.speech())
                     if (l.away < l.carry) {
                         ChatSpeech t;

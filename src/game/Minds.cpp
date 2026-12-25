@@ -2,6 +2,7 @@
 #include "CityFleet.h"
 #include "FolkPlan.h"
 #include "MindsRegulars.h"
+#include "SoulLegs.h"
 #include "../world/NewYork.h"
 #include "../world/Roads.h"
 #include "../world/Sidewalks.h"
@@ -35,6 +36,7 @@ void Minds::init(const NewYork& city, const RoadNet& roads, WalkNet& walk, const
 }
 
 const char* Minds::nameOf(uint32_t key) const {
+    if (m_legs) { const int s = m_legs->soulOf(key); if (s >= 0) return m_legs->souls().at(s).first; }
     const uint32_t n = key - MindsRegulars::keyOf(0);
     return n < (uint32_t)m_regulars->all().size() ? m_regulars->at((int)n).name : nullptr;
 }
@@ -262,6 +264,7 @@ bool Minds::arrange(MindPerson& p, uint32_t seed) {
 }
 
 bool Minds::arrive(uint32_t n) {
+    if (m_legs && m_legs->cast(*this, n, m_fresh)) return true;
     const uint32_t seed = mix(m_seed ^ 0xF00Du, n);
     MindPerson* p = born(roleNow(seed), seed);
     if (!startAt(*p, m_fresh)) { forget(*p); m_people.pop_back(); return false; }
@@ -315,6 +318,7 @@ bool Minds::arrive(uint32_t n) {
 
 void Minds::forget(MindPerson& p) {
     release(p);
+    if (m_legs) m_legs->gone(p);
     m_by.erase(p.key);
     ++counts.forgotten;
 }
@@ -357,7 +361,7 @@ void Minds::populate(float dt) {
         for (auto& p : m_people) forget(*p);
         m_people.clear(); m_held.clear();
         sort();
-        m_regulars->tend(*this, dt, true);
+        if (!m_legs) m_regulars->tend(*this, dt, true);
     }
     int here = 0;
     for (const auto& p : m_people) here += (!p->hidden && p->away < reach) || (p->hidden && p->clock < 1.0f && p->step == 0);
@@ -395,7 +399,7 @@ void Minds::update(const MindFeed& f, float dt) {
     m_doors.clear();
     sort();
     populate(dt);
-    m_regulars->tend(*this, dt, false);
+    if (!m_legs) m_regulars->tend(*this, dt, false);
     sort();
     // Buses with their doors open let people out.
     if (f.buses)
@@ -410,7 +414,9 @@ void Minds::update(const MindFeed& f, float dt) {
             const float left = b.seconds - (float)(f.seconds - b.since);
             p->bidDone = b.number;
             if (left <= 0.0f) continue;
-            p->bid = b; p->bid.seconds = left; p->beat = 0;
+            // The same again only means: go on.
+            const bool same = p->bid.what == b.what && b.what == MindBidding::Gather && lengthXZ(p->bid.target - b.target) < 0.5f && p->beat == 1 && !p->way.empty();
+            p->bid = b; p->bid.seconds = left; if (!same) p->beat = 0;
             if (p->aside != MindAside::None && b.what != MindBidding::Look) { p->aside = MindAside::None; p->pair = 0; }
             ++counts.bids;
         }
@@ -432,6 +438,7 @@ void Minds::update(const MindFeed& f, float dt) {
         if (!p.boss && !p.hidden && !p.task()) {
             // Nothing left to do, and still in the street: home.
             p.plan.clear(); p.step = 0; p.phase = 0;
+            if (p.soul >= 0 && m_legs && m_legs->next(*this, p)) continue;
             if (!plan(p, -1)) { if (!looked(p.pos)) hide(p); p.plan.clear(); }
         }
         if (p.hidden) continue;
@@ -466,10 +473,11 @@ void Minds::show() {
         if (p.away > reach + (p.seen ? 6.0f : 0.0f)) { p.seen = false; continue; }
         p.seen = true;
         MindBody b;
-        b.key = p.key; b.life = p.life; b.seed = p.seed; b.role = p.role; b.number = p.number;
+        b.key = p.key; b.life = p.life; b.seed = p.seed; b.role = p.role; b.number = p.number; b.soul = p.soul;
         b.woman = p.woman; b.child = p.child; b.old = p.old; b.scale = p.scale;
         b.pos = p.pos; b.yaw = p.yaw; b.vel = p.vel; b.speed = lengthXZ(p.vel);
         b.walks = !p.posed; b.act = p.act; b.fit = p.fit; b.gesture = p.gesture; b.since = p.since;
+        b.nook = p.aside == MindAside::Shelter && p.beat > 0 ? p.inside : -1;
         b.looks = p.looking; b.look = p.look; b.pair = p.pair; b.part = p.part; b.bags = p.bags; b.steps = p.steps;
         if (p.steps) {
             const MindTask* t = p.task();

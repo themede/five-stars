@@ -483,9 +483,13 @@ void Minds::doBid(MindPerson& p, float dt) {
     case MindBidding::Film: stand(p, to, FolkAct::Photo); break;
     case MindBidding::Listen: stand(p, to, FolkAct::Stand, MindGesture::Nod); break;
     case MindBidding::Gather: case MindBidding::HelpUp: {
-        const float room = std::max(b.room, 0.7f);
-        if (d > room + 0.4f && p.beat < 2) {
-            if (d > 14.0f || !m_net.freeLine(p.pos, p.pos + e * ((d - room) / d), 0.25f)) {
+        // A place of their own in a crowd is asked for by a small room, and then it is that place.
+        const float room = b.room > 0.05f ? b.room : 0.7f;
+        if (d > room + std::min(0.4f, room) && p.beat < 2) {
+            // Straight there only over the pavement; whoever is on the other side goes round by the crossing.
+            bool road = false;
+            for (float u = 1.0f; u < d && !road; u += 1.0f) road = !m_net.paved(p.pos + e * (u / d));
+            if (d > 14.0f || road || !m_net.freeLine(p.pos, p.pos + e * ((d - room) / d), 0.25f)) {
                 if (p.beat == 0) { p.beat = 1; if (!begin(p, m_net.locate(b.target, 12.0f))) p.beat = 2; }
                 p.speed = std::max(b.pace, 1.2f);
                 if (onWay(p)) p.beat = 2;

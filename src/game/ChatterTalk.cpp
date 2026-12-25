@@ -179,7 +179,7 @@ void Chatter::small(float) {
         const Mind* m = find(k);
         if (!m) continue;
         if (m->away > 26.0f) break;
-        if (!free_(*m)) continue;
+        if (!free_(*m) || (elsewhere && elsewhere(k))) continue;
         const float ahead = dot(m->pos - m_f.player, flat);
         const float score = (m->away + (ahead < 0.0f ? 7.0f : 0.0f)) * (0.7f + 0.6f * roll());
         if (m->away < 26.0f && !m->calls) criers.push_back({ score, k });
@@ -224,6 +224,11 @@ void Chatter::speakTo(uint32_t key) {
     m_partner = key; m_partnerAt = m_f.seconds; m_answerAt = m_f.seconds;
     m_answer.clear();
     give(*m, ChatDo::Stop, m_f.player, 14.0f);
+}
+
+void Chatter::leave() {
+    if (Mind* m = find(m_partner)) { m->order.what = ChatDo::None; m->turned = m_f.seconds - 12.0; }
+    m_partner = 0; m_answer.clear(); m_led.have = false;
 }
 
 void Chatter::ask(ChatAsk what, int place) {

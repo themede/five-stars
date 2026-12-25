@@ -128,6 +128,11 @@ struct PsyPerson {                       // one of those near the eye, as Folk o
     uint32_t pair = 0;                   // two who are here together
     uint8_t  busy = 0;                   // rank of an order somebody else has given them (Chatter): lower ones of ours wait
     bool     speaks = false;             // somebody else has words over their head
+    // One of the souls (Soul.h): then the character is theirs, and so is what they think of him.
+    int      soul = -1;
+    PsyKind  kind = PsyKind::Dreamer;
+    const float* is = nullptr;
+    float    joy = 0.5f, anger = 0.0f, fear = 0.0f, sorrow = 0.0f, regard = 0.0f;
 };
 
 struct PsyFeed {
@@ -241,6 +246,9 @@ public:
     // Somebody has robbed somebody, or rung somebody: for the police, the score, the story.
     struct Report { PsyWhat what; PsyAct act; Vec3 pos, by; bool player; uint32_t key; };
     bool take(Report& r);
+    // What he has done to them and they will not forget: only of those who have a soul, which keeps it.
+    struct Lasting { uint32_t key; PsyWhat what; float weight; };
+    bool take(Lasting& l) { if (m_lasting.empty()) return false; l = m_lasting.back(); m_lasting.pop_back(); return true; }
 
     // ---- looking in ----
     const PsySelf* self(uint32_t key) const { const auto i = m_all.find(key); return i == m_all.end() ? nullptr : &i->second; }
@@ -342,6 +350,7 @@ private:
     std::unordered_map<uint32_t, int> m_bidAt;
     std::vector<PsySpeech> m_speech;
     std::vector<Report> m_reports;
+    std::vector<Lasting> m_lasting;
     std::map<uint32_t, double> m_said;
     double   m_spoken = -1e9, m_idleAt = 0.0, m_streetAt = -1.0, m_theftAt = 0.0, m_matesAt = 0.0, m_spreadAt = 0.0, m_afterAt = 0.0, m_bumpAt = -1e9, m_rainAt = -1e9;
     int      m_gun = 0;                                    // the scene of the gun in his hand

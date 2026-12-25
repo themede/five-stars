@@ -154,6 +154,8 @@ private:
     HumanRig m_mesh;
     FolkProps* m_props = nullptr;
     uint32_t m_seed = 1, m_frame = 0;
+    struct FolkPinned { int look = 0; float degrees = 0.0f, rain = 0.0f, hour = 0.0f; double at = 0.0; };
+    std::unordered_map<int, FolkPinned> m_pinned;             // minds: what each resident has on, by soul
     std::vector<std::unique_ptr<Person>> m_people, m_spare;
     std::unordered_map<uint32_t, Person*> m_by;
     std::vector<Want> m_want;

@@ -6,6 +6,8 @@
 #include "../src/game/Minds.h"
 #include "../src/game/MindsBids.h"
 #include "../src/game/MindsRegulars.h"
+#include "../src/game/SoulKnownFrom.h"
+#include "../src/game/SoulLegs.h"
 #include "../src/game/Traffic.h"
 #include "../src/world/Sidewalks.h"
 #include <memory>
@@ -14,6 +16,8 @@ struct MindsRun {
     RoadNet roads; NewYork city; NyDetail detail; StandTops tops; WalkNet walk; CityMap map; CityFleet fleet;
     std::unique_ptr<Traffic> traffic;
     Minds minds;
+    Souls souls; SoulLegs legs;
+    bool withSouls = false;                                   // to be said before build()
     MindFeed f;
     std::vector<MindCar> cars; std::vector<MindBus> buses; std::vector<MindSight> sights; std::vector<MindKeep> keeps; std::vector<MindBid> bids;
     float clockSpeed = 0.0f;                                  // hours a second
@@ -33,7 +37,13 @@ struct MindsRun {
         fleet.build(roads, map);
         minds.init(city, roads, walk, tops, detail, &fleet);
         f.seconds = 1000.0;
+        if (withSouls) {
+            souls.init(SoulGround::of(minds.places(), minds.net()), 0x50A15u, {}, soulsKnownFrom(minds.regulars(), minds.places()));
+            legs.init(souls, minds.net(), minds.places());
+            minds.setLegs(&legs);
+        }
     }
+    SoulFeed soulFeed() const { SoulFeed s; s.day = f.day; s.hour = f.hour; s.year = 290; s.rain = f.rain; s.degrees = f.degrees; return s; }
     void go(const Vec3& eye, float hour, float rain = 0.0f, uint32_t seed = 1) {
         f.eye = eye; f.player = Vec3(eye.x, 0, eye.z); f.afoot = false; f.hour = hour; f.rain = rain;
         f.cars = withCars ? &cars : nullptr; f.buses = &buses; f.sights = &sights; f.keeps = &keeps; f.bids = &bids;
@@ -49,6 +59,8 @@ struct MindsRun {
             traffic->prime(eye);
         }
         minds.refill();
+        // A test may go back in time; the residents only go on.
+        if (withSouls) { while (24.0 * f.day + f.hour < souls.now()) f.day += 7; souls.live(24.0 * f.day + f.hour); }
     }
     void step(float dt) {
         yaw += turn * dt;
@@ -71,6 +83,7 @@ struct MindsRun {
         if (withCars) for (int i = 0; i < traffic->count(); ++i) { const TrafficCar& c = traffic->car(i); add(c.pos, Vec3(std::sin(c.yaw), 0, std::cos(c.yaw)) * c.speed, c.yaw, c.halfLength, c.halfWidth); }
         for (size_t i = 1; i < fleet.poses().size(); ++i) { const FleetPose& p = fleet.poses()[i]; add(p.pos, p.forward() * p.speed, p.yaw, p.halfLength, p.halfWidth); }
         mindBuses(fleet, buses);
+        if (withSouls) { souls.update(soulFeed()); legs.update(f, clockSpeed); }
         minds.update(f, dt);
     }
 };

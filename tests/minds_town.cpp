@@ -98,6 +98,8 @@ int main(int argc, char** argv) {
     const int only = argc > 2 ? std::atoi(argv[2]) : -1;
     g_tell = argc > 3;
     static MindsRun r;
+    r.withSouls = !std::getenv("NOSOULS");
+    if (r.withSouls) r.clockSpeed = 0.025f;
     r.build();
     std::printf("%d places, %d regulars\n", (int)r.minds.places().all().size(), (int)r.minds.regulars().all().size());
     struct Spot { const char* name; Vec3 eye; float hour, rain; } spots[] = {
@@ -126,6 +128,14 @@ int main(int argc, char** argv) {
         std::printf("    doors in %lld out %lld, stairs in %lld out %lld, buses on %lld off %lld, bought %lld, sat %lld, greeted %lld, asked %lld, held %lld, helped %lld, cabs %lld, crossed %lld (%lld against the light), windows %lld, photos %lld, smokes %lld, shelters %lld, regulars %lld, lost %lld\n",
                     c.doorsIn - c0.doorsIn, c.doorsOut - c0.doorsOut, c.stairsIn - c0.stairsIn, c.stairsOut - c0.stairsOut, c.rides - c0.rides, c.alights - c0.alights, c.bought - c0.bought, c.sat - c0.sat, c.greets - c0.greets, c.asks - c0.asks, c.holds - c0.holds, c.helps - c0.helps, c.quarrels - c0.quarrels,
                     c.crossings - c0.crossings, c.jaywalks - c0.jaywalks, c.windows - c0.windows, c.photos - c0.photos, c.smokes - c0.smokes, c.shelters - c0.shelters, c.regulars - c0.regulars, c.lost - c0.lost);
+        if (r.withSouls) {
+            const SoulLegs::Counts& l = r.legs.counts;
+            int mine = 0;
+            for (const auto& b : r.minds.bodies()) mine += b.soul >= 0;
+            std::printf("    residents %d of %d now; so far cast %lld: doors %lld, stairs %lld, on the way %lld, there %lld, company %lld; refused %lld, strangers %lld, went on %lld, stopped to talk %lld; souls %.3f ms\n", mine, (int)r.minds.bodies().size(), l.cast, l.doors, l.stairs, l.edge, l.there, l.company, l.refused, l.strangers, l.next, l.chats, 1e3 * r.souls.cost.last);
+            int told = 0;
+            for (const auto& b : r.minds.bodies()) if (b.soul >= 0 && b.away < 60.0f && told++ < 6) { const Soul& s = r.souls.at(b.soul); std::printf("        %s, %d, %s: %s\n", s.name().c_str(), (int)s.age, soulTradeName(s.trade), r.legs.says(b.soul).c_str()); }
+        }
         std::printf("    of %.0f person-seconds: in walls %.1f, in the road %.1f, run over %.2f, too close %.1f (longest %.1f s), stuck %.1f; jumps %d, pops %d, vanished %d\n", t.man, t.solid, t.road, t.hit, t.close_, t.longClose, t.frozen, t.jumps, t.pops, t.gone);
         if (g_tell) { std::map<std::string, int> does; std::map<std::string, int> roles; for (const auto& p : r.minds.people()) if (!p->hidden && p->seen) { ++does[p->doing]; ++roles[mindRoleName(p->role)]; } for (auto& d : does) std::printf(" %s %d,", d.first.c_str(), d.second); std::printf("\n"); for (auto& d : roles) std::printf(" %s %d,", d.first.c_str(), d.second); std::printf("\n"); }
         all.man += t.man; all.solid += t.solid; all.road += t.road; all.hit += t.hit; all.close_ += t.close_; all.frozen += t.frozen; all.jumps += t.jumps; all.pops += t.pops; all.gone += t.gone; all.longClose = std::max(all.longClose, t.longClose);
