@@ -54,6 +54,7 @@ Held by the test, all green on 25 December on the bodies baked from arm 88b75ea,
 
 [proof/carriage/](proof/carriage/): standing and walking of the bigger figures before and after, people by seed, age, the sprint
 before and after, stairs down. They show the bodies of the afternoon; the newest bodies were measured, not filmed.
+In the two sheets of round 1 and 5 the rows are not the same people: compare B with B (strongman) and C above with D below (obese).
 
 ## Where the numbers come from
 
