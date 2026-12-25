@@ -3,8 +3,8 @@
 // is the joint the game bends the finger about. Millimetres here: d towards the
 // back of the hand (+X), u down from the wrist joint, z towards the thumb.
 struct Hand {
-    const HandFrame& h; Vec3 wrist; float r;                                                                       // r: thickness against the man's
-    explicit Hand(const Size& z) : h(handFrame(z.b.who.female)), wrist(z.b.at("j_wrist")), r(z.hand) {}
+    const HandFrame& h; Vec3 wrist; float r, knob;                                                                       // r: thickness against the man's
+    explicit Hand(const Size& z) : h(handFrame(z.b.who.female)), wrist(z.b.at("j_wrist")), r(z.hand), knob(1 + .13f*z.old) {}                 // knob: worn joints grow at their rims
     Vec3 at(float d, float u, float z) const { return wrist + Vec3(d*h.breadth, -u*h.size, z*h.breadth)*.001f; }
     Vec3 joint(int f, int j) const { return wrist + h.joint[f][j]; }
     Vec3 along(int f, int j) const { return normalize(h.joint[f][j+1] - h.joint[f][j]); }
@@ -43,19 +43,19 @@ inline void handBones(Body& b, const Size& z, const Wrist& w) {
     static const float base[5][3] = { {0,0,0}, {2.5f,31.5f,14.5f}, {3.5f,32.5f,3.5f}, {1.5f,32,-7.0f}, {-1.5f,31,-16.0f} };
     std::vector<Shape> row;
     for (int f = 0; f < 5; ++f) {
-        const float t = a.thick(f)*mm; const Vec3 from = f ? a.at(base[f][0], base[f][1], base[f][2]) : a.joint(0,0) + a.along(0,0)*(.004f*a.r), to = a.joint(f, f ? 0 : 1);
+        const float t = a.thick(f)*mm, kn = 1 + .5f*(a.knob - 1), kf = a.knob; const Vec3 from = f ? a.at(base[f][0], base[f][1], base[f][2]) : a.joint(0,0) + a.along(0,0)*(.004f*a.r), to = a.joint(f, f ? 0 : 1);
         const Vec3 d = normalize(to - from), bk = f ? normalize(Vec3(1,0,0) - d*d.x) : a.back(0,0), wide = normalize(cross(d, bk));
-        Shape s = longBone(from, to, wide, bk, (f ? 6.1f : 7.0f)*t, (f ? 4.0f : 5.2f)*t, (f ? 7.3f : 7.0f)*t, f ? .0012f : .0008f, false);
+        Shape s = longBone(from, to, wide, bk, (f ? 6.1f : 7.0f)*t, (f ? 4.0f : 5.2f)*t, (f ? 7.3f : 7.0f)*t*kn, f ? .0012f : .0008f, false);
         if (f) s.add(Lump(from - d*(.001f*a.r), Vec3(7.2f,4.5f,5.3f)*t, 3, bk, d), .002f);                          // the base is a block
         s.fit(w.all, .0006f, .0030f); if (f > 1) s.fit(row.back(), .0005f, .0020f); row.push_back(s);
         s.give(b, "metacarpal_" + std::to_string(f+1), Layer::Bone, on);
-        const int first = f ? 0 : 1, count = f ? 3 : 2; const float headOf = (f ? 7.3f : 7.0f)*t; Shape last = s; float r0 = headOf;
+        const int first = f ? 0 : 1, count = f ? 3 : 2; const float headOf = (f ? 7.3f : 7.0f)*t*kn; Shape last = s; float r0 = headOf;
         for (int n = 0; n < count; ++n) {
             const int j = first + n; const bool end = n == count-1; const Vec3 A = a.joint(f,j), C = a.joint(f,j+1), q = normalize(C - A), up = a.back(f,j), side = normalize(cross(q, up));
-            const float bs = (n == 0 ? 7.2f : n == 1 ? 6.3f : 5.0f)*t, ws = (n == 0 ? 4.6f : 3.8f)*t, hd = (n == 0 ? 5.8f : 4.7f)*t; Shape p;
+            const float bs = (n == 0 ? 7.2f*kn : (n == 1 ? 6.3f : 5.0f)*kf)*t, ws = (n == 0 ? 4.6f : 3.8f)*t, hd = (n == 0 ? 5.8f : 4.7f)*t*kf; Shape p;
             if (!end) p = longBone(A + q*(r0*.92f), C, side, up, bs, ws, hd, .0010f, true);
-            else { const float bw = (f ? 5.1f : 6.4f)*t; const Vec3 e = C - q*(.0030f*a.r);                           // the skin's tip is past the bone's
-                p.add(Tube({ {A + q*(r0*.92f),bw,bw*.74f,side}, {A + q*(r0*.92f + .0028f),bw*.98f,bw*.70f,side}, {lerp(A,e,.56f),bw*.64f,bw*.48f,side}, {lerp(A,e,.76f),bw*.58f,bw*.40f,side}, {e - q*(bw*.55f),bw*.74f,bw*.36f,side}, {e - q*(bw*.28f),bw*.62f,bw*.28f,side} }, 6)); }
+            else { const float bw = (f ? 5.1f : 6.4f)*t, bj = bw*kf; const Vec3 e = C - q*(.0030f*a.r);                           // the skin's tip is past the bone's
+                p.add(Tube({ {A + q*(r0*.92f),bj,bj*.74f,side}, {A + q*(r0*.92f + .0028f),bj*.98f,bj*.70f,side}, {lerp(A,e,.56f),bw*.64f,bw*.48f,side}, {lerp(A,e,.76f),bw*.58f,bw*.40f,side}, {e - q*(bw*.55f),bw*.74f,bw*.36f,side}, {e - q*(bw*.28f),bw*.62f,bw*.28f,side} }, 6)); }
             p.fit(last, .0006f, .0034f); p.give(b, "phalanx_" + std::to_string(f+1) + "_" + std::to_string(n+1), Layer::Bone, on); last = p; r0 = hd*.72f;
         }
     }

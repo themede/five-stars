@@ -17,7 +17,8 @@ inline Shape humerusShape(const Size& z) {
     s.add(Lump(P(.1850f,j.y-.009f,.0170f), Vec3(.0070f,.0140f,.0065f)*k), .010f);                                   // lesser tubercle
     s.add(Lump(j, Vec3(.0240f,.0240f,.0240f)*k), .0015f);
     s.cut(Tube({ {P(.1950f,j.y+.020f,.0155f),.0036f*k,.0036f*k}, {P(.1955f,j.y-.010f,.0165f),.0036f*k,.0036f*k}, {P(.1925f,j.y-.055f,.0140f),.0026f*k,.0026f*k} }), .003f);   // groove of the long head
-    s.add(Lump(z.b.at("deltoid_tuberosity") + Vec3(.0045f*k,0,0), Vec3(.0040f,.0230f,.0055f)*k), .006f);
+    const float rough = .0010f*saturate(z.muscle(kShoulderMuscles) - 1);                                            // a strong muscle raises its crest
+    s.add(Lump(z.b.at("deltoid_tuberosity") + Vec3(.0045f*k + rough,0,0), Vec3(.0040f,.0230f,.0055f)*k), .006f);
     s.add(Lump(med + Vec3(.0070f*k,.002f,0), Vec3(.0085f,.0075f,.0060f)*k), .010f);
     s.add(Lump(lat - Vec3(.0065f*k,-.003f,0), Vec3(.0065f,.0110f,.0060f)*k), .010f);
     s.cut(Lump(P(.1680f,e+.0180f,-.0140f), Vec3(.0110f,.0105f,.0100f)*k), .003f);                                   // fossa of the olecranon

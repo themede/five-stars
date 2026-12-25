@@ -67,12 +67,29 @@ inline void giveMuscle(Body& b, const std::string& n, const int bone[2], Shape s
         const Field f = q.f; s.put(true, [f](const Vec3& p) { return f(p) + .0027f; }, q.lo, q.hi, .0040f); }
     s.give(b, n, Layer::Muscle, bone);
 }
-// Sizes of this person. `bone`: how thick the arm bones are against the man's,
-// `meat`: how thick the bellies are. Both work outwards from the axis of the limb.
+// Sizes of this person. `bone`: how thick the arm bones are against the man's, `meat`: the bellies of an ordinary
+// person of this sex. `amp` is what training makes of them: at one height of the arm all neighbours move out
+// together, most over the middle of the limb and little at elbow and wrist, where only tendons pass.
 struct Size {
-    float bone, meat, hand; const Body& b;
-    explicit Size(const Body& body) : b(body) { const bool f = b.who.female; bone = (f ? .87f : 1.f)*(1 + .045f*armHeavy(b.who, 0)); meat = (f ? .815f : 1.f)*lerpf(.84f, 1.16f, b.who.muscle); hand = handFrame(f).girth*lerpf(.94f, 1.06f, b.who.muscle)*(1 + .045f*armHands(b.who, 0)); }
+    float bone, meat, hand, handMeat, old; const Body& b; int group = kUpperArmMuscles; float eY, sY, wY;
+    explicit Size(const Body& body) : b(body) {
+        const bool f = b.who.female; bone = (f ? .87f : 1.f)*(1 + kArmSpread*armHeavy(b.who)); meat = f ? .815f : 1.f; hand = handFrame(f).girth*(1 + kArmSpread*armHands(b.who));
+        old = smoothstepf(45, 80, b.who.age); eY = b.at("j_elbow").y; sY = b.at("j_shoulder").y; wY = b.at("j_wrist").y;
+        handMeat = (.92f + .16f*std::min(1.f, muscle(kForearmMuscles)) + .08f*std::max(0.f, muscle(kForearmMuscles) - 1))*(1 + .06f*b.who.tense[kForearmMuscles])*(1 - .26f*old);
+    }
+    static float smoothstepf(float a, float c, float x) { const float t = saturate((x-a)/(c-a)); return t*t*(3 - 2*t); }
+    Size of(int g) const { Size s = *this; s.group = g; return s; }
+    float muscle(int g) const { return clampf(b.who.shape.muscle[g], 0, kMaxMuscle); }
+    float tense() const { return saturate(b.who.tense[group]); }
+    float grow(int g) const { const float m = muscle(g), top = g == kShoulderMuscles ? 1.80f : g == kUpperArmMuscles ? 1.62f : 1.42f; return m < .5f ? lerpf(.84f, 1, m*2) : m < 1 ? lerpf(1, 1.17f, m*2 - 1) : lerpf(1.17f, top, m - 1); }
+    float amp(int g, float y) const {
+        const float k = grow(g); if (k <= 1) return k; float p = 1;
+        if (g == kUpperArmMuscles) p = lerpf(.40f, 1, smoothstepf(eY, eY + .085f, y))*lerpf(1, .75f, smoothstepf(sY - .080f, sY - .030f, y));
+        if (g == kForearmMuscles) p = lerpf(.25f, 1, smoothstepf(wY + .050f, wY + .150f, y))*lerpf(1, .50f, smoothstepf(eY - .025f, eY + .030f, y));
+        return 1 + (k - 1)*p; }
+    float around(float y) const { return lerpf(amp(kForearmMuscles, y), amp(kUpperArmMuscles, y), smoothstepf(eY - .020f, eY + .040f, y)); }   // how far the flesh at this height is pushed out
+    float push(float y) const { return std::max(1.f, around(y)); }
     Vec3 B(float x, float y, float z) const { return Vec3(.175f + (x-.175f)*bone, y, z*bone); }
     // A thin muscle still lies ON its bone: its middle moves in only half as far as it shrinks.
-    Vec3 M(float x, float y, float z) const { const float o = std::max(meat, .5f*(meat+bone)); return Vec3(.176f + (x-.176f)*o, y, z*o); }
+    Vec3 M(float x, float y, float z) const { const float m = meat*around(y), o = std::max(m, .5f*(m+bone)); return Vec3(.176f + (x-.176f)*o, y, z*o); }
 };
