@@ -48,6 +48,7 @@ static Recipe anatomy() {
         const int seed = iparam("seed", 0, 0, 9999, "номер человека, 0 обычный"); Who w = personWho((uint32_t)seed, iparam("female", 0, 0, 1, "0 мужчина, 1 женщина") != 0);
         const int fig = iparam("figure", 0, 0, (int)Figure::Count - 1, "0 как есть, 1 худой, 2 бегун, 3 атлет, 4 бодибилдер, 5 силач, 6 полный, 7 очень полный"); if (fig) w.shape = figureShape((Figure)fig);
         const int mu = iparam("muscle", -1, -1, 200, "мышцы, %, -1 как есть"), fa = iparam("fat", -1, -1, 200, "жир, %, -1 как есть"); if (mu >= 0) w.shape.setMuscle(mu*.01f); if (fa >= 0) w.shape.fat = fa*.01f;
+        const int age = iparam("age", 0, 0, 90, "возраст, 0 как есть"); if (age) w.age = (float)std::max(18, age);
         const int tense = iparam("tense", 0, 0, 100, "напряжение мышц, %"); for (float& t : w.tense) t = tense*.01f;
         double t0 = forge::now(); B = person(w, REGION); MESHES.clear(); if (LAYER < 2) makeMeshes(); else makeSkin();
         printf("[anatomy] %zu parts, %zu landmarks, meshed in %.1f s\n", B.parts.size(), B.marks.size(), forge::now() - t0);
