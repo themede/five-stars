@@ -3,6 +3,8 @@
 // silhouette and of the atlas, so it follows every deformation and LOD.
 namespace residentBody {
 static TriMesh body;
+static float (*HAND)(const Vec3&) = nullptr;                 // the real hand and wrist, bind pose of the right side; set for BARE
+static bool BARE = false;                                    // under the wardrobe: plain underwear, no shoes or socks
 static bool SOCKS = true;
 
 static float oval(Vec3 p, Vec3 c, float rx, float ry, float rz) {
@@ -55,14 +57,18 @@ static float field(Vec3 p) {
         leg = smin(leg,oval(p,{.095f,.096f,-.008f},.037f,.040f,.036f),.019f);
         if (y<.22f) {
             leg = smin(leg,oval(p,{.095f,.053f,-.018f},.035f,.062f,.046f),.025f);
-            leg = smin(leg,oval(p,{.095f,.041f,.051f},.040f,.044f,.107f),.032f);
-            leg = smin(leg,oval(p,{.093f,.026f,.133f},.049f,.028f,.063f),.021f);
+            leg = smin(leg,oval(p,{.095f,.041f,.051f},.040f,.044f,BARE?.098f:.107f),.032f);
+            leg = smin(leg,oval(p,{.093f,.026f,BARE?.124f:.133f},.049f,.028f,BARE?.050f:.063f),.021f);
+            if (BARE) for (int i=0;i<5;i++) {               // toes, the big one inside
+                float tx = .0635f+.0150f*i-(i?0.f:.003f), tz = .190f-.0095f*i*(.50f+.14f*i), tr = i?.0098f-.0006f*i:.0140f;
+                leg = smin(leg,taper(p,{tx,.018f,tz-.034f},{tx,tr+.001f,tz},tr*.95f,tr),.0025f);
+            }
             leg = smax(leg,.002f-y,.009f);
         }
         d = smin(d,leg,.061f*sst(.804f,.904f,y));
         // Waistband and opaque short hems.
-        d -= .0028f*sst(.009f,.001f,std::fabs(std::fabs(y-1.019f)-.014f));
-        d -= .0023f*sst(.009f,.002f,std::fabs(y-.699f));
+        if (!BARE) d -= .0028f*sst(.009f,.001f,std::fabs(std::fabs(y-1.019f)-.014f));
+        if (!BARE) d -= .0023f*sst(.009f,.002f,std::fabs(y-.699f));
     }
     if (y>.659f && x>.050f) {
         Vec3 q(x-spread(y),y,z);
@@ -81,6 +87,7 @@ static float field(Vec3 p) {
             }
             arm = smin(arm,taper(q,{.185f,.890f,.022f},{.165f,.834f,.052f*r},.015f*r,.010f*r),.013f);
         }
+        if (BARE && HAND && y<1.030f) arm = lerpf(arm,HAND(q),sst(1.030f,.996f,y)) + .0007f*sst(.999f,.990f,y);     // the forearm runs into it, and under its edge
         d = smin(d,arm,.042f*sst(1.327f,1.413f,y));
     }
     return d;
@@ -100,13 +107,18 @@ static void fabric(const S& s, M& m, float border, bool trim, float line) {
 static bool paint(const S& s, M& m) {                         // true: bare skin
     Vec3 p = s.P; float x = std::fabs(p.x), y = p.y, z = p.z;
     bool arm = s.d>.5f;
-    if (!arm && y>=.694f && y<=1.037f) {
+    if (BARE && !arm && ((y>.800f+.10f*sst(.10f,.17f,x)*0 && y<1.005f) || (FEMALE && y>1.232f && y<std::min(1.400f+.140f*sst(.0f,.093f,x),1.316f+.225f*sst(.158f,.105f,x))))) {
+        const bool top = y>1.1f; const float edge = top ? std::min(y-1.232f,std::min(1.400f+.140f*sst(.0f,.093f,x),1.316f+.225f*sst(.158f,.105f,x))-y) : std::min(y-.800f,1.005f-y), band = top ? y-1.232f : 1.005f-y;
+        float fibre = noise(p*830.f); m.c = (FEMALE ? Vec3(.045f,.045f,.050f) : Vec3(.055f,.060f,.070f))*(.94f+.10f*fibre); m.r = .82f; m.h = .00020f*fibre + (band<.026f ? .0005f*(.5f+.5f*std::sin(y*4200.f)) : .0002f*(.5f+.5f*std::sin(2600.f*(p.x+.94f*p.z)))) + .0006f*sst(.003f,0,edge) - .0006f*sst(.0016f,0,std::fabs(band-.026f));
+        return false;
+    }
+    if (!BARE && !arm && y>=.694f && y<=1.037f) {
         float edge = std::min(y-.694f,1.037f-y);
         float panel = std::fabs(x-.146f-.04f*(y-.86f)-.005f*std::sin(y*20.f));
         fabric(s,m,edge,y>1.002f || edge<.019f,panel);
         return false;
     }
-    if (FEMALE && !arm) {
+    if (FEMALE && !BARE && !arm) {
         float scoop = 1.425f+.140f*sst(.0f,.093f,x);
         float opening = 1.326f+.225f*sst(.158f,.105f,x);
         float edge = std::min(y-1.218f,std::min(scoop,opening)-y);
@@ -115,7 +127,7 @@ static bool paint(const S& s, M& m) {                         // true: bare skin
             return false;
         }
     }
-    if (y<.175f && SOCKS) {
+    if (y<.175f && !BARE && SOCKS) {
         fabric(s,m,.175f-y,y>.145f,1);
         m.c = m.c*.84f;
         return false;
@@ -125,6 +137,10 @@ static bool paint(const S& s, M& m) {                         // true: bare skin
     auto px = tri(SW_SKIN,p,s.N,s.fw);
     m.c = mulv(cSkin,Vec3(1+.04f*flush,1-.055f*flush,1-.04f*flush))*(1+.030f*spots+.041f*fbm(p*25.f,3));
     m.r = .59f+.04f*spots; m.h = px.h*.65f;
+    if (BARE && y<.030f && z>.13f) for (int i=0;i<5;i++) {   // toenails
+        float tx = .0635f+.0150f*i-(i?0.f:.003f), tz = .190f-.0095f*i*(.50f+.14f*i), tr = i?.0098f-.0006f*i:.0140f; float e = std::max(std::fabs(x-tx)/(tr*.62f),std::fabs(z-tz-tr*.35f)/(tr*.60f));
+        if (s.N.y>.35f) { float k = sst(1.08f,.94f,e); m.c = lerp(m.c,Vec3(.62f,.44f,.38f),k*.8f); m.r = lerpf(m.r,.32f,k); m.h -= .0004f*sst(.18f,.0f,std::fabs(e-1)); }
+    }
     return true;
 }
 static void build() {
@@ -135,12 +151,20 @@ static void build() {
         surfaceNets(f,{-.45f,-.013f,-.167f},{.45f,1.56f,.219f},.0055f,body);
         DecOpt opt; opt.err = .00024f; opt.maxEdge = .018f; opt.spread = .40f;
         decimate(&f,body,opt);
+        if (BARE && HAND) {                                  // hands.h brings its own from .992 m down
+            std::vector<uint32_t> keep;
+            for (size_t t=0; t+2<body.i.size(); t+=3) { bool off = true; for (int j=0;j<3;j++) { const Vec3& p = body.v[body.i[t+j]].p; off = off && p.y<.982f && armWeight(std::fabs(p.x),p.y)>.5f && p.y>.60f; } if (!off) for (int j=0;j<3;j++) keep.push_back(body.i[t+j]); }
+            body.i.swap(keep);
+        }
     }
     G.atlas = 0; G.group = gT; G.shade = kShadeSkin; G.paint = [](const S& s, M& m) { paint(s,m); };
     Wfn torso = wTorso(), leg[] = {wLeg(0),wLeg(1)}, foot[] = {wBoot(0),wBoot(1)}, arm[] = {wArm(0),wArm(1)};
     G.w = [=](const Vec3& p) {
         int i = p.x>0; float x = std::fabs(p.x), y = p.y;
-        BW w = mixBW(foot[i](p),leg[i](p),sst(.125f,.21f,y));
+        BW thigh = leg[i](p);
+        const float over = BARE ? .070f*sst(.785f,.835f,y) : 0;             // as weightAt in wardrobe/wbody.h
+        if (over>.001f && x<over) thigh = mixBW(leg[0](p),leg[1](p),sst(-over,over,p.x));
+        BW w = mixBW(foot[i](p),thigh,sst(.125f,.21f,y));
         w = mixBW(w,torso(p),sst(.91f,.992f,y));
         return mixBW(w,arm[i](p),armWeight(x,y)*sst(.69f,.739f,y));
     };
