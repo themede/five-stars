@@ -236,8 +236,8 @@ static bool viewBreaks(const std::string& name, Scene& sc) {
         const Vec3 d = normalize(Vec3(0.55f, 0, -1.0f));
         addCar(*s, Vec3(0, 0.62f, 0) - d * 4.5f, d, 13.9f);
         sc.camAng = 0.4f;
-        sc.camDist = 11.0f;
-        sc.camHeight = 4.0f;
+        sc.camDist = 6.5f;
+        sc.camHeight = 2.4f;
         sc.shots = { 0.10f, 0.20f, 0.30f, 0.45f, 0.70f, 1.2f, 2.0f, 4.0f, 9.0f };
     } else if (name == "brk_bench") {
         bw.add(propBuild("bench"), Vec3());
@@ -309,7 +309,8 @@ static bool viewBreaks(const std::string& name, Scene& sc) {
                 w.bw.strike(b);
             }
         };
-        sc.camAng = 0.35f;
+        sc.focus = Vec3(-1.0f, 0.8f, -1.8f);
+        sc.camAng = 0.1f;
         sc.camDist = 5.6f;
         sc.shots = { 0.20f, 0.35f, 0.5f, 0.7f, 1.0f, 1.5f, 2.5f, 5.0f, 9.0f };
     } else if (name == "brk_block") {
