@@ -2386,6 +2386,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 m.modulate = modulate;
                 m.fitBox = panel;
                 m.weathering = !panel;
+                m.deep = spec.deep; m.across = spec.across; m.rows = spec.rows;
                 if (tex.load(gfx.device(), gfx.context(), m, serr)) return true;
             }
             OutputDebugStringA((serr + "\n").c_str());
@@ -6650,7 +6651,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 auto wear = [&](const SurfaceTexture& t, const Vec3& c) {
                     if (t.valid()) { scan = &t; wallTint = c * shade; }
                 };
-                if      (pick < 0.17f) wear(brownstoneSurface, Vec3(0.196f, 0.222f, 0.246f));
+                if      (pick < 0.17f) wear(brownstoneSurface, Vec3(0.150f, 0.176f, 0.200f));
                 else if (pick < 0.33f) wear(terracottaSurface, Vec3(0.480f, 0.465f, 0.440f));
                 else if (pick < 0.52f) wear(castSurface,       Vec3(0.400f, 0.395f, 0.385f));
                 else if (pick < 0.62f) wear(paintedSurface,    Vec3(0.560f, 0.550f, 0.530f));
@@ -6660,7 +6661,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // hue variation in the mortar and fired clay, not a red gain.
             Vec3 drawTint = p.tint;
             if (scan == &brickSurface)
-                drawTint = lerp(p.tint, Vec3(.36f,.36f,.36f), .58f);
+                drawTint = lerp(p.tint, Vec3(.30f,.305f,.31f), .66f);
             else if (scan == &plasterSurface)
                 drawTint = p.tint * .92f;
             else if (scan == &woodSurface)
