@@ -8,6 +8,7 @@
 #include <thread>
 #include "../../forge/core/image.h"
 #include "../../forge/lib/anatomy/person.h"
+#include "old_skin.h"
 using namespace anat;
 
 // Radius of the skin round the y axis, by height and by angle from the front.
@@ -64,8 +65,8 @@ struct Shot { const char* name; float yaw, pitch; Vec3 at; float span; };
 
 int main(int argc, char** argv) {
     if (argc < 2) { printf("face_look out.png [-f] [-parts] [-real] [-only part,part] [-mesh] [-lids] [-uneven] [-size N] [-shots name] [key=value]\n"); return 1; }
-    Who w; bool fat = false, parts = false, mesh = false, lids = false, crooked = false, real = false; int size = 640, seed = 0, figure = 0; std::string want = "head", only; std::vector<std::pair<std::string,float>> set;
-    for (int i = 2; i < argc; ++i) { std::string a = argv[i]; if (a == "-f") w.female = true; else if (a == "-parts") parts = true; else if (a == "-real") real = true; else if (a == "-skin") real = fat = true; else if (a == "-only") { only = argv[++i]; parts = true; } else if (a == "-mesh") mesh = true; else if (a == "-lids") lids = true; else if (a == "-uneven") crooked = true; else if (a == "-seed") seed = atoi(argv[++i]); else if (a == "-figure") figure = std::clamp(atoi(argv[++i]), 0, (int)Figure::Count - 1); else if (a == "-size") size = atoi(argv[++i]); else if (a == "-shots") want = argv[++i]; else { const size_t e = a.find('='); if (e == std::string::npos) { printf("what is '%s'?\n", argv[i]); return 1; } set.push_back({a.substr(0,e), (float)atof(a.c_str()+e+1)}); } }
+    Who w; bool fat = false, parts = false, mesh = false, lids = false, crooked = false, real = false; int size = 640, seed = 0, figure = 0; std::string want = "head", only, oldWho; std::vector<std::pair<std::string,float>> set;
+    for (int i = 2; i < argc; ++i) { std::string a = argv[i]; if (a == "-f") w.female = true; else if (a == "-parts") parts = true; else if (a == "-real") real = true; else if (a == "-skin") real = fat = true; else if (a == "-old") oldWho = argv[++i]; else if (a == "-only") { only = argv[++i]; parts = true; } else if (a == "-mesh") mesh = true; else if (a == "-lids") lids = true; else if (a == "-uneven") crooked = true; else if (a == "-seed") seed = atoi(argv[++i]); else if (a == "-figure") figure = std::clamp(atoi(argv[++i]), 0, (int)Figure::Count - 1); else if (a == "-size") size = atoi(argv[++i]); else if (a == "-shots") want = argv[++i]; else { const size_t e = a.find('='); if (e == std::string::npos) { printf("what is '%s'?\n", argv[i]); return 1; } set.push_back({a.substr(0,e), (float)atof(a.c_str()+e+1)}); } }
     const auto t0 = std::chrono::steady_clock::now();
     w = personWho((uint32_t)seed, w.female); if (figure) w.shape = figureShape((Figure)figure); Variation& v = w.v; float eyeOpen = 1;
     for (auto& s : set) { std::map<std::string,float*> k = { {"eyeOpen",&eyeOpen},{"fat",&w.shape.fat},{"age",&w.age},{"noseLength",&v.noseLength},{"noseWidth",&v.noseWidth},{"noseBridge",&v.noseBridge},{"noseTip",&v.noseTip},{"eyeSize",&v.eyeSize},{"eyeTilt",&v.eyeTilt},{"lidFold",&v.lidFold},{"lips",&v.lips},{"mouthWidth",&v.mouthWidth},{"earSize",&v.earSize},{"headLength",&v.headLength},{"headWidth",&v.headWidth},{"faceLength",&v.faceLength},{"cheekWidth",&v.cheekWidth},{"jawWidth",&v.jawWidth},{"chin",&v.chin},{"brow",&v.brow},{"eyeSpacing",&v.eyeSpacing},{"bite",&v.bite},{"noseBend",&v.noseBend},{"jawShift",&v.jawShift},{"eyeLevel",&v.eyeLevel},{"cheekUneven",&v.cheekUneven} }; if (!k.count(s.first)) { printf("no knob %s\n", s.first.c_str()); return 1; } *k[s.first] = s.second; }
@@ -91,6 +92,7 @@ int main(int argc, char** argv) {
         printf("ball out of round by %.3f mm\n", out*1000); return bad != 0; }
     std::unique_ptr<skin::Flesh> fl; if (fat) { trunk::bones(b); arm::bones(b); leg::bones(b); trunk::muscles(b); arm::muscles(b); leg::muscles(b); skin::Sources s; s.dresses = true; s.carve = [](const Body&, const Vec3&, float d) { return d; }; fl.reset(new skin::Flesh(b, s)); }      // -skin: the skull, the muscles and the fat of anat-skin over them
     if (!fat) { head.bake(); if (real) head.flesh(b); } const Field skin = [&](const Vec3& p) { return form.dress(p, fat ? fl->meat(p) : head(p)); };
+    OldSkin old; if (!oldWho.empty() && !old.load(b, oldWho)) return 1;      // -old man|woman: the colour map of a present person over it
     std::vector<const Part*> eyes, hard; for (const Part& p : b.parts) if (p.side != 0) { if (p.name == "eyeball" || p.name == "caruncle" || p.name == "tear_line") eyes.push_back(&p); else if (p.layer == Layer::Tooth) hard.push_back(&p); }
     std::vector<const Part*> all; for (const Part& p : b.parts) if (only.empty() || ("," + only + ",").find("," + p.name + ",") != std::string::npos) all.push_back(&p);
     const Vec3 e = b.at("eye"), t = b.at("pronasale"), m = b.at("stomion"), a = b.at("tragion");
@@ -117,7 +119,8 @@ int main(int argc, char** argv) {
             const Vec3 p = o + dir*at; auto f = [&](const Vec3& q) { const Part* z; return scene(q, &z); }; const float h = 1.5e-4f; Vec3 n = normalize(Vec3(f(p+Vec3(h,0,0)) - f(p-Vec3(h,0,0)), f(p+Vec3(0,h,0)) - f(p-Vec3(0,h,0)), f(p+Vec3(0,0,h)) - f(p-Vec3(0,0,h))));
             Vec3 base(.66f,.46f,.37f); float gloss = .10f, sharp = 18; const Vec3 q = face::mir(p);
             if (!who) base = lerp(base, Vec3(.60f,.27f,.25f), form.mouth.red(p)), base = std::fabs(q.y - e.y) < .02f && q.z > e.z && form.eye.ap(q.x, q.y) < 1e-4f ? Vec3(.66f,.36f,.32f) : base;
-            else if (who->name == "eyeball") { const float r = std::sqrt(sq(q.x-e.x) + sq(q.y-e.y)); base = q.z < e.z ? Vec3(.8f,.76f,.73f) : r > 5.9e-3f ? Vec3(.82f,.79f,.76f) : r > 5.3e-3f ? Vec3(.16f,.12f,.10f) : r > 1.9e-3f ? Vec3(.26f,.17f,.10f) : Vec3(.015f,.015f,.015f); gloss = .9f; sharp = 300; }
+            if (!who && !oldWho.empty()) { Vec3 k; if (old.colour(crooked ? p*2.f - uneven(b, p) : p, k)) base = Vec3(std::pow(k.x,2.2f), std::pow(k.y,2.2f), std::pow(k.z,2.2f)), gloss = .03f; }
+            if (!who) {} else if (who->name == "eyeball") { const float r = std::sqrt(sq(q.x-e.x) + sq(q.y-e.y)); base = q.z < e.z ? Vec3(.8f,.76f,.73f) : r > 5.9e-3f ? Vec3(.82f,.79f,.76f) : r > 5.3e-3f ? Vec3(.16f,.12f,.10f) : r > 1.9e-3f ? Vec3(.26f,.17f,.10f) : Vec3(.015f,.015f,.015f); gloss = .9f; sharp = 300; }
             else if (who->name == "caruncle") { base = Vec3(.72f,.36f,.33f); gloss = .4f; sharp = 60; } else if (who->name == "tear_line") { base = Vec3(.74f,.55f,.50f); gloss = .8f; sharp = 200; }
             else if (who->name.rfind("gum", 0) == 0 || who->name == "tongue") base = Vec3(.62f,.26f,.25f); else if (who->layer == Layer::Tooth) { base = Vec3(.80f,.76f,.66f); gloss = .4f; sharp = 60; }
             else if (who->layer == Layer::Cartilage) base = Vec3(.55f,.68f,.72f); else if (who->layer == Layer::Fat) base = Vec3(.80f,.66f,.30f); else if (who->name == "iris") base = Vec3(.26f,.17f,.10f);
