@@ -6,11 +6,11 @@
 //  every build and test (tools/load/cap.ps1), so all of them together stay
 //  under 75% of the machine.
 //  Graphics card: the load of the WHOLE card is read from the driver (NVML,
-//  NVIDIA only) twice a second, and a rest after each frame grows or
-//  shrinks until the card stays under 70%. Two games at once both see the sum,
+//  NVIDIA only) twice a second, and the shortest time a frame may take
+//  grows or shrinks until the card stays under 70%. Two games at once both see the sum,
 //  so both slow down.
 //
-//  The rest costs frames, not correctness: -shot and -bench advance by a fixed
+//  That costs frames, not correctness: -shot and -bench advance by a fixed
 //  step. For measuring frame time set PM_FULL_LOAD=1, one run at a time;
 //  PM_LOAD_LOG=1 writes what the guard sees and does to load_guard.log.
 //  A packaged build (PM_PACKAGE, what players get) has none of this.
@@ -62,19 +62,23 @@ public:
             if (m_read(m_card, &r) == 0) { m_sum += r.gpu; ++m_reads; }
             m_asked = t;
         }
-        // The driver's figure lags by up to a second, so the mean of half a
-        // second is answered in part and with a bounded step, or the load swings.
+        // At this load a frame took `ms`, so the same work fills the target when
+        // a frame lasts ms * load / target. That is a floor under the frame, not
+        // a rest added to it: a frame the processor made slow costs nothing more,
+        // and the quick ones after a hitch are held at once.
         if (t - m_from >= 500.0 && m_reads) {
             const double ms = (t - m_from) / m_frames;
-            const double over = std::min(1.6, std::max(0.6, m_sum / m_reads / kTarget)) - 1.0;
-            m_rest = std::min(200.0, std::max(0.0, m_rest + 0.4 * ms * over));
-            if (m_log) { fprintf(m_log, "%.1f s  card %.0f%%  frame %.1f ms  rest %.1f ms\n", t * 1e-3, m_sum / m_reads, ms, m_rest); fflush(m_log); }
+            const double want = ms * m_sum / m_reads / kTarget;
+            m_floor = std::min(200.0, m_floor + (want > m_floor ? 0.5 : 0.25) * (want - m_floor));
+            if (m_log) { fprintf(m_log, "%.1f s  card %.0f%%  frame %.1f ms  floor %.1f ms\n", t * 1e-3, m_sum / m_reads, ms, m_floor); fflush(m_log); }
             m_from = t; m_frames = 0; m_sum = 0.0; m_reads = 0;
         }
-        if (m_rest > 0.05) {
-            LARGE_INTEGER due; due.QuadPart = -(LONGLONG)(m_rest * 1e4);
+        const double rest = m_last + m_floor - now();
+        if (rest > 0.05) {
+            LARGE_INTEGER due; due.QuadPart = -(LONGLONG)(rest * 1e4);
             if (SetWaitableTimer(m_timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(m_timer, 400);
         }
+        m_last = now();
     }
 
 private:
@@ -102,7 +106,7 @@ private:
     void*  m_card = nullptr;
     HANDLE m_timer = nullptr;
     FILE*  m_log = nullptr;
-    double m_from = 0.0, m_rest = 0.0;
+    double m_from = 0.0, m_floor = 0.0, m_last = 0.0;
     double m_asked = 0.0, m_sum = 0.0;
     int    m_frames = 0, m_reads = 0;
 };
