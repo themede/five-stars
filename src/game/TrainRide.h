@@ -16,6 +16,10 @@ struct TrainRide {
     bool  under = false;                 // the subway's
     int   train = -1, index = 0;
     float along = 0.0f;                  // where in the car, metres from its middle
+    float across = 0.42f;                // ... and to the right of its front: the subway's only
+    float facing = 99.0f;                // the way he looks, from its front; 99: the way it goes
+    int   seat = -1;                     // of UnderRiders::seats()
+    float speed = 0.0f;                  // of his own walk
     bool  aboard() const { return train >= 0; }
 
     // A car with an open door within reach of someone on the platform.
@@ -37,18 +41,44 @@ struct TrainRide {
         return false;
     }
     Vec3 where(double t) const {
-        if (under) return nysub::inside(nysub::car(t, train, index), 0.42f, 0, along);
+        if (under) return nysub::inside(nysub::car(t, train, index), across, 0, along);
         const nyel::Car c = nyel::car(t, train, index);
         return Vec3(c.pos.x, nyel::kFloorY, c.pos.z + along);
     }
     float yaw(double t) const {
+        if (under && facing < 90.0f) return nysub::car(t, train, index).yaw + facing;
         const Vec3 d = under ? nysub::car(t, train, index).dir : nyel::car(t, train, index).dir;
         return std::atan2(d.x, d.z);
+    }
+    // About the car on his own feet, and at its end through the door into the next.
+    void walk(double t, float dt, const Vec3& dir) {
+        speed = lengthXZ(dir);
+        if (!under || seat >= 0 || speed < 0.05f) { speed = 0.0f; return; }
+        const nysub::Car c = nysub::car(t, train, index);
+        const Vec3 f(std::sin(c.yaw), 0, std::cos(c.yaw)), r = nysub::inside(c, 1, 0, 0) - nysub::inside(c, 0, 0, 0);
+        const float z = dot(dir, f), x = dot(dir, r);
+        facing = std::atan2(x, z);
+        along += z * dt;
+        across = clampf(across + x * dt, -0.62f, 0.62f);
+        const float end = nysub::kCarHalf - 0.45f;
+        const int all = nysub::carsOf(train), front = index < all / 2 ? -1 : 1, next = index + (along > 0 ? front : -front);      // the two halves of a train stand back to back
+        if (std::fabs(along) > end) {
+            if (std::fabs(across) < 0.45f && next >= 0 && next < all) {
+                const int turned = next < all / 2 ? -1 : 1;
+                along = next > index ? -(float)turned * end : (float)turned * end;
+                if (turned != front) { across = -across; facing += PI; }
+                index = next;
+            }
+            else along = clampf(along, -end, end);
+        }
     }
     // Off onto the platform; false while the doors are shut.
     bool leave(double t, Vec3& p) {
         if (under) {
-            if (!nysub::alight(t, train, index, along, p)) return false;
+            float door = nysub::kDoorAt[0];              // the nearest
+            for (float d : nysub::kDoorAt) if (std::fabs(d - along) < std::fabs(door - along)) door = d;
+            if (!nysub::alight(t, train, index, door, p)) return false;
+            seat = -1; across = 0.42f; facing = 99.0f;
         } else {
             const nyel::Car c = nyel::car(t, train, index);
             if (c.door < 0.5f || c.side == 0) return false;
@@ -78,7 +108,7 @@ struct TrainRide {
             }
             if (s >= 0) ny::streetName(nyel::kStation[s].street, name, 32);
         }
-        std::snprintf(out, (size_t)n, open ? "%s  -  F to get off" : "next stop  %s", name);
+        std::snprintf(out, (size_t)n, open ? "%s  -  F to get off" : seat >= 0 ? "next stop  %s      F  get up" : "next stop  %s", name);
     }
 };
 

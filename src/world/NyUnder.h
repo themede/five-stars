@@ -38,6 +38,20 @@ bool  carriedBy(const Vec3& feet, double seconds, Vec3& v);
 int   laneGoes(int station, int lane, double seconds);
 void  setLaneBroken(int station, int lane, bool broken);
 
+// The day's own things: water between the rails, metres over the bed, and a stair to
+// the street (one of allStairs()) with a barrier before it.
+void  setWater(int station, float metres);
+void  setStairShut(int stair, bool shut);
+
+// Behind the scenes. Somebody welds in the shed: how bright, 0..1, and where. The chair
+// in the signal room, for whoever has the night.
+float weldingAt(double seconds);
+Vec3  weldingPlace();
+Vec3  signalSeat(float& yaw);
+
+std::unique_ptr<NyMover> makeNyUnderBehind();            // the lamps on the signal room's wall, the arc in the shed
 std::unique_ptr<NyMover> makeNyUnderWorks();             // the steps of every moving stair near the eye
+std::unique_ptr<NyMover> makeNyUnderBoards();            // what comes next, over the platforms
+std::unique_ptr<NyMover> makeNyUnderToday();             // water, barriers
 
 }} // namespace pm::nysub

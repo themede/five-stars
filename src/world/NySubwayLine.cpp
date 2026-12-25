@@ -229,6 +229,25 @@ Vec3 onTrack(int train, double arc, int way) {
 double cycle() { return timetable(0).length; }
 double cycleOf(int service) { return timetable(service).length; }
 void setHolds(int service, std::vector<Hold> holds) { holdsOf(service) = std::move(holds); }
+namespace { bool g_off[8] = {}; }
+void setRunning(int service, bool runs) { g_off[service & 7] = !runs; }
+bool running(int service) { return !g_off[service & 7]; }
+double headway(int service) { return timetable(service).length / (double)services()[(size_t)service].trains; }
+double rideSeconds(int service, int from, int to) {
+    const Timetable& T = timetable(service);
+    double best = -1.0;
+    for (size_t i = 0; i < T.legs.size(); ++i) {
+        if (T.legs[i].from != from || T.legs[i].to == from) continue;
+        double u = 0.0;
+        for (size_t k = 0; k < T.legs.size() / 2 + 1; ++k) {
+            const Leg& l = T.legs[(i + k) % T.legs.size()];
+            u += l.t1 - l.t0;
+            if (l.to == to) { if (best < 0.0 || u < best) best = u; break; }
+            if (k > 0 && l.from == from) break;
+        }
+    }
+    return best;
+}
 double serviceClock(double seconds, int service) {
     double late = 0.0;
     for (const Hold& h : holdsOf(service)) late += lateBy(h, seconds);
@@ -244,7 +263,7 @@ std::vector<Arrival> arrivals(double seconds, int station, double within) {
     const int line = stationAt(station).line;
     for (size_t k = 0; k < services().size(); ++k) {
         const Service& S = services()[k];
-        if (S.line != line || std::find(S.stops.begin(), S.stops.end(), station) == S.stops.end()) continue;
+        if (!running((int)k) || S.line != line || std::find(S.stops.begin(), S.stops.end(), station) == S.stops.end()) continue;
         const Timetable& T = timetable((int)k);
         const double clock = serviceClock(seconds, (int)k);
         // What a hold will still cost whoever comes after it; what is not begun nobody knows of.
@@ -315,6 +334,7 @@ Vec3 inside(const Car& c, float x, float y, float z) {
 bool board(double seconds, const Vec3& p, int& train, int& index, float& along) {
     for (int t = 0; t < trainCount(); ++t) {
         const Service& S = services()[(size_t)serviceOf(t)];
+        if (!running(serviceOf(t))) continue;
         const Way w = wayOf(S.line);
         const Vec3 d0 = p - w.o;
         if (std::fabs(dot(d0, w.across()) - middle(S.line, dot(d0, w.along()))) > 13.0f) continue;     // another street

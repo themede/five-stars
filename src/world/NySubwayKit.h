@@ -180,6 +180,13 @@ void layHall(Kit& k, int station);
 void layStair(Kit& k, const Stair& q);
 std::vector<Gap> hallDoors(int station, int side); // openings in a hall's side walls: to other lines
 void layDeep(Kit& k, int station);                 // NyUnderDeep.cpp: a platform far down, and the way to it
+void layBehind(Kit& k);                            // NyUnderBehind.cpp: the shed and the signal room
+struct SignalRoom { bool any = false; int station = 0; Rect2 r{}; float door0 = 0, door1 = 0; };        // west of its hall, in the hall's own axes
+SignalRoom signalRoom();
+struct Parked { Vec3 pos; float yaw; int line; };  // cars that go nowhere
+const std::vector<Parked>& parked();
+const std::vector<NyRect>& behindGround();
+bool shedOpening(int line, float s);               // is the tunnel's +a wall the shed's here?
 void layTransfer(Kit& k);                          // from the hall under 20th Street to the shuttle
 
 namespace ink {

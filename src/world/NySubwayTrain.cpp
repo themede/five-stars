@@ -273,6 +273,7 @@ struct Trains final : NyMover {
         for (NyModel& m : models) m.at.clear();
         if (eye.y > 0.5f && !openTo(eye)) return;        // from the street one hears them and that is all
         for (int t = 0; t < trainCount(); ++t) {
+            if (!nysub::running(serviceOf(t))) continue;
             const int line = services()[(size_t)serviceOf(t)].line, base = line * Each, n = carsOf(t);
             // A whole train is on one side of a tunnel's length or the other.
             if (length(car(seconds, t, n / 2).pos - eye) > kSeen + 0.5f * (float)n * kCarPitch) continue;
@@ -295,6 +296,17 @@ struct Trains final : NyMover {
                     models[(size_t)(base + Behind_)].at.push_back(matFromQuatPos(side, c.pos - slide));
                 }
             }
+        }
+        for (const Parked& p : parked()) {               // in the shed, doors shut
+            const float away = length(p.pos - eye);
+            if (away > 90.0f) continue;
+            const size_t base = (size_t)(p.line * Each);
+            const Quat q = Quat::rotY(p.yaw), back = Quat::rotY(p.yaw + PI);
+            const bool close = away < kNearCar;
+            models[base + (close ? 0 : (size_t)CabFar)].at.push_back(matFromQuatPos(q, p.pos));
+            if (!close) continue;
+            if (away < kBeside) models[base + (size_t)CabSmall].at.push_back(matFromQuatPos(q, p.pos));
+            for (const Quat& d : { q, back }) models[base + (size_t)Shut].at.push_back(matFromQuatPos(d, p.pos));
         }
         for (const Signal& g : signals()) {
             const Way w = wayOf(g.line);

@@ -127,6 +127,13 @@ struct Hold { double at, stand; };
 void setHolds(int service, std::vector<Hold> holds);
 double serviceClock(double seconds, int service);    // what the timetable thinks it is
 bool   held(double seconds, int service);
+// A service that does not run today: its trains are nowhere, no board names it.
+void   setRunning(int service, bool runs);
+bool   running(int service);
+double rideSeconds(int service, int from, int to);   // from the doors shut to the doors open; -1 when it does not go there
+double headway(int service);                         // seconds between two of its trains, one way
+// Is what a foot would come down on here the third rail?
+bool   live(const Vec3& feet);
 
 // The street stairs: in the avenue's pavement along the wall, going down away from
 // the corner. Here in the header, so the street can ask without the railway.

@@ -8,6 +8,7 @@
 //  nothing of it is on the card and nothing is asked about it.
 // =============================================================================
 #pragma once
+#include <chrono>
 #include <vector>
 #include "NewYorkRender.h"
 
@@ -51,6 +52,13 @@ private:
     std::vector<int> m_up;
     bool m_awake = false;
     Stats m_stats;
+};
+
+// What the subway takes of a frame, for -bench: one of these round each call into it.
+struct NyUnderCost {
+    static inline double spent = 0.0;      // milliseconds, all of them so far
+    std::chrono::steady_clock::time_point from = std::chrono::steady_clock::now();
+    ~NyUnderCost() { spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); }
 };
 
 } // namespace pm

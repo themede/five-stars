@@ -46,16 +46,16 @@ std::vector<Station> network() {
     v.push_back(deep("TERMINAL",      kCrosstown, kX,      cross, 7.0f, kHallHalf, 1, 2, 0, ""));
     v.push_back(deep("FIRST AVENUE",  kCrosstown, 630.0f,  cross, 7.0f, kHallHalf, 1, -1, 1 | 4, "20TH STREET"));
     v.push_back(deep("ROPEWALK",      kCrosstown, 2160.0f, -80.0f, 4.6f, kHallHalf, 1, -1, 2 | 8, "IVY STREET"));
-    v.push_back(deep("KINGS PARKWAY", kCrosstown, 2372.0f, -80.0f, 4.6f, 11.4f, 1, -1, 1 | 2 | 4 | 8, "IVY STREET", { 0, 0, 9.0f, 9.0f }));
+    v.push_back(deep("KINGS PARKWAY", kCrosstown, 2372.0f, -80.0f, 4.6f, 12.9f, 1, -1, 1 | 2 | 4 | 8, "IVY STREET", { 0, 0, 9.0f, 9.0f }));
     v.push_back(deep("EAST END",      kCrosstown, 2705.0f, -80.0f, 4.6f, 7.1f, 1, -1, 1 | 2 | 4 | 8, "IVY STREET"));
     // The line to Queens: 23 to 29.
     v.push_back(deep("NORTH END",      kNorthern, -330.0f, north, 4.6f, kHallHalf, -1, 16, 0, ""));
     v.push_back(deep("UPTOWN",         kNorthern, kX,      north, 4.6f, kHallHalf, -1, 5, 0, ""));
-    v.push_back(deep("KILN HILL",      kNorthern, 430.0f,  north, 4.6f, 7.8f, -1, -1, 2 | 8, "33RD STREET", { 0, 7.0f, 0, 9.5f }));
-    v.push_back(deep("HALFMOON",       kNorthern, 2320.0f, 1330.0f, 7.2f, 7.6f, -1, -1, 1 | 2 | 4 | 8, "MERIDIAN AVENUE", { 0, 0, 9.0f, 9.0f }));
-    v.push_back(deep("HAWTHORN",       kNorthern, 2660.0f, 1330.0f, 7.2f, 7.6f, -1, -1, 1 | 2 | 4 | 8, "MERIDIAN AVENUE", { 0, 0, 9.0f, 9.0f }));
-    v.push_back(deep("EXPOSITION",     kNorthern, 3000.0f, 1330.0f, 7.2f, 7.6f, -1, -1, 1 | 2 | 4 | 8, "MERIDIAN AVENUE", { 0, 0, 9.0f, 9.0f }));
-    v.push_back(deep("EASTERN MEADOW", kNorthern, 3510.0f, 1330.0f, 7.2f, 7.6f, 1, -1, 1 | 2 | 4 | 8, "MERIDIAN AVENUE", { 0, 9.5f, 9.0f, 10.5f }));
+    v.push_back(deep("KILN HILL",      kNorthern, 430.0f,  north, 4.6f, 9.4f, -1, -1, 2 | 8, "33RD STREET", { 0, 7.0f, 0, 9.5f }));
+    v.push_back(deep("HALFMOON",       kNorthern, 2320.0f, 1330.0f, 7.2f, 9.2f, -1, -1, 1 | 2 | 4 | 8, "MERIDIAN AVENUE", { 0, 0, 9.0f, 9.0f }));
+    v.push_back(deep("HAWTHORN",       kNorthern, 2660.0f, 1330.0f, 7.2f, 9.2f, -1, -1, 1 | 2 | 4 | 8, "MERIDIAN AVENUE", { 0, 0, 9.0f, 9.0f }));
+    v.push_back(deep("EXPOSITION",     kNorthern, 3000.0f, 1330.0f, 7.2f, 9.2f, -1, -1, 1 | 2 | 4 | 8, "MERIDIAN AVENUE", { 0, 0, 9.0f, 9.0f }));
+    v.push_back(deep("EASTERN MEADOW", kNorthern, 3510.0f, 1330.0f, 7.2f, 9.2f, 1, -1, 1 | 2 | 4 | 8, "MERIDIAN AVENUE", { 0, 9.5f, 9.0f, 10.5f }));
     return v;
 }
 const std::vector<Station>& all() { static const std::vector<Station> v = network(); return v; }
@@ -114,6 +114,7 @@ Way hallWay(int i) {
 // to the older platforms has its first step there.
 std::vector<Gap> hallDoors(int i, int side) {
     std::vector<Gap> v;
+    if (const SignalRoom q = i == 2 && side < 0 ? signalRoom() : SignalRoom(); q.any) v.push_back({ q.door0, q.door1, kHallY, kHallY + 2.2f });
     if (i == 2 && side > 0) v.push_back({ kShuttleZ - 5.0f, kShuttleZ - 2.6f, kHallY, kHallY + 2.5f });   // to the shuttle
     for (int j = kStations; j < stationCount(); ++j) {
         const Station& t = stationAt(j);

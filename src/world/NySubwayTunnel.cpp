@@ -39,7 +39,7 @@ public:
             }
             facing(m, Vec3(0, -1, 0), w.p(ca - wa, ya + kClear, a), w.p(ca + wa, ya + kClear, a), w.p(cb + wb, yb + kClear, b), w.p(cb - wb, yb + kClear, b), ink::soot * shade);
             facing(m, Vec3(0, 1, 0), w.p(ca - wa, ya - 0.30f, a), w.p(ca + wa, ya - 0.30f, a), w.p(cb + wb, yb - 0.30f, b), w.p(cb - wb, yb - 0.30f, b), ink::soot * (0.8f * shade));
-            cables(a, b);
+            if (const Door* d = doorAt(1, mid); !d || d->high < 3.0f) cables(a, b);
         }
         for (size_t i = 0; i < bents; ++i) {
             const float s = lerpf(s0, s1, (float)i / (float)n);
@@ -409,12 +409,14 @@ void layLine(Kit& k, int line) {
         int side = 1;
         for (float s = s0 + 18.0f; s < s1 - 18.0f; s += 14.0f) {
             if (std::fabs(middle(line, s - 1) - middle(line, s + 1)) + std::fabs(reach(line, s - 1) - reach(line, s + 1)) > 0.06f || (s > 132 && s < 152 && line != kShuttleLine) || (s > 395 && line != kShuttleLine && s < 412)) continue;
+            if (side > 0 && shedOpening(line, s)) side = -1;
             doors.push_back({ side, s, s + 1.1f, 2.15f });
             side = -side;
             s += 24.0f;
         }
         const size_t refuges = doors.size();
         if (lived) { doors.push_back({ 1, 139.0f, 140.2f, 2.05f }); doors.push_back({ -1, 404.0f, 405.4f, 2.2f }); }
+        if (line == kEighth && i == 0) doors.push_back({ 1, -804.0f, -792.0f, 4.1f + kBed });         // to the shed
         b.tube(s0, s1, doors, name[line]);
         for (size_t j = 0; j < refuges; ++j) b.refuge(doors[j]);
         if (lived) { b.nightRoom(doors[refuges]); b.pumpRoom(doors[refuges + 1]); }
@@ -434,6 +436,22 @@ void layLine(Kit& k, int line) {
         }
     }
     for (const Signal& g : signals()) if (g.line == line) b.signal(g);
+}
+
+// The same places as thirdRail() and track() put it.
+bool live(const Vec3& feet) {
+    for (int ln = 0; ln < kLines; ++ln) {
+        const LineLook& l = lineOf(ln);
+        const Way w = wayOf(ln);
+        const float s = dot(feet - w.o, w.along()), a = dot(feet - w.o, w.across());
+        if (s < l.s0 || s > l.s1 || std::fabs(a - middle(ln, s)) > spread(ln, s) + 2.0f || feet.y > railY(ln, s) + 0.32f || feet.y < railY(ln, s) - 0.6f) continue;
+        const float off = a - middle(ln, s), h = spread(ln, s), turn = ln == kEighth ? 7.0f : 3.3f;
+        if (innerTracks(ln, s) && !atPoints(ln, s, 1.0f, true) && std::fabs(off) < 0.17f) return true;
+        if (ln == kShuttleLine) { if (std::fabs(off - 1.42f) < 0.17f) return true; continue; }
+        if (atPoints(ln, s, 1.0f) || (h > turn - 0.4f && h < turn + 0.4f)) continue;
+        for (float t : { -1.0f, 1.0f }) if (std::fabs(off - t * h - (h > turn ? 1.42f : -1.42f) * t) < 0.17f) return true;
+    }
+    return false;
 }
 
 }} // namespace pm::nysub

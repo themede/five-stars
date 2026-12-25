@@ -24,6 +24,13 @@ const std::vector<NyRect>& nysub::ground() {
             const Hall h = hallOf(i);
             if (h.any && stationAt(i).layout == Layout::Deep) v.push_back(hallWay(i).rect(-h.half - 2.2f, h.s0 - 0.4f, h.half + 2.2f, h.s1 + 0.4f));
         }
+        for (int i = kStations; i < stationCount(); ++i) {       // and the long stairs beyond the ends of their tubes
+            const Station& t = stationAt(i);
+            if (t.layout != Layout::Deep) continue;
+            const float m = middle(t.line, t.mid + (float)t.end * t.half);
+            v.push_back(wayOf(t.line).rect(m - 9.0f, std::min(t.mid, t.avenue), m + 9.0f, std::max(t.mid, t.avenue)));
+        }
+        v.insert(v.end(), behindGround().begin(), behindGround().end());
         return v;
     }();
     return all;
@@ -36,6 +43,7 @@ void buildNySubway(const NewYork&, const RoadNet&, NyDetail& out) {
     for (int i = 0; i < stationCount(); ++i) { if (stationAt(i).layout == Layout::Deep) layDeep(k, i); else layStation(k, i); layHall(k, i); }
     for (const Stair& q : allStairs()) layStair(k, q);
     layTransfer(k);
+    layBehind(k);
     k.finish();
     // Below them everything one stands on is a box of ours.
     out.vaults.insert(out.vaults.end(), ground().begin(), ground().end());
