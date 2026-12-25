@@ -93,7 +93,8 @@ All in `src/main.cpp`, player only.
 3. After the vault decision: `cancel()` when he falls, swims or drives, `setBoxes(vaultWorld)`, and `X` -> `dive`.
    **For `climb-onto`:** the dive must stay after the decision behind Space, and Space is not read while `X` is down.
 4. In `if (jumper.state().landed)`: `choose`, `begin`, `hurt`. **For `fall-real`:** the branch
-   `how == AirLanding::Fall` is the only place that throws him down (`heroFall.knock` with `AirBody::fallPush`);
+   `how == AirLanding::Fall` throws him down from a height (`heroFall.knock` with `AirBody::fallPush`; the old `trip` is
+   left for ice, where the knees would hold but the ground does not);
    the pose at that moment is already pitched forward with the arms out. A roll into a wall ends in `heroFall.slam`.
    With the present `Knockdown` he straightens up before he goes over; that is seen after 8 m.
 5. Where the vault writes the controller: the same for `heroAir` (`update`, `feet`, `yaw`, `velocity`).
