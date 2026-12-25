@@ -81,6 +81,12 @@ bool Souls::plan(Soul& s, float free) {
     case SoulAim::Eat: {
         const SoulHome& m = m_homes[(size_t)s.home];
         const bool athome = here == home;
+        // A child eats at home, and so does everybody in the middle of the night: there is always bread.
+        if (p.way == 0 && p.place < 0 && (s.child() || (athome && (hour() > 22.5f || hour() < 5.5f)))) {
+            if (!athome) go(home);
+            p.add(SoulDo::Eat, home, 0.35f + 0.3f * s.roll());
+            return true;
+        }
         // Whoever has time and money likes to be cooked for; whoever has not looks into the larder.
         const bool out = !athome || p.place >= 0 || (s.money > 45.0f && s.roll() < 0.10f + 0.25f * s.of(SoulNeed::Fun));
         int w = p.way;

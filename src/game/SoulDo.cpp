@@ -243,7 +243,7 @@ void Souls::start(Soul& s) {
     case SoulDo::Eat: {
         SoulHome& h = m_homes[(size_t)s.home];
         const MindPlace k = m_ground.at(s.place).kind;
-        if (s.place == h.place) { if (h.larder < 1.0f) { fail(s, SoulWhy::Sold); return; } h.larder -= 1.0f; }
+        if (s.place == h.place) { if (h.larder < 1.0f && !s.child() && hour() > 5.5f && hour() < 22.5f) { fail(s, SoulWhy::Sold); return; } h.larder = std::max(0.0f, h.larder - 1.0f); }
         else if (k == MindPlace::Eatery || k == MindPlace::Stall) { const SoulWhy w = buy(s, SoulGood::Meal, s.place); if (w != SoulWhy::None) { fail(s, w); return; } }
         else if (t.who >= 0) {
             const Soul& o = at(t.who);
