@@ -41,7 +41,7 @@ of the parcels add up to the litres of the hit, at any cap. A new source needs n
 here: push, and it splashes and sounds.
 
 `-splashdemo` with `-puddles 1` sends made-up wheels and a shoe through the wettest place
-near the start and points the camera at it.
+near the start and points the camera at it; `-splashdemo 2` is the shoe alone, close up.
 
 ## Sound
 

@@ -1110,7 +1110,9 @@ void Weather::buildParticleVerts(std::vector<ParticleVertex>& out, const Vec3& c
 
         // Fade out right in front of the lens, and towards the volume edge so
         // particles never pop in at the wrap boundary.
-        float a = saturate((dist - 0.30f) / 0.55f);
+        // Water gets longer: a drop at the lens is out of focus, not a white bar.
+        const bool water = p.kind == PKind::Rain || p.kind == PKind::Drip;
+        float a = water ? saturate((dist - 0.70f) / 1.50f) : saturate((dist - 0.30f) / 0.55f);
         a *= saturate(1.0f - (dist - fadeStart) / fadeRange);
         if (p.close) {
             // The small box ends inside the big one, so its rim has to dissolve.

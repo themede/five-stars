@@ -197,7 +197,7 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
         float sl = length(side);
         side = (sl > 1.0e-4) ? side / sl : gCamRight.xyz;
         float wide = max(size, px * 1.15);
-        alpha *= 0.62 * size / wide;
+        alpha *= min(1.9 * size / wide, 0.46);
         offset = axis * (corner.y * (len * 0.5 + size)) + side * (corner.x * wide);
     }
     else if ((kind > 3.5 && kind < 4.5) || kind > 6.5)
@@ -243,7 +243,7 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
         // Water: the sky it shows, the sun through it, and every lamp near by.
         col = dropSky() + sun * (0.05 + back * 1.15);
         if (gFog.w > 0.02 || gLightCount.x > 0.5) col += dropLamps(i.pos, -vdir) * (kind > 8.5 ? 0.7 : 1.0);
-        if (kind > 8.5) col *= 0.92;                    // a little of the street in it
+        if (kind > 8.5) col *= 0.66;                    // half of what it shows is street
         soft = kind < 0.5 ? 0.30 : kind > 8.5 ? 0.12 : 0.0;
     }
     else if (kind < 1.5)
@@ -332,7 +332,7 @@ float4 farRain(VSOut i)
             float st = saturate(1.0 - abs(x) / wide) * saturate((len - abs(v)) / 0.05);
             a += st * (0.45 + 0.55 * here) * step(0.25, here);
         }
-        a *= 0.115 * band * steep * i.col.a * saturate((sceneZ - s * 0.94) / 1.5);
+        a *= 0.33 * band * steep * i.col.a * saturate((sceneZ - s * 0.94) / 1.5);
         a *= exp(-gFog.z * s * 0.6);
 
         float3 c = i.col.rgb;
@@ -371,10 +371,14 @@ float landing(float2 q, float rnd, float4 ex)
         float u = t / 0.055;
         if (u < 1.0)
         {
-            float rc = 0.020 * scale * sqrt(u), hc = 0.024 * scale * sin(u * 2.6);
-            float up = q.y;
-            float wall = saturate(1.0 - abs(abs(q.x) - rc * (0.75 + 0.35 * saturate(up / max(hc, 1e-4)))) / max(0.0025, px));
-            a += 0.75 * (1.0 - u) * (wall + 0.25 * step(abs(q.x), rc)) * step(0.0, up) * step(up, hc);
+            float rc = 0.018 * scale * sqrt(u), hc = 0.022 * scale * sin(u * 2.6);
+            // Torn along the rim and leaning, never the same twice.
+            float x = q.x + q.y * (rnd - 0.5) * 0.5;
+            float ragged = 0.55 + 0.75 * skyNoise(float2(x / (0.0055 * scale) + rnd * 57.0, rnd * 19.0));
+            float v = q.y / max(hc * ragged, 1e-4);
+            float side = abs(x) / max(rc * (0.75 + 0.35 * saturate(v)), 1e-4);
+            float body = smoothstep(1.25, 0.80, side) * (0.30 + 0.70 * smoothstep(0.35, 1.0, side));
+            a += 0.50 * (1.0 - u) * body * saturate(v * 6.0 + 1.0) * smoothstep(1.1, 0.5, v);
         }
     }
     if (surf > 1.5 && surf < 2.5)
@@ -384,7 +388,7 @@ float landing(float2 q, float rnd, float4 ex)
         {
             float h = 0.040 * scale * sin(u * 3.14159);
             float wj = max(0.0022 * scale * (1.2 - q.y / max(h, 1e-4)), px);
-            a += 0.7 * step(0.0, q.y) * step(q.y, h) * saturate(1.3 - abs(q.x) / wj);
+            a += 0.45 * step(0.0, q.y) * smoothstep(h, h * 0.6, q.y) * saturate(1.3 - abs(q.x) / wj);
             float2 b = q - float2(0.0, h * 1.25);
             a += 0.8 * saturate(1.5 - length(b) / max(0.0026 * scale, px));
         }
@@ -408,12 +412,17 @@ float thrown(float2 uv, float rnd, float4 ex, float mist)
         float n = skyNoise(uv * 1.6 + o) * 0.6 + skyNoise(uv * 3.7 + o.yx) * 0.4;
         return (1.0 - r2) * (1.0 - r2) * smoothstep(0.15, 0.85, n);
     }
-    float grain = 1.0 / max(0.011, ex.w * 3.0);         // never finer than the pixels
-    float n = skyNoise(p * float2(1.0, 0.55) * grain + o) * 0.62
-            + skyNoise(p * float2(1.0, 0.70) * grain * 2.3 + o.yx) * 0.38;
-    float cut = lerp(0.42, 0.74, saturate(age * 1.7)) + 0.30 * r2;
-    float body = smoothstep(cut, cut + 0.10, n);
-    return body * lerp(0.55, 0.85, saturate(age * 2.0));
+    // Strings along the flight, finer than a finger, never finer than the pixels.
+    // The second octave is turned, or value noise shows its squares.
+    float grain = 1.0 / max(0.0085, ex.w * 2.6);
+    float2 q = float2(p.x * 0.80 + p.y * 0.15, p.y * 0.30 - p.x * 0.24);
+    float2 q2 = float2(p.x * 0.71 - p.y * 0.42, p.x * 0.60 + p.y * 0.52) * 2.1;
+    float n = skyNoise(q * grain + o) * 0.58 + skyNoise(q2 * grain + o.yx) * 0.42;
+    float old = saturate(age * 1.7);
+    float cut = lerp(0.44, 0.70, old) + 0.26 * r2;
+    float film = smoothstep(cut - 0.16, cut + 0.12, n);     // see-through
+    float bead = smoothstep(cut + 0.10, cut + 0.20, n);     // where it is thick
+    return film * lerp(0.13, 0.10, old) + bead * lerp(0.26, 0.42, old);
 }
 
 float4 PSMain(VSOut i) : SV_Target

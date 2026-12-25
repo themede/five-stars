@@ -132,7 +132,8 @@
 //                -noscan (flat materials, skip the ambientCG folders)
 //                -clear -cloudy -overcast -fog -rain -storm -snow -blizzard
 //                -puddles <0..1> (how full the hollows are at the start; 0 = watch them fill)
-//                -splashdemo (made-up wheels and a shoe through the nearest puddle, with -puddles 1)
+//                -splashdemo [2] (made-up wheels and a shoe through the nearest puddle, with -puddles 1;
+//                 2 = the shoe alone, from close by)
 //                -nowild -noveg -radio
 // =============================================================================
 #ifndef WIN32_LEAN_AND_MEAN
@@ -1805,6 +1806,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     splashFx.setGround(&Water::precipitationHeight, &water);
     splashFx.setWind([](void* w, const Vec3& q) { return ((const Weather*)w)->windField().velocityFast(q); }, &weather);
     const bool splashDemo = hasFlag(L"-splashdemo");
+    const bool splashShoe = splashDemo && flagValue(L"-splashdemo", 1.0f) > 1.5f;
     bool splashDemoSet = false;
     Vec3 splashAt, splashDir(0, 0, 1), splashFoot;
     RainHeard rainHeard;
@@ -5468,10 +5470,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     }
                     if (camViews.empty())
                         cam.setFixedView(splashAt + across * 5.2f - splashDir * 1.6f + Vec3(0, 1.15f, 0), splashAt + across * 0.8f + Vec3(0, 0.25f, 0), 0.0f);
+                    if (camViews.empty() && splashShoe)
+                        cam.setFixedView(splashFoot + across * 1.5f + Vec3(0, 0.55f, 0), splashFoot + Vec3(0, 0.12f, 0), 0.0f);
                 }
                 // Front and rear wheel of one side, 14 m/s, every second and a half.
                 const float run = std::fmod(totalTime, 1.5f) * 14.0f - 7.0f, step = 14.0f * dt;
-                for (int w = 0; w < 2; ++w) {
+                for (int w = 0; w < 2 && !splashShoe; ++w) {
                     const float at = run - 2.6f * (float)w;
                     if (at < -7.0f || at > 7.0f) continue;
                     streetWater.push(splashAt + splashDir * (at - step), splashAt + splashDir * at,

@@ -28,7 +28,7 @@ void SplashFx::throwHit(const WaterHit& h, float dt, const Vec3& eye) {
 
     // More water is more parcels up to a point and heavier ones past it. Far
     // away a few stand for the lot.
-    float want = 5.0f + 26.0f * std::sqrt(h.litres / 0.15f);
+    float want = (h.kind == WaterHitKind::Tyre ? 5.0f : 12.0f) + 26.0f * std::sqrt(h.litres / 0.15f);
     want *= lerpf(1.0f, 0.25f, saturate((dist - 12.0f) / 45.0f));
     const int room = settings.maxParcels - (int)m_parcels.size();
     const int n = std::min(std::min((int)want, settings.maxPerHit), room);
@@ -92,10 +92,10 @@ void SplashFx::throwHit(const WaterHit& h, float dt, const Vec3& eye) {
             p.pos = h.pos + ray * rim;
             const float out = s * (body ? range(0.18f, 0.42f) : range(0.14f, 0.40f)) + 0.25f;
             p.vel = ray * out + flat * range(0.05f, 0.35f);
-            p.vel.y = s * (u * u * (body ? 0.42f : 0.46f) + 0.10f) + 0.35f;
-            p.size = body ? range(0.030f, 0.080f) : range(0.010f, 0.026f);
+            p.vel.y = s * (u * u * (body ? 0.42f : 0.40f) + 0.12f) + 0.40f;
+            p.size = body ? range(0.030f, 0.080f) : range(0.020f, 0.046f);
             p.drag = dropDrag(range(0.0012f, 0.0030f));
-            p.grow = body ? 0.18f : 0.09f;
+            p.grow = body ? 0.18f : 0.13f;
             if (h.kind == WaterHitKind::Drip) { p.vel = p.vel * 0.45f; p.size *= 0.4f; }
         }
         p.pos.y += 0.015f;

@@ -150,13 +150,13 @@ struct WeatherSettings {
     float volumeRadius = 22.0f;     // half extent of the sim box, XZ
     float volumeHeight = 26.0f;     // height of the box above the ground
     float volumeAhead = 9.0f;       // how far the box leads the camera
-    int   maxRain = 6000;
+    int   maxRain = 7500;
     int   maxSnow = 4000;
     int   maxHail = 1200;
     int   maxDust = 600;
     int   maxSplash = 1600;
     int   maxDrip = 420;
-    float closeShare = 0.55f;       // of the rain that falls in the small box
+    float closeShare = 0.68f;       // of the rain that falls in the small box
     float closeRadius = 7.5f;       // half extent of it, XZ
     float closeHeight = 11.0f;
     float closeAhead = 3.5f;
