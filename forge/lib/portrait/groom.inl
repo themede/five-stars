@@ -168,7 +168,7 @@ inline void groom(bool f) {
         roots(760,[&](int i,Vec3 p,float over) {
             float way=length(p-knot); if (way<34) return;
             float len=std::min(way*.95f,105+60*hf(i,6,6)), h=hf(i,7,7);
-            float layer=1.2f+(2.6f+2.f*sst(30,90,p.y)+3*sst(-20,-80,p.z))*h; layer*=lerpf(.12f,1.f,sst(0,40,over));
+            float layer=1.0f+(2.3f+1.6f*sst(30,90,p.y)+3*sst(-20,-80,p.z))*h; layer*=lerpf(.12f,1.f,sst(0,40,over));
             grow(p,len,layer,(.30f+.15f*sst(40,95,p.y))*lerpf(.35f,1.f,sst(0,24,over)),.42f,70.f+25*hf(i,4,4),S1+5,flow,0,.42f,i,true); });
         roots(lodDiv(6800,700),[&](int i,Vec3 p,float over) {
             // the edge is sparse and fine, and thickens over a finger's breadth
@@ -206,7 +206,7 @@ inline void groom(bool f) {
     }
     // the hairline: short fine hairs that break its edge
     for (int i=0,n=lodDiv(f?1500:420,60);i<n;++i) {
-        float az=(hf(i,21,4)-.5f)*2*(f?1.25f:.95f), y=hairline(std::abs(az))+(f?(hf(i,19,7)-.22f)*17:(hf(i,19,7)-.35f)*7);
+        float az=(hf(i,21,4)-.5f)*2*(f?1.25f:.95f), y=hairline(std::abs(az))+(f?(hf(i,19,7)*hf(i,18,7)-.12f)*26:(hf(i,19,7)-.35f)*7);
         Vec3 way=normalize(Vec3(std::sin(az)*74,y-28,std::cos(az)*92)); Vec3 p=sc->on(Scalp::centre()+way,0);
         for (int k=0;k<4;++k) { p.y+=(y-p.y); p=sc->on(p,0); }
         auto fl=[&](const Vec3& q){ return f?Vec3((q.x>7?1.f:-1.f)*.42f,.80f,-.65f)+Vec3(hf(i,3,3)-.5f,0,0)*.5f:Vec3(.5f,.95f,.05f)+Vec3(hf(i,3,3)-.5f,0,hf(i,4,3)-.5f); };

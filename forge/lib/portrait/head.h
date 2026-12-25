@@ -214,7 +214,7 @@ inline Vec3 point(float u,float v,bool f) {
     float tendon=1.65f*bell((az-lerpf(.52f,1.64f,sst(-164,-42,y)))/.17f)*bell((y+102)/41);
     Vec3 p(x+tendon*s,y,z+tendon*c);
     float top=sst(55,114,y), hair=sst(0,f?44.f:25.f,y-hairline(az));
-    float volume=f ? 5.f+7.5f*top : 1.5f+9.5f*top;
+    float volume=f ? 3.2f+3.6f*top : 1.5f+9.5f*top;
     float texture=1.45f*noise(p*.073f) + .61f*noise(p*.19f) + 1.72f*noise(p*.039f);
     float puff=spot(x-16,z-60,46,33)*(f ? 2.f:3.f);
     p=p+normalizeSafe(p-Vec3(0,28,-9),Vec3(0,1,0))*(hair*(volume+texture+puff));
@@ -310,7 +310,7 @@ inline void paint(const S& s,M& m,bool f) {
     // Under the cards the scalp is only the dark between them; at the back of
     // the man's head it is the clipped fade, hair by hair, down to the nape.
     float streak=noise(Vec3(x*1.9f,y*.42f,z*1.9f)), rootsDark=.80f+.35f*streak;
-    float over=y-hairline(angle), under=sst(5,24,over+7*streak);
+    float over=y-hairline(angle), under=f ? sst(-3,19,over+11*(streak-.3f)) : sst(5,24,over+7*streak);
     Vec3 base=(f?Vec3(.30f,.135f,.070f):Vec3(.150f,.102f,.075f))*rootsDark;
     if (f) m.c=lerp(m.c,base,under);
     else {

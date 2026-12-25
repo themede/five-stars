@@ -259,7 +259,7 @@ float4 PSMain(VSOut i) : SV_Target
                  raw == SLICE_GUM || raw == SLICE_LOWERGUM || (raw >= 40 && raw <= 44) ||
                  raw == SLICE_UNIQUE_SKIN);
     bool hair = (raw == SLICE_HAIR || raw == SLICE_HAIRCARD || raw == SLICE_LASHUP || raw == SLICE_LASHLO);
-    float sss = skin ? 1.0 : 0.0;
+    float sss = skin ? (portrait ? 2.0 : 1.0) : 0.0;
 
     // Hair's GGX lobe is the dull body of the strand. The glint is added
     // below as Kajiya-Kay; leaving the cap at 0.36 roughness is what made
@@ -305,6 +305,7 @@ float4 PSMain(VSOut i) : SV_Target
         strandCover(i.col, strandId, strandAt);
         baseColor *= lerp(.66,1.34,strandId) * lerp(.70,1.0,smoothstep(.0,.18,i.col.x));
         N = normalize(N + normalize(i.tan.xyz)*strandAt*.9);
+        baseColor *= lerp(.50,1.06,ao);                // the lower layers are shaded from lamps as well as from the sky
         shadeRough = .88;
     }
     float3 c = shadeSurface(N, i.wpos, baseColor, shadeRough, metallic, ao, i.clip.xy, sss);
