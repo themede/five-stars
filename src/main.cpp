@@ -5595,9 +5595,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             LivingBody& me = heroLivings[woman];
             me.load = MuscleLoad();
             me.load.mass = heroBody.mass;
+            me.load.water = swimming ? 1.0f : 0.0f;
             me.load.carried = seated || seatUse().on() || taxi.seated() ? 1.0f : swimming ? .95f : 0.0f;
             const bool armed = !seated && !unarmed && gun.valid() && !swimming && !pathOwns();
-            const bool hangs = heroVault.stage() == VaultStage::Hang || heroVault.stage() == VaultStage::Plant;
+            // Stepping onto a bench goes through the same stages, but there the leg does the lifting.
+            const bool hangs = heroVault.kind() != VaultKind::Step && (heroVault.stage() == VaultStage::Hang || heroVault.stage() == VaultStage::Plant);
             for (int i = 0; i < 2; ++i) {
                 me.load.held[i] = armed ? 1.7f : 0.0f;                          // a rifle, in two hands
                 me.load.grip[i] = hangs ? 1.0f : armed ? .4f : fists.clenched(i);

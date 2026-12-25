@@ -107,7 +107,7 @@ struct LivingBody {
     }
     void move(const Mat4* bones, int count, float dt) {
         work.update(shape, bones, count, dt, load);
-        flesh.update(fleshBody(shape, female, hold, work.zones()), bones, count, dt);
+        flesh.update(fleshBody(shape, female, hold, work.zones()), bones, count, dt, load.water);
     }
     // The skin for the shader, faded out over the last metres before `rest`.
     SkinLook seen(float metres) const {

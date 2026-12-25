@@ -77,7 +77,7 @@ FleshBody fleshBody(const FigureShape& s, float female, float hold, const float*
     return b;
 }
 
-void SoftFlesh::update(const FleshBody& body, const Mat4* bones, int count, float dt) {
+void SoftFlesh::update(const FleshBody& body, const Mat4* bones, int count, float dt, float water) {
     if (!(dt > 0.0f) || !bones || count <= 22) return;
     const bool pause = dt > .25f;                                   // a hitch or a loading screen
     bool jumped = false;
@@ -97,6 +97,9 @@ void SoftFlesh::update(const FleshBody& body, const Mat4* bones, int count, floa
     const bool first = m_seen == 1;
     m_seen = 2;
     m_pose.on = 1;
+    // Somebody who lies has something under him: his flesh rests on it and does not hang through it.
+    const Vec3 trunk = normalizeSafe(Vec3(bones[2].m[1][0], bones[2].m[1][1], bones[2].m[1][2]), Vec3(0, 1, 0));
+    const float pulls = (1.0f - saturate(water)) * (.15f + .85f * smoothstep01((std::fabs(trunk.y) - .15f) / .35f));
     for (int z = 0; z < kFleshZones; ++z) {
         const FleshBody::Zone& k = body.zone[z];
         Mass& m = m_mass[z];
@@ -113,7 +116,7 @@ void SoftFlesh::update(const FleshBody& body, const Mat4* bones, int count, floa
 
         // It was modelled standing: only the change of the weight's direction pulls. Then the exact damped swing.
         const float w = TWO_PI * k.hertz, d = k.damping * w, f = std::sqrt(w * w - d * d);
-        const Vec3 rest = (Vec3(0, -1, 0) + axis[1]) * (kGravity / (w * w));
+        const Vec3 rest = (Vec3(0, -1, 0) + axis[1]) * (pulls * kGravity / (w * w));
         const float c = std::cos(f * dt), s = std::sin(f * dt) / f, decay = std::exp(-d * dt);
         const Vec3 x = m.lag - rest;
         m.lag = rest + (x * c + (m.speed + x * d) * s) * decay;

@@ -42,6 +42,9 @@ void SkinState::setTan(const float share[kSkinRegions]) {
 
 void SkinState::update(float dt, const SkinDrive& d, const FigureShape& shape) {
     if (!(dt > 0.0f)) return;
+    float sum = d.effort + d.coreC + d.skinC + d.sweat + d.shiver + d.fear + d.shame + d.bloodLoss + d.rinse + d.sun + d.days;
+    for (float c : d.cover) sum += c;
+    if (!std::isfinite(sum)) return;                                // one bad number would stay in him for good
     dt = std::min(dt, 1.0f);
 
     // Blood leaves the skin when it is cold, when he is afraid and when he has lost it.

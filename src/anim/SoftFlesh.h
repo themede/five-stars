@@ -54,7 +54,8 @@ FleshBody fleshBody(const FigureShape& shape, float female, float hold = .25f, c
 class SoftFlesh {
 public:
     // `bones`: the skinning palette, bind to world. Does nothing at dt <= 0.
-    void update(const FleshBody& body, const Mat4* bones, int count, float dt);
+    // `water` 1: he floats, and so does his fat.
+    void update(const FleshBody& body, const Mat4* bones, int count, float dt, float water = 0);
     void reset() { *this = SoftFlesh{}; }
     const FleshPose& pose() const { return m_pose; }
     Vec3 offset(int zone) const { return m_out[zone]; }      // metres of the bind frame

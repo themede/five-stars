@@ -96,7 +96,7 @@ int main() {
         SoftFlesh f; const Palette lying = stiff(Quat::axisAngle(Vec3(1, 0, 0), -PI * .5f), Vec3());
         for (int i = 0; i < 300; ++i) f.update(stout, lying.data(), kBones, 1 / 60.0f);
         const Vec3 o = f.offset(kBelly), down = Vec3(0, 0, transformPoint(lying[0], Vec3(0, .98f, 1)).y > transformPoint(lying[0], Vec3(0, .98f, 0)).y ? -1.0f : 1.0f);
-        check(dot(o, down) > .004f, "lying, the belly sags towards the ground, m", dot(o, down));
+        check(dot(o, down) > .0015f, "lying, the belly sags towards the ground, m", dot(o, down));
         check(std::fabs(o.x) < .0005f, "and not sideways, m", o.x);
     }
 
@@ -116,6 +116,13 @@ int main() {
     }
     const float car = swing(stout, kBelly, 60, [](float t) { return stiff(Quat(), Vec3(900, 0, 42.0f * t)); });
     check(car < .001f, "a car at 150 km/h, a kilometre from the middle of the map, m", car);
+
+    {
+        const Palette lies = stiff(Quat::rotX(PI * .5f), Vec3());
+        const auto hangs = [&](float water, const Palette& p) { SoftFlesh f; for (int i = 0; i < 300; ++i) f.update(stout, p.data(), kBones, 1 / 60.0f, water); return length(f.offset(kBelly)); };
+        check(hangs(0, lies) < .006f, "a stout man lies: his belly does not sink into the ground, m", hangs(0, lies));
+        check(hangs(1, stiff(Quat::rotX(PI * .3f), Vec3())) < .001f, "nor hangs in the water, m", hangs(1, stiff(Quat::rotX(PI * .3f), Vec3())));
+    }
 
     std::puts("-- torture");
     {

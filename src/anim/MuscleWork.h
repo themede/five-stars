@@ -44,6 +44,7 @@ struct MuscleLoad {
     float grip[2] = { 0, 0 };                            // 0 open .. 1 clenched
     Vec3  push[2];                                       // newtons the world presses on each hand: half his weight up when he hangs
     float carried = 0;                                   // share of the weight that is not on the feet: a seat 1
+    float water = 0;                                     // 1: he swims, every hand pushes water
 };
 
 class MuscleWork {
