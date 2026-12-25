@@ -30,7 +30,7 @@ foreach ($c in $todo) {
     New-Item -ItemType Directory -Force $d | Out-Null
     Get-ChildItem $d -Filter shot*.bmp | Remove-Item
     $shot = 1.0 + $From + $Step * $Count + 0.3
-    $arg = "$($cases[$c][0]) $(if ($cases[$c][1]) { '-cam ' + $cases[$c][1] }) -shot $shot -sequence $Every -hz $Hz -notraffic -fists -nohud -clear -nowild -noalive -village -res 640x480 -quality low -novsync $More"
+    $arg = "$($cases[$c][0]) $(if ($cases[$c][1]) { '-cam ' + $cases[$c][1] }) -shot $shot -sequence $Every -hz $Hz -notraffic -fists -nohud -clear -nowild -noalive -village -res 640x480 -quality low $More"
     $running += Start-Process $Exe -ArgumentList $arg -WorkingDirectory $d -PassThru -WindowStyle Minimized
 }
 $t0 = Get-Date
