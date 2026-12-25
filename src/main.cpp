@@ -264,6 +264,7 @@
 #include "game/CityPoliceDraw.h"
 #include "game/Incidents.h"
 #include "game/TradeDesk.h"                  // trade:
+#include "game/TradeTour.h"
 #include "game/StreetHud.h"
 #include "game/NySeasonsLifeDraw.h"
 #include "game/NySeasonsLifeCars.h"
@@ -1816,6 +1817,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     PhoneMoney     tradePhone;
     float          tradePhoneIn = 0.0f;
     bool           tradePress = false;
+    int            tradeKey = 0;
     std::vector<IncidentPiece> tradeCars;
     auto pagesOpen = [&] { return (pages && pages->isOpen()) || tradeDesk.isOpen(); };          // trade:
     struct { CitySound* city; CityRadio* radio; } earExtra{ cityEar ? &cityEar->sound : nullptr, pages ? &pages->radio : nullptr };
@@ -3181,6 +3183,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
     // `-incident key` and `-policescene name` begin one beside the player.
+    TradeTour tradeTour; tradeTour.start(flagText(L"-tradetour"));            // trade: see TradeTour.h
     std::string tradeWant = flagText(L"-tradedemo");                 // trade: -tradedemo 1,21,1003: these are his
     std::string incidentWant = flagText(L"-incident"), policeWant = flagText(L"-policescene");
     // The solid boxes around a point, moved into the pool when it has gone far
@@ -3803,6 +3806,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         win.endTap();
         for (Press& k : presses)
             if (k.at > 0.0f && totalTime >= k.at) { if (k.key == ';') talkKey = true; else win.tapKey(k.key); k.at = 0.0f; }
+        if (tradeKey) { win.tapKey(tradeKey); tradeKey = 0; }      // trade: the tour's
         // The menu stops the day, unless others are living it too. Not quite to
         // nothing: speeds are worked out by dividing by this.
         const bool paused = menu.isOpen() && !online.active();
@@ -8055,13 +8059,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     tf.dt = dt; tf.seconds = nycSeconds; tf.day = events.day(); tf.hour = timeOfDay; tf.eye = ef.eye; tf.player = lf.player;
                     tf.cash = fate.cash(); tf.press = tradePress; tf.driving = lf.driving; tf.away = pageOpen;
                     tf.choice = police.choices().empty() && incidents.choices().empty() && !drivers.offer() ? streetChoice : -1;
-                    tf.busy = lf.busy || police.stance() >= PoliceStance::Word || quarrel > 0.0f || lf.down || jobs.working();
+                    // the bank, the bars and the delis are indoors: that alone is not being busy
+                    tf.busy = story.state().running() || tales.busy() || jobs.state().running() || carried() || busAboard >= 0 || taxi.seated() || games.playing() != CityGame::None || police.stance() >= PoliceStance::Word || quarrel > 0.0f || lf.down || jobs.working();
                     tf.degrees = ff.degrees; tf.rain = ff.rain; tf.snow = lf.snow;
                     for (const EventPlan& e : events.today()) if (const EventPhase ph = e.phase(timeOfDay); ph != EventPhase::Before && ph != EventPhase::Over) tf.events |= 1u << (int)e.kind;
                     for (int k = 0; k < (int)ShopKind::Count; ++k) trade->town.shelves.favour[k] = incidents.discount(k);
                     tradePress = false;
                     trade->update(tf);
                     if (nycSeconds > 1.0 && !tradeWant.empty()) { trade->demo(tradeWant); tradeWant.clear(); }
+                    if (nycSeconds > 2.0 && tradeTour.on()) {
+                        const TradeTour::Act a = tradeTour.step(dt, *trade);
+                        if (a.go) {
+                            hero.setGroundHeight(a.at.y); hero.teleport(a.at); hero.setYaw(a.yaw); heroProbe.refY = a.at.y;
+                            refreshPool(a.at); interiors.snap(a.at); cam.setOrbit(a.yaw, 0.12f); cam.snap(hero.state()); gfx.postfx().resetHistory();
+                        }
+                        tradeKey = a.key;
+                        if (a.work) if (const char* no = trade->startWork(std::atoi(tradeTour.stop().c_str()))) trade->note(true, no);
+                        if (a.shot) devBind.screenshot = true;
+                    }
                     if (const int got = trade->takeCash()) fate.setCash(std::max(0, fate.cash() + got));
                     for (const TradeNotice& n : trade->takeNotices()) journal.say(ToastKind::Info, L"", std::wstring(n.text.begin(), n.text.end()));
                     for (const TradeNews& n : trade->takeNews()) if (pages) pages->handset.report(n.head, n.body);
@@ -9342,7 +9357,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     }
                 }
                 const float W = (float)win.width(), H = (float)win.height();
-                if (pagesOpen()) {
+                if (pages && pages->isOpen()) {
                     win.setMuted(false);
                     const bool photoOpen = pages->photo.isOpen();
                     if (photoOpen && !photoWas) postBefore = gfx.post();
