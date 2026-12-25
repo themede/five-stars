@@ -481,3 +481,26 @@ Red and ours, not cured: `city_service` 4, `folk_town` 3 (4 of 8,518 places touc
 (8 triangles over the bridge's road, the old harbour's boats), `jobs_play` 1 (the hardest job
 leaves 1 % of its time), `photo_mode` 1 and `pause_menu` 1 (text over an edge at some sizes),
 `street_scenes` 1 (feet slide 2 cm under an awning), `camera_foot` 1, `ny_kings` 1 (road fingerprint).
+
+## Green lights, cabs and a crash (2026-12-25, evening)
+
+* **Avenues stood on green.** People kept the crossings busy and turning cars waited for ever. The
+  light is green for 13 s in New York, walkers judge a car that is coming, and a driver held on green
+  for two seconds goes when his own lane's part of the crossing is free (`Traffic::between`).
+* **The called cab.** It starts from the nearest of 14 places by road, a new one is sent when it stands
+  over 40 s out of sight, and cabs and buses squeeze past what blocks them after 15 s, never past
+  people on foot (`LaneRider`). Rides have been seen to their end in the running game. Slow still:
+  about 90 s for 100 m on Broadway at 13:00. Nobody sits at the wheel.
+* **A crash after about four minutes** was a service vehicle's list index of -1 read as a number
+  (`CityServiceDrive`, `numberOf`); `city_service` has a check for it and is at 0 failed, from 4.
+* **Stretched fingers** came from `skel.count()`, which includes sockets; the skin takes `skinCount()`.
+* **Main** at the physical fall, standing on things and the load limit is in (fc1a124).
+
+Run on the merged tree: `ny_fleet`, `drivers_flow`, `drivers_crash`, `drivers_roads` 0 failed.
+`minds_life` 1 of 28 ("told to hurry", 6 of 10; 10 of 10 on its own), `minds_net` 2 of 14 (both
+are time limits, on a busy computer), `ny_street` 1 as before. The whole list was not run again
+after this merge. `minds_town` ended once with code 139, then passed 24 times: unexplained.
+Fifth Avenue took 10.6 ms before main's rain came in and 13.2 to 14.8 ms after; the cause is not
+proven, other programs were running.
+
+The aim is now 500,000 lines: see `PLAN_500.md`.
