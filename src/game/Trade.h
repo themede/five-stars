@@ -70,6 +70,8 @@ public:
     bool  isOut(int site) const { for (const auto& o : m_out) if (o.first == site && o.second == town.day()) return true; return false; }
     PhoneMoney phone() const;
 
+    // For a picture or a try-out: "1,21,1003" is bought and has people in it, with money to spare.
+    void  demo(const std::string& sites);
     // ---- a shift
     const char* startWork(int site);                   // nullptr: it has begun
     // ---- things without a use

@@ -162,6 +162,24 @@ bool Trade::consign(int i, Cents& got) {
     return true;
 }
 
+void Trade::demo(const std::string& sites) {
+    town.give(dollars(60000)); town.deposit(dollars(20000));
+    for (size_t i = 0; i < sites.size();) {
+        const size_t k = std::min(sites.find(',', i), sites.size());
+        const int id = std::atoi(sites.substr(i, k - i).c_str());
+        i = k + 1;
+        if (!town.buy(id, 0)) continue;
+        if (Flat* f = town.flats.find(id)) { for (int n = 0; n < 3 && !f->let(); ++n) town.flats.letTo(id, n, town.day(), town.rand); continue; }
+        TradeFirm* f = town.firm(id);
+        for (int n = 0; f && n < 2; ++n) {
+            Worker w = makeWorker(town.rand.next(), f->info().role, town.day(), .7f);
+            w.id = town.hands.nextId(); w.since = town.day() - 1; w.shift = n ? Shift::Evening : Shift::Morning;
+            f->staff.push_back(w);
+        }
+        if (f) for (int n = 0; n < 3; ++n) town.gear(id, n);
+    }
+}
+
 PhoneMoney Trade::phone() const {
     PhoneMoney m;
     auto whole = [](Cents c) { return (int)std::min<Cents>(std::max<Cents>(c / kDollar, -999999999), 999999999); };

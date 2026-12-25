@@ -19,8 +19,8 @@ void PhoneApps::bank(PhonePage& g, const PhoneFeed& f) {
     });
     g.pair(-1, "In today", jobMoney(in), kGood);
     g.pair(-1, "Out today", jobMoney(out), out ? kBad : kDim);
-    if (f.money) {
-        const PhoneMoney& m = *f.money;
+    if (branch) {
+        const PhoneMoney& m = *branch;
         g.head("AT THE BRANCH");
         g.pair(-1, "Account", jobMoney(m.account), m.account < 0 ? kBad : kInk);
         if (m.savings) g.pair(-1, "Put by", jobMoney(m.savings), kInk);

@@ -72,7 +72,6 @@ struct PhoneFeed {
     int    photoStars = 0, photoFound = 0;
     bool   cabNear = false;           // one could stop here
     bool   away = false;              // a menu, a film: nothing buzzes
-    const PhoneMoney* money = nullptr;                    // the account at the bank and what the player runs; null: none of it
 };
 
 struct PhoneInput {
@@ -97,6 +96,7 @@ class PhoneApps {
 public:
     static constexpr int kVersion = 1;
     PhoneApps();
+    const PhoneMoney* branch = nullptr;                   // the account at the bank and what the player runs; null: none of it
     void update(const PhoneFeed& f);
     void open(PhoneApp a = PhoneApp::Home);
     void close();
