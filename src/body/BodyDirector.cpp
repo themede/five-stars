@@ -86,6 +86,7 @@ struct BodyDirector::Near {
     float leftT = 9.0f;
     struct Blow { Part part; Vec3 J, at; Vec3 all; };
     std::vector<Blow> blows;            // waiting for the parts
+    float slick = 0.0f;                 // s, and so is this
     ~Near() { if (counted && company) --company->awake; }
 };
 
@@ -339,6 +340,7 @@ void BodyDirector::begin(BodyMode mode, const BodyEvent& why) {
     m_landing = 0.0f;
     m_sinceLanding = 9.0f;
     m_near->blows.clear();
+    m_near->slick = 0.0f;
 }
 
 HitResult BodyDirector::hit(Character& body, const Vec3& impulse, float height) {
@@ -542,6 +544,8 @@ void BodyDirector::update(float dt, Character& body, Pose& pose) {
     }
     const bool felt = !n.blows.empty();
     n.blows.clear();
+    if (n.slick > 0.0f) n.parts.slick(n.slick);
+    n.slick = 0.0f;
     if (m_fresh || felt) {
         // What the blow took is not a reading of this step's contacts.
         m_sense = n.parts.sense();
@@ -657,6 +661,9 @@ void BodyDirector::watch(float dt, const Character&, const Pose& pose) {
     remember(dt, pose);
 }
 
+// N s per kg and metre of height that a slip turns a body with.
+constexpr float kSlipTurn = 0.34f;
+
 bool BodyDirector::take(const FallStart& why, Character& body, const Pose&) {
     if (active() || !near(body.state().pos)) return false;
     switch (why.kind) {
@@ -674,7 +681,20 @@ bool BodyDirector::take(const FallStart& why, Character& body, const Pose&) {
         e.kind = why.kind == FallStart::Kind::Trip ? BodyEventKind::Trip : BodyEventKind::Slip;
         e.strength = clampf(why.strength, 0.1f, 1.0f);
         e.part = sided(Part::FootL, forwardFoot(body));
-        return start(body, BodyMode::Fall, e);
+        if (!start(body, BodyMode::Fall, e)) return false;
+        if (why.kind == FallStart::Kind::Slip) {
+            // The feet run on ahead, the chest stays behind: a turn over the
+            // back and no speed gained or lost.
+            const Vec3 v = flatOf(body.state().velocity);
+            const Vec3 way = lengthXZ(v) > 0.5f ? normalize(v) : rotate(Quat::rotY(body.state().yaw), Vec3(0, 0, 1));
+            const float J = kSlipTurn * e.strength * m_phys.mass * m_phys.height;
+            const Vec3 at = body.state().pos;
+            m_near->slick = 0.45f;
+            for (int i = 0; i < 2; ++i)
+                m_near->blows.push_back({ sided(Part::ShinL, i), way * (0.5f * J), at + Vec3(0, 0.12f * m_phys.height, 0), Vec3() });
+            m_near->blows.push_back({ Part::Chest, way * -J, at + Vec3(0, 0.74f * m_phys.height, 0), Vec3() });
+        }
+        return true;
     }
     default: return start(body, BodyMode::Fall, BodyEvent());
     }

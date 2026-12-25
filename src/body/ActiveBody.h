@@ -62,6 +62,7 @@ public:
     // Everything at once, m/s: a car's speed for someone who falls out of it.
     void addVelocity(const Vec3& dv);
     bool asleep() const;
+    void slick(float seconds);         // the soles find nothing to hold on to
     void sleep();                      // now, whatever still moves by a hair
     void wake();
     bool gripping(Limb l) const;            // tied to the world right now
@@ -164,7 +165,7 @@ private:
 
     // The hand-over: what the animation's pose had that the parts' own shape
     // does not (a shrug, an elbow a few degrees off its hinge), fading out.
-    float m_age = 0.0f;
+    float m_age = 0.0f, m_slick = 0.0f;
     Vec3  m_pa0[kJoints], m_pb0[kJoints];
     Quat  m_fix0[kJoints];                // the child's axes, turned to where no limit was passed
     Quat  m_twist0[kPartCount];           // bone = part * this, at the hand-over

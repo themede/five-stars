@@ -4746,6 +4746,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const float limp[2] = { heroWounds.limpSide() < 0 ? heroWounds.limp() : 0.0f, heroWounds.limpSide() > 0 ? heroWounds.limp() : 0.0f };
                 heroParts.setPerson(heroHealth, hero.strain(), limp, heroWounds.conscious(), heroHealth > 0.0f);
                 heroParts.carry(dt, hero, pose);
+                float met = 0.0f;
+                if (heroParts.landedAt(met)) heroHealth = std::max(0.0f, heroHealth - Knockdown::landHurt(met));
                 if (!heroParts.active()) heroFall.reset();
             } else heroFall.update(dt, hero, pose);
             heroMotion.forget();

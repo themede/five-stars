@@ -343,6 +343,7 @@ void ActiveBody::park() {
 }
 
 void ActiveBody::release() {
+    slick(0.0f);
     if (!m_active) return;
     m_active = false;
     park();
@@ -1115,6 +1116,7 @@ void ActiveBody::beforeStep(float stepDt) {
         }
     if (blending) placeJoints(smoothstep01(m_age / cfg.blendIn));
     m_age += stepDt;
+    if (m_slick > 0.0f && (m_slick -= stepDt) <= 0.0f) slick(0.0f);
     if (!asleep()) {
         setMotors();
         applyReach(stepDt);
@@ -1165,6 +1167,12 @@ void ActiveBody::afterStep(float stepDt) {
 }
 
 bool ActiveBody::asleep() const { return m_active && !m_world->rigids().groupAwake(m_group); }
+void ActiveBody::slick(float seconds) {
+    if (!m_active) return;
+    m_slick = seconds;
+    for (Part p : { Part::FootL, Part::FootR })
+        m_world->rigids().body(m_body[(int)p]).friction = seconds > 0.0f ? 0.02f : m_proto[(int)p].friction;
+}
 void ActiveBody::sleep() {
     if (!m_active || asleep()) return;
     m_world->rigids().sleepGroup(m_group);

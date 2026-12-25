@@ -42,6 +42,7 @@ struct Jump {
 struct Seen {
     float in = 0, out = 0, gait = 0, downAt = -1, upAt = -1, landing = 0;
     int landings = 0;
+    float face = 0;                     // where the chest looks as it lies, 1 at the sky
     bool sane = true, stayed = true;
     std::string trail;
 };
@@ -83,7 +84,10 @@ Seen fallOnce(const BodySize& size, float dt, bool far, int gait, const FallStar
         const FallPhase p = f.fall.carry(dt, f.ctrl, f.pose);
         if (f.fall.mode() != m0) f.trail += std::string(">") + bodyModeName(f.fall.mode()) + " " + std::to_string(f.t - t0).substr(0, 4);
         j.of(f.pose);
-        if (p == FallPhase::Down && r.downAt < 0.0f) r.downAt = f.t - t0;
+        if (p == FallPhase::Down && r.downAt < 0.0f) {
+            r.downAt = f.t - t0;
+            r.face = rotate(f.pose.worldRot[(size_t)f.rig.chest], Vec3(0, 0, 1)).y;
+        }
         if (held > 0.0f && f.t > t0 + 3.0f && f.t < t0 + held && p != FallPhase::Down) r.stayed = false;
         float v = 0.0f;
         if (f.fall.landedAt(v)) { ++r.landings; r.landing = std::max(r.landing, v); }
@@ -100,15 +104,16 @@ Seen fallOnce(const BodySize& size, float dt, bool far, int gait, const FallStar
 void testHand() {
     std::printf("[given, carried, given back]\n");
     struct Way { const char* name; FallStart::Kind kind; Vec3 dv; int gait; };
-    const Way ways[5] = { { "shoved from behind", FallStart::Kind::Blow, Vec3(0, 0, 3.0f), -1 },
+    const Way ways[6] = { { "shoved from behind", FallStart::Kind::Blow, Vec3(0, 0, 3.0f), -1 },
                           { "shoved in the chest", FallStart::Kind::Blow, Vec3(0, 0, -3.0f), -1 },
                           { "shoved from the side", FallStart::Kind::Blow, Vec3(3.0f, 0, 0), 0 },
                           { "tripped", FallStart::Kind::Trip, Vec3(), 1 },
+                          { "slipped", FallStart::Kind::Slip, Vec3(), 1 },
                           { "a race that was lost", FallStart::Kind::Race, Vec3(), 0 } };
     const int rates[5] = { 15, 20, 30, 60, 144 };
     for (const Way& w : ways) {
         float in = 0, out = 0, down = 0, up = 0, quiet = 0;
-        int runs = 0, lay = 0, stood = 0, told = 0, sane = 0;
+        int runs = 0, lay = 0, stood = 0, told = 0, sane = 0, back = 0, belly = 0;
         for (int far = 0; far < 2; ++far)
             for (int rate : rates)
                 for (const BodySize& size : kBodies) {
@@ -126,6 +131,8 @@ void testHand() {
                     told += r.landings > 0 ? 1 : 0;
                     if (r.downAt > 3.0f || r.landings == 0) std::printf("        %d fps, %.2f m, seed %d: down at %.2f, up at %.2f, %d landings: %s\n", rate, size.height, 5 + runs - 1, r.downAt, r.upAt, r.landings, r.trail.c_str());
                     sane += r.sane ? 1 : 0;
+                    back += r.face > 0.3f ? 1 : 0;
+                    belly += r.face < -0.3f ? 1 : 0;
                     down = std::max(down, r.downAt);
                     up = std::max(up, r.upAt);
                     quiet = std::max(quiet, r.landing);
@@ -133,6 +140,7 @@ void testHand() {
         std::printf("  -- %s\n", w.name);
         range(in * 100.0, -99, 3.0, "cm a bone jumps as the parts take him, worst");
         range(out * 100.0, -99, 6.0, "cm a bone jumps as the gait has him back, worst");
+        if (w.kind == FallStart::Kind::Slip) { range(back, 0.75 * runs, runs, "of them on their backs"); range(belly, 0, 0.1 * runs, "of them on their bellies"); }
         range(lay, runs, runs, "of them on the ground (or rolled up onto the feet)");
         range(stood, runs, runs, "of them on their feet again");
         range(told, runs, runs, "of them with a landing told");
