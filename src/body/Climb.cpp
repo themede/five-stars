@@ -40,6 +40,8 @@ void Climb::Sizes::from(const HumanRig& r) {
     wide = std::fabs(at(r.upperarm[1]).x);
     hip = at(r.pelvis).y;
     ankle = at(r.foot[1]).y;
+    stand = r.hipHalfWidth + 0.056f * r.hipScale;
+    stagger = 0.063f * r.legScale;
     const Vec3 b = at(r.toe[1]) - at(r.foot[1]);
     toe = Vec3(0, b.y, b.z);
     ball = Vec3(0, -ankle, std::max(b.z, 0.08f * kf));
@@ -281,7 +283,11 @@ float Climb::wallOut() const {
 Climb::Frame Climb::pathAt(float s) const {
     const float k = m_z.k, kl = m_z.kl, in = m_inTop;
     Frame f;
-    const float oz[kUp] = { 0.40f * k, 0.40f * k, 0.335f * k, 0.19f * k, 0.03f * k, -0.17f * k * in, -0.30f * k * in };
+    // It ends as the gait stands, so that nothing has to be moved afterwards.
+    const float side = m_lead ? 1.0f : -1.0f;
+    const float z1 = -(m_lead ? 0.225f : 0.17f) * kl * in;             // the leading foot, the hips, the other foot
+    const float zh = z1 + side * m_z.stagger, z2 = zh + side * m_z.stagger;
+    const float oz[kUp] = { 0.40f * k, 0.40f * k, 0.335f * k, 0.19f * k, 0.03f * k, 0.80f * zh, zh };
     const float pi[kUp] = { 18 * D, 10 * D, 28 * D, 40 * D, 46 * D, 26 * D, 5 * D };
     const float cu[kUp] = { 4 * D, 8 * D, 22 * D, 14 * D, 20 * D, 14 * D, 4 * D };
     const float lo[kUp] = { -28 * D, -16 * D, -30 * D, -34 * D, -40 * D, -26 * D, -4 * D };
@@ -323,9 +329,9 @@ Climb::Frame Climb::pathAt(float s) const {
         walk(h, 2, m_hipHang - kHangFoot[0] * kl, y0, off);
         // Up at the side, wide of the hip: a leg folds no further than it folds.
         const float T[7]  = { 0.50f, 0.53f, 0.60f, 0.69f, 0.765f, 0.815f, 1.0f };
-        const float y[7]  = { y0, y0 + 0.01f * kl, -0.36f * kl, 0.14f * kl, a + 0.07f * kl, a, a };
-        const float o[7]  = { wall + off, wall + 0.09f * kl, 0.30f * kl, 0.20f * kl, -0.12f * kl * in, -0.17f * kl * in, -0.17f * kl * in };
-        const float r[7]  = { kFootOut, 0.23f, 0.40f, 0.48f, 0.34f, 0.19f, 0.19f };
+        const float y[7]  = { y0, y0 + 0.01f * kl, -0.36f * kl, 0.14f * kl, a + 0.08f * kl, a, a };
+        const float o[7]  = { wall + off, wall + 0.09f * kl, 0.30f * kl, 0.20f * kl, 0.88f * z1, z1, z1 };
+        const float r[7]  = { kFootOut, 0.23f, 0.40f, 0.48f, 0.31f, m_z.stand / kl, m_z.stand / kl };
         const float t[7]  = { 1, 0.9f, 0.55f, 0.1f, 0, 0, 0 };
         const float K[5]  = { 0.50f, 0.59f, 0.70f, 0.80f, 0.92f };
         const float n[5]  = { 0.50f, 0.25f, 0.30f, 0.65f, 1 };
@@ -339,9 +345,9 @@ Climb::Frame Climb::pathAt(float s) const {
         walk(h, 3, m_hipHang - kHangFoot[1] * kl, y0, off);
         // Clear of the wall before it goes up, high over the edge, and down once.
         const float T[9]  = { 0.61f, 0.65f, 0.71f, 0.79f, 0.875f, 0.93f, 0.972f, 0.99f, 1.0f };
-        const float y[9]  = { y0, y0 + 0.01f * kl, -0.55f * kl, -0.36f * kl, 0.02f * kl, 0.22f * kl, a + 0.035f * kl, a, a };
-        const float o[9]  = { wall + off, wall + 0.10f * kl, 0.38f * kl, 0.46f * kl, 0.45f * kl, 0.13f * kl, -0.28f * kl * in, -0.30f * kl * in, -0.30f * kl * in };
-        const float r[9]  = { kFootOut, 0.19f, 0.17f, 0.14f, 0.13f, 0.13f, 0.13f, 0.13f, 0.13f };
+        const float y[9]  = { y0, y0 + 0.01f * kl, -0.55f * kl, -0.36f * kl, 0.02f * kl, 0.22f * kl, a + 0.040f * kl, a, a };
+        const float o[9]  = { wall + off, wall + 0.10f * kl, 0.38f * kl, 0.46f * kl, 0.45f * kl, 0.09f * kl, z2, z2, z2 };
+        const float r[9]  = { kFootOut, 0.19f, 0.17f, 0.14f, 0.13f, 0.13f, m_z.stand / kl, m_z.stand / kl, m_z.stand / kl };
         const float t[9]  = { 1, 0.7f, 0.2f, -0.3f, -0.3f, 0.1f, 0, 0, 0 };
         const float n[9]  = { 0.50f, 0.6f, 0.7f, 0.9f, 1, 1, 1, 1, 1 };
         f.foot[R] = Vec3((R ? 1.0f : -1.0f) * track(T, r, 9, s) * kl, track(T, y, 9, s), track(T, o, 9, s));
@@ -424,7 +430,7 @@ void Climb::build(const Frame& f, Pose& p) const {
             const Vec3 pole = lerp(ahead * 0.30f + side * 0.95f + up * 0.30f, ahead + side * 0.12f, f.knee[i]);
             leg(r, p, i, world(f.foot[i]), pole);
             const float al = f.toe[i] * 45.0f * D;             // toes up
-            const float open = lerpf(16.0f, 6.0f, f.knee[i]) * D * sgn;
+            const float open = lerpf(i ? 4.0f : 7.4f, 16.0f, saturate(f.toe[i])) * D * sgn;
             const Vec3 fw = rotate(Quat::rotY(open), rotate(Quat::rotY(f.footTurn[i]), -n) * std::cos(al) + up * std::sin(al));
             const Vec3 ux = normalizeSafe(up - fw * dot(up, fw), up);
             footRot(r, p, i, quatFromBasis(cross(ux, fw), ux, fw));
@@ -486,7 +492,7 @@ bool Climb::begin(const LedgeOffer& o, const Pose& pose, const Vec3& vel) {
     m_plant[0] = local(fl); m_plant[1] = local(fr);
     for (int i = 0; i < 2; ++i) {
         const Vec3 d = pose.worldPos[(size_t)m_rig->toe[i]] - pose.worldPos[(size_t)m_rig->foot[i]];
-        m_footYaw[i] = m_yaw0 + wrapPi(std::atan2(d.x, d.z) - (i ? 6.0f : -6.0f) * D - m_yaw - m_yaw0);
+        m_footYaw[i] = m_yaw0 + wrapPi(std::atan2(d.x, d.z) - (i ? 4.0f : -7.4f) * D - m_yaw - m_yaw0);
     }
 
     if (o.lower) {
@@ -999,7 +1005,7 @@ void Climb::update(float dt, const ClimbInput& in, Pose& out) {
         f.hand[0] = Vec3(m_hand[0], 0, 0); f.hand[1] = Vec3(m_hand[1], 0, 0);
         const int first = m_yaw0 > 0.0f ? 0 : 1;
         for (int i = 0; i < 2; ++i) {
-            const float v = saturate(i == first ? u / 0.55f : (u - 0.45f) / 0.55f), g = smootherstep01((v - 0.14f) / 0.72f);
+            const float v = saturate(i == first ? u / 0.55f : (u - 0.45f) / 0.55f), g = smootherstep01((v - 0.14f) / 0.64f);
             f.foot[i] = lerp(m_plant[i], f.foot[i], g) + Vec3(0, 0.07f * m_z.kl * smoothstep01(std::min(v, 1.0f - v) / 0.42f), 0);
             // It stays as it stands, and turns in the air.
             f.footTurn[i] = m_footYaw[i] * (1.0f - g);
@@ -1024,7 +1030,7 @@ void Climb::update(float dt, const ClimbInput& in, Pose& out) {
     m_haveHip = true;
     if (done) {
         const ClimbEnd e = m_end;
-        if (e == ClimbEnd::Top) m_vel = -m_offer.normal * (m_offer.depth < 0.55f * m_z.k ? 1.6f : 0.9f);
+        if (e == ClimbEnd::Top) m_vel = m_offer.depth < 0.55f * m_z.k ? -m_offer.normal * 1.6f : Vec3();
         else if (e == ClimbEnd::LetGo) m_vel += m_offer.normal * 0.55f + Vec3(0, -0.2f, 0);
         finish(e);
     }

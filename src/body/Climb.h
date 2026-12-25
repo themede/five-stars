@@ -135,6 +135,7 @@ public:
         float wide = 0.19f;                            // shoulder off the midline
         float hip = 0.93f;                             // hips above the soles, standing
         float ankle = 0.08f;
+        float stand = 0.14f, stagger = 0.063f;         // the gait's stand: a foot off the midline, the right one ahead and the left behind
         Vec3  ball;                                    // ankle to the ground under the ball of the foot
         Vec3  toe;                                     // ankle to the joint of the toes
         void from(const HumanRig& rig);
