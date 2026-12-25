@@ -14,12 +14,12 @@ Code: `src/body/Climb.*` (the motion), `src/game/WallClimb.*` (the player and th
 | S, away from it | walk | held for .25 s: let go | walk |
 | C | crouch | let go | turn round, a leg down, hang |
 
-Too high, or too far for this body's jump: no climb, a plain jump. "W" is the way of the camera, so with a
+He jumps from up to about 1 m away. Too high, or too far for this body's jump: no climb, a plain jump. "W" is the way of the camera, so with a
 camera at the side W can mean "along".
 
 The hands last about 28 s for a fresh average body, less when he is tired, hurt in the arms or heavy, and
-less while he goes along. In the last 3 s the arms shake, then they slip: he falls, and lands through
-`heroFall.slip` on his back. Too weak to pull up: he rises a few inches and sinks back.
+less while he goes along. In the last 3 s the arms shake, then they slip: he falls and lands
+on his back, also from a hang with the feet just over the ground. Too weak to pull up: he rises a few inches and sinks back.
 
 ## How the motion is made
 
@@ -51,21 +51,45 @@ Lowering is the same way backwards, a low edge is caught at `m_s0 > 0`.
 | A foot slid 4 to 7 cm at a step on the wall | it leaves the wall, goes up, comes on again |
 | Turning on the top to go down, the planted foot spun under him (16 cm) | it stays as it stands and turns in the air |
 | At .80 of height the hands let go as they landed (5 cm jump) | palms flat from the start, they rest first |
+| Hands that gave out over the ground: he landed on his feet as if nothing had happened | the feet stop against the wall, he goes over on his back |
+| From a metre away he hopped on the spot | he reaches the edge, and swings in more when he catches it |
+| Under a slab he hung 22 degrees off plumb and swung out to 47; his legs stopped at a wall that was not there | he hangs plumb, a pendulum that dies away: at most 25 degrees out |
+| Pulling up from under a slab a shin jumped .6 m in a frame | the legs come up out of the free hang over a third of the way |
 | After the climb the gait moved the standing boots by about 5 cm | the climb ends in the gait's own stand |
 
 ## Proof
 
 `tests/body_climb.cpp` measures the real skin against the box: 1.55, 1.79 and 1.96 m; 45 climbs each (heights
 .80 to 1.34, from a stand, a jog, a sprint; 20, 60, 144 fps), 12 hanging and going along (15 to 144 fps, one
-row a kilometre away from the origin), 4 fences of 10 and 25 cm, 9 lowerings. Limits: 2 cm for a hand or
+row a kilometre away from the origin), 4 fences of 10 and 25 cm, 6 slabs with nothing under them (hang 5.5 s, pull up), 9 lowerings. Limits: 2 cm for a hand or
 foot off its spot, for hand, foot, leg, trunk in the wall and for skin in the ground; 2.5 cm for the sleeve
 at the wrist; 12 cm per (1/60 s) for the change of a bone's way, 18 cm in the first quarter of a second out of
-a sprint. Result: 0 failures on 210 runs. `body_acro climb`: 0 failures, was 2; `hang` and `lower`: 0, as before.
+a sprint. A free hang: 35 degrees off plumb at most,
+25 on the way back out, 10 after 4.5 s. Result: 0 failures on 228 runs. `body_acro climb`: 0 failures, was 2; `hang` and `lower`: 0, as before.
+
+The slip is judged by film only: the fall belongs to `Knockdown`, `body_climb` ends at the letting go.
 
     node tools/phys/ctest.js body_climb --wx
     build\...\body_climb.exe -t <body 0..2> <wall/height> <gait -1|1|2> <fps> [hang s] [along] [yaw: down]
 
-Film strips: `proof/round2/wall_*.png`.
+Film strips in `proof/round2/`, all from the game:
+
+| Strip | What |
+| --- | --- |
+| `wall_before_hop` | before: the hop on the spot (still what he does at a wall too high, here 1.42 of his height) |
+| `wall_container_player` | run up to a container of 2.42 m, the player's camera |
+| `wall_fingers` | the hands close by: hooked, then flat one by one |
+| `wall_down` | lowering himself, hanging, letting go, landing |
+| `wall_along` | hand after hand along the edge |
+| `wall_fence` | a fence of 10 cm from a metre away, over it and down |
+| `wall_slab` | a slab with nothing under it: the swing, the pull |
+| `wall_slip` | the hands give out, he falls on his back and gets up |
+| `wall_155m_60fps`, `wall_196m_144fps`, `wall_15fps` | other bodies, other frame rates |
+| `wall_far` | 566 m from the origin (past the edge of the ground that is drawn, the climb is the same) |
+
+The strips of the container, the fingers, the way down and the bodies were taken before the last changes (reach of 1 m,
+stronger swing at the catch, softer elbow in the jump); the tests ran after them.
+Two films must never share a folder with `-sequence`: their frames mix and it looks like a jump of the body.
 
 ## Filming
 
@@ -88,7 +112,7 @@ In `src/main.cpp`, all of it small:
 - `heroFloor`, `setLidQuery` and the player's ground take `BoxFloor` in.
 - `heroWall.update()` in the place of the vault's update, `heroMotion.finish(MoveMode::Vault, ...)` and
   `land()` at the end on the top.
-- A fall that ends with `heroWall.slipped()` lands through `heroFall.slip`; a hit while he hangs calls
+- A fall that ends with `heroWall.slipped()` goes on as a sweep of his feet, `heroFall.hit`, and he lands on his back; a hit while he hangs calls
   `knockedOff()` first.
 - `heroWall.fingers()` writes over the goals of `handGoals` before `heroHands.update`.
 - Flags `-wallyard`, `-tall`, `-hold`; `-keys` and `-at` were asked for with a space in the name and never read.
