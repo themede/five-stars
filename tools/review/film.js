@@ -14,7 +14,10 @@ const CASES={
  // with the player's own camera, moves one after another; bones.csv is where he was in every frame
  3:{city_run:[`-keys w1.5,fw3,fwj0.02,fw1.5,wr0.6,w1.5,fwl0.9,fw3,fwr0.5,fw2,ow2,_1 -bones bones.csv ${SMALL}`,17,17],
   city_street:[`-at -30,-58,0 -keys fw3,wl0.5,w2,wj0.02,w1.5,fwd1.5,fwa1.5,s1,fw3,_1 -bones bones.csv ${SMALL}`,15,15],
-  city_walk:[`-at 0,20,180 -keys ow3,owl0.5,ow2,w2,owr0.8,ow3,s1.5,_1.5 -bones bones.csv ${SMALL}`,14,14]}};
+  city_walk:[`-at 0,20,180 -keys ow3,owl0.5,ow2,w2,owr0.8,ow3,s1.5,_1.5 -bones bones.csv ${SMALL}`,14,14]},
+ // the same for a short and a tall one, and stairs
+ 4:{box_short:[`-tall 1.55 -village -wallyard 1.3,3,5,0.7 -keys _0.1,j0.01,_3 ${SMALL}`,4,3.5],box_tall:[`-tall 1.96 -village -wallyard 1.3,3,5,0.7 -keys _0.1,j0.01,_3 ${SMALL}`,4,3.5],
+  rise_short:[`-tall 1.55 -risedemo 0 ${SMALL}`,6,5],rise_tall:[`-tall 1.96 -risedemo 180 ${SMALL}`,6.5,5.5],stairs:[`-stairdemo ${SMALL}`,8,7]}};
 const [round,only]=process.argv.slice(2),out=path.join(root,'build_review',TAG,round);
 const load=()=>{try{return +execSync('nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits').toString()}catch(e){return 0}},nap=ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);
 for(const[c,[args,shot,seq]]of Object.entries(CASES[round])){if(only&&!only.split(',').includes(c))continue;const d=path.join(out,c);fs.mkdirSync(d,{recursive:true});
