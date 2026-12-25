@@ -52,7 +52,7 @@ inline float vary(float mean, float sd, float z) { return mean + sd*clampf(z, -2
 
 struct Who {
     bool  female = false;
-    BodyShape shape;                                     // muscle by group 0 .. 2 and fat 0 .. 2: src/anim/BodyShape.h
+    FigureShape shape;                                     // muscle by group 0 .. 2 and fat 0 .. 2: src/anim/BodyShape.h
     float age    = 30;                                   // years; grown people 18 .. 90 first, children after the join
     Variation v;
     // How hard each group pulls, 0 slack .. 1 full. A tense belly is shorter and thicker

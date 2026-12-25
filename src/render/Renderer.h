@@ -40,6 +40,8 @@ namespace pm {
 struct HairPose;
 struct FacePose;
 struct HandPalette;
+struct FleshPose;
+struct SkinLook;
 
 constexpr int kMaxBones   = 96;
 constexpr int kShadowSize = 2048;
@@ -383,7 +385,8 @@ public:
 
     // `hands`: how the fingers are bent (anim/Hands.h). Without it they hang open.
     void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr,
-                  const HandPalette* hands = nullptr, const FacePose* face = nullptr);
+                  const HandPalette* hands = nullptr, const FacePose* face = nullptr,
+                  const FleshPose* flesh = nullptr, const SkinLook* skin = nullptr);
     void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass,
                      const Vec3* skin = nullptr);   // skin: complexion of the bare skin on a dyed body
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
