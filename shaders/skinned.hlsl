@@ -223,8 +223,10 @@ float4 PSMain(VSOut i) : SV_Target
                 // Tint a dyed fabric by its luminance without losing the yarn.
                 float yarn=dot(baseColor,float3(.26,.58,.16));
                 float3 jacket=gTint.rgb*clamp(3.7*yarn+.062,.04,1.35);
+                // light wool stays undyed: the sleeves, the stripes, the stars of the yoke
+                jacket=lerp(jacket,baseColor,.85*smoothstep(.30,.52,yarn));
                 float3 jeans=baseColor*lerp(float3(.77,.82,.95),gTint.rgb,.28);
-                baseColor=lerp(jeans,jacket,smoothstep(.965,1.05,i.rest.y));
+                baseColor=lerp(jeans,jacket,smoothstep(.922,.934,i.rest.y));
             } else {
                 baseColor *= portrait ? lerp(gTint.rgb, pow(max(gTint.rgb,.1),3), smoothstep(.60,.72,roughness)) : gTint.rgb;
             }

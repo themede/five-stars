@@ -49,14 +49,17 @@ inline float overHairline(const Vec3& p) {
 }
 inline Vec3 tangentOf(const Vec3& d,const Vec3& n) { return normalizeSafe(d-n*dot(d,n),Vec3(0,0,1)); }
 
+// A passer-by has a third of the player's cards.
+inline int crowd(int n) { return lead?n:int(n*.34f); }
 inline void groom(bool f) {
     With scope;
     G.shade = kShadeStrand; G.group = 64;                   // rays skip the cards: the paint knows how deep one lies
     G.dens = .42f;
     static const int COLS=96, ROWS=48;                          // one atlas cell per card
-    const Vec3 dark=f?Vec3(.33f,.145f,.072f):Vec3(.160f,.106f,.078f);
-    const Vec3 mid =f?Vec3(.53f,.255f,.118f):Vec3(.275f,.188f,.136f);
-    const Vec3 lite=f?Vec3(.72f,.400f,.205f):Vec3(.420f,.300f,.215f);
+    const bool red=f&&lead;                                     // the woman of the crowd is dark, her tint does the rest
+    const Vec3 dark=red?Vec3(.33f,.145f,.072f):Vec3(.160f,.106f,.078f);
+    const Vec3 mid =red?Vec3(.53f,.255f,.118f):Vec3(.275f,.188f,.136f);
+    const Vec3 lite=red?Vec3(.72f,.400f,.205f):Vec3(.420f,.300f,.215f);
     auto sc=std::make_shared<Scalp>(); sc->init(f);
     G.paint = [=](const S& s, M& m) {
         float cu=s.u*COLS, cv=s.v*ROWS; int card=int(cu)+int(cv)*COLS; float t=cv-std::floor(cv);
@@ -139,7 +142,7 @@ inline void groom(bool f) {
         }
     };
     const int S1=lodDiv(9,4);
-    const float wide=LOD==0?1.f:LOD==1?1.45f:2.3f;               // fewer cards, each wider
+    const float wide=(LOD==0?1.f:LOD==1?1.45f:2.3f)*(lead?1.f:LOD==0?1.75f:1.f);   // fewer cards, each wider
     if (!f) {
         const Vec3 whorl(9,97,-64);
         auto flow=[=](const Vec3& p) {
@@ -154,7 +157,7 @@ inline void groom(bool f) {
             float top=topOf(p), front=sst(20,72,p.z)*top; if (top<.12f) return;
             float len=lerpf(18,lerpf(48,74,front)*(.75f+.5f*hf(i,6,6)),top), layer=lerpf(1.5f,1.6f+(5.f+4.5f*front)*hf(i,7,7),top);
             grow(p,len,layer,lerpf(.25f,.60f+.45f*front,top),1.05f*top,44.f+18*hf(i,4,4),S1+2,flow,0,.55f,i,true); });
-        roots(lodDiv(7600,800),[&](int i,Vec3 p,float) {
+        roots(lodDiv(crowd(7600),800),[&](int i,Vec3 p,float) {
             if (topOf(p)<.10f+.25f*hf(i,8,8)) return;                                       // the fade under it is in the paint
             follow(p,(1.2f+1.0f*hf(i,2,8))*wide,.22f,3.2f,i); });
     } else {
@@ -170,13 +173,13 @@ inline void groom(bool f) {
             float len=std::min(way*.95f,105+60*hf(i,6,6)), h=hf(i,7,7);
             float layer=1.0f+(2.3f+1.6f*sst(30,90,p.y)+3*sst(-20,-80,p.z))*h; layer*=lerpf(.12f,1.f,sst(0,40,over));
             grow(p,len,layer,(.30f+.15f*sst(40,95,p.y))*lerpf(.35f,1.f,sst(0,24,over)),.42f,70.f+25*hf(i,4,4),S1+5,flow,0,.42f,i,true); });
-        roots(lodDiv(6800,700),[&](int i,Vec3 p,float over) {
+        roots(lodDiv(crowd(6800),700),[&](int i,Vec3 p,float over) {
             // the edge is sparse and fine, and thickens over a finger's breadth
             float in=p.z>-10?sst(-2,17,over+5*(hf(i,3,8)-.5f)):1.f; if (hf(i,9,8)>.10f+.95f*in) return;
             follow(p,(1.3f+1.1f*hf(i,2,8))*lerpf(.42f,1.f,in)*wide,.35f,2.8f*in,i); });
         // the knot: locks wound round each other at the back of the head
         const Vec3 bc(0,30,-104), br(52,49,36);
-        for (int i=0,n=lodDiv(900,120);i<n;++i) {
+        for (int i=0,n=lodDiv(crowd(900),120);i<n;++i) {
             float a0=hf(i,1,61)*2*kPi, r0=.18f+.86f*std::sqrt(hf(i,2,61)), turn=(1.3f+1.3f*hf(i,3,61)), ph=a0*3+4*r0; std::vector<Vec3> p,o;
             const int st=S1+3; float bulge=.86f+.22f*hf(i,4,61);
             for (int j=0;j<=st;++j) {
@@ -188,7 +191,7 @@ inline void groom(bool f) {
             card(p,o,(2.6f+2.2f*hf(i,5,61))*wide,(hf(i,6,61)-.5f)*1.1f,.25f,i+77);
         }
         // locks that came loose at the temples and the nape
-        for (int i=0,n=lodDiv(150,24);i<n;++i) {
+        for (int i=0,n=lodDiv(crowd(150),24);i<n;++i) {
             float sg=(i&1)?1.f:-1.f, lock=float((i/2)%4), a=hf(i,1,71), b=hf(i,2,71); bool nape=lock==3 && i%5==0; if (lock==3 && !nape) continue; std::vector<Vec3> p,o; const int st=lodDiv(30,9);
             Vec3 root=nape?Vec3(sg*(22+26*a),-34-14*b,-78):Vec3(sg*(60+3*lock),58-10*lock+6*a,40-13*lock+6*b);
             float len=nape?46+30*b:92+26*lock+22*b, ph=lock*2.1f+(sg>0?1.3f:0), amp=(nape?3.f:6.5f);
@@ -205,7 +208,7 @@ inline void groom(bool f) {
         }
     }
     // the hairline: short fine hairs that break its edge
-    for (int i=0,n=lodDiv(f?1500:420,60);i<n;++i) {
+    for (int i=0,n=lodDiv(crowd(f?1500:420),60);i<n;++i) {
         float az=(hf(i,21,4)-.5f)*2*(f?1.25f:.95f), y=hairline(std::abs(az))+(f?(hf(i,19,7)*hf(i,18,7)-.12f)*26:(hf(i,19,7)-.35f)*7);
         Vec3 way=normalize(Vec3(std::sin(az)*74,y-28,std::cos(az)*92)); Vec3 p=sc->on(Scalp::centre()+way,0);
         for (int k=0;k<4;++k) { p.y+=(y-p.y); p=sc->on(p,0); }

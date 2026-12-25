@@ -257,7 +257,7 @@ inline void paint(const S& s,M& m,bool f) {
     float sideY=std::max(uv.y,68.f); if (sideY>1072) sideY=1072-fold(sideY-1072,150);   // her collar starts below
     // The back of the head is in the plate as well. Past the ear
     // walk on by the length of the surface, to and fro inside the short hair.
-    if (lead && angle>1.95f) {
+    if (angle>1.95f) {
         float R=(z+3)/std::min(-.2f,std::cos(angle)), z1=-3+R*std::cos(1.95f);
         float edge=sideY<500?165.f:sideY<900?lerpf(165.f,322.f,std::pow((sideY-500)/400,.85f)):lerpf(322.f,306.f,sst(900,1100,sideY));
         if (f) edge=sideY<640?120.f:lerpf(120.f,398.f,sst(640,1000,sideY));
@@ -266,6 +266,11 @@ inline void paint(const S& s,M& m,bool f) {
         sideX=way<room?edge+room-way:edge+fold(way-room,75);
     }
     Vec3 side=sample(lateral,sideX,sideY);
+    if (f && !lead) {
+        // The plate is a red-haired woman's; the passer-by is dark.
+        float red=sst(.60f,.74f,(side.x-side.z)/std::max(.05f,side.x));
+        side=lerp(side,Vec3(.62f,.47f,.38f)*(side.x*.62f),red);
+    }
     // Match the colour of the skin on the cheek before merging the plates.
     side=mulv(side,f?Vec3(.97f,.946f,.935f):Vec3(1.02f,.985f,.97f));
     float scalp=sst(-8,12,y-hairline(angle));
@@ -274,22 +279,21 @@ inline void paint(const S& s,M& m,bool f) {
     float hairShift=9*noise(p*.035f);
     Vec3 fibre=sample(lateral,(f ? 367.f:358.f)+1.5f*x+hairShift,261+y+z*.42f);
     float width=sst(.87f,1.34f,angle);
-    float textureMask=std::max(hairCap,lead ? 0.f : occ*scalp);
+    float textureMask=std::max(hairCap,0.f);
     // Stay in textured hair past the mastoid and roll into the nape.
     float rear=sst(-39,-62,z);
     float shortFade=sst(-88,-31,y+noise(p*.1f)*4);
     Vec3 crop=lerp(skin(f),fibre,shortFade);
-    if (!lead) side=lerp(side,crop,rear);
     float bg=sst(.81f,.94f,side.z/std::max(.1f,side.x))*sst(.31f,.49f,side.z);
     side=lerp(side,crop,bg);
     Vec3 pigment=lerp(front,side,mix);
     if (y>25 && pigment.z>pigment.x*.91f && pigment.z>.51f) pigment=fibre;
     pigment=lerp(pigment, fibre,textureMask);
-    const bool clipped=!f && lead;                              // the plate has the man's nape
+    const bool clipped=!f;                              // the plate has the man's nape
     float skinAtNape=sst(-58,-100,y)*sst(2.05f,2.77f,angle);
     float nape=sst(-55,-105,y)*sst(-21,-47,z);
     float belowJaw=sst(-80,-102,y)*sst(90,51,z)*(f ? 1.f:.33f);
-    if (f && lead) {
+    if (f) {
         // The plate has its own shadow under the jaw, from the lobe of the ear to
         // the chin. The jaw here casts one itself.
         float under=y+std::max(60.f,68+.78f*(z-8));
@@ -311,7 +315,7 @@ inline void paint(const S& s,M& m,bool f) {
     // the man's head it is the clipped fade, hair by hair, down to the nape.
     float streak=noise(Vec3(x*1.9f,y*.42f,z*1.9f)), rootsDark=.80f+.35f*streak;
     float over=y-hairline(angle), under=f ? sst(-3,19,over+11*(streak-.3f)) : sst(5,24,over+7*streak);
-    Vec3 base=(f?Vec3(.30f,.135f,.070f):Vec3(.150f,.102f,.075f))*rootsDark;
+    Vec3 base=(f&&lead?Vec3(.30f,.135f,.070f):Vec3(.150f,.102f,.075f))*rootsDark;
     if (f) m.c=lerp(m.c,base,under);
     else {
         float high=lerpf(58,38,sst(-20,-80,z)), grown=sst(high-10,high+10,y+6*streak);
@@ -434,6 +438,6 @@ inline void build(bool f,const HumanRig& rig,int atlas=1) {
     sealCrown(352,226);
     finishContours(352,226,f);
     G.w=rigid(rig.head);
-    if (lead) groom(f);
+    groom(f);
 }
 } // namespace portrait
