@@ -12,3 +12,10 @@ https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.
 File used: https://opengameart.org/sites/default/files/brown_eye.png
 Licence: CC0. The sheet is two eyes. assets/character/eye/iris.png is one
 iris cropped from the sharper eye. It is not a scan of this character.
+
+base.obj — MakeHuman base mesh, Copyright Data Collection AB, Joel Palmius,
+Jonas Hauquier
+https://raw.githubusercontent.com/makehumancommunity/makehuman/master/makehuman/data/3dobjs/base.obj
+Licence: CC0 (header of the file: "This asset was explicitly released as CC0
+in september 2020."; section C of MakeHuman's LICENSE.md). The heads of man,
+woman, ped_man and ped_woman are its head topology moved onto our portraits.

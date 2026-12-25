@@ -1,6 +1,8 @@
 // Renderer.cpp - the game renderer on Vulkan (src/gpu/Gfx.h). See Renderer.h.
 #include "Renderer.h"
+#include "../anim/FaceMotion.h"
 #include "../anim/HairMotion.h"
+#include "../anim/Hands.h"
 #include "MeshOrient.h"
 #include "Png.h"
 #include <cmath>
@@ -71,8 +73,10 @@ struct CBObjectGPU {
 struct CBBonesGPU {
     Mat4 bones[kMaxBones];
     HairPose hair;
+    FacePose face;
 };
 static_assert(sizeof(HairPose) == 2 * 4 * sizeof(float), "CBBones hair must match two float4s");
+static_assert(sizeof(FacePose) == 4 * 4 * sizeof(float), "CBBones face must match four float4s");
 struct CBWeatherGPU {
     float wet[4];
     float wind[4];
@@ -796,11 +800,11 @@ void Renderer::addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& 
     m_rayScene.add(d);
 }
 
-void Renderer::addSkinnedRay(const GpuMesh& mesh, const Vec3& tint, float speech) {
+void Renderer::addSkinnedRay(const GpuMesh& mesh, const Vec3& tint) {
     if (!m_rayPose) return;
     gpu::RayDraw d;
     d.vb = mesh.vb; d.ib = mesh.ib; d.stride = mesh.stride; d.count = mesh.indexCount;
-    d.owner = m_rayOwner; d.pose = m_rayPose; d.speech = speech;
+    d.owner = m_rayOwner; d.pose = m_rayPose;
     gpu::RayRecord& r = d.rec;
     r.format = (uint32_t)gpu::RayFormat::Skin;
     r.tint[0] = tint.x; r.tint[1] = tint.y; r.tint[2] = tint.z;
@@ -1141,20 +1145,26 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     m.indexCount = (uint32_t)i.size();
 }
 
-void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair) {
+void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, const HandPalette* hands,
+                        const FacePose* face) {
     CBBonesGPU c;
     if (hair) c.hair = *hair;
+    if (face) c.face = *face;
     int n = count < kMaxBones ? count : kMaxBones;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
+    // Fingers ride on the hand bones, 11 and 16. A rig with more bones than a
+    // person has (an imported one) keeps its own.
+    static_assert(kFingerFirst + kFingerMatrices <= kMaxBones, "fingers fit in the palette");
+    if (n > 16 && n <= kFingerFirst) placeFingers(bones[11], bones[16], hands, c.bones);
     if (m_pass == RenderPass::Rays) { m_rayPose = m_rayScene.addPose(&c, sizeof(c)); return; }
     m_cbBones->update(&c, sizeof(c));
     m_gpu.setCB(2, m_cbBones);
 }
 
-void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech) {
+void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, const Vec3* skin) {
     if (!mesh.vb) return;
-    if (m_pass == RenderPass::Rays) { addSkinnedRay(mesh, tint, speech); return; }
+    if (m_pass == RenderPass::Rays) { addSkinnedRay(mesh, tint); return; }
     CBObjectGPU o;
     o.world = Mat4::identity();
     o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z;
@@ -1163,10 +1173,10 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     o.tint[3] = m_irisTex ? 2.0f : 1.0f;
     o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
     o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance + (m_material.clearCoat ? 2.0f : 0.0f);
-    o.detail[0] = (float)(int)m_material.detail;
-    o.detail[1] = detailTilesPerMetre(m_material.detail);
-    o.detail[2] = m_material.detailStrength;
-    o.detail[3] = speech;  // skinned pass uses this slot for jaw activation
+    // The skinned pass has no use for these: the slices carry their own detail.
+    const Vec3 bare = skin ? *skin : tint;
+    o.detail[0] = bare.x; o.detail[1] = bare.y; o.detail[2] = bare.z;
+    o.detail[3] = 0;
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));
@@ -1176,7 +1186,10 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
 
     const Program& p = m_prepassActive ? m_progPrepassSkin
                                       : (shadowPass ? m_progShadowSkin : m_progSkin);
+    const bool open = mesh.twoSided && (m_prepassActive || !shadowPass) && !m_wireframe;
+    if (open) setNoCull();
     drawMesh(mesh, p);
+    if (open) setSolid();
 }
 
 void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,

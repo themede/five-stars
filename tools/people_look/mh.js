@@ -1,0 +1,3 @@
+const fs=require('fs');
+exports.load=function(p){const V=[],T=[],F=[];let g='';for(const l of fs.readFileSync(p,'utf8').split(/\r?\n/)){const a=l.trim().split(/\s+/);if(a[0]=='v')V.push(a.slice(1,4).map(Number));else if(a[0]=='vt')T.push(a.slice(1,3).map(Number));else if(a[0]=='g')g=a[1];else if(a[0]=='f'&&g=='body')F.push(a.slice(1).map(x=>x.split('/').map(n=>n-1)))}return{V,T,F}};
+exports.islands=function(F){const par=new Map();const f=x=>{let r=x;while(par.has(r)&&par.get(r)!==r)r=par.get(r);return r};for(const q of F)for(let i=0;i<4;i++){const a=q[i][1],b=q[(i+1)%4][1];if(!par.has(a))par.set(a,a);if(!par.has(b))par.set(b,b);const x=f(a),y=f(b);if(x!==y)par.set(x,y)}return F.map(q=>f(q[0][1]))};

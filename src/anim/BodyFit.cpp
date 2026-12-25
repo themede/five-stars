@@ -1,4 +1,5 @@
 #include "BodyFit.h"
+#include "Hands.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -15,20 +16,21 @@ HeadMarks loftedMarks() { return HeadMarks(); }
 // common.hlsli works with (eyes at 1.678, everything of hers 0.958 of his).
 HeadMarks portraitMarks(bool woman) {
     HeadMarks m;
-    const float eye = 1.678f, k = woman ? 0.958f : 1.0f;
+    // stretch() in forge/lib/portrait/head.h: the sketch's millimetres to the head's.
+    const float eye = 1.678f, k = woman ? 1.030f : 1.085f;
     m.eyeY   = eye;
     m.noseY  = eye - 0.0450f * k;
     m.mouthY = eye - 0.0645f * k;
     m.chinY  = eye - 0.1080f * k;
     m.crownY = eye + 0.1300f * k;
-    m.eyeX   = woman ? 0.0308f : 0.0317f;
-    m.eyeZ   = woman ? 0.0780f : 0.0820f;
+    m.eyeX   = woman ? 0.0290f : 0.0300f;         // ballAt() in live.inl, the middle of the eyeball
+    m.eyeZ   = woman ? 0.0702f : 0.0726f;
     return m;
 }
 
 HeadMarks marksForTag(int tag) {
-    if (tag == 104) return portraitMarks(false);
-    if (tag == 105) return portraitMarks(true);
+    if (tag == 104 || tag == 107 || tag == 109) return portraitMarks(false);
+    if (tag == 105 || tag == 108 || tag == 110) return portraitMarks(true);
     return loftedMarks();
 }
 
@@ -401,7 +403,7 @@ void BodyFit::build(const HumanRig& mesh, const HumanRig& person, const HeadMark
             if (par > 0) gap = transformPoint(m_local[(size_t)par], pm_[i] - pm_[(size_t)par]) - (pp[i] - pp[(size_t)par]);
             const int far_ = farEnd(mesh, b);
             if (far_ < 0) {                                        // *_end: goes with its parent
-                m_stretch[i] = m_stretch[(size_t)par];
+                m_stretch[i] = par < 0 ? Vec3(1, 1, 1) : m_stretch[(size_t)par];   // the root has nobody to follow
                 m_local[i] = matScale(m_stretch[i]) * matTranslate(gap);
                 continue;
             }
@@ -476,7 +478,7 @@ Vec3 BodyFit::point(const Vec3& pos, const uint8_t bone[4], const uint8_t weight
     }
     Vec3 q(0, 0, 0);
     for (int k = 0; k < 4; ++k)
-        if (weight[k]) q += transformPoint(m_bind[bone[k]], p) * ((float)weight[k] / 255.0f);
+        if (weight[k]) q += transformPoint(m_bind[rigBone(bone[k])], p) * ((float)weight[k] / 255.0f);
     return q;
 }
 
@@ -504,7 +506,7 @@ FitVertex BodyFit::vertex(const Vec3& pos, const Vec3& nrm, const Vec3& tan,
     v.pos = Vec3(0, 0, 0);
     for (int k = 0; k < 4; ++k) {
         if (!weight[k]) continue;
-        const Mat4& m = m_bind[bone[k]];
+        const Mat4& m = m_bind[rigBone(bone[k])];
         const float w = (float)weight[k] / 255.0f;
         v.pos += transformPoint(m, p) * w;
         for (int i = 0; i < 3; ++i) r[i] += row(m, i) * w;

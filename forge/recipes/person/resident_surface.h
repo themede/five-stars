@@ -14,6 +14,8 @@ static void finishResidentSurface() {
     std::vector<Face> faces;
     auto key = [](float p) { return uint64_t(std::lround(p/1e-5f) + 100000); };
     for (Piece& p : PCS) {
+        if (p.shade == kShadeStrand) continue;          // open cards, drawn from both sides
+        if (p.shade >= kShadeLiveMan && p.shade <= kShadeBallWoman) continue;   // folded on purpose, and wound right already
         std::vector<uint32_t> id;
         for (const Vtx& v : p.v) {
             uint64_t k = (key(v.p.x)<<42) | (key(v.p.y)<<21) | key(v.p.z);

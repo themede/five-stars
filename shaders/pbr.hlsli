@@ -91,6 +91,7 @@ struct Surface {
     float  reflectance;   // dielectric F0 knob, 0.5 = the usual 4%
     float  sss;           // 0 opaque, 1 skin
     float  curvature;     // 1/metres, measured from the shading normal
+    float  soft;          // 1 a face: its photographs already hold some shade, so light wraps further
 };
 
 Surface makeSurface(float3 N, float3 worldPos, float3 baseColor,
@@ -105,6 +106,7 @@ Surface makeSurface(float3 N, float3 worldPos, float3 baseColor,
     s.ao        = saturate(ao);
     s.reflectance = 0.5;
     s.sss = 0.0;
+    s.soft = 0.0;
 
     // Curvature straight off the derivatives: how fast the normal turns per
     // metre of surface. It costs two fwidth calls and is what lets one lookup
@@ -160,6 +162,8 @@ float3 directLight(Surface s, float3 L, float3 lightColor, float shadow)
                            saturate(s.curvature / PM_SSS_MAX_CURVATURE));
         float3 wrapped = gSssLut.SampleLevel(gIblSamp, uv, 0).rgb;
         diffuseFall = lerp(diffuseFall, wrapped, s.sss);
+        float w = saturate((rawNoL + .42) / 1.42);
+        diffuseFall = lerp(diffuseFall, w * lerp(float3(1.0,.88,.81), float3(.94,.94,.94), w), s.soft * .55);
     }
 
     return (Fd * diffuseFall + Fr * NoL) * lightColor * shadow;
@@ -834,6 +838,7 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
 
     Surface s = makeSurface(N, worldPos, baseColor, roughness, metallic, ao);
     s.sss = saturate(sss);
+    s.soft = saturate(sss - 1.0);
 
     float ndl = saturate(dot(s.N, gLightDir.xyz));
     float sh  = shadowFactor(worldPos, s.N, ndl) * screen.g;

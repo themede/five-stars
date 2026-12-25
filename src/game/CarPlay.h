@@ -137,6 +137,8 @@ public:
         m_paintSurf = paint; m_rubberSurf = rubber; m_trimSurf = trim;
     }
     const std::vector<Mat4>& driverBones() const { return m_driverBones; }
+    // The driver's mesh has fingers to close round the rim.
+    void setFingers(bool on) { m_fingers = on; }
 
     // ---- the player --------------------------------------------------------
     bool driving() const { return m_driving; }
@@ -315,6 +317,7 @@ private:
     Pose       m_besidePose;
     Pose       m_driverPose;
     std::vector<Mat4> m_driverBones;
+    bool              m_fingers = false;
     const HumanRig*   m_meshRig = nullptr;
     const SurfaceTexture* m_paintSurf  = nullptr;
     const SurfaceTexture* m_rubberSurf = nullptr;

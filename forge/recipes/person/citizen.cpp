@@ -31,7 +31,7 @@ static Loft LShirt, LJean[2], LSleeve[2], LShoe[2];
 static Swatch SW_KNIT, SW_RIB, SW_HAT, SW_DENIM, SW_LEATHER, SW_SKIN;
 static Yarn YJumper, YHat, YCuff;
 static bool HAT = true; static float RELIEF = 1, WEAR = 1;
-static bool RESIDENT = false, FEMALE = false, BASE = false;
+static bool RESIDENT = false, FEMALE = false, BASE = false, GLOVES = false;
 
 // ---------------------------------------------------------- swatches on pieces ---
 // A swatch on a piece whose u runs round it (lofts, rings): a whole number of
@@ -294,12 +294,165 @@ static void pills(const S& s, M& m, float w) {
     float id; float d = pp::worleyD(s.P*420.f, &id); float b = (id > .55f ? 1.f : 0.f)*sst(.32f, .14f, d)*w*WEAR;
     m.c = lerp(m.c, YJumper.col[1]*1.04f, b*.7f); m.h += .0007f*b; m.r = std::min(1.f, m.r + .05f*b);
 }
+// The garment's own form. A tube for the body and a tube for each sleeve make a
+// doll: the arm hangs beside the chest and ends in a ball. Here both are pressed
+// onto one surface - chest, trapezius and deltoid run into each other - and meet
+// along the armhole, where a set-in sleeve has its seam.
+struct Rings {                                                    // a loft as a distance, by height
+    struct R { float cx, cz, rx, rz, e; }; std::vector<R> r; float y0 = 0, y1 = 1;
+    void init(const Loft& L) {
+        r.clear(); y0 = 9; y1 = -9; const int N = 200;
+        for (const LN& q : L.n) { y0 = std::min(y0, q.c.y); y1 = std::max(y1, q.c.y); }
+        for (int i = 0; i <= N; ++i) { LN k = L.node(L.tOfY(lerpf(y0, y1, i/(float)N))); r.push_back({k.c.x, k.c.z, k.rx, k.rz, 2/std::max(.5f, k.pw)}); }
+    }
+    float sd(const Vec3& p) const {
+        float t = clampf((p.y - y0)/(y1 - y0), 0, 1)*(r.size() - 1); size_t i = std::min((size_t)t, r.size() - 2); float k = t - i;
+        const R &a = r[i], &b = r[i+1]; float rx = lerpf(a.rx, b.rx, k), rz = lerpf(a.rz, b.rz, k), e = lerpf(a.e, b.e, k);
+        float d = std::pow(std::pow(std::fabs(p.x - lerpf(a.cx, b.cx, k))/rx, e) + std::pow(std::fabs(p.z - lerpf(a.cz, b.cz, k))/rz, e), 1/e);
+        return (d - 1)*std::min(rx, rz) + std::max(0.f, std::max(p.y - y1, y0 - p.y));
+    }
+};
+static Rings RShirt, RHips, RJean[2];
+static float sdTaper(const Vec3& p, const Vec3& a, const Vec3& b, float ra, float rb) {
+    Vec3 ax = b - a; float u = saturate(dot(p - a, ax)/dot(ax, ax)); return length(p - a - ax*u) - lerpf(ra, rb, u);
+}
+static float formBody(Vec3 p) {
+    p.x = std::fabs(p.x); float k = FEMALE ? .90f : 1.f;
+    return smin(RShirt.sd(p), sdTaper(p, {0,1.500f,-.012f}, {.166f*(FEMALE ? .94f : 1.f),1.440f,-.006f}, .040f*k, .040f*k), .035f);
+}
+static float formArm(Vec3 p) {
+    p.x = std::fabs(p.x); p.z *= .92f; float k = FEMALE ? .86f : 1.f, in = FEMALE ? .012f : 0.f;
+    return sdTaper(p, {.170f - in,1.400f,-.001f}, {.177f - in*.6f,1.25f,0}, .062f*k, .057f*k);
+}
+static float form(const Vec3& p) { return smin(formBody(p), formArm(p), .060f*sst(1.29f, 1.42f, p.y)); }
+static Vec3 pressOut(Vec3 p, const std::function<float(const Vec3&)>& f, float level, float w, bool flat) {
+    if (w <= 0) return p;
+    Vec3 q = p; const float h = .0008f;
+    for (int i = 0; i < 6; ++i) {
+        float d = level - f(q); if (d <= 0) break;
+        Vec3 g(f(q + Vec3(h,0,0)) - f(q - Vec3(h,0,0)), flat ? 0 : f(q + Vec3(0,h,0)) - f(q - Vec3(0,h,0)), f(q + Vec3(0,0,h)) - f(q - Vec3(0,0,h)));
+        g = g*(.5f/h); q = q + g*(std::min(d, .02f)/std::max(.25f, dot(g, g)));
+    }
+    return lerp(p, q, w);
+}
+static Vec3 fitBody(const Vec3& p) {
+    if (p.y > 1.24f) {
+        float under = formBody(p) - formArm(p);                      // > 0: the sleeve lies over this spot
+        return pressOut(p, form, .0105f - .005f*sst(-.004f, .012f, under), sst(.034f, .010f, under)*sst(1.24f, 1.30f, p.y), false);
+    }
+    if (p.y < 1.07f)                                                 // the hem goes over the hips, not through them
+        return pressOut(p, [](const Vec3& q) { return smin(RHips.sd(q), smin(RJean[0].sd(q), RJean[1].sd(q), .03f), .02f); }, .0085f, sst(1.07f, 1.02f, p.y), true);
+    return p;
+}
+static Vec3 fitSleeve(const Vec3& p) {
+    if (p.y < 1.24f) return p;
+    float under = formArm(p) - formBody(p);
+    return pressOut(p, form, .0105f - .005f*sst(-.004f, .012f, under), sst(.034f, .010f, under)*sst(1.24f, 1.30f, p.y), false);
+}
+// The trousers likewise: hips and legs are one surface with a seam in the groin,
+// not a pair of briefs with a tube on either side.
+static float legsOf(const Vec3& p) { return smin(RJean[0].sd(p), RJean[1].sd(p), .012f); }
+static float seat(const Vec3& p) { return smin(RHips.sd(p), legsOf(p), .040f); }
+static Vec3 fitSeat(const Vec3& p) {
+    float under = RHips.sd(p) - legsOf(p);
+    return pressOut(p, seat, .0035f - .004f*sst(-.003f, .010f, under), sst(.030f, .010f, under), true);
+}
+static Vec3 fitLeg(const Vec3& p) {
+    if (p.y < .76f) return p;
+    float under = legsOf(p) - RHips.sd(p);
+    return pressOut(p, seat, .0035f - .004f*sst(-.003f, .010f, under), sst(.030f, .010f, under)*sst(.76f, .82f, p.y), true);
+}
+// Press the tube just added. The normals come from the pressed mesh: pushing has
+// edges, and a normal taken across one shows as a crack in the cloth.
+// Where two tubes meet in a crease (armpit, groin) the pressed grid can fold over
+// itself. Even out the vertices round every triangle that opposes its neighbours,
+// and only those, until none does.
+static void untangle(Piece& P, size_t w) {
+    const size_t rows = P.v.size()/w, cols = w - 1;
+    auto at = [&](size_t j, size_t i) { return j*w + i%cols; };
+    std::vector<Vec3> n, o; std::vector<char> hot, wide;
+    for (int pass = 0; pass < 160; ++pass) {
+        n.assign(P.v.size(), Vec3(0,0,0)); hot.assign(P.v.size(), 0); o.resize(P.v.size());
+        for (size_t i = 0; i < o.size(); ++i) o[i] = P.v[i].p;
+        auto each = [&](auto&& f) { for (size_t j = 0; j + 1 < rows; ++j) for (size_t i = 0; i < cols; ++i) {
+            const size_t a = at(j,i), b = at(j,i+1), c = at(j+1,i), d = at(j+1,i+1); f(a,b,d); f(a,d,c); } };
+        each([&](size_t a, size_t b, size_t c) { Vec3 g = cross(o[b]-o[a], o[c]-o[a]); n[a] = n[a]+g; n[b] = n[b]+g; n[c] = n[c]+g; });
+        for (Vec3& q : n) q = normalizeSafe(q, Vec3(0,0,0));
+        int bad = 0;
+        each([&](size_t a, size_t b, size_t c) {
+            Vec3 g = cross(o[b]-o[a], o[c]-o[a]);
+            if (dot(g, n[a]+n[b]+n[c]) < .9f*length(g)) { hot[a] = hot[b] = hot[c] = 1; ++bad; } });
+        if (!bad) break;
+        wide = hot;
+        for (size_t j = 0; j < rows; ++j) for (size_t i = 0; i < cols; ++i) if (hot[at(j,i)]) {
+            wide[at(j,i+1)] = wide[at(j,i+cols-1)] = 1; if (j) wide[at(j-1,i)] = 1; if (j+1 < rows) wide[at(j+1,i)] = 1; }
+        for (size_t j = 0; j < rows; ++j) for (size_t i = 0; i < cols; ++i) if (wide[at(j,i)]) {
+            Vec3 m = o[at(j,i+1)] + o[at(j,i+cols-1)]; float k = 2;
+            if (j && j+1 < rows) { m = m + o[at(j-1,i)] + o[at(j+1,i)]; k = 4; }
+            P.v[at(j,i)].p = lerp(o[at(j,i)], m*(1/k), .5f); }
+        for (size_t j = 0; j < rows; ++j) P.v[j*w+cols].p = P.v[j*w].p;
+    }
+}
+static void fitLast(Vec3 (*fit)(const Vec3&), float relaxAbove = 9, float side = 0) {
+    Piece& P = PCS.back(); size_t w = 1; while (w < P.v.size() && P.v[w].v == P.v[0].v) ++w;
+    for (Vtx& q : P.v) q.p = fit(q.p);
+    // The rings of the cap are pushed out by different amounts and bunch up: even them out on the form.
+    const size_t rows = P.v.size()/w;
+    if (side != 0) {                                                 // the cap is cast from the middle of the shoulder, so it cannot fold
+        const Vec3 c(side*(FEMALE ? .160f : .172f), 1.392f, 0); size_t j0 = 1; while (j0 + 1 < rows && P.v[j0*w + w/4].p.y > c.y) ++j0;
+        for (size_t j = 0; j < j0; ++j) for (size_t i = 0; i < w; ++i) {
+            float ph = 2*kPi*i/(w - 1), th = .5f*kPi*(j0 - j)/j0; Vec3 d = normalize(Vec3(std::sin(ph), 0, -std::cos(ph))*std::cos(th) + Vec3(-side*.25f, .97f, 0)*std::sin(th));
+            float lo = 0, hi = .088f;
+            for (int it = 0; it < 14; ++it) { float m = (lo + hi)*.5f; Vec3 q = c + d*m; if (form(q) < .0105f - .005f*sst(-.004f, .012f, formArm(q) - formBody(q))) lo = m; else hi = m; }
+            P.v[j*w+i].p = c + d*lo;
+        }
+    }
+    for (int pass = 0; relaxAbove < 5 && pass < 30; ++pass) {
+        std::vector<Vec3> o(P.v.size()); for (size_t i = 0; i < o.size(); ++i) o[i] = P.v[i].p;
+        for (size_t j = 1; j + 1 < rows; ++j) for (size_t i = 0; i < w; ++i) {
+            size_t l = i ? i - 1 : w - 2, r = i + 1 < w ? i + 1 : 1; Vec3 a = (o[j*w+l] + o[j*w+r] + o[(j-1)*w+i] + o[(j+1)*w+i])*.25f;
+            P.v[j*w+i].p = lerp(o[j*w+i], a, .5f*sst(relaxAbove, relaxAbove + .05f, o[j*w+i].y));
+        }
+        if (pass % 10 == 9) for (Vtx& q : P.v) q.p = fit(q.p);
+    }
+    untangle(P, w);
+    for (Vtx& q : P.v) q.w = G.w(q.p);
+    // The loft was folded at the cap and its triangles there were turned one by one: wind the grid afresh.
+    {   float way = 0; P.ix.clear();
+        for (size_t j = 0; j + 1 < rows; ++j) for (size_t i = 0; i + 1 < w; ++i) {
+            uint32_t a = (uint32_t)(j*w + i), b = a + 1, c = a + (uint32_t)w, d = c + 1; for (uint32_t k : {a, b, d, a, d, c}) P.ix.push_back(k);
+            if (j > rows/2) way += dot(cross(P.v[b].p - P.v[a].p, P.v[d].p - P.v[a].p), P.v[a].n) > 0 ? 1.f : -1.f;
+        }
+        if (way < 0) for (size_t i = 0; i + 2 < P.ix.size(); i += 3) std::swap(P.ix[i+1], P.ix[i+2]); }
+    std::vector<Vec3> n(P.v.size(), Vec3(0,0,0));
+    for (size_t i = 0; i + 2 < P.ix.size(); i += 3) {
+        const uint32_t a = P.ix[i], b = P.ix[i+1], c = P.ix[i+2]; Vec3 g = cross(P.v[b].p - P.v[a].p, P.v[c].p - P.v[a].p);
+        for (uint32_t k : {a, b, c}) n[k] = n[k] + g;
+    }
+    for (size_t j = 0; j + w <= P.v.size(); j += w) { Vec3 s = n[j] + n[j+w-1]; n[j] = n[j+w-1] = s; }      // the seam of the tube
+    for (size_t i = 0; i < P.v.size(); ++i) {
+        Vtx& q = P.v[i]; q.n = normalizeSafe(n[i], q.n); q.t = normalizeSafe(q.t - q.n*dot(q.t, q.n), q.t);
+    }
+}
+// One set of weights on both sides of the seam, or it opens when the arm moves.
+static Wfn wGarment(int sleeve) {
+    Wfn t = wTorso(), a0 = wArm(0), a1 = wArm(1);
+    return [=](const Vec3& p) {
+        float k = sst(-.048f, .048f, formBody(p) - formArm(p));
+        k = sleeve >= 0 ? std::max(k, sst(1.37f, 1.27f, p.y)) : k*sst(1.30f, 1.40f, p.y);
+        return mixBW(t(p), ((sleeve >= 0 ? sleeve == 1 : p.x > 0) ? a1 : a0)(p), k); };
+}
 static Disp torsoFold() {
     const Loft& L = LShirt; return [=](float u, float t) {
         Vec3 P = L.P(u,t); float y = P.y, f = .011f;
         f += .0060f*sst(1.00f,1.04f,y)*sst(1.12f,1.05f,y)*foldWave(P, Vec3(.15f,1,.1f), .055f, 31, 2.0f);     // the knit bunches in soft rolls over the hem rib
-        { float hang = sst(1.03f,1.10f,y)*sst(1.34f,1.16f,y); float ph = u*9.f + .55f*fbm(Vec3(std::cos(2*kPi*u)*.95f, std::sin(2*kPi*u)*.95f, y*4.f), 2); f += .0045f*hang*(std::pow(.5f + .5f*std::sin(2*kPi*ph), 1.6f) - .38f); }   // hangs in long soft vertical folds
+        { float hang = sst(1.03f,1.10f,y)*sst(1.34f,1.16f,y); float ph = u*9.f + .55f*fbm(Vec3(std::cos(2*kPi*u)*.95f, std::sin(2*kPi*u)*.95f, y*4.f), 2); f += (RESIDENT ? .0085f : .0045f)*hang*(std::pow(.5f + .5f*std::sin(2*kPi*ph), 1.6f) - .38f); }   // hangs in long soft vertical folds
         f += .0018f*sst(1.24f,1.30f,y)*sst(1.42f,1.36f,y)*foldWave(P, Vec3(.7f,1,.3f), .07f, 41, 2.2f);       // a little drag from the armpits
+        if (RESIDENT) {                                                                                       // cloth pulled from the armpits to the zip, slack at the small of the back
+            float px = std::fabs(P.x), arm = sst(.03f,.12f,px)*sst(1.14f,1.24f,y)*sst(1.43f,1.35f,y);
+            f += .0060f*arm*foldWave(Vec3(px, P.y, P.z), Vec3(-.75f,1,.2f), .060f, 47, 1.6f);
+            f += .0055f*sst(-.02f,-.07f,P.z)*sst(1.04f,1.09f,y)*sst(1.24f,1.15f,y)*foldWave(P, Vec3(.1f,1,0), .048f, 53, 2.4f);
+        }
         f -= .0060f*sst(1.000f,.975f,y);                                                                      // the hem rib hugs the hips
         return f;
     };
@@ -317,7 +470,8 @@ static Disp sleeveFold(int i) {
     };
 }
 static void jumper() {
-    { With k; G.group = gT; G.w = wShirt(); G.shade = kShadeCloth; const Loft& L = LShirt;
+    { With k; G.group = gT; G.w = RESIDENT ? wGarment(-1) : wShirt(); G.shade = kShadeCloth; const Loft& L = LShirt;
+      if (RESIDENT) { RShirt.init(LShirt); RHips.init(LTorso); RJean[0].init(LJean[0]); RJean[1].init(LJean[1]); }
       G.paint = [](const S& q, M& m) {
           float y = q.P.y; bool rib = y < 1.003f;
           knitAt(q, m, rib ? SW_RIB : SW_KNIT, rib ? .95f : .85f);
@@ -326,13 +480,19 @@ static void jumper() {
           float side = sst(.11f, .15f, std::fabs(q.P.x))*sst(1.02f, 1.12f, y)*sst(1.36f, 1.26f, y); pills(q, m, side);
           dustOn(q, m, .06f);
       };
-      addLoft(L, L.tOfY(.945f), L.tOfY(1.52f), .006f, torsoFold());
+      addLoft(L, L.tOfY(RESIDENT ? .925f : .945f), L.tOfY(1.52f), .006f, torsoFold());
+      if (RESIDENT) fitLast(fitBody);
       // crew neck: a ribbed band from the jumper's edge to the neck, its top rolled
       float t0 = L.tOfY(1.52f); Vec3 nc(0, 1.53f, -.02f*(RESIDENT ? portrait::scale(FEMALE) : SK.k));
+      // The band grows out of the edge of the jumper where the fitting left it, or there is a slit over the shoulder.
+      std::vector<Vec3> edge;
+      if (RESIDENT) { const Piece& P = PCS.back(); size_t w = 1; while (w < P.v.size() && P.v[w].v == P.v[0].v) ++w;
+          size_t top = P.v[0].p.y > P.v[P.v.size() - w].p.y ? 0 : P.v.size() - w; for (size_t i = 0; i < w; ++i) edge.push_back(P.v[top + i].p); }
       Surf col = [=](float u, float v) {
-          Vec3 a = L.P(u, t0) + L.N(u, t0)*.005f; Vec3 dir = normalizeSafe(Vec3(a.x - nc.x, 0, a.z - nc.z), Vec3(0,0,1));
+          Vec3 a = L.P(u, t0) + L.N(u, t0)*.005f;
+          if (RESIDENT) { float x = (u - std::floor(u))*(edge.size() - 1); size_t i = std::min((size_t)x, edge.size() - 2); a = lerp(edge[i], edge[i+1], x - i); a = a + normalizeSafe(Vec3(a.x - nc.x, 0, a.z - nc.z), Vec3(0,0,1))*.004f - Vec3(0,.006f,0); } Vec3 dir = normalizeSafe(Vec3(a.x - nc.x, 0, a.z - nc.z), Vec3(0,0,1));
           if (RESIDENT) {
-              float r = FEMALE ? .045f : .052f;
+              float r = FEMALE ? .050f : .0635f;
               Vec3 outer = nc + dir*(r+.012f) + Vec3(0,.020f,0);
               Vec3 top = nc + dir*(r-.008f) + Vec3(0,.019f,0);
               Vec3 p = lerp(lerp(a,outer,v),lerp(outer,top,v),v);
@@ -347,7 +507,7 @@ static void jumper() {
         G.w = [=](const Vec3& p) { float d = SK.sdf(SK.local(p)); return mixBW(sw(p), nw(p), sst(1.1f, .35f, d)); }; }
       addGrid(lodDiv(120, 50), lodDiv(10, 5), .50f, .05f, true, col, nullptr, 1); faceAwayFrom(nc - Vec3(0, .05f, 0)); }
     for (int i = 0; i < 2; ++i) {
-        With k; G.group = i ? gAR : gAL; G.w = wArm(i); G.shade = kShadeCloth;
+        With k; G.group = i ? gAR : gAL; G.w = RESIDENT ? wGarment(i) : wArm(i); G.shade = kShadeCloth;
         float innerU = i ? .75f : .25f;                                                                       // the side that rubs the body
         G.paint = [innerU](const S& q, M& m) {
             float y = q.P.y; bool rib = y < .992f;
@@ -361,6 +521,7 @@ static void jumper() {
             dustOn(q, m, .06f);
         };
         addLoft(LSleeve[i], 0, LSleeve[i].tOfY(.945f), .0060f, sleeveFold(i));
+        if (RESIDENT) fitLast(fitSleeve, 1.33f, i ? 1.f : -1.f);
     }
 }
 
@@ -413,10 +574,11 @@ static Disp jeanFold(int i) {
 }
 static void jeans() {
     { With k; G.group = gT; G.w = wTorso(); G.shade = kShadeCloth; const Loft& L = LTorso;
-      G.paint = denim(true, 0); addLoft(L, 0, L.tOfY(1.00f), .009f, [](float, float) { return .003f; }); }
+      G.paint = denim(true, 0); addLoft(L, 0, L.tOfY(1.00f), .009f, [](float, float) { return .003f; }); if (RESIDENT) fitLast(fitSeat); }
     for (int i = 0; i < 2; ++i) {
         With k; G.group = i ? gLR : gLL; G.w = wLeg(i); G.paint = denim(false, i); G.shade = kShadeCloth;
         addLoft(LJean[i], 0, 1, .0065f, jeanFold(i));
+        if (RESIDENT) fitLast(fitLeg);
         Warp w = LJean[i].wrap(i ? .06f : .94f, .885f, .004f);
         Paint pk = [=](const S& q, M& m) { denim(false, i)(q, m); float e = std::min(std::min(q.a, q.W-q.a), std::min(q.b, q.H-q.b)); stitch(e-.004f, q.a+q.b, m, cThread); stitch(e-.008f, q.a+q.b, m, cThread);
             float x = q.a - q.W*.5f, y = q.b - q.H*.62f; stitch(std::fabs(y + .010f*std::cos(x*40.f)), x, m, cThread); };
@@ -518,7 +680,26 @@ static void gloves() {
         addLoft(wr, 0, 1, .005f, nullptr);
         G.paint = [=](const S& q, M& m) { leatherAt(q, m, cGlove, .9f, .8f); creases(q, m, q.b, .55f, .0055f, 21.f + i); stitch(std::fabs(q.u - .5f)*q.W - .0005f, q.b, m, Vec3(.30f,.22f,.16f)); };
         float bx = .036f, by = -.083f;
-        for (int f = 0; f < 4; ++f) {
+        // A resident's hand hangs open: each finger bends a little at every joint,
+        // the little finger most, and the thumb lies along the forefinger.
+        for (int f = 0; RESIDENT && f < 4; ++f) {
+            const float size[] = {.93f,1.f,.94f,.76f}; float z = .0325f - .0212f*f, rad = (f == 3 ? .0088f : .0101f)*(FEMALE ? .92f : 1.f);
+            float bend = .24f + .06f*f, y = by - .002f + (f == 3 ? .008f : f == 0 ? .003f : 0), x = .004f; std::vector<Vec3> pts(1, Vec3(x, y + .012f, z*.96f));
+            const float bone[] = {.043f,.027f,.023f}, turn[] = {0.f,.56f + .05f*f,.42f + .04f*f};
+            for (int j = 0; j < 3; ++j) { bend += turn[j]; for (int h = 0; h < 2; ++h) { float l = bone[j]*size[f]*.5f; x -= std::sin(bend)*l; y -= std::cos(bend)*l; z += (.0015f - .0010f*f)*.4f; pts.push_back(Vec3(x, y, z)); } }
+            G.warp = base; addCable(pts, rad, .0036f);
+            for (size_t e : {(size_t)0, pts.size() - 1}) {
+                Vec3 d = normalize(e ? pts[e] - pts[e-1] : pts[0] - pts[1]), sx(0,0,1), sy = cross(d, sx); With q; G.warp = comp(base, frame(pts[e], sx, sy, d));
+                addLathe({{-rad*.25f,rad*.985f},{rad*.10f,rad*.985f},{rad*.45f,rad*.86f},{rad*.75f,rad*.60f},{rad*.93f,rad*.28f},{rad*.97f,.0004f}},14); }
+        }
+        if (RESIDENT) {
+            const float rad = .0108f*(FEMALE ? .92f : 1.f); G.warp = base;
+            std::vector<Vec3> t = { Vec3(-.002f,-.020f,.028f), Vec3(-.009f,-.040f,.043f), Vec3(-.016f,-.060f,.050f), Vec3(-.024f,-.079f,.050f), Vec3(-.031f,-.092f,.046f) };
+            addCable(t, rad, .0036f);
+            Vec3 d = normalize(t[4] - t[3]), sx = normalize(cross(d, Vec3(1,0,0))), sy = cross(d, sx); With q; G.warp = comp(base, frame(t[4], sx, sy, d));
+            addLathe({{-rad*.25f,rad*.985f},{rad*.10f,rad*.985f},{rad*.45f,rad*.86f},{rad*.75f,rad*.60f},{rad*.93f,rad*.28f},{rad*.97f,.0004f}},14);
+        }
+        for (int f = 0; !RESIDENT && f < 4; ++f) {
             float z = .033f - .0220f*f, rad = f == 3 ? .0090f : .0104f, rr = .027f + (f==1?.002f:0) - (f==3?.003f:0);
             std::vector<Vec3> pts; Vec3 c(-bx+.004f, by-.004f, z);
             pts.push_back(Vec3(.004f,by-.004f,z));
@@ -527,13 +708,14 @@ static void gloves() {
             { With q; G.warp = comp(base, at(pts.back())); addLathe({{-rad*.95f,.0005f},{-rad*.75f,rad*.66f},{-rad*.25f,rad*.96f},{rad*.25f,rad*.96f},{rad*.75f,rad*.66f},{rad*.95f,.0005f}},12); }
             { With q; G.warp = comp(base, at(pts[0])); addLathe({{-rad*1.0f,.0005f},{-rad*.75f,rad*.7f},{0,rad*1.05f},{rad*.75f,rad*.7f},{rad*1.0f,.0005f}},12); }
         }
-        { With q; G.warp = base; std::vector<Vec3> t = { Vec3(-.004f,-.022f,.030f), Vec3(-.016f,-.040f,.046f), Vec3(-.034f,-.056f,.050f), Vec3(-.054f,-.068f,.046f), Vec3(-.068f,-.080f,.040f) };
+        if (!RESIDENT) { With q; G.warp = base; std::vector<Vec3> t = { Vec3(-.004f,-.022f,.030f), Vec3(-.016f,-.040f,.046f), Vec3(-.034f,-.056f,.050f), Vec3(-.054f,-.068f,.046f), Vec3(-.068f,-.080f,.040f) };
           addCable(t, .0115f, .0045f); G.warp = comp(base, at(t.back())); float rad = .0115f; addLathe({{-rad*.95f,.0005f},{-rad*.75f,rad*.66f},{-rad*.25f,rad*.96f},{rad*.25f,rad*.96f},{rad*.75f,rad*.66f},{rad*.95f,.0005f}},12);
           G.warp = comp(base, at(t[0])); rad = .013f; addLathe({{-rad*1.0f,.0005f},{-rad*.75f,rad*.7f},{0,rad*1.05f},{rad*.75f,rad*.7f},{rad*1.0f,.0005f}},12); }
     }
 }
 
 #include "resident_body.h"
+#include "hands.h"
 
 // ------------------------------------------------------------- preview pose ---
 static void setPose(Pose& p, int kind) {
@@ -578,7 +760,12 @@ static Recipe citizen() {
         BASE = iparam("base", 0, 0, 1, "анатомическая основа в спортивном белье") != 0;
         RESIDENT = resident >= 0 || BASE;
         FEMALE = resident == 1;
-        {   std::vector<LN> sh; for (const LN& q : LTorso.n) if (q.c.y < 1.33f) sh.push_back(q);
+        {   std::vector<LN> sh; for (const LN& q : LTorso.n) if (q.c.y < 1.33f && !(resident >= 0 && q.c.y < .95f)) sh.push_back(q);
+            if (resident >= 0) {                                    // a jacket is cut straight down over the hips
+                const LN hem[] = { {Vec3(0,.885f,-.004f),.166f,.124f,.88f,0}, {Vec3(0,.94f,-.004f),.168f,.123f,.88f,0} };
+                sh.insert(sh.begin(), hem, hem + 2);
+                if (!FEMALE) for (LN& q : sh) q.rx *= 1.f - .075f*std::exp(-sq((q.c.y - 1.125f)/.085f));
+            }
             // rounder over the shoulder than the civilian's, so its edge rolls onto the sleeve cap instead of a ledge
             const LN top[] = { {Vec3(0,1.34f,.004f),.172f,.124f,.84f,0}, {Vec3(0,1.40f,.002f),.182f,.118f,.86f,0}, {Vec3(0,1.445f,-.004f),.176f,.104f,.92f,0},
                                {Vec3(0,1.478f,-.007f),.150f,.086f,.96f,0}, {Vec3(0,1.502f,-.010f),.116f,.078f,.98f,0}, {Vec3(0,1.522f,-.012f),.082f,.074f,1,0},
@@ -597,6 +784,7 @@ static Recipe citizen() {
         int jcol = iparam("jumper", FEMALE ? 4 : RESIDENT ? 3 : 0, 0, 4, "свитер: 0 овсяный, 1 графит, 2 зелёный, 3 синий, 4 ржавый");
         int hcol = RESIDENT ? 0 : iparam("hat_colour", 4, 0, 4, "шапка: те же цвета");
         HAT = !RESIDENT && iparam("hat", 1, 0, 1, "шапка") != 0;
+        GLOVES = iparam("gloves", RESIDENT ? 0 : 1, 0, 1, "кожаные перчатки вместо голых рук") != 0;
         RELIEF = param("relief", 1.f, 0, 2, "рельеф материалов");
         WEAR = param("wear", 1.f, 0, 2, "износ");
         if (RESIDENT) {
@@ -619,12 +807,13 @@ static Recipe citizen() {
             for (LN& q : n) { float k = lerpf(1.f, .87f, sst(.82f, .58f, q.c.y)); q.rx *= k; q.rz *= k; }
             if (FEMALE) for (LN& q : n) {
                 float taper = lerpf(1.035f, .79f, sst(.86f,.48f,q.c.y));
+                taper = lerpf(taper, .97f, sst(.27f,.17f,q.c.y));       // room for the boot and its laces
                 q.rx *= taper; q.rz *= taper;
             }
             LJean[i] = Loft(n);
             std::vector<LN> a = LArm[i].n; float s = i ? 1.f : -1.f;
             // the cap sits on the shoulder's slope from the neck: its top 1.47 m at the shoulder seam, not a ball above it
-            const float cap[4][4] = { {.150f,1.445f,.010f,.011f}, {.166f,1.442f,.034f,.040f}, {.176f,1.425f,.052f,.058f}, {.180f,1.395f,.064f,.071f} };
+            const float cap[4][4] = { {.150f,RESIDENT ? 1.462f : 1.445f,.010f,.011f}, {.166f,RESIDENT ? 1.457f : 1.442f,.034f,.040f}, {.176f,RESIDENT ? 1.436f : 1.425f,.052f,.058f}, {.180f,1.395f,.064f,.071f} };
             for (int c = 0; c < 4; ++c) { a[c].c.x = s*cap[c][0]; a[c].c.y = cap[c][1]; a[c].rx = cap[c][2]; a[c].rz = cap[c][3]; }
             for (LN& q : a) {
                 float k = lerpf(.92f, 1.03f, sst(1.08f, .98f, q.c.y));
@@ -657,15 +846,19 @@ static Recipe citizen() {
     r.build = [] {
         if (RESIDENT) portrait::build(FEMALE,RIG); else head();
         if (BASE) residentBody::build();
-        else { jumper(); jeans(); boots(); gloves(); }
+        else { jumper(); jeans(); boots(); if (GLOVES) gloves(); else hands::build(FEMALE); }
         if (RESIDENT) finishResidentSurface();
     };
-    r.ao.sees = [](int g) { switch (g) { case gT: return gT|gH; case gH: return gH|gT; case gAL: return (int)gAL; case gAR: return (int)gAR; case gLL: return gLL|gT|gBoot; case gLR: return gLR|gT|gBoot; case gBoot: return gBoot|gLL|gLR; default: return g; } };
+    r.ao.sees = [](int g) { switch (g) { case 64: return (int)gH; case gT: return gT|gH; case gH: return gH|gT; case gAL: return (int)gAL; case gAR: return (int)gAR; case gLL: return gLL|gT|gBoot; case gLR: return gLR|gT|gBoot; case gBoot: return gBoot|gLL|gLR; default: return g; } };
     r.ao.radius = [](const Piece& P) { return P.group == gH ? .05f : .14f; };
-    r.atlases = { {4096, 2048, "tex_citizen", "citizen"}, {4096, 3072, "tex_citizen_head", "citizen_head"} };
+    // FORGE_DRAFT=1: half the maps and a quarter of the rays, to judge a shape by.
+    const bool draft = std::getenv("FORGE_DRAFT") != nullptr;
+    if (draft) r.ao.rays = 16;
+    r.atlases = { {4096, draft ? 1024 : 2048, "tex_citizen", "citizen"}, {4096, draft ? 1536 : 3072, "tex_citizen_head", "citizen_head"} };
     r.meshFile = "citizen.mesh"; r.partNames = { "body", "head" };
     r.view.title = "citizen"; r.view.poses = 3;
-    r.view.pose = [](int k, ViewPose& vp) { Pose p; setPose(p, k); p.skinningMatrices(RIG.skel, vp.bones); };
+    r.view.pose = [](int k, ViewPose& vp) { Pose p; setPose(p, k); p.skinningMatrices(RIG.skel, vp.bones);
+        vp.bones.resize(kFingerFirst + kFingerMatrices); placeFingers(vp.bones[RIG.hand[0]], vp.bones[RIG.hand[1]], nullptr, vp.bones.data()); };
     r.view.shots = { {"c0_front",1,-.40f,.05f,5.0f,.92f,22}, {"c1_side",1,1.45f,.05f,5.0f,.92f,22}, {"c2_back",1,2.75f,.06f,5.0f,.92f,22},
                      {"c3_face",1,-.30f,.02f,1.0f,1.66f,18}, {"c4_face_side",1,1.05f,.02f,1.0f,1.66f,18}, {"c5_torso",1,-.25f,.05f,2.4f,1.30f,20},
                      {"c6_shoes",1,-.70f,.15f,1.9f,.12f,20}, {"c7_walk",0,-.55f,.05f,5.0f,.92f,22}, {"c8_jeans_back",1,2.95f,.04f,2.6f,.62f,20},

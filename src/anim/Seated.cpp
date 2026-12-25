@@ -337,6 +337,19 @@ void SeatedPose::update(const SeatRig& s, float dt, Pose& pose) {
         const Vec3 radial = normalizeSafe(grip - s.wheelHub, up);
         const Vec3 axis = rotate(s.wheelRot, Vec3(0, 0, 1));
         const Vec3 tangent = normalizeSafe(cross(axis, radial), fwd);
+        if (s.grip) {
+            // Up the rim lies the thumb, the palm on the outside of it and a little
+            // on the driver's side, and the fingers close round the far side.
+            const float out = (i == 0) ? -1.0f : 1.0f, kTilt = 0.60f, k = rig.handScale;
+            const Vec3 z = tangent * -1.0f;
+            const Vec3 x = (radial * std::cos(kTilt) + axis * std::sin(kTilt)) * out;
+            const Vec3 y = cross(z, x);
+            const Vec3 wrist = grip + x * (out * 0.036f * k) + y * (0.083f * k);
+            twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], wrist, pole, L1, L2,
+                      ikMinReach(L1, L2), 0.99f, -1.0f, &z);
+            pose.localRot[rig.hand[i]] = conjugate(pose.worldRot[rig.lowerarm[i]]) * quatFromBasis(x, y, z);
+            continue;
+        }
         const Quat handWorld = boneLook(tangent * ((i == 0) ? 1.0f : -1.0f), axis);
         const Vec3 palm = rotate(handWorld, Vec3(0, 0, 1));
         twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], grip, pole, L1, L2,

@@ -563,20 +563,16 @@ float4 PSMotionBlur(VSOut i) : SV_Target
 }
 
 // ------------------------------------------------------ depth of field ------
-// Circle of confusion from the distance to the focal plane, gathered with a
-// Poisson disc. Each tap is weighted by ITS OWN blur radius, not the centre's:
-// that is what stops a sharp foreground from being smeared by the blurred
-// background behind it, while still letting the background bleed over its edge.
-#define DOF_TAPS 16
-
-static const float2 kDofDisc[DOF_TAPS] = {
-    float2( 0.0000,  0.0000), float2( 0.5400,  0.1700), float2(-0.3000,  0.4700),
-    float2(-0.4200, -0.3500), float2( 0.2100, -0.5300), float2( 0.8400, -0.2600),
-    float2(-0.7600,  0.3900), float2( 0.1200,  0.9100), float2(-0.1800, -0.8800),
-    float2( 0.6600,  0.6400), float2(-0.8900, -0.2100), float2( 0.3400, -0.9000),
-    float2(-0.6100, -0.7200), float2( 0.9500,  0.2200), float2(-0.0500,  0.6200),
-    float2( 0.4400, -0.1300)
-};
+// Circle of confusion from the distance to the focal plane, gathered over a
+// spiral that fills the disc evenly. Each tap is weighted by ITS OWN blur
+// radius, not the centre's: that is what stops a sharp foreground from being
+// smeared by the blurred background behind it.
+//
+// The colour is antialiased and the depth is not: a pixel half covered by a
+// cheek has the depth of the street. Blurred by that depth, the outline of a
+// person turns to steps. So next to something sharp the blur fades out and the
+// antialiased pixel stays.
+#define DOF_TAPS 44
 
 float cocFor(float viewZ)
 {
@@ -588,29 +584,39 @@ float cocFor(float viewZ)
 
 float4 PSDepthOfField(VSOut i) : SV_Target
 {
+    float3 here = gSrc.SampleLevel(gLinear, i.uv, 0).rgb;
     float centreZ = gGeometry.SampleLevel(gLinear, i.uv, 0).w;
     float centreCoc = cocFor(centreZ);
+    if (centreCoc < 0.35 * gTexel.x) return float4(here, 1.0);
 
-    float3 sum = 0.0;
-    float  wsum = 0.0;
+    // how much of the neighbourhood is as blurred as this pixel
+    float same = 0.0;
+    [unroll] for (int y = -1; y <= 1; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x)
+            same += saturate(cocFor(gGeometry.SampleLevel(gLinear, i.uv + float2(x, y) * 1.25 * gTexel, 0).w) / centreCoc);
+    float blurred = smoothstep(0.62, 0.98, same / 9.0);
+    if (blurred <= 0.0) return float4(here, 1.0);
+
+    float3 sum = here * 0.5;
+    float  wsum = 0.5;
     float  aspect = gGrade.w;
+    float  turn = 6.2831853 * frac(52.9829189 * frac(dot(floor(i.uv / gTexel), float2(0.06711056, 0.00583715))));
 
-    [unroll] for (int t = 0; t < DOF_TAPS; ++t)
+    [loop] for (int t = 0; t < DOF_TAPS; ++t)
     {
-        float2 off = kDofDisc[t] * float2(1.0, aspect) * max(centreCoc, 1e-5);
-        float2 suv = i.uv + off;
-        float  z = gGeometry.SampleLevel(gLinear, suv, 0).w;
-        float  coc = cocFor(z);
+        float  r = sqrt((t + 0.5) / DOF_TAPS), an = t * 2.39996323 + turn;
+        float2 suv = i.uv + r * float2(cos(an), sin(an)) * float2(1.0, aspect) * centreCoc;
+        float  coc = cocFor(gGeometry.SampleLevel(gLinear, suv, 0).w);
+        float3 c = gSrc.SampleLevel(gLinear, suv, 0).rgb;
 
-        // A tap contributes if its own circle reaches back to us. Behind the
-        // focal plane that is true, in front of it it is not - which is the
-        // asymmetry a real lens has.
-        float w = saturate(coc / max(centreCoc, 1e-5));
-        if (z > 0.0 && centreZ > 0.0 && z < centreZ) w = min(w, 1.0);
-        sum  += gSrc.SampleLevel(gLinear, suv, 0).rgb * w;
+        // A tap contributes if its own circle reaches back to us. One very
+        // bright tap must not print the pattern of the taps into the picture.
+        float w = saturate((coc - 0.25 * centreCoc) / (0.75 * centreCoc));
+        w /= 1.0 + 0.6 * dot(c, float3(0.2126, 0.7152, 0.0722));
+        sum  += c * w;
         wsum += w;
     }
-    return float4(wsum > 1e-4 ? sum / wsum : gSrc.SampleLevel(gLinear, i.uv, 0).rgb, 1.0);
+    return float4(lerp(here, sum / wsum, blurred), 1.0);
 }
 
 // =============================================================================
