@@ -105,6 +105,10 @@ missed in 9 of 36, a carrying foot slides 11 to 15 cm, the jerk into the gait, 2
 use that path. `body_hits` has the same reds as the untouched source, `body_core_director` four fewer; the crowd,
 fight, jump, wall and touch tests pass.
 
+Against `origin/main` of 2026-12-25 15:30 (8df70ba), merged: `body_balance` 16 red, main 17; `body_hits` 14, main 15; `body_core_director` 26,
+main 24: the hardest landing told after 180 N s at a walk is 7.53 m/s of 7.5 allowed (one fall of 36; 5.1 on main). That is the physical
+body, which the game does not use yet: for `fall-real` to look at when it is wired.
+
 ## Left
 
 - A railing as such: palms go onto anything solid in reach, the grip round a thin rail was not filmed in the game.
