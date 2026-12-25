@@ -1987,6 +1987,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool wasOnTrain = false;
     int  underTour = (int)flagValue(L"-undertour", 0.0f), underFrom = (int)flagValue(L"-underfrom", 0.0f), underFrame = 0;     // under:
     double underSpent = 0.0;              // under: for -bench
+    std::vector<float> underMs;
     bool underBlur = false;               // under: the blur is off for the ride
     double nycSeconds = 0.0;              // the railway's and the boats' clock
     if (newYork && hasFlag(L"-train")) { train.train = 0; train.index = 2; }
@@ -2453,7 +2454,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // every passer-by.
     // ... and `over` is the box he has just gone over: the boom does not close on
     // his back because of it until it is well behind him.
-    struct CamWorld { TestWorld* w; int ignore; int over; } camWorld{ &world, kPlayerEntity, -1 };
+    struct CamWorld { TestWorld* w; int ignore; int over; const TrainRide* car; const double* now; } camWorld{ &world, kPlayerEntity, -1, &train, &nycSeconds };      // under: the car he rides in is a wall too
     struct VaultFloor { GroundProbe* g; StandOn* on; } vaultFloor{ &heroProbe, &standOn };
     auto vaultFloorCb = [](void* user, float x, float z) -> float {
         const VaultFloor* f = static_cast<const VaultFloor*>(user);
@@ -2466,9 +2467,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     cam.setCollider([](void* user, const Vec3& a, const Vec3& b, float& t) {
         const CamWorld* cw = static_cast<const CamWorld*>(user);
         TraceHit hit;
-        if (!cw->w->trace(a, b, cw->ignore, hit)) return false;
-        if (hit.entity >= 0) return false;
-        t = hit.t;
+        const bool world_ = cw->w->trace(a, b, cw->ignore, hit) && hit.entity < 0;
+        float in = world_ ? hit.t : length(b - a);
+        const bool car = cw->car->walls(*cw->now, a, b, 0.0f, in);        // under:
+        if (!world_ && !car) return false;
+        t = in;
         return true;
     }, &camWorld);
     // On foot the boom is a ball, and people and thrown things are not walls.
@@ -2477,6 +2480,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const CamWorld* cw = static_cast<const CamWorld*>(user);
         for (const TestWorld::Box& x : cw->w->boxes)
             if (x.entity < 0 && (cw->over < 0 || &x != &cw->w->boxes[(size_t)cw->over])) hit |= ThirdPersonCamera::sweepBox(a, b, x.mn, x.mx, radius, false, t);
+        hit |= cw->car->walls(*cw->now, a, b, radius, t);        // under:
         return hit;
     }, &camWorld);
     FootInput footInput;
@@ -5624,6 +5628,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 roof[nRoof].mx = o.center + o.half;
                 ++nRoof;
             }
+            if (newYork && cam.position().y < -2.0f) {                  // under: the street is the roof of all that is below it
+                const Vec3 e = cam.position();
+                if (nRoof == 64) --nRoof;
+                roof[nRoof].mn = Vec3(e.x - 90.0f, -60.0f, e.z - 90.0f);
+                roof[nRoof].mx = Vec3(e.x + 90.0f, -0.4f, e.z + 90.0f);
+                ++nRoof;
+            }
             weather.setLooseShelters(roof, nRoof);
             // rain: sky - and on the cars, where it makes a mist and no ring.
             {
@@ -7730,7 +7741,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         atmos.shadowStrength = wo.shadowStrength;
         atmos.fogStart       = wo.fogStart;
         atmos.fogEnd         = wo.fogEnd;
-        atmos.wetness        = interiors.sealed() ? wo.wetness * 0.12f : wo.wetness;
+        atmos.wetness        = interiors.sealed() ? wo.wetness * 0.12f : newYork && cam.position().y < -2.0f ? 0.0f : wo.wetness;       // under: dry floors below
         atmos.snowCover      = wo.snowCover;
         atmos.lightningFlash = wo.lightningFlash;
         atmos.cloudiness     = wo.cloudiness;
@@ -9581,7 +9592,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             peakDriverUsage = std::max(peakDriverUsage, memory.localUsage);
             LARGE_INTEGER t;
             QueryPerformanceCounter(&t);
-            if (benchSeen == 120) underSpent = NyUnderCost::spent;      // under:
+            if (benchSeen >= 120) underMs.push_back((float)(NyUnderCost::spent - underSpent));      // under: frame by frame, for a busy machine makes the mean a lottery
+            underSpent = NyUnderCost::spent;
             if (++benchSeen > 120)
                 benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
                                   (float)freq.QuadPart);
@@ -9608,7 +9620,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     else
                         fprintf(bf, "driver_usage_peak_mib unavailable\n");
                     fprintf(bf, "local_blocks_now_mib %.1f\n", memory.localAllocated / MiB);
-                    fprintf(bf, "under_ms %.3f\nunder_people %d\nunder_mib %.1f\nunder_most_mib %.1f\n", (NyUnderCost::spent - underSpent) / (double)s.size(), // under:
+                    std::sort(underMs.begin(), underMs.end());        // under:
+                    fprintf(bf, "under_ms %.3f\nunder_least_ms %.3f\nunder_people %d\nunder_mib %.1f\nunder_most_mib %.1f\n", underMs[underMs.size() / 2], underMs[underMs.size() / 20], // under:
                             (int)underGame.riders().people().size(), underRender.stats().onCard / MiB, underRender.stats().onCardMost / MiB);
                     fprintf(bf, "vertices_mib %.1f\nindices_mib %.1f\nray_structures_mib %.1f\npictures_mib %.1f\ntargets_mib %.1f\nrings_mib %.1f\n",
                             memory.vertices / MiB, memory.indices / MiB, memory.accels / MiB, memory.pictures / MiB, memory.targets / MiB, memory.rings / MiB);
