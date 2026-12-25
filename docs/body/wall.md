@@ -18,7 +18,7 @@ He jumps from up to about 1 m away. Too high, or too far for this body's jump: n
 camera at the side W can mean "along".
 
 The player holds on ("The player is steady", `ROUND2.md`): his hands never tire and he always gets up, only slower
-when he is tired or hurt. What would have made him stagger on his feet (`Knockdown` in `Stagger`) swings him and no
+when he is tired or hurt. What would have made him stagger on his feet (`Knockdown` in `Stagger`, slower than `losingSpeed()`) swings him and no
 more (`Climb::jolt`). He comes off by his own key, by a blow hard enough for a fall, and when his health is gone;
 after his own key, or when the wall is taken away, he lands by the height rules of `air-land`, after a blow on his back.
 
@@ -89,7 +89,9 @@ Film strips in `proof/round2/`, all from the game:
 | `wall_along` | hand after hand along the edge |
 | `wall_fence` | a fence of 10 cm from a metre away, over it and down |
 | `wall_slab` | a slab with nothing under it: the swing, the pull |
-| `wall_slip` | the hands give out, he falls on his back and gets up |
+| `wall_slip` | the hands give out (not the player any more, `-hold`), he falls on his back and gets up |
+| `wall_let_go` | his own key: down on bent knees |
+| `wall_hit_hard` | a blow of 5 m/s knocks him off; one of 1.2 m/s only swings him |
 | `wall_155m_60fps`, `wall_196m_144fps`, `wall_15fps` | other bodies, other frame rates |
 | `wall_far` | 566 m from the origin (past the edge of the ground that is drawn, the climb is the same) |
 

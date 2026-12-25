@@ -4101,8 +4101,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (heroFall.active() && heroWall.active()) {
             // What he would have staggered from on his feet shakes him and no more.
             // A hard blow knocks him off it: through the air first.
-            const bool held = heroFall.staggering() && heroHealth > 0.0f;
+            // Every blow begins as a stagger; the race it would lose is the hard one.
             const Vec3 shove = hero.state().velocity;
+            BalanceRace race;
+            race.setBody(heroFall.cfg);
+            const bool held = heroFall.staggering() && heroHealth > 0.0f && lengthXZ(shove) < race.losingSpeed();
             heroFall.reset();
             hero.setDown(false);
             if (held) heroWall.jolt(shove);
