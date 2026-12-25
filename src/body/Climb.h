@@ -47,7 +47,7 @@ struct ClimbConfig {
     float minHeightFrac = 0.50f;     // under this it is a step or a vault
     float maxHeightFrac = 1.35f;     // over this nobody
     float hold          = 28.0f;     // s a fresh, average body can hang
-    float pullTime      = 1.40f;     // s from the hang to standing on top
+    float pullTime      = 1.55f;     // s from the hang to standing on top
     float lowerTime     = 1.45f;     // s from standing on top to the hang
     float shimmyStep    = 0.32f;     // m a hand travels, of a 1.79 m body
     float shimmyTime    = 0.25f;     // s it takes
@@ -116,6 +116,7 @@ public:
     Vec3  feet() const;              // for the controller: under the hips
     float yaw() const { return m_yaw; }
     Vec3  velocity() const { return m_vel; }
+    int   lastFoot() const { return 1 - m_lead; }      // the one that comes down last on the top
     float holdLeft() const { return m_hold; }          // s before the hands go
     bool  canPull() const;
     // Where a hand holds the lip, and whether it does.
@@ -146,6 +147,8 @@ private:
         float tilt = 0;              // of the hand over the edge, radians
         float handIn = 0;            // how far the wrist is past the edge
         float handW[2] = { 1, 1 };
+        Vec3  wrist[2];              // a hand on its way there,
+        float air[2] = { 0, 0 };     // and how much of it still is
         float armUp[2] = { 0, 0 }, armBend[2] = { 0.3f, 0.3f };   // a free arm
         float elbowUp = 0;           // 0 elbows down (pulling) .. 1 out (pressing)
         Vec3  foot[2];               // ankle
@@ -163,6 +166,7 @@ private:
     Vec3  wristAt(const Vec3& hold, float tilt, float in) const;
     Frame pathAt(float s) const;                       // hang (0) .. standing (1)
     float hipYAt(float s) const;
+    float wallOut() const;
     void  build(const Frame& f, Pose& p) const;
     float ease(float s) const;
     void  clearJoints(Pose& p, float arms) const;
