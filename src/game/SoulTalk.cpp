@@ -305,7 +305,7 @@ std::vector<std::string> SoulTalk::script(int a, int b, float seconds) {
 // ---- in the street --------------------------------------------------------------------------------------------------
 SoulSeen SoulTalk::seenNow() const { return m_city->him(); }
 
-int SoulTalk::voices() const { int n = 0; for (const ChatSpeech& s : m_speech) n += s.tone != ChatTone::Answer && s.age < s.lasts - 0.3f; return n; }
+int SoulTalk::voices() const { int n = 0; for (const ChatSpeech& s : m_speech) n += s.tone != ChatTone::Answer; return n; }
 
 bool SoulTalk::quietAbout(int soul) const {
     for (const Two& t : m_two) if (t.a == soul || (t.b == soul && !t.phone)) return false;

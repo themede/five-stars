@@ -414,7 +414,9 @@ void Minds::update(const MindFeed& f, float dt) {
             const float left = b.seconds - (float)(f.seconds - b.since);
             p->bidDone = b.number;
             if (left <= 0.0f) continue;
-            p->bid = b; p->bid.seconds = left; p->beat = 0;
+            // The same again only means: go on.
+            const bool same = p->bid.what == b.what && b.what == MindBidding::Gather && lengthXZ(p->bid.target - b.target) < 0.5f && p->beat == 1 && !p->way.empty();
+            p->bid = b; p->bid.seconds = left; if (!same) p->beat = 0;
             if (p->aside != MindAside::None && b.what != MindBidding::Look) { p->aside = MindAside::None; p->pair = 0; }
             ++counts.bids;
         }

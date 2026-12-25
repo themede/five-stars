@@ -218,6 +218,11 @@ void SoulCrowd::street(SoulGathering& g, float) {
             bool comes = std::find(g.members.begin(), g.members.end(), n.soul) != g.members.end();
             if (!comes && g.root >= 0 && lengthXZ(n.pos - g.at) < 16.0f && !m_city->souls.at(n.soul).child())
                 if (const SoulBelief* b = m_city->know.holds(n.soul, g.root)) comes = minds_(n.soul, g.cause, *b, m_city->know.fact(b->fact)) > 0.22f;
+            // Something is up: some stop to see what it is, if they have the time.
+            if (!comes && lengthXZ(n.pos - g.at) < 13.0f && g.cause != SoulCause::Vigil && !n.busy) {
+                const Soul& s = m_city->souls.at(n.soul);
+                comes = !s.child() && !(m_city->legs.errand(n.soul) && m_city->legs.errand(n.soul)->late) && unit(s.seed, mix(0xC4u, (uint32_t)(g.from * 10.0))) < 0.10f + 0.30f * s.trait(PsyTrait::Curious);
+            }
             if (!comes) continue;
             while (free_ < (int)g.slots.size() && g.slots[(size_t)free_].soul >= 0) ++free_;
             if (free_ < (int)g.slots.size()) { g.slots[(size_t)free_].soul = n.soul; g.slots[(size_t)free_].since = 0.0; ++counts.came; }
