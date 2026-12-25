@@ -308,7 +308,7 @@ inline void paint(const S& s,M& m,bool f) {
     if (clipped) { skinAtNape=0; nape=0; belowJaw=0; }
     float exposed=std::max(std::max(neck,skinAtNape),std::max(nape,belowJaw));
     Vec3 throat=skin(f)*(1+.024f*noise(p*.091f)+.015f*noise(p*.38f));
-    if (f) {
+    if (f && exposed>.002f) {
         // Real skin of the neck from the profile plate: moles, creases and pores,
         // without the light that lay on it there.
         float ax=azOf(x,z)*62, nx=486+fold(ax*5.f+30,190), ny=962+fold((y+70)*4.9f,112);
@@ -345,6 +345,8 @@ inline void paint(const S& s,M& m,bool f) {
     if (clipped) lock=under*sst(28,56,y);                       // a clipped fade is lit as the skin it lets through
     m.r=.525f+.28f*lock-.26f*lens+.033f*small+.018f*pore;
     m.h=.000021f*small+.000014f*pore;
+    // The rays do not see the cards: hair shades the skin just below its edge.
+    m.ao*=1-(f?.34f:.48f)*sst(f?-16.f:-30.f,3,over)*sst(-40,-5,y);
 }
 
 #include "groom.inl"

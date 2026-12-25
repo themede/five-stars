@@ -301,6 +301,8 @@ float4 PSMain(VSOut i) : SV_Target
     }
 
     if (portrait && skin) {
+        // The portraits were lit warm; under the game's own sun that is orange.
+        baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .84), 0) * float3(.985,1.0,1.03);
         // Shine where a face has it: brow, nose, lips; and pores that break it up.
         float ax = abs(headPoint.x), front = smoothstep(20,60,headPoint.z);
         float lips = exp(-pow((headPoint.y+62)/8.5,2)-pow(ax/22,2)*1.2)*front;
