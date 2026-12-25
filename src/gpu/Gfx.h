@@ -7,7 +7,7 @@
 //  the work underneath:
 //
 //  * Slots. b0..b11 are dynamic uniform buffers in descriptor set 0, pointing
-//    into a per-frame ring; t0..t19 and s0..s5 are push descriptors in set 1.
+//    into a per-frame ring; t0..t20 and s0..s5 are push descriptors in set 1.
 //    Shaders keep their HLSL registers - the compiler maps register to binding
 //    (see shaderArgs()). Vertex and pixel stage share one table, as the engine
 //    never binds two different things to the same register in the two stages.

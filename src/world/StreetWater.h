@@ -102,7 +102,7 @@ public:
 
 private:
     struct Site { uint8_t bed = 0, cap = 0; };        // bed 0..255, capacity mm * 4
-    Site  siteAt(float x, float z) const;
+    Site  siteAt(int i, int j) const;
     void  scroll(int ci, int cj, bool all);
     float cellMM(int o) const;
     static int wrap(int i) { return ((i % kN) + kN) % kN; }
@@ -116,6 +116,7 @@ private:
     uint32_t m_seed = 1;
     std::vector<int> m_near;                          // links that reach the strip being filled
     std::vector<Site>  m_site;
+    std::vector<uint8_t> m_kind;                      // Surface of each cell
     std::vector<float> m_push, m_next;                // disturbance, mm
     std::vector<uint8_t> m_bytes;                     // rg: sqrt depth, stir
     std::vector<uint8_t> m_stir;                      // 255 = just been through

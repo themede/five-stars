@@ -772,30 +772,12 @@ float roadWet(inout float3 c, inout float r, inout float m, inout float ao, inou
     water *= smoothstep(0.80, 0.97, up);
     if (water > 0.001)
     {
-        c *= lerp(1.0, 0.55 * lerp(1.0, 0.45 + 0.55 * exp(-mm * 0.06), field), water);
+        c = underStreetWater(c, lerp(4.0, mm, field), water);
         r = lerp(r, 0.035, water);
         m *= 1.0 - water;
         ao = lerp(ao, 1.0, water * 0.8);
-        float3 flatN = float3(0, 1, 0);
-        float rain = saturate(gAtmos.z) * saturate(1.0 - foot * 25.0);
-        if (rain > 0.002)
-        {
-            float2 grad = 0.0;
-            [unroll] for (int k = 0; k < 3; ++k)
-            {
-                float scale = 2.3 + (float)k * 1.15;
-                float2 cp = wpos.xz * scale + float2((float)k * 3.1, (float)k * 1.7);
-                float2 cell = floor(cp);
-                float hh = hash21(cell + float2((float)k * 7.0, 2.3));
-                float phase = frac(gCamPos.w * (1.15 + 0.22 * (float)k) + hh);
-                float2 ctr = 0.25 + 0.5 * hash22(cell + floor(gCamPos.w * (1.15 + 0.22 * (float)k) + hh));
-                float2 fp = frac(cp) - ctr;
-                float d = length(fp) + 1e-4;
-                float ring = sin((d - phase * 0.55) * 46.0) * exp(-abs(d - phase * 0.55) * 14.0) * (1.0 - phase) * saturate(1.0 - d * 2.2);
-                grad += fp / d * ring;
-            }
-            flatN = normalize(float3(grad.x * 0.30 * rain, 1.0, grad.y * 0.30 * rain));
-        }
+        float2 slope = streetRipples(wpos.xz, saturate(gAtmos.z), field > 0.0 ? streetWater(wpos.xz).y * field : 0.0, foot);
+        float3 flatN = normalize(float3(slope.x, 1.0, slope.y));
         N = normalize(lerp(N, flatN, water));
     }
     return water;
