@@ -276,6 +276,8 @@
 #include "game/CityPolice.h"
 #include "game/CityPoliceDraw.h"
 #include "game/Incidents.h"
+#include "game/TradeDesk.h"                  // trade:
+#include "game/TradeTour.h"
 #include "game/StreetHud.h"
 #include "game/NySeasonsLifeDraw.h"
 #include "game/NySeasonsLifeCars.h"
@@ -1856,7 +1858,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const std::unique_ptr<CityPages> pages = newYork ? std::make_unique<CityPages>() : nullptr;
     CityPagesOut pagesOut;
     std::vector<PhotoThing> photoThings;
-    auto pagesOpen = [&] { return pages && pages->isOpen(); };
+    // trade: the economy, what the player owns in it, and the page of figures. See docs/city/trade.md.
+    const std::unique_ptr<Trade> trade = newYork ? std::make_unique<Trade>() : nullptr;
+    TradeDesk      tradeDesk;
+    NyTradeThings* tradeThings = nullptr;
+    PhoneMoney     tradePhone;
+    float          tradePhoneIn = 0.0f;
+    bool           tradePress = false;
+    int            tradeKey = 0;
+    std::vector<IncidentPiece> tradeCars;
+    auto pagesOpen = [&] { return (pages && pages->isOpen()) || tradeDesk.isOpen(); };          // trade:
     struct { CitySound* city; CityRadio* radio; } earExtra{ cityEar ? &cityEar->sound : nullptr, pages ? &pages->radio : nullptr };
 
     int carKind = (int)CarKind::Sports;
@@ -3167,6 +3178,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         towersIn.init(t);  // towers:
         police.init(nyc, roads, nycTops, &nycDetail, walk);
         incidents.init(nyc, roads, nycTops, &nycDetail, walk);
+        trade->init(&incidents.ground(), &nycDetail);              // trade:
+        shops.quotes = &trade->town.shelves;
         scenes.init(nyc, roads, &nycDetail);
         animals.init(nyc, roads, nycTops, &nycDetail);
         street.reach = 125.0f; street.farOff = 85.0f;
@@ -3244,6 +3257,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         policeDraw.makeMovers(nycMovers);
         nycMovers.push_back(std::make_unique<IncidentsThings>());
         incidentThings = static_cast<IncidentsThings*>(nycMovers.back().get());
+        nycMovers.push_back(std::make_unique<NyTradeThings>());      // trade:
+        tradeThings = static_cast<NyTradeThings*>(nycMovers.back().get());
         nycMovers.push_back(std::make_unique<NyAnimals>());
         animalThings = static_cast<NyAnimals*>(nycMovers.back().get());
         nycMovers.push_back(std::make_unique<WindBlown>());
@@ -3272,6 +3287,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     }
     // `-incident key` and `-policescene name` begin one beside the player.
+    TradeTour tradeTour; tradeTour.start(flagText(L"-tradetour"));            // trade: see TradeTour.h
+    std::string tradeWant = flagText(L"-tradedemo");                 // trade: -tradedemo 1,21,1003: these are his
     std::string incidentWant = flagText(L"-incident"), policeWant = flagText(L"-policescene");
     // The solid boxes around a point, moved into the pool when it has gone far
     // enough for the last lot to be running out.
@@ -3701,6 +3718,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (newYork) x.keep("games", games.records.save());
         if (newYork) { x.keep("story", story.save()); x.keep("tales", tales.save()); }
         if (newYork) { x.keep("events", events.save()); x.keep("animals", animals.save()); x.keep("chatter", chat.save()); x.keep("psyche", psyche.save()); x.keep("drivers", drivers.save()); x.keep("seasons", seasonsLife.save()); x.keep("shore", shore.save()); x.keep("police", police.save()); x.keep("incidents", incidents.save()); }
+        if (trade) x.keep("trade", trade->save());                  // trade:
         if (pages) pages->keep(x);
     };
     auto mapShops = [&] {
@@ -3717,6 +3735,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (const std::string* t = savedExtra.find("shore"); t && newYork) shore.load(*t);
     if (const std::string* t = savedExtra.find("police"); t && newYork) police.load(*t);
     if (const std::string* t = savedExtra.find("incidents"); t && newYork) incidents.load(*t);
+    if (const std::string* t = savedExtra.find("trade"); t && trade) trade->load(*t);          // trade:
     if (const std::string* t = savedExtra.find("chatter"); t && newYork) chatSaved = *t;
     if (const std::string* t = savedExtra.find("seasons"); t && newYork) seasonsLife.load(*t);
     if (const std::string* t = savedExtra.find("psyche"); t && newYork) psycheSaved = *t;
@@ -3799,7 +3818,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         f.cash = fate.cash(); f.stars = wanted.stars(); f.health = heroHealth; f.fighting = quarrel > 0.0f || heroFall.active();
         f.feet = hero.state().pos;
         f.afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried() && fate.phase() == WastedPhase::Alive;
-        f.away = selecting || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || towersIn.page().isOpen() || games.screen() || storyOpen();
+        f.away = selecting || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || towersIn.page().isOpen() || games.screen() || storyOpen() || tradeDesk.isOpen();   // towers: trade:
         f.marker = bigMap.hasMarker(); if (f.marker) f.markerPos = bigMap.marker();
         f.sky = (int)weather.kind(); f.rain = saturate(weather.rainRate() / 8.0f); f.snow = weather.snowCover();
         f.degrees = weather.temperature(); f.wind = length(weather.windAt(cam.position()));
@@ -3948,6 +3967,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         win.endTap();
         for (Press& k : presses)
             if (k.at > 0.0f && totalTime >= k.at) { if (k.key == ';') talkKey = true; else win.tapKey(k.key); k.at = 0.0f; }
+        if (tradeKey) { win.tapKey(tradeKey); tradeKey = 0; }      // trade: the tour's
         // The menu stops the day, unless others are living it too. Not quite to
         // nothing: speeds are worked out by dividing by this.
         const bool paused = menu.isOpen() && !online.active();
@@ -4243,7 +4263,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool jobAsks = (jobs.state().running() && (!jobs.state().question.empty() || jobs.state().table.live)) ||
                              !story.state().options.empty() || !tales.state().s.options.empty();
         // The street's own questions: an officer's, or somebody's in trouble.
-        const bool streetAsks = newYork && !chatAsks && (!police.choices().empty() || !incidents.choices().empty() || drivers.offer());
+        const bool streetAsks = newYork && !chatAsks && (!police.choices().empty() || !incidents.choices().empty() || drivers.offer() || !trade->choices().empty());   // trade:
         streetChoice = -1;
         if (streetAsks && !selecting && !pageOpen) for (int k = 0; k < 4; ++k) if (win.keyPressed('1' + k)) streetChoice = k;
         for (int k = 0; !selecting && !chatAsks && !streetAsks && !shore.busy() && k < (int)catalogue.size(); ++k) {
@@ -4661,6 +4681,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 boatAboard = boats[0].reach(hero.state().pos) ? 0 : 1;
                 games.stop();
                 fists.reset();
+            } else if (char tradeLine[128]; onFoot && !carried() && trade->offer(tradeLine, 128)) {      // trade:
+                tradePress = true;
+                fists.reset();
             } else if (char line_[128]; onFoot && events.offer(line_, 128)) {
                 eventPress = true;
                 fists.reset();
@@ -4685,6 +4708,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             } else if (onFoot && placeHere) {
                 if (placeHere->use == NyUse::Shop) {
                     shopMenu.open(shopAt((ShopKind)placeHere->id, placeHere->name));
+                    if (const TradeSpot* s = trade->counter(placeHere->name)) shopMenu.owner = trade->town.owns(s->id()) ? "Your books" : "The owner";     // trade:
                     takeMouse(true);
                 } else if (placeHere->use == NyUse::Work) {
                     board.open();
@@ -8390,6 +8414,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (const int got = incidents.takeCash()) fate.setCash(std::max(0, fate.cash() + got));
                 if (incidents.takeStars() > 0) police.act(PoliceAct::Nuisance, nf.player);
                 for (IncidentCall c; incidents.takeCall(c);) service.call(c.kind, c.at);
+                // trade: ---- money: the market, the bank, what he owns
+                {
+                    TradeFeed tf;
+                    tf.dt = dt; tf.seconds = nycSeconds; tf.day = events.day(); tf.hour = timeOfDay; tf.eye = ef.eye; tf.player = lf.player;
+                    tf.cash = fate.cash(); tf.press = tradePress; tf.driving = lf.driving; tf.away = pageOpen;
+                    tf.choice = police.choices().empty() && incidents.choices().empty() && !drivers.offer() ? streetChoice : -1;
+                    // the bank, the bars and the delis are indoors: that alone is not being busy
+                    tf.busy = story.state().running() || tales.busy() || jobs.state().running() || carried() || busAboard >= 0 || taxi.seated() || games.playing() != CityGame::None || police.stance() >= PoliceStance::Word || quarrel > 0.0f || lf.down || jobs.working();
+                    tf.degrees = ff.degrees; tf.rain = ff.rain; tf.snow = lf.snow;
+                    for (const EventPlan& e : events.today()) if (const EventPhase ph = e.phase(timeOfDay); ph != EventPhase::Before && ph != EventPhase::Over) tf.events |= 1u << (int)e.kind;
+                    for (int k = 0; k < (int)ShopKind::Count; ++k) trade->town.shelves.favour[k] = incidents.discount(k);
+                    tradePress = false;
+                    trade->update(tf);
+                    if (nycSeconds > 1.0 && !tradeWant.empty()) { trade->demo(tradeWant); tradeWant.clear(); }
+                    if (nycSeconds > 2.0 && tradeTour.on()) {
+                        const TradeTour::Act a = tradeTour.step(dt, *trade);
+                        if (a.go) {
+                            hero.setGroundHeight(a.at.y); hero.teleport(a.at); hero.setYaw(a.yaw); heroProbe.refY = a.at.y;
+                            refreshPool(a.at); interiors.snap(a.at); cam.setOrbit(a.yaw, 0.12f); cam.snap(hero.state()); gfx.postfx().resetHistory();
+                        }
+                        tradeKey = a.key;
+                        if (a.work) if (const char* no = trade->startWork(std::atoi(tradeTour.stop().c_str()))) trade->note(true, no);
+                        if (a.shot) devBind.screenshot = true;
+                    }
+                    if (const int got = trade->takeCash()) fate.setCash(std::max(0, fate.cash() + got));
+                    for (const TradeNotice& n : trade->takeNotices()) journal.say(ToastKind::Info, L"", std::wstring(n.text.begin(), n.text.end()));
+                    for (const TradeNews& n : trade->takeNews()) if (pages) pages->handset.report(n.head, n.body);
+                    TradePlace what; int site;
+                    if (trade->wants(what, site)) { tradeDesk.open(what, site, *trade); takeMouse(true); }
+                    if ((tradePhoneIn -= dt) <= 0.0f) { tradePhoneIn = 1.0f; tradePhone = trade->phone(); if (pages) pages->handset.branch = &tradePhone; }
+                }
                 if (nycSeconds > 1.0 && !incidentWant.empty()) { incidents.begin(incidentKind(incidentWant.c_str()), nf.player, 4.0f); incidentWant.clear(); }
                 if (nycSeconds > 1.0 && !policeWant.empty()) {
                     for (int k = 0; k < police.sceneKinds(); ++k) if (policeWant == police.sceneName(k)) police.begin(k, lf.player, 4.0f);
@@ -8409,7 +8464,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 townScene = events.scene();
                 police.addTo(townScene);
                 incidents.addTo(townScene);
-                incidentThings->show(incidents.things());
+                trade->scene.addTo(townScene);                         // trade:
+                tradeCars = incidents.things();
+                tradeCars.insert(tradeCars.end(), trade->scene.cars().begin(), trade->scene.cars().end());
+                incidentThings->show(tradeCars);
+                tradeThings->show(trade->scene.things());
 
                 shutNow = events.closed();
                 shutNow.insert(shutNow.end(), police.blocked().begin(), police.blocked().end());
@@ -8603,6 +8662,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const IncidentLine& l : incidents.lines()) if (!l.yours) say(l.text, l.pos, l.left);
                 for (const SeasonSpeech& l : seasonsLife.speech()) say(l.text, l.pos, l.left);
                 for (const TowerWord& l : towersIn.words(ef.player)) say(l.text, l.head, l.left);  // towers:
+                for (const TradeLine& l : trade->scene.lines()) say(l.text, l.pos, l.left);          // trade:
                 streetHud.task = police.stance() >= PoliceStance::Word ? "" : incidents.objective();
                 streetHud.left = incidents.timeLeft(); streetHud.share = incidents.share(); streetHud.grab = police.grab(); streetHud.fade = police.fade();
                 streetHud.choices = police.choices().empty() ? incidents.choices() : police.choices();
@@ -8610,6 +8670,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (const DriverOffer* o = drivers.offer(); o && streetHud.choices.empty()) {
                     streetHud.task = o->prompt; streetHud.left = -1.0f; streetHud.choices = o->choices;
                     if (streetChoice >= 0 && streetChoice < (int)o->choices.size()) drivers.choose(streetChoice);
+                }
+                if (streetHud.task.empty() && streetHud.choices.empty() && !trade->task().empty()) {      // trade: a shift behind a counter
+                    streetHud.task = trade->task(); streetHud.left = trade->taskLeft(); streetHud.choices = trade->choices();
                 }
                 for (DriverEnding e; drivers.take(e);) {
                     if (e.dollars) fate.setCash(std::max(0, fate.cash() - e.dollars));
@@ -9347,6 +9410,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     std::vector<IncidentMark> about;
                     incidents.marks(about);
                     for (const IncidentMark& m : about) today.push_back({ m.name, m.pos, '!' });
+                    for (const TradeSpot& s : trade->town.sites.all()) if (s.placed) today.push_back({ (trade->town.owns(s.id()) ? s.name() : s.name() + ", to be had").c_str(), s.at, '$' });      // trade:
                     std::vector<SeasonMark> year;
                     seasonsLife.marks(year);
                     for (const SeasonMark& m : year) today.push_back({ m.name, m.pos, '!' });
@@ -9438,6 +9502,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 else if (newYork && !carplay.driving() && games.playing() == CityGame::None &&
                          CityRide::offer(nycSeconds, cs.pos, fleetLine, 128)) hf.note(fleetLine);
                 else if (newYork && !carplay.driving() && (boats[0].reach(cs.pos) || boats[1].reach(cs.pos))) hf.note("F  take the boat");
+                else if (newYork && !carplay.driving() && trade->offer(fleetLine, 128)) hf.note(fleetLine);      // trade:
                 else if (newYork && !carplay.driving() && (seasonsLife.offer(fleetLine, 128) || events.offer(fleetLine, 128) || animals.offer(fleetLine, 128))) hf.note(fleetLine);
                 else if (CurbFound f; newYork && !carplay.driving() && !atDoor && curb.find(cs.pos, 1.2f, f))
                     hf.note(f.clamped ? "This one has a clamp on its wheel" : f.alarmed ? "F  take this car  (its alarm is on)" : "F  take this car");
@@ -9724,7 +9789,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     }
                 }
                 const float W = (float)win.width(), H = (float)win.height();
-                if (pagesOpen()) {
+                if (pages && pages->isOpen()) {                    // trade: not pagesOpen(), its own page is drawn below
                     win.setMuted(false);
                     const bool photoOpen = pages->photo.isOpen();
                     if (photoOpen && !photoWas) postBefore = gfx.post();
@@ -9815,6 +9880,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (towersIn.page().isOpen()) towersIn.page().draw(devui, W, H);
                     else takeMouse(false);
                     win.setMuted(true);
+                } else if (tradeDesk.isOpen()) {                               // trade:
+                    win.setMuted(false);
+                    DevUIInput in = uin;
+                    in.mouseX = win.mouseX(); in.mouseY = win.mouseY();
+                    in.mouseDown = win.keyDown(VK_LBUTTON); in.mouseClicked = win.keyPressed(VK_LBUTTON);
+                    in.wheel = win.wheel();
+                    in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
+                    in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
+                    in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
+                    in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
+                    in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
+                    if (win.keyPressed(VK_TAB)) tradeDesk.tab((tradeDesk.tab() + 1) % tradeDesk.tabs(*trade));
+                    tradeDesk.frame(devui, *trade, in, W, H, dt);
+                    if (win.keyPressed(VK_ESCAPE) || tradeDesk.leaves()) tradeDesk.close(*trade);
+                    if (!tradeDesk.isOpen()) takeMouse(false);
+                    win.setMuted(true);
                 } else if (shopMenu.isOpen()) {
                     win.setMuted(false);
                     DevUIInput in = uin;
@@ -9840,8 +9921,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         if (r.map) mapShops();
                         if (r.cash < 0) journal.add(Stat::Bought);
                     }
+                    if (shopMenu.takeOwner()) if (const TradeSpot* s = trade->counter(shopMenu.at().name)) {       // trade: from the counter to the books
+                        shopMenu.close();
+                        tradeDesk.open(TradePlace::Site, s->id(), *trade);
+                    }
                     if (shopMenu.isOpen()) shopMenu.draw(devui, shops, timeOfDay, fate.cash(), W, H);
-                    else takeMouse(false);
+                    else if (!tradeDesk.isOpen()) takeMouse(false);
                     win.setMuted(true);
                 } else if (games.playing() != CityGame::None && !cleanView && !selecting && !bigMap.isOpen() && !menu.visible()) {
                     const bool screen = games.screen();

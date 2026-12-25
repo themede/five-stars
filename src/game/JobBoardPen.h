@@ -42,7 +42,8 @@ public:
         ui.line2(x0, y0, x1, y1, c, t);
         mark(JobMark::Line, x0, y0, x1, y1, c, t);
     }
-    float width(const std::string& t) const { return cell * (float)t.size(); }
+    // Measured, not counted: the letters are not all of one width, and figures have to end in one line.
+    float width(const std::string& t) const { return t.empty() ? 0.0f : ui.measureText(std::wstring(t.begin(), t.end()).c_str()); }
     // Text that has to fit into `room` pixels; what does not is cut and says so.
     std::string fit(const std::string& t, float room) const {
         const int n = std::max((int)(room / cell + 0.01f), 0);
