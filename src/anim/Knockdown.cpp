@@ -417,6 +417,14 @@ HitResult Knockdown::shove(Character& body, const Vec3& dv, float height, float 
     return HitResult::Stagger;
 }
 
+void Knockdown::press(const Vec3& pace, float dt) {
+    if (!shoved()) return;
+    const float want = lengthXZ(pace);
+    const Vec3 way = normalizeSafe(Vec3(pace.x, 0.0f, pace.z), Vec3());
+    m_sh.v += way * std::min(std::max(want - dot(m_sh.v, way), 0.0f), 3.5f * dt);
+    m_sh.caught = false;
+}
+
 Vec3 Knockdown::footHome(int side) const {
     // Locomotion::idlePlant: where the gait stands, so that it takes the feet
     // over from where they are.

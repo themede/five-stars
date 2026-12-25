@@ -84,6 +84,7 @@ struct PushConfig {
     float legs    = 1.15f;      // whoever runs into you goes on pushing: a bit over the plain share
     float most    = 3.0f;       // m/s, nobody hands over more on foot: a fall, not a flight
     float runs    = 2.4f;       // m/s: a pedestrian this fast runs into people, slower ones go round
+    float aside   = 0.70f;      // m/s: pressed on, they step out of his way this fast
     float again   = 0.70f;      // s before they can be run into anew: one meeting is one push
     float player  = 0.70f;      // of his own share the player really loses
     float cross   = 0.45f;      // m/s of push they still have something to say about

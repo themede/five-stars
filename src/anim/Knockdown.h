@@ -173,6 +173,8 @@ public:
     // (docs/touch/bump.md). Again while it still runs: the rest of a longer push.
     // Nobody falls by decree: the race for balance says who does.
     HitResult shove(Character& body, const Vec3& dv, float height, float turn, const Vec3& from);
+    // Somebody goes on pressing: their next steps are that way, m/s.
+    void      press(const Vec3& pace, float dt);
     bool      shoved() const { return m_sh.on; }
     int       steps()  const { return m_sh.steps; }     // taken since the shove
     // Where a sole stands, and whether it does. Only while shoved().

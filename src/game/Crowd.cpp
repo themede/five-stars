@@ -1270,7 +1270,21 @@ void Crowd::pushes(Character& player, float playerMass, Knockdown* playerFall) {
         for (size_t j = 0; j < touch.size() && first; ++j)
             if (touch[j].a == t->a && touch[j].b == t->b)
                 if (touch[j].at.depth > t->at.depth || (touch[j].at.depth == t->at.depth && j < i)) first = false;
-        if (!first || t->closing < 0.5f) continue;
+        if (!first) continue;
+        if ((t->a == hero) != (t->b == hero)) {
+            // Somebody he goes on pressing while they still step for their balance
+            // takes those steps out of his way.
+            Actor& a = m_actors[(size_t)(t->a == hero ? t->b : t->a)];
+            if (a.fall.shoved() && a.pushedT < push.again - 0.20f) {
+                const Vec3 to(a.pos().x - player.state().pos.x, 0.0f, a.pos().z - player.state().pos.z);
+                const float yaw = player.state().yaw;
+                const Vec3 go(std::sin(yaw), 0.0f, std::cos(yaw)), across(go.z, 0.0f, -go.x);
+                const float is = dot(to, across);
+                if (dot(to, go) > 0.0f)
+                    a.fall.press(across * ((is > 0.03f || (is > -0.03f && (a.entity & 1))) ? push.aside : -push.aside), m_dt);
+            }
+        }
+        if (t->closing < 0.5f) continue;
         const float height = t->at.point.y;
 
         // What the arms and feet were doing about it is in the pose the stagger
@@ -1473,6 +1487,7 @@ void Crowd::pushOutOfRoad(Actor& a) {
 
 void Crowd::resolve(Character& player, float playerRadius, float dt,
                     Knockdown* playerFall) {
+    m_dt = dt;
     m_contacts = 0;
     m_carContacts = m_carHits = m_runOvers = 0;
     m_playerCarHitT = std::max(0.0f, m_playerCarHitT - dt);

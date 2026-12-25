@@ -45,6 +45,7 @@ struct Run {
     float went = 0.0f;          // m he was moved altogether
     float along = 1.0f;         // cosine between that and the push
     float heroLost = 0.0f;      // m/s
+    float past = 0.0f;          // m, how far the player is beyond him in the end
     int   steps = 0;
     bool  fell = false, heroFell = false, staggered = false, up = false, bad = false;
     float lies = 1.0f;          // cosine, from his feet to his head on the ground against the push
@@ -166,6 +167,7 @@ static Run run(int gait, float faceDeg, float fps, float height, float walks, bo
                         touching ? "T" : " ", lengthXZ(a.pos() - me.state().pos), a.pos().z - O.z - meet, a.pos().x - O.x, lengthXZ(v),
                         (int)a.fall.phase(), a.fall.tilt(), a.fall.steps(), (int)a.fall.planted(0), (int)a.fall.planted(1), head.y, length(head - wasHead) / dt,
                         lengthXZ(me.state().velocity), slipNow);
+        r.past = me.state().pos.z - a.pos().z;
         was = v; wasHead = head; seen = true;
     }
     return r;
@@ -184,7 +186,7 @@ int main(int argc, char** argv) {
     for (int g = 0; g < 3; ++g) {
         std::printf("[%d] %s into\n", g + 1, name[g]);
         Run w; w.delay = 0; w.looked = 1; w.along = 1;
-        int n = 0, falls = 0, still = 0, notUp = 0, most = 0, least = 99, met = 0;
+        int past = 0, stood = 0, n = 0, falls = 0, still = 0, notUp = 0, most = 0, least = 99, met = 0;
         float farthest = 0, over = 0, jumpOver = -9, slowest = 9;
         for (const auto& h : how) for (float f : fps) for (float tall : { 1.60f, 1.79f, 1.95f }) {
             const Run r = run(g, h.face, f, tall, h.walks, false);
@@ -210,6 +212,7 @@ int main(int argc, char** argv) {
             w.lies = std::min(w.lies, r.lies);
             w.slip = std::max(w.slip, r.slip);
             w.lift = std::max(w.lift, r.lift);
+            if (h.walks == 0.0f) past += r.past > 0.0f, ++stood;
             w.jerk = std::max(w.jerk, r.jerk);
             if (r.went > 0.25f && h.walks == 0.0f) w.along = std::min(w.along, r.along);
             if (r.staggered && !r.fell) w.looked = std::min(w.looked, r.looked);
@@ -227,6 +230,7 @@ int main(int argc, char** argv) {
         check(!w.heroFell, "the player keeps his feet", w.heroFell, 0);
         check(slowest >= (g ? 0.35f : 0.10f), "and feels it, m/s lost", slowest, g ? 0.35 : 0.10);
         check(notUp == 0, "he is up again in the end", notUp, 0);
+        if (g < 2) check(past * 10 >= stood * 9, "nobody blocks the way: the player is past him", past, stood);
         if (g == 0) { check(falls == 0, "nobody falls from a walk", falls, 0);
                       check(farthest <= 1.6f, "a few steps, m", farthest, 1.6); }
         if (g == 1) { check(still == 0, "everybody has to step", still, 0);

@@ -27,7 +27,8 @@ suddenly fly off. Files: `Knockdown::shove`, `Crowd::pushes`, `BodyParting::ram 
    once; a step comes down no further from the hips than the leg reaches.
 6. **Chest first, then hips, then feet.** The trunk tips by how high the push landed, twists by how far off the middle.
    Arms go out on the side he is falling to; the head turns to whoever it was.
-7. **Run into again while he still staggers**, he goes aside, not along the street in front of whoever pushes.
+7. **Run into again while he still staggers**, or pressed on by the player, he goes aside
+   and the way is free; nobody is driven along the street in front of whoever pushes.
 8. **Afterwards** they turn round and want to know what that was, or walk away quickly: by `nerve`.
 9. **The player** loses part of his own share of the speed and his shoulder goes back. He never falls from it.
 10. **Passers-by among themselves** only go round and brush shoulders. One of them pushes only when he flees or has
@@ -41,6 +42,7 @@ suddenly fly off. Files: `Knockdown::shove`, `Crowd::pushes`, `BodyParting::ram 
 | | `legs` | 1.15 | whoever runs goes on pushing |
 | | `most` | 3.0 m/s | a fall, not a flight |
 | | `runs` | 2.4 m/s | who flees faster than this runs into people |
+| | `aside` | 0.70 m/s | pressed on, they step out of the way this fast |
 | | `again` | 0.70 s | one meeting is one push |
 | | `player` | 0.70 | how much of his share the player loses |
 | | `cross` | 0.45 m/s | from here on they have something to say about it |
@@ -67,12 +69,12 @@ x 1.60 / 1.79 / 1.95 m, 1 km from the origin.
 | --- | --- | --- | --- |
 | Met, of 75 | 60 | 75 | 75 |
 | Went down | 0 | 5 | 61 |
-| Steps | 0-5 | 3-11 | 0-7 |
-| Moved at most, m | 1.03 | 3.17 | 3.91 |
+| Steps | 0-5 | 3-12 | 0-7 |
+| Moved at most, m | 0.92 | 3.46 | 3.90 |
 
 Limits: chest moving 0.08 s after the touch (0.05 at a run and a sprint), no more speed in a frame than that frame's
 part of the push, standing feet under 0.12 m/s, nobody thrown before the touch, whoever falls does not lie back
-onto the one who pushed, the player keeps his feet and feels it.
+onto the one who pushed, the player keeps his feet, feels it, and gets past at a walk and a run.
 The 15 not met at a walk are people walking away, where the player hardly catches up.
 
 `crowd_collision` [8] used to ask that nobody even staggers at a walk and a jog. It now asks that nobody goes **down**,
