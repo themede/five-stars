@@ -18,6 +18,7 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 #include "../world/NewYork.h"
@@ -149,6 +150,13 @@ public:
     void give(int place, NyCarId model, int look, const Vec3& paint);        // he has parked one himself
 
     // For tests and pictures.
+    // flow: the traffic parks for itself (FlowKerb.h). Whether one could back in there now; a car of the
+    // traffic that has stopped kSwingIn metres before the place, `s` along its lane, does so from where it
+    // stands; and one that has pulled out is offered to the traffic, which says whether it takes it.
+    static constexpr float kSwingIn = 8.2f;
+    bool freePlace(int place) const;
+    bool adopt(int place, const CurbCar& c, float s);
+    std::function<bool(const LaneRef& lane, float s, float v, const CurbCar& c)> handOver;
     bool leaveNow(int place);
     bool comeNow(int place, const CurbCar& c);
     bool unloadNow(int link, float s, int side);

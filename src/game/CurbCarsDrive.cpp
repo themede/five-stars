@@ -294,6 +294,11 @@ bool CurbCars::step(Drive& d, float dt) {
         const float off = lengthXZ(pos - m_feed.eye);
         const bool lost = off > 205 || (off > 55 && !seen(pos)) || (d.clock > 90 && !seen(pos));
         if (lost) { if (d.place >= 0) m_held[(size_t)d.place] = 0; return false; }
+        // Straight in its lane it is one of the traffic.
+        if (handOver && !d.delivery && d.at > kSwing + 1.0f && std::fabs(wrap(std::atan2(dir.x, dir.z) - std::atan2(m_net->laneDirAt(d.lane, 0).x, m_net->laneDirAt(d.lane, 0).z))) < .02f) {
+            const float s = dot(pos - m_net->lanePoint(d.lane, 0), dir);
+            if (s > 1 && s < m_net->laneLength(d.lane) - 9 && handOver(d.lane, s, d.v, d.car)) { if (d.place >= 0) m_held[(size_t)d.place] = 0; return false; }
+        }
         if (d.place >= 0 && d.clock > 6) { m_held[(size_t)d.place] = 0; d.place = -1; }      // the gap is anybody's now
     }
     return true;
@@ -366,6 +371,30 @@ void CurbCars::schedule(float dt) {
             if (unloadNow(p.link, p.s, p.side)) { m_nextVan = 130 + 160 * roll(); return; }
         }
     }
+}
+
+bool CurbCars::freePlace(int place) const {
+    if (place < 0 || place >= (int)m_places.size() || m_held[(size_t)place] || m_places[(size_t)place].ahead < kFree) return false;
+    for (int c : m_awake) for (int gi : m_cells[(size_t)c].groups) {
+        const Group& g = m_groups[(size_t)gi];
+        if (place >= g.first && place < g.first + g.count) return !m_now[(size_t)place].here;
+    }
+    return false;                                        // nobody knows
+}
+
+bool CurbCars::adopt(int place, const CurbCar& c, float s) {
+    if (!freePlace(place)) return false;
+    const CurbPlace& p = m_places[(size_t)place];
+    const NyCarInfo& f = nyCarInfo(c.model);
+    Drive d;
+    d.lane = laneOf(*m_net, p.link, p.side);
+    if (!swing(place, c, m_net->lanePoint(d.lane, s + f.axleR), d.path)) return false;
+    d.id = ++m_number; d.place = place; d.car = c; d.car.turned = false; d.car.here = true; d.dice = m_dice | 1;
+    d.at = d.path.len();
+    d.step = Step::Backing;
+    m_held[(size_t)place] = 1;
+    m_drives.push_back(std::move(d));
+    return true;
 }
 
 bool CurbCars::leaveNow(int place) {
