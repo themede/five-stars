@@ -37,7 +37,7 @@ inline void handBones(Body& b, const Size& z, const Wrist& w) {
     const Hand a(z); const int* on = b.rig.hand; const float mm = .001f;
     // Neighbours meet halfway: each wrist bone gets the flat facets of its place in the mosaic.
     for (int i = 0; i < 8; ++i) { const auto k = std::make_shared<std::vector<Lump>>(w.k); const Lump& m = w.k[i]; const float r = m.reach(); Shape s;
-        s.put(false, [k,i](const Vec3& p) { const float f = (*k)[i](p); float d = f; for (int j = 0; j < 8; ++j) if (j != i) d = smax(d, .5f*(f - (*k)[j](p)) + .00035f, .0008f); return d; }, m.c-Vec3(r,r,r), m.c+Vec3(r,r,r), .0005f);
+        s.put(false, [k,i](const Vec3& p) { const float f = (*k)[i](p); float d = f; for (int j = 0; j < 8; ++j) if (j != i) d = smax(d, .5f*(f - (*k)[j](p)) + .00035f, .0020f); return d; }, m.c-Vec3(r,r,r), m.c+Vec3(r,r,r), .0005f);
         if (i == 7) s.add(Tube({ {a.at(-5,22,-9),.0042f*a.r,.0030f*a.r,Vec3(0,1,0)}, {a.at(-11,23,-7.5f),.0038f*a.r,.0024f*a.r,Vec3(0,1,0)} }), .002f);     // hook of the hamate
         s.give(b, "carpal_" + std::to_string(i+1), Layer::Bone, on); }
     static const float base[5][3] = { {0,0,0}, {2.5f,31.5f,14.5f}, {3.5f,32.5f,3.5f}, {1.5f,32,-7.0f}, {-1.5f,31,-16.0f} };
@@ -47,7 +47,7 @@ inline void handBones(Body& b, const Size& z, const Wrist& w) {
         const Vec3 d = normalize(to - from), bk = f ? normalize(Vec3(1,0,0) - d*d.x) : a.back(0,0), wide = normalize(cross(d, bk));
         Shape s = longBone(from, to, wide, bk, (f ? 6.1f : 7.0f)*t, (f ? 4.0f : 5.2f)*t, (f ? 7.3f : 7.0f)*t, f ? .0012f : .0008f, false);
         if (f) s.add(Lump(from - d*(.001f*a.r), Vec3(7.2f,4.5f,5.3f)*t, 3, bk, d), .002f);                          // the base is a block
-        s.fit(w.all, .0006f, .0015f); if (f > 1) s.fit(row.back(), .0005f); row.push_back(s);
+        s.fit(w.all, .0006f, .0030f); if (f > 1) s.fit(row.back(), .0005f, .0020f); row.push_back(s);
         s.give(b, "metacarpal_" + std::to_string(f+1), Layer::Bone, on);
         const int first = f ? 0 : 1, count = f ? 3 : 2; const float headOf = (f ? 7.3f : 7.0f)*t; Shape last = s; float r0 = headOf;
         for (int n = 0; n < count; ++n) {
@@ -56,7 +56,7 @@ inline void handBones(Body& b, const Size& z, const Wrist& w) {
             if (!end) p = longBone(A + q*(r0*.92f), C, side, up, bs, ws, hd, .0010f, true);
             else { const float bw = (f ? 5.1f : 6.4f)*t; const Vec3 e = C - q*(.0030f*a.r);                           // the skin's tip is past the bone's
                 p.add(Tube({ {A + q*(r0*.92f),bw,bw*.74f,side}, {A + q*(r0*.92f + .0028f),bw*.98f,bw*.70f,side}, {lerp(A,e,.56f),bw*.64f,bw*.48f,side}, {lerp(A,e,.76f),bw*.58f,bw*.40f,side}, {e - q*(bw*.55f),bw*.74f,bw*.36f,side}, {e - q*(bw*.28f),bw*.62f,bw*.28f,side} }, 6)); }
-            p.fit(last, .0006f, .0010f); p.give(b, "phalanx_" + std::to_string(f+1) + "_" + std::to_string(n+1), Layer::Bone, on); last = p; r0 = hd*.72f;
+            p.fit(last, .0006f, .0034f); p.give(b, "phalanx_" + std::to_string(f+1) + "_" + std::to_string(n+1), Layer::Bone, on); last = p; r0 = hd*.72f;
         }
     }
 }

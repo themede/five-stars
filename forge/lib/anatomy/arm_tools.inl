@@ -60,10 +60,11 @@ struct Shape {
     float operator()(const Vec3& p) const { return field()(p); }
     void give(Body& b, const std::string& n, Layer l, const int bone[2]) const { const Vec3 pad(.003f,.003f,.003f); b.pair(n, l, bone, field(), lo - pad, hi + pad); }
 };
-// A muscle lies on its bones and never in them: it gives way to every bone that is there.
+// A muscle gives way to every bone that is there. It is cut 2.7 mm under the surface of the bone and
+// roundly: cut on the surface itself it ends in edges thinner than any grid, which mesh inside out.
 inline void giveMuscle(Body& b, const std::string& n, const int bone[2], Shape s) {
     for (const Part& q : b.parts) if ((q.layer == Layer::Bone || q.layer == Layer::Cartilage) && q.lo.x < s.hi.x && q.hi.x > s.lo.x && q.lo.y < s.hi.y && q.hi.y > s.lo.y && q.lo.z < s.hi.z && q.hi.z > s.lo.z) {
-        const Field f = q.f; const Vec3 g(.0004f,.0004f,.0004f); s.put(true, [f](const Vec3& p) { return f(p) - .0004f; }, q.lo-g, q.hi+g, .0006f); }
+        const Field f = q.f; s.put(true, [f](const Vec3& p) { return f(p) + .0027f; }, q.lo, q.hi, .0040f); }
     s.give(b, n, Layer::Muscle, bone);
 }
 // Sizes of this person. `bone`: how thick the arm bones are against the man's,
