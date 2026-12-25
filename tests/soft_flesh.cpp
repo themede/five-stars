@@ -77,6 +77,13 @@ int main() {
     check(swing(old, kArmL, 60, running) > swing(girl, kArmL, 60, running), "at 75 the arm hangs looser, m", swing(old, kArmL, 60, running));
     const FleshBody dryShe = fleshBody(figureShape(Figure::Bodybuilder), 1, .2f), dryHe = fleshBody(figureShape(Figure::Bodybuilder), 0, .2f);
     check(swing(dryShe, kButtockL, 60, running) > swing(dryHe, kButtockL, 60, running) + .0003f, "a dry woman keeps some on the hips, m", swing(dryShe, kButtockL, 60, running));
+    const float strongman = swing(fleshBody(figureShape(Figure::Strongman), 0), kBelly, 60, running), untrained = swing(fleshBody(figureShape(Figure::Stout), 0), kBelly, 60, running);
+    check(strongman < .7f * untrained && strongman > .003f, "a strongman has a firm belly, share of a stout one", strongman / untrained);
+    check(swing(fleshBody(figureShape(Figure::Obese), 1), kBreastL, 60, running) > 1.05f * swing(fleshBody(figureShape(Figure::Stout), 1), kBreastL, 60, running), "a very stout woman against a stout one, m", swing(fleshBody(figureShape(Figure::Obese), 1), kBreastL, 60, running));
+    {
+        const FleshPlace& f = fleshPlace(kThighL); const float thick = sq(1.0f - lengthSq(fromZone(f.at, f.radius, Vec3(-.095f, .74f, .125f))));
+        check(thick > .4f, "the front of a very thick thigh moves with it, share", thick);
+    }
     const float all[kFleshZones] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
     FigureShape fit; fit.fat = .5f;
     const float slack = swing(fleshBody(fit, 0), kThighL, 60, running), tense = swing(fleshBody(fit, 0, .25f, all), kThighL, 60, running);
@@ -160,7 +167,7 @@ int main() {
                 for (int i = 0; i < kFleshZones; ++i) {
                     const FleshPlace& f = fleshPlace(i); const Vec3 d = fromZone(f.at, f.radius, Vec3(x, y, z));
                     const float q = lengthSq(d); if (q >= 1) continue;
-                    sum += k.zone[i].limit * 4 * (1 - q) * length(Vec3(d.x / f.radius.x, d.y / f.radius.y * (i == kBelly && d.y < 0 ? 1.65f : 1.0f), d.z / f.radius.z));
+                    sum += k.zone[i].limit * 4 * (1 - q) * length(zoneSlope(f.at, f.radius, Vec3(x, y, z)));
                 }
                 worst = std::max(worst, sum);
             }

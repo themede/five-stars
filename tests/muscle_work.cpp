@@ -154,7 +154,7 @@ int main() {
             const float bare = 1 - .7f * saturate(s.fat / 1.3f);
             for (float x = 0; x < .28f; x += .012f) for (float y = .2f; y < 1.6f; y += .012f) for (float z = -.2f; z < .2f; z += .012f) {
                 float sum = 0;
-                const auto slope = [&](const Vec3& at, const Vec3& r, float h) { const Vec3 d = fromZone(at, r, Vec3(x, y, z)); const float q = lengthSq(d); if (q < 1) sum += h * 4 * (1 - q) * length(Vec3(d.x / r.x, d.y / r.y, d.z / r.z)); };
+                const auto slope = [&](const Vec3& at, const Vec3& r, float h) { const Vec3 d = fromZone(at, r, Vec3(x, y, z)); const float q = lengthSq(d); if (q < 1) sum += h * 4 * (1 - q) * length(zoneSlope(at, r, Vec3(x, y, z))); };
                 for (int i = 0; i < kFleshZones; ++i) slope(fleshPlace(i).at, fleshPlace(i).radius, b.zone[i].limit);
                 // Biceps and triceps never pull together, nor does the skin of the arm lie on the chest.
                 float arm[2] = {}; const float keep = sum; for (int i = 0; i < 2; ++i) { sum = 0; const BellyPlace& p = bellyPlace(i ? kTricepsR : kBicepsR); slope(p.at, p.radius, std::min(kBulgeRange, p.thick * (.4f + 1.2f * s.muscle[p.group]) * bare)); arm[i] = sum; } sum = keep + std::max(arm[0], arm[1]);

@@ -37,11 +37,19 @@ float3 fleshOffset(uint b)
     return (float3(b & 1023u, (b >> 10) & 1023u, (b >> 20) & 1023u) - 512.0) * (0.048 / 511.0);
 }
 
+// Where fromZone() stopped counting the distance the surface has no slope that way.
+float3 zoneSlope(float3 at, float3 reach, float3 p, float3 d)
+{
+    float3 raw = (p - at) / reach;
+    return float3(abs(raw.x - d.x) < 1e-5 ? d.x : 0, d.y, abs(raw.z - d.z) < 1e-5 ? d.z : 0) / reach;
+}
 // fromZone() of SoftFlesh.cpp: whatever stands out further than the middle of a zone belongs to it.
 float3 fromZone(float3 at, float3 reach, float3 p)
 {
     float3 d = (p - at) / reach;
     if (abs(at.z) > .03 && at.y < 1.5 && d.z * at.z > 0) d.z = 0;
+    if (abs(at.z) <= .03 && at.x != 0 && at.y < 1.5)                           // a thick limb moves whole
+        d.xz *= min(1.0, (at.y < .9 ? .57 : at.y > 1.36 ? .35 : .5) / max(length(d.xz), 1e-6));
     if (at.x == 0 && d.y < 0) d.y *= 1.65;                                    // the belly: held above, free at its lower edge
     return d;
 }
@@ -50,14 +58,15 @@ void softFlesh(inout float3 pos, inout float3 nrm, float4 weights, uint4 bones)
 {
     [branch] if (gFlesh[2].w == 0) return;
     float3 move = 0, turn = 0;
+    const float wide = 1.0 + (gFlesh[2].w - 1u) * .001;
     [loop] for (int z = 0; z < FLESH_ZONES; ++z)
     {
-        float3 d = fromZone(kFleshAt[z], kFleshReach[z], pos);
+        const float3 reach = kFleshReach[z] * float3(z == 0 ? wide : 1.0, 1, 1), d = fromZone(kFleshAt[z], reach, pos);
         float q = dot(d, d);
         if (q >= 1.0) continue;
         uint4 mine = (kFleshBones[z] >> (bones & 31u)) & (uint4)(bones < 32u);     // 32 and up are fingers
         float share = dot(weights, (float4)mine);
-        float3 g = d / kFleshReach[z]; if (z == 0 && d.y < 0) g.y *= 1.65;
+        float3 g = zoneSlope(kFleshAt[z], reach, pos, d); if (z == 0 && d.y < 0) g.y *= 1.65;
         float3 o = fleshOffset(gFlesh[z >> 2][z & 3]) * share;
         float k = 1.0 - q;
         move += o * (k * k);
@@ -102,7 +111,7 @@ void muscleBulge(inout float3 pos, inout float3 nrm, float4 weights, uint4 bones
         uint4 mine = (kBellyBones[b] >> (bones & 31u)) & (uint4)(bones < 32u);
         float h = ((gMuscle[b >> 4][(b >> 2) & 3] >> ((b & 3) * 8)) & 255u) * (0.014 / 255.0) * dot(weights, (float4)mine), k = 1.0 - q;
         rise += h * (k * k);
-        slope -= (4.0 * h * k) * d / kBellyReach[b];
+        slope -= (4.0 * h * k) * zoneSlope(kBellyAt[b], kBellyReach[b], pos, d);
     }
     pos += nrm * rise;                                                        // out of the body, the sleeve as far as the skin
     nrm = normalize(nrm - (slope - nrm * dot(slope, nrm)));
@@ -181,13 +190,13 @@ float lvVeins(float around, float y, float radius, float seed, float px)
 }
 
 // Drops that run down. `u` round the body and `v` up it, millimetres. x height, y coverage.
-float2 lvRuns(float u, float v, float amount, float seed)
+float2 lvRuns(float u, float v, float amount, float seed, float stretch)       // stretch: millimetres of skin to one of u
 {
     const float wide = 12.0;
     float c = floor(u / wide), h = lvHash(float2(c, seed)), g = lvHash(float2(c + 17.0, seed));
     if (h > amount * .75) return 0;
     float long_ = lerp(110.0, 210.0, g), at = frac((v + gCamPos.w * lerp(7.0, 19.0, h)) / long_ + g);
-    float x = u - (c + .5 + .20 * sin(v * .11 + g * 40.0) + .10 * sin(v * .29 + h * 70.0)) * wide;
+    float x = (u - (c + .5 + .20 * sin(v * .11 + g * 40.0) + .10 * sin(v * .29 + h * 70.0)) * wide) * stretch;
     float drop = exp(-pow((at * long_ - 2.2) / 2.0, 2.0)), trail = exp(-at * 4.2) * step(2.0 / long_, at);
     float half_ = lerp(.75, 1.7, drop), a = saturate(1.0 - x * x / (half_ * half_));
     return float2(a * (.35 * trail + drop), smoothstep(0, .3, a) * saturate(trail * 1.3 + drop));
@@ -302,7 +311,9 @@ void livingSkin(float3 rest, float arm, bool portrait, float3 head, float3 wpos,
         [branch] if (run > .02 && px < 1.2)
         {
             float u = arm > .5 ? around * 36.0 : leg > .5 ? atan2(mm.x - side * 95, mm.z) * 62.0 : atan2(mm.x, mm.z + 12.0) * (portrait ? 78.0 : 120.0);
-            float2 r = lvRuns(u, mm.y, run * (portrait ? 1.0 : zone), seed) * (portrait ? (1 - smoothstep(44, 66, head.y)) * (1 - eyes) : 1.0) * falls * (1 - smoothstep(.5, 1.2, px));
+            const float real = arm > .5 ? length(float2(mm.x - side * 177, mm.z)) : leg > .5 ? length(float2(mm.x - side * 95, mm.z)) : length(float2(mm.x, mm.z + 12));
+            const float stretch = clamp(real / (arm > .5 ? 36.0 : leg > .5 ? 62.0 : portrait ? 78.0 : 120.0), .6, 3.0);      // round a stout belly the same angle is more skin
+            float2 r = lvRuns(u, mm.y, run * (portrait ? 1.0 : zone), seed, stretch) * (portrait ? (1 - smoothstep(44, 66, head.y)) * (1 - eyes) : 1.0) * falls * (1 - smoothstep(.5, 1.2, px));
             // The way round is counted anew on every limb: a run ends before the border instead of being cut by it.
             r *= portrait ? 1.0 : (1 - smoothstep(1532, 1548, mm.y)) * smoothstep(0, .5, abs(arm - .5) * 2 - .3) * smoothstep(3, 18, abs(mm.y - 900) + 100 * arm);
             height += .24 * r.x; drops = max(drops, r.y);      // water lies flat on skin: a run is 2 mm wide and a quarter high

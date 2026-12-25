@@ -150,7 +150,7 @@ void MuscleWork::update(const FigureShape& shape, const Mat4* bones, int count, 
     const auto ease = [dt](float& v, float to) { v += (to - v) * (1.0f - std::exp(-dt / (to > v ? .05f : .14f))); };
     ease(m_core, core);
     // The same number on the scale of fat is more of it on her: as a man would have to be to carry the same share.
-    const float fat = lerpf(shape.fat, .22f + 1.2f * shape.fat, she), bare = 1.0f - .7f * saturate(fat / 1.3f);            // under fat it is felt more than seen
+    const float fat = lerpf(shape.fat, .22f + 1.2f * shape.fat, she), over = 1.0f + .35f * past(shape.muscle[kUpperArmMuscles] - .5f), bare = 1.0f - .7f * saturate(fat / over / 1.3f);            // under fat it is felt more than seen
     for (int b = 0; b < kBellies; ++b) {
         const BellyPlace& p = kPlaces[b];
         ease(m_pull[b], saturate(pull[b])); ease(m_short[b], shorter[b]);

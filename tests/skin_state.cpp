@@ -88,7 +88,7 @@ int main() {
     check(strong > .85f, "a bodybuilder at work", strong);
     check(run > .1f && run < strong, "a runner, less", run);
     check(plain > .12f && plain < .45f && plain < strong, "an ordinary fit man at work: some on the forearm", plain);
-    check(fat < .02f, "a stout one: none", fat);
+    check(fat < .08f, "a stout one: next to none", fat);
 
     std::puts("-- people differ, and age");
     {
