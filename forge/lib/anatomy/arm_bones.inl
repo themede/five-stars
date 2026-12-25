@@ -38,12 +38,12 @@ inline Shape ulnaShape(const Size& z, const Shape& humerus) {
 }
 inline Shape radiusShape(const Size& z, const Shape& humerus, const Shape& ulna, const Shape& wrist) {
     const float e = z.b.at("j_elbow").y, w = z.b.at("j_wrist").y, k = z.bone; const Vec3 Z(0,0,1); auto P = [&](float x, float y, float d) { return z.B(x,y,d); }; Shape s;
-    s.add(Tube({ {P(.1890f,e-.0165f,.004f),.0106f*k,.0106f*k,Z}, {P(.1890f,e-.0205f,.004f),.0110f*k,.0110f*k,Z}, {P(.1890f,e-.0270f,.0045f),.0076f*k,.0076f*k,Z}, {P(.1890f,e-.0480f,.0070f),.0073f*k,.0073f*k,Z}, {P(.1925f,e-.095f,.0130f),.0084f*k,.0068f*k,Z},
+    s.add(Tube({ {P(.1890f,e-.0110f,.004f),.0108f*k,.0108f*k,Z}, {P(.1890f,e-.0205f,.004f),.0112f*k,.0112f*k,Z}, {P(.1890f,e-.0270f,.0045f),.0076f*k,.0076f*k,Z}, {P(.1890f,e-.0480f,.0070f),.0073f*k,.0073f*k,Z}, {P(.1925f,e-.095f,.0130f),.0084f*k,.0068f*k,Z},
                  {P(.1910f,e-.150f,.0155f),.0088f*k,.0066f*k,Z}, {P(.1850f,w+.052f,.0140f),.0100f*k,.0070f*k,Z}, {P(.1785f,w+.022f,.0100f),.0150f*k,.0088f*k,Z}, {P(.1765f,w+.0070f,.0090f),.0158f*k,.0098f*k,Z} }), .001f);
     s.add(Lump(P(.1830f,e-.0450f,.0060f), Vec3(.0048f,.0100f,.0058f)*k), .004f);                                    // tuberosity of the biceps
     s.add(Tube({ {z.b.at("radial_styloid") + Vec3(0,.017f,-.0035f*k),.0058f*k,.0062f*k}, {z.b.at("radial_styloid") + Vec3(0,.002f,-.0010f*k),.0036f*k,.0030f*k} }), .005f);
     s.add(Lump(P(.1868f,w+.012f,.0080f), Vec3(.0028f,.0090f,.0028f)*k), .003f);                                     // Lister's tubercle
-    return s.fit(humerus, .0010f, .0025f).fit(ulna, .0007f).fit(wrist, .0009f, .002f);
+    return s.fit(humerus, .0010f, .0014f).cut(Lump(P(.1890f,e-.0010f,.004f), Vec3(.0160f,.0125f,.0160f)*k), .0020f).fit(ulna, .0007f).fit(wrist, .0009f, .002f);
 }
 inline Shape scapulaShape(const Body& b, const Size& z) {
     const Blade q(b); const float k = z.bone; const Vec3 j = b.at("j_shoulder"), ac = b.at("acromion"); Shape s;
@@ -67,7 +67,7 @@ inline Shape scapulaShape(const Body& b, const Size& z) {
     auto wall = [&](float u, float v, float w) { const float low = q.bow(u*.001f)*1000 - .5f; return Sec{ q.at(u, v, .5f*(w + 2 + low)), .0005f*(w + 2 - low), .0025f, N }; };
     s.add(Tube({ wall(-3,119,5), wall(15,122,9), wall(35,127,17), wall(55,132,25), wall(74,138,33) }), .004f);
     const Vec3 tip = ac + Vec3(-.0050f,.0010f,.0120f), bend = ac + Vec3(-.0060f,-.0010f,-.0320f), out(.93f,.10f,.35f);
-    s.add(Tube({ {q.at(-2,119,6),.0050f,.0030f,q.v}, {q.at(18,122.5f,12),.0042f,.0030f,q.v}, {q.at(42,129,22),.0052f,.0032f,q.v}, {q.at(66,137,32),.0058f*k,.0036f*k,q.v}, {lerp(q.at(74,140,36), bend, .5f),.0078f*k,.0040f*k,Vec3(-.2f,.7f,-.6f)}, {bend,.0118f*k,.0043f*k,Vec3(.75f,.25f,-.55f)}, {lerp(bend,tip,.55f) + Vec3(.0015f,.0015f,0),.0128f*k,.0042f*k,out}, {tip,.0088f*k,.0038f*k,out} }), .004f);
+    s.add(Tube({ {q.at(-2,119,6),.0050f,.0030f,q.v}, {q.at(18,122.5f,12),.0042f,.0030f,q.v}, {q.at(42,129,22),.0052f,.0032f,q.v}, {q.at(66,137,32),.0058f*k,.0036f*k,q.v}, {lerp(q.at(74,140,36), bend, .5f),.0078f*k,.0040f*k,Vec3(-.2f,.7f,-.6f)}, {bend,.0112f*k,.0043f*k,Vec3(.75f,.25f,-.55f)}, {lerp(bend,tip,.55f) + Vec3(.0015f,.0015f,0),.0128f*k,.0042f*k,out}, {tip,.0088f*k,.0038f*k,out} }), .004f);
     // coracoid: up and forward from the neck, then bent out like a finger
     const Vec3 c = b.at("coracoid");
     s.add(Tube({ {q.at(86,139,1),.0085f*k,.0070f*k}, {lerp(q.at(88,146,0), c, .30f) + Vec3(-.003f,.0100f,0),.0072f*k,.0062f*k}, {lerp(q.at(88,146,0), c, .68f) + Vec3(-.002f,.0105f,0),.0064f*k,.0048f*k}, {c,.0062f*k,.0050f*k} }), .005f);

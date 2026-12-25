@@ -45,11 +45,11 @@ inline void handBones(Body& b, const Size& z, const Wrist& w) {
     for (int f = 0; f < 5; ++f) {
         const float t = a.thick(f)*mm; const Vec3 from = f ? a.at(base[f][0], base[f][1], base[f][2]) : a.joint(0,0) + a.along(0,0)*(.004f*a.r), to = a.joint(f, f ? 0 : 1);
         const Vec3 d = normalize(to - from), bk = f ? normalize(Vec3(1,0,0) - d*d.x) : a.back(0,0), wide = normalize(cross(d, bk));
-        Shape s = longBone(from, to, wide, bk, (f ? 6.1f : 7.4f)*t, (f ? 4.0f : 5.2f)*t, (f ? 7.3f : 7.6f)*t, f ? .0012f : .0008f, false);
+        Shape s = longBone(from, to, wide, bk, (f ? 6.1f : 7.0f)*t, (f ? 4.0f : 5.2f)*t, (f ? 7.3f : 7.0f)*t, f ? .0012f : .0008f, false);
         if (f) s.add(Lump(from - d*(.001f*a.r), Vec3(7.2f,4.5f,5.3f)*t, 3, bk, d), .002f);                          // the base is a block
         s.fit(w.all, .0006f, .0015f); if (f > 1) s.fit(row.back(), .0005f); row.push_back(s);
         s.give(b, "metacarpal_" + std::to_string(f+1), Layer::Bone, on);
-        const int first = f ? 0 : 1, count = f ? 3 : 2; const float headOf = (f ? 7.3f : 7.6f)*t; Shape last = s; float r0 = headOf;
+        const int first = f ? 0 : 1, count = f ? 3 : 2; const float headOf = (f ? 7.3f : 7.0f)*t; Shape last = s; float r0 = headOf;
         for (int n = 0; n < count; ++n) {
             const int j = first + n; const bool end = n == count-1; const Vec3 A = a.joint(f,j), C = a.joint(f,j+1), q = normalize(C - A), up = a.back(f,j), side = normalize(cross(q, up));
             const float bs = (n == 0 ? 7.2f : n == 1 ? 6.3f : 5.0f)*t, ws = (n == 0 ? 4.6f : 3.8f)*t, hd = (n == 0 ? 5.8f : 4.7f)*t; Shape p;
