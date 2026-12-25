@@ -58,16 +58,18 @@ FleshBody fleshBody(const FigureShape& s, float female, float hold, const float*
     struct Kind { float man, woman, hips, limit, ride; };
     static const Kind belly   = { 1.00f, 0.80f, -.45f, .034f, 1.0f },  breast = { 0.42f, 1.55f, -.05f, .039f, 1.0f },
                       buttock = { 0.75f, 1.10f,  .40f, .030f, .9f }, thigh  = { 0.60f, 0.85f,  .40f, .021f, .55f },
-                      arm     = { 0.55f, 0.75f,  .00f, .015f, .40f }, cheek = { 0.70f, 0.75f, .00f, .0055f, .14f };
+                      arm     = { 0.55f, 0.95f,  .00f, .015f, .40f }, cheek = { 0.70f, 0.75f, .00f, .0055f, .14f };
     static const Kind* const kinds[kFleshZones] = { &belly, &breast, &breast, &buttock, &buttock, &thigh, &thigh, &arm, &arm, &cheek, &cheek };
     const float old = smoothstep01((age - 50.0f) / 30.0f), girl = smoothstep01((age - 11.0f) / 6.0f);
     FleshBody b;
     for (int z = 0; z < kFleshZones; ++z) {
         const Kind& k = *kinds[z];
         const float own = clampf(s.fat, 0, kMaxFat) + .12f * old;
+        // Hips and thighs of a lean woman are not those of a lean man: she keeps some there whatever she does.
+        const float keeps = z >= kButtockL && z <= kThighR ? (z <= kButtockR ? .17f : .14f) * saturate(female) * girl * (1.0f - smoothstep01((own - .2f) / .4f)) : 0.0f;
         // A woman has breasts at any weight: gland and fat of their own, more of it when she is stout.
         const float fat = z == kBreastL || z == kBreastR ? lerpf(own * k.man, own * lerpf(k.man, k.woman - .35f, girl) + .58f * girl, saturate(female))
-                        : own * lerpf(k.man, k.woman, saturate(female)) * (1.0f + k.hips * clampf(s.fatPlace, -1, 1));
+                        : own * lerpf(k.man, k.woman, saturate(female)) * (1.0f + k.hips * clampf(s.fatPlace, -1, 1)) + keeps;
         const float soft = saturate(fat / 1.5f);
         const float work = tense ? saturate(tense[z]) : 0.0f;
         const float free = (1.0f - .75f * saturate(hold)) * (1.0f - .8f * work * (1.0f - .6f * soft));

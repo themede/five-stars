@@ -115,6 +115,14 @@ int main() {
     { MuscleWork w; float lat = 0; for (int i = 0; i < 120; ++i) { const auto p = posed(stroke(i / 60.0f)); w.update(FigureShape(), p.data(), (int)p.size(), 1 / 60.0f, sea); lat = std::max(lat, w.pull(kLatR)); }
       check(lat > .08f, "a stroke in the water: the broad back", lat); }
 
+    {
+        const auto at = [&](float female) { MuscleWork w; const auto p = posed(squat); for (int i = 0; i < 120; ++i) w.update(FigureShape(), p.data(), (int)p.size(), 1 / 60.0f, MuscleLoad(), female); return w.rise(kQuadR); };
+        check(at(1) < .9f * at(0) && at(1) > .4f * at(0), "a woman at the same work: less of it seen, but some, share", at(1) / at(0));
+        MuscleLoad rifle; rifle.held[0] = rifle.held[1] = 1.7f; Stance aims; aims.elbow = 90; aims.shoulder = 40;
+        const auto arm = [&](float female) { MuscleWork w; const auto p = posed(aims); for (int i = 0; i < 120; ++i) w.update(FigureShape(), p.data(), (int)p.size(), 1 / 60.0f, rifle, female); return w.pull(kBicepsR); };
+        check(arm(1) > 1.3f * arm(0) && arm(1) < .9f, "a rifle in her arms is more of what they can, share", arm(1) / arm(0));
+    }
+
     std::puts("-- not a blow, and never a broken number");
     {
         MuscleWork w; auto m = posed(Stance());

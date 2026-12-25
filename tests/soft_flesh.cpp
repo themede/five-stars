@@ -75,6 +75,8 @@ int main() {
     check(swing(fleshBody(figureShape(Figure::Thin), 1, .2f), kBreastL, 60, running) > .006f, "a thin one, m", swing(fleshBody(figureShape(Figure::Thin), 1, .2f), kBreastL, 60, running));
     check(swing(child, kBreastL, 60, running) < .003f, "a girl of eight nothing, m", swing(child, kBreastL, 60, running));
     check(swing(old, kArmL, 60, running) > swing(girl, kArmL, 60, running), "at 75 the arm hangs looser, m", swing(old, kArmL, 60, running));
+    const FleshBody dryShe = fleshBody(figureShape(Figure::Bodybuilder), 1, .2f), dryHe = fleshBody(figureShape(Figure::Bodybuilder), 0, .2f);
+    check(swing(dryShe, kButtockL, 60, running) > swing(dryHe, kButtockL, 60, running) + .0003f, "a dry woman keeps some on the hips, m", swing(dryShe, kButtockL, 60, running));
     const float all[kFleshZones] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
     FigureShape fit; fit.fat = .5f;
     const float slack = swing(fleshBody(fit, 0), kThighL, 60, running), tense = swing(fleshBody(fit, 0, .25f, all), kThighL, 60, running);

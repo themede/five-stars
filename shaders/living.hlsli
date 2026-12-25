@@ -247,15 +247,17 @@ void livingSkin(float3 rest, float arm, bool portrait, float3 head, float3 wpos,
     red = saturate(red + face * saturate(cheek + nose + ear)) * patchy;
     red *= lerp(.45, 1.0, light);                                             // under dark skin the same blood hardly shows
     soak += float3(.02, .40, .31) * red;
-    soak -= float3(.02, .12, .09) * lerp(.45, 1.0, light) * pallor * (1 - .5 * lips);
-    soak += float3(.42, .22, .02) * blue * lips + float3(.09, .04, .0) * blue * (portrait ? .5 * eyes + .35 * neck : .35);
+    // Hands go cold first and most, hers more than his.
+    const float female = wetv.w, hand = arm * (1 - smoothstep(890, 925, mm.y));
+    soak -= float3(.02, .12, .09) * lerp(.45, 1.0, light) * pallor * (1 + hand * lerp(.2, .4, female)) * (1 - .5 * lips);
+    soak += float3(.42, .22, .02) * blue * lips + float3(.09, .04, .0) * blue * (portrait ? .5 * eyes + .35 * neck : .35 + hand * lerp(.20, .40, female));
     // Cold skin is not chalk: between pale islands the blood stands in the small veins and draws a violet net (cutis marmorata).
     [branch] if (blue > .05 && !portrait)
     {
         const float3 bent = mm * .034 + .9 * (float3(lvNoise3(mm * .045), lvNoise3(mm * .045 + 31.0), lvNoise3(mm * .045 + 67.0)) - .5);
         float net = 1 - smoothstep(.0, .17, abs(lvNoise3(bent + 3.0) - .5)), away = 1 - smoothstep(1.5, 4.0, length(fwidth(mm)));
         net = lerp(.35, net, away);                                          // further off the net is one even tint
-        soak += float3(.05, .15, .06) * net * blue * lerp(.45, 1.0, light) * saturate(leg + .8 * arm + .35 * trunk) * patchy;
+        soak += float3(.05, .15, .06) * net * blue * lerp(.45, 1.0, light) * saturate(leg + .5 * arm + .25 * trunk) * lerp(.6, 1.0, female) * patchy;
     }
     base *= exp(-soak);
     base = lerp(base, dot(base, float3(.2126, .7152, .0722)).xxx * float3(1.03, 1.0, .95), .05 * lerp(.45, 1.0, light) * pallor);

@@ -38,6 +38,10 @@ float seen(float pull) { return (1.0f - std::exp(-3.5f * std::max(pull - .08f, 0
 
 } // namespace
 
+// Muscle of a woman against a man of the same height and the same FigureShape, by group: Fitness.cpp, after Janssen 2000.
+// What size alone explains is taken out, or it would count twice. Miller 1993: arms 52, legs 66 percent of his strength.
+const float kHers[kMuscleGroups] = { .80f, .68f, .66f, .74f, .63f, .65f, .80f, .82f, .85f, .88f };
+
 const BellyPlace& bellyPlace(int belly) { return kPlaces[belly]; }
 
 // The acceleration of the smoothed speed: the same at any frame rate, and no single frame can spike it.
@@ -51,7 +55,7 @@ Vec3 MuscleWork::follow(Point& p, const Vec3& now, float dt) {
     return most > sq(kMostAccel) ? a * (kMostAccel / std::sqrt(most)) : a;
 }
 
-void MuscleWork::update(const FigureShape& shape, const Mat4* bones, int count, float dt, const MuscleLoad& load) {
+void MuscleWork::update(const FigureShape& shape, const Mat4* bones, int count, float dt, const MuscleLoad& load, float female) {
     if (!(dt > 0.0f) || !bones || count <= 24) return;
     static const BodyPlan plan = referencePlan();
     const float elbowY = plan.shoulderY - plan.upperArm, wristY = elbowY - plan.forearm;
@@ -84,7 +88,8 @@ void MuscleWork::update(const FigureShape& shape, const Mat4* bones, int count, 
     m_seen = 2;
 
     const float size = std::max(length(row(bones[1], 1)), .2f);
-    const auto strong = [&](int group) { return .7f + .6f * clampf(shape.muscle[group], 0, kMaxMuscle); };
+    const float she = saturate(female);
+    const auto strong = [&](int group) { return (.7f + .6f * clampf(shape.muscle[group], 0, kMaxMuscle)) * lerpf(1.0f, kHers[group], she); };
     // Against what is ordinary for the height: a heavy man carries more on the same legs. And small limbs are weak.
     const float heavy = clampf(load.mass / (23.0f * sq(1.79f * size)), .6f, 2.2f), limb = clampf(size * size * size, .1f, 1.6f);
     float pull[kBellies] = {}, shorter[kBellies] = {};
@@ -144,13 +149,14 @@ void MuscleWork::update(const FigureShape& shape, const Mat4* bones, int count, 
     // A muscle takes a twentieth of a second to tighten and longer to let go.
     const auto ease = [dt](float& v, float to) { v += (to - v) * (1.0f - std::exp(-dt / (to > v ? .05f : .14f))); };
     ease(m_core, core);
-    const float bare = 1.0f - .7f * saturate(shape.fat / 1.3f);            // under fat it is felt more than seen
+    // The same number on the scale of fat is more of it on her: as a man would have to be to carry the same share.
+    const float fat = lerpf(shape.fat, .22f + 1.2f * shape.fat, she), bare = 1.0f - .7f * saturate(fat / 1.3f);            // under fat it is felt more than seen
     for (int b = 0; b < kBellies; ++b) {
         const BellyPlace& p = kPlaces[b];
         ease(m_pull[b], saturate(pull[b])); ease(m_short[b], shorter[b]);
         const bool shortens = b <= kBicepsR || b == kCalfL || b == kCalfR;
         const float worked = seen(m_pull[b]), how = shortens ? .4f * m_short[b] + .6f * worked : worked;
-        m_rise[b] = std::min(p.thick * (.4f + 1.2f * clampf(shape.muscle[p.group], 0, kMaxMuscle)) * bare * how, kBulgeRange);
+        m_rise[b] = std::min(p.thick * std::sqrt(lerpf(1.0f, kHers[p.group], she)) * (.4f + 1.2f * clampf(shape.muscle[p.group], 0, kMaxMuscle)) * bare * how, kBulgeRange);
         m_pose.belly[b] = (uint8_t)(m_rise[b] / kBulgeRange * 255.0f + .5f);
     }
     m_zone[kBelly] = m_core;
