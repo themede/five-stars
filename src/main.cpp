@@ -1880,7 +1880,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Towers            towersIn;           // towers:
     bool              towerPress = false; // towers:
     uint32_t          towerSolids = 0;    // towers:
-    bool              towerBad = !flagText(L"-towerbad").empty(), towerView = false;  // towers: fire, cut, stuck, bell
+    bool              towerBad = !flagText(L"-towerbad").empty(), towerView = false, towerCab = false, towerCabBlur = true;  // towers: fire, cut, stuck, bell
     NySeasonsLife     seasonsLife;
     NySeasonsLifeDraw seasonsDraw;
     SeasonCarSnow     carSnow;
@@ -7543,7 +7543,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (Vec3 te, tt; newYork) {                            // towers: through the telescope
             float tv = 0.0f;
             if (towersIn.view(te, tt, tv)) { cam.setFixedView(te, tt, tv); towerView = true; }
+            else if (towersIn.cabView(cam.yaw(), cam.pitch(), te, tt, tv)) {
+                // The walls travel with the lens: what the blur and the history make of the way it goes is a smear.
+                if (!towerCab) { towerCab = true; towerCabBlur = gfx.post().motionBlur; }
+                cam.setFixedView(te, tt, tv); towerView = true;
+                gfx.post().motionBlur = false; gfx.postfx().resetHistory();
+            }
             else if (towerView) { towerView = false; cam.clearFixedView(); cam.snap(hero.state()); }
+            if (towerCab && (!towersIn.inside() || !towersIn.rides(hero.state().pos, tv))) { towerCab = false; gfx.post().motionBlur = towerCabBlur; }
         }
         if (pagesOut.view && pagesOpen()) {
             cam.setFixedView(pagesOut.eye, pagesOut.target, pagesOut.fovY);
