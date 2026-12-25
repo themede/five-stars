@@ -375,6 +375,8 @@ static void look() {
     check("woman: her chest leans no more, deg", s[11].sway - s[0].sway, -1.0, 0.5);
     check("woman: arms swing for her size at least as far, times", s[11].swing / s[0].swing * 1.79 / 1.66, 1.0, 1.25);
     check("old man: stoops, deg", s[8].stoop - s[0].stoop, 6, 22);
+    check("old man: his knee straightens under him, deg (Boyer 2016: 3 more than the young)", s[8].knee, 5, 13);
+    check("obese: his does as anybody's, deg (Capodaglio 2021)", s[7].knee - s[0].knee, -3, 2);
     check("old man: shorter stride, m", s[0].stride - s[8].stride, 0.12, 0.45);
     check("old man: arms swing less, times", s[8].swing / s[0].swing, 0.3, 0.85);
 }

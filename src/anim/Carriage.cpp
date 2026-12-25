@@ -44,13 +44,13 @@ Manner mannerOf(const FigureShape& shape, const Physique& who) {
     // and neck that bend with it.
     const auto kyphosis = [&](float a) { return lerpf(8.0f, 11.0f, female) * DEG2RAD * std::pow(std::max(a - 25.0f, 0.0f) / 40.0f, 1.3f); };
     m.stoop    = (age > 30.0f ? kyphosis(std::min(age, 90.0f)) - kyphosis(30.0f) : 0.0f) + 0.040f * old;
-    m.leanBack = 0.018f * stout * (1.0f - 0.6f * belly);
-    m.bend     = 0.014f * old + 0.002f * stout;
+    m.leanBack = 0.010f * stout * (1.0f - 0.6f * belly);
+    m.bend     = 0.003f * old;
     m.spring   = 0.011f * springy;
     m.armOut   = 0.150f * broad + 0.028f * stout + 0.030f * old + 0.015f * light;
     m.girdle   = 0.700f * broad + 0.150f * female * (1.0f - broad);
     // Her pelvis tips and turns more with every step, her chest does not lean any more than his.
-    m.hipDrop  = 0.018f * female * (1.0f - 0.4f * old);
+    m.hipDrop  = 0.018f * female * (1.0f - 0.4f * old) - 0.008f * old;
     m.hipTurn  = 0.250f * female * (1.0f - 0.4f * old);
     m.kneesOut = 0.060f * stout + 0.250f * thighs;
     m.heavy    = saturate(0.30f * stout + 0.35f * broad);
