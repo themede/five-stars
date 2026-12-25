@@ -224,7 +224,13 @@ static void bidden(MindsRun& r) {
             switch ((MindBidding)w) {
             case MindBidding::Stop: case MindBidding::Listen: did += moved < 1.2f && b->speed < 0.1f; break;
             case MindBidding::StepAside: did += to > had + 0.2f && b->speed < 0.3f; break;
-            case MindBidding::Hurry: did += moved > 4.5f; break;
+            case MindBidding::Hurry: {
+                // Whoever stands at a red light may be in as great a hurry as he likes.
+                bool light = false;
+                for (const auto& p : r.minds.people()) light |= p->key == q.first && p->kerb;
+                if (light && moved < 4.5f) --n; else did += moved > 4.5f;
+                break;
+            }
             case MindBidding::Flee: did += to > had + 3.0f; break;
             case MindBidding::Duck: did += b->gesture == MindGesture::Duck; break;
             case MindBidding::HandsUp: did += b->gesture == MindGesture::HandsUp; break;

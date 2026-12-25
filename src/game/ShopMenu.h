@@ -19,9 +19,15 @@ namespace pm {
 
 class ShopMenu {
 public:
+    struct Box { float x = 0, y = 0, w = 0, h = 0; bool has(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
     void open(const ShopAt& at);
     void close() { m_open = false; }
     bool isOpen() const { return m_open; }
+    // Who stands behind the counter besides the hand: "The owner", "Your books". Empty: nobody.
+    std::string owner;
+    bool takeOwner() { const bool b = m_owner; m_owner = false; return b; }
+    Box ownerBox(float w, float h, const DevUI& ui) const { return page(w, h, ui).owner; }
+    Box askBox(float w, float h, const DevUI& ui) const { return page(w, h, ui).ask; }
     const ShopAt& at() const { return m_at; }
 
     // One frame of input. When something was bought or sold, result.ok is true and
@@ -32,7 +38,6 @@ public:
     void draw(DevUI& ui, const Shops& shops, float hour, int cash, float w, float h) const;
 
     // For a test, and for a hint that points at a row.
-    struct Box { float x = 0, y = 0, w = 0, h = 0; bool has(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
     Box rowBox(int row, float w, float h, const DevUI& ui) const;   // row counted from the first one shown
     Box actBox(float w, float h, const DevUI& ui) const;
     int  selected() const { return m_row; }
@@ -41,13 +46,13 @@ public:
     const std::string& said() const { return m_said; }
 
 private:
-    struct Page { Box all, list, side, tab[2], act, leave; float s, line, rowH; int rows; };
+    struct Page { Box all, list, side, tab[2], act, leave, owner, ask; float s, line, rowH; int rows; };
     Page page(float w, float h, const DevUI& ui) const;
     std::vector<ShopOffer> shown(const Shops& shops, float hour, int cash) const;
     ShopResult take(const ShopOffer& o, Shops& shops, float hour, int cash);
 
     ShopAt m_at;
-    bool   m_open = false, m_sell = false;
+    bool   m_open = false, m_sell = false, m_owner = false, m_asks = false;
     int    m_row = 0, m_top = 0;
     float  m_mouseX = -1, m_mouseY = -1;             // the pointer picks a row only when it moves
     std::string m_said;                              // the last word from behind the counter

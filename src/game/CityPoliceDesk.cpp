@@ -156,6 +156,17 @@ void PoliceWorks::witness(PoliceAct a, const Vec3& where_, float severity) {
         const PolicePasser& p = feed.people[i];
         const float away = lengthXZ(p.pos - you), to = lengthXZ(p.pos - where_);
         if (p.hurt || std::fabs(p.pos.y - you.y) > 14.0f) continue;
+        if (p.soul >= 0 && testify && *testify) {
+            // Somebody with a mind of his own: he has made it up already.
+            if (away > 60.0f && to > info.heard) continue;
+            PoliceCaller c;
+            c.what.act = a; c.what.severity = severity; c.what.where = where_; c.what.heading = youVel;
+            if (!(*testify)(p.soul, a, c.what.look, c.what.where)) continue;
+            c.pos = p.pos; c.seed = folk::mix(rng, (uint32_t)i); c.dial = rnd(3.0f, 6.0f); c.talk = rnd(5.0f, 9.0f);
+            callers.push_back(c);
+            ++rang;
+            continue;
+        }
         const bool sees = away < reach && ground.shown(p.pos + Vec3(0, 1.6f, 0), you) > 0.0f, hears = to < info.heard;
         if (!sees && !hears) continue;
         // Most think that somebody else will.
