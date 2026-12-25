@@ -163,7 +163,7 @@ struct Flesh {
         const float F = w.F, chin = b.at("chin").y; const Vec3 jaw = b.at("jaw_angle"); float t = 0;
         if (src.dresses && p.y > 1.52f) {                                // over real bone: the soft layer of the cheeks, a thin one on brow and crown
             const float c = bell(length(Vec3((p.x-.044f)/.026f,(p.y-(chin+.054f))/.034f,(p.z-.052f)/.045f))), g = std::min(F,1.f)*(1-.7f*w.dry);
-            t += .0012f*smoothstep01((p.y-1.70f)/.02f) + (.0035f+.0080f*g+(w.f ? .0025f : 0))*c + (.0020f+.0030f*g)*bell(length(Vec3((p.x-.030f)/.018f,(p.y-(b.at("alare").y+.012f))/.012f,(p.z-.088f)/.025f))) + (.0016f+.002f*g)*smoothstep01((1.60f-p.y)/.03f) + (w.f ? .0012f : 0)*bell(length(Vec3(p.x/.022f,(p.y-chin-.008f)/.014f,(p.z-.09f)/.03f))); }
+            t += .0012f*smoothstep01((p.y-1.70f)/.02f) + (.0035f+.0080f*g+(w.f ? .0025f : 0))*c + (.0030f+.0042f*g)*bell(length(Vec3((p.x-.031f)/.018f,(p.y-(b.at("alare").y+.013f))/.013f,(p.z-.088f)/.025f))) + (.0016f+.002f*g)*smoothstep01((1.60f-p.y)/.03f) + (w.f ? .0012f : 0)*bell(length(Vec3(p.x/.022f,(p.y-chin-.008f)/.014f,(p.z-.09f)/.03f))); }
         t += (.0060f*std::max(0.f,F-.3f))*bell(length(Vec3((p.x-.040f)/.024f,(p.y-(chin+.052f))/.030f,(p.z-.050f)/.035f)));                       // cheek
         t += (.012f*std::max(0.f,F-.55f)+.0025f*w.old)*bell(length(Vec3(p.x/.045f,(p.y-(chin-.012f))/.020f,(p.z-.045f)/.032f)));               // under the chin
         t += (.0040f*std::max(0.f,F-.6f)+.0032f*w.old)*bell(length(Vec3((p.x-.72f*jaw.x)/.015f,(p.y-(.5f*(chin+jaw.y)+.002f))/.013f,(p.z-.048f)/.022f)));      // jowl
@@ -182,7 +182,7 @@ struct Flesh {
         const Vec3 e = b.at("eye"); const float chin = b.at("chin").y, mouth = b.at("stomion").y; auto at = [&](float x, float y, float z, float rx, float ry, float rz) { return bell(length(Vec3((p.x-x)/rx, (p.y-y)/ry, (p.z-z)/rz))); };
         float c = lerpf(.022f, .031f, smoothstep01((p.y-1.57f)/.08f));
         c = lerpf(c, .013f, at(0, chin-.012f, .050f, .050f, .022f, .045f)); c = lerpf(c, .015f, at(0, .5f*(chin+mouth), .098f, .022f, .014f, .030f)); c = lerpf(c, .016f, at(0, e.y+.010f, .105f, .012f, .018f, .030f));
-        c = lerpf(c, .007f, at(e.x, e.y+.003f, e.z+.006f, .019f, .012f, .030f)); return c*(1 - .55f*w.dry);
+        c = lerpf(c, .012f, at(e.x, e.y+.004f, e.z+.006f, .018f, .011f, .030f)); return c*(1 - .55f*w.dry);
     }
     // Hollows narrower than twice this are filled.
     float hollow(const Vec3& p) const {

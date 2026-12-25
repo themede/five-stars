@@ -39,9 +39,15 @@ inline Sheet4 divide(const Sheet4& a) {
     return o;
 }
 // Slides points along the skin towards the middle of their neighbours, then back onto it.
-inline void relax(const Flesh& s, Sheet4& m, float all, float loose, int times, float most) {
+inline void relax(const Flesh& s, Sheet4& m, float all, float loose, int times, float most, float least = 0) {      // least: how much even the stiff places give way
     std::vector<std::vector<int>> nb(m.p.size()); for (auto& q : m.f) for (int k = 0; k < 4; ++k) nb[q[k]].push_back(q[(k+1)%4]);      // closed and oriented: each edge once from either end
-    for (int t = 0; t < times; ++t) { std::vector<Vec3> n = m.p; forge::parallelFor(64, [&](int j) { for (size_t i = j; i < m.p.size(); i += 64) { if (m.fixed[i] || nb[i].empty()) continue; const float k = all + loose*m.loose[i]; if (k <= 0 && t+1 < times) continue; Vec3 c(0,0,0); for (int x : nb[i]) c = c+m.p[x]; Vec3 d = c*(1.f/nb[i].size()) - m.p[i]; const Vec3 u = normalizeSafe(s.grad(m.p[i], 1e-3f, m.digit[i]), Vec3(0,1,0)); d = d - u*dot(d,u); n[i] = settle(s, m.p[i] + d*k, most, m.digit[i]); n[i].x = ownSide(m.p[i].x, n[i].x); } }); m.p.swap(n); }
+    for (int t = 0; t < times; ++t) { std::vector<Vec3> n = m.p; forge::parallelFor(64, [&](int j) { for (size_t i = j; i < m.p.size(); i += 64) { if (m.fixed[i] || nb[i].empty()) continue; const float k = std::max(m.loose[i] < 0 ? least : 0.f, all + loose*m.loose[i]); if (k <= 0 && t+1 < times) continue; Vec3 c(0,0,0); for (int x : nb[i]) c = c+m.p[x]; Vec3 d = c*(1.f/nb[i].size()) - m.p[i]; const Vec3 u = normalizeSafe(s.grad(m.p[i], 1e-3f, m.digit[i]), Vec3(0,1,0)); d = d - u*dot(d,u); n[i] = settle(s, m.p[i] + d*k, most, m.digit[i]); n[i].x = ownSide(m.p[i].x, n[i].x); } }); m.p.swap(n); }
+}
+// Ear, wing of the nose, lips: forms as thin as an edge of the mesh. Where the field turns
+// sharper than the mesh can follow, neighbours land on different sides and the skin looks torn; evened out in space, held near the field.
+inline void calm(const Flesh& s, Sheet4& m, int times) {
+    std::vector<std::vector<int>> nb(m.p.size()); for (auto& q : m.f) for (int k = 0; k < 4; ++k) nb[q[k]].push_back(q[(k+1)%4]); std::vector<int> it; for (size_t i = 0; i < m.p.size(); ++i) if (m.loose[i] < -.05f && !m.fixed[i] && !m.digit[i]) it.push_back((int)i);
+    std::vector<Vec3> n(it.size()); for (int t = 0; t < times; ++t) { forge::parallelFor((int)it.size(), [&](int j) { const int i = it[j]; Vec3 c(0,0,0); for (int x : nb[i]) c = c+m.p[x]; Vec3 q = lerp(m.p[i], c*(1.f/nb[i].size()), .45f*saturate(-m.loose[i]*1.5f)); if (t+2 < times) q = settle(s, q, .00035f); q.x = ownSide(m.p[i].x, q.x); n[j] = q; }); for (size_t j = 0; j < it.size(); ++j) m.p[it[j]] = n[j]; }
 }
 inline std::vector<Vec3> normalsOf(const std::vector<Vec3>& p, const std::vector<Face4>& f) {
     std::vector<Vec3> n(p.size(), Vec3(0,0,0)); for (auto& q : f) for (int k = 0; k < 4; ++k) { const Vec3 a = p[q[(k+3)%4]]-p[q[k]], b = p[q[(k+1)%4]]-p[q[k]]; const Vec3 c = cross(b,a); const float l = length(c), s = std::sqrt(lengthSq(a)*lengthSq(b)); if (l > 1e-14f) n[q[k]] = n[q[k]] + c*(std::asin(std::min(1.f,l/std::max(1e-14f,s)))/l); } for (Vec3& q : n) q = normalizeSafe(q, Vec3(0,1,0)); return n;
@@ -131,9 +137,9 @@ inline GameMesh wear(const Flesh& s) {
     for (auto& q : c.v) { m.rest.push_back(q.even); m.fixed.push_back(q.fit == kFixed); m.digit.push_back((uint8_t)q.digit); m.w.push_back(q.w); m.loose.push_back(q.loose); }
     std::vector<uint8_t> lost(c.v.size(), 0); forge::parallelFor((int)c.v.size(), [&](int i) { bool miss = false; m.p[i] = meet(s, c.v[i], miss); lost[i] = miss; if (std::fabs(c.v[i].p.x) < 1e-6f) m.p[i].x = 0; }); for (size_t i = 0; i < lost.size(); ++i) if (lost[i]) { ++g.missed; g.lost.push_back(c.v[i].p); }
     relax(s, m, 0, .5f, 6, .010f); untangle(m.p, m.f, m.fixed, 12); g.f[2] = m.f; g.chart[2] = m.chart; g.seam[2] = m.seam; g.count[2] = m.p.size();
-    m = divide(m); relax(s, m, .30f, .3f, 4, .006f); untangle(m.p, m.f, m.fixed, 30); g.f[1] = m.f; g.chart[1] = m.chart; g.seam[1] = m.seam; g.count[1] = m.p.size();
+    m = divide(m); relax(s, m, .30f, .3f, 4, .006f, .16f); untangle(m.p, m.f, m.fixed, 30); g.f[1] = m.f; g.chart[1] = m.chart; g.seam[1] = m.seam; g.count[1] = m.p.size();
     blendShares(m, 20, .070f, 300);
-    m = divide(m); relax(s, m, .25f, .2f, 3, .003f); untangle(m.p, m.f, m.fixed, 60); openPit(m); blendShares(m, 0, .0215f, 400);
+    m = divide(m); relax(s, m, .25f, .2f, 4, .003f, .22f); calm(s, m, 8); untangle(m.p, m.f, m.fixed, 60); openPit(m); blendShares(m, 0, .0215f, 400);
     g.f[0] = m.f; g.chart[0] = m.chart; g.seam[0] = m.seam; g.count[0] = m.p.size();
     g.open = m.p; g.openN = normalsOf(m.p, m.f); g.p.resize(m.p.size()); g.n.resize(m.p.size()); g.w.resize(m.p.size()); g.swing.resize(m.p.size()); g.even = m.rest;
     auto blend = [&](const BW& w, float& A, float& B, float& X, float& Y) { A = B = X = Y = 0; for (int k = 0; k < 4; ++k) { if (w.w[k] <= 0) continue; const Turn r = openTurn(s, w.b[k]); const float cs = std::cos(r.a), sn = std::sin(r.a); A += w.w[k]*cs; B += w.w[k]*sn; X += w.w[k]*(r.o.x - cs*r.o.x + sn*r.o.y); Y += w.w[k]*(r.o.y - sn*r.o.x - cs*r.o.y); } };
