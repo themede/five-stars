@@ -18,6 +18,7 @@
 // =============================================================================
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <string>
 #include <vector>
@@ -52,7 +53,7 @@ struct Drive {
         car.place(Vec3(0, 0, 0), 0.0f);
     }
     void step(const DriveKeys& k) {
-        CarInput in = hands.update(dt, k, car.speed(), car.pt().gear());
+        CarInput in = hands.update(dt, k, DriveSticks(), DriveSense::of(car));
         autoGear(car, in);
         car.update(dt, in);
         t += dt;
@@ -88,20 +89,90 @@ struct Sheet {
     float lift = 0, liftSlide = 0;                  // W let go in the middle of a corner
     float hand = 0, handLeft = 0;                   // degrees round, km/h left
     float cones = 0;                                // km/h
+    float dab = 0, dabSlide = 0;                    // a tenth of a second of the key at 100 km/h: degrees round, degrees of slide
+    float brakeSlide = 0, brakeYaw = 0, gasSlide = 0, flick = 0;   // the brake, or all the gas, in a corner: degrees of slide, deg/s more
+    float held = 0, least = 0, most = 0;            // a slide by the keys: s, and between which angles
     bool  sane = true;
 };
 
-struct Held { float yaw = 0, peak = 0, half = 0, latG = 0, roll = 0, slide = 0; bool sane = true; };
+// W or the brake, and whichever of A and D brings the tail to where the driver
+// wants it: from the parking brake into a slide, and there for as long as it goes.
+struct Drift { float held = 0, least = 90, most = 0, speed = 0; bool sane = true; };
 
+static Drift holdSlide(CarKind kind, float dt) {
+    Drift r;
+    Drive d(kind, dt);
+    r.sane = d.reach(65.0f * kKmh);
+    const float want = 20.0f / kDeg;
+    float slid = 0.0f, was = 0.0f;
+    bool in = false;
+    while (d.t < 9.0f && d.sane) {
+        DriveKeys k;
+        const float s = -d.car.driftAngle();              // + the tail out in a right turn
+        const float ahead = s + 0.22f * (s - was) / dt;   // where it will be, by feel
+        was = s;
+        if (!in) {
+            k.right = true;
+            k.hand = d.t < 0.55f;
+            k.ahead = d.t > 0.45f;
+            in = s > 0.75f * want;
+            if (d.t > 1.6f && !in) break;
+        } else {
+            k.right = ahead < want + 0.20f;
+            k.left = ahead > want + 0.40f;
+            k.ahead = ahead < want + 0.30f;
+        }
+        d.step(k);
+        if (!in) continue;
+        if (d.slide() < 8.0f || d.slide() > 60.0f || d.car.speed() < 3.0f) break;
+        slid += dt;
+        if (slid > 0.6f) { r.least = std::min(r.least, d.slide()); r.most = std::max(r.most, d.slide()); }
+        r.speed = lengthXZ(d.car.velocity()) / kKmh;
+        r.held = slid;
+        if (slid >= 5.0f) break;
+    }
+    r.sane = r.sane && d.sane;
+    return r;
+}
+
+// The parking brake and then right, left, right with the gas held down through all
+// of it, and nothing but the gas after: the furthest the tail gets, degrees.
+static float throwAbout(CarKind kind, bool mirror, float dt) {
+    Drive d(kind, dt);
+    if (!d.reach(65.0f * kKmh)) return kNever;
+    float most = 0.0f;
+    while (d.t < 6.7f && d.sane) {
+        DriveKeys k;
+        const bool one = d.t < 1.7f || (d.t >= 2.9f && d.t < 4.1f), other = d.t >= 1.7f && d.t < 2.9f;
+        k.ahead = true;
+        k.hand = d.t < 0.7f;
+        k.right = mirror ? other : one;
+        k.left = mirror ? one : other;
+        d.step(k);
+        most = std::max(most, d.slide());
+    }
+    return most;
+}
+
+struct Held { float round = 0, yaw = 0, peak = 0, half = 0, latG = 0, roll = 0, slide = 0; bool sane = true; };
+
+// The run-up is the same at every frame rate, and so are the moments the driver
+// looks at the needle: a gear apart or a W a tenth of a second later is another
+// corner, and says nothing about the frame rate.
 static Held holdKey(CarKind kind, bool right, float dt) {
     Held h;
-    Drive d(kind, dt);
+    Drive d(kind);
     h.sane = d.reach(80.0f * kKmh);
+    d.dt = dt;
+    bool gas = false;
+    int looked = -1;
     std::vector<float> yaw;
     float sum = 0.0f, g = 0.0f;
     int n = 0;
     while (d.t < 3.0f) {
-        DriveKeys k = d.at(80.0f * kKmh);
+        if (const int look = (int)(d.t * 15.0f + 0.01f); look != looked) { looked = look; gas = d.at(80.0f * kKmh).ahead; }
+        DriveKeys k;
+        k.ahead = gas;
         (right ? k.right : k.left) = true;
         d.step(k);
         const float w = d.car.angularVel().y * (right ? 1.0f : -1.0f);
@@ -112,6 +183,7 @@ static Held holdKey(CarKind kind, bool right, float dt) {
         if (d.t > 2.0f) { sum += w; g += w * lengthXZ(d.car.velocity()) / 9.81f; ++n; }
     }
     h.yaw = sum / (float)n;
+    h.round = std::fabs(d.turned);
     h.latG = g / (float)n;
     for (size_t i = 0; i < yaw.size(); ++i) if (yaw[i] >= 0.5f * h.yaw) { h.half = (float)(i + 1) * dt; break; }
     h.sane = h.sane && d.sane;
@@ -158,6 +230,9 @@ static Sheet measure(CarKind kind) {
     const bool to100 = s.top > 101.0f, to80 = s.top > 81.0f, to60 = s.top > 61.0f;
     if (!to100) s.to100 = s.squat = s.stop = s.dive = s.stray = kNever;
     if (!to80) s.yaw = s.half = s.over = s.latG = s.roll = s.slide = s.tap = s.tapYaw = s.lift = s.liftSlide = kNever;
+    if (!to100) s.dab = s.dabSlide = kNever;
+    if (!to80) s.brakeSlide = s.brakeYaw = s.gasSlide = kNever;
+    if (!to80) s.held = s.least = s.most = kNever;
     if (!to60) s.hand = s.handLeft = kNever;
     if (to100) {
         Drive d(kind);
@@ -183,11 +258,20 @@ static Sheet measure(CarKind kind) {
     if (to80) {
         const Held h = holdKey(kind, true, 1.0f / 60.0f), l = holdKey(kind, false, 1.0f / 60.0f), slow = holdKey(kind, true, 1.0f / 30.0f);
         s.yaw = h.yaw * kDeg; s.half = h.half; s.over = 100.0f * (h.peak / h.yaw - 1.0f); s.latG = h.latG; s.roll = h.roll; s.slide = h.slide;
-        s.sane = s.sane && h.sane && l.sane && slow.sane;
+        const Held poor = holdKey(kind, true, 1.0f / 15.0f), fast = holdKey(kind, true, 1.0f / 144.0f);
+        s.sane = s.sane && h.sane && l.sane && slow.sane && poor.sane && fast.sane;
         check(std::fabs(l.yaw / h.yaw - 1.0f) < 0.02f, n + ": a left turn is the right one in a mirror, ratio", l.yaw / h.yaw);
-        // A spin is decided by which frame let go of W: nothing to compare there.
-        if (h.slide < 20.0f && slow.slide < 20.0f)
-            check(std::fabs(slow.yaw / h.yaw - 1.0f) < 0.05f, n + ": and the same at 30 frames a second, ratio", slow.yaw / h.yaw);
+        // How far round it got in the three seconds. The rate in the last of them
+        // is printed beside it: a car at its limit swings a little, and a swing a
+        // twentieth of a second later is a tenth of the rate and none of the corner.
+        check(std::fabs(slow.round / h.round - 1.0f) < 0.05f, n + ": round as far at 30 frames a second, ratio", slow.round / h.round);
+        check(std::fabs(fast.round / h.round - 1.0f) < 0.05f, n + ": and at 144, ratio", fast.round / h.round);
+        check(std::fabs(poor.round / h.round - 1.0f) < 0.12f, n + ": and near it at 15, ratio", poor.round / h.round);
+        std::printf("        the rate of the last second at 30, 144 and 15: %.3f %.3f %.3f\n", slow.yaw / h.yaw, fast.yaw / h.yaw, poor.yaw / h.yaw);
+        const float slide = std::max(std::max(h.slide, slow.slide), std::max(poor.slide, fast.slide));
+        const float roll = std::max(std::max(h.roll, slow.roll), std::max(poor.roll, fast.roll));
+        check(slide < 40.0f, n + ": a held key does not spin it, degrees of slide", slide);
+        check(roll < 9.0f, n + ": nor turn it over, degrees of lean", roll);
     }
     if (to80) {
         Drive d(kind);
@@ -215,6 +299,57 @@ static Sheet measure(CarKind kind) {
         s.lift = most - before;
         s.sane = s.sane && d.sane;
     }
+    if (to100) {
+        Drive d(kind);
+        s.sane = d.reach(100.0f * kKmh) && s.sane;
+        while (d.t < 2.0f) {
+            DriveKeys k = d.at(100.0f * kKmh);
+            k.left = d.t < 0.095f;
+            d.step(k);
+            s.dabSlide = std::max(s.dabSlide, d.slide());
+        }
+        s.dab = -d.turned * kDeg;
+        const float still = std::fabs(d.car.angularVel().y) * kDeg;
+        check(s.dabSlide < 3.0f && s.dab > 0.3f && s.dab < 6.0f && still < 1.0f, n + ": a tap of A at 100 km/h turns it a little and leaves it calm, degrees", s.dab);
+    }
+    // The brake into the corner at 70 km/h, and W to the floor in one at 45: which
+    // end lets go first is most of what a car is like.
+    if (to80) {
+        Drive d(kind);
+        s.sane = d.reach(70.0f * kKmh) && s.sane;
+        float before = 0.0f;
+        while (d.t < 1.9f) {
+            DriveKeys k = d.at(70.0f * kKmh);
+            k.right = true;
+            if (d.t >= 0.8f) { k.ahead = false; k.back = true; } else before = d.car.angularVel().y * kDeg;
+            d.step(k);
+            if (d.t < 0.8f || d.car.speed() < 4.0f) continue;
+            s.brakeYaw = std::max(s.brakeYaw, d.car.angularVel().y * kDeg - before);
+            s.brakeSlide = std::max(s.brakeSlide, d.slide());
+        }
+        s.sane = s.sane && d.sane;
+    }
+    if (to80) {
+        Drive d(kind);
+        s.sane = d.reach(45.0f * kKmh) && s.sane;
+        while (d.t < 2.5f) {
+            DriveKeys k;
+            k.right = k.ahead = true;
+            d.step(k);
+            s.gasSlide = std::max(s.gasSlide, d.slide());
+        }
+        s.sane = s.sane && d.sane;
+        check(s.brakeSlide < 40.0f && s.gasSlide < 40.0f, n + ": neither the brake nor the gas in a corner spins it, degrees", std::max(s.brakeSlide, s.gasSlide));
+    }
+    if (to80) {
+        s.flick = std::max(throwAbout(kind, false, 1.0f / 60.0f), throwAbout(kind, true, 1.0f / 60.0f));
+        check(!(s.flick >= 120.0f), n + ": thrown right, left and right on full gas it comes back, degrees", s.flick);
+        const Drift d = holdSlide(kind, 1.0f / 60.0f);
+        s.held = d.held; s.least = d.least; s.most = d.most;
+        s.sane = s.sane && d.sane;
+        if (Vehicle v; v.init(kind), !v.axle(0).driven && v.spec.mass < 3000.0f)
+            check(d.held >= 5.0f, n + ": rear drive, and the keys hold a slide for five seconds", d.held);
+    }
     if (to60) {
         Drive d(kind);
         s.sane = d.reach(60.0f * kKmh) && s.sane;
@@ -231,11 +366,13 @@ static Sheet measure(CarKind kind) {
     return s;
 }
 
-int main() {
+// veh_handling [first [one past the last]]: some of the cars, to run it in parts.
+int main(int argc, char** argv) {
     const int cars = (int)CarKind::Count;
+    const int from = argc > 1 ? std::atoi(argv[1]) : 0, to = argc > 2 ? std::min(std::atoi(argv[2]), cars) : cars;
     std::vector<Sheet> s((size_t)cars);
     std::printf("every car, by the keys\n");
-    for (int k = 0; k < cars; ++k) {
+    for (int k = from; k < to; ++k) {
         s[(size_t)k] = measure((CarKind)k);
         check(s[(size_t)k].sane, nameOf((CarKind)k) + ": every run was driven to its end", s[(size_t)k].sane);
     }
@@ -247,13 +384,17 @@ int main() {
         { { "turns, deg/s", &Sheet::yaw, 1 }, { "half of it after, s", &Sheet::half, 2 }, { "overshoot, %", &Sheet::over, 0 },
           { "sideways, g", &Sheet::latG, 2 }, { "leans, deg", &Sheet::roll, 1 }, { "slides, deg", &Sheet::slide, 1 },
           { "tap: turned, deg", &Sheet::tap, 1 }, { "tap: deg/s", &Sheet::tapYaw, 1 },
-          { "gas off: turns more, deg/s", &Sheet::lift, 1 }, { "gas off: slides, deg", &Sheet::liftSlide, 1 } } };
+          { "gas off: turns more, deg/s", &Sheet::lift, 1 }, { "gas off: slides, deg", &Sheet::liftSlide, 1 } },
+        { { "tap at 100: turned, deg", &Sheet::dab, 1 }, { "tap at 100: slides, deg", &Sheet::dabSlide, 1 },
+          { "brake in a corner: turns more, deg/s", &Sheet::brakeYaw, 1 }, { "slides, deg", &Sheet::brakeSlide, 1 }, { "gas in a corner: slides, deg", &Sheet::gasSlide, 1 },
+          { "slide by the keys, s", &Sheet::held, 1 }, { "from, deg", &Sheet::least, 0 }, { "to, deg", &Sheet::most, 0 },
+          { "thrown right-left-right: slides, deg", &Sheet::flick, 0 } } };
     for (const std::vector<Column>& t : tables) {
         std::printf("\n| car |");
         for (const Column& c : t) std::printf(" %s |", c.name);
         std::printf("\n|---|");
         for (size_t i = 0; i < t.size(); ++i) std::printf("---|");
-        for (int k = 0; k < cars; ++k) {
+        for (int k = from; k < to; ++k) {
             std::printf("\n| %s |", nameOf((CarKind)k).c_str());
             for (const Column& c : t) {
                 const float v = s[(size_t)k].*c.v;

@@ -130,6 +130,7 @@
 //                -tripdemo <gait>[,<1 = the stick stays held>[,<1 = ice>[,<deg>]]] (his feet held back at 1.8 s, and caught)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -keys <w2,fwa1.5,l0.5,s2> (a timetable for the keys, input/FootInput.h)
+//                -chase (with -shot and a car: the camera the player has, not the 3/4 front)
 //                -route <ow3,w2,fwd1> (with -rundemo: a timetable along the path, letters as in -keys)
 //                -bones <file.csv> (every bone of the player and the people near him, each frame)
 //                -at <x,z,yawDeg> (start on foot there)
@@ -211,6 +212,8 @@
 #include "audio/Output.h"
 #include "render/AnimalMesh.h"
 #include "game/CarPlay.h"
+#include "game/DriveCamera.h"
+#include "input/Gamepad.h"
 #include "game/EntryDemo.h"
 #include "game/SeatUse.h"
 #include "vehicle/VehicleFile.h"
@@ -2030,6 +2033,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }, &camWorld);
     FootInput footInput;
     FootScript footScript(flagText(L"-keys"));
+    const bool keyScript = footScript.on();
+    const bool chaseShot = hasFlag(L"-chase");      // a scripted picture of a car through the player's own camera
     FootScript routeScript(flagText(L"-route"));
 
     // A car is four metres long and does sixty: it wants a longer arm and more
@@ -2070,6 +2075,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool cockpitView = hasFlag(L"-cockpit");
     bool cockpitActive = false;
     float cabinYaw = 0.f, cabinPitch = -.125f;
+    DriveCamera driveCam;                   // what the car does to the lens, the head and the pad
+    Gamepad pad;                            // at the wheel; on foot only its Y, for the door
     if (cockpitView || hasFlag(L"-car") || hasFlag(L"-radio")) carplay.enter();
     // `-carat x,z,yawDeg[,kmh[,steer[,throttle]]]` puts the car there with
     // the driver in it, already rolling, and holds the controls so: the same
@@ -3169,8 +3176,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The view turns before anybody is told where to go by it.
         const bool lookedEarly = cam.onFoot && !carplay.driving() && fixedStep <= 0.0f &&
                                  !devpanel.visible() && !selecting && !pause.visible();
-        const float lookX = win.mouseDX() * keys.mouseSpeed;
-        const float lookY = win.mouseDY() * (keys.invertY ? -keys.mouseSpeed : keys.mouseSpeed);
+        float lookX = win.mouseDX() * keys.mouseSpeed;
+        float lookY = win.mouseDY() * (keys.invertY ? -keys.mouseSpeed : keys.mouseSpeed);
+        // A pad drives. Away from the window, or in a menu, it is let go of.
+        pad.poll();
+        const bool padOn = pad.connected() && win.mouseCaptured() && !selecting && !pause.visible() && !devpanel.visible();
+        if (padOn && carplay.driving()) {
+            float turn = 0.0f, tilt = 0.0f;
+            pad.lookRates(turn, tilt, false);
+            lookX += turn * dt / cam.sensitivity;
+            lookY += (keys.invertY ? -tilt : tilt) * dt / cam.sensitivity;
+        }
         if (lookedEarly) cam.look(lookX, lookY);
         footScript.step(dt);
         if (footScript.holds('l') || footScript.holds('r'))
@@ -3447,7 +3463,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // ---- car -----------------------------------------------------------
         const bool doorKey = (entryDemo.car() && entryDemo.press(dt, carplay.driving(), carplay.entryActive())) ||
-                             (entryDemo.seat() && entryDemo.pressSeat(dt, rest.seated())) || win.keyPressed('F');
+                             (entryDemo.seat() && entryDemo.pressSeat(dt, rest.seated())) || win.keyPressed('F') || (padOn && pad.pressed(PadButton::Y));
         if (!selecting && doorKey) {
             if (rest.on()) {
                 rest.leave();
@@ -3582,7 +3598,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
 
         CarInput drv;
-        if (!driving) driveInput.reset();
+        if (!driving) { driveInput.reset(); driveCam.reset(); }
         if (driving) {
             // On foot the same keys mean walking, so the whole mapping swaps
             // over rather than being shared (game/DriveInput.h).
@@ -3594,10 +3610,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 held.right = win.keyDown('D');
                 held.hand  = win.keyDown(VK_SPACE);
             }
-            drv = driveInput.update(dt, held, carplay.car().speed(), carplay.car().pt().gear());
+            // `-keys` drives as well: w a s d, and j for Space.
+            held.ahead = held.ahead || footScript.holds('w');
+            held.back  = held.back  || footScript.holds('s');
+            held.left  = held.left  || footScript.holds('a');
+            held.right = held.right || footScript.holds('d');
+            held.hand  = held.hand  || footScript.holds('j');
+            DriveSticks sticks;
+            if (padOn) {
+                const PadDrive p = pad.asDrive();
+                sticks.ahead = p.throttle; sticks.back = p.brake; sticks.steer = p.steer; sticks.hand = p.handbrake;
+            }
+            driveInput.tune.counterSteer = keys.steerHelp;
+            drv = driveInput.update(dt, held, sticks, DriveSense::of(carplay.car()));
+            if (demo || entryDemo.throttle()) drv = CarInput();     // somebody else drives
             if (demo) carAutopilot(totalTime, carplay.car().speed(), dt, carDemo, drv);
             if (entryDemo.throttle()) drv.throttle = 0.6f;
-            if (carScript) { drv = CarInput(); drv.steer = carAt[4]; drv.throttle = carAt[5]; }
+            if (carScript && !keyScript) { drv = CarInput(); drv.steer = carAt[4]; drv.throttle = carAt[5]; }
             carplay.autoGear(drv);
             if (win.keyPressed('C')) dash.next();
             if (win.keyPressed('X')) dash.prev();
@@ -5787,7 +5816,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // The camera does not know what it is following: a car hands it the
         // same CharacterState a person does, only with a car's speeds in it.
+        if (carplay.driving()) driveCam.update(dt, carplay.car());
         const CharacterState camState = carplay.driving() ? carplay.cameraState() : cs;
+        if (pad.connected()) {
+            if (padOn && carplay.driving() && keys.rumble) pad.pulse(driveCam.rumbleLow(), driveCam.rumbleHigh(), 0.10f);
+            pad.update(dt);
+        }
         if (entryDemo.on()) {
             wanted.reset();             // no arrest in the middle of a picture
             Vec3 eye, at;
@@ -5829,7 +5863,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.bobScale = 0.0f;
             cam.setArmLength(modelReach);
             cam.lockOrbit(faceTurn - 0.22f, 0.30f);
-        } else if (shotAt > 0.0f && driving) {
+        } else if (shotAt > 0.0f && driving && !chaseShot) {
             // A 3/4 front at eye height, so a screenshot of the car is the car
             // and not a roof plan of the village.
             cam.bobScale = 0.0f;
@@ -5935,6 +5969,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             cam.fovOverride = 0.0f;
             cam.frameShift = 0.0f;
             cam.bobScale = driving ? 0.0f : 1.0f;
+            if (carplay.driving() && !onModel) camFollow = driveCam.follow(camState);
         }
         // While the panel is up the wheel is its: it is how a slider is nudged
         // without aiming at it, and a zoom on top of that would be a surprise.
@@ -5947,7 +5982,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             const Vehicle& vehicle = carplay.car();
             const Quat q = vehicle.rotation();
-            const Vec3 eye = vehicle.position() + rotate(q, carplay.cockpit().hip + Vec3(0,.65f,.05f));
+            const Vec3 eye = vehicle.position() + rotate(q, carplay.cockpit().hip + Vec3(0,.65f,.05f) + driveCam.head().by);
             const Vec3 look = rotate(q * Quat::rotY(cabinYaw) * Quat::rotX(-cabinPitch), Vec3(0,0,1));
             cam.setFixedView(eye,eye + look,1.155f);
         } else if (cockpitActive) {
@@ -5958,6 +5993,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         cam.update(camFollow, camFrozen || lookedEarly ? 0.0f : lookX,
                    camFrozen || lookedEarly ? 0.0f : lookY,
                    camFrozen ? 0.0f : win.wheel(), dt);
+        if (carplay.driving() && !cam.orbitLocked() && (inCabin || !cam.fixedView())) {
+            const DriveCamera::Shake s = inCabin ? driveCam.head() : driveCam.chase();
+            cam.nudge(inCabin ? Vec3() : s.by, s.yaw, s.pitch, s.roll);
+        }
         guardAfter("camera");
 
         // rain: sky - everybody has pushed by now: what they threw flies, and is heard.

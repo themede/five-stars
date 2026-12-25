@@ -71,6 +71,10 @@ void PauseMenu::pageControls(DevUI& ui, KeyMap& map, const char* path) {
     // The file is written when the slider is let go of, not on every pixel.
     if (ui.slider(L"Скорость", &map.mouseSpeed, KeyMap::kSlowest, KeyMap::kFastest, L"%.2f×", 0.05f)) m_unsaved = true;
     if (ui.checkbox(L"Перевернуть вверх-вниз", &map.invertY)) m_unsaved = true;
+    ui.endCard();
+    ui.beginCard(L"Руль", uiicon::Sliders);
+    if (ui.checkbox(L"Помогать рулём в заносе", &map.steerHelp)) m_unsaved = true;
+    if (ui.checkbox(L"Вибрация геймпада", &map.rumble)) m_unsaved = true;
     if (m_unsaved && !ui.dragging()) { m_unsaved = false; store(map, path, L"Сохранено"); }
     ui.endCard();
 
