@@ -9,11 +9,11 @@
 inline void faceMarks(Body& b) {
     const bool f = b.who.female; auto on = [&](const char* bone, const Vec3& man, const Vec3& woman) { return b.marks.count(bone) ? b.at(bone) : f ? woman : man; }; auto V = [](float x, float y, float z) { return Vec3(x,y,z); };
     const Vec3 spine = on("nose_spine", V(0,1.6490f,.0965f), V(0,1.6504f,.0955f)), side = on("nose_side", V(.0127f,1.6580f,.0900f), V(.0120f,1.6589f,.0891f)), front = on("bite_front", V(0,1.6190f,.0970f), V(0,1.6228f,.0960f)), canine = on("bite_canine", V(.0190f,1.6190f,.0880f), V(.0180f,1.6228f,.0871f));
-    b.mark("nose_root", on("nasion", V(0,1.6990f,.0975f), V(0,1.6980f,.0955f)) + V(0, f ? -.001f : -.002f, .007f));
-    b.mark("subnasale", spine + (f ? V(0,-.0059f,.0105f) : V(0,-.0060f,.0110f))); b.mark("pronasale", spine + (f ? V(0,.0011f,.0290f) : V(0,.0015f,.0310f)));
+    b.mark("nose_root", on("nasion", V(0,1.6990f,.0975f), V(0,1.6980f,.0955f)) + V(0, f ? -.003f : -.002f, f ? .0045f : .0042f));
+    b.mark("subnasale", spine + (f ? V(0,-.0059f,.0105f) : V(0,-.0060f,.0110f))); b.mark("pronasale", spine + (f ? V(0,.0034f,.0278f) : V(0,.0029f,.0305f)));
     b.mark("alare", V(side.x*(f ? 1.317f : 1.402f), side.y - .0095f, side.z + (f ? .0139f : .0145f)));
-    b.mark("stomion", front + (f ? V(0,-.0003f,.0085f) : V(0,.0020f,.0085f))); b.mark("cheilion", canine + (f ? V(.0058f,-.0008f,.0049f) : V(.0065f,.0013f,.0045f)));
-    b.mark("tragion", on("ear_canal", V(.0620f,1.6720f,-.0060f), V(.0586f,1.6720f,-.0059f)) + V(.0104f,-.0040f,.0070f));
+    b.mark("stomion", front + (f ? V(0,.0014f,.0085f) : V(0,.0020f,.0085f))); b.mark("cheilion", canine + (f ? V(.0058f,.0009f,.0049f) : V(.0065f,.0013f,.0045f)));
+    b.mark("tragion", on("ear_canal", V(.0620f,1.6720f,-.0060f), V(.0586f,1.6720f,-.0059f)) + V(.0104f,-.0005f,.0070f));
 }
 #include "trunk_form.inl"
 // Heavy or slender arm bones, broad or narrow hands, in standard deviations (arm.md says how much one is).

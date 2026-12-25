@@ -311,6 +311,8 @@ float4 PSMain(VSOut i) : SV_Target
     bool eye = (raw == SLICE_SCLERA || raw == SLICE_IRIS || raw == SLICE_UNIQUE_EYE);
     bool portrait = faceIsHead(raw), live = faceIsLive(raw), ball = faceIsBall(raw);
     float3 headPoint = portraitLocal(i.rest.xyz,raw);
+    bool newHead = lvNewHead(raw,i.rest.xyz,i.rest.w);
+    float3 faceAt = newHead ? lvHeadOf(i.rest.xyz) : headPoint;
     bool unique = (portrait || raw==106 || raw == SLICE_UNIQUE || raw == SLICE_UNIQUE_SKIN || raw == SLICE_UNIQUE_EYE || raw == SLICE_UNIQUE_CLOTH) && !ball;
     bool nail = (raw == SLICE_NAIL || (raw >= 50 && raw <= 54));
     if (raw >= 40 && raw <= 44) slice = 0;
@@ -462,8 +464,15 @@ float4 PSMain(VSOut i) : SV_Target
         shadeRough = .88;
     }
     if (skin && raw != SLICE_GUM && raw != SLICE_LOWERGUM && !(live && i.col.z > .8 && headPoint.y < -25))
-        livingSkin(i.rest.xyz, i.rest.w, portrait, headPoint, i.wpos, N, baseColor, shadeRough);
+        livingSkin(i.rest.xyz, i.rest.w, portrait || newHead, faceAt, i.wpos, N, baseColor, shadeRough);
     if (skin) gFleshN = normalize(i.nrm);
+    if (portrait || newHead) {
+        // The edge of the lower lid is a shelf that looks straight up, under the brow and the upper lid. No shadow map is
+        // fine enough to say so, and every street lamp drew an orange line along it.
+        float3 at = i.rest.xyz*1000.0 - (newHead ? float3(sign(i.rest.x)*31.5,1690,85.5) : float3(0,1678,0) + faceBall(raw,i.rest.x < 0 ? -1.0 : 1.0));
+        float3 up = normalize(gBones[6][1].xyz);
+        gHood = float4(up, smoothstep(18,15,abs(at.x))*smoothstep(-9,-7,at.y)*smoothstep(5,2,at.y)*smoothstep(-6,-2,at.z)*smoothstep(.12,.40,dot(gFleshN,up)));
+    }
     float3 c = shadeSurface(N, i.wpos, baseColor, shadeRough, metallic, ao, i.clip.xy, sss);
 
     float3 V = normalize(gCamPos.xyz - i.wpos);
@@ -495,8 +504,9 @@ float4 PSMain(VSOut i) : SV_Target
         // Light through thin flesh. On a face that is the ear and nothing else: guessed from
         // curvature it lit every fold, the corners of the eyes and the throat orange.
         float thin, back = saturate(-NoL);
-        if (portrait) thin = smoothstep(66,76,abs(headPoint.x)) * smoothstep(-52,-40,headPoint.y) * smoothstep(34,20,headPoint.y);
-        else { float curv = length(fwidth(N)) / max(length(fwidth(i.wpos)), 1e-5); thin = saturate((curv - 8.0) / 14.0); }
+        if (portrait || newHead) thin = smoothstep(66,76,abs(faceAt.x)) * smoothstep(-52,-40,faceAt.y) * smoothstep(34,20,faceAt.y);
+        else if (living) thin = 0;                    // guessed from curvature it lit the belly, the armpit and every drop of sweat
+        else { float curv = length(fwidth(gFleshN)) / max(length(fwidth(i.wpos)), 1e-5); thin = saturate((curv - 8.0) / 14.0); }
         c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * (living ? .055 : .17);
         if (living) {
             // Only a breath of extra sky. More, and the face shines in a shadow

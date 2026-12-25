@@ -84,7 +84,7 @@ struct Drawer {
         for (int r = 0; r < n; ++r) { row.push_back({}); for (int j = 0; j < N; ++j) { const float ph = 2*kPi*j/N; const R& q = rows[r]; Vec3 p(q.a*std::sin(ph), fsb(ph,q.f,q.s,q.k), q.d*std::cos(ph)-.003f), o(p.x*.35f, p.y, 0);
             if (r >= 11 && r < n-1) o.x = p.x*lerpf(.35f,.92f,ease(.070f,.125f,std::fabs(p.x))*ease(.15f,.35f,std::fabs(std::cos(ph))));      // straight out through the breast, not slanting into the armpit
             if (r >= 13 && r < 17 && std::fabs(p.x) > .145f) p.z *= 1.25f; if (r == n-1) { o = Vec3(p.x*.75f, p.y-.06f, -.010f); if (std::fabs(p.x) < .09f) o = Vec3(p.x*.5f, p.y-.02f, -.010f); }
-            row.back().push_back(put(p, o, kRay, false, trunkShares(p), r > 12 || r < 2 ? .5f : 0)); if (r >= 10 && r < 16 && std::fabs(p.x) > .10f) c.v.back().beyond = .022f+.030f*s.w.over; } }
+            row.back().push_back(put(p, o, kRay, false, trunkShares(p), r > 12 || r < 2 ? .5f : 0)); if (r >= 10 && r < 16 && std::fabs(p.x) > .10f) c.v.back().beyond = .022f+.055f*s.w.over; } }
         // shoulders up to the neck
         const float na = f ? .052f : .057f, nw = .057f; auto neck = [&](int j, float yf, float ys, float yb, float a, float d, float turn) { const float ph = lerpf(2*kPi*j/N, azimuth(j), turn); return Vec3(a*std::sin(ph), fsb(ph,yf,ys,yb), -.012f + d*std::cos(ph)); };
         kYoke = n; const Ring last = row.back();
