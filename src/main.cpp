@@ -1986,6 +1986,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     auto carried = [&] { return train.aboard() || ride.aboard() || boatAboard >= 0 || shore.busy(); };
     bool wasOnTrain = false;
     int  underTour = (int)flagValue(L"-undertour", 0.0f), underFrom = (int)flagValue(L"-underfrom", 0.0f), underFrame = 0;     // under:
+    double underSpent = 0.0;              // under: for -bench
     bool underBlur = false;               // under: the blur is off for the ride
     double nycSeconds = 0.0;              // the railway's and the boats' clock
     if (newYork && hasFlag(L"-train")) { train.train = 0; train.index = 2; }
@@ -2125,6 +2126,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         beats.cfg.cooldown = 75.0f;     // a city of its own size: less at every corner
         loco.setHeightQuery(&GroundProbe::cb, &heroProbe);
         heroFall.setHeightQuery(&GroundProbe::fallen, &heroProbe);
+        bodyWorld.setGround([](void* user, float x, float z) {        // under: below the street the street is not what a body lies on
+            const GroundProbe& g = *static_cast<const GroundProbe*>(user);
+            if (g.refY < -2.0f && g.decks) return std::min(g.height(x, z), g.refY + 0.6f);
+            const Water* w = g.ground->water();
+            return w ? w->bedHeight(x, z) : 0.0f;
+        }, &heroProbe);
         carplay.setDecks(&carProbe);
     }
     auto looseLidY = [](void* user, float x, float z) -> float {
@@ -2151,7 +2158,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
     };
     riseWorld.solidsUser = &obstacles;
-    const std::shared_ptr<Rise> heroRise = makeRise(heroRig, heroBody, 0x6E7u, &riseWorld);
+    RiseWorld heroRiseWorld = riseWorld;        // under: he gets up where he lies, not in the street above it
+    if (newYork) {
+        heroRiseWorld.heightUser = &heroProbe;
+        heroRiseWorld.height = [](void* user, float x, float z) {
+            const GroundProbe& g = *static_cast<const GroundProbe*>(user);
+            return g.refY < -2.0f ? g.height(x, z) : Ground::heightCb(const_cast<Ground*>(g.ground), x, z);
+        };
+    }
+    const std::shared_ptr<Rise> heroRise = makeRise(heroRig, heroBody, 0x6E7u, &heroRiseWorld);
     heroRise->setQuick(true);
     const Crowd::RiseMaker riseOf = [](void* user, const Actor& a) -> std::shared_ptr<RiseHook> {
         return makeRise(a.rig, a.phys, (uint32_t)a.entity * 3571u + 11u, static_cast<const RiseWorld*>(user));
@@ -2159,7 +2174,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const Crowd::StepMaker stepsOf = [](void* user, const Actor& a) -> std::shared_ptr<StepHook> {
         return makeRecover(a.rig, a.phys, (uint32_t)a.entity * 2917u + 5u, static_cast<const RiseWorld*>(user));
     };
-    const std::shared_ptr<Recover> heroSteps = makeRecover(heroRig, heroBody, 0x5A1u, &riseWorld);
+    const std::shared_ptr<Recover> heroSteps = makeRecover(heroRig, heroBody, 0x5A1u, &heroRiseWorld);
     if (!hasFlag(L"-oldrise")) { heroFall.setRise(heroRise); heroFall.setSteps(heroSteps); crowd.setRise(riseOf, &riseWorld); crowd.setSteps(stepsOf, &riseWorld); }
     carplay.car().setLidQuery(looseLidY, &loose);
     crowd.setGround(&ground);
@@ -3089,6 +3104,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         animals.init(nyc, roads, nycTops, &nycDetail);
         street.reach = 125.0f; street.farOff = 85.0f;
         underGame.init(nyc, nycDetail);                    // under:
+        folk.noSubway = true;                              // under: its riders are people now
         underRender.setTiles(t);                           // under:
         underRender.take(nycDetail);                       // under: the subway draws itself
         if (!nycRender.create(gfx, nyc, roads, t, nycDetail)) {
@@ -3106,6 +3122,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             nycMovers.push_back(std::move(things));
         }
         nycMovers.push_back(nysub::makeNyUnderWorks());    // under: the moving stairs
+        nycMovers.push_back(nysub::makeNyUnderBoards());   // under: what comes next
+        nycMovers.push_back(nysub::makeNyUnderToday());    // under: water, a shut stair
+        nycMovers.push_back(nysub::makeNyUnderBehind());   // under: the signal room's lamps, the shed
+        for (int i = 0; i < nysub::stationCount(); ++i) {  // under: every station on the map, by its stairs
+            const nysub::Station& t = nysub::stationAt(i);
+            if (!t.stops() || UnderWays::root(i) != i) continue;
+            Vec3 at; int n = 0;
+            for (const nysub::Stair& q : nysub::allStairs()) if (UnderWays::root(q.station) == i) { at += q.mouth; ++n; }
+            if (n) bigMap.addPlace({ std::string("subway ") + t.name, at * (1.0f / (float)n), 'S' });
+        }
         nycMovers.push_back(std::make_unique<JobProps>());
         jobProps = static_cast<JobProps*>(nycMovers.back().get());
         {
@@ -3216,7 +3242,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The stalls, stages and lorries of an event come and go, so theirs are set every frame.
     auto placeEventSolids = [&] {
         solidNow.clear();
-        for (const auto* some : { &std::as_const(townScene).solids, &scenes.solids() })
+        for (const auto* some : { &std::as_const(townScene).solids, &scenes.solids(), &underGame.solids() })
             for (const EventSolid& s : *some) if (lengthXZ(s.centre - hero.state().pos) < 60.0f) solidNow.push_back(s);
         std::sort(solidNow.begin(), solidNow.end(), [&](const EventSolid& a, const EventSolid& b) {
             return lengthXZ(a.centre - hero.state().pos) - length(a.half) < lengthXZ(b.centre - hero.state().pos) - length(b.half); });
@@ -4494,10 +4520,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             } else if (train.aboard()) {
                 Vec3 off;
                 if (train.leave(nycSeconds, off)) { hero.setGroundHeight(off.y); hero.teleport(off); }
+                else underGame.sit(train);                                          // under:
             } else if (Vec3 off; ride.aboard()) {
                 if (ride.leave(nycSeconds, off)) { ride = CityRide{}; hero.setGroundHeight(off.y); hero.teleport(off); heroProbe.refY = off.y; }
             } else if (boatAboard >= 0) {
                 if (boats[boatAboard].land(sea, off)) { boatAboard = -1; hero.setGroundHeight(off.y); hero.teleport(off); heroProbe.refY = off.y; }
+            } else if (onFoot && underGame.press()) {                              // under: a dollar for the music
+                fists.reset();
             } else if (onFoot && TrainRide::find(nycSeconds, hero.state().pos, board_)) {
                 train = board_;
                 fists.reset();
@@ -4821,6 +4850,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             helm.turn = (win.keyDown('D') ? 1.0f : 0.0f) - (win.keyDown('A') ? 1.0f : 0.0f);
         }
         if (ride.walks()) ride.walk(nycSeconds, dt, moveDir * 1.5f);
+        if (train.aboard()) train.walk(nycSeconds, dt, moveDir * 1.4f);             // under:
         if (seatUse().on()) {
             // The same bargain as with the car: the way there has the legs, and
             // the movement keys take them back once they have been let go of.
@@ -7224,6 +7254,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (!wasOnTrain) cam.setOrbit(hero.state().yaw, 0.12f);
         }
         wasOnTrain = train.aboard();
+        if (newYork && !carried() && hero.state().pos.y < -2.0f) {                  // under: a moving stair takes him along; a train does not stop for him
+            const Vec3 by = underGame.carried(hero.state().pos, nycSeconds, dt);
+            if (lengthSq(by) > 0.0f) hero.teleport(hero.state().pos + Vec3(by.x, 0, by.z));
+            if (UnderBlow blow; underGame.struck(blow)) {
+                heroHealth = std::max(0.0f, heroHealth - blow.damage);
+                heroFall.knock(hero, blow.push, 0.8f * heroBody.height);
+            }
+        }
         if (newYork && underTour > 0 && totalTime >= flagValue(L"-shotfrom", 0.0f)) {     // under: -undertour n: another view of the subway every n frames
             Vec3 at; float look;
             const int k = std::max(underFrame - 2, 0), view = k / underTour + underFrom;
@@ -7637,7 +7675,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool seated = carplay.driving() || carplay.entryActive();
         const bool skates = newYork && !seated && seasonsLife.ride().on;
         if (skates) seasonsDraw.rider(seasonsLife.ride(), nycSeconds, rig, riderBones);
-        const std::vector<Mat4>& playerBones = seated ? carplay.driverBones() : skates ? riderBones : bones;
+        const bool trainSeat = train.aboard() && train.seat >= 0;                   // under: he sits like everybody else there
+        if (trainSeat) { riderBones.resize(bones.size()); underGame.seated(train, rig, heroRig.scale / rig.scale, cs.pos, cs.yaw, riderBones); }
+        const std::vector<Mat4>& playerBones = seated ? carplay.driverBones() : skates || trainSeat ? riderBones : bones;
         if ((int)playerBones.size() > rig.hand[1]) {
             HandCue cue;
             cue.speed = cs.speed;
@@ -7856,7 +7896,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         cityRender.addShopLight(gfx, cam.position(), lampDim);
         if (newYork) {
             nycRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst);
-            underRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst);        // under:
+            { NyUnderCost cost; underRender.update(gfx, cam.position(), fixedStep > 0.0f || nycFirst); }        // under:
             fleetRender.update(dt, nycRender, fleet);
             wagonRender.update(nycRender, service, cam.position());
             nycSeconds += dt;
@@ -8169,7 +8209,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const AnimalPose& a : mindStage.dogs()) animalThings->add(a);
                 eventPress = animalPress = false;
                 const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
+                {                                                                  // under: before they are drawn, or they would slide in their seats
+                    NyUnderCost cost;
+                    UnderFeed uf;
+                    uf.seconds = nycSeconds; uf.dt = dt; uf.hour = timeOfDay; uf.day = events.day(); uf.rain = saturate(weather.rainRate() / 5.0f);
+                    uf.eye = cam.position(); uf.fwd = cam.forward(); uf.player = hero.state().pos; uf.speed = hero.state().speed; uf.cash = fate.cash();
+                    uf.afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried();
+                    uf.weekend = events.day() % 7 >= 5;
+                    uf.marked = bigMap.hasMarker(); if (uf.marked) uf.mark = bigMap.marker();
+                    underGame.update(uf, train);
+                    if (const int won = underGame.takeMoney()) fate.setCash(std::max(0, fate.cash() + won));
+                }
                 alsoThere = animals.people();
+                underGame.show(alsoThere);                                         // under:
                 alsoThere.insert(alsoThere.end(), curbLife.people.begin(), curbLife.people.end());
                 spotCrowd.shore(cam.position(), timeOfDay, ff.rain, (float)std::fmod(nycSeconds, 3600.0), alsoThere);
                 spotCrowd.venues(cam.position(), timeOfDay, (float)std::fmod(nycSeconds, 3600.0), alsoThere);
@@ -8207,6 +8259,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     t.away = length(w.pos - ef.player);
                     if (t.away < t.carry) chatScreen.also.push_back(t);
                 }
+                for (const UnderSpeech& l : underGame.speech()) {                  // under:
+                    ChatSpeech t;
+                    t.key = l.id; t.life = 0x5B5Bu; t.text = l.text; t.head = l.head; t.age = l.age; t.lasts = l.lasts; t.carry = l.carry; t.away = length(l.head - ef.player);
+                    if (t.away < t.carry) chatScreen.also.push_back(t);
+                }
                 uint32_t spoken = 0;
                 auto say = [&](const std::string& text, const Vec3& head, float left) {
                     ChatSpeech t;
@@ -8235,12 +8292,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (hero.state().speed > 3.0f) blown->wake(af.player, af.playerVel, 0.5f);
                 if (const int won = events.takeReward() + animals.takeReward() + seasonsLife.takeMoney()) fate.setCash(fate.cash() + won);
                 char told[160];
-                if (events.notice(told, 160) || animals.notice(told, 160) || police.notice(told, 160) || seasonsLife.notice(told, 160) || incidents.notice(told, 160)) {
+                if (underGame.notice(told, 160) || events.notice(told, 160) || animals.notice(told, 160) || police.notice(told, 160) || seasonsLife.notice(told, 160) || incidents.notice(told, 160)) {
                     const std::string s = told;
                     journal.say(ToastKind::Info, L"", std::wstring(s.begin(), s.end()));
                 }
                 cityEar->noise.clear();
                 for (const EventNoise& n : townScene.noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
+                for (const auto& n : underGame.sounds()) cityEar->noise.push_back({ n.kind, 0, n.pos, n.gain, n.id });      // under:
                 for (const EventNoise& n : shoreNoise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
                 for (const EventNoise& n : curbLife.noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
                 for (const EventNoise& n : scenes.noise()) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id ^ 0x20000000u });
@@ -8257,11 +8315,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             standIns.update(dt);
             {                                                                      // under:
-                UnderFeed uf;
-                uf.seconds = nycSeconds; uf.dt = dt; uf.hour = timeOfDay; uf.day = events.day(); uf.rain = saturate(weather.rainRate() / 5.0f);
-                uf.eye = cam.position(); uf.fwd = cam.forward(); uf.player = hero.state().pos;
-                uf.afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried();
-                underGame.update(uf, train);
                 underGame.lights(gfx, nycSeconds, cam.position(), train);
                 if (train.aboard() && train.under) { if (gfx.post().motionBlur) gfx.post().motionBlur = false, underBlur = true; }    // the car goes with the eye, the blur does not know
                 else if (underBlur) gfx.post().motionBlur = true, underBlur = false;
@@ -8539,7 +8592,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             streetProps.draw(gfx);
             cityRender.draw(gfx, true);
             houses.draw(gfx);
-            if (newYork) underRender.draw(gfx, true, cam.position());          // under:
+            if (newYork) { NyUnderCost cost; underRender.draw(gfx, true, cam.position()); }          // under:
             if (newYork) { nycRender.draw(gfx, true, cam.position(), 0.0f); seasonsRender.draw(gfx, true, cam.position(), 0.0f); }
             if (newYork) nyScreens.draw(gfx, true, lampDim);
             screens.draw(gfx, true, lampDim,totalTime);
@@ -8724,7 +8777,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         streetProps.draw(gfx);
         cityRender.draw(gfx, false, lampDim);
         houses.draw(gfx);
-        if (newYork) underRender.draw(gfx, false, cam.position());             // under:
+        if (newYork) { NyUnderCost cost; underRender.draw(gfx, false, cam.position()); }         // under:
         if (newYork) { nycRender.draw(gfx, false, cam.position(), lampDim); seasonsRender.draw(gfx, false, cam.position(), lampDim); }
         if (newYork) nyScreens.draw(gfx, false, lampDim);
         screens.draw(gfx, false, lampDim,totalTime);
@@ -9032,6 +9085,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     hf.note(fleetLine);
                 } else if (train.aboard()) {
                     train.line(nycSeconds, fleetLine, 128);
+                    if (underGame.canSit(train) && std::strstr(fleetLine, "next stop")) std::strcat(fleetLine, "      F  sit down");      // under:
                     hf.note(fleetLine);
                 } else if (ride.aboard()) {
                     ride.line(nycSeconds, fleetLine, 128);
@@ -9039,7 +9093,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 } else if (boatAboard >= 0) {
                     Vec3 bank;
                     hf.note(boats[boatAboard].land(sea, bank) ? "W S  ahead, astern   A D  turn   F  step off" : "W S  ahead, astern   A D  turn");
-                } else if (newYork && !carplay.driving() && TrainRide::find(nycSeconds, cs.pos, door)) hf.note("F  board the train");
+                } else if (newYork && !carplay.driving() && underGame.offer(fleetLine, 128)) hf.note(fleetLine);      // under:
+                else if (newYork && !carplay.driving() && TrainRide::find(nycSeconds, cs.pos, door)) hf.note("F  board the train");
                 else if (newYork && !carplay.driving() && games.playing() == CityGame::None &&
                          CityRide::offer(nycSeconds, cs.pos, fleetLine, 128)) hf.note(fleetLine);
                 else if (newYork && !carplay.driving() && (boats[0].reach(cs.pos) || boats[1].reach(cs.pos))) hf.note("F  take the boat");
@@ -9068,6 +9123,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     sprintf_s(fleetLine, "F  board the %s", fleet.lines()[(size_t)fleet.buses()[(size_t)bus].line].name.c_str());
                     hf.note(fleetLine);
                 }
+                if (newYork && !carplay.driving() && !underGame.way().empty()) hf.note(underGame.way().c_str());        // under: the way to the mark
                 if (newYork && (taxi.hired() || taxi.phase() == TaxiPhase::Refused)) hf.note(taxi.prompt());
                 if (beats.live() && (!newYork || beats.scene().resolved || beats.scene().witnessed ||
                                      lengthXZ(beats.scene().a - cs.pos) < 16.0f)) hf.note(beats.prompt());
@@ -9525,6 +9581,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             peakDriverUsage = std::max(peakDriverUsage, memory.localUsage);
             LARGE_INTEGER t;
             QueryPerformanceCounter(&t);
+            if (benchSeen == 120) underSpent = NyUnderCost::spent;      // under:
             if (++benchSeen > 120)
                 benchMs.push_back(1000.0f * (float)(t.QuadPart - benchPrev.QuadPart) /
                                   (float)freq.QuadPart);
@@ -9551,6 +9608,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     else
                         fprintf(bf, "driver_usage_peak_mib unavailable\n");
                     fprintf(bf, "local_blocks_now_mib %.1f\n", memory.localAllocated / MiB);
+                    fprintf(bf, "under_ms %.3f\nunder_people %d\nunder_mib %.1f\nunder_most_mib %.1f\n", (NyUnderCost::spent - underSpent) / (double)s.size(), // under:
+                            (int)underGame.riders().people().size(), underRender.stats().onCard / MiB, underRender.stats().onCardMost / MiB);
                     fprintf(bf, "vertices_mib %.1f\nindices_mib %.1f\nray_structures_mib %.1f\npictures_mib %.1f\ntargets_mib %.1f\nrings_mib %.1f\n",
                             memory.vertices / MiB, memory.indices / MiB, memory.accels / MiB, memory.pictures / MiB, memory.targets / MiB, memory.rings / MiB);
                     // Driver usage includes the blocks. Adding them counts most allocations twice.

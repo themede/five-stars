@@ -172,6 +172,7 @@ void Folk::gatherTrains(const FolkFeed& f) {
     const Vec3 low = f.eye - Vec3(0, 1.0f, 0);
     for (int line = 0; line < 2; ++line) {
         const bool el = line == 0;
+        if (!el && noSubway) continue;     // under:
         // From the street the trains overhead are boxes with lit windows; from below ground there are none.
         if (el ? f.eye.y < 3.0f || f.eye.y > 40.0f : f.eye.y > -3.0f) continue;
         FolkRoom r;
@@ -212,6 +213,7 @@ void Folk::think(const FolkFeed& f) {
         if (!r.spots && !r.paths) continue;
         const float d = awayFrom(f.eye, r.lo, r.hi);
         if (d > reach) continue;
+        if (noSubway && r.floor < -3.0f && std::any_of(nysub::ground().begin(), nysub::ground().end(), [&](const NyRect& g) { const Vec3 m = (r.lo + r.hi) * 0.5f; return m.x > g.x0 && m.x < g.x1 && m.z > g.z0 && m.z < g.z1; })) continue;     // under:
         const bool openAir = r.kind == FolkHall::Park || r.kind == FolkHall::Plaza || r.kind == FolkHall::Elevated || r.kind == FolkHall::Street;
         const float over = std::max({ r.lo.y - f.eye.y, f.eye.y - std::max(r.hi.y, r.floor + 3.0f), 0.0f });
         // Behind a wall, over a ceiling: seen through a door at best, so last in the queue.
