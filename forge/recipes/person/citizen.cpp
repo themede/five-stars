@@ -364,6 +364,35 @@ static Vec3 fitLeg(const Vec3& p) {
 }
 // Press the tube just added. The normals come from the pressed mesh: pushing has
 // edges, and a normal taken across one shows as a crack in the cloth.
+// Where two tubes meet in a crease (armpit, groin) the pressed grid can fold over
+// itself. Even out the vertices round every triangle that opposes its neighbours,
+// and only those, until none does.
+static void untangle(Piece& P, size_t w) {
+    const size_t rows = P.v.size()/w, cols = w - 1;
+    auto at = [&](size_t j, size_t i) { return j*w + i%cols; };
+    std::vector<Vec3> n, o; std::vector<char> hot, wide;
+    for (int pass = 0; pass < 160; ++pass) {
+        n.assign(P.v.size(), Vec3(0,0,0)); hot.assign(P.v.size(), 0); o.resize(P.v.size());
+        for (size_t i = 0; i < o.size(); ++i) o[i] = P.v[i].p;
+        auto each = [&](auto&& f) { for (size_t j = 0; j + 1 < rows; ++j) for (size_t i = 0; i < cols; ++i) {
+            const size_t a = at(j,i), b = at(j,i+1), c = at(j+1,i), d = at(j+1,i+1); f(a,b,d); f(a,d,c); } };
+        each([&](size_t a, size_t b, size_t c) { Vec3 g = cross(o[b]-o[a], o[c]-o[a]); n[a] = n[a]+g; n[b] = n[b]+g; n[c] = n[c]+g; });
+        for (Vec3& q : n) q = normalizeSafe(q, Vec3(0,0,0));
+        int bad = 0;
+        each([&](size_t a, size_t b, size_t c) {
+            Vec3 g = cross(o[b]-o[a], o[c]-o[a]);
+            if (dot(g, n[a]+n[b]+n[c]) < .9f*length(g)) { hot[a] = hot[b] = hot[c] = 1; ++bad; } });
+        if (!bad) break;
+        wide = hot;
+        for (size_t j = 0; j < rows; ++j) for (size_t i = 0; i < cols; ++i) if (hot[at(j,i)]) {
+            wide[at(j,i+1)] = wide[at(j,i+cols-1)] = 1; if (j) wide[at(j-1,i)] = 1; if (j+1 < rows) wide[at(j+1,i)] = 1; }
+        for (size_t j = 0; j < rows; ++j) for (size_t i = 0; i < cols; ++i) if (wide[at(j,i)]) {
+            Vec3 m = o[at(j,i+1)] + o[at(j,i+cols-1)]; float k = 2;
+            if (j && j+1 < rows) { m = m + o[at(j-1,i)] + o[at(j+1,i)]; k = 4; }
+            P.v[at(j,i)].p = lerp(o[at(j,i)], m*(1/k), .5f); }
+        for (size_t j = 0; j < rows; ++j) P.v[j*w+cols].p = P.v[j*w].p;
+    }
+}
 static void fitLast(Vec3 (*fit)(const Vec3&), float relaxAbove = 9, float side = 0) {
     Piece& P = PCS.back(); size_t w = 1; while (w < P.v.size() && P.v[w].v == P.v[0].v) ++w;
     for (Vtx& q : P.v) q.p = fit(q.p);
@@ -386,6 +415,7 @@ static void fitLast(Vec3 (*fit)(const Vec3&), float relaxAbove = 9, float side =
         }
         if (pass % 10 == 9) for (Vtx& q : P.v) q.p = fit(q.p);
     }
+    untangle(P, w);
     for (Vtx& q : P.v) q.w = G.w(q.p);
     // The loft was folded at the cap and its triangles there were turned one by one: wind the grid afresh.
     {   float way = 0; P.ix.clear();
@@ -408,7 +438,7 @@ static void fitLast(Vec3 (*fit)(const Vec3&), float relaxAbove = 9, float side =
 static Wfn wGarment(int sleeve) {
     Wfn t = wTorso(), a0 = wArm(0), a1 = wArm(1);
     return [=](const Vec3& p) {
-        float k = sst(-.030f, .030f, formBody(p) - formArm(p));
+        float k = sst(-.048f, .048f, formBody(p) - formArm(p));
         k = sleeve >= 0 ? std::max(k, sst(1.37f, 1.27f, p.y)) : k*sst(1.30f, 1.40f, p.y);
         return mixBW(t(p), ((sleeve >= 0 ? sleeve == 1 : p.x > 0) ? a1 : a0)(p), k); };
 }
@@ -454,8 +484,13 @@ static void jumper() {
       if (RESIDENT) fitLast(fitBody);
       // crew neck: a ribbed band from the jumper's edge to the neck, its top rolled
       float t0 = L.tOfY(1.52f); Vec3 nc(0, 1.53f, -.02f*(RESIDENT ? portrait::scale(FEMALE) : SK.k));
+      // The band grows out of the edge of the jumper where the fitting left it, or there is a slit over the shoulder.
+      std::vector<Vec3> edge;
+      if (RESIDENT) { const Piece& P = PCS.back(); size_t w = 1; while (w < P.v.size() && P.v[w].v == P.v[0].v) ++w;
+          size_t top = P.v[0].p.y > P.v[P.v.size() - w].p.y ? 0 : P.v.size() - w; for (size_t i = 0; i < w; ++i) edge.push_back(P.v[top + i].p); }
       Surf col = [=](float u, float v) {
-          Vec3 a = L.P(u, t0) + L.N(u, t0)*(RESIDENT ? .0095f : .005f) - Vec3(0, RESIDENT ? .007f : 0.f, 0); Vec3 dir = normalizeSafe(Vec3(a.x - nc.x, 0, a.z - nc.z), Vec3(0,0,1));
+          Vec3 a = L.P(u, t0) + L.N(u, t0)*.005f;
+          if (RESIDENT) { float x = (u - std::floor(u))*(edge.size() - 1); size_t i = std::min((size_t)x, edge.size() - 2); a = lerp(edge[i], edge[i+1], x - i); a = a + normalizeSafe(Vec3(a.x - nc.x, 0, a.z - nc.z), Vec3(0,0,1))*.004f - Vec3(0,.006f,0); } Vec3 dir = normalizeSafe(Vec3(a.x - nc.x, 0, a.z - nc.z), Vec3(0,0,1));
           if (RESIDENT) {
               float r = FEMALE ? .050f : .0635f;
               Vec3 outer = nc + dir*(r+.012f) + Vec3(0,.020f,0);
