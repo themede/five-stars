@@ -82,9 +82,11 @@ struct Maker {
     // both = false: the fibres cross the midline and there is one part, not two
     void add(const std::string& n, int bone, std::vector<Fibre> v, float blend, bool both = true, const Vec3* from = nullptr, const Vec3* to = nullptr) {
         Vec3 a(0,0,0), z(0,0,0); for (const Fibre& f : v) { a += f.k.front().p; z += f.k.back().p; } b.mark("pull_" + n + "_from", from ? *from : a/(float)v.size()); b.mark("pull_" + n + "_to", to ? *to : z/(float)v.size());
-        Vec3 lo, hi; const Field f = meat(std::move(v), blend, lo, hi);
+        float mean = 0; int many = 0; for (const Fibre& f : v) for (const Fibre::K& q : f.k) { mean += 2*q.rz; ++many; } mean /= std::max(1, many);      // a sheet tells the mesh how fine it is
+        Vec3 lo, hi; const Field f = meat(std::move(v), blend, lo, hi); const size_t before = b.parts.size();
         if (both) { const int s[2] = { bone, bone }; b.pair(n, Layer::Muscle, s, f, lo, hi); }
         else { lo.x = -hi.x; b.add(n, Layer::Muscle, bone, [f](const Vec3& p) { return f(Vec3(std::fabs(p.x),p.y,p.z)); }, lo, hi); }
+        if (mean < .0045f) for (size_t i = before; i < b.parts.size(); ++i) b.parts[i].thin = mean;
     }
 };
 inline std::vector<Fibre> join(std::vector<Fibre> a, const std::vector<Fibre>& c) { a.insert(a.end(), c.begin(), c.end()); return a; }
