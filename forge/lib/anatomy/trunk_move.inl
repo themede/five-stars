@@ -31,14 +31,15 @@ inline Blade blade(const HumanRig& g, const Pose& p, int side) {
 inline float bladeShare(const Vec3& p) { const float x = std::fabs(p.x); return .52f*ease(-.015f,-.060f,p.z)*ease(.030f,.085f,x)*ease(1.200f,1.350f,p.y)*ease(1.500f,1.440f,p.y)*ease(.190f,.150f,x); }
 
 // -------------------------------------------------------------- the person ---
-struct Of { float fat = .3f, chest = .115f, navel = 1.075f, ribs = 1.215f, groin = .965f; bool female = false; float age = 30; };
-inline Of of(const Body& b) { Of o; o.fat = b.who.shape.fat; o.female = b.who.female; o.age = b.who.age; return o; }
+struct Of { float fat = .3f, navel = 1.075f, ribs = 1.215f; bool female = false; float age = 30; };
+constexpr float kRibLow = 1.140f;                                                                            // height of the mark on the ordinary person
+inline Of of(const Body& b) { Of o; o.fat = b.who.shape.fat; o.female = b.who.female; o.age = b.who.age; o.ribs += .6f*(b.at("rib_low").y - kRibLow); return o; }
 
 // --------------------------------------------------------------- the breath ---
-// a: 0 breathed out and at rest, 1 the deepest breath. For the game: a = Alive::breath()*lerp(.14, 1, Alive::breathEffort()).
+// a: 0 breathed out and at rest, 1 the deepest breath; the little below 0 that Alive gives is fine. For the game: a = Alive::breath()*lerp(.14, 1, Alive::breathEffort()).
 // Ribs in front swing forward and up like the handle of a pump, those at the side outwards like the handle of a
 // bucket, the belly is pushed forward by the midriff. The old breathe less with the ribs and more with the belly.
-// Chest at the nipple +5.5 cm in a man, +4.8 in a woman (measured by others: 5.0 to 6.6 and 4.2 to 4.9).
+// Chest at the nipple +5.7 cm in a man, +4.8 in a woman (measured by others: 5.0 to 6.6 and 4.2 to 4.9).
 inline Vec3 breath(const Of& o, const Vec3& p, float a) {
     const float up = (o.female ? .78f : 1.f)*lerpf(1.f, .72f, ease(45, 80, o.age)), bel = (o.female ? .80f : 1.f)*lerpf(1.f, 1.25f, ease(45, 80, o.age)), x = std::fabs(p.x), s = p.x < 0 ? -1.f : 1.f;
     const float front = ease(-.045f, .075f, p.z), flank = ease(.045f, .135f, x), y = p.y;
@@ -56,8 +57,8 @@ inline Vec3 breath(const Of& o, const Vec3& p, float a) {
 // and under the ribs, a stout one a deep one above the lap with a roll on each side.
 inline float foldOf(const HumanRig& g, const Pose& p) {
     const Quat l = conjugate(p.worldRot[g.pelvis]); const Vec3 up = rotate(l*p.worldRot[g.chest], Vec3(0,1,0)); const float bend = std::atan2(up.z, up.y);
-    float hip = 0; for (int i = 0; i < 2; ++i) { const Vec3 d = rotate(l*p.worldRot[g.thigh[i]], Vec3(0,-1,0)); hip += .5f*std::atan2(std::max(0.f, d.z), -d.y); }
-    return saturate(ease(.05f, .75f, bend) + .45f*ease(.9f, 1.6f, hip));
+    float hip = 0; for (int i = 0; i < 2; ++i) { const Vec3 d = rotate(l*p.worldRot[g.thigh[i]], Vec3(0,-1,0)); const float z = std::max(0.f, d.z); hip += .5f*saturate(z + std::max(0.f, d.y)*ease(0, 1.f, z)); }      // forwards only, a right angle and all above it alike; a leg that goes past level sideways or back gives no jump
+    return saturate(ease(.05f, .75f, bend) + .45f*ease(.60f, 1.f, hip));
 }
 inline Vec3 fold(const Of& o, const Vec3& p, float k) {
     const float F = saturate(o.fat), x = std::fabs(p.x), y = p.y - lerpf(.55f, .90f, F)*x*x;             // a crease rises a little towards the flank
