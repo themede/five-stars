@@ -9124,8 +9124,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     hf.note(fleetLine);
                 }
                 if (newYork && (taxi.hired() || taxi.phase() == TaxiPhase::Refused)) hf.note(taxi.prompt());
-                if (beats.live() && (!newYork || beats.scene().resolved || beats.scene().witnessed ||
-                                     lengthXZ(beats.scene().a - cs.pos) < 16.0f)) hf.note(beats.prompt());
+                if (beats.live() && !towersIn.inside() && (!newYork || beats.scene().resolved || beats.scene().witnessed ||
+                                     lengthXZ(beats.scene().a - cs.pos) < 16.0f)) hf.note(beats.prompt());  // towers: not through the walls of one
                 if (carplay.driving() && dash.cabin() > 0.15f) {
                     if (pages && dash.station() >= 0) {
                         const CityRadioNow& on = pages->radio.now();
