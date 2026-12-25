@@ -31,7 +31,7 @@ int main() {
     BodySpec who;
     who.age = 25; who.height = 1.80f;
     FitBody b = fitFromShape(who, figureShape(Figure::Thin));
-    b.ceiling = 2.0f;
+    beyondNature(b, true);
     const auto stand = [&](const wchar_t* name) {
         HumanRig r;
         r.build(personOf(b, who).plan);

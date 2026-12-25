@@ -191,6 +191,19 @@ static void testStudies() {
         for (int w = 0; w < 9 * 52; ++w) live(b, 7 * kDay, routine(b, r));
         within(leanOf(b) / sq(1.78f), 22.5, 26.5, "own:   eleven years: about the limit of 25");
     }
+    {   // The player may pass the natural limit, and comes back without help.
+        FitBody own = fitFromSpec(spec(24, 1.80f, 0, 24)), helped = own;
+        beyondNature(helped, true);
+        Routine r;
+        r.sets = 20; r.protein = 1.8f;
+        for (int w = 0; w < 6 * 52; ++w) { live(own, 7 * kDay, routine(own, r)); live(helped, 7 * kDay, routine(helped, r)); }
+        const double most = muscleOf(helped);
+        check(most > muscleOf(own) + 6, "six years with help against without, kg of muscle more", most - muscleOf(own));
+        within(shapeOf(helped).muscle[kChestMuscles], 1.6, 2.0, "with help the chest gets to a bodybuilder's (1.9)");
+        beyondNature(helped, false);
+        for (int w = 0; w < 3 * 52; ++w) { live(own, 7 * kDay, routine(own, r)); live(helped, 7 * kDay, routine(helped, r)); }
+        within(muscleOf(helped) - muscleOf(own), -1, 2.5, "three years after the help ended, kg over the natural twin");
+    }
     {   // Murphy and Koehler: 500 kcal under takes the gain away.
         FitBody b = fitFromSpec(spec(28, 1.78f, 0, 27));
         const double l0 = leanOf(b);
@@ -494,7 +507,7 @@ static void story() {
     std::printf("  month  life                    kg  index  fat kg   %%  muscle  shape: fat  arm  chest thigh | strength speed stamina | belly* arm*\n");
     BodySpec s = spec(25, 1.80f, 0, 0);
     FitBody b = fitFromShape(s, figureShape(Figure::Thin));
-    b.ceiling = 2.0f;                                      // he will be helped: see fitness.md
+    beyondNature(b, true);
     int month = 0;
     BodyShape last = shapeOf(b);
     double jump = 0;

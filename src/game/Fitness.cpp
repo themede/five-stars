@@ -237,6 +237,8 @@ float eat(FitBody& b, const Meal& m, FitLedger* book) {
     return (float)share;
 }
 
+void beyondNature(FitBody& b, bool on) { b.ceiling = on ? std::max(b.ceiling, kHelpedCeiling) : kNaturalCeiling; }
+
 void live(FitBody& b, double seconds, const Living& l, const FitRules& rules, FitLedger* book) {
     if (!(seconds > 0) || !std::isfinite(seconds)) return;
     seconds = std::min(seconds, 100 * 365.25 * kDay);

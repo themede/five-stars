@@ -36,6 +36,8 @@
 
 namespace pm {
 
+// Most muscle training can build, over the ordinary: by nature, and with help.
+constexpr float kNaturalCeiling = 1.62f, kHelpedCeiling = 2.0f;
 constexpr double kDay = 86400.0, kFitStep = 600.0;      // seconds of the clock
 
 // ---------------------------------------------------------------------------
@@ -46,7 +48,7 @@ struct FitBody {
     // --- who it is: does not change by living ---
     float height = kRefHeight, female = 0.0f, bornAge = 30.0f;   // age when `steps` was 0
     float fatPlace = 0.0f;                  // BodyShape::fatPlace
-    float ceiling = 1.62f;                  // most muscle training can build, over the ordinary
+    float ceiling = kNaturalCeiling;        // most muscle training can build, over the ordinary
     float nature[kMuscleGroups] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };   // what ordinary life keeps, the same scale
 
     // --- kilograms ---
@@ -126,6 +128,11 @@ Meal foodOf(Food f);
 // Eats what still fits and returns the share that did, 0..1.
 float eat(FitBody& b, const Meal& m, FitLedger* book = nullptr);
 void  live(FitBody& b, double seconds, const Living& doing, const FitRules& rules = FitRules(), FitLedger* book = nullptr);
+
+// Past the natural limit, or back under it: what was built above then fades
+// within a year or two, training or not. The player may (the user, 25 December
+// 2026); what it costs is for the game to say. Saved with the body.
+void beyondNature(FitBody& b, bool on);
 
 // ---------------------------------------------------------------------------
 //  Reading a body.

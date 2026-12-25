@@ -5,7 +5,7 @@ Session **anat-fitness**, 25 December 2026, section 9 of [PLAN.md](PLAN.md). Rul
 | File | What |
 | --- | --- |
 | `src/game/Fitness.h/.cpp` | the state of a body, living, eating, conversion, people by figure and by place, bytes |
-| `tests/fitness_rules.cpp` | 102 checks; `fitness_rules.exe 3` runs one part (0 to 9), `-line` prints the story of one man |
+| `tests/fitness_rules.cpp` | 105 checks; `fitness_rules.exe 3` runs one part (0 to 9), `-line` prints the story of one man |
 | `tests/fitness_view.cpp` | the same story on the body the game wears today, needs the graphics card |
 
 ```
@@ -207,8 +207,10 @@ other side `fitFromShape(spec, shape)` and `personOf` give them. This changes th
 * slider "Темп изменений" 1 to 100 on `fitRules->pace`; buttons "Неделя", "Месяц", "Год" with `live(*fit, n * kDay, routine(*fit, r), *fitRules)`;
 * numbers: `massOf`, `fatShare`, `muscleOf`, `hungerOf`, `tiredOf`, `staminaOf`, `keepKcal`.
 
-**The user chose pace 10** (25 December): with a day of 48 minutes two years of training are about 58 hours of play. Still open: whether
-the player may pass the natural limit (`ceiling` 1.62; the bodybuilder figure needs 2.0).
+**The user chose pace 10** (25 December): with a day of 48 minutes two years of training are about 58 hours of play.
+**The player may pass the natural limit** (the user, 25 December): `beyondNature(heroFit, true)` lifts it from 1.62 to 2.0, `false` puts it back and
+what was built above fades though the training goes on. What switches it (a dealer, a course that runs out) and what it costs in health is not decided;
+the rules here take nothing for it. A checkbox "Сверх природного" on the panel is enough to try it.
 
 **10. NPCs, `src/game/Crowd.cpp:123`.** Now: `const FitPerson who = randomFit(m_rng, place); a.phys = who.who.phys;`. The people change against
 `randomPhysique` (person.md, item 2), and the crowd is chaotic: compare over many seeds. Keep `who.shape`, or only `nearestFigure(who.shape)` to share eight
