@@ -721,6 +721,14 @@ bool Knockdown::hookedSteps(float dt, Character& body, Pose& pose) {
         body.setDown(false);
         return true;
     }
+    if (cfg.peopleProof) {                                   // the player: no trip or slip ends in a fall
+        if (m_race.v >= 0.6f) return false;                  // the blow that came is an ordinary stagger
+        m_phase = FallPhase::None;
+        body.setDown(false);
+        body.setVelocity(over * 0.6f);
+        body.absorbLand(4.0f);
+        return true;
+    }
     const float v = lengthXZ(over);
     if (v > 0.2f) aimFall(over * (1.0f / v), 1.0f, m_yaw);
     m_race.v = 0.0f;

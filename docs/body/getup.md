@@ -57,8 +57,9 @@ Everything is off with `-oldrise`; a `Knockdown` with no hook set behaves as bef
    `heroSteps`, `heroFall.setWantsUp(...)`.
 4. Demos: `-risedemo <deg>[,<m/s>]`, `-tripdemo <gait>[,<stick held>[,<ice>]]`.
 
-**Outside my files.** `Knockdown.*` and `Crowd.*` belong to `people-bump`. I changed them on this branch without an
-answer to my proposal, so the merge needs their eye. A trial merge with `claude/people-bump-eb184c` (52caf95) has no conflict,
+**Outside my files.** `Knockdown.*` and `Crowd.*` belong to `people-bump`, who read the change and agreed (2026-12-25):
+staggers from a push or a blow are theirs, a trip or slip caught with steps is here. Steps that are lost never floor
+the player (`cfg.peopleProof` in `hookedSteps`); a blow in the middle of them becomes an ordinary stagger. A trial merge with `claude/people-bump-eb184c` (52caf95) has no conflict,
 and `touch_bump`, `fall_and_rise`, `crowd_motion` pass in it; the game was not built from it. What changed:
 
 - `src/anim/Knockdown.*`: `RiseHook` with `setRise`/`rise`, `StepHook` with `setSteps`, `setWantsUp`; the hand-over in `update`,
@@ -93,8 +94,8 @@ simpler and is what the films here show.
 | Trip at a jog | 0 | 0.020 | **0.028** | **2356** (a shin, 1.96 m, 144 fps) |
 | Trip at a run | 72, as meant | | | |
 
-The player's own: a carrying sole slides up to **0.05 m** at a jog and **0.07 m** in a slip when he turns 70 degrees in the middle of it,
-and up to **0.12 m** in a slip at a jog without a key (1.55 m, 15 fps); straight on 0.01 and 0.026. Getting up in 1.5 s: palm **0.021**, ball of the foot **0.023**,
+The player's own: a carrying sole slides up to **0.05 m** at a jog when he turns 70 degrees in the middle of it, **0.033 m** in a slip without a key,
+and up to **0.12 m** in a slip at a jog without a key (1.55 m, 15 fps); a jog straight on 0.01, a slip with a key held 0.017. Getting up in 1.5 s: palm **0.021**, ball of the foot **0.023**,
 skin **0.049**, a single frame of **1282 m/s2**.
 
 Bold is red. The physical body: `body_balance` 41 ok / 15 FAIL, was 38 / 18. Still red there from PLAN section 9: the rail is

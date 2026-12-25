@@ -366,9 +366,51 @@ static int stepsCheck(bool verbose) {
     return fails ? 1 : 0;
 }
 
+// Steps that are always lost, at once or after a while: the player stays up, anybody else falls.
+struct Loser final : StepHook {
+    int left = 0;
+    bool starts = true;
+    bool wants(const Character&, float, float) override { return true; }
+    bool begin(const Character&, const Pose&, const Vec3&, float, float) override { return starts; }
+    End  update(float, Character&, Pose&) override { return left-- > 0 ? End::Running : End::Lost; }
+    void reset() override {}
+    Vec3 falling() const override { return Vec3(0, 0, 2.5f); }
+};
+
+static int lostCheck() {
+    int fails = 0;
+    for (bool proof : { true, false }) for (int kind = 0; kind < 4; ++kind) {
+        int fell = 0, stuck = 0, runs = 0;
+        for (float hz : { 15.0f, 30.0f, 60.0f, 144.0f }) for (const char* n : { "walk", "jog", "run", "slip" }) {
+            Case c;
+            c.name = n; c.hz = hz;
+            Body b;
+            b.init(c);
+            b.start();
+            auto l = std::make_shared<Loser>();
+            l->starts = kind != 0;
+            l->left = kind == 0 ? 0 : 4;
+            b.fall.cfg.peopleProof = proof;
+            b.fall.setSteps(l);
+            bool down = false, hit = false;
+            for (int i = 0; i < (int)(10.0f * hz); ++i) {
+                b.step(1.0f / hz);
+                if (kind == 2 && !hit && b.t > b.trip && b.fall.active()) { b.fall.bumped(b.ctrl, Vec3(0, 0, 1.2f * b.phys.mass), 1.2f); hit = true; }
+                if (kind == 3 && !hit && b.t > b.trip && b.fall.active()) { b.fall.hit(b.ctrl, Vec3(0, 0, 0.9f * b.phys.mass), 1.2f); hit = true; }
+                down |= b.fall.phase() > FallPhase::Stagger;
+            }
+            ++runs; fell += down; stuck += b.fall.active();
+        }
+        const bool ok = !stuck && (proof ? !fell : fell > 0);
+        fails += !ok;
+        std::printf("  %s steps lost (%s), %s: fell %d of %d, not up %d\n", ok ? "ok  " : "FAIL", kind == 0 ? "at once" : kind == 1 ? "later" : kind == 2 ? "bumped" : "a light blow", proof ? "the player" : "an NPC", fell, runs, stuck);
+    }
+    return fails;
+}
+
 // The player's own rules (ROUND2.md, "The player is steady").
 static int playerCheck() {
-    int fails = 0;
+    int fails = lostCheck();
     for (const char* n : { "walk", "jog", "run", "slip", "slipjog", "sliprun", "fence", "fencerun" })
         for (float stick : { 0.0f, 70.0f, 999.0f }) {
             int down = 0, runs = 0, stuck = 0;
