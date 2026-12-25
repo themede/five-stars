@@ -141,6 +141,7 @@ static float field(const V& p) {
     return d;
 }
 
+#ifndef HANDS_SHAPE_ONLY                    // the wardrobe cuts gloves and cuffs round the shape alone
 static Spot spotOf(const V& p) {
     Spot s; s.d = 1e9f; s.f = s.j = 0; s.t = s.back = s.side = 0; s.r = 9;
     for (int f = 0; f < kFingers; ++f) for (int j = 0; j < 3; ++j) {
@@ -306,4 +307,5 @@ static void build(bool woman) {
         int& b = v.w.b[j]; if (v.w.w[j] <= 0) continue;
         b = b == RIG.hand[1] ? RIG.hand[0] : b == RIG.lowerarm[1] ? RIG.lowerarm[0] : b - kFingerPerHand; } }
 }
+#endif
 }

@@ -152,6 +152,17 @@ const cl = ['cl', '/nologo', '/std:c++17', '/EHsc', '/W4', wx ? '/WX' : '', '/O2
 const env = msvcEnv();
 env.VSLANG = '1033';
 const t0 = Date.now();
+// tests\\phone.cpp and src\\game\\Phone.cpp would both become phone.obj: a test
+// that shares its name with a module is compiled first, into a folder of its own.
+const base = f => path.basename(f).toLowerCase();
+for (const own of files.filter(f => /^tests/i.test(f) && files.some(o => o !== f && base(o) === base(f)))) {
+    const to = path.join(dir, 'tobj', name, 't');
+    fs.mkdirSync(path.join(root, to), { recursive: true });
+    const c = spawnSync('cl', ['/nologo', '/c', '/std:c++17', '/EHsc', '/W4', ...(wx ? ['/WX'] : []), '/O2', ...defs, ...incs, own, `/Fo${to}\\`],
+        { cwd: root, env, encoding: 'utf8', shell: false });
+    if (c.status !== 0) { console.log((c.stdout || '') + (c.stderr || '')); console.log(`BUILD FAILED ${name}`); process.exit(1); }
+    cl[cl.indexOf(own)] = path.join(to, path.basename(own).replace(/\.cpp$/i, '.obj'));
+}
 const b = spawnSync(cl[0], cl.slice(1), { cwd: root, env, encoding: 'utf8', shell: false });
 const out = (b.stdout || '') + (b.stderr || '');
 const noise = out.split(/\r?\n/).filter(l => l.trim() && !/^\S+\.cpp$/.test(l.trim()));

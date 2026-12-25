@@ -17,7 +17,7 @@
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\jump_feel.cpp
 //       src\anim\Jump.cpp src\anim\HeroMotion.cpp src\anim\Vault.cpp src\anim\Locomotion.cpp src\anim\Knockdown.cpp
 //       src\anim\Skeleton.cpp src\anim\BodyPlan.cpp src\game\Jumper.cpp src\game\Character.cpp
-//       src\game\Physique.cpp
+//       src\game\Physique.cpp src\body\AirBody.cpp src\body\Dive.cpp src\body\BodyTypes.cpp src\phys\Static.cpp
 //       /Fobuild\tobj\ /Fe:build\jump_feel.exe
 // =============================================================================
 #include <cstdio>
@@ -25,6 +25,7 @@
 #include <cmath>
 #include <vector>
 #include <functional>
+#include "jump_game.h"
 #include "../src/anim/HeroMotion.h"
 #include "../src/anim/Vault.h"
 #include "../src/anim/Locomotion.h"
@@ -42,158 +43,6 @@ static void check(bool ok, const char* what, double got, double lim) {
 }
 static void most(const char* what, double got, double lim)  { check(got <= lim, what, got, lim); }
 static void least(const char* what, double got, double lim) { check(got >= lim, what, got, lim); }
-
-using HeightF = std::function<float(float, float)>;
-static float heightCb(void* u, float x, float z) { return (*static_cast<HeightF*>(u))(x, z); }
-
-struct Move { Vec3 dir; int gait = 0; bool jump = false; };
-
-// ---------------------------------------------------------------------------
-//  One frame of main.cpp, without the city.
-// ---------------------------------------------------------------------------
-struct Game {
-    HumanRig rig;
-    Physique phys = makePhysique(1.79f, 0.0f);
-    Character hero;
-    Locomotion loco;
-    Jumper jumper;
-    HeroMotion motion;
-    Vault vault;
-    Knockdown fall;
-    Pose pose;
-    HeightF ground = [](float, float) { return 0.0f; };
-    std::vector<VaultBox> boxes;
-    VaultOffer offer;
-    float traction = 1.0f, limp = 0.0f;
-
-    int trips = 0, snags = 0, vaults = 0;
-    float t = 0;
-
-    void init(const Vec3& at, float yaw) {
-        rig.build(phys.height);
-        pose.init(rig.skel);
-        hero.init(at, yaw);
-        hero.applyPhysique(phys);
-        hero.setGroundHeight(ground(at.x, at.z));
-        loco.init(&rig);
-        loco.setHeightQuery(heightCb, &ground);
-        loco.reset(hero.state());
-        loco.cfg.snagSpeed = 1.0e3f;
-        jumper.init(); jumper.setBody(phys);
-        jumper.cfg.windup = 0.07f;
-        motion.init(&rig, &loco);
-        motion.setHeightQuery(heightCb, &ground);
-        vault.init(&rig); vault.setBody(phys);
-        fall.init(&rig);
-        fall.setHeightQuery(heightCb, &ground);
-    }
-
-    Vec3 normalAt(float x, float z) const {
-        const float e = 0.35f;
-        return normalize(Vec3(ground(x - e, z) - ground(x + e, z), 2 * e, ground(x, z - e) - ground(x, z + e)));
-    }
-
-    void tripNow(float s) { if (!fall.active()) { fall.trip(hero, s); if (fall.active()) ++trips; } }
-
-    void step(const Move& mIn, float dt) {
-        Move m = mIn;
-        t += dt;
-        const Vec3 at = hero.state().pos;
-        hero.setTraction(traction);
-        hero.setGroundNormal(normalAt(at.x, at.z));
-        hero.setMedium(1, 1, 1);
-        hero.setFloating(false, 0);
-        hero.setGroundHeight(ground(at.x, at.z));
-
-        offer = vault.active() ? vault.offer()
-              : vault.probe(hero.state().pos, hero.state().yaw, hero.groundHeight(),
-                            boxes.empty() ? nullptr : boxes.data(), (int)boxes.size(), heightCb, &ground, hero.state().speed);
-        if (m.jump && offer.ok && !vault.active() && !fall.active() && !jumper.airborne())
-            if (vault.begin(offer, hero.state().pos, hero.state().yaw, hero.state().speed)) ++vaults;
-        if (fall.active() && vault.active()) vault.reset();
-        if (vault.active()) jumper.cancel(nullptr);
-        else if (fall.active()) jumper.cancel(&hero);
-        else {
-            JumpInput ji;
-            ji.pressed = m.jump && !offer.ok;
-            jumper.update(dt, hero, ji);
-            if (jumper.state().landed && !jumper.airborne()) hero.absorbLand(jumper.landingEffort(-jumper.state().landVy));
-        }
-        if (vault.active()) { m.dir = Vec3(); m.gait = 0; }
-        hero.update(m.dir, m.gait, dt);
-        if (!vault.active()) collide();
-
-        if (jumper.state().landed) {
-            const float vy = -jumper.state().landVy;
-            const float hold = jumper.giveWay(hero.traction(), limp, hero.state().speed, jumper.jumped());
-            if (vy > hold) tripNow(clampf(0.28f + (vy - hold) / 2.40f, 0.28f, 1.15f));
-        }
-
-        const bool owned = vault.active();
-        if (owned) {
-            vault.update(dt, pose);
-            hero.setGroundHeight(vault.feet().y);
-            hero.teleport(vault.feet());
-            hero.setYaw(vault.yaw());
-            if (vault.consumeFinished()) {
-                hero.setVelocity(vault.leftoverVel());
-                const float vy = -vault.landing().landVy;
-                hero.absorbLand(jumper.landingEffort(vy));
-                if (vy > jumper.giveWay(hero.traction(), limp, hero.state().speed)) tripNow(vault.tripStrength(hero.traction(), limp));
-            } else hero.setVelocity(Vec3());
-        }
-
-        const CharacterState& cs = hero.state();
-        loco.setGroundY(motion.floorUnder(cs, hero.groundHeight(), !jumper.airborne() && !owned && !fall.active(), dt));
-        if (fall.active()) {
-            fall.update(dt, hero, pose);
-            motion.forget();
-            if (!fall.active()) { loco.reset(hero.state()); loco.absorbLand(hero.recover()); }
-        } else if (owned) {
-            motion.finish(MoveMode::Vault, cs, 0, dt, pose);
-            if (!vault.active()) { motion.land(cs, vault.lead(), 0.0f); loco.absorbLand(hero.recover()); }
-        } else if (jumper.airborne()) {
-            motion.air(jumper.state(), cs, dt, pose);
-            motion.finish(MoveMode::Air, cs, 0, dt, pose);
-        } else {
-            if (jumper.state().landed) { motion.land(cs, motion.lead(), dt); loco.absorbLand(hero.recover()); }
-            loco.update(cs, dt, pose);
-            motion.finish(MoveMode::Gait, cs, jumper.state().windup, dt, pose);
-            Locomotion::Snag sn;
-            while (loco.consumeSnag(sn)) { ++snags; tripNow(clampf(sn.rise / 0.22f, 0.35f, 1.15f)); }
-        }
-    }
-
-    void collide() {
-        const float r = 0.30f;
-        for (const VaultBox& b : boxes) {
-            const Vec3 p = hero.state().pos;
-            if (p.y >= b.center.y + b.half.y - 0.12f) continue;
-            const float cx = clampf(p.x, b.center.x - b.half.x, b.center.x + b.half.x);
-            const float cz = clampf(p.z, b.center.z - b.half.z, b.center.z + b.half.z);
-            const Vec3 d(p.x - cx, 0, p.z - cz);
-            const float dist = lengthXZ(d);
-            if (dist < r && dist > 1e-4f) hero.pushOut(d * ((r - dist) / dist), d * (1.0f / dist));
-        }
-    }
-
-    // Lowest point of a sole over the ground under it, m.
-    float sole(int i) const {
-        const Vec3 a = pose.worldPos[rig.foot[i]];
-        const Quat q = pose.worldRot[rig.foot[i]];
-        float low = 1e9f;
-        const float zs[2] = { -0.055f * rig.scale, rig.plan.ballZ };
-        for (float z : zs) {
-            const Vec3 p = a + rotate(q, Vec3(0, -rig.ankleHeight, z));
-            float d = p.y - ground(p.x, p.z);
-            // Inside the corner of a step it is as deep as the way out, not as high as the step.
-            if (d < 0) for (float o : { 0.01f, 0.02f, 0.03f, 0.04f, 0.06f, 0.08f })
-                for (float s : { -o, o }) if (p.y >= ground(p.x, p.z + s)) d = std::max(d, -o);
-            low = std::min(low, d);
-        }
-        return low;
-    }
-};
 
 // ---------------------------------------------------------------------------
 //  What a run of frames looked like.
@@ -304,7 +153,9 @@ static void testHop() {
         std::printf("  -- %s, 18 jumps\n", kGait[gait]);
         check(trips == 0, "falls nobody asked for", trips, 0);
         most("off his feet, s", down, 0);
-        most("key to lift-off, ms", lift, gait == 0 ? 130 : 40);
+        // From a stand he crouches first: 0.16 s, of which half is the push. It was 130 while the
+        // crouch was too short to be seen. At a run nothing waits. One frame at 30 fps on top.
+        most("key to lift-off, ms", lift, gait == 0 ? 195 : 40);
         if (gait) { least("share of the speed kept over the landing", kept, 0.80); most("back at 95 % of it after, s", back, 0.35); }
         most("hips jolt, m/s in a frame", hips, 4.2);
         most("head or chest jolts, m/s", head, 4.5);

@@ -4,6 +4,9 @@ Reworked 2026-12-24. Measured by `tests/jump_feel.cpp`, which runs the frame of
 `main.cpp` (ground, vault, jumper, controller, landing, pose) at 30, 60 and
 144 fps. A "jolt" is how much a joint's velocity changes in one frame, m/s.
 
+Since 2026-12-25 the crouch, the pose in the air and what a landing looks like by its
+height are in `docs/body/air.md`; the numbers below about edges are from before that.
+
 ## What was wrong, worst first
 
 1. **Every jump at a jog or a sprint ended on the ground.** The landing speed the
@@ -28,7 +31,7 @@ Reworked 2026-12-24. Measured by `tests/jump_feel.cpp`, which runs the frame of
 | time off his feet after one | 1.4 s | 0 |
 | speed kept over the landing (dry ground) | - (fell) | 100 % |
 | key to lift-off, moving, 30 / 60 / 144 fps | 33 / 17 / 7 ms | the same |
-| key to lift-off, standing | one frame | 76-100 ms (knees go down first) |
+| key to lift-off, standing | one frame | 76-100 ms (knees go down first); 167 ms since 2026-12-25, a crouch that can be seen |
 | hips / hand / foot jolt at a hand-over | 11-16 / 65-70 / up to 89 | up to 2.7 / 8 / 6.4 |
 | knee bent backwards in a hop | 36 cm | 0 |
 | walking down stairs: time in the air | 6.4 s | 0 |
@@ -72,7 +75,8 @@ not knock him down (`Crowd`). Cars, fists, bullets and blasts still do.
 flat ground, kerbs, steps and a 1.2 m platform, each dry, on ice, lame and both.
 In the game, `-jumppeople 1|2|3` puts people in the way: no falls at 30, 60, 144 fps.
 
-A real drop still fells and hurts him:
+A real drop still fells and hurts him. **Since 2026-12-25 only one of more than 2.5 of his own height does**, off a
+jump or not, on ice or lame (`docs/body/air.md`); before that it was:
 
 - **off a jump** when the landing is more than 2.3 m below the take-off (2.5 m for a
   jump from a stand), whatever the ground;
