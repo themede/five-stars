@@ -104,7 +104,7 @@ inline void openPit(Sheet4& m) {
 inline GameMesh wear(const Flesh& s) {
     const double t0 = forge::now(); Cage c = Drawer(s).draw(); GameMesh g; g.female = s.b.who.female; 
     Sheet4 m; m.p.resize(c.v.size()); m.f = c.f; m.chart = c.chart; m.seam = c.seam; m.crease = c.crease; g.armRing = c.armRing; g.legRing = c.legRing;
-    for (auto& q : c.v) { m.rest.push_back(q.p); m.fixed.push_back(q.fit == kFixed); m.digit.push_back((uint8_t)q.digit); m.w.push_back(q.w); m.loose.push_back(q.loose); }
+    for (auto& q : c.v) { m.rest.push_back(q.even); m.fixed.push_back(q.fit == kFixed); m.digit.push_back((uint8_t)q.digit); m.w.push_back(q.w); m.loose.push_back(q.loose); }
     std::vector<uint8_t> lost(c.v.size(), 0); forge::parallelFor((int)c.v.size(), [&](int i) { bool miss = false; m.p[i] = meet(s, c.v[i], miss); lost[i] = miss; if (std::fabs(c.v[i].p.x) < 1e-6f) m.p[i].x = 0; }); for (size_t i = 0; i < lost.size(); ++i) if (lost[i]) { ++g.missed; g.lost.push_back(c.v[i].p); }
     relax(s, m, 0, .5f, 6, .010f); untangle(m.p, m.f, m.fixed, 12); g.f[2] = m.f; g.chart[2] = m.chart; g.seam[2] = m.seam; g.count[2] = m.p.size();
     m = divide(m); relax(s, m, .30f, .3f, 4, .006f); untangle(m.p, m.f, m.fixed, 30); g.f[1] = m.f; g.chart[1] = m.chart; g.seam[1] = m.seam; g.count[1] = m.p.size();
