@@ -46,7 +46,7 @@ inline void landmarks(Body& b) {
     // trunk (owner: trunk)
     m("c7", 0, 1.518f, -.062f); m("sternal_notch", 0, 1.458f, .048f); m("sc_joint", .022f, 1.463f, .043f); m("xiphoid", 0, 1.272f, .092f);
     m("rib_low", f ? .100f : .110f, 1.140f, .052f); m("l4", 0, 1.078f, -.062f); m("sacrum", 0, 1.035f, -.070f); m("coccyx", 0, .920f, -.054f);
-    m("iliac_crest", f ? .143f : .140f, f ? 1.054f : 1.062f, -.008f); m("asis", f ? .126f : .122f, f ? 1.002f : 1.008f, .058f); m("psis", f ? .046f : .043f, 1.022f, -.082f);
+    m("iliac_crest", f ? .141f : .130f, f ? 1.064f : 1.072f, -.008f); m("asis", f ? .126f : .122f, f ? 1.002f : 1.008f, .058f); m("psis", f ? .046f : .043f, 1.026f, -.069f);
     m("pubis", f ? .025f : .022f, .915f, .056f); m("ischium", f ? .066f : .058f, .865f, -.042f);
     m("aiis", f ? .105f : .103f, .974f, .037f); m("symphysis", 0, .908f, .058f); m("xiphoid_joint", 0, 1.296f, .086f); m("navel", 0, 1.075f, .100f);
     { const TrunkForm t(b.who); for (const char* n : { "sternal_notch", "sc_joint", "xiphoid", "xiphoid_joint", "rib_low", "navel" }) { Vec3& q = b.marks[n]; q = t.cageMark(q); }
