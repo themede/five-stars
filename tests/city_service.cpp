@@ -300,7 +300,40 @@ static void city(int seed, float hour, bool service, bool tell, float minutes, R
     if (service && !tell) contact(w->service, R);
 }
 
+// Cars that belong to nobody we count (the player parks across the lane) have no number.
+// Taken for one of ours they were looked up far behind the end of the list, and the game fell.
+static void stranger() {
+    RoadNet net; CityMap map; CityFleet fleet; CityService service;
+    NewYork::layRoads(net);
+    map.setRoads(&net);
+    fleet.build(net, map, 3);
+    service.build(net, map, nullptr, &fleet, 0x5E21u);
+    const auto& U = service.units();
+    int one = -1, wrong = 0, met = 0;
+    float longest = 0.0f;
+    Vec3 at, fwd;
+    for (int f = 0; f < 240 * 30; ++f) {
+        for (size_t i = 0; i < U.size() && one < 0; ++i)
+            if (U[i].out() && !U[i].standing() && !U[i].siren && U[i].inside < 0 && U[i].ride.speed() > 5.0f) {
+                one = (int)i; fwd = U[i].ride.forward(); at = U[i].ride.pos() + fwd * (U[i].how.half + 22.0f);
+            }
+        // A wall of them, or it would go round.
+        if (one >= 0) for (int k = -3; k <= 3; ++k) service.seeCar(at + Vec3(fwd.z, 0, -fwd.x) * (2.2f * (float)k), Vec3(), fwd, 2.3f, 1.1f);
+        service.seeFleet(fleet);
+        service.update(1.0f / 30.0f, 13.0f, Vec3(-60, 0, 0));
+        if (one < 0) continue;
+        for (const ServiceUnit& u : U) if (u.out() && u.blocked < 1e8f) {
+            const int what = u.blockedBy / 1000, who = u.blockedBy % 1000;
+            if (what == (int)ServiceSeen::Service && who >= (int)U.size()) ++wrong;
+            if (what == (int)ServiceSeen::Other) { ++met; longest = std::max(longest, u.stuck); }
+        }
+    }
+    check(met > 0 && longest > 20.0f, "somebody stands behind a strange car, s", longest);
+    check(wrong == 0, "... and takes it for one of ours", (float)wrong);
+}
+
 int main(int argc, char** argv) {
+    stranger();
     const float hours[8] = { 7.2f, 8.3f, 11.0f, 13.0f, 15.0f, 18.0f, 21.5f, 1.0f };
     if (argc > 1) {
         const int seed = std::atoi(argv[1]);

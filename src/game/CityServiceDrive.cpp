@@ -50,6 +50,10 @@ void CityService::seeFleet(const CityFleet& f) {
     }
 }
 
+// Who that is, in one number. Somebody without a number of their own counts as nought of
+// their kind: less one it would read as the last of the kind before.
+static int numberOf(const ServiceSeen& o) { return (int)o.what * 1000 + std::max(o.index, 0); }
+
 void CityService::box(const ServiceUnit& u, int i) {
     const WagonSize& z = wagonSize(u.kind);
     Box b;
@@ -188,7 +192,7 @@ bool CityService::mayEnter(ServiceUnit& u, const ServiceCross& c) {
                 if (lengthSq(p - N.pos) > sq(N.radius + 14.0f)) continue;
                 for (float s = c.in; s < c.out + u.how.half && !meets; s += 1.5f) meets = lengthSq(u.ride.at(s) - p) < wide * wide;
             }
-            if (meets) { u.gateBy = (int)o.what * 1000 + o.index; return false; }
+            if (meets) { u.gateBy = numberOf(o); return false; }
             continue;
         }
         if (!in_ && !patient && !u.siren) continue;
@@ -204,7 +208,7 @@ bool CityService::mayEnter(ServiceUnit& u, const ServiceCross& c) {
             for (int part = 0; part < parts; ++part) {
                 const float at = here + x - (part ? 0.5f * (tail + u.how.half) : 0.0f);
                 BoxTouch touch;
-                if (boxesTouch(u.ride.at(at), u.ride.dirAt(at), u.how.half + 0.5f, u.how.wide + 0.2f, p, f, o.half + 0.4f + late * vo, o.wide + 0.2f, touch)) { u.gateBy = (int)o.what * 1000 + o.index; return false; }
+                if (boxesTouch(u.ride.at(at), u.ride.dirAt(at), u.how.half + 0.5f, u.how.wide + 0.2f, p, f, o.half + 0.4f + late * vo, o.wide + 0.2f, touch)) { u.gateBy = numberOf(o); return false; }
             }
         }
     }
@@ -222,12 +226,12 @@ bool CityService::sweeps(ServiceUnit& u, const ServiceCross& c) const {
         if (o.what == ServiceSeen::Person || lengthXZ(o.vel) > 1.0f || std::fabs(o.pos.y - u.ride.pos().y) > 2.5f) continue;
         for (float s = c.in + 2.0f; s < end; s += 2.0f) {
             BoxTouch n;
-            if (boxesTouch(u.ride.at(s), u.ride.dirAt(s), u.how.half, u.how.wide + 0.05f, o.pos, o.fwd, o.half, o.wide, n)) { u.gateBy = (int)o.what * 1000 + o.index; return false; }
+            if (boxesTouch(u.ride.at(s), u.ride.dirAt(s), u.how.half, u.how.wide + 0.05f, o.pos, o.fwd, o.half, o.wide, n)) { u.gateBy = numberOf(o); return false; }
             if (!tows) continue;
             const float in = clampf((s - c.in) / 6.0f, 0.0f, 1.0f) * clampf((c.out + u.how.tail - s) / 10.0f, 0.0f, 1.0f);
             const Vec3 f = u.ride.dirAt(s), p = u.ride.at(s) + rightOf(f) * (2.0f * in * (float)c.turn);
             BoxTouch t;
-            if (boxesTouch(p, f, half, h.wide + 0.25f, o.pos, o.fwd, o.half, o.wide, t)) { u.gateBy = (int)o.what * 1000 + o.index; return false; }
+            if (boxesTouch(p, f, half, h.wide + 0.25f, o.pos, o.fwd, o.half, o.wide, t)) { u.gateBy = numberOf(o); return false; }
         }
     }
     return true;
@@ -386,7 +390,7 @@ void CityService::drive(ServiceUnit& u, float dt) {
         float s = r.meets(at, of, half, wide, front - 0.4f, std::min(till, u.blocked), u.how.wide + room);
         // It begins behind our middle: beside, not in front, unless the way goes on into it.
         if (s < here && s > -1e8f) s = r.meets(at, of, half, wide, front + 1.0f, std::min(till, u.blocked), u.how.wide + std::min(room, 0.12f));
-        if (s < u.blocked) { u.blocked = s; block = &o; u.blockedBy = (int)o.what * 1000 + o.index; }
+        if (s < u.blocked) { u.blocked = s; block = &o; u.blockedBy = numberOf(o); }
     }
     if (block) {
         const float gap = u.blocked - front, vb = std::max(dot(block->vel, r.dirAt(u.blocked)), 0.0f);
