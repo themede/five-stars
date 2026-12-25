@@ -170,7 +170,7 @@ For a smile: pull `pull_zygomaticus_major_to` towards `_from`. For the two ring 
 * `tools\anatomy\test.bat skull`, man and woman: 0 failed for seeds 0 to 6, figures 1 to 7, seeds 7 to 12 as bodybuilder (women: as thin); seeds 0 to 6 tense and at 75 years, figures 1, 3, 4, 5, 7 tense, a thin tense person of 90. 80 runs.
 * Sheet: reads as a skull and neck from front, side and back; last seen before the two reviews.
 * Viewer: bones at 75 years 13 s in all; tense man with muscles 27 s, of it build 13 (up to twice that on a busy computer).
-* Looked at: seeds 1 to 12 of both sexes as bones (`twelve_seeds.png`), ordinary man and woman under skin (`under_skin_before_after.png`), the whole man's neck (`neck_before_after.png`), a tense bodybuilder, a woman of 90 (seed 5), a man of 80. Not looked at after the reviews: the stout figures, other women with muscles, anything at 15 m.
+* Looked at: seeds 1 to 12 of both sexes as bones (`twelve_seeds.png`), ordinary man and woman under skin (`under_skin_before_after.png`), the whole man's neck (`neck_before_after.png`), a tense bodybuilder, a woman of 90 (seed 5), a man of 80. With muscles: figures 1 and 7 as a man, figure 4 as a woman, seed 3 as a man, seed 5 as a woman; figure 7 as a man also under skin. Not looked at after the reviews: anything at 15 m, the other figures under skin.
 * **Not green on the sheet**, so this done criterion is not met: `mesh` FAIL (flipped edges: bones at 75 years 318; woman with muscles 16 053, and 2 loose specks inside out at the thin edge of `temporalis`) and, with muscles only, `unwrap` FAIL (overlap 3.0 %, thousands of tiny pieces). `frontalis` and `platysma` look
   full of holes there; on a finer grid (1 mm) they are whole. Cause and cure: Wiring 1 and 2.
 
