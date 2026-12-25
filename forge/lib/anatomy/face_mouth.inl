@@ -69,7 +69,7 @@ struct Mouth {
     }
     void add(Body& b) const {
         const Mouth m = *this; const int s[2] = { b.rig.head, b.rig.head }; const int h = b.rig.head; (void)s;
-        const Vec3 u0(-ch.x - 8*mm, st.y - 6*mm, ch.z - 18*mm), u1(ch.x + 8*mm, sn.y + 6*mm, st.z + 10*mm), l0(-ch.x - 9*mm, st.y - 25*mm, ch.z - 20*mm), l1(ch.x + 9*mm, st.y + 6*mm, st.z + 9*mm);
+        const Vec3 u0(-ch.x - 12*mm, st.y - 9*mm, ch.z - 22*mm), u1(ch.x + 12*mm, sn.y + 9*mm, st.z + 14*mm), l0(-ch.x - 9*mm, st.y - 25*mm, ch.z - 20*mm), l1(ch.x + 9*mm, st.y + 6*mm, st.z + 9*mm);
         b.add("upper_lip", Layer::Skin, h, [m](const Vec3& w) { const Vec3 p = mir(w); return smax(m.upper(p), -(p.y - m.slitY(p.x) - .15f*mm), .8f*mm); }, u0, u1);
         b.add("lower_lip", Layer::Skin, h, [m](const Vec3& w) { const Vec3 p = mir(w); return smax(m.lower(p), p.y - m.slitY(p.x) + .15f*mm, .8f*mm); }, l0, l1);
         for (int top = 1; top >= 0; --top) { Line g; const std::vector<Tooth> t = row(top != 0, g); std::vector<Knot> k; k.push_back({ Vec3(-g[0].x, g[0].y, g[0].z), 4.3f*mm, 4.4f*mm }); for (size_t i = 0; i < g.size(); ++i) k.push_back({ g[i], 4.3f*mm, (i < 3 ? 4.4f : 6.3f)*mm }); const Tube gum(k, Vec3(0,1,0), 4);

@@ -37,5 +37,5 @@ struct Ear {
         const float air = std::max(edge(q.x, q.y) + 2.5f, (w(q.x, q.y) - q.z)*slope(q.x, q.y))*k; d = smax(d, -air, 2.5f*mm); return smin(d, form(p), 2.6f*mm);
     }
     float cut(const Vec3& p, float d) const { return nearby(p) || (p.x > o.x - 22*mm && length(p - o) < 30*mm) ? smax(d, -sdCapsule(p, canal[0], canal[1], 2.9f*mm), 1.6f*mm) : d; }
-    void add(Body& b) const { const Ear e = *this; const int s[2] = { b.rig.head, b.rig.head }; b.pair("ear", Layer::Skin, s, [e](const Vec3& p) { return e.cut(p, e.form(p)); }, lo - Vec3(3,3,3)*mm, hi + Vec3(3,3,3)*mm); }
+    void add(Body& b) const { const Ear e = *this; const int s[2] = { b.rig.head, b.rig.head }; b.pair("ear", Layer::Skin, s, [e](const Vec3& p) { return e.cut(p, e.form(p)); }, lo - Vec3(6,6,6)*mm, hi + Vec3(6,6,6)*mm); }
 };

@@ -24,14 +24,14 @@ and numbers; no ready-made head was read or measured.
 ## How to use it
 
 ```
-face::soft(b)                    parts with the usual face of a man or a woman
-face::soft(b, look)              another person: see Look in face.h
+face::soft(b)                    parts of the person in b.who: man or woman, variation, age, shape.fat
+face::soft(b, eyeOpen)           the same with the eyes 1 open to 0 shut
 face::dress(b, head)             whole skin: `head` is a field WITHOUT nose, lips, lids and ears
 face::carve(b, p, d)             only the openings
 face::formOf(b)->mouth.red(p)    1 on the red of the lips, for painting
 ```
 
-`Look`: noseLength, noseWidth, noseTip, noseHump, lipFull, mouthWidth, eyeTilt, eyeOpen, crease, earSize, earOut.
+`Look::of(who)` turns `Who` into the measures of the face; nothing else in the face reads `Who::v`.
 
 **Prefer `dress` to `carve`.** The lids need the head's flesh moved out of the way first. `carve` on a skin that has
 grown over the eyes cuts a deep hole instead of laying a lid on the ball. A head given to `dress` must leave out parts of
@@ -57,9 +57,32 @@ An open mouth itself is not built.
 
 ## Landmarks added (skin points, owner: face)
 
-`nose_root`, `pronasale`, `subnasale`, `alare`, `stomion`, `cheilion`, `tragion` in `landmarks.inl`; `endocanthion`,
-`exocanthion` and `face_id` (number of the Form, not a place) are set by `soft`. No mark of others is changed. If the
-skull's `bite_front` and `ear_canal` exist, the teeth and the canal follow them.
+`nose_root`, `subnasale`, `pronasale`, `alare`, `stomion`, `cheilion`, `tragion` come from `faceMarks(b)` in
+`landmarks.inl`. It hangs them on the bone marks `nasion`, `nose_spine`, `nose_side`, `bite_front`, `bite_canine` and
+`ear_canal`, with typical places while the skull does not set them, so the face moves with the skull.
+`endocanthion`, `exocanthion` and `face_id` (number of the Form, not a place) are set by `soft`. No mark of others is changed.
+
+## Spread: how people differ
+
+One sd of each `Variation` number. "Read" means read in a search summary or abstract, not in the full paper.
+
+| Number | One sd | Where from |
+| --- | --- | --- |
+| `noseLength` | 5.5 % | read: 3.8 of 49.4 mm, 3.6 of 47.5; the rest of that comes from `faceLength` through the marks |
+| `noseWidth` | 7.5 % | read: 2.71 of 32.3, 2.92 of 35.2 (Folia Morphologica; which column is which sex is not certain) |
+| tip forward | .9 mm by length, 1.0 by bridge, -.3 by tip | split is ours; read: whole sd 2.0 / 1.9 mm |
+| `noseBridge`, `noseTip` | 1.3 mm, 1.5 mm | memory |
+| `lips` | 24 % man, 20 % woman | read: upper red 5.9 +- 1.62 (pubmed 35290428), 6.47 +- 1.36 (39198279) |
+| `mouthWidth` | 7.5 % | read: 3.92 of 48.9, 4.06 of 51.6 (Folia Morphologica) |
+| `eyeSize` | 4 % wide, 7.5 % high | memory |
+| `eyeTilt` | 2.2 degrees | memory, no source found |
+| `lidFold` | crease and covering fold | memory |
+| `earSize` | 6.5 % | read: 57.62 +- 5.03, both sexes together; within one sex from memory |
+
+* **Age**: the ear grows .22 mm a year (Heathcote 1995, through a review). Thinner lips, a sinking nose tip and a lower
+  eye opening are published as directions; their amounts are from memory.
+* **`shape.fat`**: hollow cheeks and deep eyes when dry, full cheeks and narrower eyes when stout; amounts from memory.
+  `shape.muscle` changes nothing here. The double chin belongs to anat-skin.
 
 ## Numbers
 
@@ -85,28 +108,39 @@ From memory, not checked: radii of ball and cornea, iris, lid thickness, lower t
 
 `tools\anatomy\face_look.bat build` once, then for example
 `tools\anatomy\face_look.bat out.png -shots eye|nose|mouth|ear|teeth|head|all [-f] [-parts] [eyeOpen=0]`.
-It runs on the processor, a few seconds a sheet. The head there is a stand-in made of our own sections, only for
-looking. `-real` puts the face on the skull and muscles of the region instead; `-mesh` meshes every part and counts faults.
+It runs on the processor, a few seconds a sheet. `-seed N` and `-figure 1..7` pick a person, and any
+number of `Variation` can be set by name. The head there is a stand-in made of our own sections, stretched by the same
+`Variation`, only for looking. `-real` puts the face on the skull and muscles of the region instead; `-mesh` meshes
+every part and counts faults.
 
-Proof, `proof/face/`: `man_woman`, `eye` (man, shut, woman), `nose_mouth` (man, then the woman's mouth), `ear`,
-`parts_teeth`, `different_people`. The last row of that one stands on the skull of `claude/anat-skull-a5be9a` at
-549108a in a scratch copy; the ragged places are its unfinished muscles.
+Proof, `proof/face/`: `people_seeds` (seeds 0 to 6, man and woman), `people_figures` (figures 1 to 7), `eye` (man, shut,
+woman), `nose_mouth` (man, then the woman's mouth), `ear`, `parts_teeth`.
 
 ## Checks
 
-* `test.bat face` and `face -f`: 0 failed.
-* `face_look -mesh`, grid 0.7 mm, man and woman, fat 0, .3 and 1: no part open or inside out. `muscle` changes nothing here. A few edges with three or more triangles stay where
-  surfaces nearly touch (teeth, gums, ear, dome of the nose).
-* **Red**: the `mesh` line of `forge look anatomy --set region=5` says FAIL, see Wiring.
+* `test.bat face`, seeds 0 to 6 and figures 1 to 7, man and woman: 28 runs, 0 failed.
+* `face_look -mesh`, grid 0.7 mm, the same 28 people and 8 extremes (every number at +-2.5 sd, also at age 85 with fat 0
+  and 2): no part open or inside out. A few edges with three or more triangles stay where surfaces nearly touch (lids,
+  teeth, gums, ear, dome of the nose).
+* **Red**: some triangles are turned over, see Wiring 1. The `mesh` line of `forge look anatomy --set region=5` said FAIL
+  when last run, before the variation went in; not run since.
+* **Not tested**: the face on a skull that varies. The skull branch did not read `Variation` when this was written.
 
 ## Wiring
 
-1. `anatomy.cpp`, `makeMeshes`: the grid is a fourteenth of the box, up to 2.5 mm, and a lid is 1.9 mm thick. Parts of
+1. `forge/core/field.cpp:62`, `out.orient()` at the end of `surfaceNets`, turns good triangles over: it trusts vertex
+   normals, and at a sharp edge those point anywhere. Woman, seed 3, lower lid: 157 edges walked twice the same way with
+   it, 32 without: two for each of the 16 pinched edges. The same held for every part of that woman, tried in a scratch
+   build. The quads are already wound right, so the call can go; other users of `surfaceNets` were not tried.
+2. A volume should be taken about the middle of the part. From the ground, 1.7 m below, a few turned triangles gave a
+   lid of 1.4 ml a volume of -26 ml, and so "inside out".
+3. `anatomy.cpp`, `makeMeshes`: the grid is a fourteenth of the box, up to 2.5 mm, and a lid is 1.9 mm thick. Parts of
    `Layer::Skin`, `Eye`, `Cartilage` and `Tooth` need `h = .0007f`. Tried and put back on 25 December, before the teeth
    were freed from their gum core: open edges 308 to 0, flipped edges 3236 to 1551, but still FAIL and the run went from
    3 s to 70 s. Not tried again after the last changes.
-2. `skin.h`: use `face::dress` as described above.
-3. The game mesh needs its own loops round lids, lips and nostrils; the slit and the lid edge are finer than any grid.
+4. `skin.h`: use `face::dress` as described above.
+5. The game mesh needs its own loops round lids, lips and nostrils; the slit and the lid edge are finer than any grid.
+6. Skull: the nasal bones should follow `noseBridge`, or a high bridge is all skin.
 
 ## What failed on the way
 
@@ -118,5 +152,6 @@ Proof, `proof/face/`: `man_woman`, `eye` (man, shut, woman), `nose_mouth` (man, 
 ## Left
 
 * Brows, lashes, wrinkles, an open mouth, a smile (muscles pull, PLAN.md section 7).
+* A long, sinking nose (noseTip -2, old) looks a little like a bar from the side; very thin lips leave a hairline gap.
 * The look on the finished skull, muscles and fat has not been judged, only on unfinished ones.
 * Wings of a very wide nose (noseWidth 1.3) look a little like a bar from the front.
