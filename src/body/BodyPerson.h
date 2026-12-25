@@ -100,7 +100,7 @@ protected:
         k.up.setHold(held() || k.air.landing().staysDown);
         k.fall.setSpent(k.air.landing().staysDown);
         if (mode() == BodyMode::Limp && k.limp.settled() && !parts()->asleep())
-            world()->rigids().sleepGroup(parts()->group());
+            parts()->sleep();
         (void)s;
     }
     BodyMode again(BodyMode m, const BodySense& s) override {

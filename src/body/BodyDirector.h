@@ -186,7 +186,8 @@ private:
     bool  m_fresh = false;              // the mode is set, the parts do not have the body yet
     float m_hold = 0.0f;                // s the last holdDown() is still good for
     float m_landing = 0.0f, m_sinceLanding = 9.0f;
-    bool  m_landed = false;
+    bool  m_landed = false, m_met = false;      // m_met: the ground has had him since he lost his feet
+    float m_lain = 0.0f;                // s flat and slow, while the fall is not over yet
     float m_slackFor = 0.0f;            // s in a mode nobody has a skill for
 
     float m_health = 100.0f, m_strain = 0.0f, m_limp[2] = { 0, 0 };

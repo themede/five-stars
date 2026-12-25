@@ -28,7 +28,8 @@ void FallReact::begin(const BodySense& s, const BodyEvent& why) {
     m_loose = 0.0f;
     m_headlong.reset(0.0f);
     m_mood = rnd01();
-    m_ran = lengthXZ(s.comVel) > 3.2f;
+    // A push is not a run, however fast it made him.
+    m_ran = lengthXZ(s.comVel) > (why.kind == BodyEventKind::Push ? 5.0f : 3.2f);
     m_fromY = groundUnder(s, s.com);
     m_roll.reset();
     for (Hand& h : m_hand) h = Hand();

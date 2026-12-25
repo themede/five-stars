@@ -1165,6 +1165,12 @@ void ActiveBody::afterStep(float stepDt) {
 }
 
 bool ActiveBody::asleep() const { return m_active && !m_world->rigids().groupAwake(m_group); }
+void ActiveBody::sleep() {
+    if (!m_active || asleep()) return;
+    m_world->rigids().sleepGroup(m_group);
+    // What it holds now is what it sleeps with, or the next goal is news to it.
+    for (int j = 0; j < kJoints; ++j) m_sleptWith[j] = m_asked[j];
+}
 void ActiveBody::wake() { if (m_active) m_world->rigids().wakeGroup(m_group); }
 
 void ActiveBody::impulse(Part p, const Vec3& J, const Vec3& at) {

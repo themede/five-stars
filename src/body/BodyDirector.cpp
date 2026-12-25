@@ -199,6 +199,8 @@ FallPhase BodyDirector::phase() const {
     case BodyMode::Rise:    return FallPhase::Rising;
     case BodyMode::Limp:    return !m_fresh && (m_sense.at(Part::Chest).touching || m_sense.at(Part::Pelvis).touching)
                                    ? FallPhase::Down : FallPhase::Falling;
+    // Flat on the ground is down, though the limbs are still settling.
+    case BodyMode::Fall:    return m_lain > 0.15f ? FallPhase::Down : FallPhase::Falling;
     default:                return FallPhase::Falling;
     }
 }
@@ -332,7 +334,8 @@ void BodyDirector::begin(BodyMode mode, const BodyEvent& why) {
     m_why = why;
     m_now = nullptr;
     m_fresh = true;
-    m_landed = false;
+    m_landed = m_met = false;
+    m_lain = 0.0f;
     m_landing = 0.0f;
     m_sinceLanding = 9.0f;
     m_near->blows.clear();
@@ -478,7 +481,12 @@ void BodyDirector::noteLanding(float dt) {
         const PartSense& s = m_sense.at(p);
         if (s.touching && s.touchNormal.y > 0.35f) v = std::max(v, s.hitSpeed);
     }
-    if (v < 0.8f) return;
+    const bool flat = !m_fresh && m_sense.up.y < 0.45f && length(m_sense.comVel) < 0.8f &&
+                      (m_sense.at(Part::Chest).touching || m_sense.at(Part::Belly).touching || m_sense.at(Part::Pelvis).touching);
+    m_lain = flat ? m_lain + dt : 0.0f;
+    // Let down by the hands it may never be a blow, but he is on the ground.
+    if (v < 0.8f && (m_met || m_lain <= 0.0f)) return;
+    m_met = true;
     if (m_sinceLanding < tune.landAgain) { m_landing = std::max(m_landing, v); return; }     // the same arrival
     m_landing = v;
     m_landed = true;

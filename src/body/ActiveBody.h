@@ -62,6 +62,7 @@ public:
     // Everything at once, m/s: a car's speed for someone who falls out of it.
     void addVelocity(const Vec3& dv);
     bool asleep() const;
+    void sleep();                      // now, whatever still moves by a hair
     void wake();
     bool gripping(Limb l) const;            // tied to the world right now
     float gripForce(Limb l) const;          // N on that tie, over the last tenth of a second
