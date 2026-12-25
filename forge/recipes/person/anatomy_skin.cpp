@@ -34,7 +34,7 @@ static void addSkin() {
         if (pocket) G.paint = [](const S&, M& m) { m.c = Vec3(.36f,.14f,.13f); m.r = .45f; }; else G.paint = paintSkin; finalizePiece(P[c]); }
 }
 static void addEyes() {
-    for (int i = 0; i < 2; ++i) { Vec3 e = B.at("eye"); if (!i) e.x = -e.x; const float r = .0120f; TriMesh t; surfaceNets([e,r](const Vec3& p) { return length(p-e)-r; }, e-Vec3(.014f,.014f,.014f), e+Vec3(.014f,.014f,.014f), .0011f, t);
+    for (int i = 0; i < 2; ++i) { Vec3 e = B.at("eye"); if (!i) e.x = -e.x; e = uneven(B, e); const float r = .0120f; TriMesh t; surfaceNets([e,r](const Vec3& p) { return length(p-e)-r; }, e-Vec3(.014f,.014f,.014f), e+Vec3(.014f,.014f,.014f), .0011f, t);
         With k; G.atlas = 1; G.shade = kShadeEye; G.w = rigid(B.rig.head); G.dens = 1.5f; G.paint = [e](const S& s, M& m) { const Vec3 d = normalize(s.P-e); const float a = std::acos(clampf(d.z,-1,1))*12.f; m.c = a < 2.0f ? Vec3(.03f,.03f,.03f) : a < 5.8f ? Vec3(.30f,.22f,.13f)*(1+.3f*noise(Vec3(std::atan2(d.y,d.x)*9,a,0))) : Vec3(.86f,.84f,.81f); m.r = .12f; }; ChartOptions co; co.lodErr[1] = .0003f; co.lodErr[2] = .0015f; addTriMesh(t, co); }
 }
 static Recipe anatomy_skin() {
@@ -45,7 +45,7 @@ static Recipe anatomy_skin() {
         const int mu = iparam("muscle", -1, -1, 200, "мышцы, %, -1 как есть"), fa = iparam("fat", -1, -1, 200, "жир, %, -1 как есть"), age = iparam("age", 0, 0, 90, "возраст, 0 как есть"), tense = iparam("tense", 0, 0, 100, "напряжение мышц, %");
         if (mu >= 0) w.shape.setMuscle(mu*.01f); if (fa >= 0) w.shape.fat = fa*.01f; if (age) w.age = (float)std::max(18, age); for (float& q : w.tense) q = tense*.01f;
         const bool real = iparam("real", 0, 0, 1, "0 временные кости и мышцы, 1 настоящие области") != 0;
-        B = real ? person(w) : standin::person(w); skin::Sources src; if (!real) src.carve = standin::carve; else { src.dresses = true; src.carve = [](const Body& b, const Vec3& p, float d) { return face::formOf(b)->dress(p, d); }; } F.reset(new skin::Flesh(B, src)); W = skin::wear(*F); U = skin::unwrapOf(W); if (U[0].uv.empty()) { printf("[anatomy_skin] the unwrap does not fit the cage: forge_test_anatomy_skin -bake\n"); std::exit(1); }
+        B = real ? person(w) : standin::person(w); skin::Sources src; if (!real) src.carve = standin::carve; else { src.dresses = true; src.filling = trunk::inside(B); src.carve = [](const Body& b, const Vec3& p, float d) { return face::formOf(b)->dress(p, d); }; } F.reset(new skin::Flesh(B, src)); W = skin::wear(*F); if (seed) skin::bend(W, [](const Vec3& p) { return uneven(B, p); }); U = skin::unwrapOf(W); if (U[0].uv.empty()) { printf("[anatomy_skin] the unwrap does not fit the cage: forge_test_anatomy_skin -bake\n"); std::exit(1); }
         printf("[anatomy_skin] fat and skin %.1f s, mesh %.1f s, %zu/%zu/%zu triangles, %d rays lost, %d turned over\n", F->seconds, W.seconds, W.f[0].size()*2, W.f[1].size()*2, W.f[2].size()*2, W.missed, W.tangled);
     };
     r.build = [] { addSkin(); addEyes(); };
