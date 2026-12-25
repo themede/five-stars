@@ -13,12 +13,15 @@
 //  grow    thin -> stout -> obese -> bodybuilder -> ordinary while walking: no jump
 //  rates   15 .. 144 frames a second show the same person
 //  stairs  up and down a flight
+//  arms    the trunk opens them as far as it must, at any frame rate
+//  alive   over anim/Alive.h: soles stay, hands that meet stay together
+//  push    pushed people slide and trip no more than without the layer
 //  look    are the figures told apart, by numbers
 //  real    the same in the new bodies, skin against skin. Needs build_carriage\bodies,
 //          made by carriage_bake (see there); says so and passes over it when there are none
 //
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\carriage_test.cpp
-//        src\anim\Carriage.cpp src\anim\Locomotion.cpp src\anim\BodyFit.cpp
+//        src\anim\Carriage.cpp src\anim\Alive.cpp src\anim\Locomotion.cpp src\anim\BodyFit.cpp
 //        src\anim\Seated.cpp src\anim\Swim.cpp src\anim\WeaponHold.cpp
 //        src\game\Character.cpp src\game\Physique.cpp
 //        src\anim\Skeleton.cpp src\anim\BodyPlan.cpp src\render\MeshBuilder.cpp
@@ -491,11 +494,65 @@ static void arms() {
     }
 }
 
+// Standing at ease (anim/Alive.h) and the carriage over it.
+static void alive() {
+    std::printf("alive: 40 s at ease, a cuff pulled at 20 s\n");
+    for (const FigurePerson& p : everybody()) {
+        FigureWalker f, g; f.init(p, true); g.init(p, false); f.living = g.living = true;
+        float ankle = 0, apart = 0, jump[2] = { 0, 0 }, closest = 9; bool finite = true; Vec3 was[2][3], vel[2][3]; int seen = 0;
+        for (int i = 0; i < 60 * 40; ++i) {
+            f.step(1 / 60.0f, order(i < 120 ? Walk : Stand, 0)); g.step(1 / 60.0f, order(i < 120 ? Walk : Stand, 0));
+            if (i == 1200) { f.alive.play(Alive::Idle::Sleeve); g.alive.play(Alive::Idle::Sleeve); }
+            if (i < 300) continue;
+            const HumanRig& r = f.w.rig;
+            const auto P = [](const FigureWalker& w, int b) { return w.w.pose.worldPos[(size_t)b]; };
+            for (int s = 0; s < 2; ++s) ankle = std::max(ankle, length(P(f, r.foot[s]) - f.plain.worldPos[(size_t)r.foot[s]]));
+            const float a = length(P(f, r.hand[0]) - P(f, r.hand[1])), b = length(f.plain.worldPos[(size_t)r.hand[0]] - f.plain.worldPos[(size_t)r.hand[1]]);
+            closest = std::min(closest, b);
+            if (b < 0.20f * r.scale) apart = std::max(apart, std::fabs(a - b));
+            const int joints[3] = { r.head, r.hand[0], r.hand[1] };
+            for (int k = 0; k < 2; ++k) for (int j = 0; j < 3; ++j) {
+                const Vec3 now = P(k ? g : f, joints[j]), v = (now - was[k][j]) * 60.0f;
+                if (seen > 1) jump[k] = std::max(jump[k], length(v - vel[k][j]));
+                was[k][j] = now; vel[k][j] = v; finite = finite && std::isfinite(now.x + now.y + now.z);
+            }
+            ++seen;
+        }
+        check(p.name + ": ankles stay, m", ankle, 0, 0.0015);
+        check(p.name + ": hands that meet stay together (" + std::to_string(closest).substr(0, 4) + "), m", closest < 0.20f ? apart : 9, 0, 0.03);
+        // A joint of theirs changes by 0.44 to 0.52 in a steady walk (part grow).
+        check(p.name + ": jump of a hand, m/s a frame", jump[0], 0, 0.44);
+        check(p.name + ": finite", finite, 1, 1);
+    }
+}
+
+// Pushed as people push. The layer may not make anybody slide on: that is what a fall asks for
+// (main.cpp and Crowd.cpp: slideExcess over 3.6).
+static void push() {
+    std::printf("push: from the side and from behind, walking, jogging, stopping\n");
+    for (const FigurePerson& p : everybody()) {
+        float slide[2] = { 0, 0 }, way[2] = { 0, 0 }; int snags[2] = { 0, 0 };
+        for (int layer = 0; layer < 2; ++layer) for (What what : { Stand, Walk, Jog, Stop }) for (int side = 0; side < 2; ++side) {
+            FigureWalker f; f.init(p, layer != 0); Vec3 at;
+            for (int i = 0; i < 60 * 7; ++i) {
+                f.step(1 / 60.0f, order(what, (float)i / 60));
+                if (i % 90 == 89 && i > 180) { if (i < 270) at = f.w.body.state().pos; f.w.body.addImpulse(side ? Vec3(1.8f, 0, 0) : Vec3(0, 0, 1.8f)); }
+                slide[layer] = std::max(slide[layer], f.w.body.slideExcess());
+                Locomotion::Snag sn; while (f.w.loco.consumeSnag(sn)) ++snags[layer];
+            }
+            if (what == Stand) way[layer] = std::max(way[layer], length(f.w.body.state().pos - at));
+        }
+        check(p.name + ": sliding on past that without the layer, m/s", slide[1] - slide[0], -9, 0.15);
+        check(p.name + ": pushed off the spot further, m", way[1] - way[0], -9, 0.05);
+        check(p.name + ": trips more", snags[1] - snags[0], -99, 0);
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "table")) { table(); return 0; }
     if (argc > 1 && !std::strcmp(argv[1], "girth")) { girth(); return 0; }
     const struct { const char* name; void (*run)(); } parts[] = {
-        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "arms", arms } };
+        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "arms", arms }, { "alive", alive }, { "push", push } };
     int ran = 0;
     for (const auto& p : parts) {
         bool want = argc < 2;

@@ -14,7 +14,7 @@
 //
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /MP /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE
 //        /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\"
-//        tests\carriage_view.cpp src\anim\Carriage.cpp src\anim\Locomotion.cpp src\anim\BodyFit.cpp
+//        tests\carriage_view.cpp src\anim\Carriage.cpp src\anim\Alive.cpp src\anim\Locomotion.cpp src\anim\BodyFit.cpp
 //        src\anim\Seated.cpp src\anim\SitDown.cpp src\anim\VehicleEntry.cpp src\anim\Swim.cpp src\anim\WeaponHold.cpp
 //        src\game\Character.cpp src\game\Physique.cpp
 //        src\anim\Skeleton.cpp src\anim\BodyPlan.cpp src\anim\Hands.cpp src\vehicle\Locators.cpp src\vehicle\Chassis.cpp

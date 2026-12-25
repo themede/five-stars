@@ -112,6 +112,7 @@ private:
     void  dropArms();
     void  grow(float dt);
     void  arms(float w, float low, float dt, Pose& pose);
+    void  reach(int i, const Vec3& at, const Vec3& towards, Pose& pose) const;
     float inside(const Pose& pose, const Vec3& p, float skin) const;
 
     const HumanRig* m_rig = nullptr;
@@ -122,7 +123,7 @@ private:
     float  m_run = 0.0f;
     Soft   m_load, m_stairs;
     float  m_allow = 1.0f, m_arms = 1.0f, m_low = 1.0f;
-    Soft   m_open[2], m_fore[2];
+    Soft   m_open[2], m_fore[2], m_met;
     float  m_most[2] = { 0, 0 }, m_mostFore[2] = { 0, 0 };
     float  m_planted[2] = { 0, 0 };
 };

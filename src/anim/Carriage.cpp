@@ -99,6 +99,7 @@ void wearShape(BodyPlan& p, const FigureShape& shape, float female) {
 // ---------------------------------------------------------------------------
 void Carriage::dropArms() {
     for (int i = 0; i < 2; ++i) { m_open[i] = m_fore[i] = Soft(); m_most[i] = m_mostFore[i] = 0.0f; }
+    m_met = Soft();
 }
 
 void Carriage::Soft::step(float to, float hz, float dt) {
@@ -278,6 +279,29 @@ void Carriage::arms(float w, float low, float dt, Pose& pose) {
     }
 }
 
+// The wrist to `at`, the elbow on the side of `towards`. Both bones are turned the short
+// way from where they were, so that no sleeve twists.
+void Carriage::reach(int i, const Vec3& at, const Vec3& towards, Pose& pose) const {
+    const HumanRig& rig = *m_rig;
+    const Skeleton& sk = rig.skel;
+    const Vec3 S = pose.worldPos[(size_t)rig.upperarm[i]], E = pose.worldPos[(size_t)rig.lowerarm[i]];
+    const float L1 = length(E - S), L2 = length(pose.worldPos[(size_t)rig.hand[i]] - E), d = clampf(length(at - S), std::fabs(L1 - L2) + 0.01f, (L1 + L2) * 0.998f);
+    const Vec3 u = normalizeSafe(at - S, Vec3(0, -1, 0)), pole = towards - S;
+    const Vec3 v = normalizeSafe(pole - u * dot(pole, u), Vec3(0, 0, -1));
+    const float c = clampf((L1 * L1 + d * d - L2 * L2) / (2.0f * L1 * d), -1.0f, 1.0f);
+    const Vec3 e = S + u * (L1 * c) + v * (L1 * std::sqrt(std::max(0.0f, 1.0f - c * c)));
+    const auto swing = [&](int bone, const Vec3& from, const Vec3& to) {
+        const Vec3 a = normalizeSafe(from, Vec3(0, -1, 0)), b = normalizeSafe(to, a), x = cross(a, b);
+        const float l = length(x);
+        if (l > 1e-6f) pose.setWorldRot(sk, bone, Quat::axisAngle(x * (1.0f / l), std::atan2(l, dot(a, b))) * pose.worldRot[(size_t)bone]);
+    };
+    swing(rig.upperarm[i], E - S, e - S);
+    pose.computeWorld(sk);
+    const Vec3 el = pose.worldPos[(size_t)rig.lowerarm[i]];
+    swing(rig.lowerarm[i], pose.worldPos[(size_t)rig.hand[i]] - el, S + u * d - el);
+    pose.computeWorld(sk);
+}
+
 void Carriage::grow(float dt) {
     // Growing stout takes weeks. A figure changed in one frame is walked into over
     // some seconds, slowly enough for the sole that is down not to turn on the spot.
@@ -335,6 +359,18 @@ void Carriage::update(const CarriageInput& in, const CharacterState& cs, const L
     const Vec3 hipWas[2] = { pose.worldPos[(size_t)rig.thigh[0]], pose.worldPos[(size_t)rig.thigh[1]] };
     const Quat facing = pose.worldRot[(size_t)rig.root], unface = conjugate(facing);
     const Quat chestWas = pose.worldRot[(size_t)rig.chest], headWas = pose.worldRot[(size_t)rig.head];
+
+    // Hands that have met (a cuff pulled straight) stay together: seen from the chest.
+    Vec3 wristIn[2], elbowIn[2]; Quat palmIn[2];
+    for (int i = 0; i < 2; ++i) {
+        const Quat in01 = conjugate(chestWas); const Vec3 c = pose.worldPos[(size_t)rig.chest];
+        wristIn[i] = rotate(in01, pose.worldPos[(size_t)rig.hand[i]] - c); elbowIn[i] = rotate(in01, pose.worldPos[(size_t)rig.lowerarm[i]] - c);
+        palmIn[i] = in01 * pose.worldRot[(size_t)rig.hand[i]];
+    }
+    // Known early and forgotten late: the way between the two is one of time, not of place.
+    const float meeting = smoothstep01((0.62f - length(wristIn[1] - wristIn[0]) / rig.scale) / 0.12f) * smoothstep01((std::min(wristIn[0].z, wristIn[1].z) / rig.scale - 0.04f) / 0.10f);
+    m_met.step(meeting * (1.0f - moving), meeting > m_met.x ? 4.0f : 1.8f, dt);
+    const float met = saturate(m_met.x);
 
     // ---- hips
     const float sway = m.sway * s * lerpf(1.0f, 0.55f, run) * (1.0f + 0.25f * stairs) * lerpf(0.3f, 1.0f, low) * w;
@@ -415,6 +451,17 @@ void Carriage::update(const CarriageInput& in, const CharacterState& cs, const L
         }
         pose.computeWorld(sk);
         arms(w * hold, low, dt, pose);
+        pose.computeWorld(sk);
+        if (met * hold > 0.0f) {
+            const Quat chest = pose.worldRot[(size_t)rig.chest]; const Vec3 c = pose.worldPos[(size_t)rig.chest];
+            const Vec3 out(0, 0, 0.110f * std::max(m.bellyZ, 0.0f) * rig.scale);        // in front of what is there
+            for (int i = 0; i < 2; ++i) {
+                const Vec3 to = c + rotate(chest, wristIn[i] + out);
+                const Vec3 elbows = c + rotate(chest, elbowIn[i] + Vec3(sideOf(i) * 0.14f * std::max(m.chestX, 0.0f) * rig.scale, 0, 0));
+                reach(i, lerp(pose.worldPos[(size_t)rig.hand[i]], to, met * hold), lerp(pose.worldPos[(size_t)rig.lowerarm[i]], elbows, met * hold), pose);
+                pose.setWorldRot(sk, rig.hand[i], slerp(pose.worldRot[(size_t)rig.hand[i]], chest * palmIn[i], met * hold));
+            }
+        }
     }
     pose.computeWorld(sk);
 }
@@ -480,23 +527,9 @@ void Carriage::seat(float dt, Pose& pose) {
     arms(1.0f - down, 1.0f, dt, pose);
     pose.computeWorld(sk);
     if (down > 0.0f) for (int i = 0; i < 2; ++i) {
-        const Vec3 S = pose.worldPos[(size_t)rig.upperarm[i]], E = pose.worldPos[(size_t)rig.lowerarm[i]], at = lerp(pose.worldPos[(size_t)rig.hand[i]], hand[i], down);
-        const float L1 = length(E - S), L2 = length(pose.worldPos[(size_t)rig.hand[i]] - E), d = clampf(length(at - S), std::fabs(L1 - L2) + 0.01f, (L1 + L2) * 0.998f);
-        const Vec3 u = normalizeSafe(at - S, Vec3(0, -1, 0));
-        const Vec3 pole = lerp(E, elbow[i], down) - S + right * (sideOf(i) * 0.20f * (std::max(m.chestX, 0.0f) + 0.5f * std::max(m.bellyX, 0.0f)) * k * down);
-        const Vec3 v = normalizeSafe(pole - u * dot(pole, u), right * sideOf(i));
-        const float c = clampf((L1 * L1 + d * d - L2 * L2) / (2.0f * L1 * d), -1.0f, 1.0f);
-        const Vec3 e = S + u * (L1 * c) + v * (L1 * std::sqrt(std::max(0.0f, 1.0f - c * c)));
-        // Turned the short way from where they were, so that no sleeve twists.
-        const auto swing = [&](int bone, const Vec3& from, const Vec3& to) {
-            const Vec3 a = normalizeSafe(from, Vec3(0, -1, 0)), b = normalizeSafe(to, a), x = cross(a, b);
-            const float l = length(x);
-            if (l > 1e-6f) pose.setWorldRot(sk, bone, Quat::axisAngle(x * (1.0f / l), std::atan2(l, dot(a, b))) * pose.worldRot[(size_t)bone]);
-        };
-        swing(rig.upperarm[i], E - S, e - S);
-        pose.computeWorld(sk);
-        const Vec3 el = pose.worldPos[(size_t)rig.lowerarm[i]];
-        swing(rig.lowerarm[i], pose.worldPos[(size_t)rig.hand[i]] - el, S + u * d - el);
+        const Vec3 at = lerp(pose.worldPos[(size_t)rig.hand[i]], hand[i], down);
+        const Vec3 elbows = lerp(pose.worldPos[(size_t)rig.lowerarm[i]], elbow[i], down) + right * (sideOf(i) * 0.20f * (std::max(m.chestX, 0.0f) + 0.5f * std::max(m.bellyX, 0.0f)) * k * down);
+        reach(i, at, elbows, pose);
         pose.setWorldRot(sk, rig.hand[i], palm[i]);
     }
     pose.computeWorld(sk);

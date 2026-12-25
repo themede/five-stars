@@ -8,6 +8,7 @@
 // =============================================================================
 #pragma once
 #include <memory>
+#include "../src/anim/Alive.h"
 #include "../src/anim/Carriage.h"
 #include "carriage_body.h"
 #include "skeleton_gait.h"
@@ -183,6 +184,8 @@ inline float stairsAt(void*, float, float z) {
 }
 
 struct FigureWalker {
+    Alive      alive;                // stands at ease under the carriage, when asked for
+    bool       living = false;
     GaitWalker w;                    // rig, controller, gait, pose, mesh
     Carriage   carriage;
     LocoConfig base;
@@ -200,6 +203,7 @@ struct FigureWalker {
         w.body.applyPhysique(p.phys);
         w.loco = Locomotion();
         base = w.loco.cfg; move = w.body.config;
+        alive.init(&w.rig, 7);
         carriage.init(&w.rig);
         carriage.setBody(p.shape, p.phys);
         if (on) w.loco.cfg = carriage.gait(base);
@@ -219,6 +223,7 @@ struct FigureWalker {
         }
         w.body.update(c.dir * (on ? carriage.stairPace() : 1.0f), c.gait, dt);
         w.loco.update(w.body.state(), dt, w.pose);
+        if (living) alive.update(AliveInput(), w.body.state(), w.loco, dt, w.pose);
         plain = w.pose;
         if (on) carriage.update(in, w.body.state(), w.loco, dt, w.pose);
     }
