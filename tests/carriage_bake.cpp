@@ -19,9 +19,7 @@ using namespace anat;
 static bool bake(const std::string& folder, int figure, bool female, float age) {
     Who w; w.female = female; w.age = age; w.shape = pm::figureShape((pm::Figure)figure);
     const Body b = person(w);
-    skin::Sources src; src.dresses = true;
-    src.carve = [](const Body& q, const Vec3& p, float d) { return face::formOf(q)->dress(p, d); };
-    const skin::Flesh f(b, src);
+    const skin::Flesh f(b);
     const skin::GameMesh g = skin::wear(f);
     pm::BakedBody o;
     const auto& P = g.bind(1); const auto& N = g.bindN(1);

@@ -83,13 +83,14 @@ Manner mannerOf(const FigureShape& shape, const Physique& who, uint32_t seed) {
             by = clampf(by, -2.2f, 2.2f);
             *habits[i].of += habits[i].spread * (habits[i].more ? (i == plain ? std::fabs(by) : std::max(by, 0.0f)) : by);
         }
+        m.swing = std::max(m.swing, -0.85f);                   // never the wrong way round
     }
 
     // Girths, fitted to the bodies of forge/lib/anatomy (carriage_test girth): a power of
     // the mass this much fat makes of the same lean body, and a share per unit of muscle.
     // A woman's waist and ribs stay narrower.
     const float grown = std::log((1.0f - fatShareOf(0.3f, female)) / (1.0f - fatShareOf(fat, female)));
-    const float place = shape.fatPlace, slim = female * std::min(stout, 1.0f);
+    const float place = clampf(shape.fatPlace, -1.0f, 1.0f), slim = female * std::min(stout, 1.0f);
     const auto thick = [&](float exponent, float muscle) { return std::exp(exponent * grown) * (1.0f + muscle) - 1.0f; };
     const float trunk = over(0.5f * (g[kChestMuscles] + g[kBackMuscles]));
     m.hipsX    = thick(0.46f + 0.10f * place, 0.0f);
@@ -135,6 +136,7 @@ void Carriage::Soft::step(float to, float hz, float dt) {
     const float w = TWO_PI * hz, e = std::exp(-w * dt), y = x - to, c = (v + w * y) * dt;
     x = to + (y + c) * e;
     v = (v - w * c) * e;
+    if (!std::isfinite(x + v)) { x = std::isfinite(to) ? to : 0.0f; v = 0.0f; }     // one bad frame, not for good
 }
 
 void Carriage::reset() {
@@ -196,10 +198,12 @@ MoveConfig Carriage::tune(const MoveConfig& base) const {
 }
 
 float Carriage::stairPace() const {
+    if (m_missed > 2) return 1.0f;                             // somebody else has the body: no stair known
     return 1.0f - 0.53f * oneTread() - 0.05f * saturate(m_stairs.x) * m_now.heavy;
 }
 
 float Carriage::oneTread() const {
+    if (m_missed > 2) return 0.0f;
     return smoothstep01((m_now.care + 1.2f * m_now.heavy - 0.25f) / 0.55f) * saturate(m_stairs.x) * (1.0f - m_run);
 }
 
@@ -361,33 +365,38 @@ void Carriage::update(const CarriageInput& in, const CharacterState& cs, const L
     dt = dt > 1.0e-4f ? std::min(dt, 0.1f) : 1.0e-4f;         // a NaN too
     grow(dt);
     // Back from a fall or a car: the manner comes in again, it is not there at once.
-    if (m_missed > 2) m_allow = 0.0f;
+    if (m_missed > 2) { m_allow = 0.0f; m_stairs = m_load = Soft(); m_grounded = false; }
     m_missed = 0;
     m_allow = moveTowards(m_allow, in.allow > 0.5f ? 1.0f : 0.0f, dt / 0.15f);
-    m_arms = moveTowards(m_arms, saturate(in.arms), dt / 0.15f);
-    m_low = 1.0f - saturate(cs.crouch);
+    if (std::isfinite(in.arms)) m_arms = moveTowards(m_arms, saturate(in.arms), dt / 0.15f);
+    if (std::isfinite(cs.crouch)) m_low = 1.0f - saturate(cs.crouch);
 
     // Whose turn it is to carry, and whether the feet stand on two heights.
     const float moving = smoothstep01(loco.gaitIntensity());
     const bool up[2] = { loco.legDebug(0).swinging, loco.legDebug(1).swinging };
     m_load.step(((up[0] ? 1.0f : 0.0f) - (up[1] ? 1.0f : 0.0f)) * moving, 2.4f, dt);
-    m_run = loco.running();
+    if (std::isfinite(loco.running())) m_run = loco.running();
     // A foot not down yet since the start stands where the other one does.
     if (!m_grounded && !(up[0] && up[1])) { m_grounded = true; m_planted[0] = m_planted[1] = loco.legDebug(up[0] ? 1 : 0).contact.y; }
     for (int i = 0; i < 2; ++i) if (!up[i]) m_planted[i] = loco.legDebug(i).contact.y;
-    float riser = std::fabs(m_planted[0] - m_planted[1]);
+    const auto isStep = [&](float rise) { return smoothstep01((std::fabs(rise) / m_rig->legScale - 0.09f) / 0.05f); };
+    float seen = isStep(m_planted[0] - m_planted[1]);
     if (m_height && moving > 0.0f && !m_now.ordinary()) {
-        // From a foot behind to the next plant and a little on: the tallest single step.
-        const Vec3 ahead = rotate(Quat::rotY(cs.yaw), Vec3(0, 0, 1));
+        // From a foot behind to the plant after next, the way they go. Two steps are a stair;
+        // one is a kerb and only looked at; a wall or a drop is neither.
+        const Vec3 way(cs.velocity.x, 0.0f, cs.velocity.z);
+        const Vec3 ahead = lengthSq(way) > 0.04f ? normalize(way) : rotate(Quat::rotY(cs.yaw), Vec3(0, 0, 1));
         const float from = -0.25f, each = 0.11f;
-        riser = 0.0f;
+        float steps = 0.0f;
         float last = m_height(m_heightUser, cs.pos.x + ahead.x * from, cs.pos.z + ahead.z * from);
-        for (int i = 1; i <= 10; ++i) {
+        for (int i = 1; i <= 12; ++i) {
             const float d = from + each * (float)i, y = m_height(m_heightUser, cs.pos.x + ahead.x * d, cs.pos.z + ahead.z * d);
-            riser = std::max(riser, std::fabs(y - last)); last = y;
+            if (std::fabs(y - last) < 0.30f * m_rig->legScale) steps += isStep(y - last);
+            last = y;
         }
+        seen = steps <= 1.0f ? 0.25f * steps : saturate(0.25f + 0.75f * (steps - 1.0f));
     }
-    const float seen = moving * smoothstep01((riser / m_rig->legScale - 0.09f) / 0.05f);
+    seen *= moving;
     m_stairs.step(seen, seen > m_stairs.x ? 1.4f : 0.8f, dt);
 
     if (m_now.ordinary()) { dropArms(); return; }

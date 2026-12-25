@@ -80,9 +80,11 @@ struct CarriageInput {
 
 class Carriage {
 public:
-    void init(const HumanRig* rig) { m_rig = rig; reset(); }
+    void init(const HumanRig* rig) { m_rig = rig; m_known = false; reset(); }
     void reset();                                            // forgets the motion, keeps the body
-    // May be said every frame. The first body is there at once, the next ones are grown into.
+    // Say it every frame, also while something else has the body (a fall, a car): frames said
+    // without an update() are how the manner knows to come back softly. The first body is
+    // there at once, the next ones are grown into.
     void setBody(const FigureShape& shape, const Physique& who, uint32_t seed = 0) { setManner(mannerOf(shape, who, seed)); }
     void setManner(const Manner& m);
 

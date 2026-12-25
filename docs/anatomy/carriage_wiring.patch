@@ -1,20 +1,38 @@
 diff --git a/src/game/Crowd.cpp b/src/game/Crowd.cpp
-index 6858b46..7b23f78 100644
+index 6858b46..7d33705 100644
 --- a/src/game/Crowd.cpp
 +++ b/src/game/Crowd.cpp
-@@ -166,6 +166,11 @@ void Crowd::init(HumanRig* meshRig, int count, uint32_t seed, float radius) {
+@@ -45,6 +45,7 @@ void Crowd::setHeightQuery(Locomotion::HeightFn fn, void* user) {
+     m_heightUser = user;
+     for (Actor& a : m_actors) {
+         a.loco.setHeightQuery(fn, user);
++        a.carriage.setHeightQuery(fn, user);
+         a.fall.setHeightQuery(fn, user);
+         plantOnGround(a);
+     }
+@@ -166,6 +167,13 @@ void Crowd::init(HumanRig* meshRig, int count, uint32_t seed, float radius) {
          a.loco.cfg.armSwingGain   *= rndRange(0.80f, 1.25f);
          a.loco.cfg.stanceWidth    += rndRange(-0.012f, 0.022f);
          a.loco.cfg.toeOutAngle    += rndRange(-0.06f, 0.10f);
 +        a.carriage.init(&a.rig);
-+        a.carriage.setBody(a.shape, a.phys);
++        a.ownWalk = (seed + (uint32_t)i * 3571u) | 1u;
++        a.carriage.setBody(a.shape, a.phys, a.ownWalk);
++        a.carriage.setHeightQuery(m_heightFn, m_heightUser);
 +        a.gaitOwn = a.loco.cfg;
 +        a.moveOwn = a.ctrl.config;
 +        a.loco.cfg = a.carriage.gait(a.gaitOwn);
          a.loco.setHeightQuery(m_heightFn, m_heightUser);
          a.loco.reset(a.ctrl.state());
          plantOnGround(a);
-@@ -690,7 +695,9 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
+@@ -316,6 +324,7 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
+ 
+     for (int i = 0; i < (int)m_actors.size(); ++i) {
+         Actor& a = m_actors[i];
++        a.carriage.setBody(a.shape, a.phys, a.ownWalk);     // also while they lie: that is how the manner comes back softly
+         plantOnGround(a);
+         a.ctrl.setWind(m_wind);
+         Vec3 p = a.pos();
+@@ -690,7 +699,9 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
              }
          }
  
@@ -25,7 +43,7 @@ index 6858b46..7b23f78 100644
          a.ctrl.addImpulse(a.brush.push(dt, a.ctrl.state().velocity));
      }
  }
-@@ -1532,6 +1539,9 @@ void Crowd::animate(float dt) {
+@@ -1532,6 +1543,9 @@ void Crowd::animate(float dt) {
              if (!a.fall.active() && a.ctrl.slideExcess() > 3.60f &&
                  a.ctrl.traction() < 0.62f)
                  a.fall.slip(a.ctrl, saturate((a.ctrl.slideExcess() - 3.20f) / 2.40f));
@@ -36,7 +54,7 @@ index 6858b46..7b23f78 100644
          }
          const bool handsUp = a.fists.busy() || a.fists.guarding();
 diff --git a/src/game/Crowd.h b/src/game/Crowd.h
-index 1beac11..6b498b9 100644
+index 1beac11..28d0dec 100644
 --- a/src/game/Crowd.h
 +++ b/src/game/Crowd.h
 @@ -26,6 +26,7 @@
@@ -47,7 +65,7 @@ index 1beac11..6b498b9 100644
  #include "../anim/Knockdown.h"
  #include "../anim/Melee.h"
  #include "../touch/BodyContact.h"
-@@ -83,6 +84,10 @@ struct Actor {
+@@ -83,6 +84,11 @@ struct Actor {
      HumanRig   rig;             // ... and a skeleton built at that height
      Character  ctrl;
      Locomotion loco;
@@ -55,11 +73,12 @@ index 1beac11..6b498b9 100644
 +    Carriage   carriage;        // how that body carries itself
 +    LocoConfig gaitOwn;         // as rolled at birth, before the carriage
 +    MoveConfig moveOwn;
++    uint32_t   ownWalk = 0;     // habits of their own
      Knockdown  fall;            // owns the body while it is off its feet
      Underfoot  under;           // the feet over whoever lies in the way
      Melee      fists;
 diff --git a/src/main.cpp b/src/main.cpp
-index 436cbc3..4ee388d 100644
+index a9b4393..0f43348 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -197,6 +197,7 @@
@@ -82,7 +101,15 @@ index 436cbc3..4ee388d 100644
  
      // Over a lip, Space is a climb, not a hop. Same split as the jump: the
      // probe is geometry, the pose is a path of feet and hands.
-@@ -4246,7 +4252,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+@@ -1609,6 +1615,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+         LooseWorld::Support s;
+         return f->onLid && f->loose->lidAt(x, z, s) && s.ok ? std::max(h, s.y) : h;
+     }, &heroFloor);
++    heroCarriage.setHeightQuery(&Ground::heightCb, &ground);
+     heroFall.setHeightQuery(&Ground::heightCb, &ground);
+     heroAir.setHeightQuery(&Ground::heightCb, &ground);
+     crowd.setHeightQuery(&Ground::heightCb, &ground);
+@@ -4249,7 +4256,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                              jumper.airborne() || aboard() || carplay.approaching() ||
                                              seatUse().on() || taxi.seated(),
                                    moveDir, gait);
@@ -94,7 +121,7 @@ index 436cbc3..4ee388d 100644
          heroWalls.soften(dt, hero);
          const bool brushOff = heroFall.active() || pathOwns() || swimming || brawling ||
                                driving || aboard() || taxi.seated();
-@@ -4809,6 +4818,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+@@ -4812,15 +4822,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
              fists.reset();
          } else if (seatUse().holds()) {
              pose = seatUse().pose();
@@ -102,7 +129,26 @@ index 436cbc3..4ee388d 100644
              heroMotion.forget();
              fists.reset();
          } else if (airOwned) {
-@@ -4870,6 +4880,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+             fists.reset();
+             heroMotion.finish(airRolls ? MoveMode::Air : MoveMode::Vault, cs, 0.0f, dt, pose);
+             if (!heroAir.owns()) heroMotion.land(cs, heroAir.lead(), 0.0f);
++            heroCarriage.update(CarriageInput{ 0.0f, 0.0f }, cs, loco, dt, pose);      // his manner leaves softly
+         } else if (vaultOwned) {
+             fists.reset();
+             heroMotion.finish(MoveMode::Vault, cs, 0.0f, dt, pose);
++            heroCarriage.update(CarriageInput{ 0.0f, 0.0f }, cs, loco, dt, pose);      // his manner leaves softly
+             if (!heroVault.active()) {
+                 heroMotion.land(cs, heroVault.lead(), 0.0f);
+                 loco.absorbLand(hero.recover());
+@@ -4829,6 +4842,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+             heroMotion.air(jumper.state(), cs, dt, pose);
+             heroAir.air(jumper.state(), cs, heroMotion.lead(), unarmed ? 1.0f : 0.0f, dt, pose);
+             heroMotion.finish(MoveMode::Air, cs, 0.0f, dt, pose);
++            heroCarriage.update(CarriageInput{ 0.0f, 0.0f }, cs, loco, dt, pose);      // his manner leaves softly
+             fists.reset();
+         } else {
+             if (jumper.state().landed) {
+@@ -4873,6 +4887,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
              // Breath, gaze and standing at ease, under the fists and the weapon.
              live.allow = !aiming && !fistsUp && !fists.guarding() && !heroFall.active() ? 1.0f : 0.0f;
              if (!noAlive) heroAlive.update(live, cs, loco, dt, pose);

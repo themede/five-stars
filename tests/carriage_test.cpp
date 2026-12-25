@@ -653,8 +653,8 @@ static void ends() {
     int broken = 0, moved = 0; float worst = 0, open = 0;
     for (int n = 0; n < 240; ++n) {
         FigureShape shape; for (float& m : shape.muscle) m = R(-0.3f, 2.6f); shape.fat = R(-0.2f, 2.4f); shape.fatPlace = R(-1.3f, 1.3f);
-        const float age = R(18, 95), female = R(0, 1) > 0.5f ? 1.0f : 0.0f;
-        FigurePerson p = personOf(FigureShape(), "any", age, female, R(1.45f, 2.05f)); p.shape = shape;
+        const float age = R(18, 95), female = saturate(R(-0.6f, 1.6f));
+        FigurePerson p = personOf(FigureShape(), "any", age, female, R(1.45f, 2.05f)); p.shape = shape; p.seed = (uint32_t)(n % 3) * 91u;
         FigureWalker f; f.init(p, true); f.living = n % 2 == 0; bool fine = true; float off = 0;
         const What doing[4] = { (What)(int)R(0, 6.99f), (What)(int)R(0, 6.99f), (What)(int)R(0, 6.99f), (What)(int)R(0, 6.99f) }; float t = 0;
         for (int i = 0; i < 260; ++i) {
@@ -684,15 +684,61 @@ static void ends() {
     const auto from = std::chrono::steady_clock::now(); Pose copy; const int times = 20000; float keep = 0;
     for (int i = 0; i < times; ++i) { copy = f.plain; f.carriage.update(f.in, f.w.body.state(), f.w.loco, 1 / 60.0f, copy); keep += copy.worldPos[3].x; }
     const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - from).count() / times;
-    check("one person a frame, microseconds" + std::string(keep == 12345.0f ? " " : ""), us, 0, 60);
+    check("one person a frame, microseconds" + std::string(keep == 12345.0f ? " " : ""), us, 0, 40);
     std::printf("      memory of one: %d bytes\n", (int)sizeof(Carriage));
+}
+
+// ---- round 9: what the review of the code found
+static float bumps(void* user, float, float z) {
+    switch (*(int*)user) {
+    case 0: return z > 6 ? 0.15f : 0.0f;                    // a kerb
+    case 1: return z > 6 ? 3.0f : 0.0f;                     // a wall
+    case 2: return z > 6 ? -6.0f : 0.0f;                    // a drop
+    default: return std::max(0.0f, z - 4.0f) * 0.35f;       // a steep street
+    }
+}
+
+static void code() {
+    std::printf("code: kerbs are no stairs, a bad frame is forgotten, a fall is come back from softly\n");
+    const char* what[4] = { "a kerb", "a wall", "a drop", "a slope of 35%" };
+    for (int kind = 0; kind < 4; ++kind) {
+        FigureWalker f; f.init(figureOf(0, 75), true); f.carriage.setHeightQuery(&bumps, &kind);
+        float least = 1;
+        for (int i = 0; i < 60 * 9; ++i) { f.step(1 / 60.0f, order(Walk, 0)); least = std::min(least, f.carriage.stairPace()); }
+        check(std::string(what[kind]) + ": slowest pace of a man of 75", least, kind ? 0.95 : 0.80, 1);
+    }
+    for (int figure : { 0, 7 }) {
+        FigureWalker f; f.init(figureOf(figure), true);
+        for (int i = 0; i < 120; ++i) f.step(1 / 60.0f, order(Walk, 0));
+        const float nan = std::nanf(""); CharacterState bad = f.w.body.state(); bad.crouch = nan; CarriageInput in = f.in; in.arms = nan;
+        const LocoConfig base; Locomotion sick; sick.init(&f.w.rig); sick.cfg.strideBase = nan; sick.reset(f.w.body.state());
+        Pose p = f.plain; for (int i = 0; i < 5; ++i) { sick.update(f.w.body.state(), 1 / 60.0f, p); p = f.plain; f.carriage.update(in, bad, sick, 1 / 60.0f, p); }
+        p = f.plain; for (int i = 0; i < 3; ++i) { p = f.plain; f.carriage.update(f.in, f.w.body.state(), f.w.loco, 1 / 60.0f, p); }
+        bool fine = std::isfinite(f.carriage.stairPace() + f.carriage.gait(base).strideBase + f.carriage.gait(base).armSwingGain);
+        for (const Vec3& q : p.worldPos) fine = fine && std::isfinite(q.x + q.y + q.z);
+        check(figureOf(figure).name + ": numbers again after a bad gait", fine, 1, 1);
+    }
+    for (const FigurePerson& who : { figureOf(5), figureOf(7), figureOf(0, 75) }) {
+        FigureWalker f; f.init(who, true);
+        for (int i = 0; i < 180; ++i) { f.carriage.setBody(who.shape, who.phys); f.step(1 / 60.0f, order(Walk, 0)); }
+        for (int i = 0; i < 30; ++i) f.carriage.setBody(who.shape, who.phys);           // down on the ground
+        f.carriage.setBody(who.shape, who.phys); f.step(1 / 60.0f, order(Walk, 0));
+        float off = 0; for (size_t b = 0; b < f.plain.worldPos.size(); ++b) off = std::max(off, length(f.w.pose.worldPos[b] - f.plain.worldPos[b]));
+        check(who.name + ": first frame back, m from the plain gait", off, 0, 0.012);
+    }
+    {   // the same Carriage for the next person
+        FigureWalker f; f.init(figureOf(7), true); f.carriage.init(&f.w.rig); const FigurePerson o = figureOf(0); f.carriage.setBody(o.shape, o.phys);
+        check("init again: nothing of the last person", f.carriage.manner().ordinary(), 1, 1);
+    }
+    float least = 1; for (uint32_t s = 1; s < 4000; ++s) { FigureShape a; a.setMuscle(2.0f); a.fat = 0.5f * (float)(s % 5); Physique who; who.age = 40.0f + (float)(s % 50); least = std::min(least, 1.0f + mannerOf(a, who, s).swing); }
+    check("the arms of nobody swing the wrong way", least, 0.1, 1);
 }
 
 int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "table")) { table(); return 0; }
     if (argc > 1 && !std::strcmp(argv[1], "girth")) { girth(); return 0; }
     const struct { const char* name; void (*run)(); } parts[] = {
-        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "norms", norms }, { "arms", arms }, { "alive", alive }, { "people", people }, { "halt", halt }, { "push", push }, { "ends", ends } };
+        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "norms", norms }, { "arms", arms }, { "code", code }, { "alive", alive }, { "people", people }, { "halt", halt }, { "push", push }, { "ends", ends } };
     int ran = 0;
     for (const auto& p : parts) {
         bool want = argc < 2;
