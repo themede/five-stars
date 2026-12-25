@@ -402,6 +402,19 @@ static void testAids() {
             return in; }, [&](float) { if (!b.wheel(BikeFront).contact) up += 1.0f / 60.0f; });
         check(b.state() == BikeState::Riding && up > 1.0f && b.wheel(BikeFront).contact, "a wheelie held on the throttle, s, and put down", up);
     }
+    for (float fps : { 30.0f, 60.0f, 144.0f }) {        // the same on the front wheel, by the brake
+        Bike b = made("bike_sport");
+        b.spec.antiStoppie = b.spec.abs = false;
+        b.roll(Vec3(), 0.0f, 20.0f);
+        float up = 0.0f, most = 0.0f;
+        ride(b, 6.0f, fps, [](float t, const Bike& k) {
+            CarInput in;
+            const float rate = dot(k.angularVel(), rotate(k.rotation(), Vec3(1, 0, 0)));
+            in.brake = t < 0.5f ? 0.0f : k.speed() > 3.0f ? saturate(0.78f + 1.6f * (0.35f + k.pitch()) - 0.7f * rate) : 0.25f;
+            return in; }, [&](float) { if (!b.wheel(BikeRear).contact) up += 1.0f / fps; most = std::max(most, -b.pitch()); });
+        std::printf("        nose down %.1f deg at most\n", most * RAD2DEG);
+        check(b.state() != BikeState::Down && up > 0.5f && b.wheel(BikeRear).contact, at("bike_sport", fps, "a stoppie held on the brake, s, and put down"), up);
+    }
     for (int aids = 0; aids < 2; ++aids) {
         Bike b = made("bike_sport");
         b.spec.antiStoppie = b.spec.abs = aids != 0;
@@ -425,7 +438,7 @@ static void testAids() {
 // ----------------------------------------------------------------- falls -----
 struct Fallen {
     BikeFall how = BikeFall::None;
-    float v0 = 0, slid = 0, rest = -1, sparks = 0, low = 9, moved = 0, lean = 0;
+    float v0 = 0, slid = 0, rest = -1, sparks = 0, low = 9, moved = 0, lean = 0, half = 0, again = 0;
     bool rides = false;
 };
 static Fallen fall(const char* name, float fps, const Vec3& from, const std::function<void(Bike&)>& set, const Hands& hands) {
@@ -460,7 +473,13 @@ static Fallen fall(const char* name, float fps, const Vec3& from, const std::fun
     f.lean = b.lean();
     const Vec3 lies = b.position();
     f.slid = lengthXZ(lies - was);
-    w.pickUp();
+    // Half way up, let go, and up again.
+    for (int i = 1; i <= 30; ++i) w.lift((float)i / 60.0f);
+    f.half = b.lean();
+    w.letGo();
+    for (int i = 0; i < 240; ++i) { world.step(1.0f / 60.0f); w.follow(1.0f / 60.0f); }
+    f.again = b.lean();
+    for (int i = 1; i <= 60; ++i) w.lift((float)i / 60.0f);
     f.moved = lengthXZ(b.position() - lies);
     b.mount(true);
     for (t = 0.0f; t < 6.0f; t += dt) b.update(dt, [&] { CarInput in; in.throttle = t > 1.0f ? 0.7f : 0.0f; return in; }());
@@ -486,7 +505,8 @@ static void testFalls() {
             const float shortest = f.v0 * f.v0 / (2 * 9.81f * 0.75f), longest = f.v0 * f.v0 / (2 * 9.81f * 0.35f);
             check(f.slid > shortest * 0.85f && f.slid < longest, "slides, m", f.slid);
             check(f.sparks > 0.4f && f.rest > 0.0f && f.low > 0.10f && std::fabs(f.lean) > 0.9f, "sparks, then lies on its side, s", f.rest);
-            check(f.rides && f.moved < 0.3f, "is picked up where it lies and rides off, m", f.moved);
+            check(std::fabs(f.half) > 0.2f && std::fabs(f.half) < 1.1f && std::fabs(f.again) > 0.9f, "half way up and let go it falls back, rad", f.again);
+            check(f.rides && f.moved < 0.5f, "is picked up where it lies and rides off, m", f.moved);
         }
     {
         const Fallen f = fall("bike_sport", 60.0f, Vec3(1000, 0, 1000), nullptr, lowside);
@@ -521,6 +541,31 @@ int main(int argc, char** argv) {
             for (float kmh : { 40.0f, 80.0f, 120.0f, 160.0f }) { const Corner c = corner(name, kmh / 3.6f, 1.0f, 60.0f); std::printf("  %.1f/%.1f", c.lean, c.formula); }
             std::printf("\n");
         }
+        return 0;
+    }
+    if (argc > 1 && !std::strcmp(argv[1], "--rest")) {              // how it lies, on either side: what it is on, how high its wheels are
+        for (const char* name : kNames)
+            for (float side : { -1.0f, 1.0f }) {
+                StaticWorld ground;
+                ground.build();
+                PhysWorld world;
+                world.init(&ground, 0);
+                Bike b = made(name);
+                b.mount(false);
+                BikeWreck w;
+                b.drop();
+                b.setBodyState(Vec3(0, 0.6f, 0), Quat::rotZ(-side * 1.2f), Vec3(), Vec3());
+                w.take(world, b);
+                std::vector<RigidContact> on;
+                for (int i = 0; i < 240; ++i) { world.step(1.0f / 60.0f); w.follow(1.0f / 60.0f); if (!world.contacts().empty()) on = world.contacts(); }
+                std::printf("%s %s: lean %.1f, wheels %.3f %.3f, on", name, side < 0 ? "left" : "right", b.lean() * RAD2DEG,
+                            b.wheel(0).pos.y - b.def().axles[0].tyreRadius * std::cos(b.lean()) - 0.36f * b.def().axles[0].tyreWidth, b.wheel(1).pos.y - b.def().axles[1].tyreRadius * std::cos(b.lean()) - 0.36f * b.def().axles[1].tyreWidth);
+                for (const RigidContact& c : on) {
+                    const int p = std::max(c.pieceA, c.pieceB);
+                    std::printf(" %s", p >= 1000 ? (p == 1000 ? "wheel_f" : "wheel_r") : p >= 0 ? b.def().parts[(size_t)p].name.c_str() : "?");
+                }
+                std::printf("\n");
+            }
         return 0;
     }
     if (argc > 1 && !std::strcmp(argv[1], "--high")) {              // which fall for which keys and how long on the lever

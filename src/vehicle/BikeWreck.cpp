@@ -11,7 +11,8 @@ namespace {
 // Parts that touch nothing, or are inside another that does.
 bool buried(PartKind k) {
     return k == PartKind::Frame || k == PartKind::Chain || k == PartKind::Battery || k == PartKind::Radiator ||
-           k == PartKind::SwingArm || k == PartKind::HeadLamp || k == PartKind::TailLamp || k == PartKind::Indicator;
+           k == PartKind::SwingArm || k == PartKind::HeadLamp || k == PartKind::TailLamp || k == PartKind::Indicator ||
+           k == PartKind::Mirror;            // folds away or breaks off, and holds nothing up
 }
 bool turnsWithBars(const VehicleDef& d, int part) {
     for (int p = part; p >= 0; p = d.parts[(size_t)p].parent)
@@ -48,8 +49,20 @@ bool BikeWreck::take(PhysWorld& world, Bike& bike) {
             s.radius = 0.025f;
             s.half = Vec3(0.025f, p.half.x - 0.025f, 0.025f);
         } else {
-            // Rounded parts: a box a little inside the one that is given.
-            s.half = Vec3(p.half.x * 0.88f, p.half.y * 0.85f, p.half.z * 0.92f);
+            // No part of it is square: its box with the corners well taken off.
+            // With them it lay on edges nobody sees, and its wheels in the air.
+            Vec3 h = p.half;
+            if (p.kind == PartKind::Footpeg) {           // folded up
+                s.c.x -= (s.c.x > 0.0f ? 0.6f : -0.6f) * h.x;
+                h.x *= 0.4f;
+            }
+            if (p.kind == PartKind::Fairing && std::fabs(s.c.x) > 0.05f) s.c.x -= s.c.x > 0.0f ? 0.04f : -0.04f;      // a panel gives, and bends in
+            s.kind = PropShapeKind::Hull;
+            for (int k = 0; k < 8; ++k) {
+                const Vec3 c(k & 1 ? h.x : -h.x, k & 2 ? h.y : -h.y, k & 4 ? h.z : -h.z);
+                s.points.push_back(Vec3(c.x * 0.90f, c.y * 0.45f, c.z * 0.55f));
+                s.points.push_back(Vec3(c.x * 0.45f, c.y * 0.92f, c.z * 0.92f));
+            }
         }
         if (turnsWithBars(d, (int)i)) { s.c = turned(s.c); s.q = bars * s.q; }
         shapes.push_back(s);
@@ -97,20 +110,29 @@ bool BikeWreck::take(PhysWorld& world, Bike& bike) {
 }
 
 bool BikeWreck::resting() const {
-    if (!taken()) return false;
-    const RigidBody& b = m_world->rigids().body(m_body);
-    return !b.awake || (length(b.v) < 0.08f && length(b.w) < 0.12f);
+    if (m_body < 0) return m_lifting;
+    return !m_world->rigids().body(m_body).awake || m_still > 0.25f;
 }
 
 void BikeWreck::follow(float dt) {
     m_scrapes.clear();
-    if (!taken()) return;
-    const RigidBody& b = m_world->rigids().body(m_body);
+    if (m_body < 0) return;
+    RigidBody& b = m_world->rigids().body(m_body);
     const VehicleDef& d = m_bike->def();
     const Quat rot = b.modelRot();
     const Vec3 at = b.modelPos() + rotate(rot, Vec3(0.0f, d.cg.y, d.cg.z));
     m_bike->setBodyState(at, rot, b.pointVel(at), b.w);
-    m_still = resting() ? m_still + dt : 0.0f;
+    // Still is what has not gone anywhere. Lying on a bar end and a silencer it
+    // may rock by a hair for ever, too fast for the world to put it to sleep.
+    if (length(b.x - m_layAt) > 0.012f || std::fabs(dot(b.q, m_lay)) < 0.99985f) {
+        m_layAt = b.x;
+        m_lay = b.q;
+        m_still = 0.0f;
+    } else m_still += dt;
+    if (m_still > 1.0f && b.awake && length(b.v) < 0.15f && length(b.w) < 0.3f) {
+        b.v = b.w = Vec3();
+        b.awake = false;
+    }
     if (!b.awake) return;
     for (const RigidContact& c : m_world->contacts()) {
         if (c.a != m_body && c.b != m_body) continue;
@@ -131,9 +153,36 @@ void BikeWreck::follow(float dt) {
 }
 
 void BikeWreck::drop() {
-    if (taken()) m_world->rigids().removeBody(m_body);
+    if (m_body >= 0) m_world->rigids().removeBody(m_body);
     m_body = -1;
+    m_lifting = false;
     m_scrapes.clear();
+}
+
+void BikeWreck::lift(float share) {
+    if (!taken()) return;
+    if (!m_lifting) {
+        Bike stands = *m_bike;
+        stands.pickUp();
+        m_lay = m_bike->rotation();
+        m_layAt = m_bike->toWorld(Vec3());
+        m_stand = stands.rotation();
+        m_standAt = stands.toWorld(Vec3());
+        drop();
+        m_lifting = true;
+    }
+    if (share >= 1.0f) { pickUp(); return; }
+    // Up about its wheels, which shuffle under it.
+    const float k = saturate(share);
+    const Quat q = slerp(m_lay, m_stand, k);
+    const VehicleDef& d = m_bike->def();
+    m_bike->setBodyState(lerp(m_layAt, m_standAt, k) + rotate(q, Vec3(0.0f, d.cg.y, d.cg.z)), q, Vec3(), Vec3());
+}
+
+void BikeWreck::letGo() {
+    if (!m_lifting) return;
+    m_lifting = false;
+    take(*m_world, *m_bike);
 }
 
 void BikeWreck::pickUp() {

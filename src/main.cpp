@@ -140,6 +140,8 @@
 //                -tall <m> (how tall the player is)
 //                -wallhit <m/s> (a blow from the side two seconds in, while he is on a wall)
 //                -hz <n> (with -shot: the fixed step, 60 by default)
+//                -bikedemo <sport|cruiser|scooter|all>[,<stand|ride|low|high|hit|wheelie|stoppie>[,<view 0..3>]] (a motorcycle, game/BikeDemo.h)
+//                 -bikeat <x,z,yawDeg> -bikepoints
 //                -dropdemo <height>[,<pace -1..2>[,<jump 0..1>]] (off a ledge, game/AirDemo.h); -tall <m>
 //                -stairdemo (up the red steps of Times Square at a jog, down at a walk)
 //                -man (default) -woman -select -portrait
@@ -199,6 +201,7 @@
 #include "game/WallMeet.h"
 #include "game/WallDemo.h"
 #include "game/FallDemo.h"
+#include "game/BikeDemo.h"
 #include "anim/Melee.h"
 #include "game/Character.h"
 #include "game/BodyHeat.h"
@@ -2597,6 +2600,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         cam.setFixedView(eye, at, got >= 7 ? c[6] * PI / 180.0f : 0.0f);
     };
     if (!camViews.empty()) applyCamView(camViews[0]);
+    // `-bikedemo`: a motorcycle by itself, game/BikeDemo.h. Its world, its
+    // camera, and further down one line each for the update, the draw and the light.
+    Vec3 bikeFrom = spawnPos;
+    float bikeYaw = spawnYaw;
+    if (float x = 0, z = 0, deg = 0; sscanf_s(flagText(L"-bikeat").c_str(), "%f,%f,%f", &x, &z, &deg) == 3) { bikeFrom = Vec3(x, 0, z); bikeYaw = deg * DEG2RAD; }
+    BikeDemo bikeDemo(flagText(L"-bikedemo"), bikeFrom, bikeYaw);
+    bikeDemo.setWorld(&Ground::heightCb, &ground, &carBlocks);
+    bikeDemo.showPoints(hasFlag(L"-bikepoints"));
+    auto bikeStep = [&](float dt) {
+        if (!bikeDemo.on()) return;
+        bikeDemo.update(dt);
+        Vec3 eye, at; float fov;
+        bikeDemo.view(eye, at, fov);
+        if (camViews.empty()) cam.setFixedView(eye, at, fov);
+    };
+    auto drawBikes = [&](bool depth) {
+        if (!bikeDemo.on()) return;
+        bikeDemo.draw(gfx, depth);
+        Vec3 p; float yaw, spin;
+        if (bikeDemo.car(p, yaw, spin))
+            traffic.drawCar(gfx, depth, cam.position(), CarKind::Hatchback, p + Vec3(0, cabSpec.cgHeight, 0), yaw, 0, spin, Vec3(.32f, .34f, .36f));
+    };
     bool showPortrait = (hasFlag(L"-portrait") || hasFlag(L"-expressions")) && !walkDemo && !faceCam && !inspect && !cam.fixedView();
     const bool expressionDemo = hasFlag(L"-expressions");
     bool portraitSnapped = false;
@@ -3806,6 +3831,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         carplay.setStreetWater(&streetWater, kCarObstacleId);
         carplay.setRain(weather.wetness(), roadRain);
         carplay.update(dt, drv, gripWithoutPuddles(weather), weather.out().wind);
+        bikeStep(dt);
         dash.update(dt, carplay.driving(), wanted.stars());
         if (carplay.driving() != driving) cameraFollowsCar(carplay.driving());
         if (carplay.consumeEntryFinished() && !carplay.driving()) {
@@ -6196,6 +6222,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         }
 
+        bikeDemo.lights(gfx, lampDim);
         // Spill from the nearest large LED walls lights the paving and pedestrians.
         if (timesSquare && lampDim > .001f) {
             int active = 0;
@@ -6464,6 +6491,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             drawDebris(true);
             carplay.draw(gfx, true);
             drawCab(true);
+            drawBikes(true);
             if (kTrafficCars > 0) traffic.draw(gfx, true, cam.position());
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -6663,6 +6691,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The car sets its own materials: paint, glass and rubber are three
         // different surfaces on one object.
         carplay.draw(gfx, false, timeOfDay);
+        drawBikes(false);
         if (gfx.pass() != RenderPass::Rays) carplay.drawEffects(gfx);        // rubber and smoke; owns its own line flush
         // The traffic, after the player's car: same meshes, same materials, one
         // body and four wheels each.

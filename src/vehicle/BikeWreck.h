@@ -23,11 +23,15 @@ public:
     // its contacts (PhysWorld::keepContacts, set here) for the sparks.
     bool take(PhysWorld& world, Bike& bike);
     void follow(float dt);
-    void pickUp();                       // on its stand where it lies
+    // Picked up: 0 as it lies, 1 on its stand, and whoever lifts it says how far
+    // he has it. Let go of on the way, it falls back.
+    void lift(float share);
+    void letGo();
+    void pickUp();                       // all of that at once
     void drop();                         // forgets it: the world is going away, or it is towed off
 
-    bool taken() const { return m_body >= 0; }
-    int  body() const { return m_body; }
+    bool taken() const { return m_body >= 0 || m_lifting; }
+    int  body() const { return m_body; }          // -1 while it is lifted
     bool resting() const;
     float lying() const { return m_still; }      // s it has been at rest
 
@@ -45,6 +49,9 @@ private:
     Bike*      m_bike = nullptr;
     int        m_body = -1;
     float      m_still = 0.0f;
+    bool       m_lifting = false;
+    Quat       m_lay, m_stand;           // lying and standing, and where its wheels are on the road
+    Vec3       m_layAt, m_standAt;
     std::vector<Scrape> m_scrapes;
 };
 
