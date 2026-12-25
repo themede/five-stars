@@ -17,7 +17,7 @@ const a = process.argv.slice(2);
 for (let i = 0; i < a.length; ++i) a[i].startsWith('--') ? (o[a[i].slice(2)] = isNaN(+a[i + 1]) || a[i + 1] === '' ? a[++i] : +a[++i]) : kinds.push(a[i]);
 fs.mkdirSync(o.out, { recursive: true });
 // Metres from the spot he falls on: x to his right, y up, z ahead.
-const views = { side: [3.7, 1.1, 0.3, 0, 0.6, 0.3], wide: [5.2, 1.4, 1.2, 0, 0.6, 1.2], front: [1.6, 1.3, 3.8, 0, 0.5, 0.2], back: [-1.0, 1.6, -3.6, 0, 0.4, 0.2], top: [0.4, 4.2, 0.4, 0, 0, 0.6] };
+const views = { side: [3.7, 1.1, 0.3, 0, 0.6, 0.3], wide: [5.2, 1.4, 1.2, 0, 0.6, 1.2], front: [1.6, 1.3, 3.8, 0, 0.5, 0.2], back: [-1.0, 1.6, -3.6, 0, 0.4, 0.2], top: [0.4, 4.2, 0.4, 0, 0, 0.6], crowd: [0, 5.5, -2.5, 0, 0, 5.0], one: [3.6, 1.4, 2.5, 0, 0.5, 2.5] };
 const v = views[o.view];
 const name = `${o.tag}_${o.view}${o.hz !== 60 ? '_' + o.hz : ''}${o.push ? '_p' + o.push : ''}${o.seed ? '_s' + o.seed : ''}`;
 const pre = path.join(o.out, name + '_f');
