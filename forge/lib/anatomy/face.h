@@ -7,11 +7,13 @@
 // soft   adds its parts to the Body.
 // dress  joins the thin skinned forms (nose, lips, lids, ears) to a head and cuts the openings.
 // moveOf what a vertex needs to blink, speak and smile (face_move.inl).
+// Mover  the face in motion: jaw, lids, gaze, expressions (face_pose.inl).
 // carve  only the openings, for a skin that has united the parts by itself.
 #pragma once
 #include <deque>
 #include <mutex>
 #include "anatomy.h"
+#include "../../../src/anim/FaceMotion.h"
 namespace anat { namespace face {
 const float mm = .001f;
 inline float step01(float a, float b, float x) { const float t = saturate((x-a)/(b-a)); return t*t*(3-2*t); }
@@ -99,6 +101,7 @@ inline std::deque<Form>& forms() { static std::deque<Form> f; return f; }
 inline const Form* formOf(const Body& b) { auto i = b.marks.find("face_id"); return i == b.marks.end() ? nullptr : &forms()[(size_t)(i->second.x + .5f)]; }
 
 #include "face_move.inl"
+#include "face_pose.inl"
 
 // Added after every bone and muscle.
 inline void soft(Body& b, float eyeOpen = 1) {
