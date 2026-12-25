@@ -1300,7 +1300,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const float aimAsideYaw = aimAside ? flagValue(L"-aimyaw", 0.0f) * PI / 180.0f : 0.0f;
     // `-fire` clicks the trigger from the hip every second and a half.
     const bool firePose = hasFlag(L"-fire");
-    bool weaponDrawn = (!walkDemo || runDemo || (wallDemo && hasFlag(L"-weapon"))) && !hasFlag(L"-fists") &&
+    bool weaponDrawn = (!walkDemo || runDemo || ((wallDemo || jumpDemo) && hasFlag(L"-weapon"))) && !hasFlag(L"-fists") &&
                        (aimPose || hasFlag(L"-weapon") || hasFlag(L"-demo"));
     if (hasFlag(L"-weapon")) {
         const int k = (int)flagValue(L"-weapon", 3.0f) - 1;
