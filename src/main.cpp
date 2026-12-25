@@ -199,6 +199,9 @@
 #include "game/CurbCarsRender.h"
 #include "game/CurbCarsRoad.h"
 #include "game/CurbLife.h"
+#include "game/ShoreRides.h"
+#include "game/SpotCrowd.h"
+#include "world/NyShore.h"
 #include "game/CityEvents.h"
 #include "game/CityEventsDraw.h"
 #include "game/CityAnimals.h"
@@ -1690,7 +1693,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     nyharbour::HarbourMover* harbour = nullptr;
     float carrierYaw = 0.0f;
     bool  wasCarried = false;
-    auto carried = [&] { return train.aboard() || ride.aboard() || boatAboard >= 0; };
+    ShoreRides    shore;                  // the pleasure ground at the sea
+    ShoreAnswer   shoreAns;
+    NyShoreMover* shoreThings = nullptr;
+    SpotCrowd     spotCrowd;
+    bool  shorePress = false;
+    float shoreCents = 0.0f;              // what is left over of a dollar
+    std::vector<EventNoise> shoreNoise;
+    float shoreNoiseFor = 0.0f;
+    auto carried = [&] { return train.aboard() || ride.aboard() || boatAboard >= 0 || shore.busy(); };
     bool wasOnTrain = false;
     double nycSeconds = 0.0;              // the railway's and the boats' clock
     if (newYork && hasFlag(L"-train")) { train.train = 0; train.index = 2; }
@@ -2435,6 +2446,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!wagonRender.create(gfx, nycRender)) std::fprintf(stderr, "service vehicles have no meshes\n");
         nycMovers = makeNyMovers();
         for (NyModel& m : nycMovers[1]->models) m.part.lit = true;       // the subway
+        {
+            auto things = makeNyShore();
+            shoreThings = things.get();
+            nycMovers.push_back(std::move(things));
+        }
         nycMovers.push_back(std::make_unique<JobProps>());
         jobProps = static_cast<JobProps*>(nycMovers.back().get());
         {
@@ -2817,7 +2833,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (newYork) x.keep("shops", shops.save());
         if (newYork) x.keep("games", games.records.save());
         if (newYork) x.keep("story", story.save());
-        if (newYork) { x.keep("events", events.save()); x.keep("animals", animals.save()); x.keep("chatter", chat.save()); }
+        if (newYork) { x.keep("events", events.save()); x.keep("animals", animals.save()); x.keep("chatter", chat.save()); x.keep("shore", shore.save()); }
         if (pages) pages->keep(x);
     };
     auto mapShops = [&] {
@@ -2831,6 +2847,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (const std::string* t = savedExtra.find("games"); t && newYork) games.records.load(*t);
     if (const std::string* t = savedExtra.find("events"); t && newYork) events.load(*t);
     if (const std::string* t = savedExtra.find("animals"); t && newYork) animals.load(*t);
+    if (const std::string* t = savedExtra.find("shore"); t && newYork) shore.load(*t);
     if (const std::string* t = savedExtra.find("chatter"); t && newYork) chatSaved = *t;
     if (pages) {
         pages->init({ &shops, &jobs, &journal, &story, &games.records, &phone, &dash, &nyc, &nycDetail });
@@ -3322,7 +3339,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // Digits answer the job's questions while it has any.
         const bool jobAsks = (jobs.state().running() && (!jobs.state().question.empty() || jobs.state().table.live)) ||
                              !story.state().options.empty();
-        for (int k = 0; !selecting && !chatAsks && k < (int)catalogue.size(); ++k) {
+        for (int k = 0; !selecting && !chatAsks && !shore.busy() && k < (int)catalogue.size(); ++k) {
             if (win.keyPressed('1' + k) && !(jobAsks && k < 3)) {
                 weaponDrawn = true;
                 if (k == curWeapon) continue;
@@ -3332,7 +3349,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         }
 
-        const bool unarmed = selecting || !weaponDrawn;
+        const bool unarmed = selecting || !weaponDrawn || shore.busy();
 
         // ---- weather input -------------------------------------------------
         if (win.keyPressed('K')) {
@@ -3460,7 +3477,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                     !heroFall.active() ? fleet.boardable(hero.state().pos) : -1;
             TrainRide board_;
             const bool onFoot = newYork && busAboard < 0 && !carplay.driving() && !fate.locked() && !carplay.entryActive() && !heroFall.active();
-            if (train.aboard()) {
+            const auto& shoreHas = shore.offers(nycSeconds, timeOfDay, hero.state().pos);
+            const ShoreOffer* shoreHere = ShoreRides::within(shoreHas, hero.state().pos);
+            if (shore.busy() || (onFoot && !carried() && shoreHere && shoreHere->open)) {
+                shorePress = true;
+                fists.reset();
+            } else if (train.aboard()) {
                 Vec3 off;
                 if (train.leave(nycSeconds, off)) { hero.setGroundHeight(off.y); hero.teleport(off); }
             } else if (Vec3 off; ride.aboard()) {
@@ -3876,6 +3898,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             heroProbe.onFloor = busAboard >= 0 || carried();
             if (heroProbe.onFloor) {
                 feetGround.height = heroProbe.floor = train.aboard() ? train.where(nycSeconds).y : ride.aboard() ? ride.where(nycSeconds).y
+                                                    : shore.busy() ? hero.state().pos.y
                                                     : boatAboard >= 0 ? boats[boatAboard].feet().y - (boats[boatAboard].sits() ? 0.92f : 0.0f)
                                                     : fleet.aboard(busAboard).y;
                 feetGround.normal = Vec3(0, 1, 0);
@@ -5835,6 +5858,51 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         cockpitActive = inCabin;
         // A page that looks somewhere of its own: a home being furnished, the camera.
+        if (newYork) {
+            ShoreFeed sf;
+            sf.t = nycSeconds; sf.dt = dt; sf.hour = timeOfDay; sf.feet = hero.state().pos;
+            if (!camFrozen && win.mouseCaptured()) {
+                sf.turn = settings.mouseX(win.mouseDX(), false) * .0024f;
+                sf.nod = -settings.mouseY(win.mouseDY(), false) * .0024f;
+                sf.fire = win.keyDown(VK_LBUTTON);
+            }
+            sf.cash = fate.cash() * 100;
+            sf.use = shorePress && !shore.busy(); sf.leave = shorePress && shore.busy();
+            sf.steer = (win.keyDown('D') ? 1.0f : 0.0f) - (win.keyDown('A') ? 1.0f : 0.0f);
+            sf.gas = (win.keyDown('W') ? 1.0f : 0.0f) - (win.keyDown('S') ? 1.0f : 0.0f);
+            if (shore.busy()) for (int k = 0; k < 9; ++k) if (win.keyPressed('1' + k)) sf.pick = k;
+            if (shore.busy() && fate.phase() != WastedPhase::Alive) shore.drop();
+            shorePress = false;
+            const bool sat = shoreAns.holds;
+            shoreAns = shore.update(sf);
+            if (shoreThings) shoreThings->show(shore.scene());
+            if (shoreAns.cash) {
+                shoreCents += (float)shoreAns.cash;
+                const int whole = (int)std::floor(shoreCents / 100.0f);
+                shoreCents -= 100.0f * (float)whole;
+                fate.setCash(std::max(0, fate.cash() + whole));
+            }
+            if (shoreAns.put) { hero.setGroundHeight(shoreAns.feet.y); hero.teleport(shoreAns.feet); hero.setYaw(shoreAns.yaw); }
+            if (!shoreAns.say.empty()) journal.say(ToastKind::Info, L"", std::wstring(shoreAns.say.begin(), shoreAns.say.end()));
+            if (shoreAns.cue != ShoreCue::None) {
+                EventNoise n;
+                const ShoreCue c = shoreAns.cue;
+                n.kind = c == ShoreCue::Bell || c == ShoreCue::Win || c == ShoreCue::Ring ? CityVoiceKind::BuoyBell : c == ShoreCue::Splash ? CityVoiceKind::Lapping
+                       : c == ShoreCue::Start || c == ShoreCue::Stop ? CityVoiceKind::AirBrake : c == ShoreCue::Shot || c == ShoreCue::Bump ? CityVoiceKind::Hammer : CityVoiceKind::Clatter;
+                n.pos = shoreAns.cueAt; n.gain = 0.7f; n.id = 0x08000000u ^ (uint32_t)(nycSeconds * 60.0);
+                shoreNoise.assign(1, n);
+                shoreNoiseFor = 0.6f;
+            }
+            if (shoreNoiseFor > 0.0f && (shoreNoiseFor -= dt) <= 0.0f) shoreNoise.clear();
+            if (shoreAns.holds) {
+                cam.setFixedView(shoreAns.eye, shoreAns.target, shoreAns.fov * PI / 180.0f);
+                const Vec3 f = normalizeSafe(shoreAns.target - shoreAns.eye, Vec3(0, 0, 1)), r = normalizeSafe(cross(Vec3(0, 1, 0), f), Vec3(1, 0, 0)), u = cross(f, r);
+                cam.setRoll(std::atan2(dot(shoreAns.up, r), dot(shoreAns.up, u)));
+            } else if (sat) {
+                cam.clearFixedView();
+                cam.snap(hero.state());
+            }
+        }
         if (pagesOut.view && pagesOpen()) {
             cam.setFixedView(pagesOut.eye, pagesOut.target, pagesOut.fovY);
             cam.setRoll(pagesOut.roll);
@@ -6202,6 +6270,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
                 alsoThere = animals.people();
                 alsoThere.insert(alsoThere.end(), curbLife.people.begin(), curbLife.people.end());
+                spotCrowd.shore(cam.position(), timeOfDay, ff.rain, (float)std::fmod(nycSeconds, 3600.0), alsoThere);
                 // Whoever comes for the player.
                 for (int i = 0; i < wanted.copCount(); ++i) {
                     const Cop& c = wanted.cop(i);
@@ -6234,6 +6303,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 cityEar->noise.clear();
                 for (const EventNoise& n : events.scene().noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
+                for (const EventNoise& n : shoreNoise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
                 for (const EventNoise& n : curbLife.noise) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id });
                 for (const EventNoise& n : scenes.noise()) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id ^ 0x20000000u });
                 for (const EventNoise& n : animals.noise()) cityEar->noise.push_back({ n.kind, n.variant, n.pos, n.gain, n.id ^ 0x40000000u });
@@ -6380,6 +6450,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // from the car's seated solver instead of the gait.
         auto drawPlayer = [&](bool shadowPass) {
             if (playerBones.empty()) return;
+            if (shoreAns.holds) return;                   // the eye is his own
             if (newYork && taxi.seated()) return;         // sitting in the back, out of sight
             gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose());
             if (resident.valid())
@@ -6909,7 +6980,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 char fleetLine[128];
                 TrainRide door;
-                if (train.aboard()) {
+                const auto& shoreHas = shore.offers(nycSeconds, timeOfDay, cs.pos);
+                if (shore.busy()) {}                       // its own lines say it
+                else if (newYork && !carplay.driving() && !carried() && !shoreHas.empty()) {
+                    const ShoreOffer* here = ShoreRides::within(shoreHas, cs.pos);
+                    std::snprintf(fleetLine, sizeof fleetLine, "%s%s", here && here->open ? "F  " : "", (here ? *here : shoreHas.front()).text.c_str());
+                    hf.note(fleetLine);
+                } else if (train.aboard()) {
                     train.line(nycSeconds, fleetLine, 128);
                     hf.note(fleetLine);
                 } else if (ride.aboard()) {
@@ -7297,6 +7374,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyPage.isOpen() && !pagesOpen() && !menu.visible())
             {
+                if (shore.busy()) shore.hud(devui, (float)win.width(), (float)win.height());
                 if (newYork) {
                     const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
                     chatScreen.draw(devui, (float)win.width(), (float)win.height(), ChatView{ cam.position(), fwd, right, cross(fwd, right), std::tan(0.5f * cam.fov()) }, chat, chatWay);

@@ -11,6 +11,7 @@
 #include "NyCivic.h"
 #include "NyHomes.h"
 #include "NyShops.h"
+#include "NyShore.h"
 #include "NyStreet.h"
 #include "NySubway.h"
 
@@ -26,6 +27,10 @@ void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out, unsign
     buildNyHarbour(city, net, out);
     buildNyPark(city, net, out);
     buildKings(city, net, out);
+    if (!(without & NyWithoutShore)) {
+        buildNyShore(city, net, out);
+        NewYork::partPlace = nyShorePlace;
+    }
     buildNyPlay(city, net, out);
     if (!(without & NyWithoutCivic)) buildNyCivic(city, net, out);
     buildNyShops(city, net, out);        // after the rest: doors keep clear of what already stands

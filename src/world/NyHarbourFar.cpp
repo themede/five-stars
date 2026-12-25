@@ -326,11 +326,11 @@ void buildFarShore(NyDetail& out) {
     f.row(false, kBankX + 84, 26, 1345, 1860, 14, 34, 18, {});
     // Behind the borough's last street: low, then lower still the nearer the sea, with
     // one knot of towers inland of the bridge.
-    f.row(false, kBehind, 24, -880, 930, 8, 15, 8, {});
+    f.row(false, kBehind, 24, -560, 930, 8, 15, 8, {});
     f.relief = 1.4f;
-    f.row(false, kBehind + 120, 34, -800, 1500, 12, 30, 24, { P{ 300, 50, 120 } });
+    f.row(false, kBehind + 120, 34, -560, 1500, 12, 30, 24, { P{ 300, 50, 120 } });
     f.relief = 2.4f;
-    f.row(false, kBehind + 330, 50, -700, 1700, 24, 62, 60, { P{ 330, 150, 170 }, P{ 1100, 70, 240 } });
+    f.row(false, kBehind + 330, 50, -560, 1700, 24, 62, 60, { P{ 330, 150, 170 }, P{ 1100, 70, 240 } });
     f.back = Vec3(0, 0, 1);
     f.relief = .9f;
     f.row(true, kNorthEnd + 60, 28, kBankX + 150, kBehind, 14, 34, 16, {});

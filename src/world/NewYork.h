@@ -173,6 +173,8 @@ public:
     static void layRoads(RoadNet& net);
     static void setShore(Shore& s);
     static const char* placeName(const Vec3& p);
+    // Names of ground that a part brings along (Halcyon Shore): asked first, null where it knows nothing.
+    inline static const char* (*partPlace)(const Vec3&) = nullptr;
 
     void build(const RoadNet& net, uint32_t seed = 0x4E59u);
 

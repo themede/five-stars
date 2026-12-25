@@ -358,6 +358,7 @@ const char* NewYork::placeName(const Vec3& p) {
     if (std::fabs(p.z - kCrossZ) < 13.0f && p.y > 3.0f)
         return p.x < kShoreX ? "Crosstown Expressway" : p.x > kings::kDownX + 120.0f ? "Kings Plaza" :
                std::fabs(p.x - kIslandX) < kIslandR && p.y < kIslandDeck - 3.0f ? "Rock Island" : "Kings Bridge";
+    if (partPlace) if (const char* n = partPlace(p)) return n;
     if (p.x > 1640.0f) return kingsPlace(p);
     if (p.x > kShoreX) return std::fabs(p.x - kIslandX) < 90.0f && std::fabs(p.z - kCrossZ) < 90.0f ? "Rock Island" : "East River";
     if (p.x > kParkX0 && p.x < kParkX1 && p.z > kParkZ0 && p.z < kParkZ1) return "Hamilton Green";

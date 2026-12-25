@@ -343,3 +343,16 @@ Any car at a kerb can be taken with `F` (not a clamped one): `CarPlay::setOwn` g
 physics and looks. If somebody saw it, the police hear of it fifteen seconds later. In New York
 the police are drawn as people in uniform now, no longer as lines. Not done: the car left behind
 disappears, a saved game remembers only its nearest kind, and doors do not open on these models.
+
+## Halcyon Shore
+
+The pleasure ground at the sea edge of Kings, x 2760..3132, z -900..-598 (`src/world/NyShore*`,
+`src/game/ShoreRides*`): 370 m more of boardwalk, beach, ten rides one can board (five new, five of
+the old park), six stalls played for tickets, a prize desk, an aquarium, an arcade, places to eat.
+`F` gets on, but only close by; the hint shows the `F` only where it works. `SpotCrowd.h` puts
+people on its spots and has them stroll along its lanes. Tests: `ny_shore` all passed,
+`ny_shore_rides` 68 checks, 0 failed. Seen in the game: the gate by day and night, the shooting
+gallery played, the tea cups boarded; the other rides only in the tests' own pictures.
+Frame on Fifth Avenue: 6.7 ms on average, 7.9 p95 (6.2 before; other programs were running).
+Not done: sunbathers, bathers and volleyball have spots but no poses; ride sounds are borrowed
+from the city's; the arcade's cabinets are scenery.

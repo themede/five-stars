@@ -1,0 +1,100 @@
+// =============================================================================
+//  SpotCrowd.h - people for the places that only say where somebody belongs: turns
+//  the plain lists of Halcyon Shore (NyShoreSpots.h) into the bodies of
+//  CityEventsDraw, near the eye only. Who has a spot changes every twenty minutes of
+//  the clock, and nobody comes or goes while the eye is close to them.
+// =============================================================================
+#pragma once
+#include <unordered_map>
+#include <vector>
+#include "CityEvents.h"
+#include "../world/NyShoreSpots.h"
+
+namespace pm {
+
+class SpotCrowd {
+public:
+    float reach = 58.0f, sure = 22.0f;
+
+    void shore(const Vec3& eye, float hour, float rain, float seconds, std::vector<EventPerson>& out) {
+        if (eye.x < 2600.0f || eye.z > -450.0f) { m_who.clear(); return; }
+        const std::vector<ShoreSpot>& all = shoreSpots();
+        const int turn = (int)(hour * 3.0f);
+        for (size_t i = 0; i < all.size(); ++i) {
+            const ShoreSpot& s = all[i];
+            const float away = lengthXZ(s.pos - eye);
+            if (away > reach) { m_who.erase((int)i); continue; }
+            FolkAct act;
+            if (!actOf(s, (uint32_t)i, act)) continue;
+            auto got = m_who.find((int)i);
+            if (got == m_who.end() || (got->second.turn != turn && away > sure)) {
+                const uint32_t h = stir((uint32_t)i * 7919u + (uint32_t)turn);
+                const bool open = s.from <= s.to ? hour >= s.from && hour < s.to : hour >= s.from || hour < s.to;
+                Who w;
+                w.turn = turn; w.seed = h;
+                w.here = open && (float)(h >> 8) / 16777216.0f < s.share * (1.0f - 0.8f * saturate(rain));
+                got = m_who.insert_or_assign((int)i, w).first;
+            }
+            if (!got->second.here) continue;
+            EventPerson p;
+            p.pos = s.pos; p.yaw = s.yaw; p.act = act; p.seed = got->second.seed;
+            if (s.sit > 0.0f) p.fit.seat = s.sit;
+            if (s.does == ShoreDoes::Watch && std::fmod(seconds + (float)(got->second.seed & 31u), 32.0f) < 3.0f) p.pose = EventPose::Cheer;
+            out.push_back(p);
+        }
+        // And those who stroll, back and forth, each at their own pace.
+        const float busy = (hour < 9.0f ? 0.1f : hour < 11.0f ? 0.5f : hour < 23.0f ? 1.0f : 0.3f) * (1.0f - 0.8f * saturate(rain));
+        const std::vector<ShoreLane>& lanes = shoreLanes();
+        for (size_t l = 0; l < lanes.size(); ++l) {
+            const ShoreLane& w = lanes[l];
+            float whole = 0.0f;
+            for (size_t k = 1; k < w.at.size(); ++k) whole += lengthXZ(w.at[k] - w.at[k - 1]);
+            if (whole < 6.0f) continue;
+            const int n = (int)(whole * 0.1f * w.share * busy * kStroll);
+            for (int i = 0; i < n; ++i) {
+                const uint32_t h = stir((uint32_t)(l * 977u + (size_t)i) + 31u);
+                const float pace = 0.85f + 0.55f * (float)(h & 255u) / 255.0f;
+                const float gone = seconds * pace + whole * 2.0f * (float)(h >> 8 & 1023u) / 1024.0f;
+                float s = std::fmod(gone, whole * 2.0f);
+                const bool home = s > whole;
+                if (home) s = whole * 2.0f - s;
+                size_t k = 1;
+                float leg = lengthXZ(w.at[1] - w.at[0]);
+                while (k + 1 < w.at.size() && s > leg) { s -= leg; ++k; leg = lengthXZ(w.at[k] - w.at[k - 1]); }
+                const Vec3 a = w.at[k - 1], b = w.at[k];
+                const Vec3 way = normalizeSafe(Vec3(b.x - a.x, 0, b.z - a.z), Vec3(0, 0, 1)) * (home ? -1.0f : 1.0f);
+                // Keep to the right, so that those who meet pass.
+                const float side = w.half * (0.12f + 0.8f * (float)(h >> 18 & 255u) / 255.0f);
+                const Vec3 at = a + (b - a) * (leg > 0.0f ? std::min(1.0f, s / leg) : 0.0f) + Vec3(way.z, 0, -way.x) * side;
+                if (lengthXZ(at - eye) > reach) continue;
+                EventPerson p;
+                p.pos = at; p.yaw = std::atan2(way.x, way.z); p.seed = h;
+                p.pose = EventPose::Walk; p.speed = pace; p.travel = gone;
+                out.push_back(p);
+            }
+        }
+    }
+
+private:
+    static constexpr float kStroll = 2.0f;       // more of them than the plan's one in ten metres
+    struct Who { int turn = 0; uint32_t seed = 1; bool here = false; };
+    std::unordered_map<int, Who> m_who;
+
+    static uint32_t stir(uint32_t h) { h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; return h ^ h >> 16; }
+    static bool actOf(const ShoreSpot& s, uint32_t i, FolkAct& act) {
+        const uint32_t h = stir(i + 5u) & 3u;
+        if (s.sit > 0.0f) { act = h == 0 ? FolkAct::SitPhone : h == 1 ? FolkAct::SitTalk : FolkAct::Sit; return true; }
+        switch (s.does) {
+        case ShoreDoes::Sunbathe: case ShoreDoes::Bathe: case ShoreDoes::Volley: return false;       // no pose for these
+        case ShoreDoes::Queue: act = h == 0 ? FolkAct::Phone : h == 1 ? FolkAct::ArmsFolded : FolkAct::Wait; return true;
+        case ShoreDoes::Eat:   act = FolkAct::Cup; return true;
+        case ShoreDoes::Sell: case ShoreDoes::Serve: act = FolkAct::Counter; return true;
+        case ShoreDoes::Guard: act = FolkAct::OnHips; return true;
+        case ShoreDoes::Lean:  act = FolkAct::Lean; return true;
+        case ShoreDoes::Watch: act = h == 0 ? FolkAct::Photo : FolkAct::Gaze; return true;
+        default: act = h == 0 ? FolkAct::Talk : h == 1 ? FolkAct::Pockets : FolkAct::Stand; return true;
+        }
+    }
+};
+
+} // namespace pm
