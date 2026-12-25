@@ -22,7 +22,7 @@ inline Vec3 meet(const Flesh& s, const CageVert& q, bool& missed) {
     const bool middle = q.o.x*q.p.x > 0 || std::fabs(q.o.x) > .02f; const float most = q.web ? L : q.beyond > 0 ? L+q.beyond : q.last ? L*1.45f+.012f : L*3.4f+.03f;
     if (q.last) { float was = f(most); for (float t = most-step; t > L*.4f; t -= step) { const float v = f(t); if (v < 0) return q.o + u*(t + step*(-v)/std::max(1e-7f, was-v)); was = v; } }
     else { bool in = false; float was = 1; for (float t = 0; t < most; t += step) { const Vec3 p = q.o + u*t; if (middle && std::fabs(q.o.x) > .02f && p.x*q.o.x < 0) return Vec3(q.o.x > 0 ? .0012f : -.0012f, p.y, p.z); const float v = f(t); if (v < 0) in = true; else if (in) return q.o + u*(t - step*v/std::max(1e-7f, v-was)); was = v; } }
-    if (q.web) return q.p; if (q.beyond > 0) { Vec3 p = q.p; for (int k = 0; k < 3; ++k) p = settle(s, p, .012f); return p; } missed = true; return settle(s, q.p, .03f, q.digit);
+    if (q.web) return q.p; if (q.beyond > 0) { Vec3 p = q.p; for (int k = 0; k < 3+(int)(6*s.w.over); ++k) p = settle(s, p, .012f); return p; } missed = true; return settle(s, q.p, .03f, q.digit);
 }
 inline Sheet4 divide(const Sheet4& a) {
     Sheet4 o; const size_t nv = a.p.size(); std::unordered_map<uint64_t,int> id; std::vector<std::array<int,2>> ends, faces; std::vector<std::array<int,4>> fe(a.f.size());

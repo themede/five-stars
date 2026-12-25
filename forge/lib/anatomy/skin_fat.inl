@@ -140,7 +140,7 @@ struct Flesh {
         float t = 0;
         if (sa < 1 && sl < 1) {
             const float s = std::fabs(p.x)/std::max(1e-4f, std::sqrt(sq(p.x)+sq(p.z))), c = p.z/std::max(1e-4f, std::sqrt(sq(p.x)+sq(p.z))), fr = sq(std::max(0.f,c)), bk = sq(std::max(0.f,-c)), sd = s*s;
-            const float hip = fr*(f ? .70f : .80f) + bk*((f ? 1.30f : 1.15f)+.12f*clampf(w.v.buttocks,-2.f,2.f)) + sd*(f ? 1.20f : .95f), big = clampf(.12f*w.v.belly - .22f*w.P + .18f*w.old, -.35f, .45f), waist = fr*((f ? 1.20f : 1.35f)+big) + bk*(f ? .75f : .60f) + sd*(f ? .95f : 1.10f), chest = fr*(f ? .75f : .85f) + bk*.85f + sd*1.15f;
+            const float hip = fr*(f ? .70f : .80f) + bk*((f ? 1.30f : 1.15f)+.12f*clampf(w.v.buttocks,-2.f,2.f)) + sd*(f ? 1.20f : .95f), stout = std::min(1.f, w.over), big = clampf(.12f*w.v.belly - .22f*w.P + .18f*w.old, -.35f, .45f), waist = fr*((f ? 1.20f : 1.35f)+big) + bk*((f ? .75f : .60f)+.15f*stout) + sd*(f ? .95f : 1.10f), chest = fr*((f ? .75f : .85f)+.15f*stout) + bk*(.85f-.42f*stout) + sd*1.15f;
             const float h = smoothstep01((p.y-kTapes[0].y)/(1.06f-kTapes[0].y)), up = smoothstep01((p.y-1.15f)/.15f), pat = lerpf(lerpf(hip, waist, h), chest, up);
             t = pat*ofTrunk(p.y);
             t += sd*(1-w.dry)*std::min(F,.6f)*saturate(2-2*F)*(f ? .022f : .012f)*bell((p.y-1.090f)/.032f);                                         // the pad over the crest of the hip
