@@ -31,7 +31,7 @@ constexpr float kMeat[kMuscleGroups][kRows] = {
 
 // And of the fat put on or lost: belly first (-1), and hips and thighs first (+1).
 constexpr float kFat[2][kRows] = {
-    { .20f, .30f, .24f, .030f, .055f, .022f, .003f, .13f, .018f, .002f },
+    { .17f, .29f, .22f, .030f, .058f, .022f, .003f, .18f, .025f, .002f },
     { .27f, .15f, .17f, .025f, .065f, .025f, .003f, .25f, .040f, .002f } };
 
 double mixd(double a, double b, double t) { return a + (b - a) * t; }

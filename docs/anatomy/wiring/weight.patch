@@ -1,0 +1,131 @@
+diff --git a/src/body/ActiveBody.cpp b/src/body/ActiveBody.cpp
+index 27006a4..fcb3528 100644
+--- a/src/body/ActiveBody.cpp
++++ b/src/body/ActiveBody.cpp
+@@ -182,7 +182,8 @@ void ActiveBody::buildSpecs() {
+             // The sole is on the ground when the ankle is where it belongs.
+             if (zone[si] == BodyZone::Foot) b.half.y = at(partBone(r, (Part)i)).y + m_centre[i].y;
+         }
+-        bulk[i] = partMassShare((Part)i) * fat.x * fat.z * longer;
++        // Of somebody who was weighed part by part the thickness is in it already.
++        bulk[i] = m_phys.share[i] > 0.0f ? m_phys.share[i] : partMassShare((Part)i) * fat.x * fat.z * longer;
+         sum += bulk[i];
+         b.friction = s.friction;
+         b.restitution = 0.0f;
+@@ -978,8 +979,8 @@ void ActiveBody::applyAid(float) {
+     Vec3 com, vel;
+     for (int i = 0; i < kPartCount; ++i) {
+         const RigidBody& b = rs.body(m_body[i]);
+-        com += (b.x - pel.x) * partMassShare((Part)i);
+-        vel += b.v * partMassShare((Part)i);
++        com += (b.x - pel.x) * partMassShare((Part)i, m_phys);
++        vel += b.v * partMassShare((Part)i, m_phys);
+     }
+     // Along the ground: to the speed asked for, and with none asked for back
+     // over the feet.
+@@ -1236,7 +1237,7 @@ const BodySense& ActiveBody::sense() {
+     groundBelow(m_world->statics(), com + Vec3(0, 0.05f, 0), 60.0f, cand, m_sense.groundY, m_sense.groundN);
+     m_sense.airTime = m_air;
+     m_sense.world = &m_world->statics();
+-    finishSense(m_sense);
++    finishSense(m_sense, m_phys);
+     // Those shares are a grown body's. A child's head is a fifth of it.
+     m_sense.com = com;
+     m_sense.comVel = comV;
+diff --git a/src/body/BodyTypes.cpp b/src/body/BodyTypes.cpp
+index 4e87e32..ddac31d 100644
+--- a/src/body/BodyTypes.cpp
++++ b/src/body/BodyTypes.cpp
+@@ -137,12 +137,12 @@ void BodyGoal::setStrength(float all) {
+     for (float& v : strength) v = all;
+ }
+ 
+-void finishSense(BodySense& s) {
++void finishSense(BodySense& s, const Physique& who) {
+     s.com = Vec3(0, 0, 0);
+     s.comVel = Vec3(0, 0, 0);
+     for (int i = 0; i < kPartCount; ++i) {
+-        s.com    = s.com    + s.part[i].pos * kParts[i].share;
+-        s.comVel = s.comVel + s.part[i].vel * kParts[i].share;
++        s.com    = s.com    + s.part[i].pos * partMassShare((Part)i, who);
++        s.comVel = s.comVel + s.part[i].vel * partMassShare((Part)i, who);
+     }
+     const PartSense& chest = s.at(Part::Chest);
+     s.up  = normalizeSafe(chest.pos - s.at(Part::Pelvis).pos, Vec3(0, 1, 0));
+@@ -213,7 +213,7 @@ BodySense senseFromPose(const HumanRig& rig, const Physique& phys, const Pose& n
+         f.touching = std::min(ankle, now.worldPos[(size_t)rig.toe[k]].y - 0.03f * scale) < groundY + 0.03f * scale;
+         f.touchPoint = Vec3(f.pos.x, groundY, f.pos.z);
+     }
+-    finishSense(s);
++    finishSense(s, phys);
+     return s;
+ }
+ 
+diff --git a/src/body/BodyTypes.h b/src/body/BodyTypes.h
+index d57715e..64d9e8d 100644
+--- a/src/body/BodyTypes.h
++++ b/src/body/BodyTypes.h
+@@ -54,6 +54,11 @@ const char* partName(Part p);
+ Part partParent(Part p);
+ // Share of the body's mass. They add up to 1.
+ float partMassShare(Part p);
++// The same for one person: a stout one has it in the belly.
++inline float partMassShare(Part p, const Physique& who) {
++    const float s = p < Part::Count ? who.share[(int)p] : 0.0f;
++    return s > 0.0f ? s : partMassShare(p);
++}
+ // The rig bone whose rotation is this part's rotation, and the bone the part
+ // reaches to (its far end).
+ int partBone(const HumanRig& rig, Part p);
+@@ -215,6 +220,6 @@ BodySense senseFromPose(const HumanRig& rig, const Physique& phys, const Pose& n
+ // The derived half of a sense (com, up, fwd, yaw, comAbove, feetDown, supported,
+ // timeToGround, landPoint, capture) from its parts, groundY and groundN. The
+ // core calls it after filling the parts from the solver.
+-void finishSense(BodySense& s);
++void finishSense(BodySense& s, const Physique& who = Physique());
+ 
+ } // namespace pm
+diff --git a/src/body/CarHit.cpp b/src/body/CarHit.cpp
+index c705869..d604258 100644
+--- a/src/body/CarHit.cpp
++++ b/src/body/CarHit.cpp
+@@ -794,7 +794,7 @@ void CarHit::noteImpacts(const BodySense& s, float dt) {
+             if (b.t < 0.0f) continue;
+             b.t += dt;
+             if (b.t < 0.09f) continue;
+-            const float m = s.mass * partMassShare((Part)p) * 3.0f;
++            const float m = s.mass * partMassShare((Part)p, m_phys) * 3.0f;
+             const float e = std::min(0.5f * (T[p].J - b.J0) * b.v, 0.5f * m * sq(b.v));
+             b.t = -1.0f;
+             if (b.v < m_log.minSpeed || e < m_log.minEnergy) continue;
+diff --git a/src/game/Physique.h b/src/game/Physique.h
+index 975f2a8..349f377 100644
+--- a/src/game/Physique.h
++++ b/src/game/Physique.h
+@@ -66,6 +66,10 @@ struct Physique {
+     float vigour   = 1.0f;       // force of the same lean mass against a man of 30
+     float pace     = 1.0f;       // walking speed against what the leg alone says
+     float dash     = 1.0f;       // the same for a flat out run
++    // Of the mass, the sixteen parts of body/BodyTypes.h, and how far the middle of the
++    // weight stands forward of the hips, m. Filled by personOf(); 0 = the table there.
++    float share[16] = {};
++    float comZ     = 0.0f;
+ 
+     // ---- shape -------------------------------------------------------------
+     // Everything the rig and the collision need, in metres.
+diff --git a/src/game/Fitness.cpp b/src/game/Fitness.cpp
+index ad1a1a5..431bb54 100644
+--- a/src/game/Fitness.cpp
++++ b/src/game/Fitness.cpp
+@@ -534,7 +534,10 @@ Person personOf(const FitBody& b, const BodySpec& who) {
+     FitBody same = b;
+     same.fat = f.fatRef;
+     for (int g = 0; g < G; ++g) same.muscle[g] = f.ref[g];
+-    p.com += bodyMassOf(b, r.plan).com.y - bodyMassOf(same, r.plan).com.y;
++    const BodyMass w = bodyMassOf(b, r.plan), w0 = bodyMassOf(same, r.plan);
++    p.com += w.com.y - w0.com.y;
++    p.comZ = w.com.z - w0.com.z;
++    for (int i = 0; i < kMassParts; ++i) p.share[i] = w.share[i];
+     // More to carry on the same legs: slower. Physique has no such rule of its own.
+     const Physique usual = physiqueFor(p.age, p.female, p.height, 0.0f);
+     const float k = p.strengthPerKg() / usual.strengthPerKg();
