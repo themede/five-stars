@@ -120,7 +120,9 @@ void StandOn::begin(const std::vector<Obstacle>* obstacles, const LooseWorld* lo
         if (std::fabs(feet.x - o.center.x) > o.half.x + kNear || std::fabs(feet.z - o.center.z) > o.half.z + kNear) continue;
         m_boxes.push_back(VaultBox{ o.center, o.half, 0.0f, i });
         // Crates are floors through LooseWorld, with their weight and their speed.
-        if (o.blocksBody() && 2.0f * o.half.y < kTallest && !(m_loose && m_loose->isMovableSlot(i))) m_near.push_back(i);
+        // Obstacle::blocksBody lets a body through whatever ends below 0.35 m: it
+        // is no wall, but it is a floor.
+        if (o.center.y - o.half.y < 1.20f && 2.0f * o.half.y < kTallest && !(m_loose && m_loose->isMovableSlot(i))) m_near.push_back(i);
     }
 }
 
@@ -201,7 +203,8 @@ bool StandOn::groundAt(const Vec3& feet, Support& out) const {
     if (!lidAt(feet.x, feet.z, out)) return false;
     // A crate has always let a hop on to it from further down. On the slope of a
     // windscreen one step is higher than on a lid.
-    const float under = out.box >= 0 ? kStep : out.car >= 0 ? 0.30f : 0.42f;
+    // Nothing stops him at a low one, so he walks up on to it like a stair.
+    const float under = out.box >= 0 ? ((*m_obs)[(size_t)out.box].blocksBody() ? kStep : 0.36f) : out.car >= 0 ? 0.30f : 0.42f;
     if (feet.y < out.y - under) { out = Support(); return false; }
     return true;
 }

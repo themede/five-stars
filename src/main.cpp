@@ -4332,7 +4332,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             npcYield[i] = 0.0f;
             npcHit[i] = Vec3();
         }
-        if (!driving && !aboard()) {
+        // Hands and feet on a crate hold it: only a walk pushes it along.
+        if (!driving && !aboard() && !heroVault.active()) {
             heroYield = loose.shoveBody(hero.state().pos, kPlayerRadius,
                                         hero.state().velocity, hero.mass());
             heroHit = loose.lastShoveOnBody();

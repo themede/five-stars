@@ -179,6 +179,7 @@ struct Game {
 };
 
 struct Seen {
+    float fold = 9.0f, foldAt = 0;      // shoulder to wrist, share of the arm: how tight it is folded
     float rise = 0, riseAt = 0, foot = 0, hand = 0, in = 0, ground = 0, jolt[4] = {}, joltAt[4] = {}, footAt = 0, handAt = 0, inAt = 0;
     const char* inWhat = "";
     std::vector<Vec3> was, vel;
@@ -202,6 +203,8 @@ struct Seen {
             deep(lerp(th, c, 0.6f), "thigh", 0.06f * r.scale);
             deep(g.pose.worldPos[r.lowerarm[i]], "elbow", 0.03f * r.scale);
             deep(g.pose.worldPos[r.hand[i]], "wrist", 0.02f * r.scale);
+            const float f = length(g.pose.worldPos[r.hand[i]] - g.pose.worldPos[r.upperarm[i]]) / (r.skel.boneLength(r.lowerarm[0]) + r.skel.boneLength(r.hand[0]));
+            if (g.vault.active() && f < fold) { fold = f; foldAt = t; }
             if (g.vault.active()) {
                 if (g.vault.footHold(i) > 0.995f) {
                     const float d = length(Vault::ballOf(r, g.pose, i) - g.vault.footPlace(i));
@@ -246,7 +249,7 @@ static void testMove(const char* only) {
     static const char* pace[] = { "stand", "jog", "sprint" };
     for (const Row& row : rows) for (int gait = 0; gait < 3; ++gait) {
         if (only && !std::strstr(row.name, only)) continue;
-        float rise = 0, foot = 0, hand = 0, in = 0, ground = 0, jolt[4] = {}, own[4] = {}, time = 0; int runs = 0, took = 0, ended = 0;
+        float fold = 9, foldAt = 0, rise = 0, foot = 0, hand = 0, in = 0, ground = 0, jolt[4] = {}, own[4] = {}, time = 0; int runs = 0, took = 0, ended = 0;
         char where[96] = "";
         for (float H : { 1.55f, 1.79f, 1.96f }) for (float hz : { 30.0f, 60.0f, 144.0f }) for (float far_ : { 0.0f, 1000.0f }) {
             if (far_ > 0 && (H != 1.79f || hz != 60.0f)) continue;
@@ -280,6 +283,7 @@ static void testMove(const char* only) {
             if (s.in > in) { std::snprintf(where, sizeof where, "%s at %.2f s, %.2f m %.0f Hz", s.inWhat, s.inAt, H, hz); }
             time = std::max(time, ends - began);
             rise = std::max(rise, s.rise);
+            if (s.fold < fold) { fold = s.fold; foldAt = s.foldAt; }
             if (g_verbose) std::printf("    %.2f m %3.0f Hz: hips rise %.1f m/s (%.2f)\n", H, hz, s.rise, s.riseAt);
             foot = std::max(foot, s.foot); hand = std::max(hand, s.hand); in = std::max(in, s.in); ground = std::max(ground, s.ground);
             for (int j = 0; j < 4; ++j) jolt[j] = std::max(jolt[j], s.jolt[j] * (hz < 45 ? 0.6f : 1.0f));
@@ -298,6 +302,8 @@ static void testMove(const char* only) {
         most("a hand that carries leaves its place, m", hand, 0.03f);
         most("into the thing, m", in, 0.055f);
         most("into the ground, m", ground, 0.02);
+        if (g_verbose) std::printf("  tightest arm %.3f at %.2f\n", fold, foldAt);
+        most("an arm is folded up, short of 0.30", 0.30 - fold, 0.0);
         most("hips are thrown up, m/s", rise, 5.6f);
         most("hips or head jolt, m/s in a frame", jolt[0], std::max(5.3f, 1.2f * own[0]));
         most("a hand jolts, m/s", jolt[1], std::max(7.6f, 1.2f * own[1]));

@@ -249,8 +249,6 @@ private:
     Foot       m_feetT[2];
     Hand       m_handT[2];
     float      m_palmS[2] = {}, m_palmX[2] = {};
-    float      m_knee[2][4] = {};  // a hand on his own knee: from, on, off, gone
-    float      m_kneeW[2] = {};
     // How far the knees and the elbows turn out so as not to go into the thing,
     // worked out for the whole move before it starts: a knee makes way early.
     static constexpr int kOut = 48;

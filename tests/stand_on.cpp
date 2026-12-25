@@ -31,7 +31,8 @@ int main() {
     std::vector<Obstacle> obs = {
         { Vec3(1000, 0.23f, 0), Vec3(1.2f, 0.23f, 0.30f) },         // bench .46
         { Vec3(1004, 0.60f, 0), Vec3(1.0f, 0.60f, 0.90f) },         // block 1.20
-        { Vec3(1000, 3.00f, 8), Vec3(4.0f, 3.00f, 4.00f) } };       // house
+        { Vec3(1000, 3.00f, 8), Vec3(4.0f, 3.00f, 4.00f) },
+        { Vec3(1010, 0.17f, 0), Vec3(1.0f, 0.17f, 0.90f) } };       // slab .34, through which a body is let       // house
     StandOn on;
     StandOn::Support s;
     on.begin(&obs, nullptr, Vec3(1000, 0, 0.8f));
@@ -51,6 +52,11 @@ int main() {
     check(!on.overEdge(Vec3(1000, 0.46f, 0.45f), 0.3f, 0.0f, s), "a bench is too high for a leg to reach down", 0.46f);
     check(on.overEdge(Vec3(1000, 0.46f, 0.45f), 0.3f, 0.15f, s) && s.box == 0, "a low edge holds him till his side is clear", s.y);
     check(!on.overEdge(Vec3(1000, 0.46f, 0.61f), 0.3f, 0.15f, s), "and then lets him down", 0);
+
+    on.begin(&obs, nullptr, Vec3(1010, 0.34f, 0));
+    check(on.groundAt(Vec3(1010, 0.34f, 0), s) && s.box == 3, "a slab too low to be a wall is a floor", s.y);
+    on.begin(&obs, nullptr, Vec3(1010, 0, 0.8f));
+    check(on.groundAt(Vec3(1010, 0, 0.8f), s), "and a stair for whoever walks into it", s.y);
 
     std::printf("[cars]\n");
     static const char* name[] = { "hatchback", "hot hatch", "sports", "muscle", "rally", "van", "ev" };

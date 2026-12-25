@@ -259,7 +259,7 @@ void Vault::reset() {
     m_lead = 1; m_last = 0;
     m_finished = false;
     m_landing = Landing();
-    for (int i = 0; i < 2; ++i) m_footHold[i] = m_handHold[i] = m_kneeW[i] = 0.0f;
+    for (int i = 0; i < 2; ++i) m_footHold[i] = m_handHold[i] = 0.0f;
 }
 
 void Vault::setBody(const Physique& p) {
@@ -464,7 +464,6 @@ void Vault::plan(const Pose* now) {
         m_feetT[i].key(0.0f, v);
         m_handT[i].clear();
         m_handT[i].key(0.0f, { 0.0f });
-        for (float& c : m_knee[i]) c = -1.0f;
     }
     Vec3 hip = now ? now->worldPos[rig.pelvis] : m_feet + Vec3(0, m_stand, 0);
     hip = hip - m_at;
@@ -664,7 +663,8 @@ void Vault::planStepUp(float t0) {
     setTimes(T(0.42f), T(0.66f), T(0.90f));
 }
 
-// A hand on the edge on the side of the leg that pushes, the other on the knee.
+// Both hands on the edge, a foot up between them. The one beside that foot goes
+// first: on his knee it would sit by his ear, so deep is he over it.
 void Vault::planHand(float t0) {
     const int L = m_lead, R = 1 - L;
     const float k = m_k, l = L ? 1.0f : -1.0f, high = saturate((m_top / k - 0.54f) / 0.44f);
@@ -673,7 +673,7 @@ void Vault::planHand(float t0) {
     const float w = 0.11f * k, ball = m_end + m_foot, x = m_endX;
 
     hold(R, T(0.02f), T(0.28f), T(0.86f), T(1.06f), std::min(0.045f * k, m_deep * 0.5f), x - l * 0.27f * k);
-    m_knee[L][0] = T(0.46f); m_knee[L][1] = T(0.64f); m_knee[L][2] = T(0.98f); m_knee[L][3] = T(1.20f);
+    hold(L, T(0.08f), T(0.36f), T(0.66f), T(0.92f), std::min(0.045f * k, m_deep * 0.5f), x + l * 0.32f * k);
 
     up(L, T(0.12f), T(0.54f), ball, x + l * w, 0.05f * k, 0.16f * high * k);
     push(R, T(0.72f), 1.05f);
@@ -1024,20 +1024,9 @@ void Vault::buildPose(Pose& pose) {
     // ---- arms
     for (int i = 0; i < 2; ++i) {
         const float s = i ? 1.0f : -1.0f;
-        const float* kn = m_knee[i];
-        m_kneeW[i] = kn[3] > 0.0f ? ramp(kn[0], kn[1], m_t) * (1.0f - ramp(kn[2], kn[3], m_t)) : 0.0f;
-        const float w = std::max(hw[i], m_kneeW[i]);
-        Vec3 to = wrist[i];
-        Quat rot = flat[i];
-        if (m_kneeW[i] > hw[i]) {
-            // On his own thigh, just above the knee.
-            const Vec3 knee = pose.worldPos[rig.calf[i]], hip = pose.worldPos[rig.thigh[i]];
-            const Vec3 bone = normalizeSafe(knee - hip, fwd);
-            const Vec3 top = normalizeSafe(up - bone * dot(up, bone), up);
-            rot = palmFlat(i, bone, top);
-            to = lerp(knee, hip, 0.20f) + top * (0.075f * k)
-               - rotate(rot, Vec3(i ? -kPalmDown * hk : kPalmDown * hk, -kPalmOut * hk, 0));
-        }
+        const float w = hw[i];
+        const Vec3 to = wrist[i];
+        const Quat rot = flat[i];
         // The hand is led to its place, not the joints: half way between two sets
         // of joints an arm goes round the wrong way. On its way it comes from above.
         const Vec3 shoulder = pose.worldPos[rig.upperarm[i]], free = pose.worldPos[rig.hand[i]];
