@@ -24,7 +24,9 @@ inline Who personWho(uint32_t seed, bool female) {
     for (float* f : { &v.brow, &v.jawWidth, &v.jawAngle, &v.boneThick, &v.hands, &v.feet }) *f = mix(heavy, .5f);
     for (float* f : { &v.forehead, &v.chin, &v.eyeSpacing, &v.socketHeight, &v.bite, &v.noseLength, &v.noseWidth, &v.noseBridge, &v.noseTip, &v.eyeSize, &v.eyeTilt, &v.lidFold,
                       &v.lips, &v.mouthWidth, &v.earSize, &v.ribDepth, &v.ribWidth, &v.waist, &v.pelvis, &v.calf, &v.buttocks, &v.breast, &v.belly }) *f = nrm();
-    w.muscle = clampf(.42f + .17f*mix(heavy, .4f), 0, 1); w.fat = clampf(.36f + .18f*nrm(), 0, 1); w.age = 18 + 57*uni();
+    const float fit = .42f + .17f*mix(heavy, .4f); for (float& m : w.shape.muscle) m = clampf(fit + .06f*nrm(), 0, kMaxMuscle);   // ordinary people; figures come from figureShape()
+    w.shape.fat = clampf(.36f + .22f*nrm(), .02f, kMaxFat); w.shape.fatPlace = clampf((female ? .4f : -.4f) + .35f*nrm(), -1, 1);
+    w.age = 18 + 57*uni();
     return w;
 }
 // region: kAll, or one alone while it is being worked on (a face brings its skull).

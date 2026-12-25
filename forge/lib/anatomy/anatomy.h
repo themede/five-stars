@@ -17,6 +17,7 @@
 #include "../../core/field.h"
 #include "../../core/charts.h"
 #include "../../../src/anim/Skeleton.h"
+#include "../../../src/anim/BodyShape.h"
 
 namespace anat {
 
@@ -49,8 +50,7 @@ inline float vary(float mean, float sd, float z) { return mean + sd*clampf(z, -2
 
 struct Who {
     bool  female = false;
-    float muscle = .5f;                                  // 0 untrained .. 1 athlete
-    float fat    = .3f;                                  // 0 dry .. 1 stout
+    BodyShape shape;                                     // muscle by group 0 .. 2 and fat 0 .. 2: src/anim/BodyShape.h
     float age    = 30;                                   // years; grown people 18 .. 90 first, children after the join
     Variation v;
 };

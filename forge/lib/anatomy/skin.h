@@ -5,7 +5,7 @@
 #include "face.h"
 namespace anat { namespace skin {
 // Metres of fat over a point: a constant for now.
-inline float fatOver(const Body& b, const Vec3&) { return lerpf(.003f, .016f, b.who.fat) + (b.who.female ? .002f : 0); }
+inline float fatOver(const Body& b, const Vec3&) { return lerpf(.003f, .016f, b.who.shape.fat) + (b.who.female ? .002f : 0); }
 // `b` must outlive the field.
 inline Field surface(const Body& b) {
     Field u = unite(b, [](const Part& q) { return q.layer != Layer::Tooth && q.layer != Layer::Eye; }, .012f);
