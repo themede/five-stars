@@ -20,9 +20,9 @@ for(let it=0;it<6;it++){const N=W.map((w,i)=>{if(!nb[i].size)return w;const o=ne
 const RIG={hip:[.095,.93,0],knee:[.095,.5,0],ankle:[.095,.09,0],shoulder:[.175,1.45,0],elbow:[.175,1.17,0],wrist:[.175,.92,0]};
 const PEOPLE={
  // girths in shares of 1.79 m (adult column) for the BMI and the build of the two leads
- man:{f:0,t:[['caucasian-male-young',1],['universal-male-young-maxmuscle-averageweight',.42]],shoulder:.176,
+ man:{f:0,pit:'1,12',t:[['caucasian-male-young',1],['universal-male-young-maxmuscle-averageweight',.42]],shoulder:.176,
   girth:{hips:.960,waist:.795,chest:1.005,arm:.318,forearm:.285,thigh:.575,calf:.372,ankle:.223}},
- woman:{f:1,t:[['caucasian-female-young',1],['universal-female-young-maxmuscle-averageweight',.18]],shoulder:.163,
+ woman:{f:1,pit:'0,16',t:[['caucasian-female-young',1],['universal-female-young-maxmuscle-averageweight',.18]],shoulder:.163,
   girth:{hips:1.000,waist:.700,chest:.915,arm:.275,forearm:.245,thigh:.595,calf:.372,ankle:.222}}};
 for(const w of['man','woman'])PEOPLE['ped_'+w]={...PEOPLE[w],head:'ped_'+w};
 const sub=(a,b)=>a.map((x,i)=>x-b[i]),len=a=>Math.hypot(...a),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -51,7 +51,7 @@ exports.fit=function(who){const P=PEOPLE[who],v=V0.map(a=>a.slice());for(const[n
  let pos=[];for(let i=0;i<NB;i++){const sg=v[i][0]<0?-1:1,p=[v[i][0]*sg,v[i][1],v[i][2]],o=[0,0,0];W[i].forEach((w,g)=>{if(w>1e-6){const q=M[g](p);for(let c=0;c<3;c++)o[c]+=w*q[c]}});o[0]*=sg;pos[i]=o}
  const smooth=(sel,n,k)=>{for(let it=0;it<n;it++){const N=pos.slice();for(let i=0;i<NB;i++){const w=sel(i);if(w<=0||!nb[i].size)continue;const m=[0,0,0];for(const a of nb[i])for(let c=0;c<3;c++)m[c]+=pos[a][c]/nb[i].size;N[i]=pos[i].map((x,c)=>mix(x,m[c],w*k))}pos=N}};
  // the armpit folds when the arm comes down
- smooth(i=>4*armOf(i)*(1-armOf(i))*sst(1.18,1.26,pos[i][1]),8,.5);
+ const pit=(process.env['PIT_'+who]||P.pit).split(',').map(Number);smooth(i=>{const a=mix(armOf(i),SOFT[i],pit[0]);return 4*a*(1-a)*sst(1.18,1.26,pos[i][1])},pit[1],.5);
  // The body always wears its kit, so what is under it is a dressmaker's dummy: cloth lies over hollows and tips.
  const kit=i=>{const y=pos[i][1],x=Math.abs(pos[i][0]),t=1-armOf(i);return t*Math.max(sst(.70,.74,y)*sst(1.03,.99,y)*sst(.12,.06,x),P.f?0:.8*sst(1.24,1.28,y)*sst(1.36,1.32,y)*sst(.03,.06,pos[i][2]))};
  const K=Array.from({length:NB},(_,i)=>kit(i));smooth(i=>K[i],P.f?9:6,.6);
@@ -81,16 +81,24 @@ exports.fit=function(who){const P=PEOPLE[who],v=V0.map(a=>a.slice());for(const[n
   pos=pos.map((p,i)=>p.map((x,c)=>x+D[i][c]));P.step=far}
  // inner thighs that were laid against each other stay on their own side
  pos=pos.map((p,i)=>{const o=V0[i][0];if(Math.abs(o)<.1||legOf(i)<.2||p[0]*Math.sign(o)>=.002)return p;return[Math.sign(o)*.002,p[1],p[2]]});
+ smooth(i=>legOf(i)<.02&&Math.abs(V0[i][0])>1.2?0:sst(.68,.74,pos[i][1])*sst(.92,.87,pos[i][1])*sst(.035,.01,Math.abs(pos[i][0]))*(Math.abs(V0[i][0])<.01?0:1),6,.5);
  const quads=body.filter(q=>main.has(q[0]));
+ // no face between the legs may lie folded back on its neighbour: smooth just those until none does
+ {const E=new Map();quads.forEach((q,i)=>q.forEach((a,k)=>{const b=q[(k+1)%4],K=Math.min(a,b)*NB+Math.max(a,b);(E.get(K)||E.set(K,[]).get(K)).push(i)}));let left=0;
+  for(let it=0;it<60;it++){const n=quads.map(q=>unit(cross(sub(pos[q[2]],pos[q[0]]),sub(pos[q[3]],pos[q[1]])).map(x=>x+1e-12))),bad=new Set();left=0;
+   for(const e of E.values()){if(e.length<2||dot(n[e[0]],n[e[1]])>-.25)continue;const q=[...quads[e[0]],...quads[e[1]]],y=pos[q[0]][1],x=Math.abs(pos[q[0]][0]);if(!(y>.70&&y<.92&&x<.05))continue;left++;for(const i of q)if(!seam.has(i))bad.add(i)}
+   if(!left)break;for(const i of[...bad])for(const j of nb[i])if(!seam.has(j))bad.add(j);const N=pos.slice();for(const i of bad){const m=[0,0,0];for(const a of nb[i])for(let c=0;c<3;c++)m[c]+=pos[a][c]/nb[i].size;N[i]=pos[i].map((x,c)=>mix(x,m[c],.5));if(Math.abs(V0[i][0])<.001)N[i][0]=0}pos=N}
+  if(left)console.log('   folds left',left)}
  // the cage whose subdivision is this body
  const goal=pos;let cage=pos.slice();const fc=quads.map(q=>({q,kind:0}));for(let it=0;it<3;it++){const t=H.cc(cage,fc).pos;cage=cage.map((x,i)=>seam.has(i)?x:x.map((v,c)=>v+(goal[i][c]-t[i][c])*.9))}
  const rep={};for(const n in TAPE){const c=cut(pos,...TAPE[n]);rep[n]=c}
  return{before,drop,pos,cage,quads,seam,rep,P,s:[sL,sT]}};
 // what moves with the arm spreads wider over the shoulder than the shape did when the arm came down
-const SOFT=W.map(w=>w[2]+w[3]+w[4]);for(let it=0;it<14;it++){const N=SOFT.slice();for(let i=0;i<NB;i++){if(!nb[i].size)continue;const near=V0[i][1]>3.6&&Math.abs(V0[i][0])<2.9?1:0;if(!near)continue;let m=0;for(const j of nb[i])m+=SOFT[j]/nb[i].size;N[i]=mix(SOFT[i],m,.5)}N.forEach((x,i)=>SOFT[i]=x)}
+const LEG=W.map(w=>w[5]+w[6]+w[7]+w[8]);for(let it=0;it<20;it++){const N=LEG.slice();for(let i=0;i<NB;i++){if(!nb[i].size||Math.abs(V0[i][0])>1.6||LEG[i]>.999&&V0[i][1]<-3)continue;let m=0;for(const j of nb[i])m+=LEG[j]/nb[i].size;N[i]=mix(LEG[i],m,.5)}N.forEach((x,i)=>LEG[i]=x)}
+const SOFT=W.map(w=>w[2]+w[3]+w[4]);for(let it=0;it<30;it++){const N=SOFT.slice();for(let i=0;i<NB;i++){if(!nb[i].size)continue;const near=V0[i][1]>3.6&&Math.abs(V0[i][0])<2.9?1:0;if(!near)continue;let m=0;for(const j of nb[i])m+=SOFT[j]/nb[i].size;N[i]=mix(SOFT[i],m,.5)}N.forEach((x,i)=>SOFT[i]=x)}
 exports.write=function(who,r){const id=new Map(),vs=[];for(const q of r.quads)for(const i of q)if(!id.has(i)){id.set(i,vs.length);vs.push(i)}
  const o=['# '+who+': MakeHuman base body (CC0) fitted by tools/people_look/fit_body.js; x y z, share of the arm, share of the leg, which leg (0 at -x, 1 at +x); do not edit',vs.length+' '+r.quads.length];const w=(x,n)=>String(+x.toFixed(n));
- for(const i of vs)o.push([...r.cage[i].map(x=>w(x,5)),w(SOFT[i],3),w(legOf(i),3),w(sst(-.2,.2,V0[i][0]),3)].join(' '));for(const q of r.quads)o.push(q.map(i=>id.get(i)).join(' '));o.push(r.drop.length+' '+r.drop.join(' '));fs.writeFileSync(DIR+who+'.body',o.join('\n')+'\n')};
+ for(const i of vs)o.push([...r.cage[i].map(x=>w(x,5)),w(SOFT[i],3),w(LEG[i],3),w(sst(-.2,.2,V0[i][0]),3)].join(' '));for(const q of r.quads)o.push(q.map(i=>id.get(i)).join(' '));o.push(r.drop.length+' '+r.drop.join(' '));fs.writeFileSync(DIR+who+'.body',o.join('\n')+'\n')};
 if(require.main===module){const a=process.argv.slice(2);for(const who of a.length?a:Object.keys(PEOPLE)){const r=exports.fit(who);console.log(who,'scales legs/trunk',r.s.map(x=>x.toFixed(4)).join(' '));for(const n in r.rep)console.log('  ',n.padEnd(8),'want',(r.P.girth[n]*100).toFixed(1),'is',(r.rep[n].girth*100).toFixed(1),'wide',(r.rep[n].wide*100).toFixed(1),'deep',(r.rep[n].deep*100).toFixed(1));console.log('   step at the neck, mm',(r.P.step*1000).toFixed(1),'seam',r.seam.size,'quads',r.quads.length);exports.write(who,r)}}
 exports.F=F;exports.armOf=armOf;exports.legOf=legOf;exports.NB=NB;
 // the faces of the head that stay, put into pos, for a picture of the whole

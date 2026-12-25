@@ -454,7 +454,7 @@ inline Wfn neckWeights(bool f,const HumanRig& rig) {               // the body t
     Wfn base=chain({{rig.chest,0,0},{rig.neck,1.535f,.03f},{rig.head,1.596f,.037f}},false);
     return [base,f](const Vec3& p){
         Vec3 q=local(p,f);
-        float jaw=sst(3,62,q.z)*sst(-121,-102,q.y);
+        float jaw=sst(3,62,q.z)*sst(bareNeck ? -160.f : -121.f,-102,q.y);     // a bare throat has no collar to hide a sudden change
         return base(p+Vec3(0,jaw*.080f,0));
     };
 }

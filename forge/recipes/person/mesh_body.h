@@ -97,13 +97,22 @@ static void build() {
     }
     // The head and the body end on the same ring of vertices: one place and one normal for both, at every level.
     std::vector<Vec3> collar; for (size_t i=head; i<first; ++i) if (PCS[i].group==gH) for (const Vtx& v : PCS[i].v) if (v.p.y>1.48f && v.p.y<1.66f) collar.push_back(v.p);
-    float worst = 0; for (size_t i=first; i<PCS.size(); ++i) for (Vtx& v : PCS[i].v) { if (v.p.y<1.5f) continue; bool on = false; for (const Vec3& r : ring) if (lengthSq(r-v.p)<1e-9f) { on = true; break; } if (!on) continue;
-        float best = 1e9f; Vec3 to = v.p; for (const Vec3& q : collar) { const float d = lengthSq(q-v.p); if (d<best) { best = d; to = q; } } if (best<sq(.012f)) { worst = std::max(worst,best); v.p = to; } }
+    std::vector<std::pair<Vec3,Vec3>> step; const auto onRing = [](const Vec3& p) { for (const Vec3& r : ring) if (lengthSq(r-p)<1e-9f) return true; return false; };
+    float worst = 0; for (size_t i=first; i<PCS.size(); ++i) for (Vtx& v : PCS[i].v) { if (v.p.y<1.5f) continue; if (!onRing(v.p)) continue;
+        float best = 1e9f; Vec3 to = v.p; for (const Vec3& q : collar) { const float d = lengthSq(q-v.p); if (d<best) { best = d; to = q; } } if (best<sq(.012f)) { worst = std::max(worst,best); step.push_back({v.p,to-v.p}); } }
+    // The step the ring takes far away dies out over the skin beside it, or small faces there turn over.
+    if (!step.empty()) for (size_t i=first; i<PCS.size(); ++i) for (Vtx& v : PCS[i].v) { if (v.p.y<1.46f) continue; float w = 0, near = 1e9f; Vec3 d(0,0,0);
+        for (auto& q : step) { const float l = lengthSq(q.first-v.p), k = 1/sq(l+1e-10f); near = std::min(near,l); w += k; d = d+q.second*k; }
+        v.p = v.p+d*(sst(.060f,.0f,std::sqrt(near))/w); }
+    for (size_t i=first; i<PCS.size(); ++i) for (Vtx& v : PCS[i].v) if (v.p.y>1.5f) for (const Vec3& q : collar) if (lengthSq(q-v.p)<sq(.00005f)) { v.p = q; break; }
     std::map<std::array<int,3>,Vec3> sum; auto key = [](const Vec3& p) { return std::array<int,3>{(int)std::lround(p.x*20000),(int)std::lround(p.y*20000),(int)std::lround(p.z*20000)}; };
     for (size_t i=first; i<PCS.size(); ++i) for (Vtx& v : PCS[i].v) if (v.p.y>1.50f) sum[key(v.p)] = v.n;
     int joined = 0; std::map<std::array<int,3>,Vec3> both;
     for (size_t i=head; i<first; ++i) if (PCS[i].group==gH) for (Vtx& v : PCS[i].v) if (v.p.y<1.64f) { auto it = sum.find(key(v.p)); if (it==sum.end()) continue; if (!both.count(it->first)) { both[it->first] = normalizeSafe(it->second+v.n,v.n); ++joined; } v.n = both[it->first]; }
     for (size_t i=first; i<PCS.size(); ++i) for (Vtx& v : PCS[i].v) { auto it = both.find(key(v.p)); if (it!=both.end()) v.n = it->second; }
+    // What still lies wrong side up beside the ring far away would be a hole: turn it to face out.
+    if (LOD) for (size_t i=first; i<PCS.size(); ++i) { auto& c = PCS[i]; for (size_t t=0; t+2<c.ix.size(); t+=3) { const Vtx &a = c.v[c.ix[t]], &b = c.v[c.ix[t+1]], &e = c.v[c.ix[t+2]];
+        if (std::min(a.p.y,std::min(b.p.y,e.p.y))>1.49f && dot(cross(b.p-a.p,e.p-a.p),a.n+b.n+e.n)<0) std::swap(c.ix[t+1],c.ix[t+2]); } }
     size_t tris = 0; for (size_t i=first; i<PCS.size(); ++i) tris += PCS[i].ix.size()/3;
     printf("[body] %s level %d: %zu triangles, %d vertices shared with the head, moved to it by up to %.2f mm\n",whose().c_str(),LOD,tris,joined,std::sqrt(worst)*1000);
 }
