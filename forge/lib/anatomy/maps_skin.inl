@@ -48,9 +48,9 @@ struct Skin {
         for (int k = 0; k < 2; ++k) { const float s = k ? 2.0f*mm : 3.6f*mm; const Vec3 w = p*(1/s) + Vec3(.35f*noise(p*900.f), .35f*noise(p*900.f + Vec3(9,2,4)), 0); const Cell c = cells(w, 40 + k); if (rnd(c.id,0) < amount*where_*.8f) { const float r = lerpf(.12f, .30f, rnd(c.id,1)*rnd(c.id,2)); m += (1 - step01(r*.45f, r*1.15f, c.d1))*lerpf(.25f, 1.f, rnd(c.id,2)); } }
         return m;
     }
-    Vec3 colour(const Vec3& p, const Vec3& n, const Place& q, float cav) const {
-        const bool pic = way == Way::Photo || way == Way::Mix; float M, H, V; pigments(p, q, !pic, M, H, V);
-        const float fr = freckle(p, q, way == Way::Photo ? 0.f : way == Way::Scan ? t.freckles*.35f : t.freckles); M += .60f*fr*(1 + .3f*t.melanin); H += .10f*fr;
+    Vec3 colour(const Vec3& p, const Vec3& n, const Place& q, float cav, const Limb* l = nullptr) const {
+        const bool pic = way == Way::Photo || way == Way::Mix; float M, H, V; pigments(p, q, !pic, M, H, V); if (l) l->pigments(p, t.melanin, t.blood, M, H, V);
+        const float fr = freckle(p, q, way == Way::Photo ? 0.f : way == Way::Scan ? t.freckles*.35f : t.freckles)*(l ? 1 - l->palm : 1); M += .60f*fr*(1 + .3f*t.melanin); H += .10f*fr;
         // small red threads by the wings of the nose and on the cheek
         const float th = std::fabs(noise(p*330.f + Vec3(2,2,2)*noise(p*150.f))); H += t.ruddy*.30f*(1 - step01(0, .055f, th))*saturate(q.wing + .35f*q.cheek)*saturate(noise(p*120.f) + .3f);
         for (auto& m : mole) if (p.z > .02f || p.y < 1.60f) { const float d = std::hypot(p.x-m.first.x, p.y-m.first.y)*(1 + .15f*noise(p*1800.f)); if (d < m.second*2 && p.z > 0) M += .95f*(1 - step01(m.second*.55f, m.second*1.15f, d)); }
@@ -62,6 +62,7 @@ struct Skin {
         if (way == Way::Scan) { const Vec3 k = scan.tint(p, n, Scan::kSize); c = Vec3(c.x*std::pow(k.x, 1.5f), c.y*std::pow(k.y, 1.7f), c.z*std::pow(k.z, 1.7f)); }
         // The red of the lips: thin skin over blood, darker towards the slit, uneven along the folds.
         if (q.lip > 0) { const float y = std::fabs(p.y - st.y); const float lm = t.melanin*(t.melanin > .6f ? .92f : 1.15f) + .05f, lb = (f ? 1.50f : 1.02f) + .30f*noise(p*420.f) + .16f*fbm(p*150.f, 2) + .22f*step01(.004f, 0, y); c = lerp(c, pigment(lm, lb, t.melanin > .6f ? .20f : f ? .24f : .26f), q.lip*.92f); }
+        if (l && l->nail > 0) c = lerp(c, pigment(.12f + .10f*t.melanin, .62f + .10f*noise(p*300.f), .02f)*1.08f, l->nail*.9f);
         return c*exp3(Vec3(.34f,.62f,.68f)*-cav);
     }
 
@@ -89,7 +90,7 @@ struct Skin {
     }
 
     // ------------------------------------------------------------- everything ---
-    void at(const Vec3& p, const Vec3& n, float fine, Sample& o) const {
+    void at(const Vec3& p, const Vec3& n, float fine, Sample& o, const Limb* l = nullptr) const {
         const Place q = place(p); const Vec3 a = normalizeSafe(cross(std::fabs(n.y) < .9f ? Vec3(0,1,0) : Vec3(1,0,0), n), Vec3(1,0,0)), c = cross(n, a); const float e = std::max(.035f*mm, fine*.75f);
         float pit = 0; const float h = relief(p, q, fine, &pit), ha = relief(p + a*e, q, fine), hc = relief(p + c*e, q, fine), hm = relief(p - a*e, q, fine), hn = relief(p - c*e, q, fine);
         o.grad = a*((ha-hm)/(2*e)) + c*((hc-hn)/(2*e)); o.cavity = saturate(pit/(.10f*mm));
@@ -99,9 +100,9 @@ struct Skin {
             const Vec3 g = scan.slope(p, n, Scan::kSize); o.grad += (g - n*dot(g,n))*(skin*(f ? .75f : 1.f)*(.42f + .55f*q.neck + .20f*q.forehead - .25f*q.nose - .1f*q.lid));
             // where the picture has a dark dot there is a hollow: relief and colour tell the same story
             const auto deep = [&](const Vec3& x) { Vec3 u, v; float k; photo.at(x, n, u, v, k); return u.y; }; const float w = std::max(e, .12f*mm); o.grad += (a*(deep(p+a*w)-deep(p-a*w)) + c*(deep(p+c*w)-deep(p-c*w)))*(skin*(f ? .22f : .29f)*mm/(2*w)); }
-        o.colour = colour(p, n, q, o.cavity);
+        o.colour = colour(p, n, q, o.cavity, l);
         const float oil = t.oil*saturate(.55f*q.forehead + .95f*q.nose + .55f*q.wing + .35f*q.chin + .20f*q.cheek + .35f*q.lid);
         o.rough = .475f - .125f*oil + .05f*q.neck + .03f*q.under + .05f*noise(p*260.f) + .035f*noise(p*900.f) + .10f*o.cavity; o.rough = lerpf(o.rough, .37f + .06f*noise(p*500.f), q.lip); o.rough = clampf(lerpf(o.rough, .22f, q.rim), .18f, .75f);
-        o.shine = (1 + .25f*oil)*(1 - .85f*o.cavity); o.shine = lerpf(o.shine, 1.15f, q.lip); o.thin = saturate(q.ear + .6f*q.wing); o.fuzz = skin*(1 - q.nose)*(1 - .5f*q.forehead);
+        if (l) o.rough = lerpf(o.rough + .03f*l->joint - .03f*l->palm, .26f, l->nail); o.shine = (1 + .25f*oil)*(1 - .85f*o.cavity); o.shine = lerpf(o.shine, 1.15f, q.lip); o.thin = saturate(q.ear + .6f*q.wing); o.fuzz = skin*(1 - q.nose)*(1 - .5f*q.forehead);
     }
 };

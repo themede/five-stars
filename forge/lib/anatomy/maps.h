@@ -26,7 +26,7 @@ struct Tone {
     float melanin = .22f, blood = .50f, freckles = 0, moles = 1, ruddy = 1, oil = 1, beard = 0;   // beard: roots seen through shaven skin
     uint32_t seed = 1;
     static Tone of(bool female, bool dark) {
-        Tone t; t.melanin = female ? .23f : .37f; t.blood = female ? .42f : .46f; t.freckles = female ? 1.f : .2f; t.ruddy = female ? 1.05f : 1.15f; t.oil = female ? .85f : 1.f; t.beard = female ? 0.f : .8f; t.seed = female ? 7 : 3;
+        Tone t; t.melanin = female ? .23f : .37f; t.blood = female ? .42f : .46f; t.freckles = female ? 1.f : .2f; t.ruddy = female ? .62f : .70f; t.oil = female ? .85f : 1.f; t.beard = female ? 0.f : .8f; t.seed = female ? 7 : 3;
         if (dark) { t.melanin = female ? 1.05f : 1.30f; t.blood = .36f; t.freckles = .05f; t.ruddy = .50f; t.oil = 1.2f; t.beard *= .6f; }
         return t;
     }
@@ -57,5 +57,6 @@ inline float rnd(uint32_t id, int k) { return ((id >> (k*8)) & 255)/255.f; }
 
 #include "maps_scan.inl"
 #include "maps_photo.inl"
+#include "maps_body.inl"
 #include "maps_skin.inl"
 }} // namespace anat::maps
