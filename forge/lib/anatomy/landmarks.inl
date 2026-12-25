@@ -3,6 +3,18 @@
 // first values from general anatomical knowledge, fitted to a man of 1.79 m by the
 // lead session on 2026-12-25: a region may correct a mark it owns (docs/anatomy/PLAN.md).
 #include "skull_frame.inl"
+// Skin points of the face (owner: face). Each hangs on a mark of the skull, so it goes where that person's bones go.
+// The second point is where that bone lies in the typical person; it serves only while the skull has not set the mark.
+// What Who::v says about nose, mouth and ears comes on top in face::soft, which moves the marks once more.
+inline void faceMarks(Body& b) {
+    const bool f = b.who.female; auto on = [&](const char* bone, const Vec3& man, const Vec3& woman) { return b.marks.count(bone) ? b.at(bone) : f ? woman : man; }; auto V = [](float x, float y, float z) { return Vec3(x,y,z); };
+    const Vec3 spine = on("nose_spine", V(0,1.6490f,.0965f), V(0,1.6504f,.0955f)), side = on("nose_side", V(.0127f,1.6580f,.0900f), V(.0120f,1.6589f,.0891f)), front = on("bite_front", V(0,1.6190f,.0970f), V(0,1.6228f,.0960f)), canine = on("bite_canine", V(.0190f,1.6190f,.0880f), V(.0180f,1.6228f,.0871f));
+    b.mark("nose_root", on("nasion", V(0,1.6990f,.0975f), V(0,1.6980f,.0955f)) + V(0, f ? -.001f : -.002f, .007f));
+    b.mark("subnasale", spine + (f ? V(0,-.0059f,.0105f) : V(0,-.0060f,.0110f))); b.mark("pronasale", spine + (f ? V(0,.0011f,.0290f) : V(0,.0015f,.0310f)));
+    b.mark("alare", V(side.x*(f ? 1.317f : 1.402f), side.y - .0095f, side.z + (f ? .0139f : .0145f)));
+    b.mark("stomion", front + (f ? V(0,-.0003f,.0085f) : V(0,.0020f,.0085f))); b.mark("cheilion", canine + (f ? V(.0058f,-.0008f,.0049f) : V(.0065f,.0013f,.0045f)));
+    b.mark("tragion", on("ear_canal", V(.0620f,1.6720f,-.0060f), V(.0586f,1.6720f,-.0059f)) + V(.0104f,-.0040f,.0070f));
+}
 inline void landmarks(Body& b) {
     const BodyPlan& p = b.rig.plan; const bool f = b.who.female;
     auto m = [&](const char* n, float x, float y, float z) { b.mark(n, Vec3(x,y,z)); };
@@ -25,6 +37,7 @@ inline void landmarks(Body& b) {
     h("malar", 52,-10,79); h("zygoma", 65.9f,-2,32);                                                                   // front of the cheekbone; widest point of its arch
     const float hang = .5f*(b.at("chin").y - usual.toWorld(Vec3(0,-96,87)).y);                                      // tongue bone and larynx go half the way with the chin
     m("hyoid", 0, (f ? 1.580f : 1.575f) + hang, .043f); m("larynx", 0, (f ? 1.560f : 1.555f) + hang, f ? .045f : .053f);              // front of the hyoid; the Adam's apple
+    faceMarks(b);                                        // skin points of the face (owner: face), hung on the bones above
     // trunk (owner: trunk)
     m("c7", 0, 1.518f, -.062f); m("sternal_notch", 0, 1.458f, .048f); m("sc_joint", .022f, 1.463f, .043f); m("xiphoid", 0, 1.272f, .092f);
     m("rib_low", f ? .112f : .125f, 1.135f, .030f); m("l4", 0, 1.062f, -.058f); m("sacrum", 0, 1.035f, -.070f); m("coccyx", 0, .925f, -.062f);
