@@ -14,7 +14,7 @@ Looked at: clay views without maps (`node tools/people_look/body.js <out> man=<r
 | 7 | Hands | The wrist is a plain cylinder with a visible ring where it meets the hand; dotted stamps for creases on the thumb; both sexes share one hand | Forearm down to the elbow in one surface with the hand, smaller hand for the woman | small |
 | 8 | Hair | Flat pale patches in the updo and at the crown, clipped ends at the nape | Stage 5 of HEAD.md | medium |
 | 9 | Budget | Hands hold 53,784 triangles on 1,063 cm2 (50 per cm2), clothes 5 per cm2. Woman's hair 214,096. A figure is 397,000 (man) to 509,000 (woman) | Hands to a third, clothes twice as dense where they fold, hair by stage 5 | small |
-| 10 | Mesh hygiene | LOD2 of the woman's hands has 4 triangles turned against their normals; about 200 to 400 needle triangles in each figure's clothes and boots | Collapse needles in the export, check in `forge check` | small |
+| 10 | Mesh hygiene | About 200 to 400 needle triangles in each figure's clothes and boots | Collapse needles in the export, check in `forge check` | small |
 
 ## Order
 1. Small and seen at once: 4, 7, 10.

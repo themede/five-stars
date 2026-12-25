@@ -102,7 +102,9 @@ and a green `tests/soldier_hold`. A stage that does not look better in the GAME 
 **State 2026-12-25: built on gfx/head.** `tools/people_look/fit_head.js` moves the CC0 MakeHuman head onto the portraits and writes
 `forge/lib/portrait/makehuman/*.cage`; `base.inl` subdivides and paints it. Outline within about 1.6 mm down to the jaw (man 2.7 mm at
 one place), face 57 to 60% of the sheet. The old head is still there: recipe parameter `tubehead=1`. Not met: skin under 60,000
-triangles, and point 6 (sliders for the crowd). The rest of the body: `FIGURE.md`.
+triangles, and point 6 (sliders for the crowd). Chin, underside of the jaw and throat follow the profile plate within 4 mm (the woman's
+chin sits 6 to 8 mm lower than there, where her front plate has it). `proof/head/game_before_after.png`: joined build above, this head below, in the game.
+Seen and left: grey light on the throat in shadow (stage 3), seven folded triangles on the man's head when it is worn by an eight-year-old. The rest of the body: `FIGURE.md`.
 
 1. Base head with loops round eyes, mouth, nostrils and ears; mouth bag and lid insides included.
 2. Fit: 60 to 80 landmarks on the front and side portraits, smooth deformation between them, then a check of
