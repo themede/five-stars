@@ -117,6 +117,7 @@ bool Traffic::createMeshes(Renderer& r) {
             for (const auto& part : model.glass) append(model.metal,part,white);
             for (const auto& part : model.lamp) append(model.metal,part,white);
             km.body = r.createSimpleMesh(model.shell.verts,model.shell.idx);
+            km.screen.fit(model.clear[GlassWindscreen].verts, model.clear[GlassWindscreen].idx);
             SimpleMeshData clear;
             for (const auto& part : model.clear) append(clear,part,white);
             if (!clear.idx.empty()) km.clear = r.createSimpleMesh(clear.verts,clear.idx);
@@ -158,21 +159,21 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
                       CarKind kind, const Vec3& pos, float yaw, float steer,
                       float wheelSpin, const Vec3& paint,
                       float brakeLight, float damage,
-                      float clock, float blinker, float rightDoor) const {
+                      float clock, float blinker, float pitch, float rightDoor) const {
     const int ki = (int)kind;
     if (ki < 0 || ki >= (int)CarKind::Count) return;
     const KindMesh& km = m_mesh[ki];
     if (km.body.indexCount == 0) return;
 
     const float dist = lengthXZ(pos - viewPos);
-    if (dist > 180.0f) return;
+    if (dist > drawFar) return;
     if (shadowPass && dist > 55.0f) return;
 
     const float lean = damage * 0.12f;
     const bool wrecked = damage > 0.55f;
     const Quat rot = Quat::rotY(yaw) *
-                     (wrecked ? Quat::rotZ(lean) * Quat::rotX(-lean * 0.5f)
-                              : Quat::identity());
+                     (wrecked ? Quat::rotZ(lean) * Quat::rotX(-lean * 0.5f - pitch)
+                              : Quat::rotX(-pitch));
     const Mat4 body = matFromQuatPos(rot, pos);
 
     if (!shadowPass) {
@@ -270,8 +271,31 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
 
 void Traffic::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
     for (const TrafficCar& c : m_cars) {
+        if (c.model >= 0 && drawOwn) {
+            const float away = lengthXZ(c.pos - viewPos);
+            if (away <= (shadowPass && !r.inDepthPrepass() ? 55.0f : drawFar)) drawOwn(r, c, away, shadowPass);
+            continue;
+        }
         drawCar(r, shadowPass, viewPos, c.kind, c.pos, c.yaw, c.steer,
-                c.wheelSpin, c.paint, c.brakeLight, c.damage, c.clock, c.blinker);
+                c.wheelSpin, c.paint, c.brakeLight, c.damage, c.clock, c.blinker, c.pitch);
+    }
+}
+
+void Traffic::queueRain(CarRain& layer, const Vec3& eye, const Renderer& r) const {
+    for (size_t i = 0; i < m_cars.size(); ++i) {
+        const TrafficCar& c = m_cars[i];
+        const KindMesh& km = m_mesh[(int)c.kind];
+        const bool wrecked = c.damage > 0.55f;
+        if (!km.body.indexCount || wrecked) continue;       // a wreck leans by its own matrix, and has no glass
+        CarRain::Car w;
+        w.toWorld = matFromQuatPos(Quat::rotY(c.yaw), c.pos);
+        w.ground = -km.cgHeight;
+        w.seed = std::floor(c.mass * 0.13f + c.aggression * 97.0f);
+        w.water = c.wet;
+        if (km.screen.ok && !km.useAsset) w.screen = &km.screen;
+        if (!layer.begin(w, eye, r)) continue;
+        layer.add(km.body, false);
+        layer.add(km.clear, true);
     }
 }
 

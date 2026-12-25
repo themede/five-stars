@@ -627,7 +627,7 @@ bool CityTerrain::createGpu(Renderer& r, const std::string& dir, std::string& er
     if (m_prog < 0) {
         static const gpu::VertexElement layout[] = {
             { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
-            { "NORMAL",   0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
+            { "NORMAL",   0, VK_FORMAT_A2B10G10R10_SNORM_PACK32, 12 },      // PackedVertex
         };
         ShaderProgramDesc d;
         d.file = L"terrain.hlsl";

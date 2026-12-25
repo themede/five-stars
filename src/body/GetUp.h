@@ -42,6 +42,10 @@ public:
     void begin(const BodySense& s, const BodyEvent& why) override;
     BodyMode update(const BodySense& s, float dt, BodyGoal& goal) override;
 
+    // Up now, from exactly this pose, with no physics behind it: the pose the plan
+    // gives is the body. The sense has to be made of that pose every step.
+    void riseFrom(const BodySense& s, const Pose& lying);
+
     // Something hit it (N s). While it is getting up a push of more than
     // 0.7 m/s for its weight knocks it down again; on the ground it is nothing.
     // begin() with an impulse in the event does the same during a rise. Tell it
@@ -52,6 +56,7 @@ public:
     void setLanding(float speed) { m_land = speed; }
     // Stay down until told otherwise: shock, blood, a gun pointed at it.
     void setHold(bool on) { m_hold = on; }
+    void setHurry(bool on) { m_hurry = on; }        // up as soon as it is still
     // 0 sound .. 1 no good for leaning on.
     void setWeakArm(float left, float right) { m_weakArm[0] = left; m_weakArm[1] = right; }
 
@@ -60,6 +65,9 @@ public:
     float pause() const { return m_pause; }              // s it means to lie there
     float riseTime() const { return m_t; }               // s of the rise so far, unstretched
     float slow() const { return m_slow; }
+    float wholeTime() const { return m_end + 0.34f; }       // s of the whole of it, unstretched
+    float yaw() const { return m_yaw; }
+    const Vec3& standAt() const { return m_body; }       // where the body will stand
     int   failures() const { return m_failed; }
     bool  onWall() const { return m_wall; }
     const StandPose&  stand() const { return m_stand; }
@@ -71,7 +79,7 @@ private:
 
     float rnd();
     void  lie(const BodySense& s, float again);
-    void  rise(const BodySense& s);
+    void  rise(const BodySense& s, const Pose& from);
     void  plan(const BodySense& s);
     bool  now(float t) const { return m_t0 < t && m_t >= t; }
     void  hands(const BodySense& s);
@@ -93,6 +101,10 @@ private:
     Lying    m_lying = Lying::Front;
     float    m_land = 0.0f, m_weakArm[2] = { 0, 0 };
     bool     m_hold = false;
+    bool     m_hurry = false;
+    bool     m_drawn = false;            // riseFrom(): there is no body to fall behind the plan
+    // Muscles that have to carry it need longer than a body that is only drawn.
+    float    tempo(float drawn, float carried) const { return m_drawn ? drawn : carried; }
 
     // lying
     Pose  m_still;                       // the pose it lies in

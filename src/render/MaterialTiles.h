@@ -2,23 +2,28 @@
 // periods in metres. Panels use one complete image on a unit box.
 #pragma once
 namespace pm::tiles {
-struct Tile { const char* name; float metres; int size; };
+// deep: metres from the lowest to the highest point of tile_Height.png, 0 = flat.
+// across, rows: the bricks or blocks of one repeat, odd rows shifted by half a
+// unit; across < 0: every sixth row is of headers, twice as many. The shader
+// draws every unit from a random place of the tile, so a wall never repeats.
+struct Tile { const char* name; float metres; int size; float deep = 0; int across = 0, rows = 0; };
 
 // ---- walls (forge/lib/materials/walls.h)
-inline constexpr Tile brick    {"brick",    2.40f, 2048};
-inline constexpr Tile stone    {"limestone",2.40f, 2048};
-inline constexpr Tile plaster  {"plaster",  3.20f, 2048};
+inline constexpr Tile brick    {"brick",    2.40f, 2048, .014f, -10, 30};
+inline constexpr Tile stone    {"limestone",2.40f, 2048, .012f, 4, 8};
+inline constexpr Tile plaster  {"plaster",  3.20f, 2048, .008f};
 inline constexpr Tile iron     {"iron",      .80f, 1024};
 inline constexpr Tile window   {"window",   1.00f, 1024};
 inline constexpr Tile storefront {"storefront", 1.0f, 1024};
 inline constexpr Tile door     {"door",     1.00f, 1024};
-inline constexpr Tile brownstone {"brownstone", 2.40f, 2048};
-inline constexpr Tile brickpaint {"brickpaint", 2.40f, 2048};
-inline constexpr Tile concrete {"castconcrete", 2.40f, 2048};
-inline constexpr Tile glazedtile {"glazedtile", 1.20f, 2048};
+inline constexpr Tile brownstone {"brownstone", 2.40f, 2048, .012f, 3, 6};
+inline constexpr Tile brickpaint {"brickpaint", 2.40f, 2048, .014f, -10, 30};
+inline constexpr Tile concrete {"castconcrete", 2.40f, 2048, .014f};
+inline constexpr Tile glazedtile {"glazedtile", 1.20f, 2048, .007f, 8, 16};
 inline constexpr Tile corrugated {"corrugated", 1.20f, 1024};
 inline constexpr Tile brushedsteel {"brushedsteel", .80f, 1024};
 inline constexpr Tile rollgate {"rollgate", 1.20f, 1024};
+inline constexpr Tile awning   {"awning",   1.20f, 2048};   // neutral, the shop gives the colour
 // ---- end of walls
 
 

@@ -57,22 +57,89 @@ void Hud::paint(DevUI& ui) const {
         ui.line2(L.cx + r, L.cy + r, L.cx + r * 0.25f, L.cy + r * 0.25f, c, 1.8f * s);
     }
 
+    // One grid for everything at the edges: where you are at the top left, what
+    // is around you and how you are at the bottom left, the machine in your hands
+    // at the bottom right, money at the top right, what to do next in the middle.
     const float pad = 18.0f * s;
-    const float barH = 10.0f * s;
-    const float barW = 160.0f * s;
+    const float line = ui.lineHeight();
+    const float barH = 7.0f * s;
+    const float barW = m_in.mapSide > 0.0f ? m_in.mapSide : 200.0f * s;
+    const UiColor plate(0.035f, 0.045f, 0.060f, 0.62f);
+    const UiColor accent(0.96f, 0.68f, 0.26f, 0.95f);
+    const UiColor quiet(0.66f, 0.71f, 0.78f, 0.88f);
+    float y = pad;
     if (L.place[0]) {
-        ui.textAt(pad, pad, L.place, dim);
+        wchar_t under[80];
+        wchar_t where[48];
+        asciiToWide(m_in.district, where, 48);
+        under[0] = 0;
+        if (m_in.clockHours >= 0.0f) {
+            const int m = (int)(m_in.clockHours * 60.0f) % 1440;
+            std::swprintf(under, 80, L"%02d:%02d%ls%ls", m / 60, m % 60, where[0] ? L"   " : L"", where);
+        } else std::swprintf(under, 80, L"%ls", where);
+        const float w = std::max(ui.measureText(L.place), ui.measureText(under)) + 26.0f * s;
+        const float h = line * (under[0] ? 2.0f : 1.0f) + 12.0f * s;
+        ui.fillRect(pad, y, w, h, plate);
+        ui.fillRect(pad, y, 3.0f * s, h, accent);
+        ui.textAt(pad + 13.0f * s, y + 6.0f * s, L.place, white);
+        if (under[0]) ui.textAt(pad + 13.0f * s, y + 6.0f * s + line, under, quiet);
+        y += h + 6.0f * s;
     }
-    if (L.online[0]) {
-        const UiColor net(0.45f, 0.82f, 0.95f, 0.88f);
-        ui.textAt(pad, pad + (L.place[0] ? ui.lineHeight() : 0.0f), L.online, net);
+    auto row = [&](const wchar_t* text, const UiColor& c) {
+        ui.fillRect(pad, y, ui.measureText(text) + 22.0f * s, line + 6.0f * s, plate);
+        ui.textAt(pad + 11.0f * s, y + 3.0f * s, text, c);
+        y += line + 10.0f * s;
+    };
+    if (L.online[0]) row(L.online, UiColor(0.45f, 0.82f, 0.95f, 0.92f));
+    for (int i = 0; i < m_in.noteCount; ++i) {
+        wchar_t text[110];
+        asciiToWide(m_in.notes[i], text, 110);
+        row(text, UiColor(0.96f, 0.86f, 0.62f, 0.95f));
     }
     if (L.showHealth) {
-        const float x = pad, y = (float)m_in.screenH - pad - barH;
-        ui.fillRect(x, y, barW, barH, slot);
-        const UiColor fill = L.health01 < 0.28f ? barLo : bar;
-        ui.fillRect(x, y, barW * L.health01, barH, fill);
-        ui.textAt(x, y - ui.lineHeight() - 2.0f * s, L.health, dim);
+        const float x = pad, hy = (float)m_in.screenH - pad - barH;
+        ui.fillRect(x - 2.0f * s, hy - 2.0f * s, barW + 4.0f * s, barH + 4.0f * s, plate);
+        ui.fillRect(x, hy, barW, barH, slot);
+        ui.fillRect(x, hy, barW * L.health01, barH, L.health01 < 0.28f ? barLo : bar);
+        if (m_in.mapSide <= 0.0f) ui.textAt(x, hy - line - 4.0f * s, L.health, dim);
+    }
+
+    if (m_in.navOn) {
+        // What to do next, and how much is left after it.
+        wchar_t turn[96], left[48], onto[48];
+        asciiToWide(m_in.turnOnto, onto, 48);
+        auto metres = [](float d, wchar_t* out, int n) {
+            if (d >= 1000.0f) std::swprintf(out, (size_t)n, L"%.1f km", d * 0.001f);
+            else std::swprintf(out, (size_t)n, L"%.0f m", std::floor(d / 10.0f + 0.5f) * 10.0f);
+        };
+        wchar_t far_[24], all[24];
+        metres(m_in.turnDistance, far_, 24);
+        metres(m_in.navLeft, all, 24);
+        if (m_in.turnSide != 0)
+            std::swprintf(turn, 96, L"%ls  %ls%ls%ls", far_, m_in.turnSide < 0 ? L"turn left" : L"turn right",
+                          onto[0] ? L"  -  " : L"", onto);
+        else std::swprintf(turn, 96, L"Straight on to the marker");
+        std::swprintf(left, 48, L"%ls to go", all);
+        const float w = std::max(ui.measureText(turn), ui.measureText(left)) + 74.0f * s, h = 2.0f * line + 14.0f * s;
+        const float x = L.cx - 0.5f * w, ny = pad + (L.showWanted ? 3.4f * line : 0.0f);
+        ui.fillRect(x, ny, w, h, plate);
+        const UiColor blue(0.36f, 0.75f, 1.0f, 1.0f);
+        ui.fillRect(x, ny + h - 3.0f * s, w, 3.0f * s, blue);
+        const float ax = x + 28.0f * s, ay = ny + 0.5f * h, r = 11.0f * s, t = 3.2f * s;
+        if (m_in.turnSide == 0) {
+            ui.line2(ax, ay + r, ax, ay - r, blue, t);
+            ui.line2(ax, ay - r, ax - 0.55f * r, ay - 0.35f * r, blue, t);
+            ui.line2(ax, ay - r, ax + 0.55f * r, ay - 0.35f * r, blue, t);
+        } else {
+            const float d = (float)m_in.turnSide;
+            const float bx = ax - d * 0.5f * r, tx = ax + d * r, ty = ay - 0.3f * r;
+            ui.line2(bx, ay + r, bx, ty, blue, t);
+            ui.line2(bx, ty, tx, ty, blue, t);
+            ui.line2(tx, ty, tx - d * 0.6f * r, ty - 0.6f * r, blue, t);
+            ui.line2(tx, ty, tx - d * 0.6f * r, ty + 0.6f * r, blue, t);
+        }
+        ui.textAt(x + 54.0f * s, ny + 6.0f * s, turn, white);
+        ui.textAt(x + 54.0f * s, ny + 6.0f * s + line, left, quiet);
     }
 
     if (L.showAmmo) {
@@ -96,7 +163,6 @@ void Hud::paint(DevUI& ui) const {
         const float R  = L.speedoR;
         const float a0 = Hud::needleAngle(0.0f);
         const float a1 = Hud::needleAngle(1.0f);
-        const UiColor plate(0.04f, 0.05f, 0.06f, 0.55f);
         const UiColor arc(0.78f, 0.82f, 0.88f, 0.88f);
         const UiColor arcDim(0.40f, 0.44f, 0.50f, 0.70f);
         const UiColor redZ(0.92f, 0.28f, 0.18f, 0.90f);

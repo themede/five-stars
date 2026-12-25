@@ -54,6 +54,16 @@ struct Shore {
     float slopeLen  = 78.0f;         // e-folding distance of the drop off
     float maxDepth  = 13.0f;         // depth it settles at, far out
     float ripple    = 0.22f;         // metres of gentle relief on the bed
+
+    // The land across the water, when there is any: a quay `farBank` metres along the
+    // normal, going on until `headland` along the shore (across the normal), where it
+    // turns into a beach that falls away over `beachLen`. A rectangle can be cut out of
+    // it as a dock (x0, z0, x1, z1). 0: open sea.
+    float farBank   = 0.0f;
+    float headland  = 0.0f;
+    float beachLen  = 90.0f;
+    float basin[4]  = { 0, 0, 0, 0 };
+    bool  twoBanks() const { return farBank > 0.0f; }
 };
 
 struct WaterSettings {
@@ -72,6 +82,11 @@ struct WaterSettings {
     float seaStateLag  = 0.020f;     // how fast the sea follows the wind, 1/s
     int   maxParticles = 1600;
     float rainRipple   = 0.0f;       // fed from the weather engine, 0..1
+    // Clear sea water: it scatters blue-green back out and swallows red within
+    // a couple of metres. The extinction figures are the real ones, per metre.
+    float tint[3]   = { 0.016f, 0.078f, 0.105f };
+    float absorb[3] = { 0.45f, 0.09f, 0.035f };
+    float gridGrowth = 0.035f;       // how fast the cells widen: 0.035 reaches 200 m
 };
 
 // One Gerstner component, in DEEP water. Everything shallow is derived from it
@@ -182,6 +197,8 @@ public:
 
 private:
     // One wave, brought into the local depth: shoaling, refraction, breaking.
+    // Out into the water from the far land: past its quays, and past its beach.
+    void  farShore(float x, float z, float& quay, float& beach) const;
     struct LocalWave { float dirX, dirZ, k, amp, breaking; };
     LocalWave localise(const GerstnerWave& w, float depth) const;
     Vec3  stokesField(float x, float z, float depth) const;

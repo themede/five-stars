@@ -115,3 +115,21 @@ Each one is films of the game plus tests, a written list of faults, the faults m
 2. Falls, getting up, landings and climbs: hands and feet that carry, three heights of body, slopes and stairs.
 3. A whole walk through the city with the player's own camera: moves one after another, hand-overs, control lost,
    frame time, and everything the first two reviews changed.
+
+### What the reviews found (2026-12-25)
+
+Films: `node tools/review/film.js <1..4> [case,case]`, sheets in `build_review/<TAG>/<round>/`.
+
+| Round | Fault | Cause | After |
+| --- | --- | --- | --- |
+| 1 | A sprint straight into somebody stopped the player dead twice, two seconds in all (6.3, 0.4, 3.8, -0.3 m/s) | one frame after the push the other one was a wall again (`spare`), and the falling body stopped him a second time | 6.3, 4.0, 6.0, 6.2 m/s: `BodyParting::barge`, `PushConfig::barge`, `past`; whoever falls in front of him is shouldered aside (`FloorPeople::falling`) |
+| 1 | In a crowd of nine he stuck for good | the same | through in about a second, never under 3.5 m/s, two of them fall |
+| 1 | A jog pushed somebody along in front of him for a second | the push had no side to it | they go off to the side they are on |
+| 1 | Everybody near the player looked at the sky | 1.55 m of height put into a direction | they look at the face |
+| 2 | nothing to mend: falls forwards and back, rises, drops of 1.6 to 6 m, boxes to the waist and the chest, a wall of 2.3 m | | |
+| 2 | the same for 1.55 m and 1.96 m, and stairs up and down: nothing to mend | | |
+| 3 | nothing to mend: 46 s of keys with the player's camera, no jump of the hips over 1.2 m/s in a frame but one shoulder into a passer-by | | |
+
+`touch_bump` has a row for it: "and runs on through him", red on the old source (0.87 s under half his pace), 0 s now.
+
+Not looked at: more than 16 people down at once, a second blow to somebody lying, death, a fall on stairs.

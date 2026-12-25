@@ -101,6 +101,8 @@ public:
 
     // The key to look at when the game asks for `name`. 0 is never held.
     int physical(int name) const { return m_table[name & 0xFF]; }
+    // The table of somebody else's settings: map[name] = the key.
+    void follow(const uint8_t* map) { for (int i = 0; i < 256; ++i) m_table[i] = map[i]; }
     int keyOf(int action) const { return m_key[action]; }
 
     // Escape has to lead out of the menu and F1..F12 and ` are the tools'.

@@ -423,7 +423,8 @@ void HeroMotion::finish(MoveMode mode, const CharacterState& cs, float windup, f
     m_dip.updateCritical(windup > 0.0f ? -0.20f * rig.scale : 0.0f, 4.0f, dt);
     if (windup <= 0.0f && std::fabs(m_dip.value) < 1.0e-4f) m_dip.reset(0.0f);
     placeFeet(mode == MoveMode::Gait, cs, dt, pose);
-    if (m_on || m_dip.value != 0.0f || lengthSq(m_tread[0].value) + lengthSq(m_tread[1].value) > 0.0f) apply(cs, pose);
+    if (m_on || m_dip.value != 0.0f || lengthSq(m_tread[0].value) + lengthSq(m_tread[1].value) > 0.0f ||
+        m_lift[0] + m_lift[1] > 0.0f) apply(cs, dt, pose);
 
     if ((int)m_last.worldPos.size() != rig.skel.count()) { m_last.init(rig.skel); m_before.init(rig.skel); }
     std::swap(m_before, m_last);
@@ -432,7 +433,7 @@ void HeroMotion::finish(MoveMode mode, const CharacterState& cs, float windup, f
     m_seen = std::min(m_seen + 1, 2);
 }
 
-void HeroMotion::apply(const CharacterState& cs, Pose& pose) {
+void HeroMotion::apply(const CharacterState& cs, float dt, Pose& pose) {
     const HumanRig& rig = *m_rig;
     const Skeleton& sk = rig.skel;
     Vec3 ankle[2], bent[2];
@@ -473,7 +474,14 @@ void HeroMotion::apply(const CharacterState& cs, Pose& pose) {
     const Vec3 right(std::cos(cs.yaw), 0.0f, -std::sin(cs.yaw));
     for (int i = 0; i < 2; ++i) {
         // Heel and ball stay out of the ground.
-        if (m_fn && (m_on || m_dip.value != 0.0f)) ankle[i].y += under(ankle[i], sole[i], 0.12f);
+        const float in = m_fn && (m_on || m_dip.value != 0.0f) ? under(ankle[i], sole[i], 0.12f) : 0.0f;
+        // Past the edge of what held it up, a foot sinks to the ground below. It was
+        // there in the next frame: 14 cm off a crate.
+        m_sink[i] = std::min(m_sink[i] + 12.0f * dt, 2.0f);
+        const float held = m_lift[i] - m_sink[i] * dt;
+        if (in >= held) { m_lift[i] = in; m_sink[i] = 0.0f; }
+        else m_lift[i] = held;
+        ankle[i].y += m_lift[i];
         // The knee is carried over the seam like the rest; in a straight leg it is
         // where a hinge would take it.
         const Vec3 hip = pose.worldPos[rig.thigh[i]];

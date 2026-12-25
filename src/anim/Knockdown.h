@@ -32,6 +32,8 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <memory>
+#include "FallBody.h"
 #include "Skeleton.h"
 #include "../game/Character.h"
 #include "../game/Physique.h"
@@ -69,9 +71,48 @@ struct KnockdownConfig {
     float staggerTravel   = 0.90f; // ... and how far it may, as a fraction of height
     float slamSpeed       = 4.30f; // m/s into a wall that the arms cannot hold
     float handOverTime    = 0.22f; // s the pose takes from one owner to the next
-    bool  peopleProof = false;       // nobody on foot can put this one down (bumped, overSomebody)
+    bool  peopleProof = false;       // the player: no person, kerb, slip, trip or wall puts this one down
+    float shortStagger = 0.35f;      // s, the longest such a thing keeps the stick from him
+    // --- pushed by a person (shove) ---
+    float shoveTime       = 0.11f; // s two bodies need to hand the speed over
+    float feltAt          = 0.10f; // s until the feet have understood and go
     float sweepHeight     = 0.35f; // a hit below this share of the body is a sweep:
                                    // there is no recovery step to take
+};
+
+// ---------------------------------------------------------------------------
+//  Somebody better at getting up (src/body/Rise). Knockdown keeps the phases and
+//  asks it for the pose and the place from Down to None; without one, or where it
+//  says no, the path of its own is used.
+// ---------------------------------------------------------------------------
+struct RiseHook {
+    virtual ~RiseHook() = default;
+    // `lying`: the pose as it was last drawn. False: not from this one.
+    virtual bool begin(const Character& body, const Pose& lying, float landing) = 0;
+    // Writes the pose, the place, the facing and the speed. False once it stands.
+    // `seconds` is cfg.riseTime, which may change under way.
+    virtual bool update(float dt, float seconds, Character& body, Pose& pose) = 0;
+    virtual float frac() const = 0;
+    virtual void reset() = 0;
+    // 0 sound .. 1 carries nothing.
+    virtual void setLimp(float left, float right) = 0;
+};
+
+// Somebody who catches a trip or a slip with real steps (src/body/Recover).
+// Knockdown keeps the phase (Stagger) and what comes after a lost race.
+struct StepHook {
+    enum class End : uint8_t { Running, Stands, Lost };
+    virtual ~StepHook() = default;
+    // Is this one worth a try? `way` -1: the feet were held back, +1: they ran away.
+    virtual bool wants(const Character& body, float strength, float way) = 0;
+    // Or is it no more than a broken stride, with the gait and the stick going on?
+    virtual bool shrugs(const Character&, float /*way*/) { return false; }
+    // `pose` as last drawn, `vel` what the body had.
+    virtual bool begin(const Character& body, const Pose& pose, const Vec3& vel, float strength, float way) = 0;
+    virtual End  update(float dt, Character& body, Pose& pose) = 0;
+    virtual void reset() = 0;
+    // Lost: which way it goes over and how fast, m/s.
+    virtual Vec3 falling() const = 0;
 };
 
 // ---------------------------------------------------------------------------
@@ -149,6 +190,8 @@ public:
     // loses that race. `top` is how high the thing stands above his feet, m: what
     // is below the hips stops the legs, and the trunk folds over it.
     HitResult slam(Character& body, float into, const Vec3& n, float top = 9.0f);
+    // Consciousness or health gone: down where he stands or runs, whoever he is.
+    void collapse(Character& body);
     // Legs that will not catch what a sound pair does without a thought.
     static bool unsteady(const Character& body);
 
@@ -162,6 +205,21 @@ public:
     // a shove and a few short strides: always upright, and the stick stays his.
     HitResult bumped(Character& body, const Vec3& impulse, float height);
     HitResult overSomebody(Character& body, float strength);
+    // Somebody walked or ran into this one. `dv` is what the push will have given
+    // the body once it is over, m/s: it comes over shoveTime, not in one frame, on
+    // top of whatever way the body was going. `turn`, rad/s, is what an
+    // off-centre one does about the spine, `from` the face of whoever it was. The
+    // trunk goes first, the hips after it, and two real feet step after the weight
+    // (docs/touch/bump.md). Again while it still runs: the rest of a longer push.
+    // Nobody falls by decree: the race for balance says who does.
+    HitResult shove(Character& body, const Vec3& dv, float height, float turn, const Vec3& from);
+    // Somebody goes on pressing: their next steps are that way, m/s.
+    void      press(const Vec3& pace, float dt);
+    bool      shoved() const { return m_sh.on; }
+    int       steps()  const { return m_sh.steps; }     // taken since the shove
+    // Where a sole stands, and whether it does. Only while shoved().
+    bool      planted(int side) const { return m_sh.foot[side].t >= 1.0f; }
+
     // Sure of his feet: the player in a jump of his own and for a moment after it.
     // trip() and slip() are nothing then; a blow (hit, strike, knock) is a blow.
     void setSure(bool on) { m_sure = on; }
@@ -203,6 +261,20 @@ public:
         return 4.0f + 22.0f * saturate((landingSpeed - 1.8f) / 6.0f);
     }
 
+    // From "the feet are gone" to "he stands again" this one has the body, if it
+    // takes it (FallBody.h). Who falls and why is decided here all the same.
+    void setFallBody(std::shared_ptr<FallBody> b);
+    bool carried() const { return m_carried; }
+    // The finished pose of a frame it did not carry: it goes on from its speeds.
+    void watch(float dt, const Character& body, const Pose& pose) {
+        if (m_flesh && !m_carried) m_flesh->watch(dt, body, pose);
+    }
+    void setRise(std::shared_ptr<RiseHook> r) { m_riser = std::move(r); }
+    RiseHook* rise() const { return m_riser.get(); }
+    // He wants to get up (a movement key): no lying about first.
+    void setWantsUp(bool on) { m_wantsUp = on; }
+    void setSteps(std::shared_ptr<StepHook> s) { m_stepper = std::move(s); }
+
     // Advances the stagger, the fall, the settle and the rise, writes the
     // body's position back through the controller and fills the pose.
     void update(float dt, Character& body, Pose& pose);
@@ -229,6 +301,13 @@ public:
 private:
     float rnd01();
     void  buildPose(float dt, Pose& pose);
+    void  readFeet(const Character& body, const Pose& pose);
+    bool  updateShove(float dt, Character& body);       // false: the race is lost
+    void  stepFeet(float dt, const Character& body);
+    void  loseShove();
+    void  limbsFromShove();                             // the channels of the fall start from its arms
+    Vec3  footHome(int side) const;                     // from the support, as the gait stands
+    void  buildShove(float dt, const Character& body, Pose& pose);
     void  aimFall(const Vec3& hitDir, float lever, float yaw);
     void  beginFall(Character& body, const Vec3& hitDir, float speed, float lever);
     void  slideStep(float dt, Character& body);
@@ -236,6 +315,10 @@ private:
     void  mixPose(const Character& body, Pose& pose, float was) const;
     HitResult loseFeet(Character& body, float strength, float way);
     void  updateStagger(float dt, Character& body);
+    bool  carryFall(float dt, Character& body, Pose& pose);
+    bool  hookedRise(float dt, Character& body, Pose& pose);
+    void  dropRise(const Character& body);
+    bool  hookedSteps(float dt, Character& body, Pose& pose);
     void  followGround(Character& body);
     float groundAt(const Character& body, float x, float z) const;
     Vec3  sampleNormal(const Character& body, float x, float z) const;
@@ -252,6 +335,18 @@ private:
     HeightFn  m_lidFn = nullptr;
     void*     m_lidUser = nullptr;
     Vec3      m_groundN = Vec3(0, 1, 0);
+    std::shared_ptr<FallBody> m_flesh;
+    FallStart m_start = { FallStart::Kind::Race, Vec3(), 1.0f, 1.0f };     // of the fall that begins
+    bool      m_carried = false;    // m_flesh has the body
+    bool      m_asked = false;      // ... or did not want this fall
+    std::shared_ptr<RiseHook> m_riser;
+    bool      m_hooked = false;     // this rise is m_riser's
+    std::shared_ptr<StepHook> m_stepper;
+    bool     m_wantsUp = false;
+    enum class Steps : uint8_t { No, Asked, On };
+    Steps     m_steps = Steps::No;  // this stagger is m_stepper's
+    float     m_stepStrength = 0.0f, m_stepWay = 0.0f;
+    Vec3      m_stepVel;
 
     Vec3  m_pivot;        // the ground point the body turns about
     Vec3  m_written;      // what we last wrote, to notice outside pushes
@@ -269,6 +364,7 @@ private:
 
     // --- the balance race ---
     BalanceRace m_race;
+    bool  m_short = false;     // it is won after cfg.shortStagger, whatever
     float m_stepCycle = 0.0f;  // 0..1, which foot is under the body right now
 
     // Posture channels, all critically damped so the limbs never snap.
@@ -277,10 +373,40 @@ private:
     Spring1 m_stagger;         // 0..1, how much of the balance pose is showing
     float   m_over = 0.0f;     // rad the trunk is over what stopped the legs, fading
 
+    // --- pushed by a person: the same race in the plane, with real feet ---
+    struct Shove {
+        bool  on = false, fresh = false;    // fresh: the feet are not read off the pose yet
+        bool  drawn = false;                // not a push: the race of a blow, drawn on these feet
+        Vec3  left;                         // m/s still to come from whoever pushes
+        float rate = 0.0f;                  // ... and how fast, m/s^2
+        Vec3  x, v;                         // the weight ahead of the support, m, m/s
+        Vec3  sup;                          // how fast the support travels, m/s
+        float room = 0.0f, time = 0.0f;     // m of ground bought, s since it began
+        Vec3  dir = Vec3(0, 0, 1);          // the push
+        bool  caught = false;               // the weight is over the feet again
+        struct Foot {
+            Vec3  at, from, to;             // under the ankle, on the ground
+            float yaw = 0, yawFrom = 0;
+            float t = 1.0f, dur = 0.25f, lift = 0.0f, high = 0.0f;
+        } foot[2];
+        int   steps = 0;
+        Spring3 trunk;                      // rad, the way it leans, world
+        Spring1 twist, raise[2], spread[2], elbow[2], drop, look;
+        float yawVel = 0.0f;
+        float high = 1.0f;                  // how far over the weight it landed
+        float mid = 0.0f;                   // of the fall it ended in: update(), the reported point
+        Vec3  who;
+    } m_sh;
+
     // --- from one owner of the pose to the next ---
     std::vector<Quat> m_wasRot;
     std::vector<Vec3> m_wasPos;
     Vec3  m_wasRoot;           // from the body's position
+    // A shove that is lost: the pose he staggered in goes over with him while it
+    // is left, instead of standing in the air until the fall has caught up.
+    bool  m_carry = false;
+    float m_carryTilt = 0.0f;
+    Vec3  m_carryRoot;         // from the pivot
     float m_mixT = 0.0f;       // s left of it
     bool  m_catch = false;     // the next update() is the first of this fall
 

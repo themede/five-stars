@@ -80,6 +80,7 @@ void Taxi::reset() {
     m_haveCabPos = false;
     m_nWp = 0;
     m_atWp = 0;
+    m_routeLeft = -1.0f;
     m_prompt[0] = 0;
 }
 
@@ -176,6 +177,7 @@ float Taxi::remain() const {
     if (m_phase == TaxiPhase::Arrived) return 0.0f;
     if (!hired() && m_phase != TaxiPhase::Idle) return 0.0f;
     if (m_dest < 0) return 0.0f;
+    if (m_routeLeft >= 0.0f && m_phase == TaxiPhase::Riding) return m_routeLeft;
     float d = 0.0f;
     Vec3 at = m_haveCabPos ? m_cabPos : m_hailAt;
     if (m_nWp > 0) {
