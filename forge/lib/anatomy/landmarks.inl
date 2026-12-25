@@ -16,6 +16,10 @@ inline void faceMarks(Body& b) {
     b.mark("tragion", on("ear_canal", V(.0620f,1.6720f,-.0060f), V(.0586f,1.6720f,-.0059f)) + V(.0104f,-.0040f,.0070f));
 }
 #include "trunk_form.inl"
+// Heavy or slender arm bones, broad or narrow hands, in standard deviations (arm.md says how much one is).
+constexpr float kArmSpread = .06f;
+inline float armHeavy(const Who& w) { return clampf(w.v.boneThick, -2.5f, 2.5f); }
+inline float armHands(const Who& w) { return clampf(w.v.hands, -2.5f, 2.5f); }
 inline void landmarks(Body& b) {
     const BodyPlan& p = b.rig.plan; const bool f = b.who.female;
     auto m = [&](const char* n, float x, float y, float z) { b.mark(n, Vec3(x,y,z)); };
@@ -49,8 +53,9 @@ inline void landmarks(Body& b) {
       b.marks["rib_low"].y += .11f*(1 - t.slope); for (const char* n : { "iliac_crest", "asis", "psis" }) { Vec3& q = b.marks[n]; q = t.wing(q); } }
     // shoulder girdle and arm (owner: arm)
     m("acromion", f ? .180f : .190f, 1.484f, -.008f); m("coracoid", .143f, 1.456f, .032f); m("scapula_low", .095f, 1.305f, -.096f); m("scapula_top", .072f, 1.450f, -.080f); m("scapula_spine", .080f, 1.425f, -.092f);
-    m("deltoid_tuberosity", .188f, 1.325f, .004f); m("humerus_lat", .205f, elbow+.006f, 0); m("humerus_med", .143f, elbow+.006f, -.004f); m("olecranon", .173f, elbow+.008f, -.026f);
-    m("radial_styloid", .177f, wrist+.004f, .025f); m("ulnar_styloid", .173f, wrist+.006f, -.025f);
+    m("ac_joint", f ? .162f : .168f, 1.489f, .004f); m("deltoid_tuberosity", f ? .186f : .188f, 1.325f, .004f); m("humerus_lat", f ? .201f : .205f, elbow+.006f, 0); m("humerus_med", f ? .147f : .143f, elbow+.006f, -.004f); m("olecranon", .168f, elbow+.008f, f ? -.023f : -.026f);
+    m("radial_styloid", .177f, wrist-.004f, f ? .0205f : .0235f); m("ulnar_styloid", .172f, wrist+.004f, f ? -.0205f : -.0235f);
+    { const float k = 1 + kArmSpread*armHeavy(b.who); for (const char* n : { "deltoid_tuberosity", "humerus_lat", "humerus_med", "olecranon", "radial_styloid", "ulnar_styloid" }) { Vec3& q = b.marks[n]; q.x = p.shoulderX + (q.x - p.shoulderX)*k; q.z *= k; } }
     // leg (owner: leg)
     m("trochanter", f ? .158f : .153f, .932f, -.014f); m("femur_lat", .136f, .512f, -.002f); m("femur_med", .054f, .512f, -.002f); m("patella", .095f, .518f, .046f);
     m("tibial_tuberosity", .095f, .455f, .036f); m("fibula_head", .131f, .468f, -.016f); m("malleolus_lat", .127f, .080f, -.010f); m("malleolus_med", .062f, .092f, .004f); m("heel", .095f, .032f, -.052f);
