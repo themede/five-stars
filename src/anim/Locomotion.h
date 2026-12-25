@@ -245,6 +245,7 @@ private:
         float pitch = 0.0f;        // foot pitch, + = toes down
         float pitchWas = 0.0f;     // ... a frame ago
         float stood = 0.0f;        // 0..1 through the stance
+        float hurry = 1.0f;     // how much faster than planned it comes down
         float pivot = 0.0f;        // contact pivot along the foot, heel(-) .. toe(+)
         float pivotUp = 0.0f;      // ... and over the floor: the ball's own joint
         Vec3  ankle;               // solved ankle target

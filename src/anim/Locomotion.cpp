@@ -687,6 +687,7 @@ void Locomotion::startSwing(Leg& leg, const CharacterState& cs, float duration) 
     leg.thighVel0 = leg.thighVel; leg.kneeVel0 = leg.kneeVel; leg.pointVel0 = leg.pointVel;
     leg.beside0 = leg.beside; leg.besideVel0 = leg.besideVel;
     leg.turned = 0.0f;
+    leg.hurry = 1.0f;
     leg.swingFrom = leg.contact;
     leg.swingFrom.y = plantYAt(leg.swingFrom);
     leg.swingTo = predictPlant(leg, cs, leg.swingDur);
@@ -824,9 +825,9 @@ void Locomotion::chooseSteppingLeg(const CharacterState& cs, float dt, float lp[
                 best = -1;
             // Walking, a foot waits for the other one to land: a turn is not
             // a reason to have both of them in the air. Twisted as far as it goes
-            // (2.1 + 0.54 rad) it does not wait, it would be dragged round.
+            // (2.1 + 0.76 rad) it does not wait, it would be dragged round.
             else if (other.swinging && other.swingT < 0.92f &&
-                     bestScore < 2.64f && cs.speed < 1.9f * m_vk)
+                     bestScore < 2.86f && cs.speed < 1.9f * m_vk)
                 best = -1;
         }
         if (best >= 0) {
@@ -891,6 +892,15 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
                 const float due = (1.0f - lp[i]) / std::max(m_cadence, 0.7f) + dt;
                 rate = lerpf(rate, clampf(dt * (1.0f - leg.swingT) / due, 0.6f * rate, 1.4f * rate), m_run);
             }
+            // Walking round a corner, the foot that stands is twisted under a body that
+            // goes on turning. The one in the air comes down in time to take over.
+            if (m_moving && !other.swinging) {
+                const float twist = wrapPi(cs.yaw - other.contactYaw) * signf(cs.angVel);
+                const float room = std::max((0.52f - twist) / std::max(std::fabs(cs.angVel), 0.05f), 0.05f);
+                const float strolls = cs.hasInput ? 1.0f - smoothstep01((cs.speed / m_vk - 1.7f) / 0.6f) : 0.0f;
+                leg.hurry = damp(leg.hurry, lerpf(1.0f, clampf(leg.left / room, 1.0f, 1.6f), strolls), 24.0f, dt);
+            }
+            rate *= leg.hurry;
             leg.swingT = saturate(leg.swingT + rate);
             leg.turned += cs.angVel * dt;
             float remain = dt * (1.0f - leg.swingT) / rate;
@@ -997,7 +1007,7 @@ void Locomotion::updateLegs(const CharacterState& cs, float dt) {
             // next step has to pick it up - we do not let it stay at 90°.
             const float twist = wrapPi(cs.yaw - leg.contactYaw);
             // The sole is not dragged round: it stays, and the foot steps.
-            const float maxHold = 0.62f;
+            const float maxHold = lerpf(0.78f, 0.62f, m_run);
             if (std::fabs(twist) > maxHold)
                 leg.contactYaw = cs.yaw - signf(twist) * maxHold;
             else if (std::fabs(cs.angVel) > 0.30f)
@@ -1429,7 +1439,11 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
             // A runner's comes from the hip and can not pull on it at all.
             // For the landing the hips have to be there, though, and not in one frame.
             if (leg.swinging) loose += m_run * m_k * smoothstep01((1.0f - leg.swingT) / 0.35f) + m_walk * m_k;
-            worst = std::max(worst, d - maxReach - loose);
+            // Come down a little further than the hips were told, that foot takes them
+            // along over two or three frames and not in one.
+            const float gently = (leg.swinging || leg.plantedTime < 0.08f) && m_moving
+                               ? std::max(yOff - m_pelvisYOffset + 2.0f * m_k / m_b.vel * dt, 0.0f) : 1.0f;
+            worst = std::max(worst, std::min(d - maxReach - loose, gently));
             // A walker's hips have no flight to fall through: they go down evenly, to
             // where that foot can reach the ground by the time it gets there.
             if (leg.swinging && m_walk > 0.0f) {
@@ -1439,7 +1453,7 @@ void Locomotion::buildUpperBody(const CharacterState& cs, float dt, Pose& pose) 
                 const float up = leg.swingTo.y + rig.ankleHeight * c1 + heel * s1
                                + std::sqrt(std::max(maxReach * maxReach - rel.x * rel.x - rel.z * rel.z, 0.5f * maxReach * maxReach));
                 const float most = std::max(yOff - m_pelvisYOffset + 1.6f * m_k / m_b.vel * dt, 0.0f);
-                worst = std::max(worst, std::min((hip.y - up - 0.65f * m_k / m_b.vel * leg.left) * saturate(3.0f * m_walk), most));
+                worst = std::max(worst, std::min((hip.y - up - 0.65f * m_k / m_b.vel * leg.left) * saturate(12.0f * m_walk), most));
             }
         }
         if (worst <= 0.0008f) break;
