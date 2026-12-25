@@ -182,6 +182,7 @@ public:
 private:
     friend struct FacadeLayout;
     struct Gpu;
+    void addRays(Renderer& r) const;
 
     std::vector<FacadeBuilding> m_buildings;
     std::vector<FacadeInstance> m_instances;

@@ -53,6 +53,8 @@ struct LocoConfig {
     float stanceNarrow  = 0.58f;   // feet converge toward the centre line when fast
     float stanceMinHalf = 0.058f;  // never plant closer to the midline than this
     float footSepMin    = 0.145f;  // minimum XZ gap between the two plants
+    float legClear      = 0.145f;  // from ankle to ankle as one leg passes the other
+    float runWidest     = 0.300f;  // a runner's plant from the middle of the body, at most
     float swingCircumduct = 0.060f;// outward bow of a swing, metres at mid-step
     float turnStrideCut = 0.30f;   // how much a sharp turn shortens the cycle
     float plantGuardFrac= 0.48f;   // keep laterality for this fraction of stance
@@ -232,6 +234,7 @@ private:
         float ran = 0.0f;          // the most of a run this swing has had in it
         Vec3  swingFrom;
         Vec3  swingTo;
+        float turned = 0.0f;       // rad the body has turned since this foot left
         float liftPitch = 0.0f;    // actual roll at lift-off, including an early exit
         float liftPivot = 0.0f, liftPivotUp = 0.0f;
 
@@ -251,6 +254,8 @@ private:
         float thighVel = 0.0f, kneeVel = 0.0f, pointVel = 0.0f;
         float thigh0 = 0.0f, knee0 = 0.0f, point0 = 0.0f;      // ... at lift-off
         float thighVel0 = 0.0f, kneeVel0 = 0.0f, pointVel0 = 0.0f;
+        // ... and how far out from under its hip the ankle is, metres.
+        float beside = 0.0f, besideVel = 0.0f, beside0 = 0.0f, besideVel0 = 0.0f;
         bool  justLanded = false;
         // Armed once the leg's phase is inside its stance and fired when the
         // phase leaves it. A latch, not an edge test: the duty factor moves
@@ -267,6 +272,7 @@ private:
     void   updateGaitTiming(const CharacterState& cs, float dt);
     void   updateLegs(const CharacterState& cs, float dt);
     void   startSwing(Leg& leg, const CharacterState& cs, float duration);
+    Vec3   bodyAhead(const CharacterState& cs, float time, float& yaw, Vec3& velocity) const;
     Vec3   predictPlant(const Leg& leg, const CharacterState& cs, float timeAhead) const;
     Vec3   idlePlant(const Leg& leg, const CharacterState& cs) const;
     float  minHalfStance() const;

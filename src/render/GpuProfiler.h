@@ -21,7 +21,7 @@ namespace pm {
 namespace gpu { class Device; }
 
 enum class GpuPass : int {
-    Sky = 0, Shadow, SpotShadow, PointShadow, Prepass, AO, Scene,
+    Sky = 0, Shadow, SpotShadow, PointShadow, Prepass, AO, Rays, RayBuild, Scene,
     Taa, Reflections, MotionBlur, DepthOfField, Bloom, Composite, Overlay,
     Count
 };

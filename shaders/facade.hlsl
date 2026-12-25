@@ -407,6 +407,11 @@ float4 facOpaque(FacOut i, float dist)
 // row of houses across the road, invented but in the right light.
 float3 facStreet(float3 wpos, float3 R, float3 N, float3 T, float seed, float night)
 {
+    [branch] if (rtOn(RT_MIRROR))
+    {
+        const float4 m = rtMirror(wpos, 0.05);
+        if (m.a > 0.5) return m.rgb;
+    }
     float3 sky = gSpecular.SampleLevel(gIblSamp, R, 0.0).rgb * gIblParams.y;
     float rn = dot(R, N);
     if (rn < 0.015) return lerp(sky, gSky.rgb, 0.3);

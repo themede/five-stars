@@ -7,6 +7,7 @@ export type Settings = {
   language: "" | "en" | "ru";
   fullscreen: boolean; width: number; height: number;
   quality: "low" | "medium" | "high" | "ultra";
+  rays: "off" | "low" | "high";
   msaa: number; vsync: boolean; volume: number;
   nick: string; character: "man" | "woman"; district: "times" | "village";
   time: "day" | "night"; weather: string; resume: boolean;
@@ -16,7 +17,7 @@ export type Settings = {
 export type Release = { version: string; date: string; notes: string[]; download: number; unpacked: number };
 export type Snapshot = {
   settings: Settings; installed: Release | null; customOk: boolean; running: boolean; hasSave: boolean;
-  gameDir: string; userDir: string; resolutions: [number, number][]; launcher: string;
+  gameDir: string; userDir: string; resolutions: [number, number][]; rayTracing: boolean; launcher: string;
 };
 export type Progress = { stage: "download" | "verify" | "unpack" | "check"; done: number; total: number; perSecond: number };
 export type Failure = { code: string; detail: string };

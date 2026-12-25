@@ -385,7 +385,7 @@ float4 PSMain(VSOut i) : SV_Target
                  raw == SLICE_GUM || raw == SLICE_LOWERGUM || (raw >= 40 && raw <= 44) ||
                  raw == SLICE_UNIQUE_SKIN);
     bool hair = (raw == SLICE_HAIR || raw == SLICE_HAIRCARD || raw == SLICE_LASHUP || raw == SLICE_LASHLO);
-    float sss = skin ? (portrait ? 2.0 : 1.0) : 0.0;
+    float sss = skin ? (portrait || raw == SLICE_UNIQUE_SKIN ? 2.0 : 1.0) : 0.0;
 
     // Hair's GGX lobe is the dull body of the strand. The glint is added
     // below as Kajiya-Kay; leaving the cap at 0.36 roughness is what made
@@ -424,6 +424,12 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor = pigment;
     }
 
+    if (raw == SLICE_UNIQUE_SKIN) {
+        // Hands take the complexion of the face: painted alone they came out
+        // orange, and the baked shade of a cupped palm nearly black.
+        baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .66), 0) * float3(1.0,1.03,1.08);
+        ao = lerp(1.0, ao, .55);
+    }
     if (portrait && skin) {
         // The portraits were lit warm; under the game's own sun that is orange.
         baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .84), 0) * float3(.985,1.0,1.03);
@@ -479,7 +485,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Fill from the sky, on the side the sun does not reach, and a rim
         // of the same sky so the silhouette is not a flat cutout.
         float fill = saturate(-NoL * 0.45 + 0.18);
-        c += gSky.rgb * baseColor * fill * (portrait ? .07 : 0.22);
+        c += gSky.rgb * baseColor * fill * (living ? .07 : 0.22);
         float rim = pow(1.0 - NoV, 2.6) * saturate(0.35 + NoL);
         c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * (living ? .06 : .40);
 

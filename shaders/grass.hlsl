@@ -279,6 +279,7 @@ float3 shadeGrass(float3 N, float3 V, float3 albedo, float ao, float sun, float 
     float2 screen = gScreenAO.Load(int3((int2)pixel, 0)).rg;
     ao *= lerp(1.0, screen.r, 0.75);
     sun *= lerp(1.0, screen.g, 0.8);
+    if (rtOn(RT_SUN)) sun *= lerp(1.0, gScreenAO.Load(int3((int2)pixel, 0)).b, gLightColor.w);
 
     const float3 L = gLightDir.xyz;
     if (dot(N, V) < 0.0) N = normalize(N - V * (dot(N, V) * 1.4));

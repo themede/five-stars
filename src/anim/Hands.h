@@ -38,6 +38,11 @@ constexpr int fingerBone(bool woman, int side, int finger, int joint) {
     return kFingerFirst + (woman ? kFingerPerBody : 0) + side * kFingerPerHand + finger * 3 + joint;
 }
 constexpr bool isFingerBone(int bone) { return bone >= kFingerFirst && bone < kFingerFirst + kFingerMatrices; }
+// The bone of the rig a palette slot belongs to: the hand for a finger, itself
+// for the rest. For whoever indexes an array of rig bones with a mesh's bones.
+constexpr int rigBone(int bone) {
+    return !isFingerBone(bone) ? bone : ((bone - kFingerFirst) / kFingerPerHand) % 2 ? 16 : 11;
+}
 
 // ---------------------------------------------------------------------------
 //  The right hand of the reference body in its bind pose, from the wrist joint,

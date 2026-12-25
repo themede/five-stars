@@ -4,7 +4,9 @@
 //  The launcher starts the game with `-quality <name>`, the studio panel has a
 //  button for each, and both have to mean the same picture. A preset only
 //  switches effects that cost frame time; how the image is graded - exposure,
-//  contrast, the tone mapper - is taste, and is left alone.
+//  contrast, the tone mapper - is taste, and is left alone. Ray tracing is left
+//  alone too: it costs milliseconds and half a gigabyte that no preset may take
+//  without being asked (docs/render/RAYTRACING.md).
 // =============================================================================
 #pragma once
 #include "Renderer.h"

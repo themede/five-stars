@@ -111,8 +111,10 @@ public:
     // Any other window onto it. Views live as long as the texture.
     View* view(VkImageViewType type, uint32_t baseMip, uint32_t mips, uint32_t baseLayer, uint32_t layers);
     void release();
+    uint64_t uid() const { return m_uid; }
 private:
     friend class Device;
+    uint64_t m_uid = 0;
     struct Sub { VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED; VkPipelineStageFlags2 stage = 0; VkAccessFlags2 access = 0; bool written = false; };
     Device* m_dev = nullptr;
     TextureDesc m_desc;
@@ -126,12 +128,19 @@ private:
 };
 
 // ---------------------------------------------------------------- buffers ---
-enum BufferUsage : uint32_t { BufVertex = 1u << 0, BufIndex = 1u << 1, BufReadback = 1u << 2 };
+enum BufferUsage : uint32_t { BufVertex = 1u << 0, BufIndex = 1u << 1, BufReadback = 1u << 2,
+                              BufStorage = 1u << 3,       // shaders reach it by address (rays only)
+                              BufAccel = 1u << 4 };       // holds an acceleration structure (rays only)
 
 class DeviceBuffer {
 public:
     VkBuffer handle() const { return m_buf; }
     VkDeviceSize size() const { return m_size; }
+    // Never reused, unlike the pointer; and how often the contents were rewritten.
+    uint64_t uid() const { return m_uid; }
+    uint32_t version() const { return m_version; }
+    VkAccelerationStructureKHR accel() const { return m_accel; }
+    uint64_t accelAddress() const { return m_accelAddr; }
     // Host readable copies only (BufReadback): what the GPU last wrote.
     bool read(void* dst, size_t bytes, size_t offset = 0);
     void release();
@@ -142,6 +151,9 @@ private:
     Allocation m_alloc;
     VkDeviceSize m_size = 0;
     uint32_t m_usage = 0;
+    uint64_t m_uid = 0, m_addr = 0, m_accelAddr = 0;
+    uint32_t m_version = 0;
+    VkAccelerationStructureKHR m_accel = VK_NULL_HANDLE;    // lives and dies with the buffer
     bool m_bound = false;             // has been bound for drawing: later updates go in order with draws
 };
 
@@ -207,6 +219,7 @@ private:
     uint32_t m_cbBytes[kCBSlots] = {};
     VkImageViewType m_texType[kTexSlots] = {};
     bool m_texMS[kTexSlots] = {};
+    bool m_usesRays = false;      // reads descriptor set 3 (HLSL space1)
 };
 
 // ------------------------------------------------------------------ state ---
@@ -327,6 +340,30 @@ public:
     // Waits for the GPU, then reads a single sampled RGBA8 texture's mip 0.
     bool readPixels(Texture* t, std::vector<uint8_t>& rgba);
 
+    // ---- ray tracing (gpu/RayScene.h does the work) ----
+    // Shaders see the ray scene as HLSL register space1, which is descriptor
+    // set 3: t0 the top level structure, t1 the instance records, t2 every
+    // texture a ray may hit, s0 their sampler. The set exists only on a GPU
+    // with ray queries; a program that reads it draws nothing until a set is
+    // given for the frame, and the set is forgotten when the frame ends.
+    static constexpr uint32_t kRayTextures = 1024;
+    bool hasRays() const { return m_set3 != VK_NULL_HANDLE; }
+    VkDescriptorSetLayout raySetLayout() const { return m_set3; }
+    void setRaySet(VkDescriptorSet s) { m_raySet = s; m_boundRaySet = VK_NULL_HANDLE; }
+    // While on, a buffer rewritten in mid frame also waits for rays that read it.
+    void setRaysActive(bool on) { m_raysActive = on; }
+    // While on, draws are dropped: the ray scene is gathered by walking the
+    // same code that draws it.
+    void setMuted(bool on) { m_muted = on; }
+    // The frame's command buffer outside any render pass, for builds and dispatches.
+    VkCommandBuffer frameCmd() { ensureFrame(); endRendering(); return m_frames[frameSlot()].cmd; }
+    uint64_t address(DeviceBuffer* b) { if (!b) return 0; b->m_bound = true; return b->m_addr; }
+    struct Transient { VkBuffer buf = VK_NULL_HANDLE; VkDeviceSize offset = 0; void* ptr = nullptr; uint64_t address = 0; };
+    bool transient(VkDeviceSize bytes, VkDeviceSize align, Transient& out);
+    DeviceBuffer* createAccel(VkAccelerationStructureTypeKHR type, VkDeviceSize bytes);
+    // Makes sure a texture can be sampled by rays this frame.
+    void useForRays(Texture* t);
+
     // ---- internals the resource classes call ----
     void destroyLater(Texture* t);
     void destroyLater(DeviceBuffer* b);
@@ -344,7 +381,7 @@ private:
     VkDeviceSize m_localAllocated = 0, m_localPeak = 0;
 
     // ---- ring ----
-    struct Chunk { VkBuffer buf = VK_NULL_HANDLE; Allocation alloc; VkDeviceSize size = 0; VkDescriptorSet set = VK_NULL_HANDLE, set2 = VK_NULL_HANDLE; };
+    struct Chunk { VkBuffer buf = VK_NULL_HANDLE; Allocation alloc; VkDeviceSize size = 0; VkDescriptorSet set = VK_NULL_HANDLE, set2 = VK_NULL_HANDLE; uint64_t address = 0; };
     struct Frame {
         VkCommandPool pool = VK_NULL_HANDLE;
         VkCommandBuffer cmd = VK_NULL_HANDLE, upload = VK_NULL_HANDLE;
@@ -396,7 +433,10 @@ private:
     std::string m_err;
     bool m_ready = false;
     int m_width = 0, m_height = 0;
-    VkDescriptorSetLayout m_set0 = VK_NULL_HANDLE, m_set1 = VK_NULL_HANDLE, m_set2 = VK_NULL_HANDLE;
+    VkDescriptorSetLayout m_set0 = VK_NULL_HANDLE, m_set1 = VK_NULL_HANDLE, m_set2 = VK_NULL_HANDLE, m_set3 = VK_NULL_HANDLE;
+    VkDescriptorSet m_raySet = VK_NULL_HANDLE, m_boundRaySet = VK_NULL_HANDLE;
+    bool m_raysActive = false, m_muted = false;
+    uint64_t m_nextUid = 1;
     VkPipelineLayout m_layout = VK_NULL_HANDLE;
     VkDescriptorPool m_pool = VK_NULL_HANDLE;
     VkPipelineCache m_cache = VK_NULL_HANDLE;

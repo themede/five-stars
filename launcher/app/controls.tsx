@@ -10,15 +10,15 @@ export function Row({ label, hint, children }: { label: string; hint?: string; c
   );
 }
 
-export function Choice<T extends string | number>({ label, value, options, onChange }: {
-  label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void;
+export function Choice<T extends string | number>({ label, value, options, onChange, disabled = false }: {
+  label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; disabled?: boolean;
 }) {
   const name = useId();
   return (
-    <div className="choice" role="radiogroup" aria-label={label}>
+    <div className="choice" role="radiogroup" aria-label={label} aria-disabled={disabled}>
       {options.map(([v, text]) => (
         <label key={v}>
-          <input type="radio" name={name} checked={v === value} onChange={() => onChange(v)} />
+          <input type="radio" name={name} checked={v === value} disabled={disabled} onChange={() => onChange(v)} />
           <span>{text}</span>
         </label>
       ))}

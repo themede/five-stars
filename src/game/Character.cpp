@@ -307,8 +307,25 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     float turnCost = m_aimLock ? 0.0f : saturate(std::fabs(turnError) / PI);
     float speedScale = lerpf(1.0f, config.turnSlowdown, turnCost * turnCost);
     // A runner brakes into a corner at once, not over his next strides.
-    const float intoCorner = lerpf(1.0f, config.turnBrakeRun,
-                                   runs * smoothstep01((std::fabs(turnError) - 0.50f) / 1.90f));
+    const float corner = smoothstep01((std::fabs(turnError) - 0.50f) / 1.90f);
+    // How much of a runner he is goes by the speed, and the speed by this: taken at the
+    // speed of the moment, the two chased each other and he shook at every frame of a
+    // tight turn. So it is the speed at which they agree.
+    float intoCorner = lerpf(1.0f, config.turnBrakeRun, runs * corner);
+    if (runs > 0.0f && corner > 0.0f) {
+        const float top = m_targetSpeedSmoothed;
+        const auto braked = [&](float v) {
+            const float j = saturate((v - 1.25f * config.walkSpeed) /
+                                     std::max(config.jogSpeed - 1.25f * config.walkSpeed, 0.25f));
+            return lerpf(1.0f, config.turnBrakeRun, smoothstep01(j) * (1.0f - m_st.crouch) * corner);
+        };
+        float lo = 0.0f, hi = 1.0f;
+        for (int k = 0; k < 12; ++k) {
+            const float mid = 0.5f * (lo + hi);
+            (braked(mid * top) > mid ? lo : hi) = mid;
+        }
+        intoCorner = 0.5f * (lo + hi);
+    }
     if (m_aimLock) speedScale *= 0.62f;                  // you do not sprint while aiming
 
     float targetSpeed = hasInput ? gaitSpeed * inputMag * speedScale : 0.0f;

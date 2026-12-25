@@ -32,6 +32,8 @@
 #include "Textures.h"
 #include "SSAO.h"
 #include "Shadows.h"
+#include "RtEffects.h"
+#include "../gpu/RayScene.h"
 
 namespace pm {
 
@@ -216,7 +218,9 @@ struct WaterConstants {
 };
 
 // Which pass is being recorded, for a module that draws with shaders of its own.
-enum class RenderPass : int { None = 0, Shadow, SpotShadow, PointShadow, Prepass, Scene };
+// Rays is no picture: everything opaque is walked once, and what would be drawn
+// is handed to the ray scene instead (beginRays).
+enum class RenderPass : int { None = 0, Shadow, SpotShadow, PointShadow, Prepass, Scene, Rays };
 
 // A module's own shaders for the three kinds of pass. Registered once, compiled
 // then and again on F5. shaders/passes.hlsli says what each entry point has to
@@ -265,6 +269,28 @@ public:
 
     void beginScenePass();
     void drawSky();
+
+    // ---- ray traced light (RtEffects.h, gpu/RayScene.h) ----
+    // False on a card without ray queries. The switches below then do nothing.
+    bool raysAvailable() const { return m_gpu.hasRays(); }
+    RtSettings& rays() { return m_rtWanted; }
+    // What this frame does, fixed when its cascades were fitted.
+    const RtSettings& raysNow() const { return m_rt; }
+    bool raysOn() const { return m_rt.any(); }
+    // The nearer cascades are not needed when the sun is traced: the last one is
+    // stretched over the whole range, for glass and rain, and is the only one drawn.
+    int  firstCascade() const { return m_rt.sun ? kShadowCascades - 1 : 0; }
+    // Between the two, draw everything solid as in the scene pass, before the
+    // depth prepass and wherever it stands: behind the camera too. A module that
+    // draws with a program of its own adds itself with addRay().
+    bool beginRays(const Vec3& eye);
+    void endRays();
+    void addRay(const gpu::RayDraw& d) { m_rayScene.add(d); }
+    uint32_t rayTexture(gpu::View* v) { return v ? m_rayScene.texture(v->tex) : ~0u; }
+    // Whose skinned meshes come next: one structure is kept to a person.
+    void setRayOwner(uint64_t id) { m_rayOwner = id; }
+    const gpu::RayStats& rayStats() const { return m_rayScene.stats(); }
+    uint64_t rayTargetBytes() const { return m_rtfx.bytes(); }
 
     // Runs the HDR chain into the back buffer, then flips. dt drives the eye
     // adaptation, the one part of the renderer with state in time.
@@ -355,10 +381,9 @@ public:
     void setPointShadows(bool on) { m_pointShadowsOn = on; }
     bool pointShadows() const { return m_pointShadowsOn; }
 
-    // `face`: lids, gaze, mouth (anim/FaceMotion.h). `hands`: how the fingers are
-    // bent (anim/Hands.h). Without them the face is still and the fingers hang open.
+    // `hands`: how the fingers are bent (anim/Hands.h). Without it they hang open.
     void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr,
-                  const FacePose* face = nullptr, const HandPalette* hands = nullptr);
+                  const HandPalette* hands = nullptr, const FacePose* face = nullptr);
     void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass,
                      const Vec3* skin = nullptr);   // skin: complexion of the bare skin on a dyed body
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
@@ -432,6 +457,10 @@ private:
     };
     bool compileModule(ModuleProgram& m);
     void beginPass(RenderPass p, GpuPass timer, const Mat4& viewProj, float texel);
+    void uploadLights();
+    bool startRays();
+    void addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& tint);
+    void addSkinnedRay(const GpuMesh& mesh, const Vec3& tint);
     std::vector<ModuleProgram> m_modules;
     RenderPass  m_pass = RenderPass::None;
     float       m_planes[6][4] = {};
@@ -468,6 +497,18 @@ private:
     bool m_prepassDone   = false;   // tells the scene pass the depth is already there
 
     ShadowCascades m_cascades;
+
+    RtSettings    m_rtWanted, m_rt;
+    RtEffects     m_rtfx;
+    RtCamera      m_rtCam = {};
+    gpu::RayScene m_rayScene;
+    bool          m_raysBroken = false;     // said once, not every frame
+    bool          m_raysBuilt = false;      // this frame
+    Vec3          m_rayEye;
+    uint64_t      m_rayOwner = 0;
+    uint32_t      m_rayPose = 0;
+    float         m_night = 0.0f;
+    std::vector<uint8_t> m_frameBytes, m_weatherBytes;   // b0 and b3, for the compute passes
 
     Program m_progSkin, m_progGround, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky;
     Program m_progWater;
@@ -517,6 +558,7 @@ private:
     gpu::Texture* m_shadowTex = nullptr;    // one layer per cascade
     gpu::Texture* m_spotTex = nullptr;      // the atlas
     gpu::Texture* m_pointTex = nullptr;     // cube array, six layers per lamp
+    gpu::Texture* m_noLightTex = nullptr;   // what t6 holds without rays: the shaders want an array
     gpu::ConstantBuffer* m_cbFrame = nullptr;
     gpu::ConstantBuffer* m_cbObject = nullptr;
     gpu::ConstantBuffer* m_cbBones = nullptr;

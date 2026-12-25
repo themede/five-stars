@@ -1,4 +1,5 @@
 #include "BodyFit.h"
+#include "Hands.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -477,7 +478,7 @@ Vec3 BodyFit::point(const Vec3& pos, const uint8_t bone[4], const uint8_t weight
     }
     Vec3 q(0, 0, 0);
     for (int k = 0; k < 4; ++k)
-        if (weight[k]) q += transformPoint(m_bind[bone[k]], p) * ((float)weight[k] / 255.0f);
+        if (weight[k]) q += transformPoint(m_bind[rigBone(bone[k])], p) * ((float)weight[k] / 255.0f);
     return q;
 }
 
@@ -505,7 +506,7 @@ FitVertex BodyFit::vertex(const Vec3& pos, const Vec3& nrm, const Vec3& tan,
     v.pos = Vec3(0, 0, 0);
     for (int k = 0; k < 4; ++k) {
         if (!weight[k]) continue;
-        const Mat4& m = m_bind[bone[k]];
+        const Mat4& m = m_bind[rigBone(bone[k])];
         const float w = (float)weight[k] / 255.0f;
         v.pos += transformPoint(m, p) * w;
         for (int i = 0; i < 3; ++i) r[i] += row(m, i) * w;

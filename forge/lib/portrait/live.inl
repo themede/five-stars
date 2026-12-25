@@ -446,4 +446,6 @@ inline void enliven(int segments,int rows,bool f) {
         if (std::getenv("FORGE_FACE")) for (float dx=-14;dx<=14;dx+=4) { Vec3 b=ballAt(f,sg); auto q=H.find(b.x+dx,b.y); printf("[face] eye %+.0f dx %+5.1f skin z %.2f\n",sg,dx,H.at(q[0],q[1]).z); }
     }
     const Vec3 k=stretch(f); const Window win=windowOf(H,-36*k.x,36*k.x,-81*k.y,-49*k.y); cutWindow(PCS[at],w,win); addMouth(H,win,f);
+    // Eyeballs, tongue and lining were given their normals; the triangles follow them.
+    for (size_t i=at+1;i<PCS.size();++i) windByNormals(PCS[i]);
 }

@@ -9,11 +9,11 @@
 //  A view is a name from the table below; name@21.5 is that view at 21.5 h,
 //  name+t4.35 is the living face at that second, name+s1 while speaking.
 //  Without them the face holds still: +b1 lids shut, +x20 +y-15 the gaze in
-//  degrees, +j1 the jaw, +happy1 +effort1 +pain1 +wow1 what it feels. +h3 is the
-//  fingers in that HandShape (anim/Hands.h: 0 relaxed .. 3 fist, 4 grip, 5 trigger,
-//  6 wheel, 7 flat, 10 point). Hidden window, no clock: the same files give the
-//  same picture.
-// =============================================================================
+//  degrees, +j1 the jaw, +happy1 +effort1 +pain1 +wow1 what it feels.
+//  name+h3 with the fingers in that HandShape (anim/Hands.h: 0 relaxed .. 3 fist, 4 grip,
+//  5 trigger, 6 wheel, 7 flat, 10 point).
+//  Hidden window, no clock: the same files give the same picture.
+// ============================================================================
 #include "../src/anim/FaceMotion.h"
 #include "../src/anim/Hands.h"
 #include "../src/anim/Skeleton.h"
@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
                 const HandPose& hp = handPose((HandShape)(int)num("+h", s.walk ? 1.f : 0.f)); static HandPalette hands; handPalette(hp, hp, hands);
                 const std::vector<Mat4>& now = s.arm ? raised[s.arm - 1] : s.walk ? walk : stand;
                 const float far_ = length(eye - Vec3(0, 1.1f, 0));
-                gfx.setBones(now.data(), (int)now.size(), nullptr, &face, &hands);
+                gfx.setBones(now.data(), (int)now.size(), nullptr, &hands, &face);
                 std::vector<uint8_t> px;
                 for (int f = 0; f < 26; ++f) {
                     win.beginFrame(); win.pumpMessages();
@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
                     gfx.setFrameConstants(fc);
                     CascadeView cv; cv.camPos = eye; cv.camFwd = fw; cv.camRight = rg; cv.camUp = up; cv.tanHalfFovY = th; cv.aspect = asp; cv.nearZ = .1f; cv.farZ = 16;
                     cv.lightDir = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]); gfx.fitShadowCascades(cv);
-                    auto body = [&](bool depth) { gfx.setBones(now.data(), (int)now.size(), nullptr, &face, &hands);
+                    auto body = [&](bool depth) { gfx.setBones(now.data(), (int)now.size(), nullptr, &hands, &face);
                         if (ped) person.drawPedestrian(gfx, far_, depth, (int)num("+o", 1), (int)num("+c", 0), 0); else person.drawBody(gfx, far_, depth); };
                     auto set = [&](bool depth) {
                         Material m; m.roughness = .85f; m.detailStrength = 0; gfx.setMaterial(m);

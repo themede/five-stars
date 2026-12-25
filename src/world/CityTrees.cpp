@@ -430,9 +430,42 @@ void CityTrees::gather(Renderer& r, const Vegetation& plants, const Vec3& viewPo
     }
 }
 
+// To a ray a tree stands still but for the lean of its trunk: the swing of the
+// blades is a vertex shader's, and following it would mean a structure per tree
+// rebuilt every frame. rt_scene.hlsli leaves the first span of a ray to that.
+void CityTrees::addRays(Renderer& r, const Vegetation& plants, const Vec3& viewPos) const {
+    gpu::RayDraw d;
+    d.vb = m_vb; d.ib = m_ib; d.stride = kVertexSize;
+    d.rec.format = (uint32_t)gpu::RayFormat::Tree;
+    for (int i = 0; i < plants.count(); ++i) {
+        const Plant& p = plants.at(i);
+        const Look& L = m_looks[(size_t)i];
+        if (L.mesh < 0) continue;
+        const float dist = lengthXZ(p.base - viewPos);
+        if (dist > std::min(L.end, L.tiny ? 25.0f : 220.0f)) continue;
+        if (!r.visible(Vec3(p.base.x, p.base.y + L.height * 0.5f, p.base.z), L.radius + L.height * 0.5f)) continue;
+        const int lod = dist < L.l0 ? 0 : dist < L.l1 ? 1 : 2;
+        const float s = std::sin(L.yaw), c = std::cos(L.yaw), b = p.sway.bend() * L.bendScale * 0.6f;
+        const Vec3 ax = p.sway.axis();
+        const float at[12] = { L.sxz * c, ax.x * b * L.sy, L.sxz * s, p.base.x,
+                               0, L.sy, 0, p.base.y,
+                               -L.sxz * s, ax.z * b * L.sy, L.sxz * c, p.base.z };
+        memcpy(d.world, at, sizeof(at));
+        const auto& m = m_meshes[(size_t)L.mesh].lod[lod];
+        d.rec.flags = 0; d.rec.tex[0] = r.rayTexture(m_tex[0]->srv());
+        d.first = m.barkI; d.count = m.barkN; d.mask = gpu::RayMaskWorld;
+        if (d.count) r.addRay(d);
+        d.rec.flags = gpu::RayLeaf | gpu::RayCut; d.rec.tex[0] = r.rayTexture(m_tex[3]->srv());
+        d.rec.tint[0] = L.leaf.x; d.rec.tint[1] = L.leaf.y; d.rec.tint[2] = L.leaf.z;
+        d.first = m.leafI; d.count = m.leafN; d.mask = gpu::RayMaskCut;
+        if (d.count) r.addRay(d);
+    }
+}
+
 void CityTrees::draw(Renderer& r, const Vegetation& plants, const Vec3& viewPos) {
     if (!ready()) return;
     const RenderPass pass = r.pass();
+    if (pass == RenderPass::Rays) { buildLooks(plants); addRays(r, plants, viewPos); return; }
     const bool camera = pass == RenderPass::Prepass || pass == RenderPass::Scene;
     buildLooks(plants);
     // The scene repeats the prepass exactly: the same list and the same dither.
