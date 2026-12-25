@@ -3128,7 +3128,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 loco.reset(hero.state());
             }
             // `-walltrip`: his feet are taken from under him on the way there.
-            if (hasFlag(L"-walltrip") && walkTime < 1.6f && walkTime + dt >= 1.6f) heroFall.trip(hero, 0.8f);
+            if (hasFlag(L"-walltrip") && walkTime < 1.6f && walkTime + dt >= 1.6f) heroFall.collapse(hero);
             walkTime += dt;
             gait = (int)flagValue(L"-wallgait", 1.0f);
             moveDir = walkTime < 0.8f ? Vec3() : walkTime < 4.0f ? into : walkTime < 5.0f ? -into : Vec3();
@@ -4238,8 +4238,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         loco.setLimp(heroWounds.limp(), heroWounds.limpSide());
         if ((!heroWounds.conscious() || heroHeat.collapsing()) &&
             !driving && !aboard() && !swimming) {
-            if (heroFall.active()) heroFall.holdDown();
-            else                   heroFall.trip(hero, 1.0f);
+            heroFall.collapse(hero);
         }
 
         // A jump of his own, or a climb, ends on the feet: from the key until a
