@@ -26,8 +26,10 @@ void bakeAtlas(int atlas, int N) {
     forge::parallelFor((int)id.size(), [&](int k) {
         Piece& P = PCS[id[k]]; int w = P.pw, h = P.ph; std::vector<float> H((size_t)w*h,0), SX((size_t)w*h,1), SY((size_t)w*h,1); std::vector<uint8_t> ok((size_t)w*h,0);
         float kx = w/P.AW(), ky = h/P.AH();
-        for (size_t t = 0; t+2 < P.ix.size(); t += 3) {
-            const Vtx &A0 = P.v[P.ix[t]], &A1 = P.v[P.ix[t+1]], &A2 = P.v[P.ix[t+2]];
+        const size_t drawn = P.ix.size()/3*3;
+        for (size_t t = 0; t+2 < drawn+P.ghost.size(); t += 3) {
+            const bool ghost = t >= drawn; const uint32_t* I = ghost ? &P.ghost[t-drawn] : &P.ix[t];
+            const Vtx &A0 = P.v[I[0]], &A1 = P.v[I[1]], &A2 = P.v[I[2]];
             float x0 = P.ax(A0)*kx, y0 = P.ay(A0)*ky, x1 = P.ax(A1)*kx, y1 = P.ay(A1)*ky, x2 = P.ax(A2)*kx, y2 = P.ay(A2)*ky;
             float det = (x1-x0)*(y2-y0)-(x2-x0)*(y1-y0); if (std::fabs(det) < 1e-9f) continue;
             int ix0 = std::max(0,(int)std::floor(std::min(x0,std::min(x1,x2))-1)), ix1 = std::min(w-1,(int)std::ceil(std::max(x0,std::max(x1,x2))+1)), iy0 = std::max(0,(int)std::floor(std::min(y0,std::min(y1,y2))-1)), iy1 = std::min(h-1,(int)std::ceil(std::max(y0,std::max(y1,y2))+1));
@@ -36,7 +38,7 @@ void bakeAtlas(int atlas, int N) {
                 float mn = std::min(b0,std::min(b1,b2)); bool inside = mn >= -1e-4f; if (!inside && (ok[o] || mn < -.6f)) continue; if (ok[o] == 2) continue;
                 S s; s.P = A0.p*b0+A1.p*b1+A2.p*b2; s.N = normalizeSafe(A0.n*b0+A1.n*b1+A2.n*b2,A0.n); s.fw = 1.f/std::sqrt(kx*ky);
                 auto L = [&](float a, float b, float c) { return a*b0+b*b1+c*b2; };
-                s.a = L(A0.a,A1.a,A2.a); s.b = L(A0.b,A1.b,A2.b); s.u = L(A0.u,A1.u,A2.u); s.v = L(A0.v,A1.v,A2.v); s.W = P.W; s.H = P.H; s.edge = saturate(L(A0.edge,A1.edge,A2.edge)); float di = L(A0.d,A1.d,A2.d); s.ao = saturate(L(A0.ao,A1.ao,A2.ao)); s.d = di;
+                s.a = L(A0.a,A1.a,A2.a); s.b = L(A0.b,A1.b,A2.b); s.u = L(A0.u,A1.u,A2.u); s.v = L(A0.v,A1.v,A2.v); s.W = P.W; s.H = P.H; s.edge = saturate(L(A0.edge,A1.edge,A2.edge)); float di = L(A0.d,A1.d,A2.d); s.ao = ghost ? .92f : saturate(L(A0.ao,A1.ao,A2.ao)); s.d = di;
                 float extra = 0; if (P.disp) { float dt = P.disp(fr(s.u),saturate(s.v)); extra = dt-di; s.d = dt; }
                 M m; if (P.paint) P.paint(s,m); m.h += extra; ok[o] = inside ? 2 : 1; H[o] = m.h; SX[o] = L(A0.sx,A1.sx,A2.sx); SY[o] = L(A0.sy,A1.sy,A2.sy);
                 size_t q = (size_t)(P.py+y)*N+(P.px+x); float ao = saturate(s.ao*m.ao); Vec3 c = m.c*lerpf(.80f,1.f,ao); c.x = clampf(c.x,.012f,.95f); c.y = clampf(c.y,.012f,.95f); c.z = clampf(c.z,.012f,.95f);

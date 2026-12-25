@@ -7,10 +7,12 @@
 //
 //    people_view <people dir> <out dir> <man,woman,ped_man,ped_woman> <view,view...>
 //  A view is a name from the table below; name@21.5 is that view at 21.5 h,
-//  name+t4.35 at that second (the blink is at 2.75 s in a 7.37 s cycle, less
-//  1.75), name+s1 while speaking. Hidden window, no clock: the same files give
-//  the same picture.
+//  name+t4.35 is the living face at that second, name+s1 while speaking.
+//  Without them the face holds still: +b1 lids shut, +x20 +y-15 the gaze in
+//  degrees, +j1 the jaw, +happy1 +effort1 +pain1 +wow1 what it feels. Hidden
+//  window, no clock: the same files give the same picture.
 // =============================================================================
+#include "../src/anim/FaceMotion.h"
 #include "../src/anim/Skeleton.h"
 #include "../src/core/Window.h"
 #include "../src/game/Soldier.h"
@@ -113,6 +115,16 @@ int main(int argc, char** argv) {
                 const size_t cut = views[v].find_first_of("@+"); const std::string name = views[v].substr(0, cut);
                 auto num = [&](const char* k, float d) { size_t a = views[v].find(k); return a == std::string::npos ? d : (float)std::atof(views[v].c_str() + a + strlen(k)); };
                 const float hour = num("@", 13.6f), time = num("+t", 1.7f), speech = num("+s", 0), range = num("+d", 0);
+                FacePose face; {
+                    FaceMood mood; mood.smile = num("+happy", 0); mood.effort = num("+effort", 0); mood.pain = num("+pain", 0); mood.surprise = num("+wow", 0);
+                    // +t, +s: the living face at that moment. Otherwise a still one, with the lids and the gaze as told.
+                    face = views[v].find("+t") != std::string::npos || speech > 0 ? FaceMotion::idle(time, 0, speech, mood) : FaceMotion::expression(mood);
+                    face.shut[0] = std::max(face.shut[0], num("+b", 0)); face.shut[1] = std::max(face.shut[1], num("+b", 0));
+                    if (views[v].find("+x") != std::string::npos) face.yaw = num("+x", 0) * DEG2RAD;
+                    if (views[v].find("+y") != std::string::npos) face.pitch = num("+y", 0) * DEG2RAD;
+                    if (views[v].find("+j") != std::string::npos) face.jaw = num("+j", 0);
+                    face.converge = .02f; face.pupil = hour < 6.5f || hour > 19.5f ? .8f : 0;
+                }
                 auto it = kShots.find(name); if (it == kShots.end()) { std::printf("no view %s\n", name.c_str()); ++bad; continue; }
                 Shot s = it->second; const LightingState L = evaluateLighting(hour);
                 if (s.fov == 20) {                         // a head is judged from two metres, as a portrait and as the game sees it
@@ -120,7 +132,7 @@ int main(int argc, char** argv) {
                 }
                 Vec3 eye = s.eye; if (range > 0) eye = s.at + normalize(s.eye - s.at) * range;
                 const float far_ = length(eye - Vec3(0, 1.1f, 0));
-                gfx.setBones(s.walk ? walk.data() : stand.data(), (int)stand.size());
+                gfx.setBones(s.walk ? walk.data() : stand.data(), (int)stand.size(), nullptr, &face);
                 std::vector<uint8_t> px;
                 for (int f = 0; f < 26; ++f) {
                     win.beginFrame(); win.pumpMessages();
@@ -139,8 +151,8 @@ int main(int argc, char** argv) {
                     gfx.setFrameConstants(fc);
                     CascadeView cv; cv.camPos = eye; cv.camFwd = fw; cv.camRight = rg; cv.camUp = up; cv.tanHalfFovY = th; cv.aspect = asp; cv.nearZ = .1f; cv.farZ = 16;
                     cv.lightDir = Vec3(fc.lightDir[0], fc.lightDir[1], fc.lightDir[2]); gfx.fitShadowCascades(cv);
-                    auto body = [&](bool depth) { gfx.setBones(s.walk ? walk.data() : stand.data(), (int)stand.size());
-                        if (ped) person.drawPedestrian(gfx, far_, depth, (int)num("+o", 1), (int)num("+c", 0), 0); else person.drawBody(gfx, far_, depth, false, speech); };
+                    auto body = [&](bool depth) { gfx.setBones(s.walk ? walk.data() : stand.data(), (int)stand.size(), nullptr, &face);
+                        if (ped) person.drawPedestrian(gfx, far_, depth, (int)num("+o", 1), (int)num("+c", 0), 0); else person.drawBody(gfx, far_, depth); };
                     auto set = [&](bool depth) {
                         Material m; m.roughness = .85f; m.detailStrength = 0; gfx.setMaterial(m);
                         gfx.drawStatic(box, matScale(Vec3(24,.1f,24)) * matTranslate(Vec3(0,-.05f,0)), Vec3(.30f,.30f,.31f), depth);

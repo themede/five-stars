@@ -2,6 +2,7 @@
 // Local coordinates in millimetres, origin at the height of the pupils.
 #pragma once
 #include "../parts/body.h"
+#include "../../core/image.h"
 #include "../../../src/render/Png.h"
 #include <array>
 #include <filesystem>
@@ -223,7 +224,8 @@ inline Vec3 point(float u,float v,bool f) {
 
 // Two calibrated orthographic plates. The nose and both orbits always
 // sample the front. The pinna, sideburn and temple always sample the side.
-inline void paint(const S& s,M& m,bool f) {
+inline void paint(const S& s,M& m,bool f,const PngImage* front_=nullptr) {
+    const PngImage& plate=front_?*front_:portrait::plate;
     Vec3 p=local(s.P,f);
     float x=p.x,y=p.y,z=p.z;
     float angle=std::abs(s.u-.5f)*2*kPi;
@@ -328,6 +330,7 @@ inline void paint(const S& s,M& m,bool f) {
 }
 
 #include "groom.inl"
+#include "live.inl"
 
 // Weld the apex geometrically while preserving the seam's UVs.
 inline void sealCrown(int segments,int rows) {
@@ -429,11 +432,12 @@ inline void build(bool f,const HumanRig& rig,int atlas=1) {
         float jaw=sst(3,62,q.z)*sst(-121,-102,q.y);
         return base(p+Vec3(0,jaw*.080f,0));
     };
-    G.paint=[f](const S& s,M& m){ paint(s,m,f); };
+    // Inside the eye windows the grid is only seen from afar: painted lashes and all.
+    G.paint=[f](const S& s,M& m){ paint(s,m,f,lead && std::abs(s.P.x)>.0425f ? &clean : nullptr); };
     addGrid(352,226,.59f,.52f,true,[f](float u,float v){return point(u,v,f);},nullptr);
     sealCrown(352,226);
     finishContours(352,226,f);
     G.w=rigid(rig.head);
-    if (lead) groom(f);
+    if (lead) { enliven(352,226,f); groom(f); }
 }
 } // namespace portrait

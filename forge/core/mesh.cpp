@@ -21,7 +21,7 @@ void collectPart(int atlas, const std::vector<PieceRect>& rects, MeshPart& out, 
         if (minArea > 0 && P.W*P.H < minArea) continue;
         const PieceRect& r = rects[k]; uint32_t base = (uint32_t)out.v.size();
         for (Vtx& q : P.v) {
-            MeshVertex s; s.pos = q.p; s.nrm = normalizeSafe(q.n,Vec3(0,1,0)); s.col = Vec3(1,1,1);
+            MeshVertex s; s.pos = q.p; s.nrm = normalizeSafe(q.n,Vec3(0,1,0)); s.col = q.motion;
             // Mapped strands have no vertex tint. Send the binding along the
             // guide and the strand length to all three skinned shader passes.
             if (P.shade == kShadeStrand) s.col = Vec3(q.rootToTip,q.lockLength,q.across);
