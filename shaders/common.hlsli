@@ -5,7 +5,7 @@
 #ifndef PM_COMMON_HLSLI
 #define PM_COMMON_HLSLI
 
-#define MAX_BONES 96
+#define MAX_BONES 112
 #define SHADOW_SIZE 2048.0
 #define SHADOW_CASCADES 4
 

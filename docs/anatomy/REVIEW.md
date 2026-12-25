@@ -1,13 +1,14 @@
-# Ten rounds of review for every part (the user, 25 December)
+# Four rounds of review for every part (the user, 25 December)
 
-The user's order: ten rounds of review; after each round correct, then tell everybody. This replaces the two rounds asked for before;
+The user's order, late on 25 December: **stop at four rounds** (first two, then ten were asked for). After each round correct, then tell everybody;
 rounds already done count. Skin maps are left out: `anat-textures` works on them apart.
 
 **Before the first round** merge `anat/whole` into your branch: all regions, face, skin, carriage, fitness and living are
 joined there. `BodyShape` of `src/anim` is now called `FigureShape`.
 
 ## The rounds
-Each has one question, so ten rounds do not find the same thing ten times.
+Each has one question, so the rounds do not find the same thing again. **Rounds 1 to 4 are the work.** 5 to 10 are no longer ordered: whoever
+is inside one finishes what is begun and stops. They stay here as questions for the look at the whole person.
 
 | Round | Question | People to look at |
 | --- | --- | --- |
@@ -44,7 +45,7 @@ Section 12 of `PLAN.md` lists what is to be added; do the lines marked **now** t
 ## Rules
 Own files only. Load rule of `CLAUDE.md`: `cap.ps1` first, `-Show` before heavy work, one build and one picture at a time: nine sessions share
 the computer, so wait your turn. Do not push. If a fault comes back a third time, stop patching it: say why and propose another way.
-Report to the lead after round 10 (or when stuck): what got better, what is still bad, before and after in `docs/anatomy/proof/<part>/`.
+Report to the lead after round 4 (or when stuck): what got better, what is still bad, before and after in `docs/anatomy/proof/<part>/`.
 
 ## After that
-The lead joins all branches and does the same for the whole person, then the game, then shows the user.
+The lead joins all branches, looks over the whole person once with the questions 5 to 10, corrects what is heavy, then the game, then shows the user.
