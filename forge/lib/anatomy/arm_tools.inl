@@ -88,7 +88,7 @@ struct Size {
     Size of(int g) const { Size s = *this; s.group = g; return s; }
     float muscle(int g) const { return clampf(b.who.shape.muscle[g], 0, kMaxMuscle); }
     float tense() const { return saturate(b.who.tense[group]); }
-    float grow(int g) const { const float m = muscle(g), top = g == kShoulderMuscles ? 1.80f : g == kUpperArmMuscles ? 1.62f : 1.42f; return (1 - .09f*old)*(m < .5f ? lerpf(.84f, 1, m*2) : m < 1 ? lerpf(1, 1.17f, m*2 - 1) : lerpf(1.17f, top, m - 1)); }      // muscle goes with the years
+    float grow(int g) const { const float m = muscle(g), top = b.who.female ? (g == kShoulderMuscles ? 1.52f : g == kUpperArmMuscles ? 1.42f : 1.32f) : g == kShoulderMuscles ? 1.80f : g == kUpperArmMuscles ? 1.62f : 1.42f; return (1 - .09f*old)*(m < .5f ? lerpf(.84f, 1, m*2) : m < 1 ? lerpf(1, 1.17f, m*2 - 1) : lerpf(1.17f, top, m - 1)); }      // muscle goes with the years
     float amp(int g, float y) const {
         const float k = grow(g); if (k <= 1) return k; float p = 1;
         if (g == kUpperArmMuscles) p = lerpf(.52f, 1, smoothstepf(eY, eY + .100f, y))*lerpf(1, .75f, smoothstepf(sY - .080f, sY - .030f, y));
