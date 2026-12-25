@@ -144,8 +144,9 @@ double fatShare(const FitBody& b);          // 0..1
 double energyIn(const FitBody& b);          // kcal in fat, lean tissue, fuel and stomach
 double restingKcal(const FitBody& b);       // a day, lying still
 double keepKcal(const FitBody& b, float work = 0.42f);   // eaten a day to stay the same
-float  hungerOf(const FitBody& b);          // 0 full .. 1 starving
-float  tiredOf(const FitBody& b);           // 0 fresh .. 1 worn out
+float  hungerOf(const FitBody& b);          // 0 full .. .4 time to eat .. .7 nothing in the blood .. 1 wasting
+double forceOf(const FitBody& b);           // 1, down to .5 without fuel and fat: what hunger takes from the muscle
+float  tiredOf(const FitBody& b);           // 0 fresh .. 1 worn out; eight hours of sleep win back 1 to 9 hours of debt
 float  staminaOf(const FitBody& b);         // oxygen per kg over a fit man of 30: divide the drain of effort by it
 bool   wastingAway(const FitBody& b);       // nothing left to burn: the game should take health
 

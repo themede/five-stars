@@ -1,4 +1,5 @@
 #include "Fitness.h"
+#include "BodyMass.h"
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
@@ -43,6 +44,7 @@ constexpr double kDigestDays = 2.0 / 24, kFuelDays = 1.5, kProteinDays = 3, kTra
 constexpr double kGrowDays = 985, kRegainDays = 90, kFadeDays = 365, kIdleDays = 90, kHeartDays = 21, kUsualDays = 1100;
 
 // --- training ---
+constexpr double kSleepMost = 40, kSoreMost = 50, kProteinMost = 650;     // hours, sets, grams a day: more changes nothing
 constexpr double kSetsScale = 7, kSoreSets = 25;        // sets a week for 63% of the most; how soon a session tires
 constexpr double kBearing[G] = { .8, .6, .7, 1.1, .6, .5, 1.2, 1.2, 1.15, 1.3 };    // how much of the own weight it carries
 constexpr double kPerFatH2 = 0.025;                     // more muscle per kg/m^2 of fat carried
@@ -52,6 +54,8 @@ constexpr double kHeartBed = 0.5, kHeartMost = 0.55, kHeartWork = 0.2;
 double sat(double x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 double mix(double a, double b, double t) { return a + (b - a) * t; }
 double bound(double x, double lo, double hi) { return x < lo ? lo : x > hi ? hi : x; }
+float sound(float v, float otherwise) { return std::isfinite(v) ? v : otherwise; }
+float mixf(float a, float b, float t) { return a + (b - a) * t; }
 double by(const double (&v)[2], double female) { return mix(v[0], v[1], female); }
 
 // Muscle that age leaves with the same life.
@@ -124,9 +128,10 @@ void step(FitBody& b, const FitRules& rules, FitLedger& book) {
     const double in = b.stomach * part0, gram = b.stomachProtein * part0;
     b.stomach -= in;
     b.stomachProtein -= gram;
-    b.protein += (gram / kStepDays - b.protein) * protein;
+    b.protein = std::min(b.protein + (gram / kStepDays - b.protein) * protein, kProteinMost);
     const double asleep = sat(n.sleep / kFitStep);
-    b.sleepDebt = bound(b.sleepDebt + hours * (0.5 * (1 - asleep) - asleep), 0, 60);
+    // Seven and a half hours keep even; the more is owed, the deeper the sleep.
+    b.sleepDebt = bound(b.sleepDebt + hours * (0.5 * (1 - asleep) - asleep * (1.1 + 0.03 * b.sleepDebt)), 0, kSleepMost);
     b.move += (n.work / hours - b.move) * habit;
     b.cardio += (n.cardio / hours - b.cardio) * habit;
     const double use = std::sqrt(sat(b.move / 0.35));
@@ -150,7 +155,7 @@ void step(FitBody& b, const FitRules& rules, FitLedger& book) {
     for (int g = 0; g < G; ++g) {
         const double sets = n.sets[g] > 0 ? n.sets[g] * std::exp(-b.sore[g] / kSoreSets) : 0;
         b.train[g] += -b.train[g] * forget + sets * 7 / kTrainDays;
-        b.sore[g] += -b.sore[g] * heal + n.sets[g];
+        b.sore[g] = std::min(b.sore[g] - b.sore[g] * heal + n.sets[g], kSoreMost);
         const double did = b.train[g] > 1e-9 ? trained(b.train[g]) : 0, r = b.muscle[g] / f.ref[g];
         const double usual = f.ordinary(b, g), top = std::max((double)b.ceiling * f.keeps, usual);
         const double base = usual * mix(kInBed[g], 1, use), aim = bound(base + (top - base) * did, kLeast, kMost);
@@ -376,8 +381,20 @@ double restingKcal(const FitBody& b) { return restIn(b, Frame(b)) * thrift(b.fue
 double keepKcal(const FitBody& b, float work) { return (restIn(b, Frame(b)) + std::max(work, 0.0f) * 24.0 * massOf(b)) / (1 - kTef); }
 
 float hungerOf(const FitBody& b) {
-    const double full = b.fuel / fuelMax(b);
-    return (float)sat(0.45 * (1 - sat(b.stomach / 500)) + 1.1 * (0.5 - full));
+    // An empty stomach .4, no fuel .3 more; the rest, or less of it, by what
+    // the body has lost or put on against what it is used to.
+    const Frame f(b);
+    const double full = b.fuel / fuelMax(b), used = std::max(b.usualFat, 0.6 * f.fatRef);
+    double usual = 0;
+    for (int g = 0; g < G; ++g) usual += f.ordinary(b, g) * f.ref[g];
+    const double lost = bound((used - b.fat) / used, -0.3, 1) + 1.5 * bound(1 - sumOf(b.muscle) / usual, 0, 0.5);
+    return (float)sat(0.40 * (1 - sat(b.stomach / 500)) + 0.30 * bound(1 - 2 * full, -1, 1) + std::min(lost, 0.6));
+}
+double forceOf(const FitBody& b) {
+    // With nothing in the blood the lean feel it more: a body lighter by hunger is not a faster one.
+    const Frame f(b);
+    const double left = b.fat / f.essential - 1, thin = bound(1 - b.fat / std::max(b.usualFat, 0.6 * f.fatRef), 0, 1);
+    return mix(0.75 - 0.3 * thin, 1, sat(b.fuel / fuelMax(b) / 0.25)) * mix(0.65, 1, sat(left / 0.6));
 }
 float tiredOf(const FitBody& b) {
     double sore = 0;
@@ -390,7 +407,7 @@ float staminaOf(const FitBody& b) {
     const Frame f(b);
     const double m = sumOf(b.muscle), fed = f.bones + kFatHolds * b.fat + std::min(m, f.all) + 0.35 * std::max(m - f.all, 0.0);
     const double years = 1 - 0.01 * std::max(f.age - 30, 0.0);
-    return (float)(b.heart * fed / massIn(b, f) / 0.85 * years * mix(1, 0.93, sat(b.female)));
+    return (float)(b.heart * fed / massIn(b, f) / 0.85 * years * mix(1, 0.93, sat(b.female)) * forceOf(b));
 }
 bool wastingAway(const FitBody& b) { return b.fuel < 0.01 * fuelMax(b) && b.fat <= Frame(b).essential * 1.02; }
 
@@ -430,13 +447,13 @@ FitBody someone(const BodySpec& c) {                       // c is canonical, wi
 }
 
 // Everything that makes the kilograms stay as they are.
-void atRest(FitBody& b) {
+void atRest(FitBody& b, double native = 1.0) {              // up to `native` times the ordinary is theirs without training
     const Frame f(b);
     double most = kLeast;
     for (int g = 0; g < G; ++g) most = std::max(most, b.muscle[g] / f.ref[g]);
     for (int g = 0; g < G; ++g) {
         const double r = b.muscle[g] / f.ref[g], usual = f.keeps * f.load(g, b.fat);
-        b.nature[g] = (float)std::min(r / usual, 1.0);
+        b.nature[g] = (float)std::min(r / usual, native);
         const double base = f.ordinary(b, g);
         b.ceiling = std::max(b.ceiling, (float)((base + (r - base) / 0.93) / f.keeps));
     }
@@ -461,9 +478,10 @@ BodySpec whole(const BodySpec& who) {
 FitBody fitFromShape(const BodySpec& who, const FigureShape& shape) {
     FitBody b = someone(whole(who));
     const Frame f(b);
-    b.fatPlace = clampf(shape.fatPlace, -1, 1);
-    for (int g = 0; g < G; ++g) b.muscle[g] = f.ref[g] * (kAtZero + kPerUnit * clampf(shape.muscle[g], 0, kMaxMuscle));
-    const double share = fatShareOf(shape.fat, b.female);
+    const FigureShape usual;                               // for a number that is not a number
+    b.fatPlace = clampf(sound(shape.fatPlace, 0), -1, 1);
+    for (int g = 0; g < G; ++g) b.muscle[g] = f.ref[g] * (kAtZero + kPerUnit * clampf(sound(shape.muscle[g], usual.muscle[g]), 0, kMaxMuscle));
+    const double share = fatShareOf(sound(shape.fat, usual.fat), b.female);
     b.fat = share * (f.bones + sumOf(b.muscle)) / (1 - (1 + kFatHolds) * share);
     atRest(b);
     return b;
@@ -484,7 +502,7 @@ FitBody fitFromSpec(const BodySpec& who) {
     for (int g = 0; g < G; ++g) sum += b.muscle[g] = f.ref[g] * f.load(g, b.fat);
     for (double& x : b.muscle) x *= m / sum;
     b.fatPlace = lerpf(-0.3f, 0.4f, saturate(b.female) * (1.0f - 0.7f * saturate((p.age - 45.0f) / 15.0f)));
-    atRest(b);
+    atRest(b, 1.5);
     return b;
 }
 
@@ -510,11 +528,17 @@ Person personOf(const FitBody& b, const BodySpec& who) {
     p.mass = (float)mass;
     // Force goes with the cross section of the MUSCLE; strengthPerKg() counts
     // all that is lean, so vigour carries the difference.
-    p.vigour *= (float)std::pow(muscle / lean / (muscle0 / lean0), 0.667);
+    const float force = (float)forceOf(b);
+    p.vigour *= (float)std::pow(muscle / lean / (muscle0 / lean0), 0.667) * force;
+    // A belly lies low and a chest high: what this figure adds to the usual centre.
+    FitBody same = b;
+    same.fat = f.fatRef;
+    for (int g = 0; g < G; ++g) same.muscle[g] = f.ref[g];
+    p.com += bodyMassOf(b, r.plan).com.y - bodyMassOf(same, r.plan).com.y;
     // More to carry on the same legs: slower. Physique has no such rule of its own.
     const Physique usual = physiqueFor(p.age, p.female, p.height, 0.0f);
     const float k = p.strengthPerKg() / usual.strengthPerKg();
-    p.dash *= clampf(std::pow(k, 0.45f), 0.4f, 1.12f);
+    p.dash *= clampf(std::pow(k, 0.45f), 0.4f, 1.12f) * mixf(0.8f, 1.0f, force);
     p.pace *= clampf(std::pow(k, 0.20f), 0.6f, 1.0f);
     return r;
 }
@@ -554,9 +578,8 @@ FitPerson deal(Figure f, uint32_t seed, float women, const PeopleMix& mix) {
     Dice d(seed);
     PeopleMix m = mix;
     m.female = women;
-    m.ageMin = std::max(mix.ageMin, k.ageMin);
-    m.ageMax = std::min(mix.ageMax, k.ageMax);
-    if (m.ageMin > m.ageMax) { m.ageMin = mix.ageMin; m.ageMax = mix.ageMax; }     // the caller's ages win
+    m.ageMin = std::max(mix.ageMin, k.ageMin);             // randomFit() asks only where the two meet
+    m.ageMax = std::max(std::min(mix.ageMax, k.ageMax), m.ageMin);
     uint32_t rng = seed;
     BodySpec s = randomSpec(rng, m);
     s.height = clampf(s.height + k.taller, 1.40f, 2.15f);
@@ -608,7 +631,13 @@ FitPerson randomFit(uint32_t& rng, Place place, float special, const PeopleMix& 
     const float k = saturate(special);
     for (int i = 1; i < (int)Figure::Count; ++i) {
         const float share = k * placeShare(place, (Figure)i);
-        if (roll < share) return deal((Figure)i, rng, saturate(2.0f * mix.female * kKinds[i].women), mix);
+        const Kind& kind = kKinds[i];
+        if (roll < share) {
+            if (mix.ageMin > kind.ageMax || mix.ageMax < kind.ageMin) break;      // no such people of that age: an ordinary one
+            // Half women in the mix: as usual for the figure. None or all: none or all.
+            const float women = mix.female < 0.5f ? 2.0f * mix.female * kind.women : lerpf(kind.women, 1.0f, saturate(2.0f * mix.female - 1.0f));
+            return deal((Figure)i, rng ^ 0xA5C35A3Cu, women, mix);               // not the numbers the next one is made of
+        }
         roll -= share;
     }
     FitPerson p;
@@ -699,7 +728,7 @@ bool unpackFit(const uint8_t* in, size_t count, FitBody& out) {
         b.bornAge < kPlanMinAge - 0.01f || b.bornAge > kPlanMaxAge + 0.01f || b.steps > 5300000u) return false;
     if (b.now.seconds > kFitStep || b.now.sleep > b.now.seconds + 0.02 || b.stomach > kStomachMax + 0.1) return false;
     const Frame f(b);
-    if (b.fat < 0.9 * f.essential) return false;
+    if (b.fat < 0.9 * f.essential || b.heart < 0.3 || b.heart > 1.8 || b.ceiling < 1 || b.ceiling > 3) return false;
     for (int g = 0; g < G; ++g)
         if (b.muscle[g] < 0.98 * kLeast * f.ref[g] || b.muscle[g] > 1.02 * kMost * f.ref[g]) return false;
     out = b;

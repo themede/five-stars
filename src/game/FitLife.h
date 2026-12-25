@@ -23,6 +23,7 @@ struct FitLife {
     // Seconds of the body in a second of play: a day in 48 minutes. The sun of the
     // game stands still or runs as it likes; hunger does not follow it.
     static constexpr float kClock = 30.0f;
+    static constexpr float kBusy = 0.25f;    // how much of being on the move counts: see now()
     static constexpr float kShows = 0.02f;   // of the scale of FigureShape: less is not seen
     static constexpr float kCarries = 0.01f; // of the mass: less is not felt
 
@@ -41,12 +42,19 @@ struct FitLife {
 
     // What the player is doing. `effort` 0 .. 1: of the swimming, or of the blow.
     static Living now(float speed, bool sits, bool swims, float effort, bool climbs, bool fights) {
-        return sits ? doing(Act::Sit) : swims ? doing(Act::Swim, effort) : climbs ? doing(Act::Climb)
-             : fights ? doing(Act::Fight, effort) : moving(speed);
+        Living l = sits ? doing(Act::Sit) : swims ? doing(Act::Swim, effort) : climbs ? doing(Act::Climb)
+                 : fights ? doing(Act::Fight, effort) : moving(speed);
+        // Eight minutes of jogging are four hours of the body's clock, and a player jogs
+        // everywhere: counted in full he runs a marathon a day and wastes away.
+        const float rest = doing(Act::Sit).work;
+        l.work = rest + (l.work - rest) * kBusy;
+        l.cardio *= kBusy;
+        for (float& s : l.sets) s *= kBusy;
+        return l;
     }
     void frame(float dt, Living l) {
         if (selfKept) {
-            l.kcal = std::max(l.kcal, (float)(keepKcal(body, (float)body.move) / 24.0));
+            l.kcal = std::max(l.kcal, (float)(keepKcal(body, l.work) / 24.0));
             l.protein = std::max(l.protein, (float)(1.6 * massOf(body) / 24.0));
             l.sleep = std::max(l.sleep, 1.0f / 3.0f);
         }
@@ -66,9 +74,10 @@ struct FitLife {
     void changed() {
         if (body.steps == m_seen) return;
         m_seen = body.steps;
-        if (shapeStep(shapeOf(body), shape) >= kShows || std::fabs(massOf(body) / who.phys.mass - 1.0) >= kCarries) remake();
+        if (shapeStep(shapeOf(body), shape) >= kShows || std::fabs(massOf(body) / who.phys.mass - 1.0) >= kCarries ||
+            std::fabs(forceOf(body) - m_force) >= 0.04) remake();
     }
-    void remake() { who = personOf(body, spec); shape = shapeOf(body); m_seen = body.steps; fresh = true; }
+    void remake() { who = personOf(body, spec); shape = shapeOf(body); m_seen = body.steps; m_force = forceOf(body); fresh = true; }
 
     // How long the breath of a sprint lasts, over an ordinary one's: for Character::setStamina.
     float breath() const { return clampf(staminaOf(body) * (1.0f - 0.5f * tiredOf(body)), 0.4f, 1.8f); }
@@ -106,6 +115,7 @@ struct FitLife {
 
 private:
     uint32_t m_seen = 0;
+    double m_force = 1;
 };
 
 } // namespace pm
