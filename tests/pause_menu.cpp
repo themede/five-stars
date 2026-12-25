@@ -191,7 +191,7 @@ static void everyScreen() {
             d.show(PauseItem::Start); asks = d.menu.asking() == PauseAsk::Start && stands(d, L"start", true) && asks;
             d.show(PauseItem::Quit); asks = d.menu.asking() == PauseAsk::Quit && stands(d, L"quit", true) && asks;
             d.show(PauseItem::Controls);
-            for (int k = 0; k < 3; ++k) d.key(&PauseInput::below);
+            for (int k = 0; k < 5; ++k) d.key(&PauseInput::below);
             d.key(&PauseInput::enter);
             asks = d.menu.asking() == PauseAsk::KeyWait && stands(d, L"key", true) && asks;
             d.press(VK_F3);
