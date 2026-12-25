@@ -318,7 +318,7 @@ void Carriage::grow(float dt) {
 // ---------------------------------------------------------------------------
 void Carriage::update(const CarriageInput& in, const CharacterState& cs, const Locomotion& loco, float dt, Pose& pose) {
     if (!m_rig) return;
-    dt = clampf(dt, 1.0e-4f, 0.1f);
+    dt = dt > 1.0e-4f ? std::min(dt, 0.1f) : 1.0e-4f;         // a NaN too
     grow(dt);
     // Back from a fall or a car: the manner comes in again, it is not there at once.
     if (m_missed > 2) m_allow = 0.0f;
@@ -472,7 +472,7 @@ void Carriage::update(const CarriageInput& in, const CharacterState& cs, const L
 // ---------------------------------------------------------------------------
 void Carriage::seat(float dt, Pose& pose) {
     if (!m_rig) return;
-    dt = clampf(dt, 1.0e-4f, 0.1f);
+    dt = dt > 1.0e-4f ? std::min(dt, 0.1f) : 1.0e-4f;         // a NaN too
     grow(dt);
     m_missed = 0;
     m_allow = moveTowards(m_allow, 1.0f, dt / 0.15f);

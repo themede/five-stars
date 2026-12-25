@@ -16,6 +16,8 @@
 //  arms    the trunk opens them as far as it must, at any frame rate
 //  alive   over anim/Alive.h: soles stay, hands that meet stay together
 //  push    pushed people slide and trip no more than without the layer
+//  ends    any body, any frame, wrong numbers; what one person costs
+//  norms   a report: what a gait laboratory would measure
 //  look    are the figures told apart, by numbers
 //  real    the same in the new bodies, skin against skin. Needs build_carriage\bodies,
 //          made by carriage_bake (see there); says so and passes over it when there are none
@@ -28,6 +30,7 @@
 //        /Fobuild\tobj\ /Fe:build\carriage_test.exe
 // =============================================================================
 #include "carriage_walk.h"
+#include <chrono>
 #include <cstring>
 #include <thread>
 using namespace pm;
@@ -587,11 +590,54 @@ static void push() {
     }
 }
 
+// Bodies from all over the scale and beyond, at uneven frames, with nonsense in between; and the price.
+static void ends() {
+    std::printf("ends: 240 bodies at random, frames of 5 to 100 ms, wrong numbers put in\n");
+    unsigned rng = 77; const auto R = [&](float a, float b) { rng = rng * 1664525u + 1013904223u; return a + (b - a) * (float)(rng >> 8) / 16777215.0f; };
+    const float nan = std::nanf(""), inf = INFINITY;
+    int broken = 0, moved = 0; float worst = 0, open = 0;
+    for (int n = 0; n < 240; ++n) {
+        FigureShape shape; for (float& m : shape.muscle) m = R(-0.3f, 2.6f); shape.fat = R(-0.2f, 2.4f); shape.fatPlace = R(-1.3f, 1.3f);
+        const float age = R(18, 95), female = R(0, 1) > 0.5f ? 1.0f : 0.0f;
+        FigurePerson p = personOf(FigureShape(), "any", age, female, R(1.45f, 2.05f)); p.shape = shape;
+        FigureWalker f; f.init(p, true); f.living = n % 2 == 0; bool fine = true; float off = 0;
+        const What doing[4] = { (What)(int)R(0, 6.99f), (What)(int)R(0, 6.99f), (What)(int)R(0, 6.99f), (What)(int)R(0, 6.99f) }; float t = 0;
+        for (int i = 0; i < 260; ++i) {
+            const float dt = R(0, 1) > 0.3f ? 1 / 60.0f : R(0.005f, 0.1f); t += dt;
+            if (i == 90) { FigureShape bad = shape; bad.fat = n % 3 == 0 ? nan : inf; bad.muscle[1] = -inf; f.carriage.setBody(bad, p.phys); Physique who = p.phys; who.age = nan; f.carriage.setBody(shape, who); }
+            if (i == 150) f.carriage.setBody(figureShape((Figure)(n % 8)), p.phys);
+            if (i % 50 == 49) f.in.allow = R(0, 1) > 0.4f ? 1.0f : 0.0f;
+            if (i % 70 == 69) f.in.arms = R(0, 1) > 0.4f ? 1.0f : 0.0f;
+            if (i == 200) { Pose copy = f.w.pose; f.carriage.update(f.in, f.w.body.state(), f.w.loco, 0.0f, copy); f.carriage.update(f.in, f.w.body.state(), f.w.loco, nan, copy); f.w.pose = copy; }
+            f.step(dt, order(doing[i / 65], t));
+            for (const Vec3& q : f.w.pose.worldPos) if (!std::isfinite(q.x + q.y + q.z)) fine = false;
+            if (!fine) break;
+            for (int k = 0; k < 2; ++k) {
+                const size_t a = (size_t)f.w.rig.foot[k];
+                if (!f.w.loco.legDebug(k).swinging) off = std::max(off, length(f.w.pose.worldPos[a] - f.plain.worldPos[a]));
+                open = std::max(open, f.carriage.armOpen(k));
+            }
+        }
+        if (!fine) { ++broken; if (broken < 4) std::printf("      broken: body %d after %.2f s\n", n, t); }
+        if (off > 0.004f) ++moved;
+        worst = std::max(worst, off);
+    }
+    check("bodies whose pose is not a number", broken, 0, 0);
+    check("a planted ankle moved by the layer (" + std::to_string(moved) + " bodies), m", worst, 0, 0.004);
+    check("the arm never opens past its limit, rad", open, 0, 0.55);
+    FigureWalker f; f.init(figureOf(7), true); for (int i = 0; i < 120; ++i) f.step(1 / 60.0f, order(Walk, 0));
+    const auto from = std::chrono::steady_clock::now(); Pose copy; const int times = 20000; float keep = 0;
+    for (int i = 0; i < times; ++i) { copy = f.plain; f.carriage.update(f.in, f.w.body.state(), f.w.loco, 1 / 60.0f, copy); keep += copy.worldPos[3].x; }
+    const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - from).count() / times;
+    check("one person a frame, microseconds" + std::string(keep == 12345.0f ? " " : ""), us, 0, 60);
+    std::printf("      memory of one: %d bytes\n", (int)sizeof(Carriage));
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "table")) { table(); return 0; }
     if (argc > 1 && !std::strcmp(argv[1], "girth")) { girth(); return 0; }
     const struct { const char* name; void (*run)(); } parts[] = {
-        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "norms", norms }, { "arms", arms }, { "alive", alive }, { "push", push } };
+        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "norms", norms }, { "arms", arms }, { "alive", alive }, { "push", push }, { "ends", ends } };
     int ran = 0;
     for (const auto& p : parts) {
         bool want = argc < 2;
