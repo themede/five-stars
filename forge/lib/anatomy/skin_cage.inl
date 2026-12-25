@@ -14,7 +14,7 @@ constexpr int kBonesHere = 26 + 30;                      // the rig's, then the 
 constexpr int fingerHere(int side, int f, int j) { return 26 + side*15 + f*3 + j; }
 typedef std::array<float,kBonesHere> Shares;
 typedef std::array<int,4> Face4;
-struct CageVert { Vec3 p, o; Fit fit = kRay; bool last = false; Shares w{}; float loose = 0; int digit = 0; bool web = false; float beyond = 0; };      // beyond: metres past p the ray may go before it is taken to have run into the arm; p, o in the open pose; last: outermost crossing; loose: how freely it slides
+struct CageVert { Vec3 p, o; Fit fit = kRay; bool last = false; Shares w{}; float loose = 0; int digit = 0; bool web = false; float beyond = 0; Vec3 even; };      // beyond: metres past p the ray may go before it is taken to have run into the arm; p, o in the open pose; last: outermost crossing; loose: how freely it slides
 struct Cage {
     std::vector<CageVert> v; std::vector<Face4> f; std::vector<uint8_t> chart; std::vector<std::pair<int,int>> seam, crease;
     std::vector<int> armRing, legRing;                                                              // some rings, for the tests
@@ -26,7 +26,8 @@ struct Drawer {
     explicit Drawer(const Flesh& f) : s(f), b(f.b), g(f.b.rig) {}
     static float ease(float a, float z, float x) { return smoothstep01((x-a)/(z-a)); }
 
-    int put(Vec3 p, Vec3 o, Fit fit, bool last, const Shares& w, float loose = 0) { if (!side) { p.x = -p.x; o.x = -o.x; } CageVert q; q.p = p; q.o = o; q.fit = fit; q.last = last; q.w = w; q.loose = loose; q.digit = now; float t = 0; for (float& x : q.w) { x = std::max(0.f, x); t += x; } for (float& x : q.w) x /= std::max(1e-6f, t); c.v.push_back(q); return (int)c.v.size()-1; }
+    int putAs(const Vec3& even, Vec3 p, Vec3 o, Fit fit, bool last, const Shares& w, float loose = 0) { const int i = put(p, o, fit, last, w, loose); c.v[i].even = Vec3(side ? even.x : -even.x, even.y, even.z); return i; }      // `even`: where the weights think it lies, the same for every person
+    int put(Vec3 p, Vec3 o, Fit fit, bool last, const Shares& w, float loose = 0) { if (!side) { p.x = -p.x; o.x = -o.x; } CageVert q; q.p = p; q.even = p; q.o = o; q.fit = fit; q.last = last; q.w = w; q.loose = loose; q.digit = now; float t = 0; for (float& x : q.w) { x = std::max(0.f, x); t += x; } for (float& x : q.w) x /= std::max(1e-6f, t); c.v.push_back(q); return (int)c.v.size()-1; }
     void quad(int a, int b_, int d, int e, int chart) { if (!side) std::swap(b_, e); c.f.push_back({a,b_,d,e}); c.chart.push_back((uint8_t)chart); }
     int chartHere(int base) const { return side ? base : base+1; }
     // Quads between a ring and the next one outwards along the limb.
@@ -85,12 +86,12 @@ struct Drawer {
             if (r >= 13 && r < 17 && std::fabs(p.x) > .145f) p.z *= 1.25f; if (r == n-1) { o = Vec3(p.x*.75f, p.y-.06f, -.010f); if (std::fabs(p.x) < .09f) o = Vec3(p.x*.5f, p.y-.02f, -.010f); }
             row.back().push_back(put(p, o, kRay, false, trunkShares(p), r > 12 || r < 2 ? .5f : 0)); if (r >= 10 && r < 16 && std::fabs(p.x) > .10f) c.v.back().beyond = .022f+.030f*s.w.over; } }
         // shoulders up to the neck
-        const float na = f ? .052f : .057f; auto neck = [&](int j, float yf, float ys, float yb, float a, float d, float turn) { const float ph = lerpf(2*kPi*j/N, azimuth(j), turn); return Vec3(a*std::sin(ph), fsb(ph,yf,ys,yb), -.012f + d*std::cos(ph)); };
+        const float na = f ? .052f : .057f, nw = .057f; auto neck = [&](int j, float yf, float ys, float yb, float a, float d, float turn) { const float ph = lerpf(2*kPi*j/N, azimuth(j), turn); return Vec3(a*std::sin(ph), fsb(ph,yf,ys,yb), -.012f + d*std::cos(ph)); };
         kYoke = n; const Ring last = row.back();
-        for (float t : {.36f,.70f,1.f}) { row.push_back({}); for (int j = 0; j < N; ++j) { const Vec3 e = neck(j, 1.470f,1.524f,1.530f, na+.006f,.062f, 0), a = c.v[last[j]].p; const Vec3 p = lerp(a,e,t) + Vec3(0,.010f*4*t*(1-t)*sq(std::sin(2*kPi*j/N)),0); row.back().push_back(put(p, Vec3(p.x*.62f, p.y-.045f, -.012f), kRay, false, trunkShares(p), .5f)); } }
+        for (float t : {.36f,.70f,1.f}) { row.push_back({}); for (int j = 0; j < N; ++j) { const Vec3 a = c.v[last[j]].p; auto on = [&](float r) { return lerp(a, neck(j, 1.470f,1.524f,1.530f, r+.006f,.062f, 0), t) + Vec3(0,.010f*4*t*(1-t)*sq(std::sin(2*kPi*j/N)),0); }; const Vec3 p = on(na), q = on(nw); row.back().push_back(putAs(q, p, Vec3(p.x*.62f, p.y-.045f, -.012f), kRay, false, trunkShares(q), .5f)); } }
         kNeck = (int)row.size();
         const float ny[4][3] = {{1.492f,1.543f,1.549f},{1.515f,1.560f,1.568f},{1.537f,1.575f,1.586f},{1.555f,1.588f,1.600f}};
-        for (int i = 0; i < 4; ++i) { row.push_back({}); for (int j = 0; j < N; ++j) { const Vec3 p = neck(j, ny[i][0],ny[i][1],ny[i][2], na,.056f, (i+1)/5.f); Shares w = trunkShares(p); if (i >= 2) { w = one(g.neck); w[g.head] = i == 2 ? .18f : .45f; w[g.neck] = 1-w[g.head]; } row.back().push_back(put(p, Vec3(0,p.y,-.012f), kRay, false, w, .3f)); } }
+        for (int i = 0; i < 4; ++i) { row.push_back({}); for (int j = 0; j < N; ++j) { const Vec3 p = neck(j, ny[i][0],ny[i][1],ny[i][2], na,.056f, (i+1)/5.f), q = neck(j, ny[i][0],ny[i][1],ny[i][2], nw,.056f, (i+1)/5.f); Shares w = trunkShares(q); if (i >= 2) { w = one(g.neck); w[g.head] = i == 2 ? .18f : .45f; w[g.neck] = 1-w[g.head]; } row.back().push_back(putAs(q, p, Vec3(0,p.y,-.012f), kRay, true, w, .3f)); } }
         kCut = kNeck+1; kHead = (int)row.size();
     }
 
@@ -98,12 +99,17 @@ struct Drawer {
     // Head rows 0..18: height in front, at the side, behind.
     static constexpr float kFace[19][3] = {{1.571f,1.603f,1.612f},{1.578f,1.616f,1.626f},{1.586f,1.628f,1.640f},{1.595f,1.639f,1.653f},{1.604f,1.650f,1.666f},{1.613f,1.661f,1.678f},{1.622f,1.672f,1.690f},{1.631f,1.683f,1.702f},{1.638f,1.694f,1.713f},{1.647f,1.705f,1.723f},{1.657f,1.714f,1.733f},{1.668f,1.722f,1.741f},{1.679f,1.730f,1.749f},{1.690f,1.738f,1.756f},{1.701f,1.746f,1.762f},{1.712f,1.754f,1.768f},{1.724f,1.762f,1.773f},{1.738f,1.770f,1.778f},{1.754f,1.778f,1.783f}};
     static constexpr int kMouth0 = 3, kMouth1 = 7, kNose0 = 8, kEye0 = 11, kEye1 = 15, kEar0 = 4, kEar1 = 9;
-    float chinDrop() const { return b.at("chin").y - 1.574f; }
+    Vec3 mark(const char* n, const Vec3& usual) const { const auto i = b.marks.find(n); return i == b.marks.end() ? usual : i->second; }
+    // The heights above are of one face; this carries them to another: chin, mouth, wings of the nose, eyes, crown.
+    float faceY(float y) const {
+        const float was[] = { 1.574f, 1.6130f, 1.6450f, 1.690f, 1.805f }, is[] = { b.at("chin").y, mark("stomion", Vec3(0,1.6130f,0)).y, mark("alare", Vec3(0,1.6450f,0)).y, b.at("eye").y, b.at("vertex").y };
+        if (y <= was[0]) return y + is[0]-was[0]; for (int i = 0; i < 4; ++i) if (y <= was[i+1]) return lerpf(is[i], is[i+1], (y-was[i])/(was[i+1]-was[i])); return y + is[4]-was[4];
+    }
     int frontRay(float x, float y, Fit fit, float loose = 0) { return put(Vec3(x,y,.092f), Vec3(x*.55f,y,.030f), fit, true, one(g.head), loose); }
     void head() {
-        side = 1; const float drop = chinDrop();
+        side = 1;
         for (int r = 0; r < 19; ++r) { row.push_back({}); for (int j = 0; j < N; ++j) {
-            const float az = azimuth(j), q = std::min(az, 2*kPi-az)*180/kPi; float y = q < 45 ? kFace[r][0] : q < 100 ? lerpf(kFace[r][0],kFace[r][1],smoothstep01((q-45)/50)) : lerpf(kFace[r][1],kFace[r][2],smoothstep01((q-100)/80)); if (q < 95 && y < 1.625f) y += drop*smoothstep01((1.625f-y)/.045f)*smoothstep01((95-q)/50);
+            const float az = azimuth(j), q = std::min(az, 2*kPi-az)*180/kPi; float y = q < 45 ? kFace[r][0] : q < 100 ? lerpf(kFace[r][0],kFace[r][1],smoothstep01((q-45)/50)) : lerpf(kFace[r][1],kFace[r][2],smoothstep01((q-100)/80)); y = lerpf(y, faceY(y), y < 1.70f ? smoothstep01((100-q)/50) : 1.f);
             const float shrink = std::sqrt(std::max(.1f, 1-sq(std::max(0.f,y-1.700f)/.118f))), R = shrink/std::sqrt(sq(std::sin(az)/.075f)+sq(std::cos(az)/(std::cos(az) > 0 ? .100f : .098f)));
             Vec3 o(0, clampf(y,1.590f,1.715f), -.004f); if (r == 0) o.y = y+.050f; if (r == 1) o.y = y+.012f; if (r < 3 && q > 100) o.y = y;
             const Vec3 p(R*std::sin(az)*(r == 0 ? .88f : 1.f), y, o.z + R*std::cos(az)*(r == 0 ? .74f : 1.f)); const bool ear = q > 70 && q < 115 && r >= kEar0-1 && r <= kEar1+1;
@@ -129,11 +135,11 @@ struct Drawer {
         side = 1; const Ring L = block(kHead+kMouth0, kHead+kMouth1, -3, 3); const auto w = one(g.head);
         // the line between the lips: the deepest place of the profile
         auto skin_ = [&](float x, float y) { for (float z = .125f; z > .05f; z -= .0005f) if (s(Vec3(x,y,z)) < 0) return z; return .05f; };
-        float line = 1.613f, deep = 1; for (float y = 1.606f; y < 1.621f; y += .0005f) { const float z = skin_(.004f,y); if (z < deep) { deep = z; line = y; } } if (deep > .5f*(skin_(.004f,line+.005f)+skin_(.004f,line-.005f)) - .0004f) line = 1.613f;
+        const Vec3 st = mark("stomion", Vec3(0,1.6130f,.0965f)), co = mark("cheilion", Vec3(.0245f,1.6130f-.6f*sq(.0245f),.0820f)); const float wide = co.x/.0245f; float line = st.y, deep = 1; for (float y = st.y-.006f; y < st.y+.008f; y += .0005f) { const float z = skin_(.004f,y); if (z < deep) { deep = z; line = y; } } if (deep > .5f*(skin_(.004f,line+.005f)+skin_(.004f,line-.005f)) - .0004f) line = st.y; const float droop = (st.y-co.y)/sq(co.x), bend = b.marks.count("cheilion") ? std::max(4.f, .8f*(st.z-co.z)/sq(co.x)) : 9.5f;
         const float lipZ = std::max(skin_(.004f,line+.005f), skin_(.004f,line-.005f));
-        auto ring = [&](float hw, float up, float lo) { Ring q; for (int i = 0; i < 20; ++i) { const auto d = onRing(i,6,4); q.push_back(frontRay(d.first*hw, line+d.second*(d.second > 0 ? up : lo), kRay)); } return q; };
+        auto ring = [&](float hw, float up, float lo) { Ring q; for (int i = 0; i < 20; ++i) { const auto d = onRing(i,6,4); const float x = d.first*hw*wide; q.push_back(frontRay(x, line+d.second*(d.second > 0 ? up : lo)-droop*x*x, kRay)); } return q; };
         const Ring a = ring(.0305f,.0125f,.0130f), k = ring(.0265f,.0088f,.0095f), l = ring(.0252f,.0040f,.0045f); tube(L,a,cHead); tube(a,k,cHead); tube(k,l,cHead);
-        auto fixed = [&](float hw, float up, float back) { Ring q; for (int i = 0; i < 20; ++i) { const auto d = onRing(i,6,4); const float x = d.first*hw, bow = 9.5f*x*x; q.push_back(put(Vec3(x, line+d.second*up-.6f*x*x, lipZ-back-bow), Vec3(0,line,0), kFixed, false, w)); } return q; };
+        auto fixed = [&](float hw, float up, float back) { Ring q; for (int i = 0; i < 20; ++i) { const auto d = onRing(i,6,4); const float x = d.first*hw*wide, bow = bend*x*x; q.push_back(put(Vec3(x, line+d.second*up-droop*x*x, lipZ-back-bow), Vec3(0,line,0), kFixed, false, w)); } return q; };
         const Ring m = fixed(.0242f,.0005f,.0045f), in = fixed(.0236f,.0014f,.0085f), bag = fixed(.0225f,.0100f,.0170f), far_ = fixed(.0170f,.0090f,.0330f);
         tube(l,m,cHead); tube(m,in,cMouth); tube(in,bag,cMouth); tube(bag,far_,cMouth); cap(far_,6,4,cMouth,[&](float u, float v) { const auto d = disc(u,v); return put(Vec3(d.first*.017f, line+d.second*.009f, lipZ-.040f), Vec3(0,line,0), kFixed, false, w); });
         for (int i = 0; i < 20; ++i) c.crease.push_back({m[i],m[(i+1)%20]});
@@ -141,13 +147,13 @@ struct Drawer {
     void nostril() {
         const Ring L = block(kHead+kNose0, kHead+kNose0+1, 0, 1); const auto w = one(g.head); const int C = chartHere(cNostril);
         // it opens downwards on the lower side of the nose; the rim is laid on the skin there
-        const Vec3 up = normalize(Vec3(.05f,.93f,-.35f)), X(1,0,0), Z = normalize(cross(X,up)); Vec3 m(.0066f,1.640f,.1045f);
-        for (int i = 0; i < 60 && s(m) > 0; ++i) m = m + up*.0003f; auto ring = [&](float hx, float hz, float h, Fit fit) { Ring q; for (int i = 0; i < 4; ++i) { const auto d = onRing(i,1,1); q.push_back(put(m + X*(d.first*hx*1.35f) - Z*(d.second*hz*1.35f)*-1.f + up*h, m, fit, false, w)); } return q; };
+        const Vec3 up = normalize(Vec3(.05f,.93f,-.35f)), X0(1,0,0); Vec3 X = X0, Z = normalize(cross(X,up)); float hx0 = 1, hz0 = 1; Vec3 m(.0066f,1.640f,.1045f); if (b.marks.count("alare")) { const Vec3 al = b.at("alare"), sn = b.at("subnasale"); m = Vec3(.455f*al.x, sn.y-.0005f, lerpf(sn.z, b.at("pronasale").z, .27f)); Z = normalize(Vec3(-.42f,.25f,.87f))*-1.f; X = normalize(cross(up,Z)); if (X.x < 0) X = X*-1.f; hx0 = .86f; hz0 = 1.12f; }
+        const bool real_ = hx0 != 1; if (!real_) for (int i = 0; i < 60 && s(m) > 0; ++i) m = m + up*.0003f; auto ring = [&](float hx, float hz, float h, Fit fit) { Ring q; for (int i = 0; i < 4; ++i) { const auto d = onRing(i,1,1); Vec3 c_ = m + X*(d.first*hx*hx0*1.35f) + Z*(d.second*hz*hz0*1.35f*(real_ ? -1.f : 1.f)) + up*h; if (real_ && h < .001f) { Vec3 t = c_ - up*.006f; int i_ = 0; for (; i_ < 50 && s(t) > 0; ++i_) t = t + up*.00025f; if (i_ < 50) c_ = t + up*.0003f; } q.push_back(put(c_, m, fit, false, w)); } return q; };
         const Ring a = ring(.0036f,.0050f,.0004f,kFixed), k = ring(.0030f,.0042f,.0030f,kFixed), l = ring(.0024f,.0034f,.0085f,kFixed); tube(L,a,cHead); tube(a,k,C); tube(k,l,C); cap(l,1,1,C,[](float,float) { return 0; });
     }
     void ear() {
         const Ring L = block(kHead+kEar0, kHead+kEar1, 8, 11); const auto w = one(g.head); const int C = chartHere(cEar);
-        Vec3 lo(1e9f,1e9f,1e9f), hi = lo*-1.f; for (const Part& p : b.parts) if (p.side == 1 && p.name.compare(0,3,"ear") == 0) { lo = minV(lo,p.lo); hi = maxV(hi,p.hi); } const bool have = lo.x < hi.x;
+        Vec3 lo(1e9f,1e9f,1e9f), hi = lo*-1.f; for (const Part& p : b.parts) if (p.side == 1 && p.name.compare(0,3,"ear") == 0) { lo = minV(lo,p.lo); hi = maxV(hi,p.hi); } const bool have = lo.x < hi.x, trag = b.marks.count("tragion") > 0; const float es = 1+.06f*clampf(b.who.v.earSize,-2.5f,2.5f); if (trag) { const Vec3 o = b.at("tragion"); lo = o+Vec3(-.007f,-.0315f*es,-.0240f*es); hi = o+Vec3(.018f,.0320f*es,.0085f*es); }
         const Vec3 m = have ? (lo+hi)*.5f : Vec3(.077f,1.676f,-.006f); const float H = have ? .5f*(hi.y-lo.y)-.003f : .031f, D = have ? .5f*(hi.z-lo.z)-.003f : .017f, x0 = have ? lo.x+.004f : .070f, wide = have ? hi.x-lo.x-.007f : .018f;
         // m runs over 3 columns front to back, n over 5 rows; the front edge stays at the head, the back one stands off
         auto ring = [&](float k, float out0, float out1, Fit fit) { Ring q; for (int i = 0; i < 16; ++i) { const auto d = onRing(i,3,5); const float back = .5f+.5f*d.first, y = d.second*H*k; q.push_back(put(Vec3(x0 + wide*lerpf(out0,out1,back), m.y+y, m.z - d.first*D*k + -.10f*y), Vec3(x0-.02f, m.y+y*.5f, m.z), fit, false, w)); } return q; };
@@ -158,8 +164,8 @@ struct Drawer {
         // the corner (-1, 1) is column 4, front on +x; u runs from +x to -x, v from back to front
         cap(L,8,8,cCrown,[&](float u, float v) { const auto d = disc(u,v); const Vec3 o(0,1.700f,-.004f), dir = normalize(Vec3(-d.first*.062f, .088f*std::sqrt(std::max(.02f,1.05f-sq(d.first)-sq(d.second)))+.030f, d.second*.080f)); return put(o+dir*.09f, o, kRay, true, w); }); }
     // Small rings let into the trunk's front: navel, nipple.
-    void inset(const Ring& L, const Vec3& m, std::vector<float> radii) {
-        Ring was = L; auto on = [&](float x, float y) { const Vec3 p(m.x+x, m.y+y, m.z+.01f); return put(p, Vec3(p.x*.8f,p.y,std::max(0.f,m.z-.05f)), kRay, false, trunkShares(p)); };
+    void inset(const Ring& L, const Vec3& m, const Vec3& usual, std::vector<float> radii) {
+        Ring was = L; auto on = [&](float x, float y) { const Vec3 p(m.x+x, m.y+y, m.z+.01f), q(usual.x+x, usual.y+y, usual.z); return putAs(q, p, Vec3(p.x*.8f,p.y,std::max(0.f,m.z-.05f)), kRay, false, trunkShares(q)); };
         for (float r : radii) { Ring q; for (int i = 0; i < 8; ++i) { const auto d = onRing(i,2,2); q.push_back(on(d.first*r, d.second*r)); } tube(was,q,cFront); was = q; } cap(was,2,2,cFront,[&](float,float) { return on(0,0); });
     }
 
@@ -221,7 +227,7 @@ struct Drawer {
         // the foot: rings swing round from level to upright; front (z,y), heel or sole (z,y), half width
         const float ft[][5] = {{.047f,.086f,-.054f,.083f,.032f},{.054f,.078f,-.064f,.055f,.032f},{.063f,.071f,-.062f,.024f,.032f},{.075f,.064f,-.042f,.003f,.033f},{.090f,.057f,-.004f,.001f,.035f},{.105f,.051f,.038f,.003f,.039f},{.120f,.045f,.078f,.002f,.043f},{.134f,.039f,.110f,.001f,.046f},{.148f,.032f,.138f,.001f,.047f}};
         const float w = b.who.female ? .93f : 1.f; auto part = [this](int k) { return k >= 8 && k < 18 ? chartHere(cSole) : chartHere(cFoot); };
-        for (size_t i = 0; i < sizeof ft/sizeof ft[0]; ++i) { const float* e = ft[i]; const Vec3 F(H.x,e[1],e[0]), D(H.x,e[3],e[2]), m = (F+D)*.5f; Ring q; for (int k = 0; k < 20; ++k) { const float a = (-54+18*k)*kPi/180; const Vec3 p = m + (F-m)*std::cos(a) + Vec3(std::sin(a)*e[4]*w,0,0), c0 = m + Vec3(std::sin(a)*e[4]*w*(i > 5 ? .55f : .25f),0,0); q.push_back(put(o.legOut(p), o.legOut(c0), kRay, false, legShares(p), .35f)); } tube(was,q,part); was = q; }
+        for (size_t i = 0; i < sizeof ft/sizeof ft[0]; ++i) { const float* e = ft[i]; const Vec3 F(H.x,e[1],e[0]), D(H.x,e[3],e[2]), m = (F+D)*.5f; Ring q; for (int k = 0; k < 20; ++k) { const float a = (-54+18*k)*kPi/180; const Vec3 p = m + (F-m)*std::cos(a) + Vec3(std::sin(a)*e[4]*w,0,0), even = m + (F-m)*std::cos(a) + Vec3(std::sin(a)*e[4],0,0), c0 = m + Vec3(std::sin(a)*e[4]*w*(i > 5 ? .55f : .25f),0,0); q.push_back(putAs(o.legOut(even), o.legOut(p), o.legOut(c0), kRay, false, legShares(even), .35f)); } tube(was,q,part); was = q; }
         // toes
         struct Toe { Vec3 a, e; float r; }; std::vector<Toe> toes; const float tx[5] = {-.031f,-.007f,.009f,.0235f,.037f}, tz[5] = {.198f,.197f,.189f,.179f,.166f}, tr[5] = {.0125f,.0080f,.0076f,.0074f,.0074f}, tb[5] = {.152f,.156f,.152f,.145f,.135f};
         for (int t = 0; t < 5; ++t) { Toe q{ Vec3(H.x+tx[t]*w,.018f,tb[t]), Vec3(H.x+tx[t]*w,tr[t]+.001f,tz[t]-.002f), tr[t] };
@@ -241,9 +247,9 @@ struct Drawer {
         cut(13,17,6,10); cut(4,6,-1,1); cut(10,12,2,4); cut(kHead+kEye0,kHead+kEye1,1,5); cut(kHead+kEar0,kHead+kEar1,8,11); cut(kHead+kMouth0,kHead+kMouth1,-3,3); cut(kHead+kNose0,kHead+kNose0+1,0,1);
         side = 1; for (int r = 0; r+1 < (int)row.size(); ++r) for (int j = 0; j < N; ++j) if (!hole.count({r,j})) quad(row[r][j], row[r][(j+1)%N], row[r+1][(j+1)%N], row[r+1][j], r >= kCut ? cHead : j < 8 || j >= 24 ? cFront : cBack);
         for (int r = kCut; r+1 < (int)row.size(); ++r) c.seam.push_back({row[r][16],row[r+1][16]});
-        crown(); mouth(); inset(block(4,6,-1,1), s.navel, {.0105f,.0055f});
+        crown(); mouth(); inset(block(4,6,-1,1), s.navel, Vec3(0,s.navel.y,.11f), {.0105f,.0055f});
         Ring crotch; for (float z : {.034f,.000f,-.036f}) { const Vec3 p(0,.864f,z); crotch.push_back(put(p, Vec3(0,.945f,z*.7f), kRay, false, trunkShares(p), .5f)); }
-        for (side = 1; side >= 0; --side) { inset(block(10,12,2,4), s.bust, {.0150f,.0070f,.0036f}); arm(); leg(crotch); eye(); nostril(); ear(); }
+        for (side = 1; side >= 0; --side) { inset(block(10,12,2,4), s.bust, Vec3(.102f,1.300f,.12f), {.0150f,.0070f,.0036f}); arm(); leg(crotch); eye(); nostril(); ear(); }
         side = 1; std::vector<int> id(c.v.size(), -1); std::vector<CageVert> v; for (auto& q : c.f) for (int& k : q) { if (id[k] < 0) { id[k] = (int)v.size(); v.push_back(c.v[k]); } k = id[k]; }      // corners inside the blocks taken out are nobody's
         for (auto* l : {&c.seam,&c.crease}) for (auto& e : *l) { e.first = id[e.first]; e.second = id[e.second]; } for (auto* l : {&c.armRing,&c.legRing}) for (int& k : *l) k = id[k]; c.v.swap(v); return c;
     }
