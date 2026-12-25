@@ -74,8 +74,12 @@ The seam in `Knockdown` (null by default; who falls is decided there as before):
 - `hit` and `knock` on a carried body go to its parts, `holdDown` and `reset` too
 - `Crowd::touch` ends with `watch()`; no `HitReact` layer on somebody carried. `src/game/CrowdFall.h` is the body of one actor
 
-get-up's `Rise` takes over at the end of Lie (`docs/body/getup.md` on its branch); with `setWantsUp` the pause of Lie has to end
-as soon as the limbs are still. Both wait for the merge of the two branches.
+At the end of Lie (the first frame that would be Rising) `Knockdown::carryFall` asks get-up's `RiseHook` with the pose just drawn; if it
+takes him the parts are let go, if not the director's own `GetUp` goes on. `setWantsUp` (a movement key) reaches `GetUp::setHurry`: up as
+soon as he is still. `Knockdown::collapse` is `Kind::Race`: the legs go, nobody pushed.
+
+The player is steady (`cfg.peopleProof`): `-falldemo` 1, 2, 3, 9, 10, 12 and 16 are caught now and no longer falls. A knock (4 to 7), or
+`-walldemo -walltrip`, is one.
 
 A roll over the shoulder is not begun from a knee: its path dragged the body along at 10 g and the head hit at 9.8 m/s.
 
@@ -95,6 +99,6 @@ Before and after: `proof/round2/fall/ground.jpg`, `sides.jpg`, `stairs.jpg`; hei
 - More than 16 people falling at once, a death, a blow to somebody lying: in the code and the tests of the parts, not filmed in the crowd.
 - Loose crates are not solid to a falling body; cars are, and are not moved by it.
 - The steps after his balance before the fall belong to get-up's `StepHook`; this branch does not have it.
-- Not filmed: a kerb, `-walldemo -walltrip` (kinds 16 and 17 of `-falldemo` are the falls at a wall). The game
+- Not filmed: a kerb. The game
   itself was not filmed 1 km from the origin; the tests were run there.
 - A sliding palm was not measured against the 2 cm of ROUND2.md.
