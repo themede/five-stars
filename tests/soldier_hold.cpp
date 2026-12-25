@@ -12,6 +12,8 @@
 //       /Fobuild\tobj\ /Fe:build\soldier_hold.exe
 //  Run from the project folder after exporting both citizens.
 // =============================================================================
+#include <array>
+#include <set>
 #include <cstdint>
 #include <cstdio>
 #include <cmath>
@@ -45,6 +47,7 @@ static void testMesh(const char* path) {
     check(fread(head, 4, 4, f) == 4 && head[0] == 0x4B534D50u, "magic");
     check(head[2] == sizeof(V), "vertex size matches", (double)head[2]);
     size_t prevTris = (size_t)-1;
+    std::set<std::array<float, 3>> body;                 // places of the body's vertices, for the neck
     for (uint32_t l = 0; l < head[3]; ++l) {
         for (int part = 0; part < 2; ++part) {
             uint32_t n[2] = {};
@@ -81,12 +84,19 @@ static void testMesh(const char* path) {
             // A sliver has no side to speak of; a patch that is inside out has hundreds.
             check(against * 5000 <= tris, "triangles face their normals, against", (double)against);
             if (part == 0) {
+                body.clear();
+                for (const V& q : v) if (q.pos.y > 1.45f) body.insert({ q.pos.x, q.pos.y, q.pos.z });
                 check(lo > -0.02f && lo < 0.02f, "soles on the ground", lo);
                 check(hi > 1.4f && hi < 1.70f, "torso reaches collar", hi);
                 check(tris < prevTris, "coarser than the level before", (double)tris);
                 prevTris = tris;
             } else {
-                check(hi > 1.75f && hi < 1.95f && lo < 1.55f, "head extends into collar", hi);
+                // Dressed, the neck runs down into the collar. Undressed, head and
+                // body end on one ring: then they must share its vertices.
+                std::set<std::array<float, 3>> shared;
+                for (const V& q : v) { const std::array<float, 3> k = { q.pos.x, q.pos.y, q.pos.z }; if (body.count(k)) shared.insert(k); }
+                check(hi > 1.75f && hi < 1.95f, "crown where it should be", hi);
+                check(lo < 1.55f || shared.size() >= 40, "head extends into collar or shares its ring, vertices", (double)shared.size());
             }
         }
     }

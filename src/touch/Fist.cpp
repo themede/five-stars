@@ -9,7 +9,7 @@ namespace {
 
 // The fist is the far end of the hand's capsule. It lies this far short of the
 // hand's last bone, which is what Melee steers.
-constexpr float kTip      = 0.056f;
+constexpr float kTip      = 0.038f;
 constexpr float kFistBall = 0.038f;
 constexpr float kMinHit   = 1.8f;       // m/s: slower than this is a hand laid on
 constexpr float kNear     = 1.70f;      // m between feet: nobody's arm is longer
@@ -21,6 +21,18 @@ inline Vec3 rightOf(const Vec3& f) { return Vec3(f.z, 0.0f, -f.x); }
 inline float ballOf(const HumanRig& r) { return kFistBall * r.scale; }
 inline Vec3 tipOf(const HumanRig& r, const Pose& p, int h) { return p.worldPos[(size_t)r.handEnd[h]]; }
 inline Part handOf(int h) { return sided(Part::HandL, h); }
+
+// The arm folds until the ball of the fist is at `centre`. The hand turns with
+// the forearm, so where its last bone has to be is found by looking again.
+void putBall(FistMan& m, int h, const Vec3& centre) {
+    for (int k = 0; k < 3; ++k) {
+        BodyShape s;
+        shapeFromPose(*m.rig, *m.pose, s);
+        const Vec3 off = centre - s.at(handOf(h)).b;
+        if (lengthSq(off) < 1.0e-8f) return;
+        m.fists->placeFist(*m.pose, h, tipOf(*m.rig, *m.pose, h) + off);
+    }
+}
 
 // The middle of what a fist is thrown at, inside the body.
 Vec3 heart(const BodyShape& s, Part p) {
@@ -288,7 +300,6 @@ int fistMeet(FistMan* men, int n, float dt, FistHit* out, int max) {
             if (!m.fists->swinging(h)) continue;
             const float ball = shapeOf(i).at(handOf(h)).r;
             const Vec3 to = shapeOf(i).at(handOf(h)).b;
-            const Vec3 tip = tipOf(*m.rig, *m.pose, h) - to;    // turns with the hand, which stays as it is
             Vec3 from = m.state->seen ? m.state->fist[h] : to;
             if (length(to - from) > 0.9f) from = to;        // moved by somebody else
 
@@ -323,7 +334,7 @@ int fistMeet(FistMan* men, int n, float dt, FistHit* out, int max) {
                 if (q.depth <= kFistPress + 0.003f) break;
                 c = c + q.normal * (q.depth - kFistPress);
             }
-            m.fists->placeFist(*m.pose, h, c + tip);
+            putBall(m, h, c);
             have[i] = false;
 
             // A guard gives a little: two hands meet side on as often as not, and
@@ -341,7 +352,7 @@ int fistMeet(FistMan* men, int n, float dt, FistHit* out, int max) {
                         if (q.depth > worst.depth) worst = q;
                     }
                     if (worst.depth <= kFistPress + 0.003f) break;
-                    w.fists->placeFist(*w.pose, g, tipOf(*w.rig, *w.pose, g) + worst.normal * (worst.depth - kFistPress));
+                    putBall(w, g, shapeOf(who).at(handOf(g)).b + worst.normal * (worst.depth - kFistPress));
                     have[who] = false;
                     // From where the blow came, on to whatever is there now.
                     float t;
@@ -352,7 +363,7 @@ int fistMeet(FistMan* men, int n, float dt, FistHit* out, int max) {
                     if (!sweepBall(shapeOf(who), back, on, ball, t, q)) { slid = true; break; }
                     c = lerp(back, on, t) - q.normal * (kFistPress + std::min(q.depth, 0.0f));
                     at = q;
-                    m.fists->placeFist(*m.pose, h, c + tip);
+                    putBall(m, h, c);
                     have[i] = false;
                     if (!isArm(q.b)) break;
                 }
@@ -364,7 +375,7 @@ int fistMeet(FistMan* men, int n, float dt, FistHit* out, int max) {
             if (speed < kMinHit || into < 0.10f) continue;
 
             const PunchKind kind = m.fists->kindOf(h);
-            m.fists->land(h, c + tip, dir);
+            m.fists->land(h, tipOf(*m.rig, *m.pose, h), dir);
             FistMan& v = men[who];
             FistHit hit;
             hit.by = m.id;        hit.who = v.id;
@@ -396,7 +407,7 @@ int fistMeet(FistMan* men, int n, float dt, FistHit* out, int max) {
     // Again while anybody still moves, because the one moved second may have
     // moved into the first.
     bool moved = false;
-    for (int turn = 0; turn < 5 * n; ++turn) {
+    for (int turn = 0; turn < 10 * n; ++turn) {
         const int i = turn % n;
         if (i == 0) {
             if (turn > 0 && !moved) break;
@@ -439,7 +450,7 @@ int fistMeet(FistMan* men, int n, float dt, FistHit* out, int max) {
                         if (sweepBall(shapeOf(j), home, c, cap.r, t, q)) first = std::min(first, t);
                     }
                     if (first < 1.0f) off = home + (c - home) * first - cap.b;
-                    m.fists->placeFist(*m.pose, h, tipOf(*m.rig, *m.pose, h) + off);
+                    putBall(m, h, cap.b + off);
                     have[i] = false;
                     moved = true;
                     if (struck[i][h]) {         // the fist that hit it goes with it
@@ -447,7 +458,7 @@ int fistMeet(FistMan* men, int n, float dt, FistHit* out, int max) {
                         const TouchCap fist = shapeOf(a).at(handOf(ah));
                         const TouchContact q = touchBall(shapeOf(i), fist.b, fist.r);
                         if (q.depth < -0.004f && q.depth > -0.08f) {
-                            men[a].fists->placeFist(*men[a].pose, ah, tipOf(*men[a].rig, *men[a].pose, ah) + q.normal * (q.depth - 0.002f));
+                            putBall(men[a], ah, fist.b + q.normal * (q.depth - 0.002f));
                             have[a] = false;
                         }
                     }
@@ -462,7 +473,7 @@ int fistMeet(FistMan* men, int n, float dt, FistHit* out, int max) {
         const TouchCap fist = shapeOf(out[k].byIndex).at(handOf(h));
         const TouchContact q = touchBall(shapeOf(out[k].whoIndex), fist.b, fist.r);
         if (q.depth > -0.012f || q.depth < -0.12f) continue;
-        m.fists->placeFist(*m.pose, h, tipOf(*m.rig, *m.pose, h) + q.normal * (q.depth - 0.002f));
+        putBall(m, h, fist.b + q.normal * (q.depth - 0.002f));
         have[out[k].byIndex] = false;
     }
     for (int i = 0; i < n; ++i) {

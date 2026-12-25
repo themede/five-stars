@@ -17,9 +17,14 @@ Code: `src/body/Climb.*` (the motion), `src/game/WallClimb.*` (the player and th
 He jumps from up to about 1 m away. Too high, or too far for this body's jump: no climb, a plain jump. "W" is the way of the camera, so with a
 camera at the side W can mean "along".
 
-The hands last about 28 s for a fresh average body, less when he is tired, hurt in the arms or heavy, and
-less while he goes along. In the last 3 s the arms shake, then they slip: he falls and lands
-on his back, also from a hang with the feet just over the ground. Too weak to pull up: he rises a few inches and sinks back.
+The player holds on ("The player is steady", `ROUND2.md`): his hands never tire and he always gets up, only slower
+when he is tired or hurt. What would have made him stagger on his feet (`Knockdown` in `Stagger`) swings him and no
+more (`Climb::jolt`). He comes off by his own key, by a blow hard enough for a fall, and when his health is gone;
+after his own key, or when the wall is taken away, he lands by the height rules of `air-land`, after a blow on his back.
+
+Anybody else (`cfg.steady` off, or the flag `-hold <s>` for a picture): the hands last about 28 s for a fresh
+average body, less when he is tired, hurt in the arms or heavy, and less while he goes along. In the last 3 s the arms
+shake, then they slip. Too weak to pull up: he rises a few inches and sinks back.
 
 ## How the motion is made
 
@@ -65,7 +70,8 @@ row a kilometre away from the origin), 4 fences of 10 and 25 cm, 6 slabs with no
 foot off its spot, for hand, foot, leg, trunk in the wall and for skin in the ground; 2.5 cm for the sleeve
 at the wrist; 12 cm per (1/60 s) for the change of a bone's way, 18 cm in the first quarter of a second out of
 a sprint. A free hang: 35 degrees off plumb at most,
-25 on the way back out, 10 after 4.5 s. Result: 0 failures on 228 runs. `body_acro climb`: 0 failures, was 2; `hang` and `lower`: 0, as before.
+25 on the way back out, 10 after 4.5 s. The player worn out and knocked, 4 rates: he holds on and
+gets up; anybody else slips off. Result: 0 failures on 243 runs. `body_acro climb`: 0 failures, was 2; `hang` and `lower`: 0, as before.
 
 The slip is judged by film only: the fall belongs to `Knockdown`, `body_climb` ends at the letting go.
 
@@ -98,7 +104,7 @@ From the root of the worktree, with a wall in front of the start:
     build\person.exe -village -wallyard 2.3,3,5,0.7 -keys "_0.1,j0.01,_0.9,j0.05,_3" -hz 30 -shot 4 -sequence 2
 
 `-wallyard <height>,<deep>,<wide>,<ahead>,<bottom>`: wall `2.3,3,5`, container `2.59,6,2.4`, fence `2,0.1`,
-slab with nothing under it `2.2,3,4,.8,1.9`. `-tall 1.55`: his height. `-hold 2`: the hands last 2 s.
+slab with nothing under it `2.2,3,4,.8,1.9`. `-tall 1.55`: his height. `-hold 2`: the hands last 2 s. `-wallhit 1.5`: a blow from the side after 2 s.
 `-at x,z,yaw`: where he starts. A `-keys` script must not begin with a digit (see follow-ups).
 
 ## Wiring
@@ -115,7 +121,8 @@ In `src/main.cpp`, all of it small:
 - A fall that ends with `heroWall.slipped()` goes on as a sweep of his feet, `heroFall.hit`, and he lands on his back; a hit while he hangs calls
   `knockedOff()` first.
 - `heroWall.fingers()` writes over the goals of `handGoals` before `heroHands.update`.
-- Flags `-wallyard`, `-tall`, `-hold`; `-keys` and `-at` were asked for with a space in the name and never read.
+- `pathOwns()` of `air-land` takes the wall in as well.
+- Flags `-wallyard`, `-hold`, `-wallhit`.
 
 **For `climb-onto`.** Ask `heroWall.look(hero)`; when `ok`, `height` over his stature is the share in the table
 of `ROUND2.md`, and `begin(offer, hero, pose)` starts it. `top == false`: he can hang there but not stand up.

@@ -224,7 +224,16 @@ void Climb::reset() {
     m_t = 0.0f;
 }
 
+void Climb::jolt(const Vec3& vel) {
+    if (m_stage != ClimbStage::Hang && m_stage != ClimbStage::Pull && m_stage != ClimbStage::Lower) return;
+    const float most = 0.5f * m_z.k;
+    m_outV += clampf(dot(vel, m_offer.normal), -most, most);
+    m_sideV += clampf(dot(vel, m_right), -most, most);
+    m_sagV -= 0.25f * m_z.k;
+}
+
 bool Climb::canPull() const {
+    if (cfg.steady) return m_offer.top;
     const float force = m_phys.strengthPerKg() * 0.5f * (m_fit.arm[0] + m_fit.arm[1]) * (1.0f - 0.55f * saturate(m_fit.strain));
     return m_offer.top && force > 0.52f && std::min(m_fit.arm[0], m_fit.arm[1]) > 0.20f;
 }
@@ -838,7 +847,7 @@ void Climb::footwork(float dt) {
 }
 
 void Climb::hang(float dt, const ClimbInput& in) {
-    m_hold -= dt * (m_step ? 1.6f : 1.0f);
+    if (!cfg.steady) m_hold -= dt * (m_step ? 1.6f : 1.0f);
     // Hand after hand. The one on the side it goes to first, then the other.
     float left = dt;
     const float T = cfg.shimmyTime / std::max(0.55f, 0.5f + 0.5f * (m_fit.arm[0] + m_fit.arm[1]) * 0.5f);
@@ -934,7 +943,7 @@ void Climb::update(float dt, const ClimbInput& in, Pose& out) {
             else if (m_offer.top) m_try = 0.0f;
         }
         if (in.drop) { done = true; m_end = ClimbEnd::LetGo; }
-        else if (m_hold <= 0.0f) { done = true; m_end = ClimbEnd::Slipped; }
+        else if (m_hold <= 0.0f && !cfg.steady) { done = true; m_end = ClimbEnd::Slipped; }
     } else if (m_stage == ClimbStage::Pull) {
         const float want = 1.0f / (cfg.pullTime / clampf(m_phys.strengthPerKg() * (1.0f - 0.35f * saturate(m_fit.strain)), 0.6f, 1.15f));
         m_rate += (want - m_rate) * (1.0f - std::exp(-9.0f * dt));
@@ -982,7 +991,7 @@ void Climb::update(float dt, const ClimbInput& in, Pose& out) {
         m_glance += (go * 34.0f * D - m_glance) * (1.0f - std::exp(-7.0f * dt));
         f.glance = m_glance;
         // The last of the strength: the arms shake.
-        if (m_stage == ClimbStage::Hang && m_hold < 3.0f)
+        if (m_stage == ClimbStage::Hang && m_hold < 3.0f && !cfg.steady)
             f.hip.y += 0.004f * m_z.ka * std::sin(m_hold * 58.0f) * (1.0f - m_hold / 3.0f);
         letGoOfWall(f);
         build(f, out);

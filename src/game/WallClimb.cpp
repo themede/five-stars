@@ -93,7 +93,7 @@ void WallClimb::update(float dt, const Vec3& way, bool space, bool letGo, Charac
     if (m_climb.consumeFinished()) {
         m_end = m_climb.end();
         m_done = true;
-        m_slipped = m_end == ClimbEnd::Slipped || gone;
+        m_slipped = m_end == ClimbEnd::Slipped;      // a wall that is gone: down on his feet
         const Vec3 v = m_climb.velocity();
         if (m_end == ClimbEnd::Top) {
             me.setGroundHeight(m_climb.offer().lip.y);

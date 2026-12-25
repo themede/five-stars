@@ -10,6 +10,7 @@
 //                    crouch, or the way back held               let go
 //    on the top      crouch at the edge                         down into a hang
 //
+//  The player only lets go himself (Climb cfg.steady); a hard blow knocks him off.
 //  Hands that give out are not a choice: end() is Slipped, and what comes after
 //  is a fall and not a landing. slipped() stays true until landed() is told.
 //
@@ -52,6 +53,7 @@ public:
     bool slipped() const { return m_slipped; }
     void landed() { m_slipped = false; }
     // Somebody hit him while he hung there.
+    void jolt(const Vec3& vel) { m_climb.jolt(vel); }          // hit, but he holds on
     void knockedOff() { m_climb.cancel(); m_done = false; m_slipped = true; }
 
     // The fingers: hooked over the edge while he hangs, flat once he presses.

@@ -716,6 +716,7 @@ static void gloves() {
 
 #include "resident_body.h"
 #include "hands.h"
+#include "mesh_body.h"
 
 // ------------------------------------------------------------- preview pose ---
 static void setPose(Pose& p, int kind) {
@@ -757,7 +758,7 @@ static Recipe citizen() {
     r.setup = [] {
         RIG.build(); makeLofts();
         const int resident = iparam("female", -1, -1, 1, "городская одежда, 0 мужчина, 1 женщина, -1 исходный свитер");
-        BASE = iparam("base", 0, 0, 1, "анатомическая основа в спортивном белье") != 0;
+        BASE = iparam("base", 0, 0, 2, "анатомическая основа в спортивном белье; 2: простое бельё, босиком") != 0; residentBody::BARE = iparam("base", 0, 0, 2, "") == 2;
         RESIDENT = resident >= 0 || BASE;
         FEMALE = resident == 1;
         {   std::vector<LN> sh; for (const LN& q : LTorso.n) if (q.c.y < 1.33f && !(resident >= 0 && q.c.y < .95f)) sh.push_back(q);
@@ -844,8 +845,13 @@ static Recipe citizen() {
                SW_KNIT.Nx, SW_KNIT.Ny, k.c.x, k.c.y, k.c.z, widen(k.r, k.var), k.ao, SW_DENIM.Nx, SW_DENIM.Ny, d.k, SW_LEATHER.Nx, SW_LEATHER.Ny, SW_SKIN.Nx, SW_SKIN.Ny);
     };
     r.build = [] {
+        // the wardrobe is cut on the body of ovals (base 2), so that one stays under it until the garments move over
+        const bool mesh = BASE && !residentBody::BARE && iparam("fieldbody", 0, 0, 1, "1 = прежнее тело из овалов") == 0;
+        if (mesh) { hands::setup(FEMALE); meshBody::prepare(); }
         if (RESIDENT) portrait::build(FEMALE,RIG); else head();
-        if (BASE) residentBody::build();
+        if (mesh) { meshBody::build(); hands::build(FEMALE); }
+        else if (BASE) { if (residentBody::BARE) { hands::setup(FEMALE); residentBody::HAND = [](const Vec3& p) { return hands::field((p - RIG.skel.bindWorldPos[RIG.hand[1]])*1000.f)*.001f; }; }
+            residentBody::build(); if (residentBody::BARE) hands::build(FEMALE); }
         else { jumper(); jeans(); boots(); if (GLOVES) gloves(); else hands::build(FEMALE); }
         if (RESIDENT) finishResidentSurface();
     };

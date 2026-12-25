@@ -83,6 +83,7 @@ struct Try {
     float fps = 60.0f, far_ = 0.0f, hang = 0.0f, along = 0.0f, depth = 3.0f, at = 0.55f;
     bool  lower = false;             // from the top, turned this way from the edge
     float yaw = PI;
+    bool  worn = false, steady = false;     // hands good for a second only, tired; the player holds on all the same
     float slab = 0.0f;               // so thick, with nothing under it; 0: a wall to the ground
     std::string name() const {
         char s[160];
@@ -112,12 +113,19 @@ static void climb(const Try& c, Sums& s) {
     AcroWorld w; w.boxes = &b; w.count = 1;
     Climb cl;
     cl.init(&who.rig, who.phys);
+    cl.cfg.steady = c.steady;
     const Vec3 v = who.ctrl.state().velocity;
     const std::string id = c.name();
     ++s.runs;
     const LedgeOffer o = c.lower ? findLowering(org + Vec3(0, top, 0), c.yaw, top, who.rig, w)
                                  : findLedge(org, 0.0f, 0.0f, std::max(v.z, 0.0f), who.rig, who.phys, w);
+    if (c.worn) {
+        ClimbFitness f; f.strain = 0.9f; f.arm[0] = f.arm[1] = 0.6f;
+        cl.cfg.hold = 8.0f;
+        cl.setFitness(f);
+    }
     if (!cl.begin(o, who.pose, v)) return;
+    bool struck = false;
 
     std::vector<int> of[5];          // hands, feet, everything else
     const auto limb = [](int part) {
@@ -140,6 +148,8 @@ static void climb(const Try& c, Sums& s) {
         ClimbInput in;
         in.up = !c.lower && caught >= 0.0f && t - caught >= c.hang;
         in.along = caught >= 0.0f && t - caught > 0.3f && t - caught < c.hang - 0.5f ? c.along : 0.0f;
+        // Somebody runs into him: he swings from it and holds on.
+        if (c.worn && !struck && caught >= 0.0f && t - caught > 1.5f) { struck = true; cl.jolt(Vec3(2.0f, 0, -2.0f)); }
         cl.update(dt, in, p);
         for (const Vec3& q : p.worldPos) s.finite = s.finite && std::isfinite(q.x + q.y + q.z);
         char when[32]; std::snprintf(when, sizeof when, " t %.3f ", t);
@@ -246,7 +256,7 @@ int main(int argc, char** argv) {
     }
     for (int body = 0; body < 3; ++body) {
         if (only >= 0 && only != body) continue;
-        Sums up, hang, thin, down, slab;
+        Sums up, hang, thin, down, slab, steady;
         for (float wall : { 0.80f, 0.95f, 1.10f, 1.25f, 1.34f })
             for (int gait : { -1, 1, 2 })
                 for (float fps : { 20.0f, 60.0f, 144.0f }) {
@@ -266,6 +276,10 @@ int main(int argc, char** argv) {
             Try c; c.body = body; c.wall = 1.25f; c.slab = 0.30f; c.hang = 5.5f; c.gait = gait; c.fps = fps;
             climb(c, slab);
         }
+        for (float fps : { 15.0f, 30.0f, 60.0f, 144.0f }) {
+            Try c; c.body = body; c.wall = 1.28f; c.hang = 4.0f; c.fps = fps; c.worn = c.steady = true;
+            climb(c, steady);
+        }
         for (float yaw : { PI, 0.0f, 2.4f }) for (float fps : { 20.0f, 60.0f, 144.0f }) {
             Try c; c.body = body; c.wall = 1.9f; c.lower = true; c.yaw = yaw; c.fps = fps; c.far_ = fps == 60.0f ? 1000.0f : 0.0f;
             climb(c, down);
@@ -275,6 +289,11 @@ int main(int argc, char** argv) {
         std::snprintf(s, sizeof s, "%.2f m: hanging, along the edge, up", kH[body]); show(s, hang);
         std::snprintf(s, sizeof s, "%.2f m: a fence of 10 and 25 cm", kH[body]); show(s, thin);
         std::snprintf(s, sizeof s, "%.2f m: a slab with nothing under it", kH[body]); show(s, slab);
+        std::snprintf(s, sizeof s, "%.2f m: the player, worn out and knocked", kH[body]); show(s, steady);
+        // Anybody else lets go when the hands are done.
+        Try n; n.body = body; n.wall = 1.28f; n.hang = 8.0f; n.worn = true;
+        Sums let; climb(n, let);
+        check("somebody else slips off", let.tops == 0, (float)let.tops);
         std::snprintf(s, sizeof s, "%.2f m: down over the edge", kH[body]); show(s, down);
     }
     std::printf("%s (%d failures)\n", g_fail ? "FAILED" : "all good", g_fail);

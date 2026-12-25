@@ -47,6 +47,7 @@ struct ClimbConfig {
     float minHeightFrac = 0.50f;     // under this it is a step or a vault
     float maxHeightFrac = 1.35f;     // over this nobody
     float hold          = 28.0f;     // s a fresh, average body can hang
+    bool  steady        = false;     // never lets go by himself and always gets up, only slower: the player
     float pullTime      = 1.46f;     // s from the hang to standing on top
     float lowerTime     = 1.78f;     // s from standing on top to the hang
     float shimmyStep    = 0.28f;     // m a hand travels, of a 1.79 m body
@@ -117,6 +118,7 @@ public:
     float yaw() const { return m_yaw; }
     Vec3  velocity() const { return m_vel; }
     int   lastFoot() const { return 1 - m_lead; }      // the one that comes down last on the top
+    void  jolt(const Vec3& vel);     // a blow he holds on through: the body swings from it
     float holdLeft() const { return m_hold; }          // s before the hands go
     bool  canPull() const;
     // Where a hand holds the lip, and whether it does.
