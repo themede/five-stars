@@ -121,13 +121,13 @@ int Soldier::pick(const Renderer& gfx, float cameraDist, bool depthOnly) const {
     return cameraDist < 9.0f ? 0 : (cameraDist < 30.0f ? 1 : 2);
 }
 
-void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead, float speech) const {
+void Soldier::drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead) const {
     const Level& lv = m_lod[pick(gfx, cameraDist, depthOnly)];
     gfx.setSurface(&m_bodyMaps);
     gfx.drawSkinned(lv.body, Vec3(1, 1, 1), depthOnly);
     if (!hideHead && lv.head.indexCount > 0) {
         gfx.setSurface(&m_headMaps);
-        gfx.drawSkinned(lv.head, Vec3(1, 1, 1), depthOnly, speech);
+        gfx.drawSkinned(lv.head, Vec3(1, 1, 1), depthOnly);
     }
     gfx.setSurface(nullptr);
 }

@@ -31,16 +31,19 @@ typedef std::function<Vec3(const Vec3&)> Warp;
 typedef std::function<Vec3(float,float)> Surf;
 typedef std::function<float(float,float)> Disp;
 
-struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge = 0, sx = 1, sy = 1, ao = 1; BW w; float rootToTip = 0, lockLength = 0, across = 1; };
+struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge = 0, sx = 1, sy = 1, ao = 1; BW w; float rootToTip = 0, lockLength = 0, across = 1;
+    Vec3 motion = Vec3(1,1,1); };                           // what a face vertex does when the face moves: SkinVertex::col, read by common.hlsli moveFace()
 // shade: the byte the game's skinned shader reads to know how a surface lights
 // (Renderer.h SkinVertex::mat[3]): 100 the maps alone, 101 skin (the maps, then
 // scatter, oil and blood in the shade), 103 an eye (the maps, then a wet cornea).
 // 102 cloth (the maps, then a sheen of fibres at grazing angles: velvet, wool, denim).
 enum { kShadeMaps = 100, kShadeSkin = 101, kShadeCloth = 102, kShadeEye = 103,
-       kShadeFaceMan = 104, kShadeFaceWoman = 105, kShadeStrand = 106 };
+       kShadeFaceMan = 104, kShadeFaceWoman = 105, kShadeStrand = 106,
+       kShadeLiveMan = 107, kShadeLiveWoman = 108, kShadeBallMan = 109, kShadeBallWoman = 110 };   // lids, lips and teeth; eyeballs
 struct Piece {
     int atlas = 0, group = 1, shade = kShadeMaps; float dens = 1, W = 1, H = 1; bool rot = false;
     std::vector<Vtx> v; std::vector<uint32_t> ix; Paint paint; Disp disp;
+    std::vector<uint32_t> ghost;                            // painted at level 0 but neither drawn nor traced: what only the coarser levels show
     int px = 0, py = 0, pw = 0, ph = 0;                     // rectangle in the atlas, texels
     int inst = -1;                                          // an instance: the piece whose rectangle and paint it shares
     float ax(const Vtx& q) const { return rot ? q.b : q.a; }

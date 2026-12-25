@@ -1,5 +1,6 @@
 // Renderer.cpp - the game renderer on Vulkan (src/gpu/Gfx.h). See Renderer.h.
 #include "Renderer.h"
+#include "../anim/FaceMotion.h"
 #include "../anim/HairMotion.h"
 #include "MeshOrient.h"
 #include "Png.h"
@@ -70,8 +71,10 @@ struct CBObjectGPU {
 struct CBBonesGPU {
     Mat4 bones[kMaxBones];
     HairPose hair;
+    FacePose face;
 };
 static_assert(sizeof(HairPose) == 2 * 4 * sizeof(float), "CBBones hair must match two float4s");
+static_assert(sizeof(FacePose) == 4 * 4 * sizeof(float), "CBBones face must match four float4s");
 struct CBWeatherGPU {
     float wet[4];
     float wind[4];
@@ -1002,9 +1005,10 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     m.indexCount = (uint32_t)i.size();
 }
 
-void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair) {
+void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, const FacePose* face) {
     CBBonesGPU c;
     if (hair) c.hair = *hair;
+    if (face) c.face = *face;
     int n = count < kMaxBones ? count : kMaxBones;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
@@ -1012,7 +1016,7 @@ void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair) {
     m_gpu.setCB(2, m_cbBones);
 }
 
-void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech) {
+void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass) {
     if (!mesh.vb) return;
     CBObjectGPU o;
     o.world = Mat4::identity();
@@ -1025,7 +1029,7 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     o.detail[0] = (float)(int)m_material.detail;
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
-    o.detail[3] = speech;  // skinned pass uses this slot for jaw activation
+    o.detail[3] = 0;
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));
