@@ -15,20 +15,21 @@ HeadMarks loftedMarks() { return HeadMarks(); }
 // common.hlsli works with (eyes at 1.678, everything of hers 0.958 of his).
 HeadMarks portraitMarks(bool woman) {
     HeadMarks m;
-    const float eye = 1.678f, k = woman ? 0.958f : 1.0f;
+    // stretch() in forge/lib/portrait/head.h: the sketch's millimetres to the head's.
+    const float eye = 1.678f, k = woman ? 1.030f : 1.085f;
     m.eyeY   = eye;
     m.noseY  = eye - 0.0450f * k;
     m.mouthY = eye - 0.0645f * k;
     m.chinY  = eye - 0.1080f * k;
     m.crownY = eye + 0.1300f * k;
-    m.eyeX   = woman ? 0.0308f : 0.0317f;
-    m.eyeZ   = woman ? 0.0780f : 0.0820f;
+    m.eyeX   = woman ? 0.0290f : 0.0300f;         // ballAt() in live.inl, the middle of the eyeball
+    m.eyeZ   = woman ? 0.0702f : 0.0726f;
     return m;
 }
 
 HeadMarks marksForTag(int tag) {
-    if (tag == 104) return portraitMarks(false);
-    if (tag == 105) return portraitMarks(true);
+    if (tag == 104 || tag == 107 || tag == 109) return portraitMarks(false);
+    if (tag == 105 || tag == 108 || tag == 110) return portraitMarks(true);
     return loftedMarks();
 }
 
