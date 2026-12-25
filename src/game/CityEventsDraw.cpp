@@ -72,7 +72,7 @@ void CityEventsDraw::update(const EventScene& s, double seconds, const FolkFrust
         Shown& b = m_shown[m_count++];
         b.away = o.first;
         b.look = (int)(p.seed >> 3 & 1023u);
-        b.town = town ? town->grown(p.seed, moment) : -1;
+        b.town = !town ? -1 : p.member ? town->named(p.member, p.seed) : town->grown(p.seed, moment);
         b.place = matFromQuatPos(Quat::rotY(p.yaw), p.pos);
         eventPose(p, seconds, m_pose, m_held);
         b.bones.resize((size_t)m_mesh.skel.count());

@@ -173,6 +173,7 @@ void CarPlay::setKind(CarKind k) {
     const Vec3 p = m_car.position();
     const float yaw = quatYawOf(m_car.rotation());
     m_kind = k;
+    m_own = nullptr;
     m_customPaint = false;
     m_paint = carPaint(k);
     m_car.init(k);
@@ -180,6 +181,20 @@ void CarPlay::setKind(CarKind k) {
     if (m_gfx) buildMeshes(*m_gfx);
     else m_loc.bind(m_car.spec);
     m_loc.evaluate(m_car);
+}
+
+void CarPlay::setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
+                     std::function<void(Renderer&, const CarPlay&, bool)> look) {
+    m_kind = k;
+    m_customPaint = true;
+    m_paint = paint;
+    m_car.init(s.pt, s.ch, true);
+    m_car.place(ground, yaw);
+    if (m_gfx) buildMeshes(*m_gfx);
+    else m_loc.bind(m_car.spec);
+    repair();
+    m_loc.evaluate(m_car);
+    m_own = std::move(look);
 }
 
 void CarPlay::setGround(const Ground* g) {
@@ -876,6 +891,7 @@ CharacterState CarPlay::cameraState() const {
 
 // ================================ render ====================================
 void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
+    if (m_own) { m_own(gfx, *this, shadowPass); return; }
     const Mat4 body = m_car.bodyMatrix();
 
     if (!shadowPass) {

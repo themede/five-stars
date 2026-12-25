@@ -126,6 +126,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
+#include <array>
 #include <vector>
 #include <map>
 #include <algorithm>
@@ -1618,6 +1619,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<CurbSight>      curbRoad;
     std::vector<NewYork::Solid> curbSolids;
     std::vector<EventPerson>    alsoThere;
+    std::array<float, 16>       copWent{};
+    float   theftIn = -1.0f;
+    Witness theftSeen;
+    Vec3    theftAt;
     if (newYork) {
         curb.survey(nyc, roads);
         carStock.create();
@@ -2033,7 +2038,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     bool cockpitView = hasFlag(L"-cockpit");
     bool cockpitActive = false;
     float cabinYaw = 0.f, cabinPitch = -.125f;
-    if (cockpitView || hasFlag(L"-car") || hasFlag(L"-radio") || hasFlag(L"-autodrive")) carplay.enter();
+    if (cockpitView || hasFlag(L"-car") || hasFlag(L"-radio") || (hasFlag(L"-autodrive") && !hasFlag(L"-afoot"))) carplay.enter();
     cameraFollowsCar(carplay.driving());
     if (hasFlag(L"-radio")) dash.setStation(1);
 
@@ -3525,6 +3530,46 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 carplay.leave();
                 fists.reset();
                 cameraFollowsCar(false);
+            } else if (CurbFound found; onFoot && !swimmer.swimming() && !jumper.airborne() && !heroVault.active() &&
+                       !carplay.nearDoor(hero.state().pos) && curb.find(hero.state().pos, 1.2f, found) && !found.clamped) {
+                // Somebody's car at the kerb: his now. Whoever sees it may telephone.
+                curb.take(found.place);
+                CurbRoadCar b;
+                b.model = found.model; b.look = found.look; b.paint = found.paint;
+                const uint8_t broken = found.broken;
+                carplay.setOwn(curbKind(b.model), curbSetup(b.model), found.pos, found.yaw, b.paint,
+                    [&carStock, &cam, b, broken](Renderer& r, const CarPlay& c, bool depth) {
+                        const Vehicle& v = c.car();
+                        const Vec3 f = rotate(v.rotation(), Vec3(0, 0, 1)), side = rotate(v.rotation(), Vec3(1, 0, 0));
+                        CurbPose p;
+                        p.model = b.model; p.look = b.look; p.paint = c.paint();
+                        p.pos = v.position() + rotate(v.rotation(), curbOrigin(b.model));
+                        p.yaw = std::atan2(f.x, f.z);
+                        p.pitch = std::asin(clampf(f.y, -1.0f, 1.0f)); p.roll = std::asin(clampf(side.y, -1.0f, 1.0f));
+                        p.steer = v.wheel(0).steer; p.spin = v.wheel(0).spin;
+                        p.moving = true; p.broken = broken;
+                        const NyCarPane pane[4] = { NyCarPane::Screen, NyCarPane::Rear, NyCarPane::Left, NyCarPane::Right };
+                        for (int i = 0; i < GlassCount; ++i) if (c.damage().glass(i).shattered) p.broken |= (uint8_t)(1 << (int)pane[i]);
+                        for (int i = 0; i < 4; ++i) if (c.damage().tyre(i).inflation < 0.4f) p.flat |= (uint8_t)(1 << i);
+                        if (c.headlights()) p.lit |= (uint8_t)(1 << (int)NyCarLamp::Head | 1 << (int)NyCarLamp::Tail);
+                        if (c.braking() > 0.1f) p.lit |= (uint8_t)(1 << (int)NyCarLamp::Stop);
+                        const float away = length(v.position() - cam.position());
+                        carStock.draw(r, p, CurbCarStock::lodAt(away), away, !depth ? CurbPass::Scene : r.inDepthPrepass() ? CurbPass::Prepass : CurbPass::Shadow);
+                    });
+                poolAt = Vec3(1e9f, 0, 1e9f);
+                Witness seen[24];
+                int nSeen = 0;
+                for (const auto& w : street.people())
+                    if (nSeen < 24 && lengthXZ(w->pos - found.pos) < 14.0f && (w->life * 2654435761u >> 29) == 0) seen[nSeen++].pos = w->pos + Vec3(0, 1.55f, 0);
+                if (nSeen) { theftIn = 15.0f; theftSeen = seen[0]; theftAt = found.pos; }        // it takes a while to find a telephone
+                if (carplay.beginBoard(hero.state().pos, hero.state().yaw)) {
+                    heroFall.reset();
+                    hero.setDown(false);
+                    swimmer.reset();
+                    jumper.cancel(&hero);
+                    heroVault.reset();
+                    fists.reset();
+                }
             } else if (!fate.locked() && !carplay.entryActive() && !heroFall.active() &&
                        !swimmer.swimming() && !jumper.airborne() &&
                        !heroVault.active() &&
@@ -6119,6 +6164,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 curb.update(curbFeed, dt);
                 curbRender.update(gfx, curb, ef.eye, dt);
                 curbLife.update(curb.events(), dt);
+                if (theftIn > 0.0f && (theftIn -= dt) <= 0.0f) wanted.report(Crime::Property, theftAt, &theftSeen, 1);
                 for (const CurbEvent& e : curb.events())
                     if (e.kind == CurbEventKind::PullOut || e.kind == CurbEventKind::Arrive) poolAt = Vec3(1e9f, 0, 1e9f);     // the kerb has changed
 
@@ -6156,6 +6202,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 const Vec3 fwd = cam.forward(), right = normalizeSafe(cross(Vec3(0, 1, 0), fwd), Vec3(1, 0, 0));
                 alsoThere = animals.people();
                 alsoThere.insert(alsoThere.end(), curbLife.people.begin(), curbLife.people.end());
+                // Whoever comes for the player.
+                for (int i = 0; i < wanted.copCount(); ++i) {
+                    const Cop& c = wanted.cop(i);
+                    float& went = copWent[(size_t)i % copWent.size()];
+                    EventPerson p;
+                    p.pos = c.pos; p.yaw = c.yaw; p.speed = lengthXZ(c.vel); p.seed = 977u + (uint32_t)i;
+                    p.member = i & 1 ? "the other guard" : "the guard";
+                    went += p.speed * dt;
+                    p.travel = went;
+                    p.pose = p.speed > 2.4f ? EventPose::Run : p.speed > 0.15f ? EventPose::Walk : EventPose::Folk;
+                    if (p.pose == EventPose::Folk) p.act = FolkAct::OnHips;
+                    alsoThere.push_back(p);
+                }
                 eventsDraw.update(events.scene(), nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as }, &alsoThere);
                 scenesDraw.update(scenes, nycSeconds, FolkFrustum{ cam.position(), fwd, right, cross(fwd, right), th, as });
                 chatScreen.also.clear();
@@ -6667,7 +6726,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                                   &barriers);
             }
         }
-        for (int i = 0; i < wanted.copCount(); ++i) {
+        for (int i = 0; i < wanted.copCount() && !newYork; ++i) {
             const Cop& c = wanted.cop(i);
             const Vec3 col = c.seeing ? Vec3(1.00f, 0.22f, 0.16f)
                                       : Vec3(0.22f, 0.42f, 0.95f);
@@ -6864,6 +6923,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                          CityRide::offer(nycSeconds, cs.pos, fleetLine, 128)) hf.note(fleetLine);
                 else if (newYork && !carplay.driving() && (boats[0].reach(cs.pos) || boats[1].reach(cs.pos))) hf.note("F  take the boat");
                 else if (newYork && !carplay.driving() && (events.offer(fleetLine, 128) || animals.offer(fleetLine, 128))) hf.note(fleetLine);
+                else if (CurbFound f; newYork && !carplay.driving() && !atDoor && curb.find(cs.pos, 1.2f, f))
+                    hf.note(f.clamped ? "This one has a clamp on its wheel" : f.alarmed ? "F  take this car  (its alarm is on)" : "F  take this car");
                 else if (const SceneOffer* deal = newYork && !carplay.driving() ? scenes.offerAt(cs.pos) : nullptr) {
                     std::snprintf(fleetLine, sizeof fleetLine, "F  %s%s", deal->text, fate.cash() + deal->cash < 0 ? "  (not enough money)" : "");
                     hf.note(fleetLine);

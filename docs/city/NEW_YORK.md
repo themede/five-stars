@@ -338,3 +338,8 @@ replace `NyParking`, and the traffic drives the same models through two hooks (`
 `Traffic::drawOwn`), so the other districts keep their seven kinds. Tests: ny_cars 2,736 checks,
 curb_cars 40, curb_cars_draw 45, traffic_flow as before, 0 failed. Frame 6.2 ms on average, 7.4 at
 the 95th percentile (500 frames). A double-parked van is an obstacle, the street is not closed for it.
+
+Any car at a kerb can be taken with `F` (not a clamped one): `CarPlay::setOwn` gives it its own
+physics and looks. If somebody saw it, the police hear of it fifteen seconds later. In New York
+the police are drawn as people in uniform now, no longer as lines. Not done: the car left behind
+disappears, a saved game remembers only its nearest kind, and doors do not open on these models.

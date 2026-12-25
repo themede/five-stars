@@ -81,6 +81,7 @@ public:
     int   lookFor(uint32_t seed, const TownsfolkMoment& m) const;
     // A grown-up, for whoever is posed at full height; remembered, so that it can be asked every frame.
     int   grown(uint32_t seed, const TownsfolkMoment& m, int sex = -1) const;
+    int   named(const char* member, uint32_t seed) const;     // that very one, in the first clothes they have
     TownsfolkGuest arrive(uint32_t seed, const TownsfolkMoment& m, FolkCarry carry = FolkCarry::Free) const;
     static NyZone zoneAt(const NewYork& city, const Vec3& p);                                      // of the nearest block
     float stature(int look, uint32_t seed) const;             // for FolkWho::scale

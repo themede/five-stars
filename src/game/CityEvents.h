@@ -93,6 +93,7 @@ struct EventPerson {
     uint8_t   raised = 0;                // on something the event brought: a stand, a crate, a stage
     uint32_t  seed = 1;
     float     scale = 1.0f;
+    const char* member = nullptr;        // one of the townsfolk by name, for a uniform
     float     travel = 0.0f, speed = 0.0f;
     float     level = 0.0f;              // how far a throw, a swing, a digging stroke has got: 0..1
     float     settle = 1.0f;             // 0 still walking up .. 1 in the pose

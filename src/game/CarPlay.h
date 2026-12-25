@@ -18,6 +18,7 @@
 //  numbers to keep in sync.
 // =============================================================================
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 #include "../vehicle/Chassis.h"
@@ -63,6 +64,12 @@ public:
     void setWater(Water* w) { m_water = w; }
     void attachToWorld(TestWorld& world);      // so rounds hit the bodywork
     void setKind(CarKind k);                   // swap the car, keep the spot
+    // A car from somewhere else, where it stands: its own physics, and drawn by whoever
+    // knows its looks. `k` is the kind it sounds and breaks like. setKind() ends it.
+    void setOwn(CarKind k, const CarSetup& s, const Vec3& ground, float yaw, const Vec3& paint,
+                std::function<void(Renderer&, const CarPlay&, bool)> look);
+    bool own() const { return (bool)m_own; }
+    float braking() const { return m_brakeLight; }
 
     // ---- damage ------------------------------------------------------------
     // Where the bits that come off end up. Without one the car still deforms,
@@ -217,6 +224,7 @@ private:
     float m_baseDrag = 0.68f;                 // before the bodywork was folded
     float m_engineSmoke = 0.0f;               // emitter phase, not a state
     bool  m_lightsOn = false;
+    std::function<void(Renderer&, const CarPlay&, bool)> m_own;
     float m_brakeLight = 0.0f;                // 0..1, what the pedal is doing
 
     void applyDamage(float dt, CarInput& use);

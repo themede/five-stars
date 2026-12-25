@@ -1,5 +1,6 @@
 // Who comes, and in what: by the quarter, the hour, the thermometer and the rain.
 #include "Townsfolk.h"
+#include <cstring>
 #include "../world/NewYork.h"
 #include <algorithm>
 #include <atomic>
@@ -131,6 +132,14 @@ int Townsfolk::lookFor(uint32_t seed, const TownsfolkMoment& m) const {
     }
     const int colours = (int)c.dyes[d].size();
     return c.model[d] * kTints + (int)(stir(seed, 11) % (uint32_t)std::max(colours, 1));
+}
+
+int Townsfolk::named(const char* member, uint32_t seed) const {
+    for (const Member& c : m_cast)
+        if (!std::strcmp(c.name, member))
+            for (int d : { (int)Mild, (int)Warm, (int)Cold, (int)Wet })
+                if (c.has[d]) return c.model[d] * kTints + (int)(seed % (uint32_t)std::max((int)c.dyes[d].size(), 1));
+    return 0;
 }
 
 int Townsfolk::grown(uint32_t seed, const TownsfolkMoment& m, int sex) const {
