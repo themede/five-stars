@@ -2,9 +2,11 @@
 // three levels, two atlases (body, head), weights on the rig and the fingers.
 //   forge look anatomy_skin                 the stand-in bones and muscles under the skin
 //   ... --set real=1                        the regions of forge/lib/anatomy/person.h
+//   ... --set map=1..4 [--set dark=1]      the new skin maps on the head: ours, scan, photo, mix (docs/anatomy/maps.md)
 //   ... --set female=1 --set muscle=0..200 --set fat=0..200 --set figure=1..7 --set seed=1.. --set age=18..90
 // What it is made of and what to do next: docs/anatomy/skin.md.
 #include "../../lib/anatomy/person.h"
+#include "../../lib/anatomy/maps.h"
 namespace anat {
 #include "../../lib/anatomy/skin_standin.inl"
 #include "../../lib/anatomy/skin_pose.inl"
@@ -13,7 +15,10 @@ using namespace anat;
 static Body B; static std::unique_ptr<skin::Flesh> F; static skin::GameMesh W; static std::array<skin::Unwrap,3> U;
 
 // A plain skin, only so that the shape can be judged: the textures come later.
+static std::unique_ptr<maps::Skin> Maps;
 static void paintSkin(const S& s, M& m) {
+    if (Maps && s.P.y > 1.50f) {
+        maps::Sample k; Maps->at(s.P, s.N, .00013f, k); auto g = [](float v) { return std::pow(saturate(v), 1/2.2f); }; m.c = Vec3(g(k.colour.x), g(k.colour.y), g(k.colour.z)); m.r = k.rough; m.h = Maps->relief(s.P, Maps->place(s.P), .00013f); m.ao = 1 - .3f*k.cavity; return; }
     const bool f = B.who.female; const Vec3 p(std::fabs(s.P.x), s.P.y, s.P.z); const auto near_ = [&](const Vec3& c, float r) { return std::exp(-lengthSq(p-c)/(r*r)); };
     Vec3 c = f ? Vec3(.80f,.61f,.52f) : Vec3(.74f,.55f,.45f); float r = .56f; c = c*(1 + .035f*noise(s.P*38.f) + .025f*noise(s.P*170.f));
     const float red = .55f*near_(B.at("patella"),.035f) + .5f*near_(B.at("olecranon"),.030f) + .4f*near_(Vec3(.040f,1.640f,.080f),.024f) + .5f*near_(Vec3(0,1.650f,.112f),.016f) + .35f*smoothstep01((.885f-p.y)/.05f)*smoothstep01((p.x-.13f)/.02f) + .35f*smoothstep01((.035f-p.y)/.03f);
@@ -44,8 +49,8 @@ static Recipe anatomy_skin() {
         const int fig = iparam("figure", 0, 0, (int)Figure::Count - 1, "0 как есть, 1 худой, 2 бегун, 3 атлет, 4 бодибилдер, 5 силач, 6 полный, 7 очень полный"); if (fig) w.shape = figureShape((Figure)fig);
         const int mu = iparam("muscle", -1, -1, 200, "мышцы, %, -1 как есть"), fa = iparam("fat", -1, -1, 200, "жир, %, -1 как есть"), age = iparam("age", 0, 0, 90, "возраст, 0 как есть"), tense = iparam("tense", 0, 0, 100, "напряжение мышц, %");
         if (mu >= 0) w.shape.setMuscle(mu*.01f); if (fa >= 0) w.shape.fat = fa*.01f; if (age) w.age = (float)std::max(18, age); for (float& q : w.tense) q = tense*.01f;
-        const bool real = iparam("real", 0, 0, 1, "0 временные кости и мышцы, 1 настоящие области") != 0;
-        B = real ? person(w) : standin::person(w); skin::Sources src; if (!real) src.carve = standin::carve; else { src.dresses = true; src.carve = [](const Body& b, const Vec3& p, float d) { return face::formOf(b)->dress(p, d); }; } F.reset(new skin::Flesh(B, src)); W = skin::wear(*F); U = skin::unwrapOf(W); if (U[0].uv.empty()) { printf("[anatomy_skin] the unwrap does not fit the cage: forge_test_anatomy_skin -bake\n"); std::exit(1); }
+        const int map = iparam("map", 0, 0, 4, "карты кожи головы: 0 нет, 1 наши, 2 скан, 3 фото, 4 смесь"), dark = iparam("dark", 0, 0, 1, "тёмная кожа"); const bool real = iparam("real", 0, 0, 1, "0 временные кости и мышцы, 1 настоящие области") != 0;
+        B = real ? person(w) : standin::person(w); Maps.reset(); if (map && real) { Maps.reset(new maps::Skin(B, maps::Tone::of(w.female, dark != 0), (maps::Way)(map-1))); if (!Maps->ok) Maps.reset(); } skin::Sources src; if (!real) src.carve = standin::carve; else { src.dresses = true; src.carve = [](const Body& b, const Vec3& p, float d) { return face::formOf(b)->dress(p, d); }; } F.reset(new skin::Flesh(B, src)); W = skin::wear(*F); U = skin::unwrapOf(W); if (U[0].uv.empty()) { printf("[anatomy_skin] the unwrap does not fit the cage: forge_test_anatomy_skin -bake\n"); std::exit(1); }
         printf("[anatomy_skin] fat and skin %.1f s, mesh %.1f s, %zu/%zu/%zu triangles, %d rays lost, %d turned over\n", F->seconds, W.seconds, W.f[0].size()*2, W.f[1].size()*2, W.f[2].size()*2, W.missed, W.tangled);
     };
     r.build = [] { addSkin(); addEyes(); };
