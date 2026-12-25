@@ -4,10 +4,10 @@
 // A tube whose section turns on its way: every knot has its own wide direction.
 struct Sec { Vec3 p; float a, b; Vec3 wide = Vec3(1,0,0); };         // half width along `wide`, half thickness across it
 struct Tube {
-    struct Seg { Vec3 p, d, w; float l2, a0, a1, b0, b1; };
+    struct Seg { Vec3 p, d, w; float l2, a0, a1, b0, b1, small, big2; };                     // the thinnest and the thickest half width, the second squared
     std::vector<Seg> s; Vec3 lo, hi;
     Tube(const std::vector<Sec>& k, int per = 8) {
-        const int n = (int)k.size(); if (n < 2) throw std::runtime_error("anatomy: a tube needs two sections");
+        const int n = (int)k.size(); if (n < 2 || (n-1)*per > kMost) throw std::runtime_error("anatomy: a tube needs two sections, and not too many");
         auto g = [&](int i) -> const Sec& { return k[std::clamp(i, 0, n-1)]; }; std::vector<Sec> f;
         auto on = [&](int i, float t) {
             const Sec &A = g(i-1), &B = g(i), &C = g(i+1), &D = g(i+2); auto q = [t](float x, float y, float z, float w) { return Loft::cr(x,y,z,w,t); };
@@ -17,16 +17,23 @@ struct Tube {
         for (int i = 0; i + 1 < n; ++i) for (int j = 0; j < per; ++j) f.push_back(on(i, (float)j/per));
         f.push_back(k.back()); lo = Vec3(1e9f,1e9f,1e9f); hi = lo*-1.f;
         for (const Sec& q : f) { const float r = std::max(q.a,q.b); lo = minV(lo, q.p-Vec3(r,r,r)); hi = maxV(hi, q.p+Vec3(r,r,r)); }
-        for (size_t i = 0; i + 1 < f.size(); ++i) { const Vec3 d = f[i+1].p - f[i].p, u = normalizeSafe(d, Vec3(0,1,0)), m = f[i].wide + f[i+1].wide; s.push_back({ f[i].p, d, normalizeSafe(m - u*dot(m,u), Vec3(0,0,1)), std::max(1e-12f, dot(d,d)), f[i].a, f[i+1].a, f[i].b, f[i+1].b }); }
+        for (size_t i = 0; i + 1 < f.size(); ++i) { const Vec3 d = f[i+1].p - f[i].p, u = normalizeSafe(d, Vec3(0,1,0)), m = f[i].wide + f[i+1].wide; s.push_back({ f[i].p, d, normalizeSafe(m - u*dot(m,u), Vec3(0,0,1)), std::max(1e-12f, dot(d,d)), f[i].a, f[i+1].a, f[i].b, f[i+1].b, std::min(std::min(f[i].a,f[i+1].a),std::min(f[i].b,f[i+1].b)), sq(std::max(std::max(f[i].a,f[i+1].a),std::max(f[i].b,f[i+1].b))) }); }
     }
     float operator()(const Vec3& p) const {
-        float best = 1e9f;
-        for (const Seg& g : s) {
-            const float t = saturate(dot(p-g.p, g.d)/g.l2); const Vec3 q = p - g.p - g.d*t; const float x = dot(q, g.w), r2 = std::max(0.f, dot(q,q) - x*x), a = lerpf(g.a0,g.a1,t), b = lerpf(g.b0,g.b1,t);
-            const float k0 = std::sqrt(sq(x/a) + r2/sq(b)), k1 = std::sqrt(sq(x/(a*a)) + r2/sq(b*b));
-            best = std::min(best, k1 > 1e-6f ? k0*(k0-1)/k1 : -std::min(a,b));
-        }
+        // The nearest piece of the middle line first. After it a piece counts only if it can still be nearer: its value
+        // is never below small*(|q|/big - 1). The result is the same as asking every piece, several times sooner.
+        const int n = (int)s.size(); float far2[kMost], least = 1e9f; int first = 0;
+        for (int i = 0; i < n; ++i) { const Seg& g = s[i]; const Vec3 r = p - g.p, q = r - g.d*saturate(dot(r, g.d)/g.l2); far2[i] = dot(q,q); if (far2[i] < least) { least = far2[i]; first = i; } }
+        float best = value(s[first], p);
+        for (int i = 0; i < n; ++i) if (i != first && far2[i] <= s[i].big2*sq(1 + std::max(0.f, best)/s[i].small)) best = std::min(best, value(s[i], p));
         return best;
+    }
+private:
+    static constexpr int kMost = 160;
+    static float value(const Seg& g, const Vec3& p) {
+        const float t = saturate(dot(p-g.p, g.d)/g.l2); const Vec3 q = p - g.p - g.d*t; const float x = dot(q, g.w), r2 = std::max(0.f, dot(q,q) - x*x), a = lerpf(g.a0,g.a1,t), b = lerpf(g.b0,g.b1,t);
+        const float k0 = std::sqrt(sq(x/a) + r2/sq(b)), k1 = std::sqrt(sq(x/(a*a)) + r2/sq(b*b));
+        return k1 > 1e-6f ? k0*(k0-1)/k1 : -std::min(a,b);
     }
 };
 // An ellipsoid standing on its own axes; `e` above 2 makes it boxier (a wrist bone).
@@ -43,9 +50,9 @@ struct Lump {
 };
 // Pieces joined and cut one after another. Boxes keep far pieces cheap.
 struct Shape {
-    struct Op { bool cut; float k; Field f; Vec3 lo, hi; };
+    struct Op { bool cut; float k; Field f; Vec3 lo, hi; float deep; };              // deep: no point of it lies farther inside than half its box
     std::shared_ptr<std::vector<Op>> ops = std::make_shared<std::vector<Op>>(); Vec3 lo = Vec3(1e9f,1e9f,1e9f), hi = Vec3(-1e9f,-1e9f,-1e9f);
-    Shape& put(bool cut, Field f, Vec3 l, Vec3 h, float k) { ops->push_back({cut, k, std::move(f), l, h}); if (!cut) { lo = minV(lo, l); hi = maxV(hi, h); } return *this; }
+    Shape& put(bool cut, Field f, Vec3 l, Vec3 h, float k) { ops->push_back({cut, k, std::move(f), l, h, .75f*std::min(h.x-l.x, std::min(h.y-l.y, h.z-l.z)) + .004f}); if (!cut) { lo = minV(lo, l); hi = maxV(hi, h); } return *this; }
     Shape& add(const Tube& t, float k = .002f) { return put(false, t, t.lo, t.hi, k); }
     Shape& cut(const Tube& t, float k = .001f) { return put(true, t, t.lo, t.hi, k); }
     Shape& add(const Lump& t, float k = .002f) { const float r = t.reach(); return put(false, t, t.c-Vec3(r,r,r), t.c+Vec3(r,r,r), k); }
@@ -54,7 +61,7 @@ struct Shape {
     Shape& fit(const Shape& o, float gap = .0006f, float k = .0008f) { const Field f = o.field(); const Vec3 g(gap,gap,gap); return put(true, [f,gap](const Vec3& p) { return f(p) - gap; }, o.lo-g, o.hi+g, k); }
     Field field() const {
         auto o = ops; return [o](const Vec3& p) { float d = 1e3f;
-            for (const Op& q : *o) { const float away = length(maxV(maxV(q.lo-p, p-q.hi), Vec3(0,0,0))); if (q.cut) { if (away > 0 && -away < d - q.k) continue; d = smax(d, -q.f(p), q.k); } else { if (away > d + q.k) continue; d = smin(d, q.f(p), q.k); } }
+            for (const Op& q : *o) { if (q.cut && d - q.k > q.deep) continue; const float away = length(maxV(maxV(q.lo-p, p-q.hi), Vec3(0,0,0))); if (q.cut) { if (away > 0 && -away < d - q.k) continue; d = smax(d, -q.f(p), q.k); } else { if (away > d + q.k) continue; d = smin(d, q.f(p), q.k); } }
             return d; };
     }
     float operator()(const Vec3& p) const { return field()(p); }
@@ -75,13 +82,13 @@ struct Size {
     explicit Size(const Body& body) : b(body) {
         const bool f = b.who.female; bone = (f ? .87f : 1.f)*(1 + kArmSpread*armHeavy(b.who)); meat = f ? .815f : 1.f; hand = handFrame(f).girth*(1 + kArmSpread*armHands(b.who));
         old = smoothstepf(45, 80, b.who.age); eY = b.at("j_elbow").y; sY = b.at("j_shoulder").y; wY = b.at("j_wrist").y;
-        handMeat = (.92f + .16f*std::min(1.f, muscle(kForearmMuscles)) + .08f*std::max(0.f, muscle(kForearmMuscles) - 1))*(1 + .06f*b.who.tense[kForearmMuscles])*(1 - .26f*old);
+        handMeat = (.92f + .16f*std::min(1.f, muscle(kForearmMuscles)) + .08f*std::max(0.f, muscle(kForearmMuscles) - 1))*(1 + .06f*saturate(b.who.tense[kForearmMuscles]))*(1 - .26f*old);
     }
     static float smoothstepf(float a, float c, float x) { const float t = saturate((x-a)/(c-a)); return t*t*(3 - 2*t); }
     Size of(int g) const { Size s = *this; s.group = g; return s; }
     float muscle(int g) const { return clampf(b.who.shape.muscle[g], 0, kMaxMuscle); }
     float tense() const { return saturate(b.who.tense[group]); }
-    float grow(int g) const { const float m = muscle(g), top = g == kShoulderMuscles ? 1.80f : g == kUpperArmMuscles ? 1.62f : 1.42f; return m < .5f ? lerpf(.84f, 1, m*2) : m < 1 ? lerpf(1, 1.17f, m*2 - 1) : lerpf(1.17f, top, m - 1); }
+    float grow(int g) const { const float m = muscle(g), top = g == kShoulderMuscles ? 1.80f : g == kUpperArmMuscles ? 1.62f : 1.42f; return (1 - .09f*old)*(m < .5f ? lerpf(.84f, 1, m*2) : m < 1 ? lerpf(1, 1.17f, m*2 - 1) : lerpf(1.17f, top, m - 1)); }      // muscle goes with the years
     float amp(int g, float y) const {
         const float k = grow(g); if (k <= 1) return k; float p = 1;
         if (g == kUpperArmMuscles) p = lerpf(.40f, 1, smoothstepf(eY, eY + .085f, y))*lerpf(1, .75f, smoothstepf(sY - .080f, sY - .030f, y));
