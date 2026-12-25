@@ -54,6 +54,7 @@ struct LocoConfig {
     float stanceMinHalf = 0.058f;  // never plant closer to the midline than this
     float footSepMin    = 0.145f;  // minimum XZ gap between the two plants
     float legClear      = 0.145f;  // from ankle to ankle as one leg passes the other
+    float walkHalf      = 0.070f;  // a walker's plant from the middle of the body: people walk narrow
     float runWidest     = 0.300f;  // a runner's plant from the middle of the body, at most
     float swingCircumduct = 0.060f;// outward bow of a swing, metres at mid-step
     float turnStrideCut = 0.30f;   // how much a sharp turn shortens the cycle
@@ -242,6 +243,8 @@ private:
         float contactYaw = 0.0f;
         float stanceW = 1.0f;      // smoothed stance weight
         float pitch = 0.0f;        // foot pitch, + = toes down
+        float pitchWas = 0.0f;     // ... a frame ago
+        float stood = 0.0f;        // 0..1 through the stance
         float pivot = 0.0f;        // contact pivot along the foot, heel(-) .. toe(+)
         float pivotUp = 0.0f;      // ... and over the floor: the ball's own joint
         Vec3  ankle;               // solved ankle target
@@ -275,6 +278,7 @@ private:
     Vec3   bodyAhead(const CharacterState& cs, float time, float& yaw, Vec3& velocity) const;
     Vec3   predictPlant(const Leg& leg, const CharacterState& cs, float timeAhead) const;
     Vec3   idlePlant(const Leg& leg, const CharacterState& cs) const;
+    float  idleYaw(const CharacterState& cs, int side) const;
     float  minHalfStance() const;
     float  turnSharpness(const CharacterState& cs) const;
     Vec3   keepPlantClear(Vec3 plant, const Leg& leg,
@@ -284,6 +288,13 @@ private:
     void   chooseSteppingLeg(const CharacterState& cs, float dt, float lp[2]);
     void   buildUpperBody(const CharacterState& cs, float dt, Pose& pose);
     void   planRun(const CharacterState& cs, float dt);
+    void   planWalk(const CharacterState& cs, float dt);
+    float  walkRise(float beat) const;
+    void   rollWalkingFoot(Leg& leg, const Vec3& hip, float dt);
+    float  strikePitch() const;
+    // How much of the leg in the air is swung from the hip, and how much is led
+    // along a line over the ground (backwards, sideways, low, up a stair).
+    float  swung() const { return std::min(m_run + m_walk, 1.0f); }
     float  runBounce(float beat) const;
     float  runToeFlex(const Leg& leg) const;
     void   swingRunningLegs(const CharacterState& cs, float dt, Pose& pose);
@@ -315,6 +326,9 @@ private:
 
     // The run of this body at this speed, worked out by planRun().
     float m_run = 0.0f;            // 0 = walks, 1 = runs
+    // The walk forward, worked out by planWalk().
+    float m_walkIn = 0.0f, m_walk = 0.0f;         // how much of one there is; the second is what a run leaves of it
+    float m_walkHip = 0.0f, m_walkLift = 0.0f;    // hip joint over the ground at its lowest, and the rise from there
     float m_runBody = 0.0f;        // the same for the trunk and the arms, which take their time
     float m_runLead = 0.0f;        // touchdown ahead of the hips, metres
     float m_runTravel = 0.5f;      // contact travel a straight push-off leaves room for
@@ -386,6 +400,7 @@ private:
     float   m_idleTimer = 0.0f;
     float   m_idleHip = 1.0f;       // + right, − left - which hip is loaded
     float   m_idleHipT = 0.0f;
+    float   m_ahead = 1.0f;         // the foot he stands with in front, + the right one
     bool    m_settleOffered = false; // one last plant under a dying coast
     float   m_landW = 0.0f;
     bool    m_lookOn = false;
