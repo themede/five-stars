@@ -71,6 +71,10 @@ The limits of the last two are this session's own. The speed the ground takes of
 | `jump_feel` | green | green; key to lift-off from a stand may now take 195 ms, was 130 (see above) |
 | `jump_logic` | green | green |
 | `body_acro` | 13 red | 12 red, none worse |
+| `body_fall`, `body_hits`, `body_core_director` | 14, 13, 24 red | the same |
+
+`RollStart::drawn` keeps the new legs of the roll to paths that are drawn as they are. Under a physical body
+(`AirReact`) the roll is what it was: with the new legs `body_fall` went from 14 red lines to 16.
 
 `body_acro` had 13 red lines on this branch before the first change, not the 10 of `PLAN.md` section 9.
 Better: a palm in the ground in a straight dive (24 mm, now under the limit), in a dive to the side 25 -> 21 mm, the knee
@@ -96,6 +100,10 @@ All in `src/main.cpp`, player only.
 6. In the pose chain: `finish(Air)` for a roll, `finish(Vault)` for the hands; `heroAir.air` after `heroMotion.air`;
    `heroAir.ground` before `finish(Gait)`, which gets `AirBody::dip(...)` in place of `windup`. `HeroMotion` is unchanged.
    With a weapon drawn the arms in the air stay as `HeroMotion` puts them.
+
+**For the merge with `climb-wall`:** `heroAir` asks the ground through `Ground::heightCb` alone. Once static boxes are a
+floor (`src/game/BoxFloor.h` there), give it a query that knows them, or a roll on top of a box looks for the ground
+under it. `-tall` is on both branches; keep one.
 
 `BodyShape` of `Dive.h` is called `BodyBalls` now (the same commit is on `fall-real` and `climb-wall`):
 `touch/BodyShape.h` has a class of the old name, and the game links both.
