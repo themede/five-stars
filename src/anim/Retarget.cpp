@@ -219,6 +219,13 @@ Vec3 fleshAt(const BodyPlan& plan, const BodyPart& p, float t) {
     return other < 0 ? own : lerp(own, plan.at(zoneOfBone(other)), std::fabs(t - 0.5f));
 }
 
+// From one end of a part to the other, in the frame of its bone. A skull is as
+// tall as it is, wherever its rig has put the mark at the end of the bone.
+Vec3 axisOf(const HumanRig& r, const BodyPart& p) {
+    const Vec3 a = r.skel.bindWorldPos[ix(p.next)] - r.skel.bindWorldPos[ix(p.bone)];
+    return p.bone == r.head ? a * (r.headScale / r.plan.at(BodyZone::Head).y) : a;
+}
+
 // How much a part of the body has to say about a palm this far from its skin:
 // everything while they touch (the middle of a hand is 2 cm from what it
 // touches), as much as the arm itself at `reach` further, soon nothing.
@@ -410,14 +417,32 @@ void transferPose(const HumanRig& from, const Pose& src, const HumanRig& to, Pos
         dst.computeWorld(B);
     }
     for (int i = 0; i < 2; ++i) {
-        // A leg need not be straighter than it was, or than 0.985; half a
-        // percent more is let through, or a walk hits this limit at every step.
+        // A foot high in the air goes where the knee is just as bent as it was. A
+        // straight leg's knee is quick: half a percent more reach and it snaps.
+        // It comes in over the height of a step, a foot leaves the floor in a frame.
+        const float rise = wasAt[from.foot[i]].y + lowest(soleWas, wasQ[from.foot[i]]);
+        const float air = how.holdFeet ? 0.0f : smoothstep01((rise / from.legScale - 0.030f) / 0.200f) * upright;
+        if (air > 0.0f) {
+            const Vec3 joint = dst.worldPos[ix(to.thigh[i])], out = ankle[i] - joint;
+            const float far = length(out);
+            if (far > 1.0e-4f) ankle[i] = joint + out * lerpf(1.0f, extent[i] * to.legReach / far, air);
+        }
+        // A leg need not be straighter than it was, or than 0.985; a third of
+        // a percent more is let through, or a walk hits this limit at every step.
         // Step after step on one body that would add up.
-        straight[i] = clampf(extent[i] + (how.holdFeet ? 0.0f : 0.005f), 0.985f, 1.0f);
+        straight[i] = clampf(extent[i] + (how.holdFeet ? 0.0f : 0.0035f), 0.985f, 1.0f);
         const Vec3 d = dst.worldPos[ix(to.thigh[i])] - ankle[i];
         const float most = straight[i] * to.legReach, flat = lengthXZ(d);
         const float up = most > flat ? std::sqrt(most * most - flat * flat) : 0.0f;
         const float low = 1.0f - smoothstep01(soleUp[i] / (0.05f * to.legScale));
+        // A leg in the air comes up to that limit and leaves it again at every step
+        // of a run. Met square, the knee jerks twice; so it bends off a little early.
+        const float full = length(d), room = (most - full) / (0.0015f * to.legReach);
+        const float free = (how.holdFeet ? 0.0f : 1.0f - low) * upright;
+        if (free > 0.0f && full > 1.0e-4f && room < 9.0f) {
+            const float soft = most - 0.0015f * to.legReach * std::log1p(std::exp(clampf(room, -40.0f, 9.0f)));
+            ankle[i] = dst.worldPos[ix(to.thigh[i])] - d * lerpf(1.0f, soft / full, free);
+        }
         tooHigh = std::max(tooHigh, (d.y - up) * low);
     }
     // Only feet that hold the body pull it down; from a seat they just dangle.
@@ -466,7 +491,7 @@ void transferPose(const HumanRig& from, const Pose& src, const HumanRig& to, Pos
             gaps[k] = 1.0e9f;
             if (p.side == i + 2) continue;              // its own arm
             const Vec3 off = rotate(conjugate(wasQ[p.bone]), palmWas[i] - wasAt[p.bone]);
-            const Vec3 axis = A.bindWorldPos[ix(p.next)] - A.bindWorldPos[ix(p.bone)];
+            const Vec3 axis = axisOf(from, p);
             const float along = dot(off, axis) / std::max(dot(axis, axis), 1.0e-6f), t = saturate(along);
             const Vec3 flesh = fleshAt(from.plan, p, t);
             const Vec3 side = off - axis * t;
@@ -479,7 +504,7 @@ void transferPose(const HumanRig& from, const Pose& src, const HumanRig& to, Pos
             nearest = std::min(nearest, gaps[k]);
             // Along the part it goes by the bone, off it by the flesh.
             const Vec3 grown = fleshAt(to.plan, p, t);
-            const Vec3 newAxis = B.bindWorldPos[ix(p.next)] - B.bindWorldPos[ix(p.bone)];
+            const Vec3 newAxis = axisOf(to, p);
             const float rx = grown.x / flesh.x, rz = grown.z / flesh.z;
             const Vec3 there = newAxis * t + Vec3(side.x * rx, side.y * std::min(rx, rz), side.z * rz);
             says[k] = dst.worldPos[ix(p.bone)] + rotate(dst.worldRot[ix(p.bone)], there);
@@ -547,7 +572,7 @@ void transferPose(const HumanRig& from, const Pose& src, const HumanRig& to, Pos
             const BodyPart& p = *on[i];
             const Quat q = dst.worldRot[ix(p.bone)];
             const Vec3 base = dst.worldPos[ix(p.bone)];
-            const Vec3 axis = B.bindWorldPos[ix(p.next)] - B.bindWorldPos[ix(p.bone)];
+            const Vec3 axis = axisOf(to, p);
             const Vec3& flesh = to.plan.at(zoneOfBone(p.bone));
             const float hx = p.wide * flesh.x, hz = p.deep * flesh.z, hy = std::min(hx, hz);
             const auto round = [&](const Vec3& at) {    // how far out of the part, 1 = its skin

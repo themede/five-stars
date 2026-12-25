@@ -1,5 +1,5 @@
 // =============================================================================
-//  soldier_hold.cpp - the soldier's mesh file and the two-handed hold.
+//  soldier_hold.cpp - the resident mesh files and the two-handed hold.
 //
 //  Two things that go wrong silently. A mesh file can load and still be wrong:
 //  a weight that does not sum, a bone the rig does not have, a triangle wound
@@ -10,13 +10,14 @@
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\soldier_hold.cpp
 //       src\anim\WeaponHold.cpp src\anim\Skeleton.cpp src\game\Physique.cpp
 //       /Fobuild\tobj\ /Fe:build\soldier_hold.exe
-//  Run from the project folder (it reads assets\character\soldier\soldier.mesh).
+//  Run from the project folder after exporting both citizens.
 // =============================================================================
 #include <cstdint>
 #include <cstdio>
 #include <cmath>
 #include <vector>
 #include "../src/anim/WeaponHold.h"
+#include "../src/anim/Hands.h"
 
 using namespace pm;
 
@@ -34,11 +35,11 @@ struct V {
     int8_t tan[4];
 };
 
-static void testMesh() {
+static void testMesh(const char* path) {
     printf("mesh file\n");
     FILE* f = nullptr;
-    fopen_s(&f, "assets\\character\\soldier\\soldier.mesh", "rb");
-    check(f != nullptr, "soldier.mesh is there");
+    fopen_s(&f, path, "rb");
+    check(f != nullptr, path);
     if (!f) return;
     uint32_t head[4] = {};
     check(fread(head, 4, 4, f) == 4 && head[0] == 0x4B534D50u, "magic");
@@ -58,7 +59,7 @@ static void testMesh() {
             float lo = 1e9f, hi = -1e9f;
             for (const V& q : v) {
                 int s = 0;
-                for (int k = 0; k < 4; ++k) { s += q.weight[k]; if (q.bone[k] >= kHumanSkinBoneCount) ++badBone; }
+                for (int k = 0; k < 4; ++k) { s += q.weight[k]; if (q.bone[k] >= kHumanSkinBoneCount && !isFingerBone(q.bone[k])) ++badBone; }
                 if (s != 255) ++badSum;
                 if (!(q.uv[0] >= 0 && q.uv[0] <= 1 && q.uv[1] >= 0 && q.uv[1] <= 1)) ++badUv;
                 if (!(std::fabs(length(q.nrm) - 1.0f) < 0.01f)) ++badNrm;
@@ -71,7 +72,7 @@ static void testMesh() {
                 const Vec3 g = cross(b.pos - a.pos, c.pos - a.pos);
                 if (dot(g, a.nrm + b.nrm + c.nrm) < 0.0f) ++against;
             }
-            printf(" lod %u %s: %u verts %zu tris\n", l, part ? "rifle" : "body", n[0], tris);
+            printf(" lod %u %s: %u verts %zu tris\n", l, part ? "head" : "body", n[0], tris);
             check(badIdx == 0, "indices in range", badIdx);
             check(badSum == 0, "weights sum to 255", badSum);
             check(badBone == 0, "bones exist on the rig", badBone);
@@ -81,9 +82,11 @@ static void testMesh() {
             check(against * 5000 <= tris, "triangles face their normals, against", (double)against);
             if (part == 0) {
                 check(lo > -0.02f && lo < 0.02f, "soles on the ground", lo);
-                check(hi > 1.75f && hi < 2.0f, "a person's height with a helmet", hi);
+                check(hi > 1.4f && hi < 1.70f, "torso reaches collar", hi);
                 check(tris < prevTris, "coarser than the level before", (double)tris);
                 prevTris = tris;
+            } else {
+                check(hi > 1.75f && hi < 1.95f && lo < 1.55f, "head extends into collar", hi);
             }
         }
     }
@@ -192,8 +195,13 @@ static void testReleased() {
     check(jump < 0.16f, "largest step of the gun in one frame, m", jump);
 }
 
-int main() {
-    testMesh();
+int main(int argc, char** argv) {
+    // Or name the meshes of an export that is not shipped yet.
+    for (int i = 1; i < argc; ++i) testMesh(argv[i]);
+    if (argc < 2) {
+        testMesh("assets\\character\\man\\resident.mesh");
+        testMesh("assets\\character\\woman\\resident.mesh");
+    }
     testHold(1.79f);
     testHold(1.82f);
     testHold(1.60f);

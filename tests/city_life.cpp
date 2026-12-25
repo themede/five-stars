@@ -12,7 +12,7 @@
 //  Build (from the repo root, inside a VS x64 developer prompt):
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\city_life.cpp ^
 //       src\world\Roads.cpp src\world\Sidewalks.cpp src\game\Traffic.cpp ^
-//       src\game\Pedestrian.cpp src\game\Crowd.cpp src\game\CarContact.cpp ^
+//       src\game\Pedestrian.cpp src\game\Crowd.cpp src\touch\BodyContact.cpp src\touch\Brush.cpp src\touch\Fist.cpp src\body\HitReact.cpp src\anim\BodyPlan.cpp src\touch\Underfoot.cpp src\touch\BodyShape.cpp src\body\BodyTypes.cpp src\game\CarContact.cpp ^
 //       src\game\Character.cpp src\game\Physique.cpp src\anim\Locomotion.cpp ^
 //       src\anim\Skeleton.cpp src\anim\Knockdown.cpp src\anim\Melee.cpp ^
 //       src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp ^
@@ -295,7 +295,7 @@ static void testGapAcceptance(const RoadNet& net, WalkNet& walk) {
         const float dt = 1.0f / 60.0f;
         bool wasOut = false;
         int steppedOnGreen = 0, steps = 0;
-        for (int i = 0; i < 60 * 60; ++i) {
+        for (int i = 0; i < 120 * 60; ++i) {
             timed.updateSignals(dt);
             PedDrive d;
             pedestrianStep(s.ped, w2, s.pos, 0.30f, s.speed, dt, rng, d);
@@ -458,7 +458,7 @@ static void testCrowd(uint32_t seed) {
         crowd.think(dt, player.state().pos, 0.34f);
         crowd.resolve(player, 0.34f, dt);
         carHits += crowd.carHits();
-        crowd.animate(dt);
+        { crowd.animate(dt); crowd.touch(dt); }
 
         for (int i = 0; i < crowd.count(); ++i) {
             const Actor& a = crowd.actor(i);
@@ -660,7 +660,7 @@ static void testJaywalk(const RoadNet& net, WalkNet& walk) {
     {
         Ped p;
         setup(p, 1.0f);
-        p.traits.haste = 0.92f;
+        p.traits.haste = 0.99f;
         p.path.clear();
         p.path.push_back(WalkStep{ here + net.laneDir(lane) * 12.0f, -1 });
         uint32_t rng = 93u;

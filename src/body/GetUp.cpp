@@ -2,6 +2,7 @@
 //  GetUp.cpp - see GetUp.h.
 // =============================================================================
 #include "GetUp.h"
+#include "Probe.h"
 #include "../phys/Static.h"
 
 namespace pm {
@@ -124,7 +125,7 @@ void GetUp::plan(const BodySense& s) {
         for (int i = 0; i < 2 && s.world; ++i) {
             SurfaceHit h;
             const Vec3 from = Vec3(m_O.x, floor0 + 0.92f * m_k, m_O.z);
-            if (s.world->raycast(from, from + m_R * (sideSign(i) * 0.80f * m_k), h) && std::fabs(h.normal.y) < 0.4f)
+            if (probeWorld(*s.world, from, from + m_R * (sideSign(i) * 0.80f * m_k), h) && std::fabs(h.normal.y) < 0.4f)
                 near[i] = length(h.point - from);
         }
         if (near[0] != near[1]) m_lead = near[0] < near[1] ? 1 : 0;
@@ -264,7 +265,7 @@ void GetUp::findWall(const BodySense& s) {
     float best = 1.0e9f;
     for (const Vec3& d : { m_R * ss, normalizeSafe(m_R * ss + m_F, m_F), m_F }) {
         SurfaceHit h;
-        if (!s.world->raycast(from, from + d * (0.62f * m_k), h) || std::fabs(h.normal.y) > 0.4f) continue;
+        if (!probeWorld(*s.world, from, from + d * (0.62f * m_k), h) || std::fabs(h.normal.y) > 0.4f) continue;
         const float l = length(h.point - from);
         if (l < 0.16f * m_k || l >= best) continue;
         best = l;

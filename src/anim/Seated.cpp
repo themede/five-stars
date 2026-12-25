@@ -52,8 +52,10 @@ static void twoBoneIK(Pose& pose, const Skeleton& sk, int boneA, int boneB,
 // Hip bone over the cushion and ahead of the backrest, for a grown body.
 static const float kSitUnder = 0.050f + 0.085f;
 static const float kSitBack  = 0.115f;
-static float sitUnder(const HumanRig& r) {
-    return r.plan.pelvisY - r.plan.hipY + 0.085f * r.plan.at(BodyZone::Thigh).z;
+static float sitUnder(const HumanRig& r, float recline) {
+    // Leaning back rolls the thick of the seat under the bone.
+    return r.plan.pelvisY - r.plan.hipY + 0.085f * r.plan.at(BodyZone::Thigh).z
+         + 0.10f * r.plan.at(BodyZone::Pelvis).z * std::sin(recline);
 }
 static float sitBack(const HumanRig& r) { return kSitBack * r.plan.at(BodyZone::Pelvis).z; }
 
@@ -83,7 +85,7 @@ SeatRig chairFor(const HumanRig& rig, const Vec3& at, const Quat& rot,
     s.recline = 0.10f;
     s.footPitch = 0.0f;
     s.edge = seatDepth - kSitBack;
-    const Vec3 hip(0.0f, seatHeight + kSitUnder - rest * (kSitUnder - sitUnder(rig)),
+    const Vec3 hip(0.0f, seatHeight + kSitUnder - rest * (kSitUnder - sitUnder(rig, s.recline)),
                    kSitBack - rest * (kSitBack - sitBack(rig)));
     s.hip = at + rotate(rot, hip);
     for (int i = 0; i < 2; ++i)
@@ -130,7 +132,11 @@ Vec3 SeatedPose::gripPoint(const SeatRig& s, bool leftHand) const {
     // follows it anyway simply cannot reach - the IK then quietly stops on the
     // shoulder's limit and the hand floats off the wheel. Clamping here is that
     // slide, and it keeps the hands on the rim at full lock.
-    const float a = (leftHand ? 1.53f : -1.53f) + clampf(s.steerAngle, -1.05f, 1.05f);
+    // The hand on its way down stops earlier on a planned body: below that the
+    // rim is in the driver's lap.
+    const float down = m_rig ? lerpf(1.05f, 0.40f, bodyOwnShape(*m_rig)) : 1.05f;
+    const float a = (leftHand ? 1.53f : -1.53f) + clampf(s.steerAngle, leftHand ? -1.05f : -down,
+                                                         leftHand ? down : 1.05f);
     const Vec3 up = rotate(s.wheelRot, Vec3(0, 1, 0));
     const Vec3 side = rotate(s.wheelRot, Vec3(1, 0, 0));
     return s.wheelHub + (up * std::cos(a) + side * std::sin(a)) * s.wheelRadius;
@@ -173,18 +179,20 @@ void SeatedPose::update(const SeatRig& s, float dt, Pose& pose) {
         // forward until they bend over it, and leans back to make up for it. A
         // toddler just sits with the legs out.
         const Vec3 u = rotate(s.bodyRot, Vec3(0, 1, 0)), f = rotate(s.bodyRot, Vec3(0, 0, 1));
-        const Vec3 joint = s.hip - u * (bp.pelvisY - bp.hipY + kSitUnder - sitUnder(rig)) - f * back;
+        const Vec3 joint = s.hip - u * (bp.pelvisY - bp.hipY + kSitUnder - sitUnder(rig, s.recline)) - f * back;
         const Vec3 rest = (s.pedal[0] + s.pedal[1]) * 0.5f;
         // A driver runs the whole seat forward instead, until the brake can be
         // pushed to the floor.
-        const float reach = 0.90f * (rig.thighLen + rig.calfLen);
-        const float rail = s.wheel ? own * clampf(length(rest + f * 0.05f - joint) - reach, 0.0f, 0.12f) : 0.0f;
+        // Long legs push it back, as much as the backrest gives.
+        const float legs = rig.thighLen + rig.calfLen, brake = length(rest + f * 0.05f - joint);
+        const float rail = s.wheel ? own * (clampf(brake - 0.90f * legs, 0.0f, 0.12f)
+                                          - clampf(0.76f * legs - brake, 0.0f, 0.035f)) : 0.0f;
         const float slide = s.wheel ? 0.0f : own * saturate((bp.age - 3.0f) / 2.5f)
                           * cannotRest(joint, rest, u + f * 0.55f, u, rig.thighLen, rig.calfLen)
                           * clampf(s.edge + back + 0.03f - rig.thighLen, 0.0f, 0.10f);
         back -= slide + rail;
         slouch = std::atan(slide / std::max(bp.chestY - bp.pelvisY, 0.05f));
-        pose.localPos[rig.pelvis] = Vec3(0.0f, -own * (kSitUnder - sitUnder(rig)), -back);
+        pose.localPos[rig.pelvis] = Vec3(0.0f, -own * (kSitUnder - sitUnder(rig, s.recline)), -back);
         pose.localRot[rig.pelvis] = Quat::rotX(-s.recline - slouch) * Quat::rotZ(sway.x * 0.35f);
     }
 
@@ -242,9 +250,10 @@ void SeatedPose::update(const SeatRig& s, float dt, Pose& pose) {
             const Vec3 heel = up * (rig.ankleHeight * std::cos(tip) - 0.06f * rig.footScale * std::sin(tip) - 0.02f);
             target = lerp(target, s.pedal[i] + heel, own);
             footPitch = lerpf(footPitch, tip, own);
-            // Long legs in a small car go apart, to let the hands pass.
-            const float folded = smoothstep01((0.92f - length(target - hipJoint) / (L1 + L2)) / 0.20f);
-            pole = pole + right * (out * 0.75f * own * folded);
+            // Long legs in a small car go apart to let the hands pass, as far as
+            // the door allows.
+            const float folded = smoothstep01((0.92f - length(target - hipJoint) / (L1 + L2)) / 0.28f);
+            pole = pole + right * (out * 0.63f * own * folded);
         }
         m_hang[i] = own > 0.0f ? own * cannotRest(hipJoint, target, pole, up, L1, L2) : 0.0f;
         const float hang = m_hang[i];
@@ -295,15 +304,15 @@ void SeatedPose::update(const SeatRig& s, float dt, Pose& pose) {
             const Vec3 along = rotate(tq, Vec3(0, -1, 0));
             const Vec3 top = normalizeSafe(up - along * dot(up, along), up);
             const float L1 = rig.upperArmLen, L2 = rig.forearmLen;
-            // As far along as the arm goes with an easy elbow.
-            const float over = 0.080f * rig.plan.at(BodyZone::Thigh).z + 0.040f * rig.handScale;
+            // As far along as the arm goes with an easy elbow, over the skin of
+            // a thigh that is thinner towards the knee.
+            const float thick = rig.plan.at(BodyZone::Thigh).z, far = 0.84f * (L1 + L2);
             const Vec3 sh = pose.worldPos[rig.upperarm[i]];
-            float t = 0.80f;
-            Vec3 wrist;
-            for (int n = 0; n < 11; ++n, t -= 0.05f) {
-                wrist = a + along * (t * rig.thighLen) + top * over + right * (out * 0.012f * rig.hipScale);
-                if (length(wrist - sh) < 0.84f * (L1 + L2)) break;
-            }
+            const Vec3 line = a + right * (out * 0.012f * rig.hipScale) + top * (0.080f * thick + 0.046f * rig.handScale);
+            const float dc = dot(line - sh, along);
+            const float t = clampf((std::sqrt(std::max(0.0f, dc * dc - dot(line - sh, line - sh) + far * far)) - dc)
+                                   / std::max(rig.thighLen, 0.01f), 0.30f, 0.88f);
+            const Vec3 wrist = line + along * (t * rig.thighLen) + top * (lerpf(0.030f, -0.012f, t) * thick);
             const Vec3 pole = right * (out * 0.80f) - fwd * 0.75f - up * 0.25f;
             // Fingers along the thigh and a little inwards, following its slope.
             const Vec3 f = normalizeSafe(along - right * (out * 0.22f) - top * 0.10f, along);
@@ -328,10 +337,23 @@ void SeatedPose::update(const SeatRig& s, float dt, Pose& pose) {
         const Vec3 radial = normalizeSafe(grip - s.wheelHub, up);
         const Vec3 axis = rotate(s.wheelRot, Vec3(0, 0, 1));
         const Vec3 tangent = normalizeSafe(cross(axis, radial), fwd);
+        if (s.grip) {
+            // Up the rim lies the thumb, the palm on the outside of it and a little
+            // on the driver's side, and the fingers close round the far side.
+            const float out = (i == 0) ? -1.0f : 1.0f, kTilt = 0.60f, k = rig.handScale;
+            const Vec3 z = tangent * -1.0f;
+            const Vec3 x = (radial * std::cos(kTilt) + axis * std::sin(kTilt)) * out;
+            const Vec3 y = cross(z, x);
+            const Vec3 wrist = grip + x * (out * 0.036f * k) + y * (0.083f * k);
+            twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], wrist, pole, L1, L2,
+                      ikMinReach(L1, L2), 0.99f, -1.0f, &z);
+            pose.localRot[rig.hand[i]] = conjugate(pose.worldRot[rig.lowerarm[i]]) * quatFromBasis(x, y, z);
+            continue;
+        }
         const Quat handWorld = boneLook(tangent * ((i == 0) ? 1.0f : -1.0f), axis);
         const Vec3 palm = rotate(handWorld, Vec3(0, 0, 1));
         twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], grip, pole, L1, L2,
-                  0.06f, lerpf(0.995f, 0.980f, own), own > 0.0f ? -1.0f : 1.0f, &palm);
+                  0.06f, lerpf(0.995f, 0.980f, own), own > 0.0f || s.elbows ? -1.0f : 1.0f, &palm);
         pose.localRot[rig.hand[i]] = conjugate(pose.worldRot[rig.lowerarm[i]]) * handWorld;
     }
 

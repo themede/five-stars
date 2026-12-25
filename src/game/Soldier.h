@@ -33,9 +33,12 @@ public:
     bool load(Renderer& gfx, const std::string& dir, std::string& error, const ForgeLook& look = ForgeLook());
     void release();
     bool valid() const { return m_lod[0].body.indexCount > 0; }
+    // The hands have finger joints (anim/Hands.h), so a fist is closed with them
+    // and not by folding the skin of the whole hand (fistClench).
+    bool hasFingers() const { return m_fingers; }
 
     // Bones have to be set already. Leaves no surface bound.
-    void drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead = false, float speech = 0) const;
+    void drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead = false) const;
     static constexpr int kPedestrianLooks = 12;
     void drawPedestrian(Renderer& gfx, float cameraDist, bool depthOnly,
                         int outfit, int complexion, float flinch) const;
@@ -54,6 +57,7 @@ private:
     struct Level { GpuMesh body; GpuMesh rifle; GpuMesh head; };
     Level          m_lod[kLods];
     GpuMesh        m_crowdDepth;
+    bool           m_fingers = false;
     SurfaceTexture m_bodyMaps;
     SurfaceTexture m_rifleMaps;
     SurfaceTexture m_headMaps;

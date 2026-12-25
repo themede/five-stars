@@ -14,6 +14,7 @@ void Character::init(const Vec3& pos, float yaw) {
     m_hurtScale = 1.0f;
     m_heatScale = 1.0f;
     m_winded = false;
+    m_panting = 0.0f;
     m_gaitUsed = 1;
     m_gaitCap = 2;
     m_recover = 0.0f;
@@ -70,12 +71,16 @@ void Character::applyPhysique(const Physique& p) {
     config.brake       *= a;
     config.cutWalk     *= a;
     config.cutRun      *= a;
+    config.plantAccel  *= a;
 
     const float t = p.turnScale();
     config.turnRateStand *= t;
+    config.turnRateDash  *= t;
     config.turnRateWalk  *= t;
+    config.turnRateJog   *= t;
     config.turnRateRun   *= t;
     config.turnAccel     *= t;
+    config.turnAccelRun  *= t;
 
     m_st.maxSpeed = config.sprintSpeed;
     publishSpeed();
@@ -177,15 +182,23 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // The legs are not a tap. Sprinting is work, and a body that has been
     // doing it cannot keep the top gait. Recovery is faster standing still
     // than jogging it off.
-    if (hasInput && gait >= 2)
+    // It is the sprinting that costs, not the wish: a winded runner still asked
+    // to sprint is jogging, pants for a while and then gets his breath back in it.
+    if (hasInput && gait >= 2 && !m_winded)
         m_effort = saturate(m_effort + dt / 9.0f);
-    else if (hasInput)
+    else if (hasInput && gait >= 2) {
+        m_panting = std::max(0.0f, m_panting - dt);
+        if (m_panting <= 0.0f) m_effort = saturate(m_effort - dt / 9.0f);
+    } else if (hasInput)
         m_effort = saturate(m_effort - dt / 5.5f);
     else
         m_effort = saturate(m_effort - dt / 3.2f);
 
     const float spent = saturate(m_effort + 0.70f * m_strain);
-    if (spent > 0.90f) m_winded = true;
+    if (spent > 0.90f) {
+        if (!m_winded) m_panting = 3.0f;
+        m_winded = true;
+    }
     if (spent < 0.52f) m_winded = false;
 
     if (!m_down) {
@@ -208,11 +221,11 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // the gait does.
     gaitSpeed *= m_mediumSpeed * m_hurtScale * m_heatScale;
 
-    // A winded jog is not a fresh one. As the legs empty out the body sinks
-    // toward a walk rather than clipping from a sprint to a jog in one frame.
+    // Somebody hurt who has run himself empty sinks toward a walk. Healthy legs
+    // still jog: a sprint that ends slower than a jog is no use to anybody.
     if (useGait == 1 && spent > 0.75f)
         gaitSpeed = lerpf(gaitSpeed, config.walkSpeed * m_mediumSpeed * m_hurtScale * m_heatScale,
-                          saturate((spent - 0.75f) / 0.25f));
+                          saturate((spent - 0.75f) / 0.25f) * saturate(m_strain / 0.40f));
     else if (useGait >= 2)
         gaitSpeed *= lerpf(1.0f, 0.84f, saturate((m_effort - 0.55f) / 0.35f));
     gaitSpeed *= lerpf(1.0f, 0.70f, m_recover);
@@ -240,8 +253,17 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     float walkU = saturate(m_st.speed / std::max(config.walkSpeed, 0.25f));
     float runU  = saturate((m_st.speed - config.walkSpeed) /
                            std::max(config.sprintSpeed - config.walkSpeed, 0.25f));
-    float maxTurnRate = lerpf(config.turnRateStand,
-                              lerpf(config.turnRateWalk, config.turnRateRun, runU),
+    // Running is another matter: the feet are off the ground half the time.
+    const float jogU = saturate((m_st.speed - 1.25f * config.walkSpeed) /
+                                std::max(config.jogSpeed - 1.25f * config.walkSpeed, 0.25f));
+    const float runs = (m_aimLock ? 0.0f : 1.0f) * smoothstep01(jogU) * (1.0f - m_st.crouch);
+    const float overJog = saturate((m_st.speed - config.jogSpeed) /
+                                   std::max(config.sprintSpeed - config.jogSpeed, 0.25f));
+    // Somebody told to run off the other way throws himself round to it.
+    const bool dash = hasInput && useGait > 0 && !m_aimLock && m_st.crouch < 0.05f;
+    float maxTurnRate = lerpf(dash ? config.turnRateDash : config.turnRateStand,
+                              lerpf(lerpf(config.turnRateWalk, 0.82f * config.turnRateWalk, runU),
+                                    lerpf(config.turnRateJog, config.turnRateRun, overJog), runs),
                               smoothstep01(walkU));
 
     // A near reversal is a pivot: allow a sharper heading change, but the
@@ -260,10 +282,21 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
 
     float desiredAngVel = 0.0f;
     if (hasInput || m_aimLock)
-        desiredAngVel = clampf(turnError * config.turnGain, -maxTurnRate, maxTurnRate);
+        desiredAngVel = clampf(turnError * lerpf(config.turnGain, config.turnGainRun, runs),
+                               -maxTurnRate, maxTurnRate);
 
-    m_st.angVel = damp(m_st.angVel, desiredAngVel, config.turnAccel, dt);
+    m_st.angVel = damp(m_st.angVel, desiredAngVel,
+                       lerpf(config.turnAccel, config.turnAccelRun, dash ? std::max(runs, 1.0f - walkU) : runs), dt);
     m_st.yaw = wrapPi(m_st.yaw + m_st.angVel * dt);
+
+    const Vec3 before = m_st.velocity;
+    const float holds = saturate((grip - 0.30f) / 0.55f);
+    // The speed comes round with the body. Not in a reversal: nobody runs a
+    // half circle to go back, he stops on a foot and leaves the other way.
+    if (!m_aimLock && hasInput && m_st.speed > 0.1f) {
+        const float hairpin = smoothstep01((std::fabs(turnError) - 1.75f) / 0.70f);
+        m_st.velocity = rotate(Quat::rotY(m_st.angVel * dt * config.carry * (1.0f - hairpin) * holds), m_st.velocity);
+    }
 
     // --------------------------------------------------------------- velocity
     Vec3 fwd(std::sin(m_st.yaw), 0.0f, std::cos(m_st.yaw));
@@ -273,6 +306,26 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // (Aiming is exempt: there the facing is pinned, not steered.)
     float turnCost = m_aimLock ? 0.0f : saturate(std::fabs(turnError) / PI);
     float speedScale = lerpf(1.0f, config.turnSlowdown, turnCost * turnCost);
+    // A runner brakes into a corner at once, not over his next strides.
+    const float corner = smoothstep01((std::fabs(turnError) - 0.50f) / 1.90f);
+    // How much of a runner he is goes by the speed, and the speed by this: taken at the
+    // speed of the moment, the two chased each other and he shook at every frame of a
+    // tight turn. So it is the speed at which they agree.
+    float intoCorner = lerpf(1.0f, config.turnBrakeRun, runs * corner);
+    if (runs > 0.0f && corner > 0.0f) {
+        const float top = m_targetSpeedSmoothed;
+        const auto braked = [&](float v) {
+            const float j = saturate((v - 1.25f * config.walkSpeed) /
+                                     std::max(config.jogSpeed - 1.25f * config.walkSpeed, 0.25f));
+            return lerpf(1.0f, config.turnBrakeRun, smoothstep01(j) * (1.0f - m_st.crouch) * corner);
+        };
+        float lo = 0.0f, hi = 1.0f;
+        for (int k = 0; k < 12; ++k) {
+            const float mid = 0.5f * (lo + hi);
+            (braked(mid * top) > mid ? lo : hi) = mid;
+        }
+        intoCorner = 0.5f * (lo + hi);
+    }
     if (m_aimLock) speedScale *= 0.62f;                  // you do not sprint while aiming
 
     float targetSpeed = hasInput ? gaitSpeed * inputMag * speedScale : 0.0f;
@@ -330,12 +383,12 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     else if (targetSpeed < m_targetSpeedSmoothed - 0.15f)
         m_targetSpeedSmoothed = damp(m_targetSpeedSmoothed, targetSpeed, 1.55f, dt);
     else
-        m_targetSpeedSmoothed = damp(m_targetSpeedSmoothed, targetSpeed, 3.40f, dt);
+        m_targetSpeedSmoothed = damp(m_targetSpeedSmoothed, targetSpeed, useGait > 0 ? 7.0f : 3.40f, dt);
 
     // Free movement follows the facing (no strafing); while aiming the body is
     // locked to the camera and the feet are allowed to go sideways.
     Vec3 targetVel = m_aimLock ? moveDir * m_targetSpeedSmoothed
-                               : fwd * m_targetSpeedSmoothed;
+                               : fwd * (m_targetSpeedSmoothed * intoCorner);
     if (!hasInput) targetVel = Vec3();
 
     // Standing still is Coulomb friction, not the walking brake. The brake
@@ -355,8 +408,11 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     // of the body is still a runner, squared so the mass only shows at
     // speed. A 180 is a choice - that one still uses the full brake.
     const float stopU = saturate(m_st.speed / std::max(config.sprintSpeed, 1.0f));
+    // A walker lets the last step carry him: stopped inside a tenth of a second the
+    // body stands while its feet are still a stride apart.
+    const float strolls = 1.0f - smoothstep01((m_st.speed / std::max(config.walkSpeed, 0.25f) - 1.0f) / 0.8f);
     const float stopRate = lerpf(config.brake, config.brake * config.coast,
-                                 stopU * stopU);
+                                 stopU * stopU) * lerpf(1.0f, 0.42f, hasInput || m_aimLock ? 0.0f : strolls);
     const bool launching = hasInput && !reversing &&
                            m_targetSpeedSmoothed > m_st.speed;
     float rate = !hasInput ? stopRate
@@ -366,7 +422,7 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
     if (launching) {
         const float launchU = saturate(m_st.speed /
             std::max(config.walkSpeed, 0.25f));
-        rate *= lerpf(config.depart, 1.0f, launchU * launchU);
+        rate *= lerpf(useGait > 0 ? config.departRun : config.depart, 1.0f, launchU * launchU);
         rate *= lerpf(1.0f, 0.45f, m_recover);
     }
     rate *= lerpf(0.35f, 1.0f, grip) * m_mediumAccel;   // ice / wet: long slides, lazy starts
@@ -386,12 +442,17 @@ void Character::update(const Vec3& moveDirIn, int gait, float dt) {
         const float alongT = dot(targetVel, fwd);
         const float busy   = saturate(std::fabs(side0) /
                                       (0.70f * std::max(config.walkSpeed, 0.25f)));
-        const float alongRate = rate * lerpf(1.0f, 0.22f, busy);
+        const float alongRate = rate * lerpf(1.0f, 0.55f, busy);
         const float cut = lerpf(config.cutWalk, config.cutRun, stopU * stopU)
                         * lerpf(0.35f, 1.0f, grip) * m_mediumAccel;
         const float along = moveTowards(along0, alongT, alongRate * dt);
         const float side  = moveTowards(side0, 0.0f, cut * dt);
         m_st.velocity = fwd * along + right * side;
+        // Turned, braked and pushed off with the same two feet.
+        if (hasInput && runs > 0.0f) {
+            const float most = lerpf(40.0f, config.plantAccel, runs) * lerpf(0.35f, 1.0f, grip);
+            m_st.velocity = before + clampLength(m_st.velocity - before, most * dt);
+        }
     }
     m_st.velocity.y = 0.0f;
 

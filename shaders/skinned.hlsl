@@ -43,7 +43,7 @@ VSOut VSMain(VSIn i)
     VSOut o;
     float3 bindPos = i.pos;
     float3 bindNrm = i.nrm;
-    applyFaceMotion(bindPos, bindNrm, i.mat.w);
+    applyFaceMotion(bindPos, bindNrm, i.mat.w, i.col);
     applyHairMotion(bindPos, i.mat.w, i.col);
     float3 bindTan = i.tan.xyz;
     applyFingerCurl(bindPos, bindNrm, bindTan, i.mat.w);
@@ -144,20 +144,15 @@ float2 irisOffset(float2 p, float2 uv, float2 d) {
 }
 void expression(float3 p, float2 uv, bool female, inout float3 base, inout float rough) {
     if (p.z<52 || abs(p.x)>53 || p.y>17 || p.y< -89) return;
-    float t = gCamPos.w;
     float x = abs(p.x);
     float2 e = float2(x-(female ? 32.2 : 31.7),p.y);
     if (abs(e.y)<12 && abs(e.x)<18) {
-        // Brief fixation, smooth saccade and a slower vertical adjustment.
-        float u = .69*t+.067*sin(t*3.3);
-        float stepN = floor(u);
-        float2 prev = sin(float2(2.1,3.6)*stepN);
-        float2 next = sin(float2(2.1,3.6)*(stepN+1));
-        float2 gaze = lerp(prev,next,smoothstep(.87,.954,frac(u)))*float2(2.36,.84) - float2(0,female ? .45 : .90);
+        float2 gaze = clamp(gFaceEyes.zw*float2(12.5,11), float2(-3.6,-1.6), float2(3.6,1.4)) - float2(0,female ? .45 : .90);
+        if (p.x < 0) gaze.x = gFaceEyes.z*12.5;
         float curve = saturate(1-e.x*e.x/205);
         float hi = (female ? 6.1:4.6)*curve-.82;
         float lo = -(female ? 4.7:4.1)*curve-.54;
-        float blink = blinkWeight(t);
+        float blink = saturate(p.x > 0 ? gFaceEyes.x : gFaceEyes.y);
         float lid = lerp(hi,lo-1.6,blink);
         float sclera = smoothstep(lo-.5,lo+.43,e.y)*(1-smoothstep(hi-.5,hi+.45,e.y))*smoothstep(0,.24,curve);
         float2 offset = irisOffset(p.xy,uv,-gaze);
@@ -172,12 +167,129 @@ void expression(float3 p, float2 uv, bool female, inout float3 base, inout float
         rough=lerp(rough,.21,sclera*(1-closed));
         rough=lerp(rough,.55,closed);
     }
-    float open = jawAmount(t);
+    float open = saturate(gFaceMouth.x*2.6);
     float seam = p.y + 62.0 - .9*smoothstep(9,26,x);
     float arch = saturate(1-x*x/543);
     float gap = (1-smoothstep(.10,1.27,abs(seam)-1.08*arch*open)) * arch * smoothstep(.08,.43,open);
     float tooth = smoothstep(.18,.85,seam)*smoothstep(.45,.76,open)*(1-smoothstep(11,19,x));
     base=lerp(base,lerp(float3(.047,.008,.009),float3(.49,.39,.31),tooth),gap);
+}
+
+// ------------------------------------------------------------------ an eyeball
+// Painted here, not in the atlas: at a hand's breadth the iris is still sharp,
+// and it sits behind the cornea, so it shifts with the view as a real one does.
+float eyeHash(float2 p) { return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453); }
+// Value noise round the pupil: `cells` fibres to a turn, no seam.
+float eyeFibre(float turn, float cells, float r) {
+    float2 q = float2(turn*cells, r), i = floor(q), f = q-i; f = f*f*(3-2*f);
+    float a = fmod(i.x,cells), b = fmod(i.x+1,cells);
+    return lerp(lerp(eyeHash(float2(a,i.y)),eyeHash(float2(b,i.y)),f.x), lerp(eyeHash(float2(a,i.y+1)),eyeHash(float2(b,i.y+1)),f.x), f.y);
+}
+float eyeNoise(float2 p) {
+    float2 i = floor(p), f = p-i; f = f*f*(3-2*f);
+    return lerp(lerp(eyeHash(i),eyeHash(i+float2(1,0)),f.x), lerp(eyeHash(i+float2(0,1)),eyeHash(i+1),f.x), f.y);
+}
+float3 eyeSrgb(float r, float g, float b) { return pow(float3(r,g,b),2.2); }
+
+float3 irisColour(float2 p, bool woman, float side) {
+    float r = length(p), turn = atan2(p.y,p.x)/6.2831853 + .5 + (side > 0 ? .37 : 0);
+    turn = frac(turn);
+    float fibre = .55*eyeFibre(turn,58,r*2.6) + .45*eyeFibre(turn,131,r*4.1+7), crypt = eyeFibre(turn,23,r*4.6+3);
+    float3 outerC = woman ? eyeSrgb(.23,.29,.28) : eyeSrgb(.29,.34,.37);
+    float3 midC   = woman ? eyeSrgb(.38,.45,.41) : eyeSrgb(.46,.51,.53);
+    float3 inC    = woman ? eyeSrgb(.49,.42,.25) : eyeSrgb(.47,.42,.34);
+    float3 rimC   = woman ? eyeSrgb(.10,.14,.15) : eyeSrgb(.13,.17,.21);
+    float3 c = lerp(inC, midC, smoothstep(.36,.60, r + .20*(fibre-.5)));
+    c = lerp(c, outerC, smoothstep(.62,.95, r + .10*(fibre-.5)));
+    c *= .60 + .80*fibre;
+    c *= 1 - .38*smoothstep(.62,.86,crypt)*smoothstep(.35,.5,r);
+    c = lerp(c, rimC, smoothstep(.80,.99,r)*.88);
+    float hole = .275 + .20*saturate(gFaceMore.x);
+    return c*smoothstep(hole-.025, hole+.035, r) + .0015;
+}
+
+// The lids' edges over the ball, millimetres from its centre: x outwards.
+float2 lidEdges(float x, bool woman, float2 shut) {
+    float up = woman ? 2.7-(x > 0 ? .034:.050)*x*x : 3.4-(x > 0 ? .046:.036)*x*x;
+    float lo = woman ? -5.2+(x > 0 ? .027:.017)*x*x : -4.3+(x > 0 ? .019:.012)*x*x;
+    float meet = lerp(lo,up,.14);
+    return float2(lerp(up,meet,shut.x), lerp(lo,meet,shut.y));
+}
+
+struct EyeSurface { float3 base, N; float rough, ao, clear; };
+EyeSurface eyeball(float3 rest, int tag, float3 V) {
+    EyeSurface e;
+    bool woman = faceIsWoman(tag);
+    float side = rest.x < 0 ? -1.0 : 1.0, R = woman ? 5.45 : 5.65;
+    float3 q = (rest-float3(0,1.678,0))*1000.0 - faceBall(tag,side);          // the ball as modelled: it looks along +z
+    float3 hx = normalize(gBones[6][0].xyz), hy = normalize(gBones[6][1].xyz), hz = normalize(gBones[6][2].xyz);
+    float3 v = gazeUnturn(float3(dot(V,hx),dot(V,hy),dot(V,hz)),side);
+    float3 h = gazeTurn(q,side);
+    float rho = length(q.xy), glass = 1-smoothstep(R-.35,R+.65,rho);
+
+    float3 bulge = normalize(float3(q.xy, max(q.z-5.24,.1))), n = normalize(lerp(normalize(q),bulge,glass));
+    // Through the cornea to the iris behind it.
+    float3 ray = refract(-v,bulge,1/1.34);
+    float2 at = q.xy + ray.xy*((10.05-q.z)/min(ray.z,-.25))*step(q.z,99);
+    float r = length(at)/R;
+    float3 iris = irisColour(at/R, woman, side);
+    float3 l = gazeUnturn(float3(dot(gLightDir.xyz,hx),dot(gLightDir.xyz,hy),dot(gLightDir.xyz,hz)),side);
+    iris *= 1 + .55*dot(at/R, -l.xy)*saturate(l.z+.3);                        // light gathers on the far side of the bowl
+
+    float out_ = h.x*side, red = smoothstep(6.5,13.5,abs(h.x)+.25*abs(h.y));
+    float3 white = lerp(eyeSrgb(.75,.72,.71), eyeSrgb(.74,.58,.55), .8*red);
+    float2 w = float2(atan2(q.y,q.x*side)*5.5, rho*.42);
+    float vein = abs(eyeNoise(w*float2(2.1,1.1)+9*eyeNoise(w*1.3)) - .5);
+    white = lerp(white, eyeSrgb(.70,.36,.34), (1-smoothstep(.0,.045,vein))*.42*smoothstep(6.5,11,rho));
+    e.base = lerp(white, iris, 1-smoothstep(R-.45,R+.30,rho));
+    e.clear = glass;
+    e.rough = lerp(.20,.055,glass);
+
+    // The lids shade the ball: most of the look of an eye that sits in a head.
+    float2 lid = lidEdges(out_, woman, lidClosure(side));
+    float above = saturate((lid.x-h.y+.15)/3.6), below = saturate((h.y-lid.y+.2)/1.5);
+    e.ao = lerp(.30,1,pow(above,.62))*lerp(.62,1,below)*lerp(1,.62,smoothstep(8.5,13,abs(h.x)));
+    float3 hn = gazeTurn(n,side);
+    // a line of tears along the lower lid
+    float tear = exp(-pow((h.y-lid.y-.15)/.34,2)); hn = normalize(hn + float3(0,.45*tear,0)); e.rough = lerp(e.rough,.07,tear);
+    e.N = normalize(hn.x*hx + hn.y*hy + hn.z*hz);
+    return e;
+}
+
+// Folds a face makes as it moves: slopes of the skin in millimetres per
+// millimetre, head frame; z is how deep in a fold the point lies.
+float3 faceFolds(float3 p, bool woman) {
+    float x = abs(p.x), side = p.x < 0 ? -1.0 : 1.0, deep = woman ? .6 : 1.0;
+    float3 g = 0;
+    // the forehead, when the brows go up
+    float raise = saturate(max(gFaceBrow.x*(1-smoothstep(22,40,x)), gFaceBrow.y*smoothstep(8,26,x)))*deep;
+    if (raise > .02 && p.y > 18) {
+        float w = (p.y + 2.2*sin(x*.11+1.0) + 1.2*sin(p.x*.23))/7.6, s, c; sincos(6.2832*w,s,c);
+        float a = raise*smoothstep(20,29,p.y)*(1-smoothstep(47,58,p.y))*(1-smoothstep(38,54,x))*saturate(.65+.6*sin(p.x*.13+floor(w)*2.3));
+        float cut = pow(.5+.5*c,4.0); g.y += .85*a*s*cut*1.6; g.z += a*cut;
+    }
+    // between the brows, when they come together
+    float knit = max(gFaceBrow.z,0)*deep;
+    if (knit > .02) {
+        float d = (x-5.2-.10*(p.y-12))/1.5, a = knit*exp(-d*d)*smoothstep(2,9,p.y)*(1-smoothstep(21,30,p.y));
+        g.x += side*d*a*.85; g.z += a;
+    }
+    // round the outer corner of the eye
+    float squeeze = saturate(max(gFaceBrow.w,0)*.9 + .25*max(gFaceMouth.z,0))*lerp(.8,1.0,deep);
+    float2 q = float2(x-42.0, p.y+2.0); float r = length(q);
+    if (squeeze > .02 && q.x > 0) {
+        float s, c, turn = atan2(q.y,q.x); sincos(turn*11.0+.8,s,c);
+        float cut = pow(.5+.5*c,3.0), a = squeeze*smoothstep(4,7.5,r)*(1-smoothstep(13,20,r))*(1-smoothstep(.8,1.3,abs(turn)));
+        g.xy += float2(-side*q.y,q.x)/max(r,1.0)*s*cut*a*.8; g.z += a*cut*.8;
+    }
+    // from the wing of the nose past the corner of the mouth
+    float grin = saturate(max(gFaceMouth.z,0) + .5*gFaceMore.y);
+    if (grin > .02 && p.y < -30 && p.y > -72) {
+        float t = (-36.0-p.y)/30.0, line_ = 20.0 + 15.5*pow(saturate(t),.8), d = (x-line_)/2.3;
+        float a = grin*exp(-d*d)*smoothstep(-.12,.12,t)*(1-smoothstep(.72,1.12,t));
+        g.x += side*d*a*.75; g.z += a*.8;
+    }
+    return g;
 }
 
 float4 PSMain(VSOut i) : SV_Target
@@ -196,14 +308,16 @@ float4 PSMain(VSOut i) : SV_Target
         raw == SLICE_GUM || raw == SLICE_LOWERGUM) slice = 0;
     if (raw == SLICE_LASHUP || raw == SLICE_LASHLO) slice = SLICE_HAIR;
     bool eye = (raw == SLICE_SCLERA || raw == SLICE_IRIS || raw == SLICE_UNIQUE_EYE);
-    bool portrait = raw==104 || raw==105;
+    bool portrait = faceIsHead(raw), live = faceIsLive(raw), ball = faceIsBall(raw);
     float3 headPoint = portraitLocal(i.rest,raw);
-    bool unique = (portrait || raw==106 || raw == SLICE_UNIQUE || raw == SLICE_UNIQUE_SKIN || raw == SLICE_UNIQUE_EYE || raw == SLICE_UNIQUE_CLOTH);
+    bool unique = (portrait || raw==106 || raw == SLICE_UNIQUE || raw == SLICE_UNIQUE_SKIN || raw == SLICE_UNIQUE_EYE || raw == SLICE_UNIQUE_CLOTH) && !ball;
     bool nail = (raw == SLICE_NAIL || (raw >= 50 && raw <= 54));
     if (raw >= 40 && raw <= 44) slice = 0;
     if (raw == 32 || raw == 33) slice = 1;
     if (raw == 34 || raw == 35) slice = 2;
     if (hairCardClip(i.uv, i.mat.w)) clip(-1);
+    if (strandClip(i.col, i.mat.w, i.clip.xy)) clip(-1);
+    if (raw == 106) baseColor = gTint.rgb;          // the vertex colour is the strand, not a pigment
 
     // A scanned surface for this material if one was loaded, the invented
     // detail map if not - never both, because they perturb the same normal
@@ -221,13 +335,27 @@ float4 PSMain(VSOut i) : SV_Target
                 // Tint a dyed fabric by its luminance without losing the yarn.
                 float yarn=dot(baseColor,float3(.26,.58,.16));
                 float3 jacket=gTint.rgb*clamp(3.7*yarn+.062,.04,1.35);
+                // light wool stays undyed: the sleeves, the stripes, the stars of the yoke
+                jacket=lerp(jacket,baseColor,.85*smoothstep(.30,.52,yarn));
                 float3 jeans=baseColor*lerp(float3(.77,.82,.95),gTint.rgb,.28);
-                baseColor=lerp(jeans,jacket,smoothstep(.965,1.05,i.rest.y));
+                baseColor=lerp(jeans,jacket,smoothstep(.922,.934,i.rest.y));
+            } else if (raw==SLICE_UNIQUE_SKIN) {
+                baseColor *= gDetailParams.rgb;     // bare hands go with the face, not with the jacket
             } else {
-                baseColor *= (portrait && roughness>.69) ? pow(max(gTint.rgb,.1),3) : gTint.rgb;
+                baseColor *= portrait ? lerp(gTint.rgb, pow(max(gTint.rgb,.1),3), smoothstep(.60,.72,roughness)) : gTint.rgb;
             }
-            if (portrait) expression(headPoint,i.uv,raw==105,baseColor,roughness);
+            if (portrait && !live) expression(headPoint,i.uv,raw==105,baseColor,roughness);
+            if (portrait && headPoint.z > 30 && (!live || headPoint.y > -25 || i.col.z < .02)) {
+                float3 fold = faceFolds(headPoint,faceIsWoman(raw));
+                N = normalize(N - fold.x*normalize(gBones[6][0].xyz) - fold.y*normalize(gBones[6][1].xyz));
+                baseColor *= 1 - float3(.20,.27,.30)*fold.z; ao *= 1 - .35*saturate(fold.z);
+            }
         }
+    }
+    else if (ball)
+    {
+        EyeSurface e = eyeball(i.rest,raw,normalize(gCamPos.xyz-i.wpos));
+        baseColor = e.base; N = e.N; roughness = e.rough; metallic = 0; ao = e.ao;
     }
     else if (!eye && !nail)
     {
@@ -246,7 +374,7 @@ float4 PSMain(VSOut i) : SV_Target
 
     // Rain wets skin and cloth too, strongest on the surfaces that face the
     // sky. No snow build-up here - the body keeps moving, so nothing settles.
-    float wet = saturate(gWet.x) * lerp(0.45, 1.0, saturate(N.y * 0.5 + 0.5));
+    float wet = ball ? 0 : saturate(gWet.x) * lerp(0.45, 1.0, saturate(N.y * 0.5 + 0.5));
     baseColor *= lerp(1.0, 0.68, wet);
     roughness  = lerp(roughness, 0.10, wet);
 
@@ -257,7 +385,7 @@ float4 PSMain(VSOut i) : SV_Target
                  raw == SLICE_GUM || raw == SLICE_LOWERGUM || (raw >= 40 && raw <= 44) ||
                  raw == SLICE_UNIQUE_SKIN);
     bool hair = (raw == SLICE_HAIR || raw == SLICE_HAIRCARD || raw == SLICE_LASHUP || raw == SLICE_LASHLO);
-    float sss = skin ? 1.0 : 0.0;
+    float sss = skin ? (portrait || raw == SLICE_UNIQUE_SKIN ? 2.0 : 1.0) : 0.0;
 
     // Hair's GGX lobe is the dull body of the strand. The glint is added
     // below as Kajiya-Kay; leaving the cap at 0.36 roughness is what made
@@ -296,7 +424,41 @@ float4 PSMain(VSOut i) : SV_Target
         baseColor = pigment;
     }
 
+    if (raw == SLICE_UNIQUE_SKIN) {
+        // Hands take the complexion of the face: painted alone they came out
+        // orange, and the baked shade of a cupped palm nearly black.
+        baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .66), 0) * float3(1.0,1.03,1.08);
+        ao = lerp(1.0, ao, .55);
+    }
+    if (portrait && skin) {
+        // The portraits were lit warm; under the game's own sun that is orange.
+        baseColor = max(lerp(dot(baseColor,float3(.2126,.7152,.0722)).xxx, baseColor, .84), 0) * float3(.985,1.0,1.03);
+        // Shine where a face has it: brow, nose, lips; and pores that break it up.
+        float ax = abs(headPoint.x), front = smoothstep(20,60,headPoint.z);
+        float lips = exp(-pow((headPoint.y+62)/8.5,2)-pow(ax/22,2)*1.2)*front;
+        float zone = max(exp(-pow(ax/13,2)-pow((headPoint.y+22)/22,2)), .75*exp(-pow(ax/34,2)-pow((headPoint.y-42)/20,2)))*front;
+        shadeRough = saturate(shadeRough - .10*zone - .13*lips);
+        float mm = length(fwidth(headPoint)), near = 1-smoothstep(.10,.34,mm);
+        if (near > 0) {
+            float eyes = exp(-pow((ax-32)/17,2)-pow(headPoint.y/9,2))*front;
+            float cheek = exp(-pow((ax-24)/22,2)-pow((headPoint.y+30)/20,2))*front;
+            float4 s = portraitPores(headPoint,.82) + .55*portraitPores(headPoint+37,.47);
+            float k = near*(.45+.55*max(cheek,zone))*(1-lips)*(1-.85*eyes);
+            float3 slope = s.x*normalize(gBones[6][0].xyz) + s.y*normalize(gBones[6][1].xyz) + s.z*normalize(gBones[6][2].xyz);
+            N = normalize(N + (slope - N*dot(slope,N))*k*.085);
+            baseColor *= 1 - .10*k*saturate(s.w);
+        }
+    }
     if (scalp) shadeRough = .94;
+    float strandId = 0, strandAt = 0;
+    if (raw == 106) {
+        // Each fibre is a small cylinder with its own shade; roots sit in the dark.
+        strandCover(i.col, strandId, strandAt);
+        baseColor *= lerp(.66,1.34,strandId) * lerp(.70,1.0,smoothstep(.0,.18,i.col.x));
+        N = normalize(N + normalize(i.tan.xyz)*strandAt*.9);
+        baseColor *= lerp(.50,1.06,ao);                // the lower layers are shaded from lamps as well as from the sky
+        shadeRough = .88;
+    }
     float3 c = shadeSurface(N, i.wpos, baseColor, shadeRough, metallic, ao, i.clip.xy, sss);
 
     float3 V = normalize(gCamPos.xyz - i.wpos);
@@ -307,23 +469,25 @@ float4 PSMain(VSOut i) : SV_Target
 
     if (skin)
     {
+        // A hand is lit by the same rules as the face it is held up to.
+        bool living = portrait || raw == SLICE_UNIQUE_SKIN;
         // Blood in the shadow. The scatter table softens the terminator;
         // this tints what is left so a cheek in shade goes red, not grey.
-        float blood = saturate(-NoL) * (portrait ? .41 : 1.0);
+        float blood = saturate(-NoL) * (living ? .41 : 1.0);
         c *= lerp(float3(1.0, 1.0, 1.0), float3(1.18, 0.82, 0.72), blood * 0.40);
 
         // Oil layer. Skin is a rough body under a thin smoother coat; one
         // roughness cannot be both, which is why a face goes waxy or chalk.
         float3 H = normalize(V + L);
         float oil = pow(saturate(dot(N, H)), 72.0) * saturate(NoL) * sh;
-        c += gLightColor.rgb * oil * (portrait ? .054 : .11);
+        c += gLightColor.rgb * oil * (living ? .085 : .11);
 
         // Fill from the sky, on the side the sun does not reach, and a rim
         // of the same sky so the silhouette is not a flat cutout.
         float fill = saturate(-NoL * 0.45 + 0.18);
-        c += gSky.rgb * baseColor * fill * 0.22;
+        c += gSky.rgb * baseColor * fill * (living ? .07 : 0.22);
         float rim = pow(1.0 - NoV, 2.6) * saturate(0.35 + NoL);
-        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * 0.40;
+        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * (living ? .06 : .40);
 
         // Thin skin in backlight: ears, nose wings, lips. Curvature is the
         // same estimate the Penner table uses, so a cheek (broad) stays
@@ -331,11 +495,24 @@ float4 PSMain(VSOut i) : SV_Target
         float curv = length(fwidth(N)) / max(length(fwidth(i.wpos)), 1e-5);
         float thin = saturate((curv - 8.0) / 14.0);
         float back = saturate(-NoL);
-        c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * (portrait ? .055 : .17);
-        if (portrait) {
-            c += baseColor*gSky.rgb*.40*saturate(.55+.45*NoV);
-            c += sqrt(max(baseColor,0)) * gSky.rgb*.064*(1-saturate(NoL));
+        c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * (living ? .055 : .17);
+        if (living) {
+            // Only a breath of extra sky. More, and the face shines in a shadow
+            // that everything round it lies in, and looks cut out and pasted.
+            c += baseColor*gSky.rgb*.09*ao*saturate(.55+.45*NoV);
         }
+    }
+    else if (raw == 106)
+    {
+        // Light runs along a fibre: a white lobe off its surface and a wider,
+        // coloured one that went through it, both moved towards root or tip by
+        // the scales, and each fibre a little out of step with the next.
+        float3 T = fiberDir(N, i.tan);
+        float jitter = (strandId - .5)*.16;
+        float open = sh*smoothstep(-.35,.55,NoL)*lerp(.6,1.0,ao);
+        c += gLightColor.rgb*(kajiya(T,L,V,90.0,N*(.07+jitter))*.030 + baseColor*kajiya(T,L,V,16.0,N*(-.10+jitter))*.30)*open;
+        c += gSky.rgb*(baseColor*.55 + .012)*kajiya(T,float3(0,1,0),V,10.0,N*jitter)*ao;
+        c += baseColor*gLightColor.rgb*sh*pow(saturate(dot(V,-L)),4.0)*.55;   // sun through the edge of the hair
     }
     else if (raw == SLICE_UNIQUE_CLOTH)
     {
@@ -344,13 +521,13 @@ float4 PSMain(VSOut i) : SV_Target
         // Its colour is the cloth's own, lifted - a dyed fibre scatters its dye.
         float up = saturate(N.y * 0.5 + 0.5);
         float fill = saturate(0.42 - NoL * 0.45) * lerp(0.35, 1.0, up) * ao;
-        c += gSky.rgb * baseColor * fill * 0.55;
+        c += gSky.rgb * baseColor * fill * 0.12;
         float3 H = normalize(V + L);
         float3 tint = lerp(baseColor, sqrt(max(baseColor, 0.0)), 0.55);
         float sheen = sheenLobe(saturate(dot(N, H)), saturate(NoL), max(NoV, 0.05), 0.42);
         c += tint * gLightColor.rgb * sheen * saturate(NoL) * sh * 0.85;
         float graze = pow(1.0 - NoV, 3.0);
-        c += tint * gSky.rgb * graze * ao * 0.55;
+        c += tint * gSky.rgb * graze * ao * 0.16;
     }
     else if (raw == SLICE_UNIQUE)
     {
@@ -401,13 +578,25 @@ float4 PSMain(VSOut i) : SV_Target
         c += gSky.rgb * F * 0.45;
     }
 
-    if (portrait && headPoint.z>53) {
+    if (ball) {
+        // The lids keep the sun off the top of the ball. A soft window hangs in
+        // the cornea wherever the light is, as in any photograph of a face.
+        float light = saturate(dot(gSky.rgb,float3(.26,.58,.16))*2.7+.09);
+        c *= lerp(.55,1,ao);
+        c += baseColor*light*.24*ao;
+        float side = i.rest.x < 0 ? -1.0 : 1.0;
+        float3 mirror = reflect(-V,N), up = normalize(gBones[6][1].xyz), across = normalize(gBones[6][0].xyz);
+        float2 pane = float2(dot(mirror,across)+.16, dot(mirror,up)-.42);
+        float window = (1-smoothstep(.13,.21,abs(pane.x)))*(1-smoothstep(.12,.20,abs(pane.y)))*smoothstep(.012,.03,abs(pane.x+.02));
+        c += light*(.42*window + float3(.045,.072,.093)*smoothstep(-.1,.7,dot(mirror,up)))*ao*saturate(roughness < .12 ? 1 : .35);
+    }
+    if (portrait && !live && headPoint.z>53) {
         float2 eyeUV = float2(abs(headPoint.x)-(raw==105 ? 32.2:31.7),headPoint.y);
         float facing = smoothstep(.16,.73,NoV);
         float light = saturate(dot(gSky.rgb,float3(.26,.58,.16))*2.7+.09);
         float radius = max(0,1-eyeUV.x*eyeUV.x/192.0);
         float opening = smoothstep(.15,.8,radius)*(1-smoothstep(3.35,5.5,abs(eyeUV.y)/max(.14,radius)));
-        float wet = (1-blinkWeight(gCamPos.w))*opening*facing;
+        float wet = (1-saturate(headPoint.x > 0 ? gFaceEyes.x : gFaceEyes.y))*opening*facing;
         // The corneal reflection moves with view and light, independently
         // of the iris. Attenuate in darkness and behind the upper lid.
         float side = headPoint.x<0 ? -1 : 1;
@@ -416,8 +605,16 @@ float4 PSMain(VSOut i) : SV_Target
         float glint = exp(-dot(catchUV,catchUV)*2.18);
         float sky = exp(-dot(catchUV*float2(.28,1.13),catchUV*float2(.28,1.13)));
         c += wet*light*(float3(.045,.072,.093)*sky + .55*glint + baseColor*.35);
+    }
+    if (portrait && headPoint.z>53) {
+        float light = saturate(dot(gSky.rgb,float3(.26,.58,.16))*2.7+.09);
         float lip = 1-smoothstep(6,12,abs(headPoint.y+62));
         c += float3(.014,.008,.007)*lip*(1-smoothstep(16,26,abs(headPoint.x)))*light;
+    }
+    // No sky reaches the inside of a mouth, whatever the terms above assume.
+    if (live && headPoint.y < -25) {
+        c *= lerp(1.0, saturate(ao*1.15), saturate(i.col.z*1.4));
+        c *= lerp(1.0, float3(.62,.30,.28), smoothstep(.02,.25,i.col.z)*(1-smoothstep(.82,.96,i.col.z)));     // the wet side of a lip: red, not the sky's grey
     }
     c = applyFog(c, i.wpos);
     return float4(c, 1.0);

@@ -10,12 +10,16 @@
 #endif
 #include <windows.h>
 #include <string>
+#include "KeyMap.h"
+#include "../input/Keys.h"
 
 namespace pm {
 
 class Window {
 public:
-    bool create(const wchar_t* title, int width, int height);
+    // `borderless` covers the whole monitor and ignores the size: what a player
+    // means by full screen, without taking the display mode away from Windows.
+    bool create(const wchar_t* title, int width, int height, bool borderless = false);
     void destroy();
 
     // Pumps messages. Returns false when the app should quit.
@@ -25,11 +29,20 @@ public:
     int  width()  const { return m_width; }
     int  height() const { return m_height; }
     bool resized();                        // consumes the resize flag
+    bool resizePending() const { return m_resized; }
     void setTitle(const std::wstring& s);
 
     // ---- input ----
-    bool keyDown(int vk)     const { return m_keys[vk & 0xFF]; }
-    bool keyPressed(int vk)  const { return m_keys[vk & 0xFF] && !m_keysPrev[vk & 0xFF]; }
+    // By the default name of the key: the player may have moved it (KeyMap.h).
+    bool keyDown(int vk)     const { return !m_muted && rawDown(keyMap().physical(vk)); }
+    bool keyPressed(int vk)  const { return !m_muted && rawPressed(keyMap().physical(vk)); }
+    // The key itself, for menus: arrows, Enter, Escape and the click on a
+    // button stay where they are whatever the game's keys are set to.
+    bool rawDown(int vk)     const { return m_keys.down(vk); }
+    bool rawPressed(int vk)  const { return m_keys.pressed(vk); }
+    int  anyPressed()        const { for (int i = 1; i < 256; ++i) if (rawPressed(i)) return i; return 0; }
+    // While a menu is up the game hears no keys at all.
+    void setKeysMuted(bool on) { m_muted = on; }
     float mouseDX() const { return m_mouseDX; }
     float mouseDY() const { return m_mouseDY; }
     float wheel()   const { return m_wheel; }
@@ -38,7 +51,7 @@ public:
     float mouseX()  const { return m_mouseX; }
     float mouseY()  const { return m_mouseY; }
 
-    void beginFrame();                     // latch previous key state, clear deltas
+    void beginFrame();                     // forget the presses already seen, clear deltas
     void setMouseCaptured(bool capture);
     bool mouseCaptured() const { return m_captured; }
     // A click normally takes the mouse back for the camera. Anything that owns
@@ -58,9 +71,9 @@ private:
     bool m_captured = false;
 
     bool  m_clickToCapture = true;
+    bool  m_muted = false;
 
-    bool  m_keys[256]     = {};
-    bool  m_keysPrev[256] = {};
+    Keys  m_keys;
     float m_mouseDX = 0, m_mouseDY = 0, m_wheel = 0;
     float m_mouseX = -1, m_mouseY = -1;
 };

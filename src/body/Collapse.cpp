@@ -6,6 +6,7 @@
 //  rotX(-). rotZ(-) lifts the left arm out to its side, rotZ(+) the right.
 // =============================================================================
 #include "Collapse.h"
+#include "Probe.h"
 #include "HitReact.h"
 #include "../phys/Static.h"
 #include <algorithm>
@@ -189,8 +190,8 @@ void Collapse::probeWall(const BodySense& s) {
     const Vec3 chest = s.at(Part::Chest).pos, hip = s.at(Part::Pelvis).pos;
     const float reach = (cfg.wallReach + 0.12f) * m_k;
     SurfaceHit hi, lo;
-    if (!s.world->raycast(chest, chest + back * reach, hi) || std::fabs(hi.normal.y) > 0.35f) return;
-    if (!s.world->raycast(hip, hip + back * reach, lo) || std::fabs(lo.normal.y) > 0.35f) return;
+    if (!probeWorld(*s.world, chest, chest + back * reach, hi) || std::fabs(hi.normal.y) > 0.35f) return;
+    if (!probeWorld(*s.world, hip, hip + back * reach, lo) || std::fabs(lo.normal.y) > 0.35f) return;
     m_wallN = normalizeSafe(flat(hi.normal), back * -1.0f);
     if (dot(m_wallN, back) > -0.55f) return;                // more along it than against it
     m_wallAt = hi.point;

@@ -58,10 +58,10 @@ recompiles and overwrites the `.spv`, with no rebuild.
 | `V` | swap the parked car for the next of the seven |
 | `G` | repair the car and raise the knocked-down barriers |
 | `T` | demo autopilot (goes through all the gaits, turns and shooting by itself; at the wheel it has its own autopilot) |
-| `` ` `` | **dev panel**: weather, time of day, render, debugging. While it is open, the mouse belongs to it; `Esc` closes the panel first |
+| `` ` `` | **studio panel**: weather, time of day, world, graphics, debugging. While it is open, the mouse belongs to it; `Esc` closes the panel first |
 | `F12` | save a frame to `shot<n>.bmp` (from the swap chain, not from the screen) |
 | `F9` | reset |
-| `Esc` | release the mouse, a second time — quit |
+| `Esc` | pause menu (`-menu <page>` starts in it): go on, controls, picture and sound, save, quit |
 
 Online (two windows on one machine or two machines on a LAN):
 
@@ -97,11 +97,15 @@ In the water:
 | `Ctrl` | dive: exhale and a stroke downwards |
 | `Space` | push upwards, for air |
 
+City art of the Village, how its sets are made and what turns it off: [city/art.md](city/art.md).
+
 Command line flags: `-demo -skel -ik -wire -car -sea -fists -noscan`
 `-nosoldier` (the previous player body), `-aim` (hold the aim without a mouse, for
 screenshots), `-weapon <1..6>` (which weapon to start with)
 (`-fists` — start with empty hands; under `-demo` the character works the punching bag by
 itself)
+`-rt off|low|high` turns on ray tracing on a card that can, see
+[render/RAYTRACING.md](render/RAYTRACING.md);
 and the weather: `-clear -cloudy -overcast -fog -rain -storm -snow -blizzard`.
 The `-night` flag starts at 21:30, when the lamps are lit.
 The `-dev` flag opens the dev panel right at startup (`-dev 3` — right on the needed
@@ -133,13 +137,16 @@ src/render/PostFX.*      HDR target, metering, adaptation, bloom, tonemapping
 src/render/IBL.*         sky capture into a cubemap, prefiltering, BRDF LUT
 src/render/Textures.*    procedural detail maps (height → normal)
 src/render/SSAO.*        depth prepass, ambient occlusion, contact shadows
+src/render/RtEffects.*   ray traced shadows, reflections, ambient light, and their denoiser
+src/gpu/RayScene.*       acceleration structures over the renderer's own meshes
 src/render/Shadows.*     shadow cascade fitting
 src/render/Gltf.*        glTF 2.0 import and export (static geometry)
 src/render/Json.*        a small JSON reader, just enough for glTF
 src/render/ShaderUtil.*  HLSL → SPIR-V: prebuilt .spv, and when the source is edited — dxcompiler.dll at runtime
 src/render/MeshBuilder.* procedural geometry of the body and the scene
 src/render/Camera.*      third-person camera on a spring
-src/render/DevUI.*       on-screen overlay: font atlas, 2D quads, immediate-mode widgets
+src/render/DevUI.*       on-screen overlay: fonts, rounded shapes, immediate-mode widgets
+src/render/Quality.h     the four quality presets, for the panel and the command line
 src/game/DevPanel.*      dev panel: weather, clock, render, debugging — what it shows
 src/game/Hud.*           game overlay: the crosshair is the cone, the speedometer is the chassis
 src/anim/Skeleton.*      bone hierarchy, pose, human rig (26 bones, scaled to height)
@@ -189,10 +196,16 @@ src/net/Wire.h           packets: pose, handshake, hit — numbers, not JSON
 src/net/Socket.*         a single UDP datagram
 src/net/Session.*        host / join / LAN, 20 Hz snapshot, interpolation
 src/net/Remotes.*        the other player as Character + Locomotion in this city
+src/world/StreetProps.*  models in place of the street furniture boxes
+src/world/Terrain.*, Grass.*  painted ground and what grows on it
+src/world/RoadsLayout.*, RoadsVisual.*  asphalt, kerbs, walks, covers
+src/world/Facades*       houses in place of the building boxes
+src/world/CityTrees.*    grown trees and flower beds
 shaders/pbr.hlsli        BRDF, IBL, shadeSurface
 shaders/ibl.hlsl         environment generation
 shaders/prepass.hlsl     depth and normals
 shaders/ao.hlsl          AO and contact shadows
+shaders/rt_*             ray tracing: the scene, the traced passes, the denoiser, skinning
 shaders/post.hlsl        the whole HDR back end in one file
 shaders/water.hlsl       sea surface: Gerstner, reflection, absorption, foam
 shaders/                 the rest of the HLSL
@@ -242,7 +255,8 @@ is pinned to the camera, and velocity is decoupled from the facing direction —
 way does strafing not break the inertial model. `Locomotion::applyAimLayer()` turns the
 chest and head further to the aim elevation and solves two-bone IK of **both arms** to
 the grip and the fore-end. The layer is computed last, on top of the finished gait, and
-is blended in by weight — so the step underneath it carries on living.
+is blended in by weight — so the step underneath it carries on living. Guns and fists on the
+move, with the numbers: [movement/arms.md](movement/arms.md), `tests/arms_move.cpp`.
 
 **Weather → sea.** `water.setWind(weather.out().wind)`: the wind builds the wave
 spectrum, and the sea follows it with a real delay — a storm does not raise the waves at
@@ -663,6 +677,14 @@ has fallen is not hit.
 **Wiring.** `Crowd::resolveFight` is called **after** `animate`, for the same reason that
 `resolve` comes after `think`: the pose delivers the punch, so the pose has to exist. The
 player arrives there from the street — he is not in the crowd, but his fist is the same.
+What he is hit for comes off the `playerHealth` it is given; it returns nothing, so that the
+same blow cannot be taken off a second time outside.
+
+**Whose fist it was.** `Crowd::punches()` lists every blow of the last `resolveFight`: who
+threw it (`by`, 0 is the player), who took it, the health it cost and whether it was the
+last of it. The crowd fights among itself, so a health bar that went down is not evidence
+against the player: `reportFists` (`src/game/FistCrime.h`) tells the police only of the
+blows that are his.
 
 ### Test
 
@@ -677,6 +699,10 @@ do not fall through the asphalt.
 ```bash
 cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\melee_fight.cpp src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp src\world\Ground.cpp src\world\Water.cpp /Fobuild\tobj\ /Fe:build\melee_fight.exe
 ```
+
+`tests/fist_crime.cpp` — two strangers fight, and one kills another, next to an unarmed
+player and nothing is reported; the player's own punch is still an assault, a murder, a
+policeman hit and a policeman killed. Run it with `node tools/phys/ctest.js fist_crime --wx`.
 
 ### Low frame rate and NaN (`tests/slow_frames.cpp`, `tests/state_guard.cpp`)
 
@@ -1046,7 +1072,7 @@ process with half the engine reports that the engine started, not that the thing
 works — and when someone else's module is mid-edit, it does not report even that.
 
 ```bash
-cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\" tests\damage_view.cpp src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp src\game\CarBody.cpp src\damage\Deform.cpp src\damage\Debris.cpp src\damage\VehicleDamage.cpp src\damage\Breakable.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp /Fobuild\tobj\ /Fe:build\damage_view.exe /link user32.lib gdi32.lib
+cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\" tests\damage_view.cpp src\core\Window.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp src\game\CarBody.cpp src\damage\Deform.cpp src\damage\Debris.cpp src\damage\VehicleDamage.cpp src\damage\Breakable.cpp src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp /Fobuild\tobj\ /Fe:build\damage_view.exe /link user32.lib gdi32.lib
 ```
 
 In the game itself: `-wreck` starts the car already wrecked, `G` repairs it and raises the
@@ -2715,110 +2741,61 @@ tracers (they bloom), but not so much the debug overlay: in a very dark scene it
 brighter. That "separate LDR pass after `present`" now exists: the dev panel (below)
 occupies it, and the lines could be sent through it too if wanted.
 
-## Dev panel (`src/render/DevUI.*`, `src/game/DevPanel.*`)
+## Studio panel (`src/render/DevUI.*`, `src/game/DevPanel.*`)
 
-Opened with the `` ` `` key (or the `-dev` flag, otherwise you cannot catch it in a
-screenshot; `-dev 3` opens the fourth tab at once). Five tabs, **Weather, Time, World,
-Render, Debug**, with mouse and arrows, right in the frame. The panel is dragged by its
-title so that it does not cover what you are looking at.
+Opened with the `` ` `` key (or the `-dev` flag, which is also the only way to get it into a
+`-shot`; `-dev 3` opens the fourth page). A rail of five pages on the left: **Weather, Time,
+World, Graphics, Debug**. The header is the drag handle and always shows the frame rate, the
+clock and the weather; the cross, `Esc` or the same key closes it.
 
-All of this hung on keys before too: `K` cycled the weather, the comma wound the clock,
-eight function keys toggled eight render flags. What the panel adds is not power but
-**visibility**: which preset is set now, how far the transition has got, whether
-auto-exposure is on, where the wind is blowing. A hotkey says nothing about that, and you
-cannot poke a finger at the window title.
+The panel does nothing by itself. Every row points at the variable the engine already runs on,
+so a value changed with a hotkey shows up on the same frame, and anything that is an action
+(reset, screenshot, shader rebuild, repair, next car, close) is a flag in `DevBindings` that
+the application carries out where it handles the key. A row or a card with a hotkey shows it.
 
 ### Where it is drawn
 
-Into the **backbuffer, after tonemapping and before `Present`**, through the hook
-`Renderer::setOverlay(fn, user)`, a single function pointer; the renderer does not know
-what is behind it. This matters in principle: the panel is not part of the scene and must
-not be exposed, bloomed, blurred by depth of field or smeared by TAA. Its colours are
-straight sRGB and go into the frame as they are. And **it does appear in the F12
-screenshot**, because the screenshot is read from the same backbuffer.
+Into the back buffer after tone mapping and before present, through
+`Renderer::setOverlay(fn, user)`: the panel must not be exposed, bloomed or smeared by TAA, and
+it does land in screenshots. The HUD, the minimap, the dialogue box, the showcase and the
+skeleton viewer draw through the same layer, so they share its fonts and its smooth lines.
 
-### Font
+### Shapes and text in one draw call
 
-The atlas is rasterised by GDI, once, at startup, into a DIB: `Consolas` at the required
-size, white on black, `ANTIALIASED_QUALITY`, then any channel is taken as coverage and
-uploaded into `R8_UNORM`. A home-made bitmap font would be a table of magic numbers for
-the Latin alphabet alone; here it is thirty lines, a real typeface at the monitor's DPI,
-and **Cyrillic comes included** (the atlas has ASCII, `°`, `•` and the whole `А`…`ё`
-block, 164 glyphs in a 16×11 grid).
+A vertex carries either a glyph (uv into the atlas) or a **rounded box** (offset from the
+centre, half size, radius, stroke, softness), and `devui.hlsl` computes the box's coverage from
+the distance to its edge. A corner, a switch, a shadow and a diagonal line are the same
+primitive, sharp at any DPI, with no textures.
 
-In the last four rows of the atlas lies a block of pure white: **a rectangle is the same
-quad, only with UVs into that block**. So the whole panel is one draw call with one state
-setup. The sampler is point: glyphs are drawn at exactly the size they were rasterised,
-and filtering would only smear GDI's anti-aliasing.
+The atlas has five faces, rasterised by GDI at start-up: body, strong, title, small, and the
+Windows icon font (Segoe Fluent Icons, or MDL2 on Windows 10). They are **proportional**: use
+`measureText`, never a character count. A code point missing from `kTextRanges` in
+`DevUI.cpp` prints as `?`; a new icon goes into `uiicon` and `kIcons`.
 
-Strings are **wide everywhere** (`const wchar_t*`). The compiler converts a narrow
-literal in a UTF-8 source into the execution charset, which is the system code page, so
-Cyrillic in `const char*` depends on the build settings. UTF-16 does not.
+Strings are wide everywhere, and a .cpp with Cyrillic in it needs a UTF-8 BOM: a narrow literal
+goes through the system code page.
 
-### Immediate mode
+### Layout
 
-There is no retained state: every frame the caller says what it wants to see, the widget
-reads the mouse and keyboard, **writes straight into the variable it was given**, and
-lays out its vertices. There is no shadow copy, so a value changed by an old hotkey is
-visible in the panel the same frame, not "synced some day".
+Immediate mode: a widget lays itself out, tests the mouse and writes the value in one call.
+Plates whose height is known only at the end are reserved first and written afterwards.
 
-The panel background cannot be emitted until the last row has been laid out, so it is
-emitted as a placeholder, and `endPanel()` writes the corners into the already finished
-vertices. Cheaper than laying out the panel twice, and needs no second draw call.
+* `beginWindow / endWindow`: the rail, the header and a body that **scrolls** when the page is
+  taller than the screen. Rows are cut at the edge of the body and cannot be clicked past it.
+* `beginCard / endCard` group rows; `stat` tiles pair up two to a line; `choice` is a grid with
+  every option in sight.
+* The wheel scrolls the page. `Shift` + wheel turns the slider under the cursor: otherwise
+  rolling down a page would change every slider that passed under the pointer.
+* Arrows move the focus and bring its row into view, left and right change the value, `Enter`
+  presses. The focus ring shows only while the keyboard is being used.
+* `beginPanel`, `section` and `tabs` are still there for small tool windows.
 
-Pages are **tabs, one at a time**. Not out of love for tabs: five expanded sections are
-twice the height of the window, and a row you have to scroll past the bottom edge to
-reach is a row nobody will find. The panel is as tall as its longest page, not as their
-sum. The collapsible `section()` also stayed: it is for nested groups inside a page.
+### Quality presets
 
-The title is the drag handle, so the panel position is passed **by pointer**
-(`beginPanel(title, &x, &y, w)`): the panel moves by writing into the caller's variables
-and stays where it was dragged. The handle is deliberately **not a widget**: it is not in
-the keyboard traversal order, because nobody "arrows over" to the edge of a window. While
-dragging, the position is clamped so that the title strip always stays on screen: there
-would be no way to get back a panel that had gone past the edge.
-
-The graph (`plot`) is not a widget either: it draws a ring buffer and takes no input. The
-ring is unrolled from the head, so the old data is always on the left; a bar above the
-scale is painted in the warning colour, and a budget line is drawn across the graph. The
-question a frame graph answers is not "how many milliseconds" but "did we fit or not",
-and without the 16.7 ms line it does not answer it.
-
-A row with a hotkey shows it itself (`keyHint`): the hint is placed at the right edge of
-the label column, where nothing is drawn. A panel that hides the keys trains you out of
-using them, and a key is faster than a panel.
-
-### Mouse
-
-The panel takes the cursor: `Window::setClickToCapture(false)` for as long as it is open,
-otherwise the first click on a checkbox would go to the camera capturing the mouse. Game
-input does not suffer: shooting and punching hang on `mouseCaptured()` anyway. The wheel,
-while the panel is open, belongs to it (nudging the slider under the cursor), not to
-camera zoom. `Esc` first closes the panel and only then means "release the mouse" and
-"quit".
-
-### What is on it
-
-| tab | what can be turned |
-|---|---|
-| Weather | preset (all eight) `K` and four quick buttons, auto cycle `L`, temperature offset, wind direction and multiplier, **accumulation speed** (how long puddles and snowdrifts take to build up), a "lightning now" button; readouts: temperature, body core and skin, fire (cells and heat), wind, precipitation mm/h, moisture and water film, snow, grip, particles |
-| Time | hour (step of one minute, label `hh:mm`) `, .`, dawn/noon/sunset/night, running clock `N` and its speed ("a day in N seconds"), sun height and which of the three light modes the frame is in |
-| World | repair car and barriers `G`, change car `V`, demo autopilot `T`, road graph `F3`; readouts: traffic (cars, km/h, stopped, wrecked), people, debris, sea (Hs, state, level, spray) |
-| Render | bloom `F6` and its strength, TAA `Y`, SSR `F10`, AO `F4`, DOF, motion blur and its strength, point lamp shadows `F11`, wireframe `F2`, tonemapper `F8`, auto exposure `F7` and compensation `[ ]`, contrast, saturation, grain; readouts: exposure, metering, MSAA, environment rebuilds |
-| Debug | **frame time graph** with a 16.7 ms line, skeleton `F1`, IK overlay `F3`, demo `T`; buttons "Reset" `F9`, "Frame" `F12`, "Shaders" `F5`; worst frame in the ring, fps, people and cars |
-
-The panel does nothing by itself: reset, screenshot, shader recompile, car repair and car
-change it only **requests** with a flag in `DevBindings`, and the application carries
-them out in exactly the same place where it handles `F9`, `F12`, `F5`, `G` and `V`.
-Otherwise the behaviour of the button and of the key would drift apart, and a panel that
-recreates the character itself from the middle of drawing reaches into the whole
-application. For the same reason traffic and debris arrive at the panel as **numbers**,
-not as pointers to their engines: printing how many cars are on the road does not require
-including the traffic module.
-
-The frame graph is **always** recorded, whether the panel is open or not: a hitch that
-starts being recorded only after the panel is opened is a hitch you can no longer go back
-for.
+`src/render/Quality.h` holds low, medium, high and ultra, once: the Graphics page and the
+`-quality` flag (which the launcher passes) both read it. A preset switches only effects that
+cost frame time; exposure, contrast and the tone mapper are taste and stay as they are. "Back to
+the picture as at start" returns to what this run began with, flags included.
 
 ### Test
 
@@ -2828,22 +2805,97 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include tests\devui_panel
    /Fobuild\tobj\ /Fe:build\devui_panel.exe user32.lib gdi32.lib
 ```
 
-No device is created at all: `DevUI::initHeadless()` supplies the metrics and nothing
-else, and not a single line of the test reaches the GPU. What is checked is a class of
-errors a screenshot does not show: **the row is drawn there, and the hit is computed
-here**. An immediate-mode widget lays itself out and tests the hit in one and the same
-call, which is why being off by a row is so easy to do and so hard to notice: the panel
-looks perfect, and the checkbox one row up gets toggled.
+No device is created. Each check aims a synthetic click at the rectangle the layout reported a
+frame earlier, which is the bug a screenshot cannot show: drawn here, tested there. Covered:
+the slider's groove and its number, option arrows, buttons, folding, tabs, dragging, the
+keyboard, and for the window: scrolling to both ends, rows out of sight not answering, the
+focus always brought into view, the rail, the cross and the choice grid.
 
-Each check aims a synthetic click at the rectangle the layout itself returned a frame
-earlier (`DevUI::lastRow()`), exactly like a person: saw it, poked it. Checked
-separately: dragging a slider (the value must follow the cursor outside the row as well),
-the `<` `>` arrows with wrap-around, independence of buttons in a row, that holding is
-not a second press, keyboard navigation, collapsing a section (the rows inside cease to
-exist, the panel gets shorter), tabs (a page that is not there cannot be clicked; the
-graph takes no place in the traversal order), dragging the panel by its title together
-with clamping at the screen edge, and `wantsMouse()`: whether the application knows that
-the click is already taken.
+## Pause menu and the player's keys
+
+`Esc` opens `src/game/PauseMenu`. The game asks for keys by their default name
+(`win.keyDown('W')` is "forward"), and `Window` looks the real one up in `src/core/KeyMap.h`,
+so code that reads input knows nothing about rebinding. A new key needs one line in
+`kKeyActions` to appear in the menu. Menus read `rawDown`/`rawPressed`: arrows, Enter and
+Escape never move. No two actions share a key: taking a used one swaps the two, and a debug
+shortcut on a taken key is off meanwhile. `Esc`, `F1`..`F12` and the backtick cannot be taken.
+Every change is written at once to `controls.txt` in the working folder, beside `person.sav`
+(the launcher starts the game in the player's folder, which survives updates and removal).
+
+The world is paused by not running it: the loop shows the last frame again
+(`Renderer::presentHeld`) under the menu, because a zero time step divides by zero in many
+places. Online it keeps running. Picture and sound set here last until the game is closed;
+the launcher's settings are the lasting ones.
+
+Test: `tests/pause_menu.cpp`.
+
+### English and Russian
+
+The text in the code stays as it was written: menus in Russian, what is on screen during play in
+English. `DevUI` passes every string it draws or measures through `tr()` in `src/core/Lang.h`,
+which has a table for each direction. A number is written `#` there, and parts divided by two
+spaces are looked up one by one. A string in no table is drawn as it is, so **a new string needs a
+line there**; `node tests/lang_coverage.js` names the Russian ones that have none.
+
+The language is the one picked in the pause menu (`language` in `controls.txt`), else the
+launcher's `-lang en|ru`, else that of Windows. The launcher has its own table,
+`launcher/lib/lang.ts`, where a missing line does not compile.
+
+## Launcher (`launcher/`)
+
+Installs, updates, checks, configures and starts the game. **Rust (Tauri 2)** does the work,
+**Next.js** exported to plain files is the window; nothing needs Node on the player's machine.
+
+```
+cd launcher
+npm install
+npm run dev              the window alone in a browser, over made-up data (?state=new|none|update)
+npx tauri dev            the real thing
+npx tauri build          src-tauri/target/release/five-stars-launcher.exe and an installer
+```
+
+### Making a release
+
+```
+build.bat Release package
+node tools/release/launcher.js
+node tools/release/pack.js 0.1.0 "what is new | что нового"
+```
+
+`build_pkg/release/` then holds the zip, `manifest.json` with the hash of every file, and the
+installer as `FiveStars-Setup.exe`, the name the download link in the root README.md uses. Upload
+**all three** to a GitHub release, not marked as a pre-release (`latest` skips those): the launcher reads
+`releases/latest/download/manifest.json`. The Files page can point it at any other https
+address or at a `manifest.json` on the disk, and can start a `person.exe` of one's own instead.
+A packaged build (`PM_PACKAGE`) has no source paths in it and runs from its SPIR-V alone. Only
+assets tracked by git are packed, without `assets/people` (test fixtures, one of them CC BY).
+
+### What it promises
+
+* A download that is stopped or cut goes on from the same byte.
+* The archive is checked as a whole, then every file as it is unpacked into `game.new`. Only a
+  complete game is swapped in; until then the old one is untouched, and an update cut between
+  the two renames is put back at the next start.
+* Nothing outside the manifest is written, and no folder without the launcher's own
+  `install.json` is ever deleted.
+* The manifest and the archive come over https, or from this machine. The hashes guard against
+  damage, not against whoever controls the address: packages are not signed.
+* Saves and screenshots are in `player`, apart from the game, and survive updates and removal.
+
+Everything lives in `%LOCALAPPDATA%\com.fivestars.launcher`; `FIVE_STARS_HOME` moves it.
+
+### Flags it uses
+
+`-fullscreen` (borderless), `-res 1600x900`, `-quality low|medium|high|ultra`, `-msaa`,
+`-volume 0..100`, `-novsync`, `-lang en|ru`, and the existing `-name`, `-man`, `-woman`, `-times`, `-village`,
+`-night`, the weather, `-load`, `-host`, `-lan`, `-join`. Flags are matched as whole words after
+the program's own path, so a folder called `my-car` no longer starts the game at the wheel.
+
+### Test
+
+`cargo test` in `launcher/src-tauri`: install, update, rollback, a dropped download, hostile
+archives, foreign folders, the command line. `node launcher/tests/e2e.mjs` clicks through the
+real launcher and the real game.
 
 ## Renderer
 
@@ -2875,7 +2927,7 @@ cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNIC
    src\anim\AnimalRig.cpp src\anim\AnimalGait.cpp src\game\Animal.cpp src\game\CarBody.cpp
    src\damage\Deform.cpp src\damage\VehicleDamage.cpp src\vehicle\Chassis.cpp
    src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp src\gpu\Vk.cpp src\gpu\Gfx.cpp
-   src\render\Renderer.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
+   src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp src\render\IBL.cpp
    src\render\Textures.cpp src\render\SSAO.cpp src\render\Shadows.cpp src\render\Png.cpp
    src\render\Jpeg.cpp src\core\Window.cpp /Fobuild\tobj\ /Fe:build\winding.exe
    /link user32.lib gdi32.lib
@@ -3003,6 +3055,8 @@ The Forge) fill their cache this way from the first run. If the device rejects a
 **Switches and variables:**
 * `-vkvalidate`: the Khronos validation layer, every message is counted and written to
   `vk_validation.txt` on exit. A scripted run requires zero.
+* `PM_GFX_NO_RAYS=1`: the card is taken for one without ray queries (the RTX card on the
+  graphics page greys out, `-rt` is ignored).
 * `PM_GFX_PROFILE=1`: `gfx_profile.txt` with frame time, GPU time by timestamps, wait,
   acquire, submit and present, and per frame the draw calls, pipeline changes, descriptor
   pushes, barriers, passes and new pipelines (the first 120 frames are skipped).

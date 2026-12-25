@@ -1,4 +1,5 @@
 #include "BodyFit.h"
+#include "Hands.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -15,20 +16,21 @@ HeadMarks loftedMarks() { return HeadMarks(); }
 // common.hlsli works with (eyes at 1.678, everything of hers 0.958 of his).
 HeadMarks portraitMarks(bool woman) {
     HeadMarks m;
-    const float eye = 1.678f, k = woman ? 0.958f : 1.0f;
+    // stretch() in forge/lib/portrait/head.h: the sketch's millimetres to the head's.
+    const float eye = 1.678f, k = woman ? 1.030f : 1.085f;
     m.eyeY   = eye;
     m.noseY  = eye - 0.0450f * k;
     m.mouthY = eye - 0.0645f * k;
     m.chinY  = eye - 0.1080f * k;
     m.crownY = eye + 0.1300f * k;
-    m.eyeX   = woman ? 0.0308f : 0.0317f;
-    m.eyeZ   = woman ? 0.0780f : 0.0820f;
+    m.eyeX   = woman ? 0.0290f : 0.0300f;         // ballAt() in live.inl, the middle of the eyeball
+    m.eyeZ   = woman ? 0.0702f : 0.0726f;
     return m;
 }
 
 HeadMarks marksForTag(int tag) {
-    if (tag == 104) return portraitMarks(false);
-    if (tag == 105) return portraitMarks(true);
+    if (tag == 104 || tag == 107 || tag == 109) return portraitMarks(false);
+    if (tag == 105 || tag == 108 || tag == 110) return portraitMarks(true);
     return loftedMarks();
 }
 
@@ -45,7 +47,7 @@ constexpr float kLength[4]    = { 0.871f, 0.950f, 0.980f, 1.0f };
 constexpr float kZygoma[4]    = { 0.730f, 0.860f, 0.930f, 1.0f };
 constexpr float kJaw[4]       = { 0.802f, 0.845f, 0.915f, 1.0f };
 constexpr float kEyes[4]      = { 0.852f, 0.900f, 0.960f, 1.0f };
-constexpr float kNoseH[4]     = { 0.600f, 0.780f, 0.890f, 1.0f };
+constexpr float kNoseH[4]     = { 0.660f, 0.790f, 0.890f, 1.0f };
 constexpr float kNoseW[4]     = { 0.795f, 0.890f, 0.945f, 1.0f };
 constexpr float kNoseD[4]     = { 0.550f, 0.700f, 0.850f, 1.0f };
 constexpr float kUpperLip[4]  = { 0.816f, 0.930f, 0.970f, 1.0f };
@@ -99,37 +101,44 @@ HeadShape headShapeFor(const BodyPlan& mesh, const BodyPlan& person, const HeadM
     // the skull it sits on.
     const Vec3 &a = mesh.at(BodyZone::Head), &b = person.at(BodyZone::Head);
     const float hx = b.x / a.x, hy = person.headSize / mesh.headSize, hz = b.z / a.z;
+    if (!(hy > 0.0f)) return s;
     s.neck[0] = neck.x / hx;
     s.neck[1] = neck.y / hy;
     s.neck[2] = neck.z / hz;
     s.joint = mesh.headY;
-    // A grown face is the mesh's own; a grown neck may still not be.
-    s.on = g.height < 0.9999f || std::fabs(s.neck[0] - 1.0f) + std::fabs(s.neck[1] - 1.0f) + std::fabs(s.neck[2] - 1.0f) > 1.0e-3f;
-    if (!s.on) return s;
+    s.on = true;
     const float yy[5] = { mk.chinY, mk.mouthY, mk.noseY, mk.eyeY, mk.crownY };
     for (int i = 0; i < 5; ++i) s.y[i] = yy[i];
 
-    const float ky = 1.0f / g.height, kx = 1.0f / g.vault, kz = 1.0f / g.length;
-    const float mouth = yy[0] + (yy[1] - yy[0]) * g.lowerFace * ky;
-    const float nose  = mouth + (yy[2] - yy[1]) * g.upperLip * ky;
-    const float eye   = nose  + (yy[3] - yy[2]) * g.noseHeight * ky;
-    s.lift[1] = mouth - yy[1];
-    s.lift[2] = nose - yy[2];
+    const float kx = 1.0f / g.vault, kz = 1.0f / g.length;
+    const float young = saturate((1.0f - g.lowerFace) / 0.18f);
+    // The crown of this mesh is at the person's height (build() sees to it). The
+    // chin and the eyes go where the plan has them, at any age: glasses, masks
+    // and the look are aimed by the plan. Mouth and nose share what is between.
+    const HeadMarks lofted = loftedMarks();             // the head BodyPlan::headSize is a share of
+    const float chin = yy[4] - (lofted.crownY - lofted.chinY);
+    const float eye  = yy[4] - (person.height - person.eyeY) / hy;
+    const float low = (yy[1] - yy[0]) * g.lowerFace, lip = (yy[2] - yy[1]) * g.upperLip, bridge = (yy[3] - yy[2]) * g.noseHeight;
+    const float ky = (eye - chin) / (low + lip + bridge);
+    s.lift[0] = chin - yy[0];
+    s.lift[1] = chin + low * ky - yy[1];
+    s.lift[2] = chin + (low + lip) * ky - yy[2];
     s.lift[3] = eye - yy[3];
     // Slopes: level at the chin and the crown, where the head meets what is not
-    // reshaped; between, the gentler of the two neighbours so nothing folds.
+    // reshaped; between, nearer to the neighbour that is squeezed, so that no
+    // band is squeezed much more than it has to be.
     for (int i = 1; i < 4; ++i) {
         const float l = (s.lift[i] - s.lift[i - 1]) / (s.y[i] - s.y[i - 1]);
         const float r = (s.lift[i + 1] - s.lift[i]) / (s.y[i + 1] - s.y[i]);
-        s.slope[i] = 0.5f * (l + r);
+        s.slope[i] = 0.3f * std::max(l, r) + 0.7f * std::min(l, r);
     }
 
-    s.side[0] = g.jaw * kx;
+    s.side[0] = g.jaw * kx * (1.0f - 0.16f * young);
     s.side[1] = g.jaw * kx;
     s.side[2] = g.zygoma * kx;
     s.side[3] = 0.5f * (g.zygoma + g.vault) * kx;
     s.side[4] = 1.0f;
-    s.front[0] = g.mouth * kx;                // a small chin under a round jaw
+    s.front[0] = g.mouth * kx * (1.0f - 0.20f * young);     // a small chin under a round jaw
     s.front[1] = g.mouth * kx;
     s.front[2] = g.noseWidth * kx;
     s.front[3] = g.eyes * kx;
@@ -141,12 +150,10 @@ HeadShape headShapeFor(const BodyPlan& mesh, const BodyPlan& person, const HeadM
     s.deep[3] = g.eyes * kz;
     s.deep[4] = 1.0f;
 
-    const float young = saturate((1.0f - g.lowerFace) / 0.18f);
     // An eyeball is a ball at any age, and a child's skull is wider than it is
-    // tall: at the eye line the height stretches until the eye is round again,
-    // and the difference is paid between the eye and its neighbours.
+    // tall: round the eye the height stretches until the eye is nearly round.
     const float across = hx * s.front[3];
-    s.slope[3] = lerpf(s.slope[3], clampf(across / hy - 1.0f, s.slope[3], 0.30f), young);
+    s.eyeTall = clampf(0.95f * across / hy - 1.0f - s.slope[3], -0.10f, 0.35f);
     s.eyeX = mk.eyeX; s.eyeZ = mk.eyeZ;
     // The iris is full size by three and the opening nearly so.
     s.eyeGrow = 0.5f * std::max(0.0f, 1.0f / across - 1.0f) * young;
@@ -157,7 +164,7 @@ HeadShape headShapeFor(const BodyPlan& mesh, const BodyPlan& person, const HeadM
     s.cheek  = 0.0060f * young;
     s.brow   = 0.0040f * young;
     s.ridge  = 0.0030f * young;
-    s.corner = 0.11f * young;
+    s.corner = 0.14f * young;
     return s;
 }
 
@@ -178,8 +185,9 @@ Vec3 HeadShape::at(const Vec3& p) const {
     const int i = (p.y > y[1] ? 1 : 0) + (p.y > y[2] ? 1 : 0) + (p.y > y[3] ? 1 : 0);
     const float h = y[i + 1] - y[i], t = saturate((p.y - y[i]) / h);
     const float t2 = t * t, u = t2 * (3.0f - 2.0f * t);
-    const float up = lift[i] * (1.0f - u) + lift[i + 1] * u +
-                     h * t * (1.0f - t) * (slope[i] * (1.0f - t) - slope[i + 1] * t);
+    // The back of the head has no features to move.
+    const float up = (lift[i] * (1.0f - u) + lift[i + 1] * u +
+                      h * t * (1.0f - t) * (slope[i] * (1.0f - t) - slope[i + 1] * t)) * lerpf(0.3f, 1.0f, ramp(-0.060f, 0.040f, p.z));
 
     const float sd = lerpf(side[i], side[i + 1], u);
     const float fr = lerpf(front[i], front[i + 1], u);
@@ -189,8 +197,8 @@ Vec3 HeadShape::at(const Vec3& p) const {
 
     const float sx = p.x < 0.0f ? -1.0f : 1.0f, ax = std::fabs(p.x);
     const Vec3 e(ax - eyeX, p.y - y[3], p.z - eyeZ);
-    const float ef = eyeGrow * bump(e, 0.029f);
-    q += Vec3(sx * e.x, e.y, e.z) * ef;
+    q += Vec3(sx * e.x, e.y, e.z) * (eyeGrow * bump(e, 0.029f));
+    q.y += e.y * eyeTall * bump(Vec3(e.x, 0.65f * e.y, e.z), 0.030f);
 
     const float ny = (p.y - lerpf(y[2], y[3], 0.30f)) / 0.018f, nx = p.x / 0.012f;
     q.z -= nose * std::exp(-nx * nx - ny * ny) * ramp(eyeZ, eyeZ + 0.025f, p.z);
@@ -202,8 +210,9 @@ Vec3 HeadShape::at(const Vec3& p) const {
     q.x -= p.x * corner * bump(Vec3(0.7f * (ax - 0.055f), p.y - (y[1] - 0.014f), 0.7f * (p.z - 0.015f)), 0.040f);
 
     // The lower border of the jaw: from the chin up and back to the nape.
-    const float jawLine = y[0] - 0.012f + 0.83f * (0.090f - clampf(p.z, -0.010f, 0.090f));
-    const float under = ramp(0.0f, 0.050f, jawLine - p.y);
+    const float nape = ramp(0.0f, 0.060f, -p.z);
+    const float jawLine = y[0] - 0.012f + 0.83f * (0.090f - clampf(p.z, -0.010f, 0.090f)) + 0.020f * nape;
+    const float under = ramp(0.0f, 0.050f + 0.020f * nape, jawLine - p.y);
     return lerp(q, Vec3(p.x * neck[0], joint + (p.y - joint) * neck[1], p.z * neck[2]), under);
 }
 
@@ -229,8 +238,8 @@ void HeadShape::pack(Mat4 out[kMatrices]) const {
         { neck[0], neck[1], neck[2], joint } };
     const float c[4][4] = {
         { deep[0], deep[1], deep[2], deep[3] },
-        { deep[4], ridge, corner, 0.0f },
-        { 0.0f, 0.0f, 0.0f, 0.0f },
+        { deep[4], ridge, corner, eyeTall },
+        { lift[0], 0.0f, 0.0f, 0.0f },
         { 0.0f, 0.0f, 0.0f, 0.0f } };
     std::memcpy(out[0].m, a, sizeof a);
     std::memcpy(out[1].m, b, sizeof b);
@@ -273,7 +282,7 @@ int farEnd(const HumanRig& r, int b) {
 
 // No zone is pulled further one way than this over the other. The limit for a
 // texture is 1.35 (textures.md); the joints between zones need the rest.
-constexpr float kPull = 1.28f;
+constexpr float kPull = 1.26f;
 
 bool isFoot(BodyZone z) { return z == BodyZone::Foot || z == BodyZone::Toe; }
 
@@ -320,11 +329,16 @@ void BodyFit::build(const HumanRig& mesh, const HumanRig& person, const HeadMark
         //    becomes chest moves down, until both are squeezed alike at most.
         const size_t neck = (size_t)mesh.neck, chest = (size_t)mesh.chest, head = (size_t)mesh.head;
         const float neckM = pm_[head].y - pm_[neck].y, chestM = pm_[neck].y - pm_[chest].y;
-        const float neckP = pp[head].y - pp[neck].y, chestP = pp[neck].y - pp[chest].y;
+        // The crown of this mesh at the person's height: heads differ in how far
+        // above the joint they end, and the plan knows only the lofted one's.
+        at[head].y = person.plan.height - (marks.crownY - mesh.plan.headY) * person.plan.headSize / mesh.plan.headSize;
+        const float neckP = at[head].y - pp[neck].y, chestP = pp[neck].y - pp[chest].y;
         // A small child's neck is so thin under so big a head that the skin
-        // between them would be drawn out: it stays a tenth thicker than measured.
+        // between them would be drawn out: it stays wider than measured.
         const float cx = flesh(BodyZone::Chest).x;
+        // Wider there means less deep: the girth is the measured one.
         const float nx = std::max(flesh(BodyZone::Neck).x, 0.78f * flesh(BodyZone::Head).x);
+        const float nz = flesh(BodyZone::Neck).z + flesh(BodyZone::Neck).x - nx;
         // (neckP + d) / (neckM nx) = (chestP - d) / (chestM cx)
         const float even = (chestP * neckM * nx - neckP * chestM * cx) / (neckM * nx + chestM * cx);
         const float enough = neckM * nx / kPull - neckP;           // no further than the neck asks for
@@ -337,13 +351,17 @@ void BodyFit::build(const HumanRig& mesh, const HumanRig& person, const HeadMark
         //    modelled round; its shoulders come out as wide as measured ones.)
         const float span = pp[(size_t)mesh.upperarm[1]].x / pm_[(size_t)mesh.upperarm[1]].x;
         const float yoke = lerpf(cx, span, 0.5f);
-        const float ribs = lerpf(flesh(BodyZone::Waist).x, yoke, 0.3f);
+        const float ribs = lerpf(flesh(BodyZone::Waist).x, yoke, 0.5f);
         const float yokeY = (at[neck].y - pp[chest].y) / chestM;
         for (int side = 0; side < 2; ++side) {
             const size_t u = (size_t)mesh.upperarm[side];
             const Vec3 o = pm_[u] - pm_[chest];
             const Vec3 onChest = pp[chest] + Vec3(o.x * yoke, o.y * yokeY, o.z * flesh(BodyZone::Chest).z);
             at[u] = lerp(pp[u], onChest, 0.85f);
+            // The sleeve and the shirt are stretched differently up and down.
+            // Let them agree a little under the joint, where the armpit is.
+            const size_t l = (size_t)mesh.lowerarm[side];
+            at[u].y += 0.012f * ((pp[l].y - at[u].y) / (pm_[l].y - pm_[u].y) - yokeY);
         }
 
         // 3. The ankle. A bare one is 7 cm up, the one in a boot 9: the shoe
@@ -363,7 +381,7 @@ void BodyFit::build(const HumanRig& mesh, const HumanRig& person, const HeadMark
             if (b == mesh.chest) s.x = yoke;
             if (b == mesh.spine2) s.x = ribs;
             if (b == mesh.head) s.y = person.plan.headSize / mesh.plan.headSize;   // the bone ends under the crown of the mesh
-            if (b == mesh.neck) s = Vec3(std::max(s.x, nx), s.y, std::max(s.z, nx));
+            if (b == mesh.neck) s = Vec3(nx, s.y, nz);
             const int par = mesh.skel.bones[i].parent;
 
             if (isFoot(zone)) {
@@ -385,7 +403,7 @@ void BodyFit::build(const HumanRig& mesh, const HumanRig& person, const HeadMark
             if (par > 0) gap = transformPoint(m_local[(size_t)par], pm_[i] - pm_[(size_t)par]) - (pp[i] - pp[(size_t)par]);
             const int far_ = farEnd(mesh, b);
             if (far_ < 0) {                                        // *_end: goes with its parent
-                m_stretch[i] = m_stretch[(size_t)par];
+                m_stretch[i] = par < 0 ? Vec3(1, 1, 1) : m_stretch[(size_t)par];   // the root has nobody to follow
                 m_local[i] = matScale(m_stretch[i]) * matTranslate(gap);
                 continue;
             }
@@ -406,9 +424,16 @@ void BodyFit::build(const HumanRig& mesh, const HumanRig& person, const HeadMark
             }
             // The girth gives in before the cloth is pulled out of shape.
             if (b != mesh.head && zone != BodyZone::Shoulder) {
-                s.x = clampf(s.x, s.y / kPull, s.y * kPull);
-                s.z = clampf(s.z, s.y / kPull, s.y * kPull);
-                s.z = clampf(s.z, s.x / kPull, s.x * kPull);
+                // Skin under a jaw is pulled by the head as well, so a neck gets less.
+                const float pull = b == mesh.neck ? 1.18f : b == mesh.chest ? 1.20f : kPull;
+                // A stout body is as stout as it was measured, and its cloth is
+                // drawn round it: past the limit only a tenth is given up. Weight
+                // does not go to shins and forearms, so there the limit holds.
+                const float over = zone == BodyZone::Shin || zone == BodyZone::Forearm ? 0.0f : 0.9f;
+                const auto hold = [over](float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi + over * (v - hi) : v; };
+                s.x = hold(s.x, s.y / pull, s.y * kPull);
+                s.z = hold(s.z, s.y / pull, s.y * kPull);
+                s.z = hold(s.z, s.x / pull, s.x * kPull);
             }
             m_stretch[i] = s;
 
@@ -453,7 +478,7 @@ Vec3 BodyFit::point(const Vec3& pos, const uint8_t bone[4], const uint8_t weight
     }
     Vec3 q(0, 0, 0);
     for (int k = 0; k < 4; ++k)
-        if (weight[k]) q += transformPoint(m_bind[bone[k]], p) * ((float)weight[k] / 255.0f);
+        if (weight[k]) q += transformPoint(m_bind[rigBone(bone[k])], p) * ((float)weight[k] / 255.0f);
     return q;
 }
 
@@ -481,7 +506,7 @@ FitVertex BodyFit::vertex(const Vec3& pos, const Vec3& nrm, const Vec3& tan,
     v.pos = Vec3(0, 0, 0);
     for (int k = 0; k < 4; ++k) {
         if (!weight[k]) continue;
-        const Mat4& m = m_bind[bone[k]];
+        const Mat4& m = m_bind[rigBone(bone[k])];
         const float w = (float)weight[k] / 255.0f;
         v.pos += transformPoint(m, p) * w;
         for (int i = 0; i < 3; ++i) r[i] += row(m, i) * w;

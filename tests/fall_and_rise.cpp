@@ -448,6 +448,92 @@ static void testHoldDownBlocksRise() {
           b.ctrl.down() ? 1.0 : 0.0);
 }
 
+// A caught foot and a foot on ice are opposite accidents: the one stops the
+// support and the body goes over it, the other sends the support on ahead and
+// the body sits down behind it.
+static void testTripAndSlip() {
+    std::printf("[a trip goes over forwards, a slip goes down on the back]\n");
+    struct Out { bool fell = false; float ahead = 0.0f, hips = 0.0f, hand = 9.0f, knee = 9.0f; };
+    // way: 0 a trip, 1 a slip, 2 a shove in the back
+    const auto go = [](int way, float v, float strength) {
+        Body b;
+        b.init();
+        b.ctrl.setVelocity(Vec3(0.0f, 0.0f, way == 2 ? 0.0f : v));
+        const HitResult r = way == 0 ? b.kd.trip(b.ctrl, strength)
+                          : way == 1 ? b.kd.slip(b.ctrl, strength)
+                          : b.kd.hit(b.ctrl, Vec3(0.0f, 0.0f, v * b.kd.cfg.mass), 1.45f);
+        Out o;
+        o.fell = r != HitResult::None;
+        float below = 0.0f;
+        bool sane = true;
+        run(b, 1.0f / 100.0f, 8.0f, below, sane, [&] {
+            for (int i = 0; i < 2; ++i) {
+                o.hand = std::min(o.hand, b.pose.worldPos[b.rig.hand[i]].y);
+                o.knee = std::min(o.knee, b.pose.worldPos[b.rig.calf[i]].y);
+            }
+            if (b.kd.phase() == FallPhase::Down) {
+                o.ahead = b.pose.worldPos[b.rig.head].z - b.pose.worldPos[b.rig.foot[0]].z;
+                o.hips = b.pose.worldPos[b.rig.pelvis].z;
+            }
+            return !b.kd.active();
+        });
+        return o;
+    };
+    float trip = 9.0f, slip = -9.0f, hand = 9.0f, knee = 9.0f;
+    for (float v : { 1.4f, 3.0f, 6.0f }) {
+        const Out t = go(0, v, 1.0f), i = go(1, v, 1.0f);
+        trip = std::min(trip, t.fell ? t.ahead : 0.0f);
+        slip = std::max(slip, i.fell ? i.ahead : 0.0f);
+        hand = std::min(hand, std::min(t.hand, i.hand));
+        knee = std::min(knee, std::min(t.knee, i.knee));
+    }
+    check(trip > 1.0f, "tripped: the head lies ahead of the feet, metres", trip);
+    check(slip < -1.0f, "slipped: the head lies behind the feet, metres", slip);
+    const Out walk = go(0, 1.4f, 1.0f), sprint = go(0, 6.0f, 1.0f), light = go(0, 6.0f, 0.35f);
+    check(sprint.hips > walk.hips + 1.0f, "a sprint throws further than a walk, metres", sprint.hips - walk.hips);
+    check(sprint.hips > light.hips - 0.05f, "a bad trip no less far than a light one, metres", sprint.hips - light.hips);
+    check(!go(0, 1.4f, 0.35f).fell, "a light one at a walk is only a stumble", 0.0);
+    const Out shove = go(2, 4.0f, 1.0f);
+    check(shove.ahead > 1.0f, "shoved in the back: on its face, metres", shove.ahead);
+    check(std::min(hand, shove.hand) > 0.02f, "no hand in the ground, down or getting up, metres", std::min(hand, shove.hand));
+    check(std::min(knee, shove.knee) > 0.03f, "no knee in the ground either, metres", std::min(knee, shove.knee));
+}
+
+// Whichever side the blow comes from, a body comes to rest on its chest or its
+// back: on its edge one arm and one leg are in the ground and the others stand
+// a metre up in the air.
+static void testLiesFlat() {
+    std::printf("[lies flat, whichever side the blow came from]\n");
+    float high = 0.0f, low = 9.0f, turned = 0.0f;
+    for (int k = 0; k < 12; ++k) {
+        const float a = PI * (float)k / 6.0f;
+        Body b;
+        b.init();
+        b.kd.knock(b.ctrl, Vec3(std::sin(a), 0.0f, std::cos(a)) * 3.0f, 1.2f);
+        float below = 0.0f, t = 0.0f;
+        bool sane = true;
+        run(b, 1.0f / 100.0f, 3.0f, below, sane, [&] {
+            b.kd.holdDown();
+            t += 0.01f;
+            if (t < 2.5f) return false;
+            for (int i = 0; i < 2; ++i)
+                for (int bone : { b.rig.hand[i], b.rig.calf[i], b.rig.foot[i] }) {
+                    high = std::max(high, b.pose.worldPos[bone].y);
+                    low = std::min(low, b.pose.worldPos[bone].y);
+                }
+            return true;
+        });
+        run(b, 1.0f / 100.0f, 8.0f, below, sane, [&] { return !b.kd.active(); });
+        // The controller faces the way the drawn body does when it takes over.
+        const Vec3 l = b.pose.worldPos[b.rig.upperarm[0]], r = b.pose.worldPos[b.rig.upperarm[1]];
+        const float drawn = std::atan2(-(r.z - l.z), r.x - l.x);
+        turned = std::max(turned, std::fabs(wrapPi(drawn - b.ctrl.state().yaw)));
+    }
+    check(high < 0.40f, "highest hand, knee or ankle, metres", high);
+    check(low > -0.02f, "lowest hand, knee or ankle, metres", low);
+    check(turned < 0.10f, "gets up facing where the controller faces, rad", turned);
+}
+
 int main() {
     testShoveIsNotAKnockdown();
     testFall();
@@ -462,6 +548,8 @@ int main() {
     testStrikeIsNotAlwaysAFall();
     testSlopeSlide();
     testHoldDownBlocksRise();
+    testTripAndSlip();
+    testLiesFlat();
 
     std::printf("\n%s (%d failures)\n", g_fail ? "FAILED" : "all good", g_fail);
     return g_fail ? 1 : 0;

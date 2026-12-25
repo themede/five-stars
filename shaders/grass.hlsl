@@ -15,7 +15,7 @@
 #define PM_TERRAIN_SHARED
 #include "terrain.hlsl"
 
-cbuffer CBGrass : register(b12)
+cbuffer CBGrass : register(b9)
 {
     float4 gGrA;       // x time, y blades per tile, z draw distance, w size of a pixel at one metre
     float4 gGrB;       // x full distance, y falloff, z tile size, w zoom (1 at 60 degrees)
@@ -24,8 +24,8 @@ cbuffer CBGrass : register(b12)
     float4 gPush[16];  // xyz, radius
 };
 
-Texture2D gWindMap    : register(t25);    // rg velocity near the ground
-Texture2D gTrampleMap : register(t26);    // r trodden 0..1
+Texture2D gWindMap    : register(t15);    // rg velocity near the ground
+Texture2D gTrampleMap : register(t16);    // r trodden 0..1
 
 float3 grassAmbient(float3 N) { return gIrradiance.SampleLevel(gIblSamp, N, 0).rgb * gIblParams.y; }
 
@@ -43,7 +43,7 @@ float3 grassLamps(float3 wpos, float3 N)
         if (d2 >= range * range) continue;
         float d = sqrt(max(d2, 1e-6));
         float3 L = toL / d;
-        float att = distanceAttenuation(d2, range);
+        float att = distanceAttenuation(d2, range, 0.05);
         if (gLights[i].cone.y > 0.5)
         {
             float t = saturate((dot(-L, gLights[i].dirInner.xyz) - gLights[i].cone.x) / max(gLights[i].dirInner.w - gLights[i].cone.x, 1e-4));
@@ -279,6 +279,7 @@ float3 shadeGrass(float3 N, float3 V, float3 albedo, float ao, float sun, float 
     float2 screen = gScreenAO.Load(int3((int2)pixel, 0)).rg;
     ao *= lerp(1.0, screen.r, 0.75);
     sun *= lerp(1.0, screen.g, 0.8);
+    if (rtOn(RT_SUN)) sun *= lerp(1.0, gScreenAO.Load(int3((int2)pixel, 0)).b, gLightColor.w);
 
     const float3 L = gLightDir.xyz;
     if (dot(N, V) < 0.0) N = normalize(N - V * (dot(N, V) * 1.4));
@@ -465,5 +466,3 @@ float4 PSScatterPre(ScatterOut i) : SV_Target
     if (dot(N, gCamPos.xyz - i.wpos) < 0.0) N = -N;
     return float4(terOct(N), packRoughMetal(i.misc.z, 0.0), dot(i.wpos - gCamPos.xyz, gCamFwd.xyz));
 }
-
-void PSScatterShadow(ScatterOut i) { }

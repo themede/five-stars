@@ -581,6 +581,25 @@ void CarBody::buildCityModel(CarKind kind, const ChassisSpec& spec, const Vec3& 
     for (SimpleMeshData& p : out.lamp) finishMesh(p,0);
 }
 
+CarBody::CityDoor CarBody::cityDoor(CarKind kind, const ChassisSpec& spec, bool left) {
+    CityModel none;
+    const cityCar::Design d(none,spec,kind,Vec3(),false);
+    const float side = left ? -1.f : 1.f;
+    CityDoor r;
+    // The same lines outside() builds the handle, the pull and the sill from.
+    r.grip = Vec3(side*(d.W+.024f),std::min(d.belt-.067f,d.g+.59f*d.H),-.020f*d.L);
+    r.pull = Vec3(side*(d.W-.203f),.5f*(d.belt+d.low)+.102f,.5f*(d.doorEnd+d.doorStart)+.114f);
+    r.sill = Vec3(side*(d.W-.055f),d.low+(d.sport?.113f:.056f),0);
+    r.hingeZ = d.doorEnd;
+    r.rearZ = d.doorStart;
+    r.floorY = d.cab.hip.y-.226f;
+    if (!d.sport) {
+        r.roofY = d.roof-.037f-.042f;
+        r.roofX = d.W*(d.van?.89f:.771f)+.042f;
+    }
+    return r;
+}
+
 void CarBody::buildCityWheel(float r, float width, bool detailed, SimpleMeshData& m) {
     using namespace cityCar;
     m = SimpleMeshData();

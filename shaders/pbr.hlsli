@@ -91,6 +91,7 @@ struct Surface {
     float  reflectance;   // dielectric F0 knob, 0.5 = the usual 4%
     float  sss;           // 0 opaque, 1 skin
     float  curvature;     // 1/metres, measured from the shading normal
+    float  soft;          // 1 a face: its photographs already hold some shade, so light wraps further
 };
 
 Surface makeSurface(float3 N, float3 worldPos, float3 baseColor,
@@ -105,6 +106,7 @@ Surface makeSurface(float3 N, float3 worldPos, float3 baseColor,
     s.ao        = saturate(ao);
     s.reflectance = 0.5;
     s.sss = 0.0;
+    s.soft = 0.0;
 
     // Curvature straight off the derivatives: how fast the normal turns per
     // metre of surface. It costs two fwidth calls and is what lets one lookup
@@ -160,6 +162,8 @@ float3 directLight(Surface s, float3 L, float3 lightColor, float shadow)
                            saturate(s.curvature / PM_SSS_MAX_CURVATURE));
         float3 wrapped = gSssLut.SampleLevel(gIblSamp, uv, 0).rgb;
         diffuseFall = lerp(diffuseFall, wrapped, s.sss);
+        float w = saturate((rawNoL + .42) / 1.42);
+        diffuseFall = lerp(diffuseFall, w * lerp(float3(1.0,.88,.81), float3(.94,.94,.94), w), s.soft * .55);
     }
 
     return (Fd * diffuseFall + Fr * NoL) * lightColor * shadow;
@@ -279,7 +283,13 @@ float pointShadowFactor(int slot, float3 worldPos, float3 N, float3 lightPos)
 
 float3 evalPunctualLights(Surface s, float3 worldPos)
 {
-    float3 sum = 0.0;
+    float3 sum = 0.0, seen = 1.0;
+    [branch] if (rtOn(RT_LAMPS))
+    {
+        // One answer for all the lamps together: how much of what they send gets here.
+        int3 px;
+        if (rtPixelOf(worldPos, px)) seen = rtLight(px.xy, 1).rgb;
+    }
     int n = min((int)gLightCount.x, PM_MAX_LIGHTS);
 
     for (int i = 0; i < n; ++i)
@@ -317,7 +327,7 @@ float3 evalPunctualLights(Surface s, float3 worldPos)
 
         sum += directLight(s, L, gLights[i].color.rgb * gLights[i].color.w, shadow) * atten;
     }
-    return sum;
+    return sum * seen;
 }
 
 // --------------------------------------------------------------------- IBL --
@@ -342,6 +352,19 @@ float3 specularDominantDir(float3 N, float3 R, float roughness)
 
 float3 streetMirror(float3 wpos, float3 R, float lod, float crisp);
 
+// What the ray found in the mirror of this pixel, in place of the captured sky
+// and the invented street. w is how far to believe it: the ray went out for the
+// roughness the prepass wrote, and a rougher layer of the same pixel is not it.
+float4 rtMirror(float3 worldPos, float roughness)
+{
+    int3 px;
+    if (!rtOn(RT_MIRROR) || !rtPixelOf(worldPos, px)) return 0.0;
+    const float4 m = rtLight(px.xy, 0);
+    if (m.a < 1.0) return 0.0;
+    const float traced = m.a - 1.0;
+    return float4(m.rgb, (1.0 - smoothstep(0.26, 0.38, traced)) * (1.0 - smoothstep(0.12, 0.28, abs(traced - roughness))));
+}
+
 float3 evalIBL(Surface s, float3 worldPos)
 {
     float NoV = saturate(dot(s.N, s.V));
@@ -357,6 +380,21 @@ float3 evalIBL(Surface s, float3 worldPos)
     float3 pre = gSpecular.SampleLevel(gIblSamp, Rd, lod).rgb;
     if (s.roughness < 0.34 && gCamFwd.w > 0.01)
         pre = lerp(streetMirror(worldPos, Rd, lod, 0.3), pre, smoothstep(0.20, 0.34, s.roughness));
+    float occlusion = specularAO(NoV, s.ao, s.roughness);
+    [branch] if (gRt.x > 0.5)
+    {
+        int3 px;
+        if (rtOn(RT_AMBIENT) && rtPixelOf(worldPos, px))
+        {
+            const float3 all = rtLight(px.xy, 2).rgb;
+            irradiance *= all;
+            // A rough surface mirrors the same half of the world it gathers from.
+            pre *= lerp(1.0, all, smoothstep(0.10, 0.60, s.roughness) * 0.85);
+        }
+        const float4 m = rtMirror(worldPos, s.roughness);
+        pre = lerp(pre, m.rgb / max(gIblParams.y, 1e-3), m.a);
+        occlusion = lerp(occlusion, 1.0, m.a);
+    }
     float3 f0  = f0Of(s);
     float2 dfg = gBrdfLut.SampleLevel(gIblSamp, float2(NoV, s.roughness), 0).rg;
     float3 FssEss = f0 * dfg.x + dfg.y;
@@ -373,7 +411,7 @@ float3 evalIBL(Surface s, float3 worldPos)
     float3 kD = saturate(1.0 - specAlbedo);
     float3 diffuse = diffuseColorOf(s) * irradiance * (s.ao * kD);
 
-    return (diffuse + specular * specularAO(NoV, s.ao, s.roughness)) * gIblParams.y;
+    return (diffuse + specular * occlusion) * gIblParams.y;
 }
 
 // -------------------------------------------------------------- detail -----
@@ -381,11 +419,6 @@ float3 evalIBL(Surface s, float3 worldPos)
 //   rg  tangent space normal xy      b  roughness delta      a  cavity
 Texture2DArray gDetail     : register(t4);
 SamplerState   gDetailSamp : register(s2);
-
-// Screen space occlusion from the depth prepass: r = ambient occlusion,
-// g = contact shadow. Read by pixel, never filtered - it is already at full
-// resolution and already blurred.
-Texture2D gScreenAO : register(t5);
 
 // Perturbs the shading normal and modulates roughness and occlusion from the
 // detail map. This is where a lofted tube stops reading as a tube: the geometry
@@ -597,6 +630,11 @@ float paintLeft(float3 wpos)
 // as the eye does. gCamFwd.w is how built up the district is.
 float3 streetMirror(float3 wpos, float3 R, float lod, float crisp)
 {
+    [branch] if (rtOn(RT_MIRROR))
+    {
+        const float4 m = rtMirror(wpos, 0.08);
+        if (m.a > 0.5) return m.rgb / max(gIblParams.y, 1e-3);
+    }
     float3 sky = gSpecular.SampleLevel(gIblSamp, R, lod).rgb;
     float city = gCamFwd.w;
     if (city <= 0.01 || R.y < -0.55) return sky;
@@ -800,6 +838,7 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
 
     Surface s = makeSurface(N, worldPos, baseColor, roughness, metallic, ao);
     s.sss = saturate(sss);
+    s.soft = saturate(sss - 1.0);
 
     float ndl = saturate(dot(s.N, gLightDir.xyz));
     float sh  = shadowFactor(worldPos, s.N, ndl) * screen.g;

@@ -2,9 +2,11 @@
 //  VehicleFile.cpp - see VehicleFile.h.
 // =============================================================================
 #include "VehicleFile.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -275,6 +277,36 @@ bool loadVehicleFile(const std::string& path, VehicleDef& d, std::string& err) {
     if (!readVehicleDef(s.str(), d, err)) { err = path + ", " + err; return false; }
     for (const std::string& b : checkVehicleDef(d)) err += (err.empty() ? "" : "\n") + b;
     return err.empty();
+}
+
+VehicleDef vehicleNamed(const std::string& name, std::string& err, const std::string& root) {
+    err.clear();
+    VehicleDef d, none;
+    none.name = name;
+    const std::string path = root + "/" + name + ".txt";
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(path, ec)) {
+        if (!loadVehicleFile(path, d, err)) return none;
+        // Its folder of models and its save go by this name.
+        if (d.name != name) { err = path + ": \"name " + d.name + "\" has to be the file's own, " + name; return none; }
+        return d;
+    }
+    d = vehicleDef(name);
+    if (d.axles.empty()) err = "no vehicle \"" + name + "\": no " + path + ", and the catalogue has none";
+    return d;
+}
+
+std::vector<std::string> allVehicleNames(const std::string& root) {
+    std::vector<std::string> n = vehicleNames(), files;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() != ".txt") continue;
+        const std::string s = it->path().stem().string();
+        if (std::find(n.begin(), n.end(), s) == n.end()) files.push_back(s);
+    }
+    std::sort(files.begin(), files.end());
+    n.insert(n.end(), files.begin(), files.end());
+    return n;
 }
 
 } // namespace pm

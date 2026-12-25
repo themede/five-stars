@@ -24,11 +24,11 @@ static VkDeviceSize alignUp(VkDeviceSize v, VkDeviceSize a) { return a ? (v + a 
 
 std::vector<std::wstring> shaderArgs() {
     std::vector<std::wstring> a = { L"-spirv", L"-fspv-target-env=vulkan1.3", L"-fvk-use-dx-layout", L"-fvk-use-dx-position-w" };
-    auto reg = [&](wchar_t kind, int r, int binding, int set) {
+    auto reg = [&](wchar_t kind, int r, int binding, int set, int space = 0) {
         wchar_t buf[16];
         a.push_back(L"-fvk-bind-register");
         swprintf(buf, 16, L"%c%d", kind, r); a.push_back(buf);
-        a.push_back(L"0");
+        a.push_back(space ? L"1" : L"0");
         swprintf(buf, 16, L"%d", binding); a.push_back(buf);
         swprintf(buf, 16, L"%d", set); a.push_back(buf);
     };
@@ -38,6 +38,8 @@ std::vector<std::wstring> shaderArgs() {
     }
     for (int i = 0; i < kTexSlots; ++i)  reg(L't', i, i, 1);
     for (int i = 0; i < kSampSlots; ++i) reg(L's', i, kTexSlots + i, 1);
+    for (int i = 0; i < 3; ++i) reg(L't', i, i, 3, 1);       // the ray scene: space1, set 3
+    reg(L's', 0, 3, 3, 1);
     return a;
 }
 
@@ -48,10 +50,19 @@ static uint32_t texelBytes(VkFormat f) {
     switch (f) {
         case VK_FORMAT_R8_UNORM: return 1;
         case VK_FORMAT_R16_SFLOAT: case VK_FORMAT_R8G8_UNORM: case VK_FORMAT_D16_UNORM: return 2;
-        case VK_FORMAT_R16G16B16A16_SFLOAT: case VK_FORMAT_R32G32_SFLOAT: return 8;
-        case VK_FORMAT_R32G32B32A32_SFLOAT: return 16;
+        case VK_FORMAT_R16_UINT: return 2;
+        case VK_FORMAT_R16G16B16A16_SFLOAT: case VK_FORMAT_R32G32_SFLOAT:
+        case VK_FORMAT_R16G16B16A16_SNORM: case VK_FORMAT_R16G16B16A16_UNORM: return 8;
+        case VK_FORMAT_R32G32B32A32_SFLOAT: case VK_FORMAT_R32G32B32A32_UINT: return 16;
         default: return 4;
     }
+}
+
+// Bytes of a 4x4 block, zero for a format that is not block compressed.
+static uint32_t blockBytes(VkFormat f) {
+    if (f == VK_FORMAT_BC1_RGB_UNORM_BLOCK || f == VK_FORMAT_BC1_RGB_SRGB_BLOCK || f == VK_FORMAT_BC1_RGBA_UNORM_BLOCK ||
+        f == VK_FORMAT_BC1_RGBA_SRGB_BLOCK || f == VK_FORMAT_BC4_UNORM_BLOCK || f == VK_FORMAT_BC4_SNORM_BLOCK) return 8;
+    return f >= VK_FORMAT_BC2_UNORM_BLOCK && f <= VK_FORMAT_BC7_SRGB_BLOCK ? 16 : 0;
 }
 
 // ================================================================== memory ==
@@ -108,6 +119,8 @@ bool Device::allocate(const VkMemoryRequirements& r, VkMemoryPropertyFlags want,
                 m_blocks[(size_t)i].linear == linear && carve(i)) return true;
     Block nb; nb.size = dedicated ? r.size : kBlockSize; nb.type = type; nb.linear = linear; nb.dedicated = dedicated;
     VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = nb.size; ai.memoryTypeIndex = type;
+    VkMemoryAllocateFlagsInfo af = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO }; af.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+    if (linear && m_ctx.rayQuery()) ai.pNext = &af;
     if (vkAllocateMemory(m_ctx.device(), &ai, nullptr, &nb.mem) != VK_SUCCESS) return false;
     const auto& mp = m_ctx.memoryProperties();
     if (localHeap(mp, type)) {
@@ -151,6 +164,7 @@ int Device::newChunk(VkDeviceSize size) {
     Chunk c; c.size = size;
     VkBufferCreateInfo bc = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bc.size = size;
     bc.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    if (m_ctx.rayQuery()) bc.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
     if (vkCreateBuffer(m_ctx.device(), &bc, nullptr, &c.buf) != VK_SUCCESS) return -1;
     VkMemoryRequirements mr; vkGetBufferMemoryRequirements(m_ctx.device(), c.buf, &mr);
     // Prefer memory the GPU reads fast and the CPU can still write (resizable BAR);
@@ -160,6 +174,7 @@ int Device::newChunk(VkDeviceSize size) {
         vkDestroyBuffer(m_ctx.device(), c.buf, nullptr); return -1;
     }
     vkBindBufferMemory(m_ctx.device(), c.buf, c.alloc.mem, c.alloc.offset);
+    if (m_ctx.rayQuery()) { VkBufferDeviceAddressInfo da = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO }; da.buffer = c.buf; c.address = vkGetBufferDeviceAddress(m_ctx.device(), &da); }
     memset(c.alloc.map, 0, (size_t)kCBRange);        // the zero block unbound constant slots point at
     VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; da.descriptorPool = m_pool; da.descriptorSetCount = 1; da.pSetLayouts = &m_set0;
     if (vkAllocateDescriptorSets(m_ctx.device(), &da, &c.set) != VK_SUCCESS) return -1;
@@ -253,7 +268,7 @@ VkImageView Device::makeView(Texture* t, VkImageViewType type, uint32_t baseMip,
 Texture* Device::createTexture(const TextureDesc& desc, const void* const* data, bool genMips) {
     TextureDesc d = desc;
     if (d.mips == 0) { uint32_t m = 1, s = std::max(d.width, d.height); while (s > 1) { s >>= 1; ++m; } d.mips = m; }
-    Texture* t = new Texture; t->m_dev = this; t->m_desc = d;
+    Texture* t = new Texture; t->m_dev = this; t->m_desc = d; t->m_uid = m_nextUid++;
     t->m_aspect = isDepthFormat(d.format) ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     VkImageCreateInfo ic = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO }; ic.imageType = VK_IMAGE_TYPE_2D; ic.format = d.format;
     ic.extent = { d.width, d.height, 1 }; ic.mipLevels = d.mips; ic.arrayLayers = d.layers; ic.samples = (VkSampleCountFlagBits)d.samples;
@@ -297,12 +312,56 @@ Texture* Device::createTexture(const TextureDesc& desc, const void* const* data,
     return t;
 }
 
+Texture* Device::createTextureMips(const TextureDesc& desc, const void* const* data) {
+    if (blockBytes(desc.format) && !m_ctx.features().textureCompressionBC) { m_err = "the GPU has no BC textures"; return nullptr; }
+    Texture* t = createTexture(desc);
+    if (!t || !data) return t;
+    const TextureDesc& d = t->m_desc;
+    const uint32_t block = blockBytes(d.format);
+    auto mipBytes = [&](uint32_t m) -> VkDeviceSize {
+        return block ? (VkDeviceSize)((t->width(m) + 3) / 4) * ((t->height(m) + 3) / 4) * block
+                     : (VkDeviceSize)t->width(m) * t->height(m) * texelBytes(d.format);
+    };
+    // A layer at a time: a large array would not fit one staging chunk's worth.
+    for (uint32_t l = 0; l < d.layers; ++l) {
+        VkDeviceSize total = 0;
+        for (uint32_t m = 0; m < d.mips; ++m) total += alignUp(mipBytes(m), 16);
+        int chunk; VkDeviceSize off; void* ptr;
+        if (!ringAlloc(total, 16, chunk, off, ptr)) { m_err = "staging ring exhausted"; t->release(); return nullptr; }
+        std::vector<VkBufferImageCopy> regions(d.mips);
+        VkDeviceSize at = 0;
+        for (uint32_t m = 0; m < d.mips; ++m) {
+            memcpy((char*)ptr + at, data[(size_t)l * d.mips + m], (size_t)mipBytes(m));
+            VkBufferImageCopy& r = regions[m]; r = {};
+            r.bufferOffset = off + at;
+            r.imageSubresource = { t->m_aspect, m, l, 1 };
+            r.imageExtent = { t->width(m), t->height(m), 1 };
+            at += alignUp(mipBytes(m), 16);
+        }
+        VkCommandBuffer up = uploadCmd();
+        use(up, t, 0, d.mips, l, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, true);
+        flushBarriers(up);
+        vkCmdCopyBufferToImage(up, m_chunks[(size_t)chunk].buf, t->m_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, d.mips, regions.data());
+        use(up, t, 0, d.mips, l, 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kShaderStages, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, false);
+        flushBarriers(up);
+        m_stagingBytes += total;
+        if (m_stagingBytes > kFlushStaging) flush();
+    }
+    return t;
+}
+
 DeviceBuffer* Device::createBuffer(VkDeviceSize bytes, uint32_t usage, const void* data) {
-    DeviceBuffer* b = new DeviceBuffer; b->m_dev = this; b->m_size = bytes; b->m_usage = usage;
+    DeviceBuffer* b = new DeviceBuffer; b->m_dev = this; b->m_size = bytes; b->m_usage = usage; b->m_uid = m_nextUid++;
     VkBufferCreateInfo bc = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO }; bc.size = bytes ? bytes : 4; bc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     bc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     if (usage & BufVertex) bc.usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     if (usage & BufIndex)  bc.usage |= VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+    const bool byAddress = m_ctx.rayQuery() && (usage & (BufVertex | BufIndex | BufStorage | BufAccel));
+    if (byAddress) {
+        bc.usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+        if (usage & (BufVertex | BufIndex | BufStorage)) bc.usage |= VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+        if (usage & BufAccel) bc.usage |= VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR;
+    }
     if (vkCreateBuffer(m_ctx.device(), &bc, nullptr, &b->m_buf) != VK_SUCCESS) { delete b; return nullptr; }
     VkMemoryRequirements mr; vkGetBufferMemoryRequirements(m_ctx.device(), b->m_buf, &mr);
     bool ok = (usage & BufReadback)
@@ -311,6 +370,7 @@ DeviceBuffer* Device::createBuffer(VkDeviceSize bytes, uint32_t usage, const voi
         : allocate(mr, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, true, b->m_alloc);
     if (!ok) { vkDestroyBuffer(m_ctx.device(), b->m_buf, nullptr); delete b; m_err = "out of GPU memory for a buffer"; return nullptr; }
     vkBindBufferMemory(m_ctx.device(), b->m_buf, b->m_alloc.mem, b->m_alloc.offset);
+    if (byAddress) { VkBufferDeviceAddressInfo da = { VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO }; da.buffer = b->m_buf; b->m_addr = vkGetBufferDeviceAddress(m_ctx.device(), &da); }
     m_liveBuf.insert(b);
     if (data && bytes) updateBuffer(b, data, bytes);
     return b;
@@ -319,6 +379,7 @@ DeviceBuffer* Device::createBuffer(VkDeviceSize bytes, uint32_t usage, const voi
 void Device::updateBuffer(DeviceBuffer* b, const void* data, VkDeviceSize bytes) {
     if (!b || !data || !bytes) return;
     bytes = std::min(bytes, b->m_size);
+    ++b->m_version;
     int chunk; VkDeviceSize off; void* ptr;
     if (!ringAlloc(bytes, 16, chunk, off, ptr)) return;
     memcpy(ptr, data, (size_t)bytes);
@@ -333,10 +394,11 @@ void Device::updateBuffer(DeviceBuffer* b, const void* data, VkDeviceSize bytes)
     // A mesh rewritten every frame: in order with the draws, as D3D's map was.
     endRendering();
     VkCommandBuffer cmd = m_frames[frameSlot()].cmd;
-    memoryBarrier(cmd, VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    const VkPipelineStageFlags2 rays = m_raysActive ? VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : 0;
+    memoryBarrier(cmd, VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT | rays, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     vkCmdCopyBuffer(cmd, m_chunks[(size_t)chunk].buf, b->m_buf, 1, &c);
-    memoryBarrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT,
-                  VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT);
+    memoryBarrier(cmd, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT | rays,
+                  VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT | (m_raysActive ? VK_ACCESS_2_SHADER_READ_BIT : 0));
 }
 
 void Device::updateTexture(Texture* t, uint32_t layer, const void* data) {
@@ -363,7 +425,8 @@ ConstantBuffer* Device::createConstantBuffer(uint32_t bytes) {
 
 Sampler* Device::sampler(const SamplerDesc& d) {
     uint64_t key = (uint64_t)d.filter | ((uint64_t)d.mip << 4) | ((uint64_t)d.address << 8) | ((uint64_t)(d.anisotropy * 4.0f) << 12) |
-                   ((uint64_t)d.compare << 24) | ((uint64_t)d.compareOp << 28) | ((uint64_t)d.border << 36);
+                   ((uint64_t)d.compare << 24) | ((uint64_t)d.compareOp << 28) | ((uint64_t)d.border << 36) |
+                   ((uint64_t)(uint8_t)(int8_t)(d.mipBias * 16.0f) << 40) | ((uint64_t)(std::min(d.maxLod, 32.0f) * 8.0f) << 48);
     auto it = m_samplers.find(key);
     if (it != m_samplers.end()) return it->second;
     VkSamplerCreateInfo sc = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
@@ -372,7 +435,7 @@ Sampler* Device::sampler(const SamplerDesc& d) {
     sc.anisotropyEnable = (d.anisotropy > 1.0f && m_ctx.features().samplerAnisotropy) ? VK_TRUE : VK_FALSE;
     sc.maxAnisotropy = std::min(d.anisotropy, m_ctx.props().limits.maxSamplerAnisotropy);
     sc.compareEnable = d.compare ? VK_TRUE : VK_FALSE; sc.compareOp = d.compareOp;
-    sc.minLod = 0.0f; sc.maxLod = VK_LOD_CLAMP_NONE; sc.borderColor = d.border;
+    sc.minLod = 0.0f; sc.maxLod = d.maxLod >= 32.0f ? VK_LOD_CLAMP_NONE : d.maxLod; sc.mipLodBias = d.mipBias; sc.borderColor = d.border;
     Sampler* s = new Sampler;
     vkCreateSampler(m_ctx.device(), &sc, nullptr, &s->handle);
     m_samplers[key] = s;
@@ -492,6 +555,10 @@ Program* Device::createProgram(const std::vector<uint32_t>& vsCode, const char* 
             if (v.storage != 0 && v.storage != 2) continue;               // UniformConstant, Uniform
             auto d = s.deco.find(v.id); if (d == s.deco.end() || d->second.binding < 0) continue;
             const int set = d->second.set, b = d->second.binding;
+            if (set == 3) {
+                if (!m_set3) { error = "the shader traces rays and this GPU cannot"; return false; }
+                p->m_usesRays = true; continue;
+            }
             const uint32_t pt = s.pointee(v.type);
             auto t = s.type(pt); if (!t) continue;
             const uint32_t op = (*t)[0] & 0xFFFF;
@@ -530,8 +597,10 @@ Program* Device::createProgram(const std::vector<uint32_t>& vsCode, const char* 
             if (es == sem && layout[i].index == idx) { e = &layout[i]; break; }
         }
         if (!e) { error = "the vertex layout has no " + sem + std::to_string(idx) + " for " + vsEntry; delete p; return nullptr; }
-        p->m_attrs.push_back({ (uint32_t)d->second.location, 0, e->format, e->offset });
-        if (e->perInstance) p->m_rate = VK_VERTEX_INPUT_RATE_INSTANCE;
+        const uint32_t stream = e->stream ? 1u : 0u;
+        p->m_attrs.push_back({ (uint32_t)d->second.location, stream, e->format, e->offset });
+        p->m_streams |= 1u << stream;
+        if (e->perInstance) p->m_rate[stream] = VK_VERTEX_INPUT_RATE_INSTANCE;
     }
 
     // Link the stages by semantic, as D3D does: a pixel shader input takes the
@@ -605,7 +674,7 @@ void Device::destroyNow(const Dead& d) {
         m_liveTex.erase(d.tex);
         delete d.tex;
     }
-    if (d.buf) { if (d.buf->m_buf) vkDestroyBuffer(dev, d.buf->m_buf, nullptr); freeAllocation(d.buf->m_alloc); m_liveBuf.erase(d.buf); delete d.buf; }
+    if (d.buf) { if (d.buf->m_accel) vkDestroyAccelerationStructureKHR(dev, d.buf->m_accel, nullptr); if (d.buf->m_buf) vkDestroyBuffer(dev, d.buf->m_buf, nullptr); freeAllocation(d.buf->m_alloc); m_liveBuf.erase(d.buf); delete d.buf; }
     if (d.prog) {
         for (auto it = m_pipes.begin(); it != m_pipes.end();) {
             if (it->first.program == d.prog->m_id) { vkDestroyPipeline(dev, it->second, nullptr); it = m_pipes.erase(it); }
@@ -680,8 +749,17 @@ bool Device::init(const Desc& d) {
         if (vkCreateDescriptorSetLayout(dev, &lc, nullptr, &m_set2) != VK_SUCCESS) { m_err = "set 2 layout"; return false; }
     }
     {
-        VkDescriptorSetLayout sets[3] = { m_set0, m_set1, m_set2 };
-        VkPipelineLayoutCreateInfo pl = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; pl.setLayoutCount = 3; pl.pSetLayouts = sets;
+        if (m_ctx.rayQuery() && m_ctx.props().limits.maxPerStageDescriptorSampledImages >= kRayTextures + kTexSlots) {
+            VkDescriptorSetLayoutBinding b[4] = {};
+            const VkDescriptorType types[4] = { VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_DESCRIPTOR_TYPE_SAMPLER };
+            for (uint32_t i = 0; i < 4; ++i) { b[i].binding = i; b[i].descriptorType = types[i]; b[i].descriptorCount = i == 2 ? kRayTextures : 1; b[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT; }
+            const VkDescriptorBindingFlags bf[4] = { 0, 0, VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT, 0 };
+            VkDescriptorSetLayoutBindingFlagsCreateInfo fi = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO }; fi.bindingCount = 4; fi.pBindingFlags = bf;
+            VkDescriptorSetLayoutCreateInfo lc = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO }; lc.pNext = &fi; lc.bindingCount = 4; lc.pBindings = b;
+            if (vkCreateDescriptorSetLayout(dev, &lc, nullptr, &m_set3) != VK_SUCCESS) m_set3 = VK_NULL_HANDLE;
+        }
+        VkDescriptorSetLayout sets[4] = { m_set0, m_set1, m_set2, m_set3 };
+        VkPipelineLayoutCreateInfo pl = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; pl.setLayoutCount = m_set3 ? 4 : 3; pl.pSetLayouts = sets;
         if (vkCreatePipelineLayout(dev, &pl, nullptr, &m_layout) != VK_SUCCESS) { m_err = "pipeline layout"; return false; }
         VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 64 * (kCBSlots + kDrawCBCount) };
         VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; dp.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
@@ -747,6 +825,7 @@ void Device::shutdown() {
     VkDevice dev = m_ctx.device();
     vkDeviceWaitIdle(dev);
     m_frameOpen = false;
+    if (m_stamps.pool) { vkDestroyQueryPool(dev, m_stamps.pool, nullptr); m_stamps = Stamps(); }
     if (m_prof.on) { writeProfile(); vkDestroyQueryPool(dev, m_prof.pool, nullptr); m_prof = Profile(); }
     for (Texture* t : { m_backbuffer, m_dummy2D, m_dummyArray, m_dummyCube, m_dummyCubeArray, m_dummyMS }) if (t) destroyLater(t);
     m_backbuffer = m_dummy2D = m_dummyArray = m_dummyCube = m_dummyCubeArray = m_dummyMS = nullptr;
@@ -758,7 +837,7 @@ void Device::shutdown() {
         if (!t->m_external && t->m_image) vkDestroyImage(dev, t->m_image, nullptr);
         t->m_image = VK_NULL_HANDLE; t->m_alloc = Allocation(); t->m_dev = nullptr;
     }
-    for (DeviceBuffer* b : m_liveBuf) { if (b->m_buf) vkDestroyBuffer(dev, b->m_buf, nullptr); b->m_buf = VK_NULL_HANDLE; b->m_alloc = Allocation(); b->m_dev = nullptr; }
+    for (DeviceBuffer* b : m_liveBuf) { if (b->m_accel) vkDestroyAccelerationStructureKHR(dev, b->m_accel, nullptr); b->m_accel = VK_NULL_HANDLE; if (b->m_buf) vkDestroyBuffer(dev, b->m_buf, nullptr); b->m_buf = VK_NULL_HANDLE; b->m_alloc = Allocation(); b->m_dev = nullptr; }
     for (Program* p : m_liveProg) {
         if (p->m_vs) vkDestroyShaderModule(dev, p->m_vs, nullptr);
         if (p->m_ps) vkDestroyShaderModule(dev, p->m_ps, nullptr);
@@ -787,6 +866,8 @@ void Device::shutdown() {
     if (m_set0) vkDestroyDescriptorSetLayout(dev, m_set0, nullptr);
     if (m_set1) vkDestroyDescriptorSetLayout(dev, m_set1, nullptr);
     if (m_set2) vkDestroyDescriptorSetLayout(dev, m_set2, nullptr);
+    if (m_set3) vkDestroyDescriptorSetLayout(dev, m_set3, nullptr);
+    m_set3 = VK_NULL_HANDLE; m_raySet = m_boundRaySet = VK_NULL_HANDLE; m_raysActive = m_muted = false;
     m_pool = VK_NULL_HANDLE; m_cache = VK_NULL_HANDLE; m_layout = VK_NULL_HANDLE; m_set0 = m_set1 = m_set2 = VK_NULL_HANDLE;
     for (Block& b : m_blocks) if (b.mem) { if (b.map) vkUnmapMemory(dev, b.mem); vkFreeMemory(dev, b.mem, nullptr); }
     m_blocks.clear();
@@ -851,10 +932,11 @@ void Device::resize(int width, int height) {
 
 // ============================================================ frame flow ===
 void Device::resetCmdState() {
-    m_rendering = false; m_boundPipe = VK_NULL_HANDLE; m_dynValid = false; m_boundChunk = -1; m_boundChunk2 = -1;
+    m_rendering = false; m_boundPipe = VK_NULL_HANDLE; m_dynValid = false; m_boundChunk = -1; m_boundChunk2 = -1; m_boundRaySet = VK_NULL_HANDLE;
     m_rdEpoch = 0; m_pipeDirty = true;
     m_pushDirty = true; m_pushedFor = nullptr;
     m_boundVb = VK_NULL_HANDLE; m_boundVbOffset = ~0ull; m_boundStride = 0; m_boundIb = VK_NULL_HANDLE;
+    m_boundVb1 = VK_NULL_HANDLE; m_boundVb1Offset = ~0ull; m_boundStride1 = 0;
 }
 
 void Device::ensureFrame() {
@@ -872,6 +954,16 @@ void Device::ensureFrame() {
             m_prof.gpuMs += (double)(ts[1] - ts[0]) * m_ctx.timestampPeriod() * 1e-6; ++m_prof.gpuFrames;
         }
         m_prof.stamped[frameSlot()] = false;
+    }
+    if (uint32_t n = m_stamps.count[frameSlot()]) {
+        // The fence is signalled: these are the stamps of kFrames frames ago.
+        uint64_t raw[kStamps];
+        if (vkGetQueryPoolResults(m_ctx.device(), m_stamps.pool, kStamps * (uint32_t)frameSlot(), n, sizeof(raw), raw, sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+            m_stamps.ns.resize(n);
+            for (uint32_t i = 0; i < n; ++i) m_stamps.ns[i] = (double)(raw[i] - raw[0]) * m_ctx.timestampPeriod();
+            m_stamps.frame = m_frame - kFrames; m_stamps.fresh = true;
+        }
+        m_stamps.count[frameSlot()] = 0;
     }
     vkResetFences(m_ctx.device(), 1, &f.fence);
     if (m_frame >= (uint64_t)kFrames) collect(m_frame - kFrames);
@@ -974,6 +1066,7 @@ void Device::endFrameAndSubmit(bool presentIt, bool vsync) {
         if (pr != VK_SUCCESS) m_swapStale = true;
     }
     m_frameOpen = false;
+    m_raySet = VK_NULL_HANDLE;
     ++m_frame;
 }
 
@@ -1175,6 +1268,16 @@ void Device::setVertexData(const void* data, size_t bytes, uint32_t stride) {
     memcpy(ptr, data, bytes);
     m_vb = m_chunks[(size_t)chunk].buf; m_vbOffset = off; m_vbStride = stride;
 }
+void Device::setInstanceData(const void* data, size_t bytes, uint32_t stride) {
+    int chunk; VkDeviceSize off; void* ptr;
+    if (!bytes || !ringAlloc(bytes, 16, chunk, off, ptr)) return;
+    memcpy(ptr, data, bytes);
+    m_vb1 = m_chunks[(size_t)chunk].buf; m_vb1Offset = off; m_vb1Stride = stride;
+}
+void Device::setInstanceBuffer(DeviceBuffer* b, uint32_t stride, uint32_t offset) {
+    if (b) b->m_bound = true;
+    m_vb1 = b ? b->m_buf : VK_NULL_HANDLE; m_vb1Offset = offset; m_vb1Stride = stride;
+}
 void Device::setIndexBuffer(DeviceBuffer* b) { if (b) b->m_bound = true; m_ib = b ? b->m_buf : VK_NULL_HANDLE; }
 void Device::setCB(int slot, ConstantBuffer* cb) { if (slot >= 0 && slot < kCBSlots) m_cb[slot] = cb; }
 void Device::setTexture(int slot, View* v) { if (slot >= 0 && slot < kTexSlots && m_tex[slot] != v) { m_tex[slot] = v; m_bindDirty = true; } }
@@ -1237,10 +1340,11 @@ VkPipeline Device::pipeline() {
     VkPipelineShaderStageCreateInfo st[2] = { { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO }, { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO } };
     st[0].stage = VK_SHADER_STAGE_VERTEX_BIT; st[0].module = p->m_vs; st[0].pName = p->m_vsEntry.c_str();
     st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT; st[1].module = p->m_ps; st[1].pName = p->m_psEntry.c_str();
-    VkVertexInputBindingDescription vb = { 0, 0, p->m_rate };
+    VkVertexInputBindingDescription vb[2]; uint32_t streams = 0;
+    for (uint32_t s = 0; s < 2; ++s) if (p->m_streams & (1u << s)) vb[streams++] = { s, 0, p->m_rate[s] };
     VkPipelineVertexInputStateCreateInfo vi = { VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO };
     if (!p->m_attrs.empty()) {
-        vi.vertexBindingDescriptionCount = 1; vi.pVertexBindingDescriptions = &vb;
+        vi.vertexBindingDescriptionCount = streams; vi.pVertexBindingDescriptions = vb;
         vi.vertexAttributeDescriptionCount = (uint32_t)p->m_attrs.size(); vi.pVertexAttributeDescriptions = p->m_attrs.data();
     }
     VkPipelineInputAssemblyStateCreateInfo ia = { VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO };
@@ -1289,12 +1393,14 @@ VkPipeline Device::pipeline() {
 }
 
 bool Device::prepareDraw() {
-    if (!m_ready || !m_program) return false;
+    if (!m_ready || !m_program || m_muted) return false;
+    if (m_program->m_usesRays && !m_raySet) return false;
     ensureFrame();
     const Program* p = m_program;
     Frame& f = m_frames[frameSlot()];
     VkCommandBuffer cmd = f.cmd;
-    if (!p->m_attrs.empty() && !m_vb) return false;
+    if ((p->m_streams & 1u) && !m_vb) return false;
+    if ((p->m_streams & 2u) && !m_vb1) return false;
 
     // ---- textures first: their barriers must come outside a render pass ----
     // Nothing rebound, same program, no transition since: the textures are
@@ -1325,7 +1431,7 @@ bool Device::prepareDraw() {
         if (m_prof.on) ++m_prof.pipes;
         // A pipeline without vertices has no dynamic stride, and binding it
         // forgets the one set before: the next one with vertices sets it again.
-        if (p->m_attrs.empty()) m_boundVb = VK_NULL_HANDLE;
+        if (p->m_attrs.empty()) m_boundVb = m_boundVb1 = VK_NULL_HANDLE;
     }
     if (!m_dynValid || m_dynDirty) {
         if (!m_dynValid || memcmp(&m_viewport, &m_dynViewport, sizeof(VkViewport)) != 0) { vkCmdSetViewport(cmd, 0, 1, &m_viewport); m_dynViewport = m_viewport; }
@@ -1385,6 +1491,11 @@ bool Device::prepareDraw() {
         m_boundChunk = target; memcpy(m_boundOffsets, offs, sizeof(offs));
     }
 
+    if (p->m_usesRays && m_boundRaySet != m_raySet) {
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_layout, 3, 1, &m_raySet, 0, nullptr);
+        m_boundRaySet = m_raySet;
+    }
+
     // ---- textures and samplers: pushed when anything the program reads changed ----
     if (!sameBind) {
     Sampler* samps[kSampSlots] = {};
@@ -1420,10 +1531,15 @@ bool Device::prepareDraw() {
     }
 
     // ---- vertices ----
-    if (!p->m_attrs.empty() && (m_vb != m_boundVb || m_vbOffset != m_boundVbOffset || m_vbStride != m_boundStride)) {
+    if ((p->m_streams & 1u) && (m_vb != m_boundVb || m_vbOffset != m_boundVbOffset || m_vbStride != m_boundStride)) {
         VkDeviceSize stride = m_vbStride;
         vkCmdBindVertexBuffers2(cmd, 0, 1, &m_vb, &m_vbOffset, nullptr, &stride);
         m_boundVb = m_vb; m_boundVbOffset = m_vbOffset; m_boundStride = m_vbStride;
+    }
+    if ((p->m_streams & 2u) && (m_vb1 != m_boundVb1 || m_vb1Offset != m_boundVb1Offset || m_vb1Stride != m_boundStride1)) {
+        VkDeviceSize stride = m_vb1Stride;
+        vkCmdBindVertexBuffers2(cmd, 1, 1, &m_vb1, &m_vb1Offset, nullptr, &stride);
+        m_boundVb1 = m_vb1; m_boundVb1Offset = m_vb1Offset; m_boundStride1 = m_vb1Stride;
     }
     if (m_prof.on) ++m_prof.draws;
     return true;
@@ -1439,9 +1555,69 @@ void Device::drawIndexed(uint32_t indices, uint32_t first, int32_t baseVertex) {
     if (m_boundIb != m_ib) { vkCmdBindIndexBuffer(cmd, m_ib, 0, VK_INDEX_TYPE_UINT32); m_boundIb = m_ib; }
     vkCmdDrawIndexed(cmd, indices, 1, first, baseVertex, 0);
 }
-void Device::drawInstanced(uint32_t vertices, uint32_t instances) {
+void Device::drawInstanced(uint32_t vertices, uint32_t instances, uint32_t firstInstance) {
     if (!prepareDraw()) return;
-    vkCmdDraw(m_frames[frameSlot()].cmd, vertices, instances, 0, 0);
+    vkCmdDraw(m_frames[frameSlot()].cmd, vertices, instances, 0, firstInstance);
+}
+void Device::drawIndexedInstanced(uint32_t indices, uint32_t instances, uint32_t first, int32_t baseVertex, uint32_t firstInstance) {
+    if (!m_ib || !instances || !prepareDraw()) return;
+    VkCommandBuffer cmd = m_frames[frameSlot()].cmd;
+    if (m_boundIb != m_ib) { vkCmdBindIndexBuffer(cmd, m_ib, 0, VK_INDEX_TYPE_UINT32); m_boundIb = m_ib; }
+    vkCmdDrawIndexed(cmd, indices, instances, first, baseVertex, firstInstance);
+}
+
+// ============================================================= timestamps ===
+bool Device::enableStamps() {
+    if (m_stamps.pool) return true;
+    if (!m_ready || m_ctx.timestampPeriod() <= 0.0f) return false;
+    VkQueryPoolCreateInfo qc = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO }; qc.queryType = VK_QUERY_TYPE_TIMESTAMP; qc.queryCount = kStamps * kFrames;
+    return vkCreateQueryPool(m_ctx.device(), &qc, nullptr, &m_stamps.pool) == VK_SUCCESS;
+}
+bool Device::stamp() {
+    if (!m_stamps.pool) return false;
+    ensureFrame();
+    uint32_t& n = m_stamps.count[frameSlot()];
+    if (n >= kStamps) return false;
+    endRendering();
+    VkCommandBuffer cmd = m_frames[frameSlot()].cmd;
+    const uint32_t base = kStamps * (uint32_t)frameSlot();
+    if (n == 0) vkCmdResetQueryPool(cmd, m_stamps.pool, base, kStamps);
+    vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, m_stamps.pool, base + n);
+    ++n;
+    return true;
+}
+bool Device::readStamps(uint64_t& frame, std::vector<double>& ns) {
+    if (!m_stamps.fresh) return false;
+    m_stamps.fresh = false;
+    frame = m_stamps.frame; ns = m_stamps.ns;
+    return true;
+}
+
+// ============================================================ ray tracing ===
+bool Device::transient(VkDeviceSize bytes, VkDeviceSize align, Transient& out) {
+    int chunk; VkDeviceSize off; void* ptr;
+    if (!bytes || !ringAlloc(bytes, align, chunk, off, ptr)) return false;
+    const Chunk& c = m_chunks[(size_t)chunk];
+    out.buf = c.buf; out.offset = off; out.ptr = ptr; out.address = c.address ? c.address + off : 0;
+    return true;
+}
+
+DeviceBuffer* Device::createAccel(VkAccelerationStructureTypeKHR type, VkDeviceSize bytes) {
+    // A structure sits at a multiple of 256 inside its buffer: at zero here.
+    DeviceBuffer* b = createBuffer(bytes, BufAccel);
+    if (!b) return nullptr;
+    VkAccelerationStructureCreateInfoKHR ci = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR };
+    ci.buffer = b->m_buf; ci.size = bytes; ci.type = type;
+    if (vkCreateAccelerationStructureKHR(m_ctx.device(), &ci, nullptr, &b->m_accel) != VK_SUCCESS) { b->release(); return nullptr; }
+    VkAccelerationStructureDeviceAddressInfoKHR ai = { VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR }; ai.accelerationStructure = b->m_accel;
+    b->m_accelAddr = vkGetAccelerationStructureDeviceAddressKHR(m_ctx.device(), &ai);
+    return b;
+}
+
+void Device::useForRays(Texture* t) {
+    VkCommandBuffer cmd = frameCmd();
+    use(cmd, t, 0, t->m_desc.mips, 0, t->m_desc.layers, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kShaderStages, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, false);
+    flushBarriers(cmd);
 }
 
 // ================================================================= copies ===

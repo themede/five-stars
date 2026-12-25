@@ -33,7 +33,8 @@ struct CascadeView {
 
 class ShadowCascades {
 public:
-    void fit(const CascadeView& v, int mapSize);
+    // `lastOnly`: the last cascade alone, over the whole range.
+    void fit(const CascadeView& v, int mapSize, bool lastOnly = false);
 
     const Mat4& viewProj(int i) const { return m_viewProj[i]; }
     // Far distance of each cascade, along the camera's forward axis.

@@ -1,4 +1,5 @@
 #include "WeaponHold.h"
+#include "TrunkClear.h"
 #include <algorithm>
 #include <cmath>
 
@@ -26,6 +27,9 @@ void WeaponHold::init(const HumanRig* rig) {
 
 void WeaponHold::reset() {
     m_weight = m_aim = m_sprint = m_sling = m_slide = 0.0f;
+    m_weightT = m_aimT = 0.0f;
+    m_change = 1.0f;
+    m_can = 1.0f;
     m_fresh = true;
     m_pos = Vec3(0, 0, 0);
     m_rot = Quat::identity();
@@ -46,11 +50,16 @@ void WeaponHold::solveArm(Pose& p, int side, const Vec3& gripWorld,
     const Vec3 d = wrist - sh;
     const float dl = clampf(length(d), std::fabs(L1 - L2) + 0.01f, (L1 + L2) * 0.995f);
     const Vec3 u = normalizeSafe(d, Vec3(0, -1, 0));
-    const Vec3 v = normalizeSafe(pole - u * dot(pole, u), Vec3(0, -1, 0));
+    Vec3 v = normalizeSafe(pole - u * dot(pole, u), Vec3(0, -1, 0));
     const float ca = clampf((L1 * L1 + dl * dl - L2 * L2) / (2.0f * L1 * dl), -1.0f, 1.0f);
     const float sa = std::sqrt(std::max(0.0f, 1.0f - ca * ca));
-    const Vec3 mid = sh + u * (L1 * ca) + v * (L1 * sa);
+    Vec3 mid = sh + u * (L1 * ca) + v * (L1 * sa);
     const Vec3 end = sh + u * dl;
+
+    // Short arms across a wide chest: the elbow swings out round the line from the
+    // shoulder to the hand until the sleeve lies on the ribs, not in them.
+    v = clearElbow(TrunkClear(rig, p), rig, rotate(p.worldRot[rig.chest], Vec3(1, 0, 0)), side, sh, wrist, L1, L2, v);
+    mid = sh + u * (L1 * ca) + v * (L1 * sa);
 
     // The inside of the elbow faces away from the pole, so bind +Z does too.
     p.setWorldRot(sk, rig.upperarm[side], boneLook(normalizeSafe(mid - sh, Vec3(0, -1, 0)), v * -1.0f));
@@ -66,30 +75,96 @@ void WeaponHold::solveArm(Pose& p, int side, const Vec3& gripWorld,
     p.computeWorld(sk);
 }
 
-void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& grip, Pose& pose) {
+// A ramp that takes `seconds` from end to end, and its eased value.
+static float rampTo(float& t, bool on, float up, float down, float dt) {
+    t = on ? std::min(1.0f, t + dt / up) : std::max(0.0f, t - dt / down);
+    return smoothstep01(t);
+}
+
+void WeaponHold::changeGrip(const WeaponGrip& to, bool fresh, float dt) {
+    const auto same = [](const Vec3& a, const Vec3& b) { return lengthSq(a - b) < 1e-10f; };
+    const bool other = !(same(to.right, m_gripTo.right) && same(to.left, m_gripTo.left) &&
+                         same(to.rightAxis, m_gripTo.rightAxis) && same(to.leftAxis, m_gripTo.leftAxis) &&
+                         same(to.leftPalm, m_gripTo.leftPalm) && to.longGun == m_gripTo.longGun && to.carry == m_gripTo.carry);
+    // A box is not a gun: nothing to travel from.
+    if (fresh || to.carry || m_gripTo.carry) {
+        m_grip = m_gripTo = m_gripFrom = to; m_change = 1.0f; m_long = m_longFrom = to.longGun ? 1.0f : 0.0f;
+        return;
+    }
+    if (other) { m_gripFrom = m_grip; m_longFrom = m_long; m_change = 0.0f; }
+    m_gripTo = to;
+    m_change = std::min(1.0f, m_change + dt / 0.40f);
+    const float t = smoothstep01(m_change);
+    m_grip = to;
+    if (t >= 1.0f) { m_long = to.longGun ? 1.0f : 0.0f; return; }
+    m_long = lerpf(m_longFrom, to.longGun ? 1.0f : 0.0f, t);
+    const WeaponGrip& f = m_gripFrom;
+    m_grip.right = lerp(f.right, to.right, t);         m_grip.left = lerp(f.left, to.left, t);
+    m_grip.rightAxis = lerp(f.rightAxis, to.rightAxis, t);
+    m_grip.leftAxis = lerp(f.leftAxis, to.leftAxis, t); m_grip.leftPalm = lerp(f.leftPalm, to.leftPalm, t);
+    m_grip.back = lerpf(f.back, to.back, t);           m_grip.thick = lerpf(f.thick, to.thick, t);
+}
+
+// Nobody shoots a rifle square on: the chest turns the firing shoulder back and
+// the other one forward, which makes room for the stock and lets the support hand
+// reach. And when the aim is off to a side, the chest goes after it as far as it
+// can. Each vertebra turns about the line to the neck, so the head stays where it
+// is and looks where it looked.
+void WeaponHold::turnToAim(const WeaponHoldInput& in, float s, float dt, Pose& pose) {
+    const HumanRig& rig = *m_rig;
+    const Quat cq = pose.worldRot[rig.chest];
+    const Vec3 l = rotate(conjugate(cq), in.aimDir);
+    const float yaw = std::atan2(l.x, l.z);
+    // What is behind the back cannot be aimed at, and there is no left or right to
+    // it either: the gun waits low until the body has come round far enough.
+    // A long gun swings less to the side of the firing arm: the other one is too short.
+    const float most = yaw > 0.0f ? lerpf(1.25f, 0.80f, m_long) : 1.20f;
+    const float can = 1.0f - smoothstep01((std::fabs(yaw) - most) / 0.55f);
+    m_can = s < 0.002f ? can : damp(m_can, can, 18.0f, dt);
+    s *= m_can;
+    if (s < 0.002f) return;
+    const float turn = s * clampf(yaw + 0.62f * m_long, -0.60f, 0.80f);
+    const Quat neck = pose.worldRot[rig.neck];
+    const int bone[2] = { rig.spine2, rig.chest };
+    for (int i = 0; i < 2; ++i) {
+        const Vec3 axis = normalizeSafe(pose.worldPos[rig.neck] - pose.worldPos[bone[i]], Vec3(0, 1, 0));
+        pose.setWorldRot(rig.skel, bone[i], Quat::axisAngle(axis, turn * 0.5f) * pose.worldRot[bone[i]]);
+        pose.computeWorld(rig.skel);
+    }
+    pose.setWorldRot(rig.skel, rig.neck, neck);
+    pose.computeWorld(rig.skel);
+}
+
+void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& wanted, Pose& pose) {
     if (!m_rig) return;
     const HumanRig& rig = *m_rig;
     const Skeleton& sk = rig.skel;
     // The hand is as long as the hand is; where the weapon is held goes across by
     // the shoulders, up by the trunk and out by the arm. The weapon stays its size.
     const float k = rig.handScale;
-    const float kx = rig.shoulderScale, ky = rig.trunkScale, kz = rig.armScale;
+    // Short arms do not let it in through the ribs: half way at most.
+    const float kx = rig.shoulderScale, ky = rig.trunkScale;
+    const float kz = std::max(rig.armScale, 0.5f * (rig.armScale + rig.scale));
 
+    changeGrip(wanted, m_fresh || m_weight <= 0.0f, dt);
+    const WeaponGrip& grip = m_grip;
     const bool hold = in.armed && in.hands && !in.slung;
     if (m_fresh) {
         // First frame: be there, do not swing up from a hanging arm.
-        m_weight = hold ? 1.0f : 0.0f;
-        m_aim = grip.carry ? 0.0f : in.aim; m_sprint = in.sprint; m_sling = in.slung ? 1.0f : 0.0f;
+        m_weightT = hold ? 1.0f : 0.0f;
+        m_aimT = hold && !grip.carry ? saturate(in.aim) : 0.0f; m_sprint = in.sprint; m_sling = in.slung ? 1.0f : 0.0f;
         m_fresh = false;
     }
-    m_weight = damp(m_weight, hold ? 1.0f : 0.0f, hold ? 11.0f : 16.0f, dt);
-    m_aim    = damp(m_aim, hold && !grip.carry ? saturate(in.aim) : 0.0f, in.aim > m_aim ? 16.0f : 8.0f, dt);
+    m_weight = rampTo(m_weightT, hold, 0.22f, 0.17f, dt);
+    m_aim    = rampTo(m_aimT, hold && !grip.carry && in.aim > 0.5f, 0.15f, 0.28f, dt);
     m_sprint = damp(m_sprint, saturate(in.sprint), 7.0f, dt);
     m_sling  = damp(m_sling, in.slung ? 1.0f : 0.0f, 9.0f, dt);
-    if (m_weight > 0.998f) m_weight = 1.0f;
-    if (m_weight < 0.002f) m_weight = 0.0f;
 
     pose.computeWorld(sk);
+    // While the hands change guns the muzzle goes down and comes up again.
+    const float dip = m_change < 1.0f ? sq(std::sin(PI * m_change)) : 0.0f;
+    turnToAim(in, m_aim * m_weight, dt, pose);
+    const float s = m_aim * m_can * (1.0f - 0.25f * dip);
     const Vec3 chest = pose.worldPos[rig.chest];
     const Quat cq = pose.worldRot[rig.chest];
     const Vec3 cr = rotate(cq, Vec3(1, 0, 0)), cu = rotate(cq, Vec3(0, 1, 0)), cf = rotate(cq, Vec3(0, 0, 1));
@@ -103,12 +178,13 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
     // ---- where the weapon wants to be ----
     // Low ready: grip off the sternum, muzzle across the body and down. At a
     // sprint it comes up to port arms, because a muzzle that low meets a knee.
-    Vec3 readyOff  = grip.longGun ? Vec3(0.120f, -0.140f, 0.255f) : Vec3(0.060f, -0.170f, 0.300f);
-    Vec3 readyDir  = grip.longGun ? Vec3(-0.42f, -0.20f, 1.0f)    : Vec3(-0.18f, -0.42f, 1.0f);
-    const Vec3 sprintOff = grip.longGun ? Vec3(0.105f, -0.125f, 0.235f) : Vec3(0.070f, -0.140f, 0.250f);
-    const Vec3 sprintDir = grip.longGun ? Vec3(-0.90f, 0.42f, 0.62f)    : Vec3(-0.45f, 0.30f, 0.90f);
+    const float lg = m_long;
+    Vec3 readyOff  = lerp(Vec3(0.060f, -0.170f, 0.300f), Vec3(0.120f, -0.140f, 0.255f), lg);
+    Vec3 readyDir  = lerp(Vec3(-0.18f, -0.42f, 1.0f),    Vec3(-0.42f, -0.20f, 1.0f), lg);
+    const Vec3 sprintOff = lerp(Vec3(0.070f, -0.140f, 0.250f), Vec3(0.105f, -0.105f, 0.235f), lg);
+    const Vec3 sprintDir = lerp(Vec3(-0.45f, 0.30f, 0.90f),    Vec3(-0.90f, 0.42f, 0.62f), lg);
     readyOff = lerp(readyOff, sprintOff, m_sprint);
-    readyDir = normalize(lerp(normalize(readyDir), normalize(sprintDir), m_sprint));
+    readyDir = normalize(lerp(normalize(readyDir), normalize(sprintDir), m_sprint)) - Vec3(0.0f, 0.25f * dip, 0.0f);
     Vec3 readyPos = chest + C(Vec3(readyOff.x * kx, readyOff.y * ky, readyOff.z * kz));
     Quat readyRot = basis(C(readyDir), C(Vec3(-0.10f, 1.0f, 0.0f)));
     if (grip.carry) {
@@ -119,9 +195,9 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
         readyPos = chest + cu * (lerpf(-0.190f, -0.150f, m_sprint) * ky) + cf * out;
         // Crouched, the knees come up to where it is.
         const float lap = std::max(pose.worldPos[rig.calf[0]].y, pose.worldPos[rig.calf[1]].y)
-                        + 0.075f * rig.plan.at(BodyZone::Thigh).z + 0.045f * k;
+                        + 0.080f * rig.plan.at(BodyZone::Thigh).z + 0.065f * k;
         readyPos.y += clampf(lap - readyPos.y, 0.0f, 0.20f * ky);
-        readyRot = basis(Vec3(cf.x, cf.y * 0.4f, cf.z), Vec3(0, 1, 0));
+        readyRot = basis(Vec3(cf.x, cf.y * 0.1f, cf.z), Vec3(0, 1, 0));
     }
 
     // The aim line, held to what a torso can turn to: past that the body has to
@@ -132,11 +208,12 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
     const Vec3 aim = C(Vec3(std::sin(yaw) * std::cos(pit), std::sin(pit), std::cos(yaw) * std::cos(pit)));
     const Quat aimRot = basis(aim, Vec3(0, 1, 0));
     const Vec3 ar = rotate(aimRot, Vec3(1, 0, 0));
-    const Vec3 aimPos = grip.longGun
-        ? chest + ar * (0.095f * kx) + cu * (0.030f * ky) + aim * (0.230f * kz)
-        : chest + ar * (0.030f * kx) + cu * (0.060f * ky) + aim * (0.400f * kz);
+    // A long gun goes into the hollow of the shoulder and swings about it; a short
+    // one is held out before the breastbone.
+    const Vec3 pocket = pose.worldPos[rig.upperarm[1]] + C(Vec3(-0.045f * kx, -0.015f * ky, 0.129f * rig.plan.at(BodyZone::Chest).z));
+    const Vec3 aimPos = lerp(chest + ar * (0.030f * kx) + cu * (0.060f * ky) + aim * (0.400f * kz),
+                             pocket + aim * grip.back, lg);
 
-    const float s = smoothstep01(m_aim);
     Vec3 want = lerp(readyPos, aimPos, s);
     Quat wrot = slerp(readyRot, aimRot, s);
     const Vec3 gx = rotate(wrot, Vec3(1, 0, 0)), gy = rotate(wrot, Vec3(0, 1, 0)), gz = rotate(wrot, Vec3(0, 0, 1));
@@ -152,13 +229,35 @@ void WeaponHold::update(float dt, const WeaponHoldInput& in, const WeaponGrip& g
         lx = normalizeSafe(lx - lz * dot(lx, lz), gy);
         const Vec3 ly = cross(lz, lx);
         const float reach = 0.985f * (sk.boneLength(rig.lowerarm[0]) + sk.boneLength(rig.hand[0]));
-        const float kSlideMax = grip.longGun ? 0.110f : 0.0f;
+        const float kSlideMax = 0.210f * lg;
         {
             const Vec3 wl = want + gx * grip.left.x + gy * grip.left.y + gz * grip.left.z
                           - lx * (kBarIn * k) + ly * (kBarDown * k);
-            const Vec3 sh = pose.worldPos[rig.upperarm[0]];
-            while (m_slide < kSlideMax && length(wl - lz * m_slide - sh) > reach)
-                m_slide = std::min(kSlideMax, m_slide + 0.004f);
+            const Vec3 d = wl - pose.worldPos[rig.upperarm[0]];
+            const float along = dot(d, lz), over = lengthSq(d) - reach * reach;
+            if (over > 0.0f) m_slide = clampf(along - std::sqrt(std::max(along * along - over, 0.0f)), 0.0f, kSlideMax);
+        }
+        // Out of the chest first, then within reach: a stock that touches the vest
+        // is seen by nobody, a hand off the gun by everybody.
+        if (!grip.carry && m_weight > 0.0f) {
+            const TrunkClear trunk(rig, pose);
+            for (int it = 0; it < 4; ++it) {
+                float worst = 0.002f; Vec3 way;
+                for (int n = 0; n < 5; ++n) {
+                    Vec3 out;
+                    const float in2 = trunk.inside(want + gz * (-grip.back + 0.11f * (float)n), grip.thick, &out);
+                    if (in2 > worst) { worst = in2; way = out; }
+                }
+                // ... and both fists under it off a thigh that comes up.
+                for (int n = 0; n < 4; ++n) {
+                    Vec3 out;
+                    const Vec3 at = n == 3 ? want + gz * (grip.left.z - m_slide) - gy * (0.080f * k) : n == 2 ? want - gy * (0.110f * k) : want + gz * (-grip.back + 0.10f * (float)n) - gy * 0.03f;
+                    const float in2 = trunk.insideLegs(at, grip.thick, &out);
+                    if (in2 > worst) { worst = in2; way = normalizeSafe(out + cu, cu); }
+                }
+                if (worst <= 0.002f) break;
+                want = want + way * worst;
+            }
         }
         for (int it = 0; it < 12; ++it) {
             const Vec3 wr = want + gx * grip.right.x + gy * grip.right.y + gz * grip.right.z

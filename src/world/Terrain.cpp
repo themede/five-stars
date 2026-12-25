@@ -116,20 +116,18 @@ struct CBTerrain {
 
 } // namespace
 
-template <class T> static void safeRelease(T*& p) { if (p) { p->Release(); p = nullptr; } }
+template <class T> static void safeRelease(T*& p) { if (p) { p->release(); p = nullptr; } }
 
 struct CityTerrain::Gpu {
-    GpuMesh    mesh;
-    GpuProgram scene, prepass;
-    ID3D11Texture2D *albedoTex = nullptr, *surfTex = nullptr, *c0Tex = nullptr, *c1Tex = nullptr, *noiseTex = nullptr;
-    ID3D11ShaderResourceView *albedo = nullptr, *surf = nullptr, *c0 = nullptr, *c1 = nullptr, *noise = nullptr;
-    ID3D11SamplerState *wrap = nullptr, *clamp = nullptr;
-    ID3D11Buffer* cb = nullptr;
+    GpuMesh mesh;
+    gpu::Texture *albedo = nullptr, *surf = nullptr, *c0 = nullptr, *c1 = nullptr, *noise = nullptr;
+    gpu::Sampler *wrap = nullptr, *clamp = nullptr;      // the device's
+    gpu::ConstantBuffer* cb = nullptr;
+    float mapScale = 0.0f;               // map uv per metre
     void release() {
-        mesh.release(); scene.release(); prepass.release();
+        mesh.release();
         safeRelease(albedo); safeRelease(surf); safeRelease(c0); safeRelease(c1); safeRelease(noise);
-        safeRelease(albedoTex); safeRelease(surfTex); safeRelease(c0Tex); safeRelease(c1Tex); safeRelease(noiseTex);
-        safeRelease(wrap); safeRelease(clamp); safeRelease(cb);
+        safeRelease(cb);
     }
 };
 
@@ -512,65 +510,26 @@ bool makeMesh(Renderer& r, float H, const Water* water, GpuMesh& out) {
     return out.indexCount > 0;
 }
 
-bool makeArray(Renderer& r, int size, int slices, DXGI_FORMAT fmt, const std::vector<std::vector<uint8_t>>& px,
-               ID3D11Texture2D** tex, ID3D11ShaderResourceView** srv) {
-    D3D11_TEXTURE2D_DESC td = {};
-    td.Width = td.Height = (UINT)size;
-    td.MipLevels = 0;
-    td.ArraySize = (UINT)slices;
-    td.Format = fmt;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_DEFAULT;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
-    if (FAILED(r.device()->CreateTexture2D(&td, nullptr, tex))) return false;
-    if (FAILED(r.device()->CreateShaderResourceView(*tex, nullptr, srv))) return false;
-    D3D11_TEXTURE2D_DESC got;
-    (*tex)->GetDesc(&got);
-    for (int s = 0; s < slices; ++s)
-        r.context()->UpdateSubresource(*tex, D3D11CalcSubresource(0, (UINT)s, got.MipLevels), nullptr, px[(size_t)s].data(), (UINT)size * 4, 0);
-    r.context()->GenerateMips(*srv);
-    return true;
+gpu::Texture* makeArray(Renderer& r, int size, VkFormat fmt, const std::vector<std::vector<uint8_t>>& px) {
+    gpu::TextureDesc td;
+    td.width = td.height = (uint32_t)size;
+    td.layers = (uint32_t)px.size();
+    td.mips = 0;
+    td.format = fmt;
+    std::vector<const void*> data;
+    for (const std::vector<uint8_t>& p : px) data.push_back(p.data());
+    return r.device()->createTexture(td, data.data(), true);
 }
 
-bool makeMap(Renderer& r, int size, DXGI_FORMAT fmt, const void* px, UINT pitch, bool mips,
-             ID3D11Texture2D** tex, ID3D11ShaderResourceView** srv) {
-    D3D11_TEXTURE2D_DESC td = {};
-    td.Width = td.Height = (UINT)size;
-    td.MipLevels = mips ? 0u : 1u;
-    td.ArraySize = 1;
-    td.Format = fmt;
-    td.SampleDesc.Count = 1;
-    td.Usage = D3D11_USAGE_DEFAULT;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE | (mips ? D3D11_BIND_RENDER_TARGET : 0);
-    td.MiscFlags = mips ? D3D11_RESOURCE_MISC_GENERATE_MIPS : 0;
-    if (FAILED(r.device()->CreateTexture2D(&td, nullptr, tex))) return false;
-    if (FAILED(r.device()->CreateShaderResourceView(*tex, nullptr, srv))) return false;
-    r.context()->UpdateSubresource(*tex, 0, nullptr, px, pitch, 0);
-    if (mips) r.context()->GenerateMips(*srv);
-    return true;
+gpu::Texture* makeMap(Renderer& r, int size, VkFormat fmt, const void* px, bool mips) {
+    gpu::TextureDesc td;
+    td.width = td.height = (uint32_t)size;
+    td.mips = mips ? 0u : 1u;
+    td.format = fmt;
+    return r.device()->createTexture(td, &px, mips);
 }
 
 } // namespace
-
-bool CityTerrain::reloadShaders(Renderer& r, std::string& error) {
-    if (!m_gpu) return false;
-    static const D3D11_INPUT_ELEMENT_DESC layout[] = {
-        { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0,  0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-        { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
-    };
-    GpuProgram scene, pre;
-    const std::wstring file = r.shaderDir() + L"terrain.hlsl";
-    std::string e0, e1;
-    bool ok0 = false, ok1 = false;
-    std::thread side([&] { ok1 = compileGpuProgram(r.device(), file, "VSMain", "PSPrepass", layout, 2, pre, e1); });
-    ok0 = compileGpuProgram(r.device(), file, "VSMain", "PSMain", layout, 2, scene, e0);
-    side.join();
-    if (!ok0 || !ok1) { error = ok0 ? e1 : e0; scene.release(); pre.release(); return false; }
-    m_gpu->scene.release();   m_gpu->scene = scene;
-    m_gpu->prepass.release(); m_gpu->prepass = pre;
-    return true;
-}
 
 bool CityTerrain::createGpu(Renderer& r, const std::string& dir, std::string& error) {
     releaseGpu();
@@ -612,14 +571,16 @@ bool CityTerrain::createGpu(Renderer& r, const std::string& dir, std::string& er
         }
         for (int c = 0; c < 3; ++c) mean[s][c] = (float)(sum[c] / (double)px);
     });
-    if (!makeArray(r, size, kLayerCount, DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, alb, &m_gpu->albedoTex, &m_gpu->albedo) ||
-        !makeArray(r, size, kLayerCount, DXGI_FORMAT_R8G8B8A8_UNORM, srf, &m_gpu->surfTex, &m_gpu->surf))
+    m_gpu->albedo = makeArray(r, size, VK_FORMAT_R8G8B8A8_SRGB, alb);
+    m_gpu->surf   = makeArray(r, size, VK_FORMAT_R8G8B8A8_UNORM, srf);
+    if (!m_gpu->albedo || !m_gpu->surf)
         return fail("terrain: texture array creation failed");
 
     // ---- the masks
     const int N = settings.maskSize;
-    if (!makeMap(r, N, DXGI_FORMAT_R16G16B16A16_SNORM, m_c0.data(), (UINT)N * 8, true, &m_gpu->c0Tex, &m_gpu->c0) ||
-        !makeMap(r, N, DXGI_FORMAT_R8G8B8A8_UNORM, m_c1.data(), (UINT)N * 4, true, &m_gpu->c1Tex, &m_gpu->c1))
+    m_gpu->c0 = makeMap(r, N, VK_FORMAT_R16G16B16A16_SNORM, m_c0.data(), false);    // only ever read at mip 0
+    m_gpu->c1 = makeMap(r, N, VK_FORMAT_R8G8B8A8_UNORM, m_c1.data(), true);
+    if (!m_gpu->c0 || !m_gpu->c1)
         return fail("terrain: mask upload failed");
 
     // ---- a tiling noise, so that no pixel has to compute one
@@ -636,23 +597,23 @@ bool CityTerrain::createGpu(Renderer& r, const std::string& dir, std::string& er
                 o[3] = u8(hashf(i, j, 391));
             }
         });
-        if (!makeMap(r, Q, DXGI_FORMAT_R8G8B8A8_UNORM, px.data(), Q * 4, true, &m_gpu->noiseTex, &m_gpu->noise))
+        m_gpu->noise = makeMap(r, Q, VK_FORMAT_R8G8B8A8_UNORM, px.data(), true);
+        if (!m_gpu->noise)
             return fail("terrain: noise upload failed");
     }
 
     if (!makeMesh(r, settings.halfSize, m_water, m_gpu->mesh)) return fail("terrain: mesh creation failed");
 
-    D3D11_SAMPLER_DESC sd = {};
-    sd.Filter = D3D11_FILTER_ANISOTROPIC;
-    sd.MaxAnisotropy = 8;
-    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
-    sd.MaxLOD = D3D11_FLOAT32_MAX;
-    r.device()->CreateSamplerState(&sd, &m_gpu->wrap);
-    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-    r.device()->CreateSamplerState(&sd, &m_gpu->clamp);
+    gpu::SamplerDesc sd;
+    sd.anisotropy = 8.0f;
+    sd.address = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    m_gpu->wrap = r.device()->sampler(sd);
+    sd.anisotropy = 0.0f;
+    sd.address = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    m_gpu->clamp = r.device()->sampler(sd);
 
     CBTerrain c = {};
+    m_gpu->mapScale = 0.5f / settings.halfSize;
     c.map[0] = 0.5f / settings.halfSize; c.map[1] = 0.0f; c.map[2] = m_plaza.x; c.map[3] = m_plaza.z;
     c.plaza[0] = settings.plazaRadius; c.plaza[1] = m_hasPlaza ? 1.0f : 0.0f; c.plaza[2] = settings.sandFrom; c.plaza[3] = settings.sandFull;
     c.range[0] = kPathRange; c.range[1] = kHardRange; c.range[2] = kPropRange; c.range[3] = 1.0f / std::max(settings.grassDistance, 1.0f);
@@ -660,19 +621,23 @@ bool CityTerrain::createGpu(Renderer& r, const std::string& dir, std::string& er
         c.layer[i][0] = 1.0f / kLayers[i].tileX; c.layer[i][1] = 1.0f / kLayers[i].tileY; c.layer[i][2] = kLayers[i].relief;
         for (int k = 0; k < 3; ++k) c.mean[i][k] = std::max(mean[i][k], 0.004f);
     }
-    D3D11_BUFFER_DESC bd = {};
-    bd.ByteWidth = sizeof(c);
-    bd.Usage = D3D11_USAGE_IMMUTABLE;
-    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    D3D11_SUBRESOURCE_DATA init = {};
-    init.pSysMem = &c;
-    if (FAILED(r.device()->CreateBuffer(&bd, &init, &m_gpu->cb))) return fail("terrain: constant buffer creation failed");
+    m_gpu->cb = r.device()->createConstantBuffer(sizeof(c));
+    m_gpu->cb->update(&c, sizeof(c));
 
-    std::string serr;
-    const double t1 = nowSec();
-    if (!reloadShaders(r, serr)) return fail(serr);
+    if (m_prog < 0) {
+        static const gpu::VertexElement layout[] = {
+            { "POSITION", 0, VK_FORMAT_R32G32B32_SFLOAT,  0 },
+            { "NORMAL",   0, VK_FORMAT_R32G32B32_SFLOAT, 12 },
+        };
+        ShaderProgramDesc d;
+        d.file = L"terrain.hlsl";
+        d.vsPrepass = "VSMain";
+        d.vsShadow = nullptr;
+        d.layout = layout; d.layoutCount = 2;
+        m_prog = r.registerProgram(d);
+        if (m_prog < 0) return fail(r.lastError());
+    }
     m_loadSec = (float)(nowSec() - t0);
-    m_shaderSec = (float)(nowSec() - t1);
     return true;
 }
 
@@ -683,46 +648,40 @@ void CityTerrain::releaseGpu() {
     m_gpu = nullptr;
 }
 
-void CityTerrain::draw(Renderer& r, bool depthOnly) const {
-    if (!m_gpu || !m_gpu->mesh.vb) return;
-    ID3D11DeviceContext* c = r.context();
-    const GpuProgram& p = depthOnly ? m_gpu->prepass : m_gpu->scene;
-    UINT stride = m_gpu->mesh.stride, offset = 0;
-    c->IASetInputLayout(p.il);
-    c->IASetVertexBuffers(0, 1, &m_gpu->mesh.vb, &stride, &offset);
-    c->IASetIndexBuffer(m_gpu->mesh.ib, DXGI_FORMAT_R32_UINT, 0);
-    c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    c->VSSetShader(p.vs, nullptr, 0);
-    c->PSSetShader(p.ps, nullptr, 0);
-    ID3D11ShaderResourceView* srv[5] = { m_gpu->albedo, m_gpu->surf, m_gpu->c0, m_gpu->c1, m_gpu->noise };
-    c->PSSetShaderResources(20, 5, srv);
-    ID3D11SamplerState* ss[2] = { m_gpu->wrap, m_gpu->clamp };
-    c->PSSetSamplers(5, 2, ss);
-    c->PSSetConstantBuffers(11, 1, &m_gpu->cb);
-    // The occlusion pass leaves its own constants in the pixel stage's b6, which
-    // is the sea's. The vertex stage still has the right ones.
-    ID3D11Buffer* sea = nullptr;
-    c->VSGetConstantBuffers(6, 1, &sea);
-    if (sea) { c->PSSetConstantBuffers(6, 1, &sea); sea->Release(); }
-    c->DrawIndexed(m_gpu->mesh.indexCount, 0, 0);
-}
-
-void CityTerrain::bindForVertex(Renderer& r) const {
+void CityTerrain::bind(Renderer& r) const {
     if (!m_gpu) return;
-    ID3D11DeviceContext* c = r.context();
-    ID3D11ShaderResourceView* srv[5] = { m_gpu->albedo, m_gpu->surf, m_gpu->c0, m_gpu->c1, m_gpu->noise };
-    ID3D11SamplerState* ss[2] = { m_gpu->wrap, m_gpu->clamp };
-    c->VSSetShaderResources(20, 5, srv);
-    c->VSSetSamplers(5, 2, ss);
-    c->VSSetConstantBuffers(11, 1, &m_gpu->cb);
-    c->PSSetShaderResources(20, 5, srv);
-    c->PSSetSamplers(5, 2, ss);
-    c->PSSetConstantBuffers(11, 1, &m_gpu->cb);
+    gpu::Device* dev = r.device();
+    dev->setTexture(10, m_gpu->albedo->srv());
+    dev->setTexture(11, m_gpu->surf->srv());
+    dev->setTexture(12, m_gpu->c0->srv());
+    dev->setTexture(13, m_gpu->c1->srv());
+    dev->setTexture(14, m_gpu->noise->srv());
+    dev->setSampler(4, m_gpu->wrap);
+    dev->setSampler(5, m_gpu->clamp);
+    dev->setCB(11, m_gpu->cb);
 }
 
-void CityTerrain::unbindVertex(Renderer& r) const {
-    ID3D11ShaderResourceView* none[5] = {};
-    r.context()->VSSetShaderResources(20, 5, none);
+void CityTerrain::draw(Renderer& r) const {
+    if (!m_gpu || !m_gpu->mesh.vb) return;
+    if (r.pass() == RenderPass::Rays) {
+        gpu::RayDraw d;
+        d.vb = m_gpu->mesh.vb; d.ib = m_gpu->mesh.ib; d.stride = m_gpu->mesh.stride; d.count = m_gpu->mesh.indexCount;
+        d.cullBack = true;                       // nobody looks at the land from below
+        d.rec.format = (uint32_t)gpu::RayFormat::Terrain; d.rec.flags = gpu::RayTerrain;
+        d.rec.tint[0] = 0.060f; d.rec.tint[1] = 0.105f; d.rec.tint[2] = 0.020f;       // turf
+        d.rec.extra[0] = 0.21f; d.rec.extra[1] = 0.19f; d.rec.extra[2] = 0.16f;       // paving and grit
+        d.rec.tex[1] = r.rayTexture(m_gpu->c1->srv());
+        d.rec.uv[0] = m_gpu->mapScale;
+        r.addRay(d);
+        return;
+    }
+    if (!r.bindProgram(m_prog)) return;
+    gpu::Device* dev = r.device();
+    bind(r);
+    dev->setVertexBuffer(m_gpu->mesh.vb, m_gpu->mesh.stride);
+    dev->setIndexBuffer(m_gpu->mesh.ib);
+    dev->drawIndexed(m_gpu->mesh.indexCount);
+    r.endProgram();
 }
 
 } // namespace pm

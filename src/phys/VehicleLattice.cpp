@@ -578,6 +578,12 @@ void Generator::buildPanel(size_t i) {
         for (int s = -1; s <= 1; s += 2)
             N.push_back(B.node(c + out + el * lerpf(-1.0f, 1.0f, (float)r / (float)(rows - 1)) + ew * (float)s, each, true, g, NodeSurface, 0.025f, 2.5f));
     const size_t skin = N.size();
+    // A wing of a car goes in with the nose's corner. Straight to its end it
+    // stands out as a blade, and what should draw along it tears it off.
+    const bool wing = p.kind == PartKind::Fender && !deep;
+    if (wing)
+        for (int n : N)
+            if (at(n).z > c.z + 0.8f * p.half.z) B.nodes[(size_t)n].p.x -= std::copysign(0.05f, c.x);
     const bool leaf = p.kind == PartKind::Fender || p.kind == PartKind::SideSkirt || p.kind == PartKind::Grille;
     // A stamped panel with an inner frame: folds in the hand of a crash, not
     // under a boot.
@@ -588,7 +594,10 @@ void Generator::buildPanel(size_t i) {
         for (int a = 0; a < 2; ++a)
             for (int b = 0; b < 2; ++b)
                 B.beam(N[(size_t)(2 * r + a)], N[(size_t)(2 * r + 2 + b)], a == b ? BeamKind::Frame : BeamKind::Skin, a == b ? kFrame : kSkin, yield, g);
-        face(N[(size_t)(2 * r)], N[(size_t)(2 * r + 1)], N[(size_t)(2 * r + 3)], N[(size_t)(2 * r + 2)], g, 0, body);
+        const int c0 = N[(size_t)(2 * r)], c1 = N[(size_t)(2 * r + 1)], c2 = N[(size_t)(2 * r + 3)], c3 = N[(size_t)(2 * r + 2)];
+        if (!wing) { face(c0, c1, c2, c3, g, 0, body); continue; }
+        if (dot(cross(at(c1) - at(c0), at(c2) - at(c0)), at(c0) - body) > 0.0f) B.sheet(c0, c1, c2, c3, 0.25f * each, g, 1.0e3f);
+        else B.sheet(c0, c3, c2, c1, 0.25f * each, g, 1.0e3f);
     }
     if (deep) {                                // its sides, down to where it is held
         const int o[4] = { 0, 1, 2 * rows - 1, 2 * rows - 2 };
@@ -1184,13 +1193,16 @@ void Generator::build(SoftBody& out) {
 // finished body, or on the door that carries it.
 void Generator::hangOnCar() {
     lat.groupOfPart.assign(d.parts.size(), -1);
+    // Nothing is mounted on a point of sheet metal.
+    std::vector<uint8_t> panel(B.nodes.size(), 0);
+    for (const FoldDef& f : B.folds) if (f.press > 0.0f) panel[(size_t)f.p] = 1;
     for (size_t n = 0; n < B.nodes.size(); ++n)
-        if (B.nodes[n].f & NodeSurface && lat.groups[(size_t)B.nodes[n].g].kind == "body") nodes[0].push_back((int)n);
+        if (!panel[n] && B.nodes[n].f & NodeSurface && lat.groups[(size_t)B.nodes[n].g].kind == "body") nodes[0].push_back((int)n);
     for (size_t i = 1; i < d.parts.size(); ++i) {
         const PartDef& p = d.parts[i];
         const int has = lat.groupOf(groupKind(p));
         if (p.kind == PartKind::Door && has >= 0)
-            for (size_t n = 0; n < B.nodes.size(); ++n) if (B.nodes[n].g == has) nodes[i].push_back((int)n);
+            for (size_t n = 0; n < B.nodes.size(); ++n) if (B.nodes[n].g == has && !panel[n]) nodes[i].push_back((int)n);
         if (has >= 0 || !ownOnCar(p.kind)) continue;
         if (isPanel(p.kind)) buildPanel(i);
         else buildFitting(i);

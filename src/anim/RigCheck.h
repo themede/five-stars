@@ -202,10 +202,17 @@ inline RigReport checkRig(const HumanRig& r) {
         span(BodyZone::Head, r.head, r.headEnd, false);
         span(BodyZone::UpperArm, r.upperarm[0], r.lowerarm[0], false);
         span(BodyZone::Forearm, r.lowerarm[0], r.hand[0], false);
-        span(BodyZone::Hand, r.hand[0], r.handEnd[0], false);
         span(BodyZone::Thigh, r.thigh[0], r.calf[0], false);
         span(BodyZone::Shin, r.calf[0], r.foot[0], false);
         span(BodyZone::Foot, r.foot[0], r.toe[0], true);
+        // hand_end is a mark at the knuckles and goes with the hand that is drawn.
+        const float knuckles = (humanBone(r.hand[0]).y - humanBone(r.handEnd[0]).y) * r.handScale;
+        if (std::fabs(P(r.hand[0]).y - P(r.handEnd[0]).y - knuckles) > 1.0e-4f)
+            fault(RigFaultKind::Flesh, r.handEnd[0], "knuckles against the size of the hand", P(r.hand[0]).y - P(r.handEnd[0]).y, knuckles);
+        if (r.plan.hand < knuckles - 1.0e-4f)
+            fault(RigFaultKind::Flesh, r.hand[0], "fingertips short of the knuckles", r.plan.hand, knuckles);
+        if (std::fabs(r.headScale - r.plan.headSize) > 1.0e-4f)
+            fault(RigFaultKind::Flesh, r.head, "headScale against plan.headSize", r.headScale, r.plan.headSize);
         for (int z = 0; z < kBodyZoneCount; ++z) {
             const Vec3& f = r.plan.flesh[z];
             const float lo = std::min(f.x, std::min(f.y, f.z)), hi = std::max(f.x, std::max(f.y, f.z));
@@ -227,11 +234,20 @@ inline RigReport checkRig(const HumanRig& r) {
         const Vec3& f = r.plan.at(zoneOfBone(on));
         const Vec3 off = P(i) - P(on);
         Vec3 back(p.x + off.x / f.x, p.y + off.y / f.y, p.z + off.z / f.z);
+        if (h.parent == r.hand[0] || h.parent == r.hand[1]) back.y = p.y + off.y / r.handScale;
+        // The skin of a hip starts at the middle of the hips.
+        if (holster) back.x = P(i).x / r.plan.at(BodyZone::Pelvis).x;
+        // Over a collarbone the skin is the chest's, and rises with it.
+        if (h.parent == r.clav[0] || h.parent == r.clav[1]) {
+            const float ribs = humanBone(r.neck).y - humanBone(r.chest).y;
+            back.y = humanBone(r.chest).y + (P(i).y - P(r.chest).y) * ribs / std::max(P(r.neck).y - P(r.chest).y, 1.0e-3f);
+        }
         if (h.parent == r.head) {
             // A child's eyes are lower in the head, and what is on a face or on
             // a crown goes by the eye line and not by the head as a whole.
             const float eye = r.plan.eyeY, eyeRef = humanBone(r.sockEye[1]).y, up = P(i).y - eye;
-            back.y = eyeRef + (up > 0.0f ? up * (humanBone(r.headEnd).y - eyeRef) / std::max(H - eye, 1.0e-3f)
+            const float top = P(r.head).y + kSkullTop * r.plan.headSize;
+            back.y = eyeRef + (up > 0.0f ? up * (p.y + kSkullTop - eyeRef) / std::max(top - eye, 1.0e-3f)
                                          : up * (eyeRef - p.y) / std::max(eye - P(r.head).y, 1.0e-3f));
         }
         const float e = length(back - Vec3(h.x, h.y, h.z));
@@ -258,14 +274,14 @@ inline RigReport checkRig(const HumanRig& r) {
         };
         share(r.hipHeight / H, 0.38f, 0.60f, r.thigh[0], "hip height over stature");
         share((H - P(r.head).y) / H, 0.075f, 0.20f, r.head, "head over stature");
-        share((r.armReach + s.boneLength(r.handEnd[0])) / H, 0.30f, 0.48f, r.hand[0], "arm over stature");
+        share((r.armReach + r.plan.hand) / H, 0.30f, 0.48f, r.hand[0], "arm over stature");
         share(r.thighLen / r.calfLen, 0.80f, 1.35f, r.calf[0], "thigh over shin");
         share(r.upperArmLen / r.forearmLen, 0.90f, 1.45f, r.lowerarm[0], "upper arm over forearm");
         share(P(r.upperarm[1]).x / H, 0.075f, 0.130f, r.upperarm[1], "half shoulder width over stature");
         share(r.hipHalfWidth / H, 0.035f, 0.080f, r.thigh[1], "hip joint from the midline over stature");
         share(P(r.toe[0]).z / H, 0.055f, 0.105f, r.toe[0], "ankle to ball over stature");
         share((P(r.sockEye[0]).y - P(r.head).y) / (H - P(r.head).y), 0.12f, 0.60f, r.sockEye[0], "eyes, up the head bone");
-        share(P(r.handEnd[0]).y / P(r.calf[0]).y, 1.0f, 2.2f, r.handEnd[0], "fingertips over the knee");
+        share((P(r.hand[0]).y - r.plan.hand) / P(r.calf[0]).y, 1.0f, 2.2f, r.handEnd[0], "fingertips over the knee");
     }
     return out;
 }

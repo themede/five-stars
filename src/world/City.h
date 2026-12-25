@@ -28,6 +28,7 @@ struct CityBox {
     float   yaw = 0.0f;            // radians about Y; collision stays AABB
     bool    batched = false;       // collision proxy, detailed by CityRender
     bool    tread = false;         // walkable top, registered with Ground
+    int     building = -1;         // index into facades() of the house it is part of
 };
 
 struct CityScreen {
@@ -58,7 +59,7 @@ struct CityFixture {
 };
 
 struct CityFacade {
-    enum Kind { Brownstone, Campus, Tower };
+    enum Kind { Brownstone, Campus, Tower, Church };    // Church: only Facades draws it
     Vec3 center, half, out;        // primary wall and street-facing normal
     int variant;
     bool detail;
@@ -165,6 +166,7 @@ private:
 
     std::vector<CityBox>   m_boxes;
     std::vector<CityFacade> m_facades;
+    int m_building = -1;           // the house addBox() is adding to
     std::vector<CityScreen> m_screens;
     std::vector<CityFixture> m_fixtures;
     bool m_hasParkArch = false;

@@ -11,13 +11,9 @@ file(GLOB_RECURSE PERSON_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
 
-# City art of 2026-12-01, merged from wip/city-sessions. It was written against the
-# Direct3D 11 renderer and an older City/Roads, so it does not compile yet: port a
-# module to src/gpu/Gfx.h, then take it off this list. The edits that branch made to
-# files that already existed were not taken; see them with
-#   git diff f988aac...wip/city-sessions
+# Superseded and not ported from wip/city-sessions: docs/city/art.md says why.
 list(FILTER PERSON_SOURCES EXCLUDE REGEX
-    "src/(world/(Facades|Grass|RoadsLayout|RoadsVisual|StreetProps|Terrain)[A-Za-z0-9]*|game/(CarBodyModel|PeopleFormat)|render/GpuProfiler)\\.(cpp|h)$")
+    "src/game/(CarBodyModel|PeopleFormat)\\.(cpp|h)$")
 
 add_executable(person WIN32 ${PERSON_SOURCES})
 
@@ -40,8 +36,13 @@ endif()
 target_include_directories(person PRIVATE "${PM_VULKAN_SDK}/Include")
 
 # Fallback shader location, so the exe also runs straight out of the build dir.
+# Not in a packaged build: it must run from what lies beside it, and carry no
+# path of the machine it was built on.
+option(PM_PACKAGE "Build for the launcher's archive" OFF)
+if(NOT PM_PACKAGE)
+    target_compile_definitions(person PRIVATE PM_SHADER_DIR=L\"${CMAKE_CURRENT_SOURCE_DIR}/shaders/\")
+endif()
 target_compile_definitions(person PRIVATE
-    PM_SHADER_DIR=L\"${CMAKE_CURRENT_SOURCE_DIR}/shaders/\"
     UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 
 if(MSVC)
@@ -72,6 +73,12 @@ foreach(i RANGE 0 5)
     math(EXPR b "20 + ${i}")
     list(APPEND PM_DXC_ARGS -fvk-bind-register s${i} 0 ${b} 1)
 endforeach()
+# The ray scene: HLSL space1, descriptor set 3. Shader files called rt_* may
+# trace rays, which takes shader model 6.5 (ShaderUtil.cpp decides the same way).
+foreach(i RANGE 0 2)
+    list(APPEND PM_DXC_ARGS -fvk-bind-register t${i} 1 ${i} 3)
+endforeach()
+list(APPEND PM_DXC_ARGS -fvk-bind-register s0 1 3 3)
 set(PM_SHADERS "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(PM_SPV "${CMAKE_CURRENT_BINARY_DIR}/shaders/spv")
 file(MAKE_DIRECTORY "${PM_SPV}")
@@ -89,12 +96,18 @@ foreach(line ${PM_SPIRV_LINES})
     list(GET parts 1 e)
     list(GET parts 2 st)
     set(out "${PM_SPV}/${f}.${e}.spv")
+    set(sm 6_0)
+    if(f MATCHES "^rt_")
+        set(sm 6_5)
+    endif()
     add_custom_command(OUTPUT "${out}"
-        COMMAND "${PM_DXC}" -T ${st}_6_0 -E ${e} ${PM_DXC_ARGS} -I "${PM_SHADERS}" -Fo "${out}" "${PM_SHADERS}/${f}"
+        COMMAND "${PM_DXC}" -T ${st}_${sm} -E ${e} ${PM_DXC_ARGS} -I "${PM_SHADERS}" -Fo "${out}" "${PM_SHADERS}/${f}"
         DEPENDS "${PM_SHADERS}/${f}" ${PM_HLSLI}
         COMMENT "SPIR-V ${f} ${e}" VERBATIM)
     list(APPEND PM_SPIRV_OUT "${out}")
 endforeach()
 add_custom_target(person_spirv ALL DEPENDS ${PM_SPIRV_OUT})
 add_dependencies(person person_spirv)
-target_compile_definitions(person PRIVATE PM_SPIRV_DIR=L\"${PM_SPV}/\")
+if(NOT PM_PACKAGE)
+    target_compile_definitions(person PRIVATE PM_SPIRV_DIR=L\"${PM_SPV}/\")
+endif()

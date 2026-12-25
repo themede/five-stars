@@ -27,6 +27,14 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         m_shouldQuit = true;
         return 0;
 
+    // Windows keeps a window inside the desktop. A measurement asks for the size
+    // it means, and 1440p has to be measurable on a 1080p monitor.
+    case WM_GETMINMAXINFO:
+        if (wcsstr(GetCommandLineW(), L"-bench")) {
+            reinterpret_cast<MINMAXINFO*>(lp)->ptMaxTrackSize = { 16384, 16384 };
+            return 0;
+        }
+        break;
     case WM_SIZE:
         if (wp != SIZE_MINIMIZED) {
             int w = LOWORD(lp), h = HIWORD(lp);
@@ -38,13 +46,13 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
-        if (wp < 256) m_keys[wp] = true;
+        if (wp < 256) m_keys.press((int)wp);
         if (wp == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) m_shouldQuit = true;
         return 0;
 
     case WM_KEYUP:
     case WM_SYSKEYUP:
-        if (wp < 256) m_keys[wp] = false;
+        if (wp < 256) m_keys.release((int)wp);
         return 0;
 
     case WM_MOUSEMOVE:
@@ -53,12 +61,17 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
 
     case WM_LBUTTONDOWN:
-        m_keys[VK_LBUTTON] = true;
+        m_keys.press(VK_LBUTTON);
         if (!m_captured && m_clickToCapture) setMouseCaptured(true);
         return 0;
-    case WM_LBUTTONUP:   m_keys[VK_LBUTTON] = false; return 0;
-    case WM_RBUTTONDOWN: m_keys[VK_RBUTTON] = true;  return 0;
-    case WM_RBUTTONUP:   m_keys[VK_RBUTTON] = false; return 0;
+    case WM_LBUTTONUP:   m_keys.release(VK_LBUTTON); return 0;
+    case WM_RBUTTONDOWN: m_keys.press(VK_RBUTTON); return 0;
+    case WM_RBUTTONUP:   m_keys.release(VK_RBUTTON); return 0;
+
+    case WM_MBUTTONDOWN: m_keys.press(VK_MBUTTON);  return 0;
+    case WM_MBUTTONUP:   m_keys.release(VK_MBUTTON); return 0;
+    case WM_XBUTTONDOWN: m_keys.press(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2);  return TRUE;
+    case WM_XBUTTONUP:   m_keys.release(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2); return TRUE;
 
     case WM_MOUSEWHEEL:
         m_wheel += (float)GET_WHEEL_DELTA_WPARAM(wp) / (float)WHEEL_DELTA;
@@ -81,14 +94,24 @@ LRESULT Window::wndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     case WM_KILLFOCUS:
-        std::memset(m_keys, 0, sizeof(m_keys));
+        m_keys.clear();
         setMouseCaptured(false);
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-bool Window::create(const wchar_t* title, int width, int height) {
+bool Window::create(const wchar_t* title, int width, int height, bool borderless) {
+    int left = CW_USEDEFAULT, top = CW_USEDEFAULT;
+    if (borderless) {
+        MONITORINFO mi = {};
+        mi.cbSize = sizeof(mi);
+        const POINT origin = { 0, 0 };
+        if (GetMonitorInfoW(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), &mi)) {
+            left = mi.rcMonitor.left;  width  = mi.rcMonitor.right - mi.rcMonitor.left;
+            top  = mi.rcMonitor.top;   height = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        } else borderless = false;
+    }
     m_width = width; m_height = height;
 
     WNDCLASSEXW wc = {};
@@ -101,10 +124,11 @@ bool Window::create(const wchar_t* title, int width, int height) {
     if (!RegisterClassExW(&wc)) return false;
 
     RECT r = { 0, 0, width, height };
-    AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+    const DWORD style = borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+    AdjustWindowRect(&r, style, FALSE);
 
-    m_hwnd = CreateWindowExW(0, kClassName, title, WS_OVERLAPPEDWINDOW,
-                             CW_USEDEFAULT, CW_USEDEFAULT,
+    m_hwnd = CreateWindowExW(0, kClassName, title, style,
+                             left, top,
                              r.right - r.left, r.bottom - r.top,
                              nullptr, nullptr, wc.hInstance, this);
     if (!m_hwnd) return false;
@@ -132,7 +156,7 @@ void Window::destroy() {
 }
 
 void Window::beginFrame() {
-    std::memcpy(m_keysPrev, m_keys, sizeof(m_keys));
+    m_keys.nextFrame();
     m_mouseDX = m_mouseDY = 0.0f;
     m_wheel = 0.0f;
 }

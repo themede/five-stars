@@ -1,4 +1,5 @@
 #include "CarPlay.h"
+#include "CrashCar.h"
 #include "CarBody.h"
 #include "CarAsset.h"
 #include "../world/Water.h"
@@ -11,16 +12,24 @@ namespace pm {
 
 
 // ================================ setup =====================================
+CarPlay::CarPlay(bool newCar, const std::string& vehicle) : m_crash(newCar ? new CrashCar : nullptr), m_named(vehicle), m_car(m_crash ? m_crash->car() : m_own) {}
+CarPlay::~CarPlay() = default;
+
 bool CarPlay::init(Renderer& gfx, CarKind kind, const Vec3& groundPos, float yaw) {
     m_gfx = &gfx;
     m_kind = kind;
     m_customPaint = false;
     m_paint = carPaint(kind);
-    m_car.init(kind);
-    m_car.place(groundPos, yaw);
+    if (m_crash) {
+        m_namedFor = kind;
+        if (!m_crash->make(&gfx, m_named, kind, m_error, m_paint, m_assetRoot, groundPos, yaw)) return false;
+    } else {
+        m_car.init(kind);
+        m_car.place(groundPos, yaw);
+    }
     buildMeshes(gfx);
     m_loc.evaluate(m_car);
-    return m_shell.valid() || m_assetBody.valid();
+    return m_crash || m_shell.valid() || m_assetBody.valid();
 }
 
 void CarPlay::buildMeshes(Renderer& gfx) {
@@ -48,7 +57,7 @@ void CarPlay::buildMeshes(Renderer& gfx) {
     CarAsset asset;
     std::string aerr;
     const std::string path = carAssetPath(m_kind, m_assetRoot);
-    if (!path.empty() && loadCarAsset(path, m_car.spec, asset, aerr) && asset.valid() && !asset.starterMesh) {
+    if (!m_crash && !path.empty() && loadCarAsset(path, m_car.spec, asset, aerr) && asset.valid() && !asset.starterMesh) {
         m_useAsset = m_assetBody.create(gfx, asset.body, Vec3());
         if (m_useAsset && asset.hasWheels) {
             m_assetWheels = true;
@@ -63,12 +72,28 @@ void CarPlay::buildMeshes(Renderer& gfx) {
     if (!m_useAsset) {
         CarBody::CityModel model;
         CarBody::buildCityModel(m_kind,m_car.spec,paint,true,model);
-        m_shell.create(gfx,model.shell,Vec3());
-        m_chrome.create(gfx,model.metal,Vec3());
+        if (m_crash) {
+            // Its seats are the shell's. Of the old cabin only the dash is wanted.
+            const Vec3 hub = cockpitFor(m_car.spec.cgHeight, m_car.spec.groundClearance, m_car.spec.bodyWidth).wheelHub;
+            std::vector<uint32_t> dash;
+            for (size_t t = 0; t + 2 < model.cabin.idx.size(); t += 3) {
+                bool ahead = true;
+                for (int k = 0; k < 3; ++k) {
+                    const Vec3 at = model.cabin.verts[model.cabin.idx[t + (size_t)k]].pos - hub;
+                    ahead &= at.z > -0.02f && at.z < 0.55f && at.y > -0.35f && at.y < 0.10f && std::fabs(at.x + hub.x) < 0.42f * m_car.spec.bodyWidth;
+                }
+                if (ahead) for (int k = 0; k < 3; ++k) dash.push_back(model.cabin.idx[t + (size_t)k]);
+            }
+            model.cabin.idx.swap(dash);
+        }
         m_interiorMesh = gfx.createSimpleMesh(model.cabin.verts,model.cabin.idx);
         m_displayMesh = gfx.createSimpleMesh(model.glow.verts,model.glow.idx);
         m_needleMesh = gfx.createSimpleMesh(model.needle.verts,model.needle.idx);
         for (int i=0;i<2;++i) m_dial[i] = model.dial[i];
+        // The new car has its own body, and only wants the dash and the rim.
+        if (!m_crash) {
+        m_shell.create(gfx,model.shell,Vec3());
+        m_chrome.create(gfx,model.metal,Vec3());
 
         for (int i = 0; i < PanelCount; ++i) {
             pivot = m_dmg.panelGeom(i).pivot;
@@ -82,10 +107,16 @@ void CarPlay::buildMeshes(Renderer& gfx) {
         for (int i = 0; i < LampCount; ++i) {
             m_lampMesh[i].create(gfx,model.lamp[i],m_dmg.lampGeom(i).pos);
         }
+        }
     }
-    if (!m_assetWheels) {
+    if (!m_assetWheels && !m_crash) {
         CarBody::buildCityWheel(m_car.spec.tyre.radius, m_car.spec.tyre.width, true, d);
         m_wheelMesh = gfx.createSimpleMesh(d.verts, d.idx);
+    }
+    if (m_crash) {
+        SimpleMeshData step;
+        MeshBuilder::buildBox(Vec3(0.15f, 0.02f, 0.19f), Vec3(0.10f, 0.10f, 0.11f), step);
+        m_tread = gfx.createSimpleMesh(step.verts, step.idx);
     }
     CarBody::buildSteeringWheel(m_pit.wheelRadius, d);
     m_steerMesh = gfx.createSimpleMesh(d.verts, d.idx);
@@ -102,6 +133,7 @@ void CarPlay::releaseMeshes() {
     m_wheelMesh.release();
     m_steerMesh.release();
     m_interiorMesh.release();
+    m_tread.release();
     m_displayMesh.release();
     m_needleMesh.release();
     m_useAsset = false;
@@ -110,6 +142,7 @@ void CarPlay::releaseMeshes() {
 
 void CarPlay::repair() {
     m_dmg.reset();
+    if (m_crash) { m_crash->repair(); return; }
     for (int i = 0; i < PanelCount; ++i) {
         m_panelPiece[i] = -1;
         m_panelMesh[i].thaw();
@@ -127,6 +160,18 @@ void CarPlay::repair() {
 void CarPlay::rebuildCockpit() {
     const ChassisSpec& s = m_car.spec;
     m_pit = cockpitFor(s.cgHeight, s.groundClearance, s.bodyWidth);
+    m_cabinShift = Vec3();
+    if (m_crash) {
+        // Behind the rim this body has, and under its roof: a tall man sitting
+        // up is 0.92 m from the seat to the top of his hair.
+        m_cabinShift = m_crash->rimAt() - m_pit.wheelHub;
+        m_cabinShift.y = std::min(m_cabinShift.y, m_crash->roof() - 0.92f - m_pit.hip.y);
+        m_pit.hip += m_cabinShift;
+        m_pit.pedal[0] += m_cabinShift;
+        m_pit.pedal[1] += m_cabinShift;
+        m_pit.wheelHub = m_crash->rimAt();
+        m_pit.wheelRadius = m_crash->rimRadius();
+    }
     m_loc.bind(s);
 }
 
@@ -137,6 +182,8 @@ void CarPlay::setDriverRig(HumanRig* rig, const HumanRig* meshRig) {
     m_seated.init(rig);
     m_entry.init(rig);
     m_seatScratch.init(rig->skel);
+    m_beside.init(rig);
+    m_besidePose.init(rig->skel);
     m_driverPose.init(rig->skel);
 }
 
@@ -158,30 +205,46 @@ Mat4 CarPlay::steeringMatrix() const {
 
 void CarPlay::release() {
     releaseMeshes();
+    if (m_crash) m_crash->release();
     m_gfx = nullptr;
 }
 
 void CarPlay::setPaint(const Vec3& rgb) {
     m_paint = rgb;
     m_customPaint = true;
+    if (m_crash) { m_crash->paint(m_gfx, rgb); return; }
     if (m_gfx) buildMeshes(*m_gfx);
 }
 
 void CarPlay::setKind(CarKind k) {
+    m_walk.stop();
+    if (!m_driving) m_entry.reset();
     const Vec3 p = m_car.position();
     const float yaw = quatYawOf(m_car.rotation());
     m_kind = k;
     m_customPaint = false;
     m_paint = carPaint(k);
-    m_car.init(k);
-    m_car.place(Vec3(p.x, 0.0f, p.z), yaw);
+    if (m_crash) m_crash->make(m_gfx, k == m_namedFor ? m_named : std::string(), k, m_error, m_paint, m_assetRoot, Vec3(p.x, 0.0f, p.z), yaw);
+    else {
+        m_car.init(k);
+        m_car.place(Vec3(p.x, 0.0f, p.z), yaw);
+    }
     if (m_gfx) buildMeshes(*m_gfx);
     else m_loc.bind(m_car.spec);
     m_loc.evaluate(m_car);
 }
 
+void CarPlay::setBlocks(const std::vector<SolidBox>* b) { m_blocks = b; if (m_crash) m_crash->setBlocks(b); else m_car.setBlocks(b); }
+void CarPlay::setBarriers(IBarrier* b) { if (m_crash) m_crash->setBarriers(b); else m_car.setBarriers(b); }
+void CarPlay::setMovers(const MovingHull* hulls, int count) { m_movers.assign(hulls, hulls + count); if (m_crash) m_crash->setMovers(hulls, count); }
+void CarPlay::place(const Vec3& at, float yaw) { if (m_crash) m_crash->place(at, yaw); else m_car.place(at, yaw); }
+void CarPlay::push(const Vec3& j, const Vec3& at) { if (m_crash) m_crash->push(j, at); else m_car.addImpulse(j, at); }
+const std::vector<BodyImpact>& CarPlay::impacts() const { return m_crash ? m_crash->impacts() : m_car.impacts(); }
+float CarPlay::severity() const { return m_crash ? m_crash->severity() : m_dmg.severity(); }
+
 void CarPlay::setGround(const Ground* g) {
     m_ground = g;
+    if (m_crash) { m_crash->setGround(g); return; }
     if (g) m_car.setGroundHeightFn(&Ground::heightCb, const_cast<Ground*>(g));
     else   m_car.setGroundHeightFn(nullptr, nullptr);
 }
@@ -232,8 +295,16 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
     }
 
     CarInput use = in;
-    if (!m_driving) {
-        // Nobody at the wheel: the handbrake is on and it stays where it is.
+    // Asked to stop to let the driver out.
+    if (m_wantOut && m_driving && std::fabs(m_car.speedKmh()) < 2.5f) beginOut();
+    if (m_wantOut) {
+        use.throttle = use.handbrake = 0.0f;
+        use.brake = 1.0f;
+        use.gearRequest = kGearKeep;
+    }
+    if (!m_driving || m_entry.active()) {
+        // Nobody at the wheel, or a door still open: the handbrake is on and it
+        // stays where it is.
         use = CarInput();
         use.handbrake = 1.0f;
         use.gearRequest = 0;
@@ -242,13 +313,16 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
     // as a fudge on the output: a dying engine is a smaller throttle, a flat is
     // a softer tyre, a bent front is a steering wheel that is no longer
     // straight. The physics never learns that any of it is damage.
-    applyDamage(dt, use);
+    m_brakeLight = damp(m_brakeLight, saturate(use.brake + use.handbrake * 0.7f), 22.0f,
+                        std::max(dt, 1.0e-5f));
+    if (!m_crash) applyDamage(dt, use);
     // A grille under the surface is a drowned motor. Flooded cabins stay
     // dead until the water has left the bay - the key being on is not a
     // restart.
     if (m_car.intakeWet() || m_car.flood() > 0.22f)
         use.ignition = false;
-    m_car.update(dt, use);
+    if (m_crash) m_crash->update(dt, use);
+    else m_car.update(dt, use);
     m_loc.evaluate(m_car);
 
     if (m_water && m_car.waterFraction() > 0.03f) {
@@ -302,9 +376,19 @@ void CarPlay::update(float dt, const CarInput& in, float grip, const Vec3& wind)
 
     // A hanging door swings on the acceleration the car has just measured, so
     // this has to come after it, not next to the impacts that tore it loose.
-    m_dmg.update(dt, rotate(qInv, m_accel), std::fabs(m_car.speed()));
-    drainDamageEvents();
-    refreshMeshes();
+    if (m_crash) {
+        // The door in the driver's hand is the shell's to turn.
+        const float open = m_entry.doorAngle();
+        m_crash->door(true, m_leftDoor ? open : 0.0f);
+        m_crash->door(false, m_leftDoor ? 0.0f : open);
+        m_crash->rim(m_pit.wheelRot * Quat::rotZ(-rimAngle(m_car)));
+        m_crash->lights(m_lightsOn, m_brakeLight > 0.25f);
+        if (m_gfx) m_crash->upload(*m_gfx);
+    } else {
+        m_dmg.update(dt, rotate(qInv, m_accel), std::fabs(m_car.speed()));
+        drainDamageEvents();
+        refreshMeshes();
+    }
 
     updateEffects(dt);
 
@@ -356,11 +440,6 @@ void CarPlay::applyDamage(float dt, CarInput& use) {
         m_car.setWheelLost(i, m_dmg.tyre(i).lost);
     }
 
-    // The brake lights are not a damage feature, but they are the other half of
-    // the lamps, and this is where the pedal is known.
-    m_brakeLight = damp(m_brakeLight, saturate(use.brake + use.handbrake * 0.7f), 22.0f,
-                        std::max(dt, 1.0e-5f));
-
     // A folded nose and a door standing open are not slippery.
     m_car.spec.dragArea = m_baseDrag * m_dmg.dragScale();
 
@@ -389,8 +468,7 @@ Mat4 CarPlay::panelMatrix(int i) const {
 
     // A door the driver is working is opened by their hand, not by the
     // damage hinge. The two never fight: a hanging panel still uses damage.
-    const bool entryDoor = m_entry.active() &&
-                           p.state == PanelState::Attached &&
+    const bool entryDoor = p.state == PanelState::Attached &&
                            ((i == PanelDoorL && m_leftDoor) ||
                             (i == PanelDoorR && !m_leftDoor));
     if (entryDoor && m_entry.doorAngle() > 1.0e-4f) {
@@ -517,6 +595,8 @@ int CarPlay::collectLights(PunctualLight* out, int maxOut) const {
         const float lit = lampOutput(m_dmg, i, m_lightsOn, m_brakeLight);
         if (lit <= 0.01f) continue;
         const LampGeom& lg = m_dmg.lampGeom(i);
+        Vec3 at = o + rotate(q, lg.pos), way = rotate(q, lg.dir);
+        if (m_crash && !m_crash->lamp(lg.head, i == LampHeadL || i == LampTailL, at, way)) continue;
         // A brake light is SEEN in daylight, it does not light anything: twenty
         // watts of red against the sun. So the lens still glows in the draw,
         // but the lamp only casts once it is dark enough to matter.
@@ -524,8 +604,8 @@ int CarPlay::collectLights(PunctualLight* out, int maxOut) const {
         PunctualLight p;
         // Cast from a little way in front of the lens, or the beam lights the
         // bodywork it is bolted to more than the road.
-        p.position = o + rotate(q, lg.pos + lg.dir * 0.12f);
-        p.direction = rotate(q, lg.dir);
+        p.position = at + way * 0.12f;
+        p.direction = way;
         p.color = lg.color;
         p.intensity = lg.intensity * lit;
         p.range = lg.range;
@@ -566,6 +646,7 @@ bool CarPlay::containsPoint(const Vec3& worldPos, float margin) const {
 
 bool CarPlay::takeBullet(const Vec3& worldPos, const Vec3& worldDir, float energy) {
     if (!containsPoint(worldPos, 0.30f)) return false;
+    if (m_crash) { m_crash->bullet(worldPos, worldDir, energy); return true; }
     const Quat qi = conjugate(m_car.rotation());
     m_dmg.bullet(rotate(qi, worldPos - m_car.position()), rotate(qi, worldDir), energy);
     drainDamageEvents();
@@ -575,6 +656,7 @@ bool CarPlay::takeBullet(const Vec3& worldPos, const Vec3& worldDir, float energ
 
 bool CarPlay::takeBlast(const Vec3& worldCenter, float energy, float radius) {
     if (!containsPoint(worldCenter, radius)) return false;
+    if (m_crash) { m_crash->blast(worldCenter, energy, radius); return true; }
     const Quat qi = conjugate(m_car.rotation());
     m_dmg.blast(rotate(qi, worldCenter - m_car.position()), energy, radius);
     drainDamageEvents();
@@ -732,11 +814,13 @@ void CarPlay::drawEffects(Renderer& gfx) {
 
 // ================================ player ====================================
 bool CarPlay::nearDoor(const Vec3& feet, float* outDist) const {
-    const float dL = lengthXZ(feet - m_car.doorPoint(true));
-    const float dR = lengthXZ(feet - m_car.doorPoint(false));
-    const float d = std::min(dL, dR);
+    // From anywhere beside the car: the walk to the door is part of getting in.
+    const Vec3 q = rotate(conjugate(m_car.rotation()), feet - m_car.position());
+    const float x = std::max(std::fabs(q.x) - 0.5f * m_car.spec.bodyWidth, 0.0f);
+    const float z = std::max(std::fabs(q.z) - 0.5f * m_car.spec.bodyLength, 0.0f);
+    const float d = std::sqrt(x * x + z * z);
     if (outDist) *outDist = d;
-    return d < 1.5f;
+    return d < 2.2f;
 }
 
 Doorway CarPlay::makeDoorway(bool leftSide) const {
@@ -746,35 +830,43 @@ Doorway CarPlay::makeDoorway(bool leftSide) const {
     const Vec3 o = m_car.position();
     auto W = [&](const Vec3& local) { return o + rotate(q, local); };
 
-    const int pid = leftSide ? PanelDoorL : PanelDoorR;
-    const PanelGeom& g = m_dmg.panelGeom(pid);
-    const Vec3 stand = m_car.doorPoint(leftSide);
-    const float gy = m_ground ? m_ground->heightAt(stand.x, stand.z) : stand.y;
-    d.groundY = gy;
-    // The chassis door point is a metre out. The body works the handle from
-    // about forty centimetres outside it, which is what an arm can reach.
+    CarBody::CityDoor door;
+    Vec3 hinge, axis(0, leftSide ? 1.0f : -1.0f, 0);
+    float open = 1.10f;
+    bool there = true;
+    if (m_crash) there = m_crash->doorway(leftSide, door, hinge, axis, open) && !m_crash->doorOff(leftSide);
+    if (!m_crash || (!there && door.hingeZ == 0.0f)) {
+        const int pid = leftSide ? PanelDoorL : PanelDoorR;
+        door = CarBody::cityDoor(m_kind, s, leftSide);
+        hinge = m_dmg.panelGeom(pid).pivot;
+        axis = m_dmg.panelGeom(pid).hingeAxis;
+        if (!m_crash) there = m_dmg.panel(pid).state != PanelState::Detached;
+        else door.roofY = 1.0e6f;               // a bus: nothing is known of its frame
+    }
+    const float side = leftSide ? -1.0f : 1.0f;
+    const Vec3 stand = W(Vec3(door.grip.x + side * 0.42f, -s.cgHeight, door.grip.z - 0.30f));
+    d.groundY = m_ground ? m_ground->heightAt(stand.x, stand.z) : o.y - s.cgHeight;
+    if (m_ground) {
+        d.ground = &Ground::heightCb;
+        d.groundUser = const_cast<Ground*>(m_ground);
+    }
+    d.standSpot = Vec3(stand.x, d.groundY, stand.z);
     d.bodyRot = q;
     d.leftSide = leftSide;
-    d.hinge = W(g.pivot);
-    d.hingeAxis = normalizeSafe(rotate(q, g.hingeAxis), Vec3(0, 1, 0));
-    d.handleOuter = W(Vec3(g.center.x * 1.03f,
-                           g.center.y + 0.11f * s.bodyHeight,
-                           g.center.z - 0.02f * s.bodyLength));
-    d.handleInner = W(Vec3(g.center.x * 0.72f,
-                           g.center.y + 0.06f * s.bodyHeight,
-                           g.center.z));
-    d.sill = W(Vec3(g.center.x * 0.62f,
-                    -s.cgHeight + s.groundClearance + 0.07f,
-                    g.center.z));
-    d.roofGrab = W(Vec3(g.center.x * 0.48f,
-                        -s.cgHeight + s.bodyHeight - 0.05f,
-                        g.center.z));
-    {
-        const Vec3 in = normalizeSafe(rotate(q, Vec3(leftSide ? 1.0f : -1.0f, 0.0f, 0.0f)),
-                                      Vec3(1, 0, 0));
-        d.standSpot = Vec3(d.handleOuter.x, gy, d.handleOuter.z) - in * 0.40f;
-    }
-    d.openAngle = (m_dmg.panel(pid).state == PanelState::Detached) ? 0.0f : 1.05f;
+    d.hinge = W(hinge);
+    d.hingeAxis = normalizeSafe(rotate(q, axis), Vec3(0, 1, 0));
+    d.handleOuter = W(door.grip);
+    d.handleInner = W(door.pull);
+    d.sill = W(Vec3(door.sill.x, door.sill.y, m_pit.hip.z));
+    d.floorY = W(Vec3(door.sill.x, door.floorY, m_pit.hip.z)).y;
+    d.doorLen = hinge.z - door.rearZ;
+    if (d.floorY - d.groundY > 0.62f) d.treadY = d.groundY + 0.48f * (d.floorY - d.groundY);
+    if (door.roofY < 1.0e5f) {
+        d.roofY = W(Vec3(side * door.roofX, door.roofY, m_pit.hip.z)).y;
+        d.roofIn = std::fabs(door.grip.x) - door.roofX;
+        d.roofGrab = W(Vec3(side * door.roofX, door.roofY, m_pit.hip.z));
+    } else d.roofGrab = W(Vec3(door.sill.x, door.pull.y + 0.2f, m_pit.hip.z));
+    d.openAngle = there ? std::min(open, std::min(m_doorRoom, reachableOpening(d))) : 0.0f;
     return d;
 }
 
@@ -799,14 +891,44 @@ void CarPlay::poseDriver(float dt, const CarInput& use) {
     sr.throttle = saturate(use.throttle);
     sr.brake = saturate(use.brake + use.handbrake);
     sr.accel = m_accel;
+    sr.grip = m_fingers;
+    sr.elbows = true;
     // Entry blends onto the real seated pose, so the two cannot share a
     // buffer: writing the seat into the output and then blending onto itself
     // is a teleport with extra steps.
-    m_seated.update(sr, dt, m_entry.active() ? m_seatScratch : m_driverPose);
+    // Nor into the last pose of the climb while handOver() lets go of it.
+    Pose& seat = m_driving && !m_entry.active() ? m_driverPose : m_seatScratch;
+    m_seated.update(sr, dt, seat);
 
     if (m_entry.active()) {
-        m_entry.update(dt, makeDoorway(m_leftDoor), sr, m_seatScratch, m_driverPose);
+        // By the far door the seat beside it comes first.
+        SeatRig by = sr;
+        EntryVia via;
+        if (!m_leftDoor) {
+            const Vec3 over = rotate(q, Vec3(-2.0f * m_pit.hip.x, 0, 0));
+            by.hip += over;
+            by.pedal[0] = o + rotate(q, Vec3(-m_pit.hip.x - 0.11f, m_pit.pedal[0].y + 0.06f, m_pit.pedal[0].z - 0.06f));
+            by.pedal[1] = o + rotate(q, Vec3(-m_pit.hip.x + 0.11f, m_pit.pedal[0].y + 0.06f, m_pit.pedal[0].z - 0.02f));
+            by.wheel = false;
+            by.footPitch = 0.1f;
+            by.throttle = by.brake = 0.0f;
+            m_beside.update(by, dt, m_besidePose);
+            via.rig = &by;
+            via.seated = &m_besidePose;
+        }
+        m_entry.update(dt, makeDoorway(m_leftDoor), sr, m_seatScratch, m_driverPose, via);
         m_driving = m_entry.inSeat();
+        if (!m_entry.active() && !m_driving) m_handOver = 0.26f;
+        // The car goes from under somebody beside it: they let go of it, or are
+        // thrown if it went at any speed.
+        const float speed = length(m_car.velocity());
+        if (m_entry.canWalkOff() && speed > 0.45f && m_entry.cancel()) {
+            m_handOver = 0.26f;
+            m_thrown = speed > 1.6f;
+        }
+    } else if (m_entry.doorAngle() > 0.0f) {
+        Pose none;
+        m_entry.update(dt, makeDoorway(m_leftDoor), sr, seat, none);
     }
 
     if (m_driving || m_entry.active()) {
@@ -823,35 +945,133 @@ bool CarPlay::enter() {
     if (m_car.speedKmh() > 6.0f) return false;      // not onto a moving car
     m_driving = true;
     m_leftDoor = true;
+    m_walk.stop();
     return true;
 }
 
-bool CarPlay::beginBoard(const Vec3& feet, float yaw) {
-    if (m_driving || m_entry.active()) return false;
-    if (m_car.speedKmh() > 6.0f) return false;
-    const float dL = lengthXZ(feet - m_car.doorPoint(true));
-    const float dR = lengthXZ(feet - m_car.doorPoint(false));
-    m_leftDoor = dL <= dR;
+namespace { constexpr float kDoorEnough = 0.62f; }  // radians a body gets through
+
+bool CarPlay::noDoors() const {
+    CarBody::CityDoor d;
+    Vec3 h, a;
+    float o;
+    return m_crash && !m_crash->doorway(true, d, h, a, o) && !m_crash->doorway(false, d, h, a, o);
+}
+
+Vec3 CarPlay::busDoor() const {
+    const ChassisSpec& s = m_car.spec;
+    float z = 0.5f * s.bodyLength - 1.5f;
+    if (m_crash) {
+        const VehicleDef& def = m_crash->hybrid().def;
+        float front = -1.0e6f;
+        for (const PartDef& part : def.parts)
+            if (part.kind == PartKind::SlideDoor && part.side > 0) front = std::max(front, def.toBody(part.center).z);
+        if (front > -1.0e5f) z = front;
+    }
+    Vec3 p = m_car.position() + rotate(m_car.rotation(), Vec3(0.5f * s.bodyWidth + 0.45f, -s.cgHeight, z));
+    if (m_ground) p.y = m_ground->heightAt(p.x, p.z);
+    return p;
+}
+
+bool CarPlay::beginBoard(const Vec3& feet) {
+    if (m_driving || m_entry.active() || m_walk.on()) return false;
+    if (std::fabs(m_car.speedKmh()) > 6.0f) return false;
     if (!m_rig) {
         m_driving = true;
         return true;
     }
-    m_entry.beginEnter(makeDoorway(m_leftDoor), feet, yaw);
-    return m_entry.active();
+    const NearSolids near_ = around();
+    const Vec3 half(0.5f * m_car.spec.bodyWidth, 0, 0.5f * m_car.spec.bodyLength);
+    if (noDoors())
+        return m_walk.plan(feet, busDoor(), m_car.position(), quatYawOf(m_car.rotation()), half, near_);
+    for (const bool left : { true, false }) {
+        m_doorRoom = 2.0f;
+        const Doorway d = makeDoorway(left);
+        if (d.openAngle > 0.05f) {
+            m_doorRoom = near_.doorRoom(d);
+            if (m_doorRoom < kDoorEnough) continue;
+        }
+        if (!near_.free(d.standSpot, 0.20f)) continue;
+        if (!m_walk.plan(feet, d.standSpot, m_car.position(), quatYawOf(m_car.rotation()), half, near_)) continue;
+        m_leftDoor = left;
+        return true;
+    }
+    return false;
 }
 
-Vec3 CarPlay::leave() {
-    const Vec3 stand = m_car.doorPoint(m_leftDoor);
-    const Vec3 spot = Vec3(stand.x, stand.y, stand.z);
-    if (m_rig && (m_driving || m_entry.inSeat() || m_entry.active())) {
-        if (!(m_entry.active() && !m_entry.entering()))
-            m_entry.beginExit(makeDoorway(m_leftDoor));
-        m_driving = false;
-        return m_entry.active() ? m_entry.feet() : spot;
+Vec3 CarPlay::approach(float dt, const CharacterState& who, const Pose& pose, int& gait) {
+    if (!m_walk.on()) return Vec3();
+    if (std::fabs(m_car.speedKmh()) > 6.0f) { m_walk.stop(); return Vec3(); }
+    const Vec3 dir = m_walk.steer(dt, who.pos, gait);
+    if (m_walk.lost()) { m_walk.stop(); return Vec3(); }
+    if (!m_walk.there()) return dir;
+    m_walk.stop();
+    m_handOver = 0.0f;
+    if (noDoors()) { m_driving = true; return Vec3(); }
+    m_entry.beginEnter(makeDoorway(m_leftDoor), who.pos, who.yaw, &pose, who.velocity, !m_leftDoor);
+    return Vec3();
+}
+
+void CarPlay::cancelBoard() {
+    if (m_walk.on()) { m_walk.stop(); return; }
+    if (m_entry.active() && m_entry.cancel()) m_handOver = 0.26f;
+}
+
+bool CarPlay::leave() {
+    if (!m_driving) return false;
+    if (m_wantOut) { m_wantOut = false; return false; }
+    m_wantOut = true;                       // update() starts it once the car stands
+    return true;
+}
+
+void CarPlay::beginOut() {
+    m_wantOut = false;
+    if (!m_rig || noDoors()) {
+        m_outAt = noDoors() ? busDoor() : m_car.doorPoint(true);
+        putOut();
+        m_steppedOut = true;
+        m_outTold = false;
+        return;
     }
+    // The driver's door, the other if that one is blocked, and if both are the
+    // one that gives more: nobody is ever shut in.
+    if (!m_entry.active()) {
+        float room[2] = { 0, 0 };
+        for (int i = 0; i < 2; ++i) {
+            m_doorRoom = 2.0f;
+            const Doorway d = makeDoorway(i == 0);
+            room[i] = d.openAngle < 0.05f ? 2.0f : around().doorRoom(d);
+            const Vec3 out = d.standSpot + rotate(m_car.rotation(), Vec3(0, 0, 0.35f));
+            if (!around().free(out, 0.18f)) room[i] *= 0.4f;
+        }
+        m_leftDoor = room[0] >= kDoorEnough || room[0] >= room[1];
+        m_doorRoom = std::max(m_leftDoor ? room[0] : room[1], kDoorEnough);
+    }
+    const Pose now = m_driverPose;
+    m_entry.beginExit(makeDoorway(m_leftDoor), &now, !m_leftDoor && !m_entry.active());
     m_driving = false;
+}
+
+Vec3 CarPlay::putOut() {
+    const Vec3 spot = m_car.doorPoint(m_leftDoor);
+    m_driving = m_wantOut = m_thrown = false;
+    m_handOver = 0.0f;
+    m_walk.stop();
     m_entry.reset();
     return spot;
+}
+
+bool CarPlay::consumeThrown(Vec3& vel) {
+    if (!m_thrown) return false;
+    m_thrown = false;
+    vel = m_car.velocity();
+    return true;
+}
+
+void CarPlay::handOver(float dt, Pose& pose) {
+    if (m_handOver <= 0.0f || !m_rig) return;
+    blendBodies(*m_rig, pose, m_driverPose, smoothstep01(m_handOver / 0.26f), pose);
+    m_handOver -= dt;
 }
 
 CharacterState CarPlay::cameraState() const {
@@ -873,6 +1093,33 @@ CharacterState CarPlay::cameraState() const {
 // ================================ render ====================================
 void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
     const Mat4 body = m_car.bodyMatrix();
+    if (m_crash) {
+        m_crash->draw(gfx, shadowPass);
+        for (const bool left : { true, false }) {
+            const Doorway d = makeDoorway(left);
+            if (!m_tread.indexCount || d.treadY < d.groundY || noDoors()) continue;
+            const Quat q = m_car.rotation();
+            const float side = left ? -1.0f : 1.0f, rear = d.doorLen;
+            // Where evaluateIn puts the outer foot: under the back of the door.
+            Vec3 at = rotate(conjugate(q), d.hinge - m_car.position());
+            const Vec3 grip = rotate(conjugate(q), d.handleOuter - m_car.position());
+            const float hipZ = m_pit.hip.z;
+            at = Vec3(grip.x + side * 0.02f, 0.48f * (d.floorY - d.groundY) - m_car.spec.cgHeight - 0.02f,
+                      hipZ + std::max(0.05f, at.z - rear + 0.24f - hipZ) + 0.05f);
+            // A cab over its axle is climbed by the hub: no plate there.
+            bool hub = false;
+            for (int i = 0; i < WheelCount; ++i)
+                hub |= std::fabs(m_car.wheelRestLocal(i).z - at.z) < m_car.spec.tyre.radius + 0.19f;
+            if (hub) continue;
+            if (!shadowPass) {
+                gfx.setSurface(nullptr);
+                gfx.setMaterial(Materials::polymer());
+            }
+            gfx.drawStatic(m_tread, matTranslate(at) * body, Vec3(1, 1, 1), shadowPass);
+        }
+        drawCabin(gfx, shadowPass, matTranslate(m_cabinShift) * body);
+        return;
+    }
 
     if (!shadowPass) {
         Material paint;
@@ -1016,6 +1263,10 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         gfx.drawStatic(*mesh, w, Vec3(1, 1, 1), shadowPass);
     }
 
+    drawCabin(gfx, shadowPass, body);
+}
+
+void CarPlay::drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body) const {
     if (m_interiorMesh.indexCount) {
         const Vec3 white(1,1,1);
         if (!shadowPass) {
@@ -1048,7 +1299,7 @@ void CarPlay::draw(Renderer& gfx, bool shadowPass) const {
         gfx.setMaterial(trim);
         gfx.setSurface(nullptr);
     }
-    gfx.drawStatic(m_steerMesh, steeringMatrix(), Vec3(1, 1, 1), shadowPass);
+    if (!m_crash) gfx.drawStatic(m_steerMesh, steeringMatrix(), Vec3(1, 1, 1), shadowPass);
     if (!shadowPass) gfx.setSurface(nullptr);
 }
 

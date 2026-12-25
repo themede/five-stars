@@ -79,6 +79,12 @@ void flipPiece(Piece& P) {
     for (Vtx& v : P.v) { v.n = v.n*-1.f; v.tw = -v.tw; }
     for (size_t i = 0; i+2 < P.ix.size(); i += 3) std::swap(P.ix[i+1],P.ix[i+2]);
 }
+void windByNormals(Piece& P) {
+    for (size_t i = 0; i+2 < P.ix.size(); i += 3) {
+        const Vtx &a = P.v[P.ix[i]], &b = P.v[P.ix[i+1]], &c = P.v[P.ix[i+2]];
+        if (dot(cross(b.p-a.p, c.p-a.p), a.n+b.n+c.n) < 0) std::swap(P.ix[i+1],P.ix[i+2]);
+    }
+}
 bool faceOutward(const Vec3& out) {
     Piece& P = PCS.back(); if (P.v.empty()) return false;
     if (dot(P.v[P.v.size()/2].n, out) < 0) { flipPiece(P); return true; }

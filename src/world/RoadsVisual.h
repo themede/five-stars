@@ -6,9 +6,9 @@
 //  of its own (shaders/road.hlsl). It is a module of the renderer's rather than a
 //  user of it, like the post chain: drawStatic could not carry a decal grid.
 //
-//  It binds high slots (t40.., b12, s10..) that nothing else in the engine uses,
-//  and leaves every state object as the renderer set it, so it can sit anywhere
-//  inside the depth prepass, the scene pass or a shadow pass.
+//  It uses the slots a module may use (Renderer.h, bindProgram) and draws in the
+//  prepass and the scene pass. The traffic lights stay with RoadsRender.cpp, and
+//  so does the plain street that is drawn when the painted sets are not on disk.
 // =============================================================================
 #pragma once
 #include <string>
@@ -25,57 +25,33 @@ public:
     bool init(Renderer& r, const RoadNet& net, const std::vector<RoadPaving>& paving,
               const std::string& assetRoot, std::string& error);
     void release();
-    bool reloadShaders(Renderer& r, std::string& error);
+    bool ready() const { return m_mesh.vb != nullptr; }
 
-    void drawSurface(Renderer& r, bool depthOnly) const;
-    void drawSignals(Renderer& r, const RoadNet& net, bool depthOnly) const;
+    void draw(Renderer& r) const;
 
     // Where the time went at load, and how much was loaded.
-    struct Stats { float layoutMs = 0, decodeMs = 0, encodeMs = 0, shaderMs = 0; float textureMB = 0; int verts = 0, tris = 0, decals = 0; };
+    struct Stats { float layoutMs = 0, decodeMs = 0, encodeMs = 0; float textureMB = 0; int verts = 0, tris = 0, decals = 0; };
     const Stats& stats() const { return m_stats; }
     const RoadsLayout& layout() const { return m_layout; }
 
 private:
     bool loadTiles(Renderer& r, const std::string& root, std::string& error);
-    bool loadSignals(Renderer& r, const std::string& root, std::string& error);
-    bool buildNoise(ID3D11Device* dev);
-    bool buildBuffers(ID3D11Device* dev);
+    bool buildNoise(gpu::Device* dev);
+    bool buildBuffers(gpu::Device* dev);
 
     RoadsLayout m_layout;
     Stats       m_stats;
 
     GpuMesh     m_mesh;
-    GpuProgram  m_progScene, m_progPre;
+    int         m_prog = -1;                     // the renderer keeps the program itself
 
-    ID3D11Texture2D*          m_tex[4] = {};     // colour+height, normal, rough+ao, metal
-    ID3D11ShaderResourceView* m_srv[4] = {};
-    ID3D11Texture2D*          m_controlTex = nullptr;
-    ID3D11ShaderResourceView* m_controlSRV = nullptr;
-    ID3D11Texture2D*          m_noiseTex = nullptr;
-    ID3D11ShaderResourceView* m_noiseSRV = nullptr;
-    ID3D11Texture2D*          m_symbolTex = nullptr;
-    ID3D11ShaderResourceView* m_symbolSRV = nullptr;
-    ID3D11Buffer*             m_decalBuf = nullptr;
-    ID3D11ShaderResourceView* m_decalSRV = nullptr;
-    ID3D11Buffer*             m_cellBuf = nullptr;
-    ID3D11ShaderResourceView* m_cellSRV = nullptr;
-    ID3D11Buffer*             m_indexBuf = nullptr;
-    ID3D11ShaderResourceView* m_indexSRV = nullptr;
-    ID3D11Buffer*             m_cb = nullptr;
-    ID3D11SamplerState*       m_wrap = nullptr;
-    ID3D11SamplerState*       m_clamp = nullptr;
-
-    // Traffic signals: one mesh per model and level, drawn instanced.
-    static const int kSignalLods = 3;
-    struct SignalMesh { GpuMesh body[kSignalLods]; };
-    SignalMesh    m_signal[(int)SignalModel::Count];
-    GpuMesh       m_lensVehicle, m_lensPed;
-    ID3D11Buffer* m_instBuf = nullptr;
-    int           m_instCapacity = 0;
-    GpuProgram    m_progSigScene, m_progSigPre, m_progSigShadow, m_progLensScene, m_progLensPre;
-    ID3D11Texture2D*          m_sigTex[3] = {};
-    ID3D11ShaderResourceView* m_sigSRV[3] = {};
-    bool          m_hasSignals = false;
+    gpu::Texture* m_tex[4] = {};                 // colour+height, normal, rough+ao, metal
+    gpu::Texture *m_control = nullptr, *m_noise = nullptr, *m_symbols = nullptr;
+    // The decal list and its grid. Lists, but read as textures: that is the one
+    // kind of table the device has.
+    gpu::Texture *m_decals = nullptr, *m_cells = nullptr, *m_cellIndex = nullptr;
+    gpu::ConstantBuffer* m_cb = nullptr;
+    gpu::Sampler *m_wrap = nullptr, *m_clamp = nullptr;    // the device's
 };
 
 } // namespace pm
