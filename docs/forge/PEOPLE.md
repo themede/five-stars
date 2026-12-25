@@ -28,5 +28,19 @@ players, as it had before this work, but the shoulder of the 75 year old is now 
 man 0.0031 m (was 0.0026) and 0.39 (was 0.27), woman 0.0031 (was 0.0022) and 0.35 (was 0.25).
 The unwrap failure moved from the head to the upper arm: 1.51 and 1.49 (was 1.39 and 1.42).
 
-Cost, 1440x810, RTX 5070, three interleaved runs of 400 frames at 13:00: 3.5 ms a frame
-against 3.1 ms with the old people.
+Cost, 1440x810, RTX 5070, interleaved runs of 300 frames at 13:00: 3.75 ms a frame
+against 3.1 to 3.4 ms with the old people. Run it when nothing else uses the card: another
+session holding 9.5 GB of video memory gave 16 ms.
+
+## Judge it in the game, not in the studio
+
+The studio hides the two faults that made people look cut out and pasted in:
+
+* Light of their own. Skin and cloth in `skinned.hlsl` had extra sky added on top of the
+  image based light, so a face in the shade was the brightest thing in the street. Keep
+  those terms small.
+* Depth of field by unfiltered depth. The colour is antialiased and the depth is not, so
+  the outline turned to steps. `PSDepthOfField` leaves a pixel next to something sharp alone.
+
+Take frames in the shade, in the sun and at night:
+`person.exe -woman -hour 13 -front 0.75 -turn 25 -shot 2 -nohud`.
