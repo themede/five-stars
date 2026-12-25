@@ -426,12 +426,12 @@ float4 PSMain(VSOut i) : SV_Target
     bool own = gBodyWetLow.w > .5, hairy = scalp || raw == 106 || slice == SLICE_HAIR;
     bool bareSkin = !hairy && (portrait || raw == 0 || raw == SLICE_UNIQUE_SKIN || raw == SLICE_LOWERLIP || (raw >= 40 && raw <= 44));
     float soak = 0, film = 0, wet = 0;                 // wet: rain on the skin, for livingSkin()
-    if (!own) {
+    if (!own) {                                        // cloth and hair drink the water and turn dark, skin shines
         wet = ball ? 0 : saturate(gWet.x) * lerp(0.45, 1.0, saturate(N.y * 0.5 + 0.5));
         baseColor *= lerp(1.0, bareSkin ? 0.93 : 0.68, wet);
         roughness  = lerp(roughness, bareSkin ? 0.30 : 0.10, wet);
     } else if (!ball && !eye) {
-        soak = bodyWetAt(i.rest, portrait || raw == 106);
+        soak = bodyWetAt(i.rest.xyz, portrait || raw == 106);
         film = gBodyWetLow.z * lerp(.45, 1.0, saturate(N.y*.5+.5));
         if (bareSkin) {
             // Skin takes no water in: it carries it, in a sheet and in drops.
@@ -457,9 +457,6 @@ float4 PSMain(VSOut i) : SV_Target
     bool skin = ((portrait && !scalp) || raw == 0 || raw == SLICE_LOWERLIP || raw == SLICE_LIDUP || raw == SLICE_LIDLO ||
                  raw == SLICE_GUM || raw == SLICE_LOWERGUM || (raw >= 40 && raw <= 44) ||
                  raw == SLICE_UNIQUE_SKIN);
-    // Cloth and hair drink the water and turn dark. Skin does not: it shines, and livingSkin() puts the drops on it.
-    baseColor *= lerp(1.0, skin ? 0.93 : 0.68, wet);
-    roughness  = lerp(roughness, skin ? 0.30 : 0.10, wet);
     bool hair = (raw == SLICE_HAIR || raw == SLICE_HAIRCARD || raw == SLICE_LASHUP || raw == SLICE_LASHLO);
     float sss = skin ? (portrait || raw == SLICE_UNIQUE_SKIN ? 2.0 : 1.0) : 0.0;
 
