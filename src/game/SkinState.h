@@ -40,7 +40,7 @@ struct SkinDrive {
 // Sixteen bytes for the shader, all 0 .. 255. All zero (`on` is the last one): the skin as it was painted.
 struct SkinLook {
     uint8_t blush = 0, pallor = 0, blue = 0, goose = 0;
-    uint8_t sweat = 0, run = 0, vein = 0, spare = 0;
+    uint8_t sweat = 0, run = 0, vein = 0, female = 0;
     uint8_t tan[kSkinRegions] = {};
     uint8_t face = 0;                     // the part of the blush that only the face has
     uint8_t seed = 0, on = 0;
@@ -56,7 +56,7 @@ public:
     void init(uint32_t seed, float tanned = kPaintedTan);
     // What is his own: some blush, sweat and show their veins sooner than others, and the old less, but for the veins.
     // Not called: the average grown person.
-    void setNature(uint32_t seed, float age);
+    void setNature(uint32_t seed, float age, float female = 0);
     void update(float dt, const SkinDrive& d, const FigureShape& shape);
     const SkinLook& look() const { return m_look; }
 
@@ -81,7 +81,7 @@ private:
     float m_tan[kSkinRegions] = { kPaintedTan, kPaintedTan, .15f, .05f, .10f };
     float m_held[9] = {}; uint32_t m_holds = 0;
     bool m_tanKnown = false;
-    float m_blushes = 1, m_sweats = 1, m_shows = 1, m_old = 0;     // nature
+    float m_blushes = 1, m_sweats = 1, m_shows = 1, m_old = 0, m_female = 0;     // nature
     uint8_t m_seed = 0;
     SkinLook m_look;
 };
@@ -107,11 +107,11 @@ struct LivingBody {
     void be(const FigureShape& s, float sex, float clothes, uint32_t seed, float years = 30) {
         shape = s; female = sex; hold = clothes; age = years;
         if (!born) skin.init(seed);
-        skin.setNature(seed, years);
+        skin.setNature(seed, years, sex);
         born = true;
     }
     void move(const Mat4* bones, int count, float dt) {
-        work.update(shape, bones, count, dt, load);
+        work.update(shape, bones, count, dt, load, female);
         flesh.update(fleshBody(shape, female, hold, work.zones(), age), bones, count, dt, load.water);
     }
     // The skin for the shader, faded out over the last metres before `rest`.

@@ -7681,7 +7681,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (livingOn) {
             LivingBody& me = heroLivings[woman];
             me.load = MuscleLoad();
-            me.load.mass = heroBody.mass;
+            static const float kFigureMass[(int)Figure::Count] = { 1, .78f, .88f, 1.08f, 1.38f, 1.62f, 1.28f, 1.72f };     // -figure is a picture: his weight goes with it
+            me.load.mass = heroBody.mass * (heroFigure >= 0 ? kFigureMass[heroFigure] : 1.0f);
             me.load.water = swimming ? 1.0f : 0.0f;
             me.load.carried = seated || seatUse().on() || taxi.seated() ? 1.0f : swimming ? .95f : 0.0f;
             const bool armed = !seated && !unarmed && gun.valid() && !swimming && !pathOwns();

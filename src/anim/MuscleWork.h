@@ -50,7 +50,8 @@ struct MuscleLoad {
 class MuscleWork {
 public:
     // `bones`: the skinning palette, bind to world.
-    void update(const FigureShape& shape, const Mat4* bones, int count, float dt, const MuscleLoad& load = MuscleLoad());
+    // `female` 0 .. 1: the same FigureShape is less muscle and more fat on her, most of all on the arms.
+    void update(const FigureShape& shape, const Mat4* bones, int count, float dt, const MuscleLoad& load = MuscleLoad(), float female = 0);
     void reset() { *this = MuscleWork{}; }
     const MusclePose& pose() const { return m_pose; }
     float pull(int belly) const { return m_pull[belly]; }        // 0 slack .. 1 all it has
