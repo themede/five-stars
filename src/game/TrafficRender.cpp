@@ -85,9 +85,31 @@ bool Traffic::createMeshes(Renderer& r) {
             CarBody::CityModel model;
             const Vec3 white(1, 1, 1);
             CarBody::buildCityModel((CarKind)k,sp,white,false,model,m_assetRoot);
+            if (k == (int)CarKind::Hatchback) {
+                SimpleMeshData shell = model.shell, metal = model.metal, pane, door, trim, doorPane;
+                for (int i = 0; i < PanelCount; ++i)
+                    append(i == PanelDoorR || i == PanelMirrorR ? door : shell, model.panel[i], white);
+                for (int i = 0; i < GlassCount; ++i) {
+                    append(i == GlassSideR ? trim : metal, model.glass[i], white);
+                    append(i == GlassSideR ? doorPane : pane, model.clear[i], white);
+                }
+                append(pane,model.fixedGlass,white);
+                auto mesh = [&](const SimpleMeshData& d) { return d.idx.empty() ? GpuMesh() : r.createSimpleMesh(d.verts, d.idx); };
+                km.openBody = mesh(shell);
+                km.openChrome = mesh(metal);
+                km.openClear = mesh(pane);
+                km.door = mesh(door);
+                km.doorTrim = mesh(trim);
+                km.doorClear = mesh(doorPane);
+                km.doorPin = Vec3(0.44f * sp.bodyWidth, 0, CarBody::cityDoor((CarKind)k, sp, false).hingeZ);
+            }
             for (const auto& part : model.panel) append(model.shell,part,white);
-            for (const auto& part : model.glass) append(model.fixedGlass,part,white);
-            km.glass = r.createSimpleMesh(model.fixedGlass.verts,model.fixedGlass.idx);
+            for (const auto& part : model.glass) append(model.metal,part,white);
+            km.body = r.createSimpleMesh(model.shell.verts,model.shell.idx);
+            km.screen.fit(model.clear[GlassWindscreen].verts, model.clear[GlassWindscreen].idx);
+            SimpleMeshData clear = model.fixedGlass;
+            for (const auto& part : model.clear) append(clear,part,white);
+            if (!clear.idx.empty()) km.clear = r.createSimpleMesh(clear.verts,clear.idx);
             for (int i=0; i<LampCount; ++i) {
                 auto& lens = model.lamp[i];
                 // Keep projector contrast when changing the signal colour.
@@ -95,7 +117,6 @@ bool Traffic::createMeshes(Renderer& r) {
                     v.col=Vec3(std::max(v.col.x,std::max(v.col.y,v.col.z)));
                 km.lamps[i] = r.createSimpleMesh(lens.verts,lens.idx);
             }
-            km.body = r.createSimpleMesh(model.shell.verts,model.shell.idx);
             km.chrome = r.createSimpleMesh(model.metal.verts,model.metal.idx);
             km.cabin = r.createSimpleMesh(model.cabin.verts,model.cabin.idx);
         }
@@ -115,7 +136,9 @@ void Traffic::releaseMeshes() {
         m_mesh[k].wheel.release();
         m_mesh[k].chrome.release();
         m_mesh[k].cabin.release();
-        m_mesh[k].glass.release();
+        m_mesh[k].clear.release();
+        for (GpuMesh* m : { &m_mesh[k].openBody, &m_mesh[k].openChrome, &m_mesh[k].openClear,
+                            &m_mesh[k].door, &m_mesh[k].doorTrim, &m_mesh[k].doorClear }) m->release();
         for (GpuMesh& lens : m_mesh[k].lamps) lens.release();
         for (int i = 0; i < WheelCount; ++i) m_mesh[k].assetWheel[i].release();
         m_mesh[k].useAsset = false;
@@ -128,7 +151,7 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
                       CarKind kind, const Vec3& pos, float yaw, float steer,
                       float wheelSpin, const Vec3& paint,
                       float brakeLight, float damage,
-                      float clock, float blinker) const {
+                      float clock, float blinker, float rightDoor) const {
     const int ki = (int)kind;
     if (ki < 0 || ki >= (int)CarKind::Count) return;
     const KindMesh& km = m_mesh[ki];
@@ -150,6 +173,7 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
         mat.roughness = lerpf(0.24f, 0.72f, damage);
         mat.metallic = km.useAsset ? 0.f : .19f;
         mat.vehicleFinish = !km.useAsset;
+        mat.clearCoat = damage < 0.45f;
         mat.reflectance = 0.52f;
         r.setMaterial(mat);
         r.setSurface(!km.useAsset && wrecked ? m_paintSurf : nullptr);
@@ -157,7 +181,11 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
     const Vec3 tint = km.useAsset
         ? Vec3(1, 1, 1) * (1.0f - 0.30f * damage)
         : paint * (1.0f - 0.30f * damage);
-    r.drawStatic(km.body, body, tint, shadowPass);
+    const bool open = rightDoor > 1.0e-3f && km.door.indexCount > 0;
+    const Mat4 leaf = matTranslate(km.doorPin * -1.0f) *
+                      matFromQuatPos(Quat::axisAngle(Vec3(0, -1, 0), rightDoor), km.doorPin) * body;
+    r.drawStatic(open ? km.openBody : km.body, body, tint, shadowPass);
+    if (open) r.drawStatic(km.door, leaf, tint, shadowPass);
 
     if (km.chrome.indexCount > 0) {
         if (!shadowPass) {
@@ -168,10 +196,12 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
             r.setMaterial(chrome);
             r.setSurface(nullptr);
         }
-        r.drawStatic(km.chrome, body, Vec3(1, 1, 1) * (1.0f - 0.20f * damage), shadowPass);
+        r.drawStatic(open ? km.openChrome : km.chrome, body, Vec3(1, 1, 1) * (1.0f - 0.20f * damage), shadowPass);
+        if (open && km.doorTrim.indexCount) r.drawStatic(km.doorTrim, leaf, Vec3(1, 1, 1), shadowPass);
         if (!shadowPass) {
             Material mat;
             mat.roughness = lerpf(0.38f, 0.72f, damage);
+            mat.clearCoat = damage < 0.45f;
             mat.reflectance = 0.52f;
             r.setMaterial(mat);
             r.setSurface(nullptr);
@@ -208,9 +238,10 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
         }
     }
 
+    if (!shadowPass && !wrecked) r.queueGlass(open ? km.openClear : km.clear, body);
+    if (!shadowPass && open) r.queueGlass(km.doorClear, leaf);
     if (!shadowPass) r.setSurface(nullptr);
     if (shadowPass || km.useAsset) return;
-    r.queueGlass(km.glass,body);
     if (dist > 95.0f) return;
     const bool flash = std::fmod(clock, 0.72f) < 0.38f;
     const bool hazard = blinker >= 1.5f && flash;
@@ -241,6 +272,24 @@ void Traffic::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
     for (const TrafficCar& c : m_cars) {
         drawCar(r, shadowPass, viewPos, c.kind, c.pos, c.yaw, c.steer,
                 c.wheelSpin, c.paint, c.brakeLight, c.damage, c.clock, c.blinker);
+    }
+}
+
+void Traffic::queueRain(CarRain& layer, const Vec3& eye, const Renderer& r) const {
+    for (size_t i = 0; i < m_cars.size(); ++i) {
+        const TrafficCar& c = m_cars[i];
+        const KindMesh& km = m_mesh[(int)c.kind];
+        const bool wrecked = c.damage > 0.55f;
+        if (!km.body.indexCount || wrecked) continue;       // a wreck leans by its own matrix, and has no glass
+        CarRain::Car w;
+        w.toWorld = matFromQuatPos(Quat::rotY(c.yaw), c.pos);
+        w.ground = -km.cgHeight;
+        w.seed = std::floor(c.mass * 0.13f + c.aggression * 97.0f);
+        w.water = c.wet;
+        if (km.screen.ok && !km.useAsset) w.screen = &km.screen;
+        if (!layer.begin(w, eye, r)) continue;
+        layer.add(km.body, false);
+        layer.add(km.clear, true);
     }
 }
 

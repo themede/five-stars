@@ -29,10 +29,6 @@ void Swimmer::reset() {
     m_prone = 0.0f;
     m_vy = 0.0f;
     m_strokeDist = 0.0f;
-    m_hand[0] = m_hand[1] = HandContact{};
-    m_wakePhase = 0.f;
-    m_sandCredit = 0.f;
-    m_holdDepth = false;
     m_enterSplash = 0.0f;
     m_stoodUp = false;
     m_exitSpeed = 0.0f;
@@ -72,8 +68,7 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
 
     const CharacterState& cs = body.state();
     const float bed = m_water->bedHeight(cs.pos.x, cs.pos.z);
-    const WaterSample ws = m_water->sampleAt(Vec3(cs.pos.x,swimming() ? m_st.centre.y :
-                                                 m_water->level(),cs.pos.z));
+    const WaterSample ws = m_water->sample(cs.pos.x, cs.pos.z);
     const float waterDepth = std::max(ws.height - bed, 0.0f);
     // A crate in the drink is the floor if the body is already on it.
     // Default groundHeight is 0 - the dry-land plane, not a raft - so a
@@ -92,8 +87,6 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
     m_st.waterDepth = waterDepth;
 
     const bool wasSwimming = swimming();
-    const bool wasUnder = m_st.underwater;
-    if (!wasSwimming) m_hand[0] = m_hand[1] = HandContact{};
     const bool haveWater = waterDepth > 0.03f;
 
     // ---- phase --------------------------------------------------------------
@@ -119,7 +112,6 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
 
     // ---- on land or on the bottom ------------------------------------------
     if (m_st.phase == SwimPhase::Dry || m_st.phase == SwimPhase::Wading) {
-        m_holdDepth = false;
         // A hop over the basin still owns Y. Snapping floating off here
         // would drop the body onto the bed in one frame.
         const float w = saturate(waterAbove / 1.4f);
@@ -172,7 +164,7 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
         if (m_fx && m_st.phase == SwimPhase::Wading) {
             const float splashy = saturate(cs.speed / 2.2f) * w;
             if (splashy > 0.05f) {
-                m_fx->wake(Vec3(cs.pos.x, ws.height, cs.pos.z), cs.velocity, splashy * 0.7f, dt, m_wakePhase);
+                m_fx->wake(Vec3(cs.pos.x, ws.height, cs.pos.z), cs.velocity, splashy * 0.7f, dt);
                 m_enterSplash += dt * splashy * 3.5f;
                 if (m_enterSplash > 1.0f) {
                     m_enterSplash = 0.0f;
@@ -192,7 +184,7 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
         m_st.centre = cs.pos + Vec3(0.0f, cfg.centreHeight, 0.0f);
         m_vy = body.liftVel();
         body.setLiftVel(0.0f);
-        if (m_fx && m_st.centre.y>ws.height-.65f) {
+        if (m_fx) {
             const float slam = saturate(std::fabs(m_vy) / 6.0f);
             m_fx->splash(Vec3(cs.pos.x, ws.height, cs.pos.z),
                          0.8f + cs.speed * 0.25f + slam);
@@ -222,15 +214,8 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
     }
     m_st.panicking = m_st.breath < cfg.panicBreath;
 
+    const bool wantDown = in.dive && !m_st.panicking;
     const bool wantUp = in.ascend || m_st.panicking;
-    const bool wantDown = in.dive && !wantUp;
-    // After a deliberate dive, scull at the depth reached when Ctrl was
-    // released. Use still level, so a passing crest cannot trap a swimmer.
-    if (wantUp || m_st.centre.y>m_water->level()-.58f) m_holdDepth=false;
-    else if ((wantDown || !wasSwimming) && m_st.centre.y<m_water->level()-1.05f) {
-        m_holdDepth=true;
-        m_holdY=m_st.centre.y;
-    }
 
     // The lungs are the ballast: you cannot stay under with a chest full of air,
     // and that is the honest reason a dive starts with an exhale.
@@ -258,11 +243,7 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
     // is always kicking a little to hold their mouth in the air, and this small
     // controller is that kicking.
     const float headUpNow = lerpf(0.62f, 0.13f, m_prone);
-    if (!wantDown && m_holdDepth) {
-        const float trim=(m_holdY-m_st.centre.y)*9.f-5.f*m_vy;
-        m_vy+=clampf(trim,-cfg.diveThrust,cfg.kickThrust)*dt;
-        m_st.effort=std::max(m_st.effort,saturate(std::fabs(trim)*.09f));
-    } else if (!wantDown) {
+    if (!wantDown) {
         const float err = (ws.height + 0.12f) - (m_st.centre.y + headUpNow);
         if (err > 0.0f) {
             const float kick = std::min(err * 16.0f, cfg.kickThrust * 1.4f);
@@ -274,17 +255,8 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
 
     m_st.centre.y += m_vy * dt;
 
-    // Sweep a short footprint along the body. A prone swimmer clears
-    // rocks with the chest and hips, an upright one with the feet.
-    const Vec3 forward(std::sin(cs.yaw),0,std::cos(cs.yaw));
-    const Vec3 feet=cs.pos-forward*(.71f*m_prone);
-    const Vec3 head=cs.pos+forward*(.65f*m_prone);
-    const float centreFloor=m_water->diveFloor(cs.pos.x,cs.pos.z);
-    const float rearFloor=m_water->diveFloor(feet.x,feet.z);
-    const float frontFloor=m_water->diveFloor(head.x,head.z);
-    const float floorY=std::max({centreFloor+.39f,frontFloor+.35f,
-                                 rearFloor+lerpf(cfg.centreHeight+.04f,.33f,m_prone)});
-    const float clearance=std::max(0.f,m_st.centre.y-floorY);
+    // The bottom is solid: a diver reaches it and stops.
+    const float floorY = bed + 0.34f;
     if (m_st.centre.y < floorY) {
         m_st.centre.y = floorY;
         if (m_vy < 0.0f) m_vy *= -0.15f;
@@ -325,6 +297,7 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
     // ---- the stroke ---------------------------------------------------------
     // Distance, not a timer. Standing still in the water it ticks over slowly on
     // its own, which is the sculling of treading water.
+    const float prevStroke = m_st.stroke;
     m_strokeDist += cs.speed * dt + dt * lerpf(0.75f, 0.0f, saturate(cs.speed)) * kStrokeLength;
     m_st.stroke = wrap01(m_strokeDist / kStrokeLength);
     m_st.strokeRate = (cs.speed + lerpf(0.75f, 0.0f, saturate(cs.speed)) * kStrokeLength) /
@@ -336,11 +309,8 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
 
     // Pitch: the body points where it is going. Vertical speed against forward
     // speed is an angle, and that is all a dive attitude is.
-    float pitchTarget = std::atan2(clampf(m_vy, -3.0f, 3.0f), std::max(cs.speed, 0.85f));
+    float pitchTarget = -std::atan2(clampf(m_vy, -3.0f, 3.0f), std::max(cs.speed, 0.85f));
     if (wantDown) pitchTarget = std::min(pitchTarget, -0.55f);
-    // Ease out of the dive before the hands reach the floor.
-    const float slope=std::atan2(frontFloor-rearFloor,1.36f)*m_prone;
-    pitchTarget=lerpf(slope,pitchTarget,smoothstep01(clearance/.92f));
     pitchTarget = lerpf(pitchTarget * 0.35f, pitchTarget, m_prone);
     m_pitch.updateCritical(clampf(pitchTarget, -1.3f, 1.0f), 1.3f, dt);
     m_st.pitch = m_pitch.value;
@@ -351,10 +321,8 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
     m_roll.updateCritical(rollTarget, 2.2f, dt);
     m_st.roll = m_roll.value;
 
-    // Only streamline while coasting. Hovering upright needs both hands
-    // sculling by the chest, even with the movement keys released.
-    const float glideTarget = (m_st.underwater && !hasInput)
-                            ? smoothstep01((m_prone-.23f)/.57f) : 0.f;
+    // A push off the surface leaves the arms locked overhead for a moment.
+    const float glideTarget = (m_st.underwater && !hasInput) ? 1.0f : 0.0f;
     m_st.glide = damp(m_st.glide, glideTarget, 1.6f, dt);
     m_st.prone = m_prone;
     m_st.centreHeight = cfg.centreHeight;
@@ -365,47 +333,20 @@ void Swimmer::update(float dt, Character& body, const SwimInput& in) {
             // Bubbles: the air being spent, so they come out of the exhale and
             // not out of a constant emitter.
             const float exhale = saturate((1.0f - m_lungs) * 1.2f + m_st.effort * 0.35f);
-            m_fx->bubbles(m_st.centre + forward*(.56f*m_prone) + Vec3(0.0f, headUp, 0.0f),
+            m_fx->bubbles(m_st.centre + Vec3(0.0f, headUp, 0.0f),
                           Vec3(cs.velocity.x, 0.0f, cs.velocity.z), exhale * 0.9f, dt);
-            if (clearance<1.f && (hasInput || wantDown)) {
-                const float beat=std::sin(TWO_PI*3*m_st.stroke);
-                const Vec3 side(forward.z,0,-forward.x);
-                const Vec3 kick=Vec3(feet.x,m_st.centre.y-.64f*(1-m_prone),feet.z)
-                                +side*(beat*.14f);
-                const float power=(.28f+.72f*m_st.effort)*(.38f+.62f*beat*beat);
-                m_fx->stirSand(kick,m_st.velocity,power,dt,m_sandCredit);
-            }
         } else {
-            // The torso leaves the wake. Hand entries come from the solved pose.
+            // At the surface: a wake, and a splash on each catch of the stroke.
             m_fx->wake(Vec3(cs.pos.x, ws.height, cs.pos.z), cs.velocity,
-                       0.25f + m_st.effort * 0.85f, dt, m_wakePhase);
-        }
-        // One burst as the head comes up, independent of render frequency.
-        if (wasUnder && !m_st.underwater && m_vy > 0.9f)
-            m_fx->splash(Vec3(cs.pos.x, ws.height, cs.pos.z), m_vy * 0.35f);
-    }
-}
-
-// Sample both world-space hand paths against the same moving surface as
-// the torso. Each hand must clear the water before it can throw spray again.
-void Swimmer::handContacts(float dt, const Vec3& left, const Vec3& right) {
-    if (!m_fx || !m_water || !swimming() || dt <= 0.f) return;
-    for (int i=0; i<2; ++i) {
-        HandContact& h = m_hand[i];
-        const Vec3& p = i ? right : left;
-        const float above = p.y - m_water->heightAt(p.x,p.z);
-        if (h.armed && above <= 0.f) {
-            h.armed = false;
-            const float travel = h.clearance - above;
-            const float speed = travel/dt;
-            if (speed > .15f && lengthSq(p-h.prev) < 1.f) {
-                const Vec3 at = lerp(h.prev,p,saturate(h.clearance/std::max(travel,.0001f)));
-                m_fx->splash(at, (.12f+.65f*saturate(speed/3.8f))*(.55f+.45f*m_st.effort));
+                       0.25f + m_st.effort * 0.85f, dt);
+            if (m_st.stroke < prevStroke || (prevStroke < 0.5f && m_st.stroke >= 0.5f)) {
+                m_fx->splash(Vec3(cs.pos.x, ws.height, cs.pos.z),
+                             0.25f + m_st.effort * 0.75f);
             }
         }
-        if (above > .035f) h.armed = true;
-        h.prev = p;
-        h.clearance = above;
+        // Breaking the surface throws real water about.
+        if (!m_st.underwater && m_vy > 0.9f)
+            m_fx->splash(Vec3(cs.pos.x, ws.height, cs.pos.z), m_vy * 0.35f);
     }
 }
 

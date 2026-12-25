@@ -319,22 +319,32 @@ inline Mat4 matLookAtLH(const Vec3& eye, const Vec3& at, const Vec3& up) {
 
 // ------------------------------------------------------------- Springs ------
 // Critically damped springs - the basis of all "alive" secondary motion.
+//
+// Each step is the exact solution of the spring over dt, not an integration of
+// it. The step used to be explicit (vel += a * dt), and that one only holds
+// while omega * dt < 0.83: a 5 Hz spring below 38 frames a second overshoots
+// its target by more each frame, and in a few seconds of a heavy street it is
+// past the end of a float and then NaN, for good. A fist carried that into
+// everybody it touched. This form settles at any frequency and any frame rate.
 struct Spring1 {
     float value = 0.0f, vel = 0.0f;
     void reset(float v) { value = v; vel = 0.0f; }
     float updateCritical(float target, float freq, float dt) {
-        float omega = TWO_PI * freq;
-        float a = (target - value) * (omega * omega) - vel * (2.0f * omega);
-        vel += a * dt;
-        value += vel * dt;
+        value = target + advance(value - target, freq, dt);
         return value;
     }
     float updateAngle(float target, float freq, float dt) {
-        float omega = TWO_PI * freq;
-        float a = wrapPi(target - value) * (omega * omega) - vel * (2.0f * omega);
-        vel += a * dt;
-        value = wrapPi(value + vel * dt);
+        value = wrapPi(target + advance(wrapPi(value - target), freq, dt));
         return value;
+    }
+private:
+    // Takes the distance from the target, returns what is left of it after dt.
+    float advance(float x, float freq, float dt) {
+        const float omega = TWO_PI * freq;
+        const float c = (vel + omega * x) * dt;
+        const float decay = std::exp(-omega * dt);
+        vel = (vel - omega * c) * decay;
+        return (x + c) * decay;
     }
 };
 
@@ -342,10 +352,12 @@ struct Spring3 {
     Vec3 value, vel;
     void reset(const Vec3& v) { value = v; vel = Vec3(); }
     Vec3 updateCritical(const Vec3& target, float freq, float dt) {
-        float omega = TWO_PI * freq;
-        Vec3 a = (target - value) * (omega * omega) - vel * (2.0f * omega);
-        vel += a * dt;
-        value += vel * dt;
+        const float omega = TWO_PI * freq;
+        const Vec3 x = value - target;
+        const Vec3 c = (vel + x * omega) * dt;
+        const float decay = std::exp(-omega * dt);
+        vel = (vel - c * omega) * decay;
+        value = target + (x + c) * decay;
         return value;
     }
 };

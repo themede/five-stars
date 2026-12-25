@@ -129,7 +129,6 @@ public:
     // ---- cheap scalars ----
     Vec3  mean() const { return m_mean; }          // at the reference height, gust included
     Vec3  steady() const { return m_steady; }      // the same without the gust
-    Vec3  advection() const { return m_advect; }   // integrated steady flow, metres
     float gust() const { return m_gustNow; }       // 0..1 at the focus point
     float speed() const { return length(m_mean); }
     float directionDeg() const { return m_yaw * RAD2DEG; }
@@ -240,7 +239,6 @@ public:
     void reset() { m_x = m_z = m_vx = m_vz = 0.0f; }
 
     void update(const Wind& wind, const Vec3& pos, float dt);
-    void update(const WindSample& sample, float dt);
 
     float bend() const;                 // radians from upright
     Vec3  axis() const;                 // horizontal unit: which way it leans

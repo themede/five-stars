@@ -86,6 +86,8 @@ public:
         float partSpeed = 1.40f;     // m/s two lying bodies come apart at, at most
         float asideSpeed = 1.10f;    // m/s somebody steps off a riser's spot
         float riserRoom = 0.58f;     // m between somebody getting up and a bystander
+        float stirs = 0.35f;         // s before the get up that a bystander steps back
+        float upRoom = 0.76f;        // and once they are up: two pairs of arms hang there
     } cfg;
 
 private:
@@ -114,7 +116,7 @@ public:
 
     // Over a pose the gait has just written (world transforms valid).
     void walk(float dt, const FloorPeople& floor, int self, const CharacterState& cs,
-              const Locomotion& loco, Pose& pose);
+              Locomotion& loco, Pose& pose);
     // Over a pose the knockdown has just written: somebody who comes down across
     // a body lies on it and slides off, instead of sinking into it.
     void fall(float dt, const FloorPeople& floor, int self, const Knockdown& fall, Pose& pose);

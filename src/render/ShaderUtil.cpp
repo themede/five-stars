@@ -226,6 +226,11 @@ bool loadStage(const std::wstring& path, const char* entry, const wchar_t* profi
 
 } // namespace
 
+bool loadShaderStage(const std::wstring& path, const char* entry, const wchar_t* profile,
+                     std::vector<uint32_t>& out, std::string& error) {
+    return loadStage(path, entry, profile, out, error);
+}
+
 const std::wstring& spirvDir() {
     static std::wstring dir;
     if (!dir.empty()) return dir;
@@ -250,14 +255,18 @@ bool compileGpuProgram(gpu::Device* dev, const std::wstring& path,
     std::vector<uint32_t> vs, ps;
     std::string err;
     bool vsCached = false, psCached = false;
-    if (!loadStage(path, vsEntry, L"vs_6_0", vs, err, false, &vsCached)) { error = narrow(fileOf(path)) + " " + vsEntry + ": " + err; return false; }
-    if (psEntry && !loadStage(path, psEntry, L"ps_6_0", ps, err, false, &psCached)) { error = narrow(fileOf(path)) + " " + psEntry + ": " + err; return false; }
+    // rt_* sources may trace rays, which takes shader model 6.5 (CMakeLists.txt says the same).
+    const bool rays = fileOf(path).compare(0, 3, L"rt_") == 0;
+    const wchar_t* vsm = rays ? L"vs_6_5" : L"vs_6_0";
+    const wchar_t* psm = rays ? L"ps_6_5" : L"ps_6_0";
+    if (!loadStage(path, vsEntry, vsm, vs, err, false, &vsCached)) { error = narrow(fileOf(path)) + " " + vsEntry + ": " + err; return false; }
+    if (psEntry && !loadStage(path, psEntry, psm, ps, err, false, &psCached)) { error = narrow(fileOf(path)) + " " + psEntry + ": " + err; return false; }
     gpu::Program* p = dev->createProgram(vs, vsEntry, ps, psEntry, layout, layoutCount, err);
     // SPIR-V that is current by date but the device refuses - kept from an
     // older binding layout, say: the source decides, and replaces it.
     if (!p && (vsCached || psCached) && GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        if (!loadStage(path, vsEntry, L"vs_6_0", vs, err, true)) { error = narrow(fileOf(path)) + " " + vsEntry + ": " + err; return false; }
-        if (psEntry && !loadStage(path, psEntry, L"ps_6_0", ps, err, true)) { error = narrow(fileOf(path)) + " " + psEntry + ": " + err; return false; }
+        if (!loadStage(path, vsEntry, vsm, vs, err, true)) { error = narrow(fileOf(path)) + " " + vsEntry + ": " + err; return false; }
+        if (psEntry && !loadStage(path, psEntry, psm, ps, err, true)) { error = narrow(fileOf(path)) + " " + psEntry + ": " + err; return false; }
         p = dev->createProgram(vs, vsEntry, ps, psEntry, layout, layoutCount, err);
     }
     if (!p) { error = narrow(fileOf(path)) + ": " + err; return false; }

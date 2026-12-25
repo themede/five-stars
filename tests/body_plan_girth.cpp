@@ -116,6 +116,30 @@ static Tape carried(const FitMesh& m, const std::vector<Vec3>& to, const std::ve
     return hullOf(c);
 }
 
+// Told only: how wide BodyFit goes against what the plan asks for, and where its
+// head ends. Both are its business.
+static void tellHeavy(const FitMesh& m, const HumanRig& ref) {
+    const std::vector<int> trunk = { ref.pelvis, ref.spine1, ref.spine2, ref.chest, ref.neck, ref.clav[0], ref.clav[1] };
+    const std::vector<uint32_t> part = partOf(m.body, trunk);
+    const bool woman = m.name.find("woman") != std::string::npos;
+    HumanRig meshRig; meshRig.build(meshPlan(woman ? 1.0f : 0.0f));
+    std::vector<Vec3> same;
+    for (const SkinVertex& v : m.body.verts) same.push_back(v.pos);
+    const float own = carried(m, same, part, 1.16f).girth;
+    for (float bmi : { 16.0f, 23.0f, 28.0f, 33.0f, 37.0f, 47.0f }) {
+        BodySpec s; s.female = woman ? 1.0f : 0.0f; s.bmi = bmi;
+        HumanRig r; r.build(planFor(s));
+        BodyFit fit; fit.build(meshRig, r, m.marks);
+        std::vector<Vec3> to(m.body.verts.size());
+        for (size_t v = 0; v < to.size(); ++v) to[v] = fit.point(m.body.verts[v].pos, m.body.verts[v].bone, m.body.verts[v].weight);
+        const Vec3 f = r.plan.at(BodyZone::Belly), g = meshRig.plan.at(BodyZone::Belly);
+        float top = 0.0f;
+        for (const SkinVertex& v : m.head.verts) top = std::max(top, fit.point(v.pos, v.bone, v.weight).y);
+        std::printf("  BMI %2.0f: waist %.2f of the mesh's, the plan asks %.2f; crown %+.1f mm over the stature\n", bmi,
+                    carried(m, to, part, 1.16f).girth / own, 0.59f * f.x / g.x + 0.41f * f.z / g.z, 1000.0f * (top - r.plan.height));
+    }
+}
+
 static int testPeople(const FitMesh& m, const HumanRig& ref) {
     int fail = 0;
     const std::vector<int> trunk = { ref.pelvis, ref.spine1, ref.spine2, ref.chest, ref.neck, ref.clav[0], ref.clav[1] };
@@ -180,6 +204,7 @@ int main(int argc, char** argv) {
             if (m.name == "ped_man" || m.name == "ped_woman") {
                 std::printf("[%s: girth over the mesh's own, got/measured]\n", m.name.c_str());
                 fail += testPeople(m, ref);
+                tellHeavy(m, ref);
             }
         std::printf("\n%s (%d failures)\n", fail ? "FAILED" : "all good", fail);
         return fail ? 1 : 0;

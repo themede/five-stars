@@ -504,13 +504,10 @@ void Sway::step(const Vec3& drive, float dt) {
 }
 
 void Sway::update(const Wind& wind, const Vec3& pos, float dt) {
-    if (dt > 0.0f) update(wind.sample(pos), dt);
-}
-
-void Sway::update(const WindSample& s, float dt) {
     dt = clampf(dt, 0.0f, 0.1f);
     if (dt <= 0.0f) return;
 
+    const WindSample s = wind.sample(pos);
     const Vec3 flow = normalizeSafe(Vec3(s.velocity.x, 0.0f, s.velocity.z), Vec3(0, 0, 1));
 
     // The steady bend is the one the dynamic pressure would hold it at.

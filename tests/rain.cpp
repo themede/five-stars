@@ -39,6 +39,10 @@ static float steppedLand(void*, float, float z) {
     return z > 12.0f ? -0.35f : 0.0f;
 }
 
+// Half the world is a puddle, half is only damp: x > 0 holds water.
+static float halfWet(void*, float x, float) { return x > 0.0f ? 8.0f : 0.1f; }
+static float dampOnly(void*, float, float) { return 0.1f; }
+
 static void run(Weather& w, float seconds, float dt, const Vec3& cam, const Vec3& fwd) {
     int n = (int)(seconds / dt);
     for (int i = 0; i < n; ++i) w.update(dt, cam, fwd);
@@ -156,21 +160,92 @@ int main() {
 
         std::vector<ParticleVertex> verts;
         w.buildParticleVerts(verts, cam);
-        const int splashN = countKind(verts, 4.0f);
-        check(splashN > 8, "rain on dry ground raises splash rings", (double)splashN);
+        const int splashN = countKind(verts, 8.0f);
+        check(splashN > 100, "rain on open ground lands everywhere", (double)splashN);
+        check(splashN <= w.settings.maxSplash, "landings are capped", (double)splashN);
 
         float minY = 1.0e9f, maxY = -1.0e9f;
         int used = 0;
         for (const ParticleVertex& p : verts) {
-            if (std::fabs(p.kind - 4.0f) > 0.1f) continue;
+            if (std::fabs(p.kind - 8.0f) > 0.1f) continue;
             minY = std::min(minY, p.pos.y);
             maxY = std::max(maxY, p.pos.y);
             ++used;
         }
         if (used > 0) {
-            check(minY > -0.05f && maxY < 0.20f, "rings sit on the ground plane",
+            check(minY > -0.05f && maxY < 0.20f, "landings sit on the ground plane",
                   (double)((minY + maxY) * 0.5));
         }
+    }
+    {
+        Weather w;
+        // Rings belong to standing water and to nothing else.
+        w.init(0x5A1010u, WeatherKind::Storm);
+        w.setAutoCycle(false);
+        w.setGroundHeightFn(&flatGround, nullptr);
+        w.setWaterDepthFn(&halfWet, nullptr);
+        run(w, 2.0f, dt, cam, fwd);
+        std::vector<ParticleVertex> verts;
+        w.buildParticleVerts(verts, cam);
+        int ringsWet = 0, ringsDamp = 0;
+        for (const ParticleVertex& p : verts)
+            if (std::fabs(p.kind - 4.0f) < 0.1f) { if (p.pos.x > 0.0f) ++ringsWet; else ++ringsDamp; }
+        check(ringsWet > 20, "a puddle in rain is full of rings", (double)ringsWet);
+        check(ringsDamp == 0, "damp stone has none", (double)ringsDamp);
+        float fattest = 0.0f;
+        for (const ParticleVertex& p : verts)
+            if (p.kind < 0.5f) fattest = std::max(fattest, p.size);
+        check(fattest <= 0.0031f, "no drop is drawn wider than a drop", fattest);
+    }
+    {
+        // On a crate: a mist, never a ring. On a cone: nothing hangs in the air.
+        Weather w;
+        w.init(0x5A1011u, WeatherKind::Storm);
+        w.setAutoCycle(false);
+        w.setGroundHeightFn(&flatGround, nullptr);
+        w.setWaterDepthFn(&dampOnly, nullptr);
+        Shelter box[2] = { { Vec3(-1, 0, 2), Vec3(1, 1, 4) }, { Vec3(2.0f, 0, 2.0f), Vec3(2.36f, 0.7f, 2.36f) } };
+        w.setLooseShelters(box, 2);
+        run(w, 2.0f, dt, cam, fwd);
+        std::vector<ParticleVertex> verts;
+        int crate = 0, cone = 0, rings = 0;
+        // Over two seconds: two square metres of lid can be empty at any instant.
+        for (int i = 0; i < 120; ++i) {
+            w.update(dt, cam, fwd);
+            w.buildParticleVerts(verts, cam);
+            for (const ParticleVertex& p : verts) {
+                if (std::fabs(p.kind - 4.0f) < 0.1f) ++rings;
+                if (std::fabs(p.kind - 8.0f) > 0.1f || p.pos.y < 0.3f) continue;
+                if (p.pos.y > 0.9f) crate += p.vel.y > 2.5f && p.vel.y < 3.5f; else ++cone;
+            }
+        }
+        check(crate > 0, "a crate's lid throws a mist", (double)crate);
+        check(cone == 0, "nothing lands on the air round a cone", (double)cone);
+        check(rings == 0, "and there is no ring on either", (double)rings);
+    }
+    {
+        // An awning: it drips from its lip in the rain and for a while after.
+        Weather w;
+        w.init(0x5A1012u, WeatherKind::Storm);
+        w.setAutoCycle(false);
+        w.setGroundHeightFn(&flatGround, nullptr);
+        w.addShelter(Vec3(-3, 2.5f, 3), Vec3(3, 2.7f, 5));
+        check(w.dripEdges() == 4, "an awning has four lips", (double)w.dripEdges());
+        run(w, 25.0f, dt, cam, fwd);
+        w.setKind(WeatherKind::Overcast, 0.5f);
+        int late = 0, never = 0;
+        for (int i = 0; i < 20 * 60; ++i) { w.update(dt, cam, fwd); if (i > 300) late += w.dripCount(); }
+        check(late > 0, "it still drips after the rain", (double)late);
+        Weather dry;
+        dry.init(0x5A1013u, WeatherKind::Clear);
+        dry.setAutoCycle(false);
+        dry.setGroundHeightFn(&flatGround, nullptr);
+        dry.addShelter(Vec3(-3, 2.5f, 3), Vec3(3, 2.7f, 5));
+        for (int i = 0; i < 600; ++i) { dry.update(dt, cam, fwd); never += dry.dripCount(); }
+        check(never == 0, "on a dry day it never does", (double)never);
+        std::vector<ParticleVertex> v;
+        dry.buildParticleVerts(v, cam);
+        check(countKind(v, 11.0f) == 0, "and there is no far rain", (double)countKind(v, 11.0f));
     }
     {
         Weather w;
@@ -186,13 +261,13 @@ int main() {
         w.buildParticleVerts(verts, overWater);
         int onWater = 0, onBed = 0, onLand = 0;
         for (const ParticleVertex& p : verts) {
-            if (std::fabs(p.kind - 4.0f) > 0.1f) continue;
+            if (std::fabs(p.kind - 8.0f) > 0.1f) continue;
             if (p.pos.z > 12.0f && p.pos.y < -0.15f && p.pos.y > -0.55f) ++onWater;
             else if (p.pos.z > 12.0f && p.pos.y < -1.0f) ++onBed;
             else if (p.pos.z <= 12.0f && p.pos.y > -0.05f) ++onLand;
         }
-        check(onWater > 0, "over the basin, rings sit on the water", (double)onWater);
-        check(onBed == 0, "no rings on a sea bed metres below", (double)onBed);
+        check(onWater > 0, "over the basin, drops land on the water", (double)onWater);
+        check(onBed == 0, "none on a sea bed metres below", (double)onBed);
         (void)onLand;
     }
 
@@ -266,7 +341,7 @@ int main() {
         w.buildParticleVerts(verts, over);
         int onWater = 0;
         for (const ParticleVertex& p : verts) {
-            if (std::fabs(p.kind - 4.0f) > 0.1f) continue;
+            if (std::fabs(p.kind - 8.0f) > 0.1f) continue;
             if (p.pos.z > 12.0f && p.pos.y < -0.15f && p.pos.y > -0.55f) ++onWater;
         }
         check(onWater > 0, "without a landing fn, ground fn is the splash plane",

@@ -236,6 +236,7 @@ void pedestrianRoll(Ped& p, uint32_t& rng) {
     // Most people wait for the green; about one in six treats it as advice.
     p.traits.lawful  = (rnd01(rng) < 0.17f) ? rndRange(rng, 0.0f, 0.2f)
                                             : rndRange(rng, 0.6f, 1.0f);
+    p.lane = rndRange(rng, 0.12f, 0.62f);
 }
 
 void pedestrianStart(Ped& p, const PedWorld& w, const Vec3& pos, uint32_t& rng) {
@@ -249,6 +250,9 @@ void pedestrianStart(Ped& p, const PedWorld& w, const Vec3& pos, uint32_t& rng) 
     p.alarm = 0.0f;
     p.dodgeHold = 0.0f;
     p.dodgeDir = Vec3();
+    p.legTo = p.spotFor = Vec3(1e9f, 0.0f, 1e9f);
+    p.stood = false;
+    p.fright = 0.0f;
     p.haveLast = false;               // wherever they were is not a velocity
     p.dare = rndRange(rng, 2.0f, 8.0f);
     p.rethink = rndRange(rng, 5.0f, 30.0f);
@@ -261,15 +265,146 @@ namespace {
 // A new goal somewhere in the part of town this person lives in, and the route
 // to it. Falling back to the nearest pavement matters: somebody who has been
 // knocked into a yard still has to be given a way back to the footway.
-void repath(Ped& p, PedWorld& w, const Vec3& pos, uint32_t& rng) {
-    Vec3 goal;
-    if (!w.walk->randomSpot(w.home, 10.0f, w.range, rng, goal))
-        goal = w.walk->nearestPavement(pos);
-    p.goal = goal;
-    p.at = 0;
-    p.path.clear();
-    w.walk->route(pos, goal, p.path);
+//
+// Somebody on the move goes on the way they were going if there is anything
+// there to go to: a crowd whose every new errand is a coin toss turns on its
+// heel in the middle of the pavement half the time.
+void repath(Ped& p, PedWorld& w, const Vec3& pos, const Vec3& moving, uint32_t& rng) {
+    const bool walking = lengthXZ(moving) > 0.6f;
+    for (int tries = walking ? 4 : 1; tries > 0; --tries) {
+        Vec3 goal;
+        if (!w.walk->randomSpot(w.home, 10.0f, w.range, rng, goal))
+            goal = w.walk->nearestPavement(pos);
+        p.goal = goal;
+        p.at = 0;
+        p.path.clear();
+        w.walk->route(pos, goal, p.path);
+        if (!walking) break;
+        Vec3 first;
+        for (const WalkStep& s : p.path) {
+            first = s.pos - pos;
+            if (lengthXZ(first) > 2.0f) break;
+        }
+        if (dot(first, moving) > -0.2f * lengthXZ(first) * lengthXZ(moving)) break;
+    }
+    p.legTo = Vec3(1e9f, 0.0f, 1e9f);
     p.rethink = rndRange(rng, 30.0f, 75.0f);
+}
+
+// The two kerbs of the crossing that ends at `beyond`, and where to stand for it.
+// Everybody has a place of their own there and walks over on a line of their
+// own, a little to the right: with one point for all of them a kerb is a heap
+// and two streams meet nose to nose in the middle of the road. More room on the
+// junction's side of the bars, because the other side has bumpers over it.
+void kerbSpot(Ped& p, const PedWorld& w, int crossing, const Vec3& beyond) {
+    const WalkNet& walk = *w.walk;
+    const Crossing& x = walk.crossing(crossing);
+    const Vec3 a = walk.node(x.a).pos, b = walk.node(x.b).pos;
+    const Vec3 from = (lengthXZ(a - beyond) > lengthXZ(b - beyond)) ? a : b;
+    const Vec3 over = normalizeSafe(beyond - from, x.axis);
+    const Vec3 side = rightOf(over);
+    float shift = p.lane * 0.5f;
+    if (w.net && x.node >= 0 && dot(w.net->node(x.node).pos - x.mid, side) > 0.0f)
+        shift = p.lane * 1.6f;
+    Vec3 dummy;
+    const Vec3 out = side * (shift + 0.30f);
+    if (walk.roadwayDepth(from + out, dummy) > 0.0f || walk.roadwayDepth(beyond + out, dummy) > 0.0f)
+        shift = 0.0f;
+    p.fromKerb = from + side * shift;
+    p.toKerb = beyond + side * shift;
+    // Half a step back from the edge, not on it. The kerb line is where a
+    // turning car's corner passes, and a person stood toeing it is the one
+    // the tail of a tight right turn clips.
+    p.spot = p.fromKerb - over * (0.40f + 0.55f * p.lane);
+    p.spotFor = beyond;
+}
+
+// How far to the right of a leg this person walks. The route runs down a line
+// 1.7 m from the asphalt with the bollards, hydrants and bins on one side of it
+// and two metres of free pavement on the other. Those with the kerb on their
+// right keep just clear of the furniture, those coming the other way walk along
+// the buildings: two streams, and nobody down the gutter.
+float laneOn(const Ped& p, const WalkNet& walk, const Vec3& a, const Vec3& b) {
+    const Vec3 side = rightOf(normalizeSafe(b - a, Vec3()));
+    const Vec3 mid = (a + b) * 0.5f;
+    Vec3 dummy;
+    const bool right = walk.roadwayDepth(mid + side * 2.3f, dummy) > 0.0f;
+    const bool left = walk.roadwayDepth(mid - side * 2.3f, dummy) > 0.0f;
+    if (right && !left) return -(0.02f + 0.9f * (0.62f - p.lane));
+    if (left && !right) return 0.55f + 1.6f * (p.lane - 0.12f);
+    return p.lane;
+}
+
+// Step `at` of the route as this person walks it: where their line down this leg
+// meets their line down the next, and at a crossing the place where they stand.
+Vec3 corner(Ped& p, const PedWorld& w, const Vec3& from, bool& stop) {
+    const int i = p.at;
+    const Vec3 at = p.path[(size_t)i].pos;
+    const Vec3 in = normalizeSafe(at - from, Vec3());
+    const Vec3 side = rightOf(in);
+    stop = i + 1 >= (int)p.path.size();
+    if (!stop) {
+        const WalkStep& nxt = p.path[(size_t)i + 1];
+        if (nxt.crossing >= 0 && nxt.crossing < w.walk->crossingCount()) {
+            stop = true;
+            if (lengthXZ(p.spotFor - nxt.pos) > 0.01f) kerbSpot(p, w, nxt.crossing, nxt.pos);
+            return p.spot;
+        }
+        const Vec3 side2 = rightOf(normalizeSafe(nxt.pos - at, in));
+        const float det = side.x * side2.z - side.z * side2.x;
+        if (std::fabs(det) > 0.35f)
+            return at + Vec3((p.off * side2.z - p.offNext * side.z) / det, 0.0f,
+                             (p.offNext * side.x - p.off * side2.x) / det);
+    }
+    return at + side * p.off;
+}
+
+// A leg has begun: which way they keep on it, and on the next.
+void beginLeg(Ped& p, const WalkNet& walk, const Vec3& from) {
+    p.legFrom = from;
+    p.legTo = p.path[(size_t)p.at].pos;
+    p.off = laneOn(p, walk, p.legFrom, p.legTo);
+    p.offNext = p.off;
+    if (p.at + 1 < (int)p.path.size())
+        p.offNext = laneOn(p, walk, p.legTo, p.path[(size_t)p.at + 1].pos);
+}
+
+// Move the spot on until it is `look` ahead of the body. True when it can go no
+// further: the end of the route, or a kerb.
+bool lead(Ped& p, const PedWorld& w, const Vec3& pos, float look) {
+    if (lengthXZ(p.path[(size_t)p.at].pos - p.legTo) > 0.01f) {
+        // A route nobody has walked yet. Its first line is the one they are on.
+        beginLeg(p, *w.walk, w.walk->nearestPavement(pos));
+        p.lead = pos;
+    }
+    {
+        // Stepped off the line round somebody: back to it at a slant, not
+        // straight across behind their back.
+        const Vec3 line = normalizeSafe(p.legTo - p.legFrom, Vec3());
+        const Vec3 rel = pos - p.legFrom;
+        if (dot(rel, line) > 0.5f)
+            look += std::min(2.2f * std::fabs(dot(rel, rightOf(line)) - p.off), 2.0f);
+    }
+    for (int n = 0; n < 80; ++n) {
+        bool stop = false;
+        const Vec3 to = corner(p, w, p.legFrom, stop);
+        const Vec3 way = to - p.lead;
+        const float left = lengthXZ(way);
+        if (left > 0.02f) {
+            if (lengthXZ(p.lead - pos) >= look) return false;
+            p.lead = p.lead + way * (std::min(0.05f, left) / left);
+            continue;
+        }
+        if (stop) return true;
+        ++p.at;
+        beginLeg(p, *w.walk, p.legTo);
+    }
+    return false;
+}
+
+// How fast this one likes to walk, over what their legs would do by themselves.
+float strolling(const Ped& p) {
+    return lerpf(0.82f + 0.34f * p.traits.haste, 1.32f, saturate(p.fright * 1.6f));
 }
 
 } // namespace
@@ -281,6 +416,7 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
     WalkNet& walk = *w.walk;
 
     p.alarm = damp(p.alarm, 0.0f, 1.6f, dt);
+    p.fright = std::max(0.0f, p.fright - dt / 14.0f);
     p.rethink -= dt;
     p.dare = std::max(0.0f, p.dare - dt);
 
@@ -354,6 +490,7 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
             }
         }
         p.phase = PedPhase::Dodge;
+        p.fright = 1.0f;
 
         out.desired = p.dodgeDir;
         out.gait = 2;
@@ -412,20 +549,23 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
         // a crowd of sleepwalkers.
         const float lookTime = 0.28f + 0.40f * p.traits.caution;
         const Vec3 back = normalizeSafe(p.fromKerb - p.toKerb, Vec3());
-        // Half a step back from the edge, not on it. The kerb line is where a
-        // turning car's corner passes, and a person stood toeing it is the one
-        // the tail of a tight right turn clips.
-        const Vec3 toKerb = p.fromKerb + back * 0.45f - pos;
-        if (threat && ttc < 2.6f)
-            out.desired = back;                              // off the line
-        else if (lengthXZ(toKerb) > 0.45f)
-            out.desired = normalizeSafe(toKerb, Vec3());
+        // They come to a stand on their spot instead of walking through it, and
+        // stay: a shuffle back for every nudge is a kerb that never stands still.
+        const Vec3 toSpot = p.spot - pos;
+        const float off = lengthXZ(toSpot);
+        if (off < 0.18f) p.stood = true;
+        else if (off > 0.75f) p.stood = false;
         out.gait = 0;
+        if (threat && ttc < 2.6f && dot(pos - p.fromKerb, back) < 1.1f) {
+            out.desired = back;                              // off the line
+        } else if (!p.stood) {
+            out.desired = normalizeSafe(toSpot, Vec3());
+            out.pace = std::min(strolling(p), 0.25f + 1.1f * off);
+        }
         // The body squares up to the far kerb and stays there; the head does
-        // the looking. This used to swing the whole body through two radians
-        // twice a second, which reads as a sprinkler, not a person.
+        // the looking. The last step is taken square already.
         const Vec3 over = normalizeSafe(p.toKerb - p.fromKerb, x.axis);
-        out.square = true;
+        out.square = off < 0.55f || p.stood || lengthXZ(out.desired) < 0.05f;
         out.squareYaw = yawOf(over);
         out.faceTraffic = true;
         if (threat && ttc < 6.0f) {
@@ -438,42 +578,43 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
         // has already eaten. Nobody waits for ever: by the twentieth second the
         // most careful person in the crowd is taking the gap the boldest one
         // took at the second.
-        // Nobody strolls over four lanes. A wide road, or a light that will not
-        // wait, is crossed at a trot - and the important part is that the gap
-        // and the light are then judged at THAT speed, because a plan made at
-        // strolling pace is what leaves somebody stranded on the centre line
-        // when the light changes.
-        const float span = lengthXZ(p.toKerb - p.fromKerb);
-        p.brisk = x.signalled || span > 10.0f || p.traits.haste > 0.45f;
-        const float pace = std::max(speed, 0.6f) * (p.brisk ? 1.9f : 1.0f);
-        const float crossTime = span / pace;
+        // Nobody strolls over four lanes: a road is walked over briskly. A trot
+        // is for when the walk does not fit - the light is about to change, the
+        // gap is short - and for whoever is willing to. The important part is
+        // that the gap and the light are judged at the speed they then go at: a
+        // plan made at another one leaves somebody stranded on the centre line.
+        const float span = lengthXZ(p.toKerb - p.spot);
+        const float walkPace = std::max(strolling(p), 1.08f) + 0.10f * p.traits.haste;
         const float impatience = saturate(p.waited / 16.0f);
         float margin = lerpf(1.1f + 2.2f * p.traits.caution, 0.6f, impatience);
         if (p.alarm > 0.65f) margin *= 1.45f;     // a honk, or a near miss
 
-        bool mayGo = p.waited >= lookTime;
+        const bool looked = p.waited >= lookTime;
         bool turn = true;              // is it this person's turn to be here at all
+        bool byLight = true;           // ... and does the light leave them the time
+        float left = 1e9f;
         if (x.signalled && w.net) {
             const Light lt = w.net->light(x.node, x.link);
             const bool held = (lt == Light::Red);
             turn = held;
-            const float left = w.net->lightRemaining(x.node, x.link);
+            left = w.net->lightRemaining(x.node, x.link);
             // A red for the traffic is worth a smaller margin, not a free pass:
             // it says the road has been stopped, not that the junction is empty,
             // and the car turning across the crossing has a green of its own.
             if (held) margin *= 0.5f;
             const bool lawfulNow = p.traits.lawful > 0.25f && impatience < 0.8f;
-            if (lawfulNow && (!held || left < crossTime * 0.85f)) mayGo = false;
+            byLight = held || !lawfulNow;
+            if (!lawfulNow) left = 1e9f;
         }
 
         // Someone already on this crossing is the whole of a herd: the cars
         // are stopping for them, and standing on the kerb while your friend
         // is in the road is not caution, it is abandonment. The gap is still
-        // checked - a car that has not seen the first one is still a car.
-        if (x.busy() && p.waited >= lookTime) {
-            margin *= 0.45f;
-            mayGo = true;
-        }
+        // checked - a car that has not seen the first one is still a car. Whoever
+        // does what the light says does not follow a crowd against it.
+        const bool herd = x.busy() && looked;
+        const bool follows = herd && p.traits.lawful < 0.7f;
+        if (herd) margin *= 0.45f;
 
         // Tell the road, but only when it is worth telling. "Somebody wants to
         // cross" is a useful thing for a driver to know when it means somebody
@@ -483,9 +624,18 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
         // whole cycle. So it is only set when this person has the right to go.
         if (turn) x.waiting = std::max(x.waiting, kMarkLife);
 
-        float slack = 0.0f;
-        if (mayGo && !gapAccepted(w, p.fromKerb, p.toKerb, clearance, pace, margin, slack))
-            mayGo = false;
+        const bool trots = p.traits.haste > 0.45f || impatience > 0.35f || herd;
+        bool mayGo = false;
+        for (int k = 0; k < (trots ? 2 : 1) && looked && !mayGo; ++k) {
+            const float mult = (k == 0) ? walkPace : 1.9f;
+            const float pace = std::max(speed, 0.6f) * mult;
+            if (!follows && (!byLight || left < span / pace * 0.85f)) continue;
+            float slack = 0.0f;
+            if (!gapAccepted(w, p.fromKerb, p.toKerb, clearance, pace, margin, slack)) continue;
+            mayGo = true;
+            p.brisk = (k == 1);
+            p.overPace = mult;
+        }
 
         if (mayGo) {
             p.phase = PedPhase::Cross;
@@ -536,7 +686,7 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
         // it is what everybody does on a wide road - and it is bounded: after
         // a few seconds of it they give up and go back.
         {
-            const float pace = std::max(speed, 0.6f) * (p.brisk ? 1.9f : 1.0f);
+            const float pace = std::max(speed, 0.6f) * p.overPace;
             float ahead = 0.0f;
             if (!gapAccepted(w, pos, p.toKerb, clearance, pace, 0.30f, ahead, false) &&
                 threatTime(w, pos, clearance, false) > 2.0f) {
@@ -575,6 +725,11 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
                 p.rethink = 0.0f;
             } else {
                 p.at = std::min(p.at + 1, (int)p.path.size());
+                if (p.at < (int)p.path.size()) {
+                    // On from the line they came over on, without a step aside.
+                    beginLeg(p, walk, p.path[(size_t)p.at - 1].pos);
+                    p.lead = pos;
+                }
             }
             break;
         }
@@ -622,6 +777,7 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
         }
         const bool hurried = p.brisk || p.alarm > 0.2f || ttc < 4.0f || lightDying;
         out.gait = hurried ? 1 : 0;
+        out.pace = p.overPace;
         return;
     }
 
@@ -644,55 +800,58 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
     }
 
     if (p.path.empty() || p.at >= (int)p.path.size() || p.rethink <= 0.0f)
-        repath(p, w, pos, rng);
+        repath(p, w, pos, moving, rng);
     if (p.path.empty()) return;
 
-    // The next leg. A step that has a crossing attached is the far kerb of it,
-    // and it is not walked to - it is waited for.
-    const WalkStep& step = p.path[(size_t)p.at];
-    if (step.crossing >= 0 && step.crossing < walk.crossingCount()) {
-        const Crossing& x = walk.crossing(step.crossing);
-        p.crossing = step.crossing;
-        p.toKerb = step.pos;
-        p.fromKerb = (lengthXZ(walk.node(x.a).pos - step.pos) >
-                      lengthXZ(walk.node(x.b).pos - step.pos))
-                     ? walk.node(x.a).pos : walk.node(x.b).pos;
-        p.phase = PedPhase::Wait;
-        p.waited = 0.0f;
-        return;
-    }
-
-    const Vec3 toStep = step.pos - pos;
-    const float d = lengthXZ(toStep);
-    const bool last = (p.at + 1 >= (int)p.path.size());
-    if (d < (last ? 0.7f : 1.0f)) {
-        ++p.at;
-        if (p.at >= (int)p.path.size()) {
+    // Keep right. Two people meeting head on need an agreed side or they do the
+    // pavement dance, and a stream of people on a footway looks like a stream
+    // only when it has two lanes. It is a line beside the route and not a pull
+    // to the right of wherever the body is: that one drifted to the kerb, was
+    // switched off there, and switched on again a step later, all the way down
+    // the block.
+    bool end = false;
+    if (p.path[(size_t)p.at].crossing < 0) {
+        end = lead(p, w, pos, 1.35f + 0.25f * lengthXZ(moving));
+        const float d = lengthXZ(p.lead - pos);
+        const bool last = end && p.at + 1 >= (int)p.path.size();
+        if (last && d < 0.55f) {
             // Arrived. People stop: at a window, at a corner, at nothing.
+            p.path.clear();
+            p.at = 0;
+            p.rethink = 0.0f;
             if (rnd01(rng) < 0.45f) {
                 p.phase = PedPhase::Idle;
                 p.idle = rndRange(rng, 2.0f, 9.0f);
+            } else {
+                // Straight on to the next thing, without a missed step.
+                out.desired = normalizeSafe(moving, Vec3());
+                out.pace = strolling(p);
             }
-            p.path.clear();
-            p.rethink = 0.0f;
+            return;
         }
+        if (end && !last && d < 1.3f) ++p.at;            // the kerb: the crossing is next
+    }
+
+    // A step that has a crossing attached is the far kerb of it, and it is not
+    // walked to - it is waited for, from a step before the kerb on.
+    const WalkStep& step = p.path[(size_t)p.at];
+    if (step.crossing >= 0 && step.crossing < walk.crossingCount()) {
+        kerbSpot(p, w, step.crossing, step.pos);
+        p.crossing = step.crossing;
+        p.phase = PedPhase::Wait;
+        p.waited = 0.0f;
+        p.stood = false;
+        const Vec3 on = p.spot - pos;
+        out.desired = normalizeSafe(on, Vec3());
+        out.pace = std::min(strolling(p), 0.25f + 1.1f * lengthXZ(on));
         return;
     }
 
-    Vec3 dir = normalizeSafe(toStep, Vec3());
-    // Keep right. Two people meeting head on need an agreed side or they do the
-    // pavement dance, and a stream of people on a footway looks like a stream
-    // only when it has two lanes. Never at the cost of stepping off the kerb.
-    const Vec3 side = rightOf(dir);
-    Vec3 probe;
-    if (walk.roadwayDepth(pos + side * 0.9f, probe) <= 0.0f)
-        dir = normalizeSafe(dir + side * 0.22f, dir);
-
+    const Vec3 dir = normalizeSafe(p.lead - pos, Vec3());
     out.desired = dir;
-    // Haste is not only a crossing trait. A person in a hurry jogs the
-    // pavement; a stroll is what the other half of the dice is for.
-    out.gait = (p.traits.haste > 0.70f || (p.traits.haste > 0.50f && p.alarm > 0.2f))
-               ? 1 : 0;
+    // A person in a hurry walks fast. One in thirty is out for a run.
+    out.pace = strolling(p);
+    out.gait = (p.traits.haste > 0.97f) ? 1 : 0;
 
     // Look at what is coming when they are next to the kerb. That is the
     // difference between a crowd that knows there is a road and a crowd that
@@ -739,6 +898,7 @@ void pedestrianStep(Ped& p, PedWorld& w, const Vec3& pos, float radius,
                 p.fromKerb = cutFrom;
                 p.toKerb = cutTo;
                 p.brisk = true;
+                p.overPace = 1.9f;
                 p.waited = 0.0f;
                 markRoad(walk, pos);
             }

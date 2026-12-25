@@ -265,10 +265,12 @@ static void testPoseTucks() {
     c.init(Vec3(0, 0, 0), 0.0f);
     c.setGroundHeight(0.0f);
     const float dt = 1.0f / 60.0f;
-    tick(j, c, true, dt);
-    for (int i = 0; i < 8; ++i) tick(j, c, false, dt);
-
-    jp.update(j.state(), c.state(), dt, pose);
+    // The pose is asked for on every frame of the hop, as the game does: the
+    // tuck is a spring, and one frame of it from rest is hardly a bend.
+    for (int i = 0; i < 9; ++i) {
+        tick(j, c, i == 0, dt);
+        jp.update(j.state(), c.state(), dt, pose);
+    }
 
     bool finite = true;
     for (int i = 0; i < rig.skel.count(); ++i)

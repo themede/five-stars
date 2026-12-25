@@ -169,8 +169,7 @@ void Remotes::animate(float dt) {
             const float wr = spec.tyre.radius > 0.05f ? spec.tyre.radius : 0.32f;
             const float v = lengthXZ(b.ctrl.state().velocity);
             b.wheelSpin += (v / wr) * dt;
-            const Cockpit pit = cockpitFor(spec.cgHeight, spec.cabinClearance(),
-                                           spec.bodyWidth, true, spec.cabForward);
+            const Cockpit pit = cockpitFor(spec.cgHeight, spec.cabinClearance(), spec.bodyWidth, true, spec.cabForward);
             const Quat q = Quat::rotY(b.ctrl.state().yaw);
             const Vec3 o = b.ctrl.state().pos;
             SeatRig sr;

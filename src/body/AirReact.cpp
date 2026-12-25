@@ -36,7 +36,7 @@ float AirReact::rnd01() {
 void AirReact::begin(const BodySense& s, const BodyEvent& why) {
     // Thrown up again off a landing nobody walks away from: still that landing.
     const bool again = why.kind == BodyEventKind::None && m_land.staysDown;
-    if (!again) m_land = Landing();
+    if (!again) m_land = BodyLanding();
     m_phase = Phase::Flail;
     m_roll.reset();
     m_clock = m_since = m_steady = m_ready = 0.0f;

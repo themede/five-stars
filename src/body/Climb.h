@@ -41,15 +41,16 @@ struct ClimbFitness {
 };
 
 struct ClimbConfig {
-    float reach         = 0.80f;     // feet to the wall from a stand, of a 1.79 m body
+    float reach         = 1.00f;     // feet to the wall from a stand, of a 1.79 m body
     float reachPerSpeed = 0.24f;     // ... and this many seconds of a run-up more
     float minAlign      = 0.55f;     // facing must point into the face
     float minHeightFrac = 0.50f;     // under this it is a step or a vault
     float maxHeightFrac = 1.35f;     // over this nobody
     float hold          = 28.0f;     // s a fresh, average body can hang
-    float pullTime      = 1.40f;     // s from the hang to standing on top
-    float lowerTime     = 1.45f;     // s from standing on top to the hang
-    float shimmyStep    = 0.32f;     // m a hand travels, of a 1.79 m body
+    bool  steady        = false;     // never lets go by himself and always gets up, only slower: the player
+    float pullTime      = 1.46f;     // s from the hang to standing on top
+    float lowerTime     = 1.78f;     // s from standing on top to the hang
+    float shimmyStep    = 0.28f;     // m a hand travels, of a 1.79 m body
     float shimmyTime    = 0.25f;     // s it takes
 };
 
@@ -116,11 +117,15 @@ public:
     Vec3  feet() const;              // for the controller: under the hips
     float yaw() const { return m_yaw; }
     Vec3  velocity() const { return m_vel; }
+    int   lastFoot() const { return 1 - m_lead; }      // the one that comes down last on the top
+    void  jolt(const Vec3& vel);     // a blow he holds on through: the body swings from it
     float holdLeft() const { return m_hold; }          // s before the hands go
     bool  canPull() const;
     // Where a hand holds the lip, and whether it does.
     Vec3  grip(int side) const { return world(Vec3(m_hand[side], 0, 0)); }
     bool  gripping(int side) const;
+    // 1 the fingers are hooked over the edge .. 0 the palm lies on the top.
+    float hooked(int side) const { return 1.0f - regrip(side, m_stage == ClimbStage::Leap ? m_s0 : m_s); }
 
     ClimbConfig cfg;
 
@@ -132,7 +137,9 @@ public:
         float wide = 0.19f;                            // shoulder off the midline
         float hip = 0.93f;                             // hips above the soles, standing
         float ankle = 0.08f;
-        Vec3  ball;                                    // ankle to ball of the foot
+        float stand = 0.14f, stagger = 0.063f;         // the gait's stand: a foot off the midline, the right one ahead and the left behind
+        Vec3  ball;                                    // ankle to the ground under the ball of the foot
+        Vec3  toe;                                     // ankle to the joint of the toes
         void from(const HumanRig& rig);
     };
 
@@ -143,12 +150,16 @@ private:
         Vec3  hip;
         float pitch = 0, curl = 0, roll = 0, turn = 0, look = 0, glance = 0;
         Vec3  hand[2];               // the point of the lip under the palm
-        float tilt = 0;              // of the hand over the edge, radians
-        float handIn = 0;            // how far the wrist is past the edge
+        float tilt[2] = { 0, 0 };    // of the hand over the edge, radians
+        float handIn[2] = { 0, 0 };  // how far the wrist is past the edge
         float handW[2] = { 1, 1 };
+        Vec3  wrist[2];              // a hand on its way there,
+        float air[2] = { 0, 0 };     // and how much of it still is
         float armUp[2] = { 0, 0 }, armBend[2] = { 0.3f, 0.3f };   // a free arm
-        float elbowUp = 0;           // 0 elbows down (pulling) .. 1 out (pressing)
+        float press = 0;             // elbows over the hands (0) .. behind them (1)
+        float elbowUp[2] = { 0, 0 }; // 0 elbows down (pulling) .. 1 out (pressing)
         Vec3  foot[2];               // ankle
+        float footTurn[2] = { 0, 0 };
         float toe[2] = { 0, 0 };     // 0 flat .. 1 toes up against the wall
         float footW[2] = { 1, 1 };
         float knee[2] = { 0, 0 };    // 0 to the side (against a wall) .. 1 ahead
@@ -163,9 +174,13 @@ private:
     Vec3  wristAt(const Vec3& hold, float tilt, float in) const;
     Frame pathAt(float s) const;                       // hang (0) .. standing (1)
     float hipYAt(float s) const;
+    float wallOut() const;
+    float regrip(int side, float s) const;
     void  build(const Frame& f, Pose& p) const;
     float ease(float s) const;
     void  clearJoints(Pose& p, float arms) const;
+    void  aboveGround(Pose& p) const;
+    void  letGoOfWall(Frame& f) const;
     float legOnWall(int side, float t) const;
 
     void  leap(float dt, const ClimbInput& in, Pose& out);
@@ -174,12 +189,13 @@ private:
     void  footwork(float dt);
     void  finish(ClimbEnd e);
     bool  braced(float y) const { return -y < m_offer.below - 0.05f; }
+    bool  legsHang() const;             // the wall ends above where the feet would be
 
     const HumanRig* m_rig = nullptr;
     Physique     m_phys;
     ClimbFitness m_fit;
     Sizes        m_z;
-    BodyShape    m_shape;
+    BodyBalls    m_shape;
     LedgeOffer   m_offer;
     Vec3         m_right;
     Vec3         m_drift;
@@ -200,8 +216,10 @@ private:
     mutable Pose m_work;
     Vec3  m_hip0, m_v0, m_hip1;
     float m_tDip = 0, m_tOff = 0, m_tCatch = 0, m_dip = 0, m_vyOff = 0, m_yOff = 0, m_vz1 = 0, m_tBrake = 0;
+    bool  m_flat = false;                              // the hands come down on the top, not over the edge
     float m_s0 = 0.0f;                                 // where on the way up the hands arrive
     Vec3  m_plant[2];
+    float m_footYaw[2] = { 0, 0 };     // of a foot on the ground, before it turns
     bool  m_planted[2] = { true, true };
     float m_yaw0 = 0.0f;
     acro::LimbSet m_legFree[2];

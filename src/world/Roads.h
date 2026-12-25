@@ -232,7 +232,6 @@ private:
     GpuMesh m_markings;    // lane lines, centre lines, stop lines
     GpuMesh m_headMesh;    // one light housing, drawn per approach
     GpuMesh m_poleMesh;
-    GpuMesh m_roadEdges, m_walkLamp, m_stopLamp;
     const SurfaceTexture* m_asphaltSurf = nullptr;
     const SurfaceTexture* m_sidewalkSurf = nullptr;
 };

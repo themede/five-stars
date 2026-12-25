@@ -557,7 +557,7 @@ static Crash runCrash(Road rd, const Person3& who, uint32_t seed, float dt, cons
     r.fastWho = k->fastWho; r.fastWhen = k->fastWhen;
     r.fold = k->car.mirrorFolded(0) || k->car.mirrorFolded(1);
     r.trail = k->trail;
-    for (const BodyImpact& b : k->blows) {
+    for (const BodyHitImpact& b : k->blows) {
         if (b.part >= Part::ThighL) r.legE = std::max(r.legE, b.energy);
         if (b.part == Part::Head) r.headE = std::max(r.headE, b.energy);
     }

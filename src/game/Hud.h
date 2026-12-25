@@ -37,8 +37,6 @@ struct HudFeed {
     const char* modeName   = "";
 
     float health = 100.0f;
-    bool swimming = false;
-    float breath = 1.0f, diveDepth = 0.0f;
 
     bool  driving  = false;
     bool  boarding = false;
@@ -91,7 +89,6 @@ struct HudLayout {
     float prompt      = 0.0f;     // 0..1
     float flash       = 0.0f;     // 0..1, damage vignette
     float health01    = 1.0f;
-    float air01       = 1.0f;
     float speedo01    = 0.0f;
     float rpm01       = 0.0f;
     float speedNeedle = 0.0f;     // radians, 0 = straight up, + clockwise
@@ -102,7 +99,6 @@ struct HudLayout {
     bool  showAmmo      = false;
     bool  showSpeedo    = false;
     bool  showHealth    = true;
-    bool  showAir       = false;
     bool  showWanted    = false;
     int   stars         = 0;
     float lose01        = 0.0f;
@@ -116,7 +112,6 @@ struct HudLayout {
     wchar_t gear[8]        = {};
     wchar_t rpm[24]        = {};
     wchar_t health[24]     = {};
-    wchar_t air[40]        = {};
     wchar_t wanted[40]     = {};
     wchar_t place[48]      = {};
     wchar_t online[56]     = {};

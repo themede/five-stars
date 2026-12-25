@@ -17,7 +17,7 @@
 //
 //  Build (from the repo root, inside a VS x64 developer prompt):
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\street_bodies.cpp ^
-//       src\game\Crowd.cpp src\game\CarContact.cpp src\game\Character.cpp ^
+//       src\game\Crowd.cpp src\touch\BodyContact.cpp src\touch\Brush.cpp src\touch\Fist.cpp src\body\HitReact.cpp src\anim\BodyPlan.cpp src\touch\Underfoot.cpp src\touch\BodyShape.cpp src\body\BodyTypes.cpp src\game\CarContact.cpp src\game\Character.cpp ^
 //       src\game\Physique.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp ^
 //       src\anim\Knockdown.cpp src\anim\Melee.cpp src\game\Pedestrian.cpp ^
 //       src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp ^
@@ -219,7 +219,7 @@ static void testCreepingCar(HumanRig& rig) {
             moveCar(cars[0], dt);
             crowd.think(dt, player.state().pos, 0.33f);
             crowd.resolve(player, 0.33f, dt);
-            crowd.animate(dt);
+            { crowd.animate(dt); crowd.touch(dt); }
             worst = std::min(worst, clearance(cars[0], a.pos(), a.radius));
         }
         const Vec3 rel = a.pos() - cars[0].pos;
@@ -260,7 +260,7 @@ static void testHitAtSpeed(HumanRig& rig) {
         moveCar(cars[0], dt);
         crowd.think(dt, player.state().pos, 0.33f);
         crowd.resolve(player, 0.33f, dt);
-        crowd.animate(dt);
+        { crowd.animate(dt); crowd.touch(dt); }
         hits += crowd.carHits();
         overs += crowd.runOvers();
         if (!a.fall.active())
@@ -297,7 +297,7 @@ static void testSwingingTail(HumanRig& rig) {
         moveCar(cars[0], dt);
         crowd.think(dt, player.state().pos, 0.33f);
         crowd.resolve(player, 0.33f, dt);
-        crowd.animate(dt);
+        { crowd.animate(dt); crowd.touch(dt); }
         worst = std::min(worst, clearance(cars[0], a.pos(), a.radius));
     }
     check(worst > -0.04f, "the tail does not pass through them", worst);
@@ -319,14 +319,14 @@ static void testRunOver(HumanRig& rig) {
     const float dt = 1.0f / 60.0f;
     // Put them on the floor first and let them settle there.
     a.fall.knock(a.ctrl, Vec3(0.0f, 0.0f, -3.0f), 0.3f);
-    for (int i = 0; i < 20; ++i) crowd.animate(dt);
+    for (int i = 0; i < 20; ++i) { crowd.animate(dt); crowd.touch(dt); }
     const Vec3 lying = a.pos();
     int overs = 0;
     for (int i = 0; i < 60 * 3; ++i) {
         moveCar(cars[0], dt);
         crowd.think(dt, player.state().pos, 0.33f);
         crowd.resolve(player, 0.33f, dt);
-        crowd.animate(dt);
+        { crowd.animate(dt); crowd.touch(dt); }
         overs += crowd.runOvers();
     }
     check(overs >= 1, "the wheels are felt", (double)overs);
@@ -428,7 +428,7 @@ static void testMakeWay(HumanRig& rig) {
         player.update(Vec3(0, 0, 1), 0, dt);
         crowd.think(dt, player.state().pos, r, false, player.state().velocity);
         crowd.resolve(player, r, dt);
-        crowd.animate(dt);
+        { crowd.animate(dt); crowd.touch(dt); }
         contacts += crowd.contacts();
         minGap = std::min(minGap, lengthXZ(player.state().pos - a.pos()) - r - a.radius);
         worstTurn = std::max(worstTurn, std::fabs(wrapPi(a.ctrl.state().yaw - yaw0)));

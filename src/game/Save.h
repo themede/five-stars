@@ -17,6 +17,7 @@
 // =============================================================================
 #pragma once
 #include <string>
+#include <vector>
 #include "../core/Math.h"
 
 namespace pm {
@@ -39,6 +40,7 @@ struct WorldSave {
     float health = 100.0f;
     bool  woman = false;          // optional v1 field, older snapshots use the man
     bool  timesSquare = false;    // old snapshots were taken in the Village
+    std::vector<std::string> wear;   // "man top tee_crew 3", see Wardrobe.h; empty in older snapshots
 };
 
 // Writes `s` to `path`. False on I/O failure; `error` says why.

@@ -23,19 +23,23 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <functional>
 #include "../core/Math.h"
 #include "ShaderUtil.h"
+#include "GpuProfiler.h"
 #include "PostFX.h"
 #include "Surface.h"
 #include "IBL.h"
 #include "Textures.h"
 #include "SSAO.h"
 #include "Shadows.h"
+#include "RtEffects.h"
+#include "../gpu/RayScene.h"
 
 namespace pm {
 
 struct HairPose;
+struct FacePose;
+struct HandPalette;
 
 constexpr int kMaxBones   = 96;
 constexpr int kShadowSize = 2048;
@@ -108,6 +112,7 @@ constexpr int kPointShadowSize = 512;
 struct PunctualLight {
     Vec3  position  = Vec3(0, 2, 0);
     float range     = 10.0f;      // metres; beyond this the light is skipped
+    float sourceRadius = 0.0f;    // metres; spots only. How big the lit thing is
     Vec3  color     = Vec3(1, 1, 1);
     float intensity = 20.0f;      // radiant power, before the inverse square
     // A spot when outerDeg > 0, a point light otherwise.
@@ -118,9 +123,6 @@ struct PunctualLight {
 };
 
 // ------------------------------------------------------------- materials ----
-// Additional gSurface.w flags for the baked street tiles. See pbr.hlsli.
-enum class StreetFinish : int { None = 0, Asphalt = 32, Paint = 64, Granite = 128, Lawn = 256, Led = 512, District = 1024, Seabed = 2048 };
-
 // Roughness is perceptual, not the GGX alpha - see pbr.hlsli. Applies to the
 // draw calls that follow setMaterial(); the skinned character overrides it per
 // vertex instead.
@@ -129,18 +131,13 @@ struct Material {
     float   metallic      = 0.0f;
     float   ao            = 1.0f;
     float   reflectance   = 0.5f;   // dielectric F0 knob, 0.5 = the usual 4%
+    bool    vehicleFinish = false;  // a car's mesh, which names its own finishes: PSVehicle
+    bool    clearCoat     = false;  // lacquer over the paint: a car, not a toy
     Detail  detail        = Detail::Concrete;
     float   detailStrength = 0.0f;  // 0 = flat, 1 = the map's full relief
     // Radiance the surface emits on its own. Unbounded on purpose: a lamp that
     // is meant to bloom has to sit well above white before the threshold sees it.
     float   emissive       = 0.0f;
-    bool    vehicleFinish  = false;  // painted panels, trim and wheel material IDs
-    StreetFinish finish = StreetFinish::None;
-};
-
-// Draw-local, including depth-only passes. The sign separates foliage from wood.
-struct TreePose {
-    float bendX = 0, bendZ = 0, flutter = 0, signedSpecies = 0;
 };
 
 namespace Materials {
@@ -174,6 +171,7 @@ struct GpuMesh {
     // Bytes the buffers can hold. Only meshes made by updateDynamicMesh grow;
     // an immutable mesh is exactly its own size.
     uint32_t vbBytes = 0, ibBytes = 0;
+    bool twoSided = false;                  // open sheets (hair cards): drawSkinned does not cull them
     void release();
 };
 
@@ -188,9 +186,6 @@ struct FrameConstants {
     float camRight[4]   = { 1, 0, 0, 1 };   // xyz, w = tan(fov/2) * aspect
     float camUp[4]      = { 0, 1, 0, 1 };   // xyz, w = tan(fov/2)
     float camFwd[4]     = { 0, 0, 1, 0 };
-    float vehicleFloor[4] = {}; // xyz at ground contact, w half width
-    float vehiclePlan[4] = {};  // forward xz, half length, tyre half-track
-    float vehicleAxles[4] = {}; // front/rear Z, tyre width, tyre radius
 };
 
 // Weather state shared with every shader (b3). Zero here means "fair weather",
@@ -199,18 +194,12 @@ struct WeatherConstants {
     float wet[4]   = { 0, 0, 0, 0 };   // x wetness, y snow cover, z lightning flash, w precip
     float wind[4]  = { 0, 0, 0, 0 };   // xyz wind velocity (m/s), w gust 0..1
     float atmos[4] = { 0, 20, 0, 0 };  // x fog density, y temperature C, z rain, w snow
-    float clouds[4] = {};              // x cover, yz wind displacement (XZ metres), w seconds
-    float cells[4] = {};               // xy storm centre XZ, z enabled, w regional cover
-    float bolt[4] = {};                // xyz discharge position, w stable branch seed
-    float precip[4] = {};              // xy regional / core precipitation, zw temperatures
+    float puddle[4] = { 0, 0, 0, 0 };  // StreetWater::constants()
 };
 
-// Two spectra coexist briefly when wind conditions change.
-constexpr int kWaveBank = 8;
-constexpr int kMaxWaves = 2 * kWaveBank;
-constexpr int kWaterImpulses = 16;
-constexpr int kMaxShoals = 20;
-constexpr int kFishPerShoal = 10;
+// How many Gerstner components the surface is built from. Eight is already more
+// than the eye can separate; the cost is per vertex, not per pixel.
+constexpr int kMaxWaves = 8;
 
 // Water state shared with every shader (b6). The defaults describe a world with
 // no sea in it - the level is far below anything, and the wave count is zero -
@@ -226,17 +215,30 @@ struct WaterConstants {
     float absorb[4]  = { 0.45f, 0.09f, 0.035f, 1.0f };    // rgb extinction per metre, w foam amount
     float shore[4]   = { 0, 1, 26.0f, 13.0f };            // xy shore normal (xz), z distance, w max depth
     float shoreB[4]  = { 78.0f, 3.2f, 47.0f, 0.22f };     // x slope length, y wobble, z wobble length, w bed relief
-    float surf[4] = {};                // phase, wave height, longshore current, active ripples
-    float basin[4] = {};               // centre XZ, waterline, radius (zero if absent)
-    float impulses[kWaterImpulses][4] = {}; // XZ, age, amplitude
-    float wakes[kWaterImpulses][4] = {}; // XZ heading, spreading speed, along-track radius
-    float wakeBounds[4] = {};        // min/max XZ of all active disturbances
-    float drift[4] = {};             // integrated wind drift XZ and mean wind direction
     float waveA[kMaxWaves][4] = {};   // per wave: x dirX, y dirZ, z amplitude, w wave number (deep water)
     float waveB[kMaxWaves][4] = {};   // per wave: x omega, y phase, z steepness, w unused
-    float swimmer[4] = {0,1000,0,0}; // body centre, yaw
-    // Two vectors per fish: centre and scale, then heading and tail phase.
-    float fishPose[kMaxShoals*kFishPerShoal*2][4] = {};
+};
+
+// Which pass is being recorded, for a module that draws with shaders of its own.
+// Rays is no picture: everything opaque is walked once, and what would be drawn
+// is handed to the ray scene instead (beginRays).
+enum class RenderPass : int { None = 0, Shadow, SpotShadow, PointShadow, Prepass, Scene, Rays };
+
+// A module's own shaders for the three kinds of pass. Registered once, compiled
+// then and again on F5. shaders/passes.hlsli says what each entry point has to
+// produce and which registers a module may use; every entry point also needs its
+// line in shaders/spirv.txt.
+struct ShaderProgramDesc {
+    const wchar_t* file = nullptr;          // file name inside the shaders folder
+    const char* vsScene   = "VSMain";
+    const char* psScene   = "PSMain";
+    const char* vsPrepass = "VSPrepass";    // null = not in the prepass
+    const char* psPrepass = "PSPrepass";
+    const char* vsShadow  = "VSShadow";     // null = casts no shadow
+    const char* psShadow  = nullptr;        // null = depth only
+    const gpu::VertexElement* layout = nullptr;   // null = SimpleVertex; stream 1 = instances
+    uint32_t layoutCount = 0;
+    bool twoSided = false;
 };
 
 class Renderer {
@@ -248,10 +250,9 @@ public:
 
     // ---- frame flow ----
     void setFrameConstants(const FrameConstants& fc);
-    // Before setFrameConstants, supply the static street for local reflections.
-    void captureStreet(const FrameConstants& fc, Vec3 centre, const std::function<void()>& draw,
-                       bool highResolution=false);
     void setWeatherConstants(const WeatherConstants& wc);
+    // The depth of the water in the street (world/StreetWater.h), t20 in every pass.
+    void setStreetWater(gpu::Texture* t) { m_streetWater = t; }
     // The sea, for every shader that has to know where it is: the surface pass
     // itself, the underwater fog in common.hlsli, and the caustics.
     void setWaterConstants(const WaterConstants& wc);
@@ -269,15 +270,37 @@ public:
     // buffer the scene pass then tests against, so it must draw the SAME mesh,
     // while a shadow map is free to take a coarser one.
     bool inDepthPrepass() const { return m_prepassActive; }
-    bool visibleBounds(Vec3 lo, Vec3 hi, bool shadow) const;
 
     void beginScenePass();
     void drawSky();
-    void setFullSky(bool on) { m_fullSky = on; m_skyHistoryValid = false; }
+
+    // ---- ray traced light (RtEffects.h, gpu/RayScene.h) ----
+    // False on a card without ray queries. The switches below then do nothing.
+    bool raysAvailable() const { return m_gpu.hasRays(); }
+    RtSettings& rays() { return m_rtWanted; }
+    // What this frame does, fixed when its cascades were fitted.
+    const RtSettings& raysNow() const { return m_rt; }
+    bool raysOn() const { return m_rt.any(); }
+    // The nearer cascades are not needed when the sun is traced: the last one is
+    // stretched over the whole range, for glass and rain, and is the only one drawn.
+    int  firstCascade() const { return m_rt.sun ? kShadowCascades - 1 : 0; }
+    // Between the two, draw everything solid as in the scene pass, before the
+    // depth prepass and wherever it stands: behind the camera too. A module that
+    // draws with a program of its own adds itself with addRay().
+    bool beginRays(const Vec3& eye);
+    void endRays();
+    void addRay(const gpu::RayDraw& d) { m_rayScene.add(d); }
+    uint32_t rayTexture(gpu::View* v) { return v ? m_rayScene.texture(v->tex) : ~0u; }
+    // Whose skinned meshes come next: one structure is kept to a person.
+    void setRayOwner(uint64_t id) { m_rayOwner = id; }
+    const gpu::RayStats& rayStats() const { return m_rayScene.stats(); }
+    uint64_t rayTargetBytes() const { return m_rtfx.bytes(); }
 
     // Runs the HDR chain into the back buffer, then flips. dt drives the eye
     // adaptation, the one part of the renderer with state in time.
     void present(bool vsync, float dt);
+    // The last frame again with a fresh overlay: a menu over a stopped world.
+    void presentHeld(bool vsync, float dt) { m_postfx.holdFrame(); present(vsync, dt); }
 
     // Anything that has to be drawn on the finished image rather than in the
     // scene - the dev panel - hooks in here. It runs between the tone mapper
@@ -292,6 +315,28 @@ public:
 
     // Where the .hlsl files were found, for a pass that compiles its own.
     const std::wstring& shaderDir() const { return m_shaderDir; }
+
+    // ---- modules with shaders of their own ----
+    // -1 on failure, with lastError.
+    int  registerProgram(const ShaderProgramDesc& desc);
+    // Puts the program's shaders for the pass being recorded on the device.
+    // False when it has none there. What follows is the module's own business:
+    // buffers, textures t10-t19, samplers s4 and s5, constants b9 and b11, the
+    // draw. endProgram() afterwards puts the pass's raster state back.
+    bool bindProgram(int program);
+    void endProgram();
+
+    RenderPass pass() const { return m_pass; }
+    // Could a sphere, or a box, be seen in the pass being recorded? In a shadow
+    // cascade nothing behind the light is dropped, and what is smaller than a
+    // texel is: it would be one flickering dot.
+    bool visible(const Vec3& center, float radius) const;
+    bool visibleBox(const Vec3& mn, const Vec3& mx) const;
+    // World size of a shadow texel, 0 in the camera passes.
+    float passTexel() const { return m_passTexel; }
+    int   shadowCascade() const { return m_passCascade; }     // in the Shadow pass
+
+    const GpuProfiler& profiler() const { return m_profiler; }
 
     // ---- geometry ----
     GpuMesh createSkinMesh(const std::vector<SkinVertex>& verts, const std::vector<uint32_t>& idx);
@@ -309,7 +354,6 @@ public:
     // Applies to every draw until the next call. The character ignores it: its
     // material travels per vertex.
     void setMaterial(const Material& m) { m_material = m; }
-    const Material& material() const { return m_material; }
     // A scanned surface for the draws that follow, exactly like setMaterial.
     // Null goes back to the procedural detail maps, which is what everything
     // that has no scan of its own still uses.
@@ -341,16 +385,15 @@ public:
     void setPointShadows(bool on) { m_pointShadowsOn = on; }
     bool pointShadows() const { return m_pointShadowsOn; }
 
-    void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr);
-    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech = 0);
+    // `hands`: how the fingers are bent (anim/Hands.h). Without it they hang open.
+    void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr,
+                  const HandPalette* hands = nullptr, const FacePose* face = nullptr,
+                  const float* bodyWet = nullptr);     // 8 numbers, game/WetBody.h; null = as wet as the street
+    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass,
+                     const Vec3* skin = nullptr);   // skin: complexion of the bare skin on a dyed body
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
                     float gridAmount = 0.0f);
-    void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
-                    float gridAmount, const TreePose& tree);
     void drawGround(const GpuMesh& mesh);
-    // Outward-facing panes are composited after opaque occupants and scenery.
-    void queueGlass(const GpuMesh& mesh, const Mat4& world);
-    void flushGlass();
 
     // The sea surface. Transparent, drawn after everything opaque and NOT part
     // of the depth prepass: the water shader reads the prepass depth to find out
@@ -358,7 +401,13 @@ public:
     // it had written itself over the sea bed first. The mesh is a grid centred
     // on the origin; it is moved onto the camera here, snapped so the vertices
     // do not crawl.
-    void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep, const GpuMesh* fountain);
+    void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep);
+
+    // ---- panes you can see through -------------------------------------------
+    // Queued with the object they belong to and drawn by flushGlass() after
+    // everything opaque, far to near, so that what is behind them is there.
+    void queueGlass(const GpuMesh& mesh, const Mat4& world);
+    void flushGlass(const Vec3& eye);
 
     // ---- weather particles (alpha blended, depth tested, no depth write) ----
     void drawParticles(const std::vector<ParticleVertex>& particles);
@@ -403,6 +452,29 @@ private:
     void fillSliceConstants(float out[(int)Detail::Count][4]) const;
     void bindSurface();
 
+    struct ModuleProgram {
+        std::wstring file;
+        std::string vsScene, psScene, vsPrepass, psPrepass, vsShadow, psShadow;
+        std::vector<gpu::VertexElement> layout;
+        std::vector<std::string> semantics;      // what the layout's names point at
+        bool twoSided = false;
+        Program scene, prepass, shadow;
+    };
+    bool compileModule(ModuleProgram& m);
+    void beginPass(RenderPass p, GpuPass timer, const Mat4& viewProj, float texel);
+    void uploadLights();
+    bool startRays();
+    void addStaticRay(const GpuMesh& mesh, const Mat4& world, const Vec3& tint);
+    void addSkinnedRay(const GpuMesh& mesh, const Vec3& tint);
+    std::vector<ModuleProgram> m_modules;
+    RenderPass  m_pass = RenderPass::None;
+    float       m_planes[6][4] = {};
+    int         m_planeCount = 0;
+    float       m_passTexel = 0.0f;
+    int         m_passCascade = 0;
+    Mat4        m_frameViewProj = Mat4::identity();
+    GpuProfiler m_profiler;
+
     HWND m_hwnd = nullptr;
     int  m_width = 0, m_height = 0;
 
@@ -415,23 +487,14 @@ private:
     IBL        m_ibl;
     SkyState   m_skyState;
     Material   m_material;
+    struct GlassPane { const GpuMesh* mesh; Mat4 world; };
+    std::vector<GlassPane> m_glass;
     const SurfaceTexture* m_surface = nullptr;
     const SurfaceArray*   m_surfaceArray = nullptr;
     Mat4       m_prevViewProj = Mat4::identity();
     PunctualLight m_lights[kMaxLights];
     int           m_lightCount = 0;
     DetailMaps m_detail;
-    gpu::Texture* m_cloudNoise = nullptr;
-    gpu::Texture* m_sunMask = nullptr;
-    gpu::Texture* m_skyHistory[2] = {};
-    gpu::ConstantBuffer* m_cbSky = nullptr;
-    Program m_progSunMask, m_progHalfSky, m_progSkyResolve;
-    bool m_fullSky = false, m_skyHistoryValid = false, m_skyReady = false;
-    int m_skyIndex = 0;
-    SkyState m_previousSky;
-    Mat4 m_skyViewProj = Mat4::identity();
-    void renderSunMask();
-    void renderHalfSky();
 
     // Depth prepass, ambient occlusion and contact shadows.
     SSAO m_ssao;
@@ -440,17 +503,22 @@ private:
 
     ShadowCascades m_cascades;
 
+    RtSettings    m_rtWanted, m_rt;
+    RtEffects     m_rtfx;
+    RtCamera      m_rtCam = {};
+    gpu::RayScene m_rayScene;
+    bool          m_raysBroken = false;     // said once, not every frame
+    bool          m_raysBuilt = false;      // this frame
+    Vec3          m_rayEye;
+    uint64_t      m_rayOwner = 0;
+    uint32_t      m_rayPose = 0;
+    float         m_night = 0.0f;
+    gpu::Texture* m_streetWater = nullptr;               // world/StreetWater owns it
+    std::vector<uint8_t> m_frameBytes, m_weatherBytes;   // b0 and b3, for the compute passes
+
+    Program m_progVehicle;
     Program m_progSkin, m_progGround, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky;
-    Program m_progWater, m_progVehicle, m_progGlass;
-    Program m_progStreetCapture;
-    gpu::Texture *m_streetCube = nullptr, *m_streetDepth = nullptr;
-    Vec3 m_streetCentre, m_streetSky;
-    int m_streetSize = 0;
-    bool m_capturingStreet = false, m_haveStreet = false;
-    Mat4 m_sceneClip=Mat4::identity(), m_passClip=Mat4::identity();
-    struct GlassDraw { const GpuMesh* mesh; Mat4 world; float distanceSq; };
-    std::vector<GlassDraw> m_glass;
-    Vec3 m_eye;
+    Program m_progWater;
     Program m_progPrepassSkin, m_progPrepassStatic;
     Program m_progParticle;
 
@@ -497,6 +565,7 @@ private:
     gpu::Texture* m_shadowTex = nullptr;    // one layer per cascade
     gpu::Texture* m_spotTex = nullptr;      // the atlas
     gpu::Texture* m_pointTex = nullptr;     // cube array, six layers per lamp
+    gpu::Texture* m_noLightTex = nullptr;   // what t6 holds without rays: the shaders want an array
     gpu::ConstantBuffer* m_cbFrame = nullptr;
     gpu::ConstantBuffer* m_cbObject = nullptr;
     gpu::ConstantBuffer* m_cbBones = nullptr;

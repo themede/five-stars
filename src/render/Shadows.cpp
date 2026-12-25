@@ -14,7 +14,7 @@ static float splitDistance(float n, float f, int i, int count, float lambda) {
     return lambda * logSplit + (1.0f - lambda) * uniform;
 }
 
-void ShadowCascades::fit(const CascadeView& v, int mapSize) {
+void ShadowCascades::fit(const CascadeView& v, int mapSize, bool lastOnly) {
     // A zoomed optic collapses tanH and every cascade shrinks with it, so the
     // shadow crawls while the player aims. Fit to at least a gameplay FOV.
     const float tanH = std::max(v.tanHalfFovY, 0.45f);
@@ -32,6 +32,7 @@ void ShadowCascades::fit(const CascadeView& v, int mapSize) {
 
     float near_ = v.nearZ;
     for (int i = 0; i < kShadowCascades; ++i) {
+        if (lastOnly && i + 1 < kShadowCascades) { m_split[i] = 0.0f; m_texel[i] = 1.0f; m_viewProj[i] = Mat4::identity(); continue; }
         const float far_ = splitDistance(v.nearZ, v.farZ, i, kShadowCascades, 0.75f);
         m_split[i] = far_;
 

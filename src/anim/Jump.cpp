@@ -82,13 +82,13 @@ void JumpPose::update(const JumpState& hop, const CharacterState& cs, float dt, 
 
     for (int i = 0; i < 2; ++i) {
         const float side = (i == 0) ? -1.0f : 1.0f;
-        const float reach = rig.legReach * (1.0f - 0.52f * tuck);
+        const float reach = rig.legReach * (1.0f - 0.40f * tuck);
         const Vec3 hip = pose.worldPos[rig.thigh[i]];
         const Vec3 target = hip
             + right * (side * rig.hipHalfWidth * 0.35f)
             - up * reach
-            + fwd * (0.06f + 0.10f * tuck);
-        const Vec3 pole = hip + fwd * 0.35f + right * (side * 0.22f);
+            + fwd * (0.06f + 0.02f * tuck);
+        const Vec3 pole = fwd * 0.35f + right * (side * 0.22f);
         twoBoneIK(pose, sk, rig.thigh[i], rig.calf[i], target, pole,
                   rig.thighLen, rig.calfLen);
 
@@ -106,7 +106,7 @@ void JumpPose::update(const JumpState& hop, const CharacterState& cs, float dt, 
             + right * (side * out)
             - up * (0.28f - 0.10f * tuck)
             + fwd * (0.08f * tuck);
-        const Vec3 pole = sh - up * 0.4f + right * (side * 0.55f) - fwd * 0.15f;
+        const Vec3 pole = up * -0.4f + right * (side * 0.55f) - fwd * 0.15f;
         twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], target, pole,
                   armL1, armL2);
     }

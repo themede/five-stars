@@ -49,7 +49,6 @@ void TimesScreens::draw(Renderer& gfx, bool depth, float night, float seconds) c
     if (depth && !gfx.inDepthPrepass()) return;
     Material m;
     m.roughness=.35f;
-    m.finish=StreetFinish::Led;
     m.emissive=lerpf(1.32f,.68f,night);
     for (int i=0; i<CityScreen::sheets; ++i) if (panels[i].vb) {
         if (!depth) {

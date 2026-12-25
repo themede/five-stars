@@ -798,7 +798,7 @@ void CarHit::noteImpacts(const BodySense& s, float dt) {
             const float e = std::min(0.5f * (T[p].J - b.J0) * b.v, 0.5f * m * sq(b.v));
             b.t = -1.0f;
             if (b.v < m_log.minSpeed || e < m_log.minEnergy) continue;
-            BodyImpact i;
+            BodyHitImpact i;
             i.part = (Part)p;
             i.zone = hitZoneOf(i.part);
             i.side = (int8_t)sideOf(i.part);

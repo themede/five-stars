@@ -37,9 +37,6 @@ enum class Detail : int {
 // serve both - the shader looks the rate up per slice.
 float detailTilesPerMetre(Detail d);
 
-// Periodic 3D cloud noise packed into an array of horizontal slices (t18).
-gpu::Texture* buildCloudNoise(gpu::Device* dev);
-
 class DetailMaps {
 public:
     // `ctx` is the same device: the call keeps the shape it had under D3D,

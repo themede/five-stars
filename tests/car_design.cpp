@@ -1,4 +1,19 @@
-// Link against the same renderer and chassis objects as tests/winding.cpp.
+// Every car body of the game: is it whole, closed, and where its chassis is.
+//
+//    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include /DUNICODE /D_UNICODE
+//       /DPM_SHADER_DIR=L\"C:/projects/person/shaders/\"
+//       tests\car_design.cpp src\render\MeshBuilder.cpp src\render\AnimalMesh.cpp
+//       src\anim\Skeleton.cpp src\anim\AnimalRig.cpp src\anim\AnimalGait.cpp src\game\Animal.cpp
+//       src\game\CarBody.cpp src\damage\Deform.cpp src\damage\VehicleDamage.cpp
+//       src\vehicle\Chassis.cpp src\vehicle\Drivetrain.cpp src\vehicle\Engine.cpp
+//       src\gpu\Vk.cpp src\gpu\Gfx.cpp src\render\Renderer.cpp src\render\RtEffects.cpp src\gpu\RayScene.cpp src\render\ShaderUtil.cpp src\render\PostFX.cpp
+//       src\render\IBL.cpp src\render\Textures.cpp src\render\SSAO.cpp
+//       src\render\Shadows.cpp src\render\Png.cpp src\render\Jpeg.cpp src\core\Window.cpp
+//       /Fobuild\tobj\ /Fe:build\car_design.exe
+//       /link user32.lib gdi32.lib
+//  Run: build\car_design.exe [-v|-vv]   -v: inward pieces and pieces with triangles
+//       against their normals; -vv: also every piece wound inward
+// =============================================================================
 #include "../src/game/CarBody.h"
 #include "../src/vehicle/Locators.h"
 #include <cmath>
@@ -90,7 +105,7 @@ static bool sightLine(const CarBody::CityModel& model,CarKind kind) {
             }
         }
     }
-    float window=firstHit(model.glass[GlassWindscreen],eye);
+    float window=firstHit(model.clear[GlassWindscreen],eye);
     float hard=std::min(firstHit(model.shell,eye),firstHit(model.cabin,eye));
     if(window<1.65f && window>.20f && hard>=window-.01f) return true;
     std::printf("%s windshield %.2f opaque %.2f\n",carName(kind),window,hard);
@@ -173,8 +188,8 @@ static bool finishes(const CarBody::CityModel& model,CarKind kind) {
     for(auto& m:model.panel) if(!uniformTags(m)) return false;
     for(auto& lamp:model.lamp) for(auto& v:lamp.verts)
         if(v.uv[0]!=-7.f || !(v.uv[1]>0 && v.uv[1]<=1)) return false;
-    for(auto& v:model.glass[GlassWindscreen].verts) if(v.uv[0]!=-1.f) return false;
-    for(auto& v:model.glass[GlassRear].verts) if(v.uv[0]!=-2.f) return false;
+    for(auto& v:model.clear[GlassWindscreen].verts) if(v.uv[0]!=-1.f) return false;
+    for(auto& v:model.clear[GlassRear].verts) if(v.uv[0]!=-2.f) return false;
     for(int panel : {PanelHood,PanelTrunk}) {
         bool band=false;
         for(auto& v:model.panel[panel].verts) band |= v.uv[0]==-13.f;
@@ -212,7 +227,7 @@ int main() {
             for (const auto& p : model.panel) ok &= healthy(p);
             ok &= healthy(model.fixedGlass);
             for (int i=0;i<GlassCount;++i) {
-                const auto& p=model.glass[i];
+                const auto& p=model.clear[i];
                 Vec3 n=i==GlassWindscreen?Vec3(0,0,1):i==GlassRear?Vec3(0,0,-1):
                        i==GlassSideL?Vec3(-1,0,0):Vec3(1,0,0);
                 ok &= healthy(p) && opening(p,n)>.075f;
@@ -293,15 +308,15 @@ int main() {
         };
         bool ok=check(gt.shell) && check(gt.cabin) && check(gt.metal) && check(gt.fixedGlass);
         for (auto& m:gt.panel) ok &= check(m);
-        for (auto& m:gt.glass) ok &= check(m);
+        for (auto& m:gt.clear) ok &= check(m);
         for (auto& m:gt.lamp) ok &= check(m);
         ok &= finishes(gt,CarKind::Sports);
         ok &= wheelOpenings(gt,CarKind::Sports);
         if(close) ok &= sightLine(gt,CarKind::Sports) && cabinFinish(gt.cabin);
-        ok &= opening(gt.glass[GlassWindscreen],Vec3(0,0,1))>.24f;
+        ok &= opening(gt.clear[GlassWindscreen],Vec3(0,0,1))>.24f;
         for (int i=0;i<2;++i) {
             float sign=i?1.f:-1.f;
-            ok &= opening(gt.glass[i?GlassSideR:GlassSideL],Vec3(sign,0,0))>.16f;
+            ok &= opening(gt.clear[i?GlassSideR:GlassSideL],Vec3(sign,0,0))>.16f;
             for(auto& v:gt.lamp[i].verts) ok &= v.pos.z>1.30f && v.pos.x*sign>.48f;
         }
         if (close) ok &= tris>140000 && healthy(gt.glow) && healthy(gt.needle);
@@ -742,7 +757,7 @@ int main() {
                 }
             } else if(!close) ok &= model.steering.idx.empty();
             for(auto& m:model.panel) check(m);
-            for(auto& m:model.glass) check(m);
+            for(auto& m:model.clear) check(m);
             if(!model.fixedGlass.idx.empty()) check(model.fixedGlass);
             // CarPlay takes the hinge from the leading edge of the door.
             // A rocker or roof strip in this group changes the entire swing.
@@ -775,9 +790,9 @@ int main() {
                     ok=false;
                 }
             }
-            float frontArea=opening(model.glass[GlassWindscreen],Vec3(0,0,1));
-            float leftArea=opening(model.glass[GlassSideL],Vec3(-1,0,0));
-            float rightArea=opening(model.glass[GlassSideR],Vec3(1,0,0));
+            float frontArea=opening(model.clear[GlassWindscreen],Vec3(0,0,1));
+            float leftArea=opening(model.clear[GlassSideL],Vec3(-1,0,0));
+            float rightArea=opening(model.clear[GlassSideR],Vec3(1,0,0));
             ok &= frontArea>.20f && leftArea>.065f && rightArea>.065f;
             ok &= close ? tris>15000 : tris<previous/2 && tris<25000;
             previous=tris;

@@ -53,9 +53,6 @@ void Hud::format() {
     std::swprintf(L.rpm, 24, L"%.0f", std::max(m_in.rpm, 0.0f));
 
     std::swprintf(L.health, 24, L"%d", (int)std::lround(m_in.health));
-    if (L.showAir)
-        std::swprintf(L.air,40,L"AIR %.0f%%    %.1f m",100.f*L.air01,std::max(0.f,m_in.diveDepth));
-    else L.air[0]=0;
 
     if (m_in.wantedBusted)
         std::swprintf(L.wanted, 40, L"BUSTED");
@@ -110,7 +107,7 @@ void Hud::update(const HudFeed& in) {
     m_flash = std::max(0.0f, m_flash - dt / 0.28f);
     m_healthPrev = in.health;
 
-    const float wantPrompt = (in.nearDoor && !in.driving && !in.boarding && !in.swimming) ? 1.0f : 0.0f;
+    const float wantPrompt = (in.nearDoor && !in.driving && !in.boarding) ? 1.0f : 0.0f;
     m_prompt = damp(m_prompt, wantPrompt, 14.0f, dt);
 
     HudLayout& L = m_lay;
@@ -134,10 +131,8 @@ void Hud::update(const HudFeed& in) {
     L.absOn = in.absLit;
     L.tcsOn = in.tcsLit;
     L.escOn = in.escLit;
-    L.air01=saturate(in.breath);
-    L.showAir=in.swimming && !in.driving && !in.boarding;
-    L.showAmmo = in.armed && !in.driving && !in.swimming;
-    L.showCrosshair = L.showAmmo && !in.hideReticle && !in.boarding && !in.reloading;
+    L.showCrosshair = !in.hideReticle && in.armed && !in.driving && !in.boarding && !in.reloading;
+    L.showAmmo = in.armed && !in.driving;
     L.showSpeedo = in.driving;
     L.showHealth = true;
 

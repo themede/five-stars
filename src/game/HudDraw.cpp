@@ -1,4 +1,5 @@
 #include "Hud.h"
+#include "../core/KeyMap.h"
 #include "../render/DevUI.h"
 #include <cmath>
 #include <cstdio>
@@ -74,15 +75,6 @@ void Hud::paint(DevUI& ui) const {
         ui.textAt(x, y - ui.lineHeight() - 2.0f * s, L.health, dim);
     }
 
-    if (L.showAir) {
-        const float w=std::max(barW,ui.measureText(L.air)+4*s);
-        const float x=m_in.screenW-pad-w, y=m_in.screenH-pad-barH;
-        const bool low=L.air01<.25f;
-        const UiColor oxygen=low ? warn : UiColor(.23f,.87f,.96f,.96f);
-        ui.fillRect(x,y,w,barH,slot);
-        ui.fillRect(x,y,w*L.air01,barH,oxygen);
-        ui.textRight(m_in.screenW-pad,y-ui.lineHeight()-2*s,L.air,low ? warn : white);
-    }
     if (L.showAmmo) {
         wchar_t line[80];
         wchar_t wname[32];
@@ -181,10 +173,11 @@ void Hud::paint(DevUI& ui) const {
     if (L.prompt > 0.02f && L.promptText[0]) {
         UiColor c = dim;
         c.a *= L.prompt;
-        const float tw = ui.measureText(L.promptText);
+        const std::wstring prompt = keyMap().prompt(L.promptText);
+        const float tw = ui.measureText(prompt.c_str());
         ui.textAt(L.cx - tw * 0.5f,
                   (float)m_in.screenH - pad - ui.lineHeight() * 2.4f,
-                  L.promptText, c);
+                  prompt.c_str(), c);
     }
 
     if (L.showWanted) {

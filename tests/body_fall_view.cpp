@@ -1,7 +1,7 @@
 // =============================================================================
 //  body_fall_view.cpp - contact sheets of falling, on the real body.
 //
-//    body_fall_view.exe [scene ...] [-h 1.55 -m 46] [-seed 3]
+//    body_fall_view.exe [scene ...] [-h 1.55 -m 46] [-seed 3] [-rest]
 //
 //  Writes build_body_fall\fall_<scene>.png. No names = all of them. The numbers
 //  are body_fall.cpp's; this is what the eye is for.
@@ -119,16 +119,47 @@ static void run(const Scene& sc, const Physique& ph, uint32_t seed) {
     std::printf("%s\n", b);
 }
 
+// Twelve seeds of one fall as they lie, from above: no two may be alike.
+static void runRest(const Scene& sc, const Physique& ph) {
+    Sheet sheet(6, 2, 293, 330);
+    for (int k = 0; k < 12; ++k) {
+        auto st = std::make_unique<BodyStage>();
+        st->build();
+        auto f = std::make_unique<Faller>();
+        f->place(*st, ph, st->flat, sc.v, (uint32_t)k + 1u, sc.yaw);
+        f->person(100.0f);
+        BodyEvent why;
+        why.kind = BodyEventKind::Push;
+        why.impulse = sc.J;
+        f->body.impulse(Part::Chest, sc.J * (ph.mass / kRefMass), f->body.sense().at(Part::Chest).pos);
+        f->start(sc.mode, why);
+        for (int i = 0; i < 160; ++i) f->tick(1.0f / 60.0f);
+        f->body.writePose(f->pose);
+        const BodySense& s = f->body.sense();
+        SheetCam c;
+        c.at = Vec3(s.com.x, s.groundY + 0.1f, s.com.z);
+        c.yaw = HALF_PI; c.pitch = 1.15f; c.dist = 3.6f;
+        sheet.cell(k, c);
+        sheet.setGround(nullptr);
+        sheet.ground(c.at, 4.0f);
+        sheet.body(g_mesh, g_meshRig, f->pose, f->rig.scale);
+        sheet.text(6, 6, bodyModeName(f->mode));
+    }
+    sheet.save((std::string("build_body_fall/rest_") + sc.name + ".png").c_str());
+}
+
 int main(int argc, char** argv) {
     g_meshRig.build();
     MeshBuilder::buildCharacter(g_meshRig, g_mesh);
     float h = kRefHeight, m = kRefMass;
     uint32_t seed = 3;
+    bool rest = false;
     std::vector<std::string> names;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "-h") && i + 1 < argc) h = (float)std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "-m") && i + 1 < argc) m = (float)std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "-seed") && i + 1 < argc) seed = (uint32_t)std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "-rest")) rest = true;
         else names.push_back(argv[i]);
     }
     Physique ph = makePhysique(h, 0.0f);
@@ -148,6 +179,8 @@ int main(int argc, char** argv) {
         { "backdiag", &BodyStage::flat, none, 2.3f, Vec3(0, 0, 180), BodyMode::Fall, quick, HALF_PI * 0.7f },
         { "spin", &BodyStage::flat, none, PI, Vec3(0, 0, 150), BodyMode::Fall, quick, HALF_PI, 3.6f, 100.0f, -45.0f },
         { "fast", &BodyStage::flat, Vec3(0, 0, 5.5f), 0.0f, Vec3(0, 0, 60), BodyMode::Fall, quick, HALF_PI, 4.4f },
+        { "trip", &BodyStage::flat, Vec3(0, 0, 1.6f), 0.0f, Vec3(0, 0, 45), BodyMode::Fall, quick, HALF_PI },
+        { "jog", &BodyStage::flat, Vec3(0, 0, 3.0f), 0.0f, Vec3(0, 0, 45), BodyMode::Fall, quick, HALF_PI },
         { "hurt", &BodyStage::flat, none, 0.0f, Vec3(0, 0, 180), BodyMode::Fall, quick, HALF_PI, 3.6f, 20.0f },
         { "drop15", &BodyStage::drop15, Vec3(0, 0, 1.4f), 0.0f, none, BodyMode::Air, air15, HALF_PI, 4.6f },
         { "drop35", &BodyStage::drop35, Vec3(0, 0, 1.3f), 0.0f, none, BodyMode::Air, air35, HALF_PI, 4.6f },
@@ -162,7 +195,7 @@ int main(int argc, char** argv) {
     for (const Scene& s : scenes) {
         bool on = names.empty();
         for (const std::string& n : names) on = on || n == s.name;
-        if (on) pool.emplace_back([&s, ph, seed] { run(s, ph, seed); });
+        if (on) pool.emplace_back([&s, ph, seed, rest] { if (rest) runRest(s, ph); else run(s, ph, seed); });
     }
     for (std::thread& t : pool) t.join();
     return 0;

@@ -25,12 +25,16 @@ static inline float rnd01(uint32_t& s) {
 }
 
 // Critically damped scalar spring, the same one the human rig uses, kept local
-// because the tail wants one per joint and a struct per joint is noise.
+// because the tail wants one per joint and a struct per joint is noise. Exact
+// over dt for the same reason (core/Math.h): an explicit step of a 6 Hz tail
+// runs away below 46 frames a second.
 static inline void springTo(float& value, float& vel, float target, float freq, float dt) {
-    float omega = TWO_PI * freq;
-    float a = (target - value) * (omega * omega) - vel * (2.0f * omega);
-    vel += a * dt;
-    value += vel * dt;
+    const float omega = TWO_PI * freq;
+    const float x = value - target;
+    const float c = (vel + omega * x) * dt;
+    const float decay = std::exp(-omega * dt);
+    value = target + (x + c) * decay;
+    vel = (vel - omega * c) * decay;
 }
 
 void AnimalGait::init(AnimalRig* rig, uint32_t seed) {

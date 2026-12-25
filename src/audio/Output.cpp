@@ -330,25 +330,95 @@ Stereo windSample(const MixVoice& v, AudioVoiceDSP& d, float dt) {
     return widen(air * 0.72f, side, v.pan);
 }
 
-Stereo rainSample(const MixVoice& v, AudioVoiceDSP& d, float dt) {
+// Rain is thousands of small hits, and what they fall on is most of the sound.
+// Four beds share one stream of drops: the hush of an open street, the dull
+// drumming of a roof over the ear, thin steel in a car, and the plink of a
+// bubble closing in standing water.
+Stereo rainSample(const MixVoice& v, AudioVoiceDSP& d, const AudioMix& mix, float dt) {
+    const RainHeard& on = mix.rainOn();
+    const float in = std::max(on.roof, on.car);         // how far under cover
     const float w = white(d.rng);
     const float p = pinkOf(d, w);
     // Bed: high-passed hush, no pitched oscillator. The old 2.4 kHz saw
     // is why rain whistled.
     onePole(d.lp, p, 0.22f);
-    const float hush = (p - d.lp * 0.55f);
+    const float open = p - d.lp * 0.55f;
+    // Under cover the street comes in through the walls: only its low part.
+    onePole(d.lpB, p, 0.045f);
+    const float hush = lerpf(open, d.lpB * 1.5f, in * 0.85f) * (1.0f - on.drip * 0.8f);
+
     d.drop -= dt;
     if (d.drop <= 0.0f) {
         // Poisson-ish droplets. Heavier rain (louder loop) ticks more.
-        const float rate = 18.0f + saturate(v.amp * 3.0f) * 70.0f;
+        const float rate = (18.0f + saturate(v.amp * 3.0f) * 70.0f) * lerpf(1.0f, 0.10f, on.drip);
         const float u = std::max(white(d.rng) * 0.5f + 0.5f, 1.0e-3f);
         d.drop = -std::log(u) / rate;
         d.pulse = 0.55f + 0.45f * (white(d.rng) * 0.5f + 0.5f);
+        const float pick = white(d.rng) * 0.5f + 0.5f;
+        if (pick < on.puddle * 0.45f) {
+            // A drop that traps a bubble: a short falling chirp, 1 to 3 kHz.
+            d.slow = 1000.0f + 2000.0f * (white(d.rng) * 0.5f + 0.5f);
+            d.slow2 = 0.45f + 0.55f * (white(d.rng) * 0.5f + 0.5f);
+        }
+        if (in > 0.05f) d.hpB = d.pulse;                // and it beats on the roof
     }
     d.pulse *= std::exp(-dt / 0.012f);
-    const float tick = d.pulse * (w - d.lp);
+    d.slow2 *= std::exp(-dt / 0.014f);
+    d.ph = wrap01(d.ph + d.slow * dt);
+    const float tick = d.pulse * (w - d.lp) * (1.0f - in * 0.8f);
+    const float plink = sine01(d.ph) * d.slow2 * 0.30f * (1.0f - in * 0.7f);
+
+    // The skin of the roof: timber and tar answer low, a car's higher and drier.
+    float drum = 0.0f;
+    if (in > 0.01f) {
+        const float hz = lerpf(130.0f, 420.0f, on.car);
+        drum = modeTick(d.y1, d.y2, d.hpB * 0.16f, hz, 95.0f, dt)
+             + modeTick(d.z1, d.z2, d.hpB * 0.10f, hz * 2.63f, 140.0f, dt) * 0.7f;
+        d.hpB = 0.0f;
+        drum = std::tanh(drum) * in * 0.8f;
+    }
     const float side = white(d.rng) * hush * 0.18f;
-    return widen((hush * 0.42f + tick * 0.55f), side, v.pan);
+    return widen(hush * 0.42f + tick * 0.55f + plink + drum, side, v.pan);
+}
+
+// A splash: the slap of the sole, the sheet tearing, then drops coming down.
+Stereo splashSample(const MixVoice& v, AudioVoiceDSP& d, float t, float dt) {
+    const float env = envOne(t, v.life, 0.003f);
+    if (env < 1.0e-5f) return Stereo();
+    const float w = white(d.rng), pk = pinkOf(d, w);
+    const float u = saturate(t / std::max(v.life, 0.02f));
+    const float x = t < dt * 1.8f ? 0.8f + 0.2f * w : 0.0f;
+    const float slap = modeTick(d.y1, d.y2, x * v.drive, 95.0f, 26.0f, dt);
+    // The band falls as the film opens.
+    onePole(d.lp, w, saturate(lerpf(v.tone * 3.2f, v.tone * 0.9f, u) / 7000.0f));
+    onePole(d.lp2, d.lp, 0.030f);
+    const float sheet = (d.lp - d.lp2) * (0.55f + 0.45f * v.bright);
+    // Patter: single beads, thicker as the big ones land.
+    d.drop -= dt;
+    if (d.drop <= 0.0f) {
+        const float r = std::max(white(d.rng) * 0.5f + 0.5f, 1.0e-3f);
+        d.drop = -std::log(r) / (60.0f + 160.0f * v.drive);
+        d.pulse = r;
+        d.slow = 900.0f + 2200.0f * (white(d.rng) * 0.5f + 0.5f);
+    }
+    d.pulse *= std::exp(-dt / 0.006f);
+    d.ph = wrap01(d.ph + d.slow * dt);
+    const float beads = d.pulse * (sine01(d.ph) * 0.35f + (w - d.lp) * 0.25f) * u * 1.6f;
+    const float mono = (slap * 0.45f + sheet * 1.15f + beads + pk * 0.10f) * env;
+    return widen(mono, sheet * env * 0.14f, v.pan);
+}
+
+// A tyre through water: broad band noise whose body moves up with speed.
+Stereo hissLoop(const MixVoice& v, AudioVoiceDSP& d, float dt) {
+    (void)dt;
+    const float w = white(d.rng);
+    const float cut = saturate((v.tone > 50.0f ? v.tone : 1200.0f) / 5200.0f);
+    onePole(d.lp, w, cut);
+    onePole(d.lp2, d.lp, 0.035f);
+    d.slow += (white(d.rng) - d.slow) * 0.0025f;
+    const float torn = 1.0f + 2.2f * d.slow;            // it never runs even
+    const float mono = (d.lp - d.lp2) * torn * 0.75f + d.lp2 * 0.5f;
+    return widen(mono, (w - d.lp) * 0.10f, v.pan);
 }
 
 Stereo skidSample(const MixVoice& v, AudioVoiceDSP& d, float dt) {
@@ -374,7 +444,8 @@ Stereo voiceSample(const MixVoice& v, AudioVoiceDSP& d,
         switch (v.bus) {
         case MixBus::Engine: s = engineLoop(v, d, mix, dt); break;
         case MixBus::Wind:   s = windSample(v, d, dt); break;
-        case MixBus::Rain:   s = rainSample(v, d, dt); break;
+        case MixBus::Rain:   s = rainSample(v, d, mix, dt); break;
+        case MixBus::Splash: s = hissLoop(v, d, dt); break;
         case MixBus::Skid:   s = skidSample(v, d, dt); break;
         default: break;
         }
@@ -385,6 +456,7 @@ Stereo voiceSample(const MixVoice& v, AudioVoiceDSP& d,
         case MixBus::Impact:  s = impactSample(v, d, t, dt); break;
         case MixBus::Thunder: s = thunderSample(v, d, t, dt); break;
         case MixBus::Engine:  s = engineShot(v, d, t, dt); break;
+        case MixBus::Splash:  s = splashSample(v, d, t, dt); break;
         default: break;
         }
     }

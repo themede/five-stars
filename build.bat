@@ -1,6 +1,11 @@
 @echo off
 setlocal enabledelayedexpansion
 
+rem Only 60% of the cores, so the computer stays usable (CLAUDE.md).
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\load\cap.ps1" -Parent >nul 2>nul
+set /a JOBS=NUMBER_OF_PROCESSORS*6/10
+if %JOBS% lss 1 set JOBS=1
+
 set "PF86=%ProgramFiles(x86)%"
 set "VSWHERE=%PF86%\Microsoft Visual Studio\Installer\vswhere.exe"
 set "VS=%PF86%\Microsoft Visual Studio\18\BuildTools"
@@ -29,12 +34,17 @@ set "NINJA=%VS%\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
 set "CFG=%1"
 if "%CFG%"=="" set "CFG=Release"
 
+rem "build.bat Release package": the build that is handed out, in its own folder.
+set "OUT=build"
+set "PKG=OFF"
+if /i "%2"=="package" (set "OUT=build_pkg" & set "PKG=ON")
+
 pushd "%~dp0"
-"%CMAKE%" -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=%CFG% -DCMAKE_MAKE_PROGRAM="%NINJA%"
+"%CMAKE%" -S . -B %OUT% -G Ninja -DPM_PACKAGE=%PKG% -DCMAKE_BUILD_TYPE=%CFG% -DCMAKE_MAKE_PROGRAM="%NINJA%"
 if errorlevel 1 (popd & exit /b 1)
-"%CMAKE%" --build build
+"%CMAKE%" --build %OUT% --parallel %JOBS%
 if errorlevel 1 (popd & exit /b 1)
 popd
 
 echo.
-echo [build] ok  -^>  build\person.exe
+echo [build] ok  -^>  %OUT%\person.exe

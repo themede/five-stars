@@ -22,7 +22,7 @@ float detailTilesPerMetre(Detail d) {
 // a seam in a detail map repeated twenty times across a shirt is obvious, so
 // every generator wraps its coordinates at the texture size.
 static float hash2(int x, int y, int seed) {
-    uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + (uint32_t)seed * 2246822519u;
+    uint32_t h = (uint32_t)(x * 374761393) + (uint32_t)(y * 668265263) + (uint32_t)seed * 2246822519u;
     h = (h ^ (h >> 13)) * 1274126177u;
     return (float)((h ^ (h >> 16)) & 0xFFFFFF) / (float)0xFFFFFF;
 }
@@ -341,56 +341,6 @@ void generateSssLut(int size, std::vector<uint8_t>& pixels) {
 
 // ------------------------------------------------------------------- GPU ----
 // Everything above is the CPU making pixels; from here on they go to the GPU.
-
-// Bake two independent fields once. Red is smooth fractal noise for broad
-// weather fronts, green is inverted 3D Worley distance for rounded lobes.
-// The GPU already supports arrays, so only Y needs manual interpolation.
-gpu::Texture* buildCloudNoise(gpu::Device* dev) {
-    constexpr int size = 64, cells = 8, mask = cells - 1;
-    std::vector<uint8_t> pixels(size * size * size * 2);
-    const void* layers[size];
-
-    auto field = [](float x, float y, float z, int period) {
-        const float fy = y * period;
-        const int row = (int)fy;
-        auto slice = [&](int i) {
-            return valueNoise(x, z, period, period, period * 101 + i % period);
-        };
-        return lerpf(slice(row), slice(row+1), smoothf(fy - row));
-    };
-
-    Vec3 points[cells][cells][cells];
-    for (int j = 0; j < cells; ++j)
-        for (int k = 0; k < cells; ++k)
-            for (int i = 0; i < cells; ++i)
-                points[j][k][i] = Vec3(hash2(i,k,j+37), hash2(i,k,j+53), hash2(i,k,j+89));
-
-    for (int j = 0; j < size; ++j) {
-        layers[j] = pixels.data() + j * size * size * 2;
-        for (int k = 0; k < size; ++k) {
-            for (int i = 0; i < size; ++i) {
-                const float x = (i+.5f)/size, y = (j+.5f)/size, z = (k+.5f)/size;
-                const float mass = field(x,y,z,4)*.57f + field(x,y,z,8)*.28f
-                                 + field(x,y,z,16)*.15f;
-                const Vec3 p = Vec3(x,y,z) * (float)cells;
-                float best = 1.f;
-                for (int b = (int)p.y-1; b <= (int)p.y+1; ++b)
-                    for (int c = (int)p.z-1; c <= (int)p.z+1; ++c)
-                        for (int a = (int)p.x-1; a <= (int)p.x+1; ++a) {
-                            const Vec3& point = points[b & mask][c & mask][a & mask];
-                            best = std::min(best, lengthSq(Vec3((float)a,(float)b,(float)c) + point - p));
-                        }
-                uint8_t* dst = &pixels[((j*size+k)*size+i)*2];
-                dst[0] = (uint8_t)(mass * 255.f + .5f);
-                dst[1] = (uint8_t)((1.f - std::sqrt(best)) * 255.f + .5f);
-            }
-        }
-    }
-    gpu::TextureDesc td;
-    td.width = td.height = td.layers = size;
-    td.format = VK_FORMAT_R8G8_UNORM;
-    return dev->createTexture(td, layers);
-}
 
 bool DetailMaps::build(gpu::Device* dev, gpu::Device* /*ctx*/, int size) {
     m_size = size;

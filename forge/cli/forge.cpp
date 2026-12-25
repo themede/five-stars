@@ -6,6 +6,7 @@
 //   forge check [<recipe>...]                              checks of every recipe (or those named)
 //   forge watch <recipe> [--set k=v]... [--grab]           window that rebuilds on every save
 //   forge new   <name> --from <recipe>                     copy a recipe under a new name
+//   forge textures [name] [--seed N] [--size N] [--export] tileable PBR materials
 //
 // Every command prints one page and writes its pictures to build\forge\look\<recipe>\.
 //
@@ -330,6 +331,8 @@ static int cmdWatch(const Opts& o, const std::string& src) {
     return 0;
 }
 
+#include "textures.h"
+
 static void usage() {
     printf("forge look  <recipe> [--set k=v]... [--hi] [--nolod]   draft, sheet, checks\n"
            "forge diff  <recipe> [--set k=v]...                    look again: was / now / difference\n"
@@ -337,6 +340,7 @@ static void usage() {
            "forge check [<recipe>...]                              the checks of every recipe\n"
            "forge watch <recipe> [--set k=v]... [--grab]           window that rebuilds on every save (--grab: window.png after each pass)\n"
            "forge new   <name> --from <recipe>                     copy a recipe under a new name\n"
+           "forge textures [name] [--seed N] [--size N] [--export] preview one or all tiles, optionally write assets/materials\n"
            "Pictures go to build\\forge\\look\\<recipe>\\. Guide: forge\\AGENT.md\n");
 }
 
@@ -346,6 +350,7 @@ int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     if (argc < 2) { usage(); return 1; }
     std::string cmd = argv[1]; Opts o;
+    if (cmd == "textures") return cmdTextures(argc, argv);
     for (int i = 2; i < argc; ++i) { std::string a = argv[i];
         if (a == "--set" && i + 1 < argc) o.extra += std::string(" -set ") + argv[++i];
         else if (a == "--hi") o.extra += " -hi"; else if (a == "--nolod") o.extra += " -nolod";

@@ -17,10 +17,12 @@
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\melee_fight.cpp
 //        src\anim\Melee.cpp src\anim\Knockdown.cpp src\anim\Locomotion.cpp
-//        src\anim\Skeleton.cpp src\game\Crowd.cpp src\game\CarContact.cpp
+//        src\anim\Skeleton.cpp src\game\Crowd.cpp src\touch\Brush.cpp src\touch\Underfoot.cpp src\touch\BodyShape.cpp src\game\CarContact.cpp
 //        src\game\Character.cpp src\game\Physique.cpp src\game\Pedestrian.cpp
 //        src\world\Sidewalks.cpp src\world\Roads.cpp src\damage\Wound.cpp
 //        src\world\Ground.cpp src\world\Water.cpp
+//        src\touch\Fist.cpp src\touch\BodyShape.cpp src\touch\BodyContact.cpp
+//        src\body\BodyTypes.cpp src\body\HitReact.cpp src\anim\BodyPlan.cpp
 //        /Fobuild\tobj\ /Fe:build\melee_fight.exe
 // =============================================================================
 #include <cstdio>
@@ -209,14 +211,27 @@ struct Ring {
     }
 };
 
+// The strike is swept against the body as it stands, so it has to stand first.
+static void stand(Actor& v) {
+    v.loco.reset(v.ctrl.state());       // the feet are still where they were spawned
+    v.ctrl.setAimLock(true, 0.0f);
+    for (int i = 0; i < 60; ++i) {
+        v.ctrl.update(Vec3(), 1, 1.0f / 120.0f);
+        v.loco.update(v.ctrl.state(), 1.0f / 120.0f, v.pose);
+        v.fists.update(1.0f / 120.0f, v.ctrl.state(), v.pose);
+    }
+}
+
 // Puts the striker's fist onto a victim by hand: builds a strike the way the
-// melee layer would and hands it to the crowd.
+// melee layer would and hands it to the crowd. `at` is where the fist would be
+// if nothing stopped it, 30 cm on from where it was a frame ago.
 static Melee::Strike madeUpStrike(const Vec3& at, const Vec3& dir, float impulse) {
     Melee::Strike s;
     s.live = true;
     s.hand = 1;
     s.kind = PunchKind::Hook;
     s.pos = at;
+    s.from = at - dir * 0.30f;
     s.dir = dir;
     s.speed = 7.0f;
     s.impulse = impulse;
@@ -231,8 +246,9 @@ static void testAPunchLands() {
     Actor& v = r.crowd.actor(0);
     v.ctrl.teleport(Vec3(0, 0, 0));
     v.health = 100.0f;
+    stand(v);
 
-    const Vec3 at(0.0f, v.phys.height * 0.80f, 0.20f);
+    const Vec3 at(0.0f, v.phys.height * 0.80f, 0.06f);
     const PunchHit h = r.crowd.resolvePunch(0, Vec3(0, 0, 1.0f), 80.0f,
                                             madeUpStrike(at, Vec3(0, 0, -1), 70.0f));
     std::printf("        %.2f m, %.0f kg, took %.0f damage\n",
@@ -260,16 +276,12 @@ static void testGuard() {
     v.health = 100.0f;
 
     // Facing the punch, with the guard fully up.
-    v.ctrl.setAimLock(true, 0.0f);
     v.fists.setGuard(true);
-    for (int i = 0; i < 60; ++i) {
-        v.ctrl.update(Vec3(), 1, 1.0f / 120.0f);
-        v.loco.update(v.ctrl.state(), 1.0f / 120.0f, v.pose);
-        v.fists.update(1.0f / 120.0f, v.ctrl.state(), v.pose);
-    }
+    stand(v);
     check(v.fists.guarding(), "the guard is up", v.fists.guarding() ? 1.0 : 0.0);
 
-    const Vec3 at(0.0f, v.phys.height * 0.80f, 0.20f);
+    // At the hand that is up: what is not on an arm is not a block.
+    const Vec3 at = v.pose.worldPos[(size_t)v.rig.hand[1]] - Vec3(0, 0, 0.02f);
     const PunchHit h = r.crowd.resolvePunch(0, Vec3(0, 0, 1.0f), 80.0f,
                                             madeUpStrike(at, Vec3(0, 0, -1), 90.0f));
     check(h.guarded, "the punch was blocked", h.guarded ? 1.0 : 0.0);
@@ -287,8 +299,9 @@ static void testWhatAPunchCanAndCannotDo() {
     v.ctrl.teleport(Vec3(0, 0, 0));
     v.health = 100.0f;
     v.fall.cfg.stepSpeed = v.baseStepSpeed;
+    stand(v);
 
-    const Vec3 at(0.0f, v.phys.height * 0.86f, 0.20f);
+    const Vec3 at(0.0f, v.phys.height * 0.86f, 0.06f);
     const PunchHit h = r.crowd.resolvePunch(0, Vec3(0, 0, 1.0f), 85.0f,
                                             madeUpStrike(at, Vec3(0, 0, -1), 85.0f));
     check(!h.knockedDown, "a fresh body stays up", h.knockedDown ? 1.0 : 0.0);
@@ -321,16 +334,17 @@ static void testWhatAPunchCanAndCannotDo() {
     w.health = 6.0f;
     w.fall.cfg.stepSpeed = w.baseStepSpeed * (0.40f + 0.60f * saturate(w.health * 0.01f));
 
-    const Vec3 at2(0.0f, w.phys.height * 0.86f, 0.20f);
+    stand(w);
+    const Vec3 at2(0.0f, w.phys.height * 0.86f, 0.06f);
     const PunchHit h2 = r2.crowd.resolvePunch(0, Vec3(0, 0, 1.0f), 85.0f,
                                               madeUpStrike(at2, Vec3(0, 0, -1), 85.0f));
     check(h2.knockedDown, "this one goes down", h2.knockedDown ? 1.0 : 0.0);
 }
 
-static void testTwoPeopleHaveAFight() {
+static int testTwoPeopleHaveAFight(uint32_t seed) {
     std::printf("[two of them, left to it]\n");
     Ring r;
-    r.init(2, 0x1234u);
+    r.init(2, seed);
     Actor& a = r.crowd.actor(0);
     Actor& b = r.crowd.actor(1);
     a.ctrl.teleport(Vec3(-0.6f, 0, 0));
@@ -357,7 +371,7 @@ static void testTwoPeopleHaveAFight() {
     for (int i = 0; i < 120 * 25; ++i) {
         r.crowd.think(dt, player.state().pos, 0.32f);
         r.crowd.resolve(player, 0.32f, dt);
-        r.crowd.animate(dt);
+        { r.crowd.animate(dt); r.crowd.touch(dt); }
 
         const float hpA = a.health, hpB = b.health;
         r.crowd.resolveFight(player, playerFall, playerFists,
@@ -369,12 +383,12 @@ static void testTwoPeopleHaveAFight() {
 
     std::printf("        %d punches landed, %.0f health at the worst, %d frames on the floor\n",
                 punchesLanded, lowestHealth, everDown);
-    check(punchesLanded > 6, "they actually hit each other", (double)punchesLanded);
-    check(lowestHealth < 60.0f, "and it told, lowest health", lowestHealth);
     check(playerHealth > 99.9f, "the bystander was left out of it", playerHealth);
     check(lengthXZ(a.pos()) < 25.0f && lengthXZ(b.pos()) < 25.0f,
           "and nobody ended up in orbit, metres from the middle",
           std::max(lengthXZ(a.pos()), lengthXZ(b.pos())));
+    check(lowestHealth < 60.0f, "and it told, lowest health", lowestHealth);
+    return punchesLanded;
 }
 
 static void testACrowdStaysSane() {
@@ -398,7 +412,7 @@ static void testACrowdStaysSane() {
     for (int i = 0; i < 60 * 20; ++i) {
         r.crowd.think(dt, player.state().pos, playerBody.radius());
         r.crowd.resolve(player, playerBody.radius(), dt);
-        r.crowd.animate(dt);
+        { r.crowd.animate(dt); r.crowd.touch(dt); }
         r.crowd.resolveFight(player, playerFall, playerFists, playerBody, playerHealth);
 
         for (int k = 0; k < r.crowd.count(); ++k) {
@@ -502,7 +516,10 @@ int main() {
     testAPunchLands();
     testGuard();
     testWhatAPunchCanAndCannotDo();
-    testTwoPeopleHaveAFight();
+    // One bout is luck: the same people land 2 or 20. Eight of them say something.
+    int landed = 0;
+    for (uint32_t s = 1; s <= 8; ++s) landed += testTwoPeopleHaveAFight(s * 7919u);
+    check(landed > 8 * 6, "they actually hit each other, in eight bouts", (double)landed);
     testACrowdStaysSane();
 
     std::printf("\n%s (%d failures)\n", g_fail ? "FAILED" : "all good", g_fail);

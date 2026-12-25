@@ -13,7 +13,6 @@
 #include <vector>
 #include "../core/Math.h"
 #include "../weapon/WeaponTypes.h"
-#include "TreeSpecies.h"
 
 namespace pm {
 
@@ -29,6 +28,7 @@ struct CityBox {
     float   yaw = 0.0f;            // radians about Y; collision stays AABB
     bool    batched = false;       // collision proxy, detailed by CityRender
     bool    tread = false;         // walkable top, registered with Ground
+    int     building = -1;         // index into facades() of the house it is part of
 };
 
 struct CityScreen {
@@ -58,11 +58,8 @@ struct CityFixture {
     int variant;
 };
 
-// Grass and stone edging share the exact limits of a rectangular garden bed.
-struct GardenPlot { Vec3 center, half; };
-
 struct CityFacade {
-    enum Kind { Brownstone, Campus, Tower, DuffyLot };
+    enum Kind { Brownstone, Campus, Tower, Church };    // Church: only Facades draws it
     Vec3 center, half, out;        // primary wall and street-facing normal
     int variant;
     bool detail;
@@ -78,8 +75,6 @@ struct CityPlant {
     float height = 0.0f;           // 0 = Vegetation picks
     float radius = 0.0f;
     bool plantedBed = false;
-    TreeSpecies species = TreeSpecies::Auto;
-    bool treeGrate = false;
 };
 
 struct CityLamp {
@@ -99,7 +94,7 @@ struct CityPad {
 class City {
 public:
     void buildGreenwichVillage();
-    void buildTimesSquare(bool surveyed = true);
+    void buildTimesSquare();
     void connectPlazas(WalkNet& walk) const;
 
     void installRoads(RoadNet& net) const;
@@ -125,7 +120,6 @@ public:
     const std::vector<CityFacade>& facades() const { return m_facades; }
     const std::vector<CityScreen>& screens() const { return m_screens; }
     const std::vector<CityFixture>& fixtures() const { return m_fixtures; }
-    const std::vector<GardenPlot>& gardenPlots() const { return m_gardenPlots; }
     bool hasParkArch() const { return m_hasParkArch; }
     const std::vector<CityLamp>&  lamps()  const { return m_lamps; }
     const std::vector<CityPlant>& plants() const { return m_plants; }
@@ -156,7 +150,6 @@ private:
     void addStreetFurniture();
     void addParkLamps();
     void addParkPlants();
-    void addStreetTree(float x, float z, TreeSpecies species, int seed);
     void addLampPost(const Vec3& at, const Vec3& color);
     void batchFrom(std::size_t first);
     void addPathRect(float x0, float z0, float x1, float z1);
@@ -173,9 +166,9 @@ private:
 
     std::vector<CityBox>   m_boxes;
     std::vector<CityFacade> m_facades;
+    int m_building = -1;           // the house addBox() is adding to
     std::vector<CityScreen> m_screens;
     std::vector<CityFixture> m_fixtures;
-    std::vector<GardenPlot> m_gardenPlots;
     bool m_hasParkArch = false;
     std::vector<CityLamp>  m_lamps;
     std::vector<CityPlant> m_plants;

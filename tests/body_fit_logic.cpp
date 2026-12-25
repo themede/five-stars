@@ -13,9 +13,10 @@
 //    * the normal the shader would compute is the normal of the surface;
 //    * how far the unwrap is pulled, along against across, zone by zone.
 //
-//  With "-table" the last one is printed as the table in textures.md. "-only
-//  man" (or woman, ped_man, ped_woman, lofted, rig) does one part of it, so the
-//  parts can run at the same time.
+//  With "-table" the last one is printed as the table in textures.md, with the
+//  pixels to a centimetre. "-only man" (or woman, ped_man, ped_woman, lofted,
+//  rig) does one part of it, so the parts can run at the same time. "-lod 0"
+//  asks the mesh seen from close by; that one takes a minute a mesh.
 //
 //  Build:
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 /I%VULKAN_SDK%\Include
@@ -61,6 +62,12 @@ static void testUniformIsTheOldPalette(const HumanRig& ref) {
         const bool same = a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof(Mat4)) == 0;
         check(f.uniform() && same, "same 26 matrices, metres tall", h);
     }
+    // follow() builds once for a rig and again when the rig is another.
+    {
+        HumanRig a, b; BodySpec s; s.age = 6.0f; a.build(planFor(s)); s.age = 7.0f; b.build(planFor(s));
+        BodyFit f, g; f.follow(ref, a); f.follow(ref, b); g.build(ref, b);
+        check(length(f.stretch(ref.chest) - g.stretch(ref.chest)) == 0.0f, "follow() sees the rig grow", f.stretch(ref.chest).y);
+    }
     // The same person said as a plan.
     HumanRig r; r.build(referencePlan(1.60f));
     BodyFit f; f.build(ref, r);
@@ -86,7 +93,7 @@ static void testJointsMeet(const HumanRig& ref, const std::vector<FitPerson>& ro
             // How far the flesh of a limb starts beside its joint.
             const float e = length(v - p.rig.skel.bindWorldPos[(size_t)b]);
             if (b == ref.clav[0] || b == ref.clav[1]) collar = std::max(collar, e);
-            else if (e > worstEnd && b != ref.handEnd[0] && b != ref.handEnd[1]) { worstEnd = e; whoEnd = label; }      // hand_end is a mark, not a joint
+            else if (e > worstEnd && b != ref.handEnd[0] && b != ref.handEnd[1] && b != ref.headEnd) { worstEnd = e; whoEnd = label; }      // marks, not joints
         }
         // Girth given up so that no zone is pulled out of shape.
         for (int b : { 1, 2, 3, 5, 9, 10, 18, 19 }) {
@@ -137,7 +144,7 @@ static void linearOf(const BodyFit& f, const SkinVertex& v, Vec3 r[3]) {
 
 struct MeshReport {
     Worst edge, longEdge, fold, sole, pathBind, pathRigid, pathBlend, nrmRigid, nrmAll;
-    size_t flipped = 0, tris = 0;
+    size_t flipped = 0, tris = 0, facetOver[kBodyZoneCount] = {};
     std::string flipWho;
     std::vector<float> nrm, facet;
     Stretch zone[kBodyZoneCount];
@@ -207,23 +214,22 @@ static void onePart(const std::string& name, const HumanRig& ref, const FitPerso
     }
 
     // The same said by the triangles alone, which know nothing of matrices: the
-    // mesh's own facets, their average carried by the map, against the average of
-    // the moved facets. Only where the facets are small enough to mean anything.
-    {
-        std::vector<Vec3> g0(n, Vec3(0, 0, 0)), g1(n, Vec3(0, 0, 0));
-        std::vector<float> big(n, 0.0f);
-        for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
-            const uint32_t a = m.idx[t], b = m.idx[t + 1], c = m.idx[t + 2];
-            const Vec3 q0 = cross(m.verts[b].pos - m.verts[a].pos, m.verts[c].pos - m.verts[a].pos);
-            const Vec3 q1 = cross(at[b] - at[a], at[c] - at[a]);
-            const float l = std::max(length(m.verts[b].pos - m.verts[a].pos), std::max(length(m.verts[c].pos - m.verts[a].pos), length(m.verts[c].pos - m.verts[b].pos)));
-            for (uint32_t i : { a, b, c }) { g0[i] += q0; g1[i] += q1; big[i] = std::max(big[i], l); }
-        }
-        for (size_t i = 0; i < n; ++i) {
-            if (big[i] > 0.008f || !quiet[i] || length(g0[i]) < 1.0e-8f) continue;
-            const Vec3 r = normalByRows(lin[i * 3], lin[i * 3 + 1], lin[i * 3 + 2], normalize(g0[i]));
-            rep.facet.push_back(degrees(r, normalize(g1[i])));
-        }
+    // normal of the mesh's own facet carried by the map, against the normal of
+    // the moved facet. The map is taken at the middle of the facet, and only
+    // facets small enough for a flat piece to stand for it are asked.
+    for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
+        const uint32_t a = m.idx[t], b = m.idx[t + 1], c = m.idx[t + 2];
+        if (!quiet[a] || !quiet[b] || !quiet[c]) continue;
+        const Vec3 pa = m.verts[a].pos, pb = m.verts[b].pos, pc = m.verts[c].pos, g0 = cross(pb - pa, pc - pa);
+        const float l = std::max(length(pb - pa), std::max(length(pc - pa), length(pc - pb)));
+        const bool bends = zoneOf(m.verts[a]) == BodyZone::Head || zoneOf(m.verts[a]) == BodyZone::Neck;
+        if (l > (bends ? 0.005f : 0.008f) || length(g0) < 0.05f * l * l) continue;      // a sliver has no normal to speak of
+        SkinVertex mid = m.verts[a];
+        mid.pos = (pa + pb + pc) * (1.0f / 3.0f);
+        Vec3 r[3];
+        linearOf(f, mid, r);
+        rep.facet.push_back(degrees(normalByRows(r[0], r[1], r[2], normalize(g0)), normalize(cross(at[b] - at[a], at[c] - at[a]))));
+        if (rep.facet.back() > 1.0f) ++rep.facetOver[(int)zoneOf(mid)];
     }
 
     for (size_t t = 0; t + 2 < m.idx.size(); t += 3) {
@@ -273,11 +279,60 @@ static float percentile(std::vector<std::pair<float, float>>& v, float q) {     
     return v.back().first;
 }
 
+// Width and height of the picture a mesh wears, out of the file's first bytes.
+static int atlasSide(const std::string& png) {
+    unsigned char b[24] = {};
+    std::FILE* f = nullptr;
+    if (fopen_s(&f, png.c_str(), "rb") == 0 && f) {
+        const size_t got = std::fread(b, 1, sizeof b, f);
+        std::fclose(f);
+        if (got == sizeof b) return (b[18] << 8) | b[19];
+    }
+    return 0;
+}
+
+// Pixels to a centimetre: of the mesh as made, and left on the smallest and the
+// tallest. Half the zone has at least the first, nine tenths at least the second.
+static void density(const HumanRig& ref, const std::vector<FitPerson>& row, const FitMesh& m, const std::string& assets) {
+    const int side[2] = { atlasSide(assets + "/" + m.name + "/body/resident_body_Color.png"), atlasSide(assets + "/" + m.name + "/head/resident_head_Color.png") };
+    if (!side[0] || !side[1]) return;
+    std::printf("        pixels to a cm, body %d, head %d: half of the zone over / nine tenths over\n", side[0], side[1]);
+    std::vector<std::pair<float, float>> all[4][2][kBodyZoneCount];
+    const char* who[4] = { "", "2 y m", "8 y m", "2.05 m" };
+    for (int w = 0; w < 4; ++w) {
+        BodyFit f;
+        if (w == 0) f.build(ref, ref, m.marks);
+        for (const FitPerson& p : row) if (p.name == who[w]) f.build(ref, p.rig, m.marks);
+        for (int part = 0; part < 2; ++part) {
+            const SkinMeshData& d = part ? m.head : m.body;
+            std::vector<Vec3> at;
+            for (const SkinVertex& v : d.verts) at.push_back(f.point(v.pos, v.bone, v.weight));
+            for (size_t t = 0; t + 2 < d.idx.size(); t += 3) {
+                const SkinVertex &A = d.verts[d.idx[t]], &B = d.verts[d.idx[t + 1]], &C = d.verts[d.idx[t + 2]];
+                if (part && A.mat[3] == 106) continue;            // strands of hair have their own strip
+                const float a = length(cross(at[d.idx[t + 1]] - at[d.idx[t]], at[d.idx[t + 2]] - at[d.idx[t]])) * 1.0e4f;
+                const float uv = std::fabs((B.uv[0] - A.uv[0]) * (C.uv[1] - A.uv[1]) - (C.uv[0] - A.uv[0]) * (B.uv[1] - A.uv[1])) * sq((float)side[part]);
+                if (a > 1.0e-5f && uv > 0.0f) all[w][part][(int)zoneOf(A)].push_back({ std::sqrt(uv / a), a });
+            }
+        }
+    }
+    std::printf("        %-15s %13s %13s %13s %13s\n", "", "as made", who[1], who[2], who[3]);
+    for (int part = 0; part < 2; ++part) for (int z = 0; z < kBodyZoneCount; ++z) {
+        double sum = 0;
+        for (const auto& e : all[0][part][z]) sum += e.second;
+        if (sum < 20.0) continue;                                // cm2 twice over: a few stray triangles
+        std::printf("        %-4s %-10s", part ? "head" : "body", kZoneName[z]);
+        for (int w = 0; w < 4; ++w) std::printf("  %5.1f /%5.1f", percentile(all[w][part][z], 0.5f), percentile(all[w][part][z], 0.1f));
+        std::printf("   %.0f cm2\n", sum * 0.5);
+    }
+}
+
 static void testMesh(const HumanRig& ref, const std::vector<FitPerson>& row, const FitMesh& m, bool table) {
     std::printf("[%s: %zu + %zu vertices on %zu people]\n", m.name.c_str(), m.body.verts.size(), m.head.verts.size(), row.size());
     MeshReport all;
     std::vector<std::string> lines;
     float worstZone[kBodyZoneCount]; std::string whoZone[kBodyZoneCount];
+    Worst other;                                    // a man's mesh on women and the other way round: nobody wears that, but it is told
     float smallest[kBodyZoneCount], largest[kBodyZoneCount];
     for (int z = 0; z < kBodyZoneCount; ++z) { worstZone[z] = 1.0f; smallest[z] = 9.0f; largest[z] = 0.0f; }
     for (const FitPerson& p : row) {
@@ -290,7 +345,9 @@ static void testMesh(const HumanRig& ref, const std::vector<FitPerson>& row, con
             Stretch& s = rep.zone[z];
             if (s.all.empty()) continue;
             const float q = percentile(s.all, 0.95f), k = (float)std::sqrt(s.area / s.areaRef);
-            if (q > worstZone[z]) { worstZone[z] = q; whoZone[z] = p.name; }
+            const bool grown = p.rig.plan.age > 15.0f, hers = p.rig.plan.female > 0.5f;
+            if (grown && m.name != "lofted" && hers != (m.name.find("woman") != std::string::npos)) other.take(q, std::string(kZoneName[z]) + ", " + p.name);
+            else if (q > worstZone[z]) { worstZone[z] = q; whoZone[z] = p.name; }
             if (table && q > 1.35f) { char b[48]; std::snprintf(b, sizeof b, " %s %.2f", kZoneName[z], q); lines.back() += b; }
             smallest[z] = std::min(smallest[z], k); largest[z] = std::max(largest[z], k);
         }
@@ -298,6 +355,7 @@ static void testMesh(const HumanRig& ref, const std::vector<FitPerson>& row, con
         join(all.edge, rep.edge); join(all.longEdge, rep.longEdge); join(all.fold, rep.fold); join(all.sole, rep.sole); join(all.pathBind, rep.pathBind);
         join(all.pathRigid, rep.pathRigid); join(all.pathBlend, rep.pathBlend);
         join(all.nrmRigid, rep.nrmRigid); join(all.nrmAll, rep.nrmAll);
+        for (int z = 0; z < kBodyZoneCount; ++z) all.facetOver[z] += rep.facetOver[z];
         all.flipped += rep.flipped; all.tris += rep.tris;
         if (rep.flipped) all.flipWho = rep.flipWho;
         all.nrm.insert(all.nrm.end(), rep.nrm.begin(), rep.nrm.end());
@@ -318,11 +376,15 @@ static void testMesh(const HumanRig& ref, const std::vector<FitPerson>& row, con
                 q(0.5), q(0.95), q(0.99), all.nrmAll.v, all.nrmAll.who.c_str());
     if (!all.facet.empty()) {
         std::sort(all.facet.begin(), all.facet.end());
-        check(all.facet[(size_t)(0.99 * (double)(all.facet.size() - 1))] < 1.0f, "... and against the facets, 99% of one-bone vertices, deg", all.facet[(size_t)(0.99 * (double)(all.facet.size() - 1))]);
+        check(all.facet[(size_t)(0.99 * (double)(all.facet.size() - 1))] < 1.0f, "... and against the facets, 99% of one-bone facets, deg", all.facet[(size_t)(0.99 * (double)(all.facet.size() - 1))]);
     }
+    std::printf("        over 1 deg, facets of %zu:", all.facet.size());
+    for (int i = 0; i < kBodyZoneCount; ++i) if (all.facetOver[i]) std::printf(" %s %zu", kZoneName[i], all.facetOver[i]);
+    std::printf("\n");
     Worst z;
     for (int i = 0; i < kBodyZoneCount; ++i) if (largest[i] > 0.0f) z.take(worstZone[i], std::string(kZoneName[i]) + ", " + whoZone[i]);
     check(z.v < 1.35f, "unwrap, along against across, 95% of the zone (" + z.who + ")", z.v);
+    if (other.v > 0.0f) std::printf("        ... on grown people of the other sex, who never wear it (%s)  %.5f\n", other.who.c_str(), other.v);
     if (table) {
         std::printf("        over 1.35:");
         for (const std::string& l : lines) if (l.back() != ':') std::printf(" %s;", l.c_str());
@@ -397,15 +459,15 @@ static void testHead(const HumanRig& ref, const std::vector<FitPerson>& row) {
         for (float x = -0.08f; x <= 0.081f; x += 0.02f) for (float y = 1.55f; y <= 1.81f; y += 0.02f) for (float z = -0.10f; z <= 0.111f; z += 0.02f) {
             const Vec3 q = h.at(Vec3(x, y, z));
             now.push_back(q);
-            // Under the jaw it goes with the neck at any age.
-            if (age > 18.5f && y > mk.mouthY + 0.03f) grown = std::max(grown, length(q - Vec3(x, y, z)));
+            // A grown one only has its chin, eyes and crown set to the plan's.
+            if (age > 18.5f && y > mk.chinY && z > 0.03f) grown = std::max(grown, length(q - Vec3(x, y, z)));
         }
         if (!prev.empty()) for (size_t i = 0; i < now.size(); ++i)
             if (length(now[i] - prev[i]) > step) { step = length(now[i] - prev[i]); atAge = age; }
         prev = now;
     }
     check(step < 0.0012f, "a tenth of a year moves the head by at most, m (at " + std::to_string((int)atAge) + ")", step);
-    check(grown == 0.0f, "a grown head is left alone, m", grown);
+    check(grown < 0.016f, "a grown face is moved by at most, m", grown);
     std::printf("        eyes above the chin, share of the head:");
     for (float age : { 2.0f, 4.0f, 6.0f, 10.0f, 14.0f, 30.0f }) {
         BodySpec s; s.age = age;
@@ -414,13 +476,38 @@ static void testHead(const HumanRig& ref, const std::vector<FitPerson>& row) {
         const HeadShape h = f.head();
         std::printf("  %.0f y %.3f", age, (h.at(Vec3(mk.eyeX, mk.eyeY, mk.eyeZ)).y - mk.chinY) / (mk.crownY - mk.chinY));
     }
-    std::printf("\n        eyes of the mesh against BodyPlan::eyeY, mm:");
-    for (const FitPerson& p : row) {
-        BodyFit f; f.build(ref, p.rig, mk);
-        const uint8_t bone[4] = { 6, 0, 0, 0 }, w[4] = { 255, 0, 0, 0 };
-        std::printf("  %s %+.0f", p.name.c_str(), 1000.0f * (f.point(Vec3(mk.eyeX, mk.eyeY, mk.eyeZ), bone, w).y - p.rig.plan.eyeY));
-    }
     std::printf("\n");
+    Worst eyeOff, crownOff;
+    for (int m = 0; m < 3; ++m) for (const FitPerson& p : row) {
+        BodyFit f; f.build(ref, p.rig, marks[m]);
+        const uint8_t bone[4] = { 6, 0, 0, 0 }, w[4] = { 255, 0, 0, 0 };
+        eyeOff.take(std::fabs(f.point(Vec3(marks[m].eyeX, marks[m].eyeY, marks[m].eyeZ), bone, w).y - p.rig.plan.eyeY), p.name + " " + name[m]);
+        crownOff.take(std::fabs(f.point(Vec3(0, marks[m].crownY, 0), bone, w).y - p.rig.plan.height), p.name + " " + name[m]);
+    }
+    check(eyeOff.v < 0.001f, "drawn eyes off BodyPlan::eyeY, m (" + eyeOff.who + ")", eyeOff.v);
+    check(crownOff.v < 0.001f, "crown off the person's height, m (" + crownOff.who + ")", crownOff.v);
+}
+
+// ---------------------------------------------------------------------------
+//  The stout. They are outside the row on purpose: cloth over a belly is drawn
+//  out, and that is told, not failed. What must hold is that they are stout.
+static void testStout(const HumanRig& ref, const FitMesh& m) {
+    std::printf("[%s on the stout: the girth asked for, and what the unwrap pays]\n", m.name.c_str());
+    float worst = 0.0f;
+    for (float bmi : { 23.0f, 30.0f, 35.0f, 40.0f, 50.0f }) {
+        BodySpec s; s.bmi = bmi; s.female = m.name.find("woman") != std::string::npos ? 1.0f : 0.0f;
+        FitPerson p; p.name = "BMI " + std::to_string((int)bmi); p.rig.build(planFor(s));
+        BodyFit f; f.build(ref, p.rig, m.marks);
+        MeshReport rep;
+        onePart(m.name, ref, p, f, m.body, true, rep);
+        const Vec3 a = p.rig.plan.at(BodyZone::Waist), b = f.stretch(ref.spine2), c = p.rig.plan.at(BodyZone::Thigh), d = f.stretch(ref.thigh[0]);
+        const float waist = (b.x + b.z) / (a.x + a.z), thigh = (d.x + d.z) / (c.x + c.z);
+        worst = std::max(worst, std::max(std::fabs(waist - 1.0f), std::fabs(thigh - 1.0f)));
+        std::printf("        %s: waist %.2f of the mesh's, given %.2f of it; thigh %.2f, given %.2f; unwrap", p.name.c_str(), 0.5f * (a.x + a.z), waist, 0.5f * (c.x + c.z), thigh);
+        for (int z : { 0, 1, 2, 3, 7, 10, 11 }) std::printf(" %s %.2f", kZoneName[z], percentile(rep.zone[z].all, 0.95f));
+        std::printf("; edge %.1f mm, inside out %zu\n", rep.edge.v * 1000.0f, rep.flipped);
+    }
+    check(worst < 0.08f, "girth lost on the stout, share", worst);
 }
 
 // ---------------------------------------------------------------------------
@@ -468,7 +555,7 @@ int main(int argc, char** argv) {
     for (const char* name : { "man", "woman", "ped_man", "ped_woman" }) {
         FitMesh m;
         if (!only.empty() && only != name) continue;
-        if (residentMesh(assets, name, lod, m)) testMesh(ref, row, m, table);
+        if (residentMesh(assets, name, lod, m)) { testMesh(ref, row, m, table); testStout(ref, m); if (table) density(ref, row, m, assets); }
         else std::printf("[%s: not here, skipped]\n", name);
     }
     if (only.empty() || only == "rig") testCost(ref, row, lofted);

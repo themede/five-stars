@@ -1,10 +1,8 @@
 // Theatre District, scaled for walking. North is +Z. The avenue spacing
 // and street spacing are compressed independently. Plaza footprints follow
 // https://www.nyc.gov/assets/cecm/downloads/plaza-maps/mn-times-square.pdf
-// See DuffyBlock.h for the city survey used on West 46th and 47th.
+// Buildings, marquees and screen layouts are original game scenery.
 #include "City.h"
-#include "DuffyBlock.h"
-#include "TowerPlan.h"
 #include "Roads.h"
 #include "Sidewalks.h"
 
@@ -97,7 +95,7 @@ void City::connectPlazas(WalkNet& walk) const {
     walk.addPlazaLink(Vec3(gardenX,0,gardenZ),Vec3(-25.2f,0,gardenZ),WalkKind::Plaza);
 }
 
-void City::buildTimesSquare(bool surveyed) {
+void City::buildTimesSquare() {
     *this = City{};
     m_plan = {"Theatre District", "Duffy Square", timesRoads, timesPlace};
     m_spawn = Vec3(-20.0f, 0, -39.0f);
@@ -139,34 +137,18 @@ void City::buildTimesSquare(bool surveyed) {
     auto building = [&](float x, float z, float hx, float hz, float height,
                         Vec3 out, int seed, bool detailed) {
         const Vec3 c(x, height * 0.5f, z), h(hx, height * 0.5f, hz);
+        addBox(c, h, palette[seed % 6], Surface::Stone);
         m_facades.push_back({c, h, out, seed, detailed, CityFacade::Tower});
-        const TowerPlan plan(m_facades.back());
-        for (int k=0;k<plan.count;++k) {
-            const auto& t = plan.tiers[k];
-            addBox(Vec3(x,(t.bottom+t.top)*.5f,z),Vec3(t.hx,(t.top-t.bottom)*.5f,t.hz),
-                   palette[seed % 6],Surface::Stone);
-            m_boxes.back().batched = true;
-        }
-        if (plan.plantHeight>0) {
-            const auto& roof = plan.tiers[plan.count-1];
-            const float lift = plan.plantHeight*.5f;
-            addBox(Vec3(x, height + lift, z), Vec3(roof.hx * 0.66f, lift, roof.hz * 0.68f),
+        if (height > 32 && (seed % 3) != 0) {
+            // Setbacks and mechanical penthouses break up the roof line.
+            const float lift = 1.5f + (float)(seed % 5);
+            addBox(Vec3(x, height + lift, z), Vec3(hx * 0.66f, lift, hz * 0.68f),
                    palette[(seed + 1) % 6], Surface::Concrete);
-            m_boxes.back().batched = true;
             if (seed % 4 == 0)
                 addBox(Vec3(x, height + 2 * lift + 4, z), Vec3(0.21f, 4, 0.21f),
                        iron, Surface::Metal);
             if (seed%5==1 && hx>8 && seed%4!=0)
                 fixture(K::WaterTower, {x,height+2*lift,z},out,2.05f,8.1f,2.05f);
-        } else if (plan.lanternRise>0) {
-            const auto& roof = plan.tiers[plan.count-1];
-            const float rise=plan.lanternRise;
-            for (int j=0;j<TowerPlan::lanternSteps;++j) {
-                const float scale=TowerPlan::lanternScale(j);
-                addBox(Vec3(x,height+TowerPlan::parapet+(j+.5f)*rise,z),
-                       Vec3(roof.hx*scale,rise*.5f,roof.hz*scale),palette[seed%6],Surface::Stone);
-                m_boxes.back().batched=true;
-            }
         } else if (height<33 && hx>8 && seed%3==1) {
             fixture(K::WaterTower, {x,height,z},out,2.05f,8.1f,2.05f);
         }
@@ -215,62 +197,13 @@ void City::buildTimesSquare(bool surveyed) {
             }
         }
     };
-    // A stepped volume can have several separate spans at one depth.
-    // Approximate only the collision with axis-aligned boxes, subdividing
-    // along oblique walls. Rendering follows the full polygon.
-    auto duffyBlock = [&] {
-        const auto& lots=duffy::block();
-        for(int i=0;i<int(lots.size());++i) {
-            m_facades.push_back(duffy::facadeFor(i));
-            float base=0;
-            for(const auto& mass:lots[i].tiers) {
-                duffy::strips(mass,[&](float z,float end,float a,float b,float c,float d) {
-                    const float drift=std::max(std::fabs(a-b),std::fabs(c-d));
-                    const int n=1+int(std::min(drift/.18f,(end-z)/.10f));
-                    for(int j=0;j<n;++j) {
-                        const float t=(j+.5f)/n;
-                        const float left=lerpf(a,b,t),right=lerpf(c,d,t);
-                        if(right-left<.001f) continue;
-                        addBox(Vec3((left+right)*.5f,(base+mass.top)*.5f,lerpf(z,end,t)),
-                               Vec3((right-left)*.5f,(mass.top-base)*.5f,(end-z)*.5f/n),
-                               palette[i%6],Surface::Stone);
-                        m_boxes.back().batched=true;
-                    }
-                });
-                base=mass.top;
-            }
-        }
-
-        // Rehang the eleven signs on the surveyed walls, preserving
-        // poster slots on the surrounding streets.
-        const Vec3 marquee(-77.82f,0,10.34f);
-        addBox(marquee+Vec3(0,3.82f,1.19f),Vec3(7.5f,.39f,1.24f),iron,Surface::Metal);
-        screen(marquee,north,14.8f,3.45f,4.38f);
-        const Vec3 blade=marquee+Vec3(9.8f,0,1.18f);
-        addBox(blade+Vec3(0,8,0),Vec3(.30f,4.61f,1.26f),iron,Surface::Metal);
-        screen(blade,east,2.25f,8.9f,3.55f);
-        screen(blade,west,2.25f,8.9f,3.55f);
-        screen({-57.9f,0,-10.24f},south,12.1f,8.2f,4.95f);
-        screen({-45.42f,0,-10.39f},south,9.85f,11.9f,4.66f);
-        screen({-53.2f,0,10.29f},north,14.7f,15.6f,4.95f);
-        // The projection returns into the diagonal Broadway frontage.
-        addBox({-42.66f,9.05f,.28f},{.91f,4.49f,2.98f},iron,Surface::Metal);
-        screen({-41.75f,0,.28f},east,5.65f,8.62f,4.76f);
-        screen({11.2f,0,-3.22f},west,5.67f,15.6f,4.9f);
-        screen({11.46f,0,3.24f},west,6.04f,10.2f,4.9f);
-        screen({11.46f,0,3.24f},west,6.04f,12.6f,15.65f);
-        screen({17.33f,0,-10.39f},south,9.86f,10.98f,4.75f);
-    };
     for (int n = 40; n < 53; ++n) {
         const bool plaza = n >= 42 && n < 47;
         const float bx0 = broadwayX(n), bx1 = broadwayX(n + 1);
         const float gap = plaza ? 12.0f : 8.0f;
         // Set back the theatre frontage by one lot for the pocket park.
-        if (surveyed && n==46) duffyBlock();
-        else {
-            frontage(n, -122, n==45 ? -52.f : std::min(-10.5f, bx1 - gap), true, plaza);
-            frontage(n, std::max(10.5f, bx0 + gap), 122, false, plaza);
-        }
+        frontage(n, -122, n==45 ? -52.f : std::min(-10.5f, bx1 - gap), true, plaza);
+        frontage(n, std::max(10.5f, bx0 + gap), 122, false, plaza);
         if (n >= 48) frontage(n, bx0 + gap, -10.5f, false, false);
         if (n < 42) frontage(n, 10.5f, bx1 - gap, true, false);
         for (int side : {-1, 1})
@@ -304,19 +237,12 @@ void City::buildTimesSquare(bool surveyed) {
                 const float y = half + 0.5f;
                 addBox(Vec3(-15 + side * 4.8f, y, z + 0.25f), Vec3(0.1f, y, 0.50f),
                        Vec3(0.50f, 0.62f, 0.69f), Surface::Glass);
-                m_boxes.back().batched = true; // sloping panels follow the treads
             }
         }
     }
     addBox(Vec3(-15, 1.85f, 8.75f), Vec3(4.9f, 1.85f, 0.75f), iron, Surface::Metal);
     // Low seating and planters border the diagonal. Leave a continuous
     // through route for the walk from 42nd Street to the red steps.
-    using Species = TreeSpecies;
-    const Species avenue[][2] = {
-        {Species::Plane, Species::HoneyLocust}, {Species::Maple, Species::Ginkgo},
-        {Species::Birch, Species::Elm},  {Species::Linden, Species::Maple},
-        {Species::Ginkgo, Species::Plane}
-    };
     for (int n = 42; n <= 46; ++n) {
         const float x = (broadwayX(n) + broadwayX(n + 1)) * 0.5f;
         const float z = streetZ(n) + 18;
@@ -324,45 +250,25 @@ void City::buildTimesSquare(bool surveyed) {
         for (int end : {-1, 1}) {
             const Vec3 base(x + side * 12.0f, 0, z + end * 6.0f);
             fixture(K::TreeBed,base,north,.78f,.57f,.78f,n+end);
-            const Species species = avenue[n-42][end>0];
-            const bool tall = species == Species::Birch;
             m_plants.push_back({CityPlantKind::Sapling, base + Vec3(0, .52f, 0),
-                                n*.4f+end, (tall ? 5.45f : 4.78f)+.13f*end,
-                                tall ? 1.51f : 1.77f, true, species});
+                                n*.4f+end,4.75f,1.62f,true});
             fixture(K::Bench,base+Vec3(-side*1.19f,0,0),east*float(-side),1.27f,.87f,.35f);
         }
     }
 
     // Four lawns flank a north-south promenade and the cut through to Broadway.
-    const Species lawns[][2] = {
-        {Species::Elm, Species::Ginkgo}, {Species::HoneyLocust, Species::Plane},
-        {Species::Willow, Species::Linden}, {Species::Maple, Species::Birch}
-    };
     for (int sx : {-1,1}) for (int sz : {-1,1}) {
         auto at = [&](float x, float z) { return Vec3(gardenX+sx*x,0,gardenZ+sz*z); };
-        m_gardenPlots.push_back({at(3.5f*cell,3.5f*cell),Vec3(2*cell,0,2.5f*cell)});
         for (int i=0;i<2;++i) {
             Vec3 p = i ? at(3.8f,8.5f) : at(7.55f,6.0f);
             addBox(p+Vec3(0,.95f,0),Vec3(.20f,.95f,.20f),iron,Surface::Wood);
             m_boxes.back().batched = true; // trunk
-            const Species species = lawns[(sx>0 ? 2 : 0)+(sz>0)][i];
-            m_plants.push_back({CityPlantKind::Sapling,p,float(sx+sz*2+i),6.1f+i,
-                                2.22f+.12f*sz,true,species});
+            m_plants.push_back({CityPlantKind::Sapling,p,float(sx+sz*2+i),6.1f+i,2.1f+.19f*sz,true});
         }
-        // Keep the broad sides overlapping along the trimmed row.
-        for (int i=0;i<6;++i) {
-            const float phase=i*2.4f+sx*1.17f+sz*2.64f;
-            const float yaw=(i%2 ? PI : 0.f)+.129f*std::sin(phase);
-            const float height=.843f+.035f*std::cos(phase);
-            m_plants.push_back({CityPlantKind::Hedge,at(5.3f+i*.72f,9.85f),yaw,height,.51f});
-        }
-        // Leave the centre mown. Taller sedges follow the outside of the tree beds.
-        for (int i=0;i<9;++i) {
-            const float angle=i*2.4f+sx*1.3f+sz*.56f;
-            const float r=.39f+.055f*i;
-            Vec3 p=at(7.55f+r*std::sin(angle),6.f+r*std::cos(angle));
-            m_plants.push_back({CityPlantKind::Grass,p,angle,.22f+.07f*std::cos(3*angle),.195f});
-        }
+        for (int i=0;i<6;++i)
+            m_plants.push_back({CityPlantKind::Hedge,at(5.3f+i*.72f,9.85f),i*.8f,.7f+.11f*(i%3),.51f});
+        for (int i=0;i<9;++i)
+            m_plants.push_back({CityPlantKind::Grass,at(4.4f+(i%3)*.49f,5.3f+(i/3)*.52f),float(i),.31f,.22f});
         fixture(K::Bench,at(5.1f,2.3f),north*float(-sz),1.27f,.87f,.35f);
         fixture(K::Flowers,at(8.15f,2.42f),north,1.12f,.49f,.4f,sz+sx+2);
         const Vec3 post=at(2.17f,5.5f);
@@ -422,29 +328,6 @@ void City::buildTimesSquare(bool surveyed) {
             const Vec3 color = x < 0 ? Vec3(1, 0.78f, 0.55f) : Vec3(0.74f, 0.85f, 1);
             addLampPost(Vec3(x, 0, z), color);
             m_lamps.push_back({Vec3(x, 4.5f, z), color, 240, 22, 64, 26});
-        }
-    }
-
-    // Offset from each kerb by 0.84 m, leaving the centre of the pavement
-    // and both ends of each block open. Break the rows at Broadway.
-    const Species rows[] = {Species::Plane, Species::HoneyLocust, Species::Linden,
-                            Species::Elm, Species::Ginkgo, Species::Plane,
-                            Species::Maple, Species::Birch, Species::HoneyLocust};
-    for (int n=40;n<53;++n) for (int side : {-1,1}) {
-        const int k=3*n+side+1;
-        const float mid=streetZ(n)+18;
-        for (int j=0;j<2;++j) {
-            addStreetTree(side*(kAvenue-5.865f),mid-5.2f+10.4f*j,rows[(k+j)%9],k+j);
-            if (n<42 || n>46)
-                addStreetTree(side*5.865f,mid-3.7f+9.6f*j,rows[(k+j+4)%9],k+j+7);
-        }
-        // Shorter groups on alternating sides of the cross streets. Keep
-        // clear of the diagonal roadway, projecting signs and marquees.
-        for (int j=0;j<3;++j) {
-            const float x=side*(61.f+19.f*j+float(n%3)*3.f);
-            const float z=streetZ(n)+(n%2 ? 4.04f : -4.04f);
-            if (std::fabs(x-broadwayX(n))<15.f || n==40) continue;
-            addStreetTree(x,z,rows[(k+2*j)%9],k+2*j+29);
         }
     }
 }

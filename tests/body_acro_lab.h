@@ -207,7 +207,7 @@ public:
     }
     void forgetTouches() { for (float& f : firstTouch) f = -1.0f; }
 
-    BodyShape shape;
+    BodyBalls shape;
     float touchGap = 0.016f;         // this close to the ground is on it
     float time = 0.0f;
     int   frames = 0;

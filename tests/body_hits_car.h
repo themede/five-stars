@@ -59,7 +59,7 @@ struct Struck {
     CarPart    headOn = CarPart::Count, legOn = CarPart::Count;
     float      pinned = 0.0f, press = 0.0f, inCar = 0.0f, legsUp = 0.0f;
     float      palmT = 0.0f;                // s a palm lay on the bonnet
-    std::vector<BodyImpact> blows;
+    std::vector<BodyHitImpact> blows;
 
     void init(BodyStage& stage, const Person3& p, uint32_t seed) {
         st = &stage;
@@ -197,7 +197,7 @@ struct Struck {
                 if (p == (int)Part::Head && headT < 0.0f) { headT = T[p].first; headOn = T[p].on; headV = T[p].closing; }
             }
         if (since >= 0.0f) since += dt;
-        BodyImpact one[16];
+        BodyHitImpact one[16];
         for (int n; (n = hit.impacts().take(one, 16)) > 0;) blows.insert(blows.end(), one, one + n);
         deepest = std::max(deepest, body.deepest());
         Part who = Part::Pelvis;

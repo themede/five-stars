@@ -36,8 +36,6 @@ struct StaticIn
 {
     float3 pos : POSITION;
     float3 nrm : NORMAL;
-    float2 uv : TEXCOORD1;
-    float4 tan : TANGENT;
 };
 
 struct VSOut
@@ -48,6 +46,7 @@ struct VSOut
     float3 wpos  : TEXCOORD2;
     float2 uv    : TEXCOORD3;
     float  slice : TEXCOORD4;
+    float3 strand : TEXCOORD5;
 };
 
 // Distance along the camera's forward axis, not the distance to the camera.
@@ -73,7 +72,7 @@ VSOut VSSkin(SkinIn i)
     VSOut o;
     float3 bindPos = i.pos;
     float3 bindNrm = i.nrm;
-    applyFaceMotion(bindPos, bindNrm, i.mat.w);
+    applyFaceMotion(bindPos, bindNrm, i.mat.w, i.col);
     applyHairMotion(bindPos, i.mat.w, i.col);
     float3 dummy = bindNrm;
     applyFingerCurl(bindPos, bindNrm, dummy, i.mat.w);
@@ -85,6 +84,7 @@ VSOut VSSkin(SkinIn i)
     o.wpos = p;
     o.uv = i.uv;
     o.slice = i.mat.w;
+    o.strand = i.col;
     o.clip = mul(float4(p, 1.0), gViewProj);
     return o;
 }
@@ -94,12 +94,13 @@ VSOut VSStatic(StaticIn i)
     VSOut o;
     float3 wp = mul(float4(i.pos, 1.0), gWorld).xyz;
     o.nrm = normalize(mul(float4(i.nrm, 0.0), gWorld).xyz);
-    bendTree(wp,o.nrm,i.pos,i.uv,i.tan);
-    anchorSeabed(wp,o.nrm,i.uv);
-    o.zrm = float3(viewDepth(wp), gMaterial.x, gMaterial.y);
+    // A reflection sees the lacquer, not the paint under it.
+    bool coat = gMaterial.w >= 2.0;
+    o.zrm = float3(viewDepth(wp), coat ? 0.10 : gMaterial.x, coat ? 0.0 : gMaterial.y);
     o.wpos = wp;
     o.uv = 0.0;
     o.slice = 0.0;
+    o.strand = 0.0;
     o.clip = mul(float4(wp, 1.0), gViewProj);
     return o;
 }
@@ -107,7 +108,7 @@ VSOut VSStatic(StaticIn i)
 float4 PSMain(VSOut i) : SV_Target
 {
     if (hairCardClip(i.uv, i.slice)) clip(-1);
-    if (offshoreBed()) clipOffshore(i.wpos.xz);
+    if (strandClip(i.strand, i.slice, i.clip.xy)) clip(-1);
     float3 N = normalize(i.nrm);
     float  rough = i.zrm.y;
     float  metal = i.zrm.z;
@@ -119,17 +120,6 @@ float4 PSMain(VSOut i) : SV_Target
     // Metallic travels with it: snow kills the metal, and SSR has to see that.
     float3 ignored = 1.0;
     applyWeatherSurface(ignored, rough, metal, N, i.wpos);
-
-    // Water reads this depth to trace its own reflection. The later SSR
-    // pass would otherwise reflect the swimmer again using the normal of
-    // the submerged bed or equipment. Keep depth, reject only that ray.
-    if (waterExists())
-    {
-        float2 q = i.wpos.xz-gBasin.xy;
-        bool pool = gBasin.w>0 && dot(q,q)<gBasin.w*gBasin.w && i.wpos.y<gBasin.z;
-        bool sea = i.wpos.y<gWaterParams.x+.08 && waterStillDepth(i.wpos.xz)>0;
-        if (sea || pool) { rough = 1; metal = 0; }
-    }
 
     // The detail maps also modulate roughness and are deliberately NOT applied:
     // this buffer decides how blurry a reflection is, and a per-texel wobble at

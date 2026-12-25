@@ -23,20 +23,6 @@ static bool skyMoved(const SkyState& a, const SkyState& b) {
     };
     auto differs1 = [&](float x, float y) { return std::fabs(x - y) > eps; };
 
-    // A 128px cube cannot resolve sub-metre motion a kilometre up. Refresh
-    // after about one texel of relative travel, or slow changes to the billows.
-    if (differs1(a.clouds[0], b.clouds[0]) || differs1(a.cells[2], b.cells[2]) ||
-        differs1(a.cells[3], b.cells[3]) || differs1(a.sunHeight,b.sunHeight)) return true;
-    if (a.cells[2] > 0.f && (std::fabs(a.cells[0]-b.cells[0]) > 12.f ||
-                             std::fabs(a.cells[1]-b.cells[1]) > 12.f)) return true;
-    if (a.clouds[0] > 0.0f || a.cells[2] > 0.f) {
-        const float dx = (a.eye[0] - a.clouds[1]) - (b.eye[0] - b.clouds[1]);
-        const float dy = a.eye[1] - b.eye[1];
-        const float dz = (a.eye[2] - a.clouds[2]) - (b.eye[2] - b.clouds[2]);
-        if (dx*dx + dy*dy + dz*dz > 12.f*12.f || std::fabs(a.clouds[3] - b.clouds[3]) > 8.f)
-            return true;
-    }
-
     return differs4(a.lightDir, b.lightDir) ||
            differs4(a.lightColor, b.lightColor) ||
            differs4(a.sky, b.sky) ||

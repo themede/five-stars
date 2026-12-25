@@ -23,7 +23,7 @@
 //
 //  Which one it is follows from the speed into the ground, the speed along it,
 //  and what these legs can take: mass, health, a limp. The choice is written
-//  down in Landing together with what every part took, for the wounds.
+//  down in BodyLanding together with what every part took, for the wounds.
 // =============================================================================
 #pragma once
 #include "FallKit.h"
@@ -34,7 +34,7 @@ namespace pm {
 enum class LandingKind : uint8_t { None, Absorb, Roll, Buckle, Break, Flat };
 const char* landingName(LandingKind k);
 
-struct Landing {
+struct BodyLanding {
     LandingKind kind = LandingKind::None;
     float down = 0.0f;               // m/s into the ground as it was met
     float along = 0.0f;              // m/s along it
@@ -57,7 +57,7 @@ public:
 
     enum class Phase : uint8_t { Flail, Ready, Absorb, Roll, Buckle };
     Phase phase() const { return m_phase; }
-    const Landing& landing() const { return m_land; }
+    const BodyLanding& landing() const { return m_land; }
     // What these legs can take without letting go, m/s into the ground.
     float legSpeed(const BodySense& s) const;
     // The choice itself, on its own so that a test can ask it.
@@ -66,7 +66,7 @@ public:
     float timeToFeet(const BodySense& s) const;
     // On his feet again after a landing with staysDown (healed, helped up, a
     // new life): call it, or the next fall is taken for the end of that one.
-    void forget() { m_land = Landing(); }
+    void forget() { m_land = BodyLanding(); }
 
 private:
     void flail(const BodySense& s, float dt, fallkit::Shape& o);
@@ -83,7 +83,7 @@ private:
     fallkit::Ease m_ease;
     Pose      m_want, m_from;
     RollPath  m_roll;
-    Landing   m_land;
+    BodyLanding m_land;
     Phase     m_phase = Phase::Flail;
 
     float m_clock = 0.0f;

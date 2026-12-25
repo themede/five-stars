@@ -30,6 +30,11 @@ bool compileGpuProgram(gpu::Device* dev, const std::wstring& path,
                        const gpu::VertexElement* layout, uint32_t layoutCount,
                        GpuProgram& out, std::string& error);
 
+// One stage alone, found the same way: for the compute passes, whose pipelines
+// are not Programs. `profile` is what dxc calls the target, e.g. L"cs_6_5".
+bool loadShaderStage(const std::wstring& path, const char* entry, const wchar_t* profile,
+                     std::vector<uint32_t>& out, std::string& error);
+
 // Where the precompiled SPIR-V is: <exe>/shaders/spv if it exists, else the
 // build's own folder (PM_SPIRV_DIR).
 const std::wstring& spirvDir();

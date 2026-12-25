@@ -130,7 +130,8 @@ void Brush::feet(const Pose& pose, float dt, float speed) {
         const float hit = length(f.shove);
         if (f.t < f.dur) {
             f.t = std::min(f.t + dt, f.dur);
-            f.off = lerp(f.from, f.to, smoothstep01(f.t / f.dur));
+            // Up, then across, then down: it does not slide while it leaves the floor.
+            f.off = lerp(f.from, f.to, smoothstep01((f.t / f.dur - 0.16f) / 0.68f));
         } else if (f.air) {
             // Not while it is still brushing the floor.
             const float up = saturate(high / (0.035f * m_k));
@@ -237,6 +238,27 @@ void Brush::bump(const BrushBody& me, const BrushBody& by, const Vec3& at, const
     }
 }
 
+void Brush::jolt(const Pose& pose, const Vec3& at, const Vec3& n, float dv, const Vec3& face) {
+    if (pose.worldPos.size() <= (size_t)m_rig->head) return;
+    const Quat Qi = Quat::rotY(-quatYawOf(pose.worldRot[(size_t)m_rig->root]));
+    const Vec3 nl = normalizeSafe(flat(rotate(Qi, n)), Vec3(0, 0, -1));
+    const Vec3 r = rotate(Qi, flat(at - pose.worldPos[(size_t)m_rig->chest]));
+    float lever = r.z * nl.x - r.x * nl.z;
+    // Nobody is met exactly through the middle.
+    const float least = 0.10f * m_k;
+    if (std::fabs(lever) < least) lever = least * (std::fabs(m_turn.v) > 0.03f ? signf(m_turn.v) : signf(lever));
+    const float s = std::min(dv, 2.2f);
+    const float full = cfg.bumpTurn * kE * kTurnW;
+    m_turn.dv += clampf(s * kRefMass * lever / (1.15f * m_k * m_k), -full, full);
+    m_lean.dv += nl.z * s * 2.2f;
+    m_side.dv += nl.x * s * 2.2f;
+    m_sway[0].dv += nl.x * s * 0.8f * m_k;
+    m_sway[1].dv += nl.z * s * 0.8f * m_k;
+    m_lookT = cfg.lookTime;
+    m_lookAt = face;
+    m_lookWho = nullptr;
+}
+
 void Brush::meet(const BrushBody& me, const BrushBody& he, int heIs, const BodyShape& mine,
                  const BodyShape& his) {
     const Pose& p = *me.pose;
@@ -300,7 +322,7 @@ void Brush::meet(const BrushBody& me, const BrushBody& he, int heIs, const BodyS
     const float level = (b - 0.28f * k2) / sp;          // s until we are side by side
     const float soon = b > 0.0f ? smoothstep01((cfg.early - level) / (cfg.early - 0.20f))
                                 : smoothstep01((0.34f * k2 + b) / (0.28f * k2));
-    const bool sees = dot(fwd, x) > -0.25f * dist || kn.felt > 0.0f;
+    const bool sees = (!me.blind && dot(fwd, x) > -0.25f * dist) || kn.felt > 0.0f;
     const float mineV = dot(meV, d), hisV = -dot(heV, d);
 
     // ---- hands on him ------------------------------------------------------
@@ -317,7 +339,7 @@ void Brush::meet(const BrushBody& me, const BrushBody& he, int heIs, const BodyS
             m_want.palm[nearS] = hold;
             m_want.palm[1 - nearS] = hold * saturate((0.30f * k2 - off) / (0.12f * k2));
         }
-        if (sp < cfg.tackle) {
+        if (sp < cfg.tackle && !me.shoves) {
             const float gap = b - (kDeep + 0.13f) * k2;
             const float can = std::sqrt(2.0f * 9.0f * std::max(gap, 0.0f)) + (1.0f - centre) * 4.0f;
             if (can < m_want.brake) { m_want.brake = can; m_want.brakeDir = d; m_want.brakeOther = -hisV; }
@@ -408,7 +430,9 @@ void Brush::trunk(Pose& pose) {
     Quat foot[2];
     for (int i = 0; i < 2; ++i) {
         const Foot& f = m_foot[i];
-        const float lift = f.t < f.dur ? std::sin(PI * f.t / f.dur) * (0.035f + 0.12f * length(f.to - f.from)) * m_k : 0.0f;
+        // Squared: a leg that is nearly straight throws its knee out at the first
+        // millimetres, so the foot has to leave the ground from rest.
+        const float lift = f.t < f.dur ? sq(std::sin(PI * f.t / f.dur)) * (0.035f + 0.12f * length(f.to - f.from)) * m_k : 0.0f;
         ankle[i] = pose.worldPos[(size_t)rig.foot[i]] + f.off * m_on + Vec3(0, lift, 0);
         knee[i] = pose.worldPos[(size_t)rig.calf[i]] + f.off * (0.5f * m_on);
         foot[i] = pose.worldRot[(size_t)rig.foot[i]];
@@ -627,15 +651,19 @@ void brushAll(BrushBody* body, int n, float dt) {
     for (int i = 0; i < n; ++i)
         for (int j = i + 1; j < n; ++j) {
             const Vec3 d = root(j) - root(i);
-            if (d.x * d.x + d.z * d.z > kFar * kFar || body[i].off || body[j].off) continue;
+            // Whoever is staggering has nothing to do here, but is there for the others.
+            const auto gone = [](const BrushBody& b) { return b.off && !b.upright; };
+            if (d.x * d.x + d.z * d.z > kFar * kFar || gone(body[i]) || gone(body[j]) || (body[i].off && body[j].off)) continue;
             look(i); look(j);
-            if (body[i].brush) body[i].brush->meet(body[i], body[j], j, shape[(size_t)i], shape[(size_t)j]);
-            if (body[j].brush) body[j].brush->meet(body[j], body[i], i, shape[(size_t)j], shape[(size_t)i]);
+            if (body[i].brush && !body[i].off) body[i].brush->meet(body[i], body[j], j, shape[(size_t)i], shape[(size_t)j]);
+            if (body[j].brush && !body[j].off) body[j].brush->meet(body[j], body[i], i, shape[(size_t)j], shape[(size_t)i]);
         }
     for (int i = 0; i < n; ++i) {
         Brush* b = body[i].brush;
         if (!b) continue;
-        b->feet(*body[i].pose, dt, lengthXZ(body[i].vel));
+        // Feet that are catching a fall step where they have to: Knockdown has them.
+        if (body[i].off && body[i].upright) b->m_foot[0] = b->m_foot[1] = Brush::Foot();
+        else b->feet(*body[i].pose, dt, lengthXZ(body[i].vel));
         b->ease(body[i], dt);
         if (!b->m_awake) continue;
         b->trunk(*body[i].pose);

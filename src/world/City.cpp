@@ -42,6 +42,7 @@ const Vec3 kStone(0.80f, 0.76f, 0.68f);
 const Vec3 kStoneDark(0.62f, 0.58f, 0.50f);
 const Vec3 kLimestone(0.72f, 0.70f, 0.62f);
 const Vec3 kFountain(0.78f, 0.76f, 0.70f);
+const Vec3 kWater(0.18f, 0.40f, 0.52f);
 const Vec3 kBench(0.34f, 0.22f, 0.16f);
 const Vec3 kIron(0.10f, 0.10f, 0.12f);
 const Vec3 kDoor(0.16f, 0.10f, 0.08f);
@@ -62,6 +63,7 @@ void City::addBox(const Vec3& center, const Vec3& half, const Vec3& tint, Surfac
     b.tint = tint;
     b.surface = s;
     b.yaw = yaw;
+    b.building = m_building;
     m_boxes.push_back(b);
 }
 
@@ -111,6 +113,7 @@ void City::addLampPost(const Vec3& at, const Vec3& color) {
 void City::addBrownstone(float x, float z, float hx, float hy, float hz,
                          int variant, Face face, bool detail) {
     const Vec3 brick = kBrick[(variant % kBrickN + kBrickN) % kBrickN];
+    m_building = (int)m_facades.size();
     addBox(Vec3(x, hy, z), Vec3(hx, hy, hz), brick, Surface::Stone);
 
     addBox(Vec3(x, hy * 2.0f + 0.22f, z),
@@ -232,6 +235,7 @@ void City::addNyuBlock(float x, float z) {
     // East side of the square: a limestone academic mass with a portico
     // facing the lawn, a window grid, and a roof tank - the silhouette
     // that is not another brownstone.
+    m_building = (int)m_facades.size();
     addBox(Vec3(x, 10.4f, z), Vec3(8.6f, 10.4f, 8.2f), kLimestone, Surface::Stone);
     addBox(Vec3(x, 21.15f, z), Vec3(8.95f, 0.40f, 8.55f), kStone, Surface::Stone);
     addBox(Vec3(x, 21.85f, z), Vec3(8.40f, 0.32f, 8.00f), kStoneDark, Surface::Stone);
@@ -274,6 +278,9 @@ void City::addChurch(float x, float z) {
     // South rim, facing the park: a brick nave and a tower. Compressed
     // Judson - the thing you see when you turn around from the arch.
     const Vec3 brick(0.42f, 0.24f, 0.20f);
+    m_building = (int)m_facades.size();
+    m_facades.push_back({Vec3(x + 3.2f, 7.4f, z), Vec3(7.2f, 7.4f, 6.4f),
+                         Vec3(0,0,-1), 0, true, CityFacade::Church});
     addBox(Vec3(x + 3.2f, 7.4f, z), Vec3(7.2f, 7.4f, 6.4f), brick, Surface::Stone);
     addBox(Vec3(x + 3.2f, 15.2f, z), Vec3(7.5f, 0.38f, 6.7f), kStoneDark, Surface::Stone);
     for (float y = 3.6f; y < 13.5f; y += 3.4f)
@@ -322,8 +329,8 @@ void City::addParkFurniture() {
     addBox(Vec3(-14.5f, 0.55f, -37.8f), Vec3(8.2f, 0.55f, 0.28f), kStoneDark, Surface::Stone);
     addBox(Vec3( 14.5f, 0.55f, -37.8f), Vec3(8.2f, 0.55f, 0.28f), kStoneDark, Surface::Stone);
 
-    // The stone lip and plinth are solid. WaterRender supplies the surface
-    // and jets so that the spray is never a solid obstacle.
+    // Fountain: sixteen rim boxes so the basin reads as a ring from spawn,
+    // an inner lip, a water sheet, a jet.
     const auto basin = m_boxes.size();
     for (int i = 0; i < 16; ++i) {
         const float a = TWO_PI * (float)i / 16.0f;
@@ -336,9 +343,11 @@ void City::addParkFurniture() {
                Vec3(0.55f, 0.16f, 0.22f), kStoneDark, Surface::Stone, a);
     }
     batchFrom(basin);
-    addBox(Vec3(0.0f, 0.24f, kFountainZ), Vec3(0.44f, 0.24f, 0.44f), kFountain, Surface::Stone);
-    addBox(Vec3(0.0f, 0.54f, kFountainZ), Vec3(0.24f, 0.06f, 0.24f), kStoneDark, Surface::Stone);
-    addBox(Vec3(0.0f, 0.63f, kFountainZ), Vec3(0.10f, 0.03f, 0.10f), kFountain, Surface::Stone);
+    addBox(Vec3(0.0f, 0.12f, kFountainZ), Vec3(2.05f, 0.12f, 2.05f), kWater, Surface::Stone);
+    addBox(Vec3(0.0f, 0.42f, kFountainZ), Vec3(0.62f, 0.14f, 0.62f), kFountain, Surface::Stone);
+    addBox(Vec3(0.0f, 1.15f, kFountainZ), Vec3(0.12f, 1.15f, 0.12f), kFountain, Surface::Stone);
+    addBox(Vec3(0.0f, 2.35f, kFountainZ), Vec3(0.08f, 0.10f, 0.08f), kWater, Surface::Glass);
+
     auto bench = [&](float x, float z, float yaw) {
         addBox(Vec3(x, 0.26f, z), Vec3(1.20f, 0.26f, 0.30f), kBench, Surface::Wood, yaw);
         addBox(Vec3(x, 0.52f, z) + Vec3(-std::sin(yaw) * 0.22f, 0, -std::cos(yaw) * 0.22f),
@@ -519,27 +528,10 @@ void City::addParkLamps() {
     }
 }
 
-void City::addStreetTree(float x, float z, TreeSpecies species, int seed) {
-    // The trunk collides, the flush cast-iron grate is walkable. Check the
-    // whole seat against stairs, lamp posts and existing street furniture.
-    for (const CityBox& b : m_boxes) {
-        if (b.center.y-b.half.y>2.5f) continue;
-        if (std::fabs(x-b.center.x)<b.half.x+.98f &&
-            std::fabs(z-b.center.z)<b.half.z+.98f) return;
-    }
-    const float age = float((seed*37)%11)*.1f;
-    const float height = 5.6f + age*1.46f + (species==TreeSpecies::Elm ? 1.1f : 0.f);
-    const float radius = 1.75f + age*.48f;
-    m_plants.push_back({CityPlantKind::Sapling,{x,.04f,z},seed*2.39996f,height,radius,
-                        true,species,true});
-    addBox({x,1.f,z},{.17f,1.f,.17f},kIron,Surface::Wood);
-    m_boxes.back().batched=true;
-}
-
 void City::addParkPlants() {
     m_plants.clear();
     auto add = [&](CityPlantKind k, float x, float z, float yaw,
-                   float height, float radius, TreeSpecies species = TreeSpecies::Auto) {
+                   float height, float radius) {
         if (onPath(Vec3(x, 0, z))) return;
         CityPlant p;
         p.kind = k;
@@ -547,7 +539,6 @@ void City::addParkPlants() {
         p.yaw = yaw;
         p.height = height;
         p.radius = radius;
-        p.species = species;
         m_plants.push_back(p);
     };
 
@@ -559,13 +550,8 @@ void City::addParkPlants() {
             const float x = r0 * std::cos(a);
             const float z = kFountainZ + r0 * std::sin(a);
             if (std::fabs(x) < 4.2f) continue;
-            // Cascading boughs face the fountain. Leave the outer walk high and open.
-            const TreeSpecies inner[] = {TreeSpecies::Willow, TreeSpecies::Linden,
-                                         TreeSpecies::Maple, TreeSpecies::Linden};
-            const TreeSpecies outer[] = {TreeSpecies::Birch, TreeSpecies::Plane,
-                                         TreeSpecies::Elm, TreeSpecies::Ginkgo};
-            add(CityPlantKind::Sapling, x, z, a, 4.8f + (i % 3) * .55f + ring*.65f,
-                1.68f + .16f * (i % 2), (ring ? outer : inner)[i % 4]);
+            add(CityPlantKind::Sapling, x, z, a, 4.2f + (float)(i % 3) * 0.55f,
+                1.15f + 0.12f * (float)(i % 2));
         }
     }
 
@@ -577,9 +563,8 @@ void City::addParkPlants() {
     // A line of park trees just inside the fence, N-S walk left open.
     for (int i = 0; i < 5; ++i) {
         const float z = -46.0f - (float)i * 9.0f;
-        const TreeSpecies row = i%2 ? TreeSpecies::Linden : TreeSpecies::Birch;
-        add(CityPlantKind::Sapling, -23.2f, z, 0.3f * i, 5.9f, 1.56f, row);
-        add(CityPlantKind::Sapling,  23.2f, z, 1.1f * i, 5.6f, 1.52f, row);
+        add(CityPlantKind::Sapling, -23.2f, z, 0.3f * (float)i, 4.6f, 1.20f);
+        add(CityPlantKind::Sapling,  23.2f, z, 1.1f * (float)i, 4.5f, 1.18f);
     }
 
     for (int i = -2; i <= 2; ++i) {
@@ -637,19 +622,10 @@ void City::buildGreenwichVillage() {
     addParkFurniture();
     addParkFence();
     addStreetWalls();
+    m_building = -1;
     addStreetFurniture();
     addParkLamps();
     addParkPlants();
-    // MacDougal and University Place, then the brownstones on Bleecker.
-    const TreeSpecies row[] = {TreeSpecies::Plane,TreeSpecies::HoneyLocust,TreeSpecies::Elm,
-                               TreeSpecies::Linden,TreeSpecies::Ginkgo,TreeSpecies::Maple};
-    for (int side : {-1,1}) for (int i=0;i<5;++i) {
-        const int k=i+(side+1);
-        addStreetTree(side*40.32f,-42.f-10.6f*i,row[k%6],k+4);
-        // The diagonal from Sixth meets MacDougal just south of West 4th.
-        addStreetTree(side*40.32f,-118.4f-8.55f*i,row[(k+3)%6],k+17);
-        addStreetTree(side*(48.f+10.4f*i),-168.32f,row[(k+1)%6],k+29);
-    }
 }
 
 void City::installRoads(RoadNet& net) const {

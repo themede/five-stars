@@ -48,17 +48,27 @@ struct MoveConfig {
     // foot can push once it is down. Until then the stance leg only
     // has so much, so the first metre is lazy.
     float depart      = 0.30f;
-    // Across the feet is a different plant from along them. A walk
-    // kills the leftover in one step; a sprint takes the old heading
-    // with it and the next plants have to collect it.
-    float cutWalk     = 8.20f;
-    float cutRun      = 2.20f;
+    float departRun   = 0.55f;    // somebody told to run throws himself into it
+    // Across the feet is a different plant from along them. The planted foot
+    // does two things with the old heading: it turns most of the speed the
+    // way the body now faces (carry, up to what a sole can push sideways) and
+    // takes the rest out (cut). Dry ground leaves no slide to look at; ice does.
+    float cutWalk     = 9.0f;     // m/s^2
+    float cutRun      = 15.0f;
+    float carry       = 0.92f;    // share of a turn the speed follows at once
+    float plantAccel  = 20.0f;    // m/s^2 a runner's feet can do in all; past a good
+                                  // athlete's 12, as games have it: steering comes first
     float turnGain    = 6.0f;     // how hard the character steers at the input
+    float turnGainRun = 10.0f;
     float turnRateStand = 4.6f;   // max rad/s at a standstill - steps, not a turret
-    float turnRateWalk  = 2.55f;  // max rad/s at a walk - the gait can still plant this
-    float turnRateRun   = 2.1f;   // max rad/s at full speed
+    float turnRateDash  = 6.4f;   // the same with a run to come out of it
+    float turnRateWalk  = 3.10f;  // max rad/s at a walk - the gait can still plant this
+    float turnRateJog   = 5.4f;   // a runner turns on every plant, and in the air between
+    float turnRateRun   = 4.2f;   // max rad/s at full speed
     float turnAccel     = 11.0f;  // how quickly the turn rate itself changes
+    float turnAccelRun  = 20.0f;
     float turnSlowdown  = 0.55f;  // speed multiplier during the sharpest turns
+    float turnBrakeRun  = 0.42f;  // the same for a runner, who brakes into a hairpin
 };
 
 class Character {
@@ -130,6 +140,12 @@ public:
         m_mediumAccel = clampf(accelScale, 0.05f, 1.0f);
         m_mediumTurn  = clampf(turnScale,  0.05f, 2.0f);
     }
+
+    // Standing water in the street, mm where the feet are. Millimetres are
+    // nothing; past a shoe's sole every step has to be pulled out of it, and a
+    // runner pays about twice what a walker does. 0 = exactly as before.
+    void setWade(float mm) { m_wadeMM = clampf(mm, 0.0f, 120.0f); }
+    float wade() const { return m_wade; }           // 0..1, eased: how deep it feels
 
     // While the body is swimming the controller no longer owns its height: the
     // water does, through buoyancy. It keeps steering the XZ and writes the
@@ -251,6 +267,7 @@ private:
     bool  m_floating = false;
     float m_liftVel = 0.0f;
     float m_mediumSpeed = 1.0f, m_mediumAccel = 1.0f, m_mediumTurn = 1.0f;
+    float m_wadeMM = 0.0f, m_wade = 0.0f;
 
     // applyPhysique multiplies the reference numbers. Capture them once so a
     // second call (a reset, a body swap) does not stack the scale on itself.
@@ -258,6 +275,7 @@ private:
     bool  m_haveBase = false;
 
     float m_effort = 0.0f;
+    float m_panting = 0.0f;     // seconds before a winded runner starts to recover on the move
     float m_strain = 0.0f;
     float m_hurtScale = 1.0f;
     float m_heatScale = 1.0f;

@@ -40,6 +40,9 @@ bool FallRoll::wanted(const BodySense& s) {
     const float speed = length(flat);
     if (speed < 2.0f || ability(s) < 0.45f) return false;
     if (s.at(Part::Chest).touching || s.at(Part::Head).touching || s.at(Part::Pelvis).touching) return false;
+    // On a knee there is no springing over it: the path would drag the body along.
+    for (Part p : { Part::ShinL, Part::ShinR })
+        if (s.at(p).touching && s.at(p).touchNormal.y > 0.35f) return false;
     const Vec3 dir = flat * (1.0f / speed);
     const float at = over(s, dir), rate = overRate(s, dir), t = timeToChest(s);
     if (at < 0.35f || t < 0.06f) return false;
@@ -47,7 +50,7 @@ bool FallRoll::wanted(const BodySense& s) {
     // On the front the arms can still deal with a body coming in head low; on
     // the back and the side there is only the neck.
     const bool front = dot(s.fwd, dir) > 0.5f;
-    const bool turns = front ? speed > 2.8f && landing > 1.95f : landing > 1.90f;
+    const bool turns = speed > (front ? 2.4f : 2.0f) && landing > (front ? 1.95f : 1.90f);
     const bool fast = speed > 4.0f && landing > 1.2f && dot(s.fwd, dir) > -0.3f;
     if (!turns && !fast) return false;
     // A staircase has its own way of rolling, but one may fly right over it.

@@ -39,7 +39,6 @@
 #include <vector>
 #include "../core/Math.h"
 #include "../render/Renderer.h"
-#include "Seabed.h"
 
 namespace pm {
 
@@ -67,15 +66,12 @@ struct WaterSettings {
     float windDirDeg = 12.0f;        // 0 = blowing towards +Z (Weather's convention)
     float choppy     = 1.0f;         // Gerstner steepness scale, 0 = round swell
     float spread     = 0.55f;        // directional spread of the spectrum, rad
-    int   waveCount  = 6;            // components per spectrum, <= kWaveBank
-    float swellFloor = 0.0f;         // residual swell, equivalent wind in m/s
+    int   waveCount  = 6;            // <= kMaxWaves
     float breakRatio = 0.78f;        // H/d at which a wave breaks (McCowan)
     float currentSpeed = 0.28f;      // longshore drift, m/s at the surface
     float seaStateLag  = 0.020f;     // how fast the sea follows the wind, 1/s
     int   maxParticles = 1600;
     float rainRipple   = 0.0f;       // fed from the weather engine, 0..1
-    bool  eelgrass = true, fish = true;
-    float terrainHalfSize = 190.f;   // beyond the town mesh the sea provides its own floor
 };
 
 // One Gerstner component, in DEEP water. Everything shallow is derived from it
@@ -100,7 +96,7 @@ struct WaterSample {
 
 // Spray, bubbles and foam. Drawn through the weather particle shader, which is
 // why the kinds continue its numbering rather than starting again at zero.
-enum class WKind : uint8_t { Spray = 5, Bubble = 6, Foam = 7, Silt = 8 };
+enum class WKind : uint8_t { Spray = 5, Bubble = 6, Foam = 7 };
 
 struct WaterParticle {
     Vec3  pos, vel;
@@ -108,15 +104,6 @@ struct WaterParticle {
     float size = 0.05f;
     float rnd  = 0.0f;
     WKind kind = WKind::Spray;
-};
-
-struct Shoal {
-    struct Fish {
-        Vec3 pos, velocity;
-        float beat=0;
-    };
-    int x=0, z=0;
-    Fish fish[kFishPerShoal];
 };
 
 // ---------------------------------------------------------------------------
@@ -132,13 +119,10 @@ public:
     void setRain(float rate01) { settings.rainRipple = saturate(rate01); }
 
     void update(float dt, const Vec3& camPos);
-    void setCamera(const Vec3& camPos);  // final view after the follow camera has moved
-    void setSwimmer(const Vec3& centre, float yaw=0) { m_swimmer=centre; m_swimmerYaw=yaw; }
 
     // ---- the basin --------------------------------------------------------
     float shoreDistance(float x, float z) const;   // signed, + = out to sea
     float bedHeight(float x, float z) const;       // sea floor, 0 on dry land
-    float diveFloor(float x, float z) const;       // local support including rounded rocks
     float stillDepth(float x, float z) const;      // level - bed, <= 0 on land
     float level() const { return settings.level; }
     // Terrain height for anything that walks. Same function, shaped for the
@@ -150,8 +134,6 @@ public:
 
     // ---- the surface ------------------------------------------------------
     WaterSample sample(float x, float z) const;
-    // Same free surface and foam, velocity sampled at the body's elevation.
-    WaterSample sampleAt(const Vec3& p) const;
     // Period-averaged transport at the surface: Stokes drift minus the
     // undertow that returns its shore-normal flux in the shallows. Orbital
     // motion averages to zero and is not in here - a float that sat still
@@ -173,22 +155,16 @@ public:
 
     // ---- spray ------------------------------------------------------------
     void splash(const Vec3& pos, float energy);            // an entry, a stroke
-    void wake(const Vec3& pos, const Vec3& vel, float strength, float dt, float& phase);
-    void wake(const Vec3& pos, const Vec3& vel, float strength, float dt) {
-        wake(pos,vel,strength,dt,m_wakePhase);
-    }
+    void wake(const Vec3& pos, const Vec3& vel, float strength, float dt);
     void bubbles(const Vec3& pos, const Vec3& vel, float rate, float dt);
-    void stirSand(const Vec3& at, const Vec3& velocity, float power, float dt, float& credit);
     int  particleCount() const { return (int)m_parts.size(); }
 
     // ---- rendering (WaterRender.cpp) --------------------------------------
     // The surface grid is the module's own mesh, the way the car owns its body:
     // its resolution is a property of the wave field, not of the game.
-    void setFountain(const Vec3& centre) { m_fountain = centre; m_hasFountain = true; }
     bool createMeshes(Renderer& r);
     void releaseMeshes();
     WaterConstants constants() const;
-    void renderBed(Renderer& r, const Vec3& eye, bool depth) const;
     void buildParticleVerts(std::vector<ParticleVertex>& out) const;
     void renderSurface(Renderer& r, const Vec3& camPos) const;   // the sea itself
     void render(Renderer& r) const;                              // spray, foam, bubbles
@@ -201,7 +177,6 @@ public:
     float significantHeight() const;                       // Hs, metres
     float cameraSubmersion() const { return m_camSub; }    // 0..1, for the post chain
     float time() const { return m_time; }
-    const std::vector<Shoal>& shoals() const { return m_shoals; }
 
     WaterSettings settings;
 
@@ -209,16 +184,10 @@ private:
     // One wave, brought into the local depth: shoaling, refraction, breaking.
     struct LocalWave { float dirX, dirZ, k, amp, breaking; };
     LocalWave localise(const GerstnerWave& w, float depth) const;
-    Vec3  returnFlow(Vec3 drift, float depth) const;
+    Vec3  stokesField(float x, float z, float depth) const;
 
-    void buildSpectrum(GerstnerWave* bank);
-    void advanceSpectrum(float dt);
-    float wavePhase(const GerstnerWave& w, float x, float z, float depth) const;
-    void breakerSpray(float dt, const Vec3& eye);
-    void updateShoals(float dt, const Vec3& eye);
-    void steerShoal(Shoal& school, float time, float step) const;
-    void disturb(const Vec3& pos, float amplitude, const Vec3& motion = Vec3(), float age = 0.f);
-    void sampleRipples(float x, float z, float depth, float& y, float& nx, float& nz, float& vy, float& foam) const;
+    void  buildSpectrum();
+    Vec3  horizontalDisplacement(float x, float z, float depth) const;
     // How far up the beach the broken waves run. Capped at the land plane, or a
     // flat world floods to the horizon; the shader is given the same number.
     float swashRunUp() const;
@@ -227,42 +196,21 @@ private:
     Shore m_shore;
     GerstnerWave m_waves[kMaxWaves];
     int   m_waveCount = 0;
-    GerstnerWave m_banks[2][kWaveBank];
-    int m_bankSize = 0;
-    float m_fade = 1, m_builtSpeed = 0, m_builtDir = 0;
-    float m_surfPhase = 0, m_height = 0;
-    struct Ripple {
-        float x, z, age, amp;
-        float dirX, dirZ, spread, width; // unit heading, lateral speed, along-track radius
-    };
-    Ripple m_ripples[kWaterImpulses] = {};
-    int m_rippleCount = 0;
     float m_time = 0.0f;
     float m_windSpeed = 7.0f;         // the sea state actually built
     float m_windTarget = 7.0f;
     float m_windDir = 0.0f;           // radians, where the wind blows TO
     float m_windDirTarget = 0.0f;
     float m_camSub = 0.0f;
-    uint32_t m_rng = 1u, m_waveRng = 1u;
+    uint32_t m_rng = 1u;
 
     std::vector<WaterParticle> m_parts;
-    std::vector<Shoal> m_shoals;
-    float m_fishClock=0;
-    float m_wakePhase = 0.f, m_bubbleAccum = 0.0f, m_sprayCredit = 0.0f;
-    uint32_t m_sprayRng = 1u, m_siltRng = 1u;
+    float m_wakeAccum = 0.0f, m_bubbleAccum = 0.0f;
     mutable std::vector<ParticleVertex> m_scratch;
 
     // The surface grid: dense at the camera, coarse at the horizon.
-    GpuMesh m_grid, m_basin;
-    GpuMesh m_bed[seabed::variants];
-    GpuMesh m_shoal, m_ray, m_offshore;
-    Vec3 m_swimmer = Vec3(0,1000,0);
-    float m_swimmerYaw = 0;
-    Vec3 m_fountain, m_camera, m_drift;
-    bool m_hasFountain = false;
-    static constexpr float kPoolHeight = .325f, kPoolRadius = 3.04f;
-    void appendFountainSpray(std::vector<ParticleVertex>& out) const;
-    float   m_gridStep = 0.14f;
+    GpuMesh m_grid;
+    float   m_gridStep = 0.55f;
 };
 
 } // namespace pm

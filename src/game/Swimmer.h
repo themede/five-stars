@@ -118,7 +118,6 @@ public:
     // emitted through a non-const pointer given here, so the simulation half
     // stays const - the swimmer READS the sea and TELLS it what it disturbed.
     void setEffects(Water* w) { m_fx = w; }
-    void handContacts(float dt, const Vec3& left, const Vec3& right);
 
     SwimPhase phase() const { return m_st.phase; }
     bool  inWater() const { return m_st.phase != SwimPhase::Dry; }
@@ -158,12 +157,6 @@ private:
     float m_vy = 0.0f;            // vertical velocity, the one thing we integrate
     float m_strokeDist = 0.0f;    // distance travelled, the stroke's clock
     float m_enterSplash = 0.0f;   // debounce, so entering splashes once
-    struct HandContact { Vec3 prev; float clearance = 0; bool armed = false; };
-    HandContact m_hand[2];
-    float m_wakePhase = 0.f;
-    float m_sandCredit = 0.f;
-    bool m_holdDepth = false;
-    float m_holdY = 0.f;
     bool  m_stoodUp = false;
     float m_exitSpeed = 0.0f;
     float m_exitProne = 0.0f;

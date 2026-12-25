@@ -343,7 +343,6 @@ void SurfaceTexture::release() {
     m_albedoMean = 1.0f;
     m_modulate = false;
     m_fitBox = m_weathering = false;
-    m_pattern = SurfacePattern::Plain;
     m_name.clear();
 }
 

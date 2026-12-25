@@ -104,6 +104,21 @@ struct Ped {
     Vec3  dodgeDir;             // the way out, chosen once per car and kept
     float dare = 0.0f;          // seconds until a mid-block cut is considered
 
+    // The line they walk. The route is a chain of points; the body follows a
+    // spot running along it an arm's length ahead, so a corner is an arc and a
+    // point passed is nothing at all.
+    float lane = 0.35f;         // which part of the pavement is theirs, m; everybody their own
+    float off = 0.0f;           // ... and what that makes to the right of this leg,
+    float offNext = 0.0f;       // and of the one after it
+    Vec3  legTo;                // the step the spot is heading for
+    Vec3  legFrom;              // ... and where that leg began
+    Vec3  lead;                 // the spot itself
+    Vec3  spot;                 // where they will stand at the kerb
+    Vec3  spotFor;              // ... of the crossing to this far side
+    bool  stood = false;        // on that spot: only a real shove moves them off
+    float overPace = 1.0f;      // walking over the road, in their own walking speeds
+    float fright = 0.0f;        // 0..1, a scare wearing off: they walk fast, not run
+
     // Where the body was last frame. The legs already have a speed, and which
     // way out of a car's path is quickest depends on it: a person halfway
     // over at a run gets clear by carrying on, not by turning round.
@@ -131,10 +146,11 @@ struct PedWorld {
 struct PedDrive {
     Vec3  desired;              // world direction, zero to stand still
     int   gait = 0;             // 0 walk, 1 jog, 2 sprint
+    float pace = 1.0f;          // of a walk: this many of their own walking speeds
     bool  faceTraffic = false;  // head turned to look at what is coming
     float faceYaw = 0.0f;       // ... world yaw the HEAD is on; the body stays put
-    bool  square = false;       // standing at a kerb: the body squares up to the
-    float squareYaw = 0.0f;     // crossing, at this yaw, and the head does the looking
+    bool  square = false;       // at a kerb: the body is held square to the crossing,
+    float squareYaw = 0.0f;     // at this yaw, whatever the feet do; the head looks
 };
 
 // One roll of the dice per person.

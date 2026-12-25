@@ -3,7 +3,7 @@
 //
 //  There is no HDRI file in this engine and there does not need to be: the sky
 //  is already an analytic function, so the environment is captured from
-//  skyColour() itself. That means the lighting is never out of sync with the
+//  skyAmbient(), the same sky without the disc and with the skyline in it. That means the lighting is never out of sync with the
 //  background - when the weather engine turns the sky to storm grey, the
 //  ambient on the character goes grey in the same frame.
 //
@@ -57,7 +57,7 @@ float3 faceDirection(int face, float2 uv)
 // ------------------------------------------------------------ sky capture ---
 float4 PSSkyFace(VSOut i) : SV_Target
 {
-    return float4(skyColour(faceDirection((int)gIblGen.x, i.uv)), 1.0);
+    return float4(skyAmbient(faceDirection((int)gIblGen.x, i.uv)), 1.0);
 }
 
 // ------------------------------------------------------------- sampling -----

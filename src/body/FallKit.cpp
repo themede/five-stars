@@ -69,7 +69,7 @@ void writeShape(const Shape& s, const HumanRig& rig, Pose& pose) {
                              Quat::rotY(-side * s.roll[i]));
         set(rig.lowerarm[i], Quat::rotX(-s.elbow[i]));
         set(rig.hand[i], Quat::identity());
-        set(rig.thigh[i], Quat::rotX(-s.hip[i]) * Quat::rotZ(side * s.splay[i]));
+        set(rig.thigh[i], Quat::rotX(-s.hip[i]) * Quat::rotZ(side * s.splay[i]) * Quat::rotY(side * s.turnout[i]));
         set(rig.calf[i], Quat::rotX(s.knee[i]));
         set(rig.foot[i], Quat::rotX(s.ankle[i]));
         set(rig.toe[i], Quat::identity());

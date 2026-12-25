@@ -37,11 +37,15 @@
 
 namespace pm {
 
+struct ConvexShape;
+
 enum class StaticKind : uint8_t { Box, OBox, Capsule, Tri };
 
 // Surface the shape is made of. The table of what each one means lives in
 // PhysMaterial.h; the shapes only carry the index.
 struct StaticShape {
+    // flags: bit 0 - switched off; bits 1..3 - the edge from corner k to the
+    // next is a seam of the mesh, not an edge (build() finds them).
     StaticKind kind = StaticKind::Box;
     uint8_t    material = 0;
     uint16_t   flags = 0;
@@ -127,12 +131,26 @@ public:
     float groundAt(float x, float z) const;
     Vec3  groundNormal(float x, float z) const;
 
-    // Segment cast against everything (rounds, line of sight, a foot probe).
+    // Segment cast against everything (rounds, line of sight, a foot probe):
+    // where it comes in, exactly. depth is 0, or 1 if it started inside.
+    // Moving bodies as well: Query.h.
     bool raycast(const Vec3& from, const Vec3& to, SurfaceHit& out) const;
+    // Every enabled shape whose bounds, grown by `half`, the way meets within
+    // the share `upto` of it (0..1), near ones first by and large. `seen` may
+    // bring `upto` nearer. Takes no memory, so any number may ask at once.
+    using Seen = void (*)(void* user, int shape, float& upto);
+    void along(const Vec3& from, const Vec3& way, const Vec3& half, float& upto, Seen seen, void* user) const;
+    // Balls at from + pts[i], together, against the ground: the share of the
+    // way where the first of them touches (within `t` as given). The point
+    // comes back relative to `from`.
+    bool castGround(const Vec3& from, const Vec3& way, const Vec3* pts, const float* rad, int n, float& t, SurfaceHit& out) const;
 
     int count() const { return (int)m_shapes.size(); }
     float cellSize = 64.0f;            // m; set before adding anything
     const StaticShape& shape(int i) const { return m_shapes[(size_t)i]; }
+    // The same as a convex shape about the point `origin` (Collide.h).
+    void shapeAt(int i, const Vec3& origin, ConvexShape& out) const;
+    uint8_t groundMaterial() const { return m_groundMat; }
     const std::vector<StaticEdge>& edges() const { return m_edges; }
     bool hasGround() const { return m_hasGround; }
     void setNoGround() { m_hasGround = false; }
@@ -160,6 +178,7 @@ private:
     int  cellAt(int ix, int iz, bool make);
     int  buildNode(Cell& c, int first, int count, int depth);
     void buildCell(Cell& c);
+    void findSeams(const std::vector<size_t>& cells);
     template <class F> void forCells(const Vec3& lo, const Vec3& hi, F f) const;
 
     std::vector<StaticShape> m_shapes;

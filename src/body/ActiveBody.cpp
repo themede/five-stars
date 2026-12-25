@@ -343,6 +343,7 @@ void ActiveBody::park() {
 }
 
 void ActiveBody::release() {
+    slick(0.0f);
     if (!m_active) return;
     m_active = false;
     park();
@@ -629,7 +630,7 @@ void ActiveBody::flattenFoot(int side, PartState& s) const {
     cand.clear();
     const Vec3 reach(length(half));
     w.query(s.x - reach, s.x + reach, cand);
-    for (int it = 0; it < 3; ++it) {
+    for (int it = 0; it < 6; ++it) {
         Vec3 r;
         float depth = 0.003f;
         for (int c = 0; c < 8; ++c) {
@@ -640,7 +641,7 @@ void ActiveBody::flattenFoot(int side, PartState& s) const {
             for (int k : cand) if (w.sphereVs(k, p, 0.0f, 0.0f, h)) take();
         }
         const float lever = lengthXZ(r);
-        if (lever < 0.05f) break;
+        if (lever < 0.02f) break;
         s.q = normalize(fromRotVec(normalize(cross(r, Vec3(0, 1, 0))) * std::min(depth / lever, 0.4f)) * s.q);
         s.x = ankle + rotate(s.q, m_centre[(int)f]);
     }
@@ -1115,6 +1116,7 @@ void ActiveBody::beforeStep(float stepDt) {
         }
     if (blending) placeJoints(smoothstep01(m_age / cfg.blendIn));
     m_age += stepDt;
+    if (m_slick > 0.0f && (m_slick -= stepDt) <= 0.0f) slick(0.0f);
     if (!asleep()) {
         setMotors();
         applyReach(stepDt);
@@ -1165,6 +1167,18 @@ void ActiveBody::afterStep(float stepDt) {
 }
 
 bool ActiveBody::asleep() const { return m_active && !m_world->rigids().groupAwake(m_group); }
+void ActiveBody::slick(float seconds) {
+    if (!m_active) return;
+    m_slick = seconds;
+    for (Part p : { Part::FootL, Part::FootR })
+        m_world->rigids().body(m_body[(int)p]).friction = seconds > 0.0f ? 0.02f : m_proto[(int)p].friction;
+}
+void ActiveBody::sleep() {
+    if (!m_active || asleep()) return;
+    m_world->rigids().sleepGroup(m_group);
+    // What it holds now is what it sleeps with, or the next goal is news to it.
+    for (int j = 0; j < kJoints; ++j) m_sleptWith[j] = m_asked[j];
+}
 void ActiveBody::wake() { if (m_active) m_world->rigids().wakeGroup(m_group); }
 
 void ActiveBody::impulse(Part p, const Vec3& J, const Vec3& at) {
@@ -1306,7 +1320,12 @@ void ActiveBody::writePose(Pose& out) const {
     }
     const RigidBody& pel = rs.body(m_body[0]);
     Vec3 hip = pel.x + pel.v * lead - rotate(part[0], m_centre[0]);
-    for (int i = 0; i < kPartCount; ++i) part[i] = normalize(part[i] * slerp(m_twist0[i], Quat::identity(), s));
+    for (int i = 0; i < kPartCount; ++i) {
+        // A foot taken at the push-off may be sixty degrees off its part (flattenFoot):
+        // that takes its time, or the toes whip round.
+        const float off = length(rotVec(m_twist0[i])), slow = std::max(off / 0.28f, 1.0f);
+        part[i] = normalize(part[i] * slerp(m_twist0[i], Quat::identity(), smoothstep01(m_age / (cfg.blendIn * slow))));
+    }
 
     // The root is the character's place: under the hips, facing where the
     // chest faces.

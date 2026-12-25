@@ -28,8 +28,14 @@
 #include "../anim/Locomotion.h"
 #include "../anim/Knockdown.h"
 #include "../anim/Melee.h"
+#include "../touch/BodyContact.h"
+#include "../touch/Brush.h"
+#include "../touch/Fist.h"
+#include <memory>
 #include "../anim/Skeleton.h"
+#include "../touch/Underfoot.h"
 #include "Pedestrian.h"
+#include "WetBody.h"
 
 namespace pm {
 
@@ -38,6 +44,7 @@ class BodyWounds;
 // Axis aligned world block. Only blocks that actually sit at body height are
 // solid - a high roof is something you walk under, not into.
 struct Obstacle {
+    static constexpr float kFloorMax = 2.70f;   // the top of anything lower can be stood on: 1.35 of a man of 1.96 m and a bit
     Vec3 center, half;
     bool blocksBody() const {
         float top = center.y + half.y, bottom = center.y - half.y;
@@ -49,12 +56,40 @@ struct Obstacle {
 // landed; the rest is there so a HUD or a sound can tell a jab from a hook
 // that put somebody on the pavement.
 struct PunchHit {
+    int   by = -1;             // who threw it, 0 = the player
     int   entity = -1;         // who took it, -1 = nobody was in the way
     bool  guarded = false;
     bool  staggered = false;
     bool  knockedDown = false;
     float damage = 0.0f;
+    float took = 0.0f;         // health it really cost them: nothing left, nothing taken
+    bool  fatal = false;       // this one took the last of it
     Vec3  where;
+};
+
+// The player's body for the fists: entity 0 is not in the crowd. All of it lives
+// in main and outlives the crowd.
+struct CrowdPlayer {
+    const HumanRig* rig = nullptr;
+    const Physique* phys = nullptr;
+    Pose*      pose = nullptr;
+    Melee*     fists = nullptr;
+    FistState* aim = nullptr;
+    float      yaw = 0.0f;              // refreshed every frame
+    bool       hands = false;           // unarmed and free to fight
+    bool       present = true;          // a body in the street: not in a car
+};
+
+// What a push between two people is worth: docs/touch/bump.md, "Numbers".
+struct PushConfig {
+    float felt    = 0.40f;      // m/s given to the body: under this it is a shoulder, Brush's
+    float legs    = 1.15f;      // whoever runs into you goes on pushing: a bit over the plain share
+    float most    = 3.0f;       // m/s, nobody hands over more on foot: a fall, not a flight
+    float runs    = 2.4f;       // m/s: a pedestrian this fast runs into people, slower ones go round
+    float aside   = 0.70f;      // m/s: pressed on, they step out of his way this fast
+    float again   = 0.70f;      // s before they can be run into anew: one meeting is one push
+    float player  = 0.70f;      // of his own share the player really loses
+    float cross   = 0.45f;      // m/s of push they still have something to say about
 };
 
 struct Actor {
@@ -63,7 +98,14 @@ struct Actor {
     Character  ctrl;
     Locomotion loco;
     Knockdown  fall;            // owns the body while it is off its feet
+    Underfoot  under;           // the feet over whoever lies in the way
     Melee      fists;
+    Brush      brush;           // shoulders, arms and head against other people
+    FistState  aim;             // what the fists are aimed at, on a living body
+    // The part that was hit gives way. By pointer, so that who includes the
+    // crowd does not include body/HitReact.h with it.
+    // Empty = no reaction; the contact and the count do not need it.
+    std::shared_ptr<HitReact> react;
     Pose       pose;
     std::vector<Mat4> bones;
 
@@ -75,6 +117,9 @@ struct Actor {
     Vec3  goal;
     float goalTimer = 0.0f;
     float idleTimer = 0.0f;
+    bool  held = false;         // stands where they are, for staged pictures; hit, they still fight or run
+    bool  unaware = false;      // on the phone: does not see anybody coming
+    Vec3  heldGo;               // ... or walks this way at this speed, m/s
     int   gait = 1;
     float speedMul = 1.0f;
     // What the legs are actually being asked for, after the avoidance has had
@@ -82,7 +127,22 @@ struct Actor {
     // snapped, so a side-step is a curve and not a twitch. Its length is the
     // throttle - it shrinks through a reversal, which is the pivot.
     Vec3  steer;
+    float steerPace = 1.45f;    // ... and that speed, m/s
     float passBias = 0.0f;      // which way round the last obstacle, + = right
+    // Which side each of the people met lately is being passed on. Decided once
+    // per meeting: chosen anew every frame, two shoulders swap sides for ever.
+    struct Pass { int who = -1; float side = 0.0f; float t = 0.0f; };
+    Pass  passing[6];
+    Vec3  aside;                // the step aside being taken, m/s, eased
+    float easeOff = 1.0f;       // ... and how far the pace is held back, eased
+    Vec3  passAt;               // ... and where that obstacle stands
+    // The boxes standing about, by index: see Crowd::avoidance.
+    std::vector<int> nearBy;
+    const std::vector<Obstacle>* nearFrom = nullptr;
+    size_t nearOf = 0;
+    Vec3  nearAt;
+    float nearReach = 0.0f;
+    int   nearAge = 0;
     float stuckT = 0.0f;        // seconds pushing without getting anywhere
     float carHitT = 0.0f;       // seconds before a car can hit them again
     int   hitByRider = -1;      // who was driving whatever hit them THIS frame
@@ -100,9 +160,12 @@ struct Actor {
 
     // reactions
     float health = 100.0f;
-    float flinch = 0.0f;        // 0..1, fades out
     float fleeTimer = 0.0f;
     Vec3  fleeFrom;
+    Vec3  fleeDir;              // the way out they picked ...
+    float fleePick = 0.0f;      // ... and seconds until they look again
+    float scareT = 0.0f;        // seconds until a shot they heard sinks in
+    Vec3  scareFrom;
 
     // fighting
     float nerve = 0.5f;         // 0 = runs from everything, 1 = swings at anyone
@@ -111,8 +174,17 @@ struct Actor {
     float foeTimer = 0.0f;      // how much longer they are interested
     float punchTimer = 0.0f;    // the beat between their punches
     float baseStepSpeed = 2.6f; // what their balance is worth when unhurt
+    float pushedT = 0.0f;       // s until the same push counts again
+    float upset = 0.0f;         // how hard they were pushed, m/s, until they are steady again
+    float huffT = 0.0f;         // s left of standing there and asking what that was ...
+    float huff = 0.0f;          // ... 0..1, the arms of it
+    Vec3  huffAt;               // ... of whom, world
+    int   huffWho = -1;
     Vec3  glanceAt;             // who they just bumped, world
     float glanceT = 0.0f;       // seconds left looking there
+
+    // The rain: how wet they are and what they are doing about it.
+    RainMind rain;
 
     float mass() const { return phys.mass; }
     Vec3 pos() const { return ctrl.state().pos; }
@@ -124,6 +196,8 @@ struct Actor {
 
 class Crowd {
 public:
+    // The mesh they are drawn with has finger joints: fists are the drawer's work.
+    bool fingers = false;
     // `meshRig` is the rig the body MESH was built around. Each actor builds
     // its own rig at its own height and the mesh is scaled onto it, so one
     // mesh covers every body in the crowd.
@@ -155,6 +229,15 @@ public:
     // that T-bones the driver's door has hit the CAR, and it must not also
     // knock the driver over inside it.
     void setPlayerAboard(bool aboard) { m_playerAboard = aboard; }
+    // The body the player is drawn with, so that people step over it too; set
+    // every frame before resolve(). Null: the player is out of it (swimming, in
+    // a car). `raised` is their Underfoot::raised().
+    void setPlayerGround(const HumanRig* rig, Pose* pose, float raised) {
+        m_playerRig = rig; m_playerPose = pose; m_playerRaised = raised;
+    }
+    const FloorPeople& floor() const { return m_floor; }
+    // Who met whom in the last resolve(). a and b are actor numbers; count() is the player.
+    const std::vector<BodyTouch>& touches() const { return m_bodies.touches(); }
 
     // The same (user, x, z) height the player's gait already reads. Without
     // it every NPC sole sits on one plane, so a beach or a kerb is walked
@@ -166,9 +249,25 @@ public:
     // come from it so a beach walk is a beach walk for everybody, not a
     // yard with a different Y.
     void setGround(const Ground* g) { m_ground = g; }
+    // What carries people who fall (game/CrowdFall.h), made by the game. After init().
+    using FallMaker = std::shared_ptr<FallBody> (*)(void* user, Actor& a);
+    void setFallBodies(FallMaker make, void* user);
+    // How people get up (body/Rise.h, made by the game). Again whenever a body changes size.
+    using RiseMaker = std::shared_ptr<RiseHook> (*)(void* user, const Actor& a);
+    void setRise(RiseMaker make, void* user);
+    // How a trip or a slip is caught (body/Recover.h). Same rules.
+    using StepMaker = std::shared_ptr<StepHook> (*)(void* user, const Actor& a);
+    void setSteps(StepMaker make, void* user);
     void setWeatherTraction(float t) { m_weatherT = clampf(t, 0.05f, 1.20f); }
     void setWind(const Vec3& airVel) { m_wind = Vec3(airVel.x, 0.0f, airVel.z); }
     void setRain(float r) { m_rain = saturate(r); }
+    // The rain and the street's water, person by person. Null, or `on` false
+    // with everybody dry: the crowd is what it was without it, to the last bit.
+    // With it setRain() is not read: a roof is over somebody, not over all.
+    void setRainWorld(const RainWorld* w) { m_wetWorld = w; }
+    // Once a frame, when every wheel and shoe has pushed its water: who was
+    // standing in the way of it.
+    void meetSpray(float dt);
 
     // Spread everybody over the pavements around a point, as a starting state.
     void populate(const Vec3& around, float radius);
@@ -197,15 +296,33 @@ public:
 
     // 3. animate on the corrected positions, so the feet never lag a push.
     void animate(float dt);
+    // 3b. shoulders, arms and heads of whoever is close, the player included
+    //     (null = nobody), then the matrices to draw with. After everybody's
+    //     gait and fists, the player's too.
+    void touch(float dt, const BrushBody* player = nullptr);
 
     // 4. every fist that is live this frame against every body in its way -
     //    the player's fists against the crowd, and the crowd's against the
     //    player. Runs after animate() for the same reason resolve() runs after
     //    think(): a punch is thrown by the pose, so the pose has to exist.
-    //    Returns the damage the player took.
-    float resolveFight(Character& player, Knockdown& playerFall, Melee& playerFists,
+    //    What the player took is already off `playerHealth` when it returns.
+    void  resolveFight(Character& player, Knockdown& playerFall, Melee& playerFists,
                        const Physique& playerBody, float& playerHealth,
                        BodyWounds* playerWounds = nullptr);
+    // Every blow the last resolveFight() landed, and whose it was: the crowd
+    // fights among itself, so a health bar that went down names nobody.
+    const std::vector<PunchHit>& punches() const { return m_punches; }
+
+    // Without it nobody can hit the player and the player aims at nothing.
+    void setPlayerBody(const CrowdPlayer& p);
+    // The button: at whoever stands before the camera, else at the air.
+    // A shot at `at` that carries `radius` metres: those near run from it.
+    void alarm(const Vec3& at, float radius);
+    void playerPunch(bool heavy, const Vec3& look);
+    // Every frame before the player's Melee::update.
+    void playerAim(float dt);
+    // And after it, on the finished pose: what a blow did to them.
+    void playerReact(float dt);
 
     // One strike against the crowd, from whoever threw it. Exposed because the
     // player is not in the crowd and has to come in through the front door.
@@ -231,6 +348,11 @@ public:
     int staggering() const;
     int fighting() const;
 
+    // What the world and the parked cars took out of the player in the last
+    // resolve(), m/s, and which way it faced. 0 = he touched nothing.
+    float       playerInto() const { return m_playerInto; }
+    const Vec3& playerWall() const { return m_playerWall; }
+
     // Separations applied last resolve() - a debug readout, not state.
     int    contacts() const { return m_contacts; }
     // Of those, how many were against a car; how many cars actually hit
@@ -251,6 +373,8 @@ public:
 
     float areaRadius = 26.0f;
 
+    PushConfig push;
+
     // Readouts, not state: how many are in the roadway this instant, and how
     // many are stood at a kerb waiting to be.
     int   inRoadway() const;
@@ -261,22 +385,35 @@ private:
     float rndRange(float a, float b);
     Vec3  pickGoal();
     bool  canPlace(const Actor& actor, const Vec3& spot) const;
-    void  pushApart(Character& a, float ra, float ma, Character& b, float rb, float mb);
-    float pushOutOfWorld(Character& c, float r, Vec3* outN = nullptr);
-    void  impactWall(Character& body, Knockdown& fall, float height,
-                     float into, const Vec3& n);
-    void  bowlInto(Character& hitter, float hitterMass,
-                   Character& victim, Knockdown& victimFall, float victimChest,
-                   float reach, Actor* victimActor = nullptr);
+    // `outTop`: how high above the feet the thing that took the most ends.
+    float pushOutOfWorld(Character& c, float r, Vec3* outN = nullptr, float* outTop = nullptr);
+    // Who ran into whom this frame, and what it does to both (docs/touch/bump.md).
+    void  pushes(Character& player, float playerMass, Knockdown* playerFall);
+    bool  runsBlind(const Actor& a) const;
+    void  steady(Actor& a);             // on their feet again after a push
     void  pushOutOfRoad(Actor& a);
-    void  meetCars(Character& body, float radius, float height, Knockdown* fall,
+    void  meetCars(Character& body, float radius, Knockdown* fall,
                    int entity, Actor* actor, float dt, float& hitT);
-    Vec3  avoidance(const Actor& a, int self, const Vec3& want, float pace,
+    void findRoomAtKerb(Actor& a) const;
+    Vec3 wayOut(const Actor& a) const;
+    Vec3 alongFaces(const Actor& a, Vec3 step, const Vec3& dir) const;
+    Vec3  avoidance(Actor& a, int self, const Vec3& want, float pace,
                     const Vec3& playerPos, const Vec3& playerVel,
                     float playerRadius, float& brake, float& passBias,
                     float horizon = 3.2f) const;
     void  startFight(Actor& a, int foe, const Vec3& foePos);
+    // The rain, all in one place at the end of Crowd.cpp.
+    bool  raining() const { return m_wetWorld && m_wetWorld->on; }
+    void  feelRain(Actor& a, float dt);
+    bool  rainErrand(Actor& a, float dt, const Vec3& p, Vec3& desired, int& gait, float& stroll);
+    void  leaveShelter(Actor& a, float again);
+    float roundPuddle(Actor& a, const Vec3& dir, float pace, bool keepKerb, float dt) const;
+    void  rainArm(Actor& a, float dt);
     void  plantOnGround(Actor& a);
+    bool  shapeOf(int entity, BodyShape& out);
+    void  skin(Actor& a);
+    void  offended(Actor& a, int attacker, const Vec3& attackerPos, float attackerMass,
+                   const PunchHit& h);
 
     HumanRig* m_rig = nullptr;          // the mesh's rig, not anybody's body
     Locomotion::HeightFn m_heightFn = nullptr;
@@ -286,6 +423,7 @@ private:
     const Ground* m_ground = nullptr;
     float m_weatherT = 1.0f;
     float m_rain = 0.0f;
+    const RainWorld* m_wetWorld = nullptr;
     Vec3  m_wind;
     std::vector<Actor> m_actors;
     const std::vector<Obstacle>* m_obs = nullptr;
@@ -294,8 +432,25 @@ private:
     int m_contacts = 0;
     int m_carContacts = 0, m_carHits = 0, m_runOvers = 0;
     float m_playerCarHitT = 0.0f;
+    float m_playerInto = 0.0f;
+    Vec3  m_playerWall;
     bool  m_playerAboard = false;
+    FloorPeople m_floor;                 // who is on the ground, this frame
+    std::vector<FloorMan> m_floorMen;
+    const HumanRig* m_playerRig = nullptr;
+    Pose*           m_playerPose = nullptr;
+    Pose            m_noPose;            // whoever has none is a cylinder
+    BodyParting     m_bodies;
+    float           m_playerPushedT = 0.0f;
+    struct { bool on; Vec3 at, n; float dv; Vec3 face; } m_playerJolt = {};     // for the player's Brush, in touch()
+    std::vector<BrushBody> m_brushBodies;
+    float           m_playerRaised = 0.0f;
     Vec3 m_playerPos;
+    CrowdPlayer m_hero;
+    std::shared_ptr<HitReact> m_heroReact;
+    int   m_heroFoe = -1;
+    std::vector<PunchHit> m_punches;     // of the last resolveFight
+    float m_dt = 1.0f / 60.0f;          // of the last animate, for resolveFight
 };
 
 } // namespace pm

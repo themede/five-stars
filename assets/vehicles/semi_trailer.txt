@@ -1,0 +1,224 @@
+vehicle 1
+name semi_trailer
+class trailer
+frame ladder
+powertrain none
+mass 7200
+cg 0 1.62 1.39028
+size 13.6 2.55 4
+clearance 0.32
+front 9.3
+brake_delay 0.4
+
+axle 1.31
+    track 2.04
+    tyre 0.53 0.385
+    brake 0.33333
+    load 1967
+    rated 9000
+    spring solid_air
+    wheel 180
+
+axle 0
+    track 2.04
+    tyre 0.53 0.385
+    brake 0.33333
+    handbrake
+    load 1967
+    rated 9000
+    spring solid_air
+    wheel 180
+
+axle -1.31
+    track 2.04
+    tyre 0.53 0.385
+    brake 0.33333
+    handbrake
+    load 1967
+    rated 9000
+    spring solid_air
+    wheel 180
+
+part rails
+    kind frame
+    at 0 1.28 2.51
+    half 0.5 0.08 6.75
+    kg 1124.5
+    of high_steel
+
+part beams
+    kind frame
+    on rails
+    at 0 1.045 0.35
+    half 0.5 0.165 4.55
+    kg 628.3
+    of high_steel
+
+part box
+    kind cargo_box
+    on rails
+    at 0 2.68 2.53
+    half 1.275 1.32 6.77
+    kg 2835.2
+    of aluminium
+    held bolted 60000
+    point -0.5 1.36 8.9
+    point 0.5 1.36 8.9
+    point -0.5 1.36 7.07143
+    point 0.5 1.36 7.07143
+    point -0.5 1.36 5.24286
+    point 0.5 1.36 5.24286
+    point -0.5 1.36 3.41429
+    point 0.5 1.36 3.41429
+    point -0.5 1.36 1.58571
+    point 0.5 1.36 1.58571
+    point -0.5 1.36 -0.24286
+    point 0.5 1.36 -0.24286
+    point -0.5 1.36 -2.07143
+    point 0.5 1.36 -2.07143
+    point -0.5 1.36 -3.9
+    point 0.5 1.36 -3.9
+
+part door_back_l
+    kind door
+    on box
+    at -0.6325 2.67 -4.27
+    half 0.6225 1.25 0.03
+    kg 115
+    of aluminium
+    side left
+    held hinged 25000
+    point -1.24 1.7 -4.27
+    point -1.24 3.6 -4.27
+    axis 0 1 0
+    open 1.6
+    latch -0.03 1.45 -4.27
+    latch -0.03 3.89 -4.27
+    latched 20000
+
+part skirt_l
+    kind side_skirt
+    on box
+    at -1.23 0.915 3.375
+    half 0.02 0.415 1.375
+    kg 42
+    of aluminium
+    side left
+    held bolted 8000
+    point -1.23 1.32 2.1
+    point -1.23 1.32 3.38
+    point -1.23 1.32 4.65
+
+part door_back_r
+    kind door
+    on box
+    at 0.6325 2.67 -4.27
+    half 0.6225 1.25 0.03
+    kg 115
+    of aluminium
+    side right
+    held hinged 25000
+    point 1.24 1.7 -4.27
+    point 1.24 3.6 -4.27
+    axis 0 -1 0
+    open 1.6
+    latch 0.03 1.45 -4.27
+    latch 0.03 3.89 -4.27
+    latched 20000
+
+part skirt_r
+    kind side_skirt
+    on box
+    at 1.23 0.915 3.375
+    half 0.02 0.415 1.375
+    kg 42
+    of aluminium
+    side right
+    held bolted 8000
+    point 1.23 1.32 2.1
+    point 1.23 1.32 3.38
+    point 1.23 1.32 4.65
+
+part kingpin
+    kind hitch
+    on rails
+    at 0 1.16 7.7
+    half 0.25 0.05 0.25
+    kg 32
+    of steel
+    held bolted 250000
+
+part legs
+    kind landing_gear
+    on rails
+    at 0 0.78 5.1
+    half 0.66 0.44 0.1
+    kg 115
+    of steel
+    held bolted 70000
+    point -0.5 1.2 5.1
+    point 0.5 1.2 5.1
+
+part axle_0
+    kind axle
+    on beams
+    at 0 0.53 1.31
+    half 0.8075 0.0901 0.106
+    kg 330
+    of iron
+    held mounted 200000
+    point -0.5 0.6201 1.31
+    point 0.5 0.6201 1.31
+
+part axle_1
+    kind axle
+    on beams
+    at 0 0.53 0
+    half 0.8075 0.0901 0.106
+    kg 330
+    of iron
+    held mounted 200000
+    point -0.5 0.6201 0
+    point 0.5 0.6201 0
+
+part axle_2
+    kind axle
+    on beams
+    at 0 0.53 -1.31
+    half 0.8075 0.0901 0.106
+    kg 330
+    of iron
+    held mounted 200000
+    point -0.5 0.6201 -1.31
+    point 0.5 0.6201 -1.31
+
+part underrun
+    kind underrun_bar
+    on beams
+    at 0 0.67 -4.19
+    half 1.22 0.21 0.06
+    kg 75
+    of steel
+    held bolted 90000
+    point -0.5 0.87 -4.18
+    point 0.5 0.87 -4.18
+
+part tail_l
+    kind tail_lamp
+    on underrun
+    at -0.96 0.76 -4.26
+    half 0.22 0.07 0.04
+    kg 3
+    of plastic
+    side left
+    held bolted 3000
+
+part tail_r
+    kind tail_lamp
+    on underrun
+    at 0.96 0.76 -4.26
+    half 0.22 0.07 0.04
+    kg 3
+    of plastic
+    side right
+    held bolted 3000

@@ -91,6 +91,7 @@ struct Surface {
     float  reflectance;   // dielectric F0 knob, 0.5 = the usual 4%
     float  sss;           // 0 opaque, 1 skin
     float  curvature;     // 1/metres, measured from the shading normal
+    float  soft;          // 1 a face: its photographs already hold some shade, so light wraps further
 };
 
 Surface makeSurface(float3 N, float3 worldPos, float3 baseColor,
@@ -105,6 +106,7 @@ Surface makeSurface(float3 N, float3 worldPos, float3 baseColor,
     s.ao        = saturate(ao);
     s.reflectance = 0.5;
     s.sss = 0.0;
+    s.soft = 0.0;
 
     // Curvature straight off the derivatives: how fast the normal turns per
     // metre of surface. It costs two fwidth calls and is what lets one lookup
@@ -160,6 +162,8 @@ float3 directLight(Surface s, float3 L, float3 lightColor, float shadow)
                            saturate(s.curvature / PM_SSS_MAX_CURVATURE));
         float3 wrapped = gSssLut.SampleLevel(gIblSamp, uv, 0).rgb;
         diffuseFall = lerp(diffuseFall, wrapped, s.sss);
+        float w = saturate((rawNoL + .42) / 1.42);
+        diffuseFall = lerp(diffuseFall, w * lerp(float3(1.0,.88,.81), float3(.94,.94,.94), w), s.soft * .55);
     }
 
     return (Fd * diffuseFall + Fr * NoL) * lightColor * shadow;
@@ -173,7 +177,7 @@ struct PunctualGPU
     float4 posRange;   // xyz position, w range
     float4 color;      // rgb colour, w intensity
     float4 dirInner;   // xyz spot direction, w cos(inner)
-    float4 cone;       // x cos(outer), y 1 if spot
+    float4 cone;       // x cos(outer), y 0 point, else 1 + source radius in metres
 };
 
 #define PM_MAX_SPOT_SHADOWS 8
@@ -201,9 +205,12 @@ cbuffer CBLights : register(b8)
 // Inverse square, windowed to zero at the light's range. The falloff of a real
 // point light never reaches zero, so some cutoff is unavoidable; without the
 // window the light would visibly pop off as a surface crosses the boundary.
-float distanceAttenuation(float d2, float range)
+// A source with a size stops getting brighter once it fills the view: a screen
+// ten metres wide is not a spark, and treating it as one burns a hole in
+// whatever stands next to it.
+float distanceAttenuation(float d2, float range, float radius)
 {
-    float inv = 1.0 / max(d2, 1e-4);
+    float inv = 1.0 / max(d2 + radius * radius, 1e-4);
     float t = saturate(d2 / (range * range));
     float window = saturate(1.0 - t * t);
     return inv * window * window;
@@ -276,7 +283,13 @@ float pointShadowFactor(int slot, float3 worldPos, float3 N, float3 lightPos)
 
 float3 evalPunctualLights(Surface s, float3 worldPos)
 {
-    float3 sum = 0.0;
+    float3 sum = 0.0, seen = 1.0;
+    [branch] if (rtOn(RT_LAMPS))
+    {
+        // One answer for all the lamps together: how much of what they send gets here.
+        int3 px;
+        if (rtPixelOf(worldPos, px)) seen = rtLight(px.xy, 1).rgb;
+    }
     int n = min((int)gLightCount.x, PM_MAX_LIGHTS);
 
     for (int i = 0; i < n; ++i)
@@ -289,7 +302,7 @@ float3 evalPunctualLights(Surface s, float3 worldPos)
         float d = sqrt(max(d2, 1e-8));
         float3 L = toL / d;
 
-        float atten = distanceAttenuation(d2, range);
+        float atten = distanceAttenuation(d2, range, max(gLights[i].cone.y - 1.0, 0.0));
 
         if (gLights[i].cone.y > 0.5)
         {
@@ -314,7 +327,7 @@ float3 evalPunctualLights(Surface s, float3 worldPos)
 
         sum += directLight(s, L, gLights[i].color.rgb * gLights[i].color.w, shadow) * atten;
     }
-    return sum;
+    return sum * seen;
 }
 
 // --------------------------------------------------------------------- IBL --
@@ -337,7 +350,22 @@ float3 specularDominantDir(float3 N, float3 R, float roughness)
     return normalize(lerp(N, R, factor));
 }
 
-float3 evalIBL(Surface s)
+float3 streetMirror(float3 wpos, float3 R, float lod, float crisp);
+
+// What the ray found in the mirror of this pixel, in place of the captured sky
+// and the invented street. w is how far to believe it: the ray went out for the
+// roughness the prepass wrote, and a rougher layer of the same pixel is not it.
+float4 rtMirror(float3 worldPos, float roughness)
+{
+    int3 px;
+    if (!rtOn(RT_MIRROR) || !rtPixelOf(worldPos, px)) return 0.0;
+    const float4 m = rtLight(px.xy, 0);
+    if (m.a < 1.0) return 0.0;
+    const float traced = m.a - 1.0;
+    return float4(m.rgb, (1.0 - smoothstep(0.26, 0.38, traced)) * (1.0 - smoothstep(0.12, 0.28, abs(traced - roughness))));
+}
+
+float3 evalIBL(Surface s, float3 worldPos)
 {
     float NoV = saturate(dot(s.N, s.V));
     float3 R  = reflect(-s.V, s.N);
@@ -350,6 +378,23 @@ float3 evalIBL(Surface s)
     float  lod = s.roughness * max(gIblParams.x - 1.0, 0.0);
     float3 Rd  = specularDominantDir(s.N, R, s.roughness);
     float3 pre = gSpecular.SampleLevel(gIblSamp, Rd, lod).rgb;
+    if (s.roughness < 0.34 && gCamFwd.w > 0.01)
+        pre = lerp(streetMirror(worldPos, Rd, lod, 0.3), pre, smoothstep(0.20, 0.34, s.roughness));
+    float occlusion = specularAO(NoV, s.ao, s.roughness);
+    [branch] if (gRt.x > 0.5)
+    {
+        int3 px;
+        if (rtOn(RT_AMBIENT) && rtPixelOf(worldPos, px))
+        {
+            const float3 all = rtLight(px.xy, 2).rgb;
+            irradiance *= all;
+            // A rough surface mirrors the same half of the world it gathers from.
+            pre *= lerp(1.0, all, smoothstep(0.10, 0.60, s.roughness) * 0.85);
+        }
+        const float4 m = rtMirror(worldPos, s.roughness);
+        pre = lerp(pre, m.rgb / max(gIblParams.y, 1e-3), m.a);
+        occlusion = lerp(occlusion, 1.0, m.a);
+    }
     float3 f0  = f0Of(s);
     float2 dfg = gBrdfLut.SampleLevel(gIblSamp, float2(NoV, s.roughness), 0).rg;
     float3 FssEss = f0 * dfg.x + dfg.y;
@@ -366,7 +411,7 @@ float3 evalIBL(Surface s)
     float3 kD = saturate(1.0 - specAlbedo);
     float3 diffuse = diffuseColorOf(s) * irradiance * (s.ao * kD);
 
-    return (diffuse + specular * specularAO(NoV, s.ao, s.roughness)) * gIblParams.y;
+    return (diffuse + specular * occlusion) * gIblParams.y;
 }
 
 // -------------------------------------------------------------- detail -----
@@ -374,11 +419,6 @@ float3 evalIBL(Surface s)
 //   rg  tangent space normal xy      b  roughness delta      a  cavity
 Texture2DArray gDetail     : register(t4);
 SamplerState   gDetailSamp : register(s2);
-
-// Screen space occlusion from the depth prepass: r = ambient occlusion,
-// g = contact shadow. Read by pixel, never filtered - it is already at full
-// resolution and already blurred.
-Texture2D gScreenAO : register(t5);
 
 // Perturbs the shading normal and modulates roughness and occlusion from the
 // detail map. This is where a lofted tube stops reading as a tube: the geometry
@@ -415,12 +455,6 @@ Texture2D gSurfAlbedo : register(t10);
 Texture2D gSurfNormal : register(t11);
 Texture2D gSurfOrm    : register(t12);
 
-// StreetFinish in Renderer.h. These use the existing material bindings.
-static const int SURFACE_ASPHALT = 32;
-static const int SURFACE_PAINT   = 64;
-static const int SURFACE_GRANITE = 128;
-static const int SURFACE_LAWN    = 256;
-
 // Returns the perturbed normal and folds the rest into the values passed in.
 // `uv` is in METRES, the same as the detail path, so one surface keeps its real
 // world scale across a mesh of any size.
@@ -436,6 +470,205 @@ float finishNoise(float2 uv)
     float b = lerp(weatherHash(p + float2(0,1)), weatherHash(p + 1.0), t.x);
     return lerp(a, b, t.y);
 }
+float finishFbm(float2 p)
+{
+    return finishNoise(p) * 0.55 + finishNoise(p * 2.3 + 17.0) * 0.30
+         + finishNoise(p * 5.1 + 41.0) * 0.15;
+}
+
+// What a street does to its own surfaces, at scales no tile can hold. Rain
+// draws soot down a wall in streaks, traffic splashes its foot, and paving
+// collects drinks, oil and chewing gum. In world metres, so it never repeats
+// with the tile and runs on across neighbouring blocks.
+void streetWear(float3 N, float3 wpos, inout float3 base, inout float roughness)
+{
+    float dist = distance(gCamPos.xyz, wpos);
+    if (abs(N.y) < 0.5)
+    {
+        float u = dot(wpos.xz, float2(N.z, -N.x));
+        float y = wpos.y;
+        float broad = finishFbm(float2(u * 0.21, y * 0.12));
+        float runs = finishNoise(float2(u * 2.7, y * 0.15))
+                   * finishNoise(float2(u * 8.3 + 5.0, y * 0.27 + 3.0));
+        float foot = exp(-max(y, 0.0) * 1.7)
+                   * (0.45 + finishNoise(float2(u * 1.9, y * 2.6)));
+        base *= lerp(1.10, 0.80, smoothstep(0.28, 0.74, broad));
+        base *= 1.0 - 0.34 * smoothstep(0.24, 0.62, runs);
+        base = lerp(base, dot(base, float3(0.3, 0.5, 0.2)) * float3(0.50, 0.45, 0.39),
+                    saturate(foot) * 0.62);
+        return;
+    }
+    float2 p = wpos.xz;
+    float broad = finishFbm(p * 0.17);
+    base *= lerp(0.86, 0.60, smoothstep(0.26, 0.76, broad));
+
+    float spill = finishFbm(p * 0.83 + 31.0);
+    float s = smoothstep(0.66, 0.76, spill);
+    base *= 1.0 - 0.30 * s;
+    roughness = saturate(roughness - 0.14 * s);
+
+    float near = 1.0 - smoothstep(14.0, 30.0, dist);
+    if (near > 0.0)
+    {
+        float2 cell = floor(p * 1.7);
+        float h = weatherHash(cell + 3.7);
+        if (h > 0.70)
+        {
+            float2 at = float2(weatherHash(cell + 11.0), weatherHash(cell + 29.0)) * 0.6 + 0.2;
+            float r = 0.012 + 0.017 * weatherHash(cell + 53.0);
+            float2 o = (frac(p * 1.7) - at) / 1.7;
+            float rim = r * (0.86 + 0.28 * finishNoise(p * 90.0));
+            float gum = (1.0 - smoothstep(rim * 0.72, rim, length(o))) * near;
+            base = lerp(base, base * 0.40 + 0.012, gum * 0.85);
+            roughness = lerp(roughness, 0.62, gum);
+        }
+    }
+}
+
+// The road between its kerbs. `road` is what RoadsRender put in the vertex
+// colour: metres from the centre line, and the lane width (0 on a junction).
+// Returns how much of a crack is here, for the paint that lies over it.
+float wanderLine(float2 q, float freq, float widthM)
+{
+    // Where a noise crosses its middle is a line that wanders; dividing by the
+    // slope makes it one width all the way instead of pooling where it is flat.
+    const float e = 0.12;
+    float n = finishNoise(q * freq);
+    float2 g = float2(finishNoise((q + float2(e, 0)) * freq) - n,
+                      finishNoise((q + float2(0, e)) * freq) - n) / e;
+    float d = abs(n - 0.5) / max(length(g), 0.50 * freq);
+    return 1.0 - smoothstep(widthM * 0.5, widthM * 1.3, d);
+}
+
+float roadWear(float3 wpos, float2 road, inout float3 base, inout float roughness, inout float ao)
+{
+    float2 p = wpos.xz;
+    base = lerp(dot(base, float3(0.3, 0.5, 0.2)).xxx, base, 0.35) * float3(1.66, 1.60, 1.52);
+
+    float broad = finishFbm(p * 0.09 + 5.0);
+    base *= lerp(1.18, 0.78, smoothstep(0.28, 0.72, broad));
+
+    if (road.y > 0.5)
+    {
+        // Tyres polish two tracks in every lane and leave the grit between
+        // them; engines drip down the middle.
+        float lane = frac(road.x / road.y + 100.0);
+        float off = abs(lane - 0.5) * road.y;
+        float wobble = (finishNoise(p * 0.21) - 0.5) * 0.35;
+        float t = (off - 0.86 + wobble * 0.4) / 0.30;
+        float track = exp(-t * t) * (0.55 + 0.7 * finishNoise(p * 0.37 + 9.0));
+        base *= 1.0 + 0.20 * track;
+        roughness -= 0.10 * track;
+        float o = (off + wobble * 0.3) / 0.27;
+        float oil = exp(-o * o) * smoothstep(0.34, 0.72, finishFbm(p * 0.55 + 3.0));
+        base *= 1.0 - 0.42 * oil;
+        roughness -= 0.10 * oil;
+    }
+
+    // Trenches cut and filled again: a rectangle of newer, darker mix with a
+    // bead of tar round it.
+    float2 cell = floor(p / float2(7.3, 9.1));
+    float h = weatherHash(cell + 71.0);
+    if (h > 0.66)
+    {
+        float2 size = float2(0.7 + 1.9 * weatherHash(cell + 13.0), 0.8 + 2.6 * weatherHash(cell + 29.0));
+        float2 at = (frac(p / float2(7.3, 9.1)) - 0.5) * float2(7.3, 9.1)
+                  - (float2(weatherHash(cell + 5.0), weatherHash(cell + 41.0)) - 0.5) * 1.6;
+        float2 q = abs(at) - size * 0.5 + (finishNoise(p * 3.1) - 0.5) * 0.05;
+        float edge = max(q.x, q.y);
+        float inside = 1.0 - smoothstep(-0.02, 0.0, edge);
+        base *= lerp(1.0, lerp(0.62, 0.84, weatherHash(cell + 97.0)), inside);
+        roughness += 0.05 * inside;
+        float bead = 1.0 - smoothstep(0.018, 0.040, abs(edge));
+        base = lerp(base, float3(0.020, 0.020, 0.022), bead * 0.8);
+        roughness = lerp(roughness, 0.42, bead * 0.8);
+    }
+
+    // Cracks wander where a noise crosses its middle; the wide ones have been
+    // sealed with tar, which shines.
+    float dist = distance(gCamPos.xyz, wpos);
+    float crack = 0.0, thin = 0.0;
+    float field = smoothstep(0.42, 0.60, finishNoise(p * 0.07 + 20.0)) * saturate(1.0 - dist / 70.0);
+    if (field > 0.01)
+    {
+        float2 q = p + (float2(finishNoise(p * 1.7), finishNoise(p * 1.7 + 37.0)) - 0.5) * 0.24
+                     + (float2(finishNoise(p * 7.0), finishNoise(p * 7.0 + 19.0)) - 0.5) * 0.07;
+        crack = wanderLine(q + 60.0, 0.31, 0.013 + dist * 0.0011) * field;
+        base = lerp(base, float3(0.030, 0.030, 0.032), crack * 0.70);
+        roughness = lerp(roughness, 0.48, crack * 0.7);
+    }
+    float worn = smoothstep(0.48, 0.66, finishNoise(p * 0.19 + 77.0)) * saturate(1.0 - dist / 24.0);
+    if (worn > 0.01)
+    {
+        float2 q = p + (float2(finishNoise(p * 9.0), finishNoise(p * 9.0 + 37.0)) - 0.5) * 0.09;
+        thin = max(wanderLine(q + 11.0, 1.1, 0.005 + dist * 0.0006),
+                   wanderLine(q + 83.0, 1.9, 0.004 + dist * 0.0006)) * worn;
+        base *= 1.0 - 0.60 * thin;
+        ao *= 1.0 - 0.35 * thin;
+    }
+    return max(crack, thin * 0.8);
+}
+
+// How much of a road marking is still there. Traffic takes it off the high
+// stones first, then in flakes, and tyres drag dirt across what is left.
+float paintLeft(float3 wpos)
+{
+    float2 p = wpos.xz;
+    float dist = distance(gCamPos.xyz, wpos);
+    float grit = finishNoise(p * 46.0) * 0.55 + finishNoise(p * 113.0) * 0.45;
+    grit = lerp(grit, 0.5, saturate(dist / 30.0));
+    float flakes = finishFbm(p * 2.6 + 13.0);
+    float worn = finishNoise(p * 0.33 + 90.0);
+    float left = 0.30 + 0.95 * flakes + 0.42 * grit - 0.62 * worn;
+    return smoothstep(0.36, 0.52, left);
+}
+
+// What stands across the street, as a smooth thing sees it. The environment
+// capture is one sky for the whole map; a window or a car door is in a street,
+// and most of what it mirrors is the building opposite. The facade is a guess -
+// brick, a grid of panes - but it has edges in the right places and it moves
+// as the eye does. gCamFwd.w is how built up the district is.
+float3 streetMirror(float3 wpos, float3 R, float lod, float crisp)
+{
+    [branch] if (rtOn(RT_MIRROR))
+    {
+        const float4 m = rtMirror(wpos, 0.08);
+        if (m.a > 0.5) return m.rgb / max(gIblParams.y, 1e-3);
+    }
+    float3 sky = gSpecular.SampleLevel(gIblSamp, R, lod).rgb;
+    float city = gCamFwd.w;
+    if (city <= 0.01 || R.y < -0.55) return sky;
+
+    float run = max(length(R.xz), 0.02);
+    float2 dir = R.xz / run;
+    float reach = lerp(40.0, 23.0, city);
+    float y = wpos.y + R.y / run * reach;
+    float2 q = wpos.xz + dir * reach;
+    float along = abs(dir.x) > abs(dir.y) ? q.y : q.x;
+    float block = floor(along / 19.0);
+    float side = floor((abs(dir.x) > abs(dir.y) ? dir.x : dir.y) * 0.5 + 0.5) * 31.0;
+    float seed = weatherHash(float2(block, side));
+    float height = lerp(9.0, 26.0 + 44.0 * seed, city);
+    float soft = lerp(6.0, 0.60, crisp);
+    float wall = (1.0 - smoothstep(height - soft, height + soft, y)) * smoothstep(-1.0, 0.6, y);
+    if (wall <= 0.001) return sky;
+
+    float lit = saturate(dot(-dir, gLightDir.xz)) * gLightColor.w * smoothstep(8.0, 30.0, y);
+    float tone = 0.11 + 0.17 * weatherHash(float2(block, side + 7.0));
+    float3 brick = tone * lerp(float3(1.12, 0.95, 0.80), float3(0.92, 0.98, 1.04),
+                               weatherHash(float2(block, side + 13.0)));
+    float3 face = brick * (gSky.rgb * 0.42 + gLightColor.rgb * lit * 0.26);
+    float2 grid = float2(along / 2.3, y / 3.4);
+    float2 f = abs(frac(grid) - 0.5);
+    float pane = (1.0 - smoothstep(0.27, 0.30 + 0.16 * (1.2 - crisp), f.x))
+               * (1.0 - smoothstep(0.25, 0.29 + 0.16 * (1.2 - crisp), f.y));
+    float room = weatherHash(floor(grid) + side);
+    float3 glass = gSky.rgb * (0.05 + 0.20 * room * room) * (0.65 + 0.7 * frac(grid.y))
+                 + float3(1.0, 0.72, 0.42) * gFog.w * step(0.58, room) * 0.26;
+    face = lerp(face, glass, pane * lerp(0.55, 1.0, crisp));
+    return lerp(sky, face, wall);
+}
+
 float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos,
                     inout float3 baseColor, inout float roughness,
                     inout float metallic, inout float ao)
@@ -443,24 +676,6 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
     if (gSurface.z < 0.5) return N;
     float2 st = uv * gSurface.x;
     int maps = (int)(gSurface.w + 0.5);
-    // Shift each course along its horizontal joint. Granite has sixteen
-    // courses per tile. Derivatives must ignore the offset across the joint.
-    float2 gradX = ddx(st), gradY = ddy(st);
-    if ((maps & SURFACE_GRANITE) != 0)
-        st.x += streetHash(float2(floor(st.y*16.0), 9.0));
-    // SurfacePattern in Surface.h. Move by complete units only, so the
-    // analytic brick bevels and all four maps share the same mortar joints.
-    // Gradients are from the continuous UVs above, including at a seam.
-    int patternId = (maps >> 12) & 15;
-    float2 continuous = st;
-    if (patternId==1 || patternId==2) {
-        float2 units = patternId==1 ? float2(10,30) : float2(4,8);
-        float row = floor(st.y*units.y);
-        st.x += floor(units.x*streetHash(float2(row,7.31))) / units.x;
-    } else if (patternId==3) {
-        float2 slab = floor(st*4);
-        st += floor(4*float2(streetHash(slab+3.7),streetHash(slab.yx-23.6)))*.25;
-    }
     bool modulate = gSurface.z > 1.5;
     float mean = max(gSurface.z - 2.0, 0.005);
     // The repeat sampler has anisotropy enabled. Let it see the full
@@ -468,32 +683,9 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
     // 1.5 on distant buildings made brick joints flicker as the camera moved.
     if (maps & 1)
     {
-        float3 c = gSurfAlbedo.SampleGrad(gDetailSamp, st, gradX, gradY).rgb;
-        baseColor = modulate ? baseColor * clamp(c / mean, 0.18, 3.0) : c;
-        if (patternId==1) {
-            // Restore the hue of the fired clay without tinting the mortar red.
-            float2 cell=continuous*float2(10,30);
-            cell.x+=.5*fmod(abs(floor(cell.y)),2);
-            float2 edge=(.5-abs(frac(cell)-.5))*float2(.24,.08);
-            float joint=1-smoothstep(.002,.006,min(edge.x,edge.y));
-            float fine=1-smoothstep(.004,.036,max(length(gradX),length(gradY))*2.4);
-            float kiln=streetHash(floor(cell)+13.63);
-            baseColor=lerp(baseColor,c*.81,.51+joint*fine*.44);
-            baseColor*=1+fine*(kiln-.5)*.28;
-        } else if (patternId==2) {
-            float2 block=continuous*float2(4,8);
-            block.x+=.5*fmod(abs(floor(block.y)),2);
-            float cut=streetHash(floor(block)+41);
-            float detail=1-smoothstep(.035,.14,max(length(gradX),length(gradY)));
-            baseColor=lerp(baseColor,c,.27)*lerp(1.0,.82+.36*cut,detail);
-            float rain=streetNoise(uv*float2(4.81,.43)+.34);
-            baseColor*=1-.23*smoothstep(.51,.91,rain)*abs(N.y-1);
-        } else if (patternId==3) {
-            // Patched pours and long, softer washes across many slabs.
-            float pour=streetHash(floor(continuous*4)-3);
-            float coverage=1-smoothstep(.05,.24,max(length(gradX),length(gradY)));
-            baseColor=lerp(baseColor,c,.51)*lerp(1.0,.83+.31*pour,coverage);
-        }
+        float3 c = gSurfAlbedo.Sample(gDetailSamp, st).rgb;
+        if (maps & 32) baseColor *= lerp(1.0, clamp(c / mean, 0.3, 2.0), 0.55);
+        else baseColor = modulate ? baseColor * clamp(c / mean, 0.18, 3.0) : c;
         if (maps & 8)
         {
             // Vary the light behind the panes, keeping frames unchanged.
@@ -505,7 +697,11 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
             if (variation > .84) room *= float3(1.68, 1.10, .65);
             baseColor *= lerp(1.0, room, glass);
         }
-        if (maps & 16)
+        if (maps & 64)
+        {
+            // Below, once the map has said how rough the surface is.
+        }
+        else if (maps & 16)
         {
             float2 p = wpos.xz + wpos.y * float2(0.47, 0.79);
             float patch = finishNoise(p * 0.34);
@@ -517,13 +713,20 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
 
     if (maps & 4)
     {
-        float3 orm = gSurfOrm.SampleGrad(gDetailSamp, st, gradX, gradY).rgb;
+        float3 orm = gSurfOrm.Sample(gDetailSamp, st).rgb;
         ao *= orm.r;
         // The map replaces the material's roughness rather than nudging it. A
         // scan measured this surface; the number in the material was a guess.
         roughness = orm.g;
         metallic = max(metallic, orm.b);
     }
+    // A mip averages the bumps away and leaves the polish of the flat it made
+    // of them: far walls and roads then shine like wet slate. The relief that
+    // can no longer be seen has to go into the roughness.
+    if ((maps & 2) && !(maps & 8))
+        roughness += (1.0 - roughness) * 0.42
+                   * smoothstep(1.5, 6.0, gSurfNormal.CalculateLevelOfDetailUnclamped(gDetailSamp, st));
+    if ((maps & 64) && !(maps & 128)) streetWear(N, wpos, baseColor, roughness);
 
     if (maps & 2)
     {
@@ -531,7 +734,7 @@ float3 applySurface(float3 N, float3 T, float handedness, float2 uv, float3 wpos
         // tangent is not exactly perpendicular to the normal being shaded with.
         T = normalize(T - N * dot(N, T));
         float3 B = cross(N, T) * handedness;
-        float2 nxy = (gSurfNormal.SampleGrad(gDetailSamp, st, gradX, gradY).rg * 2.0 - 1.0) * gSurface.y;
+        float2 nxy = (gSurfNormal.Sample(gDetailSamp, st).rg * 2.0 - 1.0) * gSurface.y;
         float  nz  = sqrt(saturate(1.0 - dot(nxy, nxy)));
         N = normalize(nxy.x * T + nxy.y * B + nz * N);
     }
@@ -635,12 +838,13 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
 
     Surface s = makeSurface(N, worldPos, baseColor, roughness, metallic, ao);
     s.sss = saturate(sss);
+    s.soft = saturate(sss - 1.0);
 
     float ndl = saturate(dot(s.N, gLightDir.xyz));
     float sh  = shadowFactor(worldPos, s.N, ndl) * screen.g;
 
     float3 c = directLight(s, gLightDir.xyz, gLightColor.rgb, sh);
-    c += evalIBL(s);
+    c += evalIBL(s, worldPos);
     // Lamps are not the sky. Ambient occlusion is "how much sky is blocked";
     // multiplying a headlight by it is what muddies a night street. Their own
     // shadow maps already decide whether the lamp reaches this pixel.
@@ -656,6 +860,31 @@ float3 shadeSurface(float3 N, float3 worldPos, float3 baseColor,
     c = applyWaterLight(c, worldPos, s.N, ndl * sh);
 
     return c;
+}
+
+// Lacquer over paint: a thin smooth dielectric that mirrors the street while
+// the colour underneath stays soft. One rough lobe cannot be both, which is why
+// a car painted with one looks moulded out of plastic.
+float3 clearCoat(float3 under, float3 N, float3 worldPos, float ao, float2 pixel, float polish)
+{
+    float3 V = normalize(gCamPos.xyz - worldPos);
+    float NoV = saturate(dot(N, V)) + 1e-4;
+    float F = (0.065 + 0.935 * pow(1.0 - NoV, 4.5)) * polish;
+    float3 env = streetMirror(worldPos, reflect(-V, N), 0.4, 0.45) * gIblParams.y;
+
+    float3 L = gLightDir.xyz;
+    float3 H = normalize(V + L);
+    float NoL = saturate(dot(N, L));
+    float3 sun = 0.0;
+    if (NoL > 0.0)
+    {
+        const float a = 0.0100;                 // roughness 0.1
+        float spec = D_GGX(saturate(dot(N, H)), a) * V_SmithGGXCorrelated(NoV, NoL, a)
+                   * F_Schlick1(saturate(dot(L, H)), 0.045, 1.0);
+        sun = gLightColor.rgb * min(spec, 60.0) * NoL * shadowFactor(worldPos, N, NoL)
+            * gScreenAO.Load(int3((int2)pixel, 0)).g * polish;
+    }
+    return under * (1.0 - F) + env * F * specularAO(NoV, ao, 0.1) + sun;
 }
 
 #endif

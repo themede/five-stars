@@ -305,7 +305,9 @@ static void testAnyAgeIsOneBody() {
         crown    = std::max(crown, (double)std::fabs(at[r.headEnd].y - p.phys.height));
         leg      = std::max(leg, (double)std::fabs(at[r.thigh[0]].y - p.phys.legLength()));
         shoulder = std::max(shoulder, (double)std::fabs(at[r.upperarm[0]].y - p.phys.shoulderHeight()));
-        arm      = std::max(arm, (double)std::fabs(at[r.upperarm[0]].y - at[r.handEnd[0]].y - p.phys.armLength()));
+        // hand_end is at the knuckles of the hand that is drawn; the fingertips
+        // are plan.hand under the wrist (placeJoints in Skeleton.cpp).
+        arm      = std::max(arm, (double)std::fabs(at[r.upperarm[0]].y - at[r.hand[0]].y + p.plan.hand - p.phys.armLength()));
         eye      = std::max(eye, (double)std::fabs(p.plan.eyeY - p.phys.eyeHeight()));
         if (w.age <= 16.0f) { grows = grows && p.phys.mass > lastMass; lastMass = p.phys.mass; }
 

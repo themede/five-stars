@@ -1,4 +1,5 @@
 #include "Wasted.h"
+#include "../core/KeyMap.h"
 #include "../render/DevUI.h"
 #include <cstdio>
 #include <cwchar>
@@ -72,10 +73,11 @@ void Wasted::draw(DevUI& ui, float screenW, float screenH) const {
     if (m_phase == WastedPhase::Alive && m_prompt[0]) {
         wchar_t w[48];
         asciiToWide(m_prompt, w, 48);
-        const float tw = ui.measureText(w);
+        const std::wstring own = keyMap().prompt(w);
+        const float tw = ui.measureText(own.c_str());
         ui.textAt(screenW * 0.5f - tw * 0.5f,
                   screenH - 52.0f * s,
-                  w, UiColor(0.85f, 0.88f, 0.92f, 0.84f));
+                  own.c_str(), UiColor(0.85f, 0.88f, 0.92f, 0.84f));
     }
 }
 

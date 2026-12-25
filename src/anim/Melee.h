@@ -22,8 +22,9 @@
 //
 //  It runs LAST, over a finished pose, exactly like the aim layer: it reads
 //  where the gait actually put the shoulder - breathing, footfall, lean - so
-//  the punch inherits all of it. It never touches the pelvis or the legs, so
-//  the body keeps walking underneath and the foot IK below is left alone.
+//  the punch inherits all of it. The hips turn and
+//  sink with it, but the feet stay where the gait planted them: the legs are
+//  seated again under the hips, and only the heel behind a blow comes up.
 // =============================================================================
 #pragma once
 #include <cstdint>
@@ -114,6 +115,15 @@ public:
     // Hands up. Costs nothing, blocks most of what lands on the arms, and you
     // cannot punch out of it - which is the whole trade.
     void setGuard(bool on) { m_wantGuard = on; }
+    // The hands are wanted for something else, a gun say: whatever they were
+    // doing they come down from where they are. Go on calling update() until
+    // raised() is false; reset() would drop them in one frame.
+    void drop();
+    bool raised() const { return m_arm[0].w > 0.004f || m_arm[1].w > 0.004f; }
+    // Would punch() with the next hand be taken? A button pressed too early is
+    // kept by whoever reads the buttons until this says yes.
+    bool ready() const { return m_cool <= 0.0f && !striking() && m_recoil <= 0.55f &&
+                                m_arm[nextHand()].phase == ArmPhase::Idle; }
     bool guarding() const { return m_guardW > 0.35f; }
     float guardWeight() const { return m_guardW; }
 
@@ -220,7 +230,11 @@ private:
         float t = 0.0f;          // seconds into the phase
         float dur = 0.1f;        // how long this phase lasts
         float ext = 0.0f;        // 0 = guard, 1 = full extension
-        float prevExt = 0.0f;
+        float from = 0.0f;       // ... when this phase began
+        float load = 0.0f;       // how far back it still was when the way home began
+        float w = 0.0f;          // how much of the arm is this layer's, 0 = the gait has it
+        float w0 = 0.0f;         // ... when the punch or the way home began
+        float up = 0.0f, rise = 0.1f;   // seconds since the button, and until it is all ours
         Vec3  fist;              // knuckles last frame, for the speed
         bool  hadFist = false;
         bool  spent = false;     // this swing has already hit something
@@ -228,6 +242,8 @@ private:
         bool  met = false;       // coming home from a body, not from thin air
         bool  rel = false;       // `held` is from the shoulder already
         bool  spotted = false;   // this swing was aimed at a place
+        float fit = 1.0f, sit = 0.0f;   // of the turn of the body there is room for; m to sit back
+        float outHeld = 1.0f;    // outShare when it met somebody
         float pull = 0.0f;       // 1 = still at `held`, 0 = home
         Vec3  held, heldDir;     // where it met somebody: world, then from the shoulder
     };
@@ -237,9 +253,20 @@ private:
     Vec3  fistTarget(const Arm& a, int hand, const CharacterState& cs,
                      const Pose& pose, float ext) const;
     Vec3  guardPoint(int hand, const Vec3& flat, const Pose& pose) const;
+    Vec3  inFront(const Vec3& aim, const Pose& pose, float most = 0.60f) const;
+    Vec3  loadBack(const Arm& a, int hand, const Vec3& flat, float ext) const;
+    void  next(Arm& a, ArmPhase to, float dur) const;
+    float recoverOf(PunchKind k) const;
+    float fullExt(PunchKind k) const;
+    float outOf(const Arm& a, float ext) const;
+    float loadOf(const Arm& a, float ext) const;
     Vec3  spotPath(const Arm& a, int hand, const Vec3& flat, const Pose& pose, float ext) const;
-    void  writeArm(Pose& pose, int hand, const Vec3& knuckles, const Vec3& fistAxis,
-                   const Vec3& pole, const Vec3& aim, float w) const;
+    float outShare(const Arm& a) const;
+    // `swivel`: how far the elbow is out from under the arm, radians. `pron`: the turn of the hand about the
+    // forearm, radians, 0 = thumb on the side of the biceps, + = palm down.
+    void  writeArm(Pose& pose, int hand, const Vec3& knuckles, float swivel, float pron,
+                   const Vec3& aim, float w, float dt);
+    void  driveBody(Pose& pose, const CharacterState& cs, float stance);
 
     HumanRig* m_rig = nullptr;
     Physique  m_phys;
@@ -255,12 +282,13 @@ private:
     float m_strain = 0.0f;
     float m_chain = 0.0f;
     bool  m_wantGuard = false;
-    float m_guardW = 0.0f;
+    float m_guardW = 0.0f, m_guardT = 0.0f;     // eased, and the ramp under it
     bool  m_hasTarget = false;
     Vec3  m_target = Vec3(0, 0, 1);
     bool  m_hasSpot = false;
     Vec3  m_spot;
     float m_open = 0.0f;
+    float m_readyT = 0.0f;
     float m_ready = 0.0f;        // the other hand stays up while one is out
     float m_clench[2] = { 0, 0 };
     float handLen(int hand) const;
@@ -269,10 +297,13 @@ private:
     float m_blockW[2] = { 0, 0 };
     Vec3  m_blockOff[2];         // from the shoulder, eased
 
-    // Torso drive. The shoulder does not arrive before the hip does, so the
-    // chest chases the punch through a spring and lands a beat behind it -
-    // that lag IS the kinetic chain.
-    Spring1 m_hipTwist, m_chestTwist, m_leanIn;
+    // The body behind the fist: hips over planted feet, the trunk on top of them
+    // a beat later, radians; how far it sinks into the knees, metres.
+    Spring1 m_hipTwist, m_chestTwist, m_leanIn, m_sink, m_sit;
+    float   m_turned = 0.0f;     // of the chest by this layer, this frame
+    // Which side the elbow is on, see elbowSide(): of the arm wanted, of the arm as it is.
+    struct ElbowTrack { Vec3 want, is; bool on = false; };       // in the chest's own axes
+    ElbowTrack m_elbow[2];
 
     uint32_t m_rng = 1u;
 };

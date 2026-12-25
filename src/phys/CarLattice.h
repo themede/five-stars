@@ -39,6 +39,7 @@
 #include <string>
 #include <vector>
 #include "Soft.h"
+#include "../vehicle/Drivetrain.h"   // kMaxWheels
 
 namespace pm {
 
@@ -83,6 +84,21 @@ struct CarDims {
     CarEngine engine = CarEngine::Front;
     CarProfile profile;               // the drawn body, when the lattice is skinned with it
 
+    // What can come off it, kg, each with all it carries (a door's window and
+    // mirror): it tugs at its latch and flies away with that weight. An
+    // ordinary car's, as vehicleDefOf has them; a def brings its own.
+    float doorKg[2] = { 32.7f, 26.6f };   // front, rear
+    float hoodKg = 17.0f;
+    float bumperKg[2] = { 9.0f, 8.0f };   // the covers: the beams behind are the body's
+    float radiatorKg = 9.0f;
+    float wheelKg = 18.0f;                // one, with its hub
+    float doorLatch = 16.0e3f;            // N it holds a door shut with
+
+    // Where the engine and the gearbox are, car axes, and what they weigh: the
+    // def's (carHangs), there is no other source for them.
+    struct Lump { Vec3 at, half; float kg = 0.0f; };
+    Lump engineBox, gearbox;
+
     // The inertia the chassis gives the same car (Chassis.cpp): pitch about
     // X, yaw about Y, roll about Z. The lattice must match it to 5%.
     Vec3 chassisInertia() const;
@@ -98,15 +114,25 @@ struct CarGroup {
 // code asks about.
 struct CarLattice {
     std::vector<CarGroup> groups;
-    int hubIn[4] = { -1, -1, -1, -1 };   // inner hub node
-    int hubOut[4] = { -1, -1, -1, -1 };  // outer hub node: the wheel, tyre sized
-    int strut[4] = { -1, -1, -1, -1 };   // body node the strut top sits on
+    int wheels = 4;                      // stations in use (VehicleDef::wheelCount)
+    int hubIn[kMaxWheels];               // inner hub node, -1 where there is none
+    int hubOut[kMaxWheels];              // outer hub node: the wheel, tyre sized
+    int strut[kMaxWheels];               // body node the strut top sits on
+    int wheelGroup[kMaxWheels];          // the group of each wheel's nodes
+    // The group each part of the VehicleDef became, by its index there; -1 for
+    // a part with no nodes of its own (it goes with its parent). Empty for a
+    // lattice that was not built from a def.
+    std::vector<int> groupOfPart;
+    CarLattice() { for (int k = 0; k < kMaxWheels; ++k) hubIn[k] = hubOut[k] = strut[k] = wheelGroup[k] = -1; }
     std::vector<int> engine;              // the block
     int bulkhead = -1;                    // middle of the firewall
     int pillarB[2] = { -1, -1 };          // foot of each B pillar: what crush is measured from
     std::vector<int> front;               // bumper beam
     std::vector<int> hood;
     std::vector<int> cabin;               // floor between the A and C pillars
+    // On a frame: its rails, front to back, four a station (left and right
+    // below, left and right above). Empty for a unibody.
+    std::vector<int> rails;
     // Door openings in the body: A low, A high, B low, B high (front doors);
     // B low, B high, C low, C high (rear). -1 where a car has no such door.
     int aperture[4][4] = { { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 } };
@@ -137,7 +163,7 @@ struct CarLattice {
     // How far the masses missed the chassis (worst of mass, centre of mass,
     // three inertias, as a share): 0 when the lattice can carry them.
     float fitMiss = 0.0f;
-    float fitMissEach[6] = {};   // mass, centre z, centre y, pitch, yaw, roll
+    float fitMissEach[7] = {};   // mass, centre z, centre y, pitch, yaw, roll, centre x
 
     int groupOf(const char* kind) const;  // first group of that kind, -1 if none
 };

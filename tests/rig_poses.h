@@ -23,7 +23,7 @@ struct RigSkin {
     std::vector<Vec3> p;
     const SkinMeshData* mesh = nullptr;
 
-    // Signed by the nearest triangle: + outside. `use` says which triangles
+    // How deep a point is in the skin: + inside. `use` says which triangles
     // count, by the bone that holds most of their first vertex.
     float distance(const Vec3& q, const std::function<bool(int)>& use = nullptr) const {
         // Inside or out is asked of the whole skin (how much of the sky it covers
@@ -146,7 +146,8 @@ struct PoseMaker {
     // The palm to a place on a bone: `at` in the reference body's metres from
     // that bone, stretched by the flesh of this person.
     void palm(int i, int bone, const Vec3& at, const Vec3& pole, const Quat& hand) {
-        const Vec3 f = r.plan.at(zoneOfBone(bone));
+        Vec3 f = r.plan.at(zoneOfBone(bone));
+        if (bone == r.head) f.y = r.headScale;
         const Vec3 on = p.worldPos[(size_t)bone] + rotate(p.worldRot[(size_t)bone], at * f);
         const Vec3 half = r.skel.bones[(size_t)r.handEnd[i]].bindLocalPos * 0.5f;
         solveTwoBoneIK(p, r.skel, r.upperarm[i], r.lowerarm[i], on - rotate(hand, half), pole, r.upperArmLen, r.forearmLen, 1.0f);

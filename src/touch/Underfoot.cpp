@@ -149,7 +149,11 @@ void FloorPeople::meet(float dt) {
                     p.y < b.floorY - 1.0f || p.y > b.floorY + 1.0f) continue;
                 if (w.low >= 0) bothLow(b, who, m_low[(size_t)w.low], w, dt);
                 else if (b.phase == FallPhase::Falling) falling(b, who, w, dt);
-                else if (b.lying()) walker(b, w, dt);
+                else if (b.lying()) {
+                    walker(b, w, dt);
+                    // Before the hands and knees are pulled in, not after.
+                    if (b.phase == FallPhase::Rising || (who.m.fall && who.m.fall->stirs(cfg.stirs))) rising(b, who, w, dt);
+                }
                 else rising(b, who, w, dt);
             }
         }
@@ -172,9 +176,8 @@ void FloorPeople::walker(const LowBody& b, Man& w, float dt) {
     const Vec3 n = len > 1e-4f ? d * (1.0f / len) : ahead(cs.yaw) * -1.0f;
     const float into = -dot(cs.velocity, n);
     if (trunk((Part)part) && w.m.fall && !w.m.fall->active() && into > cfg.tripSpeed * std::sqrt(w.m.rig->scale)) {
-        w.m.fall->trip(*w.m.ctrl, 1.0f);
-        ++m_trips;
-        return;
+        w.m.fall->overSomebody(*w.m.ctrl, 1.0f);
+        if (w.m.fall->active()) { ++m_trips; return; }
     }
     // Never faster than somebody steps aside, on top of what they walked in by.
     const float step = std::min(room - len, (std::max(into, 0.0f) + 1.2f) * dt);
@@ -211,7 +214,7 @@ void FloorPeople::falling(const LowBody& b, Man& who, Man& w, float dt) {
         ++m_hits;
         const float mass = who.m.ctrl->mass() * cfg.share;
         const float height = clampf(c.point.y - b.floorY, 0.70f * w.m.rig->scale, 1.45f * w.m.rig->scale);
-        if (w.m.fall) w.m.fall->hit(*w.m.ctrl, n * (speed * mass), height);
+        if (w.m.fall) w.m.fall->bumped(*w.m.ctrl, n * (speed * mass), height);
         else          w.m.ctrl->addImpulse(n * (speed * mass / std::max(w.m.ctrl->mass(), 1.0f)));
         return;
     }
@@ -241,7 +244,7 @@ void FloorPeople::rising(const LowBody& b, Man& who, Man& w, float dt) {
     const Vec3 at = who.m.ctrl->state().pos, p = w.m.ctrl->state().pos;
     const Vec3 d = flat(p - at);
     const float len = lengthXZ(d);
-    const float room = cfg.riserRoom * 0.5f * (who.m.rig->scale + w.m.rig->scale);
+    const float room = lerpf(cfg.riserRoom, cfg.upRoom, smoothstep01((b.rise - 0.4f) / 0.5f)) * 0.5f * (who.m.rig->scale + w.m.rig->scale);
     if (!w.m.fall || !w.m.fall->staggering()) {
         BodyShape s;
         shapeFromPose(*w.m.rig, *w.m.pose, s);
@@ -442,12 +445,13 @@ float Underfoot::liftOver(const Vec3& sole, float yaw, const TouchCap* c, int n)
 }
 
 void Underfoot::walk(float dt, const FloorPeople& floor, int self, const CharacterState& cs,
-                     const Locomotion& loco, Pose& pose) {
+                     Locomotion& loco, Pose& pose) {
     m_raised = m_tip = 0.0f;
     m_haveRoot = false;
     TouchCap cap[64];
     Part part[64];
     const int n = nearCaps(floor, self, cs.pos, 1.3f, cap, part, 64);
+    if (n > 0) loco.stepCarefully();
     m_busy = n > 0 || lengthXZ(m_hips) > 5e-4f || m_drop > 5e-4f;
     for (const Foot& f : m_foot) m_busy = m_busy || lengthXZ(f.off) > 5e-4f || f.lift > 5e-4f;
     if (!m_busy) {
@@ -502,9 +506,13 @@ void Underfoot::walk(float dt, const FloorPeople& floor, int self, const Charact
         }
         if (leg.swinging) {
             f.t += dt;
+            // A runner's leg comes down when it is due, not when the clock of a walk says.
+            if (loco.running() > 0.0f) f.dur = clampf(f.t + leg.left, 0.11f, 0.80f);
             Vec3 plant = leg.predicted;
             plant.y = floorY;
-            f.want = freeSpot(plant, yaw, cs, i, other, f.want, cap, n);
+            // With a tenth of a second to go a running foot has no other place to go to.
+            if (!(f.over && loco.running() > 0.5f && f.dur - f.t < 0.10f))
+                f.want = freeSpot(plant, yaw, cs, i, other, f.want, cap, n);
             const Vec3 to = plant + f.want;
             if (!f.over) {
                 // The first frame somebody is in the way of this step: from here
@@ -545,11 +553,13 @@ void Underfoot::walk(float dt, const FloorPeople& floor, int self, const Charact
                 const float close = saturate((0.45f - f.e1) / 0.25f), u1 = saturate(t / f.t1);
                 at -= normalizeSafe(flat(to - f.from), Vec3()) * (cfg.back * k * f.back * close * 4.0f * u1 * (1.0f - u1));
                 const Vec3 goal(at.x - now.x, 0.0f, at.z - now.z);
-                const float up = f.high * std::min(smoothstep01(t / f.t1), smoothstep01((1.0f - t) / (1.0f - f.t2)));
+                // A walker's foot starts from rest, a runner's leaves the ground with the knee.
+                const float rise = saturate(t / f.t1);
+                const float up = f.high * std::min(lerpf(smoothstep01(rise), rise * (2.0f - rise), loco.running()), smoothstep01((1.0f - t) / (1.0f - f.t2)));
                 // No faster than a leg can, whatever has changed its mind.
                 const Vec3 last(f.at.x - now.x, 0.0f, f.at.z - now.z);
                 f.off = last + clampLength(goal - last, 13.0f * vk * dt);
-                f.lift += clampf(up - f.lift, -4.5f * vk * dt, 4.5f * vk * dt);
+                f.lift += clampf(up - f.lift, -4.5f * vk * dt, lerpf(4.5f, 9.0f, loco.running()) * vk * dt);
                 f.lift = std::max(f.lift, std::min(over(f.off), f.lift + 9.0f * vk * dt));
             } else {
                 f.off += (f.want - f.off) * saturate(2.2f * dt / std::max(f.dur - f.t + dt, dt));
@@ -675,12 +685,24 @@ void Underfoot::walk(float dt, const FloorPeople& floor, int self, const Charact
                 ankle[i].y += up;
                 m_foot[i].lift += up;
             }
-            pole[i] = normalizeSafe(pole[i], ahead(cs.yaw)) + away * std::min(in * 7.0f, 0.5f);
-            solveTwoBoneIK(pose, sk, rig.thigh[i], rig.calf[i], ankle[i], pole[i], rig.thighLen, rig.calfLen, 1.0f);
-            pose.setWorldRot(sk, rig.foot[i], foot[i]);
-            pose.computeWorld(sk);
-            // Out of one limb and deeper into the next one is no way out.
-            if (legIn(i, away) > in) {
+            const Vec3 straight = normalizeSafe(pole[i], ahead(cs.yaw)), u = ahead(cs.yaw), right(u.z, 0.0f, -u.x);
+            const float push = std::min(in * 7.0f, 0.5f);
+            const auto bend = [&](const Vec3& way) {
+                pole[i] = straight + way * push;
+                solveTwoBoneIK(pose, sk, rig.thigh[i], rig.calf[i], ankle[i], pole[i], rig.thighLen, rig.calfLen, 1.0f);
+                pose.setWorldRot(sk, rig.foot[i], foot[i]);
+                pose.computeWorld(sk);
+                Vec3 unused;
+                return legIn(i, unused);
+            };
+            // Out of one limb and deeper into the next one is no way out: then to
+            // one side or the other, whichever leaves the leg freer.
+            float now = bend(away);
+            if (now > in) {
+                const float r = bend(right), l = bend(right * -1.0f);
+                now = r < l ? bend(right) : l;
+            }
+            if (now > in) {
                 ankle[i] = wasAnkle; pole[i] = wasPole; m_foot[i].lift = wasLift;
                 solveTwoBoneIK(pose, sk, rig.thigh[i], rig.calf[i], ankle[i], pole[i], rig.thighLen, rig.calfLen, 1.0f);
                 pose.setWorldRot(sk, rig.foot[i], foot[i]);

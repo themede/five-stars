@@ -1,136 +1,140 @@
-# Скелет человека любого возраста и роста: план
+# A human skeleton of any age and height: plan
 
-Один скелет, из которого получается любой человек: ребёнок двух лет, подросток,
-высокий, низкий, старик. Рост, возраст и сложение меняются числами, а пропорции
-подстраиваются сами. На этом скелете будут стоять все будущие тела, одежда и
-текстуры, поэтому важнее всего, чтобы основу потом не пришлось переделывать.
+One skeleton from which any person comes: a two-year-old child, a teenager, tall, short,
+old. Height, age and build are changed with numbers, and the proportions adjust by
+themselves. All future bodies, clothes and textures will stand on this skeleton, so what
+matters most is that the foundation does not have to be redone later.
 
-Составлен 23 декабря 2026. Пять параллельных сессий, у каждой **до пяти кругов**
-улучшений.
+Written 23 December 2026. Five parallel sessions, each with **up to five rounds** of
+improvements.
 
 ---
 
-## 1. Что было
+## 1. What there was
 
-Рост был одним числом: `HumanRig::build(рост)` умножал все кости на `рост / 1.79`.
-Отсюда:
+Height was a single number: `HumanRig::build(height)` multiplied all bones by
+`height / 1.79`. Hence:
 
-* ребёнок получался уменьшенным взрослым: голова в 7.7 раза меньше роста, хотя у
-  двухлетнего она меньше всего раз в пять;
-* ниже 1.20 м рост обрезался, а `makePhysique` обрезал его ниже 1.35 м;
-* у всех взрослых были одинаковые пропорции: ни длинных ног, ни широких плеч;
-* сетка, походка и физика читают одно `rig.scale` и считают, что рука и голова
-  меняются вместе с ростом.
+* a child came out as a shrunken adult: the head 7.7 times smaller than the height, while
+  in a two-year-old it is only about five times smaller;
+* below 1.20 m the height was clipped, and `makePhysique` clipped it below 1.35 m;
+* all adults had the same proportions: no long legs, no broad shoulders;
+* the mesh, the gait and the physics read the one `rig.scale` and assume that the arm and
+  the head change together with the height.
 
-## 2. Договор (готов, проверен `tests/body_plan.cpp`)
+## 2. The contract (done, checked by `tests/body_plan.cpp`)
 
 ```
 BodySpec ──planFor()──► BodyPlan ──HumanRig::build(plan)──► HumanRig
- кто это                 где суставы,                        те же 26 костей,
- возраст, рост,          толщина тела                        гнёзда, метки
- пол, сложение           вокруг кости
+ who this is             where the joints are,               the same 26 bones,
+ age, height,            body thickness                      sockets, locators
+ sex, build              around the bone
 ```
 
 * `src/anim/BodyPlan.h`: `BodySpec`, `BodyPlan`, `BodyZone`, `referencePlan`, `planFor`.
-  Поле можно **добавить** (со значением по умолчанию). Переименовать, удалить или
-  поменять смысл нельзя.
-* `planFor` сейчас **черновая**, числа в ней по памяти. Её переписывает сессия 1.
-* `HumanRig::build(const BodyPlan&)` ставит те же кости на новые места. Номера,
-  имена и число костей (26) не меняются никогда: к ним привязаны сетки.
-* `build(float)` остаётся прежним **бит в бит**. На нём стоят боец, одежда и все
-  нынешние позы. Тест хранит хеши четырёх ростов.
-* Сетка тела остаётся одна, вокруг эталонного рига 1.79 м. `BodyPlan::flesh`
-  говорит, во сколько раз растянуть каждую её зону.
-* `Skeleton.cpp` и `Physique.cpp` **не зовут ничего из `BodyPlan.cpp`**: около сорока
-  тестов собирают их без него. Всё, чему нужна `planFor`, живёт в новых файлах.
+  A field may be **added** (with a default value). It may not be renamed, removed or given
+  a new meaning.
+* `planFor` is for now a **draft**, its numbers are from memory. Session 1 rewrites it.
+* `HumanRig::build(const BodyPlan&)` puts the same bones in new places. The numbers, names
+  and count of bones (26) never change: the meshes are tied to them.
+* `build(float)` stays as before **bit for bit**. Soldier, the clothes and all current
+  poses stand on it. The test stores hashes of four heights.
+* There is still one body mesh, around the reference rig of 1.79 m. `BodyPlan::flesh`
+  says by how much to stretch each of its zones.
+* `Skeleton.cpp` and `Physique.cpp` **call nothing from `BodyPlan.cpp`**: about forty
+  tests build them without it. Everything that needs `planFor` lives in new files.
 
-## 3. Кто чем владеет
+## 3. Who owns what
 
-Все работают **в одной папке** `C:\projects\person`. Файл правит только хозяин.
+All work **in one folder** `C:\projects\person`. A file is edited only by its owner.
 
-| Сессия | Что делает | Свои файлы |
+| Session | What it does | Own files |
 | --- | --- | --- |
-| **1 `skel-measure`** | пропорции по измерениям людей: от 2 до 90 лет, оба пола, любой рост | `src/anim/BodyPlan.*`, `tests/body_plan*.cpp`, `docs/skeleton/proportions.md` |
-| **2 `skel-rig`** | сам скелет: суставы, гнёзда, метки, перенос поз между людьми, смена роста на ходу | `src/anim/Skeleton.*`, `BoneMap.*`, `Retarget.*`, `Attach.*`, `Locator.*`, новый `src/anim/RigMorph.*`, `tests/rig_*.cpp`, `tests/asset_ready.cpp`, `tests/locators.cpp`, `docs/skeleton/rig.md` |
-| **3 `skel-mesh`** | сетка и текстуры на теле любых пропорций | новый `src/anim/BodyFit.*`, `tests/body_fit*.cpp`, `docs/skeleton/textures.md` |
-| **4 `skel-motion`** | ходьба, бег, сидение, плавание, оружие на новых пропорциях | `src/anim/Locomotion.*`, `Seated.*`, `Swim.*`, `WeaponHold.*`, `tests/gait_turn.cpp`, `crouch.cpp`, `seated_pose.cpp`, `soldier_hold.cpp`, `motion_response.cpp`, `tests/skeleton_gait*.cpp`, `docs/skeleton/motion.md` |
-| **5 `skel-lab`** | масса и сила по возрасту, случайные люди, просмотрщик с ползунками, общая сцена для снимков | `src/game/Physique.*`, новый `src/game/Person.*`, `tests/body_size.cpp`, `tests/skeleton_stage.h`, `tests/skeleton_view.cpp`, `tests/person_*.cpp`, `docs/skeleton/person.md` |
+| **1 `skel-measure`** | proportions from measurements of people: from 2 to 90 years, both sexes, any height | `src/anim/BodyPlan.*`, `tests/body_plan*.cpp`, `docs/skeleton/proportions.md` |
+| **2 `skel-rig`** | the skeleton itself: joints, sockets, locators, carrying poses between people, changing height on the fly | `src/anim/Skeleton.*`, `BoneMap.*`, `Retarget.*`, `Attach.*`, `Locator.*`, the new `src/anim/RigMorph.*`, `tests/rig_*.cpp`, `tests/asset_ready.cpp`, `tests/locators.cpp`, `docs/skeleton/rig.md` |
+| **3 `skel-mesh`** | mesh and textures on a body of any proportions | the new `src/anim/BodyFit.*`, `tests/body_fit*.cpp`, `docs/skeleton/textures.md` |
+| **4 `skel-motion`** | walking, running, sitting, swimming, weapons on the new proportions | `src/anim/Locomotion.*`, `Seated.*`, `Swim.*`, `WeaponHold.*`, `tests/gait_turn.cpp`, `crouch.cpp`, `seated_pose.cpp`, `soldier_hold.cpp`, `motion_response.cpp`, `tests/skeleton_gait*.cpp`, `docs/skeleton/motion.md` |
+| **5 `skel-lab`** | mass and strength by age, random people, a viewer with sliders, the shared stage for shots | `src/game/Physique.*`, the new `src/game/Person.*`, `tests/body_size.cpp`, `tests/skeleton_stage.h`, `tests/skeleton_view.cpp`, `tests/person_*.cpp`, `docs/skeleton/person.md` |
 
-**Никто из пяти не трогает:**
+**None of the five touches:**
 
 * `src/body/*`, `src/anim/Knockdown.*`, `Vault.*`, `Jump.*`, `Melee.*`,
-  `src/game/Jumper.*`, `src/phys/*`, `tests/body_stage.h` и прочие файлы из
-  `docs/body/PLAN.md`: их прямо сейчас правят пять сессий движений;
+  `src/game/Jumper.*`, `src/phys/*`, `tests/body_stage.h` and other files from
+  `docs/body/PLAN.md`: five movement sessions are editing them right now;
 * `src/main.cpp`, `src/game/Crowd.*`, `Character.*`, `CarPlay.*`, `Soldier.*`,
   `DevPanel.*`, `Save.*`, `src/net/*`, `src/anim/VehicleEntry.*`, `src/render/*`,
-  `shaders/*`, `forge/*`, `docs/README.md`, `CMakeLists.txt`: там чужая
-  незакоммиченная работа.
+  `shaders/*`, `forge/*`, `docs/README.md`, `CMakeLists.txt`: there is someone else's
+  uncommitted work there.
 
-Что нужно в этих файлах, записывается в раздел `## Стыковка` своего документа:
-файл, место, точные строки. Вставляет ведущая сессия.
+Whatever is needed in these files is written in the `## Wiring` section of your own
+document: file, place, exact lines. The lead session inserts them.
 
-## 4. Правила
+## 4. Rules
 
-1. **Ничего не коммитить, ветку не менять, `git stash` / `checkout` / `reset` /
-   `restore` не звать.** В дереве много чужих незакоммиченных правок.
-2. Своя папка сборки: `node tools\phys\ctest.js <тест> --wx --dir build_skel_<имя>`.
-   Процессы гасить только свои, по id. Временное: в свою папку, не в корень.
-3. `CMakeLists.txt` собирает всё из `src/` подряд, поэтому каждый сохранённый файл
-   должен компилироваться с `/W4 /WX`. Писать связными кусками.
-4. **Взрослый не должен стать хуже.** Для рига из `build(float)` поведение остаётся
-   прежним бит в бит. Перед первой правкой снять «было» и сравнивать с ним.
-5. Число раньше картинки, картинка раньше слова «готово». Снимки просматриваются
-   глазами (BMP → PNG).
-6. Проверять на одном ряду людей (**ряд**): 2, 4, 6, 8, 10, 12, 14, 16 лет, затем
-   взрослые 1.50, 1.63, 1.76, 1.90, 2.05 м обоего пола и 75 лет.
-7. Если чужой файл не собирается, подождать минуту и повторить. Чужое не чинить.
-8. Дети показываются **одетыми**: на стенде это нейтральный манекен или обычная
-   одежда тела. Детей в толпу, в бой и под машину эти сессии не ставят: кого и где
-   показывать в игре, решает пользователь.
-9. Имена, почту и пути пользователя во внешние запросы не отправлять.
+1. **Commit nothing, do not change the branch, do not call `git stash` / `checkout` /
+   `reset` / `restore`.** The tree holds many uncommitted edits of others.
+2. Your own build folder: `node tools\phys\ctest.js <test> --wx --dir build_skel_<name>`.
+   Kill only your own processes, by id. Temporary things: into your own folder, not the
+   root.
+3. `CMakeLists.txt` builds everything from `src/` wholesale, so every saved file must
+   compile with `/W4 /WX`. Write in coherent pieces.
+4. **An adult must not get worse.** For a rig from `build(float)` the behaviour stays as
+   before bit for bit. Before the first edit capture the "before" and compare with it.
+5. A number before a picture, a picture before the word "done". The shots are looked over
+   by eye (BMP → PNG).
+6. Check on one row of people (**the row**): 2, 4, 6, 8, 10, 12, 14, 16 years, then adults
+   1.50, 1.63, 1.76, 1.90, 2.05 m of both sexes and 75 years.
+7. If someone else's file does not build, wait a minute and retry. Do not fix what is not
+   yours.
+8. Children are shown **dressed**: on the bench that is a neutral mannequin or the body's
+   ordinary clothes. These sessions do not put children into the crowd, into a fight or
+   under a car: who is shown in the game and where is for the user to decide.
+9. Do not send the user's names, mail and paths in external requests.
 
-**Ловушки, уже найденные**
+**Traps already found**
 
-* Левая сторона это **−X** (`HumanRig::upperarm[0]`).
-* Масштаб готовых матриц скиннинга вокруг стоп выглядит верно и тащит каждую стопу
-  по земле. Скольжение видно только на вершине сетки, прогнанной через матрицы
-  (`tests/body_size.cpp::testFeetDoNotSlide`), а не в `pose.worldPos`.
-* Неравномерный масштаб кости портит нормали: `skin()` в `shaders/common.hlsli`
-  умножает нормаль на ту же матрицу, что и точку.
-* В `solveTwoBoneIK` расстояние снизу ограничено 0.06 **метра**: для ребёнка это
-  заметная доля руки. Такие метры без множителя надо искать везде.
-* Имя теста не должно совпадать с именем модуля: `ctest.js` кладёт оба в один `.obj`.
-* Нельзя запускать exe из пути, где есть `-person`.
+* The left side is **−X** (`HumanRig::upperarm[0]`).
+* Scaling the finished skinning matrices around the feet looks right and drags every foot
+  along the ground. The sliding is visible only on a mesh vertex run through the matrices
+  (`tests/body_size.cpp::testFeetDoNotSlide`), not in `pose.worldPos`.
+* Non-uniform bone scale spoils the normals: `skin()` in `shaders/common.hlsli` multiplies
+  the normal by the same matrix as the point.
+* In `solveTwoBoneIK` the distance is limited from below to 0.06 **metres**: for a child
+  that is a noticeable share of the arm. Such metres without a multiplier must be looked
+  for everywhere.
+* A test name must not match a module name: `ctest.js` puts both into one `.obj`.
+* Do not launch an exe from a path that contains `-person`.
 
-## 5. Круги
+## 5. Rounds
 
-У каждой сессии **до пяти** кругов. Круг: прогнать весь ряд → снять лист → выписать
-худшее → исправить → записать в свой документ одной строкой «было → стало» с числом.
+Each session has **up to five** rounds. A round: run the whole row → shoot a sheet → write
+down the worst → fix it → record it in your own document as one line "was → now" with a
+number.
 
-Остановиться раньше можно, только если все числа из раздела 6 зелёные и на листе
-нечего исправить. После пятого круга остаток не прячется, а записывается: что
-красное, насколько и почему.
+You may stop earlier only if all the numbers from section 6 are green and there is nothing
+to fix on the sheet. After the fifth round the remainder is not hidden but written down:
+what is red, by how much and why.
 
-Последний круг каждая сессия проходит на **свежих** файлах остальных, в первую
-очередь на готовой `planFor`.
+Every session does its last round on the **fresh** files of the others, above all on the
+finished `planFor`.
 
-## 6. Что считается готовым
+## 6. What counts as done
 
-| № | Готово, когда |
+| No. | Done when |
 | --- | --- |
-| 1 | рост по возрасту от 2 до 20 лет сходится с опубликованной таблицей до ±1 см (медиана, оба пола); доля сидячего роста ±0.01; голова, рука, кисть, плечи, таз, стопа ±3% от источника; каждая цифра с источником; шаг возраста 0.1 года двигает любой сустав плавно, без скачков и изломов; взрослые одного роста различаются ногами, руками, плечами в пределах измеренного разброса; 100 000 случайных `BodySpec` дают годное тело; список отличий взрослого от эталонного рига с числами |
-| 2 | весь ряд: порядок суставов верный, лево и право зеркальны, подошва на полу ±0.1 мм, глаза на лице, гнёзда на поверхности тела; смена роста или возраста на ходу не дёргает позу (сустав не прыгает больше чем на 1 мм за шаг сверх роста, стопа стоит на месте); поза взрослого на ребёнке: стопы на полу, кисть там же относительно тела; сборка рига не дольше 20 мкс; `build(float)` бит в бит |
-| 3 | сетка сидит на любом риге ряда: в суставе нет щели и ступеньки (соседние вершины не расходятся больше 2 мм сверх растяжения), нет вывернутых треугольников, стопа на полу; лицо ребёнка читается как детское, а не как уменьшенное взрослое; нормали верны до 1°; растяжение текстуры измерено по зонам и не больше 1.35 между осями; одна развёртка на всех; документ `textures.md` говорит художнику, сколько пикселей на сантиметр давать каждой зоне |
-| 4 | весь ряд идёт, бежит, приседает, сидит, плывёт: стопа на экране сползает не больше 4 см за опору (как взрослый сейчас), стопа не под полом, колено и локоть не выгнуты назад и не вытянуты в струну, руки не проходят сквозь тело; длина шага и частота по возрасту сходятся с измеренными ±10%; взрослый из `build(float)` прежний бит в бит |
-| 5 | масса по возрасту и росту сходится с таблицей ±5% (медиана), центр масс, доли массы частей, скорость и сила с источником; взрослый прежний; просмотрщик: ползунки возраста, роста, пола, сложения, ног, рук, плеч меняют человека сразу, видны кости, сетка и линейка; снимок из командной строки повторяется; `randomPerson` даёт население с измеренным разбросом роста и массы |
+| 1 | height by age from 2 to 20 years agrees with a published table to within ±1 cm (median, both sexes); sitting height share ±0.01; head, arm, hand, shoulders, pelvis, foot ±3% of the source; every figure has a source; an age step of 0.1 year moves any joint smoothly, with no jumps or kinks; adults of the same height differ in legs, arms, shoulders within the measured spread; 100,000 random `BodySpec` give a usable body; a list of the adult's differences from the reference rig, with numbers |
+| 2 | the whole row: joint order correct, left and right mirrored, sole on the floor ±0.1 mm, eyes on the face, sockets on the body surface; changing height or age on the fly does not jerk the pose (a joint does not jump more than 1 mm per step beyond the growth, the foot stays put); an adult pose on a child: feet on the floor, the hand in the same place relative to the body; building a rig no longer than 20 us; `build(float)` bit for bit |
+| 3 | the mesh sits on any rig of the row: no gap or step at a joint (neighbouring vertices do not part by more than 2 mm beyond the stretch), no inverted triangles, foot on the floor; a child's face reads as a child's and not as a shrunken adult's; normals correct to 1°; texture stretch measured by zone and no more than 1.35 between axes; one unwrap for all; the document `textures.md` tells the artist how many pixels per centimetre to give each zone |
+| 4 | the whole row walks, runs, crouches, sits, swims: the foot on screen slips no more than 4 cm per stance (as an adult does now), the foot is not under the floor, knee and elbow are not bent backwards and not stretched into a straight line, the arms do not pass through the body; step length and cadence by age agree with the measured ones ±10%; an adult from `build(float)` as before bit for bit |
+| 5 | mass by age and height agrees with a table ±5% (median), centre of mass, mass shares of the parts, speed and strength with a source; the adult as before; the viewer: sliders for age, height, sex, build, legs, arms, shoulders change the person at once, bones, mesh and ruler are visible; a shot from the command line repeats; `randomPerson` gives a population with the measured spread of height and mass |
 
-## 7. Потом
+## 7. Later
 
-Ведущая сессия, когда все пять закончили:
+The lead session, when all five have finished:
 
-1. читает разделы «Стыковка» и вставляет их: `main.cpp`, `Crowd`, `Remotes`,
+1. reads the "Wiring" sections and inserts them: `main.cpp`, `Crowd`, `Remotes`,
    `CarPlay`, `Soldier`, `DevPanel`, `Save`, `common.hlsli`, `MeshBuilder`, `forge`;
-2. собирает игру, прогоняет все тесты тела и сравнивает взрослого «было → стало»;
-3. отдаёт сессиям движений (`docs/body/PLAN.md`) список мест, где они читают
-   `rig.scale`, а надо длину кости;
-4. снимает весь ряд в самой игре.
+2. builds the game, runs all the body tests and compares the adult "was → now";
+3. gives the movement sessions (`docs/body/PLAN.md`) the list of places where they read
+   `rig.scale` but need a bone length;
+4. shoots the whole row in the game itself.

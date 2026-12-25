@@ -73,6 +73,9 @@ struct CityModel {
     SimpleMeshData steering; // optional, in the local wheel frame
     SimpleMeshData lever;    // optional, origin at the selector gate
     SimpleMeshData panel[PanelCount], glass[GlassCount], lamp[LampCount];
+    // The panes themselves, drawn see-through after everything opaque. `glass`
+    // holds only what is solid about them.
+    SimpleMeshData clear[GlassCount];
     Vec3 dial[2];
     Vec3 readout;
 };
@@ -220,6 +223,15 @@ inline GaugeScale gaugeScale(CarKind kind) {
 }
 void buildCityModel(CarKind kind, const ChassisSpec& spec, const Vec3& paint,
                     bool detailed, CityModel& out, const std::string& assetRoot = {});
+// A front door of that model, body space, shut: what a hand and a foot need of it.
+struct CityDoor {
+    Vec3  grip, pull, sill;         // the handle outside, the one inside, the top of the sill
+    float hingeZ = 0.0f, rearZ = 0.0f;
+    float floorY = 0.0f;            // the carpet
+    float roofY = 1.0e6f;           // under the roof; far up on the open car
+    float roofX = 0.0f;             // its edge, from the middle of the car
+};
+CityDoor cityDoor(CarKind kind, const ChassisSpec& spec, bool left);
 void buildCityWheel(float radius, float width, bool detailed, SimpleMeshData& out,
                     CarKind kind = CarKind::Hatchback);
 void buildCityCaliper(float radius, float width, CarKind kind, SimpleMeshData& out);

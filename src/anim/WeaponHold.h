@@ -36,6 +36,10 @@ struct WeaponGrip {
     // of its size; `aim` is ignored.
     bool carry = false;
     Vec3 half  = Vec3(0.0f, 0.0f, 0.0f);
+    // How far it reaches behind the right hand and how thick it is: that much is
+    // kept out of the chest it is held against.
+    float back  = 0.16f;
+    float thick = 0.050f;
     static WeaponGrip thing(const Vec3& halfSize) {
         WeaponGrip g;
         g.carry = true; g.longGun = false; g.half = halfSize;
@@ -72,17 +76,26 @@ public:
     float leftSlide() const { return m_slide; }
 
 private:
+    void changeGrip(const WeaponGrip& to, bool fresh, float dt);
+    void turnToAim(const WeaponHoldInput& in, float s, float dt, Pose& pose);
     void solveArm(Pose& p, int side, const Vec3& gripWorld,
                   const Vec3& hx, const Vec3& hy, const Vec3& hz,
                   const Vec3& pole) const;
 
     const HumanRig* m_rig = nullptr;
-    float m_weight = 0.0f;
+    float m_weight = 0.0f;         // eased, and the straight ramps under them
     float m_aim    = 0.0f;
+    float m_weightT = 0.0f, m_aimT = 0.0f;
     float m_sprint = 0.0f;
     float m_sling  = 0.0f;
     float m_slide  = 0.0f;
     bool  m_fresh  = true;
+    // Another gun is not another pair of hands: they travel from the old grip.
+    WeaponGrip m_grip, m_gripTo, m_gripFrom;
+    float m_change = 1.0f;         // 0 = just changed, 1 = settled
+    float m_long   = 1.0f;         // 1 = held as a long gun
+    float m_longFrom = 1.0f;
+    float m_can = 1.0f;            // 0 = the target is behind the back: wait for the body
     Vec3  m_pos;
     Quat  m_rot;
 };

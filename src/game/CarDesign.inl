@@ -1530,6 +1530,24 @@ void CarBody::buildDashGlyph(int code, SimpleMeshData& out) {
     finishMesh(out,0);
 }
 
+CarBody::CityDoor CarBody::cityDoor(CarKind kind, const ChassisSpec& spec, bool left) {
+    CityModel none;
+    const cityCar::Design d(none,spec,kind,false);
+    const float side = left ? -1.f : 1.f;
+    CityDoor r;
+    // The same lines bodySide() cuts the door, its handle and the sill from. An
+    // imported body is fitted over them, so there they are close, not exact.
+    r.grip = d.side(side,d.doorStart+.152f,.890f)+Vec3(side*.019f,0,0);
+    r.pull = Vec3(side*(d.W-.203f),.5f*(d.belt+d.low)+.102f,.5f*(d.doorEnd+d.doorStart)+.114f);
+    r.sill = Vec3(side*(d.W-.055f),d.low+(d.sport?.113f:.056f),0);
+    r.hingeZ = d.doorEnd;
+    r.rearZ = d.doorStart;
+    r.floorY = d.cab.hip.y-.226f;
+    r.roofY = d.roof-.079f;
+    r.roofX = d.W*d.d.roofWidth;
+    return r;
+}
+
 void CarBody::buildCityModel(CarKind kind, const ChassisSpec& spec, const Vec3& paint,
                              bool detailed, CityModel& out, const std::string& assetRoot) {
     out = CityModel();
@@ -1574,9 +1592,10 @@ void CarBody::buildCityModel(CarKind kind, const ChassisSpec& spec, const Vec3& 
         for (auto& v:out.glass[i].verts)
             v.uv[0]=i==GlassWindscreen ? -1.f : i==GlassRear ? -2.f : 0.f;
     for (auto& v:out.fixedGlass.verts) v.uv[0]=0;
+    for (int i=0;i<GlassCount;++i) { out.clear[i]=std::move(out.glass[i]); out.glass[i]=SimpleMeshData(); }
     for (SimpleMeshData* p : {&out.shell,&out.cabin,&out.steering,&out.lever,&out.metal,&out.glow,&out.needle,&out.fixedGlass}) finishMesh(*p,0);
     for (SimpleMeshData& p : out.panel) finishMesh(p,0);
-    for (SimpleMeshData& p : out.glass) finishMesh(p,0);
+    for (SimpleMeshData& p : out.clear) finishMesh(p,0);
     for (SimpleMeshData& p : out.lamp) finishMesh(p,0);
 }
 
@@ -1656,7 +1675,6 @@ void CarBody::buildCityWheel(float r, float width, bool detailed, SimpleMeshData
                           {.50f,.846f},{.464f,.947f},{.382f,.991f},{.31f,1.f},{0,1.f}};
     for (float side : {-1.f,1.f}) {
         int steps=detailed?6:4;
-        uint32_t base=uint32_t(m.verts.size());
         for(int j=0;j<=steps;++j) {
             Ring ring=section[!detailed && j>=3 ? j==3?5:6 : j];
             for(int i=0;i<=n;++i) {

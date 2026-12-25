@@ -44,6 +44,14 @@ struct SeatRig {
     // Legs that do not reach `pedal` hang over it, or lie on it if the knee
     // does not get that far.
     float edge = 0.36f;
+    // The hands have fingers (anim/Hands.h): the rim goes through the palm, where
+    // WeaponHold puts a grip, and not along the wrist. Off for a mesh whose hand
+    // is one piece.
+    bool  grip = false;
+    // The body of build(height) has always sat with its elbows rolled inside
+    // out; true turns them the right way for it as well. Whoever moves an arm
+    // on and off the wheel needs both ends of that to be the same arm.
+    bool  elbows = false;
 };
 
 // Where the seat, the wheel and the pedals are, in the car's own space. Derived
@@ -59,6 +67,8 @@ struct Cockpit {
 Cockpit cockpitFor(float cgHeight, float groundClearance, float bodyWidth,
                    bool driverOnLeft = true, float cabForward = 0.f);
 
+// A plain chair. `at` is on the floor under the backrest, `rot` faces the way
+// the sitter does; the feet go flat on the floor in front, if they get there.
 // A plain chair. `at` is on the floor under the backrest, `rot` faces the way
 // the sitter does; the feet go flat on the floor in front, if they get there.
 SeatRig chairFor(const HumanRig& rig, const Vec3& at, const Quat& rot,

@@ -58,6 +58,17 @@ public:
     void stepOver(const Vec3& edge) { m_overAt = edge; m_overOn = true; }
     void setLook(const Vec3& at, float seconds) { m_lookAt = at; m_lookT = seconds; }
 
+    // Nobody has to follow the plan with muscles (body/Recover).
+    void setDrawn(bool on) { m_poser.drawn = m_poser.heelGives = on; }
+    // He does not lose this race, whatever took his feet: what would is a run he keeps (the player).
+    void setSteady(bool on) { m_steady = on; }
+    // ... and he means to go on: little of the walk is braked away.
+    void setGoing(bool on) { m_brake = on ? 0.8f : 2.6f; }
+    // Turns where he is going, and himself, by `rad`; planted feet stay.
+    void steer(float rad);
+    float yaw() const { return m_yaw; }
+    Vec3  going() const { return m_dir * std::max(m_race.v, 0.0f) + m_carry; }   // m/s, flat
+    bool  against() const { return m_against > 0.0f; }
     void setNearby(const GrabBox* boxes, int n) { m_boxes = boxes; m_boxN = n; }
     void setTraction(float t) { m_grip = clampf(t, 0.1f, 1.0f); }
 
@@ -135,6 +146,8 @@ private:
     Style m_style = Style::Shove;
     float m_vLose = 2.2f, m_v0 = 0, m_k = 1.0f;
     float m_grip = 1.0f;
+    bool  m_steady = false;
+    float m_brake = 2.6f;            // m/s^2 the carried walk loses
     Vec3  m_dir = Vec3(0, 0, 1);
     Vec3  m_support;                 // the race's one foot, world
     Vec3  m_carry;                   // the walk still in the body, m/s

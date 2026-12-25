@@ -60,9 +60,6 @@ struct SurfaceMaps {
 // over NormalGL when both are present, because that is the convention here.
 bool findSurfaceMaps(const std::string& folder, SurfaceMaps& out, std::string& error);
 
-// Layout of the authored tile. Sent in bits 12..15 of gSurface.w.
-enum class SurfacePattern : unsigned char { Plain, Brick, Ashlar, Concrete, Asphalt, Granite, Skyline, Fronts, Blocks };
-
 class SurfaceTexture {
 public:
     // `ctx` is the same device, kept so the call reads as it did under D3D.
@@ -81,8 +78,12 @@ public:
     bool  modulates()      const { return m_modulate; }
     bool  fitsBox()        const { return m_fitBox; }
     bool  weathering()     const { return m_weathering; }
-    SurfacePattern pattern() const { return m_pattern; }
-    void setPattern(SurfacePattern value) { m_pattern=value; }
+    // Leaves let part of the sun through; the ground shader adds it.
+    bool  foliage()        const { return m_foliage; }
+    void  setFoliage(bool on)    { m_foliage = on; }
+    // Masonry and paving out in a street: soot runs, splash, spills, gum.
+    bool  worn()           const { return m_worn; }
+    void  setWorn(bool on)       { m_worn = on; }
     // Linear mean of the colour map, for the modulate path. 1 if there is none.
     float albedoMean()     const { return m_albedoMean; }
     void  setTilesPerMetre(float t)  { m_tiles = t; }
@@ -101,8 +102,7 @@ private:
     float m_normalStrength = 1.0f;
     float m_albedoMean = 1.0f;
     bool  m_modulate = false;
-    bool  m_fitBox = false, m_weathering = false;
-    SurfacePattern m_pattern = SurfacePattern::Plain;
+    bool  m_fitBox = false, m_weathering = false, m_foliage = false, m_worn = false;
     int   m_width = 0, m_height = 0;
     std::string m_name;
 };

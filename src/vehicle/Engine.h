@@ -56,10 +56,33 @@ enum class EngineKind : int {
 };
 const char* engineName(EngineKind k);
 
+// --------------------------------------------------------------- layout -----
+// How the cylinders stand and in what order they fire. It changes no torque:
+// it is what the engine sounds like, how it shakes and what is seen of it.
+constexpr int kMaxCylinders = 12;
+enum class EngineLayout : int {
+    Inline = 0,         // evenly: a single, a twin, a four, a six
+    V,                  // evenly, bank after bank: a V6
+    CrossV8,            // evenly in all, unevenly in each bank: the burble
+    VTwin,              // 45 degrees on one crank pin: 315, then 405
+    None,               // electric
+    Count
+};
+const char* engineLayoutName(EngineLayout l);
+
+// The firings of one cycle, two turns of the crank.
+struct EngineFiring {
+    int     count = 0;                    // 0: it does not fire
+    float   at[kMaxCylinders] = {};       // degrees of 720, from the first, rising
+    uint8_t bank[kMaxCylinders] = {};     // 0 or 1: which exhaust it goes to
+};
+
 // ---------------------------------------------------------------- spec ------
 struct EngineSpec {
     const char* name  = "2.0 I4";
     EngineKind  kind  = EngineKind::InlineFour;
+    int          cylinders = 4;
+    EngineLayout layout    = EngineLayout::Inline;
 
     // ---- rev range ----
     float idleRpm       = 820.0f;
@@ -127,12 +150,20 @@ struct EngineSpec {
     float bsfc          = 7.8e-8f;  // kg of fuel per joule of crank work
     float idleFlow      = 0.00016f; // kg/s just to keep it alive
     float fuelDensity   = 0.745f;   // kg/l, for the litres readout
+    float brakeTorque   = 0.0f;     // engine or exhaust brake at the redline, Nm.
+                                    // A truck's: it holds the whole load on a
+                                    // descent. Zero on anything light.
     float regenTorque   = 0.0f;     // EV only: closed-throttle braking as a
                                     // fraction of peakTorque. Petrol leaves
                                     // this at zero; engine braking is pumping.
 };
 
 EngineSpec engineSpec(EngineKind k);
+EngineFiring engineFiring(const EngineSpec& s);
+// Firings a second: the note it sings.
+inline float firingHz(const EngineSpec& s, float rpm) {
+    return s.layout == EngineLayout::None ? 0.0f : rpm / 120.0f * (float)s.cylinders;
+}
 
 // --------------------------------------------------------------- audio ------
 // Everything a sound system needs without it knowing any physics. The one shot
@@ -148,6 +179,17 @@ struct EngineAudio {
     bool  blowoff  = false;     // one shot: dump valve
 };
 
+// What a crash has left the engine with, from whoever keeps track of it
+// (phys/CarMech). As it comes from the factory none of it changes anything.
+struct EngineCare {
+    float cooling  = 1.0f;      // of the radiator's work, 0..1
+    float oil      = 1.0f;      // of the oil pressure, 0..1
+    bool  fed      = true;      // fuel and a spark, or a battery's current
+    bool  starter  = true;      // something to turn it over with
+    float heatMass = 34.0e3f;   // J/K of what warms with the fire: in the minute that
+                                // matters, 3 cm deep, two fifths of the engine
+};
+
 // ---------------------------------------------------------------------------
 class Engine {
 public:
@@ -160,6 +202,24 @@ public:
     void crank();                         // key turn: ignition + starter, self releasing
     void stall();                         // kill it, leave the flywheel spinning
     void kill() { setIgnition(false); }
+    // The engine brake's lever, 0..1. Works with the pedal up and the crank
+    // well above idle, and only if the spec has one.
+    void setEngineBrake(float on) { m_brakeLever = saturate(on); }
+
+    // ---- what is wrong with it ----
+    // With less than all of its cooling it keeps a balance of heat: what the
+    // fuel leaves in the metal against what the radiator that is left and the
+    // air take away. Too hot, or its bearings run dry, and it seizes for good.
+    // An electric motor saves itself: it cuts its current until it has cooled.
+    void  setCare(const EngineCare& c) { m_care = c; }
+    const EngineCare& care() const { return m_care; }
+    bool  seized() const { return m_seized; }
+    void  seize();
+    float bearingC() const { return m_bearing; }
+    // As it stood in the garage: warm, whole and running. Keeps the spec.
+    void  mend();
+    // For a saved game: its heat and whether it is seized or running.
+    void  putHeat(float coolantC, float bearingC, bool seized, bool running);
 
     // ---- per frame, standalone ----
     // `throttle` is the pedal 0..1, `load` is what the clutch takes off the
@@ -203,9 +263,12 @@ public:
 private:
     float rnd01();
     float curveAt(float rpm) const;
+    float engineBrakeTorque(float rpm) const;
     float governedThrottle(float pedal, float dt);
     void  updateTurbo(float dt, float pedal);
     void  updateThermal(float dt);
+    void  updateHeat(float dt);
+    void  updateBearings(float dt);
     void  updateLimiter(float dt);
     void  postStep(float dt, float load);
 
@@ -219,6 +282,7 @@ private:
     float m_gov      = 0.0f;             // idle governor demand, a floor
     float m_pedal    = 0.0f;             // raw, last frame, for lift detection
     float m_idleTrim = 0.0f;             // governor I term
+    float m_brakeLever = 0.0f;           // engine brake asked for, 0..1
     float m_boost    = 0.0f;             // bar
     float m_coolant  = 20.0f;
     float m_loadNorm = 0.0f;
@@ -231,6 +295,11 @@ private:
     bool  m_starterOn   = false;
     bool  m_autoStarter = false;
     bool  m_running     = false;
+
+    EngineCare  m_care;
+    bool  m_seized   = false;
+    bool  m_saving   = false;            // an electric one, too hot: cut until it cools
+    float m_bearing  = 20.0f;            // the crank's bearings, C: the block's while oiled
 
     EngineAudio m_audio;
     uint32_t    m_rng = 0x1BADB002u;

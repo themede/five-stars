@@ -87,6 +87,11 @@ float Weather::landingAt(float x, float z) const {
     return m_landFn ? m_landFn(m_landUser, x, z) : groundAt(x, z);
 }
 
+static float spread(float v) {
+    const float s = std::sin(v * 12.9898f) * 43758.5453f;
+    return s - std::floor(s);
+}
+
 // A roof is a column: any xz inside a shelter AABB is covered, whatever the
 // height. Used when seeding rain so a drop is not born already under a ledge.
 static bool columnHasRoof(const std::vector<Shelter>& shelters, float x, float z) {
@@ -105,6 +110,10 @@ void Weather::init(uint32_t seed, WeatherKind start) {
     m_scratch.clear();
     m_shelters.clear();
     m_loose.clear();
+    m_near.clear();
+    m_cars.clear();
+    m_edges.clear();
+    m_tick = 0;
 
     WeatherPreset p;
 
@@ -143,7 +152,7 @@ void Weather::init(uint32_t seed, WeatherKind start) {
     // ---- Rain --------------------------------------------------------------
     p = WeatherPreset();
     p.rain = 0.55f; p.windSpeed = 6.0f; p.gustiness = 0.50f; p.turbulence = 0.50f;
-    p.cloudiness = 0.90f; p.fogDensity = 0.38f;
+    p.cloudiness = 0.90f; p.fogDensity = 0.27f;
     p.skyColor = Vec3(0.52f, 0.55f, 0.60f); p.sunColor = Vec3(0.54f, 0.57f, 0.62f);
     p.ambient = 0.86f; p.shadow = 0.25f; p.temperature = 11.0f; p.evapScale = 0.30f;
     presets[(int)WeatherKind::Rain] = p;
@@ -151,7 +160,7 @@ void Weather::init(uint32_t seed, WeatherKind start) {
     // ---- Storm -------------------------------------------------------------
     p = WeatherPreset();
     p.rain = 1.00f; p.hail = 0.15f; p.windSpeed = 13.0f; p.gustiness = 0.90f;
-    p.turbulence = 0.90f; p.cloudiness = 1.00f; p.fogDensity = 0.50f;
+    p.turbulence = 0.90f; p.cloudiness = 1.00f; p.fogDensity = 0.31f;
     p.lightningPerMin = 7.0f;
     p.skyColor = Vec3(0.38f, 0.40f, 0.46f); p.sunColor = Vec3(0.40f, 0.42f, 0.50f);
     p.ambient = 0.72f; p.shadow = 0.15f; p.temperature = 13.0f; p.evapScale = 0.30f;
@@ -174,17 +183,8 @@ void Weather::init(uint32_t seed, WeatherKind start) {
     presets[(int)WeatherKind::Blizzard] = p;
 
     forceKind(start);
+    m_windYawTarget = rndRange(0.0f, TWO_PI);
     m_time = 0.0f;
-    m_cells = false;
-    setWindDirection(rndRange(0.0f, TWO_PI) * RAD2DEG);
-    m_camPos = {};
-    m_camForward = Vec3(0,0,1);
-    m_strikeThreshold = m_boltSeed = 0;
-    m_boltPosition = {};
-    m_pendingThunder.clear();
-    m_flashTime = 1.e9f;
-    m_out = {};
-    m_thunder = {};
 
     // The wind is its own engine; the weather only ever drives it. Seeding it
     // off the weather seed keeps one number in charge of the whole day.
@@ -204,7 +204,7 @@ void Weather::init(uint32_t seed, WeatherKind start) {
 void Weather::forceKind(WeatherKind k) {
     m_from = m_to = k;
     m_fromPreset = presets[(int)k];
-    m_regional = m_cur = m_fromPreset;
+    m_cur = m_fromPreset;
     m_blendT = 1.0f;
     m_blendSpeed = 0.0f;
     // Start with the ground already in the state this weather would have put it
@@ -222,7 +222,7 @@ void Weather::forceKind(WeatherKind k) {
 void Weather::setKind(WeatherKind k, float blendSeconds) {
     if (k == m_to && m_blendT >= 1.0f) return;
     m_from = m_to;
-    m_fromPreset = m_regional;          // don't bake local rain or temperature bias into the next blend
+    m_fromPreset = m_cur;               // snapshot, not the preset table
     m_to = k;
     m_blendT = 0.0f;
     m_blendSpeed = 1.0f / std::max(blendSeconds, 0.001f);
@@ -237,12 +237,6 @@ void Weather::setAutoCycle(bool on, float minSeconds, float maxSeconds) {
 
 void Weather::setWindDirection(float degrees) {
     m_windYawTarget = degrees * DEG2RAD;
-    // Seed the first front upwind of the centre of town. Subsequent wind
-    // changes steer the existing front without teleporting it.
-    if (m_time == 0.f) {
-        const float s = std::sin(m_windYawTarget), c = std::cos(m_windYawTarget);
-        m_cellCentre = Vec3(145.f*c - 860.f*s, 0, -145.f*s - 860.f*c);
-    }
 }
 
 float Weather::windDirection() const {
@@ -270,38 +264,26 @@ static WeatherKind nextInCycle(WeatherKind k, float u) {
     }
 }
 
-// World-space moving rain cells. Keep the ellipse in sync with stormCell()
-// in clouds.hlsli. The transition is wider than the particle simulation.
-WeatherPreset Weather::weatherAt(const Vec3& p) const {
-    WeatherPreset w = m_regional;
-    if (m_cells) {
-        const float x = std::remainder(p.x - m_cellCentre.x, 3200.f) / 560.f;
-        const float z = std::remainder(p.z - m_cellCentre.z, 3200.f) / 420.f;
-        const float k = 1.f - smoothstep01(invlerp(.28f, 1.f, std::sqrt(x*x + z*z)));
-        const WeatherKind core = w.temperature + m_tempBias < 0.f ? WeatherKind::Blizzard : WeatherKind::Storm;
-        w = lerpPreset(w, presets[(int)core], k);
-    }
-    w.temperature += m_tempBias;
-    w.windSpeed *= m_windScale;
-    const float total = w.rain + w.snow;
-    w.snow = total * saturate((2.f - w.temperature) * .25f);
-    w.rain = total - w.snow;
-    if (w.temperature < 0.f) w.hail *= .5f;
-    return w;
-}
-
+// ---------------------------------------------------------------------------
 void Weather::update(float dt, const Vec3& camPos, const Vec3& camFwd) {
     dt = clampf(dt, 0.0f, 0.1f);        // a long hitch must not teleport the rain
     m_time += dt;
+
+    // ---- blend the two presets --------------------------------------------
     if (m_blendT < 1.0f) m_blendT = std::min(1.0f, m_blendT + m_blendSpeed * dt);
-    m_regional = lerpPreset(m_fromPreset, presets[(int)m_to], smootherstep01(m_blendT));
-    // Advect with the regional wind, independent of which district the camera visits.
-    if (m_cells) {
-        const float travel = dt * (6.f + m_regional.windSpeed) * m_windScale;
-        m_cellCentre.x = std::remainder(m_cellCentre.x + std::sin(m_windYawTarget)*travel, 3200.f);
-        m_cellCentre.z = std::remainder(m_cellCentre.z + std::cos(m_windYawTarget)*travel, 3200.f);
+    m_cur = lerpPreset(m_fromPreset, presets[(int)m_to], smootherstep01(m_blendT));
+    m_cur.temperature += m_tempBias;
+    m_cur.windSpeed *= m_windScale;
+
+    // Precipitation is one budget; the temperature decides how it falls.
+    // Below -2 C it is all snow, above +2 C all rain, sleet in between.
+    {
+        float total = m_cur.rain + m_cur.snow;
+        float snowFrac = saturate((2.0f - m_cur.temperature) * 0.25f);
+        m_cur.snow = total * snowFrac;
+        m_cur.rain = total * (1.0f - snowFrac);
+        if (m_cur.temperature < 0.0f) { m_cur.hail *= 0.5f; }
     }
-    m_cur = weatherAt(camPos);
 
     // ---- automatic cycle ---------------------------------------------------
     if (m_autoCycle) {
@@ -316,9 +298,11 @@ void Weather::update(float dt, const Vec3& camPos, const Vec3& camFwd) {
     m_camPos = camPos;
     Vec3 f = camFwd; f.y = 0.0f;
     f = normalizeSafe(f, Vec3(0, 0, 1));
-    m_camForward = f;
     m_volCenter = camPos + f * settings.volumeAhead;
     m_volCenter.y = camPos.y;
+    m_closeCenter = camPos + f * settings.closeAhead;
+    m_closeCenter.y = camPos.y;
+    gatherNear();
     m_camSheltered = sheltered(camPos);
 
     updateWind(dt);
@@ -326,7 +310,7 @@ void Weather::update(float dt, const Vec3& camPos, const Vec3& camFwd) {
     updateAccumulation(dt);
 
     // ---- keep the particle population in step with the weather -------------
-    m_count[0] = m_count[1] = m_count[2] = m_count[3] = m_count[4] = 0;
+    for (int& c : m_count) c = 0;
     for (const Particle& p : m_parts) m_count[(int)p.kind]++;
 
     // Superlinear at the bottom so a light rain is still a curtain, linear
@@ -343,6 +327,7 @@ void Weather::update(float dt, const Vec3& camPos, const Vec3& camFwd) {
         retarget(PKind::Dust, (int)(saturate(m_cur.dust + loft * 0.85f) * settings.maxDust));
     }
 
+    updateDrips(dt);
     integrate(dt);
 
     // ---- publish -----------------------------------------------------------
@@ -351,9 +336,12 @@ void Weather::update(float dt, const Vec3& camPos, const Vec3& camFwd) {
     m_out.ambient        = m_cur.ambient;
     m_out.shadowStrength = m_cur.shadow;
     m_out.temperature    = m_cur.temperature;
+    m_out.cloudiness     = m_cur.cloudiness;
 
     float d = saturate(m_cur.fogDensity);
-    // Falling rain scatters: a downpour eats range beyond the cloud preset.
+    // Falling rain scatters: a downpour eats range beyond the cloud preset. The
+    // presets keep it to what makes the far end of the street pale and leaves
+    // the near end its contrast; the rest of the veil is the far rain itself.
     // Snow keeps the fog the snow presets already asked for.
     d = saturate(d + saturate(m_cur.rain) * 0.14f);
     float k = std::pow(d, 0.55f);
@@ -414,27 +402,17 @@ Vec3 Weather::windForce(const Vec3& p, float dragArea) const {
 // One strike: the flash envelope starts now, and the thunder is queued for
 // when the sound gets here. Distance decides both how bright and how late.
 void Weather::strike(float distanceMetres) {
-    const float yaw = rndRange(0.f, TWO_PI);
-    startBolt(distanceMetres, Vec3(std::sin(yaw), 0.f, std::cos(yaw)));
-}
-
-void Weather::strikeAhead(float distanceMetres) {
-    startBolt(distanceMetres, m_camForward);
-}
-
-void Weather::startBolt(float distanceMetres, const Vec3& direction) {
     const float dist = clampf(distanceMetres, 40.0f, 8000.0f);
     const float close = 1.0f - saturate((dist - 150.0f) / 2000.0f);
     m_flashTime = 0.0f;
     m_flashDur  = 0.26f + rnd01() * 0.35f;
     m_flashPeak = 0.30f + close * 0.90f;
 
-    m_boltPosition = m_camPos + direction * dist;
-    m_boltPosition.y = groundAt(m_boltPosition.x, m_boltPosition.z);
-    m_boltSeed = rndRange(1.f, 1000.f);
-    // A nearby second strike can be heard before the first one.
-    m_pendingThunder.push_back({dist / 343.f,
-        {true, dist, .25f + close * .75f, direction, m_boltPosition}});
+    const float yaw = rndRange(0.0f, TWO_PI);
+    m_thunderDir   = Vec3(std::sin(yaw), 0.0f, std::cos(yaw));
+    m_thunderDist  = dist;
+    m_thunderLoud  = 0.25f + close * 0.75f;
+    m_thunderTimer = dist / 343.0f;                     // speed of sound
 }
 
 void Weather::updateLightning(float dt) {
@@ -443,20 +421,14 @@ void Weather::updateLightning(float dt) {
 
     float rate = m_cur.lightningPerMin / 60.0f;         // strikes per second
     if (rate > 1e-5f) {
-        // Integrate the changing rate. Dividing by the tiny rate at the
-        // edge of a storm could postpone every other bolt for hours.
-        m_strikeThreshold -= dt * rate;
-        if (dt > 0 && m_strikeThreshold <= 0.0f && m_flashTime >= m_flashDur) {
+        m_strikeTimer -= dt;
+        if (m_strikeTimer <= 0.0f) {
             float u = clampf(rnd01(), 1.0e-4f, 1.0f);
-            m_strikeThreshold = -std::log(u);
-            if (m_cells && m_regional.lightningPerMin == 0.f) {
-                Vec3 delta(std::remainder(m_cellCentre.x - m_camPos.x, 3200.f) + rndRange(-180.f,180.f),
-                           0, std::remainder(m_cellCentre.z - m_camPos.z, 3200.f) + rndRange(-120.f,120.f));
-                startBolt(length(delta), normalizeSafe(delta, m_camForward));
-            } else strike(rndRange(150.0f, 2600.0f));
+            m_strikeTimer = -std::log(u) / rate;        // poisson process
+            strike(rndRange(150.0f, 2600.0f));
         }
     } else {
-        m_strikeThreshold = 0.0f;
+        m_strikeTimer = 0.0f;
     }
 
     // Flash envelope: an exponential decay chopped by a fast flicker, which is
@@ -470,13 +442,14 @@ void Weather::updateLightning(float dt) {
     }
     m_out.lightningFlash = saturate(flash) * (m_camSheltered ? 0.6f : 1.0f);
 
-    for (auto& pending : m_pendingThunder) pending.delay -= dt;
-    for (auto it = m_pendingThunder.begin(); it != m_pendingThunder.end(); ++it) {
-        if (it->delay <= 0.f) {
-            m_thunder = it->event;
-            if (m_camSheltered) m_thunder.loudness *= .7f;
-            m_pendingThunder.erase(it);
-            break;
+    if (m_thunderTimer > 0.0f) {
+        m_thunderTimer -= dt;
+        if (m_thunderTimer <= 0.0f) {
+            m_thunder.fired     = true;
+            m_thunder.distance  = m_thunderDist;
+            m_thunder.loudness  = m_thunderLoud * (m_camSheltered ? 0.7f : 1.0f);
+            m_thunder.direction = m_thunderDir;
+            m_thunderTimer = -1.0f;
         }
     }
 }
@@ -630,36 +603,151 @@ bool Weather::sheltered(const Vec3& p) const {
     return under(m_shelters) || under(m_loose);
 }
 
-bool Weather::hitRoof(const Vec3& prev, const Vec3& now, float& roofY) const {
-    auto hit = [&](const std::vector<Shelter>& list) {
-        for (const Shelter& s : list) {
-            if (now.x < s.mn.x || now.x > s.mx.x || now.z < s.mn.z || now.z > s.mx.z)
-                continue;
-            if (prev.y >= s.mx.y && now.y <= s.mx.y) { roofY = s.mx.y; return true; }
-            if (now.y <= s.mx.y) { roofY = s.mx.y; return true; }
-        }
-        return false;
-    };
-    return hit(m_shelters) || hit(m_loose);
+// The boxes that can matter to this frame's drops. Thousands of drops against
+// every wall of the city is the one part of the rain that would cost real time.
+void Weather::gatherNear() {
+    const float R = settings.volumeRadius + 1.0f;
+    m_near.clear();
+    for (const Shelter& s : m_shelters) {
+        if (s.mx.x < m_volCenter.x - R || s.mn.x > m_volCenter.x + R ||
+            s.mx.z < m_volCenter.z - R || s.mn.z > m_volCenter.z + R) continue;
+        m_near.push_back(s);
+    }
+}
+
+int Weather::hitRoof(const Vec3& now, float& roofY) const {
+    for (const Shelter& s : m_near) {
+        if (now.y > s.mx.y || now.x < s.mn.x || now.x > s.mx.x || now.z < s.mn.z || now.z > s.mx.z)
+            continue;
+        roofY = s.mx.y;
+        return std::min(s.mx.x - s.mn.x, s.mx.z - s.mn.z) > 0.30f ? 1 : 2;
+    }
+    for (const Shelter& s : m_loose) {
+        if (now.y > s.mx.y || now.x < s.mn.x || now.x > s.mx.x || now.z < s.mn.z || now.z > s.mx.z)
+            continue;
+        roofY = s.mx.y;
+        // The box round a cone, a bin on its side or a turned crate is mostly
+        // air at its lid. Only the middle of a broad thing is surely the thing.
+        const Vec3 c = (s.mn + s.mx) * 0.5f, h = (s.mx - s.mn) * 0.5f;
+        const bool broad = std::min(h.x, h.z) > 0.22f;
+        const bool middle = std::fabs(now.x - c.x) < h.x * 0.65f && std::fabs(now.z - c.z) < h.z * 0.65f;
+        return broad && middle ? 1 : 2;
+    }
+    return 0;
+}
+
+void Weather::setWetRoofs(const WetRoof* r, int n) {
+    m_cars.clear();
+    if (r && n > 0) m_cars.assign(r, r + n);
+}
+
+bool Weather::hitCar(const Vec3& now, float& roofY) const {
+    for (const WetRoof& c : m_cars) {
+        const float dx = now.x - c.pos.x, dz = now.z - c.pos.z;
+        if (dx * dx + dz * dz > 40.0f) continue;
+        const float along = dx * c.fwd.x + dz * c.fwd.z, across = dx * c.fwd.z - dz * c.fwd.x;
+        if (std::fabs(along) > c.halfLength || std::fabs(across) > c.halfWidth) continue;
+        const float u = along / c.halfLength;
+        const float top = c.pos.y + (u > -0.62f && u < 0.22f ? c.roof : c.deck);
+        if (now.y > top) continue;
+        roofY = top;
+        return true;
+    }
+    return false;
+}
+
+Landing Weather::landingOn(float x, float z) const {
+    if (m_cur.temperature < 1.0f) return Landing::Ice;
+    if (m_depthFn) {
+        const float mm = m_depthFn(m_depthUser, x, z);
+        if (mm > 0.9f) return Landing::Water;
+        if (mm > 0.02f) return Landing::Wet;
+    } else if (m_puddleMM > 0.6f && spread(x * 3.1f + z * 7.7f) < saturate(m_puddleMM * 0.25f)) {
+        return Landing::Water;
+    }
+    return m_filmMM > 0.02f ? Landing::Wet : Landing::Dry;
+}
+
+// ------------------------------------------------------------------ drips ---
+void Weather::edgesOf(const Shelter& s) {
+    const float w = s.mx.x - s.mn.x, d = s.mx.z - s.mn.z;
+    const float ground = groundAt((s.mn.x + s.mx.x) * 0.5f, (s.mn.z + s.mx.z) * 0.5f);
+    // Hangs over somebody's head, and is not a lamp arm or a window ledge.
+    if (s.mn.y - ground < 1.9f || s.mx.y - ground > 9.0f) return;
+    if (std::min(w, d) < 0.45f || std::max(w, d) < 0.9f) return;
+    const float y = s.mn.y;
+    const Vec3 c[4] = { Vec3(s.mn.x, y, s.mn.z), Vec3(s.mx.x, y, s.mn.z),
+                        Vec3(s.mx.x, y, s.mx.z), Vec3(s.mn.x, y, s.mx.z) };
+    for (int i = 0; i < 4; ++i) addDripEdge(c[i], c[(i + 1) & 3]);
+}
+
+void Weather::addDripCrown(const Vec3& centre, float radius) {
+    // A crown lets water through everywhere, but the eye finds it at the rim
+    // and under the thick of it: a few chords do both.
+    for (int i = 0; i < 4; ++i) {
+        const float a = (float)i * 0.785f + centre.x, c = std::cos(a) * radius, s = std::sin(a) * radius;
+        addDripEdge(centre + Vec3(c, 0, s), centre - Vec3(c, 0, s));
+    }
+}
+
+void Weather::updateDrips(float dt) {
+    if (m_edges.empty()) return;
+    const float rain = saturate(m_cur.rain);
+    // An edge fills in half a minute of real rain and goes on giving for a
+    // couple of minutes after it, slower and slower.
+    const float up = dt * (0.03f + 0.12f * rain) * (rain > 0.02f ? 1.0f : 0.0f);
+    const float down = rain > 0.02f ? 0.0f : dt / 55.0f;
+    const float reach = 24.0f;
+    // Below freezing nothing runs.
+    const bool runs = m_cur.temperature > 0.5f;
+    for (DripEdge& e : m_edges) {
+        e.store = saturate(e.store + up - e.store * down);
+        if (!runs || e.store < 0.02f) continue;
+        const Vec3 mid = (e.a + e.b) * 0.5f;
+        const float dx = mid.x - m_camPos.x, dz = mid.z - m_camPos.z;
+        const float len = length(e.b - e.a);
+        const float far2 = reach + len * 0.5f;
+        if (dx * dx + dz * dz > far2 * far2) continue;
+        // Drops a second from this edge: a few from a metre of it, more in rain.
+        const float rate = std::min(len, 12.0f) * e.store * (1.1f + 4.5f * rain);
+        if (rnd01() > rate * dt) continue;
+        if (m_count[(int)PKind::Drip] >= settings.maxDrip) continue;
+        // Water gathers at the same few low points of the lip and falls there.
+        const int points = std::max(1, (int)(len * 3.0f));
+        const float at = std::floor(rnd01() * (float)points);
+        const float u = saturate((at + 0.2f + 0.6f * spread(at * 12.9f + e.a.x + e.a.z)) / (float)points);
+        Particle p;
+        p.kind = PKind::Drip;
+        p.pos = lerp(e.a, e.b, u) + Vec3(0, -0.01f, 0);
+        p.air = airAt(p.pos);
+        p.rnd = rnd01();
+        p.radius = 0.0019f + 0.0009f * p.rnd;       // what surface tension lets hang
+        p.size = p.radius;
+        p.dragL = stokesDrag(p.radius, kRhoWater);
+        p.dragQ = newtonDrag(p.radius, kRhoWater, kCdDrop, settings.airDensity);
+        m_splashQueue.push_back(p);
+        ++m_count[(int)PKind::Drip];
+    }
 }
 
 // --------------------------------------------------------------- particles --
 void Weather::recycle(Particle& p, bool atTop) {
-    float R = settings.volumeRadius;
-    float H = settings.volumeHeight;
-    float top = m_volCenter.y + H * 0.65f;
-    float bot = m_volCenter.y - H * 0.35f;
+    const float R = p.close ? settings.closeRadius : settings.volumeRadius;
+    const float H = p.close ? settings.closeHeight : settings.volumeHeight;
+    const Vec3& C = p.close ? m_closeCenter : m_volCenter;
+    float top = C.y + H * 0.65f;
+    float bot = C.y - H * 0.35f;
 
-    p.pos.x = m_volCenter.x + rndRange(-R, R);
-    p.pos.z = m_volCenter.z + rndRange(-R, R);
+    p.pos.x = C.x + rndRange(-R, R);
+    p.pos.z = C.z + rndRange(-R, R);
     // Rain and hail that spawn under a ledge are recycled on the next step
     // anyway; pick another column so the curtain does not waste itself on
     // roofs the player is standing under.
-    if ((p.kind == PKind::Rain || p.kind == PKind::Hail || p.kind == PKind::Snow) && !m_shelters.empty()) {
-        for (int t = 0; t < 5 && (columnHasRoof(m_shelters, p.pos.x, p.pos.z) ||
+    if ((p.kind == PKind::Rain || p.kind == PKind::Hail || p.kind == PKind::Snow) && !m_near.empty()) {
+        for (int t = 0; t < 5 && (columnHasRoof(m_near, p.pos.x, p.pos.z) ||
                                   columnHasRoof(m_loose, p.pos.x, p.pos.z)); ++t) {
-            p.pos.x = m_volCenter.x + rndRange(-R, R);
-            p.pos.z = m_volCenter.z + rndRange(-R, R);
+            p.pos.x = C.x + rndRange(-R, R);
+            p.pos.z = C.z + rndRange(-R, R);
         }
     }
     p.pos.y = atTop ? top - rnd01() * H * 0.06f : rndRange(bot, top);
@@ -685,7 +773,7 @@ void Weather::recycle(Particle& p, bool atTop) {
             // real drops top out around 9 m/s no matter how big they get.
             density = kRhoWater;
             cd      = kCdDrop + 100.0f * p.radius;
-            p.size  = 0.0065f + p.radius * 3.2f;
+            p.size  = p.radius;             // drawn as wide as it is
             break;
         }
         case PKind::Snow: {
@@ -713,7 +801,7 @@ void Weather::recycle(Particle& p, bool atTop) {
             p.size  = 0.012f + p.rnd * 0.030f;
             break;
         }
-        case PKind::Splash:
+        default:
             return;
     }
 
@@ -727,12 +815,14 @@ void Weather::recycle(Particle& p, bool atTop) {
 
     // Enter already moving at the speed it would have reached on the way down,
     // so a new particle does not visibly accelerate from rest.
-    p.vel = airAt(p.pos) + Vec3(0.0f, -terminalSpeed(p.dragL, p.dragQ), 0.0f);
+    p.air = airAt(p.pos);
+    p.vel = p.air + Vec3(0.0f, -terminalSpeed(p.dragL, p.dragQ), 0.0f);
 }
 
 void Weather::spawnOne(PKind k, bool atTop) {
     Particle p;
     p.kind = k;
+    p.close = k == PKind::Rain && rnd01() < settings.closeShare;
     recycle(p, atTop);
     m_parts.push_back(p);
 }
@@ -760,47 +850,29 @@ void Weather::retarget(PKind k, int want) {
     }
 }
 
-void Weather::addSplash(const Vec3& pos, float dropRadius, float impactSpeed, bool icy) {
+// One landing. What is drawn is worked out in the shader from the age alone:
+// a cup that stands for a few hundredths of a second and a handful of droplets
+// on arcs of their own. How big it is follows the energy of the drop.
+void Weather::addSplash(const Vec3& pos, float dropRadius, float impactSpeed, Landing on) {
     if (m_count[(int)PKind::Splash] >= settings.maxSplash) return;
 
-    // The crown a drop throws up scales with the drop and with how hard it
-    // lands, and the ripple that follows spreads much further on standing water
-    // than on dry stone - which is why a puddle in rain looks alive and a wet
-    // pavement barely registers.
-    float energy = saturate(impactSpeed / 9.0f);
-    float wet    = 0.6f + 0.8f * saturate((m_filmMM + m_puddleMM * 0.35f) / 0.4f);
-
+    const float energy = saturate(impactSpeed / 9.0f) * saturate(dropRadius / 0.0016f);
     Particle p;
-    p.kind    = PKind::Splash;
-    p.pos     = pos;
-    p.vel     = Vec3(0, 0, 0);
-    p.life    = 0.0f;
-    p.radius  = dropRadius;
-    p.maxLife = (0.22f + 14.0f * dropRadius + 0.14f * energy) * wet;
-    p.size    = (0.016f + 11.0f * dropRadius + 0.028f * energy) * wet;
-    p.rnd     = icy ? 1.0f : 0.0f;
+    p.kind   = PKind::Splash;
+    p.on     = on;
+    p.pos    = pos;
+    p.radius = dropRadius;
+    p.rnd    = rnd01();
+    p.size   = 0.35f + 0.75f * std::sqrt(energy);           // scale of the throw
+    if (on == Landing::Dry) p.size *= 0.75f;
+    if (on == Landing::Roof) p.size *= 0.70f;
+    p.maxLife = 0.30f * p.size + (on == Landing::Water ? 0.16f : 0.02f);
     m_splashQueue.push_back(p);            // merged in at the end of integrate()
     m_count[(int)PKind::Splash]++;
-
-    // A fat drop on standing water throws a second, wider ring - the crown
-    // collapsing. Drizzle and dry stone do not.
-    if (!icy && dropRadius > 0.0009f && wet > 1.05f
-        && m_count[(int)PKind::Splash] < settings.maxSplash) {
-        Particle c = p;
-        c.maxLife *= 0.70f;
-        c.size    *= 1.55f;
-        c.rnd      = 0.0f;
-        m_splashQueue.push_back(c);
-        m_count[(int)PKind::Splash]++;
-    }
 }
 
 void Weather::integrate(float dt) {
-    const float R = settings.volumeRadius;
-    const float H = settings.volumeHeight;
-    const float top = m_volCenter.y + H * 0.65f;
-    const float bot = m_volCenter.y - H * 0.35f;
-
+    ++m_tick;
     for (size_t i = 0; i < m_parts.size(); ) {
         Particle& p = m_parts[i];
 
@@ -817,11 +889,19 @@ void Weather::integrate(float dt) {
             continue;
         }
 
-        Vec3 prev = p.pos;
+        const float R = p.close ? settings.closeRadius : settings.volumeRadius;
+        const float H = p.close ? settings.closeHeight : settings.volumeHeight;
+        const Vec3& C = p.close ? m_closeCenter : m_volCenter;
+        const float top = C.y + H * 0.65f;
+        const float bot = C.y - H * 0.35f;
 
         // The air this particle is actually sitting in: mean wind on a log
         // profile, plus the turbulent eddies.
-        Vec3 air = airAt(p.pos);
+        // A drop is past before the wind has changed, so it asks every fourth
+        // frame: the field is most of what the rain costs.
+        const bool falls = p.kind == PKind::Rain || p.kind == PKind::Drip;
+        if (falls && ((i + m_tick) & 3u) == 0) p.air = airAt(p.pos);
+        Vec3 air = falls ? p.air : airAt(p.pos);
 
         // Flakes and motes do not fall straight. They shed vortices off their
         // own edges and sway across the fall line, faster the smaller they are -
@@ -843,7 +923,7 @@ void Weather::integrate(float dt) {
             // Small gust flutter so neighbouring streaks are not parallel
             // rulers. A few tenths of a metre per second - not flake sway.
             float ph = m_time * 17.0f + p.rnd * TWO_PI;
-            float amp = 0.12f + 0.55f * m_cur.turbulence;
+            float amp = 0.10f + 0.35f * m_cur.turbulence;
             air += Vec3(std::sin(ph), 0.0f, std::cos(ph * 1.27f)) * amp;
         }
 
@@ -862,12 +942,30 @@ void Weather::integrate(float dt) {
 
         p.pos += p.vel * dt;
 
+        // ---- drips ---------------------------------------------------------
+        if (p.kind == PKind::Drip) {
+            float carY = 0.0f;
+            const bool onCar = !m_cars.empty() && hitCar(p.pos, carY);
+            const float g = onCar ? carY : landingAt(p.pos.x, p.pos.z);
+            if (p.pos.y > g) { ++i; continue; }
+            addSplash(Vec3(p.pos.x, g + 0.005f, p.pos.z), p.radius, length(p.vel),
+                      onCar ? Landing::Roof : landingOn(p.pos.x, p.pos.z));
+            m_count[(int)PKind::Drip]--;
+            p = m_parts.back();
+            m_parts.pop_back();
+            continue;
+        }
+
         // ---- roofs ---------------------------------------------------------
         float roofY = 0.0f;
-        if (!m_shelters.empty() && hitRoof(prev, p.pos, roofY)) {
-            if (p.kind == PKind::Rain)
-                addSplash(Vec3(p.pos.x, roofY + 0.01f, p.pos.z), p.radius,
-                          length(p.vel), m_cur.temperature < 1.0f);
+        int roof = m_near.empty() && m_loose.empty() ? 0 : hitRoof(p.pos, roofY);
+        if (!roof && p.kind == PKind::Rain && !m_cars.empty() && hitCar(p.pos, roofY)) roof = 1;
+        if (roof) {
+            // Seen only from above, so a landing on a tower is not worth its slot.
+            if (roof == 1 && p.kind == PKind::Rain && roofY < m_camPos.y + 0.3f
+                && p.pos.y > roofY - 1.0f && p.radius >= 0.00028f)
+                addSplash(Vec3(p.pos.x, roofY + 0.01f, p.pos.z), p.radius, length(p.vel),
+                          m_cur.temperature < 1.0f ? Landing::Ice : Landing::Roof);
             recycle(p, true);
             ++i;
             continue;
@@ -884,7 +982,7 @@ void Weather::integrate(float dt) {
                     // splash budget on drops the eye can actually see.
                     if (p.radius >= 0.00028f)
                         addSplash(Vec3(p.pos.x, g + 0.005f, p.pos.z), p.radius,
-                                  length(p.vel), m_cur.temperature < 1.0f);
+                                  length(p.vel), landingOn(p.pos.x, p.pos.z));
                     recycle(p, true);
                     break;
                 case PKind::Hail:
@@ -900,7 +998,7 @@ void Weather::integrate(float dt) {
                         p.vel.x *= 0.70f;                   // and it scrubs sideways
                         p.vel.z *= 0.70f;
                         addSplash(Vec3(p.pos.x, g + 0.005f, p.pos.z),
-                                  p.radius * 0.5f, length(p.vel), true);
+                                  p.radius * 0.12f, length(p.vel), Landing::Ice);
                     } else {
                         recycle(p, true);                   // it has come to rest
                     }
@@ -939,8 +1037,8 @@ void Weather::integrate(float dt) {
         }
 
         // ---- wrap around the camera ---------------------------------------
-        float rx = p.pos.x - m_volCenter.x;
-        float rz = p.pos.z - m_volCenter.z;
+        float rx = p.pos.x - C.x;
+        float rz = p.pos.z - C.z;
         if (rx >  R) p.pos.x -= 2.0f * R;
         if (rx < -R) p.pos.x += 2.0f * R;
         if (rz >  R) p.pos.z -= 2.0f * R;
@@ -985,33 +1083,23 @@ WeatherConstants Weather::constants() const {
     c.atmos[1] = m_out.temperature;
     c.atmos[2] = m_cur.rain;
     c.atmos[3] = m_cur.snow;
-    // The cloud deck travels faster than the wind at the 10 m reference.
-    // Use its accumulated displacement so changes of speed never jump the sky.
-    const Vec3 drift = m_wind.advection() * 2.0f;
-    c.clouds[0] = saturate(m_cur.cloudiness);
-    c.clouds[1] = drift.x;
-    c.clouds[2] = drift.z;
-    c.clouds[3] = m_time;
-    c.cells[0] = m_cellCentre.x;
-    c.cells[1] = m_cellCentre.z;
-    c.cells[2] = m_cells ? 1.f : 0.f;
-    c.cells[3] = saturate(m_regional.cloudiness);
-    const WeatherKind core = m_regional.temperature + m_tempBias < 0.f ? WeatherKind::Blizzard : WeatherKind::Storm;
-    const WeatherPreset& storm = presets[(int)core];
-    c.precip[0] = m_regional.rain + m_regional.snow;
-    c.precip[1] = storm.rain + storm.snow;
-    c.precip[2] = m_regional.temperature + m_tempBias;
-    c.precip[3] = storm.temperature + m_tempBias;
-    c.bolt[0] = m_boltPosition.x;
-    c.bolt[1] = m_boltPosition.y;
-    c.bolt[2] = m_boltPosition.z;
-    c.bolt[3] = m_boltSeed;
     return c;
 }
 
 void Weather::buildParticleVerts(std::vector<ParticleVertex>& out, const Vec3& camPos) const {
     out.clear();
-    out.reserve(m_parts.size());
+    out.reserve(m_parts.size() + 1);
+
+    // The far layers go first, under everything that is nearer.
+    if (settings.farRain && m_cur.rain > 0.01f) {
+        ParticleVertex v;
+        v.pos  = camPos;
+        v.vel  = m_out.wind;
+        v.size = m_camSheltered ? 1.0f : 0.0f;
+        v.alpha = std::pow(saturate(m_cur.rain), 0.7f);
+        v.kind = 11.0f;
+        out.push_back(v);
+    }
 
     const float fadeStart = settings.volumeRadius * 0.55f;
     const float fadeRange = std::max(settings.volumeRadius * 0.45f, 1.0f);
@@ -1022,8 +1110,17 @@ void Weather::buildParticleVerts(std::vector<ParticleVertex>& out, const Vec3& c
 
         // Fade out right in front of the lens, and towards the volume edge so
         // particles never pop in at the wrap boundary.
-        float a = saturate((dist - 0.30f) / 0.55f);
+        // Water gets longer: a drop at the lens is out of focus, not a white bar.
+        const bool water = p.kind == PKind::Rain || p.kind == PKind::Drip;
+        float a = water ? saturate((dist - 0.70f) / 1.50f) : saturate((dist - 0.30f) / 0.55f);
         a *= saturate(1.0f - (dist - fadeStart) / fadeRange);
+        if (p.close) {
+            // The small box ends inside the big one, so its rim has to dissolve.
+            const float m = std::max(std::fabs(p.pos.x - m_closeCenter.x),
+                                     std::fabs(p.pos.z - m_closeCenter.z)) / settings.closeRadius;
+            a *= saturate((1.0f - m) / 0.35f);
+            a *= saturate((m_closeCenter.y + settings.closeHeight * 0.65f - p.pos.y) / 1.5f);
+        }
         if (a <= 0.01f) continue;
 
         ParticleVertex v;
@@ -1034,9 +1131,7 @@ void Weather::buildParticleVerts(std::vector<ParticleVertex>& out, const Vec3& c
         switch (p.kind) {
             case PKind::Rain: {
                 v.vel   = p.vel * settings.rainStreak;      // already a streak vector
-                // Fat drops catch more light; drizzle stays a veil.
-                float fat = saturate(p.radius / 0.0014f);
-                v.alpha = a * lerpf(0.42f, 0.80f, fat);
+                v.alpha = a;                                // the shader knows how thin it is
                 v.kind  = 0.0f;
                 break;
             }
@@ -1046,7 +1141,7 @@ void Weather::buildParticleVerts(std::vector<ParticleVertex>& out, const Vec3& c
                 v.kind  = 1.0f;
                 break;
             case PKind::Hail:
-                v.vel   = p.vel * (settings.rainStreak * 0.5f);
+                v.vel   = p.vel * settings.hailStreak;
                 v.alpha = a * 0.95f;
                 v.kind  = 2.0f;
                 break;
@@ -1055,15 +1150,28 @@ void Weather::buildParticleVerts(std::vector<ParticleVertex>& out, const Vec3& c
                 v.alpha = a * 0.22f;
                 v.kind  = 3.0f;
                 break;
-            case PKind::Splash: {
-                float t = p.maxLife > 0.0f ? saturate(p.life / p.maxLife) : 1.0f;
-                v.vel   = Vec3(0, 0, 0);
-                v.size  = p.size * (0.28f + 2.6f * t);      // the ring expands
-                v.alpha = a * 0.70f * (1.0f - t) * (1.0f - t);
-                v.kind  = 4.0f;
-                v.rnd   = p.rnd;                            // 1 = icy, 0 = water
+            case PKind::Drip:
+                v.vel   = p.vel * settings.rainStreak;
+                v.alpha = a;
+                v.kind  = 0.0f;
                 break;
-            }
+            case PKind::Splash:
+                // x age in seconds, y what it landed on, z the life it has
+                v.vel   = Vec3(p.life, (float)p.on, p.maxLife);
+                v.alpha = a;
+                v.kind  = 8.0f;
+                if (p.on == Landing::Water) {
+                    // The ring it leaves lies on the water, round the same point.
+                    const float t = saturate(p.life / p.maxLife);
+                    ParticleVertex w = v;
+                    w.vel = Vec3();
+                    w.size = (0.02f + 0.16f * t) * p.size;
+                    w.alpha = a * 0.34f * (1.0f - t) * (1.0f - t);
+                    w.kind = 4.0f;
+                    if (w.alpha > 0.004f) out.push_back(w);
+                }
+                break;
+            default: break;
         }
         if (v.alpha > 0.004f) out.push_back(v);
     }

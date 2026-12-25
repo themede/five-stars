@@ -190,7 +190,7 @@ static Result finish(Faller& f, const Case& c, float seconds, const Vec3& from) 
     r.joint = f.joint;
     r.rest = f.restAt;
     r.end = (int)f.mode;
-    const Landing& l = f.air.landing();
+    const BodyLanding& l = f.air.landing();
     r.upAfter = l.upAfter; r.down = l.down; r.along = l.along; r.tilt = l.tilt; r.landing = (int)l.kind; r.staysDown = l.staysDown;
     r.comY = s.com.y - g_origin.y;
     r.comZ = s.com.z - from.z;

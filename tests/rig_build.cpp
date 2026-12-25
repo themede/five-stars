@@ -113,6 +113,15 @@ static void testCheckBites() {
     check(checkRig(r).has(RigFaultKind::Bind), "an offset that is not the place", 1);
 }
 
+struct Worst {
+    float v = 0.0f; std::string who;
+    void take(float x, const std::string& w) { if (x > v) { v = x; who = w; } }
+};
+static void check(const Worst& w, float limit, const char* what) {
+    check(w.v <= limit, what, w.v);
+    std::printf("            worst: %s\n", w.who.c_str());
+}
+
 // ---------------------------------------------------------------------------
 //  The skin itself: the body mesh as BodyFit puts it on a person, and how far
 //  each socket is from it. On the adult the mesh was made for that distance is
@@ -155,6 +164,23 @@ static void testSocketsOnSkin() {
     std::printf("      worst: %s\n", worstWho.c_str());
     check(worstAll < 0.010f, "worst socket off its depth, m at adult size", worstAll);
 
+    // Depth alone lets a grip slide along the fingers. So glue each socket to
+    // the mesh of the adult, let BodyFit carry it with the skin, and compare.
+    std::printf("[and on the same spot of the skin]\n");
+    Worst glued;
+    for (int b : socks) {
+        if (b == ref.locPlant[1]) continue;             // under the sole and on the floor, see RigCheck
+        std::printf("      %-18s", ref.skel.bones[(size_t)b].name.c_str());
+        for (size_t who = 0; who < rigs.size(); ++who) {
+            BodyFit fit; fit.build(ref, rigs[who], body.marks);
+            const uint8_t bone[4] = { (uint8_t)ref.skel.bones[(size_t)b].parent, 0, 0, 0 }, all[4] = { 255, 0, 0, 0 };
+            const Vec3 d = rigs[who].skel.bindWorldPos[(size_t)b] - fit.point(ref.skel.bindWorldPos[(size_t)b], bone, all);
+            std::printf(" %4.1f", length(d) * 1000.0f);
+            glued.take(length(d) / rigs[who].scale, std::string(ref.skel.bones[(size_t)b].name) + ", " + rigPeople()[who].name);
+        }
+        std::printf(" mm\n");
+    }
+    check(glued, 0.015f, "worst socket off its spot on the skin, m at adult size");
 }
 
 // The face. The heads that are made to be looked at are forge's people, a man
@@ -164,7 +190,8 @@ static void testSocketsOnFace() {
     std::printf("[the sockets of the face, on the heads of assets/character/man and woman]\n");
     FitMesh file[2];
     if (!residentMesh("assets/character", "man", 0, file[0]) || !residentMesh("assets/character", "woman", 0, file[1])) {
-        check(false, "the two meshes are there", 0);
+        // Made by forge and not in git, so a fresh copy of the project has none.
+        std::printf("  NOT CHECKED: no assets/character/man or woman here\n");
         return;
     }
     const RigBody body[2] = { RigBody(file[0].head, file[0].marks), RigBody(file[1].head, file[1].marks) };
@@ -298,11 +325,11 @@ static void testScales() {
     HumanRig a, b; a.build(p); b.build(1.79f); const uint64_t adult = b.version; b.build(p);
     check(a.version == b.version && a.version != adult && a.version != 0, "the same person has the same version", 1);
     int same = 0;
-    for (int i = 0; i < 21; ++i) {
+    for (int i = 0; i < 22; ++i) {
         BodyPlan q = p;
         float* const f[] = { &q.ankleY, &q.kneeY, &q.hipY, &q.pelvisY, &q.spine1Y, &q.spine2Y, &q.chestY, &q.neckY, &q.headY,
                              &q.clavicleY, &q.shoulderY, &q.eyeY, &q.hipX, &q.clavicleX, &q.clavicleZ, &q.shoulderX,
-                             &q.upperArm, &q.forearm, &q.hand, &q.ballZ, &q.ballY };
+                             &q.upperArm, &q.forearm, &q.hand, &q.ballZ, &q.ballY, &q.headSize };
         *f[i] += 1.0e-5f;
         b.build(q);
         if (b.version == a.version) ++same;

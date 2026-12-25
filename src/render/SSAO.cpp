@@ -135,7 +135,7 @@ void SSAO::pass(gpu::View* rtv, int w, int h, const GpuProgram& prog) {
     m_dev->draw(3);
 }
 
-void SSAO::compute() {
+void SSAO::compute(bool needed) {
     if (!m_progAO.prog) return;
 
     gpu::RasterState rs; rs.cull = VK_CULL_MODE_NONE;
@@ -159,7 +159,7 @@ void SSAO::compute() {
     }
     gpu::View* geo = geometrySRV();
 
-    if (!m_set.enabled) {
+    if (!m_set.enabled || !needed) {
         const float unoccluded[4] = { 1.0f, 1.0f, 0.0f, 1.0f };
         m_dev->clearColor(m_aoTex->target(), unoccluded);
         m_dev->clearColor(m_blurTex->target(), unoccluded);

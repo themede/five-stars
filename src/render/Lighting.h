@@ -26,6 +26,7 @@ struct AtmosphereIn {
     float wetness         = 0.0f;
     float snowCover       = 0.0f;
     float lightningFlash  = 0.0f;
+    float cloudiness      = 0.05f;  // 0 clear .. 1 a closed deck
 };
 
 struct LightingState {
@@ -36,6 +37,8 @@ struct LightingState {
     float shadowStrength  = 1.0f;
     float fogStart        = 25.0f;
     float fogEnd          = 140.0f;
+    float haze            = 0.0011f; // extinction per metre at street level
+    float cloudiness      = 0.05f;
     float daylight        = 1.0f;   // 0 night .. 1 full day (civil twilight in between)
     float twilight        = 0.0f;   // peaks at dusk/dawn, 0 at noon and midnight
     float lampDim         = 0.0f;   // 0 day .. 1 full night lamps

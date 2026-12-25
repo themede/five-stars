@@ -1,3 +1,8 @@
+// The fleet's bodies are read from files: a test that links this links the reader.
+//@src src\render\Gltf.cpp
+//@src src\render\Jpeg.cpp
+//@src src\render\Png.cpp
+//@src src\render\Json.cpp
 #include "CarBody.h"
 #include "CarCockpit.h"
 #include "../render/Gltf.h"
@@ -684,7 +689,6 @@ void CarBody::buildWheel(float radius, float width, SimpleMeshData& out) {
         out.verts.push_back(h);
         const uint32_t ring = (uint32_t)out.verts.size();
         for (int j = 0; j < segs; ++j) {
-            const float th = TWO_PI * (float)j / (float)segs;
             SimpleVertex v;
             v.pos = out.verts[inner+j].pos;
             v.col = cap;
@@ -891,7 +895,12 @@ Vec3 carPaint(CarKind k) {
     }
 }
 
+// The cabins name things as the drawings do: a local `belt` or `front` beside the
+// member of that name is meant.
+#pragma warning(push)
+#pragma warning(disable : 4456 4457 4458 4459)
 #include "CarDesign.inl"
+#pragma warning(pop)
 
 // ============================= DeformMesh ===================================
 bool DeformMesh::create(Renderer& gfx, const SimpleMeshData& d, const Vec3& pivot) {

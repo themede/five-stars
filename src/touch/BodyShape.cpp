@@ -46,6 +46,15 @@ void capOf(const HumanRig& rig, const Pose& pose, int i, TouchCap& c) {
     if (i >= 4 && (i & 1)) { a.x = -a.x; b.x = -b.x; }
     c.a = pose.worldPos[from] + rotate(q, a);
     c.b = pose.worldPos[(size_t)partEndBone(rig, p)] + rotate(q, b);
+    if (p == Part::HandL || p == Part::HandR) {
+        // Melee brings the last bone of a closed hand in to the knuckles (cfg.clench).
+        // An open hand is a flat thing with its ball in the palm; a fist is a ball
+        // right behind the knuckles, on the line of the forearm.
+        const size_t end = (size_t)partEndBone(rig, p);
+        const float full = std::max(rig.skel.boneLength((int)end), 1e-4f);
+        const float shut = saturate((1.0f - length(pose.localPos[end]) / full) * 4.0f);
+        if (shut > 0.0f) c.b = lerp(c.b, pose.worldPos[end] + rotate(q, Vec3(0.0f, c.r, 0.0f)), shut);
+    }
 }
 
 void closest(const TouchCap& x, const TouchCap& y, Vec3& px, Vec3& py) {
@@ -139,9 +148,11 @@ bool sweepBall(const BodyShape& b, const Vec3& from, const Vec3& to, float radiu
     // Conservative advancement: the gap to the body is never more than the
     // ball can cross, so stepping by the gap cannot jump over anything.
     const float len = length(to - from);
+    if (!std::isfinite(len)) return false;      // a fist that is not a number hits nobody
     float s = 0.0f;
     for (int i = 0; i < 64; ++i) {
         at = touchBall(b, len > 0.0f ? from + (to - from) * (s / len) : from, radius);
+        if (!std::isfinite(at.depth)) return false; // nor is anybody without a body hit
         if (at.depth >= -0.0005f) { t = len > 0.0f ? s / len : 0.0f; return true; }
         s += -at.depth;
         if (s > len) return false;
