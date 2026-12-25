@@ -1,5 +1,5 @@
 // anatomy_shapes.cpp - can one mesh and a few stored bodies stand in for everybody?
-// Build: forge\build.bat tests   Run: build\forge\forge_test_anatomy_shapes.exe [man | woman] [real]
+// Build: forge\build.bat tests   Run: build\forge\forge_test_anatomy_shapes.exe [man | woman]
 // Builds the stored set of skin_mix.inl for each sex, then measures it against
 // bodies built directly: figures 1..7, people 1..6, old and tense ones. Also a
 // half-and-half mix of two people and the way Thin - Stout - Bodybuilder in small
@@ -7,14 +7,13 @@
 #include <cstdarg>
 #include "../lib/anatomy/person.h"
 namespace anat {
-#include "../lib/anatomy/skin_standin.inl"
 #include "../lib/anatomy/skin_pose.inl"
 }
 using namespace anat;
-static int fails = 0; static bool real = false;
+static int fails = 0;
 static void ok(bool good, const std::string& s) { printf("  %s %s\n", good ? "ok  " : "FAIL", s.c_str()); fflush(stdout); fails += !good; }
 static std::string line(const char* f, ...) { char b[900]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); return b; }
-static skin::GameMesh direct(const Who& w) { const Body b = real ? person(w) : standin::person(w); skin::Sources s; if (!real) s.carve = standin::carve; return skin::wear(skin::Flesh(b, s)); }
+static skin::GameMesh direct(const Who& w) { const Body b = person(w); return skin::wear(skin::Flesh(b)); }
 
 struct Sound { int turned = 0, open = 0; float small = 0; };     // small: share of the skin drawn at under half the scale of the unwrap
 static Sound soundness(const skin::GameMesh& g, const std::array<skin::Unwrap,3>& u) {
@@ -45,13 +44,13 @@ static void look(bool f, const skin::ShapeSet& S) {
     for (auto q : { std::pair<int,int>{8,11}, {0,6}, {3,6} }) { auto g = C[q.first].g; const auto& h = C[q.second].g; for (size_t i = 0; i < g.p.size(); ++i) g.p[i] = (g.p[i]+h.p[i])*.5f; for (int l = 0; l < 2; ++l) for (size_t i = 0; i < g.coarse[l].p.size(); ++i) g.coarse[l].p[i] = (g.coarse[l].p[i]+h.coarse[l].p[i])*.5f;
         for (int l = 0; l < 3; ++l) { auto* c = l ? &g.coarse[l-1] : nullptr; skin::bothPoses(g.count[l], g.f[l], S.at[l], g.swing, l ? c->p : g.p, l ? c->n : g.n, l ? c->open : g.open, l ? c->openN : g.openN); } const Sound s = soundness(g, u); ok(!s.turned && !s.open && s.small < .06f, line("half %s, half %s: turned %d, open %d, %.1f l", C[q.first].name.c_str(), C[q.second].name.c_str(), s.turned, s.open, skin::volumeOf(g)*1000)); }
     // eat, then train: nothing may jump
-    const BodyShape way[3] = { figureShape(Figure::Thin), figureShape(Figure::Stout), figureShape(Figure::Bodybuilder) }; std::vector<Vec3> was; float jump = 0, share = 0; Vec3 where; int bad = 0; const int n = 24;
+    const FigureShape way[3] = { figureShape(Figure::Thin), figureShape(Figure::Stout), figureShape(Figure::Bodybuilder) }; std::vector<Vec3> was; float jump = 0, share = 0; Vec3 where; int bad = 0; const int n = 24;
     for (int i = 0; i <= 2*n; ++i) { const int k = std::min(1, i/n); const float t = (float)(i-k*n)/n; Who w; w.female = f; for (int g = 0; g < kMuscleGroups; ++g) w.shape.muscle[g] = lerpf(way[k].muscle[g], way[k+1].muscle[g], t); w.shape.fat = lerpf(way[k].fat, way[k+1].fat, t);
         const auto g = skin::mixed(S, w); const Sound s = soundness(g, u); bad += s.turned + s.open; if (i) { float step = 0; for (size_t j = 0; j < was.size(); ++j) { const float d = length(g.p[j]-was[j]); if (d > step) { step = d; if (d > jump) where = g.p[j]; } } jump = std::max(jump, step); size_t far_ = 0; for (size_t j = 0; j < was.size(); ++j) far_ += length(g.p[j]-was[j]) > .006f; share = std::max(share, (float)far_/was.size()); } was = g.p; }
     ok(!bad && jump < .012f, line("thin to stout to bodybuilder in %d steps: turned %d, the largest move of a point in one step %.1f mm (%.2f %.2f %.2f), over 6 mm at most %.2f%% of the points", 2*n, bad, jump*1000, where.x, where.y, where.z, share*100));
 }
 int main(int argc, char** argv) {
-    int only = -1; for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "man")) only = 0; else if (!strcmp(argv[i], "woman")) only = 1; else if (!strcmp(argv[i], "real")) real = true; else { printf("what is '%s'?\n", argv[i]); return 1; } }
+    int only = -1; for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "man")) only = 0; else if (!strcmp(argv[i], "woman")) only = 1; else if (!strcmp(argv[i], "real")) {} else { printf("what is '%s'?\n", argv[i]); return 1; } }
     const double t0 = forge::now(); std::unique_ptr<skin::ShapeSet> S[2];
     for (int f = 0; f < 2; ++f) if (only < 0 || only == f) { S[f].reset(new skin::ShapeSet(skin::shapesOf(f != 0, direct, f && S[0] ? S[0].get() : nullptr))); look(f != 0, *S[f]); }
     if (S[0] && S[1]) { bool same = true; for (int l = 0; l < 3; ++l) same &= S[0]->like.f[l] == S[1]->like.f[l]; same &= !memcmp(S[0]->like.w.data(), S[1]->like.w.data(), S[0]->like.w.size()*sizeof(BW)); ok(same, "man and woman share faces and weights to the bit"); }

@@ -52,24 +52,28 @@ Vec3 FleshPose::unpack(uint32_t b) {
     return Vec3(metres(b), metres(b >> 10), metres(b >> 20));
 }
 
-FleshBody fleshBody(const FigureShape& s, float female, float hold, const float* tense) {
+FleshBody fleshBody(const FigureShape& s, float female, float hold, const float* tense, float age) {
     // man, woman: how much of the fat settles here; hips: and how that shifts with fatPlace. limit: the travel of a
     // very stout body, metres. ride: a limb and a head are thrown about harder than the trunk and hold their flesh tighter.
     struct Kind { float man, woman, hips, limit, ride; };
-    static const Kind belly   = { 1.00f, 0.80f, -.45f, .034f, 1.0f },  breast = { 0.42f, 1.55f, -.05f, .032f, 1.0f },
+    static const Kind belly   = { 1.00f, 0.80f, -.45f, .034f, 1.0f },  breast = { 0.42f, 1.55f, -.05f, .039f, 1.0f },
                       buttock = { 0.75f, 1.10f,  .40f, .030f, .9f }, thigh  = { 0.60f, 0.85f,  .40f, .021f, .55f },
                       arm     = { 0.55f, 0.75f,  .00f, .015f, .40f }, cheek = { 0.70f, 0.75f, .00f, .0055f, .14f };
     static const Kind* const kinds[kFleshZones] = { &belly, &breast, &breast, &buttock, &buttock, &thigh, &thigh, &arm, &arm, &cheek, &cheek };
+    const float old = smoothstep01((age - 50.0f) / 30.0f), girl = smoothstep01((age - 11.0f) / 6.0f);
     FleshBody b;
     for (int z = 0; z < kFleshZones; ++z) {
         const Kind& k = *kinds[z];
-        const float fat = clampf(s.fat, 0, kMaxFat) * lerpf(k.man, k.woman, saturate(female)) * (1.0f + k.hips * clampf(s.fatPlace, -1, 1));
+        const float own = clampf(s.fat, 0, kMaxFat) + .12f * old;
+        // A woman has breasts at any weight: gland and fat of their own, more of it when she is stout.
+        const float fat = z == kBreastL || z == kBreastR ? lerpf(own * k.man, own * lerpf(k.man, k.woman - .35f, girl) + .58f * girl, saturate(female))
+                        : own * lerpf(k.man, k.woman, saturate(female)) * (1.0f + k.hips * clampf(s.fatPlace, -1, 1));
         const float soft = saturate(fat / 1.5f);
         const float work = tense ? saturate(tense[z]) : 0.0f;
         const float free = (1.0f - .75f * saturate(hold)) * (1.0f - .8f * work * (1.0f - .6f * soft));
         FleshBody::Zone& o = b.zone[z];
         // Fat on a big muscle rides on something firm. 3 Hz is a heavy belly, 9 Hz a muscle.
-        o.hertz = lerpf(9.0f, 3.1f, std::sqrt(soft)) * (z >= kCheekL ? 1.5f : 1.0f) * (1.0f + .35f * work + .25f * saturate(hold));
+        o.hertz = lerpf(9.0f, 3.1f, std::sqrt(soft)) * (z >= kCheekL ? 1.5f : 1.0f) * (1.0f + .35f * work + .25f * saturate(hold)) * (1.0f - .10f * old);
         o.damping = lerpf(.50f, .30f, soft) + .12f * saturate(hold);
         o.gain = k.ride * free * smoothstep01(fat / .9f);
         o.limit = k.limit * free * (.12f + .88f * smoothstep01(fat / 1.4f));
@@ -77,7 +81,7 @@ FleshBody fleshBody(const FigureShape& s, float female, float hold, const float*
     return b;
 }
 
-void SoftFlesh::update(const FleshBody& body, const Mat4* bones, int count, float dt) {
+void SoftFlesh::update(const FleshBody& body, const Mat4* bones, int count, float dt, float water) {
     if (!(dt > 0.0f) || !bones || count <= 22) return;
     const bool pause = dt > .25f;                                   // a hitch or a loading screen
     bool jumped = false;
@@ -97,6 +101,9 @@ void SoftFlesh::update(const FleshBody& body, const Mat4* bones, int count, floa
     const bool first = m_seen == 1;
     m_seen = 2;
     m_pose.on = 1;
+    // Somebody who lies has something under him: his flesh rests on it and does not hang through it.
+    const Vec3 trunk = normalizeSafe(Vec3(bones[2].m[1][0], bones[2].m[1][1], bones[2].m[1][2]), Vec3(0, 1, 0));
+    const float pulls = (1.0f - saturate(water)) * (.15f + .85f * smoothstep01((std::fabs(trunk.y) - .15f) / .35f));
     for (int z = 0; z < kFleshZones; ++z) {
         const FleshBody::Zone& k = body.zone[z];
         Mass& m = m_mass[z];
@@ -113,7 +120,7 @@ void SoftFlesh::update(const FleshBody& body, const Mat4* bones, int count, floa
 
         // It was modelled standing: only the change of the weight's direction pulls. Then the exact damped swing.
         const float w = TWO_PI * k.hertz, d = k.damping * w, f = std::sqrt(w * w - d * d);
-        const Vec3 rest = (Vec3(0, -1, 0) + axis[1]) * (kGravity / (w * w));
+        const Vec3 rest = (Vec3(0, -1, 0) + axis[1]) * (pulls * kGravity / (w * w));
         const float c = std::cos(f * dt), s = std::sin(f * dt) / f, decay = std::exp(-d * dt);
         const Vec3 x = m.lag - rest;
         m.lag = rest + (x * c + (m.speed + x * d) * s) * decay;

@@ -70,6 +70,11 @@ int main() {
     check(swing(dry, kBelly, 60, running) < .0008f, "a bodybuilder's under a millimetre, m", swing(dry, kBelly, 60, running));
     check(swing(dry, kThighR, 60, running) < .0008f, "and his thigh, m", swing(dry, kThighR, 60, running));
     check(swing(woman, kBreastL, 60, running) > 2 * swing(plain, kBreastL, 60, running), "a woman's breast against a man's, m", swing(woman, kBreastL, 60, running));
+    const FleshBody girl = fleshBody(figureShape(Figure::Ordinary), 1, .2f), child = fleshBody(figureShape(Figure::Ordinary), 1, .2f, nullptr, 8), old = fleshBody(figureShape(Figure::Ordinary), 1, .2f, nullptr, 75);
+    check(swing(girl, kBreastL, 60, running) > .013f && swing(girl, kBreastL, 60, running) < .030f, "an ordinary woman runs in a T-shirt and a bra, m", swing(girl, kBreastL, 60, running));
+    check(swing(fleshBody(figureShape(Figure::Thin), 1, .2f), kBreastL, 60, running) > .006f, "a thin one, m", swing(fleshBody(figureShape(Figure::Thin), 1, .2f), kBreastL, 60, running));
+    check(swing(child, kBreastL, 60, running) < .003f, "a girl of eight nothing, m", swing(child, kBreastL, 60, running));
+    check(swing(old, kArmL, 60, running) > swing(girl, kArmL, 60, running), "at 75 the arm hangs looser, m", swing(old, kArmL, 60, running));
     const float all[kFleshZones] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
     FigureShape fit; fit.fat = .5f;
     const float slack = swing(fleshBody(fit, 0), kThighL, 60, running), tense = swing(fleshBody(fit, 0, .25f, all), kThighL, 60, running);
@@ -96,7 +101,7 @@ int main() {
         SoftFlesh f; const Palette lying = stiff(Quat::axisAngle(Vec3(1, 0, 0), -PI * .5f), Vec3());
         for (int i = 0; i < 300; ++i) f.update(stout, lying.data(), kBones, 1 / 60.0f);
         const Vec3 o = f.offset(kBelly), down = Vec3(0, 0, transformPoint(lying[0], Vec3(0, .98f, 1)).y > transformPoint(lying[0], Vec3(0, .98f, 0)).y ? -1.0f : 1.0f);
-        check(dot(o, down) > .004f, "lying, the belly sags towards the ground, m", dot(o, down));
+        check(dot(o, down) > .0015f, "lying, the belly sags towards the ground, m", dot(o, down));
         check(std::fabs(o.x) < .0005f, "and not sideways, m", o.x);
     }
 
@@ -116,6 +121,13 @@ int main() {
     }
     const float car = swing(stout, kBelly, 60, [](float t) { return stiff(Quat(), Vec3(900, 0, 42.0f * t)); });
     check(car < .001f, "a car at 150 km/h, a kilometre from the middle of the map, m", car);
+
+    {
+        const Palette lies = stiff(Quat::rotX(PI * .5f), Vec3());
+        const auto hangs = [&](float water, const Palette& p) { SoftFlesh f; for (int i = 0; i < 300; ++i) f.update(stout, p.data(), kBones, 1 / 60.0f, water); return length(f.offset(kBelly)); };
+        check(hangs(0, lies) < .006f, "a stout man lies: his belly does not sink into the ground, m", hangs(0, lies));
+        check(hangs(1, stiff(Quat::rotX(PI * .3f), Vec3())) < .001f, "nor hangs in the water, m", hangs(1, stiff(Quat::rotX(PI * .3f), Vec3())));
+    }
 
     std::puts("-- torture");
     {

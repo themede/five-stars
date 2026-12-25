@@ -49,12 +49,14 @@ struct FleshBody {
 };
 // `hold` 0 .. 1: how firmly the clothes keep it (a T-shirt .2, a buttoned coat .7).
 // `tense` per zone [kFleshZones], 0 .. 1, or null: what hangs on a tense muscle does not swing (MuscleWork::zones).
-FleshBody fleshBody(const FigureShape& shape, float female, float hold = .25f, const float* tense = nullptr);
+// `age` in years: from fifty on the skin holds less and everything hangs a little looser.
+FleshBody fleshBody(const FigureShape& shape, float female, float hold = .25f, const float* tense = nullptr, float age = 30);
 
 class SoftFlesh {
 public:
     // `bones`: the skinning palette, bind to world. Does nothing at dt <= 0.
-    void update(const FleshBody& body, const Mat4* bones, int count, float dt);
+    // `water` 1: he floats, and so does his fat.
+    void update(const FleshBody& body, const Mat4* bones, int count, float dt, float water = 0);
     void reset() { *this = SoftFlesh{}; }
     const FleshPose& pose() const { return m_pose; }
     Vec3 offset(int zone) const { return m_out[zone]; }      // metres of the bind frame

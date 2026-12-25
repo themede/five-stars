@@ -54,6 +54,9 @@ class SkinState {
 public:
     // `seed` tells two sweating people apart. The tan starts as somebody has it who wears a T-shirt.
     void init(uint32_t seed, float tanned = kPaintedTan);
+    // What is his own: some blush, sweat and show their veins sooner than others, and the old less, but for the veins.
+    // Not called: the average grown person.
+    void setNature(uint32_t seed, float age);
     void update(float dt, const SkinDrive& d, const FigureShape& shape);
     const SkinLook& look() const { return m_look; }
 
@@ -78,6 +81,7 @@ private:
     float m_tan[kSkinRegions] = { kPaintedTan, kPaintedTan, .15f, .05f, .10f };
     float m_held[9] = {}; uint32_t m_holds = 0;
     bool m_tanKnown = false;
+    float m_blushes = 1, m_sweats = 1, m_shows = 1, m_old = 0;     // nature
     uint8_t m_seed = 0;
     SkinLook m_look;
 };
@@ -98,16 +102,17 @@ struct LivingBody {
     MuscleLoad load;                      // what the hands hold and the seat carries: set it before move()
     SkinState skin;
     FigureShape shape;
-    float female = 0, hold = .3f;         // hold: how firmly the clothes keep him
+    float female = 0, hold = .3f, age = 30;         // hold: how firmly the clothes keep him
     bool born = false;
-    void be(const FigureShape& s, float sex, float clothes, uint32_t seed) {
-        shape = s; female = sex; hold = clothes;
+    void be(const FigureShape& s, float sex, float clothes, uint32_t seed, float years = 30) {
+        shape = s; female = sex; hold = clothes; age = years;
         if (!born) skin.init(seed);
+        skin.setNature(seed, years);
         born = true;
     }
     void move(const Mat4* bones, int count, float dt) {
         work.update(shape, bones, count, dt, load);
-        flesh.update(fleshBody(shape, female, hold, work.zones()), bones, count, dt);
+        flesh.update(fleshBody(shape, female, hold, work.zones(), age), bones, count, dt, load.water);
     }
     // The skin for the shader, faded out over the last metres before `rest`.
     SkinLook seen(float metres) const {

@@ -4,16 +4,17 @@
 // Half widths at: knuckle, bone, middle joint, bone, end joint, tip (the thumb has one bone less).
 // A man's forefinger is 19 mm wide at the middle joint and 16.5 at the end joint.
 static const float kFingerWide[5][6] = { {12.6f,11.8f,11.7f,10.9f,10.8f,8.4f}, {11.0f,9.7f,9.5f,8.8f,8.3f,6.9f}, {11.2f,9.9f,9.7f,9.0f,8.5f,7.1f}, {10.6f,9.3f,9.1f,8.5f,8.0f,6.7f}, {9.6f,8.1f,7.9f,7.3f,7.0f,5.9f} };
+static const float kHerTaper[6] = { 1, .99f, .96f, .96f, .93f, .87f };                 // a woman's finger narrows steadily to an oval tip
 inline void armFat(Body& b, const Size& z, const Hand& h) {
     const float mm = .001f, g = z.hand, F = clampf(b.who.shape.fat, 0, kMaxFat), old = z.old; const int* on = b.rig.hand;
     const float skin = 1.17f*(1 - .3f*old) + (b.who.female ? .8f*(1 - .4f*old) : 0.f) + 1.6f*F*(1 - .4f*old);                   // Flesh::thickness() below the wrist
     const float more = 1.3f*(F - .3f) - .5f*old - skin, swell = 1 + .09f*std::max(0.f, F - 1), worn = 1 + .6f*(h.knob - 1);              // fat fingers are thicker between the joints, thin and old ones hollow
     // How far the back of the hand lies under its tendons: they stand out on a dry or an old hand, not on a plump one.
     const float dry = clampf((b.who.female ? .1f : .4f) + 1.4f*(.3f - F) + 1.8f*old, .0f, 2.6f);
-    const float lift = 1.6f*std::max(0.f, F - .5f)*(1 - .5f*old), edge = 3.5f*(g/h.h.girth - 1)/.15f;           // a plump back buries the tendons; the borders of the palm go with `hands`, which leaves the joints alone
+    const float lift = (1.6f*std::max(0.f, F - .5f) + (b.who.female ? .9f : 0.f))*(1 - .5f*old), edge = 3.5f*(g/h.h.girth - 1)/.15f;           // a plump back buries the tendons; the borders of the palm go with `hands`, which leaves the joints alone
     auto K = [&](Vec3 p, float a, float c, Vec3 wide) { return Sec{ p, std::max(1.f, a*g + more)*mm, std::max(1.f, c*g + more)*mm, wide }; };
     for (int f = 0; f < 5; ++f) {
-        const float* w = kFingerWide[f]; const int first = f ? 0 : 1; const float deep = f ? .94f : .88f; Shape s; std::vector<Sec> k; auto R = [&](float q) { return std::max(2.5f, q*g + more)*mm*swell; };
+        float w[6]; for (int i = 0; i < 6; ++i) w[i] = kFingerWide[f][i]*(b.who.female ? kHerTaper[i] : 1); const int first = f ? 0 : 1; const float deep = f ? .94f : .88f; Shape s; std::vector<Sec> k; auto R = [&](float q) { return std::max(2.5f, q*g + more)*mm*swell; };
         auto side = [&](int j) { return normalize(cross(h.along(f,j), h.back(f,j))); };
         for (int j = first; j < 3; ++j) { const int n = (j - first)*2; const Vec3 A = h.joint(f,j), C = h.joint(f,j+1), up = h.back(f,j); const bool end = j == 2;
             const Vec3 bend = j == first ? up : normalize(up + h.back(f,j-1));
@@ -35,14 +36,25 @@ inline void armFat(Body& b, const Size& z, const Hand& h) {
     const float plump = .5f*z.handMeat + .5f;                                                                   // the balls follow their muscles
     p.add(Tube({ K(h.at(-5,12,15),12.5f*plump,12.0f*plump,Z), K(h.at(-10.5f,30,23),14.5f*plump,14.0f*plump,Z), K(lerp(h.joint(0,0),h.joint(0,1),.80f) + h.back(0,0)*(-2.5f*mm),13.4f*plump,12.4f*plump,normalize(cross(h.along(0,0),h.back(0,0)))), K(lerp(h.joint(0,0),h.joint(0,1),.96f) + h.back(0,1)*(-.8f*mm),11.3f,10.2f,normalize(cross(h.along(0,1),h.back(0,1)))) }, 6), .011f);
     p.add(Tube({ K(h.at(-5,12,-15),11.5f*plump,12.0f*plump,Z), K(h.at(-7.5f,34,-23.5f),12.5f*plump,13.5f*plump,Z), K(h.at(-6.5f,60,-32.0f - edge),11.0f*plump,12.0f*plump,Z), K(h.at(-4.5f,76,-33.0f - edge),9.6f,9.8f,Z) }, 5), .010f);
-    p.add(Tube({ K(h.at(-3.0f,80,32.0f + edge),11.2f,9.4f,Y), K(h.at(-3.4f,83,9),12.0f,9.8f,Y), K(h.at(-4.0f,78,-12),11.6f,9.5f,Y), K(h.at(-4.2f,68,-33.0f - edge),10.8f,9.1f,Y) }, 5), .012f);
-    for (int f = 1; f < 4; ++f) { const Vec3 o = Vec3(-5.5f,-11.5f*h.h.size,0)*mm; p.add(Tube({ K(h.joint(f,0) + o,9.0f,6.4f,Y), K(lerp(h.joint(f,0), h.joint(f+1,0), .5f) + o,8.7f,5.6f,Y), K(h.joint(f+1,0) + o,8.8f,6.0f,Y) }, 4), .005f); }      // a saddle of skin from finger to finger
+    p.add(Tube({ K(h.at(-3.4f,87,32.0f + edge),13.0f,9.2f,Y), K(h.at(-4.0f,91,9),14.0f,9.8f,Y), K(h.at(-4.6f,86,-12),13.6f,9.5f,Y), K(h.at(-4.8f,76,-33.0f - edge),12.6f,8.9f,Y) }, 5), .012f);
+    for (int f = 1; f < 4; ++f) { const Vec3 o = Vec3(-6.0f,-11.5f*h.h.size,0)*mm; p.add(Tube({ K(h.joint(f,0) + o,9.6f,8.0f,Y), K(lerp(h.joint(f,0), h.joint(f+1,0), .5f) + o,8.9f,6.9f,Y), K(h.joint(f+1,0) + o,9.4f,7.7f,Y) }, 4), .007f); }      // a saddle of skin from finger to finger
     p.add(Tube({ K(h.at(-2.5f,4,18),10.5f,11.0f,Z), K(h.joint(0,0) + h.back(0,0)*(1.0f*mm),11.8f,11.4f,Z), K(lerp(h.joint(0,0),h.joint(0,1),.5f) + h.back(0,0)*(.6f*mm),11.2f,10.6f,normalize(cross(h.along(0,0),h.back(0,0)))), K(lerp(h.joint(0,0),h.joint(0,1),.93f),11.0f,10.2f,normalize(cross(h.along(0,1),h.back(0,1)))) }, 5), .010f);      // round the root of the thumb
-    p.add(Tube({ K(h.at(-9,38,33),8.5f,8.0f,Z), K(h.at(-6,56,33),7.2f,7.0f,Z), K(h.at(-3,72,30),6.8f,6.8f,Z) }, 5), .012f);          // from the thumb to the forefinger
+    p.add(Tube({ K(h.at(-9,38,33),9.2f,8.7f,Z), K(h.at(-6,56,34),8.2f,7.9f,Z), K(h.at(-3,72,31),7.6f,7.5f,Z) }, 5), .012f);          // from the thumb to the forefinger
     p.add(Tube({ K(h.at(-4.5f,20,1.5f),19,12.5f,Z), K(h.at(-4.8f,42,1),24,13.2f,Z), K(h.at(-4.8f,66,-.5f),26,12.6f,Z), K(h.at(-4.6f,78,-.5f),25,11.0f,Z) }, 5), .008f);      // the fascia with its fat: the rays do not show in the palm
     p.cut(Lump(h.at(-27.0f,54,1), Vec3(7.2f - 1.2f*std::min(F, 2.f),25,18)*(g*mm)), .012f);                                                              // the hollow of the hand
     p.give(b, "palm_fat", Layer::Fat, on);
     // ---- elbow and forearm: the soft filling in front of the joint, round its knobs and between the long muscles; the point of the elbow stays bare
     const float e = b.at("j_elbow").y; Shape s; auto E = [&](float up, float d, float wide, float deep) { const float m = .5f*(z.bone + z.meat)*z.push(e + up)*(1 - .05f*old)*(1 + .06f*F); return Sec{ z.M(.1755f, e + up, d + .0016f*F), wide*m*mm, deep*m*mm, Vec3(1,0,0) }; };
     s.add(Tube({ E(-.140f,.0020f,22,18.5f), E(-.100f,.0040f,28,23.5f), E(-.055f,.0060f,28,26), E(-.025f,.0065f,33.5f,30), E(.004f,.0060f,34.5f,30.5f), E(.030f,.0050f,32.5f,30.5f), E(.062f,.0040f,26,28) }, 6)); s.give(b, "elbow_fat", Layer::Fat, b.rig.lowerarm);
+    // ---- the soft back of the upper arm: a woman's twice a man's, fullest in the upper half; it hangs when there is much
+    const float sY = b.at("j_shoulder").y, soft = (b.who.female ? 2.6f + 4.5f*std::max(0.f, F - .5f) : 3.0f*std::max(0.f, F - .8f))*(1 + .35f*old)*(1 - .35f*std::min(1.f, std::max(0.f, z.grow(kUpperArmMuscles) - 1)*2.5f));
+    if (soft > .5f) { Shape back; auto A = [&](float down, float part, float wide) { const float m = z.meat*z.around(sY - down); return Sec{ z.M(.1790f, sY - down, -.0165f), (wide*m + .5f*soft)*mm, (17.0f*m + soft*part)*mm, Vec3(1,0,0) }; };
+        back.add(Tube({ A(.070f,.35f,17), A(.105f,1.0f,21), A(.145f,1.0f,21), A(.190f,.55f,18), A(.225f,.05f,14) }, 6)); back.give(b, "arm_back_fat", Layer::Fat, b.rig.upperarm); }
+    // ---- the two folds of the armpit, chest to arm and shoulder blade to arm. They lie as the skin is made, with the
+    // arms 34 degrees out, and stay with the trunk: that is why they hang on the collarbone. In the strong, muscle fills the place.
+    const float strong = std::min(1.f, (z.push(sY - .080f) - 1)/.35f), P = 1 - .12f*strong, full = (b.who.female ? 1.0f : 0.f) + 1.5f*F - 4.5f*strong; const float in = b.who.female ? -.007f : 0; Shape pit; auto V = [&](float x, float y, float d, float r) { return Sec{ Vec3(x + in, sY - y, d*P), (r + 1.5f + full)*mm, (r + full)*mm, Y }; };
+    pit.add(Tube({ V(.112f,.070f,.0620f,15), V(.140f,.074f,.0510f,16), V(.168f,.080f,.0390f,15), V(.196f,.092f,.0290f,13) }, 6), .012f);
+    pit.add(Tube({ V(.118f,.080f,-.0700f,15), V(.146f,.084f,-.0580f,16), V(.172f,.090f,-.0450f,15), V(.198f,.102f,-.0340f,13) }, 6), .012f);
+    pit.add(Tube({ Sec{ Vec3(.150f + in, sY - .104f, .046f*P), .024f, .020f, Y }, Sec{ Vec3(.158f + in, sY - .098f, .0f), .024f, .022f, Y }, Sec{ Vec3(.152f + in, sY - .110f, -.050f*P), .024f, .020f, Y } }, 6), .018f);      // the vault between them: a cave would become a pit in the skin
+    pit.give(b, "armpit_fat", Layer::Fat, b.rig.clav);
 }

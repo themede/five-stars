@@ -7,11 +7,13 @@
 // soft   adds its parts to the Body.
 // dress  joins the thin skinned forms (nose, lips, lids, ears) to a head and cuts the openings.
 // moveOf what a vertex needs to blink, speak and smile (face_move.inl).
+// Mover  the face in motion: jaw, lids, gaze, expressions (face_pose.inl).
 // carve  only the openings, for a skin that has united the parts by itself.
 #pragma once
 #include <deque>
 #include <mutex>
 #include "anatomy.h"
+#include "../../../src/anim/FaceMotion.h"
 namespace anat { namespace face {
 const float mm = .001f;
 inline float step01(float a, float b, float x) { const float t = saturate((x-a)/(b-a)); return t*t*(3-2*t); }
@@ -26,6 +28,7 @@ struct Look {
     float earSize, earOut, flesh;                                        // flesh: thickness of the fat pads
     float fold, malar;                                                   // depth of the fold from nose to mouth, fullness over the cheekbone, mm
     float hood, trough, crisp;                                           // years: outer lid sagging over the crease 0 .. 1, mm of the groove under the bag, sharpness of the lip border 1 .. 0
+    float fold2 = 0;                                                     // skin of the upper lid drawn over the inner corner, 0 .. 1
     float eyeOpen = 1;                                                   // 1 awake, 0 shut: a pose, not a person
     static Look of(const Who& w) {
         const Variation& v = w.v; const bool f = w.female; const float old = clampf(w.age - 30, -12, 60), aged = std::max(0.f, old), fat = clampf(w.shape.fat, 0, kMaxFat), over = std::max(0.f, fat - .3f); Look l;
@@ -38,7 +41,10 @@ struct Look {
         l.crease = clampf((f ? 1.25f : 1.f) - .30f*v.lidFold - .0155f*aged - .16f*over + .5f*std::max(0.f, .2f - fat), .30f, 2.f); l.foldFull = clampf(.62f + 1.25f*fat, .62f, 1.6f) + .15f*v.lidFold; l.foldFull = clampf(l.foldFull, .45f, 1.8f); l.bag = .5f*over + 1.5f*step01(5, 55, aged);
         l.hood = .85f*step01(5, 55, aged); l.trough = 1.5f*step01(5, 55, aged)*lerpf(1.15f, .75f, saturate(fat)); l.crisp = 1 - .75f*step01(0, 60, aged);
         l.earSize = std::min(1.27f, (f ? .93f : 1.f)*vary(1, .065f, v.earSize) + .0030f*aged); l.earOut = f ? .9f : 1.f; l.flesh = .50f + 1.25f*std::pow(fat, .75f)*.72f;
-        l.fold = .35f + 1.5f*step01(5, 55, aged)*lerpf(1.15f, .85f, saturate(fat)) + .5f*std::min(over, 1.f); l.malar = (f ? 2.4f : .6f)*(1 - .5f*step01(10, 60, aged));
+        l.fold = .35f + 1.5f*step01(5, 55, aged)*lerpf(1.15f, .85f, saturate(fat)) + .5f*std::min(over, 1.f); // some have bags at any age: a mixture of numbers that mean something else, so nobody needs a new one
+        l.bag += .55f*step01(.7f, 1.8f, .75f*v.earSize - .65f*v.cheekUneven); l.trough += .5f*step01(.7f, 1.8f, .75f*v.earSize - .65f*v.cheekUneven);
+        l.fold2 = step01(.5f, 1.8f, v.lidFold)*step01(.6f, -1.0f, v.noseBridge);
+        l.malar = (f ? 3.2f : .6f)*(1 - .5f*step01(10, 60, aged));
         return l;
     }
 };
@@ -76,6 +82,7 @@ struct Tube { std::shared_ptr<Strand> s; Vec3 lo, hi;
     float operator()(const Vec3& p) const { const float f = length(maxV(maxV(lo-p, p-hi), Vec3(0,0,0))); if (f > 13*mm) return f; const float v = near_(p); return lerpf(v, std::max(v, f), step01(6*mm, 13*mm, f)); } };
 inline float ellipsoid(const Vec3& q, const Vec3& r) { const float a = length(Vec3(q.x/r.x, q.y/r.y, q.z/r.z)), b = length(Vec3(q.x/(r.x*r.x), q.y/(r.y*r.y), q.z/(r.z*r.z))); return b > 1e-6f ? a*(a-1)/b : -std::min(r.x, std::min(r.y, r.z)); }
 
+#include "face_people.inl"
 #include "face_eye.inl"
 #include "face_nose.inl"
 #include "face_mouth.inl"
@@ -90,7 +97,7 @@ struct Form {
     }
     // The head's own skin `d` with nose, lips, lids and ears on it, openings cut.
     float dress(const Vec3& w, float d) const {
-        const Vec3 p = mir(w); d -= layer.pad(p); d = ear.join(p, d); d = nose.join(p, d); d = mouth.join(p, d); d = eye.join(p, d); return cut(p, d);
+        const Vec3 p = mir(w); d = layer.roomMouth(mouth, p, layer.room(eye, p, d)) - layer.pad(p); d = ear.join(p, d); d = nose.join(p, d); d = mouth.join(p, d); d = eye.join(p, d); return cut(p, d);
     }
     float cut(const Vec3& w, float d) const { const Vec3 p = mir(w); return ear.cut(p, mouth.cut(p, nose.cut(p, eye.cut(p, d)))); }
 };
@@ -99,6 +106,7 @@ inline std::deque<Form>& forms() { static std::deque<Form> f; return f; }
 inline const Form* formOf(const Body& b) { auto i = b.marks.find("face_id"); return i == b.marks.end() ? nullptr : &forms()[(size_t)(i->second.x + .5f)]; }
 
 #include "face_move.inl"
+#include "face_pose.inl"
 
 // Added after every bone and muscle.
 inline void soft(Body& b, float eyeOpen = 1) {

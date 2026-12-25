@@ -11,7 +11,7 @@ struct Nose {
         lateral = Tube({ {dome, 3.2f*mm, 2.8f*mm}, {Vec3(al.x*.36f, tip.y + 1.6f*mm, tip.z - 9.9f*mm), 3.4f*mm, 1.2f*mm}, {Vec3(al.x*.55f, tip.y + 2.2f*mm, tip.z - 17.5f*mm), 3.0f*mm, .8f*mm} }, Vec3(0,1,.25f));
         // Wing: fat and fibre, no cartilage. A comma from the tip round the nostril to its sill.
         const float t = 2.5f*f*mm; const float y = al.y;
-        wing = Tube({ {Vec3(al.x*.46f, y + 1.0f*mm, tip.z - 11.0f*mm), 2.0f*mm, 1.7f*mm}, {Vec3(al.x*.74f, y + .9f*mm, lerpf(al.z, tip.z, .30f)), 3.8f*mm, 2.0f*mm}, {Vec3(al.x - t*1.05f, y + .9f*mm, al.z + 2.6f*mm), 4.9f*mm, t}, {Vec3(al.x - t*1.2f, y - .4f*mm, al.z - 2.4f*mm), 5.0f*mm, t*1.1f}, {Vec3(al.x*.72f, y - 2.6f*mm, al.z - 4.2f*mm), 3.4f*mm, 2.3f*mm}, {Vec3(al.x*.52f, y - 4.4f*mm, al.z - 2.8f*mm), 1.9f*mm, 1.7f*mm} }, Vec3(-.25f,1,.12f));
+        wing = Tube({ {Vec3(al.x*.46f, y + 1.0f*mm, tip.z - 11.0f*mm), 2.0f*mm, 1.7f*mm}, {Vec3(al.x*.74f, y + (b.who.female ? .9f : 2.1f)*mm, lerpf(al.z, tip.z, .30f)), 3.8f*mm, 2.0f*mm}, {Vec3(al.x - t*1.05f, y + (b.who.female ? .9f : 1.7f)*mm, al.z + 2.6f*mm), 4.9f*mm, t}, {Vec3(al.x - t*1.2f, y - .4f*mm, al.z - 2.4f*mm), 5.0f*mm, t*1.1f}, {Vec3(al.x*.72f, y - 2.6f*mm, al.z - 4.2f*mm), 3.4f*mm, 2.3f*mm}, {Vec3(al.x*.52f, y - 4.4f*mm, al.z - 2.8f*mm), 1.9f*mm, 1.7f*mm} }, Vec3(-.25f,1,.12f));
         // Nostril: a drop, its point towards the tip, opening down and a little out.
         const float g = clampf(al.x/(17*mm), .8f, 1.25f); const Vec3 o(al.x*.455f, sn.y - .5f*mm, lerpf(sn.z, tip.z, .27f)); const Vec3 lng = normalize(Vec3(-.42f, .25f, .87f));
         hole = Tube({ {o + Vec3(.8f,-3.4f,2.0f)*mm, 4.0f*mm, 2.6f*mm*g}, {o + Vec3(.2f,0,.3f)*mm, 4.6f*mm, 2.4f*mm*g}, {o + Vec3(-.4f,5,-1.5f)*mm, 4.3f*mm, 2.3f*mm*g}, {o + Vec3(-1.4f,11,-7)*mm, 3.8f*mm, 2.2f*mm} }, lng, 6);
@@ -31,7 +31,10 @@ struct Nose {
         return smin(d, wing(p), lerpf(2.6f, 6.f, step01(al.z - 1*mm, al.z + 7*mm, p.z))*mm);
     }
     bool nearby(const Vec3& p) const { return p.x < al.x + 24*mm && p.y < n.y + 26*mm && p.y > sn.y - 22*mm && p.z > al.z - 22*mm; }
-    float join(const Vec3& p, float d) const { return nearby(p) ? smin(d, form(p), lerpf(4.5f, 13.f, step01(al.y - 2*mm, al.y + 11*mm, p.y))*mm) : d; }
+    float join(const Vec3& p, float d) const {
+        if (!nearby(p)) return d; d = smin(d, form(p), lerpf(4.5f, 13.f, step01(al.y - 2*mm, al.y + 11*mm, p.y))*mm);
+        // the furrow round the wing: deepest behind it, gone at the foot and towards the bridge
+        const float g = std::min(sdCapsule(p, al + Vec3(-1.6f,7.2f,1.0f)*mm, al + Vec3(1.5f,3.0f,-4.2f)*mm, 0), sdCapsule(p, al + Vec3(1.5f,3.0f,-4.2f)*mm, al + Vec3(.8f,-2.6f,-5.2f)*mm, 0)); return d + 1.1f*mm*std::exp(-sq(g/(2.3f*mm))); }
     float cut(const Vec3& p, float d) const { return nearby(p) ? smax(d, -hole(p), 1.3f*mm) : d; }
     void add(Body& b) const {
         const Nose e = *this; const int s[2] = { b.rig.head, b.rig.head }; const int h = b.rig.head;
