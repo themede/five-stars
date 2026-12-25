@@ -1,0 +1,115 @@
+diff --git a/src/game/Crowd.cpp b/src/game/Crowd.cpp
+index 6858b46..7b23f78 100644
+--- a/src/game/Crowd.cpp
++++ b/src/game/Crowd.cpp
+@@ -166,6 +166,11 @@ void Crowd::init(HumanRig* meshRig, int count, uint32_t seed, float radius) {
+         a.loco.cfg.armSwingGain   *= rndRange(0.80f, 1.25f);
+         a.loco.cfg.stanceWidth    += rndRange(-0.012f, 0.022f);
+         a.loco.cfg.toeOutAngle    += rndRange(-0.06f, 0.10f);
++        a.carriage.init(&a.rig);
++        a.carriage.setBody(a.shape, a.phys);
++        a.gaitOwn = a.loco.cfg;
++        a.moveOwn = a.ctrl.config;
++        a.loco.cfg = a.carriage.gait(a.gaitOwn);
+         a.loco.setHeightQuery(m_heightFn, m_heightUser);
+         a.loco.reset(a.ctrl.state());
+         plantOnGround(a);
+@@ -690,7 +695,9 @@ void Crowd::think(float dt, const Vec3& playerPos, float playerRadius,
+             }
+         }
+ 
+-        a.ctrl.update(a.steer, gait, dt);
++        a.loco.cfg = a.carriage.gait(a.gaitOwn);
++        a.ctrl.config = a.carriage.tune(a.moveOwn);
++        a.ctrl.update(a.steer * a.carriage.stairPace(), gait, dt);
+         a.ctrl.addImpulse(a.brush.push(dt, a.ctrl.state().velocity));
+     }
+ }
+@@ -1532,6 +1539,9 @@ void Crowd::animate(float dt) {
+             if (!a.fall.active() && a.ctrl.slideExcess() > 3.60f &&
+                 a.ctrl.traction() < 0.62f)
+                 a.fall.slip(a.ctrl, saturate((a.ctrl.slideExcess() - 3.20f) / 2.40f));
++            CarriageInput carry;
++            carry.allow = a.fall.active() || a.foe >= 0 || a.fists.busy() || a.fists.guarding() ? 0.0f : 1.0f;
++            a.carriage.update(carry, a.ctrl.state(), a.loco, dt, a.pose);
+             a.fists.update(dt, a.ctrl.state(), a.pose);
+         }
+         const bool handsUp = a.fists.busy() || a.fists.guarding();
+diff --git a/src/game/Crowd.h b/src/game/Crowd.h
+index 1beac11..6b498b9 100644
+--- a/src/game/Crowd.h
++++ b/src/game/Crowd.h
+@@ -26,6 +26,7 @@
+ #include "Character.h"
+ #include "Physique.h"
+ #include "../anim/Locomotion.h"
++#include "../anim/Carriage.h"
+ #include "../anim/Knockdown.h"
+ #include "../anim/Melee.h"
+ #include "../touch/BodyContact.h"
+@@ -83,6 +84,10 @@ struct Actor {
+     HumanRig   rig;             // ... and a skeleton built at that height
+     Character  ctrl;
+     Locomotion loco;
++    FigureShape shape;          // muscle and fat; ordinary until somebody rolls one
++    Carriage   carriage;        // how that body carries itself
++    LocoConfig gaitOwn;         // as rolled at birth, before the carriage
++    MoveConfig moveOwn;
+     Knockdown  fall;            // owns the body while it is off its feet
+     Underfoot  under;           // the feet over whoever lies in the way
+     Melee      fists;
+diff --git a/src/main.cpp b/src/main.cpp
+index 436cbc3..4ee388d 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -197,6 +197,7 @@
+ #include "game/CarPlay.h"
+ #include "game/EntryDemo.h"
+ #include "game/SeatUse.h"
++#include "anim/Carriage.h"
+ #include "vehicle/VehicleFile.h"
+ #include "game/Traffic.h"
+ #include "game/Minimap.h"
+@@ -1344,6 +1345,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+     heroMotion.init(&heroRig, &loco);
+     // A toe on a kerb is a stumble nobody asked for: the player steps up.
+     loco.cfg.snagSpeed = 1.0e3f;
++    // How he carries himself: by figure, muscle, age (docs/anatomy/carriage.md). Ordinary = as always.
++    Carriage heroCarriage;
++    heroCarriage.init(&heroRig);
++    const LocoConfig heroGait = loco.cfg;            // his own numbers: always start from these
++    const MoveConfig heroMove = hero.config;
+ 
+     // Over a lip, Space is a climb, not a hop. Same split as the jump: the
+     // probe is geometry, the pose is a path of feet and hands.
+@@ -4246,7 +4252,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+                                             jumper.airborne() || aboard() || carplay.approaching() ||
+                                             seatUse().on() || taxi.seated(),
+                                   moveDir, gait);
+-        hero.update(moveDir, gait, dt);
++        heroCarriage.setBody(figureShape(heroFigure >= 0 ? (Figure)heroFigure : Figure::Ordinary), heroBody);
++        loco.cfg = heroCarriage.gait(heroGait);
++        hero.config = heroCarriage.tune(heroMove);
++        hero.update(moveDir * heroCarriage.stairPace(), gait, dt);
+         heroWalls.soften(dt, hero);
+         const bool brushOff = heroFall.active() || pathOwns() || swimming || brawling ||
+                               driving || aboard() || taxi.seated();
+@@ -4809,6 +4818,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+             fists.reset();
+         } else if (seatUse().holds()) {
+             pose = seatUse().pose();
++            heroCarriage.seat(dt, pose);
+             heroMotion.forget();
+             fists.reset();
+         } else if (airOwned) {
+@@ -4870,6 +4880,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+             // Breath, gaze and standing at ease, under the fists and the weapon.
+             live.allow = !aiming && !fistsUp && !fists.guarding() && !heroFall.active() ? 1.0f : 0.0f;
+             if (!noAlive) heroAlive.update(live, cs, loco, dt, pose);
++            CarriageInput carry;
++            carry.allow = live.allow > 0.5f && loco.aimWeight() <= 0.0f ? 1.0f : 0.0f;
++            carry.arms = live.arms;
++            heroCarriage.update(carry, cs, loco, dt, pose);
+             // The punch layer goes on last, over a finished pose, exactly like
+             // the aim layer: it wants the shoulder where the gait put it.
+             if (brawling) { crowd.playerAim(dt); fists.update(dt, cs, pose); }

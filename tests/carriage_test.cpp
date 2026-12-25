@@ -1,8 +1,11 @@
 // =============================================================================
-//  carriage - the layer of anim/Carriage.h, on the real controller and gait.
+//  carriage_test - the layer of anim/Carriage.h, on the real controller and gait.
+//  Not called carriage.cpp: its object file and that of Carriage.cpp are one on Windows.
 //
-//    carriage                 everything
-//    carriage same clear      some of the parts: same slide clear grow rates stairs look
+//    carriage_test                 everything
+//    carriage_test same clear      some of the parts: same slide clear grow rates stairs look real
+//    carriage_test table           a report on arms and frame rates; cannot fail
+//    carriage_test girth           likewise, on the girths of the new bodies
 //
 //  same    an ordinary figure of thirty: configs and pose equal to the last bit
 //  slide   soles on the ground slide no more than without the layer
@@ -11,16 +14,19 @@
 //  rates   15 .. 144 frames a second show the same person
 //  stairs  up and down a flight
 //  look    are the figures told apart, by numbers
+//  real    the same in the new bodies, skin against skin. Needs build_carriage\bodies,
+//          made by carriage_bake (see there); says so and passes over it when there are none
 //
-//    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\carriage.cpp
+//    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\carriage_test.cpp
 //        src\anim\Carriage.cpp src\anim\Locomotion.cpp src\anim\BodyFit.cpp
 //        src\anim\Seated.cpp src\anim\Swim.cpp src\anim\WeaponHold.cpp
 //        src\game\Character.cpp src\game\Physique.cpp
 //        src\anim\Skeleton.cpp src\anim\BodyPlan.cpp src\render\MeshBuilder.cpp
-//        /Fobuild\tobj\ /Fe:build\carriage.exe
+//        /Fobuild\tobj\ /Fe:build\carriage_test.exe
 // =============================================================================
 #include "carriage_walk.h"
 #include <cstring>
+#include <thread>
 using namespace pm;
 
 static int fails = 0;
@@ -36,7 +42,7 @@ static Vec3 heading(float a) { return Vec3(std::sin(a), 0, std::cos(a)); }
 struct Seen {
     float slip = 0, moved = 0;               // sole on the ground, m a stance; planted ankle moved by the layer
     float armIn = -9, legIn = -9;            // skin of the arm under the skin of trunk or thigh; one leg in the other
-    float width = 0, stride = 0, cadence = 0, sway = 0, hips = 0, stoop = 0, swing = 0, out = 0, knee = 9;
+    float width = 0, stride = 0, cadence = 0, sway = 0, hips = 0, stoop = 0, swing = 0, out = 0, knee = 9, tilt = 0, yaw = 0;
     float jump = 0;                          // fastest change of a joint's speed against the hips, m/s a frame
     bool  finite = true;
 };
@@ -81,7 +87,7 @@ static Seen watch(FigureWalker& f, What what, int hz, float settle, float second
     for (int s = 0; s < 2; ++s) { prev[s].resize(gm.sole[s].size()); slid[s].assign(gm.sole[s].size(), 0.0f); }
     Vec3 was[6], vel[6], plant[2], first; int seen = 0, steps = 0, widths = 0; bool planted[2] = { false, false };
     float firstT = 0, lastT = 0, span = 0;
-    float lo[3] = { 9, 9, 9 }, hi[3] = { -9, -9, -9 }; double sums[2] = { 0, 0 }; int frames = 0;
+    float lo[5] = { 9, 9, 9, 9, 9 }, hi[5] = { -9, -9, -9, -9, -9 }; double sums[2] = { 0, 0 }; int frames = 0;
     const int warm = (int)(settle * hz), n = warm + (int)(seconds * hz);
     for (int i = 0; i < n; ++i) {
         const float t = (float)i * dt;
@@ -100,8 +106,10 @@ static Seen watch(FigureWalker& f, What what, int hz, float settle, float second
             plant[st.side] = st.pos; planted[st.side] = true;
         }
         const Vec3 up = P(r.neck) - P(r.pelvis);
-        const float v[3] = { std::atan2(dot(up, right), up.y), dot(P(r.pelvis) - cs.pos, right), dot(P(r.hand[0]) - P(r.chest), fwd) };
-        for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], v[k]); hi[k] = std::max(hi[k], v[k]); }
+        const Vec3 hipLine = P(r.thigh[1]) - P(r.thigh[0]);
+        const float v[5] = { std::atan2(dot(up, right), up.y), dot(P(r.pelvis) - cs.pos, right), dot(P(r.hand[0]) - P(r.chest), fwd),
+                             std::atan2(hipLine.y, dot(hipLine, right)), std::atan2(dot(hipLine, fwd), dot(hipLine, right)) };
+        for (int k = 0; k < 5; ++k) { lo[k] = std::min(lo[k], v[k]); hi[k] = std::max(hi[k], v[k]); }
         sums[0] += std::atan2(dot(P(r.neck) - P(r.spine2), fwd), P(r.neck).y - P(r.spine2).y);
         for (int s = 0; s < 2; ++s) sums[1] += 0.5 * (dot(P(r.lowerarm[s]) - P(r.upperarm[s]), right) * (s ? 1 : -1)) / r.upperArmLen;
         // Against the hips, so that the walk itself is not a jump.
@@ -133,7 +141,7 @@ static Seen watch(FigureWalker& f, What what, int hz, float settle, float second
     }
     if (widths) g.width /= (float)widths;
     if (steps > 1) { g.stride = 2 * span / (float)(steps - 1); g.cadence = 60.0f * (float)(steps - 1) / (lastT - firstT); }
-    g.sway = (hi[0] - lo[0]) / DEG2RAD; g.hips = hi[1] - lo[1]; g.swing = hi[2] - lo[2];
+    g.sway = (hi[0] - lo[0]) / DEG2RAD; g.hips = hi[1] - lo[1]; g.tilt = (hi[3] - lo[3]) / DEG2RAD; g.yaw = (hi[4] - lo[4]) / DEG2RAD; g.swing = hi[2] - lo[2];
     g.stoop = (float)(sums[0] / frames) / DEG2RAD; g.out = std::asin((float)(sums[1] / frames)) / DEG2RAD;
     g.knee /= DEG2RAD;
     return g;
@@ -161,7 +169,9 @@ static bool samePose(const Pose& a, const Pose& b) {
 static void same() {
     std::printf("same\n");
     for (int who = 0; who < 4; ++who) {
-        const FigurePerson p = figureOf(0, 30, (float)(who & 1), who > 1 ? 1.95f : 0.0f);
+        // A man only: an ordinary woman has a walk of her own.
+        const float tall[4] = { 0.0f, 1.95f, 1.60f, 1.72f };
+        const FigurePerson p = figureOf(0, 30, 0, tall[who]);
         int odd = 0;
         for (int hz : { 15, 60, 144 }) {
             FigureWalker a, b; a.init(p, true); b.init(p, false);
@@ -230,7 +240,9 @@ static void grow() {
         float steady = 0;
         for (int k : row) {
             FigurePerson p = figureOf(0); p.shape = figureShape((Figure)k);
-            steady = std::max(steady, watch(p, true, Walk, hz, 6, false).jump);
+            FigureWalker g; g.init(p, true);
+            const float own = watch(g, Walk, hz, 4, 12, false).jump;       // as long as below: the worst moment is rare
+            steady = std::max(steady, own);
         }
         FigurePerson p = figureOf(0); p.shape = figureShape((Figure)row[0]);
         FigureWalker f; f.init(p, true);
@@ -246,24 +258,30 @@ static void grow() {
         check(std::to_string(hz) + " fps: finite", finite, 1, 1);
     }
     // And between two figures the numbers themselves have no step.
-    float most = 0;
+    float most = 0; std::string which;
     for (int a = 0; a < (int)Figure::Count; ++a) for (int b = 0; b < a; ++b) {
         const FigureShape A = figureShape((Figure)a), B = figureShape((Figure)b);
         Manner was; Physique who;
-        const Manner m0 = mannerOf(A, who), m1 = mannerOf(B, who);
-        for (int i = 0; i <= 200; ++i) {
-            FigureShape s; const float t = (float)i / 200;
+        const auto between = [&](float t) {
+            FigureShape s;
             for (int g = 0; g < kMuscleGroups; ++g) s.muscle[g] = lerpf(A.muscle[g], B.muscle[g], t);
             s.fat = lerpf(A.fat, B.fat, t); s.fatPlace = lerpf(A.fatPlace, B.fatPlace, t);
-            const Manner m = mannerOf(s, who);
+            return mannerOf(s, who);
+        };
+        // A share of the most the number is anywhere on the way: some rise between two figures and fall again.
+        float top[Manner::kCount] = {};
+        for (int i = 0; i <= 20; ++i) { const Manner m = between((float)i / 20); for (int k = 0; k < Manner::kCount; ++k) top[k] = std::max(top[k], std::fabs(m.data()[k])); }
+        for (int i = 0; i <= 200; ++i) {
+            const Manner m = between((float)i / 200);
             for (int k = 0; k < Manner::kCount && i; ++k) {
-                float full = 0.02f; for (const Manner* e : { &m0, &m1 }) full = std::max(full, std::fabs(e->data()[k]));
-                most = std::max(most, std::fabs(m.data()[k] - was.data()[k]) / full);
+                float full = std::max(0.02f, top[k]);
+                const float d = std::fabs(m.data()[k] - was.data()[k]) / full;
+                if (d > most) { most = d; which = std::string(figureName(a)) + " to " + figureName(b) + ", number " + std::to_string(k); }
             }
             was = m;
         }
     }
-    check("one two-hundredth of the way: largest share of a number", most, 0, 0.06);
+    check("one two-hundredth of the way: largest share of a number (" + which + ")", most, 0, 0.06);
 }
 
 static void rates() {
@@ -279,16 +297,17 @@ static void rates() {
                 // The gait has a difference of its own; the layer may not add to it.
                 const auto apart = [](float x, float y, float x0, float y0) { return std::fabs(x - y) - std::fabs(x0 - y0); };
                 width = std::max(width, apart(b.width, a.width, c.width, d.width));
-                // A step is a whole number of frames: a sprinter's at 15 is four or five.
-                const float frame = a.stride * a.cadence / 120 / (float)hz;
+                // A step is a whole number of frames: a sprinter's at 15 is four or five. A stride is two steps.
+                const float frame = 2.0f * a.stride * a.cadence / 120 / (float)hz;
                 stride = std::max(stride, std::fabs(b.stride - a.stride) - frame);
                 sway = std::max(sway, apart(b.sway, a.sway, c.sway, d.sway));
                 out = std::max(out, apart(b.out, a.out, c.out, d.out));
             }
             const std::string n = p.name + " " + kWhat[what] + ": ";
+            if (stride > 0.06f) for (int hz : { 15, 20, 30, 60, 144 }) std::printf("      %d fps: stride %.3f with, %.3f without\n", hz, watch(p, true, what, hz, 6, false).stride, watch(p, false, what, hz, 6, false).stride);
             check(n + "finite", finite, 1, 1);
             check(n + "feet apart, m", width, 0, 0.012);
-            check(n + "stride past one frame of way, m", stride, -9, 0.06);
+            check(n + "stride past a frame of way a step, m", stride, -9, 0.06);
             check(n + "sway, deg", sway, 0, 1.5);
             check(n + "upper arm out, deg", out, 0, 2.5);
         }
@@ -327,14 +346,15 @@ static void stairs() {
 }
 
 static void look() {
-    std::printf("look: at their own walk          m/s  stride  steps  apart  sway  hips stoop swing elbow  knee\n");
+    std::printf("look: at their own walk          m/s  stride  steps  apart  sway  hips stoop swing elbow  knee  tilt   yaw\n");
     std::vector<Seen> s; std::vector<FigurePerson> row;
     for (int f = 0; f < (int)Figure::Count; ++f) row.push_back(figureOf(f));
     row.push_back(figureOf(0, 75)); row.push_back(figureOf(0, 75, 1)); row.push_back(figureOf(7, 30, 1));
+    for (int f : { 0, 1, 2, 4, 6 }) row.push_back(figureOf(f, 30, 1));
     for (const FigurePerson& p : row) for (int layer = 0; layer < 2; ++layer) {
         const Seen g = watch(p, layer != 0, Walk, 60, 8, false);
-        std::printf("      %-16s %-8s %5.2f %6.2f %6.0f %6.3f %5.1f %5.3f %5.1f %5.2f %5.1f %5.1f\n", p.name.c_str(), layer ? "" : "today",
-                    g.stride * g.cadence / 120, g.stride, g.cadence, g.width, g.sway, g.hips, g.stoop, g.swing, g.out, g.knee);
+        std::printf("      %-16s %-8s %5.2f %6.2f %6.0f %6.3f %5.1f %5.3f %5.1f %5.2f %5.1f %5.1f %5.1f %5.1f\n", p.name.c_str(), layer ? "" : "today",
+                    g.stride * g.cadence / 120, g.stride, g.cadence, g.width, g.sway, g.hips, g.stoop, g.swing, g.out, g.knee, g.tilt, g.yaw);
         if (layer) s.push_back(g);
     }
     check("obese: feet further apart than ordinary, times", s[7].width / s[0].width, 1.3, 1.9);
@@ -344,9 +364,102 @@ static void look() {
     check("obese: shorter stride, m", s[0].stride - s[7].stride, 0.08, 0.40);
     check("bodybuilder: elbows further out, deg", s[4].out - s[0].out, 8, 35);
     check("bodybuilder: arms swing less, times", s[4].swing / s[0].swing, 0.4, 0.85);
+    check("woman: her pelvis tips further than his, deg", s[11].tilt - s[0].tilt, 0.8, 4);
+    check("woman: ... and turns further", s[11].yaw - s[0].yaw, 0.5, 5);
+    check("woman: her chest leans no more, deg", s[11].sway - s[0].sway, -1.0, 0.5);
+    check("woman: arms swing for her size at least as far, times", s[11].swing / s[0].swing * 1.79 / 1.66, 1.0, 1.25);
     check("old man: stoops, deg", s[8].stoop - s[0].stoop, 6, 22);
     check("old man: shorter stride, m", s[0].stride - s[8].stride, 0.12, 0.45);
     check("old man: arms swing less, times", s[8].swing / s[0].swing, 0.3, 0.85);
+}
+
+// ---------------------------------------------------------------------------
+//  The new bodies. Every number is of skin on skin, sampled fifteen times a second.
+// ---------------------------------------------------------------------------
+static const char* const kBodies = "build_carriage\\bodies";
+struct Skin { float armIn = 0, gap = 9, mean = 0, legIn = 0; };
+static Skin skinOf(const FigurePerson& p, bool layer, What what) {
+    FigureWalker f; f.init(p, layer);
+    SkinSolid solid; Skin r; int n = 0;
+    for (int i = 0; i < 60 * 7; ++i) {
+        f.step(1 / 60.0f, order(what, (float)i / 60));
+        if (i < 180 || i % 4) continue;
+        f.w.fit.palette(f.w.pose, f.w.bones);
+        solid.pose(*p.real, f.w.bones);
+        const Quat q = f.w.pose.worldRot[(size_t)f.w.rig.root];
+        const SkinMeasure m = solid.measure(*p.real, f.w.pose.worldPos[(size_t)f.w.rig.pelvis], rotate(q, Vec3(1, 0, 0)), rotate(q, Vec3(0, 0, 1)));
+        r.armIn = std::max(r.armIn, m.armIn); r.gap = std::min(r.gap, m.gap); r.mean += m.gap; r.legIn = std::max(r.legIn, m.legIn); ++n;
+    }
+    r.mean /= (float)n;
+    return r;
+}
+
+static void real() {
+    std::printf("real: skin on skin in the new bodies, mm. in = arm under the skin, gap = least and mean room, legs = one in the other\n");
+    std::vector<FigurePerson> row;
+    for (int w = 0; w < 2; ++w) {
+        for (int f = 0; f < 8; ++f) row.push_back(realOf(kBodies, f, 30, (float)w));
+        row.push_back(realOf(kBodies, 0, 75, (float)w)); row.push_back(realOf(kBodies, 6, 75, (float)w));
+    }
+    // Who has not been baked is left out, aloud.
+    const size_t all = row.size();
+    row.erase(std::remove_if(row.begin(), row.end(), [](const FigurePerson& p) { return !p.real; }), row.end());
+    if (row.size() < all) std::printf("      %zu of %zu bodies are missing and NOT looked at\n", all - row.size(), all);
+    if (row.empty()) return;
+    std::vector<Skin> got(row.size() * 14);
+    std::vector<std::thread> crew;
+    for (int t = 0; t < 6; ++t) crew.emplace_back([&, t] {
+        for (size_t i = (size_t)t; i < got.size(); i += 6) got[i] = skinOf(row[i / 14], (i & 1) != 0, (What)(i / 2 % 7));
+    });
+    for (auto& t : crew) t.join();
+    for (size_t i = 0; i < row.size(); ++i) {
+        std::printf("      %s\n", row[i].name.c_str());
+        for (int layer = 0; layer < 2; ++layer) {
+            std::printf("        %-7s", layer ? "with" : "without");
+            for (int w = 0; w < 7; ++w) { const Skin& g = got[i * 14 + (size_t)w * 2 + (size_t)layer];
+                std::printf(" %s %2.0f %2.0f/%2.0f %2.0f |", kWhat[w], g.armIn * 1000, g.gap * 1000, g.mean * 1000, g.legIn * 1000); }
+            std::printf("\n");
+        }
+    }
+}
+
+// Not a check: half widths and depths of the baked bodies beside what the layer believes, mm.
+static void girth() {
+    HumanRig ref; ref.build();
+    const int bone[5] = { ref.pelvis, ref.spine1, ref.spine2, ref.chest, ref.neck };
+    std::printf("half width / half depth of the trunk at hips, belly, waist, chest; thigh at a fifth and a half; upper arm, forearm; as shares of the ordinary man's\n");
+    std::vector<float> plain;
+    for (int w = 0; w < 2; ++w) for (int f = 0; f < 10; ++f) {
+        const FigurePerson p = realOf(kBodies, f == 8 ? 0 : f == 9 ? 6 : f, f > 7 ? 75.0f : 30.0f, (float)w);
+        if (!p.real) continue;
+        std::vector<float> v;
+        const auto span = [&](float y, bool leg, bool arm, const Vec3& mid) {
+            float x = 0, zl = 9, zh = -9;
+            for (uint32_t i = 0; i < p.real->file.skin; ++i) {
+                const BakedVert& q = p.real->file.verts[i];
+                if (std::fabs(q.pos.y - y) > 0.012f || (leg && q.pos.x < 0)) continue;
+                int m = 0; for (int k = 1; k < 4; ++k) if (q.weight[k] > q.weight[m]) m = k;
+                const int b = q.bone[m];
+                const bool isArm = b == ref.upperarm[1] || b == ref.lowerarm[1], limb = b >= 7 && b <= 17 && b != ref.neck && b != ref.chest;
+                if (arm != isArm || (!arm && limb)) continue;
+                x = std::max(x, std::fabs(q.pos.x - (leg || arm ? mid.x : 0))); zl = std::min(zl, q.pos.z); zh = std::max(zh, q.pos.z);
+            }
+            v.push_back(x * 1000); v.push_back((zh - zl) * 500);
+        };
+        const auto B = [&](int b) { return ref.skel.bindWorldPos[(size_t)b]; };
+        for (int k = 0; k < 4; ++k) span(B(bone[k]).y, false, false, Vec3());
+        const Vec3 H = B(ref.thigh[1]), K = B(ref.calf[1]), S = B(ref.upperarm[1]), E = B(ref.lowerarm[1]), A = B(ref.hand[1]);
+        span(lerpf(H.y, K.y, 0.25f), true, false, lerp(H, K, 0.25f)); span(lerpf(H.y, K.y, 0.5f), true, false, lerp(H, K, 0.5f));
+        span(lerpf(S.y, E.y, 0.55f), false, true, lerp(S, E, 0.55f)); span(lerpf(E.y, A.y, 0.25f), false, true, lerp(E, A, 0.25f));
+        if (plain.empty()) plain = v;
+        const Manner m = mannerOf(p.shape, p.phys);
+        std::printf("  %-16s", p.name.c_str()); for (size_t i = 0; i < v.size(); i += 2) std::printf(" %3.0f/%3.0f", v[i], v[i + 1]);
+        std::printf("\n     grown          "); for (size_t i = 0; i < v.size(); i += 2) std::printf(" %.2f/%.2f", v[i] / plain[i], v[i + 1] / plain[i + 1]);
+        std::printf("\n     layer          "); const float l[8][2] = { { m.hipsX, m.hipsZ }, { m.bellyX, m.bellyZ }, { lerpf(m.bellyX, m.chestX, .65f), lerpf(m.bellyZ, m.chestZ, .65f) }, { m.chestX, m.chestZ },
+            { m.thigh, m.thigh }, { m.thigh, m.thigh }, { m.upperArm, m.upperArm }, { m.forearm, m.forearm } };
+        for (const auto& q : l) std::printf(" %.2f/%.2f", 1 + q[0], 1 + q[1]);
+        std::printf("\n");
+    }
 }
 
 // Not a check: what the rows of clear and rates are made of.
@@ -364,10 +477,25 @@ static void table() {
     }
 }
 
+// Arms open as far as asked and no further, at any frame rate.
+static void arms() {
+    std::printf("arms: how far the trunk opens them at a walk, rad\n");
+    for (int f : { 4, 5, 6, 7 }) {
+        float most[3]; const int hz[3] = { 15, 60, 144 };
+        for (int k = 0; k < 3; ++k) {
+            FigureWalker w; w.init(figureOf(f), true); most[k] = 0;
+            for (int i = 0; i < 12 * hz[k]; ++i) { w.step(1.0f / (float)hz[k], order(i < 6 * hz[k] ? Walk : Jog, 0)); for (int s = 0; s < 2; ++s) most[k] = std::max(most[k], w.carriage.armOpen(s)); }
+        }
+        check(std::string(figureName(f)) + ": never past the limit", std::max({ most[0], most[1], most[2] }), 0, 0.501);
+        check(std::string(figureName(f)) + ": 15 against 144 fps", std::fabs(most[0] - most[2]), 0, 0.06);
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "table")) { table(); return 0; }
+    if (argc > 1 && !std::strcmp(argv[1], "girth")) { girth(); return 0; }
     const struct { const char* name; void (*run)(); } parts[] = {
-        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look } };
+        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "arms", arms } };
     int ran = 0;
     for (const auto& p : parts) {
         bool want = argc < 2;

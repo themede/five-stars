@@ -47,6 +47,8 @@ struct Manner {
     float armOut = 0;      // rad the upper arm is held off the trunk
     float girdle = 0;      // share the shoulders turn further with the chest
     float kneesOut = 0;    // how much the knees look outwards, 0..1
+    float hipDrop = 0;     // rad the hip of the leg in the air hangs lower
+    float hipTurn = 0;     // share the pelvis turns further with the step
     // --- for the controller ---
     float heavy = 0;       // 0..1: slow to set off, to stop and to turn
     float care = 0;        // 0..1: careful in turns and on stairs
@@ -54,7 +56,7 @@ struct Manner {
     float hipsX = 0, hipsZ = 0, bellyX = 0, bellyZ = 0, chestX = 0, chestZ = 0;
     float upperArm = 0, forearm = 0, thigh = 0, shin = 0, neck = 0;
 
-    static constexpr int kCount = 29;
+    static constexpr int kCount = 31;
     float*       data()       { return &step; }
     const float* data() const { return &step; }
     bool ordinary() const { for (int i = 0; i < kCount; ++i) if (data()[i] != 0.0f) return false; return true; }
@@ -92,6 +94,9 @@ public:
     // puts the hands on a thing. Wants the world transforms and leaves them computed.
     void update(const CarriageInput& in, const CharacterState& cs, const Locomotion& loco, float dt, Pose& pose);
 
+    // For a body on a chair or on the way to one (SitDown, SeatedPose), after its update.
+    void seat(float dt, Pose& pose);
+
     const Manner& manner() const { return m_now; }
     float load() const { return m_load.x; }                  // -1 over the left foot .. +1 the right
     float stairs() const { return m_stairs.x; }
@@ -103,16 +108,22 @@ private:
         float x = 0, v = 0;
         void step(float to, float hz, float dt);
     };
+    float oneTread() const;                                 // 1: a stair is climbed tread by tread
+    void  dropArms();
+    void  grow(float dt);
     void  arms(float w, float low, float dt, Pose& pose);
     float inside(const Pose& pose, const Vec3& p, float skin) const;
 
     const HumanRig* m_rig = nullptr;
     Manner m_now, m_to;
     Soft   m_way[Manner::kCount];
-    bool   m_known = false;
+    bool   m_known = false, m_grounded = false;
+    int    m_missed = 0;                                    // frames without update() or seat()
+    float  m_run = 0.0f;
     Soft   m_load, m_stairs;
     float  m_allow = 1.0f, m_arms = 1.0f, m_low = 1.0f;
-    Soft   m_open[2];
+    Soft   m_open[2], m_fore[2];
+    float  m_most[2] = { 0, 0 }, m_mostFore[2] = { 0, 0 };
     float  m_planted[2] = { 0, 0 };
 };
 
