@@ -44,6 +44,10 @@ struct SeatRig {
     // Legs that do not reach `pedal` hang over it, or lie on it if the knee
     // does not get that far.
     float edge = 0.36f;
+    // The hands have fingers (anim/Hands.h): the rim goes through the palm, where
+    // WeaponHold puts a grip, and not along the wrist. Off for a mesh whose hand
+    // is one piece.
+    bool  grip = false;
 };
 
 // Where the seat, the wheel and the pedals are, in the car's own space. Derived

@@ -17,6 +17,7 @@
 #include <cmath>
 #include <vector>
 #include "../src/anim/WeaponHold.h"
+#include "../src/anim/Hands.h"
 
 using namespace pm;
 
@@ -58,7 +59,7 @@ static void testMesh(const char* path) {
             float lo = 1e9f, hi = -1e9f;
             for (const V& q : v) {
                 int s = 0;
-                for (int k = 0; k < 4; ++k) { s += q.weight[k]; if (q.bone[k] >= kHumanSkinBoneCount) ++badBone; }
+                for (int k = 0; k < 4; ++k) { s += q.weight[k]; if (q.bone[k] >= kHumanSkinBoneCount && !isFingerBone(q.bone[k])) ++badBone; }
                 if (s != 255) ++badSum;
                 if (!(q.uv[0] >= 0 && q.uv[0] <= 1 && q.uv[1] >= 0 && q.uv[1] <= 1)) ++badUv;
                 if (!(std::fabs(length(q.nrm) - 1.0f) < 0.01f)) ++badNrm;
@@ -194,9 +195,13 @@ static void testReleased() {
     check(jump < 0.16f, "largest step of the gun in one frame, m", jump);
 }
 
-int main() {
-    testMesh("assets\\character\\man\\resident.mesh");
-    testMesh("assets\\character\\woman\\resident.mesh");
+int main(int argc, char** argv) {
+    // Or name the meshes of an export that is not shipped yet.
+    for (int i = 1; i < argc; ++i) testMesh(argv[i]);
+    if (argc < 2) {
+        testMesh("assets\\character\\man\\resident.mesh");
+        testMesh("assets\\character\\woman\\resident.mesh");
+    }
     testHold(1.79f);
     testHold(1.82f);
     testHold(1.60f);

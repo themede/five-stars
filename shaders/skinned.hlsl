@@ -339,6 +339,8 @@ float4 PSMain(VSOut i) : SV_Target
                 jacket=lerp(jacket,baseColor,.85*smoothstep(.30,.52,yarn));
                 float3 jeans=baseColor*lerp(float3(.77,.82,.95),gTint.rgb,.28);
                 baseColor=lerp(jeans,jacket,smoothstep(.922,.934,i.rest.y));
+            } else if (raw==SLICE_UNIQUE_SKIN) {
+                baseColor *= gDetailParams.rgb;     // bare hands go with the face, not with the jacket
             } else {
                 baseColor *= portrait ? lerp(gTint.rgb, pow(max(gTint.rgb,.1),3), smoothstep(.60,.72,roughness)) : gTint.rgb;
             }
@@ -461,23 +463,25 @@ float4 PSMain(VSOut i) : SV_Target
 
     if (skin)
     {
+        // A hand is lit by the same rules as the face it is held up to.
+        bool living = portrait || raw == SLICE_UNIQUE_SKIN;
         // Blood in the shadow. The scatter table softens the terminator;
         // this tints what is left so a cheek in shade goes red, not grey.
-        float blood = saturate(-NoL) * (portrait ? .41 : 1.0);
+        float blood = saturate(-NoL) * (living ? .41 : 1.0);
         c *= lerp(float3(1.0, 1.0, 1.0), float3(1.18, 0.82, 0.72), blood * 0.40);
 
         // Oil layer. Skin is a rough body under a thin smoother coat; one
         // roughness cannot be both, which is why a face goes waxy or chalk.
         float3 H = normalize(V + L);
         float oil = pow(saturate(dot(N, H)), 72.0) * saturate(NoL) * sh;
-        c += gLightColor.rgb * oil * (portrait ? .085 : .11);
+        c += gLightColor.rgb * oil * (living ? .085 : .11);
 
         // Fill from the sky, on the side the sun does not reach, and a rim
         // of the same sky so the silhouette is not a flat cutout.
         float fill = saturate(-NoL * 0.45 + 0.18);
         c += gSky.rgb * baseColor * fill * (portrait ? .07 : 0.22);
         float rim = pow(1.0 - NoV, 2.6) * saturate(0.35 + NoL);
-        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * (portrait ? .06 : .40);
+        c += (gSky.rgb * 0.65 + gLightColor.rgb * 0.12 * sh) * rim * (living ? .06 : .40);
 
         // Thin skin in backlight: ears, nose wings, lips. Curvature is the
         // same estimate the Penner table uses, so a cheek (broad) stays
@@ -485,8 +489,8 @@ float4 PSMain(VSOut i) : SV_Target
         float curv = length(fwidth(N)) / max(length(fwidth(i.wpos)), 1e-5);
         float thin = saturate((curv - 8.0) / 14.0);
         float back = saturate(-NoL);
-        c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * (portrait ? .055 : .17);
-        if (portrait) {
+        c += baseColor * float3(1.15, 0.28, 0.12) * back * thin * gLightColor.rgb * lerp(0.45, 1.0, sh) * (living ? .055 : .17);
+        if (living) {
             // Only a breath of extra sky. More, and the face shines in a shadow
             // that everything round it lies in, and looks cut out and pasted.
             c += baseColor*gSky.rgb*.09*ao*saturate(.55+.45*NoV);
