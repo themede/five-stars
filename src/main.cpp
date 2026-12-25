@@ -9358,7 +9358,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     }
                 }
                 const float W = (float)win.width(), H = (float)win.height();
-                if (pages && pages->isOpen()) {
+                if (pages && pages->isOpen()) {                    // trade: not pagesOpen(), its own page is drawn below
                     win.setMuted(false);
                     const bool photoOpen = pages->photo.isOpen();
                     if (photoOpen && !photoWas) postBefore = gfx.post();
