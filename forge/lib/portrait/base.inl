@@ -8,23 +8,24 @@
 // Level 0: the cage twice subdivided round eyes, lips, nose and ears, once
 // elsewhere. Level 1: once everywhere. Level 2: the cage itself.
 
-struct CageVert { Vec3 p; float lip=0, ear=1, rim=0; };         // lip: 1 upper .. -1 lower; ear: distance from its middle in the unwrap; rim: inside of a lid
+struct CageVert { Vec3 p; float lip=0, ear=1, rim=0, lid=0; };         // lip: 1 upper .. -1 lower; ear: distance from its middle in the unwrap; rim: inside of a lid; lid: millimetres of skin to its edge
 struct CageFace { int kind; std::array<int,4> v; std::array<std::array<float,2>,4> uv; };   // kind: 0 head, 1 lining of the mouth, 2 neck
 struct Cage {
     std::vector<CageVert> v; std::vector<CageFace> f;
-    std::vector<std::array<float,2>> up[2], lo[2], seam; Vec3 mouth;      // edges of the lids (left eye first, +x) and the line between the lips, by x
+    std::vector<std::array<float,2>> up[2], lo[2], seam; Vec3 mouth; float corner=0;      // edges of the lids (left eye first, +x) and the line between the lips, by x
 };
 inline Cage readCage(const std::string& name) {
     auto path=std::filesystem::path(__FILE__).parent_path()/"makehuman"/(name+".cage");
     std::ifstream in(path); std::string line; std::getline(in,line); size_t nv=0,nf=0; Cage c; in>>nv>>nf;
     if (!in||nv<100||nv>100000||nf<100||nf>100000) throw std::runtime_error("Invalid head cage "+path.string());
     c.v.resize(nv); c.f.resize(nf);
-    for (auto& q:c.v) in>>q.p.x>>q.p.y>>q.p.z>>q.lip>>q.ear>>q.rim;
+    for (auto& q:c.v) in>>q.p.x>>q.p.y>>q.p.z>>q.lip>>q.ear>>q.rim>>q.lid;
     for (auto& q:c.f) { in>>q.kind; for (int& i:q.v) { in>>i; if (i<0||i>=(int)nv) throw std::runtime_error("Head cage "+name+": index out of range"); } for (auto& t:q.uv) in>>t[0]>>t[1]; }
     auto curve=[&](std::vector<std::array<float,2>>& l){ size_t n=0; in>>n; if (!in||n<2||n>200) throw std::runtime_error("Head cage "+name+": bad line"); l.resize(n); for (auto& q:l) in>>q[0]>>q[1]; };
     for (int s=0;s<2;++s) { curve(c.up[s]); curve(c.lo[s]); }
     curve(c.seam); in>>c.mouth.x>>c.mouth.y>>c.mouth.z;
     if (!in) throw std::runtime_error("Head cage "+name+" is truncated");
+    float best=1e9f; for (auto& q:c.v) { const float d=sq(q.p.x-c.seam.back()[0])+sq(q.p.y-c.seam.back()[1]); if (q.p.z>50&&d<best) { best=d; c.corner=q.p.z; } }
     return c;
 }
 inline float along(const std::vector<std::array<float,2>>& l,float x) {
@@ -33,10 +34,12 @@ inline float along(const std::vector<std::array<float,2>>& l,float x) {
     return l.back()[1];
 }
 
+inline float seamDepth(const Cage& c,float x) { return lerpf(c.mouth.z,c.corner,std::pow(saturate(std::abs(x/c.seam.back()[0])),2.2f)); }
+
 // ------------------------------------------------------------- Catmull-Clark
 struct Divided { std::vector<CageVert> v; std::vector<std::array<int,4>> mid; int faces; };   // corners moved, then edge points, then face points from `faces`
 inline CageVert mixv(std::initializer_list<std::pair<const CageVert*,float>> l) {
-    CageVert o; o.p=Vec3(0,0,0); o.ear=0; for (auto& q:l) { o.p=o.p+q.first->p*q.second; o.lip+=q.first->lip*q.second; o.ear+=q.first->ear*q.second; o.rim+=q.first->rim*q.second; } return o;
+    CageVert o; o.p=Vec3(0,0,0); o.ear=0; for (auto& q:l) { o.p=o.p+q.first->p*q.second; o.lip+=q.first->lip*q.second; o.ear+=q.first->ear*q.second; o.rim+=q.first->rim*q.second; o.lid+=q.first->lid*q.second; } return o;
 }
 inline Divided divide(const std::vector<CageVert>& v,const std::vector<CageFace>& f) {
     struct Edge { int a,b,n=0,i=0; int f[2]={-1,-1}; }; std::map<std::pair<int,int>,int> of; std::vector<Edge> e; Divided d; d.v=v; d.mid.resize(f.size());
@@ -98,18 +101,20 @@ inline Fine refine(const Cage& c,int level) {
 }
 
 // -------------------------------------------------------------- how it moves
-// Where a point of a lid goes when the eye shuts: round the ball, the edge all
-// the way to the line where the lids meet, the skin above it less and less.
-inline Vec3 closing(const Cage& c,const Vec3& p,bool f,float rim) {
-    const float sg=p.x<0?-1.f:1.f; const int e=p.x<0?1:0; const Vec3 ball=ballAt(f,sg); const float x0=c.up[e].front()[0],x1=c.up[e].back()[0];
-    if (p.x<x0||p.x>x1||p.z<ball.z-3||p.y>22||p.y<-14) return Vec3(0,0,0);
-    const float yu=along(c.up[e],p.x),yl=along(c.lo[e],p.x),meet=lerpf(yl,yu,.14f); if (yu-yl<.05f) return Vec3(0,0,0);
-    const bool lower=p.y<meet; const float off=lower?yl-p.y:p.y-yu, w=rim>.2f?1.f:1-sst(0,lower?5.5f:9.5f,off); if (w<=0) return Vec3(0,0,0);
-    const float R=kBall+1.2f, dx=p.x-ball.x, r=std::sqrt(std::max(4.f,R*R-dx*dx));
+// Where a point of a lid goes when the eye shuts. Skin is laid out over the
+// ball by its own length from the edge, so what hung over the lid unrolls.
+inline Vec3 closing(const Cage& c,const CageVert& q,bool f) {
+    const Vec3 p=q.p; const float sg=p.x<0?-1.f:1.f; const int e=p.x<0?1:0; const Vec3 ball=ballAt(f,sg); const float x0=c.up[e].front()[0],x1=c.up[e].back()[0];
+    if (p.x<x0||p.x>x1||p.z<ball.z-3) return Vec3(0,0,0);
+    const float yu=along(c.up[e],p.x),yl=along(c.lo[e],p.x),meet=lerpf(yl,yu,.14f),gap=yu-yl; if (gap<.05f) return Vec3(0,0,0);
+    const bool lower=p.y<(yu+yl)*.5f; const float S=lower?6.f:(f?13.f:12.f), s=q.lid/S; if (s>=1) return Vec3(0,0,0);
+    const float R=kBall+1.2f, dx=p.x-ball.x, r=std::sqrt(std::max(9.f,R*R-dx*dx)); const Vec3 a=p-ball;
     auto lift=[&](float y){ return std::asin(clampf((y-ball.y)/r,-.98f,.98f)); };
-    const float turn=(lift(lower?meet-.15f:meet)-lift(lower?yl:yu))*w, sn=std::sin(turn), cs=std::cos(turn); const Vec3 a=p-ball;
-    Vec3 b(a.x,a.y*cs+a.z*sn,a.z*cs-a.y*sn); const float need=kBall+(rim>.2f?kLidGap:.95f)+cornea(normalize(b)), l=length(b);
-    if (l<need) b=b*lerpf(1.f,need/l,std::min(1.f,w*2.5f));
+    const bool inside=q.rim>.2f; const float shut=lift(lower?meet-.1f:yl-.5f), top=lift(lower?yl-5:yu+7), side=std::min(p.x-x0,x1-p.x);
+    if (inside) { const float t=shut+(lower?-.05f:.05f)*(1+2*q.rim),w=std::sqrt(std::max(1.f,sq(kBall+kLidGap)-dx*dx)); const Vec3 b(a.x,w*std::sin(t),w*std::cos(t)); return (b-a)*sst(0,1.6f,gap); }
+    const float th=lerpf(shut,top,s), way=lerpf(r,clampf(std::sqrt(a.y*a.y+a.z*a.z),r+1.2f,r+5.f),s*s); Vec3 b(a.x,way*std::sin(th),way*std::cos(th)); const Vec3 n=normalize(b); b=n*std::max(length(b),kBall+(lower?1.f:1.45f)+cornea(n));
+    // near the corners the eye is no opening any more and the ball falls away
+    b=lerp(a,b,(1-sst(.42f,1.f,s))*sst(0,1.6f,gap)*lerpf(1.f,sst(0,7,side),sst(0,.35f,s)));
     return b-a;
 }
 // x: share of the jaw's turn, y: lip that draws off the teeth, z: inside of the mouth.
@@ -117,7 +122,7 @@ inline Vec3 speaking(const Cage& c,const CageVert& q,int kind,bool f) {
     const Vec3 k=stretch(f); const float skinShare=jawShare(q.p.x/k.x,q.p.y/k.y); if (q.p.z<30) return Vec3(kind==1?.5f:skinShare,0,kind==1?.8f:0);
     const float x=clampf(q.p.x,c.seam.front()[0],c.seam.back()[0]), rim=q.p.x>0?q.p.x/c.seam.back()[0]:q.p.x/c.seam.front()[0];
     const float open=std::pow(std::max(0.f,1-rim*rim),.60f), corner=.45f, side=sst(-.10f,.10f,q.lip), atLip=lerpf(corner+(1-corner)*open,corner*(1-open),side);
-    if (kind==1) { const float in=sst(0,9,c.mouth.z-q.p.z-3*rim*rim); return Vec3(lerpf(atLip,q.lip>0?.0f:1.f,in*open),(q.lip>0?1.f:-1.f)*open*(1-in),.8f*in); }
+    if (kind==1) { const float in=sst(2.5f,11,seamDepth(c,q.p.x)-q.p.z); return Vec3(lerpf(atLip,q.lip>0?.0f:1.f,in*open),(q.lip>0?1.f:-1.f)*open*(1-in),.8f*in); }
     const float away=std::sqrt(sq(q.p.y-along(c.seam,x))+sq(q.p.x-x)), near_=1-sst(1.5f,15,away);
     return Vec3(lerpf(skinShare,atLip,near_),(side*2-1)*open*sq(1-saturate(away/13)),0);
 }
@@ -135,38 +140,45 @@ inline void buildBase(bool f) {
         for (auto& t:m.t[kind]) for (auto& k:t) {
             auto it=have.emplace(std::array<int,3>{k.v,(int)(k.uv[0]*40000+.5f),(int)(k.uv[1]*40000+.5f)},(uint32_t)P.v.size());
             if (it.second) {
-                const CageVert& s=m.v[k.v]; Vtx o; o.p=metres(s.p); o.n=m.n[k.v]; o.u=k.uv[0]; o.v=k.uv[1]; o.a=o.u*P.W; o.b=o.v*P.H; o.edge=kind==0?saturate(s.rim):0; o.d=0;
-                o.motion=kind==0&&s.p.y>-25*stretch(f).y?closing(c,s.p,f,s.rim):speaking(c,s,kind,f); P.v.push_back(o);
+                const CageVert& s=m.v[k.v]; Vtx o; o.p=metres(s.p); o.n=m.n[k.v]; o.u=k.uv[0]; o.v=k.uv[1]; o.a=o.u*P.W; o.b=o.v*P.H; o.edge=kind?0:s.rim>.01f?.5f+.5f*saturate(s.rim):.45f*std::exp(-s.lid/(lead?1.1f:2.6f)); o.d=0;
+                o.motion=kind==0&&s.p.y>-25*stretch(f).y?closing(c,s,f):speaking(c,s,kind,f); P.v.push_back(o);
             }
             P.ix.push_back(it.first->second);
         }
-        const float deepest=c.mouth.z;
-        G.paint=[f,front,kind,deepest](const S& s,M& o) {
-            S t=s; t.edge=0; const Vec3 l=mm(s.P); t.u=.5f+std::atan2(l.x/73,(l.z+5)/92)/(2*kPi); paint(t,o,f,front);
+        
+        G.paint=[f,front,kind,c](const S& s,M& o) {
+            S t=s; t.edge=0; const Vec3 l=mm(s.P); const int eye=l.x<0?1:0; const bool lower=l.y<.5f*(along(c.up[eye],l.x)+along(c.lo[eye],l.x));
+            // what the plate shows right at the edge of a lid is lashes and iris: take the skin a little further out
+            if (s.edge>.01f) t.P.y+=(lower?-.0011f:lead?.0011f:.0042f)*saturate(s.edge/.45f);
+            t.u=.5f+std::atan2(l.x/73,(l.z+5)/92)/(2*kPi); paint(t,o,f,front);
             if (kind==1) {                                      // from the wet of the lip to the dark of the throat
-                const float in=deepest-l.z, wet=sst(0,5,in), dark=sst(8,34,in); const Vec3 red=f?Vec3(.60f,.24f,.23f):Vec3(.56f,.27f,.25f);
-                o.c=lerp(o.c,red*(1+.07f*noise(s.P*700.f)),.35f+.65f*wet); o.c=lerp(o.c,Vec3(.34f,.12f,.11f),dark); o.r=lerpf(.36f,.24f,wet); o.h=.00003f*noise(s.P*900.f)*wet; o.ao=lerpf(.85f,.24f,dark)/std::max(.06f,s.ao); return;
+                const float in=seamDepth(c,l.x)-l.z, wet=sst(0,5,in), dark=sst(12,38,in); const Vec3 red=f?Vec3(.60f,.24f,.23f):Vec3(.56f,.27f,.25f);
+                o.c=lerp(o.c,red*(1+.07f*noise(s.P*700.f)),.35f+.65f*wet); o.c=lerp(o.c,Vec3(.34f,.12f,.11f),dark); o.r=lerpf(.36f,.24f,wet); o.h=.00003f*noise(s.P*900.f)*wet; o.ao=1; o.open=lerpf(.80f,.22f,dark); return;
             }
-            if (s.edge>.02f) {                                  // the wet edge of a lid and its inside
-                const bool lower=s.N.y>0; const float e=sst(.05f,.45f,s.edge); const Vec3 rim=lower?lerp(o.c,Vec3(.74f,.47f,.43f),.6f):Vec3(.36f,.20f,.17f);
-                o.c=lerp(o.c,lerp(rim,Vec3(.70f,.44f,.41f),sst(.55f,.95f,s.edge)),e); o.r=lerpf(o.r,.38f,e); o.h*=1-e; o.ao=lerpf(o.ao,.85f/std::max(.06f,s.ao),e);
+            if (l.z>60) o.open=.75f*sst(6,1,std::abs(l.y-along(c.seam,l.x)))*sst(c.seam.back()[0]+3,c.seam.back()[0]-3,std::abs(l.x));   // lips were baked closed
+            if (!lower&&l.z>70) {                               // skin that lies in the fold while the eye is open
+                const float off=l.y-along(c.up[eye],l.x), in=std::min(l.x-c.up[eye].front()[0],c.up[eye].back()[0]-l.x); o.open=std::max(o.open,.62f*sst(8,3,off)*sst(-1,4,in));
+            }
+            if (s.edge>.46f) {                                  // the wet edge of a lid and its inside
+                const float e=sst(.47f,.70f,s.edge); const Vec3 rim=lower?lerp(o.c,Vec3(.62f,.36f,.32f),.6f):Vec3(.36f,.20f,.17f);
+                o.c=lerp(o.c,lerp(rim,Vec3(.70f,.44f,.41f),sst(.80f,1.f,s.edge)),e); o.r=lerpf(o.r,.38f,e); o.h*=1-e; o.open=.42f*e;
             }
         };
         finalizePiece(P);
     }
 }
 inline void buildBaseParts(bool f) {
-    const std::string who=std::string(lead?"":"ped_")+(f?"woman":"man"); const Cage c=readCage(who);
+    const std::string who=std::string(lead?"":"ped_")+(f?"woman":"man"); const Cage c=readCage(who); G.shade=f?kShadeLiveWoman:kShadeLiveMan;
     for (int e=0;e<2;++e) {
         const float sg=e?-1.f:1.f; const Vec3 ball=ballAt(f,sg); const auto& up=c.up[e]; const auto& lo=c.lo[e];
         auto end=[&](bool outer){ return (sg>0)==outer?up.back():up.front(); }; const std::array<float,2> co=end(true),ci=end(false);
         auto on=[&](float x,float y,float r){ const float d=sq(x-ball.x)+sq(y-ball.y); return Vec3(x-ball.x,y-ball.y,std::sqrt(std::max(3.f,r*r-d))); };
         std::vector<Root> roots[2];
         for (int l=0;l<2;++l) for (int i=1;i<48;++i) {
-            const float x=lerpf(co[0],ci[0],i/48.f), yu=along(up,x), yl=along(lo,x), y=l?yl:yu, meet=lerpf(yl,yu,.14f); const Vec3 p=on(x,y,kBall+1.15f), m1=on(x,meet,kBall+1.15f);
+            const float x=lerpf(co[0],ci[0],i/48.f), yu=along(up,x), yl=along(lo,x), y=l?yl:yu, meet=lerpf(yl,yu,.14f); const Vec3 p=on(x,y,kBall+1.45f), m1=on(x,l?meet:yl-.4f,kBall+1.75f);
             roots[l].push_back({p,normalize(p),normalize(p),normalize(m1)});
         }
-        const Vec3 corner=ball+Vec3(ci[0]-ball.x,ci[1]-ball.y,6.0f); addEyeParts(ball,corner,co,ci,roots,f,sg);
+        const Vec3 corner=ball+Vec3(ci[0]-ball.x,ci[1]-ball.y,7.2f); addEyeParts(ball,corner,co,ci,roots,f,sg);
     }
     addTeeth(c.mouth,f);
 }

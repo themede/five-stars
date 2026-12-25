@@ -41,7 +41,7 @@ void bakeAtlas(int atlas, int N) {
                 s.a = L(A0.a,A1.a,A2.a); s.b = L(A0.b,A1.b,A2.b); s.u = L(A0.u,A1.u,A2.u); s.v = L(A0.v,A1.v,A2.v); s.W = P.W; s.H = P.H; s.edge = saturate(L(A0.edge,A1.edge,A2.edge)); float di = L(A0.d,A1.d,A2.d); s.ao = ghost ? .92f : saturate(L(A0.ao,A1.ao,A2.ao)); s.d = di;
                 float extra = 0; if (P.disp) { float dt = P.disp(fr(s.u),saturate(s.v)); extra = dt-di; s.d = dt; }
                 M m; if (P.paint) P.paint(s,m); m.h += extra; ok[o] = inside ? 2 : 1; H[o] = m.h; SX[o] = L(A0.sx,A1.sx,A2.sx); SY[o] = L(A0.sy,A1.sy,A2.sy);
-                size_t q = (size_t)(P.py+y)*N+(P.px+x); float ao = saturate(s.ao*m.ao); Vec3 c = m.c*lerpf(.80f,1.f,ao); c.x = clampf(c.x,.012f,.95f); c.y = clampf(c.y,.012f,.95f); c.z = clampf(c.z,.012f,.95f);
+                size_t q = (size_t)(P.py+y)*N+(P.px+x); float ao = saturate(std::max(s.ao*m.ao, m.open)); Vec3 c = m.c*lerpf(.80f,1.f,ao); c.x = clampf(c.x,.012f,.95f); c.y = clampf(c.y,.012f,.95f); c.z = clampf(c.z,.012f,.95f);
                 A.c[q] = c; A.r[q] = clampf(m.r,.045f,1); A.m[q] = saturate(m.m); A.ao[q] = ao; A.ok[q] = 1;
             } }
         for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) { size_t o = (size_t)y*w+x; if (!ok[o]) continue;

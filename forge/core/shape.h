@@ -24,7 +24,7 @@ struct BW { int b[4] = {0,0,0,0}; float w[4] = {1,0,0,0}; };            // bones
 // fw: how wide one atlas texel is, in unwrap metres (what a swatch filters to).
 struct S { Vec3 P, N; float a, b, W, H, u, v, edge, d, ao; float fw = 0; };
 // What a paint writes: sRGB colour, roughness, metalness, height in metres, extra occlusion.
-struct M { Vec3 c = Vec3(.5f,.5f,.5f); float r = .8f, m = 0, h = 0, ao = 1; };
+struct M { Vec3 c = Vec3(.5f,.5f,.5f); float r = .8f, m = 0, h = 0, ao = 1, open = 0; };   // open: least light left where a part was baked shut (inside of a mouth)
 typedef std::function<void(const S&, M&)> Paint;
 typedef std::function<BW(const Vec3&)> Wfn;
 typedef std::function<Vec3(const Vec3&)> Warp;
