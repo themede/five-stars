@@ -114,6 +114,8 @@ void Souls::dateOver(int date) {
 // At the place, or woken there: are the others here?
 void Souls::waitFor(Soul& s) {
     const int date = s.plan.date;
+    // Called off by the others while he was on his way: there is nobody to wait for.
+    if (date < 0 || date >= (int)m_dates.size()) { ++s.plan.at; return; }
     SoulDate& d = m_dates[(size_t)date];
     const int me = d.live ? d.find(s.id) : -1;
     if (me < 0) { ++s.plan.at; return; }
@@ -138,6 +140,12 @@ void Souls::waitFor(Soul& s) {
     if (first && s.plan.now()) s.plan.now()->hours = (float)std::max(m_now, d.at);      // since when he has been looking at the door
     d.state[me] = 2;
     int to = 0, there = 0;
+    // Whoever was here and has since had to do something else is not here any more.
+    for (int i = 0; i < d.n; ++i) if (i != me && d.state[i] == 2 && m_all[(size_t)d.who[i]].plan.date != date) {
+        Soul& q = m_all[(size_t)d.who[i]];
+        d.state[i] = 3;
+        q.dates.erase(std::remove(q.dates.begin(), q.dates.end(), date), q.dates.end());
+    }
     for (int i = 0; i < d.n; ++i) { to += d.state[i] < 2; there += d.state[i] == 2; }
     const double patience = (s.plan.now() ? (double)s.plan.now()->hours : m_now) + 0.35 + 0.45 * s.trait(PsyTrait::Patient);
     if (there >= 2 && (to == 0 || !first || d.begun)) {
