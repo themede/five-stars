@@ -49,7 +49,7 @@ public:
     bool  horn() const { return m_horn > 0.0f; }
     // Behind the wheel, for whoever draws people. `cg`: height of the chassis origin above the road.
     bool  person(EventPerson& p, float cg) const;
-    static Vec3 seat() { return Vec3(-0.37f, -0.30f, 0.12f); }        // of the chassis: x right, z ahead
+    static Vec3 seat() { return Vec3(-0.37f, -0.30f, -0.12f); }        // of the chassis: x right, z ahead
     long long said[(int)CabNews::Count] = {};
 
 private:

@@ -94,6 +94,10 @@ void FlowKerb::invite(Traffic& t, float dt) {
             const CurbPlace& p = m_curb->places()[(size_t)i];
             const float d = lengthXZ(p.at - m_eye);
             if (d > 110.0f || d < 12.0f || p.len < 2.0f * c.halfLength || m_meant.count(i) || !m_curb->freePlace(i)) continue;
+            // As in placeFor: not so near a corner that he could not stop before it.
+            const LaneRef at = FlowRoads::lane(way);
+            const float along = dot(p.at - m_net->lanePoint(at, 0.0f), m_net->laneDirAt(at, 0.0f));
+            if (along < 16.0f || along + 12.0f > m_net->laneLength(at)) continue;
             const float off = lengthXZ(p.at - c.pos) + 0.3f * d;
             if (off < least) { least = off; best = i; }
         }
@@ -105,6 +109,7 @@ void FlowKerb::invite(Traffic& t, float dt) {
     const float s = dot(p.at - m_net->lanePoint(l, 0.0f), m_net->laneDirAt(l, 0.0f));
     if (!m_pilot->send(*trip, c, way, s, sort == NyCarSort::Van ? FlowErrand::Deliver : FlowErrand::Shop)) return;
     m_invited[c.id] = m_now;
+    m_meant[best] = c.id;                                    // the others leave it to him
     ++counts.invited;
 }
 
@@ -141,7 +146,7 @@ bool FlowKerb::look(FlowTrip& t, TrafficCar& c, float dt) {
             s.doing = Doing::Beside; s.place = p; s.since = 0.0f; s.stood = 0.0f;
             s.stop = dot(m_curb->places()[(size_t)p].at - zero, dir) + CurbCars::kSwingIn;
             m_meant[p] = c.id;
-        } else if (len - c.s < 45.0f || c.s > t.goalS + 40.0f) {
+        } else if (len - c.s < 22.0f || c.s > t.goalS + 40.0f) {
             if (s.rounds >= 3) { ++counts.gaveUp; m_all.erase(c.id); return false; }
             return goRound(t, c, s);
         }
@@ -198,7 +203,7 @@ void FlowKerb::update(Traffic& t, CurbCars* curb, const Vec3& eye, double now, f
     // Whoever has not been heard of has driven out of the world, or has been hit.
     for (auto i = m_all.begin(); i != m_all.end();)
         if (now - i->second.seen > (i->second.doing == Doing::Round ? 150.0 : 3.0)) i = m_all.erase(i); else ++i;
-    for (auto i = m_meant.begin(); i != m_meant.end();) if (!m_all.count(i->second)) i = m_meant.erase(i); else ++i;
+    for (auto i = m_meant.begin(); i != m_meant.end();) if (!m_all.count(i->second) && !m_invited.count(i->second)) i = m_meant.erase(i); else ++i;
 }
 
 } // namespace pm

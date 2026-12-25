@@ -231,6 +231,12 @@ void FlowPilot::update(Traffic& all, const Drivers& drivers, double now, float h
             t.planned = false; t.look = 0.0f;
             if (!plan(t, c, hour)) continue;
         }
+        // Something stands just past the corner he means to take: not there, then.
+        if (c.exitShut > 1.5f && m_left > 0 && t.at + 1 < t.ways.size() && c.order.on && t.shutAt != way) {
+            t.shutAt = way;
+            m_route->close(t.ways[t.at + 1], 45.0f);
+            if (!replan(t, c, true)) continue;
+        }
         // It stands, or somebody says that it does: is there a better way?
         t.look -= dt;
         if (t.look <= 0.0f && m_left > 0) {

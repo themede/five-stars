@@ -9,6 +9,7 @@
 #include "../src/game/CityService.h"
 #ifndef FLOW_OFF
 #include "../src/game/Flow.h"
+#include <map>
 #include <mutex>
 #endif
 #include <cstring>
@@ -178,6 +179,7 @@ struct FlowCity : DriversRun {
     long long lineAt[10] = {};                               // where the first of a queue stands: metres short of the line, from -1
     const char* trace = std::getenv("TRACE");
     double (*why)[4] = nullptr;
+    std::map<std::string, double> things;
     std::string with;                                        // what tell() may add
     std::string met(const TrafficImpact& m) {
         char b[256] = "";
@@ -216,6 +218,34 @@ struct FlowCity : DriversRun {
                 }
                 const int k = c.wrecked() || c.will.shut ? 0 : c.sees.wall < 4.0f ? 11 : c.speed > 0.3f ? 12 : c.inJunction ? (c.poised ? 1 : gap < 4.0f ? 2 : 3) : gap < 4.5f ? 4 : (c.sees.halt & 1) ? 5 : c.sees.halt == 2 ? 6 : c.sees.halt == 4 ? 7 : c.sees.halt == 8 ? 8 : c.sees.halt == 16 ? 9 : l == Light::Red ? 5 : 10;
                 why[k][std::max(0, std::min(3, c.intentTurn + 2))] += dt;
+                if (k == 11 && std::getenv("THINGS")) {
+                    // What it is that stands there: person, bus, van at work, car parked badly, bicycle, or another.
+                    const Vec3 f = c.forward(); const char* what = c.sees.wallCar ? "car?" : c.sees.wallId == 100000 ? "person" : "thing"; float least = 1e9f; float v = 0;
+                    const auto near_ = [&](const Vec3& p, const char* n, float hl, float sp) { const Vec3 e = p - c.pos; const float a = dot(e, f), q = std::fabs(e.x * f.z - e.z * f.x); if (a > 0 && a - hl < c.halfLength + 6 && q < 2.8f && a < least) { least = a; what = n; v = sp; } };
+                    if (c.sees.wallCar) {
+                        for (const FleetPose& p : fleet.poses()) near_(p.pos, "bus", p.halfLength, p.speed);
+                        for (const CityService::Box& q : service.boxes()) near_(q.pose.pos, "service", q.pose.halfLength, q.pose.speed);
+                        for (const CurbBlock& b : curb.blocks()) near_(b.pos, "kerb car", b.halfLength, 0.0f);
+                    }
+                    char b[96]; std::snprintf(b, sizeof b, "%-9s %s lanes %d turn %2d line %s", what, v > 0.3f ? "moves " : "stands", net.lanesOn(c.lane.link, c.lane.dir), c.intentTurn, c.inJunction ? "in" : c.sees.toLine < 24.0f ? "<24" : ">24");
+                    things[b] += dt;
+                    if (c.inJunction && c.sees.wallCar) {
+                        std::string by = "?"; float d = 1e9f; float mv = 0;
+                        const auto close = [&](const Vec3& p, const char* n, float sp) { const float e = lengthXZ(p - c.pos); if (e < d) { d = e; by = n; mv = sp; } };
+                        for (const FleetPose& p : fleet.poses()) close(p.pos, "bus", p.speed);
+                        for (const CityService::Box& q : service.boxes()) close(q.pose.pos, wagonSize(service.units()[(size_t)q.unit].kind).name, q.pose.speed);
+                        for (const CurbBlock& b2 : curb.blocks()) close(b2.pos, "kerb", 0.0f);
+                        for (const FlowCyclist& b2 : flow.bike.all()) close(b2.pos, "bike", b2.v);
+                        char q[160];
+                        if (std::getenv("LORRY") && (int)(seconds * 30) % 150 == 0) for (const CityService::Box& x : service.boxes()) if (lengthXZ(x.pose.pos - c.pos) < 14.0f) {
+                            const auto& u = service.units()[(size_t)x.unit]; const Vec3 o = net.lanePoint(c.nextLane, 0), d = net.laneDirAt(c.nextLane, 0), r = net.laneRightAt(c.nextLane, 0);
+                            std::printf("LORRY %6.1f node %d car %u s %.1f/%.1f exit %d.%d.%d of %d | %s unit %d doing %d wait %.1f v %.2f at s %.1f side %.1f half %.1f x %.1f trailer %d yaw %.2f stood %.1f\n", seconds, c.node, c.id, c.s, c.conn.length, c.nextLane.link, c.nextLane.dir, c.nextLane.index, net.lanesOn(c.nextLane.link, c.nextLane.dir),
+                                wagonSize(u.kind).name, x.unit, (int)u.doing, u.wait, x.pose.speed, dot(x.pose.pos - o, d), dot(x.pose.pos - o, r), x.pose.halfLength, x.pose.halfWidth, x.trailer, x.pose.yaw, stoodFor[c.id]);
+                        }
+                        std::snprintf(q, sizeof q, "  IN node %d link %d->%d by %s %.0f m, id %d, moves %d", c.node, c.lane.link, c.nextLane.link, by.c_str(), d, c.sees.wallId, mv > 0.3f);
+                        things[q] += dt;
+                    }
+                }
             }
 #endif
             float& s = stoodFor[c.id];

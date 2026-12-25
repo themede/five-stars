@@ -43,6 +43,7 @@ struct FlowTrip {
     float      goalS = 0.0f;             // metres along the last
     FlowTaste  taste;
     bool       planned = false, last = false;      // last: in the street it is going to
+    int        shutAt = -1;              // the street in which he saw that the next one was closed
     int        way = -1;                 // where it was a moment ago ...
     double     since = 0;                // ... and from when
     bool       whole = false;            // it has been in this street since its beginning

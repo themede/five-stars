@@ -73,7 +73,7 @@ void FlowRoute::init(const RoadNet& net, const FlowRoads& roads) {
         const float light = !N.signalled ? (N.freeFlow || N.legs < 3 ? 0.0f : 3.5f) : L.lanes[l.dir] >= 2 ? 9.0f : 17.0f;
         m_usual[w] = L.length / (0.8f * L.speed) + light;
     }
-    m_now = m_usual;
+    m_now = m_usual; m_until.assign(n, 0.0); m_clock = 0.0;
     m_g.assign(n, 0.0f); m_from.assign(n, -1); m_seen.assign(n, 0); m_shut.assign(n, 0);
     m_mark = 0;
 }
@@ -89,6 +89,7 @@ void FlowRoute::stands(int way, float seconds) {
 }
 
 void FlowRoute::step(float dt) {
+    m_clock += dt;
     // A few of them each frame: news of a street nobody has driven along is worth less every minute.
     const int n = (int)m_now.size(), each = std::max(1, n / 64);
     const float back = 1.0f - std::exp(-dt * 64.0f / 150.0f);
@@ -101,7 +102,7 @@ void FlowRoute::step(float dt) {
 float FlowRoute::price(int way, const FlowTaste& t) const {
     // One red more than usual is luck, not a jam: only what goes beyond that is worth going round.
     const float usual = m_usual[(size_t)way], known = usual + t.knows * std::max(m_now[(size_t)way] - 1.6f * usual - 10.0f, 0.0f);
-    return known * (0.96f + 0.08f * opinion(t.seed, way)) * (m_net->lanesOn(way / 2, way & 1) < 2 ? 1.2f : 1.0f) * (m_net->link(way / 2).fast() ? t.fast : 1.0f);
+    return known * (0.96f + 0.08f * opinion(t.seed, way)) * (m_net->lanesOn(way / 2, way & 1) < 2 ? 1.2f : 1.0f) * (m_net->link(way / 2).fast() ? t.fast : 1.0f) + (m_clock < m_until[(size_t)way] ? 400.0f : 0.0f);
 }
 
 float FlowRoute::price(const FlowTurn& t, int from, const FlowTaste& taste) const {

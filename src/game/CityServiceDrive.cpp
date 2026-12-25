@@ -442,7 +442,8 @@ void CityService::drive(ServiceUnit& u, float dt) {
         } else u.gate = false;
         // Red while it was still rolling up to the line.
         // Red while it was still rolling up to the line.
-        if (N.signalled && l == Light::Red && !u.siren && to > v * v / 11.0f) most = std::min(most, stopIn(to - 0.4f, brake));
+        const float back = m_net->lineBack(c.wayIn / 2, c.node), line = to > back ? to - back : to;
+        if (N.signalled && l == Light::Red && !u.siren && line > v * v / 11.0f) most = std::min(most, stopIn(line - 0.4f, brake));
         if (u.siren && N.signalled && l != Light::Green && to < 22.0f) most = std::min(most, 4.5f + 0.45f * std::max(to, 0.0f));
     } else u.gate = false;
 
@@ -490,7 +491,7 @@ void CityService::drive(ServiceUnit& u, float dt) {
     if (r.next < (int)r.crosses().size() && !u.siren) {
         const ServiceCross& c = r.crosses()[(size_t)r.next];
         const Light l = m_net->node(c.node).signalled ? m_net->light(c.node, c.wayIn / 2) : Light::Green;
-        const float to = c.in - front;
+        const float back = m_net->lineBack(c.wayIn / 2, c.node), end = c.in - front, to = end > back ? end - back : end;
         if (l != Light::Green && to > 0.3f && (l == Light::Red || v * (m_net->lightRemaining(c.node, c.wayIn / 2) - 0.2f) < to)) stopFor(to - 0.4f, 0.0f);
     }
     if (block && block->what != ServiceSeen::Service) stopFor(u.blocked - front - 1.0f, std::max(dot(block->vel, r.dirAt(u.blocked)), 0.0f));

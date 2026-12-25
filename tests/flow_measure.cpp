@@ -13,6 +13,7 @@ int main(int argc, char** argv) {
 #ifndef FLOW_OFF
     FlowPilot::Counts pc; FlowKerb::Counts kc; FlowNarrow::Counts nc; FlowJam::Counts jc; FlowCrash::Counts cc; FlowBus::Counts bc; FlowBike::Counts kb; FlowFare::Counts fc;
 #endif
+    std::map<std::string, double> things;
     double reasons[13][4] = {}; long long stands[10] = {};
     std::mutex lock; std::atomic<int> next{ 0 };
     auto work = [&] {
@@ -26,7 +27,7 @@ int main(int argc, char** argv) {
             c->thinks = std::getenv("FLOW_ASLEEP") == nullptr;
 #endif
             const bool tell = std::getenv("TELL") != nullptr;
-            const int seed = 1 + k / (int)P.size();
+            const int seed = (std::getenv("FLOW_FROM") ? std::atoi(std::getenv("FLOW_FROM")) : 1) + k / (int)P.size();
             if (tell) c->tell = [&, p, seed](FlowCity& w, const TrafficCar& t, const char* what) {
                 const std::lock_guard<std::mutex> g(lock);
                 const Driver* d = w.drivers.driver(t.id);
@@ -49,6 +50,7 @@ int main(int argc, char** argv) {
               const auto& n = c->flow.narrow.counts; nc.places += n.places; nc.round += n.round; nc.turns += n.turns; const auto& j = c->flow.jam.counts; jc.jams += j.jams; jc.dissolved += j.dissolved; jc.locks += j.locks; jc.officers += j.officers; const auto& a = c->flow.crash.counts; cc.sites += a.sites; cc.police += a.police; cc.towed += a.towed; cc.drove += a.drove; cc.cleared += a.cleared; const auto& b = c->flow.bus.counts; bc.calls += b.calls; bc.boarded += b.boarded; bc.left += b.left; bc.held += b.held; bc.skipped += b.skipped; bc.gap += b.gap; bc.gapSq += b.gapSq; bc.gaps += b.gaps; const auto& y = c->flow.bike.counts; kb.came += y.came; kb.reds += y.reds; kb.waited += y.waited; kb.round += y.round; kb.metres += y.metres; const auto& f = c->flow.fare.counts; fc.came += f.came; fc.picked += f.picked; fc.dropped += f.dropped; fc.gaveUp += f.gaveUp; fc.waited += f.waited; }
 #endif
             for (int a = 0; a < 10 && ask; ++a) stands[a] += c->lineAt[a];
+            for (const auto& t : c->things) things[t.first] += t.second;
             sum[p].add(c->got); speeds.push_back(c->got.speed / std::max(c->got.carSeconds, 1.0));
         }
     };
@@ -71,5 +73,10 @@ int main(int argc, char** argv) {
     std::printf("  narrow places %lld, past them %lld in %lld turns; jams %lld, dissolved %lld, locks %lld, officers %lld; accidents %lld: police %lld, towed %lld, drove off %lld, cleared %lld\n", nc.places, nc.round, nc.turns, jc.jams, jc.dissolved, jc.locks, jc.officers, cc.sites, cc.police, cc.towed, cc.drove, cc.cleared);
     std::printf("  buses: stops %lld, left %lld, held %lld, passed %lld; cyclists %lld, %.0f m, reds %lld, waited %lld, went round %lld; fares: hailed %lld, taken %lld after %.0f s, set down %lld, gave up %lld\n", bc.calls, bc.left, bc.held, bc.skipped, kb.came, kb.metres, kb.reds, kb.waited, kb.round, fc.came, fc.picked, fc.waited / std::max(fc.picked, 1LL), fc.dropped, fc.gaveUp);
 #endif
+    // THINGS=1 with WHY=1: what stood before the first of a queue, in seconds.
+    std::vector<std::pair<double, std::string>> most;
+    for (const auto& t : things) most.push_back({ t.second, t.first });
+    std::sort(most.rbegin(), most.rend());
+    for (size_t i = 0; i < most.size() && i < 30; ++i) std::printf("  %7.0f s  %s\n", most[i].first, most[i].second.c_str());
     return all.bad != 0;
 }

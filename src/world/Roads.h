@@ -212,6 +212,9 @@ public:
     // whether to run a yellow needs to know how long they have.
     float lightRemaining(int nodeId, int fromLink) const;
     Light lightFor(int nodeId, int fromLink, int turn) const;
+    // How far before the end of its lane a queue stops, where a car that turns in swings over the middle: one lane
+    // each way. Only while a plan runs the lights; metres.
+    float lineBack(int link, int node) const;
     float redFor(int nodeId, int fromLink) const;
     // Kept, not owned; a copy of the net keeps asking the same one.
     void  setPlan(SignalPlan* p) { m_plan = p; }

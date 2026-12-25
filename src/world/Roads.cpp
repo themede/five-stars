@@ -756,6 +756,12 @@ float RoadNet::lightRemaining(int nodeId, int fromLink) const {
     return c - u;
 }
 
+float RoadNet::lineBack(int link, int node) const {
+    if (!m_plan || link < 0 || node < 0 || !m_nodes[(size_t)node].signalled) return 0.0f;
+    const RoadLink& L = m_links[(size_t)link];
+    return !L.fast() && L.lanes[0] == 1 && L.lanes[1] == 1 ? 4.2f : 0.0f;
+}
+
 Light RoadNet::lightFor(int nodeId, int fromLink, int turn) const {
     if (m_plan && nodeId >= 0 && nodeId < (int)m_nodes.size() && m_nodes[nodeId].signalled) return m_plan->light(nodeId, fromLink, turn);
     return light(nodeId, fromLink);

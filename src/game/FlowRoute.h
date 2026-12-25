@@ -10,6 +10,7 @@
 //  A WAY is a road in one direction: link * 2 + dir, as CityMap counts them.
 // =============================================================================
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 #include "../world/Roads.h"
@@ -54,6 +55,8 @@ public:
     // One stands in it and has for so long: news that does not wait until it is through.
     void stands(int way, float seconds);
     void step(float dt);                 // what is known grows old
+    // Seen with his own eyes: something stands in the mouth of it, and will for a while.
+    void close(int way, float seconds) { m_until[(size_t)way] = std::max(m_until[(size_t)way], m_clock + seconds); }
 
     float usual(int way) const { return m_usual[(size_t)way]; }          // seconds, on an ordinary day
     float now(int way) const { return m_now[(size_t)way]; }
@@ -72,6 +75,8 @@ private:
     const RoadNet* m_net = nullptr;
     const FlowRoads* m_roads = nullptr;
     std::vector<float> m_usual, m_now, m_pace;
+    std::vector<double> m_until;                             // closed as long as that
+    double m_clock = 0.0;
     std::vector<Vec3>  m_end;                                // where each way ends
     // of the search
     struct Open { float f; int way; };

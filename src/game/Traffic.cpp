@@ -656,6 +656,20 @@ bool Traffic::oncoming(int me, int nodeId) const {
     return false;
 }
 
+// Something that means to stand there, so soon after the corner that whoever turns in behind it stays in the junction.
+bool Traffic::shutBeyond(const TrafficCar& c, const LaneRef& exit) const {
+    if (!m_obs || !exit.valid()) return false;
+    const Vec3 from = m_net->lanePoint(exit, 0.0f), dir = m_net->laneDirAt(exit, 0.0f), side = m_net->laneRightAt(exit, 0.0f);
+    for (const TrafficObstacle& o : *m_obs) {
+        if (!o.vehicle || lengthXZ(o.vel) > 0.3f) continue;
+        const Vec3 e = o.pos - from;
+        const float s = dot(e, dir), hl = o.halfLength > 0.0f ? o.halfLength : o.radius, hw = o.halfWidth > 0.0f ? o.halfWidth : o.radius;
+        if (s + hl < 0.0f || s - hl > 2.0f * c.halfLength + 5.0f || std::fabs(e.y) > kOtherLevel) continue;
+        if (std::fabs(dot(e, side)) < hw + c.halfWidth) return true;
+    }
+    return false;
+}
+
 bool Traffic::wayOver(const TrafficCar& c, const LaneRef& lane, const Crossing& x, float seconds) const {
     if (!m_obs) return !x.busy();
     const Vec3 from = m_net->lanePoint(lane, 0.0f), dir = m_net->laneDirAt(lane, 0.0f), side = m_net->laneRightAt(lane, 0.0f);
@@ -687,7 +701,7 @@ void Traffic::takeExit(int me, float toEnd, bool flow, bool fast) {
     const int n = m_net->nodeAhead(c.lane), lanes = m_net->lanesOn(c.lane.link, c.lane.dir);
     // A driver who has overlooked his street (Drivers.h) does not follow the order either.
     const int turn = !flow && c.will.turn > -2 && c.will.turn != c.order.turn ? c.will.turn : c.order.turn;
-    if (c.state == DriveState::Cruise && c.intentTurn != turn && (c.intentTurn < -1 || toEnd > 12.0f)) { c.intentTurn = turn; c.nextLane = LaneRef(); c.turnCap = 99.0f; }
+    if (c.state == DriveState::Cruise && c.intentTurn != turn && (c.intentTurn < -1 || toEnd > 12.0f || c.exitShut > 1.5f)) { c.intentTurn = turn; c.exitShut = 0.0f; c.nextLane = LaneRef(); c.turnCap = 99.0f; }
     if (c.nextLane.valid() || toEnd > (fast ? 120.0f : 50.0f)) return;
     const int legs = m_net->node(n).legs;
     const int prefer = flow ? c.lane.index : m_net->laneForTurn(c.lane, turn);
@@ -1017,6 +1031,21 @@ void Traffic::think(int i, float dt) {
         // Do not go into a junction you cannot get out of. Without this rule a
         // queue that has backed up through a crossing parks a car in the middle
         // of it, and the next green on the other axis drives straight into it.
+        if (cfg.thinks && !flow && !c.inJunction && c.nextLane.valid() && toEnd < 34.0f) {
+            if ((c.looked -= dt) <= 0.0f) {
+                c.looked = 0.4f + 0.2f * c.aggression;
+                c.exitFull = shutBeyond(c, c.nextLane);
+                const int lanes = m_net->lanesOn(c.nextLane.link, c.nextLane.dir);
+                for (int k = 1; c.exitFull && k < lanes; ++k) {
+                    LaneRef other = c.nextLane; other.index = (c.nextLane.index + k) % lanes;
+                    if (shutBeyond(c, other)) continue;
+                    c.nextLane = other; corner(c, flow); c.exitFull = false;
+                }
+            }
+            c.exitShut = c.exitFull ? c.exitShut + dt : 0.0f;
+            // Half a minute at the line is as long as anybody believes that it will go away.
+            if (c.exitFull && c.exitShut < 30.0f && toEnd < 4.0f + early + c.speed * 1.2f) stop = true;
+        } else if (!c.inJunction) { c.exitShut = 0.0f; c.exitFull = false; }
         if (!stop && !flow && c.nextLane.valid() && toEnd < 4.0f + early + c.speed * 1.2f) {
             const Ahead exit = scanLane(i, c.nextLane, -(toEnd + c.conn.length), 90.0f);
             const float roomPast = exit.gap - toEnd - c.conn.length;

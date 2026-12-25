@@ -44,7 +44,7 @@ private:
     int   placeFor(const TrafficCar& c, float goal) const;
     bool  goRound(FlowTrip& t, TrafficCar& c, Search& s);
     void  invite(Traffic& t, float dt);
-    bool  now_(double since) const { return m_now - since < 90.0; }
+    bool  now_(double since) const { return m_now - since < 150.0; }
     bool  secondRowFree(const TrafficCar& c, float at) const;
     float roll() { m_dice ^= m_dice << 13; m_dice ^= m_dice >> 17; m_dice ^= m_dice << 5; return (float)(m_dice >> 8) / 16777216.0f; }
 

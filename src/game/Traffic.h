@@ -126,6 +126,8 @@ struct TrafficCar {
     // Out in the middle of the junction, wheels straight, for a gap to turn left through (cfg.thinks).
     bool       poised = false;
     float      poisedFor = 0.0f;
+    float      looked = 0.0f, exitShut = 0.0f;              // past the corner: until the next look, and for how long something has stood there
+    bool       exitFull = false;
     float      holdAt = 0.0f;   // metres into the curve where it waits
     bool       missed = false;  // was not in the lane for its turn when it came to it
     bool       holds = false;   // stands inside a junction because he means to: for a gap, for people on the crossing
@@ -433,6 +435,7 @@ private:
     // Somebody comes towards a left turn who would be there before it is over.
     bool  oncoming(int me, int nodeId) const;
     // The lane of a road being turned into, where it is walked over: nobody in it, nor about to be.
+    bool shutBeyond(const TrafficCar& c, const LaneRef& exit) const;
     bool  wayOver(const TrafficCar& c, const LaneRef& lane, const Crossing& x, float seconds) const;
     void  takeExit(int me, float toEnd, bool flow, bool fast);
     float poiseAt(const TrafficCar& c, int nodeId) const;

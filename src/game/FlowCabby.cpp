@@ -59,7 +59,9 @@ void FlowCabby::init(uint32_t seed) { *this = FlowCabby(); m_dice = seed * 26544
 
 const char* FlowCabby::name() const { return kWho[m_who].name; }
 
-void FlowCabby::speak(const std::string& text) {
+void FlowCabby::speak(const std::string& said_) {
+    std::string text = said_;                                // a place may stand first: "the marker it is"
+    if (!text.empty() && text[0] >= 'a' && text[0] <= 'z') text[0] = (char)(text[0] - 'a' + 'A');
     m_words.text = text; m_words.age = 0.0f; m_words.id = ++m_wordId;
     m_words.lasts = clampf(1.6f + 0.055f * (float)text.size(), 2.2f, 6.0f);
     m_quiet = 0.0f;
