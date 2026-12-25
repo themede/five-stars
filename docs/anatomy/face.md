@@ -1,7 +1,7 @@
 # The soft parts of the face
 
 Session anat-face, 25 December 2026. Files: `forge/lib/anatomy/face.h`, `face_eye.inl`, `face_nose.inl`,
-`face_mouth.inl`, `face_ear.inl`; the viewer `tools/anatomy/face_look.bat`. Everything is drawn from our own curves
+`face_mouth.inl`, `face_ear.inl`, `face_skin.inl` (soft layer between them), `face_move.inl` (blink, jaw, lips); the viewer `tools/anatomy/face_look.bat`. Everything is drawn from our own curves
 and numbers; no ready-made head was read or measured.
 
 ## What is built
@@ -17,6 +17,7 @@ and numbers; no ready-made head was read or measured.
 | `upper_lip`, `lower_lip` | elliptic roll that carries the red, border ridge, tubercle, columns of the philtrum, sinking corners |
 | `teeth_upper`, `teeth_lower`, `gum_*` | 14 separate crowns each, incisors, canines, premolars, molars; gums with points between the teeth |
 | `tongue` | root to tip, with its furrow |
+| soft layer, no part of its own | thickness added to the head's skin by `dress`: round the mouth 4 to 5 mm, chin, between the brows, cheekbone, beside the nose; philtrum; the cheek behind the fold from nose to mouth |
 | `ear` | plate folded into helix, antihelix with two crura, scapha, concha, tragus, antitragus, lobe; canal |
 
 `iris`, `tear_line`, `caruncle`, `nose_side` and `gum_*` are additions to the list of the shared test.
@@ -28,6 +29,7 @@ face::soft(b)                    parts of the person in b.who: man or woman, var
 face::soft(b, eyeOpen)           the same with the eyes 1 open to 0 shut
 face::dress(b, head)             whole skin: `head` is a field WITHOUT nose, lips, lids and ears
 face::carve(b, p, d)             only the openings
+face::moveOf(b, p)               what the vertex at p needs to blink, speak and smile
 face::formOf(b)->mouth.red(p)    1 on the red of the lips, for painting
 ```
 
@@ -49,18 +51,33 @@ grown over the eyes cuts a deep hole instead of laying a lid on the ball. A head
 | `lip_slit` | 10, midline to corner | line between the lips |
 | `lip_border_upper`, `lip_border_lower` | 10, same order | border of the red |
 
-Blink: point i of `lid_upper` goes to point i of `lid_shut` while staying on the bed (`Eye::onBed`), not on a straight
-line, which would pass through the ball. `eyeOpen` from 1 to 0 gives the shape at each step.
-Jaw: the lower lip, `teeth_lower`, `gum_lower` and the tongue turn with it about the skull's `jaw_condyle`; the upper
-ones stay. The slit is a plane cut 0.2 mm wide between separately blended lips, so they part without tearing.
-An open mouth itself is not built.
+## Blink, open mouth, smile: what there is and what is needed
+
+The game can already do all three: `moveFace` in `shaders/common.hlsli`, driven by `FaceMotion.h`. It reads three numbers per
+vertex, and those were baked into the old portrait heads. The new head has none yet.
+
+* **Blink: numbers ready.** `moveOf(b, p).toShut` is the way from the open place to the shut one (`upper` says which lid). The
+  shader mixes directions and distances from the ball's middle and lifts the lid over the cornea. `face_look -moves`
+  walks every lid vertex along that way: edges meet, nothing enters the ball (Checks).
+* **Jaw: numbers ready.** `.jaw` is 0 for the upper lip, 1 for the lower and the chin, .45 at the corner, wide in the cheek. `teeth_lower`,
+  `gum_lower` and `tongue` take 1, the upper ones 0. `.inside` marks what lies behind the lips.
+* **Smile, lips off the teeth: `.lip` ready**; corner and cheek are moved by the shader's own formula, by place.
+* **Needed from the mesh (anat-skin):** loops round lids and lips, two rows of vertices along the slit, and a bag behind the
+  lips back to the last molars. The cut in the field is only .1 mm wide and 20 mm deep: a grid cannot see it, and an opened
+  mouth would show a hole. Write `moveOf` before `uneven()` moves the vertices.
+* **Needed from the shader (lead):** `portraitLocal`, `faceBall`, the height of the slit (-62), the pivot of the jaw and the places of
+  corner, cheek and brow are constants of the two old heads. They have to come per person from the marks `eye`, `stomion`,
+  `cheilion`, `jaw_condyle`. The jaw turns about `jaw_condyle`.
+* **Not done:** no open mouth or smile has been looked at in a picture; that needs the mesh above. A shut eye can be seen: `eyeOpen=0`.
 
 ## Landmarks added (skin points, owner: face)
 
 `nose_root`, `subnasale`, `pronasale`, `alare`, `stomion`, `cheilion`, `tragion` come from `faceMarks(b)` in
 `landmarks.inl`. It hangs them on the bone marks `nasion`, `nose_spine`, `nose_side`, `bite_front`, `bite_canine` and
 `ear_canal`, with typical places while the skull does not set them, so the face moves with the skull.
-`endocanthion`, `exocanthion` and `face_id` (number of the Form, not a place) are set by `soft`. No mark of others is changed.
+`endocanthion`, `exocanthion` and `face_id` (number of the Form, not a place) are set by `soft`. `soft` also moves the mark `eye` back by
+2.4 mm (woman 2.9): the first place stood 19 mm before the outer rim of bone, a stare; people have 16 to 17. The muscles are built
+before that and still use the old place.
 
 ## Spread: how people differ
 
@@ -68,8 +85,8 @@ One sd of each `Variation` number. "Read" means read in a search summary or abst
 
 | Number | One sd | Where from |
 | --- | --- | --- |
-| `noseLength` | 5.5 % | read: 3.8 of 49.4 mm, 3.6 of 47.5; the rest of that comes from `faceLength` through the marks |
-| `noseWidth` | 7.5 % | read: 2.71 of 32.3, 2.92 of 35.2 (Folia Morphologica; which column is which sex is not certain) |
+| `noseLength` | 2.2 % here, 1.6 mm by the bone | read: 3.8 of 49.4 mm, 3.6 of 47.5. Both used to give it in full, and long noses lay on the lip |
+| `noseWidth` | 2.5 % here, 7 % by the bone | read: 2.71 of 32.3, 2.92 of 35.2 (Folia Morphologica; which column is which sex is not certain) |
 | tip forward | .9 mm by length, 1.0 by bridge, -.3 by tip | split is ours; read: whole sd 2.0 / 1.9 mm |
 | `noseBridge`, `noseTip` | 1.3 mm, 1.5 mm | memory |
 | `lips` | 24 % man, 20 % woman | read: upper red 5.9 +- 1.62 (pubmed 35290428), 6.47 +- 1.36 (39198279) |
@@ -79,11 +96,12 @@ One sd of each `Variation` number. "Read" means read in a search summary or abst
 | `lidFold` | crease and covering fold | memory |
 | `earSize` | 6.5 % | read: 57.62 +- 5.03, both sexes together; within one sex from memory |
 
-* **Age**, from 30 on, at 75 years: the fold sags over the crease, most at the outer corner; the eye opens 17 % less; a
-  bag of about 1.3 mm with a groove of about the same depth under it; lips thinner by .27 of their fullness factor, their
-  border and the philtrum flatter, corners 1.6 mm lower; nose 3.6 % longer, its tip 1.9 mm lower; the ear grows
+* **Age**, from 30 on, at 75 years: the fold sags over the crease, most at the outer corner; the eye opens 23 % less; a
+  bag of about 1.3 mm with a groove of about the same depth under it; lips thinner by half of their fullness factor (upper red 27 % lower), their
+  border and the philtrum flatter, corners 2.3 mm lower; upper lip 1.6 mm longer while the teeth stay; tip of the nose 2.0 mm lower; the ear grows
   .22 mm a year (Heathcote 1995, through a review); cheek fat 3.2 mm lower. The directions are
-  published, the amounts other than the ear's are from memory. Folds and wrinkles belong to anat-skin.
+  published, the amounts other than the ear's are from memory. The crease from
+  nose to mouth and wrinkles belong to anat-skin (`skin_fat.inl`, `years`); here only the cheek behind it grows fuller.
 * **`shape.fat`**: hollow cheeks and deep eyes when dry, full cheeks and narrower eyes when stout; amounts from memory.
   `shape.muscle` changes nothing here. The double chin belongs to anat-skin.
 

@@ -1,13 +1,13 @@
 // face_mouth.inl - lips, philtrum, teeth in their gums, tongue. Included by face.h.
 struct Mouth {
     Vec3 st, ch, sn; float hu, hl; Line slit, bow, under;                                           // +X halves, from the midline to the corner
-    Tube up, lo, tub, roll, column, skinU, skinL; bool female; float arcZ;
+    Tube up, lo, tub, roll, column, skinU, skinL; bool female; float arcZ, edgeY;
     float sagZ(float x) const { const float t = saturate(x/ch.x); return lerpf(st.z, ch.z, .30f*t*t + .70f*t*t*t); }     // depth of the slit along the lip
     float slitY(float x) const { const float t = saturate(x/ch.x); return lerpf(st.y, ch.y, t) + (-.55f*bump(t, .17f) + .75f*bump(t - .42f, .24f) - .3f*bump(t-.85f, .2f))*mm; }
     float upH(float x) const { const float t = saturate(x/ch.x); return hu*(1.f + .13f*bump(t - .22f, .13f) - .10f*bump(t, .10f))*std::pow(1 - std::pow(t, 2.0f), .88f); }
     float loH(float x) const { const float t = saturate(x/ch.x); return hl*std::pow(1 - std::pow(t, 2.5f), .85f); }
     Mouth(const Body& b, const Look& l, const Vec3& base) : st(b.at("stomion")), ch(b.at("cheilion")), sn(base), female(b.who.female) {
-        ch.z -= ch.x*(l.mouthWidth - 1)*.45f; ch.x *= l.mouthWidth; ch.y -= l.cornerDrop*mm; hu = (female ? 7.7f : 6.3f)*mm*lerpf(.45f, 1.f, l.lipFull); hl = (female ? 9.3f : 8.7f)*mm*lerpf(.5f, 1.f, l.lipFull); arcZ = b.marks.count("bite_front") ? b.at("bite_front").z + 3*mm : st.z - 5.5f*mm;          // the skull says where the teeth meet
+        ch.z -= ch.x*(l.mouthWidth - 1)*.45f; ch.x *= l.mouthWidth; ch.y -= l.cornerDrop*mm; hu = (female ? 7.7f : 6.3f)*mm*lerpf(.45f, 1.f, l.lipFull); hl = (female ? 9.3f : 8.7f)*mm*lerpf(.5f, 1.f, l.lipFull); arcZ = b.marks.count("bite_front") ? b.at("bite_front").z + 3*mm : st.z - 5.5f*mm; edgeY = b.marks.count("bite_front") ? b.at("bite_front").y + (female ? -.3f : 2.f)*mm : st.y;          // the skull says where the teeth meet
         const float full = lerpf(.6f, 1.f, l.lipFull); std::vector<Knot> ku, kl, kr, ks, km; const int n = 9;
         auto pt = [&](float x, float y, float z) { return Vec3(x, y, z); };
         for (int i = -1; i <= n; ++i) { const float t = (float)i/n, x = ch.x*t, ax = std::fabs(x), at = std::fabs(t), z = sagZ(ax), y = slitY(ax), a = upH(ax), c = loH(ax);
@@ -32,7 +32,7 @@ struct Mouth {
     float join(const Vec3& p, float d) const {
         if (!nearby(p)) return d; const float cut0 = p.y - slitY(p.x);
         // Upper and lower meet hard along the slit; each is blended with the face on its own side.
-        const float du = upper(p), dl = lower(p), k = lerpf(4, 9, step01(.35f*ch.x, 1.05f*ch.x, p.x))*mm; const float r = std::max(std::fabs(cut0) - std::min(2.0f*mm, .30f*(cut0 > 0 ? hu : hl)), std::max(p.x - ch.x + 3*mm, st.z - 20*mm - p.z)); d = smax(d, -r, 5*mm);
+        const float du = upper(p), dl = lower(p), k = lerpf(4, 9, step01(.35f*ch.x, 1.05f*ch.x, p.x))*mm; const float r = std::max(std::fabs(cut0) - std::min(1.2f*mm, .20f*(cut0 > 0 ? hu : hl)), std::max(p.x - ch.x + 3*mm, st.z - 20*mm - p.z)); d = smax(d, -r, 5*mm);
         d = std::min(smin(d, du, k), smin(d, dl, k)); const Vec3 q = p - ch; return d + 1.5f*mm*std::exp(-(sq(q.x*.7f) + sq(q.y) + sq(q.z*.35f))/sq(4.8f*mm));      // the corner sinks in, never deeper than this
     }
     float cut(const Vec3& p, float d) const { return nearby(p) ? smax(d, -std::max(std::max(std::fabs(p.y - slitY(p.x)) - .05f*mm, p.x - ch.x + .4f*mm), sagZ(p.x) - 20*mm - p.z), .35f*mm) : d; }
@@ -53,7 +53,7 @@ struct Mouth {
     std::vector<Tooth> row(bool top, Line& gum) const {
         const float wU[7] = {8.6f,6.7f,7.8f,7.0f,6.8f,10.2f,9.6f}, wL[7] = {5.4f,5.9f,6.8f,7.1f,7.1f,11.0f,10.5f}, hU[7] = {10.0f,8.6f,9.8f,8.2f,7.6f,7.2f,6.8f}, hL[7] = {8.6f,8.9f,9.6f,8.4f,7.8f,7.2f,6.8f};
         const float s = female ? .965f : 1.f, a = (top ? 32.5f : 30.2f)*s*mm, bb = (top ? 50.f : 48.5f)*s*mm, z0 = arcZ - (top ? 0 : 2.6f)*mm; auto at = [&](float f) { return Vec3(a*std::sin(f), 0, z0 - bb*(1 - std::cos(f))); };
-        std::vector<Tooth> o; float f = 0, run = 0; const float edge = st.y - (top ? 1.6f : -.6f)*mm;
+        std::vector<Tooth> o; float f = 0, run = 0; const float edge = edgeY - (top ? 1.6f : -.6f)*mm;
         for (int i = 0; i < 7; ++i) { const float w = (top ? wU : wL)[i]*s*mm, h = (top ? hU : hL)[i]*s*mm, goal = run + w*.5f; float g = f, acc = run; Vec3 last = at(g); Vec3 mid = last; float gm = g;
             while (acc < run + w) { g += .002f; const Vec3 q = at(g); acc += length(q - last); last = q; if (acc < goal) { mid = q; gm = g; } }
             const Vec3 r = normalize(Vec3(a*std::cos(gm), 0, -bb*std::sin(gm))), d(-r.z, 0, r.x); const float t = (i < 2 ? 3.2f : i == 2 ? 3.8f : i < 5 ? 4.4f : 5.2f)*mm*(top ? 1 : (i < 2 ? .85f : .95f)); const float lift = (i == 1 && top ? .7f : i >= 3 ? .4f : 0)*mm;
@@ -76,7 +76,7 @@ struct Mouth {
             Vec3 lo_ = t[0].c, hi_ = lo_; for (const Tooth& q : t) { lo_ = minV(lo_, q.c); hi_ = maxV(hi_, q.c); } const Vec3 pad(11*mm, 15*mm, 11*mm); hi_ = maxV(hi_, Vec3(-lo_.x,-1,-1)); lo_ = Vec3(-hi_.x, lo_.y, lo_.z);
             b.add(top ? "teeth_upper" : "teeth_lower", Layer::Tooth, h, teeth(t, gum, top ? 1.f : -1.f, false), lo_ - pad, hi_ + pad); b.add(top ? "gum_upper" : "gum_lower", Layer::Tooth, h, teeth(t, gum, top ? 1.f : -1.f, true), lo_ - pad, hi_ + pad); }
         // Tongue: root on the hyoid's side, back high under the palate, tip behind the lower teeth.
-        const Vec3 tp(0, st.y - 3.5f*mm, arcZ - 11*mm); const Strand t({ {tp + Vec3(0,-24,-50)*mm, 15*mm, 10*mm}, {tp + Vec3(0,-6,-42)*mm, 19*mm, 13*mm}, {tp + Vec3(0,1,-26)*mm, 20.5f*mm, 10*mm}, {tp + Vec3(0,.5f,-12)*mm, 17.5f*mm, 6.5f*mm}, {tp, 9.5f*mm, 3.6f*mm} }, Vec3(1,0,0));
+        const Vec3 tp(0, edgeY - 3.5f*mm, arcZ - 11*mm); const Strand t({ {tp + Vec3(0,-24,-50)*mm, 15*mm, 10*mm}, {tp + Vec3(0,-6,-42)*mm, 19*mm, 13*mm}, {tp + Vec3(0,1,-26)*mm, 20.5f*mm, 10*mm}, {tp + Vec3(0,.5f,-12)*mm, 17.5f*mm, 6.5f*mm}, {tp, 9.5f*mm, 3.6f*mm} }, Vec3(1,0,0));
         Vec3 a, c; t.box(a, c); b.add("tongue", Layer::Tooth, h, [t,tp](const Vec3& p) { const float g = 1.3f*mm*bump(p.x, 2.6f*mm)*step01(tp.z - 48*mm, tp.z - 30*mm, p.z)*(p.y > tp.y - 1*mm ? 1.f : 0.f)*step01(tp.y - 1*mm, tp.y + 3*mm, p.y); return t(p) + g; }, a, c);
         b.mark("cheilion", ch);
     }

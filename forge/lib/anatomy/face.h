@@ -6,6 +6,7 @@
 // Form   everything about one face, built once from the landmarks and a Look.
 // soft   adds its parts to the Body.
 // dress  joins the thin skinned forms (nose, lips, lids, ears) to a head and cuts the openings.
+// moveOf what a vertex needs to blink, speak and smile (face_move.inl).
 // carve  only the openings, for a skin that has united the parts by itself.
 #pragma once
 #include <deque>
@@ -29,15 +30,15 @@ struct Look {
     static Look of(const Who& w) {
         const Variation& v = w.v; const bool f = w.female; const float old = clampf(w.age - 30, -12, 60), aged = std::max(0.f, old), fat = clampf(w.shape.fat, 0, kMaxFat), over = std::max(0.f, fat - .3f); Look l;
         // Bone under the nose already moves with noseLength and noseWidth (skull_frame.inl), here only what the soft part adds.
-        l.noseLength = vary(1, .022f, v.noseLength) + .0008f*aged; l.noseWidth = vary(1, .025f, v.noseWidth) + .035f*over + .0008f*aged;
-        l.bridge = vary(0, 1.3f, v.noseBridge); l.tipUp = vary(0, 1.5f, v.noseTip) - .042f*aged; l.tipOut = vary(0, .9f, v.noseLength) + vary(0, 1.0f, v.noseBridge) - vary(0, .3f, v.noseTip);
+        l.noseLength = vary(1, .022f, v.noseLength); l.noseWidth = vary(1, .025f, v.noseWidth) + .035f*over + .0008f*aged;
+        l.bridge = vary(0, 1.3f, v.noseBridge); l.tipUp = vary(0, 1.5f, v.noseTip) - .045f*aged; l.tipOut = vary(0, .9f, v.noseLength) + vary(0, 1.0f, v.noseBridge) - vary(0, .3f, v.noseTip);
         l.noseHump = std::max(-1.8f, (f ? -.3f : .4f) + .7f*v.noseBridge - .5f*v.noseTip);
-        l.lipFull = clampf(vary(1, f ? .20f : .24f, v.lips) - .006f*aged, .32f, 1.65f); l.mouthWidth = vary(1, .075f, v.mouthWidth); l.cornerDrop = .035f*aged;
-        l.eyeWidth = vary(1, .040f, v.eyeSize); l.eyeHeight = clampf(vary(1, .075f, v.eyeSize) - .0038f*aged - .10f*over, .55f, 1.25f); l.eyeTilt = vary(f ? 6.f : 4.f, 2.2f, v.eyeTilt) - .02f*aged;
-        l.crease = clampf((f ? 1.25f : 1.f) - .30f*v.lidFold - .0155f*aged - .16f*over + .5f*std::max(0.f, .2f - fat), .12f, 2.f); l.foldFull = clampf(.62f + 1.25f*fat, .62f, 1.6f) + .15f*v.lidFold; l.foldFull = clampf(l.foldFull, .45f, 1.8f); l.bag = .5f*over + 1.5f*step01(5, 55, aged);
+        l.lipFull = clampf(vary(1, f ? .20f : .24f, v.lips) - .011f*aged, .32f, 1.65f); l.mouthWidth = vary(1, .075f, v.mouthWidth); l.cornerDrop = .050f*aged;
+        l.eyeWidth = vary(1, .040f, v.eyeSize); l.eyeHeight = clampf(vary(1, .075f, v.eyeSize) - .0052f*aged - .10f*over, .52f, 1.25f); l.eyeTilt = vary(f ? 6.f : 4.f, 2.2f, v.eyeTilt) - .02f*aged;
+        l.crease = clampf((f ? 1.25f : 1.f) - .30f*v.lidFold - .0155f*aged - .16f*over + .5f*std::max(0.f, .2f - fat), .30f, 2.f); l.foldFull = clampf(.62f + 1.25f*fat, .62f, 1.6f) + .15f*v.lidFold; l.foldFull = clampf(l.foldFull, .45f, 1.8f); l.bag = .5f*over + 1.5f*step01(5, 55, aged);
         l.hood = .85f*step01(5, 55, aged); l.trough = 1.5f*step01(5, 55, aged)*lerpf(1.15f, .75f, saturate(fat)); l.crisp = 1 - .75f*step01(0, 60, aged);
         l.earSize = std::min(1.27f, (f ? .93f : 1.f)*vary(1, .065f, v.earSize) + .0030f*aged); l.earOut = f ? .9f : 1.f; l.flesh = .50f + 1.25f*std::pow(fat, .75f)*.72f;
-        l.fold = .35f + 1.5f*step01(5, 55, aged)*lerpf(1.15f, .85f, saturate(fat)) + .5f*std::min(over, 1.f); l.malar = (f ? 1.6f : .6f)*(1 - .5f*step01(10, 60, aged));
+        l.fold = .35f + 1.5f*step01(5, 55, aged)*lerpf(1.15f, .85f, saturate(fat)) + .5f*std::min(over, 1.f); l.malar = (f ? 2.4f : .6f)*(1 - .5f*step01(10, 60, aged));
         return l;
     }
 };
@@ -97,11 +98,15 @@ struct Form {
 inline std::deque<Form>& forms() { static std::deque<Form> f; return f; }
 inline const Form* formOf(const Body& b) { auto i = b.marks.find("face_id"); return i == b.marks.end() ? nullptr : &forms()[(size_t)(i->second.x + .5f)]; }
 
+#include "face_move.inl"
+
 // Added after every bone and muscle.
 inline void soft(Body& b, float eyeOpen = 1) {
     Look look = Look::of(b.who); look.eyeOpen = eyeOpen;
     // The ball sits deeper than the first mark says: its front 16 to 17 mm before the outer rim of the socket (exophthalmometry).
     { Vec3 e = b.at("eye"); e.z -= (b.who.female ? 2.9f : 2.4f)*mm; b.mark("eye", e); }
+    // The upper lip grows longer with the years while the teeth stay; in a stout face the lips stand as far out as the cheeks beside them.
+    { const float aged = std::max(0.f, b.who.age - 30), s = std::max(0.f, std::min(b.who.shape.fat, kMaxFat) - .5f); Vec3 a = b.at("stomion"), c = b.at("cheilion"); a.y -= .035f*mm*aged; c.y -= .035f*mm*aged; a.z += .8f*s*mm; c.z += 3.0f*s*mm; b.mark("stomion", a); b.mark("cheilion", c); }
     static std::mutex busy; const Form* f; { std::lock_guard<std::mutex> l(busy); forms().emplace_back(b, look); b.mark("face_id", Vec3((float)(forms().size()-1), 0, 0)); f = &forms().back(); }
     f->eye.add(b); f->nose.add(b); f->mouth.add(b); f->ear.add(b);
     // Cheek fat: the malar pad on the cheekbone and, lower and deeper, the buccal pad.
