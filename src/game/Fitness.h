@@ -71,6 +71,8 @@ struct FitBody {
     float age() const { return bornAge + (float)(steps * (kFitStep / (365.25 * kDay))); }
 };
 
+// The game runs at this one (the user, 25 December 2026); 1 is life, for tests.
+constexpr float kGamePace = 10.0f;
 struct FitRules {
     float pace = 1.0f;       // days of body change in one day of the clock, 1 = life, up to 100
 };

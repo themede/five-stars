@@ -144,7 +144,7 @@ Nothing below was compiled in the game.
 ```cpp
 BodySpec heroSpec; heroSpec.height = flagValue(L"-tall", 1.82f); heroSpec.build = 0.15f;      // and -entrydemo
 FitBody  heroFit = fitFromSpec(heroSpec);
-FitRules fitRules; fitRules.pace = 10.0f;                                         // the user's choice, see item 9
+FitRules fitRules; fitRules.pace = kGamePace;                                     // 10, chosen by the user
 Person   heroWho = personOf(heroFit, heroSpec);
 Physique heroBody = heroWho.phys;                                                 // was const
 BodyShape heroShape = shapeOf(heroFit);
@@ -207,8 +207,8 @@ other side `fitFromShape(spec, shape)` and `personOf` give them. This changes th
 * slider "Темп изменений" 1 to 100 on `fitRules->pace`; buttons "Неделя", "Месяц", "Год" with `live(*fit, n * kDay, routine(*fit, r), *fitRules)`;
 * numbers: `massOf`, `fatShare`, `muscleOf`, `hungerOf`, `tiredOf`, `staminaOf`, `keepKcal`.
 
-With pace 10 and a day of 48 minutes two years of training are about 58 hours of play, with 30 about 19. **The user should choose.** Whether
-the player may pass the natural limit (`ceiling` 1.62; the bodybuilder figure needs 2.0) is also a choice of the game.
+**The user chose pace 10** (25 December): with a day of 48 minutes two years of training are about 58 hours of play. Still open: whether
+the player may pass the natural limit (`ceiling` 1.62; the bodybuilder figure needs 2.0).
 
 **10. NPCs, `src/game/Crowd.cpp:123`.** Now: `const FitPerson who = randomFit(m_rng, place); a.phys = who.who.phys;`. The people change against
 `randomPhysique` (person.md, item 2), and the crowd is chaotic: compare over many seeds. Keep `who.shape`, or only `nearestFigure(who.shape)` to share eight
