@@ -87,6 +87,13 @@ static void checkUnwrap(const skin::GameMesh& g, Person& P) {
         P.ok(!flipped && twice < once*.0005 && bad < all*.05, line("unwrap of level %d: %zu places, turned over %d, covered twice %.3f%%, under half scale %.2f%% of the skin, islands fill %.0f%% of their boxes (%.2f m2)", l, u[l].uv.size(), flipped, 100.0*twice/once, 100*bad/all, 100*once*px*px/box, box)); }
 }
 
+// The rule for levels and maps: it speaks of the real meshes, does not flicker, and a street of 100 people fits.
+static void checkCost(Person& p) {
+    bool same = true; for (int l = 0; l < 3; ++l) same &= (int)p.g->tris(l).size()/3 == skin::kLevels[l].triangles; p.ok(same, "triangles of the three levels as skin_cost.inl says");
+    int turns = 0, l = skin::levelFor(600); for (int i = 0; i < 200; ++i) { const int n = skin::levelFor(520 + 40*std::sin(i*.7f), l); turns += n != l; l = n; } p.ok(turns <= 1, "a person at the border of two levels does not flicker (" + std::to_string(turns) + ")");
+    std::vector<float> away; for (int i = 0; i < 100; ++i) away.push_back(1.5f*std::pow(60.f, i/99.f));      // 1.5 to 90 m, thinning out with the distance
+    const auto c = skin::costOf(away, 1440, 50*kPi/180, 6); char s[200]; snprintf(s, sizeof s, "100 people at 1440 lines: %d near, %d middle, %d far, %.1f M triangles, maps %.0f MB, points %.0f MB", c.people[0], c.people[1], c.people[2], c.triangles/1e6, c.maps, c.points); p.ok(c.triangles < 9e6 && c.maps < 512, s);
+}
 int main(int argc, char** argv) {
     bool bake = false; int only = -1; for (int i = 1; i < argc; ++i) { if (!strcmp(argv[i], "real")) {} else if (argv[i][0] >= '0' && argv[i][0] <= '7') only = atoi(argv[i]); else if (!strcmp(argv[i], "-bake")) bake = true; else { printf("what is '%s'?\n", argv[i]); return 1; } }
     std::vector<Person> all; for (int k = 0; k < (bake ? 1 : 8); ++k) if (!k || only < 0 || k == only) for (int f = 0; f < 2; ++f) { static const char* name[] = { "as usual", "wasted and dry", "thin", "bodybuilder", "strongman", "stout", "obese", "person 3, 75 years" };
@@ -94,6 +101,6 @@ int main(int argc, char** argv) {
         p.name = std::string(f ? "woman, " : "man, ") + name[k]; all.push_back(std::move(p)); }
     const double t0 = forge::now(); for (size_t i = 0; i < all.size(); i += 2) { std::thread a([&] { check(all[i], i < 2); }), b([&] { check(all[i+1], i < 2); }); a.join(); b.join(); }
     if (bake) { const auto u = skin::flatten({all[0].g.get(), all[1].g.get()}); const std::string at = (std::filesystem::path(__FILE__).parent_path()/".."/"lib"/"anatomy"/"skin_uv.inl").string(); const bool good = skin::bakeUnwrap(u, at.c_str()); printf("%s %s, %zu places, %.0f s\nbuild the test again and run it\n", good ? "wrote" : "could NOT write", at.c_str(), u.uv.size(), forge::now()-t0); return good ? 0 : 1; }
-    for (auto& p : all) { bool same = true; for (int l = 0; l < 3; ++l) same &= p.g->f[l] == all[0].g->f[l] && p.g->chart[l] == all[0].g->chart[l]; if (&p != &all[0]) p.ok(same, "the same vertices, faces and islands as the first man"); if (&p < &all[2]) checkUnwrap(*p.g, p); printf("%s\n%s", p.name.c_str(), p.log.c_str()); fails += p.bad; }
+    checkCost(all[0]); for (auto& p : all) { bool same = true; for (int l = 0; l < 3; ++l) same &= p.g->f[l] == all[0].g->f[l] && p.g->chart[l] == all[0].g->chart[l]; if (&p != &all[0]) p.ok(same, "the same vertices, faces and islands as the first man"); if (&p < &all[2]) checkUnwrap(*p.g, p); printf("%s\n%s", p.name.c_str(), p.log.c_str()); fails += p.bad; }
     printf("%d failed, %.0f s\n", fails, forge::now()-t0); return fails ? 1 : 0;
 }
