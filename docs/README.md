@@ -25,6 +25,11 @@ in `build\`. The HLSL shaders are compiled to SPIR-V during the build
 editing is live too — you edit a `.hlsl`, press **F5** in the game, `dxcompiler.dll`
 recompiles and overwrites the `.spv`, with no rebuild.
 
+A development build and `build.bat` leave the computer room: 70% of the cores and at most
+70% of the graphics card (`tools/load/cap.ps1`, `src/gpu/LoadGuard.h`; the rules are in
+`CLAUDE.md`). `PM_FULL_LOAD=1` turns that off in the game for measuring frame time; a
+packaged build never has it.
+
 ## Controls
 
 | | |

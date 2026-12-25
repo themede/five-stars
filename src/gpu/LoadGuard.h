@@ -1,0 +1,105 @@
+#pragma once
+// =============================================================================
+//  LoadGuard.h - a development build leaves the computer room to breathe.
+//
+//  Processor: the process runs on the lowest 70% of the cores, the same ones as
+//  every build and test (tools/load/cap.ps1), so all of them together stay
+//  under 75% of the machine.
+//  Graphics card: the load of the WHOLE card is read from the driver (NVML,
+//  NVIDIA only) twice a second, and a rest after each frame grows or
+//  shrinks until the card stays under 70%. Two games at once both see the sum,
+//  so both slow down.
+//
+//  The rest costs frames, not correctness: -shot and -bench advance by a fixed
+//  step. For measuring frame time set PM_FULL_LOAD=1, one run at a time.
+//  A packaged build (PM_PACKAGE, what players get) has none of this.
+//  Header only: tests list Gfx.cpp by hand in their cl lines.
+// =============================================================================
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <algorithm>
+
+namespace pm { namespace gpu {
+
+class LoadGuard {
+public:
+    static constexpr double kTarget = 63.0;   // aimed at, so that swings stay under 70
+
+    ~LoadGuard() { if (m_timer) CloseHandle(m_timer); }
+
+    void start() {
+#ifndef PM_NO_LOAD_GUARD
+        char v[8] = {};
+        if (GetEnvironmentVariableA("PM_FULL_LOAD", v, sizeof(v)) > 0 && v[0] == '1') return;
+        capCores();
+        HMODULE lib = LoadLibraryExA("nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (!lib) return;
+        auto init = (int (*)())GetProcAddress(lib, "nvmlInit_v2");
+        auto byIndex = (int (*)(unsigned, void**))GetProcAddress(lib, "nvmlDeviceGetHandleByIndex_v2");
+        m_read = (ReadFn)GetProcAddress(lib, "nvmlDeviceGetUtilizationRates");
+        if (!init || !byIndex || !m_read || init() != 0 || byIndex(0, &m_card) != 0) return;
+        m_timer = CreateWaitableTimerExW(nullptr, nullptr, 0x2 /* high resolution */, TIMER_ALL_ACCESS);
+        m_on = m_timer != nullptr;
+#endif
+    }
+
+    // After every frame handed to the card.
+    void frame() {
+        if (!m_on) return;
+        const double t = now();
+        if (m_from == 0.0) m_from = t;
+        ++m_frames;
+        if (t - m_asked >= 100.0) {
+            Rates r = {};
+            if (m_read(m_card, &r) == 0) { m_sum += r.gpu; ++m_reads; }
+            m_asked = t;
+        }
+        // The driver's figure lags by up to a second, so the mean of half a
+        // second is answered in part and with a bounded step, or the load swings.
+        if (t - m_from >= 500.0 && m_reads) {
+            const double ms = (t - m_from) / m_frames;
+            const double over = std::min(1.6, std::max(0.6, m_sum / m_reads / kTarget)) - 1.0;
+            m_rest = std::min(100.0, std::max(0.0, m_rest + 0.4 * ms * over));
+            m_from = t; m_frames = 0; m_sum = 0.0; m_reads = 0;
+        }
+        if (m_rest > 0.05) {
+            LARGE_INTEGER due; due.QuadPart = -(LONGLONG)(m_rest * 1e4);
+            if (SetWaitableTimer(m_timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(m_timer, 200);
+        }
+    }
+
+private:
+    struct Rates { unsigned gpu, memory; };
+    typedef int (*ReadFn)(void*, Rates*);
+
+    static double now() {
+        LARGE_INTEGER t, f; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t);
+        return (double)t.QuadPart * 1000.0 / (double)f.QuadPart;
+    }
+
+    static void capCores() {
+        DWORD_PTR mine = 0, all = 0;
+        if (!GetProcessAffinityMask(GetCurrentProcess(), &mine, &all) || !all) return;
+        int n = 0;
+        for (DWORD_PTR m = all; m; m &= m - 1) ++n;
+        const int keep = std::max(1, n * 7 / 10);
+        DWORD_PTR low = 0, left = all;
+        for (int i = 0; i < keep; ++i) { const DWORD_PTR b = left & (~left + 1); low |= b; left ^= b; }
+        if (mine & low) SetProcessAffinityMask(GetCurrentProcess(), mine & low);
+    }
+
+    bool   m_on = false;
+    ReadFn m_read = nullptr;
+    void*  m_card = nullptr;
+    HANDLE m_timer = nullptr;
+    double m_from = 0.0, m_rest = 0.0;
+    double m_asked = 0.0, m_sum = 0.0;
+    int    m_frames = 0, m_reads = 0;
+};
+
+}} // namespace pm::gpu

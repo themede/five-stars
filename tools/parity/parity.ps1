@@ -309,6 +309,7 @@ function Get-Median([double[]]$v) {
 if (-not $NoBench) {
     $argLine = "-bench $Frames -novsync $BenchView"
     $res = @{ a = @(); b = @() }
+    $env:PM_FULL_LOAD = "1"   # the one place that measures speed: src/gpu/LoadGuard.h
     for ($i = 1; $i -le $Runs; ++$i) {
         foreach ($t in @("a", "b")) {
             $exe = if ($t -eq "a") { $exeA } else { $exeB }
@@ -316,6 +317,7 @@ if (-not $NoBench) {
             if ($f) { $res[$t] += , (Read-Bench $f) }
         }
     }
+    $env:PM_FULL_LOAD = $null
     Say ""
     Say "frame time: $Frames frames after 120 warm-up, -novsync, park view, $Runs runs each (interleaved), median"
     foreach ($t in @("a", "b")) {
