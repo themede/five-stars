@@ -31,6 +31,8 @@
 #include "../damage/Debris.h"
 #include "../world/Ground.h"
 #include "CarBody.h"
+#include "CarRain.h"
+#include "CarWater.h"
 #include "Character.h"
 #include "DoorWalk.h"
 
@@ -39,6 +41,7 @@ namespace pm {
 class TestWorld;
 class CrashCar;
 class Water;
+class StreetWater;
 
 class CarPlay {
 public:
@@ -68,6 +71,14 @@ public:
     // The same basin the walker swims in. Height, density and leftover
     // transport go to the chassis each frame; splash and wake come back.
     void setWater(Water* w) { m_water = w; }
+    // The puddles: every wheel feels its own and leaves a track in it. The grip
+    // handed to update() must then be gripWithoutPuddles() (CarWater.h).
+    void setStreetWater(StreetWater* w, int who = -1) { m_street = w; m_streetWho = who; }
+    // How wet the road is and how hard it rains, 0..1: wet rubber does not smoke,
+    // the body gets wet, the wipers go. Zero: as if there were no weather.
+    void setRain(float wet, float rain) { m_wetRoad = saturate(wet); m_rain = saturate(rain); }
+    // The water on the body, for the layer drawn over it.
+    void queueRain(CarRain& layer, const Vec3& eye, const Renderer& gfx) const;
     void attachToWorld(TestWorld& world);      // so rounds hit the bodywork
     void setKind(CarKind k);                   // swap the car, keep the spot
 
@@ -287,12 +298,19 @@ private:
     Vec3 m_cabinShift;                     // the old cabin's dash, to where the new body has its rim
     void drawCabin(Renderer& gfx, bool shadowPass, const Mat4& body) const;     // dash, dials, rim
     Mat4 panelMatrix(int i) const;
+    void fitScreen();
 
     Renderer*  m_gfx = nullptr;
     TestWorld* m_world = nullptr;
     const Ground* m_ground = nullptr;
     Water*        m_water = nullptr;
     float         m_prevWaterFrac = 0.0f;
+    StreetWater*  m_street = nullptr;
+    int           m_streetWho = -1;
+    WheelWater    m_wheelWater;
+    float         m_wetRoad = 0.0f, m_rain = 0.0f;
+    BodyWater     m_wet;                      // and what of it is on the body
+    Windscreen    m_screen;
     int        m_worldBox = -1;
 
     struct Mark { Vec3 a, b; float life = 0.0f, strength = 0.0f; };

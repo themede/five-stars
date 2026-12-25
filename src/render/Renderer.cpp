@@ -74,6 +74,7 @@ struct CBBonesGPU {
     Mat4 bones[kMaxBones];
     HairPose hair;
     FacePose face;
+    float bodyWet[8] = {};   // last: who does not read it need not know
 };
 static_assert(sizeof(HairPose) == 2 * 4 * sizeof(float), "CBBones hair must match two float4s");
 static_assert(sizeof(FacePose) == 4 * 4 * sizeof(float), "CBBones face must match four float4s");
@@ -1149,8 +1150,9 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
 }
 
 void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair, const HandPalette* hands,
-                        const FacePose* face) {
+                        const FacePose* face, const float* bodyWet) {
     CBBonesGPU c;
+    if (bodyWet) for (int i = 0; i < 8; ++i) c.bodyWet[i] = bodyWet[i];
     if (hair) c.hair = *hair;
     if (face) c.face = *face;
     int n = count < kMaxBones ? count : kMaxBones;

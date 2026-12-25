@@ -67,6 +67,9 @@ cbuffer CBBones : register(b2)
     float4 gFaceMouth;   // x jaw, y lips round, z smile, w lips off the teeth
     float4 gFaceBrow;    // x inner raise, y outer raise, z frown, w squint
     float4 gFaceMore;    // x pupil, y sneer, z convergence
+    // One person's own wetness, src/game/WetBody.h
+    float4 gBodyWet;     // x hair, y shoulders, z trunk, w thighs
+    float4 gBodyWetLow;  // x shins, y shoes, z water running over them, w 1 = use it, 0 = as wet as the street
 };
 
 // Weather. All zero = fair weather, so every shader behaves exactly as it did
@@ -918,7 +921,9 @@ float2 streetWater(float2 p)
     float2 f = frac(t);
     int2 c = (int2)floor(t);
     int m = max((int)n, 1);
-    int2 a = ((c % m) + m) % m, b = (a + 1) % m;
+    // Unsigned: Vulkan leaves the remainder of a negative number undefined, and the
+    // card moved every puddle west or south of the origin 32 m from where it is felt.
+    int2 a = (int2)((uint2)(c + m * 65536) % (uint)m), b = (a + 1) % m;
     float2 s = lerp(lerp(gStreetWater.Load(int3(a, 0)).rg, gStreetWater.Load(int3(b.x, a.y, 0)).rg, f.x),
                     lerp(gStreetWater.Load(int3(a.x, b.y, 0)).rg, gStreetWater.Load(int3(b, 0)).rg, f.x), f.y);
     return float2(s.x * s.x * 64.0, s.y);
@@ -970,14 +975,28 @@ float3 underStreetWater(float3 c, float mm, float water)
     return lerp(c, through + float3(0.012, 0.011, 0.009) * (1.0 - exp(-mm * 0.055)), water);
 }
 
+// Water that a wheel or a foot has just been through is full of air: paler, and
+// no mirror until the bubbles are gone.
+void churnedWater(inout float3 c, inout float r, float2 p, float stir, float water)
+{
+    if (stir < 0.3) return;
+    // Torn into shreds of foam that thin out as it calms down.
+    float n = skyNoise(p * 6.0) * 0.55 + skyNoise(p * 19.0) * 0.45;
+    float a = saturate(stir * 1.4 - 0.4) * water;
+    a *= smoothstep(0.75 - 0.55 * a, 1.05 - 0.45 * a, n + 0.15) * 0.8 + 0.2;
+    c = lerp(c, float3(0.24, 0.245, 0.24), a * 0.42);
+    r = lerp(r, 0.30, a);
+}
+
 float puddleMask(float3 worldPos, float3 N)
 {
     float field = streetWaterWeight(worldPos);
+    if (gMaterial.w >= 2.0) return 0.0;                 // lacquer: a car has drops, not puddles
     if (field > 0.99) return smoothstep(0.5, 2.4, streetWater(worldPos.xz).x) * saturate(N.y * 6.0 - 5.0);
     float wet = saturate(gWet.x);
     if (wet < 0.08) return 0.0;
     float up = saturate(N.y);
-    float cell = weatherHash(floor(worldPos.xz * 1.65));
+    float cell = saturate((skyNoise(worldPos.xz * 1.65) - 0.5) * 1.5 + 0.5);     // patches, not squares
     float fine = weatherHash(worldPos.xz * 0.37);
     float hollow = cell * 0.70 + fine * 0.30;
     return saturate((wet - 0.22) * 1.55 - hollow * 0.95) * saturate(up * 1.35 - 0.40);

@@ -182,7 +182,10 @@ void StreetWater::update(float dt, const Vec3& focus, float rainMMH, float tempe
             const int from = a > b ? o : q, to = a > b ? q : o;
             const float have = cellMM(from);
             if (have <= 0.0f || m_site[to].cap == 0) return;
-            const float f = std::min(0.16f * std::fabs(a - b), have * 0.24f);
+            // Shallow water creeps over rough stone, deep water runs: the track of a
+            // wheel stays open for a second or two in a film and closes at once in a gutter.
+            const float k = clampf(have * 0.0012f, 0.004f, 0.16f);
+            const float f = std::min(k * std::fabs(a - b), have * 0.24f);
             m_next[from] -= f; m_next[to] += f;
         };
         for (int j = m_aj; j <= m_bj; ++j)
@@ -198,7 +201,7 @@ void StreetWater::update(float dt, const Vec3& focus, float rainMMH, float tempe
                 float v = m_next[o] * (1.0f - kTick / 14.0f);
                 if (std::fabs(v) < 0.02f) v = 0.0f;
                 m_push[o] = v;
-                if (m_stir[o]) m_stir[o] = (uint8_t)std::max(0, (int)m_stir[o] - 6);
+                if (m_stir[o]) m_stir[o] = (uint8_t)std::max(0, (int)m_stir[o] - 3);
                 if (v != 0.0f || m_stir[o]) {
                     li = std::min(li, i); hi = std::max(hi, i);
                     lj = std::min(lj, j); hj = std::max(hj, j);
@@ -298,7 +301,8 @@ float StreetWater::push(const Vec3& a, const Vec3& b, const Vec3& vel, float wid
                         m_aj = m_bj < m_aj ? qj : std::min(m_aj, qj); m_bj = std::max(m_bj, qj);
                     }
                 }
-            m_stir[o] = std::max<uint8_t>(m_stir[o], (uint8_t)(255.0f * shove));
+            // A film has nothing in it to churn; two millimetres do.
+            m_stir[o] = std::max<uint8_t>(m_stir[o], (uint8_t)(255.0f * shove * saturate(have * 0.5f)));
             m_ai = m_bi < m_ai ? i : std::min(m_ai, i); m_bi = std::max(m_bi, i);
             m_aj = m_bj < m_aj ? j : std::min(m_aj, j); m_bj = std::max(m_bj, j);
         }
