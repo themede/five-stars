@@ -98,7 +98,7 @@ inline void muscles(Body& b) {
     const Field front = [bone,h,eye](const Vec3& w) { const Vec3 p = h.toHead(w); const float teeth = h.dist(blob(p, Vec3(0,-54,50), Vec3(33,19,47))); const float x = std::fabs(p.x), fat = h.dist(blob(Vec3(x, p.y, p.z + (x-31)*.27f), Vec3(31,17.5f,70), Vec3(24,22,15.5f)));      // the socket is full of fat up to its rim
         return smin(smin(smin(bone(w), teeth, .006f), fat, .005f), length(Vec3(std::fabs(w.x),w.y,w.z)-eye) - .0118f, .008f); };
     // a neck trained past the ordinary: round bellies with thin ends, the bundles run together
-    const float past = clampf(s-1, 0, 1.2f); const float tight = M.tense; auto grown = [past,s,tight](Look& l) { l.tendon /= std::max(1.f,s); l.round = .42f*past; l.soft = std::min(1.6f, 1.4f*past); l.blend *= 1 + 1.6f*past; l.full *= 1 + .35f*past; l.widest *= 1 + 1.6f*past; l.tense = tight; l.pull = .5f; l.soft = std::max(l.soft + .5f*past*tight, .45f*tight); l.held = 1 - .45f*std::min(1.f, past); };
+    const float past = clampf(s-1, 0, 1.2f); const float tight = M.tense; auto grown = [past,s,tight](Look& l) { l.tendon /= std::max(1.f,s); l.round = .42f*past; l.soft = std::min(1.6f, 1.4f*past); l.blend *= 1 + 1.6f*past; l.full *= 1 + .35f*past; l.widest *= 1 + 1.6f*past; l.tense = tight; l.pull = .5f; l.soft = std::min(1.6f, std::max(l.soft + .5f*past*tight, .45f*tight)); l.held = 1 - .45f*std::min(1.f, past); };
     // a point of the face given by x and y alone: comes in from the front
     auto on = [&](float x, float y) { Vec3 p = h.toWorld(Vec3(x,y,122)); for (int i = 0; i < 60; ++i) { const float d = front(p); if (d < .0004f) break; p.z -= std::max(d*.8f, .0003f); if (p.z < .03f) break; } return p; };
     auto face = [&](const std::vector<P2>& v) { Row r; for (const P2& q : v) r.push_back(on(q.x,q.y)); return r; };
@@ -107,11 +107,11 @@ inline void muscles(Body& b) {
 
     const float up = f ? 2.8f : 0, in = f ? 1.2f : 0;      // her jaw is lower built and narrower: what hangs on its edge goes with it
     // ---- chewing -------------------------------------------------------------
-    { Look l; l.thick = .0056f*j*(1 - .15f*M.old); l.tense = .5f*tight; l.held = .5f; l.peak = .84f - .16f*tight; l.in = .06f; l.out = .20f; l.from = .30f; l.tendon = .10f; l.blend = .0016f;
+    { Look l; l.thick = .0056f*j*(1 - .15f*M.old); l.tense = .5f*tight; l.held = .5f; l.peak = .84f - .16f*tight; l.in = .06f; l.out = .55f; l.from = .33f; l.tendon = .10f; l.blend = .0016f;
       M.add("temporalis", H, bundle({ M.head({{50,30,72},{54,50,58},{57,68,38},{61,84,10},{65,82,-18},{69,62,-40},{67,36,-44},{66,18,-30}}), M.head({{49,18,64},{53,30,52},{58,40,34},{62,46,12},{65,44,-8},{67,36,-24},{66,24,-26},{65,15,-18}}),
           M.head({{49,4,56},{51,5,49},{53,6,42},{55,7,34},{56,8,28},{57,8,24},{58,8,20},{58,8,17}}), M.head({{45,-11,34},{46,-6,33},{46,-2,31.5f},{46,-3,29},{46,-6,27}}) }, 26, l, Lay{&bone, 0, false}), l.blend); }
-    { Look l; l.full = 1.35f; l.thick = .0058f*j; l.tense = tight; l.peak = .5f; l.tendon = .45f; l.blend = .0016f; Look d = l; d.thick = .0036f*j;
-      const float out = 3.2f*j;
+    { Look l; l.full = 1.35f; l.thick = .0052f*j; l.in = .16f; l.to = .16f; l.tense = tight; l.peak = .5f; l.tendon = .45f; l.blend = .0016f; Look d = l; d.thick = .0036f*j;
+      const float out = 1.8f*j;
       M.add("masseter", H, join(bundle({ M.head({{49,-18,69},{56,-13,61},{63,-8,46}}), M.head({{53+out,-40,57},{57+out,-38,44},{59+out,-34,29}}), M.head({{47-in,-76+up,41},{51-in,-73+up,25},{51.5f-in,-62+up,8}}) }, 8, l, Lay{&bone, 0, false}),
           bundle({ M.head({{62,-8,48},{64.5f,-5.5f,34},{65.5f,-4,17}}), M.head({{56,-28,38},{58,-25,26},{58.5f,-20,11}}), M.head({{49,-50,30},{51,-46,17},{51,-32,4}}) }, 6, d, Lay{&bone, 0, false})), l.blend); }
 
@@ -119,7 +119,7 @@ inline void muscles(Body& b) {
     { Look l = thin(1.7f); M.add("buccinator", H, bundle({ M.head({{32,-37,67},{32.5f,-40,50},{33.5f,-50,44},{34.5f,-60,48},{33.5f,-65,62}}), M.head({{32,-44,74},{34,-47,66},{35,-53,63},{34.5f,-59,65},{33,-63,71}}), M.head({{28,-51,80},{28.5f,-53,79},{28.5f,-54.5f,79},{28.5f,-56,79},{28,-58,79}}) }, 8, l, Lay{&front, .0003f, false}), l.blend); }
     { Look l = thin(.9f); l.in = l.out = .4f; l.from = .25f; l.to = .4f; M.add("corrugator", H, bundle({ face({{4,30},{6,36}}), face({{13,34},{14,41.5f}}), face({{25,41},{27,48}}) }, 5, l, lie(0)), l.blend); }
     { Look l = thin(1.1f); l.in = l.out = .25f; l.from = l.to = .3f; l.blend = .0015f; M.add("procerus", H, bundle({ face({{-4,36},{8,37}}), face({{-4,26},{6,26}}), face({{-3,8},{6,7}}) }, 4, l, lie(0)), l.blend); }
-    { Look l = thin(1.7f, .55f); l.in = .3f; l.out = .4f; l.from = .3f; l.to = .3f; l.blend = .002f; M.add("mentalis", H, bundle({ face({{-4,-68},{12,-68}}), face({{-5,-80},{14,-79}}), face({{-4,-93},{13,-92}}) }, 6, l, lie(0)), l.blend); }
+    { Look l = thin(1.7f, .55f); l.in = .22f; l.out = .32f; l.from = .24f; l.to = .24f; l.blend = .002f; M.add("mentalis", H, bundle({ face({{-4,-68},{12,-68}}), face({{-5,-80},{14,-79}}), face({{-4,-93},{13,-92}}) }, 6, l, lie(0)), l.blend); }
     { Look l = thin(.85f); l.tendon = .9f; l.in = .22f; l.out = .24f; l.from = .30f; l.to = .14f; l.blend = .002f; M.add("frontalis", H, bundle({ face({{4,99},{22,98},{46,80}}), face({{-7,66},{23,68},{50,59}}), face({{-9,34},{20,41},{46,37}}) }, 12, l, lie(.5f)), l.blend); }
     { // rings round the eye: lids inside, over the rim outside; they start and end at the ligament of the inner corner
       Look l = thin(1.25f); std::vector<Fibre> v; const int rings = 11; std::vector<Row> rows; const int turn = 24;
@@ -159,8 +159,8 @@ inline void muscles(Body& b) {
     { Look l; l.thick = .0050f*s; l.tendon = .4f; l.blend = .002f; Row from; for (int n = 1; n <= 4; ++n) from.push_back(onBone(b, n, Vec3(n == 1 ? 38.f : 27.f, -4, n == 1 ? -2.f : -3.f))); const Vec3 t = b.at("scapula_top"); l.full = 1.4f; grown(l); l.held *= .8f;
       M.add("levator_scapulae", N, bundle({ from, Row{W(.045f,1.556f,-.010f), W(.047f,1.550f,-.019f), W(.046f,1.546f,-.028f), W(.043f,1.542f,-.037f)}, Row{t+W(.006f,.006f,.010f), t+W(.002f,.002f,.006f), t+W(-.004f,-.008f,0), t+W(-.006f,-.018f,-.002f)} }, 5, l, Lay{&hard, 0, false}), l.blend); }
     { // the thick column on both sides of the spines, up to the back of the head
-      Look l; l.thick = .0085f*lerpf(1,s,.8f); l.tendon = .45f; l.blend = .003f; l.peak = .6f; l.full = 1.3f; grown(l); l.held *= .6f;
-      M.add("semispinalis", N, bundle({ Row{W(.008f,1.440f,-.050f), W(.020f,1.450f,-.046f), W(.030f,1.470f,-.036f)}, Row{W(.007f,1.530f,-.044f), W(.018f,1.535f,-.040f), W(.026f,1.540f,-.032f)}, Row{W(.006f,1.590f,-.046f), W(.018f,1.592f,-.042f), W(.027f,1.595f,-.033f)}, M.head({{4,3,-76},{18,4,-72.5f},{32,4,-64}}) }, 4, l, Lay{&hard, 0, false}), l.blend); }
+      Look l; l.thick = .0085f*lerpf(1,s,.8f); l.tendon = .45f; l.blend = .003f; l.peak = .6f; l.full = 1.3f; grown(l); l.held *= .6f; l.pull = .1f; l.thick = std::min(l.thick, .0125f/(1 + l.round));
+      M.add("semispinalis", N, bundle({ Row{W(.008f,1.440f,-.050f), W(.020f,1.450f,-.046f), W(.030f,1.470f,-.036f)}, Row{W(.007f,1.530f,-.044f), W(.018f,1.535f,-.040f), W(.026f,1.540f,-.032f)}, Row{W(.006f,1.590f,-.043f), W(.018f,1.592f,-.039f), W(.027f,1.595f,-.031f)}, M.head({{4,2,-74},{18,3,-70.5f},{32,3,-62}}) }, 4, l, Lay{&hard, 0, false}), l.blend); }
     const Field deep = unite(b, [](const Part& p) { return p.side != 0 && (p.name == "semispinalis" || p.name == "levator_scapulae" || p.name == "scalenes" || p.name.compare(0,8,"vertebra") == 0); }, .004f);
     { Look l; l.thick = .0038f*lerpf(1,s,.55f); l.tendon = .5f; l.full = 1.4f; l.widest = .0060f; l.blend = .0018f; grown(l); l.tense *= .5f; l.round *= .3f; l.blend *= 1 + past; l.held *= .8f;      // a flat strap under the trapezius: it broadens more than it bulges
       const Vec3 c7 = b.at("c7"); const Row from = { W(.0025f,1.585f,-.046f), W(.0025f,1.565f,-.050f), W(.0025f,1.542f,-.057f), c7+W(.0025f,0,-.001f), c7+W(.0025f,-.040f,-.006f) };
@@ -174,14 +174,14 @@ inline void muscles(Body& b) {
       const float k = f ? .88f : 1.f; const Vec3 v3 = onBone(b, 3, Vec3(0,0,14)), v5 = onBone(b, 5, Vec3(0,0,14)), v7 = onBone(b, 7, Vec3(0,0,14));
       const Strand t({ {h.toWorld(Vec3(0,-22,22)),.013f*k,.005f}, {h.toWorld(Vec3(0,-50,24)),.017f*k,.007f}, {v3+Vec3(0,0,.003f),.019f*k,.007f}, {v5+Vec3(0,0,.001f),.016f*k,.005f}, {v7,.009f*k,.004f}, {v7+Vec3(0,-.028f,-.002f),.008f*k,.004f} }, Vec3(1,0,0), 6); Vec3 lo, hi; t.box(lo, hi, .002f); b.add("pharynx", Layer::Muscle, N, t, lo, hi); }
     { // two glands: they fill the pit behind the jaw and the corner under it
-      const int two[2] = { H, H }; const float k = .92f + .10f*std::min(1.5f, b.who.shape.fat) - .08f*M.old, w = f ? .90f : 1.f, out = 3.2f*(j - 1);
+      const int two[2] = { H, H }; const float k = .92f + .10f*std::min(1.5f, b.who.shape.fat) - .08f*M.old, w = f ? .90f : 1.f, out = 1.8f*j - 3.2f;
       const Field ear = [h,k,w,up,in,out](const Vec3& p) { const Vec3 q = h.toHead(p); const float back = blob(q, Vec3(53-in,-32+.5f*up,-1), Vec3(10*w,29,12)*k), over = blob(q, Vec3(60-in+out,-30+.5f*up,12), Vec3(5.2f*w,22,19)*k); return h.dist(smin(back, over, 7)); };
       const Field low = [h,k,w,up,in](const Vec3& p) { const Vec3 q = h.toHead(p); return h.dist(blob(q, Vec3(35-in,-79+up,31), Vec3(8*w,11,16)*k)); };
       b.pair("parotid_gland", Layer::Fat, two, ear, h.toWorld(Vec3(36,-68,-18)), h.toWorld(Vec3(74,4,36)));
       b.pair("submandibular_gland", Layer::Fat, two, low, h.toWorld(Vec3(20,-98,10)), h.toWorld(Vec3(50,-60,52))); }
     const Field deeper = unite(b, [](const Part& p) { return p.side != 0 && (p.name == "splenius" || p.name == "longissimus_capitis" || p.name == "semispinalis" || p.name == "levator_scapulae" || p.name == "scalenes" || p.name == "sternohyoid" || p.name == "thyroid_cartilage" || p.name == "mandible"); }, .004f);
     { // two heads: a round cord from the breastbone, a flat sheet from the collarbone behind it; one belly from the middle of the neck up
-      Look l; l.thick = std::min(.0062f*s, .0105f); l.tendon = .42f; l.blend = .0022f; l.peak = .55f; grown(l); Look e = l; e.thick *= .72f; l.first = 1.1f;
+      Look l; l.thick = .0062f*s; l.tendon = .42f; l.blend = .0022f; l.peak = .55f; grown(l); l.thick = std::min(l.thick, .0125f/(1 + l.round)); Look e = l; e.thick *= .72f; l.first = 1.1f;
       M.add("sternocleidomastoid", H, join(bundle({ Row{notch+W(.009f,.001f,.005f), notch+W(.018f,.004f,.003f)}, Row{W(.019f,1.500f,.051f), W(.030f,1.503f,.045f)}, Row{W(.040f,1.568f,.031f), W(.048f,1.570f,.017f)}, M.head({{56,-27,-7},{59,-17,-13},{60,-8,-24}}) }, 5, l, Lay{&deeper, 0, false}),
         bundle({ Row{sc+W(.014f,.006f,.001f), W(.047f,sc.y+.011f,.037f), W(.060f,sc.y+.013f,.031f)}, Row{W(.036f,1.507f,.037f), W(.045f,1.509f,.029f), W(.052f,1.511f,.020f)}, Row{W(.047f,1.570f,.019f), W(.050f,1.570f,.008f), W(.050f,1.570f,-.005f)}, M.head({{58,-19,-14},{60,-6,-27},{53,4,-46}}) }, 6, e, Lay{&deeper, 0, false})), l.blend); }
     { // the skin muscle: from the jaw and the corner of the mouth over the neck to the collarbone
