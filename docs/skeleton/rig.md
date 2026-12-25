@@ -26,6 +26,10 @@ Session 2 `skel-rig`. Files: `src/anim/Skeleton.*`, `RigCheck.h`, `RigMorph.*`, 
 
 * **Who is whose parent.** A new bone is not inserted in the middle. If fingers or forearm
   twist are ever needed, they go after 26 and after the sockets, as a separate palette.
+* **Fingers** are such a palette (`src/anim/Hands.h`): slots 32-61 of the skinning matrices are the man's
+  30 finger bones, 62-91 the woman's, 15 to a hand. `HumanRig` does not know them. `Renderer::setBones` lays them on top of
+  `hand_l` / `hand_r`, so whatever moves the hand carries the fingers; with no `HandPalette` they stay as modelled.
+  A pose is a `HandShape`; the player's is chosen by `handGoals(HandCue)` and eased by `HandMotion`.
 * **Axes.** Metres. Y is up, the face looks to +Z, the left side is **−X** (index `[0]`).
   The system is left-handed, matrices are row matrices: `v * M`.
 * **Bind pose.** Standing straight, arms hanging down, feet together, sole at y = 0, `root` at zero.
