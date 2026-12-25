@@ -9,6 +9,8 @@
 #include "../src/game/CityService.h"
 #include "../src/game/Pedestrian.h"
 #include "../src/game/Traffic.h"
+#include "../src/game/DriversTraffic.h"
+#include <cstdlib>
 #include "../src/vehicle/Chassis.h"
 #include "../src/world/NewYork.h"
 #include <chrono>
@@ -88,7 +90,7 @@ static void contact(CityService& s, Result& R) {
 }
 
 static void city(int seed, float hour, bool service, bool tell, float minutes, Result& R) {
-    struct World { RoadNet net; CityMap map; CityFleet fleet; Traffic traffic; CityService service; };
+    struct World { RoadNet net; CityMap map; CityFleet fleet; Traffic traffic; CityService service; Drivers drivers; DriverFeed feed; };
     auto w = std::make_unique<World>();
     NewYork::layRoads(w->net);
     w->map.setRoads(&w->net);
@@ -98,6 +100,9 @@ static void city(int seed, float hour, bool service, bool tell, float minutes, R
     w->service.build(w->net, w->map, nullptr, &w->fleet, 0x5E21u + 7919u * (uint32_t)seed);
     std::vector<TrafficObstacle> obs;
     w->traffic.setObstacles(&obs);
+    // As in the game, unless DRIVERS_OFF is set: somebody with a character at every wheel.
+    static const bool minded = std::getenv("DRIVERS_OFF") == nullptr;
+    if (minded) w->drivers.init(&w->net, 0xD21Eu + 31u * (uint32_t)seed);
     // The viewer walks up and down an avenue.
     Vec3 eye(seed % 2 ? 200.0f : -60.0f, 0, -500.0f + 130.0f * (float)(seed % 12));
     w->traffic.prime(eye);
@@ -137,7 +142,7 @@ static void city(int seed, float hour, bool service, bool tell, float minutes, R
             w->service.seePerson(eye + Vec3(9.5f, 0, 0), Vec3());
             const size_t plans = (size_t)w->service.stats().plans;
             w->service.update(dt, h, eye);
-            w->service.yield(w->traffic, dt);
+            if (!minded) w->service.yield(w->traffic, dt);
             const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - a).count();
             R.cost += ms;
             if ((size_t)w->service.stats().plans > plans) R.worst = std::max(R.worst, ms);
@@ -150,7 +155,20 @@ static void city(int seed, float hour, bool service, bool tell, float minutes, R
             obs.push_back(o);
         }
         if (service) w->service.obstacles(obs);
+        if (minded) {
+            DriverFeed& df = w->feed;
+            df.seconds = t; df.hour = h; df.eye = df.player = eye; df.afoot = false; df.driving = false;
+            df.sirens.clear();
+            if (service) for (const ServiceUnit& u : U) if (u.siren && u.doing == ServiceDoing::Call) df.sirens.push_back({ u.ride.pos(), u.ride.forward() * u.ride.speed() });
+            w->drivers.obstacles(obs);
+            driversSee(w->traffic, w->net, df.cars);
+            w->drivers.update(df, dt);
+            driversTell(w->drivers, w->traffic);
+            driversFeet(w->drivers, w->traffic, obs);
+            if (service) w->service.yield(w->traffic, dt);
+        }
         w->traffic.update(dt, eye + Vec3(0, 1.7f, 0), Vec3(0, 0, 1));
+        if (minded) driversAfter(w->drivers, w->traffic, obs);
         for (const TrafficImpact& k : w->traffic.impacts()) if (!k.soft) {
             ++R.wrecks;
             if (w->traffic.car(k.car).clock < 4.5f) ++R.fresh;       // put on the road a moment ago, and into something
@@ -159,6 +177,7 @@ static void city(int seed, float hour, bool service, bool tell, float minutes, R
             std::printf("%7.1f crash car %d (age %.0f lat %.2f to %.2f inJ %d s %.1f) at %.1f %.1f yaw %.2f closing %.1f normal %.1f %.1f with", t, k.car, c.clock, c.lateral, c.changeTo, (int)c.inJunction, c.s, c.pos.x, c.pos.z, c.yaw, k.speed, k.normal.x, k.normal.z);
             if (k.other >= 0) std::printf(" car %d", k.other);
             else for (const CityService::Box& b : w->service.boxes()) if (lengthXZ(b.pose.pos - k.point) < b.pose.halfLength + 1.0f) { const ServiceUnit& u = U[(size_t)b.unit]; std::printf(" %s %d%s at %.1f %.1f yaw %.2f v %.1f do %d siren %d off %.1f in %d", wagonSize(u.kind).name, b.unit, b.trailer ? " trailer" : "", b.pose.pos.x, b.pose.pos.z, b.pose.yaw, b.pose.speed, (int)u.doing, (int)u.siren, u.ride.offAt(u.ride.s()), u.inside); }
+            if (k.other < 0) std::printf(" thing %d", k.obstacleId);
             std::printf("\n");
         }
         stood0.swap(stood);
@@ -292,6 +311,7 @@ int main(int argc, char** argv) {
         std::printf("out %.1f, ms %.3f (planning %.2f), served %d calls %d recovered %d plans %d failed %d, longest %.0f, cars stuck %d (%.0f s) mean %.2f m/s, deep %d own %d bus %d cars %d (wrecks lying %d, born %d) red %d wrecks %d\n", (float)R.unitFrames / (float)R.frames, R.cost / (float)R.frames, R.worst,
                     R.stats.served, R.stats.calls, R.stats.recovered, R.stats.plans, R.stats.failed, R.longest, R.carStuck, R.carStood, R.carV, R.deep, R.own, R.bus, R.cars, R.carsAll, R.born, R.red, R.wrecks);
         for (int k = 0; k < kWagonKinds; ++k) std::printf("  %-13s %.1f\n", wagonSize((WagonKind)k).name, (float)R.kinds[k] / (float)R.frames);
+        std::printf("CITY %.1f %.1f %.1f %.1f %d %d %d %.3f\n", R.sirenV, R.sirenT, R.plainV, R.plainT, R.waits, R.calls, R.arrived, R.carV);
         return 0;
     }
     Result with[8], without[8];

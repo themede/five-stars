@@ -41,6 +41,7 @@
 #include "../world/Roads.h"
 #include "../world/Sidewalks.h"
 #include "../vehicle/Chassis.h"
+#include "DriversWill.h"
 
 namespace pm {
 
@@ -98,6 +99,11 @@ enum class DriveState : int {
 };
 
 struct TrafficCar {
+    uint32_t   id = 0;          // its own for as long as it is there: numbers move up, this stays
+    DriverWill will;            // what whoever is at the wheel wants (Drivers.h)
+    DriverSees sees;            // ... and has to go by
+    float      skew = 0.0f;     // still crooked in its lane after a knock, radians
+    bool       leans = false;   // off the middle of its lane by its own will, or on the way back to it
     // Of another stock than the seven kinds: what it is there, -1 for none (Traffic::dress).
     int      model = -1, modelLook = 0;
     // ---- where it is on the network ----------------------------------------
@@ -322,6 +328,7 @@ private:
         float gap = 1e9f;       // bumper to bumper, m
         float speed = 1e9f;     // what it is doing, m/s along my heading
         bool  stuck = false;    // a wreck, or something that will not pull away
+        int   who = -1;         // which car, or which obstacle
         bool  valid() const { return gap < 1e8f; }
     };
 
@@ -341,6 +348,7 @@ private:
     void  advance(int i, float dt);      // integrate, and change span at the end
     void  placeOnPath(int i);            // position and yaw from the path
     void  driveWreck(int i, float dt);   // a free body sliding to a stop
+    bool  mend(int i);                   // ... and one that can still drive goes back on the rail
     float groundAt(float x, float z) const;
     Vec3  groundNormal(float x, float z) const;
     float changeTime(const TrafficCar& c) const {
@@ -388,7 +396,7 @@ private:
     std::vector<std::vector<int>> m_laneCars;
     std::vector<int> m_nodeClaim;
 
-    uint32_t m_rng = 1u;
+    uint32_t m_rng = 1u, m_ids = 0u;
 
     // ---- rendering (TrafficRender.cpp) -------------------------------------
     // One set of meshes per kind of car, built from the same ChassisSpec the
