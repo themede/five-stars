@@ -302,7 +302,7 @@ private:
     Spring1 m_hipTwist, m_chestTwist, m_leanIn, m_sink, m_sit;
     float   m_turned = 0.0f;     // of the chest by this layer, this frame
     // Which side the elbow is on, see elbowSide(): of the arm wanted, of the arm as it is.
-    struct ElbowTrack { float want = 0.0f, is = 0.0f; bool on = false; };
+    struct ElbowTrack { Vec3 want, is; bool on = false; };       // in the chest's own axes
     ElbowTrack m_elbow[2];
 
     uint32_t m_rng = 1u;

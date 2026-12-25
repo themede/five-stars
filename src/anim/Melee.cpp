@@ -49,7 +49,7 @@ static const float kFlexMax = 143.0f * DEG2RAD;     // the forearm on the biceps
 static const float kAcross  = 22.0f * DEG2RAD;      // upper arm in front of the chest, past straight ahead
 static const float kBehind  = 40.0f * DEG2RAD;      // ... and behind the back
 static const float kTurn    = 78.0f * DEG2RAD;      // ... and about its own length
-static const float kSwing   = 22.0f;                // rad/s, the elbow about the line of the arm
+static const float kSwing   = 18.0f;                // rad/s, the elbow about the line of the arm
 static const float kForeShare = 0.55f;              // of the turn of the hand, taken along the forearm
 
 static inline float twistY(const Quat& q) { return wrapPi(2.0f * std::atan2(q.y, q.w)); }
@@ -90,28 +90,33 @@ static ElbowSide elbowSide(const Quat& chest, int side, const Vec3& u) {
 }
 static Vec3 elbowTo(const ElbowSide& e, float swivel) { return e.low * std::cos(swivel) + e.out * std::sin(swivel); }
 
-// The elbow swings round the line from the shoulder to the knuckles until the
-// shoulder can hold it there. `bend`: unit and square to that line.
-static Vec3 limitShoulder(const Quat& chest, int side, const Vec3& S, const Vec3& K, float L1, float L2, Vec3 bend) {
+// Counted from straight inwards and round by the outside: between any two of these
+// the elbow never takes the short way, which is through the chest.
+static float swivelOf(const ElbowSide& e, const Vec3& v) {
+    const float a = std::atan2(dot(v, e.out), dot(v, e.low));
+    return a < -0.5f * PI ? a + TWO_PI : a;
+}
+
+// The elbow swings round that line until the shoulder can hold it there.
+static float limitShoulder(const Quat& chest, int side, const ElbowSide& e, const Vec3& S, const Vec3& K, float L1, float L2, float at) {
     const float sd = side ? 1.0f : -1.0f;
-    const Vec3 u = normalizeSafe(K - S, Vec3(0, -1, 0));
-    const auto across = [&](const Vec3& w) { const Vec3 v = rotate(chest, w); return v - u * dot(v, u); };
-    const Vec3 down = across(Vec3(0, -1, 0)), aside = across(Vec3(sd, 0, 0)), ahead = across(Vec3(0, 0, 1));
     const Quat in = conjugate(chest);
-    for (int it = 0; it < 14; ++it) {
+    const Vec3 down = rotate(chest, Vec3(0, -1, 0)), ahead = rotate(chest, Vec3(0, 0, 1));
+    for (int it = 0; it < 16; ++it) {
+        const Vec3 bend = elbowTo(e, at), tan = e.out * std::cos(at) - e.low * std::sin(at);
         const Vec3 arm = normalizeSafe(elbowAt(S, K, bend, L1, L2) - S, Vec3(0, -1, 0));
-        const Quat q = in * boneLook(arm, bend * -1.0f);
         const Vec3 a = rotate(in, arm);
         const float flat = std::sqrt(a.x * a.x + a.z * a.z);
-        const float turn = std::max(std::fabs(twistY(q)) - kTurn, 0.0f);
+        const float turn = std::max(std::fabs(twistY(in * boneLook(arm, bend * -1.0f))) - kTurn, 0.0f);
         const float over = std::max((std::atan2(-a.x * sd, std::fabs(a.z)) - kAcross) * saturate(flat * 2.0f), 0.0f);
         const float back = std::max(std::asin(clampf(-a.z, 0.0f, 1.0f)) - kBehind, 0.0f);
         if (turn + over + back <= 0.002f) break;
-        // Each the way out of its own trouble, in small steps: it may not flip.
-        bend = normalizeSafe(bend + down * std::min(0.8f * turn, 0.3f) + aside * std::min(0.8f * over, 0.3f) +
-                             ahead * std::min(0.8f * back, 0.3f), bend);
+        // Out of the chest there is one way, outwards. As vectors these pushes stood
+        // still when the elbow was right opposite to where it had to go.
+        at += std::min(0.8f * over, 0.3f) + std::min(0.8f * turn, 0.3f) * dot(down, tan) * (over > 0.0f ? 0.0f : 1.0f) +
+              std::min(0.8f * back, 0.3f) * dot(ahead, tan);
     }
-    return bend;
+    return clampf(at, -0.5f * PI, 1.5f * PI);
 }
 
 // A limb as it was found, to be put somewhere else without turning its joints
@@ -532,11 +537,21 @@ void Melee::writeArm(Pose& pose, int i, const Vec3& knuckles, float swivel, floa
     const float rollLo = twistY(conjugate(boneLook(normalizeSafe(W0 - E0, Vec3(0, -1, 0)), was.v * -1.0f)) * was.lo);
     // What clears the ribs and what the shoulder allows can both change sides in
     // one frame. The elbow does not: it swings over there.
-    const auto angleOf = [](const ElbowSide& e, const Vec3& v) { return std::atan2(dot(v, e.out), dot(v, e.low)); };
-    const auto swing = [&](float& at, const ElbowSide& e, const Vec3& to) {
-        const float go = wrapPi(angleOf(e, to) - at) * (1.0f - std::exp(-120.0f * dt));
-        at = wrapPi(at + clampf(go, -kSwing * dt, kSwing * dt));
-        return elbowTo(e, at);
+    // Kept as a direction and not as an angle: under a hand straight above the
+    // shoulder the zero of the angle turns round by itself.
+    const auto swing = [&](Vec3& kept, const ElbowSide& e, const Vec3& to) {
+        float at = swivelOf(e, rotate(chest, kept));
+        const float go = (swivelOf(e, to) - at) * (1.0f - std::exp(-112.0f * dt));
+        at += clampf(go, -kSwing * dt, kSwing * dt);
+        const Vec3 v = elbowTo(e, at);
+        kept = rotate(conjugate(chest), v);
+        return v;
+    };
+    // Off the ribs and into the shoulder's range.
+    const auto fit = [&](const ElbowSide& e, const Vec3& to, float below, float angle) {
+        angle = limitShoulder(chest, i, e, S, to, L1, below, angle);
+        angle = swivelOf(e, clearElbow(trunk, rig, chestRight, i, S, to, L1, below, elbowTo(e, angle)));
+        return limitShoulder(chest, i, e, S, to, L1, below, angle);
     };
     ElbowTrack& tr = m_elbow[i];
     const float cuff = 0.045f * rig.plan.at(BodyZone::Forearm).x;
@@ -549,15 +564,17 @@ void Melee::writeArm(Pose& pose, int i, const Vec3& knuckles, float swivel, floa
         K = S + u * easeSpan(length(d), L1, L3);
         const ElbowSide es = elbowSide(chest, i, u);
         if (it == 0) {
-            bend = clearElbow(trunk, rig, chestRight, i, S, K, L1, L3, elbowTo(es, swivel));
-            bend = limitShoulder(chest, i, S, K, L1, L3, bend);
+            bend = elbowTo(es, fit(es, K, L3, swivel));
             if (!tr.on) {
-                tr.want = angleOf(es, bend);
-                tr.is = angleOf(elbowSide(chest, i, normalizeSafe(W0 - S, Vec3(0, -1, 0))), was.v);
+                tr.want = rotate(conjugate(chest), bend);
+                tr.is = rotate(conjugate(chest), was.v);
                 tr.on = true;
             }
             bend = swing(tr.want, es, bend);
-        } else bend = elbowTo(es, tr.want);
+        } else {
+            const Vec3 v = rotate(chest, tr.want);
+            bend = normalizeSafe(v - u * dot(v, u), v);
+        }
         E = elbowAt(S, K, bend, L1, L3);
         // Neither the wrist nor the elbow behind it goes through the ribs.
         Vec3 out;
@@ -584,11 +601,11 @@ void Melee::writeArm(Pose& pose, int i, const Vec3& knuckles, float swivel, floa
         wrist = wrist + (flat * 0.12f + rightOf(flat) * (side * 0.05f)) * round;
         const float firm = smoothstep01(w / 0.35f);
         const ElbowSide hung = elbowSide(chest, i, normalizeSafe(W0 - S, Vec3(0, -1, 0)));
-        const float from = std::atan2(dot(was.v, hung.out), dot(was.v, hung.low));
+        const float from = swivelOf(hung, was.v);
         // The angle of the arm wanted, about its own line to its own wrist.
         const Vec3 gu = normalizeSafe(goal - S, aim);
-        const float last = angleOf(elbowSide(chest, i, gu), (E - S) - gu * dot(E - S, gu));
-        const float half = from + wrapPi(last - from) * w + 1.2f * w * (1.0f - w);
+        const float last = swivelOf(elbowSide(chest, i, gu), (E - S) - gu * dot(E - S, gu));
+        const float half = from + (last - from) * w + 1.2f * w * (1.0f - w);
         for (int it = 0; it < 3; ++it) {
             Vec3 out;
             const float in = trunk.inside(wrist, cuff, &out);
@@ -598,13 +615,11 @@ void Melee::writeArm(Pose& pose, int i, const Vec3& knuckles, float swivel, floa
         const Vec3 d = wrist - S;
         const Vec3 u = normalizeSafe(d, Vec3(0, -1, 0));
         wrist = S + u * std::max(length(d), spanAt(L1, L2, kFlexMax));
-        bend = elbowTo(elbowSide(chest, i, u), half);
-        const Vec3 fair = limitShoulder(chest, i, S, wrist, L1, L2, clearElbow(trunk, rig, chestRight, i, S, wrist, L1, L2, bend));
         // The nearer it is, the more it is the arm wanted: the two meet at w = 1.
         const ElbowSide es = elbowSide(chest, i, u);
-        const float mid = angleOf(es, normalizeSafe(lerp(bend, fair, firm), fair));
+        const float mid = lerpf(half, fit(es, wrist, L2, half), firm);
         const float close = smoothstep01((w - 0.45f) / 0.50f);
-        bend = swing(tr.is, es, elbowTo(es, mid + wrapPi(last - mid) * close));
+        bend = swing(tr.is, es, elbowTo(es, mid + (last - mid) * close));
     }
     solveArmIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], wrist, bend, L1, L2);
     // The hand turns with the forearm: half of it is gone by the wrist.
