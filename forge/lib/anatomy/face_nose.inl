@@ -5,6 +5,7 @@ struct Nose {
     Nose(const Body& b, const Look& l) : n(b.at("nose_root")), tip(b.at("pronasale")), sn(b.at("subnasale")), al(b.at("alare")), bh(l.noseHump*mm) {
         const float dy = (sn.y - n.y)*(l.noseLength - 1); tip.y += dy; sn.y += dy*.25f; al.y += dy*.9f; al.x *= l.noseWidth; tip.z += l.tipOut*mm; tip.y += l.tipUp*mm; al.y += .35f*l.tipUp*mm; n.z += l.bridge*mm; sn.y = std::max(sn.y, b.at("stomion").y + 7*mm*l.lipFull + 9.5f*mm); tip.y = std::max(tip.y, sn.y + 3.5f*mm); al.y = std::max(al.y, sn.y + 3*mm); scoop = b.who.female ? 1.5f : .6f;
         const float f = b.who.female ? .88f : 1.f;
+        al.y += (b.who.female ? .7f : 1.5f)*mm;      // the wings end above the skin between the nostrils
         dome = tip + Vec3(2.7f*f, .3f, -5.0f)*mm;
         // Lower lateral cartilage: foot at the spine, up the columella, over the dome, back along the wing.
         crura = Tube({ {Vec3(2.9f*mm, sn.y + 1.6f*mm, sn.z + .2f*mm), 1.1f*mm, 1.5f*mm}, {Vec3(1.7f*mm, sn.y + .9f*mm, lerpf(sn.z, tip.z, .35f)), 1.1f*mm, 1.6f*mm}, {Vec3(1.7f*mm, lerpf(sn.y, tip.y, .42f), lerpf(sn.z, tip.z, .64f)), 1.4f*mm, 1.9f*mm}, {dome, 3.0f*mm, 3.0f*mm} }, Vec3(1,0,0));
