@@ -47,6 +47,7 @@ struct Run {
     float heroLost = 0.0f;      // m/s
     int   steps = 0;
     bool  fell = false, heroFell = false, staggered = false, up = false, bad = false;
+    float lies = 1.0f;          // cosine, from his feet to his head on the ground against the push
     float looked = 0.0f;        // cosine, his face against the way to the player, at the end
 };
 
@@ -145,6 +146,10 @@ static Run run(int gait, float faceDeg, float fps, float height, float walks, bo
             r.lift = std::max(r.lift, low);
         }
         if (a.fall.phase() == FallPhase::Falling) r.fell = true;
+        if (a.fall.phase() == FallPhase::Down) {
+            const Vec3 d = head - (a.pose.worldPos[(size_t)g.foot[0]] + a.pose.worldPos[(size_t)g.foot[1]]) * 0.5f;
+            r.lies = normalizeSafe(Vec3(d.x, 0, d.z), Vec3(0, 0, 1)).z;
+        }
         r.heroFell = r.heroFell || fall.active();
         if (touchT >= 0.0f && a.fall.active()) r.went = std::max(r.went, lengthXZ(a.pos() - start));
         if (touchT >= 0.0f && a.fall.active() && t < touchT + 1.2f && lengthXZ(a.pos() - start) > 0.10f) r.along = normalizeSafe(a.pos() - start, Vec3()).z;
@@ -187,8 +192,8 @@ int main(int argc, char** argv) {
             const float mv = makePhysique(tall, 0.0f).mass, mh = makePhysique(1.79f, 0.0f).mass;
             const float fair = r.closing * mh / (mh + mv);         // what two bodies share out
             const float pre = h.walks;
-            if (table) std::printf("   %-9s %3.0f fps %.2f m: touch at %4.1f m/s, answers %.3f s, jump %.2f top %.2f (share %.2f) went %.2f along %.2f slip %.3f head %.1f steps %d%s%s lost %.2f looks %.2f\n",
-                                   h.n, f, tall, r.closing, r.delay, r.jump, r.top, fair, r.went, r.along, r.slip, r.jerk, r.steps, r.staggered ? " staggers" : "", r.fell ? " FALLS" : "", r.heroLost, r.looked);
+            if (table) std::printf("   %-9s %3.0f fps %.2f m: touch at %4.1f m/s, answers %.3f s, jump %.2f top %.2f (share %.2f) went %.2f along %.2f slip %.3f head %.1f steps %d%s%s lost %.2f looks %.2f lies %.2f\n",
+                                   h.n, f, tall, r.closing, r.delay, r.jump, r.top, fair, r.went, r.along, r.slip, r.jerk, r.steps, r.staggered ? " staggers" : "", r.fell ? " FALLS" : "", r.heroLost, r.looked, r.lies);
             if (r.bad) { w.bad = true; continue; }
             if (r.heroFell) w.heroFell = true;
             w.before = std::max(w.before, r.before);
@@ -202,6 +207,7 @@ int main(int argc, char** argv) {
             over = std::max(over, r.top - (fair * 1.15f * 1.35f + pre + 0.3f));
             // In one frame no more than that frame's part of the push.
             jumpOver = std::max(jumpOver, r.jump - (fair * 1.15f * 1.35f * std::min(1.0f, (1.0f / f) / 0.11f) + 0.45f + 30.0f / f * 0.4f));
+            w.lies = std::min(w.lies, r.lies);
             w.slip = std::max(w.slip, r.slip);
             w.lift = std::max(w.lift, r.lift);
             w.jerk = std::max(w.jerk, r.jerk);
@@ -217,6 +223,7 @@ int main(int argc, char** argv) {
         check(over <= 0.0f, "and is not more than the push gives, m/s over", over, 0);
         check(w.slip <= 0.12f, "standing feet stand, m/s", w.slip, 0.12);
         check(w.along >= 0.35f, "he goes the way he was pushed, cosine", w.along, 0.35);
+        check(w.lies >= -0.2f, "and falls that way or aside, not back onto who pushed", w.lies, -0.2);
         check(!w.heroFell, "the player keeps his feet", w.heroFell, 0);
         check(slowest >= (g ? 0.35f : 0.10f), "and feels it, m/s lost", slowest, g ? 0.35 : 0.10);
         check(notUp == 0, "he is up again in the end", notUp, 0);

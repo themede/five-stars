@@ -27,9 +27,10 @@ suddenly fly off. Files: `Knockdown::shove`, `Crowd::pushes`, `BodyParting::ram 
    once; a step comes down no further from the hips than the leg reaches.
 6. **Chest first, then hips, then feet.** The trunk tips by how high the push landed, twists by how far off the middle.
    Arms go out on the side he is falling to; the head turns to whoever it was.
-7. **Afterwards** they turn round and want to know what that was, or walk away quickly: by `nerve`.
-8. **The player** loses part of his own share of the speed and his shoulder goes back. He never falls from it.
-9. **Passers-by among themselves** only go round and brush shoulders. One of them pushes only when he flees or has
+7. **Run into again while he still staggers**, he goes aside, not along the street in front of whoever pushes.
+8. **Afterwards** they turn round and want to know what that was, or walk away quickly: by `nerve`.
+9. **The player** loses part of his own share of the speed and his shoulder goes back. He never falls from it.
+10. **Passers-by among themselves** only go round and brush shoulders. One of them pushes only when he flees or has
    lost his balance, so people can go down one after another when the player runs into a group.
 
 ## Numbers
@@ -47,6 +48,11 @@ suddenly fly off. Files: `Knockdown::shove`, `Crowd::pushes`, `BodyParting::ram 
 | | `feltAt` | 0.10 s | until the feet answer |
 | `Knockdown.cpp` | lean | 0.70 x `leanLimit` | past it he falls |
 | | reach of a step | 0.52 x leg | from under the hips |
+| | brake | 0.17 x height of the weight | how far in front of it the feet go to stop |
+
+The support aims at the capture point, but no further than the brake. Without that limit he braked with a big lean
+back, and when the player caught up he fell onto him, against the push; the first film showed it, the tests did not.
+What leans against its own way is a brake and is never counted as a fall.
 
 Who owns the feet: during a shove only `Knockdown`. `Brush` and `BodyParting::settle` used to add their own offsets on
 top, which came out as jumps of 3-7 cm (`loose`, `Brush::reset`). The lost pose goes over together with the body
@@ -60,12 +66,13 @@ x 1.60 / 1.79 / 1.95 m, 1 km from the origin.
 | | Walk | Run | Sprint |
 | --- | --- | --- | --- |
 | Met, of 75 | 60 | 75 | 75 |
-| Went down | 0 | 15 | 60 |
-| Steps | 0-5 | 2-7 | 0-6 |
-| Moved at most, m | 1.03 | 2.91 | 3.91 |
+| Went down | 0 | 5 | 61 |
+| Steps | 0-5 | 3-11 | 0-7 |
+| Moved at most, m | 1.03 | 3.17 | 3.91 |
 
 Limits: chest moving 0.08 s after the touch (0.05 at a run and a sprint), no more speed in a frame than that frame's
-part of the push, standing feet under 0.12 m/s, nobody thrown before the touch, the player keeps his feet and feels it.
+part of the push, standing feet under 0.12 m/s, nobody thrown before the touch, whoever falls does not lie back
+onto the one who pushed, the player keeps his feet and feels it.
 The 15 not met at a walk are people walking away, where the player hardly catches up.
 
 `crowd_collision` [8] used to ask that nobody even staggers at a walk and a jog. It now asks that nobody goes **down**,

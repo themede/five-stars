@@ -1313,7 +1313,14 @@ void Crowd::pushes(Character& player, float playerMass, Knockdown* playerFall) {
 
         // Between where he is and where he was going: a push off the middle also
         // sends the other one that way.
-        const Vec3 n = normalizeSafe(n0 * 0.6f + normalizeSafe(Vec3(rel.x, 0, rel.z), n0) * 0.4f, n0);
+        Vec3 n = normalizeSafe(n0 * 0.6f + normalizeSafe(Vec3(rel.x, 0, rel.z), n0) * 0.4f, n0);
+        // Still staggering and run into again: out of the way, to the side he is
+        // on already. Nobody is driven along the street in front of somebody.
+        if (on.a && on.a->fall.shoved()) {
+            const Vec3 go = normalizeSafe(Vec3(by.c->state().velocity.x, 0, by.c->state().velocity.z), n0), across(go.z, 0, -go.x);
+            const float is = dot(on.c->state().pos - by.c->state().pos, across);
+            n = normalizeSafe(n + across * ((is > 0.03f || (is > -0.03f && (on.a->entity & 1))) ? 0.9f : -0.9f), n);
+        }
         const Vec3 at = t->at.point;
         const Vec3 faceBy = by.c->state().pos + Vec3(0, by.c->physique().height * 0.92f, 0);
         const Vec3 faceOn = on.c->state().pos + Vec3(0, on.c->physique().height * 0.92f, 0);

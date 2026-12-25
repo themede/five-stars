@@ -477,11 +477,16 @@ bool Knockdown::updateShove(float dt, Character& body) {
         }
         s.v += s.x * (w * w * h);
         s.x += s.v * h;
-        const Vec3 mv = clampLength(s.x + s.v * (1.0f / w), legs * h * smoothstep01(s.time / cfg.feltAt));
+        // Under the capture point, but the feet do not brake from further in front
+        // than people do: it takes them another step instead of a lean into
+        // whoever pushed.
+        const Vec3 ahead = clampLength(s.v * (1.0f / w), 0.17f * l);
+        const Vec3 mv = clampLength(s.x + ahead, legs * h * smoothstep01(s.time / cfg.feltAt));
         s.x -= mv;
         m_pivot += mv;
         s.room += lengthXZ(mv);
-        lost = s.room > m_race.room || lengthXZ(s.x) > 0.70f * m_race.leanLimit;
+        // Behind the weight's way it is a brake, not a fall.
+        lost = dot(s.x, s.v) > 0.0f && (s.room > m_race.room || lengthXZ(s.x) > 0.70f * m_race.leanLimit);
     }
     followGround(body);
     s.sup = Vec3(m_pivot.x - was.x, 0.0f, m_pivot.z - was.z) * (1.0f / std::max(dt, 1.0e-4f));
@@ -610,14 +615,16 @@ void Knockdown::buildShove(float dt, const Character& body, Pose& pose) {
 
     // Arms out for the balance: in front of whoever goes back, out to the side he
     // is going to, and never both the same.
-    const float wave = std::sin(s.time * 8.5f) * need;
+    // The first swing is the wide one; whoever goes on stepping has them lower.
+    const float wide = need * lerpf(1.0f, 0.50f, smoothstep01((s.time - 0.45f) / 0.5f));
+    const float wave = std::sin(s.time * 8.5f) * wide;
     for (int i = 0; i < 2; ++i) {
         const float sgn = i ? 1.0f : -1.0f;
         const float lead = saturate(aside * sgn);
         const float up = ahead < 0.0f ? lerpf(0.35f, 1.05f, -ahead) : lerpf(0.35f, 0.60f, ahead);
-        s.raise[i].updateCritical(need * (up + 0.30f * wave * sgn), 2.6f, dt);
-        s.spread[i].updateCritical(0.08f + need * (0.42f + 0.75f * lead - 0.12f * wave * sgn), 2.6f, dt);
-        s.elbow[i].updateCritical(0.22f + need * (0.55f - 0.30f * lead), 2.6f, dt);
+        s.raise[i].updateCritical(wide * (up + 0.30f * wave * sgn), 2.6f, dt);
+        s.spread[i].updateCritical(0.08f + wide * (0.42f + 0.75f * lead - 0.12f * wave * sgn), 2.6f, dt);
+        s.elbow[i].updateCritical(0.22f + need * (0.75f - 0.40f * lead), 2.6f, dt);
     }
     s.drop.updateCritical((0.012f + 0.055f * need) * cfg.bodyLength / 1.79f, 3.0f, dt);
 
@@ -754,8 +761,8 @@ bool Knockdown::crownHits(const Character& body) const {
 }
 
 // A body sliding on the ground sheds speed to friction, whatever phase it is in.
-// One Coulomb: clothes on the ground hold `groundDrag` (μ g cosθ), gravity
-// on the plane is the rest. The walker's 0.85 shoe μ would hold a 40°
+// One Coulomb: clothes on the ground hold `groundDrag` (?? g cos??), gravity
+// on the plane is the rest. The walker's 0.85 shoe ?? would hold a 40??
 // beach, which is why a lying body used to stop the moment the hit died.
 void Knockdown::slideStep(float dt, Character& body) {
     followGround(body);
@@ -833,10 +840,13 @@ void Knockdown::update(float dt, Character& body, Pose& pose) {
     if (m_phase == FallPhase::Stagger && m_sh.on) {
         // The feet stand; it is the weight over them that was moved. Whatever
         // moved it against its way is in its way.
-        m_sh.x += moved * 0.35f;
-        m_pivot += moved * 0.65f;
+        // Leaning on whoever moved it, all of it goes to setting him upright:
+        // the feet carried on in front, and he fell back onto the one pushing.
+        const float mine = dot(m_sh.x, moved) < 0.0f ? 1.0f : 0.35f;
+        m_sh.x += moved * mine;
+        m_pivot += moved * (1.0f - mine);
         const float l = lengthXZ(moved), into = l > 1.0e-5f ? dot(m_sh.v, moved) / l : 0.0f;
-        if (into < 0.0f) m_sh.v -= moved * (into / l * std::min(1.0f, 110.0f * dt));
+        if (into < 0.0f) m_sh.v -= moved * (into / l * std::min(1.0f, 90.0f * dt));
     } else {
         m_pivot += moved;
     }
