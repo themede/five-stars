@@ -58,6 +58,8 @@ public:
     void stepOver(const Vec3& edge) { m_overAt = edge; m_overOn = true; }
     void setLook(const Vec3& at, float seconds) { m_lookAt = at; m_lookT = seconds; }
 
+    // Nobody has to follow the plan with muscles (body/Recover).
+    void setDrawn(bool on) { m_poser.drawn = m_poser.heelGives = on; }
     void setNearby(const GrabBox* boxes, int n) { m_boxes = boxes; m_boxN = n; }
     void setTraction(float t) { m_grip = clampf(t, 0.1f, 1.0f); }
 

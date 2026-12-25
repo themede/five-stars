@@ -18,18 +18,27 @@ void Rise::init(const HumanRig& rig, const Physique& phys, uint32_t seed, const 
 }
 
 // The ground, or the lid of a box he already lies on.
-float Rise::floorCb(void* user, float x, float z) {
-    const Rise& r = *static_cast<const Rise*>(user);
+float RiseGround::floorCb(void* user, float x, float z) {
+    const RiseGround& r = *static_cast<const RiseGround*>(user);
     if (!r.m_world || !r.m_world->height) return r.m_floor;
     const float g = r.m_world->height(r.m_world->heightUser, x, z);
     const float l = r.m_world->lid ? r.m_world->lid(r.m_world->lidUser, x, z) : -1.0e9f;
     return l > g && l < r.m_floor + 0.30f ? l : g;
 }
 
+void RiseGround::take(const RiseWorld* w, const Vec3& at, float r, float floor) {
+    m_world = w;
+    m_floor = floor;
+    m_solid.clear();
+    m_solid.setGroundFn(&RiseGround::floorCb, this);
+    if (w && w->solids) w->solids(w->solidsUser, at, r, m_solid);
+    m_solid.build();
+}
+
 void Rise::sense(const Character& body, const Pose& now, const Pose& before, float dt) {
     const Vec3& hips = now.worldPos[(size_t)m_rig->pelvis];
-    m_sense = senseFromPose(*m_rig, m_phys, now, before, dt, m_solid.groundAt(hips.x, hips.z));
-    m_sense.world = &m_solid;
+    m_sense = senseFromPose(*m_rig, m_phys, now, before, dt, m_ground.at(hips));
+    m_sense.world = &m_ground.world();
     m_sense.supported = true;
     m_sense.health = 100.0f * saturate(body.hurtScale());
     m_sense.strain = body.strain();
@@ -41,11 +50,7 @@ bool Rise::begin(const Character& body, const Pose& lying, float landing) {
     if (!m_rig || lying.worldPos.size() != m_rig->skel.bones.size()) return false;
     const Vec3 hips = lying.worldPos[(size_t)m_rig->pelvis];
     if (lengthXZ(hips - body.state().pos) > 3.0f) return false;      // a pose nobody has drawn yet
-    m_floor = body.groundHeight();
-    m_solid.clear();
-    m_solid.setGroundFn(&Rise::floorCb, this);
-    if (m_world && m_world->solids) m_world->solids(m_world->solidsUser, hips, 2.5f, m_solid);
-    m_solid.build();
+    m_ground.take(m_world, hips, 2.5f, body.groundHeight());
     sense(body, lying, lying, 1.0f / 60.0f);
     m_up.setLanding(landing);
     m_up.riseFrom(m_sense, lying);
@@ -86,7 +91,7 @@ bool Rise::update(float dt, float seconds, Character& body, Pose& pose) {
     // The camera is on this point: from where the fall had it, over the first half.
     m_at = m_on ? lerp(m_at, at, 1.0f - std::exp(-7.0f * dt)) : at;
     const Vec3 was = body.state().pos;
-    body.setGroundHeight(m_solid.groundAt(m_at.x, m_at.z));
+    body.setGroundHeight(m_ground.at(m_at));
     body.teleport(m_at);
     body.setYaw(m_up.yaw());
     body.setVelocity(m_on && dt > 0.0f ? clampLength((m_at - was) * (1.0f / dt), 1.5f) : Vec3());

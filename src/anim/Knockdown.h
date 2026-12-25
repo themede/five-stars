@@ -93,6 +93,21 @@ struct RiseHook {
     virtual void setLimp(float left, float right) = 0;
 };
 
+// Somebody who catches a trip or a slip with real steps (src/body/Recover).
+// Knockdown keeps the phase (Stagger) and what comes after a lost race.
+struct StepHook {
+    enum class End : uint8_t { Running, Stands, Lost };
+    virtual ~StepHook() = default;
+    // Is this one worth a try? `way` -1: the feet were held back, +1: they ran away.
+    virtual bool wants(const Character& body, float strength, float way) = 0;
+    // `pose` as last drawn, `vel` what the body had.
+    virtual bool begin(const Character& body, const Pose& pose, const Vec3& vel, float strength, float way) = 0;
+    virtual End  update(float dt, Character& body, Pose& pose) = 0;
+    virtual void reset() = 0;
+    // Lost: which way it goes over and how fast, m/s.
+    virtual Vec3 falling() const = 0;
+};
+
 // ---------------------------------------------------------------------------
 //  The race itself, with no body attached: the centre of mass is a linear
 //  inverted pendulum over the support, the support runs after the capture
@@ -224,6 +239,7 @@ public:
 
     void setRise(std::shared_ptr<RiseHook> r) { m_riser = std::move(r); }
     RiseHook* rise() const { return m_riser.get(); }
+    void setSteps(std::shared_ptr<StepHook> s) { m_stepper = std::move(s); }
 
     // Advances the stagger, the fall, the settle and the rise, writes the
     // body's position back through the controller and fills the pose.
@@ -260,6 +276,7 @@ private:
     void  updateStagger(float dt, Character& body);
     bool  hookedRise(float dt, Character& body, Pose& pose);
     void  dropRise(const Character& body);
+    bool  hookedSteps(float dt, Character& body, Pose& pose);
     void  followGround(Character& body);
     float groundAt(const Character& body, float x, float z) const;
     Vec3  sampleNormal(const Character& body, float x, float z) const;
@@ -278,6 +295,11 @@ private:
     Vec3      m_groundN = Vec3(0, 1, 0);
     std::shared_ptr<RiseHook> m_riser;
     bool      m_hooked = false;     // this rise is m_riser's
+    std::shared_ptr<StepHook> m_stepper;
+    enum class Steps : uint8_t { No, Asked, On };
+    Steps     m_steps = Steps::No;  // this stagger is m_stepper's
+    float     m_stepStrength = 0.0f, m_stepWay = 0.0f;
+    Vec3      m_stepVel;
 
     Vec3  m_pivot;        // the ground point the body turns about
     Vec3  m_written;      // what we last wrote, to notice outside pushes

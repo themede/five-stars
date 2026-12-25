@@ -29,6 +29,21 @@ struct RiseWorld {
     void* solidsUser = nullptr;
 };
 
+// What one body has under and round it, copied from the RiseWorld when it begins.
+class RiseGround {
+public:
+    // `floor`: where it is now, a lid is only the floor from above.
+    void take(const RiseWorld* w, const Vec3& at, float r, float floor);
+    const StaticWorld& world() const { return m_solid; }
+    float at(const Vec3& p) const { return m_solid.groundAt(p.x, p.z); }
+
+private:
+    static float floorCb(void* user, float x, float z);
+    const RiseWorld* m_world = nullptr;
+    StaticWorld      m_solid;
+    float            m_floor = 0.0f;
+};
+
 class Rise final : public RiseHook {
 public:
     void init(const HumanRig& rig, const Physique& phys, uint32_t seed, const RiseWorld* world = nullptr);
@@ -44,15 +59,13 @@ public:
     const GetUp& plan() const { return m_up; }
 
 private:
-    static float floorCb(void* user, float x, float z);
     void sense(const Character& body, const Pose& now, const Pose& before, float dt);
 
     const HumanRig*  m_rig = nullptr;
     Physique         m_phys;
     const RiseWorld* m_world = nullptr;
     GetUp            m_up;
-    StaticWorld      m_solid;
-    float            m_floor = 0.0f;         // where it lay: a lid is only the floor from above
+    RiseGround       m_ground;
     float            m_limp[2] = { 0, 0 };
     BodySense        m_sense;
     BodyGoal         m_goal;

@@ -5,13 +5,16 @@
 //    getup_game.exe check [-j threads] [-v]          numbers, exit 1 on a FAIL
 //    getup_game.exe sheet <case ...> [-h 1.79 -m 73.7] [-hp 100] [-limp l r] [-cam deg] [-from s -step s -n k] [-secs riseTime] [-old]
 //
+//    getup_game.exe steps [-v]                       trips and slips caught on the feet
+//
 //  Cases: front back left right (knocked down that way), sideL sideR heap sit
-//  (a lying pose nobody's pendulum makes), slope, wall. Sheets go to
+//  (a lying pose nobody's pendulum makes), slope, wall; walk jog run slip fence
+//  (his feet taken at that gait; a wall 1.2 m ahead). Sheets go to
 //  build_body_getup\getup_<case>.png.
 //
 //  Build: node tools\phys\ctest.js getup_game --wx --dir build_body_getup
 //    cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\getup_game.cpp
-//       src\body\Rise.cpp src\body\GetUp.cpp src\body\BalancePose.cpp src\body\BodyTypes.cpp
+//       src\body\Rise.cpp src\body\Recover.cpp src\body\Stumble.cpp src\body\Balance.cpp src\body\GetUp.cpp src\body\BalancePose.cpp src\body\BodyTypes.cpp
 //       src\anim\Knockdown.cpp src\anim\Locomotion.cpp src\anim\Skeleton.cpp
 //       src\game\Character.cpp src\game\Physique.cpp
 //       src\phys\Static.cpp src\phys\Collide.cpp
@@ -26,7 +29,7 @@
 #include <thread>
 #include "body_acro_sheet.h"
 #include "../src/anim/Locomotion.h"
-#include "../src/body/Rise.h"
+#include "../src/body/Recover.h"
 
 using namespace pm;
 
@@ -55,6 +58,10 @@ struct Body {
     Knockdown  fall;
     RiseWorld  world;
     std::shared_ptr<Rise> rise;
+    std::shared_ptr<Recover> steps;
+    int   gait = -1;                 // he goes that fast and is tripped at `trip`
+    float trip = 1.6f;
+    bool  slips = false;
     Pose       pose;
     std::vector<Vec3> wall;
     float      t = 0, riseAt = -1, upAt = -1;
@@ -88,7 +95,15 @@ struct Body {
         }
         rise = makeRise(rig, phys, c.seed + 5u, &world);
         rise->setLimp(c.limp[0], c.limp[1]);
-        if (!c.old) fall.setRise(rise);
+        steps = makeRecover(rig, phys, c.seed + 9u, &world);
+        if (!c.old) { fall.setRise(rise); fall.setSteps(steps); }
+        gait = c.name == "walk" || c.name == "slip" || c.name == "fence" ? 0 : c.name == "jog" ? 1 : c.name == "run" ? 2 : -1;
+        slips = c.name == "slip";
+        trip = 1.6f + 0.13f * (float)(c.seed % 8u);
+        if (c.name == "fence") {
+            world.solids = [](void* user, const Vec3&, float, StaticWorld& into) { into.addBox(*static_cast<const Vec3*>(user), Vec3(3.0f, 1.5f, 0.1f)); };
+            world.solidsUser = &fence;
+        }
         for (int i = 0; i < 30; ++i) loco.update(ctrl.state(), 1.0f / 60.0f, pose);
     }
     // A pose of his own, put on the ground by its lowest bone.
@@ -109,6 +124,7 @@ struct Body {
         direct = true;
         fall.knock(ctrl, Vec3(0, 0, 3), 1.2f);
     }
+    Vec3 fence;
     bool direct = false;             // `laid` stands in for what the fall left
     Pose laid;
     void start() {
@@ -140,11 +156,15 @@ struct Body {
                     p.localRot[(size_t)rig.upperarm[i]] = Quat::rotX(-0.7f);      // off the ground: straight down they would start in it
                 }
             });
-        } else knock(0, 1);
+        } else if (gait < 0) knock(0, 1);
     }
     void step(float dt) {
         t += dt;
-        ctrl.update(Vec3(), 0, dt);
+        ctrl.update(gait >= 0 && t < trip + 0.05f ? Vec3(0, 0, 1) : Vec3(), std::max(gait, 0), dt);
+        if (gait >= 0 && t >= trip && t - dt < trip) {
+            fence = ctrl.state().pos + Vec3(0, 1.0f, 1.2f);
+            if (slips) fall.slip(ctrl, 0.5f); else fall.trip(ctrl, 0.7f);
+        }
         if (fall.active()) {
             if (direct && fall.phase() == FallPhase::Down) {
                 pose = laid;
@@ -272,12 +292,67 @@ static Seen watch(const Case& c, bool verbose) {
     return r;
 }
 
+// Tripped at every gait and in every part of the stride.
+static int stepsCheck(bool verbose) {
+    int fails = 0;
+    for (const char* n : { "walk", "slip", "jog", "run", "fence" }) {
+        int fell = 0, runs = 0;
+        float slide = 0, slideAt = 0, deep = 0, acc = 0, accAt = 0, took = 0, speed = 0, in = 0; int bone = 0;
+        for (int s = 0; s < 3; ++s) for (int q = 0; q < 8; ++q) for (float hz : { 60.0f, 144.0f, 20.0f }) {
+            Case c;
+            c.name = n; c.hz = hz; c.seed = 8u + (uint32_t)q;
+            c.h = s == 0 ? 1.55f : s == 1 ? 1.79f : 1.96f; c.m = s == 0 ? 46.0f : s == 1 ? 73.7f : 108.0f;
+            if (q == 3) c.origin = Vec3(1000, 0, 1000);
+            Body b;
+            b.init(c);
+            b.start();
+            const float dt = 1.0f / hz;
+            std::vector<Vec3> p1, p2;
+            Vec3 at[2]; bool held[2] = {};
+            float up = -1;
+            bool down = false;
+            for (int i = 0; i < (int)(6.0f * hz); ++i) {
+                b.step(dt);
+                if (b.t < b.trip - 0.1f) speed = std::max(speed, lengthXZ(b.ctrl.state().velocity));
+                if (b.fall.phase() == FallPhase::Falling) { down = true; break; }
+                if (b.t >= b.trip + dt && p2.size() == b.pose.worldPos.size())
+                    for (int k = 0; k < b.rig.skel.count(); ++k) {
+                        if (!b.rig.skel.bones[(size_t)k].isDeform() || k == b.rig.root) continue;
+                        const float a = length(b.pose.worldPos[(size_t)k] - p1[(size_t)k] * 2.0f + p2[(size_t)k]) / (dt * dt);
+                        if (hz >= 60.0f && a > acc) { acc = a; accAt = b.t - b.trip; bone = k; if (verbose && a > 1500.0f) std::printf("    acc %s %.2f %.0f q %d %.0f @%.3f %s\n", n, c.h, hz, q, a, accAt, b.rig.skel.bones[(size_t)k].name.c_str()); }
+                    }
+                p2 = p1; p1 = b.pose.worldPos;
+                if (n == std::string("fence") && b.t > b.trip) in = std::max(in, b.pose.worldPos[(size_t)b.rig.chest].z + 0.10f - (b.fence.z - 0.1f));
+                for (int l = 0; l < 2; ++l) {
+                    const Vec3 ball = b.pose.worldPos[(size_t)b.rig.toe[l]];
+                    deep = std::max(deep, 0.02f - ball.y);
+                    const bool on = b.steps->on() && b.steps->core().footCarries(l) && !b.steps->core().footHeld(l) && !b.steps->core().standing() && b.steps->core().poser().carryOf(2 + l) > 0.95f;
+                    if (on && held[l] && lengthXZ(ball - at[l]) > slide) { slide = lengthXZ(ball - at[l]); slideAt = b.t - b.trip; if (verbose) std::printf("    %s %.2f %.0f seed %d: %.3f @%.2f foot %d pitch-y %.3f\n", n, c.h, hz, (int)c.seed, slide, slideAt, l, ball.y); }
+                    if (on && !held[l]) at[l] = ball;
+                    held[l] = on;
+                }
+                if (b.t > b.trip + dt && up < 0 && !b.fall.active()) up = b.t - b.trip;
+                if (up >= 0 && b.t > b.trip + up + 0.5f) break;
+            }
+            ++runs; fell += down;
+            if (!down) took = std::max(took, up);
+        }
+        const bool walk = std::string(n) == "walk" || std::string(n) == "slip" || std::string(n) == "fence";
+        const bool ok = (!walk || fell <= runs / 10) && slide < 0.02f && deep < 0.02f && acc < 400.0f && in < 0.02f;
+        fails += !ok;
+        std::printf("  %s %-6s %.2f m/s: fell %d of %d, up after %.2f s, a sole slides %.3f, toe under %.3f, wall %.3f, jerk %.0f (%s @%.2f)\n", ok ? "ok  " : "FAIL", n, speed, fell, runs, took, slide, deep, in, acc,
+                    g_meshRig.skel.bones[(size_t)bone].name.c_str(), accAt);
+    }
+
+    return fails ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     g_meshRig.build();
     MeshBuilder::buildCharacter(g_meshRig, g_mesh);
     Case base;
     std::vector<std::string> names;
-    bool sheet = false, verbose = false;
+    bool sheet = false, verbose = false, stepsOnly = false;
     int threads = 6, count = 20, trace = 10;
     float cam = 90.0f, from = -0.1f, step = 0.15f;
     for (int i = 1; i < argc; ++i) {
@@ -285,6 +360,7 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (a == "sheet") sheet = true;
         else if (a == "check") sheet = false;
+        else if (a == "steps") { sheet = false; stepsOnly = true; }
         else if (a == "-h") base.h = num();
         else if (a == "-m") base.m = num();
         else if (a == "-hp") base.hp = num();
@@ -301,6 +377,7 @@ int main(int argc, char** argv) {
         else if (a == "-v") { verbose = true; trace = (int)num(); }
         else names.push_back(a);
     }
+    if (stepsOnly) return stepsCheck(verbose);
     if (names.empty()) names = { "front", "back", "left", "right", "sideL", "sideR", "heap", "sit", "slope", "wall" };
     if (sheet) {
         std::vector<std::thread> pool;
@@ -314,7 +391,8 @@ int main(int argc, char** argv) {
             int next = 0;
             for (int i = 0; i < 2400 && next < count; ++i) {
                 b.step(1.0f / c.hz);
-                if (b.riseAt < 0 || b.t - b.riseAt < from + step * (float)next) continue;
+                const float zero = b.gait >= 0 ? b.trip : b.riseAt;
+                if (zero < 0 || b.t - zero < from + step * (float)next) continue;
                 SheetCam sc;
                 const Vec3 p = b.pose.worldPos[(size_t)b.rig.pelvis];
                 sc.at = Vec3(p.x, b.ctrl.groundHeight() + 0.62f, p.z);
@@ -324,10 +402,11 @@ int main(int argc, char** argv) {
                 sh.cell(next, sc);
                 sh.setGround([&](float x, float z) { return b.world.height(nullptr, x, z); });
                 sh.ground(sc.at, 3.0f);
+                if (n == "fence" && b.t > b.trip) sh.box(b.fence, Vec3(0.9f, 1.0f, 0.02f), 0.0f, Vec3(0.6f, 0.6f, 0.55f));
                 if (n == "wall") sh.box(Vec3(0.75f, 0.6f, 1.0f), Vec3(0.02f, 0.6f, 1.0f), 0.0f, Vec3(0.6f, 0.6f, 0.55f));
                 sh.body(g_mesh, g_meshRig, b.pose, b.rig.scale);
                 char s[64];
-                std::snprintf(s, sizeof s, "%.2f p%.2f%s", b.t - b.riseAt, b.rise->plan().riseTime(), b.upAt >= 0 ? " up" : "");
+                std::snprintf(s, sizeof s, "%.2f p%.2f%s", b.t - zero, b.rise->plan().riseTime(), b.upAt >= 0 ? " up" : "");
                 sh.text(8, 8, s);
                 ++next;
             }

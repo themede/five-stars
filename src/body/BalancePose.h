@@ -94,6 +94,7 @@ public:
     // On a slope: how it rises per metre, from the point where it is floorY.
     Vec3  floorTilt, floorFrom;
     bool  drawn = false;                 // nobody has to follow it with muscles: what carries is exact
+    bool  heelGives = false;             // a sole under a shin bent too far comes up on its ball
     float hipLow = 0.118f;               // k: no hand pulls the hips lower than this
     float fixHz = 13.0f;                 // how fast the hips give way to what carries
     float floorAt(const Vec3& p) const { return floorY + floorTilt.x * (p.x - floorFrom.x) + floorTilt.z * (p.z - floorFrom.z); }
@@ -172,7 +173,7 @@ private:
     Spring3 m_fix;                           // m the hips are off `pelvisAt` for what carries them
     Spring1 m_shoe[2];                       // m a travelling foot is lifted by, to clear the ground whole
     float m_shoeLow[2] = { 0, 0 };           // m it is still short of that
-    float     m_bent[2] = { -1.0f, -1.0f };      // rad, the elbows as they were drawn; -1 = not yet
+    float     m_bent[4] = { -1, -1, -1, -1 };  // rad, elbows and knees as they were drawn; -1 = not yet
     Pose  m_pose;
 };
 

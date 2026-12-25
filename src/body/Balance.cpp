@@ -319,7 +319,7 @@ void StepRace::moveFoot(const BodySense& s, Foot& f, int side, float dt) {
     const Vec3 toe = p + fw * (0.205f * m_k);
     const float lip = floorUnder(s, Vec3(toe.x, now, toe.z), 0.45f * m_k);
     // The real sole counts, not the planned one: it is late, and it is solid.
-    const float real = s.at(sided(Part::FootL, side)).pos.y - 0.0575f * m_k;
+    const float real = m_poser.drawn ? now : s.at(sided(Part::FootL, side)).pos.y - 0.0575f * m_k;
     if (lip > std::min(now, real) + 0.004f && f.t < 0.9f && f.wait < 0.40f) {
         f.wait += dt;
         p = Vec3(f.at.x, p.y, f.at.z);
@@ -586,7 +586,9 @@ void StepRace::shape(const BodySense& s, float dt) {
     for (int i = 0; i < 2; ++i) {
         const Foot& f = m_foot[i];
         BodyPoser::Place p = m_poser.footAt(i, f.at + Vec3(0, f.y, 0), f.yaw, f.pitch);
-        p.carry = f.swing || f.y > 0.001f ? 0.0f : smoothstep01(f.age / 0.06f);
+        // Drawn, the hips are let go as the leg folds, not in the frame it lifts.
+        const float off = m_poser.drawn && f.swing && !f.down && m_steps > 1 ? 1.0f - smoothstep01(f.t / 0.40f) : 0.0f;
+        p.carry = f.swing || f.y > 0.001f ? off : smoothstep01(f.age / (m_poser.drawn ? 0.12f : 0.06f));
         // The knee over the foot, a little out.
         p.hint = p.at + fwd * (0.8f * m_k) + right * (0.16f * m_k * sideSign(i)) + Vec3(0, 0.45f * m_k, 0);
         m_poser.place(2 + i, p);
@@ -685,7 +687,8 @@ bool StepRace::update(const BodySense& s, float dt, BodyGoal& goal) {
     }
 
     // ---- the body as it really is ------------------------------------------
-    const Vec3 err = flat(s.com - (m_support + m_dir * m_race.x));
+    // Drawn, the body is the plan a spring later: nothing to learn from it.
+    const Vec3 err = m_poser.drawn ? Vec3() : flat(s.com - (m_support + m_dir * m_race.x));
     m_drift = dampV(m_drift, clampLength(err, 0.22f * m_k), 5.0f, dt);
     m_air = s.supported ? 0.0f : m_air + dt;
     const float hipY = s.at(Part::Pelvis).pos.y - s.groundY;
@@ -706,7 +709,7 @@ bool StepRace::update(const BodySense& s, float dt, BodyGoal& goal) {
     }
     // What the caught foot took out of the body the plan has to lose as well:
     // first the walk that was still in it, then the race.
-    if (m_state == State::Racing && m_time > 0.05f && m_style != Style::Shove) {
+    if (m_state == State::Racing && m_time > 0.05f && m_style != Style::Shove && !m_poser.drawn) {
         const float cv = lengthXZ(m_carry);
         const Vec3 cd = cv > 1.0e-3f ? m_carry * (1.0f / cv) : m_dir;
         const float over = dot(m_carry + m_dir * m_race.v - flat(s.comVel), cd);

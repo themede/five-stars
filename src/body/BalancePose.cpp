@@ -164,7 +164,7 @@ void BodyPoser::init(const HumanRig& rig) {
 void BodyPoser::start(const Pose& p, const Vec3& pelvisVel, float fade) {
     const HumanRig& r = *m_rig;
     const Skeleton& sk = r.skel;
-    m_bent[0] = m_bent[1] = -1.0f;
+    for (float& b : m_bent) b = -1.0f;
     m_pel.value = p.worldPos[(size_t)r.pelvis];
     m_pel.vel = pelvisVel;
     m_pelQ.reset(p.worldRot[(size_t)r.pelvis]);
@@ -403,8 +403,9 @@ void BodyPoser::fitShoe(int limb) {
     const Vec3 f = rotate(conjugate(shin) * m_pose.worldRot[(size_t)r.foot[i]], Vec3(0, 0, 1));
     const float up = std::atan2(f.y, f.z);                                   // + toes towards the shin
     const float can = clampf(up, -42.0f * DEG2RAD, 32.0f * DEG2RAD);
-    if (up != can && m_age > m_fade) {
-        m_pose.localRot[(size_t)r.foot[i]] = Quat::rotX(up - can) * m_pose.localRot[(size_t)r.foot[i]];
+    const float on = drawn ? smoothstep01((m_age - 0.2f * m_fade) / std::max(1.3f * m_fade, 1.0e-3f)) : (m_age > m_fade ? 1.0f : 0.0f);
+    if (up != can && on > 0.0f) {
+        m_pose.localRot[(size_t)r.foot[i]] = Quat::rotX((up - can) * on) * m_pose.localRot[(size_t)r.foot[i]];
         m_pose.worldRot[(size_t)r.foot[i]] = shin * m_pose.localRot[(size_t)r.foot[i]];
     }
     m_shoeLow[i] = -m_shoe[i].value;
@@ -574,13 +575,19 @@ void BodyPoser::build(float tuck, float dt) {
     // What is left of it at a knee on the ground is taken at once, by as much as
     // the knee carries: it has skin and cloth on the ground and would be seen to slide.
     Vec3 rest = m_fix.value;
+    const auto share = [](float all) { return 1.0f - std::pow(1.0f - std::min(all, 0.9999f), 1.0f / 20.0f); };      // of each round
     for (int it = 0; drawn && it < 20; ++it)
         for (int i = 0; i < 2; ++i) {
             const LimbState& l = m_limb[2 + i];
             const bool going = l.t < 1.0f && l.from.kind == Hold::Kneel && l.from.carry > 0.0f;
+            if (l.to.kind == Hold::World && !going) {                // a sole: only when the leg is too short for it
+                const Vec3 span = l.to.at - (m_pose.worldPos[(size_t)r.thigh[i]] + rest);
+                rest += normalizeSafe(span, Vec3(0, -1, 0)) * (std::max(length(span) - (m_L1 + m_L2) * 0.997f, 0.0f) * share(carryOf(2 + i)));
+                continue;
+            }
             if (l.to.kind != Hold::Kneel && !going) continue;
             const Vec3 to = (going ? l.from.hint : l.to.hint) - (m_pose.worldPos[(size_t)r.thigh[i]] + rest);
-            const float gap = (length(to) - m_L1) * (going ? l.from.carry * (1.0f - smoothstep01(l.t / 0.30f)) : carryOf(2 + i));
+            const float gap = (length(to) - m_L1) * share(going ? l.from.carry * (1.0f - smoothstep01(l.t / 0.30f)) : carryOf(2 + i));
             rest += normalizeSafe(to, Vec3(0, -1, 0)) * gap;
         }
     if (lengthSq(rest) > 1.0e-10f) {
@@ -617,9 +624,37 @@ void BodyPoser::build(float tuck, float dt) {
             m_bent[i] = a;
         }
         if (!arm_ && l.t < 1.0f) e.end.y += m_shoe[i].value * smoothstep01((1.0f - l.t) / 0.18f);
+        if (!arm_ && drawn) {                                    // and a knee, once the leg is off the ground
+            const Vec3 hip = m_pose.worldPos[(size_t)r.thigh[i]], out = e.end - hip;
+            const float d = std::max(length(out), 1.0e-3f);
+            float a = std::acos(clampf((d * d - m_L1 * m_L1 - m_L2 * m_L2) / (2.0f * m_L1 * m_L2), -1.0f, 1.0f));
+            const float free = l.to.kind == Hold::World && l.t >= 1.0f ? 1.0f - saturate(l.to.carry / 0.6f) : 0.0f;
+            if (m_bent[limb] >= 0.0f && free > 0.0f) {
+                const float most = 13.0f * dt / free, b = clampf(a, m_bent[limb] - most, m_bent[limb] + most);
+                e.end = hip + out * (std::sqrt(m_L1 * m_L1 + m_L2 * m_L2 + 2.0f * m_L1 * m_L2 * std::cos(b)) / d);
+                a = b;
+            }
+            m_bent[limb] = a;
+        }
         solveLimb(limb, e);
         if (l.t < 1.0f) keepAboveFloor(limb);
         if (!arm_ && l.to.kind != Hold::Free) fitShoe(limb);
+        // An ankle that bends no further has the toes in the ground: the heel comes up instead.
+        if (!arm_ && heelGives && l.to.kind == Hold::World && l.t >= 1.0f)
+            for (int again = 0; again < 2; ++again) {
+                const Quat q = m_pose.worldRot[(size_t)r.foot[i]];
+                const Vec3 a = m_pose.worldPos[(size_t)r.foot[i]];
+                const Vec3 ball = rotate(q, Vec3(0, -m_rig->ankleHeight, 0.125f * m_k)), was = rotate(e.rot, Vec3(0, -m_rig->ankleHeight, 0.125f * m_k));
+                const float in = std::min(e.end.y + was.y, l.to.at.y + was.y) - (a.y + ball.y);
+                if (in <= 0.0f) break;
+                const float some = smoothstep01(in / (0.012f * m_k));
+                e.end.y += in;
+                e.end.x += (was.x - ball.x) * some;
+                e.end.z += (was.z - ball.z) * some;
+                e.rot = slerp(e.rot, q, some);
+                solveLimb(limb, e);
+                fitShoe(limb);
+            }
         // Toes give over the ball of a foot whose heel is up.
         if (!arm_ && m_limb[limb].to.kind != Hold::Free) {
             const Vec3 f = rotate(m_pose.worldRot[(size_t)r.foot[i]], Vec3(0, 0, 1));
