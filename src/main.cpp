@@ -160,6 +160,7 @@
 #include "anim/Retarget.h"
 #include "anim/Locomotion.h"
 #include "anim/HairMotion.h"
+#include "anim/FaceMotion.h"
 #include "anim/Knockdown.h"
 #include "anim/Melee.h"
 #include "game/Character.h"
@@ -1311,6 +1312,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Pose pose;
     pose.init(heroRig.skel);
     HairMotion hair;
+    FaceMotion face;
+    FaceInput faceIn;
+    float facedHealth = 100.0f, faceHurt = 0.0f;
 
     // ---- other people ------------------------------------------------------
     const int kCrowdSize = timesSquare ? 44 : 16;
@@ -2246,7 +2250,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (!camViews.empty()) applyCamView(camViews[0]);
     bool showPortrait = (hasFlag(L"-portrait") || hasFlag(L"-expressions")) && !walkDemo && !faceCam && !inspect && !cam.fixedView();
     const bool expressionDemo = hasFlag(L"-expressions");
-    float speech = 0;
     bool portraitSnapped = false;
     float savedDofRange = 9.0f;
     float savedDofCoc = 0.009f;
@@ -4216,7 +4219,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const CharacterState& cs = hero.state();
         talk.update(cs.pos, cs.yaw, dt);
         const bool speaking = talk.talking() || (expressionDemo && totalTime > 1.25f && totalTime < 5.4f);
-        speech += ((speaking ? 1.f : 0.f) - speech) * (1.f - std::exp(-dt*18.f));
+        faceIn.speech = speaking ? 1.0f : 0.0f;
 
         loco.setAim(aiming, cam.forward());
         {
@@ -4231,8 +4234,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         {
             Vec3 look = cam.forward();
             Vec3 att;
-            if (!aiming && crowd.attention(cs.pos, cs.yaw, 5.20f, att))
-                look = att;
+            const bool someone = !aiming && crowd.attention(cs.pos, cs.yaw, 5.20f, att);
+            if (someone) look = att;
             // The portrait camera looks back at the face. Feeding that
             // direction in here yaws the head away from the lens.
             if ((selecting || showPortrait || faceCam || cam.fixedView() || (walkDemo && demo)) && !driving && !aiming)
@@ -4247,6 +4250,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 look = Vec3(std::sin(cs.yaw+glance), -.075f+.063f*std::sin(t*3.65f),std::cos(cs.yaw+glance));
             }
             loco.setLook(look);
+            // The eyes go to a person ahead before the head does; otherwise they roam.
+            faceIn.looking = someone && !showPortrait ? 0.85f : (aiming ? 1.0f : 0.0f);
+            faceIn.lookAt  = cs.pos + Vec3(0, 1.6f, 0) + look * (aiming ? 20.0f : 3.0f);
+        }
+        {
+            faceHurt = std::max(faceHurt * std::exp(-dt * 1.1f), saturate((facedHealth - heroHealth) * 0.06f));
+            facedHealth = heroHealth;
+            const FallPhase fell = heroFall.phase();
+            faceIn.mood.pain     = std::max({ faceHurt, 0.7f * heroWounds.pain(), fell == FallPhase::Down ? 0.45f : 0.0f });
+            faceIn.mood.surprise = fell == FallPhase::Stagger || fell == FallPhase::Falling ? 0.8f : 0.0f;
+            faceIn.mood.effort   = std::max(0.8f * saturate(hero.effort() * 1.3f - 0.3f), fell == FallPhase::Rising ? 0.6f : 0.0f);
+            faceIn.mood.smile    = talk.talking() ? 0.25f : 0.0f;
+            faceIn.shut          = heroHealth <= 0.0f ? 1.0f : 0.0f;
+            if (expressionDemo && totalTime > 5.6f) {       // smile, effort, pain, surprise, two seconds each
+                const int k = (int)((totalTime - 5.6f) / 2.0f) % 4;
+                faceIn.mood = FaceMood();
+                (k == 0 ? faceIn.mood.smile : k == 1 ? faceIn.mood.effort : k == 2 ? faceIn.mood.pain : faceIn.mood.surprise) = 1.0f;
+            }
         }
         // Whatever the feet are standing on, the gait is planted on it: on the
         // beach that is a slope, not the plane the engine used to assume.
@@ -4959,6 +4980,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const Mat4& head = playerBones[rig.head];
             const Vec3 air = (seated || interiors.sealed()) ? Vec3() : weather.windAt(HairMotion::centre(head));
             hair.update(head, air, dt, seated);
+            face.update(head, faceIn, dt);
         }
 
         // ---- frame constants ----------------------------------------------
@@ -4982,6 +5004,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         atmos.lightningFlash = wo.lightningFlash;
         atmos.cloudiness     = wo.cloudiness;
         const LightingState lit = evaluateLighting(timeOfDay, atmos);
+        faceIn.dark = 1.0f - lit.daylight;
 
         // Cascades are fitted from the camera, not from the character: the split
         // that matters is how far a shadow is from the eye, not from the player.
@@ -5164,7 +5187,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         std::fabs(dot(delta, cr)) > z * tanHalf * aspect + padX ||
                         std::fabs(dot(delta, cu)) > z * tanHalf + padY) continue;
                 }
-                gfx.setBones(a.bones.data(), (int)a.bones.size());
+                const FacePose look = FaceMotion::idle(totalTime, (uint32_t)i);
+                gfx.setBones(a.bones.data(), (int)a.bones.size(), nullptr, &look);
                 // Cycle outfit, model and complexion at different periods so
                 // a repeat of the same clothing does not create a twin.
                 const int group = i / kBodyVariants;
@@ -5197,10 +5221,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // from the car's seated solver instead of the gait.
         auto drawPlayer = [&](bool shadowPass) {
             if (playerBones.empty()) return;
-            gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose());
+            gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose(), &face.pose());
             if (resident.valid())
                 resident.drawBody(gfx, inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))),
-                                  shadowPass, inCabin && (!shadowPass || gfx.inDepthPrepass()), speech);
+                                  shadowPass, inCabin && (!shadowPass || gfx.inDepthPrepass()));
             else
                 gfx.drawSkinned(bodyMesh[0], Vec3(1, 1, 1), shadowPass);
 

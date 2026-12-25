@@ -137,8 +137,8 @@ public:
     static FacePose expression(const FaceMood& m) {
         FacePose p;
         const float s = saturate(m.smile), e = saturate(m.effort), h = saturate(m.pain), w = saturate(m.surprise);
-        p.smile   =  0.90f * s + 0.10f * e - 0.55f * h - 0.10f * w;
-        p.part    =  0.42f * s + 0.70f * e + 0.85f * h + 0.10f * w;
+        p.smile   =  0.62f * s + 0.10f * e - 0.55f * h - 0.10f * w;
+        p.part    =  0.36f * s + 0.70f * e + 0.85f * h + 0.10f * w;
         p.jaw     =  0.05f * s + 0.05f * e + 0.22f * h + 0.42f * w;
         p.round   =  0.22f * w;
         p.browIn  =  0.10f * s + 0.55f * h + 0.95f * w;
