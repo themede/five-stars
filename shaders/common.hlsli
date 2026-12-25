@@ -69,6 +69,7 @@ cbuffer CBBones : register(b2)
     float4 gFaceMore;    // x pupil, y sneer, z convergence
     uint4  gFlesh[3];    // FleshPose, src/anim/SoftFlesh.h
     uint4  gSkinLook;    // SkinLook, src/game/SkinState.h
+    uint4  gMuscle[2];      // MusclePose, src/anim/MuscleWork.h
 };
 #include "living.hlsli"
 
@@ -1058,6 +1059,7 @@ void skin(float4 weights, uint4 bones, float3 posIn, float3 nrmIn, out float3 po
     m += gBones[bones.y] * weights.y;
     m += gBones[bones.z] * weights.z;
     m += gBones[bones.w] * weights.w;
+    muscleBulge(posIn, nrmIn, weights, bones);
     softFlesh(posIn, nrmIn, weights, bones);
     posOut = mul(float4(posIn, 1.0), m).xyz;
     nrmOut = normalize(mul(float4(nrmIn, 0.0), m).xyz);

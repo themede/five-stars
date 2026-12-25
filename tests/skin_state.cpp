@@ -3,9 +3,11 @@
 //
 //  Build (from the repo root, inside a VS x64 developer prompt):
 //      cl /nologo /std:c++17 /EHsc /W4 /WX /O2 tests\skin_state.cpp ^
-//         src\game\SkinState.cpp src\anim\SoftFlesh.cpp src\game\BodyHeat.cpp ^
+//         src\game\SkinState.cpp src\game\Fitness.cpp src\game\Person.cpp ^
+//         src\anim\MuscleWork.cpp src\anim\BodyPlan.cpp src\anim\SoftFlesh.cpp src\game\BodyHeat.cpp ^
 //         src\game\Physique.cpp /Fobuild\tobj\ /Fe:build\skin_state.exe
 // =============================================================================
+#include <cmath>
 #include <cstdio>
 #include "../src/game/BodyHeat.h"
 #include "../src/game/SkinState.h"
@@ -67,12 +69,37 @@ int main() {
     for (int i = 0; i < 360 * 60; ++i) t.update(1, winter, FigureShape());
     check(t.tan(kSkinForearm) < .2f, "two months indoors: gone", t.tan(kSkinForearm));
 
+    {
+        float legs[kSkinRegions]; skinCover("tee_crew", false, "skirt_mini", legs); const float mini = legs[kSkinLeg]; skinCover("tee_crew", false, "skirt_midi", legs);
+        check(mini == 0 && legs[kSkinLeg] == .5f, "a short skirt lets the legs tan, a midi half", mini);
+        // Ten seconds of sprint, then standing: the face is redder a little later than at the end.
+        SkinState k; k.init(1); SkinDrive dash; dash.effort = 1; for (int i = 0; i < 1200; ++i) k.update(1 / 60.0f, dash, FigureShape());
+        const float end = k.blush(); dash.effort = 0; for (int i = 0; i < 600; ++i) k.update(1 / 60.0f, dash, FigureShape());
+        check(end > .3f && k.blush() > end, "the red still grows after he has stopped", k.blush());
+    }
+    {
+        SkinState k; k.init(1); SkinDrive bad; bad.skinC = std::nanf(""); for (int i = 0; i < 60; ++i) k.update(1 / 60.0f, bad, FigureShape());
+        for (int i = 0; i < 60; ++i) k.update(1 / 60.0f, calm, FigureShape());
+        check(k.pallor() >= 0 && k.goose() >= 0 && k.pallor() < .1f, "a broken number does not stay in him", k.pallor());
+    }
     std::puts("-- veins");
     const float strong = after(hard, 90, 30, figureShape(Figure::Bodybuilder)).veins(), run = after(hard, 90, 30, figureShape(Figure::Runner)).veins(),
                 plain = after(hard, 90, 30).veins(), fat = after(hard, 90, 30, figureShape(Figure::Stout)).veins();
     check(strong > .85f, "a bodybuilder at work", strong);
     check(run > .1f && run < strong, "a runner, less", run);
-    check(plain < .1f && fat < .01f, "an ordinary and a stout man: none to speak of", plain);
+    check(plain > .12f && plain < .45f && plain < strong, "an ordinary fit man at work: some on the forearm", plain);
+    check(fat < .02f, "a stout one: none", fat);
+
+    std::puts("-- people differ, and age");
+    {
+        float lo[2] = { 9, 9 }, hi[2] = {};
+        for (uint32_t who = 1; who <= 40; ++who) { SkinState k; k.init(who); k.setNature(who, 30); for (int i = 0; i < 1200; ++i) k.update(1 / 30.0f, hard, FigureShape()); const float v[2] = { k.blush(), k.sweat() }; for (int j = 0; j < 2; ++j) { lo[j] = std::min(lo[j], v[j]); hi[j] = std::max(hi[j], v[j]); } }
+        check(hi[0] - lo[0] > .2f && lo[0] > .4f, "forty people after the same run: the reddest against the palest", hi[0] - lo[0]);
+        check(hi[1] - lo[1] > .2f && lo[1] > .3f, "and the wettest against the driest", hi[1] - lo[1]);
+        SkinState o, y; o.init(1); y.init(1); o.setNature(5, 78); y.setNature(5, 25); for (int i = 0; i < 1800; ++i) { o.update(1 / 30.0f, hard, FigureShape()); y.update(1 / 30.0f, hard, FigureShape()); }
+        check(o.sweat() < .85f * y.sweat() && o.veins() > 1.3f * y.veins(), "at 78 less sweat and more veins than at 25", o.veins() / y.veins());
+        SkinState n; n.init(1); n.setNature(1, std::nanf("")); n.update(1, hard, FigureShape()); check(n.blush() >= 0, "an age that is not a number", n.blush());
+    }
 
     std::puts("-- joined to BodyHeat");
     {
@@ -99,8 +126,10 @@ int main() {
     SkinState held; const bool knew = held.stage("cold,sweat=.5,tan=1"); held.init(9); held.update(1, hard, FigureShape());
     check(knew && std::fabs(held.sweat() - .5f) < .01f && held.blue() > .89f && held.tan(kSkinForearm) == 1.0f, "a staged skin stays as it was asked", held.sweat());
     check(!held.stage("purple"), "and an unknown word is refused", 0);
-    const float back = shapeFromFat(fatShareOf(.8f, 1), 1).fat;
-    check(std::fabs(back - .8f) < .01f, "a share of fat and back", back);
+    { SkinState s; const float was[kSkinRegions] = { .9f, .8f, .3f, .05f, .1f }, broken[kSkinRegions] = { .9f, NAN, 0, 0, 0 }; s.setTan(was); s.setTan(broken); s.init(3); s.update(1, SkinDrive(), FigureShape());
+      check(s.tan(kSkinForearm) == .8f && s.look().tan[kSkinHead] == 230, "a tan from a saved game stays, a damaged one is not taken", s.tan(kSkinForearm)); }
+    const FigureShape thin = shapeOfBody(physiqueFor(30, 0, 1.8f, 0, 19), 0), stout = shapeOfBody(physiqueFor(30, 0, 1.8f, 0, 34), 0);
+    check(thin.fat < .3f && stout.fat > .8f, "the figure of a thin man and of a stout one, fat", stout.fat);
 
     std::printf("\n%s, %d failed\n", g_fail ? "RED" : "GREEN", g_fail);
     return g_fail != 0;

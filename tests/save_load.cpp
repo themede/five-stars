@@ -34,6 +34,7 @@ static WorldSave sample() {
     s.mag = 17;
     s.reserve = 64;
     s.health = 73.5f;
+    for (int i = 0; i < 5; ++i) s.tan[1][i] = .1f * (i + 1);
     return s;
 }
 
@@ -56,6 +57,7 @@ int main() {
     check(b.driving && b.weapon == 3 && b.mag == 17 && b.reserve == 64,
           "cabin and kit survived", (double)b.mag);
     check(std::fabs(b.health - 73.5f) < 1.0e-3f, "health survived", b.health);
+    check(b.tan[0][0] == -1.0f && std::fabs(b.tan[1][4] - .5f) < 1.0e-3f, "her tan survived, his was never written", b.tan[1][4]);
 
     std::printf("[forward compatible]\n");
     FILE* f = nullptr;
@@ -72,6 +74,7 @@ int main() {
     check(loadWorld(path, c, err), "unknown keys are skipped", err.empty() ? 1.0 : 0.0);
     check(std::fabs(c.feet.x - 1.0f) < 1.0e-4f && std::fabs(c.clockHours - 8.25f) < 1.0e-4f,
           "and the known ones still land", c.clockHours);
+    check(c.tan[0][0] == -1.0f && c.tan[1][0] == -1.0f, "a snapshot without a tan says so", c.tan[0][0]);
 
     std::printf("[rejects garbage]\n");
     fopen_s(&f, path, "wb");

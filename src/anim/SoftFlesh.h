@@ -29,6 +29,9 @@ enum FleshZone : uint8_t { kBelly, kBreastL, kBreastR, kButtockL, kButtockR, kTh
 // Where a zone is in the bind pose. living.hlsli has the same table; tests/soft_flesh.cpp compares them.
 struct FleshPlace { int bone; Vec3 at, radius; };
 const FleshPlace& fleshPlace(int zone);
+// From the middle of a zone, 1 is its edge. What lies further out than the middle, belly, breast and buttock of a stout
+// body above all, belongs to it however far it stands out: there the reach along z does not count.
+Vec3 fromZone(const Vec3& at, const Vec3& radius, const Vec3& p);
 
 constexpr float kFleshRange = 0.048f;            // metres, the most a packed offset can say
 
@@ -45,13 +48,15 @@ struct FleshBody {
     struct Zone { float hertz = 8, damping = .5f, gain = 0, limit = 0; } zone[kFleshZones];
 };
 // `hold` 0 .. 1: how firmly the clothes keep it (a T-shirt .2, a buttoned coat .7).
-// `tense` per muscle group 0 .. 1, or null: a tense muscle does not swing.
-FleshBody fleshBody(const FigureShape& shape, float female, float hold = .25f, const float* tense = nullptr);
+// `tense` per zone [kFleshZones], 0 .. 1, or null: what hangs on a tense muscle does not swing (MuscleWork::zones).
+// `age` in years: from fifty on the skin holds less and everything hangs a little looser.
+FleshBody fleshBody(const FigureShape& shape, float female, float hold = .25f, const float* tense = nullptr, float age = 30);
 
 class SoftFlesh {
 public:
     // `bones`: the skinning palette, bind to world. Does nothing at dt <= 0.
-    void update(const FleshBody& body, const Mat4* bones, int count, float dt);
+    // `water` 1: he floats, and so does his fat.
+    void update(const FleshBody& body, const Mat4* bones, int count, float dt, float water = 0);
     void reset() { *this = SoftFlesh{}; }
     const FleshPose& pose() const { return m_pose; }
     Vec3 offset(int zone) const { return m_out[zone]; }      // metres of the bind frame
