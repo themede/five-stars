@@ -308,8 +308,8 @@ void Towers::bad(const std::string& what) {
     else if (what == "stuck") { m_alarm.stick(m_lifts, std::max(0, m_car)); }
     else if (what == "bell") m_alarm.bell(t, "pulled");
     else if (what == "fire") {
-        // Three metres before his nose, or wherever there is floor near that.
-        Vec3 at = m_in.player + Vec3(std::sin(m_in.yaw), 0, std::cos(m_in.yaw)) * 3.2f;
+        // Three metres before his nose and a step aside, or he hides it; or wherever there is floor near that.
+        Vec3 at = m_in.player + Vec3(std::sin(m_in.yaw), 0, std::cos(m_in.yaw)) * 3.2f + Vec3(std::cos(m_in.yaw), 0, -std::sin(m_in.yaw)) * 1.1f;
         if (const TowerFloor* s = here()) s->nav.nearest(at, 3.0f, at);
         m_alarm.fire(t, m_storey, at);
     }

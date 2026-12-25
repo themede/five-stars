@@ -120,11 +120,11 @@ void TowerRender::update(Renderer& gfx, const TowerDraw& d, const Vec3& eye, boo
         const TowerDraw::Flame& q = d.flames[i];
         if (lengthSq(q.pos - eye) > sq(45.0f)) continue;
         // A fire is a handful of tongues, each leaping in its own time.
-        const int n = 3 + (int)(5 * q.size);
+        const int n = 6 + (int)(16 * q.size);
         for (int k = 0; k < n; ++k) {
             const float t = (float)std::fmod(d.seconds, 900.0) * (3.1f + .37f * (float)k) + (float)(i * 5 + k) * 1.9f;
-            const float a = 2.4f * (float)k + (float)i, r = (.10f + .45f * q.size) * std::sqrt((float)k / (float)n);
-            const float high = (.35f + 1.5f * q.size) * (.72f + .28f * std::sin(t) * std::sin(1.7f * t + 1)) * (1 - .35f * (float)k / (float)n), wide = (.8f + 1.7f * q.size) * (.9f + .1f * std::sin(2.3f * t));
+            const float a = 2.4f * (float)k + (float)i, r = (.12f + .42f * q.size) * std::sqrt((float)k / (float)n);
+            const float high = (.35f + 1.5f * q.size) * (.72f + .28f * std::sin(t) * std::sin(1.7f * t + 1)) * (1 - .62f * (float)k / (float)n), wide = (.7f + .9f * q.size) * (.9f + .1f * std::sin(2.3f * t));
             const float turn = a + .4f * std::sin(.7f * t), lean = .16f * std::sin(1.3f * t + (float)k);
             put(m_flame, frame(Vec3(std::cos(turn), 0, std::sin(turn)) * wide, Vec3(lean, 1, .7f * lean) * high, Vec3(-std::sin(turn), 0, std::cos(turn)) * wide, q.pos + Vec3(r * std::cos(a), 0, r * std::sin(a))));
         }

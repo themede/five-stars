@@ -195,10 +195,24 @@ void towerSlide(TowerKind kind, int side, NyPart& out) {
 }
 
 void towerFlame(NyPart& out) {
-    // White at the heart, orange outside, open at the top: three skins one in another.
-    static const float r[] = { .16f, .11f, .06f }, h[] = { 1.0f, .72f, .45f };
-    static const Vec3 c[] = { Vec3(1.0f, .22f, .03f), Vec3(1.0f, .48f, .08f), Vec3(1.0f, .82f, .40f) };
-    for (int i = 0; i < 3; ++i) lathe(out.glow, Vec3(0, 0, .02f * (float)i), { { .3f * r[i], .02f }, { r[i], .16f * h[i] }, { .86f * r[i], .38f * h[i] }, { .42f * r[i], .70f * h[i] }, { .004f, h[i] } }, c[i], 7);
+    // One thin tongue, bent twice, yellow at the foot and dark red where it goes out. Its colours are kept low:
+    // a light this near washes anything brighter to white, and then it is a paper cone.
+    const size_t from = out.glow.verts.size();
+    std::vector<Ring> ring;
+    for (int i = 0; i <= 12; ++i) {
+        const float y = (float)i / 12;
+        ring.push_back({ std::max(.0002f, .085f * std::pow(1 - y, .8f) * (.45f + 1.9f * y * (1.25f - y))), y });
+    }
+    lathe(out.glow, Vec3(0, 0, 0), ring, Vec3(1, 1, 1), 10);
+    static const Vec3 c[] = { Vec3(.50f, .22f, .035f), Vec3(.55f, .15f, .012f), Vec3(.34f, .045f, .004f), Vec3(.07f, .006f, .001f) };
+    for (size_t v = from; v < out.glow.verts.size(); ++v) {
+        SimpleVertex& q = out.glow.verts[v];
+        const float y = clampf(q.pos.y, 0, 1), at = 3 * y;
+        const int k = std::min(2, (int)at);
+        q.col = c[k] + (c[k + 1] - c[k]) * (at - (float)k);
+        q.pos.x = q.pos.x * (1 - .35f * y) + .10f * y * std::sin(5.2f * y);
+        q.pos.z = q.pos.z * .7f + .07f * y * std::sin(3.6f * y + 1.0f);
+    }
 }
 void towerCradleModel(NyPart& out) {
     Mesh &m = out.of(K::Metal), &wood = out.of(K::Wood);
