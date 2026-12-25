@@ -8,14 +8,14 @@ inline void softParts(Body& b) {
     auto put = [&](const char* n, const int bone[2], Form& q) { Vec3 lo, hi; q.box(lo, hi); b.pair(n, Layer::Fat, bone, q.field(), lo, hi); };
     {   // ---- over the trochanter: the widest place of a woman; fills the notch between the tensor, the outer vastus and the great gluteus
         const float X = T.x + (f ? 16 + 24*full : 11 + 12*full), big = 3*B.thighBig; Form q;
-        q.egg(mm(X - 44, 892, -10), 44, 92, 50, 14); if (f) q.egg(mm(X - 45, 945, -14), 43, 66, 46, 24); q.egg(mm(X - 50 + big, 822, -2), 44, 84, 46, 26); put("hip_fat", b.rig.thigh, q); }
+        q.egg(mm(X - 44, 892, -10), 44, 92, 50, 14); if (f) q.egg(mm(X - 45, 945, -14), 43, 66, 46, 24); q.egg(mm(X - 50 + big, f ? 800 : 822, -2), 44, f ? 84 + 30*full : 84, 46, 26); put("hip_fat", b.rig.thigh, q); }
     {   // ---- the lower half of the buttock: it hangs over the hamstrings, which makes the fold
         const float s = (f ? .97f : .90f) + .10f*full + .05f*clampf(b.who.v.buttocks,-2.f,2.f) + .08f*(std::min(b.who.shape.muscle[kGluteMuscles],2.f)-.5f) - .05f*B.old;
         Form q; q.egg(mm(74,896,-66), 44*s, 43*s, 42*s, 10); q.egg(mm(92,915,-52), 40*s, 46*s, 38*s, 18); put("seat_fat", pelvis, q); }
     {   // ---- between the legs: the pelvic floor from the pubic bone to the seat bones, what lies on it, and the mound before it.
         // A lean body needs the floor too: the skin looks for its outside from the axis, and an open hollow there reads as the outside.
         Form q; auto k = [](float x, float y, float z, float rx, float rz) { return Bead{mm(x,y,z), rx*.001f, rz*.001f, kX}; };
-        q.rope({ k(17,910,44,18,15), k(19,891,32,19,17), k(20,882,8,19,16), k(20,886,-16,18,15), k(20,900,-36,15,13) }, 10); q.egg(mm(13,908,55), 28, 26, f ? 15.f : 12.f, 12);
+        q.rope({ k(17,910,44,18,15), k(13,888,32,15,17), k(13,878,8,15,16), k(14,883,-16,14,15), k(19,897,-36,14,13), k(25,908,-54,13,12) }, 10); q.egg(mm(13,908,55), 28, 26, f ? 15.f : 12.f, 12);
         q.egg(mm(24,930,-14), 34, 34, 38, 12); put("groin_fat", pelvis, q); }
     {   // ---- along the fold of the groin, from the front spine of the hip bone to the pubic bone
         const Vec3 A = b.at("asis"), P = b.at("pubis"), d = P - A; Form q; auto k = [&](float t, float r, float down, float in) { return Bead{A + d*t + Vec3(0,-down,-in)*.001f, r*.001f, r*.001f, kX}; };
