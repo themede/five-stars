@@ -1560,7 +1560,7 @@ void Crowd::touch(float dt, const BrushBody* player) {
 void Crowd::skin(Actor& a) {
     const float meshScale = (m_rig && m_rig->scale > 0.01f) ? m_rig->scale : 1.0f;
     a.pose.skinningMatrices(m_rig->skel, a.rig.scale / meshScale, a.bones);
-    fistClench(*m_rig, a.fists, a.bones);
+    if (!fingers) fistClench(*m_rig, a.fists, a.bones);
 }
 
 bool Crowd::shapeOf(int entity, BodyShape& out) {

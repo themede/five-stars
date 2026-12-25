@@ -24,23 +24,26 @@ struct BW { int b[4] = {0,0,0,0}; float w[4] = {1,0,0,0}; };            // bones
 // fw: how wide one atlas texel is, in unwrap metres (what a swatch filters to).
 struct S { Vec3 P, N; float a, b, W, H, u, v, edge, d, ao; float fw = 0; };
 // What a paint writes: sRGB colour, roughness, metalness, height in metres, extra occlusion.
-struct M { Vec3 c = Vec3(.5f,.5f,.5f); float r = .8f, m = 0, h = 0, ao = 1; };
+struct M { Vec3 c = Vec3(.5f,.5f,.5f); float r = .8f, m = 0, h = 0, ao = 1, open = 0; };   // open: least light left where a part was baked shut (inside of a mouth)
 typedef std::function<void(const S&, M&)> Paint;
 typedef std::function<BW(const Vec3&)> Wfn;
 typedef std::function<Vec3(const Vec3&)> Warp;
 typedef std::function<Vec3(float,float)> Surf;
 typedef std::function<float(float,float)> Disp;
 
-struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge = 0, sx = 1, sy = 1, ao = 1; BW w; float rootToTip = 0, lockLength = 0, across = 1; };
+struct Vtx { Vec3 p, n, t; float tw = 1, a = 0, b = 0, u = 0, v = 0, d = 0, edge = 0, sx = 1, sy = 1, ao = 1; BW w; float rootToTip = 0, lockLength = 0, across = 1;
+    Vec3 motion = Vec3(1,1,1); };                           // what a face vertex does when the face moves: SkinVertex::col, read by common.hlsli moveFace()
 // shade: the byte the game's skinned shader reads to know how a surface lights
 // (Renderer.h SkinVertex::mat[3]): 100 the maps alone, 101 skin (the maps, then
 // scatter, oil and blood in the shade), 103 an eye (the maps, then a wet cornea).
 // 102 cloth (the maps, then a sheen of fibres at grazing angles: velvet, wool, denim).
 enum { kShadeMaps = 100, kShadeSkin = 101, kShadeCloth = 102, kShadeEye = 103,
-       kShadeFaceMan = 104, kShadeFaceWoman = 105, kShadeStrand = 106 };
+       kShadeFaceMan = 104, kShadeFaceWoman = 105, kShadeStrand = 106,
+       kShadeLiveMan = 107, kShadeLiveWoman = 108, kShadeBallMan = 109, kShadeBallWoman = 110 };   // lids, lips and teeth; eyeballs
 struct Piece {
     int atlas = 0, group = 1, shade = kShadeMaps; float dens = 1, W = 1, H = 1; bool rot = false;
     std::vector<Vtx> v; std::vector<uint32_t> ix; Paint paint; Disp disp;
+    std::vector<uint32_t> ghost;                            // painted at level 0 but neither drawn nor traced: what only the coarser levels show
     int px = 0, py = 0, pw = 0, ph = 0;                     // rectangle in the atlas, texels
     int inst = -1;                                          // an instance: the piece whose rectangle and paint it shares
     float ax(const Vtx& q) const { return rot ? q.b : q.a; }
@@ -79,6 +82,7 @@ inline Warp comp(const Warp& outer, const Warp& inner) { return [=](const Vec3& 
 void finalizePiece(Piece& P);
 // Turns a finished piece inside out: normals, handedness and winding.
 void flipPiece(Piece& P);
+void windByNormals(Piece& P);                             // each triangle turned to face the normals of its corners
 // Copies pieces [first, first+count) through the warp w (which may mirror):
 // the copies keep the unwrap, share the atlas rectangle of their original and
 // are painted once, by it. For parts a thing repeats: four wheels, bolts.

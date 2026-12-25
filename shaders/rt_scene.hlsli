@@ -278,10 +278,12 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
         float3 c = rtF3(v0 + colAt) * w.x + rtF3(v1 + colAt) * w.y + rtF3(v2 + colAt) * w.z;
         const int maps = (int)(r.uv.z + 0.5);
         const bool interior = r.format == RTF_SIMPLE && (maps & 8) && uv.x > 1.5;
+        bool ball = false;                                  // an eyeball: painted by its own shader, not by the atlas
         if (r.format == RTF_SKIN)
         {
             const float4 m = rtUnorm8(rtU(v0 + 44));
             s.rough = m.x; s.metal = m.y; s.ao = m.z;
+            ball = m.w * 255.0 > 108.5 && m.w * 255.0 < 110.5;
             if (m.w * 255.0 > 103.5 && m.w * 255.0 < 106.5 && m.w * 255.0 > 105.5) c = float3(0.05, 0.033, 0.022);   // a strand carries its shape there
         }
         if (interior) c = 0.4;
@@ -299,7 +301,7 @@ RtSurf rtSurface(RtHit h, float3 o, float3 d, float cone)
             float3 t = rtTexel(r.tex.x, r.uv.x < 0.0 ? uv : st, 0.0, uvAtFoot + (r.uv.x < 0.0 ? 0.0 : log2(max(k, 1e-3))), 16.0).rgb;
             const bool modulate = r.uv.y > 1.5;
             const float mean = max(r.uv.y - 2.0, 0.005);
-            if (r.format == RTF_SKIN) s.base = r.uv.x < 0.0 ? t * r.tint : s.base;
+            if (r.format == RTF_SKIN) s.base = ball ? float3(0.30, 0.28, 0.27) : r.uv.x < 0.0 ? t * r.tint : s.base;
             else s.base = modulate ? s.base * clamp(t / mean, 0.18, 3.0) : t * (interior ? 1.0 : r.tint);
         }
         if ((maps & 4) && r.tex.y != ~0u && r.format == RTF_SIMPLE)

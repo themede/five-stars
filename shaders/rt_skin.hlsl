@@ -32,8 +32,7 @@ void CSSkin(uint3 id : SV_DispatchThreadID)
     const uint64_t v = gPush.src + (uint64_t)id.x * gPush.stride;
     float3 pos = f3(v), nrm = f3(v + 12), col = f3(v + 24);
     const float slice = (float)(u32(v + 44) >> 24) / 255.0;
-    // The portrait's jaw reads the speech level out of the object constants,
-    // which a compute pass has none of: a mouth in a mirror stays shut.
+    applyFaceMotion(pos, nrm, slice, col);
     applyHairMotion(pos, slice, col);
     float3 t = nrm;
     applyFingerCurl(pos, nrm, t, slice);

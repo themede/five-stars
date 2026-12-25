@@ -179,6 +179,8 @@ struct Actor {
 
 class Crowd {
 public:
+    // The mesh they are drawn with has finger joints: fists are the drawer's work.
+    bool fingers = false;
     // `meshRig` is the rig the body MESH was built around. Each actor builds
     // its own rig at its own height and the mesh is scaled onto it, so one
     // mesh covers every body in the crowd.
