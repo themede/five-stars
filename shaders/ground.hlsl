@@ -473,7 +473,7 @@ float4 PSVehicle(VSOut i) : SV_Target
         if (gSurface.z > .5)
         {
             float3 rubber = base;
-            n = applySurface(n, i.tan.xyz, i.tan.w, i.uv, i.wpos, rubber, rough, metal, ao);
+            n = applySurface(n, i.tan.xyz, i.tan.w, i.uv, ddx(i.uv), ddy(i.uv), i.wpos, rubber, rough, metal, ao);
             base = lerp(base, rubber, .38);
         }
         // Sidewall lettering bands and the staggered cuts on the shoulders.
