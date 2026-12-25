@@ -55,6 +55,34 @@ static uint32_t texelBytes(VkFormat f) {
 }
 
 // ================================================================== memory ==
+MemoryStats Device::memoryStats() const {
+    MemoryStats s;
+    if (!m_ctx.device()) return s;
+    s.localAllocated = m_localAllocated;
+    s.localPeak = m_localPeak;
+    s.hasBudget = m_ctx.hasMemoryBudget();
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT budget = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
+    if (s.hasBudget) {
+        VkPhysicalDeviceMemoryProperties2 props = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2 };
+        props.pNext = &budget;
+        vkGetPhysicalDeviceMemoryProperties2(m_ctx.physical(), &props);
+    }
+    const auto& mp = m_ctx.memoryProperties();
+    for (uint32_t i = 0; i < mp.memoryHeapCount; ++i) {
+        if (!(mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)) continue;
+        s.localCapacity += mp.memoryHeaps[i].size;
+        s.localUsage += budget.heapUsage[i];
+        s.localBudget += budget.heapBudget[i];
+    }
+    return s;
+}
+
+// A mapped upload ring can also be in VRAM. Use the heap selected by Vulkan
+// for the block, including when the allocator fell back to a host memory type.
+static bool localHeap(const VkPhysicalDeviceMemoryProperties& mp, uint32_t type) {
+    return (mp.memoryHeaps[mp.memoryTypes[type].heapIndex].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
+}
+
 bool Device::allocate(const VkMemoryRequirements& r, VkMemoryPropertyFlags want, bool linear, Allocation& out) {
     uint32_t type = m_ctx.memoryType(r.memoryTypeBits, want);
     if (type == UINT32_MAX) return false;
@@ -81,7 +109,11 @@ bool Device::allocate(const VkMemoryRequirements& r, VkMemoryPropertyFlags want,
     Block nb; nb.size = dedicated ? r.size : kBlockSize; nb.type = type; nb.linear = linear; nb.dedicated = dedicated;
     VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO }; ai.allocationSize = nb.size; ai.memoryTypeIndex = type;
     if (vkAllocateMemory(m_ctx.device(), &ai, nullptr, &nb.mem) != VK_SUCCESS) return false;
-    VkPhysicalDeviceMemoryProperties mp; vkGetPhysicalDeviceMemoryProperties(m_ctx.physical(), &mp);
+    const auto& mp = m_ctx.memoryProperties();
+    if (localHeap(mp, type)) {
+        m_localAllocated += nb.size;
+        m_localPeak = std::max(m_localPeak, m_localAllocated);
+    }
     if (mp.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
         vkMapMemory(m_ctx.device(), nb.mem, 0, VK_WHOLE_SIZE, 0, &nb.map);
     nb.free[0] = nb.size;
@@ -98,6 +130,7 @@ void Device::freeAllocation(Allocation& a) {
     if (b.dedicated) {
         if (b.map) vkUnmapMemory(m_ctx.device(), b.mem);
         vkFreeMemory(m_ctx.device(), b.mem, nullptr);
+        if (localHeap(m_ctx.memoryProperties(), b.type)) m_localAllocated -= b.size;
         b = Block();
         a = Allocation();
         return;
@@ -757,6 +790,7 @@ void Device::shutdown() {
     m_pool = VK_NULL_HANDLE; m_cache = VK_NULL_HANDLE; m_layout = VK_NULL_HANDLE; m_set0 = m_set1 = m_set2 = VK_NULL_HANDLE;
     for (Block& b : m_blocks) if (b.mem) { if (b.map) vkUnmapMemory(dev, b.mem); vkFreeMemory(dev, b.mem, nullptr); }
     m_blocks.clear();
+    m_localAllocated = m_localPeak = 0;
     m_ready = false;
     m_ctx.shutdown();
 }

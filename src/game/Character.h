@@ -29,6 +29,7 @@ struct CharacterState {
     bool  hasInput = false;
     float inputYaw = 0;
     float turnError = 0;       // signed angle between facing and input
+    float crouch = 0;          // 0 upright, 1 fully lowered
 };
 
 struct MoveConfig {
@@ -78,6 +79,7 @@ public:
     // moveDir: desired world-space direction (unit or zero).
     // gait: 0 = walk, 1 = jog, 2 = sprint
     void update(const Vec3& moveDir, int gait, float dt);
+    void setCrouch(bool held) { m_crouchHeld = held; }
 
     // Ground grip, 1 = dry. The weather module feeds this in: on ice the
     // character accelerates, brakes and turns far less willingly.
@@ -236,6 +238,8 @@ private:
     float m_traction = 1.0f;
     float m_wet = 0.0f;
     bool  m_down = false;
+    bool  m_crouchHeld = false;
+    float m_crouchDrive = 0;
     bool  m_aimLock = false;
     float m_aimYaw = 0.0f;
     float m_groundY = 0.0f;

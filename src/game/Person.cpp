@@ -1,22 +1,16 @@
 #include "Person.h"
 #include <algorithm>
 #include <cmath>
-#include <type_traits>
 
 namespace pm {
 
 namespace {
 
-// The thickness of the body and its weight have to come out of one index. A
-// BodySpec that has a place for it gets it told; planFor() answers in plan.bmi
-// with what it used, and that is what the person weighs.
-template <class S, class = void> struct TellsIndex : std::false_type {};
-template <class S> struct TellsIndex<S, std::void_t<decltype(std::declval<S&>().bmi)>> : std::true_type {};
-template <class S> void tellIndex(S& s) {
-    if constexpr (TellsIndex<S>::value) s.bmi = bodyMassIndexFor(s.age, s.female, s.build);
-}
+// The thickness of the body and its weight have to come out of one index: the
+// plan is told it, answers in plan.bmi with what it used, and that is what the
+// person weighs.
 BodyPlan jointsOf(BodySpec s) {
-    tellIndex(s);
+    s.bmi = bodyMassIndexFor(s.age, s.female, s.build);
     return planFor(s);
 }
 
@@ -255,7 +249,11 @@ void packSpec(const BodySpec& w, uint8_t out[kSpecBytes]) {
     const float h = sound(w.height, 0.0f);
     put16(out + 3, h > 0.0f ? steps(clampf(h, kPlanMinHeight, kPlanMaxHeight), kHeightStep) : 0);
     out[5] = (uint8_t)std::lround(saturate(sound(w.female, 0.0f)) * 255.0f);
-    put16(out + 6, steps(clampf(sound(w.build, 0.0f), kMinBuild, kMaxBuild), kBuildStep));
+    // The index said outright goes in as the build that gives it.
+    float build = sound(w.build, 0.0f);
+    if (sound(w.bmi, 0.0f) > 0.0f)
+        build = buildForIndex(clampf(sound(w.age, 30.0f), kPlanMinAge, kPlanMaxAge), saturate(sound(w.female, 0.0f)), clampf(w.bmi, 10.0f, 60.0f));
+    put16(out + 6, steps(clampf(build, kMinBuild, kMaxBuild), kBuildStep));
     const float sd[7] = { w.legs, w.arms, w.shoulders, w.hips, w.head, w.hands, w.feet };
     for (int i = 0; i < 7; ++i) out[8 + i] = (uint8_t)(int8_t)steps(clampf(sound(sd[i], 0.0f), -2.5f, 2.5f), kSdStep);
     out[15] = checkSum(out);

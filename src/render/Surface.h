@@ -48,6 +48,10 @@ struct SurfaceMaps {
     // brick wall is red because the city painted it red. Asphalt is the
     // other way around: the scan IS the colour.
     bool  modulate = false;
+    // Project one complete panel onto each face of the unit box. Tiled
+    // architecture can instead take broad variations in world space.
+    bool  fitBox = false;
+    bool  weathering = false;
 };
 
 // Looks in `folder` for the names the scan libraries use - Color/Albedo/Diffuse
@@ -55,6 +59,9 @@ struct SurfaceMaps {
 // case insensitively, and fills in whatever it finds. NormalDX is preferred
 // over NormalGL when both are present, because that is the convention here.
 bool findSurfaceMaps(const std::string& folder, SurfaceMaps& out, std::string& error);
+
+// Layout of the authored tile. Sent in bits 12..15 of gSurface.w.
+enum class SurfacePattern : unsigned char { Plain, Brick, Ashlar, Concrete, Asphalt, Granite, Skyline, Fronts, Blocks };
 
 class SurfaceTexture {
 public:
@@ -72,6 +79,10 @@ public:
     float tilesPerMetre()  const { return m_tiles; }
     float normalStrength() const { return m_normalStrength; }
     bool  modulates()      const { return m_modulate; }
+    bool  fitsBox()        const { return m_fitBox; }
+    bool  weathering()     const { return m_weathering; }
+    SurfacePattern pattern() const { return m_pattern; }
+    void setPattern(SurfacePattern value) { m_pattern=value; }
     // Linear mean of the colour map, for the modulate path. 1 if there is none.
     float albedoMean()     const { return m_albedoMean; }
     void  setTilesPerMetre(float t)  { m_tiles = t; }
@@ -90,6 +101,8 @@ private:
     float m_normalStrength = 1.0f;
     float m_albedoMean = 1.0f;
     bool  m_modulate = false;
+    bool  m_fitBox = false, m_weathering = false;
+    SurfacePattern m_pattern = SurfacePattern::Plain;
     int   m_width = 0, m_height = 0;
     std::string m_name;
 };

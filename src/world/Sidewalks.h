@@ -48,7 +48,8 @@ class Renderer;
 enum class WalkKind : int {
     Pavement = 0,   // down the side of a road
     Corner,         // round the outside of a junction
-    Crossing        // over the asphalt
+    Crossing,       // over the asphalt
+    Plaza           // between pavements across a pedestrian-only block
 };
 
 // A point on the pavement. Everything about it is provenance - which kerb of
@@ -100,6 +101,7 @@ class WalkNet {
 public:
     // `pavement` is how far the middle of the footway sits outside the asphalt.
     void build(const RoadNet& net, float pavement = 1.7f);
+    bool addPlazaLink(const Vec3& start, const Vec3& end, WalkKind joinKind = WalkKind::Pavement);
     void clear();
     // Ages the live crossing flags. Called once a frame by whoever owns it.
     void decay(float dt);
@@ -151,6 +153,7 @@ private:
     float m_pavement = 1.7f;
     std::vector<WalkNode> m_nodes;
     std::vector<WalkEdge> m_edges;
+    std::vector<int> m_plazaEdges;
     std::vector<Crossing> m_cross;
     std::vector<std::vector<int>> m_adj;    // edges per node
 };

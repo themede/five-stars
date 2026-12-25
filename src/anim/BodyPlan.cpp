@@ -120,6 +120,12 @@ const Curve kChestWide = {
 const Curve kChestGirth = {
     { 0.5640f, 0.5392f, 0.5210f, 0.4970f, 0.4849f, 0.4812f, 0.4832f, 0.4901f, 0.5041f, 0.5213f, 0.5476f },
     { 0.5675f, 0.5360f, 0.5153f, 0.4933f, 0.4853f, 0.4853f, 0.4861f, 0.4901f, 0.5000f, 0.5135f, 0.5387f }};
+// Front to back at the nipples. A tape and callipers disagree here from study
+// to study, but every one of them finds the same share of the girth from two
+// years to twenty, and a girl's grows with her breast.
+const Curve kChestDeep = {
+    { 0.1356f, 0.1297f, 0.1253f, 0.1195f, 0.1153f, 0.1131f, 0.1136f, 0.1152f, 0.1185f, 0.1226f, 0.1287f },
+    { 0.1359f, 0.1283f, 0.1234f, 0.1181f, 0.1134f, 0.1125f, 0.1120f, 0.1166f, 0.1235f, 0.1299f, 0.1388f }};
 const Curve kWaistWide = {
     { 0.1772f, 0.1715f, 0.1672f, 0.1570f, 0.1537f, 0.1533f, 0.1530f, 0.1521f, 0.1529f, 0.1553f, 0.1614f },
     { 0.1861f, 0.1731f, 0.1659f, 0.1589f, 0.1576f, 0.1584f, 0.1599f, 0.1629f, 0.1667f, 0.1703f, 0.1728f }};
@@ -215,7 +221,7 @@ float depthFor(float g, float w, float q) {
 
 // What a tape and a pair of callipers find on this person, metres.
 struct Tape {
-    float hips, hipsWide, waist, waistWide, chest, chestWide, neck;
+    float hips, hipsWide, waist, waistWide, chest, chestWide, chestDeep, neck;
     float arm, forearm, wrist, thigh, calf, ankle;
     float hand, handWide, foot, footWide, headWide, headLong;
 };
@@ -233,6 +239,7 @@ Tape measure(const Who& w, const BodySpec& who) {
     t.waistWide = w.girth(kWaistWide, 0.55f) * belly;
     t.chest     = w.girth(kChestGirth, 0.47f) * (0.5f + 0.5f * yoke);
     t.chestWide = w.girth(kChestWide, 0.30f) * yoke;
+    t.chestDeep = w.girth(kChestDeep, 0.63f);
     t.neck      = w.girth(kNeckGirth, 0.33f);
     t.arm       = w.girth(kArmGirth, 0.65f) * limb;
     t.forearm   = w.girth(kForearmGirth, 0.42f) * limb;
@@ -274,9 +281,10 @@ float typicalBmi(float age, float female) {
 }
 
 float bmiFor(const BodySpec& who) {
+    if (who.bmi > 0.0f) return clampf(who.bmi, 10.0f, 60.0f);
     // Grown: 5 either way per unit of build, as in makePhysique. A child's
     // range is narrower, and narrower still on the thin side.
-    const float build = clampf(who.build, -1.4f, 1.6f);
+    const float build = clampf(who.build, -1.4f, 5.0f);
     const float grown = smoothstep01((who.age - 6.0f) / 14.0f);
     return typicalBmi(who.age, who.female) + 5.0f * build * lerpf(build > 0.0f ? 0.62f : 0.40f, 1.0f, grown);
 }
@@ -369,14 +377,18 @@ BodyPlan planFor(const BodySpec& who) {
     // --- flesh ---------------------------------------------------------------
     // Along a bone it follows the bone; around it, the tape against the tape on
     // the man the mesh is.
-    const float hipsW  = t.hipsWide / m.hipsWide, waistW = t.waistWide / m.waistWide, chestW = t.chestWide / m.chestWide;
+    const float hipsW  = t.hipsWide / m.hipsWide, waistW = t.waistWide / m.waistWide;
     const float hipsD  = depthFor(t.hips / m.hips, hipsW, 1.40f);
     const float waistD = depthFor(t.waist / m.waist, waistW, 1.35f);
-    const float chestD = depthFor(t.chest / m.chest, chestW, 1.40f);
+    // The chest was measured all three ways, by different people. Breadth and
+    // depth say how round it is; two thirds of what they miss of the girth is theirs.
+    const float wide = t.chestWide / m.chestWide, deep = t.chestDeep / m.chestDeep;
+    const float share = std::pow(t.chest / m.chest / (0.55f * wide + 0.45f * deep), 0.667f);
+    const float chestW = wide * share, chestD = deep * share;
     const float neckG  = t.neck / m.neck, armG = t.arm / m.arm, thighG = t.thigh / m.thigh;
     const float foreG  = 0.8f * t.forearm / m.forearm + 0.2f * t.wrist / m.wrist;
     const float shinG  = 0.8f * t.calf / m.calf + 0.2f * t.ankle / m.ankle;
-    const float handW  = t.handWide / m.handWide, footW = t.footWide / m.footWide;
+    const float handW  = t.handWide / m.handWide, handK = t.hand / m.hand, footW = t.footWide / m.footWide;
 
     p.at(BodyZone::Pelvis)   = Vec3(hipsW, trunkK, hipsD);
     p.at(BodyZone::Belly)    = Vec3(waistW, trunkK, waistD);
@@ -389,11 +401,13 @@ BodyPlan planFor(const BodySpec& who) {
                                     0.5f * (armG + trunkK), 0.5f * (armG + chestD));
     p.at(BodyZone::UpperArm) = Vec3(armG, p.upperArm / ref.upperArm, armG);
     p.at(BodyZone::Forearm)  = Vec3(foreG, p.forearm / ref.forearm, foreG);
-    p.at(BodyZone::Hand)     = Vec3(handW, p.hand / ref.hand, handW);
+    p.at(BodyZone::Hand)     = Vec3(2.0f * handW - handK, p.hand / ref.hand, handW);     // see BodyPlan::flesh
     p.at(BodyZone::Thigh)    = Vec3(thighG, (p.hipY - p.kneeY) / (ref.hipY - ref.kneeY), thighG);
     p.at(BodyZone::Shin)     = Vec3(shinG, (p.kneeY - p.ankleY) / (ref.kneeY - ref.ankleY), shinG);
     p.at(BodyZone::Foot)     = Vec3(footW, p.ankleY / ref.ankleY, p.ballZ / ref.ballZ);
     p.at(BodyZone::Toe)      = p.at(BodyZone::Foot);
+    // As far as the mesh stretches: a body of three hundred kilos, no less.
+    for (Vec3& f : p.flesh) { f.x = std::min(f.x, 2.45f); f.z = std::min(f.z, 2.45f); }
     return p;
 }
 

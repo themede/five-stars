@@ -32,6 +32,7 @@
 // Depth prepass geometry: rgb world normal, a view space depth, single sampled.
 // Water is deliberately NOT in that prepass - it needs to read what is behind it.
 Texture2D gScenePrepass : register(t6);
+Texture2D<float4> gOpaqueScene : register(t16);
 
 struct VSIn
 {
@@ -64,14 +65,17 @@ LocalWave localiseWave(int i, float depth)
 
     o.dir = dir; o.k = k0; o.amp = amp0; o.breaking = 0.0;
 
-    const float g = gWaterParams2.x;
     const float d = max(depth, 0.02);
     if (k0 * d > 3.0) return o;                 // deep water: nothing happens
 
-    // w^2 = g k tanh(k d), by fixed point from the deep water k.
-    float k = k0;
-    [unroll] for (int it = 0; it < 4; ++it)
-        k = w * w / (g * max(tanh(max(k * d, 1e-4)), 1e-4));
+    float q = k0 * d;
+    float u = sqrt(q * (1.0 + q));
+    [unroll] for (int it = 0; it < 3; ++it)
+    {
+        float t = tanh(u);
+        u -= (u*t - q) / max(.0001,t + u*(1.0-t*t));
+    }
+    float k = u/d;
     o.k = k;
 
     const float c0 = w / max(k0, 1e-5);
@@ -102,8 +106,59 @@ LocalWave localiseWave(int i, float depth)
     // and it starts tearing along the crest a little before that.
     const float hMax = 0.5 * gWaterParams2.y * max(depth, 0.0);
     o.breaking = saturate((o.amp / max(hMax, 1e-4) - 0.62) * 2.2);
-    o.amp = min(o.amp, hMax);
+    float share=saturate(2.828427*amp0 / max(.0001,gSurf.y));
+    o.amp = min(o.amp, hMax*share);
     return o;
+}
+
+float wavePhase(int i, float2 p, float depth)
+{
+    float4 w = gWaveA[i];
+    float phase = w.w * dot(w.xy,p) + gWaveB[i].y;
+    float q = max(depth,0.0)*w.w;
+    float invSlope = min(10.0, gShoreB.x / max(1.0,gShore.w));
+    return phase - dot(w.xy,gShore.xy)*invSlope*1.6*(1-sqrt(q/(1+q)))*saturate(1-q/3);
+}
+
+// Same damped packet as Water::sampleRipples. Heights are applied on the
+// grid and the sharp normal is evaluated per pixel to preserve narrow wakes.
+float4 wakeSample(float2 p, float depth)
+{
+    float4 result = 0;
+    if (depth <= 0 || any(p<gWakeBounds.xy) || any(p>gWakeBounds.zw)) return result;
+    [loop] for (int j=0; j<(int)gSurf.w; ++j)
+    {
+        float4 r = gImpulses[j];
+        float2 delta = p - r.xy;
+        float4 track = gWakes[j];
+        float fade = r.w*saturate(depth*4)*saturate(r.z*12)*saturate((3-r.z)*3);
+        if (track.z>0)
+        {
+            float2 lateral = float2(track.y,-track.x);
+            float u = dot(delta,track.xy)/track.w;
+            if (abs(u)>2.6) continue;
+            float v = dot(delta,lateral);
+            float side = sqrt(v*v+.0025);
+            float d = side-.20-r.z*track.z;
+            if (d>1.2) continue;
+            float env = fade*exp(-u*u-1.05*r.z);
+            float a = env*exp(-10*d*d);
+            float wave = a*cos(12*d);
+            float slope = -12*a*sin(12*d)-20*d*wave;
+            float2 derivative = track.xy*(-2*u*wave/track.w) + lateral*(slope*v/side);
+            result += float4(-derivative,wave,22*a+18*env*exp(-4.5*v*v));
+            continue;
+        }
+        if (dot(delta,delta)>41) continue;
+        float radius = sqrt(dot(delta,delta)+.0025);
+        float d = radius-.12-r.z*1.65;
+        if (abs(d)>1.2) continue;
+        float a = fade*exp(-r.z*1.4-d*d*8);
+        float wave = a*sin(d*13);
+        float slope = a*13*cos(d*13)-16*d*wave;
+        result += float4(-delta*slope/radius,wave,abs(slope)*1.4);
+    }
+    return result;
 }
 
 // The surface over the parametric point p. Mirror of Water::sample(), minus the
@@ -113,7 +168,7 @@ LocalWave localiseWave(int i, float depth)
 // root - and this is what decides which waves the mesh can still carry.
 float gridCell(float dist)
 {
-    return max(0.55, 0.28 * sqrt(max(dist, 0.0)));
+    return sqrt(.0196 + .00952*dist) + 2.5*smoothstep(18,65,dist);
 }
 
 void evalSurface(float2 p, float depth, float cell, out float3 disp, out float3 nrm,
@@ -121,12 +176,13 @@ void evalSurface(float2 p, float depth, float cell, out float3 disp, out float3 
 {
     disp = float3(p.x, gWaterParams.x, p.y);
     float nx = 0.0, nz = 0.0, fold = 0.0, brk = 0.0, ampSum = 0.0;
+    float2 oldCrests = 0;
 
     const int count = (int)gWaterParams.w;
     [loop] for (int i = 0; i < count; ++i)
     {
         LocalWave lw = localiseWave(i, depth);
-        const float w = gWaveB[i].x, ph = gWaveB[i].y, steep = gWaveB[i].z;
+        const float steep = gWaveB[i].z;
 
         // Geometric LOD. A wave shorter than a few cells cannot be drawn by
         // this mesh - it aliases into moire instead - so it is faded out. The
@@ -137,7 +193,7 @@ void evalSurface(float2 p, float depth, float cell, out float3 disp, out float3 
         if (lod <= 0.001) continue;
 
         const float amp = lw.amp * lod;
-        const float theta = lw.k * dot(lw.dir, p) - w * gWaterParams.y + ph;
+        const float theta = wavePhase(i,p,depth);
         const float S = sin(theta), C = cos(theta);
         const float wa = lw.k * amp;
 
@@ -147,7 +203,10 @@ void evalSurface(float2 p, float depth, float cell, out float3 disp, out float3 
         nz -= lw.dir.y * wa * C;
         fold += steep * wa * S;
         brk = max(brk, lw.breaking * lod);
-        ampSum += lw.amp;
+        ampSum += amp;
+        // Reconstruct two earlier states of this patch. The broken crest
+        // leaves aerated water behind as it peels away towards the beach.
+        if (depth<5) oldCrests += amp*sin(theta+gWaveB[i].x*float2(.52,1.15));
     }
 
     // Foam is on the CREST, not on the whole wave: white water is the top of a
@@ -159,7 +218,9 @@ void evalSurface(float2 p, float depth, float cell, out float3 disp, out float3 
     if (depth > 0.01)
         brk = max(brk, saturate((2.0 * ampSum /
                                  max(gWaterParams2.y * depth, 1e-3) - 0.70) * 2.0));
-    brk *= crest;
+    float2 past = saturate(oldCrests/max(.55*ampSum,.05));
+    float wash = max(past.x*.76,past.y*.48)*(1-smoothstep(3,5,depth));
+    brk *= max(crest,wash);
 
     // The swash: a broken wave runs up the sand and drains back, one
     // oscillation at the peak period. Capped by the CPU at the land plane.
@@ -168,23 +229,76 @@ void evalSurface(float2 p, float depth, float cell, out float3 disp, out float3 
         const float runUp = gWaterParams2.z;
         const float dist = waterShoreDist(p);
         const float shape = exp(-max(depth, 0.0) / 0.9);
-        const float sw = sin(gWaveB[0].x * gWaterParams.y - dist * 0.10 + gWaveB[0].y);
+        const float sw = sin(gSurf.x + dist*.58 + .62*sin(dot(p,float2(gShore.y,-gShore.x))*.47));
         disp.y += runUp * sw * shape;
         // Only the last metre of water: the sheet running up the sand is thin
         // and white, the water it came from is not.
         brk = max(brk, exp(-max(depth, 0.0) / 0.45) * saturate(0.35 + 0.65 * sw));
     }
 
+    if (gSurf.w > .5) disp.y += wakeSample(disp.xz,depth).z;
     nrm = normalize(float3(nx, 1.0 - fold, nz));
     foam = saturate(brk + saturate((fold - 0.72) * 3.0));
 }
 
+// A central plume and a crown of twelve jets. Travel along each jet
+// follows gravity. Pressure variations propagate downstream at flow speed.
+VSOut fountainVertex(VSIn v)
+{
+    VSOut o = (VSOut)0;
+    float t = gWaterParams.y;
+    if (v.pos.y > .5)
+    {
+        float id = v.uv.x;
+        float u = saturate(v.pos.y - 1);
+        bool high = id >= 12;
+        float angle = high ? (id-12)*.897598 : id*.523599;
+        float2 D = float2(cos(angle),sin(angle));
+        float launch = t - u*(high ? 1.31 : .88);
+        float h = (high ? 2.06 : .86) * (1+.074*sin(launch*3.3+id*1.25)+.024*sin(launch*10+id));
+        float reach = high ? .89+.24*sin(id*1.7+launch*2.8) : 1.21;
+        float r0 = high ? .035 : .41;
+        float y0 = high ? .645 : .46;
+        float y = lerp(y0,gBasin.z-.035,u) + 4*h*u*(1-u);
+        float2 q = D*(r0+reach*u)+gWind.xz*.011*u*u;
+        float3 axis = normalize(float3(D.x*reach,gBasin.z-.035-y0+4*h*(1-2*u),D.y*reach));
+        float3 side = float3(-D.y,0,D.x);
+        float3 n = v.nrm.x*side + v.nrm.z*cross(axis,side);
+        float wobble = .17*sin(launch*48+id*2) + .18*sin(launch*91+id);
+        float width = (high ? .021 : .023) * (1+wobble+.52*u);
+        o.wpos = float3(gBasin.x+q.x,y,gBasin.y+q.y) + n*width;
+        o.nrm = n;
+        o.info = float4(u, -1, launch, 0);
+    }
+    else
+    {
+        float2 q = v.pos.xz;
+        float r = length(q);
+        float h = .008*sin(19*r-t*6.2) + .005*cos(dot(q,float2(12,16))+t*4.3);
+        o.wpos = float3(q.x+gBasin.x,gBasin.z+h,q.y+gBasin.y);
+        o.nrm = float3(0,1,0);
+        o.info = float4(0,gBasin.z,0,0);
+    }
+    o.info.w = dot(o.wpos-gCamPos.xyz,gCamFwd.xyz);
+    o.clip = mul(float4(o.wpos,1),gViewProj);
+    return o;
+}
+
 VSOut VSMain(VSIn i)
 {
+    if (gDetailParams.x>.5) return fountainVertex(i);
     // The grid is built around the origin and moved onto the camera by gWorld.
     float2 p = mul(float4(i.pos, 1.0), gWorld).xz;
 
     const float bed = waterBed(p);
+    if (bed >= 0) {
+        VSOut land = (VSOut)0;
+        land.wpos=float3(p.x,gWaterParams.x,p.y);
+        land.clip=mul(float4(land.wpos,1),gViewProj);
+        land.nrm=float3(0,1,0);
+        land.info=float4(0,gWaterParams.x,0,dot(land.wpos-gCamPos.xyz,gCamFwd.xyz));
+        return land;
+    }
     const float depth = gWaterParams.x - bed;
 
     // The cell size is a property of where this vertex is, not of the camera
@@ -203,20 +317,16 @@ VSOut VSMain(VSIn i)
 }
 
 // ------------------------------------------------------------- ripples ------
-// Everything finer than the grid, as a gradient added to the normal. Three
-// scrolling sine waves rather than a texture: no asset, no tiling, and the
-// amplitude can follow the wind straight out of the weather constants.
-// The sky in the surface. Water is ONE smooth dielectric interface, so it does
-// not need the split-sum LUT the rest of the engine shades with: Schlick
-// against the prefiltered environment is exact for it, and - unlike the LUT,
-// whose low grazing corner is where its resolution runs out - it keeps working
-// at the two or three degrees that most of a sea is seen at. Getting that wrong
-// is what makes a sea read as tarmac.
+// Sky reflected by a dielectric interface. Average the two polarizations
+// at the actual angle of incidence, including grazing rays.
 float3 reflectEnv(float3 N, float3 V, float rough, out float fres)
 {
     const float NoV = saturate(dot(N, V));
-    // F0 = 0.02 for water against air, and it goes to one at the horizon.
-    fres = 0.02 + 0.98 * pow(1.0 - NoV, 5.0);
+    const float eta=.75019;
+    float ct=sqrt(1-eta*eta*(1-NoV*NoV));
+    float rs=(eta*NoV-ct)/(eta*NoV+ct);
+    float rp=(NoV-eta*ct)/(NoV+eta*ct);
+    fres=.5*(rs*rs+rp*rp);
 
     float3 R = reflect(-V, N);
     // A ripple can point the reflection below the horizon, where the captured
@@ -225,166 +335,347 @@ float3 reflectEnv(float3 N, float3 V, float rough, out float fres)
     R.y = max(R.y, 0.015);
 
     const float lod = rough * max(gIblParams.x - 1.0, 0.0);
-    return gSpecular.SampleLevel(gIblSamp, normalize(R), lod).rgb * fres * gIblParams.y;
+    return gSpecular.SampleLevel(gIblSamp, normalize(R), lod).rgb * gIblParams.y;
 }
 
-float3 rippleNormal(float3 N, float2 p, float t, float strength)
+// World-space ripples. Turn the short waves into roughness before they
+// become smaller than one pixel, and advect the modulation with the flow.
+float2 waterDetail(float2 p, float scale, float t)
 {
-    float2 grad = 0.0;
-    [unroll] for (int i = 0; i < 3; ++i)
+    float2 uv = p / scale;
+    return cloudNoise(float3(uv.x, .24 + t*.013, uv.y));
+}
+
+// Two independent slopes from a smoothly interpolated vector lattice.
+float2 chopHash(float2 id)
+{
+    float3 s=frac(id.xyx*float3(.1031,.11369,.13787));
+    s+=dot(s,s.yzx+19.19);
+    return frac((s.xx+s.yz)*s.zy)-.5;
+}
+
+float2 chopNoise(float2 uv)
+{
+    float2 cell=floor(uv), f=frac(uv);
+    f=f*f*(3-2*f);
+    return lerp(lerp(chopHash(cell),chopHash(cell+float2(1,0)),f.x),
+                lerp(chopHash(cell+float2(0,1)),chopHash(cell+1),f.x),f.y);
+}
+
+float2 rippleSlope(float2 p, float t, float wind, float2 dpdx, float2 dpdy)
+{
+    float2 drift=gDrift.xy;
+    float2 dir=gDrift.zw;
+    float2 bend=chopNoise((p-drift*1.24)*.87);
+    float2 q=p+.32*bend;
+    float2 swell=chopNoise((q-drift)*2.9);
+    float2 crossed=float2(q.x*.8+q.y*.6,q.y*.8-q.x*.6);
+    float2 curl=chopNoise((crossed-drift.yx*float2(-.35,.48))*7.3+.8*swell);
+    float pixel=max(length(dpdx),length(dpdy));
+    float2 grad=bend*.105 + swell*.179*(1-smoothstep(.06,.46,pixel))
+                + curl*.116*(1-smoothstep(.02,.16,pixel));
+    // World-fixed wave vectors. Changing wind redistributes the amplitudes
+    // instead of rotating the entire ocean around the world origin.
+    [unroll] for (int k=0;k<7;++k)
     {
-        float fi = (float)i;
-        float2 d = normalize(float2(sin(fi * 2.1 + 0.7), cos(fi * 1.7 - 0.3)));
-        float f = 3.1 * (1.0 + fi * 1.9);                  // radians per metre
-        float ph = dot(p, d) * f + t * (1.3 + fi * 0.9);
-        grad += d * (cos(ph) * f);
+        float f=float(k);
+        float2 axis=float2(cos(f*2.4+.42),sin(f*2.4+.42));
+        float freq=4.9*exp2(f*.65);
+        float phase=dot(q+.075*swell,axis)*freq-t*sqrt((9.81+.000074*freq*freq)*freq)+f*2.4;
+        float footprint=max(abs(dot(dpdx,axis)),abs(dot(dpdy,axis)));
+        float filter=1-smoothstep(.65,3.1,footprint*freq);
+        grad+=axis*cos(phase)*filter*(.032-.0025*f)*(.72+.62*dot(axis,dir));
     }
-    N.xz -= grad * strength;
-    return normalize(N);
+    return grad * (.64+.91*saturate(wind/10)) * (1+.38*bend.y);
+}
+
+// Elongated streaks of smoother water and collected foam drift with the
+// longshore current. Vary the width and break up the rows with gusts.
+float windStreak(float2 p,float t)
+{
+    float2 dir=gDrift.zw, side=float2(-dir.y,dir.x);
+    float2 flow=p-float2(gShore.y,-gShore.x)*gSurf.z*t-.31*gDrift.xy;
+    float2 lane=float2(dot(flow,side)*.41,dot(flow,dir)*.081);
+    float2 eddy=chopNoise(lane*.56);
+    float strength=chopNoise(lane+eddy*.69).x;
+    return (1-smoothstep(.025,.14,abs(strength)))*saturate(.68+eddy.y);
+}
+
+float2 rainSlope(float2 p, float time)
+{
+    float2 cp=p*2.7;
+    float2 id=floor(cp);
+    float3 random=frac(float3(id.xyx)*float3(.1031,.1030,.0973));
+    random+=dot(random,random.yzx+33.33);
+    random=frac((random.xxy+random.yzz)*random.zyx);
+    float2 delta=frac(cp)-(.34+.32*random.xy);
+    float phase=frac(time*(1.3+.58*random.z)+random.x);
+    float d=length(delta)+.0001;
+    float x=d-phase*.38;
+    return (delta/d)*cos(x*66)*.18*exp(-x*x*140)*(1-phase)*smoothstep(0,.08,phase);
+}
+
+float2 viewUV(float3 world)
+{
+    float4 clipPos=mul(float4(world,1),gViewProj);
+    return clipPos.xy / max(.001,clipPos.w) * float2(.5,-.5)+.5;
+}
+
+float edgeFade(float2 uv)
+{
+    float2 b=min(uv,1-uv);
+    return smoothstep(0,.055,min(b.x,b.y));
+}
+
+// Trace the reflected ray against opaque view depths. The environment
+// remains visible at the frame edge, off screen, or behind an occluder.
+float3 reflectedScene(float3 p, float3 ray, float3 env, float rough)
+{
+    if (gDetailParams.y < .5 || (gWaterParams.z>.5 ? -ray.y : ray.y)<.015) return env;
+    float last=0;
+    [loop] for (int j=1;j<=12;++j)
+    {
+        float travel=.12*j+.023*j*j*j;
+        float3 w=p+ray*travel;
+        float2 uv=viewUV(w);
+        float fade=edgeFade(uv);
+        if (fade<=0) break;
+        float z=gScenePrepass.SampleLevel(gAirClamp,uv,0).a;
+        float gap=dot(w-gCamPos.xyz,gCamFwd.xyz)-z;
+        if (z>0 && gap>0)
+        {
+            if (gap>travel-last+.45) break;
+            float lo=last,hi=travel;
+            [unroll] for (int k=0;k<4;++k) {
+                float mid=(lo+hi)*.5;
+                w=p+ray*mid;
+                float zv=gScenePrepass.SampleLevel(gAirClamp,viewUV(w),0).a;
+                if (zv>0 && zv<dot(w-gCamPos.xyz,gCamFwd.xyz)) hi=mid; else lo=mid;
+            }
+            float3 pointHit=p+ray*hi;
+            float2 hit=viewUV(pointHit);
+            float actual=gScenePrepass.SampleLevel(gAirClamp,hit,0).a;
+            float expected=dot(pointHit-gCamPos.xyz,gCamFwd.xyz);
+            fade *= 1-smoothstep(.08,.25+.02*hi,abs(actual-expected));
+            float3 colour=gOpaqueScene.SampleLevel(gAirClamp,hit,0).rgb;
+            return lerp(env,colour,fade*(1-saturate(rough*1.7)));
+        }
+        last=travel;
+    }
+    return env;
+}
+
+// Fine, non-periodic holes in the foam. The two displaced grids break up
+// the repeated pattern, while the larger patches travel with the current.
+float seaHash(float2 p)
+{
+    float3 s=frac(p.xyx*float3(.1031,.11369,.13787));
+    s+=dot(s,s.yzx+19.19);
+    return frac((s.x+s.y)*s.z);
+}
+
+float frothNoise(float2 uv)
+{
+    float2 cell=floor(uv);
+    float2 f=frac(uv);
+    f=f*f*(3-2*f);
+    return lerp(lerp(seaHash(cell),seaHash(cell+float2(1,0)),f.x),
+                lerp(seaHash(cell+float2(0,1)),seaHash(cell+1),f.x),f.y);
 }
 
 float4 PSMain(VSOut i) : SV_Target
 {
-    // Where the surface has fallen below the sea bed there is simply no water:
-    // that is the water line, and it moves with the swash on its own.
-    const float clearance = i.wpos.y - i.info.z;
-    clip(clearance - 0.002);
-
-    const float3 V = normalize(gCamPos.xyz - i.wpos);
-    const bool fromBelow = gWaterParams.z > 0.5;
-
-    float3 N = normalize(i.nrm);
-
-    // Ripple strength follows the wind, and rain flattens nothing - it stipples
-    // the surface, which is why the two add rather than blend. Both fade out
-    // with distance: a centimetre of relief thirty metres away is smaller than
-    // a pixel, and drawing it anyway is how a sea turns into television static.
-    const float dist = length(i.wpos - gCamPos.xyz);
-    const float detail = exp(-dist / 28.0);
-    const float wind = length(gWind.xyz);
-    const float rip = (0.0035 * (0.35 + saturate(wind / 12.0)) +
-                       0.0032 * gWaterParams2.w) * detail;
-    N = rippleNormal(N, i.wpos.xz, gWaterParams.y, rip);
-
-    // Rain on the sea: discrete expanding rings, not more wind chop. They
-    // share the same distance fade as the ripples so a storm far away does
-    // not turn the horizon into television static.
-    if (gWaterParams2.w > 0.002)
+    const bool pool = gDetailParams.x > .5;
+    float3 V=normalize(gCamPos.xyz-i.wpos);
+    float3 N=normalize(i.nrm);
+    float time=gWaterParams.y;
+    float2 p=i.wpos.xz;
+    float2 q=p-gBasin.xy;
+    float dist=length(i.wpos-gCamPos.xyz);
+    float wind=length(gWind.xz);
+    float2 dpdx=ddx(p), dpdy=ddy(p);
+    float pixel=max(length(dpdx),length(dpdy));
+    if (pool && i.info.y<0)
     {
-        float2 cp = i.wpos.xz * 1.85;
-        float2 cell = floor(cp);
-        float h = frac(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453);
-        float phase = frac(gWaterParams.y * 1.55 + h);
-        float2 fp = frac(cp) - 0.5;
-        float d = length(fp) + 1e-4;
-        float ring = sin((d - phase * 0.62) * 38.0) * exp(-d * 8.0) * (1.0 - phase);
-        N = normalize(N + float3(fp.x, 0.0, fp.y) / d * ring * 0.42 * gWaterParams2.w * detail);
+        if (dot(N,V)<0) N=-N;
+        float streak=.5+.5*sin(i.info.z*113+sin(i.info.z*71)*2);
+        float rim=pow(1-saturate(dot(V,N)),2);
+        float spec=pow(saturate(dot(reflect(-V,N),gLightDir.xyz)),32);
+        float3 reflected=gSpecular.SampleLevel(gIblSamp,reflect(-V,N),1).rgb;
+        float3 stream=lerp(gSky.rgb*float3(.36,.64,.81),reflected,.31+.48*rim);
+        stream+=gLightColor.rgb*(spec*2.1+.35*streak+.5*rim);
+        return float4(applyFog(stream,i.wpos),.46+.39*rim+.12*streak);
     }
 
-    // Normal LOD. Far away a whole wave is a few pixels across, and at a
-    // grazing angle the Fresnel term swings from 4% to 100% across it - which
-    // prints the wave field onto the screen as banding. Flattening the normal
-    // with distance is the geometric half of the same argument the roughness
-    // ramp below makes: what the surface does below a pixel belongs in the
-    // roughness, not in the normal.
-    // From underneath it matters far more: the whole surface is seen at a
-    // grazing angle at once, and the underside is a mirror, so any relief left
-    // in the normal becomes a screen full of interference.
-    const float lodRange = fromBelow ? 14.0 : 55.0;
-    const float shapeLod = exp(-length(i.wpos.xz - gCamPos.xz) / lodRange);
-    N = normalize(lerp(float3(0, 1, 0), N, 0.15 + 0.85 * shapeLod));
-    if (fromBelow) N = -N;
-
-    // ---- how much water is in front of what is behind it -------------------
-    // The prepass holds the sea bed's view depth; the difference is the length
-    // of the path the light took through the water. It clears to zero, which
-    // means sky - there the water is as deep as it can be.
-    const float sceneZ = gScenePrepass.Load(int3((int2)i.clip.xy, 0)).a;
-    float path = (sceneZ > 0.0) ? max(sceneZ - i.info.w, 0.0) : 60.0;
-    // At a grazing angle the same water column is much longer than the vertical
-    // depth, which is exactly why a lake goes opaque towards the far shore.
-    path = min(path, 60.0);
-
-    const float3 ext = gWaterAbsorb.rgb + 0.085;
-    const float3 T = exp(-ext * path);
-    const float opacity = 1.0 - dot(T, float3(0.30, 0.45, 0.25));
-
-    // ---- the water body ----------------------------------------------------
-    // Light that went in, bounced around and came back out: the radiance of a
-    // column of water deep enough to see nothing through. How much of it
-    // actually reaches the eye is the alpha below - the blend does that mixing,
-    // so it must NOT be applied here as well.
-    const float ndl = saturate(dot(float3(0, 1, 0), gLightDir.xyz));
-    const float3 skyLight = gSky.rgb * 0.55 + gLightColor.rgb * (0.55 * ndl);
-    float3 body = gWaterTint.rgb * skyLight * 3.6;
-
-    // Sunlight scattered forward through the crest of a wave: the reason a
-    // backlit swell glows green along its top edge.
-    const float through = pow(saturate(dot(-V, gLightDir.xyz)), 4.0);
-    body += gWaterTint.rgb * gLightColor.rgb * through * saturate(i.wpos.y - gWaterParams.x) * 1.6;
-
-    // ---- reflection and the sun --------------------------------------------
-    // Distance roughens the surface, because the ripples it can no longer draw
-    // have not gone anywhere - they are still scattering the reflection, only
-    // now below the size of a pixel. That is what a roughness IS.
-    const float rough = lerp(0.14, gWaterTint.w, detail);
-    Surface s = makeSurface(N, i.wpos, float3(0, 0, 0), rough, 0.0, 1.0);
-    const float sh = shadowFactor(i.wpos, N, saturate(dot(N, gLightDir.xyz)));
-
-    float fres = 0.02;
-    float3 c;
-    if (!fromBelow)
-    {
-        // Above: the sky in the surface, the sun's own glitter path, and the
-        // light that came back out of the water underneath it.
-        const float3 mirror = reflectEnv(N, V, rough, fres);
-        c = body * (1.0 - fres) + mirror;
-        c += directLight(s, gLightDir.xyz, gLightColor.rgb, sh);
-        c += evalPunctualLights(s, i.wpos);          // lamps on the water at night
+    float clearance = pool ? i.wpos.y : i.wpos.y-waterBed(p);
+    clip(pool ? gBasin.w-length(q) : clearance-.002);
+    const bool fromBelow=!pool && gWaterParams.z>.5;
+    const float detail=exp(-dist/45);
+    float foam=i.info.x;
+    float2 grad=rippleSlope(p,time,wind,dpdx,dpdy);
+    float slick=0;
+    if (!pool) {
+        slick=windStreak(p,time)*smoothstep(1.5,7,wind)*(1-smoothstep(40,96,dist));
+        grad*=1-.52*slick;
     }
+    if (pool)
+    {
+        float radius=length(q)+.0001;
+        float angle=atan2(q.y,q.x);
+        float jet=round(angle*1.9098593)*.5235988;
+        float2 delta=q-1.62*float2(cos(jet),sin(jet))-gWind.xz*.011;
+        float r=length(delta)+.0001;
+        grad = grad*.68 + q/radius*.095*cos(19*radius-time*6.2)
+             + delta/r*(.27*cos(r*35-time*12)*exp(-r*3.2));
+        foam=exp(-r*r*28)*.97+exp(-abs(radius-.91)*8)*.56;
+    }
+    else if (gSurf.w>.5)
+    {
+        float4 wake=wakeSample(p,i.info.y);
+        grad -= wake.xy;
+        foam=max(foam,1.32*(1-exp(-wake.w*1.5)));
+    }
+    if (gWaterParams2.w>.001 && pixel<.065)
+        grad+=rainSlope(p,time)*gWaterParams2.w*(1-smoothstep(.02,.065,pixel));
+    N.xz-=grad;
+    N=normalize(N);
+    float shapeLod=exp(-dist/(fromBelow ? 18.0 : 130.0));
+    N=normalize(lerp(float3(0,1,0),N,.28+.72*shapeLod));
+    if (fromBelow) N=-N;
+    float rough=lerp(.21,gWaterTint.w,detail)+.03*saturate(wind/12)+.03*gWaterParams2.w;
+    rough*=1-.29*slick;
+    float sh=shadowFactor(i.wpos,N,saturate(dot(N,gLightDir.xyz)));
+    float3 sun=gLightColor.rgb*sh;
+    float3 light=gSky.rgb*.59+sun*(.48*saturate(gLightDir.y)+.10);
+    if (fromBelow)
+    {
+        // Exact unpolarised Fresnel transmission from water into air.
+        // At the critical angle both polarizations become fully reflective.
+        float ci=saturate(dot(N,V));
+        const float eta=1.333;
+        float ct2=1-eta*eta*(1-ci*ci);
+        float ct=sqrt(max(0,ct2));
+        float rs=(eta*ci-ct)/max(.0001,eta*ci+ct);
+        float rp=(ci-eta*ct)/max(.0001,ci+eta*ct);
+        float window=(1-.5*(rs*rs+rp*rp))*smoothstep(0,.021,ct2);
+        float3 refr=normalize(-V*eta+N*(eta*ci-ct));
+        float3 sky=gSpecular.SampleLevel(gIblSamp,refr,.32+rough*1.9).rgb*gIblParams.y;
+        float alignment=saturate(dot(refr,gLightDir.xyz));
+        sky+=sun*(.46*pow(alignment,12)+3.7*pow(alignment,260)+16*pow(alignment,1840));
+        // Outside Snell's window the underside mirrors the submerged bed.
+        float3 returning=reflect(-V,N);
+        float travel=clamp(i.info.y/max(.04,-returning.y),0,42);
+        float2 bedXZ=p+returning.xz*travel;
+        float focus=waterCaustics(bedXZ,time);
+        float3 bottom=float3(.24,.31,.22)*light*(.53+focus*.72);
+        float3 mirror=lerp(gWaterTint.rgb*light*1.3,bottom,exp(-travel*(gWaterAbsorb.rgb+.085)));
+        mirror *= .74+.52*saturate(N.y*-.75+N.z*.42);
+        mirror += sun*float3(.03,.17,.21)*pow(saturate(1+returning.y),4);
+        // The reflected bed and fish are already attenuated on the way
+        // to the eye. Only blend screen hits after the fallback is fogged.
+        float3 colour=applyFog(lerp(mirror,sky,window),i.wpos);
+        if (window<.92 && dist<14 && returning.y<-.08) {
+            float3 reflected=reflectedScene(i.wpos,returning,colour,rough);
+            colour=lerp(colour,reflected,(1-window)*.74*(1-smoothstep(7,14,dist)));
+        }
+        if (foam>.02 && dist<18) {
+            float2 churn=p-float2(gShore.y,-gShore.x)*gSurf.z*time;
+            float2 lens=waterDetail(churn,5.3,time);
+            float bubbles=frothNoise(churn*9+1.6*lens+grad);
+            float aerated=smoothstep(.36,.91,.64*bubbles+.36*lens.x+.34*foam);
+            float3 glow=light*float3(.36,.64,.64)*exp(-dist*(gWaterAbsorb.rgb+.065));
+            colour=lerp(colour,glow,saturate(foam)*aerated*(1-smoothstep(7,18,dist)));
+        }
+        return float4(colour,1);
+    }
+
+    uint width,height;
+    gScenePrepass.GetDimensions(width,height);
+    float2 uv=i.clip.xy/float2(width,height);
+    float sceneZ=gScenePrepass.Load(int3((int2)i.clip.xy,0)).a;
+    float cosine=max(.12,dot(-V,gCamFwd.xyz));
+    float path=sceneZ>0 ? clamp((sceneZ-i.info.w)/cosine,0,60) : 60;
+    float3 behind=0;
+    if (gDetailParams.y>.5)
+    {
+        // Perturb only rays that still terminate behind this water pixel.
+        // Otherwise a foreground hand or parapet would bleed into the pool.
+        float3 flat=float3(0,1,0);
+        float3 bend=refract(-V,N,.7519)-refract(-V,flat,.7519);
+        // A second depth estimate limits the displacement to the nearest
+        // object reached. A distant bottom cannot drag a swimmer's outline
+        // along the whole refracted path.
+        float2 delta=viewUV(i.wpos+bend*min(path,2.6)*.69)-uv;
+        delta *= min(1,.022/max(.0001,length(delta)));
+        float2 hit=uv+delta;
+        float z1=gScenePrepass.SampleLevel(gAirClamp,hit,0).a;
+        float dz=max(0,z1-i.info.w);
+        hit=uv+delta*saturate(dz/max(.05,min(path,2.6)*cosine));
+
+        float hitZ=gScenePrepass.SampleLevel(gAirClamp,hit,0).a;
+        float valid=step(i.info.w+.01,hitZ)*edgeFade(hit)*smoothstep(.04,.25,path);
+        float2 sampleUV=lerp(uv,hit,valid);
+        behind=gOpaqueScene.SampleLevel(gAirClamp,sampleUV,0).rgb;
+        path=lerp(path,clamp((hitZ-i.info.w)/cosine,0,60),valid*.7);
+    }
+    float sediment=saturate(.79*gWaterParams2.w+.31*max(0,gSurf.y-1));
+    float3 ext=gWaterAbsorb.rgb*float3(.75,1,1)+float3(.09,.092,.126)+sediment*.12;
+    if (pool) ext=float3(1.92,.68,.56);
+    float3 T=exp(-ext*path);
+    float3 water=lerp(float3(.010,.078,.114),float3(.024,.235,.218),exp(-max(0,i.info.y)*.49));
+    water=lerp(water,float3(.098,.183,.156),sediment*exp(-max(0,i.info.y)*.34));
+    if (pool) water=float3(.022,.175,.197);
+    float3 body=water*light*2.2;
+    float through=pow(saturate(dot(-V,gLightDir.xyz)),4);
+    body+=float3(.035,.38,.27)*sun*through*saturate(i.wpos.y-gWaterParams.x)*1.6;
+    if (pool) behind+=waterCaustics(q,time)*sun*.24;
     else
     {
-        // Below: total internal reflection everywhere except a cone 48.6 deg
-        // wide, through which the whole sky is squeezed - Snell's window.
-        const float cosV = saturate(dot(N, V));
-        const float window = smoothstep(0.62, 0.72, cosV);
-        // Water to air, so eta is 1.33: past the critical angle refract()
-        // returns nothing, which is total internal reflection saying so.
-        const float3 refr = refract(-V, N, 1.33);
-        const float3 outDir = (dot(refr, refr) > 0.01) ? normalize(refr) : float3(0, 1, 0);
-        const float3 sky = skyColour(outDir);
-        const float3 mirror = gWaterTint.rgb * skyLight * 2.2 +
-                              gLightColor.rgb * pow(saturate(dot(reflect(-V, N), gLightDir.xyz)), 60.0);
-        c = lerp(mirror, sky, window);
-        // The underside is a mirror, so the surface reads as solid from here.
-        return float4(applyFog(c, i.wpos), 1.0);
+        // Light entering the back of a thin crest exits through its face.
+        float lip=smoothstep(.015,.32,i.wpos.y-gWaterParams.x)*saturate(path*.76);
+        float facing=saturate(dot(N.xz,V.xz)*2.8+.20);
+        body+=float3(.028,.37,.30)*(sun+.18*gSky.rgb)*lip*facing;
     }
 
-    // ---- foam ---------------------------------------------------------------
-    // Three sources, and they are all the same white water: breakers from the
-    // vertex shader, the swash line where the sheet runs thin, and the wind
-    // tearing the top off a steep crest.
-    float foam = i.info.x * gWaterAbsorb.w;
-    foam = max(foam, saturate(1.0 - clearance / 0.12) * 0.75);    // the thin edge
-    // Tear it up: foam is bubbles and streaks, and a smooth band of white is the
-    // one thing that reads as paint rather than as water. Two scales of the same
-    // pattern, one drifting faster than the other.
-    const float grain = waterCaustics(i.wpos.xz * 2.2, gWaterParams.y * 0.7) *
-                        (0.45 + 0.55 * waterCaustics(i.wpos.xz * 7.0, gWaterParams.y * 1.6));
-    foam = saturate(foam * saturate(0.10 + 1.15 * grain));
-
-    const float3 foamCol = (gSky.rgb * 0.45 + gLightColor.rgb * (0.65 * sh + 0.1)) * 1.15;
-    c = lerp(c, foamCol, foam);
-
-    // What reaches the eye: everything the water scattered or reflected, plus
-    // whatever is behind it, in the proportion the absorption and the Fresnel
-    // decide. At a grazing angle the surface is a mirror and nothing gets
-    // through it at all, which is the same `fres` the reflection just used.
-    float alpha = saturate(max(max(opacity, foam), fres));
-    // ... and the last centimetre of the sheet is transparent, so the water
-    // line is a wet edge rather than a cut polygon.
-    alpha *= saturate(clearance / 0.05);
-
-    c = applyFog(c, i.wpos);
-    return float4(c, alpha);
+    float fres;
+    float3 env=reflectEnv(N,V,rough,fres);
+    float3 R=reflect(-V,N);
+    if (dist<56 && fres>.025)
+        env=lerp(reflectedScene(i.wpos,R,env,rough),env,smoothstep(32,56,dist));
+    if (pool) fres=max(fres,.14);
+    float3 c=lerp(behind*T+body*(1-T),env,fres);
+    Surface s=makeSurface(N,i.wpos,float3(0,0,0),rough,0,1);
+    c+=directLight(s,gLightDir.xyz,sun,1)+evalPunctualLights(s,i.wpos);
+    // Residual foam moves along the coast and washes back between crests.
+    float2 flow=float2(gShore.y,-gShore.x)*gSurf.z;
+    float2 churn=p-flow*time+gShore.xy*(.35*sin(gSurf.x)+.12*time);
+    churn += .20*chopNoise(churn*.81-gDrift.xy*.49);
+    if (pool) churn=q;
+    if (!pool)
+    {
+        float edge=1-smoothstep(.02,.18,clearance);
+        float beach=exp(-max(i.info.y,0)/.56);
+        float froth=beach*(.42+.28*sin(gSurf.x+waterShoreDist(p)*.74));
+        float caps=smoothstep(.09,.37,1-N.y)*saturate((wind-4)/8);
+        foam=max(.74*foam,max(.84*edge,froth)+caps);
+        foam+=slick*(.12+.45*saturate(gSurf.y-.75))*saturate(.43+foam);
+        if (sceneZ>0) foam=max(foam,.58*(1-smoothstep(.04,.20,path)));
+    }
+    if (foam>.005)
+    {
+        float2 bubbles=waterDetail(churn,9,time);
+        float2 curl=churn+(.62*bubbles-.31)+grad*.26;
+        float2 fine=waterDetail(curl,2.65,time*1.6);
+        float patch=frothNoise(curl*3.8-fine*.72);
+        float holes=frothNoise(curl*12.5+fine*1.4-time*.37);
+        float specks=frothNoise(curl*48+holes*1.6);
+        float mask=.44*patch+.25*holes+.15*bubbles.y+.16*specks;
+        float density=smoothstep(.56,.68,mask+.38*foam-.15);
+        float lace=1-smoothstep(.014,.065,abs(holes-.54));
+        float frosted=saturate(foam)*(.065+.91*density+lace*.18);
+        float3 foamCol=(gSky.rgb*.69+sun*.67)*(.76+.48*specks);
+        c=lerp(c,foamCol,saturate(frosted*gWaterAbsorb.w));
+    }
+    // The transmitted light already contains the scene behind the surface.
+    return float4(applyFog(c,i.wpos),pool ? 1 : smoothstep(.002,.055,clearance));
 }

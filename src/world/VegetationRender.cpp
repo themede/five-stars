@@ -2,125 +2,61 @@
 //  VegetationRender.cpp - the plant meshes and the draws.
 //
 //  Separate from Vegetation.cpp so a headless test can grow a field, hang it
-//  on the wind and measure the lean without linking D3D. The meshes are unit
+//  on the wind and measure the lean without a renderer. The meshes are unit
 //  height; the instance scale is the plant.
 // =============================================================================
 #include "Vegetation.h"
 #include "../render/Renderer.h"
 #include "../render/MeshBuilder.h"
+#include <initializer_list>
 
 namespace pm {
 
 struct Vegetation::Draw {
     GpuMesh foliage[(int)PlantKind::Count];
-    GpuMesh canopy[(int)PlantKind::Count];
-    GpuMesh woody[(int)PlantKind::Count];
+    struct Woody {
+        GpuMesh wood, leaves;
+        void release() { wood.release(); leaves.release(); }
+    };
+    static constexpr int hedgeVariants = 3;
+    static constexpr int treeVariants = treeSpeciesCount * treeShapesPerSpecies;
+    Woody tree[treeVariants][3];
+    Woody hedge[hedgeVariants][3];
 };
 
 namespace {
 
-void appendBox(SimpleMeshData& dst, const Vec3& center, const Vec3& half, const Vec3& color) {
-    SimpleMeshData box;
-    MeshBuilder::buildBox(half, color, box);
-    const uint32_t base = (uint32_t)dst.verts.size();
-    dst.verts.reserve(dst.verts.size() + box.verts.size());
-    for (SimpleVertex v : box.verts) {
-        v.pos += center;
-        dst.verts.push_back(v);
+#include "StreetTrees.inl"
+
+#include "Hedges.inl"
+
+void buildBlades(SimpleMeshData& m, bool reed) {
+    ShapeNoise noise{42};
+    for (int i = 0; i < (reed ? 4 : 31); ++i) {
+        const Vec3 dir = radial(i*2.39996f);
+        const Vec3 t(dir.z,0,-dir.x);
+        const Vec3 base = dir*(.19f*noise.next());
+        const float h = i == 0 ? 1.f : .44f+.48f*noise.next();
+        const float w = reed ? .07f : .009f+.012f*noise.next();
+        const Vec3 color = (reed ? Vec3(.82f,.91f,.59f) :
+            lerp(Vec3(.24f,.49f,.16f),Vec3(.95f,.84f,.32f),noise.next()))*(.72f+.35f*noise.next());
+        const float bend = reed ? .14f : .16f+.25f*noise.next();
+        const int segments = reed ? 2 : 4;
+        // Two faces per curved blade so a reverse view sees its back.
+        for (float sign : {-1.f, 1.f}) {
+            const uint32_t first = (uint32_t)m.verts.size();
+            for (int j = 0; j <= segments; ++j) {
+                const float f = float(j)/segments;
+                const float width = w*(1.f-.92f*f*f);
+                const Vec3 mid = base + Vec3(0,h*f,0) + dir*(bend*f*f);
+                const Vec3 n = normalize(dir*h - Vec3(0,2.f*bend*f,0))*sign;
+                for (float s : {-1.f,1.f})
+                    vertex(m, mid+t*(s*sign*width), n, t*sign, color*(.4f+.8f*f), s*width,h*f);
+            }
+            for (int j=0; j<segments; ++j)
+                connect(m, first+2*j, first+2*j+2, 1);
+        }
     }
-    dst.idx.reserve(dst.idx.size() + box.idx.size());
-    for (uint32_t i : box.idx) dst.idx.push_back(base + i);
-}
-
-void appendCard(SimpleMeshData& dst, const Vec3& center, float w, float h,
-                const Vec3& color, float yaw, float pitch) {
-    SimpleMeshData box;
-    MeshBuilder::buildBox(Vec3(w, h, 0.012f), color, box);
-    const Quat q = Quat::rotY(yaw) * Quat::rotX(pitch);
-    const uint32_t base = (uint32_t)dst.verts.size();
-    dst.verts.reserve(dst.verts.size() + box.verts.size());
-    for (SimpleVertex v : box.verts) {
-        v.pos = rotate(q, v.pos) + center;
-        v.nrm = rotate(q, v.nrm);
-        const Vec3 t(v.tan[0] / 127.0f, v.tan[1] / 127.0f, v.tan[2] / 127.0f);
-        const Vec3 tw = rotate(q, t);
-        v.tan[0] = (int8_t)clampf(tw.x * 127.0f, -127.0f, 127.0f);
-        v.tan[1] = (int8_t)clampf(tw.y * 127.0f, -127.0f, 127.0f);
-        v.tan[2] = (int8_t)clampf(tw.z * 127.0f, -127.0f, 127.0f);
-        dst.verts.push_back(v);
-    }
-    dst.idx.reserve(dst.idx.size() + box.idx.size());
-    for (uint32_t i : box.idx) dst.idx.push_back(base + i);
-}
-
-// Four cards, irregular yaw, a little pitch. Three axis-aligned planes is a
-// plus; even spacing with a tilt is a crown the silhouette does not give away.
-void appendStar(SimpleMeshData& dst, const Vec3& center, float w, float h, const Vec3& color) {
-    appendCard(dst, center, w,          h,          color,                              0.00f * PI,  0.08f);
-    appendCard(dst, center, w * 0.88f,  h * 0.92f,  color * Vec3(0.92f, 0.96f, 0.90f),  0.28f * PI, -0.11f);
-    appendCard(dst, center, w * 0.80f,  h * 0.86f,  color * Vec3(0.86f, 0.93f, 0.82f),  0.54f * PI,  0.07f);
-    appendCard(dst, center, w * 0.74f,  h * 0.80f,  color * Vec3(0.80f, 0.90f, 0.76f),  0.79f * PI, -0.06f);
-}
-
-void buildCanopyMesh(PlantKind k, SimpleMeshData& out) {
-    out.verts.clear();
-    out.idx.clear();
-    switch (k) {
-    case PlantKind::Hedge:
-        appendBox(out, Vec3(0.00f, 0.50f, 0.00f), Vec3(0.42f, 0.46f, 0.42f), Vec3(0.70f, 0.78f, 0.58f));
-        appendBox(out, Vec3(0.16f, 0.62f, 0.08f), Vec3(0.22f, 0.28f, 0.22f), Vec3(0.64f, 0.74f, 0.52f));
-        appendBox(out, Vec3(-0.14f, 0.40f, -0.10f), Vec3(0.20f, 0.24f, 0.20f), Vec3(0.60f, 0.70f, 0.48f));
-        break;
-    case PlantKind::Sapling:
-        appendBox(out, Vec3( 0.00f, 0.78f,  0.00f), Vec3(0.38f, 0.24f, 0.38f), Vec3(0.62f, 0.72f, 0.48f));
-        appendBox(out, Vec3( 0.14f, 0.96f, -0.08f), Vec3(0.22f, 0.18f, 0.22f), Vec3(0.58f, 0.70f, 0.44f));
-        appendBox(out, Vec3(-0.14f, 0.66f,  0.12f), Vec3(0.20f, 0.16f, 0.20f), Vec3(0.54f, 0.66f, 0.40f));
-        appendBox(out, Vec3( 0.02f, 0.88f,  0.14f), Vec3(0.16f, 0.14f, 0.16f), Vec3(0.56f, 0.68f, 0.42f));
-        break;
-    default:
-        break;
-    }
-}
-
-void buildFoliageMesh(PlantKind k, SimpleMeshData& out) {
-    out.verts.clear();
-    out.idx.clear();
-    switch (k) {
-    case PlantKind::Grass:
-        appendBox(out, Vec3(0, 0.50f, 0), Vec3(0.045f, 0.50f, 0.012f), Vec3(1, 1, 1));
-        appendBox(out, Vec3(0, 0.48f, 0), Vec3(0.012f, 0.48f, 0.045f), Vec3(0.92f, 0.95f, 0.88f));
-        break;
-    case PlantKind::Reed:
-        appendBox(out, Vec3(0, 0.50f, 0), Vec3(0.018f, 0.50f, 0.018f), Vec3(1, 1, 1));
-        appendBox(out, Vec3(0, 0.96f, 0.02f), Vec3(0.04f, 0.05f, 0.012f), Vec3(0.85f, 0.80f, 0.45f));
-        break;
-    case PlantKind::Hedge:
-        appendStar(out, Vec3( 0.00f, 0.52f,  0.00f), 0.44f, 0.50f, Vec3(1, 1, 1));
-        appendStar(out, Vec3( 0.20f, 0.70f,  0.06f), 0.30f, 0.30f, Vec3(0.88f, 0.96f, 0.82f));
-        appendStar(out, Vec3(-0.18f, 0.62f, -0.08f), 0.26f, 0.26f, Vec3(0.80f, 0.92f, 0.72f));
-        appendStar(out, Vec3( 0.04f, 0.38f,  0.16f), 0.22f, 0.22f, Vec3(0.84f, 0.94f, 0.76f));
-        break;
-    case PlantKind::Sapling:
-        appendStar(out, Vec3( 0.00f, 0.70f,  0.00f), 0.32f, 0.22f, Vec3(1, 1, 1));
-        appendStar(out, Vec3( 0.24f, 0.86f, -0.12f), 0.24f, 0.17f, Vec3(0.92f, 0.98f, 0.86f));
-        appendStar(out, Vec3(-0.22f, 0.82f,  0.16f), 0.22f, 0.16f, Vec3(0.84f, 0.94f, 0.78f));
-        appendStar(out, Vec3( 0.08f, 1.02f,  0.04f), 0.20f, 0.15f, Vec3(0.90f, 0.96f, 0.82f));
-        appendStar(out, Vec3(-0.10f, 0.72f, -0.24f), 0.20f, 0.14f, Vec3(0.78f, 0.90f, 0.70f));
-        appendStar(out, Vec3( 0.16f, 0.76f,  0.20f), 0.18f, 0.13f, Vec3(0.86f, 0.93f, 0.76f));
-        appendStar(out, Vec3(-0.04f, 0.90f, -0.06f), 0.16f, 0.12f, Vec3(0.82f, 0.92f, 0.74f));
-        appendStar(out, Vec3( 0.12f, 0.58f, -0.08f), 0.15f, 0.11f, Vec3(0.74f, 0.88f, 0.68f));
-        break;
-    default:
-        break;
-    }
-}
-
-void buildWoodyMesh(PlantKind k, SimpleMeshData& out) {
-    out.verts.clear();
-    out.idx.clear();
-    if (k != PlantKind::Sapling) return;
-    appendBox(out, Vec3(0, 0.24f, 0), Vec3(0.070f, 0.24f, 0.070f), Vec3(0.46f, 0.32f, 0.20f));
-    appendBox(out, Vec3(0, 0.50f, 0), Vec3(0.048f, 0.10f, 0.048f), Vec3(0.42f, 0.30f, 0.18f));
 }
 
 } // namespace
@@ -133,44 +69,84 @@ Vegetation::~Vegetation() {
 
 bool Vegetation::createMeshes(Renderer& r) {
     if (!m_draw) m_draw = new Draw();
+    releaseMeshes();
     for (int i = 0; i < (int)PlantKind::Count; ++i) {
-        m_draw->foliage[i].release();
-        m_draw->canopy[i].release();
-        m_draw->woody[i].release();
+        SimpleMeshData leaves;
+        const PlantKind kind = (PlantKind)i;
+        if (kind != PlantKind::Grass && kind != PlantKind::Reed) continue;
+        buildBlades(leaves, kind == PlantKind::Reed);
+        m_draw->foliage[i] = r.createSimpleMesh(leaves.verts, leaves.idx);
+        if (!m_draw->foliage[i].indexCount) {
+            releaseMeshes();
+            return false;
+        }
     }
-    for (int i = 0; i < (int)PlantKind::Count; ++i) {
-        SimpleMeshData d;
-        buildFoliageMesh((PlantKind)i, d);
-        if (!d.idx.empty())
-            m_draw->foliage[i] = r.createSimpleMesh(d.verts, d.idx);
-        buildCanopyMesh((PlantKind)i, d);
-        if (!d.idx.empty())
-            m_draw->canopy[i] = r.createSimpleMesh(d.verts, d.idx);
-        buildWoodyMesh((PlantKind)i, d);
-        if (!d.idx.empty())
-            m_draw->woody[i] = r.createSimpleMesh(d.verts, d.idx);
+    auto upload = [&](auto& levels, auto build, int v) {
+        int lod = 0;
+        for (auto& t : levels) {
+            SimpleMeshData wood, leaves;
+            build(wood, leaves, v, lod++);
+            t.wood = r.createSimpleMesh(wood.verts, wood.idx);
+            t.leaves = r.createSimpleMesh(leaves.verts, leaves.idx);
+            if (!t.wood.indexCount || !t.leaves.indexCount) return false;
+        }
+        return true;
+    };
+    for (int v=0; v<Draw::hedgeVariants; ++v) {
+        if (!upload(m_draw->hedge[v], buildHedge, v)) {
+            releaseMeshes();
+            return false;
+        }
     }
-    return m_draw->foliage[0].indexCount > 0;
+    for (int v=0; v<Draw::treeVariants; ++v) {
+        if (!upload(m_draw->tree[v], buildTree, v)) {
+            releaseMeshes();
+            return false;
+        }
+    }
+    return true;
 }
 
 void Vegetation::releaseMeshes() {
     if (!m_draw) return;
-    for (int i = 0; i < (int)PlantKind::Count; ++i) {
-        m_draw->foliage[i].release();
-        m_draw->canopy[i].release();
-        m_draw->woody[i].release();
-    }
+    for (auto& foliage : m_draw->foliage) foliage.release();
+    for (auto& variant : m_draw->tree) for (auto& t : variant) t.release();
+    for (auto& variant : m_draw->hedge) for (auto& t : variant) t.release();
 }
 
 void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
     if (!m_draw) return;
     const float range2 = settings.drawRange * settings.drawRange;
-
-    auto worldOf = [](const Plant& p) {
-        return matScale(Vec3(p.radius * 2.0f, p.height, p.radius * 2.0f)) *
-               matFromQuatPos(p.sway.lean() * Quat::rotY(p.yaw), p.base);
+    const bool shadows = shadowPass && !r.inDepthPrepass();
+    auto visible = [&](const Plant& p, float d2) {
+        if (d2 > range2) return false;
+        if (p.kind != PlantKind::Sapling) return true;
+        // Include the tips of bent limbs when testing a shadow cascade.
+        const float extent = p.radius*1.78f + .29f*p.height;
+        return r.visibleBounds(p.base-Vec3(extent,.24f,extent),
+                               p.base+Vec3(extent,1.4f*p.height,extent),shadows);
     };
 
+    auto worldOf = [](const Plant& p) {
+        const Quat yaw = Quat::rotY(p.yaw);
+        return matScale(Vec3(p.radius * 2.0f, p.height, p.radius * 2.0f)) *
+               matFromQuatPos(p.kind == PlantKind::Sapling ? yaw : p.sway.lean() * yaw, p.base);
+    };
+    auto treePose = [](const Plant& p, bool leaves) -> TreePose {
+        if (p.kind != PlantKind::Sapling) return {};
+        const Vec3 tilt = p.sway.axis() * p.sway.bend();
+        return {tilt.x, tilt.z, p.flutter, float(int(p.species)) * (leaves ? 1.f : -1.f)};
+    };
+
+    auto woodyOf = [&](const Plant& p, float distance2) -> const Draw::Woody& {
+        if (p.kind == PlantKind::Hedge) {
+            const int v = int(std::fabs(p.base.x*7.1f + p.base.z*11.3f)) % Draw::hedgeVariants;
+            return m_draw->hedge[v][distance2 < 7*7 ? 0 : distance2 < 22*22 ? 1 : 2];
+        }
+        const int v = (int(p.species)-1)*treeShapesPerSpecies + p.treeShape;
+        return m_draw->tree[v][distance2 < sq(3.2f*p.height) ? 0 :
+                               distance2 < sq(7.5f*p.height) ? 1 : 2];
+    };
     if (!shadowPass) {
         Material bark;
         bark.roughness = 0.90f;
@@ -180,12 +156,12 @@ void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
         r.setSurface(m_barkSurf);
     }
     for (const Plant& p : m_plants) {
-        const GpuMesh& wood = m_draw->woody[(int)p.kind];
-        if (!wood.indexCount) continue;
+        if (p.kind != PlantKind::Sapling && p.kind != PlantKind::Hedge) continue;
         const float dx = p.base.x - viewPos.x;
         const float dz = p.base.z - viewPos.z;
-        if (dx * dx + dz * dz > range2) continue;
-        r.drawStatic(wood, worldOf(p), Vec3(1, 1, 1), shadowPass);
+        const float d2 = dx*dx + dz*dz;
+        if (!visible(p,d2)) continue;
+        r.drawStatic(woodyOf(p,d2).wood, worldOf(p), Vec3(1, 1, 1), shadowPass, 0, treePose(p,false));
     }
 
     if (!shadowPass) {
@@ -205,28 +181,16 @@ void Vegetation::draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const {
         if (dx * dx + dz * dz > range2) continue;
         r.drawStatic(mesh, worldOf(p), p.color, shadowPass);
     }
-    // Volume first, no leaf scan: from across the park a crown has to be a
-    // lump. The photographed cards go on after, and only close enough that
-    // a leaf is bigger than a pixel - further out they are a Minecraft plus.
+    // The open crown casts the same fine shadows as its colour geometry.
+    if (!shadowPass) r.setSurface(m_bladeSurf);
     for (const Plant& p : m_plants) {
-        if (p.kind != PlantKind::Hedge && p.kind != PlantKind::Sapling) continue;
-        const GpuMesh& mesh = m_draw->canopy[(int)p.kind];
-        if (!mesh.indexCount) continue;
-        const float dx = p.base.x - viewPos.x;
-        const float dz = p.base.z - viewPos.z;
-        if (dx * dx + dz * dz > range2) continue;
-        r.drawStatic(mesh, worldOf(p), p.color, shadowPass);
-    }
-    const float cardRange2 = 22.0f * 22.0f;
-    if (!shadowPass) r.setSurface(m_leafSurf);
-    for (const Plant& p : m_plants) {
-        if (p.kind != PlantKind::Hedge && p.kind != PlantKind::Sapling) continue;
-        const GpuMesh& mesh = m_draw->foliage[(int)p.kind];
-        if (!mesh.indexCount) continue;
-        const float dx = p.base.x - viewPos.x;
-        const float dz = p.base.z - viewPos.z;
-        if (dx * dx + dz * dz > cardRange2) continue;
-        r.drawStatic(mesh, worldOf(p), p.color, shadowPass);
+        if (p.kind != PlantKind::Sapling && p.kind != PlantKind::Hedge) continue;
+        const float dx = p.base.x-viewPos.x, dz = p.base.z-viewPos.z;
+        const float d2 = dx*dx + dz*dz;
+        if (!visible(p,d2)) continue;
+        const Vec3 tint = p.color * (p.kind==PlantKind::Sapling ? Vec3(2.56f,1.77f,3.54f) :
+                          m_bladeSurf ? Vec3(2.22f,1.63f,4.1f) : Vec3(.21f,.29f,.115f));
+        r.drawStatic(woodyOf(p,d2).leaves,worldOf(p),tint,shadowPass,0,treePose(p,true));
     }
     if (!shadowPass) r.setSurface(nullptr);
 }

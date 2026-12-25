@@ -13,6 +13,26 @@ file(GLOB_RECURSE PERSON_SOURCES CONFIGURE_DEPENDS
 
 add_executable(person WIN32 ${PERSON_SOURCES})
 
+# A localized MSVC /showIncludes prefix can be misread by Ninja. Keep the
+# procedural scenery dependencies explicit for incremental art builds.
+set_property(SOURCE src/main.cpp src/world/CityRender.cpp APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/world/CityRender.h")
+set_property(SOURCE src/world/RoadsRender.cpp APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/world/Crossings.inl")
+set_property(SOURCE src/world/TimesSquare.cpp src/world/CityRender.cpp APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/world/DuffyBlock.h")
+foreach(part StreetFurniture StreetProfiles FixtureSurfaces CornerSurfaces GardenLawns FlowerBeds WindowBoxes TowerFacades DuffyFacades Frontages ShowDistrict RoofDetails DistrictFinish ShopLocations)
+    set_property(SOURCE src/world/CityRender.cpp APPEND PROPERTY OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/world/${part}.inl")
+endforeach()
+foreach(part StreetTrees Hedges)
+    set_property(SOURCE src/world/VegetationRender.cpp APPEND PROPERTY OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/world/${part}.inl")
+endforeach()
+set_property(SOURCE src/main.cpp src/world/Vegetation.cpp src/world/VegetationRender.cpp
+    src/world/City.cpp src/world/TimesSquare.cpp src/world/CityRender.cpp APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/world/TreeSpecies.h")
+
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src" FILES ${PERSON_SOURCES})
 
 target_link_libraries(person PRIVATE xaudio2 ws2_32)

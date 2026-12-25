@@ -41,11 +41,22 @@ void addQuad(SimpleMeshData& out, const Vec3& p0, const Vec3& p1,
         v.col = col;
         v.uv[0] = ring[i].x;                 // metres, so the detail map tiles
         v.uv[1] = ring[i].z;
-        v.tan[0] = 127; v.tan[1] = 0; v.tan[2] = 0; v.tan[3] = 127;
+        v.tan[0] = 127; v.tan[1] = 0; v.tan[2] = 0; v.tan[3] = -127;
         out.verts.push_back(v);
     }
     out.idx.push_back(base + 0); out.idx.push_back(base + 3); out.idx.push_back(base + 1);
     out.idx.push_back(base + 1); out.idx.push_back(base + 3); out.idx.push_back(base + 2);
+}
+
+// The surface is sampled in world XZ. Use the two free components for
+// distance across the road in lanes and position across the stripe.
+void setLaneUV(SimpleMeshData& dst, size_t first, const RoadLink& link, const Vec3& origin) {
+    for (size_t j = first; j < dst.verts.size(); ++j) {
+        auto& v = dst.verts[j];
+        v.uv[0] = (dot(v.pos - origin, link.right) + link.halfWidth()) / link.laneWidth;
+        const size_t corner = (j - first) % 4;
+        v.uv[1] = (corner == 0 || corner == 3) ? -1.0f : 1.0f;
+    }
 }
 
 // A stripe of paint down the road: from `a` to `b`, `halfWide` either side of it.
@@ -67,13 +78,43 @@ void addDashes(SimpleMeshData& out, const Vec3& a, const Vec3& b, float halfWide
         addStripe(out, a + dir * s, a + dir * (s + dash), halfWide, col, y);
 }
 
+// Each approach shares the same housing and a separate round active lens.
+// Local +Z points back along the incoming lane.
+void signalBox(SimpleMeshData& dst, Vec3 center, Vec3 half, Vec3 color) {
+    SimpleMeshData box;
+    MeshBuilder::buildBox(half,color,box);
+    const uint32_t base=uint32_t(dst.verts.size());
+    for (auto v:box.verts) {
+        v.pos+=center;
+        dst.verts.push_back(v);
+    }
+    for (uint32_t index:box.idx) dst.idx.push_back(index+base);
+}
+
+void signalDisc(SimpleMeshData& dst, Vec3 center, float radius, Vec3 color) {
+    const uint32_t first=uint32_t(dst.verts.size());
+    for (int j=0;j<16;++j) {
+        const float angle=TWO_PI*j/16;
+        SimpleVertex v{};
+        v.pos=center+Vec3(std::cos(angle),std::sin(angle),0)*radius;
+        v.nrm=Vec3(0,0,1); v.col=color;
+        v.uv[0]=v.pos.x; v.uv[1]=v.pos.y;
+        v.tan[0]=v.tan[3]=127;
+        dst.verts.push_back(v);
+        if (j>1) dst.idx.insert(dst.idx.end(),{first,first+j-1,first+j});
+    }
+}
+
+#include "Crossings.inl"
+
 } // namespace
 
 // ================================ meshes =====================================
 bool RoadNet::createMeshes(Renderer& r) {
     releaseMeshes();
 
-    SimpleMeshData road, paint;
+    SimpleMeshData road, paint, sidewalk, edges;
+    const bool laneWear = m_asphaltSurf && m_asphaltSurf->weathering();
 
     // ---- the surface --------------------------------------------------------
     for (const RoadLink& L : m_links) {
@@ -81,6 +122,15 @@ bool RoadNet::createMeshes(Renderer& r) {
         const Vec3 side = L.right * L.halfWidth();
         const Vec3 a0(a.x, kRoadY, a.z), b0(b.x, kRoadY, b.z);
         addQuad(road, a0 - side, a0 + side, b0 + side, b0 - side, kAsphalt);
+        if (laneWear) setLaneUV(road, road.verts.size() - 4, L, a);
+        // Two strips with world UVs. Keep them below the asphalt so the
+        // adjoining street naturally cuts through them at intersections.
+        for (float sign : {-1.f, 1.f}) {
+            Vec3 inner = side * sign - Vec3(0,.010f,0);
+            Vec3 outer = inner + L.right * (sign * 2.8f);
+            if (sign < 0) std::swap(inner, outer);
+            addQuad(sidewalk, a0+inner, a0+outer, b0+outer, b0+inner, Vec3(.34f,.33f,.30f));
+        }
     }
     // A patch over every junction, so the corners of a crossing are filled in and
     // a bend does not show the grass through the inside of it.
@@ -90,13 +140,32 @@ bool RoadNet::createMeshes(Renderer& r) {
         const Vec3 c(N.pos.x, kRoadY, N.pos.z);
         addQuad(road, c + Vec3(-half, 0, -half), c + Vec3(half, 0, -half),
                       c + Vec3(half, 0, half),   c + Vec3(-half, 0, half), kAsphalt);
+        if (laneWear) {
+            for (size_t j = road.verts.size() - 4; j < road.verts.size(); ++j)
+                road.verts[j].uv[0] = road.verts[j].uv[1] = 0;
+        }
     }
 
     // ---- the paint ----------------------------------------------------------
     for (int li = 0; li < (int)m_links.size(); ++li) {
         const RoadLink& L = m_links[li];
+        const size_t firstStripe = paint.verts.size();
         const Vec3 from = m_nodes[L.a].pos + L.dir * L.trim[0];
         const Vec3 to   = m_nodes[L.b].pos - L.dir * L.trim[1];
+
+        // WalkNet puts a crossing at each trim point. Break the stop line
+        // away from the bars so that the two markings never fight for depth.
+        const float reach = std::min(1.30f,lengthXZ(to-from)*.19f);
+        streetEdges(edges,L,from,to,reach);
+        const int bars=std::max(3,int(L.halfWidth()*2/.85f));
+        const float pitch=(L.halfWidth()*2-.40f)/bars;
+        for (const Vec3 middle : {from,to}) {
+            for (int i=0;i<bars;++i) {
+                const Vec3 p=middle+L.right*((i-(bars-1)*.5f)*pitch);
+                addStripe(paint,p-L.dir*reach,p+L.dir*reach,pitch*.278f,
+                          kPaintWhite*(.78f+.036f*((i*3+li)%5)),kPaintY+.005f);
+            }
+        }
 
         // A double line down the middle, where traffic meets oncoming traffic.
         if (L.lanes[0] > 0 && L.lanes[1] > 0) {
@@ -114,7 +183,7 @@ bool RoadNet::createMeshes(Renderer& r) {
 
             // Dashes between the lanes of one direction.
             for (int i = 0; i + 1 < lanes; ++i) {
-                const float off = (float)(i + 1) * L.laneWidth;
+                const float off = L.laneOffset(dir, i) + 0.5f * L.laneWidth;
                 addDashes(paint, from + side * off, to + side * off, 0.06f,
                           kPaintWhite, kPaintY, 3.0f, 4.5f);
             }
@@ -125,36 +194,70 @@ bool RoadNet::createMeshes(Renderer& r) {
             const int ahead = nodeAhead(kerb);
             if (m_nodes[ahead].legs < 3) continue;
             const float width = (float)lanes * L.laneWidth;
-            const Vec3 at = lanePoint(kerb, laneLength(kerb)) + laneDir(kerb) * 0.25f;
+            const Vec3 at = lanePoint(kerb, laneLength(kerb)) - laneDir(kerb) * (reach+.45f);
             const Vec3 inner = at - side * (width - 0.5f * L.laneWidth);
             addStripe(paint, at + side * (L.laneWidth * 0.5f), inner, 0.18f,
                       kPaintWhite, kPaintY);
+            // A forward arrow in the through lane, clear of the stop bar.
+            if (lanes>=2 && laneLength(kerb)>13.f) {
+                const LaneRef through{li,dir,lanes/2};
+                const Vec3 d=laneDir(through), p=lanePoint(through,laneLength(through)-4.7f);
+                addStripe(paint,p-d*2.26f,p-d*.19f,.104f,kPaintWhite,kPaintY);
+                for(float s : {-1.f,1.f})
+                    addStripe(paint,p-d*1.07f+side*(s*.49f),p-d*.08f,.098f,kPaintWhite,kPaintY+.002f);
+            }
         }
+        if (laneWear) setLaneUV(paint, firstStripe, L, m_nodes[L.a].pos);
     }
 
     m_asphalt = r.createSimpleMesh(road.verts, road.idx);
+    m_sidewalk = r.createSimpleMesh(sidewalk.verts, sidewalk.idx);
     m_markings = r.createSimpleMesh(paint.verts, paint.idx);
+    if (!edges.idx.empty()) m_roadEdges=r.createSimpleMesh(edges.verts,edges.idx);
 
-    // The light itself: a housing on a pole, one per approach.
-    SimpleMeshData box;
-    MeshBuilder::buildBox(Vec3(0.055f, 1.70f, 0.055f), Vec3(1, 1, 1), box);
+    SimpleMeshData box,lens;
+    const Vec3 black(.033f,.043f,.05f), ochre(.85f,.34f,.014f);
+    lampPost(box,black,ochre);
+    SimpleMeshData walk,wait;
+    pedestrianLight(box,walk,wait);
+    m_walkLamp=r.createSimpleMesh(walk.verts,walk.idx);
+    m_stopLamp=r.createSimpleMesh(wait.verts,wait.idx);
+    signalBox(box,{0,3.55f,0},{.229f,.61f,.148f},ochre);
+    signalBox(box,{0,3.55f,.15f},{.187f,.57f,.022f},black);
+    for (int i=-1;i<=1;++i) {
+        const float y=3.55f+i*.37f;
+        signalDisc(box,{0,y,.175f},.151f,Vec3(.009f));
+        visor(box,y,black,ochre);
+    }
     m_poleMesh = r.createSimpleMesh(box.verts, box.idx);
-    MeshBuilder::buildBox(Vec3(0.16f, 0.40f, 0.14f), Vec3(1, 1, 1), box);
-    m_headMesh = r.createSimpleMesh(box.verts, box.idx);
+    signalDisc(lens,{0,0,.181f},.132f,Vec3(1));
+    m_headMesh = r.createSimpleMesh(lens.verts, lens.idx);
 
     return m_asphalt.indexCount > 0;
 }
 
 void RoadNet::releaseMeshes() {
     m_asphalt.release();
+    m_sidewalk.release();
     m_markings.release();
     m_headMesh.release();
     m_poleMesh.release();
+    m_roadEdges.release();
+    m_walkLamp.release();
+    m_stopLamp.release();
 }
 
 // ================================ drawing ====================================
 void RoadNet::draw(Renderer& r, bool shadowPass) const {
     if (m_asphalt.indexCount == 0) return;
+
+    if (m_sidewalk.indexCount > 0) {
+        if (!shadowPass) {
+            r.setMaterial(Materials::concrete());
+            r.setSurface(m_sidewalkSurf);
+        }
+        r.drawStatic(m_sidewalk, Mat4(), Vec3(1, 1, 1), shadowPass);
+    }
 
     if (!shadowPass) {
         Material m;
@@ -162,6 +265,7 @@ void RoadNet::draw(Renderer& r, bool shadowPass) const {
         m.reflectance = 0.45f;          // wet asphalt is the weather's business
         m.detail = Detail::Concrete;
         m.detailStrength = 0.55f;
+        m.finish = StreetFinish::Asphalt;
         r.setMaterial(m);
         r.setSurface(m_asphaltSurf);
     }
@@ -172,10 +276,16 @@ void RoadNet::draw(Renderer& r, bool shadowPass) const {
         m.roughness = 0.62f;            // fresh paint is smoother than the road
         m.detail = Detail::Concrete;
         m.detailStrength = 0.15f;
+        m.finish = StreetFinish::Paint;
         r.setMaterial(m);
-        r.setSurface(nullptr);
+        r.setSurface(m_asphaltSurf && m_asphaltSurf->weathering() ? m_asphaltSurf : nullptr);
     }
     r.drawStatic(m_markings, Mat4(), Vec3(1, 1, 1), shadowPass);
+    if (!shadowPass) r.setSurface(nullptr);  // signal housings and lenses have their own colours
+    if (m_roadEdges.indexCount) {
+        if (!shadowPass) r.setMaterial(Materials::concrete());
+        r.drawStatic(m_roadEdges,Mat4(),Vec3(1),shadowPass);
+    }
 }
 
 void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
@@ -188,8 +298,10 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
             m.metallic = 0.7f;
             r.setMaterial(m);
         }
-        r.drawStatic(m_poleMesh, matTranslate(Vec3(h.pos.x, 1.70f, h.pos.z)),
-                     Vec3(0.13f, 0.13f, 0.14f), shadowPass);
+        const RoadLink& link=m_links[h.link];
+        const Vec3 facing=link.a==h.node ? link.dir : -link.dir;
+        const Quat rotation=Quat::rotY(std::atan2(facing.x,facing.z));
+        r.drawStatic(m_poleMesh,matFromQuatPos(rotation,h.pos),Vec3(1),shadowPass);
 
         const Light l = light(h.node, h.link);
         const Vec3 colour = (l == Light::Green)  ? Vec3(0.20f, 1.00f, 0.35f)
@@ -201,11 +313,16 @@ void RoadNet::drawSignals(Renderer& r, bool shadowPass) const {
             m.reflectance = 0.6f;
             // Well above white: the lens is what the bloom is supposed to bleed
             // from, and at night it is the only thing telling a driver anything.
-            m.emissive = 22.0f;
+            m.emissive = 8.0f;
             r.setMaterial(m);
         }
-        r.drawStatic(m_headMesh, matTranslate(Vec3(h.pos.x, 3.55f, h.pos.z)),
-                     colour, shadowPass);
+        const float y=l==Light::Green ? 3.18f : l==Light::Yellow ? 3.55f : 3.92f;
+        r.drawStatic(m_headMesh,matFromQuatPos(rotation,h.pos+Vec3(0,y,0)),colour,shadowPass);
+        if (!shadowPass) {
+            const bool go=l==Light::Green;
+            r.drawStatic(go?m_walkLamp:m_stopLamp,matFromQuatPos(rotation,h.pos),
+                         go ? Vec3(.51f,.66f,.74f) : Vec3(.95f,.18f,.014f),false);
+        }
     }
 }
 

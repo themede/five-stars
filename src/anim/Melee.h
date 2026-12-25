@@ -33,12 +33,13 @@
 
 namespace pm {
 
-// Three punches, which is all "бить руками" needs: a fast one you throw to
+// Three punches, which is all "hit with your hands" needs: a fast one you throw to
 // keep somebody off, a straight one with the shoulder behind it, and a wide
 // one with the whole body behind it.
 enum class PunchKind { Jab, Cross, Hook };
 
-enum class ArmPhase { Idle, Wind, Strike, Recover };
+// Land: the knuckles are on somebody and stay there for a moment.
+enum class ArmPhase { Idle, Wind, Strike, Land, Recover };
 
 struct MeleeConfig {
     // How much of the body goes into each punch, as a share of body mass. The
@@ -76,6 +77,22 @@ struct MeleeConfig {
     float chainWind   = 0.38f;    // how much of the wind a full chain removes
     float chainGain   = 0.40f;    // added to the chain when a punch lands
     float chainDecay  = 1.35f;    // 1/s, how fast the pocket goes cold
+
+    // Only for a punch aimed at a body (aimAt).
+    float landJab   = 0.050f;     // s the knuckles stay on what they met
+    float landCross = 0.065f;
+    float landHook  = 0.080f;
+    float missOpen  = 1.45f;      // a miss is this much longer coming home
+    float twistGain = 0.085f;     // m the turning trunk adds to the arm
+    float spotStraight = 1.70f;   // top speed of the fist over fistSpeed, straight
+    float spotCross    = 1.95f;   // ... with the shoulder behind it
+    float spotHook     = 0.84f;   // ... and round the side
+
+    // Close the hand. The body mesh has no finger joints, so a fist is the hand
+    // folded short: the last bone of the hand comes in to where the knuckles
+    // are, and fistClench (src/touch/Fist.h) folds the skin to match. Only for
+    // whoever draws it with that; off, the hand stays open and long.
+    bool  clench      = false;
 };
 
 class Melee {
@@ -112,6 +129,7 @@ public:
         int   hand = 1;
         PunchKind kind = PunchKind::Jab;
         Vec3  pos;           // knuckles, world
+        Vec3  from;          // ... and where they were a frame ago
         Vec3  dir;           // unit, where they are going
         float speed = 0.0f;  // m/s
         float impulse = 0.0f;// kg*m/s into a body that stops it
@@ -133,6 +151,50 @@ public:
     // flattening onto the ground plane. Looking up is a head hunt; looking
     // down is a body shot. The same call the camera already makes.
     void setTarget(bool on, const Vec3& dir) { m_hasTarget = on; m_target = dir; }
+
+    // Aimed at a place on somebody rather than along a direction: where the
+    // centre of the fist is when the knuckles touch. World, given again every
+    // frame, because the other person moves. src/touch/Fist works it out. The
+    // swing goes THROUGH the place to the end of the arm: what stops it is the
+    // body, and if the body has gone, nothing does. Overrides setTarget.
+    void  aimAt(const Vec3& place) { m_hasSpot = true; m_spot = place; }
+    void  clearAim()               { m_hasSpot = false; }
+    bool  aimed() const            { return m_hasSpot; }
+
+    // 0 = open hand, 1 = a fist. For the skin of the hand.
+    float clenched(int hand) const { return m_clench[hand & 1]; }
+
+    // Shoulder to knuckles that this punch can use, trunk included, metres.
+    float reachOf(PunchKind kind) const;
+    // Can this hand put this punch on that place from where the body stands?
+    bool  canReach(int hand, PunchKind kind, const Pose& pose, const Vec3& place) const;
+    int   nextHand() const { return 1 - m_lastHand; }
+
+    // The arm that is out, -1 = none, and what it is doing.
+    int       swingHand() const;
+    ArmPhase  phase(int hand) const { return m_arm[hand & 1].phase; }
+    PunchKind kindOf(int hand) const { return m_arm[hand & 1].kind; }
+    // This arm moved as a blow this frame, the last frame of the swing
+    // included, and has not met anybody yet.
+    bool      swinging(int hand) const { return m_arm[hand & 1].swing && !m_arm[hand & 1].spent; }
+    // 1 = just missed and hanging out there, 0 = covered.
+    float     open() const { return m_open; }
+    // Momentum of that fist at that speed, with what is behind it.
+    float     impulseAt(PunchKind kind, float speed) const {
+        return armMass(kind) * speed * (1.0f + cfg.restitution);
+    }
+
+    // The knuckles met somebody: they stay at `knuckles` for a moment, give
+    // way along `dir` a little, and come home from there.
+    void  land(int hand, const Vec3& knuckles, const Vec3& dir);
+    // Writes one arm over a finished pose so that the centre of the fist is at
+    // `knuckles`. The elbow stays on the side it is on.
+    void  placeFist(Pose& pose, int hand, const Vec3& knuckles) const;
+
+    // A blow is coming: this hand goes where its forearm is in the way.
+    // Knuckles, world, given every frame while it is coming. Works only
+    // through the guard: hands that are down stop nothing.
+    void  setBlock(int hand, const Vec3& knuckles) { m_blockOn[hand & 1] = true; m_blockAt[hand & 1] = knuckles; }
 
     // 0 fresh, 1 spent. Same number Character already publishes as strain:
     // a body that has nothing left is slower on the way out and softer when
@@ -162,12 +224,22 @@ private:
         Vec3  fist;              // knuckles last frame, for the speed
         bool  hadFist = false;
         bool  spent = false;     // this swing has already hit something
+        bool  swing = false;     // moved as a blow this frame
+        bool  met = false;       // coming home from a body, not from thin air
+        bool  rel = false;       // `held` is from the shoulder already
+        bool  spotted = false;   // this swing was aimed at a place
+        float pull = 0.0f;       // 1 = still at `held`, 0 = home
+        Vec3  held, heldDir;     // where it met somebody: world, then from the shoulder
     };
 
     float rnd01();
     float armMass(PunchKind k) const;
     Vec3  fistTarget(const Arm& a, int hand, const CharacterState& cs,
                      const Pose& pose, float ext) const;
+    Vec3  guardPoint(int hand, const Vec3& flat, const Pose& pose) const;
+    Vec3  spotPath(const Arm& a, int hand, const Vec3& flat, const Pose& pose, float ext) const;
+    void  writeArm(Pose& pose, int hand, const Vec3& knuckles, const Vec3& fistAxis,
+                   const Vec3& pole, const Vec3& aim, float w) const;
 
     HumanRig* m_rig = nullptr;
     Physique  m_phys;
@@ -186,6 +258,16 @@ private:
     float m_guardW = 0.0f;
     bool  m_hasTarget = false;
     Vec3  m_target = Vec3(0, 0, 1);
+    bool  m_hasSpot = false;
+    Vec3  m_spot;
+    float m_open = 0.0f;
+    float m_ready = 0.0f;        // the other hand stays up while one is out
+    float m_clench[2] = { 0, 0 };
+    float handLen(int hand) const;
+    bool  m_blockOn[2] = { false, false };
+    Vec3  m_blockAt[2];
+    float m_blockW[2] = { 0, 0 };
+    Vec3  m_blockOff[2];         // from the shoulder, eased
 
     // Torso drive. The shoulder does not arrive before the hip does, so the
     // chest chases the punch through a spring and lands a beat behind it -

@@ -81,11 +81,11 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
     float3 offset;
     // Splash rings (4) and the water engine's foam (7) lie flat on the surface
     // they belong to; everything else is a billboard.
-    if ((kind > 3.5 && kind < 4.5) || kind > 6.5)
+    if ((kind > 3.5 && kind < 4.5) || (kind > 6.5 && kind < 7.5))
     {
         offset = float3(corner.x, 0.0, corner.y) * size;
     }
-    else if (kind < 0.5 || (kind > 1.5 && kind < 2.5))
+    else if (kind < 0.5 || (kind > 1.5 && kind < 2.5) || (kind > 4.5 && kind < 5.5))
     {
         // rain / hail - a quad stretched along the motion vector, kept at a
         // constant width by taking the perpendicular in view space
@@ -95,6 +95,13 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
         float sl = length(side);
         side = (sl > 1.0e-4) ? side / sl : gCamRight.xyz;
         offset = axis * (corner.y * (len * 0.5 + size)) + side * (corner.x * size);
+    }
+    else if (kind>5.5 && kind<6.5)
+    {
+        // Keep the glint oriented towards the sky as the bubble tumbles.
+        float squash=1-.18*saturate((size-.009)*60);
+        float tilt=.19*sin(gWaterParams.y*8+rnd*29);
+        offset=size*(gCamRight.xyz*(corner.x+tilt*corner.y)+gCamUp.xyz*(corner.y*squash));
     }
     else
     {
@@ -108,7 +115,7 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
     float3 wp = i.pos + offset;
 
     // ---- lighting, once per particle --------------------------------------
-    float  sh  = particleShadow(i.pos);
+    float  sh  = particleShadow(i.pos) * cloudVisibility(i.pos);
     float3 amb = skyAmbient();
     float3 sun = gLightColor.rgb * sh;
 
@@ -136,8 +143,18 @@ VSOut VSMain(VSIn i, uint vid : SV_VertexID)
     // is under the water, so it gets no sun to speak of and takes its colour
     // from the water around it. Foam is a wet white sheet lying on the surface.
     else if (kind < 5.5)   { col = amb * 0.90 + sun * (0.55 + back * 1.10); soft = 0.25; }
-    else if (kind < 6.5)   { col = amb * 0.55 + sun * 0.12;                 soft = 0.10; }
-    else                   { col = amb * 0.80 + sun * 0.55;                 soft = 0.0;  }
+    else if (kind < 6.5)   {
+        float depth=max(0,gWaterParams.x-i.pos.y);
+        col=(amb*.81+sun*.43)*exp(-depth*gWaterAbsorb.rgb*.48);
+        soft=.10;
+    }
+    else if (kind < 7.5)   { col = amb * 0.80 + sun * 0.55;                 soft = 0.0;  }
+    else {
+        float depth=max(0,gWaterParams.x-i.pos.y);
+        float3 sand=float3(.64,.49,.30)*exp(-gWaterAbsorb.rgb*depth*.67);
+        col=sand*(amb*.82+sun*.31)+amb*float3(.024,.071,.094);
+        soft=.19;
+    }
 
     VSOut o;
     o.wpz  = float4(wp, dot(wp - gCamPos.xyz, gCamFwd.xyz));
@@ -201,18 +218,33 @@ float4 PSMain(VSOut i) : SV_Target
     }
     else if (kind < 6.5)
     {
-        // bubble: seen from inside the water it is a bright rim around nothing
         float r = sqrt(r2);
-        a = smoothstep(0.55, 0.95, r) * (1.0 - smoothstep(0.95, 1.0, r)) + 0.12 * (1.0 - r);
+        float2 toward=float2(dot(gLightDir.xyz,gCamRight.xyz),dot(gLightDir.xyz,gCamUp.xyz));
+        toward=normalize(toward+float2(.001,.47));
+        float2 highlight=uv-toward*.58;
+        float glint=exp(-23*dot(highlight,highlight));
+        float rim=smoothstep(.48,.86,r)*(1-smoothstep(.86,1,r));
+        a=saturate(rim*(.52+.46*abs(dot(uv,toward)))+glint+.068*saturate(1-r));
+        i.col.rgb*=1+glint*2.8;
+    }
+    else if (kind < 7.5)
+    {
+        // A splash leaves small islands of foam. The noise travels with
+        // the expanding patch and the centre opens as the bubbles burst.
+        float t = gWaterParams.y*.046+i.kr.y;
+        float2 drift = cloudNoise(float3(uv*.26,t))-.5;
+        float2 bubbles = cloudNoise(float3(uv*1.18+drift*.42,t+.31));
+        float r = length(uv+drift*.36);
+        float rim = smoothstep(.06,.37,r)*(1-smoothstep(.49,.89,r));
+        float mask = .44*bubbles.x+.27*bubbles.y+.29*(drift.x+.5);
+        float lace = 1-smoothstep(.015,.078,abs(bubbles.y-.52));
+        a = rim*(.72*smoothstep(.49,.62,mask)+.26*lace)*(1-smoothstep(.78,1,r2));
     }
     else
     {
-        // foam: a torn patch, not a disc - the noise is what stops a wake from
-        // reading as a string of circles
-        float r = sqrt(r2);
-        float n = frac(sin(i.kr.y * 91.7 + atan2(uv.y, uv.x) * 3.3) * 43758.5453);
-        a = saturate(1.0 - r * (0.75 + 0.35 * n));
-        a *= a;
+        float2 plume=cloudNoise(float3(uv*.38,i.kr.y+gWaterParams.y*.057));
+        float edge=saturate(1-r2+.41*(plume.y-.5));
+        a=edge*edge*(.28+plume.x)*(1-smoothstep(.76,1,r2));
     }
 
     a *= i.col.a;

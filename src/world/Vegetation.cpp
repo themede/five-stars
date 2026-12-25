@@ -22,8 +22,8 @@ SwayParams plantSway(PlantKind k) {
         p.flutter = 0.14f; p.maxBend = 0.32f;
         break;
     case PlantKind::Sapling:
-        p.freq = 0.52f; p.damping = 0.30f; p.response = 0.016f;
-        p.flutter = 0.22f; p.maxBend = 0.52f;
+        p.freq = 0.56f; p.damping = 0.32f; p.response = 0.009f;
+        p.flutter = 0.26f; p.maxBend = 0.165f;
         break;
     default:
         break;
@@ -51,9 +51,9 @@ void Vegetation::clear() {
     m_maxBend = 0.0f;
 }
 
-int Vegetation::plant(PlantKind k, const Vec3& at, float yaw) {
+int Vegetation::plant(PlantKind k, const Vec3& at, float yaw, bool plantedBed, TreeSpecies species) {
     const int before = (int)m_plants.size();
-    if (!tryAdd(k, at.x, at.z, yaw)) return -1;
+    if (!tryAdd(k, at.x, at.z, yaw, plantedBed, species)) return -1;
     if (before >= 0 && before < (int)m_plants.size())
         m_plants[(size_t)before].base.y = at.y;
     return before;
@@ -94,9 +94,9 @@ float Vegetation::stillDepth(float x, float z) const {
     return m_water ? m_water->stillDepth(x, z) : 0.0f;
 }
 
-bool Vegetation::tryAdd(PlantKind k, float x, float z, float yaw) {
+bool Vegetation::tryAdd(PlantKind k, float x, float z, float yaw, bool plantedBed, TreeSpecies species) {
     if ((int)m_plants.size() >= settings.maxPlants) return false;
-    if (hardGround(x, z)) return false;
+    if (plantedBed ? (m_walk && m_walk->onRoadway(Vec3(x,0,z))) : hardGround(x, z)) return false;
 
     const float depth = stillDepth(x, z);
     if (k == PlantKind::Reed) {
@@ -109,6 +109,7 @@ bool Vegetation::tryAdd(PlantKind k, float x, float z, float yaw) {
     p.kind = k;
     p.base = Vec3(x, groundY(x, z), z);
     p.yaw = yaw;
+    SwayParams sway = plantSway(k);
     switch (k) {
     case PlantKind::Grass:
         p.height = rndRange(0.22f, 0.48f);
@@ -125,15 +126,31 @@ bool Vegetation::tryAdd(PlantKind k, float x, float z, float yaw) {
         p.radius = rndRange(0.38f, 0.55f);
         p.color = Vec3(rndRange(0.28f, 0.40f), rndRange(0.48f, 0.62f), rndRange(0.18f, 0.28f));
         break;
-    case PlantKind::Sapling:
+    case PlantKind::Sapling: {
         p.height = rndRange(1.6f, 2.6f);
         p.radius = rndRange(0.35f, 0.55f);
         p.color = Vec3(rndRange(0.32f, 0.48f), rndRange(0.50f, 0.68f), rndRange(0.22f, 0.34f));
+        // Keep the placement RNG untouched. Reordering beds should not change
+        // the silhouette at an existing address.
+        uint32_t key = uint32_t(int(std::round(x*100))) * 73856093u ^
+                       uint32_t(int(std::round(z*100))) * 19349663u;
+        key ^= key >> 16;
+        key *= 0x7feb352du;
+        key ^= key >> 15;
+        p.species = species == TreeSpecies::Auto ? TreeSpecies(1 + key % treeSpeciesCount) : species;
+        p.treeShape = int((key >> 8) % treeShapesPerSpecies);
+        float flex = p.species == TreeSpecies::Birch ? 1.36f :
+                     p.species == TreeSpecies::Willow ? 1.14f :
+                     p.species == TreeSpecies::Maple ? .82f :
+                     p.species == TreeSpecies::Plane ? .71f : 1.f;
+        sway.freq *= (.91f + .18f * float(key >> 24) / 255.f) / std::sqrt(flex);
+        sway.response *= flex;
         break;
+    }
     default:
         break;
     }
-    p.sway.init(plantSway(k), m_rng);
+    p.sway.init(sway, m_rng);
     m_plants.push_back(p);
     return true;
 }
@@ -144,7 +161,8 @@ void Vegetation::addHedgeRow(float x, float z) {
     const int n = 3 + (int)(rnd01() * 2.5f);
     for (int i = 0; i < n; ++i) {
         const Vec3 p = Vec3(x, 0, z) + along * (0.80f * (float)i);
-        tryAdd(PlantKind::Hedge, p.x, p.z, yaw);
+        // The shrub's long axis is local X. The row direction uses local Z.
+        tryAdd(PlantKind::Hedge, p.x, p.z, yaw - HALF_PI);
     }
 }
 
@@ -217,7 +235,17 @@ void Vegetation::update(float dt, const Wind& wind, const Vec3& viewPos) {
         // height the log profile actually has wind at, and it is why a
         // sapling leans from the top while the grass at its feet is calmer.
         const Vec3 sample(p.base.x, p.base.y + p.height * 0.72f, p.base.z);
-        p.sway.update(wind, sample, dt);
+        const WindSample air = wind.sample(sample);
+        p.sway.update(air, dt);
+        if (p.kind == PlantKind::Sapling) {
+            // Overlapping building wakes can cancel the mean at a single spot.
+            // The exposed tips still catch passing eddies. Use that flow only
+            // for foliage, keeping the trunk driven by the sheltered pressure.
+            const Vec3 top = p.base + Vec3(0,p.height,0);
+            const float eddies = .46f * length(wind.velocityFast(top));
+            const float energy = saturate(std::max(air.speed,eddies) * (.32f + .09f * air.gust));
+            p.flutter = damp(p.flutter, energy, 7.f, std::max(0.f, dt));
+        }
         m_maxBend = std::max(m_maxBend, p.sway.bend());
     }
 }

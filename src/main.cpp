@@ -43,6 +43,7 @@
 //
 //  Controls
 //    WASD ............ move (camera relative)
+//    Hold C .......... crouch and walk low on foot (Ctrl remains walk)
 //    Shift ........... sprint (the legs empty; a winded body jogs)
 //    Mouse ........... look        Wheel .. zoom
 //    RMB ............. aim (body turns to the camera, strafing unlocks)
@@ -92,18 +93,24 @@
 //    Hideout ......... walk under the low roof west of the yard (door toward spawn)
 //    ` ............... dev panel: weather, clock, renderer, debug overlays.
 //                      It takes the mouse while it is up; Esc closes it first.
+//    Tab ............. preview residents, arrows switch, Enter accepts, Esc cancels
 //    Esc ............. release the mouse, then quit
 //
 //  Command line: -demo -skel -ik -wire -car -sea -wreck -spray
-//                -town (Village / Washington Square; also the default start)
+//                -times (Times Square, default) -village or -town (Washington Square)
 //                -notraffic -front -load (person.sav) -vault -wasted -taxi
 //                -radio -street
 //                -radio -phone -garage
 //                -host [port]  -join host[:port]  -lan  -name <nick>
 //                -shot <seconds> (save one frame that far in, then quit)
+//                -ultra (1920 x 1080, full effects, 4x MSAA where supported)
+//                -walkdemo (unarmed start, walk, turn, jog and stop)
+//                -crouchdemo (lower, walk low, stop, rise)
+//                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
 //                -noscan (flat materials, skip the ambientCG folders)
 //                -clear -cloudy -overcast -fog -rain -storm -snow -blizzard
+//                -cells -nocells -hour <0..24> -bolt <seconds> -fullsky
 //                -nowild -noveg -radio
 // =============================================================================
 #ifndef WIN32_LEAN_AND_MEAN
@@ -132,6 +139,7 @@
 #include "render/MeshBuilder.h"
 #include "render/Gltf.h"
 #include "render/Surface.h"
+#include "render/MaterialTiles.h"
 #include "render/Camera.h"
 #include "render/Lighting.h"
 #include "anim/Skeleton.h"
@@ -139,6 +147,7 @@
 #include "anim/Locator.h"
 #include "anim/Retarget.h"
 #include "anim/Locomotion.h"
+#include "anim/HairMotion.h"
 #include "anim/Knockdown.h"
 #include "anim/Melee.h"
 #include "game/Character.h"
@@ -163,6 +172,8 @@
 #include "world/Ground.h"
 #include "world/Vegetation.h"
 #include "world/City.h"
+#include "world/CityRender.h"
+#include "world/TimesScreens.h"
 #include "game/Swimmer.h"
 #include "game/Wanted.h"
 #include "game/Interior.h"
@@ -203,6 +214,8 @@ struct Prop {
     // an index into the BreakableWorld, and `gone` is what is left of it.
     int  breakable = -1;
     bool gone = false;
+    bool batched = false;          // CityRender supplies the visible geometry
+    bool tread = false;
     // Authored loose mass in kilograms. 0 = scenery (or derived later for
     // the yard crates). A cone is 4, a dumpster is nearer 100.
     float mass = 0.0f;
@@ -617,9 +630,35 @@ static void carAutopilot(float t, float along, float dt, CarDemoState& st, CarIn
     }
 }
 
+static void drawResidentChoice(DevUI& ui, float screenW, float screenH, bool woman, bool ready) {
+    const float s = ui.scale(), line = ui.lineHeight();
+    const UiColor ink(0.95f, 0.96f, 0.98f), accent(1.0f, 0.78f, 0.32f);
+    const UiColor dim(0.72f, 0.77f, 0.84f);
+    const wchar_t* action = ready ? L"Enter   Выбрать" : L"Модель недоступна";
+    const float w = ui.measureText(L"Модель недоступна") + 46.0f * s;
+    const float x = screenW * 0.045f, h = line * 5.0f + 54.0f * s;
+    const float y = (screenH - h) * 0.5f, pad = 15.0f * s;
+    ui.fillRect(x, y, w, h, UiColor(0.04f, 0.055f, 0.08f, 0.92f));
+    ui.fillRect(x, y, w, 3.0f * s, accent);
+    ui.textAt(x + pad, y + pad, L"ПЕРСОНАЖ", ink);
+    ui.textRight(x + w - pad, y + pad, woman ? L"02 / 02" : L"01 / 02", accent);
+    const float row = y + pad + line + 10.0f * s;
+    for (int i = 0; i < 2; ++i) {
+        const bool active = woman == (i == 1);
+        const float top = row + i * (line + 6.0f * s);
+        if (active) ui.fillRect(x, top, w, line + 6.0f * s, accent);
+        ui.textAt(x + pad, top + 3.0f * s, i ? L"Женщина" : L"Мужчина",
+                  active ? UiColor(0.05f, 0.055f, 0.07f) : ink);
+        if (active) ui.textRight(x + w - pad, top + 3.0f * s, L"< >", UiColor(0.06f, 0.07f, 0.08f));
+    }
+    ui.textAt(x + pad, y + h - 2.0f * line - pad, action, ready ? ink : accent);
+    ui.textAt(x + pad, y + h - line - pad, L"Esc     Назад", dim);
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Window win;
-    if (!win.create(L"person - procedural locomotion (Vulkan)", 1440, 810)) {
+    const bool ultra = hasFlag(L"-ultra");
+    if (!win.create(L"person - procedural locomotion (Vulkan)", ultra ? 1920 : 1440, ultra ? 1080 : 810)) {
         MessageBoxW(nullptr, L"Failed to create the window", L"person", MB_ICONERROR);
         return 1;
     }
@@ -659,15 +698,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     HumanRig rig;
     rig.build();
 
-    // One body mesh per look. The rig is shared, so a crowd is just more bone
-    // palettes through the same skinning path.
-    const int kBodyVariants = 6;
+    // Procedural bodies for remote peers and as a fallback for missing maps.
+    const int kBodyVariants = Soldier::kPedestrianLooks;
     GpuMesh bodyMesh[kBodyVariants];
     for (int i = 0; i < kBodyVariants; ++i) {
         SkinMeshData body;
-        MeshBuilder::buildCharacter(rig, body, bodyPalette(i));
+        BodyPalette clothing = bodyPalette(i%6);
+        if (i >= 6) {
+            const Vec3 jacket[] = { Vec3(.48f,.19f,.12f), Vec3(.10f,.24f,.37f), Vec3(.67f,.47f,.16f),
+                                    Vec3(.24f,.32f,.28f), Vec3(.16f,.13f,.19f), Vec3(.58f,.48f,.41f) };
+            clothing.shirt = jacket[i%6];
+            clothing.shirtDark = clothing.shirt*.72f;
+            clothing.pants = (i%2) ? Vec3(.16f,.16f,.18f) : Vec3(.21f,.26f,.36f);
+            clothing.pantsDark = clothing.pants*.72f;
+        }
+        MeshBuilder::buildCharacter(rig, body, clothing);
         bodyMesh[i] = gfx.createSkinMesh(body.verts, body.idx);
     }
+
+    // Old snapshots were all taken in the Village. Pick the district before
+    // creating the ground, shore or any graph-dependent traffic.
+    WorldSave savedGame;
+    std::string loadError;
+    const bool loaded = hasFlag(L"-load") && loadWorld(defaultSaveName(), savedGame, loadError);
+    const bool diveStart = hasFlag(L"-dive");
+    const bool villageDemo = diveStart || hasFlag(L"-sea") || hasFlag(L"-vault") || hasFlag(L"-wreck");
+    const bool timesSquare = !villageDemo && !hasFlag(L"-village") && !hasFlag(L"-town") &&
+                              (hasFlag(L"-times") || !loaded || savedGame.timesSquare);
 
     // ---- the sea -----------------------------------------------------------
     // The water engine owns the shore line and the sea bed, so it has to exist
@@ -676,27 +733,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // shallows the waves break in and the sand the surf runs up cannot drift
     // apart.
     Water water;
+    water.settings.terrainHalfSize = timesSquare ? 320.f : 190.f;
+    water.settings.eelgrass = !hasFlag(L"-noveg");
+    water.settings.fish = !hasFlag(L"-nowild");
+    water.settings.waveCount = 8;
+    water.settings.windDirDeg = 168.f;   // incoming swell along this coast
+    water.settings.swellFloor = 4.5f;
     water.init(0x5EA0FFu);
     {
         Shore sh;
         sh.normal = Vec3(0, 0, 1);      // the coast runs across +Z
-        sh.distance = 26.0f;            // ... twenty six metres out from the props
+        sh.distance = timesSquare ? 292.0f : 26.0f;
         water.setShore(sh);
     }
+    // Both layouts feed the same road graph, population and physical props.
+    City village;
+    if (timesSquare) village.buildTimesSquare(!hasFlag(L"-legacy46"));
+    else village.buildGreenwichVillage();
+    if (!timesSquare) water.setFountain(village.fountain());
     if (!water.createMeshes(gfx)) {
         MessageBoxA(win.hwnd(), "Failed to build the water grid", "person", MB_ICONERROR);
         return 1;
     }
-
-    // One district: Greenwich Village around Washington Square. Authored
-    // first so the brownstones join the same Prop list the yard already
-    // uses, and so the ground mesh can be coloured as lawn and stone walk
-    // before it is uploaded.
-    City village;
-    village.buildGreenwichVillage();
+    if (timesSquare) {
+        taxiCab.pos = Vec3(-8.45f,0,-38.9f);
+        taxiCab.yaw = PI;
+    }
+    const ChassisSpec cabSpec=carChassis(CarKind::Hatchback);
+    float cabSpin=0;
 
     SimpleMeshData groundData;
-    MeshBuilder::buildGround(190.0f, 360, Vec3(0.38f, 0.42f, 0.33f), groundData,
+    MeshBuilder::buildGround(water.settings.terrainHalfSize, 360, Vec3(0.38f, 0.42f, 0.33f), groundData,
                              &Water::groundHeight, &water);
     {
         const Vec3 grassCol(0.34f, 0.52f, 0.22f);
@@ -768,7 +835,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             { -5.0f, 0.90f,-10.4f, 0.2f, 0.90f },   // its two posts
             { -5.0f, 0.90f, -7.6f, 0.2f, 0.90f },
         };
-        for (const auto& L : layout) {
+        if (!timesSquare) for (const auto& L : layout) {
             Prop p;
             p.center = Vec3(L[0], L[1], L[2]);
             p.half   = Vec3(L[3], L[4], L[3]);
@@ -784,6 +851,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         matFromQuatPos(Quat::rotY(b.yaw), p.center);
             p.tint    = b.tint;
             p.surface = b.surface;
+            p.batched = b.batched;
+            p.tread   = b.tread;
             props.push_back(p);
         }
 
@@ -801,7 +870,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             {  1.55f, 0.18f, -72.2f, 0.12f, 0.18f, 0.12f,  4.0f, Vec3(0.90f, 0.48f, 0.12f) },
             {  1.90f, 0.18f, -72.0f, 0.12f, 0.18f, 0.12f,  4.0f, Vec3(0.90f, 0.48f, 0.12f) },
         };
-        for (const LooseDef& e : extras) {
+        if (!timesSquare) for (const LooseDef& e : extras) {
             Prop p;
             p.center = Vec3(e.x, e.y, e.z);
             p.half   = Vec3(e.hx, e.hy, e.hz);
@@ -819,7 +888,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // ordinary props: the same box the renderer draws, the crowd walks around
     // and rounds hit - until the moment they are not there any more.
     std::vector<BreakableSpec> barrierSpecs;
-    {
+    if (!timesSquare) {
         struct BarrierDef { float x, y, z, hx, hy, hz; BreakMaterial mat; float health; };
         std::vector<BarrierDef> defs;
         for (int i = 0; i < 6; ++i)
@@ -868,16 +937,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // once the sun is down, which is the point: the whole HDR chain exists so
     // that a scene lit by lamps a hundred times brighter than the night sky
     // still resolves into an image.
-    struct Lamp {
-        Vec3  pos;
-        Vec3  color;
-        float intensity;
-        float range;
-        float outerDeg;      // 0 = point light
-        float fixture;       // emissive strength of the visible fitting
-    };
+    using Lamp = CityLamp;
     std::vector<Lamp> lamps;
-    {
+    if (!timesSquare) {
         const Vec3 warm(1.00f, 0.78f, 0.52f);
         const Vec3 cool(0.62f, 0.76f, 1.00f);
         for (int i = 0; i < 6; ++i) {
@@ -893,10 +955,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             lamps.push_back({ Vec3(std::cos(a) * 4.2f, 0.7f, std::sin(a) * 4.2f),
                               wash[i], 26.0f, 11.0f, 0.0f, 9.0f });
         }
-        // The park at night: the same fittings, around Washington Square.
-        for (const CityLamp& L : village.lamps())
-            lamps.push_back({ L.pos, L.color, L.intensity, L.range, L.outerDeg, L.fixture });
     }
+    lamps.insert(lamps.end(), village.lamps().begin(), village.lamps().end());
 
     SimpleMeshData lampData;
     MeshBuilder::buildBox(Vec3(0.16f, 0.10f, 0.16f), Vec3(1, 1, 1), lampData);
@@ -908,7 +968,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<Obstacle> obstacles;
     std::vector<SolidBox> carBlocks;
     for (const Prop& p : props) {
-        obstacles.push_back(Obstacle{ p.center, p.half });
+        // Treads belong to the ground height field for walkers. Preserve
+        // every prop index for vehicles, bullets and loose-object links.
+        obstacles.push_back(p.tread ? Obstacle{Vec3(0,-1000,0), Vec3()} : Obstacle{p.center, p.half});
         carBlocks.push_back(SolidBox{ p.center, p.half });
     }
 
@@ -928,6 +990,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (hasFlag(f.flag)) { weather.setAutoCycle(false); weather.forceKind(f.kind); break; }
         }
     }
+    weather.setStormCells(!hasFlag(L"-nocells") && (weather.autoCycle() || hasFlag(L"-cells")));
+    if (hasFlag(L"-cells") && weather.stormCells()) weather.setWindDirection(0.f);
+    float boltAt = flagValue(L"-bolt", -1.f);
+    gfx.setFullSky(hasFlag(L"-fullsky"));
     // Roofs after the loose list exists: a crate is not scenery, so rain
     // must not keep landing on the mark it left. Breakables are never roofs.
     // Wind measures the boundary layer from the walkable bed. Rain and hail
@@ -1027,10 +1093,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     GpuMesh gunBodyMesh = gfx.createSimpleMesh(gunBodyData.verts, gunBodyData.idx);
     GpuMesh gunBarrelMesh = gfx.createSimpleMesh(gunBarrelData.verts, gunBarrelData.idx);
 
-    // -sea starts on the sand, a few steps from the water. Everything else
-    // starts on the fountain plaza in Washington Square Park, looking at
-    // the arch - that is the Village, and -town is the same place.
-    const bool seaDemo = hasFlag(L"-sea");
+    // The shore and vault demos have their own starting points.
+    const bool seaDemo = diveStart || hasFlag(L"-sea");
     const bool vaultDemo = hasFlag(L"-vault");
     const bool wasteDemo = hasFlag(L"-wasted");
     const bool taxiDemo = hasFlag(L"-taxi");
@@ -1039,6 +1103,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         : vaultDemo ? Vec3(1.05f, 0.0f, 14.20f)
                                     : village.spawn();
     const float spawnYaw = seaDemo || vaultDemo ? 0.0f : village.spawnYaw();
+    // Keep the village population centred on the shore for the diving start.
+    const Vec3 heroStart = diveStart ? Vec3(3.0f,-4.30f,54.0f) : spawnPos;
 
     // The player is a person with a height and a weight like anybody else, and
     // like anybody else they get a skeleton built at that height. `rig` above
@@ -1053,7 +1119,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     heroLocators.bindHuman(heroRig);
 
     Character hero;
-    hero.init(spawnPos, spawnYaw);
+    hero.init(heroStart, spawnYaw);
     hero.applyPhysique(heroBody);
     const float kPlayerRadius = heroBody.radius();
 
@@ -1066,10 +1132,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Melee fists;
     fists.init(&heroRig, 0xF157u);
     fists.setBody(heroBody);
-    bool unarmed = hasFlag(L"-fists");
+    const bool crouchDemo = hasFlag(L"-crouchdemo");
+    const bool walkDemo = crouchDemo || hasFlag(L"-walkdemo");
     // For pictures: `-aim` holds the aim without a mouse, `-weapon <1..6>`
     // starts with that gun in the hands.
     const bool aimPose = hasFlag(L"-aim");
+    bool weaponDrawn = !walkDemo && !diveStart && !hasFlag(L"-fists") &&
+                       (aimPose || hasFlag(L"-weapon") || hasFlag(L"-demo"));
     if (hasFlag(L"-weapon")) {
         const int k = (int)flagValue(L"-weapon", 3.0f) - 1;
         if (k >= 0 && k < (int)catalogue.size()) {
@@ -1078,8 +1147,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gun.equip();
         }
     }
-    // Both hands on the gun. Only the soldier's hands are modelled to close
-    // round something, so only he gets it; the lofted body keeps the old hold.
+    // Both residents use the same rig and two-hand grip.
     WeaponHold heroHold;
     heroHold.init(&heroRig);
     float shotAge = 99.0f;          // seconds since the trigger was last down
@@ -1137,9 +1205,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     Pose pose;
     pose.init(heroRig.skel);
+    HairMotion hair;
 
     // ---- other people ------------------------------------------------------
-    const int kCrowdSize = 16;
+    const int kCrowdSize = timesSquare ? 44 : 16;
     Crowd crowd;
     crowd.setObstacles(&obstacles);
     crowd.init(&rig, kCrowdSize, 0xC0FFEEu, 18.0f);
@@ -1153,7 +1222,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // boxes the crowd walks around, stamped onto a grid so a body can go to
     // the car without hoping the straight line is clear.
     NavGrid nav;
-    nav.init(Vec3(-80.0f, 0.0f, -100.0f), 2.0f, 80, 90);
+    if (timesSquare) nav.init(Vec3(-180, 0, -270), 2.0f, 180, 270);
+    else nav.init(Vec3(-80.0f, 0.0f, -100.0f), 2.0f, 80, 90);
     for (const Obstacle& o : obstacles)
         nav.stampSolid(o.center, o.half, 0.40f);
     NavFollow navFollow;
@@ -1204,7 +1274,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const std::string assetRoot = findAssetRoot();
     CarPlay carplay;
     carplay.setAssetRoot(assetRoot);
-    if (!carplay.init(gfx, CarKind::Sports, village.carPad().pos, village.carPad().yaw)) {
+    // -vehicle selects a zero-based CarKind independently of -car (start seated).
+    // -fleet -shot <seconds> captures one frame per kind, in save ID order.
+    const bool fleet = hasFlag(L"-fleet") && flagValue(L"-shot",0.f)>0.f;
+    const bool singleCar = fleet && hasFlag(L"-vehicle");
+    const bool showNose = fleet && hasFlag(L"-nose");
+    const int initialKind = fleet && !singleCar ? 0 : (int)clampf(flagValue(L"-vehicle", (float)CarKind::Sports),
+                                       0.f, (float)CarKind::Count - 1.f);
+    if (!carplay.init(gfx, (CarKind)initialKind, village.carPad().pos, village.carPad().yaw)) {
         MessageBoxA(win.hwnd(), "Failed to build the car meshes", "person", MB_ICONERROR);
         return 1;
     }
@@ -1260,16 +1337,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     AudioMix earMix;
     AudioOut earOut;
     earOut.init();
-    int carKind = (int)CarKind::Sports;
     CarDemoState carDemo;
 
     // ---- the town, and the traffic in it -----------------------------------
-    // Greenwich Village, authored in src/world/City. The yard of props and
-    // the fences sit north of Waverly Place; Washington Square is the open
-    // block south of that, and every road stays on dry land - the sea starts
-    // a little past z = +23, and asphalt in the surf would be a strange
-    // sort of beach.
-    //
     // Traffic is the seventh engine. src/world/Roads is the graph - lanes,
     // junction curves and the light cycle; src/game/Traffic is the drivers. It
     // joins the rest exactly where the car already did: it brakes for the
@@ -1278,10 +1348,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // ChassisSpec the player's car is built from.
     RoadNet roads;
     village.installRoads(roads);
-    if (!roads.createMeshes(gfx)) {
-        MessageBoxA(win.hwnd(), "Failed to build the road meshes", "person", MB_ICONERROR);
-        return 1;
-    }
 
     const int kTrafficCars = hasFlag(L"-notraffic") ? 0 : 22;
     Traffic traffic;
@@ -1316,6 +1382,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // channel through which the traffic and the crowd know about each other.
     WalkNet walk;
     walk.build(roads);
+    if (timesSquare) village.connectPlazas(walk);
     traffic.setCrossings(&walk.crossings());
 
     // What the feet and the tyres stand on. Weather ice is still a global
@@ -1360,6 +1427,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::vector<VehicleSense> streetCars;
     crowd.setCity(&walk, &roads, &streetCars);
     crowd.populate(spawnPos, 58.0f);
+    for (int i=0; i<crowd.count(); ++i) crowd.actor(i).meshVariant = i%kBodyVariants;
     for (int i = 0; i < crowd.count() && i < (int)world.capsules.size(); ++i)
         world.capsules[i].base = crowd.actor(i).pos();
     // Fill the roads before the first frame rather than letting the town populate
@@ -1369,13 +1437,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // A hideout under the existing low roof. The door faces the yard. Walking
     // through it is the only way in; that is what makes it an interior and
     // not just another shelter box the weather already knew about.
-    installYardHideout(interiors);
+    if (!timesSquare) installYardHideout(interiors);
 
     // The animals get the same two lists and the shore line, which is what
     // tells them where the gulls live and where the deer will not go.
     wildlife.setCars(&streetCars);
     wildlife.setWaterLevel(water.level());
-    if (!hasFlag(L"-nowild")) wildlife.populate(spawnPos, 70.0f, 26.0f);
+    if (!hasFlag(L"-nowild") && !timesSquare) wildlife.populate(spawnPos, 70.0f, 26.0f);
 
     // populate() paints once. These nests put the next bird back after a
     // car has wiped the square, without the wildlife module knowing why.
@@ -1404,7 +1472,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gulls.delay = 6.0f;
         gulls.minView = 12.0f;
         gulls.maxView = 75.0f;
-        nests.add(gulls);
+        if (!timesSquare) nests.add(gulls);
 
         SpawnSpec rats;
         rats.pos = spawnPos + Vec3(-6.0f, 0.0f, -4.0f);
@@ -1469,15 +1537,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                  cv.spec.bodyLength * 0.55f + 0.45f));
         plants.addKeepOut(garage.booth().center, garage.booth().half);
     }
-    if (!hasFlag(L"-noveg")) plants.populate(spawnPos, 85.0f);
     if (!hasFlag(L"-noveg")) {
+        if (!timesSquare) {
+            plants.populate(spawnPos, 85.0f, [&](const Vec3& pos) {
+                return village.inPark(pos) && !village.onPath(pos);
+            });
+        }
         plants.settings.maxPlants = std::max(plants.settings.maxPlants,
                                              plants.count() + (int)village.plants().size() + 8);
         for (const CityPlant& p : village.plants()) {
             PlantKind k = PlantKind::Grass;
             if (p.kind == CityPlantKind::Hedge) k = PlantKind::Hedge;
             else if (p.kind == CityPlantKind::Sapling) k = PlantKind::Sapling;
-            const int i = plants.plant(k, p.pos, p.yaw);
+            const int i = plants.plant(k, p.pos, p.yaw, p.plantedBed, p.species);
             if (i < 0) continue;
             if (p.height > 0.0f) plants.at(i).height = p.height;
             if (p.radius > 0.0f) plants.at(i).radius = p.radius;
@@ -1494,7 +1566,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The boom traces the same static boxes the rounds do. Characters are
     // ignored: clipping a shoulder is cheaper than the camera leaping off
     // every passer-by.
-    struct CamWorld { TestWorld* w; int ignore; } camWorld{ &world, kPlayerEntity };
+    struct CamWorld { TestWorld* w; int ignore; const Water* sea; } camWorld{ &world, kPlayerEntity, &water };
     struct VaultFloor { Ground* g; LooseWorld* loose; } vaultFloor{ &ground, &loose };
     auto vaultFloorCb = [](void* user, float x, float z) -> float {
         const VaultFloor* f = static_cast<const VaultFloor*>(user);
@@ -1507,10 +1579,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     cam.setCollider([](void* user, const Vec3& a, const Vec3& b, float& t) {
         const CamWorld* cw = static_cast<const CamWorld*>(user);
         TraceHit hit;
-        if (!cw->w->trace(a, b, cw->ignore, hit)) return false;
-        if (hit.entity >= 0) return false;
-        t = hit.t;
-        return true;
+        const bool wall=cw->w->trace(a,b,cw->ignore,hit) && hit.entity<0;
+        if (wall) t=hit.t;
+        // The end of the boom may be over higher ground than the player.
+        // Stop at the first rise, using the normal camera recovery spring.
+        if (std::min(a.y,b.y)<.25f && cw->sea->shoreDistance(a.x,a.z)>0) {
+            const float lengthM=length(b-a);
+            const float end=wall ? std::min(t,lengthM) : lengthM;
+            const Vec3 dir=(b-a)/std::max(lengthM,.001f);
+            for (float d=0; d<end; d+=.14f) {
+                const Vec3 p=a+dir*std::min(d+.14f,end);
+                if (p.y<cw->sea->diveFloor(p.x,p.z)+.21f) {
+                    t=std::min(d+.14f,end);
+                    return true;
+                }
+            }
+        }
+        return wall;
     }, &camWorld);
 
     // A car is four metres long and does sixty: it wants a longer arm and more
@@ -1546,7 +1631,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                            rotate(vq, Vec3(0, 0, -1)), 900.0f);
     }
 
-    if (hasFlag(L"-car") || hasFlag(L"-radio")) carplay.enter();
+    bool cockpitView = hasFlag(L"-cockpit");
+    bool cockpitActive = false;
+    constexpr float initialCabinPitch=-.242f;
+    float cabinYaw = fleet ? flagValue(L"-cabinyaw",0.f) : 0.f;
+    float cabinPitch = fleet ? flagValue(L"-cabinpitch",initialCabinPitch) : initialCabinPitch;
+    const bool cabinOverview = fleet && hasFlag(L"-cabinsurvey");
+    // Offset the inspection camera along the tunnel for rear-facing seat views.
+    const float surveyForward = cabinOverview ? flagValue(L"-cabinforward",0.f) : 0.f;
+    const float surveyHeight = cabinOverview ? flagValue(L"-cabinheight",0.f) : 0.f;
+    if (fleet || cockpitView || hasFlag(L"-car") || hasFlag(L"-radio")) carplay.enter();
     cameraFollowsCar(carplay.driving());
     if (hasFlag(L"-radio")) dash.setStation(1);
 
@@ -1559,20 +1653,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
     bool showSkeleton = hasFlag(L"-skel");
     bool showIK = hasFlag(L"-ik");
-    bool showMinimap = !hasFlag(L"-nomap");
-    bool demo = hasFlag(L"-demo");
+    const bool cleanView = hasFlag(L"-nohud");
+    const bool survey = timesSquare && hasFlag(L"-survey");
+    bool showMinimap = !cleanView && !hasFlag(L"-nomap");
+    bool demo = walkDemo || hasFlag(L"-demo");
+    float walkTime = 0;
     if (hasFlag(L"-wire")) gfx.setWireframe(true);
     float fpsAcc = 0.0f, fpsTimer = 0.0f;
     int   fpsFrames = 0;
     float fpsShown = 0.0f;              // last averaged rate, for the panel
     float totalTime = 0.0f;
     const float shotAt = hasFlag(L"-shot") ? flagValue(L"-shot", 2.5f) : 0.0f;
+    // With -shot, optionally record every other 60 Hz tick for motion review.
+    const bool sequence = !fleet && shotAt > 0 && hasFlag(L"-sequence");
+    float nextShot = shotAt;
+    int shotFrame = 0;
     // `-bench <frames>` times that many frames after a 120-frame warm-up,
     // writes bench.txt (avg / p95 / max ms, present to present) and quits.
     // Same fixed step and dead mouse as -shot, so every run draws the same
     // frames; pair it with -novsync and -cam. tools/parity/parity.ps1 reads it.
     const int benchFrames = hasFlag(L"-bench") ? (int)flagValue(L"-bench", 600.0f) : 0;
     int benchSeen = 0;
+    uint64_t peakDriverUsage = 0;
     LARGE_INTEGER benchPrev = {};
     std::vector<float> benchMs;
     // Wall clock off, 60 Hz on. Automatic for -shot, since a screenshot that
@@ -1642,47 +1744,58 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     // ---- the player's look ----------------------------------------------------
-    // The soldier from assets/character/soldier (made by the forge, forge/recipes/person/soldier.cpp). Same
-    // rig and the same palette as the lofted body, so nothing above the draw
-    // call knows which one is on. `-nosoldier` is the old body.
-    Soldier soldier;
-    if (!hasFlag(L"-nosoldier")) {
-        std::string soldierErr;
-        if (!soldier.load(gfx, assetRoot + "\\character\\soldier", soldierErr))
-            OutputDebugStringA((soldierErr + "\n").c_str());
+    const bool noscan = hasFlag(L"-noscan");
+    const bool useTiles = !noscan && !hasFlag(L"-classic");
+    const std::string library = assetRoot + "\\materials\\";
+    // Forge exports both residents on the same skeleton. Keep them resident
+    // so a preview switches the whole mesh, including its head, in one frame.
+    Soldier residents[2];
+    bool woman = hasFlag(L"-woman") && !hasFlag(L"-man");
+    for (int i = 0; i < 2; ++i) {
+        const std::string dir = assetRoot + (i ? "\\character\\woman" : "\\character\\man");
+        std::string err;
+        ForgeLook look;
+        look.mesh = "resident.mesh";
+        look.bodyMaps = "body";
+        look.headMaps = "head";
+        if (!residents[i].load(gfx, dir, err, look))
+            OutputDebugStringA((err + "\n").c_str());
+    }
+    // Two shared pedestrians, independent of the player's current preview.
+    Soldier pedestrians[2];
+    for (int i = 0; i < 2; ++i) {
+        ForgeLook look;
+        look.crowd = true;
+        const std::string dir = assetRoot + (i ? "\\character\\ped_woman" : "\\character\\ped_man");
+        std::string err;
+        if (!pedestrians[i].load(gfx, dir, err, look))
+            OutputDebugStringA((err + "\n").c_str());
     }
 
-    // ---- photographed surfaces ----------------------------------------------
-    // The folders under assets/ are CC0 scans from ambientCG. They load by
-    // themselves so a plain `run.bat` is no longer a scene of flat plastic.
-    // `-noscan` is the old look. Any of the original flags still override
-    // the matching default (`-shirt`, `-jeans`, `-shoes`, `-ground`).
-    //
-    // Tiling is the number that has to be given rather than read: a scan knows
-    // its own resolution but not how big a piece of cloth was photographed, and
-    // cloth is where getting it wrong is most obvious. These defaults were SEVEN
-    // times too fine to begin with: at ten repeats per metre the weave is finer
-    // than the screen can resolve, the mip chain averages it away, and the shirt
-    // comes back perfectly smooth - which reads as the texture having failed to
-    // load rather than as being too small to see.
-    const bool noscan = hasFlag(L"-noscan");
+    // Explicit overrides keep their original scale. Baked tiles have a
+    // physical period shared with Forge and preserve a character's skin tone.
 
     SurfaceArray wear;
     {
-        struct Wear { const wchar_t* flag; Detail slice; float tiles; const char* fallback; };
+        struct Wear { const wchar_t* flag; Detail slice; float rate; const char* fallback; tiles::Tile tile; };
         const Wear kWear[] = {
-            { L"-skin",    Detail::Skin,     6.0f, "character\\skin" },
-            { L"-shirt",   Detail::Cloth,    2.0f, "fabric062" },
-            { L"-jeans",   Detail::Denim,    2.2f, "fabric077" },
-            { L"-shoes",   Detail::Leather,  3.5f, "leather011" },
-            { L"-hair",    Detail::Hair,     5.0f, "fabric062" },
+            { L"-skin",    Detail::Skin,     6.0f, "character\\skin", tiles::skin },
+            { L"-shirt",   Detail::Cloth,    2.0f, "fabric062", tiles::cloth },
+            { L"-jeans",   Detail::Denim,    2.2f, "fabric077", tiles::denim },
+            { L"-shoes",   Detail::Leather,  3.5f, "leather011", tiles::leather },
+            { L"-hair",    Detail::Hair,     5.0f, "fabric062", tiles::hair },
         };
         const float wearScale = hasFlag(L"-weartiles") ? flagValue(L"-weartiles", 1.0f) : 1.0f;
 
-        std::string dirs[(sizeof(kWear) / sizeof(kWear[0]))];
+        std::string dirs[std::size(kWear)];
+        bool baked[std::size(kWear)] = {};
         bool wanted = false;
         for (int i = 0; i < (int)(sizeof(kWear) / sizeof(kWear[0])); ++i) {
             dirs[i] = flagText(kWear[i].flag);
+            if (dirs[i].empty() && useTiles && isDir(library + kWear[i].tile.name)) {
+                dirs[i] = library + kWear[i].tile.name;
+                baked[i] = true;
+            }
             if (dirs[i].empty() && !noscan && kWear[i].fallback[0])
                 dirs[i] = assetRoot + "\\" + kWear[i].fallback;
             if (!dirs[i].empty() && isDir(dirs[i])) wanted = true;
@@ -1701,7 +1814,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                         MessageBoxA(win.hwnd(), werr.c_str(), "Wear", MB_ICONWARNING);
                         continue;
                     }
-                    maps.tilesPerMetre = kWear[i].tiles * wearScale;
+                    maps.tilesPerMetre = (baked[i] ? 1.f / kWear[i].tile.metres : kWear[i].rate) * wearScale;
+                    maps.modulate = baked[i];
                     maps.normalStrength = (kWear[i].slice == Detail::Skin) ? 0.55f : 1.0f;
                     if (!wear.setSlice((int)kWear[i].slice, maps, werr))
                         MessageBoxA(win.hwnd(), werr.c_str(), "Wear", MB_ICONWARNING);
@@ -1722,23 +1836,56 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // stone; a `-ground` flag is a replace, because that is what the flag was
     // written for (point it at asphalt and the plane IS asphalt).
     SurfaceTexture groundSurface, grassSurface, asphaltSurface, brickSurface, concreteSurface;
-    SurfaceTexture woodSurface, metalSurface, paintSurface, rubberSurface;
-    SurfaceTexture plasterSurface, pavingSurface, leafSurface;
-    SurfaceTexture barkSurface, stoneSurface;
+    SurfaceTexture woodSurface, cedarSurface, metalSurface, paintSurface, rubberSurface;
+    SurfaceTexture plasterSurface, pavingSurface, bladeSurface, petalSurface;
+    SurfaceTexture barkSurface, stoneSurface, windowSurface, doorSurface, skylineSurface, frontSurface;
+    SurfaceTexture shopSigns, localSigns, wayfinding, fixtureSurface, cornerSurface;
     {
         std::string serr;
         auto warn = [&](const std::string& e) {
             if (!e.empty()) MessageBoxA(win.hwnd(), e.c_str(), "Surface", MB_ICONWARNING);
         };
-        auto tryLoad = [&](SurfaceTexture& tex, const char* folder, float tiles,
-                           bool modulate, bool dropAlbedo, bool dropMetal) {
-            if (noscan) return;
+        auto loadTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool modulate, bool panel = false) {
+            if (!useTiles) return false;
+            const std::string dir = library + spec.name;
+            if (!isDir(dir)) return false;
+            SurfaceMaps m;
+            if (findSurfaceMaps(dir, m, serr)) {
+                m.tilesPerMetre = 1.f / spec.metres;
+                m.modulate = modulate;
+                m.fitBox = panel;
+                m.weathering = !panel;
+                if (tex.load(gfx.device(), gfx.context(), m, serr)) return true;
+            }
+            OutputDebugStringA((serr + "\n").c_str());
+            return false;
+        };
+        auto fallback = [&](SurfaceTexture& tex, const char* folder, float rate, bool modulate = true, bool paint = false) {
             const std::string dir = assetRoot + "\\" + folder;
-            if (!isDir(dir)) return;
-            if (!loadScan(gfx, tex, dir, tiles, modulate, serr, dropAlbedo, dropMetal))
+            if (!noscan && isDir(dir) && !loadScan(gfx, tex, dir, rate, modulate, serr, paint, paint))
                 warn(serr);
         };
 
+        const std::string avenue = flagText(L"-avenue");
+        const auto palette = avenue == "fresh" || avenue == "worn" ? avenue : "street";
+        auto cityTile = [&](SurfaceTexture& tex, tiles::Tile spec, bool tint, SurfacePattern pattern, float metres) {
+            if (timesSquare && useTiles && avenue != "original") {
+                const auto dir = library + "avenue\\" + palette + "\\" + spec.name;
+                SurfaceMaps maps;
+                if (isDir(dir) && findSurfaceMaps(dir, maps, serr) && !maps.albedo.empty() &&
+                    !maps.normal.empty() && !maps.roughness.empty()) {
+                    maps.tilesPerMetre = 1.f / metres;
+                    maps.weathering = true;
+                    maps.modulate = tint;
+                    if (tex.load(gfx.device(), gfx.context(), maps, serr)) {
+                        tex.setPattern(pattern);
+                        return true;
+                    }
+                    OutputDebugStringA((serr + "\n").c_str());
+                }
+            }
+            return loadTile(tex, spec, tint);
+        };
         const std::string groundFlag = flagText(L"-ground");
         if (!groundFlag.empty()) {
             SurfaceMaps maps;
@@ -1750,34 +1897,120 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 warn(serr);
             }
         } else {
-            tryLoad(groundSurface, "ground037", 0.18f, true, false, false);
+            if (!loadTile(groundSurface, tiles::soil, false)) fallback(groundSurface, "ground037", .18f);
         }
-        tryLoad(grassSurface,    "grass001",        0.22f, true,  false, false);
-
-        tryLoad(asphaltSurface,  "asphalt031",      0.50f, false, false, false);
-        // Brick at 0.70/m is a real-ish brick up close. The shader clamps
-        // the mip so the joint survives from the fountain. The draw tint
-        // is lifted so a dark brownstone colour does not crush the mortar.
-        tryLoad(brickSurface,    "bricks092",       0.70f, true,  false, false);
-        tryLoad(concreteSurface, "concrete034",     0.90f, true,  false, false);
-        tryLoad(woodSurface,     "wood048",         0.55f, true,  false, false);
-        tryLoad(metalSurface,    "metal032",        2.00f, true,  false, false);
-        // Paint colour lives on the mesh (a red hatchback, a yellow cab). The
-        // scan is orange-peel and flake: keep its normal and roughness, drop
-        // the photographed colour and any metallic map that would chrome it.
-        tryLoad(paintSurface,    "paintedmetal012", 0.70f, false, true,  true);
-        tryLoad(rubberSurface,   "rubber004",       2.20f, true,  false, false);
-        tryLoad(plasterSurface,  "plaster001",      0.18f, true,  false, false);
-        tryLoad(pavingSurface,   "pavingstones070", 0.85f, true,  false, false);
-        // Leaf photograph goes on crossed cards, not cubes. Under 2.2/m the
-        // distance coarsen kicks in, so a far crown is a green volume instead
-        // of a stamp of ten tiny leaves.
-        tryLoad(leafSurface,     "leaf001",         1.85f, true,  false, false);
-        tryLoad(barkSurface,     "bark001",         2.20f, true,  false, false);
-        tryLoad(stoneSurface,    "rock023",         0.28f, true,  false, false);
+        if (!loadTile(grassSurface, tiles::lawn, false)) fallback(grassSurface, "grass001", .22f);
+        if (!cityTile(asphaltSurface, tiles::asphalt, false, SurfacePattern::Asphalt, 6.4f)) fallback(asphaltSurface, "asphalt031", .50f, false);
+        if (!cityTile(brickSurface, tiles::brick, true, SurfacePattern::Brick, 2.4f)) fallback(brickSurface, "bricks092", .70f);
+        if (!cityTile(concreteSurface, tiles::pavement, true, SurfacePattern::Concrete, 4.8f)) fallback(concreteSurface, "concrete034", .90f);
+        if (!loadTile(woodSurface, tiles::wood, true)) fallback(woodSurface, "wood048", .55f);
+        // The tank staves have a continuous four-metre unwrap. The weathering
+        // options change the albedo only, sharing the very same grain relief.
+        if (timesSquare && useTiles) {
+            const std::string dir = library + "cedar";
+            SurfaceMaps cedar;
+            if (findSurfaceMaps(dir, cedar, serr) && !cedar.albedo.empty()) {
+                const std::string tone = flagText(L"-cedar");
+                if (tone == "honey" || tone == "silver")
+                    cedar.albedo = dir + "\\tones\\" + tone + ".png";
+                cedar.tilesPerMetre = -1.f;
+                if (!cedarSurface.load(gfx.device(), gfx.context(), cedar, serr))
+                    OutputDebugStringA((serr + "\n").c_str());
+            }
+        }
+        if (!loadTile(metalSurface, tiles::iron, true)) fallback(metalSurface, "metal032", 2.f);
+        if (!loadTile(plasterSurface, tiles::plaster, true)) fallback(plasterSurface, "plaster001", .18f);
+        if (!cityTile(pavingSurface, tiles::plaza, false, SurfacePattern::Granite, 4.8f)) fallback(pavingSurface, "pavingstones070", .85f);
+        // Trees and shrubs share the individual leaf and vertical bark scans.
+        fallback(bladeSurface, "leaf001", -1.f);
+        bladeSurface.setNormalStrength(.52f);
+        if (timesSquare && loadTile(petalSurface, tiles::petal, true)) {
+            petalSurface.setTilesPerMetre(-1.f); // one unwrap per petal
+            petalSurface.setNormalStrength(.58f);
+        }
+        fallback(barkSurface, "bark001", 2.f);
+        if (!barkSurface.valid()) loadTile(barkSurface, tiles::bark, true);
+        barkSurface.setNormalStrength(.84f);
+        if (!cityTile(stoneSurface, tiles::stone, true, SurfacePattern::Ashlar, 2.4f)) fallback(stoneSurface, "rock023", .28f);
+        if (!timesSquare || !loadTile(windowSurface, tiles::storefront, false, true))
+            loadTile(windowSurface, tiles::window, false, true);
+        const auto fronts = flagText(L"-fronts");
+        if (timesSquare && useTiles && fronts!="original") {
+            const auto finish = fronts=="fresh" || fronts=="worn" ? fronts : "street";
+            auto loadFronts=[&](const std::string& path,SurfacePattern pattern,int height) {
+                SurfaceMaps skin;
+                if(!isDir(path) || !findSurfaceMaps(path,skin,serr) || skin.albedo.empty() ||
+                   skin.normal.empty() || skin.roughness.empty() || skin.metallic.empty()) return false;
+                if(!frontSurface.load(gfx.device(),gfx.context(),skin,serr)) {
+                    OutputDebugStringA((serr+"\n").c_str());
+                    return false;
+                }
+                if(frontSurface.width()!=3072 || frontSurface.height()!=height) {
+                    frontSurface.release();
+                    return false;
+                }
+                frontSurface.setPattern(pattern);
+                return true;
+            };
+            if(flagText(L"-blocks")=="previous" ||
+               !loadFronts(library+"blocks\\"+finish,SurfacePattern::Blocks,4096))
+                loadFronts(library+"fronts\\"+finish,SurfacePattern::Fronts,2048);
+        }
+        // The city has explicit room IDs. Ordinary glass props retain the
+        // single storefront material and do not need an atlas index.
+        const auto skyline = flagText(L"-skyline");
+        if (timesSquare && useTiles && skyline!="original") {
+            const auto finish = skyline=="cool" || skyline=="amber" ? skyline : "street";
+            const auto path = library + "skyline\\" + finish;
+            SurfaceMaps glazing;
+            if (isDir(path) && findSurfaceMaps(path,glazing,serr) && !glazing.albedo.empty() &&
+                !glazing.normal.empty() && !glazing.roughness.empty() && !glazing.metallic.empty()) {
+                glazing.fitBox=true;
+                if (skylineSurface.load(gfx.device(),gfx.context(),glazing,serr))
+                    skylineSurface.setPattern(SurfacePattern::Skyline);
+                else OutputDebugStringA((serr+"\n").c_str());
+            }
+        }
+        if (timesSquare) {
+            auto loadSigns = [&](SurfaceTexture& tex, const char* file) {
+                SurfaceMaps maps;
+                maps.albedo = library + "screens\\" + file;
+                maps.tilesPerMetre = -1;
+                if (!tex.load(gfx.device(),gfx.context(),maps,serr))
+                    OutputDebugStringA((serr+"\n").c_str());
+            };
+            loadSigns(shopSigns, "storefronts.png");
+            const std::string finish = flagText(L"-signfinish");
+            const std::string dir = library + "shopfronts";
+            SurfaceMaps signs;
+            if (useTiles && finish != "original" && findSurfaceMaps(dir, signs, serr) &&
+                !signs.albedo.empty()) {
+                if (finish == "gilt" || finish == "enamel") {
+                    signs.albedo = dir + "\\finishes\\" + finish + ".png";
+                    signs.roughness = dir + "\\finishes\\" + finish + "_Roughness.png";
+                }
+                signs.tilesPerMetre = -1.f;
+                if (!localSigns.load(gfx.device(), gfx.context(), signs, serr))
+                    OutputDebugStringA((serr + "\n").c_str());
+            }
+            loadSigns(wayfinding, "wayfinding.png");
+            auto loadDetails = [&](SurfaceTexture& target, const std::string& group, const std::string& grade) {
+                if (!useTiles || grade == "original") return;
+                const auto tone = grade == "fresh" || grade == "worn" ? grade : "street";
+                SurfaceMaps detail;
+                if (findSurfaceMaps(library + group + "\\" + tone, detail, serr) && !detail.albedo.empty()) {
+                    detail.tilesPerMetre = -1.f;
+                    if (!target.load(gfx.device(), gfx.context(), detail, serr))
+                        OutputDebugStringA((serr + "\n").c_str());
+                }
+            };
+            loadDetails(fixtureSurface, "sidewalkDetails", flagText(L"-patina"));
+            loadDetails(cornerSurface, "cornerDetails", flagText(L"-corner"));
+        }
+        loadTile(doorSurface, tiles::door, false, true);
+        fallback(paintSurface, "paintedmetal012", .70f, false, true);
+        fallback(rubberSurface, "rubber004", 2.2f);
         if (paintSurface.valid()) paintSurface.setNormalStrength(1.80f);
-        if (brickSurface.valid()) brickSurface.setNormalStrength(1.55f);
-        if (stoneSurface.valid()) stoneSurface.setNormalStrength(1.25f);
     }
 
     carplay.setSurfaces(paintSurface.valid()  ? &paintSurface  : nullptr,
@@ -1786,8 +2019,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     traffic.setSurfaces(paintSurface.valid()  ? &paintSurface  : nullptr,
                         rubberSurface.valid() ? &rubberSurface : nullptr);
     roads.setAsphaltSurface(asphaltSurface.valid() ? &asphaltSurface : nullptr);
-    plants.setLeafSurface(leafSurface.valid() ? &leafSurface : nullptr);
+    roads.setSidewalkSurface(concreteSurface.valid() ? &concreteSurface : nullptr);
+    if (!roads.createMeshes(gfx)) {
+        MessageBoxA(win.hwnd(), "Failed to build the road meshes", "person", MB_ICONERROR);
+        return 1;
+    }
+    plants.setLeafSurface(bladeSurface.valid() ? &bladeSurface : nullptr);
     plants.setBarkSurface(barkSurface.valid() ? &barkSurface : nullptr);
+
+    TimesScreens screens;
+    std::string screenError;
+    if (!screens.create(gfx, village, assetRoot, screenError))
+        OutputDebugStringA((screenError+"\n").c_str());
+    CityRender cityRender;
+    if (!cityRender.create(gfx, village, lamps, stoneSurface,
+                           skylineSurface.valid() ? skylineSurface : windowSurface, doorSurface,
+                           woodSurface, metalSurface, shopSigns, wayfinding, brickSurface,
+                           bladeSurface, petalSurface, screens, cedarSurface, localSigns, fixtureSurface, cornerSurface, frontSurface)) {
+        // Keep the original geometry visible if the static buffers failed to upload.
+        for (Prop& p : props) p.batched = false;
+    }
 
     // ---- optional imported model -------------------------------------------
     // `-model thing.gltf` drops a glTF into the scene at the origin. Static
@@ -1834,24 +2085,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // the character. A reference chart is no use if the thing standing in front
     // of it is the thing in focus.
     const bool inspect = hasFlag(L"-inspect");
-    // Opening view: head and shoulders, close enough that the skin scan and
-    // the iris photograph are on screen. A look, the wheel, or a step hands
-    // the boom back to the chase camera. `-shot` keeps the old framing so a
-    // scripted picture of the street is still a picture of the street.
     // `-cam ex,ey,ez,tx,ty,tz[,fovDeg]` puts the lens at a fixed eye looking at
     // a fixed target, whatever the player does. With -shot it is how the same
     // house corner or fountain is photographed before and after a change.
-    {
-        const std::string camText = flagText(L"-cam");
+    // A semicolon-separated series lets a visual regression run reuse all
+    // resident meshes and textures. A single -cam keeps its original meaning.
+    const std::string camText = flagText(L"-cam");
+    size_t cameraOffset = 0;
+    auto nextCamera = [&]() {
+        if (cameraOffset >= camText.size()) return false;
+        const size_t end=camText.find(';',cameraOffset);
+        const std::string view=camText.substr(cameraOffset,end-cameraOffset);
+        cameraOffset=end==std::string::npos ? camText.size() : end+1;
         float c[7] = { 0, 0, 0, 0, 0, 0, 0 };
-        const int got = camText.empty() ? 0
-            : sscanf_s(camText.c_str(), "%f,%f,%f,%f,%f,%f,%f",
+        const int got = sscanf_s(view.c_str(), "%f,%f,%f,%f,%f,%f,%f",
                           &c[0], &c[1], &c[2], &c[3], &c[4], &c[5], &c[6]);
-        if (got >= 6)
-            cam.setFixedView(Vec3(c[0], c[1], c[2]), Vec3(c[3], c[4], c[5]),
-                             got >= 7 ? c[6] * PI / 180.0f : 0.0f);
-    }
-    bool showPortrait = !faceCam && !inspect && !cam.fixedView() && shotAt <= 0.0f;
+        if (got < 6) return false;
+        cam.setFixedView(Vec3(c[0], c[1], c[2]), Vec3(c[3], c[4], c[5]),
+                         got >= 7 ? c[6] * PI / 180.0f : 0.0f);
+        return true;
+    };
+    nextCamera();
+    bool showPortrait = (hasFlag(L"-portrait") || hasFlag(L"-expressions")) && !walkDemo && !faceCam && !inspect && !cam.fixedView();
+    const bool expressionDemo = hasFlag(L"-expressions");
+    float speech = 0;
     bool portraitSnapped = false;
     float savedDofRange = 9.0f;
     float savedDofCoc = 0.009f;
@@ -1859,12 +2116,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     int shotIndex = 0;
 
     // Hours. Fixed by default so a screenshot is reproducible; N runs the clock.
-    float timeOfDay = hasFlag(L"-night") ? 21.5f : 15.0f;
+    float timeOfDay = flagValue(L"-hour", hasFlag(L"-night") ? 21.5f : 15.0f);
     if (hasFlag(L"-nodof")) gfx.post().dof = false;
-    if (hasFlag(L"-load")) {
-        WorldSave sav;
-        std::string savErr;
-        if (loadWorld(defaultSaveName(), sav, savErr)) {
+    // A cut between still cameras is not a high-speed camera move.
+    if (survey && shotAt>0.f) gfx.post().motionBlur = false;
+    // Keep the next block in focus during play. Leave close-up modes alone.
+    if (!villageDemo && !showPortrait && !faceCam && !inspect) {
+        gfx.post().focusRange = 54.f;
+        gfx.post().maxCoc = .0010f;
+    }
+    if (loaded) {
+        const WorldSave& sav = savedGame;
+        if (sav.timesSquare == timesSquare) {
+            if (!hasFlag(L"-woman") && !hasFlag(L"-man")) woman = sav.woman;
             hero.init(sav.feet, sav.yaw);
             hero.applyPhysique(heroBody);
             interiors.snap(sav.feet);
@@ -1887,10 +2151,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else if (!carplay.driving() && sav.driving)
                 carplay.enter();
             cameraFollowsCar(carplay.driving());
-            if (sav.weapon <= 0) {
-                unarmed = true;
-            } else {
-                unarmed = false;
+            weaponDrawn = sav.weapon > 0;
+            if (weaponDrawn) {
                 const int idx = sav.weapon - 1;
                 if (idx >= 0 && idx < (int)catalogue.size()) {
                     curWeapon = idx;
@@ -1941,13 +2203,43 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         win.setMouseCaptured(!on);
     };
 
+    // Preview changes the displayed skin only. Cancel returns to the same
+    // character, camera angle, zoom and mouse mode the player had on entry.
+    bool selecting = false, previewWoman = woman;
+    bool resumeCapture = false;
+    ThirdPersonCamera gameCamera;
+    auto showSelection = [&](bool on) {
+        if (on) {
+            if (devpanel.visible() || carplay.driving() || carplay.entryActive()) return;
+            previewWoman = woman;
+            gameCamera = cam;
+            cam.clearFixedView();
+            cam.focusHeight = 0.99f;
+            cam.focusLift = cam.frameShift = cam.bobScale = 0.0f;
+            cam.fovOverride = 0.88f;
+            cam.setArmLength(2.65f);
+            cam.init(hero.state());
+            cam.lockOrbit(hero.state().yaw + PI - 0.42f, 0.06f);
+            cam.snap(hero.state());
+            resumeCapture = win.mouseCaptured();
+            win.setMouseCaptured(false);
+            fists.reset();
+        } else {
+            cam = gameCamera;
+            cam.snap(hero.state());
+        }
+        selecting = on;
+        win.setClickToCapture(!on);
+        gfx.postfx().resetHistory();
+    };
+
     // `-dev` brings the panel up at startup, which is also the only way a
     // screenshot run can contain it; `-dev 3` opens it on the fourth page.
     win.setMouseCaptured(true);
     if (hasFlag(L"-dev")) {
         showDevPanel(true);
         devpanel.setTab((int)flagValue(L"-dev", 0.0f));
-    }
+    } else if (hasFlag(L"-select")) showSelection(true);
 
     // `-wasted` drops the bar once so a shot run can catch the banner
     // without having to win a fight against the crowd.
@@ -2068,12 +2360,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The tilde key opens the dev panel, and Escape closes it before it
         // means anything else: the panel has the mouse, so without this the
         // reflex to back out of it would quit the game.
-        if (win.keyPressed(VK_OEM_3)) showDevPanel(!devpanel.visible());
-        if (win.keyPressed(VK_ESCAPE)) {
+        if (selecting) {
+            if (win.keyPressed(VK_ESCAPE) || win.keyPressed(VK_TAB)) {
+                showSelection(false);
+            } else {
+                if (win.keyPressed(VK_LEFT) || win.keyPressed(VK_RIGHT) ||
+                    win.keyPressed(VK_UP) || win.keyPressed(VK_DOWN)) {
+                    previewWoman = !previewWoman;
+                    gfx.postfx().resetHistory();
+                }
+                if (win.keyPressed(VK_RETURN) && residents[previewWoman].valid()) {
+                    woman = previewWoman;
+                    showSelection(false);
+                }
+            }
+        } else if (win.keyPressed(VK_TAB)) {
+            showSelection(true);
+        } else if (win.keyPressed(VK_OEM_3)) {
+            showDevPanel(!devpanel.visible());
+        } else if (win.keyPressed(VK_ESCAPE)) {
             if (devpanel.visible()) showDevPanel(false);
             else if (win.mouseCaptured()) win.setMouseCaptured(false);
             else break;
         }
+        // A held button in the selector must never fire on the way back.
+        if (!selecting && resumeCapture && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
+            if (!devpanel.visible() && GetForegroundWindow() == win.hwnd())
+                win.setMouseCaptured(true);
+            resumeCapture = false;
+        }
+        const Soldier& resident = residents[selecting ? previewWoman : woman];
         if (win.keyPressed(VK_F1)) showSkeleton = !showSkeleton;
         if (win.keyPressed(VK_F2)) gfx.setWireframe(!gfx.wireframe());
         if (win.keyPressed(VK_F3)) showIK = !showIK;
@@ -2092,7 +2408,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             fate.reset();
             interiors.snap(spawnPos);
             devBind.resetCharacter = false;
-            hero.init(spawnPos, spawnYaw);
+            hero.init(heroStart, spawnYaw);
             hero.applyPhysique(heroBody);
             heroFall.reset();
             swimmer.reset();
@@ -2111,7 +2427,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // them across the new view for a second.
             gfx.postfx().resetHistory();
         }
-        if (win.keyPressed('U')) {
+        if (!selecting && win.keyPressed('U')) {
             WorldSave sav;
             sav.feet = hero.state().pos;
             sav.yaw = hero.state().yaw;
@@ -2122,7 +2438,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             sav.carPos = carplay.car().position();
             sav.carYaw = quatYawOf(carplay.car().rotation());
             sav.driving = carplay.driving();
-            sav.weapon = unarmed ? 0 : (curWeapon + 1);
+            sav.woman = woman;
+            sav.timesSquare = timesSquare;
+            sav.weapon = weaponDrawn ? (curWeapon + 1) : 0;
             sav.mag = gun.ammoInMag();
             sav.reserve = gun.reserve();
             sav.health = heroHealth;
@@ -2171,18 +2489,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // 0 puts the weapon away. There is no "melee with a rifle": either the
         // hands are on the gun or they are free, and which one it is decides
         // what both mouse buttons do.
-        if (win.keyPressed('0')) unarmed = !unarmed;
-        if (win.keyPressed('R')) gun.requestReload();
-        if (win.keyPressed('B')) gun.cycleFireMode();
-        for (int k = 0; k < (int)catalogue.size(); ++k) {
+        if (!selecting && win.keyPressed('0')) weaponDrawn = !weaponDrawn;
+        if (!selecting && win.keyPressed('R')) gun.requestReload();
+        if (!selecting && win.keyPressed('B')) gun.cycleFireMode();
+        for (int k = 0; !selecting && k < (int)catalogue.size(); ++k) {
             if (win.keyPressed('1' + k)) {
-                unarmed = false;
+                weaponDrawn = true;
                 if (k == curWeapon) continue;
                 curWeapon = k;
                 gun.init(&catalogue[curWeapon], kPlayerEntity, 0xA11CEu + k);
                 gun.equip();
             }
         }
+
+        const bool unarmed = selecting || !weaponDrawn;
 
         // ---- weather input -------------------------------------------------
         if (win.keyPressed('K')) {
@@ -2206,12 +2526,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (win.keyDown(VK_SHIFT))   gait = 2;
         if (win.keyDown(VK_CONTROL)) gait = 0;
 
-        if (win.keyPressed('T')) demo = !demo;
+        if (!selecting && win.keyPressed('T')) { demo = !demo; walkTime = 0; }
         bool demoAim = false, demoFire = false, demoPunch = false, demoGuard = false;
         bool demoDive = false, demoAscend = false;
-        if (demo) {
+        bool requestCrouch = !demo && win.mouseCaptured() && win.keyDown('C');
+        if (demo && crouchDemo && !selecting) {
+            walkTime += dt;
+            gait = 0;
+            requestCrouch = walkTime >= .85f && walkTime < 5.15f;
+            moveDir = (walkTime >= 2.05f && walkTime < 4.45f)
+                      ? Vec3(std::sin(spawnYaw),0,std::cos(spawnYaw)) : Vec3();
+            if (walkTime >= 7.f) demo = false;
+        } else if (demo && walkDemo && !selecting) {
+            // Exercise normal controller inputs, including coasting into a stop.
+            // The path stays on the plaza, south of the fountain.
+            moveDir = Vec3();
+            walkTime += dt;
+            if (walkTime >= 1.6f && walkTime < 4.1f) {
+                gait = 0;
+                moveDir = Vec3(0, 0, 1);
+            } else if (walkTime >= 4.1f && walkTime < 6.8f) {
+                gait = 1;
+                moveDir = normalize(Vec3(1.0f, 0, -0.28f));
+            } else if (walkTime >= 9.0f) {
+                demo = false;
+            }
+        } else if (demo && !selecting) {
             // -sea sends the demo swimming instead of running laps.
-            if (seaDemo) seaAutopilot(totalTime, moveDir, gait, demoDive, demoAscend);
+            if (diveStart) seaAutopilot(totalTime+26.f, moveDir, gait, demoDive, demoAscend);
+            else if (seaDemo) seaAutopilot(totalTime, moveDir, gait, demoDive, demoAscend);
             else         autopilot(totalTime, hero.state().pos, moveDir, gait, demoAim, demoFire);
             // With the hands free the demo shows the fists instead of the gun:
             // a rhythm of jabs with the odd heavy one, and the guard up between.
@@ -2231,17 +2574,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // ---- talk ----------------------------------------------------------
         // E continues or uses a volume; Q is the second reply on a choice line.
         // Off a talk volume, the same key is the hospital desk.
-        if (win.keyPressed('E')) {
+        if (!selecting && win.keyPressed('E')) {
             if (talk.nearUse() || talk.talking())
                 talk.use();
             else if (fate.treat(heroHealth))
                 heroWounds.reset();
         }
-        if (win.keyPressed('Q')) talk.pick(1);
-        if (win.keyPressed('P')) navToCar = !navToCar;
+        if (!selecting && win.keyPressed('Q')) talk.pick(1);
+        if (!selecting && win.keyPressed('P')) navToCar = !navToCar;
 
         // ---- car -----------------------------------------------------------
-        if (win.keyPressed('F')) {
+        if (!selecting && win.keyPressed('F')) {
             if (carplay.driving()) {
                 carplay.leave();
                 fists.reset();
@@ -2265,11 +2608,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 // door is the same teleport the climb is here to replace.
             }
         }
+        if (carplay.driving() && win.keyPressed('V') && !devpanel.visible()) {
+            cockpitView = !cockpitView;
+            cabinYaw = 0; cabinPitch = initialCabinPitch;
+        }
         if (win.keyPressed('V') || devBind.nextCar) {
             devBind.nextCar = false;
             if (!carplay.driving() && !carplay.entryActive()) {
-                carKind = (carKind + 1) % (int)CarKind::Count;
-                carplay.setKind((CarKind)carKind);
+                carplay.setKind((CarKind)(((int)carplay.kind() + 1) % (int)CarKind::Count));
             }
         }
         // Straighten the panels, re-glaze it, put four good tyres on it - and
@@ -2314,7 +2660,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // ---- taxi ----------------------------------------------------------
         // J is hail / sit / pay. H is skip-journey. O turns the directory.
-        // The yellow box is the cab; the fare lives in src/game/Taxi. Cash
+        // The yellow cab's fare lives in src/game/Taxi. Cash
         // is the same pocket Wasted already holds, so a hospital bill and a
         // ride come out of one wallet.
         taxiCab.free = !taxi.hired();
@@ -2432,7 +2778,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (garage.takeLast(out)) {
                         const int k = out.kind;
                         if (k >= 0 && k < (int)CarKind::Count) {
-                            carKind = k;
                             carplay.setKind((CarKind)k);
                             const GarageBooth& bay = garage.booth();
                             carplay.car().place(Vec3(bay.center.x, 0.0f, bay.center.z),
@@ -2446,7 +2791,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // P: follow an A* path to the parked car. WASD, a demo lap, or a seat
         // takes the legs back. The grid is restamped so a demolished crate
         // opens the hole it left.
-        if (navToCar && !demo && !driving && !carplay.entryActive()) {
+        if (navToCar && !selecting && !demo && !driving && !carplay.entryActive()) {
             if (lengthXZ(moveDir) > 0.05f) {
                 navToCar = false;
                 navFollow.clear();
@@ -2477,6 +2822,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // ---- simulate ------------------------------------------------------
         // Weather first: it decides how much grip the character has this frame
         // and which way the wind is pushing the bullets.
+        if (boltAt >= 0.f && totalTime >= boltAt && totalTime > dt) {
+            weather.strikeAhead();
+            boltAt = -1.f;
+        }
         weather.update(dt, cam.position(), cam.forward());
         feetGround = ground.sample(hero.state().pos);
         hero.setTraction(combinedTraction(weather.traction(), feetGround.feel));
@@ -2488,8 +2837,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         wsys.setWind(weather.out().wind);
         if (weather.thunder().fired) {
             const ThunderEvent& th = weather.thunder();
-            Vec3 strike = cam.position() + th.direction * th.distance;
-            strike.y = 0.0f;
+            const Vec3 strike = th.position;
             wildlife.startle(strike, 80.0f + 160.0f * th.loudness,
                              0.50f + 0.50f * th.loudness);
             earMix.clap(strike, th.loudness);
@@ -2498,7 +2846,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The sea state is the weather's: the wind builds the waves, and the
         // water engine follows it with the lag a real sea has. Rain stipples
         // the surface on top of whatever the swell is doing.
-        water.setWind(weather.out().wind);
+        water.setWind(weather.windField().steady());
         water.setRain(1.0f - std::exp(-weather.rainRate() / 7.0f));
         water.update(dt, cam.position());
         plants.update(dt, weather.windField(), cam.position());
@@ -3043,7 +3391,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const bool downed = heroFall.active();
         // Hands are either on a weapon or free. Unarmed, the mouse buttons mean
         // something else entirely: left throws a punch, right puts the guard up.
-        const bool brawling = unarmed && !driving && !carplay.entryActive() &&
+        const bool brawling = unarmed && !selecting && !driving && !carplay.entryActive() &&
                               !downed && !swimming && !heroVault.active() &&
                               !fate.locked();
         bool guard = false;
@@ -3071,6 +3419,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         hero.setAimLock(aiming || fistsUp, cam.yaw());
         if (aiming) gait = std::min(gait, 1);
         hero.setGaitCap(fistsUp ? 0 : 2);
+        hero.setCrouch(requestCrouch && !selecting && !driving && !carplay.entryActive() &&
+                       !downed && !swimming && !heroVault.active() && !jumper.airborne() &&
+                       !fate.locked() && !talk.talking());
         if (heroVault.active()) {
             moveDir = Vec3();
             gait = 0;
@@ -3551,6 +3902,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         const CharacterState& cs = hero.state();
         talk.update(cs.pos, cs.yaw, dt);
+        const bool speaking = talk.talking() || (expressionDemo && totalTime > 1.25f && totalTime < 5.4f);
+        speech += ((speaking ? 1.f : 0.f) - speech) * (1.f - std::exp(-dt*18.f));
 
         loco.setAim(aiming, cam.forward());
         {
@@ -3569,8 +3922,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 look = att;
             // The portrait camera looks back at the face. Feeding that
             // direction in here yaws the head away from the lens.
-            if (showPortrait && !driving)
+            if ((selecting || showPortrait || faceCam || cam.fixedView() || (walkDemo && demo)) && !driving && !aiming)
                 look = Vec3(std::sin(cs.yaw), -0.04f, std::cos(cs.yaw));
+            if (expressionDemo && showPortrait) {
+                // A glance off axis and back exercises both the lids and the
+                // inertia of the longer locks without steering the player.
+                auto transition = [](float t) { return smoothstep01(saturate(t)); };
+                const float t = totalTime;
+                const float glance = -.57f * (transition((t-.63f)*3.5f)-transition((t-1.56f)*2.7f))
+                    + .49f * (transition((t-3.16f)*2.9f)-transition((t-4.62f)*3.f));
+                look = Vec3(std::sin(cs.yaw+glance), -.075f+.063f*std::sin(t*3.65f),std::cos(cs.yaw+glance));
+            }
             loco.setLook(look);
         }
         // Whatever the feet are standing on, the gait is planted on it: on the
@@ -3597,6 +3959,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // whole body, and the gait is reset so that standing back up in the
             // shallows starts from where the feet actually are.
             swimPose.update(swimmer.state(), dt, pose);
+            swimmer.handContacts(dt, swimPose.handPoint(0), swimPose.handPoint(1));
             loco.reset(cs);
             fists.reset();
         } else if (heroFall.active()) {
@@ -3811,6 +4174,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 c.height = 0.08f;
             else if (heroFall.grounded())
                 c.height = 0.42f;
+            else if (cs.crouch > .001f && !jumper.airborne() && !swimming && !vaultOwned && !downed)
+                c.height = clampf(pose.worldPos[heroRig.headEnd].y - c.base.y,
+                                  heroBody.height*.56f, heroBody.height);
             else
                 c.height = heroBody.height;
         }
@@ -3819,11 +4185,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // and lean all show up in the muzzle without any extra code.
         Vec3 gripPos = loco.gripPos();
         Quat gripRot = loco.gripRot();
-        // The modelled rifle stands in for the AR; the other guns are still
-        // boxes, held by their own support point.
-        const bool modelRifle = soldier.valid() && gun.valid() &&
-                                gun.spec().cls == WeaponClass::Rifle;
-        if (soldier.valid()) {
+        if (resident.valid()) {
             const bool inCar = driving || carplay.entryActive();
             const bool pulled = gun.valid() && !unarmed &&
                 (demoFire || (win.mouseCaptured() && win.keyDown(VK_LBUTTON)));
@@ -3839,8 +4201,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             hi.aimDir = cam.forward();
             hi.sprint = (hero.gaitUsed() == 2 && !aiming)
                       ? saturate((cs.speed - 3.4f) / 1.6f) : 0.0f;
-            WeaponGrip hg = Soldier::rifleGrip();
-            if (!modelRifle && gun.valid()) {
+            WeaponGrip hg;
+            if (gun.valid()) {
                 hg.right = Vec3(0.0f, -0.030f, -0.015f);
                 hg.left  = gun.spec().leftGripOffset;
                 hg.longGun = gun.spec().cls != WeaponClass::Pistol;
@@ -3851,8 +4213,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gripRot = heroHold.gripRot();
             }
         }
-        Vec3 muzzlePos = gripPos + rotate(gripRot, modelRifle ? Soldier::rifleMuzzle()
-                                                              : gun.spec().muzzleOffset);
+        Vec3 muzzlePos = gripPos + rotate(gripRot, gun.spec().muzzleOffset);
         gun.setMuzzleTransform(muzzlePos, gripRot);
         // Slots follow the pose; the aimed grip is written over socket_weapon_r
         // so a future weapon mesh rides the same point the muzzle already uses.
@@ -3871,6 +4232,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         sh.sprinting = (hero.gaitUsed() == 2 && cs.speed > 4.0f);
         sh.wantsAds  = aiming;
         sh.airborne  = jumper.airborne();
+        sh.crouched  = cs.crouch > .75f && !sh.airborne && !swimming && !vaultOwned;
         sh.velocity.y = jumper.state().vy;
 
         gun.setTrigger(!driving && !carplay.entryActive() && !downed && !swimming && !unarmed &&
@@ -4063,7 +4425,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             gfx.postfx().resetHistory();
             wanted.finishEnding();
         }
+        const Vec3 cabStart=taxiCab.pos;
         taxi.drive(dt, taxiCab.pos, taxiCab.yaw);
+        cabSpin += lengthXZ(taxiCab.pos-cabStart)/cabSpec.tyre.radius;
         if (taxi.seated()) {
             const Vec3 fwd(std::sin(taxiCab.yaw), 0.0f, std::cos(taxiCab.yaw));
             const Vec3 right = cross(Vec3(0, 1, 0), fwd);
@@ -4080,19 +4444,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The camera must be allowed to follow the body under the surface, so
         // its floor is the sea bed rather than the old flat plane.
         cam.floorHeight = water.bedHeight(cs.pos.x, cs.pos.z) + 0.30f;
-        cam.focusHeight = driving ? 1.55f : 1.34f;
+        cam.focusHeight = driving ? 1.55f : 1.34f - .355f*heroRig.scale*cs.crouch;
         // The mouse is captured, so on a scripted screenshot run the camera
         // would be pointed by wherever the real cursor happened to drift while
         // the window had focus. That, not the simulation, was why two -shot
         // runs of the same second came back looking at different things.
         const bool scripted = fixedStep > 0.0f;
-        const bool onModel = inspect && !imported.empty();
+        const bool onModel = !selecting && inspect && !imported.empty();
         CharacterState camFollow = camState;
         if (onModel) { camFollow.pos = modelCentre; camFollow.yaw = 0.0f; }
         // Orbit locks have to be set BEFORE update: setOrbit after it left
         // the face shot a frame late and let the mouse walk the boom off
         // -front on the same tick.
-        if (onModel) {
+        if (selecting) {
+            cam.focusHeight = 0.99f;
+            cam.setAim(0.0f, 1.0f);
+            cam.lockOrbit(camState.yaw + PI - 0.42f, 0.06f);
+        } else if (onModel) {
             // Slightly above the horizontal and turned a few degrees off axis:
             // a sphere lit and viewed from the same direction shows its
             // highlight dead centre, which is the one angle at which roughness
@@ -4107,10 +4475,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // and not a roof plan of the village.
             cam.bobScale = 0.0f;
             cam.minDistance = 2.8f;
-            cam.focusHeight = 0.85f;
+            cam.focusHeight = .85f;
             cam.focusLift = 0.0f;
             cam.setArmLength(4.8f);
-            cam.lockOrbit(camState.yaw + PI + 0.85f, 0.06f);
+            cam.lockOrbit(camState.yaw + PI + 0.85f + faceTurn, 0.06f);
         } else if (faceCam) {
             cam.bobScale = 0.0f;
             if (faceDist > 0.0f) {
@@ -4119,6 +4487,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 cam.setArmLength(faceDist);
             }
             cam.lockOrbit(camState.yaw + PI + faceTurn, driving ? 0.14f : 0.05f);
+        } else if (crouchDemo && demo && !driving && !cam.fixedView()) {
+            cam.focusHeight = .965f - .155f*cs.crouch;
+            cam.lockOrbit(spawnYaw + PI + 1.11f, .074f);
+            cam.setArmLength(2.60f);
+        } else if (walkDemo && demo && !driving && !cam.fixedView()) {
+            // Hold the camera on the same side of the path through the turn.
+            cam.focusHeight = 1.02f;
+            cam.lockOrbit(PI + .66f, .14f);
+            cam.setArmLength(2.75f);
         } else if (showPortrait && !driving) {
             // Head and shoulders from the character's front-left, so the
             // rifle on the right hand stays out of the face. The first frames
@@ -4147,11 +4524,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             } else {
                 cam.bobScale = 0.0f;
                 cam.minDistance = 0.22f;
-                cam.focusLift = 0.40f;           // chest focus up to the eyes
+                cam.focusLift = 0.34f;           // chest focus up to the eyes
                 cam.fovOverride = 0.55f;
                 cam.frameShift = -0.03f;         // face clear of the minimap
-                cam.setArmLength(0.72f);
-                cam.lockOrbit(camState.yaw + PI - 0.50f, 0.04f);
+                cam.setArmLength(0.84f);
+                const float viewAngle = expressionDemo ? -.58f * std::cos(totalTime*.78f) : -.36f;
+                cam.lockOrbit(camState.yaw + PI + viewAngle, 0.025f);
                 if (!portraitSnapped) {
                     savedDofRange = gfx.post().focusRange;
                     savedDofCoc = gfx.post().maxCoc;
@@ -4180,10 +4558,45 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         // While the panel is up the wheel is its: it is how a slider is nudged
         // without aiming at it, and a zoom on top of that would be a surprise.
-        const bool camFrozen = scripted || devpanel.visible();
-        cam.update(camFollow, scripted ? 0.0f : win.mouseDX(),
-                   scripted ? 0.0f : win.mouseDY(),
+        const bool camFrozen = scripted || devpanel.visible() || selecting;
+        const bool inCabin = cockpitView && carplay.driving() && !selecting;
+        if (inCabin) {
+            if (!camFrozen && win.mouseCaptured()) {
+                cabinYaw = clampf(cabinYaw + win.mouseDX() * .0024f, -1.5f, 1.5f);
+                cabinPitch = clampf(cabinPitch - win.mouseDY() * .0024f, -.75f, .48f);
+            }
+            const Vehicle& vehicle = carplay.car();
+            const Quat q = vehicle.rotation();
+            Vec3 localEye=carplay.cockpit().hip + Vec3(0,.65f,.05f);
+            if(cabinOverview) {
+                localEye.x=0;
+                localEye.y+=.06f+surveyHeight;
+                localEye.z+=surveyForward-.33f;
+            }
+            if(cabinOverview && carplay.kind()==CarKind::Fiamma) localEye.z+=.236f;
+            if(cabinOverview && carplay.kind()==CarKind::Arco) localEye.z+=.130f;
+            const Vec3 eye = vehicle.position() + rotate(q,localEye);
+            const Vec3 look = rotate(q * Quat::rotY(cabinYaw) * Quat::rotX(-cabinPitch), Vec3(0,0,1));
+            cam.setFixedView(eye,eye + look,1.155f);
+        } else if (fleet) {
+            const Vehicle& v = carplay.car();
+            const Vec3 focus = showNose ? Vec3(-.18f,.39f*v.spec.bodyHeight-v.spec.cgHeight,.431f*v.spec.bodyLength)
+                                       : Vec3(0,.51f*v.spec.bodyHeight-v.spec.cgHeight,0);
+            const Vec3 target = v.position()+rotate(v.rotation(),focus);
+            const Vec3 offset = rotate(v.rotation()*Quat::rotY((showNose?-.51f:-.87f)+faceTurn),
+                                       Vec3(0,showNose?.24f:.214f,1));
+            cam.setFixedView(target + offset*(v.spec.bodyLength*(showNose?.78f:1.57f)),target,.49f);
+        } else if (cockpitActive) {
+            cam.clearFixedView();
+            cam.snap(camFollow);
+        }
+        cockpitActive = inCabin;
+        cam.update(camFollow, camFrozen ? 0.0f : win.mouseDX(),
+                   camFrozen ? 0.0f : win.mouseDY(),
                    camFrozen ? 0.0f : win.wheel(), dt);
+
+        water.setCamera(cam.position());
+        water.setSwimmer(swimming ? swimmer.state().centre : cs.pos,cs.yaw);
 
         // The ear sits at the camera. Walls are the same boxes the crowd
         // walks around, so a bang behind the shed is the Hearing number.
@@ -4215,6 +4628,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The player's pose belongs to the player's rig; the mesh is the
         // shared one, scaled onto it. Same call the crowd makes.
         pose.skinningMatrices(rig.skel, heroRig.scale / rig.scale, bones);
+        const bool seated = carplay.driving() || carplay.entryActive();
+        const std::vector<Mat4>& playerBones = seated ? carplay.driverBones() : bones;
+        if ((int)playerBones.size() > rig.head) {
+            const Mat4& head = playerBones[rig.head];
+            const Vec3 air = (seated || interiors.sealed()) ? Vec3() : weather.windAt(HairMotion::centre(head));
+            hair.update(head, air, dt, seated);
+        }
 
         // ---- frame constants ----------------------------------------------
         float aspect = (float)win.width() / (float)std::max(1, win.height());
@@ -4232,6 +4652,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         atmos.shadowStrength = wo.shadowStrength;
         atmos.fogStart       = wo.fogStart;
         atmos.fogEnd         = wo.fogEnd;
+        // Keep a second and third row of buildings visible in clear Manhattan
+        // air. Leave dense fog, storms, and the Village on their own curves.
+        if (timesSquare)
+            atmos.fogEnd+=128.f*saturate((wo.fogEnd-85.f)/71.f)*(1.f-saturate(wo.precipitation));
+        // Keep overhead comparison shots clear above the tallest roofs.
+        if (survey && cam.position().y>35.f) {
+            atmos.fogStart = 200.f;
+            atmos.fogEnd = 1000.f;
+        }
         atmos.wetness        = interiors.sealed() ? wo.wetness * 0.12f : wo.wetness;
         atmos.snowCover      = wo.snowCover;
         atmos.lightningFlash = wo.lightningFlash;
@@ -4272,6 +4701,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // read; the clock then wins direction, composed colour, fog and fill.
         weather.applyTo(fc);
         applyLightingTo(fc.lightDir, fc.lightColor, fc.sky, fc.fog, lit);
+        fc.fog[2] = lit.daylight;
+        fc.fog[3] = std::sin(lit.sunAltitudeDeg * DEG2RAD);
 
         const float lampDim = lit.lampDim;
         gfx.post().sceneEV = lit.exposureHint;
@@ -4283,7 +4714,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         gfx.clearLights();
         if (lampDim > 0.001f) {
-            for (const Lamp& L : lamps) {
+            // Only the nearest fixtures need real lights. Reserve slots for
+            // car headlights and screen spill even at a busy intersection.
+            const size_t count = timesSquare ? std::min<size_t>(16, lamps.size()) : lamps.size();
+            if (timesSquare)
+                std::partial_sort(lamps.begin(), lamps.begin() + count, lamps.end(),
+                    [&](const Lamp& a, const Lamp& b) {
+                        return lengthSq(a.pos - cam.position()) < lengthSq(b.pos - cam.position());
+                    });
+            for (size_t li = 0; li < count; ++li) {
+                const Lamp& L = lamps[li];
                 PunctualLight p;
                 p.position  = L.pos;
                 p.color     = L.color;
@@ -4304,6 +4744,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         }
 
+        // Spill from the nearest large LED walls lights the paving and pedestrians.
+        if (timesSquare && lampDim > .001f) {
+            int active = 0;
+            const Vec3 colors[] = {Vec3(1,.39f,.27f),Vec3(.23f,.48f,1),Vec3(1,.16f,.21f),
+                                   Vec3(.57f,.40f,1),Vec3(1,.62f,.34f),Vec3(.30f,.81f,1),
+                                   Vec3(.32f,1,.71f),Vec3(1,.65f,.17f),
+                                   Vec3(1,.16f,.058f),Vec3(.08f,.83f,1),
+                                   Vec3(.72f,.93f,.20f),Vec3(1,.079f,.39f)};
+            for (const CityScreen& led : village.screens()) {
+                if (led.center.y > 12 || led.width < 7) continue;
+                float d = length(led.center - cam.position());
+                if (d > 65 || dot(led.normal,cam.position()-led.center)<-3) continue;
+                PunctualLight spill;
+                spill.position = led.center + led.normal * 4.f;
+                spill.intensity = 560.f*lampDim*saturate((65.f-d)/13.f);
+                spill.color = colors[CityScreen::activePoster(led.variant,totalTime)];
+                spill.range = 34.f;
+                spill.castsShadow = false;
+                gfx.addLight(spill);
+                if (++active==8) break;
+            }
+        }
+
         // The car's own lamps. The game decides it is dark enough for them; the
         // car decides which of them still work, so a headlight that has been
         // shot out simply never turns up in this list and that side of the road
@@ -4315,6 +4778,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (int i = 0; i < n; ++i) gfx.addLight(carLights[i]);
         }
 
+        cityRender.addShopLight(gfx, cam.position(), lampDim);
+
         // The traffic's lamps, on the same cue. Only the few nearest cars get a
         // real light - the rest are emissive lenses, which at a hundred metres is
         // all a pair of headlights is anyway.
@@ -4325,12 +4790,53 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // ---- render --------------------------------------------------------
         gfx.setSurfaceArray(wear.any() ? &wear : nullptr);
-        gfx.setFrameConstants(fc);
         gfx.setWeatherConstants(weather.constants());
         // The wave set, the shore and how far under the surface the camera is.
         // Every shader reads it: the sea surface displaces vertices with it, the
         // sea bed gets its caustics from it, and the fog turns into water.
         gfx.setWaterConstants(water.constants());
+        const Vec3 carCentre=carplay.car().position();
+        const auto& chassis=carplay.car().spec;
+        const Vec3 heading=carplay.car().forward();
+        fc.vehicleFloor[0]=carCentre.x;
+        fc.vehicleFloor[1]=carCentre.y-chassis.cgHeight;
+        fc.vehicleFloor[2]=carCentre.z;
+        fc.vehicleFloor[3]=.5f*chassis.bodyWidth;
+        fc.vehiclePlan[0]=heading.x;
+        fc.vehiclePlan[1]=heading.z;
+        fc.vehiclePlan[2]=.5f*chassis.bodyLength;
+        fc.vehiclePlan[3]=.25f*(chassis.trackFront+chassis.trackRear);
+        fc.vehicleAxles[0]=carplay.car().wheelRestLocal(WheelFL).z;
+        fc.vehicleAxles[1]=carplay.car().wheelRestLocal(WheelRL).z;
+        fc.vehicleAxles[2]=chassis.tyre.width;
+        fc.vehicleAxles[3]=chassis.tyre.radius;
+        Vec3 probe=lengthSq(carCentre-cam.position())<225.f ? carCentre : cam.position();
+        probe.y=ground.heightAt(probe.x,probe.z)+1.08f;
+        if (skylineSurface.valid() && cam.position().y>probe.y+2.0f)
+            probe=cam.position();
+        gfx.captureStreet(fc,probe,[&] {
+            gfx.setSurface(nullptr);
+            gfx.setMaterial(Materials::concrete());
+            gfx.drawGround(groundMesh);
+            if (skylineSurface.valid()) {
+                // The ground mesh excludes these slices. A missing slice
+                // lets the sky show through the bottom of street windows.
+                if (pathMesh.indexCount) {
+                    gfx.setMaterial(Materials::stone());
+                    gfx.setSurface(pavingSurface.valid() ? &pavingSurface : nullptr);
+                    gfx.drawStatic(pathMesh,Mat4::identity(),Vec3(1),false);
+                }
+                if (lawnMesh.indexCount) {
+                    gfx.setSurface(grassSurface.valid() ? &grassSurface : nullptr);
+                    gfx.drawStatic(lawnMesh,Mat4::identity(),Vec3(1),false);
+                }
+                gfx.setSurface(nullptr);
+            }
+            roads.draw(gfx,false);
+            cityRender.draw(gfx,false,cam.position(),lampDim);
+            screens.draw(gfx,false,lampDim,totalTime);
+        },skylineSurface.valid() && ultra);
+        gfx.setFrameConstants(fc);
 
         // The gun body sits at the grip, bore along +Z of the grip rotation.
         Mat4 gunWorld = matFromQuatPos(gripRot, gripPos);
@@ -4340,25 +4846,46 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // No weapon in the hands means no weapon in the world.
         auto drawGun = [&](bool shadowPass) {
             if (driving || unarmed) return;
-            if (modelRifle) {
-                soldier.drawRifle(gfx, gunWorld, length(cam.position() - gripPos), shadowPass);
-                return;
-            }
             gfx.setMaterial(Materials::polymer());
             gfx.drawStatic(gunBodyMesh, gunWorld, gunTint, shadowPass);
             gfx.setMaterial(Materials::gunmetal());
             gfx.drawStatic(gunBarrelMesh, barrelWorld, gunTint, shadowPass);
         };
 
-        // One draw per body: same mesh path, a different bone palette each time.
+        // Cull before uploading a skeleton, using the same bounds in the
+        // camera's depth and colour passes. Nearby offscreen bodies may still
+        // cast visible shadows. The radius includes falls and outstretched arms.
+        const float pedRadius = 2.15f;
+        const float padX = pedRadius * std::sqrt(1.0f + sq(tanHalf * aspect));
+        const float padY = pedRadius * std::sqrt(1.0f + sq(tanHalf));
         auto drawCrowd = [&](bool shadowPass) {
+            const bool shadow = shadowPass && !gfx.inDepthPrepass();
             for (int i = 0; i < crowd.count(); ++i) {
                 const Actor& a = crowd.actor(i);
                 if (a.bones.empty()) continue;
-                if (!shadowPass && lengthXZ(a.pos() - cs.pos) > 70.0f) continue;
+                const Vec3 delta = a.pos() + Vec3(0, a.phys.height * 0.5f, 0) - cp;
+                const float d2 = lengthSq(delta);
+                if (d2 > sq(shadow ? 23.0f : 70.0f)) continue;
+                if (!shadow) {
+                    const float z = dot(delta, cfw);
+                    if (z < -pedRadius ||
+                        std::fabs(dot(delta, cr)) > z * tanHalf * aspect + padX ||
+                        std::fabs(dot(delta, cu)) > z * tanHalf + padY) continue;
+                }
                 gfx.setBones(a.bones.data(), (int)a.bones.size());
-                Vec3 tint = lerp(Vec3(1, 1, 1), Vec3(1.6f, 0.45f, 0.40f), a.flinch);
-                gfx.drawSkinned(bodyMesh[a.meshVariant], tint, shadowPass);
+                // Cycle outfit, model and complexion at different periods so
+                // a repeat of the same clothing does not create a twin.
+                const int group = i / kBodyVariants;
+                const int outfit = a.meshVariant;
+                const int complexion = (i * 5 + group * 7) % kBodyVariants;
+                const Soldier& person = pedestrians[(i + group) & 1];
+                if (person.valid()) {
+                    person.drawPedestrian(gfx, std::sqrt(d2), shadowPass, outfit, complexion, a.flinch);
+                } else {
+                    const Vec3 tint = lerp(Vec3(1), Vec3(1.6f, 0.45f, 0.40f), a.flinch);
+                    gfx.setSurface(nullptr);
+                    gfx.drawSkinned(bodyMesh[outfit], tint, shadowPass);
+                }
             }
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -4377,13 +4904,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // palette under it changes, and behind the wheel that palette comes
         // from the car's seated solver instead of the gait.
         auto drawPlayer = [&](bool shadowPass) {
-            const std::vector<Mat4>& pal =
-                (carplay.driving() || carplay.entryActive()) ? carplay.driverBones()
-                                                             : bones;
-            if (pal.empty()) return;
-            gfx.setBones(pal.data(), (int)pal.size());
-            if (soldier.valid())
-                soldier.drawBody(gfx, length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))), shadowPass);
+            if (playerBones.empty() || (inCabin && cabinOverview)) return;
+            gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose());
+            if (resident.valid())
+                resident.drawBody(gfx, inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0))),
+                                  shadowPass, inCabin && (!shadowPass || gfx.inDepthPrepass()), speech);
             else
                 gfx.drawSkinned(bodyMesh[0], Vec3(1, 1, 1), shadowPass);
 
@@ -4430,6 +4955,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
         };
 
+        auto drawCab = [&](bool depth) {
+            if (fleet) return;
+            if (lengthXZ(taxiCab.pos-cam.position())>55.f) return;
+            const Vec3 tint(.99f,.53f,.012f);
+            const Vec3 p=taxiCab.pos+Vec3(0,ground.heightAt(taxiCab.pos.x,taxiCab.pos.z),0);
+            traffic.drawCar(gfx,depth,cam.position(),CarKind::Hatchback,p+Vec3(0,cabSpec.cgHeight,0),
+                            taxiCab.yaw,0,cabSpin,tint);
+            // The availability light rides on the crown of the roof.
+            if (!depth) {
+                Material lamp=Materials::polymer();
+                lamp.emissive=taxi.hired()?0.f:1.65f;
+                gfx.setSurface(nullptr);
+                gfx.setMaterial(lamp);
+            }
+            const Mat4 roof=matScale(Vec3(.68f,.175f,.235f)) *
+                matFromQuatPos(Quat::rotY(taxiCab.yaw),p+Vec3(0,cabSpec.bodyHeight+.074f,0));
+            gfx.drawStatic(boxMesh,roof,taxi.hired()?Vec3(.09f):Vec3(1,.78f,.32f),depth);
+        };
         auto drawDepthOnly = [&](bool withGround) {
             if (withGround) {
                 gfx.drawGround(groundMesh);
@@ -4448,12 +4991,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             drawCrowd(true);
             for (size_t i = 0; i < props.size(); ++i) {
                 const Prop& p = props[i];
-                if (p.gone) continue;
+                if (p.gone || p.batched) continue;
                 gfx.drawStatic(boxMesh, p.world, Vec3(1, 1, 1), true);
             }
+            cityRender.draw(gfx, true, cam.position());
+            screens.draw(gfx, true, lampDim,totalTime);
             plants.draw(gfx, true, cam.position());
             drawDebris(true);
             carplay.draw(gfx, true);
+            drawCab(true);
             if (kTrafficCars > 0) traffic.draw(gfx, true, cam.position());
             for (int i = 0; i < remotes.count(); ++i) {
                 const RemoteBody* r = remotes.at(i);
@@ -4469,6 +5015,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (int c = 0; c < kShadowCascades; ++c) {
             gfx.beginShadowPass(c);
             drawDepthOnly(false);
+            water.renderBed(gfx,cam.position(),true);
         }
 
         // One depth pass per shadowed lamp, into its tile of the atlas.
@@ -4491,6 +5038,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         gfx.beginDepthPrepass();
         drawDepthOnly(true);
+        water.renderBed(gfx,cam.position(),true);
         gfx.endDepthPrepass();
 
         gfx.beginScenePass();
@@ -4500,13 +5048,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         gfx.setMaterial(Materials::dirt());
         gfx.setSurface(groundSurface.valid() ? &groundSurface : nullptr);
         gfx.drawGround(groundMesh);
+        water.renderBed(gfx,cam.position(),false);
         if (lawnMesh.indexCount) {
+            auto turf = Materials::dirt();
+            if (grassSurface.valid()) turf.finish = StreetFinish::Lawn;
+            gfx.setMaterial(turf);
             gfx.setSurface(grassSurface.valid() ? &grassSurface
                            : (groundSurface.valid() ? &groundSurface : nullptr));
             gfx.drawStatic(lawnMesh, Mat4::identity(), Vec3(1, 1, 1), false);
         }
         if (pathMesh.indexCount) {
-            gfx.setMaterial(Materials::stone());
+            auto paving = Materials::stone();
+            if (pavingSurface.valid()) paving.finish = StreetFinish::Granite;
+            gfx.setMaterial(paving);
             gfx.setSurface(pavingSurface.valid() ? &pavingSurface
                            : (asphaltSurface.valid() ? &asphaltSurface : nullptr));
             gfx.drawStatic(pathMesh, Mat4::identity(), Vec3(1, 1, 1), false);
@@ -4518,7 +5072,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         roads.drawSignals(gfx, false);
         gfx.setMaterial(Materials::concrete());
         for (const Prop& p : props) {
-            if (p.gone) continue;
+            if (p.gone || p.batched) continue;
             // A barrier that has been hit but is still standing leans the way
             // it was pushed - a fence post at fifteen degrees reads as damaged
             // from across the street where a health bar reads as nothing.
@@ -4537,12 +5091,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const SurfaceTexture* scan = nullptr;
             if (p.surface == Surface::Wood) {
                 gfx.setMaterial(Materials::wood());
-                scan = woodSurface.valid() ? &woodSurface : nullptr;
+                const bool door = p.half.y >= 1.f && std::min(p.half.x, p.half.z) < .20f;
+                if (door && doorSurface.valid()) scan = &doorSurface;
+                else if (woodSurface.valid()) scan = &woodSurface;
             } else if (p.surface == Surface::Glass) {
                 Material glass;
                 glass.roughness = 0.08f;
                 glass.reflectance = 0.78f;
                 gfx.setMaterial(glass);
+                if (windowSurface.valid() && p.breakable < 0 && p.half.y >= .3f)
+                    scan = &windowSurface;
             } else if (p.surface == Surface::Metal || p.surface == Surface::ThinMetal) {
                 gfx.setMaterial(Materials::gunmetal());
                 scan = metalSurface.valid() ? &metalSurface : nullptr;
@@ -4574,41 +5132,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 scan = concreteSurface.valid() ? &concreteSurface : nullptr;
             }
             gfx.setSurface(scan);
-            // Dark authored tints crush mortar once the scan is divided by
-            // its own mean. Lift brick and plaster walls toward the scan
-            // so the joint still reads after lighting.
+            // The wall already carries a warm tint. Keep most of the
+            // hue variation in the mortar and fired clay, not a red gain.
             Vec3 drawTint = p.tint;
             if (scan == &brickSurface)
-                drawTint = p.tint * Vec3(1.85f, 1.55f, 1.35f) + Vec3(0.12f, 0.06f, 0.04f);
+                drawTint = lerp(p.tint, Vec3(.36f,.36f,.36f), .58f);
             else if (scan == &plasterSurface)
-                drawTint = p.tint * 1.15f + Vec3(0.08f, 0.08f, 0.06f);
+                drawTint = p.tint * .92f;
             else if (scan == &woodSurface)
-                drawTint = p.tint * Vec3(1.55f, 1.40f, 1.25f) + Vec3(0.10f, 0.06f, 0.03f);
-            else if (scan == &stoneSurface)
-                drawTint = p.tint * 1.38f + Vec3(0.08f, 0.08f, 0.07f);
-            else if (scan == &metalSurface) {
-                const float luma = 0.2126f * p.tint.x + 0.7152f * p.tint.y +
-                                   0.0722f * p.tint.z;
-                if (luma < 0.22f)
-                    drawTint = Vec3(0.30f, 0.30f, 0.32f);
-            }
+                drawTint = lerp(p.tint, Vec3(.28f,.24f,.20f), .45f);
+            else if (scan == &metalSurface && p.tint.x + p.tint.y + p.tint.z < .55f)
+                drawTint = Vec3(.25f,.28f,.31f);
             gfx.drawStatic(boxMesh, world, drawTint, false);
         }
         gfx.setSurface(nullptr);
+        cityRender.draw(gfx, false, cam.position(), lampDim);
+        screens.draw(gfx, false, lampDim,totalTime);
         plants.draw(gfx, false, cam.position());
-        {
-            // The hired cab is a yellow box. Traffic stays on the lanes; this
-            // one answers the wave and is not a Vehicle.
-            const Vec3 cabTint = taxi.hired() ? Vec3(0.98f, 0.84f, 0.10f)
-                                              : Vec3(0.90f, 0.78f, 0.14f);
-            const Mat4 cabWorld = matScale(Vec3(1.65f, 1.28f, 3.9f)) *
-                matFromQuatPos(Quat::axisAngle(Vec3(0, 1, 0), taxiCab.yaw),
-                               taxiCab.pos + Vec3(0.0f, 0.64f, 0.0f));
-            gfx.setMaterial(Materials::polymer());
-            gfx.setSurface(paintSurface.valid() ? &paintSurface : nullptr);
-            gfx.drawStatic(boxMesh, cabWorld, cabTint, false);
-            gfx.setSurface(nullptr);
-        }
+        drawCab(false);
         drawDebris(false);
 
         // Anything brought in with `-model`, with the material the file asked for.
@@ -4629,7 +5170,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         // The car sets its own materials: paint, glass and rubber are three
         // different surfaces on one object.
-        carplay.draw(gfx, false);
+        carplay.draw(gfx, false, timeOfDay);
         carplay.drawEffects(gfx);        // rubber and smoke; owns its own line flush
         // The traffic, after the player's car: same meshes, same materials, one
         // body and four wheels each.
@@ -4651,6 +5192,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // depth of what is behind it to know how much water the light came
         // through. Its own spray and foam go on top of it.
         water.renderSurface(gfx, cam.position());
+        gfx.flushGlass();
         water.render(gfx);
 
         // Rain / snow / hail / dust / splashes, simulated around the camera.
@@ -4766,7 +5308,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 uin.navFast     = win.keyDown(VK_SHIFT);
             }
             devui.begin(win.width(), win.height(), uin);
-            {
+            if (selecting) {
+                drawResidentChoice(devui, (float)win.width(), (float)win.height(),
+                                   previewWoman, resident.valid());
+            } else if (!cleanView) {
                 float doorDist = 99.0f;
                 const bool atDoor = carplay.nearDoor(hero.state().pos, &doorDist);
                 HudFeed hf;
@@ -4785,6 +5330,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hf.weaponName = gun.valid() ? gun.spec().name.c_str() : "";
                 hf.modeName   = gun.valid() ? fireModeName(gun.fireMode()) : "";
                 hf.health    = heroHealth;
+                hf.swimming  = swimming;
+                hf.diveDepth = swimmer.state().depth;
+                hf.breath    = swimmer.breath();
                 hf.driving   = carplay.driving();
                 hf.boarding  = carplay.entryActive();
                 hf.nearDoor  = atDoor;
@@ -4813,7 +5361,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hf.onlineStatus    = online.status();
                 hf.hideReticle     = showPortrait && !driving;
                 hud.update(hf);
-                hud.paint(devui);
+                if (!cleanView) hud.paint(devui);
                 if (online.active()) {
                     const float aspectHud =
                         (float)win.width() / (float)std::max(1, win.height());
@@ -4923,7 +5471,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 devBind.trafficWrecks  = traffic.wrecks();
             }
             devpanel.build(devui, devBind);
-            if (showMinimap) {
+            if (showMinimap && !selecting) {
                 const Vec3 mapPos = (carplay.driving() || carplay.entryActive())
                     ? carplay.car().position() : cs.pos;
                 minimap.setView(mapPos, cam.yaw());
@@ -4955,17 +5503,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // F12 any time, or `-shot <seconds>` for a picture a script can wait
         // for: the frame is read back off the swap chain, so nothing on top of
         // the window ends up in it.
-        if (win.keyPressed(VK_F12) || devBind.screenshot ||
-            (shotAt > 0.0f && totalTime >= shotAt)) {
+        if ((sequence && (++shotFrame % 2 == 0)) || win.keyPressed(VK_F12) || devBind.screenshot ||
+            (shotAt > 0.0f && totalTime >= nextShot)) {
             devBind.screenshot = false;
             wchar_t shotPath[64];
             swprintf_s(shotPath, L"shot%03d.bmp", shotIndex++);
             gfx.saveScreenshot(shotPath);
-            if (shotAt > 0.0f) break;       // taking one and leaving
+            if (shotAt > 0.0f && totalTime >= nextShot) {
+                if (!fleet && !sequence && nextCamera()) {
+                    gfx.postfx().resetHistory();
+                } else {
+                    if (!fleet || singleCar || shotIndex >= (int)CarKind::Count) break;
+                    carplay.setKind((CarKind)shotIndex);
+                }
+                nextShot = totalTime + shotAt;
+            }
         }
 
         // `-bench`: wall time from this present to the next, warm-up skipped.
         if (benchFrames > 0) {
+            const auto memory = gfx.device()->memoryStats();
+            peakDriverUsage = std::max(peakDriverUsage, memory.localUsage);
             LARGE_INTEGER t;
             QueryPerformanceCounter(&t);
             if (++benchSeen > 120)
@@ -4982,6 +5540,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 if (_wfopen_s(&bf, L"bench.txt", L"w") == 0 && bf) {
                     fprintf(bf, "frames %d\navg_ms %.3f\np95_ms %.3f\nmax_ms %.3f\n",
                             (int)s.size(), sum / (double)s.size(), s[p95], s.back());
+                    constexpr double MiB = 1024.0 * 1024.0;
+                    fprintf(bf, "gpu %s\nresolution %dx%d\nmsaa %d\ntaa %d\nssr %d\n",
+                            gfx.device()->vk().props().deviceName, win.width(), win.height(),
+                            gfx.postfx().sampleCount(), gfx.post().taa, gfx.post().ssr);
+                    fprintf(bf, "local_capacity_mib %.1f\nlocal_blocks_peak_mib %.1f\n",
+                            memory.localCapacity / MiB, memory.localPeak / MiB);
+                    if (memory.hasBudget)
+                        fprintf(bf, "driver_usage_peak_mib %.1f\ndriver_budget_mib %.1f\n",
+                                peakDriverUsage / MiB, memory.localBudget / MiB);
+                    else
+                        fprintf(bf, "driver_usage_peak_mib unavailable\n");
+                    // Driver usage includes the blocks. Adding them counts most allocations twice.
+                    fprintf(bf, "vram_target_mib 8192\nvram_over_target %d\n",
+                            std::max(peakDriverUsage, memory.localPeak) > (8ull << 30));
                     fclose(bf);
                 }
                 break;
@@ -5156,8 +5728,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     grassSurface.release();
     asphaltSurface.release();
     brickSurface.release();
+    cityRender.release();
+    screens.release();
+    shopSigns.release();
+    localSigns.release();
+    fixtureSurface.release();
+    cornerSurface.release();
+    wayfinding.release();
+    stoneSurface.release();
+    pavingSurface.release();
+    plasterSurface.release();
+    bladeSurface.release();
+    petalSurface.release();
+    barkSurface.release();
+    windowSurface.release();
+    frontSurface.release();
+    skylineSurface.release();
+    doorSurface.release();
     concreteSurface.release();
     woodSurface.release();
+    cedarSurface.release();
     metalSurface.release();
     paintSurface.release();
     rubberSurface.release();
@@ -5167,7 +5757,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     water.releaseMeshes();
     plants.releaseMeshes();
     boxMesh.release();
-    soldier.release();
+    for (Soldier& person : pedestrians) person.release();
+    for (Soldier& resident : residents) resident.release();
     gunBodyMesh.release();
     gunBarrelMesh.release();
     carplay.release();

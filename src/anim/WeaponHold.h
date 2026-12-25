@@ -31,6 +31,19 @@ struct WeaponGrip {
     // A short gun is held out in front of the sternum, a long one is carried
     // across it.
     bool longGun = true;
+    // Not a weapon at all: a box, a ball, a stack of plates. Both hands on its
+    // sides, level before the belly, however the body is built. `half` is half
+    // of its size; `aim` is ignored.
+    bool carry = false;
+    Vec3 half  = Vec3(0.0f, 0.0f, 0.0f);
+    static WeaponGrip thing(const Vec3& halfSize) {
+        WeaponGrip g;
+        g.carry = true; g.longGun = false; g.half = halfSize;
+        g.right = Vec3( halfSize.x, 0.0f, 0.0f); g.left = Vec3(-halfSize.x, 0.0f, 0.0f);
+        g.rightAxis = g.leftAxis = Vec3(0.0f, 1.0f, 0.28f);
+        g.leftPalm = Vec3(1.0f, 0.0f, 0.0f);
+        return g;
+    }
 };
 
 struct WeaponHoldInput {

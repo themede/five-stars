@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <functional>
 #include "../core/Math.h"
 #include "ShaderUtil.h"
 #include "PostFX.h"
@@ -33,6 +34,8 @@
 #include "Shadows.h"
 
 namespace pm {
+
+struct HairPose;
 
 constexpr int kMaxBones   = 96;
 constexpr int kShadowSize = 2048;
@@ -115,6 +118,9 @@ struct PunctualLight {
 };
 
 // ------------------------------------------------------------- materials ----
+// Additional gSurface.w flags for the baked street tiles. See pbr.hlsli.
+enum class StreetFinish : int { None = 0, Asphalt = 32, Paint = 64, Granite = 128, Lawn = 256, Led = 512, District = 1024, Seabed = 2048 };
+
 // Roughness is perceptual, not the GGX alpha - see pbr.hlsli. Applies to the
 // draw calls that follow setMaterial(); the skinned character overrides it per
 // vertex instead.
@@ -128,6 +134,13 @@ struct Material {
     // Radiance the surface emits on its own. Unbounded on purpose: a lamp that
     // is meant to bloom has to sit well above white before the threshold sees it.
     float   emissive       = 0.0f;
+    bool    vehicleFinish  = false;  // painted panels, trim and wheel material IDs
+    StreetFinish finish = StreetFinish::None;
+};
+
+// Draw-local, including depth-only passes. The sign separates foliage from wood.
+struct TreePose {
+    float bendX = 0, bendZ = 0, flutter = 0, signedSpecies = 0;
 };
 
 namespace Materials {
@@ -175,6 +188,9 @@ struct FrameConstants {
     float camRight[4]   = { 1, 0, 0, 1 };   // xyz, w = tan(fov/2) * aspect
     float camUp[4]      = { 0, 1, 0, 1 };   // xyz, w = tan(fov/2)
     float camFwd[4]     = { 0, 0, 1, 0 };
+    float vehicleFloor[4] = {}; // xyz at ground contact, w half width
+    float vehiclePlan[4] = {};  // forward xz, half length, tyre half-track
+    float vehicleAxles[4] = {}; // front/rear Z, tyre width, tyre radius
 };
 
 // Weather state shared with every shader (b3). Zero here means "fair weather",
@@ -183,11 +199,18 @@ struct WeatherConstants {
     float wet[4]   = { 0, 0, 0, 0 };   // x wetness, y snow cover, z lightning flash, w precip
     float wind[4]  = { 0, 0, 0, 0 };   // xyz wind velocity (m/s), w gust 0..1
     float atmos[4] = { 0, 20, 0, 0 };  // x fog density, y temperature C, z rain, w snow
+    float clouds[4] = {};              // x cover, yz wind displacement (XZ metres), w seconds
+    float cells[4] = {};               // xy storm centre XZ, z enabled, w regional cover
+    float bolt[4] = {};                // xyz discharge position, w stable branch seed
+    float precip[4] = {};              // xy regional / core precipitation, zw temperatures
 };
 
-// How many Gerstner components the surface is built from. Eight is already more
-// than the eye can separate; the cost is per vertex, not per pixel.
-constexpr int kMaxWaves = 8;
+// Two spectra coexist briefly when wind conditions change.
+constexpr int kWaveBank = 8;
+constexpr int kMaxWaves = 2 * kWaveBank;
+constexpr int kWaterImpulses = 16;
+constexpr int kMaxShoals = 20;
+constexpr int kFishPerShoal = 10;
 
 // Water state shared with every shader (b6). The defaults describe a world with
 // no sea in it - the level is far below anything, and the wave count is zero -
@@ -203,8 +226,17 @@ struct WaterConstants {
     float absorb[4]  = { 0.45f, 0.09f, 0.035f, 1.0f };    // rgb extinction per metre, w foam amount
     float shore[4]   = { 0, 1, 26.0f, 13.0f };            // xy shore normal (xz), z distance, w max depth
     float shoreB[4]  = { 78.0f, 3.2f, 47.0f, 0.22f };     // x slope length, y wobble, z wobble length, w bed relief
+    float surf[4] = {};                // phase, wave height, longshore current, active ripples
+    float basin[4] = {};               // centre XZ, waterline, radius (zero if absent)
+    float impulses[kWaterImpulses][4] = {}; // XZ, age, amplitude
+    float wakes[kWaterImpulses][4] = {}; // XZ heading, spreading speed, along-track radius
+    float wakeBounds[4] = {};        // min/max XZ of all active disturbances
+    float drift[4] = {};             // integrated wind drift XZ and mean wind direction
     float waveA[kMaxWaves][4] = {};   // per wave: x dirX, y dirZ, z amplitude, w wave number (deep water)
     float waveB[kMaxWaves][4] = {};   // per wave: x omega, y phase, z steepness, w unused
+    float swimmer[4] = {0,1000,0,0}; // body centre, yaw
+    // Two vectors per fish: centre and scale, then heading and tail phase.
+    float fishPose[kMaxShoals*kFishPerShoal*2][4] = {};
 };
 
 class Renderer {
@@ -216,6 +248,9 @@ public:
 
     // ---- frame flow ----
     void setFrameConstants(const FrameConstants& fc);
+    // Before setFrameConstants, supply the static street for local reflections.
+    void captureStreet(const FrameConstants& fc, Vec3 centre, const std::function<void()>& draw,
+                       bool highResolution=false);
     void setWeatherConstants(const WeatherConstants& wc);
     // The sea, for every shader that has to know where it is: the surface pass
     // itself, the underwater fog in common.hlsli, and the caustics.
@@ -234,9 +269,11 @@ public:
     // buffer the scene pass then tests against, so it must draw the SAME mesh,
     // while a shadow map is free to take a coarser one.
     bool inDepthPrepass() const { return m_prepassActive; }
+    bool visibleBounds(Vec3 lo, Vec3 hi, bool shadow) const;
 
     void beginScenePass();
     void drawSky();
+    void setFullSky(bool on) { m_fullSky = on; m_skyHistoryValid = false; }
 
     // Runs the HDR chain into the back buffer, then flips. dt drives the eye
     // adaptation, the one part of the renderer with state in time.
@@ -272,6 +309,7 @@ public:
     // Applies to every draw until the next call. The character ignores it: its
     // material travels per vertex.
     void setMaterial(const Material& m) { m_material = m; }
+    const Material& material() const { return m_material; }
     // A scanned surface for the draws that follow, exactly like setMaterial.
     // Null goes back to the procedural detail maps, which is what everything
     // that has no scan of its own still uses.
@@ -303,11 +341,16 @@ public:
     void setPointShadows(bool on) { m_pointShadowsOn = on; }
     bool pointShadows() const { return m_pointShadowsOn; }
 
-    void setBones(const Mat4* bones, int count);
-    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass);
+    void setBones(const Mat4* bones, int count, const HairPose* hair = nullptr);
+    void drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech = 0);
     void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
                     float gridAmount = 0.0f);
+    void drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
+                    float gridAmount, const TreePose& tree);
     void drawGround(const GpuMesh& mesh);
+    // Outward-facing panes are composited after opaque occupants and scenery.
+    void queueGlass(const GpuMesh& mesh, const Mat4& world);
+    void flushGlass();
 
     // The sea surface. Transparent, drawn after everything opaque and NOT part
     // of the depth prepass: the water shader reads the prepass depth to find out
@@ -315,7 +358,7 @@ public:
     // it had written itself over the sea bed first. The mesh is a grid centred
     // on the origin; it is moved onto the camera here, snapped so the vertices
     // do not crawl.
-    void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep);
+    void drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep, const GpuMesh* fountain);
 
     // ---- weather particles (alpha blended, depth tested, no depth write) ----
     void drawParticles(const std::vector<ParticleVertex>& particles);
@@ -378,6 +421,17 @@ private:
     PunctualLight m_lights[kMaxLights];
     int           m_lightCount = 0;
     DetailMaps m_detail;
+    gpu::Texture* m_cloudNoise = nullptr;
+    gpu::Texture* m_sunMask = nullptr;
+    gpu::Texture* m_skyHistory[2] = {};
+    gpu::ConstantBuffer* m_cbSky = nullptr;
+    Program m_progSunMask, m_progHalfSky, m_progSkyResolve;
+    bool m_fullSky = false, m_skyHistoryValid = false, m_skyReady = false;
+    int m_skyIndex = 0;
+    SkyState m_previousSky;
+    Mat4 m_skyViewProj = Mat4::identity();
+    void renderSunMask();
+    void renderHalfSky();
 
     // Depth prepass, ambient occlusion and contact shadows.
     SSAO m_ssao;
@@ -387,7 +441,16 @@ private:
     ShadowCascades m_cascades;
 
     Program m_progSkin, m_progGround, m_progShadowSkin, m_progShadowStatic, m_progLine, m_progSky;
-    Program m_progWater;
+    Program m_progWater, m_progVehicle, m_progGlass;
+    Program m_progStreetCapture;
+    gpu::Texture *m_streetCube = nullptr, *m_streetDepth = nullptr;
+    Vec3 m_streetCentre, m_streetSky;
+    int m_streetSize = 0;
+    bool m_capturingStreet = false, m_haveStreet = false;
+    Mat4 m_sceneClip=Mat4::identity(), m_passClip=Mat4::identity();
+    struct GlassDraw { const GpuMesh* mesh; Mat4 world; float distanceSq; };
+    std::vector<GlassDraw> m_glass;
+    Vec3 m_eye;
     Program m_progPrepassSkin, m_progPrepassStatic;
     Program m_progParticle;
 

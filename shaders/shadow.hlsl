@@ -24,6 +24,8 @@ struct StaticIn
     float3 pos : POSITION;
     float3 nrm : NORMAL;
     float3 col : COLOR;
+    float2 uv : TEXCOORD1;
+    float4 tan : TANGENT;
 };
 
 VSOut VSSkin(SkinIn i)
@@ -32,6 +34,7 @@ VSOut VSSkin(SkinIn i)
     float3 bindPos = i.pos;
     float3 bindNrm = i.nrm;
     applyFaceMotion(bindPos, bindNrm, i.mat.w);
+    applyHairMotion(bindPos, i.mat.w, i.col);
     float3 dummy = bindNrm;
     applyFingerCurl(bindPos, bindNrm, dummy, i.mat.w);
     float3 p, n;
@@ -47,6 +50,9 @@ VSOut VSStatic(StaticIn i)
 {
     VSOut o;
     float3 wp = mul(float4(i.pos, 1.0), gWorld).xyz;
+    float3 n = normalize(mul(float4(i.nrm, 0.0), gWorld).xyz);
+    bendTree(wp,n,i.pos,i.uv,i.tan);
+    anchorSeabed(wp,n,i.uv);
     o.clip = mul(float4(wp, 1.0), gShadowViewProj);
     o.uv = 0.0;
     o.slice = 0.0;

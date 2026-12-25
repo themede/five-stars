@@ -126,7 +126,10 @@ public:
 
     // A stone walk through a lawn. Checked after pavement, before grass.
     void addPath(float x0, float z0, float x1, float z1);
-    void clearPaths() { m_paths.clear(); }
+    void clearPaths() { m_paths.clear(); m_treads.clear(); }
+    void addTread(const Vec3& center, const Vec3& half) {
+        m_treads.push_back({center - half, center + half});
+    }
 
     const Water*   water() const { return m_water; }
     const WalkNet* walk()  const { return m_walk; }
@@ -158,6 +161,8 @@ private:
     struct Lawn { float x0, z0, x1, z1; };
     std::vector<Lawn> m_lawns;
     std::vector<Lawn> m_paths;
+    struct Tread { Vec3 min, max; };
+    std::vector<Tread> m_treads;
 };
 
 } // namespace pm

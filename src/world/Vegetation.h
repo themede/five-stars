@@ -6,29 +6,26 @@
 //  the rain: the same gust that arrives at a tree first and a flag ten metres
 //  downwind a second later had nowhere to land.
 //
-//  This is that missing layer. A plant is a height, a stiffness and a Sway
-//  driven by the real field at its own spot. Four kinds, and the difference
-//  between them is the oscillator, not a mesh:
+//  Each plant has a height, a stiffness and a Sway driven by the local field.
 //
 //      Grass    high frequency, soft, a lot of them
 //      Reed     the shore: taller, whippy, it will stand in a few centimetres
 //               of water and nowhere else
 //      Hedge    slower, stiffer, and a leaky obstacle the wind itself reads
-//      Sapling  a small tree: low frequency, more mass, the gust hits the
-//               crown not the roots
+//      Sapling  young or mature tree with species-specific wind response
 //
-//  Placement is derived from the world that already exists. Asphalt and
-//  pavement are keep-out. Deep water is keep-out except for reeds. A shed is
-//  keep-out. Move a road or a shoreline and the next populate() grows
-//  somewhere else; nothing here is authored.
+//  Procedural placement avoids roads, pavements and deep water. Authored
+//  street pits can occupy a pavement while still respecting the roadway.
 //
 //  Units: metres, seconds. Same left-handed coords as the rest.
 // =============================================================================
 #pragma once
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 #include "../core/Math.h"
 #include "Wind.h"
+#include "TreeSpecies.h"
 
 namespace pm {
 
@@ -47,6 +44,9 @@ struct Plant {
     float yaw = 0.0f;
     Vec3  color = Vec3(0.28f, 0.42f, 0.18f);
     Sway  sway;
+    TreeSpecies species = TreeSpecies::Auto;
+    int treeShape = 0;
+    float flutter = 0;             // filtered local airflow at the crown, 0..1
 };
 
 struct VegetationSettings {
@@ -84,9 +84,19 @@ public:
     // so installObstacles() can tell the wind about them afterwards.
     void populate(const Vec3& centre, float radius);
 
-    // One plant, exactly here. False if the ground is hard or the sea is too
-    // deep for that kind. Tests and a scripted clump both use this.
-    int plant(PlantKind k, const Vec3& at, float yaw = 0.0f);
+    // Apply the district mask to every generated stem, including each hedge
+    // segment. Filtering after sampling keeps the seed stable across edits.
+    template<class CanGrow>
+    void populate(const Vec3& centre, float radius, CanGrow canGrow) {
+        populate(centre, radius);
+        m_plants.erase(std::remove_if(m_plants.begin(), m_plants.end(),
+            [&](const Plant& p) { return !canGrow(p.base); }), m_plants.end());
+    }
+
+    // A planted bed provides its own soil inside an otherwise solid prop.
+    // Return -1 on unsuitable ground or when the plant budget is exhausted.
+    int plant(PlantKind k, const Vec3& at, float yaw = 0.0f, bool plantedBed = false,
+              TreeSpecies species = TreeSpecies::Auto);
 
     // Hedges (and a leaky sapling crown) become WindObstacles. Call once
     // after populate(), after the weather has already hung its roofs, or a
@@ -106,7 +116,7 @@ public:
     // ---- rendering --------------------------------------------------------
     bool createMeshes(Renderer& r);
     void releaseMeshes();
-    void setLeafSurface(const SurfaceTexture* s) { m_leafSurf = s; }
+    void setLeafSurface(const SurfaceTexture* blade) { m_bladeSurf = blade; }
     void setBarkSurface(const SurfaceTexture* s) { m_barkSurf = s; }
     void draw(Renderer& r, bool shadowPass, const Vec3& viewPos) const;
     void debugDraw(Renderer& r) const;
@@ -122,7 +132,8 @@ private:
     bool  insideKeep(float x, float z) const;
     float groundY(float x, float z) const;
     float stillDepth(float x, float z) const;
-    bool  tryAdd(PlantKind k, float x, float z, float yaw);
+    bool  tryAdd(PlantKind k, float x, float z, float yaw, bool plantedBed = false,
+                 TreeSpecies species = TreeSpecies::Auto);
     void  addHedgeRow(float x, float z);
 
     const Water*   m_water = nullptr;
@@ -131,7 +142,7 @@ private:
     std::vector<Plant>   m_plants;
     uint32_t m_rng = 1u;
     float    m_maxBend = 0.0f;
-    const SurfaceTexture* m_leafSurf = nullptr;
+    const SurfaceTexture* m_bladeSurf = nullptr;
     const SurfaceTexture* m_barkSurf = nullptr;
 
     // GPU meshes live in VegetationRender.cpp so a headless test never sees D3D.

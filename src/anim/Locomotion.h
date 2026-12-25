@@ -51,6 +51,14 @@ struct LocoConfig {
     float turnStrideCut = 0.30f;   // how much a sharp turn shortens the cycle
     float plantGuardFrac= 0.48f;   // keep laterality for this fraction of stance
     float twistLift     = 0.58f;   // planted yaw error (rad) that forces a step
+    // How much of the push-off rolls over the ball of the foot with the toes flat.
+    // 0 is the grown gait as it was tuned: the toe tip dips 2 cm into the floor
+    // for a moment. Everybody built from a BodyPlan gets 1 anyway.
+    float toeRoll       = 0.0f;
+    // How far the arms give way to the hips and the thighs under them. 0 is the
+    // grown gait as it was tuned: the inside of the hand brushes 6 cm into the
+    // trousers. Everybody built from a BodyPlan gets 1 anyway.
+    float armClear      = 0.0f;
     float snagRise      = 0.14f;   // a lip taller than this, at speed, is a catch
     float snagSpeed     = 2.80f;   // below a jog the foot just steps up
     float toeOutAngle   = 0.12f;   // rad
@@ -73,6 +81,7 @@ struct LocoConfig {
     float leanSpeedBase       = 0.15f;
     float impactDip           = 0.030f;
     float crouchAtSpeed       = 0.075f;
+    float crouchDrop          = 0.352f;  // reference body, scaled to the rig
 
     // --- springs (frequency in Hz) ---
     float pelvisFreq   = 3.4f;
@@ -81,6 +90,28 @@ struct LocoConfig {
     float headFreq     = 2.0f;
     float chestFreq    = 2.4f;
 };
+
+// How far this body is from the reference one times a number: exactly 0 for
+// anything build(height) makes, 1 for a child and for anybody measured. Walking,
+// sitting, swimming and holding things all weigh by it whatever they do for the
+// sake of proportions, so the body the game has always had moves as it always did.
+inline float bodyOwnShape(const HumanRig& r) {
+    const float inv = std::max(r.scale, 0.01f);
+    const float hips = r.plan.at(BodyZone::Pelvis).x / inv, across = r.shoulderScale / inv;
+    const float arm = r.armScale / inv, leg = r.legScale / inv;
+    const float odd = std::max(std::max(std::fabs(hips - 1.0f), std::fabs(across - 1.0f)),
+                               std::max(std::fabs(arm - 1.0f), std::fabs(leg - 1.0f)));
+    const float young = 1.0f - saturate((r.plan.age - 12.0f) / 8.0f);
+    return std::max(young, saturate(odd / 0.02f));
+}
+
+// How fast this body goes at an easy walk, a jog and flat out, m/s. The leg gives
+// the square root of its length; age gives the rest - measured, a child of two
+// walks at 0.8 and not at the 0.95 its legs alone would say. For a rig made by
+// build(height) these are Character's own numbers. The gait does not decide its
+// speed, it only knows it: whoever fills MoveConfig may ask here.
+struct GaitPace { float walk = 1.45f, jog = 3.30f, sprint = 6.20f; };
+GaitPace gaitPaceFor(const HumanRig& rig);
 
 class Locomotion {
 public:
@@ -199,12 +230,15 @@ private:
         float swingDur = 0.3f;
         Vec3  swingFrom;
         Vec3  swingTo;
+        float liftPitch = 0.0f;    // actual roll at lift-off, including an early exit
+        float liftPivot = 0.0f, liftPivotUp = 0.0f;
 
         Vec3  contact;             // world position of the foot origin on the ground
         float contactYaw = 0.0f;
         float stanceW = 1.0f;      // smoothed stance weight
         float pitch = 0.0f;        // foot pitch, + = toes down
         float pivot = 0.0f;        // contact pivot along the foot, heel(-) .. toe(+)
+        float pivotUp = 0.0f;      // ... and over the floor: the ball's own joint
         Vec3  ankle;               // solved ankle target
         float localFwd = 0.0f;     // foot position along the body forward axis
         float plantedTime = 0.0f;  // seconds since the last landing
@@ -220,6 +254,7 @@ private:
         bool  snagged = false;
     };
 
+    void   readBody();
     void   updateGaitTiming(const CharacterState& cs, float dt);
     void   updateLegs(const CharacterState& cs, float dt);
     void   startSwing(Leg& leg, const CharacterState& cs, float duration);
@@ -234,13 +269,14 @@ private:
     void   chooseSteppingLeg(const CharacterState& cs, float dt, float lp[2]);
     void   buildUpperBody(const CharacterState& cs, float dt, Pose& pose);
     void   solveLegIK(const CharacterState& cs, Pose& pose);
+    void   keepArmsClear(float dt, Pose& pose);
     void   applyAimLayer(const CharacterState& cs, Pose& pose);
     float  footPitchStance(float u) const;
     float  footPivotStance(float u) const;
     float  sampleGround(float x, float z) const;
     float  plantYAt(const Vec3& p) const { return sampleGround(p.x, p.z) - m_feel.sink; }
     float  plantY() const { return m_groundY - m_feel.sink; }
-    void   pushFootstep(int side, const Vec3& pos, float speedNorm);
+    void   pushFootstep(int side, const Vec3& pos, const CharacterState& cs);
     void   considerSnag(Leg& leg, const CharacterState& cs);
     float  hurtOf(const Leg& leg) const;
     float  dutyFor(const Leg& leg) const;
@@ -269,16 +305,48 @@ private:
     int      m_snagN = 0;
 
     // The body this gait belongs to, taken from the rig so it can never drift
-    // out of step with the bones: m_k scales every length, m_vk every speed.
-    // Legs are pendulums, so a leg k times longer swings at the same rate at
-    // sqrt(k) times the speed - which is why a tall person and a short one
-    // walking side by side take the same number of steps, not the same stride.
+    // out of step with the bones: m_k is the leg, m_vk every speed. Legs are
+    // pendulums, so a leg k times longer swings at the same rate at sqrt(k)
+    // times the speed - which is why a tall person and a short one walking side
+    // by side take the same number of steps, not the same stride.
     float m_k = 1.0f, m_vk = 1.0f;
+
+    // The rest of the body, read whenever the rig's version changes, so a person
+    // who grows takes the gait along. Lengths are over the reference rig's. For
+    // build(height) every one of them is the same number as m_k and every weight
+    // below is exactly 0 (or the factor exactly 1): which of them a line uses can
+    // not move a body that is the reference times one number.
+    struct Build {
+        float hip = 1, foot = 1, trunk = 1, arm = 1, shoulder = 1;
+        float young = 0;       // 1 up to twelve, 0 from twenty
+        float toddle = 0;      // 1 at two, 0 from six: sways, lands flat, waddles
+        float guard = 0;       // 1 at two, 0 from five: arms bent, out and quiet
+        // A few numbers in here are plain metres and metres per second, tuned on
+        // grown people of every height. For a child they shrink with the leg.
+        float len = 1, vel = 1;
+        // 1 for a child and for anybody whose parts are not all one number over
+        // the reference body's: soles that stay, arms that go round the hips. The
+        // old uniform body keeps the habits it was tuned with (cfg.toeRoll,
+        // cfg.armClear turn them on for it).
+        float tidy = 0, roll = 0, apart = 0;
+        float step = 1;        // measured step over the one the leg alone gives
+        float duty = 0;        // measured extra share of the cycle on the ground
+        float width = 1;       // stance against the hips
+        float clear = 0;       // rad the arms open so that wide hips miss the hands
+        float aimSide = 1, aimUp = 1, aimOut = 1;   // the aiming offsets
+    } m_b;
+    uint64_t m_seen = 0;
 
     // body state / springs
     Spring1 m_leanFwd, m_leanSide, m_pelvisY, m_pelvisX, m_pelvisZ;
     Spring1 m_armSwing[2], m_chestYaw, m_headYaw, m_headPitch, m_headRoll;
-    Spring1 m_pelvisYaw, m_angVelLag;
+    Spring1 m_pelvisYaw;
+    float   m_forearmFollow[2] = {};
+    float   m_armOut[2] = {};      // rad the shoulder opens to pass the thigh
+    float   m_brace = 0.0f;        // weight still travelling over a braking plant
+    float   m_turnLead = 0.0f;     // anticipation smoothed independently of the root
+    float   m_breathPhase = 0.0f;  // radians, integrated at the current effort
+    float   m_winded = 0.0f;
     float   m_idleShift = 0.0f;
     float   m_idleTimer = 0.0f;
     float   m_idleHip = 1.0f;       // + right, − left - which hip is loaded

@@ -1,4 +1,5 @@
 #include "Swim.h"
+#include "Locomotion.h"
 #include <cmath>
 
 namespace pm {
@@ -7,10 +8,11 @@ namespace pm {
 // choose the bend plane. Kept local for the same reason they keep theirs - the
 // three modules agree about nothing else.
 static void twoBoneIK(Pose& pose, const Skeleton& sk, int boneA, int boneB,
-                      const Vec3& target, const Vec3& poleHint, float L1, float L2) {
+                      const Vec3& target, const Vec3& poleHint, float L1, float L2,
+                      float nearest, float farthest, float face, const Vec3* palm) {
     const Vec3 root = pose.worldPos[boneA];
     const Vec3 toT = target - root;
-    const float d = clampf(length(toT), 0.06f, (L1 + L2) * 0.995f);
+    const float d = clampf(length(toT), nearest, (L1 + L2) * farthest);
     const Vec3 u = normalizeSafe(toT, Vec3(0, -1, 0));
 
     Vec3 v = poleHint - u * dot(poleHint, u);
@@ -22,8 +24,19 @@ static void twoBoneIK(Pose& pose, const Skeleton& sk, int boneA, int boneB,
     const Vec3 mid = root + u * (L1 * cosA) + v * (L1 * sinA);
     const Vec3 end = root + u * d;
 
-    const Quat wa = boneLook(normalizeSafe(mid - root, Vec3(0, -1, 0)), v);
-    const Quat wb = boneLook(normalizeSafe(end - mid, Vec3(0, -1, 0)), v);
+    // A knee points along the pole, the inside of an elbow away from it. The
+    // body of build(height) has always had its elbows rolled like knees here;
+    // it keeps them (`face` = 1), anybody else has them the right way (-1).
+    const Vec3 upper = normalizeSafe(mid - root, Vec3(0, -1, 0)), fore = normalizeSafe(end - mid, Vec3(0, -1, 0));
+    const Quat wa = boneLook(upper, v * face);
+    Quat wb = boneLook(fore, v * face);
+    if (face < 0.0f && palm) {
+        // The two bones of a forearm share the turn of the wrist.
+        const Vec3 a = rotate(wb, Vec3(0, 0, 1));
+        Vec3 b = *palm - fore * dot(*palm, fore);
+        b = normalizeSafe(b, a);
+        wb = boneLook(fore, normalizeSafe(a * 0.55f + b * 0.45f, a));
+    }
 
     const int pa = sk.bones[boneA].parent;
     const Quat parentA = (pa >= 0) ? pose.worldRot[pa] : Quat::identity();
@@ -146,6 +159,7 @@ void SwimPose::update(const SwimState& s, float dt, Pose& pose) {
     pose.computeWorld(sk);
 
     // ---- arms ---------------------------------------------------------------
+    const float own = bodyOwnShape(rig);
     for (int i = 0; i < 2; ++i) {
         const float sx = (i == 0) ? -1.0f : 1.0f;
         const float p = wrap01(s.stroke + ((i == 0) ? 0.0f : 0.5f));
@@ -175,11 +189,14 @@ void SwimPose::update(const SwimState& s, float dt, Pose& pose) {
 
         const float L1 = sk.boneLength(rig.lowerarm[i]);
         const float L2 = sk.boneLength(rig.hand[i]);
-        twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], target, pole, L1, L2);
 
         // The hand is a paddle: flat, square to the direction it is pressing.
         const Vec3 press = rotate(R, Vec3(0.0f, -1.0f, 0.35f));
-        const Quat handWorld = boneLook(normalizeSafe(press, Vec3(0, -1, 0)), pole);
+        const float face = own > 0.0f ? -1.0f : 1.0f;
+        const Quat handWorld = boneLook(normalizeSafe(press, Vec3(0, -1, 0)), pole * face);
+        const Vec3 palm = rotate(handWorld, Vec3(0, 0, 1));
+        twoBoneIK(pose, sk, rig.upperarm[i], rig.lowerarm[i], target, pole, L1, L2,
+                  lerpf(0.06f, ikMinReach(L1, L2), own), lerpf(0.995f, 0.975f, own), face, &palm);
         pose.localRot[rig.hand[i]] = conjugate(pose.worldRot[rig.lowerarm[i]]) * handWorld;
     }
 

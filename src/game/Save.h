@@ -37,6 +37,8 @@ struct WorldSave {
     int   mag = 0;
     int   reserve = 0;
     float health = 100.0f;
+    bool  woman = false;          // optional v1 field, older snapshots use the man
+    bool  timesSquare = false;    // old snapshots were taken in the Village
 };
 
 // Writes `s` to `path`. False on I/O failure; `error` says why.

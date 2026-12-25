@@ -62,6 +62,8 @@ static void closeLoader(void* lib) {
 }
 
 bool Context::init(const Options& o) {
+    m_validation = false; m_vmsgs = 0; m_vlog.clear();
+    m_pushDesc = false; m_maxPush = 0; m_memoryBudget = false;
     m_lib = openLoader(); if (!m_lib) return fail("no Vulkan loader (vulkan-1.dll / libvulkan) on this machine");
     getInstanceProc = (PFN_vkGetInstanceProcAddr)loaderSym(m_lib, "vkGetInstanceProcAddr"); if (!getInstanceProc) return fail("the Vulkan loader has no vkGetInstanceProcAddr");
 #define PM_VK_LOAD_G(f) f = (PFN_##f)getInstanceProc(VK_NULL_HANDLE, #f);
@@ -135,7 +137,13 @@ bool Context::init(const Options& o) {
     float prio = 1; VkDeviceQueueCreateInfo qc = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO }; qc.queueFamilyIndex = m_family; qc.queueCount = 1; qc.pQueuePriorities = &prio;
     std::vector<const char*> dexts; if (o.surface) dexts.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
     { uint32_t n = 0; vkEnumerateDeviceExtensionProperties(m_phys, nullptr, &n, nullptr); std::vector<VkExtensionProperties> ep(n); vkEnumerateDeviceExtensionProperties(m_phys, nullptr, &n, ep.data());
-      for (auto& x : ep) if (!strcmp(x.extensionName, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) { dexts.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME); m_pushDesc = true; } }
+      for (auto& x : ep) {
+          if (!strcmp(x.extensionName, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) { dexts.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME); m_pushDesc = true; }
+          if (!strcmp(x.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) && vkGetPhysicalDeviceMemoryProperties2) {
+              dexts.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+              m_memoryBudget = true;
+          }
+      } }
     if (m_pushDesc) {
         VkPhysicalDevicePushDescriptorPropertiesKHR pd = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR };
         VkPhysicalDeviceProperties2 p2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 }; p2.pNext = &pd;

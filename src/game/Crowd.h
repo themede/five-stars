@@ -260,6 +260,7 @@ private:
     float rnd01();
     float rndRange(float a, float b);
     Vec3  pickGoal();
+    bool  canPlace(const Actor& actor, const Vec3& spot) const;
     void  pushApart(Character& a, float ra, float ma, Character& b, float rb, float mb);
     float pushOutOfWorld(Character& c, float r, Vec3* outN = nullptr);
     void  impactWall(Character& body, Knockdown& fall, float height,

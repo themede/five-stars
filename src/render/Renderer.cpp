@@ -1,10 +1,12 @@
 // Renderer.cpp - the game renderer on Vulkan (src/gpu/Gfx.h). See Renderer.h.
 #include "Renderer.h"
+#include "../anim/HairMotion.h"
 #include "MeshOrient.h"
 #include "Png.h"
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <algorithm>
 
 namespace pm {
 
@@ -30,6 +32,7 @@ struct CBFrameGPU {
     float camFwd[4];
     float cascadeSplits[4];
     float shadowTexel[4];
+    float vehicleFloor[4], vehiclePlan[4], vehicleAxles[4];
 };
 
 // One light, as the shader sees it.
@@ -64,28 +67,24 @@ struct CBObjectGPU {
     float detail[4];     // x slice, y tiles per metre, z strength
     float surface[4];    // x tiles per metre, y normal strength, z on, w maps
     float slice[(int)Detail::Count][4];   // per material slice, see SurfaceArray
+    TreePose tree;
 };
+static_assert(sizeof(TreePose) == 4 * sizeof(float), "gTree must match one float4");
 struct CBBonesGPU {
     Mat4 bones[kMaxBones];
+    HairPose hair;
 };
-struct CBWeatherGPU {
-    float wet[4];
-    float wind[4];
-    float atmos[4];
+static_assert(sizeof(HairPose) == 2 * 4 * sizeof(float), "CBBones hair must match two float4s");
+static_assert(sizeof(WeatherConstants) == 7 * 4 * sizeof(float), "CBWeather must match b3");
+struct CBSkyGPU {
+    Mat4 previousViewProj;
+    float drift[4]; // previous minus current XZ, history weight, unused
 };
 // Mirrors cbuffer CBWater (b6) in common.hlsli. The wave array is the contract
 // between the water simulation and the surface shader - both evaluate the same
 // components, which is the only reason a swimmer can float on what the GPU draws.
-struct CBWaterGPU {
-    float params[4];
-    float params2[4];
-    float tint[4];
-    float absorb[4];
-    float shore[4];
-    float shoreB[4];
-    float waveA[kMaxWaves][4];
-    float waveB[kMaxWaves][4];
-};
+static_assert(sizeof(WaterConstants) == (11 + 2*kWaterImpulses + 2*kMaxWaves + 2*kMaxShoals*kFishPerShoal)*16, "CBWater must match b6");
+static_assert(sizeof(WaterConstants) <= gpu::kCBRange, "Water exceeds Vulkan constant buffer range");
 
 // ---------------------------------------------------------------------------
 // The .hlsl sources: the source tree first when the exe was built from one,
@@ -201,11 +200,29 @@ bool Renderer::init(HWND hwnd, int width, int height, int maxSamples) {
         m_sampDetail = m_gpu.sampler(d);
     }
 
+    m_cloudNoise = buildCloudNoise(&m_gpu);
+    if (!m_cloudNoise) { m_lastError = "cloud volume creation failed"; return false; }
+    gpu::SamplerDesc wrap;
+    wrap.address = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    m_gpu.setSampler(4, m_gpu.sampler(wrap));
+    m_gpu.setTexture(18, m_cloudNoise->srv());
+    m_gpu.setSampler(5, m_gpu.sampler(gpu::SamplerDesc{}));
+    gpu::TextureDesc mask;
+    mask.width = mask.height = 256;
+    mask.format = VK_FORMAT_R8G8_UNORM;
+    mask.usage = gpu::UsageSampled | gpu::UsageColor;
+    m_sunMask = m_gpu.createTexture(mask);
+    m_cbSky = m_gpu.createConstantBuffer(sizeof(CBSkyGPU));
+    if (!m_sunMask || !m_cbSky) { m_lastError = "sky resources failed"; return false; }
+    const float clearSky[] = { 1, 0, 0, 0 };
+    m_gpu.clearColor(m_sunMask->target(), clearSky);
+    m_gpu.setTexture(19, m_sunMask->srv());
+
     m_cbFrame      = m_gpu.createConstantBuffer(sizeof(CBFrameGPU));
     m_cbObject     = m_gpu.createConstantBuffer(sizeof(CBObjectGPU));
     m_cbBones      = m_gpu.createConstantBuffer(sizeof(CBBonesGPU));
-    m_cbWeather    = m_gpu.createConstantBuffer(sizeof(CBWeatherGPU));
-    m_cbWater      = m_gpu.createConstantBuffer(sizeof(CBWaterGPU));
+    m_cbWeather    = m_gpu.createConstantBuffer(sizeof(WeatherConstants));
+    m_cbWater      = m_gpu.createConstantBuffer(sizeof(WaterConstants));
     m_cbShadowPass = m_gpu.createConstantBuffer(sizeof(CBShadowPassGPU));
     m_cbLights     = m_gpu.createConstantBuffer(sizeof(CBLightsGPU));
     setWeatherConstants(WeatherConstants());   // fair weather until told otherwise
@@ -229,6 +246,17 @@ bool Renderer::createDepth() {
     td.usage = gpu::UsageDepth;
     m_depthTex = m_gpu.createTexture(td);
     if (!m_depthTex) { m_lastError = "depth buffer creation failed"; return false; }
+    td.width = (m_width + 1) / 2;
+    td.height = (m_height + 1) / 2;
+    td.samples = 1;
+    td.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    td.usage = gpu::UsageSampled | gpu::UsageColor;
+    m_skyHistoryValid = m_skyReady = false;
+    for (auto& t : m_skyHistory) {
+        releaseObj(t);
+        t = m_gpu.createTexture(td);
+        if (!t) { m_lastError = "sky history allocation failed"; return false; }
+    }
     return true;
 }
 
@@ -269,13 +297,20 @@ bool Renderer::reloadShaders() {
     if (!m_ibl.reloadShaders())    { m_lastError = m_ibl.lastError();    return false; }
     if (!m_ssao.reloadShaders())   { m_lastError = m_ssao.lastError();   return false; }
 
-    Program skin, ground, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water;
+    Program skin, ground, shSkin, shStatic, line, sky, particle, preSkin, preStatic, water, vehicle, glass, street;
     if (!compileProgram(L"skinned.hlsl", "VSMain", "PSMain", skinLayout, 8, skin))       return false;
     if (!compileProgram(L"ground.hlsl",  "VSMain", "PSMain", simpleLayout, 5, ground))   return false;
+    if (!compileProgram(L"ground.hlsl", "VSMain", "PSVehicle", simpleLayout, 5, vehicle)) return false;
+    if (!compileProgram(L"ground.hlsl", "VSMain", "PSGlass", simpleLayout, 5, glass)) return false;
+    if (!compileProgram(L"ground.hlsl", "VSMain", "PSStreetCapture", simpleLayout, 5, street)) return false;
     if (!compileProgram(L"shadow.hlsl",  "VSSkin", "PSMain", skinLayout, 8, shSkin))     return false;
     if (!compileProgram(L"shadow.hlsl",  "VSStatic","PSMain", simpleLayout, 5, shStatic))return false;
     if (!compileProgram(L"line.hlsl",    "VSMain", "PSMain", lineLayout, 2, line))       return false;
     if (!compileProgram(L"sky.hlsl",     "VSMain", "PSMain", nullptr, 0, sky))           return false;
+    Program sunMask, halfSky, skyResolve;
+    if (!compileProgram(L"sky.hlsl", "VSMain", "PSSunMask", nullptr, 0, sunMask)) return false;
+    if (!compileProgram(L"sky.hlsl", "VSMain", "PSHalfSky", nullptr, 0, halfSky)) return false;
+    if (!compileProgram(L"sky.hlsl", "VSMain", "PSSkyResolve", nullptr, 0, skyResolve)) return false;
     if (!compileProgram(L"weather.hlsl", "VSMain", "PSMain", particleLayout, 3, particle))return false;
     if (!compileProgram(L"prepass.hlsl", "VSSkin",  "PSMain", skinLayout, 8, preSkin))   return false;
     if (!compileProgram(L"prepass.hlsl", "VSStatic","PSMain", simpleLayout, 5, preStatic))return false;
@@ -284,10 +319,18 @@ bool Renderer::reloadShaders() {
     m_progParticle.release();     m_progParticle = particle;
     m_progSkin.release();         m_progSkin = skin;
     m_progGround.release();       m_progGround = ground;
+    m_progVehicle.release();      m_progVehicle = vehicle;
+    m_progGlass.release();        m_progGlass = glass;
+    m_progStreetCapture.release(); m_progStreetCapture = street;
+    m_haveStreet = false;
     m_progShadowSkin.release();   m_progShadowSkin = shSkin;
     m_progShadowStatic.release(); m_progShadowStatic = shStatic;
     m_progLine.release();         m_progLine = line;
     m_progSky.release();          m_progSky = sky;
+    m_progSunMask.release();      m_progSunMask = sunMask;
+    m_progHalfSky.release();      m_progHalfSky = halfSky;
+    m_progSkyResolve.release();   m_progSkyResolve = skyResolve;
+    m_skyHistoryValid = m_skyReady = false;
     m_progPrepassSkin.release();   m_progPrepassSkin = preSkin;
     m_progPrepassStatic.release(); m_progPrepassStatic = preStatic;
     m_progWater.release();         m_progWater = water;
@@ -309,6 +352,10 @@ void Renderer::shutdown() {
     if (!m_cbFrame && !m_postfx.sceneRTV()) { m_gpu.shutdown(); return; }
     m_gpu.flush();
     m_progSkin.release(); m_progGround.release(); m_progShadowSkin.release();
+    m_progGlass.release(); m_progVehicle.release(); m_glass.clear();
+    m_progStreetCapture.release();
+    releaseObj(m_streetCube); releaseObj(m_streetDepth);
+    m_haveStreet = false;
     m_progShadowStatic.release(); m_progLine.release(); m_progSky.release();
     m_progPrepassSkin.release(); m_progPrepassStatic.release();
     m_progParticle.release(); m_progWater.release();
@@ -316,6 +363,11 @@ void Renderer::shutdown() {
     releaseObj(m_cbWeather); releaseObj(m_cbWater);
     releaseObj(m_cbShadowPass); releaseObj(m_cbLights);
     m_detail.shutdown();
+    releaseObj(m_cloudNoise);
+    releaseObj(m_sunMask);
+    releaseObj(m_cbSky);
+    for (auto& t : m_skyHistory) releaseObj(t);
+    m_progSunMask.release(); m_progHalfSky.release(); m_progSkyResolve.release();
     releaseObj(m_irisTex);
     releaseObj(m_shadowTex); releaseObj(m_spotTex); releaseObj(m_pointTex);
     releaseObj(m_depthTex);
@@ -373,18 +425,24 @@ void Renderer::drawMesh(const GpuMesh& mesh, const Program& p) {
 // samples a texture that was never bound and gets black, which reads as a
 // surface in permanent shadow.
 void Renderer::fillSurfaceConstants(float out[4]) const {
+    const int overlay = (m_material.finish==StreetFinish::District || m_material.finish==StreetFinish::Seabed)
+                      ? static_cast<int>(m_material.finish) : 0;
     if (!m_surface || !m_surface->valid()) {
-        out[0] = 1.0f; out[1] = 1.0f; out[2] = 0.0f; out[3] = 0.0f;
+        out[0] = 1.0f; out[1] = 1.0f; out[2] = 0.0f; out[3] = float(overlay);
         return;
     }
     out[0] = m_surface->tilesPerMetre();
     out[1] = m_surface->normalStrength();
     // 1 = replace colour, 2+mean = modulate. See applySurface in pbr.hlsli.
     out[2] = m_surface->modulates() ? (2.0f + m_surface->albedoMean()) : 1.0f;
-    int maps = 0;
+    int maps = overlay;
     if (m_surface->albedo()) maps |= 1;
     if (m_surface->normal()) maps |= 2;
     if (m_surface->orm())    maps |= 4;
+    if (m_surface->fitsBox()) maps |= 8;
+    if (m_surface->weathering()) maps |= 16 | static_cast<int>(m_material.finish);
+    maps |= static_cast<int>(m_surface->pattern()) << 12;
+    if (m_material.finish==StreetFinish::Led) maps |= static_cast<int>(StreetFinish::Led);
     out[3] = (float)maps;
 }
 
@@ -427,9 +485,29 @@ void Renderer::fillSliceConstants(float out[(int)Detail::Count][4]) const {
     }
 }
 
+// Row-vector view projection, with depth in [0,w]. Reject a batch only when
+// all eight corners are beyond the same plane of the current pass.
+bool Renderer::visibleBounds(Vec3 lo,Vec3 hi,bool shadow) const {
+    const auto& clip=(shadow || m_capturingStreet) ? m_passClip : m_sceneClip;
+    const Vec3 c=(lo+hi)*.5f,h=(hi-lo)*.5f;
+    for(int i=0;i<6;++i) {
+        const int k=i/2;
+        auto plane=[&](int row){
+            const auto* m=clip.m[row];
+            return (i==4?0.f:m[3]) + (i&1?-m[k]:m[k]);
+        };
+        Vec3 n(plane(0),plane(1),plane(2));
+        const Vec3 extent(std::fabs(n.x),std::fabs(n.y),std::fabs(n.z));
+        if (dot(n,c)+plane(3)+dot(extent,h)<-.003f) return false;
+    }
+    return true;
+}
+
 void Renderer::setFrameConstants(const FrameConstants& fc) {
+    m_eye = Vec3(fc.camPos[0], fc.camPos[1], fc.camPos[2]);
     CBFrameGPU c;
     c.viewProj = fc.viewProj;
+    memcpy(c.camFwd, fc.camFwd, sizeof(c.camFwd));
 
     // TAA's sub-pixel jitter goes in HERE, as a translation in clip space, so
     // that the scene pass and the depth prepass are offset by the same amount
@@ -442,6 +520,7 @@ void Renderer::setFrameConstants(const FrameConstants& fc) {
     {
         float jx = 0.0f, jy = 0.0f;
         m_postfx.jitterPixels(jx, jy);
+        c.camFwd[3] = jx;  // reuse the Halton sequence for cloud ray offsets
         if (jx != 0.0f || jy != 0.0f) {
             c.viewProj = fc.viewProj * matTranslate(
                 Vec3(2.0f * jx / (float)m_width, -2.0f * jy / (float)m_height, 0.0f));
@@ -452,6 +531,7 @@ void Renderer::setFrameConstants(const FrameConstants& fc) {
         c.cascadeSplits[i]  = m_cascades.split(i);
         c.shadowTexel[i]    = m_cascades.texelWorld(i);
     }
+    m_sceneClip=c.viewProj;
     memcpy(c.camPos, fc.camPos, sizeof(c.camPos));
     memcpy(c.lightDir, fc.lightDir, sizeof(c.lightDir));
     memcpy(c.lightColor, fc.lightColor, sizeof(c.lightColor));
@@ -459,7 +539,9 @@ void Renderer::setFrameConstants(const FrameConstants& fc) {
     memcpy(c.sky, fc.sky, sizeof(c.sky));
     memcpy(c.camRight, fc.camRight, sizeof(c.camRight));
     memcpy(c.camUp, fc.camUp, sizeof(c.camUp));
-    memcpy(c.camFwd, fc.camFwd, sizeof(c.camFwd));
+    memcpy(c.vehicleFloor,fc.vehicleFloor,sizeof(c.vehicleFloor));
+    memcpy(c.vehiclePlan,fc.vehiclePlan,sizeof(c.vehiclePlan));
+    memcpy(c.vehicleAxles,fc.vehicleAxles,sizeof(c.vehicleAxles));
     m_cbFrame->update(&c, sizeof(c));
     m_gpu.setCB(0, m_cbFrame);
 
@@ -479,34 +561,25 @@ void Renderer::setFrameConstants(const FrameConstants& fc) {
     memcpy(m_skyState.lightDir, fc.lightDir, sizeof(m_skyState.lightDir));
     memcpy(m_skyState.lightColor, fc.lightColor, sizeof(m_skyState.lightColor));
     memcpy(m_skyState.sky, fc.sky, sizeof(m_skyState.sky));
+    memcpy(m_skyState.eye, fc.camPos, sizeof(m_skyState.eye));
+    m_skyState.sunHeight = fc.fog[3];
 }
 
 void Renderer::setWeatherConstants(const WeatherConstants& wc) {
     if (!m_cbWeather) return;
-    CBWeatherGPU c;
-    memcpy(c.wet, wc.wet, sizeof(c.wet));
-    memcpy(c.wind, wc.wind, sizeof(c.wind));
-    memcpy(c.atmos, wc.atmos, sizeof(c.atmos));
-    m_cbWeather->update(&c, sizeof(c));
+    m_cbWeather->update(&wc, sizeof(wc));
     m_gpu.setCB(3, m_cbWeather);
 
     memcpy(m_skyState.wet, wc.wet, sizeof(m_skyState.wet));
     memcpy(m_skyState.atmos, wc.atmos, sizeof(m_skyState.atmos));
+    memcpy(m_skyState.clouds, wc.clouds, sizeof(m_skyState.clouds));
+    memcpy(m_skyState.cells, wc.cells, sizeof(m_skyState.cells));
 }
 
 void Renderer::setWaterConstants(const WaterConstants& wc) {
     m_water = wc;
     if (!m_cbWater) return;
-    CBWaterGPU c;
-    memcpy(c.params,  wc.params,  sizeof(c.params));
-    memcpy(c.params2, wc.params2, sizeof(c.params2));
-    memcpy(c.tint,    wc.tint,    sizeof(c.tint));
-    memcpy(c.absorb,  wc.absorb,  sizeof(c.absorb));
-    memcpy(c.shore,   wc.shore,   sizeof(c.shore));
-    memcpy(c.shoreB,  wc.shoreB,  sizeof(c.shoreB));
-    memcpy(c.waveA,   wc.waveA,   sizeof(c.waveA));
-    memcpy(c.waveB,   wc.waveB,   sizeof(c.waveB));
-    m_cbWater->update(&c, sizeof(c));
+    m_cbWater->update(&wc, sizeof(wc));
     // Both stages: the surface displaces vertices with it, and every pixel
     // shader in the engine uses it for the underwater fog and the caustics.
     m_gpu.setCB(6, m_cbWater);
@@ -523,10 +596,14 @@ void Renderer::beginShadowPass(int cascade) {
     // First point in the frame where both the frame and the weather constants
     // are uploaded, which is exactly what the capture pass needs to call
     // skyColour(). It is a no-op on the frames where the sky has not moved.
-    if (cascade == 0) m_ibl.update(m_skyState);
+    if (cascade == 0) {
+        renderSunMask();
+        m_ibl.update(m_skyState);
+    }
 
     CBShadowPassGPU sp = {};
     sp.viewProj = m_cascades.viewProj(cascade);
+    m_passClip=sp.viewProj;
     m_cbShadowPass->update(&sp, sizeof(sp));
     m_gpu.setCB(7, m_cbShadowPass);
 
@@ -631,6 +708,7 @@ void Renderer::beginSpotShadowPass(int slot) {
 
     CBShadowPassGPU sp = {};
     sp.viewProj = m_spotViewProj[slot];
+    m_passClip=sp.viewProj;
     m_cbShadowPass->update(&sp, sizeof(sp));
     m_gpu.setCB(7, m_cbShadowPass);
 
@@ -659,6 +737,77 @@ static const Vec3 kCubeUp[6] = {
     Vec3( 0, 1, 0), Vec3( 0, 1, 0), Vec3(0, 0,-1),
     Vec3( 0, 0, 1), Vec3( 0, 1, 0), Vec3(0, 1, 0),
 };
+
+// Capture the actual streetscape without the car, people or camera post FX.
+// Only static geometry enters the cache. One colour cube and a shared depth
+// target suffice, independent of traffic density. Alpha stores radial depth.
+void Renderer::captureStreet(const FrameConstants& fc, Vec3 centre, const std::function<void()>& draw,
+                             bool highResolution) {
+    const Vec3 sky(fc.sky[0],fc.sky[1],fc.sky[2]);
+    const int size=highResolution?512:256;
+    if (size!=m_streetSize) {
+        releaseObj(m_streetCube); releaseObj(m_streetDepth);
+        m_haveStreet=false;
+        m_streetSize=size;
+    }
+    if (m_haveStreet && lengthSq(centre-m_streetCentre)<49.f && lengthSq(sky-m_streetSky)<.0064f) return;
+    if (!m_streetCube) {
+        gpu::TextureDesc td;
+        td.width=td.height=size;
+        td.cube=true; td.layers=6; td.mips=0;
+        td.format=VK_FORMAT_R16G16B16A16_SFLOAT;
+        td.usage=gpu::UsageSampled | gpu::UsageColor;
+        m_streetCube=m_gpu.createTexture(td);
+    }
+    if (!m_streetDepth) {
+        gpu::TextureDesc td;
+        td.width=td.height=size;
+        td.format=VK_FORMAT_D32_SFLOAT;
+        td.usage=gpu::UsageDepth;
+        m_streetDepth=m_gpu.createTexture(td);
+    }
+    if (!m_streetCube || !m_streetDepth) return;
+    m_capturingStreet=true;
+    m_gpu.setTexture(17,nullptr);
+    m_gpu.setTexture(0, m_shadowTex->srv());
+    m_gpu.setSampler(0, m_sampShadow);
+    m_gpu.setSampler(2,m_sampDetail);
+    m_gpu.setBlend(gpu::Blend::Opaque);
+    m_gpu.setViewport(0,0,size,size);
+    CBFrameGPU c{};
+    memcpy(c.sky,fc.sky,sizeof(c.sky));
+    memcpy(c.fog,fc.fog,sizeof(c.fog));
+    memcpy(c.lightDir,fc.lightDir,sizeof(c.lightDir));
+    memcpy(c.lightColor,fc.lightColor,sizeof(c.lightColor));
+    auto cameraVector=[](float* d,Vec3 v,float w) {
+        d[0]=v.x; d[1]=v.y; d[2]=v.z; d[3]=w;
+    };
+    cameraVector(c.camPos,centre,fc.camPos[3]);
+    const Mat4 projection=matPerspectiveLH(PI*.5f,1.f,.12f,175.f);
+    for (int i=0;i<6;++i) {
+        c.viewProj=matLookAtLH(centre,centre+kCubeFwd[i],kCubeUp[i])*projection;
+        m_passClip=c.viewProj;
+        cameraVector(c.camRight,cross(kCubeUp[i],kCubeFwd[i]),1);
+        cameraVector(c.camUp,kCubeUp[i],1);
+        cameraVector(c.camFwd,kCubeFwd[i],0);
+        m_cbFrame->update(&c,sizeof(c));
+        m_gpu.setCB(0,m_cbFrame);
+        gpu::View* color=m_streetCube->target(0,i);
+        gpu::View* depth=m_streetDepth->target();
+        m_gpu.setRenderTargets(&color,1,depth);
+        m_gpu.clearDepth(depth,1.f);
+        drawSky();
+        draw();
+    }
+    m_gpu.setRenderTargets(nullptr,0,nullptr);
+    m_gpu.generateMips(m_streetCube);
+    m_capturingStreet=false;
+    m_streetCentre=centre;
+    m_streetSky=sky;
+    m_haveStreet=true;
+    setMaterial(Material());
+    setSurface(nullptr);
+}
 
 int Renderer::preparePointShadows(const Vec3& cameraPos) {
     m_pointShadowCount = 0;
@@ -715,6 +864,7 @@ void Renderer::beginPointShadowPass(int slot, int face) {
 
     CBShadowPassGPU sp = {};
     sp.viewProj = m_pointViewProj[slot * 6 + face];
+    m_passClip=sp.viewProj;
     m_cbShadowPass->update(&sp, sizeof(sp));
     m_gpu.setCB(7, m_cbShadowPass);
 
@@ -729,7 +879,67 @@ void Renderer::beginPointShadowPass(int slot, int face) {
     m_gpu.setBlend(gpu::Blend::Opaque);
 }
 
+// Project cloud extinction onto the ground once for the scene and shafts.
+void Renderer::renderSunMask() {
+    if (m_skyState.clouds[0] <= 0 && !m_skyState.cells[2]) return;
+    m_gpu.setTexture(19, nullptr);
+    gpu::View* target = m_sunMask->target();
+    m_gpu.setRenderTargets(&target, 1, nullptr);
+    m_gpu.setViewport(0,0,(float)m_sunMask->width(),(float)m_sunMask->height());
+    setNoCull();
+    m_gpu.setBlend(gpu::Blend::Opaque);
+    m_gpu.setDepth(kDepthOff);
+    m_gpu.setTopology(gpu::Topology::Triangles);
+    m_gpu.setProgram(m_progSunMask.prog);
+    m_gpu.draw(3);
+    m_gpu.setRenderTargets(nullptr,0,nullptr);
+    m_gpu.setTexture(19, m_sunMask->srv());
+}
+
+void Renderer::renderHalfSky() {
+    m_skyReady = m_prepassDone && !m_fullSky && m_water.params[2] < 1.f &&
+                 (m_skyState.clouds[0] > 0 || m_skyState.cells[2] > 0) &&
+                 m_skyHistory[0] && m_skyHistory[1];
+    if (!m_skyReady) { m_skyHistoryValid = false; return; }
+
+    CBSkyGPU cb = {};
+    cb.previousViewProj = m_skyViewProj;
+    const SkyState& s = m_skyState;
+    const SkyState& old = m_previousSky;
+    cb.drift[0] = old.clouds[1] - s.clouds[1];
+    cb.drift[1] = old.clouds[2] - s.clouds[2];
+    const Vec3 move(s.eye[0]-old.eye[0],s.eye[1]-old.eye[1],s.eye[2]-old.eye[2]);
+    // Reproject small motions. A cut, a weather jump or a lightning flash
+    // invalidates the history immediately, including the frame after a bolt.
+    if (m_skyHistoryValid && lengthSq(move)<64.f && s.wet[2]+old.wet[2]<.002f &&
+        std::fabs(s.clouds[0]-old.clouds[0])<.03f && s.cells[2]==old.cells[2] &&
+        std::fabs(s.sunHeight-old.sunHeight)<.015f)
+        cb.drift[2] = .82f;
+    m_cbSky->update(&cb,sizeof(cb));
+    m_gpu.setCB(11,m_cbSky);
+    m_gpu.setTexture(4, m_skyHistoryValid ? m_skyHistory[m_skyIndex]->srv() : nullptr);
+    m_gpu.setTexture(6, m_ssao.geometrySRV());
+    m_skyIndex ^= 1;
+    gpu::Texture* out = m_skyHistory[m_skyIndex];
+    gpu::View* rtv = out->target();
+    m_gpu.setRenderTargets(&rtv,1,nullptr);
+    m_gpu.setViewport(0,0,(float)out->width(),(float)out->height());
+    setNoCull();
+    m_gpu.setBlend(gpu::Blend::Opaque);
+    m_gpu.setDepth(kDepthOff);
+    m_gpu.setTopology(gpu::Topology::Triangles);
+    m_gpu.setProgram(m_progHalfSky.prog);
+    m_gpu.draw(3);
+    m_gpu.setTexture(4,nullptr);
+    m_gpu.setTexture(6,nullptr);
+    m_skyHistoryValid = true;
+    m_previousSky = s;
+    m_skyViewProj = m_prevViewProj;
+}
+
 void Renderer::beginScenePass() {
+    m_glass.clear();
+    renderHalfSky();
     // Linear radiance from here on: nothing in the scene shaders tone maps or
     // clamps, they just write light into a float target.
     gpu::View* hdr = m_postfx.sceneRTV();
@@ -755,6 +965,7 @@ void Renderer::beginScenePass() {
     // ambient scalar survives as an intensity, so the weather engine still has
     // a handle on how much the sky contributes.
     m_ibl.bindForShading(m_skyState.lightDir[3]);
+    m_gpu.setTexture(17,m_haveStreet ? m_streetCube->srv() : nullptr);
 
     m_gpu.setTexture(4, m_detail.srv());
     m_gpu.setTexture(8, m_detail.sssSrv());
@@ -804,16 +1015,21 @@ void Renderer::beginScenePass() {
 }
 
 void Renderer::drawSky() {
-    m_gpu.setDepth(kDepthOff);
+    // The far-plane triangle fails early depth behind opaque geometry.
+    m_gpu.setDepth(kDepthNoWrite);
     setNoCull();
-    m_gpu.setProgram(m_progSky.prog);
+    const bool resolve = m_skyReady && !m_capturingStreet;
+    if (resolve) m_gpu.setTexture(6,m_skyHistory[m_skyIndex]->srv());
+    m_gpu.setProgram(resolve ? m_progSkyResolve.prog : m_progSky.prog);
     m_gpu.setTopology(gpu::Topology::Triangles);
     m_gpu.draw(3);
+    if (resolve) m_gpu.setTexture(6,nullptr);
     m_gpu.setDepth(kDepthDefault);
     setSolid();
 }
 
 void Renderer::present(bool vsync, float dt) {
+    flushGlass();
     gpu::View* bb = m_gpu.backbuffer()->target();
     m_postfx.render(bb, m_width, m_height, dt);
     if (m_overlayFn) {
@@ -877,8 +1093,9 @@ void Renderer::updateDynamicMesh(GpuMesh& m, const std::vector<SimpleVertex>& v,
     m.indexCount = (uint32_t)i.size();
 }
 
-void Renderer::setBones(const Mat4* bones, int count) {
+void Renderer::setBones(const Mat4* bones, int count, const HairPose* hair) {
     CBBonesGPU c;
+    if (hair) c.hair = *hair;
     int n = count < kMaxBones ? count : kMaxBones;
     for (int i = 0; i < n; ++i) c.bones[i] = bones[i];
     for (int i = n; i < kMaxBones; ++i) c.bones[i] = Mat4::identity();
@@ -886,7 +1103,7 @@ void Renderer::setBones(const Mat4* bones, int count) {
     m_gpu.setCB(2, m_cbBones);
 }
 
-void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass) {
+void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPass, float speech) {
     if (!mesh.vb) return;
     CBObjectGPU o;
     o.world = Mat4::identity();
@@ -899,7 +1116,7 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
     o.detail[0] = (float)(int)m_material.detail;
     o.detail[1] = detailTilesPerMetre(m_material.detail);
     o.detail[2] = m_material.detailStrength;
-    o.detail[3] = m_material.emissive;
+    o.detail[3] = speech;  // skinned pass uses this slot for jaw activation
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));
@@ -914,9 +1131,15 @@ void Renderer::drawSkinned(const GpuMesh& mesh, const Vec3& tint, bool shadowPas
 
 void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
                           float gridAmount) {
+    drawStatic(mesh, world, tint, shadowPass, gridAmount, {});
+}
+
+void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& tint, bool shadowPass,
+                          float gridAmount, const TreePose& tree) {
     if (!mesh.vb) return;
     CBObjectGPU o;
     o.world = world;
+    o.tree = tree;
     o.tint[0] = tint.x; o.tint[1] = tint.y; o.tint[2] = tint.z; o.tint[3] = gridAmount;
     o.material[0] = m_material.roughness; o.material[1] = m_material.metallic;
     o.material[2] = m_material.ao;        o.material[3] = m_material.reflectance;
@@ -926,13 +1149,44 @@ void Renderer::drawStatic(const GpuMesh& mesh, const Mat4& world, const Vec3& ti
     o.detail[3] = m_material.emissive;
     fillSurfaceConstants(o.surface);
     fillSliceConstants(o.slice);
+    if (m_material.vehicleFinish || (int(o.surface[3]) & 8)) {
+        o.slice[0][0]=m_streetCentre.x; o.slice[0][1]=m_streetCentre.y;
+        o.slice[0][2]=m_streetCentre.z; o.slice[0][3]=m_haveStreet ? 1.f : 0.f;
+    }
     m_cbObject->update(&o, sizeof(o));
     bindSurface();
     m_gpu.setCB(1, m_cbObject);
 
-    const Program& p = m_prepassActive ? m_progPrepassStatic
-                                      : (shadowPass ? m_progShadowStatic : m_progGround);
+    const Program& p = m_capturingStreet ? m_progStreetCapture :
+                       m_prepassActive ? m_progPrepassStatic : shadowPass ? m_progShadowStatic
+                                      : m_material.vehicleFinish ? m_progVehicle : m_progGround;
     drawMesh(mesh, p);
+}
+
+void Renderer::queueGlass(const GpuMesh& mesh, const Mat4& world) {
+    if (!mesh.vb || m_prepassActive) return;
+    m_glass.push_back({ &mesh, world, lengthSq(transformPoint(world, Vec3()) - m_eye) });
+}
+
+void Renderer::flushGlass() {
+    if (m_glass.empty()) return;
+    std::stable_sort(m_glass.begin(), m_glass.end(), [](const GlassDraw& a, const GlassDraw& b) {
+        return a.distanceSq > b.distanceSq;
+    });
+    m_gpu.setBlend(gpu::Blend::Alpha);
+    m_gpu.setDepth(kDepthNoWrite);
+    CBObjectGPU o{};
+    o.slice[0][0]=m_streetCentre.x; o.slice[0][1]=m_streetCentre.y;
+    o.slice[0][2]=m_streetCentre.z; o.slice[0][3]=m_haveStreet ? 1.f : 0.f;
+    for (const GlassDraw& draw : m_glass) {
+        o.world = draw.world;
+        m_cbObject->update(&o, sizeof(o));
+        m_gpu.setCB(1, m_cbObject);
+        drawMesh(*draw.mesh, m_progGlass);
+    }
+    m_glass.clear();
+    m_gpu.setDepth(kDepthDefault);
+    m_gpu.setBlend(gpu::Blend::Opaque);
 }
 
 void Renderer::drawGround(const GpuMesh& mesh) {
@@ -940,8 +1194,26 @@ void Renderer::drawGround(const GpuMesh& mesh) {
 }
 
 // ---------------------------------------------------------------- water -----
-void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep) {
+void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep, const GpuMesh* fountain) {
     if (!mesh.vb || !m_progWater.prog) return;
+
+    // Freeze the opaque scene before drawing either liquid. Nothing reads
+    // the colour target being written. Restore the resolve's texture slots.
+    const float shore = camPos.x*m_water.shore[0]+camPos.z*m_water.shore[1]-m_water.shore[2];
+    const bool refraction = fountain || shore > -90.f;
+    if (refraction) {
+        setNoCull();
+        m_gpu.setDepth(kDepthOff);
+        m_gpu.setBlend(gpu::Blend::Opaque);
+        m_gpu.setTopology(gpu::Topology::Triangles);
+        gpu::View* scene = m_postfx.copyOpaqueScene();
+        gpu::View* hdr = m_postfx.sceneRTV();
+        m_gpu.setRenderTargets(&hdr, 1, m_depthTex->target());
+        m_gpu.setTexture(0, m_shadowTex->srv());
+        m_ibl.bindForShading(m_skyState.lightDir[3]);
+        m_gpu.setTexture(16, scene);
+        m_gpu.setDepth(kDepthDefault);
+    }
 
     // The grid follows the camera, snapped to its own spacing. Without the snap
     // the vertices slide through the wave field as the camera moves and the
@@ -958,6 +1230,7 @@ void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep
     o.material[2] = 1.0f;  o.material[3] = 0.5f;      // and a plain dielectric
     o.detail[0] = 0.0f; o.detail[1] = 1.0f; o.detail[2] = 0.0f; o.detail[3] = 0.0f;
     o.surface[0] = 1.0f; o.surface[1] = 1.0f; o.surface[2] = 0.0f; o.surface[3] = 0.0f;
+    o.detail[1] = refraction ? 1.f : 0.f;
     fillSliceConstants(o.slice);
     m_cbObject->update(&o, sizeof(o));
     m_gpu.setCB(1, m_cbObject);
@@ -972,6 +1245,13 @@ void Renderer::drawWater(const GpuMesh& mesh, const Vec3& camPos, float gridStep
     // above, and there is only ever one layer of it in front of the eye.
     if (m_wireframe) setSolid(); else setNoCull();
     drawMesh(mesh, m_progWater);
+    if (fountain) {
+        o.detail[0] = 1.f;
+        m_cbObject->update(&o, sizeof(o));
+        m_gpu.setCB(1, m_cbObject);
+        drawMesh(*fountain, m_progWater);
+    }
+    m_gpu.setTexture(16, nullptr);
 
     m_gpu.setTexture(6, nullptr);
     m_gpu.setBlend(gpu::Blend::Opaque);

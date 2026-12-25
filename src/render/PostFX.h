@@ -100,6 +100,7 @@ public:
     bool resize(int width, int height);
 
     // The render target the scene pass draws into. MSAA if the device offers it.
+    gpu::View* copyOpaqueScene();
     gpu::View* sceneRTV() const { return m_hdrTex ? m_hdrTex->target() : nullptr; }
     int  sampleCount() const { return m_samples; }
 

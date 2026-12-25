@@ -25,6 +25,7 @@ struct SkinIn
 {
     float3 pos    : POSITION;
     float3 nrm    : NORMAL;
+    float3 col    : COLOR;
     uint4  bones  : BLENDINDICES;
     float4 weight : BLENDWEIGHT;
     float4 mat    : TEXCOORD0;   // x roughness, y metallic, w slice
@@ -35,6 +36,8 @@ struct StaticIn
 {
     float3 pos : POSITION;
     float3 nrm : NORMAL;
+    float2 uv : TEXCOORD1;
+    float4 tan : TANGENT;
 };
 
 struct VSOut
@@ -71,6 +74,7 @@ VSOut VSSkin(SkinIn i)
     float3 bindPos = i.pos;
     float3 bindNrm = i.nrm;
     applyFaceMotion(bindPos, bindNrm, i.mat.w);
+    applyHairMotion(bindPos, i.mat.w, i.col);
     float3 dummy = bindNrm;
     applyFingerCurl(bindPos, bindNrm, dummy, i.mat.w);
     float3 p, n;
@@ -90,6 +94,8 @@ VSOut VSStatic(StaticIn i)
     VSOut o;
     float3 wp = mul(float4(i.pos, 1.0), gWorld).xyz;
     o.nrm = normalize(mul(float4(i.nrm, 0.0), gWorld).xyz);
+    bendTree(wp,o.nrm,i.pos,i.uv,i.tan);
+    anchorSeabed(wp,o.nrm,i.uv);
     o.zrm = float3(viewDepth(wp), gMaterial.x, gMaterial.y);
     o.wpos = wp;
     o.uv = 0.0;
@@ -101,6 +107,7 @@ VSOut VSStatic(StaticIn i)
 float4 PSMain(VSOut i) : SV_Target
 {
     if (hairCardClip(i.uv, i.slice)) clip(-1);
+    if (offshoreBed()) clipOffshore(i.wpos.xz);
     float3 N = normalize(i.nrm);
     float  rough = i.zrm.y;
     float  metal = i.zrm.z;
@@ -112,6 +119,17 @@ float4 PSMain(VSOut i) : SV_Target
     // Metallic travels with it: snow kills the metal, and SSR has to see that.
     float3 ignored = 1.0;
     applyWeatherSurface(ignored, rough, metal, N, i.wpos);
+
+    // Water reads this depth to trace its own reflection. The later SSR
+    // pass would otherwise reflect the swimmer again using the normal of
+    // the submerged bed or equipment. Keep depth, reject only that ray.
+    if (waterExists())
+    {
+        float2 q = i.wpos.xz-gBasin.xy;
+        bool pool = gBasin.w>0 && dot(q,q)<gBasin.w*gBasin.w && i.wpos.y<gBasin.z;
+        bool sea = i.wpos.y<gWaterParams.x+.08 && waterStillDepth(i.wpos.xz)>0;
+        if (sea || pool) { rough = 1; metal = 0; }
+    }
 
     // The detail maps also modulate roughness and are deliberately NOT applied:
     // this buffer decides how blurry a reflection is, and a per-texel wobble at

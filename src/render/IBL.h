@@ -27,6 +27,10 @@ struct SkyState {
     float sky[4]        = { 0, 0, 0, 0 };
     float wet[4]        = { 0, 0, 0, 0 };
     float atmos[4]      = { 0, 0, 0, 0 };
+    float clouds[4]     = {};
+    float cells[4]      = {};
+    float sunHeight = 0;
+    float eye[3]        = {};
 };
 
 class IBL {

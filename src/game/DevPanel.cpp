@@ -83,6 +83,8 @@ void DevPanel::pageWeather(DevUI& ui, DevBindings& b) {
     bool autoCycle = wx.autoCycle();
     if (ui.checkbox(L"Авто-цикл", &autoCycle)) wx.setAutoCycle(autoCycle, 45.0f, 120.0f);
     ui.keyHint(L"L");
+    bool cells = wx.stormCells();
+    if (ui.checkbox(L"Локальные грозы", &cells)) wx.setStormCells(cells);
 
     const float t = wx.transition();
     if (t < 1.0f)
@@ -108,7 +110,7 @@ void DevPanel::pageWeather(DevUI& ui, DevBindings& b) {
     ui.slider(L"Скорость накопления", &wx.settings.accumulationSpeed,
               0.2f, 20.0f, L"%.1fx", 0.1f);
 
-    if (ui.button(L"Молния сейчас")) wx.strike(420.0f);
+    if (ui.button(L"Молния перед камерой")) wx.strikeAhead();
 
     ui.separator();
     ui.valuef(L"температура", L"%+.1f °C", wx.temperature());
@@ -312,6 +314,12 @@ void DevPanel::pageRender(DevUI& ui, DevBindings& b) {
     ui.valuef(L"сцена", L"%+.2f EV", post.sceneEV);
     ui.valuef(L"замер", L"%+.2f EV", g.postfx().meteredLogLum());
     ui.valuef(L"MSAA / env", L"%dx / %d", g.postfx().sampleCount(), g.ibl().rebuildCount());
+    const auto memory = g.device()->memoryStats();
+    constexpr double MiB = 1024.0 * 1024.0;
+    ui.valuef(L"Пик блоков Vulkan", L"%.0f / 8192 МиБ", memory.localPeak / MiB);
+    if (memory.hasBudget)
+        ui.valuef(L"VRAM / бюджет драйвера", L"%.0f / %.0f МиБ",
+                  memory.localUsage / MiB, memory.localBudget / MiB);
 }
 
 // --------------------------------------------------------------- debug ------

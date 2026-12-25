@@ -90,6 +90,11 @@ float luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 // pixel to white and the antialiasing of that edge is gone. Weighting each
 // sample by 1/(1+luma) averages in roughly tone mapped space instead, which is
 // what keeps edges against the sun or a specular highlight smooth.
+float4 PSCopyOpaque(VSOut i) : SV_Target
+{
+    return gSrc.Load(int3(int2(i.clip.xy),0));
+}
+
 float4 PSResolve(VSOut i) : SV_Target
 {
     uint w, h, samples;

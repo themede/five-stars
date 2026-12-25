@@ -1,12 +1,7 @@
 // =============================================================================
-//  Soldier.h - the player's look: a modelled, unwrapped and painted body, and
-//  the rifle that goes with it.
-//
-//  The mesh is authored on the engine's own rig (26 deform bones, bind pose,
-//  1.79 m), so it takes exactly the palette the lofted body takes: the gait, the
-//  seat of a car, a fall and a swim all drive it without knowing it is there.
-//  It is made by the forge (forge/recipes/person/soldier.cpp), which writes
-//  `soldier.mesh` and the two texture sets this loads from assets/character/soldier.
+//  Player mesh and maps on the shared 26-joint rig. The main game uses
+//  assets/character/{man,woman} from the citizen recipe. Both use a separate
+//  atlas for the animated face, with the same skinning palette as the body.
 //
 //  Three levels of detail. The prepass and the scene must draw the same one -
 //  the scene tests against the depth the prepass wrote - and it depends only on
@@ -21,12 +16,14 @@
 
 namespace pm {
 
-// What a forge person is called on disk. The soldier has a rifle as its second
-// part; a civilian (forge/recipes/person/civilian.cpp) is the body alone.
+// Resident is the default layout. Other forge recipes can still use the
+// second part for an accessory by specifying an empty headMaps.
 struct ForgeLook {
-    std::string mesh = "soldier.mesh";
-    int parts = 2;                       // 1: body only, 2: body and rifle
+    std::string mesh = "resident.mesh";
+    int parts = 2;                       // 1: body only, 2: body and rifle (or head)
     std::string bodyMaps = "body", rifleMaps = "rifle";
+    std::string headMaps = "head";                // set: the second part is a head on these maps, not a rifle
+    bool crowd = false;                  // combine the coarsest parts for shadow and depth draws
 };
 
 class Soldier {
@@ -38,23 +35,28 @@ public:
     bool valid() const { return m_lod[0].body.indexCount > 0; }
 
     // Bones have to be set already. Leaves no surface bound.
-    void drawBody(Renderer& gfx, float cameraDist, bool depthOnly) const;
+    void drawBody(Renderer& gfx, float cameraDist, bool depthOnly, bool hideHead = false, float speech = 0) const;
+    static constexpr int kPedestrianLooks = 12;
+    void drawPedestrian(Renderer& gfx, float cameraDist, bool depthOnly,
+                        int outfit, int complexion, float flinch) const;
     void drawRifle(Renderer& gfx, const Mat4& world, float cameraDist, bool depthOnly) const;
 
     // The modelled rifle, in weapon space.
     static WeaponGrip rifleGrip() { return WeaponGrip(); }
     static Vec3       rifleMuzzle() { return Vec3(0.0f, 0.044f, 0.580f); }
 
-    uint32_t triangles(int lod) const { return m_lod[lod].body.indexCount / 3; }
+    uint32_t triangles(int lod) const { return (m_lod[lod].body.indexCount + m_lod[lod].head.indexCount) / 3; }
     static const int kLods = 3;
 
 private:
     int pick(const Renderer& gfx, float cameraDist, bool depthOnly) const;
 
-    struct Level { GpuMesh body; GpuMesh rifle; };
+    struct Level { GpuMesh body; GpuMesh rifle; GpuMesh head; };
     Level          m_lod[kLods];
+    GpuMesh        m_crowdDepth;
     SurfaceTexture m_bodyMaps;
     SurfaceTexture m_rifleMaps;
+    SurfaceTexture m_headMaps;
 };
 
 } // namespace pm

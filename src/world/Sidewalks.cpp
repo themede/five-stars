@@ -49,6 +49,7 @@ void WalkNet::clear() {
     m_net = nullptr;
     m_nodes.clear();
     m_edges.clear();
+    m_plazaEdges.clear();
     m_cross.clear();
     m_adj.clear();
 }
@@ -187,6 +188,57 @@ void WalkNet::build(const RoadNet& net, float pavement) {
     }
 }
 
+bool WalkNet::addPlazaLink(const Vec3& start, const Vec3& end, WalkKind joinKind) {
+    if (joinKind != WalkKind::Pavement && joinKind != WalkKind::Plaza) return false;
+    // Cut each adjoining pavement at the actual point of arrival. Connecting
+    // only to its nearest corner would send people diagonally past storefronts
+    // or into a road without the crossing ever being marked.
+    struct Join { int edge = -1; Vec3 pos; };
+    auto locate = [&](const Vec3& at) {
+        Join j;
+        float best = 2.5f;
+        for (int i = 0; i < edgeCount(); ++i) {
+            const WalkEdge& e = edge(i);
+            if (e.kind != joinKind) continue;
+            const Vec3 a = node(e.a).pos, b = node(e.b).pos;
+            const Vec3 p = a + (b - a) * projectOnSegment(at, a, b);
+            const float d = lengthXZ(p - at);
+            if (d < best) { best = d; j = {i, p}; }
+        }
+        return j;
+    };
+    const Join a = locate(start), b = locate(end);
+    if (a.edge < 0 || b.edge < 0 || a.edge == b.edge) return false;
+    const float length = lengthXZ(b.pos - a.pos);
+    if (length < 1.0f) return false;
+    for (float s = 0; s <= length; s += 0.5f)
+        if (onRoadway(a.pos + (b.pos - a.pos) * (s / length))) return false;
+
+    auto join = [&](const Join& j) {
+        WalkEdge& e = m_edges[j.edge];
+        const int to = e.b;
+        if (lengthXZ(j.pos - node(e.a).pos) < 0.1f) return e.a;
+        if (lengthXZ(j.pos - node(to).pos) < 0.1f) return to;
+        WalkNode n = node(e.a);
+        n.node = -1;
+        n.pos = j.pos;
+        const int id = nodeCount();
+        m_nodes.push_back(n);
+        m_adj.push_back({j.edge});
+        auto& links = m_adj[to];
+        links.erase(std::remove(links.begin(), links.end(), j.edge), links.end());
+        e.b = id;
+        e.length = lengthXZ(node(e.a).pos - j.pos);
+        if (joinKind == WalkKind::Plaza) m_plazaEdges.push_back(edgeCount());
+        addEdge(id, to, joinKind, -1);
+        return id;
+    };
+    const int from = join(a), to = join(b);
+    m_plazaEdges.push_back(edgeCount());
+    addEdge(from, to, WalkKind::Plaza, -1);
+    return true;
+}
+
 void WalkNet::decay(float dt) {
     for (Crossing& x : m_cross) {
         x.occupied = std::max(0.0f, x.occupied - dt);
@@ -302,8 +354,14 @@ bool WalkNet::randomSpot(const Vec3& around, float minR, float maxR,
                          uint32_t& rng, Vec3& out) const {
     if (m_edges.empty()) return false;
     const int count = (int)m_edges.size();
+    // Plazas attract walkers from the adjoining pavements. Bound the local
+    // search so actors outside this part of town still find regular streets.
+    const bool plaza = !m_plazaEdges.empty() && rnd01(rng) < 0.42f;
     for (int tries = 0; tries < 96; ++tries) {
-        const WalkEdge& e = m_edges[(size_t)(((int)(rnd01(rng) * (float)count)) % count)];
+        const int index = (plaza && tries < 6)
+            ? m_plazaEdges[nextRnd(rng) % m_plazaEdges.size()]
+            : ((int)(rnd01(rng) * (float)count)) % count;
+        const WalkEdge& e = m_edges[index];
         if (e.kind == WalkKind::Crossing) continue;
         const Vec3& a = m_nodes[(size_t)e.a].pos;
         const Vec3& b = m_nodes[(size_t)e.b].pos;

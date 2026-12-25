@@ -174,8 +174,17 @@ void Weather::init(uint32_t seed, WeatherKind start) {
     presets[(int)WeatherKind::Blizzard] = p;
 
     forceKind(start);
-    m_windYawTarget = rndRange(0.0f, TWO_PI);
     m_time = 0.0f;
+    m_cells = false;
+    setWindDirection(rndRange(0.0f, TWO_PI) * RAD2DEG);
+    m_camPos = {};
+    m_camForward = Vec3(0,0,1);
+    m_strikeThreshold = m_boltSeed = 0;
+    m_boltPosition = {};
+    m_pendingThunder.clear();
+    m_flashTime = 1.e9f;
+    m_out = {};
+    m_thunder = {};
 
     // The wind is its own engine; the weather only ever drives it. Seeding it
     // off the weather seed keeps one number in charge of the whole day.
@@ -195,7 +204,7 @@ void Weather::init(uint32_t seed, WeatherKind start) {
 void Weather::forceKind(WeatherKind k) {
     m_from = m_to = k;
     m_fromPreset = presets[(int)k];
-    m_cur = m_fromPreset;
+    m_regional = m_cur = m_fromPreset;
     m_blendT = 1.0f;
     m_blendSpeed = 0.0f;
     // Start with the ground already in the state this weather would have put it
@@ -213,7 +222,7 @@ void Weather::forceKind(WeatherKind k) {
 void Weather::setKind(WeatherKind k, float blendSeconds) {
     if (k == m_to && m_blendT >= 1.0f) return;
     m_from = m_to;
-    m_fromPreset = m_cur;               // snapshot, not the preset table
+    m_fromPreset = m_regional;          // don't bake local rain or temperature bias into the next blend
     m_to = k;
     m_blendT = 0.0f;
     m_blendSpeed = 1.0f / std::max(blendSeconds, 0.001f);
@@ -228,6 +237,12 @@ void Weather::setAutoCycle(bool on, float minSeconds, float maxSeconds) {
 
 void Weather::setWindDirection(float degrees) {
     m_windYawTarget = degrees * DEG2RAD;
+    // Seed the first front upwind of the centre of town. Subsequent wind
+    // changes steer the existing front without teleporting it.
+    if (m_time == 0.f) {
+        const float s = std::sin(m_windYawTarget), c = std::cos(m_windYawTarget);
+        m_cellCentre = Vec3(145.f*c - 860.f*s, 0, -145.f*s - 860.f*c);
+    }
 }
 
 float Weather::windDirection() const {
@@ -255,26 +270,38 @@ static WeatherKind nextInCycle(WeatherKind k, float u) {
     }
 }
 
-// ---------------------------------------------------------------------------
+// World-space moving rain cells. Keep the ellipse in sync with stormCell()
+// in clouds.hlsli. The transition is wider than the particle simulation.
+WeatherPreset Weather::weatherAt(const Vec3& p) const {
+    WeatherPreset w = m_regional;
+    if (m_cells) {
+        const float x = std::remainder(p.x - m_cellCentre.x, 3200.f) / 560.f;
+        const float z = std::remainder(p.z - m_cellCentre.z, 3200.f) / 420.f;
+        const float k = 1.f - smoothstep01(invlerp(.28f, 1.f, std::sqrt(x*x + z*z)));
+        const WeatherKind core = w.temperature + m_tempBias < 0.f ? WeatherKind::Blizzard : WeatherKind::Storm;
+        w = lerpPreset(w, presets[(int)core], k);
+    }
+    w.temperature += m_tempBias;
+    w.windSpeed *= m_windScale;
+    const float total = w.rain + w.snow;
+    w.snow = total * saturate((2.f - w.temperature) * .25f);
+    w.rain = total - w.snow;
+    if (w.temperature < 0.f) w.hail *= .5f;
+    return w;
+}
+
 void Weather::update(float dt, const Vec3& camPos, const Vec3& camFwd) {
     dt = clampf(dt, 0.0f, 0.1f);        // a long hitch must not teleport the rain
     m_time += dt;
-
-    // ---- blend the two presets --------------------------------------------
     if (m_blendT < 1.0f) m_blendT = std::min(1.0f, m_blendT + m_blendSpeed * dt);
-    m_cur = lerpPreset(m_fromPreset, presets[(int)m_to], smootherstep01(m_blendT));
-    m_cur.temperature += m_tempBias;
-    m_cur.windSpeed *= m_windScale;
-
-    // Precipitation is one budget; the temperature decides how it falls.
-    // Below -2 C it is all snow, above +2 C all rain, sleet in between.
-    {
-        float total = m_cur.rain + m_cur.snow;
-        float snowFrac = saturate((2.0f - m_cur.temperature) * 0.25f);
-        m_cur.snow = total * snowFrac;
-        m_cur.rain = total * (1.0f - snowFrac);
-        if (m_cur.temperature < 0.0f) { m_cur.hail *= 0.5f; }
+    m_regional = lerpPreset(m_fromPreset, presets[(int)m_to], smootherstep01(m_blendT));
+    // Advect with the regional wind, independent of which district the camera visits.
+    if (m_cells) {
+        const float travel = dt * (6.f + m_regional.windSpeed) * m_windScale;
+        m_cellCentre.x = std::remainder(m_cellCentre.x + std::sin(m_windYawTarget)*travel, 3200.f);
+        m_cellCentre.z = std::remainder(m_cellCentre.z + std::cos(m_windYawTarget)*travel, 3200.f);
     }
+    m_cur = weatherAt(camPos);
 
     // ---- automatic cycle ---------------------------------------------------
     if (m_autoCycle) {
@@ -289,6 +316,7 @@ void Weather::update(float dt, const Vec3& camPos, const Vec3& camFwd) {
     m_camPos = camPos;
     Vec3 f = camFwd; f.y = 0.0f;
     f = normalizeSafe(f, Vec3(0, 0, 1));
+    m_camForward = f;
     m_volCenter = camPos + f * settings.volumeAhead;
     m_volCenter.y = camPos.y;
     m_camSheltered = sheltered(camPos);
@@ -386,17 +414,27 @@ Vec3 Weather::windForce(const Vec3& p, float dragArea) const {
 // One strike: the flash envelope starts now, and the thunder is queued for
 // when the sound gets here. Distance decides both how bright and how late.
 void Weather::strike(float distanceMetres) {
+    const float yaw = rndRange(0.f, TWO_PI);
+    startBolt(distanceMetres, Vec3(std::sin(yaw), 0.f, std::cos(yaw)));
+}
+
+void Weather::strikeAhead(float distanceMetres) {
+    startBolt(distanceMetres, m_camForward);
+}
+
+void Weather::startBolt(float distanceMetres, const Vec3& direction) {
     const float dist = clampf(distanceMetres, 40.0f, 8000.0f);
     const float close = 1.0f - saturate((dist - 150.0f) / 2000.0f);
     m_flashTime = 0.0f;
     m_flashDur  = 0.26f + rnd01() * 0.35f;
     m_flashPeak = 0.30f + close * 0.90f;
 
-    const float yaw = rndRange(0.0f, TWO_PI);
-    m_thunderDir   = Vec3(std::sin(yaw), 0.0f, std::cos(yaw));
-    m_thunderDist  = dist;
-    m_thunderLoud  = 0.25f + close * 0.75f;
-    m_thunderTimer = dist / 343.0f;                     // speed of sound
+    m_boltPosition = m_camPos + direction * dist;
+    m_boltPosition.y = groundAt(m_boltPosition.x, m_boltPosition.z);
+    m_boltSeed = rndRange(1.f, 1000.f);
+    // A nearby second strike can be heard before the first one.
+    m_pendingThunder.push_back({dist / 343.f,
+        {true, dist, .25f + close * .75f, direction, m_boltPosition}});
 }
 
 void Weather::updateLightning(float dt) {
@@ -405,14 +443,20 @@ void Weather::updateLightning(float dt) {
 
     float rate = m_cur.lightningPerMin / 60.0f;         // strikes per second
     if (rate > 1e-5f) {
-        m_strikeTimer -= dt;
-        if (m_strikeTimer <= 0.0f) {
+        // Integrate the changing rate. Dividing by the tiny rate at the
+        // edge of a storm could postpone every other bolt for hours.
+        m_strikeThreshold -= dt * rate;
+        if (dt > 0 && m_strikeThreshold <= 0.0f && m_flashTime >= m_flashDur) {
             float u = clampf(rnd01(), 1.0e-4f, 1.0f);
-            m_strikeTimer = -std::log(u) / rate;        // poisson process
-            strike(rndRange(150.0f, 2600.0f));
+            m_strikeThreshold = -std::log(u);
+            if (m_cells && m_regional.lightningPerMin == 0.f) {
+                Vec3 delta(std::remainder(m_cellCentre.x - m_camPos.x, 3200.f) + rndRange(-180.f,180.f),
+                           0, std::remainder(m_cellCentre.z - m_camPos.z, 3200.f) + rndRange(-120.f,120.f));
+                startBolt(length(delta), normalizeSafe(delta, m_camForward));
+            } else strike(rndRange(150.0f, 2600.0f));
         }
     } else {
-        m_strikeTimer = 0.0f;
+        m_strikeThreshold = 0.0f;
     }
 
     // Flash envelope: an exponential decay chopped by a fast flicker, which is
@@ -426,14 +470,13 @@ void Weather::updateLightning(float dt) {
     }
     m_out.lightningFlash = saturate(flash) * (m_camSheltered ? 0.6f : 1.0f);
 
-    if (m_thunderTimer > 0.0f) {
-        m_thunderTimer -= dt;
-        if (m_thunderTimer <= 0.0f) {
-            m_thunder.fired     = true;
-            m_thunder.distance  = m_thunderDist;
-            m_thunder.loudness  = m_thunderLoud * (m_camSheltered ? 0.7f : 1.0f);
-            m_thunder.direction = m_thunderDir;
-            m_thunderTimer = -1.0f;
+    for (auto& pending : m_pendingThunder) pending.delay -= dt;
+    for (auto it = m_pendingThunder.begin(); it != m_pendingThunder.end(); ++it) {
+        if (it->delay <= 0.f) {
+            m_thunder = it->event;
+            if (m_camSheltered) m_thunder.loudness *= .7f;
+            m_pendingThunder.erase(it);
+            break;
         }
     }
 }
@@ -942,6 +985,27 @@ WeatherConstants Weather::constants() const {
     c.atmos[1] = m_out.temperature;
     c.atmos[2] = m_cur.rain;
     c.atmos[3] = m_cur.snow;
+    // The cloud deck travels faster than the wind at the 10 m reference.
+    // Use its accumulated displacement so changes of speed never jump the sky.
+    const Vec3 drift = m_wind.advection() * 2.0f;
+    c.clouds[0] = saturate(m_cur.cloudiness);
+    c.clouds[1] = drift.x;
+    c.clouds[2] = drift.z;
+    c.clouds[3] = m_time;
+    c.cells[0] = m_cellCentre.x;
+    c.cells[1] = m_cellCentre.z;
+    c.cells[2] = m_cells ? 1.f : 0.f;
+    c.cells[3] = saturate(m_regional.cloudiness);
+    const WeatherKind core = m_regional.temperature + m_tempBias < 0.f ? WeatherKind::Blizzard : WeatherKind::Storm;
+    const WeatherPreset& storm = presets[(int)core];
+    c.precip[0] = m_regional.rain + m_regional.snow;
+    c.precip[1] = storm.rain + storm.snow;
+    c.precip[2] = m_regional.temperature + m_tempBias;
+    c.precip[3] = storm.temperature + m_tempBias;
+    c.bolt[0] = m_boltPosition.x;
+    c.bolt[1] = m_boltPosition.y;
+    c.bolt[2] = m_boltPosition.z;
+    c.bolt[3] = m_boltSeed;
     return c;
 }
 

@@ -16,13 +16,14 @@ cbuffer CBFrame : register(b0)
     float4 gCamPos;        // xyz = camera position, w = time
     float4 gLightDir;      // xyz = direction TO the light, w = ambient intensity
     float4 gLightColor;    // rgb = sun colour,           w = shadow strength
-    float4 gFog;           // x = fog start, y = fog end
+    float4 gFog;           // xy fog start/end, z daylight, w sin(solar elevation)
     float4 gSky;           // rgb = horizon colour
     float4 gCamRight;      // xyz = camera right, w = tan(fov/2) * aspect
     float4 gCamUp;         // xyz = camera up,    w = tan(fov/2)
-    float4 gCamFwd;        // xyz = camera forward
+    float4 gCamFwd;        // xyz = camera forward, w = TAA jitter X (pixels)
     float4 gCascadeSplits; // far distance of each cascade, along camera forward
     float4 gShadowTexel;   // world size of one shadow texel, per cascade
+    float4 gVehicleFloor, gVehiclePlan, gVehicleAxles;
 };
 
 // Changes between shadow passes, so it is not part of the frame constants. It
@@ -45,18 +46,21 @@ cbuffer CBObject : register(b1)
     // set is painted for it, see applyUniqueSurface), y normal strength,
     // z 0 = off, 1 = replace colour, 2+mean = modulate by colour/mean,
     // w which of its maps exist as a bit field (1 colour, 2 normal,
-    // 4 material) - a missing map must not be sampled as black.
+    // 4 material), 8 fit a panel onto a unit box, 16 world weathering.
     float4 gSurface;
     // One per material slice, for the scans the character wears:
     // x tiles per metre, y normal strength, z which maps exist as a
-    // bit field, w unused. Zero in z means this slice has no scan and
+    // bit field (8 keeps skin tint), w linear mean. Zero in z means this slice has no scan and
     // falls back to the procedural detail map.
     float4 gSlice[PM_DETAIL_SLICES];
+    float4 gTree; // xy crown lean in XZ, z local wind energy, w +leaf / -bark species
 };
 
 cbuffer CBBones : register(b2)
 {
     row_major float4x4 gBones[MAX_BONES];
+    float4 gHairOffset;  // xyz head-local tip travel, w flutter energy
+    float4 gHairTurn;    // xyz head-local angular lag, w wind exposure
 };
 
 // Weather. All zero = fair weather, so every shader behaves exactly as it did
@@ -66,6 +70,10 @@ cbuffer CBWeather : register(b3)
     float4 gWet;     // x = wetness, y = snow cover, z = lightning flash, w = precipitation
     float4 gWind;    // xyz = wind velocity (m/s), w = gust 0..1
     float4 gAtmos;   // x = fog density, y = temperature C, z = rain, w = snow
+    float4 gClouds;  // x = cover, yz = wind displacement in XZ metres, w = seconds
+    float4 gCells;   // xy storm centre XZ, z enabled, w regional cloud cover
+    float4 gBolt;    // xyz world-space discharge, w seed
+    float4 gPrecip;  // xy regional / storm precipitation, zw temperatures
 };
 
 // Water. All zero - in particular a wave count of zero and a level far below
@@ -83,8 +91,16 @@ cbuffer CBWater : register(b6)
     float4 gWaterAbsorb;   // rgb = extinction per metre, w = foam amount
     float4 gShore;         // xy = shore normal (xz), z = distance, w = max depth
     float4 gShoreB;        // x = slope length, y = wobble amp, z = wobble length, w = bed relief
-    float4 gWaveA[8];      // x dirX, y dirZ, z amplitude, w wave number
-    float4 gWaveB[8];      // x omega, y phase, z steepness
+    float4 gSurf;          // x swash phase, y Hs, z longshore current, w ring count
+    float4 gBasin;         // xy fountain centre XZ, z waterline, w radius
+    float4 gImpulses[16];  // xy centre XZ, z age, w amplitude
+    float4 gWakes[16];     // xy heading, z spreading speed (zero for a splash), w width
+    float4 gWakeBounds;    // xy lower corner, zw upper corner
+    float4 gDrift;         // xy integrated drift, zw mean wind direction
+    float4 gWaveA[16];      // x dirX, y dirZ, z amplitude, w wave number
+    float4 gWaveB[16];      // x omega, y phase, z steepness
+    float4 gSwimmer;        // xyz centre, w yaw
+    float4 gFishPose[400];  // 20 shoals x 10 fish x (position/size, heading/beat)
 };
 
 bool waterExists() { return gWaterParams.w > 0.5; }
@@ -112,21 +128,171 @@ float waterBed(float2 p)
 
 float waterStillDepth(float2 p) { return gWaterParams.x - waterBed(p); }
 
-// Caustics: the sun refracted through a moving surface and folded into lines on
-// whatever is underneath. Not traced - three drifting sine lattices, sharpened
-// by a power, which is what the real thing looks like from inside the water.
+// Tree vertices stay in plant space until draw time. All three passes use
+// the same displacement, even when a shadow draw has no bark/leaf texture.
+void bendTree(inout float3 p, inout float3 n, float3 local, float2 uv, float4 tangent)
+{
+    [branch] if (gTree.w == 0) return;
+    float height = gWorld[1].y;
+    float width = length(gWorld[0].xyz);
+    // Correct the normal for the different horizontal and vertical scales.
+    n = normalize(n * float3(1, width*width/(height*height), 1));
+    float2 offset = p.xz - gWorld[3].xz;
+    float h = max(0, local.y - .065) / .935;
+    float2 slope = (2.0/.935) * h * gTree.xy;
+    p.xz += height*h*h*gTree.xy;
+    p.y -= dot(offset, slope) + (.67/.935)*height*h*h*h*dot(gTree.xy,gTree.xy);
+    n = normalize(n + float3(slope.x*n.y, -dot(slope,n.xz), slope.y*n.y));
+
+    // Long boughs move later than the stem. Evaluate the same spatial wave
+    // on shoots and leaves, including where they join.
+    float phase = dot(gWorld[3].xz,float2(.91,.53)) + dot(local,float3(6.2,-4.8,8.3));
+    float reach = smoothstep(.04,.54,length(local.xz)) * smoothstep(.15,.46,local.y);
+    float t = gCamPos.w;
+    float flex = abs(gTree.w)==4 ? 1.5 : 1;
+    float3 wave = sin(t*float3(4.2,5.3,3.6) + phase*float3(1,-1.3,.83));
+    p += wave*float3(.018,.013,.014)*height*reach*gTree.z*flex;
+
+    [branch] if (gTree.w > 0) {
+        // abs(tangent.w) is constant on both faces of a leaf. Its sign
+        // retains the normal map handedness. The petiole remains pinned.
+        float along = saturate((779.0-1024.0*uv.y)/614.0);
+        float flick = sin(17.0*t + 6.28*abs(tangent.w) + phase)
+                    + .44*sin(26.2*t + 12.56*abs(tangent.w) - phase);
+        float angle = .39*flick*gTree.z*along;
+        float3 across = normalize(mul(tangent.xyz,(float3x3)gWorld));
+        p -= sign(tangent.w)*n*(angle*along*.032*height);
+        n = normalize(n + cross(across,n)*angle);
+    }
+}
+
+// StreetFinish::Seabed. Use the same rooted deformation for the camera,
+// prepass and sun shadow. Other static geometry already has a world Y.
+bool seabedMesh() { return ((int)gSurface.w & 2048) != 0; }
+
+// On the offshore continuation only, the ground draw's grid amount holds
+// the half extent of the city. The two floors never overlap on screen.
+bool offshoreBed() { return seabedMesh() && gTint.a>1; }
+void clipOffshore(float2 p)
+{
+    clip(max(abs(p.x),abs(p.y))-gTint.a);
+    clip(waterShoreDist(p));
+}
+
+void anchorSeabed(inout float3 p, inout float3 n, float2 uv)
+{
+    if (!seabedMesh()) return;
+    if (offshoreBed()) {
+        float2 x=float2(1,0), z=x.yx;
+        p.y=waterBed(p.xz);
+        n=normalize(float3(waterBed(p.xz-x)-waterBed(p.xz+x),2,
+                           waterBed(p.xz-z)-waterBed(p.xz+z)));
+        return;
+    }
+    if (uv.x>=6) {
+        // The travelling bend starts at the leading edge, with a lag
+        // towards both tips. Differentiate it for the shading normals.
+        float x=uv.x-7, z=uv.y, span=abs(x);
+        float t=gWaterParams.y*2.62+dot(gWorld[3].xz,float2(.17,.08));
+        float a=t+z*2.8-span*1.76;
+        float flap=.36*sin(a)+.06;
+        float dx=2*x*flap-.6336*x*span*cos(a);
+        float dz=1.008*x*x*cos(a);
+        float3 up=gWorld[1].xyz;
+        float3 side=gWorld[0].xyz, forward=gWorld[2].xyz;
+        float tail=saturate((-z-.48)/1.45);
+        p+=up*(x*x*flap+.054*tail*sin(t-4*tail));
+        p+=side*(.17*tail*sin(t*.83-5*tail));
+        n=normalize(n-(side*dx+forward*dz)*dot(n,up)/max(dot(up,up),.0001));
+        return;
+    }
+    if (uv.x>=2 && uv.x<4) {
+        int index=2*(10*(int)(-1-gTint.a)+(int)uv.y);
+        float4 centre=gFishPose[index], motion=gFishPose[index+1];
+        float3 forward=motion.xyz;
+        float3 side=float3(forward.z,0,-forward.x);
+        side=dot(side,side)>.0001 ? normalize(side) : float3(1,0,0);
+        float3 up=cross(forward,side);
+        float u=uv.x-2;
+        float beat=motion.w-u*4.6;
+        p.x+=.043*u*u*sin(beat);
+        p=centre.xyz+centre.w*(side*p.x+up*p.y+forward*p.z);
+        float slope=.11*(2*u*sin(beat)-4.6*u*u*cos(beat));
+        n=normalize(side*n.x+up*n.y+forward*(n.z+slope*n.x));
+        return;
+    }
+    float bed=waterBed(p.xz);
+    float depth=gWaterParams.x-bed;
+    bool blade=uv.x>=0;
+    bool kelp=uv.x>=4;
+    bool colony=uv.x< -1.5;
+    if (kelp) uv.x-=4;
+    float fade=1-smoothstep(15,23,distance(float3(p.x,bed,p.z),gCamPos.xyz));
+    fade*=kelp ? smoothstep(2.1,3.55,depth) : colony ? smoothstep(1.5,2.87,depth) :
+          smoothstep(blade ? .85 : .38,blade ? 2.12 : 1.4,depth);
+    float h=max(0,p.y);
+    p.y=bed-.085+(p.y+.085)*fade;
+    if (uv.x< -2.5) {
+        float phase=gWaterParams.y*1.41+dot(p.xz,float2(.71,.48))-uv.y*.9;
+        float2 offset=float2(.046*sin(phase),.033*cos(phase*.71))*fade*uv.y;
+        p.xz+=offset*uv.y;
+        n.y-=dot(n.xz,offset*2);
+        n=normalize(n);
+    }
+    if (!blade || fade<=0) return;
+
+    // Cross-fades of the wave spectrum also cross-fade the orbital motion
+    // near the bed. The short waves die out before reaching these leaves.
+    float2 sway=0;
+    [loop] for (int j=0; j<(int)gWaterParams.w; ++j) {
+        float4 w=gWaveA[j];
+        float phase=dot(w.xy,p.xz)*w.w+gWaveB[j].y;
+        sway+=w.xy*(w.z*cos(phase)*exp(-w.w*depth));
+    }
+    float2 current=float2(gShore.y,-gShore.x)*gSurf.z;
+    float phase=dot(p.xz,float2(2.3,1.3))+gWaterParams.y*2.1-uv.x*1.7;
+    float2 bend=.77*current + .6*clamp(sway,-.58,.58) + .061*float2(sin(phase),cos(phase*1.38));
+    if (kelp) bend+=.14*float2(sin(phase*.41),cos(phase*.39));
+    // Push leaves out to either side of the torso. The root stays put.
+    float2 heading=float2(sin(gSwimmer.w),cos(gSwimmer.w));
+    float2 side=float2(heading.y,-heading.x);
+    float3 q=p-gSwimmer.xyz;
+    q.xz-=heading*clamp(dot(q.xz,heading),-.75,.64);
+    float contact=1-smoothstep(.16,1.08,length(q));
+    bend+=contact*(side*clamp(dot(q.xz,side)*6,-1,1)-heading*.36)*.78/max(.70,h);
+    float2 slope=bend*fade*uv.x;
+    p.xz+=slope*h;
+    p.y-=.35*h*dot(slope,slope);
+    n.y-=dot(n.xz,2*slope);
+    n=normalize(n);
+}
+
+// The competing wavelets focus sunlight into narrow, moving folds. Warp
+// the cell boundaries before measuring the gap between the closest two
+// foci, so the light stays in arcs instead of a straight polygon mesh.
 float waterCaustics(float2 p, float t)
 {
-    float acc = 0.0;
-    [unroll] for (int i = 0; i < 3; ++i)
+    float2 uv=p*1.85-gDrift.xy*.43;
+    uv+=.43*sin(uv.yx*1.71+float2(.87,-.71)*t+sin(uv*1.27));
+    uv+=.146*sin(uv.yx*4.1+float2(-1.22,.92)*t);
+    uv+=.042*sin(uv*9.3+sin(uv.yx*5.7)-t*1.4);
+    float2 id=floor(uv), f=frac(uv);
+    float first=5, second=5;
+    [unroll] for (int y=-1; y<=1; ++y)
+    [unroll] for (int x=-1; x<=1; ++x)
     {
-        float s = 1.0 + (float)i * 0.63;
-        float2 q = p * s + float2(t * (0.13 + (float)i * 0.05), -t * (0.11 - (float)i * 0.03));
-        acc += sin(q.x * 3.1 + sin(q.y * 2.3 + t * 0.7)) *
-               cos(q.y * 2.7 + cos(q.x * 1.9 - t * 0.5));
+        float2 offset=float2(x,y);
+        float2 cell=id+offset;
+        float2 phase=float2(dot(cell,float2(4.17,1.87)),dot(cell,float2(-1.38,3.74)));
+        float2 v=offset+.5+.33*sin(phase+float2(.73,-.93)*t)-f;
+        float d=dot(v,v);
+        second=min(second,max(first,d));
+        first=min(first,d);
     }
-    acc = saturate(acc * (1.0 / 3.0) * 0.5 + 0.5);
-    return pow(acc, 3.0) * 2.6;
+    float edge=sqrt(second)-sqrt(first);
+    float beam=1-smoothstep(.0,.18,edge);
+    float caustic=.5+.5*sin(uv.y+1.8*sin(uv.x+t)+.74*sin(uv.x*3.5+uv.y*2.6-t));
+    return (.06+.67*beam+1.44*beam*beam)*(.14+1.36*caustic*caustic);
 }
 
 Texture2DArray gShadowMap : register(t0);         // one slice per cascade
@@ -227,11 +393,89 @@ void applyBlink(inout float3 pos, inout float3 nrm, float sliceByte)
     nrm = normalize(nrm);
 }
 
+// The two portrait surfaces have their own eye lines, lip seams and scale.
+// All distances in the local expression profile are measured in millimetres.
+float3 portraitLocal(float3 p, int tag) {
+    return (p - float3(0,1.678,0)) * (tag == 105 ? 1000.0/.958 : 1000.0);
+}
+float blinkWeight(float time) {
+    float t = frac((time+1.75)/7.37)*7.37;
+    float phase = min(abs(t-2.75),min(abs(t-5.34),abs(t-5.67)));
+    return 1-smoothstep(.018,.112,phase);
+}
+float jawAmount(float time) {
+    float syllable = .49 + .34*sin(time*19.4) + .25*sin(time*26.1+.7);
+    return saturate(gDetailParams.w)*saturate(syllable);
+}
+
+void movePortrait(inout float3 pos, inout float3 nrm, int tag) {
+    float3 p = portraitLocal(pos,tag);
+    if (p.z<18 || p.y>40 || p.y< -116) return;
+    float x = abs(p.x), t = gCamPos.w, front = smoothstep(18,59,p.z);
+    float blink = blinkWeight(t);
+    float lip = -62.0;
+    float talk = jawAmount(t);
+    float lower = (1-smoothstep(lip-2,lip+1.1,p.y))*(1-smoothstep(17,45,x));
+    float opening = smoothstep(-116,-102,p.y)*front*(.005 + .004*sin(t*1.7) + talk*.091);
+    float a = opening * lerp(lower,1-smoothstep(-98,-45,p.y),.31);
+    float3 pivot = float3(0,1.65,.015);
+    float3 d = pos-pivot;
+    float sn=sin(a), cs=cos(a);
+    pos = pivot + float3(d.x,d.y*cs-d.z*sn,d.y*sn+d.z*cs);
+    nrm.yz = float2(nrm.y*cs-nrm.z*sn,nrm.y*sn+nrm.z*cs);
+    float mouth = exp(-.0019*(p.y-lip)*(p.y-lip)) * (1-smoothstep(24,47,x));
+    pos.x += sign(p.x)*mouth*front*.0019*sin(t*13)*gDetailParams.w*smoothstep(0,18,x);
+    float dx = x-(tag==105 ? 32.2:31.7);
+    float orbit = exp(-.004*dx*dx-.009*p.y*p.y)*front;
+    pos.z += .00145*blink*orbit;
+    pos.y -= .0018*blink*orbit*smoothstep(1,6,p.y);
+    float brow = exp(-.0022*dx*dx-.014*(p.y-14)*(p.y-14))*front;
+    pos.y += brow*(.00062*sin(1.61*t+sign(p.x)*.42) + .0019*talk - .001*blink);
+}
+
 void applyFaceMotion(inout float3 pos, inout float3 nrm, float sliceByte)
 {
+    int tag = (int)round(sliceByte*255.0);
+    if (tag==104 || tag==105) { movePortrait(pos,nrm,tag); return; }
     applyEyeGaze(pos, nrm, sliceByte);
     applyJaw(pos, nrm, sliceByte);
     applyBlink(pos, nrm, sliceByte);
+}
+
+// Forge strand vertices store distance from the pinned root and length.
+// All passes use this bind-space displacement before the actual head skinning.
+void applyHairMotion(inout float3 pos, float sliceByte, float3 strand)
+{
+    if ((int)round(sliceByte*255.0) != 106 || strand.x <= 0.0) return;
+    float t = saturate(strand.x);
+    float len = saturate(strand.y);
+    float bend = t*t*(1.5-.5*t) * len*sqrt(len);
+    float3 arm = pos - float3(0,1.720,-.008);
+    float3 d = gHairOffset.xyz + cross(gHairTurn.xyz, arm);
+
+    // A ripple travels down the lock. Wind is world-space, so project it
+    // through the current head axes before adding it to local motion.
+    float3 air = mul((float3x3)gBones[6], gWind.xyz);
+    air *= gHairTurn.w * rsqrt(25.0 + dot(air,air));
+    float phase = gCamPos.w * 14.3 - 4.2*t + 29.0*pos.x + 13.0*pos.z;
+    float wave = sin(phase) + .34*sin(1.71*phase + 11.0*pos.y);
+    d += .0028*wave*air;
+    d += .0038*gHairOffset.w*float3(sin(phase+.6), .36*wave, cos(phase));
+    d *= bend;
+
+    if (len > .55) {
+        // Long locks stay outside the cheek and ear. Lift the ends a little
+        // as they swing out to preserve length along the hanging arc.
+        float side = pos.x < 0 ? -1.0 : 1.0;
+        float cheek = lerp(.054,.080,smoothstep(1.553,1.644,pos.y));
+        d.x = side*max(side*d.x, -max(0.0,abs(pos.x)-cheek));
+        d.y += min(.016, dot(d.xz,d.xz)*2.85);
+    } else {
+        // Short wisps slide along the scalp and cannot move into it.
+        float3 outward = normalize(pos - float3(0,1.702,-.012));
+        d -= outward*min(0.0,dot(d,outward));
+    }
+    pos += d;
 }
 
 // Fingers have no joints of their own: they share the hand bone. Slices
@@ -386,10 +630,14 @@ float cascadeVisibility(int c, float3 worldPos, float3 N, float ndotl, out bool 
     return s * (1.0 / 16.0);
 }
 
+#include "clouds.hlsli"
+#include "atmosphere.hlsli"
+
 float shadowFactor(float3 worldPos, float3 N, float ndotl)
 {
+    float cloud = cloudVisibility(worldPos);
     float viewZ = dot(worldPos - gCamPos.xyz, gCamFwd.xyz);
-    if (viewZ > gCascadeSplits.w) return 1.0;
+    if (viewZ > gCascadeSplits.w) return cloud;
 
     int c = selectCascade(viewZ);
     bool valid = false;
@@ -419,11 +667,11 @@ float shadowFactor(float3 worldPos, float3 N, float ndotl)
     float fade = saturate((gCascadeSplits.w - viewZ) / (gCascadeSplits.w * 0.12));
     s = lerp(1.0, s, fade);
 
-    return lerp(1.0, s, gLightColor.w);
+    return cloud * lerp(1.0, s, gLightColor.w);
 }
 
 // ------------------------------------------------------------------- sky ----
-float3 skyColour(float3 d)
+float3 skyColour(float3 d, float jitter)
 {
     float up = saturate(d.y);
     // Zenith and ground bounce are derived from the horizon colour instead of
@@ -437,14 +685,23 @@ float3 skyColour(float3 d)
     c = lerp(below, c, saturate(d.y * 14.0 + 0.5));
 
     float sd = saturate(dot(d, gLightDir.xyz));
-    // the sun disc is swallowed by thick cloud, the glow survives it
+    // Fog veils the sun even through gaps in the clouds.
     float veil = 1.0 - saturate(gAtmos.x * 1.4);
     // Far above white. In an LDR buffer this would just clip to 1; here it is
     // what the bloom threshold is for, and what makes the disc bleed.
-    c += gLightColor.rgb * pow(sd, 700.0) * 60.0 * veil;
+    float3 disc = gLightColor.rgb * pow(sd, 700.0) * 60.0 * veil;
     c += gLightColor.rgb * pow(sd, 14.0) * 0.16;
     c += float3(0.60, 0.65, 0.80) * gWet.z;          // lightning lights the whole dome
-    return c;
+    if (gClouds.x <= 0.0 && gCells.z <= 0.0) return c + disc;
+    float3 air = atmosphereSky(d, c, disc);
+    highClouds(d, air, disc);
+    float3 sky = cloudSky(d, air, disc, jitter);
+    return skyWeather(d, sky, jitter);
+}
+
+float3 skyColour(float3 d)
+{
+    return skyColour(d, 0.5);
 }
 
 // -------------------------------------------------------------- weather -----
@@ -453,17 +710,36 @@ float weatherHash(float2 p)
     return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
 }
 
+// A continuous field in world metres, shared by the depth and colour passes.
+float streetHash(float2 p)
+{
+    float3 q = frac(p.xyx * float3(.1031, .1030, .0973));
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.x + q.y)*q.z);
+}
+float streetNoise(float2 p)
+{
+    float2 k = floor(p), f = frac(p);
+    f = f*f*(3.0 - 2.0*f);
+    return lerp(lerp(streetHash(k), streetHash(k+float2(1,0)), f.x),
+                lerp(streetHash(k+float2(0,1)), streetHash(k+1.0), f.x), f.y);
+}
+
 // Standing water in the hollows. Dry ground never lights up; a soaked street
 // floods the flats and leaves the crowns of the cobbles dry. Walls shed it.
 float puddleMask(float3 worldPos, float3 N)
 {
     float wet = saturate(gWet.x);
-    if (wet < 0.08) return 0.0;
+    if (wet < 0.15) return 0.0;
     float up = saturate(N.y);
-    float cell = weatherHash(floor(worldPos.xz * 1.65));
-    float fine = weatherHash(worldPos.xz * 0.37);
-    float hollow = cell * 0.70 + fine * 0.30;
-    return saturate((wet - 0.22) * 1.55 - hollow * 0.95) * saturate(up * 1.35 - 0.40);
+    if (up < .65) return 0;
+    float2 p = worldPos.xz;
+    float2 q = float2(.83*p.x+.56*p.y, .83*p.y-.56*p.x);
+    float basin = .57*streetNoise(p*float2(.70,.44)+.14)
+                + .26*streetNoise(q*1.93) + .12*streetNoise(p*6.7)
+                + .05*streetNoise(q*23.7);
+    float level = wet*.84 - .17;
+    return (1.0 - smoothstep(level-.040, level+.040, basin))*smoothstep(.65,.94,up);
 }
 
 // Water does two things to a surface and only one of them is "shinier": it
@@ -472,16 +748,18 @@ float puddleMask(float3 worldPos, float3 N)
 // fall out of one parameter each, so this is simpler than the old specPower
 // version and behaves correctly at grazing angles for free.
 void applyWeatherSurface(inout float3 baseColor, inout float roughness, inout float metallic,
-                         inout float3 N, float3 worldPos)
+                         inout float3 N, float3 worldPos, float puddle)
 {
     float up = saturate(N.y);
 
     float pooling = saturate(gWet.x) * lerp(0.30, 1.0, up);   // water runs off walls
     baseColor = lerp(baseColor, baseColor * 0.55, pooling);
-    roughness = lerp(roughness, 0.08, pooling);
+    // A thin film leaves some of the original surface texture visible.
+    float film = lerp(.08, .26, smoothstep(.32, .68, roughness)*up);
+    roughness = lerp(roughness, min(roughness, film), pooling);
 
-    float puddle = puddleMask(worldPos, N);
     baseColor = lerp(baseColor, baseColor * 0.38, puddle);
+    if (puddle > 0) N = normalize(lerp(N, float3(0,1,0), puddle * .84));
     roughness = lerp(roughness, 0.035, puddle);
 
     float cover = saturate(gWet.y);
@@ -543,7 +821,27 @@ void applyWeatherSurface(inout float3 baseColor, inout float roughness, inout fl
     }
 }
 
+void applyWeatherSurface(inout float3 baseColor, inout float roughness, inout float metallic,
+                         inout float3 N, float3 worldPos)
+{
+    float puddle = puddleMask(worldPos, N);
+    applyWeatherSurface(baseColor, roughness, metallic, N, worldPos, puddle);
+}
+
 // shadeSurface() now lives in pbr.hlsli, together with the BRDF it needs.
+
+// Dappling and rays share the moving pattern where sunlight enters the sea.
+float oceanLightPatch(float2 p)
+{
+    float2 q=(p-.81*gDrift.xy)/21;
+    float t=gWaterParams.y;
+    q+=.017*sin(q.yx*17+float2(.51,-.72)*t);
+    float2 lens=cloudNoise(float3(q.x,.19+.024*t,q.y));
+    float pool=smoothstep(.31,.71,.69*lens.x+.31*lens.y);
+    float2 finer=cloudNoise(float3(q.y*3.86,.037*t+.47,q.x*3.86));
+    float streak=smoothstep(.39,.69,dot(finer,float2(.71,.29)));
+    return pool*(.51+.68*streak)+.09*streak;
+}
 
 // What a surface under the water gets: sunlight that has already been filtered
 // by the column above it, plus the caustic pattern that filtering produces. One
@@ -558,19 +856,94 @@ float3 applyWaterLight(float3 c, float3 worldPos, float3 N, float sunVis)
 
     // Beer-Lambert down the column. Red is gone within a couple of metres,
     // which is the whole reason a sea bed reads as blue-green.
-    float3 trans = exp(-gWaterAbsorb.rgb * depth);
+    float3 L=-refract(-gLightDir.xyz,float3(0,1,0),.7519);
+    float path=depth/max(.1,L.y);
+    float3 trans = exp(-gWaterAbsorb.rgb * path*float3(.57,.82,1));
     // Not the full extinction: some of the light down here arrived sideways,
     // scattered off the water itself, and a surface lit only by the column
     // straight above it goes black far sooner than anything really does.
-    c *= lerp(float3(1, 1, 1), trans, 0.60);
+    c *= lerp(float3(1, 1, 1), trans, 0.70);
 
     // Caustics ride on the sun, so they vanish in shadow and at night, and they
     // land hardest on surfaces facing up. They wash out with depth as the
     // surface's focus spreads.
-    float focus = exp(-depth * 0.22);
-    float ca = waterCaustics(worldPos.xz, gCamPos.w);
-    c += gLightColor.rgb * (ca * sunVis * focus * saturate(N.y) * 0.35 * trans);
+    // Fade through the swash and follow the refracted sun as it moves.
+    float cover=depth;
+    if (cover < .9)
+    {
+        float2 p=worldPos.xz;
+        float phase=gSurf.x+waterShoreDist(p)*.58+.62*sin(dot(p,float2(gShore.y,-gShore.x))*.47);
+        cover+=min(0,sin(phase))*gWaterParams2.z*exp(-depth/.9);
+    }
+    float focus = exp(-depth*.16)*smoothstep(.16,.49,cover);
+    float2 entry=worldPos.xz+L.xz*path;
+    // Move the focus under passing wave faces. A longer light path
+    // projects the same surface slope over a wider band of sand.
+    float2 tilt=0;
+    [unroll] for (int j=0;j<3;++j) {
+        float4 w=gWaveA[j];
+        float phi=dot(w.xy,entry)*w.w+gWaveB[j].y;
+        tilt+=w.xy*(w.z*w.w*cos(phi));
+    }
+    entry+=tilt*min(4.5,path)*.38;
+    float lens=oceanLightPatch(entry);
+    float ca=waterCaustics(entry,gWaterParams.y);
+    float direct=focus*sunVis*(1-.67*gWaterParams2.w)*gFog.z;
+    // Concentrated sunlight inherits the material colour and its shadows.
+    // A broad band of sunlit sand must stay brighter than a dark pebble.
+    c *= 1+direct*((lens-.39)*1.53+ca*(.61+2.34*lens));
+    c += gLightColor.rgb * (ca*direct*trans*.038);
     return c;
+}
+
+// Trace a short column through the water. Refracted sunlight reaches each
+// sample through a different patch of moving surface. Turbidity limits how
+// far those streaks can be seen, independently of the air fog distance.
+float waterBeamVisibility(float3 p)
+{
+    if (gLightColor.w<.01) return 1;
+    float viewZ=dot(p-gCamPos.xyz,gCamFwd.xyz);
+    int cascade=selectCascade(viewZ);
+    float4 clipPos=mul(float4(p,1),gLightViewProj[cascade]);
+    float3 coord=clipPos.xyz/clipPos.w;
+    float2 uv=coord.xy*float2(.5,-.5)+.5;
+    if (any(uv<0) || any(uv>1) || coord.z>1 || coord.z<0) return 1;
+    float lit=gShadowMap.SampleCmpLevelZero(gShadowSamp,float3(uv,cascade),coord.z-.001);
+    return lerp(1,lit,gLightColor.w);
+}
+
+float3 underwaterScatter(float3 ray, float distanceToSurface)
+{
+    float3 L = -refract(-gLightDir.xyz,float3(0,1,0),.7519);
+    float2 slope = L.xz/max(.1,L.y);
+    float depth = max(0,gWaterParams.x-gCamPos.y);
+    float forward = pow(saturate(dot(ray,L)),5);
+    float haze=saturate(.75*gWaterParams2.w+.22*max(0,gSurf.y-1));
+    float reach = min(distanceToSurface,21);
+    // Stratify over optical depth, not metres. Stable per-ray jitter
+    // breaks up the repeated copies of fine ripples in distant shafts.
+    float2 screen=float2(dot(ray,gCamRight.xyz),dot(ray,gCamUp.xyz));
+    screen/=max(.04,dot(ray,gCamFwd.xyz));
+    float shift=frac(52.9829189*frac(dot(floor(screen*810),float2(.06711056,.00583715))));
+    float extinction=.11+.076*haze;
+    float pathWeight=1-exp(-extinction*reach);
+    float3 absorption=(gWaterAbsorb.rgb*float3(.65,.96,1)+.069+haze*.053)/max(.1,L.y);
+    float3 shafts=0;
+    [unroll] for (int j=0; j<8; ++j)
+    {
+        float u=(j+lerp(.5,frac(shift+j*.618034),.82))*.125;
+        float d=-log(1-u*pathWeight)/extinction;
+        float h = max(0,depth-d*ray.y);
+        float2 top = gCamPos.xz+ray.xz*d+slope*h;
+        float light=oceanLightPatch(top);
+        float visible=waterBeamVisibility(gCamPos.xyz+ray*d);
+        shafts+=light*light*visible*exp(-absorption*h);
+    }
+    float3 ambient = gSky.rgb*lerp(float3(.027,.147,.223),float3(.112,.194,.189),haze)
+                   * exp(-depth*float3(.18,.093,.066));
+    float3 beam = gLightColor.rgb*float3(.31,.80,.76)*(.43+forward*2.56)*(1-.69*haze)
+                * (shafts*.125)*gFog.z*cloudVisibility(gCamPos.xyz);
+    return ambient*(.66+.77*saturate(ray.y+.34)) + beam;
 }
 
 float3 applyFog(float3 c, float3 worldPos)
@@ -583,9 +956,11 @@ float3 applyFog(float3 c, float3 worldPos)
     // distance both tints and washes out at the same time.
     if (gWaterParams.z > 0.001)
     {
-        float3 ext = gWaterAbsorb.rgb + 0.085;                  // absorption + turbidity
+        // Wave action and heavy rain stir up more material in the shallows.
+        float stirred=saturate(gWaterParams2.w*.74+max(0,gSurf.y-1)*.22);
+        float3 ext=gWaterAbsorb.rgb*float3(.50,.92,1)+.062+.065*stirred;
         float3 T = exp(-ext * d);
-        float3 inscatter = gWaterTint.rgb * (gLightColor.rgb * 0.75 + gSky.rgb * 0.55);
+        float3 inscatter = underwaterScatter((worldPos-gCamPos.xyz)/max(d,.001), d);
         float3 under = lerp(inscatter, c, T);
         c = lerp(c, under, saturate(gWaterParams.z));
     }
@@ -593,8 +968,9 @@ float3 applyFog(float3 c, float3 worldPos)
     float f = saturate((d - gFog.x) / max(gFog.y - gFog.x, 0.001));
     f = f * f;
     f *= 1.0 - saturate(gWaterParams.z);                        // no haze under water
-    float3 fogCol = lerp(gSky.rgb, gLightColor.rgb, 0.10) + gWet.z * 0.5;
-    return lerp(c, fogCol, f);
+    if (gClouds.x <= 0.0 && gCells.z <= 0.0)
+        return lerp(c, lerp(gSky.rgb, gLightColor.rgb, 0.10) + gWet.z * 0.5, f);
+    return airVolume(c, worldPos, f);
 }
 
 // There is deliberately no tonemap() here any more. Every shader in this folder

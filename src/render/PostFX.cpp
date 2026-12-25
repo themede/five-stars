@@ -124,8 +124,7 @@ bool PostFX::reloadShaders() {
     const std::wstring path = m_shaderDir + L"post.hlsl";
     GpuProgram resolve, lum, adapt, pre, down, up, comp;
 
-    if (m_samples > 1 &&
-        !compileGpuProgram(m_dev, path, "VSFullscreen", "PSResolve",        nullptr, 0, resolve, m_err)) return false;
+    if (!compileGpuProgram(m_dev, path, "VSFullscreen", m_samples > 1 ? "PSResolve" : "PSCopyOpaque",        nullptr, 0, resolve, m_err)) return false;
     if (!compileGpuProgram(m_dev, path, "VSFullscreen", "PSLuminance",      nullptr, 0, lum,     m_err)) return false;
     if (!compileGpuProgram(m_dev, path, "VSFullscreen", "PSAdapt",          nullptr, 0, adapt,   m_err)) return false;
     if (!compileGpuProgram(m_dev, path, "VSFullscreen", "PSBloomPrefilter", nullptr, 0, pre,     m_err)) return false;
@@ -144,7 +143,7 @@ bool PostFX::reloadShaders() {
     m_progDof.release();        m_progDof        = dof;
     m_progSsr.release();        m_progSsr        = ssr;
 
-    if (m_samples > 1) { m_progResolve.release(); m_progResolve = resolve; }
+    m_progResolve.release(); m_progResolve = resolve;
     m_progLum.release();       m_progLum       = lum;
     m_progAdapt.release();     m_progAdapt     = adapt;
     m_progPrefilter.release(); m_progPrefilter = pre;
@@ -346,6 +345,16 @@ void PostFX::pass(gpu::View* rtv, int w, int h, const GpuProgram& prog) {
     m_dev->setViewport(0, 0, (float)w, (float)h);
     m_dev->setProgram(prog.prog);
     m_dev->draw(3);
+}
+
+// The first camera-effects target is idle until post processing. Reuse it
+// for water transmission and reflection, avoiding feedback on the HDR target.
+gpu::View* PostFX::copyOpaqueScene() {
+    const int slot = m_samples > 1 ? 1 : 0;
+    m_dev->setTexture(slot, m_hdrTex->srv());
+    pass(m_workTex[0]->target(), m_width, m_height, m_progResolve);
+    m_dev->setTexture(slot, nullptr);
+    return m_workTex[0]->srv();
 }
 
 void PostFX::render(gpu::View* dst, int dstW, int dstH, float dt) {

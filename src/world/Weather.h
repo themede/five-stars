@@ -120,6 +120,7 @@ struct ThunderEvent {
     float distance = 0.0f;          // metres to the strike
     float loudness = 0.0f;          // 0..1, already attenuated by distance
     Vec3  direction = Vec3(0, 0, 1);// unit, horizontal, camera -> strike
+    Vec3  position;                 // fixed at the discharge, even if the listener moves
 };
 
 // Tuning that is about the simulation, not about the weather itself.
@@ -158,11 +159,15 @@ public:
     WeatherKind previousKind() const { return m_from; }
     float transition() const { return m_blendT; }   // 0..1
     void setAutoCycle(bool on, float minSeconds = 60.0f, float maxSeconds = 240.0f);
+    void setStormCells(bool on) { m_cells = on; }
+    bool stormCells() const { return m_cells; }
+    WeatherPreset weatherAt(const Vec3& p) const;
 
     // Put a strike in the sky now, whatever the weather says the rate is. The
     // flash and the thunder that follows it are the same ones the storm fires,
     // so this is how the whole path gets exercised without waiting for one.
     void strike(float distanceMetres = 420.0f);
+    void strikeAhead(float distanceMetres = 750.0f);
 
     // Shifts every preset's temperature (season, altitude). Rain turns into
     // snow on its own below freezing, with sleet in between.
@@ -253,6 +258,7 @@ private:
     void  integrate(float dt);
     void  updateWind(float dt);
     void  updateLightning(float dt);
+    void  startBolt(float distanceMetres, const Vec3& direction);
     void  updateAccumulation(float dt);
     void  addSplash(const Vec3& pos, float dropRadius, float impactSpeed, bool icy);
     bool  hitRoof(const Vec3& prev, const Vec3& now, float& roofY) const;
@@ -266,6 +272,10 @@ private:
     WeatherPreset m_fromPreset;
     float m_blendT = 1.0f, m_blendSpeed = 0.0f;
     WeatherPreset m_cur;
+    WeatherPreset m_regional;       // before local cells, season and wind scale
+    bool m_cells = false;
+    Vec3 m_cellCentre;
+    Vec3 m_camForward = Vec3(0,0,1);
     WeatherOutput m_out;
     float m_time = 0.0f;
     float m_tempBias = 0.0f;
@@ -284,10 +294,12 @@ private:
     float m_snowDensity = 80.0f;    // kg/m^3 of the current pack
 
     // lightning
-    float m_strikeTimer = 0.0f;
+    float m_strikeThreshold = 0.0f;
     float m_flashTime = 1.0e9f, m_flashDur = 0.0f, m_flashPeak = 0.0f;
-    float m_thunderTimer = -1.0f, m_thunderDist = 0.0f, m_thunderLoud = 0.0f;
-    Vec3  m_thunderDir = Vec3(0, 0, 1);
+    struct PendingThunder { float delay; ThunderEvent event; };
+    std::vector<PendingThunder> m_pendingThunder;
+    Vec3  m_boltPosition;
+    float m_boltSeed = 0;
     ThunderEvent m_thunder;
 
     // auto cycle
