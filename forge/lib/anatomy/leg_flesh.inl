@@ -17,7 +17,7 @@ inline Rings sleeveOf(const Body& b) {
         {385,214,52,32, 6,5}, {405,146,46,30, 5,4}, {380,40,60,26, 3,2.5f},                                              // the two heads of the calf; the front of the shin
         {285,185,34,60, 0,-2.5f}, {840,0,40,60, 0,-2}, {606,0,16,26, -2,-3} };                                          // a tense belly draws up from its tendon
     std::vector<Ring> r; for (const Cuff& c : man) {
-        const float up = saturate((c.y - 560)/300.f), y = B.slide(c.y), top = Build::smooth(790, 900, c.y), big = B.big(c.y)*(1 - .7f*top), s = B.size(c.y), k = 1 + (s-1)*c.m*(s > 1 ? 1 - .5f*top - .35f*std::exp(-sq((c.y-425)/28)) : 1.f) - (f ? (1-c.m)*.035f : 0) + (B.bone-1)*(1-c.m)*.7f;
+        const float up = saturate((c.y - 560)/300.f), y = B.slide(c.y), top = Build::smooth(740, 880, c.y), big = B.big(c.y)*(1 - .7f*top), s = B.size(c.y), k = 1 + (s-1)*c.m*(s > 1 ? 1 - .5f*top - .35f*std::exp(-sq((c.y-425)/28)) : 1.f) - (f ? (1-c.m)*.035f : 0) + (B.bone-1)*(1-c.m)*.7f;
         const float dry = 2.f*B.old*(1-c.m); const float in = c.in + (f ? 7.f : 4.f)*std::exp(-sq((c.y-800)/75));      // the thighs nearly meet at the top
         Ring q{y, c.x + (f ? 4*up : 0) + 6*up*big, c.z - 2*up*big, {}};             // big thighs go outwards and back, not into each other
         for (int i = 0; i < 12; ++i) { const float a = i*kPi/6, x = std::sin(a), z = std::cos(a); q.r[i] = k/std::sqrt(sq(x/(x > 0 ? c.out : in)) + sq(z/(z > 0 ? c.front : c.back))) - dry;
@@ -38,7 +38,8 @@ inline void flesh(Body& b) {
     // D: the same by its depth under the sleeve.
     auto D = [&](float y, float deg, float depth, float wide, float thick) { if (sliding) y = B.slide(y); const Vec3 c = C.middle(y*.001f); const float a = deg*kPi/180; return Bead{ c + Vec3(std::sin(a),0,std::cos(a))*(C.reach(y*.001f, deg) - depth*.001f), wide*.001f, thick*.001f, Vec3(std::cos(a),0,-std::sin(a)) }; };
     // P: a place in space (millimetres); E: at a landmark plus a step.
-    auto P = [&](float x, float y, float z, float wide, float thick, Vec3 w = kX) { if (sliding) y = B.slide(y);
+    auto P = [&](float x, float y, float z, float wide, float thick, Vec3 w = kX) { if (fem && y < 120 && wide < 5) { wide *= .87f; thick *= .87f; }      // a woman's cords on the foot are finer
+        if (sliding) y = B.slide(y);
         const float up = Build::smooth(70, 115, y), k = lerpf(B.foot, (fem ? .95f : 1.f)*(1 + (B.bone-1)*.8f), up); Vec3 p = mm(95+(x-95)*k, B.arch(x,y,z), z);
         if (y > 170) { const Vec3 c = C.middle(y*.001f); const float m = (std::max(1.f, B.size(y))-1)*.7f*Build::belly(std::min(wide,thick)); p.x += (p.x-c.x)*m; p.z += (p.z-c.z)*m; } return grow(Bead{ p, 0, 0, w }, y, wide, thick); };
     // Line: the rope through the beads. A tense belly gathers in its middle and leaves its ends, at the same volume.

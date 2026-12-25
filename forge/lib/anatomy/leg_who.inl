@@ -11,8 +11,8 @@ struct Build {
         lift = vary(0, 2.f, w.v.feet) - 5*old;                      // the inner arch, mm; it sinks with age
         // muscle 0 .. 1 is a tenth either way, 1 .. 2 grows by as much again and more; bones and tendons take no part
         auto size = [&](MuscleGroup g, float most) { const float m = clampf(w.shape.muscle[g], 0, kMaxMuscle); return (m < .5f ? .82f + .36f*m : m < 1 ? .90f + .20f*m : 1.10f + (most - 1.10f)*(m - 1))*(f ? .955f : 1.f)*(1 - .11f*old); };
-        thighS = size(kThighMuscles, 1.30f); calfS = size(kCalfMuscles, 1.33f)*vary(1, .065f, w.v.calf);
-        thighBig = saturate(w.shape.muscle[kThighMuscles] - 1); calfBig = saturate(w.shape.muscle[kCalfMuscles] - 1);
+        thighS = size(kThighMuscles, f ? 1.20f : 1.30f); calfS = size(kCalfMuscles, f ? 1.21f : 1.33f)*vary(1, .065f, w.v.calf);
+        thighBig = saturate(w.shape.muscle[kThighMuscles] - 1); calfBig = saturate(w.shape.muscle[kCalfMuscles] - 1); if (f) { thighBig *= .65f; calfBig *= .65f; }      // the strongest woman does not reach the strongest man; the arm has the same ratio
         thighT = saturate(w.tense[kThighMuscles]); calfT = saturate(w.tense[kCalfMuscles]);
         high = vary(0, -9, w.v.calf);                                // a full calf reaches further down, a lean one sits high; mm
         crest = std::max(0.f, w.shape.muscle[kThighMuscles] - .5f);  // heavy muscle roughens the line it hangs on; mm
