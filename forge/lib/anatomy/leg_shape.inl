@@ -145,7 +145,7 @@ struct Baked {
         for (auto& l : lumps) if (l.size()*12 < most) for (size_t c : l) v[c] = .5f*h;
         // the box of what is left
         hi = lo*-1.f; Vec3 l(1e9f,1e9f,1e9f), t = l*-1.f; for (int z = 0; z < nz; ++z) for (int y = 0; y < ny; ++y) for (int x = 0; x < nx; ++x) if (v[at(x,y,z)] < h) { const Vec3 p = P((float)x,(float)y,(float)z); l = minV(l,p); t = maxV(t,p); }
-        from = l - Vec3(h,h,h); to = t + Vec3(h,h,h); hi = P(nx-1.f, ny-1.f, nz-1.f);
+        const Vec3 room(.004f,.004f,.004f); from = l - room; to = t + room; hi = P(nx-1.f, ny-1.f, nz-1.f);
     }
     Vec3 from, to;
     float operator()(const Vec3& p) const {
@@ -172,7 +172,7 @@ struct Flesh {
     struct All { std::vector<Meat> m; std::vector<Part> bones; std::unique_ptr<Rings> sleeve; float top = 0, low = 0; };
     std::shared_ptr<All> a = std::make_shared<All>();
     void add(const std::string& n, const int bone[2], std::vector<Rope> r, float swell = 5, bool sleeve = true, Layer l = Layer::Muscle) {
-        Meat m{n, l, bone, std::move(r), swell*.001f, sleeve, Vec3(1e9f,1e9f,1e9f), Vec3(-1e9f,-1e9f,-1e9f)}; const float e = m.swell + .001f;
+        Meat m{n, l, bone, std::move(r), swell*.001f, sleeve, Vec3(1e9f,1e9f,1e9f), Vec3(-1e9f,-1e9f,-1e9f)}; const float e = m.swell + .0035f;
         for (const Rope& q : m.ropes) { m.lo = minV(m.lo, q.lo-Vec3(e,e,e)); m.hi = maxV(m.hi, q.hi+Vec3(e,e,e)); } a->m.push_back(std::move(m));
     }
     static Rope::Hit raw(const Meat& m, const Vec3& p, float reach = 9) {
