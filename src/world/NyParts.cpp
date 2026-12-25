@@ -18,11 +18,13 @@
 #include "NyVenue.h"
 #include "NyStreet.h"
 #include "NySubway.h"
+#include "NyTowerStorey.h"  // towers:
 
 namespace pm {
 void buildNyParts(const NewYork& city, const RoadNet& net, NyDetail& out, unsigned without) {
     buildNyElevated(city, net, out);
     buildNySubway(city, net, out);
+    buildNyTowerShell(out);  // towers:
     buildNyLandmarksA(city, net, out);
     buildNyLandmarksB(city, net, out);
     buildNyRoofs(city, net, out);

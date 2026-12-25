@@ -280,6 +280,7 @@
 #include "game/NySeasonsLifeDraw.h"
 #include "game/NySeasonsLifeCars.h"
 #include "world/NySeasonsRender.h"
+#include "game/Towers.h"  // towers:
 #include "game/Psyche.h"
 #include "game/PsycheBody.h"
 #include "game/PsycheFolk.h"
@@ -1923,6 +1924,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // The year: what hangs, stands and is sold in the streets by the calendar, and who is about it.
     NySeasons         seasons;
     NySeasonsRender   seasonsRender;
+    Towers            towersIn;           // towers:
+    bool              towerPress = false; // towers:
+    uint32_t          towerSolids = 0;    // towers:
+    bool              towerBad = !flagText(L"-towerbad").empty(), towerView = false, towerCab = false, towerCabBlur = true;  // towers: fire, cut, stuck, bell
     NySeasonsLife     seasonsLife;
     NySeasonsLifeDraw seasonsDraw;
     SeasonCarSnow     carSnow;
@@ -3159,6 +3164,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         seasonsLife.cars = &carSnow;
         seasonsLife.init(seasons, nyc, roads, nycTops, &nycDetail);
         seasonsRender.create(t);
+        towersIn.init(t);  // towers:
         police.init(nyc, roads, nycTops, &nycDetail, walk);
         incidents.init(nyc, roads, nycTops, &nycDetail, walk);
         scenes.init(nyc, roads, &nycDetail);
@@ -3280,6 +3286,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             for (const NewYork::Solid& s : pages->solids())
                 if (length(s.center - at) < nyc.cfg.solidLoad) poolNear.insert(poolNear.begin(), s);
         curb.solidsNear(at, 45.0f, curbSolids);
+        towersIn.solids(at, poolNear);  // towers:
         poolNear.insert(poolNear.begin(), curbSolids.begin(), curbSolids.end());
         for (const NewYork::Solid& s : seasons.solids()) if (lengthXZ(s.center - at) < 45.0f) poolNear.insert(poolNear.begin(), s);
         const Vec3 nowhere(0.0f, -1000.0f, 0.0f);
@@ -3299,6 +3306,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (const Obstacle& o : obstacles)
             if (o.center.y - o.half.y < 1.8f) nav.stampSolid(o.center, o.half, 0.40f);
     };
+    // towers: -tower which,storey[,room] begins inside one.
+    if (int tw = 0, ts = 0, tr = -1; newYork && std::sscanf(flagText(L"-tower").c_str(), "%d,%d,%d", &tw, &ts, &tr) >= 2) {
+        Vec3 at; float yaw = 0.0f;
+        if (towersIn.visit(tw, ts, tr, at, yaw)) {
+            hero.setGroundHeight(at.y); hero.teleport(at); hero.setYaw(yaw); heroProbe.refY = at.y;
+            cam.setOrbit(yaw, 0.12f); cam.snap(hero.state());
+        }
+    }
     refreshPool(spawnPos);
     // The stalls, stages and lorries of an event come and go, so theirs are set every frame.
     auto placeEventSolids = [&] {
@@ -3431,6 +3446,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (const std::string h = flagText(L"-hour"); !h.empty())
         timeOfDay = clampf((float)std::atof(h.c_str()), 0.0f, 23.99f);
     if (viewHour >= 0.0f) timeOfDay = viewHour;
+    // towers: -towertour file: a line for each picture: name tower storey room hour seconds turn [fire|cut|stuck|bell|page].
+    struct TowerStop { char name[40] = "", bad[12] = "", where[32] = "-1"; int tower = 0, storey = 0; float hour = 12, wait = 3, turn = 0; };
+    std::vector<TowerStop> towerTour;
+    size_t towerStop = 0;
+    float towerLeft = 4.0f;
+    if (FILE* tour = nullptr; newYork && fopen_s(&tour, flagText(L"-towertour").c_str(), "r") == 0 && tour) {
+        char row[200];
+        while (std::fgets(row, 200, tour)) {
+            TowerStop q;
+            if (sscanf_s(row, "%39s %d %d %31s %f %f %f %11s", q.name, 40u, &q.tower, &q.storey, q.where, 32u, &q.hour, &q.wait, &q.turn, q.bad, 12u) >= 6) towerTour.push_back(q);
+        }
+        std::fclose(tour);
+    }
+    auto towerGoTo = [&](const TowerStop& q) {
+        Vec3 at; float yaw = 0.0f;
+        timeOfDay = q.hour;
+        towersIn.alarm().quiet(); towersIn.folk().clear(); towersIn.access().calm();
+        int storey = q.storey, room = std::atoi(q.where);
+        std::string name = q.where;                              // a name has _ for its spaces
+        std::replace(name.begin(), name.end(), '_', ' ');
+        if (!std::isdigit((unsigned char)name[0]) && name[0] != '-' && !towersIn.named(q.tower, storey, name, room)) return;
+        if (!towersIn.visit(q.tower, storey, room, at, yaw)) return;
+        yaw += q.turn * DEG2RAD;
+        hero.setGroundHeight(at.y); hero.teleport(at); hero.setYaw(yaw); heroProbe.refY = at.y;
+        poolAt = Vec3(1e9f, 0, 1e9f);
+        cam.setOrbit(yaw, 0.12f); cam.snap(hero.state()); gfx.postfx().resetHistory();
+        towerLeft = q.wait;
+    };
     // The preset first, so that a single switch can still be taken off it.
     wchar_t quality[16] = {};
     if (flagText(L"-quality", quality, 16)) applyQuality(gfx, qualityFromName(quality));
@@ -3756,7 +3799,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         f.cash = fate.cash(); f.stars = wanted.stars(); f.health = heroHealth; f.fighting = quarrel > 0.0f || heroFall.active();
         f.feet = hero.state().pos;
         f.afoot = !carplay.driving() && !taxi.seated() && busAboard < 0 && !carried() && fate.phase() == WastedPhase::Alive;
-        f.away = selecting || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyOpen();
+        f.away = selecting || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || towersIn.page().isOpen() || games.screen() || storyOpen();
         f.marker = bigMap.hasMarker(); if (f.marker) f.markerPos = bigMap.marker();
         f.sky = (int)weather.kind(); f.rain = saturate(weather.rainRate() / 8.0f); f.snow = weather.snowCover();
         f.degrees = weather.temperature(); f.wind = length(weather.windAt(cam.position()));
@@ -3975,7 +4018,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // reflex to back out of it would quit the game.
         win.setMuted(false);
         const bool mapWasOpen = bigMap.isOpen();
-        const bool boardWasOpen = board.isOpen() || shopMenu.isOpen() || games.screen() || storyOpen() || pagesOpen();
+        const bool boardWasOpen = board.isOpen() || shopMenu.isOpen() || towersIn.page().isOpen() || games.screen() || storyOpen() || pagesOpen();
         const bool menuOwned = menu.owns();
         if (menuOwned) {
             menu.moment.pos = carplay.driving() ? carplay.car().position() : hero.state().pos;
@@ -4058,7 +4101,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             takeMouse(true);
         }
         // A held button in the selector must never fire on the way back.
-        if (!selecting && resumeCapture && !menu.owns() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyOpen() && !pagesOpen() && !bigMap.isOpen() && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
+        if (!selecting && resumeCapture && !menu.owns() && !board.isOpen() && !shopMenu.isOpen() && !towersIn.page().isOpen() && !games.screen() && !storyOpen() && !pagesOpen() && !bigMap.isOpen() && !win.keyDown(VK_LBUTTON) && !win.keyDown(VK_RBUTTON)) {
             if (!devpanel.visible() && GetForegroundWindow() == win.hwnd())
                 win.setMouseCaptured(true);
             resumeCapture = false;
@@ -4074,7 +4117,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             else showBigMap(true);
         }
         // The page owns the input from here to where the overlay is laid out.
-        const bool pageOpen = bigMap.isOpen() || menu.owns() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyOpen() || pagesOpen() || menuOwned || boardWasOpen;
+        const bool pageOpen = bigMap.isOpen() || menu.owns() || board.isOpen() || shopMenu.isOpen() || towersIn.page().isOpen() || games.screen() || storyOpen() || pagesOpen() || menuOwned || boardWasOpen;
         win.setMuted(pageOpen);
         if (win.keyPressed(VK_F5) || devBind.reloadShaders) {
             devBind.reloadShaders = false;
@@ -4637,6 +4680,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             } else if (onFoot && pages && (!placeHere || pages->reach.page == HomePage::Caller) && pages->use(pagesFeed(dt), pagesOut)) {
                 if (pages->isOpen()) takeMouse(true);
                 fists.reset();
+            } else if (char tower_[128]; onFoot && towersIn.offer(tower_, 128)) {  // towers:
+                towerPress = true; fists.reset();  // towers:
             } else if (onFoot && placeHere) {
                 if (placeHere->use == NyUse::Shop) {
                     shopMenu.open(shopAt((ShopKind)placeHere->id, placeHere->name));
@@ -5069,6 +5114,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         heroProbe.refZ = hero.state().pos.z;
         bool heroOnDeck = false;
         if (newYork) {
+            if (towersIn.version() != towerSolids) { towerSolids = towersIn.version(); poolAt = Vec3(1e9f, 0, 1e9f); }  // towers:
+            heroProbe.tops = towersIn.tops() ? towersIn.tops() : &nycTops;  // towers:
             refreshPool(driving ? carplay.car().position() : hero.state().pos);
             float up;
             const Vec3 at = hero.state().pos;
@@ -5076,6 +5123,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             const Room* inside = nullptr;
             for (const Room& r : nycRooms)
                 if (r.contains(at + Vec3(0, 1, 0)) && (!inside || r.volume() < inside->volume())) inside = &r;
+            if (towersIn.inside()) inside = towersIn.room();  // towers:
             interiors.setOpenRoom(inside);
             if (nycTops.noGround(at.x, at.z, at.y)) feetGround.height = GroundProbe::kDeep;
             if (heroProbe.raised(at.x, at.z, up) && up > feetGround.height + 0.01f) {
@@ -5094,6 +5142,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 feetGround.normal = Vec3(0, 1, 0);
                 heroOnDeck = true;
                 hero.setGroundHeight(feetGround.height);
+            } else if (float lift; towersIn.rides(at, lift)) {  // towers:
+                heroProbe.onFloor = true; feetGround.height = heroProbe.floor = lift; feetGround.normal = Vec3(0, 1, 0);  // towers:
+                heroOnDeck = true; hero.setGroundHeight(lift);  // towers:
             }
         }
         // rain: people. The puddle under him, not the average one; soles that come
@@ -7679,6 +7730,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 cam.snap(hero.state());
             }
         }
+        if (Vec3 te, tt; newYork) {                            // towers: through the telescope
+            float tv = 0.0f;
+            if (towersIn.view(te, tt, tv)) { cam.setFixedView(te, tt, tv); towerView = true; }
+            else if (towersIn.cabView(cam.yaw(), cam.pitch(), te, tt, tv)) {
+                // The walls travel with the lens: what the blur and the history make of the way it goes is a smear.
+                if (!towerCab) { towerCab = true; towerCabBlur = gfx.post().motionBlur; }
+                cam.setFixedView(te, tt, tv); towerView = true;
+                gfx.post().motionBlur = false; gfx.postfx().resetHistory();
+            }
+            else if (towerView) { towerView = false; cam.clearFixedView(); cam.snap(hero.state()); }
+            if (towerCab && (!towersIn.inside() || !towersIn.rides(hero.state().pos, tv))) { towerCab = false; gfx.post().motionBlur = towerCabBlur; }
+        }
         if (pagesOut.view && pagesOpen()) {
             cam.setFixedView(pagesOut.eye, pagesOut.target, pagesOut.fovY);
             cam.setRoll(pagesOut.roll);
@@ -7973,7 +8036,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             nyScreens.update(gfx, sf, cam.position());
             nyScreens.lights(gfx, cam.position(), lampDim, 4);
         }
-        if (lampDim > 0.001f || newYork) {
+        if (newYork && towersIn.lights(gfx, cam.position())) {}  // towers:
+        else if (lampDim > 0.001f || newYork) {
             // Only the nearest fixtures need real lights. Reserve slots for
             // car headlights and screen spill even at a busy intersection.
             const size_t count = bigCity ? std::min<size_t>(16, lamps.size()) : lamps.size();
@@ -8423,6 +8487,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 scenes.update(sceneFeed, dt);
                 sceneFeed.alarm = 0.0f;
+                {                                          // towers: its storeys, lifts and people
+                    TowerFeed tf;
+                    tf.dt = dt; tf.hour = timeOfDay; tf.seconds = nycSeconds; tf.day = events.day(); tf.cash = fate.cash();
+                    tf.player = hero.state().pos; tf.eye = cam.position(); tf.fwd = cam.forward(); tf.yaw = hero.state().yaw; tf.speed = hero.state().speed;
+                    tf.afoot = ef.afoot && !fate.locked(); tf.press = towerPress; tf.held = win.keyDown('F'); tf.wait = fixedStep > 0.0f || nycSeconds < 1.0 || !towerTour.empty();
+                    tf.health = heroHealth;
+                    if (towersIn.inside()) for (const EventPlan& e : events.today()) tf.news.push_back(cityEventInfo(e.kind).name);
+                    towerPress = false;
+                    const bool towerPage = towersIn.page().isOpen();
+                    towersIn.update(gfx, tf);
+                    if (towersIn.page().isOpen() && !towerPage) takeMouse(true);
+                    const TowerGive got = towersIn.take();
+                    if (got.cash) fate.setCash(std::max(0, fate.cash() + got.cash));
+                    if (got.health != 0.0f) heroHealth = clampf(heroHealth + got.health, 1.0f, 100.0f);
+                    if (got.hours > 0.0f) { timeOfDay = std::fmod(timeOfDay + got.hours, 24.0f); gfx.postfx().resetHistory(); }
+                    for (const std::string& n : got.notes) journal.say(ToastKind::Info, L"", std::wstring(n.begin(), n.end()));
+                    if (got.trespass) police.act(PoliceAct::Trespass, tf.player, 1.0f);
+                    if (got.theft) police.act(PoliceAct::Robbery, tf.player, 0.6f);
+                    if (got.moved) {
+                        hero.setGroundHeight(got.to.y); hero.teleport(got.to); hero.setYaw(got.yaw); heroProbe.refY = got.to.y;
+                        poolAt = Vec3(1e9f, 0, 1e9f); refreshPool(got.to); interiors.snap(got.to);
+                        cam.setOrbit(got.yaw, 0.12f); cam.snap(hero.state()); gfx.postfx().resetHistory();
+                    }
+                    towersIn.movers(townScene.solids);
+                    towersIn.scene(townScene);
+                    if (towerBad && nycSeconds > 2.0 && towersIn.inside()) { towersIn.bad(towerStop > 0 ? towerTour[towerStop - 1].bad : flagText(L"-towerbad")); towerBad = false; }
+                }
                 placeEventSolids();
                 animalNear.clear();
                 for (const auto& p : street.people())
@@ -8462,6 +8553,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 spotCrowd.venues(cam.position(), timeOfDay, (float)std::fmod(nycSeconds, 3600.0), alsoThere);
                 spotCrowd.kings(cam.position(), timeOfDay, (float)std::fmod(nycSeconds, 3600.0), alsoThere);
                 alsoThere.insert(alsoThere.end(), talesProps->people().begin(), talesProps->people().end());
+                towersIn.people(cam.position(), alsoThere);  // towers:
                 // Whoever comes for the player.
                 for (int i = 0; i < wanted.copCount(); ++i) {
                     const Cop& c = wanted.cop(i);
@@ -8510,6 +8602,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 for (const PoliceSpeech& l : police.lines()) if (!l.yours) say(l.text, l.pos, l.left);
                 for (const IncidentLine& l : incidents.lines()) if (!l.yours) say(l.text, l.pos, l.left);
                 for (const SeasonSpeech& l : seasonsLife.speech()) say(l.text, l.pos, l.left);
+                for (const TowerWord& l : towersIn.words(ef.player)) say(l.text, l.head, l.left);  // towers:
                 streetHud.task = police.stance() >= PoliceStance::Word ? "" : incidents.objective();
                 streetHud.left = incidents.timeLeft(); streetHud.share = incidents.share(); streetHud.grab = police.grab(); streetHud.fade = police.fade();
                 streetHud.choices = police.choices().empty() ? incidents.choices() : police.choices();
@@ -8839,6 +8932,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             houses.draw(gfx);
             if (newYork) { NyUnderCost cost; underRender.draw(gfx, true, cam.position()); }          // under:
             if (newYork) { nycRender.draw(gfx, true, cam.position(), 0.0f); seasonsRender.draw(gfx, true, cam.position(), 0.0f); }
+            if (newYork) towersIn.draw(gfx, true, cam.position());  // towers:
             if (newYork) nyScreens.draw(gfx, true, lampDim);
             screens.draw(gfx, true, lampDim,totalTime);
             if (trees.ready()) trees.draw(gfx, plants, cam.position()); else plants.draw(gfx, true, cam.position());
@@ -9024,6 +9118,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         houses.draw(gfx);
         if (newYork) { NyUnderCost cost; underRender.draw(gfx, false, cam.position()); }         // under:
         if (newYork) { nycRender.draw(gfx, false, cam.position(), lampDim); seasonsRender.draw(gfx, false, cam.position(), lampDim); }
+        if (newYork) towersIn.draw(gfx, false, cam.position());  // towers:
         if (newYork) nyScreens.draw(gfx, false, lampDim);
         screens.draw(gfx, false, lampDim,totalTime);
         if (trees.ready()) trees.draw(gfx, plants, cam.position()); else plants.draw(gfx, false, cam.position());
@@ -9354,6 +9449,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                          games.offer(cs.pos, cam.forward(), fleetLine, 128)) hf.note(fleetLine);
                 else if (pages && !carplay.driving() && pages->reach.page != HomePage::None && (!placeHere || pages->reach.page == HomePage::Caller))
                     hf.note((pagesNote = "F  " + pages->reach.text).c_str());
+                else if (newYork && !carplay.driving() && towersIn.offer(fleetLine, 128)) hf.note(fleetLine);  // towers:
                 else if (placeHere) {
                     const char* what = placeHere->use == NyUse::Shop ? "F  %s: buy" : placeHere->use == NyUse::Work ? "F  %s: work"
                                      : placeHere->use == NyUse::Lift ? "F  lift: %s" : "%s";
@@ -9370,8 +9466,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 if (newYork && !carplay.driving() && !underGame.way().empty()) hf.note(underGame.way().c_str());        // under: the way to the mark
                 if (newYork && (taxi.hired() || taxi.phase() == TaxiPhase::Refused)) hf.note(taxi.prompt());
-                if (beats.live() && (!newYork || beats.scene().resolved || beats.scene().witnessed ||
-                                     lengthXZ(beats.scene().a - cs.pos) < 16.0f)) hf.note(beats.prompt());
+                if (beats.live() && !towersIn.inside() && (!newYork || beats.scene().resolved || beats.scene().witnessed ||
+                                     lengthXZ(beats.scene().a - cs.pos) < 16.0f)) hf.note(beats.prompt());  // towers: not through the walls of one
                 if (carplay.driving() && dash.cabin() > 0.15f) {
                     if (pages && dash.station() >= 0) {
                         const CityRadioNow& on = pages->radio.now();
@@ -9390,7 +9486,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
                 settings.applyHud(hf);
                 hud.update(hf);
-                if (!cleanView && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyOpen() && !pagesOpen() && !menu.visible()) hud.paint(devui);
+                if (!cleanView && !board.isOpen() && !shopMenu.isOpen() && !towersIn.page().isOpen() && !games.screen() && !storyOpen() && !pagesOpen() && !menu.visible()) hud.paint(devui);
                 if (online.active()) {
                     const float aspectHud =
                         (float)win.width() / (float)std::max(1, win.height());
@@ -9458,7 +9554,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             }
             devpanel.build(devui, devBind);
             if (devBind.closePanel) { devBind.closePanel = false; showDevPanel(false); }
-            if (showMinimap && settings.on(Opt::Minimap) && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyOpen() && !pagesOpen() && !menu.visible()) {
+            if (showMinimap && settings.on(Opt::Minimap) && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !towersIn.page().isOpen() && !games.screen() && !storyOpen() && !pagesOpen() && !menu.visible()) {
                 // Faster means looking further ahead.
                 const float wantRange = !newYork ? 90.0f : carplay.driving()
                     ? clampf(120.0f + 1.6f * carplay.car().speedKmh(), 120.0f, 280.0f) : 105.0f;
@@ -9504,7 +9600,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             pf.busted = wanted.busted(); pf.wasted = fate.wasting();
             pf.fighting = quarrel > 0.0f || heroFall.active();
             pf.talking = talk.talking();
-            pf.away = selecting || pageOpen || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || games.screen() || storyOpen() || pagesOpen() || camViews.size() > 0;
+            pf.away = selecting || pageOpen || menu.owns() || bigMap.isOpen() || board.isOpen() || shopMenu.isOpen() || towersIn.page().isOpen() || games.screen() || storyOpen() || pagesOpen() || camViews.size() > 0;
             pf.armed = !unarmed && gun.valid();
             pf.emptyGun = pf.armed && gun.roundsReady() <= 0;
             pf.indoors = interiors.indoors();
@@ -9703,6 +9799,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (did == JobBoardAct::Took) board.close();
                     if (!board.isOpen()) takeMouse(false);
                     win.setMuted(true);
+                } else if (towersIn.page().isOpen()) {  // towers: the page of a lift, a desk, a machine
+                    win.setMuted(false);
+                    DevUIInput in = uin;
+                    in.mouseX = win.mouseX(); in.mouseY = win.mouseY();
+                    in.mouseDown = win.keyDown(VK_LBUTTON); in.mouseClicked = win.keyPressed(VK_LBUTTON);
+                    in.wheel = win.wheel();
+                    in.navUp = win.keyPressed(VK_UP) || win.keyPressed('W');
+                    in.navDown = win.keyPressed(VK_DOWN) || win.keyPressed('S');
+                    in.navLeft = win.keyPressed(VK_LEFT) || win.keyPressed('A');
+                    in.navRight = win.keyPressed(VK_RIGHT) || win.keyPressed('D');
+                    in.navActivate = win.keyPressed(VK_RETURN) || win.keyPressed(VK_SPACE);
+                    if (win.keyPressed(VK_ESCAPE)) towersIn.page().close();
+                    towersIn.answer(towersIn.page().update(in, W, H, devui));
+                    if (towersIn.page().isOpen()) towersIn.page().draw(devui, W, H);
+                    else takeMouse(false);
+                    win.setMuted(true);
                 } else if (shopMenu.isOpen()) {
                     win.setMuted(false);
                     DevUIInput in = uin;
@@ -9765,7 +9877,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     if (talesPage.isOpen()) takeMouse(true);
                 }
             }
-            if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !games.screen() && !storyOpen() && !pagesOpen() && !menu.visible())
+            if (!cleanView && !selecting && !bigMap.isOpen() && !board.isOpen() && !shopMenu.isOpen() && !towersIn.page().isOpen() && !games.screen() && !storyOpen() && !pagesOpen() && !menu.visible())
             {
                 if (newYork) streetHud.draw(devui, (float)win.width(), (float)win.height());
                 if (shore.busy()) shore.hud(devui, (float)win.width(), (float)win.height());
@@ -9776,6 +9888,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 drawNotices(devui, (float)win.width(), (float)win.height(), settings, journal, hints,
                             newYork && (jobs.state().running() || !story.state().objective.empty() || !tales.state().s.objective.empty()));
             }
+            if (newYork) towersIn.overlay(devui, (float)win.width(), (float)win.height());  // towers:
             if (menu.visible()) menu.draw(devui, (float)win.width(), (float)win.height());
             devui.end();
         }
@@ -9819,6 +9932,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 gfx.postfx().resetHistory();
                 nextShot = totalTime + 1.2f;        // let the exposure settle
             }
+        }
+
+        // towers: the tour: a picture, then on to the next.
+        if (!towerTour.empty() && (towerLeft -= dt) <= 0.0f) {
+            if (towerStop > 0) {
+                const TowerStop& q = towerTour[towerStop - 1];
+                gfx.saveScreenshot((std::wstring(q.name, q.name + std::strlen(q.name)) + L".bmp").c_str());
+                char offers[128] = "";
+                towersIn.offer(offers, 128);
+                const TowerRender::Stats& r = towersIn.render().stats();
+                if (FILE* told = nullptr; fopen_s(&told, "tour.log", towerStop == 1 ? "w" : "a") == 0 && told) {
+                    fprintf(told, "%s  in %d,%d  at %.1f %.1f %.1f  room %s  draws %d  tris %zu  MB %.1f  F: %s\n", q.name, towersIn.tower(), towersIn.storey(), hero.state().pos.x, hero.state().pos.y, hero.state().pos.z,
+                            towersIn.room() ? towersIn.roomName() : "-", r.draws, r.tris, (double)r.bytes / 1048576.0, offers);
+                    std::fclose(told);
+                }
+            }
+            if (towerStop >= towerTour.size()) break;
+            towerGoTo(towerTour[towerStop]);
+            towerBad = towerTour[towerStop].bad[0] != 0;
+            ++towerStop;
         }
 
         // `-bench`: wall time from this present to the next, warm-up skipped.
