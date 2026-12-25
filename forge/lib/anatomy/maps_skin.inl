@@ -1,14 +1,15 @@
 // maps_skin.inl - the layers of our own skin and how the four ways join them. Part of maps.h.
 struct Skin {
-    const Body* b; const face::Form* form; Tone t; Way way; Scan scan; Photo photo; bool f, ok = true; float age;
+    const Body* b; const face::Form* form; Tone t; Way way; Scan scan; Photo photo; bool f, ok = true; float age, nk = 0;      // nk: how much higher the neck starts than on the typical man
+   
     Vec3 en, ex, eye, al, ch, st, tip, sub, root, gl, tr, zy, ja, chin; std::vector<std::pair<Vec3,float>> mole;
     // How much of each region a point belongs to. Everything is even left and right; noise breaks it.
     struct Place { float cheek, nose, wing, forehead, under, lid, rim, lip, lipDry, chin, ear, neck, scalp, beard, crow, philtrum; };
     Skin(const Body& body, const Tone& tone, Way w) : b(&body), form(face::formOf(body)), t(tone), way(w), f(body.who.female), age(body.who.age) {
-        en = b->at("endocanthion"); ex = b->at("exocanthion"); eye = b->at("eye"); al = b->at("alare"); ch = b->at("cheilion"); st = b->at("stomion"); tip = b->at("pronasale"); sub = b->at("subnasale"); root = b->at("nose_root"); gl = b->at("glabella"); tr = b->at("tragion"); zy = b->at("malar"); ja = b->at("jaw_angle"); chin = b->at("chin_front");
+        en = b->at("endocanthion"); ex = b->at("exocanthion"); eye = b->at("eye"); al = b->at("alare"); ch = b->at("cheilion"); st = b->at("stomion"); tip = b->at("pronasale"); sub = b->at("subnasale"); root = b->at("nose_root"); gl = b->at("glabella"); tr = b->at("tragion"); zy = b->at("malar"); ja = b->at("jaw_angle"); chin = b->at("chin_front"); nk = chin.y - 1.586f;
         if (way == Way::Scan || way == Way::Mix) ok = scan.load(); if (ok && (way == Way::Photo || way == Way::Mix)) ok = photo.load(body);
         auto put = [&](float x, float y, float z, float r) { mole.push_back({ Vec3(x,y,z), r*mm }); };      // a few moles where this seed has them: x, y from the marks, size in mm
-        const float s = t.seed & 1 ? 1.f : -1.f; if (t.moles > 0) { put(s*(ch.x+.012f), ch.y+.013f, 0, .75f); put(-s*(zy.x-.004f), zy.y-.012f, 0, .95f); put(s*.022f, gl.y+.026f, 0, .6f); put(-s*(ja.x-.012f), ja.y+.004f, 0, .8f); put(s*.026f, 1.560f, 0, 1.0f); }
+        const float s = t.seed & 1 ? 1.f : -1.f; if (t.moles > 0) { put(s*(ch.x+.012f), ch.y+.013f, 0, .75f); put(-s*(zy.x-.004f), zy.y-.012f, 0, .95f); put(s*.022f, gl.y+.026f, 0, .6f); put(-s*(ja.x-.012f), ja.y+.004f, 0, .8f); put(s*.026f, 1.560f + nk, 0, 1.0f); }
     }
     static float bell(const Vec3& p, const Vec3& c, float rx, float ry, float rz) { return std::exp(-(sq((p.x-c.x)/rx) + sq((p.y-c.y)/ry) + sq((p.z-c.z)/rz))); }
     Place place(const Vec3& w) const {
@@ -24,7 +25,7 @@ struct Skin {
         q.ear = step01(tr.x - .003f, tr.x + .003f, p.x)*(1 - step01(.80f, 1.02f, std::hypot((p.y - tr.y - .003f)/.032f, (p.z - tr.z + .012f)/.021f)));
         q.neck = step01(ja.y - .004f, ja.y - .034f, p.y + .20f*std::min(0.f, p.z - .03f)); const float hl = hairline(p); q.scalp = step01(-.004f, .004f, hl);
         // where a man shaves: upper lip, chin, jaw and up in front of the ear
-        const float line = lerpf(st.y + .010f, tr.y - .002f, step01(ch.x + .010f, tr.x - .004f, p.x)); q.beard = f ? 0 : step01(line + .007f, line - .006f, p.y)*step01(1.545f, 1.575f, p.y)*step01(tr.z - .004f, tr.z + .010f, p.z)*(1 - q.lip); q.beard = f ? 0 : std::max(q.beard, (1-q.lip)*step01(ch.x + .010f, ch.x, p.x)*step01(sub.y + .000f, sub.y - .004f, p.y)*step01(1.545f, 1.575f, p.y)*front); q.beard *= 1 - .75f*bell(p, Vec3(ch.x*.72f, st.y - .016f, ch.z), .007f, .006f, .03f);
+        const float line = lerpf(st.y + .006f, tr.y + .002f, std::pow(saturate((p.x - ch.x - .006f)/(tr.x - ch.x - .010f)), 1.7f)); q.beard = f ? 0 : step01(line + .009f, line - .013f, p.y)*step01(1.545f + nk, 1.575f + nk, p.y)*step01(tr.z - .004f, tr.z + .010f, p.z)*(1 - q.lip); q.beard = f ? 0 : std::max(q.beard, (1-q.lip)*step01(ch.x + .010f, ch.x, p.x)*step01(sub.y + .000f, sub.y - .004f, p.y)*step01(1.545f + nk, 1.575f + nk, p.y)*front); q.beard *= 1 - .75f*bell(p, Vec3(ch.x*.72f, st.y - .016f, ch.z), .007f, .006f, .03f);
         return q;
     }
     // Above 0 where hair grows on the head, about metres. By height and by the angle from the front.
@@ -57,7 +58,7 @@ struct Skin {
         if (q.beard > .02f) { const Cell c = cells(p*(1/(.95f*mm)), 60); const float dot_ = 1 - step01(.10f, .30f, c.d1); V += t.beard*q.beard*.42f*dot_*step01(.15f, .5f, rnd(c.id,0)); M += t.beard*q.beard*(.05f + .30f*dot_*step01(.15f, .5f, rnd(c.id,0))); }
         if (q.scalp > 0) { M += .10f*q.scalp; V += .12f*q.scalp; }
         Vec3 c = pigment(M, H, V);
-        if (pic) { Vec3 fine, broad; float known; photo.at(p, n, fine, broad, known); const float skin = 1 - q.lip, depth = 1/(1 + .9f*std::max(0.f, t.melanin - .3f)); c = c*exp3(fine*((way == Way::Photo ? 1.45f : 1.25f)*skin*depth) + broad*((way == Way::Photo ? .75f : .50f)*skin*depth)); }
+        if (pic) { Vec3 fine, broad; float known; photo.at(p, n, fine, broad, known); const float skin = 1 - q.lip, depth = 1/(1 + .9f*std::max(0.f, t.melanin - .3f)); c = c*exp3(fine*((way == Way::Photo ? 1.45f : 1.25f)*skin*depth) + broad*((way == Way::Photo ? .62f : .36f)*skin*depth)); }
         if (way == Way::Scan) { const Vec3 k = scan.tint(p, n, Scan::kSize); c = Vec3(c.x*std::pow(k.x, 1.5f), c.y*std::pow(k.y, 1.7f), c.z*std::pow(k.z, 1.7f)); }
         // The red of the lips: thin skin over blood, darker towards the slit, uneven along the folds.
         if (q.lip > 0) { const float y = std::fabs(p.y - st.y); const float lm = t.melanin*(t.melanin > .6f ? .92f : 1.15f) + .05f, lb = (f ? 1.50f : 1.02f) + .30f*noise(p*420.f) + .16f*fbm(p*150.f, 2) + .22f*step01(.004f, 0, y); c = lerp(c, pigment(lm, lb, t.melanin > .6f ? .20f : f ? .24f : .26f), q.lip*.92f); }
@@ -80,7 +81,7 @@ struct Skin {
         if (q.forehead > .05f) { for (int i = 0; i < 4; ++i) { const float y = gl.y + .017f + i*.0092f + .0022f*noise(Vec3(p.x*22, i*3.7f, 1)) + .0016f*std::cos(p.x*48 + i), d = (p.y - y)/(.42f*mm), on = saturate(.55f + 1.1f*noise(Vec3(p.x*38, i*9.1f, 4))); h -= .060f*mm*(.25f + 1.6f*old)*on*std::exp(-d*d)*q.forehead*step01(.052f, .030f, std::fabs(p.x)); } }
         if (q.crow > .05f) { const Vec3 m = face::mir(p); const float an = std::atan2(m.y - ex.y, m.x - ex.x + .004f) + .25f*noise(p*110.f), r = std::hypot(m.x-ex.x, m.y-ex.y); const float s = std::sin(an*13); h -= .045f*mm*(.2f + 1.7f*old)*q.crow*step01(.003f, .006f, r)*std::exp(-sq((1-s)/.22f)); }
         if (q.under > .05f || q.lid > .05f) { const Vec3 m = face::mir(p); const float z = form->eye.zone(m.x, m.y)/mm + .8f*noise(p*130.f); h += .020f*mm*(q.under + .8f*q.lid)*std::sin(z*2*kPi/1.15f + 2.2f*noise(p*340.f))*saturate(.35f + 1.5f*noise(p*260.f))*.8f*(.7f + .8f*old); }
-        if (q.neck > .05f) { const float d = (p.y - 1.557f - .006f*std::cos(p.x*22) - .003f*noise(p*30.f))/(.7f*mm); h -= .10f*mm*q.neck*std::exp(-d*d)*saturate(.7f + noise(p*40.f)); }
+        if (q.neck > .05f) { const float d = (p.y - 1.557f - nk - .006f*std::cos(p.x*22) - .003f*noise(p*30.f))/(.7f*mm); h -= .10f*mm*q.neck*std::exp(-d*d)*saturate(.7f + noise(p*40.f)); }
         // Lips: folds that run from the slit outwards, fanning to the corners, and small cross creases.
         if (q.lip > 0) { const float x = p.x/mm, y = std::fabs(p.y - st.y)/mm, fan = x*(1 - .018f*y) + .55f*noise(p*260.f) + .25f*noise(p*700.f), k = fan/1.55f; const float s = std::fabs(k - std::floor(k + .5f))*2, l = std::floor(k + .5f), deep = .35f + .65f*hf((int)l, 3, 5); const float s2 = std::fabs(k*2.3f - std::floor(k*2.3f + .5f))*2; h -= q.lip*mm*(.085f*deep*std::exp(-sq(s/.24f)) + .028f*std::exp(-sq(s2/.30f)))*step01(.3f, 1.6f, y); const Cell c = cells(Vec3(p.x*900, p.y*1500, p.z*900), 30); h += q.lip*.010f*mm*step01(0, .3f, c.d2 - c.d1); }
         for (auto& m : mole) if (p.z > 0) { const float d = std::hypot(p.x-m.first.x, p.y-m.first.y); if (d < m.second*1.3f) h += .10f*mm*(1 - step01(m.second*.4f, m.second*1.3f, d)); }

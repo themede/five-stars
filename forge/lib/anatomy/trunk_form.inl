@@ -10,7 +10,7 @@ struct TrunkForm {
         const Variation& v = w.v; old = sst(35, 82, w.age);
         wide  = vary(0, .046f, v.ribWidth);                          // share of the half width of the cage
         deep  = vary(0, v.ribDepth < 0 ? .0085f : .0120f, v.ribDepth) + .0060f*old;            // metres at the front; the back stays with spine and shoulder blade
-        slope = vary(1, .095f, -v.ribWidth) - .03f*old;              // a broad cage has flatter ribs and a wider arch
+        slope = vary(1, .070f, -v.ribWidth) - .03f*old;              // a broad cage has flatter ribs and a wider arch
         waist = vary(0, .045f, v.waist);
         flare = vary(0, fem ? .0100f : .0085f, v.pelvis);                           // metres each side at the crest
         bone  = vary(1, .060f, v.boneThick);

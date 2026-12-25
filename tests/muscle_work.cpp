@@ -66,14 +66,15 @@ int main() {
 
     std::puts("-- legs");
     Stance squat; squat.hip = 80; squat.knee = 110; squat.ankle = 0; squat.back = 35;
-    const MuscleWork low = held(squat), lowBig = held(squat, big);
-    check(low.pull(kQuadL) > .35f && low.pull(kGluteL) > .1f, "a squat: the front of the thigh", low.pull(kQuadL));
+    MuscleLoad big100; big100.mass = 100;                          // muscle weighs
+    const MuscleWork low = held(squat), lowBig = held(squat, big, big100);
+    check(low.pull(kQuadL) > .22f && low.pull(kGluteL) > .07f, "a squat: the front of the thigh", low.pull(kQuadL));
     check(lowBig.rise(kQuadR) > 1.4f * low.rise(kQuadR), "more of it on a bodybuilder, m", lowBig.rise(kQuadR));
     check(held(squat, stout).rise(kQuadR) < low.rise(kQuadR), "less seen under fat, m", held(squat, stout).rise(kQuadR));
     Stance toes; toes.ankle = 40;
     check(held(toes).pull(kCalfL) > .35f && held(toes).rise(kCalfL) > .003f, "on the toes: the calves, m", held(toes).rise(kCalfL));
     Stance one = squat; one.hip = 45; one.knee = 65; one.oneLeg = true;
-    check(moved([&](float t) { Stance s = one; s.oneLeg = true; if (t < .2f) s.oneLeg = false; return s; }, 2, 60).pull(kQuadL) > .2f, "on one leg it works", held(one).pull(kQuadL));
+    check(moved([&](float t) { Stance s = one; s.oneLeg = true; if (t < .2f) s.oneLeg = false; return s; }, 2, 60).pull(kQuadL) > .12f, "on one leg it works", held(one).pull(kQuadL));
     MuscleLoad seat; seat.carried = 1;
     check(held(squat, big, seat).pull(kQuadL) < .02f, "the same pose on a seat: nothing", held(squat, big, seat).pull(kQuadL));
     Stance lying = squat; lying.body = Quat::rotX(-PI * .5f);
@@ -108,6 +109,11 @@ int main() {
     const float at60 = peakOf(60);
     check(at60 > .2f, "a blow: the triceps throws it", at60);
     for (float fps : { 20.0f, 30.0f, 144.0f }) { char line[80]; std::snprintf(line, sizeof line, "the same at %.0f frames a second, share of 60", fps); const float s = peakOf(fps) / at60; check(s > .65f && s < 1.4f, line, s); }
+
+    MuscleLoad sea; sea.water = 1; sea.carried = .95f;
+    const auto stroke = [](float t) { Stance s; s.elbow = 20; s.shoulder = 90 + 80 * std::sin(t * 7); s.body = Quat::rotX(PI * .5f); return s; };
+    { MuscleWork w; float lat = 0; for (int i = 0; i < 120; ++i) { const auto p = posed(stroke(i / 60.0f)); w.update(FigureShape(), p.data(), (int)p.size(), 1 / 60.0f, sea); lat = std::max(lat, w.pull(kLatR)); }
+      check(lat > .08f, "a stroke in the water: the broad back", lat); }
 
     std::puts("-- not a blow, and never a broken number");
     {

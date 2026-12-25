@@ -1,14 +1,12 @@
 // anatomy_skin.cpp - the finished person as the game wears them: one mesh with
 // three levels, two atlases (body, head), weights on the rig and the fingers.
-//   forge look anatomy_skin                 the stand-in bones and muscles under the skin
-//   ... --set real=1                        the regions of forge/lib/anatomy/person.h
+//   forge look anatomy_skin
 //   ... --set map=1..4 [--set dark=1]      the new skin maps on the head: ours, scan, photo, mix (docs/anatomy/maps.md)
 //   ... --set female=1 --set muscle=0..200 --set fat=0..200 --set figure=1..7 --set seed=1.. --set age=18..90
 // What it is made of and what to do next: docs/anatomy/skin.md.
 #include "../../lib/anatomy/person.h"
 #include "../../lib/anatomy/maps.h"
 namespace anat {
-#include "../../lib/anatomy/skin_standin.inl"
 #include "../../lib/anatomy/skin_pose.inl"
 }
 using namespace anat;
@@ -50,8 +48,8 @@ static Recipe anatomy_skin() {
         const int mu = iparam("muscle", -1, -1, 200, "мышцы, %, -1 как есть"), fa = iparam("fat", -1, -1, 200, "жир, %, -1 как есть"), age = iparam("age", 0, 0, 90, "возраст, 0 как есть"), tense = iparam("tense", 0, 0, 100, "напряжение мышц, %");
         if (mu >= 0) w.shape.setMuscle(mu*.01f); if (fa >= 0) w.shape.fat = fa*.01f; if (age) w.age = (float)std::max(18, age); for (float& q : w.tense) q = tense*.01f;
         const int map = iparam("map", 0, 0, 4, "карты кожи головы: 0 нет, 1 наши, 2 скан, 3 фото, 4 смесь"), dark = iparam("dark", 0, 0, 1, "тёмная кожа");
-        const bool real = iparam("real", 0, 0, 1, "0 временные кости и мышцы, 1 настоящие области") != 0;
-        B = real ? person(w) : standin::person(w); Maps.reset(); if (map && real) { Maps.reset(new maps::Skin(B, maps::Tone::of(w.female, dark != 0), (maps::Way)(map-1))); if (!Maps->ok) { printf("[anatomy_skin] the skin maps found no pictures\n"); exit(1); } } skin::Sources src; if (!real) src.carve = standin::carve; else { src.dresses = true; src.filling = trunk::inside(B); src.carve = [](const Body& b, const Vec3& p, float d) { return face::formOf(b)->dress(p, d); }; } F.reset(new skin::Flesh(B, src)); W = skin::wear(*F); if (seed) skin::bend(W, [](const Vec3& p) { return uneven(B, p); }); U = skin::unwrapOf(W); if (U[0].uv.empty()) { printf("[anatomy_skin] the unwrap does not fit the cage: forge_test_anatomy_skin -bake\n"); std::exit(1); }
+        iparam("real", 1, 0, 1, "осталось от старых команд, ничего не меняет");
+        B = person(w); Maps.reset(); if (map) { Maps.reset(new maps::Skin(B, maps::Tone::of(w.female, dark != 0), (maps::Way)(map-1))); if (!Maps->ok) { printf("[anatomy_skin] the skin maps found no pictures\n"); exit(1); } } F.reset(new skin::Flesh(B)); W = skin::wear(*F); if (seed) skin::bend(W, [](const Vec3& p) { return uneven(B, p); }); U = skin::unwrapOf(W); if (U[0].uv.empty()) { printf("[anatomy_skin] the unwrap does not fit the cage: forge_test_anatomy_skin -bake\n"); std::exit(1); }
         printf("[anatomy_skin] fat and skin %.1f s, mesh %.1f s, %zu/%zu/%zu triangles, %d rays lost, %d turned over\n", F->seconds, W.seconds, W.f[0].size()*2, W.f[1].size()*2, W.f[2].size()*2, W.missed, W.tangled);
     };
     r.build = [] { addSkin(); addEyes(); };

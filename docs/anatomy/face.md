@@ -112,14 +112,14 @@ bot check), so take them as a guide:
 
 | Measure | Published, mm | Here, man / woman |
 | --- | --- | --- |
-| eye opening, corner to corner | 30.9 / 29.6 (South Indian); 23.5 to 29 (Turkish volunteers) | 29.2 across the face, both |
-| between the inner corners | 31.4 +- 2.5 (White, review PMC10371930) | 31.8, follows the skull's `eye` |
-| opening height | 9.4 / 10.3 (cited in the same search) | 9.9 / 10.3 |
+| eye opening, corner to corner | 30.9 / 29.6 (South Indian); 23.5 to 29 (Turkish volunteers) | 28.4, both |
+| between the inner corners | 31.4 +- 2.5 (White, review PMC10371930) | 31.8 / 29.4, follows the skull's `eye` |
+| opening height | 9.4 / 10.3 (cited in the same search) | 9.5 / 10.1 |
 | nose width | 36.6 / 31.2 (BMC Oral Health 2019, s12903-019-0898-y) | 35.6 / 31.6 |
-| root to tip | 49.4 / 47.5; tip stands out 21.0 / 20.2 (source population not named) | 51.9 / 50.5; 21.4 / 19.8 |
+| root to tip | 49.4 / 47.5; tip stands out 21.0 / 20.2 (source population not named) | 52.4 / 50.7; 19.3 / 17.3 |
 | mouth width | 51.1 / 47.3 (BMC Oral Health 2019) | 51.0 / 47.6 |
-| red of the lips, upper | 5.9 / 6.5 (pubmed 35290428, 39198279) | 6.3 / 7.0 |
-| red of the lips, lower | 11.2 / 11.6 (same) | 8.7 / 9.3: seen from the front, not along the curve |
+| red of the lips, upper | 5.9 / 6.5 (pubmed 35290428, 39198279) | 5.2 / 6.5, seen from the front |
+| red of the lips, lower | 11.2 / 11.6 (same) | 9.2 / 9.8: seen from the front, not along the curve |
 | ear | 57 to 63 high, 30 to 32 wide (pubmed 12900628, 36051810, 10731092) | 63.5 x 34 / 59 x 31 |
 | upper front teeth, width | 8.7, 6.8, 7.8 (pubmed 25858215) | 8.6, 6.7, 7.8 |
 
@@ -132,10 +132,12 @@ From memory, not checked: radii of ball and cornea, iris, lid thickness, lower t
 It runs on the processor, a few seconds a sheet. `-seed N` and `-figure 1..7` pick a person, and any
 number of `Variation` can be set by name. The head there is a stand-in made of our own sections, stretched by the same
 `Variation`, only for looking. `-real` puts the face on the skull and muscles of the region instead; `-mesh` meshes
-every part and counts faults; `-uneven` shows the face after `uneven()`; `-lids` measures the gap between lids and ball.
+every part and counts faults; `-skin` puts it on the whole skin with fat and folds, `-sizes` prints depths and
+measures, `-moves` tries blink and jaw; `-uneven` shows the face after `uneven()`; `-lids` measures the gap between lids and ball.
 
-Proof, `proof/face/`: `people_seeds` (seeds 0 to 6, man and woman), `people_figures` (figures 1 to 7), `people_ages` (20 to
-90 years), `eye` (man, shut, woman, man of 75), `nose_mouth_ear` (man, the woman's mouth, ear), `parts_teeth`.
+Proof, `proof/face/`: `before_after` (same cameras, man and woman, middle age and 75; the "before" side has no age folds,
+the viewer did not draw them then), `people_seeds` (seeds 1 to 12 at 20 and 75, figures 1 and 7; made just before the last touch to the tragus),
+`eye` (man, shut, woman, man of 75), `nose_mouth_ear`, `parts_teeth`, `body_mesh` (what `forge look anatomy_skin --set real=1` shows).
 
 ## Checks
 
@@ -144,9 +146,30 @@ Proof, `proof/face/`: `people_seeds` (seeds 0 to 6, man and woman), `people_figu
   and 2): no part open or inside out. A few edges with three or more triangles stay where surfaces nearly touch (lids,
   teeth, gums, ear, dome of the nose).
 * `face_look -lids`, the same 56: after `uneven()` no lid point enters the eyeball, cornea included; the smallest gap is .07 mm.
+* `face_look -moves`, the same 56: lids meet within .1 mm, deepest .03 mm into the ball, upper lip 0 and lower lip 1 of the jaw.
+* `forge look anatomy_skin --nolod --set real=1`, man and woman: mesh ok. `unwrap 1` FAILs, overlap .339 % at the mouth; the same
+  number with the face as it was before the two rounds.
 * **Red**: some triangles are turned over, see Wiring 1. The `mesh` line of `forge look anatomy --set region=5` said FAIL
   when last run, before the variation went in; not run since.
-* **Not tested**: the face on a skull that varies. The skull branch did not read `Variation` when this was written.
+* **Not tested**: face motion in the game; `forge look anatomy` after these rounds.
+
+## Two rounds of review
+
+Each round was looked at by a fresh reviewer on the varying skull with fat (`-skin`).
+
+| Round | Found | Corrected |
+| --- | --- | --- |
+| 1 | nose length and width counted twice (bone and skin), no root, tip and wings one sausage, flat gap to the cheek | factors cut, root filled, wider sides that run into the cheek, own wings |
+| 1 | stare: ball 19 mm before the outer rim, outer corner too far forward | ball 2.4 / 2.9 mm back, corner back, upper lid 1.8 / 1.1 mm over the iris, lower .2 |
+| 1 | lips stuck on, shelf under the lower one | soft layer round the mouth, softer border, philtrum, wider corners |
+| 1 | ear a plate with a gap | closer, front edge grows out of the cheek |
+| 2 | stout: mouth in a trench; dent under the nostril; boxy underside of the nose | lips go forward with fat; sill; rounded |
+| 2 | pit at the inner corner, pink wedge at the outer one, double fold, sausage bag | filled, narrowed, fold varies along the lid, bag fades outwards |
+| 2 | woman: a man's distance from nose to mouth; old lips too full; extremes collide | mouth 1.7 mm higher, fuller upper red, shorter nose; lips thin with age; limits |
+| after | small holes before the ear canal and by the lobe | tragus solid behind, foot of the ear lower |
+
+Still bad, in the face itself: the woman's nose is long and her face stays strong; a very wide old nose (seed 3) is boxy; a line of
+light runs round the wing in profile; fine ticks at the corners of the mouth; specks behind the bowl of the ear.
 
 ## Wiring
 
@@ -160,14 +183,21 @@ Proof, `proof/face/`: `people_seeds` (seeds 0 to 6, man and woman), `people_figu
    `Layer::Skin`, `Eye`, `Cartilage` and `Tooth` need `h = .0007f`. Tried and put back on 25 December, before the teeth
    were freed from their gum core: open edges 308 to 0, flipped edges 3236 to 1551, but still FAIL and the run went from
    3 s to 70 s. Not tried again after the last changes.
-4. `skin.h`: use `face::dress` as described above.
+4. **The body mesh loses much of the face** (`body_mesh.jpg`; it did so before these rounds too). `skin_cage.inl`: the ear is crumpled
+   (`ear()` lays six rings with `kNear`), the rim of the nostril is torn (`nostril()`, four points). Skin maps: the red spreads far
+   beyond the lips, up to the nose; `formOf(b)->mouth.red(p)` gives the true border.
 5. The game mesh needs its own loops round lids, lips and nostrils; the slit and the lid edge are finer than any grid.
 6. Eyeballs after `uneven()`: the shift makes a ball up to .14 mm out of round in seeds 1 to 6 (.30 at 2.5 sd). An eye that
    turns has to stay a true ball: move it whole by `uneven(b, eye)`. Lids then touch it by up to .05 mm in seed 3 (.20 at
    2.5 sd). Taking the whole eye region, lids too, by one shift near the ball would remove both.
 7. `meshStats` leaves out needle triangles and then counts their edges as open: upper lip, man of 55, 8 open edges in a
    closed mesh. `project` leaves up to 40 points of a lid mesh more than .05 mm off the surface at sharp edges.
-8. Skull: the nasal bones should follow `noseBridge`, or a high bridge is all skin.
+8. `skin_fat.inl`, `hollow()` and `onFace()`: lumpy cheeks, ledges on the temple, bands from eye to ear; few jowls at 75; a seam down the
+   midline of forehead and chin, because the slope of the head field is not zero at x = 0.
+9. Skull and neck: woman's jaw is heavy and square, crown and forehead flat, nape a vertical slab, neck thick. These, more than the
+   features, still make her look like a man.
+10. Eye muscles are built at the old place of the eye, 2.4 to 2.9 mm further forward.
+11. Skull: the nasal bones should follow `noseBridge`, or a high bridge is all skin.
 
 ## What failed on the way
 
@@ -181,5 +211,4 @@ Proof, `proof/face/`: `people_seeds` (seeds 0 to 6, man and woman), `people_figu
 
 * Brows, lashes, wrinkles, an open mouth, a smile (muscles pull, PLAN.md section 7).
 * A long, sinking nose (noseTip -2, old) looks a little like a bar from the side; very thin lips leave a hairline gap.
-* The look on the finished skull, muscles and fat has not been judged, only on unfinished ones.
 * Wings of a very wide nose (noseWidth 1.3) look a little like a bar from the front.

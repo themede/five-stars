@@ -79,8 +79,8 @@ struct Cage {
     explicit Cage(const TrunkForm& t) : form(t), hull(t), spine(t), fem(t.fem) {
         static const float D[13] = { 0, .046f,.066f,.080f,.090f,.099f,.108f,.120f,.133f,.148f,.158f,.138f,.066f };
         static const float X[13] = { 0, .034f,.046f,.055f,.062f,.069f,.077f,.087f,.100f,.108f,.111f,0,0 };
-        const float w = fem ? .90f : 1.f;
-        for (int i = 1; i <= 12; ++i) { const Spine::V& q = spine.v[i-1]; drop[i] = D[i]*(fem ? .95f : 1.f)*lerpf(1.f,form.slope,i/10.f); endX[i] = X[i]*w*(1 + 1.7f*form.wide*i/10.f); y0[i] = (q.c + q.up*(q.h*.6f)).y - (i < 3 ? .003f : .005f); const float ys = y0[i] - drop[i]*.06f;
+        const float w = fem ? .94f : 1.f;
+        for (int i = 1; i <= 12; ++i) { const Spine::V& q = spine.v[i-1]; drop[i] = D[i]*(fem ? .95f : 1.f)*lerpf(1.f,form.slope,std::min(1.f,i/10.f)); endX[i] = X[i]*w*(1 + 1.7f*form.wide*i/10.f); y0[i] = (q.c + q.up*(q.h*.6f)).y - (i < 3 ? .003f : .005f); if (i >= 9) drop[i] = std::min(drop[i], y0[i]-1.100f); const float ys = y0[i] - drop[i]*.06f;
             t0[i] = hull.side(i == 1 ? .044f*w : i == 2 ? .052f*w : .056f*w, ys); if (i <= 10) endX[i] = std::min(endX[i], .94f*hull.sec(y0[i]-drop[i]).W); t1[i] = i <= 10 ? hull.front(endX[i], y0[i]-drop[i]) : i == 11 ? clampf(t1[10]-24.f, 88.f, 112.f) : 74.f; }
     }
     // height of rib i (may be a fraction: between two ribs) at angle th
@@ -103,6 +103,9 @@ struct Cage {
 };
 // The breastbone, seen from the front: half width by height; its middle plane lies just under the front of the hull.
 inline float sternumZ(const Hull& h, float y) { return h.sec(y).F - .0062f; }
+// A woman's is a tenth shorter; the tables are the man's, so heights go through these two.
+inline float sternumDown(float y, bool f) { return f ? 1.460f - (1.460f-y)*.90f : y; }
+inline float sternumUp(float y, bool f) { return f ? 1.460f - (1.460f-y)/.90f : y; }
 inline float notchY(int i) { static const float Y[8] = { 0, 1.4420f,1.4080f,1.3800f,1.3560f,1.3345f,1.3155f,1.3010f }; return Y[i]; }
 inline float sternumW(float y, float g) {
     static const float Y[] = { 1.262f,1.270f,1.284f,1.294f,1.300f,1.316f,1.345f,1.380f,1.400f,1.4075f,1.414f,1.430f,1.444f,1.452f,1.4605f }, W[] = { .0022f,.0050f,.0066f,.0090f,.0135f,.0180f,.0178f,.0150f,.0138f,.0142f,.0165f,.0240f,.0285f,.0282f,.0215f };
@@ -126,15 +129,15 @@ inline void spineAndRibs(Body& b) {
         const Vec3 e = c.end(i), tang = normalizeSafe(e - c.on((float)i, c.t1[i]-5, -.0036f), Vec3(-1,0,0)); std::vector<Vec3> p; const float r0 = i < 8 ? .0062f*g : .0056f*g;
         auto f = [&](float x, float y) { return h.atFront(x, y, -.0040f); };
         p.push_back(e - tang*.002f);
-        if (i <= 7) { const float y = notchY(i), x = sternumW(y, g) - .0005f; static const float sag[8] = { 0, 0, .002f, .004f, .009f, .014f, .020f, .026f }; const float yl = std::min(e.y, y);
+        if (i <= 7) { const float y = sternumDown(notchY(i),b.who.female), x = sternumW(notchY(i), g) - .0005f; static const float sag[8] = { 0, 0, .002f, .004f, .009f, .014f, .020f, .026f }; const float yl = std::min(e.y, y);
             if (i >= 3) p.push_back(f(lerpf(e.x,x,.30f), lerpf(e.y, y, .16f) - sag[i]*.55f)); const Vec3 m = f(lerpf(e.x,x,.64f), i >= 5 ? lerpf(yl, y, .50f) - sag[i]*.10f : lerpf(e.y,y,.6f) - sag[i]*.4f); p.push_back(m); Vec3 q(x, y, sternumZ(h,y)); p.push_back(q); }
         else { const Vec3 to = crv(path[i-1], i == 8 ? .56f : .60f); p.push_back(f(lerpf(e.x,to.x,.26f), e.y-.0030f)); p.push_back(f(lerpf(e.x,to.x,.64f), lerpf(e.y,to.y-.0090f,.46f))); p.push_back(f(to.x-.002f, to.y-.0078f)); }
         path[i] = p;
         std::vector<RKnot> k; for (size_t j = 0; j < p.size(); ++j) { const float u = (float)j/(p.size()-1); k.push_back({p[j], r0*(i <= 7 ? 1-.12f*u : 1-.30f*u), .0038f*g, Vec3(0,1,0)}); }
         const Ribbon s(k, 6); Vec3 lo, hi; s.box(lo, hi); b.pair("costal_cartilage_"+std::to_string(i), Layer::Cartilage, i <= 7 ? two : low, s, lo, hi);
     }
-    b.add("sternum", Layer::Bone, r.chest, [h,g](const Vec3& p) {
-        const float y = clampf(p.y,1.262f,1.4605f), w = sternumW(y,g), xi = sst(1.300f,1.290f,p.y); float t = lerpf(.0052f,.0062f,sst(1.38f,1.44f,y)); t = lerpf(t,.0030f,xi); float z = p.z - sternumZ(h,y) - .002f*xi; z -= .0022f*std::exp(-sq((y-1.4075f)/.006f));
+    b.add("sternum", Layer::Bone, r.chest, [h,g,wo = b.who.female](const Vec3& P) {
+        const Vec3 p(P.x, sternumUp(P.y,wo), P.z); const float y = clampf(p.y,1.262f,1.4605f), w = sternumW(y,g), xi = sst(1.300f,1.290f,p.y); float t = lerpf(.0052f,.0062f,sst(1.38f,1.44f,y)); t = lerpf(t,.0030f,xi); float z = p.z - sternumZ(h,sternumDown(y,wo)) - .002f*xi; z -= .0022f*std::exp(-sq((y-1.4075f)/.006f));
         float f = smax(std::fabs(p.x)-w, std::fabs(z)-t, .005f); const float top = p.y - (1.4600f - .0050f*std::exp(-sq(p.x/.010f))); f = smax(f, top, .004f); return smax(f, 1.2630f-p.y, .003f)*.9f; }, Vec3(-.044f,1.258f,sternumZ(h,1.4605f)-.016f), Vec3(.044f,1.466f,std::max(sternumZ(h,1.262f),sternumZ(h,1.30f))+.016f));
 }
 
