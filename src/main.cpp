@@ -113,6 +113,7 @@
 //                -quality low|medium|high|ultra  -volume <0..100>  -novsync
 //                -walkdemo (unarmed start, walk, turn, jog and stop)
 //                -touchdemo <1..5> (shoulder, head on, punches, somebody lying down, getting up)
+//                -entrydemo <from>[,<view>[,<kind>[,<height>]]] (into the car and out, game/EntryDemo.h)
 //                -crouchdemo (lower, walk low, stop, rise)
 //                -man (default) -woman -select -portrait
 //                -night -model <file.gltf> -dev (open the dev panel at startup)
@@ -173,6 +174,7 @@
 #include "audio/Output.h"
 #include "render/AnimalMesh.h"
 #include "game/CarPlay.h"
+#include "game/EntryDemo.h"
 #include "vehicle/VehicleFile.h"
 #include "game/Traffic.h"
 #include "game/Minimap.h"
@@ -1201,7 +1203,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // like anybody else they get a skeleton built at that height. `rig` above
     // is only the rig the body MESH was authored around: it is the thing every
     // body in the world is skinned ONTO, and it is nobody in particular.
-    const Physique heroBody = makePhysique(1.82f, 0.15f);
+    // `-entrydemo` may ask for a short or a tall player.
+    float demoFrom[4] = {};
+    const bool demoTall = sscanf_s(flagText(L"-entrydemo").c_str(), "%f,%f,%f,%f", &demoFrom[0], &demoFrom[1], &demoFrom[2], &demoFrom[3]) >= 4;
+    const Physique heroBody = makePhysique(demoTall && demoFrom[3] > 1.0f ? demoFrom[3] : 1.82f, 0.15f);
     HumanRig heroRig;
     heroRig.build(heroBody.height);
     AssetKit heroAttach;
@@ -1333,6 +1338,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         nav.stampSolid(o.center, o.half, 0.40f);
     NavFollow navFollow;
     bool navToCar = false;
+    bool boardKeysFree = false;     // the movement keys were let go after the door key
     float navRepath = 0.0f;
 
     // Register them with the weapon world so rounds actually hit them.
@@ -1815,6 +1821,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         carplay.push(v.forward() * (v.spec.mass * speed), v.position());
         for (int i = 0; i < WheelCount; ++i) v.setWheelMotion(i, speed / v.tyreRadius(i), v.wheel(i).compression, 0.0f);
     }
+    EntryDemo entryDemo;
+    if (sscanf_s(flagText(L"-entrydemo").c_str(), "%d,%d,%d,%f,%f", &entryDemo.from, &entryDemo.view,
+                 &entryDemo.kind, &entryDemo.height, &entryDemo.drive) >= 1) {
+        if (entryDemo.kind >= 0 && entryDemo.kind < (int)CarKind::Count) carplay.setKind((CarKind)(carKind = entryDemo.kind));
+        const Vehicle& v = carplay.car();
+        const Quat q = Quat::rotY(quatYawOf(v.rotation()));
+        const Vec3 car = v.position(), at = entryDemo.start(car, q, v.spec.bodyWidth, v.spec.bodyLength);
+        hero.setGroundHeight(ground.heightAt(at.x, at.z));
+        hero.teleport(at);
+        hero.setYaw(std::atan2(car.x - at.x, car.z - at.z));
+        loco.reset(hero.state());
+    }
     cameraFollowsCar(carplay.driving());
     if (hasFlag(L"-radio")) dash.setStation(1);
 
@@ -2276,7 +2294,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 carplay.setKind((CarKind)sav.carKind);
             carplay.place(Vec3(sav.carPos.x, 0.0f, sav.carPos.z), sav.carYaw);
             if (carplay.driving() && !sav.driving)
-                hero.teleport(carplay.leave());
+                hero.teleport(carplay.putOut());
             else if (!carplay.driving() && sav.driving)
                 carplay.enter();
             cameraFollowsCar(carplay.driving());
@@ -2855,16 +2873,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (!selecting && win.keyPressed('P')) navToCar = !navToCar;
 
         // ---- car -----------------------------------------------------------
-        if (!selecting && win.keyPressed('F')) {
+        const bool doorKey = entryDemo.press(dt, carplay.driving(), carplay.entryActive()) || win.keyPressed('F');
+        if (!selecting && doorKey) {
             if (carplay.driving()) {
-                carplay.leave();
-                fists.reset();
-                cameraFollowsCar(false);
-            } else if (!fate.locked() && !carplay.entryActive() && !heroFall.active() &&
+                carplay.leave();            // out once it stands; the camera follows the body then
+            } else if (carplay.approaching() || carplay.entryActive()) {
+                carplay.cancelBoard();
+            } else if (!fate.locked() && !heroFall.active() &&
                        !swimmer.swimming() && !jumper.airborne() &&
                        !heroVault.active() &&
                        carplay.nearDoor(hero.state().pos) &&
-                       carplay.beginBoard(hero.state().pos, hero.state().yaw)) {
+                       carplay.beginBoard(hero.state().pos)) {
                 // A body on the floor or in the water is not getting in. And
                 // once it is in, those two machines have to let go or the
                 // seated pose loses to a swim or a knockdown.
@@ -2985,6 +3004,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 drv.handbrake = win.keyDown(VK_SPACE) ? 1.0f : 0.0f;
             }
             if (demo) carAutopilot(totalTime, carplay.car().speed(), dt, carDemo, drv);
+            if (entryDemo.throttle()) drv.throttle = 0.6f;
             if (carScript) { drv = CarInput(); drv.steer = carAt[4]; drv.throttle = carAt[5]; }
             carplay.autoGear(drv);
             if (win.keyPressed('C')) dash.next();
@@ -2992,9 +3012,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
             moveDir = Vec3(0, 0, 0);          // the body is a passenger now
             gait = 1;
-        } else if (carplay.entryActive()) {
-            moveDir = Vec3(0, 0, 0);
-            gait = 1;
+        } else if (carplay.approaching() || carplay.entryActive()) {
+            // The way to the door and the climb have the legs. The movement
+            // keys take them back, if they went down after the door key did;
+            // on the way out a held key will do.
+            const bool keys = lengthXZ(moveDir) > 0.05f && !demo;
+            if (!keys) boardKeysFree = true;
+            if (keys && (boardKeysFree || !carplay.boarding()) &&
+                (carplay.approaching() || carplay.walkOff()))
+                carplay.cancelBoard();
+            else if (carplay.approaching() && !heroFall.active() && !swimmer.swimming())
+                moveDir = carplay.approach(dt, hero.state(), pose, gait);
+            else {
+                if (carplay.approaching()) carplay.cancelBoard();
+                moveDir = Vec3(0, 0, 0);
+                gait = 1;
+            }
+        } else {
+            boardKeysFree = false;
         }
         if (taxi.seated()) {
             moveDir = Vec3(0, 0, 0);
@@ -3139,13 +3174,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // it slides for the same reason he does, and the storm blows it about.
         carplay.update(dt, drv, weather.traction(), weather.out().wind);
         dash.update(dt, carplay.driving(), wanted.stars());
-        if (carplay.driving() && !driving) cameraFollowsCar(true);
+        if (carplay.driving() != driving) cameraFollowsCar(carplay.driving());
         if (carplay.consumeEntryFinished() && !carplay.driving()) {
             hero.setGroundHeight(carplay.entryFeet().y);
             hero.teleport(carplay.entryFeet());
             hero.setYaw(carplay.entryYaw());
             loco.reset(hero.state());
-            cameraFollowsCar(false);
+            Vec3 torn;
+            if (carplay.consumeThrown(torn)) heroFall.knock(hero, torn * 0.8f, 0.9f);
             // The sill is a step down onto whatever the weather left.
             // Dry tarmac is a step; ice or a bad leg is not.
             if (!heroFall.active() &&
@@ -4295,6 +4331,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (jumper.state().landed)
                 loco.absorbLand(hero.recover());
             loco.update(cs, dt, pose);
+            carplay.handOver(dt, pose);
             heroUnder.walk(dt, crowd.floor(), 0, cs, loco, pose);
             {
                 float met = 0.0f;
@@ -4424,8 +4461,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         {
             WastedWarp warp;
             if (fate.consumeWarp(warp)) {
-                if (warp.eject && carplay.driving()) {
-                    carplay.leave();
+                if (warp.eject) {
+                    carplay.putOut();
                     fists.reset();
                     cameraFollowsCar(false);
                 }
@@ -4725,8 +4762,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         }
         if (wanted.endingReady()) {
             const Vec3 pad = wanted.respawnPoint();
-            if (carplay.driving()) {
-                carplay.leave();
+            if (carplay.driving() || carplay.entryActive()) {
+                carplay.putOut();
                 fists.reset();
                 cameraFollowsCar(false);
             }
@@ -4756,6 +4793,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // The camera does not know what it is following: a car hands it the
         // same CharacterState a person does, only with a car's speeds in it.
         const CharacterState camState = carplay.driving() ? carplay.cameraState() : cs;
+        if (entryDemo.on()) {
+            wanted.reset();             // no arrest in the middle of a picture
+            Vec3 eye, at;
+            entryDemo.camera(carplay.car().position() - Vec3(0, carplay.car().spec.cgHeight, 0),
+                             Quat::rotY(quatYawOf(carplay.car().rotation())), eye, at);
+            cam.setFixedView(eye, at, 0.80f);
+        }
         // The camera must be allowed to follow the body under the surface, so
         // its floor is the sea bed rather than the old flat plane.
         cam.floorHeight = water.bedHeight(cs.pos.x, cs.pos.z) + 0.30f;
