@@ -782,7 +782,7 @@ float roadWet(inout float3 c, inout float r, inout float m, inout float ao, inou
         N = normalize(lerp(N, flatN, water));
     }
     // Also where the wheel has left next to nothing: that wet strip is the track.
-    if (field > 0.0) churnedWater(c, r, streetWater(wpos.xz).y * field, max(water, 0.75 * up));
+    if (field > 0.0) churnedWater(c, r, wpos.xz, streetWater(wpos.xz).y * field, max(water, 0.75 * up));
     return water;
 }
 

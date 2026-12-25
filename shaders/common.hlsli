@@ -921,7 +921,9 @@ float2 streetWater(float2 p)
     float2 f = frac(t);
     int2 c = (int2)floor(t);
     int m = max((int)n, 1);
-    int2 a = ((c % m) + m) % m, b = (a + 1) % m;
+    // Unsigned: Vulkan leaves the remainder of a negative number undefined, and the
+    // card moved every puddle west or south of the origin 32 m from where it is felt.
+    int2 a = (int2)((uint2)(c + m * 65536) % (uint)m), b = (a + 1) % m;
     float2 s = lerp(lerp(gStreetWater.Load(int3(a, 0)).rg, gStreetWater.Load(int3(b.x, a.y, 0)).rg, f.x),
                     lerp(gStreetWater.Load(int3(a.x, b.y, 0)).rg, gStreetWater.Load(int3(b, 0)).rg, f.x), f.y);
     return float2(s.x * s.x * 64.0, s.y);
@@ -975,10 +977,14 @@ float3 underStreetWater(float3 c, float mm, float water)
 
 // Water that a wheel or a foot has just been through is full of air: paler, and
 // no mirror until the bubbles are gone.
-void churnedWater(inout float3 c, inout float r, float stir, float water)
+void churnedWater(inout float3 c, inout float r, float2 p, float stir, float water)
 {
-    float a = saturate(stir * 1.3 - 0.1) * water;
-    c = lerp(c, float3(0.24, 0.245, 0.24), a * 0.60);
+    if (stir < 0.3) return;
+    // Torn into shreds of foam that thin out as it calms down.
+    float n = skyNoise(p * 6.0) * 0.55 + skyNoise(p * 19.0) * 0.45;
+    float a = saturate(stir * 1.4 - 0.4) * water;
+    a *= smoothstep(0.75 - 0.55 * a, 1.05 - 0.45 * a, n + 0.15) * 0.8 + 0.2;
+    c = lerp(c, float3(0.24, 0.245, 0.24), a * 0.42);
     r = lerp(r, 0.30, a);
 }
 
