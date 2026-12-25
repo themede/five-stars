@@ -494,6 +494,45 @@ static void arms() {
     }
 }
 
+// What a gait laboratory would write down of each of them, for comparison with published tables.
+static void norms() {
+    std::printf("norms: walk      height   m/s str/H steps/min width/leg toe-out  trunk  hip+  hip-  knee stance/swing  elbow  rise  duty | stairs up m/s  down  treads a step\n");
+    std::vector<FigurePerson> row;
+    for (int f = 0; f < (int)Figure::Count; ++f) row.push_back(figureOf(f));
+    for (int f : { 0, 1, 2, 4, 6, 7 }) row.push_back(figureOf(f, 30, 1));
+    for (float age : { 45.0f, 75.0f }) for (float w : { 0.0f, 1.0f }) row.push_back(figureOf(0, age, w));
+    row.push_back(figureOf(7, 75, 1));
+    for (const FigurePerson& p : row) {
+        FigureWalker f; f.init(p, true); const HumanRig& r = f.w.rig;
+        float toe = 0, trunk = 0, hipF = -9, hipE = 9, kneeSt = 9, kneeSw = -9, elbow = 0, lo = 9, hi = -9; int down = 0, all = 0, toes = 0;
+        const Seen g = watch(p, true, Walk, 60, 8, false);
+        for (int i = 0; i < 60 * 12; ++i) {
+            f.step(1 / 60.0f, order(Walk, 0)); if (i < 240) continue;
+            const Pose& q = f.w.pose; const auto P = [&](int b) { return q.worldPos[(size_t)b]; };
+            const float yaw = f.w.body.state().yaw; const Vec3 fwd = heading(yaw), right(std::cos(yaw), 0, -std::sin(yaw));
+            lo = std::min(lo, P(r.pelvis).y); hi = std::max(hi, P(r.pelvis).y); ++all;
+            const Vec3 up = P(r.neck) - P(r.pelvis); trunk += std::atan2(dot(up, fwd), up.y);
+            for (int s = 0; s < 2; ++s) {
+                const Vec3 t = P(r.calf[s]) - P(r.thigh[s]), c = P(r.foot[s]) - P(r.calf[s]);
+                const float hip = std::atan2(dot(t, fwd), -t.y), knee = std::acos(clampf(dot(normalize(t), normalize(c)), -1, 1));
+                hipF = std::max(hipF, hip); hipE = std::min(hipE, hip); elbow += 0.5f * std::acos(clampf(dot(normalize(P(r.lowerarm[s]) - P(r.upperarm[s])), normalize(P(r.hand[s]) - P(r.lowerarm[s]))), -1, 1));
+                if (f.w.loco.legDebug(s).swinging) kneeSw = std::max(kneeSw, knee);
+                else { ++down; kneeSt = std::min(kneeSt, knee); const Vec3 a = P(r.toe[s]) - P(r.foot[s]); if (a.y < 0) { toe += std::atan2(dot(a, right) * (s ? 1 : -1), dot(a, fwd)); ++toes; } }
+            }
+        }
+        FigureWalker v; v.init(p, true); v.useStairs(); float t[4] = { 0, 0, 0, 0 }; int steps[2] = { 0, 0 };
+        for (int i = 0; i < 60 * 40; ++i) {
+            v.step(1 / 60.0f, order(Walk, 0)); const float z = v.w.body.state().pos.z; const float at[4] = { 4.0f, 6.9f, 9.9f, 12.8f };
+            for (int k = 0; k < 4; ++k) if (t[k] == 0 && z > at[k]) t[k] = (float)i / 60;
+            Locomotion::Footstep st; while (v.w.loco.consumeFootstep(st)) { if (st.pos.z > 4.0f && st.pos.z < 6.9f) ++steps[0]; if (st.pos.z > 9.9f && st.pos.z < 12.8f) ++steps[1]; }
+        }
+        const float D = 1 / DEG2RAD, slope = std::sqrt(1.0f + sq(0.165f / 0.29f));
+        std::printf("  %-14s %5.2f %5.2f %5.2f %6.0f %9.3f %7.1f %7.1f %6.1f %5.1f %6.1f %5.1f %9.1f %6.3f %5.3f | %6.2f %6.2f %6.2f %5.2f\n", p.name.c_str(), p.phys.height, g.stride * g.cadence / 120,
+                    g.stride / p.phys.height, g.cadence, g.width / (r.thighLen + r.calfLen), toe / (float)toes * D, trunk / (float)all * D, hipF * D, hipE * D, kneeSt * D, kneeSw * D, elbow / (float)all * D, hi - lo, (float)down / (2.0f * (float)all),
+                    2.9f * slope / (t[1] - t[0]), 2.9f * slope / (t[3] - t[2]), 10.0f / (float)std::max(steps[0], 1), 10.0f / (float)std::max(steps[1], 1));
+    }
+}
+
 // Standing at ease (anim/Alive.h) and the carriage over it.
 static void alive() {
     std::printf("alive: 40 s at ease, a cuff pulled at 20 s\n");
@@ -552,7 +591,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && !std::strcmp(argv[1], "table")) { table(); return 0; }
     if (argc > 1 && !std::strcmp(argv[1], "girth")) { girth(); return 0; }
     const struct { const char* name; void (*run)(); } parts[] = {
-        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "arms", arms }, { "alive", alive }, { "push", push } };
+        { "same", same }, { "slide", slide }, { "clear", clear }, { "grow", grow }, { "rates", rates }, { "stairs", stairs }, { "look", look }, { "real", real }, { "norms", norms }, { "arms", arms }, { "alive", alive }, { "push", push } };
     int ran = 0;
     for (const auto& p : parts) {
         bool want = argc < 2;
