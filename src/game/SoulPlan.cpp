@@ -72,7 +72,7 @@ bool Souls::plan(Soul& s, float free) {
         const SoulHome& m = m_homes[(size_t)s.home];
         const bool athome = here == home;
         // Whoever has time and money likes to be cooked for; whoever has not looks into the larder.
-        const bool out = !athome || (s.money > 45.0f && s.roll() < 0.10f + 0.25f * s.of(SoulNeed::Fun));
+        const bool out = !athome || p.place >= 0 || (s.money > 45.0f && s.roll() < 0.10f + 0.25f * s.of(SoulNeed::Fun));
         int w = p.way;
         if (!out) {
             if (w == 0) { if (m.larder < 1.0f) { p.way = 1; w = 1; } else { p.add(SoulDo::Eat, home, 0.35f + 0.3f * s.roll()); return true; } }

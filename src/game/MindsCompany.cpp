@@ -3,6 +3,7 @@
 // a door, show the way, give a hand with a pram, and fall out over a cab.
 #include "Minds.h"
 #include "MindsRegulars.h"
+#include "SoulLegs.h"
 #include "../world/Sidewalks.h"
 #include <algorithm>
 #include <cmath>
@@ -234,8 +235,12 @@ void Minds::meetings(float dt) {
             const Vec3 e = o.pos - p.pos;
             const float l = lengthXZ(e);
             if (l < 1.6f || l > 6.5f || dot(e, d) < 0.6f * l || dot(o.vel, d) > 0.0f) return;           // face to face
-            const bool know = p.number >= 0 && o.number >= 0 && m_regulars->friends(p.number, o.number);
+            float warm = 0.0f;
+            const bool two = m_legs && m_legs->knows(p.key, o.key, warm);
+            const bool know = m_legs ? two && warm > 0.25f : p.number >= 0 && o.number >= 0 && m_regulars->friends(p.number, o.number);
             const float u = unit(both2(p.key, o.key), 17);
+            // Those who are not on speaking terms look into a window.
+            if (two && warm < 0.0f) return;
             if (know || (busy < 10 && u < 0.075f)) { with = m_by.at(o.key); friends = know; }
         });
         if (!with) continue;
@@ -264,6 +269,7 @@ void Minds::meetings(float dt) {
             startAside(p, MindAside::Greet, o.key, secs);
             startAside(o, MindAside::Greet, p.key, secs);
             ++counts.greets;
+            if (m_legs) m_legs->met(p.key, o.key, secs);
         }
         const float half = 0.50f;
         p.spot = at + along * half; o.spot = at - along * half;

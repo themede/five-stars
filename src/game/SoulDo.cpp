@@ -53,6 +53,7 @@ void Souls::go(Soul& s, int place) {
     }
     if (m_wayAt[(size_t)s.id] < 0) { m_wayAt[(size_t)s.id] = (int)m_onWay.size(); m_onWay.push_back(s.id); }
     ++counts.trips;
+    m_trip[m_tripN++ % kTrips] = { s.id, from, place, m_now };
     bring(s, place);
 }
 
@@ -60,6 +61,7 @@ void Souls::arrive(Soul& s) {
     s.going = false;
     const int k = m_wayAt[(size_t)s.id];
     if (k >= 0) { m_onWay[(size_t)k] = m_onWay.back(); m_wayAt[(size_t)m_onWay.back()] = k; m_onWay.pop_back(); m_wayAt[(size_t)s.id] = -1; }
+    s.was = s.from; s.came = m_now;
     putAt(s, s.to);
     s.from = s.to = -1;
     if (m_f.rain > 0.35f && s.by == SoulBy::Foot && s.t1 - s.t0 > 0.12 && s.roll() < 0.25f) remember(s, SoulWhat::Wet, -0.3f, 0.2f);
@@ -502,6 +504,14 @@ void Souls::step(Soul& s) {
         start(s);
     }
     schedule(s, m_now + 0.25);
+}
+
+float Souls::late(int soul) const {
+    const Soul& s = at(soul);
+    float a, b;
+    if (s.firm < 0 || s.workDay >= day() || !shiftOn(s, day(), a, b)) return 0.0f;
+    const float h = (float)((s.going ? s.t1 : m_now) - 24.0 * day());
+    return h > a && h < b ? h - a : 0.0f;
 }
 
 void Souls::think(int soul) {

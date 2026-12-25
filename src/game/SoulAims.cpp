@@ -109,7 +109,11 @@ bool Souls::takeUp(Soul& s, const Duty& d) {
             return false;
         }
     }
-    if (begin(s, d.aim, d.who, d.aim == SoulAim::Work || d.aim == SoulAim::School ? -1 : d.place, d.date)) return true;
+    if (begin(s, d.aim, d.who, d.aim == SoulAim::Work || d.aim == SoulAim::School ? -1 : d.place, d.date)) {
+        // What one does every day one takes one's time over.
+        if (d.habit >= 0) for (int i = s.plan.n - 1; i >= 0; --i) { SoulStep& t = s.plan.step[i]; if (t.what == SoulDo::Stay || t.what == SoulDo::Pray || (t.what == SoulDo::Eat && i > 0)) { t.hours = std::max(t.hours, std::min(0.85f * s.habits[(size_t)d.habit].hours, 4.0f)); break; } }
+        return true;
+    }
     // It cannot be done; then it is not asked for again.
     if (d.date >= 0) callOff(d.date, s.id, false);
     if (d.aim == SoulAim::Work || d.aim == SoulAim::School) s.workDay = (int16_t)std::max<int>(s.workDay, d.day);

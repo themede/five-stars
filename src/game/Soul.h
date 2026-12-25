@@ -201,6 +201,8 @@ struct Soul {
     int         place = -1;              // when they are somewhere
     int         from = -1, to = -1;      // when they are on the way
     double      t0 = 0.0, t1 = 0.0;
+    int         was = -1;                // where they came from,
+    double      came = -1e6;             // and when
     SoulBy      by = SoulBy::Foot;
     bool        going = false;
     bool        legs = false;            // one can see them: Minds has them, and says when they are there
@@ -317,6 +319,12 @@ public:
     float  busy() const { return m_behind; }               // hours the clock of the souls is behind
 
     // ---- for the legs (SoulLegs.h) ----
+    // Every setting out, the last few thousand of them, by a number that only grows.
+    struct Trip { int soul = -1, from = -1, to = -1; double at = 0.0; };
+    static constexpr size_t kTrips = 4096;
+    size_t trips() const { return m_tripN; }
+    const Trip& trip(size_t i) const { return m_trip[i % kTrips]; }
+    float late(int soul) const;                            // hours behind the shift that has begun
     // Somebody who is somewhere and has something to do soon does it now: true when he has set out.
     bool  setOut(int soul, float within);
     void  takeLegs(int soul);
@@ -442,6 +450,8 @@ private:
     std::vector<int>      m_dateFree;
     std::vector<std::vector<int>> m_here;
     std::vector<int>      m_onWay, m_wayAt;                // m_wayAt: by soul, where in m_onWay
+    std::vector<Trip>     m_trip = std::vector<Trip>(kTrips);
+    size_t                m_tripN = 0;
     std::priority_queue<Due> m_due;
     float roll() { m_rng ^= m_rng << 13; m_rng ^= m_rng >> 17; m_rng ^= m_rng << 5; return (float)(m_rng >> 8) / 16777216.0f; }
 };
