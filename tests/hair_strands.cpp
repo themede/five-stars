@@ -45,7 +45,7 @@ struct Bench {
             m.bend = hairBendDefault(); m.loss = hairLossDefault(); m.count.x = (uint)gs.size(); m.count.y = (uint)std::min(12.f, std::max(1.f, std::ceil(dt*120 - .01f))); m.count.z = jump; m.count.w = 0;
             m.head = box(a.head, 0); m.trunk = box(a.trunk, (uint32_t)a.head.d.size());
             const float3 hv(jump ? 0 : go.x/dt, jump ? 0 : go.y/dt, jump ? 0 : go.z/dt); float fast = 0;
-            for (G1& s : gs) { hairGuide(m, s.p, s.v, s.rest, s.aim, a.seg[s.g], a.phase[s.g]);
+            for (G1& s : gs) { hairGuide(m, s.p, s.v, s.rest, s.aim, a.seg[s.g], a.phase[s.g], a.hold[s.g]);
                 for (int i = 0; i < N; ++i) { if (!std::isfinite(s.p[i].x + s.p[i].y + s.p[i].z + s.v[i].x + s.v[i].y + s.v[i].z)) r.finite = false;
                     if (i > 1) { r.stretch = std::max(r.stretch, std::fabs(length(s.p[i] - s.p[i-1])/a.seg[s.g] - 1)); fast = std::max(fast, length(s.v[i] - hv));
                         r.inHead = std::max(r.inHead, -a.head.at(v3(hairUnturn(m.headRot1, s.p[i])))); r.inTrunk = std::max(r.inTrunk, -a.trunk.at(v3(hairUnturn(m.trunkRot1, s.p[i] - float3(chest.x,chest.y,chest.z))))); } } }
@@ -64,7 +64,7 @@ static Bench ball() {
     std::mt19937 g(3); std::uniform_real_distribution<float> u(-1, 1);
     while (b.a.guides() < 160) { Vec3 d(u(g), u(g), u(g)); const float l = length(d); if (l < .2f || l > 1 || d.y/l < -.1f) continue; d = d/l; const float seg = .010f + .006f*std::fabs(u(g)); Vec3 p = d*R, dir = d;
         for (int i = 0; i < HAIR_N; ++i) { HairF4 r; r.x = p.x; r.y = p.y; r.z = p.z; r.w = std::max(.0015f, (length(p) - R)*.5f); b.a.rest.push_back(r); dir = normalize(dir + Vec3(0,-.30f,0)); if (length(p + dir*seg) < R + .004f) dir = normalize(dir + p*(1.2f/length(p))); HairF4 q; q.x = dir.x; q.y = dir.y; q.z = dir.z; q.w = .6f; b.a.aim.push_back(q); p = p + dir*seg; }
-        b.a.seg.push_back(seg); b.a.phase.push_back(u(g)*3.14f); }
+        b.a.seg.push_back(seg); b.a.phase.push_back(u(g)*3.14f); b.a.hold.push_back(0); }
     b.ready(); return b;
 }
 

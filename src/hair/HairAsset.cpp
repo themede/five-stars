@@ -2,11 +2,12 @@
 #include <atomic>
 #include <cstdio>
 #include <thread>
+#include <unordered_map>
 
 namespace pm {
 
 namespace {
-constexpr uint32_t kMagic = 0x52494148u, kVersion = 1;       // "HAIR"
+constexpr uint32_t kMagic = 0x52494148u, kVersion = 2;       // "HAIR"
 
 struct File {
     FILE* f = nullptr; bool ok = true;
@@ -72,38 +73,76 @@ HairSolid makeHairSolid(const HairSkin& s, const Vec3& o, const Vec3& lo, const 
     return g;
 }
 
-void HairAsset::layOn(const HairSkin& s) {
+void makeHairSolids(const HairSkin& s, HairSolid& head, HairSolid& trunk) {
     const Vec3 h = s.head, c = s.chest;
     head  = makeHairSolid(s, h, h + Vec3(-.125f, -.165f, -.155f), h + Vec3(.125f, .245f, .165f), .006f, h.y - .20f, 9);
-    trunk = makeHairSolid(s, c, Vec3(-.27f, c.y - .16f, -.17f), Vec3(.27f, h.y - .03f, .18f), .009f, c.y - .20f, h.y + .03f);
-    for (size_t i = 0; i < strand.size(); ++i) { const Vec3 p = s.at(strandRoot[i]) - h; strand[i].root[0] = p.x; strand[i].root[1] = p.y; strand[i].root[2] = p.z; }
+    trunk = makeHairSolid(s, c, Vec3(-.27f, c.y - .22f, -.20f), Vec3(.27f, h.y - .03f, .20f), .010f, c.y - .26f, h.y + .03f);
+}
+
+std::vector<HairHold> faceHold(const std::vector<Vec3>& points, const std::vector<Vec3>& mesh, const std::vector<uint32_t>& tri) {
+    // Triangles by cells of a centimetre: a head has eighty thousand of them.
+    const float cell = .01f; auto key = [&](int x, int y, int z) { return ((uint64_t)(x + 4096) << 40) | ((uint64_t)(y + 4096) << 20) | (uint64_t)(z + 4096); };
+    auto of = [&](float v) { return (int)std::floor(v/cell); };
+    std::unordered_map<uint64_t, std::vector<uint32_t>> grid;
+    for (uint32_t t = 0; t*3 + 2 < tri.size(); ++t) {
+        const Vec3 &a = mesh[tri[t*3]], &b = mesh[tri[t*3 + 1]], &c = mesh[tri[t*3 + 2]];
+        for (int x = of(std::min(a.x, std::min(b.x, c.x))); x <= of(std::max(a.x, std::max(b.x, c.x))); ++x) for (int y = of(std::min(a.y, std::min(b.y, c.y))); y <= of(std::max(a.y, std::max(b.y, c.y))); ++y)
+            for (int z = of(std::min(a.z, std::min(b.z, c.z))); z <= of(std::max(a.z, std::max(b.z, c.z))); ++z) grid[key(x, y, z)].push_back(t);
+    }
+    std::vector<HairHold> out(points.size());
+    for (size_t i = 0; i < points.size(); ++i) {
+        const Vec3& p = points[i]; float best = 9; const int X = of(p.x), Y = of(p.y), Z = of(p.z);
+        for (int ring = 1; ring <= 4 && best > (ring - 1)*cell; ++ring)
+            for (int x = X - ring; x <= X + ring; ++x) for (int y = Y - ring; y <= Y + ring; ++y) for (int z = Z - ring; z <= Z + ring; ++z) {
+                auto f = grid.find(key(x, y, z)); if (f == grid.end()) continue;
+                for (uint32_t t : f->second) { const uint32_t* k = &tri[t*3]; float v, w; const float d = length(p - nearest(p, mesh[k[0]], mesh[k[1]], mesh[k[2]], v, w));
+                    if (d < best) { best = d; out[i].v[0] = k[0]; out[i].v[1] = k[1]; out[i].v[2] = k[2]; out[i].a = 1 - v - w; out[i].b = v; } }
+            }
+    }
+    return out;
+}
+
+void HairAsset::layOn(const HairSkin& s) {
+    const Vec3 h = s.head;
+    if (kind == HairKind::Scalp) makeHairSolids(s, head, trunk);
+    std::vector<Vec3> from; for (size_t g = 0; g < seg.size(); ++g) from.push_back(Vec3(rest[g*kHairPoints].x, rest[g*kHairPoints].y, rest[g*kHairPoints].z) + h);
+    for (const HairStrand& q : strand) from.push_back(Vec3(q.root[0], q.root[1], q.root[2]) + h);
+    const std::vector<HairHold> at = faceHold(from, s.p, s.tri);
+    auto place = [&](size_t i) { const HairHold& k = at[i]; return s.p[k.v[0]]*k.a + s.p[k.v[1]]*k.b + s.p[k.v[2]]*(1 - k.a - k.b); };
     for (size_t g = 0; g < seg.size(); ++g) {
-        HairF4* r = &rest[g*kHairPoints]; const Vec3 go = s.at(guideRoot[g]) - h - Vec3(r[0].x, r[0].y, r[0].z);
-        if (lengthSq(go) < 1e-10f) continue;
+        HairF4* r = &rest[g*kHairPoints]; const Vec3 go = place(g) - from[g];
         for (int i = 0; i < kHairPoints; ++i) {
             Vec3 p = Vec3(r[i].x, r[i].y, r[i].z) + go;
-            if (i > 0) { const float d = head.at(p), want = std::max(.0015f, r[i].w*.8f); if (d < want) p = p + head.out(p)*(want - d); }
+            if (i > 0 && kind == HairKind::Scalp) { const float d = head.at(p), want = std::max(.0015f, r[i].w*.8f); if (d < want) p = p + head.out(p)*(want - d); }
             r[i].x = p.x; r[i].y = p.y; r[i].z = p.z;
         }
     }
+    for (size_t i = 0; i < strand.size(); ++i) { const Vec3 p = place(seg.size() + i) - h; strand[i].root[0] = p.x; strand[i].root[1] = p.y; strand[i].root[2] = p.z; }
 }
+
+// The solids go in as whole thirtieths of a millimetre: a metre fits.
+static std::vector<int16_t> packed(const std::vector<float>& d) { std::vector<int16_t> o; for (float v : d) o.push_back((int16_t)clampf(v*30000.f, -32000.f, 32000.f)); return o; }
+static void open_(const std::vector<int16_t>& s, std::vector<float>& d) { d.clear(); for (int16_t v : s) d.push_back(v/30000.f); }
 
 bool HairAsset::save(const std::string& path) const {
     File f(path, "wb"); if (!f.ok) return false;
-    const uint32_t h[3] = { kMagic, kVersion, (uint32_t)kHairPoints }; f.put(h, sizeof h);
-    f.put(std::vector<char>(name.begin(), name.end())); f.put(guideRoot); f.put(strandRoot); f.put(rest); f.put(aim); f.put(seg); f.put(phase); f.put(strand);
-    for (const HairSolid* s : { &head, &trunk }) { f.put(&s->lo, 12); f.put(&s->cell, 4); f.put(s->n, 12); f.put(s->d); }
+    const uint32_t h[5] = { kMagic, kVersion, (uint32_t)kHairPoints, (uint32_t)kind, (uint32_t)points }; f.put(h, sizeof h); f.put(&width, 4); f.put(&curl, 4); f.put(&curlLong, 4);
+    f.put(std::vector<char>(name.begin(), name.end())); f.put(rest); f.put(aim); f.put(seg); f.put(phase); f.put(hold); f.put(by); f.put(strand);
+    for (const HairSolid* s : { &head, &trunk }) { f.put(&s->lo, 12); f.put(&s->cell, 4); f.put(s->n, 12); f.put(packed(s->d)); }
     return f.ok;
 }
 bool HairAsset::load(const std::string& path, std::string& error) {
     *this = HairAsset(); File f(path, "rb"); if (!f.ok) { error = "hair: " + path + " is missing"; return false; }
-    uint32_t h[3] = {}; f.get(h, sizeof h); if (!f.ok || h[0] != kMagic || h[1] != kVersion || h[2] != (uint32_t)kHairPoints) { error = "hair: " + path + " is from another build"; return false; }
+    uint32_t h[5] = {}; f.get(h, sizeof h); if (!f.ok || h[0] != kMagic || h[1] != kVersion || h[2] != (uint32_t)kHairPoints || h[3] >= (uint32_t)HairKind::Count || h[4] < 3 || h[4] > 64) { error = "hair: " + path + " is from another build"; return false; }
+    kind = (HairKind)h[3]; points = (int)h[4]; f.get(&width, 4); f.get(&curl, 4); f.get(&curlLong, 4);
     std::vector<char> nm; f.get(nm, 256); name.assign(nm.begin(), nm.end());
-    f.get(guideRoot, 60000); f.get(strandRoot, 1000000); f.get(rest, 1000000); f.get(aim, 1000000); f.get(seg, 60000); f.get(phase, 60000); f.get(strand, 1000000);
-    for (HairSolid* s : { &head, &trunk }) { f.get(&s->lo, 12); f.get(&s->cell, 4); f.get(s->n, 12); f.get(s->d, 4000000); if (f.ok && s->d.size() != (size_t)s->n[0]*s->n[1]*s->n[2]) f.ok = false; }
+    f.get(rest, 1000000); f.get(aim, 1000000); f.get(seg, 60000); f.get(phase, 60000); f.get(hold, 60000); f.get(by, 2000000); f.get(strand, 1000000);
+    for (HairSolid* s : { &head, &trunk }) { f.get(&s->lo, 12); f.get(&s->cell, 4); f.get(s->n, 12); std::vector<int16_t> d; f.get(d, 4000000); if (f.ok && d.size() != (size_t)s->n[0]*s->n[1]*s->n[2]) f.ok = false; open_(d, s->d); }
     const size_t g = seg.size();
-    bool ok = f.ok && guideRoot.size() == g && phase.size() == g && rest.size() == g*kHairPoints && aim.size() == rest.size() && strandRoot.size() == strand.size();
+    bool ok = f.ok && g > 0 && phase.size() == g && hold.size() == g && rest.size() == g*kHairPoints && aim.size() == rest.size() && (by.empty() || by.size() == rest.size()*2) && !strand.empty();
     for (const HairStrand& s : strand) for (uint16_t k : s.guide) if (k >= g) ok = false;
+    for (uint32_t k : by) if (k != ~0u && k >= rest.size()) ok = false;
+    if (kind == HairKind::Scalp && (head.d.empty() || trunk.d.empty())) ok = false;
     if (!ok) { error = "hair: " + path + " is damaged"; *this = HairAsset(); }
     return ok;
 }

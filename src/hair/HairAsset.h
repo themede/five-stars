@@ -1,10 +1,11 @@
 // =============================================================================
-//  HairAsset.h - one hairstyle: roots on the skin, guides, hairs, and the head
-//  and shoulders it must not enter. docs/anatomy/HAIR.md, section 2.
+//  HairAsset.h - one piece of hair: a hairstyle, a pair of brows, lashes, a
+//  beard. Guides, hairs between them, and the head and shoulders they must not
+//  enter. docs/anatomy/HAIR.md, section 2.
 //
-//  A root is a triangle of the skin mesh and a place in it, so a style fits any
-//  head with that mesh: layOn() puts it there. All points are metres in the bind
-//  pose, relative to the head bone (trunk: to the chest bone).
+//  All points are metres in the bind pose, relative to the head bone (trunk: to
+//  the chest bone). A piece is grown on one head; layOn() moves it to another by
+//  the nearest skin. Face pieces are held to the skin by faceHold().
 // =============================================================================
 #pragma once
 #include "../core/Math.h"
@@ -16,7 +17,8 @@ namespace pm {
 
 constexpr int kHairPoints = 16;             // HAIR_N of shaders/hair_sim.hlsli
 
-struct HairRoot { uint32_t tri = 0; float u = 0, v = 0; };     // p = a + (b-a)u + (c-a)v
+enum class HairKind : uint32_t { Scalp, Brow, Lash, Beard, Count };
+
 struct HairF4 { float x = 0, y = 0, z = 0, w = 0; };
 
 // One hair as the card reads it, 32 bytes. shaders/hair_cs.hlsl unpacks it.
@@ -29,7 +31,7 @@ struct HairStrand {
     uint8_t  keep;                          // how far it closes up to its lock, /255
     uint8_t  tint;                          // 128 = the person's colour
     uint8_t  stray;                         // how unruly
-    uint32_t spare = 0;
+    uint32_t kind = 0;                      // HairKind; set when the pieces of a head are put together
 };
 static_assert(sizeof(HairStrand) == 32, "hair_cs.hlsl reads 32 bytes");
 
@@ -41,33 +43,40 @@ struct HairSolid {
     Vec3  out(const Vec3& p) const;
 };
 
-// A closed skin in the bind pose, world coordinates of the bind pose.
+// The skin of a person in the bind pose, world coordinates of the bind pose.
 struct HairSkin {
     std::vector<Vec3> p, n;
     std::vector<uint32_t> tri;
     Vec3 head, chest;                       // where the two bones are
-    Vec3 at(const HairRoot& r) const {
-        const Vec3 &a = p[tri[r.tri*3]], &b = p[tri[r.tri*3 + 1]], &c = p[tri[r.tri*3 + 2]];
-        return a + (b - a)*r.u + (c - a)*r.v;
-    }
 };
 
 struct HairAsset {
     std::string name;
-    std::vector<HairRoot> guideRoot, strandRoot;
+    HairKind kind = HairKind::Scalp;
+    int   points = 24;                      // of a drawn hair: long ones need more
+    float width = 1.0f;                     // thickness against the person's own hair
+    float curl = 0, curlLong = .03f;        // hairs of a lock wind round it: how far out, metres, and how long a turn is
     std::vector<HairF4> rest, aim;          // guides x kHairPoints, see hairStep()
-    std::vector<float>  seg, phase;         // per guide: metres between points; a number of its own
+    std::vector<float>  seg, phase, hold;   // per guide: metres between points; a number of its own; points held in place from the root on
+    std::vector<uint32_t> by;               // guides x kHairPoints x 2: the points of other locks beside each point, ~0 = none
     std::vector<HairStrand> strand;         // shuffled: the first n are an even sample
-    HairSolid head, trunk;
+    HairSolid head, trunk;                  // scalp only
 
-    int guides() const { return (int)seg.size(); }
+    int  guides() const { return (int)seg.size(); }
     bool save(const std::string& path) const;
     bool load(const std::string& path, std::string& error);
-    // Moves every root to its place on this skin and makes the solids anew. The
-    // guides go along and are pushed out of the head where it is larger.
+    // Moves the piece to another skin and makes the solids anew: every root goes
+    // to the nearest skin, its hair with it.
     void layOn(const HairSkin& skin);
 };
 
 HairSolid makeHairSolid(const HairSkin& skin, const Vec3& origin, const Vec3& lo, const Vec3& hi, float cell, float yLow, float yHigh);
+// The solids every scalp piece of this person shares.
+void makeHairSolids(const HairSkin& skin, HairSolid& head, HairSolid& trunk);
+
+// Which skin a guide of the face stands on: the corners of the triangle and the place in it.
+struct HairHold { uint32_t v[3] = { 0, 0, 0 }; float a = 1, b = 0; };
+// The nearest triangle of a mesh to every point.
+std::vector<HairHold> faceHold(const std::vector<Vec3>& points, const std::vector<Vec3>& mesh, const std::vector<uint32_t>& tri);
 
 } // namespace pm

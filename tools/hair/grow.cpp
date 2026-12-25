@@ -1,37 +1,29 @@
-// grow.cpp - grows a hairstyle on one of our people and writes <out>.hair.
-//   tools\hair\hair.bat grow out.hair [-f] [-seed N] [-guides N] [-hairs N] [-from other.hair] [-fresh]
-// The person is made by scalp.cpp as the recipe anatomy_skin makes it. With -from the style is not grown but
-// laid on this head: roots by triangle and place, the proof that a style fits another head.
-#include "scalp.h"
-#include <cstdio>
+// grow.cpp - grows every hairstyle, the brows, the lashes and the beards on the heads the
+// game wears, and writes assets/character/<man|woman>/hair/<style>.hair.
+//   tools\hair\hair.bat grow [-who man|woman] [-only crop,bob] [-people assets\character] [-out dir] [-check from.hair]
+// After a change of the heads run it without arguments: nothing else has to be touched.
+// -check lays a style of another head on this one, the proof that layOn() works.
+#include "../../forge/lib/hair/styles.h"
 #include <cstring>
+#include <direct.h>
 
 int main(int argc, char** argv) {
-    std::string out = argc > 1 ? argv[1] : "bob.hair", from; bool f = false, fresh = false; int seed = 0; hair::Style st;
-    for (int i = 2; i < argc; ++i) { auto next = [&] { return i + 1 < argc ? argv[++i] : (char*)"0"; };
-        if (!strcmp(argv[i], "-f")) f = true; else if (!strcmp(argv[i], "-seed")) seed = atoi(next()); else if (!strcmp(argv[i], "-guides")) st.guides = atoi(next()); else if (!strcmp(argv[i], "-hairs")) st.hairs = atoi(next());
-        else if (!strcmp(argv[i], "-fresh")) fresh = true; else if (!strcmp(argv[i], "-from")) from = next(); else { printf("unknown: %s\n", argv[i]); return 2; } }
-    // Making a person takes a minute, so its skin is kept: -fresh after any change of shape.
-    const double t0 = forge::now(); pm::HairSkin s; hair::Scalp sc; hair::Marks m; std::vector<float> line;
-    const std::string kept = "build/forge/hair/skin_" + std::string(f ? "f" : "m") + std::to_string(seed) + ".bin";
-    auto pass = [&](FILE* h, bool in) { bool ok = true; auto raw = [&](void* p, size_t n) { ok = ok && (in ? fread(p, 1, n, h) : fwrite(p, 1, n, h)) == n; };
-        auto vec = [&](auto& v) { uint32_t n = (uint32_t)v.size(); raw(&n, 4); if (in && ok && n < 20000000) v.resize(n); if (ok) raw(v.data(), v.size()*sizeof(v[0])); }; vec(s.p); vec(s.n); vec(s.tri); vec(sc.tri); vec(line); raw(&s.head, 12); raw(&s.chest, 12); raw(&m, sizeof m); return ok; };
-    FILE* h = nullptr; bool have = !fresh && !fopen_s(&h, kept.c_str(), "rb") && h && pass(h, true); if (h) fclose(h);
-    if (!have) {
-        makeScalp(f, seed, s, sc.tri, line, m);
-        if (!fopen_s(&h, kept.c_str(), "wb") && h) { pass(h, false); fclose(h); }
-    }
-    const double t1 = forge::now(); st.cutY = m.chin.y + .030f;
-    sc.at = [&](const pm::HairRoot& r) { const uint32_t* i = &s.tri[r.tri*3]; return line[i[0]]*(1 - r.u - r.v) + line[i[1]]*r.u + line[i[2]]*r.v; };
-    printf("chest from head %.3f %.3f %.3f, ", s.chest.x - s.head.x, s.chest.y - s.head.y, s.chest.z - s.head.z); printf("head bone y %.3f, ear %.3f %.3f %.3f, chin y %.3f, top y %.3f, %zu scalp triangles\n", s.head.y, m.ear.x, m.ear.y, m.ear.z, m.chin.y, m.vertex.y, sc.tri.size());
-    pm::HairAsset a; std::string err;
-    if (!from.empty()) { if (!a.load(from, err)) { printf("%s\n", err.c_str()); return 1; } a.layOn(s); }
-    else { a = hair::grow(s, sc, m, st, 7); a.name = "bob"; }
-    const double t2 = forge::now(); const auto sag0 = hair::hold(a, s, 0), sag = hair::hold(a, s, from.empty() ? 60 : 30); const double t3 = forge::now();
-    float lo = 9, hi = 0, off = 0; for (float q : a.seg) { lo = std::min(lo, q*15); hi = std::max(hi, q*15); } int in = 0; for (size_t i = 0; i < a.rest.size(); ++i) if (i % 16 > 1 && a.head.at(hair::v3(a.rest[i])) < 0) ++in;
-    for (size_t i = 0; i < a.strand.size(); ++i) off = std::max(off, std::fabs(a.head.at(Vec3(a.strand[i].root[0], a.strand[i].root[1], a.strand[i].root[2]))));
-    printf("%d guides %.0f to %.0f mm long, %zu hairs; %d guide points inside the head; roots at most %.1f mm off the skin\n", a.guides(), lo*1000, hi*1000, a.strand.size(), in, off*1000);
-    printf("sag before %.1f mm (worst %.0f), after %.1f mm (worst %.0f)\nperson %.1f s, growth %.1f s, rest %.1f s\n", sag0.first*1000, sag0.second*1000, sag.first*1000, sag.second*1000, t1 - t0, t2 - t1, t3 - t2);
-    if (getenv("PM_HAIR_SAG")) hair::sagTable(a, s);
-    if (!a.save(out)) { printf("cannot write %s\n", out.c_str()); return 1; } printf("%s\n", out.c_str()); return 0;
+    std::string who, only, people = "assets/character", out, from;
+    for (int i = 1; i < argc; ++i) { auto next = [&] { return i + 1 < argc ? argv[++i] : (char*)""; }; if (!strcmp(argv[i], "-who")) who = next(); else if (!strcmp(argv[i], "-only")) only = std::string(",") + next() + ","; else if (!strcmp(argv[i], "-people")) people = next(); else if (!strcmp(argv[i], "-out")) out = next(); else if (!strcmp(argv[i], "-check")) from = next(); else { printf("unknown: %s\n", argv[i]); return 2; } }
+    int bad = 0;
+    for (int w = 0; w < 2; ++w) {
+        const std::string name = w ? "woman" : "man"; if (!who.empty() && who != name) continue; hair::Head h; std::string err; if (!hair::loadHead(people + "/" + name + "/resident.mesh", h, err)) { printf("%s\n", err.c_str()); return 1; }
+        const hair::Marks& m = h.m; const float E = m.eye.y; auto rel = [&](const Vec3& p) { return Vec3(p.x, p.y - E, p.z)*1000.f; }; const Vec3 ear = rel(m.ear), top = rel(m.vertex), chin = rel(m.chin), mouth = rel(m.mouth);
+        printf("%s: %zu skin vertices, eye y %.4f x %.4f z %.4f; mm from the eyes: ear %.0f %.0f %.0f, top %.0f, chin %.0f (z %.0f), mouth %.0f, half width %.0f; %zu lash roots\n", name.c_str(), h.skin.p.size(), E, m.eye.x, m.eye.z, ear.x, ear.y, ear.z, top.y, chin.y, chin.z, mouth.y, m.side*1000, h.lash.size());
+        pm::HairSolid head, trunk; pm::makeHairSolids(h.all, head, trunk); const std::string dir = (out.empty() ? people : out) + "/" + name + "/hair"; _mkdir((( out.empty() ? people : out) + "/" + name).c_str()); _mkdir(dir.c_str());
+        if (!from.empty()) { pm::HairAsset a; if (!a.load(from, err)) { printf("%s\n", err.c_str()); return 1; } a.layOn(h.skin); a.head = head; a.trunk = trunk; const auto sag = hair::hold(a, h.skin, 26); printf("  laid over: sag %.1f mm (worst %.0f)\n", sag.first*1000, sag.second*1000); a.save(dir + "/laid.hair"); continue; }
+        for (const hair::StyleName& n : hair::styleList()) {
+            if (n.who != 'b' && n.who != name[0]) continue; if (!only.empty() && only.find(std::string(",") + n.id + ",") == std::string::npos) continue;
+            const double t = forge::now(); pm::HairAsset a; if (!hair::growNamed(h, n.id, head, trunk, a)) { printf("  FAIL %s grows nothing\n", n.id); ++bad; continue; }
+            float lo = 9, hi = 0; int in = 0; double mean = 0; for (float q : a.seg) { lo = std::min(lo, q*15); hi = std::max(hi, q*15); mean += q*15/a.seg.size(); } if (a.kind == pm::HairKind::Scalp) for (size_t i = 0; i < a.rest.size(); ++i) if (i % 16 > 1 && a.head.at(hair::v3(a.rest[i])) < 0) ++in;
+            float front = 9; for (size_t i = 15; i < a.rest.size(); i += 16) if (a.rest[i].z > m.ear.z - h.skin.head.z + .03f) front = std::min(front, a.rest[i].y + h.skin.head.y - m.chin.y);
+            std::pair<float,float> sag(0, 0); if (a.kind == pm::HairKind::Scalp) { pm::HairAsset b = a; sag = hair::hold(b, h.skin, 0); }
+            printf("  %-10s %5d guides %6zu hairs, %4.0f to %3.0f mm (mean %3.0f), %d points in the head, sag %.1f mm (worst %.0f), front ends %+.0f mm from the chin, %.1f s\n", n.id, a.guides(), a.strand.size(), lo*1000, hi*1000, mean*1000, in, sag.first*1000, sag.second*1000, front*1000, forge::now() - t);
+            if (!a.save(dir + "/" + n.id + ".hair")) { printf("cannot write %s\n", dir.c_str()); return 1; } } }
+    return bad ? 1 : 0;
 }

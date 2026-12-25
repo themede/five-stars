@@ -2,7 +2,9 @@
 //  hair_sim.hlsli - how one guide hair moves. ONE text for both sides: the
 //  compute shader (hair_cs.hlsl) and C++ (src/hair/HairKernel.h, for the forge
 //  and tests/hair_strands.cpp) compile this file. So: no swizzles, no textures,
-//  constructors spelled float3(x, y, z), and hairSolidAt(i) comes from outside.
+//  constructors spelled float3(x, y, z), and these come from outside: hairSolidAt(i);
+//  hairPointAt(i) and hairRestAt(i), any point of any guide; hairPress(p), what a hat
+//  does to a point in head space.
 //
 //  Positions are relative to the head bone, along the axes of the WORLD. The
 //  head's travel is taken off once per step, so weight, wind and inertia are
@@ -26,7 +28,7 @@ struct HairMove                   // one frame of one head
     float4 headRot0, headRot1;    // quaternions: where the frame starts and ends
     float4 travel;                // xyz how far the head bone went, w seconds
     float4 trunkRot0, trunkRot1;
-    float4 trunkPos0, trunkPos1;  // the chest bone, relative to the head bone at that moment
+    float4 trunkPos0, trunkPos1;  // the chest bone, relative to the head bone at that moment; second w: metres of clothes on the shoulders
     float4 air;                   // xyz speed of the air in the world, w a clock for the gusts
     float4 gravity;               // xyz, w gustiness 0..1
     float4 bend;                  // 1/s^2: x root, y tip; z, w the same for the pull to the rest place
@@ -109,7 +111,7 @@ float hairShare(float k, float h)
 // rest: xyz the drawn style in head space, w how much hair lies under this point.
 // aim: xyz the direction the segment after this point wants, head space, w how open it lies to the air.
 void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARRAY_IN(float4, rest), HAIR_ARRAY_IN(float4, aim),
-              float seg, float phase, float t0, float t1, float h)
+              float seg, float phase, float hold, float t0, float t1, float h)
 {
     float3 go = float3(m.travel.x, m.travel.y, m.travel.z);
     float  dt = max(m.travel.w, 1e-5f);
@@ -172,7 +174,8 @@ void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARR
         for (i = 2; i < HAIR_N; ++i)
         {
             float s = (float)i / (float)(HAIR_N - 1), away = 1.0f - s;
-            float lies = saturate(rest[i].w*200.0f - 0.4f)*saturate(rest[i].y*20.0f - 0.6f);     // on the hair of the skull, which holds it; below the ears it hangs free
+            // On the hair of the skull, which holds it; below the ears it hangs free. What is tied up, cut short or brushed firm is held as far as `hold`.
+            float lies = max(saturate(rest[i].w*200.0f - 0.4f)*saturate(rest[i].y*20.0f - 0.6f), saturate(hold - (float)i)*3.0f);
             float share = hairShare(m.bend.w + (m.bend.z - m.bend.w)*away*away*away + HAIR_LIES*lies, h);
             float3 place = float3(rest[i].x, rest[i].y, rest[i].z);
             p[i] = p[i] + (hairTurn(r1, place) - p[i])*share;
@@ -190,7 +193,7 @@ void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARR
                 p[i] = p[i] - slip*min(m.loss.w*h, 0.5f);
             }
             float4 b = hairSolid(m.trunk, hairUnturn(tr, p[i] - tp));
-            float low = 0.003f + 0.004f*frac(phase*3.7f);           // not every lock lies equally deep on the shoulder
+            float low = 0.003f + 0.004f*frac(phase*3.7f) + m.trunkPos1.w;           // not every lock lies equally deep on the shoulder
             if (b.w < low) p[i] = p[i] + hairTurn(tr, float3(b.x, b.y, b.z))*(low - b.w);
         }
         // ---- 4. length, all segments at once ----
@@ -238,7 +241,7 @@ void hairStep(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARR
 }
 
 // A whole frame of one guide.
-void hairGuide(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARRAY_IN(float4, rest), HAIR_ARRAY_IN(float4, aim), float seg, float phase)
+void hairGuide(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_ARRAY_IN(float4, rest), HAIR_ARRAY_IN(float4, aim), float seg, float phase, float hold)
 {
     float dt = max(m.travel.w, 1e-5f);
     if (m.count.z != 0u)                                            // a jump: carried along as it hangs
@@ -251,6 +254,37 @@ void hairGuide(HairMove m, HAIR_ARRAY(float3, p), HAIR_ARRAY(float3, v), HAIR_AR
         return;
     }
     uint n = max(m.count.y, 1u); float h = dt/(float)n;
-    for (uint s = 0u; s < n; ++s) hairStep(m, p, v, rest, aim, seg, phase, (float)s/(float)n, (float)(s + 1u)/(float)n, h);
+    for (uint s = 0u; s < n; ++s) hairStep(m, p, v, rest, aim, seg, phase, hold, (float)s/(float)n, (float)(s + 1u)/(float)n, h);
+}
+
+// Locks do not pass through each other: beside every point the forge has written down two
+// points of other locks. Whichever side of it such a point lies on in the drawn style, there it
+// stays, at half the distance or more. A hat presses, and the length is put right again.
+void hairPush(HairMove m, uint guide, HAIR_ARRAY(float3, p), HAIR_ARRAY_IN(float4, rest), float seg)
+{
+    if (m.count.z != 0u) return;
+    int i, k;
+    for (i = 3; i < HAIR_N; ++i)
+    {
+        float3 off = float3(0.0f, 0.0f, 0.0f);
+        float3 own = float3(rest[i].x, rest[i].y, rest[i].z);
+        for (k = 0; k < 2; ++k)
+        {
+            uint other = hairBeside((guide*(uint)HAIR_N + (uint)i)*2u + (uint)k);
+            if (other == 0xffffffffu) continue;
+            float3 gap = hairRestAt(other) - own; float wide = length(gap);
+            if (wide < 1e-4f) continue;
+            float3 way = hairTurn(m.headRot1, gap*(1.0f/wide));
+            float now = dot(hairPointAt(other) - p[i], way), least = wide*0.5f;
+            if (now < least) off = off - way*min((least - now)*0.5f, 0.005f);          // the other one gives way as much
+        }
+        p[i] = p[i] + off*0.7f;
+        p[i] = hairTurn(m.headRot1, hairPress(hairUnturn(m.headRot1, p[i])));
+    }
+    for (i = 2; i < HAIR_N; ++i)
+    {
+        float3 d = p[i] - p[i - 1]; float l = length(d);
+        p[i] = p[i - 1] + (l > 1e-6f ? d*(seg/l) : float3(0.0f, -seg, 0.0f));
+    }
 }
 #endif

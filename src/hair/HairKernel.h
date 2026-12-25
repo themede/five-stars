@@ -30,6 +30,13 @@ using std::sqrt; using std::sin;
 
 inline const float*& solids() { static thread_local const float* s = nullptr; return s; }
 inline float hairSolidAt(uint i) { return solids()[i]; }
+// All points of all guides, for hairPush(): set them before calling it.
+struct Others { const float3* point = nullptr; const float4* rest = nullptr; const uint* by = nullptr; };
+inline Others& others() { static thread_local Others o; return o; }
+inline float3 hairPointAt(uint i) { return others().point[i]; }
+inline float3 hairRestAt(uint i) { const float4& r = others().rest[i]; return float3(r.x, r.y, r.z); }
+inline uint   hairBeside(uint i) { return others().by ? others().by[i] : 0xffffffffu; }
+inline float3 hairPress(float3 p) { return p; }
 #define HAIR_ARRAY(T, name)    T (&name)[HAIR_N]
 #define HAIR_ARRAY_IN(T, name) const T (&name)[HAIR_N]
 #pragma warning(push)

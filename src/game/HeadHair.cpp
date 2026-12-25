@@ -1,0 +1,80 @@
+#include "HeadHair.h"
+#include "../anim/Skeleton.h"
+#include <array>
+#include <cstdio>
+#include <map>
+#include <windows.h>
+
+namespace pm {
+
+namespace {
+constexpr uint8_t kCards = 106;                    // material tag of hair cards, forge/recipes/person
+constexpr int kHatRows_ = 24, kHatCols_ = 48;      // kHatRows, kHatCols of WardrobeFile.h
+}
+
+HeadLook HeadLook::standard(bool woman) {
+    HeadLook l; l.style = woman ? "bob" : "crop"; l.beard = woman ? "" : "stubble"; l.colour = woman ? "auburn" : "darkbrown"; return l;
+}
+
+StrandHairKit& HeadHair::kit() { static StrandHairKit k; return k; }
+void HeadHair::shutdownKit() { kit().shutdown(); }
+
+bool HeadHair::load(Renderer& gfx, const std::string& dir, std::string& error) {
+    release(); m_dir = dir;
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA((dir + "/hair/*.hair").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) { do { std::string n = fd.cFileName; m_styles.push_back(n.substr(0, n.size() - 5)); } while (FindNextFileA(h, &fd)); FindClose(h); }
+    if (m_styles.empty()) { error = "hair: nothing in " + dir + "/hair (tools\\hair\\hair.bat grow)"; return false; }
+    if (!kit().valid() && !kit().init(gfx, error)) return false;
+
+    FILE* f = nullptr; if (fopen_s(&f, (dir + "/resident.mesh").c_str(), "rb") || !f) { error = "hair: no resident.mesh in " + dir; return false; }
+    uint32_t top[4] = {}; bool ok = fread(top, 4, 4, f) == 4 && top[2] == sizeof(SkinVertex);
+    for (int l = 0; l < 3 && ok; ++l) for (int part = 0; part < 2 && ok; ++part) {
+        uint32_t n[2]; ok = fread(n, 4, 2, f) == 2 && n[0] < 2000000 && n[1] < 12000000; if (!ok) break;
+        if (part == 0) { ok = _fseeki64(f, (int64_t)n[0]*sizeof(SkinVertex) + (int64_t)n[1]*4, SEEK_CUR) == 0; continue; }
+        std::vector<SkinVertex> v(n[0]); std::vector<uint32_t> ix(n[1]); ok = fread(v.data(), sizeof(SkinVertex), n[0], f) == n[0] && fread(ix.data(), 4, n[1], f) == n[1]; if (!ok) break;
+        // Which connected part every vertex is of: lashes are blades of a few vertices each, the skin is the largest.
+        std::vector<int> up(v.size()), id(v.size()), size(v.size(), 0); std::map<std::array<int,3>, int> weld; Vec3 eye; int balls = 0;
+        for (size_t i = 0; i < v.size(); ++i) { up[i] = (int)i; id[i] = weld.insert({ { (int)std::lround(v[i].pos.x*1e5f), (int)std::lround(v[i].pos.y*1e5f), (int)std::lround(v[i].pos.z*1e5f) }, (int)i }).first->second; if (v[i].mat[3] == 109 || v[i].mat[3] == 110) { eye = eye + v[i].pos; ++balls; } }
+        auto root = [&](int a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; };
+        for (size_t t = 0; t + 2 < ix.size(); t += 3) for (int e = 1; e < 3; ++e) up[root(id[ix[t]])] = root(id[ix[t + e]]);
+        int big = 0; for (size_t i = 0; i < v.size(); ++i) if (v[i].mat[3] != kCards) { const int r = root(id[i]); if (++size[r] > size[big]) big = r; }
+        const float eyeY = balls ? eye.y/balls : 0; std::vector<uint32_t> bald, skin;
+        for (size_t t = 0; t + 2 < ix.size(); t += 3) { const uint32_t a = ix[t]; if (v[a].mat[3] == kCards) continue; const int r = root(id[a]); if (size[r] < 40 && balls && std::fabs(v[a].pos.y - eyeY) < .025f && std::fabs(v[a].pos.x) > .008f) continue;
+            for (int e = 0; e < 3; ++e) { bald.push_back(ix[t + e]); if (l == 0 && r == big) skin.push_back(ix[t + e]); } }
+        m_mesh[l] = gfx.createSkinMesh(v, bald); m_mesh[l].twoSided = true; m_bald[l] = &m_mesh[l]; ok = m_mesh[l].indexCount > 0;
+        if (l == 0) { m_face.tri = skin; m_face.p.clear(); for (const SkinVertex& q : v) m_face.p.push_back(q.pos); }
+    }
+    fclose(f); if (!ok) { error = "hair: " + dir + "/resident.mesh is damaged or of another build"; release(); return false; }
+    HumanRig rig; rig.build(); m_headBind = rig.skel.bindWorldPos[(size_t)rig.head]; m_chestBind = rig.skel.bindWorldPos[(size_t)rig.chest];
+    m_face.mesh = &m_mesh[0]; m_face.head = m_headBind; return true;
+}
+
+void HeadHair::release() {
+    m_hair.release(); for (GpuMesh& m : m_mesh) { m.release(); m = GpuMesh(); } for (const GpuMesh*& b : m_bald) b = nullptr;
+    m_face = HairFaceMesh(); m_styles.clear(); m_worn = HeadLook(); m_shown = false;
+}
+
+bool HeadHair::wear(Renderer& gfx, const HeadLook& look, std::string& error) {
+    m_worn = look; m_shown = false; if (m_styles.empty() || !m_bald[0]) return false;
+    HairAsset a[4]; std::vector<const HairAsset*> p; int n = 0;
+    for (const std::string& id : { look.style, look.beard, std::string("brows"), std::string("lashes") }) {
+        if (id.empty()) continue; std::string e; if (!a[n].load(m_dir + "/hair/" + id + ".hair", e)) { error = e; continue; } p.push_back(&a[n++]); }
+    if (p.empty() || !m_hair.load(gfx, p, &m_face, error)) { m_hair.release(); return false; }
+    const HairColour& c = hairColour(look.colour); m_hair.look = StrandHairLook(); m_hair.look.colour = c.colour; m_hair.look.grey = c.grey; return true;
+}
+
+void HeadHair::update(Renderer& gfx, const HeadSeen& s) {
+    m_shown = false; if (!valid()) return;
+    StrandHairFrame f; f.head = transformPoint(s.head, m_headBind); f.chest = transformPoint(s.chest, m_chestBind);
+    const float d = length(s.eye - f.head); if (s.hidden || !StrandHair::shown(d, s.pixel) || !gfx.visible(f.head, 3.f)) { m_far = true; return; }
+    // The matrices carry the size of the person; what is left is a turn.
+    auto turn = [](Mat4 m, float& size) { float l[3]; for (int r = 0; r < 3; ++r) { l[r] = std::sqrt(sq(m.m[r][0]) + sq(m.m[r][1]) + sq(m.m[r][2])); for (int c = 0; c < 3; ++c) m.m[r][c] /= std::max(l[r], 1e-6f); } size = (l[0] + l[1] + l[2])/3; return normalize(quatFromBasis(Vec3(m.m[0][0], m.m[0][1], m.m[0][2]), Vec3(m.m[1][0], m.m[1][1], m.m[1][2]), Vec3(m.m[2][0], m.m[2][1], m.m[2][2]))); };
+    float chest; f.headRot = turn(s.head, f.size); f.chestRot = turn(s.chest, chest);
+    f.wind = s.wind; f.gust = s.gust; f.wet = s.wet; f.sun = s.sun; f.eye = s.eye; f.pixel = s.pixel; f.dt = s.dt; f.clock = s.clock; f.share = share; f.face = s.face; f.cloth = s.cloth;
+    if (s.hat) { f.hat = s.hat; f.hatRows = kHatRows_; f.hatCols = kHatCols_; f.hatMid = Vec3(0, 1.70f, -.004f) - m_headBind; }
+    f.reset = m_far; m_far = false; m_hair.update(kit(), gfx, f); m_shown = true;
+}
+
+void HeadHair::draw(Renderer& gfx) { if (m_shown) m_hair.draw(kit(), gfx); }
+
+} // namespace pm

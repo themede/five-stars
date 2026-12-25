@@ -20,10 +20,12 @@ cbuffer CBHair : register(b9)
     row_major float4x4 gHairClip;     // from "relative to the head bone" to the clip space of this pass
     float4 gHairAt;       // xyz the head bone in the world, w width of a drawn hair, metres
     float4 gHairEye;      // xyz the eye relative to the head bone, w size of a pixel one metre away (a shadow map: of its texel)
-    float4 gHairNudge;    // z 1 = a shadow map, w frame number
+    float4 gHairNudge;    // x size of the person, z 1 = a shadow map, w frame number
     float4 gHairColour;   // rgb, w roughness
     float4 gHairLook;     // x shine, y light through, z grey hairs 0..1, w samples of a pixel
-    uint4  gHairCount;    // x points of a hair, y every n-th hair is drawn
+    float4 gHairForm;     // x width at the tip against the root, y from where on it thins, z darkest root, w how much colours differ
+    uint4  gHairCount;    // x points of a hair, y every n-th hair is drawn, z every n-th point, w its first hair
+    uint4  gHairFirst;    // x where its points start
     uint2  gHairLine, gHairStrand;
 };
 
@@ -41,16 +43,16 @@ uint4 pointOf(uint i) { return vk::RawBufferLoad<uint4>(hairAddr(gHairLine) + (u
 HairV VSHair(uint v : SV_VertexID, uint inst : SV_InstanceID)
 {
     HairV o;
-    const uint n = gHairCount.x, h = inst*gHairCount.y, j = v >> 1, at = h*n;
+    const uint n = gHairCount.x, k = gHairCount.z, h = inst*gHairCount.y, j = min((v >> 1)*k, n - 1u), at = gHairFirst.x + h*n;
     const uint4 raw = pointOf(at + j);
     const float3 p = asfloat(raw.xyz);
-    const float3 a = asfloat(pointOf(at + max(j, 1u) - 1u).xyz), b = asfloat(pointOf(at + min(j + 1u, n - 1u)).xyz);
+    const float3 a = asfloat(pointOf(at + max(j, k) - k).xyz), b = asfloat(pointOf(at + min(j + k, n - 1u)).xyz);
     const float3 T = normalize(b - a + float3(0, 1e-7, 0));
     const float3 toEye = gHairNudge.z > 0.5 ? gHairEye.xyz : gHairEye.xyz - p;
     const float3 side = normalize(cross(T, toEye) + float3(1e-7, 0, 0));
     const float t = (float)j/(float)(n - 1);
     const float px = gHairNudge.z > 0.5 ? gHairEye.w : gHairEye.w*max(dot(p - gHairEye.xyz, gCamFwd.xyz), 0.05);
-    const float real_ = gHairAt.w*lerp(1.0, 0.30, smoothstep(0.70, 1.0, t));
+    const float real_ = gHairAt.w*lerp(1.0, gHairForm.x, smoothstep(gHairForm.y, 1.0, t));
     const float wide = max(real_, px*1.05);
     precise float3 q = p + side*(wide*((v & 1u) ? 0.5 : -0.5));
     precise float4 c = mul(float4(q, 1.0), gHairClip);
@@ -59,7 +61,7 @@ HairV VSHair(uint v : SV_VertexID, uint inst : SV_InstanceID)
     o.pos = q;
     o.dir = T;
     o.look = float4(real_/wide, f16tof32(raw.w & 0xffffu), f16tof32(raw.w >> 16), t);
-    const uint look = vk::RawBufferLoad<uint>(hairAddr(gHairStrand) + (uint64_t)h*32 + 24, 4);
+    const uint look = vk::RawBufferLoad<uint>(hairAddr(gHairStrand) + (uint64_t)(gHairCount.w + h)*32 + 24, 4);
     o.own = float3((float)(h & 0xffffu), (float)((look >> 16) & 255u)/255.0, hairHash(h*7u + 5u) < gHairLook.z ? 1.0 : 0.0);
     return o;
 }
@@ -85,7 +87,7 @@ float4 PSHairPre(HairV i, out uint cover : SV_Coverage) : SV_Target
     cover = coverOf(i);
     if (cover == 0u) discard;
     const float3 V = normalize(gHairEye.xyz - i.pos), T = normalize(i.dir);
-    return packPrepass(normalize(V - T*dot(V, T)), 0.9, 0.0, gHairAt.xyz + i.pos);
+    return packPrepass(normalize(V - T*dot(V, T)), 0.9, 0.0, gHairAt.xyz + i.pos*gHairNudge.x);
 }
 
 void PSHairShadow(HairV i)
@@ -135,10 +137,10 @@ float4 shade(HairV i)
 {
     // No two hairs lie quite the same way or equally deep: that is what the eye reads as hair.
     const uint me = (uint)i.own.x; const float r0 = hairHash(me*3u + 11u), r1 = hairHash(me*3u + 12u), r2 = hairHash(me*3u + 13u);
-    const float3 T = normalize(normalize(i.dir) + (float3(r0, r1, r2) - 0.5)*0.16), V = normalize(gHairEye.xyz - i.pos), world = gHairAt.xyz + i.pos;
+    const float3 T = normalize(normalize(i.dir) + (float3(r0, r1, r2) - 0.5)*0.16), V = normalize(gHairEye.xyz - i.pos), world = gHairAt.xyz + i.pos*gHairNudge.x;
     // Colour: pigment differs from hair to hair, roots a little darker, grey hairs have none.
     const float tint = i.own.y*2.0 - 1.0;
-    float3 colour = pow(gHairColour.rgb, 1.0 - 0.55*tint)*lerp(0.80, 1.0, smoothstep(0.0, 0.22, i.look.w));
+    float3 colour = pow(gHairColour.rgb, 1.0 - 0.55*tint*gHairForm.w)*lerp(gHairForm.z, 1.0, smoothstep(0.0, 0.22, i.look.w));
     colour = lerp(colour, float3(0.62, 0.61, 0.59)*(0.85 + 0.3*i.own.y), i.own.z);
     const float rough = clamp(gHairColour.w*(0.9 + 0.2*i.own.y), 0.1, 1.0);
     const float sky = saturate(i.look.z);
@@ -155,7 +157,7 @@ float4 shade(HairV i)
     const float3 R = normalize(reflect(-V, N) + float3(0, 0.35, 0) + N*0.3);
     const float3 mirror = gSpecular.SampleLevel(gIblSamp, R, 0.62*max(gIblParams.x - 1.0, 0.0)).rgb;
     const float3 deep = pow(max(sqrt(colour), 1e-3), 1.0 + 1.3*(1.0 - sky));
-    c += (round_*deep*(1.7*(0.12 + 0.88*sky)) + mirror*(0.070*gHairLook.x)*sky)*gIblParams.y;
+    c += (round_*deep*(1.7*(0.12 + 0.88*sky)) + mirror*(0.052*gHairLook.x)*sky)*gIblParams.y;
 
     // Lamps
     const int n = min((int)gLightCount.x, PM_MAX_LIGHTS);
