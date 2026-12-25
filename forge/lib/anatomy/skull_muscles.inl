@@ -70,7 +70,7 @@ inline Field meat(std::vector<Fibre> v, float blend, Vec3& lo, Vec3& hi) {
     return [s,blend](const Vec3& p) { float d = 1e3f; for (const Fibre& f : *s) { const float far_ = length(maxV(maxV(f.lo-p, p-f.hi), Vec3(0,0,0))); if (far_ > std::min(d, .02f) + blend*2) { d = std::min(d, std::max(far_, .001f)); continue; } d = smin(d, f(p), blend); } return d; };
 }
 struct Maker {
-    Body& b; HeadFrame h; float strong, mimic;
+    Body& b; HeadFrame h; float strong, mimic; const Mover* move = nullptr;
     // strong: thickness of a neck muscle by its group (0 wasted .72, .5 ordinary 1.02, 1 athlete 1.32, 2 bodybuilder 2.27); chew: the jaw follows half of it; mimic: the face hardly
     float chew, tense, old;      // tense: the whole group, jaw included; old: 0 up to 35 years, 1 at 75
     explicit Maker(Body& body) : b(body), h(body.who), strong(1), mimic(1), tense(saturate(body.who.tense[kNeckMuscles])), old(h.old) {
@@ -79,8 +79,23 @@ struct Maker {
         strong *= 1 - .12f*old; chew *= 1 - .18f*old; mimic *= 1 - .10f*old;      // muscle wastes with the years
     }
     Row head(const std::vector<Vec3>& mm) const { Row r; for (const Vec3& q : mm) r.push_back(h.toWorld(q)); return r; }
+    // how much of the jaw a place of this muscle takes; v: 0 origin .. 1 insertion
+    float share(const std::string& n, const Vec3& p, float v) const {
+        if (n == "temporalis" || n == "masseter") return v; if (n == "mylohyoid") return 1 - v; if (n == "platysma") return sst(.35f, .85f, v);
+        if (n == "orbicularis_oris") return sst(.12f, .88f, v); if (n == "buccinator") return 1 - sst(move->slit - .012f, move->slit + .018f, p.y);
+        for (const char* k : { "sternohyoid", "sternocleidomastoid", "scalenes", "levator_scapulae", "semispinalis", "splenius", "longissimus_capitis", "longus_colli" }) if (n == k) return 0;
+        return move->lips(p); }
+    // the whole bundle goes along; a strand stays as broad as the gap to its neighbours, and thin enough that its volume stays
+    void follow(const std::string& n, std::vector<Fibre>& v) const {
+        const std::vector<Fibre> was = v; for (Fibre& f : v) { const std::vector<Fibre::K> o = f.k; const int m = (int)o.size(); for (int s = 0; s < m; ++s) f.k[s].p = (*move)(o[s].p, share(n, o[s].p, (float)s/(m-1))); }
+        for (size_t q = 0; q < v.size(); ++q) { Fibre& f = v[q]; const std::vector<Fibre::K>& o = was[q].k; const int m = (int)o.size();
+            for (int s = 0; s < m; ++s) { const int i = std::max(s-1,0), j = std::min(s+1,m-1); const float k = std::max(.3f, length(f.k[j].p-f.k[i].p)/std::max(1e-6f, length(o[j].p-o[i].p))); float wide = 0;
+                for (int g = -1; g <= 1; g += 2) if (q + g < v.size() && (int)v[q+g].k.size() == m) wide = std::max(wide, length(v[q+g].k[s].p - f.k[s].p)/std::max(5e-4f, length(was[q+g].k[s].p - o[s].p)));
+                wide = clampf(wide, .8f, 3.f); f.k[s].rx *= wide; f.k[s].rz *= clampf(1/(wide*k), .5f, 1.6f); } f.box(); }
+    }
     // both = false: the fibres cross the midline and there is one part, not two
     void add(const std::string& n, int bone, std::vector<Fibre> v, float blend, bool both = true, const Vec3* from = nullptr, const Vec3* to = nullptr) {
+        if (move) follow(n, v);
         Vec3 a(0,0,0), z(0,0,0); for (const Fibre& f : v) { a += f.k.front().p; z += f.k.back().p; } b.mark("pull_" + n + "_from", from ? *from : a/(float)v.size()); b.mark("pull_" + n + "_to", to ? *to : z/(float)v.size());
         float mean = 0; int many = 0; for (const Fibre& f : v) for (const Fibre::K& q : f.k) { mean += 2*q.rz; ++many; } mean /= std::max(1, many);      // a sheet tells the mesh how fine it is
         Vec3 lo, hi; const Field f = meat(std::move(v), blend, lo, hi); const size_t before = b.parts.size();
@@ -91,8 +106,8 @@ struct Maker {
 };
 inline std::vector<Fibre> join(std::vector<Fibre> a, const std::vector<Fibre>& c) { a.insert(a.end(), c.begin(), c.end()); return a; }
 
-inline void muscles(Body& b) {
-    Maker M(b); const HeadFrame& h = M.h; const bool f = b.who.female; const int H = b.rig.head, N = b.rig.neck; const float s = M.strong, g = M.mimic, j = M.chew;
+inline void muscles(Body& b, const Mover* move = nullptr) {
+    Maker M(b); M.move = move; if (move) M.tense = saturate(std::max(M.tense, move->m.neck)); auto went = [move](Vec3 p, float share) { return move ? (*move)(p, share) : p; }; const HeadFrame& h = M.h; const bool f = b.who.female; const int H = b.rig.head, N = b.rig.neck; const float s = M.strong, g = M.mimic, j = M.chew;
     const auto sk = skull::head(b.who);
     // what face muscles lie on: the bones, the wall of teeth between the jaws, the eyeball under the lids
     const Vec3 eye = b.at("eye"); const float slim = f ? .85f : 1.f; auto W = [slim,f](float x, float y, float z) { return Vec3(x*slim, y, f && y > 1 ? z*.93f - .001f : z); };      // a woman's neck is slimmer than her jaw is, from side to side and from front to back (y > 1: a place; else a step from one)
@@ -150,7 +165,7 @@ inline void muscles(Body& b) {
       Row edge = M.head({{2,-88+up,81},{12,-86+up,76},{22-in,-79+up,64},{31-in,-70+up,50},{38-in,-62+up,36}}), mid; const Row end = { hy+W(.001f,-.002f,.001f), hy+W(.003f,-.002f,.001f), hy+W(.006f,-.002f,0), hy+W(.010f,-.001f,-.003f), hy+W(.013f,0,-.007f) };
       for (int i = 0; i < 5; ++i) mid.push_back(lerp(edge[i], end[i], .5f) + W(0,-.003f,0)); M.add("mylohyoid", H, bundle({edge, mid, end}, 9, l, Lay{}), l.blend); }
     { const float k = lerpf(1,s,.6f); const Vec3 a = h.toWorld(Vec3(47,-9,-24)), c = hy + W(.015f,.005f,-.007f), e = h.toWorld(Vec3(6,-93+up,80)); auto K = [&](Vec3 p, float rx, float rz) { return Knot{p, rx*k, rz*k}; };
-      const Strand t({ K(a,.0035f,.003f), K(lerp(a,c,.35f)+W(.001f,-.003f,0),.005f,.0042f), K(lerp(a,c,.72f)+W(.001f,-.004f,0),.0038f,.0034f), K(c,.0015f,.0015f), K(lerp(c,e,.3f)+W(0,-.004f,0),.0045f,.003f), K(lerp(c,e,.65f)+W(0,-.0045f,0),.0062f,.0036f), K(e,.004f,.002f) }, Vec3(1,0,0), 6);
+      const Strand t({ K(a,.0035f,.003f), K(went(lerp(a,c,.35f)+W(.001f,-.003f,0),0),.005f,.0042f), K(went(lerp(a,c,.72f)+W(.001f,-.004f,0),0),.0038f,.0034f), K(went(c,0),.0015f,.0015f), K(went(lerp(c,e,.3f)+W(0,-.004f,0),.3f),.0045f,.003f), K(went(lerp(c,e,.65f)+W(0,-.0045f,0),.65f),.0062f,.0036f), K(went(e,1),.004f,.002f) }, Vec3(1,0,0), 6);
       const int two[2] = { H, H }; addStrand(b, "digastric", Layer::Muscle, two, t); b.mark("pull_digastric_from", c); b.mark("pull_digastric_to", e); }
     { Look l; l.thick = .0023f*s; l.tendon = .7f; l.blend = .0011f; l.peak = .4f; grown(l); l.held = 1.1f;
       M.add("sternohyoid", N, bundle({ Row{notch+W(.006f,-.004f,-.006f), sc+W(-.004f,-.002f,-.007f), sc+W(.004f,-.001f,-.007f)}, Row{W(.007f,lerpf(notch.y,la.y,.45f),lerpf(notch.z,la.z,.45f)-.004f), W(.014f,lerpf(notch.y,la.y,.45f),.036f), W(.021f,lerpf(notch.y,la.y,.45f),.030f)}, Row{la+W(.006f,-.010f,.002f), la+W(.014f,-.010f,-.006f), la+W(.021f,-.010f,-.015f)}, Row{hy+W(.002f,-.004f,-.001f), hy+W(.008f,-.004f,-.003f), hy+W(.014f,-.003f,-.007f)} }, 6, l, Lay{&hard, .0004f, false}), l.blend); }
