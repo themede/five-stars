@@ -183,6 +183,8 @@ public:
     void  setFeel(const GroundFeel& f) { m_feel = f; }
     void  setSurface(Surface s) { m_feel = groundFeel(s); }
     const GroundFeel& feel() const { return m_feel; }
+    // Something on the ground to step over, this frame: no rolling walk, look at the feet.
+    void  stepCarefully() { m_careful = 1.0f; }
 
     // Per-foot height. Without this both soles sit on one plane, so a slope
     // or a kerb is walked as if it were flat. The callback is the same
@@ -328,6 +330,7 @@ private:
     // The run of this body at this speed, worked out by planRun().
     float m_run = 0.0f;            // 0 = walks, 1 = runs
     // The walk forward, worked out by planWalk().
+    float m_careful = 0.0f;        // there is something at his feet, 1 to 0
     float m_walkIn = 0.0f, m_walk = 0.0f;         // how much of one there is; the second is what a run leaves of it
     float m_tick = 0.0f;         // cycles a second the clock runs at: the cadence, but for the first step
     int   m_firstStep = -1;      // the leg that sets off out of a stand, while it is in the air

@@ -425,9 +425,15 @@ void Locomotion::planWalk(const CharacterState& cs, float dt) {
     const float want = smoothstep01((v - 0.25f) / 0.55f) * smoothstep01((along - 0.70f) / 0.22f)
                      * (1.0f - cs.crouch) * (1.0f - m_limp) * (1.0f - m_b.toddle)
                      * (1.0f - smoothstep01((tread / m_k - 0.04f) / 0.08f))
+                     // On ice nobody lands on the heel, and over somebody on the ground
+                     // the feet are lifted and put down flat.
+                     * (1.0f - smoothstep01((m_feel.slip - 0.10f) / 0.15f)) * (1.0f - m_careful)
                      // Turning on his heel a man puts his feet round each other with care.
                      * (1.0f - smoothstep01((std::max(turnSharpness(cs), 0.8f * std::fabs(cs.turnError)) - 0.25f) / 0.45f));
-    m_walkIn = moveTowards(m_walkIn, m_moving ? want : 0.0f, 6.0f / m_b.vel * dt);
+    m_careful = std::max(m_careful - 4.0f * dt, 0.0f);
+    // Pushed along with nowhere to go himself he catches his balance, he does not stroll.
+    const float goes = cs.hasInput ? want : std::min(want, m_walkIn);
+    m_walkIn = moveTowards(m_walkIn, m_moving ? goes : 0.0f, 6.0f / m_b.vel * dt);
     m_walk = m_walkIn * (1.0f - m_run);
 }
 
@@ -552,7 +558,7 @@ float Locomotion::dutyFor(const Leg& leg) const {
 Vec3 Locomotion::idlePlant(const Leg& leg, const CharacterState& cs) const {
     Vec3 fwd = yawFwd(cs.yaw), right = yawRight(cs.yaw);
     float lateral = leg.sideSign * (m_rig->hipHalfWidth +
-                    (cfg.stanceWidth + lerpf(0.022f, 0.060f, cs.crouch)) * m_b.hip) * m_b.width;
+                    (cfg.stanceWidth + lerpf(0.036f, 0.060f, cs.crouch)) * m_b.hip) * m_b.width;
     float stagger = leg.sideSign * m_ahead * lerpf(0.063f, 0.030f, cs.crouch) * m_k;
     Vec3 p = cs.pos + right * lateral + fwd * stagger;
     p.y = plantYAt(p);
@@ -662,7 +668,7 @@ Vec3 Locomotion::predictPlant(const Leg& leg, const CharacterState& cs, float ti
         const float rest = 1.0f - smoothstep01((lengthXZ(cs.velocity) / m_vk - 0.35f) / 1.10f);
         const float front = std::max(m_legs[1 - leg.side].localFwd, 0.0f) > 0.10f * m_k ? -1.0f : 1.0f;
         const Vec3 stand = p + fwd * (front * 0.063f * m_k)
-                         + right * (leg.sideSign * 0.85f * (m_rig->hipHalfWidth + (cfg.stanceWidth + 0.022f) * m_b.hip) * m_b.width);
+                         + right * (leg.sideSign * 0.85f * (m_rig->hipHalfWidth + (cfg.stanceWidth + 0.036f) * m_b.hip) * m_b.width);
         plant = lerp(plant, stand, rest);
     }
     plant.y = plantYAt(plant);
@@ -878,8 +884,8 @@ void Locomotion::chooseSteppingLeg(const CharacterState& cs, float dt, float lp[
     }
     if (best >= 0) {
         const Leg& other = m_legs[1 - best];
-        // A man at rest never has both feet off the ground, unless he is spun round.
-        if (other.swinging && other.swingT < 0.60f && (bestScore < 0.22f || std::fabs(cs.angVel) < 1.5f))
+        // A man at rest never has both feet off the ground, unless he is spun round or pushed.
+        if (other.swinging && other.swingT < 0.60f && bestScore < 0.27f)
             best = -1;
     }
     if (best >= 0) {
