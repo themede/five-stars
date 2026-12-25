@@ -44,6 +44,8 @@ struct Variation {
     float ribDepth = 0, ribWidth = 0, waist = 0, pelvis = 0;   // pelvis: flare of the wings
     float boneThick = 0;                                 // slender .. heavy bones, everywhere
     float hands = 0, feet = 0;                           // breadth and thickness, not length
+    // no face is even; mm to the left (+) or right, applied by uneven() in person.h, not by the regions
+    float noseBend = 0, jawShift = 0, eyeLevel = 0, cheekUneven = 0;
     float calf = 0, buttocks = 0, breast = 0, belly = 0; // where this person carries muscle and fat
 };
 inline float vary(float mean, float sd, float z) { return mean + sd*clampf(z, -2.5f, 2.5f); }
@@ -53,6 +55,9 @@ struct Who {
     BodyShape shape;                                     // muscle by group 0 .. 2 and fat 0 .. 2: src/anim/BodyShape.h
     float age    = 30;                                   // years; grown people 18 .. 90 first, children after the join
     Variation v;
+    // How hard each group pulls, 0 slack .. 1 full. A tense belly is shorter and thicker
+    // with the same volume, its tendon stands out. Bones do not move: the pose is the rig's.
+    float tense[kMuscleGroups] = {};
 };
 struct Part {
     std::string name; Layer layer; int bone;             // bone: rig index it is rigid to (a muscle: the one it moves)

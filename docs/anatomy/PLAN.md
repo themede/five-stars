@@ -61,7 +61,7 @@ trapezius is the trunk's, the deltoid the arm's. The other end is reached throug
    request under `## Wiring` in your document.
 4. Author on +X and mirror with `Body::pair`. A field is negative inside, about metric near the surface, and its box
    holds all of it. Read `b.who` for sex and `shape` (`src/anim/BodyShape.h`: `shape.muscle[group]`, `shape.fat`): a woman is not a scaled man (pelvis, ribs, jaw, brow, shoulders).
-   All four corners (muscle, fat at 0 and 2) and figures 1 to 7 must give a sound person.
+   All four corners (muscle, fat at 0 and 2) and figures 1 to 7 must give a sound person, slack and tense (`-tense`), at 20 and at 75 years.
 5. Look at the sheet after each change that matters, from the front, side and back. Compare with anatomical plates
    from knowledge or the web; do not copy meshes or pictures into the project. Numbers alone passed the last bad head.
 6. The computer is shared by many sessions: the graphics card is nearly full. One heavy command at a time, end only
@@ -122,6 +122,11 @@ Muscles and bones have to leave room for the fat and 2 mm of skin inside these g
    rounds; it ends when a round finds no heavy fault.
 4. **Review in the game**: frames by day and night, close, walking and in a crowd, beside the present people.
 
+5. **Show the user** (asked on 25 December), only after the last review and its improvements: was and now side by side, same
+   camera, light, place and size, frames **of the game** and not of the studio. "Was" is the build of 73a1db5 with its shipped
+   people, "now" is the new one. Face from front, three quarters and side, by day and at night; eyes and mouth close; whole
+   figure from front, side and back; walking; then different people, figures 1 to 7, 20 and 75 years. Under it in plain
+   words: what got better, what did not, what is still weak, what it costs in frame time. No picture is chosen to flatter.
 What the variety review asks: are twelve skulls told apart without skin and hair; do long and round heads, narrow and wide
 jaws, high and flat noses all look like living people; does nobody look like a scaled copy; do 1.50 m and 2.00 m, thin and
 stout, 20 and 75 years hold up through `BodyPlan` and `BodyFit`? Children need their own skull (large vault, small face,
@@ -148,6 +153,23 @@ the NPCs. One vocabulary, `src/anim/BodyShape.h`: ten muscle groups 0 .. 2, fat 
 
 Done when: one person goes from thin to stout to bodybuilder and back without a jump, tear or clothes cut through;
 figures 1 to 7 of both sexes are told apart at 15 m; weight on the scales agrees with the volume of the body within 5%.
+
+## 10. Bodies that live (the user, 25 December)
+
+| What | How | Who |
+| --- | --- | --- |
+| **Muscles at work** | `Who::tense[group]` 0 .. 1: the belly shortens and thickens at the same volume, the tendon stands out. Each region builds it; anat-skin stores one tense shape per group; in the game the bend of the joint and the load drive it, near people only | regions, anat-skin, then lead |
+| **Soft flesh** | belly, breast, buttocks, thighs and cheeks lag behind the bones; amount from `fat`, almost nothing on a dry body; steady from 15 fps up | `anat-living` |
+| **Weight in the gait** | stout: wider stance, sway, shorter step; bodybuilder: arms held off, heavy turn; thin: light step; old: stoop, short step | `anat-carriage` |
+| **Age** | `Who::age`: bone and flesh in the regions (thin lips, longer nose and ears, sagging lids and cheeks, thin hands), folds in anat-skin along the pull of the face muscles, grey hair and fine wrinkles with the maps (section 7, steps 5 and 6) | all |
+| **Living skin** | blush and sweat from effort, pallor and goosebumps from cold, tan, veins on dry and trained bodies | `anat-living` |
+
+Own files: `anat-carriage`: `src/anim/Carriage.*`, `tests/carriage*.cpp`, `docs/anatomy/carriage.md`. `anat-living`:
+`src/anim/SoftFlesh.*`, `src/game/SkinState.*`, `shaders/living.hlsli`, `shaders/skinned.hlsl`, `shaders/pbr.hlsli`,
+`tests/soft_flesh*.cpp`, `tests/skin_state*.cpp`, `docs/anatomy/living.md`.
+
+**No even faces.** Regions build an even person and mirror it. `uneven()` in `person.h` then shifts the finished vertices by a
+millimetre or two (nose, jaw, height of the eyes, cheek); seed 0 stays even. Whoever makes a final mesh applies it.
 
 Risks: a field body can look like a flayed figure under a thin skin (the fat layer decides, so anat-skin starts at once
 on stand-ins); steps 3 and 7 are the most work; the repaired heads on `gfx/face` are the fallback if the new head is late.
