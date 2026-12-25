@@ -85,8 +85,12 @@ player (id -1) and of everybody within 14 m, each frame. `-keys` and `-at` had s
   Started 10-30 cm further away the old walk fails such rows too (shins 0.037-0.050).
 - `people_run`, a man falling in front of a jogger: he keeps 0.279 of his way, limit 0.30, before 0.569. Moved in time by
   0.1-0.4 s it is 0.51-0.70, as before; the old walk was not seen to fail it.
-- `touch_fist` (red before too): the fist goes 0.033 m deep, before 0.028; `touch_contact` has 13 red rows, before 10;
-  `body_hits` 14, before 13. Nobody looked for the reason.
+- `touch_contact`, `body_hits`: looked into on 25 December, start moved by 7-10 cm at a time, old walk against new.
+  Leaning on each other fails 31 times instead of 40, six in a huddle 15 instead of 19: more red rows were one start.
+  The late bullet is 1 shot in 360, the old walk had later ones (0.100 s against 0.067).
+  **Real:** past the shoulder of somebody who stands (30 cm off the line, 60 fps) a walker was held up in 7 of 14 meetings
+  instead of 1. Two forearms that hang met head on, and `armGive` lets no arm swing back past its own thigh. The branch
+  `claude/people-bump-eb184c` lets nobody stick at a shoulder: 0 of 14 there with this walk.
 - Turning straight back at a walk, both feet are off the ground for one frame.
 
 ## The run
