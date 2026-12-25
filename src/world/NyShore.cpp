@@ -1,7 +1,7 @@
 // NyShore.cpp - Halcyon Shore put together: the ground it stands on, the gate, what is
 // seen behind it, and the one mover for all that turns. See NyShore.h.
 #include "NyShoreMove.h"
-#include "NyFinish.h"
+#include "NyFinishUse.h"
 
 namespace pm {
 namespace nyshore {

@@ -95,6 +95,24 @@ bool Traffic::createMeshes(Renderer& r) {
             CarBody::CityModel model;
             const Vec3 white(1, 1, 1);
             CarBody::buildCityModel((CarKind)k,sp,white,false,model);
+            if (k == (int)CarKind::Hatchback) {
+                SimpleMeshData shell = model.shell, metal = model.metal, pane, door, trim, doorPane;
+                for (int i = 0; i < PanelCount; ++i)
+                    append(i == PanelDoorR || i == PanelMirrorR ? door : shell, model.panel[i], white);
+                for (int i = 0; i < GlassCount; ++i) {
+                    append(i == GlassSideR ? trim : metal, model.glass[i], white);
+                    append(i == GlassSideR ? doorPane : pane, model.clear[i], white);
+                }
+                for (const auto& part : model.lamp) append(metal,part,white);
+                auto mesh = [&](const SimpleMeshData& d) { return d.idx.empty() ? GpuMesh() : r.createSimpleMesh(d.verts, d.idx); };
+                km.openBody = mesh(shell);
+                km.openChrome = mesh(metal);
+                km.openClear = mesh(pane);
+                km.door = mesh(door);
+                km.doorTrim = mesh(trim);
+                km.doorClear = mesh(doorPane);
+                km.doorPin = Vec3(0.44f * sp.bodyWidth, 0, CarBody::cityDoor((CarKind)k, sp, false).hingeZ);
+            }
             for (const auto& part : model.panel) append(model.shell,part,white);
             for (const auto& part : model.glass) append(model.metal,part,white);
             for (const auto& part : model.lamp) append(model.metal,part,white);
@@ -126,6 +144,8 @@ void Traffic::releaseMeshes() {
         m_mesh[k].chrome.release();
         m_mesh[k].cabin.release();
         m_mesh[k].clear.release();
+        for (GpuMesh* m : { &m_mesh[k].openBody, &m_mesh[k].openChrome, &m_mesh[k].openClear,
+                            &m_mesh[k].door, &m_mesh[k].doorTrim, &m_mesh[k].doorClear }) m->release();
         for (int i = 0; i < WheelCount; ++i) m_mesh[k].assetWheel[i].release();
         m_mesh[k].useAsset = false;
         m_mesh[k].useAssetWheels = false;
@@ -138,7 +158,7 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
                       CarKind kind, const Vec3& pos, float yaw, float steer,
                       float wheelSpin, const Vec3& paint,
                       float brakeLight, float damage,
-                      float clock, float blinker, float pitch) const {
+                      float clock, float blinker, float pitch, float rightDoor) const {
     const int ki = (int)kind;
     if (ki < 0 || ki >= (int)CarKind::Count) return;
     const KindMesh& km = m_mesh[ki];
@@ -166,7 +186,11 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
     const Vec3 tint = km.useAsset
         ? Vec3(1, 1, 1) * (1.0f - 0.30f * damage)
         : paint * (1.0f - 0.30f * damage);
-    r.drawStatic(km.body, body, tint, shadowPass);
+    const bool open = rightDoor > 1.0e-3f && km.door.indexCount > 0;
+    const Mat4 leaf = matTranslate(km.doorPin * -1.0f) *
+                      matFromQuatPos(Quat::axisAngle(Vec3(0, -1, 0), rightDoor), km.doorPin) * body;
+    r.drawStatic(open ? km.openBody : km.body, body, tint, shadowPass);
+    if (open) r.drawStatic(km.door, leaf, tint, shadowPass);
 
     if (km.chrome.indexCount > 0) {
         if (!shadowPass) {
@@ -177,7 +201,8 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
             r.setMaterial(chrome);
             r.setSurface(nullptr);
         }
-        r.drawStatic(km.chrome, body, Vec3(1, 1, 1) * (1.0f - 0.20f * damage), shadowPass);
+        r.drawStatic(open ? km.openChrome : km.chrome, body, Vec3(1, 1, 1) * (1.0f - 0.20f * damage), shadowPass);
+        if (open && km.doorTrim.indexCount) r.drawStatic(km.doorTrim, leaf, Vec3(1, 1, 1), shadowPass);
         if (!shadowPass) {
             Material mat;
             mat.roughness = lerpf(0.38f, 0.72f, damage);
@@ -213,7 +238,8 @@ void Traffic::drawCar(Renderer& r, bool shadowPass, const Vec3& viewPos,
         }
     }
 
-    if (!shadowPass && !wrecked) r.queueGlass(km.clear, body);
+    if (!shadowPass && !wrecked) r.queueGlass(open ? km.openClear : km.clear, body);
+    if (!shadowPass && open) r.queueGlass(km.doorClear, leaf);
     if (!shadowPass) r.setSurface(nullptr);
     if (shadowPass || dist > 95.0f || m_lampMesh.indexCount == 0 || km.useAsset) return;
     const bool flash = std::fmod(clock, 0.72f) < 0.38f;

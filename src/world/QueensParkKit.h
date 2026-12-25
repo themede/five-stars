@@ -2,7 +2,7 @@
 // ground a park is laid on, what stands along any path, and the few numbers that the
 // still half and the moving half must agree on.
 #pragma once
-#include "NyFinish.h"
+#include "NyFinishUse.h"
 #include "NyParkPlan.h"
 #include "QueensKit.h"
 

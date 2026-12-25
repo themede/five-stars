@@ -300,7 +300,8 @@ public:
                  CarKind kind, const Vec3& pos, float yaw, float steer,
                  float wheelSpin, const Vec3& paint,
                  float brakeLight = 0.0f, float damage = 0.0f,
-                 float clock = 0.0f, float blinker = 0.0f, float pitch = 0.0f) const;
+                 float clock = 0.0f, float blinker = 0.0f, float pitch = 0.0f,
+                 float rightDoor = 0.0f) const;       // radians open; the cab's kind only
     // How far away the last car is drawn.
     float drawFar = 180.0f;
     // A city with cars of its own: picks one for a newcomer and gives its size (the seed, the
@@ -402,6 +403,9 @@ private:
         float   cgHeight = 0.5f;
         bool    useAsset = false;
         bool    useAssetWheels = false;
+        // The same car in two pieces, for when its right front door is open.
+        GpuMesh openBody, openChrome, openClear, door, doorTrim, doorClear;
+        Vec3    doorPin;
     };
     KindMesh m_mesh[(int)CarKind::Count];
     GpuMesh  m_lampMesh;                 // one lens, drawn per lamp

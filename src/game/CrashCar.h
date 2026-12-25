@@ -19,6 +19,7 @@
 #include "../damage/Debris.h"
 #include "../phys/CarHybrid.h"
 #include "../phys/CarParts.h"
+#include "CarBody.h"
 #include "CrashShell.h"
 #include "VehicleSkin.h"
 
@@ -69,6 +70,9 @@ public:
     bool lamp(bool head, bool left, Vec3& at, Vec3& dir) const;
     // The driver's hand on a front door: radians open.
     void door(bool left, float angle);
+    // What a hand and a foot need of a front door, body space, shut. False: this
+    // vehicle has no door there that turns on a hinge.
+    bool doorway(bool left, CarBody::CityDoor& out, Vec3& hinge, Vec3& axis, float& open) const;
     // The rim, turned from upright and square to the car.
     void rim(const Quat& q);
     // The middle of the rim and what is over the driver's head, car space.
