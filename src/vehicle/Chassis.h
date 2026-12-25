@@ -199,6 +199,8 @@ struct WheelState {
     float fx = 0.0f, fy = 0.0f;        // N in the contact plane
     float skid = 0.0f;                 // 0..1 past the grip limit: smoke, marks, noise
     bool  contact = false;
+    float afloat = 0.0f;               // 0 the tread is on the road .. 1 aquaplaning
+    float waterDrag = 0.0f;            // N the water in its way takes
 
     // 1 = up, 0 = running on the rim. A flat tyre is not a special case in the
     // model: it is a smaller, softer, draggier tyre, and everything that makes
@@ -348,6 +350,12 @@ public:
     // same GroundFeel::sink the feet already read. A crate still wins
     // when it is the higher surface - you do not sink into a box.
     void setWheelSink(int i, float s) { m_wheelSink[i] = clampf(s, 0.0f, 0.20f); }
+    // Millimetres of street water this corner is going through (world/StreetWater.h).
+    // Its film is Weather::traction()'s; this is what stands. 0 = no part of it runs.
+    void setWheelWater(int i, float mm) { m_wheelWater[i] = clampf(mm, 0.0f, 120.0f); }
+    float wheelWater(int i) const { return m_wheelWater[i]; }
+    // The speed at which that corner floats on `mm` of water, m/s.
+    float aquaplaneSpeed(int i, float mm) const;
     float wheelGrip(int i) const { return m_wheelGrip[i]; }
     float wheelSink(int i) const { return m_wheelSink[i]; }
     void setWind(const Vec3& w) { m_wind = w; }
@@ -576,6 +584,7 @@ private:
     float m_wheelGrip[kMaxWheels] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
     float m_wheelRoll[kMaxWheels] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
     float m_wheelSink[kMaxWheels] = {};
+    float m_wheelWater[kMaxWheels] = {};     // mm
     Vec3  m_wind;
     float m_waterY = -1.0e9f;
     float m_waterRho = 1025.0f;

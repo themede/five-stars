@@ -169,6 +169,9 @@ bool Traffic::addCar(const LaneRef& lane, float s, bool primed) {
     c.wheelBase   = sp.wheelbase;
     c.wheelRadius = sp.tyre.radius;
     c.mass        = sp.mass;
+    c.track       = 0.5f * (sp.trackFront + sp.trackRear);
+    c.tyreWidth   = sp.tyre.width;
+    c.toFront     = sp.wheelbase * (1.0f - clampf(sp.frontWeight, 0.2f, 0.8f));
 
     c.aggression = rnd01();
     c.reckless   = rnd01() < cfg.recklessFrac;
@@ -559,14 +562,21 @@ float Traffic::idm(const TrafficCar& c, const Ahead& a, float desired) const {
         // headway rather than the reflexes - that is what people actually do.
         const float spook = (c.scare > 0.0f) ? 1.35f : 1.0f;
         const float T = cfg.headway * (1.35f - 0.7f * c.aggression) *
-                        lerpf(1.45f, 1.0f, m_grip) * spook * std::max(c.will.gap, 0.75f);
+                        lerpf(1.45f, 1.0f, m_grip) * lerpf(1.0f, cfg.wetHeadway, m_wet) * spook * std::max(c.will.gap, 0.75f);
         const float dv = v - a.speed;
-        const float brake = 2.0f * std::sqrt(cfg.accelMax * cfg.brakeComf);
+        const float brake = 2.0f * std::sqrt(cfg.accelMax * brakePlan());
         const float want = cfg.minGap + std::max(c.will.room, 0.0f) + std::max(0.0f, v * T + v * dv / brake);
         const float gap = std::max(a.gap, 0.35f);
         acc -= cfg.accelMax * sq(want / gap);
     }
     return acc;
+}
+
+// Nobody stops harder than their tyres. Dry, brakeMax is the whole of it.
+float Traffic::brakeMost(const TrafficCar& c) const {
+    if (m_wet <= 0.0f && c.afloat <= 0.0f) return cfg.brakeMax;
+    const float road = cfg.brakeMax * m_grip * (1.0f - c.afloat);
+    return std::max(lerpf(cfg.brakeMax, road, saturate(std::max(m_wet, c.afloat) * 4.0f)), 0.8f);
 }
 
 void Traffic::think(int i, float dt) {
@@ -619,6 +629,15 @@ void Traffic::think(int i, float dt) {
     c.scare = std::max(0.0f, c.scare - dt);
     float desired = std::min(c.desiredSpeed, m_net->laneSpeed(c.lane) * 1.25f) *
                     lerpf(0.68f, 1.0f, m_grip);
+    if (m_wet > 0.0f || m_rain > 0.0f)       // the timid lift off twice as much as the pushy
+        desired *= 1.0f - ((1.0f - cfg.wetSpeed) * m_wet + (1.0f - cfg.rainSpeed) * m_rain) * (1.4f - 0.8f * c.aggression);
+    // Nobody drives into deep water at full speed if they saw it in time.
+    if (c.puddleMM > cfg.deepMM && !c.reckless) {
+        const float cap = lerpf(11.0f, 6.5f, saturate((c.puddleMM - cfg.deepMM) / 25.0f));
+        const float room = std::max(c.puddleGap - c.halfLength, 0.0f);
+        // Never a stamp on the brakes for it: a car already in it lifts off.
+        desired = std::min(desired, std::max(std::sqrt(sq(cap) + 2.0f * 1.8f * room), 0.93f * c.speed));
+    }
     if (c.scare > 0.0f) desired *= 0.82f;
     desired = std::min(desired * clampf(c.will.pace, 0.2f, 1.3f), std::max(c.will.cap, 0.5f));
     // Down to the speed of a slower road before it starts: off a highway onto
@@ -633,7 +652,7 @@ void Traffic::think(int i, float dt) {
     } else if (c.nextLane.valid() && c.turnCap < desired) {
         // Arrive at the corner already down to its speed: v^2 = cap^2 + 2 b d.
         const float d = std::max(toEnd, 0.1f);
-        desired = std::min(desired, std::sqrt(sq(c.turnCap) + 2.0f * cfg.brakeComf * d));
+        desired = std::min(desired, std::sqrt(sq(c.turnCap) + 2.0f * brakePlan() * d));
     }
     // Ease off toward a crossing. Not a stop - the stop is for a body in it -
     // just the lift off that gives somebody at the kerb a gap they can read.
@@ -689,7 +708,7 @@ void Traffic::think(int i, float dt) {
             // the reckless ones pick wrong.
             const float left = m_net->lightRemaining(n, c.lane.link);
             const bool clears = c.speed * left > toEnd + c.halfLength;
-            const float stopping = sq(c.speed) / (2.0f * cfg.brakeComf);
+            const float stopping = sq(c.speed) / (2.0f * brakePlan());
             stop = !clears && toEnd > stopping * 0.75f;
             if (c.reckless && !clears && toEnd < stopping * 1.8f && c.speed * (left + 0.5f) > toEnd) stop = false;
         }
@@ -738,7 +757,7 @@ void Traffic::think(int i, float dt) {
         // are for. The second is given way to only by somebody who can still
         // stop tidily, which is both the law and what people do.
         if (const Crossing* x = crossingOn(n, c.lane.link)) {
-            const float stopping = sq(c.speed) / (2.0f * cfg.brakeComf);
+            const float stopping = sq(c.speed) / (2.0f * brakePlan());
             if (x->busy()) { stop = true; lineBack = 1.8f + std::max(c.will.shy, 0.0f); }
             // Somebody merely waiting to cross is given way to where there is
             // nothing else to arrange it - and only there. At a signalled
@@ -834,7 +853,7 @@ void Traffic::think(int i, float dt) {
     // a green light into a two second sulk while the number climbs back.
     if (c.speed < 0.05f) c.accel = std::max(c.accel, 0.0f);
 
-    float pedal = clampf(acc, -cfg.brakeMax, cfg.accelMax);
+    float pedal = clampf(acc, -brakeMost(c), cfg.accelMax);
     if (pedal > 0.0f) pedal *= clampf(c.will.foot, 0.3f, 1.3f);
     if (c.will.shut) pedal = c.speed > 0.3f ? std::min(pedal, -cfg.brakeComf * 0.7f) : -0.5f;
     if (c.speed < 0.25f && pedal > 0.0f) {
@@ -962,6 +981,7 @@ void Traffic::advance(int i, float dt) {
     TrafficCar& c = m_cars[i];
 
     c.speed = std::max(0.0f, c.speed + c.accel * dt);
+    if (c.wading > 0.0f) c.speed = std::max(0.0f, c.speed - std::min(c.wading * dt, 0.25f * c.speed));
     const float ds = c.speed * dt;
     c.s += ds;
     c.wheelSpin += ds / std::max(c.wheelRadius, 0.05f);
@@ -1129,7 +1149,7 @@ void Traffic::driveWreck(int i, float dt) {
     const Vec3 gXZ(gTan.x, 0.0f, gTan.z);
     GroundFeel feel;
     if (m_ground) feel = m_ground->sample(c.pos.x, c.pos.z).feel;
-    const float mu = clampf(combinedTraction(m_grip, feel) * 0.78f, 0.06f, 1.10f);
+    const float mu = clampf(combinedTraction(m_grip, feel) * 0.78f * (1.0f - c.afloat), 0.06f, 1.10f);
     const float hold = mu * kG * std::max(n.y, 0.15f);
 
     c.vel += gXZ * dt;

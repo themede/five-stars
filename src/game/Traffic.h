@@ -42,10 +42,15 @@
 #include "../world/Sidewalks.h"
 #include "../vehicle/Chassis.h"
 #include "DriversWill.h"
+#include "CarRain.h"
 
 namespace pm {
 
 class Ground;
+class StreetWater;
+
+// `who` of a traffic wheel's WaterHit: this, plus its place in the list this frame.
+constexpr int kTrafficWaterId = 1000;
 
 // Something that is not a traffic car but that a traffic car still has to brake
 // for: the player's car, a body in the road, a prop. The game fills these in
@@ -164,6 +169,17 @@ struct TrafficCar {
     float steer = 0.0f;         // front wheel angle, radians, for the render
     float brakeLight = 0.0f;    // 0..1
 
+    // ---- in the rain (TrafficWater.cpp) -------------------------------------
+    float track = 1.55f, tyreWidth = 0.21f;
+    float toFront = 1.3f;       // centre of mass to the front axle
+    Vec3  wheelWas[4];          // where each stood last frame ...
+    bool  rolled = false;       // ... if it did
+    float wading = 0.0f;        // m/s^2 the water in front of the wheels takes
+    float afloat = 0.0f;        // 0..1 of the grip gone to standing water
+    float puddleMM = 0.0f;      // the deepest the driver sees ahead, and how far off
+    float puddleGap = 0.0f;
+    BodyWater wet;              // on the body, for CarRain
+
     // ---- once it has gone wrong ---------------------------------------------
     Vec3  vel;                  // free body velocity while wrecked
     float yawRate = 0.0f;       // rad/s, + = right. On the rail it is the path's
@@ -214,6 +230,14 @@ struct TrafficSettings {
     float accelLag = 5.5f;      // 1/s
     float reactMin = 0.35f;
     float reactMax = 1.05f;
+
+    // A wet road, on top of what the grip already says. Nobody measures grip:
+    // they see the shine and the spray, go slower, and leave more room.
+    float wetSpeed   = 0.92f;   // of the speed they would like
+    float rainSpeed  = 0.92f;   // ... in a downpour, for what they cannot see
+    float wetHeadway = 1.45f;   // times the gap
+    float wetBrake   = 0.65f;   // times the braking they plan with: earlier, softer
+    float deepMM     = 12.0f;   // what is worth slowing down for
 };
 
 class Traffic {
@@ -240,6 +264,15 @@ public:
     // multiplies it, so ice is a longer slide rather than the same
     // 7.5 m/s^2 the dry town used to get for free.
     void setGrip(float g) { m_grip = clampf(g, 0.25f, 1.0f); }
+
+    // How wet the road looks and how hard it rains, both 0..1. Zero is the dry
+    // town to the last digit.
+    void setRain(float wet, float rain) { m_wet = saturate(wet); m_rain = saturate(rain); }
+    // After update(): every wheel near the camera goes through the water it has
+    // under it, and leaves the drivers what they will meet.
+    void wade(StreetWater& w, float dt);
+    // The water on the bodies near the eye (TrafficRender.cpp).
+    void queueRain(CarRain& layer, const Vec3& eye, const Renderer& r) const;
 
     // The height field a wreck has left the rail onto. On the lane a car sits
     // on the road; off it the box follows the same ground the feet and the
@@ -374,6 +407,8 @@ private:
     bool  laneChangeSafe(int me, const LaneRef& target) const;
     Ahead scanObstacles(int me) const;
     float idm(const TrafficCar& c, const Ahead& a, float desired) const;
+    float brakePlan() const { return cfg.brakeComf * lerpf(1.0f, cfg.wetBrake, m_wet); }
+    float brakeMost(const TrafficCar& c) const;          // ... and what the tyres have
 
     // The crossing on this approach, if there is one and it is in use. Handed
     // back as a distance to stop at, so the caller can hand it to the IDM the
@@ -386,6 +421,7 @@ private:
     const std::vector<TrafficObstacle>* m_obs = nullptr;
     const std::vector<Crossing>* m_cross = nullptr;
     float m_grip = 1.0f;
+    float m_wet = 0.0f, m_rain = 0.0f;
     float (*m_height)(void*, float, float) = nullptr;
     void* m_heightUser = nullptr;
     const Ground* m_ground = nullptr;
@@ -414,6 +450,7 @@ private:
         // The same car in two pieces, for when its right front door is open.
         GpuMesh openBody, openChrome, openClear, door, doorTrim, doorClear;
         Vec3    doorPin;
+        Windscreen screen;
     };
     KindMesh m_mesh[(int)CarKind::Count];
     GpuMesh  m_lampMesh;                 // one lens, drawn per lamp

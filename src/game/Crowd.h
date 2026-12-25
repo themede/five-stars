@@ -35,6 +35,7 @@
 #include "../anim/Skeleton.h"
 #include "../touch/Underfoot.h"
 #include "Pedestrian.h"
+#include "WetBody.h"
 
 namespace pm {
 
@@ -169,6 +170,9 @@ struct Actor {
     Vec3  glanceAt;             // who they just bumped, world
     float glanceT = 0.0f;       // seconds left looking there
 
+    // The rain: how wet they are and what they are doing about it.
+    RainMind rain;
+
     float mass() const { return phys.mass; }
     Vec3 pos() const { return ctrl.state().pos; }
     // Where a punch to the body lands on this person - it follows their size,
@@ -244,6 +248,13 @@ public:
     void setWeatherTraction(float t) { m_weatherT = clampf(t, 0.05f, 1.20f); }
     void setWind(const Vec3& airVel) { m_wind = Vec3(airVel.x, 0.0f, airVel.z); }
     void setRain(float r) { m_rain = saturate(r); }
+    // The rain and the street's water, person by person. Null, or `on` false
+    // with everybody dry: the crowd is what it was without it, to the last bit.
+    // With it setRain() is not read: a roof is over somebody, not over all.
+    void setRainWorld(const RainWorld* w) { m_wetWorld = w; }
+    // Once a frame, when every wheel and shoe has pushed its water: who was
+    // standing in the way of it.
+    void meetSpray(float dt);
 
     // Spread everybody over the pavements around a point, as a starting state.
     void populate(const Vec3& around, float radius);
@@ -375,6 +386,13 @@ private:
                     float playerRadius, float& brake, float& passBias,
                     float horizon = 3.2f) const;
     void  startFight(Actor& a, int foe, const Vec3& foePos);
+    // The rain, all in one place at the end of Crowd.cpp.
+    bool  raining() const { return m_wetWorld && m_wetWorld->on; }
+    void  feelRain(Actor& a, float dt);
+    bool  rainErrand(Actor& a, float dt, const Vec3& p, Vec3& desired, int& gait, float& stroll);
+    void  leaveShelter(Actor& a, float again);
+    float roundPuddle(Actor& a, const Vec3& dir, float pace, bool keepKerb, float dt) const;
+    void  rainArm(Actor& a, float dt);
     void  plantOnGround(Actor& a);
     bool  shapeOf(int entity, BodyShape& out);
     void  skin(Actor& a);
@@ -389,6 +407,7 @@ private:
     const Ground* m_ground = nullptr;
     float m_weatherT = 1.0f;
     float m_rain = 0.0f;
+    const RainWorld* m_wetWorld = nullptr;
     Vec3  m_wind;
     std::vector<Actor> m_actors;
     const std::vector<Obstacle>* m_obs = nullptr;

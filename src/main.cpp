@@ -228,6 +228,9 @@
 #include "world/Weather.h"
 #include "world/StreetWater.h"
 #include "world/SplashFx.h"                 // rain: sky
+#include "game/CarWater.h"      // rain: cars
+#include "game/CarRain.h"       // rain: cars
+#include "game/WetGear.h"               // rain: people
 #include "world/Water.h"
 #include "world/Fire.h"
 #include "world/Ground.h"
@@ -2223,7 +2226,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     StreetWater streetWater;
     streetWater.init(&roads, &ground);
     if (!streetWater.createTexture(gfx.device())) OutputDebugStringA("street water: no texture\n");
+    CarRain carRain;                        // rain: cars
+    if (!carRain.init(gfx)) OutputDebugStringA(("car rain: " + gfx.lastError() + "\n").c_str());
     bool  streetWaterSettle = true;         // start as the weather has left it
+    // rain: people. The street's water and the rain as people have them.
+    RainLinks rainLinks{ &streetWater, &weather };
+    RainWorld rainWorld;
+    bindRainWorld(rainWorld, rainLinks);
+    findShelterSpots(obstacles, &walk, rainWorld.spots);
+    crowd.setRainWorld(&rainWorld);
+    WetBody heroWet;
+    float heroSlid = 0.0f, heroRoofT = 0.0f;
+    bool heroRoof = false;
+    WetGear wetGear;
+    const bool wetRow = hasFlag(L"-wetpeople");
+    if (!wetGear.create(gfx)) OutputDebugStringA("rain: no umbrellas\n");
     float streetWaterFill = hasFlag(L"-puddles") ? saturate(flagValue(L"-puddles", 1.0f)) : -1.0f;
 
     // The plants hang on the same wind field the rain already uses. Asphalt,
@@ -4748,6 +4765,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (streetWaterFill >= 0.0f) { streetWater.setFill(streetWaterFill); streetWaterFill = -1.0f; }
             streetWater.update(dt, cam.position(), weather.rainRate(), weather.temperature(), len);
         }
+        refreshRainWorld(rainWorld, rainLinks, cam.position());     // rain: people
         guardAfter("weather");
         feetGround = ground.sample(hero.state().pos);
         // Whether the player is on a road in the air. Everything below reads the
@@ -4784,9 +4802,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 hero.setGroundHeight(feetGround.height);
             }
         }
-        hero.setTraction(combinedTraction(weather.traction(), feetGround.feel));
-        if (weather.rainRate() > 0.8f && !shops.umbrella())
-            hero.soak(saturate(weather.rainRate() / 22.0f) * 0.45f);
+        // rain: people. The puddle under him, not the average one; soles that come
+        // in wet slide on a floor that is not (on a wet one it is counted already).
+        const bool heroInside = driving || interiors.indoors();
+        const float heroMM = swimmer.swimming() || heroInside || heroOnDeck ? 0.0f : rainWorld.depthMM(hero.state().pos.x, hero.state().pos.z);
+        const float streetGrip = shoeGrip(weather.traction(), &rainWorld, heroMM, feetGround.feel.surface, heroRoof);
+        hero.setWade(jumper.airborne() ? 0.0f : heroMM);
+        hero.setTraction(combinedTraction(streetGrip, feetGround.feel));
+        if ((heroRoofT -= dt) <= 0.0f) { heroRoofT = 0.2f; heroRoof = heroInside || carried() || busAboard >= 0 || shops.umbrella() || weather.sheltered(hero.state().pos + Vec3(0, 1.2f, 0)); }
+        if (heroRoof && !driving) hero.soak(0.30f * heroWet.at(WetZone::Shoes) * (1.0f - weather.wetness()));
+        {
+            WetAir air;
+            air.rainMMH = weather.rainRate(); air.airC = weather.temperature();
+            air.wind = length(weather.out().wind); air.speed = driving ? 0.0f : hero.state().speed;
+            air.roof = heroRoof;
+            if (swimmer.swimming()) heroWet.sink(1.0f);
+            heroWet.update(dt, air);
+        }
         hero.setGroundNormal(feetGround.normal);
         hero.setWind(weather.windAt(hero.state().pos + Vec3(0.0f, heroBody.comHeight(), 0.0f)));
         loco.setFeel(feetGround.feel);
@@ -4823,8 +4855,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
         // The car drinks the same two numbers as the character: in a blizzard
         // it slides for the same reason he does, and the storm blows it about.
+        // rain: cars - the wheels feel the puddles themselves, so the number for
+        // the whole map comes without them.
+        const float roadRain = saturate(weather.rainRate() / 25.0f);
+        carplay.setStreetWater(&streetWater, kCarObstacleId);
+        carplay.setRain(weather.wetness(), roadRain);
         carProbe.refY = carplay.car().position().y - carplay.car().spec.cgHeight;
-        carplay.update(dt, drv, weather.traction(), weather.out().wind);
+        carplay.update(dt, drv, gripWithoutPuddles(weather), weather.out().wind);
         if (newYork) {
             // The parapets. Decks says how far out of line the body is and which way
             // the edge runs here; the car gives up the speed into it and a little of
@@ -5100,7 +5137,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 
             // Wet asphalt is not the character's problem alone: the drivers
             // take the same number off their speed and add it to their gaps.
-            traffic.setGrip(weather.traction());
+            // rain: cars
+            traffic.setGrip(gripWithoutPuddles(weather));
+            traffic.setRain(weather.wetness(), roadRain);
             if (newYork) {
                 DriverFeed& df = driverFeed;
                 const Vehicle& mine = carplay.car();
@@ -5126,6 +5165,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 service.yield(traffic, dt);
             }
             traffic.update(dt, cam.position(), cam.forward());
+            traffic.wade(streetWater, dt);
             if (newYork) driversAfter(drivers, traffic, trafficObstacles, kCarObstacleId, kPlayerEntity, length(carplay.car().velocity()));
 
             for (int i = 0; i < traffic.count(); ++i) {
@@ -5471,7 +5511,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             // The lid is the contact. Sand or surf under the crate is not,
             // or a box on the beach is as slippery as the beach.
             if (gy > feetGround.height + 0.02f)
-                hero.setTraction(weather.traction());
+                hero.setTraction(streetGrip);      // rain: people
         }
         // Deep water owns the body. A knockdown left active under a swim pose
         // never advances, so the controller stays down forever.
@@ -5670,7 +5710,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             ThermalEnv tenv = thermalStreet(weather.temperature(), windMs,
                                             weather.wetness(), sun,
                                             interiors.indoors() ? 1.0f : 0.0f);
-            tenv.wetness = std::max(tenv.wetness, hero.wet());
+            tenv.wetness = std::max(heroWet.overall(), hero.wet());     // rain: people: his clothes, not the street
             tenv.waterC  = weather.temperature();
             if (swimmer.phase() == SwimPhase::Under)
                 tenv.immersed = 1.0f;
@@ -6215,7 +6255,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         bool heroLookAt = false, heroWalks = false;     // ... walks: the gait has the pose
         heroMotion.setAim(aimed, aimDir);
         {
-            const float rainOn = interiors.indoors() ? 0.0f
+            const float rainOn = heroRoof ? 0.0f          // rain: people
                                 : saturate(weather.rainRate() / 12.0f);
             const float spent = saturate(hero.effort() + 0.55f * hero.strain());
             float armed = 0.0f;
@@ -6308,7 +6348,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             heroFall.update(dt, hero, pose);
             heroMotion.forget();
             heroUnder.fall(dt, crowd.floor(), 0, heroFall, pose);
-            if (heroFall.consumeLanded()) {
+            const bool heroHitGround = heroFall.consumeLanded();
+            if (heroFall.grounded()) heroSlid += hero.state().speed * dt;
+            if (heroHitGround || heroSlid > 0.6f) {     // rain: people: down in a puddle, or sliding through one
+                heroSlid = 0.0f;
+                bodyInWater(&rainWorld, pose.worldPos[heroRig.pelvis], pose.worldPos[heroRig.head], hero.state().velocity,
+                            heroHitGround ? heroFall.landingSpeed() : 0.0f, 0, &heroWet);
+            }
+            if (heroHitGround) {
                 heroHealth = std::max(0.0f, heroHealth -
                     Knockdown::landHurt(heroFall.landingSpeed()));
                 LooseWorld::Support lid;
@@ -6353,6 +6400,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else {
             if (jumper.state().landed) {
                 heroMotion.land(cs, heroMotion.lead(), dt);
+                for (int i = 0; i < 2; ++i)              // rain: people: both feet, and all the drop behind them
+                    footInWater(&rainWorld, pose.worldPos[heroRig.foot[i]], cs.yaw, cs.velocity, 0, &heroWet, std::max(0.0f, jumper.state().landVy));
                 loco.absorbLand(hero.recover());
             }
             loco.update(cs, dt, pose);
@@ -6380,6 +6429,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 // on concrete used to be silent to every pigeon in the square.
                 Locomotion::Footstep st;
                 while (loco.consumeFootstep(st)) {
+                    footInWater(&rainWorld, st.pos, cs.yaw, cs.velocity, 0, &heroWet);      // rain: people
                     const Footfall ff = makeFootfall(st.pos, st.surface,
                                                      st.strength, st.loudness);
                     if (footfallHeard(ff))
@@ -6464,6 +6514,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         for (int i = 0; i < crowd.count(); ++i) {
             Locomotion::Footstep st;
             while (crowd.actor(i).loco.consumeFootstep(st)) {
+                Actor& walker = crowd.actor(i);                                                // rain: people
+                footInWater(&rainWorld, st.pos, walker.ctrl.state().yaw, walker.ctrl.state().velocity, walker.entity, &walker.rain.body);
                 const Footfall ff = makeFootfall(st.pos, st.surface,
                                                  st.strength, st.loudness);
                 // A stroll does not empty a square of pigeons. A run does.
@@ -6477,6 +6529,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 }
             }
         }
+        // rain: people. -wetpeople stands six of them in a row before the camera, soaked and
+        // dry by turns, with nothing, an umbrella and a newspaper: for pictures.
+        if (wetRow) for (int i = 0; i < 6 && crowd.count() > 7; ++i) {
+            static const int who[6] = { 0, 2, 1, 3, 4, 7 };        // pairs of the same build
+            Actor& a = crowd.actor(who[i]);
+            const Vec3 fwd(std::sin(spawnYaw), 0, std::cos(spawnYaw)), across(fwd.z, 0, -fwd.x);
+            const Vec3 spot = spawnPos + fwd * 3.0f + across * (((float)i - 2.5f) * 0.95f);
+            a.held = true;
+            a.ctrl.teleport(Vec3(spot.x, a.pos().y, spot.z));
+            a.ctrl.setVelocity(Vec3());
+            a.ctrl.setYaw(spawnYaw + PI);
+            a.meshVariant = i / 2 * 2;                     // each pair dressed alike
+            a.rain.roll(a.entity);
+            a.rain.gear = i / 2 == 0 ? RainGear::None : i / 2 == 1 ? RainGear::Umbrella : RainGear::Paper;
+            if (i & 1) a.rain.body.reset(); else a.rain.body.sink(1.0f);
+        }
+        // rain: people. Everybody's wheels and shoes have been through it by now.
+        crowd.meetSpray(dt);
+        if (!driving && !aboard()) heroWet.splash(sprayOnto(&rainWorld, hero.state().pos, 0));
+        wetGear.beginFrame(crowd, rainWorld, cam.position(), dt);
+        if (!driving) wetGear.drip(heroRig, pose, heroWet, hero.state().velocity, hero.state().pos.y, dt);
         // ... and the animals, on the positions that survived the push apart.
         wildlife.animate(dt);
 
@@ -8048,13 +8121,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     cue.speed = a.ctrl.state().speed;
                     cue.falling = a.fall.active();
                     for (int h = 0; h < 2; ++h) { cue.fist[h] = a.fists.clenched(h); cue.push[h] = a.brush.palm(h) > 0.35f; }
+                    if (a.rain.gear == RainGear::Umbrella && a.rain.up + a.rain.carried > 0.0f) cue.fist[1] = 1.0f;     // rain: people
+                    if (a.rain.shake > 0.4f) cue.fist[a.rain.gear == RainGear::None ? 1 : 0] = 1.0f;
                     HandGoal g[2];
                     handGoals(cue, g);
                     handPalette(g[0].pose, g[1].pose, crowdHands);
                 }
                 gfx.setRayOwner(100 + (uint64_t)i);
                 const FacePose look = FaceMotion::idle(totalTime, (uint32_t)i);
-                gfx.setBones(a.bones.data(), (int)a.bones.size(), nullptr, nearHands ? &crowdHands : nullptr, &look);
+                gfx.setBones(a.bones.data(), (int)a.bones.size(), nullptr, nearHands ? &crowdHands : nullptr, &look, a.rain.body.gpu().v);      // rain: people
                 // Cycle outfit, model and complexion at different periods so
                 // a repeat of the same clothing does not create a twin.
                 const int group = i / kBodyVariants;
@@ -8071,6 +8146,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                     gfx.setSurface(nullptr);
                     gfx.drawSkinned(bodyMesh[outfit], tint, shadowPass);
                 }
+                wetGear.draw(gfx, a, shadowPass);       // rain: people
             }
             if (jobProps) {
                 standIns.draw(gfx, jobProps->people(), pedestrians, cp, shadowPass, shadow);
@@ -8104,7 +8180,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (shoreAns.holds) return;                   // the eye is his own
             if (newYork && taxi.seated() && !cabRide.holds()) return;         // sitting in the back, out of sight
             gfx.setRayOwner(1);
-            gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose(), &heroHands.palette(), &face.pose());
+            gfx.setBones(playerBones.data(), (int)playerBones.size(), &hair.pose(), &heroHands.palette(), &face.pose(), heroWet.gpu().v);      // rain: people
             if (resident.valid() && wardrobes[shown].valid()) {
                 const float far_ = inCabin ? 0.f : length(cam.position() - (cs.pos + Vec3(0, 1.1f, 0)));
                 const bool noHead = inCabin && gfx.pass() != RenderPass::Rays && (!shadowPass || gfx.inDepthPrepass());
@@ -8454,6 +8530,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         // depth of what is behind it to know how much water the light came
         // through. Its own spray and foam go on top of it.
         gfx.flushGlass(cam.position());
+        // rain: cars - what the rain has left on them, over the paint and the glass
+        if (weather.wetness() > 0.02f) {
+            carplay.queueRain(carRain, cam.position(), gfx);
+            if (kTrafficCars > 0) traffic.queueRain(carRain, cam.position(), gfx);
+            carRain.draw(gfx, weather.wetness(), saturate(weather.rainRate() / 25.0f));
+        }
         water.renderSurface(gfx, cam.position());
         water.render(gfx);
 
@@ -8474,6 +8556,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (!eventPuffs.empty()) gfx.drawParticles(eventPuffs);
         }
         splashFx.render(gfx, cam.position());       // rain: sky
+        wetGear.drawDrops(gfx);     // rain: people
 
         // Tracers and impact marks are lines, so they share the debug renderer.
         gfx.lineClear();
@@ -9428,7 +9511,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     traffic.releaseMeshes();
     roads.releaseMeshes();
     streetFloor.release();
+    wetGear.release();          // rain: people
     streetWater.release();
+    carRain.release();                      // rain: cars
     gfx.setOverlay(nullptr, nullptr);
     devui.shutdown();
     town.release();
