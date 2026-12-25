@@ -7,6 +7,8 @@
 //   leg_bones.inl   femur, kneecap, tibia, fibula
 //   leg_foot.inl    the 26 bones of the foot
 //   leg_flesh.inl   muscles and tendons of thigh, calf and foot
+//   leg_who.inl     what this person changes
+//   leg_soft.inl    fat with a shape of its own: hip, seat, groin, knee, foot
 //
 // Lengths in the .inl files are millimetres, x outwards, y up, z forwards.
 #pragma once
@@ -19,6 +21,7 @@ namespace anat { namespace leg {
 #include "leg_bones.inl"
 #include "leg_foot.inl"
 #include "leg_flesh.inl"
+#include "leg_soft.inl"
 inline void bones(Body& b) { longBones(b); footBones(b); }
-inline void muscles(Body& b) { flesh(b); }
+inline void muscles(Body& b) { flesh(b); softParts(b); }
 }} // namespace anat::leg
