@@ -49,6 +49,8 @@ struct Manner {
     float kneesOut = 0;    // how much the knees look outwards, 0..1
     float hipDrop = 0;     // rad the hip of the leg in the air hangs lower
     float hipTurn = 0;     // share the pelvis turns further with the step
+    float shuffle = 0;     // 0..1: runs flat, short and quick, with next to no flight
+    float squat = 0;       // share they crouch less deep: belly and thighs are in the way
     // --- for the controller ---
     float heavy = 0;       // 0..1: slow to set off, to stop and to turn
     float care = 0;        // 0..1: careful in turns and on stairs
@@ -56,7 +58,7 @@ struct Manner {
     float hipsX = 0, hipsZ = 0, bellyX = 0, bellyZ = 0, chestX = 0, chestZ = 0;
     float upperArm = 0, forearm = 0, thigh = 0, shin = 0, neck = 0;
 
-    static constexpr int kCount = 31;
+    static constexpr int kCount = 33;
     float*       data()       { return &step; }
     const float* data() const { return &step; }
     bool ordinary() const { for (int i = 0; i < kCount; ++i) if (data()[i] != 0.0f) return false; return true; }
@@ -95,6 +97,10 @@ public:
     // puts the hands on a thing. Wants the world transforms and leaves them computed.
     void update(const CarriageInput& in, const CharacterState& cs, const Locomotion& loco, float dt, Pose& pose);
 
+    // The same heights the gait plants its feet on. With them the old and the heavy see a stair
+    // before they stand on it, and a slope is no stair. Without: known from the feet, a step late.
+    void setHeightQuery(Locomotion::HeightFn fn, void* user) { m_height = fn; m_heightUser = user; }
+
     // For a body on a chair or on the way to one (SitDown, SeatedPose), after its update.
     void seat(float dt, Pose& pose);
 
@@ -127,6 +133,8 @@ private:
     Soft   m_open[2], m_fore[2], m_met;
     float  m_most[2] = { 0, 0 }, m_mostFore[2] = { 0, 0 };
     float  m_planted[2] = { 0, 0 };
+    Locomotion::HeightFn m_height = nullptr;
+    void*  m_heightUser = nullptr;
 };
 
 } // namespace pm

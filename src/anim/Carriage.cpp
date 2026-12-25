@@ -29,7 +29,7 @@ Manner mannerOf(const FigureShape& shape, const Physique& who, uint32_t seed) {
     const float light = saturate((0.3f - fat) / 0.2f) * sq(1.0f - broad);
     // A spring in the step takes legs to make it: the starved are light and have none.
     const float springy = light * smoothstep01(0.5f * (g[kThighMuscles] + g[kCalfMuscles]) / 0.45f);
-    const float old = smoothstep01((age - 45.0f) / 40.0f);
+    const float old = smoothstep01((age - 38.0f) / 48.0f);
     const float belly = clampf(shape.fatPlace + 0.3f * female, -1.0f, 1.0f);      // -1 belly first, +1 hips first
 
     m.step     = -0.012f * stout + 0.035f * springy - 0.080f * old - 0.020f * broad;
@@ -52,6 +52,8 @@ Manner mannerOf(const FigureShape& shape, const Physique& who, uint32_t seed) {
     // Her pelvis tips and turns more with every step, her chest does not lean any more than his.
     m.hipDrop  = 0.018f * female * (1.0f - 0.4f * old) - 0.008f * old;
     m.hipTurn  = 0.250f * female * (1.0f - 0.4f * old);
+    m.shuffle  = std::max(old, saturate(0.45f * (stout - 0.3f)));
+    m.squat    = std::min(0.22f * stout + 0.15f * old, 0.55f);
     m.kneesOut = 0.060f * stout + 0.160f * thighs;
     m.heavy    = saturate(0.30f * stout + 0.35f * broad);
     m.care     = old;
@@ -65,17 +67,22 @@ Manner mannerOf(const FigureShape& shape, const Physique& who, uint32_t seed) {
             for (int i = 0; i < 3; ++i) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; sum += (float)(r >> 8) / 16777215.0f; }
             return clampf((sum - 1.5f) * 2.0f, -2.0f, 2.0f);
         };
-        m.step   += 0.035f * one();
-        m.width  += 0.110f * one();
-        m.toeOut += 0.060f * one();
-        m.lift   += 0.080f * one();
-        m.swing  += 0.150f * one();
-        m.sway   += 0.012f * std::max(one(), 0.0f);
-        m.stoop  += 0.045f * one();
-        m.armOut += 0.025f * std::max(one(), 0.0f);
-        m.girdle += 0.140f * one();
-        m.spring += 0.004f * std::max(one(), 0.0f);
-        m.hipTurn += 0.120f * one();
+        const float room = 1.0f - 0.7f * saturate(stout);        // thick arms stand off enough
+        struct Habit { float* of; float spread; bool more; };      // more: only upwards
+        const Habit habits[] = {
+            { &m.step, 0.035f, false }, { &m.width, 0.110f, false }, { &m.toeOut, 0.060f, false }, { &m.swing, 0.150f, false },
+            { &m.stoop, 0.045f, false }, { &m.girdle, 0.180f, false }, { &m.sway, 0.014f, true }, { &m.armOut, 0.030f * room, true },
+            { &m.lift, 0.080f, false }, { &m.hipTurn, 0.120f, false }, { &m.spring, 0.004f, true },
+        };
+        // One of the first eight is what their friends know them by from afar.
+        r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+        const int plain = (int)((r >> 9) % 8u);
+        for (int i = 0; i < 11; ++i) {
+            float by = 0.8f * one();
+            if (i == plain) by = by < 0.0f ? std::min(by, -0.4f) - 1.4f : std::max(by, 0.4f) + 1.4f;
+            by = clampf(by, -2.2f, 2.2f);
+            *habits[i].of += habits[i].spread * (habits[i].more ? (i == plain ? std::fabs(by) : std::max(by, 0.0f)) : by);
+        }
     }
 
     // Girths, fitted to the bodies of forge/lib/anatomy (carriage_test girth): a power of
@@ -164,10 +171,14 @@ LocoConfig Carriage::gait(const LocoConfig& base) const {
     c.toeOutAngle    += m.toeOut;
     c.stepHeightMin  *= 1.0f + m.lift;
     // The old and the very heavy take one tread at a time.
-    const float tread = 1.0f - 0.42f * oneTread();
+    const float tread = 1.0f - 0.60f * oneTread();
     c.strideBase     *= tread;
     c.stridePerSpeed *= tread;
-    c.armSwingGain   *= 1.0f + m.swing * m_low;      // in a crouch the hands keep to the gait's place
+    const float flat = m.shuffle * m_run;
+    c.strideBase     *= 1.0f - 0.18f * flat;
+    c.stridePerSpeed *= 1.0f - 0.18f * flat;
+    c.crouchDrop     *= 1.0f - m.squat;
+    c.armSwingGain   *= (1.0f + m.swing * m_low) * (1.0f - 0.20f * flat);      // in a crouch the hands keep to the gait's place
     return c;
 }
 
@@ -185,7 +196,7 @@ MoveConfig Carriage::tune(const MoveConfig& base) const {
 }
 
 float Carriage::stairPace() const {
-    return 1.0f - 0.38f * oneTread() - 0.05f * saturate(m_stairs.x) * m_now.heavy;
+    return 1.0f - 0.53f * oneTread() - 0.05f * saturate(m_stairs.x) * m_now.heavy;
 }
 
 float Carriage::oneTread() const {
@@ -364,7 +375,20 @@ void Carriage::update(const CarriageInput& in, const CharacterState& cs, const L
     // A foot not down yet since the start stands where the other one does.
     if (!m_grounded && !(up[0] && up[1])) { m_grounded = true; m_planted[0] = m_planted[1] = loco.legDebug(up[0] ? 1 : 0).contact.y; }
     for (int i = 0; i < 2; ++i) if (!up[i]) m_planted[i] = loco.legDebug(i).contact.y;
-    m_stairs.step(moving * smoothstep01((std::fabs(m_planted[0] - m_planted[1]) / m_rig->legScale - 0.09f) / 0.05f), 0.8f, dt);
+    float riser = std::fabs(m_planted[0] - m_planted[1]);
+    if (m_height && moving > 0.0f && !m_now.ordinary()) {
+        // From a foot behind to the next plant and a little on: the tallest single step.
+        const Vec3 ahead = rotate(Quat::rotY(cs.yaw), Vec3(0, 0, 1));
+        const float from = -0.25f, each = 0.11f;
+        riser = 0.0f;
+        float last = m_height(m_heightUser, cs.pos.x + ahead.x * from, cs.pos.z + ahead.z * from);
+        for (int i = 1; i <= 10; ++i) {
+            const float d = from + each * (float)i, y = m_height(m_heightUser, cs.pos.x + ahead.x * d, cs.pos.z + ahead.z * d);
+            riser = std::max(riser, std::fabs(y - last)); last = y;
+        }
+    }
+    const float seen = moving * smoothstep01((riser / m_rig->legScale - 0.09f) / 0.05f);
+    m_stairs.step(seen, seen > m_stairs.x ? 1.4f : 0.8f, dt);
 
     if (m_now.ordinary()) { dropArms(); return; }
     const float w = smoothstep01(m_allow);
@@ -402,7 +426,7 @@ void Carriage::update(const CarriageInput& in, const CharacterState& cs, const L
     const float met = saturate(m_met.x);
 
     // ---- hips
-    const float sway = m.sway * s * lerpf(1.0f, 0.55f, run) * (1.0f + 0.25f * stairs) * lerpf(0.3f, 1.0f, low) * w;
+    const float sway = m.sway * s * lerpf(1.0f, 0.55f + 0.35f * m.shuffle, run) * (1.0f + 0.25f * stairs) * lerpf(0.3f, 1.0f, low) * w;
     Vec3& hips = pose.localPos[(size_t)rig.pelvis];
     hips.x += m.shift * k * s * lerpf(1.0f, 0.4f, run) * w;
     hips.y -= (m.bend * low + m.spring * moving * (1.0f - run) * (1.0f - s * s)) * k * w;
@@ -425,9 +449,17 @@ void Carriage::update(const CarriageInput& in, const CharacterState& cs, const L
 
     // The old and the heavy jog without throwing their heels up: a foot in the air flies
     // lower by a share of the air under its sole, so it leaves and lands as it did.
-    const float shuffle = 0.45f * std::max(m.care, saturate(1.3f * (m.heavy - 0.25f))) * run * w;
+    const float shuffle = 0.62f * m.shuffle * run * w;
     if (shuffle > 0.0f) for (int i = 0; i < 2; ++i)
         if (up[i]) ankle[i].y -= shuffle * std::max(loco.legDebug(i).contact.y - std::max(m_planted[0], m_planted[1]), 0.0f);
+
+    // On a stair the foot of who takes them one by one clears the edge and no more: what the
+    // gait lifts over a hand's breadth above the next tread is mostly left out.
+    const float edge = oneTread() * w;
+    if (edge > 0.0f) for (int i = 0; i < 2; ++i) if (up[i]) {
+        const float over = loco.legDebug(i).contact.y - std::max(m_planted[0], m_planted[1]) - 0.245f * k;
+        if (over > 0.0f) ankle[i].y -= edge * 0.85f * over * over / (over + 0.05f);
+    }
 
     // ---- legs, on the ankles they had
     const float L1 = rig.thighLen, L2 = rig.calfLen, most = (L1 + L2) * 0.9985f;
@@ -460,7 +492,7 @@ void Carriage::update(const CarriageInput& in, const CharacterState& cs, const L
     // ---- the face stays up and on the road: the neck gives back what the back took.
     // On a stair a careful man looks at his feet.
     {
-        const Quat add = facing * qPitchFwd(0.12f * stoop + 0.22f * stairs * m.care * w) * qLeanRight(0.30f * sway) * unface;
+        const Quat add = facing * qPitchFwd(0.12f * stoop + 0.32f * stairs * m.care * w) * qLeanRight(0.30f * sway) * unface;
         const Quat bend = conjugate(pose.worldRot[(size_t)rig.chest]) * add * headWas;
         const Quat neckWas = pose.localRot[(size_t)rig.neck], headLocal = pose.localRot[(size_t)rig.head];
         // What is new is shared by the two joints; what was there stays as it was shared.

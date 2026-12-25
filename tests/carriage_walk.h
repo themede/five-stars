@@ -225,7 +225,7 @@ struct FigureWalker {
         w.body.applyPhysique(p.phys);
         w.loco = Locomotion();
         base = w.loco.cfg; move = w.body.config;
-        alive.init(&w.rig, 7);
+        alive.init(&w.rig, 7 + p.seed);
         carriage.init(&w.rig);
         carriage.setBody(p.shape, p.phys, p.seed);
         if (on) w.loco.cfg = carriage.gait(base);
@@ -233,7 +233,7 @@ struct FigureWalker {
         w.loco.reset(w.body.state());
         plain = w.pose;
     }
-    void useStairs() { stairs = true; w.loco.setHeightQuery(&stairsAt, nullptr); }
+    void useStairs() { stairs = true; carriage.setHeightQuery(&stairsAt, nullptr); w.loco.setHeightQuery(&stairsAt, nullptr); }
     void step(float dt, const GaitCommand& c) {
         if (on) { w.loco.cfg = carriage.gait(base); w.body.config = carriage.tune(move); }
         w.body.setCrouch(c.crouch);

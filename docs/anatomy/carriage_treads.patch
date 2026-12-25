@@ -1,0 +1,37 @@
+diff --git a/src/anim/Carriage.cpp b/src/anim/Carriage.cpp
+index c691d7f..380f0a7 100644
+--- a/src/anim/Carriage.cpp
++++ b/src/anim/Carriage.cpp
+@@ -172,6 +172,7 @@ LocoConfig Carriage::gait(const LocoConfig& base) const {
+     const float tread = 1.0f - 0.60f * oneTread();
+     c.strideBase     *= tread;
+     c.stridePerSpeed *= tread;
++    c.strideMin      *= 1.0f - 0.40f * oneTread();
+     c.armSwingGain   *= 1.0f + m.swing * m_low;      // in a crouch the hands keep to the gait's place
+     return c;
+ }
+diff --git a/src/anim/Locomotion.cpp b/src/anim/Locomotion.cpp
+index cacd2c3..03e1b2e 100644
+--- a/src/anim/Locomotion.cpp
++++ b/src/anim/Locomotion.cpp
+@@ -254,7 +254,7 @@ void Locomotion::updateGaitTiming(const CharacterState& cs, float dt) {
+     const float walking = 1.0f - smoothstep01((cs.speed / m_vk - 1.6f) / 1.8f);
+     const float ageStep = 1.0f + (m_b.step - 1.0f) * walking;
+     m_stride  = clampf((cfg.strideBase + cfg.stridePerSpeed * cs.speed / m_vk) * m_k,
+-                       0.80f * m_k, cfg.strideMax * m_k) * ageStep;
++                       cfg.strideMin * m_k, cfg.strideMax * m_k) * ageStep;
+     // Soft ground shortens the stride: the foot sinks and the push-off has
+     // less of a firm edge to leave from. Cadence rises to keep the speed.
+     m_stride *= lerpf(1.0f, 0.88f, saturate(m_feel.sink / 0.06f));
+diff --git a/src/anim/Locomotion.h b/src/anim/Locomotion.h
+index 6469ca8..88e169e 100644
+--- a/src/anim/Locomotion.h
++++ b/src/anim/Locomotion.h
+@@ -34,6 +34,7 @@ struct LocoConfig {
+     // --- gait ---
+     float strideBase    = 0.75f;   // cycle length at zero speed
+     float stridePerSpeed= 0.44f;   // extra cycle length per m/s
++    float strideMin     = 0.80f;   // shorter only for who takes a stair tread by tread
+     float strideMax     = 4.20f;
+     float dutyWalk      = 0.640f;  // stance fraction, slow
+     float dutyRun       = 0.360f;  // stance fraction, fast

@@ -94,7 +94,7 @@ static std::vector<Frame> film(const FigurePerson& p, bool layer, const std::str
             // The mesh has four treads; they go to where this one stands.
             const float up = what == "up" ? 1.0f : -1.0f, first = what == "up" ? 4.0f : 4.0f + 2.9f + 3.0f;
             const float n0 = std::floor((f.w.body.state().pos.z - first) / 0.29f) - 1.0f;
-            q.bones[kPropBone] = matTranslate(Vec3(0, (what == "up" ? 0.165f : 1.65f) + up * 0.165f * n0, first + 0.29f * n0)) * q.bones[kPropBone];
+            q.bones[kPropBone] = matTranslate(Vec3(0, (what == "up" ? 0.165f : 1.485f) + up * 0.165f * n0, first + 0.29f * n0)) * q.bones[kPropBone];
             out.push_back(q); }
         return out;
     }
