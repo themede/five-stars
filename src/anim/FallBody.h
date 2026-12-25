@@ -13,9 +13,13 @@
 //  fall is the pendulum's.
 // =============================================================================
 #pragma once
-#include "Knockdown.h"
+#include <cstdint>
+#include "Skeleton.h"
+#include "../game/Character.h"
 
 namespace pm {
+
+enum class FallPhase;            // Knockdown.h
 
 // What took the feet away.
 struct FallStart {

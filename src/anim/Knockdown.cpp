@@ -79,6 +79,9 @@ void Knockdown::setBody(const Physique& p) {
 }
 
 void Knockdown::reset() {
+    if (m_carried) m_flesh->drop();
+    m_carried = m_asked = false;
+    m_start.kind = FallStart::Kind::Race;
     m_phase = FallPhase::None;
     m_sure = false;
     m_tilt = m_tiltVel = m_lift = m_crouch = 0.0f;
@@ -147,6 +150,7 @@ void Knockdown::beginFall(Character& body, const Vec3& hitDir, float speed, floa
     m_landed = false;
     m_sh.on = false;
     m_sh.mid = 0.0f;
+    m_start = { FallStart::Kind::Blow, hitDir * speed, lever + comLength(), 1.0f };
     m_catch = m_catch || m_phase == FallPhase::None;
     m_phase = FallPhase::Falling;
     body.setDown(true);        // the controller lets go until we hand it back
@@ -157,6 +161,7 @@ bool Knockdown::knock(Character& body, const Vec3& dv, float height) {
     const Vec3 flat(dv.x, 0.0f, dv.z);
     const float speed = lengthXZ(flat);
     if (!(speed >= cfg.minKnockSpeed)) return false;       // a shove, not a fall (nor a NaN)
+    if (m_carried) { m_flesh->push(body, flat, height); return false; }
 
     const Vec3 hitDir = flat * (1.0f / speed);
     const float h = clampf(height, 0.10f, cfg.bodyLength);
@@ -193,6 +198,7 @@ HitResult Knockdown::hit(Character& body, const Vec3& impulse, float height) {
     const Vec3 dir = flat * (1.0f / J);
     const float dv = J / std::max(cfg.mass, 1.0f);         // what it does to THIS body
 
+    if (m_carried) { m_flesh->push(body, dir * dv, height); return HitResult::Fall; }
     if (m_phase == FallPhase::Down || m_phase == FallPhase::Rising) {
         knock(body, dir * std::max(dv, cfg.minKnockSpeed), height);
         return HitResult::Fall;
@@ -268,7 +274,10 @@ HitResult Knockdown::loseFeet(Character& body, float strength, float way) {
     // The impulse is its own momentum, applied at the ankle - which is exactly
     // the sweep case.
     const float s = clampf(strength, 0.1f, 1.5f);
-    return hit(body, dir * (way * speed * cfg.mass * s), cfg.bodyLength * 0.12f);
+    const HitResult r = hit(body, dir * (way * speed * cfg.mass * s), cfg.bodyLength * 0.12f);
+    if (r == HitResult::Fall)
+        m_start = { way < 0.0f ? FallStart::Kind::Trip : FallStart::Kind::Slip, Vec3(), 0.0f, s };
+    return r;
 }
 
 HitResult Knockdown::trip(Character& body, float strength) {
@@ -354,6 +363,7 @@ HitResult Knockdown::strike(Character& body, const Vec3& dv, float height) {
 
 void Knockdown::holdDown() {
     if (m_phase == FallPhase::None) return;
+    if (m_carried) { m_flesh->stayDown(); return; }
     if (m_phase == FallPhase::Stagger && m_sh.on) { loseShove(); return; }
     if (m_phase == FallPhase::Stagger) {
         m_tilt = std::max(m_tilt, 0.16f);
@@ -831,8 +841,49 @@ void Knockdown::updateStagger(float dt, Character& body) {
     if (end == BalanceRace::End::Won) m_phase = FallPhase::None;
 }
 
+// ---------------------------------------------------------------------------
+//  The fall is somebody else's. Asked once for each, with the pose as it was last
+//  drawn; the phases and numbers of this class are kept true meanwhile.
+// ---------------------------------------------------------------------------
+void Knockdown::setFallBody(std::shared_ptr<FallBody> b) {
+    if (m_carried) reset();
+    m_flesh = std::move(b);
+}
+
+bool Knockdown::carryFall(float dt, Character& body, Pose& pose) {
+    if (!m_carried) {
+        if (m_phase != FallPhase::Falling) { m_asked = false; return false; }
+        if (!m_flesh || m_asked) return false;
+        m_asked = true;
+        const FallStart why = m_start;
+        m_start.kind = FallStart::Kind::Race;       // unless the next one says otherwise
+        m_carried = m_flesh->take(why, body, pose);
+        if (!m_carried) return false;
+        m_catch = m_carry = false;
+        m_mixT = 0.0f;
+    }
+    const FallPhase was = m_phase;
+    m_phase = m_flesh->carry(dt, body, pose);
+    // Up already, and fighting for his balance: not standing yet.
+    if (m_phase == FallPhase::Stagger) m_phase = was == FallPhase::Falling ? was : FallPhase::Rising;
+    float v = 0.0f;
+    if (m_flesh->landedAt(v)) { m_landing = v; m_landed = true; }
+    m_tilt = m_flesh->fallTilt();
+    m_rise = m_flesh->risen();
+    m_yaw = body.state().yaw;
+    m_pivot = m_written = body.state().pos;
+    if (m_phase != FallPhase::None) return true;
+    m_carried = m_asked = false;
+    m_tilt = m_tiltVel = m_lift = 0.0f;
+    m_slide = Vec3();
+    body.setDown(false);
+    keepPose(body, pose);
+    return true;
+}
+
 void Knockdown::update(float dt, Character& body, Pose& pose) {
     if (m_phase == FallPhase::None || !m_rig) return;
+    if (carryFall(dt, body, pose)) return;
     dt = clampf(dt, 1.0f / 480.0f, 1.0f / 15.0f);
     if (m_catch) {
         keepPose(body, pose);

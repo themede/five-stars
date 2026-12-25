@@ -242,6 +242,7 @@
 #include "anim/Vault.h"
 #include "body/BodyPerson.h"
 #include "body/BodyWorld.h"
+#include "game/CrowdFall.h"
 #include "weapon/Ballistics.h"
 #include "weapon/Weapon.h"
 #include "weapon/WeaponSystem.h"
@@ -1401,7 +1402,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     heroParts.setBody(heroBody);
     if (bodyFalls) heroParts.setWorld(&bodyWorld.phys(), &bodyWorld.company());
     heroParts.setAlways(true);
-    Vec3 heroWas;                        // his speed before this frame's blows
+    if (bodyFalls) heroFall.setFallBody(std::shared_ptr<FallBody>(&heroParts, [](FallBody*) {}));
     WallMeet heroWalls;                  // walls, poles and corners in the player's way
     heroWalls.init(&heroRig);
     heroWalls.setBody(heroBody);
@@ -1612,6 +1613,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Ground ground;
     ground.setWater(&water);
     // The bed of the sea without the stairs: those are boxes, with edges.
+    bodyWorld.onWake([&] { bodyWorld.sync(obstacles); });
+    if (bodyFalls) crowd.setFallBodies(CrowdFall::make, &bodyWorld);
     bodyWorld.setGround([](void* g, float x, float z) {
         const Water* w = static_cast<const Ground*>(g)->water();
         return w ? w->bedHeight(x, z) : 0.0f;
@@ -3030,7 +3033,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const float lookY = win.mouseDY() * (keys.invertY ? -keys.mouseSpeed : keys.mouseSpeed);
         if (lookedEarly) cam.look(lookX, lookY);
         footScript.step(dt);
-        heroWas = hero.state().velocity;
         if (footScript.holds('l') || footScript.holds('r'))
             cam.look((footScript.holds('r') ? HALF_PI : -HALF_PI) * dt / cam.sensitivity, 0.0f);
 
@@ -3161,7 +3163,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             if (walkTime >= fallDemo.lasts && fallDemo.next()) {
                 walkTime = 0.0f;
                 heroFall.reset();
-                heroParts.reset();
                 hero.setDown(false);
                 hero.setVelocity(Vec3());
                 heroHealth = 100.0f;
@@ -4874,18 +4875,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         } else if (heroFall.active()) {
             // Off its feet the gait has nothing to say, and once the body is
             // back up the gait has to be restarted from where it now stands.
-            if (bodyFalls && heroFall.phase() == FallPhase::Falling && !heroParts.active()) {
-                bodyWorld.sync(obstacles);
-                heroParts.take(fallDemo.why(heroWas, heroFall.landingSpeed(), hero), hero, pose);
-            }
-            if (heroParts.active()) {
+            if (heroFall.phase() == FallPhase::Falling && !heroFall.carried()) bodyWorld.wake();
+            if (heroFall.carried()) {
                 const float limp[2] = { heroWounds.limpSide() < 0 ? heroWounds.limp() : 0.0f, heroWounds.limpSide() > 0 ? heroWounds.limp() : 0.0f };
                 heroParts.setPerson(heroHealth, hero.strain(), limp, heroWounds.conscious(), heroHealth > 0.0f);
-                heroParts.carry(dt, hero, pose);
-                float met = 0.0f;
-                if (heroParts.landedAt(met)) heroHealth = std::max(0.0f, heroHealth - Knockdown::landHurt(met));
-                if (!heroParts.active()) heroFall.reset();
-            } else heroFall.update(dt, hero, pose);
+            }
+            heroFall.update(dt, hero, pose);
             heroMotion.forget();
             heroUnder.fall(dt, crowd.floor(), 0, heroFall, pose);
             if (heroFall.consumeLanded()) {
@@ -4981,7 +4976,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
                 heroAim.reset();
             }
             crowd.playerReact(dt);
-            if (bodyFalls) heroParts.after(dt, hero, pose);
+            heroFall.watch(dt, hero, pose);
         }
         if (!noAlive && !heroWalks) heroAlive.update(live, cs, loco, dt, pose);
         guardAfter("hero pose and fall");

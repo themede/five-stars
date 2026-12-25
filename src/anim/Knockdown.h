@@ -32,6 +32,8 @@
 // =============================================================================
 #pragma once
 #include <cstdint>
+#include <memory>
+#include "FallBody.h"
 #include "Skeleton.h"
 #include "../game/Character.h"
 #include "../game/Physique.h"
@@ -221,6 +223,15 @@ public:
         return 4.0f + 22.0f * saturate((landingSpeed - 1.8f) / 6.0f);
     }
 
+    // From "the feet are gone" to "he stands again" this one has the body, if it
+    // takes it (FallBody.h). Who falls and why is decided here all the same.
+    void setFallBody(std::shared_ptr<FallBody> b);
+    bool carried() const { return m_carried; }
+    // The finished pose of a frame it did not carry: it goes on from its speeds.
+    void watch(float dt, const Character& body, const Pose& pose) {
+        if (m_flesh && !m_carried) m_flesh->watch(dt, body, pose);
+    }
+
     // Advances the stagger, the fall, the settle and the rise, writes the
     // body's position back through the controller and fills the pose.
     void update(float dt, Character& body, Pose& pose);
@@ -260,6 +271,7 @@ private:
     void  mixPose(const Character& body, Pose& pose, float was) const;
     HitResult loseFeet(Character& body, float strength, float way);
     void  updateStagger(float dt, Character& body);
+    bool  carryFall(float dt, Character& body, Pose& pose);
     void  followGround(Character& body);
     float groundAt(const Character& body, float x, float z) const;
     Vec3  sampleNormal(const Character& body, float x, float z) const;
@@ -276,6 +288,10 @@ private:
     HeightFn  m_lidFn = nullptr;
     void*     m_lidUser = nullptr;
     Vec3      m_groundN = Vec3(0, 1, 0);
+    std::shared_ptr<FallBody> m_flesh;
+    FallStart m_start = { FallStart::Kind::Race, Vec3(), 1.0f, 1.0f };     // of the fall that begins
+    bool      m_carried = false;    // m_flesh has the body
+    bool      m_asked = false;      // ... or did not want this fall
 
     Vec3  m_pivot;        // the ground point the body turns about
     Vec3  m_written;      // what we last wrote, to notice outside pushes

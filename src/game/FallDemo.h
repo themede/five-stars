@@ -23,7 +23,7 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
-#include "../anim/FallBody.h"
+#include "../anim/Knockdown.h"
 #include "Character.h"
 
 namespace pm {
@@ -71,17 +71,6 @@ struct FallDemo {
     }
     // Nobody walks into the picture: put away whoever is close.
     static constexpr float kAlone = 9.0f;
-    // TODO(seam): until Knockdown tells it itself.
-    FallStart why(const Vec3& was, float, const Character& body) const {
-        FallStart w;
-        const Vec3 slide = body.state().velocity, dv = (slide - was * 0.8f) * (1.0f / 0.6f);
-        w.height = kind == 8 ? 0.18f : kind == 15 ? 0.45f : 0.72f * body.physique().height;
-        w.dv = Vec3(dv.x, 0, dv.z);
-        w.strength = 0.8f;
-        w.kind = kind == 9 ? FallStart::Kind::Slip : lengthXZ(w.dv) < 0.3f ? FallStart::Kind::Trip : FallStart::Kind::Blow;
-        if (w.kind != FallStart::Kind::Blow) w.dv = Vec3();
-        return w;
-    }
     void strike(Knockdown& fall, Character& body, const Vec3& fwd) const {
         const Vec3 f = way(fwd), right(f.z, 0, -f.x);
         const float chest = 0.72f * body.physique().height;

@@ -11,6 +11,7 @@
 //      each frame, before anybody falls:   w.step(dt, eye);
 // =============================================================================
 #pragma once
+#include <functional>
 #include <vector>
 #include "BodyDirector.h"
 
@@ -35,6 +36,10 @@ public:
         parkMovers(count);
     }
 
+    // Before the first of them falls: the game's boxes may have moved since
+    // anybody looked. `fn` is a sync() of the game's list.
+    void onWake(std::function<void()> fn) { m_wake = std::move(fn); }
+    void wake() { if (!busy() && m_wake) m_wake(); }
     void step(float dt, const Vec3& eye);
     bool busy() const { return m_company.awake > 0; }
     PhysWorld&   phys() { return m_phys; }
@@ -50,6 +55,7 @@ private:
     PhysWorld   m_phys;
     BodyCompany m_company;
     std::vector<BodyBox> m_seen;
+    std::function<void()> m_wake;
     std::vector<int>     m_shape, m_mover;
     bool  m_dirty = false;
     float m_ms = 0.0f;

@@ -57,6 +57,11 @@ void Crowd::setLidQuery(Knockdown::HeightFn fn, void* user) {
         a.fall.setLidQuery(fn, user);
 }
 
+void Crowd::setFallBodies(FallMaker make, void* user) {
+    for (Actor& a : m_actors)
+        a.fall.setFallBody(make ? make(user, a) : nullptr);
+}
+
 void Crowd::plantOnGround(Actor& a) {
     const Vec3 p = a.pos();
     if (m_ground) {
@@ -1661,7 +1666,7 @@ void Crowd::animate(float dt) {
         }
         const bool handsUp = a.fists.busy() || a.fists.guarding();
         if (a.react) a.react->setHandsBusy(handsUp, handsUp);
-        if (a.react && !a.fall.grounded()) a.react->layer(dt, a.pose);
+        if (a.react && !a.fall.grounded() && !a.fall.carried()) a.react->layer(dt, a.pose);
     }
 }
 
@@ -1681,7 +1686,7 @@ void Crowd::touch(float dt, const BrushBody* player) {
     m_playerJolt.on = false;
     brushAll(m_brushBodies.data(), (int)m_brushBodies.size(), dt);
     m_bodies.settle(dt);
-    for (Actor& a : m_actors) skin(a);
+    for (Actor& a : m_actors) { a.fall.watch(dt, a.ctrl, a.pose); skin(a); }
 }
 
 // One mesh, every body: the pose belongs to this person's rig and the mesh is

@@ -1,6 +1,6 @@
 // =============================================================================
-//  body_fall_hand.cpp - the game's own decision, the body's own fall: a FallBody
-//  is given a person who has lost his feet and gives him back standing.
+//  body_fall_hand.cpp - Knockdown decides, the parts fall: the seam of
+//  anim/FallBody.h, the way main.cpp and Crowd.cpp go through it.
 //
 //  Watched: no bone jumps when the parts take over and when the gait gets him
 //  back, everybody lies and stands again, landings are told, a body told to stay
@@ -39,6 +39,30 @@ struct Jump {
     }
 };
 
+// Knockdown with the parts of `f` behind it.
+struct Solver {
+    Knockdown kd;
+    Solver(Folk& f, uint32_t seed) {
+        kd.init(&f.rig, seed);
+        kd.setBody(f.phys);
+        kd.setFallBody(std::shared_ptr<FallBody>(&f.fall, [](FallBody*) {}));
+    }
+    ~Solver() { kd.setFallBody(nullptr); }
+    void begin(const FallStart& why, Folk& f) {
+        switch (why.kind) {
+        case FallStart::Kind::Blow: kd.knock(f.ctrl, why.dv, why.height); break;
+        case FallStart::Kind::Trip: kd.trip(f.ctrl, why.strength); break;
+        case FallStart::Kind::Slip: kd.slip(f.ctrl, why.strength); break;
+        case FallStart::Kind::Race: kd.hit(f.ctrl, Vec3(0, 0, 1.2f) * f.phys.mass, why.height); kd.holdDown(); break;
+        }
+    }
+    void walk(Folk& f, float dt) {
+        f.loco.update(f.ctrl.state(), dt, f.pose);
+        kd.handOver(dt, f.ctrl, f.pose);
+        kd.watch(dt, f.ctrl, f.pose);
+    }
+};
+
 struct Seen {
     float in = 0, out = 0, gait = 0, downAt = -1, upAt = -1, landing = 0;
     int landings = 0;
@@ -64,7 +88,8 @@ Seen fallOnce(const BodySize& size, float dt, bool far, int gait, const FallStar
     if (gait >= 0) { f.go = Vec3(0, 0, 1); f.gait = gait; }
     Seen r;
     Jump j;
-    const auto walk = [&] { f.loco.update(f.ctrl.state(), dt, f.pose); f.fall.after(dt, f.ctrl, f.pose); };
+    Solver k(f, seed);
+    const auto walk = [&] { k.walk(f, dt); };
     while (f.t < 1.2f) {
         frame(st, f, dt);
         walk();
@@ -72,16 +97,18 @@ Seen fallOnce(const BodySize& size, float dt, bool far, int gait, const FallStar
         if (f.t > 0.8f) r.gait = std::max(r.gait, d);
     }
     frame(st, f, dt);
-    if (!f.fall.take(why, f.ctrl, f.pose)) { r.sane = false; return r; }
+    k.begin(why, f);
     f.go = Vec3();
-    f.fall.carry(dt, f.ctrl, f.pose);
+    k.kd.update(dt, f.ctrl, f.pose);
+    if (!k.kd.carried()) { r.sane = false; return r; }
     r.in = j.of(f.pose);
     const float t0 = f.t;
-    while (f.fall.active() && f.t < t0 + 14.0f) {
+    while (k.kd.active() && f.t < t0 + 14.0f) {
         frame(st, f, dt);
-        if (f.t < t0 + held) f.fall.stayDown();
+        if (f.t < t0 + held) k.kd.holdDown();
         const BodyMode m0 = f.fall.mode();
-        const FallPhase p = f.fall.carry(dt, f.ctrl, f.pose);
+        k.kd.update(dt, f.ctrl, f.pose);
+        const FallPhase p = k.kd.phase();
         if (f.fall.mode() != m0) f.trail += std::string(">") + bodyModeName(f.fall.mode()) + " " + std::to_string(f.t - t0).substr(0, 4);
         j.of(f.pose);
         if (p == FallPhase::Down && r.downAt < 0.0f) {
@@ -89,12 +116,11 @@ Seen fallOnce(const BodySize& size, float dt, bool far, int gait, const FallStar
             r.face = rotate(f.pose.worldRot[(size_t)f.rig.chest], Vec3(0, 0, 1)).y;
         }
         if (held > 0.0f && f.t > t0 + 3.0f && f.t < t0 + held && p != FallPhase::Down) r.stayed = false;
-        float v = 0.0f;
-        if (f.fall.landedAt(v)) { ++r.landings; r.landing = std::max(r.landing, v); }
+        if (k.kd.consumeLanded()) { ++r.landings; r.landing = std::max(r.landing, k.kd.landingSpeed()); }
         for (const Vec3& x : f.pose.worldPos) r.sane = r.sane && std::isfinite(x.x + x.y + x.z);
     }
     r.trail = f.trail;
-    if (f.fall.active()) return r;
+    if (k.kd.active()) return r;
     r.upAt = f.t - t0;
     f.loco.reset(f.ctrl.state());
     for (float t = 0; t < 0.4f; t += dt) { frame(st, f, dt); walk(); r.out = std::max(r.out, j.of(f.pose)); }
@@ -180,7 +206,7 @@ void testDead() {
             st.build();
             Folk f;
             f.init(&st.phys, &c, size, Vec3(), 0.0f, 3u + (uint32_t)k);
-            while (f.t < 0.6f) { frame(st, f, dt); f.loco.update(f.ctrl.state(), dt, f.pose); f.fall.after(dt, f.ctrl, f.pose); }
+            while (f.t < 0.6f) { frame(st, f, dt); f.loco.update(f.ctrl.state(), dt, f.pose);  }
             f.alive = f.conscious = false; f.health = 0.0f;
             FallStart why;
             why.dv = Vec3(std::sin(1.57f * (float)k), 0, std::cos(1.57f * (float)k)) * 2.0f;

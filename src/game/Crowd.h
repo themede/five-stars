@@ -244,6 +244,9 @@ public:
     // come from it so a beach walk is a beach walk for everybody, not a
     // yard with a different Y.
     void setGround(const Ground* g) { m_ground = g; }
+    // What carries people who fall (game/CrowdFall.h), made by the game. After init().
+    using FallMaker = std::shared_ptr<FallBody> (*)(void* user, Actor& a);
+    void setFallBodies(FallMaker make, void* user);
     void setWeatherTraction(float t) { m_weatherT = clampf(t, 0.05f, 1.20f); }
     void setWind(const Vec3& airVel) { m_wind = Vec3(airVel.x, 0.0f, airVel.z); }
     void setRain(float r) { m_rain = saturate(r); }
