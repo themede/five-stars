@@ -13,12 +13,13 @@ using namespace nymesh;
 namespace {
 constexpr float kFenceTop = 2.30f;                       // the fence of the paid part; a beam above it
 
-std::string streetWords(int street) {                    // "20TH STREET"
+std::string streetWords(const Station& t) {              // "20TH STREET"
+    if (*t.where) return t.where;
     char s[32];
-    ny::streetName(street, s, sizeof s);
-    std::string t = s;
-    for (char& c : t) c = (char)std::toupper((unsigned char)c);
-    return t;
+    ny::streetName(t.street, s, sizeof s);
+    std::string u = s;
+    for (char& c : u) c = (char)std::toupper((unsigned char)c);
+    return u;
 }
 
 // A stretch of tiled wall `half` to either side of the panel: skirting, joints, frieze.
@@ -42,7 +43,7 @@ void shaft(Kit& k, const Way& w, const Flight& f, float from, float high, float 
     const float d = (float)f.dir, low = f.yBot + 2.75f, wide = f.a1 - f.a0;
     const float s0 = std::min(f.top, end), s1 = std::max(f.top, end);
     const Steps stone{ ink::concrete * 1.15f, ink::concrete * 0.8f, ink::yellow, S::Stone, false };
-    stepsDown(k, w, f, stone, f.yBot - 0.3f, pair ? railY(false, end) + kClear + 1.2f : 1e9f);
+    stepsDown(k, w, f, stone, f.yBot - 0.3f, pair ? railY(kFifth, end) + kClear + 1.2f : 1e9f);
     k.solid(w, f.a0, f.yBot - 0.3f, std::min(f.foot(), end), f.a1, f.yBot, std::max(f.foot(), end));
     k.box(Shell, S::Pavement, w, f.a0, f.yBot - 0.1f, std::min(f.foot(), end), f.a1, f.yBot, std::max(f.foot(), end), l.floor, Top);
     for (int e : { 0, 1 }) {
@@ -92,10 +93,16 @@ void shaft(Kit& k, const Way& w, const Flight& f, float from, float high, float 
     k.room(w, { f.a0, s0, f.a1, s1 }, f.yBot, high, 0.18f, 0.85f, name);
 }
 
+int marksHere(int station) {                             // every service one can reach from this hall
+    int m = marksOf(stationAt(station)) | (station == 2 ? 2 : 0);
+    for (int j = kStations; j < stationCount(); ++j) if (stationAt(j).host == station) m |= marksOf(stationAt(j));
+    return m;
+}
+
 class Hallway {
 public:
-    Hallway(Kit& kit, int station) : k(kit), id(station), t(kStation[station]), l(lookOf(station)), w(wayOf(t.shuttle)), h(hallOf(station)), poor(t.layout == Layout::Ghost) {
-        for (const Stair& q : stairs()) if (q.station == id) mine.push_back(q);
+    Hallway(Kit& kit, int station) : k(kit), id(station), t(stationAt(station)), l(lookOf(station)), w(hallWay(station)), marks(marksHere(station)), h(hallOf(station)), poor(t.layout == Layout::Ghost) {
+        for (const Stair& q : allStairs()) if (q.station == id) mine.push_back(q);
     }
     void run() {
         std::vector<Rect2> holes;
@@ -131,7 +138,7 @@ private:
             const float foot = q.top + (float)q.dir * kFlight, end = foot + (float)q.dir * (kLand - 0.12f);
             gap[q.side > 0 ? 1 : 0].push_back({ std::min(foot, end), std::max(foot, end), kHallY, kHallY + 2.3f });
         }
-        if (id == 2) gap[1].push_back({ kShuttleZ - 5.0f, kShuttleZ - 2.6f, kHallY, kHallY + 2.5f });   // to the shuttle
+        for (int e : { 0, 1 }) for (const Gap& g : hallDoors(id, e ? 1 : -1)) gap[e].push_back(g);        // to other lines
         for (int i = 0; i < 4; ++i) {
             const bool along = i < 2, up = (i & 1) != 0;
             Wall q{ along, along ? (up ? h.half : -h.half - 0.3f) : (up ? h.s1 : h.s0 - 0.3f), 0.3f, along ? h.s0 : -h.half, along ? h.s1 : h.half, kHallY, high, l.tile, l.tile, up ? 1 : 2, S::Plaster, gap[i] };
@@ -157,7 +164,7 @@ private:
         const bool in = std::fabs(s) < 1e3f ? paid(s) : false;
         if (in) { if (n % 2 || room < std::min(3.1f, wordWide(t.name, 0.36f) + 0.9f)) { poster(k, p.moved(-0.65f, 0.62f), n + id * 3); poster(k, p.moved(0.65f, 0.62f), n * 3 + id + 1); } else nameTablet(k, p.moved(0, 1.55f), t.name, l); return; }
         switch ((n + id) % 5) {
-        case 0: systemMap(k, p.moved(-0.4f, 0.5f), id); k.place(NyUse::Look, p.at(-0.4f, 0, 0.9f), std::atan2(-p.n.x, -p.n.z), "The subway: two lines and a rumour of a third"); break;
+        case 0: systemMap(k, p.moved(-0.4f, 0.5f), id); k.place(NyUse::Look, p.at(-0.4f, 0, 0.9f), std::atan2(-p.n.x, -p.n.z), "The subway: five lines, and none of them goes where you are going"); break;
         case 1: machine(k, p.moved(-0.55f, 0), "TOKENS", Vec3(.10f, .22f, .34f)); machine(k, p.moved(0.55f, 0), "SODA", Vec3(.40f, .06f, .05f)); break;
         case 2: poster(k, p.moved(-0.65f, 0.62f), n + id); poster(k, p.moved(0.65f, 0.62f), n + id + 3); break;
         case 3: phone(k, p.moved(-0.45f, 0)); phone(k, p.moved(0.45f, 0)); break;
@@ -251,7 +258,7 @@ private:
         k.solid(w, open1 + 0.01f, y, s + f * 0.06f, open1 + 0.10f, y + 2.1f, s + f * 1.25f, Surface::Metal);
         k.box(Fine, S::Metal, w, -h.half, y + kFenceTop, s - 0.06f, h.half, y + kFenceTop + 0.12f, s + 0.06f, l.steel, Whole);
         const Panel over = panelOn(w, false, s + f * 0.07f, out, 0, y + kFenceTop + 0.06f);
-        if (!poor) hangingSign(k, over.moved(0, -0.18f, 0.12f), t.name, 1, !t.shuttle || id == 2, t.shuttle || id == 2, kHallTop);
+        if (!poor) hangingSign(k, over.moved(0, -0.18f, 0.12f), t.name, 1, marks, kHallTop);
         booth(first - cab - 3.2f, s + f * 0.35f, out);
     }
 
@@ -280,15 +287,21 @@ private:
         if (poor) return;
         for (const Flight& f : h.flights) {
             const float m = 0.5f * (f.a0 + f.a1), s = f.top - (float)f.dir * 0.25f;
-            const char* to = t.shuttle ? "TO TERMINAL" : t.layout == Layout::Island ? "ALL TRAINS" : m > 0 ? "UPTOWN" : "DOWNTOWN";
-            hangingSign(k, panelOn(w, false, s, -f.dir, m, kHallY + 2.42f), to, 3, !t.shuttle, t.shuttle, kHallTop);
+            const char* to = t.shuttle ? "TO TERMINAL" : t.layout == Layout::Island || id == 9 ? "ALL TRAINS" : m > 0 ? "UPTOWN" : "DOWNTOWN";
+            hangingSign(k, panelOn(w, false, s, -f.dir, m, kHallY + 2.42f), to, 3, marksOf(t), kHallTop);
         }
         for (const Stair& q : mine) {                    // which corner one comes up at
             const float m = q.top + (float)q.dir * (kFlight + 0.5f * kLand), a = (float)q.side * (h.half - 0.5f);
-            const std::string corner = streetWords(t.street) + (t.shuttle ? (q.side > 0 ? " NORTH" : " SOUTH") : q.dir > 0 ? (q.side > 0 ? " NE" : " NW") : (q.side > 0 ? " SE" : " SW"));
-            hangingSign(k, panelOn(w, true, a, -q.side, m, kHallY + 2.45f), corner.c_str(), 1, false, false, kHallTop);
+            const std::string corner = streetWords(t) + (t.shuttle ? (q.side > 0 ? " NORTH" : " SOUTH") : q.dir > 0 ? (q.side > 0 ? " NE" : " NW") : (q.side > 0 ? " SE" : " SW"));
+            hangingSign(k, panelOn(w, true, a, -q.side, m, kHallY + 2.45f), corner.c_str(), 1, 0, kHallTop);
         }
-        if (id == 2) hangingSign(k, panelOn(w, true, h.half - 0.5f, -1, kShuttleZ - 3.8f, kHallY + 2.45f), "SHUTTLE", 1, false, true, kHallTop);
+        if (id == 2) hangingSign(k, panelOn(w, true, h.half - 0.5f, -1, kShuttleZ - 3.8f, kHallY + 2.45f), "SHUTTLE", 1, 2, kHallTop);
+        for (int j = kStations; j < stationCount(); ++j) {                           // and the way to a deep line
+            const Station& u = stationAt(j);
+            if (u.layout != Layout::Deep || (u.host < 0 ? j : u.host) != id) continue;
+            const float s = lineOf(u.line).o.z + middle(u.line, u.mid);
+            hangingSign(k, panelOn(w, true, (float)-u.end * (h.half - 0.5f), u.end, s, kHallY + 2.45f), u.line == kCrosstown ? "CROSSTOWN - KINGS" : "NORTHERN - QUEENS", 1, marksOf(u), kHallTop);
+        }
     }
 
     Kit& k;
@@ -297,6 +310,7 @@ private:
     const Look& l;
     const Way w;
     const Hall h;
+    const int marks;
     const bool poor;
     std::vector<Stair> mine;
 };
@@ -307,9 +321,9 @@ void layHall(Kit& k, int station) { if (hallOf(station).any) Hallway(k, station)
 // A stair in the pavement. The hall's own wall is its inner one; the other, the end
 // and the cover over the last landing are here, and all that stands round the hole.
 void layStair(Kit& k, const Stair& q) {
-    const Station& t = kStation[q.station];
+    const Station& t = stationAt(q.station);
     const Look& l = lookOf(q.station);
-    const Way w = wayOf(q.shuttle);
+    const Way w = hallWay(q.station);
     const bool poor = t.layout == Layout::Ghost;
     const float e = (float)q.side, d = (float)q.dir, in = e * q.a0, out = e * q.a1, lo = std::min(in, out), hi = std::max(in, out);
     const float foot = q.top + d * kFlight, end = foot + d * kLand;
@@ -339,7 +353,7 @@ void layStair(Kit& k, const Stair& q) {
     const Panel lintel = panelOn(w, false, foot, -q.dir, 0.5f * (lo + hi), kHallTop);
     plate(k.mesh(Base, S::Plaster, lintel.o), lintel, -0.74f, 0, 0.74f, -kHallTop, 0, l.tile);
     plate(k.mesh(Fine, S::Plaster, lintel.o), lintel, -0.74f, 0.05f, 0.74f, 0.35f, 0.012f, l.band);
-    tileWord(k.mesh(Fine, S::Plaster, lintel.o), lintel, streetWords(t.street).c_str(), 0, 0.20f, 0.15f, 0.018f, ink::white);
+    tileWord(k.mesh(Fine, S::Plaster, lintel.o), lintel, streetWords(t).c_str(), 0, 0.20f, 0.15f, 0.018f, ink::white);
     for (float a : { lo + 0.012f, hi - 0.012f }) {       // a band down each side with the steps
         const Vec3 o = w.across() * (a < 0.5f * (lo + hi) ? 1.0f : -1.0f);
         facing(k.mesh(Fine, S::Plaster, w.p(a, -1, q.top)), o, w.p(a, 0.0f - 0.45f, q.top + d * 0.8f), w.p(a, kHallY + 1.35f, foot), w.p(a, kHallY + 1.55f, foot), w.p(a, -0.25f, q.top + d * 0.8f), l.band);
@@ -392,19 +406,21 @@ void layStair(Kit& k, const Stair& q) {
         k.box(Fine, S::Metal, w, lo, 0.95f, q.top - d * 0.05f, 0.5f * (lo + hi) - 0.35f, 1.0f, q.top, ink::rust, Whole);
         return;
     }
-    const float wide = wordWide(t.name, 0.19f) + (q.station == 2 ? 1.05f : 0.75f);
+    const int marks = marksHere(q.station);
+    int count = 0;
+    for (int i = 0; i < (int)services().size(); ++i) count += (marks >> i) & 1;
+    const float wide = wordWide(t.name, 0.19f) + 0.45f + 0.30f * (float)count;
     board(k.mesh(Base, S::Metal, side.o), side, -0.5f * wide, -0.21f, 0.5f * wide, 0.21f, 0, 0.03f, ink::black);
     SimpleMeshData& m = k.mesh(Fine, S::Metal, side.o);
     plate(m, side, -0.5f * wide, 0.155f, 0.5f * wide, 0.175f, 0.035f, ink::white);
     float x = -0.5f * wide + 0.22f;
-    if (!t.shuttle) { bullet(m, side, false, x, -0.03f, 0.13f, 0.036f); x += 0.30f; }
-    if (t.shuttle || q.station == 2) { bullet(m, side, true, x, -0.03f, 0.13f, 0.036f); x += 0.30f; }
+    for (int i = 0; i < (int)services().size(); ++i) if (marks & (1 << i)) { bullet(m, side, i, x, -0.03f, 0.13f, 0.036f); x += 0.30f; }
     paintWord(m, side, t.name, x - 0.10f + 0.5f * wordWide(t.name, 0.19f), -0.03f, 0.19f, 0.037f, ink::white);
 }
 
 // From the hall under 20th Street east, along a passage and down to the shuttle.
 void layTransfer(Kit& k) {
-    const Way w = wayOf(true);
+    const Way w = wayOf(kShuttleLine);
     const Look& l = lookOf(6);
     const Hall h = hallOf(6);
     const Flight& f = h.flights[0];

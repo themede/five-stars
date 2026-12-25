@@ -123,6 +123,9 @@ private:
     void follow(const FolkFeed& f, float dt);          // MindsFolk.cpp
     void gatherRoom(int room, const FolkFeed& f, float extra);
     void gatherTrains(const FolkFeed& f);
+public:
+    bool noSubway = false;             // under: down there UnderRiders has them, who come and go by the timetable
+private:
     bool wants(int spot, const float* full, const FolkFeed& f, uint32_t& life) const;
     float walkers(int room, const FolkFeed& f) const { return folkWalkers(m_plan.rooms[(size_t)room], f.hour, f.rain); }
     bool looked(const FolkFeed& f, const Vec3& p) const;
